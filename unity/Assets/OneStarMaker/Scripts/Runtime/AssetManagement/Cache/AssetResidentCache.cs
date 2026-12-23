@@ -135,6 +135,8 @@ namespace OneStarMaker.Runtime.AssetManagement.Cache
         }
 
         /// <inheritdoc />
+        int? IAssetResidentCache.RetentionEntryCount => _entries.Count;
+
         public CacheStatsSnapshot GetSnapshot()
         {
             return new CacheStatsSnapshot(

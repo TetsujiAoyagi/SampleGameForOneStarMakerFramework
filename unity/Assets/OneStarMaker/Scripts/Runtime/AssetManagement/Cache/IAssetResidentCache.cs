@@ -11,6 +11,8 @@ namespace OneStarMaker.Runtime.AssetManagement.Cache
     /// </summary>
     internal interface IAssetResidentCache
     {
+        int? RetentionEntryCount => null;
+
         /// <summary>key がキャッシュにあれば取り出して返す（エントリはキャッシュから除去され、統計は復帰用に保持される）。</summary>
         bool TryTake(string key, out IBackendAsset asset);
 

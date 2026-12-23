@@ -3,11 +3,17 @@ param(
     [Parameter(Mandatory)][string]$Commit,
     [Parameter(Mandatory)][string]$RunId,
     [switch]$DryRun,
-    [switch]$FrameIntervals
+    [switch]$FrameIntervals,
+    [switch]$AssetRetention,
+    [switch]$SmokeOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Scenario.psm1')
+
+if (($AssetRetention -and $FrameIntervals) -or ($SmokeOnly -and !$AssetRetention)) {
+    throw 'Select AssetRetention alone when using SmokeOnly.'
+}
 
 function Invoke-StatsCli($context, $cli, $name, [string[]]$arguments) {
     $command = @'
@@ -288,13 +294,208 @@ function Assert-FrameCaptureReport([string]$json, [string]$sessionId, [string]$t
     }
 }
 
-$scenarioName = if ($FrameIntervals) { 's94c-frame-telemetry' } else { 's94a-stats' }
+function Get-InstalledRetentionCandidate($context, $editor) {
+    $marker = 'OSM.S94d.Candidate.' + [guid]::NewGuid().ToString('N')
+    # Use the regular Built selector up front, so a missing install never enters the acquisition route.
+    $code = @'
+string SelectInstalled()
+{
+    const string ns = "SampleGame.DependOnAll.Editor.Build.";
+    const System.Reflection.BindingFlags stat = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+    const System.Reflection.BindingFlags inst = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+    var assembly = System.Linq.Enumerable.First(System.AppDomain.CurrentDomain.GetAssemblies(), a => a.GetType(ns + "PlayEntryInterceptor") != null);
+    var selector = System.Linq.Enumerable.Single(assembly.GetType(ns + "PlayEntryInterceptor").GetMethods(stat),
+        m => m.Name == "CollectFacts" && m.GetParameters().Length == 3);
+    var access = assembly.GetType(ns + "PlayHostAccess").GetProperty("Default", stat).GetValue(null);
+    var facts = selector.Invoke(null, new object[] { access, true, null });
+    object Read(object obj, string property) => obj.GetType().GetProperty(property, inst).GetValue(obj);
+    var candidate = Read(facts, "Candidate");
+    if (candidate == null) return "missing|" + Read(facts, "CandidateFailure");
+    var plan = assembly.GetType(ns + "PlayEntryDecision").GetMethod("Decide", stat).Invoke(null, new[] { facts });
+    if (Read(plan, "Rule").ToString() != "BuiltRoute") return "unexpected rule|" + Read(plan, "Rule");
+    var target = assembly.GetType(ns + "VerifyPlayLauncher").GetField("Target", stat).GetRawConstantValue();
+    var form = Read(candidate, "Form").ToString();
+    var install = Read(candidate, "Install");
+    var digest = form == "Units" ? Read(candidate, "IndexSha256") : install == null ? "" : Read(install, "ManifestSha256");
+    return "installed|" + target + "|" + Read(candidate, "Revision") + "|" + form + "|" + digest;
+}
+string result;
+try { result = SelectInstalled(); }
+catch (System.Exception ex) { result = "failed|" + ex; }
+UnityEditor.SessionState.SetString("__MARKER__", result);
+return result;
+'@
+    [void](Send-ScenarioEditor $context $editor -Code $code.Replace('__MARKER__', $marker))
+    $selected = Wait-ScenarioEditor $context $editor -Code "return UnityEditor.SessionState.GetString(`"$marker`", `"`");" -Until { param($v) $v.Length -gt 0 }
+    [void](Save-ScenarioArtifact $context -Name 'installed-candidate.txt' -Content $selected)
+    $result, $target, $revision, $form, $digest = $selected -split '\|', 5
+    if ($result -cne 'installed' -or $target -cne 'StandaloneWindows64-Player' -or !$revision -or
+        $form -cnotin @('Whole','Units') -or $digest -notmatch '^[0-9a-fA-F]{64}$') {
+        throw "Installed Built preflight failed: $selected"
+    }
+    return @{ revision = $revision; form = $form; digest = $digest }
+}
+
+function Read-RetentionScenes($context, $cli, [string]$name) {
+    $data = Invoke-StatsCli $context $cli $name @('send', '--command', 'osm.scenes')
+    $row = @($data -split '\r?\n' | Where-Object { $_.TrimStart().StartsWith('{') })[-1]
+    return ConvertFrom-Json $row -AsHashtable
+}
+
+function Invoke-RetentionOperation($context, $editor, [ValidateSet('acquire','unload')][string]$operation, [long]$instance) {
+    $id = [guid]::NewGuid().ToString('N')
+    $marker = "OSM.S94d.Operation.$id"
+    $action = if ($operation -ceq 'acquire') {
+        @'
+var assets = (OneStarMaker.Runtime.AssetManagement.IAssetManagement)ReadInitializer("AssetManagement");
+var handle = await assets.LoadContentAssetAsync<OneStarMaker.Runtime.SceneSystem.SceneResourceMap>(
+    SampleGame.DependOnAll.DirectoryBootstrapKeys.SceneResourceMap,
+    SampleGame.DependOnAll.DirectoryBootstrapKeys.Representation,
+    OneStarMaker.Runtime.AssetManagement.AssetOwner.Scene("Title"));
+if (!handle.IsValid) throw new System.InvalidOperationException("Title map handle was invalid.");
+'@
+    } else {
+        'await director.UnloadScene("Title");'
+    }
+    $code = @'
+const string marker = "__MARKER__";
+async System.Threading.Tasks.Task Apply()
+{
+    int start = UnityEngine.Time.frameCount;
+    UnityEditor.SessionState.SetString(marker, "started|" + start + "|-1");
+    try
+    {
+        const System.Reflection.BindingFlags inst = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var initializer = typeof(SampleGame.DependOnAll.AppInitializer).GetField("s_instance",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+        object ReadInitializer(string property) => typeof(OneStarMaker.Runtime.AbstractApplicationInitializer)
+            .GetProperty(property, inst).GetValue(initializer);
+        var director = (OneStarMaker.Runtime.SceneSystem.SceneDirector)ReadInitializer("SceneDirector");
+        var snapshot = director.GetType().GetMethod("CaptureDebugSnapshot", inst).Invoke(director, null);
+        var scenes = (System.Collections.IEnumerable)snapshot.GetType().GetProperty("Scenes").GetValue(snapshot);
+        bool sameTitle = false;
+        foreach (var scene in scenes)
+        {
+            var type = scene.GetType();
+            if ((string)type.GetProperty("Id").GetValue(scene) == "Title")
+                sameTitle = type.GetProperty("State").GetValue(scene).ToString() == "Stable" &&
+                    (long)type.GetProperty("InstanceSequence").GetValue(scene) == __INSTANCE__L;
+        }
+        if (!sameTitle) throw new System.InvalidOperationException("Title identity changed before the operation.");
+        __ACTION__
+        UnityEditor.SessionState.SetString(marker, "completed|" + start + "|" + UnityEngine.Time.frameCount);
+    }
+    catch (System.Exception ex)
+    {
+        UnityEditor.SessionState.SetString(marker, "failed|" + start + "|" + UnityEngine.Time.frameCount + "|" + ex);
+    }
+}
+if (UnityEditor.SessionState.GetString(marker, "").Length == 0) _ = Apply();
+return UnityEditor.SessionState.GetString(marker, "");
+'@
+    $code = $code.Replace('__MARKER__', $marker).Replace('__INSTANCE__', [string]$instance).Replace('__ACTION__', $action)
+    [void](Save-ScenarioArtifact $context -Name "$operation-request.json" -Content (ConvertTo-Json @{ id = $id; instance = $instance }))
+    $sent = Send-ScenarioEditor $context $editor -Code $code
+    $result = $sent.Value
+    if ($result -notmatch '^(completed|failed)\|') {
+        $result = Wait-ScenarioEditor $context $editor -Code "return UnityEditor.SessionState.GetString(`"$marker`", `"`");" -Until {
+            param($v) $v -match '^(completed|failed)\|'
+        }
+    }
+    $status, $start, $end, $detail = $result -split '\|', 4
+    $record = @{ id = $id; instance = $instance; status = $status; start = [long]$start; end = [long]$end; detail = $detail }
+    [void](Save-ScenarioArtifact $context -Name "$operation-result.json" -Content (ConvertTo-Json $record))
+    if ($status -cne 'completed' -or $record.start -gt $record.end) { throw "$operation failed: $result" }
+    return $record
+}
+
+function Wait-RetentionSample($directory, $offsets, $sessionId, [long]$afterFrame, [switch]$AnySummary) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(35)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $groups = Get-SavedFrameRows $directory $offsets $sessionId 'AssetRetention' |
+            Where-Object { $_['kind'] -ceq 'sample' -and $_['payload']['shape'] -ceq 'AssetRetention' } |
+            Group-Object { [string]$_['traceId'] }
+        foreach ($group in $groups) {
+            $summaries = @($group.Group | Where-Object { $_['payload']['stage'] -ceq 'Summary' })
+            if ($summaries.Count -ne 1) { continue }
+            $summary = $summaries[0]
+            $frame = $summary['unityFrameAtEnd']
+            if ($null -eq $frame -or $frame -le $afterFrame -or $summary['unityFrameAtStart'] -ne $frame) { continue }
+            if ($AnySummary) { return $summary }
+            $p = $summary['payload']
+            if ($p['refCountMismatches'] -ne 0 -or $null -eq $p['sceneOwnerRows']) { continue }
+            $details = @($group.Group | Where-Object { $_['payload']['stage'] -ceq 'Scene' })
+            $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            $total = 0
+            foreach ($row in $details) {
+                if ($row['unityFrameAtEnd'] -ne $frame -or $row['unityFrameAtStart'] -ne $frame -or
+                    $row['payload']['ownerRefs'] -le 0 -or !$row['payload']['targetIdentity'] -or
+                    !$seen.Add($row['payload']['targetIdentity'])) { break }
+                $total += $row['payload']['ownerRefs']
+            }
+            if ($details.Count -eq $p['sceneOwnerRows'] -and $seen.Count -eq $details.Count -and
+                $total -eq $p['sceneOwnerRefs']) { return $summary }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "No eligible AssetRetention snapshot saved after frame $afterFrame."
+}
+
+function Wait-RetentionExitRows($directory, $offsets, $sessionId, [long]$instance, $operation) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(35)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $rows = foreach ($boundary in @(@{ name = 'SceneUnload'; stage = 'Completed' }, @{ name = 'ScenePhase'; stage = 'AfterUnloading' })) {
+            Get-SavedFrameRows $directory $offsets $sessionId $boundary.name | Where-Object {
+                $_['payload']['targetIdentity'] -ceq 'Title' -and $_['payload']['instanceSequence'] -eq $instance -and
+                $_['payload']['stage'] -ceq $boundary.stage -and $_['isSuccess'] -eq $true -and
+                $_['unityFrameAtEnd'] -ge $operation.start -and $_['unityFrameAtEnd'] -le $operation.end
+            }
+        }
+        if (@($rows | Select-Object -ExpandProperty name -Unique).Count -eq 2) { return $rows }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'The Title exit markers were not saved for the selected Scene instance.'
+}
+
+function Invoke-RetentionTitle($context, $editor, $cli, $rolling, $offsets, [string]$sessionId, [switch]$SmokeOnly) {
+    $scenes = Read-RetentionScenes $context $cli 'retention-title-before'
+    $title = @($scenes['scenes'] | Where-Object { $_['id'] -ceq 'Title' -and $_['state'] -ceq 'Stable' })
+    if ($title.Count -ne 1 -or $title[0]['instanceSeq'] -le 0 -or $null -eq $scenes['capturedFrame']) {
+        throw 'No stable Title instance in the bootstrap Director.'
+    }
+    $instance = $title[0]['instanceSeq']
+    $baseline = Wait-RetentionSample $rolling $offsets $sessionId $scenes['capturedFrame'] -AnySummary:$SmokeOnly
+    [void](Save-ScenarioArtifact $context -Name 'retention-baseline.json' -Content (ConvertTo-Json -Depth 8 $baseline))
+    if ($SmokeOnly) { return }
+
+    $frame = [long]$baseline['unityFrameAtEnd']
+    [void](Wait-ScenarioEditor $context $editor -Code "return (UnityEngine.Time.frameCount > $frame).ToString();" -Until { param($v) $v -ceq 'True' })
+    $acquire = Invoke-RetentionOperation $context $editor 'acquire' $instance
+    if ($frame -ge $acquire.start) { throw 'Baseline overlaps the acquisition operation.' }
+    $held = Wait-RetentionSample $rolling $offsets $sessionId $acquire.end
+    [void](Save-ScenarioArtifact $context -Name 'retention-held.json' -Content (ConvertTo-Json -Depth 8 $held))
+    $frame = [long]$held['unityFrameAtEnd']
+    [void](Wait-ScenarioEditor $context $editor -Code "return (UnityEngine.Time.frameCount > $frame).ToString();" -Until { param($v) $v -ceq 'True' })
+    $unload = Invoke-RetentionOperation $context $editor 'unload' $instance
+    if ($frame -ge $unload.start) { throw 'Held sample overlaps the unload operation.' }
+    $exitRows = @(Wait-RetentionExitRows $rolling $offsets $sessionId $instance $unload)
+    [void](Save-ScenarioArtifact $context -Name 'retention-exit-rows.json' -Content (ConvertTo-Json -Depth 8 -InputObject $exitRows))
+    $first = Wait-RetentionSample $rolling $offsets $sessionId $unload.end
+    $later = Wait-RetentionSample $rolling $offsets $sessionId $first['unityFrameAtEnd']
+    [void](Save-ScenarioArtifact $context -Name 'retention-after.json' -Content (ConvertTo-Json -Depth 8 -InputObject @($first, $later)))
+    $after = Read-RetentionScenes $context $cli 'retention-title-after'
+    if (@($after['scenes'] | Where-Object { $_['id'] -ceq 'Title' }).Count) {
+        throw 'Title is still present or reentered during the retention observation.'
+    }
+}
+
+$scenarioName = if ($AssetRetention) { 's94d-asset-retention' } elseif ($FrameIntervals) { 's94c-frame-telemetry' } else { 's94a-stats' }
 $scenario = New-Scenario -Name $scenarioName -Checkout 'E'
 Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     param($context)
     if ($context.DryRun) { return }
     $captureTarget = 'Spring_Cell_0_3'
-    if ($FrameIntervals -and (Get-CimInstance Win32_Process -Filter "Name = 'Unity.exe'")) {
+    if (($FrameIntervals -or $AssetRetention) -and (Get-CimInstance Win32_Process -Filter "Name = 'Unity.exe'")) {
         throw 'Another Unity process is running. Built Play requires the PC Unity slot.'
     }
     $root = $context.CheckoutRoot
@@ -317,6 +518,7 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     [void](Save-ScenarioArtifact $context -Name 'capture-start.json' -Content (ConvertTo-Json @{
         utc = $captureStart; commit = $script:Commit; offsets = $offsets
         logOffsets = $logOffsets; gameLogOffsets = $gameLogOffsets; cell = $captureTarget; frameIntervals = [bool]$FrameIntervals
+        assetRetention = [bool]$AssetRetention; smokeOnly = [bool]$SmokeOnly
     }))
 
     $helper = Start-ScenarioHelper $context -Executable $hostExe -Arguments @('--listen') -WorkingDirectory (Split-Path $hostExe) -TimeoutMs 10000
@@ -329,6 +531,7 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     $captureId = $null
     $sessionId = $null
     $operationError = $null
+    $teardownError = $null
     try {
         Wait-StatsListeners $context $helper.Pid -HelperAlive { !$process.HasExited }
         $previousLevel = $env:SAMPLEGAME_TELEMETRY__LEVEL
@@ -377,6 +580,7 @@ UnityEditor.SessionState.SetString("OSM.PlayEntry.SaveAssetsResponse.v1", "cance
 return "selected";
 '@
         if (!$selection.Answered -or $selection.Value -ne 'selected') { throw "Play preflight: $($selection.Value)" }
+        $candidate = if ($AssetRetention) { Get-InstalledRetentionCandidate $context $session }
         $play = & (Join-Path $root 'tools/unity-editor.cmd') command editor_play 2>&1 | Out-String
         $playExit = $LASTEXITCODE
         [void](Save-ScenarioArtifact $context -Name 'editor-play.txt' -Content $play)
@@ -388,6 +592,10 @@ return "selected";
         $plan = $entry | ConvertFrom-Json
         if ($plan.policy.route -cne 'Built' -or $plan.policy.runPurpose -cne 'spring-planner-whitebox' -or
             !$plan.record.revision -or $plan.record.overlayRegistered) { throw 'Play did not adopt the installed Built fixture.' }
+        if ($AssetRetention -and ($plan.record.revision -cne $candidate.revision -or
+                $plan.record.contentForm -cne $candidate.form -or $plan.record.candidateDigest -cne $candidate.digest)) {
+            throw 'Play entry revision, form or digest changed after the installed preflight.'
+        }
 
         [void](Invoke-StatsCli $context $cli 'title-ping' @('send', '--command', 'debugsocket.ping'))
         $preRollDeadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -407,7 +615,11 @@ return OneStarMaker.Foundation.Telemetry.AppTelemetry.Level.ToString() + "|" +
             if ($graphicsDevice -cne 'Direct3D11') { throw 'Direct3D11 could not be confirmed in the Editor.' }
             Wait-FrameCaptureTarget $context $gameLogs $gameLogOffsets $captureStart $captureTarget $preRollDeadline
         }
-        $findButton = @'
+        if ($AssetRetention) {
+            if (!$sessionId) { throw 'Play did not supply a Runtime session ID.' }
+            Invoke-RetentionTitle $context $session $cli $rolling $offsets $sessionId -SmokeOnly:$SmokeOnly
+        } else {
+            $findButton = @'
 var ui = UnityEngine.Object.FindFirstObjectByType<OneStarMaker.Runtime.UISystem.UICommon>();
 if (ui == null) return "missing UI";
 var field = typeof(OneStarMaker.Runtime.UISystem.UICommon).GetField("_panelRoot",
@@ -416,22 +628,23 @@ var root = field.GetValue(ui) as UnityEngine.UIElements.VisualElement;
 var button = root == null ? null : UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Button>(root, "start-button");
 if (button == null || !button.enabledInHierarchy) return "missing button";
 '@
-        $probeButton = $findButton + [Environment]::NewLine + 'return "ready";'
-        [void](Wait-ScenarioEditor $context $session -Code $probeButton -Until { param($v) $v -ceq 'ready' } -TimeoutMs 60000)
-        $submit = $findButton + [Environment]::NewLine + @'
+            $probeButton = $findButton + [Environment]::NewLine + 'return "ready";'
+            [void](Wait-ScenarioEditor $context $session -Code $probeButton -Until { param($v) $v -ceq 'ready' } -TimeoutMs 60000)
+            $submit = $findButton + [Environment]::NewLine + @'
 using (var submit = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { submit.target = button; button.SendEvent(submit); }
 return "sent";
 '@
-        if ($FrameIntervals) { Wait-FramePreRoll $context $rolling $offsets $sessionId $preRollDeadline }
-        $click = Send-ScenarioEditor $context $session -Code $submit
-        if (!$click.Answered -or $click.Value -ne 'sent') { throw "Title start: $($click.Value)" }
-        Wait-StatsScenes $context $cli 'game-scenes' @('InGameSession', $captureTarget)
-        if ($FrameIntervals) {
-            $endDeadline = [DateTime]::UtcNow.AddSeconds(60)
-            $captureId = Wait-FrameCaptureEnd $rolling $offsets $sessionId $captureTarget $endDeadline
+            if ($FrameIntervals) { Wait-FramePreRoll $context $rolling $offsets $sessionId $preRollDeadline }
+            $click = Send-ScenarioEditor $context $session -Code $submit
+            if (!$click.Answered -or $click.Value -ne 'sent') { throw "Title start: $($click.Value)" }
+            Wait-StatsScenes $context $cli 'game-scenes' @('InGameSession', $captureTarget)
+            if ($FrameIntervals) {
+                $endDeadline = [DateTime]::UtcNow.AddSeconds(60)
+                $captureId = Wait-FrameCaptureEnd $rolling $offsets $sessionId $captureTarget $endDeadline
+            }
         }
     } catch {
-        if (!$FrameIntervals) { throw }
+        if (!$FrameIntervals -and !$AssetRetention) { throw }
         $operationError = $_
     } finally {
         try {
@@ -448,17 +661,44 @@ return "restored";
                 if (!$exit.Signaled -or $exit.Forced -or $exit.ExitCode -ne 0) { throw 'Editor exit was not confirmed.' }
                 if ($null -ne $originalSettings) { Reset-StatsSettings $context $settingsPath $originalSettings }
             }
+        } catch {
+            if (!$AssetRetention) { throw }
+            $teardownError = $_
         } finally {
-            Close-StatsHelper $context $process
+            try { Close-StatsHelper $context $process }
+            catch {
+                if (!$AssetRetention) { throw }
+                if ($null -eq $teardownError) { $teardownError = $_ }
+            }
         }
     }
-    if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) { throw 'DebugStudio did not flush and exit normally.' }
+    if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
+        if (!$AssetRetention) { throw 'DebugStudio did not flush and exit normally.' }
+        if ($null -eq $teardownError) { $teardownError = 'DebugStudio did not flush and exit normally.' }
+    }
 
     $capture = @(Save-StatsRollingTail $context $rolling 'tail' $offsets)
     $capturedLogs = @(Save-StatsRollingTail $context $hostLogs 'host' $logOffsets)
     [void](Save-ScenarioArtifact $context -Name 'capture-offsets.json' -Content (ConvertTo-Json @{
         telemetry = $capture; hostLogs = $capturedLogs
     }))
+    if ($AssetRetention) {
+        if ($null -ne $teardownError) {
+            [void](Save-ScenarioArtifact $context -Name 'retention-teardown-error.txt' -Content ([string]$teardownError))
+        }
+        try {
+            if (!$sessionId -or $capture.Count -eq 0) { throw 'No saved telemetry for the Runtime session.' }
+            $argsForRetention = @('telemetry')
+            foreach ($file in $capture) { $argsForRetention += @('--input', $file.path) }
+            $argsForRetention += @('--session', $sessionId, '--name', 'AssetRetention', '--name', 'SceneUnload', '--name', 'ScenePhase')
+            $rows = Invoke-StatsCli $context $cli 'asset-retention' $argsForRetention
+            if ($rows -cnotmatch '"name"\s*:\s*"AssetRetention"') { throw 'CLI found no saved AssetRetention rows for the Runtime session.' }
+        } finally {
+            if ($null -ne $operationError) { throw $operationError }
+            if ($null -ne $teardownError) { throw $teardownError }
+        }
+        return
+    }
     if ($null -ne $operationError) { throw $operationError }
     if (@($capture).Count -eq 0) { throw 'No appended telemetry was captured.' }
     $arguments = @('telemetry')

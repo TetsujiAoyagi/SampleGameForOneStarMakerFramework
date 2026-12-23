@@ -253,6 +253,47 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void AssetRetentionFixedColumnsPreserveNullAndZero()
+        {
+            using (var factory = new AppLoggerFactory(_root))
+            using (var telemetry = new JsonFileTelemetrySink(factory))
+            {
+                Write(null, "Summary", new AssetRetentionFields(snapshotSequence: 1, directoryState: "Observed",
+                    liveTokens: 0, pendingOperations: 0, failedCleanups: 0, reservationReturnConfirmed: false));
+                Write(null, "Summary", new AssetRetentionFields(snapshotSequence: 2, directoryState: "Unavailable"));
+                Write("Title", "Scene", new AssetRetentionFields(ownerRefs: 1));
+
+                void Write(string? target, string stage, AssetRetentionFields fields)
+                {
+                    telemetry.Write(new TelemetryRecord(100, 200, -1, TelemetryStartType.AssetRetention,
+                        1000, 1000, 0, true, null, TelemetryLevel.Verbose, default,
+                        payload: TelemetryPayload.ForAssetRetention(target, stage, fields)));
+                }
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                var samples = rows.Select(r => r.RootElement).Where(row =>
+                    row.GetProperty("Category").GetString() == "Telemetry").ToArray();
+                var observed = samples.Single(r => r.GetProperty("PayloadDirectoryState").GetString() == "Observed");
+                var unavailable = samples.Single(r => r.GetProperty("PayloadDirectoryState").GetString() == "Unavailable");
+                foreach (string field in new[] { "PayloadLiveTokens", "PayloadPendingOperations", "PayloadFailedCleanups" })
+                {
+                    Assert.AreEqual(0, observed.GetProperty(field).GetInt32());
+                    Assert.AreEqual(JsonValueKind.Null, unavailable.GetProperty(field).ValueKind);
+                }
+                Assert.IsFalse(observed.GetProperty("PayloadReservationReturnConfirmed").GetBoolean());
+                Assert.AreEqual(JsonValueKind.Null, observed.GetProperty("PayloadOwnerRefs").ValueKind);
+                var owner = samples.Single(r => r.GetProperty("PayloadStage").GetString() == "Scene");
+                Assert.AreEqual("Title", owner.GetProperty("PayloadTargetIdentity").GetString());
+                Assert.AreEqual(1, owner.GetProperty("PayloadOwnerRefs").GetInt32());
+                Assert.AreEqual(JsonValueKind.Null, owner.GetProperty("PayloadRegistryEntries").ValueKind);
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
         public void RollingTelemetryPayloadFrameMatchesWire()
         {
             var cases = new[]

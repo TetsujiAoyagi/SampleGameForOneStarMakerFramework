@@ -35,6 +35,26 @@ public sealed class TelemetryNdjsonReaderTests : IDisposable
     }
 
     [Fact]
+    public void AssetRetentionKeepsRawOmissionsAndDetectsConflictsInRetentionFields()
+    {
+        const string prefix = """{"@timestamp":"2026-01-01T00:00:00Z","timestampUnixTimeMilliseconds":1,"stream":"telemetry","schemaVersion":3,"name":"AssetRetention","kind":"sample","sessionId":"s","producerSequence":""";
+        var zero = prefix + """1,"payload":{"shape":"AssetRetention","stage":"Summary","directoryState":"Observed","liveTokens":0}}""";
+        var missing = prefix + """2,"payload":{"shape":"AssetRetention","stage":"Summary","directoryState":"Unavailable"}}""";
+        var otherSession = missing.Replace("\"sessionId\":\"s\"", "\"sessionId\":\"other\"", StringComparison.Ordinal);
+        var file = Write(string.Join("\n", zero, zero, missing, otherSession));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        string[] args = ["telemetry", "--input", file, "--session", "s", "--name", "AssetRetention"];
+        Assert.Equal(0, TelemetryQueryCommand.Execute(args, output, error));
+        Assert.Equal(zero + Environment.NewLine + missing + Environment.NewLine, output.ToString());
+
+        output.GetStringBuilder().Clear();
+        File.AppendAllText(file, "\n" + zero.Replace("\"liveTokens\":0", "\"liveTokens\":1", StringComparison.Ordinal) + "\n");
+        Assert.Equal(2, TelemetryQueryCommand.Execute(args, output, error));
+        Assert.Equal("", output.ToString());
+    }
+
+    [Fact]
     public async Task Read_accepts_existing_export_writer_and_disjoint_mixed_accounting()
     {
         var file = Path.Combine(directory, "writer.ndjson");

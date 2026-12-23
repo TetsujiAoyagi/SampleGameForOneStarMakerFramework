@@ -59,6 +59,7 @@ namespace OneStarMaker.Foundation.Core
 
         FrameIntervalSummary = 12,
         FrameIntervalCapture = 13,
+        AssetRetention = 14,
     }
 
     /// <summary>

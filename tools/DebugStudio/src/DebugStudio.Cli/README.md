@@ -22,6 +22,18 @@ Read the full session across its rolling files to check detail sequences, full s
 
 See the [StreamingStats contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) for coverage, demand wait, stale arrivals and cancellation counts.
 
+### Asset retention after a Scene unload
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name AssetRetention --name SceneUnload --name ScenePhase
+```
+
+Read all rolling files for that Play session. Group `AssetRetention` samples by `traceId`. A usable snapshot has one Summary at the sample frame with `refCountMismatches=0`. To infer zero for an absent Scene or Bind owner, first confirm that the group has a detail row count, then match that count to the number of rows and unique stage/target pairs. The sum of `ownerRefs` must match the group's Summary total. A filtered extract, a missing Summary, and an owner limit omission leave individual counts unknown.
+
+Use Verbose and confirm the capture has one Director before matching `ScenePhase/AfterUnloading` by session, Scene identity, and `instanceSequence`. Read all complete snapshots after its end frame and before independently confirmed reentry or the capture end. For a direct unload, `SceneUnload/Completed` also records the request's return. The next `PreLoading` row records the end of that phase. Its frame and an estimate based on UTC minus elapsed time cannot establish when reentry started. If the lifetime boundaries are uncertain, report the sampled counts for the Scene identity.
+
+A zero applies at its sample frame. Report a later positive count when it appears. Gaps in `snapshotSequence`, `observationRestarted`, or missing rows leave coverage gaps. Registry entries, owner acquisitions, cache entries, and Directory counts measure separate ledgers. Read `directoryState` and the optional counters together. See [the Asset retention contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#asset-の保持数).
+
 ### Frame intervals around a Scene load
 
 Read `FrameIntervalSummary` by session to get the saved 120-slot windows. Each row includes the first and last frame, bucket counts, missing and valid counts, and the maximum if at least one interval was measured. Gaps between saved windows may be visible in the frame ranges.

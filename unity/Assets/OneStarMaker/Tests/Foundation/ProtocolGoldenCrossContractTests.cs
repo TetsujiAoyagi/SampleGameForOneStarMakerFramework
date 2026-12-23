@@ -98,6 +98,30 @@ namespace OneStarMaker.Tests.Foundation
             Assert.AreEqual(expected.Payload.TargetIdentity, decoded.Payload.TargetIdentity);
             Assert.AreEqual(expected.Payload.ManagedBeforeBytes, decoded.Payload.ManagedBeforeBytes);
             Assert.IsNull(decoded.Payload.Fps);
+            Assert.IsNull(decoded.Payload.SnapshotSequence);
+            Assert.IsNull(decoded.Payload.ObservationRestarted);
+            Assert.IsNull(decoded.Payload.RegistryEntries);
+            Assert.IsNull(decoded.Payload.RefCountMismatches);
+            Assert.IsNull(decoded.Payload.AppOwnerRefs);
+            Assert.IsNull(decoded.Payload.ManualOwnerRefs);
+            Assert.IsNull(decoded.Payload.SceneOwnerRefs);
+            Assert.IsNull(decoded.Payload.BindOwnerRefs);
+            Assert.IsNull(decoded.Payload.SceneOwnerRows);
+            Assert.IsNull(decoded.Payload.BindOwnerRows);
+            Assert.IsNull(decoded.Payload.SceneOwnerOmissionReason);
+            Assert.IsNull(decoded.Payload.BindOwnerOmissionReason);
+            Assert.IsNull(decoded.Payload.OwnerRefs);
+            Assert.IsNull(decoded.Payload.CacheState);
+            Assert.IsNull(decoded.Payload.CacheEntries);
+            Assert.IsNull(decoded.Payload.DirectoryState);
+            Assert.IsNull(decoded.Payload.DirectorySessionState);
+            Assert.IsNull(decoded.Payload.AttachedSessions);
+            Assert.IsNull(decoded.Payload.RegisteredSessions);
+            Assert.IsNull(decoded.Payload.LiveTokens);
+            Assert.IsNull(decoded.Payload.UnreleasedLayers);
+            Assert.IsNull(decoded.Payload.PendingOperations);
+            Assert.IsNull(decoded.Payload.FailedCleanups);
+            Assert.IsNull(decoded.Payload.ReservationReturnConfirmed);
         }
 
         [Test]
