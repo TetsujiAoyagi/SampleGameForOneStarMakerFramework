@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 の統合案。外部計画レビューを反映済み。未凍結）
+- status: `A`（A3 凍結版。revision 1。A2 の 3 件と、Draft PR の外部計画レビュー 3 通を反映した）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `50393f95`（`develop`。[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。試作と数は、その前の `1dac28f4` で取った。2 つの差は program の文書だけで、code と行番号は同じ。Phase B は、始める時の `develop` を取り込み、`Kernel/`・`KernelComparison/`・`tools/SceneKernelOfflineTests/` に差が在れば、base の SHA をここへ書き直す
-- implementation head commit: 未生成
-- A3 凍結記録: 未凍結
+- implementation head commit: 未固定
+- A3 凍結記録: 承認者 owner（root）、2026-12-23、対象 revision 1（この commit）。根拠: owner が chat で「`k2a-wide` の流し直しが終わったら凍結する」と決め、進行役の session がこの session へ伝えた。条件の `k2a-wide` は 33 件が全部 `PASS`（§4 の試作）
 - workflow task: `scene-kernel-cost`
 - risk: `normal`。理由: 中核は製品から呼ばれない（§2 の I1）。公開 API・asmdef・`SceneState`・製品の寿命の code を変えない。誤りが残っても製品へは届かず、製品へ配線する K2c は `high` で全部の工程を通す。検査そのものも対象なので、誤った実装の patch を受け入れ条件に置く
 - owner: root（依頼者）
@@ -19,12 +19,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: A3 の凍結（owner）。その後 Phase B
-  - 次の作業: owner が revision を凍結する（外部計画レビューの採否は §5.2）。凍結の後、B は §4 の順で、段 1（費用）を先に作って測る
-  - 読む範囲: 全部。規則の現況は `tools/SceneKernelOfflineTests/README.md` と `Kernel/` の code
+  - 次の Phase・役割: Phase B の実装
+  - 次の作業: §4 の順で、**段 1（費用）を先に作って測る**。段 1 が合格するまで、段 2（D8〜D11）の code を書かない
+  - 最初の一手: (1) 引き継ぐ commit を照合し、`develop` を取り込んで、`Kernel/`・`KernelComparison/`・`tools/SceneKernelOfflineTests/` に差が在るかを見る（在れば上の base の SHA を書き直す）。(2) §4 の 1 のとおり、中核を直す前に `cost:` の検査、D12 の数え方、`effects` の出力、`case:removed_again_after_release_failure` を足し、base の中核で `cost:roundtrip_*` が全部 `FAIL`、足した契約の例が `PASS` になる事と、base の `effects` を §6 に記録する。(3) 段 1（D3〜D6）を作り、AC-2〜AC-5 を測って commit し、§2.3 の表を当てて、進むか止めるかを §6 に書く
+  - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。worktree の HEAD と同じで、未 commit の変更が無い事を確かめてから始める。workflow task は登録済み（`start` は要らない）
+  - 入力（読む範囲）: この HANDOFF の全部、`tools/SceneKernelOfflineTests/README.md`（規則の現況）、`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/` と `unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/` の code。program は §9 の「K2b の結果と、その後の進め方」だけでよい
   - 必要な権限: 文書と code の編集、`dotnet`、Unity の test 1 filter と全回帰（B・C）
   - 停止規則: §2 の停止規則。特に、段 1 の基準を満たせなければ段 2 を作らず、置き換えを中止して owner に報告する
-  - 引き渡さないもの: 試作の結果（§4）を合格の根拠にしない。次のスライス（`未確認` の test の追加測定）の着手
+  - 引き渡さないもの: 試作の code（捨てる。repo に無い）。試作の結果（§4）を合格の根拠にしない。次のスライス（`未確認` の test の追加測定）の着手
 
 ## 1. 目的と対象外
 
@@ -178,12 +180,12 @@
   - 段 1 の検査: `k2a-wide` を除く 266 件が全部 `PASS`。base の CI の log と比べられた 263 行は、`states`・`transitions`・`c1`・`quiescent`・`prunes` が全部同じ。`GeneratedCases.cs` は base と同じ byte で `gen-sync` を通った。`effects` は、base と両方で完走した 32 件（探索 15 件と、`hazard:`・`abandon-late:` の一部）で同じ。S29 の違反は 0。
   - 段 2 の検査（D8 を今の製品と同じにした後の試作）: `k1a` 103・`k1b` 112・`k2a` 58 の 273 件（足す契約の例 7 件を含む）が全部 `PASS`。生成した台本は、作り直しで 540 本から 568 本へ増える（`ViewIn` の途中の撤去の遷移が足されるため）。
   - 段 2 の `k2a-wide`（**D8 を直す前の試作**。論理の段の失敗でも `LogicExit` を通る形）: 33 件に反例は無い。ただし、今の状態の数の上限 12,000,000 では 27 件が `PASS`、6 件が `INCOMPLETE`。その 6 件を上限 60,000,000 の写しで流すと全部 `PASS`。最大は `abandon-never:grid_line_inc_inc_r2` の 46,123,622（約 37 分、working set は最大約 10.5 GB。20 秒ごとに見た値）で、ほかの 5 件は 1,273 万〜1,691 万。33 件の所要の和は約 3.5 時間（一部は 2 つ並べて流した値）。D11 はここから決めた。
-  - D8 を直した後の `k2a-wide` の 33 件は**流し直し中で、まだ結果が無い**。
+  - **D8 を直した後の `k2a-wide`（2026-12-23 に流し直した。状態の数の上限は 60,000,000）:** 33 件が全部 `PASS`、`FAIL` と `INCOMPLETE` は 0。12,000,000 を超えたのは前と同じ 6 件で、最大も同じ `abandon-never:grid_line_inc_inc_r2` の 46,123,622（約 40 分）。33 件の所要の和は約 2.9 時間。D11 は変えない。
   - 段 2 の費用の測定（上の「段 2 まで入れた形」）も D8 を直す前の値で、測り直していない。測った 5 形の論理の段は全部成功するので、D8 の違いは通らない。往復の 6 形のうち `logic_failed` だけは、出口が 1 段少なくなる。
   - **未確認:** Unity の C# での compile と、K1b の比較の test（試作は .NET だけで流した）。`cost:` の検査そのもの（測定の program で同じ形を見ただけで、検査の code は B が書く）。群を分けた後の CI の実際の所要。S29 と `effects` を足した形での `k1a`〜`k2a` 全件（段 1 で一部だけ流した）。
 
   - **外部計画レビューの反映で試した事（2026-12-23）:** `case:removed_again_after_release_failure` は、base・段 1・段 2 の試作で `PASS` し、P23 を当てた段 1 と段 2 で `FAIL`。P23 は、ほかの `case:`・`abandon-case:` を 1 件も赤にしない（この例が無ければ通り抜けた）。遅い成功まで固定した `case:viewin_waits_for_children` は、段 2 で `PASS`、P16 で `FAIL`。待ち手の番号と決着の値を足した `effects` は、上と同じ 32 件で base と段 1 が同じ。合流した要求の決着の順だけを逆にした段 1 では、状態と遷移の数が同じまま `effects` が変わった。
-  - この反映で、探索の形・予算・鍵・中核の code は変わらない（足したのは契約の例 1 件、例 1 件の歩、出力だけに使う hash の入力）。だから上の 273 件と、流し直し中の `k2a-wide` は、これを理由に流し直さない。
+  - この反映で、探索の形・予算・鍵・中核の code は変わらない（足したのは契約の例 1 件、例 1 件の歩、出力だけに使う hash の入力）。だから上の 273 件と `k2a-wide` の 33 件は、この反映の前の形で流した結果のままにし、これを理由に流し直さない。
   - **走査の数（D12。段 2 の試作に 繰り返し 53 か所と、端から探すか詰める呼び出し 10 か所の数え方を足した）:** 往復の 6 形で、調べた数は 2 回目・1,024 回目・1,025 回目が全部同じ（`child` 175、`root` 124、`root_with_required` 630、`logic_failed` 128、`stabled_never_returns` 172、`viewin_never_returns` 162）。P24 を、pump の周で回す形と、Add で回す形の 2 通りで当てると、object と要素の数は 6 形とも元と同じまま、調べた数だけが増えた（`child` は 235 → 20,695 と 177 → 1,200）。記号を定義しない build の DLL に、数の欄は無かった。
   - D12 は数を足すだけで、中核の判断と探索の鍵・形・予算に触らない。数え方を足した試作で `case:`・`abandon-case:` の全部と `explore:single_plain`・`hazard:incremental_stabled_awaits_parent_removal` を流し、全部 `PASS`、探索 2 件の `states`・`transitions`・`c1`・`quiescent` は足す前と同じだった。だから 273 件と `k2a-wide` は、これを理由に流し直さない。
 
@@ -262,7 +264,7 @@
 試作で P3〜P24 を当て、名指しの検査が赤になる事を見た（P5・P19・P24 は、`cost:` と同じ形の測定で、残った個体と増えた数として出た）。P1・P2 は base の振る舞いと同じ形なので、B が §4 の 1 で見る。P9・P10・P16・P21〜P24 は、D8 を直した後の試作で見た。ほかは直す前の試作で見た物で、当て直していない。
 
 - 差し戻し中の起点: .NET は `--only` で触った id と `cost:`。Unity は `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`。
-- 判定必須テスト: (1) 段 1 の commit で（B が）引数なしの run 1 回と `--measure-cost`、base の写し（`effects` の出力を足した物）の引数なしの run 1 回と、その比較（AC-2〜AC-5）。(2) 最終の head で引数なしの run 1 回（AC-3・4・6・7）、`--group k2a-wide` 1 回（AC-7。約 3.5 時間、空きメモリ 12 GB 以上。最大の `abandon-never:grid_line_inc_inc_r2` は、ほかの重い process と並べない）、`--measure-cost` 1 回（AC-5）。群に分けて並べて流してよい。(3) patch の run（AC-8）は名指しの id だけ。(4) Unity は `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` 1 回（AC-11）。
+- 判定必須テスト: (1) 段 1 の commit で（B が）引数なしの run 1 回と `--measure-cost`、base の写し（`effects` の出力を足した物）の引数なしの run 1 回と、その比較（AC-2〜AC-5）。(2) 最終の head で引数なしの run 1 回（AC-3・4・6・7）、`--group k2a-wide` 1 回（AC-7。約 3〜3.5 時間、空きメモリ 12 GB 以上。最大の `abandon-never:grid_line_inc_inc_r2` は、ほかの重い process と並べない）、`--measure-cost` 1 回（AC-5）。群に分けて並べて流してよい。(3) patch の run（AC-8）は名指しの id だけ。(4) Unity は `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` 1 回（AC-11）。
 - 全回帰ゲートの適用除外: なし。実行条件: `-WithGraphics` を付けて最終の head で 1 回。
 - 操作・実行時・目視条件の検証経路: なし。未知の操作経路: なし。人間の判断が必要な条件: なし。高コスト証拠: なし。
 - 判定 C の照合 script の方式: なし（program の出力の行と終了コードを読む）。
