@@ -555,9 +555,33 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
+        /// <summary>
+        /// S29: 中核の一覧は、終わっていない個体を作った順に並べた物と同じ。終わった個体が残る誤りと、外す時に並びを変える誤り
+        /// （見る順は再入の時の規則）は、中核の写しでは見えない（終わった個体は検査の側が渡し、行は並べ直すため）。
+        /// </summary>
+        private static void CheckKernelHoldsOnlyAlive(FakeKernelPort port)
+        {
+            IReadOnlyList<KernelInstance> held = port.Kernel.Instances;
+            int at = 0;
+            foreach (PortInstance x in port.Instances)
+            {
+                if (x.IsEnded) continue;
+                if (at >= held.Count || held[at] != x.Core)
+                {
+                    port.Violate("S29 中核の一覧に、終わっていない個体が作った順に並んでいない: " + port.Label(x));
+                    return;
+                }
+
+                at++;
+            }
+
+            if (at != held.Count) port.Violate("S29 中核が、終わった個体を持っている: " + port.Label(held[at].Id));
+        }
+
         /// <summary>どの事象の後でも見る検査。</summary>
         internal static void CheckState(FakeKernelPort port)
         {
+            CheckKernelHoldsOnlyAlive(port);
             int n = port.Defs.Count;
             var holders = new int[n];
             foreach (PortInstance x in port.Instances)

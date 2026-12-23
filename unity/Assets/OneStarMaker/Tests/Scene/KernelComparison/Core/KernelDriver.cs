@@ -20,8 +20,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private readonly KernelDefinitions _defs;
         private readonly SceneKernel _kernel;
         private readonly TraceRecorder _trace = new TraceRecorder();
-        private readonly Dictionary<int, int> _traceOf = new Dictionary<int, int>();
-        private readonly Dictionary<int, SceneState> _state = new Dictionary<int, SceneState>();
+        private readonly Dictionary<KernelInstance, int> _traceOf = new Dictionary<KernelInstance, int>();
+        private readonly Dictionary<KernelInstance, SceneState> _state = new Dictionary<KernelInstance, SceneState>();
         private readonly List<PendingEntry> _pending = new List<PendingEntry>();
         private readonly List<ArmSpec> _arms = new List<ArmSpec>();
         private readonly List<(string Key, KernelRequest? Request)> _requests = new List<(string, KernelRequest?)>();
@@ -37,13 +37,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
         private sealed class PendingEntry
         {
-            internal readonly int Id;
+            internal readonly KernelInstance Instance;
             internal readonly KernelStage Stage;
             internal readonly KernelRemoval? HeldOn;
 
-            internal PendingEntry(int id, KernelStage stage, KernelRemoval? heldOn)
+            internal PendingEntry(KernelInstance instance, KernelStage stage, KernelRemoval? heldOn)
             {
-                Id = id;
+                Instance = instance;
                 Stage = stage;
                 HeldOn = heldOn;
             }
@@ -60,6 +60,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         }
 
         internal SceneKernel Kernel => _kernel;
+
+        /// <summary>終わった個体（中核は持たないので、中核の写しを取る時に渡す）。</summary>
+        internal IEnumerable<KernelInstance> EndedInstances => _traceOf.Keys.Where(x => x.IsEnded);
 
         /// <summary>台本を全部流して写しを返す。</summary>
         internal static ComparisonTrace Run(ComparisonScript script, KernelContractVariant? variant = null)
@@ -110,23 +113,23 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     return null;
                 case ScriptStepKind.AddChild:
                 {
-                    int? parent = Find(s.Label);
+                    KernelInstance? parent = Find(s.Label);
                     if (parent == null) return "個体が居ない";
                     DoAdd(s.Name, parent);
                     return null;
                 }
                 case ScriptStepKind.Remove:
                 {
-                    int? id = Find(s.Label);
-                    if (id == null) return "個体が居ない";
-                    DoRemove(id.Value);
+                    KernelInstance? x = Find(s.Label);
+                    if (x == null) return "個体が居ない";
+                    DoRemove(x);
                     return null;
                 }
                 case ScriptStepKind.Withdraw:
                 {
-                    int? id = Find(s.Label);
-                    if (id == null) return "個体が居ない";
-                    List<KernelRequest> open = _requests.Where(r => r.Request != null && r.Request.InstanceId == id.Value
+                    KernelInstance? x = Find(s.Label);
+                    if (x == null) return "個体が居ない";
+                    List<KernelRequest> open = _requests.Where(r => r.Request != null && r.Request.Instance == x
                                                                     && !r.Request.IsSettled).Select(r => r.Request!).ToList();
                     if (s.Index >= open.Count) return "未決着の要求が足りない";
                     _kernel.Withdraw(open[s.Index]);
@@ -134,12 +137,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 }
                 case ScriptStepKind.Complete:
                 {
-                    int? id = Find(s.Label);
-                    if (id == null) return "個体が居ない";
-                    PendingEntry? p = _pending.FirstOrDefault(x => x.Id == id.Value && x.Stage == s.Stage && x.Completable);
+                    KernelInstance? x = Find(s.Label);
+                    if (x == null) return "個体が居ない";
+                    PendingEntry? p = _pending.FirstOrDefault(e => e.Instance == x && e.Stage == s.Stage && e.Completable);
                     if (p == null) return "その段が始まっていない";
                     _pending.Remove(p);
-                    _kernel.Complete(p.Id, p.Stage, s.Result);
+                    _kernel.Complete(p.Instance, p.Stage, s.Result);
                     return null;
                 }
                 case ScriptStepKind.Flow:
@@ -148,7 +151,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                         PendingEntry? p = FlowNext();
                         if (p == null) return null;
                         _pending.Remove(p);
-                        _kernel.Complete(p.Id, p.Stage, KernelStageResult.Succeeded);
+                        _kernel.Complete(p.Instance, p.Stage, KernelStageResult.Succeeded);
                     }
 
                     throw new InvalidOperationException("Flow が 1000 段で終わらない");
@@ -166,20 +169,20 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         {
             string[] labels = _trace.Labels();
             return _pending.Where(p => p.Completable)
-                .OrderBy(p => _script.DefinitionIndex(_trace.NameOf(_traceOf[p.Id])))
-                .ThenBy(p => Generation(labels[_traceOf[p.Id]]))
+                .OrderBy(p => _script.DefinitionIndex(_trace.NameOf(_traceOf[p.Instance])))
+                .ThenBy(p => Generation(labels[_traceOf[p.Instance]]))
                 .ThenBy(p => (int)p.Stage)
                 .FirstOrDefault();
         }
 
         private static int Generation(string label) => int.Parse(label.Substring(label.IndexOf('#') + 1));
 
-        private void DoAdd(string name, int? parent)
+        private void DoAdd(string name, KernelInstance? parent)
         {
             string key = "r" + _requests.Count;
             int at = _requests.Count;
             _requests.Add((key, null));
-            KernelAddResult a = parent.HasValue ? _kernel.AddChild(parent.Value, name) : _kernel.Add(name);
+            KernelAddResult a = parent != null ? _kernel.AddChild(parent, name) : _kernel.Add(name);
             _requests[at] = (key, a.Request);
         }
 
@@ -188,31 +191,24 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         /// 外側の Remove より後の key になる。Director の adapter（DirectorDriver.DoRemove）も呼ぶ前に振るので、
         /// 後で振ると 2 つの adapter で key が入れ替わり、内容が同じ写しが outcome の違いになる。
         /// </summary>
-        private KernelRemoval? DoRemove(int id)
+        private KernelRemoval DoRemove(KernelInstance instance)
         {
             string key = "x" + _removals.Count;
             int at = _removals.Count;
             _removals.Add((key, null));
-            KernelRemoval? x = _kernel.Remove(id);
-            if (x == null)
-            {
-                // 中核が個体を知らない時は何も処理しないので、後ろに席は増えていない。席を戻す。
-                _removals.RemoveAt(at);
-                return null;
-            }
-
+            KernelRemoval x = _kernel.Remove(instance);
             _removals[at] = (key, x);
             return x;
         }
 
-        private int? Find(string label)
+        private KernelInstance? Find(string label)
         {
             string[] labels = _trace.Labels();
             for (int i = 0; i < labels.Length; i++)
             {
                 if (labels[i] == label)
                 {
-                    foreach (KeyValuePair<int, int> kv in _traceOf)
+                    foreach (KeyValuePair<KernelInstance, int> kv in _traceOf)
                     {
                         if (kv.Value == i) return kv.Key;
                     }
@@ -222,7 +218,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             return null;
         }
 
-        private string LabelOf(int id) => _trace.Labels()[_traceOf[id]];
+        private string LabelOf(KernelInstance instance) => _trace.Labels()[_traceOf[instance]];
 
         // ── 写し ─────────────────────────────────────────────────────
 
@@ -234,17 +230,17 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 _trace.ScriptMark("Stopped");
             }
 
-            var pending = _pending.Select(p => (_traceOf[p.Id], p.Stage.ToString())).ToList();
+            var pending = _pending.Select(p => (_traceOf[p.Instance], p.Stage.ToString())).ToList();
             var outcomes = new List<(string, int, string)>();
             foreach ((string key, KernelRequest? r) in _requests)
             {
-                outcomes.Add(r == null ? (key, -1, "Rejected") : (key, _traceOf[r.InstanceId], OutcomeText(r.Outcome)));
+                outcomes.Add(r == null ? (key, -1, "Rejected") : (key, _traceOf[r.Instance], OutcomeText(r.Outcome)));
             }
 
             foreach ((string key, KernelRemoval? x) in _removals)
             {
                 if (x == null) continue;
-                outcomes.Add((key, _traceOf[x.InstanceId], x.IsSettled ? RemovalText(x.Outcome) : "Pending"));
+                outcomes.Add((key, _traceOf[x.Instance], x.IsSettled ? RemovalText(x.Outcome) : "Pending"));
             }
 
             _trace.EndStep(pending, outcomes, _quarantined.ToList(), issued);
@@ -266,26 +262,26 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
         // ── 中核からの呼び出し ───────────────────────────────────────
 
-        public void StartStage(int instanceId, KernelStage stage)
+        public void StartStage(KernelInstance instance, KernelStage stage)
         {
-            int t = _traceOf[instanceId];
+            int t = _traceOf[instance];
             bool syncView = !_script.WithUi && (stage == KernelStage.ViewIn || stage == KernelStage.ViewOut);
             if (syncView)
             {
                 // UI を付けない台本の ViewIn・ViewOut は段ではない（Director は UIView が無ければ呼ばない）。記録しない。
-                _kernel.Complete(instanceId, stage, KernelStageResult.Succeeded);
+                _kernel.Complete(instance, stage, KernelStageResult.Succeeded);
                 return;
             }
 
             _trace.Event(TraceKind.Stage, t, stage.ToString());
-            ArmSpec? arm = TakeArm(ArmTriggerKind.StageStart, LabelOf(instanceId), stage, SceneState.None);
+            ArmSpec? arm = TakeArm(ArmTriggerKind.StageStart, LabelOf(instance), stage, SceneState.None);
             if (stage == KernelStage.ScopeRelease)
             {
                 // Director では同期の呼び出し。開始の中で終える（既定は成功、Arm が在れば解放の失敗）。
                 KernelStageResult result = arm != null && arm.Action == ArmActionKind.CompleteSync
                     ? arm.Result : KernelStageResult.Succeeded;
-                SyncCompleted.Add(LabelOf(instanceId) + " " + stage + "." + result);
-                _kernel.Complete(instanceId, stage, result);
+                SyncCompleted.Add(LabelOf(instance) + " " + stage + "." + result);
+                _kernel.Complete(instance, stage, result);
                 return;
             }
 
@@ -297,7 +293,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 switch (arm.Action)
                 {
                     case ArmActionKind.CompleteSync:
-                        _kernel.Complete(instanceId, stage, arm.Result);
+                        _kernel.Complete(instance, stage, arm.Result);
                         return;
                     case ArmActionKind.RemoveAndHold:
                         held = RemoveToHold(arm);
@@ -308,10 +304,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 }
             }
 
-            if (stage == KernelStage.Logic && _kernel.IsClosed(instanceId))
+            if (stage == KernelStage.Logic && _kernel.IsClosed(instance))
             {
                 // Initialize の後に閉じていれば OnLoaded を始めない（中断。成功ではない）。
-                _kernel.Complete(instanceId, stage, KernelStageResult.Interrupted);
+                _kernel.Complete(instance, stage, KernelStageResult.Interrupted);
                 return;
             }
 
@@ -320,24 +316,24 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 held = RemoveToHold(holdAtLoaded);
             }
 
-            _pending.Add(new PendingEntry(instanceId, stage, held));
+            _pending.Add(new PendingEntry(instance, stage, held));
         }
 
         private KernelRemoval? RemoveToHold(ArmSpec arm)
         {
-            int? target = Find(arm.Target);
+            KernelInstance? target = Find(arm.Target);
             if (target == null)
             {
                 _trace.ScriptMark("ArmTargetMissing(" + arm.Target + ")");
                 return null;
             }
 
-            return DoRemove(target.Value);
+            return DoRemove(target);
         }
 
-        public void RequestCancel(int instanceId, KernelStage stage)
+        public void RequestCancel(KernelInstance instance, KernelStage stage)
         {
-            _trace.Event(TraceKind.Cancel, _traceOf[instanceId], stage.ToString());
+            _trace.Event(TraceKind.Cancel, _traceOf[instance], stage.ToString());
         }
 
         public void Receive(in KernelEffect e)
@@ -345,32 +341,32 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             switch (e.Kind)
             {
                 case KernelEffectKind.InstanceCreated:
-                    _traceOf[e.InstanceId] = _trace.Register(_defs.NameOf(e.NameIndex), e.InstanceId);
-                    _state[e.InstanceId] = SceneState.None;
+                    _traceOf[e.Instance] = _trace.Register(_defs.NameOf(e.NameIndex), e.InstanceId);
+                    _state[e.Instance] = SceneState.None;
                     break;
                 case KernelEffectKind.ScopeCreated:
-                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.InstanceId], "scope");
+                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.Instance], "scope");
                     break;
                 case KernelEffectKind.StateChanged:
                 {
-                    int t = _traceOf[e.InstanceId];
-                    _state[e.InstanceId] = e.State;
+                    int t = _traceOf[e.Instance];
+                    _state[e.Instance] = e.State;
                     _trace.Event(TraceKind.Transition, t, e.State.ToString());
                     // 中核では通知と遷移が同じ物。その場の状態は、port が効果を受けた時の個体の状態（遷移の後）。
-                    _trace.Event(TraceKind.Notice, t, e.State + "@" + _state[e.InstanceId]);
-                    Fire(ArmTriggerKind.StateNotice, e.InstanceId, e.State);
+                    _trace.Event(TraceKind.Notice, t, e.State + "@" + _state[e.Instance]);
+                    Fire(ArmTriggerKind.StateNotice, e.Instance, e.State);
                     break;
                 }
                 case KernelEffectKind.Added:
-                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.InstanceId], "added");
-                    Fire(ArmTriggerKind.Added, e.InstanceId, SceneState.None);
+                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.Instance], "added");
+                    Fire(ArmTriggerKind.Added, e.Instance, SceneState.None);
                     break;
                 case KernelEffectKind.InstanceReady:
-                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.InstanceId], "ready");
-                    Fire(ArmTriggerKind.Ready, e.InstanceId, SceneState.None);
+                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.Instance], "ready");
+                    Fire(ArmTriggerKind.Ready, e.Instance, SceneState.None);
                     break;
                 case KernelEffectKind.InstanceEnded:
-                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.InstanceId], "end:" + e.EndReason);
+                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.Instance], "end:" + e.EndReason);
                     break;
                 case KernelEffectKind.NameQuarantined:
                     _quarantined.Add(_defs.NameOf(e.NameIndex));
@@ -378,9 +374,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             }
         }
 
-        private void Fire(ArmTriggerKind trigger, int instanceId, SceneState state)
+        private void Fire(ArmTriggerKind trigger, KernelInstance instance, SceneState state)
         {
-            ArmSpec? arm = TakeArm(trigger, LabelOf(instanceId), KernelStage.None, state);
+            ArmSpec? arm = TakeArm(trigger, LabelOf(instance), KernelStage.None, state);
             if (arm != null)
             {
                 RunAction(arm);
@@ -408,9 +404,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             {
                 case ArmActionKind.Remove:
                 {
-                    int? target = Find(arm.Target);
+                    KernelInstance? target = Find(arm.Target);
                     if (target == null) _trace.ScriptMark("ArmTargetMissing(" + arm.Target + ")");
-                    else DoRemove(target.Value);
+                    else DoRemove(target);
                     break;
                 }
                 case ArmActionKind.Add:

@@ -40,14 +40,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 _hang = hang;
             }
 
-            public void StartStage(int instanceId, KernelStage stage)
+            public void StartStage(KernelInstance instance, KernelStage stage)
             {
-                bool special = stage == _stage && Kernel.Instances[instanceId].Name == _name;
+                bool special = stage == _stage && instance.Name == _name;
                 if (special && _hang) return;
-                Kernel.Complete(instanceId, stage, special ? KernelStageResult.Failed : KernelStageResult.Succeeded);
+                Kernel.Complete(instance, stage, special ? KernelStageResult.Failed : KernelStageResult.Succeeded);
             }
 
-            public void RequestCancel(int instanceId, KernelStage stage)
+            public void RequestCancel(KernelInstance instance, KernelStage stage)
             {
             }
 
@@ -146,9 +146,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             KernelRequest? request = kernel.Add(target).Request;
             if (request == null) return "Add が拒否された";
             KernelRequestOutcomeKind got = request.Outcome.Kind;
-            KernelRemoval? removal = kernel.Remove(request.InstanceId);
+            KernelRemoval removal = kernel.Remove(request.Instance);
             if (got != afterAdd) return "Add から戻った時の要求が " + got + "（期待 " + afterAdd + "）";
-            if (removal == null || !removal.IsSettled) return "Remove が、呼び出しの中で決着しなかった";
+            if (!removal.IsSettled) return "Remove が、呼び出しの中で決着しなかった";
             return null;
         }
 
@@ -245,11 +245,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (tree.Length != Limit || ready != Limit) return ("Ready の個体が " + Limit + " でない: " + ready + "/" + tree.Length, 0);
 
             KernelInstance root = tree.Single(x => x.Parent == null);
-            KernelRemoval? removal;
+            KernelRemoval removal;
             var sw = Stopwatch.StartNew();
             try
             {
-                removal = kernel.Remove(root.Id);
+                removal = kernel.Remove(root);
             }
             catch (InvalidOperationException ex)
             {
@@ -259,7 +259,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             double ms = sw.Elapsed.TotalMilliseconds;
             int left = tree.Count(x => !x.IsEnded);
             if (left > 0) return ("Remove が戻った時に、終わっていない個体が " + left + " 残った", ms);
-            if (removal == null || !removal.IsSettled || removal.Outcome.End != KernelEndReason.Removed || removal.Outcome.SubtreeReleaseFailed)
+            if (!removal.IsSettled || removal.Outcome.End != KernelEndReason.Removed || removal.Outcome.SubtreeReleaseFailed)
             {
                 return ("Remove の結果が「外された」でない", ms);
             }

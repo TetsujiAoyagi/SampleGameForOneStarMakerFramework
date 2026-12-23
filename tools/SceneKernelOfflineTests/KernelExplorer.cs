@@ -676,7 +676,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// </summary>
         internal static string ConfluenceView(SceneKernel kernel, FakeKernelPort port)
         {
-            var sb = new StringBuilder(KernelSnapshot.Take(kernel).Text);
+            var sb = new StringBuilder(KernelSnapshot.Take(kernel, port.EndedCores()).Text);
             var rows = new List<string>();
             foreach (PortInstance x in port.Instances)
             {
@@ -708,7 +708,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 if (y == null || !CollectionsMarshalEqual(x.History, y.History)) return false;
             }
 
-            return KernelSnapshot.Take(k1).Text == KernelSnapshot.Take(k2).Text;
+            return KernelSnapshot.Take(k1, p1.EndedCores()).Text == KernelSnapshot.Take(k2, p2.EndedCores()).Text;
         }
 
         private static bool CollectionsMarshalEqual(List<long> a, List<long> b)

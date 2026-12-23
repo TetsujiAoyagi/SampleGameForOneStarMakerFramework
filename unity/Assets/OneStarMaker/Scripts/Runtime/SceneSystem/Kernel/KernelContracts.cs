@@ -125,6 +125,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Instance = instance;
         }
 
+        /// <summary>個体の通し番号（記録用）。</summary>
         internal int InstanceId => Instance.Id;
         internal bool IsSettled => Outcome.Kind != KernelRequestOutcomeKind.Pending;
     }
@@ -141,6 +142,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Instance = instance;
         }
 
+        /// <summary>個体の通し番号（記録用）。</summary>
         internal int InstanceId => Instance.Id;
     }
 
@@ -182,34 +184,37 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     internal readonly struct KernelEffect
     {
         internal readonly KernelEffectKind Kind;
-        internal readonly int InstanceId;
-        internal readonly int NameIndex;
-        internal readonly int ParentId;
+        internal readonly KernelInstance Instance;
         internal readonly KernelStage Stage;
         internal readonly SceneState State;
         internal readonly KernelCloseReason CloseReason;
         internal readonly KernelEndReason EndReason;
-        internal readonly int ClosureRootId;
+        /// <summary>閉鎖の根（InstanceClosed だけが持つ）。</summary>
+        internal readonly KernelInstance? ClosureRoot;
         internal readonly KernelRequest? Request;
         internal readonly KernelRemoval? Removal;
 
-        internal KernelEffect(KernelEffectKind kind, KernelInstance? instance, KernelStage stage = KernelStage.None,
+        internal KernelEffect(KernelEffectKind kind, KernelInstance instance, KernelStage stage = KernelStage.None,
             SceneState state = SceneState.None, KernelCloseReason closeReason = KernelCloseReason.None,
-            KernelEndReason endReason = KernelEndReason.None, int closureRootId = -1,
-            KernelRequest? request = null, KernelRemoval? removal = null, int nameIndex = -1)
+            KernelEndReason endReason = KernelEndReason.None, KernelInstance? closureRoot = null,
+            KernelRequest? request = null, KernelRemoval? removal = null)
         {
             Kind = kind;
-            InstanceId = instance == null ? -1 : instance.Id;
-            NameIndex = instance == null ? nameIndex : instance.Name;
-            ParentId = instance == null || instance.Parent == null ? -1 : instance.Parent.Id;
+            Instance = instance;
             Stage = stage;
             State = state;
             CloseReason = closeReason;
             EndReason = endReason;
-            ClosureRootId = closureRootId;
+            ClosureRoot = closureRoot;
             Request = request;
             Removal = removal;
         }
+
+        // 通し番号（記録用）。無い相手は -1。
+        internal int InstanceId => Instance.Id;
+        internal int NameIndex => Instance.Name;
+        internal int ParentId => Instance.Parent == null ? -1 : Instance.Parent.Id;
+        internal int ClosureRootId => ClosureRoot == null ? -1 : ClosureRoot.Id;
     }
 
     /// <summary>Add / AddChild の受理。受理は同期で、拒否なら要求は作られない。</summary>
@@ -227,12 +232,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
     /// <summary>
     /// 段を実際に行う外の code。中核は状態を書き終えてから呼ぶ。port はこの中から中核の API を
-    /// 同期に呼んでよい（中核は再入せず、事実を書いて印を立てて戻る）。
+    /// 同期に呼んでよい（中核は再入せず、事実を書いて印を立てて戻る）。個体は参照で渡す: 中核は終わった個体を持たないので、
+    /// 番号からは引けない。段の完了は、受けた個体の参照で返す。
     /// </summary>
     internal interface IKernelPort
     {
-        void StartStage(int instanceId, KernelStage stage);
-        void RequestCancel(int instanceId, KernelStage stage);
+        void StartStage(KernelInstance instance, KernelStage stage);
+        void RequestCancel(KernelInstance instance, KernelStage stage);
         void Receive(in KernelEffect effect);
     }
 }

@@ -42,7 +42,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 撤去は K2（KernelContractVariant を参照）。
         /// </summary>
         private readonly KernelContractVariant _variant;
+        /// <summary>終わっていない個体だけ（作った順）。終わった個体は、終わった歩で外す。</summary>
         private readonly List<KernelInstance> _instances = new List<KernelInstance>();
+        /// <summary>作った個体の数（次の個体の通し番号）。</summary>
+        private int _createdCount;
+        private readonly KernelMateScan _mates = new KernelMateScan();
         private readonly KernelNameSlots _slots;
         private readonly int[] _generationCounts;
         private readonly List<PendingCompletion> _completions = new List<PendingCompletion>();
@@ -106,13 +110,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal KernelAddResult Add(int name) => AddCore(name, null);
 
-        internal KernelAddResult AddChild(int parentInstanceId, string name) => AddChild(parentInstanceId, _definitions.IndexOf(name));
+        internal KernelAddResult AddChild(KernelInstance parent, string name) => AddChild(parent, _definitions.IndexOf(name));
 
-        internal KernelAddResult AddChild(int parentInstanceId, int name)
-        {
-            KernelInstance? parent = Lookup(parentInstanceId);
-            return parent == null ? default : AddCore(name, parent);
-        }
+        internal KernelAddResult AddChild(KernelInstance parent, int name) => AddCore(name, parent);
 
         private KernelAddResult AddCore(int name, KernelInstance? explicitParent)
         {
@@ -225,16 +225,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         /// <summary>
         /// 個体を外す。必須の子への Remove は、必須だけで繋がる鎖の上に Ready の前の親が居る間と、祖先にまだ効いて
-        /// いない遅らせた Remove が在る間は、受理して覚えるだけにする。終わった個体には、記録した終わりをその場で返す。
+        /// いない遅らせた Remove が在る間は、受理して覚えるだけにする。終わった個体には、個体が持つ終わりの結果をその場で返す
+        ///（何回呼んでも同じ。同じ名前の次の世代には触らない）。
         /// </summary>
-        internal KernelRemoval? Remove(int instanceId)
+        internal KernelRemoval Remove(KernelInstance m)
         {
-            KernelInstance? m = Lookup(instanceId);
-            if (m == null)
-            {
-                return null;
-            }
-
             var removal = new KernelRemoval(m);
             Emit(new KernelEffect(KernelEffectKind.RemovalAccepted, m, removal: removal));
             if (m.IsEnded)
@@ -295,12 +290,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>
         /// 個体を見限る。戻らない hook が在っても、その個体と、それを待つ祖先・撤去の仲間の待ち手を、終わりを待たずに
         /// 決着させる。片付けの待ちは 1 つも飛ばさず、hook が後で戻れば普通に終わる。取り消せない。
-        /// 書いたら true。終わった個体・知らない個体・既に印の付いた個体・閉鎖の後は、何もせず false。
+        /// 書いたら true。終わった個体・既に印の付いた個体・閉鎖の後は、何もせず false。
         /// </summary>
-        internal bool Abandon(int instanceId)
+        internal bool Abandon(KernelInstance m)
         {
-            KernelInstance? m = Lookup(instanceId);
-            if (_disposed || m == null || m.IsEnded || m.Abandoned)
+            if (_disposed || m.IsEnded || m.Abandoned)
             {
                 return false;
             }
@@ -378,15 +372,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         /// <summary>port が段の完了を返す。同期に返した時も処理待ちの列を通す。閉鎖の後は入口で捨てる。</summary>
-        internal void Complete(int instanceId, KernelStage stage, KernelStageResult result)
+        internal void Complete(KernelInstance m, KernelStage stage, KernelStageResult result)
         {
             if (_disposed)
-            {
-                return;
-            }
-
-            KernelInstance? m = Lookup(instanceId);
-            if (m == null)
             {
                 return;
             }
@@ -408,36 +396,37 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             _disposed = true;
             _completions.Clear();
-            foreach (KernelInstance m in _instances)
+            // 終わった個体は一覧から外れるので、写しを回す。
+            KernelScanProbe.Look(_instances.Count);
+            foreach (KernelInstance m in _instances.ToArray())
             {
                 KernelScanProbe.Look(1);
-                if (!m.IsEnded)
-                {
-                    End(m, KernelEndReason.Disposed);
-                }
+                End(m, KernelEndReason.Disposed);
             }
 
             Pump();
         }
 
         /// <summary>port が論理の段の入口（Initialize の後、OnLoaded の前）で問う。</summary>
-        internal bool IsClosed(int instanceId)
-        {
-            KernelInstance? m = Lookup(instanceId);
-            return m == null || m.IsClosed || m.IsEnded;
-        }
-
-        private KernelInstance? Lookup(int instanceId)
-            => instanceId >= 0 && instanceId < _instances.Count ? _instances[instanceId] : null;
+        internal bool IsClosed(KernelInstance m) => m.IsClosed || m.IsEnded;
 
         // ── 事実の書き込み（同期。外の code を呼ばない） ─────────────────
 
         private KernelInstance CreateInstance(int name, KernelInstance? parent)
         {
-            var m = new KernelInstance(_instances.Count, name, _generationCounts[name]++, parent,
-                _definitions.IsOwnedByDefinition(name));
+            var m = new KernelInstance(_createdCount++, name, _generationCounts[name]++, parent,
+                _definitions.IsOwnedByDefinition(name), _definitions.OwnedChildren(name).Length);
             _instances.Add(m);
-            parent?.Children.Add(m);
+            if (parent != null)
+            {
+                parent.Children.Add(m);
+                int owned = _definitions.OwnedIndexOf(name);
+                if (owned >= 0 && parent.OwnedChildren[owned] == KernelOwnedChild.NotCreated)
+                {
+                    parent.OwnedChildren[owned] = KernelOwnedChild.Created;
+                }
+            }
+
             _slots.Enqueue(m);
             Emit(new KernelEffect(KernelEffectKind.InstanceCreated, m));
             return m;
@@ -604,7 +593,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             m.Closed = reason;
             m.ClosureRoot = root;
             m.HoldsReadyRequest = false;
-            Emit(new KernelEffect(KernelEffectKind.InstanceClosed, m, closeReason: reason, closureRootId: root.Id));
+            Emit(new KernelEffect(KernelEffectKind.InstanceClosed, m, closeReason: reason, closureRoot: root));
             if (m.Running == KernelStage.PreLoad && KernelStageTable.Rows[KernelStageTable.PreLoad].Cancelable)
             {
                 // 取消できる段へ取消を頼む（完了は待つ。始めた段は捨てない）。
@@ -690,6 +679,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             m.PendingRemovals.Clear();
         }
 
+        /// <summary>
+        /// 個体の終わり。結果（終わりの理由と、部分木の解放の失敗）は個体の object に残し、親が要る事実は親へ書いてから、
+        /// 中核の一覧と親の子の一覧から外す（残りの並びは作った順のまま）。
+        /// </summary>
         private void End(KernelInstance m, KernelEndReason reason)
         {
             m.Ended = reason;
@@ -721,6 +714,21 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             m.Canonicalize();
+            KernelScanProbe.Look(_instances.Count);
+            _instances.Remove(m);
+            KernelInstance? p = m.Parent;
+            if (p == null)
+            {
+                return;
+            }
+
+            KernelScanProbe.Look(p.Children.Count);
+            p.Children.Remove(m);
+            int owned = _definitions.OwnedIndexOf(m.Name);
+            if (owned >= 0 && !p.IsEnded)
+            {
+                p.OwnedChildren[owned] = KernelOwnedChild.HasEnded;
+            }
         }
 
         private void MakeReady(KernelInstance m)
@@ -807,6 +815,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 while (true)
                 {
                     KernelScanProbe.Look(1);
+                    _mates.Clear(); // 前の周で進んだので、控えの答えは古い
                     FlushEffects();
                     if (_disposed)
                     {
@@ -865,6 +874,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
             finally
             {
+                _mates.Clear();
                 _pumping = false;
             }
         }
@@ -898,10 +908,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 switch (e.Kind)
                 {
                     case KernelEffectKind.StageStarted:
-                        _port.StartStage(e.InstanceId, e.Stage);
+                        _port.StartStage(e.Instance, e.Stage);
                         break;
                     case KernelEffectKind.CancelRequested:
-                        _port.RequestCancel(e.InstanceId, e.Stage);
+                        _port.RequestCancel(e.Instance, e.Stage);
                         break;
                     default:
                         _port.Receive(e);
@@ -1029,7 +1039,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     foreach (int child in _definitions.OwnedChildren(m.Name))
                     {
                         KernelScanProbe.Look(1);
-                        if (!KernelGuards.HasChildNamed(m, child))
+                        if (m.OwnedChildren[_definitions.OwnedIndexOf(child)] == KernelOwnedChild.NotCreated)
                         {
                             CreateInstance(child, m);
                             created = true;
@@ -1136,7 +1146,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     return true;
             }
 
-            if (!KernelGuards.MayLeaveUpperStages(m, _instances))
+            if (!KernelGuards.MayLeaveUpperStages(m, _mates.Of(m).Retired))
             {
                 return false;
             }
@@ -1153,7 +1163,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     StartStage(m, row.Exit, OnLogicPath(m) ? row.ExitStartState : SceneState.None);
                     return true;
                 case KernelStageTable.Physical:
-                    if (!KernelGuards.MatesReleased(m, _instances))
+                    if (!KernelGuards.MatesReleased(m, _mates.Of(m).Released))
                     {
                         return false;
                     }
