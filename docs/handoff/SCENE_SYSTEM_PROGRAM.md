@@ -606,7 +606,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
      - N13 で残すと決めた「入場の演出の途中でも撤去は始まる」は、今の製品では旧い入口（`UnloadScene`）の振る舞いで、新しい入口（`Scenes.Remove`）は Ready まで保留する。Δ1 を採らない時は、新しい入口での N13 の扱いを決め直す。
      - 中核の規則を変えるスライスは、CI に入らない `k2a-wide` を手元で流す（1 件ずつの process で約 3〜3.5 時間。最大の 1 件は、空きメモリ 12 GB 以上で単独に流す）。
    - 中核の口の追加（K2b の記録の §6.2 の Q1 の表の判断・足りない口の 14 行のうち、旧い入口のためだけの 12・13・20 と、O9 の 7 を除いた 10 行）は、4 の後、K2c の計画の前でよい。
-2. **中核だけの費用を Unity で測る（スパイク。code は採らない。配線は要らない）**（完了。2026-12-24、[PR #341](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/341)。場面・測り方・全部の数は [SCENE_KERNEL_UNITY_COST.md](SCENE_KERNEL_UNITY_COST.md)。測った code は `9eb4421e` で、マージしない）。
+2. **中核だけの費用を Unity で測る（スパイク。code は採らない。配線は要らない）**（完了。2026-12-24、[PR #341](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/341)。場面・測り方・全部の数は、最後の版の [`d66ac4ab` の SCENE_KERNEL_UNITY_COST.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d66ac4aba2c45d98aa350f71c4e124d58fe6b6e0/docs/handoff/SCENE_KERNEL_UNITY_COST.md)。測った code は `9eb4421e` で、マージしない）。
    - **答え: `線の内`。** IL2CPP の Player で、判定する 7 場面の全部が p95 で線以下だった。評価の直しは要らず、4 へ進む。中核の所要は、この段では置き換えを止める理由にならない。
    - 通常の出入り（生きている個体 約 100。1 frame の合計で 0.5 ms 以下）: 一番近いのは、子を持つセルの teleport（9 件の Remove で 22 個体が閉じる）で、中央値 0.281 ms、p95 0.311 ms（余裕 37.9%）。葉だけの 17 件の teleport は p95 0.259 ms、ほかは 0.12 ms 以下。
    - 一括の撤去（116 個体。1 回の呼び出しで 8.3 ms 以下）: 中央値 3.82 ms、p95 3.97 ms（余裕 52.1%）。同じ撤去の段が 1 つずつ完了する形は、一番重い frame の p95 が 1.22 ms。
