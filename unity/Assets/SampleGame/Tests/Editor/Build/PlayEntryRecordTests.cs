@@ -382,7 +382,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(PlayEntryRecord.FormatConsoleLine(Current), Does.Not.Contain("snapshot"));
         }
 
-        private static PlayEntryPlan NoCandidatePlan() => new(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate, "no candidate", "directory",
+        private static PlayEntryPlan NoCandidatePlan() => new(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
+            PlayRefusal.Create(PlayRefusalCode.NoCompatibleCandidate, "no candidate"), "directory",
             recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
 
         private static PlayEntryRecord.Acquisition Waited() =>

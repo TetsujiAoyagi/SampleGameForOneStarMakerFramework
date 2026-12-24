@@ -79,8 +79,15 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _toolbarRows = PlayStateRows.Build(PlayStateReader.Read());
                 _toolbarExpires = EditorApplication.timeSinceStartup + 0.5;
             }
-            var playing = EditorApplication.isPlaying;
-            return string.Join(" / ", PlayStateRows.Toolbar(_toolbarRows, playing).Select(row =>
+            return ToolbarLabel(_toolbarRows, EditorApplication.isPlaying);
+        }
+
+        internal static string ToolbarLabel(IReadOnlyList<PlayStateRow> rows, bool playing)
+        {
+            var shown = PlayStateRows.Toolbar(rows, playing);
+            if (shown.Count == 1 && shown[0].Key == "Policy.Host")
+                return "Play Entry: " + (shown[0].Kind == PlayStateKind.Known ? shown[0].ValueText : shown[0].Kind.ToString());
+            return string.Join(" / ", shown.Select(row =>
                 playing ? row.Label + ": " + row.Text : row.Text));
         }
 
@@ -140,7 +147,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 EditorGUILayout.LabelField(section.Key, EditorStyles.boldLabel);
                 foreach (var row in section)
                 {
-                    if (row.Key == "Policy.Host" && !read.IsReady) EditorGUILayout.HelpBox(row.Text, MessageType.Warning);
+                    if (row.Key == "Policy.Host" && !read.IsReady)
+                        EditorGUILayout.HelpBox(row.Text, read.IsUnadopted ? MessageType.Info : MessageType.Error);
                     else Row(row.Label, row.Text);
                 }
                 EditorGUILayout.Space();
@@ -184,14 +192,21 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static void SelectRunPurpose(string name)
         {
             PlayEntrySettings.SetRunPurpose(PlayHostAccess.RequireDefault(), name);
-            RefreshToolbar();
+            RefreshSelection();
         }
 
         /// <summary>窓の経路の選択（窓の popup と、実 Editor の検証の eval が同じ口を使う）。</summary>
         internal static void SelectRoute(PlayEntryRoute route)
         {
             PlayEntrySettings.Route = route;
+            RefreshSelection();
+        }
+
+        private static void RefreshSelection()
+        {
             RefreshToolbar();
+            foreach (var window in Resources.FindObjectsOfTypeAll<PlayEntryWindow>())
+                if (window != null) window.InvalidateView();
         }
 
         /// <summary>

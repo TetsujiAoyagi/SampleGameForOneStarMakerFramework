@@ -14,6 +14,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             Key = section + "." + field;
             Label = label;
             Kind = value.Kind;
+            ValueText = value.Text;
             Text = value.Kind == PlayStateKind.Known
                 ? value.Text + (value.Note.Length == 0 ? "" : " (" + value.Note + ")")
                 : value.Kind + ": " + value.Note;
@@ -24,6 +25,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string Key { get; }
         internal string Label { get; }
         internal string Text { get; }
+        internal string ValueText { get; }
         internal PlayStateKind Kind { get; }
         internal bool Summary { get; }
     }
@@ -132,7 +134,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static IReadOnlyList<PlayStateRow> Toolbar(IReadOnlyList<PlayStateRow> rows, bool playing)
         {
             var host = rows.Single(row => row.Key == "Policy.Host");
-            if (host.Kind != PlayStateKind.Known || host.Text != nameof(PlayHostState.Ready)) return new[] { host };
+            if (host.Kind != PlayStateKind.Known || host.ValueText != nameof(PlayHostState.Ready)) return new[] { host };
             if (playing) return GameView(rows);
             return rows.Where(row => row.Key is "Policy.Route" or "Policy.RunPurpose" or "Record.Membership" or "Record.State").ToArray();
         }

@@ -56,6 +56,26 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void ToolbarShowsOnlyTheNonReadyHostState()
+        {
+            var hosts = new[]
+            {
+                PlayHostRead.Unadopted(),
+                PlayHostRead.NotReady("Registration is in progress."),
+                PlayHostRead.Invalid("Registration failed.")
+            };
+            foreach (var host in hosts)
+            {
+                var view = new PlayStateView();
+                view.Policy.Host = PlayStateValue.Known(host.State.ToString(), host.Refusal!.ForDisplay());
+                var rows = PlayStateRows.Build(view);
+                Assert.That(rows.Single(row => row.Key == "Policy.Host").Text, Does.Contain(host.Reason).And.Contain("\nNext: "));
+                Assert.That(PlayEntryWindow.ToolbarLabel(rows, playing: false), Is.EqualTo("Play Entry: " + host.State));
+                Assert.That(PlayEntryWindow.ToolbarLabel(rows, playing: true), Is.EqualTo("Play Entry: " + host.State));
+            }
+        }
+
+        [Test]
         public void ToolbarRefreshReflectsCurrentSelection()
         {
             var oldPurpose = PlayEntrySettings.StoredRunPurpose;

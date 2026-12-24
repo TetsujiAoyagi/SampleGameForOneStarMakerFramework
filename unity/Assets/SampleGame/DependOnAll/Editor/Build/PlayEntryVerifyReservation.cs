@@ -156,10 +156,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             return json.Length == 0 ? null : JsonUtility.FromJson<SavedRefusal>(json);
         }
 
-        /// <summary>製品の口。検証の eval は <see cref="PlayEntryVerifyPorts.Verify"/> だけを build しない spy に替えて同じ予約を通す。</summary>
         internal static PlayRefusal? CheckBusy(bool running, bool entryIdle) =>
             running ? PlayRefusal.VerifyBusy() : entryIdle ? null : PlayRefusal.EntryBusy();
 
+        /// <summary>製品の口。検証の eval は <see cref="PlayEntryVerifyPorts.Verify"/> だけを build しない spy に替えて同じ予約を通す。</summary>
         internal static PlayEntryVerifyPorts ProductPorts() => new()
         {
             Schedule = action => EditorApplication.delayCall += () => action(),

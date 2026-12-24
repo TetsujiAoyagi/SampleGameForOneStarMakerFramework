@@ -3,7 +3,7 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: Phase B 実装完了（revision 3。次は動作確認）
+- status: Phase B 軽微修正と限定 EditMode 完了（revision 3。次は動作確認）
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。code の事実は全てこの base で読んだ）
 - implementation head commit: この票を含む commit
@@ -536,6 +536,15 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - 再確認時の `develop` は `a86baf9939a25b1cd687520935520d5cb72b3f24`。並行 PR #305 の実装と #341 の計画に今回の変更ファイルとの重複はなく、#305 は配線記録の `wired=` 書式にも変更を入れていない。
 - Unity 6000.6.9f1 の再コンパイルはエラー 0、`contract-audit` はエラー・警告 0、`docs-audit` はエラー 0・既存警告 7。Unity の EditMode テスト、R3、判定 C、全回帰は未実施。修正後の head を動作確認に渡す。
 
+### 軽微修正と限定 EditMode
+
+- [外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/307#pullrequestreview-6490372175) は `10fb50a1f65eca3ac67720147a32c92ae1fcac88` の差分を確認し、前巡の指摘は解消、残りは軽微 3 件と任意提案 1 件とした。
+- 非 Ready の MainToolbar は `Play Entry: <状態>` の 1 行。Play Entry 窓は理由と次の操作を残し、未採用を Info、未準備・不正を Error とした。Verify 予約の XML summary を `ProductPorts()` に戻した。Run Purpose / Route 選択時の窓のキャッシュ無効化を採用した。選択の共通入口で開いている窓に再描画を要求する。行の再構築は既存の次の Layout で行う。
+- §5 の起点 filter で参照元の test class もすべて選ばれることを調べ、`-WithGraphics` で実行した。初回は 84 件中 81 Passed・3 Failed、Unity 自然終了 2。3 件は `PlayEntryRecordTests` が共用する候補なしの fixture が未型付けの文字列で拒否を作り、製品の引数検証で停止した。fixture を `NoCompatibleCandidate` の型付き拒否へ差し替えた。取り直しは XML 84 Passed・failed / skipped / inconclusive 0、root Passed、runner step passed / exit 0、Unity 自然終了 0。非 Ready 3 状態の EditMode と Play 用のラベルを完全一致で照合し、窓用の行に理由と改行に続く次の操作があることも確認した。
+- Unity 6000.6.9f1 の Editor コンパイルは成功し、`recompile_status` の `compilationFailed=false`・エラー 0。限定 run もコンパイルエラー 0。`contract-audit` はエラー・警告 0、`docs-audit` はエラー 0・既存警告 7。`git diff --check` はエラー 0。R3、判定 C、全回帰は未実施。
+- 開始時の clean HEAD、引継ぎ票、Draft PR を照合した。最新 `develop` は `a86baf9939a25b1cd687520935520d5cb72b3f24`、他の Draft PR 12 件と変更 file の交差は 0 件。#305 は Player の単位起動と既存の Editor 単位経路のテストに関係する。develop 側の起動の保持観測・telemetry と runner の起動枠の変更、#305 の進行はマージ前に再照合する。
+- B の修正・T1 担当は進行役の Codex session。動作確認と発見 C、判定 C は別 session に渡す。
+
 ## 7. Phase C
 
 （未着手。）
@@ -546,7 +555,8 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 省略（risk: normal）予定、証拠の監査 省略（risk: normal）予定
+- 独立レビュー: 省略（risk: normal）
+- 証拠の監査: 省略（risk: normal）
 
 ## 9. Phase D
 
