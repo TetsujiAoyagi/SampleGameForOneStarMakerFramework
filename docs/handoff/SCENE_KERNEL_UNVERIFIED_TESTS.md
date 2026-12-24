@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `A`（revision 4。revision 2 の凍結の後、W0 の途中で受けた計画レビューで判定の規則の穴が見つかったので、Phase A を revision 3 として開き直し、その再レビューの 2 件を revision 4 で直した。**未凍結**。Unity の run は、再凍結まで行わない）
+- status: `B`（計画は A3 凍結版の revision 4。W0 の途中から）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
 - implementation head commit: 未固定（配線の凍結 head と、書き換えた test の凍結 head を、§4 の W1・W3 で書く）
-- A3 凍結記録（revision 4）: 未。
+- A3 凍結記録（revision 4）: 承認者 owner（root）、2026-12-24、対象 `92853479`。根拠: 主担当の会話で、凍結（§5 の run と D9 の project の Build・起動の許可を含む）と W0 の再開を問い、owner が再々レビューの確認の後の凍結と、W0 からの再開を指示した。計画レビューは 3 回（§7）で、最後の回は追加の指摘なし。凍結の commit は §0 と §7 の記録だけを変え、§1〜§5 は `92853479` のままである
 - A3 凍結記録（revision 2。revision 4 で置き換える）: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
 - workflow task: `scene-kernel-unverified-tests`
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: revision 4 の凍結の後に、Phase B（実行の担当）。§4 の W0 の残り（§6）から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
+  - 次の Phase と作業: Phase B（実行の担当）。§4 の W0 の残り（§6）から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
-  - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。凍結した時に許可される）。commit・push は上の 2 つの branch だけ
+  - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。この凍結で許可済み）。commit・push は上の 2 つの branch だけ
   - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
   - 引き渡さないもの: 期待する答え（§2.1 の予想は、結果を書く時に比べるだけに使う）
 
@@ -483,6 +483,8 @@ W0 の途中（revision 2 の下で始め、計画レビューを受けて止め
 | R4 | [P1] 閉じかけの親の代わりの検査は N の終わった後なので、生きている閉じかけの親への `AddChild` だけを誤って通す実装でも緑になる。合格に含めるかも決まっていない | 採用。N の `OnAfterUnLoaded` を握れば、両側で N が生きていて閉じている時点を作れるので、`測れない` にせずそこで見る。C の unload の時点は残す。「印の無い N が在るか」は合否と分けて記録する。入口ごとに観測する事を、§2.4 の代わりの検査の一般の規則にも足した |
 | R5 | [P2] 回数が表と違う時を一律に行 3 へ送るので、解放の欠けのような保証の違反でも期待値を直せる | 採用。§3 を、保証（到達した段から必須。行 2）と、到達の予測（行 3）に分けた。§2.4 の行 3 にも同じ区別を書いた |
 
+**再々レビュー（revision 4、`92853479`）**（2026-12-24。同じ PR の timeline のコメント。静的なレビュー）: R4・R5 は解消。凍結を妨げる追加の指摘なし。実行時に確かめる事として、閉じかけの親の代わりの検査の時点 (A) を両側で実際に作れるか（W3）、D9 の Build と計時の自己検査（W0）が挙がった。
+
 **起草の担当の再点検（revision 3）**
 
 | # | 見つけた事 | 直し |
@@ -494,4 +496,4 @@ W0 の途中（revision 2 の下で始め、計画レビューを受けて止め
 
 起草の担当の側の再レビュー（A2）は行わない。revision 3・4 の変更は、答えの条件を厳しくする物と、対象の test の前提の直しだけで、費用の区間・線・作業順を変えていない。
 
-確かめられていない事: revision 4 で足した 2 か所は、別の文脈のレビューをまだ受けていない。D9 の project の Build（W0 で見る）、撤去の要求から最初の `Yield` までに別の待ちが無い事（W0 の自己検査で見る）。
+確かめられていない事: D9 の project の Build（W0 で見る）、撤去の要求から最初の `Yield` までに別の待ちが無い事（W0 の自己検査で見る）。
