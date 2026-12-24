@@ -3,11 +3,13 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: Phase A revision 4（外部計画レビュー反映済み、未凍結。owner の凍結承認待ち）
+- status: A3 凍結済み（revision 4。別 session の Phase B 着手可）
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。既存の拒否の棚卸しはこの base、revision 4 の修正経路は公開済み implementation head で照合した）
-- implementation head commit: `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8`
-- A3 凍結履歴: revision 3 は owner（root）が 2026-12-24 に凍結（`d88217f8779e33ef07bd83945c78b9a8508aa531`）。revision 4 は owner が同日に D1 の推奨方針を採用し、凍結承認は別途行う。revision 3 では、`110a886e` を読んだ外部レビュー 3 巡目は凍結を妨げる指摘 0 件。§5.1 に記録した軽微な 4 件を反映してこの版を凍結した。
+- implementation head commit: 未固定
+- revision 4 の修正元（公開済み revision 3 implementation head）: `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8`
+- A3 凍結履歴: revision 3 は owner（root）が 2026-12-24 に凍結（`d88217f8779e33ef07bd83945c78b9a8508aa531`）。revision 3 では、`110a886e` を読んだ外部レビュー 3 巡目は凍結を妨げる指摘 0 件。§5.1 に記録した軽微な 4 件を反映してこの版を凍結した。
+- A3 凍結記録（revision 4）: owner（root）が 2026-12-24 にチャットで、追加コメントへの対応後の凍結を明示した。§5.1 の追加外部レビュー 5 件を反映し、修正確認の阻害 0 件を確認した計画 `0c65b564c9b9a5c3bfe3b7a23355e4eb81c0ad9a` を revision 4 として凍結する。次担当は別 session の Phase B。
 - risk: normal（上位計画 §5 の S5-c の行。公開 API・asmdef・`SceneState`・既存の寿命の所有者を変えない。revision 4 は Editor の主スレッド上の通知 1 件を追加する。Framework の code は、利用者向けの案内の文字列 6 か所（menu の path）だけを変える。§3.6）
 - owner: root
 - created: 2026-12-17
@@ -20,10 +22,10 @@
 - evidence bundle の取得案内・状態: Phase B 限定 EditMode、R3、発見 C はローカル固定済み（未昇格）。別 session で取得し XML、step、R3 の JSON と Editor log、発見 C の所見・独立列挙・固定差分を閲覧した。取得案内は進行役から次担当へ別途渡す。判定 C と全回帰は未生成。
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査は省く予定。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: A3 の凍結承認待ち。承認された revision 4 を別の Phase B 実装 session へ渡す。
-  - 次の作業: 承認対象の plan commit と PR の状態ブロックを照合して凍結記録・B への票を commit する。B は公開済み実装を基点に §3〜§5 の revision 4 と §7 の D1〜D4 を修正し、変更範囲の T0・T1 を行う。
+  - 次の Phase・役割: Phase B の実装（別 session）。凍結済み revision 4。
+  - 次の作業: この引継ぎ票の commit・clean HEAD・Draft PR の状態ブロックを照合し、公開済み revision 3 実装を基点に §3〜§5 と §7 の D1〜D4 を修正する。変更範囲の T0・描画あり T1、必要な動作確認の引渡し、実装 head の固定と公開を §5.0 に従って進める。
   - 必要な権限: この repo の Git 履歴と Draft PR、Windows の描画可能な Unity Editor と検証用 checkout。既存原証拠の Git 外の取得案内は進行役が引き渡す。
-  - 停止規則: owner の明示の凍結承認までは Phase A。承認後の担当分離と完了条件は §5 に従う。公開済み revision 3 の実装 head と、この引継ぎ commit は別々に記録する。
+  - 停止規則: Phase B は凍結した設計・検証の範囲で進め、計画外の設計判断は Phase A へ返す。担当分離と後続の完了条件は §5.0 に従う。公開済み revision 3 の実装 head と、この引継ぎ commit は別々に記録する。
   - 引き渡さないもの: 判定 C の合否と全回帰の結果（未実施）。
 
 ## 1. 目的と対象外（A0）
