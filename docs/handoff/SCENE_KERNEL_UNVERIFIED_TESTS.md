@@ -14,8 +14,9 @@
 - created: 2026-12-24
 - expires: 2027-01-31、または結果を program へ移した時点
 - harvest to: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9「次の作業」の 4
-- Phase A snapshot の取得案内・状態: 未生成（凍結の時に作る）
-- Phase B result snapshot・evidence bundle: 未生成
+- Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file・期待値 file を使わない）
+- Phase B result snapshot: 不要（結果は §6、code は push 済みの実験の branch の SHA で固定する）
+- evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
   - 次の Phase と作業: Phase B（実行の担当）。§4 の W0 から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
