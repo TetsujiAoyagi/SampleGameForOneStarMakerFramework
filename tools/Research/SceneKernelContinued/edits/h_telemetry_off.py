@@ -34,7 +34,15 @@ f.m('CheckDeferredUnload', lambda b: b.a('var director = SetupSingleScene();', '
     .s('Assert.That(director.HasPendingUnload(Identity)', 'false')
     .r('spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred");', 'spy.CheckRow(level, TelemetryStartType.SceneUnload, Continued.Pick("telemetry: 1 回目の Unload の stage", "Deferred", "CancelRequested"));')
     .a('await add;', 'await ended;', 'Continued.Seen("G1 G2", level + ": ロード中の Unload の後、Add が決着し、個体の終わりの時点で片付いている");'))
+# Build の合図は、対照では生成の手順の終わり、候補では個体の終わりに出る（KernelWiringProjection.ApplyEnded）。Remove の前に待つと候補では来ない。
 f.m('CheckImmediateRemove', lambda b: b.a('var director = SetupSingleScene();', 'Continued.NextCase();')
+    .r('await ((SceneInstance)instance).Build!.Task;', '''var build = ((SceneInstance)instance).Build!.Task;
+                var built = Continued.Or(() => build.Status != UniTaskStatus.Pending, () => instance.HasReachedReady);
+                while (!built())
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                }
+''')
     .r('spy.Check(level, "new entry add", memory: 2, loadSpans: 1, phases: true);',
        'spy.Check(level, "new entry add", memory: Continued.Pick("telemetry: 新しい Add の memory", 2, 0), loadSpans: Continued.Pick("telemetry: 新しい Add の span", 1, 0), phases: ' + PHASES + ');')
     .r('spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed", instance.Sequence);', 'ReplacedRows(level, sink, TelemetryStartType.SceneLoad, "Completed", 1, 0);')

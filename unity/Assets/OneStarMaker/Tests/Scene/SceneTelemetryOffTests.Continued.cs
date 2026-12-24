@@ -180,7 +180,13 @@ namespace OneStarMaker.Tests.SceneSystem
                 var instance = await scenes.Add(Identity);
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
                 // 要求は生成の手順の finally より先に決着しうる。手順の終わりの合図は Off でも出るので、それを待って Add の分を採る。
-                await ((SceneInstance)instance).Build!.Task;
+                var build = ((SceneInstance)instance).Build!.Task;
+                var built = Continued.Or(() => build.Status != UniTaskStatus.Pending, () => instance.HasReachedReady);
+                while (!built())
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                }
+
                 spy.Check(level, "new entry add", memory: Continued.Pick("telemetry: 新しい Add の memory", 2, 0), loadSpans: Continued.Pick("telemetry: 新しい Add の span", 1, 0), phases: Continued.Pick("telemetry: ScenePhase", true, false));
                 ReplacedRows(level, sink, TelemetryStartType.SceneLoad, "Completed", 1, 0);
 

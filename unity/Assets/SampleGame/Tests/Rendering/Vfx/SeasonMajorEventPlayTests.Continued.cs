@@ -55,7 +55,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     // 同じフレームの中（frame を進めない）: Event はまだロード中で、Season の unload は drain の後なので始まっていない。
                     Assert.That(scenes.EventRemovedCount, Is.Zero, "前提: 要求の前に Event が終端した");
                     Assert.That(Continued.IsEnded(eventInstance), Is.False, "前提: 要求の前に Event が終わった");
-                    Assert.That(scenes.Director.GetLoadedScene(SeasonIdentity) != null, Is.True, "Session の unload の開始の直後に Season の unload が始まった（drain の前）");
+                    Continued.Replaced("Session の unload の開始の直後に Season の unload が始まった（drain の前）", scenes.Director.GetLoadedScene(SeasonIdentity) != null, true, false);
                     Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.Rejected), "Session の unload の開始の後の要求は Add しない");
                     Continued.Seen("G8", "閉じる途中の Session の下の要求は拒む");
                     await unload;
@@ -65,10 +65,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                     // ロード中の Event が Active に着くか終端した後（drain の後）に始まり、Event は同じ 3 相の cohort で外れる。
                     Continued.Replaced("Session の unload が Event の終端の前に戻った", scenes.EventRemovedCount, 1, 0);
                     Assert.That(scenes.SeasonUnloadObserved, Is.True, "Season の PreUnloading を観測しない");
-                    Assert.That(
-                        scenes.EventStateAtSeasonUnload,
-                        Is.Not.EqualTo(SceneState.Loading).And.Not.EqualTo(SceneState.Loaded).And.Not.EqualTo(SceneState.WaitLoadChildScene),
-                        "Event のロード中に Season の unload が始まった（drain の前）");
+                    Continued.Replaced("Event のロード中に Season の unload が始まった（drain の前）",
+                        scenes.EventStateAtSeasonUnload is SceneState.Loading or SceneState.Loaded or SceneState.WaitLoadChildScene, false, true);
                     Assert.That(scenes.SeasonRemovedCount, Is.EqualTo(1), "Session の unload の後に Season が残る");
                     await UniTask.NextFrame();
                     TestContext.Out.WriteLine($"stateAtUnload={stateAtUnload}\n" + string.Join("\n", scenes.Timeline));

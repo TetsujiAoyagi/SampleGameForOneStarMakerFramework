@@ -127,6 +127,12 @@ f = File('SampleGame/Tests/Rendering/Vfx/SeasonMajorEventPlayTests.cs')
 f.m('SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected', lambda b: b
     .b('var unload = scenes.Director.UnloadScene(', 'var eventInstance = ((IScenes)scenes.Director).Find(EventIdentity)!;')
     .a('前提: 要求の前に Event が終端した', 'Assert.That(Continued.IsEnded(eventInstance), Is.False, "前提: 要求の前に Event が終わった");')
+    .s('Assert.That(scenes.Director.GetLoadedScene(SeasonIdentity) != null', 'false')
+    .r('''Assert.That(
+                        scenes.EventStateAtSeasonUnload,
+                        Is.Not.EqualTo(SceneState.Loading).And.Not.EqualTo(SceneState.Loaded).And.Not.EqualTo(SceneState.WaitLoadChildScene),
+                        "Event のロード中に Season の unload が始まった（drain の前）");''', '''Continued.Replaced("Event のロード中に Season の unload が始まった（drain の前）",
+                        scenes.EventStateAtSeasonUnload is SceneState.Loading or SceneState.Loaded or SceneState.WaitLoadChildScene, false, true);''')
     .a('Session の unload の開始の後の要求は Add しない', 'Continued.Seen("G8", "閉じる途中の Session の下の要求は拒む");')
     .r('                await unload;\n', '                await unload;\n                Assert.That(Continued.IsEnded(eventInstance), Is.True, "Session の unload が、Event の終わりの前に戻った");\n')
     .s('Session の unload が Event の終端の前に戻った', '0')
