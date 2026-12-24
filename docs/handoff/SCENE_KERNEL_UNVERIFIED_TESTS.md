@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 凍結版の revision 4。W2 の途中。W0 は費用の口だけが残る）
+- status: `B`（計画は A3 凍結版の revision 4。W0〜W2 が済み、W3 の途中）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
 - implementation head commit: 配線の凍結 head は `f241c262`（W1 を流した `6d8cceef` に、費用の project の書き出しの直しだけを足した物。`unity/Assets` は同じ）。書き換えた test の凍結 head は未固定（§4 の W3 で書く）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: Phase B（実行の担当）。§4 の W0 の費用の口（§6.1）と、W2 から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
+  - 次の Phase と作業: Phase B（実行の担当）。§4 の W3 から W5（W0〜W2 の結果は §6）。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
   - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。この凍結で許可済み）。commit・push は上の 2 つの branch だけ
   - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
@@ -254,7 +254,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | `SceneDemandTests.WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance` | S1 | G1（2 つ目の要求が Ready）・G6 |
 | `SceneDirectorCancellationTests.UnloadScene_AfterPNR_RegistersPendingUnload` | S1 | G2 |
 | `SceneDirectorFailedLoadCleanupTests.Recover_ChildPreUnloadHookFails_RemovesWholeGroup` | S1 | G1・G2・G7 |
-| `SceneDirectorFailedLoadCleanupTests.Recover_PreUnloadHookFails_RemovesAndLogsHookOnce` | S1 | G1・G2・G7 |
+| `SceneDirectorFailedLoadCleanupTests.Recover_PreUnloadHookFails_RemovesAndLogsHookOnce` | S1＋代わりの検査（候補では hook に入らず、注入した失敗が起きない） | G1・G2・G7 |
 | `SceneDirectorFailedLoadCleanupTests.UnloadScene_DuringFailedAdd_DoesNotLeavePending` | S3 | G1・G2 |
 | `SceneDirectorSceneScopedAssetLoadTests.DirectUnloadDuringOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner` | S1 | G2（所有者が残らず、解放 1 回）・G4。所有者を数える時点を `Removed` から個体の終わりの通知へ広げる |
 | `SceneDirectorTelemetryTests.DeferredUnloadAndRepeat_AreSeparateRequests` | S7 | G2 |
@@ -265,7 +265,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | `SceneOperationBoundaryTests.OnDemandChild_JoinsEndsAndReenters` | S1 | G1・G2・G6 |
 | `SceneOperationTests.StabledFault_RetainsTargetUntilRemoval` | S1 | G1（元の例外で決着）・G2・G4（終わりの通知は合わせて 1 回）・G10 |
 | `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload`（D1 の (b)、N10） | S1 | G1・G2・G6 |
-| `SceneRemovedLoadFailureTests.LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges` | S6 | G1・G2・G4・G6。順の関数（`AssertOrder`）は呼ばないので、G3 は付けない。残数の言明が D5 の口だけなので、次の世代の Ready（G6）を足す |
+| `SceneRemovedLoadFailureTests.LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges` | 元のまま候補で通る（W2）。足りない観測だけを足す | G1・G2・G4・G6。順の関数（`AssertOrder`）は呼ばないので、G3 は付けない。残数の言明が D5 の口だけなので、次の世代の Ready（G6）を足す |
 | `SceneRemovedLoadFailureTests.Remove_DuringLoad_NoFault_ReachesReadyThenRemoved`（6 件） | S6・S8 | G1・G2・**G3・G5**・G4・G6。下の「必ず在る記録」。Ready に達する言明は S1 |
 | `SceneRemovedLoadFailureTests.Remove_DuringLoad_ThenOwnOnStabledThrows_Converges`（6 件） | S6・S8 | G1・G2・**G3・G5**・G4・G6。下の「必ず在る記録」。`PStabled` のほかは、候補では例外が投げられない見込み（前提は起きえない） |
 | `SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal` | S1 | G1・G2（P・N・M が終わる） |
@@ -278,6 +278,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | `DistanceSeasonIntegrationTests.RepeatedVisits_KeepOnlyLiveTargets` | S1 | G1・G2 |
 | `MajorEventDriverTests.CompletionDuringLoading_EndsAndUnloadsOnce` | S1 | G2・G4 |
 | `MajorEventDriverTests.TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds` | S1 | G2・G6 |
+| `SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes`（W2 で足した件） | S1・S7 | G1・G2 |
 
 **閉じかけの親の代わりの検査（`ReservedChildReadyEvent_…`）。** 元の test は、C が閉じかけで、N は生きていて自分には印が無い時に、2 つの入口がどちらも `ParentLeaving` で拒む事を見る。C のロードの gate を開ける前に要求を出す形は使えない: 対照の C は予約の段階で閉じておらず、`Add(Y)` を受理して予約を解く（`ReservedAncestor_…` が言明している振る舞い）。操作は元と同じ（C の取り下げ → C のロードの gate を開ける）にし、**N の `OnAfterUnLoaded` と、C の実体の unload を握って**、2 つの時点で同じ 2 つの要求を出す。
 
@@ -337,7 +338,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | `SceneDemandTests.SharedAncestorLoadStartedByOther_NotCanceled` | S2 | G1・G2 |
 | `SceneFailureReclaimTests.AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady` | S2 | G1・G2 |
 | `SceneLegacyCompatTests.UnloadDuringAncestorLoad_CancelsInWindow` | S2 | G1・G2・G4 |
-| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`（D1 の (b)） | 直れば不要 | G1（残りのセルが Stable）・G2 |
+| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`（D1 の (b)） | 元のまま候補で通る（W2）。足りない観測だけを足す | G1（残りのセルが Stable）・G2 |
 
 **読み口だけ（2 本）**
 
@@ -350,7 +351,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 
 | 規則 | test | 形 | 確かめる保証 |
 |---|---|---|---|
-| N1 | `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | S1 | G1・G2・G8（閉じ始めの後の旧い Add は例外で決着） |
+| N1 | `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | S1＋代わりの検査（候補では、旧い Add の時に Root がもう終わっている） | G1・G2・G8（閉じ始めの後の旧い Add は例外で決着） |
 | N1 | `SceneTransitionsTests.TransitionChain_ResultShape_ExitsAfterReady` | S3 | G1・G2 |
 | N2 | `SceneDemandTests.MutualDemand_BothWithdrawnBeforePoNR_BothCleaned` | S1 | G1・G2・G4 |
 | N3 | `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly` | S1 | G1・G2 |
@@ -360,16 +361,16 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | N4 | `SceneRemovalFailureTests.CleanupFaults_CancelCleanup_ContinueLoggedOnce` | S4 | G1・G2・G6・G7（2 つの log が 1 回ずつ。順だけを替える） |
 | N5 | `SceneFailureReclaimTests.NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes`・`NestedLoadedFault_FaultsOnTwoLevels_ReclaimCompletes` | S1 | G1・G2・G4・G6・G7 |
 | N6 | `SceneFailureReclaimTests.RootLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes` | S1 | G1・G2・G4・G6・G7 |
-| N7 | `SceneFailureReclaimTests.RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce` | W2 で決める | G1・G2・G4・G7 |
+| N7 | `SceneFailureReclaimTests.RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce` | S1＋代わりの検査（候補では I が論理の段に入らず、注入した失敗が起きない） | G1・G2・G4・G7 |
 | N8 | `SceneFailureReclaimTests.UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling` | S5 | G2・G4・G7。hook の回数は、相対の比較に加えて 1 回と言明する |
 | N8 | `DistanceBranchClosureTests.CloseAtPreLoaded_ReclaimsDespiteIgnoredCancel`・`CloseAtPreLoaded_StabledCancel_ReclaimsChild`・`CloseDuringPreLoadingEvent_ReclaimsOnlySelectedChild` | S5・S8 | G1（セルの Add が理由つきで終わる）・G2（子の終わり 1 回、旧い枝の残り 0）・G5。gate を開ける前の「まだ」の言明からは、子の項だけを外し、子の終わりが季節より先である事を足す |
 | N9 | `SceneOperationBoundaryTests.DisposeDuringHooks_BlocksFurtherTransitions` | S1 | G10 |
 | N9 | `SceneOperationTests.ParentOwnsChild_DuplicateUnloadJoins` | S2 | G2・G4 |
-| N10 | `SceneOperationTests.Reentry_DoesNotAdoptOldTarget`（D1 の (b)） | 直れば不要 | G1・G2・G6 |
+| N10 | `SceneOperationTests.Reentry_DoesNotAdoptOldTarget`（D1 の (b)） | S1（直した配線でも、3 つ目の世代の登録の言明で落ちる） | G1・G2・G6 |
 | N11 | `SceneTreeClosureTests.ParentRemove_WaitsChild_LineageOnlyAdmission` | S1 | G1（受理済みの旧い Add が決着）・G2・G8 |
 | N12 | `SceneUpdateActivationGateTests.Removal_ViewOutInProgress_KeepsGateClosed` | S1 | G2 |
-| N13 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd`・`Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd` | W2 で決める | G1・G2・G6・G7 |
-| N13 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedUnityUnload_QuarantinesName` | W2 で決める | G1・G7 |
+| N13 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd`・`Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd` | S4 | G1・G2・G6・G7 |
+| N13 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedUnityUnload_QuarantinesName` | S4 | G1・G7 |
 
 **telemetry（7 本。ほかに Δ1 の `DeferredUnloadAndRepeat_…`）**
 
@@ -444,7 +445,9 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 - K2b の W0 の 6 本は、候補で通った。
 - D1 の (b): 旧い `UnloadScene` は、その名前の枠を持つ終わっていない個体を引き、無ければ `FindLatest` で引く。旧い世代の unload の途中に次の世代が待つ時の test（`O17`）を足し、候補で通った。
 - 参照の数: `O15` の 64 回目と 1,024 回目で、下の入れ物の数が全部同じ。出口の種類ごとの 64 回と、遅れて戻る段（`O15b`・`O18a`〜`O18h`）の後も、基準の数へ戻る。例外は、隔離した名前と、その個体が残る `O18f`（隔離の規則どおり）。
-- 費用の口は、まだ通っていない。1 回目の Build は、Git LFS の DLL を pointer のまま書き出したので、compile で止まった（所要の値は無い）。`f241c262` で実体を書き出すように直した。
+- 費用の口は、3 回目で通った。1 回目は、Git LFS の DLL を pointer のまま書き出したので、Build の compile で止まった。2 回目は、C2 の自己検査の式が誤っていた。`f241c262` と `76bc1805` で直した。
+- 3 回目（配線の source は `f241c262`）は、対照・候補とも自己検査の誤りが 0、設定の読み戻しが一致。計時を止めた回数は、対照が C1・C3・C4 で 2、C5 で 128（64 回の往復の合計）、候補は全部 0 で、§2.5 の見込みどおり。所要の値は見ていない。
+- 画面の更新の上限は、C5 だけ外し（`targetFrameRate` を -1）、ほかは 60 にした。C5 は 1 起動で 10,240 往復し、対照は 1 往復で 2 frame 待つためである。計時は待ちを除くので、測る区間は変わらない。
 
 **個体・要求・撤去を持つ入れ物の一覧**（field を全部読んだ物）
 
@@ -465,6 +468,27 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 - `MISMATCH` は `release_failed_waits_children` の `quarantine`、`UNVERIFIED` の 9 行は全部 `remove_deferred_closes_staged_child` で、どちらも先に名指しした例外である。
 - **元の 456 本から増えた理由:** 1 で中核が、入場の演出（`ViewIn`）を待たずに退場を始めるようになった。閉じた後も `ViewIn` が残る遷移が 48 種類増え、閉じた後も `Initializing` のまま `ViewIn` の戻りを待つ遷移が 7 種類無くなった（作り直した台本は 389 本から 430 本）。増減は、全部この形である。
 - **未検査:** 台本に写せない遷移の種類は 33（種類の全部は 463）。全部、scope を返す同期の段の途中に、別の入力が挟まる形である（K2b では 22）。
+
+### 6.3 W2（元の test の取り直し）
+
+配線の凍結 head と同じ `unity/Assets` で、§5 の順 2 と 3 の 12 run を流した。全部、記録の `OLD`・`ERROR` が 0 で、始まった test と終わった test の数が同じ。`無効` は 0 回。
+
+| 組 | 件数 | 対照の失敗 | 候補の失敗 |
+|---|---|---|---|
+| R1 | 433 | 1 | 80 |
+| R2 | 320 | 1 | 13 |
+| R3 | 108 | 0 | 2 |
+| R5 | 54 | 1 | 2 |
+| 落ちた test だけ（順序依存の疑い） | 14 | 0 | 2 |
+| 落ちた test だけ（残り） | 86 | 0 | 86 |
+
+- **対照の失敗 3 件は、比べる集合に入れない。** `StreamingPolicyByteTests.S92ByteExperiment`（§5 で名指し済み）。`SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders`（違反は全部、実験の配線の file。製品の code の違反は 0）。`O12f`（候補の赤と同じ、名指し済みの件）。
+- **新しく通った 2 本:** `Concurrent_AddTwoCells_…`（D1 の (b) の直し）と `LegacyUnload_InOnStabled_…`。§2.4 の行 4 から読む。
+- **新しく落ちた 1 本:** `SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes`。Δ1（保留の Unload を置かない）で落ちる。§3 の「W2 で足す規則」で表へ足した。§5 の「候補では何も確かめずに通る」は、この 1 本では誤りだった。
+- **順序依存:** 分けた run で通った物を、順序依存と読んだ。どの 5 本が落ちるかは K2b と入れ替わったが、原因は同じで、前の test から漏れた log である。
+- **対象に入れない 9 本**は、落ち方が変わっていない（順序依存 5、`test だけの書き直し` 2、`契約の変更` 2）。
+- 残りの落ち方は §3 の原因のままで、単独でも同じ言明で落ちる。§3 の「形」の欄は、W2 で決めるとした物と、落ち方から直した物を書き換えた。「確かめる保証」は減らしていない。
+- **代わりの検査を 3 つ足した**（§3 で先に名指しした 2 つと合わせて 5 つ）。元の test の書き換えも残し、注入した失敗か、閉じる途中の親が、両側で起きる組み立てを別に書く。
 
 ## 7. レビューの採否
 
