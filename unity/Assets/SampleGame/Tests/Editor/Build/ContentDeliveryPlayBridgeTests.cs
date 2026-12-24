@@ -214,7 +214,7 @@ namespace SampleGame.Tests.Editor.Build
                 Environment.SetEnvironmentVariable(companion, "Full");
                 var settings = PurposeLaunchSettings.PlayAs(SampleGameBuildPurposes.SpringPlannerWhitebox);
                 var reason = PlayAsLauncher.CheckLaunchConflicts(settings.Controlled, Array.Empty<string>());
-                Assert.That(reason, Does.Contain(companion));
+                Assert.That(reason?.Reason, Does.Contain(companion));
                 Assert.That(Environment.GetEnvironmentVariable(companion), Is.EqualTo("Full"));
                 Assert.That(ContentDeliveryPlayBridge.HasOnePlayLedger, Is.False);
             }

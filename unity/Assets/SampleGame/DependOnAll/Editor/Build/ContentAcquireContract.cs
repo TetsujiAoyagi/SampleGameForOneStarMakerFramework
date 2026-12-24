@@ -29,6 +29,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         public string state = "";
         public string reason = "";
+        public string refusalCode = "";
+        public string nextAction = "";
+
+        internal void SetRefusal(PlayRefusal refusal)
+        {
+            reason = refusal.Reason;
+            refusalCode = refusal.Code.ToString();
+            nextAction = refusal.NextAction;
+        }
         public string cacheRoot = "";
         public string contentSet = "";
         public string target = "";
@@ -48,6 +57,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>今の cache と選んだ base の記録で、Play（経路 Built）が使う revision。無ければ空。</summary>
         public string playRevision = "";
         public string playReason = "";
+        public string playRefusalCode = "";
+        public string playNextAction = "";
         public string[] warnings = Array.Empty<string>();
         public string startedUtc = "";
         public string finishedUtc = "";
@@ -120,6 +131,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             Reason = reason;
         }
 
+        internal ContentAcquireStart(ContentAcquireStartKind kind, string waitFor, PlayRefusal refusal)
+            : this(kind, 0, "", waitFor, refusal.Reason) => Refusal = refusal;
+
+        internal PlayRefusal? Refusal { get; }
         internal ContentAcquireStartKind Kind { get; }
         /// <summary>始めた・合流した操作の番号（他は 0）。</summary>
         internal int Operation { get; }

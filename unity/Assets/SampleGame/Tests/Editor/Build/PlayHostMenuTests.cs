@@ -78,7 +78,7 @@ namespace SampleGame.Tests.Editor.Build
                 Schedule = Scheduled.Enqueue,
                 Host = () => host,
                 CurrentRunPurpose = _ => Current,
-                BusyReason = () => Busy,
+                BusyReason = () => Busy == null ? null : PlayRefusal.Create(PlayRefusalCode.VerifyBusy, Busy),
                 Verify = declaration =>
                 {
                     Verified.Add(declaration.Name);
@@ -180,10 +180,10 @@ namespace SampleGame.Tests.Editor.Build
             // base の Build の menu（宣言ごとの build と Player の build）は残す。
             foreach (var build in new[] { "all-full", "spring-full", "spring-whitebox", "spring-full-whitebox", "spring-planner-whitebox",
                          "BS4 Spring Player", "Spring Playable Player" })
-                Assert.That(menus, Has.Member("Tools/OSM/Content/Build " + build));
-            Assert.That(menus, Has.Member("Tools/OSM/Play Entry"));
-            Assert.That(menus.Where(m => m.StartsWith("Tools/OSM/Play As/", StringComparison.Ordinal) ||
-                                         m.StartsWith("Tools/OSM/Content/Verify Play/", StringComparison.Ordinal)), Is.Empty);
+                Assert.That(menus, Has.Member("OneStarMaker/Content/Build " + build));
+            Assert.That(menus, Has.Member("OneStarMaker/Play Entry"));
+            Assert.That(menus.Where(m => m.StartsWith("OneStarMaker/Play As/", StringComparison.Ordinal) ||
+                                         m.StartsWith("OneStarMaker/Content/Verify Play/", StringComparison.Ordinal)), Is.Empty);
         }
     }
 }

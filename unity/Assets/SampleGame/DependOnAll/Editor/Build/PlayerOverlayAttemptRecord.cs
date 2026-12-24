@@ -43,6 +43,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string detail = "";
         public string startup = nameof(PlayerOverlayStartup.NotStarted);
         public string startupReason = "";
+        public string refusalCode = "";
+        public string nextAction = "";
+
+        internal void SetRefusal(PlayRefusal refusal)
+        {
+            refusalCode = refusal.Code.ToString();
+            nextAction = refusal.NextAction;
+        }
         public string playerIdentity = "";
         /// <summary>上書きつきの起動か（観測が登録の行を求めるか）。</summary>
         public bool hasOverlay;

@@ -31,7 +31,7 @@ namespace SampleGame.Tests.Editor.Build
                 if (Throw == stage) throw new InvalidOperationException("injected " + name);
             }
 
-            public string? CheckBeforeStart() { Record("start", VerifyPlayStage.Start); return StartRejection; }
+            public PlayRefusal? CheckBeforeStart() { Record("start", VerifyPlayStage.Start); return StartRejection == null ? null : PlayRefusal.Create(PlayRefusalCode.VerifyBusy, StartRejection); }
             public PublishedContent Produce() { Record("produce", VerifyPlayStage.Produce); return Published; }
 
             public Task<InstalledContent> InstallAsync(PublishedContent published, CancellationToken token)
@@ -40,7 +40,7 @@ namespace SampleGame.Tests.Editor.Build
                 return PendingInstall?.Task ?? Task.FromResult(new InstalledContent("root", "abc", "rev"));
             }
 
-            public string? CheckBeforePlay() { Record("before-play", VerifyPlayStage.BeforePlay); return PlayRejection; }
+            public PlayRefusal? CheckBeforePlay() { Record("before-play", VerifyPlayStage.BeforePlay); return PlayRejection == null ? null : PlayRefusal.Create(PlayRefusalCode.PlayInProgress, PlayRejection); }
             public void Bridge(PublishedContent published, InstalledContent installed) => Record("bridge", VerifyPlayStage.Bridge);
             public void EnterPlaymode() => Record("enter", VerifyPlayStage.EnterPlaymode);
             public void ResetBridge() => Calls.Add("reset");
@@ -92,6 +92,14 @@ namespace SampleGame.Tests.Editor.Build
             var outcome = await new VerifyPlaySequence().RunAsync(stages, CancellationToken.None);
             Assert.That(outcome.Kind, Is.EqualTo(VerifyPlayOutcomeKind.Failed));
             Assert.That(outcome.Stage, Is.EqualTo(failing));
+            Assert.That(outcome.Refusal?.Code, Is.EqualTo(failing switch
+            {
+                VerifyPlayStage.Produce => PlayRefusalCode.VerifyPublishFailed,
+                VerifyPlayStage.Install => PlayRefusalCode.VerifyInstallFailed,
+                VerifyPlayStage.Bridge => PlayRefusalCode.VerifyBridgeFailed,
+                VerifyPlayStage.EnterPlaymode => PlayRefusalCode.VerifyEnterPlayFailed,
+                _ => PlayRefusalCode.Unexpected,
+            }));
             Assert.That(stages.Calls, Is.EqualTo(expected));
         }
 

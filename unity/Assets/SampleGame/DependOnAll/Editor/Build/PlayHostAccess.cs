@@ -26,22 +26,27 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// <summary>1 回の読取の結果。</summary>
     internal sealed class PlayHostRead
     {
-        private PlayHostRead(PlayHostState state, PlayEntryHost? host, string reason) { State = state; Host = host; Reason = reason; }
+        private PlayHostRead(PlayHostState state, PlayEntryHost? host, PlayRefusal? refusal)
+        { State = state; Host = host; Refusal = refusal; }
 
         internal PlayHostState State { get; }
         internal PlayEntryHost? Host { get; }
         /// <summary>Ready 以外の理由（利用者向けの文）。</summary>
-        internal string Reason { get; }
+        internal string Reason => Refusal?.Reason ?? string.Empty;
+        internal PlayRefusal? Refusal { get; }
         internal bool IsReady => State == PlayHostState.Ready;
         internal bool IsUnadopted => State == PlayHostState.Unadopted;
 
         /// <summary>Ready の登録。他の状態は理由つきの <see cref="InvalidOperationException"/>（既定の値へ落とさない）。</summary>
-        internal PlayEntryHost Require() => Host ?? throw new InvalidOperationException(Reason);
+        internal PlayEntryHost Require() => Host ?? throw Refusal!.ToException();
 
-        internal static PlayHostRead Ready(PlayEntryHost host) => new(PlayHostState.Ready, host, string.Empty);
-        internal static PlayHostRead Unadopted() => new(PlayHostState.Unadopted, null, "This project does not use the OSM Play entry.");
-        internal static PlayHostRead NotReady(string reason) => new(PlayHostState.NotReady, null, reason);
-        internal static PlayHostRead Invalid(string reason) => new(PlayHostState.Invalid, null, reason);
+        internal static PlayHostRead Ready(PlayEntryHost host) => new(PlayHostState.Ready, host, null);
+        internal static PlayHostRead Unadopted() => new(PlayHostState.Unadopted, null,
+            PlayRefusal.HostUnused());
+        internal static PlayHostRead NotReady(string reason) => new(PlayHostState.NotReady, null,
+            PlayRefusal.Create(PlayRefusalCode.HostNotReady, reason));
+        internal static PlayHostRead Invalid(string reason) => new(PlayHostState.Invalid, null,
+            PlayRefusal.Create(PlayRefusalCode.HostInvalid, reason));
     }
 
     /// <summary>

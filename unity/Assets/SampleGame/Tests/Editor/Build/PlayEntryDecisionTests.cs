@@ -191,7 +191,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var facts = Facts(fastMode: true);
             facts.CommandLineLayer = PlayEntryInterceptor.ReadCommandLineLayer(new[] { "-projectPath", "x", "--content.runtimeMode=addressables" });
-            facts.ConflictReason = "would be rejected if row 5 were reached";
+            facts.ConflictReason = PlayRefusal.Create(PlayRefusalCode.VariantProfileActive, "would be rejected if row 5 were reached");
             AssertPassThrough(PlayEntryDecision.Decide(facts), PlayEntryRule.ExplicitSetting);
         }
 
@@ -246,7 +246,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var facts = Facts();
             facts.HasVariantProfile = true;
-            facts.ConflictReason = "A Variant profile is active.";
+            facts.ConflictReason = PlayRefusal.Create(PlayRefusalCode.VariantProfileActive, "A Variant profile is active.");
             facts.EnvironmentLayer = EnvironmentLayer((RuntimeModeEnvironment, "addressables"));
             AssertPassThrough(PlayEntryDecision.Decide(facts), PlayEntryRule.ExplicitSetting);
         }
@@ -435,6 +435,7 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(facts);
             AssertRejected(plan, PlayEntryRule.SnapshotUnsupportedSetting);
             Assert.That(plan.Reason, Does.Contain("Scene Reload"));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.SceneReloadDisabled));
         }
 
         [Test]
@@ -445,6 +446,7 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(facts);
             AssertRejected(plan, PlayEntryRule.SnapshotUnsupportedSetting);
             Assert.That(plan.Reason, Does.Contain("start scene"));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.PlayModeStartSceneSet));
         }
 
         [Test]
@@ -455,6 +457,7 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(facts);
             AssertRejected(plan, PlayEntryRule.ConflictingState);
             Assert.That(plan.Reason, Does.Contain(PurposeLaunchSettings.FirstSceneKey));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.AppConfigKeysSet));
         }
 
         [TestCase("{\"content\":{\"firstScene\":\"\"}}")]
@@ -481,6 +484,7 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(SnapshotFacts(("Title", "Assets/SampleGame/Scenes/Title.unity"), ("Untitled", "")));
             AssertRejected(plan, PlayEntryRule.SnapshotUnsupportedScenes);
             Assert.That(plan.Reason, Does.Contain("Save"));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.UnsavedScenes));
         }
 
         [Test]
@@ -490,6 +494,7 @@ namespace SampleGame.Tests.Editor.Build
                 ("UIScene", SampleGameBootstrapContentComposer.UiCommonPath)));
             AssertRejected(plan, PlayEntryRule.SnapshotUnsupportedScenes);
             Assert.That(plan.Reason, Does.Contain("UICommon"));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.UiCommonOpen));
         }
 
         [Test]
@@ -498,6 +503,7 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(SnapshotFacts(("Title", "Assets/A/Title.unity"), ("Title", "Assets/B/Title.unity")));
             AssertRejected(plan, PlayEntryRule.SnapshotUnsupportedScenes);
             Assert.That(plan.Reason, Does.Contain("Title"));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.DuplicateSceneNames));
         }
 
         [Test]
@@ -505,6 +511,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var plan = PlayEntryDecision.Decide(SnapshotFacts(("", "")));
             AssertRejected(plan, PlayEntryRule.SnapshotNothingToCarry);
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.NothingToCarry));
             Assert.That(plan.Recovery, Is.EqualTo(PlayEntryRecovery.SwitchToBuilt));
         }
 

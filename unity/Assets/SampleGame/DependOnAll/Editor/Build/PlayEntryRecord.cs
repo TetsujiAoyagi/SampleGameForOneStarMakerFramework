@@ -25,6 +25,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal static class PlayEntryRecord
     {
         internal const string SessionKey = "OSM.PlayEntry.Record.v1";
+        internal const string ActiveAdmissionKey = "OSM.PlayEntry.ActiveAdmission.v1";
+
+        internal static string ActiveAdmissionId => SessionState.GetString(ActiveAdmissionKey, "");
+
+        internal static void ClearActiveAdmission() => SessionState.EraseString(ActiveAdmissionKey);
         internal const string Unknown = "unknown";
         internal const string SealedLogMarker = "Addressables backend sealed";
         /// <summary>EnteredPlayMode からこの秒数の間の Error / Exception を起動の失敗として数える。後のゲーム中の Error と区別する境界。</summary>
@@ -130,6 +135,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string operationId = "";
             /// <summary>入口の開始の結果（<see cref="ContentAcquireStartKind"/> の名前）。</summary>
             public string startKind = "";
+            public string refusalCode = "";
+            public string nextAction = "";
             /// <summary>取得の結果の状態（まだ終わっていなければ空）。</summary>
             public string state = "";
             public string reason = "";
@@ -139,6 +146,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string bytesOrigin = "";
             public string digestAuthority = "";
             public string playRevision = "";
+            public ContentAcquireOutcome.Attempt[] attempts = Array.Empty<ContentAcquireOutcome.Attempt>();
 
             internal bool IsEmpty => operationId.Length == 0 && trigger.Length == 0;
 
@@ -147,14 +155,37 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 trigger = outcome.trigger.Length != 0 ? outcome.trigger : trigger, operation = outcome.operation, operationId = outcome.operationId,
                 startKind = startKind, state = outcome.state, reason = outcome.reason, revision = outcome.revision,
+                refusalCode = outcome.refusalCode, nextAction = outcome.nextAction,
                 manifestSha256 = outcome.manifestSha256, targetOrigin = outcome.targetOrigin, bytesOrigin = outcome.bytesOrigin,
-                digestAuthority = outcome.digestAuthority, playRevision = outcome.playRevision,
+                digestAuthority = outcome.digestAuthority, playRevision = outcome.playRevision, attempts = outcome.attempts,
             };
+        }
+
+        [Serializable]
+        internal sealed class Wired
+        {
+            public string state = "";
+            public string reason = "";
+            public string provider = "";
+            public string contentSet = "";
+            public string revision = "";
+            public string manifestSha256 = "";
+            public string overlayProvider = "";
         }
 
         [Serializable]
         internal sealed class Record
         {
+            public string pressId = "";
+            public long pressedUtcTicks;
+            public string selectionOrigin = "";
+            public string admissionId = "";
+            public string refusalCode = "";
+            public string nextAction = "";
+            public string refusalTier = "";
+            public bool recoveryTaken;
+            public string retentionStatus = "";
+            public Wired wired = new();
             public string state = "";
             public string effectiveMode = "";
             public string revision = "";
@@ -218,9 +249,12 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal static Document? Load()
         {
-            var json = SessionState.GetString(SessionKey, string.Empty);
-            return json.Length == 0 ? null : JsonUtility.FromJson<Document>(json);
+            return Parse(LoadJson());
         }
+
+        internal static Document? Parse(string json) => json.Length == 0 ? null : JsonUtility.FromJson<Document>(json);
+
+        internal static string LoadJson() => SessionState.GetString(SessionKey, string.Empty);
 
         internal static void Clear()
         {
@@ -278,14 +312,22 @@ namespace SampleGame.DependOnAll.Editor.Build
                 document.policy.runPurpose = previous.policy.runPurpose;
                 document.policy.route = previous.policy.route;
                 document.record.variantProfileActive = previous.record.variantProfileActive;
+                document.record.pressId = previous.record.pressId;
+                document.record.pressedUtcTicks = previous.record.pressedUtcTicks;
+                document.record.selectionOrigin = previous.record.selectionOrigin;
+                document.record.retentionStatus = previous.record.retentionStatus;
             }
             Save(document);
             Debug.LogWarning(FormatConsoleLine(document));
         }
 
-        internal static void MarkBlocked(PlayEntryFacts? facts, PlayEntryPlan plan)
+        internal static void MarkBlocked(PlayEntryFacts? facts, PlayEntryPlan plan, PlayRefusal refusal)
         {
             var document = Create(facts, plan, PlayEntryState.Blocked, observing: false);
+            document.policy.reason = refusal.Reason;
+            document.record.refusalCode = refusal.Code.ToString();
+            document.record.nextAction = refusal.NextAction;
+            document.record.refusalTier = refusal.Tier.ToString();
             Save(document);
             Debug.LogWarning(FormatConsoleLine(document));
         }
@@ -294,13 +336,18 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// EnteredPlayMode。保留した Error・Exception と照合の食い違いがあれば StartupFailed、無ければ EnteredPlay。Console の 1 行は
         /// EnteredPlay なら Log、StartupFailed なら Warning で 1 回出す（Error で出すと入口自身の 1 行が観測中の Error 件数に混ざる）。
         /// </summary>
-        internal static void MarkEnteredPlay(double now)
+        internal static void MarkEnteredPlay(double now, bool owned = false)
         {
             var document = Load();
             if (document == null || !document.record.observing) return;
             document.record.enteredPlayTime = now;
             var failed = HasStartupFailure(document.record);
             document.record.state = (failed ? PlayEntryState.StartupFailed : PlayEntryState.EnteredPlay).ToString();
+            if (owned)
+            {
+                document.record.admissionId = Guid.NewGuid().ToString("N");
+                SessionState.SetString(ActiveAdmissionKey, document.record.admissionId);
+            }
             Save(document);
             if (failed) Debug.LogWarning(FormatConsoleLine(document));
             else Debug.Log(FormatConsoleLine(document));
@@ -310,7 +357,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Play に入った観測があるか（EnteredPlayMode か起動の行）。無い間の Error は Play の前の Editor の Error でありうるので、起動の失敗に
         /// せず数えて保留する（入らなかった押下を起動の失敗と言わない）。
         /// </summary>
-        private static bool HasEntered(Record record) => record.enteredPlayTime > 0 || record.sawStartupLine;
+        internal static bool HasEntered(Record record) => record.enteredPlayTime > 0 || record.sawStartupLine;
 
         private static bool HasStartupFailure(Record record) =>
             record.errorCount + record.exceptionCount != 0 || record.overlayCheck == OverlayMismatch;
@@ -372,6 +419,9 @@ namespace SampleGame.DependOnAll.Editor.Build
 
             if (message.StartsWith(ContentResolutionLogMarker, StringComparison.Ordinal))
             {
+                var payload = message.Substring(ContentResolutionLogMarker.Length).TrimStart();
+                if (!payload.StartsWith("snapshot ", StringComparison.Ordinal))
+                    document.record.wired = ReadWired(payload);
                 // 要求時解決の行は install の後の配線の段で出る。一致する登録の行を見ていればここで初めて一致と言い、計画した上書きの
                 // 登録の行がここまでに無ければ、起動は上書きを重ねていない。
                 if (!ChecksOverlay(document) || document.record.overlayCheck.Length != 0 || document.policy.overlay.identity.Length == 0) return;
@@ -543,10 +593,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             var policy = document.policy;
             var record = document.record;
-            var warnings = policy.warnings.Length == 0 ? "" : " warnings=[" + string.Join(" | ", policy.warnings) + "]";
+            var warnings = policy.warnings.Length == 0 ? "" : " warnings=" + ConsoleToken("[" + string.Join(" | ", policy.warnings) + "]");
             return LogPrefix + "policy: purpose=" + policy.runPurpose + " route=" + policy.route + " action=" + policy.action +
-                   " rule=" + policy.rule + " keys=" + policy.placedKeys.Length + " reason=\"" + policy.reason + "\"" + warnings +
+                   " rule=" + policy.rule + " keys=" + policy.placedKeys.Length + " reason=" + ConsoleToken(policy.reason, true) + warnings +
                    (policy.recoveries.Length == 0 ? "" : " recovery=[" + string.Join(", ", policy.recoveries) + "]") +
+                   (record.refusalCode.Length == 0 ? "" : " refusalCode=" + record.refusalCode + " next=" + ConsoleToken(record.nextAction)) +
                    " | record: state=" + record.state + " mode=" + record.effectiveMode + " revision=" + record.revision +
                    " variantProfile=" + record.variantProfileActive + " initializer=" + record.initializer +
                    " errors=" + record.errorCount + " exceptions=" + record.exceptionCount +
@@ -582,12 +633,18 @@ namespace SampleGame.DependOnAll.Editor.Build
                    " seconds=[prepare=" + Dash(overlay.prepareSeconds) + " plan=" + Dash(overlay.planSeconds) +
                    " reuseCheck=" + Dash(overlay.reuseCheckSeconds) + " build=" + Dash(overlay.buildSeconds) + "]" +
                    (overlay.identity.Length == 0 ? "" : " identity=" + overlay.identity) +
-                   (overlay.reuseRecordFailure.Length == 0 ? "" : " reuseRecordFailure=\"" + overlay.reuseRecordFailure + "\"") +
+                   (overlay.reuseRecordFailure.Length == 0 ? "" : " reuseRecordFailure=" + ConsoleToken(overlay.reuseRecordFailure, true)) +
                    " registered=" + (record.overlayRegistered.Length == 0 ? "none" : record.overlayRegistered) +
                    (record.overlayCheck.Length == 0 ? "" : " check=" + record.overlayCheck);
         }
 
         private static string Dash(string value) => value.Length == 0 ? "-" : value;
+
+        internal static string ConsoleToken(string value, bool quoted = false)
+        {
+            if (!quoted && !value.Any(c => char.IsWhiteSpace(c) || c is ',' or '"' or '\\')) return value;
+            return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
+        }
 
         /// <summary>Console の 1 行の snapshot の部分。宣言（identity、元の path、Dirty、SHA-256）、取り込み、由来、複製の残り、解放の担当。</summary>
         internal static string FormatSnapshot(Document document)
@@ -595,11 +652,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             var policy = document.policy;
             var record = document.record;
             if (policy.snapshot.Length == 0) return "";
-            return " | snapshot: declared=[" + string.Join("; ", policy.snapshot.Select(x =>
+            return " | snapshot: declared=" + ConsoleToken("[" + string.Join("; ", policy.snapshot.Select(x =>
                        x.identity + (x.active ? "*" : "") + " from " + x.sourcePath + (x.dirty ? " dirty" : "") +
-                       " sha256=" + (x.sha256.Length >= 12 ? x.sha256.Substring(0, 12) : x.sha256))) + "]" +
-                   " intake=[" + string.Join(", ", record.intake) + "]" +
-                   " origins=[" + string.Join(", ", record.origins.Select(x => x.identity + "=" + x.origin)) + "]" +
+                       " sha256=" + (x.sha256.Length >= 12 ? x.sha256.Substring(0, 12) : x.sha256))) + "]") +
+                   " intake=" + ConsoleToken("[" + string.Join(", ", record.intake) + "]") +
+                   " origins=" + ConsoleToken("[" + string.Join(", ", record.origins.Select(x => x.identity + "=" + x.origin)) + "]") +
                    " copiesRemoved=" + (record.copiesRemoved.Length == 0 ? "pending" : record.copiesRemoved) +
                    " release=(" + ReleaseOwners + ")";
         }
@@ -623,9 +680,92 @@ namespace SampleGame.DependOnAll.Editor.Build
             return end < 0 ? message.Substring(start) : message.Substring(start, end - start);
         }
 
+        private static Wired ReadWired(string payload)
+        {
+            const string unavailable = "wired=false reason=";
+            if (payload.StartsWith(unavailable, StringComparison.Ordinal) && payload.Length > unavailable.Length)
+                return new Wired { state = "unconfirmed", reason = payload.Substring(unavailable.Length) };
+
+            const string prefix = "wired=true provider=";
+            if (!payload.StartsWith(prefix, StringComparison.Ordinal))
+                return new Wired { state = "unreadable", reason = payload };
+
+            // The runtime writes these fields in order. Use their boundaries so a field can contain spaces.
+            var remainder = payload.Substring(prefix.Length);
+            var provider = TakeWiredField(ref remainder, " contentSet=");
+            var contentSet = TakeWiredField(ref remainder, " revision=");
+            var revision = TakeWiredField(ref remainder, " target=");
+            var target = TakeWiredField(ref remainder, " manifestSha256=");
+            var overlayAt = remainder.IndexOf(" overlayProvider=", StringComparison.Ordinal);
+            var manifest = overlayAt < 0 ? remainder : remainder.Substring(0, overlayAt);
+            var overlay = overlayAt < 0 ? "" : remainder.Substring(overlayAt + " overlayProvider=".Length);
+            if (provider == null || contentSet == null || revision == null || target == null
+                || string.IsNullOrWhiteSpace(manifest) || manifest.Any(char.IsWhiteSpace)
+                || overlayAt >= 0 && string.IsNullOrWhiteSpace(overlay))
+                return new Wired { state = "unreadable", reason = payload };
+            return new Wired
+            {
+                state = "wired", provider = provider, contentSet = contentSet, revision = revision,
+                manifestSha256 = manifest, overlayProvider = overlay,
+            };
+        }
+
+        private static string? TakeWiredField(ref string remaining, string nextKey)
+        {
+            var end = remaining.IndexOf(nextKey, StringComparison.Ordinal);
+            if (end <= 0) return null;
+            var value = remaining.Substring(0, end);
+            remaining = remaining.Substring(end + nextKey.Length);
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+
         internal static PlayEntryRecovery ParseRecoveries(Policy policy) =>
-            policy.recoveries.Aggregate(PlayEntryRecovery.None,
+            (policy.recoveries ?? Array.Empty<string>()).Aggregate(PlayEntryRecovery.None,
                 (all, name) => Enum.TryParse<PlayEntryRecovery>(name, out var one) ? all | one : all);
+
+        internal static PlayEntryRecovery AvailableRecoveries(Document document)
+        {
+            if (document.record.state != nameof(PlayEntryState.Blocked)) return PlayEntryRecovery.None;
+            var recovery = ParseRecoveries(document.policy);
+            if (document.policy.route == nameof(PlayEntryRoute.Source) || string.IsNullOrEmpty(document.policy.route)
+                || document.policy.rule != nameof(PlayEntryRule.NoVerifiedCandidate) || document.record.recoveryTaken)
+                recovery &= ~PlayEntryRecovery.VerifyPlayBuild;
+            return recovery;
+        }
+
+        internal static string? ReserveRecovery(string pressId, string legacyJson, string declaration)
+        {
+            var json = LoadJson();
+            if (json.Length == 0) return null;
+            var document = JsonUtility.FromJson<Document>(json);
+            if (!CanRecover(document, declaration)) return null;
+            if (pressId.Length != 0) return document.record.pressId == pressId ? pressId : null;
+            // Compare the bytes the UI rendered, including fields this Editor does not understand.
+            if (!string.IsNullOrEmpty(document.record.pressId) || json != legacyJson) return null;
+            document.record.pressId = Guid.NewGuid().ToString("N");
+            Save(document);
+            return document.record.pressId;
+        }
+
+        internal static bool TakeRecovery(string pressId, string declaration)
+        {
+            var document = Load();
+            if (document == null || document.record.pressId != pressId || !CanRecover(document, declaration)) return false;
+            document.record.recoveryTaken = true;
+            Save(document);
+            return true;
+        }
+
+        internal static void RestoreRecovery(string pressId)
+        {
+            var document = Load();
+            if (document == null || document.record.pressId != pressId || !document.record.recoveryTaken) return;
+            document.record.recoveryTaken = false;
+            Save(document);
+        }
+
+        private static bool CanRecover(Document document, string declaration) =>
+            document.policy.runPurpose == declaration && AvailableRecoveries(document).HasFlag(PlayEntryRecovery.VerifyPlayBuild);
 
         private static Document Create(PlayEntryFacts? facts, PlayEntryPlan plan, PlayEntryState state, bool observing)
         {
@@ -647,6 +787,13 @@ namespace SampleGame.DependOnAll.Editor.Build
                 record = new Record
                 {
                     state = state.ToString(),
+                    pressId = facts?.PressId is { Length: > 0 } pressId ? pressId : Guid.NewGuid().ToString("N"),
+                    pressedUtcTicks = facts is { PressedUtcTicks: > 0 } ? facts.PressedUtcTicks : DateTime.UtcNow.Ticks,
+                    selectionOrigin = facts?.Selection?.Origin ?? "",
+                    retentionStatus = facts?.RetentionStatus ?? "",
+                    refusalCode = plan.Refusal?.Code.ToString() ?? "",
+                    nextAction = plan.Refusal?.NextAction ?? "",
+                    refusalTier = plan.Refusal?.Tier.ToString() ?? "",
                     effectiveMode = plan.EffectiveMode,
                     // 素通りの directory は入口が revision を選んでいないので、観測できない。
                     revision = plan.Revision.Length != 0 ? plan.Revision

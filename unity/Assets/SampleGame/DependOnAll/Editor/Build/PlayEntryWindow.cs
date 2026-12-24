@@ -2,9 +2,7 @@
 
 using System;
 using System.Linq;
-using System.Threading.Tasks;
-using OneStarMaker.Build.Selection;
-using OneStarMaker.Runtime.BuildContent.Distribution;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Toolbars;
 using UnityEngine;
@@ -29,8 +27,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string OpenedThisSessionKey = "OSM.PlayEntry.WindowOpened";
         private Vector2 _scroll;
         private int _shownOperation;
+        private static IReadOnlyList<PlayStateRow>? _toolbarRows;
+        private static double _toolbarExpires;
 
-        [MenuItem("Tools/OSM/Play Entry")]
+        static PlayEntryWindow()
+        {
+            if (!Application.isBatchMode)
+                EditorApplication.playModeStateChanged += _ => RefreshToolbar();
+        }
+
+        [MenuItem("OneStarMaker/Play Entry")]
         private static void OpenFromMenu() => Open(focus: true);
 
         /// <summary>Editor セッションの最初の Play で 1 回だけ、focus を奪わずに開く。</summary>
@@ -58,15 +64,25 @@ namespace SampleGame.DependOnAll.Editor.Build
         [MainToolbarElement(ToolbarPath, defaultDockPosition = MainToolbarDockPosition.Middle)]
         public static MainToolbarElement CreateToolbarElement()
         {
-            var read = PlayHostAccess.Default.Read();
-            var record = PlayEntryRecord.Load()?.record;
-            var state = record == null ? "" : " · " + record.state;
-            // 登録が Ready でなければ選択を読まず、状態だけを出す（読取の失敗で Toolbar の描画を止めない）。
-            var label = read.IsReady ? PlayEntrySettings.RunPurposeOf(read.Host!) + " / " + PlayEntrySettings.Route + state : "Play Entry: " + read.State;
+            var label = ToolbarLabel();
             return new MainToolbarButton(new MainToolbarContent(label, null, "OneStarMaker Play Entry"), () => Open(focus: true));
         }
 
-        internal static void RefreshToolbar() => MainToolbar.Refresh(ToolbarPath);
+        internal static string ToolbarLabel()
+        {
+            if (_toolbarRows == null || EditorApplication.timeSinceStartup >= _toolbarExpires)
+            {
+                _toolbarRows = PlayStateRows.Build(PlayStateReader.Read());
+                _toolbarExpires = EditorApplication.timeSinceStartup + 0.5;
+            }
+            return string.Join(" / ", PlayStateRows.Toolbar(_toolbarRows, EditorApplication.isPlaying).Select(row => row.Text));
+        }
+
+        internal static void RefreshToolbar()
+        {
+            _toolbarRows = null;
+            MainToolbar.Refresh(ToolbarPath);
+        }
 
         private void OnEnable() => PlayEntryRecord.Changed += Repaint;
 
@@ -81,18 +97,36 @@ namespace SampleGame.DependOnAll.Editor.Build
         private void OnGUI()
         {
             var read = PlayHostAccess.Default.Read();
-            if (!read.IsReady) EditorGUILayout.HelpBox("The Play entry is not available: " + read.Reason, read.IsUnadopted ? MessageType.Info : MessageType.Error);
-            // 走っている操作の取消は登録の状態と経路に依らず先に出す。
+            var view = PlayStateReader.Read();
+            var rows = PlayStateRows.Build(view);
+
             DrawRunningOperations();
-            if (read.IsReady) DrawSelection(read.Host!);
+            if (read.IsReady)
+            {
+                DrawSelection(read.Host!);
+                DrawAcquisition(read.Host!);
+                DrawRecoveries(view, read.Host!);
+            }
             _shownOperation = ContentAcquireLauncher.LastOperation;
-            if (read.IsReady) DrawAcquisition(read.Host!);
-            EditorGUILayout.Space();
+            if (view.Player.Observation.Kind == PlayStateKind.Unreadable
+                && GUILayout.Button("Discard unreadable Player observation location"))
+                DiscardObservation(PlayerObservationLocation.Session, () => EditorUtility.DisplayDialog(
+                    "Discard Player observation location?", "The unreadable observation location will be removed.", "Discard", "Cancel"));
+
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
-            var document = PlayEntryRecord.Load();
-            if (document == null) EditorGUILayout.HelpBox("No Play has been recorded in this Editor session yet.", MessageType.Info);
-            else DrawDocument(document);
+            foreach (var section in rows.GroupBy(row => row.Section))
+            {
+                EditorGUILayout.LabelField(section.Key, EditorStyles.boldLabel);
+                foreach (var row in section) Row(row.Label, row.Text);
+                EditorGUILayout.Space();
+            }
             EditorGUILayout.EndScrollView();
+        }
+
+        internal static void DiscardObservation(PlayerObservationLocation location, Func<bool> confirm)
+        {
+            location.Read(out var problem);
+            if (problem.Length != 0 && confirm()) location.EraseUnreadable();
         }
 
         private static void DrawSelection(PlayEntryHost host)
@@ -103,7 +137,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var purposes = host.Names.ToArray();
                 var current = Array.IndexOf(purposes, PlayEntrySettings.RunPurposeOf(host));
                 var selected = EditorGUILayout.Popup("Run Purpose", current, purposes);
-                if (selected != current) SelectRunPurpose(purposes[selected]);
+                if (selected != current && selected >= 0 && selected < purposes.Length) SelectRunPurpose(purposes[selected]);
 
                 var route = (PlayEntryRoute)EditorGUILayout.EnumPopup("Route", PlayEntrySettings.Route);
                 if (route != PlayEntrySettings.Route) SelectRoute(route);
@@ -141,9 +175,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal static string? RequestVerify(string shownDeclaration, PlayEntryVerifyPorts ports)
         {
-            var reason = PlayEntryVerifyReservation.Shared.Reserve(shownDeclaration, ports);
-            if (reason != null) ports.Report(reason);
-            return reason;
+            var refusal = PlayEntryVerifyReservation.Shared.Reserve(shownDeclaration, ports);
+            if (refusal != null) PlayEntryVerifyReservation.Report(ports, shownDeclaration, refusal);
+            return refusal?.Reason;
         }
 
         // 受理済みの操作の取消（登録・経路・宣言の一覧に依らず出す）。
@@ -179,131 +213,30 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 入口が取得を待っている間は新しい取得を始めさせない（待ちの対象と別の操作の結果で Play が決まらないように）。
             using (new EditorGUI.DisabledScope(ContentAcquireLauncher.IsRunning || EditorApplication.isPlayingOrWillChangePlaymode || waiting))
                 if (GUILayout.Button("Acquire content: " + PlayEntrySettings.RunPurposeOf(host))) ContentAcquireLauncher.Start();
-            if (ContentAcquireLauncher.IsRunning)
-            {
-                EditorGUILayout.HelpBox(ContentAcquireLauncher.DescribeProgress(ContentAcquireLauncher.Progress), MessageType.Info);
-                // 5 秒は取り消した取得が止まるのを待つ上限で、reload が始まるまでの上限ではない（止まらなければ reload が待つ）。
-                EditorGUILayout.LabelField("A script reload cancels this acquisition (waiting up to 5 s for it to stop; if it does not stop, "
-                                           + "the reload waits for it). Acquire again after the reload.", EditorStyles.miniLabel);
-            }
-            var last = ContentAcquireLauncher.LastResult;
-            if (last == null) return;
-            var succeeded = last.state is nameof(ContentAcquisitionState.Acquired) or nameof(ContentAcquisitionState.AlreadyInstalled);
-            EditorGUILayout.HelpBox(ContentAcquireLauncher.Describe(last), succeeded && last.warnings.Length == 0 ? MessageType.Info : MessageType.Warning);
         }
 
-        private static void DrawDocument(PlayEntryRecord.Document document)
+        private static void DrawRecoveries(PlayStateView view, PlayEntryHost host)
         {
-            var policy = document.policy;
-            var record = document.record;
-
-            if (record.state == nameof(PlayEntryState.Blocked)) EditorGUILayout.HelpBox(policy.reason, MessageType.Warning);
-            foreach (var warning in policy.warnings) EditorGUILayout.HelpBox(warning, MessageType.Warning);
-            DrawRecoveries(policy);
-
-            EditorGUILayout.LabelField("Policy", EditorStyles.boldLabel);
-            Row("Run Purpose", policy.runPurpose);
-            Row("Route", policy.route);
-            Row("Action", policy.action);
-            Row("Rule", policy.rule);
-            Row("Reason", policy.reason);
-            Row("Written Keys", policy.placedKeys.Length == 0 ? "(none)" : string.Join("\n", policy.placedKeys));
-
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Record", EditorStyles.boldLabel);
-            Row("State", record.state);
-            Row("Effective Mode", record.effectiveMode);
-            Row("Revision", record.revision.Length == 0 ? "-" : record.revision);
-            Row("Initializer", record.initializer);
-            Row("Errors / Exceptions", record.errorCount + " / " + record.exceptionCount);
-            if (record.firstFailure.Length != 0) Row("First Failure", record.firstFailure);
-            Row("Directory Sealed", record.sealedLog.Length == 0 ? "not observed" : "observed");
-            Row("Variant Profile", record.variantProfileActive ? "active" : "none");
-            DrawSnapshot(document);
-            DrawOverlay(document);
-            DrawRecordAcquisition(document);
-        }
-
-        // Play を待たせた取得の欄（取得を伴わない Play は出さない）。
-        private static void DrawRecordAcquisition(PlayEntryRecord.Document document)
-        {
-            var acquisition = document.record.acquisition;
-            if (acquisition == null || acquisition.IsEmpty) return;
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Content Acquisition", EditorStyles.boldLabel);
-            Row("Trigger", acquisition.trigger.Length == 0 ? "-" : acquisition.trigger);
-            Row("Operation", "#" + acquisition.operation + " (" + acquisition.operationId + ")");
-            Row("Start", acquisition.startKind);
-            Row("State", acquisition.state.Length == 0 ? "running" : acquisition.state + (acquisition.reason.Length == 0 ? "" : ": " + acquisition.reason));
-            if (acquisition.revision.Length != 0)
-                Row("Target", acquisition.revision + " (" + acquisition.digestAuthority + " digest; target " + acquisition.targetOrigin + ", bytes " +
-                              (acquisition.bytesOrigin.Length == 0 ? "none" : acquisition.bytesOrigin) + ")");
-            if (acquisition.playRevision.Length != 0) Row("Play Uses", acquisition.playRevision);
-        }
-
-        // 上書きの段の欄。作り直せない root は組ごとに全件を出す（Console の 1 行は上限で切る）。
-        private static void DrawOverlay(PlayEntryRecord.Document document)
-        {
-            var overlay = document.policy.overlay;
-            var record = document.record;
-            if (overlay.state.Length == 0 && record.overlayRegistered.Length == 0) return;
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Local Edits Overlay", EditorStyles.boldLabel);
-            Row("State", overlay.state.Length == 0 ? "-" : overlay.state);
-            Row("Overlay Roots", overlay.overlayRoots.ToString());
-            foreach (var group in new[] { PlayEntryUnbuildableGroup.LoadsFromBase, PlayEntryUnbuildableGroup.FailsOnRequest, PlayEntryUnbuildableGroup.Undetermined })
-            {
-                var roots = overlay.unbuildable.Where(x => x.group == group.ToString()).ToArray();
-                if (roots.Length == 0) continue;
-                Row(group.ToString() + " (" + roots.Length + ")", PlayEntryOverlay.GroupMessage(group) + ":\n" + string.Join("\n",
-                    roots.Select(x => x.logicalKey + " (" + x.kind + ", " + x.representation + ", " + x.reason + ")")));
-            }
-            Row("Seconds", "prepare " + overlay.prepareSeconds + " / plan " + overlay.planSeconds + " / reuse check " + overlay.reuseCheckSeconds +
-                           " / build " + overlay.buildSeconds);
-            if (overlay.identity.Length != 0) Row("Overlay", overlay.identity + "\n" + overlay.contentPath);
-            if (overlay.reuseRecordFailure.Length != 0) Row("Reuse Record", overlay.reuseRecordFailure);
-            Row("Registered At Startup", record.overlayRegistered.Length == 0 ? "not observed" : record.overlayRegistered);
-            if (record.overlayCheck.Length != 0) Row("Plan vs Startup", record.overlayCheck);
-        }
-
-        private static void DrawSnapshot(PlayEntryRecord.Document document)
-        {
-            if (document.policy.snapshot.Length == 0) return;
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Play Snapshot", EditorStyles.boldLabel);
-            Row("Declared", string.Join("\n", document.policy.snapshot.Select(x =>
-                x.identity + (x.active ? " (active)" : "") + "\n  from " + x.sourcePath + (x.dirty ? " (dirty)" : "") + "\n  sha256 " + x.sha256)));
-            Row("Intake", document.record.intake.Length == 0 ? "not observed" : string.Join(", ", document.record.intake));
-            Row("Origins", document.record.origins.Length == 0 ? "-" : string.Join("\n",
-                document.record.origins.Select(x => x.identity + ": " + x.origin + " (" + x.path + ")")));
-            Row("Copies Removed", document.record.copiesRemoved.Length == 0 ? "pending (Play has not ended)" : document.record.copiesRemoved);
-            Row("Released By", PlayEntryRecord.ReleaseOwners);
-        }
-
-        private static void DrawRecoveries(PlayEntryRecord.Policy policy)
-        {
-            var recovery = PlayEntryRecord.ParseRecoveries(policy);
+            var recovery = view.AvailableRecoveries;
             if (recovery == PlayEntryRecovery.None) return;
-            // 回復は新しい操作なので、登録が Ready の時だけ出す。
-            var read = PlayHostAccess.Default.Read();
-            if (!read.IsReady) return;
             using (new EditorGUI.DisabledScope(PlayAsLauncher.CheckEditorState() != null))
             {
                 if (recovery.HasFlag(PlayEntryRecovery.EmptyScene) && GUILayout.Button("Play in an empty scene"))
                 {
-                    // 空 Scene への置き換えと Play の開始で GUI の layout が壊れるので、この OnGUI の後に行う。
                     EditorApplication.delayCall += () => PlayEntryInterceptor.RecoverInEmptyScene();
                     GUIUtility.ExitGUI();
                 }
                 if (recovery.HasFlag(PlayEntryRecovery.VerifyPlayBuild))
                 {
-                    // 表示した policy の宣言と今の選択が違えば、別の宣言を build しない（選び直しを案内する）。
-                    if (!string.Equals(policy.runPurpose, PlayEntrySettings.RunPurposeOf(read.Host!), StringComparison.Ordinal))
-                        EditorGUILayout.HelpBox("This record is for " + policy.runPurpose + ". Select " + policy.runPurpose +
+                    var declaration = view.RecoveryDeclaration;
+                    if (!string.Equals(declaration, PlayEntrySettings.RunPurposeOf(host), StringComparison.Ordinal))
+                        EditorGUILayout.HelpBox("This record is for " + declaration + ". Select " + declaration +
                                                 " as the Run Purpose to build it with Verify Play.", MessageType.Info);
-                    else if (GUILayout.Button("Build with Verify Play: " + policy.runPurpose))
+                    else if (GUILayout.Button("Build with Verify Play: " + declaration))
                     {
-                        RequestVerify(policy.runPurpose, PlayEntryVerifyReservation.ProductPorts());
+                        var ports = PlayEntryVerifyReservation.ProductPorts();
+                        var refusal = PlayEntryVerifyReservation.Shared.Reserve(declaration, ports, view.PressId, view.LegacyRecord);
+                        if (refusal != null) PlayEntryVerifyReservation.Report(ports, declaration, refusal);
                         GUIUtility.ExitGUI();
                     }
                 }

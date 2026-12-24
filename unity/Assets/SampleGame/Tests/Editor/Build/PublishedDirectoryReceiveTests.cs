@@ -78,7 +78,7 @@ namespace SampleGame.Tests.Editor.Build
         public void ResultFile_FailureFile_IsRejected()
         {
             var result = Roundtrip(new SampleGameContentBatch.FailureFile { exitCode = SampleGameContentBatch.ExitBuildFailed, reason = "x" });
-            Assert.That(VerifyPlayLauncher.ValidateResultFile(result), Does.Contain("exitCode=4"));
+            Assert.That(VerifyPlayLauncher.ValidateResultFile(result)?.Reason, Does.Contain("exitCode=4"));
         }
 
         [Test]
@@ -86,28 +86,28 @@ namespace SampleGame.Tests.Editor.Build
         {
             var result = Roundtrip(Success());
             result.identity = "";
-            Assert.That(VerifyPlayLauncher.ValidateResultFile(result), Does.Contain("identity"));
+            Assert.That(VerifyPlayLauncher.ValidateResultFile(result)?.Reason, Does.Contain("identity"));
         }
 
         [Test]
         public void ResultFile_ShaMismatch_IsRejectedBeforeInstall()
         {
             var changed = (_digest[0] == '0' ? "1" : "0") + _digest.Substring(1);
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: changed)), _published, out _, out _),
+            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: changed)), _published, out _, out _)?.Reason,
                 Does.Contain("manifestSha256"));
         }
 
         [Test]
         public void ResultFile_IdentityMismatch_IsRejected()
         {
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(identity: "other")), _published, out _, out _),
+            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(identity: "other")), _published, out _, out _)?.Reason,
                 Does.Contain("batch identity"));
         }
 
         [Test]
         public void ResultFile_DeclarationMismatch_IsRejected()
         {
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(declaration: "spring-whitebox")), _published, out _, out _),
+            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(declaration: "spring-whitebox")), _published, out _, out _)?.Reason,
                 Does.Contain("declaration"));
         }
 
@@ -117,7 +117,7 @@ namespace SampleGame.Tests.Editor.Build
             var other = Path.Combine(_root, "planner-as-full");
             var digest = WritePublished(other, _revision, "spring-planner-whitebox", "Full", "Planner");
             Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, declaration: "spring-planner-whitebox",
-                publishPath: other)), other, out _, out _), Does.Contain("representation"));
+                publishPath: other)), other, out _, out _)?.Reason, Does.Contain("representation"));
         }
 
         [Test]
@@ -125,8 +125,8 @@ namespace SampleGame.Tests.Editor.Build
         {
             var other = Path.Combine(_root, "no-declaration");
             var digest = WritePublished(other, _revision, "", "", null);
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, publishPath: other)), other, out _, out _),
-                Does.Contain("Tools/OSM/Content/Delivery"));
+            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, publishPath: other)), other, out _, out _)?.Reason,
+                Does.Contain("OneStarMaker/Content/Delivery"));
         }
 
         [Test]

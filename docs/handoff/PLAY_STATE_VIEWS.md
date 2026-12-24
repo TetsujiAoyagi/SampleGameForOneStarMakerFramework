@@ -3,10 +3,10 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: A3 凍結済み（revision 3。Phase B 着手可）
+- status: Phase B 実装完了（revision 3。次は動作確認）
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。code の事実は全てこの base で読んだ）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-24 にチャットで、最新コメントを確認してからの凍結を指示。対象は revision 3。`110a886e` を読んだ外部レビュー 3 巡目は凍結を妨げる指摘 0 件。§5.1 に記録した軽微な 4 件を反映してこの版を凍結した。
 - risk: normal（上位計画 §5 の S5-c の行。公開 API・asmdef・`SceneState`・寿命の所有者を変えない。Framework の code は、利用者向けの案内の文字列 6 か所（menu の path）だけを変える。§3.6）
 - owner: root
@@ -16,14 +16,14 @@
 - 関連: [上位計画](EDITOR_WORKFLOW_PROGRAM.md) §1 の G1・G2、§4.1 の I1〜I4、§5 の S5-c の行と「上位の S5 の行の完了」、§8 の S5-a・S5-b から移送した未確認、付録の「行き先」の S5-c の行。[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §4.3（通知の 3 段、policy と record を分けた観測、GameView）と §7 の D3・D7、§10 の U9・M-04
 - Phase A snapshot の取得案内・状態: 不要（照合 script・機械向けの期待値は無い。誤った実装の patch は判定 C の担当が §5 の言明から書く）
 - revision 2 の再開時点: `develop` の `f33be9c4` まで、Play 入口の Editor 実装・対応する Editor test・`tools/s5a-play-record.ps1` に差分なし。`AbstractApplicationInitializer` は asset 観測の配線が増え、§3.5 が読む `FormatWired` の形は同じ。#305 は計画文書のみ。実装 base の確認は B の引継ぎ前にも行う。
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: PR #307 の implementation head を Git で取得。別の snapshot は作成していない。
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査は省く予定。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装担当、別 session）
-  - 次の作業: §0〜§5 の凍結範囲を実装し、既存の Play 入口の経路を保つ。§6 に実装と確認の結果を記録し、実装 head と次の担当（動作確認）を固定して PR #307 へ push する。
-  - 必要な権限: 専用 checkout への書込み、PR #307 の既存ブランチへの push、対象を限定したローカル Unity Editor の操作とコンパイル確認。
-  - 停止規則: §2 の停止規則。B の開始の前に、最新の `develop` と開いている PR の変更 file を見直し、`SampleGame/DependOnAll/Editor/Build/` と `SampleGame/Tests/Editor/Build/` の同じ file を触る作業中のスライスがあれば、その Phase D まで B を始めない。A1 の時点（2026-12-17）では、開いている PR（#264・265・276・281・282・296・305・306）に製品の file の重なりは無い。#305（S4-5a、遊べる Windows Player の単位の起動）は計画だけだが、実装が `PlayerOverlayLaunch.cs`・`PlayablePlayerLocator.cs` に触れうるので、B の前に必ず見直す
+  - 次の Phase・役割: 動作確認（別 session）
+  - 次の作業: PR #307 の状態ブロックの SHA と checkout の HEAD を照合し、§5 の R3 を `tools/s5a-play-record.ps1 -CheckStateView` で指定 head に対して確認する。GameView の前面準備、入場の 15 秒以内の実 Repaint 完了、同じ Play の reload 後の再接続、Exit 後の部品数を記録する。
+  - 必要な権限: Windows の検証用 checkout E への書込みと実 Unity Editor 操作。検証の起動・停止と復元は既存の Scenario 基盤を使用する。
+  - 停止規則: §5 に従い、実描画を復元できない、または実装が期待と食い違う場合は観測と失敗箇所を記録して B へ返す。判定 C と全回帰は後続の担当へ渡す。
   - 引き渡さないもの: なし
 
 ## 1. 目的と対象外（A0）
@@ -384,7 +384,148 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 
 ## 6. Phase B 実装結果
 
-（未着手。）
+- 担当: OpenAI Codex。revision 3 の凍結記録・引継ぎ票と Draft PR #307 の head を照合した。最新 `develop` は `f33be9c42c0aacea0ba4e5c25150561580a676bf`。開いている他 PR #264・#265・#276・#282・#296・#305・#309・#310・#315・#327・#329・#339 の全変更 path を確認した。対象の Editor 実装、テスト、driver に同時変更なし。#305 は文書のみ。
+- 実装: `PlayStateReader` の Policy・Record・Operations・Player と共通の行を窓、MainToolbar、GameView へ接続した。押下 ID と入場 ID を別に保ち、実効モードと Runtime の配線ログから実際の版を読む。取得結果は押下と操作を分けて表示する。
+- Build 回復: 予約後に条件と押下 ID を再照合し、Verify の呼出し時点で消費する。Start の確定結果に限り、同じ押下へ回復を戻す。旧 record は表示時の JSON を照合してから ID を採番する。
+- Delivery と Player: 明示の空と欠けた旧フィールドを分け、非 Ready の操作を副作用前に拒む。Player 観測先の明示消去は、押した時点でも読めない場合に限る。menu root と案内を `OneStarMaker/` に揃えた。
+- Console consumer: `tools/s5a-play-record.ps1`、`s43b2-lan-cross-machine.ps1`、`s43b4-lan-outage.ps1`、`s43c-acquire-triggers.ps1`、`s43c2-cache-repair.ps1`、`s43c3-cache-retention.ps1`、`s43d-base-selection.ps1`、`s44b5-samplegame-units.ps1`、`s44b6-samplegame-prefetch.ps1`、`s44b8-samplegame-overlay-play.ps1` を調べた。行頭、` | record: state=`、生の行、または別の record JSON を使っている。引用を追加した field を切り出す consumer は見つからず、行頭・区切りを維持した。driver は R3 の前面準備、同一 eval の観測、再 reload 後の標本、Exit 後の観測を追加した。
+- 次の操作の code の追記: Addressables の builder 不在と FastMode 未選択では戻す操作が異なる。Player の起動失敗と観測期限超過は起動結果を区別する。RecoveryUnavailable は別の押下へ回復を適用しないための案内。
+- 既存テストの変更: PlayEntryDecision・PlayEntryTransaction・PlayEntryLocalEditsDecision・PlayEntryAcquisitionTransaction・ContentAcquireLauncher・MainThreadInstallTracker・VerifyPlaySequence・PlayHostMenu の port と fixture を型つきの理由へ移した。PlayHostBinding・ContentDeliveryPlayBridge・PurposeLaunchSettings・PublishedDirectoryReceive は理由本文の投影を照合する。PlayHostMenu・PurposeLaunchSettings・PublishedDirectoryReceive は新 menu path を検査する。PlayHostBoundary は新規 6 ファイルと新旧の禁止 menu を登録した。PlayEntryRecord の quoted `declared` は凍結した書式に合わせ、ContentRetentionHost の Blocked fixture に型付きの理由を渡した。PlayerOverlayLaunch の既存の停止 case に code と案内の確認を追加した。
+- 確認: Unity Editor 6000.6.9f1 の再コンパイルと静的検査を行った。結果は実行記録を参照。
+- 未確認: AC の Unity EditMode の実行、R3 の実描画と再接続、X1〜X14、判定 C、全回帰。動作確認の担当が最初に `-CheckStateView` の採取経路を確認する。S-9-5 の本測定は SS・K の製品経路が固まるまで保留。
+
+### AC8 の base 生成箇所と対応
+
+行は implementation base `c1f877c9` 時点。表の case・照合先は実行済みという意味ではない。複数の条件を同じ code に写す場合も入力ごとに確認する。成功、batch・Test Runner の素通り、入力ファイルの未選択、既知の非ブロック警告は既存の挙動に従う。発見 C ではこの表を起点にせず、§5 のとおり base の生成箇所から起こして差を照合する。
+
+#### Play 押下
+
+| base の生成箇所（`.cs`、行） | 条件 | code | case・照合先 |
+|---|---|---|---|
+| PlayEntryDecision:253,296 | 再利用する Scene が開いている | ScenesWouldBeReused | 既存の directory・Built の判定 |
+| PlayEntryDecision:268 / PlayAsLauncher:116 | Variant profile が有効 | VariantProfileActive | 既存の Variant 競合 |
+| PlayAsLauncher:101,118 / ContentDeliveryPlayBridge:251 | Delivery の手動 ledger が有効 | DeliveryLedgerActive | 手動 ledger を保持する拒否 |
+| PlayAsLauncher:121 | 外の環境変数がある | EnvironmentVariablesSet | 既存の環境変数競合 |
+| PlayAsLauncher:124 | コマンドラインに制御 key がある | CommandLineKeysSet | 既存の引数競合 |
+| PlayAsLauncher:152 / PlayEntryInterceptor:462 | 下位の config に値がある | AppConfigKeysSet | 既存の config と first scene 競合 |
+| PlayEntryDecision:347 | Scene Reload 無効 | SceneReloadDisabled | Snapshot_SceneReloadDisabled_IsRejected |
+| PlayEntryDecision:349 | 開始 Scene 設定済み | PlayModeStartSceneSet | Snapshot_PlayModeStartSceneAlreadySet_IsRejected |
+| PlayEntryDecision:284 / PlayEntryInterceptor:316 | 検証済み候補なし／取得中 | NoCompatibleCandidate / AcquisitionRunning | 候補なしと取得中の判定 |
+| PlayEntryDecision:316 | 運ぶ Scene が無い | NothingToCarry | Snapshot_OnlyAnUntitledScene_HasNothingToCarry |
+| PlayEntryDecision:361 | 未保存 Scene | UnsavedScenes | Snapshot_UnsavedScene_IsRejected |
+| PlayEntryDecision:365 | UICommon を開いている | UiCommonOpen | Snapshot_UiCommon_IsRejected |
+| PlayEntryDecision:368 | 同名の Scene | DuplicateSceneNames | Snapshot_TwoScenesWithTheSameName_AreRejected |
+| PlayEntryDecision:376 | 以前の snapshot の残り | SnapshotReleased | 既存の再入境界 |
+| PlayEntryDecision:409 / PlayEntryTransaction:352 | 取得開始が恒久に拒まれた | AcquisitionRefused | Refused_BlocksAsNoCandidateWithTheReason |
+| PlayEntryDecision:417 | 待ちの間に Editor／先行する判定結果が変化 | EditorStateChangedWhileWaiting | 既存の待ちの再判定 |
+| PlayEntryDecision:423 | 待ちの間に取得設定が変化 | ContentSettingsChangedWhileWaiting | SettingsChangedDuringTheWait |
+| PlayEntryDecision:433 | 待った結果が無い | AcquisitionOutcomeUnavailable | NotRunningAndNoOutcome_BlocksAsUnavailable |
+| PlayEntryDecision:439 | 待つのを中止 | WaitAbandoned | AbandonWait_BlocksThisPlay_AndTheLaterEndDoesNothing |
+| PlayEntryDecision:457 | reload で取得待ちが中断 | ReloadInterruptedWait | CloseInterruptedWait_ClosesOnlyAnAcquiringRecord_AndCopiesTheOutcome |
+| PlayEntryDecision:468,479 / PlayEntryInterceptor:113 | reload で押下の判定待ちが中断 | ReloadInterruptedPlay | EachRefusalPathCarriesItsCode |
+| PlayEntryTransaction:198 | 再入の前に ledger が置き換わった | PlaySettingsReplaced | 既存の世代の差し替え |
+| PlayEntrySelection:57,60 / PlayEntryTransaction:292,403 | 保存値／解決後の名前・経路が変化 | SelectionChanged | 既存の押下時の選択固定 |
+| PlayEntrySelection:65 | 同名の宣言の内容が変化 | DeclarationChanged | 既存の宣言内容の再照合 |
+| PlayEntryTransaction:511 | 未保存 asset の保存を断った | UnsavedAssetsCancelled | UnsavedAssetsDeclined_WritesNothing_AndBlocks |
+| PlayEntryTransaction:528,531 | import 後／overlay 後に compile または import | CompilingOrImporting | 既存の overlay 前後の検査 |
+| PlayEntryInterceptor:174 / VerifyPlayLauncher:280 | SceneResourceMap 不在 | SceneResourceMapMissing | 既存の map の読取例外 |
+| PlayEntryInterceptor:297,385 / PlayAsLauncher:162 | Addressables settings 不在 | AddressablesSettingsMissing | 設定不在の捕捉 |
+| PlayEntryInterceptor:299 / PlayAsLauncher:165 | FastMode builder 不在／別の script を選択 | AddressablesBuilderMissing / AddressablesFastModeRequired | Addressables の開始前条件 |
+| PlayEntryInterceptor:432,443 | 押下時／ledger の宣言が未登録 | DeclarationUnregistered | 既存の選択の検査 |
+| PlayEntryInterceptor:439,441 | ledger が片欠け／経路名が不明 | DeliveryLedgerIncomplete / DeliveryLedgerRouteInvalid | 既存の ledger の組の検査 |
+| PlayEntryTransaction:480,558,569 / PlayEntryInterceptor:211,228 | 適用または状態の収集で例外／overlay の前提欠落 | 既知の code を保つ。その他は Unexpected | 既存の CollectFailure・ApplyFailure・overlay の失敗 |
+| PlayHostAccess:80 | 登録構築中の再入 | HostNotReady | EachRefusalPathCarriesItsCode の再入 |
+| PlayHostAccess:102,105,106,109 | factory 不在／例外／結果なし／不正な定義 | HostInvalid | 既存の FourStates と EachRefusalPathCarriesItsCode |
+
+#### 取得
+
+| base の生成箇所（`.cs`、行） | 条件 | code | case・照合先 |
+|---|---|---|---|
+| ContentAcquireLauncher:364 | reload で受付終了 | ReloadInProgress | 既存の reload 中の Deferred |
+| ContentAcquireLauncher:925,926 | Play 中／compile または import 中 | PlayInProgress / CompilingOrImporting | 既存の EditorBusy |
+| ContentAcquireLauncher:374,945 / PlayHostAccess:39–42 | 未採用／準備中／登録不正 | HostUnadopted / HostNotReady / HostInvalid | EachRefusalPathCarriesItsCode |
+| ContentAcquireLauncher:484 / ContentPinFile:45 | pin の保存値を読めない | PinUnreadable | UnreadablePin_IsRefused_PublicStartIsFailed_AndTheCacheRootIsNotCreated |
+| ContentAcquireLauncher:374,435,442 | 設定の読取例外／待った操作の入力を読み直せない | AcquireSettingsUnknown／Play 側 ContentSettingsChangedWhileWaiting | 既存の SettingsReadThrows と再照合 |
+| ContentAcquireLauncher:384 | 入力が異なる取得が実行中 | OtherAcquisitionRunning | 既存の TriggerStart_StartedJoinedAndDeferredForAnotherKey |
+| ContentAcquireLauncher:531,649,775 | worker／結果の作成が失敗 | AcquireWorkerFailed | 既存の faulted worker |
+| ContentAcquireLauncher:566,748,766,777 | reload 中断／利用者が取消 | CancelledByReload / Cancelled | 既存の reload と利用者取消 |
+| ContentAcquireLauncher:863–880 | 目的 build の NotFound | AcquireTargetNotFound | EachRefusalPathCarriesItsCode の Fill |
+| ContentAcquireLauncher:863–880 | 目的 build の IntegrityFailure | AcquireIntegrityFailure | 同上 |
+| ContentAcquireLauncher:863–880 | 目的 build の TargetUnusable | AcquireTargetUnusable | 同上 |
+| ContentAcquireLauncher:863–880 | 目的 build の ArrivalDigestConflict | AcquireArrivalDigestConflict | 同上 |
+| ContentAcquireLauncher:863–880 | 目的 build の ArrivalFailure | AcquireArrivalFailed | 同上 |
+| ContentAcquireLauncher:834–857 | 単位の IndexUnavailable／索引探索 NotFound | AcquireUnitIndexUnavailable | EachRefusalPathCarriesItsCode の FillUnits |
+| ContentAcquireLauncher:834–857 | 単位の IndexInvalid／索引探索 IndexInvalid | AcquireUnitIndexInvalid | 同上 |
+| ContentAcquireLauncher:834–857 | 索引探索 IdentityMismatch | AcquireUnitIndexInvalid | 同上 |
+| ContentAcquireLauncher:834–857 | 単位の UnitFailed | AcquireUnitFailed | 同上 |
+| ContentAcquireLauncher:834–857 | 単位の Incomplete | AcquireUnitsIncomplete | 同上 |
+| ContentAcquireLauncher:883–889 | 次の Play に使える install が無い | NoInstalledContent | 取得結果と Play 候補の個別の欄 |
+
+#### Verify と配布照合
+
+| base の生成箇所（`.cs`、行） | 条件 | code | case・照合先 |
+|---|---|---|---|
+| PlayEntryVerifyReservation:44 | 予約済み | VerifyAlreadyReserved | BuildIsOfferedOncePerRecord |
+| PlayEntryVerifyReservation:47,48,69,94 / VerifyPlayLauncher:208,212 | 未準備／不正／未採用／想定外の例外 | HostNotReady / HostInvalid / HostUnadopted / Unexpected | 既存の PlayHostMenu と再入 |
+| PlayEntryVerifyReservation:51,81 | 予約時／遅延後に宣言の選択が変化 | RunPurposeChanged | SelectedPurpose_Verify_RejectsDoublePressSelectionChangeAndBusy |
+| PlayEntryVerifyReservation:86 / VerifyPlayLauncher:471 | 選んだ宣言が未登録 | DeclarationUnregistered | 遅延後の登録と受け取り後の宣言再確認 |
+| PlayEntryVerifyReservation:109,110 / VerifyPlayLauncher:113 | 他の Verify／Play 入口が処理中 | VerifyBusy / PlayEntryBusy | 既存の予約と Verify の single-flight |
+| PlayAsLauncher:82,83,84 | Play 中／compile error／compile・import 中 | PlayInProgress / ScriptCompileErrors / CompilingOrImporting | Verify 前後で使う Editor 検査 |
+| VerifyPlayLauncher:302,303,306,461 | 再利用 Scene がある／閉じる確認・保存を断る／閉じた後も残る／入場前に増えた | ScenesWouldBeReused | Verify を開始・続行しない Scene 検査 |
+| VerifyPlayLauncher:476 | 宣言内容が変化 | DeclarationChanged | 既存の CheckBeforePlay の再照合 |
+| VerifyPlayLauncher:122,126,135,149 | 開始前／Produce 後／Bridge 前／token 取消 | Cancelled | 既存の VerifyPlaySequence の取消と回復 |
+| VerifyPlayLauncher:517 | build 呼び出しが失敗 | VerifyBuildFailed | 既存の HostBinding の build spy |
+| VerifyPlayLauncher:518–526 | publish／manifest の読取・照合が失敗 | VerifyPublishFailed | StageFailure の Produce と manifest 照合 |
+| VerifyPlayLauncher:129,154 | install が失敗 | VerifyInstallFailed | StageFailure の Install |
+| VerifyPlayLauncher:140,154 | bridge が失敗 | VerifyBridgeFailed | StageFailure の Bridge |
+| VerifyPlayLauncher:143,154 | 入場要求が失敗 | VerifyEnterPlayFailed | StageFailure の EnterPlaymode |
+| VerifyPlayLauncher:547 | batch 結果が無い | PublishedResultMissing | EachRefusalPathCarriesItsCode |
+| VerifyPlayLauncher:328,550 | batch 結果の object 不在／読取例外 | PublishedResultUnreadable | ValidateResultFile と ReceivedStages |
+| VerifyPlayLauncher:336 | batch 必須欄の欠け | PublishedResultIncomplete | ResultFile_MissingFields_AreRejected |
+| VerifyPlayLauncher:330 | batch exitCode が失敗 | PublishedBatchFailed | ResultFile_FailureFile_IsRejected |
+| VerifyPlayLauncher:554 | 配布フォルダを選ばなかった | PublishedDirectoryNotSelected | ReceivedStages の選択 |
+| VerifyPlayLauncher:358 | manifest 不在 | PublishedManifestMissing | ValidatePublished のファイル検査 |
+| VerifyPlayLauncher:362 | manifest が読めない | PublishedManifestUnreadable | ValidatePublished の読取 |
+| VerifyPlayLauncher:360 | digest 不一致 | PublishedResultMismatch | ResultFile_ShaMismatch_IsRejectedBeforeInstall |
+| VerifyPlayLauncher:364 | revision 不一致 | PublishedResultMismatch | ResultFile_IdentityMismatch_IsRejected |
+| VerifyPlayLauncher:369 | batch と manifest の宣言名が不一致 | PublishedResultMismatch | ResultFile_DeclarationMismatch_IsRejected |
+| VerifyPlayLauncher:313,315,320 | ローカルの宣言名／表現／runtime 既定値が不一致 | PublishedResultMismatch | Manifest_LocalDeclarationFieldsDiffer_IsRejected |
+| VerifyPlayLauncher:367 | manifest に宣言が無い | PublishedManifestDeclarationMissing | 旧 manifest の手入力案内 |
+| VerifyPlayLauncher:371 | manifest の宣言が未登録 | DeclarationUnregistered | 既存の別 host の照合 |
+
+#### Player と Delivery
+
+| base の生成箇所（`.cs`、行） | 条件 | code | case・照合先 |
+|---|---|---|---|
+| PlayerOverlayLaunch:134 | host が準備中／不正 | HostNotReady / HostInvalid | EachRefusalPathCarriesItsCode の再入と欠落 |
+| PlayerOverlayLaunch:158 / PlayerOverlayStartupObserver:190 | 観測先を読めない | PlayerObservationUnreadable | UnreadablePlayerLocationCanBeDiscarded |
+| PlayerOverlayLaunch:160 | 別の起動を観測中 | PlayerStillObserved | 既存の Keep A / Refuse B |
+| PlayablePlayerLocator:70,72,75,78 | 候補なし／receipt 不正／identity 違い／compat 不在 | NoPlayablePlayer | 既存の候補の規則 |
+| PlayerOverlayLaunch:177 | compat が読めない | NoPlayablePlayer | 互換 record の読取検査 |
+| PlayerOverlayLaunch:182 | compat 読取の想定外の例外 | Unexpected | 例外を注入する経路 |
+| PlayerOverlayLaunch:185 | 互換 record の identity 違い | PlayerCompatibilityMismatch | CompatibilityForAnotherIdentity_StopsBeforeSavingCollectingInstallingAndLaunching |
+| PlayerOverlayLaunch:190,195 | Scene 保存／asset 保存を取り消した | Cancelled | Stops_ForNoPlayer_NoBase_InvalidBase_CancelAndPlanFailure |
+| PlayerOverlayLaunch:205 | Player 入力が異なる | PlayerInputDiffers | SavingChangesAPlayerInput_StopsAsPlayerInputDiffers_BeforePrepareAndLaunch |
+| PlayerOverlayLaunch:211,229,263,287 | 入力収集／overlay 計画／digest 採取／process 開始が例外 | Unexpected | 既存の plan failure と各段の例外 |
+| PlayerOverlayLaunch:258 | overlay が build 後に変化 | OverlayChangedAfterBuild | OverlayChangedBetweenTheRecordAndTheRecheck_StopsWithoutAProcess |
+| PlayerOverlayLaunch:335 | 他の install が実行中 | BaseInstallBusy | MainThreadInstallRunning_StopsBeforeInstalling |
+| PlayerOverlayLaunch:345,357 | install の例外／失敗結果 | BaseInstallFailed | InstallFailureCancelOrMissingTransport_StopsWithoutAProcess |
+| PlayerOverlayLaunch:352 | Player の transport が無い | BaseNotInstalled | 同上 |
+| PlayerOverlayLaunch:360–363 | install の前／完了後に取消 | Cancelled | 既存の install の取消と CancelAfterASuccessfulInstall |
+| PlayerOverlayLaunch:370 | install しても使用不可 | BaseInvalid | StillUnresolvedAfterInstall_StopsAsBaseInvalid_WithoutASecondInstall |
+| PlayerOverlayStartupObserver:122,128,274 | overlay 登録なしで初回 Scene／初回 Scene の前に終了 | PlayerStartupFailed | 既存の初回 Scene と process 終了の試行 |
+| PlayerOverlayStartupObserver:110,132,274 | log が読めず期限超過／初回 Scene が見えず期限超過 | PlayerStartupUnconfirmed | 既存の観測 timeout |
+| ContentDeliveryWindow:99 | Play 中に Prepare | PlayInProgress | 新しい操作の前の状態検査 |
+| ContentDeliveryWindow:72,154,198 | bridge／Prepare の例外／Prepare 後に入力が変化 | DeliveryPrepareFailed | Prepare と Use For Next Play の拒否 |
+| ContentDeliveryWindow:180,184 | 受け取り結果の拒否／受け取りの例外 | Verify の code を保つ／DeliveryReceiveFailed | 既存の From published directory と窓の状態 |
+| 新設 ContentDeliverySettings.RefusalFor | host の非 Ready／明示の空 | HostUnadopted / HostNotReady / HostInvalid / ExplicitEmptySetting | NotReadyRefusesNewOperations・UnsetAndEmptyAreDistinct |
+| 新設 PlayEntryVerifyReservation.Reserve と RunAsync | 表示した押下の回復が失効 | RecoveryUnavailable | BuildIsOfferedOncePerRecord |
+
+### Phase B の実行記録
+
+- 着手時は clean で、branch・HEAD・PR の状態ブロックと revision 3 が一致した。公開前に同じ `develop` と他 12 PR の全変更 path を作業差分に再照合した。更新された #305 `e6cfb7bf` と #339 `50948578` は文書差分だけで、対象の重複は 0 件。
+- Unity 6000.6.9f1 の `recompile_status` は `completed`、`failed=false`、`errors=[]`、`compilationFailed=false`。対象 Editor が EditMode にあり、保存待ちの Scene・Assets が無いことを確認して終了した。
+- `contract-audit` はエラー 0、警告 0。`docs-audit` はエラー 0、既存警告 7。`tools/s5a-play-record.ps1` の PowerShell 構文と `git diff --check` はエラー 0。
 
 ## 7. Phase C
 

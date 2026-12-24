@@ -165,6 +165,8 @@ namespace SampleGame.Tests.Editor.Build
             ports.SaveAssets = () => { _calls.Add("SaveAssets"); disk[0] = new PlayerInputFileEntry("ProjectSettings/TagManager.asset", "changed"); };
             var result = PlayerOverlayLaunch.Run(ports);
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerInputDiffers));
+            Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerInputDiffers)));
+            Assert.That(result.Attempt.nextAction, Is.Not.Empty);
             StringAssert.Contains("ProjectSettings/TagManager.asset (changed)", result.Attempt.detail);
             Assert.That(result.Attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.NotStarted)));
             Assert.That(_calls, Does.Not.Contain("Prepare").And.Not.Contain("Start"));
@@ -178,6 +180,8 @@ namespace SampleGame.Tests.Editor.Build
             var calls = 0;
             var result = PlayerOverlayLaunch.Run(Ports(digest: _ => ++calls == 1 ? "digest-1" : "digest-2"));
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.OverlayChangedAfterBuild));
+            Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.OverlayChangedAfterBuild)));
+            Assert.That(result.Attempt.nextAction, Is.Not.Empty);
             Assert.That(_calls, Does.Contain("WriteRecord:digest-1").And.Not.Contain("Start").And.Not.Contain("BeforeStart"));
             Assert.That(result.Process, Is.Null);
         }
@@ -226,6 +230,8 @@ namespace SampleGame.Tests.Editor.Build
             ports = UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath));
             var notInstalled = PlayerOverlayLaunch.Run(ports);
             Assert.That(notInstalled.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseNotInstalled));
+            Assert.That(notInstalled.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseNotInstalled)));
+            Assert.That(notInstalled.Attempt.nextAction, Is.Not.Empty);
             Assert.That(notInstalled.Attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.NotStarted)));
 
             // install しても検証に落ちる base: BaseInvalid。
@@ -262,6 +268,8 @@ namespace SampleGame.Tests.Editor.Build
             ports.OverlayPorts = _ => { _calls.Add("Overlay"); throw new InvalidOperationException("overlay must not be reached"); };
             var result = PlayerOverlayLaunch.Run(ports);
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerCompatibilityMismatch), result.Attempt.detail);
+            Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerCompatibilityMismatch)));
+            Assert.That(result.Attempt.nextAction, Is.Not.Empty);
             Assert.That(result.Attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.NotStarted)));
             StringAssert.Contains(PlayerId, result.Attempt.detail);
             StringAssert.Contains(OtherPlayerId, result.Attempt.detail);
@@ -323,6 +331,8 @@ namespace SampleGame.Tests.Editor.Build
             ports.CollectPlayerInputs = () => { _calls.Add("Collect"); return new[] { new PlayerInputFileEntry("ProjectSettings/TagManager.asset", "changed"), Inputs[1] }; };
             var result = PlayerOverlayLaunch.Run(ports);
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerInputDiffers));
+            Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerInputDiffers)));
+            Assert.That(result.Attempt.nextAction, Is.Not.Empty);
             Assert.That(_calls, Does.Not.Contain("Install").And.Not.Contain("Start"));
             Assert.That(result.Attempt.baseInstall, Is.Empty);
         }
@@ -332,15 +342,21 @@ namespace SampleGame.Tests.Editor.Build
         {
             var failed = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Failed("IntegrityMismatch: Transport manifest digest mismatch.")));
             Assert.That(failed.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
+            Assert.That(failed.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseInstallFailed)));
+            Assert.That(failed.Attempt.nextAction, Is.Not.Empty);
             StringAssert.Contains("IntegrityMismatch: Transport manifest digest mismatch.", failed.Attempt.detail);
             Assert.That(failed.Attempt.baseInstall, Is.Empty);
 
             var cancelled = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(null)));
             Assert.That(cancelled.Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
+            Assert.That(cancelled.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.Cancelled)));
+            Assert.That(cancelled.Attempt.nextAction, Is.Not.Empty);
             Assert.That(cancelled.Attempt.baseInstall, Is.Empty);
 
             var missing = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath)));
             Assert.That(missing.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseNotInstalled));
+            Assert.That(missing.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseNotInstalled)));
+            Assert.That(missing.Attempt.nextAction, Is.Not.Empty);
             StringAssert.Contains(TransportPath, missing.Attempt.detail);
             StringAssert.Contains("build the playable Player again", missing.Attempt.detail);
             Assert.That(missing.Attempt.detail, Does.Not.Contain("Delivery"), "手で install する案内を出さない");
@@ -361,6 +377,8 @@ namespace SampleGame.Tests.Editor.Build
                                                           TransportPath + " with the Content Delivery window.");
             var result = PlayerOverlayLaunch.Run(UnresolvedPorts(second: still));
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInvalid));
+            Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseInvalid)));
+            Assert.That(result.Attempt.nextAction, Is.Not.Empty);
             StringAssert.Contains("has a different manifest digest", result.Attempt.detail, "2 回目の解決の理由");
             Assert.That(result.Attempt.detail, Does.Not.Contain("Content Delivery window"));
             Assert.That(_calls.Count(x => x == "Install"), Is.EqualTo(1));

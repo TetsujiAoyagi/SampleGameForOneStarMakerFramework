@@ -218,7 +218,7 @@ namespace SampleGame.Tests.Editor.Build
         public void Tick_ReDecision_RejectsWithoutSideEffects()
         {
             _transaction.OnExitingEditMode();
-            _facts = new PlayEntryFacts { RunPurpose = "spring-full", ConflictReason = "conflict", IsFastMode = false };
+            _facts = new PlayEntryFacts { RunPurpose = "spring-full", ConflictReason = PlayRefusal.Create(PlayRefusalCode.VariantProfileActive, "conflict"), IsFastMode = false };
             _transaction.OnTick();
             Assert.That(Count("Blocked"), Is.EqualTo(1));
             Assert.That(Count("Apply"), Is.Zero);

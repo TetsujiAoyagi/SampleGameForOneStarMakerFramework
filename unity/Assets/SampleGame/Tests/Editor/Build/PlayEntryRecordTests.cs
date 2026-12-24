@@ -3,7 +3,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using OneStarMaker.Runtime;
+using OneStarMaker.Runtime.BuildContent;
+using OneStarMaker.Runtime.BuildContent.Distribution;
+using OneStarMaker.Runtime.ContentResolution;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
 using UnityEngine;
@@ -13,6 +20,99 @@ namespace SampleGame.Tests.Editor.Build
     /// <summary>policy と record の分離、起動の失敗の観測、RunPurpose と経路の永続。時刻は引数で注入する。</summary>
     public sealed class PlayEntryRecordTests
     {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void WiredLineIsReadIntoTheRecord(bool withOverlay)
+        {
+            // The real formatter only reads identity fields. Supply those fields without loading native content.
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            const string contentSet = "example";
+            const string revision = "wired-revision";
+            const string target = "StandaloneWindows64-Player";
+            var digest = new string('a', 64);
+            var index = (ContentRevisionIndex)Activator.CreateInstance(typeof(ContentRevisionIndex), fields, null,
+                new object?[] { ContentRevisionIndexFailure.None, "", new ContentRevisionIndexFile
+                    { contentSet = contentSet, revision = revision, target = target },
+                    Array.Empty<ContentRevisionIndexUnit>(), null, digest }, null)!;
+            var units = new VerifiedRevisionUnits("", "", index, Array.Empty<string>(), Array.Empty<VerifiedInstalledRevision>());
+            var session = (ContentDirectorySession)FormatterServices.GetUninitializedObject(typeof(ContentDirectorySession));
+            typeof(ContentDirectorySession).GetField("_verifiedUnits", fields)!.SetValue(session, units);
+            var unitsProvider = new RegisteredUnitsProvider(session);
+            var overlay = withOverlay
+                ? (RegisteredDirectoryProvider)FormatterServices.GetUninitializedObject(typeof(RegisteredDirectoryProvider)) : null;
+            if (overlay != null)
+                typeof(RegisteredDirectoryProvider).GetField("<Id>k__BackingField", fields)!.SetValue(overlay, RegisteredDirectoryProvider.OverlayId);
+            var route = (RegisteredDirectoryRoute)Activator.CreateInstance(typeof(RegisteredDirectoryRoute), fields, null,
+                new object?[] { null, overlay, unitsProvider, null, null, null }, null)!;
+            var line = AbstractApplicationInitializer.FormatWired(route);
+
+            PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.Built),
+                new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.BuiltRoute, "fixture", "directory", revision: "planned"));
+            PlayEntryRecord.ObserveLog(line, LogType.Log, 1);
+            var wired = Current.record.wired;
+            Assert.That(wired.provider, Is.EqualTo(unitsProvider.Id));
+            Assert.That(wired.contentSet, Is.EqualTo(contentSet));
+            Assert.That(wired.revision, Is.EqualTo(revision));
+            Assert.That(wired.manifestSha256, Is.EqualTo(digest));
+            Assert.That(wired.overlayProvider, Is.EqualTo(overlay?.Id ?? ""));
+            Assert.That(Current.record.revision, Is.EqualTo("planned"));
+        }
+
+        [Test]
+        public void MatchStatesAreDistinguished()
+        {
+            var document = new PlayEntryRecord.Document { record = { state = "Planned" } };
+            var sources = new PlayStateViewTests.Sources();
+            PlayStateValue Match()
+            {
+                sources.Json = JsonUtility.ToJson(document);
+                return PlayStateReader.Read(sources).Record.Match;
+            }
+
+            Assert.That(Match().Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+            document.policy.rule = nameof(PlayEntryRule.LocalEditsRoute);
+            document.policy.overlay.identity = "overlay";
+            Assert.That(Match().Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
+            document.record.state = "NotEntered";
+            Assert.That(Match().Text, Is.EqualTo("NotEntered"));
+            document.record.state = "StartupFailed";
+            document.record.overlayCheck = "unconfirmed";
+            Assert.That(Match().Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
+            document.record.overlayCheck = "mismatch";
+            Assert.That(Match().Text, Is.EqualTo("mismatch"));
+        }
+
+        [Test]
+        public void ConsoleTokensRoundTrip()
+        {
+            const string reason = "details: \"D:\\Scene, A\"\r\nline\\nnext";
+            const string next = "Open the folder \"A, B\"\\Scene.";
+            const string scene = "Title, \"active\"\\a";
+            var document = new PlayEntryRecord.Document
+            {
+                policy = { reason = reason, warnings = new[] { reason }, snapshot = new[] { new PlayEntryRecord.SnapshotScene { identity = scene } } },
+                record = { refusalCode = "NoCompatibleCandidate", nextAction = next, intake = new[] { scene } },
+            };
+            var line = PlayEntryRecord.FormatConsoleLine(document);
+            Assert.That(line, Does.Not.Contain("\r").And.Not.Contain("\n"));
+            string Token(string key)
+            {
+                var match = Regex.Match(line, "\\b" + key + "=\"((?:\\\\.|[^\"])*)\"");
+                Assert.That(match.Success, Is.True, key);
+                return Regex.Replace(match.Groups[1].Value, @"\\(.)", item => item.Groups[1].Value switch
+                {
+                    "n" => "\n", "r" => "\r", var other => other,
+                });
+            }
+
+            Assert.That(Token("reason"), Is.EqualTo(reason));
+            Assert.That(Token("next"), Is.EqualTo(next));
+            Assert.That(Token("warnings"), Is.EqualTo("[" + reason + "]"));
+            Assert.That(Token("intake"), Is.EqualTo("[" + scene + "]"));
+            Assert.That(Token("declared"), Does.Contain(scene));
+            Assert.That(line, Does.StartWith("[PlayEntry] policy: ").And.Contain(" | record: state="));
+        }
+
         private string _savedRecord = "";
         private string? _savedPurpose;
         private string? _savedRoute;
@@ -135,9 +235,9 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void Blocked_CarriesReasonAndRecovery_InTheConsoleLine()
         {
-            var plan = new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate, "No verified installed content", "directory",
+            var plan = new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate, PlayRefusal.Create(PlayRefusalCode.NoCompatibleCandidate, "No verified installed content"), "directory",
                 recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
-            PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built), plan);
+            PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built), plan, plan.Refusal!);
             var document = Current;
             Assert.That(document.record.state, Is.EqualTo("Blocked"));
             Assert.That(PlayEntryRecord.ParseRecoveries(document.policy), Is.EqualTo(plan.Recovery));
@@ -262,7 +362,7 @@ namespace SampleGame.Tests.Editor.Build
             PlayEntryRecord.ObserveLog(PlayEntryRecord.IntakeLogMarker + "scene=Title copy=" + TitleCopy + " active=true", LogType.Log, 1);
             PlayEntryRecord.MarkCopiesRemoved(true);
             var line = PlayEntryRecord.FormatConsoleLine(Current);
-            Assert.That(line, Does.Contain("declared=[Title* from Assets/SampleGame/Scenes/Title.unity dirty sha256=0123456789ab]"));
+            Assert.That(line, Does.Contain("declared=\"[Title* from Assets/SampleGame/Scenes/Title.unity dirty sha256=0123456789ab]"));
             Assert.That(line, Does.Contain("intake=[Title]"));
             Assert.That(line, Does.Contain("origins=[Title=snapshot]"));
             Assert.That(line, Does.Contain("copiesRemoved=yes"));
@@ -425,7 +525,8 @@ namespace SampleGame.Tests.Editor.Build
             PlayEntryRecord.BeginAcquiring(Facts(PlayEntryRoute.Built), PlayEntryDecision.WaitingForAcquisition(NoCandidatePlan(), Waited()));
             Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.False, "Acquiring");
 
-            PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built), NoCandidatePlan());
+            var blocked = NoCandidatePlan();
+            PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built), blocked, blocked.Refusal!);
             Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.False, "Blocked");
         }
 

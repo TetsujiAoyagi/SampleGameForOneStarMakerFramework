@@ -64,7 +64,7 @@ namespace SampleGame.Tests.Editor.Build
                     ReusableScenes = snapshot || ReusableOpen ? new[] { "Assets/SampleGame/Scenes/Title.unity" } : Array.Empty<string>(),
                     HasOnePlayLedger = Applied || ExternalLedger,
                     SnapshotMatchesOpenScenes = Prepared,
-                    ConflictReason = Conflict,
+                    ConflictReason = Conflict == null ? null : PlayRefusal.Create(PlayRefusalCode.VariantProfileActive, Conflict),
                     CandidateFailure = CandidateFailure,
                 };
                 if (Applied)
@@ -91,7 +91,7 @@ namespace SampleGame.Tests.Editor.Build
         private static ContentAcquireStart Joined(string id, string trigger = ContentAcquireTriggers.Manual) =>
             new(ContentAcquireStartKind.Joined, 7, id, "", "", trigger);
         private static ContentAcquireStart Deferred(string waitFor) => new(ContentAcquireStartKind.Deferred, 0, "", waitFor, "another key is running");
-        private static ContentAcquireStart Refused(string reason) => new(ContentAcquireStartKind.Refused, 0, "", "", reason);
+        private static ContentAcquireStart Refused(string reason) => new(ContentAcquireStartKind.Refused, "", PlayRefusal.Create(PlayRefusalCode.AcquireSettingsUnknown, reason));
 
         [SetUp]
         public void SetUp()
@@ -320,6 +320,7 @@ namespace SampleGame.Tests.Editor.Build
             Tick();
             Assert.That((_world.StartCalls, Count("Enter"), _transaction.CurrentPhase), Is.EqualTo((2, 0, PlayEntryTransaction.Phase.Idle)));
             StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.EditorStateChangedWhileWaiting));
         }
 
         [Test]
@@ -346,6 +347,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Count("Enter"), Is.Zero);
             StringAssert.Contains("op-a", _blocked!.Reason);
             StringAssert.Contains("not available", _blocked.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.AcquisitionOutcomeUnavailable));
             Assert.That(_transaction.IsEntryIdle, Is.True);
         }
 
@@ -395,6 +397,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_transaction.AbandonWait(), Is.True);
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
             StringAssert.Contains("was not canceled", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.WaitAbandoned));
             _calls.Clear();
             _world.Finish("op-request", "Acquired", candidate: true, trigger: ContentAcquireTriggers.Request);
             Tick();
@@ -424,6 +427,7 @@ namespace SampleGame.Tests.Editor.Build
             Press();
             Assert.That((_blocked!.Rule, _blocked.Recovery), Is.EqualTo((PlayEntryRule.NoVerifiedCandidate, PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource)));
             StringAssert.Contains("could not start: fixture settings failure", _blocked.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.AcquisitionRefused));
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
         }
 
@@ -433,6 +437,7 @@ namespace SampleGame.Tests.Editor.Build
             _world.Starts.Enqueue(Deferred(""));
             Press();
             StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.EditorStateChangedWhileWaiting));
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
         }
 
@@ -467,6 +472,7 @@ namespace SampleGame.Tests.Editor.Build
             Tick();
             Assert.That(Count("Enter"), Is.Zero);
             StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.EditorStateChangedWhileWaiting));
         }
 
         [Test]
@@ -479,6 +485,7 @@ namespace SampleGame.Tests.Editor.Build
             Tick();
             Assert.That(Count("Enter"), Is.Zero);
             StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.EditorStateChangedWhileWaiting));
         }
 
         [Test]
@@ -498,6 +505,7 @@ namespace SampleGame.Tests.Editor.Build
             Tick();
             Assert.That((Count("Enter"), Count("Apply")), Is.EqualTo((0, 0)), "他の入口の ledger の下や判定の外で Play に入らない");
             StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.EditorStateChangedWhileWaiting));
             var expectedRule = row switch
             {
                 EarlierRow.ExternalLedger => "OnePlayLedger", EarlierRow.Explicit => "ExplicitSetting", EarlierRow.Conflict => "ConflictingState",
@@ -537,6 +545,7 @@ namespace SampleGame.Tests.Editor.Build
                     break;
                 case KeyChangedThen.NoCandidate:
                     StringAssert.Contains("content settings changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ContentSettingsChangedWhileWaiting));
                     StringAssert.Contains("fixture detail", _blocked.Reason);
                     Assert.That(_world.StartCalls, Is.EqualTo(1));
                     break;
@@ -558,6 +567,7 @@ namespace SampleGame.Tests.Editor.Build
             var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, null)!;
             Assert.That((closed.Action, closed.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
             StringAssert.Contains("script reload", closed.Reason);
+            Assert.That(closed.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ReloadInterruptedWait));
             Assert.That(closed.Acquisition!.state, Is.Empty);
 
             var outcome = new ContentAcquireOutcome { operation = 3, operationId = "op-a", trigger = "PlayEntry", state = "Acquired", revision = Revision, manifestSha256 = "d" };
@@ -651,6 +661,7 @@ namespace SampleGame.Tests.Editor.Build
             var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, outcome)!;
             Assert.That((closed.Action, closed.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
             StringAssert.Contains("script reload", closed.Reason);
+            Assert.That(closed.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ReloadInterruptedWait));
             Assert.That((closed.Acquisition!.state, closed.Acquisition.operationId), Is.EqualTo(("Canceled", "op-a")));
             StringAssert.Contains(ContentAcquireLauncher.ReloadCanceledReason, closed.Acquisition.reason);
         }
@@ -692,6 +703,7 @@ namespace SampleGame.Tests.Editor.Build
             Tick();
             Assert.That(Count("Enter"), Is.Zero, "rev-1 で Play に入らない");
             StringAssert.Contains("content settings changed", _blocked!.Reason);
+            Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ContentSettingsChangedWhileWaiting));
             Assert.That((_world.StartCalls, _transaction.CurrentPhase), Is.EqualTo((1, PlayEntryTransaction.Phase.Idle)));
         }
 

@@ -76,7 +76,7 @@ namespace SampleGame.Tests.Editor.Build
             Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
                 CancellationToken, Task<ContentAcquisitionResult>>? acquire = null, Func<Task, TimeSpan, bool>? wait = null,
             Func<DateTime>? clock = null) =>
-            new(() => busy,
+            new(() => busy == null ? null : PlayRefusal.Create(PlayRefusalCode.CompilingOrImporting, busy),
                 load ?? (() => Settings()),
                 clock ?? (() => DateTime.UtcNow),
                 save ?? (entry => ContentBaseSelection.Write(_record, entry)),
