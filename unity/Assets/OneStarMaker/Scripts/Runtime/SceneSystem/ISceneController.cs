@@ -15,7 +15,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// キャンセルは対象の群（その個体と NecessaryAlways の子）の締切、つまり群の根の Unity Scene ロードの開始の前だけ有効（キャンセル窓）。
         /// 締切の後の取消は無視され、Add は正常に戻り、個体は残る。
         /// 同じ個体の規則（<see cref="IScenes"/> と同じ世代と需要）の上で、戻り方だけを今と同じに写す旧い入口である。
-        /// 新しいコードは <see cref="IScenes.Add"/> を使う（個体の参照・Ready・取り下げを要求ごとに返す）。
+        /// 新しいコードは <see cref="IScenes.Add"/> を使う（個体の参照・Ready・取り下げを要求ごとに返す）。これは糖衣で、保証は新しい入口で読む。
         /// </summary>
         /// <param name="sceneIdentify">シーンの一意識別子。</param>
         /// <param name="afterOnLoadedTask">ロード後に追加実行するタスク。</param>
@@ -41,7 +41,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// シーンをアンロードする。子シーンも再帰的にアンロードされる。
         /// アンロード処理はキャンセル不可。開始したら必ず最終状態まで到達する。
         /// ロード中のシーンに対しては、キャンセル窓内ならキャンセル、窓外なら保留（即座に戻る）にし、個体の Ready の後に Director が外す。
-        /// 新しいコードは <see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/> を使う（個体を指し、Ended まで待てる）。
+        /// 新しいコードは <see cref="IScenes.Remove(ISceneInstance, CancellationToken, SceneRemoveOptions)"/> を使う（個体を指し、Ended まで待てる）。
+        /// これは糖衣で、保証は新しい入口で読む。
         /// </summary>
         /// <param name="sceneIdentify">シーンの一意識別子。</param>
         /// <param name="loadingDisplay">ローディング表示モード。</param>
@@ -54,21 +55,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             TelemetryLevel telemetryLevel = TelemetryLevel.Summary);
 
         /// <summary>
-        /// 兄弟シーンを切り替える。
-        /// ローディング表示 → 旧シーンアンロード → 新シーンロード → ローディング終了
-        /// をアトミックに行い、遷移中のちらつきを防ぐ。
-        /// 遷移履歴をスタックに記録し、<see cref="GoBack"/> による巻き戻しを可能にする。
-        ///
-        /// キャンセルポリシー:
-        ///   ct が効くのは _loadingDisplay.Show() のみ（フェードイン中のキャンセル）。
-        ///   Show 完了後は PoNR（ポイント・オブ・ノーリターン）。
-        ///   以降の Unload / AddScene / Hide は全て CancellationToken.None で実行し、
-        ///   旧シーンが消えたまま宙ぶらりんになる状態を原理的に排除する。
-        ///
-        /// Unload → Add の順序は意図的:
-        ///   旧シーンのメモリを先に解放してから新シーンをロードすることで、
-        ///   両シーンが同時に存在するメモリピークを回避する。
-        ///   PoNR 通過後のため、キャンセルによる画面消失リスクはない。
+        /// 兄弟シーンを切り替える。遷移の層（<see cref="Transitions.ISceneTransitions.Switch"/>）の糖衣で、結果を今の戻り方へ写す。
+        /// 手順は Show（ct が効くのはここだけ）→ 旧い Scene の撤去 → 新しい Scene の Add とその Ready → Hide。旧い Scene を先に外すのはメモリの山を避けるため。
+        /// from の名前はその時点の個体に変え、無ければ外さずに出す（その時は履歴を積まない）。履歴は成功した時だけ積む。
+        /// 成功で正常、Show の取消で <see cref="OperationCanceledException"/>、失敗で元の例外、距離政策の候補は失敗したタスクの
+        /// <see cref="InvalidOperationException"/>、閉鎖の後は <see cref="ObjectDisposedException"/>。
+        /// 進行中の遷移と重なった時と、from が閉じ始めていた時は <see cref="InvalidOperationException"/>（重なった遷移は待たずに拒否する）。
+        /// 新しいコードは SceneBase の Transitions を使う（外す Scene を個体で指し、段ごとの結果を読める）。
         /// </summary>
         /// <param name="fromSceneIdentify">アンロードするシーンの ID。null なら Unload なし（Add のみ）。</param>
         /// <param name="toSceneIdentify">ロードするシーンの ID。</param>
@@ -86,19 +79,14 @@ namespace OneStarMaker.Runtime.SceneSystem
 
 
         /// <summary>
-        /// ひとつ前のシーンに戻る。
-        /// <see cref="SwitchScene"/> で記録された遷移履歴をスタックから取り出し、
-        /// 逆方向の遷移を行う。
-        ///
-        /// キャンセルポリシーは SwitchScene と同一:
-        ///   ct が効くのは Show のフェードイン中のみ。
-        ///   キャンセルされた場合、履歴はそのまま残る（何も変化しない）。
+        /// ひとつ前のシーンに戻る。遷移の層の GoBack の糖衣で、戻り方は <see cref="SwitchScene"/> と同じ。
+        /// 履歴の先頭の遷移先の今の個体を外し、遷移元の名前を出す。成功した時だけ履歴から取り出す。
         /// </summary>
         /// <param name="ct">キャンセルトークン（Show フェーズのみ有効）。</param>
         /// <param name="context">戻り先シーンに渡す型付きコンテキスト。</param>
         /// <param name="loadingDisplay">ローディング表示モード。</param>
         /// <param name="telemetryTags">テレメトリスパンに付与する追加タグ。</param>
-        /// <exception cref="InvalidOperationException">履歴が空の場合。</exception>
+        /// <exception cref="InvalidOperationException">履歴が空の場合、進行中の遷移と重なった場合。</exception>
         UniTask GoBack(
             CancellationToken ct,
             SceneContext? context = null,
@@ -107,7 +95,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
 
         /// <summary>
-        /// シーン遷移履歴をクリアする。
+        /// シーン遷移履歴をクリアする（遷移の層の ClearHistory の糖衣）。進行中の遷移はこの後に履歴を変えない。
         /// タイトル画面への復帰など、履歴をリセットしたい場合に使用する。
         /// </summary>
         void ClearHistory();

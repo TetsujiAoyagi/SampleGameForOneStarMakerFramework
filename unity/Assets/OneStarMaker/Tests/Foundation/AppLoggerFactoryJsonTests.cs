@@ -228,6 +228,113 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void StreamingStatsFixedColumnsPreserveNullAndZero()
+        {
+            using (var factory = new AppLoggerFactory(_root))
+            {
+                using var telemetry = new JsonFileTelemetrySink(factory);
+                var payload = TelemetryPayload.ForStreamingStats("Cell", "AddIssued",
+                    new StreamingStatsFields(priority: 0, observationMicroseconds: 0, detailSequence: 1, tick: 1));
+                telemetry.Write(new TelemetryRecord(100, 200, -1, TelemetryStartType.StreamingStats,
+                    1000, 1000, 0, true, null, TelemetryLevel.Verbose, default, payload: payload));
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                var row = rows.Single(r => r.RootElement.GetProperty("Category").GetString() == "Telemetry").RootElement;
+                Assert.AreEqual(0, row.GetProperty("PayloadObservationMicroseconds").GetInt64());
+                Assert.AreEqual(0, row.GetProperty("PayloadPriority").GetInt32());
+                Assert.AreEqual(JsonValueKind.Null, row.GetProperty("PayloadDirectorObservationId").ValueKind);
+                Assert.AreEqual(JsonValueKind.Null, row.GetProperty("PayloadDesired").ValueKind);
+                Assert.AreEqual(0, row.GetProperty("ElapsedMs").GetDouble());
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
+        public void AssetRetentionFixedColumnsPreserveNullAndZero()
+        {
+            using (var factory = new AppLoggerFactory(_root))
+            using (var telemetry = new JsonFileTelemetrySink(factory))
+            {
+                Write(null, "Summary", new AssetRetentionFields(snapshotSequence: 1, directoryState: "Observed",
+                    liveTokens: 0, pendingOperations: 0, failedCleanups: 0, reservationReturnConfirmed: false));
+                Write(null, "Summary", new AssetRetentionFields(snapshotSequence: 2, directoryState: "Unavailable"));
+                Write("Title", "Scene", new AssetRetentionFields(ownerRefs: 1));
+
+                void Write(string? target, string stage, AssetRetentionFields fields)
+                {
+                    telemetry.Write(new TelemetryRecord(100, 200, -1, TelemetryStartType.AssetRetention,
+                        1000, 1000, 0, true, null, TelemetryLevel.Verbose, default,
+                        payload: TelemetryPayload.ForAssetRetention(target, stage, fields)));
+                }
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                var samples = rows.Select(r => r.RootElement).Where(row =>
+                    row.GetProperty("Category").GetString() == "Telemetry").ToArray();
+                var observed = samples.Single(r => r.GetProperty("PayloadDirectoryState").GetString() == "Observed");
+                var unavailable = samples.Single(r => r.GetProperty("PayloadDirectoryState").GetString() == "Unavailable");
+                foreach (string field in new[] { "PayloadLiveTokens", "PayloadPendingOperations", "PayloadFailedCleanups" })
+                {
+                    Assert.AreEqual(0, observed.GetProperty(field).GetInt32());
+                    Assert.AreEqual(JsonValueKind.Null, unavailable.GetProperty(field).ValueKind);
+                }
+                Assert.IsFalse(observed.GetProperty("PayloadReservationReturnConfirmed").GetBoolean());
+                Assert.AreEqual(JsonValueKind.Null, observed.GetProperty("PayloadOwnerRefs").ValueKind);
+                var owner = samples.Single(r => r.GetProperty("PayloadStage").GetString() == "Scene");
+                Assert.AreEqual("Title", owner.GetProperty("PayloadTargetIdentity").GetString());
+                Assert.AreEqual(1, owner.GetProperty("PayloadOwnerRefs").GetInt32());
+                Assert.AreEqual(JsonValueKind.Null, owner.GetProperty("PayloadRegistryEntries").ValueKind);
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
+        public void RollingTelemetryPayloadFrameMatchesWire()
+        {
+            var cases = new[]
+            {
+                (Name: TelemetryStartType.GcSpike, Payload: TelemetryPayload.ForEventDetail(2, 0), Frame: (int?)0),
+                (Name: TelemetryStartType.UiCost, Payload: TelemetryPayload.ForEventDetail(0, 17), Frame: (int?)17),
+                (Name: TelemetryStartType.FrameIntervalCapture,
+                    Payload: TelemetryPayload.ForFrameInterval("Cell", null, new FrameIntervalFields(unityFrame: 4, intervalMicroseconds: 100)),
+                    Frame: (int?)4),
+                (Name: TelemetryStartType.FrameIntervalSummary,
+                    Payload: TelemetryPayload.ForFrameInterval(null, null, new FrameIntervalFields(firstFrame: 0, lastFrame: 119)),
+                    Frame: (int?)null),
+            };
+
+            using (var factory = new AppLoggerFactory(_root))
+            using (var telemetry = new JsonFileTelemetrySink(factory))
+            {
+                foreach (var item in cases)
+                {
+                    telemetry.Write(new TelemetryRecord(100, 200, -1, item.Name, 1000, 1000, 0, true, null,
+                        TelemetryLevel.Summary, default, unityFrameAtEnd: 50, payload: item.Payload));
+                }
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                foreach (var item in cases)
+                {
+                    var row = rows.Single(r => r.RootElement.GetProperty("Name").GetString() == item.Name.ToString()).RootElement;
+                    var saved = row.GetProperty("PayloadUnityFrame");
+                    int? frame = saved.ValueKind == JsonValueKind.Null ? null : saved.GetInt32();
+                    Assert.That(frame, Is.EqualTo(item.Frame), item.Name.ToString());
+                    Assert.That(frame, Is.EqualTo(DebugTelemetryPayloadV1.FromPayload(item.Payload)!.UnityFrame), item.Name.ToString());
+                    Assert.That(row.GetProperty("UnityFrameAtEnd").GetInt32(), Is.EqualTo(50));
+                }
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
         public void RealtimeIoFailure_IsNotReportedAsSerializationFailure()
         {
             using (var factory = new AppLoggerFactory(_root, new FailingStream(), realtimeLogFormat: RealtimeLogFormat.Json))

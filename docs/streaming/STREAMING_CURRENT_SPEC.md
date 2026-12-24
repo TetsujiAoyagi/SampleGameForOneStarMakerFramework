@@ -57,8 +57,7 @@ R-3 は候補フラグで検出する。セル型は SampleGame にあり、FW �
 | `StreamingCandidateSet` | FW Runtime | 候補列。**差し替えるときは丸ごと作り直す側。** 空集合と identity 重複は例外。防御的コピー |
 | `StreamingPolicySettings` | FW Runtime | 半径 2 つ ＋ `maxInFlight`。**ずっと不変な側。** 半径の順序と正値を検証 |
 | `WorldStreamingController` | FW Runtime | 毎 Tick 候補列を走査し、体積中心と注視点の距離で切る。desired / retain / ヒステリシス / in-flight / 距離順 priority。current は持たず `IsLoaded` で再照合（G-6）。**格子も名前文法も知らない**。`Candidates` 差し替え口は無い（集合は丸ごと作り直す。in-flightを保持する新しい交換口は未採用。現行Season切替はdriverと集合を作り直す） |
-| `ISceneStreamingBackend` | FW Runtime | `RequestAdd` / `RequestRemove` / `IsLoaded`。SceneDirector 委譲 |
-| `ITrackedSceneStreamingBackend` | FW Runtime | `ISceneStreamingBackend` への任意の追加能力。`BeginAdd` / `BeginRemove` が SceneSystem の `SceneOperation`（要求の結果と作用した個体の寿命）を、`Closed` が Director の閉鎖をそのまま返す。`SceneDirectorStreamingBackend` が実装する（Architecture §05 §5.14） |
+| `ISceneStreamingBackend` | FW Runtime | `RequestAdd` / `RequestRemove` / `IsLoaded`。本実装の `SceneDirectorStreamingBackend` は `IScenes` の上で動き、親の個体を持てばその親の下のセルだけを出し・外し・読む（Architecture §21 §8） |
 | `ISceneVolumeQuery` | FW Runtime | `TryGetSceneVolume(identity, out Bounds)`。**未ロード**候補の体積を引く口。`ISceneQuery`（ロード済み専用）とは別。未登録 / フラグ off / 空体積を 1 つの `false` に畳む。失敗理由 enum は **開かない**（R-3 は query を使わない） |
 | `SceneResource` | FW Runtime | `_volume` / `_streamByDistance` を持つ。体積が空 = 空間に属さない（Title / Pause / Tunnel） |
 | `SceneVolumeMath` / `SceneVolumeRecalculator` / `SceneVolumeSceneReader` / `SceneVolumeSaveHook` | FW Editor | 合併規則（純関数）／体積の走査と書き込み／`.unity` 読み取り／保存フック。候補フラグは読むだけ |
@@ -66,10 +65,9 @@ R-3 は候補フラグで検出する。セル型は SampleGame にあり、FW �
 | `CellGridConfig` / `CellScene` | SampleGame Runtime | 原点・セルサイズ・高さ。`CellScene` は `StreamByDistance == true` を要求し、identity を parse しない。`ComputeBounds` はテストのみ（本番経路からは呼ばれない） |
 | `WorldCellCatalog` | SampleGame | 9×6 制作座標・membership・`(0,4)` スポーン。runtime identity の正本ではない。`CreateGridConfig` は距離経路から外れて参照 0（意図的に残す） |
 | `SeasonCandidateSelection` | SampleGame | active Season 直下の `StreamByDistance` 子と `ISceneVolumeQuery` から候補集合を作る純関数 |
-| `SessionSeasonController` | SampleGame | Season枝を直列化し、発行操作と観測個体の終端、距離/companion driver、WorldReadyをSession寿命で所有する。切替は旧枝の発行済み操作・観測個体と距離分の要求・個体が全部終わってから次の Season を Add する。入口は Director の閉鎖 → Session の停止 → 旧枝の終了処理中 → 同名判定の順に見る |
-| `DistanceSceneOperations` | SampleGame | Season 枝ごとに作り、距離ドライバへ渡す backend。距離の Add / Remove を全部通し、要求の終わり（Request の観測と Target の引継ぎ）と個体の終わり（生存個体ごとに 1 つの `Ended` の待ち）を別に数える。発行の前から閉鎖を監視し、停止後の新しい距離 Add は失敗したタスクで拒否する。時刻・空間の計算はしない |
+| `SessionSeasonController` | SampleGame | Season枝を直列化し、枝ごとの発行元（距離・companion・major Event のドライバと距離の backend）と WorldReady を Session 寿命で所有する。季節・源流は親の個体を指す `AddChild` で出し、切替は発行元を止めてから季節の個体の `Remove` を 1 回 await した後に次の Season を Add する。発行済みの要求の台帳と終端の追跡は持たない。入口は Director の閉鎖 → Session の停止 → 旧枝の終了処理中 → 同名判定の順に見る |
 | `SessionWorldStreamingDriver` | SampleGame | 渡された active Season の候補集合で WSC を駆動する。identity は組み立てない |
-| `SessionCellCompanionLoadDriver` | SampleGame | resident Cell の `Children` だけを列挙し、起動時 companion set に入る職種 child を OnDemand Add する。距離政策とは別口 |
+| `SessionCellCompanionLoadDriver` | SampleGame | resident Cell の `Children` だけを列挙し、起動時 companion set に入る職種 child を、その Cell の個体を親に `AddChild` で出す。季節の個体と resident の出所は枝の生成の時に固定する。距離政策とは別口 |
 
 S-3 が変えたのは走査範囲だけだった。M-1 が距離政策のキーを変え、M-2 が生成器のキー、M-3 が R-3 の検出、M-4 が型の所有境界を着地させた。`Vector2Int` 列と `CellGridConfig` は政策層から消え、Controller は identity を組み立てない。
 
@@ -113,8 +111,10 @@ S-4b の 216 Cell と関連 SceneResource は一回限りの生成で確定し�
 - テストは全て EditMode。WSC / MultiFocus / 統合、起動時 Season、職種 companion、World Workspace の transaction/recovery を検証する
 - **過去の実行記録（S-4b、2026-09-12）:** 全件 **679 / 679 passed・failed 0**、Streaming 絞り込み 122 / 122。現在HEADの件数・今回の再実行結果ではない
 - **政策の構造の guard と Tick の費用の測定（S-9-2、PR #239、2026-12-13）:** `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/` の `S92_*` が既定の suite にある。中身は、Add の発行順と保留、照会数が候補数以下であること、収束と 50 Tick の窓、短い往復、重なる Focus、排出、遠方の resident、境界と同距離、長い列、数値域、代表 3 列の ID 別の記録である。正式測定の `S92_AC5_6_Measurement` は `[Explicit]` で、`run-tests.ps1 -Filter 'S92_AC5_6_Measurement(?!Smoke)'` で選んだ時だけ走る。6 条件（scale54・scale1000・scale10000・focus2・dense・move）× 5 反復 × 160 Tick の同期 `controller.Tick` の時間と `IsLoaded` の照会数を、`TestContext.Out` の機械可読の行に出す。時間の値は合否にしない参考値で、Unity 6000.6.9f1 の Editor Mono（`-nographics`）では、反復の中央値が scale54 で約 34 µs、scale1000 で約 0.41 ms、scale10000 で約 3.8 ms だった。scale10000 の p99・最大には計時区間の中の GC が入る。managed byte の確保は測っていない（S-9-2-byte へ送った。0 byte とは扱わない）
+- **政策の同期 Tick の managed byte（S-9-2-byte、PR #317）:** 専用の Explicit leaf S92ByteExperiment で、模型 backend を使う同期 Controller.Tick を囲み、模型の発行受付を控除する。後続配送と Tick 外の割当は窓の外にある。既知割当の対照で経路の適格性を確認してから正式測定へ進む。Unity 6000.6.9f1 の描画あり Editor Mono batch では、同一 thread の既知割当に対し counter の前後値が 0 のままで、Profiler の履歴も 120 update にわたり空だった。専用実験は完了し、正式な managed byte は全値欠測。Profiler の観測結果はこの実行の手順・環境に限る。
 - CI（GitHub Actions）は DebugStudio の `dotnet test` のみ。Unity テストはローカル `pwsh tools/run-tests.ps1`
-- [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の T-07〜T-09（Play 実証・テレメトリ・受入判定）は未了。後続の性能実証で、対象版・workload・予算を固定して取得する。季節化やS-4c完了だけで合格にしない
+- **距離政策の観測（S-9-4a、PR #319）**。`StreamingStats` の Summary から、政策が照会を終えた時点の候補・常駐報告・保留の集計を読める。Verbose では候補の写し、Add / Remove、受理個体と Stable の境界を DebugStudio の保存行から照合できる。集計と詳細の読み方は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) の `StreamingStats` に定める。
+- [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の T-08 のうち距離政策の観測は Editor Play で確認済み。Play の Player 実証、資産・フレームの観測、横断の性能と受入判定は、後続で対象版・workload・予算を固定して確かめる。
 
 ---
 

@@ -13,25 +13,31 @@ using OneStarMaker.Runtime.SceneSystem;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
-    /// <summary>BS4 Player build の project-global mutation を一つの finally 境界で所有する。</summary>
+    /// <summary>
+    /// Player build の project-global mutation を一つの finally 境界で所有する。一時に書く場所（Resources の folder、StreamingAssets の config、
+    /// 自己所有の印）は登録の Player の配置から受ける（指紋から外す規則と同じ値）。
+    /// </summary>
     internal sealed class PlayerBuildProjectMutation : IDisposable
     {
-        private const string Marker = ".bs4-owner";
+        private readonly string _marker;
         private readonly string _identity;
         private readonly string _assetRoot;
-        private readonly string _configPath = "Assets/StreamingAssets/bs4-runtime.json";
+        private readonly string _configPath;
         private readonly ScriptingImplementation _backend;
         private readonly ManagedStrippingLevel _stripping;
         private readonly AddressableAssetSettings.PlayerBuildOption _buildAddressables;
         private readonly AddressableAssetSettings _addressableSettings;
         private bool _disposed;
 
-        internal PlayerBuildProjectMutation(string identity, string runtimeJson)
+        internal PlayerBuildProjectMutation(string identity, string runtimeJson, PlayEntryPlayerSettings layout)
         {
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
             _identity = identity;
-            _assetRoot = "Assets/Resources/BS4/" + identity;
-            RejectOrCleanStale(_assetRoot, identity);
-            if (File.Exists(_configPath)) throw new InvalidOperationException("StreamingAssets BS4 config is not self-owned.");
+            _marker = layout.MutationMarker;
+            _configPath = layout.MutationRuntimeConfig;
+            _assetRoot = layout.MutationAssetRoot.TrimEnd('/') + "/" + identity;
+            RejectOrCleanStale(_assetRoot, identity, _marker);
+            if (File.Exists(_configPath)) throw new InvalidOperationException("The StreamingAssets Player build config is not self-owned: " + _configPath);
             _backend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone);
             _stripping = PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Standalone);
             var addressableSettings = AddressableAssetSettingsDefaultObject.Settings;
@@ -41,7 +47,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             _buildAddressables = _addressableSettings.BuildAddressablesWithPlayerBuild;
             try
             {
-                Directory.CreateDirectory(_assetRoot); File.WriteAllText(Path.Combine(_assetRoot, Marker), identity);
+                Directory.CreateDirectory(_assetRoot); File.WriteAllText(Path.Combine(_assetRoot, _marker), identity);
                 Directory.CreateDirectory(Path.GetDirectoryName(_configPath)!); File.WriteAllText(_configPath, runtimeJson);
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.IL2CPP);
                 PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.High);
@@ -122,7 +128,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             finally
             {
                 if (AssetDatabase.LoadMainAssetAtPath(_configPath) != null || File.Exists(_configPath)) AssetDatabase.DeleteAsset(_configPath);
-                var marker = Path.Combine(_assetRoot, Marker);
+                var marker = Path.Combine(_assetRoot, _marker);
                 if (Directory.Exists(_assetRoot) && File.Exists(marker) && File.ReadAllText(marker) == _identity) AssetDatabase.DeleteAsset(_assetRoot);
                 SaveRestoredSettings();
                 AssetDatabase.Refresh();
@@ -144,11 +150,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             AssetDatabase.SaveAssets();
         }
 
-        private static void RejectOrCleanStale(string root, string identity)
+        private static void RejectOrCleanStale(string root, string identity, string markerName)
         {
             if (!Directory.Exists(root)) return;
-            var marker = Path.Combine(root, Marker);
-            if (!File.Exists(marker) || File.ReadAllText(marker) != identity) throw new InvalidOperationException("BS4 generated asset ownership mismatch.");
+            var marker = Path.Combine(root, markerName);
+            if (!File.Exists(marker) || File.ReadAllText(marker) != identity) throw new InvalidOperationException("Player build generated asset ownership mismatch: " + root);
             Directory.Delete(root, true);
         }
     }

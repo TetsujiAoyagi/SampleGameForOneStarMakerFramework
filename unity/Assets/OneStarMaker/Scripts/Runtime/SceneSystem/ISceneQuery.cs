@@ -8,7 +8,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     ///
     /// <para>
     /// SceneDirector の操作 API（AddScene / UnloadScene）は公開しない。
-    /// ライフサイクルフック内から遷移を行いたい場合は <see cref="SceneTransitionPlan"/> を使う。
+    /// ライフサイクルフック内から遷移を行いたい場合は、SceneBase の Transitions（<see cref="Transitions.ISceneTransitions"/>）を使う。
     /// </para>
     ///
     /// <code>

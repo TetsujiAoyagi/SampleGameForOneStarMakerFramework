@@ -57,7 +57,7 @@ public sealed class ProtocolGoldenCrossContractTests
     [Fact]
     public void DebugTelemetryPayloadV1_Serialize_MatchesGoldenBytes()
     {
-        var expected = LoadHex("debug_telemetry_payload_v1.hex");
+        var expected = LoadHex("debug_telemetry_payload_streaming_stats_v1.hex");
         var actual = MessagePackSerializer.Serialize(CreateGoldenPayload(), Options);
         Assert.Equal(Convert.ToHexString(expected), Convert.ToHexString(actual));
     }
@@ -65,7 +65,7 @@ public sealed class ProtocolGoldenCrossContractTests
     [Fact]
     public void DebugTelemetryEnvelopeV1_Serialize_MatchesGoldenBytes()
     {
-        var expected = LoadHex("debug_telemetry_envelope_v1.hex");
+        var expected = LoadHex("debug_telemetry_envelope_streaming_stats_v1.hex");
         var actual = MessagePackSerializer.Serialize(CreateGoldenTelemetry(), Options);
         Assert.Equal(Convert.ToHexString(expected), Convert.ToHexString(actual));
     }
@@ -107,6 +107,30 @@ public sealed class ProtocolGoldenCrossContractTests
         Assert.Equal(expected.Payload.ManagedBeforeBytes, decoded.Payload.ManagedBeforeBytes);
         Assert.Equal(expected.Payload.NativeDeltaBytes, decoded.Payload.NativeDeltaBytes);
         Assert.Null(decoded.Payload.Fps);
+        Assert.Null(decoded.Payload.SnapshotSequence);
+        Assert.Null(decoded.Payload.ObservationRestarted);
+        Assert.Null(decoded.Payload.RegistryEntries);
+        Assert.Null(decoded.Payload.RefCountMismatches);
+        Assert.Null(decoded.Payload.AppOwnerRefs);
+        Assert.Null(decoded.Payload.ManualOwnerRefs);
+        Assert.Null(decoded.Payload.SceneOwnerRefs);
+        Assert.Null(decoded.Payload.BindOwnerRefs);
+        Assert.Null(decoded.Payload.SceneOwnerRows);
+        Assert.Null(decoded.Payload.BindOwnerRows);
+        Assert.Null(decoded.Payload.SceneOwnerOmissionReason);
+        Assert.Null(decoded.Payload.BindOwnerOmissionReason);
+        Assert.Null(decoded.Payload.OwnerRefs);
+        Assert.Null(decoded.Payload.CacheState);
+        Assert.Null(decoded.Payload.CacheEntries);
+        Assert.Null(decoded.Payload.DirectoryState);
+        Assert.Null(decoded.Payload.DirectorySessionState);
+        Assert.Null(decoded.Payload.AttachedSessions);
+        Assert.Null(decoded.Payload.RegisteredSessions);
+        Assert.Null(decoded.Payload.LiveTokens);
+        Assert.Null(decoded.Payload.UnreleasedLayers);
+        Assert.Null(decoded.Payload.PendingOperations);
+        Assert.Null(decoded.Payload.FailedCleanups);
+        Assert.Null(decoded.Payload.ReservationReturnConfirmed);
     }
 
     [Fact]
@@ -123,7 +147,7 @@ public sealed class ProtocolGoldenCrossContractTests
     [Fact]
     public void DebugSocketEnvelopeV1_FramedTelemetry_MatchesGoldenBytes()
     {
-        var expected = LoadHex("framed_telemetry_envelope_v1.hex");
+        var expected = LoadHex("framed_telemetry_envelope_streaming_stats_v1.hex");
         var actual = DebugSocketProtocol.SerializeMessage(
             DebugSocketMessageType.Telemetry,
             CreateGoldenTelemetry(),

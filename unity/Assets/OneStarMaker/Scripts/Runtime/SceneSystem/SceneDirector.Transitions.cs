@@ -2,35 +2,23 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
-using Cysharp.Text;
 using Cysharp.Threading.Tasks;
-using OneStarMaker.Foundation.Telemetry;
-using OneStarMaker.Runtime;
+using OneStarMaker.Runtime.SceneSystem.Transitions;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── Transitions ───
-    // SwitchScene, GoBack, ClearHistory, ExecuteTransitionPlan
+    // 旧い SwitchScene, GoBack, ClearHistory を遷移の層（SceneTransitions）へ転送する糖衣と、その戻り方の写し
 
     public partial class SceneDirector
     {
         /// <summary>
-        /// 兄弟シーンを切り替える。
-        /// ローディング表示 → 旧シーンアンロード → 新シーンロード → ローディング終了
-        /// をアトミックに行い、遷移中のちらつきを防ぐ。
-        /// 遷移履歴をスタックに記録し、<see cref="GoBack"/> による巻き戻しを可能にする。
-        ///
-        /// キャンセルポリシー:
-        ///   ct が効くのは _loadingDisplay.Show() のみ（フェードイン中のキャンセル）。
-        ///   Show 完了後は PoNR（ポイント・オブ・ノーリターン）。
-        ///   以降の Unload / AddScene / Hide は全て CancellationToken.None で実行し、
-        ///   旧シーンが消えたまま宙ぶらりんになる状態を原理的に排除する。
-        ///
-        /// Unload → Add の順序は意図的:
-        ///   旧シーンのメモリを先に解放してから新シーンをロードすることで、
-        ///   両シーンが同時に存在するメモリピークを回避する。
-        ///   PoNR 通過後のため、キャンセルによる画面消失リスクはない。
+        /// 兄弟シーンを切り替える。遷移の層（<see cref="Transitions"/>）の Switch の糖衣で、結果を今の戻り方へ写す。
+        /// from の名前はその時点の個体（<see cref="IScenes.Find"/>）に変え、無ければ外さずに出す（その時は履歴を積まない）。
+        /// 成功で正常、Show の取消で <see cref="OperationCanceledException"/>、失敗で元の例外、距離政策の候補（R-3）は失敗したタスクの
+        /// <see cref="InvalidOperationException"/>。進行中の遷移と重なった時と、from が閉じ始めていた時も <see cref="InvalidOperationException"/>。
         /// </summary>
         /// <param name="fromSceneIdentify">アンロードするシーンの ID。null なら Unload なし（Add のみ）。</param>
         /// <param name="toSceneIdentify">ロードするシーンの ID。</param>
@@ -46,18 +34,25 @@ namespace OneStarMaker.Runtime.SceneSystem
             LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen,
             IReadOnlyDictionary<string, string>? telemetryTags = null)
         {
-            await SwitchSceneCore(fromSceneIdentify, toSceneIdentify, ct, context, loadingDisplay,
-                recordHistory: true, telemetryTags: telemetryTags, expectedFrom: null);
+            ThrowIfClosed();
+
+            // 名前の R-3 は個体に変える前に、from と to の名前で行う（from の名前がロードされていなくても検査する）。
+            ThrowIfStreamByDistanceCandidate(fromSceneIdentify);
+            ThrowIfStreamByDistanceCandidate(toSceneIdentify);
+
+            var from = fromSceneIdentify != null ? FindLatest(fromSceneIdentify) : null;
+            var transition = _transitions.Switch(from, toSceneIdentify, ct, new SceneTransitionOptions
+            {
+                Context = context,
+                LoadingDisplay = loadingDisplay,
+                TelemetryTags = telemetryTags,
+            });
+            ThrowLegacyTransition(await transition.Result, ct);
         }
 
         /// <summary>
-        /// ひとつ前のシーンに戻る。
-        /// <see cref="SwitchScene"/> で記録された遷移履歴をスタックから取り出し、
-        /// 逆方向の遷移を行う。
-        ///
-        /// キャンセルポリシーは SwitchScene と同一:
-        ///   ct が効くのは Show のフェードイン中のみ。
-        ///   キャンセルされた場合、履歴はそのまま残る（何も変化しない）。
+        /// ひとつ前のシーンに戻る。遷移の層の GoBack の糖衣で、戻り方は <see cref="SwitchScene"/> と同じ。
+        /// 履歴が空なら <see cref="InvalidOperationException"/>。履歴は成功した時だけ取り出す。
         /// </summary>
         /// <param name="ct">キャンセルトークン（Show フェーズのみ有効）。</param>
         /// <param name="context">戻り先シーンに渡す型付きコンテキスト。</param>
@@ -70,155 +65,128 @@ namespace OneStarMaker.Runtime.SceneSystem
             LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen,
             IReadOnlyDictionary<string, string>? telemetryTags = null)
         {
-            if (_sceneHistory.Count == 0)
+            ThrowIfClosed();
+            var transition = _transitions.GoBack(ct, new SceneTransitionOptions
             {
-                throw new InvalidOperationException("シーン履歴が空のため GoBack できません。");
-            }
-
-            var entry = _sceneHistory.Peek();
-
-            // SwitchSceneCore 内で Show が ct でキャンセルされた場合は
-            // OperationCanceledException が throw され、Pop は実行されない → 履歴は残る。
-            await SwitchSceneCore(
-                entry.ToSceneId,
-                entry.FromSceneId,
-                ct,
-                context,
-                loadingDisplay,
-                recordHistory: false,
-                telemetryTags: telemetryTags,
-                expectedFrom: null);
-
-            // PoNR 通過 + 遷移成功後にのみ Pop
-            _sceneHistory.Pop();
+                Context = context,
+                LoadingDisplay = loadingDisplay,
+                TelemetryTags = telemetryTags,
+            });
+            ThrowLegacyTransition(await transition.Result, ct);
         }
 
         /// <summary>
-        /// シーン遷移履歴をクリアする。
+        /// シーン遷移履歴をクリアする（遷移の層の ClearHistory の糖衣）。
         /// タイトル画面への復帰など、履歴をリセットしたい場合に使用する。
         /// </summary>
-        public void ClearHistory() => _sceneHistory.Clear();
-
-        // ─── Private: Core switch logic ───
+        public void ClearHistory() => _transitions.ClearHistory();
 
         /// <summary>
-        /// SwitchScene / GoBack 共通のコア実装。
-        /// expectedFrom は Add が起動した遷移計画の元の組。表示から戻った時にその組が消失・交代していれば、
-        /// 履歴・後発の個体・遷移先を変えずに終える（旧要求は正常復帰し、表示は一度だけ閉じる）。
+        /// 遷移の層の結果を、旧い SwitchScene / GoBack の戻り方へ写す。Add の段は旧い AddScene と同じ写しを使う。
         /// </summary>
-        private async UniTask SwitchSceneCore(
-            string? fromSceneIdentify,
-            string toSceneIdentify,
-            CancellationToken ct,
-            SceneContext? context,
-            LoadingDisplayType loadingDisplay,
-            bool recordHistory,
-            IReadOnlyDictionary<string, string>? telemetryTags,
-            ScenePair? expectedFrom)
+        private void ThrowLegacyTransition(SceneTransitionResult result, CancellationToken ct)
         {
-            ThrowIfClosed();
-
-            // 距離政策候補ガード（R-3）: OnDemand の候補は AddScene / UnloadScene 専用。
-            // 履歴・TransitionPlan を汚染しないよう、span 開始・Show・履歴記録より前に失敗させる。
-            ThrowIfStreamByDistanceCandidate(fromSceneIdentify);
-            ThrowIfStreamByDistanceCandidate(toSceneIdentify);
-
-            // 文字列タグの持ち回りはやめ、操作種別は StartType、数値は Payload（併記で Metadata）に寄せる。
-            // これにより scene 遷移でも追加ヒープ確保を増やさず transport へ流せる。
-            var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneTransition, null);
-            var success = false;
-
-            // ── メモリスナップショット: Before ──
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-
-            var showedLoading = loadingDisplay != LoadingDisplayType.None;
-            if (showedLoading)
+            switch (result.Status)
             {
-                // ★ キャンセル可能なのはここだけ。フェードイン中に ct がキャンセルされれば
-                //    OperationCanceledException が throw され、何も変異せずに終了する。
-                await _loadingDisplay.Show(loadingDisplay, ct);
-            }
-
-            // ★ ポイント・オブ・ノーリターン ★
-            // Show 完了後はコミット。以降は CancellationToken.None で実行する。
-
-            try
-            {
-                // 解体後は履歴を書かず、後続のロードもしない（表示は finally で閉じる）。
-                ThrowIfClosed();
-
-                // Add 由来の計画: 表示の間に元の組が消えた・交代したら、この計画は終わったものとして何も変えない。
-                if (expectedFrom != null && (!IsCurrent(expectedFrom) || IsLeaving(expectedFrom)))
-                {
-                    success = true;
+                case SceneTransitionStatus.Completed:
                     return;
-                }
-
-                // 履歴記録（PoNR 通過後に記録するため、キャンセル時の巻き戻しが不要）
-                if (recordHistory && fromSceneIdentify != null)
-                {
-                    if (_sceneHistory.Count >= MaxSceneHistoryCount)
+                case SceneTransitionStatus.Rejected:
+                    if (result.Rejection == SceneTransitionRejectReason.Closed)
                     {
-                        // 最古のエントリ（スタック底）を破棄して空きを作る
-                        var items = _sceneHistory.ToArray(); // top-first order
-                        _sceneHistory.Clear();
-                        for (var i = items.Length - 2; i >= 0; i--)
-                        {
-                            _sceneHistory.Push(items[i]);
-                        }
+                        throw new ObjectDisposedException(nameof(SceneDirector));
                     }
-                    _sceneHistory.Push(new SceneHistoryEntry(fromSceneIdentify, toSceneIdentify));
-                }
 
-                // 旧シーンのアンロード（メモリ解放を先行）。元の組が分かっている時はその組だけを相手にする。
-                if (fromSceneIdentify != null)
-                {
-                    await UnloadSceneRequest(fromSceneIdentify, LoadingDisplayType.None, TelemetryLevel.Summary, expectedFrom, target: null);
-                }
+                    if (result.Rejection == SceneTransitionRejectReason.HistoryEmpty)
+                    {
+                        throw new InvalidOperationException("シーン履歴が空のため GoBack できません。");
+                    }
 
-                // 新シーンのロード（非キャンセル）
-                // ※ loadingDisplay は意図的にデフォルト None。
-                //    SwitchScene が Show/Hide を管理しているため、AddScene 内で二重表示させない。
-                await AddScene(toSceneIdentify, null, CancellationToken.None, context);
-
-                // NOTE: SceneTransitionPlan のチェックはここでは行わない。
-                // AddScene 内で Stable 到達後に CreateTransitionPlan() → ExecuteTransitionPlan() が
-                // 既に実行されるため、ここで重複チェックすると二重実行・無限ループのリスクがある。
-                success = true;
+                    // 重なりと、閉じ始めた from は新しい規則（今までは並行に進む・進行中の撤去に合流した）。
+                    throw new InvalidOperationException(
+                        "The scene transition was rejected: " + result.Rejection + " (" + (result.From?.Identity ?? "(none)") + " -> " + result.To + ").");
+                case SceneTransitionStatus.Canceled:
+                    throw new OperationCanceledException(ct);
             }
-            finally
+
+            switch (result.FailedStage)
             {
-                if (showedLoading)
-                {
-                    await _loadingDisplay.Hide(CancellationToken.None);
-                }
+                case SceneTransitionStage.Show:
+                    Rethrow(result.Failure);
+                    return;
+                case SceneTransitionStage.RemoveFrom:
+                    // 今の旧い Unload と同じく、最初の解放の元の例外で投げる。閉鎖の ObjectDisposedException はそのまま。
+                    if (result.Failure is SceneReleaseFailedException releaseFailed)
+                    {
+                        Rethrow(releaseFailed.InnerException ?? releaseFailed);
+                    }
 
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue)
-                {
-                    AppTelemetry.NotifyBottleneck(
-                        ZString.Format(
-                            "[\u26a0 Memory] managed={0:F1}MB native={1:F1}MB after SwitchScene {2} \u2192 {3}",
-                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                            fromSceneIdentify ?? "(none)",
-                            toSceneIdentify));
-                }
+                    Rethrow(result.Failure);
+                    return;
+                case SceneTransitionStage.AddTo:
+                    ThrowLegacyAddTo(result);
+                    break;
+                case SceneTransitionStage.Hide:
+                    Rethrow(result.Failure);
+                    return;
+            }
 
-                // Contract v3: 遷移先 identity を target に載せ、memory delta を payload で返す。
-                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memAfter,
-                    targetIdentity: toSceneIdentify);
+            // Add の段の写しが正常に戻る時も、Hide が投げていれば今と同じく Hide の例外を投げる。
+            if (result.DisplayFailure != null)
+            {
+                Rethrow(result.DisplayFailure);
+            }
+        }
 
-                AppTelemetry.FinishSpan(span, metadata, success, TelemetryLevel.Summary, tags, payload);
+        /// <summary>Add の段の失敗を、旧い AddScene の写し（Rejected の枝と <see cref="ThrowLegacyNotReady"/>）で今の戻り方へ写す。</summary>
+        private void ThrowLegacyAddTo(SceneTransitionResult result)
+        {
+            if (result.ToOutcome is not { } outcome)
+            {
+                // Add の呼び出しが同期に投げた（引数の誤りなど）。
+                Rethrow(result.Failure);
+                return;
+            }
+
+            switch (outcome.Status)
+            {
+                case SceneRequestStatus.Ready:
+                    // 新しい個体は Ready だが、Ready の前だった祖先が Ready に達しなかった。今の旧い Add の後処理と同じく、
+                    // 祖先の失敗が取消の例外なら正常に戻り、他の例外ならその例外を投げ、無ければ正常に戻る。
+                    if (result.Failure is { } ancestorFailure and not OperationCanceledException)
+                    {
+                        Rethrow(ancestorFailure);
+                    }
+
+                    return;
+                case SceneRequestStatus.Rejected:
+                    if (outcome.Rejection == SceneRejectReason.ReleaseFailed && outcome.CleanupFailure != null)
+                    {
+                        Rethrow(outcome.CleanupFailure);
+                    }
+
+                    if (outcome.Rejection is SceneRejectReason.ParentLeaving or SceneRejectReason.ParentEnded)
+                    {
+                        throw new InvalidOperationException($"The parent of '{result.To}' is leaving.");
+                    }
+
+                    throw new ObjectDisposedException(nameof(SceneDirector));
+                default:
+                    ThrowLegacyNotReady(outcome.Instance as SceneInstance, outcome);
+                    return;
+            }
+        }
+
+        private static void Rethrow(Exception? exception)
+        {
+            if (exception != null)
+            {
+                ExceptionDispatchInfo.Capture(exception).Throw();
             }
         }
 
         /// <summary>
-        /// 距離政策の候補を画面遷移に乗せようとした場合に即失敗させる。
-        /// GoBack / ExecuteTransitionPlan も SwitchSceneCore を経由するため、ここで全経路を守る。
+        /// 距離政策の候補を画面遷移に乗せようとした場合に即失敗させる（R-3）。旧い SwitchScene の糖衣が名前で検査する。
+        /// 遷移の層も個体と名前で同じ検査をする（GoBack は遷移の層だけ）。
         /// </summary>
         private void ThrowIfStreamByDistanceCandidate(string? sceneIdentify)
         {
@@ -240,41 +208,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             throw new InvalidOperationException(
-                $"距離政策の候補 '{sceneIdentify}' を SwitchScene / GoBack / TransitionPlan に乗せることはできません（R-3）。" +
+                $"距離政策の候補 '{sceneIdentify}' を SwitchScene / GoBack に乗せることはできません（R-3）。" +
                 "候補は AddScene / UnloadScene 専用です。");
-        }
-
-        // ─── Private: SceneTransitionPlan execution ───
-
-        /// <summary>
-        /// SceneTransitionPlan を解釈し、安全な順序で実行する。
-        /// Stable 到達後に呼ばれることを前提とする。
-        /// </summary>
-        /// <remarks>
-        /// 計画を発行した元の組を渡す。表示の待ちの間に同じ名前の別の個体へ交代しても、その個体・遷移先・履歴を変えない。
-        /// 距離候補を拒否する R-3 と、通常の SwitchScene / GoBack の契約は変えない。
-        /// </remarks>
-        private async UniTask ExecuteTransitionPlan(ScenePair origin, SceneTransitionPlan plan)
-        {
-            var currentSceneIdentify = origin.Identity;
-            if (plan.NextSceneId != null)
-            {
-                // 兄弟切り替え: 現在のシーンをアンロードし、次のシーンをロード
-                await SwitchSceneCore(
-                    currentSceneIdentify,
-                    plan.NextSceneId,
-                    CancellationToken.None,
-                    plan.Context,
-                    plan.LoadingDisplay,
-                    recordHistory: true,
-                    telemetryTags: null,
-                    expectedFrom: origin);
-            }
-            else
-            {
-                // Unload のみ
-                await UnloadSceneRequest(currentSceneIdentify, plan.LoadingDisplay, TelemetryLevel.Summary, origin, target: null);
-            }
         }
     }
 }

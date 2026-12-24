@@ -2,6 +2,8 @@
 
 using DebugStudio.Export.Models;
 using DebugStudio.Export.Elastic;
+using System.Text;
+using System.Text.Json;
 
 namespace DebugStudio.Export.Tests.Elastic;
 
@@ -11,6 +13,25 @@ namespace DebugStudio.Export.Tests.Elastic;
 /// </summary>
 public sealed class ElasticTelemetryDocumentFactoryTests
 {
+    [Fact]
+    public void StreamingStatsUsesTypedFields()
+    {
+        var record = new TelemetryExportRecord
+        {
+            TimestampUtc = "2026-01-01T00:00:00Z", TimestampUnixTimeMilliseconds = 1,
+            Stream = "telemetry", Name = "StreamingStats", Kind = "sample", ElapsedMs = 0,
+            Payload = new TelemetryExportPayload { Shape = "StreamingStats", Tick = 42, Backlog = 0 },
+        };
+
+        var lines = Encoding.UTF8.GetString(ElasticBulkTelemetryNdjsonBuilder.BuildBulkPayload([record])).Split('\n');
+        using var document = JsonDocument.Parse(lines[1]);
+        var payload = document.RootElement.GetProperty("payload");
+        Assert.Equal(42, payload.GetProperty("tick").GetInt64());
+        Assert.Equal(0, payload.GetProperty("backlog").GetInt32());
+        Assert.False(payload.TryGetProperty("priority", out _));
+        Assert.False(document.RootElement.TryGetProperty("elapsedMs", out _));
+    }
+
     [Fact]
     public void TelemetryRecordをEcsLite互換documentへ変換できる()
     {

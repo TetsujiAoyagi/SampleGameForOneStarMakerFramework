@@ -77,5 +77,170 @@ namespace OneStarMaker.Foundation.DebugSocket
         [Key(21)]
         public long? InstanceSequence { get; set; }
 
+        [Key(22)]
+        public long? ObservationMicroseconds { get; set; }
+
+        [Key(23)]
+        public long? DetailSequence { get; set; }
+
+        [Key(24)]
+        public long? Tick { get; set; }
+
+        [Key(25)]
+        public long? DirectorObservationId { get; set; }
+
+        [Key(26)]
+        public int? CandidateCount { get; set; }
+
+        [Key(27)]
+        public int? FocusCount { get; set; }
+
+        [Key(28)]
+        public int? DesiredCount { get; set; }
+
+        [Key(29)]
+        public int? ReportedResidentCount { get; set; }
+
+        [Key(30)]
+        public int? OutsideRetainResidentCount { get; set; }
+
+        [Key(31)]
+        public int? Backlog { get; set; }
+
+        [Key(32)]
+        public bool? Desired { get; set; }
+
+        [Key(33)]
+        public bool? Retain { get; set; }
+
+        [Key(34)]
+        public bool? ReportedResident { get; set; }
+
+        [Key(35)]
+        public bool? AddPending { get; set; }
+
+        [Key(36)]
+        public bool? RemovePending { get; set; }
+
+        [Key(37)]
+        public bool? FullSnapshot { get; set; }
+
+        [Key(38)]
+        public bool? FirstPolicyEvaluation { get; set; }
+
+        [Key(39)]
+        public int? Priority { get; set; }
+
+        [Key(40)]
+        public string? Outcome { get; set; }
+
+        [Key(41)]
+        public long? FirstFrame { get; set; }
+
+        [Key(42)]
+        public long? LastFrame { get; set; }
+
+        [Key(43)]
+        public int? ExpectedSlots { get; set; }
+
+        [Key(44)]
+        public int? ValidSlots { get; set; }
+
+        [Key(45)]
+        public int? MissingSlots { get; set; }
+
+        [Key(46)]
+        public long? IntervalMicroseconds { get; set; }
+
+        [Key(47)]
+        public long? MaxIntervalMicroseconds { get; set; }
+
+        [Key(48)]
+        public int? FramesUnder25000 { get; set; }
+
+        [Key(49)]
+        public int? FramesUnder41667 { get; set; }
+
+        [Key(50)]
+        public int? FramesUnder58333 { get; set; }
+
+        [Key(51)]
+        public int? FramesAtLeast58333 { get; set; }
+
+        [Key(52)]
+        public long? TriggerProducerSequence { get; set; }
+
+        [Key(53)]
+        public long? SnapshotSequence { get; set; }
+
+        [Key(54)]
+        public bool? ObservationRestarted { get; set; }
+
+        [Key(55)]
+        public int? RegistryEntries { get; set; }
+
+        [Key(56)]
+        public int? RefCountMismatches { get; set; }
+
+        [Key(57)]
+        public int? AppOwnerRefs { get; set; }
+
+        [Key(58)]
+        public int? ManualOwnerRefs { get; set; }
+
+        [Key(59)]
+        public int? SceneOwnerRefs { get; set; }
+
+        [Key(60)]
+        public int? BindOwnerRefs { get; set; }
+
+        [Key(61)]
+        public int? SceneOwnerRows { get; set; }
+
+        [Key(62)]
+        public int? BindOwnerRows { get; set; }
+
+        [Key(63)]
+        public string? SceneOwnerOmissionReason { get; set; }
+
+        [Key(64)]
+        public string? BindOwnerOmissionReason { get; set; }
+
+        [Key(65)]
+        public int? OwnerRefs { get; set; }
+
+        [Key(66)]
+        public string? CacheState { get; set; }
+
+        [Key(67)]
+        public int? CacheEntries { get; set; }
+
+        [Key(68)]
+        public string? DirectoryState { get; set; }
+
+        [Key(69)]
+        public string? DirectorySessionState { get; set; }
+
+        [Key(70)]
+        public int? AttachedSessions { get; set; }
+
+        [Key(71)]
+        public int? RegisteredSessions { get; set; }
+
+        [Key(72)]
+        public int? LiveTokens { get; set; }
+
+        [Key(73)]
+        public int? UnreleasedLayers { get; set; }
+
+        [Key(74)]
+        public int? PendingOperations { get; set; }
+
+        [Key(75)]
+        public int? FailedCleanups { get; set; }
+
+        [Key(76)]
+        public bool? ReservationReturnConfirmed { get; set; }
+
     }
 }

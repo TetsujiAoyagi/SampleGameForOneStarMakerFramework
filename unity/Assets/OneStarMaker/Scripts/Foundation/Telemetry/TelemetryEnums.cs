@@ -54,6 +54,12 @@ namespace OneStarMaker.Foundation.Core
         /// <summary>Scene の状態に滞在した時間。</summary>
         ScenePhase = 10,
 
+        /// <summary>距離 Streaming の政策観測。</summary>
+        StreamingStats = 11,
+
+        FrameIntervalSummary = 12,
+        FrameIntervalCapture = 13,
+        AssetRetention = 14,
     }
 
     /// <summary>

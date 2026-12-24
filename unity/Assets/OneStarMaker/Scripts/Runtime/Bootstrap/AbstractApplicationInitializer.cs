@@ -455,6 +455,8 @@ namespace OneStarMaker.Runtime
                     _contentLoader,
                     contentFallbackRepresentation);
                 _services?.UpdateSystemHost?.BindSceneDirector(_sceneDirector);
+                if (_assetManagement is AssetManagement.AssetManagement retentionAssets)
+                    _services?.RegisterAssetRetention(retentionAssets);
                 // 最初の Scene の登録・ロードより前に接続する（VfxSystem は途中接続の状態同期を約束しない）。
                 _services?.Vfx?.BindSceneLifecycle(_sceneDirector.OnSceneEvent, _sceneDirector);
 
@@ -949,7 +951,7 @@ namespace OneStarMaker.Runtime
             if (!RegisteredDirectoryRoute.TryCreate(session, assetManagement, out var route, out var notCreatedReason))
 #endif
             {
-                Debug.Log($"[AppInit] Content resolution: wired=false reason={notCreatedReason}");
+                Debug.Log($"{ContentResolutionLogPrefix}wired=false reason={notCreatedReason}");
                 return string.Empty;
             }
 
@@ -962,12 +964,15 @@ namespace OneStarMaker.Runtime
                 // 予約の時点で同じ identity の Scene が台帳にあれば例外で、起動の失敗にする。
                 assetManagement.InstallAdoptedSceneSource(snapshot.Value.Source);
                 _snapshotProvider = snapshot.Value.Provider;
-                Debug.Log($"[AppInit] Content resolution: snapshot provider={snapshot.Value.Provider.Id} " +
+                Debug.Log($"{ContentResolutionLogPrefix}snapshot provider={snapshot.Value.Provider.Id} " +
                           $"scenes={snapshot.Value.Provider.DeclaredCount} requested={snapshot.Value.RequestedCount}");
             }
 #endif
             return route.FallbackRepresentation;
         }
+
+        /// <summary>content の解決の log の接頭辞（Editor の Play 入口の record がこの接頭辞で起動の結果を拾う）。</summary>
+        internal const string ContentResolutionLogPrefix = "[AppInit] Content resolution: ";
 
         /// <summary>
         /// 配線に成功した時の 1 行。単位の session の route は base の層の供給元を持たない（<see cref="RegisteredDirectoryRoute.Provider"/> は投げる）ので、
@@ -980,7 +985,7 @@ namespace OneStarMaker.Runtime
             var identity = route.UnitsProvider != null ? route.UnitsProvider.Identity : route.Provider.Identity;
             // 単位の route に上書きの層があれば、上書きの供給元の id も書く（Provider は単位の route で投げるので読まない）。
             var overlay = route.UnitsProvider != null && route.OverlayProvider != null ? " overlayProvider=" + route.OverlayProvider.Id : string.Empty;
-            return $"[AppInit] Content resolution: wired=true provider={provider.Id} contentSet={identity.ContentSet} " +
+            return $"{ContentResolutionLogPrefix}wired=true provider={provider.Id} contentSet={identity.ContentSet} " +
                    $"revision={identity.Revision} target={identity.Target} manifestSha256={identity.Digest}{overlay}";
         }
 
@@ -1145,7 +1150,7 @@ namespace OneStarMaker.Runtime
                 ActiveVfxRuntimeHost = null;
             }
 
-            // VFX → DebugSocket → UpdateSystemHost → LoggerFactory の順（順序の理由は FrameworkServiceSet.Dispose）。
+            // 保持観測を止めてから VFX、DebugSocket、UpdateSystemHost、LoggerFactory の順に破棄する。
             services?.Dispose();
             _services = null;
 

@@ -10,6 +10,9 @@
     - 完成の後 GraceSeconds を過ぎても runner が生きていれば、README の停止規則で止める。手順は WatchUnityRun.psm1。
       自分の run の Unity と CIM で確かめられなければ、何も止めずに exit 3。
     - 対象は通常の run（EditMode か -Platform で選んだ platform）。-ObserveUnity の run は従来どおり run-tests.ps1 を直接使う。
+    - runner は PC 全体の順番待ちで起動の許可を待つことがある。MaxMinutes は、runner が run-slot.json に書いた起動の許可の
+      時刻（launchPermittedAt）から数える。記録が無い間（待ち中、記録を書かない古い runner）は、見張りの開始から
+      待ちの上限（240 分）と MaxMinutes の和で打ち切る。summary の slot に待ちの記録の要約を載せる。
 
     出力: OutputRoot\watch-summary.json と、標準出力の 1 行（WATCH_SUMMARY <JSON>）。exit 0 は見張りの完了で、test の合否ではない。
 .PARAMETER RepoRoot
@@ -56,6 +59,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'WatchUnityRun.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'UnityRunSlotPolicy.psm1') -Force
 
 if (-not $RepoRoot) { $RepoRoot = [IO.Path]::Combine($PSScriptRoot, '..', '..') }
 $RepoRoot = [IO.Path]::GetFullPath($RepoRoot)
@@ -82,6 +86,12 @@ function Get-RunDirectory {
     $dirs = @([IO.Directory]::GetDirectories($OutputRoot))
     if ($dirs.Count -eq 1) { return $dirs[0] }
     return $null
+}
+function Read-SlotRecord {
+    # runner の順番待ちの記録（invocation の directory の run-slot.json）。無い・読めなければ $null。
+    $dir = Get-RunDirectory
+    if ($null -eq $dir) { return $null }
+    return Read-UnityRunSlotRecord (Read-Shared ([IO.Path]::Combine($dir, 'run-slot.json')))
 }
 function Get-ProcessById([int]$Id) { Get-CimInstance Win32_Process -Filter "ProcessId=$Id" }
 function Get-ProcessRecord($p) {
@@ -166,7 +176,8 @@ try {
         if ($launcher.HasExited) { break }
         Resolve-Runner
         $now = [DateTime]::UtcNow
-        if (($now - $startedAt).TotalMinutes -gt $MaxMinutes) { $watchExit = 4; $watchReason = 'max-minutes-exceeded (nothing stopped)'; break }
+        # 待ちの時間で MaxMinutes を食わない。打ち切りの時刻は起動の許可から数える（UnityRunSlotPolicy.psm1）。
+        if ($now -gt (Get-UnityWatchDeadline -StartedUtc $startedAt -MaxMinutes $MaxMinutes -Record (Read-SlotRecord))) { $watchExit = 4; $watchReason = 'max-minutes-exceeded (nothing stopped)'; break }
         $runDir = Get-RunDirectory
         if ($null -eq $xmlCompleteAt -and $null -ne $runDir) {
             $xml = Read-Shared ([IO.Path]::Combine($runDir, 'results.xml'))
@@ -272,6 +283,7 @@ try {
         stepFailure = @(Get-StepValue 'failure' | Where-Object { $null -ne $_ })
         nonPassedCases = $failedCases
         unityAtStart = $othersAtStart
+        slot = (Get-UnityWatchSlotSummary (Read-SlotRecord))
     }
     Write-Json ([IO.Path]::Combine($OutputRoot, 'watch-summary.json')) $summary
     [Console]::Out.WriteLine('WATCH_SUMMARY ' + ($summary | ConvertTo-Json -Depth 8 -Compress))

@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
-using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime;
@@ -66,7 +65,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 通常の AddScene と追跡付きの BeginAdd が共有する旧い入口。同じ個体の規則（世代の手順）の上で、要求の戻り方だけを今と同じに写す。
-        /// 戻る時点は今と同じ（Ready の後の afterOnLoadedTask・Hide・保留の撤去の Ended・遷移計画の後）。
+        /// 戻る時点は今と同じ（Ready の後の afterOnLoadedTask・Hide・保留の撤去の Ended の後）。
         /// target は要求を返す段階で、この要求が作用した登録済みの個体（未成立なら null）で必ず完了させる。
         /// </summary>
         private async UniTask AddSceneRequest(
@@ -98,22 +97,23 @@ namespace OneStarMaker.Runtime.SceneSystem
                     && !(joinable.LegacyCompletion is { } legacyCompletion && legacyCompletion.Task.Status == UniTaskStatus.Pending))
                 {
                     acted = joinable;
-                    var skipMemory = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
                     var skipSpan = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
-                    var (skipMetadata, skipPayload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                        skipMemory,
-                        skipMemory,
-                        targetIdentity: sceneIdentify, stage: SceneLoadOutcome.AlreadyActive.ToString());
-                    skipPayload = skipPayload.WithInstanceSequence(joinable.Sequence);
-                    AppTelemetry.FinishSpan(skipSpan, skipMetadata, true, TelemetryLevel.Verbose, null, skipPayload);
+                    if (SceneTelemetry.CanBuildSpan(TelemetryBuilders, skipSpan, success: true))
+                    {
+                        var skipMemory = CaptureTelemetryMemory();
+                        var skipped = TelemetryBuilders.LoadSpan(
+                            skipMemory, skipMemory, sceneIdentify, SceneLoadOutcome.AlreadyActive, joinable.Sequence);
+                        TelemetryBuilders.FinishSpan(skipSpan, skipped.Metadata, true, TelemetryLevel.Verbose, skipped.Tags, skipped.Payload);
+                    }
                     return;
                 }
 
                 if (joinable != null)
                 {
                     // 合流者: 個体の結果に従う。表示は出さず、条件（priority・context など）は先発の物を使う。
-                    var startTicks = DateTime.UtcNow.Ticks;
-                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    bool observe = AppTelemetry.IsEnabled;
+                    var startTicks = observe ? DateTime.UtcNow.Ticks : 0;
+                    var timer = observe ? System.Diagnostics.Stopwatch.StartNew() : null;
                     var joinedSuccess = false;
                     try
                     {
@@ -124,8 +124,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                     finally
                     {
-                        SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify, SceneLoadOutcome.Joined.ToString(),
-                            timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel, acted?.Sequence ?? 0);
+                        if (timer != null && AppTelemetry.IsEnabled)
+                            SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify,
+                                TelemetryBuilders.LoadRequest(SceneLoadOutcome.Joined, startTicks, timer),
+                                joinedSuccess, telemetryLevel, acted?.Sequence ?? 0);
                     }
 
                     return;
@@ -134,7 +136,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 先発: 今と同じく、span は同期に始め、表示（Show）・後処理・Hide の後に終える。
                 // 表示の失敗は span を終えずに伝え、Hide が投げれば span を終えない。telemetry の例外は呼び手へ伝える。
                 var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
-                var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
                 var success = false;
                 var stage = SceneLoadOutcome.Failed;
                 var showedLoading = loadingDisplay != LoadingDisplayType.None;
@@ -177,13 +179,19 @@ namespace OneStarMaker.Runtime.SceneSystem
                             await AwaitSettledGeneration(request.InstanceCore);
                         }
 
+                        // Show を始めたら、Show の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
+                        // Hide も投げたら Show の元の例外を隠さず、Hide の例外は 1 回ログする。
+                        await TryHideAfterBodyFailure();
                         throw;
                     }
                 }
 
+                var bodyCompleted = false;
+                var hideThrew = false;
                 try
                 {
-                    // 今と同じく、Hide が成功してから表示の印を下ろす（失敗すれば finally でもう一度 Hide し、span を終えない）。
+                    // 表示の印は Hide を呼ぶ前に下ろす。Hide が投げても finally で呼び直さない（Hide は 1 回だけ試みる）。
+                    // 本体が成功して Hide だけが投げた時は、今と同じく Hide の例外を投げ、span を終えない。
                     var completed = await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, async () =>
                     {
                         if (!showedLoading)
@@ -191,11 +199,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                             return;
                         }
 
-                        await _loadingDisplay.Hide(CancellationToken.None);
                         showedLoading = false;
+                        try
+                        {
+                            await _loadingDisplay.Hide(CancellationToken.None);
+                        }
+                        catch
+                        {
+                            hideThrew = true;
+                            throw;
+                        }
                     });
                     success = completed;
                     stage = completed ? SceneLoadOutcome.Completed : SceneLoadOutcome.Canceled;
+                    bodyCompleted = true;
                 }
                 catch (OperationCanceledException) when (!_closed)
                 {
@@ -204,12 +221,25 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 finally
                 {
+                    var hideFailed = false;
                     if (showedLoading)
                     {
-                        await _loadingDisplay.Hide(CancellationToken.None);
+                        showedLoading = false;
+                        if (bodyCompleted)
+                        {
+                            await _loadingDisplay.Hide(CancellationToken.None);
+                        }
+                        else
+                        {
+                            // 本体（生成・後処理）が投げた。本体の元の例外を隠さず、Hide の例外は 1 回ログして span を終えない。
+                            hideFailed = !await TryHideAfterBodyFailure();
+                        }
                     }
 
-                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel, acted?.Sequence ?? 0);
+                    if (!hideFailed && !hideThrew)
+                    {
+                        FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel, acted?.Sequence ?? 0);
+                    }
                 }
             }
             finally
@@ -219,7 +249,25 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 旧い入口の要求の結果を今の戻り方へ写す。Ready なら後処理（afterOnLoadedTask・Hide・保留の撤去の Ended・遷移計画）を行って戻る。
+        /// 旧い入口の本体（Show・撤去・生成）が投げた後の Hide。Hide の例外は投げずに 1 回ログする（本体の元の例外を隠さない）。
+        /// </summary>
+        /// <returns>Hide が成功したか。</returns>
+        private async UniTask<bool> TryHideAfterBodyFailure()
+        {
+            try
+            {
+                await _loadingDisplay.Hide(CancellationToken.None);
+                return true;
+            }
+            catch (Exception hideFailure)
+            {
+                Debug.LogException(hideFailure);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 旧い入口の要求の結果を今の戻り方へ写す。Ready なら後処理（afterOnLoadedTask・Hide・保留の撤去の Ended）を行って戻る。
         /// 呼び手の取消は OperationCanceledException、窓の中の Unload・親の撤去で Ready に達しなかったロードは正常に戻り、
         /// 生成の失敗は元の例外を投げる。戻る時点は今と同じく、掃除・回収・生成の手順が終わった後である。
         /// </summary>
@@ -272,7 +320,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // 旧い要求の後処理は、Ready の公開で選んだ 1 つの旧い要求（担い手）が行う。他の旧い要求は担い手の後処理の完了を待ち、
             // その例外を共有する（今の合流者が先発の完了を共有するのと同じ戻る時点）。先発が新しい入口でも、先発の取消で
-            // 担い手が抜けても、旧い要求が残れば後処理と遷移計画は 1 回走る。
+            // 担い手が抜けても、旧い要求が残れば後処理は 1 回走る。
             if (ready.LegacyDriver != null && !ReferenceEquals(ready.LegacyDriver, request))
             {
                 if (ready.LegacyCompletion is { } shared)
@@ -339,7 +387,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 祖先が生成の失敗で Ready に達しなかった。今の旧い Add と同じく、回収の後にその失敗を投げる（後処理へ進まない）。
                 // 失敗が OperationCanceledException なら（呼び手の取消でも群の取消でもない hook 自身の取消）、今の旧い Add と同じく
-                // 投げずに戻る。afterOnLoadedTask・Hide・遷移計画へは進まない（Hide は呼び手の finally が行う）。
+                // 投げずに戻る。afterOnLoadedTask・Hide へは進まない（Hide は呼び手の finally が行う）。
                 if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) is { } ancestorFailure)
                 {
                     await AwaitSettledGeneration(ancestor);
@@ -389,23 +437,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (ready.IsEnded && FirstSubtreeFailure(ready) is { } removalFailure)
                 {
                     ExceptionDispatchInfo.Capture(removalFailure).Throw();
-                }
-            }
-
-            // 遷移計画は旧い要求の担い手だけが、個体ごとに 1 回、Ready の後に解釈する。新しい入口は起動しない。
-            ThrowIfClosed();
-            if (!ready.TransitionPlanned
-                && _currentScenes.TryGetValue(ready.Identity, out var targetPair)
-                && ReferenceEquals(targetPair.Lifetime, ready)
-                && !IsLeaving(targetPair)
-                && !ready.IsClosing)
-            {
-                ready.TransitionPlanned = true;
-                var plan = targetPair.SceneBase.CreateTransitionPlan();
-                ThrowIfClosed();
-                if (plan != null && IsCurrent(targetPair))
-                {
-                    await ExecuteTransitionPlan(targetPair, plan);
                 }
             }
 
@@ -575,7 +606,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             var span = ownsTelemetry ? AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null) : null;
             var success = false;
             var stage = SceneLoadOutcome.Failed;
-            var memBefore = ownsTelemetry ? RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot() : default;
+            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
             var progress = options.Progress;
 
             // この手順が解決した祖先と対象の組（root から順）と、登録した組（NecessaryAlways / IncrementalAlways の子を含む）。
@@ -798,7 +829,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>SceneLoad の span を終える（メモリの差分の警告を含む）。警告・記録の例外は呼び手へ伝わる。</summary>
-        private static void FinishLoadSpan(
+        private void FinishLoadSpan(
             TelemetrySpan? span,
             RuntimeTelemetryMemorySnapshot memBefore,
             string sceneIdentify,
@@ -807,23 +838,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             TelemetryLevel telemetryLevel,
             long instanceSequence)
         {
-            var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-            var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-            if (tags.HasValue) AppTelemetry.NotifyBottleneck(
-                    ZString.Format(
-                        "[⚠ Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                        sceneIdentify));
+            if (!SceneTelemetry.CanBuildSpan(TelemetryBuilders, span, success))
+                return;
 
-            // Contract v3: payload に before/after/delta と targetIdentity を載せる。
-            // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
-            var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                memBefore,
-                memAfter,
-                targetIdentity: sceneIdentify, stage: stage.ToString());
-
-            AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload.WithInstanceSequence(instanceSequence));
+            var memAfter = CaptureTelemetryMemory();
+            var built = TelemetryBuilders.LoadSpan(memBefore, memAfter, sceneIdentify, stage, instanceSequence);
+            TelemetryBuilders.FinishSpan(span, built.Metadata, success, telemetryLevel, built.Tags, built.Payload);
         }
 
         /// <summary>
@@ -1236,7 +1256,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     _live.Add(instance);
                 }
 
-                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify, instance.Sequence);
+                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(TelemetryBuilders, sceneIdentify, instance.Sequence, DirectorObservationId);
                 _currentScenes.TryGetValue(sceneResource.Parent != null ? sceneResource.Parent.Identity : string.Empty, out var parentPair);
                 if (sceneResource.Parent == null)
                 {
@@ -1286,7 +1306,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 newInstance.BindAssets(_assetManagement,
                     SceneContentBinding.FromResource(sceneResource, _useContentDirectory, _sceneVariant));
                 newInstance.BindDirectorClosed(_closedToken);
-                newInstance.BindInstance(this, instance, this, this);
+                newInstance.BindInstance(this, instance, this, this, _transitions);
 
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoading, 0, instance));

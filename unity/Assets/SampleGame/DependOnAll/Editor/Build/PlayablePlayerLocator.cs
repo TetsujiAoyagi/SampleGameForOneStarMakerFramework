@@ -56,9 +56,10 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal static class PlayablePlayerLocator
     {
         internal const string ReceiptFileName = "build-receipt.json";
-        internal const string BuildGuidance = "Build the playable Player with Tools/OSM/Content/Build Spring Playable Player.";
+        /// <summary>Player を作り直す案内（製品の登録の Player の値。登録が使えなければ空）。</summary>
+        internal static string BuildGuidance => PlayHostAccess.Default.Read().Host?.Player.BuildGuidance ?? string.Empty;
 
-        /// <summary><c>artifacts/playable/players</c> を読んで決める。</summary>
+        /// <summary>遊べる Player の成果物の root の <c>players</c> を読んで決める。</summary>
         internal static PlayablePlayerChoice Locate(string playersRoot) => Choose(Scan(playersRoot));
 
         /// <summary>規則の本体。folder の列だけから決め、disk を触らない。</summary>
@@ -66,7 +67,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             var newest = candidates.OrderByDescending(x => x.DirectoryName, StringComparer.Ordinal).FirstOrDefault();
             if (newest == null)
-                return PlayablePlayerChoice.NotFound("No playable Player was found under artifacts/playable/players. " + BuildGuidance);
+                return PlayablePlayerChoice.NotFound("No playable Player was found in the players folder of the playable artifacts. " + BuildGuidance);
             if (newest.ReadFailure != null || newest.ReceiptIdentity == null || string.IsNullOrEmpty(newest.TransportManifestSha256))
                 return PlayablePlayerChoice.NotFound("The newest playable Player (" + newest.DirectoryName + ") has no readable " + ReceiptFileName +
                                                      ": " + (newest.ReadFailure ?? "identity or transportManifestSha256 is missing") + ". " + BuildGuidance);

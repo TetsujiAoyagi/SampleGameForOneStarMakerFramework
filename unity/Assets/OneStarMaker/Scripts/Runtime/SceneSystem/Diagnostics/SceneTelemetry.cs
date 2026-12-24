@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics;
+using Cysharp.Text;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 
@@ -10,34 +11,208 @@ namespace OneStarMaker.Runtime.SceneSystem
     internal enum SceneLoadOutcome { Completed, AlreadyActive, Joined, Canceled, Failed }
     internal enum SceneUnloadOutcome { Completed, Joined, NotManaged, AlreadyUnloading, AlreadyDeferred, CancelRequested, Deferred, Failed }
 
+    /// <summary>
+    /// Scene の観測の組立と送出。観測だけに要る処理（時計・stage の文字列・payload・record・memory の分類）は Build で始まる
+    /// method に閉じ込め、呼び手は有効性を確かめた後にだけ <see cref="Builders"/> 越しに呼ぶ。引数には素の値だけを渡す。
+    /// </summary>
     internal sealed class SceneTelemetry : IScenePhaseObserver
     {
+        /// <summary>点の記録の素材。Payload が null なら record の組立が既定の payload を作る。</summary>
+        internal readonly struct Observation
+        {
+            internal readonly string Stage;
+            internal readonly double ElapsedMs;
+            internal readonly long StartTicks;
+            internal readonly long EndTicks;
+            internal readonly TelemetryPayload? Payload;
+
+            internal Observation(string stage, double elapsedMs, long startTicks, long endTicks, TelemetryPayload? payload = null)
+            {
+                Stage = stage;
+                ElapsedMs = elapsedMs;
+                StartTicks = startTicks;
+                EndTicks = endTicks;
+                Payload = payload;
+            }
+        }
+
+        /// <summary>span の終わりに添える値。</summary>
+        internal readonly struct SpanObservation
+        {
+            internal readonly Metadata Metadata;
+            internal readonly TelemetryTagType? Tags;
+            internal readonly TelemetryPayload Payload;
+
+            internal SpanObservation(in Metadata metadata, TelemetryTagType? tags, in TelemetryPayload payload)
+            {
+                Metadata = metadata;
+                Tags = tags;
+                Payload = payload;
+            }
+        }
+
+        internal delegate Observation PhaseBuilder(string identity, long instanceSequence, long directorObservationId,
+            SceneState state, long elapsedTicks, SceneState? nextState);
+
+        internal delegate Observation LoadRequestBuilder(SceneLoadOutcome outcome, long startTicks, Stopwatch timer);
+
+        internal delegate Observation UnloadRequestBuilder(SceneUnloadOutcome outcome, long startTicks, Stopwatch? timer);
+
+        internal delegate TelemetryRecord RecordBuilder(TelemetryStartType name, string identity, in Observation observation,
+            bool success, TelemetryLevel level, long instanceSequence);
+
+        internal delegate SpanObservation LoadSpanBuilder(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
+            string identity, SceneLoadOutcome outcome, long instanceSequence);
+
+        internal delegate SpanObservation UnloadSpanBuilder(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
+            string identity, SceneUnloadOutcome outcome, long instanceSequence, bool notify);
+
+        internal delegate double SpanFinisher(in TelemetrySpan? span, in Metadata metadata, bool isSuccess, TelemetryLevel level,
+            TelemetryTagType? tags, in TelemetryPayload payload);
+
+        /// <summary>
+        /// 組立と span の終端の差し替え口。Director が 1 つ持ち、その Director が作る全部の観測が使う（寿命は Director と同じ）。
+        /// 既定は下の Build と <see cref="AppTelemetry.FinishSpan"/>。
+        /// </summary>
+        internal sealed class Builders
+        {
+            internal PhaseBuilder Phase { get; set; } = BuildPhase;
+            internal LoadRequestBuilder LoadRequest { get; set; } = BuildLoadRequest;
+            internal UnloadRequestBuilder UnloadRequest { get; set; } = BuildUnloadRequest;
+            internal RecordBuilder Record { get; set; } = BuildRecord;
+            internal LoadSpanBuilder LoadSpan { get; set; } = BuildLoadSpan;
+            internal UnloadSpanBuilder UnloadSpan { get; set; } = BuildUnloadSpan;
+            internal SpanFinisher FinishSpan { get; set; } = AppTelemetry.FinishSpan;
+        }
+
+        private readonly Builders _builders;
         private readonly string _identity;
         private readonly long _instanceSequence;
+        private readonly long _directorObservationId;
 
-        internal SceneTelemetry(string identity, long instanceSequence)
+        internal SceneTelemetry(Builders builders, string identity, long instanceSequence, long directorObservationId)
         {
+            _builders = builders;
             _identity = identity;
             _instanceSequence = instanceSequence;
+            _directorObservationId = directorObservationId;
         }
 
-        public void OnPhaseEnded(SceneState state, long elapsedTicks)
+        public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
+            if (AppTelemetry.Level != TelemetryLevel.Verbose)
+                return;
+
+            Write(_builders, TelemetryStartType.ScenePhase, _identity,
+                _builders.Phase(_identity, _instanceSequence, _directorObservationId, state, elapsedTicks, nextState),
+                true, TelemetryLevel.Verbose, _instanceSequence);
+        }
+
+        /// <summary>span に観測の値を組み立てて良いか。開始済みで Off なら、値を作らずに span だけを閉じて false を返す。</summary>
+        internal static bool CanBuildSpan(Builders builders, TelemetrySpan? span, bool success)
+        {
+            if (!span.HasValue)
+                return false;
+            if (AppTelemetry.IsEnabled)
+                return true;
+
+            // FinishSpan clears the current context before filtering the record. No observation
+            // metadata is needed to close a span that was started before telemetry was switched off.
+            builders.FinishSpan(span, default, success, TelemetryLevel.Verbose, null, default);
+            return false;
+        }
+
+        internal static void Write(Builders builders, TelemetryStartType name, string identity, in Observation observation,
+            bool success, TelemetryLevel level, long instanceSequence = 0)
+        {
+            if (!AppTelemetry.IsEnabled)
+                return;
+
+            AppTelemetry.WriteRecord(builders.Record(name, identity, observation, success, level, instanceSequence));
+        }
+
+        internal static long ObservationMicroseconds()
+        {
+            var ticks = Stopwatch.GetTimestamp();
+            return ticks / Stopwatch.Frequency * 1_000_000 + ticks % Stopwatch.Frequency * 1_000_000 / Stopwatch.Frequency;
+        }
+
+        // ─── 組立の既定。観測の primitive はここだけに置く（位置と回数は SceneTelemetryAssemblyBoundaryTests が固定する） ───
+
+        private static Observation BuildPhase(string identity, long instanceSequence, long directorObservationId,
+            SceneState state, long elapsedTicks, SceneState? nextState)
+        {
+            var stableAt = state == SceneState.Initializing && nextState == SceneState.Stable
+                ? ObservationMicroseconds() : (long?)null;
             var elapsedMs = elapsedTicks * 1000.0 / Stopwatch.Frequency;
             var end = DateTime.UtcNow.Ticks;
-            Write(TelemetryStartType.ScenePhase, _identity, state.ToString(), elapsedMs,
-                end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end, true, TelemetryLevel.Verbose, _instanceSequence);
+            return new Observation(state.ToString(), elapsedMs, end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end,
+                stableAt.HasValue
+                    ? TelemetryPayload.ForStableBoundary(identity, instanceSequence, directorObservationId, stableAt.Value)
+                    : (TelemetryPayload?)null);
         }
 
-        internal static void Write(TelemetryStartType name, string identity, string stage,
-            double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level, long instanceSequence = 0)
+        private static Observation BuildLoadRequest(SceneLoadOutcome outcome, long startTicks, Stopwatch timer)
         {
-            var record = new TelemetryRecord(
+            var elapsedMs = timer.Elapsed.TotalMilliseconds;
+            return new Observation(outcome.ToString(), elapsedMs, startTicks, DateTime.UtcNow.Ticks);
+        }
+
+        /// <summary>timer が null の要求（呼び出しの中で決着する Remove）は elapsed 0 とし、同じ時刻を両端に使う。</summary>
+        private static Observation BuildUnloadRequest(SceneUnloadOutcome outcome, long startTicks, Stopwatch? timer)
+        {
+            var elapsedMs = timer != null ? timer.Elapsed.TotalMilliseconds : 0;
+            var end = DateTime.UtcNow.Ticks;
+            return new Observation(outcome.ToString(), elapsedMs, timer != null ? startTicks : end, end);
+        }
+
+        private static TelemetryRecord BuildRecord(TelemetryStartType name, string identity, in Observation observation,
+            bool success, TelemetryLevel level, long instanceSequence)
+            => new TelemetryRecord(
                 AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
-                startTicks, endTicks, elapsedMs, success, null, level,
+                observation.StartTicks, observation.EndTicks, observation.ElapsedMs, success, null, level,
                 new Metadata(sceneFrom: -1, sceneTo: -1),
-                payload: TelemetryPayload.ForLifecycle(identity, stage).WithInstanceSequence(instanceSequence));
-            AppTelemetry.WriteRecord(record);
+                payload: observation.Payload
+                    ?? TelemetryPayload.ForLifecycle(identity, observation.Stage).WithInstanceSequence(instanceSequence));
+
+        private static SpanObservation BuildLoadSpan(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
+            string identity, SceneLoadOutcome outcome, long instanceSequence)
+        {
+            // 既に稼働中の要求は何も読み込まないので、前後の差を分類しない。
+            TelemetryTagType? tags = null;
+            if (outcome != SceneLoadOutcome.AlreadyActive)
+            {
+                tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(before, after, AppTelemetry.Thresholds);
+                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
+                        ZString.Format(
+                            "[⚠ Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
+                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(before, after),
+                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(before, after),
+                            identity));
+            }
+
+            // Contract v3: payload に before/after/delta と targetIdentity を載せる。
+            // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
+            var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
+                before, after, targetIdentity: identity, stage: outcome.ToString());
+            return new SpanObservation(metadata, tags, payload.WithInstanceSequence(instanceSequence));
+        }
+
+        private static SpanObservation BuildUnloadSpan(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
+            string identity, SceneUnloadOutcome outcome, long instanceSequence, bool notify)
+        {
+            var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(before, after, AppTelemetry.Thresholds);
+            if (notify && tags.HasValue) AppTelemetry.NotifyBottleneck(
+                    ZString.Format(
+                        "[\u26a0 Scene] UnloadScene memory managed={0:F1}MB native={1:F1}MB {2}",
+                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(before, after),
+                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(before, after),
+                        identity));
+
+            // Contract v3: Unload も SceneLoad と同じ TimingMemory payload 形に揃える。
+            var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
+                before, after, targetIdentity: identity, stage: outcome.ToString());
+            return new SpanObservation(metadata, tags, payload.WithInstanceSequence(instanceSequence));
         }
     }
 }

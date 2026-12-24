@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using MessagePack;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.DebugSocket;
@@ -26,6 +27,77 @@ namespace OneStarMaker.Tests.Foundation
         private const long StartTicks = 638_000_000_000_000_000;
         private const long EndTicks = 638_000_000_001_000_000;
         private const double ElapsedMs = 42.75;
+
+        [Test]
+        public void StreamingStatsOptionalFieldsRoundtrip()
+        {
+            var record = new TelemetryRecord(TraceId, SpanId, ParentSpanId, TelemetryStartType.StreamingStats,
+                StartTicks, EndTicks, 0, true, null, TelemetryLevel.Verbose, new Metadata(),
+                payload: TelemetryPayload.ForStreamingStats("Cell", "AddIssued",
+                    new StreamingStatsFields(observationMicroseconds: 0, detailSequence: 1, tick: 1, priority: 0)));
+            var framed = DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.Telemetry, DebugTelemetryEnvelopeV1.FromRecord(record));
+            Assert.IsTrue(DebugSocketProtocol.TryDeserializeEnvelope(framed, out var decoded));
+            Assert.IsTrue(DebugSocketProtocol.TryDeserializePayload(decoded!, out DebugTelemetryEnvelopeV1? result));
+            Assert.AreEqual("StreamingStats", result!.Name);
+            Assert.AreEqual("event", result.Kind);
+            Assert.AreEqual(0, result.Payload!.ObservationMicroseconds);
+            Assert.AreEqual(0, result.Payload.Priority);
+            Assert.IsNull(result.Payload.DirectorObservationId);
+            Assert.IsNull(result.Payload.InstanceSequence);
+            Assert.IsNull(result.Payload.AddPending);
+
+            // A positional reader that only knows keys 0–21 must be able to skip the tail.
+            var legacy = new MessagePackReader(MessagePackSerializer.Serialize(result.Payload));
+            var length = legacy.ReadArrayHeader();
+            Assert.Greater(length, 22);
+            Assert.AreEqual(6, legacy.ReadByte());
+            Assert.AreEqual("Cell", legacy.ReadString());
+            Assert.AreEqual("AddIssued", legacy.ReadString());
+            for (var key = 3; key < length; key++)
+                legacy.Skip();
+            Assert.IsTrue(legacy.End);
+        }
+
+        [Test]
+        public void AssetRetentionOptionalFieldsRoundtrip()
+        {
+            var observed = new AssetRetentionFields(snapshotSequence: 1, observationRestarted: true,
+                directoryState: "Observed", liveTokens: 0, pendingOperations: 0, failedCleanups: 0,
+                reservationReturnConfirmed: false);
+            var zero = Roundtrip(null, "Summary", observed);
+            Assert.AreEqual(0, zero.LiveTokens);
+            Assert.AreEqual(0, zero.PendingOperations);
+            Assert.AreEqual(0, zero.FailedCleanups);
+            Assert.AreEqual(false, zero.ReservationReturnConfirmed);
+            Assert.IsNull(zero.OwnerRefs);
+            var unavailable = Roundtrip(null, "Summary", new AssetRetentionFields(directoryState: "Unavailable"));
+            Assert.AreEqual("Unavailable", unavailable.DirectoryState);
+            Assert.IsNull(unavailable.LiveTokens);
+            Assert.IsNull(unavailable.PendingOperations);
+            Assert.IsNull(unavailable.FailedCleanups);
+            Assert.IsNull(unavailable.AttachedSessions);
+            var owner = Roundtrip("Title", "Scene", new AssetRetentionFields(ownerRefs: 2));
+            Assert.AreEqual("Title", owner.TargetIdentity);
+            Assert.AreEqual(2, owner.OwnerRefs);
+            Assert.IsNull(owner.SnapshotSequence);
+            Assert.IsNull(owner.RegistryEntries);
+            Assert.IsNull(owner.DirectoryState);
+
+            static DebugTelemetryPayloadV1 Roundtrip(string? target, string stage, AssetRetentionFields fields)
+            {
+                var payload = TelemetryPayload.ForAssetRetention(target, stage, fields).WithInstanceSequence(0);
+                var record = new TelemetryRecord(TraceId, SpanId, ParentSpanId, TelemetryStartType.AssetRetention,
+                    StartTicks, EndTicks, 0, true, null, TelemetryLevel.Verbose, default, payload: payload);
+                var wire = DebugTelemetryEnvelopeV1.FromRecord(record);
+                var decoded = MessagePackSerializer.Deserialize<DebugTelemetryEnvelopeV1>(MessagePackSerializer.Serialize(wire));
+                Assert.AreEqual("AssetRetention", decoded.Name);
+                Assert.AreEqual("sample", decoded.Kind);
+                Assert.AreEqual(8, decoded.Payload!.Shape);
+                Assert.AreEqual(stage, decoded.Payload.Stage);
+                Assert.IsNull(decoded.Payload.Priority);
+                return decoded.Payload;
+            }
+        }
 
         [Test]
         public void Roundtrip_LifecyclePayload_ContainsOnlyIdentityAndStage()

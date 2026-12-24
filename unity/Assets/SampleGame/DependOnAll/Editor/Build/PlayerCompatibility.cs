@@ -74,28 +74,32 @@ namespace SampleGame.DependOnAll.Editor.Build
             "ProjectSettings/CsprojModifierSettings.json",
         };
 
-        /// <summary>Player の build の mutation が一時に書いて消す file の印（<c>PlayerBuildProjectMutation</c>）。指紋を取る時点で有無が変わる。</summary>
-        private const string MutationAssetRoot = "Assets/Resources/BS4/";
-        private const string MutationAssetRootMeta = "Assets/Resources/BS4.meta";
-        private const string MutationRuntimeConfig = "Assets/StreamingAssets/bs4-runtime.json";
-
         /// <summary>
         /// 候補の file の列から、指紋に入れる集合を返す（重複を除き、ordinal で並べる）。path は project の root からの相対で <c>/</c> 区切り。
+        /// Player の build の mutation が一時に書いて消す場所（<see cref="PlayerBuildProjectMutation"/>。指紋を取る時点で有無が変わる）は製品の登録の
+        /// Player の配置から読んで外す。
         /// </summary>
-        internal static IReadOnlyList<string> Select(IEnumerable<string> candidates)
+        internal static IReadOnlyList<string> Select(IEnumerable<string> candidates) => Select(candidates, PlayHostAccess.RequireDefault().Player);
+
+        internal static IReadOnlyList<string> Select(IEnumerable<string> candidates, PlayEntryPlayerSettings layout)
         {
             if (candidates == null) throw new ArgumentNullException(nameof(candidates));
-            return candidates.Select(Normalize).Where(IsIncluded).Distinct(StringComparer.Ordinal)
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
+            return candidates.Select(Normalize).Where(x => IsIncluded(x, layout)).Distinct(StringComparer.Ordinal)
                 .OrderBy(x => x, StringComparer.Ordinal).ToArray();
         }
 
-        internal static bool IsIncluded(string relativePath)
+        internal static bool IsIncluded(string relativePath) => IsIncluded(relativePath, PlayHostAccess.RequireDefault().Player);
+
+        internal static bool IsIncluded(string relativePath, PlayEntryPlayerSettings layout)
         {
             var path = Normalize(relativePath);
             if (path.Length == 0) return false;
             if (EditorOnlyProjectSettings.Contains(path)) return false;
-            if (path.StartsWith(MutationAssetRoot, StringComparison.Ordinal) || path == MutationAssetRootMeta) return false;
-            if (path == MutationRuntimeConfig || path == MutationRuntimeConfig + ".meta") return false;
+            var assetRoot = Normalize(layout.MutationAssetRoot).TrimEnd('/');
+            if (path.StartsWith(assetRoot + "/", StringComparison.Ordinal) || path == assetRoot + ".meta") return false;
+            var config = Normalize(layout.MutationRuntimeConfig);
+            if (path == config || path == config + ".meta") return false;
             return true;
         }
 

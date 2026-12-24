@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.SceneSystem;
-using OneStarMaker.Runtime.Streaming;
 using SampleGame.InGame.Player;
 using SampleGame.InGame.Streaming;
 using System.Threading;
@@ -19,8 +18,8 @@ namespace SampleGame.InGame
     /// <see cref="SessionSeasonController"/> に委譲する。
     /// </summary>
     /// <remarks>
-    /// OnLoaded は SceneBase に注入された口（Scenes・SceneOperations・SceneVolumes）だけで季節枝を組み立てる。
-    /// OnStabled は Ensure を Forget して即 return する（lifecycle 内で AddScene を await しない）。
+    /// OnLoaded は SceneBase に注入された口（Scenes・Self・SceneVolumes）だけで季節枝を組み立てる。
+    /// OnStabled は Ensure を Forget して即 return する（lifecycle の hook の中で子の要求の Ready を await しない）。
     /// OnPreUnload は Dispose のみで drain を await しない。
     /// </remarks>
     public class InGameSession : SceneBase, IInGameSessionServices
@@ -30,7 +29,6 @@ namespace SampleGame.InGame
         private readonly ILogger<InGameSession> _logger;
         private readonly CellCompanionSet _companionSet;
         private SessionSeasonController? _seasonController;
-        private SceneDirectorTerminalEvents? _terminalEvents;
         private CancellationTokenSource? _sessionCts;
         private IFlightReadModel? _flight;
 
@@ -121,20 +119,15 @@ namespace SampleGame.InGame
         protected override UniTask OnLoadedImpl(CancellationToken ct)
         {
             // 季節枝の組み立ては SceneBase に注入された口だけで行う（Director の具象へ downcast しない）。
+            // 季節はこの Session の個体（Self）を親に出す。
             _sessionCts = new CancellationTokenSource();
-            _terminalEvents = new SceneDirectorTerminalEvents(Scenes.Events);
-            var backend = new SceneDirectorStreamingBackend(SceneOperations, SceneQuery);
             _seasonController = new SessionSeasonController(
-                SceneController,
-                SceneQuery,
+                Scenes,
+                Self,
                 SceneVolumes,
-                backend,
-                _terminalEvents,
                 _companionSet,
                 () => FocusWorldPosition,
-                _logger,
-                SessionSeasonController.ReadyAdder(Scenes),
-                SessionSeasonController.BranchRemover(Scenes));
+                _logger);
 
             _logger.ZLogInformation($"[InGameSession] SessionSeasonController created");
             return UniTask.CompletedTask;
@@ -142,7 +135,7 @@ namespace SampleGame.InGame
 
         protected override UniTask OnStabledImpl()
         {
-            // OnLoaded 中の AddScene は親ロード完了待ちとデッドロックし得る。Ensure は Forget。
+            // 自分の個体の Ready に依存する完了（子孫の要求の Ready）を hook の中で await しない（IScenes の remarks の契約）。Ensure は Forget。
             var sessionCt = _sessionCts != null ? _sessionCts.Token : CancellationToken.None;
             _seasonController?.BeginInitialEnsure(sessionCt);
             _logger.ZLogInformation($"[InGameSession] initial season ensure started");
@@ -154,8 +147,6 @@ namespace SampleGame.InGame
             // 発行済みの await はしない。残留 loading 子は FW のツリー Unload が所有する。
             _seasonController?.Dispose();
             _seasonController = null;
-            _terminalEvents?.Dispose();
-            _terminalEvents = null;
             if (_sessionCts != null)
             {
                 _sessionCts.Cancel();

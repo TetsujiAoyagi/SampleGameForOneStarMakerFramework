@@ -172,7 +172,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(UnloadCount("Solo"), Is.EqualTo(unloadsBefore + 1), scene + ": unloaded once without replacement");
                 Assert.That(display.HideCallCount, Is.EqualTo(2), scene + ": Hide once per request");
 
-                // 表示の例外は元どおり伝わり、Hide は呼ばない。
+                // 表示の例外は元どおり伝わる。Show を始めたので、Show が投げても Hide を 1 回試みる（I2）。
                 await Ops.BeginAdd("Solo").Request;
                 var showFailure = new InvalidOperationException("show failed");
                 var failingShow = new UniTaskCompletionSource();
@@ -182,7 +182,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     : Director.UnloadScene("Solo", LoadingDisplayType.BlackScreen);
                 failingShow.TrySetException(showFailure);
                 Assert.That(await CaptureAsync(failing), Is.SameAs(showFailure), scene + ": Show failure propagates");
-                Assert.That(display.HideCallCount, Is.EqualTo(2), scene + ": no Hide after a failed Show");
+                Assert.That(display.HideCallCount, Is.EqualTo(3), scene + ": Hide once after a failed Show");
                 Assert.That(Director.IsSceneStable("Solo"), Is.True, scene + ": not unloaded after a failed Show");
                 Director.Dispose();
             }

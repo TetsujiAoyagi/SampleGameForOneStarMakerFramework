@@ -11,7 +11,11 @@ using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UpdateSystem.Api;
 using R3;
 using OneStarMaker.Runtime.UpdateSystem.Hosting;
-using System.Reflection;
+using OneStarMaker.Runtime.UISystem;
+using OneStarMaker.Tests.AssetManagement;
+using OneStarMaker.Tests.SceneSystem.Helpers;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using UnityEngine;
 
 namespace OneStarMaker.Tests.InputSystem
 {
@@ -147,9 +151,9 @@ namespace OneStarMaker.Tests.InputSystem
             coordinator.RunUpdate(0.016f, 0.016f);
             Assert.That(reader.Calls, Is.Zero);
             Assert.That(host.TryConsumeActivationRequest(), Is.False);
-            // この fixture は host gate の接続済み状態だけを注入し、SceneDirector の配線は所有しない。
-            typeof(UpdateSystemHost).GetField("_sceneDirectorBound", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .SetValue(host, true);
+            // この fixture は gate を開くために、何も載せていない Director を接続するだけで、Scene の配線は所有しない。
+            using var emptyDirector = new EmptySceneDirector();
+            host.BindSceneDirector(emptyDirector.Director);
             Assert.That(host.TryConsumeActivationRequest(), Is.True);
             coordinator.ActivatePendingRegistrations();
             coordinator.RunUpdate(0.016f, 0.016f);
@@ -329,6 +333,33 @@ namespace OneStarMaker.Tests.InputSystem
                         X,
                         7f);
                 }
+            }
+        }
+
+        /// <summary>Scene を 1 つも持たない TestableSceneDirector と、その後片付け。gate を開くためだけに接続する。</summary>
+        private sealed class EmptySceneDirector : IDisposable
+        {
+            private readonly GameObject _uiCommonGo;
+            private readonly SceneResourceMap _map;
+
+            public EmptySceneDirector()
+            {
+                _uiCommonGo = new GameObject("UICommon_InputManagerTests");
+                _map = SceneTestHelper.CreateSceneResourceMap();
+                Director = new TestableSceneDirector(
+                    new FakeSceneFactory(),
+                    _uiCommonGo.AddComponent<UICommon>(),
+                    _map,
+                    new Runtime.AssetManagement.AssetManagement(new FakeAssetBackend()));
+            }
+
+            public TestableSceneDirector Director { get; }
+
+            public void Dispose()
+            {
+                Director.Dispose();
+                UnityEngine.Object.DestroyImmediate(_map);
+                UnityEngine.Object.DestroyImmediate(_uiCommonGo);
             }
         }
 

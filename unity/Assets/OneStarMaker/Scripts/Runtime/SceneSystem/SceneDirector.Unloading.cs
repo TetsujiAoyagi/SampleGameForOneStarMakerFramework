@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
-using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime;
@@ -37,7 +36,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             => UnloadSceneRequest(sceneIdentify, loadingDisplay, telemetryLevel, expected: null, target: null);
 
         /// <summary>
-        /// 通常の UnloadScene と追跡付きの BeginUnload、Add 由来の遷移計画が共有する本体。
+        /// 通常の UnloadScene と追跡付きの BeginUnload が共有する本体。
         /// 最初の照合で相手の組を固定する（expected を渡す呼び手はその組に限る）。表示の待ちから戻ったら現在の組と比べ、
         /// 同じ組だけを撤去する。別の要求で既に消えていれば撤去せず、同じ名前の次の個体やその先発には触れない。
         /// target は固定した組の寿命（無ければ null）で必ず完了させる。
@@ -68,13 +67,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             ThrowIfClosed();
 
-            var requestStart = DateTime.UtcNow.Ticks;
-            var requestTimer = System.Diagnostics.Stopwatch.StartNew();
+            bool observeRequest = AppTelemetry.IsEnabled;
+            var requestStart = observeRequest ? DateTime.UtcNow.Ticks : 0;
+            var requestTimer = observeRequest ? System.Diagnostics.Stopwatch.StartNew() : null;
             // 相手の個体の連番（相手が無ければ 0）。照合で相手を固定した後に入る。
             long instanceSequence = 0;
-            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level) =>
-                SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
-                    requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level, instanceSequence);
+            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level)
+            {
+                if (requestTimer != null && AppTelemetry.IsEnabled)
+                    SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify,
+                        TelemetryBuilders.UnloadRequest(outcome, requestStart, requestTimer), success, level, instanceSequence);
+            }
 
             if (!_currentScenes.TryGetValue(sceneIdentify, out var pair)
                 || (expected != null && !ReferenceEquals(pair, expected)))
@@ -155,37 +158,46 @@ namespace OneStarMaker.Runtime.SceneSystem
             var success = false;
             var joined = false;
             var removeReturned = false;
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
 
             try
             {
-                var showedLoading = loadingDisplay != LoadingDisplayType.None;
-                if (showedLoading)
+                // Show を始めたら、Show・撤去の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
+                // 本体（Show・撤去）が投げた時は本体の元の例外を投げ、Hide の例外は 1 回ログする。本体が成功して Hide だけが投げたら
+                // 今と同じく Hide の例外を投げる。
+                var showCalled = false;
+                try
                 {
-                    await _loadingDisplay.Show(loadingDisplay, CancellationToken.None);
-                    if (_closed)
+                    if (loadingDisplay != LoadingDisplayType.None)
                     {
-                        await _loadingDisplay.Hide(CancellationToken.None);
+                        showCalled = true;
+                        await _loadingDisplay.Show(loadingDisplay, CancellationToken.None);
                         ThrowIfClosed();
                     }
-                }
 
-                // 表示から戻った時点で固定した組と比べる。消えていれば別の要求が撤去を済ませたので、ここでは撤去しない。
-                if (IsCurrent(pair))
-                {
-                    joined = pair.Claim != null || pair.Lifetime.ClosedByAncestor;
-                    await RemoveScene(pair);
-
-                    // 部分木の中の実体の解放の失敗は、今と同じく元の例外で投げる（ラップしない）。片付けの例外では投げない。
-                    if (FirstSubtreeFailure(pair.Lifetime) is { } releaseFailure)
+                    // 表示から戻った時点で固定した組と比べる。消えていれば別の要求が撤去を済ませたので、ここでは撤去しない。
+                    if (IsCurrent(pair))
                     {
-                        ExceptionDispatchInfo.Capture(releaseFailure).Throw();
+                        joined = pair.Claim != null || pair.Lifetime.ClosedByAncestor;
+                        await RemoveScene(pair);
+
+                        // 部分木の中の実体の解放の失敗は、今と同じく元の例外で投げる（ラップしない）。片付けの例外では投げない。
+                        if (FirstSubtreeFailure(pair.Lifetime) is { } releaseFailure)
+                        {
+                            ExceptionDispatchInfo.Capture(releaseFailure).Throw();
+                        }
                     }
+
+                    removeReturned = true;
+                }
+                catch when (showCalled)
+                {
+                    showCalled = false;
+                    await TryHideAfterBodyFailure();
+                    throw;
                 }
 
-                removeReturned = true;
-
-                if (showedLoading)
+                if (showCalled)
                 {
                     await _loadingDisplay.Hide(CancellationToken.None);
                 }
@@ -194,22 +206,19 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
-                        ZString.Format(
-                            "[\u26a0 Scene] UnloadScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                            sceneIdentify));
+                FinishUnloadSpan();
+            }
 
-                // Contract v3: Unload も SceneLoad と同じ TimingMemory payload 形に揃える。
-                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memAfter,
-                    targetIdentity: sceneIdentify, stage: (joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
+            void FinishUnloadSpan()
+            {
+                if (!SceneTelemetry.CanBuildSpan(TelemetryBuilders, span, success))
+                    return;
 
-                AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload.WithInstanceSequence(instanceSequence));
+                var memAfter = CaptureTelemetryMemory();
+                var built = TelemetryBuilders.UnloadSpan(memBefore, memAfter, sceneIdentify,
+                    joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed,
+                    instanceSequence, notify: true);
+                TelemetryBuilders.FinishSpan(span, built.Metadata, success, telemetryLevel, built.Tags, built.Payload);
             }
         }
 

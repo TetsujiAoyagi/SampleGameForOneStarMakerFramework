@@ -91,9 +91,19 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>UniTask.WhenAll などへ渡すための変換。await と同じ結果。</summary>
         public UniTask<ISceneInstance> AsUniTask() => Await(this);
 
-        private static async UniTask<ISceneInstance> Await(SceneRequest request)
+        internal UniTask<ISceneInstance> AsUniTask(Action<SceneAddOutcome> observe) => Await(this, observe);
+
+        private static async UniTask<ISceneInstance> Await(SceneRequest request, Action<SceneAddOutcome>? observe = null)
         {
             var outcome = await request._outcome.Task;
+            try
+            {
+                observe?.Invoke(outcome);
+            }
+            catch
+            {
+                // The diagnostic observer cannot replace the request's result or exception.
+            }
             return request.Resolve(outcome);
         }
 
@@ -309,6 +319,19 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>進捗の通知。個体を作った要求の物だけが入る。</summary>
         public IProgress<SceneLoadProgress>? Progress { get; set; }
+    }
+
+    /// <summary>
+    /// Remove の任意の設定。同じ世代へ後から来た Remove の値は使わない（撤去の権限を最初に取った Remove の値だけが効く。
+    /// <see cref="SceneAddOptions"/> の「個体を作った要求の値だけが効く」と同じ規則）。
+    /// </summary>
+    public sealed class SceneRemoveOptions
+    {
+        /// <summary>
+        /// 撤去の span（SceneUnload）の出力の水準。撤去の権限を取った Remove が書く stage（CancelRequested・Deferred・
+        /// その撤去の Completed / Failed）に効く。合流の stage（AlreadyUnloading・AlreadyDeferred）は今のまま Verbose。
+        /// </summary>
+        public TelemetryLevel TelemetryLevel { get; set; } = TelemetryLevel.Summary;
     }
 
     /// <summary>

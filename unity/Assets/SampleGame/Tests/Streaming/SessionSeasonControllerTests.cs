@@ -2,347 +2,349 @@
 
 using System;
 using System.Collections;
-using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using OneStarMaker.Foundation.Telemetry;
-using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
-using OneStarMaker.Runtime.Streaming;
-using OneStarMaker.Tests.Rendering.Vfx;
-using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using SampleGame.InGame.Streaming;
-using SampleGame.InGame.World;
 using UnityEngine;
 using UnityEngine.TestTools;
+using DistanceWorld = OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.DistanceWorld;
 
 namespace OneStarMaker.Tests.Streaming
 {
     /// <summary>
-    /// S-4b: 枝操作の直列化、Add≠Stable、Stop 後の新規発行 0。SS-2: 偽の controller は木を閉じないので、撤去の順の言明は実 Director の
-    /// DistanceSeasonIntegrationTests が持つ。ここでは発行元の停止の後に remover を 1 回呼び、その完了まで次の季節を出さない事を言明する。
-    /// 時間はシグナル。具象 SceneDirector は使わない。
+    /// 季節の枝の controller: 枝操作の直列化、Ensure と WorldReady、停止の後の新規発行 0、切替の順（発行元を止めてから
+    /// 季節の個体を 1 回 Remove し、その完了の後に次の季節を出す）。実 Director の木（DistanceWorld）で組み、
+    /// 待ちはロード・撤去のゲートとフレームの上限で行う。具象 SceneDirector の旧い入口は使わない。
     /// </summary>
     [TestFixture]
-    public sealed class SessionSeasonControllerTests
+    public sealed class SessionSeasonControllerTests : DistanceSeasonTestHost
     {
-        private readonly List<ScriptableObject> _assets = new();
-        private readonly List<SessionSeasonController> _seasons = new();
+        private const string MajorEventId = DistanceWorld.SpringEvent;
 
-        [TearDown]
-        public void TearDown()
-        {
-            foreach (var season in _seasons)
-            {
-                season.Dispose();
-            }
-
-            _seasons.Clear();
-            foreach (var asset in _assets)
-            {
-                if (asset != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(asset);
-                }
-            }
-
-            _assets.Clear();
-        }
-
+        /// <summary>AC15: 初回の Ensure は呼び手を待たせない。WorldReady は源流の Ready の後で、その後に距離の Tick が Start する。</summary>
         [UnityTest]
         public IEnumerator Ensure_DoesNotBlockCaller_UntilStable()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixture();
-            fixture.Controller.HoldStableUntilReleased = true;
+            var world = DistanceWorld.Build(this);
+            var gate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[DistanceWorld.SpringOrigin] = gate;
+            try
+            {
+                var ensure = world.Season.EnsureInitialWorldAsync(CancellationToken.None);
+                Assert.That(world.Season.IsWorldReady, Is.False);
+                Assert.That(ensure.Status, Is.EqualTo(UniTaskStatus.Pending));
+                await world.WaitAsync("AC15 origin loading", () => world.Director.ContainsScene(DistanceWorld.SpringOrigin));
+                await world.HoldAsync(
+                    "AC15 world not ready before the origin",
+                    () => !world.Season.IsWorldReady && !world.Season.IsStreamingActive && ensure.Status == UniTaskStatus.Pending);
 
-            var ensure = fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            Assert.That(fixture.Season.IsWorldReady, Is.False);
-            Assert.That(ensure.Status, Is.EqualTo(UniTaskStatus.Pending));
-
-            fixture.Query.Stable.Add("Season_Spring");
-            fixture.Query.Stable.Add("Spring_Lighting");
-            fixture.Controller.ReleaseHeldAdds();
-            await UniTask.WaitUntil(() => fixture.Query.IsSceneLoaded("Spring_Cell_0_4"));
-            fixture.Query.Stable.Add("Spring_Cell_0_4");
-            fixture.Controller.ReleaseHeldAdds();
-            await ensure;
-
-            Assert.That(fixture.Season.IsWorldReady, Is.True);
-            Assert.That(fixture.Season.IsStreamingActive, Is.True);
+                gate.TrySetResult();
+                await Within(ensure);
+                Assert.That(world.Find(DistanceWorld.SpringOrigin) is { IsAvailable: true }, Is.True, "AC15: WorldReady after the origin Ready");
+                Assert.That(world.Season.IsWorldReady, Is.True);
+                Assert.That(world.Season.IsStreamingActive, Is.True);
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
+        /// <summary>AC15: 枝の操作中の別の季節の要求は待たせず拒否する。</summary>
         [UnityTest]
-        public IEnumerator Ensure_AddCompleteIsNotStable()
+        public IEnumerator RequestSeason_WhileBusy_RejectsOtherSeason()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixture();
-            fixture.Controller.HoldStableUntilReleased = true;
+            var world = DistanceWorld.Build(this);
+            var gate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[DistanceWorld.SpringSeason] = gate;
+            try
+            {
+                var first = world.Season.EnsureInitialWorldAsync(CancellationToken.None);
+                var other = await CaptureAsync(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+                Assert.That(other, Is.InstanceOf<InvalidOperationException>(), world.Describe("AC15: the other season while busy"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.Zero);
 
-            var ensure = fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            fixture.Query.Stable.Add("Season_Spring");
-            fixture.Query.Stable.Add("Spring_Lighting");
-            fixture.Controller.ReleaseHeldAdds();
-            await UniTask.WaitUntil(() => fixture.Query.IsSceneLoaded("Spring_Cell_0_4"));
-            Assert.That(fixture.Query.IsSceneLoaded("Spring_Cell_0_4"), Is.True);
-            Assert.That(fixture.Query.IsSceneStable("Spring_Cell_0_4"), Is.False);
-            Assert.That(fixture.Season.IsWorldReady, Is.False);
-
-            fixture.Query.Stable.Add("Spring_Cell_0_4");
-            fixture.Controller.ReleaseHeldAdds();
-            await ensure;
-            Assert.That(fixture.Season.IsWorldReady, Is.True);
+                world.Season.StopWorldOperations();
+                gate.TrySetResult();
+                await Within(first);
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
-        [Test]
-        public void RequestSeason_WhileBusy_RejectsOtherSeason()
-        {
-            var fixture = CreateFixture();
-            fixture.Controller.HoldStableUntilReleased = true;
-            var first = fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-
-            Assert.ThrowsAsync<InvalidOperationException>(
-                async () => await fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
-
-            fixture.Season.StopWorldOperations();
-            first.Forget();
-        }
-
-        // SS-2: 次 Season の Add は、捕捉した季節の個体への remover の完了の後。remover は 1 回。
+        /// <summary>AC9・AC15: 次の季節の Add は、旧い季節の個体の Remove が戻った後。Remove は切替ごとに 1 回。</summary>
         [UnityTest]
         public IEnumerator SeasonSwitch_IssuesNextSeasonOnlyAfterRemover()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixture();
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var gate = new UniTaskCompletionSource();
+            world.UnloadGates[DistanceWorld.SpringSeason] = gate;
+            try
+            {
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await AssertHeldOnRemoveAsync(world, switching, DistanceWorld.SpringSeason);
 
-            fixture.Remover.Hold = true;
-            fixture.Controller.HoldStableUntilReleased = true;
-            var switchTask = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await AssertHeldOnRemoverAsync(fixture, switchTask, "Season_Spring");
-
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
-            await switchTask;
-            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1), "remover は切替ごとに 1 回");
+                gate.TrySetResult();
+                await Within(switching);
+                Assert.That(world.RemoveCalls, Is.EqualTo(1), "Remove は切替ごとに 1 回");
+                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0).ToString()), world.Describe("Spring の枝は Summer の前に全部終わる"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
+        /// <summary>companion と距離の Remove が在る枝の切替。距離の Tick は Remove の前に止め、季節の Remove は 1 回。</summary>
         [UnityTest]
         public IEnumerator SeasonSwitch_WithEnvironmentCompanionAndDistanceRemove_RemovesBranchOnce()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateBranchConvergenceFixture();
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            await UniTask.WaitUntil(() => fixture.Controller.Added.Contains("Spring_Environment_0_4"));
+            var world = DistanceWorld.Build(this, includeCompanionAndEvent: true, cellScenes: true);
+            await world.EnsureSpringAsync();
+            await world.WaitAsync("companion ready", () => world.Find(DistanceWorld.SpringEnvironment) is { IsAvailable: true });
+            Assert.That(world.Find(DistanceWorld.SpringEnvironment)!.Parent, Is.SameAs(world.Find(DistanceWorld.SpringOrigin)), "companion は源流の個体の下");
 
-            fixture.StreamingDriver!.Controller.Tick(new Vector3(125f, 48f, 1125f + 10000f));
-            Assert.That(fixture.StreamingBackend!.Removed, Does.Contain("Spring_Cell_0_4"));
+            world.Tick(DistanceWorld.OriginFarPoint + new Vector3(0f, 0f, 10000f));
+            Assert.That(world.Backend.RemoveCount, Is.GreaterThanOrEqualTo(1), "前提: 距離の Remove を出した");
 
-            fixture.Remover.Hold = true;
-            fixture.Controller.HoldStableUntilReleased = true;
-            var switchTask = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await AssertHeldOnRemoverAsync(fixture, switchTask, "Season_Spring");
-            Assert.That(fixture.Season.IsStreamingActive, Is.False, "発行元（距離 Tick）は remover の前に止める");
+            var gate = new UniTaskCompletionSource();
+            world.UnloadGates[DistanceWorld.SpringSeason] = gate;
+            try
+            {
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await AssertHeldOnRemoveAsync(world, switching, DistanceWorld.SpringSeason);
+                Assert.That(world.Season.IsStreamingActive, Is.False, "発行元（距離 Tick）は Remove の前に止める");
 
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
-            await switchTask;
-            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1));
+                gate.TrySetResult();
+                await Within(switching);
+                Assert.That(world.RemoveCalls, Is.EqualTo(1));
+                Assert.That(world.Find(DistanceWorld.SpringEnvironment), Is.Null, "companion は枝と一緒に閉じる");
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
-        // SS-2: Lighting など NecessaryAlways の子の終端は季節の Remove が待つ。Game は季節の個体だけを Remove し、往復で 1 回ずつ。
+        /// <summary>同じ季節の再入（Spring → Summer → Spring）は、季節の個体ごとに Remove を 1 回ずつ出す。</summary>
         [UnityTest]
         public IEnumerator SameSeasonReentry_RemovesEachSeasonInstanceOnce()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixture();
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var spring = world.Find(DistanceWorld.SpringSeason)!;
 
-            fixture.Remover.Hold = true;
-            fixture.Controller.HoldStableUntilReleased = true;
-            var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
-            await toSummer;
+            await Within(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+            var summer = world.Find(DistanceWorld.SummerSeason)!;
+            var gate = new UniTaskCompletionSource();
+            world.UnloadGates[DistanceWorld.SummerSeason] = gate;
+            try
+            {
+                var toSpring = world.Season.RequestSeasonAsync("Spring", 0, 4, CancellationToken.None);
+                await world.WaitAsync("second remove issued", () => world.RemoveCalls == 2);
+                Assert.That(world.CountEvents("SeasonRemove:" + DistanceWorld.SummerSeason), Is.EqualTo(1));
+                Assert.That(toSpring.Status, Is.EqualTo(UniTaskStatus.Pending));
+                gate.TrySetResult();
+                await Within(toSpring);
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
 
-            fixture.Remover.Hold = true;
-            var toSpring = fixture.Season.RequestSeasonAsync("Spring", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
-            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(2));
-            Assert.That(fixture.Remover.Calls[1].Identity, Is.EqualTo("Season_Summer"));
-            Assert.That(toSpring.Status, Is.EqualTo(UniTaskStatus.Pending));
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Spring", "Spring_Lighting", "Spring_Cell_0_4");
-            await toSpring;
+            Assert.That(world.CountEvents("SeasonRemove:" + DistanceWorld.SpringSeason), Is.EqualTo(1));
+            Assert.That(spring.WhenEnded.Status, Is.Not.EqualTo(UniTaskStatus.Pending));
+            Assert.That(summer.WhenEnded.Status, Is.Not.EqualTo(UniTaskStatus.Pending));
+            Assert.That(world.Find(DistanceWorld.SpringSeason), Is.Not.SameAs(spring), "2 本目の Spring は次の世代");
         });
 
-        // Season 直下の Atmosphere VFX は Lighting と同じ NecessaryAlways の子。SS-2: その終端は季節の Remove が待ち、Game は季節だけを Remove する。
+        /// <summary>
+        /// Season 直下の Atmosphere VFX は Lighting と同じ NecessaryAlways の子。その終わりは季節の Remove が待ち、Game は季節だけを Remove する。
+        /// </summary>
         [UnityTest]
         public IEnumerator SpringAtmosphereVfx_SwitchRemovesSeasonOnly()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixtureCore(includeOriginEnvironment: false, includeSpringAtmosphere: true);
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            Assert.That(fixture.Query.IsSceneStable("Spring_AtmosphereVFX"), Is.True,
-                "前提: Season の Add が NecessaryAlways の Atmosphere を載せている");
+            var world = DistanceWorld.Build(this, includeSpringAtmosphere: true);
+            await world.EnsureSpringAsync();
+            var atmosphere = world.Find(DistanceWorld.SpringAtmosphere);
+            Assert.That(atmosphere is { IsAvailable: true }, Is.True, "前提: Season の Add が NecessaryAlways の Atmosphere を載せている");
 
-            fixture.Remover.Hold = true;
-            fixture.Controller.HoldStableUntilReleased = true;
-            var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
-            await toSummer;
-            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1), "Atmosphere を個別に Remove しない");
+            await Within(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+            Assert.That(world.RemoveCalls, Is.EqualTo(1), "Atmosphere を個別に Remove しない");
+            Assert.That(atmosphere!.WhenEnded.Status, Is.Not.EqualTo(UniTaskStatus.Pending), "Atmosphere は季節の Remove で終わる");
+            Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0).ToString()), world.Describe("Spring の枝は Summer の前に全部終わる"));
         });
 
+        /// <summary>
+        /// AC10: StopWorldOperations の後: 季節の要求は InvalidOperationException、距離の driver と companion の driver は止まり、
+        /// major Event の要求は Rejected で Add を出さず、停止の後に出た Add の要求は 0。停止は drain を await しない
+        /// （ロード中のセルは停止と破棄の後も残り、Framework の撤去が回収する）。
+        /// </summary>
         [UnityTest]
         public IEnumerator StopWorldOperations_RejectsNewIssues_DoesNotDrain()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixture();
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            var addCount = fixture.Controller.Added.Count;
+            var world = DistanceWorld.Build(this, includeCompanionAndEvent: true);
+            await world.EnsureSpringAsync();
+            var cell = DistanceWorld.SpringCell;
+            var gate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[cell] = gate;
+            try
+            {
+                world.Tick(DistanceWorld.NearPoint);
+                await world.WaitAsync("AC10 cell loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
+                Assert.That(world.Season.IsStreamingActive, Is.True, "前提: 距離の driver が回っている");
+                Assert.That(world.Season.IsCompanionRunning, Is.True, "前提: companion の driver が回っている");
+                var adds = world.Scenes.AddIssued.Count;
 
-            fixture.Season.StopWorldOperations();
-            Assert.That(fixture.Season.IsStreamingActive, Is.False);
+                world.Season.StopWorldOperations();
+                Assert.That(world.Season.IsStreamingActive, Is.False, world.Describe("AC10: the distance driver"));
+                Assert.That(world.Season.IsCompanionRunning, Is.False, world.Describe("AC10: the companion driver"));
 
-            Assert.ThrowsAsync<InvalidOperationException>(
-                async () => await fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
-            Assert.That(fixture.Controller.Added.Count, Is.EqualTo(addCount));
-            Assert.That(fixture.Season.Registry.HasIncomplete(), Is.True);
+                var season = await CaptureAsync(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+                Assert.That(season, Is.InstanceOf<InvalidOperationException>(), world.Describe("AC10: the season request after the stop"));
+                Assert.That(world.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Rejected), world.Describe("AC10: the major event after the stop"));
+                world.Tick(DistanceWorld.FarPoint);
+                world.Tick(DistanceWorld.NearPoint + new Vector3(0f, 0f, 250f));
+                Assert.That(world.Scenes.AddIssued.Count, Is.EqualTo(adds), world.Describe("AC10: Adds after the stop"));
+
+                // 破棄（OnPreUnLoaded の処理）は同期に戻り、ロード中のセルを待たない。
+                world.Season.Dispose();
+                Assert.That(world.Director.ContainsScene(cell), Is.True, world.Describe("AC10: the stop drained the loading cell"));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
+        /// <summary>AC15: Ensure の失敗は WorldReady を同じ失敗にする。</summary>
         [UnityTest]
         public IEnumerator EnsureFailure_SetsWorldReadyException()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixture();
-            fixture.Controller.FailIdentity = "Season_Spring";
+            var world = DistanceWorld.Build(this);
+            world.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity == DistanceWorld.SpringSeason)
+                {
+                    created.StabledAction = () => UniTask.FromException(new InvalidOperationException("ss3 season stabled fault"));
+                }
+            };
+            LogAssert.Expect(LogType.Exception, new Regex("ss3 season stabled fault"));
 
-            try
-            {
-                await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-                Assert.Fail("expected exception");
-            }
-            catch (InvalidOperationException)
-            {
-            }
-
-            try
-            {
-                await fixture.Season.WaitUntilWorldReady(CancellationToken.None);
-                Assert.Fail("expected world ready exception");
-            }
-            catch (InvalidOperationException)
-            {
-            }
-
-            Assert.That(fixture.Season.IsWorldReady, Is.False);
+            var ensure = await CaptureAsync(world.Season.EnsureInitialWorldAsync(CancellationToken.None));
+            Assert.That(ensure, Is.InstanceOf<SceneAddException>(), world.Describe("AC15: the ensure failure"));
+            var ready = await CaptureAsync(world.Season.WaitUntilWorldReady(CancellationToken.None));
+            Assert.That(ready, Is.SameAs(ensure), world.Describe("AC15: WorldReady carries the ensure failure"));
+            Assert.That(world.Season.IsWorldReady, Is.False);
         });
 
-        // AC4: Event が Live の間の切替は、Event の発行元を止めてから季節を Remove し、その完了の後に次の Season を Add する。
+        /// <summary>
+        /// Event が Live の間の切替は、Event の発行元を止めてから季節を Remove し、その完了の後に次の Season を Add する。
+        /// Remove の間の Event の要求は拒否する。
+        /// </summary>
         [UnityTest]
         public IEnumerator SeasonSwitch_WithLiveMajorEvent_StopsEventBeforeRemover()
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixtureCore(includeOriginEnvironment: false, includeMajorEvent: true);
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
-            Assert.That(fixture.Query.IsSceneStable(MajorEventId), Is.True);
+            var world = DistanceWorld.Build(this, includeCompanionAndEvent: true);
+            await world.EnsureSpringAsync();
+            Assert.That(world.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
+            await world.WaitAsync("event ready", () => world.Find(MajorEventId) is { IsAvailable: true });
+            var majorEvent = world.Find(MajorEventId)!;
 
-            fixture.Remover.Hold = true;
-            fixture.Controller.HoldStableUntilReleased = true;
-            var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
-            Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Rejected));
+            var gate = new UniTaskCompletionSource();
+            world.UnloadGates[DistanceWorld.SpringSeason] = gate;
+            try
+            {
+                var toSummer = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await AssertHeldOnRemoveAsync(world, toSummer, DistanceWorld.SpringSeason);
+                Assert.That(world.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Rejected));
 
-            // 季節の Remove が Event まで閉じた（偽の remover が終端を出す）後に remover が戻る。
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
-            await toSummer;
-            Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.False);
-            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1));
+                gate.TrySetResult();
+                await Within(toSummer);
+                Assert.That(majorEvent.WhenEnded.Status, Is.Not.EqualTo(UniTaskStatus.Pending), "Event は季節の Remove で閉じる");
+                Assert.That(world.RemoveCalls, Is.EqualTo(1));
+                Assert.That(world.Scenes.CountAdds(MajorEventId), Is.EqualTo(1));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
-        // AC5 (i)〜(iii): Event の Add の await 中に切替を始める。(i) キャンセル窓の CancelCleanedUp（Add はその後に戻る）、
-        // (ii) 窓の外のロードの後の Removed（Add が戻ってから終端）、(iii) Initializing の Removed（終端の後に Add が戻る）。
-        // SS-2: どれも次の Season の Add は remover の完了の後で、Event の op は完了し、Event の個体は残らない。
+        /// <summary>
+        /// Event の Add がロード中（PreLoad の窓・Unity のロード・OnLoaded）の間に切替を始める。季節の Remove はロード中の Event を
+        /// 閉じ、その終わりまで戻らない。次の Season の Add は Remove の完了の後で、Event の個体は残らない。
+        /// </summary>
         [UnityTest]
         public IEnumerator SeasonSwitch_DuringMajorEventAdd_WaitsForEventTerminal(
             [Values(EventAddPhase.CancelWindow, EventAddPhase.OutsideWindow, EventAddPhase.Initializing)] EventAddPhase phase)
             => UniTask.ToCoroutine(async () =>
         {
-            var fixture = CreateFixtureCore(includeOriginEnvironment: false, includeMajorEvent: true);
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            fixture.Controller.HoldStableUntilReleased = true;
-            Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
-            Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.True);
-
-            fixture.Remover.Hold = true;
-            var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
-
+            var world = DistanceWorld.Build(this, includeCompanionAndEvent: true);
+            await world.EnsureSpringAsync();
+            var gate = new UniTaskCompletionSource();
             switch (phase)
             {
                 case EventAddPhase.CancelWindow:
-                    fixture.Terminals.Emit(MajorEventId, SceneTerminalKind.CancelCleanedUp);
-                    fixture.Controller.ReleaseHeldAdds();
+                    world.OnCreated = created =>
+                    {
+                        if (created.SceneResource.Identity == MajorEventId)
+                        {
+                            created.PreLoadAction = _ => gate.Task;
+                        }
+                    };
                     break;
                 case EventAddPhase.OutsideWindow:
-                    fixture.Controller.ReleaseHeldAdds();
-                    await UniTask.Yield();
-                    Assert.That(fixture.Controller.Added, Does.Not.Contain("Season_Summer"), "Add の戻りだけでは切替しない");
-                    fixture.Terminals.Emit(MajorEventId, SceneTerminalKind.Removed);
+                    world.Director.SceneLoadGates[MajorEventId] = gate;
                     break;
                 case EventAddPhase.Initializing:
-                    fixture.Terminals.Emit(MajorEventId, SceneTerminalKind.Removed);
-                    fixture.Controller.ReleaseHeldAdds();
+                    world.OnCreated = created =>
+                    {
+                        if (created.SceneResource.Identity == MajorEventId)
+                        {
+                            created.LoadedAction = _ => gate.Task;
+                        }
+                    };
                     break;
             }
 
-            await UniTask.Yield();
-            Assert.That(fixture.Controller.Added, Does.Not.Contain("Season_Summer"), "Event の終わりだけでは切替しない（remover の完了の後）");
-            fixture.Remover.Release();
-            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
-            await toSummer;
-            Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.False);
-            Assert.That(fixture.Query.GetLoadedScene(MajorEventId), Is.Null);
-            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1));
-        });
+            try
+            {
+                Assert.That(world.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
+                await world.WaitAsync("event loading", () => world.Director.ContainsScene(MajorEventId) && world.CreatedCount(MajorEventId) == 1);
+                var majorEvent = world.Find(MajorEventId)!;
 
-        // AC5 (iv): await より前に個体を捕捉できない発行。元の Add が例外で終わるまで 2 本目の Add を出さず、
-        // 例外は Error 1 回で閉じ、未観測の例外を残さない。終わった後の要求は Add 1。
-        [UnityTest]
-        public IEnumerator MajorEventIssueWithoutCapture_WaitsForOriginalAddToFail()
-            => UniTask.ToCoroutine(async () =>
-        {
-            var logger = new FakeVfxLogger();
-            var fixture = CreateFixtureCore(includeOriginEnvironment: false, includeMajorEvent: true, logger: logger);
-            await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
-            fixture.Controller.HoldStableUntilReleased = true;
-            fixture.Controller.DeferQueryRegistration = true;
-            fixture.Controller.FailAfterHoldIdentity = MajorEventId;
+                var toSummer = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await AssertHeldOnRemoveAsync(world, toSummer, DistanceWorld.SpringSeason);
 
-            Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
-            Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Rejected));
-            Assert.That(CountAdds(fixture, MajorEventId), Is.EqualTo(1));
-            Assert.That(logger.ErrorCount, Is.Zero);
-
-            fixture.Controller.ReleaseHeldAdds();
-            await UniTask.Yield();
-            Assert.That(logger.ErrorCount, Is.EqualTo(1));
-            Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.False);
-
-            fixture.Controller.HoldStableUntilReleased = false;
-            fixture.Controller.DeferQueryRegistration = false;
-            fixture.Controller.FailAfterHoldIdentity = null;
-            Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
-            Assert.That(CountAdds(fixture, MajorEventId), Is.EqualTo(2));
+                gate.TrySetResult();
+                await Within(toSummer);
+                Assert.That(majorEvent.WhenEnded.Status, Is.Not.EqualTo(UniTaskStatus.Pending), world.Describe("the loading event ended"));
+                Assert.That(world.Find(MajorEventId), Is.Null);
+                Assert.That(world.RemoveCalls, Is.EqualTo(1));
+                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0).ToString()), world.Describe("Spring の枝は Summer の前に全部終わる"));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
         });
 
         public enum EventAddPhase
@@ -352,632 +354,40 @@ namespace OneStarMaker.Tests.Streaming
             Initializing,
         }
 
-        private const string MajorEventId = "Spring_Event_MultiCellProof";
-
-        private static int CountAdds(Fixture fixture, string identity)
-            => fixture.Controller.Added.FindAll(added => added == identity).Count;
-
-        /// <summary>切替が remover で止まっている事（Pending、remover は対象の季節に 1 回、次の季節は未発行）を 3 frame 保って確かめる。</summary>
-        private static async UniTask AssertHeldOnRemoverAsync(Fixture fixture, UniTask switchTask, string seasonIdentity)
+        /// <summary>切替が季節の Remove で止まっている事（Pending、Remove は対象の季節に 1 回、次の季節は未発行）を 3 frame 保って確かめる。</summary>
+        private static async UniTask AssertHeldOnRemoveAsync(DistanceWorld world, UniTask switching, string season)
         {
-            for (var frame = 0; frame < 3; frame++)
+            await world.WaitAsync("remove issued", () => world.RemoveCalls >= 1);
+            await world.HoldAsync(
+                "held on the season Remove",
+                () => switching.Status == UniTaskStatus.Pending
+                      && world.CountEvents("SeasonRemove:" + season) == 1
+                      && world.CreatedCount(DistanceWorld.SummerSeason) == 0);
+        }
+
+        private static async UniTask<Exception?> CaptureAsync(UniTask task)
+        {
+            try
             {
-                await UniTask.Yield();
-                Assert.That(switchTask.Status, Is.EqualTo(UniTaskStatus.Pending), "remover の完了まで切替しない");
-                Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1), "remover は 1 回");
-                Assert.That(fixture.Remover.Calls[0].Identity, Is.EqualTo(seasonIdentity), "捕捉した季節の個体を Remove する");
-                Assert.That(fixture.Controller.Added, Does.Not.Contain(NextSeason(seasonIdentity)), "remover の完了の前に次の Season を Add しない");
+                await Within(task);
+                return null;
+            }
+            catch (AssertionException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return ex;
             }
         }
 
-        private static string NextSeason(string seasonIdentity) => seasonIdentity == "Season_Spring" ? "Season_Summer" : "Season_Spring";
-
-        private static async UniTask CompleteHeldSwitchAsync(
-            Fixture fixture,
-            string seasonIdentity,
-            string lightingIdentity,
-            string originIdentity)
+        private static async UniTask Within(UniTask task)
         {
-            await UniTask.WaitUntil(() => fixture.Query.IsSceneLoaded(seasonIdentity));
-            fixture.Query.Stable.Add(seasonIdentity);
-            fixture.Query.Stable.Add(lightingIdentity);
-            fixture.Controller.ReleaseHeldAdds();
-            await UniTask.WaitUntil(() => fixture.Query.IsSceneLoaded(originIdentity));
-            fixture.Query.Stable.Add(originIdentity);
-            fixture.Controller.ReleaseHeldAdds();
-        }
-
-        private Fixture CreateFixture()
-        {
-            return CreateFixtureCore(includeOriginEnvironment: false);
-        }
-
-        private Fixture CreateBranchConvergenceFixture()
-        {
-            return CreateFixtureCore(includeOriginEnvironment: true);
-        }
-
-        private Fixture CreateFixtureCore(
-            bool includeOriginEnvironment,
-            bool includeSpringAtmosphere = false,
-            bool includeMajorEvent = false,
-            Microsoft.Extensions.Logging.ILogger? logger = null)
-        {
-            var originVolume = new Bounds(new Vector3(125f, 48f, 1125f), new Vector3(250f, 96f, 250f));
-            var spring = Track(SceneTestHelper.CreateSceneResource("Season_Spring"));
-            var springLight = Track(SceneTestHelper.CreateSceneResource(
-                "Spring_Lighting",
-                loadType: LoadType.NecessaryAlways,
-                parent: spring));
-            SceneTestHelper.AddChild(spring, springLight);
-            SceneResource? springAtmosphere = null;
-            if (includeSpringAtmosphere)
-            {
-                // 実 asset と同じ形: Season 直下の NecessaryAlways で、streaming でない。
-                springAtmosphere = Track(SceneTestHelper.CreateSceneResource(
-                    "Spring_AtmosphereVFX",
-                    loadType: LoadType.NecessaryAlways,
-                    parent: spring));
-                SceneTestHelper.AddChild(spring, springAtmosphere);
-            }
-
-            var springOrigin = Track(SceneTestHelper.CreateSceneResource(
-                "Spring_Cell_0_4",
-                parent: spring,
-                streamByDistance: true,
-                volume: originVolume));
-            SceneTestHelper.AddChild(spring, springOrigin);
-            SceneResource? springEnvironment = null;
-            if (includeOriginEnvironment)
-            {
-                springEnvironment = Track(SceneTestHelper.CreateSceneResource(
-                    "Spring_Environment_0_4",
-                    parent: springOrigin));
-                SceneTestHelper.AddChild(springOrigin, springEnvironment);
-            }
-
-            SceneResource? springEvent = null;
-            if (includeMajorEvent)
-            {
-                springEvent = Track(SceneTestHelper.CreateSceneResource(MajorEventId, parent: spring));
-                SceneTestHelper.AddChild(spring, springEvent);
-            }
-
-            var summer = Track(SceneTestHelper.CreateSceneResource("Season_Summer"));
-            var summerLight = Track(SceneTestHelper.CreateSceneResource(
-                "Summer_Lighting",
-                loadType: LoadType.NecessaryAlways,
-                parent: summer));
-            SceneTestHelper.AddChild(summer, summerLight);
-            var summerOrigin = Track(SceneTestHelper.CreateSceneResource(
-                "Summer_Cell_0_4",
-                parent: summer,
-                streamByDistance: true,
-                volume: originVolume));
-            SceneTestHelper.AddChild(summer, summerOrigin);
-
-            var resources = new Dictionary<string, SceneResource>(StringComparer.Ordinal)
-            {
-                [spring.Identity] = spring,
-                [springLight.Identity] = springLight,
-                [springOrigin.Identity] = springOrigin,
-                [summer.Identity] = summer,
-                [summerLight.Identity] = summerLight,
-                [summerOrigin.Identity] = summerOrigin,
-            };
-            if (springEnvironment != null)
-            {
-                resources[springEnvironment.Identity] = springEnvironment;
-            }
-
-            if (springAtmosphere != null)
-            {
-                resources[springAtmosphere.Identity] = springAtmosphere;
-            }
-
-            if (springEvent != null)
-            {
-                resources[springEvent.Identity] = springEvent;
-            }
-
-            var query = new FakeQuery();
-            var controller = new FakeBranchController(query, resources);
-            var volumes = new FakeVolumeQuery();
-            volumes.Volumes[springOrigin.Identity] = springOrigin.Volume;
-            volumes.Volumes[summerOrigin.Identity] = summerOrigin.Volume;
-            var terminals = new FakeTerminalEvents();
-            ISceneStreamingBackend backend;
-            QueryBackedStreamingBackend? queryBackend = null;
-            DriverHolder? driverHolder = null;
-            Func<ISceneStreamingBackend, StreamingCandidateSet, SessionWorldStreamingDriver>? driverFactory = null;
-            if (includeOriginEnvironment)
-            {
-                queryBackend = new QueryBackedStreamingBackend(query, controller);
-                backend = queryBackend;
-                var holder = new DriverHolder();
-                driverHolder = holder;
-                driverFactory = (issuedBackend, candidates) =>
-                {
-                    var driver = new SessionWorldStreamingDriver(
-                        issuedBackend,
-                        candidates,
-                        () => null,
-                        NullLogger.Instance);
-                    holder.Driver = driver;
-                    return driver;
-                };
-            }
-            else
-            {
-                backend = new FakeStreamingBackend();
-            }
-
-            var remover = new FakeBranchRemover();
-            var season = new SessionSeasonController(
-                controller,
-                query,
-                volumes,
-                new TrackedTestBackend(backend, queryBackend != null ? query : null, terminals),
-                terminals,
-                CellCompanionSet.Full,
-                () => null,
-                logger ?? NullLogger.Instance,
-                FakeReadyAdder(controller, query),
-                remover.Create(controller, query, terminals),
-                streamingDriverFactory: driverFactory);
-            _seasons.Add(season);
-
-            return new Fixture(season, query, controller, terminals, remover, driverHolder, queryBackend);
-        }
-
-        /// <summary>
-        /// 偽の Director には新しい入口が無いので、Add の後に同じ個体の Stable を待つ旧い流れを test の側で持つ
-        /// （本番は <see cref="SessionSeasonController.ReadyAdder"/> の IScenes.Add で、polling を書かない）。
-        /// </summary>
-        private static Func<string, CancellationToken, UniTask<ISceneInstance>> FakeReadyAdder(ISceneController controller, ISceneQuery query)
-            => async (identity, ct) =>
-            {
-                await controller.AddScene(identity, afterOnLoadedTask: null, ct: ct);
-                var captured = query.GetLoadedScene(identity)
-                    ?? throw new InvalidOperationException($"AddScene('{identity}') 完了後に個体を捕捉できません。");
-                await UniTask.WaitUntil(
-                    () => ReferenceEquals(query.GetLoadedScene(identity), captured) && query.IsSceneStable(identity),
-                    cancellationToken: ct);
-                return new FakeSeasonInstance(captured);
-            };
-
-        /// <summary>偽の adder が返す個体。service は捕捉した SceneBase だけ。</summary>
-        private sealed class FakeSeasonInstance : ISceneInstance
-        {
-            private readonly SceneBase _scene;
-
-            internal FakeSeasonInstance(SceneBase scene) => _scene = scene;
-
-            public string Identity => _scene.SceneResource.Identity;
-
-            public ISceneInstance? Parent => null;
-
-            public long Sequence => 1;
-
-            public bool HasReachedReady => true;
-
-            public bool IsClosing => false;
-
-            public bool IsAvailable => true;
-
-            public bool IsServicePublished => true;
-
-            public UniTask<bool> WhenReady => UniTask.FromResult(true);
-
-            public UniTask<SceneEnd> WhenEnded => UniTask.Never<SceneEnd>(CancellationToken.None);
-
-            public UniTask<SceneLifetimeEnd> Ended => UniTask.Never<SceneLifetimeEnd>(CancellationToken.None);
-
-            public bool TryGetService<T>(out T service) where T : class
-            {
-                if (_scene is T typed)
-                {
-                    service = typed;
-                    return true;
-                }
-
-                service = null!;
-                return false;
-            }
-
-            public UniTask<T> WaitService<T>(CancellationToken ct = default) where T : class
-                => TryGetService<T>(out var service) ? UniTask.FromResult(service) : UniTask.FromException<T>(new InvalidOperationException("fake"));
-        }
-
-        /// <summary>
-        /// 偽の remover。呼ばれた個体を記録し、偽の controller から季節の木を外し、外した個体の Removed を出す（実 Director の Remove が
-        /// 部分木を閉じた後に戻るのと同じく、台帳の終端は remover の完了より前）。Hold の間は Release まで戻らない。
-        /// </summary>
-        private sealed class FakeBranchRemover
-        {
-            private UniTaskCompletionSource? _gate;
-
-            internal List<ISceneInstance> Calls { get; } = new();
-
-            internal bool Hold { get; set; }
-
-            internal void Release()
-            {
-                Hold = false;
-                _gate?.TrySetResult();
-                _gate = null;
-            }
-
-            internal Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> Create(
-                FakeBranchController controller,
-                FakeQuery query,
-                FakeTerminalEvents terminals)
-                => async (instance, ct) =>
-                {
-                    Calls.Add(instance);
-                    var before = new List<string>(query.Loaded);
-                    await controller.UnloadScene(instance.Identity);
-                    foreach (var identity in before)
-                    {
-                        if (!query.Loaded.Contains(identity))
-                        {
-                            terminals.Emit(identity, SceneTerminalKind.Removed);
-                        }
-                    }
-
-                    if (Hold)
-                    {
-                        _gate ??= new UniTaskCompletionSource();
-                        await _gate.Task.AttachExternalCancellation(ct);
-                    }
-
-                    return new SceneEnd(SceneEndReason.Removed, true, null);
-                };
-        }
-
-        private SceneResource Track(SceneResource resource)
-        {
-            _assets.Add(resource);
-            return resource;
-        }
-
-        private sealed class Fixture
-        {
-            internal Fixture(
-                SessionSeasonController season,
-                FakeQuery query,
-                FakeBranchController controller,
-                FakeTerminalEvents terminals,
-                FakeBranchRemover remover,
-                DriverHolder? streamingDriver = null,
-                QueryBackedStreamingBackend? streamingBackend = null)
-            {
-                Season = season;
-                Query = query;
-                Controller = controller;
-                Terminals = terminals;
-                Remover = remover;
-                StreamingDriverHolder = streamingDriver;
-                StreamingBackend = streamingBackend;
-            }
-
-            internal SessionSeasonController Season { get; }
-            internal FakeQuery Query { get; }
-            internal FakeBranchController Controller { get; }
-            internal FakeTerminalEvents Terminals { get; }
-            internal FakeBranchRemover Remover { get; }
-            internal DriverHolder? StreamingDriverHolder { get; }
-            internal SessionWorldStreamingDriver? StreamingDriver => StreamingDriverHolder?.Driver;
-            internal QueryBackedStreamingBackend? StreamingBackend { get; }
-        }
-
-        private sealed class DriverHolder
-        {
-            internal SessionWorldStreamingDriver? Driver;
-        }
-
-        /// <summary>
-        /// 既存の単体テスト用 backend を追跡付きの契約へ包むテスト用の供給元。
-        /// Add の対象は要求の復帰時、Remove の対象は発行時に FakeQuery の個体を捕捉し、FakeTerminalEvents の終端で寿命を閉じる。
-        /// 個体を持たない backend（FakeStreamingBackend）では対象は null。実個体と終端の対応は実 backend の統合テストが確かめる。
-        /// </summary>
-        private sealed class TrackedTestBackend : ITrackedSceneStreamingBackend
-        {
-            private readonly ISceneStreamingBackend _inner;
-            private readonly FakeQuery? _query;
-            private readonly Dictionary<SceneBase, FakeLifetime> _lifetimes = new();
-            private readonly CancellationTokenSource _closed = new();
-
-            internal TrackedTestBackend(ISceneStreamingBackend inner, FakeQuery? query, FakeTerminalEvents terminals)
-            {
-                _inner = inner;
-                _query = query;
-                terminals.Subscribe(OnTerminal);
-            }
-
-            public CancellationToken Closed => _closed.Token;
-
-            public SceneOperation BeginAdd(string cellId, int priority)
-            {
-                var target = new UniTaskCompletionSource<ISceneLifetime?>();
-                return new SceneOperation(cellId, RunAsync(_inner.RequestAdd(cellId, priority), cellId, target, null), target.Task);
-            }
-
-            public SceneOperation BeginRemove(string cellId)
-            {
-                var target = new UniTaskCompletionSource<ISceneLifetime?>();
-                var captured = Capture(cellId);
-                return new SceneOperation(cellId, RunAsync(_inner.RequestRemove(cellId), cellId, target, captured), target.Task);
-            }
-
-            public UniTask RequestAdd(string cellId, int priority) => _inner.RequestAdd(cellId, priority);
-
-            public UniTask RequestRemove(string cellId) => _inner.RequestRemove(cellId);
-
-            public bool IsLoaded(string cellId) => _inner.IsLoaded(cellId);
-
-            private async UniTask RunAsync(UniTask request, string cellId, UniTaskCompletionSource<ISceneLifetime?> target, ISceneLifetime? fixedTarget)
-            {
-                try
-                {
-                    await request;
-                }
-                finally
-                {
-                    target.TrySetResult(fixedTarget ?? Capture(cellId));
-                }
-            }
-
-            private ISceneLifetime? Capture(string cellId)
-            {
-                var scene = _query?.GetLoadedScene(cellId);
-                if (scene == null)
-                {
-                    return null;
-                }
-
-                if (!_lifetimes.TryGetValue(scene, out var lifetime))
-                {
-                    lifetime = new FakeLifetime(cellId);
-                    _lifetimes[scene] = lifetime;
-                }
-
-                return lifetime;
-            }
-
-            private void OnTerminal(SceneTerminalEvent terminal)
-            {
-                foreach (var pair in _lifetimes)
-                {
-                    if (pair.Value.Identity == terminal.Identity)
-                    {
-                        pair.Value.End(terminal.Kind == SceneTerminalKind.Removed ? SceneLifetimeEnd.Removed : SceneLifetimeEnd.CancelCleanedUp);
-                    }
-                }
-            }
-        }
-
-        private sealed class FakeLifetime : ISceneLifetime
-        {
-            private readonly UniTaskCompletionSource<SceneLifetimeEnd> _ended = new();
-
-            internal FakeLifetime(string identity) => Identity = identity;
-
-            internal string Identity { get; }
-
-            public UniTask<SceneLifetimeEnd> Ended => _ended.Task;
-
-            internal void End(SceneLifetimeEnd reason) => _ended.TrySetResult(reason);
-        }
-
-        private sealed class QueryBackedStreamingBackend : ISceneStreamingBackend
-        {
-            private readonly FakeQuery _query;
-            private readonly FakeBranchController _controller;
-
-            internal QueryBackedStreamingBackend(FakeQuery query, FakeBranchController controller)
-            {
-                _query = query;
-                _controller = controller;
-            }
-
-            internal List<string> Removed { get; } = new();
-
-            public async UniTask RequestAdd(string cellId, int priority)
-            {
-                await _controller.AddScene(
-                    cellId,
-                    afterOnLoadedTask: null,
-                    CancellationToken.None);
-            }
-
-            public async UniTask RequestRemove(string cellId)
-            {
-                Removed.Add(cellId);
-                await _controller.UnloadScene(cellId);
-            }
-
-            public bool IsLoaded(string cellId) => _query.IsSceneStable(cellId);
-        }
-
-        private sealed class FakeQuery : ISceneQuery
-        {
-            internal Dictionary<string, SceneBase> Scenes { get; } = new(StringComparer.Ordinal);
-            internal HashSet<string> Loaded { get; } = new(StringComparer.Ordinal);
-            internal HashSet<string> Stable { get; } = new(StringComparer.Ordinal);
-
-            public SceneBase? GetLoadedScene(string identity)
-                => Scenes.TryGetValue(identity, out var scene) ? scene : null;
-
-            public bool IsSceneLoaded(string identity) => Loaded.Contains(identity);
-            public bool IsSceneStable(string identity) => Stable.Contains(identity);
-        }
-
-        private sealed class FakeVolumeQuery : ISceneVolumeQuery
-        {
-            internal Dictionary<string, Bounds> Volumes { get; } = new(StringComparer.Ordinal);
-
-            public bool TryGetSceneVolume(string identity, out Bounds volume)
-                => Volumes.TryGetValue(identity, out volume);
-        }
-
-        private sealed class FakeBranchController : ISceneController
-        {
-            private readonly FakeQuery _query;
-            private readonly Dictionary<string, SceneResource> _resources;
-            private readonly Queue<UniTaskCompletionSource> _held = new();
-
-            internal FakeBranchController(FakeQuery query, Dictionary<string, SceneResource> resources)
-            {
-                _query = query;
-                _resources = resources;
-            }
-
-            internal bool HoldStableUntilReleased { get; set; }
-            internal bool UnloadReturnsImmediately { get; set; }
-            internal string? FailIdentity { get; set; }
-            // 個体を Add の最初の await の後に辞書へ入れる（await より前に捕捉できない発行の再現）。
-            internal bool DeferQueryRegistration { get; set; }
-            internal string? FailAfterHoldIdentity { get; set; }
-            internal List<string> Added { get; } = new();
-            internal List<string> Unloaded { get; } = new();
-
-            internal void ReleaseHeldAdds()
-            {
-                if (_held.Count == 0)
-                {
-                    return;
-                }
-
-                _held.Dequeue().TrySetResult();
-            }
-
-            public async UniTask AddScene(
-                string sceneIdentify,
-                Func<UniTask>? afterOnLoadedTask,
-                CancellationToken ct,
-                SceneContext? context = null,
-                IProgress<SceneLoadProgress>? progress = null,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-                IReadOnlyDictionary<string, string>? telemetryTags = null,
-                int priority = 100,
-                TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            {
-                Added.Add(sceneIdentify);
-                if (string.Equals(FailIdentity, sceneIdentify, StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException($"add failed: {sceneIdentify}");
-                }
-
-                if (!_resources.TryGetValue(sceneIdentify, out var resource))
-                {
-                    throw new InvalidOperationException($"unknown {sceneIdentify}");
-                }
-
-                var scene = resource.StreamByDistance
-                    ? (SceneBase)new CellScene(resource, _query, this)
-                    : new TestSceneBase(resource, _query, this);
-                var deferRegistration = DeferQueryRegistration;
-                if (!deferRegistration)
-                {
-                    _query.Scenes[sceneIdentify] = scene;
-                }
-
-                _query.Loaded.Add(sceneIdentify);
-
-                foreach (var child in resource.Children)
-                {
-                    if (child.LoadType != LoadType.NecessaryAlways)
-                    {
-                        continue;
-                    }
-
-                    var childScene = new TestSceneBase(child, _query, this);
-                    _query.Scenes[child.Identity] = childScene;
-                    _query.Loaded.Add(child.Identity);
-                    if (!HoldStableUntilReleased)
-                    {
-                        _query.Stable.Add(child.Identity);
-                    }
-                }
-
-                if (HoldStableUntilReleased)
-                {
-                    var gate = new UniTaskCompletionSource();
-                    _held.Enqueue(gate);
-                    using (ct.Register(() => gate.TrySetCanceled(ct)))
-                    {
-                        await gate.Task;
-                    }
-
-                    if (string.Equals(FailAfterHoldIdentity, sceneIdentify, StringComparison.Ordinal))
-                    {
-                        _query.Loaded.Remove(sceneIdentify);
-                        throw new InvalidOperationException($"add failed after hold: {sceneIdentify}");
-                    }
-
-                    if (deferRegistration)
-                    {
-                        _query.Scenes[sceneIdentify] = scene;
-                    }
-
-                    return;
-                }
-
-                _query.Stable.Add(sceneIdentify);
-            }
-
-            public UniTask UnloadScene(
-                string sceneIdentify,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-                IReadOnlyDictionary<string, string>? telemetryTags = null,
-                TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            {
-                Unloaded.Add(sceneIdentify);
-                // 親 Unload は子孫も query から外す（IsSceneLoaded false）。終端イベントは出さない。
-                RemoveLoadedTree(sceneIdentify);
-                return UniTask.CompletedTask;
-            }
-
-            private void RemoveLoadedTree(string identity)
-            {
-                if (_resources.TryGetValue(identity, out var resource))
-                {
-                    var children = resource.Children;
-                    for (var i = 0; i < children.Count; i++)
-                    {
-                        var child = children[i];
-                        if (child != null)
-                        {
-                            RemoveLoadedTree(child.Identity);
-                        }
-                    }
-                }
-
-                _query.Loaded.Remove(identity);
-                _query.Stable.Remove(identity);
-                _query.Scenes.Remove(identity);
-            }
-
-            public UniTask SwitchScene(
-                string? fromSceneIdentify,
-                string toSceneIdentify,
-                CancellationToken ct,
-                SceneContext? context = null,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen,
-                IReadOnlyDictionary<string, string>? telemetryTags = null)
-                => UniTask.CompletedTask;
-
-            public UniTask GoBack(
-                CancellationToken ct,
-                SceneContext? context = null,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen,
-                IReadOnlyDictionary<string, string>? telemetryTags = null)
-                => UniTask.CompletedTask;
-
-            public void ClearHistory()
-            {
-            }
+            task = task.Preserve();
+            var winner = await UniTask.WhenAny(task, UniTask.DelayFrame(DistanceWorld.FrameLimit, PlayerLoopTiming.Update));
+            Assert.That(winner, Is.EqualTo(0), "not completed within " + DistanceWorld.FrameLimit + " frames");
+            await task;
         }
     }
 }

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>OneStarMaker.SceneKernelOfflineTests</RootNamespace>
+    <AssemblyName>SceneKernelOfflineTests</AssemblyName>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- 中核が調べた個体・候補の数を数える（KernelScanProbe）。この記号を定義するのは、この project だけ。 -->
+    <DefineConstants>$(DefineConstants);OSM_KERNEL_SCAN_PROBE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 中核の全部の source（Kernel/*.cs）と、link だけする既存の 2 file。package は参照しない。 -->
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/*.cs" Link="Linked/Kernel/%(Filename)%(Extension)" />
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs" Link="Linked/SceneState.cs" />
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs" Link="Linked/SceneLifecycleManager.cs" />
+    <!-- K1b の比べる道具の、系に依らない部分（台本・観測・比べる関数・中核の adapter）。Unity の OneStarMaker.Tests と同じ source。 -->
+    <Compile Include="../../unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/*.cs" Link="Linked/KernelComparison/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

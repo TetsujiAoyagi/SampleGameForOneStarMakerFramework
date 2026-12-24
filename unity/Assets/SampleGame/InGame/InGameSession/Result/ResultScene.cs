@@ -3,15 +3,15 @@
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.SceneSystem.Transitions;
 using SampleGame.Common;
-using System.Threading;
 using UnityEngine;
 using ZLogger;
 
 namespace SampleGame.InGame.Result
 {
     /// <summary>
-    /// InGame 終了の受け。SwitchScene の前に世界操作の受付だけ止める。
+    /// InGame 終了の受け。遷移の前に世界操作の受付だけ止める。
     /// </summary>
     /// <remarks>
     /// drain は lifecycle 内で await しない。遅延 companion Add が Session 終了中に祖先を再ロードしないようにする。
@@ -36,11 +36,13 @@ namespace SampleGame.InGame.Result
             _logger.ZLogInformation($"Create ResultScene");
         }
 
-        protected override async UniTask OnStabledImpl()
+        protected override UniTask OnStabledImpl()
         {
             // 同期の受付停止だけ。枝 drain は待たない。
             ResolveSessionServices().StopWorldOperations();
-            await ExitInGameScene(CancellationToken.None);
+            // 自分の祖先（InGame）を外す遷移は、hook の中で待たずに始めて戻る（Ready に達してから InGame を外す）。
+            ExitInGameSceneAsync().Forget();
+            return UniTask.CompletedTask;
         }
 
         private IInGameSessionServices ResolveSessionServices()
@@ -57,13 +59,13 @@ namespace SampleGame.InGame.Result
             return services;
         }
 
-        private UniTask ExitInGameScene(CancellationToken ct)
+        private async UniTaskVoid ExitInGameSceneAsync()
         {
-            return SceneFlow.EnterOutGame(
-                sceneController: SceneController,
-                toOutGameScene: SceneIds.Title,
-                sceneContext: null,
-                ct: ct);
+            var result = await SceneFlow.EnterOutGameAfterArrival(Transitions, Self, SceneIds.Title, null);
+            if (result is { } settled && settled.Status != SceneTransitionStatus.Completed)
+            {
+                _logger.ZLogError(settled.Failure ?? settled.DisplayFailure, $"Result → Title 失敗 {settled}");
+            }
         }
     }
 }

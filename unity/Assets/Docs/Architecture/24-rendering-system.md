@@ -490,9 +490,6 @@ S-4d では答えず、後続スライスの Phase A で決める事項。
   - `Create` 直後に発射しないことの長い観測窓（d2 は 120 フレーム）、host の Update 登録の失敗、backend の `Create` が GameObject の作成後に失敗した場合の後始末（d2 はコードレビューで確認）。
   - graphics なし（`-nographics`）の既定の回帰では、実 `VisualEffect` を作る Play 中のテストが全て Inconclusive になる。runner はそれを失敗の終了コードにするので、全件回帰の判定には `-WithGraphics` の実行を併用する。
 - **S-4d5a から送った事項（所有スライス未定）:**
-  - 親の unload の開始後に子を Add すると取り残される（Framework）。親の unload は子孫を post-order で外し終えるまで親を Stable のまま見せるので、`SessionCellCompanionLoadDriver` が unload 中の Cell の下に Events を再 Add し、Cell の `Removed` の後に一時的に取り残す（Add 完了後の補償で外れる）。major Event は同期の受理と発行でこの窓に Add を出さない（[§05 §5.13](05-scene.md#513-cell-と職種-companion-の分類)）が、Framework の修正は未着手。
-  - 既存の `IssuedSceneController.AddScene` は await の後に個体を観測個体へ登録するので、companion driver の Add が枝の切替の待ちを塞ぎうる。major Event だけが await より前の登録を使う。companion driver の経路の確認と修正。
-  - `MajorEventDriver` で、await より前に個体を捕捉できない Add が**成功**で終わる経路。driver は補償の unload を出して終端を待たずに Idle に戻り、unload の進行中の再要求で同じ identity の Add を再発行しうる。controller の成功側は await 後の捕捉にも失敗すると op を完了させず、枝の待ちを塞ぎうる。現在の Framework は Stable な親の子を最初の await より前に辞書へ入れるので通常の経路では起きず、テストは例外で終わる側だけを見ている。
   - Season が UIView を持つようになった場合に祖先の unload の開始を知る口、major Event の仕組みの Framework への移設と Season 以外の親への一般化。
   - `SeasonMajorEventPlayTests` の複製 Map は Season の `NecessaryAlways` の子（Lighting・Atmosphere）を含まないので、同じ枝にそれらがいる場合の Event の回収順は Play で再現していない。
   - `MajorEventVfxAnchor` は位置に加えて付随 asset の名前を authoring の値として持つ。起動位置の marker を増やす場合は名前の置き場所を決め直す。

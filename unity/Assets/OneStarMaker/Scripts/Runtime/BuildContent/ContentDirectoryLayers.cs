@@ -97,6 +97,20 @@ namespace OneStarMaker.Runtime.BuildContent
             get { lock (_sync) return _reservationReturned; }
         }
 
+        internal (int UnreleasedLayers, bool ReservationReturnConfirmed) CaptureRetention()
+        {
+            lock (_sync)
+            {
+                int unreleased = 0;
+                foreach (var layer in _ledger)
+                {
+                    if (layer.Registered && !layer.Unregistered)
+                        unreleased++;
+                }
+                return (unreleased, _reservationReturned);
+            }
+        }
+
         /// <summary>
         /// 予約し、base → 上書きの順に native へ登録し、root と索引を作り、上書きの記録を base の検証済みの値と照合する。
         /// 途中で失敗したら上書き → base の順に巻き戻して例外を返す。巻き戻しが失敗したら予約を残し、次の登録の前に再試行する。

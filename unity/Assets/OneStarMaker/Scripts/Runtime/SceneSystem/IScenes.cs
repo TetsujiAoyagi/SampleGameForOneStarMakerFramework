@@ -18,7 +18,9 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// （自分の子孫の要求の Ready、NecessaryAlways の子から見た親の Ready・service の公開）と、自分がまだ Active でない hook からの
     /// 自分か祖先の Remove の完了は await しない。どちらも止まる。片付けの hook（OnPreUnLoaded・OnAfterUnLoaded・ViewOut・Dispose）から、
     /// 閉じている祖先の撤去の完了を await しない（祖先の撤去がその片付けの完了を待つので止まる）。旧い入口の Unload も同じ。
-    /// Active な hook（OnStabled）からの祖先の撤去の await は止まらない。
+    /// OnStabled の中でも、その hook が戻るまで進めない撤去は待たない。例えば親 P が NecessaryAlways の子 N を
+    /// 待つ間に、N の OnStabled が Remove(P) を待つと、P の Ready まで撤去が保留されて互いに止まる。
+    /// 撤去の完了は hook から戻った後に待つ。既に撤去が進んでいる祖先が Active な子を外す時は、子の Ready を待たない。
     /// </remarks>
     public interface IScenes
     {
@@ -41,11 +43,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 閉じる。閉じている部分木には、どの入口でも新しい世代を作らない。await は、外部の処理が戻る限り有限の時間で、部分木の全部と
         /// その個体が終わった後に戻る。部分木の中で実体の解放が失敗していれば <see cref="SceneReleaseFailedException"/>。
         /// ct は待ちをやめるだけで、撤去は止めない。既に終わっていれば、その世代の部分木の結果を返す。
+        /// options は撤去の span の水準だけを決める（撤去の振る舞いは変えない）。同じ世代へは撤去の権限を最初に取った Remove の値が効く。
         /// </summary>
-        SceneRemoval Remove(ISceneInstance scene, CancellationToken ct = default);
+        SceneRemoval Remove(ISceneInstance scene, CancellationToken ct = default, SceneRemoveOptions? options = null);
 
         /// <summary>名前の糖衣。呼び出しの時点の <see cref="Find"/> を外す。無ければ Scene が null で、await が Reason = None を返す。</summary>
-        SceneRemoval Remove(string identity, CancellationToken ct = default);
+        SceneRemoval Remove(string identity, CancellationToken ct = default, SceneRemoveOptions? options = null);
 
         /// <summary>
         /// その名前の最新の世代で、終わっていない物（IsClosing でもありうる）。無ければ null。

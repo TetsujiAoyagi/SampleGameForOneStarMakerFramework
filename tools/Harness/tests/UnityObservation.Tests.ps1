@@ -157,6 +157,23 @@ Run 'reload after RunFinished is never complete' {
 }
 
 # process seam は Unity を起動せず、required の argv/PID/step/logHash と非対応 platform を検査する。
+# runner の起動の seam（UnityProcess.psm1 の handle の形）へ、起動と待ちを 1 回で行う偽物を写す。偽物は起動の時に
+# 観測・XML・log を書き、handle は最初の確認で終わる。PC 全体の順番待ちは偽の slot で、実の置き場に触れない。
+function New-ObservedFakeHandle([AllowNull()]$Id,[AllowNull()]$StartedAt,[AllowNull()]$ExitCode,[string]$WaitFailure) {
+    $h=[pscustomobject]@{Id=$Id;StartedAt=$StartedAt;ExitCodeValue=$ExitCode;WaitFailure=$WaitFailure}
+    $h | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param([int]$Milliseconds) if ($this.WaitFailure) { throw $this.WaitFailure }; return $true }
+    $h | Add-Member -MemberType ScriptMethod -Name GetExitCode -Value { return [int]$this.ExitCodeValue }
+    $h | Add-Member -MemberType ScriptMethod -Name KillTree -Value { }
+    $h | Add-Member -MemberType ScriptMethod -Name ReadOutput -Value { return '' }
+    $h | Add-Member -MemberType ScriptMethod -Name Close -Value { }
+    return $h
+}
+$script:newObservedHandle=${function:New-ObservedFakeHandle}
+function Starter([scriptblock]$invoker) {
+    $make=$script:newObservedHandle
+    return { param($binary,$argv,$cwd) $o=& $invoker $binary $argv $cwd; & $make $o.Id $o.StartedAt $o.ExitCode ([string]$o.Failure) }.GetNewClosure()
+}
+function New-FakeRunSlot { return @{ Enter={ param($RecordPath,$Identity) [pscustomobject]@{Outcome='permitted';Failure=@();Slot=[pscustomobject]@{}} }; Exit={ param($Slot,$Reason) }; Update={ param($Slot,$UnityPid) } } }
 $root=Join-Path ([IO.Path]::GetTempPath()) ('osm-h2b-test-'+[guid]::NewGuid())
 try {
     [void][IO.Directory]::CreateDirectory($root)
@@ -182,7 +199,7 @@ try {
         return [pscustomobject]@{Id=1234;StartedAt='now';EndedAt='later';DurationMs=1000;ExitCode=0;Failure=''}
     }
     Run 'runner emits v2 with PID and ordered hashes' {
-        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -ObserveUnity $true -ProcessInvoker $fake
+        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -ObserveUnity $true -ProcessStarter (Starter $fake) -RunSlot (New-FakeRunSlot)
         $step=Get-Content $r.StepPath -Raw | ConvertFrom-Json
         Assert ($r.ExitCode -eq 0 -and $step.schemaVersion -eq 2 -and $step.process.id -eq 1234 -and $step.observation.status -ceq 'complete') 'runner required failed'
         Assert ($step.logs.Count -eq 4 -and $step.logs[2] -ceq 'observation-progress.json' -and $step.logs[3] -ceq 'observation.json') 'log order wrong'
@@ -206,20 +223,20 @@ try {
     }
     Run 'runner keeps failed XML and complete observation distinct' {
         $script:nonexecutedFailure=$false
-        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -ObserveUnity $true -ProcessInvoker $failedProcess
+        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -ObserveUnity $true -ProcessStarter (Starter $failedProcess) -RunSlot (New-FakeRunSlot)
         $step=Get-Content $r.StepPath -Raw | ConvertFrom-Json
         Assert ($r.ExitCode -eq 1 -and $step.status -ceq 'failed' -and $step.observation.status -ceq 'complete') 'failed XML and complete observation were conflated'
     }
     Run 'runner keeps nonexecuted failed observation incomplete' {
         $script:nonexecutedFailure=$true
-        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -ObserveUnity $true -ProcessInvoker $failedProcess
+        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -ObserveUnity $true -ProcessStarter (Starter $failedProcess) -RunSlot (New-FakeRunSlot)
         $step=Get-Content $r.StepPath -Raw | ConvertFrom-Json
         Assert ($r.ExitCode -eq 1 -and $step.status -ceq 'failed' -and $step.observation.status -ceq 'incomplete') 'nonexecuted failed observation was not incomplete'
     }
     Run 'unsupported platform never starts process' {
         $script:called=$false
         $noStart={ param($binary,$argv,$cwd) $script:called=$true; throw 'must not run' }
-        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -Platform 'PlayMode' -ObserveUnity $true -ProcessInvoker $noStart
+        $r=Invoke-UnityTestRun -ProjectPath $testProject -UnityExe $exe -OutputRoot $out -Platform 'PlayMode' -ObserveUnity $true -ProcessStarter (Starter $noStart) -RunSlot (New-FakeRunSlot)
         $step=Get-Content $r.StepPath -Raw | ConvertFrom-Json
         Assert ($r.ExitCode -eq 1 -and $step.schemaVersion -eq 2 -and -not $script:called) 'unsupported platform started'
     }

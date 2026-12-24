@@ -57,7 +57,7 @@
 | frame | `ProfilerSummary`（1 秒ごと） | 1 秒の平均だけ。閾値を超えた frame の数、frame ごとの確保は無い |
 | asset | `IAssetDiagnostics`、internal の件数 | Telemetry が無い。Content Directory の token・session の残数を読む口が見つからない。常駐 cache は production で構築されない |
 | Scene の今の状態 | `osm.scenes`（Editor Play、pull） | Player では使えない。時系列ではない |
-| 政策の内側 | 無し | desired・backlog・in-flight は private。§28 の `StreamingStats` は枠だけ |
+| 政策の内側 | `StreamingStats` | P の計数と Verbose の候補・要求の詳細を提供。常駐報告は政策の照会結果 |
 | Tick の時間 | 無し | `UpdateSystemRuntime` に system ごとの時間は無い。`SessionWorldStreamingDriver` は `UniTask.Delay` の loop で、UpdateSystem に登録していない |
 
 - **負荷を作れる既存資産:** `TestableSceneDirector`（Unity の Scene のロードとアンロードだけを差し替え、gate で所要を制御できる。`SetupWorldWithCellGrid` で枚数を変えられる）。contentSet 3 種（`spring-full`、`spring-whitebox`、`spring-planner-whitebox`）。遊べる Player（`playable`、`spring-full`）。Harness の scenario 基盤。
@@ -88,7 +88,7 @@ S-9-4b の実装を反映した。Editor Play の実経路では Scene の phase
 |---|---|---|
 | L1 | `ScenePhase` の状態ごとの時間と要求 span | 受付から Stable までの厳密な時間。Stable 到達は phase の行だけでは判別できない |
 | L2 | 記録された要求の結末と所要 | 一部例外出口で欠測する要求とその結果、要求行と特定の Scene 寿命の厳密な対応 |
-| L3 | 一部（Editor の点観測）。`osm.scenes` の管理集合、`IAssetDiagnostics` の owner 指定の写し | 時系列、token・session の数、Player |
+| L3 | Installed Built の Editor Play で、DebugStudio に保存した `AssetRetention` の時系列から owner ごとの取得数、registry/cache の数、attached Directory の token・session・後始末を読める。Scene の終了は同じ個体の Verbose の境界行と照合する。点観測は `osm.scenes` の管理集合と `IAssetDiagnostics` の owner 指定の写し | Player、物理常駐量、標本の間の保持数 |
 | L4 | 一部。`ProfilerSummary` の 1 秒平均 | frame 時間の度数、frame ごとの値 |
 | L5 | Level を設定できる | Off の費用の測定、欠落の数（`producerSequence` の欠番は欠落を意味しない） |
 | S1 | 読めない | 候補の状態の分類 |
@@ -99,6 +99,13 @@ S-9-4b の実装を反映した。Editor Play の実経路では Scene の phase
 
 この表は S-9-4a〜4d の入力である。実経路の run で「読めない」を確かめるためのスライスは置かない。
 
+### 3.2 S-9-4c の観測範囲
+
+S-9-4c（PR #324）は L4 の frame 間隔の度数と対象ロードの capture、L5 の欠測と Off の費用を実装した。詳細は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#フレーム間隔の度数とロード診断) と [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) を参照。
+
+描画あり Editor Built Play では Spring_Cell_0_3 の S=E=912 を確認した。同一 session の契機を照合し、600 slot の取得・保存欠測は 0/0、前・重なり・後は 479/2/119。結果を見た後に同一 frame のロードを許容する条件へ再凍結した。複数 frame にまたがる実ロードと Player の経路は未確認。境界の反例は合成テストで確認した。frame 間隔の伸びの原因は確定しない。
+
+Off では観測専用の値取得と組立を省く。Scene の状態計時、要求制御、既存 span の解放などは残る。局所的な対照・Off・Verbose の測定値は実アプリ全体の費用を表さない。全 EditMode 回帰は owner 判断で適用除外とし、対象の描画あり検証、反例、T0、必須 PR checks を採用した。対象外と統合後の全体状態は未確認。
 ## 4. 診断の問いと観測
 
 観測は、次の問いに答える分だけ持つ。L は全ゲーム、S は距離政策を使うゲームの問いである。
@@ -180,9 +187,9 @@ S-9 に入れる物と送る物:
 | **S-9-4b** Scene の phase と要求の結末を DebugStudio まで通す | L1・L2 に DebugStudio で答えられるか。観測を 1 つ足す経路はどうあるべきか。Level を設定できるか（L5 の前半） | なし | 1〜2 スライス。OSM は SceneDirector の観測モデル、Telemetry の name・payload、Level の設定の口。DebugStudio は受信・保存と CLI の読む口 |
 | **S-9-2** 政策の基準値と構造の guard | 政策 Tick の費用は候補数・Focus 数・desired 数にどう依るか。長い列でも構造の性質は保たれるか | なし（S-9-4b と並行） | **完了**（PR #239、2026-12-13）。test だけ |
 | **S-9-2-byte** S-9-2 の byte 計測経路 | Editor Mono で同期 Tick の managed byte を、既知割当の対照とともに測れるか | S-9-2 revision 4 の byte 以外の受入記録 | 1 スライス。test のみを想定し、A1 で実測の担当と範囲を確定 |
-| **S-9-4a** 政策の観測モデルと `StreamingStats` | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-2-byte（byte 値または未成立の限界を受け取る）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
-| **S-9-4c** frame の度数と capture、Off の費用 | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
-| **S-9-4d** asset の保持数の写し | L3 に答えられるか | S-9-4b | 1 スライス |
+| **S-9-4a** 政策の観測モデルと `StreamingStats`（完了、PR #319） | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-2-byte（byte 値または未成立の限界を受け取る）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
+| **S-9-4c** frame の度数と capture、Off の費用（検証済み、PR #324） | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
+| **S-9-4d** asset の保持数の写し（検証済み、PR #328） | L3 の保持数を Editor Play の保存行から読める | S-9-4b | 1 スライス |
 | **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
 | **S-9-6** Player での参照フライト | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | 1 スライス |
 | **S-9-7** 判断と harvest | OSM は何を変え、何を変えないか | S-9-2、S-9-4a〜4d、S-9-5、S-9-6。保留の S-9-3 は実施した時だけ | 文書中心 |
@@ -199,7 +206,8 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
   - **測定の照合を流用する時:** 照合の模型は、Controller が Add 保留中の候補にも retain の外で Remove を出すことを入れる。6 条件では Add 保留中の候補が retain の外へ出ないので結果は変わらないが、移動の大きい条件では効く。manifest の lock hash は、working tree（CRLF）の `packages-lock.json` の bytes の hash で、git blob の hash ではない。
   - **Harness へ:** 同じ PC で全 EditMode の run を 2 本並行すると、Build.Units の lease・gate の予約の test が互いに落ちることがある（2026-12-13 に 1 回観測。共有の lock の置き場が疑わしいが、原因は未確定）。長い checkout path では、package cache の vendor の asset の import が `DirectoryNotFoundException` で失敗した（test の結果には影響しなかった）。
 - **S-9-2（計画時の記述）:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。revision 4 では byte allocation の受入だけを S-9-2-byte へ送り、時間・照会数・構造・trace の受入は維持する。
-- **S-9-2-byte:** S-9-2 revision 4 と既存 allocation spike の事実・取得案内を入力にする。ProfilerRecorder の `TimeNanoseconds` は byte 値ではないため代替しない。正式測定に進む前に byte 陽性対照が既知の割当を観測し、測定不能・欠番・欠測を成功や 0 としない経路を確かめる。
+- **S-9-2-byte の結果（PR #317）:** Unity 6000.6.9f1 / Direct3D 11 の Editor Mono で専用実験を 1 回実行。counter は既知割当を観測できず、Profiler の frame は 120 update で取得できなかった。正式 byte は全値欠測のため、S-9-4a には今回の適用範囲、経路ごとの対照と原記録を渡す。時間・照会数・構造・trace は PR #239 の検証結果を使う。次に raw を試す場合は Editor frame 進行の独立記録を取る。実 backend と Scene Kernel の評価には別の計測が必要。
+- **S-9-4a の結果（PR #319）**。政策が読んだ候補・保留・常駐報告の集計、詳細な発行と終端、受理個体の Stable 境界を DebugStudio の保存行で照合できる。読み方の正本は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) と [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)。Editor の installed Built Play では、`Spring_Cell_0_3` の初回 P と同じ Tick の発行（priority 0）、同一個体の Stable を確認した。この1試行の政策待ちは 44.866 ms、Stable まで 229.236 ms。S-9-5 では同じ読み口を横断の入力に使い、完全な観測区間と欠測を区別する。物理常駐、Player、費用、横断の分布はそれぞれ別の検証が要る。
 - **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
 - **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。
@@ -242,8 +250,9 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - DebugSocket の telemetry が Player で流れるか、実経路の保存と CLI がつながるかは未確認。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
-- Content Directory の残数を読む口が無い、という点は調査した範囲での結論である。S-9-4b の A1 で取り直す。
-- span の分解能、並行ロード時の memory の帰属、Off の時の費用は読解で、測っていない。SceneTelemetry は Level で除外される場合も record と stage 文字列を組み立てる。費用と早期判定の要否は S-9-4c で扱う。
+- S-9-4d の Installed Built Play では、Title の同一個体による追加取得で Scene owner の取得数が 0 から 1 に増え、App の取得数と registry entry 数は追加取得の前後で同じだった。unload 完了後の 2 標本で Title の取得数は 0、App の保持と attached Directory の登録 session は残った。保存行がない区間の保持数は未観測。欠測、明細の省略、観測された 0 の読み方は [Telemetry v3 の AssetRetention](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) を参照する。
+- span の分解能と並行ロード時の memory の帰属は未測定。Off の観測専用処理は S-9-4c の対象経路で計数した。状態計時などの残存費用と実アプリ全体への一般化には制約がある。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
+- AssetManagement の寿命契約の調査候補（S-9-4d の外部レビュー、静的確認・未再現）。App と Scene が 1 つの asset entry を共有し、Scene の handle を明示 Release してから unload すると、`_sceneOwned` に残った key で再び RefCount を減らし、App の保持中にも entry が消え得る。この場合は残った entry の整合検査でも分からない。S-9-7 で別スライスとして調査する要否を判断する。[発見元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497)
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。

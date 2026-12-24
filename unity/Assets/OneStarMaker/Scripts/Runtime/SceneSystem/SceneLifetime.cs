@@ -174,9 +174,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>受理の時に作った世代の生成の手順の完了。手順の無い世代（祖先・子として作った物）では null。</summary>
         internal UniTaskCompletionSource? Build { get; set; }
 
-        /// <summary>旧い入口の遷移計画（CreateTransitionPlan）を解釈した。個体ごとに 1 回。</summary>
-        internal bool TransitionPlanned { get; set; }
-
         /// <summary>Ready の後に Director が始めた撤去（保留の消費・回収の予約）。旧い要求はこの終わりまで待ってから戻る。</summary>
         internal UniTask? ReadyRemoval { get; set; }
 
@@ -193,11 +190,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         internal bool RemoveAfterReady { get; set; }
 
+        /// <summary>
+        /// 撤去の権限を最初に取った新しい入口の Remove の span の水準（<see cref="SceneRemoveOptions.TelemetryLevel"/>）。
+        /// 取っていなければ null。その Remove が書く stage と、その Remove が印を立てた撤去の Completed / Failed がこの値で書く。
+        /// </summary>
+        internal Foundation.Telemetry.TelemetryLevel? RemoveTelemetryLevel { get; set; }
+
         /// <summary>この世代を作った旧い入口の先発の要求。旧い要求の後処理の担い手を選ぶ時に優先する。</summary>
         internal SceneRequest? LegacyCreator { get; set; }
 
         /// <summary>
-        /// この個体の旧い要求の後処理（afterOnLoadedTask・Hide・Ready の後の撤去の Ended・遷移計画）を行う 1 つの旧い要求。
+        /// この個体の旧い要求の後処理（afterOnLoadedTask・Hide・Ready の後の撤去の Ended）を行う 1 つの旧い要求。
         /// Ready の公開で選ぶ。先発の種類（新旧）に依らず、旧い要求があれば 1 つ選ぶ。
         /// </summary>
         internal SceneRequest? LegacyDriver { get; set; }

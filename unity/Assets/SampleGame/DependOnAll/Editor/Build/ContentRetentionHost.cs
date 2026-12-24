@@ -78,7 +78,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         static ContentRetentionHost()
         {
             // 窓のある Editor の起動の後に 1 回（domain reload の後は SessionState の印が止める）。batch の判定は RunIdleReclaim が port で行う。
-            EditorApplication.delayCall += () => RunIdleReclaim(new ContentRetentionPorts(), Owner(), ProductInputs);
+            EditorApplication.delayCall += () => RunIdleReclaim(new ContentRetentionPorts(), Owner(), ProductInputs, PlayHostAccess.Default);
         }
 
         /// <summary>
@@ -102,10 +102,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             internal long SettingsBudget { get; }
         }
 
+        /// <summary>
+        /// 製品の入力。登録を新しい操作の入口の判定で読む（未採用・未準備・不正は理由つきの例外で、合間の回収は宣言も回収もしない）。
+        /// </summary>
         private static Inputs ProductInputs()
         {
             var settings = ContentAcquireLauncher.LoadSettings();
-            var declaration = SampleGameBuildPurposes.Find(settings.RunPurpose);
+            var declaration = (settings.Host ?? PlayHostAccess.RequireDefault()).Find(settings.RunPurpose);
             return new Inputs(settings.CacheRoot, declaration.Name, ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target),
                 ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target), settings.DiskBudgetBytes);
         }
@@ -159,7 +162,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static void MarkLaunched(PlayEntryRecord.Launch? launch)
         {
             if (launch == null) return;
-            MarkLaunched(new ContentRetentionPorts(), Owner(), ContentAcquireLauncher.LoadSettings().CacheRoot, launch);
+            // 起動済みの保持の記録は受理済みの操作の後始末なので、登録の状態に依らず書く（cache root は Delivery 窓の設定だけで決まる）。
+            MarkLaunched(new ContentRetentionPorts(), Owner(), VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot), launch);
         }
 
         /// <summary>起動の根を書く（起動に使った単位を名指しする）。投げない。書いた状態を返す（store が投げた・書かなかった時は null）。</summary>
@@ -209,11 +213,22 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 開発者の cache に回収を掛けない）。印は試行で立てる（見送った session はもう試さず、次の Editor の起動で試す）。投げない。
         /// 撤去の条件: cache の lock を狭める行が、回収を止められる・待たせない形にした時に background へ移す。
         /// </summary>
-        internal static void RunIdleReclaim(ContentRetentionPorts ports, string owner, Func<Inputs> inputs)
+        internal static void RunIdleReclaim(ContentRetentionPorts ports, string owner, Func<Inputs> inputs, PlayHostAccess? access = null)
         {
             try
             {
                 if (ports.IsBatchMode() || ports.IdleReclaimTried()) return;
+                // 新しい回収の開始の判定は印を立てる前（未採用・未準備・不正で印を消費しない。未採用は何もしない）。
+                if (access != null)
+                {
+                    var host = access.Read();
+                    if (host.IsUnadopted) return;
+                    if (!host.IsReady)
+                    {
+                        ports.Log(LogPrefix + "idle reclaim skipped: " + host.Reason);
+                        return;
+                    }
+                }
                 ports.MarkIdleReclaimTried();
                 var watch = Stopwatch.StartNew();
                 var read = inputs();

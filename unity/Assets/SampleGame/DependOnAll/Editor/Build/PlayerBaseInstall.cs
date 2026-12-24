@@ -80,7 +80,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     }
 
     /// <summary>
-    /// 遊べる Player の base を、Player と一緒に置かれた transport（<c>artifacts/playable/transport/&lt;identity&gt;</c>）から install する。
+    /// 遊べる Player の base を、Player と一緒に置かれた transport（成果物の root の <c>transport/&lt;identity&gt;</c>）から install する。
     /// 要求を作る関数（<see cref="Request"/>。純粋）、製品の install（<see cref="Install"/>。I/O）、main thread の待ち（<see cref="Wait"/>）を持つ。
     /// <para>
     /// 期待 digest は Player の <c>build-receipt.json</c> の <c>transportManifestSha256</c> で、transport の file から計算し直さない（書き換えられた

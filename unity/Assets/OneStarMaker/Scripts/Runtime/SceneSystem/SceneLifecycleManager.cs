@@ -7,7 +7,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 {
     internal interface IScenePhaseObserver
     {
-        void OnPhaseEnded(SceneState state, long elapsedTicks);
+        void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState);
     }
 
     /// <summary>
@@ -85,22 +85,22 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             _state = newState;
             _phaseClosed = false;
-            if (!wasClosed) NotifyPhaseEnded(previousState, elapsedTicks);
+            if (!wasClosed) NotifyPhaseEnded(previousState, elapsedTicks, newState);
         }
 
         internal void CloseCurrentPhase()
         {
             if (_phaseClosed) return;
             _phaseClosed = true;
-            NotifyPhaseEnded(_state, _phaseStopwatch.ElapsedTicks);
+            NotifyPhaseEnded(_state, _phaseStopwatch.ElapsedTicks, null);
         }
 
-        private void NotifyPhaseEnded(SceneState state, long elapsedTicks)
+        private void NotifyPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
             if (state == SceneState.None || state == SceneState.Stable) return;
             try
             {
-                PhaseObserver?.OnPhaseEnded(state, elapsedTicks);
+                PhaseObserver?.OnPhaseEnded(state, elapsedTicks, nextState);
             }
             catch
             {
