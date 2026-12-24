@@ -55,7 +55,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S4-5a（PR #305）。** 遊べる Windows Player で明示した単位 revision を起動し、Player 自身が要求時に取得・検証・登録する経路を実装した。別途 publish した revision の明示起動は owner が承認した開発・検証に限る。起動の契約は [04 章 §4.7](../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、ローカルの観測と取得条件は [実測の事実](unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-で単位に分けた-revision-を起動取得する600069f1)、後続は [親 program §8](handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md#8-スライス列) の S4-5 と「S4-5a から移送した入力」にある。owner が承認したローカル相当の判定と独立証拠監査を行い、同じ実装 SHA で全回帰ゲートを通過した。
 
-**凍結待ちの単一スライス（S4-5b）:** `PLAYER_CONTENT_READINESS.md` は、単位の起動をした遊べる Windows Player が Title の間に残りの単位を先読みし、game が遷移の前に「残りの単位が全て登録済みになる事」を時間の上限つきで求められるようにする単一スライスの A3 統合案 revision 1 である（S4-5a の次）。実装キューではない（未凍結）。状態・owner・期限・harvest 先は本文 §0 を正とする。
+**凍結待ちの単一スライス（S4-5b）:** `PLAYER_CONTENT_READINESS.md` は、単位の起動をした遊べる Windows Player が Title の間に残りの単位を先読みし、game が遷移の前に「残りの単位が全て登録済みになる事」を時間の上限つきで求められるようにする単一スライスの A3 統合案である（S4-5a の次）。実装キューではない（未凍結）。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
 

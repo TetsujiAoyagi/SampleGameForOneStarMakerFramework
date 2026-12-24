@@ -3,21 +3,21 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（A2 の独立レビュー 3 件と A3 の統合案 revision 1。**未凍結。実装キューではない**）
+- status: `A`（A2 の独立レビュー 3 件と外部計画レビュー第 1 巡を統合した revision 2。**未凍結**）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
-- implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（計画を書いた時の `develop`。凍結の時に進んでいれば §1 の現況と §3 の行番号を確かめ直す）
+- implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（revision 2 の統合時に `develop` の先端と照合済み。凍結時に更新されていれば §1・§3 の前提を再照合する）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`（統合案 revision 1 の内容と採否は §5.1）
+- A3 凍結記録: `未凍結`（revision 2 の採否は §5.1）
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
 - created: 2026-12-24
 - expires: 2027-02-28（親 program と同じ）または置換 revision。期限までに凍結されなければ、§1 の現況と §2 の問いを [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-5a から移送した入力」へ移してから本書を削除する
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
-- Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
+- Phase A snapshot の取得案内・状態: `未生成`（現在のレビュー入力は Git のみ。試行で生成した物は破棄。凍結時点で判定用の機械向け入力がある場合は [置き場所](../../.agents/skills/osm-workflow/references/review-evidence.md#判定-c-の照合-script) に従って固定する）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は外部計画レビューと owner の凍結判断。凍結の前に主担当が行う事は 2 つ: base を `develop` の head へ取り直す事と、判定 C の照合の試行（§5）。凍結の後は Phase B の実装担当が §1〜§5 を読んで始める。必要な権限は、B は file の編集と機械検査、判定 C と全回帰ゲートは Unity と Player の build・起動と desktop の操作ができる Windows の環境。停止規則は §4 の差し戻し条件。引き渡さないものは無い
+- 引継ぎ票: 外部計画レビューの指摘を統合し、§5 のオフライン照合の試行を終えた。次は owner が revision 2 の凍結を判断する。凍結後に Phase B が §1〜§5 を受け取る。Phase B はファイルの編集と機械検査、判定 C と全回帰ゲートは Unity と Player の build・起動および desktop 操作ができる Windows の環境を使う。停止規則は §4。引き渡さないものは無い
 
 現在の承認は、この計画の文書と Draft PR まで（owner の言葉の要旨。2026-12-12: phase に入る前の計画だけなら draft PR を出してよい。2026-12-24: S4-5 の次の提案を draft PR にする）。本書の公開は Phase B、Unity の実行、マージを承認しない。
 今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -66,10 +66,10 @@
 - 進める最低条件:
   - 不変条件:
     - I1: 単位の session でない起動（session が無い、目的 build の session、動作確認の Player）では、待つ口は取得も登録もせずに「揃っている」を返し、先読みは始まらない。起動の分岐、判定が読む log の行、終了コードは今と同じである。崩しうる経路: 先読みの開始を全ての遊べる Player に広げる事、待つ口が供給の無い session で例外を投げる事。探索した境界: 先読みの開始は initializer の 526 行の 1 か所。`StartPrefetch` は供給の無い session で何もしない（`ContentUnitStartup.cs` 401〜405 行）。
-    - I2: 待つ口は Scene を変えない。どの結果で返っても、load 済みの Scene の集合と遷移の状態は、呼ぶ前と同じである。崩しうる経路: 待つ口が `SceneDirector` や遷移を呼ぶ事。守り方: 待つ口の file は `Runtime/SceneSystem/` の型を参照しない（AC9）。
+    - I2: 待つ口は Scene を変えない。どの結果で返っても、この呼び出しは load 済みの Scene の集合や遷移の状態を変更しない。崩しうる経路: 待つ口が `SceneDirector` や遷移を呼ぶ事。守り方: 待つ口の file は `Runtime/SceneSystem/` の型を参照しない（AC9）。
     - I3: 待ち手の取消は、その待ちだけを止める。走っている取得の組、供給、session を止めず、cache に半端な物を公開しない（供給の今の規則のまま）。崩しうる経路: 待つ口が取消で供給の `Stop` を呼ぶ事、game の token を取得に渡す事。
     - I4: 先読みは登録しない。installed を追い出さない。失敗しても Play を止めない（供給の今の契約を Player でも保つ）。先読みが失敗で止まった後も、先読みの仕事が走っている最中も、待つ口は残りの単位を要求として揃えられる。
-    - I5: 待つ口が Ready を返した後、その session の Scene と asset の要求は取得元へ行かない（全ての単位が登録済みで、供給に入らない）。
+    - I5: 待つ口が Ready を返した後、同じ session の Scene と asset の要求は、この単位 revision の取得元へ行かない（全ての単位が登録済みで、供給に入らない）。
     - I6: 対象外を触らない。差分に `Runtime/SceneSystem/`、`Runtime/BuildContent/Distribution/`、`unity/Assets/SampleGame/DependOnAll/Editor/Build/` の path が無く、target を定める 3 つの定数の宣言は base と同じである。
     - I7: `Canceled` は呼び手の token が取り消された時だけ返る。供給が止まっている時（終了、Play の停止、巻き戻しの失敗で止まった session）は `Failed` と `Stopped` で返り、game は自分の上限切れ（もう一度求めれば続きを待てる）と、この起動ではもう揃わない事を区別できる。崩しうる経路: 供給の停止の取消の例外を呼び手の取消と同じに扱う事。
     - I8: 上書きを重ねた単位の session（Editor の Play）でも、待つ口は残りの単位を上書きの後ろに足して Ready を返す。上書きより先に要る単位は起動が既に登録している（起動の組の導出。13 章「単位に分けた base に重ねる上書き」）ので、後から足す単位の root は上書きの root と重ならない。崩しうる経路: 待つ口が登録の順や上書きの層に手を入れる事。
@@ -89,14 +89,14 @@
 | AC4 | 取得と検証の後の保留点で最初の組を止めたまま token を取り消すと、保留を解く前に `Canceled` を返し、`Failure` は null である。供給は止まらない（`IsStopped` が偽）。保留を解くと組は `Succeeded` で終わり、その組の単位は登録済みになる。次の `EnsureAllAsync` はその単位を取り直さずに（取得元の open の記録にその単位が増えない）残りを揃えて `Ready` | I3、I7 | EditMode |
 | AC5 | 先読みの最初の仕事が失敗して先読みが止まった後、`EnsureAllAsync` は残りの単位を要求の組で取り、`Ready` を返す。先読みの仕事の記録は `registerCalls` が 0 で、区間に入っていない | I4 | EditMode |
 | AC6 | 先読みの仕事を取得元の門で止めたまま `EnsureAllAsync` を呼ぶと、門を開けるまで終わらない。門を開けると、先読みの仕事が終わった後に要求の組が走り、`Ready` を返す。先読みが入れた単位の要求の組は `deliveredBytes` が 0 である | I4 | EditMode |
-| AC7 | 供給を止めた後（呼び手の token は取り消していない）、`EnsureAllAsync` は `Failed` と `Stopped` を返す。`Canceled` を返さない。投げない | I7 | EditMode |
+| AC7 | 単位の session で、未登録の単位が残る場合と全登録済みの場合の両方について、供給を止めた後の `EnsureAllAsync` は呼び手の token が有効なら `Failed` / `Stopped` を返す。最後の要求を待つ間に供給が停止した場合も同じ。呼び手の取消が先に待ちを終えた場合は `Canceled`。いずれも投げない | I7 | EditMode |
 | AC8 | 起動の組と上書きを登録した単位の session（`ContentUnitOverlayStartupTests` の足場。上書きの root は残りの単位の root と重ならない）で `EnsureAllAsync` を呼ぶと `Ready` を返し、後始末の台帳の順は 起動の組 → 上書き → 後から足した単位 である | I8 | EditMode |
 | AC9 | 待つ口の file（`ContentReadiness.cs`）に `OneStarMaker.Runtime.SceneSystem` の using と型の参照が無い | I2 | 機械検査（grep） |
-| AC10 | `LaunchPlayableUnitsPrefetchHuman`（取得元は loopback の HTTP だけ、故障なし）の click の前: 起動の前の cache は bootstrap の組だけ。初回 Scene の行の後、Player の log に、bootstrap の外の単位のそれぞれについて `kind=Prefetch`・`state=Succeeded` の終わりの行が 1 つずつ在り、その行は `deliveredBytes` が 0 でなく、`registerCalls=0`・`sectionMs=-` である。`kind=Request` の行は無い。その時点の cache の installed は索引の全ての単位で、manifest の SHA-256（test が計算し直す）は索引と一致する。server の記録に、それぞれの単位の content の file への GET（`status` 200、`event` completed、`rule` -1）が在る。先読みの完了は初回 Scene の行から 300 秒以内。期限切れと証拠の欠けは不合格 | P1、I4 | 実機（Player） |
-| AC11 | 同じ case の click の後: 「スタート」を 1 回 click すると、game の log に `Start requested.` と `Player ready at Cell stream spawn` が出て、Error 以上の行と `Start blocked` の行が無い。Player の log の `kind=Request`・`state=Succeeded` の終わりの行が bootstrap の外の全ての単位を覆い、どの行も `deliveredBytes=0` で `registerCalls` が 1 以上である。server の記録に、click の時刻より後の request の行が無い（制御の URL を除く）。窓は、全ての `supply start` に同じ番号の終わりの行が出てから閉じる。終了の後の cache は click の前と同じ | P2、I5 | 実機（Player と desktop の操作） |
-| AC12 | `LaunchPlayableUnitsStallRecoverHuman`（取得元は loopback の HTTP だけ。止める対象の file は S4-5a の AC9 と同じ選び方で準備の case が選ぶ）。(1) 先読み: server は対象の file の応答を head の前で止める。Player の log に、対象の単位の `kind=Prefetch`・`state=Failed` の終わりの行と、同じ番号の `Unit prefetch failed` の行（分類 `unreachable`）が在る。その行から 1 回目の click までの間に `kind=Prefetch` の終わりの行が増えず、server の記録に索引で対象より後ろの単位の file への GET が無い。server の記録に、対象の file の `stall-start`（`status` 0、`bytesSent` 0）の行と、同じ接続の `client-closed` の行が在る。(2) test が規則を「body の 1 byte の後で止める」に替えてから、1 回目の click: game の log に `Start requested.` の後、`Start blocked: content is not ready (status=Failed kind=Unreachable)` が出る。Player の log に、対象の単位を含む `kind=Request`・`state=Failed`・`registerCalls=0` の終わりの行と、同じ番号の `Unit request failed` の行（分類 `unreachable`）が在る。server の記録に、対象の file の `stall-start`（`status` 200、`bytesSent` 1）の行と、同じ接続の `client-closed` の行が、2 回目の click より前に在る。click から blocked の行までは 90 秒以内。この間、game の log に `Title → Home 失敗`・`Home → InGame 失敗`・`Player ready` の行が無い。(3) test が規則を全て外してから、2 回目の click: game の log に 2 つ目の `Start requested.`（Title が生きていて入力を受けた事）と `Player ready at Cell stream spawn` が出る。server の記録に、対象の file の `rule` -1・`status` 200・`event` completed の行が (2) の行より後に在る。終了の後の cache は索引の全ての単位。どの待ちも有限の期限を持ち、期限切れと証拠の欠けは不合格 | P3、I2、I4 | 実機（Player と desktop の操作） |
-| AC13 | `LaunchPlayableUnitsCloseDuringPrefetch`（取得元は loopback の HTTP だけ。操作なし）。server は対象の file の応答を body の 1 byte の後で止める。test は server の記録に対象の file の `stall-start` の行が出た直後（初回 Scene の行から 60 秒以内）に閉窓を要求する。Player は閉窓の要求から 120 秒以内に終了コード 0 で終わり、Player の log に `[AppInit] Application quitting.` が在り、その行より後に Error 以上の行と `[ContentUnits]` の失敗の行が無い。終了の後の cache の installed は、bootstrap の組と、索引で対象より前に在る単位（先読みが済んだ物）だけで、対象の単位は無い。`staging/` に残った物が在れば名前を記録する（合否には使わない） | P5、I3、I4 | 実機（Player） |
-| AC14 | `LaunchPlayable` と `LaunchSmoke`（単位の key なし）は S4-5a の AC10 と同じ合格の形で、Player の log に `[ContentUnits]` の行と `[AppInit] Content resolution:` の行が無く、game の log に `Start blocked` の行が無い | I1 | 実機（Player） |
+| AC10 | `LaunchPlayableUnitsPrefetchHuman`（取得元は loopback の HTTP だけ、故障なし）の click の前: 起動の前の cache は bootstrap の組だけ。初回 Scene の行の後、Player の log に、bootstrap の外の単位のそれぞれについて `kind=Prefetch`・`state=Succeeded` の終わりの行が 1 つずつ在り、その行は `deliveredBytes` が 0 でなく、`registerCalls=0`・`sectionMs=-` である。`kind=Request` の行は無い。その時点の cache の installed は索引の全ての単位で、manifest の SHA-256（test が計算し直す）は索引と一致する。server の記録に、bootstrap の外のそれぞれの単位の content の file への GET（`status` 200、`event` completed、`rule` -1）が在る。先読みの完了は初回 Scene の行から最後の成功終端の観測まで 300 秒以内。期限切れと証拠の欠けは不合格 | P1、I4 | 実機（Player） |
+| AC11 | 同じ case の click の後: 「スタート」を 1 回 click すると、game の log に `Start requested.` と `Player ready at Cell stream spawn` が出て、Error 以上の行と `Start blocked` の行が無い。Player の log の `kind=Request`・`state=Succeeded` の終わりの行が bootstrap の外の全ての単位を覆い、どの行も `deliveredBytes=0` で `registerCalls` が 1 以上である。server の記録に、click の記録時刻以降の request の行が無い（server の制御 URL を除く）。窓は、全ての `supply start` に同じ番号で開始より後の終端の行が出てから閉じる。終了の後の cache は click の前と同じ | P2、I5 | 実機（Player と desktop の操作） |
+| AC12 | `LaunchPlayableUnitsStallRecoverHuman`（取得元は loopback の HTTP だけ。準備は `SelectFault` と同じ規則で、Scene root `PlayerScene` を持つ bootstrap 外の単位の manifest から最大の file を選ぶ。同率は manifest の記載順。1 byte を送っても応答が残るように file は 2 bytes 以上とする）。(1) 先読み: server は対象の file の応答を head の前で止める。Player の log に、対象の単位の `kind=Prefetch`・`state=Failed` の終わりの行と、同じ番号の `Unit prefetch failed` の行（分類 `unreachable`）が在る。対象の失敗以降は 1 回目の click までに `kind=Prefetch` の終わりの行が増えず、case の起動から 1 回目の click までに、索引で対象より後ろの単位の file への GET が無い。server の記録に、対象の file の `stall-start`（`status` 0、`bytesSent` 0）の行と、同じ接続の `client-closed` の行が在る。(2) test が規則を「body の 1 byte の後で止める」に替えてから、1 回目の click: game の log に `Start requested.` の後、`Start blocked: content is not ready (status=Failed kind=Unreachable)` が出る。Player の log に、対象の単位を含む `kind=Request`・`state=Failed`・`registerCalls=0` の終わりの行と、同じ番号の `Unit request failed` の行（分類 `unreachable`）が在る。server の記録に、対象の file の `stall-start`（`status` 200、`bytesSent` 1）の行と、同じ接続の `client-closed` の行が、1 回目の click 以降かつ 2 回目の click より前に在る。click から blocked の行までは 90 秒以内。この間、game の log に `Title → Home 失敗`・`Home → InGame 失敗`・`Player ready` の行が無い。(3) test が規則を全て外してから、2 回目の click: game の log に 2 つ目の `Start requested.`（Title が生きていて入力を受けた事）と `Player ready at Cell stream spawn` が出る。server の記録に、対象の file の `rule` -1・`status` 200・`event` completed の行が 2 回目の click 以降に在る。終了の後の cache は索引の全ての単位。どの待ちも有限の期限を持ち、期限切れと証拠の欠けは不合格 | P3、I2、I4 | 実機（Player と desktop の操作） |
+| AC13 | `LaunchPlayableUnitsCloseDuringPrefetch`（取得元は loopback の HTTP だけ。操作なし）。AC12 と同じ選択で、server は対象の file の応答を body の 1 byte の後で止める。test は server の記録に対象の file の `stall-start` の行を観測した次の操作で、初回 Scene の行から 60 秒以内に閉窓を要求し、`closeMessageSent=true` を記録する。同じ `remote`・`path` の `client-closed`・`released`・`closed` が閉窓要求より前にあれば不合格。Player は閉窓の要求から 120 秒以内に正常終了（終了コード 0、強制終了なし）し、Player の log に `[AppInit] Application quitting.` が在り、その行より後に Error 以上の行と `[ContentUnits]` の失敗の行が無い。終了の後の cache の installed は、bootstrap の組と、索引で対象より前に在る単位（先読みが済んだ物）だけで、対象の単位は無い。`staging/` に残った物が在れば名前を記録する（合否には使わない） | P5、I3、I4 | 実機（Player） |
+| AC14 | 単位の key なしで `LaunchPlayable` と `LaunchSmoke` を流す。どちらも timeout・強制終了なしで exit 0。playable は `from=directory` で登録し、起動から 120 秒以内に baked の identity の初回 Scene に着き、そこから閉窓要求を出す前に 60 秒の生存を確認する（`survivedObservation=true`）。閉窓要求から 120 秒以内に終了し、smoke receipt は出さない。smoke は起動から 300 秒以内に自発終了し、schema 2、`succeeded=true`、`stage=completed` の receipt に `completedStages` の `ui-common-ready` → `content-directory-registered` → `first-scene-stable` → `fixture-loaded` → `fixture-instantiated` → `fixture-behavior-verified` → `fixture-destroyed` → `fixture-handle-released` → `first-scene-unloaded` → `content-directory-closed` と完全に一致する。両方の Player の log に `[ContentUnits]` と `[AppInit] Content resolution:` の行がなく、game の log に `Start blocked` の行が無い | I1 | 実機（Player） |
 | AC15 | Phase B の commit が変える file の集合（`git diff --name-status <base>...<head>`）が、§3 の表の file、新規の file の `.meta`、本書、`docs/README.md`、§0 の harvest 先の文書の中に収まる。I6 の 3 つの folder の path が集合に無い。3 つの定数の宣言の行（`BuildContentCoordinator.cs` の `TargetName`、`ContentCacheDamage.cs` の `SupportedTarget`、`AbstractApplicationInitializer.cs` の `ContentDirectoryTarget`）が base と head で同じ | I6 | 機械検査 |
 
 - ここでは答えない問いと所有する後続スライス: どれも [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-5 の行と「S4-5a から移送した入力」が持つ。
@@ -116,15 +116,16 @@
 - 判定定義: GO は AC1〜AC15 の全ての合格。NO-GO は 1 つでも不合格。CONDITIONAL ACCEPT は定義しない。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
-- 決定記録: なし
+- 決定記録: §5.1 の revision 2 の採否。
 - 本文へ転記した実装制約:
-  - 待つ口は 1 つの公開の型（仮の名前 `ContentReadiness`）で、公開の操作は `EnsureAllAsync(CancellationToken)` の 1 つである。結果は値で返す（`Status`: `Ready`・`Failed`・`Canceled`、`FailureKind`: `None`・`Unreachable`・`NotFound`・`Integrity`・`Stopped`・`Other`、`Failure`: 元の例外。`Ready` と `Canceled` では null）。取得の失敗、取消、供給の停止、供給の無い単位の session（`Other`）のどれでも投げない（game は結果を待たずに投げっぱなしで呼ぶ）。進みの量、単位の名前、供給の型を公開しない。
-  - `Canceled` は呼び手の token が取り消されている時だけ返す。意味は「待ちを止めた。走っている取得は続き、次の呼び出しはその続きを待つ」で、XML doc に書く。供給の停止で待ちが終わり、呼び手の token が取り消されていない時は `Failed` と `Stopped` を返す。
-  - `EnsureAllAsync` は、索引の順に、未登録の単位ごとに既存の `EnsureRegisteredAsync(unit, token)` を待つだけにする。供給に新しい経路（全部をまとめる組、新しい取得の意図、組ごとの取消）を足さない。最初の失敗で止まり、残りは試さない。
+  - 待つ口は 1 つの公開の型 `ContentReadiness` で、公開の操作は `EnsureAllAsync(CancellationToken)` の 1 つである。既存の非同期 API と同じ `UniTask` で結果を返す。結果は値で返す（`Status`: `Ready`・`Failed`・`Canceled`、`FailureKind`: `None`・`Unreachable`・`NotFound`・`Integrity`・`Stopped`・`Other`、`Failure`: 元の例外。例外の無い失敗では null。`Ready` と `Canceled` は `FailureKind=None` で `Failure` は null）。取得の失敗、取消、供給の停止、供給の無い単位の session（`Other`）のどれでも投げない（Title は結果を await し、押下 handler から起動した処理の内部で扱う）。進みの量と単位の名前の専用メンバーは設けず、結果の `Failure` は既存例外の診断情報を保持する。供給の型は internal に留める。
+  - `EnsureAllAsync` は Unity の main thread で呼ぶ。単位の session では、最初と各要求の await の後に同じ session の受付と供給の停止を確かめ、全登録済みの経路でも停止を `Ready` にしない。登録済み一覧と停止を読んだ時点が `Ready` の判定時点である。待ち手の取消で await が終わった時は `Canceled` とし、その後の停止で上書きしない。供給の停止で待ちが終わった時、または巻き戻し失敗で session が受付を閉じた時は `Failed` / `Stopped`。停止していない単位 session の呼び出しでは、次の要求を出す前と `Ready` を返す前に呼び手の取消を確認する。入口では停止、呼び手の取消、登録済みの順で判定する。単位でない session の即時 `Ready` は AC1 のとおり。
+  - `EnsureAllAsync` は、索引の順に、未登録の単位ごとに既存の `EnsureRegisteredAsync(unit, token)` を待つだけにする。供給に新しい経路（全部をまとめる組、新しい取得の意図、組ごとの取消）を足さない。最初の失敗で止まり、残りは試さない。取消後はこの呼び出しから次の単位を要求しない。既に供給へ渡した要求は、列にいる間も従来どおり供給が処理する。
   - 口は session を呼ばれた時に読む（作る時に掴まない）。initializer は口を `CreateSceneFactory` より前に作り、protected な property で host に渡す。factory の時点で session がまだ無い起動の形でも、呼ばれた時の session で答える。session が無い時と単位でない session の時も null にせず、`Ready` を返す（game の code が起動の形で分岐しない）。
-  - 分類は、取得の結果が持つ `ContentExhaustedClass` を例外に持たせて読む。失敗した単位を選ぶ式は報告の文を作る所と 1 つにする（2 つ書かない）。報告の文字列を解析しない。取得元の尽きた印の無い失敗（容量の不足、lease の中の検証、追加の区間、放棄された組）は `Other`。
+  - 分類は、取得の結果が持つ `ContentExhaustedClass` を例外に持たせて読む。失敗した単位を選ぶ式は報告の文を作る所と 1 つにする（2 つ書かない）。報告の文字列を解析しない。供給と session が稼働中で、取得元の尽きた印が無い失敗（容量の不足、lease の中の検証、受付を閉じずに終わった追加の区間）は `Other`。停止によって放棄した組は `Stopped`。
   - 遊べる Player の先読みの開始は、Editor の経路と同じ条件（単位の session の時だけ）と同じ呼び出しを `LoadPlayerFirstSceneAsync` の後に置くだけにする。`StartPrefetch` と供給の先読みの規則を変えない。
-  - SampleGame の Title は、「スタート」で遷移を出す前に待つ口を待つ。上限は定数 120 秒で、新しい config の key を足さない。待ちの token は、Title が持つ取消（`OnPreUnLoadedImpl` で取り消す）と上限の合成にする。待つ間と揃わなかった時は、既存の subtitle の表示（`TitleViewModel.SubtitleText`）に 1 行出す（UXML と Scene の asset を変えない）。待つ間の押下は捨てる。待ちの後、Title の取消が立っていれば何もしない（log も表示も出さない）。揃った時は `SceneFlow.CanStartSwitch` を確かめ直してから遷移を出す。揃わなかった時は遷移を出さず、次の押下でやり直す。
+  - `GameSceneFactory` と `TitleScene` の既存の直接生成経路を保つ。`AppInitializer` の経路は待つ口を必ず注入し、引数を渡さない既存のテスト用直接生成は今までの単位を使わない動きとする。既存の asmdef 参照で `OneStarMaker.Runtime` の型を渡せる。
+  - SampleGame の Title は、「スタート」で遷移を出す前に待つ口を待つ。上限は定数 120 秒で、新しい config の key を足さない。待ちの token は、その Title が所有する取消と押下ごとの上限の合成にする。`OnPreUnLoadedImpl` と `Dispose(bool)` の両方から冪等に Title 側の受付を閉じて取消を通知する。shutdown は通常の unload を通らず `SceneDirector.Dispose` から `SceneBase.Dispose` へ進む。待機継続は解除前に取得した token を確認し、取消後は破棄済みの表示・logger・遷移に触れない。Title の取消 source は Title が取消後に一度だけ解放し、押下ごとの取消 source は待機側が解放する。待つ間と揃わなかった時は、既存の subtitle の表示（`TitleViewModel.SubtitleText`）に 1 行出す（UXML と Scene の asset を変えない）。待つ間の押下は捨てる。未完了の待ちにだけ準備中の字幕を出し、同期で `Ready` が返る起動の字幕は今のままにする。待ちの後は Title の取消と `Self.IsAvailable` を全ての結果の副作用より先に確認する。通常 unload は PreUnload の前に `IsClosing` を立てるため、既に退場中なら失敗の log・字幕にも進まない。揃った時は `SceneFlow.CanStartSwitch` を確かめ直してから遷移を出す。揃わなかった時は遷移を出さず、次の押下でやり直す。
   - game の log の行は判定が読むので文言を固定する。`Start requested.`（今の文言。待ちを始める押下の時だけ出す。捨てる押下では出さない）、`Start blocked: content is not ready (status=<Status> kind=<FailureKind>)`（Warning）。単位でない起動では待つ口が同期で `Ready` を返すので、行の並びは今と同じである。
   - 実機の case は S4-5a と同じく、case ごとの新しい cache root（bootstrap の組だけ）、取得元の全体の 2 倍以上の `content:unitDiskBudgetBytes`、`content` を空にした Player の写しを使う。待ちは全て有限の期限を持ち、期限切れを合格にしない。server の `program.json` の書き替えは、別名に書いてから置き換える（server は request ごとに読むので、半端な file を読ませない）。
   - S4-5a の driver（`tools/s45a-player-units.ps1`）の冒頭の説明に、単位の case の AC5・AC6・AC9 の読みは S4-5a の時点の物で、今の読みは新しい driver が持つ事を書く。S4-5a の case の code は変えない。
@@ -144,10 +145,11 @@
 | `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs`（1565） | (a) 待つ口を `CreateSceneFactory` の前に作り、protected な property で渡す。(b) 遊べる Player の初回 Scene の後に、単位の session なら先読みを始める | 所有と寿命は今のまま。公開面は protected な property 1 つ | +15〜25。警報は既に出ている。非分割妥当: 起動の分割は `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` が持ち、この slice は呼び出しを 2 つ足すだけ |
 | `unity/Assets/SampleGame/DependOnAll/AppInitializer.cs`（475） | 待つ口を `GameSceneFactory` に渡す | host | +3〜5 |
 | `unity/Assets/SampleGame/DependOnAll/GameSceneFactory.cs`（148） | 待つ口を `TitleScene` に渡す | host | +5〜8 |
-| `unity/Assets/SampleGame/OutGame/Title/TitleScene.cs`（109） | 「スタート」で、待つ口を上限つきで待ってから遷移を出す。待つ間と揃わなかった時の表示と log。Title の寿命の取消 | Scene（Title）の寿命。待ちの token は Title の取消と上限の合成 | +45〜65 |
+| `unity/Assets/SampleGame/OutGame/Title/TitleScene.cs`（109） | 「スタート」で、待つ口を上限つきで待ってから遷移を出す。待つ間と揃わなかった時の表示と log。Title の寿命の取消 | Scene（Title）の寿命。通常 unload と論理破棄の両方で待ちを取り消す。待ちの token は Title の取消と上限の合成 | +45〜65 |
 | `unity/Assets/SampleGame/OutGame/Title/TitleViewModel.cs`（29）・`TitleView.cs`（124） | subtitle に状態の 1 行を出す口 | 表示 | +10〜20 |
 | `unity/Assets/OneStarMaker/Tests/Editor/Build/Units/ContentReadinessTests.cs`（新規） | AC1〜AC8 の case（`UnitDemandHarness`・`ScriptedUnitOrigin`・上書きの起動の足場の上） | test | 300〜400 |
-| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.cs`（308） | `[Explicit]` の Player の case を 3 つ足す（AC10・AC11 の `LaunchPlayableUnitsPrefetchHuman`、AC12 の `LaunchPlayableUnitsStallRecoverHuman`、AC13 の `LaunchPlayableUnitsCloseDuringPrefetch`）。AC12 と AC13 の準備は S4-5a の対象の選び方を使い、AC12 の起動の case が server の規則を 2 回書き替える。case は server の記録の path を driver から受け取って読む | test | +170〜220。500 行を超えるので、Player の単位の準備と観測を別の file に分ける（分け方は実装が決め、既存の case の動きを変えない） |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.cs`（308） | `[Explicit]` の Player の case を 3 つ足す（AC10・AC11 の `LaunchPlayableUnitsPrefetchHuman`、AC12 の `LaunchPlayableUnitsStallRecoverHuman`、AC13 の `LaunchPlayableUnitsCloseDuringPrefetch`）。AC12 と AC13 の準備は S4-5a の対象の選び方を使い、AC12 の起動の case が server の規則を 2 回書き替える。case は server の記録の path を driver から受け取って読む | test | +170〜220。この範囲の上限で 500 行を超えるため、S4-5b の観測を下の別 file に置く |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.Readiness.cs`（新規 partial と `.meta`） | S4-5b の 3 case の起動後の観測、規則の切り替え、期限と raw record の保存。準備は既存 fixture と共用 | Editor test。case ごとの Player と loopback server の原記録を読む。実行・終了管理は既存の `PlayerProcessRun` | 上の 170〜220 行の内訳 |
 | `tools/s45b-player-readiness.ps1`（新規） | 判定の process の列。S4-5a の driver と同じ基盤の scenario で、合否は判定しない。`-Only` を持ち、単位用の Player の写しを独立の case にする（S4-5a の実装レビューの非阻害の指摘を入れる） | 検証の driver。基盤と server は変えない | 240〜300 |
 | `tools/s45a-player-units.ps1`（204） | 冒頭の説明に、単位の case の読みが S4-5a の時点の物である事を書く。動きは変えない | 検証の driver | +2〜3 |
 
@@ -156,7 +158,7 @@ docs（13 章、04 章、実測の事実、親 program）は Phase D の harvest
 ## 4. 実装計画
 
 - 変更対象: §3 の表の file。
-- 順序: (1) AC1〜AC8 の test を先に書く（待つ口が無いので compile しない事を確かめてから、口を足す）。(2) 分類を選ぶ口、例外の値、`ContentReadiness`。(3) initializer の 2 つの呼び出し。(4) SampleGame の Title の流れ。(5) Player の case と driver。(6) XML doc と code の comment（先読みを始める所の記述、`Canceled` の意味）。
+- 順序: (1) AC1〜AC8 の EditMode テストを書く。(2) 分類を選ぶ口、例外の値、`ContentReadiness`。(3) initializer の 2 つの呼び出し。(4) SampleGame の Title の流れ。(5) Player の case と driver。(6) XML doc と code の comment。Phase B の Unity 確認は Editor のコンパイルまで。EditMode テスト実行、Player build、publish、起動は判定 C が行う。
 - Phase B から Phase A へ差し戻す条件:
   - 既に cache に在る単位の要求が取得元へ行く（AC2・AC11 が成り立たない）。「揃った後は取得元へ行かない」が崩れるので、口の意味を決め直す。
   - 待つ口を足すのに、供給か `Distribution/` か `SceneSystem/` の動きを変える必要がある。
@@ -179,7 +181,7 @@ docs（13 章、04 章、実測の事実、親 program）は Phase D の harvest
 | AC4 | `…ContentReadinessTests.Cancel_StopsOnlyTheWait_AndTheNextCallContinues` |
 | AC5 | `…ContentReadinessTests.EnsureAll_FetchesAfterThePrefetchHalted` |
 | AC6 | `…ContentReadinessTests.EnsureAll_WaitsBehindARunningPrefetch` |
-| AC7 | `…ContentReadinessTests.StoppedSupply_IsFailedStopped_NotCanceled` |
+| AC7 | `…ContentReadinessTests.StoppedSupply_IsFailedStopped_NotCanceled`（未登録あり・全登録済みの 2 例）、`…ContentReadinessTests.StopWhileWaiting_ReturnsStopped_UnlessCallerCanceledFirst`（停止・呼び手取消のそれぞれが先着する 2 例） |
 | AC8 | `…ContentReadinessTests.EnsureAll_AddsTheRestAfterTheOverlay` |
 | AC9・AC15 | 機械検査（下） |
 | AC10〜AC14 | 実機の case の原記録と判定 C の照合 |
@@ -203,9 +205,9 @@ docs（13 章、04 章、実測の事実、親 program）は Phase D の harvest
 - 操作・実行時・目視条件の検証経路（driver `tools/s45b-player-readiness.ps1`、新しい RunId）:
   1. `BuildPlayable`（S4-5a と同じ）。別の case で、`content` を空にした単位用の Player の写しを作る。
   2. 単位の publish（`SampleGameUnitReleaseBatch`、`-osmPurpose spring-full`、run 固有の取得元の root）。結果 file の revision と索引の digest を取得元の head と索引の実 bytes に照らす。
-  3. AC10・AC11: 新しい cache root に `AcquireBootstrap`。模擬の server を規則なしで loopback に起動し、ready を確かめてから `LaunchPlayableUnitsPrefetchHuman`。test は初回 Scene の行の後、bootstrap の外の全ての単位の先読みの成功の行を待ち（300 秒）、cache の一覧を `prefetched.json` に残す。実行担当は `prefetched.json` を見てから、Title の画面を保存し、空の `click` を置いた直後に「スタート」を 1 回 click する。`observed.json`（`Player ready`）の後、InGame の画面を保存し、全ての `supply start` の終わりを確かめて空の `close` を置く。
-  4. AC12: 新しい cache root に `AcquireBootstrap`（止める対象を選んで準備の record に書く）。driver が server の規則を「対象の file を head の前で止める」にして起動し、ready を確かめてから `LaunchPlayableUnitsStallRecoverHuman`。test は対象の単位の先読みの失敗の行を待ち（120 秒）、`program.json` を「対象の file を 1 byte の後で止める」に置き換えて `prefetch-failed.json` を残す。実行担当はそれを見てから、空の `click` を置いた直後に「スタート」を click する。test は game の log の `Start blocked` の行を待ち（click から 90 秒）、server の記録に (2) の `client-closed` の行が出てから `program.json` の規則を空に置き換えて `blocked.json` を残す。実行担当はそれを見てから Title の画面を保存し、空の `click2` を置いた直後に「スタート」をもう 1 回 click する。`observed.json`（`Player ready`）の後、空の `close` を置く。
-  5. AC13: 新しい cache root に `AcquireBootstrap`。driver が server の規則を「対象の file を 1 byte の後で止める」にして起動し、`LaunchPlayableUnitsCloseDuringPrefetch`。test は server の記録の `stall-start` の行を待ち（初回 Scene の行から 60 秒）、閉窓を要求して終了を待つ（120 秒）。操作は無い。
+  3. AC10・AC11: 新しい cache root に `AcquireBootstrap`。模擬の server を規則なしで loopback に起動し、ready を確かめてから `LaunchPlayableUnitsPrefetchHuman`。test は初回 Scene の行の後、bootstrap の外の全ての単位について先読み成功の行と server の対応する GET の完了記録を待ち（初回 Scene から 300 秒）、cache の一覧を `prefetched.json` に残す。実行担当は `prefetched.json` を見てから、Title の画面を保存し、空の `click` を置いた直後に「スタート」を 1 回 click する。`observed.json`（`Player ready`）の後、InGame の画面を保存し、全ての `supply start` の終わりを確かめて空の `close` を置く。
+  4. AC12: 新しい cache root に `AcquireBootstrap`（止める対象を選んで準備の record に書く）。driver が server の規則を「対象の file を head の前で止める」にして起動し、ready を確かめてから `LaunchPlayableUnitsStallRecoverHuman`。test は対象の単位の先読みの失敗の行と、head の前の停止に対応する `client-closed` を待ち（120 秒）、`program.json` を「対象の file を 1 byte の後で止める」に置き換えて `prefetch-failed.json` を残す。実行担当はそれを見てから、空の `click` を置いた直後に「スタート」を click する。test は game の log の `Start blocked` の行を待ち（click から 90 秒）、同じ batch の失敗の終端と報告および (2) の `client-closed` が揃うまで待つ（click から最大 120 秒）。揃ってから `program.json` の規則を空に置き換えて `blocked.json` を残す。実行担当はそれを見てから Title の画面を保存し、空の `click2` を置いた直後に「スタート」をもう 1 回 click する。規則の置き換えは準備側で時刻とその版を保存する。server の止まりと切断は `remote`・`path` で対応を付け、別の request を流用しない。`observed.json`（`Player ready`）の後、空の `close` を置く。
+  5. AC13: 新しい cache root に `AcquireBootstrap`。driver が server の規則を「対象の file を 1 byte の後で止める」にして起動し、`LaunchPlayableUnitsCloseDuringPrefetch`。test は server の記録の `stall-start` の行を待ち（初回 Scene の行から 60 秒）、閉窓を要求して終了を待つ（120 秒）。`EnvironmentFor` では、この操作なしの case も HTTP 専用にする。閉窓要求の UTC と server の同じ接続の原記録を保存する。操作は無い。
   6. AC14: `LaunchPlayable`、`BuildSmoke`、`LaunchSmoke`（S4-5a と同じ）。
   - 担当: 判定 C の実行担当（Unity と Player の build・起動と desktop の操作ができる Windows の環境）。保存する証拠は case ごとの起動の引数、渡した key、索引と manifest、cache の一覧（起動の前、`prefetched`、終了の後）、click と閉窓の UTC、期限と実測の時刻、未抽出の Player の log と game の log、server の規則の各版と `requests.jsonl`、保存した画面。
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点: 次は source から読んだだけで、Player では未確認。全て Unity の build を要するので、初回確認は判定 C の実行担当が行う。
@@ -215,13 +217,13 @@ docs（13 章、04 章、実測の事実、親 program）は Phase D の harvest
   - game の log（ZLogger）が行を file に出す遅れ。AC12 の 90 秒はこの遅れを含む。S4-5a の `Player ready` の待ちは同じ読み方で通っている。
   - desktop の操作で「スタート」を click する経路。S4-5a の AC6 の最初の run は操作画面を取得できず click の期限に達した。実行担当は判定の run の前に、単位の key の無い Player で click の経路を 1 回確かめる（合否には使わない）。
 - 人間の判断が必要な条件と合意した担当・証拠の受け入れ方: なし（保存した画面は観察の記録で、合否は log と記録で決める）
-- 高コスト証拠: Player の build 2 回（playable と smoke）と単位の publish 1 回、人の操作のある起動 2 回（click は合計 3 回）、操作の無い起動 3 回。期待値は実装から独立に導く: 先読みの対象は索引の単位から bootstrap の閉包を引いた集合、cache の一覧は test が directory と manifest の bytes から採り、取得元への request は server の `requests.jsonl` が持つ。AC12 の 3 つの規則の版と書き替えの時刻は test が record に残す。
-- 判定 C の照合 script の方式: 判定 C の offline 実行。入力は case ごとの Player の log、game の log、record、cache の一覧、server の記録で、AC10〜AC14 の行の有無・順序・値・時刻を照合する。合成 fixture の場合と期待は次のとおりで、file は凍結の直前の照合の試行で主担当が作る。script と fixture は git に入れず、判定の evidence bundle に置く。
+- 高コスト証拠: Player の build 2 回（playable と smoke）と単位の publish 1 回、desktop 操作のある起動 2 回（click は合計 3 回）、操作の無い起動 3 回。期待する単位・manifest は索引と bootstrap の閉包から導く。installed の比較は identity と manifest bytes の SHA-256 の組で行う。server の `requests.jsonl` は `utc`・`path`・`remote`・`status`・`bytesSent`・`rule`・`event` を持つ。AC12 は 3 版の規則と書き替え UTC を保存する。Player の log 内は行順、game の log と server の記録は UTC、Player の log と操作境界の照合は case が各目印を観測した UTC とログ上の位置を使う。期限や証拠の欠けは不合格。
+- 判定 C の照合 script の方式: 判定 C の offline 実行。入力は case ごとの Player の log、game の log、record、cache の一覧、server の記録。AC10〜AC14 の条件ごとに、観測の有無・順序・値・時刻を照合する。AC10〜AC14 ごとに全記録が揃う正例を 1 件置き、下記の各負例では対応する正例の記録だけを 1 箇所変える。試行が生成する script と record は破棄し、判定 C は凍結版から作り直す。
   - AC10: 合格の組（合格）、先読みの成功の行が 1 単位ぶん無い（不合格）、先読みの行の `registerCalls` が 1（不合格）、click の前に `kind=Request` の行が在る（不合格）、`prefetched` の一覧に単位が欠ける（不合格）、manifest の SHA-256 が索引と違う（不合格）、単位の GET が server の記録に無い（不合格）、300 秒の期限切れ（不合格）。
   - AC11: 合格の組（合格）、click の後に server の request の行が在る（不合格）、要求の行の `deliveredBytes` が 0 でない（不合格）、要求の行が単位を 1 つ覆わない（不合格）、`registerCalls=0` の成功の行（不合格）、`Player ready` が無い（不合格）、game の log に Error の行（不合格）、`Start blocked` の行（不合格）、終わりの行の無い `supply start`（不合格）、終了の後の cache が click の前と違う（不合格）。
-  - AC12: 合格の組（合格）、先読みの失敗の行が無い（不合格）、先読みの失敗の後に `kind=Prefetch` の終わりの行が増える（不合格）、対象より後ろの単位の GET が 1 回目の click の前に在る（不合格）、`Start blocked` の行が無い（不合格）、blocked の `kind` が `Other`（不合格）、blocked の `status` が `Canceled`（不合格）、要求の失敗の組の `registerCalls` が 1（不合格）、1 回目の click と blocked の間に `Home → InGame 失敗` の行（不合格）、同じ間に `Player ready`（不合格）、blocked まで 90 秒を超える（不合格）、`status` 0 の `stall-start` が無い（不合格）、`status` 200・`bytesSent` 1 の `stall-start` が無い（不合格）、どちらかの `client-closed` が無い（不合格）、2 つ目の `Start requested.` が無い（不合格）、2 回目の後に `Player ready` が無い（不合格）、終了の後の cache に単位が欠ける（不合格）。
-  - AC13: 合格の組（合格）、終了コードが 0 でない（不合格）、120 秒の期限切れ（不合格）、`Application quitting` の行が無い（不合格）、その行の後に Error の行（不合格）、閉窓の要求が `stall-start` より前（不合格）、終了の後の cache に対象の単位が在る（不合格）、bootstrap の単位が欠ける（不合格）。
-  - AC14: S4-5a の AC10 の合成例に、game の log の `Start blocked` の行（不合格）を足した物。
+  - AC12: 合格の組（合格）、先読みの失敗の行が無い（不合格）、先読みの失敗の後に `kind=Prefetch` の終わりの行が増える（不合格）、対象より後ろの単位の GET が 1 回目の click の前に在る（不合格）、`Start blocked` の行が無い（不合格）、blocked の `kind` が `Other`（不合格）、blocked の `status` が `Canceled`（不合格）、要求の失敗の組の `registerCalls` が 1（不合格）、1 回目の click と blocked の間に `Home → InGame 失敗` の行（不合格）、同じ間に `Player ready`（不合格）、blocked まで 90 秒を超える（不合格）、`status` 0 の `stall-start` が無い（不合格）、`status` 200・`bytesSent` 1 の `stall-start` が無い（不合格）、どちらかの `client-closed` が無い、または別接続の `client-closed` が在るだけ（それぞれ不合格）、2 つ目の `Start requested.` が無い（不合格）、2 回目の後に `Player ready` が無い（不合格）、2 回目の click より前の正常 GET が在るだけ（不合格）、終了の後の cache に単位が欠ける（不合格）。
+  - AC13: 合格の組（合格）、終了コードが 0 でない（不合格）、120 秒の期限切れ（不合格）、`Application quitting` の行が無い（不合格）、その行の後に Error の行（不合格）、閉窓の要求が `stall-start` より前（不合格）、同じ接続の `client-closed` が閉窓より先（不合格）、強制終了で exit 0（不合格）、`closeMessageSent=false`（不合格）、終了の後の cache に対象の単位が在る（不合格）、bootstrap の単位が欠ける（不合格）。
+  - AC14: 合格の組（合格）、playable の初回 Scene の identity が baked と異なる、playable の 60 秒の生存が欠ける、playable が smoke receipt を出す、smoke receipt の成功段階が欠ける、片方に `[ContentUnits]`、片方に `[AppInit] Content resolution:`、game の log に `Start blocked`、片方が強制終了で exit 0（それぞれ不合格）。
 - 機械検査: AC9 は `ContentReadiness.cs` に対する `SceneSystem` の検索が 0 件。AC15 は S4-5a と同じ手順。`pwsh tools/docs-audit.ps1`。
 - A0/A1 主担当・モデル・ベンダー: Claude（Anthropic）。モデルの版は記録しない
 - 独立レビュー・証拠の監査の担当・モデル・ベンダー: A2 は下の §5.1。C' は未定（Phase A に関与していない担当を予約する）
@@ -266,3 +268,43 @@ A2 は 2026-12-24 に、主担当と同じ系列（Claude、Anthropic）の別 s
 | 段の順の出所は `SceneTransition.cs` の comment ではなく `SceneTransitions.cs` | 採用 | §1 の現況 |
 
 A2 の誰も確かめられなかった事（凍結の判断の材料）: IL2CPP の実行時の全て（期限、接続の解放、worker と Title の並走、終了）、`spring-full` 以外の content、git の外の照合 script。上書きの後の追加が拒まれない事は、起動の組の導出の code と 13 章の記述から読んだだけで、この slice の AC8 は合成の fixture で確かめる（SampleGame の実の上書きでは確かめない）。
+
+#### revision 2 の外部計画レビュー第 1 巡と採否
+
+Codex（OpenAI）が Draft PR #343 の `9955e6ad4b67231c866372b4538dc42c45810a66` と base `65c834b3` の source を照合した。統合時点の `develop` は同じ base だった。PR 上に先行する外部所見は無かった。
+
+| 所見 | 採否 | 確認した経路と反映箇所 |
+|---|---|---|
+| 全登録済みだと待つ loop が空になり、停止済みでも Ready を返しうる | 採用 | `ContentUnitSupply.EnsureRegisteredAsync` の登録済み即時経路は停止を確認する lock より前。`ContentDirectorySession.BeginStop` は受付を閉じる。main thread 呼び出し、停止と取消の扱い、呼び出し前と待機後の確認を §2 に固定し、AC7 に全登録済み経路と待機中の停止を足した |
+| `GameSceneFactory` と `TitleScene` の既存呼び出しが新引数で壊れうる | 採用 | `GameSceneLoggingTests`、`OutGameBackgroundControllerTests`、VFX のテストから直接生成される。既存呼び出しの意味を保ち、実起動からの注入を明記した。asmdef は現行参照を使う |
+| Phase B の compile 失敗の確認と EditMode 実行の境界が曖昧。観測用の分割先も AC15 の許可集合に無い | 採用 | §3 に partial の path と責務を足し、§4 を Editor のコンパイル確認と判定 C の実行に合わせた |
+| AC12 の切断・回復が別の接続や前段の応答で成立しうる。AC13 は close の前に切断済みでも成立しうる | 採用 | 既存 server の `remote`・`path` と UTC、目印の観測位置で対応を固定。AC12 の回復 GET は再押下後とし、AC13 の閉窓時は接続が止まりの最中である事を照合する |
+| AC14 が harvest 済みの AC10 と試行例の記述に依存し、単独で合否を読めない | 採用 | PR #305 の HANDOFF の判定を読み直し、playable と smoke の条件を AC14、合成例を §5 に転記した |
+
+**独立した修正差分の確認。** Codex（OpenAI）の別 session が base `65c834b3` と HANDOFF 固定 copy（SHA-256 `1ff21a68e79ab6596fe9f57fb902150c3cd7fb10906f4e5ebd8f6b528bfbe302`）を読み、停止条件、公開面と依存、Title の寿命、実機の観測経路を再確認した。第 1 巡の所見・採否は渡していない。
+
+| 所見 | 採否 | 確認した経路と反映箇所 |
+|---|---|---|
+| Title の待機が同期終了と通常退場の途中に表示・log を更新しうる | 採用 | `ReleaseAll` は SceneDirector の論理破棄から `SceneBase.Dispose` へ進む。通常退場では `IsClosing` の設定と PreUnload の間に ViewOut の await がある。§2・§3 に PreUnload と Dispose の両方での取消、継続の全結果に対する `Self.IsAvailable` の確認を追加 |
+| 閉窓 UTC だけでは閉窓メッセージを送れた事を証明できない | 採用 | `PlayerProcessRun.RequestClose` は送信結果と時刻を別に保存する。AC13 に `closeMessageSent=true` の照合を追加 |
+| 操作なしの終了 case が既存の Human suffix の条件から外れる | 採用 | §5 に AC13 の HTTP 専用環境を明示。directory の既存 fallback をこの case に渡さない |
+
+停止と呼び手取消の先着判定、依存と既存コンストラクタ、規則切り替えと接続の記録について、再確認で他の阻害は見つからなかった。統合担当は上の修正差分を既存の `SceneLifetime.IsAvailable`、閉窓記録、fixture の分岐と照合した。変更は停止時の副作用を防ぎ、既定の実機条件に対応した観測を指定するものなので、同じ観点の再レビューは追加しない。
+
+**改稿済みの目的欄の再レビュー。** Codex（OpenAI）の未関与 session に目的と利用者の原文だけを渡した（原文の SHA-256 `c2d7db54211ab61548766c5d069f5b0e6352f9b2aeb71a21c9d78dfbea2c356a`）。自動先読み、登録完了後のローカル要求、Title を維持した失敗・取消と再試行、門を呼ばない遷移の維持が必要との所見は §1・§2 の現案と一致した。単位の手選択、待ち上限の入力、専用の取消・再試行 UI、全遷移での門の強制は範囲外とする。目的と利用者の欄は revision 1 の原文を維持する。
+
+#### 判定 C の照合の試行
+
+統合を担当していない Codex（OpenAI）の別 session が、固定した HANDOFF copy（SHA-256 `59ed6c388d7a594ba12c0e4d5c76315472ad4976e555f2c9dcc198d7f6c1b282`）から、AC10〜AC14 の判定規則と証拠の読み方だけを抜き出して受け取った。試行の事前期待、所見、採否を渡していない。条件の記述が合否を示唆する場合はあるが、試行の case 別の正解は入力に含めていない。同じ系列の別 session のため独立性に制約がある。
+
+固定した各合成例の期待と実出力を統合担当が照合し、**一致 56 件、不一致 1 件、未実施 0 件**。内訳は AC10 が 8 件、AC11 が 10 件、AC12 が 19 件、AC13 が 11 件、AC14 が 9 件。試行では各 AC の標準例 5 件を合格、変異 52 件を不合格と出力した。AC14 の標準例だけは、閉窓要求より前に 60 秒生存するという既存 case の条件で統合担当が原記録を読むと不合格だった。通信・ファイル・資格情報へのアクセスを使わず、隔離した実行環境に渡した合成記録だけを 1 回照合した。この結果は固定 copy の計画条件の試行であり、実機の成否は判定 C が確かめる。試行の script と生成 record は保存対象から外した。
+
+| 読み分けと採否 | 反映と期待の整合 |
+|---|---|
+| AC10 の GET は bootstrap 外だけ。300 秒の終点は最後の成功終端の観測 | 採用。bootstrap は事前取得するため HTTP GET の期待に足さない。cache と GET の記録も click 前に揃える。標準例の合格と 301 秒の負例は現案でも同じ |
+| AC11 は click 境界の非制御 request、同番号で開始後の供給終端、click 以降の game の行を読む | 同時刻の request は操作側に含める。早い終端を開始済みの組へ流用しない。時刻境界の変更は試行の記録に等時刻の行が無いため結果を変えない |
+| AC12 の接続は同じ remote/path。現行 server の content request の記録に method 欄は無い。試行は中央の単位を使った | 接続と境界の読みは採用。実機の対象 file は `SelectFault` の選択と、body が 1 byte より長い条件を明記した。90 秒の失敗例と 2 回目の click より前の GET は現案でも不合格。その他の実機の待機期限は §5 の手順と case record から確認する |
+| AC13 の「直後」は stall を観測した次の操作。同じ接続の終端が先なら不合格 | 採用。独立の stall-to-close 期限は設けず、初回 Scene 後 60 秒と閉窓後 120 秒を用いる。installed は bootstrap と対象より前の単位の和集合とし、試行の組の期待は変わらない |
+| AC14 は閉窓要求前に生存確認を終える。receipt は既存の完了段階の列と完全一致 | 試行の「exit まで」を不採用。標準例は Scene から閉窓まで 58 秒、exit まで 61 秒だったため不一致。修正後の正例は閉窓要求前までが 60 秒以上で、59 秒の負例は引き続き不合格。receipt の enum 名を実際の `completedStages` の値に直した。追加段階の有無が異なる入力は試行していない |
+
+修正後の読みは既存の `LaunchPlayable`、`ToReceiptStage`、server record と照合した。上の件数は試行した版の結果である。変更は実機の記録と既定の合格条件の対応を明示するため、A2 で確認した機能・所有者・依存の再レビューは要しない。
