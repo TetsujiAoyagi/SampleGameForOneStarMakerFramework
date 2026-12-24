@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（検証の層 program の R1 から独立して着手する調査スライス）
-- status: `A`（revision 2、A3 凍結済み）
+- status: Phase B 相当の調査結果を記録済み（revision 2、A3 凍結済み、原記録取得不可、原記録との照合待ち）
 - branch: `codex/unity-test-timing-study`
 - implementation base commit: `b5633d9a829b15ed7bd2b06fc02905df68cc620e`（#347 の分岐点と A2 の固定 base）
 - 現況の確認基準: `develop` の `4924457f7c8b6cf429430d6abbddf5f022aa6326`（#346 マージ）。#346 の観測対象は実装 head `99ed1556`
@@ -14,8 +14,8 @@
 - created: 2026-12-24
 - expires: 2027-02-28 または後続スライスへの引き渡し
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の R1 の判断材料。恒久的な計測手順が採用された場合の掲載先は [Harness README](../../tools/Harness/README.md)
-- Phase A 固定入力: この HANDOFF を含む A3 凍結 commit。SHA は PR 状態ブロックと起動指示で渡す。Phase B 相当の調査結果と新規 evidence は未生成。
-- 引継ぎ票: 次の担当は Phase B 相当の調査実行担当。§0〜§5 を読み、§4 の既存取得案内を利用できる環境で、保存済みの原記録を照合して §2 の項目別結果を返す。Unity の追加起動は 0 回。別 PC などで必須証拠を取得できなければ、§2 に沿って取得不可または不足と記録する。調査後に原記録と結果を照合する担当へ渡す。必要な権限は既存証拠への読み取りアクセス。
+- Phase A 固定入力: A3 凍結 commit `8d3cc3a096eab0c3d808424e880cbb7680b03a7a` の HANDOFF。§1〜§5 の凍結条件で実行した結果を §6 に記録した。
+- 引継ぎ票: 次は #346 の原記録と §6 を照合する別 session の担当。§0〜§6 を読み、§4 にある task `unity-fake-null` の既存ローカル取得案内を使える環境で、出所と区間を照合する。調査の記録 commit は起動指示で渡す。原記録の引渡しは未完了。Unity の追加起動は 0 回。実装差分のない調査記録のため implementation head は未固定。
 
 ## 1. 目的と対象外
 
@@ -132,3 +132,42 @@ A3 後の例外承認と決定記録は現時点でなし。owner の判断は�
 - 統合は OpenAI Codex（GPT-6）。レビュー間の所見は共有していない。同系列の共通の盲点があり得る。revision 1 を外部計画レビューへ提出した。
 - 外部計画レビュー第 1 巡（対象 `01e45732d32abbaf2bd8dd7ad2370c3f6609d267`）の [所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#issuecomment-8036776901)、[補足](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#pullrequestreview-6497808499)、[別担当の所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#issuecomment-8048663978) を採用。#346 の完了・証拠取得の範囲を更新し、比較不能な今回の pilot は起動 0 回、AC4 未判定とした。§2 と §4 に結果別の判定、先行する offline 照合、計時境界、warm 遷移、5 分超過と復元、試作同一性を反映した。目的・利用者は同一。今スライスの変更は既存記録の調査への範囲縮小であり、A2 の再レビューは省く。後続が起動や正式証拠の要件を採用する場合は、後続 A2 で観測経路と停止条件を審査する。
 - [外部計画レビュー第 2 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#issuecomment-8048850343)（対象 `7297fd25482e3a4479ad249845f1c5d0fa77b3b9`）。前巡の指摘は解消、新規阻害なし。非阻害 2 件を採用し、§2 で AC1 と手順 4(a)(b) を独立した答えにし、§4 で時刻境界の上下界と見送り条件を調査前に固定した。目的・利用者、既存証拠への限定、追加起動 0 回、AC4 未判定は当該レビューの範囲どおり。A2 の再レビューは、計時の読みと報告形式だけの明文化のため省く。
+
+## 6. Phase B 相当の調査結果
+
+担当は OpenAI Codex（GPT-6）。Unity の追加起動 0 回。経路評価は **CONDITIONAL ACCEPT**、AC4 は未判定。#346 の対照は描画あり、compile-only の候補は `-nographics`。通常版相当の warm 対照は未確保。pilot と全回帰は未実施。
+
+### 開始条件と取得範囲
+
+- 専用 clean worktree のブランチは `codex/unity-test-timing-study`。依頼 SHA、HEAD、リモートのブランチと PR head、Draft PR #347 の状態ブロックにある引き継ぎ SHA と Phase A の凍結 SHA が一致した。PR は open、base は `develop`。implementation base `b5633d9a829b15ed7bd2b06fc02905df68cc620e` と head の未固定、§0 の owner による A3 凍結記録、revision 2、次担当も照合した。A3 commit の親は第 2 巡のレビュー対象 `7297fd25482e3a4479ad249845f1c5d0fa77b3b9`。
+- #346 の Phase D は判定 C の原証拠をローカル固定し、当時の受領側が期待 hash と閲覧を確認したと記録している。実装 head `99ed1556903ce880735633b5b470428b5bf80f5c` のソースと [固定 driver](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/99ed1556903ce880735633b5b470428b5bf80f5c/tools/UnityNullAnalyzer/verify-unity.ps1) で、同じ checkout を使う `normal`、`positive`、`fixed`、後半の patch 指定、描画ありの VFX filter を確認した。各 1 件 Passed、陽性 8 件・修正後 2 件、自然終了は [#346 の報告](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/346) に基づく。
+- この環境の既存ローカル引継ぎから該当の取得案内を確認できず、所定の `pwsh tools/workflow-task.ps1 status -Task unity-fake-null` は `store-not-migrated`（exit 1）。store root の移行済みの印と Workflow・Artifacts の領域が見えなかった。#346 が記録した completed（version 2）は当時の状態。現在の状態照会、終了済み task の再開、案内を用いた fetch は成立していない。独立した期待 package hash、package / manifest / 各 file の hash、実行時の DLL・patch の bytes、run ID・attempt・invocation の照合は未実施。
+
+### 1. AC1 の照合と時間内訳
+
+**不成立（原記録取得不可）。** 下表の合計は §1 の提示概数。各 case の `step.durationMs` との照合が残る。同じ run の `driver.jsonl` と `before.*` / `restore-before.*` / `after.*`、`runner-1.out.txt` の step マーカー、対応する `step.json`・`results.xml`・`unity.log`・`run-slot.json`、外部停止の有無を確認する実行記録が未取得。
+
+| case | runner 合計（提示値） | 初回 import / 初回 compile | warm 再コンパイル | テスト本体 | 終了待ち | 順番待ち | runner 後処理 | 未分類 |
+|---|---:|---|---|---|---|---|---|---|
+| 通常 | 約 671 秒 | 境界未取得 | 未観測 | 未分類 | 未分類 | 未分類 | 未分類 | 計時区間全体 |
+| 陽性 | 約 61 秒 | 未観測 | 境界未取得 | 未分類 | 未分類 | 未分類 | 未分類 | 計時区間全体 |
+| 修正後 | 約 52 秒 | 未観測 | 境界未取得 | 未分類 | 未分類 | 未分類 | 未分類 | 計時区間全体 |
+
+- 初回 import と各 compile は `unity.log` の開始・終了、テスト本体は XML の root 時刻と duration で確認する。終了待ちは XML の run 終了から `step.process.endedAt` までを、整数の `step.process.exitCode` と停止記録を確認してから計上する。XML 書込や domain reload の境界が独立して読める場合は内包関係も記録する。
+- 順番待ちは同一 invocation の `run-slot.json` の `waitedSeconds`。runner 後処理は独立した境界が必要。runner 合計は順番待ちを含み、`driver.jsonl` の case 全体には Bee 採取と復元も含まれる。差分を後処理に帰属させる根拠は得られなかった。参考用の watcher 付き限定 run は未照合。監視集計までの差が読める場合も、§4 手順 3 に従って扱う。
+
+### 2. 陽性・修正後の短縮上限
+
+**上限不明。** 両 case の XML root duration、テスト固有の前後処理、共通処理と未分類残差の境界、順番待ちを外した warm 対照の時刻が未取得。時計の対応と分解能も確認できず、短縮上限の上側と warm 対照の下側を有限の値で比較できない。約 11.3 秒は提示 runner 概数からの参考値。
+
+原記録を得たら、丸め方向が不明な境界を分解能 1 単位ずつ両側に広げ、重複しない区間を計上する。削減対象が不明な残差は上限側に含め、共通の再コンパイル・終了・採取・復元・順番待ちは削減額から外す。短縮上限の上側が同じ費用境界の warm 対照の下側の 10% を下回る場合だけ「目安未満」とする。
+
+### 3. compiler action・応答ファイル・診断
+
+**観測不足。** 対象は陽性・修正後の `OneStarMaker.Runtime` と `SampleGame.Common`。固定 driver はテストの runner が戻った後、`Library/Bee/artifacts` 以下から assembly 名で一致する `.rsp` を再帰的に採取する。そこから確認できるのは採取方法まで。今回の action がその bytes を入力にしたか、当該 action がログの診断を出したかは、原記録を読めず照合できなかった。
+
+必要なのは、各 invocation の `unity.log` にある対象 assembly のコンパイルと診断、および同じ実行を示す Bee の compiler action 記録。照合には action の識別子と実行・完了結果、対象 assembly、実際に参照された応答ファイルの path と bytes / hash、当該 action の診断出力（物理 path・行・列・ID・severity）、同じ起動を特定する process または invocation の対応が要る。既存 bundle での Bee action 原記録のファイル名と有無は未確認。
+
+### 原記録との照合へ
+
+次担当は原証拠を利用できる環境で §4 の既存取得案内と終了済み task の利用条件を確認する。取得後は独立した期待 package hash と manifest を検証し、同じ run 内の 3 case を attempt・invocation・実装 SHA・patch・DLL・終了記録で結んでから、上の 3 項目を個別に照合する。案内および原証拠の受領確認は未完了。製品・Harness・工程文書の変更は 0 件。
