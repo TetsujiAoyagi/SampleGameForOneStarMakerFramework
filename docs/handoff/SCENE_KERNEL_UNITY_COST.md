@@ -3,11 +3,12 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。工程は `flow.md` の「スパイク・`research`」の行: 計画の凍結 → 実行 → 記録が生の証拠と合うかの確認 1 回 → owner。判定 C・C'・全回帰ゲートは対象外）
-- status: `A`（A3 統合案、revision 3。A2 と、外部の計画レビュー 2 巡目までを反映済み）
+- status: `B`（計画は A3 凍結版の revision 3。W0 は未着手）
 - branch: `claude/scene-kernel-unity-cost`（この文書と結果の記録だけ。PR の base は `develop`）。測る code は別の branch `claude/scene-kernel-unity-cost-probe` に置き、**マージしない**（D1）
 - implementation base commit: `a86baf99`（2026-12-24 の `origin/develop`。PR #339 のマージ）。code の事実はこの commit の値
 - implementation head commit: `未固定`（測る code の head は、実行の担当が W1 で書く。W3 に進んだ時は、直した版の commit の SHA を別に並べて書く）
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 承認者 owner（root）、2026-12-24、対象 revision 3（`8cb17ec8`）。根拠: 外部の計画レビュー 3 巡目が「凍結前に修正を求める追加指摘はない」とした後、主担当の会話で owner が、確認してから凍結するよう指示した。凍結の commit は §0・§6 の記録だけを変え、§1〜§4 は `8cb17ec8` のままである
+- 凍結と一緒に記録する owner の答え（2026-12-24）: program §9「owner に返す事」の 2 は「認める」。線を外れた時、規則と見る順を変えない評価の直し（§3）を 1 回だけ試してよい
 - risk: `normal`。理由: 製品へ code を入れない。誤りが残った時の害は「誤った数で次の段へ進むか、置き換えを止める」事なので、線と答えの写し（§2.3・§2.4）を run の前に固定し、記録の確認を 1 回置く
 - workflow task: `scene-kernel-unity-cost`（`start` 済み）
 - owner: root（依頼者）
@@ -19,11 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の残り（外部の計画レビューの指摘の解消の確認 → owner の凍結）
-  - 次の作業: 凍結の時に、owner の答え（program §9「owner に返す事」の 2）を上の凍結記録と program へ書く。凍結の後は §4 の W0 から
-  - 必要な権限: 凍結の後は D8
-  - 停止規則: 凍結の前に、測る code の run と Build を始めない。owner の指示なしにマージしない
-  - 引き渡さないもの: 測る branch の code を製品の実装として扱わない
+  - 次の Phase・役割: Phase B（実行の担当）。§4 の W0 から W3
+  - 次の作業: `a86baf99` から測る branch `claude/scene-kernel-unity-cost-probe` を別の worktree に切り、W0 → W1 → W2（`線の外` なら W3）を行う。code は測る branch だけに commit し、結果（§5・§0 の head と証拠の欄・この票）はこの文書の branch へ書く。終わったら W4 の担当（測っていない別の文脈）へ渡す
+  - 読む物: この文書の全体。Unity を動かす前に `.agents/skills/osm-unity-editor/SKILL.md` と `tools/Harness/README.md` の順番待ち・終了 stall の節
+  - 必要な権限: D8（この凍結で許可済み）。commit・push は上の 2 つの branch だけ
+  - 停止規則: §1〜§4 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。`規模の約束の破れ`・やり直しても `測れない`・W3 の後の `直せない` と `直しても線の外` は owner に返す。owner の指示なしにマージしない
+  - 引き渡さないもの: 測る branch の code を製品の実装として扱わない。起草の試し書きの所要の値を、結果に使わない（照合値だけが凍結した物である）
 
 ## 1. 目的と対象外
 
@@ -201,3 +203,5 @@ A2 は 2026-12-24、別々の文脈の 2 件（同じ系列の model。`独立�
 | 指摘 | 直した所 |
 |---|---|
 | L の始めに Ready でない個体が在っても、撤去が 1 回で終われば、行 1 にも行 2 にも当たらず `線の内` へ進める | D5 と行 2。計る直前の Ready の確認を、L だけでなく全部の場面に入れた。L にも照合値を固定した（.NET の試し書きで取った。§2.3 の全部の場面が、始めに全部 Ready である事も同じ試し書きで確かめた） |
+
+**外部の計画レビュー 3 巡目**（同じ PR、対象 `8cb17ec8`、2026-12-24）。5 件とも解消と確認され、新しい指摘は無かった。照合値の再計測と Unity の実行は、このレビューでは行っていない。
