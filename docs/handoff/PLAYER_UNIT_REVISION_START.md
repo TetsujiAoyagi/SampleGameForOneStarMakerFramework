@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（実装済み。次は発見 C と独立レビュー）
+- status: `C`（静的レビュー完了。判定 C は Evidence ストアの初期設定待ち）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
 - implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（凍結時の `develop` と一致）
-- implementation head commit: `この票を含む commit`
+- implementation head commit: `301b753caf18c35c60e7cc6d5ffa9a9713038da3`
 - A3 凍結記録: 2026-12-24、owner（root）が revision 5（`b36ca36c57e00a140d7480d4ac8ac88994cf5f50`）を承認。会話で「コメント確認して対応あればしてから凍結」と指示を受け、[再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#issuecomment-8017361909) で前回 3 件の解消と新規指摘なしを確認した。設計・受け入れ条件・検証方法は同版のまま凍結した。
 - risk: `high`（Player の起動の契約のうち、baked の protected な値の扱いを 1 つ変える。Player の process の中で、単位の取得・検証・cache の lock・worker thread が初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -14,10 +14,10 @@
 - expires: 2027-02-28（親 program と同じ）または置換 revision。Phase D の保存・引渡し確認後に harvest する。
 - harvest to: [Assets README](../../unity/Assets/README.md)（要求時解決を配線する起動の範囲）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6・§4.7（Player の単位の起動、配線の条件、protected な値の照合）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（Player でも loader の経路だけが取得する事）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Windows の Player で単位を起動・取得した実測の節）、親 program §8 の S4-5 の行・「移送した入力」の S4-5 の項・§9.1 の表の行（付録 A の分け方もここへ移す）
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
-- Phase B result snapshot の取得案内・状態: 未生成（実装と票は Git に収録。取得案内は本節）
+- Phase B result snapshot の取得案内・状態: 未保存（実装と検査要約は §6。固定レビュー入力の原本はローカル担当が保全）
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は発見 C と独立レビュー。発見 C は §0〜§8（§5.4・§5.5 を含む）、PR 状態と起動指示の SHA を照合し、固定差分をレビューする。権限はソースと Git の参照、発見 C の記録・票と既存 PR の更新。次の記録 commit で head 欄を今回の実装 SHA に置き換える。不一致や §4 の差し戻し条件で停止。独立レビューは進行役が別 session に盲検入力だけを渡し、PR・本書・所見を渡さない。Unity・実機操作・判定はこのレビューでは行わない。
+- C' blind bundle の取得案内・状態: 独立レビュー用原本を保全。Artifact Storage への保存・取得確認は未完了。証拠の監査用は未生成
+- 引継ぎ票: 次は判定 C の判断担当と実行担当。Workflow と Artifact Storage が利用できる環境で task 状態を照合し、固定レビュー入力と所見を保存して取得経路を確認する。担当を分け、§0〜§8（§5.4・§5.5 を含む）と固定 SHA を照合する。子の runner まで Unity 6000.6.9f1 を解決する経路を確認してから、§5 の限定 run、patch、実機の証拠を取る。権限は検証用 checkout、Unity テスト・build・publish、Player と loopback server、desktop 操作、規定の Evidence 保存・取得。入力不一致、証拠経路の不成立、§4 の差し戻し条件で停止する。証拠の監査には固定 blind 入力と生証拠を渡す。
 
 §1〜§5 は Phase A の凍結版。Phase B の結果は §6 に記す。
 凍結時の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -346,19 +346,20 @@ base では遊べる Player も単位起動を拒否し、単位用の照合と�
 - driver の構文と模擬入力で通常・M2 の呼び出し順、準備失敗・識別子不一致・接頭辞重複の停止を確認。製品の合否は未判定。
 - レビュー修正後は driver の構文、寿命の算出、AC11 の変更集合と定数 3 件を照合した。AC6・AC9 の模擬実行では、正常終了、ready 欠落、runner の例外の計 6 件で `stop` を確認した。contract-audit はエラー・警告 0、docs-audit はエラー 0、他文書の警告 6。
 - 動作確認は §5 により対象なし。Unity テスト、build、publish、Player 起動・実操作、M1〜M6 の実行、判定と証拠作成は未実施。
+- レビュー修正後の関連 offline 7 suite は 161 件成功、失敗 0。Scenario、ScenarioDriver、ScenarioUnity、UnityTestRunner、WatchUnityRun、UnityRunSlot と LAN server を実行した。
 - 後続の実行前に、検証用の短い checkout、Scenario から呼ぶ runner の Unity 既定探索先と実際の設置先、Workflow の task と証拠保存経路を確認する。B の環境では探索先が一致せず、store は `store-not-migrated`。環境設定の変更・移行はしていない。
 
 判定時は `tools/s45a-player-units.ps1` の冒頭を参照。新しい RunId ごとに `TestResults/s45a/<RunId>/` の record、case ごとの準備・前後一覧・両 log・server 記録、既存の s41 の記録を使う。AC6・9 は操作担当が started.json の PID と Title を確認し、click を置いて直ちに「スタート」を 1 回押す。実時刻と画像を別に保存し、observed.json と §5 の閉窓条件を確認して close を置く。M2 は別 run で `-XRoot` とその checkout 内の ignore 済み相対 path `-M2Patch` を指定する。
 
 ## 7. Phase C
 
-- 発見 C: 未実施
-- 判定 C: 未実施
+- 発見 C: 完了。Codex（GPT-6、OpenAI）の別セッションが固定 implementation head、凍結版と完全差分を確認した。阻害指摘 0 件。Publish 起動前の異常で設定の予約が残り得る運用上の所見は、既存の checkout 復旧手順で扱う。
+- 判定 C: 未実施。通常の Windows ユーザーセッションで Workflow status と Artifact Storage が `store-not-migrated` を返した。現行の [Artifacts の運用手順](../../tools/Artifacts/README.md#実行するprocessの条件store-rootと移行済みの印) では、新規 PC 用の初期設定経路は未提供。実機検証と正式な Evidence 保存・取得は初期設定済みの環境が必要。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: 完了（検証前の静的レビュー）。Codex（GPT-6、OpenAI）の新規セッションが、凍結入力・実装の完全差分・T0/T1 結果を持つ盲検原本をハッシュ照合して確認した。発見 C・外部レビューの所見や可変 HANDOFF・PR は入力から除外した。阻害指摘 0 件。両者の所見は記録後に突き合わせた。同系列のため共通の盲点があり得る。正式な Evidence 保存・取得確認は未完了。
 - 証拠の監査: 未実施
 
 ## 付録 A: S4-5 の入力のうち、Windows の Player で確かめられる物
