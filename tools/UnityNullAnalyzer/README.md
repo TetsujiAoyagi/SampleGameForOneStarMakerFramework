@@ -6,8 +6,8 @@ UnityEngine.Object とその派生型では、破棄済みのインスタンス�
 |---|---|
 | OSMFN001 | 条件付きメンバーアクセスと索引アクセス |
 | OSMFN002 | null 合体と null 合体代入の左辺 |
-| OSMFN003 | 直接の null パターンとその否定 |
-| OSMFN004 | 片側が null 定数である `System.Object.ReferenceEquals` |
+| OSMFN003 | 直接の null パターンとその否定。パターンや null リテラルを囲む括弧を含む |
+| OSMFN004 | 片側が null 定数である `System.Object.ReferenceEquals`。呼び出し先を囲む括弧を含む |
 
 生存判定には `x == null` または `x != null` を使います。呼び出しなど副作用のある式は一時変数に保存して、元の式を一度だけ評価します。参照が渡された事実を破棄後も記憶するなど、CLR の同一性を使う必要がある箇所では、意図を記述してその式の診断だけを disable / restore で囲みます。
 
@@ -39,4 +39,6 @@ git lfs ls-files --include=unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll
 
 ## Unity での確認
 
-登録済み checkout の DryRun と、新規 checkout での実行を別々に行います。各 case の Harness 出力に Unity ログと XML が残ります。アナライザー DLL の hash と、採取できた両 assembly の Bee 応答ファイルもケース出力に保存します。警告位置と実ロードの照合は判定担当が行います。
+`tools/UnityNullAnalyzer/verify-unity.ps1` は同じ SHA の登録済み checkout で `-DryRun`、別の新規 checkout で本番を実行します。初回コンパイルは既存 Library のない checkout で行います。各 case の Harness 出力には Unity ログ、XML、runner の step が残ります。
+
+`OneStarMaker.Runtime` と `SampleGame.Common` の Bee 応答ファイルでは、DLL のパスが `-analyzer:` に指定されていることと、通常の assembly 参照に含まれないことを確認します。実ロードは両 assembly の陽性警告と、修正後に残した再コンパイル確認用の警告で確認します。配布 DLL の SHA-256 は Git LFS OID および offline の再ビルドと照合します。
