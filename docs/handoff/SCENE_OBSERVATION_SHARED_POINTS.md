@@ -7,7 +7,7 @@
 - branch: `claude/scene-observation-shared-points`
 - implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（`develop`、PR #305 のマージ）
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: `未凍結`（revision 2、外部計画レビュー反映）
 - risk: `normal`（公開面に足すのは、観測の名前の enum の値 1 つと、payload の組立の method 1 つ。wire の欄・golden・asmdef・公開 API の署名は変えない。今の Director が出す行は変えない）
 - owner: root（依頼者）
 - created: 2026-12-24
@@ -15,8 +15,8 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[12 章](../../unity/Assets/Docs/Architecture/12-telemetry.md)（Verbose の名前の一覧）、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の「次の作業」の 6
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の残り（外部の計画レビュー、owner の凍結判断）。凍結の後は Phase B の実装担当。
-  - 次の作業: owner が本書を凍結するかを決める。凍結の後は §4 の順に実装する。
+  - 次の Phase・役割: owner の凍結と着手時期の判断。
+  - 次の作業: owner が revision 2 の凍結を判断する。実装の着手は §2 の中間判定を踏まえて判断する。
   - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
   - 必要な権限: Phase B は Unity の EditMode の run まで（Editor の在る PC）。判定 C の実経路は Windows の PC と installed Built の revision。
   - 停止規則: 未凍結のまま Phase B へ進まない。§4 の「A に返す条件」に当たれば止める。実験の branch（`claude/scene-kernel-unverified-tests-probe`）へは commit しない。
@@ -50,7 +50,7 @@
 | 行 | 今、出している所（base。`SceneSystem/` から） | 候補の配線 |
 |---|---|---|
 | `ScenePhase`（Stable の時刻の行を含む） | 観測を個体へ結ぶのが、生成の手順の中（`SceneDirector.Loading.cs` 1259 行。`LoadSceneBaseCore`） | 手順を通らないので、結ばれない。**全部の個体で出ない。** 状態の遷移そのものは、今と同じ `SceneLifecycleManager.TransitionTo` を通っている（`KernelWiringProjection.cs` 309 行） |
-| 最後の段（`AfterUnloading`）の `ScenePhase` | 撤去と、取消の片付けの手順が、破棄の直後に段を閉じる（`SceneDirector.Unloading.cs` 498・718 行） | 破棄だけを行い、閉じない（`KernelWiringPort.cs` 249 行） |
+| 最後の段（`AfterUnloading`）の `ScenePhase` | 撤去と取消の片付けが、`RunCleanupSync` から戻った直後に段を閉じる（`SceneDirector.Unloading.cs` 498・718 行） | `ScopeRelease` が同じ `RunCleanupSync` を呼ぶが、呼び出し側に段を閉じる処理が無い（`KernelWiringPort.cs` 247〜250 行） |
 | 新しい入口（`Scenes.Add`・`AddChild`）の `SceneLoad` | 世代の生成の手順（`SceneDirector.Loading.cs` 606 行） | 通らない。出ない |
 | 新しい入口（`Scenes.Remove`）の `SceneUnload` | 撤去の手順（`SceneDirector.Instances.cs` 973・1353・1360 行） | 通らない。出ない |
 | 旧い入口（`AddScene`・`UnloadScene`）の `SceneLoad`・`SceneUnload` | 旧い入口の手順（`SceneDirector.Loading.cs` 100・128・138 行、`SceneDirector.Unloading.cs` 78・157 行） | 旧い入口の手順は、分かれ目より外側なので候補でも通る。**出る** |
@@ -65,6 +65,7 @@
 |---|---|---|
 | `ScenePair` の構築（`SceneDirector.cs` 93 行） | `SceneDirector.Loading.cs` 1290 行の 1 か所 | `KernelWiringProjection.cs` 267 行の 1 か所 |
 | 状態の遷移（`SceneLifecycleManager.TransitionTo`） | 各手順 | `KernelWiringProjection.cs` 309 行（候補が状態を変える唯一の所） |
+| 同期の片付け（`RunCleanupSync`） | 通常撤去、取消の片付け | `ScopeRelease` |
 | 個体の破棄（`SceneBase.Dispose`） | 撤去（`SceneDirector.Unloading.cs` 497 行）、取消の片付け（同 717 行）、閉鎖（`SceneDirector.cs` 406 行）、factory の競合で未登録のまま捨てる所（`SceneDirector.Loading.cs` 1245 行） | 片付けの段（`KernelWiringPort.cs` 249 行）、閉鎖（`SceneDirector.KernelWiring.cs` 61 行）、factory の中の閉鎖（`KernelWiringProjection.cs` 263 行） |
 | 要求の構築・確定・公開（`SceneRequest` の構築子・`Fix`・`Publish`。`SceneRequest.cs` 61・165・178 行） | 構築は `SceneDirector.Instances.cs` 315・360 行の 2 か所 | 構築は `KernelWiringProjection.cs` 449 行と `SceneDirector.KernelWiring.cs` 91 行の 2 か所。確定と公開は `KernelWiringProjection.cs` 497・504 行ほか |
 
@@ -80,7 +81,7 @@
 
 - **D1 行を出す所を、手順から、両方が通る物へ移す。** 3 か所である。
   1. 個体の観測を結ぶ所を、`LoadSceneBaseCore` から `ScenePair` の構築へ移す。
-  2. 最後の段を閉じる所を、撤去の手順の 2 か所から `SceneBase.Dispose` へ移す。
+  2. 最後の段を閉じる所を、撤去の手順の 2 か所から、両方の配線が使う `RunCleanupSync` へ移す。
   3. 要求の行（新しい名前 `SceneRequest`）を足す。`SceneRequest` の構築で始まりを取り、`Publish` で 1 行出す。
 - **D2 「両側に span を足す」形のうち、実験の配線へ書き足す形は採らない。** 捨てる code に、製品の行の始まりと終わりを手で写す事になる。写した位置の違いは、比べたい差と区別できない。本配線は段の効果から書くと決まっていて、書き足した物は残らない。
 - **D3 「telemetry に依らない計時の口を両側に足す」形は採らない。** 保存・CLI・個体との結び付け（S-9-4a・4b の読み口）を使えず、Player から値を取り出す別の記録器が要る（S-9 の規則 7 に反する）。本配線にも観測は要る（S-9-4c の Off の約束）ので、口は捨てる事になり、観測の作業はそのまま残る。
@@ -88,8 +89,8 @@
 - **D4 既存の `SceneLoad`・`SceneUnload` は動かさない。** 旧い入口の戻り方（`AlreadyActive`・`Joined`）と memory の前後を含む行で、出す所を移すと今の行が変わる。次の作業 6 の到着の時間は、`SceneRequest` の行で比べる。
 - **D5 `SceneRequest` の Level は Verbose に固定する。** セルごとの要求の行を Verbose に置く既存の決定（H-3）に合わせる。要求ごとの Level を運ぶ形にすると、運び方が今と候補で分かれ、Summary の run で片側だけ行が出る危険が在る。到着の時間の場面は、frame の費用を取る run ではない。
 - **D6 `SceneRequest` の行の組立は、個体が在れば、その持ち主の Director の組立（`TelemetryBuilders`）を通す。個体が無ければ、static の既定を通す。** 既存の行と同じく、test が組立を差し替えて数えられる。個体の無い要求は、どの Director の物かを行から特定できない（定義。文書に書く）。
-- **D7 `SceneBase.Dispose` は、閉鎖の token を入口で読み、game の `Dispose(bool)` の後（投げても）で段を閉じる。** 入口で閉鎖済みなら閉じない。base は、破棄が戻れば無条件に閉じ、閉鎖の破棄では閉じない。入口で読めば、破棄の途中で Director が閉じた時も base と同じ 1 行になる。
-- **D8 置き場は、「今の配線を変えない」という条件で決まった席である。** `ScenePair` と `SceneRequest` は、観測の持ち主として選んだのではなく、両方が通る既存の物として選んだ。本配線（K2c）が段の効果から行を書く時に、この 3 つの席を残すか、効果の側へ寄せるかを見直す。
+- **D7 両方の配線から使う `RunCleanupSync` が、従来の例外処理の後で最後の段を閉じる。** 入口で `Action body` の `Target` が `SceneBase` で、`Lifecycle.State == SceneState.AfterUnloading` の時に、その lifecycle を保持する。現行の 2 か所と候補の `ScopeRelease` は、どれもその個体の `Dispose` を直接 method group で渡す。署名と直接の渡し方を保つ。既存の `catch (Exception ex) when (!_closed)` を経て正常に戻る時だけ、保持した lifecycle を閉じる。`ReleaseScene` または `Dispose(bool)` の中で Director が閉じて正常に戻っても、辞書を通らず同じ個体の段を 1 行出す。閉鎖した後に投げた場合は `catch` を通らず、base と同じく行は出ない。開いたまま投げた場合は、既存のログの後で 1 行を出す。Director の閉鎖や未登録の個体で直接呼ばれる `SceneBase.Dispose` は変更しない。
+- **D8 共通の置き場は、現行と実験の配線で同じ意味の観測を出すための接点である。** 本配線（K2c）が段の効果から行を書く時に、この 3 か所を残すか、効果の側へ寄せるかを見直す。
 
 ### 行の定義
 
@@ -105,24 +106,24 @@
 | `instanceSequence` | 要求が結ばれた個体の連番。個体の無い要求（拒否と、定義の無い名前の要求）は欠測 |
 | `directorObservationId` | 個体の持ち主の Director の値。個体の無い要求は欠測 |
 | `observationMicroseconds` | 区間の終わり。既存の行と同じ単調時計の整数 µs |
-| `elapsedMs` | 区間の全体。同じ時計の µs の差から作る（始まりは、終わりから引いて戻せる） |
+| `elapsedMs` | 区間の全体。同じ時計の µs の差を 1,000 で割る。開始時刻は終点の µs から Round(elapsedMs × 1,000) を引いて戻す |
 | `isSuccess` | `Ready` の時だけ true |
 
 - payload の shape は `Lifecycle` を使い、`ForStableBoundary` と同じ 2 欄（`directorObservationId`・`observationMicroseconds`）に載せる。wire の欄は足さない。名前は wire の上で文字列で、enum の名前から引く。kind は既定で `span` である。足すのは enum の値 1 つで、DTO と golden は変わらない。
 - **2 つの欄を持つ行は、2 種類になる**（`ScenePhase` の Stable の行と、`SceneRequest` の行）。読む時は名前で絞る。
 - 旧い入口が待たずに戻る形（`AlreadyActive`）は、`SceneRequest` を作らないので行が無い。今も候補も同じ分岐を通る（`SceneDirector.Loading.cs` 91〜109 行）。
 - **到着の時間の読み方。** 子の要求の `SceneRequest/Ready` の `elapsedMs` が、次の作業 6 の「子の要求から Ready まで」である。Stable の時刻は、同じ `instanceSequence` と `directorObservationId` の `ScenePhase/Initializing`（`observationMicroseconds` を持つ行）から取る。Δ1 の下で Ready に着かない要求は、`NotReady.Removed` の行として数に出る（標本から黙って抜けない）。
-- **同じ個体に行が複数在る時。** 合流した要求、Ready の後に来た要求（その場で決着し、`elapsedMs` はほぼ 0）、旧い入口の要求も、同じ `instanceSequence` の `Ready` の行を出す。個体を作った要求は、始まり（終わり − `elapsedMs`）が最も早い行である。
+- **同じ個体に行が複数在る時。** 合流や Ready 後の要求も同じ個体に結び付く。到着を比較する時は、台本で発行した要求と件数を照合し、対象個体を作った要求を選ぶ。開始時刻の最小値は照合に使える。同じ µs に複数の要求が収まる場合は時刻だけで発行元を確定できないため、台本で一意に対応付けられない標本を欠測として報告する。
 - **行の欠け。** `SceneRequest` だけの連番は足さない。比較の run では、要求を出した側が数えた件数と、行の件数を突き合わせる（次の作業 6 の Phase A への入力）。
 
 ### 進める最低条件
 
 **不変条件**
 
-- **I1 今の Director が出している行は変わらない。** 名前・stage・件数・順・Level ごとの出方が、base と同じである。崩しうる経路: 観測を結ぶ時点が遷移より後へずれる、最後の段を 2 回閉じる、Director の閉鎖の破棄で行が増える、行の総数を数える既存の言明。探索した境界: `ScenePair` の構築は base で 1 か所（1290 行）で、1259 行との間に遷移は無い。`CloseCurrentPhase` は 2 回目を無視する（`SceneLifecycleManager.cs` 91〜96 行）。`SceneBase.Dispose` の呼び手は base で 4 か所（§1 の表）で、「閉鎖でないのに、破棄だけして段を閉じない所」は無い。隔離した個体は破棄されず、閉鎖で破棄される。
-- **I2 観測は寿命を変えない。** sink と組立の例外が、状態の遷移・要求の決着・個体の破棄・待ち手の再開を止めない。待ち手が起きる順も変わらない。崩しうる経路: `Publish` の中の組立の例外（sink の例外は `AppTelemetry` が握るので、ここまで届かない）、`Dispose` の中の段の閉じ。
-- **I3 Off と Summary では、足した行のための時計と組立に触れない。**
-- **I4 行を出す所は、手順の中に無い。** 個体へ観測を結ぶ呼び出しは `ScenePair` の構築の 1 か所、最後の段を閉じる呼び出しは `SceneBase.Dispose` の 1 か所だけに在り、`SceneDirector.Loading.cs`・`SceneDirector.Unloading.cs`・`SceneDirector.Instances.cs` には無い。`SceneRequest` の行は `SceneRequest` の中だけから出る。
+- **I1 今の Director が出している行は変わらない。** 名前・stage・件数・順・Level ごとの出方が base と同じ。観測を結ぶ位置が最初の遷移を越える、閉鎖や未登録の個体で段を閉じる、片付けが閉鎖後の例外で中断したのに段を閉じる、旧世代の片付けを新世代に付ける経路を防ぐ。base の `ScenePair` 構築の前後に状態遷移は無く、通常撤去と取消の片付けは `AfterUnloading` 到達後に `RunCleanupSync` を呼ぶ。
+- **I2 観測は寿命を変えない。** sink と組立の例外が、状態の遷移・要求の決着・個体の破棄・待ち手の再開を止めない。待ち手が起きる順も変わらない。崩しうる経路: `Publish` の中の組立の例外（sink の例外は `AppTelemetry` が握るので、ここまで届かない）、同期の片付けで段を閉じる時の observer の例外。
+- **I3 Off と Summary では、足した行のための時計と組立に触れない。** 開始時の Level ガードで時計を保護し、終点のガードで時計と組立を保護する。
+- **I4 両方の配線が共通の箇所から行を出す。** 観測を結ぶ呼び出しは `ScenePair` の構築の 1 か所、最後の段を閉じる呼び出しは共通の `RunCleanupSync` の 1 か所、`SceneRequest` の行は `SceneRequest.Publish` からの 1 経路とする。
 
 **成立条件**
 
@@ -134,9 +135,9 @@
 |---|---|
 | AC1（I1）既存の行 | 既存の観測の test が通る。変えてよい言明は 1 つだけ: `StableMarkerBindsExactInstanceBeforeReady` の最後の数え（`SceneDirectorTelemetryTests.cs` 543 行。`DirectorObservationId` を持つ行を 1 件と数える）を、`ScenePhase` に絞る。今の言明の意味（Stable の行は 1 件）は保つ。ほかの言明は変えない: `SceneDirectorTelemetryTests`・`SceneTelemetryOffTests`・`SceneDirectorCancellationTests`・`SceneEventIdentityTests`・`SceneStreamingBackendTests`・`StreamingObservationTests`・`StreamingIntegrationTests`。golden の bytes の test は変更なしで通る |
 | AC2（I4）段の行の結び目 | 生成した個体の `ScenePhase` の行が、base と同じ件数と順で出る。`StableMarkerBindsExactInstanceBeforeReady` が通る。観測を結ぶ呼び出しが `ScenePair` の構築の 1 か所である事を、既存の位置の検査（`SceneTelemetryAssemblyBoundaryTests`）の表で固定する |
-| AC3（I1・I4）最後の段 | 通常の撤去と、取消の片付けの後に、その個体の `ScenePhase/AfterUnloading` が 1 行だけ出る。`Dispose` を 2 回呼んでも増えない。取消の片付けの最後の行は、既存の `UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest` が見ている。Director の閉鎖で破棄した個体（ロードの途中、`OnAfterUnLoaded` の待ちの途中）は、base と同じく行を出さない。撤去の破棄の中（game の `Dispose(bool)`）で Director が閉じた時は、base と同じく 1 行出る。段を閉じる呼び出しが `SceneBase.Dispose` の 1 か所である事を、位置の検査で固定する |
-| AC4（E1）要求の行 | 実の Director で次を通し、stage・`instanceSequence`・件数を見る。(a) Add が Ready → `Ready` 1 行。(b) 同じ個体へ合流した 2 つ目の要求 → 同じ `instanceSequence` の行がもう 1 行で、始まりは 1 つ目より遅い。Ready の後に来た要求 → その場で 1 行。(c) token の取消 → `Withdrawn`。(d) 締切の前（PreLoad の段）の Remove → `NotReady.Removed`。締切の後の Remove は、今の契約のとおり `Ready`（個体は Ready の後に外れる）。(e) 親の撤去で決着した子の要求 → `NotReady.ParentRemoved`。(f) PreLoad の失敗 → `NotReady.Failed`。(g) 閉じ始めた親の下の要求 → `Rejected.ParentLeaving`（`instanceSequence` は欠測）。(h) 閉鎖の後の要求 → `Rejected.DirectorClosed`。(i) 旧い入口の `AlreadyActive` → 行なし。(j) 表に無い理由の結果 → `NotReady.Unknown` の行（落とさない）。同じ時計の上で、要求の始まり ≤ その個体の Stable の行 ≤ 要求の終わり、が成り立つ |
-| AC5（I3）Level | AC4 の経路を Off と Summary で流すと、`SceneRequest` の行が 0 件で、差し替えた組立が 1 回も呼ばれない（`SceneTelemetryOffTests` の数え方に足す）。Off か Summary で受理した要求は、決着の前に Verbose へ上げても行を出さない。構築子の時計の読みが Level の確認の内側に在る事は、位置の検査の表で固定する |
+| AC3（I1・I4）最後の段 | 通常の撤去と取消の片付けの後、同じ個体の `ScenePhase/AfterUnloading` が 1 行。`Dispose` の再呼び出しで増えない。ロード中・`OnAfterUnLoaded` 待ちの閉鎖では 0 行。撤去の `ReleaseScene` が閉鎖して正常に戻り、その後の破棄も正常に戻れば 1 行。`ReleaseScene` が投げる場合は 0 行（開いていれば隔離）。`Dispose(bool)` が閉鎖して正常に戻れば 1 行、閉鎖後に投げれば 0 行、開いたまま投げれば既存のログの後に 1 行。既存の取消テストと位置の検査でも固定する。 |
+| AC4（E1）要求の行 | (a)〜(i) は実の Director を通し、stage・`instanceSequence`・件数を見る。(a) Add が Ready → `Ready` 1 行。(b) 同じ個体へ合流した 2 つ目の要求 → 同じ `instanceSequence` の行がもう 1 行で、始まりは 1 つ目以降（同じ µs を許す）。Ready の後に来た要求 → その場で 1 行。(c) token の取消 → `Withdrawn`。(d) 締切の前（PreLoad の段）の Remove → `NotReady.Removed`。締切の後の Remove は、今の契約のとおり `Ready`（個体は Ready の後に外れる）。(e) 親の撤去で決着した子の要求 → `NotReady.ParentRemoved`。(f) PreLoad の失敗 → `NotReady.Failed`。(g) 閉じ始めた親の下の要求 → `Rejected.ParentLeaving`（`instanceSequence` は欠測）。(h) 閉鎖の後の要求 → `Rejected.DirectorClosed`。(i) 旧い入口の `AlreadyActive` → 行なし。(j) テスト用の確定値で表に無い理由を公開した結果 → `NotReady.Unknown` の行（落とさない）。個体を作る要求では始まり ≤ Stable ≤ 終わり。Ready 後の要求では Stable ≤ 始まり ≤ 終わり。Ready 前の合流は Stable の前後どちらでも起きうるため、同一個体への対応と、行がその要求の待ち手の再開より先である事を確かめる |
+| AC5（I3）Level | AC4 の経路を Off と Summary で流すと、`SceneRequest` の行が 0 件で、差し替えた組立が 1 回も呼ばれない（`SceneTelemetryOffTests` の数え方に足す）。Off か Summary で受理した要求は、決着の前に Verbose へ上げても行を出さない。Verbose で受理し、公開前に Off または Summary へ下げた要求も出さない。時計の位置と回数を既存の IL の表で固定し、Level ガード内にある事は発見 C で差分を確認する |
 | AC6（I2）例外 | `SceneRequest` の行の組立を、投げる物に差し替えて AC4 の (a)(b)(d) を流しても、要求の結果と、待ち手が起きる順が base と同じである。段の観測が投げても撤去と破棄が終わる事は、既存の見方（`SceneLifecycleManager` が握る）のまま AC3 の経路で見る |
 | AC7（E1）実経路 | installed Built の Editor Play を Verbose で 1 回（S-9-4a の実経路の run と同じ駆動）。CLI の出力に、`Spring_Cell_0_3` の `SceneRequest/Ready` が在り、同じ個体の `AddBound`・`ScenePhase` の Stable の行と 2 つの値で結べる。時刻は `AddIssued` ≤ 要求の始まり ≤ Stable ≤ 要求の終わり ≤ `AddEnded` の順である |
 
@@ -145,7 +146,7 @@
 
 ### 候補の側で確かめる事（本スライスの合否に入れない）
 
-実験の branch は別の担当が Phase B の途中で、本スライスからは触らない。下は、その branch が `develop` を取り込んだ後に、次の作業 6 の Phase A の対照として流す物である。本スライスは、base と `76bc1805` の静読で、3 つとも配線の変更なしに成り立つと読んでいる（§1 の表）。
+実験の branch は別の担当が持ち、本スライスからは触らない。下は、その branch が `develop` を取り込んだ後に、次の作業 6 の Phase A の対照として流す物である。本スライスは、base と `76bc1805` の静読で、3 つとも配線の変更なしに成り立つと読んでいる（§1 の表）。
 
 1. 候補で `StableMarkerBindsExactInstanceBeforeReady` の telemetry の言明が通る（今は、配線が観測を結ばないので落ちる）。
 2. 候補で AC4 の (a)(b)(d)(g) の行が出る。Δ1 の下では、(d) の締切の後の形が、今の `Ready` でなく `NotReady.Removed` になる。これは契約の差で、行の誤りではない。
@@ -154,7 +155,8 @@
 ### 分割・後続・判定
 
 - **分割しない。** 3 つの移動は同じ理由（出す所が手順の中に在る）で、同じ検査（位置の表）と同じ読み口を変える。分けると、位置の表と Unity の判定が 3 回要る。
-- **次の作業 3 の口のスライスとの関係。** その計画は、個体の観測を `SceneDirector.Loading.cs` の 1 行で結ぶ（同計画 §3）。その行は候補が通らない手順の中なので、`SceneLoadPeriod` も候補から出ない。本スライスの結び目（`ScenePair` の構築）に載せれば出る。本スライスを先にするのがよい（小さく、wire を変えない）。逆の順でも成り立ち、その時は口の 1 行ごと移す。着手の時期は owner が決める（program §12 の O-3）。
+- **次の作業 3 の口のスライスとの関係。** [PR #345](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345) は `SceneLoadPeriod` の結び付けを `ScenePair` へ移した。両方を実装する場合は、この PR を先に入れ、#345 で同じ結び目を再利用する。逆順なら既に移った結び目を使う。後から入る側は `ScenePair` と `TelemetryStartType` の末尾を最新の base で照合し、既存値と新しい値の一意性を保つ。
+- **着手順の提案（2026-12-24）:** A3 の計画レビューは今進められる。実装の順は、次の作業 4 の [PR #342](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/342) の W5b と program §9 の中間判定を先に置く。W5 の 256 個体の撤去が対照の 10.9 倍で 2 倍の線を外れ、候補との比較を続けるかの判断に関わる。比較を続ける場合は #344 を #345 の `SceneLoadPeriod` より先に入れる。#345 の現行 Director の基準値は、候補の採否に依らず program §9 の作業 3 が持つ。
 - **後続:** 次の作業 6 の Phase A（上の 3 つの対照、形ごとの場面、run の記録に仕組みを残す事、要求の件数の突き合わせ）。K2c（新しい入口の `SceneLoad`・`SceneUnload` を段の効果から書く事と、D8 の席の見直し。`FrameIntervalCapture` は `SceneLoad/Completed` を合図にするので、新しい入口で出した Scene を対象にする時は、それまで候補では始まらない）。
 - **判定:** AC1〜AC7 が揃い、不変条件に反証が無ければ GO。それ以外は NO-GO。GO の後に行を足さない。
 - A3 後の例外承認 / 決定記録 / 未決事項: なし。
@@ -167,13 +169,13 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。asmdef �
 |---|---|---|
 | `Scripts/Runtime/SceneSystem/SceneDirector.cs` | `ScenePair` の構築（93 行）が、個体の観測を `SceneBase.Lifecycle` へ結ぶ。持ち主の Director の組立と観測の ID は、個体の `Owner` から取る（`Owner` は `object` 型なので型を確かめて読む。先例は `SceneDirectorStreamingBackend.cs` 83 行）。結ぶ事だけを行い、行は出さない。500 行を超えているが、足すのは既存の構築子の中の数行で、`ScenePair` を別 file へ出す分割は本スライスの理由（出す所の移動）と関係が無いので行わない | 526 → +6 |
 | `Scripts/Runtime/SceneSystem/SceneDirector.Loading.cs` | 1259 行の結び付けを消す（責務を `ScenePair` へ渡す） | 1757 → -1 |
-| `Scripts/Runtime/SceneSystem/SceneDirector.Unloading.cs` | 498・718 行の `CloseCurrentPhase` を消す（責務を `SceneBase.Dispose` へ渡す） | 774 → -2 |
-| `Scripts/Runtime/SceneSystem/SceneBase.cs` | `Dispose`（447 行。virtual でなく、finalizer は無い）が、D7 のとおりに今の段を 1 回閉じる。判定は、既に個体へ渡している閉鎖の token（`BindDirectorClosed`）で行い、新しい状態を持たない | 453 → +8 |
-| `Scripts/Runtime/SceneSystem/SceneRequest.cs` | 構築子が、Level が Verbose の時だけ始まりの時刻を取る。`Publish` が、待ち手を起こす前に 1 回だけ行を出す（例外は握る）。分類（stage）はしない。確定した結果の値を渡すだけ。足す状態は始まりの時刻 1 つ（要求の寿命。出した後は 0 に戻し、2 回目を出さない）。足す依存は、同じ assembly・同じ namespace の `SceneTelemetry` と、既に using している `AppTelemetry` の Level だけ。構築子の署名は変えない（候補の 2 か所がそのまま呼ぶ） | 405 → +25 |
+| `Scripts/Runtime/SceneSystem/SceneDirector.Unloading.cs` | 498・718 行の `CloseCurrentPhase` を消す（責務を `RunCleanupSync` へ渡す） | 774 → -2 |
+| `Scripts/Runtime/SceneSystem/SceneDirector.TreeClosure.cs` | 既存の同期片付け `RunCleanupSync` が、D7 に従って同一個体の段を閉じる。直接渡された `Dispose` の対象から、同じ呼び出しの間だけ lifecycle を保持する。閉鎖の破棄と未登録の破棄は `SceneBase.Dispose` のまま | 約 +10 行 |
+| `Scripts/Runtime/SceneSystem/SceneRequest.cs` | 構築子が、Level が Verbose の時だけ始まりの時刻を取る。`Publish` が、待ち手を起こす前に 1 回だけ行を出す（例外は握る）。分類（stage）はしない。確定した結果の値を渡すだけ。足す状態は nullable の開始時刻 1 つ。開始記録が無い場合は欠測とし、値 0 を有効な時刻として扱う。固定済みの結果を初めて公開する際、組立の前に開始時刻を消費し、行の試行を 1 回に限る。足す依存は、同じ assembly・同じ namespace の `SceneTelemetry` と、既に using している `AppTelemetry` の Level だけ。構築子の署名は変えない（候補の 2 か所がそのまま呼ぶ） | 405 → +25 |
 | `Scripts/Runtime/SceneSystem/Diagnostics/SceneTelemetry.cs` | `SceneRequest` の行の組立（`Build` で始まる method。stage の表、時計、payload、record）。既存の「観測の primitive は組立だけに置く」規則のまま | 218 → +45 |
-| `Scripts/Foundation/Telemetry/TelemetryEnums.cs`、`TelemetryPayload.cs` | 名前 `SceneRequest` を enum の末尾（15）に足す。payload の組立を 1 つ足す（`Lifecycle` の shape と既存の 2 欄）。既存の値・署名は保つ | 169 → +3、423 → +10 |
+| `Scripts/Foundation/Telemetry/TelemetryEnums.cs`、`TelemetryPayload.cs` | 名前 `SceneRequest` を enum の末尾に足す（この base では 15）。payload の組立を 1 つ足す（`Lifecycle` の shape と既存の 2 欄）。既存の値・署名は保つ | 169 → +3、423 → +10 |
 | `Tests/Scene/SceneRequestTelemetryTests.cs`（新規） | AC4・AC5・AC6 | 0 → 260 |
-| `Tests/Scene/` の既存: `SceneDirectorTelemetryTests.cs`・`SceneTelemetryOffTests.cs`・`SceneTelemetryAssemblyBoundaryTests.cs`・`SceneTelemetryAssemblyScanner.cs` | AC1・AC2・AC3・AC5。位置の検査は、走査の根に `SceneBase` と `SceneRequest` を足し、見る呼び出しに、観測を結ぶ所・段を閉じる所・新しい payload の組立を足す。表に、`SceneRequest` の始まりの時計を足す。`SceneDirectorTelemetryTests.cs` は 543 行の 1 か所と、AC3 の新しい 2 本 | 各 +10〜60 |
+| `Tests/Scene/` の既存: `SceneDirectorTelemetryTests.cs`・`SceneTelemetryOffTests.cs`・`SceneTelemetryAssemblyBoundaryTests.cs`・`SceneTelemetryAssemblyScanner.cs` | AC1・AC2・AC3・AC5。位置の検査は、走査の根に `SceneRequest` を足し、観測の結び目・段を閉じる呼び出し・新しい payload の組立と時計の位置・回数を固定する。`SceneBase.Dispose` から段を閉じない事も検査対象にする。`SceneDirectorTelemetryTests.cs` は 543 行の 1 か所と、AC3 の新しい 4 本 | 各 +10〜60 |
 | `Tests/` の、変更なしで通る事を見る物: `Scene/SceneDirectorCancellationTests.cs`・`Scene/SceneEventIdentityTests.cs`・`Streaming/StreamingObservationTests.cs`・`Streaming/SceneStreamingBackendTests.cs` | AC1。後ろの 2 つは `SceneRequest` を直接作って確定・公開するので、Verbose では新しい行が出る。読み手は名前で絞っている | 0 |
 | Telemetry v3、12 章、CLI README | `SceneRequest` の定義と、到着の時間の読み方（§2）。2 つの欄を持つ行が 2 種類になるので名前で絞る事。個体の無い要求の行は Director を特定できない事 | 各 +5〜25 |
 
@@ -181,12 +183,12 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。asmdef �
 
 1. 名前と payload の組立、`SceneTelemetry` の組立（.NET だけで読める所から）。
 2. `SceneRequest` の行（AC4〜AC6）。
-3. 結び目の移動（AC2）、最後の段の移動（AC3）。既存の test を全部流して AC1 を見る。
+3. 結び目の移動（AC2）、最後の段の移動（AC3）。AC1 のテストは §5 の filter に従う。
 4. 位置の表と文書。
 
 守る事:
 
-- 3 つの移動は、今の Director の出力を 1 行も変えない事を先に確かめてから次へ進む（移動ごとに、既存の観測の test を流す）。
+- 既存の出力への影響は変更ごとに起点 filter で見る。T1 は A3 で固定した起点の範囲で流し、判定 C と全回帰は §5 に従う。
 - `Publish` の送出は、結果の確定（`Fix`）の後、待ち手の再開の前に置く。送出のために `Fix` と `Publish` の順や回数を変えない。区間の終わりを `Fix` に置かない（今だけ、Ready の通知の購読者の時間が抜けて、候補と揃わなくなる）。
 - 始まりの時計は `SceneTelemetry.ObservationMicroseconds` で読む。`TelemetryClock.Current` を読まない（読む回数を固定している既存の言明が在る）。
 - `SceneState` を足さない。`SceneLifecycleManager` の遷移の表を変えない。
@@ -195,7 +197,7 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。asmdef �
 A に返す条件:
 
 1. 今の Director が出す既存の行（件数・順・stage）が、言明を緩めないと保てない。
-2. `SceneBase.Dispose` で段を閉じると、Director の閉鎖の時の行が base と変わる事を避けられない。
+2. 共通の `RunCleanupSync` で D7 の戻り方と記録順を保てない、または候補の撤去で `AfterUnloading` に到達してからこの口へ入る順を確認できない事が、静読または実行で判明した。
 3. `SceneRequest` の行に、wire の欄の追加か、公開 API の署名の変更が要る。
 
 ## 5. テストとレビュー計画
@@ -206,11 +208,11 @@ A に返す条件:
 
 | 条件 | 完全名 |
 |---|---|
-| AC1 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests` の全部、`OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes`、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`SceneEventIdentityTests`・`SceneStreamingBackendTests`・`StreamingObservationTests` の全部（namespace は Phase B が完全名で埋める）、`OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests` の全部 |
+| AC1 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests` の全部、`OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes`、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`OneStarMaker.Tests.SceneSystem.SceneEventIdentityTests`・`OneStarMaker.Tests.Streaming.SceneStreamingBackendTests`・`OneStarMaker.Tests.Streaming.StreamingObservationTests`・`OneStarMaker.Tests.Streaming.StreamingIntegrationTests`・`OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests` の全部 |
 | AC2 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.StableMarkerBindsExactInstanceBeforeReady`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
-| AC3 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.LastPhaseClosesOncePerInstance`（新規。破棄の中で Director が閉じる場合を含む）、同 `DirectorCloseEmitsNoCutPhase`（新規）、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
+| AC3 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.LastPhaseClosesOncePerInstance`（正常な撤去、`ReleaseScene` からの閉鎖後の正常復帰、`Dispose(bool)` からの閉鎖後の正常復帰）、同 `DirectorCloseEmitsNoCutPhase`（ロード中・片付け待ち・閉鎖後に投げる場合）、同 `ThrowingDisposePreservesPhaseBoundary`（開いたまま投げる場合）、同 `ReleaseSceneFailureEmitsNoFinalPhase`（開いている時と閉鎖後の asset 解放例外）、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
 | AC4 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.EveryOutcomeWritesOneRow`、同 `JoinedRequestsShareTheInstance`、同 `RequestBracketsItsStableMarker` |
-| AC5 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.OffAndSummaryAreSilent`、同 `RaisedLevelDoesNotBackfill`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes` |
+| AC5 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.OffAndSummaryAreSilent`、同 `RaisedLevelDoesNotBackfill`、同 `LoweredLevelSuppressesPublish`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes` |
 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.ThrowingBuilderDoesNotChangeOutcomes` |
 | AC7 | 下の実経路の 1 回 |
 
@@ -219,8 +221,8 @@ A に返す条件:
 | 言明 | 条件 / 赤になる test |
 |---|---|
 | 観測を、最初の遷移（`PreLoading`）の後に結ぶ | AC2 / `LifecycleTelemetry_ReportsPhasesAndOutcomes`（段の行の並びを見る既存の test） |
-| `Dispose` が、Director の閉鎖の破棄でも段を閉じる | AC3 / `DirectorCloseEmitsNoCutPhase` |
-| `Dispose` が、閉鎖の token を `Dispose(bool)` の後で読む | AC3 / `LastPhaseClosesOncePerInstance` |
+| `RunCleanupSync` が例外経路でも `finally` で段を閉じる | AC3 / `DirectorCloseEmitsNoCutPhase`（破棄が閉鎖してから投げる場合） |
+| `RunCleanupSync` が `body.Target` を使わず、入口で `_currentScenes` を名前で引く | AC3 / `LastPhaseClosesOncePerInstance`（`ReleaseScene` が閉鎖して正常復帰する場合） |
 | `Publish` が、行の組立の例外を握らない | AC6 / `ThrowingBuilderDoesNotChangeOutcomes` |
 | 合流した要求が行を出さない | AC4 / `JoinedRequestsShareTheInstance` |
 | `SceneRequest` の行を、待ち手の再開の後に出す | AC4 / `RequestBracketsItsStableMarker`（待ち手が同期で出す行との前後を見る） |
@@ -232,9 +234,9 @@ A に返す条件:
 
 - 担当: 動作確認は B と別の実行担当、判定 C の run は判定の実行担当。どちらも Windows の PC。Editor は ProjectVersion の版。
 - 初期状態: installed の `StandaloneWindows64-Player` の Built の revision が在る（S-9-4a と同じ fixture）。無ければ不成立とし、別の成果物で置き換えない。
-- 操作: S-9-4a の実経路の run（`tools/Harness/s94a-streaming-stats.ps1`。Level は Verbose）を 1 回流す。driver は変えない。保存した rolling file を、CLI で `--name SceneRequest --name ScenePhase --name StreamingStats --target Spring_Cell_0_3 --session <ID>` を指定して読む。
-- 観測と合否: AC7。rolling file、CLI の stdout・stderr・終了コード、driver の記録を同じ evidence bundle に置く。動作確認は生の出力だけを残し、合否を書かない。
-- 未知の経路: 既存の driver の検査が、新しい名前の行で落ちないかは未確認（名前で絞って読む所は読んだが、全体は読んでいない）。初回の確認は動作確認の担当。driver の不成立は、実装の欠陥と分けて直す。
+- 操作: `pwsh tools/Harness/s94a-streaming-stats.ps1 -Commit <対象SHA> -RunId <一意のID>` を 1 回流す。driver の `play-entry.json` で `Built`・採用 revision、`capture-offsets.json` で全 rolling tail を特定する。driver と同じ checkout の CLI へ `telemetry` と、tail ごとの `--input <file>`、`--name SceneRequest --name ScenePhase --name StreamingStats --target Spring_Cell_0_3 --session <ID>` を渡す。session は `play-session.txt` の 2 欄目を使う。
+- 観測と合否: AC7。`AddIssued.spanId` と `AddBound`・`AddEnded` の `parentSpanId` で 1 回の要求を選び、`AddBound` と Stable・`SceneRequest/Ready` を同一 session、対象、`directorObservationId`、`instanceSequence` で照合する。CLI の exit 0、各必須行の存在、対応が一意であること、AC7 の時刻順を確認する。rolling tail、CLI の stdout・stderr・終了コード、driver の生の記録を Evidence として判定 C の担当へ渡す。
+- 検証経路の確認: driver 全体と CLI の引数パーサーを静読した。driver は rolling tail を名前で絞る前に保存し、標準の後処理は `StreamingStats`・`ScenePhase` のみを読む。CLI は `--name` の繰り返しを受け付ける。実機の fixture、起動、追加行の取得は未確認。動作確認で既存経路の生の出力を取り、判定 C が対象 head で初めて AC7 を判定する。fixture や接続が不成立なら基盤の問題として止め、AC7 を未完了とする。
 - 高コスト証拠 / 人間が判断する見た目 / 判定 C の照合 script: なし。
 - 独立レビュー・証拠の監査: 省略（`risk: normal`）。判定 C は、設計・実装・A2 に関わっていない別の文脈で行う。
 
@@ -266,4 +268,28 @@ A に返す条件:
 | 事実: 旧い入口の `SceneLoad`・`SceneUnload` は、候補でも出る | 採用。§1 の表と「6 が測れない」の文を直した。初稿の「1 つも出さない」は誤りだった。D4 の結論は変わらない |
 | 事実: method の名前、破棄の呼び手の一覧、文字列の表は無い、個体の無い要求は拒否に限らない、点の行の所 | 採用（§1・§2・§3） |
 
-保留: なし。A3 の統合の後の本文は、独立のレビューを受けていない。外部の計画レビューで見る。レビューが確かめられなかった事: 実験の branch へ取り込む時の衝突（`SceneRequest.Publish` の直前の行を、実験の branch も変えている）、位置の検査の根に 2 つの型を足した時の走査の出方、R3 の通知が購読者の例外を呼び手へ投げるか。どれも Phase B と、実験の branch の担当が確かめる。
+保留: なし。この時点では統合後の本文の独立レビューは未実施だった。後続の外部計画レビューを下に記す。レビューが確かめられなかった事: 実験の branch へ取り込む時の衝突（`SceneRequest.Publish` の直前の行を、実験の branch も変えている）、位置の検査の根に 2 つの型を足した時の走査の出方、R3 の通知が購読者の例外を呼び手へ投げるか。どれも Phase B と、実験の branch の担当が確かめる。
+
+#### 外部計画レビュー第 1 巡（2026-12-24）
+
+入力: PR #344 の公開 head `24f084944acf610fa96257fe537d1a06d86dacd3`、implementation base `65c834b3`、実験の配線 `76bc1805`。起草と別系列の Codex が全体と関係するコードを静読した。Unity・Build は未実行。
+
+| 所見 | A3 の採否 |
+|---|---|
+| P1 / AC3・I1: game の破棄が Director を閉じてから投げると、base の `RunCleanupSync` は例外を返し、その後の段の終了へ進まない。旧 D7 の `Dispose` の終了処理はその場合にも行を出す。 | 採用。候補の `ScopeRelease` も呼ぶ `RunCleanupSync` で、既存の例外処理を通過した場合だけ段を閉じる。閉鎖で辞書が消える正常復帰と、閉鎖後に投げる場合を分けて AC3 と patch で見る。 |
+| P1 / AC4: 既に Ready の個体に合流する `Admit` は既存の Stable より後に要求を構築するため、全 Ready で始まり ≤ Stable は成立しない。 | 採用。生成要求と Ready 済みの個体への要求の順序を分ける。Ready 前の合流についても、同一個体である事と公開前に行が出る事を直接見る。 |
+| AC1・AC7: Unity の必須 filter に名前空間の空欄と一覧漏れがあり、driver が保存した rolling tail と新しい名前の CLI 照会のつなぎ方が曖昧。 | 採用。対象テスト群を完全名で固定し、単一の capture と要求の照合、fixture 不成立時の扱いを §5 に記載した。 |
+| 次の作業 3・4 との順序: #345 は既に結び目を変更し、#342 は性能の線を外れる結果を報告した。 | 採用。計画レビューを先に進め、実装の優先順位は §2 の順序を推奨する。#342 の追加計測、配線への取り込み、次の作業 6 の対照を本 PR に含める案は保留し、既存の担当へ送る。 |
+
+目的・利用者の文は維持した。片付けの責務配置と AC3・AC4 が変わったため、独立の第 2 巡でアーキテクチャ、契約・実現性の観点から修正差分と P1 の解消を再確認した。位置の走査と実機の成立は §5 の担当が確認する。
+
+#### 独立再レビュー第 2 巡（2026-12-24）
+
+第 1 巡を担当した Codex と別のセッションが、固定 base と revision 2 の修正差分を静読した。同じモデル系列なので共通の見落としがありうる。初回入力はローカル commit `61d9f621` の本文。修正後は D7、AC3、対応する patch を確認した。
+
+| 所見 | A3 の採否 |
+|---|---|
+| I1・AC3: `ReleaseScene` 内で閉鎖し正常復帰すると、同期片付けへ入る前に辞書が空になる。辞書から対象を取得する案では、現行が出す最後の 1 行を失う。 | 採用。2 つの現行呼び出しと候補の `ScopeRelease` が直接渡す `SceneBase.Dispose` の対象を使う。名前による検索へ戻す patch と、解放中の閉鎖から正常復帰する AC3 の試験を対にした。 |
+| I1・AC3: asset 解放の例外と `Dispose(bool)` の例外では、現行の同期片付けへの到達が異なる。 | 採用。asset 解放の例外では同期片付けに到達せず 0 行。破棄の例外は従来のフィルターとログの後にだけ閉じる。AC3 と判定必須テストを明記した。 |
+
+AC4 の要求の時刻順と AC7 の現行経路の照合も再確認した。第 2 巡は静読のみで、Unity・Build と fixture の疎通は §5 の担当が行う。
