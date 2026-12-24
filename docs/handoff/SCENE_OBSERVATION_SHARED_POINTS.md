@@ -317,8 +317,10 @@ revision 2 から目的・利用者・責務配置は維持した。いずれも
 - テスト: AC3〜AC6 の既定ケースと位置の検査を実装した。未定義名、PreLoad 中の取消、アセット解放中・破棄中の閉鎖と例外を含む。4 本の AC3 テストで使う asset 解放の差し込みは既存の `IAssetManagement` を委譲する test 内の実装で、製品に差し込み口を追加していない。
 - HANDOFF との差: 受け入れ条件、責務の配置、wire と asmdef は凍結どおり。owner の着手指示により本スライスの実装を先に行った。候補への取り込みと対照は program §9 の後続に残す。
 - T0: `contract-audit -BaseRef origin/develop` はエラー 0、`docs-audit` はエラー 0（既存警告 6）。protocol codegen は 56 生成物一致。DebugStudio は .NET 8 で 569 件通過。
-- T1: Unity 6000.6.9f1、描画あり、§5 の起点 filter。コンパイルエラー 0、実行 96・Passed 96・Failed 0・Skipped 0・Inconclusive 0。Unity は自然終了し、runner の `step.json` は `passed`、終了コード 0。新規の要求・片付けテストと既存の位置・Off の検査が XML に存在し、すべて通過した。
+- T1: Unity 6000.6.9f1、描画あり、§5 の起点 filter。レビュー修正を含む実装でコンパイルエラー 0、実行 97・Passed 97・Failed 0・Skipped 0・Inconclusive 0。Unity は自然終了し、runner の `step.json` は `passed`、終了コード 0。要求の両端・合流・例外、片付けと既存の位置・Off の検査が XML に存在し、すべて通過した。
 - 未実行: AC7 の実経路、判定 C の限定 run と誤実装 patch、全回帰ゲート、候補配線での対照。Phase B では Build を実行していない。
+- 外部実装レビュー（対象 `86bcc999`）の指摘 4 件を反映した。開始と終了の UTC・frame をそれぞれ保存し、欠測 frame は補わない。経過は引き続き単調時計で計算する。開始値は凍結済みの SceneRequest の nullable な観測値としてまとめ、既存の telemetry record の時刻契約を満たすための B 適応とした。
+- 合流した各待ち手が同期に再開する時点で同一個体の観測行数を検査する。AC6 は frame 単位の上限で待ち手の未完了をテスト失敗として残す。CLI 文書は見出しを直し、要求行を一意に照合できる場合を記載した。
 - implementation head commit: §0 に記載。
 - Phase B 担当: Codex（OpenAI）。既存テストへの影響は別セッションが静読し、実装担当が呼び出しとテストを再確認した。
 

@@ -54,12 +54,16 @@ namespace OneStarMaker.Tests.SceneSystem
 
             // 時計の換算。
             ("SceneTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),
-            ("SceneRequest..ctor/4", "call | SceneTelemetry.ObservationMicroseconds()", 1),
+            ("SceneRequest..ctor/4", "call | SceneTelemetry.BuildRequestStart()", 1),
+            ("SceneTelemetry.BuildRequestStart/0", "call | SceneTelemetry.ObservationMicroseconds()", 1),
+            ("SceneTelemetry.BuildRequestStart/0", UtcNow, 1),
+            ("SceneTelemetry.BuildRequestStart/0", "call | UnityPlayerLoopFrameObservation.TryGetCurrentFrame()", 1),
             ("SceneDirector+ScenePair..ctor/3", "call | SceneLifecycleManager.set_PhaseObserver(IScenePhaseObserver)", 1),
             ("SceneDirector.RunCleanupSync/3", "call | SceneLifecycleManager.CloseCurrentPhase()", 1),
-            ("SceneRequest.Publish/0", "call | SceneTelemetry.WriteRequest(String,SceneInstance,SceneAddOutcome,Int64)", 1),
+            ("SceneRequest.Publish/0", "call | SceneTelemetry.WriteRequest(String,SceneInstance,SceneAddOutcome,SceneTelemetry+RequestStart)", 1),
             ("SceneTelemetry.BuildRequest/5", "call | SceneTelemetry.ObservationMicroseconds()", 1),
             ("SceneTelemetry.BuildRequest/5", UtcNow, 1),
+            ("SceneTelemetry.BuildRequest/5", "call | UnityPlayerLoopFrameObservation.TryGetCurrentFrame()", 1),
             ("SceneTelemetry.BuildRequest/5", "call | TelemetryPayload.ForSceneRequest(String,String,Int64,Nullable`1<Int64>,Int64)", 1),
 
             ("SceneTelemetry.BuildPhase/6", "call | SceneTelemetry.ObservationMicroseconds()", 1),

@@ -33,6 +33,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Key(typeof(AppTelemetry), "get_" + nameof(AppTelemetry.Thresholds)),
             Key(typeof(SceneTelemetry), nameof(SceneTelemetry.ObservationMicroseconds)),
             Key(typeof(SceneTelemetry), nameof(SceneTelemetry.WriteRequest)),
+            Key(typeof(SceneTelemetry), nameof(SceneTelemetry.BuildRequestStart)),
+            Key(typeof(UnityPlayerLoopFrameObservation), nameof(UnityPlayerLoopFrameObservation.TryGetCurrentFrame)),
             Key(typeof(SceneLifecycleManager), "set_" + nameof(SceneLifecycleManager.PhaseObserver)),
             Key(typeof(SceneLifecycleManager), nameof(SceneLifecycleManager.CloseCurrentPhase)),
             Key(typeof(Stopwatch), nameof(Stopwatch.GetTimestamp)),

@@ -91,6 +91,49 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
+        public IEnumerator RequestKeepsObservedEndpoints() => UniTask.ToCoroutine(async () =>
+        {
+            using var director = SetupSingleScene();
+            var entered = new UniTaskCompletionSource();
+            var release = GatePreLoad(entered);
+            var starts = new List<long>();
+            var build = director.TelemetryBuilders.Request;
+            director.TelemetryBuilders.Request = (identity, sequence, directorId, outcome, start) =>
+            {
+                starts.Add(start.UtcTicks);
+                return build(identity, sequence, directorId, outcome, start);
+            };
+            int? frame = 100;
+            UnityPlayerLoopFrameObservation.Register(() => frame);
+            try
+            {
+                var first = director.Add(Identity);
+                await entered.Task;
+                frame = null;
+                var second = director.Add(Identity);
+                frame = 105;
+                release.TrySetResult();
+                await first;
+                await second;
+
+                var rows = Rows(Identity);
+                Assert.That(rows, Has.Length.EqualTo(2));
+                Assert.That(rows.Select(row => row.UnityFrameAtStart), Is.EqualTo(new int?[] { 100, null }));
+                Assert.That(rows.Select(row => row.UnityFrameAtEnd), Is.All.EqualTo(105));
+                Assert.That(rows.Select(row => row.StartTimestampUtcTicks), Is.EqualTo(starts));
+                Assert.That(rows[0].SessionId, Is.Not.Empty);
+                Assert.That(rows[0].ProducerSequence, Is.GreaterThan(0));
+                Assert.That(rows[1].ProducerSequence, Is.GreaterThan(rows[0].ProducerSequence));
+            }
+            finally
+            {
+                UnityPlayerLoopFrameObservation.ResetForTests();
+                release.TrySetResult();
+                Factory.OnCreated = null;
+            }
+        });
+
+        [UnityTest]
         public IEnumerator UndefinedIdentityUsesExistingAdmission() => UniTask.ToCoroutine(() => ExerciseUndefinedIdentity(true));
 
         [UnityTest]
@@ -262,9 +305,19 @@ namespace OneStarMaker.Tests.SceneSystem
                 await entered.Task;
                 var second = director.Add(Identity);
                 Assert.That(second.Instance, Is.SameAs(first.Instance));
+                var sequence = first.Instance!.Sequence;
+                int MatchingRowCount() => Rows(Identity).Count(row =>
+                    row.Payload.InstanceSequence == sequence &&
+                    row.Payload.StreamingStats.DirectorObservationId == director.DirectorObservationId);
+
+                var observed = new[] { -1, -1 };
+                var firstWaiter = first.AsUniTask(_ => observed[0] = MatchingRowCount());
+                var secondWaiter = second.AsUniTask(_ => observed[1] = MatchingRowCount());
                 release.TrySetResult();
-                await first;
-                await second;
+                await firstWaiter;
+                await secondWaiter;
+                Assert.That(observed, Is.EqualTo(emitted ? new[] { 1, 2 } : new[] { 0, 0 }),
+                    "each synchronous waiter sees its own row and all previously published rows");
                 var rows = Rows(Identity);
                 Assert.That(rows, Has.Length.EqualTo(emitted ? 2 : 0));
                 if (emitted)
@@ -363,8 +416,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 var secondWaiter = Observe(second, 2);
                 var removal = removeBeforeReady ? director.Remove(first.Instance!) : null;
                 release.TrySetResult();
-                await firstWaiter;
-                await secondWaiter;
+                var completed = await UniTask.WhenAny(UniTask.WhenAll(firstWaiter, secondWaiter),
+                    UniTask.DelayFrame(120, PlayerLoopTiming.Update));
+                Assert.That(completed, Is.Zero, "both request waiters complete even if telemetry throws");
                 if (removal != null) await removal;
                 Assert.That(failures, Is.EqualTo(throwFromBuilder ? 2 : 0));
                 return seen.ToArray();

@@ -124,7 +124,9 @@ Summary では `ScenePhase`、`SceneRequest`、`AlreadyActive`、`NotManaged`、
 
 `observationMicroseconds` は終点の単調時計（整数 µs）。`elapsedMs` は同じ時計の差を ms に換算した値で、終点の µs から `Round(elapsedMs × 1,000)` を引くと開始を得られる。受理で個体が決まった要求は `instanceSequence` と `directorObservationId` を持つ。個体が無い要求では両方が欠測するため、行から Director を特定できない。現行の未定義名の `AddScene` は個体を採番してから失敗するので、`NotReady.Failed` に両 ID が付く。受理前に投げる未定義名の `Add` や、要求を作らず戻る旧入口の `AlreadyActive` には要求行がない。
 
-同じ session・対象・両 ID を使って `SceneRequest` と Stable の境界を結ぶ。境界は `ScenePhase/Initializing` のうち `observationMicroseconds` を持つ行で識別する。合流や Ready 後の要求でも同じ個体の行が出る。到着を比較する時は対象個体を作った要求を台本と照合し、開始と終点の差を使う。
+`SceneRequest` の UTC と Unity frame は構築と公開直前にそれぞれ観測する。取得できない frame は欠測のままにする。
+
+同じ session・対象・両 ID を使って `SceneRequest` と Stable の境界を結ぶ。境界は `ScenePhase/Initializing` のうち `observationMicroseconds` を持つ行で識別する。合流や Ready 後の要求でも同じ個体の行が出る。対象個体を作った要求は台本と候補行の数で照合し、一意に結べる場合に開始と終点の差を使う。
 
 ### 距離 Streaming の StreamingStats
 

@@ -22,9 +22,9 @@ Read the full session across its rolling files to check detail sequences, full s
 
 See the [StreamingStats contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) for coverage, demand wait, stale arrivals and cancellation counts.
 
-#To read Add request timing in a Verbose capture, add `--name SceneRequest`. The `Ready` row records the time from request construction to publication, and `observationMicroseconds` is the end on the same monotonic clock. Match it to the Stable marker by session, target, `directorObservationId`, and `instanceSequence`. Joins and requests to an already-Ready instance can share those keys. Use the issued request to pick the creation row. A request without an instance has neither ID.
+To read Add request timing in a Verbose capture, add `--name SceneRequest`. The `Ready` row records the time from request construction to publication, and `observationMicroseconds` marks the end on the same monotonic clock. Match it to the Stable marker by session, target, `directorObservationId`, and `instanceSequence`. Joins and requests to an already-Ready instance can share those keys. Use the scenario and the number of matching rows to identify the creation request. `SceneRequest.parentSpanId` does not link to `AddIssued.spanId`. If more than one row remains possible, treat the creation request timing as unknown. Both instance IDs are optional.
 
-## Asset retention after a Scene unload
+### Asset retention after a Scene unload
 
 ```sh
 debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name AssetRetention --name SceneUnload --name ScenePhase
