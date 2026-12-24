@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（A1 初稿、A2 3 件、外部計画レビュー 2 巡、A3 統合案 revision 4、§5.4 に照合試行の結果。**未凍結。実装キューではない**）
+- status: `A`（A1 初稿、A2 3 件、外部計画レビュー 3 巡、A3 統合案 revision 5、§5.5 に採否と照合試行の結果。**未凍結。実装キューではない**）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
 - implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（2026-12-24 の `develop`。凍結時に進んでいれば影響を再確認する）
 - implementation head commit: `未固定`
@@ -12,12 +12,12 @@
 - owner: root
 - created: 2026-12-17
 - expires: 2027-02-28（親 program と同じ）または置換 revision。期限までに凍結されなければ、§1 の現況、§2 の問い、付録 A を [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-5 の行の入力へ移してから本書を削除する
-- harvest to: [04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6・§4.7（Player の単位の起動、配線の条件、protected な値の照合）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（Player でも loader の経路だけが取得する事）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Windows の Player で単位を起動・取得した実測の節）、親 program §8 の S4-5 の行・「移送した入力」の S4-5 の項・§9.1 の表の行（付録 A の分け方もここへ移す）
+- harvest to: [Assets README](../../unity/Assets/README.md)（要求時解決を配線する起動の範囲）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6・§4.7（Player の単位の起動、配線の条件、protected な値の照合）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（Player でも loader の経路だけが取得する事）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Windows の Player で単位を起動・取得した実測の節）、親 program §8 の S4-5 の行・「移送した入力」の S4-5 の項・§9.1 の表の行（付録 A の分け方もここへ移す）
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は A3 の owner 判断。§2 の開発・検証に限る別 revision 起動の可否を決め、§5.4 の試行範囲を踏まえて revision 4 を凍結するか判断する。凍結を記録した後にだけ Phase B へ渡す。B は §1〜§5（§5.4 の照合規則を含む）を読み、file の編集と機械検査を行う。判定 C の実行担当には Unity と Player の build・起動と desktop 操作ができる Windows 環境が要る。停止規則は §4。C' へ所見は渡さない。
+- 引継ぎ票: 次は A3 の owner 判断。別 revision の起動範囲は §2 のとおり裁定済み。§5.5 の変更と試行の範囲を踏まえて revision 5 の凍結を判断する。凍結を記録した後にだけ Phase B へ渡す。B は §1〜§5（§5.4・§5.5 の照合規則を含む）を読み、file の編集と機械検査を行う。判定 C の実行担当には Unity と Player の build・起動と desktop 操作ができる Windows 環境が要る。停止規則は §4。C′ へ所見は渡さない。
 
 現在の承認は、この計画の文書と Draft PR まで（owner の言葉の要旨。2026-12-12: phase に入る前の計画だけなら draft PR を出してよい。2026-12-17: S4-5 のうち Windows Player で確認できる事を抜き出して進めたい、終わったら draft PR を作る）。本書の公開は Phase B、Unity の実行、マージを承認しない。
 今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -61,7 +61,7 @@
     - I2: 遊べる Player は、baked の値と食い違う単位の revision を始めない。保証は 3 つに分かれ、この slice が持つのは (a) と (b) である。拒否はどれも何も登録する前に起きる。単位の key がある Player の起動は、baked の content の directory へ落ちない。崩しうる経路: 単位の分岐が Player の照合より前に return する今の順序。未確認: 無い。
       - (a) 設定の一致と妥当性（この slice が足す照合）: baked の `content:schemaVersion`・`content:runtimeMode`・`content:contentSet`・`content:target`・`content:representation`・`content:firstScene`・`content:relativeDirectory`・`content:probeToken`・`content:playerKind` の override は今と同じく拒む。`content:unitContentSet` が baked の contentSet と違えば拒み、baked の contentSet が空の Player は単位の key を拒む。baked と重ねた config が同じ値でも、schemaVersion が対応する版（`PlayerContentConfiguration.SchemaVersion`）でない、baked の target が実行 file の target と違う、representation か初回 Scene が空、は拒む（単位でない Player では `PlayerContentConfiguration.Read` が同じ事を見ている。等しいかだけを見る照合では、両方が同じ不正な値の時に通ってしまう）。`content:relativeDirectory` は override の拒否だけを見る（単位の起動は baked の directory を読まないので、path の形は見ない）。
       - (b) 索引の同一性（既存の検証。変えない）: `content:buildIdentity` だけは、単位の key がある時に限り索引の revision を受ける。その revision は、cache の索引の写しと、contentSet・revision・`content:unitRevisionIndexSha256`・実行 file の target で照合される（`InstalledRevisionUnits.VerifyBootstrap`）。digest が示すのは、渡した値と cache の内容が合う事までで、発行者が誰かと、exe と content が合うかは示さない。
-      - (c) 実際の content の互換（この slice は保証しない）: 単位の revision の中身の表現が baked の representation と合う事と、Player の script と content が合う事を、起動は確かめない。登録の後の `WarnOnDeclarationMismatch` は、どの起動でも Warning を 1 行出すだけである（`AbstractApplicationInitializer.cs` 870 行）。この slice の検証は、Player と revision を同じ checkout・同じ目的（`spring-full`）から出す事を制約にし、その run で宣言の食い違いの Warning が出ない事を AC5・AC6 で見る。食い違う content を登録の前に拒む契約は後続が持つ（未決事項の残りの危険）。
+      - (c) 実際の content の互換（この slice は保証しない）: 単位の revision の中身の表現が baked の representation と合う事と、Player の script と content が合う事を、起動は確かめない。登録の後の `WarnOnDeclarationMismatch` は、どの起動でも Warning を 1 行出すだけである（`AbstractApplicationInitializer.cs` 870 行）。この slice の検証は、Player と revision を同じ checkout・同じ目的（`spring-full`）から出す事を制約にし、その run で宣言の食い違いの Warning が出ない事を AC5・AC6 で見る。食い違う content を登録の前に拒む契約は後続が持つ（owner 裁定に記した残りの危険）。
     - I3: 単位の session の Player で route の組み立てが失敗したら、起動の失敗にする（黙って直接の経路で続けない。今の `RegisteredDirectoryRoute` は単位の session で成功か例外しか返さない。この性質を変えない）。
     - I4: 遊べる Player は、単位の key と、単位の上書きの key（`editor:contentOverlayPath`・`editor:contentOverlayIdentity`・`content:unitOverlayBaseUnits`）の同時を拒む（Player で単位の base に上書きを重ねる経路を、この slice で黙って開けない。`editor:contentOverlayDigest` と単位の key の同時は、今も誰に対しても拒んでいる）。
     - I5: target を定める Framework の 3 つの定数、`unity/Assets/SampleGame/DependOnAll/Editor/Build/` の全 file、content cache の store・lock・根の記録の code を変えない。
@@ -80,8 +80,8 @@
 | AC5 | `LaunchPlayableUnits`（click しない）: Player の log に、`[AppInit] Content directory registered: identity=<出した revision> from=units bootstrap=<取得元の索引の bootstrap の組>`、`[AppInit] Content resolution: wired=true provider=registered-content-units contentSet=spring-full revision=<出した revision> target=StandaloneWindows64-Player …`、`[AppInit] Player content first scene: … identity=<出した revision> kind=playable stable=True` がこの順で出る。その後 60 秒終わらず、閉じる要求から 120 秒以内に終わる。起動した Player の写しの `content` の directory は空である。log に宣言の食い違いの Warning（`[AppInit] Content directory declaration '…' differs from the startup configuration`）が無い | P1・I2 | 実機（Player） |
 | AC6 | `LaunchPlayableUnitsHuman`（取得元は loopback の HTTP だけ）: 起動の前の cache の installed は bootstrap の組だけ（case の直前に一覧を取って確かめる）。実行担当が「スタート」を 1 回 click すると、game の log に `Player ready at Cell stream spawn` が出て、Error 以上の行が無く、Player の log に宣言の食い違いの Warning が無い。Player の log に `[ContentUnits] supply batch=… kind=Request … state=Succeeded` の行が 1 つ以上ある。新しく取った単位は、起動の前と終了の後の cache の installed の差で決める（`deliveredBytes` は組の全体で新しく入れた量で、単位ごとの量ではないので、単位の特定には使わない）。新しく取った単位は 1 つ以上あり、全て bootstrap の外で、それぞれが `kind=Request`・`state=Succeeded` の終わりの行の `units=` に在り、その行は `deliveredBytes` が 0 でなく、`verifyMs` と `sectionMs` が `-` でなく、`registerCalls` が 1 以上である。窓は、`Player ready` の後で、全ての `supply start batch=<n>` に同じ番号の終わりの行が出てから閉じる。終了の後の cache の installed は、起動の前の集合に、成功の行の単位を足した集合と一致し（成功の行の単位で、起動の前から installed だった物は差に出ない）、増えた単位の manifest の SHA-256（test が計算し直す）は取得元の索引の値と一致する。増えた単位のそれぞれに、server の request の記録で、その単位の file への GET（`status` 200、`event` completed、`rule` -1）が在る。期限切れと、ここに挙げた証拠の欠けは不合格 | P2 | 実機（Player と desktop の操作） |
 | AC7 | `LaunchPlayableUnitsWrongDigest`（`content:unitRevisionIndexSha256` を 1 文字変える）: 終了コード 1、失敗の stage は `register-content-directory`、登録の行と初回 Scene の行は出ない。cache の installed は起動の前と同じ | I2 の失敗経路 | 実機（Player） |
-| AC8 | `LaunchPlayableUnitsProtectedOverride`（正しい単位の key に `content:firstScene` の override を足す）: 終了コード 1、登録の行は出ない。cache の installed は起動の前と同じ | I2（initializer が照合を呼ぶ事） | 実機（Player） |
-| AC9 | `LaunchPlayableUnitsCorruptUnitHuman`: 壊す対象は、test が取得元の索引から選ぶ（「スタート」が load する Scene を持つ単位で、bootstrap の組の外。その単位の manifest が挙げる content の file のうち最も大きい 1 つ。Player の log からは選ばない）。server はその file の先頭の 1 byte を毎回反転する。合格は次の全て。(1) 起動の前の cache の installed に対象の単位が無い。(2) 「スタート」を click した後、server の request の記録に、対象の file への GET で `rule` が反転の規則の番号、`status` 200、`event` completed、`bytesSent` が 1 以上の行が在る（壊れた応答が実際に返った事）。(3) Player の log に、`units=` が対象の単位を含む組の終わりの行が 1 つ以上在り、その全てが `state=Failed`・`registerCalls=0`・`sectionMs=-` で、少なくとも 1 つに同じ番号の `[ContentUnits] Unit request failed (batch <n>: …): integrity` の行が在る（分類が取得元に届かない・見つからないではなく、検証の失敗である事）。(4) log の全体に、`units=` が対象の単位を含む `state=Succeeded` の行が無く、`units=` が対象の単位を含む `supply start` の行は全て同じ番号の終わりの行を持つ（登録の成功も、登録してから失敗した組も、終わっていない組も無い事。登録の呼び出しは区間の中だけで起き、区間に入ってから失敗した組は `state=Failed` で `sectionMs` と `registerCalls` が残るので、(3) を対象の単位を含む全ての組に掛ける）。(5) `Player ready at Cell stream spawn` が出ない。(6) 終了の後、対象の単位が cache の installed に無い（同じ組で先に取れた別の単位は installed に残ってよい。既存の契約）。case は有限の期限を持ち（click から失敗の行まで、閉じる要求から終了まで）、期限切れ、証拠の欠け、(2) の行が無い（壊す所まで届かなかった）は不合格。その後の game の画面と終了の形は合否に使わない | P3 | 実機（Player と desktop の操作） |
+| AC8 | `LaunchPlayableUnitsProtectedOverride`。起動入力を取得元の索引・baked 設定と突き合わせ、正しい単位の key（revision・digest を含む）に、baked と異なる空でない `content:firstScene` だけを上書きしたことを確認する。Player の log で `ContentDirectoryException` の拒否文 `Protected Player unit content configuration was overridden.` に続いて `[AppInit] BeforeSceneLoad が失敗したため AfterSceneLoad をスキップします。` が出る。`[AppInit] AfterSceneLoad failed at stage` と登録の行は出ない。終了コード 1、cache の installed は起動の前と同じ。証拠欠けは不合格 | I2（initializer が単位用の照合を呼ぶ事） | 実機（Player） |
+| AC9 | `LaunchPlayableUnitsCorruptUnitHuman`: 壊す対象は、AC9 用の `AcquireBootstrap` が起動前に取得元の索引から選ぶ（「スタート」が load する Scene を持つ単位で、bootstrap の組の外。その単位の manifest が挙げる content の file のうち最も大きい 1 つ。Player の log からは選ばない）。server はその file の先頭の 1 byte を毎回反転する。合格は次の全て。(1) 起動の前の cache の installed に対象の単位が無い。(2) 「スタート」を click した後、server の request の記録に、対象の file への GET で `rule` が反転の規則の番号、`status` 200、`event` completed、`bytesSent` が 1 以上の行が在る（壊れた応答が実際に返った事）。(3) Player の log に、`units=` が対象の単位を含む組の終わりの行が 1 つ以上在り、その全てが `state=Failed`・`registerCalls=0`・`sectionMs=-` で、少なくとも 1 つに同じ番号の `[ContentUnits] Unit request failed (batch <n>: …): integrity` の行が在る（分類が取得元に届かない・見つからないではなく、検証の失敗である事）。(4) log の全体に、`units=` が対象の単位を含む `state=Succeeded` の行が無く、`units=` が対象の単位を含む `supply start` の行は全て同じ番号の終わりの行を持つ（登録の成功も、登録してから失敗した組も、終わっていない組も無い事。登録の呼び出しは区間の中だけで起き、区間に入ってから失敗した組は `state=Failed` で `sectionMs` と `registerCalls` が残るので、(3) を対象の単位を含む全ての組に掛ける）。(5) `Player ready at Cell stream spawn` が出ない。(6) 終了の後、対象の単位が cache の installed に無い（同じ組で先に取れた別の単位は installed に残ってよい。既存の契約）。case は有限の期限を持ち（click から失敗の行まで、閉じる要求から終了まで）、期限切れ、証拠の欠け、(2) の行が無い（壊す所まで届かなかった）は不合格。その後の game の画面と終了の形は合否に使わない | P3 | 実機（Player と desktop の操作） |
 | AC10 | 同じ head で既存の `LaunchPlayable`・`LaunchSmoke` を流す。record は今の合格の形。`LaunchPlayable` の Player の log は、登録の行が今の形（`from=directory`）で、初回 Scene の行の identity が baked の値で、`[AppInit] Content resolution:` と `[ContentUnits]` の行が無い。`LaunchSmoke` の Player の log にもその 2 種の行が無い | I1 | 実機（Player） |
 | AC11 | 差分の file の集合（`git diff --name-status <base>...<head>`）が、§3 の表の file、新規の test の `.meta`（`PlayerUnitEndToEndTests.cs.meta`）、本書、`docs/README.md`、§0 の harvest 先の文書の中に収まる。禁止する folder（`unity/Assets/SampleGame/DependOnAll/Editor/Build/` と `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/Distribution/`）の path が集合に無い（SampleGame の Editor の入口が持つ同じ literal と、`ContentCacheDamage.cs` の定数は、folder ごと差分に無い事で守る）。target を定める 3 つの定数の宣言の行（`BuildContentCoordinator.cs` の `TargetName`、`ContentCacheDamage.cs` の `SupportedTarget`、`AbstractApplicationInitializer.cs` の `ContentDirectoryTarget`）を `git show <base>:<path>` と `git show <head>:<path>` から名前で取り出し、base と head で同じ行で、値が `"StandaloneWindows64-Player"` である | I5 | 機械検査（name-status と宣言の行の照合。`--stat` は補助） |
 
@@ -89,7 +89,7 @@
 - スライス分割の判断:
   - 「単位の key を受ける」と「配線する」を分けない。配線が無いと bootstrap の外の単位が `EntryMissing` になり、Title までは遊べて InGame で落ちる Player を、単位の起動の成功として残す事になる。
   - 取得元は HTTP で確かめる。directory の取得元は file の copy で、端末の Player が使う経路ではない。HTTP の成功だけでなく、壊れた応答を拒む事（AC9）まで入れる。目的の「検証し」は、拒む側を見ないと確かめた事にならない。directory の取得元の key は Player でも今の規則のまま受けるが、Player での取得はこの slice では確かめない（AC5・AC7・AC8 は取得が起きない case で、key を渡すだけ）。
-  - スパイクにしない。変更は Editor の Play で実証済みの経路を Player に通すだけで、設計の選択は §2 の未決事項の 1 つしか無い。分からないのは実行時の事実で、判定 C の実機の case がそれに答える。動かなければ §4 の差し戻し条件で Phase A へ戻す。
+  - スパイクにしない。変更は Editor の Play で実証済みの経路を Player に通すだけで、別 revision を認める範囲は §2 で裁定済みである。分からないのは実行時の事実で、判定 C の実機の case がそれに答える。動かなければ §4 の差し戻し条件で Phase A へ戻す。
   - 先読み、上書き、menu の入口は入れない。先読みは起動の後に取得を並行に走らせるので条件が増える。上書きと入口は S5-b の host 側の変更を伴い、I5 の範囲を超える。
 - 判定定義: GO は AC1〜AC11 の全ての合格。NO-GO は 1 つでも不合格。CONDITIONAL ACCEPT は定義しない（スパイクではない）。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
@@ -106,8 +106,8 @@
   - 実機の case の待ちは全て有限の期限を持つ（検証の基盤の期限で、製品の timeout の設計ではない）。期限切れは record に残し、合格にしない。
   - 単位の case は、写した Player をもう 1 つ写して `content` の directory を空にした物で起動する（content が単位から来た事を、log に頼らずに示す）。
   - 互換の case や fallback、使わない引数、Player 用の新しい config の key、Player の起動の製品の口を足さない。
-- 未決事項（owner の裁定が要る物は 1 つ）:
-  - **遊べる Player が、自分の build の時に焼いた revision と別の revision を遊ぶ事を認めるか。** 今の Player は baked の `content:buildIdentity` の revision だけを遊ぶ（上書きは digest 必須でその上に重なる）。担当の立場は「認める。ただしこの slice で認めるのは、開発と検証の明示の起動までにする」。
+- 未決事項: なし（計画全体の凍結は未承認）。
+- **owner 裁定（2026-12-24、revision 4 への回答）** 遊べる Windows Player が build 時の baked の revision と別の revision を使うことを、開発・検証で明示的に起動する場合に限って認める。
     - 認める範囲: 起動の key を明示して渡した時だけ。条件は I2 (a) と (b) のとおりで、baked の contentSet・target・representation と一致し、索引の digest が必須、smoke には認めない。この slice は製品の入口を足さないので、利用者の Player が別の checkout・別の build の revision へ更新される経路は開かない。それを開けるかは、Player が code と content の互換を確かめる契約（S4-5 の後続）で決める。この slice は互換の仕組みを作らない。
     - 理由: (1) 配信を受ける Player は、build より新しい revision を遊ぶのが目的で、これを認めないと S4-5 の先が無い。(2) 認めない形（単位の revision を Player の build と同じ identity で出す）は、Player の build を単位の publish に結び付けるので `SampleGamePlayerBuildCoordinator` を変える事になり、I5 の範囲を超える。
     - 今の上書きとの違い: digest が必須である点は同じ。ただし今の上書きは、Editor の入口が `player-compat.json` で exe と content の食い違いを止めている。この経路にはその門が無い。digest が示すのは、渡した値と内容が合う事までである。
@@ -118,7 +118,7 @@
 | file（base の行数） | 責務と変更 | 所有・寿命・依存・公開面 | 予想増分と警報 |
 |---|---|---|---|
 | `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs`（468） | 起動の key から単位の起動を決める。`Decide` に Player の種類を渡し、遊べる Player を通す。smoke と Player でない起動の拒否、遊べる Player と単位の上書きの key の同時の拒否 | 状態を持たない internal の static。依存と公開面は変えない | +25〜40。最大 508 行。既存の key 判定に種類別の拒否を足すだけで、状態や依存を増やさないため分けない |
-| `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/PlayerContentConfiguration.cs`（57） | Player の protected な値の照合。単位の起動のための照合の口を 1 つ足す（baked・重ねた config・単位の設定・実行 file の target を受け、I2 (a) の食い違いと不正な値を拒み、baked の representation と初回 Scene を返す）。既存の `Resolve` は変えない | 状態を持たない internal | +30〜45。50% 増の警報が出る。非分割妥当: 同じ責務（Player の protected な値の照合）、同じ変更理由、同じ test の class |
+| `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/PlayerContentConfiguration.cs`（57） | Player の protected な値の照合。単位の起動のための照合の口を 1 つ足す（baked・重ねた config・単位の設定・実行 file の target を受け、I2 (a) の食い違いと不正な値を拒み、baked の representation と初回 Scene を返す）。単位用の照合で protected 値の上書きを拒む時は AC8 の文を持つ `ContentDirectoryException`（`InvalidConfiguration`）を投げる。既存の `Resolve` は変えない | 状態を持たない internal | +30〜45。50% 増の警報が出る。非分割妥当: 同じ責務（Player の protected な値の照合）、同じ変更理由、同じ test の class |
 | `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/BootstrapSourcePolicy.cs`（164） | 起動の構成から起動の形を 1 回で決める。入力に「単位の起動か」、出力に「配線するか」を足す | 状態を持たない internal の static。呼び手は initializer の 1 か所 | +10〜20。警報なし |
 | `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs`（1557） | (a) `Decide` の呼び出しに baked の種類を渡す。(b) 単位の分岐で、Player なら上の照合を呼んでから設定を返す。(c) 配線の条件を plan の出力で読む | 所有と寿命は今のまま。公開面は変えない | +15〜25。500 行の警報は既に出ている。非分割妥当: 起動の分割は `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` が持ち、この slice は判断を 2 つの static へ出すだけで段を足さない |
 | `unity/Assets/OneStarMaker/Tests/Bootstrap/ContentUnitStartupDecideTests.cs`（331） | AC1・AC3 の case | test | +40〜60 |
@@ -126,12 +126,12 @@
 | `unity/Assets/OneStarMaker/Tests/Bootstrap/BootstrapSourcePolicyTests.cs`（112） | AC4 の表。既存の 5 つの呼び出しに引数を足す | test | +30〜40 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/PlayEntryUnitTransactionTests.cs`（343） | `Decide` の呼び出しの 1 行に引数を足すだけ（316 行） | test | +0 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/PlayerKindEndToEndTests.cs`（475） | private な足場（写した Player の場所、起動、record、環境変数の掃除）を新しい class から使えるようにする。既存の case の record の形と挙動を変えない移動・可視性の変更だけ | test | ±0〜20 |
-| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.cs`（新規） | `[Explicit]` の case: 単位の bootstrap の組だけを、渡された cache root へ取る 1 つ（`AcquireBootstrap`。取得の後に store の handle と lease を全て返す。driver が Player の case ごとに呼ぶ）と、Player の起動 5 つ（AC5〜AC9）。AC9 の壊す対象を取得元の索引から選んで record に書くのもここ。Player の process の扱いは既存の `PlayerProcessRun` を使う。環境変数の接頭辞は既存の case と同じ所から取る | test。SampleGame の Editor の test の asmdef（Runtime の internal を既に読める） | 380〜480 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.cs`（新規） | `[Explicit]` の case: 単位の bootstrap の組だけを、渡された cache root へ取る 1 つ（`AcquireBootstrap`。取得の後に store の handle と lease を全て返す。driver が Player の case ごとに呼ぶ）と、Player の起動 5 つ（AC5〜AC9）。AC9 用の `AcquireBootstrap` だけが、取得元の索引と manifest から壊す対象を選び、起動前の record に書く（§5 step 6）。起動 case は選び直さない。Player の process の扱いは既存の `PlayerProcessRun` を使う。環境変数の接頭辞は既存の case と同じ所から取る | test。SampleGame の Editor の test の asmdef（Runtime の internal を既に読める） | 380〜480 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.cs.meta`（新規） | Unity が作る `.meta`。上の file と対で commit する | test | 2 |
-| `tools/s45a-player-units.ps1`（新規） | 判定の process の列。`tools/s42-player-overlay.ps1` と同じく実機の検証の基盤（`tools/Harness/Scenario.psm1`）の上の scenario で、合否は判定しない。模擬の server は `tools/s43b-lan-server.ps1` をそのまま使う | 検証の driver。基盤と server は変えない | 200〜260 |
+| `tools/s45a-player-units.ps1`（新規） | 判定の process の列。`tools/s42-player-overlay.ps1` と同じく実機の検証の基盤（`tools/Harness/Scenario.psm1`）の上の scenario で、合否は判定しない。AC9 の準備 record を読んで server の規則を設定し、ready を確認してから起動 case を呼ぶ。模擬の server は `tools/s43b-lan-server.ps1` をそのまま使う | 検証の driver。基盤と server は変えない | 200〜260 |
 | `unity/Assets/SampleGame/DependOnAll/link.xml` | 条件つき。Player で stripping により型が落ちる事実が判定 C で出た時だけ、落ちた型の保持を足す。事実が無ければ変えない | SampleGame の Player の build の入力 | 0〜数行 |
 
-docs（04 章、13 章、実測の事実、親 program）は Phase D の harvest で変える。親 program の §9.1 の表の S4-5a の行も Phase D で足す（基盤に要る操作は、S4-2 の行の操作、S4-4b-5 の行の batch の Unity の起動、S4-3b の行の補助の process で、基盤を変えない）。
+docs（`unity/Assets/README.md`、04 章、13 章、実測の事実、親 program）は Phase D の harvest で変える。親 program の §9.1 の表の S4-5a の行も Phase D で足す（基盤に要る操作は、S4-2 の行の操作、S4-4b-5 の行の batch の Unity の起動、S4-3b の行の補助の process で、基盤を変えない）。
 
 ## 4. 実装計画
 
@@ -169,10 +169,10 @@ docs（04 章、13 章、実測の事実、親 program）は Phase D の harvest
 - 操作・実行時・目視条件の検証経路（driver の step の列。1 つの検証用の checkout、run ごとの cache root と取得元の root。driver は `S41_RUN_ID` と新しい run の id に同じ値を置く。`tools/s42-player-overlay.ps1` と同じ）:
   1. `PlayerKindEndToEndTests.BuildPlayable`（既存）で遊べる Player を build し、写す。単位の case 用にもう 1 つ写し、`content` の directory を空にする。
   2. `unity/UserSettings/OSMContentOrigin.json` を run の取得元の root に置き換え（基盤の file の置き換えと復元。`tools/s44b5-samplegame-units.ps1` と同じ）、batch の Unity（`-executeMethod SampleGame.DependOnAll.Editor.Build.SampleGameUnitReleaseBatch.Run -osmPurpose spring-full`）で単位の revision を出す。revision と索引の digest は結果 file（`last-unit-result.json`）から、bootstrap の組と単位ごとの digest は取得元の索引の file から読む。
-  3. Player を起動する case のたびに、新しい cache root へ `PlayerUnitEndToEndTests.AcquireBootstrap` で bootstrap の組だけを取り、installed の一覧を記録する（一覧が取得元の索引の bootstrap の組と一致しなければ、その case を始めない）。
+  3. AC5〜AC9 の各起動の直前に、driver が対象 case 名と run ID を環境変数で渡し、新しい cache root へ `PlayerUnitEndToEndTests.AcquireBootstrap` で bootstrap の組だけを取り、installed の一覧を記録する（一覧が取得元の索引の bootstrap の組と一致しなければ、その case を始めない）。
   4. directory の取得元の key で `LaunchPlayableUnits`（AC5）、`LaunchPlayableUnitsWrongDigest`（AC7）、`LaunchPlayableUnitsProtectedOverride`（AC8）。
   5. 模擬の server を取得元の root で loopback に起動し、`content:unitOriginHttp` だけで `LaunchPlayableUnitsHuman`（AC6。実行担当が Title の画面を保存し、「スタート」を 1 回 click し、InGame の画面を保存して窓を閉じる）。server の request の記録を残す。
-  6. test が取得元の索引から壊す対象（単位と file）を選んで record に書き、driver が server の program にその file の先頭の 1 byte の反転（回数の上限なし）を置いて、`LaunchPlayableUnitsCorruptUnitHuman`（AC9）。server の request の記録と program を残す。
+  6. AC9 の step 3 では、準備用 Editor process の `AcquireBootstrap` が §5.4 の方法で対象を選び、run ID、case 名、revision、単位名、取得元 root 相対の file path、size を専用 record に書いて終了する。driver は `Invoke-ScenarioTests` の正常終了後に今回の record を読み、欠落・識別子の不一致・対象の曖昧さがあれば起動せず不成立とする。AC6 と別の空の StateDirectory に、対象 path だけの規則（`flipByteAt=0`、`times` 省略）を `program.json` に書く。別 file にも接頭辞で当たる場合は止める。新しい loopback server の `ready.json` を確認し、その URL を唯一の取得元にして別の Editor process で `LaunchPlayableUnitsCorruptUnitHuman` を呼ぶ。実行担当が「スタート」を押し、失敗の観測後に閉じる。準備 record、規則、ready と request の記録を残す。
   7. 既存の `LaunchPlayable`・`BuildSmoke`・`LaunchSmoke`（AC10）。
   - 観測と合否: 新しい case は Player の log、game の log、record、前後の cache の一覧、server の記録を `TestResults/s45a/<RunId>/` に残す。既存の case の record は今の場所（`TestResults/s41/<RunId>/`）に出る。判定の担当が両方を読む。driver と test は合否を判定しない（XML の合格は record を書き終えた事だけを示す）。
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点: 次は source から読んだだけで、Player では未確認。全て Unity の build または明示テストを要するため、B 後の軽い動作確認の対象外。初回確認は Phase C の実行担当が下記の条件を AC5〜AC10 の各 run で行い、不成立の時は §4 の差し戻し条件で止める。
@@ -191,7 +191,8 @@ docs（04 章、13 章、実測の事実、親 program）は Phase D の harvest
   - AC5: 合格の組（合格）、3 つの行の順が違う（不合格）、宣言の食い違いの Warning が在る（不合格）、`content` の directory が空でない（不合格）。
   - AC6: 合格の組（合格）、増えた単位の GET が server の記録に無い（不合格）、成功の行の単位が cache の差に無い（不合格）、`registerCalls=0` の成功の行（不合格）、終わりの行の無い `supply start`（不合格）、期限切れの record（不合格）、cache の差が空（不合格）、差の単位が bootstrap の中（不合格）、`deliveredBytes` が 0 でない成功の行に起動の前から installed の単位が混ざる組（合格。単位は差で決める）、増えた単位の manifest の SHA-256 が索引と違う（不合格）。
   - AC9: 合格の組（合格）、反転の規則に当たった行が無い（不合格）、失敗の分類が `unreachable`（不合格）、対象の組の `registerCalls` が 1（不合格）、対象の単位を含む `state=Succeeded` の行が在る（不合格）、対象の単位を含む別の組が `state=Failed` で `registerCalls=1`・`sectionMs` が数値（不合格。登録してから失敗した組）、対象の単位を含む `supply start` に終わりの行が無い（不合格）、終了の後に対象の単位が installed に在る（不合格）、`Player ready` が在る（不合格）、起動の前から対象の単位が installed に在る（不合格）、期限切れの record（不合格）。
-  - AC7・AC8・AC10: 合格の組と、登録の行が在る組（AC7・AC8 は不合格）、`[AppInit] Content resolution:` の行が在る `LaunchPlayable` の log（AC10 は不合格）。
+  - AC7・AC10: 各合格の組（合格）、AC7 は登録の行が在る組（不合格）、AC10 は `[AppInit] Content resolution:` の行が在る `LaunchPlayable` の log（不合格）。
+  - AC8（記載順）: 正しい拒否（合格）、登録の行が在る（不合格）、終了コード 1 で未登録だが別の BeforeSceneLoad 例外で単位用の拒否文が無い（不合格）、正しい拒否の記録に AfterSceneLoad の stage 失敗行も混じる（不合格）、拒否文はあるがスキップ行が無い（不合格）、正しい拒否の記録でも起動入力の digest が索引と違う（不合格）。
 - 機械検査: AC11 の name-status と宣言の行の照合、repo の offline の検査（`offline-checks`）。
 - A0/A1 主担当・モデル・ベンダー: Claude（Anthropic）。モデルの版は記録しない。
 - 独立レビュー・証拠の監査の担当・モデル・ベンダー: A2 は §5.1 のとおり。C' の担当は凍結の時に割り当て、A2 に関与していない担当にする。
@@ -218,7 +219,7 @@ A2 は 2026-12-17 に、主担当と文脈を共有しない Claude（Anthropic�
 | representation と初回 Scene は baked から取る。単位の起動は baked の directory を読まない。`content` を空にした写しで起動して示す（代案） | 採用 | I2、実装制約、AC5 |
 | 証拠の置き場（既存の case は `s41` の下）、publish の取得元の渡し方、閉じる時点の競合、S5-b の差分の書き方（ゲート、軽微 4 件） | 採用 | §5 の経路、AC6、§4 |
 | Player の process に固有の危険（JSON の型、hash、thread、終了、lock）（代案） | 採用 | §5 の未知の経路に挙げた |
-| Player が code と content の互換を確かめる仕組み（代案） | 後続へ | 未決事項の残りの危険に書き、S4-5 の後続の問いにした |
+| Player が code と content の互換を確かめる仕組み（代案） | 後続へ | owner 裁定の残りの危険に書き、S4-5 の後続の問いにした |
 | 目的の言い換えの「Editor の入口が渡した」（目的） | 不採用 | この slice は Editor の入口を作らない。渡すのは検証の case |
 | unit の revision を別の key で運ぶ構造（代案の B 案。提案者も不採用） | 不採用 | Editor と Player で key の意味が分かれる |
 
@@ -283,7 +284,27 @@ A2 は 2026-12-17 に、主担当と文脈を共有しない Claude（Anthropic�
 
 初回 A2 後に目的を改めたため、現行の目的原文だけ（SHA-256 `106a0ec774b2ec26124efd4d3e1100a1da8665ff2b567fac95da2adbe0931cbf`、利用者なし）で未関与の GPT-6（OpenAI）の別 session が目的を再レビューした。同一 checkout、代理取得や同梱への退避の排除、実際の進行と登録、壊れた応答の拒否を求める指摘を採用。§2 の制約と AC5〜9 に対応する。手動の選択 UI、代理登録、更新・復旧、端末対応を足さない点も §1・付録 A と一致する。目的の再変更はない。
 
-この PC では Workflow の status が `store-not-migrated` を返した。固定入力は Git 内の本書と base のみ。後続の実行担当は Evidence の保存前に対応済み環境で task 状態と保存・取得経路を確認する。Unity・Player・desktop 操作は未実施。revision 4 の外部レビューと owner の凍結承認は未実施。
+この PC では Workflow の status が `store-not-migrated` を返した。固定入力は Git 内の本書と base のみ。後続の実行担当は Evidence の保存前に対応済み環境で task 状態と保存・取得経路を確認する。Unity・Player・desktop 操作は未実施。この時点では revision 4 の外部レビューと owner の凍結承認は未実施。
+
+### 5.5 revision 5 のレビュー対応（2026-12-24）
+
+PR #305 の revision 4（`ede10739577683e7d11d5fbe9725f1faa80ceb60`）へのレビュー 3 件を主担当（Codex、GPT-6、OpenAI）が確認し、全件採用した。owner は §2 の起動範囲を承認した。計画全体の凍結とは分けて記録する。
+
+| 指摘 | 根拠と反映 |
+|---|---|
+| [公開文書と AC11](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#discussion_r5040975087) | `unity/Assets/README.md` 148 行は全 Player で配線しないと説明している。§0 と §3 の harvest 先に追加し、AC11 の許可集合にも含めた。Phase D で遊べる Player の単位起動だけを例外とし、通常起動・smoke・Addressables の説明を保つ。 |
+| [AC8 の拒否理由](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#discussion_r5040975197) | initializer は設定を 275 行で読み、例外を 212 行で記録し、228 行で後段のスキップを記録する。登録段の失敗は 547 行の別の記録になる。既存の `Resolve` も buildIdentity の相違で拒否し得るため、単位用の照合に固有の例外文を使う。AC8 は起動入力、拒否理由、前後の段、未登録、終了コード、installed の全てを照合する。M2 は同じ正しい入力でこの拒否を迂回したことを確認し、証拠欠けや起動基盤の失敗を検出成功に数えない。 |
+| [AC9 の準備順](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#discussion_r5040975288) | `Scenario.psm1` 677〜685 行の呼び出しは runner の終了結果を待つ。起動中の test から driver に規則の設定を頼むと間に合わない。§3 と §5 の step 3・6 で既存の準備 case に対象選定を置き、driver が規則を設定してから起動する。server は接頭辞にも一致するため対象の一意性を確認する。規則は 1 件で、対象の応答の `rule` は 0。 |
+
+目的と利用者は変更していない。AC8 は I2 の拒否を識別する条件を強めた。AC9 の準備は既に計画した test と driver の責務内で順序を決めた。AC11 に追加したのは既存の公開文書 1 件だけである。公開 API、依存、所有、寿命、実機の起動数、責務の配置が変わらないため、目的・アーキテクチャ・代案の A2 再レビューは不要と判断した。
+
+**照合試行**　§5 の合成条件を固定した revision 5 案（採否を追記する前の UTF-8、LF、末尾改行あり。SHA-256 `0de43980d7f74a96ad433cce1065de351d0535c4bb2c9f4d9159228f8d18ee3f`）を使用した。起草・統合に関与していない GPT-6（OpenAI）の別 session に、AC5〜10、判定定義、関連する実装制約・検証手順・照合規則、合成条件だけを渡した。本文に期待を含むので非盲検。同系列のため独立性制約あり。担当は本番設定・資格情報・通信から隔離した V8 で合成入力と偽 transport を使用した。
+
+主担当が各 AC の記載順（1 始まり）で事前の期待と実出力を照合し、**一致 35、不一致 0、未実施 0**。AC5〜10 は順に 4、10、2、6、11、2 件。各 1 番と AC6 の 9 番が合格、他は不合格。試行物は保存しない。
+
+- AC8 の 2〜6 番は順に登録、別例外、後段の失敗、スキップ行の欠落、digest 不一致で落ちた。それぞれの照合を省くと該当例が通るため、全てを必須とする。§5.4 の AC8 で前提とした digest も今回から照合した。
+- 他の条件は §5.4 の読みを維持する。AC5 の順序・警告・空の写し、AC6 の差集合と成功行の双方向の対応・GET・登録・終端・digest、AC7 の未登録、AC9 の反転規則・分類・対象の全組・両 log・終了後の一覧、AC10 の配線行の禁止を省くと該当する反例が通る。AC6・9 の期限切れも不合格。AC6 の 8 番と AC9 の 10 番は開始集合にも違反する。
+- 試行は正規化した記録で行った。生 log の抽出、実際の hash 再計算、AC9 の準備 record の識別子・接頭辞の衝突・server 起動、AC10 の既存の合格形の内部は試していない。これらは判定 C で原記録から確かめる。Unity・Player は未実行。
 
 ## 付録 A: S4-5 の入力のうち、Windows の Player で確かめられる物
 
