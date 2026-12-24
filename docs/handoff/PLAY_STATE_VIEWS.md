@@ -3,7 +3,7 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: 動作確認完了（revision 3。次は発見 C）
+- status: 発見 C で Phase A に差し戻し（revision 3 凍結済み。Player 拒否の表示・保存契約の裁定待ち）
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。code の事実は全てこの base で読んだ）
 - implementation head commit: `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8`
@@ -17,14 +17,14 @@
 - Phase A snapshot の取得案内・状態: 不要（照合 script・機械向けの期待値は無い。誤った実装の patch は判定 C の担当が §5 の言明から書く）
 - revision 2 の再開時点: `develop` の `f33be9c4` まで、Play 入口の Editor 実装・対応する Editor test・`tools/s5a-play-record.ps1` に差分なし。`AbstractApplicationInitializer` は asset 観測の配線が増え、§3.5 が読む `FormatWired` の形は同じ。#305 は計画文書のみ。実装 base の確認は B の引継ぎ前にも行う。
 - Phase B result snapshot の取得案内・状態: PR #307 の implementation head を Git で取得。別の snapshot は作成していない。
-- evidence bundle の取得案内・状態: Phase B 限定 EditMode と R3 はローカル固定済み（未昇格）。進行役から判定 C の担当へ別途取得案内を渡す。判定 C と全回帰は未生成。
+- evidence bundle の取得案内・状態: Phase B 限定 EditMode、R3、発見 C はローカル固定済み（未昇格）。別 session で取得し XML、step、R3 の JSON と Editor log、発見 C の所見・独立列挙・固定差分を閲覧した。取得案内は進行役から次担当へ別途渡す。判定 C と全回帰は未生成。
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査は省く予定。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（別 session）
-  - 次の作業: PR #307 の状態ブロックと引継ぎ commit を照合する。§5 に従い、実装 base の拒否・失敗の生成箇所の独立列挙と §6 の対応表を照合し、固定差分の構造・契約、X1〜X14 の違反の観測経路、前回外部レビューからの修正差分を読む。
-  - 必要な権限: この repo の Git 履歴、Draft PR、機械検査を読む。動作確認の原証拠は判定 C に渡す。
-  - 停止規則: 凍結条件または常時契約に違反する blocker は根拠を記録して B へ返す。凍結条件・設計の変更を要するなら Phase A へ返す。
-  - 引き渡さないもの: 判定 C の合否。独立レビューと証拠の監査は risk normal で省略。
+  - 次の Phase・役割: Phase A 再開。Player の起動前拒否を窓に残す範囲について owner の裁定。
+  - 次の作業: PR #307 の状態ブロックと引継ぎ commit を照合し、§7 の D1 を読む。記録を置き換えずに窓へ拒否を残すか、記録しない拒否の表示先を限定するかを決め、新 revision の対象条件と検証経路を定める。D2〜D4 は B の修正入力。
+  - 必要な権限: この repo の Git 履歴と Draft PR。保全した別 session の原証拠は次の判定担当に渡す。
+  - 停止規則: owner が新 revision を凍結するまで、対象となる製品・テストの再実装と判定 C を保留する。Phase D、マージ、task 終了は判定 C・全回帰・CI・blocker の各ゲートが揃ってから行う。
+  - 引き渡さないもの: 判定 C の合否。独立レビューと証拠の監査は revision 3 の risk normal で省略。
 
 ## 1. 目的と対象外（A0）
 
@@ -553,7 +553,18 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 
 ## 7. Phase C
 
-（未着手。）
+### 発見 C
+
+- 別の Codex session が固定 head `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8`、引継ぎ `a298aa00cdf80820fa18fdeb2a547de3eabc538f` を照合。§6 の前に実装 base の 5 系統の拒否・失敗の生成箇所を独立に列挙し、完全差分、§6 の対応表、X1〜X14、外部所見を照合した。固定差分の contract-audit はエラー・警告 0、Unity 実行なし。外部レビューは `10fb50a1` に対する所見として扱い、今回の軽微修正と共用 fixture の修正差分も確認した。
+- **D1（AC8・AC19、Phase A）。** 別の root B に Player を起動しようとして root A の観測が継続している場合、`PlayerOverlayLaunch.Run` は `PlayerStillObserved` の code・理由・次の操作を返し、Console と dialog に表示する。menu は戻り値を保存せず、`PlayStateReader.ReadPlayer` は A の `last-attempt.json` を優先するため、§3.1・§3.2 と AC8 が求める B の拒否の行は出ない。base 由来の `PlayHostAccessTests.FinishAfterStateLoss_PlayerObservation_KeepsAAndRefusesBUntilAEnds` は B の拒否に `WriteAttempt` が無く、B の file も作られないことを照合する。A への書込みは観測の試行・世代を置き換え、B への書込みも AC19 の既存契約に反する。壊れた観測先と非 Ready の起動前拒否も、現行の読み口ではその試行の理由を保持できない。
+- **D2（AC8・§3.1、B の修正入力）。** Verify の開始・入場前の競合と map 不在、取得の受付・worker 結果、Delivery の既存拒否などに、割当表の経路または製品の入口から試行・窓の行・Console へ届く test が不足している。同じ code を使う helper の直接テストでは、各入口への配線を確認できない。配布の受け取りでは、開始前の検査を通って Install を待っている間に、受理済みの新しい操作に前回の Verify 拒否が残る。新しい Verify の受理時に消去する §3.1 の規則を、受け取りにも適用する。
+- **D3（X7、B の修正入力）。** 名指しの動的 test は `PlayEntryDecision.PressInterruptedByReload` を直接呼ぶ。凍結した mutation が入る `PlayEntryTransaction.OnBeforeAssemblyReload` の待機相を通すよう改める。構造検査は現状でも当該 mutation を観測できる。
+- **D4（X13、B の修正入力）。** 正常な観測先に対する余分な `EraseUnreadable` 呼出しは内部で no-op になり、削除回数に出ない。名指し test で正常時の余分な呼出し自体を観測する必要がある。
+- 判定 C の限定 run、mutation run、R3 の正式判定は未実施。取得済みの動作確認は対象 head と原記録を保存した。新 revision 後の候補 head への再利用は、変更が検証入力へ及ぶかを判断担当が確認する。
+
+### Phase A 再開の判断点
+
+Player の試行・世代を保護する既存契約を維持する場合、その場で記録できない起動前拒否を Play Entry の行にも残すかを決める。初案は、観測中の試行と独立した Editor セッション内の拒否通知として code・理由・次の操作・時刻を表示し、既存の観測先と両方の `last-attempt.json` を変更しない形。新しい状態の所有者、消す契機、host が非 Ready の時も読み取れる範囲を新 revision で決める。もう一つの案は、この種類の拒否の通知先を Console とダイアログに限定し、AC8 に適用範囲と該当 test を明記する。revision 3 の凍結本文は変更していない。
 
 ### 全回帰ゲート
 
