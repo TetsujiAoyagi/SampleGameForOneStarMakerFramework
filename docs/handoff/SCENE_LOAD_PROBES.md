@@ -5,7 +5,7 @@
 - type: `slice`
 - status: `A`
 - branch: `claude/scene-load-probes`
-- implementation base commit: `a86baf9939a25b1cd687520935520d5cb72b3f24`（`develop`、PR #339 のマージ）
+- implementation base commit: `b5633d9a829b15ed7bd2b06fc02905df68cc620e`（`develop`、PR #307 のマージ）。現況の調査と A2 は `a86baf9939a25b1cd687520935520d5cb72b3f24` で行った。その間の差分は、§3 の既存の file に触れていない
 - implementation head commit: 未固定
 - A3 凍結記録: `未凍結`
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
@@ -150,7 +150,7 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。新しい
 | `Scripts/Runtime/UpdateSystem/Hosting/ActivationGateProbe.cs`（新規）、`UpdateSystemHost.cs`、`UpdaterDriver.cs` | 最初の要求の時刻・種類・閉じた回数を持つ（host の寿命）。host は「印を消費し、開けば活性化し、知らせる」を 1 つの internal の method にし、driver と test の両方がそれを呼ぶ。`TryConsumeActivationRequest` の判定は変えない | 0 → 70、132 → +35、57 → -2 |
 | `Scripts/Runtime/SceneSystem/SceneLifetime.cs` | `IsClosing` を立てる 5 か所を 1 つの private の method に寄せ、初めて true になった時だけ観測の口を 1 回呼ぶ。例外はこの method の中で握る。分類はしない（事実を渡すだけ）。印の意味と順は変えない | 480 → +18 |
 | `Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs` | `IScenePhaseObserver` に「最初の段に入った」の知らせを既定実装つきで足し、`None` から出た時に 1 回呼ぶ。例外は今の知らせと同じに握る。`ScenePhase` の行は増えない。遷移の通知より前なので、購読者が同期で外しても始めが先になる | 146 → +12 |
-| `Scripts/Runtime/SceneSystem/Diagnostics/SceneLoadPeriodProbe.cs`（新規）、`SceneTelemetry.cs`、`SceneDirector.Loading.cs` | 前者は「始めた」「閉じた（失敗の始末か）」「終わった（Stable か）」の 3 つの入力から 1 行を決める小さな型で、Director の型を参照しない（個体の寿命。候補も同じ型を使える）。`SceneTelemetry` は中継と、失敗の始末かの読み取り（自分から親へ）だけ。今の Verbose の guard より前に置く。組立と時計は `Builders` に足す。Loading は個体に観測を結ぶ 1 行だけ（1757 行だが責務は増えない） | 0 → 80、218 → +35、1757 → +2 |
+| `Scripts/Runtime/SceneSystem/Diagnostics/SceneLoadPeriodProbe.cs`（新規）、`SceneTelemetry.cs`、`SceneDirector.cs`、`SceneDirector.Loading.cs` | 前者は「始めた」「閉じた（失敗の始末か）」「終わった（Stable か）」の 3 つの入力から 1 行を決める小さな型で、Director の型を参照しない（個体の寿命。候補も同じ型を使える）。`SceneTelemetry` は中継と、失敗の始末かの読み取り（自分から親へ）だけ。今の Verbose の guard より前に置く。組立と時計は `Builders` に足す。観測は、段の知らせも閉じた知らせも `ScenePair` の構築で個体へ結び、Loading に在る今の結び付けは消す（候補の配線は `ScenePair` の構築を通り、Loading の生成の手順を通らないため。下の「PR #344 との関係」）。500 行を超える 2 つは、足すのが構築子の数行と、1 行の削除なので分けない | 0 → 80、218 → +35、526 → +8、1757 → -1 |
 | `Scripts/Debug/Profiler/FrameIntervalObservation.cs`、`Scripts/Foundation/Telemetry/FrameIntervalFields.cs` | 累積の 2 つの数 | 190 → +8、51 → +6 |
 | `Scripts/Foundation/Telemetry/LoadProbeFields.cs`（新規）、`TelemetryEnums.cs`、`TelemetryPayload.cs`、`JsonFileTelemetrySink.cs` | 名前と shape を末尾に足す。公開の型は payload の値の入れ物だけ。既存の値・署名・列の意味は保つ | 0 → 45、169 → +8、423 → +20、233 → +20 |
 | `protocol/debugsocket/envelopes/debug_telemetry_payload_v1.yaml` と生成物 2 つ | Key 77 から optional の欄を足す: `FramesAtLeast16667`・`FramesAtLeast33334`・`ProbeSequence`・`QueueMicroseconds`・`NativeStartMicroseconds`・`NativeMicroseconds`・`GateClosedUpdates`・`ActivatedCount`・`LoadingAfterRemovalMicroseconds`。生成物は `tools/protocol-codegen` で作り、手で直さない | 89 → +9、生成物は生成器が決める |
@@ -161,6 +161,12 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。新しい
 | `tools/DebugStudio/tests/` の Contracts・App・Cli・Export | AC5 の .NET 側 | 新規 1 本 +90、既存 +10〜50 |
 | `tools/Harness/s94a-streaming-stats.ps1`、`tools/Harness/scene-load-probes.ps1`（新規） | 共通の driver に `-LoadProbes` を足す（既存の 2 つの mode とは排他）。Level を Summary にし（今は設定と実効値の確認の 2 か所が Verbose を求める）、profiler を有効にし、InGame の到達の後に CLI の出力を保存する。listener・rolling・CLI・Scenario の関数は共有する。764 行だが、process の扱いを二重に持たないため分けない | 764 → +45、0 → 13 |
 | Telemetry v3・CLI README | §2 の定義と読み方 | 各 +20〜40 |
+
+**PR #344 との関係**（[Scene の寿命の観測を、今の Director と候補の配線の両方から出す](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/344)。未凍結の別のスライス）。
+
+- 持ち物は重ならない。#344 は既存の `ScenePhase` と、要求の決着までの時間の行。本書は 4 つの口。
+- 重なるのは、個体へ観測を結ぶ所を `ScenePair` の構築へ移す事だけである。**#344 を先に入れるのを勧める**（小さく、wire を変えない）。その時、本書は閉じた知らせの結び付けだけを足す。逆の順なら、本書がこの移動を行い、#344 からその分を外す。
+- 候補の配線は、実験の branch の `76bc1805` では、状態の遷移に `SceneLifecycleManager.TransitionTo`、閉じる時に `SceneInstance.MarkClosing` を通るので、この結び目から `SceneLoadPeriod` が出る見込みである〔静読。動かしていない〕。祖先の失敗で閉じた子が `Failed` になるかは、祖先の効果が先に写される事に依る。候補の側の確認は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の 6 で行う。
 
 ## 4. 実装計画
 
@@ -256,5 +262,6 @@ A に返す条件:
 | `kind` を `event` にする | 不採用。時間を持つ区間で、`span` が v3 の意味に合う |
 | 外された個体の口を別のスライスにする | 不採用。wire と Unity の判定と全回帰が 2 回になり、最初の実測が遅れる。実装の順は最後に置き、閉じ始めの順に触る必要が出たら切り離す（§4 の A に返す条件の 1） |
 | 預かり Scene と close が gate を持つ、上限なしの frame で割合が薄まる、最初の行の喪失 | 採用（読み方 2・7・8） |
+| A3 の後、PR #344 の指摘: 観測を生成の手順で結ぶと、候補から `SceneLoadPeriod` が出ない | 採用。source で確かめ、結ぶ所を `ScenePair` の構築に替えた（§3） |
 
 保留: なし。A3 の統合の後の本文は、独立のレビューを受けていない。外部の計画レビューで見る。

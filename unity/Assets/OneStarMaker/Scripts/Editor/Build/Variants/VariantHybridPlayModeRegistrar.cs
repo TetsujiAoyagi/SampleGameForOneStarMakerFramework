@@ -30,7 +30,7 @@ namespace OneStarMaker.Editor.Build
         {
             Debug.LogWarning(
                 "[VariantHybridPlayModeRegistrar] Hybrid Play Mode registration is retired. " +
-                "Use Tools/OSM/Content Delivery Use For Next Play. Addressables DataBuilders are not mutated.");
+                "Use OneStarMaker/Content/Delivery Use For Next Play. Addressables DataBuilders are not mutated.");
         }
 
         /// <summary>

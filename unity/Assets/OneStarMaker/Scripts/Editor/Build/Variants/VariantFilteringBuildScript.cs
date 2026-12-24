@@ -46,7 +46,7 @@ namespace OneStarMaker.Editor.Build
             AddressablesGroupSnapshot.RestorePending(builderInput.AddressableSettings);
             Debug.LogWarning(
                 "[VariantFilteringBuildScript] Variant whitelist Addressables build is retired. " +
-                "Use Tools/OSM/Content build, Delivery, and BS4 Player. Packed Mode proceeds without group mutation.");
+                "Use OneStarMaker/Content/Build, Delivery, and BS4 Player. Packed Mode proceeds without group mutation.");
             return base.BuildDataImplementation<TResult>(builderInput);
         }
 

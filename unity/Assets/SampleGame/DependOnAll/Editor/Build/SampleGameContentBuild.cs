@@ -22,19 +22,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string LogPrefix = "[SampleGameContentBuild] ";
 
         // menu は宣言ごとの Build。contentSet（名前）は旧 menu と同じで、bs4-spring-full は BS4 の Player build だけが使う。
-        [MenuItem("Tools/OSM/Content/Build all-full")]
+        [MenuItem("OneStarMaker/Content/Build all-full")]
         public static void BuildAllFull() => Build(SampleGameBuildPurposes.AllFull);
 
-        [MenuItem("Tools/OSM/Content/Build spring-full")]
+        [MenuItem("OneStarMaker/Content/Build spring-full")]
         public static void BuildSpringFull() => Build(SampleGameBuildPurposes.SpringFull);
 
-        [MenuItem("Tools/OSM/Content/Build spring-whitebox")]
+        [MenuItem("OneStarMaker/Content/Build spring-whitebox")]
         public static void BuildSpringWhitebox() => Build(SampleGameBuildPurposes.SpringWhitebox);
 
-        [MenuItem("Tools/OSM/Content/Build spring-full-whitebox")]
+        [MenuItem("OneStarMaker/Content/Build spring-full-whitebox")]
         public static void BuildSpringBoth() => Build(SampleGameBuildPurposes.SpringFullWhitebox);
 
-        [MenuItem("Tools/OSM/Content/Build spring-planner-whitebox")]
+        [MenuItem("OneStarMaker/Content/Build spring-planner-whitebox")]
         public static void BuildSpringPlannerWhitebox() => Build(SampleGameBuildPurposes.SpringPlannerWhitebox);
 
         // menu の build は Incremental（workspace を再利用して速い、publish しない）。publish する経路は Full を渡す。

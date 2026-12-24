@@ -46,7 +46,7 @@ namespace OneStarMaker.Editor.Build
             AddressablesGroupSnapshot.RestorePending(builderInput.AddressableSettings);
             Debug.LogWarning(
                 "[VariantHybridPlayModeScript] Hybrid Play Mode group mutation is retired. " +
-                "Use Tools/OSM/Content Delivery Use For Next Play. Fast Mode proceeds without whitelist filtering.");
+                "Use OneStarMaker/Content/Delivery Use For Next Play. Fast Mode proceeds without whitelist filtering.");
             return base.BuildDataImplementation<TResult>(builderInput);
         }
 

@@ -22,6 +22,27 @@ namespace SampleGame.Tests.Editor.Build
     /// </summary>
     internal static class PlayHostFixture
     {
+        internal sealed class VerifyRefusalScope : IDisposable
+        {
+            private readonly string _saved = SessionState.GetString(PlayEntryVerifyReservation.RefusalKey, "");
+
+            public void Dispose()
+            {
+                if (_saved.Length == 0) SessionState.EraseString(PlayEntryVerifyReservation.RefusalKey);
+                else SessionState.SetString(PlayEntryVerifyReservation.RefusalKey, _saved);
+            }
+        }
+
+        internal static void ExpectVerifyHostRefusal(string operation, PlayRefusal refusal) =>
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                "[VerifyPlay] " + operation + ": Rejected at Start: " + refusal.ForDisplay());
+
+        internal static PlayerLaunchRefusalNotice IsolatedPlayerNotice()
+        {
+            var json = string.Empty;
+            return new PlayerLaunchRefusalNotice(() => json, value => json = value, () => json = string.Empty, () => System.DateTimeOffset.UtcNow);
+        }
+
         internal const string Prefix = "ALTGAME_";
         internal const string Extra = "alt-extra";
         internal const string Other = "alt-other";
@@ -168,7 +189,7 @@ namespace SampleGame.Tests.Editor.Build
         public void AlternateHost_DecisionAndScenes_UseItsUiCommonPathAndPrefix()
         {
             var host = PlayHostFixture.Host(PlayHostFixture.Definition(_root));
-            Assert.That(PlayEntryDecision.OpenSceneProblems(new[] { ("AltUi", host.UiCommonPath) }, host.UiCommonPath), Does.Contain("UICommon"));
+            Assert.That(PlayEntryDecision.OpenSceneProblems(new[] { ("AltUi", host.UiCommonPath) }, host.UiCommonPath)?.Reason, Does.Contain("UICommon"));
             Assert.That(PlayEntryDecision.OpenSceneProblems(new[] { ("AltUi", SampleGameBootstrapContentComposer.UiCommonPath) }, host.UiCommonPath),
                 Is.Null, "製品の UICommon の path を別の登録で拒まない");
             Assert.That(VerifyPlayLauncher.FindReusableScenes(new[] { ("AltUi", host.UiCommonPath) }, new HashSet<string>(), host.UiCommonPath),
@@ -200,6 +221,7 @@ namespace SampleGame.Tests.Editor.Build
             var stages = new VerifyPlayLauncher.PurposeStages(host.Find(PlayHostFixture.Extra), false, host.FirstSceneOf, new ContentDeliveryWindow.Settings(), host);
             var ex = Assert.Throws<InvalidOperationException>(() => stages.Produce());
             Assert.That(ex!.Message, Does.Contain("alt build spy"));
+            Assert.That(PlayRefusal.FromException(ex)?.Code, Is.EqualTo(PlayRefusalCode.VerifyBuildFailed));
             Assert.That(builds, Is.EqualTo(new[] { PlayHostFixture.Extra }), "build の引数は登録の関数に渡した宣言");
             var published = new PublishedContent("C:/p", "abc", "rev", PlayHostFixture.Extra, PlayHostFixture.Extra, "Whitebox",
                 new[] { new KeyValuePair<string, string>("alt:flag", "on") });
@@ -231,7 +253,10 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(VerifyPlayLauncher.ValidatePublished(result, published, host, out _, out var declaration), Is.Null);
             Assert.That(declaration!.Name, Is.EqualTo(PlayHostFixture.Extra));
             // 製品の登録は同じ manifest を知らない宣言として拒む（未知名の成功を拒む）。
-            Assert.That(VerifyPlayLauncher.ValidatePublished(result, published, out _, out _), Does.Contain("Unknown build purpose"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(result, published, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("Unknown build purpose"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.DeclarationUnregistered));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         // ═══ AC3: 遊べる Player ═══
@@ -336,7 +361,7 @@ namespace SampleGame.Tests.Editor.Build
             ports.Warn = _ => { };
             ports.Stop = _ => { };
 
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
             Assert.That(Path.GetFileName(launched!.Executable), Is.EqualTo("Alt.exe"));
             var placed = launched.Environment.Keys.Where(x => x != "PATH").OrderBy(x => x, StringComparer.Ordinal).ToArray();
@@ -359,6 +384,8 @@ namespace SampleGame.Tests.Editor.Build
             var ex = Assert.Throws<InvalidOperationException>(() =>
                 PlayEntryInterceptor.PrepareSnapshot(new PlayEntryFacts { Host = host }, _ => prepared++));
             Assert.That(ex!.Message, Does.Contain(host.SceneResourceMapPath));
+            Assert.That(PlayRefusal.FromException(ex)?.Code, Is.EqualTo(PlayRefusalCode.SceneResourceMapMissing));
+            Assert.That(PlayRefusal.FromException(ex)?.NextAction, Is.Not.Empty);
             Assert.That(prepared, Is.EqualTo(0));
         }
 
@@ -443,6 +470,8 @@ namespace SampleGame.Tests.Editor.Build
                 Is.EqualTo((PlayHostFixture.Extra, PlayEntryRoute.Built, PlayEntrySelection.FromOnePlayLedger)));
             Assert.That(selection.FirstScene, Is.EqualTo("AltFirst-alt-extra"));
 
+            var brokenCodes = new[] { PlayRefusalCode.DeliveryLedgerIncomplete, PlayRefusalCode.DeclarationUnregistered, PlayRefusalCode.DeliveryLedgerRouteInvalid };
+            var brokenIndex = 0;
             foreach (var broken in new[]
                      {
                          "{\"keys\":[\"X\"],\"previous\":[\"<null>\"],\"installed\":[\"1\"],\"resetAfterOnePlay\":true,\"generation\":\"g\",\"declaration\":\"alt-extra\",\"route\":\"\"}",
@@ -451,7 +480,10 @@ namespace SampleGame.Tests.Editor.Build
                      })
             {
                 SessionState.SetString(LedgerKey, broken);
-                Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.SelectionOf(host, null), broken);
+                var error = Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.SelectionOf(host, null), broken);
+                var refusal = PlayRefusal.FromException(error!);
+                Assert.That(refusal?.Code, Is.EqualTo(brokenCodes[brokenIndex++]), broken);
+                Assert.That(refusal?.NextAction, Is.Not.Empty);
             }
             // 旧形式（対の欄なし）は保存した選択を使う。
             SessionState.SetString(LedgerKey, "{\"keys\":[\"X\"],\"previous\":[\"<null>\"],\"installed\":[\"1\"],\"resetAfterOnePlay\":true,\"generation\":\"g\"}");
@@ -512,9 +544,12 @@ namespace SampleGame.Tests.Editor.Build
             typeof(VerifyPlayLauncher.DirectoryPlayStages).GetField("Accepted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .SetValue(accepted, new PublishedContent("C:/p", "abc", "rev", PlayHostFixture.Extra, PlayHostFixture.Extra, "Full",
                     new[] { new KeyValuePair<string, string>("alt:flag", "on") }));
-            Assert.That(accepted.CheckBeforePlay(), Does.Contain("changed after it was accepted"));
+            var refusal = accepted.CheckBeforePlay();
+            Assert.That(refusal?.Reason, Does.Contain("changed after it was accepted"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.DeclarationChanged));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentDeliveryPlayBridge.HasOnePlayLedger, Is.False, "環境を置かない");
-            Assert.That(stages.CheckBeforeStart(), Does.Contain("does not exist"));
+            Assert.That(stages.CheckBeforeStart()?.Reason, Does.Contain("does not exist"));
         }
 
         /// <summary>最初の値を返した後に列挙が投げる一覧（bridge の書込の途中の例外）。</summary>
@@ -544,8 +579,8 @@ namespace SampleGame.Tests.Editor.Build
             var read = JsonUtility.FromJson<ContentBatchResult.Success>(success);
             Assert.That(VerifyPlayLauncher.ValidateResultFile(read), Is.Null);
             Assert.That((read.identity, read.publishPath, read.manifestSha256, read.declaration, read.buildMode), Is.EqualTo(("rev-1", "C:/p", "abc", "spring-full", "Full")));
-            Assert.That(VerifyPlayLauncher.ValidateResultFile(JsonUtility.FromJson<ContentBatchResult.Success>(failure)), Does.Contain("exitCode=3"));
-            Assert.That(VerifyPlayLauncher.ValidateResultFile(JsonUtility.FromJson<ContentBatchResult.Success>("{\"exitCode\":0}")), Does.Contain("missing"));
+            Assert.That(VerifyPlayLauncher.ValidateResultFile(JsonUtility.FromJson<ContentBatchResult.Success>(failure))?.Reason, Does.Contain("exitCode=3"));
+            Assert.That(VerifyPlayLauncher.ValidateResultFile(JsonUtility.FromJson<ContentBatchResult.Success>("{\"exitCode\":0}"))?.Reason, Does.Contain("missing"));
             // 書き手（host の継承の型）の欄の名前は base の形と同じ。
             var written = JsonUtility.ToJson(new SampleGameContentBatch.SuccessFile { identity = "rev-1", exitCode = 0 }, true);
             foreach (var field in new[] { "identity", "publishPath", "manifestSha256", "declaration", "buildMode", "exitCode", "originHeadFailure" })
@@ -564,7 +599,7 @@ namespace SampleGame.Tests.Editor.Build
             Directory.CreateDirectory(published);
             File.WriteAllText(Path.Combine(published, "transport.json"), "{}");
             var result = new ContentBatchResult.Success { identity = "rev-1", manifestSha256 = new string('0', 64), declaration = "spring-full", publishPath = published };
-            Assert.That(VerifyPlayLauncher.ValidatePublished(result, published, PlayHostFixture.Host(PlayHostFixture.Definition(_root)), out _, out _),
+            Assert.That(VerifyPlayLauncher.ValidatePublished(result, published, PlayHostFixture.Host(PlayHostFixture.Definition(_root)), out _, out _)?.Reason,
                 Does.Contain("manifestSha256"));
         }
 
@@ -572,13 +607,16 @@ namespace SampleGame.Tests.Editor.Build
         public void WireCompatibility_DeliverySettings_KeepSavedValues_AndFillOnlyMissingFields()
         {
             var path = Path.Combine(_root, "delivery.json");
-            // base の窓が書いた形（全欄あり）。保存値の空も保存値として残す。
+            var host = PlayHostAccess.RequireDefault();
+            // 旧 JSON は印が無い。空の content set は既定で埋め、空でない値は保つ。
             File.WriteAllText(path, "{\"sourceMode\":0,\"contentSet\":\"\",\"representation\":\"Whitebox\",\"cacheRoot\":\"C:/c\",\"budget\":5}");
             var saved = ContentDeliveryWindow.LoadSettings(path);
-            Assert.That((saved.contentSet, saved.representation, saved.cacheRoot, saved.budget), Is.EqualTo(("", "Whitebox", "C:/c", 5L)));
+            Assert.That((saved.contentSet, saved.representation, saved.cacheRoot, saved.budget),
+                Is.EqualTo((host.DeliveryContentSet, "Whitebox", "C:/c", 5L)));
+            File.WriteAllText(path, "{\"contentSet\":\"\",\"contentSetExplicit\":true,\"representation\":\"Whitebox\"}");
+            Assert.That(ContentDeliveryWindow.LoadSettings(path).contentSet, Is.Empty);
             File.WriteAllText(path, "{\"cacheRoot\":\"C:/c\"}");
             var missing = ContentDeliveryWindow.LoadSettings(path);
-            var host = PlayHostAccess.RequireDefault();
             Assert.That((missing.contentSet, missing.representation), Is.EqualTo((host.DeliveryContentSet, host.DeliveryRepresentation)));
             var absent = ContentDeliveryWindow.LoadSettings(Path.Combine(_root, "absent.json"));
             Assert.That((absent.contentSet, absent.representation), Is.EqualTo((host.DeliveryContentSet, host.DeliveryRepresentation)));

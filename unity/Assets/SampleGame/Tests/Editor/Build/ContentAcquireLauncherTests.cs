@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -13,6 +14,8 @@ using OneStarMaker.Editor.Build.Content;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEngine;
+using UnityEditor;
+using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -76,7 +79,7 @@ namespace SampleGame.Tests.Editor.Build
             Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
                 CancellationToken, Task<ContentAcquisitionResult>>? acquire = null, Func<Task, TimeSpan, bool>? wait = null,
             Func<DateTime>? clock = null) =>
-            new(() => busy,
+            new(() => busy == null ? null : PlayRefusal.Create(PlayRefusalCode.CompilingOrImporting, busy),
                 load ?? (() => Settings()),
                 clock ?? (() => DateTime.UtcNow),
                 save ?? (entry => ContentBaseSelection.Write(_record, entry)),
@@ -117,6 +120,162 @@ namespace SampleGame.Tests.Editor.Build
 
         private static ContentAcquisitionResult Result(ContentAcquisitionState state) =>
             new(state, "fixture", null, null, null, null, null, null, Array.Empty<ContentAcquisitionAttempt>(), Array.Empty<string>(), Array.Empty<string>());
+
+        [TestCase("invalid-host", "{\"version\":1,\"requestId\":\"kept\"}")]
+        [TestCase("unadopted", "{\"version\":1,\"requestId\":\"kept\"}")]
+        [TestCase("broken-json", "{ not json")]
+        [TestCase("unsupported-version", "{\"version\":2,\"requestId\":\"r1\"}")]
+        [TestCase("missing-request-id", "{\"version\":1}")]
+        public void RequestAdmissionRefusalDoesNotTouchManualHistory(string reason, string input)
+        {
+            ContentAcquireLauncher.Start(Ports(busy: "prior Manual refusal"));
+            var manual = ContentAcquireLauncher.LastResult;
+            var manualJson = ContentAcquireLauncher.LastResultJson;
+            var access = reason switch
+            {
+                "invalid-host" => new PlayHostAccess(null),
+                "unadopted" => new PlayHostAccess(() => PlayHostRegistration.NotAdopted),
+                _ => PlayHostAccess.Default,
+            };
+            var now = DateTime.UtcNow;
+            var ports = ContentAcquireRequests.ProductPorts(access: access);
+            ports.IsIdle = () => true;
+            ports.UtcNow = () => now;
+            ports.Start = () => throw new AssertionException("Rejected request reached Start.");
+            ports.WriteWait = _ => throw new AssertionException("Rejected request wrote a wait record.");
+            ports.RequestPath = Path.Combine(_root, "request.json");
+            ports.ProcessingPath = Path.Combine(_root, "processing.json");
+            File.WriteAllText(ports.RequestPath, input);
+            var processor = new ContentAcquireRequestProcessor(ports);
+
+            if (reason == "unadopted")
+            {
+                Assert.That(processor.Tick(), Is.Null);
+                Assert.That(Lines("[ContentAcquireRequest]"), Is.Zero);
+            }
+            else
+            {
+                var hostRejected = reason == "invalid-host";
+                var code = hostRejected ? PlayRefusalCode.HostInvalid : PlayRefusalCode.AcquireRequestInvalid;
+                var nextAction = PlayRefusal.NextActionFor(code);
+                var warning = new Regex(@"(?s)^\[ContentAcquireRequest\].*" + code + ": .+\nNext: " + Regex.Escape(nextAction));
+                LogAssert.Expect(LogType.Warning, warning);
+                var result = processor.Tick()!;
+                Assert.That(result.Kind, Is.EqualTo(hostRejected ? ContentAcquireStartKind.Deferred : ContentAcquireStartKind.Refused));
+                Assert.That(result.Operation, Is.Zero);
+                Assert.That(result.OperationId, Is.Empty);
+                Assert.That(result.Refusal?.Code, Is.EqualTo(code));
+                Assert.That(result.Refusal?.Reason, Is.Not.Empty);
+                Assert.That(result.Refusal?.NextAction, Is.EqualTo(nextAction));
+                Assert.That(Lines(result.Refusal!.ForDisplay()), Is.EqualTo(1));
+                now += ContentAcquireRequestProcessor.PollInterval;
+                processor.Tick();
+                Assert.That(Lines(result.Refusal.ForDisplay()), Is.EqualTo(1));
+            }
+
+            var retained = reason is "invalid-host" or "unadopted";
+            Assert.That(File.Exists(ports.RequestPath), Is.EqualTo(retained));
+            if (retained) Assert.That(File.ReadAllText(ports.RequestPath), Is.EqualTo(input));
+            Assert.That(File.Exists(ports.ProcessingPath), Is.False);
+            Assert.That(processor.WaitingFor, Is.Empty);
+            Assert.That(ContentAcquireLauncher.LastResult, Is.SameAs(manual));
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(manualJson));
+        }
+
+        [Test]
+        public void RefusalsReachTheManualPressAndRequestSurfaces()
+        {
+            var prior = PlayEntryRecord.LoadJson();
+            var reason = "fixture broken acquisition settings";
+            var ports = Ports(load: () => throw new IOException(reason));
+            var expected = PlayRefusal.Create(PlayRefusalCode.AcquireSettingsUnknown, reason);
+            PlayStateRow Row(string key) => PlayStateRows.Build(PlayStateReader.Read()).Single(row => row.Key == key);
+            Regex EntryLog(string action) => new(@"(?s)^\[ContentAcquire\].*" + action + ".*"
+                + Regex.Escape(reason) + ".*" + Regex.Escape(expected.NextAction));
+            try
+            {
+                LogAssert.Expect(LogType.Log, EntryLog("Manual refused"));
+                LogAssert.Expect(LogType.Log, EntryLog("end state=Failed"));
+                var number = ContentAcquireLauncher.Start(ports);
+                var manual = ContentAcquireLauncher.LastResult!;
+                Assert.That((manual.operation, manual.trigger, manual.refusalCode),
+                    Is.EqualTo((number, ContentAcquireTriggers.Manual, expected.Code.ToString())));
+                Assert.That(Row("Operations.AcquisitionResult").Text, Does.Contain(reason));
+                Assert.That(Row("Operations.AcquisitionCode").Text, Is.EqualTo(expected.Code.ToString()));
+                Assert.That(Row("Operations.AcquisitionNextAction").Text, Is.EqualTo(expected.NextAction));
+
+                LogAssert.Expect(LogType.Log, EntryLog("PlayEntry refused"));
+                LogAssert.Expect(LogType.Warning, new Regex(@"^\[PlayEntry\].*" + Regex.Escape(reason) + ".*refusalCode=AcquisitionRefused"));
+                var transaction = new PlayEntryTransaction(new PlayEntryPorts
+                {
+                    CollectFacts = _ => new PlayEntryFacts { Route = PlayEntryRoute.Built, RunPurpose = "spring-full" },
+                    StartAcquisition = () => PlayEntryInterceptor.StartPlayAcquisition(ports),
+                    PublishBlocked = (facts, plan) => PlayEntryRecord.MarkBlocked(facts, plan, plan.Refusal!),
+                });
+                transaction.OnExitingEditMode();
+                transaction.OnTick();
+                var press = PlayEntryRecord.Load()!.record;
+                Assert.That(press.refusalCode, Is.EqualTo("AcquisitionRefused"));
+                Assert.That(press.acquisition!.refusalCode, Is.EqualTo(expected.Code.ToString()));
+                Assert.That(Row("Record.AcquisitionReason").Text, Is.EqualTo(reason));
+                Assert.That(Row("Record.AcquisitionNextAction").Text, Is.EqualTo(expected.NextAction));
+
+                var request = ContentAcquireRequests.ProductPorts(ports);
+                request.RequestPath = Path.Combine(_root, "request.json");
+                request.ProcessingPath = Path.Combine(_root, "processing.json");
+                request.IsIdle = () => true;
+                var json = JsonUtility.ToJson(new ContentAcquireRequestFile { version = 1, requestId = "r4-fixture", source = "test" });
+                File.WriteAllText(request.RequestPath, json);
+                LogAssert.Expect(LogType.Log, EntryLog("Request refused"));
+                LogAssert.Expect(LogType.Warning, new Regex(@"^\[ContentAcquireRequest\].*r4-fixture.*" + Regex.Escape(reason)));
+                new ContentAcquireRequestProcessor(request).Tick();
+                Assert.That(File.Exists(request.RequestPath) || File.Exists(request.ProcessingPath), Is.False);
+                Assert.That(ContentAcquireLauncher.LastResult, Is.SameAs(manual));
+                Assert.That(Row("Operations.AcquisitionCode").Text, Is.EqualTo(expected.Code.ToString()));
+
+                File.WriteAllText(request.RequestPath, json);
+                var deferred = ContentAcquireRequests.ProductPorts(Ports(busy: "fixture import in progress"));
+                deferred.RequestPath = request.RequestPath;
+                deferred.ProcessingPath = request.ProcessingPath;
+                deferred.IsIdle = () => true;
+                LogAssert.Expect(LogType.Log, new Regex(@"^\[ContentAcquire\].*Request deferred: fixture import in progress", RegexOptions.Singleline));
+                new ContentAcquireRequestProcessor(deferred).Tick();
+                Assert.That(File.ReadAllText(request.RequestPath), Is.EqualTo(json));
+                Assert.That(File.Exists(request.ProcessingPath), Is.False);
+                Assert.That(ContentAcquireLauncher.LastResult, Is.SameAs(manual));
+
+            }
+            finally
+            {
+                if (prior.Length == 0) SessionState.EraseString(PlayEntryRecord.SessionKey);
+                else SessionState.SetString(PlayEntryRecord.SessionKey, prior);
+            }
+        }
+
+        [TestCase(ContentAcquisitionState.NotFound, "AcquireTargetNotFound")]
+        [TestCase(ContentAcquisitionState.IntegrityFailure, "AcquireIntegrityFailure")]
+        [TestCase(ContentAcquisitionState.TargetUnusable, "AcquireTargetUnusable")]
+        [TestCase(ContentAcquisitionState.ArrivalDigestConflict, "AcquireArrivalDigestConflict")]
+        [TestCase(ContentAcquisitionState.ArrivalFailure, "AcquireArrivalFailed")]
+        [TestCase(ContentAcquisitionState.Canceled, "Cancelled")]
+        public async Task WorkerResultReachesTheWindowAndTheConsole(ContentAcquisitionState state, string code)
+        {
+            var result = Result(state);
+            var nextAction = PlayRefusal.NextActionFor(Enum.Parse<PlayRefusalCode>(code));
+            LogAssert.Expect(LogType.Log, new Regex(@"^\[ContentAcquire\].*end state=" + state + ".* reason="
+                + Regex.Escape(PlayEntryRecord.ConsoleToken(result.Reason, true)) + " next="
+                + Regex.Escape(PlayEntryRecord.ConsoleToken(nextAction, true))));
+            var number = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => Task.FromResult(result)));
+            await ContentAcquireLauncher.Running;
+            var outcome = ContentAcquireLauncher.LastResult!;
+            Assert.That((outcome.operation, outcome.refusalCode), Is.EqualTo((number, code)));
+            Assert.That(outcome.nextAction, Is.EqualTo(nextAction));
+            var rows = PlayStateRows.Build(PlayStateReader.Read()).ToDictionary(row => row.Key);
+            Assert.That(rows["Operations.AcquisitionResult"].Text, Does.Contain(result.Reason));
+            Assert.That(rows["Operations.AcquisitionCode"].Text, Is.EqualTo(code));
+            Assert.That(rows["Operations.AcquisitionNextAction"].Text, Is.EqualTo(nextAction));
+            Assert.That(Lines(EndLine(number)), Is.EqualTo(1));
+        }
 
         [Test]
         public async Task Acquire_RecordsTheBase_AndPlayUsesIt()
@@ -541,6 +700,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(last.state, Is.EqualTo("Acquired"), last.reason);
             Assert.That(last.playRevision, Is.Empty);
             Assert.That(last.warnings, Has.Some.Contains("Play will not use the acquired rev-1"));
+            Assert.That(last.playRefusalCode, Is.EqualTo(nameof(PlayRefusalCode.NoInstalledContent)));
+            Assert.That(last.playNextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -552,6 +713,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
             Assert.That((start.Operation, start.OperationId, start.WaitFor), Is.EqualTo((0, "", "")), "Editor が忙しい時は待つべき id が空");
             Assert.That(start.Reason, Is.EqualTo("Stop Play first."));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.CompilingOrImporting));
+            Assert.That(start.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "直近の結果を変えない");
             Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.Start(Ports(busy: "Stop Play first.")), Is.EqualTo(before + 1), "番号を使わない");
@@ -566,6 +729,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
             Assert.That((start.Operation, start.OperationId, start.WaitFor), Is.EqualTo((0, "", "")));
             Assert.That(start.Reason, Does.Contain("fixture settings failure"));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.AcquireSettingsUnknown));
+            Assert.That(start.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
         }
@@ -590,6 +755,8 @@ namespace SampleGame.Tests.Editor.Build
                 ContentAcquireTriggers.PlayEntry);
             Assert.That(deferred.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
             Assert.That(deferred.WaitFor, Is.EqualTo(started.OperationId), "合流の key が違う時は走っている操作の id を待つ");
+            Assert.That(deferred.Refusal?.Code, Is.EqualTo(PlayRefusalCode.OtherAcquisitionRunning));
+            Assert.That(deferred.Refusal?.NextAction, Is.Not.Empty);
             Assert.That((deferred.Operation, deferred.OperationId), Is.EqualTo((0, "")));
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
             Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(started.OperationId), "合流と先行の待ちは走っている操作を変えない");
@@ -657,6 +824,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
             Assert.That((outcome.state, outcome.interruption, outcome.reason),
                 Is.EqualTo(("Canceled", ContentAcquireInterruptions.CodeUnload, ContentAcquireLauncher.ReloadCanceledReason)));
+            Assert.That(outcome.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.CancelledByReload)));
+            Assert.That(outcome.nextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.LastResult!.operationId, Is.EqualTo(start.OperationId), "直近の結果も同じ物");
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.Not.EqualTo(lastJsonBefore));
             Assert.That(Lines("#" + start.Operation + " reload: waited "), Is.EqualTo(1), "reload の行に待った ms");
@@ -692,6 +861,8 @@ namespace SampleGame.Tests.Editor.Build
             var deferred = ContentAcquireLauncher.Start(Ports(load: () => { loads++; return Settings(); }), ContentAcquireTriggers.Request);
             Assert.That((deferred.Kind, deferred.WaitFor, deferred.Reason),
                 Is.EqualTo((ContentAcquireStartKind.Deferred, "", ContentAcquireLauncher.ReloadAdmissionClosedReason)), "受け付けは閉じたまま");
+            Assert.That(deferred.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ReloadInProgress));
+            Assert.That(deferred.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(loads, Is.Zero, "設定を読まない");
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
             var publicNumber = ContentAcquireLauncher.Start(Ports(load: () => { loads++; return Settings(); }));
@@ -992,12 +1163,16 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
             Assert.That((start.Operation, start.OperationId), Is.EqualTo((0, "")));
             Assert.That(start.Reason, Does.Contain(PinPath));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.PinUnreadable));
+            Assert.That(start.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "直近の結果を変えない");
 
             var operation = ContentAcquireLauncher.Start(ports);
             var last = ContentAcquireLauncher.LastResult!;
             Assert.That((last.operation, last.state), Is.EqualTo((operation, "Failed")));
             Assert.That(last.reason, Does.Contain(PinPath));
+            Assert.That(last.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PinUnreadable)));
+            Assert.That(last.nextAction, Is.Not.Empty);
             Assert.That(acquires, Is.Zero, "取得の口を 1 回も呼ばない");
             Assert.That(Directory.Exists(_cache), Is.False, "cache root を作らない");
             Assert.That(File.Exists(_record), Is.False, "記録を作らない");

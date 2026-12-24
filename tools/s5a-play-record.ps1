@@ -35,6 +35,8 @@
     対象の commit（implementation head）。省くと driver のある checkout の HEAD になるので、判定 C では省かない。
 .PARAMETER ERoot
     checkout E（登録した検証用の checkout）。省けば基盤が用意する（<主の worktree の親>\osm-v\s5a-E）。
+.PARAMETER CheckStateView
+    S5-c1 の GameView 描画観測（R3）を R2 に足す。
 .PARAMETER CheckHostEntry
     S5-b（docs/handoff/PLAY_ENTRY_HOST_SEAM.md §5）の接続確認を R2 に足す。R2 の入場の前に保存値を all-full / Built にして読み戻し、
     窓と同じ選択の callback で spring-full / Source を保存して既定値の補完なしで読み、窓の Verify の予約の callback に build しない spy を渡して、
@@ -48,7 +50,8 @@ param(
     [switch]$DryRun,
     [string]$Commit = '',
     [string]$ERoot = '',
-    [switch]$CheckHostEntry
+    [switch]$CheckHostEntry,
+    [switch]$CheckStateView
 )
 
 Set-StrictMode -Version Latest
@@ -227,6 +230,37 @@ function Invoke-R1([psobject]$Context, [psobject]$Session) {
     return $r1
 }
 
+$prepareGameView = @'
+if (!UnityEditor.EditorApplication.ExecuteMenuItem("Window/General/Game")) return "menu failed";
+var window = UnityEditor.EditorWindow.focusedWindow;
+return window == null ? "no focused window" : window.GetType().FullName;
+'@
+$readStateView = @'
+var type = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayStateGameView, SampleGame.DependOnAll.Editor", true);
+var rows = (string)type.GetMethod("ReadObservationJson", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
+var record = UnityEditor.SessionState.GetString("OSM.PlayEntry.Record.v1", "");
+return rows.Substring(0, rows.Length - 1) + ",\"recordInPlay\":" + (record.Length == 0 ? "null" : record) + "}";
+'@
+
+function Read-StateViewSample([psobject]$Context, [psobject]$Session, [string]$PreviousDomain = '') {
+    $sample = [ordered]@{ latest=$null }
+    try {
+        $observe = {
+            param($value)
+            try { $observed = ConvertFrom-Json "$value" -ErrorAction Stop }
+            catch { return $false }
+            if ($null -eq $observed -or $null -eq $observed.PSObject.Properties['completed']) { return $false }
+            if ($PreviousDomain -and $observed.domainId -ceq $PreviousDomain) { return $false }
+            $sample.latest = $observed
+            return $observed.completed -gt 0
+        }.GetNewClosure()
+        [void](Wait-ScenarioEditor $Context $Session -Code $readStateView -TimeoutMs 30000 -Until $observe)
+    }
+    catch { $sample.waitError = "$_" }
+    if ($null -eq $sample.latest) { $sample.failure = 'No valid GameView observation was retrieved.' }
+    return $sample
+}
+
 function Invoke-R2([psobject]$Context, [psobject]$Session) {
     $r2 = [ordered]@{ step='R2' }
     $r2.settingsBefore = "$(Read-ScenarioEditor $Context $Session -Code $readPlaySettings)"
@@ -235,11 +269,16 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
     $originalEnabled = $parts[0] -ceq 'True'
     $originalOptions = [int]$parts[1]
     $offset = 0L
+    $r3 = [ordered]@{ step='R3' }
+    $entered = $false
     try {
         # Unity 6000.6 では enterPlayModeOptionsEnabled を false にしても読み戻しが True のままで、Play は「Reload Domain disabled」で入った
         # （2026-12-15、S5-a の動作確認の 1 回目）。domain の reload は options を None にして求める（Enabled は元の値のまま）。
         [void](Send-ScenarioEditor $Context $Session -Code (Get-PlaySettingsCode $originalEnabled 0))
         $r2.settingsDuring = "$(Read-ScenarioEditor $Context $Session -Code $readPlaySettings)"
+        if ($CheckStateView -and -not $CheckHostEntry) {
+            $r2.entryKeysOriginal = "$(Read-ScenarioEditor $Context $Session -Code $readEntryKeys)"
+        }
         if ($CheckHostEntry) {
             # 読取でも書く Get-EntrySettingsCode は使わない（保存値は窓の callback が置いた物のまま Play に入る）。
             $r2.entryKeysOriginal = "$(Read-ScenarioEditor $Context $Session -Code $readEntryKeys)"
@@ -250,41 +289,69 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
             $r2.entrySettings = "$(Read-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))"
         }
         [void](Send-ScenarioEditor $Context $Session -Code $eraseRecord)
+        if ($CheckStateView) {
+            $r3.gameView = "$(Read-ScenarioEditor $Context $Session -Code $prepareGameView)"
+            if ($r3.gameView -cne 'UnityEditor.GameView') { throw "GameView is not the focused tab: $($r3.gameView)" }
+        }
         $offset = Get-LogLength $Session
         $r2.offset = $offset
         # 移行の間は eval を送らない（移行の間の eval は Console に Error を残す）。
         $sent = Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";'
+        $entered = $true
         $r2.playSend = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)" }
         $r2.recordLine = Wait-LogPattern $Session $offset $recordLinePattern 600000
         # 起動の観測の窓（15 秒）を過ぎてから読む。Domain Reload の後に eval が通るまでの時間は未確認なので、読み直しは期限まで続ける。
         $r2.recordInPlay = "$(Wait-ScenarioEditor $Context $Session -Code $readRecord -QuietMs 20000 -TimeoutMs 300000 -Until { param($value) "$value".Length -gt 0 })"
         $r2.editorStateInPlay = "$(Read-ScenarioEditor $Context $Session -Code $readEditorState)"
         [void](Save-ScenarioArtifact $Context -Name 'r2-record-play.json' -Content $r2.recordInPlay)
+        if ($CheckStateView) {
+            $r3.inPlay = Read-StateViewSample $Context $Session
+            $r3.editorStateInPlay = $r2.editorStateInPlay
+            $r3.recordInPlay = ConvertFrom-Json $r2.recordInPlay
+            if ($r3.inPlay.latest -and $r3.inPlay.latest.completed -gt 0) {
+                [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorUtility.RequestScriptReload(); return "requested";')
+                $r3.afterReload = Read-StateViewSample $Context $Session $r3.inPlay.latest.domainId
+            }
+        }
         $exit = Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";'
         $r2.exitSend = [ordered]@{ answered=[bool]$exit.Answered; value="$($exit.Value)" }
         $r2.recordAfter = "$(Wait-ScenarioEditor $Context $Session -Code $readRecord -QuietMs 3000 -TimeoutMs 300000 -Until { param($value) "$value" -match '"observing":false' })"
         $r2.editorStateAfter = "$(Read-ScenarioEditor $Context $Session -Code $readEditorState)"
+        $entered = $false
+        if ($CheckStateView) {
+            $r3.afterExit = ConvertFrom-Json (Read-ScenarioEditor $Context $Session -Code $readStateView)
+            $r3.editorStateAfter = $r2.editorStateAfter
+        }
         [void](Save-ScenarioArtifact $Context -Name 'r2-record-after.json' -Content $r2.recordAfter)
     }
-    catch { $r2.failure = "$_" }
+    catch {
+        $r2.failure = "$_"
+        if ($CheckStateView) { $r3.failure = "$_" }
+    }
     finally {
         try {
+            if ($CheckStateView -and $entered) {
+                [void](Send-ScenarioEditor $Context $Session -Code 'if (UnityEditor.EditorApplication.isPlaying) UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
+            }
             [void](Send-ScenarioEditor $Context $Session -Code (Get-PlaySettingsCode $originalEnabled $originalOptions))
             $r2.settingsRestored = "$(Read-ScenarioEditor $Context $Session -Code $readPlaySettings)"
         }
         catch { $r2.restoreFailure = "$_" }
-        if ($CheckHostEntry -and $r2.Contains('entryKeysOriginal')) {
+        if (($CheckHostEntry -or $CheckStateView) -and $r2.Contains('entryKeysOriginal')) {
             try {
                 $original = $r2.entryKeysOriginal.Split('|')
                 $r2.entryKeysRestored = "$(Read-ScenarioEditor $Context $Session -Code (Get-WriteEntryKeysCode $original[0] $original[1]))"
-                $policy = if ("$($r2['recordInPlay'])".Length -gt 0) { (ConvertFrom-Json $r2.recordInPlay).policy } else { $null }
-                $r2.hostEntry.recordPolicy = if ($policy) { "$($policy.runPurpose)|$($policy.route)" } else { '' }
+                if ($CheckHostEntry -and $r2.Contains('hostEntry')) {
+                    $policy = if ("$($r2['recordInPlay'])".Length -gt 0) { (ConvertFrom-Json $r2.recordInPlay).policy } else { $null }
+                    $r2.hostEntry.recordPolicy = if ($policy) { "$($policy.runPurpose)|$($policy.route)" } else { '' }
+                }
             }
             catch { $r2.entryRestoreFailure = "$_" }
         }
         $r2.log = Get-LogExcerpt $Session $offset
         $r2.recordLines = @($r2.log.lines | Where-Object { $_ -match '^\[PlayEntry\] policy: ' })
         [void](Save-Json $Context 'r2.json' $r2)
+        if ($CheckStateView) { [void](Save-Json $Context 'r3.json' $r3) }
     }
     return $r2
 }

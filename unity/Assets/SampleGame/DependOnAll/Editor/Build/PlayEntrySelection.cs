@@ -50,20 +50,20 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 押下で固定した選択 <paramref name="pinned"/> と、今集めた選択 <paramref name="current"/> の照合。保存値（Run Purpose・経路）の変化と、
         /// 同じ名前の宣言の内容（表現・runtime 既定値・初回 Scene）の変化を理由にする。一致すれば null。どちらかが無い（手組みの facts）なら null。
         /// </summary>
-        internal static string? Compare(PlayEntrySelection? pinned, PlayEntrySelection? current)
+        internal static PlayRefusal? Compare(PlayEntrySelection? pinned, PlayEntrySelection? current)
         {
             if (pinned == null || current == null) return null;
             if (!string.Equals(pinned.SavedRunPurpose, current.SavedRunPurpose, StringComparison.Ordinal) || pinned.SavedRoute != current.SavedRoute)
-                return "The selection changed from " + pinned.SavedRunPurpose + " / " + pinned.SavedRoute + " to " + current.SavedRunPurpose + " / " +
-                       current.SavedRoute + " after Play was pressed; this Play keeps neither. Press Play again to use the new selection.";
+                return PlayRefusal.Create(PlayRefusalCode.SelectionChanged, "The selection changed from " + pinned.SavedRunPurpose + " / " + pinned.SavedRoute + " to " + current.SavedRunPurpose + " / " +
+                       current.SavedRoute + " after Play was pressed; this Play keeps neither. Press Play again to use the new selection.");
             if (!string.Equals(pinned.Declaration, current.Declaration, StringComparison.Ordinal) || pinned.Route != current.Route)
-                return "The declaration or route of this Play changed from " + pinned.Declaration + " / " + pinned.Route + " to " +
-                       current.Declaration + " / " + current.Route + ". Press Play again.";
+                return PlayRefusal.Create(PlayRefusalCode.SelectionChanged, "The declaration or route of this Play changed from " + pinned.Declaration + " / " + pinned.Route + " to " +
+                       current.Declaration + " / " + current.Route + ". Press Play again.");
             if (!string.Equals(pinned.Representation, current.Representation, StringComparison.Ordinal)
                 || !string.Equals(pinned.FirstScene, current.FirstScene, StringComparison.Ordinal)
                 || !SameDefaults(pinned.RuntimeDefaults, current.RuntimeDefaults))
-                return "The declaration '" + pinned.Declaration + "' changed (representation, runtime defaults or first scene) after Play was pressed. " +
-                       "Press Play again.";
+                return PlayRefusal.Create(PlayRefusalCode.DeclarationChanged, "The declaration '" + pinned.Declaration + "' changed (representation, runtime defaults or first scene) after Play was pressed. " +
+                       "Press Play again.");
             return null;
         }
 

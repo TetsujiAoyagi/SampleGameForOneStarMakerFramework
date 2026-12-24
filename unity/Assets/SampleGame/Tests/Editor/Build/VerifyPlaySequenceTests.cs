@@ -2,10 +2,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using SampleGame.DependOnAll.Editor.Build;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -16,6 +22,57 @@ namespace SampleGame.Tests.Editor.Build
     {
         private static readonly PublishedContent Published = new("published", "abc", "rev", "set", "spring-full", "Full",
             Array.Empty<KeyValuePair<string, string>>());
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public async Task DirectEntryReportsAndSavesHostRefusal(bool receive, bool registering)
+        {
+            using var savedRefusal = new PlayHostFixture.VerifyRefusalScope();
+            var purpose = PlayHostAccess.RequireDefault().Default;
+            const string resultPath = "fixture-last-result.json";
+            var effects = new VerifyPlayLauncher.DirectoryPlayEffects
+            {
+                ReadMapSceneNames = _ => throw new AssertionException("Host refusal reached preflight."),
+            };
+            Task<VerifyPlayOutcome> Invoke(PlayHostAccess access)
+            {
+                var refusal = access.Read().Refusal!;
+                PlayHostFixture.ExpectVerifyHostRefusal(receive ? "receive " + resultPath : "verify " + purpose.Name, refusal);
+                return receive
+                    ? VerifyPlayLauncher.ReceiveAsync(access, resultPath, () => throw new AssertionException("Selected a folder."),
+                        false, CancellationToken.None, effects)
+                    : VerifyPlayLauncher.VerifyAsync(access, purpose, false, effects);
+            }
+
+            Task<VerifyPlayOutcome>? pending = null;
+            if (registering)
+            {
+                PlayHostAccess? access = null;
+                access = new PlayHostAccess(() =>
+                {
+                    pending = Invoke(access!);
+                    return PlayHostRegistration.NotAdopted;
+                });
+                Assert.That(access.Read().State, Is.EqualTo(PlayHostState.Unadopted));
+            }
+            else
+            {
+                pending = Invoke(new PlayHostAccess(null));
+            }
+
+            Assert.That(pending, Is.Not.Null);
+            var outcome = await pending!;
+            var code = registering ? PlayRefusalCode.HostNotReady : PlayRefusalCode.HostInvalid;
+            Assert.That(outcome.Kind, Is.EqualTo(VerifyPlayOutcomeKind.Rejected));
+            CheckVerifyRefusal(outcome, VerifyPlayStage.Start, code);
+            var stored = PlayEntryVerifyReservation.ReadRefusal()!;
+            Assert.That(stored.declaration, Is.EqualTo(receive ? "" : purpose.Name));
+            Assert.That(stored.timestamp, Is.Not.Empty);
+            var declaration = VerifyRows().Single(row => row.Key == "Operations.VerifyDeclaration");
+            Assert.That(declaration.Kind, Is.EqualTo(receive ? PlayStateKind.Unconfirmed : PlayStateKind.Known));
+        }
 
         private sealed class FakeStages : IVerifyPlayStages
         {
@@ -31,7 +88,7 @@ namespace SampleGame.Tests.Editor.Build
                 if (Throw == stage) throw new InvalidOperationException("injected " + name);
             }
 
-            public string? CheckBeforeStart() { Record("start", VerifyPlayStage.Start); return StartRejection; }
+            public PlayRefusal? CheckBeforeStart() { Record("start", VerifyPlayStage.Start); return StartRejection == null ? null : PlayRefusal.Create(PlayRefusalCode.VerifyBusy, StartRejection); }
             public PublishedContent Produce() { Record("produce", VerifyPlayStage.Produce); return Published; }
 
             public Task<InstalledContent> InstallAsync(PublishedContent published, CancellationToken token)
@@ -40,10 +97,260 @@ namespace SampleGame.Tests.Editor.Build
                 return PendingInstall?.Task ?? Task.FromResult(new InstalledContent("root", "abc", "rev"));
             }
 
-            public string? CheckBeforePlay() { Record("before-play", VerifyPlayStage.BeforePlay); return PlayRejection; }
+            public PlayRefusal? CheckBeforePlay() { Record("before-play", VerifyPlayStage.BeforePlay); return PlayRejection == null ? null : PlayRefusal.Create(PlayRefusalCode.PlayInProgress, PlayRejection); }
             public void Bridge(PublishedContent published, InstalledContent installed) => Record("bridge", VerifyPlayStage.Bridge);
             public void EnterPlaymode() => Record("enter", VerifyPlayStage.EnterPlaymode);
             public void ResetBridge() => Calls.Add("reset");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task RefusalClearsOnlyOnAcceptance(bool receiveFirst)
+        {
+            const string key = PlayEntryVerifyReservation.RefusalKey;
+            var prior = SessionState.GetString(key, "");
+            var root = Path.Combine(Path.GetTempPath(), "osm-verify-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var access = PlayHostAccess.Default;
+            var host = access.Read().Require();
+            var purpose = host.Default;
+            Assert.That(purpose.Name, Is.EqualTo("spring-full"));
+            var resultFile = Path.Combine(root, "last-result.json");
+            var publishedDirectory = Path.Combine(root, "published");
+            var digest = PublishedDirectoryReceiveTests.WritePublished(publishedDirectory, "fixture-verify", purpose.Name, "Full", "Full");
+            File.WriteAllText(resultFile, JsonUtility.ToJson(new SampleGameContentBatch.SuccessFile
+            {
+                identity = "fixture-verify", publishPath = publishedDirectory, manifestSha256 = digest,
+                declaration = purpose.Name, buildMode = "Full", exitCode = SampleGameContentBatch.ExitSuccess,
+            }));
+
+            var install = new TaskCompletionSource<InstalledContent>();
+            var installed = new InstalledContent("root", digest, "fixture-verify");
+            var entering = 0;
+            var callsBeforeInstall = 0;
+            var oldRefusal = PlayRefusal.Create(PlayRefusalCode.RunPurposeChanged, "older Verify refusal");
+            var oldJson = "";
+            var effects = new VerifyPlayLauncher.DirectoryPlayEffects
+            {
+                ReadMapSceneNames = _ =>
+                {
+                    if (!install.Task.IsCompleted)
+                    {
+                        callsBeforeInstall++;
+                        Assert.That(SessionState.GetString(key, ""), Is.EqualTo(oldJson));
+                    }
+                    return Array.Empty<string>();
+                },
+                BuildAndPublish = () => new PublishedContent(publishedDirectory, digest, "fixture-verify", purpose.Name,
+                    purpose.Name, purpose.Representation.Primary, purpose.RuntimeDefaults),
+                Install = (_, _) => install.Task,
+                Bridge = (_, _) => { },
+                EnterPlaymode = () => entering++,
+            };
+            Task<VerifyPlayOutcome>? a = null;
+            try
+            {
+                PlayEntryVerifyReservation.StoreRefusal(purpose.Name, oldRefusal);
+                oldJson = SessionState.GetString(key, "");
+                Assert.That(oldJson, Is.Not.Empty);
+                a = receiveFirst
+                    ? VerifyPlayLauncher.ReceiveAsync(access, resultFile, () => throw new AssertionException("Published directory exists"),
+                        false, CancellationToken.None, effects)
+                    : VerifyPlayLauncher.VerifyAsync(access, purpose, false, effects);
+                Assert.That(callsBeforeInstall, Is.EqualTo(1));
+                Assert.That(a.IsCompleted, Is.False, a.IsCompletedSuccessfully ? a.Result.ToString() : null);
+                Assert.That(SessionState.GetString(key, ""), Is.Empty);
+                Assert.That(PlayStateReader.Read().Operations.VerifyCode.Kind, Is.EqualTo(PlayStateKind.Unset));
+                Assert.That(VerifyPlaySequence.Shared.IsRunning, Is.True);
+
+                if (receiveFirst)
+                {
+                    var busy = PlayRefusal.VerifyBusy();
+                    var dialogs = 0;
+                    var reservation = PlayEntryVerifyReservation.ProductPortsWithDialog(message =>
+                    {
+                        dialogs++;
+                        Assert.That(message, Does.Contain(busy.Reason).And.Contain(busy.NextAction));
+                    });
+                    Action? scheduled = null;
+                    reservation.Schedule = action => scheduled = action;
+                    reservation.CurrentRunPurpose = _ => purpose.Name;
+                    reservation.Verify = _ => throw new AssertionException("Reservation advanced despite a running receipt");
+                    Assert.That(PlayEntryWindow.RequestVerify(purpose.Name, reservation), Is.Null);
+                    LogAssert.Expect(LogType.Warning, RefusalLog(@"\[PlayEntry\]", busy));
+                    scheduled!();
+                    Assert.That(dialogs, Is.EqualTo(1));
+                }
+                else
+                {
+                    // A bad path would fail if the request were read before the sequence's busy check.
+                    var busy = PlayRefusal.VerifyBusy();
+                    LogAssert.Expect(LogType.Error, RefusalLog(@"\[VerifyPlay\]", busy));
+                    var b = await VerifyPlayLauncher.ReceiveAsync(access, Path.Combine(root, "missing.json"),
+                        () => throw new AssertionException("Folder selected while busy"), false, CancellationToken.None);
+                    Assert.That(b.Refusal?.Code, Is.EqualTo(PlayRefusalCode.VerifyBusy));
+                    Assert.That(b.Stage, Is.EqualTo(VerifyPlayStage.Start));
+                }
+
+                var bJson = SessionState.GetString(key, "");
+                var saved = PlayEntryVerifyReservation.ReadRefusal()!;
+                Assert.That(saved.code, Is.EqualTo(nameof(PlayRefusalCode.VerifyBusy)));
+                Assert.That(saved.declaration, Is.EqualTo(receiveFirst ? purpose.Name : ""));
+                Assert.That(DateTime.TryParse(saved.timestamp, out _), Is.True);
+                Assert.That(saved.nextAction, Is.EqualTo(PlayRefusal.NextActionFor(PlayRefusalCode.VerifyBusy)));
+                Assert.That(saved.reason, Does.Contain(PlayRefusal.VerifyBusy().Reason));
+                var before = VerifyRows();
+                Assert.That(before.Single(row => row.Key == "Operations.VerifyDeclaration").Kind,
+                    Is.EqualTo(receiveFirst ? PlayStateKind.Known : PlayStateKind.Unconfirmed));
+                Assert.That(before.Single(row => row.Key == "Operations.VerifyTime").Text, Is.EqualTo(saved.timestamp));
+                Assert.That(before.Single(row => row.Key == "Operations.VerifyCode").Text, Is.EqualTo(saved.code));
+                Assert.That(before.Single(row => row.Key == "Operations.VerifyReason").Text, Is.EqualTo(saved.reason));
+                Assert.That(before.Single(row => row.Key == "Operations.VerifyNextAction").Text, Is.EqualTo(saved.nextAction));
+
+                install.SetResult(installed);
+                Assert.That((await a).Kind, Is.EqualTo(VerifyPlayOutcomeKind.PlayRequested));
+                Assert.That(entering, Is.EqualTo(1));
+                Assert.That(SessionState.GetString(key, ""), Is.EqualTo(bJson));
+                Assert.That(VerifyRows().Select(row => (row.Key, row.Kind, row.Text)),
+                    Is.EqualTo(before.Select(row => (row.Key, row.Kind, row.Text))));
+            }
+            finally
+            {
+                if (a != null && !a.IsCompleted)
+                {
+                    install.TrySetResult(installed);
+                    await a;
+                }
+                if (prior.Length == 0) SessionState.EraseString(key);
+                else SessionState.SetString(key, prior);
+                Directory.Delete(root, true);
+            }
+        }
+
+        [Test]
+        public async Task VerifyReportsMapUnavailableAndLateInstallFailure()
+        {
+            const string key = PlayEntryVerifyReservation.RefusalKey;
+            var prior = SessionState.GetString(key, "");
+            var access = PlayHostAccess.Default;
+            var purpose = access.Read().Require().Default;
+            PlayEntryVerifyReservation.StoreRefusal(purpose.Name, PlayRefusal.VerifyBusy());
+            var oldJson = SessionState.GetString(key, "");
+            try
+            {
+                var effects = new VerifyPlayLauncher.DirectoryPlayEffects
+                {
+                    ReadMapSceneNames = _ =>
+                    {
+                        Assert.That(SessionState.GetString(key, ""), Is.EqualTo(oldJson));
+                        return null;
+                    },
+                    BuildAndPublish = () => throw new AssertionException("Build after map refusal"),
+                };
+                var missingMap = PlayRefusal.MissingMap(access.Read().Require().SceneResourceMapPath);
+                LogAssert.Expect(LogType.Error, RefusalLog(@"\[VerifyPlay\]", missingMap));
+                var missing = await VerifyPlayLauncher.VerifyAsync(access, purpose, false, effects);
+                CheckVerifyRefusal(missing, VerifyPlayStage.Start, PlayRefusalCode.SceneResourceMapMissing);
+
+                effects.ReadMapSceneNames = _ => Array.Empty<string>();
+                effects.BuildAndPublish = () => Published;
+                effects.Install = (_, _) =>
+                {
+                    Assert.That(SessionState.GetString(key, ""), Is.Empty);
+                    throw new IOException("fixture install failure");
+                };
+                var installFailed = PlayRefusal.Create(PlayRefusalCode.VerifyInstallFailed, "fixture install failure");
+                LogAssert.Expect(LogType.Error, RefusalLog(@"\[VerifyPlay\]", installFailed));
+                var failed = await VerifyPlayLauncher.VerifyAsync(access, purpose, false, effects);
+                CheckVerifyRefusal(failed, VerifyPlayStage.Install, PlayRefusalCode.VerifyInstallFailed);
+            }
+            finally
+            {
+                if (prior.Length == 0) SessionState.EraseString(key);
+                else SessionState.SetString(key, prior);
+            }
+        }
+
+        [Test]
+        public async Task ReceiveSelectionCancellationAndBeforePlayConflictReachTheirOwnBoundaries()
+        {
+            const string key = PlayEntryVerifyReservation.RefusalKey;
+            var prior = SessionState.GetString(key, "");
+            var access = PlayHostAccess.Default;
+            var host = access.Read().Require();
+            var purpose = host.Default;
+            var root = Path.Combine(Path.GetTempPath(), "osm-recv-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var resultFile = Path.Combine(root, "last-result.json");
+            var directory = Path.Combine(root, "published");
+            var digest = PublishedDirectoryReceiveTests.WritePublished(directory, "fixture-receipt", purpose.Name, "Full", "Full");
+            File.WriteAllText(resultFile, JsonUtility.ToJson(new SampleGameContentBatch.SuccessFile
+            {
+                identity = "fixture-receipt", publishPath = directory, manifestSha256 = digest, declaration = purpose.Name,
+                buildMode = "Full", exitCode = SampleGameContentBatch.ExitSuccess,
+            }));
+            var controlledKey = PurposeLaunchSettings.DirectoryPlayConfigKeys(purpose.RuntimeDefaults).First();
+            var env = PurposeLaunchSettings.EnvironmentName(controlledKey, host);
+            var oldEnv = Environment.GetEnvironmentVariable(env);
+            var window = ScriptableObject.CreateInstance<ContentDeliveryWindow>();
+            try
+            {
+                PlayEntryVerifyReservation.StoreRefusal(purpose.Name, PlayRefusal.VerifyBusy());
+                var saved = SessionState.GetString(key, "");
+                await window.ReceivePublished(() => "");
+                Assert.That(SessionState.GetString(key, ""), Is.EqualTo(saved));
+
+                Environment.SetEnvironmentVariable(env, null);
+                var effects = new VerifyPlayLauncher.DirectoryPlayEffects
+                {
+                    ReadMapSceneNames = _ => Array.Empty<string>(),
+                    Install = (_, _) => throw new AssertionException("Install after pre-start cancellation"),
+                };
+                using var cancel = new CancellationTokenSource();
+                cancel.Cancel();
+                LogAssert.Expect(LogType.Error, RefusalLog(@"\[VerifyPlay\]", PlayRefusal.Cancelled()));
+                var cancelled = await VerifyPlayLauncher.ReceiveAsync(access, resultFile, () => null, false, cancel.Token, effects);
+                CheckVerifyRefusal(cancelled, VerifyPlayStage.Start, PlayRefusalCode.Cancelled);
+                Assert.That(PlayEntryVerifyReservation.ReadRefusal()!.declaration, Is.EqualTo(purpose.Name));
+
+                effects.BuildAndPublish = () => new PublishedContent(directory, digest, "fixture-receipt", purpose.Name,
+                    purpose.Name, purpose.Representation.Primary, purpose.RuntimeDefaults);
+                effects.Install = (_, _) =>
+                {
+                    Assert.That(SessionState.GetString(key, ""), Is.Empty);
+                    Environment.SetEnvironmentVariable(env, "fixture conflict introduced during install");
+                    return Task.FromResult(new InstalledContent("root", digest, "fixture-receipt"));
+                };
+                effects.Bridge = (_, _) => throw new AssertionException("Bridge after a before-Play refusal");
+                var conflict = PlayRefusal.EnvironmentKeys(env);
+                LogAssert.Expect(LogType.Error, RefusalLog(@"\[VerifyPlay\]", conflict));
+                var refused = await VerifyPlayLauncher.VerifyAsync(access, purpose, false, effects);
+                CheckVerifyRefusal(refused, VerifyPlayStage.BeforePlay, PlayRefusalCode.EnvironmentVariablesSet);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(window);
+                Environment.SetEnvironmentVariable(env, oldEnv);
+                if (prior.Length == 0) SessionState.EraseString(key);
+                else SessionState.SetString(key, prior);
+                Directory.Delete(root, true);
+            }
+        }
+
+        private static Regex RefusalLog(string prefix, PlayRefusal refusal) =>
+            new("(?s)^" + prefix + ".*" + Regex.Escape(refusal.Reason) + ".*" + Regex.Escape(refusal.NextAction));
+
+        private static PlayStateRow[] VerifyRows() => PlayStateRows.Build(PlayStateReader.Read())
+            .Where(row => row.Key.StartsWith("Operations.Verify", StringComparison.Ordinal)).ToArray();
+
+        private static void CheckVerifyRefusal(VerifyPlayOutcome outcome, VerifyPlayStage stage, PlayRefusalCode code)
+        {
+            Assert.That(outcome.Stage, Is.EqualTo(stage));
+            Assert.That(outcome.Refusal?.Code, Is.EqualTo(code));
+            var saved = PlayEntryVerifyReservation.ReadRefusal()!;
+            Assert.That(saved.code, Is.EqualTo(code.ToString()));
+            var rows = VerifyRows().ToDictionary(row => row.Key);
+            Assert.That(rows["Operations.VerifyCode"].Text, Is.EqualTo(code.ToString()));
+            Assert.That(rows["Operations.VerifyReason"].Text, Is.EqualTo(outcome.Refusal!.Reason));
+            Assert.That(rows["Operations.VerifyNextAction"].Text, Is.EqualTo(outcome.Refusal.NextAction));
         }
 
         [Test]
@@ -92,6 +399,14 @@ namespace SampleGame.Tests.Editor.Build
             var outcome = await new VerifyPlaySequence().RunAsync(stages, CancellationToken.None);
             Assert.That(outcome.Kind, Is.EqualTo(VerifyPlayOutcomeKind.Failed));
             Assert.That(outcome.Stage, Is.EqualTo(failing));
+            Assert.That(outcome.Refusal?.Code, Is.EqualTo(failing switch
+            {
+                VerifyPlayStage.Produce => PlayRefusalCode.VerifyPublishFailed,
+                VerifyPlayStage.Install => PlayRefusalCode.VerifyInstallFailed,
+                VerifyPlayStage.Bridge => PlayRefusalCode.VerifyBridgeFailed,
+                VerifyPlayStage.EnterPlaymode => PlayRefusalCode.VerifyEnterPlayFailed,
+                _ => PlayRefusalCode.Unexpected,
+            }));
             Assert.That(stages.Calls, Is.EqualTo(expected));
         }
 

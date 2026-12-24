@@ -241,7 +241,7 @@ SampleGame の遊べる Player（[Architecture §04](../../unity/Assets/Docs/Arc
 
 ## 遊べる Player に製品の口で上書きを重ねる（6000.6.9f1）
 
-SampleGame の遊べる Player に、Editor の menu `Tools/OSM/Content/Play Playable Player With Local Edits`（[Architecture §18](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」）と同じ製品の口で上書きを重ねて起動した（2026-11-25、S4-2 の判定、PR #212、Unity 6000.6.9f1、1 台の PC の 1 run）。checkout X（新しい worktree）で遊べる Player と base（`spring-full`）を build し、Player と transport を checkout Y（別の worktree、別の `Library`）の `artifacts/playable/` の同じ path に写し、Y で transport を install して、Y の手元の編集から上書きを作った。Player は IL2CPP、managed stripping High、development build でない、窓を出した通常の起動（`-batchmode` なし）。判定の test は入口を製品の port で呼び、入口が返した process を観測した。
+SampleGame の遊べる Player に、Editor の menu `OneStarMaker/Content/Play Playable Player With Local Edits`（[Architecture §18](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」）と同じ製品の口で上書きを重ねて起動した（2026-11-25、S4-2 の判定、PR #212、Unity 6000.6.9f1、1 台の PC の 1 run）。checkout X（新しい worktree）で遊べる Player と base（`spring-full`）を build し、Player と transport を checkout Y（別の worktree、別の `Library`）の `artifacts/playable/` の同じ path に写し、Y で transport を install して、Y の手元の編集から上書きを作った。Player は IL2CPP、managed stripping High、development build でない、窓を出した通常の起動（`-batchmode` なし）。判定の test は入口を製品の port で呼び、入口が返した process を観測した。
 
 - **上書きの版が Player に出る:** Title の Scene が読む UXML の文字列、Title の Scene の file が持つ参照、UICommon の Scene が読む UXML、SceneResourceMap の `_generateHash` の編集が、どれも Player で上書きの版で出た（画像と log の `Bootstrap SceneResourceMap: source=content hash=<編集した値>`）。編集の無い起動と上書きの無い起動の map の行の `hash=` は base の値だった。「スタート」を押すと Home まで進み、窓を閉じて exit 0 で終わった。
 - **要求時解決なしの層:** Player は要求時解決を配線しないが、content 入口の層の選び方と id による影で上書きの版が読まれた。
@@ -256,6 +256,26 @@ SampleGame の遊べる Player に、Editor の menu `Tools/OSM/Content/Play Pla
 - **test の中の Player の build:** 上の「test の中の Player の build と Project Auditor」と同じく、Player を build する段の `run-tests.ps1` の `step.json` は `failed`（`error CS8773`）で、XML は `Passed` だった。
 
 測っていないもの（結果を変えうる）: 別の PC で build した Player と base、Player に無い型を上書きが使う時、script の field を消す・型を変える時（製品の口では。harness の答えは上の節）、domain reload と Editor の再起動をまたぐ観測の読み直し、入口の停止の dialog の実窓、他の Player の構成（Mono、他の stripping の水準、development build、`-nographics`）、`spring-full` 以外の content、InGame の先の操作、Android・iOS。
+
+## 遊べる Windows Player で単位に分けた revision を起動・取得する（6000.6.9f1）
+
+2026-12-24 に SampleGame の `spring-full` を 1 台の Windows PC で測った（S4-5a、PR #305）。同じ checkout から、遊べる Player（`StandaloneWindows64-Player`、IL2CPP、Managed Stripping High、非 development）を build し、単位に分けた revision を別に publish した。単位起動には同梱の `content` directory を空にした Player の写しを使い、case ごとに新しい cache へ索引と bootstrap の組 `common`、`OutGameScene` だけを事前に入れた。
+
+| 観測した経路 | ローカル実機の結果 |
+|---|---|
+| 単位の起動（AC5） | directory の取得元を指定し、`from=units` の登録、`wired=true provider=registered-content-units`、`Title` の初回 Scene（`stable=True`）の順を確認した。宣言の不一致の Warning は出ず、Title で 60 秒以上動作し、閉窓要求から 120 秒以内に exit 0 で終了した。終了後も cache は bootstrap の組だけだった。 |
+| loopback HTTP での要求時の取得（AC6） | 「スタート」を 1 回押した後に `InGameScene` と `Season_Spring` の GET、検証、`kind=Request state=Succeeded`、各組の登録 1 回を観測した。終了後の cache で増えたのはその 2 単位で、再計算した manifest の SHA-256 は索引と一致した。`Player ready at Cell stream spawn` に到達し、game log の Error 以上と宣言の不一致の Warning は 0 件だった。 |
+| 索引 digest と protected 設定の拒否（AC7・AC8） | 索引 digest の 1 文字を変えた起動は `register-content-directory` で拒否された。正しい索引 digest と protected 値の上書きを渡した起動は `BeforeSceneLoad` で単位用の拒否文を出し、`AfterSceneLoad` をスキップした。どちらも未登録のまま exit 1 で終了し、起動前後の cache の一覧は一致した。 |
+| 破損応答（AC9） | loopback server が `InGameScene` の対象ファイルの先頭 1 byte を反転し、524,280 byte を配信した。Player のログは該当の要求を `integrity` で失敗と記録した。対象の組の `registerCalls=0`・`sectionMs=-`、終了後の cache に対象単位が無いこと、両 log に `Player ready` が無いことを確認した。 |
+| 単位の key の無い起動（AC10） | 遊べる Player は同梱 directory から登録して Title へ進み、窓を閉じて exit 0 で終わった。smoke は同梱 directory を使い、完了の receipt（schema 2）を出して exit 0 で自発終了した。どちらも配線・単位供給の行は出なかった。 |
+
+最初の AC6 は操作画面を取得できず、クリック待ちの期限に達した。Player の 47 ファイルと publish 済みの取得元の 281 ファイルを同一 bytes と照合して別 run へ写し、新しい cache と loopback server で AC6 の操作だけを取り直した。表の AC6 はこの補足 run の結果である。AC5 は directory を指定した bootstrap 起動の観測で、bootstrap 外の単位を directory から取得する実測は含まない。
+
+通常版と、起動時の protected 値の照合を迂回する M2 の検出用 Player の `BuildPlayable` は、テスト XML の完成後に既知の Unity native 終了 stall が起き、対象 process を照合して停止した。通常版と M2 の単位の Publish は自然終了した。M2 は別に再 build・再 publish し、条件を揃えた protected 値の上書きで、拒否されるはずの起動が単位を登録して Title に進むことを観測した。Player の観測はローカルの暫定記録で、`BuildPlayable` の自然終了、正式な Artifact Storage の保存・取得、Workflow の receipt の確認は揃っていない。
+
+限定 EditMode（AC1〜AC4）は自然終了し、183 件成功、失敗・skip・Inconclusive は 0 件。M1・M3〜M6 は名指しのテストで誤った実装を検出した。AC11 は差分に禁止 path が無く、Windows target の 3 定数が一致することを照合した。同じ実装 SHA の全 EditMode 回帰は、描画あり・空 filter で 1 回実行した。5,944 件中 5,880 件成功、明示実行専用のスキップ 64 件、失敗・Inconclusive は 0 件。Unity と runner は自然終了し、約 50 分で全回帰ゲートを通過した。
+
+測定範囲は同一 PC・同一 checkout・上記 1 種の Player と宣言である。別 PC からの取得、端末、単位の上書き、起動後の先読み、失敗時の画面や待ちの上限は後続の検証対象である。
 
 ## 別の `Library` の base と手元の上書き（Editor、6000.6.9f1）
 

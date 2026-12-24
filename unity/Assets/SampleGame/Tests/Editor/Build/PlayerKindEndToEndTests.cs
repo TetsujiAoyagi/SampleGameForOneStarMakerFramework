@@ -33,10 +33,10 @@ namespace OneStarMaker.Tests.Editor.Build
     {
         private const int TestTimeoutMs = 7200000;
         private const int MaxCopiedPathLength = 259;
-        private const string FirstSceneLine = "[AppInit] Player content first scene:";
+        internal const string FirstSceneLine = "[AppInit] Player content first scene:";
         private const string QuittingLine = PlayerProcessRun.QuittingLine;
         private const string ReceiptName = "bs4-smoke-receipt.json";
-        private const string LocalDirectoryName = "OneStarMakerLocal";
+        internal const string LocalDirectoryName = "OneStarMakerLocal";
         private static readonly string[] WindowArguments = { "-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720" };
 
         // Player の log で有無と位置（閉じる前・後）を記録する語。strip の検出語は判定の最初の run で実際の文言と照らす。
@@ -56,7 +56,7 @@ namespace OneStarMaker.Tests.Editor.Build
         private const string RegisteredLine = "[AppInit] Content directory registered:";
         private const string UiCommonSourceLine = "[AppInit] Bootstrap UICommon:";
         private const string MapSourceLine = "[AppInit] Bootstrap SceneResourceMap:";
-        private const string BakedConfigRelativePath = "SampleGame_Data/StreamingAssets/bs4-runtime.json";
+        internal const string BakedConfigRelativePath = "SampleGame_Data/StreamingAssets/bs4-runtime.json";
 
         // game の log（ZLogger の JSON）で、Error 以上の行のほかに記録する message。
         private static readonly string[] GameLogProbes =
@@ -224,6 +224,15 @@ namespace OneStarMaker.Tests.Editor.Build
                 Assert.That(ownCopyLongestPath, Is.LessThanOrEqualTo(MaxCopiedPathLength), "Case Player path is too long: " + ownCopyLongestPath);
                 breakOwnCopy(player);
             }
+            var (start, record) = PrepareLaunch(run, caseName, kind, player, caseDirectory, environment,
+                breakOwnCopy != null, ownCopyLongestPath);
+            ObservePlayer(start, record, caseDirectory, drive);
+        }
+
+        internal static (ProcessStartInfo Start, LaunchRecord Record) PrepareLaunch(string run, string caseName,
+            PlayerBuildKind kind, string player, string caseDirectory, IReadOnlyList<KeyValuePair<string, string>> environment,
+            bool ownCopy, int ownCopyLongestPath)
+        {
             var exe = Path.Combine(player, "SampleGame.exe");
             var receipt = Path.Combine(player, ReceiptName);
             var local = Path.Combine(player, LocalDirectoryName);
@@ -253,8 +262,15 @@ namespace OneStarMaker.Tests.Editor.Build
                 runId = Path.GetFileName(run), caseName = caseName, kind = KindName(kind), executable = exe, arguments = start.Arguments,
                 environment = environment.Select(p => p.Key + "=" + p.Value).ToArray(),
                 build = File.Exists(BuildRecordPath(run, kind)) ? File.ReadAllText(BuildRecordPath(run, kind)) : string.Empty,
-                ownPlayerCopy = breakOwnCopy != null ? player : string.Empty, ownCopyLongestPathLength = ownCopyLongestPath,
+                ownPlayerCopy = ownCopy ? player : string.Empty, ownCopyLongestPathLength = ownCopyLongestPath,
             };
+            return (start, record);
+        }
+
+        private static void ObservePlayer(ProcessStartInfo start, LaunchRecord record, string caseDirectory, Action<PlayerRun> drive)
+        {
+            var player = start.WorkingDirectory;
+            var logPath = Path.Combine(caseDirectory, "player.log");
             var clock = Stopwatch.StartNew();
             record.startedUtc = Utc(DateTime.UtcNow);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Player process did not start.");
@@ -282,7 +298,7 @@ namespace OneStarMaker.Tests.Editor.Build
             }
         }
 
-        private static void Finish(LaunchRecord record, PlayerRun run, string player, string caseDirectory)
+        internal static void Finish(LaunchRecord record, PlayerRun run, string player, string caseDirectory)
         {
             var receipt = Path.Combine(player, ReceiptName);
             record.receiptPresent = File.Exists(receipt);
@@ -324,7 +340,7 @@ namespace OneStarMaker.Tests.Editor.Build
         /// 起動した Player の 1 回の観測（<see cref="PlayerProcessRun"/>）と、この test の record の組。観測の本体は共有の補助にあり、
         /// ここは record の欄へ写すだけを持つ。
         /// </summary>
-        private sealed class PlayerRun
+        internal sealed class PlayerRun
         {
             private readonly PlayerProcessRun _run;
 
@@ -354,7 +370,7 @@ namespace OneStarMaker.Tests.Editor.Build
 
         // ─── paths and helpers ───
 
-        private static string RunDirectory()
+        internal static string RunDirectory()
         {
             var runId = Environment.GetEnvironmentVariable("S41_RUN_ID");
             if (string.IsNullOrWhiteSpace(runId) || runId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -440,7 +456,7 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Serializable]
-        private sealed class LaunchRecord
+        internal sealed class LaunchRecord
         {
             public string runId = "", caseName = "", kind = "", executable = "", arguments = "";
             public string[] environment = Array.Empty<string>();
@@ -458,7 +474,7 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Serializable]
-        private sealed class ProbeHit
+        internal sealed class ProbeHit
         {
             public string probe = "", text = "";
             public int line;
