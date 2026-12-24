@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C'`（ローカル相当の独立証拠監査を完了。全回帰ゲートへ）
+- status: `D`（全回帰ゲートを通過。保存・引渡し確認へ）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
 - implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（凍結時の `develop` と一致）
 - implementation head commit: `301b753caf18c35c60e7cc6d5ffa9a9713038da3`
@@ -16,8 +16,8 @@
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
 - Phase B result snapshot の取得案内・状態: 未保存（実装と検査要約は §6。固定レビュー入力の原本はローカル担当が保全）
 - evidence bundle の取得案内・状態: 判定 C 相当の生記録、照合 script と fixture をローカル担当が保全。Artifact Storage の保存・取得確認は未完了
-- C' blind bundle の取得案内・状態: 独立レビュー用原本を保全。Artifact Storage への保存・取得確認は未完了。証拠の監査用は未生成
-- 引継ぎ票: 次は全回帰ゲートの実行担当。凍結条件、固定 implementation SHA、検証用 checkout を照合し、描画あり・空 filter で規定の runner を実行する。終了と生証拠が成立してから Phase D に引き継ぐ。owner は本件でローカル相当の監査・保存・引渡しを承認した。CI と保護規則には従う。
+- C' blind bundle の取得案内・状態: 独立レビュー用原本とローカル相当の独立監査用の盲検入力・生証拠を保全。Artifact Storage への保存・取得確認は未完了。
+- 引継ぎ票: 次は Phase D の担当。判定 C と証拠の監査は owner の承認したローカル相当で完了し、同じ SHA で全回帰ゲートが通過した。Evidence と削除前 HANDOFF の保管・独立取得確認を終えてから harvest と HANDOFF 削除を行う。最終 CI とブランチ保護を通してからマージする。
 
 §1〜§5 は Phase A の凍結版。Phase B の結果は §6 に記す。
 凍結時の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -359,7 +359,7 @@ base では遊べる Player も単位起動を拒否し、単位用の照合と�
 - 通常版の AC5・AC7〜AC10 は実機の項目が一致した。AC6 の初回は画面取得の不成立でクリック待ち期限切れ。原本は保全した。同じ Player と publish 済みの単位を全ファイルのハッシュで照合して別 run へコピーし、新しい cache と server で AC6 の操作だけを取得し直した。InGame まで進み、InGameScene と Season_Spring の二つの HTTP 取得・検証・登録を照合した。AC9 は破損応答 524,280 byte の配信と integrity 拒否、登録 0 件、対象単位の未導入を照合した。操作時刻と生ログは原本に保存し、画面は操作の記録に残した。
 - M2 は検出用 Player を別 run で再ビルド・再 publish した。正しい入力と同じ保護値の上書きで、検出用 Player が指定した単位を登録し、Title へ進んだ。通常版とは異なる GameAssembly と索引、新しい publish の自然終了を確認した。
 - 取得の制約: 通常版と M2 の BuildPlayable は XML 完成の後に既知の native 終了 stall が起き、対象 Unity の所有を照合して停止した。二つの停止記録をそれぞれ保全した。実際の Player の観測は暫定の結果として保持する。BuildPlayable の取得は自然終了の合格に読み替えない。
-- 全回帰ゲート: 固定 implementation head で空 filter・描画ありの実行を開始。合否は実行後に記録する。
+- 全回帰ゲート: 通過（固定 implementation head `301b753caf18c35c60e7cc6d5ffa9a9713038da3`）。Unity 6000.6.9f1 を指定し、`pwsh tools/run-tests.ps1 -WithGraphics` を空 filter で 1 回実行した。検証側の別担当が起動と終了を監視した。step は `status=passed`、`exitCode=0`。XML root は `Passed`、total 5944・passed 5880・failed 0・skipped 64・Inconclusive 0。runner 所要 2982.2 秒、既知の失敗の受容 0 件。Unity・runner ともに自然終了。
 
 ## 8. Phase C'
 
