@@ -1,6 +1,6 @@
 # 書き換えた test の一覧と、誤り 4 つの表（W3）
 
-書き換えた test の凍結 head `61e82579` の run から `report.py` と同じ読み方で出した。対照の run は 86 件が全部通過。候補の期待値は、2 本を除き、候補の本番（W4）の前に `d4e9e1a5` で固定した。候補の 1 回目の結果の後に直したのは `SceneTelemetryOffTests.OffSkips…`（待つ合図）と `SeasonMajorEventPlayTests.SessionUnload…`（Δ5 の期待値 2 つ）だけである。
+書き換えの 2 巡目の後の凍結 head `06ee5ca7` の run から `report.py` と同じ読み方で出した。対照・候補の run は、どちらも 87 件が全部通過。候補の期待値は、2 本を除き、候補の本番（W4）の前に `d4e9e1a5` で固定した。候補の 1 回目の結果の後に直したのは `SceneTelemetryOffTests.OffSkips…`（待つ合図）と `SeasonMajorEventPlayTests.SessionUnload…`（Δ5 の期待値 2 つ）だけである。その後の 2 巡目（W5b の指摘の直し。一番下の節）では、候補の期待値を替えていない。
 
 ## 誤り 4 つを 1 つずつ入れた時の、件ごとの結果
 
@@ -36,8 +36,8 @@
 | `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
 | `SceneDirectorDebugSnapshotTests.Capture_DuringCancelCleanup_ShowsLoadCanceled_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
 | `SceneDirectorFailedLoadCleanupTests.Recover_ChildPreUnloadHookFails_RemovesWholeGroup_Continued` | 緑 | — | — | — | A |
-| `SceneDirectorFailedLoadCleanupTests.Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd_Continued` | 緑 | — | — | 赤 | B |
-| `SceneDirectorFailedLoadCleanupTests.Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd_Continued` | 緑 | — | — | 赤 | B |
+| `SceneDirectorFailedLoadCleanupTests.Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd_Continued` | 赤 | — | — | 赤 |  |
+| `SceneDirectorFailedLoadCleanupTests.Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd_Continued` | 赤 | — | — | 赤 |  |
 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedUnityUnload_QuarantinesName_Continued` | — | — | — | — |  |
 | `SceneDirectorFailedLoadCleanupTests.Recover_PreUnloadHookFails_RemovesAndLogsHookOnce_Continued` | 緑 | — | — | — | A |
 | `SceneDirectorFailedLoadCleanupTests.Recover_PreUnloadHookFails_RemovesAndLogsHookOnce_Substitute` | 緑 | — | — | — | B |
@@ -46,7 +46,7 @@
 | `SceneDirectorSceneScopedAssetLoadTests.ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner_Continued` | 赤 | — | 赤 | — |  |
 | `SceneDirectorTelemetryTests.DeferredUnloadAndRepeat_AreSeparateRequests_Continued` | 緑 | — | — | — | A |
 | `SceneDirectorTelemetryTests.StableMarkerBindsExactInstanceBeforeReady_Continued` | 緑 | — | — | — | B |
-| `SceneDirectorTransitionTests.SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns_Continued` | 緑 | — | — | — | A |
+| `SceneDirectorTransitionTests.SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns_Continued` | 緑 | — | — | — | B |
 | `SceneFailureReclaimTests.AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
 | `SceneFailureReclaimTests.DeferredRemoveReleaseFailure_FirstRemoveFails_Continued` | — | — | — | — |  |
 | `SceneFailureReclaimTests.NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes_Continued` | 緑 | — | 赤 | 赤 | A |
@@ -65,7 +65,8 @@
 | `SceneOperationBoundaryTests.DisposeDuringHooks_BlocksFurtherTransitions_Continued` | — | — | — | — |  |
 | `SceneOperationBoundaryTests.OnDemandChild_JoinsEndsAndReenters_Continued` | 緑 | — | — | 赤 | B |
 | `SceneOperationTests.ParentOwnsChild_DuplicateUnloadJoins_Continued` | 赤 | — | 赤 | — |  |
-| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload_Continued` | 緑 | — | — | 赤 | A |
+| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload_Continued` | 緑 | — | — | — | A |
+| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload_Substitute` | 赤 | — | — | 赤 |  |
 | `SceneOperationTests.Reentry_DoesNotAdoptOldTarget_Continued` | 緑 | — | — | 赤 | B |
 | `SceneOperationTests.StabledFault_RetainsTargetUntilRemoval_Continued` | 緑 | — | 赤 | — | A |
 | `SceneRemovalFailureTests.CleanupFaults_CancelCleanup_ContinueLoggedOnce_Continued` | 緑 | — | — | 赤 | B |
@@ -85,7 +86,7 @@
 | `SceneStreamingBackendTests.RequestAdd_AfterParentClosing_IsRejectedAndObserved_Continued` | — | — | — | — |  |
 | `SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan_Continued` | 赤 | — | — | — |  |
 | `SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes_Continued` | 緑 | — | — | — | B |
-| `SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal_Continued` | 緑 | — | — | — | A |
+| `SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal_Continued` | 緑 | — | — | — | B |
 | `SceneTransitionsTests.TransitionChain_ResultShape_ExitsAfterReady_Continued` | 緑 | — | — | — | B |
 | `SceneTreeClosureTests.LateActiveChild_StabledAwaitsParentRemoval_Converges_Continued` | 赤 | — | — | — |  |
 | `SceneTreeClosureTests.ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild_Continued` | 赤 | — | 赤 | — |  |
@@ -190,11 +191,14 @@
 |  | AC6: reason read after the fact | Removed | CancelCleanedUp |
 |  | AC6: reason read again | Removed | CancelCleanedUp |
 | `SceneOperationTests.ParentOwnsChild_DuplicateUnloadJoins_Continued` | AC2 late joins the leader | True | False |
-| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload_Continued` | AC2 cancel successor keeps its pending unload | True | False |
+| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload_Continued` | 前提: AC2 cancel: 次の個体がロードの途中に居る | True | False |
+|  | AC2 cancel successor keeps its pending unload | True | False |
 |  | AC2 cancel: 次の世代が登録された | True | False |
+|  | 前提: AC2 failure: 次の個体がロードの途中に居る | True | False |
 |  | AC2 failure successor keeps its pending unload | True | False |
 |  | AC2 failure: 次の世代が登録された | True | False |
 |  | AC2 pending: old deferred | True | False |
+|  | 前提: AC2 pending: 次の個体がロードの途中に居る | True | False |
 |  | AC2 pending successor keeps its pending unload | True | False |
 |  | AC2 pending: 次の世代が登録された | True | False |
 | `SceneOperationTests.Reentry_DoesNotAdoptOldTarget_Continued` | AC2: 3 つ目の世代が登録された | True | False |
@@ -347,3 +351,5 @@
 | `ParentRemove_WaitsChild_LineageOnlyAdmission` | P を閉じ始めた後に C を作った回数 | 0 |
 
 印の直し: `SceneRemovedLoadFailureTests` は、退場の hook を始めた子が居る時だけ G3 の印を書く。`StabledRemovesOwnAncestor_NotReady` と `SessionUnloadDuringEventLoad_…` の印の説明を、実際の言明に合わせた。
+
+**結果（`06ee5ca7`）:** 対照・候補とも 87 件が全部通過し、上の期待値と一致した。代わりの検査は、m-G2 と m-G6 で赤になる。`Recover_Failed…` の 2 本は、m-G2 で緑から赤に変わった。切り替えの 2 本は m-G2 で緑のまま（理由 B。候補では、P の片付けが旧い Unload の呼び出しの中で同期に終わる）。
