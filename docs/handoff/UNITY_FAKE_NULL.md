@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 凍結済み）
+- status: `B`（revision 1、実装・offline 検証完了）
 - branch: codex/unity-fake-null（base は develop）
 - implementation base commit: b5633d9a829b15ed7bd2b06fc02905df68cc620e
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-24、owner が第 2 巡の阻害指摘なしを条件に revision 1 の凍結と B 着手を承認。対象 1c5b10a6257ccbb8491eeba9094a725a8cc7158a とレビュー対象の一致を確認し凍結。
 - risk: high（全 assembly のコンパイラに DLL を載せる。依存と配布を検証する）
 - owner: 統合担当、凍結とマージは owner
 - created: 2026-12-24
 - expires: 2027-02-28 または harvest
 - harvest to: tools/UnityNullAnalyzer/README.md と tools/contract-audit.ps1 の検査範囲
-- Phase A snapshot（A→C・監査）、Phase B result snapshot（B→C）、evidence bundle（判定→監査・D）、C' blind bundle（配布担当→独立担当）は各々未生成。取得案内は各生成担当から別送。
-- 引継ぎ票: 次は Phase B。凍結 commit と §0〜5 を照合し、SDK 8.0.302 と Git LFS で実装・offline 検証する。Unity 実行は C。受け入れ条件や依存・配布方法を変える必要があれば A に戻す。独立担当には所見を渡さない。台帳が利用できないため A の原本は保全し、Storage への保存と取得案内は A 担当から C・監査へ別送（未完了）。
+- Phase A snapshot（B が回収、C・監査向け）はローカル固定済み（未昇格）。Phase B result snapshot（B→発見 C）は実装 commit 固定後に生成。evidence bundle（判定→監査・D）と C' blind bundle（配布担当→独立担当）は未生成。実際の取得案内はローカル引継ぎに置く。
+- 引継ぎ票: 次は発見 C と独立レビュー。固定した implementation base / head と §0〜6、B の offline 原記録を照合する。独立レビュー担当には同じ固定差分と offline 原記録を所見から分離して渡す。AC4 の DryRun と Unity 実行はレビュー収束後に判定 C が取る。動作確認は対象なし。
 
 ## 1. 目的と対象外
 
@@ -128,7 +128,20 @@ A0・A1 は OpenAI Codex（GPT-6）。C' は未関与の新規担当を予約、
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は対象なし。
+- 担当は OpenAI Codex（GPT-6）。専用 worktree で revision 1 の凍結 commit、実装 base、作業ツリーと PR の状態ブロックを照合。ローカルの workflow task `unity-fake-null` を開始した。
+- OSMFN001〜004 の Warning と物理パスの範囲判定、compilation 内で完結する型解決を実装した。配布 DLL は .NET SDK 8.0.302、Roslyn 4.8.0、netstandard2.0。固定 GUID の `RoslynAnalyzer` importer と独立の offline CI job を追加した。VfxHandle の処理には理由付きの局所抑制を適用し、実行文を保持した。
+- `pwsh -NoProfile -File tools/UnityNullAnalyzer/verify.ps1` は build エラー・警告 0。Operators 21 件、NonTargets 16 件、LocalSuppression 1 件、ScopeAndIsolation 21 件で失敗 0。AC2 の同一ファイル内および AC3 の同一インスタンス・同一式・同一パスの件数は各 `1 / 0 / 1`。再ビルドと配布 DLL の byte 一致、meta、欠損・ポインター・1 byte 改変の拒否を確認した。
+- `positive.patch` と `fixed.patch` はそれぞれ `git apply --check --whitespace=nowarn` を通過。driver の構文を確認した。判定担当がログで照合する位置を以下に記す。列は 1 始まり。正例の両ファイルで明示比較と string の条件付きアクセスも 0 件を要求する。
+
+| case | 対象 | OSMFN001 | OSMFN002 | OSMFN003 | OSMFN004 |
+|---|---|---|---|---|---|
+| positive | OneStarMaker Runtime AssemblyInfo.cs | 21:14 | 22:15 | 23:15 | 24:20 |
+| positive | SampleGame Common AssemblyInfo.cs | 12:14 | 13:15 | 14:15 | 15:20 |
+| fixed | OneStarMaker Runtime AssemblyInfo.cs | 27:14（再コンパイル確認） | 0 件 | 0 件 | 0 件 |
+| fixed | SampleGame Common AssemblyInfo.cs | 18:14（再コンパイル確認） | 0 件 | 0 件 | 0 件 |
+
+- Git LFS pointer と実体、`contract-audit`、`docs-audit` を B の出口で照合。原記録は B result snapshot へ保存する。
+- Unity Editor コンパイル、driver DryRun、VFX、実機 3 case は判定 C。動作確認は対象なし。
 
 ## 7. Phase C
 
