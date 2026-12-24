@@ -221,6 +221,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _contentLoader = contentLoader;
             _contentFallbackRepresentation = contentFallbackRepresentation ?? throw new ArgumentNullException(nameof(contentFallbackRepresentation));
             _closedToken = _closedCts.Token;
+            FinishRemoveTelemetry = FinishRemoveSpan;
             _transitions = new SceneTransitions(this, loadingDisplay, sceneResourceMap);
             _kernelWiring = KernelWiringSwitch.UseKernel() ? new KernelWiring(this) : null;
         }

@@ -91,17 +91,22 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // ── IKernelPort ──────────────────────────────────────────
 
-            public void StartStage(int instanceId, KernelStage stage)
+            public void StartStage(KernelInstance instance, KernelStage stage)
             {
                 try
                 {
-                    KernelNode node = NodeOf(Kernel.Instances[instanceId]);
-                    KernelWiringRecord.Stage(_director.DirectorObservationId, node.Instance.Identity + "#" + node.Facts.Generation, stage.ToString());
+                    KernelNode node = NodeOf(instance);
+                    if (KernelWiringRecord.IsOn)
+                    {
+                        KernelWiringRecord.Stage(_director.DirectorObservationId, node.Instance.Identity + "#" + node.Facts.Generation, stage.ToString());
+                    }
+
                     if (stage == KernelStage.PreLoad)
                     {
                         node.PreLoadCancel = new CancellationTokenSource();
                     }
 
+                    node.OpenStages++;
                     RunStage(node, stage).Forget();
                 }
                 catch (Exception ex)
@@ -110,12 +115,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
-            public void RequestCancel(int instanceId, KernelStage stage)
+            public void RequestCancel(KernelInstance instance, KernelStage stage)
             {
                 KernelNode? node = null;
                 try
                 {
-                    node = NodeOf(Kernel.Instances[instanceId]);
+                    node = NodeOf(instance);
                     node.PreLoadCancel?.Cancel();
                 }
                 catch (AggregateException callbackFailures)
@@ -160,15 +165,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                         : KernelStageResult.Failed;
                 }
 
+                // 終わった個体の戻りの失敗だけは、中核が必ず LateFailureRecorded を返す。成功は何も返さない。閉鎖の後は入口で捨てられる。
+                node.LateFailurePending |= result != KernelStageResult.Succeeded && node.Facts.IsEnded && !Kernel.IsDisposed;
                 try
                 {
-                    Kernel.Complete(node.Facts.Id, stage, result);
+                    Kernel.Complete(node.Facts, stage, result);
                 }
                 catch (Exception ex)
                 {
                     // 中核の pump の例外（上限など）。続きを進める呼び手が居ないので記録する。
                     AdapterError("KERNEL_COMPLETE", ex.ToString());
                 }
+
+                node.OpenStages--;
+                RetireIfDone(node);
             }
 
             private async UniTask<KernelStageResult> StageBody(KernelNode node, KernelStage stage)
@@ -197,7 +207,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                     case KernelStage.Logic:
                         scene.Initialize(node.Roots);
-                        if (Kernel.IsClosed(node.Facts.Id))
+                        if (Kernel.IsClosed(node.Facts))
                         {
                             return KernelStageResult.Interrupted;
                         }

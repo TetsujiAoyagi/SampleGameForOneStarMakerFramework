@@ -28,6 +28,57 @@ namespace OneStarMaker.Foundation.DebugSocket
                         ObservationMicroseconds = payload.StreamingStats.ObservationMicroseconds,
                     };
 
+                case TelemetryPayloadShape.AssetRetention:
+                    return new DebugTelemetryPayloadV1
+                    {
+                        Shape = (byte)TelemetryPayloadShape.AssetRetention,
+                        TargetIdentity = payload.TargetIdentity,
+                        Stage = payload.Stage,
+                        SnapshotSequence = payload.AssetRetention.SnapshotSequence,
+                        ObservationRestarted = payload.AssetRetention.ObservationRestarted,
+                        RegistryEntries = payload.AssetRetention.RegistryEntries,
+                        RefCountMismatches = payload.AssetRetention.RefCountMismatches,
+                        AppOwnerRefs = payload.AssetRetention.AppOwnerRefs,
+                        ManualOwnerRefs = payload.AssetRetention.ManualOwnerRefs,
+                        SceneOwnerRefs = payload.AssetRetention.SceneOwnerRefs,
+                        BindOwnerRefs = payload.AssetRetention.BindOwnerRefs,
+                        SceneOwnerRows = payload.AssetRetention.SceneOwnerRows,
+                        BindOwnerRows = payload.AssetRetention.BindOwnerRows,
+                        SceneOwnerOmissionReason = payload.AssetRetention.SceneOwnerOmissionReason,
+                        BindOwnerOmissionReason = payload.AssetRetention.BindOwnerOmissionReason,
+                        OwnerRefs = payload.AssetRetention.OwnerRefs,
+                        CacheState = payload.AssetRetention.CacheState,
+                        CacheEntries = payload.AssetRetention.CacheEntries,
+                        DirectoryState = payload.AssetRetention.DirectoryState,
+                        DirectorySessionState = payload.AssetRetention.DirectorySessionState,
+                        AttachedSessions = payload.AssetRetention.AttachedSessions,
+                        RegisteredSessions = payload.AssetRetention.RegisteredSessions,
+                        LiveTokens = payload.AssetRetention.LiveTokens,
+                        UnreleasedLayers = payload.AssetRetention.UnreleasedLayers,
+                        PendingOperations = payload.AssetRetention.PendingOperations,
+                        FailedCleanups = payload.AssetRetention.FailedCleanups,
+                        ReservationReturnConfirmed = payload.AssetRetention.ReservationReturnConfirmed,
+                    };
+                case TelemetryPayloadShape.FrameInterval:
+                    return new DebugTelemetryPayloadV1
+                    {
+                        Shape = (byte)TelemetryPayloadShape.FrameInterval,
+                        TargetIdentity = payload.TargetIdentity,
+                        Stage = payload.Stage,
+                        UnityFrame = payload.FrameInterval.UnityFrame,
+                        FirstFrame = payload.FrameInterval.FirstFrame,
+                        LastFrame = payload.FrameInterval.LastFrame,
+                        ExpectedSlots = payload.FrameInterval.ExpectedSlots,
+                        ValidSlots = payload.FrameInterval.ValidSlots,
+                        MissingSlots = payload.FrameInterval.MissingSlots,
+                        IntervalMicroseconds = payload.FrameInterval.IntervalMicroseconds,
+                        MaxIntervalMicroseconds = payload.FrameInterval.MaxIntervalMicroseconds,
+                        FramesUnder25000 = payload.FrameInterval.FramesUnder25000,
+                        FramesUnder41667 = payload.FrameInterval.FramesUnder41667,
+                        FramesUnder58333 = payload.FrameInterval.FramesUnder58333,
+                        FramesAtLeast58333 = payload.FrameInterval.FramesAtLeast58333,
+                        TriggerProducerSequence = payload.FrameInterval.TriggerProducerSequence,
+                    };
                 case TelemetryPayloadShape.StreamingStats:
                     return new DebugTelemetryPayloadV1
                     {

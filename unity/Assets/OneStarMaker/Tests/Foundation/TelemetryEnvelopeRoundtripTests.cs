@@ -59,6 +59,47 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void AssetRetentionOptionalFieldsRoundtrip()
+        {
+            var observed = new AssetRetentionFields(snapshotSequence: 1, observationRestarted: true,
+                directoryState: "Observed", liveTokens: 0, pendingOperations: 0, failedCleanups: 0,
+                reservationReturnConfirmed: false);
+            var zero = Roundtrip(null, "Summary", observed);
+            Assert.AreEqual(0, zero.LiveTokens);
+            Assert.AreEqual(0, zero.PendingOperations);
+            Assert.AreEqual(0, zero.FailedCleanups);
+            Assert.AreEqual(false, zero.ReservationReturnConfirmed);
+            Assert.IsNull(zero.OwnerRefs);
+            var unavailable = Roundtrip(null, "Summary", new AssetRetentionFields(directoryState: "Unavailable"));
+            Assert.AreEqual("Unavailable", unavailable.DirectoryState);
+            Assert.IsNull(unavailable.LiveTokens);
+            Assert.IsNull(unavailable.PendingOperations);
+            Assert.IsNull(unavailable.FailedCleanups);
+            Assert.IsNull(unavailable.AttachedSessions);
+            var owner = Roundtrip("Title", "Scene", new AssetRetentionFields(ownerRefs: 2));
+            Assert.AreEqual("Title", owner.TargetIdentity);
+            Assert.AreEqual(2, owner.OwnerRefs);
+            Assert.IsNull(owner.SnapshotSequence);
+            Assert.IsNull(owner.RegistryEntries);
+            Assert.IsNull(owner.DirectoryState);
+
+            static DebugTelemetryPayloadV1 Roundtrip(string? target, string stage, AssetRetentionFields fields)
+            {
+                var payload = TelemetryPayload.ForAssetRetention(target, stage, fields).WithInstanceSequence(0);
+                var record = new TelemetryRecord(TraceId, SpanId, ParentSpanId, TelemetryStartType.AssetRetention,
+                    StartTicks, EndTicks, 0, true, null, TelemetryLevel.Verbose, default, payload: payload);
+                var wire = DebugTelemetryEnvelopeV1.FromRecord(record);
+                var decoded = MessagePackSerializer.Deserialize<DebugTelemetryEnvelopeV1>(MessagePackSerializer.Serialize(wire));
+                Assert.AreEqual("AssetRetention", decoded.Name);
+                Assert.AreEqual("sample", decoded.Kind);
+                Assert.AreEqual(8, decoded.Payload!.Shape);
+                Assert.AreEqual(stage, decoded.Payload.Stage);
+                Assert.IsNull(decoded.Payload.Priority);
+                return decoded.Payload;
+            }
+        }
+
+        [Test]
         public void Roundtrip_LifecyclePayload_ContainsOnlyIdentityAndStage()
         {
             var record = new TelemetryRecord(

@@ -30,6 +30,7 @@ namespace OneStarMaker.Runtime
     internal sealed class FrameworkServiceSet
     {
         private bool _debugSocketTelemetrySinkRegistered;
+        private AssetManagement.AssetRetentionSampler? _assetRetention;
 
         internal AppLoggerFactory? LoggerFactory { get; set; }
 
@@ -38,6 +39,19 @@ namespace OneStarMaker.Runtime
         internal UpdateSystemHost? UpdateSystemHost { get; set; }
 
         internal VfxRuntimeHost? Vfx { get; set; }
+
+        internal void RegisterAssetRetention(AssetManagement.AssetManagement assets)
+        {
+            if (_assetRetention != null)
+                return;
+            var sampler = new AssetManagement.AssetRetentionSampler(() => AppTelemetry.Level,
+                () => Time.realtimeSinceStartupAsDouble, assets.CaptureRetention,
+                AssetManagement.AssetRetentionTelemetry.Publish);
+            if (sampler.Register())
+                _assetRetention = sampler;
+            else
+                Debug.LogWarning("[AppInit] AssetRetention telemetry could not register with UpdateSystem.");
+        }
 
         /// <summary>
         /// Framework が標準で持つサービス群を起動する。
@@ -69,9 +83,10 @@ namespace OneStarMaker.Runtime
         }
 
         /// <summary>
-        /// VFX → DebugSocket → sink の登録印 → UpdateSystemHost → logger factory の順に破棄する。未設定のものは飛ばし、2 回呼んでも安全。
+        /// 保持観測 → VFX → DebugSocket → sink の登録印 → UpdateSystemHost → logger factory の順に破棄する。
+        /// 未設定のものは飛ばし、2 回呼んでも安全。
         /// <para>
-        /// VFX が先なのは、回収時の診断ログを出せ、生きている coordinator から登録解除でき、source asset が instance の破棄要求より
+        /// VFX を DebugSocket や coordinator より先に止めると、回収時の診断ログを出せ、生きている coordinator から登録解除でき、source asset が instance の破棄要求より
         /// 後に解放されるため（logger・UpdateSystemHost・SceneDirector・AssetManagement より前）。
         /// 破棄の例外はここで握らない。initializer の ReleaseAll にあったときから try/catch は無く、後続を破棄しないまま呼び出し元へ出る。
         /// 移動で挙動を変えないため、ここでも足さない。
@@ -79,6 +94,9 @@ namespace OneStarMaker.Runtime
         /// </summary>
         internal void Dispose()
         {
+            _assetRetention?.Dispose();
+            _assetRetention = null;
+
             // 破棄中に Vfx accessor から見えないよう、先に参照を外してから Dispose する。
             var vfx = Vfx;
             Vfx = null;

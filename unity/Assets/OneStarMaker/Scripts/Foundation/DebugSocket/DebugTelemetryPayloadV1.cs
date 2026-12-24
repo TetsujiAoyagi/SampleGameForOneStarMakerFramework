@@ -134,5 +134,113 @@ namespace OneStarMaker.Foundation.DebugSocket
         [Key(40)]
         public string? Outcome { get; set; }
 
+        [Key(41)]
+        public long? FirstFrame { get; set; }
+
+        [Key(42)]
+        public long? LastFrame { get; set; }
+
+        [Key(43)]
+        public int? ExpectedSlots { get; set; }
+
+        [Key(44)]
+        public int? ValidSlots { get; set; }
+
+        [Key(45)]
+        public int? MissingSlots { get; set; }
+
+        [Key(46)]
+        public long? IntervalMicroseconds { get; set; }
+
+        [Key(47)]
+        public long? MaxIntervalMicroseconds { get; set; }
+
+        [Key(48)]
+        public int? FramesUnder25000 { get; set; }
+
+        [Key(49)]
+        public int? FramesUnder41667 { get; set; }
+
+        [Key(50)]
+        public int? FramesUnder58333 { get; set; }
+
+        [Key(51)]
+        public int? FramesAtLeast58333 { get; set; }
+
+        [Key(52)]
+        public long? TriggerProducerSequence { get; set; }
+
+        [Key(53)]
+        public long? SnapshotSequence { get; set; }
+
+        [Key(54)]
+        public bool? ObservationRestarted { get; set; }
+
+        [Key(55)]
+        public int? RegistryEntries { get; set; }
+
+        [Key(56)]
+        public int? RefCountMismatches { get; set; }
+
+        [Key(57)]
+        public int? AppOwnerRefs { get; set; }
+
+        [Key(58)]
+        public int? ManualOwnerRefs { get; set; }
+
+        [Key(59)]
+        public int? SceneOwnerRefs { get; set; }
+
+        [Key(60)]
+        public int? BindOwnerRefs { get; set; }
+
+        [Key(61)]
+        public int? SceneOwnerRows { get; set; }
+
+        [Key(62)]
+        public int? BindOwnerRows { get; set; }
+
+        [Key(63)]
+        public string? SceneOwnerOmissionReason { get; set; }
+
+        [Key(64)]
+        public string? BindOwnerOmissionReason { get; set; }
+
+        [Key(65)]
+        public int? OwnerRefs { get; set; }
+
+        [Key(66)]
+        public string? CacheState { get; set; }
+
+        [Key(67)]
+        public int? CacheEntries { get; set; }
+
+        [Key(68)]
+        public string? DirectoryState { get; set; }
+
+        [Key(69)]
+        public string? DirectorySessionState { get; set; }
+
+        [Key(70)]
+        public int? AttachedSessions { get; set; }
+
+        [Key(71)]
+        public int? RegisteredSessions { get; set; }
+
+        [Key(72)]
+        public int? LiveTokens { get; set; }
+
+        [Key(73)]
+        public int? UnreleasedLayers { get; set; }
+
+        [Key(74)]
+        public int? PendingOperations { get; set; }
+
+        [Key(75)]
+        public int? FailedCleanups { get; set; }
+
+        [Key(76)]
+        public bool? ReservationReturnConfirmed { get; set; }
+
     }
 }

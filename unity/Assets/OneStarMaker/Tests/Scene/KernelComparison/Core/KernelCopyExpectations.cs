@@ -243,11 +243,11 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             },
             ["initialize_self_remove_skips_loaded"] = new[]
             {
-                E(3, "OnLoaded は始まらず、OnPreUnLoaded も走らない", v => !v.Pending("A#0", "Logic") && !v.Started("A#0", "LogicExit")),
+                E(3, "OnLoaded は始まらず、OnPreUnLoaded は走る", v => !v.Pending("A#0", "Logic") && v.Started("A#0", "LogicExit")),
                 E(3, "A の SceneState は WaitLoadChildScene から LoadCanceled を書く", v => v.StatesContain("A#0", "WaitLoadChildScene", "LoadCanceled")),
                 E(End, "実体の unload と PreLoad の出口を通り、AfterUnloading を書いて、A は「外された」で終わる", v => v.Started("A#0", "PhysicalUnload")
                     && v.Started("A#0", "PreLoadExit") && v.States("A#0").Contains("AfterUnloading") && v.EndedWith("A#0", "Removed")
-                    && !v.Started("A#0", "LogicExit")),
+                    && v.Started("A#0", "LogicExit") && !v.States("A#0").Contains("PreUnloading") && !v.States("A#0").Contains("PreUnloaded")),
                 E(End, "Remove の結果は外された、Add の結果は NotReady（外された）", v => v.Outcome("x0") == "End(Removed)"
                     && v.Outcome("r0") == "NotReady(Removed)"),
             },

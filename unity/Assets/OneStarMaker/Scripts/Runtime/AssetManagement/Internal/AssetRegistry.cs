@@ -60,6 +60,33 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
 
         public int AssetCount => _assets.Count;
 
+        // Count the acquisition ledger directly. Source keys and the release indexes have different semantics.
+        internal RegistryRetention CaptureRetention()
+        {
+            int app = 0, manual = 0, mismatches = 0;
+            var scene = new RetainedOwnerGroup.Builder();
+            var bind = new RetainedOwnerGroup.Builder();
+            foreach (var asset in _assets.Values)
+            {
+                if (asset.Owners.Count != asset.RefCount)
+                    mismatches++;
+
+                foreach (var owner in asset.Owners)
+                {
+                    switch (owner.Kind)
+                    {
+                        case AssetOwnerKind.App: app++; break;
+                        case AssetOwnerKind.Manual: manual++; break;
+                        case AssetOwnerKind.Scene: scene.Add(owner.Id); break;
+                        case AssetOwnerKind.GameObject:
+                            bind.Add(owner.Id);
+                            break;
+                    }
+                }
+            }
+            return new RegistryRetention(_assets.Count, mismatches, app, manual, scene.Snapshot(), bind.Snapshot());
+        }
+
         public bool TryGetAsset(string key, out LoadedAsset asset) => _assets.TryGetValue(key, out asset!);
 
         public LoadedAsset AddAsset(string key, AssetKey sourceKey, IBackendAsset backend, AssetType type, bool isInstance)

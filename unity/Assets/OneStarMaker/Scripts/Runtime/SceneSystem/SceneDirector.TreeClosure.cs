@@ -548,7 +548,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             // 完了の source の継続は member の遷移の呼び出しの中で同期に走りうる。member の手順を先へ進めてから引き取る。
+            KernelWiringClock.Pause();
             await UniTask.Yield();
+            KernelWiringClock.Resume();
             ThrowIfClosed();
 
             // (ii) 所有の無い Active な世代の所有を取り、cohort と一緒に 1 回の 3 相で外す（深い方から）。
@@ -595,7 +597,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 ThrowIfClosed();
             }
 
+            KernelWiringClock.Pause();
             await UniTask.Yield();
+            KernelWiringClock.Resume();
             ThrowIfClosed();
         }
 

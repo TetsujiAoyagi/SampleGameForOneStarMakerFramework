@@ -93,6 +93,7 @@ span の UTC 開始・終了は記録時刻であり、`elapsedMs` は独立し�
 | `CameraCounters` | CameraSystemSnapshot | total/additional/blending view 数 + max stack depth |
 | `Lifecycle` | ScenePhase、合流・早期 return の Scene 要求 | targetIdentity / stage と、取得できた個体の識別・境界時刻。memory は省略 |
 | `StreamingStats` | StreamingStats | 距離政策の要約と候補・要求の詳細。計数・識別・観測時刻は型付きの任意欄 |
+| `AssetRetention` | AssetRetention | 資産台帳の所有回数、cache の entry、attached Content Directory の保持を同じ frame で記録 |
 
 Scene span に cpu/gpu 欄を持たない。GPU 非対応時は `gpuMs` キーを出さない。  
 MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**export / NDJSON では sample と瞬間 event(0) でキー省略**する。
@@ -141,6 +142,41 @@ Verbose の詳細は `kind=event`。各区間に独立の `traceId` があり、
 DebugStudio は rolling NDJSON と Elastic に型付きの観測を出す。欠測欄は省き、実測の 0 は保持する。CLI はフィルターに合う原行を返す。待ち、stale、取消比は上の規則で行から導出する。
 
 ---
+
+### Asset の保持数
+
+`AssetRetention` は Summary と Verbose で使える Sample。App に登録された sampler が main thread の LateUpdate で 1 秒以上の間隔を空けて採取し、初回、変化、Off からの復帰、前回発行から 10 秒以上経過した場合に発行する。Off 中は台帳を走査しない。1 発行の行は `sessionId`・`traceId`・採取 frame を共有し、それぞれ固有の `producerSequence` を持つ。`Summary` の `snapshotSequence` は発行試行ごとに 1 から増え、`observationRestarted` は最初の発行と Off 復帰を示す。
+
+| 欄 | 観測する値 |
+|---|---|
+| `registryEntries`, `refCountMismatches` | 資産と instantiate の entry 数、および Owners 数と RefCount が異なる entry 数。Scene 本体は含めない |
+| `appOwnerRefs`, `manualOwnerRefs`, `sceneOwnerRefs`, `bindOwnerRefs` | owner 区分ごとの取得回数。同じ entry の共有や同じ owner の二重取得も取得ごとに数える |
+| `sceneOwnerRows`, `bindOwnerRows` | 各区分の明細行数。区分ごとに owner が 64 を超えたら個別行を省略し、対応する `*OwnerOmissionReason` に `OwnerLimitExceeded` を出す。明細は stage `Scene` または `Bind`、target は Scene identity または entity ID の文字列、値は `ownerRefs` |
+| `cacheState`, `cacheEntries` | `NotConfigured`、`Unavailable`、`Observed`。構成済み空は `Observed` と 0 |
+| `directoryState`, `attachedSessions` | `NotAttached` は 0。port の値が読めない `Unavailable` では session 以下の欄を省く。`Observed` は 1 |
+| `directorySessionState`, `registeredSessions`, `unreleasedLayers`, `reservationReturnConfirmed` | 状態の優先順は `Closed`、`CloseFailed`、`Faulted`、`Stopping`、`Accepting`。登録済みで解除されていない layer があれば登録 session は 1。予約返却処理の正常完了は別欄で示す |
+| `liveTokens`, `pendingOperations`, `failedCleanups` | handoff 済みの token、進行中の Directory 操作、失敗した cleanup を各台帳で数える。token は Scene、資産、instance、cache にまたがる。native Release の失敗では token と cleanup に同じ対象が現れ得るため合算しない |
+
+明示 close の成功は同じ同期区間で detach するので、直前の状態から直接 `NotAttached` に移り得る。この状態だけでは当初から未 attach、明示 close、Play 停止を区別できない。未解除 layer が 0 でも予約返却の正常完了は未確認の場合がある。予約欄から OS lease の実残存は推定できない。pending の 0 は供給 worker の停止、Append や取得 gate の待ちの消滅を示さない。
+
+全 rolling file から今回の session を選び、`traceId` ごとに Sample の有効な Summary が 1 行、採取 frame が一致し、`refCountMismatches=0` であることを確かめる。個別 owner の不在を 0 と読むには、その区分の明細行数、stage と target の一意な組の数、取得回数の和が全て Summary と一致する必要がある。上限超過時は区分合計だけを読める。明細最大 128 行と Summary 1 行の発行が最大 1 Hz で続くことがあり、queue や rolling の保持枠で行が失われ得る。
+
+旧 Scene 個体に結び付けるには、Verbose で単一 Director と確認できる記録の同じ session、identity、`instanceSequence` の `ScenePhase/AfterUnloading` を終了境界に使う。直接 unload の `SceneUnload/Completed` は API の正常復帰を補足する。終了 frame より後の完全な標本を記録の終端まで読み、旧個体に結び付けるのは、再入の開始前に採取したと別の観測で確認できた標本に限る。次の `PreLoading` は相が終わった時の行で、終了 UTC と elapsed の差は探索用の近似に限る。
+
+記録の終端までに次の `PreLoading` が現れない場合、採取が再入前だと独立に確認できない場合、その他の理由で個体の境界を確定できない場合は、正の値を Scene identity の時点別件数として報告する。制御した検証区間では、再入を発行していないことを操作記録で確かめ、今回の区間の境界判断に用いる。
+
+標本の 0 はその frame の値を示す。確認範囲で 0 の後に正の件数があれば、その残留も報告する。欠番、再開、欠落した明細、前後の境界不足、標本間に起きた変化は連続した 0 の証拠に使えない。この観測は Unity Object 数、実常駐メモリ、OSM 外の資産、Play 停止後の保持を対象にしない。
+
+### フレーム間隔の度数とロード診断
+
+`FrameIntervalSummary` は Summary と Verbose で出る sample。Profiler LateUpdate の同じ観測点間の Stopwatch 差を整数 µs に切り捨て、連続する Unity frame の後側に割り当てる。既存 `ProfilerSummary` の描画時間は別の値である。
+
+- `firstFrame` から `lastFrame` までの閉区間は 120 slot。`validSlots` と `missingSlots` の合計が 120 になり、四つの桶の合計が `validSlots` になる。`framesUnder25000`、`framesUnder41667`、`framesUnder58333`、`framesAtLeast58333` はそれぞれ <25000、[25000, 41667)、[41667, 58333)、58333 以上の排他的な度数。最大値 `maxIntervalMicroseconds` は有効標本がある場合に付く。
+- 起動・Off 復帰の最初の slot、飛ばした frame と着地 frame、時計差が無効な slot は欠測。同じ frame の再観測は無視する。前回との差が 120 以上なら途中の窓を捨て、着地 frame から新しい窓を始める。Off と app の終了でも途中の窓を捨てる。
+- `FrameIntervalCapture` は起動時に Profiler が有効で、Level が Verbose、`telemetry:profiler:captureScene` に Scene identity が指定されたときに待機する。対象自身の最初の成功した `SceneLoad/Completed` span の両端に Unity frame がある場合、その終了 frame E の −479 から +120 までの 600 slot を観測する。LateUpdate が非 Verbose を観測するか emitter が停止すると、未送出分を破棄して待機を終了する。
+- 診断の `Start` と `End` は event。どちらも予定範囲と `expectedSlots` を持つ。`Start` は契機の `triggerProducerSequence` を持ち、`End` は `validSlots` と `missingSlots` を持つ。途中の sample は `payload.unityFrame` と `intervalMicroseconds` を持つ。両端と sample は同一 session で、`Start.spanId` を `traceId` として共有する。終了範囲の到達後、1 LateUpdate あたり最大 8 行を出す。未観測 slot の sample は生成しない。
+- 取得側の欠測は `End` が報告する。保存側の不足は一意な slot と `End.validSlots` の差。両端が揃わないと総数は不明になる。ロード前後の比較には同じ session の契機 span も必要で、完全性とは独立して判定する。契機は同一 session の `SceneLoad/Completed` と `triggerProducerSequence` で一意に結ぶ。開始 S と終了 E は S≤E を満たし、S=E は同じ frame 内のロードを表す。S>E や端点・契機の欠落では比較を確定しない。標本の末尾 frame F が F<S なら前、S≤F≤E+1 なら重なり、F>E+1 なら後と数える。前後が各 1 件以上なら比較可能。個別の Scene に間隔の伸びの原因は帰属しない。
+- Off 中は Profiler emitter の値取得と Scene の観測用メモリ取得・レコード組立を止める。Level の確認、常駐状態、Scene の phase 時計、開始済み span の context 解放、独立した画面・StreamingStats 経路、config 読み込み前の起動観測は残る。
 
 ## 4. 段階移行（案 A）
 

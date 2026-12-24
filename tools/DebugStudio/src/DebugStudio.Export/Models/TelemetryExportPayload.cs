@@ -55,6 +55,44 @@ public sealed class TelemetryExportPayload
 
     public long? ObservationMicroseconds { get; init; }
 
+    public long? FirstFrame { get; init; }
+    public long? LastFrame { get; init; }
+    public int? ExpectedSlots { get; init; }
+    public int? ValidSlots { get; init; }
+    public int? MissingSlots { get; init; }
+    public long? IntervalMicroseconds { get; init; }
+    public long? MaxIntervalMicroseconds { get; init; }
+    public int? FramesUnder25000 { get; init; }
+    public int? FramesUnder41667 { get; init; }
+    public int? FramesUnder58333 { get; init; }
+    public int? FramesAtLeast58333 { get; init; }
+    public long? TriggerProducerSequence { get; init; }
+
+    public long? SnapshotSequence { get; init; }
+    public bool? ObservationRestarted { get; init; }
+    public int? RegistryEntries { get; init; }
+    public int? RefCountMismatches { get; init; }
+    public int? AppOwnerRefs { get; init; }
+    public int? ManualOwnerRefs { get; init; }
+    public int? SceneOwnerRefs { get; init; }
+    public int? BindOwnerRefs { get; init; }
+    public int? SceneOwnerRows { get; init; }
+    public int? BindOwnerRows { get; init; }
+    public string? SceneOwnerOmissionReason { get; init; }
+    public string? BindOwnerOmissionReason { get; init; }
+    public int? OwnerRefs { get; init; }
+    public string? CacheState { get; init; }
+    public int? CacheEntries { get; init; }
+    public string? DirectoryState { get; init; }
+    public string? DirectorySessionState { get; init; }
+    public int? AttachedSessions { get; init; }
+    public int? RegisteredSessions { get; init; }
+    public int? LiveTokens { get; init; }
+    public int? UnreleasedLayers { get; init; }
+    public int? PendingOperations { get; init; }
+    public int? FailedCleanups { get; init; }
+    public bool? ReservationReturnConfirmed { get; init; }
+
     public long? DetailSequence { get; init; }
 
     public long? Tick { get; init; }

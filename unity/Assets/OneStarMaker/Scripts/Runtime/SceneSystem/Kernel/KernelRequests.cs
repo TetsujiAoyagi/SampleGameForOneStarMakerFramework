@@ -48,6 +48,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             var chain = new List<int>();
             for (int k = definitions.ParentOf(name); k >= 0; k = definitions.ParentOf(k))
             {
+                KernelScanProbe.Look(1);
                 chain.Insert(0, k);
             }
 
@@ -58,6 +59,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (int k in chain)
             {
+                KernelScanProbe.Look(1);
                 if (slots.IsUnavailable(k))
                 {
                     return KernelAddPlan.Reject;
@@ -76,6 +78,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                 for (KernelInstance? a = explicitParent.Parent; a != null; a = a.Parent)
                 {
+                    KernelScanProbe.Look(1);
                     if (a.IsEnded || IsLeaving(a))
                     {
                         return KernelAddPlan.Reject;
@@ -91,6 +94,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 firstMissing = chain.Count;
                 for (int i = 0; i < chain.Count; i++)
                 {
+                    KernelScanProbe.Look(1);
                     KernelInstance? j = LatestOpenUnder(instances, chain[i], parent);
                     if (j == null)
                     {
@@ -116,6 +120,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             if (firstMissing < chain.Count)
             {
+                KernelScanProbe.Look(chain.Count - firstMissing);
                 return new KernelAddPlan(false, null, parent, chain.GetRange(firstMissing, chain.Count - firstMissing).ToArray());
             }
 
@@ -138,6 +143,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (int i = instances.Count - 1; i >= 0; i--)
             {
+                KernelScanProbe.Look(1);
                 KernelInstance x = instances[i];
                 if (x.Name == name && x.Parent == parent && !x.IsEnded)
                 {
@@ -189,6 +195,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (!x.IsEnded && !x.IsClosed && HasDemand(x))
                 {
                     return true;
@@ -263,6 +270,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (HasKnownReleaseFailure(x))
                 {
                     return true;

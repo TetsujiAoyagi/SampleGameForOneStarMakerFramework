@@ -455,6 +455,8 @@ namespace OneStarMaker.Runtime
                     _contentLoader,
                     contentFallbackRepresentation);
                 _services?.UpdateSystemHost?.BindSceneDirector(_sceneDirector);
+                if (_assetManagement is AssetManagement.AssetManagement retentionAssets)
+                    _services?.RegisterAssetRetention(retentionAssets);
                 // 最初の Scene の登録・ロードより前に接続する（VfxSystem は途中接続の状態同期を約束しない）。
                 _services?.Vfx?.BindSceneLifecycle(_sceneDirector.OnSceneEvent, _sceneDirector);
 
@@ -1148,7 +1150,7 @@ namespace OneStarMaker.Runtime
                 ActiveVfxRuntimeHost = null;
             }
 
-            // VFX → DebugSocket → UpdateSystemHost → LoggerFactory の順（順序の理由は FrameworkServiceSet.Dispose）。
+            // 保持観測を止めてから VFX、DebugSocket、UpdateSystemHost、LoggerFactory の順に破棄する。
             services?.Dispose();
             _services = null;
 

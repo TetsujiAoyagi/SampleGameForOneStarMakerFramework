@@ -33,6 +33,22 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal void Store(KernelInstance instance, KernelStage stage, Exception exception)
             => _entries.Add(new Entry(instance, stage, exception));
 
+        internal int EntryCount => _entries.Count;
+
+        internal int QuarantinedNameCount => _quarantinedNames.Count;
+
+        /// <summary>控えを外した個体の例外を捨てる（解放の失敗は SceneInstance と、隔離した名前の控えが持つ）。</summary>
+        internal void Forget(KernelInstance instance)
+        {
+            for (int i = _entries.Count - 1; i >= 0; i--)
+            {
+                if (_entries[i].Instance == instance)
+                {
+                    _entries.RemoveAt(i);
+                }
+            }
+        }
+
         /// <summary>(a) 失敗で閉じた個体の元の例外。</summary>
         internal Exception? FailureOf(KernelInstance m)
         {
@@ -63,6 +79,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return own;
             }
 
+            // 失敗で閉じた子は、閉じた効果を配る時にはまだ終わっていない（終わりは、その後の歩でしか書かれない）。
             foreach (KernelInstance child in m.Children)
             {
                 if (child.Closed == KernelCloseReason.Failed && QuarantineBehind(child) is { } below)

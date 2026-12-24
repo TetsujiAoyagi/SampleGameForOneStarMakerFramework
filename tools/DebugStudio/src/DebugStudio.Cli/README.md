@@ -22,6 +22,37 @@ Read the full session across its rolling files to check detail sequences, full s
 
 See the [StreamingStats contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) for coverage, demand wait, stale arrivals and cancellation counts.
 
+### Asset retention after a Scene unload
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name AssetRetention --name SceneUnload --name ScenePhase
+```
+
+Read all rolling files for that Play session. Group `AssetRetention` samples by `traceId`. A usable snapshot has one Summary at the sample frame with `refCountMismatches=0`. To infer zero for an absent Scene or Bind owner, first confirm that the group has a detail row count, then match that count to the number of rows and unique stage/target pairs. The sum of `ownerRefs` must match the group's Summary total. A filtered extract, a missing Summary, and an owner limit omission leave individual counts unknown.
+
+Use Verbose and confirm the capture has one Director before matching `ScenePhase/AfterUnloading` by session, Scene identity, and `instanceSequence`. Read all complete snapshots after its end frame through the capture end. Attribute a count to the old instance only when separate evidence confirms that the snapshot precedes reentry. For a direct unload, `SceneUnload/Completed` also records the request's return. The next `PreLoading` row records the end of that phase. Its frame and an estimate based on UTC minus elapsed time cannot establish when reentry started.
+
+Report a positive count for the Scene identity at its sample frame if the next `PreLoading` row is missing at the capture end, if independent evidence cannot place the snapshot before reentry, or if any other lifetime boundary is uncertain. For a controlled verification run, use its operation record to establish the interval in which the run issued no reentry.
+
+A zero applies at its sample frame. Report a later positive count when it appears. Gaps in `snapshotSequence`, `observationRestarted`, or missing rows leave coverage gaps. Registry entries, owner acquisitions, cache entries, and Directory counts measure separate ledgers. Read `directoryState` and the optional counters together. See [the Asset retention contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#asset-の保持数).
+
+### Frame intervals around a Scene load
+
+Read `FrameIntervalSummary` by session to get the saved 120-slot windows. Each row includes the first and last frame, bucket counts, missing and valid counts, and the maximum if at least one interval was measured. Gaps between saved windows may be visible in the frame ranges.
+
+To diagnose a load, start with Profiler telemetry enabled, level Verbose, and `telemetry:profiler:captureScene` set to the exact, case-sensitive Scene identity. The Scene needs its own successful `SceneLoad/Completed` span with both Unity frames. Children created solely inside a parent's request may have no span of their own. The startup log names the waiting target or gives the reason capture is disabled.
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name FrameIntervalCapture --stage Start
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --frame-capture TRACE_ID
+```
+
+Pass the start row's `traceId` and every rolling file for the session. The diagnostic query accepts one session. It validates strict NDJSON input, including the final line, and rejects additional name, target and stage filters. Exact duplicates share a producer identity and count once. The report includes the existing reader's count of duplicate input rows for the selected session.
+
+The JSON `status` is `complete` when both `acquisitionMissingSlots` and `savedMissingSlots` are zero, `incomplete` when either count is positive, or `unknown` when a boundary is absent. An inconsistent capture returns `invalid` with exit code 2. Malformed input or conflicting producer identities produce an input error without a report. The saved `samples` are sorted by their payload frame. The report cannot identify the cause of a missing slot.
+
+The separate `comparison` reports which saved samples precede, overlap or follow the load. It requires the start row's exact trigger sequence to resolve to the matching Scene span. A missing or inconsistent trigger leaves the comparison unknown. Start and end frames may be equal for a load completed in one frame. The overlap includes the start through one frame after the end, and both the before and after groups need a sample for comparison. A valid comparison identifies any side with zero samples, including when a long load starts before the capture range. See the [frame interval contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#フレーム間隔の度数とロード診断).
+
 ## Live commands
 
 ```sh

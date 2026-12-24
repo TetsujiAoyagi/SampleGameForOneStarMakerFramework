@@ -56,6 +56,10 @@ namespace OneStarMaker.Foundation.Core
 
         /// <summary>距離 Streaming の政策観測。</summary>
         StreamingStats = 11,
+
+        FrameIntervalSummary = 12,
+        FrameIntervalCapture = 13,
+        AssetRetention = 14,
     }
 
     /// <summary>

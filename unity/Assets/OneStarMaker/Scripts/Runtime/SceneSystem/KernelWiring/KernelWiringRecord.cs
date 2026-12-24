@@ -17,6 +17,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         private static StreamWriter? s_writer;
         private static bool s_opened;
 
+        /// <summary>記録するか。呼び手は、引数の文字列を作る前にこれを見る。</summary>
+        internal static bool IsOn => Open() != null;
+
         /// <summary>段を 1 つ始めた。</summary>
         internal static void Stage(long director, string instance, string stage) => Write("STAGE", director, instance, stage);
 

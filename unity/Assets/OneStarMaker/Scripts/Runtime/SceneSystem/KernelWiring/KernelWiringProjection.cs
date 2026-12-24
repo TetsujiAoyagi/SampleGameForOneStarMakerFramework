@@ -23,18 +23,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal readonly bool Legacy;
             internal readonly CancellationToken Token;
             internal readonly BuildOptions Options;
-            /// <summary>この番号以後の個体は、この Add が作った（呼び出しの中で同期に作られる）。</summary>
-            internal readonly int FirstId;
             internal SceneRequest? Request;
             internal bool PreLoadReported;
+            /// <summary>この Add の要求が、対象の個体を作った（合流でない）。</summary>
+            internal bool IsCreator;
 
-            internal KernelAdd(string identity, bool legacy, CancellationToken token, BuildOptions options, int firstId)
+            internal KernelAdd(string identity, bool legacy, CancellationToken token, BuildOptions options)
             {
                 Identity = identity;
                 Legacy = legacy;
                 Token = token;
                 Options = options;
-                FirstId = firstId;
             }
         }
 
@@ -59,6 +58,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal bool LeftThroughLogic;
             /// <summary>旧い Unload が、必須の鎖の上の親を待つ Remove を出した。</summary>
             internal bool LegacyUnloadDeferred;
+            /// <summary>子孫に、新しい入口の要求が一度でも在った（終わった子は中核の一覧から消えるので、受理の時に上へ書く）。</summary>
+            internal bool HasNewRequestBelow;
+
+            // ── 控えを外す条件（Retire）。どれも配線が自分で数える ──
+            /// <summary>終わりの効果を受けた。</summary>
+            internal bool EndApplied;
+            /// <summary>始めて、まだ戻っていない段（撤去が待たない OnStabled・切り離した ViewIn を含む）。</summary>
+            internal int OpenStages;
+            /// <summary>まだ決着していない Remove。</summary>
+            internal int OpenRemovals;
+            /// <summary>終わった後に戻った失敗を中核へ渡し、LateFailureRecorded を待っている。</summary>
+            internal bool LateFailurePending;
             /// <summary>どの要求も報告しない失敗。個体の終わりを公開した後にログする。</summary>
             internal Exception? FailureToLogAtEnd;
 
@@ -73,7 +84,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private sealed partial class KernelWiring
         {
-            private readonly List<KernelNode> _nodes = new List<KernelNode>();
+            private readonly Dictionary<KernelInstance, KernelNode> _nodes = new Dictionary<KernelInstance, KernelNode>();
             private readonly Dictionary<KernelRequest, SceneRequest> _requests = new Dictionary<KernelRequest, SceneRequest>();
             private readonly Dictionary<KernelRemoval, SceneRemoval> _removals = new Dictionary<KernelRemoval, SceneRemoval>();
             private readonly KernelWiringFaults _faults = new KernelWiringFaults();
@@ -82,35 +93,72 @@ namespace OneStarMaker.Runtime.SceneSystem
             private KernelAdd? _currentAdd;
             private SceneRemoval? _currentRemoval;
 
+            /// <summary>最後に受理した要求が対象の個体を作った時の、その要求（IsCreator が、受理の直後に 1 回だけ読む）。</summary>
+            private SceneRequest? _lastCreator;
+
+            /// <summary>作った KernelNode の数。中核の個体の番号と同じ順に作っている事の検査に使う。</summary>
+            private int _createdNodes;
+
+            /// <summary>
+            /// 中核の個体に付く物。無ければ、親から順に作る（InstanceCreated の効果と、再入の Add の戻りの早い方で呼ばれる）。
+            /// Add の呼び出しの間に新しく作る個体は、その Add が作った物である: 他の個体は、作られた時の効果でもう持っている。
+            /// </summary>
             private KernelNode NodeOf(KernelInstance facts)
             {
-                EnsureNodes();
-                return _nodes[facts.Id];
+                if (_nodes.TryGetValue(facts, out KernelNode? known))
+                {
+                    return known;
+                }
+
+                KernelNode? parent = facts.Parent == null ? null : NodeOf(facts.Parent);
+                string identity = Kernel.Definitions.NameOf(facts.Name);
+                if (facts.Id != _createdNodes)
+                {
+                    // 控えを外した個体を引いたか、効果より先に別の個体を作った。
+                    AdapterError("NODE_ORDER", identity + " id=" + facts.Id + " created=" + _createdNodes);
+                }
+
+                _createdNodes++;
+                var instance = new SceneInstance(_director, identity, ++_director._sequence)
+                {
+                    KernelFacts = facts,
+                    Build = new UniTaskCompletionSource(),
+                };
+                instance.BindParent(parent?.Instance);
+                var node = new KernelNode(facts, instance, _director._sceneResourceMap.GetSceneResource(identity)!, _currentAdd);
+                _nodes.Add(facts, node);
+                return node;
             }
 
-            /// <summary>中核の個体の参照を、中核の番号の順に作る（効果と API の戻りの早い方で呼ばれる）。</summary>
-            private void EnsureNodes()
+            /// <summary>
+            /// 終わった個体の控えを外す。中核は、終わり → 要求の決着 → 撤去の決着の順に知らせるので、その全部と、始めた段の戻りの後に外す。
+            /// 解放の失敗の例外は、終わりの効果で SceneInstance へ移してある。
+            /// </summary>
+            private void RetireIfDone(KernelNode node)
             {
-                while (_nodes.Count < Kernel.Instances.Count)
+                if (node.EndApplied && node.Requests.Count == 0 && node.OpenRemovals == 0 && node.OpenStages == 0 && !node.LateFailurePending)
                 {
-                    KernelInstance facts = Kernel.Instances[_nodes.Count];
-                    string identity = Kernel.Definitions.NameOf(facts.Name);
-                    var instance = new SceneInstance(_director, identity, ++_director._sequence)
-                    {
-                        KernelFacts = facts,
-                        Build = new UniTaskCompletionSource(),
-                    };
-                    instance.BindParent(facts.Parent == null ? null : _nodes[facts.Parent.Id].Instance);
-                    KernelAdd? add = _currentAdd != null && facts.Id >= _currentAdd.FirstId ? _currentAdd : null;
-                    _nodes.Add(new KernelNode(facts, instance, _director._sceneResourceMap.GetSceneResource(identity)!, add));
+                    _nodes.Remove(node.Facts);
+                    _faults.Forget(node.Facts);
                 }
             }
+
+            /// <summary>観測の test 用: 個体・要求・Remove を持つ入れ物の数（入れ物の一覧は HANDOFF §6）。</summary>
+            internal string DescribeReferences()
+                => "kernel_instances=" + Kernel.Instances.Count + " kernel_completions=" + Kernel.PendingCompletionCount
+                   + " nodes=" + _nodes.Count + " requests=" + _requests.Count + " removals=" + _removals.Count
+                   + " faults=" + _faults.EntryCount + " quarantined_names=" + _faults.QuarantinedNameCount
+                   + " director_quarantined=" + _director._quarantined.Count + " current_scenes=" + _director._currentScenes.Count
+                   + " director_live=" + _director._live.Count + " director_latest=" + _director._latest.Count
+                   + " director_requests=" + _director._requests.Count;
+
+            internal int LiveInstanceCount => HasKernel ? Kernel.Instances.Count : 0;
 
             // ── 効果 ─────────────────────────────────────────────────
 
             private void Apply(in KernelEffect e)
             {
-                KernelNode node = NodeOf(Kernel.Instances[e.InstanceId]);
+                KernelNode node = NodeOf(e.Instance);
                 switch (e.Kind)
                 {
                     case KernelEffectKind.ScopeCreated:
@@ -127,7 +175,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         ApplyReady(node);
                         break;
                     case KernelEffectKind.InstanceClosed:
-                        ApplyClosed(node, e.CloseReason);
+                        ApplyClosed(node, e.CloseReason, e.ClosureRoot);
                         break;
                     case KernelEffectKind.NameQuarantined:
                         ApplyQuarantined(node);
@@ -167,6 +215,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                             LogCleanupFailure(node.Instance, "a stage that returned after the close", late);
                         }
 
+                        node.LateFailurePending = false;
                         break;
                     case KernelEffectKind.CleanupFailureRecorded:
                         if (_faults.Find(node.Facts, e.Stage) is { } cleanup && !_director._closed)
@@ -176,6 +225,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                         break;
                 }
+
+                RetireIfDone(node);
             }
 
             private static string CleanupName(KernelStage stage) => stage switch
@@ -271,7 +322,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 instance.PublishReady();
             }
 
-            private void ApplyClosed(KernelNode node, KernelCloseReason reason)
+            private void ApplyClosed(KernelNode node, KernelCloseReason reason, KernelInstance? closureRoot)
             {
                 SceneInstance instance = node.Instance;
                 KernelInstance facts = node.Facts;
@@ -289,7 +340,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 else
                 {
                     instance.DecideReason(ReasonOf(reason));
-                    if (reason == KernelCloseReason.ParentClosed && facts.ClosureRoot is { Closed: KernelCloseReason.Failed } root
+                    if (reason == KernelCloseReason.ParentClosed && closureRoot is { Closed: KernelCloseReason.Failed } root
                         && _faults.FailureOf(root) is { } cause && !(cause is OperationCanceledException))
                     {
                         // 旧い AddScene は、祖先の失敗で Ready に達しなかった時も元の例外を投げる。
@@ -317,24 +368,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     Debug.LogError($"[SceneDirector] Incremental load failed: {node.Instance.Identity}: {failure}");
                 }
-                else if (HasNewRequestBelow(node.Facts))
+                else if (node.HasNewRequestBelow)
                 {
                     // 今と同じく、回収が終わった後に 1 回ログする。
                     node.FailureToLogAtEnd = failure;
                 }
-            }
-
-            private bool HasNewRequestBelow(KernelInstance facts)
-            {
-                foreach (KernelInstance child in facts.Children)
-                {
-                    if (NodeOf(child).Instance.HasNewRequest || HasNewRequestBelow(child))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
             }
 
             private void ApplyQuarantined(KernelNode node)
@@ -379,6 +417,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 instance.Build!.TrySetResult();
+                node.EndApplied = true;
             }
 
             // ── 要求と Remove ─────────────────────────────────────────
@@ -405,11 +444,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (!add.Legacy)
                 {
                     node.Instance.HasNewRequest = true;
+                    for (KernelInstance? a = facts.Instance.Parent; a != null; a = a.Parent)
+                    {
+                        // 終わった親は控えを外している事が在る（子より先に終わるのは閉鎖の時だけ）。
+                        if (_nodes.TryGetValue(a, out KernelNode? above))
+                        {
+                            above.HasNewRequestBelow = true;
+                        }
+                    }
                 }
 
                 if (ReferenceEquals(node.Add, add))
                 {
                     node.Creator = request;
+                    add.IsCreator = true;
                 }
 
                 if (facts.IsSettled || !add.Token.CanBeCanceled)
@@ -466,6 +514,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (_currentRemoval != null && !_removals.ContainsKey(facts))
                 {
                     _removals.Add(facts, _currentRemoval);
+                    NodeOf(facts.Instance).OpenRemovals++;
                     _currentRemoval = null;
                 }
             }
@@ -479,25 +528,35 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 _removals.Remove(facts);
+                node.OpenRemovals--;
                 if (_director._closed || facts.Outcome.End == KernelEndReason.Disposed)
                 {
                     removal.CompleteClosed();
                     return;
                 }
 
+                CompleteRemoval(node.Instance, facts.Outcome.SubtreeReleaseFailed, removal);
+            }
+
+            /// <summary>Remove の結果を SceneInstance の控えから作る（決着の効果と、控えを外した後の Remove が共に使う）。</summary>
+            private void CompleteRemoval(SceneInstance instance, bool subtreeReleaseFailed, SceneRemoval removal)
+            {
                 // 見限りでは終わりが未定のまま決着する。閉じた理由だけを渡す。
-                SceneEnd end = node.Instance.End
-                    ?? new SceneEnd(ReasonOf(node.Facts.Closed), node.Instance.HasReachedReady, node.Instance.Failure);
-                if (!facts.Outcome.SubtreeReleaseFailed)
+                SceneEnd end = instance.End
+                    ?? new SceneEnd(ReasonOf(instance.KernelFacts!.Closed), instance.HasReachedReady, instance.Failure);
+                if (!subtreeReleaseFailed)
                 {
                     removal.Complete(end);
                     return;
                 }
 
-                List<ISceneInstance> failed = _director.CollectSubtreeFailures(node.Instance);
-                Exception? first = failed.Count == 0 ? null : _faults.ReleaseFailureOf(((SceneInstance)failed[0]).KernelFacts!);
-                removal.Fail(new SceneReleaseFailedException(end, failed, first));
+                List<ISceneInstance> failed = _director.CollectSubtreeFailures(instance);
+                removal.Fail(new SceneReleaseFailedException(end, failed, failed.Count == 0 ? null : ReleaseFailureOf((SceneInstance)failed[0])));
             }
+
+            /// <summary>解放の失敗の例外。終わった個体は SceneInstance が、終わる前の個体は段の例外の控えが持つ。</summary>
+            private Exception? ReleaseFailureOf(SceneInstance instance)
+                => instance.ReleaseFailure ?? _faults.ReleaseFailureOf(instance.KernelFacts!);
 
             private static SceneEndReason ReasonOf(KernelCloseReason reason) => reason switch
             {

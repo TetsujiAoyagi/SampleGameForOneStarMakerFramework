@@ -230,7 +230,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     ReadyFamily(), Remove("P#0"), Abandon("X#0"), Written,
                     Expect("仲間の Y と閉鎖の根の P に、伝播で印が付いた", r => Marked(r, "X#0") && Marked(r, "Y#0") && Marked(r, "P#0")),
                     Abandon("X#0"), NoOp, Abandon("Y#0"), NoOp, Abandon("P#0"), NoOp,
-                    Expect("知らない個体でも同じ", r => !r.Kernel.Abandon(-1) && !r.Kernel.Abandon(99)),
                     DisposeKernel, Abandon("X#0"), NoOp),
 
                 Case("late_release_fails", one, "",

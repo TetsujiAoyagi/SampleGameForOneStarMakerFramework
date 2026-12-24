@@ -988,7 +988,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     {
                         writesSpan = true;
                         span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
-                        memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                        memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
                     }
 
                     pair.ParentReclaim = false;
@@ -1009,7 +1009,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 if (writesSpan && !(_closed && !success))
                 {
-                    FinishRemoveSpan(span, memBefore, pair.Lifetime, success);
+                    FinishRemoveTelemetry(span, memBefore, pair.Lifetime, success);
                 }
 
                 done.TrySetResult();
@@ -1369,11 +1369,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             => instance.RemoveTelemetryLevel ??= requestedLevel;
 
         /// <summary>撤去を始めなかった Remove の結果を、旧い Unload と同じ stage の語彙で記録する（elapsed は呼び出しの中なので 0）。</summary>
-        private static void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
+        private void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
         {
-            var now = DateTime.UtcNow.Ticks;
-            SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, instance.Identity, outcome.ToString(),
-                0, now, now, true, level, instance.Sequence);
+            if (!AppTelemetry.IsEnabled)
+                return;
+
+            SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneUnload, instance.Identity,
+                TelemetryBuilders.UnloadRequest(outcome, 0, null), true, level, instance.Sequence);
         }
 
         private async UniTaskVoid RemoveForRemovalAsync(ScenePair pair)
@@ -1381,7 +1383,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _kernelWiring?.OldPath(nameof(RemoveForRemovalAsync));
             // 旧い Unload と同じ SceneUnload の span（stage は Completed / Failed、payload に個体の連番）。
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
             var success = false;
             try
             {
@@ -1406,7 +1408,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                FinishRemoveSpan(span, memBefore, pair.Lifetime, success);
+                // span が無い時も必ず 1 回呼ぶ。撤去の終端の通過を示す最後の処理なので、この後に何も置かない。
+                FinishRemoveTelemetry(span, memBefore, pair.Lifetime, success);
             }
         }
 
@@ -1415,15 +1418,14 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             try
             {
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memAfter,
-                    targetIdentity: instance.Identity,
-                    stage: (success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
-                AppTelemetry.FinishSpan(span, metadata, success, instance.RemoveTelemetryLevel ?? TelemetryLevel.Summary, tags,
-                    payload.WithInstanceSequence(instance.Sequence));
+                if (!SceneTelemetry.CanBuildSpan(TelemetryBuilders, span, success))
+                    return;
+
+                var memAfter = CaptureTelemetryMemory();
+                var built = TelemetryBuilders.UnloadSpan(memBefore, memAfter, instance.Identity,
+                    success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed, instance.Sequence, notify: false);
+                TelemetryBuilders.FinishSpan(span, built.Metadata, success, instance.RemoveTelemetryLevel ?? TelemetryLevel.Summary,
+                    built.Tags, built.Payload);
             }
             catch (Exception ex)
             {
@@ -1432,13 +1434,28 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        // ─── Internal: 観測の差し替え口（寿命はこの Director と同じ。既定は実処理） ───
+
+        internal delegate void RemoveSpanFinisher(
+            TelemetrySpan? span, RuntimeTelemetryMemorySnapshot memBefore, SceneInstance instance, bool success);
+
+        /// <summary>span の前後の memory の取得。</summary>
+        internal Func<RuntimeTelemetryMemorySnapshot> CaptureTelemetryMemory { get; set; }
+            = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot;
+
+        /// <summary>この Director が作る全部の Scene の観測が使う組立と span の終端。</summary>
+        internal SceneTelemetry.Builders TelemetryBuilders { get; } = new();
+
+        /// <summary>Remove の撤去の flow の観測の終端。既定は <see cref="FinishRemoveSpan"/>（constructor で入れる）。</summary>
+        internal RemoveSpanFinisher FinishRemoveTelemetry { get; set; }
+
         // ─── Internal: テストが読む口 ───
 
         /// <summary>テスト用: 需要を数えている要求の数（未決着と、需要を保つ成功した要求）。</summary>
         internal int TrackedRequestCount => KernelInternalRead(nameof(TrackedRequestCount)) ? _requests.Count : 0;
 
         /// <summary>テスト用: 終わっていない全部の世代の数（名前の最新でなくなった未登録の世代を含む）。</summary>
-        internal int LiveGenerationCount => KernelInternalRead(nameof(LiveGenerationCount)) ? _live.Count : 0;
+        internal int LiveGenerationCount => _kernelWiring != null ? _kernelWiring.LiveInstanceCount : _live.Count;
 
         /// <summary>テスト用: その名前の今の組が属する群の member の数（組が無ければ 0）。</summary>
         internal int GroupMemberCount(string identity)

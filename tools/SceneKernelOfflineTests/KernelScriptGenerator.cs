@@ -242,8 +242,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     // 台本の最後の歩に写る入力（削った Complete が続けば、その開始の歩）の直前の、中核の状態。
                     int anchor = b.Path.Length - 1;
                     while (anchor > 0 && b.Path[anchor].Kind == EvKind.Complete && b.Path[anchor].Stage == KernelStage.ScopeRelease) anchor--;
-                    (SceneKernel k, _) = KernelExplorer.Replay(c.Spec, b.Path, anchor, false);
-                    target += "|state=" + StateHash(k);
+                    (SceneKernel k, FakeKernelPort p) = KernelExplorer.Replay(c.Spec, b.Path, anchor, false);
+                    target += "|state=" + StateHash(k, p.EndedCores());
                     target += "|on=" + ObjectOf(defs, b.Path[anchor]);
                     if (anchor < b.Path.Length - 1)
                     {
@@ -279,10 +279,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         /// <summary>中核の写し（KernelSnapshot）の FNV-1a の 64 bit（16 桁の 16 進）。</summary>
-        internal static string StateHash(SceneKernel kernel)
+        internal static string StateHash(SceneKernel kernel, IEnumerable<KernelInstance> ended)
         {
             ulong h = 14695981039346656037UL;
-            foreach (char ch in KernelSnapshot.Take(kernel).Text)
+            foreach (char ch in KernelSnapshot.Take(kernel, ended).Text)
             {
                 h ^= ch;
                 h *= 1099511628211UL;
@@ -353,7 +353,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     continue;
                 }
 
-                string state = StateHash(driver.Kernel);
+                string state = StateHash(driver.Kernel, driver.EndedInstances);
                 if ("state=" + state != parts[3])
                 {
                     errors.Add(script.Id + ": 最後の歩の直前の中核の状態が、探索の経路と違う（" + state + " / " + parts[3] + "）");

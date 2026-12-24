@@ -8,6 +8,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// <summary>
     /// 中核の状態の決定的な写し。個体は（名前, その名前の中の世代）で指し、作った順に依らない。
     /// 反例の記録の表示と、個体を見る順を変えた 2 つの中核の比較に使う。探索の重複の判定には使わない。
+    /// 中核は終わった個体を持たないので、終わった個体は呼び手（port・adapter）から受け取る。
     /// </summary>
     internal sealed class KernelSnapshot
     {
@@ -18,11 +19,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Text = text;
         }
 
-        internal static KernelSnapshot Take(SceneKernel kernel)
+        internal static KernelSnapshot Take(SceneKernel kernel, IEnumerable<KernelInstance> ended)
         {
             KernelDefinitions defs = kernel.Definitions;
             var rows = new List<string>();
-            foreach (KernelInstance m in kernel.Instances)
+            var all = new List<KernelInstance>(kernel.Instances);
+            all.AddRange(ended);
+            foreach (KernelInstance m in all)
             {
                 var b = new StringBuilder();
                 b.Append(Label(defs, m)).Append(" parent=").Append(Label(defs, m.Parent))
@@ -40,6 +43,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     .Append(" gate=").Append(m.PhysicalGatePassed ? 1 : 0)
                     .Append(" deferred=").Append(m.RemoveDeferred ? 1 : 0)
                     .Append(" RF=").Append(m.ReleaseFailed ? 1 : 0)
+                    .Append(m.ViewInDetached ? " viewInDetached" : "")
                     .Append(m.Abandoned ? " abandoned" : "") // 印の無い写しは、記録済みの生成台本の hash と同じに保つ
                     .Append(" requests=").Append(m.PendingRequests.Count)
                     .Append(" holds=").Append(m.HoldsReadyRequest ? 1 : 0)

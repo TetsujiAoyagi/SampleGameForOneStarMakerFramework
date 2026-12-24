@@ -48,6 +48,42 @@ fields:
   - { id: 38, name: FirstPolicyEvaluation, type: bool, optional: true }
   - { id: 39, name: Priority, type: i32, optional: true }
   - { id: 40, name: Outcome, type: string, optional: true }
+  - { id: 41, name: FirstFrame, type: i64, optional: true }
+  - { id: 42, name: LastFrame, type: i64, optional: true }
+  - { id: 43, name: ExpectedSlots, type: i32, optional: true }
+  - { id: 44, name: ValidSlots, type: i32, optional: true }
+  - { id: 45, name: MissingSlots, type: i32, optional: true }
+  - { id: 46, name: IntervalMicroseconds, type: i64, optional: true }
+  - { id: 47, name: MaxIntervalMicroseconds, type: i64, optional: true }
+  - { id: 48, name: FramesUnder25000, type: i32, optional: true }
+  - { id: 49, name: FramesUnder41667, type: i32, optional: true }
+  - { id: 50, name: FramesUnder58333, type: i32, optional: true }
+  - { id: 51, name: FramesAtLeast58333, type: i32, optional: true }
+  - { id: 52, name: TriggerProducerSequence, type: i64, optional: true }
+  - { id: 53, name: SnapshotSequence, type: i64, optional: true }
+  - { id: 54, name: ObservationRestarted, type: bool, optional: true }
+  - { id: 55, name: RegistryEntries, type: i32, optional: true }
+  - { id: 56, name: RefCountMismatches, type: i32, optional: true }
+  - { id: 57, name: AppOwnerRefs, type: i32, optional: true }
+  - { id: 58, name: ManualOwnerRefs, type: i32, optional: true }
+  - { id: 59, name: SceneOwnerRefs, type: i32, optional: true }
+  - { id: 60, name: BindOwnerRefs, type: i32, optional: true }
+  - { id: 61, name: SceneOwnerRows, type: i32, optional: true }
+  - { id: 62, name: BindOwnerRows, type: i32, optional: true }
+  - { id: 63, name: SceneOwnerOmissionReason, type: string, optional: true }
+  - { id: 64, name: BindOwnerOmissionReason, type: string, optional: true }
+  - { id: 65, name: OwnerRefs, type: i32, optional: true }
+  - { id: 66, name: CacheState, type: string, optional: true }
+  - { id: 67, name: CacheEntries, type: i32, optional: true }
+  - { id: 68, name: DirectoryState, type: string, optional: true }
+  - { id: 69, name: DirectorySessionState, type: string, optional: true }
+  - { id: 70, name: AttachedSessions, type: i32, optional: true }
+  - { id: 71, name: RegisteredSessions, type: i32, optional: true }
+  - { id: 72, name: LiveTokens, type: i32, optional: true }
+  - { id: 73, name: UnreleasedLayers, type: i32, optional: true }
+  - { id: 74, name: PendingOperations, type: i32, optional: true }
+  - { id: 75, name: FailedCleanups, type: i32, optional: true }
+  - { id: 76, name: ReservationReturnConfirmed, type: bool, optional: true }
 encodings:
   messagepack:
     key_field: id

@@ -80,8 +80,35 @@ namespace OneStarMaker.Debug
                 utcTicks: utcTicks);
         }
 
+        internal static TelemetryRecord CreateIntervalSummary(in FrameIntervalFields fields, long utcTicks)
+        {
+            var payload = TelemetryPayload.ForFrameInterval(null, null, fields);
+            return Create(TelemetryStartType.FrameIntervalSummary, null, TelemetryLevel.Summary,
+                default, payload, utcTicks);
+        }
+
+        internal static TelemetryRecord CreateIntervalCapture(string target, string? stage,
+            in FrameIntervalFields fields, long captureId, long utcTicks)
+        {
+            long spanId = AppTelemetry.GenerateId();
+            return new TelemetryRecord(
+                traceId: stage == "Start" ? spanId : captureId,
+                spanId: spanId,
+                parentSpanId: -1,
+                name: TelemetryStartType.FrameIntervalCapture,
+                startTimestampUtcTicks: utcTicks,
+                endTimestampUtcTicks: utcTicks,
+                elapsedMs: 0,
+                isSuccess: true,
+                tags: null,
+                level: TelemetryLevel.Verbose,
+                metadata: default,
+                kind: stage == null ? TelemetryKind.Sample : TelemetryKind.Event,
+                payload: TelemetryPayload.ForFrameInterval(target, stage, fields));
+        }
+
         /// <summary>
-        /// 3 種共通のエンベロープ。start と end を同じ ticks に揃え、elapsedMs は 0 で固定する。
+        /// 共通のエンベロープ。start と end を同じ ticks に揃え、elapsedMs は 0 で固定する。
         /// 親なしのセンチネルは -1 に統一する（0 と混在させない）。
         /// </summary>
         private static TelemetryRecord Create(

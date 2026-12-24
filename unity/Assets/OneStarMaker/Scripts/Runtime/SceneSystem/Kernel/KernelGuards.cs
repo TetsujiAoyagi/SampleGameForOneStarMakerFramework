@@ -40,7 +40,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     }
                     else if (m.AncestorJoin != KernelAncestorJoin.None)
                     {
-                        if (p.Depth < KernelStageTable.Physical || !OwnedChildrenCreated(p, definitions))
+                        if (p.Depth < KernelStageTable.Physical || !OwnedChildrenCreated(p))
                         {
                             return false;
                         }
@@ -50,7 +50,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         return false;
                     }
                 }
-                else if (p.Depth < KernelStageTable.Physical || !OwnedChildrenCreated(p, definitions))
+                else if (p.Depth < KernelStageTable.Physical || !OwnedChildrenCreated(p))
                 {
                     return false;
                 }
@@ -59,31 +59,19 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return slots.IsFirstInLine(m) && slots.IsFree(m.Name);
         }
 
-        /// <summary>定義の持ち物の子が全部作られている（終わった個体も、作られた物として数える）。</summary>
-        internal static bool OwnedChildrenCreated(KernelInstance m, KernelDefinitions definitions)
+        /// <summary>定義の持ち物の子が全部作られている（終わった子も、作られた物として数える）。</summary>
+        internal static bool OwnedChildrenCreated(KernelInstance m)
         {
-            foreach (int child in definitions.OwnedChildren(m.Name))
+            foreach (KernelOwnedChild child in m.OwnedChildren)
             {
-                if (!HasChildNamed(m, child))
+                KernelScanProbe.Look(1);
+                if (child == KernelOwnedChild.NotCreated)
                 {
                     return false;
                 }
             }
 
             return true;
-        }
-
-        internal static bool HasChildNamed(KernelInstance m, int name)
-        {
-            foreach (KernelInstance x in m.Children)
-            {
-                if (x.Name == name)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>
@@ -99,6 +87,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             // 同じ Add が作った祖先の要求の子（Δ7 の (i) を外した変種だけが書く事実）は、定義の持ち物の子と同じに待つ。
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.AncestorJoin == KernelAncestorJoin.CreatedWithAncestor && !x.IsClosed && !x.IsEnded
                     && !(x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions)))
                 {
@@ -114,9 +103,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (int child in definitions.OwnedChildren(m.Name))
             {
+                KernelScanProbe.Look(1);
+                if (m.OwnedChildren[definitions.OwnedIndexOf(child)] == KernelOwnedChild.HasEnded)
+                {
+                    continue; // 終わった子は、もう待たない
+                }
+
                 bool done = false;
                 foreach (KernelInstance x in m.Children)
                 {
+                    KernelScanProbe.Look(1);
                     if (x.Name != child)
                     {
                         continue;
@@ -144,9 +140,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (int child in definitions.RequiredChildren(m.Name))
             {
+                KernelScanProbe.Look(1);
                 bool ready = false;
                 foreach (KernelInstance x in m.Children)
                 {
+                    KernelScanProbe.Look(1);
                     if (x.Name == child && x.Ready && !x.IsClosed)
                     {
                         ready = true;
@@ -185,55 +183,22 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 最初の 1 回だけ、同じ閉鎖の仲間（根を除く）が全部退場した事を見る。仲間は閉鎖の根が同じ個体だけで、
         /// 根の部分木の全部ではない。先に自分で閉じていた枝は別の閉鎖の仲間なので、その退場を待たない。
         /// </summary>
-        internal static bool MayLeaveUpperStages(KernelInstance m, List<KernelInstance> instances)
+        /// <param name="matesRetired">同じ閉鎖の仲間（根を除く）が全部「静か」か（数えるのは KernelMateScan）。</param>
+        internal static bool MayLeaveUpperStages(KernelInstance m, bool matesRetired)
         {
             if (IsClosureRoot(m))
             {
                 return AllChildrenEnded(m);
             }
 
-            if (m.PhysicalGatePassed)
-            {
-                return true;
-            }
-
-            KernelInstance? root = m.ClosureRoot;
-            if (root == null)
-            {
-                return true;
-            }
-
-            foreach (KernelInstance x in instances)
-            {
-                if (x.ClosureRoot == root && x != root && !IsQuiet(x))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return m.PhysicalGatePassed || matesRetired;
         }
 
         /// <summary>
         /// 後始末（OnAfterUnLoaded 以降）: 根でない個体は、同じ閉鎖の仲間（根を除く）の実体が全部外れた。
         /// </summary>
-        internal static bool MatesReleased(KernelInstance m, List<KernelInstance> instances)
-        {
-            if (IsClosureRoot(m))
-            {
-                return true;
-            }
-
-            foreach (KernelInstance x in instances)
-            {
-                if (x.ClosureRoot == m.ClosureRoot && x != m.ClosureRoot && !IsReleased(x))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        /// <param name="matesReleased">同じ閉鎖の仲間（根を除く）が全部「実体が外れた」か（数えるのは KernelMateScan）。</param>
+        internal static bool MatesReleased(KernelInstance m, bool matesReleased) => IsClosureRoot(m) || matesReleased;
 
         /// <summary>
         /// 見限りが y に及ぶか: 閉じていて終わっていない y が、終わっていない見限られた個体を、子に持つか、（枠を持つ根でない
@@ -249,6 +214,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in y.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.Abandoned)
                 {
                     return true;
@@ -262,6 +228,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in instances)
             {
+                KernelScanProbe.Look(1);
                 if (x.Abandoned && x != y && x.ClosureRoot == y.ClosureRoot && x != y.ClosureRoot)
                 {
                     return true;
@@ -275,6 +242,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (!x.IsEnded)
                 {
                     return false;
@@ -284,11 +252,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return true;
         }
 
-        /// <summary>子孫が全部「静か」: 論理の段を出たか入っておらず、利用者の論理の hook が走っていない。</summary>
+        /// <summary>
+        /// 子孫が全部「静か」: 論理の段を出たか入っておらず、利用者の論理の hook が走っていない。切り離した ViewIn だけは
+        /// 走っていてよい（OnStabled と同じ。撤去は戻りを待たない）。
+        /// </summary>
         internal static bool SubtreeQuiet(KernelInstance m)
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (!IsQuiet(x) || !SubtreeQuiet(x))
                 {
                     return false;
@@ -367,6 +339,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             KernelInstance g = m;
             while (g.Parent != null && definitions.KindOf(g.Name) == KernelChildKind.Required)
             {
+                KernelScanProbe.Look(1);
                 g = g.Parent;
             }
 
@@ -385,6 +358,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in root.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.DrainDeferred && !x.IsClosed && !x.IsEnded && !IsActiveLikeDirector(x))
                 {
                     return true;
@@ -404,6 +378,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (KernelInstance? a = m.Parent; a != null; a = a.Parent)
             {
+                KernelScanProbe.Look(1);
                 if (a.RemoveDeferred && !a.IsClosed && !a.IsEnded)
                 {
                     return true;

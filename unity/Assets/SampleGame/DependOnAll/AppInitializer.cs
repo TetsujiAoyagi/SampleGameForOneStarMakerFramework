@@ -1,5 +1,6 @@
 #nullable enable
 
+using Microsoft.Extensions.Logging;
 using OneStarMaker.Debug;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
@@ -388,8 +389,11 @@ namespace SampleGame.DependOnAll
             }
 
             // 既定は有効。config で明示的に false にしたときだけ常駐させない。
-            if (Config?.GetBool("telemetry:profiler:enabled", true) != true)
+            var config = Config;
+            var logger = LoggerFactory?.CreateLogger<ProfilerTelemetryEmitter>();
+            if (config == null || !config.GetBool("telemetry:profiler:enabled", true))
             {
+                logger?.LogInformation("Frame interval capture disabled: Profiler telemetry is disabled.");
                 return;
             }
 
@@ -404,7 +408,7 @@ namespace SampleGame.DependOnAll
                 // Emitter に new を書かせず、サンプラと collector の寿命は所有者側で決める。
                 var uiCostCollector = new ProfilerUiCostCollector();
                 _profilerUiCostCollector = uiCostCollector;
-                var emitter = new ProfilerTelemetryEmitter(new FrameTimeSampler(), uiCostCollector);
+                var emitter = new ProfilerTelemetryEmitter(new FrameTimeSampler(), uiCostCollector, config, logger);
                 _profilerTelemetryEmitter = emitter;
 
                 if (!coordinator.RegisterElement(

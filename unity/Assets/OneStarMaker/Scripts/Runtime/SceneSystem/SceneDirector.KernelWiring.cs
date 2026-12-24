@@ -21,6 +21,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>観測の test 用: 配線した中核（切替なしなら null）。</summary>
         internal SceneKernel? WiredKernel => _kernelWiring?.Kernel;
 
+        /// <summary>観測の test 用: 候補の入れ物の数（切替なしなら "today"）。</summary>
+        internal string DescribeKernelReferences() => _kernelWiring?.DescribeReferences() ?? "today live=" + _live.Count;
+
         private void ReleaseThroughKernel(KernelWiring wiring)
         {
             _closed = true;
@@ -87,12 +90,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return missing;
                 }
 
-                EnsureNodes();
-                var add = new KernelAdd(identity, legacy, ct, options, Kernel.Instances.Count);
+                var add = new KernelAdd(identity, legacy, ct, options);
                 _currentAdd = add;
                 KernelAddResult result = boundParent == null
                     ? Kernel.Add(name)
-                    : Kernel.AddChild(boundParent.KernelFacts!.Id, name);
+                    : Kernel.AddChild(boundParent.KernelFacts!, name);
                 if (!result.Accepted)
                 {
                     _currentAdd = null;
@@ -106,6 +108,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     AcceptRequest(result.Request!);
                 }
 
+                _lastCreator = add.IsCreator ? add.Request : null;
                 return add.Request!;
             }
 
@@ -142,8 +145,15 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return removal;
                 }
 
+                if (!_nodes.ContainsKey(instance.KernelFacts!))
+                {
+                    // 終わって控えを外した個体。結果は SceneInstance が持つ。
+                    CompleteRemoval(instance, instance.KernelFacts!.SubtreeReleaseFailed, removal);
+                    return removal;
+                }
+
                 _currentRemoval = removal;
-                KernelRemoval facts = Kernel.Remove(instance.KernelFacts!.Id)!;
+                KernelRemoval facts = Kernel.Remove(instance.KernelFacts!);
                 if (ReferenceEquals(_currentRemoval, removal))
                 {
                     AcceptRemoval(facts); // 再入の Remove: 効果はまだ来ない。
@@ -153,7 +163,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             /// <summary>観測の test 用（O13）: 中核の見限りをそのまま呼ぶ。公開の面は無い。</summary>
-            internal bool Abandon(SceneInstance instance) => Kernel.Abandon(instance.KernelFacts!.Id);
+            internal bool Abandon(SceneInstance instance) => Kernel.Abandon(instance.KernelFacts!);
 
             /// <summary>その名前の、まだ終わっていない一番新しい個体。</summary>
             internal SceneInstance? FindLatest(string identity)
@@ -188,11 +198,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (boundParent != null)
                 {
                     KernelInstance parent = boundParent.KernelFacts!;
-                    for (KernelInstance? a = parent; a != null; a = a.Parent)
+                    for (SceneInstance? a = boundParent; a != null; a = a.ParentCore)
                     {
-                        if (a.ReleaseFailed || a.Ended == KernelEndReason.ReleaseFailed)
+                        if (a.KernelFacts!.ReleaseFailed || a.KernelFacts.Ended == KernelEndReason.ReleaseFailed)
                         {
-                            saved = _faults.ReleaseFailureOf(a);
+                            saved = ReleaseFailureOf(a);
                             return SceneRejectReason.ReleaseFailed;
                         }
                     }
@@ -225,27 +235,18 @@ namespace OneStarMaker.Runtime.SceneSystem
                     && !(instance.LegacyCompletion is { } completion && completion.Task.Status == UniTaskStatus.Pending);
             }
 
-            /// <summary>この要求が、対象の個体を作ったか。</summary>
-            internal bool IsCreator(SceneRequest request)
-                => request.KernelFacts != null && ReferenceEquals(NodeOf(request.KernelFacts.Instance).Creator, request);
-
-            /// <summary>旧い Unload の相手: 今その名前の枠を持ち、scope の在る個体。</summary>
-            internal bool TryGetHolder(string identity, out ScenePair pair)
-            {
-                int name = Kernel.Definitions.IndexOf(identity);
-                KernelInstance? holder = name < 0 ? null : Kernel.Slots.HolderOf(name);
-                pair = holder == null ? null! : NodeOf(holder).Pair!;
-                return pair != null;
-            }
+            /// <summary>この要求が、対象の個体を作ったか（受理の直後にだけ問う）。</summary>
+            internal bool IsCreator(SceneRequest request) => ReferenceEquals(_lastCreator, request);
 
             /// <summary>
             /// 旧い Unload のうち、撤去の終わりを待たずに戻る形。既に外れる途中なら何もしない。ロード中と、必須の鎖の上の親を待つ間は、
             /// Remove を中核へ渡して戻る（いつ閉じるかは中核が決める）。
             /// </summary>
-            internal bool TryReturnFromUnload(ScenePair pair, out SceneUnloadOutcome outcome)
+            internal bool TryReturnFromUnload(SceneInstance instance, out SceneUnloadOutcome outcome)
             {
-                KernelInstance facts = pair.Lifetime.KernelFacts!;
+                KernelInstance facts = instance.KernelFacts!;
                 SceneState state = facts.EmittedState;
+                bool loading = state == SceneState.None || IsLoading(state); // None = 受理したが、まだ SceneBase が無い
                 outcome = SceneUnloadOutcome.AlreadyDeferred;
                 if (facts.IsEnded)
                 {
@@ -261,27 +262,27 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
 
                     // 閉じただけで片付けの前（Stable）か取消の片付けの途中なら、その終わりに合流して待つ。
-                    return !facts.IsClosed || IsLoading(state);
+                    return !facts.IsClosed || loading;
                 }
 
-                if (!IsLoading(state) && !KernelGuards.RemoveMustWait(facts, Kernel.Definitions))
+                if (!loading && !KernelGuards.RemoveMustWait(facts, Kernel.Definitions))
                 {
                     return false;
                 }
 
                 bool deferred = KernelGuards.RemoveMustWait(facts, Kernel.Definitions);
                 NodeOf(facts).LegacyUnloadDeferred = deferred;
-                Remove(pair.Lifetime, CancellationToken.None);
+                Remove(instance, CancellationToken.None);
                 outcome = deferred ? SceneUnloadOutcome.Deferred : SceneUnloadOutcome.CancelRequested;
                 return true;
             }
 
             /// <summary>旧い Unload の本体。部分木の解放の失敗は、呼び手が元の例外で投げる。</summary>
-            internal async UniTask RemoveForUnload(ScenePair pair)
+            internal async UniTask RemoveForUnload(SceneInstance instance)
             {
                 try
                 {
-                    await Remove(pair.Lifetime, CancellationToken.None);
+                    await Remove(instance, CancellationToken.None);
                 }
                 catch (SceneReleaseFailedException)
                 {

@@ -37,7 +37,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             if (kernel != null)
             {
                 KernelInstance parent = kernel.Instances.Last(x => kernel.Definitions.NameOf(x.Name) == "P");
-                Observe("abandoned", kernel.Abandon(parent.Id));
+                Observe("abandoned", kernel.Abandon(parent));
                 await Frames(10);
                 ObserveTransition("after_abandon", transition, display);
             }
@@ -133,18 +133,43 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 _log.Clear();
                 foreach (UnityEngine.GameObject root in _roots) UnityEngine.Object.DestroyImmediate(root);
                 _roots.Clear();
+                if (done == edge - 1 || done == trips - 1) Observe("references_" + (done + 1), Director.DescribeKernelReferences());
             }
 
             Observe("round_trips", done);
-            Observe("instances_kept", Director.WiredKernel?.Instances.Count ?? Director.LiveGenerationCount);
+            Observe("instances_kept", Director.LiveGenerationCount);
             Observe("first_64_ms", first.Elapsed.TotalMilliseconds.ToString("F2"));
             Observe("last_64_ms", last.Elapsed.TotalMilliseconds.ToString("F2"));
+        });
+
+        /// <summary>撤去が待たない 2 つの戻り（OnStabled、入場の ViewIn）を握ったまま外し、戻した後に控えの数が元へ戻るか。</summary>
+        [UnityTest]
+        public IEnumerator O15b_LateReturnsReleaseReferences([Values("Stabled", "ViewIn")] string stage, [Values] bool fails)
+            => Branch("O15b-" + stage + (fails ? "-fails" : ""), new string[0], async () =>
+        {
+            Build("P", "D:P:dem");
+            await Ready("P");
+            Observe("before", Director.DescribeKernelReferences());
+            Hold(stage + ":D");
+            if (fails) _on[stage + ":D"] = async () =>
+            {
+                await _gates[stage + ":D"].Task;
+                throw new InvalidOperationException("late " + stage);
+            };
+            Settled add = Watch(Scenes.Add("D"));
+            await Arrive("D の " + stage, () => Seen(stage + "+:D#1"));
+            Settled removal = Watch(Scenes.Remove(Scenes.Find("D")!));
+            await Until(() => removal.Done);
+            Observe("held", "add=" + add + " removal=" + removal + " " + Director.DescribeKernelReferences());
+            Open(stage + ":D");
+            await Frames(3);
+            Observe("returned", "add=" + add + " removal=" + removal + " " + Director.DescribeKernelReferences());
         });
 
         [UnityTest]
         public IEnumerator O16_ManyChildrenRemovedWithParent() => Branch("O16", new string[0], async () =>
         {
-            const int children = 1200;
+            const int children = 255; // 親と合わせて、規模の上限の 256 個体
             Build(new[] { "P" }.Concat(Enumerable.Range(0, children).Select(i => "C" + i + ":P:dem")).ToArray());
             Director.RootObjectsFactory = null;
             ISceneInstance p = await Ready("P");
