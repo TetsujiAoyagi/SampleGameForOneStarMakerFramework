@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、実装・offline 検証完了）
+- status: `B`（revision 1、外部レビュー差し戻しの修正・offline 検証完了）
 - branch: codex/unity-fake-null（base は develop）
 - implementation base commit: b5633d9a829b15ed7bd2b06fc02905df68cc620e
-- implementation head commit: 4d069dbadb49f118eb6d7426cbfcc2bfda9ad2aa
+- implementation head commit: 99ed1556903ce880735633b5b470428b5bf80f5c
 - A3 凍結記録: 2026-12-24、owner が第 2 巡の阻害指摘なしを条件に revision 1 の凍結と B 着手を承認。対象 1c5b10a6257ccbb8491eeba9094a725a8cc7158a とレビュー対象の一致を確認し凍結。
 - risk: high（全 assembly のコンパイラに DLL を載せる。依存と配布を検証する）
 - owner: 統合担当、凍結とマージは owner
 - created: 2026-12-24
 - expires: 2027-02-28 または harvest
 - harvest to: tools/UnityNullAnalyzer/README.md と tools/contract-audit.ps1 の検査範囲
-- Phase A snapshot（B が回収、C・監査向け）と修正後の Phase B result snapshot（B→発見 C）はローカル固定済み（未昇格）。B 担当の読戻しは一致。取得案内は `unity-fake-null` のローカル引継ぎに保全し、受領担当の照合は未完了。evidence bundle（判定→監査・D）と C' blind bundle（配布担当→独立担当）は未生成。
-- 引継ぎ票: 次は発見 C と独立レビュー。固定した implementation base / head と §0〜6、B の offline 原記録を照合する。独立レビュー担当には同じ固定差分と offline 原記録を所見から分離して渡す。AC4 の DryRun と Unity 実行はレビュー収束後に判定 C が取る。動作確認は対象なし。
+- Phase A と初回 Phase B snapshot は受領側が期待 hash と Git を照合済み。修正後の B snapshot と旧 head のレビュー・DryRun 証拠はローカル固定済み（未昇格）。取得案内は専用 task のローカル引継ぎに保全。判定 C 用の証拠と最終監査用 blind bundle は未生成。
+- 引継ぎ票: 次は修正差分の発見 C・独立・外部実装レビュー。凍結版と修正後の固定差分・offline 原記録を照合する。独立担当には他の所見を渡さない。AC4 はレビュー収束後に修正 SHA の登録済み checkout で DryRun を取得し、別の新規 checkout で本番を実行する。動作確認は対象なし。
 
 ## 1. 目的と対象外
 
@@ -144,15 +144,17 @@ A0・A1 は OpenAI Codex（GPT-6）。C' は未関与の新規担当を予約、
 - Git LFS pointer の OID とサイズは実体と一致した。`contract-audit` はエラー・警告 0、`docs-audit` はエラー 0・既存警告 6。原記録は B result snapshot に保存した。
 - Unity Editor コンパイル、driver DryRun、VFX、実機 3 case は判定 C。動作確認は対象なし。
 
+- 差し戻しの修正は別 session の OpenAI Codex（GPT-6）。AC1・S1 の外部指摘を受け、直接の null パターンと `System.Object.ReferenceEquals` の診断が括弧を付けても出るようにした。旧 DLL では 4 陽性例すべてで未診断を再現。修正後は Operators 25、NonTargets 17、LocalSuppression 1、ScopeAndIsolation 21 の計 64 件が失敗 0。括弧付きの独自メソッドは診断なし。配布 DLL を固定 SDK で再生成し、LFS OID と再ビルドの一致を確認。凍結条件と依存・配布方法は revision 1 のまま。
+
 ## 7. Phase C
 
-- 発見: 未実施
-- 判定: 未実施
+- 発見 C（OpenAI Codex GPT-6）: 初回実装 head `4d069dbadb49f118eb6d7426cbfcc2bfda9ad2aa` の構造・契約確認で阻害指摘 0 件。外部実装レビューが同 SHA で AC1・S1 の検出漏れ 2 件を指摘し、4 例で再現したため B 適応へ戻した。修正差分の確認待ち。[外部レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/346#issuecomment-8033564016)
+- 判定 C（B と別 session の OpenAI Codex GPT-6）: 旧 head の登録済み checkout で DryRun 3 case・patch 復元・clean・exit 0 を確認し証拠を保全。修正 SHA の DryRun と graphics-enabled 本番は未実施。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: 初回 head で別 session の OpenAI Codex GPT-6 が凍結版、固定した完全差分、offline 原記録を取得・照合し、阻害指摘 0 件。発見 C・外部実装レビューの所見、PR、可変 HANDOFF を入力にせず、同系列のため共通の見落としの可能性あり。修正 SHA の独立レビューは未実施。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
