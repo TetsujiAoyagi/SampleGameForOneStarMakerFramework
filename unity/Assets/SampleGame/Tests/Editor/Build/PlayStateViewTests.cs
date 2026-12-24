@@ -23,10 +23,12 @@ namespace SampleGame.Tests.Editor.Build
             internal bool BadBase;
             internal bool ExplicitEmpty;
             internal ContentAcquireOutcome? Result;
+            internal ContentAcquireProgressView? Progress;
+            internal PlayHostRead? HostOverride;
             internal PlayerObservationLocation? Location;
             internal PlayEntryHost Registration = PlayHostAccess.RequireDefault();
 
-            public PlayHostRead Host() => PlayHostRead.Ready(Registration);
+            public PlayHostRead Host() => HostOverride ?? PlayHostRead.Ready(Registration);
             public string? StoredRoute() => Route;
             public string? StoredRunPurpose() => Purpose;
             public ContentOriginSettings.Resolved Origin(PlayEntryHost host) => BadOrigin
@@ -39,8 +41,8 @@ namespace SampleGame.Tests.Editor.Build
             public string RecordJson() => Json;
             public bool Playing() => IsPlaying;
             public string ActiveAdmissionId() => Admission;
-            public bool Acquiring() => false;
-            public ContentAcquireProgressView AcquireProgress() => new();
+            public bool Acquiring() => Progress != null;
+            public ContentAcquireProgressView AcquireProgress() => Progress ?? new();
             public ContentAcquireOutcome? IndependentAcquireResult() => Result;
             public PlayEntryVerifyReservation.SavedRefusal? VerifyRefusal() => null;
             public (PlayerObservationLocation.Entry? Entry, string Problem) Observation()
@@ -84,6 +86,26 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void HostRefusalAndWholeRevisionProgressDescribeTheCurrentState()
+        {
+            var host = PlayHostRead.NotReady("registering host");
+            var sources = new Sources { HostOverride = host, Progress = new ContentAcquireProgressView() };
+            var view = PlayStateReader.Read(sources);
+            Assert.That(view.Policy.Host.Note, Does.Contain(host.Refusal!.NextAction));
+            Assert.That(view.Operations.Unit.Kind, Is.EqualTo(PlayStateKind.Pending));
+
+            sources.Progress.originId = "local";
+            sources.Progress.deliveredBytes = 500;
+            view = PlayStateReader.Read(sources);
+            Assert.That(view.Operations.DeliveredBytes.Text, Is.EqualTo("500"));
+            Assert.That(view.Operations.Unit.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+            Assert.That(view.Operations.UnitPosition.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+            Assert.That(view.Operations.UnitCount.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+            Assert.That(view.Operations.UnitDeliveredBytes.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+            Assert.That(view.Operations.UnitTotalBytes.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+        }
+
+        [Test]
         public void PlannedAndWiredRevisionsAreSeparate()
         {
             var document = new PlayEntryRecord.Document
@@ -108,6 +130,8 @@ namespace SampleGame.Tests.Editor.Build
             document.policy.route = "Source";
             Assert.That(View().Record.WiredRevision.Kind, Is.EqualTo(PlayStateKind.Unconfirmed), "explicit directory Source");
             document.record.effectiveMode = "addressables";
+            document.record.revision = "";
+            Assert.That(View().Record.PlannedRevision.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
             Assert.That(View().Record.WiredRevision.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
             document.record.wired = new();
             Assert.That(View().Record.WiredRevision.Kind, Is.EqualTo(PlayStateKind.NotApplicable));
@@ -200,6 +224,8 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void RecordMembershipFollowsActiveAdmission()
         {
+            CheckProductAdmission();
+
             var sources = new Sources { IsPlaying = true, Admission = "current" };
             var record = new PlayEntryRecord.Document { record = { observing = true, state = "StartupFailed", admissionId = "current" } };
             PlayStateValue Read()
@@ -226,6 +252,65 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Read().Text, Is.EqualTo("前回の Play"));
             record.record.enteredPlayTime = 0;
             Assert.That(Read().Text, Is.EqualTo("未入場"));
+        }
+
+        private static void CheckProductAdmission()
+        {
+            var oldRecord = PlayEntryRecord.LoadJson();
+            var oldAdmission = PlayEntryRecord.ActiveAdmissionId;
+            const string windowKey = "OSM.PlayEntry.WindowOpened";
+            var opened = SessionState.GetBool(windowKey, false);
+            var transaction = new PlayEntryTransaction(new PlayEntryPorts());
+            var sources = new Sources();
+
+            void Notify(PlayModeStateChange state) => PlayEntryInterceptor.OnPlayModeStateChanged(state, transaction);
+            PlayStateValue Read()
+            {
+                sources.Json = PlayEntryRecord.LoadJson();
+                sources.Admission = PlayEntryRecord.ActiveAdmissionId;
+                return PlayStateReader.Read(sources).Record.Membership;
+            }
+
+            try
+            {
+                SessionState.SetBool(windowKey, true);
+                PlayEntryRecord.BeginPlanned(new PlayEntryFacts { Route = PlayEntryRoute.Source },
+                    new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.SourceRoute, "fixture", "addressables"));
+                PlayEntryRecord.ObserveLog("fixture error before entered notification", LogType.Error, 0);
+                Assert.That(Read().Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
+                transaction.ResumeAwaitingPlay();
+                sources.IsPlaying = true;
+                Notify(PlayModeStateChange.EnteredPlayMode);
+                var admitted = PlayEntryRecord.Load()!.record;
+                Assert.That(admitted.state, Is.EqualTo(nameof(PlayEntryState.StartupFailed)));
+                Assert.That(admitted.admissionId, Is.Not.Empty.And.EqualTo(PlayEntryRecord.ActiveAdmissionId));
+                Assert.That(Read().Text, Is.EqualTo("現 Play"));
+
+                // Reload re-reads the same SessionState pair. It does not synthesize a new mode transition.
+                transaction = new PlayEntryTransaction(new PlayEntryPorts());
+                Assert.That(Read().Text, Is.EqualTo("現 Play"));
+                Notify(PlayModeStateChange.ExitingPlayMode);
+                Assert.That(PlayEntryRecord.ActiveAdmissionId, Is.Empty);
+                Notify(PlayModeStateChange.EnteredEditMode);
+                sources.IsPlaying = false;
+                Assert.That(Read().Text, Is.EqualTo("前回の Play"));
+                Assert.That(PlayEntryRecord.Load()!.record.observing, Is.False);
+
+                var closed = PlayEntryRecord.LoadJson();
+                sources.IsPlaying = true;
+                Notify(PlayModeStateChange.EnteredPlayMode);
+                Assert.That(Read().Text, Is.EqualTo("前回の Play"));
+                Assert.That(PlayEntryRecord.ActiveAdmissionId, Is.Empty);
+                Assert.That(PlayEntryRecord.LoadJson(), Is.EqualTo(closed));
+            }
+            finally
+            {
+                if (oldRecord.Length == 0) SessionState.EraseString(PlayEntryRecord.SessionKey);
+                else SessionState.SetString(PlayEntryRecord.SessionKey, oldRecord);
+                if (oldAdmission.Length == 0) PlayEntryRecord.ClearActiveAdmission();
+                else SessionState.SetString(PlayEntryRecord.ActiveAdmissionKey, oldAdmission);
+                SessionState.SetBool(windowKey, opened);
+            }
         }
 
         [Test]

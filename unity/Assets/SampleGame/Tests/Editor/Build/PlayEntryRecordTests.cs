@@ -80,6 +80,10 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Match().Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
             document.record.overlayCheck = "mismatch";
             Assert.That(Match().Text, Is.EqualTo("mismatch"));
+            document.policy.overlay.identity = "";
+            Assert.That(Match().Text, Is.EqualTo("mismatch"), "An unplanned overlay was registered.");
+            document.record.overlayCheck = "";
+            Assert.That(Match().Kind, Is.EqualTo(PlayStateKind.NotApplicable));
         }
 
         [Test]

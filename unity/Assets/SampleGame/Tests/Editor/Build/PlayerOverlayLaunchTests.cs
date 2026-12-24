@@ -224,7 +224,10 @@ namespace SampleGame.Tests.Editor.Build
         {
             var ports = Ports();
             ports.LocatePlayer = () => PlayablePlayerLocator.Choose(Array.Empty<PlayablePlayerCandidate>());
-            Assert.That(PlayerOverlayLaunch.Run(ports).Outcome, Is.EqualTo(PlayerOverlayOutcome.NoPlayablePlayer));
+            var noPlayer = PlayerOverlayLaunch.Run(ports);
+            Assert.That(noPlayer.Outcome, Is.EqualTo(PlayerOverlayOutcome.NoPlayablePlayer));
+            Assert.That(noPlayer.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.NoPlayablePlayer)));
+            Assert.That(noPlayer.Attempt.nextAction, Is.Not.Empty);
 
             // base が無く transport も無い: install の port が TransportMissing を返して BaseNotInstalled で止まる。
             ports = UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath));
@@ -405,6 +408,8 @@ namespace SampleGame.Tests.Editor.Build
             var result = PlayerOverlayLaunch.Run(ports);
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
             StringAssert.Contains("Content Delivery window or a Verify Play operation", result.Attempt.detail);
+            Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseInstallBusy)));
+            Assert.That(result.Attempt.nextAction, Is.Not.Empty);
             Assert.That(_calls, Does.Not.Contain("Install").And.Not.Contain("Start"));
             Assert.That(result.Process, Is.Null);
         }

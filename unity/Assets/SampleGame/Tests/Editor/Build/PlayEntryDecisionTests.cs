@@ -121,6 +121,8 @@ namespace SampleGame.Tests.Editor.Build
             facts.ReusableScenes = new[] { "Assets/Scenes/Title.unity" };
             var plan = PlayEntryDecision.Decide(facts);
             AssertRejected(plan, PlayEntryRule.DirectoryWithReusableScenes);
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ScenesWouldBeReused));
+            Assert.That(plan.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(plan.Recovery, Is.EqualTo(PlayEntryRecovery.EmptyScene));
             Assert.That(plan.Reason, Does.Contain("Assets/Scenes/Title.unity"));
         }
@@ -276,6 +278,8 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(facts);
             AssertRejected(plan, PlayEntryRule.ConflictingState);
             Assert.That(plan.Reason, Does.Contain(CompanionEnvironment));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.EnvironmentVariablesSet));
+            Assert.That(plan.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(Environment.GetEnvironmentVariable(CompanionEnvironment), Is.EqualTo("Full"));
         }
 
@@ -287,6 +291,8 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(facts);
             AssertRejected(plan, PlayEntryRule.ConflictingState);
             Assert.That(plan.Reason, Does.Contain("command line"));
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.CommandLineKeysSet));
+            Assert.That(plan.Refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -336,6 +342,16 @@ namespace SampleGame.Tests.Editor.Build
             var plan = PlayEntryDecision.Decide(Facts(PlayEntryRoute.Built));
             AssertRejected(plan, PlayEntryRule.NoVerifiedCandidate);
             Assert.That(plan.Recovery, Is.EqualTo(PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource));
+        }
+
+        [Test]
+        public void Row7_AcquisitionRunningHasItsOwnRefusal()
+        {
+            var facts = Facts(PlayEntryRoute.Built);
+            facts.CandidateAcquisitionRunning = true;
+            var plan = PlayEntryDecision.Decide(facts);
+            Assert.That(plan.Refusal?.Code, Is.EqualTo(PlayRefusalCode.AcquisitionRunning));
+            Assert.That(plan.Refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]

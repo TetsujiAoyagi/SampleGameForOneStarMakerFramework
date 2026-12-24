@@ -87,6 +87,9 @@ namespace SampleGame.Tests.Editor.Build
             }
         }
 
+        private Action<PlayEntryFacts?, PlayEntryPlan>? _saveAcquiring;
+        private Action<PlayEntryFacts?, PlayEntryPlan>? _saveBlocked;
+
         private static ContentAcquireStart Started(string id) => new(ContentAcquireStartKind.Started, 7, id, "", "");
         private static ContentAcquireStart Joined(string id, string trigger = ContentAcquireTriggers.Manual) =>
             new(ContentAcquireStartKind.Joined, 7, id, "", "", trigger);
@@ -101,6 +104,7 @@ namespace SampleGame.Tests.Editor.Build
             _enterTicks.Clear();
             _tick = 0;
             _planned = _blocked = _acquiring = null;
+            _saveAcquiring = _saveBlocked = null;
             _world = new World();
             PlayEntryTransaction? transaction = null;
             transaction = new PlayEntryTransaction(new PlayEntryPorts
@@ -111,7 +115,7 @@ namespace SampleGame.Tests.Editor.Build
                 ApplyForOnePlay = _ => { _calls.Add("Apply"); _applyTicks.Add(_tick); _world.Applied = true; },
                 EnterPlaymode = () => { _calls.Add("Enter"); _enterTicks.Add(_tick); transaction!.OnExitingEditMode(); },
                 PublishPlanned = (_, plan) => { _calls.Add("Planned:" + plan.Rule); _planned = plan; },
-                PublishBlocked = (_, plan) => { _calls.Add("Blocked:" + plan.Rule); _blocked = plan; },
+                PublishBlocked = (facts, plan) => { _calls.Add("Blocked:" + plan.Rule); _blocked = plan; _saveBlocked?.Invoke(facts, plan); },
                 PrepareSnapshot = () => { _calls.Add("Prepare"); _world.Prepared = true; },
                 ReleaseSnapshot = () => { _calls.Add("Release"); _world.Prepared = false; },
                 EnumerateUnsavedAssets = () => { _calls.Add("Enumerate"); return Array.Empty<string>(); },
@@ -132,7 +136,7 @@ namespace SampleGame.Tests.Editor.Build
                 RunningAcquisitionId = () => _world.Running,
                 FindAcquisitionOutcome = id => _world.Outcomes.TryGetValue(id, out var outcome) ? outcome : null,
                 SameAcquisitionInputs = id => _world.SameInputsPort?.Invoke(id) ?? _world.SameInputs,
-                PublishAcquiring = (_, plan) => { _calls.Add("Acquiring"); _acquiring = plan; },
+                PublishAcquiring = (facts, plan) => { _calls.Add("Acquiring"); _acquiring = plan; _saveAcquiring?.Invoke(facts, plan); },
             });
             _transaction = transaction;
         }
@@ -218,6 +222,53 @@ namespace SampleGame.Tests.Editor.Build
 
         private static IEnumerable<string> FailedStates() =>
             Enum.GetNames(typeof(ContentAcquisitionState)).Where(x => x != "Acquired" && x != "AlreadyInstalled").Concat(new[] { "Rejected", "Failed" });
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PressIdentitySurvivesAcquisitionAndSettlement(bool reload)
+        {
+            var oldRecord = PlayEntryRecord.LoadJson();
+            var oldOutcomes = UnityEditor.SessionState.GetString(ContentAcquireOutcomes.SessionKey, "");
+            _saveAcquiring = PlayEntryRecord.BeginAcquiring;
+            _saveBlocked = (facts, plan) => PlayEntryRecord.MarkBlocked(facts, plan, plan.Refusal!);
+            try
+            {
+                _world.Starts.Enqueue(Started("op-a"));
+                Press();
+                var waiting = PlayEntryRecord.Load()!.record;
+                Assert.That(waiting.pressId, Is.Not.Empty);
+                Assert.That(waiting.pressedUtcTicks, Is.Positive);
+
+                _world.Finish("op-a", "NotFound", candidate: false);
+                if (reload)
+                {
+                    _transaction.OnBeforeAssemblyReload();
+                    ContentAcquireOutcomes.Session.Save(_world.Outcomes["op-a"]);
+                    PlayEntryInterceptor.CloseInterruptedWait();
+                }
+                else Tick();
+
+                var blocked = PlayEntryRecord.Load()!.record;
+                Assert.That(blocked.state, Is.EqualTo(nameof(PlayEntryState.Blocked)));
+                Assert.That(blocked.pressId, Is.EqualTo(waiting.pressId));
+                Assert.That(blocked.pressedUtcTicks, Is.EqualTo(waiting.pressedUtcTicks));
+                Assert.That(blocked.acquisition.operationId, Is.EqualTo("op-a"));
+
+                if (!reload)
+                {
+                    _world.Starts.Enqueue(Started("op-b"));
+                    Press();
+                    Assert.That(PlayEntryRecord.Load()!.record.pressId, Is.Not.EqualTo(waiting.pressId));
+                }
+            }
+            finally
+            {
+                if (oldRecord.Length == 0) UnityEditor.SessionState.EraseString(PlayEntryRecord.SessionKey);
+                else UnityEditor.SessionState.SetString(PlayEntryRecord.SessionKey, oldRecord);
+                if (oldOutcomes.Length == 0) UnityEditor.SessionState.EraseString(ContentAcquireOutcomes.SessionKey);
+                else UnityEditor.SessionState.SetString(ContentAcquireOutcomes.SessionKey, oldOutcomes);
+            }
+        }
 
         [Test]
         public void AcquisitionEndsWithoutSuccess_BlocksWithTheResultAndTheSameRecovery([ValueSource(nameof(FailedStates))] string state)

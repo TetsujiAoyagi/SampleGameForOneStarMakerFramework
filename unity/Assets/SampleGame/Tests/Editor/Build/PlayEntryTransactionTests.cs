@@ -409,8 +409,39 @@ namespace SampleGame.Tests.Editor.Build
             var transaction = SnapshotTransaction(world);
             transaction.OnExitingEditMode();
             Assert.That(_snapshotCalls, Is.EqualTo(new[] { "Cancel", "Release", "Blocked:SnapshotReentry" }));
+            Assert.That(_lastBlocked?.Refusal?.Code, Is.EqualTo(PlayRefusalCode.SnapshotReleased));
+            Assert.That(_lastBlocked?.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(_lastBlocked!.Action, Is.EqualTo(PlayEntryAction.Reject));
             Assert.That(transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+        }
+
+        [Test]
+        public void LedgerReplacedDuringSynchronousReentryIsRefused()
+        {
+            var host = PlayHostAccess.RequireDefault();
+            var facts = SourceFacts();
+            var generation = "accepted";
+            PlayEntrySelection Selection(string value) => PlayEntrySelection.Resolve(host, host.Default.Name,
+                PlayEntryRoute.Source, host.Default.Name, PlayEntryRoute.Source, PlayEntrySelection.FromSaved, value);
+            facts.Selection = Selection(generation);
+            PlayEntryTransaction? transaction = null;
+            PlayRefusal? refusal = null;
+            transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = _ => facts,
+                OnePlayLedgerGeneration = () => generation,
+                EnterPlaymode = () =>
+                {
+                    generation = "replaced";
+                    facts.Selection = Selection(generation);
+                    transaction!.OnExitingEditMode();
+                },
+                PublishBlocked = (_, plan) => refusal = plan.Refusal,
+            });
+            transaction.OnExitingEditMode();
+            transaction.OnTick();
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PlaySettingsReplaced));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]

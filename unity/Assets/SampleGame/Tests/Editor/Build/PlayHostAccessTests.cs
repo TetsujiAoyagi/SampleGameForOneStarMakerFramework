@@ -202,7 +202,7 @@ namespace SampleGame.Tests.Editor.Build
             PlayEntrySelection.Resolve(host, declaration, route, declaration, route, PlayEntrySelection.FromSaved, string.Empty);
 
         private (PlayEntryTransaction Transaction, List<string> Calls, List<PlayEntrySelection> Pins) PinnedTransaction(
-            Func<PlayEntrySelection, PlayEntryFacts> pinned, PlayEntryFacts press)
+            Func<PlayEntrySelection, PlayEntryFacts> pinned, PlayEntryFacts press, Action<PlayEntryPlan>? blocked = null)
         {
             var calls = new List<string>();
             var pins = new List<PlayEntrySelection>();
@@ -214,7 +214,7 @@ namespace SampleGame.Tests.Editor.Build
                 ApplyForOnePlay = _ => calls.Add("Apply"),
                 EnterPlaymode = () => calls.Add("Enter"),
                 PublishPlanned = (_, _) => calls.Add("Planned"),
-                PublishBlocked = (_, _) => calls.Add("Blocked"),
+                PublishBlocked = (_, plan) => { calls.Add("Blocked"); blocked?.Invoke(plan); },
                 StartAcquisition = () => { calls.Add("AcquireUnpinned"); throw new InvalidOperationException("unpinned"); },
                 StartAcquisitionFor = selection =>
                 {
@@ -254,11 +254,14 @@ namespace SampleGame.Tests.Editor.Build
                              PlayEntryRoute.Source, PlayEntrySelection.FromSaved, string.Empty)),
                      })
             {
+                PlayRefusal? refusal = null;
                 var (transaction, calls, pins) = PinnedTransaction(pin => SourceFacts(host, PlayHostFixture.Extra).With(changed(pin)),
-                    SourceFacts(host, PlayHostFixture.Extra));
+                    SourceFacts(host, PlayHostFixture.Extra), plan => refusal = plan.Refusal);
                 transaction.OnExitingEditMode();
                 transaction.OnTick();
                 Assert.That(pins[0].Declaration, Is.EqualTo(PlayHostFixture.Extra), label + ": 押下で固定した選択で読む");
+                Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.SelectionChanged), label);
+                Assert.That(refusal?.NextAction, Is.Not.Empty);
                 Assert.That(calls, Is.EqualTo(new[] { "Collect", "Cancel", "CollectPinned", "Blocked" }), label + ": A の Blocked、B の適用・起動 0");
             }
             // 変更なしなら固定した A のまま進む。
@@ -335,6 +338,8 @@ namespace SampleGame.Tests.Editor.Build
             };
             var refused = PlayerOverlayLaunch.Run(ports);
             Assert.That(refused.Outcome, Is.EqualTo(PlayerOverlayOutcome.EntryFailed));
+            Assert.That(refused.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerStillObserved)));
+            Assert.That(refused.Attempt.nextAction, Is.Not.Empty);
             Assert.That(calls, Is.EqualTo(new[] { "Stop" }), "Locate・install・起動・WriteAttempt の前に返す");
             Assert.That(File.Exists(b), Is.False);
 

@@ -527,6 +527,15 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - Unity 6000.6.9f1 の `recompile_status` は `completed`、`failed=false`、`errors=[]`、`compilationFailed=false`。対象 Editor が EditMode にあり、保存待ちの Scene・Assets が無いことを確認して終了した。
 - `contract-audit` はエラー 0、警告 0。`docs-audit` はエラー 0、既存警告 7。`tools/s5a-play-record.ps1` の PowerShell 構文と `git diff --check` はエラー 0。
 
+### 外部実装レビューの反映
+
+- 対象は実装 head `54ac1fe42eb0660c5abd86b6d3e52f4339e25dcd`。外部実装レビューの要修正 5 件と補足を、revision 3 の受け入れ条件の範囲で反映した。新しい保存値、asmdef 参照、公開 API は追加していない。 [外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/307#pullrequestreview-6490190335)
+- 表示は記録済みの overlay 照合結果を優先し、実効モードが Addressables の計画の版は対象外とした。host の拒否に次の操作を表示し、Play 中の Toolbar には各値の項目名を付けた。目的 build の取得で個別の単位がない進捗欄は対象外とし、窓の状態は Layout 時に最大 0.5 秒の間隔で読み直す。
+- AC8 は既存の判定・取得・予約・配布照合・観測の fixture に code と次の操作の照合を追加し、Editor 状態や Addressables builder の不足は製品と同じ判定に偽の事実を入れて確認する構成とした。取得自体は成功した場合も Play 可能な候補が無い時は、Console の既存完了行に `playReason` と `playNext` を出す。
+- AC6・AC13 は、入場・退場と reload 後の再接続を製品と同じ通知処理に通す。AC11 は取得待ちから再判定・reload 後の確定まで押下 ID と時刻が継続することを照合する。AC17 は窓の実行入口を通して、非 Ready・Play 中の拒否、書込みと ledger の境界、失敗 code と案内、Cancel を照合する。
+- 再確認時の `develop` は `a86baf9939a25b1cd687520935520d5cb72b3f24`。並行 PR #305 の実装と #341 の計画に今回の変更ファイルとの重複はなく、#305 は配線記録の `wired=` 書式にも変更を入れていない。
+- Unity 6000.6.9f1 の再コンパイルはエラー 0、`contract-audit` はエラー・警告 0、`docs-audit` はエラー 0・既存警告 7。Unity の EditMode テスト、R3、判定 C、全回帰は未実施。修正後の head を動作確認に渡す。
+
 ## 7. Phase C
 
 （未着手。）

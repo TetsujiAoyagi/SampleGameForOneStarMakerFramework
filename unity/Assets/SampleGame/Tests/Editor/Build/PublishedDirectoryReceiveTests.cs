@@ -78,7 +78,10 @@ namespace SampleGame.Tests.Editor.Build
         public void ResultFile_FailureFile_IsRejected()
         {
             var result = Roundtrip(new SampleGameContentBatch.FailureFile { exitCode = SampleGameContentBatch.ExitBuildFailed, reason = "x" });
-            Assert.That(VerifyPlayLauncher.ValidateResultFile(result)?.Reason, Does.Contain("exitCode=4"));
+            var refusal = VerifyPlayLauncher.ValidateResultFile(result);
+            Assert.That(refusal?.Reason, Does.Contain("exitCode=4"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedBatchFailed));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -86,29 +89,38 @@ namespace SampleGame.Tests.Editor.Build
         {
             var result = Roundtrip(Success());
             result.identity = "";
-            Assert.That(VerifyPlayLauncher.ValidateResultFile(result)?.Reason, Does.Contain("identity"));
+            var refusal = VerifyPlayLauncher.ValidateResultFile(result);
+            Assert.That(refusal?.Reason, Does.Contain("identity"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultIncomplete));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
         public void ResultFile_ShaMismatch_IsRejectedBeforeInstall()
         {
             var changed = (_digest[0] == '0' ? "1" : "0") + _digest.Substring(1);
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: changed)), _published, out _, out _)?.Reason,
-                Does.Contain("manifestSha256"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: changed)), _published, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("manifestSha256"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultMismatch));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
         public void ResultFile_IdentityMismatch_IsRejected()
         {
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(identity: "other")), _published, out _, out _)?.Reason,
-                Does.Contain("batch identity"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(identity: "other")), _published, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("batch identity"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultMismatch));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
         public void ResultFile_DeclarationMismatch_IsRejected()
         {
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(declaration: "spring-whitebox")), _published, out _, out _)?.Reason,
-                Does.Contain("declaration"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(declaration: "spring-whitebox")), _published, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("declaration"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultMismatch));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -116,8 +128,11 @@ namespace SampleGame.Tests.Editor.Build
         {
             var other = Path.Combine(_root, "planner-as-full");
             var digest = WritePublished(other, _revision, "spring-planner-whitebox", "Full", "Planner");
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, declaration: "spring-planner-whitebox",
-                publishPath: other)), other, out _, out _)?.Reason, Does.Contain("representation"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, declaration: "spring-planner-whitebox",
+                publishPath: other)), other, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("representation"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultMismatch));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -125,8 +140,47 @@ namespace SampleGame.Tests.Editor.Build
         {
             var other = Path.Combine(_root, "no-declaration");
             var digest = WritePublished(other, _revision, "", "", null);
-            Assert.That(VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, publishPath: other)), other, out _, out _)?.Reason,
-                Does.Contain("OneStarMaker/Content/Delivery"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(Roundtrip(Success(digest: digest, publishPath: other)), other, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("OneStarMaker/Content/Delivery"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedManifestDeclarationMissing));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
+        }
+
+        [Test]
+        public void MalformedResultIsRejectedBeforeChoosingTheDirectory()
+        {
+            var path = Path.Combine(_root, "last-result.json");
+            File.WriteAllText(path, "{ \"exitCode\":");
+            var stages = new VerifyPlayLauncher.ReceivedStages(path, () => throw new AssertionException("Before folder selection."),
+                false, PlayHostAccess.RequireDefault().FirstSceneOf, new ContentDeliveryWindow.Settings());
+            var refusal = stages.CheckBeforeStart();
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultUnreadable));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
+        }
+
+        [Test]
+        public void MissingFolderAndManifestFailuresKeepDistinctCodes()
+        {
+            var path = Path.Combine(_root, "last-result.json");
+            VerifyPlayLauncher.ReceivedStages Receive() => new(path, () => null, false,
+                PlayHostAccess.RequireDefault().FirstSceneOf, new ContentDeliveryWindow.Settings());
+            File.WriteAllText(path, JsonUtility.ToJson(Success(publishPath: Path.Combine(_root, "absent"))));
+            var noFolder = Receive().CheckBeforeStart();
+            Assert.That(noFolder?.Code, Is.EqualTo(PlayRefusalCode.PublishedDirectoryNotSelected));
+            Assert.That(noFolder?.NextAction, Is.Not.Empty);
+
+            var manifestPath = Path.Combine(_published, "transport.json");
+            File.Delete(manifestPath);
+            File.WriteAllText(path, JsonUtility.ToJson(Success()));
+            var noManifest = Receive().CheckBeforeStart();
+            Assert.That(noManifest?.Code, Is.EqualTo(PlayRefusalCode.PublishedManifestMissing));
+            Assert.That(noManifest?.NextAction, Is.Not.Empty);
+
+            File.WriteAllText(manifestPath, "{ \"revision\":");
+            File.WriteAllText(path, JsonUtility.ToJson(Success(digest: VerifyPlayLauncher.Sha256(manifestPath))));
+            var badManifest = Receive().CheckBeforeStart();
+            Assert.That(badManifest?.Code, Is.EqualTo(PlayRefusalCode.PublishedManifestUnreadable));
+            Assert.That(badManifest?.NextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -171,6 +225,9 @@ namespace SampleGame.Tests.Editor.Build
                 Environment.SetEnvironmentVariable(firstScene, null);
                 ContentDeliveryPlayBridge.ApplyForOnePlay(new[] { new KeyValuePair<string, string>(firstScene, "Title") });
                 ContentDeliveryPlayBridge.Apply(installed.RevisionRoot, installed.ManifestSha256, installed.Revision, "spring-full", "Full");
+                var refusal = PlayAsLauncher.OfferDeliveryReset(interactive: false);
+                Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.DeliveryLedgerActive));
+                Assert.That(refusal?.NextAction, Is.Not.Empty);
                 Assert.That(Environment.GetEnvironmentVariable(firstScene), Is.Null, "残った 1 回の Play で戻す値は先に戻す");
                 Assert.That(Environment.GetEnvironmentVariable("SAMPLEGAME_CONTENT__RUNTIMEMODE"), Is.EqualTo("directory"));
                 Assert.That(ContentDeliveryPlayBridge.HasManualLedger, Is.True);

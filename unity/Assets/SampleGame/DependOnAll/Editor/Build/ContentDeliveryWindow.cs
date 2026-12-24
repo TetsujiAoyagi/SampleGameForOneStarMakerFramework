@@ -57,12 +57,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                 TextSetting("Representation", ref _settings.representation, ref _settings.representationExplicit);
                 _settings.budget = EditorGUILayout.LongField("Disk budget", _settings.budget);
                 // install の操作は継続が main thread で走るので、本体の寿命を数え手に渡す（窓を閉じて取り消しても、本体が終わるまで数える）。
-                if (GUILayout.Button("Prepare")) _ = MainThreadInstallTracker.Track(Prepare);
+                if (GUILayout.Button("Prepare")) _ = MainThreadInstallTracker.Track(() => RunWindowOperation(Operation.Prepare, Prepare));
                 if (GUILayout.Button("Use For Next Play"))
-                {
-                    try { if (ReadyForOperation()) UsePrepared(); }
-                    catch (Exception ex) { Report(PlayRefusal.Create(PlayRefusalCode.DeliveryPrepareFailed, ex.Message)); }
-                }
+                    _ = RunWindowOperation(Operation.UsePrepared, () => { UsePrepared(); return Task.CompletedTask; });
                 if (GUILayout.Button("Reset")) ContentDeliveryPlayBridge.Reset();
                 if (_settings.sourceMode == 0)
                 {
@@ -71,13 +68,13 @@ namespace SampleGame.DependOnAll.Editor.Build
                     EditorGUILayout.LabelField("From published directory", EditorStyles.boldLabel);
                     EditorGUILayout.HelpBox("Select the batch result file (last-result.json). It must come by a different route than the published directory "
                         + "(CI output or the sender), because it provides the expected manifest SHA-256.", MessageType.None);
-                    if (GUILayout.Button("Select batch result and Verify Play")) _ = MainThreadInstallTracker.Track(ReceivePublished);
+                    if (GUILayout.Button("Select batch result and Verify Play")) _ = MainThreadInstallTracker.Track(() => RunWindowOperation(Operation.Receive, ReceivePublished));
                 }
                 // 手入力の Prepare は空の cache root を拒否するまま。既定へ解決するのは標準の経路だけ。
                 EditorGUILayout.LabelField("Cache root used by Verify Play / From published directory",
                     VerifyPlayLauncher.ResolveCacheRoot(_settings.cacheRoot), EditorStyles.wordWrappedMiniLabel);
             }
-            if (_cts != null && GUILayout.Button("Cancel download")) _cts.Cancel();
+            if (_cts != null && GUILayout.Button("Cancel download")) CancelDownload(_cts);
             _scroll = EditorGUILayout.BeginScrollView(_scroll, GUILayout.MinHeight(120));
             EditorGUILayout.SelectableLabel(_status, EditorStyles.wordWrappedLabel,
                 GUILayout.MinHeight(Math.Max(120, _status.Count(c => c == '\n') * 18)));
@@ -86,13 +83,6 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private async Task Prepare()
         {
-            const PlayRefusalCode failureCode = PlayRefusalCode.DeliveryPrepareFailed;
-            if (!ReadyForOperation()) return;
-            if (EditorApplication.isPlayingOrWillChangePlaymode)
-            {
-                Report(PlayRefusal.PrepareWhilePlaying());
-                return;
-            }
             _cts?.Cancel();
             var operation = new CancellationTokenSource();
             _cts = operation;
@@ -143,9 +133,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                         + PurposeLaunchSettings.EnvironmentName(LaunchKeys.InstalledRevisionPath, host) + "=" + result.RevisionRoot + " and "
                         + PurposeLaunchSettings.EnvironmentName(LaunchKeys.ManifestSha256, host) + "=" + result.ManifestSha256 + ".";
             }
-            catch (Exception ex)
+            catch (Exception) when (_cts != operation || this == null)
             {
-                if (_cts == operation && this != null) Report(PlayRefusal.Create(failureCode, ex.Message));
+                // A previous request must not update the window with its failure.
             }
             finally
             {
@@ -157,8 +147,6 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private async Task ReceivePublished()
         {
-            const PlayRefusalCode failureCode = PlayRefusalCode.DeliveryReceiveFailed;
-            if (!ReadyForOperation()) return;
             var resultFile = EditorUtility.OpenFilePanel("Batch result (last-result.json)", "", "json");
             if (string.IsNullOrEmpty(resultFile)) return;
             _cts?.Cancel();
@@ -179,9 +167,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                     else _status = outcome.ToString();
                 }
             }
-            catch (Exception ex)
+            catch (Exception) when (_cts != operation || this == null)
             {
-                if (_cts == operation && this != null) Report(PlayRefusal.Create(failureCode, ex.Message));
+                // A previous request must not update the window with its failure.
             }
             finally
             {
@@ -213,15 +201,33 @@ namespace SampleGame.DependOnAll.Editor.Build
                 + " next=" + PlayEntryRecord.ConsoleToken(refusal.NextAction, true));
         }
 
-        private bool ReadyForOperation()
+        internal enum Operation { Prepare, UsePrepared, Receive }
+
+        private Task RunWindowOperation(Operation operation, Func<Task> execute) =>
+            RunWindowOperation(operation, PlayHostAccess.Default.Read(), _settings, EditorApplication.isPlayingOrWillChangePlaymode, execute, Report);
+
+        internal static async Task RunWindowOperation(Operation operation, PlayHostRead host, Settings settings,
+            bool playingOrEntering, Func<Task> execute, Action<PlayRefusal> report)
         {
-            var read = PlayHostAccess.Default.Read();
-            if (read.IsReady) ContentDeliverySettings.ApplyDefaults(_settings, read.Host);
-            var refusal = ContentDeliverySettings.RefusalFor(read, _settings);
-            if (refusal == null) return true;
-            Report(refusal);
-            return false;
+            if (host.IsReady) ContentDeliverySettings.ApplyDefaults(settings, host.Host);
+            var refusal = ContentDeliverySettings.RefusalFor(host, settings);
+            if (refusal == null && operation == Operation.Prepare && playingOrEntering)
+                refusal = PlayRefusal.PrepareWhilePlaying();
+            if (refusal != null)
+            {
+                report(refusal);
+                return;
+            }
+
+            try { await execute(); }
+            catch (Exception ex)
+            {
+                report(PlayRefusal.FromException(ex) ?? PlayRefusal.Create(operation == Operation.Receive
+                    ? PlayRefusalCode.DeliveryReceiveFailed : PlayRefusalCode.DeliveryPrepareFailed, ex.Message));
+            }
         }
+
+        internal static void CancelDownload(CancellationTokenSource operation) => operation.Cancel();
 
         private static void TextSetting(string label, ref string value, ref bool isExplicit)
         {

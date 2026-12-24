@@ -2,6 +2,9 @@
 
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEditor;
 using NUnit.Framework;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEngine;
@@ -48,26 +51,93 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
-        public void NotReadyRefusesNewOperations()
+        public async Task NotReadyRefusesNewOperations()
         {
             var settings = new ContentDeliveryWindow.Settings { representation = "custom", representationExplicit = true };
-            foreach (var read in new[] { PlayHostRead.Unadopted(), PlayHostRead.NotReady("registering"), PlayHostRead.Invalid("bad registration") })
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            const string ledgerKey = "OSM.ContentDelivery.PlayBridge.v1";
+            var ledgerBefore = SessionState.GetString(ledgerKey, "");
+            async Task<PlayRefusal?> Run(ContentDeliveryWindow.Operation operation, PlayHostRead read, bool playing, Func<Task> execute)
             {
-                var refusal = ContentDeliverySettings.RefusalFor(read, settings);
-                Assert.That(refusal?.Code.ToString(), Is.EqualTo("Host" + read.State));
-                Assert.That(refusal?.NextAction, Is.Not.Empty);
-                Assert.That(settings.contentSet, Is.Empty);
+                PlayRefusal? refusal = null;
+                await ContentDeliveryWindow.RunWindowOperation(operation, read, settings, playing, execute, result => refusal = result);
+                return refusal;
             }
-            var host = PlayHostAccess.RequireDefault();
-            ContentDeliverySettings.ApplyDefaults(settings, host);
-            Assert.That(settings.contentSet, Is.EqualTo(host.DeliveryContentSet));
-            Assert.That(settings.representation, Is.EqualTo("custom"));
-            Assert.That(ContentDeliverySettings.RefusalFor(PlayHostRead.Ready(host), settings), Is.Null);
 
-            var source = File.ReadAllText(Path.Combine(Application.dataPath, "SampleGame", "DependOnAll", "Editor", "Build", "ContentDeliveryWindow.cs"));
-            Assert.That(source, Does.Contain("if (ReadyForOperation()) UsePrepared();"));
-            Assert.That(source.Split(new[] { "if (!ReadyForOperation()) return;" }, StringSplitOptions.None).Length, Is.EqualTo(3));
-            Assert.That(source, Does.Contain("if (_cts != null && GUILayout.Button(\"Cancel download\")) _cts.Cancel();"));
+            Task WriteSettings()
+            {
+                File.WriteAllText(path, "would be a side effect");
+                throw new AssertionException("A refused command reached its body.");
+            }
+
+            try
+            {
+                foreach (var read in new[] { PlayHostRead.Unadopted(), PlayHostRead.NotReady("registering"), PlayHostRead.Invalid("bad registration") })
+                foreach (ContentDeliveryWindow.Operation operation in Enum.GetValues(typeof(ContentDeliveryWindow.Operation)))
+                {
+                    var refusal = await Run(operation, read, false, WriteSettings);
+                    Assert.That(refusal?.Code, Is.EqualTo(read.Refusal!.Code));
+                    Assert.That(refusal?.NextAction, Is.EqualTo(read.Refusal.NextAction));
+                    Assert.That(settings.contentSet, Is.Empty);
+                    Assert.That(File.Exists(path), Is.False);
+                    Assert.That(SessionState.GetString(ledgerKey, ""), Is.EqualTo(ledgerBefore));
+                }
+
+                var host = PlayHostAccess.RequireDefault();
+                Task<VerifyPlayOutcome>? notReady = null;
+                PlayHostAccess? registering = null;
+                registering = new PlayHostAccess(() =>
+                {
+                    notReady = VerifyPlayLauncher.VerifyAsync(registering!, host.Default, false);
+                    return PlayHostRegistration.NotAdopted;
+                });
+                registering.Read();
+                foreach (var (verify, code) in new[]
+                {
+                    (await notReady!, PlayRefusalCode.HostNotReady),
+                    (await VerifyPlayLauncher.VerifyAsync(new PlayHostAccess(null), host.Default, false), PlayRefusalCode.HostInvalid),
+                    (await VerifyPlayLauncher.VerifyAsync(new PlayHostAccess(() => PlayHostRegistration.NotAdopted), host.Default, false),
+                        PlayRefusalCode.HostUnadopted),
+                })
+                {
+                    Assert.That(verify.Refusal?.Code, Is.EqualTo(code));
+                    Assert.That(verify.Refusal?.NextAction, Is.Not.Empty);
+                    Assert.That(SessionState.GetString(ledgerKey, ""), Is.EqualTo(ledgerBefore));
+                }
+
+                var ready = PlayHostRead.Ready(host);
+                var whilePlaying = await Run(ContentDeliveryWindow.Operation.Prepare, ready, true, WriteSettings);
+                Assert.That(whilePlaying?.Code, Is.EqualTo(PlayRefusalCode.PlayInProgress));
+                Assert.That(whilePlaying?.NextAction, Is.Not.Empty);
+                Assert.That(File.Exists(path), Is.False);
+                Assert.That(SessionState.GetString(ledgerKey, ""), Is.EqualTo(ledgerBefore));
+
+                foreach (var (operation, code) in new[]
+                {
+                    (ContentDeliveryWindow.Operation.Prepare, PlayRefusalCode.DeliveryPrepareFailed),
+                    (ContentDeliveryWindow.Operation.UsePrepared, PlayRefusalCode.DeliveryPrepareFailed),
+                    (ContentDeliveryWindow.Operation.Receive, PlayRefusalCode.DeliveryReceiveFailed),
+                })
+                {
+                    var attempts = 0;
+                    var failure = await Run(operation, ready, false, () =>
+                    {
+                        attempts++;
+                        Assert.That(settings.contentSet, Is.EqualTo(host.DeliveryContentSet));
+                        Assert.That(settings.representation, Is.EqualTo("custom"));
+                        throw new IOException("fixture I/O");
+                    });
+                    Assert.That(attempts, Is.EqualTo(1));
+                    Assert.That(failure?.Code, Is.EqualTo(code));
+                    Assert.That(failure?.Reason, Does.Contain("fixture I/O"));
+                    Assert.That(failure?.ForDisplay(), Does.Contain(failure!.NextAction));
+                }
+
+                using var cancellation = new CancellationTokenSource();
+                ContentDeliveryWindow.CancelDownload(cancellation);
+                Assert.That(cancellation.IsCancellationRequested, Is.True);
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
         }
     }
 }

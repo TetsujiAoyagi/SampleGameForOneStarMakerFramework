@@ -541,6 +541,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(last.state, Is.EqualTo("Acquired"), last.reason);
             Assert.That(last.playRevision, Is.Empty);
             Assert.That(last.warnings, Has.Some.Contains("Play will not use the acquired rev-1"));
+            Assert.That(last.playRefusalCode, Is.EqualTo(nameof(PlayRefusalCode.NoInstalledContent)));
+            Assert.That(last.playNextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -552,6 +554,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
             Assert.That((start.Operation, start.OperationId, start.WaitFor), Is.EqualTo((0, "", "")), "Editor が忙しい時は待つべき id が空");
             Assert.That(start.Reason, Is.EqualTo("Stop Play first."));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.CompilingOrImporting));
+            Assert.That(start.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "直近の結果を変えない");
             Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.Start(Ports(busy: "Stop Play first.")), Is.EqualTo(before + 1), "番号を使わない");
@@ -566,6 +570,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
             Assert.That((start.Operation, start.OperationId, start.WaitFor), Is.EqualTo((0, "", "")));
             Assert.That(start.Reason, Does.Contain("fixture settings failure"));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.AcquireSettingsUnknown));
+            Assert.That(start.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
         }
@@ -590,6 +596,8 @@ namespace SampleGame.Tests.Editor.Build
                 ContentAcquireTriggers.PlayEntry);
             Assert.That(deferred.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
             Assert.That(deferred.WaitFor, Is.EqualTo(started.OperationId), "合流の key が違う時は走っている操作の id を待つ");
+            Assert.That(deferred.Refusal?.Code, Is.EqualTo(PlayRefusalCode.OtherAcquisitionRunning));
+            Assert.That(deferred.Refusal?.NextAction, Is.Not.Empty);
             Assert.That((deferred.Operation, deferred.OperationId), Is.EqualTo((0, "")));
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
             Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(started.OperationId), "合流と先行の待ちは走っている操作を変えない");
@@ -657,6 +665,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
             Assert.That((outcome.state, outcome.interruption, outcome.reason),
                 Is.EqualTo(("Canceled", ContentAcquireInterruptions.CodeUnload, ContentAcquireLauncher.ReloadCanceledReason)));
+            Assert.That(outcome.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.CancelledByReload)));
+            Assert.That(outcome.nextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.LastResult!.operationId, Is.EqualTo(start.OperationId), "直近の結果も同じ物");
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.Not.EqualTo(lastJsonBefore));
             Assert.That(Lines("#" + start.Operation + " reload: waited "), Is.EqualTo(1), "reload の行に待った ms");
@@ -692,6 +702,8 @@ namespace SampleGame.Tests.Editor.Build
             var deferred = ContentAcquireLauncher.Start(Ports(load: () => { loads++; return Settings(); }), ContentAcquireTriggers.Request);
             Assert.That((deferred.Kind, deferred.WaitFor, deferred.Reason),
                 Is.EqualTo((ContentAcquireStartKind.Deferred, "", ContentAcquireLauncher.ReloadAdmissionClosedReason)), "受け付けは閉じたまま");
+            Assert.That(deferred.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ReloadInProgress));
+            Assert.That(deferred.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(loads, Is.Zero, "設定を読まない");
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
             var publicNumber = ContentAcquireLauncher.Start(Ports(load: () => { loads++; return Settings(); }));
@@ -992,12 +1004,16 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
             Assert.That((start.Operation, start.OperationId), Is.EqualTo((0, "")));
             Assert.That(start.Reason, Does.Contain(PinPath));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.PinUnreadable));
+            Assert.That(start.Refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "直近の結果を変えない");
 
             var operation = ContentAcquireLauncher.Start(ports);
             var last = ContentAcquireLauncher.LastResult!;
             Assert.That((last.operation, last.state), Is.EqualTo((operation, "Failed")));
             Assert.That(last.reason, Does.Contain(PinPath));
+            Assert.That(last.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PinUnreadable)));
+            Assert.That(last.nextAction, Is.Not.Empty);
             Assert.That(acquires, Is.Zero, "取得の口を 1 回も呼ばない");
             Assert.That(Directory.Exists(_cache), Is.False, "cache root を作らない");
             Assert.That(File.Exists(_record), Is.False, "記録を作らない");

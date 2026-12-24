@@ -157,14 +157,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>製品の口。検証の eval は <see cref="PlayEntryVerifyPorts.Verify"/> だけを build しない spy に替えて同じ予約を通す。</summary>
+        internal static PlayRefusal? CheckBusy(bool running, bool entryIdle) =>
+            running ? PlayRefusal.VerifyBusy() : entryIdle ? null : PlayRefusal.EntryBusy();
+
         internal static PlayEntryVerifyPorts ProductPorts() => new()
         {
             Schedule = action => EditorApplication.delayCall += () => action(),
             Host = () => PlayHostAccess.Default.ForNewOperation(),
             CurrentRunPurpose = PlayEntrySettings.RunPurposeOf,
             BusyReason = () => PlayAsLauncher.CheckEditorState()
-                               ?? (VerifyPlaySequence.Shared.IsRunning ? PlayRefusal.VerifyBusy() : null)
-                               ?? (PlayEntryInterceptor.IsEntryIdle ? null : PlayRefusal.EntryBusy()),
+                               ?? CheckBusy(VerifyPlaySequence.Shared.IsRunning, PlayEntryInterceptor.IsEntryIdle),
             Verify = declaration => VerifyPlayLauncher.VerifyAsync(declaration, interactive: true),
             Report = message =>
             {

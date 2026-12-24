@@ -26,45 +26,64 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static IReadOnlyList<PlayStateRow> LastDrawn { get; private set; } = Array.Empty<PlayStateRow>();
         internal static int Count => Drawers().Length;
 
-        static PlayStateGameView()
+        internal sealed class Inputs
         {
-            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-            // Script reload during Play does not deliver another EnteredPlayMode event.
-            EditorApplication.delayCall += Connect;
+            internal Func<bool> Playing { get; set; } = () => EditorApplication.isPlaying;
+            internal Func<bool> Batch { get; set; } = () => Application.isBatchMode;
+            internal Func<bool> TestRunner { get; set; } = () => PlayEntryDecision.IsTestRunnerScene(
+                Enumerable.Range(0, SceneManager.sceneCount).Select(i => SceneManager.GetSceneAt(i).name));
+            internal Func<PlayHostState> Host { get; set; } = () => PlayHostAccess.Default.Read().State;
+            internal Func<PlayStateView> Read { get; set; } = PlayStateReader.Read;
+            internal Func<double> Now { get; set; } = () => EditorApplication.timeSinceStartup;
+            internal Action<bool> UpdateSubscription { get; set; } = SetUpdateSubscription;
+            internal Action<EventType, IReadOnlyList<PlayStateRow>> Draw { get; set; } = DrawGui;
         }
 
-        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        private static readonly Inputs EditorInputs = new();
+
+        static PlayStateGameView()
+        {
+            EditorApplication.playModeStateChanged += change => OnPlayModeStateChanged(change, EditorInputs);
+            // Script reload during Play does not deliver another EnteredPlayMode event.
+            EditorApplication.delayCall += () => ConnectAfterReload(EditorInputs);
+        }
+
+        private static void SetUpdateSubscription(bool subscribe)
+        {
+            EditorApplication.update -= OnEditorUpdate;
+            if (subscribe) EditorApplication.update += OnEditorUpdate;
+        }
+
+        private static void OnEditorUpdate() => UpdateRows(EditorInputs);
+
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change, Inputs inputs)
         {
             if (change == PlayModeStateChange.EnteredPlayMode)
             {
                 _exiting = false;
-                Connect();
+                ConnectAfterReload(inputs);
             }
             else if (change is PlayModeStateChange.ExitingPlayMode or PlayModeStateChange.EnteredEditMode)
             {
                 _exiting = true;
-                Disconnect();
+                Disconnect(inputs);
             }
         }
 
         internal static bool ShouldCreate(bool playing, bool exiting, bool batch, bool testRunner, Func<PlayHostState> host) =>
             playing && !exiting && !batch && !testRunner && host() == PlayHostState.Ready;
 
-        private static void Connect()
+        internal static void ConnectAfterReload(Inputs inputs)
         {
             try
             {
-                var testRunner = PlayEntryDecision.IsTestRunnerScene(
-                    Enumerable.Range(0, SceneManager.sceneCount).Select(i => SceneManager.GetSceneAt(i).name));
-                if (!ShouldCreate(EditorApplication.isPlaying, _exiting, Application.isBatchMode, testRunner,
-                        () => PlayHostAccess.Default.Read().State)) return;
-                var view = PlayStateReader.Read();
+                if (!ShouldCreate(inputs.Playing(), _exiting, inputs.Batch(), inputs.TestRunner(), inputs.Host)) return;
+                var view = inputs.Read();
                 if (view.Record.Membership.Text == "現 Play" && view.Record.PlanRule.Text == nameof(PlayEntryRule.TestRunnerScene)) return;
-                Attach(Draw, persistent: true);
+                Attach(type => inputs.Draw(type, _rows), persistent: EditorApplication.isPlaying);
                 _rows = PlayStateRows.GameView(view);
-                _nextRead = EditorApplication.timeSinceStartup + 0.5;
-                EditorApplication.update -= UpdateRows;
-                EditorApplication.update += UpdateRows;
+                _nextRead = inputs.Now() + 0.5;
+                inputs.UpdateSubscription(true);
             }
             catch (Exception)
             {
@@ -126,31 +145,33 @@ namespace SampleGame.DependOnAll.Editor.Build
             return drawer;
         }
 
-        internal static GameObject AttachForTest(Action<EventType> draw) => Attach(draw, persistent: false).gameObject;
-        internal static Action<EventType>? CallbackForTest()
+        internal static (GameObject? Root, Action<EventType>? Draw) DrawerForTest()
         {
             var drawer = Drawers().FirstOrDefault();
-            return drawer == null ? null : drawer.Draw;
+            return drawer == null ? (null, null) : (drawer.gameObject, drawer.Draw);
         }
-        internal static void DrawForTest(EventType type, IReadOnlyList<PlayStateRow> rows, Action<PlayStateRow> draw) =>
-            DrawRows(type, rows, null, draw);
 
-        private static void UpdateRows()
+        internal static void LoseDomainCallbacksForTest()
         {
-            if (_exiting || !EditorApplication.isPlaying || EditorApplication.timeSinceStartup < _nextRead) return;
-            try { RefreshRows(); }
+            foreach (var drawer in Drawers())
+                if (drawer != null) drawer.Draw = null;
+            _rows = Array.Empty<PlayStateRow>();
+        }
+
+        internal static void UpdateRows(Inputs inputs)
+        {
+            if (_exiting || !inputs.Playing() || inputs.Now() < _nextRead) return;
+            try
+            {
+                _rows = PlayStateRows.GameView(inputs.Read());
+                _nextRead = inputs.Now() + 0.5;
+            }
             catch (Exception) { _failures++; }
         }
 
-        private static void RefreshRows()
+        private static void Disconnect(Inputs inputs)
         {
-            _rows = PlayStateRows.GameView(PlayStateReader.Read());
-            _nextRead = EditorApplication.timeSinceStartup + 0.5;
-        }
-
-        internal static void Disconnect()
-        {
-            EditorApplication.update -= UpdateRows;
+            inputs.UpdateSubscription(false);
             foreach (var drawer in Drawers())
                 if (drawer != null) UnityEngine.Object.DestroyImmediate(drawer.gameObject);
             if (_failures > 0) Debug.LogWarning("[PlayEntry] GameView display failures: " + _failures);
@@ -160,12 +181,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             LastDrawn = _rows = Array.Empty<PlayStateRow>();
         }
 
-        private static void Draw(EventType type)
+        private static void DrawGui(EventType type, IReadOnlyList<PlayStateRow> rows)
         {
             const float x = 12, y = 12, lineHeight = 19;
             var width = Mathf.Min(Screen.width - 2 * x, 720);
             var position = y + 5;
-            var rows = _rows;
             DrawRows(type, rows, () => GUI.Box(new Rect(x, y, width, rows.Count * lineHeight + 10), GUIContent.none), row =>
             {
                 GUI.Label(new Rect(x + 8, position, width - 16, lineHeight), row.Label + ": " + row.Text);
@@ -173,7 +193,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             });
         }
 
-        private static void DrawRows(EventType type, IReadOnlyList<PlayStateRow> rows, Action? drawBackground, Action<PlayStateRow> draw)
+        internal static void DrawRows(EventType type, IReadOnlyList<PlayStateRow> rows, Action? drawBackground, Action<PlayStateRow> draw)
         {
             if (type != EventType.Repaint) return;
             if (Attempts++ == 0) FirstAttemptTime = EditorApplication.timeSinceStartup;

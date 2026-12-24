@@ -78,11 +78,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>
         /// Play mode 中・移行中、compile error 中（EnterPlaymode が Play に入らず ledger が残る）、compile 中・asset の更新中は拒否する。
         /// </summary>
-        internal static PlayRefusal? CheckEditorState()
+        internal static PlayRefusal? CheckEditorState() => CheckEditorState(
+            EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode, EditorUtility.scriptCompilationFailed,
+            EditorApplication.isCompiling || EditorApplication.isUpdating);
+
+        internal static PlayRefusal? CheckEditorState(bool playing, bool compileErrors, bool compilingOrImporting)
         {
-            if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return PlayRefusal.StopPlay();
-            if (EditorUtility.scriptCompilationFailed) return PlayRefusal.CompileErrors();
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return PlayRefusal.WaitForImport();
+            if (playing) return PlayRefusal.StopPlay();
+            if (compileErrors) return PlayRefusal.CompileErrors();
+            if (compilingOrImporting) return PlayRefusal.WaitForImport();
             return null;
         }
 
@@ -160,10 +164,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayRefusal? CheckAddressablesPlayMode()
         {
             var settings = AddressableAssetSettingsDefaultObject.Settings;
-            if (settings == null) return PlayRefusal.MissingAddressablesSettings();
-            return settings.ActivePlayModeDataBuilder is BuildScriptFastMode
-                ? null
-                : PlayRefusal.FastModeRequired();
+            return CheckAddressablesPlayMode(settings != null, settings != null && settings.ActivePlayModeDataBuilder is BuildScriptFastMode);
         }
+
+        internal static PlayRefusal? CheckAddressablesPlayMode(bool hasSettings, bool fastMode) =>
+            !hasSettings ? PlayRefusal.MissingAddressablesSettings() : fastMode ? null : PlayRefusal.FastModeRequired();
     }
 }

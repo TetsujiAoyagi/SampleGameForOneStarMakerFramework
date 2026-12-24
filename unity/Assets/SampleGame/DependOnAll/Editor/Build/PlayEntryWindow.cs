@@ -29,6 +29,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         private int _shownOperation;
         private static IReadOnlyList<PlayStateRow>? _toolbarRows;
         private static double _toolbarExpires;
+        private PlayStateView? _shownView;
+        private IReadOnlyList<PlayStateRow> _shownRows = Array.Empty<PlayStateRow>();
+        private double _viewExpires;
+        private bool _viewInvalidated = true;
 
         static PlayEntryWindow()
         {
@@ -75,7 +79,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _toolbarRows = PlayStateRows.Build(PlayStateReader.Read());
                 _toolbarExpires = EditorApplication.timeSinceStartup + 0.5;
             }
-            return string.Join(" / ", PlayStateRows.Toolbar(_toolbarRows, EditorApplication.isPlaying).Select(row => row.Text));
+            var playing = EditorApplication.isPlaying;
+            return string.Join(" / ", PlayStateRows.Toolbar(_toolbarRows, playing).Select(row =>
+                playing ? row.Label + ": " + row.Text : row.Text));
         }
 
         internal static void RefreshToolbar()
@@ -84,21 +90,36 @@ namespace SampleGame.DependOnAll.Editor.Build
             MainToolbar.Refresh(ToolbarPath);
         }
 
-        private void OnEnable() => PlayEntryRecord.Changed += Repaint;
+        private void OnEnable() => PlayEntryRecord.Changed += InvalidateView;
 
-        private void OnDisable() => PlayEntryRecord.Changed -= Repaint;
+        private void OnDisable() => PlayEntryRecord.Changed -= InvalidateView;
+
+        private void InvalidateView()
+        {
+            _viewInvalidated = true;
+            Repaint();
+        }
 
         // 取得は非同期で、終わりを知らせる event を持たない。走っている間と、結果が変わった時だけ描き直す。
         private void OnInspectorUpdate()
         {
-            if (ContentAcquireLauncher.IsRunning || !PlayEntryInterceptor.IsEntryIdle || _shownOperation != ContentAcquireLauncher.LastOperation) Repaint();
+            if (_viewInvalidated || EditorApplication.timeSinceStartup >= _viewExpires
+                || ContentAcquireLauncher.IsRunning || !PlayEntryInterceptor.IsEntryIdle || _shownOperation != ContentAcquireLauncher.LastOperation) Repaint();
         }
 
         private void OnGUI()
         {
             var read = PlayHostAccess.Default.Read();
-            var view = PlayStateReader.Read();
-            var rows = PlayStateRows.Build(view);
+            // Keep the same rows and controls from Layout through the corresponding event and Repaint.
+            if (_shownView == null || Event.current.type == EventType.Layout &&
+                (_viewInvalidated || EditorApplication.timeSinceStartup >= _viewExpires))
+            {
+                _shownView = PlayStateReader.Read();
+                _shownRows = PlayStateRows.Build(_shownView);
+                _viewExpires = EditorApplication.timeSinceStartup + 0.5;
+                _viewInvalidated = false;
+            }
+            var view = _shownView;
 
             DrawRunningOperations();
             if (read.IsReady)
@@ -114,10 +135,14 @@ namespace SampleGame.DependOnAll.Editor.Build
                     "Discard Player observation location?", "The unreadable observation location will be removed.", "Discard", "Cancel"));
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
-            foreach (var section in rows.GroupBy(row => row.Section))
+            foreach (var section in _shownRows.GroupBy(row => row.Section))
             {
                 EditorGUILayout.LabelField(section.Key, EditorStyles.boldLabel);
-                foreach (var row in section) Row(row.Label, row.Text);
+                foreach (var row in section)
+                {
+                    if (row.Key == "Policy.Host" && !read.IsReady) EditorGUILayout.HelpBox(row.Text, MessageType.Warning);
+                    else Row(row.Label, row.Text);
+                }
                 EditorGUILayout.Space();
             }
             EditorGUILayout.EndScrollView();

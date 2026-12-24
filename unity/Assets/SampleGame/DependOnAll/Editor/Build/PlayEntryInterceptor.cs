@@ -123,7 +123,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Editor の起動と domain reload の後: 取得の待ちはメモリにあり reload で消えるので、record が取得の待ちのまま残っていれば閉じる。
         /// 待っていた id の結果が残っていれば record に写す（閉じるかと計画は <see cref="PlayEntryDecision.CloseInterruptedWait"/> が決める）。
         /// </summary>
-        private static void CloseInterruptedWait()
+        internal static void CloseInterruptedWait()
         {
             try
             {
@@ -235,17 +235,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static bool RecoverInEmptyScene() => Transaction.RecoverInEmptyScene();
 
         /// <summary>Play mode の通知の分配（製品の購読と test が同じ経路を通る）。</summary>
-        internal static void OnPlayModeStateChanged(PlayModeStateChange change)
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change) => OnPlayModeStateChanged(change, Transaction);
+
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change, PlayEntryTransaction transaction)
         {
             PlayEntryRecord.ClearActiveAdmission();
             switch (change)
             {
                 case PlayModeStateChange.ExitingEditMode:
-                    Transaction.OnExitingEditMode();
+                    transaction.OnExitingEditMode();
                     break;
                 case PlayModeStateChange.EnteredPlayMode:
                 {
-                    var owned = Transaction.OnEnteredPlayMode();
+                    var owned = transaction.OnEnteredPlayMode();
                     if (Access.Read().IsUnadopted) break;
                     PlayEntryRecord.MarkEnteredPlay(EditorApplication.timeSinceStartup, owned);
                     // 窓は登録が Ready で、この Play が入口の計画を書いた押下の Play の時だけ（古い record の存在を押下とみなさない）。
@@ -297,11 +299,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             var settings = AddressableAssetSettingsDefaultObject.Settings;
             if (settings == null) throw PlayRefusal.MissingAddressablesSettings().ToException();
             var index = settings.DataBuilders.FindIndex(x => x is BuildScriptFastMode);
-            if (index < 0) throw PlayRefusal.MissingFastModeBuilder().ToException();
             // ActivePlayerDataBuilderIndex と違い、こちらの保存先は Library/ で追跡 file を dirty にしない。
-            settings.ActivePlayModeDataBuilderIndex = index;
+            settings.ActivePlayModeDataBuilderIndex = RequireFastModeBuilder(index);
             Debug.Log(PlayEntryRecord.LogPrefix + "Addressables Play Mode Script set to 'Use Asset Database' for source Play.");
         }
+
+        internal static int RequireFastModeBuilder(int index) =>
+            index >= 0 ? index : throw PlayRefusal.MissingFastModeBuilder().ToException();
 
         /// <summary>取得の操作が走っている間の、候補の段の拒否の理由（固定の句 <c>Content acquisition is running</c> を含む）。</summary>
         internal const string AcquisitionRunningReason =

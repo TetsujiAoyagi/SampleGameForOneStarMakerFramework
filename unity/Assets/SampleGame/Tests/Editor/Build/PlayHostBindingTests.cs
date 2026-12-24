@@ -232,7 +232,10 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(VerifyPlayLauncher.ValidatePublished(result, published, host, out _, out var declaration), Is.Null);
             Assert.That(declaration!.Name, Is.EqualTo(PlayHostFixture.Extra));
             // 製品の登録は同じ manifest を知らない宣言として拒む（未知名の成功を拒む）。
-            Assert.That(VerifyPlayLauncher.ValidatePublished(result, published, out _, out _)?.Reason, Does.Contain("Unknown build purpose"));
+            var refusal = VerifyPlayLauncher.ValidatePublished(result, published, out _, out _);
+            Assert.That(refusal?.Reason, Does.Contain("Unknown build purpose"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.DeclarationUnregistered));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
         }
 
         // ═══ AC3: 遊べる Player ═══
@@ -360,6 +363,8 @@ namespace SampleGame.Tests.Editor.Build
             var ex = Assert.Throws<InvalidOperationException>(() =>
                 PlayEntryInterceptor.PrepareSnapshot(new PlayEntryFacts { Host = host }, _ => prepared++));
             Assert.That(ex!.Message, Does.Contain(host.SceneResourceMapPath));
+            Assert.That(PlayRefusal.FromException(ex)?.Code, Is.EqualTo(PlayRefusalCode.SceneResourceMapMissing));
+            Assert.That(PlayRefusal.FromException(ex)?.NextAction, Is.Not.Empty);
             Assert.That(prepared, Is.EqualTo(0));
         }
 
@@ -444,6 +449,8 @@ namespace SampleGame.Tests.Editor.Build
                 Is.EqualTo((PlayHostFixture.Extra, PlayEntryRoute.Built, PlayEntrySelection.FromOnePlayLedger)));
             Assert.That(selection.FirstScene, Is.EqualTo("AltFirst-alt-extra"));
 
+            var brokenCodes = new[] { PlayRefusalCode.DeliveryLedgerIncomplete, PlayRefusalCode.DeclarationUnregistered, PlayRefusalCode.DeliveryLedgerRouteInvalid };
+            var brokenIndex = 0;
             foreach (var broken in new[]
                      {
                          "{\"keys\":[\"X\"],\"previous\":[\"<null>\"],\"installed\":[\"1\"],\"resetAfterOnePlay\":true,\"generation\":\"g\",\"declaration\":\"alt-extra\",\"route\":\"\"}",
@@ -452,7 +459,10 @@ namespace SampleGame.Tests.Editor.Build
                      })
             {
                 SessionState.SetString(LedgerKey, broken);
-                Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.SelectionOf(host, null), broken);
+                var error = Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.SelectionOf(host, null), broken);
+                var refusal = PlayRefusal.FromException(error!);
+                Assert.That(refusal?.Code, Is.EqualTo(brokenCodes[brokenIndex++]), broken);
+                Assert.That(refusal?.NextAction, Is.Not.Empty);
             }
             // 旧形式（対の欄なし）は保存した選択を使う。
             SessionState.SetString(LedgerKey, "{\"keys\":[\"X\"],\"previous\":[\"<null>\"],\"installed\":[\"1\"],\"resetAfterOnePlay\":true,\"generation\":\"g\"}");
@@ -513,7 +523,10 @@ namespace SampleGame.Tests.Editor.Build
             typeof(VerifyPlayLauncher.DirectoryPlayStages).GetField("Accepted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .SetValue(accepted, new PublishedContent("C:/p", "abc", "rev", PlayHostFixture.Extra, PlayHostFixture.Extra, "Full",
                     new[] { new KeyValuePair<string, string>("alt:flag", "on") }));
-            Assert.That(accepted.CheckBeforePlay()?.Reason, Does.Contain("changed after it was accepted"));
+            var refusal = accepted.CheckBeforePlay();
+            Assert.That(refusal?.Reason, Does.Contain("changed after it was accepted"));
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.DeclarationChanged));
+            Assert.That(refusal?.NextAction, Is.Not.Empty);
             Assert.That(ContentDeliveryPlayBridge.HasOnePlayLedger, Is.False, "環境を置かない");
             Assert.That(stages.CheckBeforeStart()?.Reason, Does.Contain("does not exist"));
         }

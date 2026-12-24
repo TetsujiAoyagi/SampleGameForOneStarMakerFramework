@@ -70,7 +70,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             var view = new PlayStateView();
             var host = Try(sources.Host, out var hostError);
             var policy = view.Policy;
-            policy.Host = hostError ?? (host == null ? PlayStateValue.Unset : PlayStateValue.Known(host.State.ToString(), host.Reason));
+            policy.Host = hostError ?? (host == null ? PlayStateValue.Unset : PlayStateValue.Known(host.State.ToString(), host.Refusal?.ForDisplay() ?? ""));
             var route = Try(sources.StoredRoute, out var routeError);
             policy.Route = routeError ?? (string.IsNullOrEmpty(route) ? PlayStateValue.Known(nameof(PlayEntryRoute.Source), "Default route")
                 : Enum.TryParse<PlayEntryRoute>(route, out var parsed) && Enum.IsDefined(typeof(PlayEntryRoute), parsed)
@@ -164,8 +164,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             record.DirectorySealed = string.IsNullOrEmpty(saved.sealedLog) ? Unknown(Unconfirmed, "Directory sealing was not observed.") : Value("Observed");
             record.VariantProfile = string.IsNullOrEmpty(policy.action) ? PlayStateValue.Unset : Value(saved.variantProfileActive ? "Active" : "Inactive");
             record.Reason = Value(policy.reason);
-            record.PlannedRevision = string.IsNullOrEmpty(saved.revision) || saved.revision == PlayEntryRecord.Unknown
-                ? Unknown(Unconfirmed, "The Play plan did not resolve a revision.") : Value(saved.revision);
+            record.PlannedRevision = saved.effectiveMode == PlayEntryDecision.Addressables
+                ? Unknown(NotApplicable, "Source uses Addressables and has no planned content revision.")
+                : string.IsNullOrEmpty(saved.revision) || saved.revision == PlayEntryRecord.Unknown
+                    ? Unknown(Unconfirmed, "The Play plan did not resolve a revision.") : Value(saved.revision);
             record.Form = Value(saved.contentForm);
             record.Digest = Value(saved.candidateDigest);
             record.CandidateOrigin = Value(saved.candidateSource);
@@ -198,14 +200,15 @@ namespace SampleGame.DependOnAll.Editor.Build
                 record.AcquisitionBytesOrigin = Value(acquisition.bytesOrigin);
                 record.AcquisitionNextAction = Value(acquisition.nextAction);
             }
-            record.Match = policy.rule != nameof(PlayEntryRule.LocalEditsRoute) || string.IsNullOrEmpty(policy.overlay?.identity)
-                ? Unknown(NotApplicable, "The Play did not request a matching overlay.")
-                : saved.state == nameof(PlayEntryState.NotEntered) ? Value(saved.state) : saved.overlayCheck switch
-                {
-                    PlayEntryRecord.OverlayUnconfirmed => Unknown(Unconfirmed, "The overlay match could not be confirmed."),
-                    "" or null => Unknown(Unconfirmed, "The overlay match has not been observed."),
-                    _ => Value(saved.overlayCheck),
-                };
+            record.Match = saved.overlayCheck switch
+            {
+                PlayEntryRecord.OverlayUnconfirmed => Unknown(Unconfirmed, "The overlay match could not be confirmed."),
+                "" or null when policy.rule != nameof(PlayEntryRule.LocalEditsRoute) || string.IsNullOrEmpty(policy.overlay?.identity) =>
+                    Unknown(NotApplicable, "The Play did not request a matching overlay."),
+                "" or null when saved.state == nameof(PlayEntryState.NotEntered) => Value(saved.state),
+                "" or null => Unknown(Unconfirmed, "The overlay match has not been observed."),
+                _ => Value(saved.overlayCheck),
+            };
             record.CopiesRemoved = string.IsNullOrEmpty(saved.copiesRemoved)
                 ? Unknown(Unconfirmed, "Removal of the copies has not been observed.") : Value(saved.copiesRemoved);
             if (PlayEntryRecord.HasEntered(saved) || saved.observing)
@@ -260,12 +263,14 @@ namespace SampleGame.DependOnAll.Editor.Build
                 operations.ProgressOrigin = progressError ?? (waiting ? pending : Value(progress!.originId));
                 operations.DeliveredBytes = progressError ?? (waiting ? pending : Value(progress!.deliveredBytes));
                 operations.TotalBytes = progressError ?? (waiting ? pending : Value(progress!.totalBytes));
-                var noUnit = progress == null || progress.unit.Length == 0;
-                operations.Unit = progressError ?? (noUnit ? pending : Value(progress!.unit));
-                operations.UnitPosition = progressError ?? (noUnit ? pending : Value(progress!.unitPosition));
-                operations.UnitCount = progressError ?? (noUnit ? pending : Value(progress!.unitCount));
-                operations.UnitDeliveredBytes = progressError ?? (noUnit ? pending : Value(progress!.unitDeliveredBytes));
-                operations.UnitTotalBytes = progressError ?? (noUnit ? pending : Value(progress!.unitTotalBytes));
+                var noUnit = string.IsNullOrEmpty(progress?.unit);
+                var unitState = waiting || progress?.originId == "units" ? pending
+                    : Unknown(NotApplicable, "Revision acquisition has no individual units.");
+                operations.Unit = progressError ?? (noUnit ? unitState : Value(progress!.unit));
+                operations.UnitPosition = progressError ?? (noUnit ? unitState : Value(progress!.unitPosition));
+                operations.UnitCount = progressError ?? (noUnit ? unitState : Value(progress!.unitCount));
+                operations.UnitDeliveredBytes = progressError ?? (noUnit ? unitState : Value(progress!.unitDeliveredBytes));
+                operations.UnitTotalBytes = progressError ?? (noUnit ? unitState : Value(progress!.unitTotalBytes));
             }
             var last = Try(sources.IndependentAcquireResult, out var outcomeError);
             var description = Try(() => last == null ? null : ContentAcquireLauncher.Describe(last), out var descriptionError);

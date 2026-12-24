@@ -90,6 +90,14 @@ namespace SampleGame.Tests.Editor.Build
                 Assert.That(reports, Is.EqualTo(code == PlayRefusalCode.HostUnadopted ? 0 : 1));
             }
 
+            Check(PlayAsLauncher.CheckEditorState(true, false, false), PlayRefusalCode.PlayInProgress);
+            Check(PlayAsLauncher.CheckEditorState(false, true, false), PlayRefusalCode.ScriptCompileErrors);
+            Check(PlayAsLauncher.CheckEditorState(false, false, true), PlayRefusalCode.CompilingOrImporting);
+            Check(PlayEntryVerifyReservation.CheckBusy(true, false), PlayRefusalCode.VerifyBusy);
+            Check(PlayAsLauncher.CheckAddressablesPlayMode(false, false), PlayRefusalCode.AddressablesSettingsMissing);
+            Check(PlayAsLauncher.CheckAddressablesPlayMode(true, false), PlayRefusalCode.AddressablesFastModeRequired);
+            var missingBuilder = Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.RequireFastModeBuilder(-1));
+            Check(PlayRefusal.FromException(missingBuilder!), PlayRefusalCode.AddressablesBuilderMissing);
             await CheckNotReady();
             CheckAcquisitionResults();
             var player = PlayerOverlayLaunch.Run(new PlayerOverlayLaunchPorts { ObservedLocation = () => (null, "corrupt location") });

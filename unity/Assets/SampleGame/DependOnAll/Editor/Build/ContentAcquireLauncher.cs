@@ -700,7 +700,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                 Debug.Log(LogPrefix + "#" + op.Operation + " end state=" + outcome.state + " revision=" + outcome.revision + " play=" + outcome.playRevision
                           + (outcome.interruption.Length == 0 ? "" : " interruption=" + outcome.interruption)
                           + (outcome.refusalCode.Length == 0 ? "" : " reason=" + PlayEntryRecord.ConsoleToken(outcome.reason, true)
-                             + " next=" + PlayEntryRecord.ConsoleToken(outcome.nextAction, true)));
+                             + " next=" + PlayEntryRecord.ConsoleToken(outcome.nextAction, true))
+                          + (outcome.playRefusalCode.Length == 0 ? "" : " playReason=" + PlayEntryRecord.ConsoleToken(outcome.playReason, true)
+                             + " playNext=" + PlayEntryRecord.ConsoleToken(outcome.playNextAction, true)));
             }
             catch (Exception) { }
         }

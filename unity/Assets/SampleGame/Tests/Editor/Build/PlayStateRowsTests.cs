@@ -41,7 +41,7 @@ namespace SampleGame.Tests.Editor.Build
             var root = Path.Combine(Application.dataPath, "SampleGame", "DependOnAll");
             string Read(string file) => File.ReadAllText(Path.Combine(root, "Editor", "Build", file));
             var window = Read("PlayEntryWindow.cs");
-            Assert.That(window, Does.Contain("PlayStateRows.Build(view)"));
+            Assert.That(window, Does.Contain("PlayStateRows.Build(_shownView)"));
             Assert.That(window, Does.Contain("PlayStateRows.Toolbar("));
             foreach (var oldSource in new[] { "PlayEntryRecord.Load", "ContentPinFile.", "ContentBaseSelection.", "ContentOriginSettings.",
                          "ContentDeliverySettings.", "ContentAcquireLauncher.LastResult", "ContentAcquireLauncher.Progress" })

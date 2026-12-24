@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -41,39 +42,81 @@ namespace SampleGame.Tests.Editor.Build
 
             var before = PlayEntryRecord.LoadJson();
             var view = new PlayStateView();
-            var rows = PlayStateRows.GameView(view);
-            var firstCallbackCalls = 0;
-            var replacementCalls = 0;
-            var drawn = rows.Select(row => row.Key).ToArray();
+            var reads = 0;
+            var playing = true;
+            var subscribed = false;
+            var failDraw = false;
+            var now = 1.0;
+            var inputs = new PlayStateGameView.Inputs
+            {
+                Playing = () => playing, Batch = () => false, TestRunner = () => false, Host = () => PlayHostState.Ready,
+                Read = () => { reads++; return view; }, Now = () => now, UpdateSubscription = state => subscribed = state,
+                Draw = (type, rows) => PlayStateGameView.DrawRows(type, rows, null, _ =>
+                {
+                    if (failDraw) throw new InvalidOperationException("draw failed");
+                }),
+            };
+            void Notify(PlayModeStateChange change) => PlayStateGameView.OnPlayModeStateChanged(change, inputs);
             try
             {
-                var drawer = PlayStateGameView.AttachForTest(_ => firstCallbackCalls++);
-                Assert.That(drawer.hideFlags, Is.EqualTo(HideFlags.HideAndDontSave));
-                Assert.That(PlayStateGameView.AttachForTest(_ => firstCallbackCalls++), Is.SameAs(drawer));
+                Notify(PlayModeStateChange.EnteredPlayMode);
+                var (drawer, draw) = PlayStateGameView.DrawerForTest();
+                Assert.That(drawer!.hideFlags, Is.EqualTo(HideFlags.HideAndDontSave));
+                Notify(PlayModeStateChange.EnteredPlayMode);
+                Assert.That(PlayStateGameView.DrawerForTest().Root, Is.SameAs(drawer));
                 Assert.That(PlayStateGameView.Count, Is.EqualTo(1));
-                // A reload drops the delegates. Reconnecting finds the existing component.
-                PlayStateGameView.AttachForTest(type => PlayStateGameView.DrawForTest(type, rows, _ => replacementCalls++));
-                var callback = PlayStateGameView.CallbackForTest()!;
-                callback(EventType.Layout);
+                Assert.That(subscribed, Is.True);
+                Assert.That(reads, Is.EqualTo(2));
+                draw!(EventType.Layout);
                 Assert.That(PlayStateGameView.Attempts, Is.Zero);
-                callback(EventType.Repaint);
+                draw(EventType.Repaint);
                 Assert.That(PlayStateGameView.Completed, Is.EqualTo(1));
-                Assert.That(replacementCalls, Is.EqualTo(rows.Count));
-                Assert.That(firstCallbackCalls, Is.Zero);
-                Assert.That(PlayStateGameView.LastDrawn.Select(row => row.Key), Is.EqualTo(drawn));
 
-                PlayStateGameView.DrawForTest(EventType.Repaint, rows, _ => throw new InvalidOperationException("draw failed"));
-                Assert.That(PlayStateGameView.Attempts, Is.EqualTo(2));
-                Assert.That(PlayStateGameView.Completed, Is.EqualTo(1));
+                view.Record.RunPurpose = PlayStateValue.Known("after reload");
+                PlayStateGameView.LoseDomainCallbacksForTest();
+                Assert.That(PlayStateGameView.DrawerForTest().Draw, Is.Null);
+                PlayStateGameView.ConnectAfterReload(inputs);
+                var (reconnected, drawAfterReload) = PlayStateGameView.DrawerForTest();
+                Assert.That(reconnected, Is.SameAs(drawer));
+                drawAfterReload!(EventType.Repaint);
+                Assert.That(PlayStateGameView.LastDrawn.Single(row => row.Key == "Record.RunPurpose").Text, Is.EqualTo("after reload"));
+                Assert.That(reads, Is.EqualTo(3));
+
+                view.Record.RunPurpose = PlayStateValue.Known("updated");
+                PlayStateGameView.UpdateRows(inputs);
+                Assert.That(reads, Is.EqualTo(3));
+                now += 1;
+                drawAfterReload(EventType.Repaint);
+                Assert.That(reads, Is.EqualTo(3));
+                Assert.That(PlayStateGameView.LastDrawn.Single(row => row.Key == "Record.RunPurpose").Text, Is.EqualTo("after reload"));
+                PlayStateGameView.UpdateRows(inputs);
+                drawAfterReload(EventType.Repaint);
+                Assert.That(reads, Is.EqualTo(4));
+                Assert.That(PlayStateGameView.LastDrawn.Single(row => row.Key == "Record.RunPurpose").Text, Is.EqualTo("updated"));
+
+                failDraw = true;
+                drawAfterReload(EventType.Repaint);
+                Assert.That(PlayStateGameView.Attempts, Is.EqualTo(5));
+                Assert.That(PlayStateGameView.Completed, Is.EqualTo(4));
                 Assert.That(PlayStateGameView.Failures, Is.EqualTo(1));
                 Assert.That(PlayEntryRecord.LoadJson(), Is.EqualTo(before));
                 var script = drawer.GetComponents<MonoBehaviour>().Single();
                 foreach (var message in new[] { "Update", "FixedUpdate", "LateUpdate" })
                     Assert.That(script.GetType().GetMethod(message, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public), Is.Null);
                 LogAssert.NoUnexpectedReceived();
+                UnityEngine.Object.DestroyImmediate(drawer);
+                PlayStateGameView.ConnectAfterReload(inputs);
+                Assert.That(PlayStateGameView.Count, Is.EqualTo(1));
+                Notify(PlayModeStateChange.ExitingPlayMode);
+                Assert.That(subscribed, Is.False);
+                PlayStateGameView.ConnectAfterReload(inputs);
+                Assert.That(PlayStateGameView.Count, Is.Zero);
+                playing = false;
+                Notify(PlayModeStateChange.EnteredEditMode);
+                PlayStateGameView.ConnectAfterReload(inputs);
+                Assert.That(PlayStateGameView.Count, Is.Zero);
             }
-            finally { PlayStateGameView.Disconnect(); }
-            Assert.That(PlayStateGameView.Count, Is.Zero);
+            finally { Notify(PlayModeStateChange.EnteredEditMode); }
         }
     }
 }
