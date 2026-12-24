@@ -3,19 +3,19 @@
 ## 0. メタデータ
 
 - type: `research`（検証の層 program の R1 から独立して着手する調査スライス）
-- status: `A`（revision 2、外部計画レビュー第 1 巡を反映、未凍結）
+- status: `A`（revision 2、A3 凍結済み）
 - branch: `codex/unity-test-timing-study`
 - implementation base commit: `b5633d9a829b15ed7bd2b06fc02905df68cc620e`（#347 の分岐点と A2 の固定 base）
 - 現況の確認基準: `develop` の `4924457f7c8b6cf429430d6abbddf5f022aa6326`（#346 マージ）。#346 の観測対象は実装 head `99ed1556`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-25（JST）、owner が「コメント来たので確認して、問題無ければ凍結しよ」と指示。対象は revision 2、レビュー対象 `7297fd25482e3a4479ad249845f1c5d0fa77b3b9`。第 2 巡で前巡の指摘が解消し新規阻害なしと確認した。凍結 commit に §5.1 の非阻害 2 件の明文化を含む。
 - risk: `normal`（保存済み記録の調査。compile-only pilot と正式証拠の扱いは後続で評価）
 - owner: root
 - created: 2026-12-24
 - expires: 2027-02-28 または後続スライスへの引き渡し
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の R1 の判断材料。恒久的な計測手順が採用された場合の掲載先は [Harness README](../../tools/Harness/README.md)
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次は外部計画レビュー第 2 巡。収束後に owner が調査範囲を凍結する。今回の Unity 追加起動の上限は 0 回。調査担当は §4 の既存取得案内から原記録を参照し、結果と未観測の項目を後続へ渡す。
+- Phase A 固定入力: この HANDOFF を含む A3 凍結 commit。SHA は PR 状態ブロックと起動指示で渡す。Phase B 相当の調査結果と新規 evidence は未生成。
+- 引継ぎ票: 次の担当は Phase B 相当の調査実行担当。§0〜§5 を読み、§4 の既存取得案内を利用できる環境で、保存済みの原記録を照合して §2 の項目別結果を返す。Unity の追加起動は 0 回。別 PC などで必須証拠を取得できなければ、§2 に沿って取得不可または不足と記録する。調査後に原記録と結果を照合する担当へ渡す。必要な権限は既存証拠への読み取りアクセス。
 
 ## 1. 目的と対象外
 
@@ -68,12 +68,15 @@
 - **AC1 保存済み記録。** #346 の各 case の run ID／attempt、実装 head、patch、invocation と原証拠を照合する。計測表には合計、確かめられた区間、時刻の根拠、未分類を残す。取り違え、欠測の 0 秒扱い、二重計上を拒否する。既存 watcher 付き限定 run は終了観測の読み方だけの参考とする。
 - **pilot の事前評価。** 既存記録で短縮上限と compiler action の照合可能性を確認する。候補の AC2（当該コンパイルと診断）、AC3（終了・復元）、AC4（同条件の費用）は後続 pilot の条件。今回の AC4 は未判定。
 
-| 得られた結果 | 判定と引き渡し |
+以下は独立した 3 項目。該当する答えを各項目で 1 つずつ返す。AC1 が不成立でも、照合できた原記録だけで答えられる項目は答え、前提を欠く項目を未判定とする。
+
+| 項目 | 答えと引き渡し |
 |---|---|
-| 原記録の取得不可、必須 file 欠落、または invocation が対応しない | `CONDITIONAL ACCEPT`。AC1 未成立。読めた範囲、欠損と取得経路の状態を報告する。Unity は起動 0 回。 |
-| 既存記録により、計測の不確かさ込みの目安に短縮上限が届かない | `CONDITIONAL ACCEPT`。短縮余地が乏しいと記録し、pilot は見送る。 |
-| compiler action と診断の結び付きが未観測、または描画・warm 遷移の対照がない | `CONDITIONAL ACCEPT`。観測不足と反証を区別し、必要な記録か比較条件を後続へ渡す。 |
-| 保存済み記録で費用と観測経路に候補が残る | `CONDITIONAL ACCEPT`。後続の Phase A に pilot 候補を渡す。既知の条件差と未判定の AC2〜4 を併記する。 |
+| AC1 記録の照合 | **成立**。3 case の同一性を確認でき、区間と未分類の根拠を示せる。**不成立**。取得不可、必須 file 欠落、または invocation 不一致。読めた範囲と不足理由を記録する。 |
+| §4 手順 4(a) 短縮上限 | **目安未満**。上限の比較で短縮余地が乏しいと示せたため、pilot を見送る。**候補あり**。上限が特定でき、目安未満と確定しない。実際の短縮は未判定。**上限不明**。不足する入力または時刻境界を記録する。 |
+| §4 手順 4(b) compiler action の照合 | **照合可能**。既存ログで両 assembly の action・応答ファイル・診断を今回の起動に結べる。**観測不足**。結べない箇所と今後必要な記録を明示する。 |
+
+現行の描画条件差と通常版相当の warm 対照が未確保であることは、結果にかかわらず付記する。後続へは各項目の結果と根拠を渡し、この revision の経路評価は `CONDITIONAL ACCEPT`、追加起動 0 回、AC4 未判定と記録する。
 
 今回の調査は原記録と結果の照合を 1 回で閉じる。compile-only 経路の `GO`／`NO-GO` は、後続 pilot の実観測がある場合に限る。
 
@@ -94,7 +97,7 @@ A3 後の例外承認と決定記録は現時点でなし。owner の判断は�
 1. **追加起動 0 で原記録を照合する。** [#346 の Phase D 引継ぎ](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/346) が案内する task `unity-fake-null` の、判定 C の既存ローカル取得案内を使う。対象は同じ run の通常・陽性・修正後 3 case。案内・本体を使える環境で、[証拠受け渡し規則](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布) に従い、既存案内の reference と独立した期待 package hash、実装 SHA、必須 file を照合する。取得先の実値は既存の案内を正本とする。別 PC で案内・権限・終了済み task の利用条件・必須 file が揃わなければ §2 の取得不可の行を適用する。開発者の手転記や新規起動による補完は不要。既存 watcher 付き限定 run 1 本が読めれば終了観測の参考に使う。
 2. **区間と合計を記録する。** `unity.log` の境界から初回 import、初回 compile と warm 再コンパイル、`results.xml` の root の時刻・duration からテスト本体、XML の run 終了から Unity 終了確認までの時間を観測する。leaf の duration は補助。domain reload、XML 書込、起動準備などの独立した境界が読める場合は併記する。重なる時間は内包として扱い、欠落・時刻矛盾は未分類とする。`step.durationMs` と提示値 671／61／52 秒は照合して出所を記録する。この欄は順番待ちを含み、case 後段の Bee 採取と復元は範囲外。`run-slot.json` の待ちと `driver.jsonl` の `case-start`〜`case-end` を別欄にし、計測範囲が異なる秒数を直接引き算しない。
 3. **終了時刻を読み分ける。** `step.process.endedAt` は runner の終了確認時刻として整数の `process.exitCode` と併読し、例外によるタイムスタンプを終了確認に使わない。`watch-summary.xmlCompletedAt` は閉じタグを初めて確認した poll の開始時刻。書込完了の厳密な上限や差分の根拠から外す。`watch-summary.endedAt` と `step.process.endedAt` の差は、独立した時刻根拠がない限り「Unity 終了確認から監視集計まで」。runner 後処理、launcher 終了、poll、集計が含まれ、#279 の短縮秒数は未分類とする。
-4. **追加起動前の二つの問いを記録で閉じる。** (a) 後半 2 case の XML root duration と、境界が読めるテスト固有の前後処理から、削れる時間の上限を出す。残差が削減範囲か不明なら上限側に含めるか、上限を特定できないと記録する。共通の再コンパイル、終了、採取・復元と PC の順番待ちは削減額から外す。目安は同じ費用境界で warm 対照の 10%（提示 runner 値では約 11.3 秒）と計測の不確かさの和。下回ると確認できれば §2 の見送りに当てる。候補側の指紋作成・照合の費用も後続の比較に含める。(b) 既存の陽性・修正後 `unity.log` で、対象 assembly の今回の compiler action と診断を結べるか確認する。元 driver が後から名前で採取した Bee 応答ファイルの存在だけでは結び付けにならない。Bee 側の action 記録が必要なら、次回コンパイル前に固定すべき観測と原記録名を記す。結べない場合は基盤整備の問いを残して終了する。
+4. **追加起動前の二つの問いを記録で閉じる。** (a) 後半 2 case の XML root duration と、境界が読めるテスト固有の前後処理から、削れる時間の上限を出す。残差が削減範囲か不明なら上限側に含めるか、上限を特定できないと記録する。共通の再コンパイル、終了、採取・復元と PC の順番待ちは削減額から外す。同じ費用境界・順番待ちを除いた warm 対照の 10% を目安にする（提示 runner 値からの参考は約 11.3 秒）。原記録の時計・duration の確認できる分解能と、照合した境界の取り得る最早・最遅から上下界を作る。丸め方向が不明なら確認できた分解能 1 単位を両側に見込み、同一時計に結べないなどで有限の上下界を置けなければ上限不明。短縮上限の上側が対照時間の下側の 10% を下回る場合に限り「目安未満」。61 秒と 52 秒は入力が異なる case の観測なので、repeat のばらつきの推定には使わない。候補側の指紋作成・照合の費用も後続の比較に含める。(b) 既存の陽性・修正後 `unity.log` で、対象 assembly の今回の compiler action と診断を結べるか確認する。元 driver が後から名前で採取した Bee 応答ファイルの存在だけでは結び付けにならない。Bee 側の action 記録が必要なら、次回コンパイル前に固定すべき観測と原記録名を記す。結べない場合は基盤整備の問いを残して終了する。
 
 ### 後続に渡す最小 pilot 案
 
@@ -103,7 +106,7 @@ A3 後の例外承認と決定記録は現時点でなし。owner の判断は�
 - **費用と開始条件。** 描画、Unity 版、PC、platform、設定、費用境界、warm 遷移を対応させる。陽性直前は通常版相当、修正後直前は陽性。同じ HEAD と clean でも ignore 対象の `Library` には直前のコンパイルが残る。出所と最終利用 case を確認できる専用 checkout に限定し、条件合わせだけの追加起動や `Library` の複製は予算外。費用比較の前提が揃わず、AC2・3 の疎通だけを別に承認する場合は、成功時も `CONDITIONAL ACCEPT`。描画条件が異なる所要差は経路全体の参考値として扱う。
 - **最小の取得と AC2。** 後続 pilot は通常版 VFX の採取済み結果を参照し、実装 head `99ed1556903ce880735633b5b470428b5bf80f5c` の陽性・修正後を各 1 回まで。対象 SHA は Scenario の `-Commit` に渡す。候補の [PlayerInputFingerprintProbe.Write](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/99ed1556903ce880735633b5b470428b5bf80f5c/unity/Assets/SampleGame/DependOnAll/Editor/Verification/PlayerInputFingerprintProbe.cs) が `-osmFingerprintOut` に書く試行専用出力は Editor メソッド到達を示す。今回のコンパイルは `batch-1.log` と Bee の action 記録で、両 assembly の実行・成功、当該応答ファイル、fixture／配布 DLL の bytes、診断を結ぶ。analyzer としての稼働、通常参照への混入 0、陽性 8 件・陰性 0、修正箇所 0・稼働確認 2 件を照合する。試行記録に driver・照合 script・固定した期待値の SHA-256 と読み込んだ Harness の commit を残す。case 全体、batch、観測・復元の計時境界を既存記録に合わせる。
 - **AC3 と停止。** patch は対象 checkout の相対 path から読み、Scenario が適用と復元を所有する。各 case の `Invoke-ScenarioBatch` に `-TimeoutMs 300000` を渡す。最初の `Status=unconfirmed` を保存して `throw` し、その時点で試行を不成立とし後続を止める。期限後に終了確認できた場合の復元可否と隔離は Scenario に委ねる。保持 handle、実終了コード、同一試行の終了ログと停止記録を照合し、外部停止・経緯不明の停止は合格から外す。`-KillOnTimeout` を付けず、`-After` で陽性の診断・自然終了・復元が揃った時だけ修正後へ進む。batch は共通実行枠を取らず `-testResults` もないため、別 checkout の Unity 実行と重ならない枠を確保する。隔離後も生存している場合は対象 checkout、PID、開始時刻を実行担当に即時引き継ぐ。通常 runner の順番待ちが続く場合も同じ run の所有を確認し、調査のための再起動はしない。
-- **後続での判定。** 自然終了を確認した run が診断・通常参照・復元などの期待に反すれば `NO-GO`。時刻切れ、既知 stall、終了・観測の不成立は試行としては不合格で、経路の結論は `CONDITIONAL ACCEPT`（未観測）とする。同条件で保証と復元が成立し、追加の指紋作成・採取・照合まで含めて後半 2 case の短縮が §4 手順 4 の目安に届けば `GO`（次の設計へ提示）。費用が未判定または未達の場合は `CONDITIONAL ACCEPT`。
+- **後続での判定。** 自然終了を確認した run が診断・通常参照・復元などの期待に反すれば `NO-GO`。時刻切れ、既知 stall、終了・観測の不成立は試行としては不合格で、経路の結論は `CONDITIONAL ACCEPT`（未観測）とする。同条件で保証と復元が成立し、追加の指紋作成・採取・照合まで含めて後半 2 case の短縮時間の下側が warm 対照時間の上側の 10% 以上なら `GO`（次の設計へ提示）。費用が未判定または未達の場合は `CONDITIONAL ACCEPT`。
 
 | 候補 | 採否の方向 |
 |---|---|
@@ -128,3 +131,4 @@ A3 後の例外承認と決定記録は現時点でなし。owner の判断は�
 - アーキテクチャレビュー（OpenAI GPT-6、別 session。base `b5633d9a829b15ed7bd2b06fc02905df68cc620e`、固定版 SHA-256 `654835F6725641424F3A42D33D40F16F3E4D6337231E8C53C20E0C60D28A7693`）。(1) 実行対象と compiler action の識別、(2) 終了と外部停止の照合、(3) warm 状態と patch の供給・復元、(4) 費用の境界と対照条件の指摘を採用し、§2・§4・§5 に反映した。描画条件差が解消されるまで AC4 による採用判断は保留する。既存 batch 入口の fixture 向け初回疎通は未確認。
 - 統合は OpenAI Codex（GPT-6）。レビュー間の所見は共有していない。同系列の共通の盲点があり得る。revision 1 を外部計画レビューへ提出した。
 - 外部計画レビュー第 1 巡（対象 `01e45732d32abbaf2bd8dd7ad2370c3f6609d267`）の [所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#issuecomment-8036776901)、[補足](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#pullrequestreview-6497808499)、[別担当の所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#issuecomment-8048663978) を採用。#346 の完了・証拠取得の範囲を更新し、比較不能な今回の pilot は起動 0 回、AC4 未判定とした。§2 と §4 に結果別の判定、先行する offline 照合、計時境界、warm 遷移、5 分超過と復元、試作同一性を反映した。目的・利用者は同一。今スライスの変更は既存記録の調査への範囲縮小であり、A2 の再レビューは省く。後続が起動や正式証拠の要件を採用する場合は、後続 A2 で観測経路と停止条件を審査する。
+- [外部計画レビュー第 2 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347#issuecomment-8048850343)（対象 `7297fd25482e3a4479ad249845f1c5d0fa77b3b9`）。前巡の指摘は解消、新規阻害なし。非阻害 2 件を採用し、§2 で AC1 と手順 4(a)(b) を独立した答えにし、§4 で時刻境界の上下界と見送り条件を調査前に固定した。目的・利用者、既存証拠への限定、追加起動 0 回、AC4 未判定は当該レビューの範囲どおり。A2 の再レビューは、計時の読みと報告形式だけの明文化のため省く。
