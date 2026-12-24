@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 凍結版の revision 4。W0〜W3 が済み、W4 の途中）
+- status: `B`（計画は A3 凍結版の revision 4。W0〜W4 が済み、W5 の前）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
-- implementation head commit: 配線の凍結 head は `f241c262`（W1 を流した `6d8cceef` に、費用の project の書き出しの直しだけを足した物。`unity/Assets` は同じ）。書き換えた test の凍結 head は `d4e9e1a5`（後の commit は一覧の文書だけを足す）
+- implementation head commit: 配線の凍結 head は `f241c262`（W1 を流した `6d8cceef` に、費用の project の書き出しの直しだけを足した物。`unity/Assets` は同じ）。書き換えた test の凍結 head は `61e82579`（候補の本番の前に固定したのは `d4e9e1a5`。差は §6.5 の 2 本だけ。後の commit は一覧の文書だけを足す）
 - A3 凍結記録（revision 4）: 承認者 owner（root）、2026-12-24、対象 `92853479`。根拠: 主担当の会話で、凍結（§5 の run と D9 の project の Build・起動の許可を含む）と W0 の再開を問い、owner が再々レビューの確認の後の凍結と、W0 からの再開を指示した。計画レビューは 3 回（§7）で、最後の回は追加の指摘なし。凍結の commit は §0 と §7 の記録だけを変え、§1〜§5 は `92853479` のままである
 - A3 凍結記録（revision 2。revision 4 で置き換える）: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: Phase B（実行の担当）。§4 の W4 と W5（W0〜W3 の結果は §6）。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
+  - 次の Phase と作業: Phase B（実行の担当）。§4 の W5（W0〜W4 の結果は §6）。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
   - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。この凍結で許可済み）。commit・push は上の 2 つの branch だけ
   - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
@@ -435,7 +435,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 
 ## 6. 結果
 
-**§2.1 の問いの答えは、まだ 1 つも無い。** 在るのは、道具と配線の確認（W0・W1）の結果だけである。
+**正しさの問いには答えが出た（§6.5）。** 費用の問いは W5 で答える。どちらも W5b（別の文脈の記録の確認）の前の値である。
 
 ### 6.1 W0（配線・test・費用の口）
 
@@ -492,27 +492,71 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 
 ### 6.4 W3（書き換えと、道具の確認）
 
-書き換えた test の凍結 head は `d4e9e1a5`。候補の期待値は、この head で固定した。件ごとの表と、替えた言明の全部は、同じ branch の `a1b420b5` の `tools/Research/SceneKernelContinued/W3_LIST.md` に在る（言明が 214 行あるので、ここには写さない）。
+候補の期待値は、候補の本番の前に `d4e9e1a5` で固定した。件ごとの表と、替えた言明の全部は、同じ branch の `4db8e70a` の `tools/Research/SceneKernelContinued/W3_LIST.md` に在る（言明が 216 行あるので、ここには写さない）。
 
 - **数:** T の 3 本を除く 73 本に答えを出すための test が 76 本（86 件）。書き換え 71 本と、代わりの検査 5 本（うち 3 本は、書き換えと両方を流す）。
 - **対照の run は 3 回。** 1 回目は 86 件のうち 4 件が落ちた。全部 test の側の誤り（対照の期待値の書き誤り 2、個体の終わりを待つ範囲の誤り 2）で、直して 2 回目に全部通った。3 回目は、下の直しの後で、これも全部通過。
 - **保証の観測:** §3 の「確かめる保証」は、対照の記録で、件ごとに全部観測された。
 - **誤り 4 つの run は 2 巡。** 1 巡目で、Remove の決着の直後に読んでいない言明が 5 本、旧い Unload の戻りで読んでいない物が 1 本見つかり、読む時点を足した。落ちた test の残りが次の test を赤にする事も分かり、その test 自身の失敗として記録する形へ替えた。
+- **下の表は 3 巡目**（`61e82579`）の数。2 巡目の表には、誤りと関係なく候補で落ちる 2 本（§6.5）が「赤」に入っていたので、直して全部を流し直した。候補の本番が全部通る head なので、表の赤に、候補の期待値の違いによる物は無い。
 
 | 誤り | 赤（86 件のうち） | §3 でその保証を付けた件の読み |
 |---|---|---|
-| m-G2 | 36 | 赤にならない件が残る。理由は下の 4 つ |
-| m-G3 | 24 | `PLoad` の 2 件のほかは全部赤。`PLoad` は論理に入る個体が無く、hook が 1 つも無い |
-| m-G4 | 77 | 全部赤 |
+| m-G2 | 35 | 赤にならない件が残る。理由は下の 4 つ |
+| m-G3 | 22 | `PLoad` の 2 件のほかは全部赤。`PLoad` は論理に入る個体が無く、hook が 1 つも無い |
+| m-G4 | 76 | 全部赤 |
 | m-G6 | 76 | 全部赤 |
 
 m-G2 で赤にならない件の理由:
-- **決着を読まない:** 取り下げ・失敗・すぐ戻る旧い Unload などで、片付けを個体の終わりの継続で読む。m-G6 で赤になる。実体をロードしない件は m-G6 が当たらず、m-G4 で赤になる事を確かめた。
-- **隙間が無い:** 決着を読むが、候補では片付けの全部が呼び出しの中で同期に終わる。早い決着と本当の決着の間に、読む側の code が走らない。m-G6 で赤になる。
+- **決着を読まない（29 件）:** 取り下げ・失敗・すぐ戻る旧い Unload などで、片付けを個体の終わりの継続で読む。m-G6 で赤になる。実体をロードしない件は m-G6 が当たらず、m-G4 で赤になる事を確かめた。
+- **隙間が無い（15 件）:** 決着を読むが、候補では片付けの全部が呼び出しの中で同期に終わる。早い決着と本当の決着の間に、読む側の code が走らない。m-G6 で赤になる。
 - **driver が両方を待つ（1 件）:** Add の決着も待つので、早い Remove だけでは進まない。m-G6 で赤になる。
 - **何も始めない（3 件）:** `SharedAncestorLoadStartedByOther_…`・`SharedAncestor_WithdrawOneCell_…`・`Concurrent_AddTwoCells_…` は、候補では対象の個体が PreLoad も始めずに終わる（Δ7）。返す物が無いので、どの誤りでも赤にならない。この 3 件の G2 は「始めなかった」事の観測である。
 
 G5・G7〜G11 には当たる誤りを作っていない（§2.4 のとおり）。
+
+### 6.5 W4（正しさの答え）
+
+**見つかった `破れ` は 0 件。** 候補の 2 回目の run（`61e82579`）は 86 件が全部通り、§3 の「確かめる保証」は件ごとに全部観測された。同じ head の対照も全部通過。`OLD`・`ERROR` は 0。
+
+| 原因の組 | 本数 | `破れなし` | `破れなし（前提は起きえない）` | `破れなし（代わりの検査）` | `測れない` |
+|---|---|---|---|---|---|
+| Δ1（`OffSkips…` を含む） | 33 | 28 | 3 | 2 | 0 |
+| Δ5 | 5 | 4 | 1 | 0 | 0 |
+| Δ7 | 5 | 2 | 3 | 0 | 0 |
+| 読み口だけ | 2 | 2 | 0 | 0 | 0 |
+| Δ の外 | 24 | 20 | 1 | 3 | 0 |
+| telemetry | 7 | 4 | 0 | 0 | 3 |
+| 計 | 76 | 60 | 8 | 5 | 3 |
+
+下に名前の無い件は、全部 `破れなし` である。
+
+- **`破れなし（代わりの検査）`:** Δ1 は `Recover_PreUnloadHookFails_…`・`ReservedChildReadyEvent_…`。Δ の外は `StabledRemovesOwnAncestor_…`・`RootLoadedFault_LoadingIncremental…`・`ReleaseFailed_OnCancelCleanup_…`。5 本とも、対照と候補の両方で前提が起きた。
+- **`測れない`:** telemetry の T の 3 本（D7。保証の言明を持たない）。
+- **`破れなし（前提は起きえない）`:** 元の test が作る状況の一部が、候補では起きない。付けた保証は、その状況についての物ではなく、全部観測された。
+
+| test | 候補で起きない事 | 起きない規則 |
+|---|---|---|
+| `UnloadScene_DuringFailedAdd_…` | `OnLoaded` の失敗 | 閉じた後は次の段を始めない（Δ1） |
+| `Remove_DuringLoad_NoFault_…` | `PLoad` の 1 件だけ、G3 を見る hook が無い | 同上 |
+| `Remove_DuringLoad_ThenOwnOnStabledThrows_…` | `PStabled` のほかの 5 件で `OnStabled` の失敗。`PLoad` では G3 を見る hook も無い | 同上 |
+| `LateActiveChild_…` | 子が `OnStabled` に入る | 同上（Δ5） |
+| `SharedAncestor_WithdrawOneCell_…`・`SharedAncestorLoadStartedByOther_…`・`UnloadDuringAncestorLoad_…` | 祖先のロード中に子が始まっている | 子は祖先が Active になってから始まる（Δ7） |
+| `Capture_DuringCancelCleanup_…` | 取消の片付けの中の unload | ロードしていない実体は unload しない（N3） |
+
+**候補の結果の後に直した事（1 巡。上限は 3 巡）。** 1 回目の run（`d4e9e1a5`）は 86 件のうち 84 件が通過。落ちた 2 件は、どちらも test の側で、中核と配線は変えていない（`Scripts/` は `f241c262` のまま）。直した 2 本は、1 件だけの filter でも候補で通った。
+
+| test | 落ち方 | 読み（§2.4） | 直し |
+|---|---|---|---|
+| `OffSkips…` | 180 秒の時間切れ | 行 2。流し直しでなく、誤っている行を書けたので test の誤り。Remove の前に `Build` の合図を待っていた。候補はこの合図を個体の終わりで出す（`KernelWiringProjection.ApplyEnded`） | 待つ条件だけを替えた。言明は変えていない |
+| `SessionUnloadDuringEventLoad_…` | 「Season の unload は Event のロードを待つ間に始まらない」 | 行 3。Δ5。親を外すとその場で閉じ、drain を待たない | 候補の期待値 2 つを替えた。元の値は対照と同じ物で、「直後に Season がまだロード済み」が真 → 偽、「Event のロード中に Season の unload が始まった」が偽 → 真。後ろの G2・G8 は 2 回目で観測された |
+
+**採用の条件への読み。** Δ1 は 33 本、Δ5 は 5 本と、両方に付く `ParentRemove_ChildFailsAfterDeadline_…` の全部が `破れなし` なので、2 つとも条件の 1 つ目を満たす（代わりの検査は Δ1 の 2 本）。Δ7 の 5 本にも `破れ` は無い。採るかどうかは、W5・W5b の後の owner の判定である。
+
+**この答えの限り。**
+- 既存の test が見ていた操作の範囲で `破れ` が無い、という答えである。test に無い操作の保証は言わない。
+- G5・G7〜G11 は、test が破れを拾う事を誤りの注入では確かめていない。
+- Δ7 の 3 本の G2 は、「始めなかった」事の観測に留まる（§6.4）。
 
 ## 7. レビューの採否
 
