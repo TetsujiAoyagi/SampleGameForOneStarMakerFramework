@@ -17,6 +17,21 @@ def git(*args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
 
 
+LFS = os.path.join(repo, git("rev-parse", "--git-common-dir").decode().strip(), "lfs", "objects")
+
+
+def content(data, path):
+    """Git LFS の pointer なら、手元の LFS の実体に替える（実体の sha256 が pointer の oid と同じ事を確かめる）。"""
+    if not data.startswith(b"version https://git-lfs.github.com/spec/v1"):
+        return data, ""
+    oid = data.decode().split("oid sha256:")[1].split()[0]
+    with open(os.path.join(LFS, oid[:2], oid[2:4], oid), "rb") as f:
+        real = f.read()
+    if hashlib.sha256(real).hexdigest() != oid:
+        raise SystemExit("LFS の実体が違う: " + path)
+    return real, " lfs:" + oid
+
+
 def rows(at, paths):
     out = git("ls-tree", "-r", "-z", at, "--", *paths).decode("utf-8")
     for entry in filter(None, out.split("\0")):
@@ -43,10 +58,11 @@ for sha, path, target in wanted:
     batch.stdout.read(1)
     if hashlib.sha1(b"blob %d\0" % size + data).hexdigest() != sha:
         raise SystemExit("blob を書き出せない: " + path)
+    data, lfs = content(data, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "wb") as f:
         f.write(data)
-    lines.append(sha + " " + path)
+    lines.append(sha + " " + path + lfs)
 batch.stdin.close()
 batch.wait()
 
