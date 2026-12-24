@@ -106,7 +106,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// <c>osm.scenes</c> の handler が実行の時に対象を解決すること（AC6）と、unload の待ちを出力に写すこと（AC4b）を固定する。
     /// </summary>
     [TestFixture]
-    public sealed class ScenesDebugCommandHandlerTests : SceneDirectorTestBase
+    public sealed partial class ScenesDebugCommandHandlerTests : SceneDirectorTestBase
     {
         [UnityTest]
         public IEnumerator Handler_ResolvesTheDirectorAtExecutionTime() => UniTask.ToCoroutine(async () =>

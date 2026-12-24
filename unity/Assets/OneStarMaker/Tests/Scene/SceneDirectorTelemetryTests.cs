@@ -21,7 +21,7 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.SceneSystem
 {
     [TestFixture]
-    public class SceneDirectorTelemetryTests : SceneDirectorTestBase
+    public partial class SceneDirectorTelemetryTests : SceneDirectorTestBase
     {
         private sealed class ThrowingDisplay : ILoadingDisplay
         {

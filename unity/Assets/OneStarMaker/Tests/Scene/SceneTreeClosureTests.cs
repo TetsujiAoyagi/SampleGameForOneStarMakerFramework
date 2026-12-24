@@ -25,7 +25,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 到達点で 3 frame 保つ。上限に達した待ちは失敗。
     /// </summary>
     [TestFixture]
-    public sealed class SceneTreeClosureTests : SceneOperationTestBase
+    public sealed partial class SceneTreeClosureTests : SceneOperationTestBase
     {
         private readonly Dictionary<string, int> _created = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Action<TestSceneBase>> _onCreate = new(StringComparer.Ordinal);

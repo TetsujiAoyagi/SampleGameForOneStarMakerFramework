@@ -21,7 +21,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
 
         public void TestStarted(ITest test)
         {
-            if (!test.IsSuite) KernelWiringRecord.Write("TEST", test.FullName);
+            if (test.IsSuite) return;
+            Continued.Begin(test.FullName);
+            KernelWiringRecord.Write("TEST", test.FullName);
         }
 
         public void TestFinished(ITestResult result)

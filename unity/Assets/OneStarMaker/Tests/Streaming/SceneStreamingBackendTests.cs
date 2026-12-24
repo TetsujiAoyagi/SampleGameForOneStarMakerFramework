@@ -25,7 +25,7 @@ namespace OneStarMaker.Tests.Streaming
     /// 木は World の下の OnDemand セル（Cell_x_y）。待ちはゲートとフレームの上限で行う。
     /// </summary>
     [TestFixture]
-    public sealed class SceneStreamingBackendTests : SceneDirectorTestBase
+    public sealed partial class SceneStreamingBackendTests : SceneDirectorTestBase
     {
         private const string World = "World";
         private const int FrameLimit = 120;

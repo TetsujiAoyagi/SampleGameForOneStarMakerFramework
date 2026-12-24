@@ -177,6 +177,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                 await UnitySceneLoadGate.Task;
             }
 
+            SceneLedger.Loaded(this, sceneIdentify);
             if (RootObjectsFactory != null)
             {
                 return (false, RootObjectsFactory(sceneIdentify));
@@ -193,10 +194,13 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
             string sceneIdentify, bool addressablesSceneLoaded)
         {
             UnloadCallCount++;
+            object? started = SceneLedger.UnloadStarted(this, sceneIdentify);
             if (UnitySceneUnloadAction != null)
             {
                 await UnitySceneUnloadAction(sceneIdentify);
             }
+
+            SceneLedger.UnloadEnded(started);
         }
     }
     /// <summary>

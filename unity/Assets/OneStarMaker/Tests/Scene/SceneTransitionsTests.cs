@@ -21,7 +21,7 @@ namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>遷移の層（<see cref="SceneTransitions"/>）の test。どれも実の Director（TestableSceneDirector）の木を通す。</summary>
     [TestFixture]
-    public sealed class SceneTransitionsTests : SceneOperationTestBase
+    public sealed partial class SceneTransitionsTests : SceneOperationTestBase
     {
         /// <summary>撤去が終わるかを見る待ちの上限。終わらない順を、待ちの上限の内に失敗として拾う。</summary>
         private const int SettleFrames = 600;

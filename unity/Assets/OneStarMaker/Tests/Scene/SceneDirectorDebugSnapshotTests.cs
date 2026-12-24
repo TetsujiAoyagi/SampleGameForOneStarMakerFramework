@@ -22,7 +22,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 比較の相手は写しを通らない読み方（テスト用の internal の accessor と、private field の reflection）にし、写しで写しを確かめない。
     /// </summary>
     [TestFixture]
-    public sealed class SceneDirectorDebugSnapshotTests : SceneDirectorTestBase
+    public sealed partial class SceneDirectorDebugSnapshotTests : SceneDirectorTestBase
     {
         // ═══════════════════════════════════════════
         //  AC1: 管理集合・各 SceneState・unload の待ちを完全に写す

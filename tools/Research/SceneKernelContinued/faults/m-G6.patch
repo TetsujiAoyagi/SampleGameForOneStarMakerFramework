@@ -1,0 +1,23 @@
+--- a/unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelWiring/KernelWiringPort.cs
++++ b/unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelWiring/KernelWiringPort.cs
+@@ -235,8 +235,18 @@ private async UniTask<KernelStageResult> StageBody(KernelNode node, KernelStage
+                         return await CleanupHook(node, stage, scene.RunPreUnloadHook);
+ 
+                     case KernelStage.PhysicalUnload:
+-                        await _director.PerformUnitySceneUnload(identity, node.Pair.BackendSceneLoaded);
+-                        return KernelStageResult.Succeeded;
++                        {
++                            // 誤り(m-G6): 実体の返却を 2 frame 遅らせ、枠を先に返す。
++                            async UniTask Later()
++                            {
++                                await UniTask.Yield(PlayerLoopTiming.Update);
++                                await UniTask.Yield(PlayerLoopTiming.Update);
++                                await _director.PerformUnitySceneUnload(identity, node.Pair.BackendSceneLoaded);
++                            }
++
++                            Later().Forget();
++                            return KernelStageResult.Succeeded;
++                        }
+ 
+                     case KernelStage.PreLoadExit:
+                         // hook を始めずに終えた PreLoad（表示の失敗・表示の待ちの間の取消）の出口は空。

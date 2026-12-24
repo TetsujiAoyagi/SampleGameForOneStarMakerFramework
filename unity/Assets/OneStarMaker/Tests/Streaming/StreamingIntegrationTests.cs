@@ -24,7 +24,7 @@ namespace OneStarMaker.Tests.Streaming
     /// Controller の相互作用を検証する。スケルトン段階では全テストが NotImplementedException でレッド。
     /// </summary>
     [TestFixture]
-    public class StreamingIntegrationTests : SceneDirectorTestBase
+    public partial class StreamingIntegrationTests : SceneDirectorTestBase
     {
         private const string World = "World";
         private const float CellSize = 100f;

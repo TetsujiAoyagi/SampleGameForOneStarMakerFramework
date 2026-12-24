@@ -19,7 +19,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 実 Director（I/O だけ差し替え）の合成の木で、gate を使って時点を止める。待ちは 120 frame の上限つき。
     /// </summary>
     [TestFixture]
-    public sealed class SceneInstanceContractTests : SceneOperationTestBase
+    public sealed partial class SceneInstanceContractTests : SceneOperationTestBase
     {
         private IScenes Scenes => Director;
 

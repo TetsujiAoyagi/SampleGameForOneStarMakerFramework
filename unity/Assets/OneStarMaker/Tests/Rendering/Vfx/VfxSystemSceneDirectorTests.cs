@@ -22,7 +22,7 @@ namespace OneStarMaker.Tests.Rendering.Vfx
     /// 観測点は UnitySceneUnloadAction（PerformUnitySceneUnload の中）で、その時点の Destroy 回数を捕捉する。
     /// </summary>
     [TestFixture]
-    public sealed class VfxSystemSceneDirectorTests : SceneDirectorTestBase
+    public sealed partial class VfxSystemSceneDirectorTests : SceneDirectorTestBase
     {
         private FakeVfxBackend _backend = null!;
         private FakeVfxLogger _logger = null!;

@@ -22,7 +22,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 実の Director の入口を Off と Verbose で同じ入力で動かし、観測の組立・memory の取得・送出を分けて数える。
     /// 差し替えは既定の処理へ委譲して値を採るだけで、判定は要求が終わってから行う（観測の中の例外は本体が捕まえるため）。
     /// </summary>
-    public sealed class SceneTelemetryOffTests : SceneDirectorTestBase
+    public sealed partial class SceneTelemetryOffTests : SceneDirectorTestBase
     {
         private const string Identity = "TestScene";
 

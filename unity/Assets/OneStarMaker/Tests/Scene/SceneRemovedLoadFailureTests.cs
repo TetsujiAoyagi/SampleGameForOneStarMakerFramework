@@ -20,7 +20,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// Remove の保留が P の閉じで N・M に立てた印を、失敗した群の回収が「別の撤去の印」と読み、来ない撤去を待ち続けた順を見張る。
     /// </summary>
     [TestFixture]
-    public sealed class SceneRemovedLoadFailureTests : SceneOperationTestBase
+    public sealed partial class SceneRemovedLoadFailureTests : SceneOperationTestBase
     {
         /// <summary>収束を待つ上限。打ち切りではなく、止まった順を赤にするための test の待ち。</summary>
         private const int SettleFrames = 600;

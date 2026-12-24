@@ -45,7 +45,13 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>Dispose(bool) の中で実行するカスタムアクション（片付けの例外の test 用）。</summary>
         public Action? DisposeAction { get; set; }
 
-        public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController) : base(sceneResource, sceneQuery, sceneController) { }
+        public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController) : base(sceneResource, sceneQuery, sceneController)
+        {
+            SceneLedger.Created(this, sceneController);
+        }
+
+        /// <summary>この SceneBase を持つ個体。Director が結んだ後だけ読める。</summary>
+        public ISceneInstance InstanceForTest => Self;
 
         /// <summary>この Scene 所有（<c>Scene(identity)</c>）のロード。lifecycle の action からテストが呼ぶ。</summary>
         public UniTask<IAssetHandle<T>> LoadSceneScopedAssetForTest<T>(AssetKey key, CancellationToken ct = default)
@@ -55,6 +61,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         protected override async UniTask OnPreLoadedImpl(CancellationToken ct)
         {
             PreLoadCalled = true;
+            SceneLedger.PreLoadStarted(this);
             PreLoadCount++;
             if (PreLoadAction != null)
             {

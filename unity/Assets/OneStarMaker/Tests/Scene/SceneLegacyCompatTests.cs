@@ -23,7 +23,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 旧い入口は同じ個体の規則の上で、要求の戻り方だけを今と同じに写す。
     /// </summary>
     [TestFixture]
-    public sealed class SceneLegacyCompatTests : SceneOperationTestBase
+    public sealed partial class SceneLegacyCompatTests : SceneOperationTestBase
     {
         private IScenes Scenes => Director;
 

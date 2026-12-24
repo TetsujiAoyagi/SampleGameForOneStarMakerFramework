@@ -19,7 +19,7 @@ namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>通常例外で失敗した Add の回収回帰。</summary>
     [TestFixture]
-    public class SceneDirectorFailedLoadCleanupTests : SceneDirectorTestBase
+    public partial class SceneDirectorFailedLoadCleanupTests : SceneDirectorTestBase
     {
         [UnityTest]
         public IEnumerator AddScene_OnLoadedException_RemovesScene_AndAllowsReAdd()

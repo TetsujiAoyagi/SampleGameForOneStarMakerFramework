@@ -29,7 +29,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// </para>
     /// </summary>
     [TestFixture]
-    public sealed class SceneDirectorSceneScopedAssetLoadTests : SceneDirectorTestBase
+    public sealed partial class SceneDirectorSceneScopedAssetLoadTests : SceneDirectorTestBase
     {
         private const string Address = "Assets/Test/SceneScopedSource.asset";
 

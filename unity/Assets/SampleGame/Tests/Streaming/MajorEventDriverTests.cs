@@ -26,7 +26,7 @@ namespace OneStarMaker.Tests.Streaming
     /// Add・Remove の回数は、実 Director へそのまま転送する記録の口（<see cref="CountingScenes"/>）で数える。
     /// </summary>
     [TestFixture]
-    public sealed class MajorEventDriverTests : DistanceSeasonTestHost
+    public sealed partial class MajorEventDriverTests : DistanceSeasonTestHost
     {
         private const string SeasonId = "Season_Spring";
         private const string EventId = "Spring_Event_MultiCellProof";

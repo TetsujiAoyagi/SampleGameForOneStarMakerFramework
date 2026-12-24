@@ -30,7 +30,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 照合を答える fake の供給元で、AddScene・UnloadScene を通して記録の寿命と要求の組み立て、失敗の後始末を見る。
     /// </summary>
     [TestFixture]
-    public sealed class SceneDirectorContentLoaderTests : SceneDirectorTestBase
+    public sealed partial class SceneDirectorContentLoaderTests : SceneDirectorTestBase
     {
         private const string ProviderId = "fake-registered-directory";
         private static readonly ContentIdentity Identity = new("set", "r1", "StandaloneWindows64-Player", new string('d', 64));

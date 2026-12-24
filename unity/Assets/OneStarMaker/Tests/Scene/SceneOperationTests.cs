@@ -23,7 +23,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 合流・既存・撤去中は参照の同一性と終了の回数を見る。待ちはシグナルと有限のフレーム上限。
     /// </summary>
     [TestFixture]
-    public sealed class SceneOperationTests : SceneOperationTestBase
+    public sealed partial class SceneOperationTests : SceneOperationTestBase
     {
         /// <summary>
         /// 同じ in-flight Add の先発と後発、既存個体への Add、重複 Remove は同じ個体の寿命を受け、終わりを一度ずつ受ける。

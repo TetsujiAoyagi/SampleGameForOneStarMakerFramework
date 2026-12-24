@@ -29,7 +29,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// RequestActivation を呼ぶ（要求の印が無いだけで false になる空振りを防ぐ）。
     /// </remarks>
     [TestFixture]
-    public sealed class SceneUpdateActivationGateTests : SceneOperationTestBase
+    public sealed partial class SceneUpdateActivationGateTests : SceneOperationTestBase
     {
         private const string Layer = "Gameplay";
 

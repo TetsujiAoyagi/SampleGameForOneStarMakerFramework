@@ -1,0 +1,14 @@
+--- a/unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelWiring/KernelWiringPort.cs
++++ b/unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelWiring/KernelWiringPort.cs
+@@ -240,9 +240,8 @@ private async UniTask<KernelStageResult> StageBody(KernelNode node, KernelStage
+ 
+                     case KernelStage.PreLoadExit:
+                         // hook を始めずに終えた PreLoad（表示の失敗・表示の待ちの間の取消）の出口は空。
+-                        return node.PreLoadHookStarted
+-                            ? await CleanupHook(node, stage, scene.RunAfterUnloadHook)
+-                            : KernelStageResult.Succeeded;
++                        // 誤り(m-G4): OnAfterUnLoaded を呼ばない。
++                        return KernelStageResult.Succeeded;
+ 
+                     case KernelStage.ScopeRelease:
+                         _director._assetManagement.ReleaseScene(identity);

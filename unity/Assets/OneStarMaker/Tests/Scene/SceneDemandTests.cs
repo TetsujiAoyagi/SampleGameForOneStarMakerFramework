@@ -16,7 +16,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 需要は外部の要求から数え、締切は NecessaryAlways の群ごと（群の根の Unity ロードの開始）に決まる。
     /// </summary>
     [TestFixture]
-    public sealed class SceneDemandTests : SceneOperationTestBase
+    public sealed partial class SceneDemandTests : SceneOperationTestBase
     {
         private IScenes Scenes => Director;
 

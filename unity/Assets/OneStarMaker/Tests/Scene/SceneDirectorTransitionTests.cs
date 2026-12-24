@@ -17,7 +17,7 @@ namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>SwitchScene / GoBack と遷移履歴のテスト。</summary>
     [TestFixture]
-    public sealed class SceneDirectorTransitionTests : SceneOperationTestBase
+    public sealed partial class SceneDirectorTransitionTests : SceneOperationTestBase
     {
         /// <summary>撤去が終わるかを見る待ちの上限。終わらない順（base の既知の停止）を、待ちの上限の内に失敗として拾う。</summary>
         private const int SettleFrames = 600;

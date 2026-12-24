@@ -1,0 +1,12 @@
+--- a/unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelWiring/KernelWiringProjection.cs
++++ b/unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelWiring/KernelWiringProjection.cs
+@@ -528,6 +528,9 @@ private void AcceptRemoval(KernelRemoval facts)
+                 {
+                     _removals.Add(facts, _currentRemoval);
+                     NodeOf(facts.Instance).OpenRemovals++;
++                    // 誤り(m-G2): 撤去を、閉じ始めの時点で決着させる。
++                    SceneInstance target = NodeOf(facts.Instance).Instance;
++                    _currentRemoval.Complete(new SceneEnd(SceneEndReason.Removed, target.HasReachedReady, null));
+                     _currentRemoval = null;
+                 }
+             }

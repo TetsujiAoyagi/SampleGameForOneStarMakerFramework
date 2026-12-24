@@ -16,7 +16,7 @@ namespace OneStarMaker.Tests.Streaming
     /// 木と組立は DistanceSeasonIntegrationTests の DistanceWorld を使う。
     /// </summary>
     [TestFixture]
-    public sealed class DistanceBranchClosureTests : DistanceSeasonTestHost
+    public sealed partial class DistanceBranchClosureTests : DistanceSeasonTestHost
     {
         /// <summary>
         /// 距離 Add を対象選択後・要求復帰前（Unity ロード中）に止め、切替で親を外してから Director を解体する。

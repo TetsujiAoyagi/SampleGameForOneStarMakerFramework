@@ -19,7 +19,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 失敗した群（失敗した世代と、その NecessaryAlways の子）だけを回収し、他の需要が残る祖先と Ready に達した祖先は残す。
     /// </summary>
     [TestFixture]
-    public sealed class SceneFailureReclaimTests : SceneOperationTestBase
+    public sealed partial class SceneFailureReclaimTests : SceneOperationTestBase
     {
         private IScenes Scenes => Director;
 

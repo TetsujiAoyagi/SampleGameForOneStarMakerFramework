@@ -23,7 +23,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 実 Director（Unity の I/O だけ差し替え）の合成の木。待ちは 120 frame の上限つき。
     /// </summary>
     [TestFixture]
-    public sealed class SceneRemovalFailureTests : SceneOperationTestBase
+    public sealed partial class SceneRemovalFailureTests : SceneOperationTestBase
     {
         private readonly List<GameObject> _roots = new();
         private readonly Dictionary<string, Exception> _unloadFaults = new(StringComparer.Ordinal);

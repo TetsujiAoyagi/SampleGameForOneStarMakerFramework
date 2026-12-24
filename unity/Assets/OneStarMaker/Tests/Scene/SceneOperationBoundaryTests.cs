@@ -17,7 +17,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 距離の属性を持たない通常の OnDemand 子、表示の待ち、Director の解体の境界を、共通入口（ISceneOperations）で確かめる。
     /// </summary>
     [TestFixture]
-    public sealed class SceneOperationBoundaryTests : SceneOperationTestBase
+    public sealed partial class SceneOperationBoundaryTests : SceneOperationTestBase
     {
         /// <summary>
         /// 通常の OnDemand 子を共通入口だけで操作する。先発と合流者は同じ対象を受け、終了が Add 復帰に先行しても後から同じ理由を読める。

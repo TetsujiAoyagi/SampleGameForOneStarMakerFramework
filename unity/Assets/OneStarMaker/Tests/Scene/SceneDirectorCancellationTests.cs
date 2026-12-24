@@ -18,7 +18,7 @@ namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>キャンセル・LoadCts・ペンディングアンロード テスト。</summary>
     [TestFixture]
-    public class SceneDirectorCancellationTests : SceneDirectorTestBase
+    public partial class SceneDirectorCancellationTests : SceneDirectorTestBase
     {
         [UnityTest]
         public IEnumerator UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest()

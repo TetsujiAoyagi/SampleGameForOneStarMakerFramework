@@ -30,7 +30,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// T-02（識別子ごとの in-flight タスク共有）が入るまで全テストはレッドである。
     /// </summary>
     [TestFixture]
-    public class SceneDirectorConcurrentAddSceneTests : SceneDirectorTestBase
+    public partial class SceneDirectorConcurrentAddSceneTests : SceneDirectorTestBase
     {
         private const string World = "World";
         private const string CellA = "Cell_0_0";
