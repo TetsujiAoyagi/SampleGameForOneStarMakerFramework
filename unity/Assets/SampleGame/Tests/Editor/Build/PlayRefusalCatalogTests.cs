@@ -30,24 +30,44 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void ReloadOfWaitingPressPublishesRefusal()
+        {
+            var prior = PlayEntryRecord.LoadJson();
+            try
+            {
+                var facts = new PlayEntryFacts { Route = PlayEntryRoute.Built, RunPurpose = "reload-fixture" };
+                var transaction = new PlayEntryTransaction(new PlayEntryPorts { CollectFacts = _ => facts });
+                transaction.OnExitingEditMode();
+                Assert.That(transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
+                Assert.That(facts.PressId, Is.Not.Empty);
+                var expected = PlayRefusal.Create(PlayRefusalCode.ReloadInterruptedPlay, PlayEntryDecision.PressInterruptedByReloadReason);
+                LogAssert.Expect(LogType.Warning, new Regex(@"^\[PlayEntry\].*reason=.*" + Regex.Escape(expected.Reason)
+                    + ".*refusalCode=ReloadInterruptedPlay next=.*" + Regex.Escape(expected.NextAction)));
+                PlayEntryInterceptor.PublishBeforeAssemblyReload(transaction);
+                var record = PlayEntryRecord.Load()!.record;
+                Assert.That(record.pressId, Is.EqualTo(facts.PressId));
+                Assert.That(record.refusalCode, Is.EqualTo(expected.Code.ToString()));
+                var rows = PlayStateRows.Build(PlayStateReader.Read());
+                Assert.That(PlayEntryRecord.Load()!.policy.reason, Is.EqualTo(expected.Reason));
+                Assert.That(rows.Single(row => row.Key == "Record.Reason").Text, Is.EqualTo(expected.Reason));
+                Assert.That(rows.Single(row => row.Key == "Record.RefusalCode").Text, Is.EqualTo(expected.Code.ToString()));
+                Assert.That(rows.Single(row => row.Key == "Record.NextAction").Text, Is.EqualTo(expected.NextAction));
+            }
+            finally
+            {
+                if (prior.Length == 0) SessionState.EraseString(PlayEntryRecord.SessionKey);
+                else SessionState.SetString(PlayEntryRecord.SessionKey, prior);
+            }
+        }
+
+        [Test]
         public async Task EachRefusalPathCarriesItsCode()
         {
             var prior = PlayEntryRecord.LoadJson();
             try
             {
                 var facts = new PlayEntryFacts { Route = PlayEntryRoute.Built, RunPurpose = "fixture" };
-                // The fallback after an interrupted wait must keep the reason for that press.
-                var candidates = PlayEntryDecision.Decide(facts);
-                Check(candidates.Refusal, PlayRefusalCode.NoCompatibleCandidate);
-                var interrupted = PlayEntryDecision.PressInterruptedByReload(true)!;
-                Check(interrupted.Refusal, PlayRefusalCode.ReloadInterruptedPlay);
-                LogAssert.Expect(LogType.Warning, new Regex("^\\[PlayEntry\\].*refusalCode=ReloadInterruptedPlay next="));
-                PlayEntryRecord.MarkBlocked(facts, interrupted, interrupted.Refusal!);
-                var doc = PlayEntryRecord.Load()!;
-                Assert.That(doc.record.refusalCode, Is.EqualTo("ReloadInterruptedPlay"));
-                Assert.That(doc.record.nextAction, Is.EqualTo(interrupted.Refusal!.NextAction));
-                var rows = PlayStateRows.Build(PlayStateReader.Read());
-                Assert.That(rows.Single(row => row.Key == "Record.NextAction").Text, Is.EqualTo(doc.record.nextAction));
+                Check(PlayEntryDecision.Decide(facts).Refusal, PlayRefusalCode.NoCompatibleCandidate);
 
                 facts.ConflictReason = PlayRefusal.Create(PlayRefusalCode.VariantProfileActive, "variant clash");
                 Check(PlayEntryDecision.Decide(facts).Refusal, PlayRefusalCode.VariantProfileActive);
@@ -82,7 +102,9 @@ namespace SampleGame.Tests.Editor.Build
 
                 Check(ContentDeliverySettings.RefusalFor(host.Read(), new ContentDeliveryWindow.Settings()), code);
                 var reports = 0;
-                PlayerOverlayLaunch.Launch(host, _ => throw new AssertionException("Unexpected Player ports."), message =>
+                if (code != PlayRefusalCode.HostUnadopted)
+                    LogAssert.Expect(LogType.Error, new Regex(@"^\[PlayerOverlay\]"));
+                PlayerOverlayLaunch.Launch(host, _ => throw new AssertionException("Unexpected Player ports."), PlayHostFixture.IsolatedPlayerNotice(), message =>
                 {
                     reports++;
                     Assert.That(message, Does.Contain(PlayRefusal.NextActionFor(code)));
@@ -100,7 +122,7 @@ namespace SampleGame.Tests.Editor.Build
             Check(PlayRefusal.FromException(missingBuilder!), PlayRefusalCode.AddressablesBuilderMissing);
             await CheckNotReady();
             CheckAcquisitionResults();
-            var player = PlayerOverlayLaunch.Run(new PlayerOverlayLaunchPorts { ObservedLocation = () => (null, "corrupt location") });
+            var player = PlayerOverlayLaunch.Run(new PlayerOverlayLaunchPorts { ObservedLocation = () => (null, "corrupt location") }, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(player.Attempt.refusalCode, Is.EqualTo("PlayerObservationUnreadable"));
             Assert.That(player.Attempt.nextAction, Does.Contain("OneStarMaker/Play Entry"));
             var missingResult = await new VerifyPlaySequence().RunAsync(
@@ -132,7 +154,8 @@ namespace SampleGame.Tests.Editor.Build
                 Check(verify.GetAwaiter().GetResult().Refusal, PlayRefusalCode.HostNotReady);
                 Check(ContentDeliverySettings.RefusalFor(host.Read(), new ContentDeliveryWindow.Settings()), PlayRefusalCode.HostNotReady);
                 var reports = 0;
-                PlayerOverlayLaunch.Launch(host, _ => throw new AssertionException("Unexpected Player ports."), message =>
+                LogAssert.Expect(LogType.Error, new Regex(@"^\[PlayerOverlay\]"));
+                PlayerOverlayLaunch.Launch(host, _ => throw new AssertionException("Unexpected Player ports."), PlayHostFixture.IsolatedPlayerNotice(), message =>
                 {
                     reports++;
                     Assert.That(message, Does.Contain(PlayRefusal.NextActionFor(PlayRefusalCode.HostNotReady)));

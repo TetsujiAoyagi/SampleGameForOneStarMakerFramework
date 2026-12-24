@@ -2,11 +2,14 @@
 
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -26,6 +29,8 @@ namespace SampleGame.Tests.Editor.Build
             internal ContentAcquireProgressView? Progress;
             internal PlayHostRead? HostOverride;
             internal PlayerObservationLocation? Location;
+            internal PlayerLaunchRefusalNotice? Notice;
+            internal Func<string, PlayerOverlayAttemptRead> Attempt = _ => new(PlayerOverlayAttemptReadKind.Absent, null, "");
             internal PlayEntryHost Registration = PlayHostAccess.RequireDefault();
 
             public PlayHostRead Host() => HostOverride ?? PlayHostRead.Ready(Registration);
@@ -52,7 +57,8 @@ namespace SampleGame.Tests.Editor.Build
                 return (entry, problem);
             }
 
-            public PlayerOverlayAttemptRead LastPlayerAttempt(string path) => new(PlayerOverlayAttemptReadKind.Absent, null, "");
+            public PlayerOverlayAttemptRead LastPlayerAttempt(string path) => Attempt(path);
+            public PlayerLaunchRefusalNotice.Entry? PlayerLaunchRefusal() => Notice?.Read();
         }
 
         [Test]
@@ -150,7 +156,7 @@ namespace SampleGame.Tests.Editor.Build
         public void ReadingWritesNothing()
         {
             var keys = new[] { PlayEntryRecord.SessionKey, PlayEntryRecord.ActiveAdmissionKey, PlayEntryVerifyReservation.RefusalKey,
-                PlayEntryInterceptor.SaveAssetsResponseKey, PlayerObservationLocation.SessionKey, ContentAcquireOutcomes.SessionKey,
+                PlayEntryInterceptor.SaveAssetsResponseKey, PlayerObservationLocation.SessionKey, PlayerLaunchRefusalNotice.SessionKey, ContentAcquireOutcomes.SessionKey,
                 "OSM.ContentAcquire.RequestWait.v1", "OSM.ContentDelivery.PlayBridge.v1" };
             var saved = keys.Select(key => SessionState.GetString(key, "")).ToArray();
             const string openedKey = "OSM.PlayEntry.WindowOpened";
@@ -167,15 +173,18 @@ namespace SampleGame.Tests.Editor.Build
             var files = Files();
             try
             {
+                var refusal = PlayRefusal.Create(PlayRefusalCode.PlayerStillObserved, "preserved AC5 notice");
+                PlayerLaunchRefusalNotice.Session.Save(refusal, null);
+                var expected = keys.Select(key => SessionState.GetString(key, "")).ToArray();
                 for (var i = 0; i < 10; i++)
                 {
                     var view = PlayStateReader.Read();
-                    Assert.That(PlayStateRows.Build(view), Is.Not.Empty);
+                    Assert.That(PlayStateRows.Build(view).Single(row => row.Key == "Player.LaunchRefusalReason").Text, Is.EqualTo(refusal.Reason));
                     Assert.That(PlayStateRows.GameView(view), Is.Not.Empty);
                     Assert.That(PlayEntryWindow.ToolbarLabel(), Is.Not.Empty);
                 }
 
-                Assert.That(keys.Select(key => SessionState.GetString(key, "")), Is.EqualTo(saved));
+                Assert.That(keys.Select(key => SessionState.GetString(key, "")), Is.EqualTo(expected));
                 Assert.That(SessionState.GetBool(openedKey, false), Is.EqualTo(opened));
                 Assert.That(PlayEntrySettings.StoredRoute, Is.EqualTo(route));
                 Assert.That(PlayEntrySettings.StoredRunPurpose, Is.EqualTo(purpose));
@@ -313,6 +322,251 @@ namespace SampleGame.Tests.Editor.Build
             }
         }
 
+        [TestCase("Pending")]
+        [TestCase("NewGeneration")]
+        [TestCase("Corrupt")]
+        [TestCase("Unreadable")]
+        public void PlayerLaunchRefusalIsSeparateFromObservedAttempt(string scenario)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "osm-r4-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var a = PlayerObservationLocation.Normalize(PlayerOverlayRecords.LastAttemptPath(Path.Combine(root, "a")));
+            var bAccess = PlayHostFixture.Access(PlayHostFixture.Definition(Path.Combine(root, "b")));
+            var host = bAccess.Read().Require();
+            var b = PlayerObservationLocation.Normalize(PlayerOverlayRecords.LastAttemptPath(host.Player.ArtifactsRoot));
+            var rawLocation = "";
+            var locationWrites = 0;
+            var locationErases = 0;
+            var location = new PlayerObservationLocation(() => rawLocation,
+                value => { locationWrites++; rawLocation = value; }, () => { locationErases++; rawLocation = ""; });
+            var dialogs = new List<string>();
+            var attemptWrites = 0;
+            var locateCalls = 0;
+            var rechecks = 0;
+            var processChecks = 0;
+            var installs = 0;
+            var launches = 0;
+            var timestamp = new DateTimeOffset(2026, 12, 24, 3, 4, 5, TimeSpan.Zero);
+            string noticeJson = "";
+            var noticeWrites = 0;
+            var noticeErases = 0;
+            var notice = new PlayerLaunchRefusalNotice(() => noticeJson,
+                json => { noticeWrites++; noticeJson = json; }, () => { noticeErases++; noticeJson = ""; }, () => timestamp);
+            var sources = new Sources
+            {
+                Location = location, Notice = notice, Registration = host, Attempt = PlayerOverlayRecords.ReadAttemptForObservation,
+            };
+            var ports = PlayerOverlayLaunch.ProductPorts(host, dialogs.Add);
+            ports.ObservedLocation = () => (location.Read(out var problem)?.path, problem);
+            ports.RecordPending = location.Write;
+            ports.RecheckObserved = () =>
+            {
+                rechecks++;
+                PlayerOverlayStartupObserver.PumpOnce(location, _ => { processChecks++; return PlayerProcessLiveness.Alive; },
+                    _ => "", _ => 0, _ => throw new AssertionException("Unexpected terminal result"), _ => { });
+            };
+            ports.WriteAttempt = attempt => { attemptWrites++; PlayerOverlayRecords.WriteAttempt(b, attempt); };
+            ports.StartProcess = _ => { launches++; throw new AssertionException("Player launched"); };
+            ports.InstallBase = _ => { installs++; throw new AssertionException("Installed Player base"); };
+            ports.LocatePlayer = () =>
+            {
+                locateCalls++;
+                Assert.That(notice.Read(), Is.Null, "The old notice is cleared before LocatePlayer.");
+                return PlayablePlayerChoice.NotFound("fixture has no Player");
+            };
+            try
+            {
+                location.Write(a, 42, "100");
+                var prior = rawLocation;
+                locationWrites = 0;
+                var newGeneration = scenario == "NewGeneration";
+                var pid = newGeneration ? 43 : 42;
+                PlayerOverlayRecords.WriteAttempt(a, new PlayerOverlayAttempt
+                {
+                    outcome = nameof(PlayerOverlayOutcome.LaunchedWithoutOverlay),
+                    startup = nameof(PlayerOverlayStartup.Pending),
+                    pid = pid, launchedUtcTicks = newGeneration ? "200" : "100", processStartUtcTicks = "90",
+                    playerLogPath = Path.Combine(root, "player.log"),
+                });
+                if (scenario == "Corrupt") File.WriteAllText(a, "{bad attempt");
+                if (scenario == "Pending")
+                    PlayerOverlayRecords.WriteAttempt(b, new PlayerOverlayAttempt { outcome = nameof(PlayerOverlayOutcome.Cancelled) });
+
+                var aBefore = Snapshot(a);
+                var bBefore = Snapshot(b);
+                var unreadable = scenario is "Corrupt" or "Unreadable";
+                using (var lockFile = scenario == "Unreadable" ? File.Open(a, FileMode.Open, FileAccess.Read, FileShare.None) : null)
+                {
+                    var expected = unreadable ? PlayRefusalCode.PlayerObservationRecordUnreadable : PlayRefusalCode.PlayerStillObserved;
+                    ExpectPlayerStop(expected, a);
+                    var result = PlayerOverlayLaunch.Launch(bAccess, _ => ports, notice, dialogs.Add)!;
+                    Assert.That(result.Attempt.refusalCode, Is.EqualTo(expected.ToString()));
+                    Assert.That(result.Attempt.detail, Does.Contain(a));
+                    Assert.That(result.Attempt.nextAction, unreadable ? Does.Contain("move it aside") : Does.Contain("startup result"));
+                    Assert.That(dialogs.Single(), Does.Contain(result.Attempt.detail).And.Contain(result.Attempt.nextAction));
+                    Assert.That((rechecks, attemptWrites, locateCalls, locationErases, installs, launches), Is.EqualTo((1, 0, 0, 0, 0, 0)));
+                    Assert.That(locationWrites, Is.EqualTo(newGeneration ? 1 : 0));
+                    if (newGeneration) Assert.That(location.Read(out _)!.pid, Is.EqualTo(pid));
+                    else Assert.That(rawLocation, Is.EqualTo(prior));
+
+                    var checks = processChecks;
+                    var savedNotice = noticeJson;
+                    var rows = PlayStateRows.Build(PlayStateReader.Read(sources)).ToDictionary(row => row.Key);
+                    for (var readIndex = 0; readIndex < 3; readIndex++)
+                        Assert.That(PlayStateReader.Read(sources).Player.LaunchRefusalCode.Text, Is.EqualTo(expected.ToString()));
+                    Assert.That((noticeWrites, noticeErases, noticeJson), Is.EqualTo((1, 0, savedNotice)));
+                    Assert.That(rows["Player.Observation"].Text, Does.Contain(pid.ToString()));
+                    Assert.That(rows["Player.LaunchRefusalCode"].Text, Is.EqualTo(expected.ToString()));
+                    Assert.That(rows["Player.LaunchRefusalReason"].Text, Is.EqualTo(result.Attempt.detail));
+                    Assert.That(rows["Player.LaunchRefusalNextAction"].Text, Is.EqualTo(result.Attempt.nextAction));
+                    Assert.That(rows["Player.LaunchRefusalTime"].Text, Is.EqualTo(timestamp.ToString("O")));
+                    Assert.That(rows["Player.LaunchRefusalRequest"].Text, Is.EqualTo(b));
+                    if (unreadable)
+                    {
+                        Assert.That(rows["Player.Startup"].Kind, Is.EqualTo(PlayStateKind.Unreadable));
+                        Assert.That(rows["Player.ObservationCode"].Text, Is.EqualTo(expected.ToString()));
+                    }
+                    else
+                    {
+                        Assert.That(rows["Player.AttemptSource"].Text, Is.EqualTo("Observed attempt: " + a));
+                        Assert.That(rows["Player.AttemptPid"].Text, Is.EqualTo(pid.ToString()));
+                        Assert.That(rows["Player.Startup"].Text, Is.EqualTo("Pending"));
+                    }
+                    Assert.That((rechecks, processChecks, attemptWrites), Is.EqualTo((1, checks, 0)));
+                }
+                Assert.That(Snapshot(a), Is.EqualTo(aBefore));
+                Assert.That(Snapshot(b), Is.EqualTo(bBefore));
+
+                if (scenario == "Corrupt")
+                {
+                    var moved = a + ".saved";
+                    File.Move(a, moved);
+                    ExpectPlayerStop(PlayRefusalCode.NoPlayablePlayer);
+                    PlayerOverlayLaunch.Launch(bAccess, _ => ports, notice, dialogs.Add);
+                    Assert.That((attemptWrites, locateCalls, locationErases), Is.EqualTo((1, 1, 1)));
+                    Assert.That(Snapshot(moved), Is.EqualTo(aBefore));
+                    Assert.That(PlayStateReader.Read(sources).Player.LastAttempt.Text, Is.EqualTo("NoPlayablePlayer"));
+                }
+
+                if (scenario == "Pending")
+                {
+                    // Same-root launch: the new recorded refusal has no process and does not belong to A's observation.
+                    ports.RecordPath = () => a;
+                    ports.WriteAttempt = attempt => PlayerOverlayRecords.WriteAttempt(a, attempt);
+                    ExpectPlayerStop(PlayRefusalCode.NoPlayablePlayer);
+                    PlayerOverlayLaunch.Launch(bAccess, _ => ports, notice, dialogs.Add);
+                    var view = PlayStateReader.Read(sources).Player;
+                    Assert.That(view.Observation.Text, Is.EqualTo("Observing PID 42"));
+                    Assert.That(view.AttemptSource.Text, Is.EqualTo("Latest recorded attempt: " + a));
+                    Assert.That(view.AttemptPid.Kind, Is.EqualTo(PlayStateKind.Unset));
+                    Assert.That(view.RefusalCode.Text, Is.EqualTo("NoPlayablePlayer"));
+                    Assert.That(view.Startup.Text, Is.EqualTo("NotStarted"));
+                    Assert.That(view.LaunchRefusalCode.Kind, Is.EqualTo(PlayStateKind.Unset));
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        [Test]
+        public void PlayerLaunchRefusalNoticeFollowsEditorSession()
+        {
+            var key = PlayerLaunchRefusalNotice.SessionKey;
+            var oldValue = SessionState.GetString(key, "");
+            var rawLocation = "";
+            var a = Path.Combine(Path.GetTempPath(), "fixture-a", "last-attempt.json");
+            var location = new PlayerObservationLocation(() => rawLocation, value => rawLocation = value, () => rawLocation = "");
+            location.Write(a, 42, "100");
+            var sources = new Sources
+            {
+                Location = location,
+                Attempt = _ => new(PlayerOverlayAttemptReadKind.Found, new PlayerOverlayAttempt
+                    { pid = 42, launchedUtcTicks = "100", startup = "Pending" }, ""),
+            };
+            var timestamp = new DateTimeOffset(2026, 12, 24, 13, 0, 0, TimeSpan.Zero);
+            var notice = PlayerLaunchRefusalNotice.ForEditorSession(() => timestamp);
+            sources.Notice = notice;
+            var dialogs = 0;
+            PlayerOverlayLaunchPorts NeverCreate(PlayEntryHost _) => throw new AssertionException("Created a Player port for a non-Ready host");
+            void ShowDialog(string _) { dialogs++; Assert.That(notice.Read(), Is.Not.Null, "save before dialog"); }
+            try
+            {
+                notice.Clear();
+                Assert.That(PlayStateReader.Read(sources).Player.LaunchRefusalCode.Kind, Is.EqualTo(PlayStateKind.Unset));
+                var invalid = new PlayHostAccess(null);
+                sources.HostOverride = invalid.Read();
+                ExpectPlayerStop(PlayRefusalCode.HostInvalid);
+                Assert.That(PlayerOverlayLaunch.Launch(invalid, NeverCreate, notice, ShowDialog), Is.Null);
+                var invalidJson = SessionState.GetString(key, "");
+                Assert.That(invalidJson, Is.Not.Empty);
+                var unadopted = new PlayHostAccess(() => PlayHostRegistration.NotAdopted);
+                Assert.That(PlayerOverlayLaunch.Launch(unadopted, NeverCreate, notice, ShowDialog), Is.Null);
+                Assert.That((SessionState.GetString(key, ""), dialogs), Is.EqualTo((invalidJson, 1)));
+
+                PlayHostAccess? registering = null;
+                timestamp = timestamp.AddMinutes(1);
+                registering = new PlayHostAccess(() =>
+                {
+                    sources.HostOverride = registering!.Read();
+                    Assert.That(sources.HostOverride.State, Is.EqualTo(PlayHostState.NotReady));
+                    ExpectPlayerStop(PlayRefusalCode.HostNotReady);
+                    Assert.That(PlayerOverlayLaunch.Launch(registering!, NeverCreate, notice, ShowDialog), Is.Null);
+                    return PlayHostRegistration.NotAdopted;
+                });
+                Assert.That(registering.Read().State, Is.EqualTo(PlayHostState.Unadopted));
+                var replacement = SessionState.GetString(key, "");
+                Assert.That(replacement, Is.Not.Empty.And.Not.EqualTo(invalidJson));
+                sources.Notice = PlayerLaunchRefusalNotice.ForEditorSession(() => throw new AssertionException("Read asked for time"));
+                var view = PlayStateReader.Read(sources);
+                Assert.That(view.Player.Observation.Text, Is.EqualTo("Observing PID 42"));
+                Assert.That(view.Player.Startup.Text, Is.EqualTo("Pending"));
+                Assert.That(view.Player.LaunchRefusalCode.Text, Is.EqualTo("HostNotReady"));
+                Assert.That(view.Player.LaunchRefusalRequest.Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
+                Assert.That(view.Player.LaunchRefusalTime.Text, Is.EqualTo(timestamp.ToString("O")));
+                var fresh = PlayHostFixture.IsolatedPlayerNotice();
+                Assert.That(fresh.Read(), Is.Null);
+
+                // A broken observation location remains a separate diagnostic from the previous request.
+                rawLocation = "{bad observation";
+                var ready = PlayHostAccess.Default;
+                var ports = PlayerOverlayLaunch.ProductPorts(ready.Read().Require(), ShowDialog);
+                ports.ObservedLocation = () => (location.Read(out var problem)?.path, problem);
+                ports.LocatePlayer = () => throw new AssertionException("A broken location was admitted");
+                timestamp = timestamp.AddMinutes(1);
+                ExpectPlayerStop(PlayRefusalCode.PlayerObservationUnreadable);
+                PlayerOverlayLaunch.Launch(ready, _ => ports, notice, ShowDialog);
+                var brokenLocation = PlayStateReader.Read(sources).Player;
+                Assert.That(brokenLocation.Observation.Kind, Is.EqualTo(PlayStateKind.Unreadable));
+                Assert.That(brokenLocation.ObservationCode.Text, Is.EqualTo("PlayerObservationUnreadable"));
+                Assert.That(brokenLocation.LaunchRefusalCode.Text, Is.EqualTo("PlayerObservationUnreadable"));
+                Assert.That(brokenLocation.LaunchRefusalTime.Text, Is.EqualTo(timestamp.ToString("O")));
+                Assert.That(rawLocation, Is.EqualTo("{bad observation"));
+                PlayEntryWindow.DiscardObservation(location, () => true, location.EraseUnreadable);
+                Assert.That(rawLocation, Is.Empty);
+                Assert.That(PlayStateReader.Read(sources).Player.LaunchRefusalTime.Text, Is.EqualTo(timestamp.ToString("O")));
+                location.Write(a, 42, "100");
+
+                SessionState.SetString(key, "{broken");
+                var broken = PlayStateReader.Read(sources).Player;
+                Assert.That(broken.LaunchRefusalCode.Kind, Is.EqualTo(PlayStateKind.Unreadable));
+                Assert.That(broken.Startup.Text, Is.EqualTo("Pending"));
+                Assert.That(SessionState.GetString(key, ""), Is.EqualTo("{broken"));
+            }
+            finally
+            {
+                if (oldValue.Length == 0) SessionState.EraseString(key);
+                else SessionState.SetString(key, oldValue);
+            }
+        }
+
+        private static (DateTime Modified, string Bytes)? Snapshot(string path) =>
+            File.Exists(path) ? (File.GetLastWriteTimeUtc(path), Convert.ToBase64String(File.ReadAllBytes(path))) : null;
+
+        private static void ExpectPlayerStop(PlayRefusalCode code, string detail = "") =>
+            LogAssert.Expect(LogType.Error, new Regex(@"(?s)^\[PlayerOverlay\].*" + code + ".*" + Regex.Escape(detail)
+                + ".*" + Regex.Escape(PlayRefusal.NextActionFor(code))));
+
         [Test]
         public void UnreadablePlayerLocationCanBeDiscarded()
         {
@@ -322,26 +576,32 @@ namespace SampleGame.Tests.Editor.Build
             var sources = new Sources { Location = location };
             var player = PlayStateReader.Read(sources).Player;
             Assert.That(player.Observation.Kind, Is.EqualTo(PlayStateKind.Unreadable));
-            Assert.That(player.RefusalCode.Text, Is.EqualTo(nameof(PlayRefusalCode.PlayerObservationUnreadable)));
-            Assert.That(player.NextAction.Text, Does.Contain("OneStarMaker/Play Entry").And.Not.Contain("restart"));
+            Assert.That(player.ObservationCode.Text, Is.EqualTo(nameof(PlayRefusalCode.PlayerObservationUnreadable)));
+            Assert.That(player.ObservationNextAction.Text, Does.Contain("OneStarMaker/Play Entry").And.Not.Contain("restart"));
 
-            PlayEntryWindow.DiscardObservation(location, () => false);
-            Assert.That(erases, Is.Zero);
-            PlayEntryWindow.DiscardObservation(location, () => true);
-            Assert.That(erases, Is.EqualTo(1));
+            var eraseCalls = 0;
+            void EraseUnreadable()
+            {
+                eraseCalls++;
+                location.EraseUnreadable();
+            }
+            PlayEntryWindow.DiscardObservation(location, () => false, EraseUnreadable);
+            Assert.That((eraseCalls, erases), Is.EqualTo((0, 0)));
+            PlayEntryWindow.DiscardObservation(location, () => true, EraseUnreadable);
+            Assert.That((eraseCalls, erases), Is.EqualTo((1, 1)));
             var attempts = 0;
             var ports = new PlayerOverlayLaunchPorts
             {
                 ObservedLocation = () => { var entry = location.Read(out var problem); return (entry?.path, problem); },
                 LocatePlayer = () => { attempts++; return PlayablePlayerChoice.NotFound("fixture"); },
             };
-            PlayerOverlayLaunch.Run(ports);
+            PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(attempts, Is.EqualTo(1));
 
             location.Write(Path.Combine(Path.GetTempPath(), "last-attempt.json"), 123, "42");
-            PlayEntryWindow.DiscardObservation(location, () => throw new AssertionException("Readable location prompted."));
-            location.EraseUnreadable();
-            Assert.That(erases, Is.EqualTo(1));
+            eraseCalls = 0;
+            PlayEntryWindow.DiscardObservation(location, () => throw new AssertionException("Readable location prompted."), EraseUnreadable);
+            Assert.That((eraseCalls, erases), Is.EqualTo((0, 1)));
             Assert.That(location.Read(out _), Is.Not.Null);
             value = JsonUtility.ToJson(new PlayerObservationLocation.Entry { path = Path.GetTempPath(), launchedUtcTicks = "42" });
             Assert.That(PlayStateReader.Read(sources).Player.Observation.Kind, Is.EqualTo(PlayStateKind.Unreadable));

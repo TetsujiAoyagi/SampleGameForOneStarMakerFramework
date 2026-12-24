@@ -17,6 +17,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         private Settings _settings = new();
         private CancellationTokenSource? _cts;
         private string _status = "";
+        internal string StatusLine => _status;
         private Vector2 _scroll;
 
         [MenuItem("OneStarMaker/Content/Delivery")]
@@ -76,7 +77,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             if (_cts != null && GUILayout.Button("Cancel download")) CancelDownload(_cts);
             _scroll = EditorGUILayout.BeginScrollView(_scroll, GUILayout.MinHeight(120));
-            EditorGUILayout.SelectableLabel(_status, EditorStyles.wordWrappedLabel,
+            EditorGUILayout.SelectableLabel(StatusLine, EditorStyles.wordWrappedLabel,
                 GUILayout.MinHeight(Math.Max(120, _status.Count(c => c == '\n') * 18)));
             EditorGUILayout.EndScrollView();
         }
@@ -145,9 +146,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
         }
 
-        private async Task ReceivePublished()
+        private Task ReceivePublished() => ReceivePublished(
+            () => EditorUtility.OpenFilePanel("Batch result (last-result.json)", "", "json"));
+
+        internal async Task ReceivePublished(Func<string> chooseResultFile)
         {
-            var resultFile = EditorUtility.OpenFilePanel("Batch result (last-result.json)", "", "json");
+            var resultFile = chooseResultFile();
             if (string.IsNullOrEmpty(resultFile)) return;
             _cts?.Cancel();
             var operation = new CancellationTokenSource();
@@ -204,9 +208,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal enum Operation { Prepare, UsePrepared, Receive }
 
         private Task RunWindowOperation(Operation operation, Func<Task> execute) =>
-            RunWindowOperation(operation, PlayHostAccess.Default.Read(), _settings, EditorApplication.isPlayingOrWillChangePlaymode, execute, Report);
+            RunWindowOperation(operation, PlayHostAccess.Default.Read(), _settings, EditorApplication.isPlayingOrWillChangePlaymode, execute);
 
-        internal static async Task RunWindowOperation(Operation operation, PlayHostRead host, Settings settings,
+        internal Task<PlayRefusal?> RunWindowOperation(Operation operation, PlayHostRead host, Settings settings,
+            bool playingOrEntering, Func<Task> execute) => RunWindowOperation(operation, host, settings, playingOrEntering, execute, Report);
+
+        internal static async Task<PlayRefusal?> RunWindowOperation(Operation operation, PlayHostRead host, Settings settings,
             bool playingOrEntering, Func<Task> execute, Action<PlayRefusal> report)
         {
             if (host.IsReady) ContentDeliverySettings.ApplyDefaults(settings, host.Host);
@@ -216,14 +223,16 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (refusal != null)
             {
                 report(refusal);
-                return;
+                return refusal;
             }
 
-            try { await execute(); }
+            try { await execute(); return null; }
             catch (Exception ex)
             {
-                report(PlayRefusal.FromException(ex) ?? PlayRefusal.Create(operation == Operation.Receive
-                    ? PlayRefusalCode.DeliveryReceiveFailed : PlayRefusalCode.DeliveryPrepareFailed, ex.Message));
+                refusal = PlayRefusal.FromException(ex) ?? PlayRefusal.Create(operation == Operation.Receive
+                    ? PlayRefusalCode.DeliveryReceiveFailed : PlayRefusalCode.DeliveryPrepareFailed, ex.Message);
+                report(refusal);
+                return refusal;
             }
         }
 

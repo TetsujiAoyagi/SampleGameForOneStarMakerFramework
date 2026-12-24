@@ -3,8 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -12,6 +14,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -61,6 +64,83 @@ namespace SampleGame.Tests.Editor.Build
 
         private static SampleGameContentBatch.SuccessFile Roundtrip(object written) =>
             JsonUtility.FromJson<SampleGameContentBatch.SuccessFile>(JsonUtility.ToJson(written, true));
+
+        [TestCase("missing", "PublishedResultMissing")]
+        [TestCase("malformed", "PublishedResultUnreadable")]
+        [TestCase("incomplete", "PublishedResultIncomplete")]
+        [TestCase("batch-failed", "PublishedBatchFailed")]
+        [TestCase("folder", "PublishedDirectoryNotSelected")]
+        [TestCase("manifest-missing", "PublishedManifestMissing")]
+        [TestCase("manifest-malformed", "PublishedManifestUnreadable")]
+        [TestCase("digest", "PublishedResultMismatch")]
+        [TestCase("identity", "PublishedResultMismatch")]
+        [TestCase("declaration", "PublishedResultMismatch")]
+        [TestCase("local-representation", "PublishedResultMismatch")]
+        [TestCase("local-defaults", "PublishedResultMismatch")]
+        [TestCase("no-declaration", "PublishedManifestDeclarationMissing")]
+        [TestCase("not-registered", "DeclarationUnregistered")]
+        public async Task ReceiptRefusalsReachTheVerifyRowsAndTheConsole(string failure, string code)
+        {
+            const string key = PlayEntryVerifyReservation.RefusalKey;
+            var before = SessionState.GetString(key, "");
+            var resultFile = Path.Combine(_root, "last-result.json");
+            var manifest = Path.Combine(_published, "transport.json");
+            var result = Success();
+            switch (failure)
+            {
+                case "incomplete": result.identity = ""; break;
+                case "batch-failed": result.exitCode = SampleGameContentBatch.ExitBuildFailed; break;
+                case "folder": result.publishPath = Path.Combine(_root, "absent"); break;
+                case "manifest-missing": File.Delete(manifest); break;
+                case "manifest-malformed":
+                    File.WriteAllText(manifest, "{\"revision\":");
+                    result.manifestSha256 = VerifyPlayLauncher.Sha256(manifest);
+                    break;
+                case "digest": result.manifestSha256 = new string('0', 64); break;
+                case "identity": result.identity = "wrong-revision"; break;
+                case "declaration": result.declaration = "spring-whitebox"; break;
+                case "local-representation":
+                    result.manifestSha256 = WritePublished(_published, _revision, result.declaration, "Whitebox", "Full");
+                    break;
+                case "local-defaults":
+                    result.manifestSha256 = WritePublished(_published, _revision, result.declaration, "Full", "Planner");
+                    break;
+                case "no-declaration":
+                    result.manifestSha256 = WritePublished(_published, _revision, "", "", null);
+                    break;
+                case "not-registered":
+                    result.declaration = "unregistered-fixture";
+                    result.manifestSha256 = WritePublished(_published, _revision, result.declaration, "Full", "Full");
+                    break;
+            }
+            if (failure != "missing") File.WriteAllText(resultFile, failure == "malformed" ? "{\"exitCode\":" : JsonUtility.ToJson(result));
+            var expectedNext = PlayRefusal.NextActionFor(Enum.Parse<PlayRefusalCode>(code));
+            try
+            {
+                LogAssert.Expect(LogType.Error, new Regex(@"(?s)^\[VerifyPlay\] receive .* at Start: .+\nNext: " + Regex.Escape(expectedNext)));
+                var refusal = await VerifyPlayLauncher.ReceiveAsync(PlayHostAccess.Default, resultFile,
+                    () => failure == "folder" ? null : throw new AssertionException("Unexpected folder prompt"),
+                    false, CancellationToken.None, new VerifyPlayLauncher.DirectoryPlayEffects
+                    {
+                        ReadMapSceneNames = _ => throw new AssertionException("Editor prechecks preceded receipt validation"),
+                        Install = (_, _) => throw new AssertionException("Invalid receipt reached install"),
+                    });
+                Assert.That(refusal.Stage, Is.EqualTo(VerifyPlayStage.Start));
+                Assert.That(refusal.Refusal?.Code.ToString(), Is.EqualTo(code));
+                var stored = PlayEntryVerifyReservation.ReadRefusal()!;
+                Assert.That((stored.code, stored.reason, stored.nextAction), Is.EqualTo((code, refusal.Refusal!.Reason, expectedNext)));
+                var rows = PlayStateRows.Build(PlayStateReader.Read()).ToDictionary(row => row.Key);
+                Assert.That(rows["Operations.VerifyCode"].Text, Is.EqualTo(code));
+                Assert.That(rows["Operations.VerifyReason"].Text, Is.EqualTo(stored.reason));
+                Assert.That(rows["Operations.VerifyNextAction"].Text, Is.EqualTo(expectedNext));
+                Assert.That(rows["Operations.VerifyDeclaration"].Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
+            }
+            finally
+            {
+                if (before.Length == 0) SessionState.EraseString(key);
+                else SessionState.SetString(key, before);
+            }
+        }
 
         // ═══ AC15 ═══
 
@@ -249,7 +329,7 @@ namespace SampleGame.Tests.Editor.Build
             JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(Path.Combine(published, "transport.json")));
 
         /// <summary>1 file の content と、宣言を持つ transport.json を書き、transport.json の SHA-256 を返す。</summary>
-        private static string WritePublished(string published, string revision, string declaration, string representation, string? companion)
+        internal static string WritePublished(string published, string revision, string declaration, string representation, string? companion)
         {
             Directory.CreateDirectory(Path.Combine(published, "content"));
             var payload = Encoding.UTF8.GetBytes("bs5b2 payload");

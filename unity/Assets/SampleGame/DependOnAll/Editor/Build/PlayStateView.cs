@@ -129,6 +129,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal sealed class PlayerFields
         {
             internal PlayStateValue Observation { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue ObservationCode { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue ObservationNextAction { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue AttemptSource { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue AttemptPid { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue AttemptTime { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue LaunchRefusalCode { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue LaunchRefusalReason { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue LaunchRefusalNextAction { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue LaunchRefusalTime { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue LaunchRefusalRequest { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue LastAttempt { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue Startup { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue LastReason { get; set; } = PlayStateValue.Unset;

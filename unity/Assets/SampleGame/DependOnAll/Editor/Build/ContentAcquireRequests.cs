@@ -330,19 +330,21 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal const string ProcessingPath = "UserSettings/OSMContentAcquireRequest.processing.json";
         private const string LogPrefix = "[ContentAcquireRequest] ";
 
-        private static readonly ContentAcquireRequestProcessor Processor = new(new ContentAcquireRequestPorts
+        private static readonly ContentAcquireRequestProcessor Processor = new(ProductPorts());
+
+        internal static ContentAcquireRequestPorts ProductPorts(ContentAcquirePorts? acquire = null) => new()
         {
             IsIdle = () => !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling
                            && !EditorApplication.isUpdating && !ContentAcquireLauncher.IsRunning && PlayEntryInterceptor.IsEntryIdle,
             CanClaim = () => CanClaim(PlayHostAccess.Default),
-            Start = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.Request),
+            Start = () => ContentAcquireLauncher.Start(acquire ?? ContentAcquireLauncher.DefaultPorts(), ContentAcquireTriggers.Request),
             RunningId = () => ContentAcquireLauncher.RunningOperationId,
             FindOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
             ReadWait = SessionWait.Read,
             WriteWait = SessionWait.Write,
             Warn = message => Debug.LogWarning(LogPrefix + message),
             Log = message => Debug.Log(LogPrefix + message),
-        });
+        };
 
         /// <summary>依頼を取ってよいかの判定（未採用は黙って取らない、未準備・不正は理由つきで取らない）。</summary>
         internal static (bool Claim, string Reason) CanClaim(PlayHostAccess access)

@@ -116,7 +116,10 @@ namespace SampleGame.Tests.Editor.Build
                     // Player: 製品の port を作らない。拒否の理由は未採用以外で 1 回。
                     var portsMade = 0;
                     var rejects = new List<string>();
-                    var result = PlayerOverlayLaunch.Launch(access, _ => { portsMade++; return new PlayerOverlayLaunchPorts(); }, rejects.Add);
+                    if (!unadopted) UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                        new System.Text.RegularExpressions.Regex(@"^\[PlayerOverlay\]"));
+                    var result = PlayerOverlayLaunch.Launch(access, _ => { portsMade++; return new PlayerOverlayLaunchPorts(); },
+                        PlayHostFixture.IsolatedPlayerNotice(), rejects.Add);
                     Assert.That((result, portsMade, rejects.Count), Is.EqualTo(((PlayerOverlayLaunchResult?)null, 0, unadopted ? 0 : 1)), name);
                     // Verify: 副作用より前に拒否（同期で終わる）。
                     var verify = VerifyPlayLauncher.VerifyAsync(access, PlayHostFixture.Declare(PlayHostFixture.Extra), false);
@@ -144,7 +147,7 @@ namespace SampleGame.Tests.Editor.Build
             {
                 portsMade++;
                 return new PlayerOverlayLaunchPorts { LocatePlayer = () => throw new InvalidOperationException("stop here") };
-            }, _ => { }), "Ready は製品の port を作って起動の段へ進む");
+            }, PlayHostFixture.IsolatedPlayerNotice(), _ => { }), "Ready は製品の port を作って起動の段へ進む");
             Assert.That(portsMade, Is.EqualTo(1));
         }
 
@@ -336,7 +339,7 @@ namespace SampleGame.Tests.Editor.Build
                 WriteAttempt = _ => calls.Add("Write"),
                 Stop = _ => calls.Add("Stop"),
             };
-            var refused = PlayerOverlayLaunch.Run(ports);
+            var refused = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(refused.Outcome, Is.EqualTo(PlayerOverlayOutcome.EntryFailed));
             Assert.That(refused.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerStillObserved)));
             Assert.That(refused.Attempt.nextAction, Is.Not.Empty);
@@ -349,7 +352,7 @@ namespace SampleGame.Tests.Editor.Build
             WriteAttempt("a", 11, "100", PlayerOverlayStartup.Failed);
             Assert.That(Pump(memory, diagnoses), Is.False);
             Assert.That(memory.Value, Is.Empty);
-            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(ports));
+            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice()));
             Assert.That(calls, Has.Member("Locate"), "A の終了後は B の起動へ進む");
         }
 
@@ -396,7 +399,7 @@ namespace SampleGame.Tests.Editor.Build
                 ObservedLocation = () => { var e = broken.Location.Read(out var p); return (e?.path, p); },
                 LocatePlayer = () => { calls.Add("Locate"); throw new InvalidOperationException("must not locate"); },
                 WriteAttempt = _ => calls.Add("Write"),
-            });
+            }, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(calls, Is.Empty);
         }
 
@@ -470,7 +473,7 @@ namespace SampleGame.Tests.Editor.Build
                     RecheckObserved = () => { calls.Add("Recheck"); Pump(memory, diagnoses); },
                     LocatePlayer = () => { calls.Add("Locate"); throw new InvalidOperationException("must not locate"); },
                     WriteAttempt = _ => calls.Add("Write"),
-                });
+                }, PlayHostFixture.IsolatedPlayerNotice());
                 Assert.That(calls, Is.EqualTo(new[] { "Recheck" }), label + ": B は副作用 0 で拒否");
             }
 
@@ -510,12 +513,12 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Pump(memory, diagnoses), Is.False);
             // 記録が戻り Pending のまま: 次の B の要求は照合し直しても A を観測中として拒否する。
             File.WriteAllText(a, original);
-            PlayerOverlayLaunch.Run(Ports());
+            PlayerOverlayLaunch.Run(Ports(), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(calls, Is.EqualTo(new[] { "Recheck" }));
             // A が終端になった: 次の B の要求の照合し直しで観測先が消え、B の起動へ進む（reload を待たない）。
             WriteAttempt("a", 80, "800", PlayerOverlayStartup.Failed);
             calls.Clear();
-            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(Ports()));
+            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(Ports(), PlayHostFixture.IsolatedPlayerNotice()));
             Assert.That(calls, Is.EqualTo(new[] { "Recheck", "Locate" }));
             Assert.That(memory.Value, Is.Empty);
         }

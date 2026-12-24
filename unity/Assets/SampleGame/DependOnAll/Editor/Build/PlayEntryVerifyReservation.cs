@@ -100,7 +100,6 @@ namespace SampleGame.DependOnAll.Editor.Build
                     Report(ports, declarationName, PlayRefusal.Create(PlayRefusalCode.RecoveryUnavailable, "This Play record no longer offers Build with Verify Play."));
                     return;
                 }
-                SessionState.EraseString(RefusalKey);
                 var outcome = await ports.Verify(declaration!);
                 if (outcome.Refusal != null)
                 {
@@ -160,7 +159,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             running ? PlayRefusal.VerifyBusy() : entryIdle ? null : PlayRefusal.EntryBusy();
 
         /// <summary>製品の口。検証の eval は <see cref="PlayEntryVerifyPorts.Verify"/> だけを build しない spy に替えて同じ予約を通す。</summary>
-        internal static PlayEntryVerifyPorts ProductPorts() => new()
+        internal static PlayEntryVerifyPorts ProductPorts() => ProductPortsWithDialog(message =>
+        {
+            if (!Application.isBatchMode) EditorUtility.DisplayDialog("Verify Play", message, "OK");
+        });
+
+        internal static PlayEntryVerifyPorts ProductPortsWithDialog(Action<string> showDialog) => new()
         {
             Schedule = action => EditorApplication.delayCall += () => action(),
             Host = () => PlayHostAccess.Default.ForNewOperation(),
@@ -171,7 +175,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             Report = message =>
             {
                 Debug.LogWarning(PlayEntryRecord.LogPrefix + message);
-                if (!Application.isBatchMode) EditorUtility.DisplayDialog("Verify Play", message, "OK");
+                showDialog(message);
             },
         };
     }

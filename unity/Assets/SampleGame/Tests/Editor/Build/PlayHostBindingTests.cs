@@ -22,6 +22,12 @@ namespace SampleGame.Tests.Editor.Build
     /// </summary>
     internal static class PlayHostFixture
     {
+        internal static PlayerLaunchRefusalNotice IsolatedPlayerNotice()
+        {
+            var json = string.Empty;
+            return new PlayerLaunchRefusalNotice(() => json, value => json = value, () => json = string.Empty, () => System.DateTimeOffset.UtcNow);
+        }
+
         internal const string Prefix = "ALTGAME_";
         internal const string Extra = "alt-extra";
         internal const string Other = "alt-other";
@@ -340,7 +346,7 @@ namespace SampleGame.Tests.Editor.Build
             ports.Warn = _ => { };
             ports.Stop = _ => { };
 
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
             Assert.That(Path.GetFileName(launched!.Executable), Is.EqualTo("Alt.exe"));
             var placed = launched.Environment.Keys.Where(x => x != "PATH").OrderBy(x => x, StringComparer.Ordinal).ToArray();
@@ -586,13 +592,16 @@ namespace SampleGame.Tests.Editor.Build
         public void WireCompatibility_DeliverySettings_KeepSavedValues_AndFillOnlyMissingFields()
         {
             var path = Path.Combine(_root, "delivery.json");
-            // base の窓が書いた形（全欄あり）。保存値の空も保存値として残す。
+            var host = PlayHostAccess.RequireDefault();
+            // 旧 JSON は印が無い。空の content set は既定で埋め、空でない値は保つ。
             File.WriteAllText(path, "{\"sourceMode\":0,\"contentSet\":\"\",\"representation\":\"Whitebox\",\"cacheRoot\":\"C:/c\",\"budget\":5}");
             var saved = ContentDeliveryWindow.LoadSettings(path);
-            Assert.That((saved.contentSet, saved.representation, saved.cacheRoot, saved.budget), Is.EqualTo(("", "Whitebox", "C:/c", 5L)));
+            Assert.That((saved.contentSet, saved.representation, saved.cacheRoot, saved.budget),
+                Is.EqualTo((host.DeliveryContentSet, "Whitebox", "C:/c", 5L)));
+            File.WriteAllText(path, "{\"contentSet\":\"\",\"contentSetExplicit\":true,\"representation\":\"Whitebox\"}");
+            Assert.That(ContentDeliveryWindow.LoadSettings(path).contentSet, Is.Empty);
             File.WriteAllText(path, "{\"cacheRoot\":\"C:/c\"}");
             var missing = ContentDeliveryWindow.LoadSettings(path);
-            var host = PlayHostAccess.RequireDefault();
             Assert.That((missing.contentSet, missing.representation), Is.EqualTo((host.DeliveryContentSet, host.DeliveryRepresentation)));
             var absent = ContentDeliveryWindow.LoadSettings(Path.Combine(_root, "absent.json"));
             Assert.That((absent.contentSet, absent.representation), Is.EqualTo((host.DeliveryContentSet, host.DeliveryRepresentation)));

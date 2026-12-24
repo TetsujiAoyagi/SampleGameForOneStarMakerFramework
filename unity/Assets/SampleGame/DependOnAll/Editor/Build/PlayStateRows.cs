@@ -121,6 +121,16 @@ namespace SampleGame.DependOnAll.Editor.Build
             rows.Add(new(nameof(view.Player), nameof(view.Player.LastReason), "Last Reason", view.Player.LastReason, summary: false));
             rows.Add(new(nameof(view.Player), nameof(view.Player.RefusalCode), "Refusal Code", view.Player.RefusalCode, summary: false));
             rows.Add(new(nameof(view.Player), nameof(view.Player.NextAction), "Next action", view.Player.NextAction, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.ObservationCode), "Observation Code", view.Player.ObservationCode, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.ObservationNextAction), "Observation Next Action", view.Player.ObservationNextAction, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.AttemptSource), "Attempt Source", view.Player.AttemptSource, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.AttemptPid), "Attempt PID", view.Player.AttemptPid, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.AttemptTime), "Attempt Launch Time (UTC)", view.Player.AttemptTime, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.LaunchRefusalCode), "Previous Launch Refusal Code", view.Player.LaunchRefusalCode, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.LaunchRefusalReason), "Previous Launch Refusal Reason", view.Player.LaunchRefusalReason, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.LaunchRefusalNextAction), "Previous Launch Refusal Next Action", view.Player.LaunchRefusalNextAction, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.LaunchRefusalTime), "Previous Launch Refusal Time (UTC)", view.Player.LaunchRefusalTime, summary: false));
+            rows.Add(new(nameof(view.Player), nameof(view.Player.LaunchRefusalRequest), "Previous Launch Refusal Requested Record", view.Player.LaunchRefusalRequest, summary: false));
             return rows;
         }
 

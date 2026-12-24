@@ -104,10 +104,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 段の列を 1 回走らせる。install の継続が main thread で走るので、列の本体の寿命を <see cref="MainThreadInstallTracker"/> に数えさせる
         /// （遊べる Player の入口が、この列の install の予約に合流して main thread を塞がないように）。
         /// </summary>
-        internal Task<VerifyPlayOutcome> RunAsync(IVerifyPlayStages stages, CancellationToken token) =>
-            MainThreadInstallTracker.Track(() => RunCoreAsync(stages, token));
+        internal Task<VerifyPlayOutcome> RunAsync(IVerifyPlayStages stages, CancellationToken token, Action? onAccepted = null) =>
+            MainThreadInstallTracker.Track(() => RunCoreAsync(stages, token, onAccepted));
 
-        private async Task<VerifyPlayOutcome> RunCoreAsync(IVerifyPlayStages stages, CancellationToken token)
+        private async Task<VerifyPlayOutcome> RunCoreAsync(IVerifyPlayStages stages, CancellationToken token, Action? onAccepted)
         {
             if (stages == null) throw new ArgumentNullException(nameof(stages));
             if (_running)
@@ -122,6 +122,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (reason != null) return VerifyPlayOutcome.Rejected(stage, reason);
                 if (token.IsCancellationRequested) return VerifyPlayOutcome.Cancelled(stage);
 
+                onAccepted?.Invoke();
                 stage = VerifyPlayStage.Produce;
                 var published = stages.Produce();
                 if (token.IsCancellationRequested) return VerifyPlayOutcome.Cancelled(stage);
@@ -193,30 +194,32 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string LogPrefix = "[VerifyPlay] ";
 
         /// <summary>検証 Play の入口。<paramref name="interactive"/> が偽（eval・テスト）なら dialog を出さず、拒否で止まる。</summary>
-        internal static async Task<VerifyPlayOutcome> VerifyAsync(BuildPurposeDeclaration declaration, bool interactive)
-        {
-            var outcome = await VerifyAsync(PlayHostAccess.Default, declaration, interactive);
-            PlayEntryVerifyReservation.StoreRefusal(declaration.Name, outcome.Refusal);
-            return outcome;
-        }
+        internal static Task<VerifyPlayOutcome> VerifyAsync(BuildPurposeDeclaration declaration, bool interactive) =>
+            VerifyAsync(PlayHostAccess.Default, declaration, interactive);
 
         /// <summary>登録 <paramref name="access"/> で検証 Play する。未採用・未準備・不正なら副作用より前に理由つきで拒否する。</summary>
-        internal static async Task<VerifyPlayOutcome> VerifyAsync(PlayHostAccess access, BuildPurposeDeclaration declaration, bool interactive)
+        internal static async Task<VerifyPlayOutcome> VerifyAsync(PlayHostAccess access, BuildPurposeDeclaration declaration, bool interactive,
+            DirectoryPlayEffects? effects = null)
         {
-            if (!TryHost(access, out var host, out var rejected)) return rejected!;
+            if (!TryHost(access, out var host, out var rejected))
+            {
+                if (rejected?.Refusal != null)
+                    PlayEntryVerifyReservation.StoreRefusal(declaration.Name, rejected.Refusal);
+                return rejected!;
+            }
             VerifyPlayOutcome outcome;
             try
             {
                 outcome = await VerifyPlaySequence.Shared.RunAsync(
-                    new PurposeStages(declaration, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host),
-                    CancellationToken.None);
+                    new PurposeStages(declaration, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host, effects),
+                    CancellationToken.None, ClearPreviousRefusal);
             }
             catch (Exception ex)
             {
                 outcome = VerifyPlayOutcome.Failed(VerifyPlayStage.Start,
                     PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message), ex);
             }
-            Report("verify " + declaration.Name, outcome);
+            SaveAndReport("verify " + declaration.Name, declaration.Name, outcome);
             return outcome;
         }
 
@@ -233,15 +236,30 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// manifest SHA-256 の期待値と identity をそこから取る。<paramref name="chooseFolder"/> は結果 file の publishPath が
         /// 手元に無い時だけ呼ぶ。
         /// </summary>
-        internal static async Task<VerifyPlayOutcome> ReceiveAsync(string resultFilePath, Func<string?> chooseFolder, bool interactive,
-            CancellationToken token)
+        internal static Task<VerifyPlayOutcome> ReceiveAsync(string resultFilePath, Func<string?> chooseFolder, bool interactive,
+            CancellationToken token) =>
+            ReceiveAsync(PlayHostAccess.Default, resultFilePath, chooseFolder, interactive, token);
+
+        internal static async Task<VerifyPlayOutcome> ReceiveAsync(PlayHostAccess access, string resultFilePath, Func<string?> chooseFolder,
+            bool interactive, CancellationToken token, DirectoryPlayEffects? effects = null)
         {
-            if (!TryHost(PlayHostAccess.Default, out var host, out var rejected)) return rejected!;
-            var stages = new ReceivedStages(resultFilePath, chooseFolder, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host);
-            var outcome = await VerifyPlaySequence.Shared.RunAsync(stages, token);
-            PlayEntryVerifyReservation.StoreRefusal(stages.AcceptedDeclaration, outcome.Refusal);
-            Report("receive " + resultFilePath, outcome);
+            if (!TryHost(access, out var host, out var rejected))
+            {
+                if (rejected?.Refusal != null) PlayEntryVerifyReservation.StoreRefusal("", rejected.Refusal);
+                return rejected!;
+            }
+            var stages = new ReceivedStages(resultFilePath, chooseFolder, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host, effects);
+            var outcome = await VerifyPlaySequence.Shared.RunAsync(stages, token, ClearPreviousRefusal);
+            SaveAndReport("receive " + resultFilePath, stages.AcceptedDeclaration, outcome);
             return outcome;
+        }
+
+        private static void ClearPreviousRefusal() => PlayEntryVerifyReservation.StoreRefusal("", null);
+
+        private static void SaveAndReport(string operation, string declaration, VerifyPlayOutcome outcome)
+        {
+            if (outcome.Refusal != null) PlayEntryVerifyReservation.StoreRefusal(declaration, outcome.Refusal);
+            Report(operation, outcome);
         }
 
         private static void Report(string operation, VerifyPlayOutcome outcome)
@@ -289,11 +307,10 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal static IReadOnlyList<string> FindReusableLoadedScenes() => FindReusableLoadedScenes(PlayHostAccess.RequireDefault());
 
-        internal static IReadOnlyList<string> FindReusableLoadedScenes(PlayEntryHost host)
+        internal static IReadOnlyList<string> FindReusableLoadedScenes(PlayEntryHost host,
+            Func<PlayEntryHost, ICollection<string>?>? readNames = null)
         {
-            var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(host.SceneResourceMapPath);
-            if (map == null) throw PlayRefusal.MissingMap(host.SceneResourceMapPath).ToException();
-            var names = new HashSet<string>(map.SceneResources.Where(x => x != null).Select(x => x.Identity), StringComparer.Ordinal);
+            var names = (readNames ?? ReadMapSceneNames)(host) ?? throw PlayRefusal.MissingMap(host.SceneResourceMapPath).ToException();
             var loaded = new List<(string, string)>();
             for (var i = 0; i < SceneManager.sceneCount; i++)
             {
@@ -303,13 +320,20 @@ namespace SampleGame.DependOnAll.Editor.Build
             return FindReusableScenes(loaded, names, host.UiCommonPath);
         }
 
+        private static ICollection<string>? ReadMapSceneNames(PlayEntryHost host)
+        {
+            var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(host.SceneResourceMapPath);
+            return map == null ? null : new HashSet<string>(
+                map.SceneResources.Where(scene => scene != null).Select(scene => scene.Identity), StringComparer.Ordinal);
+        }
+
         /// <summary>
         /// 起動が再利用しうる Scene が開いていれば拒否する。menu からなら閉じて空 Scene で続けるかを聞く
         /// （未保存の変更は Unity の保存の確認を通す）。Play 後に元の構成へは戻さない。
         /// </summary>
-        private static PlayRefusal? OfferCloseScenes(bool interactive, PlayEntryHost host)
+        private static PlayRefusal? OfferCloseScenes(bool interactive, PlayEntryHost host, Func<PlayEntryHost, ICollection<string>?>? readNames)
         {
-            var scenes = FindReusableLoadedScenes(host);
+            var scenes = FindReusableLoadedScenes(host, readNames);
             if (scenes.Count == 0) return null;
             var message = "Open scenes that startup would reuse instead of the content directory: " + string.Join(", ", scenes);
             if (!interactive || !EditorUtility.DisplayDialog("Source scenes are open", message,
@@ -317,7 +341,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return PlayRefusal.Create(PlayRefusalCode.ScenesWouldBeReused, message);
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return PlayRefusal.Create(PlayRefusalCode.ScenesWouldBeReused, message);
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            scenes = FindReusableLoadedScenes(host);
+            scenes = FindReusableLoadedScenes(host, readNames);
             return scenes.Count == 0 ? null : PlayRefusal.Create(PlayRefusalCode.ScenesWouldBeReused, message);
         }
 
@@ -419,6 +443,16 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         // ─── 段 ───
 
+        /// <summary>External effects used by the directory sequence. Tests can hold install in flight without a real build or Play.</summary>
+        internal sealed class DirectoryPlayEffects
+        {
+            internal Func<PlayEntryHost, ICollection<string>?>? ReadMapSceneNames { get; set; }
+            internal Func<PublishedContent>? BuildAndPublish { get; set; }
+            internal Func<PublishedContent, CancellationToken, Task<InstalledContent>>? Install { get; set; }
+            internal Action<PublishedContent, InstalledContent>? Bridge { get; set; }
+            internal Action? EnterPlaymode { get; set; }
+        }
+
         /// <summary>2 経路が共有する段（install・直前の再検査・bridge・EnterPlaymode）。</summary>
         internal abstract class DirectoryPlayStages : IVerifyPlayStages
         {
@@ -427,6 +461,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             private readonly long _diskBudget;
             protected readonly bool Interactive;
             protected readonly PlayEntryHost Host;
+            protected readonly DirectoryPlayEffects? Effects;
             protected IReadOnlyList<string> ControlledKeys = Array.Empty<string>();
             // 受理した published directory（宣言と内容の再確認に使う）。受理の前は null。
             protected PublishedContent? Accepted;
@@ -434,9 +469,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             private string _issuedLedger = string.Empty;
 
             protected DirectoryPlayStages(bool interactive, Func<string, string> firstSceneOf, ContentDeliveryWindow.Settings settings,
-                PlayEntryHost? host)
+                PlayEntryHost? host, DirectoryPlayEffects? effects)
             {
                 Interactive = interactive;
+                Effects = effects;
                 _firstSceneOf = firstSceneOf ?? throw new ArgumentNullException(nameof(firstSceneOf));
                 _cacheRoot = ResolveCacheRoot(settings.cacheRoot);
                 _diskBudget = settings.budget;
@@ -457,13 +493,14 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 ControlledKeys = controlledKeys;
                 return PlayAsLauncher.CheckEditorState()
-                       ?? OfferCloseScenes(Interactive, Host)
+                       ?? OfferCloseScenes(Interactive, Host, Effects?.ReadMapSceneNames)
                        ?? PlayAsLauncher.OfferDeliveryReset(Interactive)
                        ?? PlayAsLauncher.CheckLaunchConflicts(ControlledKeys, Environment.GetCommandLineArgs(), Host);
             }
 
             public async Task<InstalledContent> InstallAsync(PublishedContent published, CancellationToken token)
             {
+                if (Effects?.Install is { } install) return await install(published, token);
                 var request = new ContentInstallRequest(published.ManifestSha256, published.ContentSet, published.Identity,
                     Target, RootSchemaVersion, _diskBudget);
                 using var source = new LocalContentArtifactSource(published.PublishPath);
@@ -481,7 +518,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 var accepted = CheckAcceptedDeclaration();
                 if (accepted != null) return accepted;
-                var scenes = FindReusableLoadedScenes(Host);
+                var scenes = FindReusableLoadedScenes(Host, Effects?.ReadMapSceneNames);
                 if (scenes.Count != 0) return PlayRefusal.Create(PlayRefusalCode.ScenesWouldBeReused, "Open scenes that startup would reuse: " + string.Join(", ", scenes));
                 return PlayAsLauncher.CheckEditorState()
                        ?? PlayAsLauncher.CheckLaunchConflicts(ControlledKeys, Environment.GetCommandLineArgs(), Host);
@@ -510,11 +547,14 @@ namespace SampleGame.DependOnAll.Editor.Build
             /// 受理した宣言と経路 Built の対を、置く値と同じ世代に保存する（record は保存した選択ではなくこの対を写す）。世代は最初の書込の前に
             /// 受け取って保つ（途中の例外・入場の失敗では <see cref="ResetBridge"/> がこの世代だけを戻す）。
             /// </summary>
-            public void Bridge(PublishedContent published, InstalledContent installed) =>
-                ContentDeliveryPlayBridge.ApplyForOnePlay(BridgeValues(published, installed), published.DeclarationName,
+            public void Bridge(PublishedContent published, InstalledContent installed)
+            {
+                if (Effects?.Bridge is { } bridge) bridge(published, installed);
+                else ContentDeliveryPlayBridge.ApplyForOnePlay(BridgeValues(published, installed), published.DeclarationName,
                     nameof(PlayEntryRoute.Built), generation => _issuedLedger = generation);
+            }
 
-            public void EnterPlaymode() => EditorApplication.EnterPlaymode();
+            public void EnterPlaymode() => (Effects?.EnterPlaymode ?? EditorApplication.EnterPlaymode)();
 
             /// <summary>この操作が発行した世代の ledger だけを戻す（後から置かれた世代と手の ledger は触らない）。</summary>
             public void ResetBridge()
@@ -529,7 +569,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             private readonly BuildPurposeDeclaration _declaration;
 
             internal PurposeStages(BuildPurposeDeclaration declaration, bool interactive, Func<string, string> firstSceneOf,
-                ContentDeliveryWindow.Settings settings, PlayEntryHost? host = null) : base(interactive, firstSceneOf, settings, host) =>
+                ContentDeliveryWindow.Settings settings, PlayEntryHost? host = null, DirectoryPlayEffects? effects = null)
+                : base(interactive, firstSceneOf, settings, host, effects) =>
                 _declaration = declaration ?? throw new ArgumentNullException(nameof(declaration));
 
             public override PlayRefusal? CheckBeforeStart() =>
@@ -538,6 +579,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public override PublishedContent Produce()
             {
                 // build は同期（Editor が止まる。既存の Build menu と同じ）。build 関数と publish の root は登録の値（Full 以外の publish は拒否される）。
+                if (Effects?.BuildAndPublish is { } build) return Accepted = build();
                 BuildContentResult result;
                 try { result = Host.BuildForVerify(_declaration); }
                 catch (Exception ex)
@@ -566,7 +608,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             private PublishedContent? _published;
 
             internal ReceivedStages(string resultFilePath, Func<string?> chooseFolder, bool interactive, Func<string, string> firstSceneOf,
-                ContentDeliveryWindow.Settings settings, PlayEntryHost? host = null) : base(interactive, firstSceneOf, settings, host)
+                ContentDeliveryWindow.Settings settings, PlayEntryHost? host = null, DirectoryPlayEffects? effects = null)
+                : base(interactive, firstSceneOf, settings, host, effects)
             {
                 _resultFilePath = resultFilePath ?? throw new ArgumentNullException(nameof(resultFilePath));
                 _chooseFolder = chooseFolder ?? throw new ArgumentNullException(nameof(chooseFolder));

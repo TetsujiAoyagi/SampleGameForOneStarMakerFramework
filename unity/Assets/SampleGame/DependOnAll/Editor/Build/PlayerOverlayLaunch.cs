@@ -80,6 +80,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Action<string, int, string> RecordPending { get; set; } = (_, _, _) => { };
         /// <summary>観測中の別の記録先に当たった時、観測を 1 回照合し直す（製品は <see cref="PlayerOverlayStartupObserver.Recheck"/>）。</summary>
         internal Action RecheckObserved { get; set; } = () => { };
+        internal Func<string, PlayerOverlayAttemptRead> ReadObservedAttempt { get; set; } = PlayerOverlayRecords.ReadAttemptForObservation;
         internal Action<string> Warn { get; set; } = _ => { };
         /// <summary>止めた理由を Console と dialog に出す。</summary>
         internal Action<string> Stop { get; set; } = _ => { };
@@ -117,48 +118,59 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string DialogTitle = "Play Playable Player With Local Edits";
 
         [MenuItem(MenuPath)]
-        private static void Menu() => Launch(PlayHostAccess.Default, ProductPorts, message =>
-        {
-            Debug.LogError(LogPrefix + message);
-            if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
-        });
+        private static void Menu() => Launch(PlayHostAccess.Default, ProductPorts, PlayerLaunchRefusalNotice.Session, ShowStopDialog);
 
-        /// <summary>
-        /// menu の入口。新しい起動の判定は製品の port を作る前（未採用は何もしない、未準備・不正は <paramref name="reject"/> に理由を出して
-        /// 起動しない）。起動しなかった時は null。
-        /// </summary>
-        internal static PlayerOverlayLaunchResult? Launch(PlayHostAccess access, Func<PlayEntryHost, PlayerOverlayLaunchPorts> ports, Action<string> reject)
+        private static void ShowStopDialog(string message)
+        {
+            if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
+        }
+
+        private static void ReportStop(string message, Action<string> showDialog)
+        {
+            Debug.LogError(message);
+            showDialog(message);
+        }
+
+        internal static PlayerOverlayLaunchResult? Launch(PlayHostAccess access, Func<PlayEntryHost, PlayerOverlayLaunchPorts> ports,
+            PlayerLaunchRefusalNotice notice, Action<string> showDialog)
         {
             PlayEntryHost? host;
             try { host = access.ForNewOperation(); }
             catch (InvalidOperationException ex)
             {
-                reject((PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message)).ForDisplay());
+                var refusal = PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message);
+                notice.Save(refusal, null);
+                ReportStop(LogPrefix + refusal.Code + ": " + refusal.ForDisplay(), showDialog);
                 return null;
             }
-            return host == null ? null : Run(ports(host));
+            return host == null ? null : Run(ports(host), notice);
         }
 
-        internal static PlayerOverlayLaunchResult Run(PlayerOverlayLaunchPorts ports)
+        internal static PlayerOverlayLaunchResult Run(PlayerOverlayLaunchPorts ports, PlayerLaunchRefusalNotice notice)
         {
             if (ports == null) throw new ArgumentNullException(nameof(ports));
             var attempt = new PlayerOverlayAttempt();
 
-            // (0) 記録先を 1 回だけ決め、観測中の起動と別の記録先なら何もせずに拒否する（記録を書き換えない。観測中の起動の結果を失わない）。
-            //     同じ記録先なら従来どおり置き換える。観測先が読めない時は新しい起動を保留し、別の root へ切り替えない。
+            // (0) The observer owns reconciliation. A refusal never writes either attempt or the observation location.
             var recordPath = ports.RecordPath();
             var observed = ports.ObservedLocation();
             if (observed.Problem.Length == 0 && recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
             {
-                // 拒否の前に観測中の起動を照合し直す（読めずに休止した観測が終わっていれば、観測先が消えて次の起動を許す）。
                 ports.RecheckObserved();
                 observed = ports.ObservedLocation();
             }
             if (observed.Problem.Length != 0)
-                return Refused(ports, attempt, PlayRefusal.UnreadableObservation(observed.Problem));
+                return Refused(ports, attempt, notice, recordPath, PlayRefusal.UnreadableObservation(observed.Problem));
             if (recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
-                return Refused(ports, attempt, PlayRefusal.Create(PlayRefusalCode.PlayerStillObserved, "The Player started with the records at " + observed.Path + " is still being observed. " +
-                                               "Launch again after its startup result is recorded (the records here would be " + recordPath + ")."));
+            {
+                var read = ports.ReadObservedAttempt(observed.Path);
+                var refusal = read.Kind is PlayerOverlayAttemptReadKind.Corrupt or PlayerOverlayAttemptReadKind.Unreadable
+                    ? PlayRefusal.Create(PlayRefusalCode.PlayerObservationRecordUnreadable, "The observed Player attempt at " + observed.Path + " cannot be read: " + read.Problem)
+                    : PlayRefusal.Create(PlayRefusalCode.PlayerStillObserved, "The Player started with the records at " + observed.Path + " is still being observed. " +
+                        "Launch again after its startup result is recorded (the records here would be " + recordPath + ").");
+                return Refused(ports, attempt, notice, recordPath, refusal);
+            }
+            notice.Clear();
 
             // (1) Player。最新の 1 つだけを使い、古い Player へ戻らない。
             var player = ports.LocatePlayer();
@@ -413,13 +425,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>記録を書かずに止める（観測中の起動の記録を置き換えない拒否）。</summary>
-        private static PlayerOverlayLaunchResult Refused(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, PlayRefusal refusal)
+        private static PlayerOverlayLaunchResult Refused(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt,
+            PlayerLaunchRefusalNotice notice, string recordPath, PlayRefusal refusal)
         {
+            notice.Save(refusal, recordPath);
             attempt.outcome = PlayerOverlayOutcome.EntryFailed.ToString();
             attempt.detail = refusal.Reason;
             attempt.SetRefusal(refusal);
             attempt.startup = nameof(PlayerOverlayStartup.NotStarted);
-            ports.Stop(LogPrefix + PlayerOverlayOutcome.EntryFailed + ": " + refusal.ForDisplay());
+            ports.Stop(LogPrefix + PlayerOverlayOutcome.EntryFailed + ": " + refusal.Code + ": " + refusal.ForDisplay());
             return new PlayerOverlayLaunchResult(attempt, null);
         }
 
@@ -442,7 +456,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayerOverlayLaunchPorts ProductPorts() => ProductPorts(PlayHostAccess.RequireDefault());
 
         /// <summary>登録 <paramref name="host"/> の Player の配置・宣言・実行 file・接頭辞の port。</summary>
-        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host)
+        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host) => ProductPorts(host, ShowStopDialog);
+
+        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host, Action<string> showDialog)
         {
             if (host == null) throw new ArgumentNullException(nameof(host));
             var playableRoot = host.Player.ArtifactsRoot;
@@ -497,11 +513,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 },
                 RecordPending = PlayerObservationLocation.Session.Write,
                 RecheckObserved = PlayerOverlayStartupObserver.Recheck,
-                Stop = message =>
-                {
-                    Debug.LogError(message);
-                    if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
-                },
+                Stop = message => ReportStop(message, showDialog),
             };
         }
 

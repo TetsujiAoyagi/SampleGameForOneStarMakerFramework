@@ -116,7 +116,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void BuiltOverlay_Launches_WithThePairAndTheThreeOverlayKeysOnly()
         {
-            var result = PlayerOverlayLaunch.Run(Ports());
+            var result = PlayerOverlayLaunch.Run(Ports(), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
             Assert.That(result.Process, Is.Not.Null);
             Assert.That(_calls, Is.EqualTo(new[]
@@ -147,12 +147,12 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void NoEdits_LaunchesWithoutOverlayKeys()
         {
-            var result = PlayerOverlayLaunch.Run(Ports(PlayEntryOverlayPlanState.NotRequired));
+            var result = PlayerOverlayLaunch.Run(Ports(PlayEntryOverlayPlanState.NotRequired), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.LaunchedWithoutOverlay));
             Assert.That(_written!.hasOverlay, Is.False);
             Assert.That(_written.environmentNames, Is.EqualTo(new[] { "SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH", "SAMPLEGAME_CONTENT__MANIFESTSHA256" }));
             Assert.That(_calls, Does.Not.Contain("BeforeStart"));
-            Assert.That(PlayerOverlayLaunch.Run(Ports(PlayEntryOverlayPlanState.UnbuildableOnly)).Outcome, Is.EqualTo(PlayerOverlayOutcome.LaunchedWithoutOverlay));
+            Assert.That(PlayerOverlayLaunch.Run(Ports(PlayEntryOverlayPlanState.UnbuildableOnly), PlayHostFixture.IsolatedPlayerNotice()).Outcome, Is.EqualTo(PlayerOverlayOutcome.LaunchedWithoutOverlay));
         }
 
         [Test]
@@ -163,7 +163,7 @@ namespace SampleGame.Tests.Editor.Build
             var ports = Ports(local: disk);
             ports.EnumerateUnsavedAssets = () => new[] { "Assets/Settings/PC_RPAsset.asset" };
             ports.SaveAssets = () => { _calls.Add("SaveAssets"); disk[0] = new PlayerInputFileEntry("ProjectSettings/TagManager.asset", "changed"); };
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerInputDiffers));
             Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerInputDiffers)));
             Assert.That(result.Attempt.nextAction, Is.Not.Empty);
@@ -178,7 +178,7 @@ namespace SampleGame.Tests.Editor.Build
         public void OverlayChangedBetweenTheRecordAndTheRecheck_StopsWithoutAProcess()
         {
             var calls = 0;
-            var result = PlayerOverlayLaunch.Run(Ports(digest: _ => ++calls == 1 ? "digest-1" : "digest-2"));
+            var result = PlayerOverlayLaunch.Run(Ports(digest: _ => ++calls == 1 ? "digest-1" : "digest-2"), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.OverlayChangedAfterBuild));
             Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.OverlayChangedAfterBuild)));
             Assert.That(result.Attempt.nextAction, Is.Not.Empty);
@@ -202,7 +202,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void Reused_LaunchesWithoutBuilding_AndRecordsReused()
         {
-            var result = PlayerOverlayLaunch.Run(Ports(reuse: new PlayEntryOverlayArtifact(true, OverlayId, OverlayPath, "", null)));
+            var result = PlayerOverlayLaunch.Run(Ports(reuse: new PlayEntryOverlayArtifact(true, OverlayId, OverlayPath, "", null)), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched));
             Assert.That(_written!.reuse, Is.EqualTo("Reused"));
             Assert.That(_calls, Does.Not.Contain("Build"));
@@ -213,7 +213,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var ports = Ports(reuse: new PlayEntryOverlayArtifact(true, "old-overlay", @"D:\old", "", null));
             ports.ReadBuildRecord = id => new PlayerOverlayBuildRecord { identity = id, digest = id == "old-overlay" ? "stale" : "digest-1" };
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched));
             Assert.That(_written!.reuse, Is.EqualTo("Built"));
             Assert.That(_written.overlayIdentity, Is.EqualTo(OverlayId));
@@ -224,14 +224,14 @@ namespace SampleGame.Tests.Editor.Build
         {
             var ports = Ports();
             ports.LocatePlayer = () => PlayablePlayerLocator.Choose(Array.Empty<PlayablePlayerCandidate>());
-            var noPlayer = PlayerOverlayLaunch.Run(ports);
+            var noPlayer = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(noPlayer.Outcome, Is.EqualTo(PlayerOverlayOutcome.NoPlayablePlayer));
             Assert.That(noPlayer.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.NoPlayablePlayer)));
             Assert.That(noPlayer.Attempt.nextAction, Is.Not.Empty);
 
             // base が無く transport も無い: install の port が TransportMissing を返して BaseNotInstalled で止まる。
             ports = UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath));
-            var notInstalled = PlayerOverlayLaunch.Run(ports);
+            var notInstalled = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(notInstalled.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseNotInstalled));
             Assert.That(notInstalled.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseNotInstalled)));
             Assert.That(notInstalled.Attempt.nextAction, Is.Not.Empty);
@@ -239,21 +239,21 @@ namespace SampleGame.Tests.Editor.Build
 
             // install しても検証に落ちる base: BaseInvalid。
             ports = UnresolvedPorts(second: PlayerBaseResolution.Invalid("bad"));
-            Assert.That(PlayerOverlayLaunch.Run(ports).Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInvalid));
+            Assert.That(PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice()).Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInvalid));
 
             ports = Ports();
             ports.ConfirmSaveScenes = () => false;
-            Assert.That(PlayerOverlayLaunch.Run(ports).Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
+            Assert.That(PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice()).Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
 
             ports = Ports();
             ports.EnumerateUnsavedAssets = () => new[] { "Assets/x.asset" };
             ports.ConfirmSaveAssets = _ => false;
-            Assert.That(PlayerOverlayLaunch.Run(ports).Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
+            Assert.That(PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice()).Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
 
             _calls.Clear();
             ports = Ports();
             ports.OverlayPorts = _ => throw new InvalidOperationException("plan broke");
-            var failed = PlayerOverlayLaunch.Run(ports);
+            var failed = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(failed.Outcome, Is.EqualTo(PlayerOverlayOutcome.EntryFailed));
             StringAssert.Contains("plan broke", failed.Attempt.detail);
             Assert.That(_calls, Does.Not.Contain("Start"));
@@ -269,7 +269,7 @@ namespace SampleGame.Tests.Editor.Build
             ports.ReadPlayerCompatibility = _ => { _calls.Add("Compat"); return PlayerCompatibility.CreateRecord(OtherPlayerId, Inputs); };
             ports.EnumerateUnsavedAssets = () => { _calls.Add("Enumerate"); return new[] { "Assets/x.asset" }; };
             ports.OverlayPorts = _ => { _calls.Add("Overlay"); throw new InvalidOperationException("overlay must not be reached"); };
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerCompatibilityMismatch), result.Attempt.detail);
             Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerCompatibilityMismatch)));
             Assert.That(result.Attempt.nextAction, Is.Not.Empty);
@@ -282,7 +282,7 @@ namespace SampleGame.Tests.Editor.Build
 
             // identity が一致する正常の経路（install を含む）で、compat は 1 回だけ、保存の確認より前に読む。
             _calls.Clear();
-            var launched = PlayerOverlayLaunch.Run(UnresolvedPorts());
+            var launched = PlayerOverlayLaunch.Run(UnresolvedPorts(), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(launched.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), launched.Attempt.detail);
             Assert.That(_calls.Count(x => x == "Compat"), Is.EqualTo(1));
             Assert.That(_calls.IndexOf("Compat"), Is.LessThan(_calls.IndexOf("SaveScenes")));
@@ -293,7 +293,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void UnresolvedBase_InstallsOnceAfterTheInputCheck_ThenResolvesAgainAndLaunches()
         {
-            var result = PlayerOverlayLaunch.Run(UnresolvedPorts());
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
             Assert.That(_calls, Is.EqualTo(new[]
             {
@@ -302,7 +302,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_written!.baseInstall, Is.EqualTo("Installed"));
 
             _calls.Clear();
-            var reused = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Succeeded(Install(existing: true))));
+            var reused = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Succeeded(Install(existing: true))), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(reused.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), reused.Attempt.detail);
             Assert.That(reused.Attempt.baseInstall, Is.EqualTo("AlreadyInstalled"));
 
@@ -311,7 +311,7 @@ namespace SampleGame.Tests.Editor.Build
             var invalidFirst = Ports();
             var calls = 0;
             invalidFirst.ResolveBase = _ => { _calls.Add("Base"); return ++calls == 1 ? PlayerBaseResolution.Invalid("tampered") : PlayerBaseResolution.Resolved(Install()); };
-            Assert.That(PlayerOverlayLaunch.Run(invalidFirst).Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched));
+            Assert.That(PlayerOverlayLaunch.Run(invalidFirst, PlayHostFixture.IsolatedPlayerNotice()).Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched));
             Assert.That(_calls.Count(x => x == "Install"), Is.EqualTo(1));
         }
 
@@ -320,7 +320,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var ports = Ports();
             ports.MainThreadInstallRunning = () => true; // install が要らなければ印は読まない（止めない）
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
             Assert.That(_calls, Does.Not.Contain("Install"));
             Assert.That(_calls.Count(x => x == "Base"), Is.EqualTo(1));
@@ -332,7 +332,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var ports = UnresolvedPorts();
             ports.CollectPlayerInputs = () => { _calls.Add("Collect"); return new[] { new PlayerInputFileEntry("ProjectSettings/TagManager.asset", "changed"), Inputs[1] }; };
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerInputDiffers));
             Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerInputDiffers)));
             Assert.That(result.Attempt.nextAction, Is.Not.Empty);
@@ -343,20 +343,20 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void InstallFailureCancelOrMissingTransport_StopsWithoutAProcess()
         {
-            var failed = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Failed("IntegrityMismatch: Transport manifest digest mismatch.")));
+            var failed = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Failed("IntegrityMismatch: Transport manifest digest mismatch.")), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(failed.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
             Assert.That(failed.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseInstallFailed)));
             Assert.That(failed.Attempt.nextAction, Is.Not.Empty);
             StringAssert.Contains("IntegrityMismatch: Transport manifest digest mismatch.", failed.Attempt.detail);
             Assert.That(failed.Attempt.baseInstall, Is.Empty);
 
-            var cancelled = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(null)));
+            var cancelled = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(null)), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(cancelled.Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
             Assert.That(cancelled.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.Cancelled)));
             Assert.That(cancelled.Attempt.nextAction, Is.Not.Empty);
             Assert.That(cancelled.Attempt.baseInstall, Is.Empty);
 
-            var missing = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath)));
+            var missing = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath)), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(missing.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseNotInstalled));
             Assert.That(missing.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseNotInstalled)));
             Assert.That(missing.Attempt.nextAction, Is.Not.Empty);
@@ -378,7 +378,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var still = PlayerBaseResolution.NotInstalled("The installed revision " + PlayerId + " has a different manifest digest from the Player's transport. Install " +
                                                           TransportPath + " with the Content Delivery window.");
-            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(second: still));
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(second: still), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInvalid));
             Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseInvalid)));
             Assert.That(result.Attempt.nextAction, Is.Not.Empty);
@@ -395,7 +395,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var installResult = Install(root: @"D:\install-result\" + PlayerId, existing: false);
             var second = Install(root: @"D:\second-resolution\" + PlayerId);
-            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Succeeded(installResult), PlayerBaseResolution.Resolved(second)));
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Succeeded(installResult), PlayerBaseResolution.Resolved(second)), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
             Assert.That(_launched!.Environment["SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH"], Is.EqualTo(second.RevisionRoot));
         }
@@ -405,7 +405,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var ports = UnresolvedPorts();
             ports.MainThreadInstallRunning = () => true;
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
             StringAssert.Contains("Content Delivery window or a Verify Play operation", result.Attempt.detail);
             Assert.That(result.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.BaseInstallBusy)));
@@ -417,7 +417,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void CancelAfterASuccessfulInstall_StopsAsCancelled_AndRecordsTheInstall()
         {
-            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(Install(existing: false))));
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(Install(existing: false))), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
             Assert.That(result.Attempt.baseInstall, Is.EqualTo("Installed"));
             Assert.That(_calls.Count(x => x == "Base"), Is.EqualTo(1), "取消の後に解決し直して起動しない");
@@ -435,7 +435,7 @@ namespace SampleGame.Tests.Editor.Build
             {
                 var ports = UnresolvedPorts();
                 ports.MainThreadInstallRunning = PlayerOverlayLaunch.ProductPorts().MainThreadInstallRunning;
-                var result = PlayerOverlayLaunch.Run(ports);
+                var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
                 Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
                 Assert.That(_calls, Does.Not.Contain("Install").And.Not.Contain("Start"));
             }
@@ -449,7 +449,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void NoUnsavedAssets_DoesNotAskForConfirmation()
         {
-            PlayerOverlayLaunch.Run(Ports());
+            PlayerOverlayLaunch.Run(Ports(), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(_calls, Does.Not.Contain("ConfirmAssets").And.Not.Contain("SaveAssets"));
         }
 

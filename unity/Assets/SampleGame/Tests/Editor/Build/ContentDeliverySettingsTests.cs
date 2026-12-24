@@ -2,12 +2,14 @@
 
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
 using NUnit.Framework;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -48,6 +50,27 @@ namespace SampleGame.Tests.Editor.Build
                 Assert.That(VerifyPlayLauncher.ResolveCacheRoot(explicitlyEmpty.cacheRoot), Is.Not.Empty);
             }
             finally { Directory.Delete(root, true); }
+        }
+
+        [TestCase("Prepare")]
+        [TestCase("UsePrepared")]
+        [TestCase("Receive")]
+        public async Task DeliveryRefusalsReachTheStatusLineAndConsole(string operation)
+        {
+            var window = ScriptableObject.CreateInstance<ContentDeliveryWindow>();
+            try
+            {
+                var kind = Enum.Parse<ContentDeliveryWindow.Operation>(operation);
+                var expected = PlayRefusal.Create(kind == ContentDeliveryWindow.Operation.Receive
+                    ? PlayRefusalCode.DeliveryReceiveFailed : PlayRefusalCode.DeliveryPrepareFailed, "fixture delivery failure");
+                LogAssert.Expect(LogType.Warning, new Regex(@"^\[ContentDelivery\] reason=.*"
+                    + Regex.Escape(expected.Reason) + ".*next=.*" + Regex.Escape(expected.NextAction)));
+                var refusal = await window.RunWindowOperation(kind, PlayHostAccess.Default.Read(), new ContentDeliveryWindow.Settings(),
+                    false, () => throw new IOException(expected.Reason));
+                Assert.That(refusal?.Code, Is.EqualTo(expected.Code));
+                Assert.That(window.StatusLine, Is.EqualTo(expected.ForDisplay()));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(window); }
         }
 
         [Test]

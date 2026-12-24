@@ -28,6 +28,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         PlayEntryVerifyReservation.SavedRefusal? VerifyRefusal();
         (PlayerObservationLocation.Entry? Entry, string Problem) Observation();
         PlayerOverlayAttemptRead LastPlayerAttempt(string path);
+        PlayerLaunchRefusalNotice.Entry? PlayerLaunchRefusal();
     }
 
     internal static class PlayStateReader
@@ -61,6 +62,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
 
             public PlayerOverlayAttemptRead LastPlayerAttempt(string path) => PlayerOverlayRecords.ReadAttemptForObservation(path);
+            public PlayerLaunchRefusalNotice.Entry? PlayerLaunchRefusal() => PlayerLaunchRefusalNotice.Session.Read();
         }
 
         internal static PlayStateView Read() => Read(new EditorSources());
@@ -279,7 +281,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             operations.AcquisitionNextAction = outcomeError ?? Value(last?.nextAction);
             var verify = Try(sources.VerifyRefusal, out var verifyError);
             operations.VerifyTime = verifyError ?? Value(verify?.timestamp);
-            operations.VerifyDeclaration = verifyError ?? Value(verify?.declaration);
+            operations.VerifyDeclaration = verifyError ?? (verify != null && string.IsNullOrEmpty(verify.declaration)
+                ? Unknown(Unconfirmed, "The published declaration was not confirmed.") : Value(verify?.declaration));
             operations.VerifyCode = verifyError ?? Value(verify?.code);
             operations.VerifyReason = verifyError ?? Value(verify?.reason);
             operations.VerifyNextAction = verifyError ?? Value(verify?.nextAction);
@@ -287,13 +290,21 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private static void ReadPlayer(IPlayStateSources sources, PlayEntryHost? host, PlayStateView.PlayerFields player)
         {
+            var notice = Try(sources.PlayerLaunchRefusal, out var noticeError);
+            player.LaunchRefusalCode = noticeError ?? Value(notice?.code);
+            player.LaunchRefusalReason = noticeError ?? Value(notice?.reason);
+            player.LaunchRefusalNextAction = noticeError ?? Value(notice?.nextAction);
+            player.LaunchRefusalTime = noticeError ?? Value(notice?.timestamp);
+            player.LaunchRefusalRequest = noticeError ?? (notice != null && string.IsNullOrEmpty(notice.requestedRecordPath)
+                ? Unknown(Unconfirmed, "The requested record location was not resolved.") : Value(notice?.requestedRecordPath));
+
             var observation = Try(sources.Observation, out var observationError);
             if (observationError != null || !string.IsNullOrEmpty(observation.Problem))
             {
                 var refusal = PlayRefusal.Create(PlayRefusalCode.PlayerObservationUnreadable, observationError?.Note ?? observation.Problem);
                 player.Observation = observationError ?? Unknown(Unreadable, observation.Problem);
-                player.RefusalCode = Value(refusal.Code.ToString());
-                player.NextAction = Value(refusal.NextAction);
+                player.ObservationCode = Value(refusal.Code.ToString());
+                player.ObservationNextAction = Value(refusal.NextAction);
             }
             else player.Observation = observation.Entry == null ? Value("No active observation") : Value("Observing PID " + observation.Entry.pid);
             var path = observation.Entry?.path ?? (host == null ? null : PlayerOverlayRecords.LastAttemptPath(host.Player.ArtifactsRoot));
@@ -305,11 +316,22 @@ namespace SampleGame.DependOnAll.Editor.Build
             player.Startup = problem ?? Value(attempt.Attempt?.startup);
             var saved = attempt.Attempt;
             player.LastReason = problem ?? Value(string.IsNullOrEmpty(saved?.startupReason) ? saved?.detail : saved!.startupReason);
-            if (player.Observation.Kind != Unreadable)
+            if (saved != null)
             {
-                player.RefusalCode = Value(attempt.Attempt?.refusalCode);
-                player.NextAction = Value(attempt.Attempt?.nextAction);
+                player.AttemptSource = Value((observation.Entry?.IsSameGeneration(saved) == true
+                    ? "Observed attempt: " : "Latest recorded attempt: ") + path);
+                if (saved.pid > 0) player.AttemptPid = Value(saved.pid);
+                if (long.TryParse(saved.launchedUtcTicks, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+                    && ticks > 0 && ticks <= DateTime.MaxValue.Ticks)
+                    player.AttemptTime = Value(new DateTime(ticks, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture));
             }
+            if (observation.Entry != null && problem != null)
+            {
+                player.ObservationCode = Value(nameof(PlayRefusalCode.PlayerObservationRecordUnreadable));
+                player.ObservationNextAction = Value(PlayRefusal.NextActionFor(PlayRefusalCode.PlayerObservationRecordUnreadable));
+            }
+            player.RefusalCode = Value(saved?.refusalCode);
+            player.NextAction = Value(saved?.nextAction);
         }
 
         private static PlayStateValue Setting(string? value, bool explicitValue) => explicitValue && string.IsNullOrWhiteSpace(value)

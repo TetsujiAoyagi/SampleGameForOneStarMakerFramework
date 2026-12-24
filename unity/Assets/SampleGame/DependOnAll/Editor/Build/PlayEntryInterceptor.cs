@@ -65,9 +65,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             ApplyImports = AssetDatabase.Refresh,
             IsCompilingOrUpdating = () => EditorApplication.isCompiling || EditorApplication.isUpdating,
             RunOverlay = RunOverlay,
-            StartAcquisition = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.PlayEntry),
+            StartAcquisition = () => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts()),
             // 押下で固定した宣言で取得を始め、合流の key も同じ宣言で作る（保存値を読み直さない）。
-            StartAcquisitionFor = pinned => ContentAcquireLauncher.Start(ContentAcquireLauncher.DefaultPorts(pinned.Declaration), ContentAcquireTriggers.PlayEntry),
+            StartAcquisitionFor = pinned => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts(pinned.Declaration)),
             SameAcquisitionInputsFor = (id, pinned) =>
                 (ContentAcquireLauncher.SameInputsAsNow(ContentAcquireLauncher.DefaultPorts(pinned.Declaration), id, out var reason), reason),
             RunningAcquisitionId = () => ContentAcquireLauncher.RunningOperationId,
@@ -75,6 +75,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             SameAcquisitionInputs = id => (ContentAcquireLauncher.SameInputsAsNow(id, out var reason), reason),
             PublishAcquiring = PlayEntryRecord.BeginAcquiring,
         });
+
+        internal static ContentAcquireStart StartPlayAcquisition(ContentAcquirePorts ports) =>
+            ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.PlayEntry);
 
         /// <summary>
         /// 未保存の asset の確認への、1 回だけの先置きの応答（<see cref="SaveAssetsResponseSave"/> か <see cref="SaveAssetsResponseCancel"/>）。
@@ -92,8 +95,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             Application.logMessageReceived += OnLogMessage;
             // snapshot の Scene が起動の後に別の供給元から読み直されたら record と Warning に出す（domain reload の後もここで張り直す）。
             PlaySnapshotSession.SourceChanged += PlayEntryRecord.MarkSourceChanged;
-            // batch には Toolbar が無い。
-            if (!Application.isBatchMode) PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+            // 窓の復元時に Editor API を呼ばないよう、Toolbar の購読は domain の初期化で行う。
+            if (!Application.isBatchMode)
+            {
+                PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+                EditorApplication.playModeStateChanged += _ => PlayEntryWindow.RefreshToolbar();
+            }
             // script の reload の直前: transaction を閉じ、判定を待っていた押下を理由つきの Blocked で record に残す。
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
             CloseInterruptedWait();
@@ -105,11 +112,13 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 時だけ、返った計画を record に保存する（record は保存だけ。窓は reload の直前なので開かず、reload の後に record から出る）。
         /// 本体の全体を囲み、例外（保存、Changed の購読者の Toolbar の更新など）を外へ出さない: 同じ時点の launcher の取消を止めない。
         /// </summary>
-        private static void OnBeforeAssemblyReload()
+        private static void OnBeforeAssemblyReload() => PublishBeforeAssemblyReload(Transaction);
+
+        internal static void PublishBeforeAssemblyReload(PlayEntryTransaction transaction)
         {
             try
             {
-                var (plan, facts) = Transaction.OnBeforeAssemblyReload();
+                var (plan, facts) = transaction.OnBeforeAssemblyReload();
                 if (plan != null) PlayEntryRecord.MarkBlocked(facts, plan, plan.Refusal ?? throw new InvalidOperationException("A blocked Play requires a refusal."));
             }
             catch (Exception ex)

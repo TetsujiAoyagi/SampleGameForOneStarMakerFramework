@@ -34,12 +34,6 @@ namespace SampleGame.DependOnAll.Editor.Build
         private double _viewExpires;
         private bool _viewInvalidated = true;
 
-        static PlayEntryWindow()
-        {
-            if (!Application.isBatchMode)
-                EditorApplication.playModeStateChanged += _ => RefreshToolbar();
-        }
-
         [MenuItem("OneStarMaker/Play Entry")]
         private static void OpenFromMenu() => Open(focus: true);
 
@@ -139,7 +133,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (view.Player.Observation.Kind == PlayStateKind.Unreadable
                 && GUILayout.Button("Discard unreadable Player observation location"))
                 DiscardObservation(PlayerObservationLocation.Session, () => EditorUtility.DisplayDialog(
-                    "Discard Player observation location?", "The unreadable observation location will be removed.", "Discard", "Cancel"));
+                    "Discard Player observation location?", "The unreadable observation location will be removed.", "Discard", "Cancel"),
+                    PlayerObservationLocation.Session.EraseUnreadable);
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             foreach (var section in _shownRows.GroupBy(row => row.Section))
@@ -156,10 +151,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             EditorGUILayout.EndScrollView();
         }
 
-        internal static void DiscardObservation(PlayerObservationLocation location, Func<bool> confirm)
+        internal static void DiscardObservation(PlayerObservationLocation location, Func<bool> confirm, Action eraseUnreadable)
         {
             location.Read(out var problem);
-            if (problem.Length != 0 && confirm()) location.EraseUnreadable();
+            if (problem.Length != 0 && confirm()) eraseUnreadable();
         }
 
         private static void DrawSelection(PlayEntryHost host)
