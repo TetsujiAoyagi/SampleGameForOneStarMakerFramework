@@ -1,0 +1,404 @@
+# `未確認` の test の追加測定: 候補の中核で、落ちた言明の後ろの保証を確かめる（スパイク）
+
+## 0. メタデータ
+
+- type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
+- status: `A`
+- branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
+- implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
+- implementation head commit: 未固定（配線の凍結 head と、書き換えた test の凍結 head を、§4 の W1・W3 で書く）
+- A3 凍結記録: `未凍結`（revision 2。A2 の 2 件を反映した統合案）
+- risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
+- workflow task: `scene-kernel-unverified-tests`
+- owner: root（依頼者）
+- created: 2026-12-24
+- expires: 2027-01-31、または結果を program へ移した時点
+- harvest to: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9「次の作業」の 4
+- Phase A snapshot の取得案内・状態: 未生成（凍結の時に作る）
+- Phase B result snapshot・evidence bundle: 未生成
+- C' blind bundle: 適用除外（`research`）
+- 引継ぎ票:
+  - 次の Phase と作業: owner の凍結。その後、実行の担当が §4 の W0 から始める
+  - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
+  - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。凍結で許す）。実験の branch への push
+  - 停止規則: §2.6
+  - 引き渡さないもの: 期待する答え（§2.1 の予想は、結果を書く時に比べるだけに使う）
+
+**出典。** 次の作業 2（中核だけの費用）の結果は、[PR #341](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/341) で `develop` に入った（2026-12-24）。§2.5 の線と場面は、program §9 の 2 とその「4 と 6 への入力」から引いた。`a86baf99` から `4c31b6e4` までの差は program の文書だけで、code は同じである。
+
+## 1. 目的と対象外
+
+- **目的:** 候補の中核（`SceneKernel`）へ置き換える作業を続けてよいかを owner が決められるように、K2b で途中までしか走らなかった既存の test の、残りの保証が成り立つかを確かめる。あわせて、配線した時の費用が、溜まらず、線に収まるかを確かめる。
+- **利用者:** なし（製品の振る舞いは変えない。結果の読み手は、置き換えを続けるかを決める owner と、K2c の計画の担当）。
+- **対象外:** 中核の規則の変更。公開 API・asmdef。Δ の採否（owner）。O9 の直し（次の作業 5）。到着の時間と実際の I/O（6）。旧い入口を消す事（7）。落ちなかった test の見直し（§2.7）。
+- **現況:** K2b で、対照で通り候補で落ちた test は 94 件（method で 84 本）。うち 75 本（85 件）は `未確認` で、落ちた言明の後ろの保証が走っていない。中核はその後 PR #326 で変わった（終わった個体を捨てる、個体は番号でなく参照で渡す、N7・N13 を直した）が、配線は旧い中核の上に在る。
+
+**目的の語の範囲。**
+- 「残りの保証」: 75 本の、落ちた言明とその後ろに在る G1〜G11 の言明（§3 の「確かめる保証」）。既存の test に無い保証は範囲外で、操作の test（K2b の O1〜O16）が別に見る。
+- 「成り立つ」: test が緑である事ではなく、その保証が、候補の中核を通った run で、公開の結果として観測された事（§2.4）。
+- 「費用」: main thread の時間。「溜まらず」は、1,024 回の往復で、時間の比と、持ち続ける参照の数が増えない事。「線」は、program §9 の 1 更新あたりの上限（通常の出入り 0.5 ms、季節の一括の撤去 8.3 ms）。
+- 「配線した時」: 実験の仮配線。製品の配線ではない。
+- 「続けてよいか」: program §9 の中間の判定（製品の側の改修 5・7 へ進むか）。置き換えの採用は、8 で決める。
+
+**語。** 「対照」は切替なし（今の Director）、「候補」は `OSM_SPIKE_KERNEL=default`。G1〜G11 は K2b の記録の §2.3 の保証、Δn は契約の変更、N1〜N13 は同じ記録の §6.3 の「Δ の外」の規則である。
+
+| G | 要旨 |
+|---|---|
+| G1 | Add は Ready か理由つきで決着し、待ったままにならない |
+| G2 | Remove が正常に戻ったら、部分木の全部が終わり、資源が返っている |
+| G3 | 一緒に外す全部の ViewOut・`OnPreUnLoaded` の後に、unload を始める |
+| G4 | `OnPreLoaded` と `OnAfterUnLoaded` が対。`Dispose` は 1 回 |
+| G5 | 対象自身は、子の終わりの後に外す |
+| G6 | 同じ名前の実体は 1 つ。次の世代は、返却の後に始まる |
+| G7 | 片付けの例外で撤去を止めない。解放の失敗は隔離・`ReleaseFailed` で出る |
+| G8 | 閉じ始めた親の下に作らない |
+| G9 | VFX は、持ち主の実体が外れる前に回収する |
+| G10 | 閉鎖で、要求が決着し、scope を残さず、遅れた戻りが結果を変えない |
+| G11 | 結果を確定してから外部の code を呼ぶ |
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 問いと予想
+
+| # | 問い | 予想 |
+|---|---|---|
+| Q1 | 落ちた言明の後ろに在る保証は、候補で成り立つか | Δ1・Δ5 の test に破れは無い。組み立てが Δ で消える数本が `測れない` の候補になる |
+| Q2 | 配線した候補で、出入りを繰り返しても、時間と参照が溜まらないか | 溜まらない（配線の入れ物を直した後） |
+| Q3 | 配線した候補の費用は、線と「今の 2 倍」に収まるか | 一括は収まる。teleport は余裕が約 0.19 ms しか無く、外れうる |
+
+### 2.2 決めた事
+
+| # | 決定 | 理由 |
+|---|---|---|
+| D1 | 実験の配線で変えてよいのは次の 6 つだけ。(a) 個体を番号でなく参照で引く。中核の一覧が縮むようになったので、`Instances.Count` を次の番号に使う所（`FirstId`）と、子の一覧を歩く所（`HasNewRequestBelow`・`QuarantineBehind`）が、終わった子の消えた後も正しいかを W0 で確かめて直す。(b) 旧い `UnloadScene` の相手を `FindLatest` で引いて中核の `Remove` を呼ぶ（K2b で分かっていた配線の誤り。3 本に効く。旧い世代の unload の途中に次の世代が待つ時、対照と同じ個体に届くかは未確認で、W2 で見る）。(c) 終わった個体の控えを外す（D2）。(d) 記録を、引数を作る前に止める口。(e) 費用の計時の口（§2.5）。(f) `LiveGenerationCount` が、中核の生きている個体の数を返す | 中核の規則と既存の製品の手順は変えない。(f) は、新しい中核に当たる事実が出来たため。ただし中核の自己申告なので、保証の証拠には使わない（D5） |
+| D2 | 配線の入れ物 `_nodes`・`_requests`・`_removals`・`KernelWiringFaults._entries` は、**その個体の最後の決着の効果の後**に外す（中核は、終わり → 要求の決着 → 撤去の決着の順に知らせる）。遅れて戻る段（切り離した ViewIn、走っている `OnStabled`）が残る個体は、その戻りの後に外す。解放の失敗の例外は `SceneInstance` へ移し、親の撤去の決着と拒否の理由はそこから引く。終わった個体への Remove は、中核を呼ばずに `SceneInstance` の控えから答える | 今の配線は 4 つとも外さないので、O15 で往復に比例して増える。終わりの効果で外すと、続く決着が相手を引けず、`SceneReleaseFailedException` の元の例外も消える（G7） |
+| D3 | **test を書き換える前に、元の test を新しい中核の上で流し直す（W2）。** §3 の一覧から外さず、足すだけにする | 中核も配線も変わったので、K2b の落ち方はそのままでは使えない。N7・N13 は直っている見込みである |
+| D4 | 書き換えは §2.3 の 8 つの形だけ。**保証の言明は弱めない。** 替えた言明は 1 つずつ一覧にし、候補で流す前に commit で固定する | 「記録して続ける」が保証まで飲み込むと、破れが `破れなし` に化ける |
+| D5 | 保証は公開の結果で見る: 要求・撤去の決着、`WhenEnded`、`ContainsScene`、hook・`Dispose`・unload・解放の回数と順、次の世代の Ready。候補で定数を返す読み口（`InFlightOperationCount`・`HasPendingUnload`・`GroupMemberCount`・`Drain` など）と `LiveGenerationCount` だけに頼る言明は、保証の観測に数えない。**`ContainsScene` が偽である事も、単独では数えない** | 候補で 0 や null を返す口は、何も起きなくても通る。候補の `ContainsScene` は、受理済みで `SceneBase` の無い個体にも偽を返す |
+| D6 | 単位は test の 1 件（引数つきは場合ごと）。答えは `破れなし`・`破れ`・`測れない` の 3 つ | program の決め方 |
+| D7 | telemetry の言明だけの 3 本は `測れない（配線が span を書かない）` とし、書き換えない（§3 の T）。残りの telemetry の 5 本は、telemetry の言明だけを替えて後ろを流す | 保証の言明が無い物は、流しても答えに効かない |
+| D8 | 正しさの run と費用の run を分ける。正しさは製品の project の EditMode、費用は IL2CPP の Player（§2.5）。**EditMode の所要は合否に使わない** | 2 の結果で、Editor の Mono は Player の 6〜9 倍だった。倍率で換算もできない（場面で 0.94〜2.5 倍に割れた） |
+| D9 | 費用の project は、2 で使った最小の project に `OneStarMaker/Scripts` の `Foundation`・`Runtime` と、その依存 package・DLL だけを足す。`.meta`（asmdef の GUID の参照と、DLL・analyzer の設定）、`Foundation/csc.rsp`、`packages-lock.json` も一緒に写す。製品の `ProjectSettings` を写し、IL2CPP・`High`・開発用の flag なし。測る code は `internal` を読むため `OneStarMaker.Tests` という名前の assembly に置く | 製品の Player は content の Build まで要り、測る物（判断と配線）に関係しない。asmdef の足し算は測る project の中だけで、製品には無い |
+| D10 | 実験の配線が Δ を全部採った組だけを流す | 組を変えた時の取り直しは 8 の判定の前に行う（program） |
+| D11 | **この文書の凍結で、§5 の表の run と、D9 の project の Editor の batch・Player の Build・起動を、実行の担当に許す。** 製品の project の Player は Build しない。Unity は 1 度に 1 つ、PC 全体の順番待ちの slot を通す | program の作業の範囲の中の、機械の操作である |
+
+### 2.3 書き換えの規則（候補で流す前に固定）
+
+| 形 | 落ち方 | 替え方 |
+|---|---|---|
+| S1 | 言明の不一致（契約の変更・規則の差を言明している） | `Assert` を、値を `REPLACED <test> <番号> <値>` として記録する呼び出しに替え、続ける |
+| S2 | 来ない途中の状態を待つ、または保つ | 待つ条件に「候補で同じ操作の後に来る節目」を **または** で足す（例: Ready、または個体の終わり）。上限つきの待ちは残す |
+| S3 | 差の結果の例外・null | 結果を受けて記録し、続ける。次の操作に要る参照が無い時は、同じ操作の戻り値から取る |
+| S4 | 待っていた log が来ない、余分な log が来る | その log だけを記録に替える。`LogAssert.ignoreFailingMessages` を test の全体に掛けない |
+| S5 | test が gate を握ったまま、候補では gate の後に来る物を待つ | gate を開ける所を、その待ちの前へ移す。gate を開ける前に見ていた「まだ終わっていない」は残す |
+| S6 | 候補で定数を返す読み口 | 同じ事実を、D5 の公開の結果で見る言明へ替える |
+| S7 | telemetry | telemetry の言明だけを記録に替える |
+| S8 | 解放の回数が、候補ではロードの前に外れるので合わない | 「実体のロードに成功した個体は、解放がちょうど 1 回」に替える。成功していない個体は 0 回か 1 回（対照の取消の掃除は、ロードが無くても unload を 1 回呼ぶ）。`SceneRemovedLoadFailureTests` は、元の言明が無い `NoFault` を含む全部の件に書く |
+
+- **替えた言明の期待値。** S1〜S4・S6〜S8 で替える言明ごとに、対照の値と、**Δn・Nn の規則から決まる候補の値**を、候補で流す前に一覧へ書く（例: Δ1 で、要求の結果は `NotReady`、理由は `Removed`）。要求・撤去の決着の値、終わりの理由、例外の型は、必ず期待値を持つ。
+- **順の言明。** 記録の位置を比べる言明（`IndexOf` と `LessThan` の形）は、無い時の -1 で通る。両方の記録が在る事を先に言明し、個体の終わりは `Removed`・`CancelCleanedUp` の両方か `WhenEnded` で見る。§3 の全件で、この形を洗い直す。
+- **前提の記録。** 注入した例外、握った段、再入が本当に起きた事を、件ごとに `PREMISE` の行で記録する。
+- **替えてはいけない物:** §3 の「確かめる保証」に当たる言明。S6・S8 で見方を替える時と、S5 で時点を移す時だけ、同じ保証を同じ強さで書き直す。弱めたかの判断は「保証が破れた時に、元の言明なら落ちるのに、書き直した方が通るか」で行う。
+- **足してよい物:** 保証が D5 の口でしか書かれていない時の、公開の結果の言明。条件つきで言明を飛ばす分岐は足さない（最後まで走った事が、全部の言明が走った事になるように）。
+- 操作（Add・Remove・取り下げ・gate の開閉・例外の注入）の種類と相手は変えない。順は S5 の時だけ変える。それでは組み立てられない test は、代わりの検査（§2.4 の行 7）へ回す。
+- 書き換えは、元の method を残して、隣に `…_Continued` の名前で足す。元の test は対照で通る事の確認に使い続ける。
+- 書き換えた test は **対照でも流す**。全部通り、`REPLACED` の値が、元の言明が求めていた値と同じ事を確かめる。違えば書き換えの誤りである。
+
+### 2.4 正しさの答えの写し（run の前に固定）
+
+run が `無効` なのは、compile error、切替か filter の違い、記録の欠け、旧い手順へ入った記録（`OLD`）か adapter の誤り（`ERROR`）が在る時だけ。直して流し直し、回数と理由を書く。候補で始まって終わらなかった test は、`無効` でなく「その待ちで落ちた」と読む。
+
+1 件ごとに、上から順に見て、最初に当たった行を答えにする。
+
+| 順 | 観測 | 答え | 次 |
+|---|---|---|---|
+| 1 | 書き換えた test が対照で落ちる。`REPLACED` の値が、対照で元の期待と違う。または対照で前提が起きない | まだ答えにしない | 書き換えの誤りを直す。直せなければ行 7 |
+| 2 | 候補で、保証の言明で落ちる。または保証の決着を待つ所で止まる | `破れ` の候補 | その 1 件だけで流し直す。下の「破れの分け方」 |
+| 3 | 候補で、保証でない言明で落ちる。または `REPLACED` の値が、候補の期待値と違う | まだ答えにしない | 原因を Δn・Nn の規則と code の行で書ければ、一覧に足して替える（全部で 3 巡まで）。書けなければ `破れ（原因不明）` の候補として行 2 と同じに扱う |
+| 4 | 最後まで走ったが、「確かめる保証」のどれかが D5 の公開の結果で観測されていない | まだ答えにしない | 観測を足す（行 3 の巡に数える） |
+| 5 | 候補で前提が起きず、「確かめる保証」が、その前提についての物である（失敗の扱いの G7、失敗や再入の後の G11、閉じかけの親への要求の G8 など） | まだ答えにしない | 行 7 |
+| 6 | 最後まで走り、「確かめる保証」の全部が公開の結果で観測され、成り立つ | `破れなし`。前提が起きなかった件は `破れなし（前提は起きえない）` とし、起きえない規則を書いて別に数える | — |
+| 7 | 組み立てが作れない、3 巡で終わらない、行 5 に当たる | 代わりの検査を 1 つ書き、対照で通してから候補で流す。通れば `破れなし（代わりの検査）`、保証で落ちれば行 2、書けなければ `測れない（理由）` | — |
+
+元の test が W2 で候補でも通った時は、書き換えずに行 4 から読む。
+
+**破れの分け方。** `破れ` の候補は、次の順で分ける。分けられない事は `測れない` の理由にしない。
+1. 誤っている test の行を書ける → test の誤り。直して取り直す。
+2. 誤っている配線の行を書け、中核の入力・効果を変えずに直せる → 配線の誤り。まとめて直し、W1 からやり直す（2 回まで）。直し切れない物は `破れ（配線。未修正）`。
+3. 中核の規則を足すか変えないと直らない → `破れ（Gn、原因の Δ か規則、足りない規則、満たせない操作の順）`。
+4. どれとも書けない → `破れ（原因不明）`。
+
+**Δ ごとの読み方。** Δ1（Δ4 を含む）と Δ5 の採用の条件の 1 つ目は、§3 の表でその Δ に付けた **全部の件** が `破れなし`（代わりの検査を含む）の時だけ満たす。
+
+| 観測 | その Δ について書く事 |
+|---|---|
+| 3 の `破れ` か、原因不明の `破れ` が 1 件でも在る | 条件を満たさない。置き換えを中止するかの判断として owner に返す |
+| `破れ（配線。未修正）` か `測れない` が残る | 条件を満たしたと言わない。その Δ の採否は保留。残った件と理由を並べる |
+| 全部が `破れなし` | 条件の 1 つ目を満たす。代わりの検査の数を添える |
+
+- Δ1 と Δ5 に付かない件（Δ7、Δ の外、telemetry）の `破れ` は、どの Δ を採っても残るか、Δ7 の採否に効く。同じ分け方で書き、3 と 4 は同じく owner に返す。`測れない` は名前を並べる。
+- 配線の誤り・test の誤りを直した件は、最後の答えの隣に回数と行を書く。
+
+**道具が破れを拾う事の確認（W3 の終わり、候補の本番の前）。** 誤った配線を 3 つ、1 つずつ入れて、書き換えた test の **全部**（R6）を流す。
+- m-G2: Remove を、閉じ始めの時点で決着させる
+- m-G4: `OnAfterUnLoaded` を呼ばない
+- m-G6: 実体の返却の前に、次の世代を始める（枠を先に返す）
+
+§3 で G2・G4・G6 を付けた件ごとに、当たる誤りで赤になるかを表にする。赤にならない件は、言明を足して赤にするか、その操作にその誤りが現れない理由を書く。どちらも書けない件の、その保証は、観測されていないと読む（行 4）。G2 は、Remove の決着の継続の中で、部分木の終わりと解放の回数を読む言明で見る（「全員の終わりと決着の両方」を待つ形では、早すぎる決着が見えない）。G1 は待ちの上限が拾う。G5・G7〜G11 には当たる誤りを作らないので、答えの隣にそう書く。
+
+### 2.5 費用の測り方と答えの写し（run の前に固定）
+
+**測る区間。** 「撤去の要求から最後の unload の発行までの、待ちを除いた時間」を、次で定める。
+- 始まり: `IScenes.Remove` を呼ぶ直前。終わり: 対象自身の `PerformUnitySceneUnload` に入った時（対象は最後に外れる。G5）。
+- 偽の I/O と hook は、全部、呼び出しの中で同期に終わる（例外は C2 の Add の 2 件だけで、2 の場面と同じく実体のロードで止める。片付けは計時の外で行う）。待ちは、対照の `DrainAndRemoveAsync` に在る 2 回の `UniTask.Yield()` だけになる。計時は、各 `Yield` の直前で止め、再開の直後に動かす。止めた回数と動かした回数を記録する。
+- **区間の自己検査:** 呼び出しが戻った時と、毎 frame の終わりに、計時が動いたままなら、数えていない待ちが在る。止めた回数と動かした回数が違う時も同じ。その標本は誤りとする。対照は止めた回数が 2、候補は 0 で、unload の発行の数が閉じる個体の数と同じ事も標本ごとに見る。W0 で待ちの数が違うと分かった時は、測る前に、この行を実際の数へ直して記録する（区間の定義は変えない）。
+- 線と比べる値は別の区間で、候補の **1 回の更新の中の呼び出し全部の、始まりから戻りまで**（撤去の決着まで、同じ呼び出しで終わる）。
+
+**両側で揃える物。** 同じ Player の file、同じ偽の factory・hook・I/O、telemetry は Off、画面と log の出力なし、寿命の記録は引数を作る前で止める（D1 の (d)）。違うのは環境変数だけ。
+
+**場面。** 組み方・生存数・暖機・GC・cache の追い出し・統計（C5 は、cache の追い出しと GC を組の前だけに行う）（順位で取る中央値と p95、3 回の起動の真ん中）は、2 の HANDOFF（`git show d66ac4ab:docs/handoff/SCENE_KERNEL_UNITY_COST.md`）の §2.3・§2.4 と同じにし、場面の定義と `defs.csv` は `9eb4421e` の物を使う。計る直前に、生存数と、全部が Ready で閉じていない事を、公開の口で確かめる。
+
+| # | 場面 | 標本 | 見る値 |
+|---|---|---|---|
+| C1 | 2 の N1（セルと環境の子の往復。生存 100） | 200 | 候補の合計 ≤ 0.5 ms |
+| C2 | 2 の N3b（teleport。セル 9 件・22 個体を外し、2 件を Add） | 200 | 候補の合計 ≤ 0.5 ms |
+| C3 | 2 の B1（季節 116 個体の撤去） | 100 | 候補の合計 ≤ 8.3 ms |
+| C4 | 上限の規模: 親と `OnDemand` の子 255（256 個体）の親の撤去（O16 を上限へ直した形） | 100 | 上の区間で、候補 ÷ 対照 ≤ 2.0 |
+| C5 | 同じ子の Add → Ready → Remove を 1,024 回（O15）。1 起動で 10 組。**組ごとに新しい Director で始め**、暖機は別の Director で行う | 10 組 | 候補の、最後の 64 回の合計 ÷ 最初の 64 回の合計 ≤ 1.2 |
+
+- C1〜C3 と C5 は対照でも流し、記録だけにする。C4 の区間は C3 でも両側で取り、比を記録だけにする。C2 と C3 は、中核だけの所要（2 の口）も同じ Player で取り、配線の分を分ける。
+- N2・N3a・N4 を流さないのは、2 で C2（N3b）より線から遠かったためである。
+- 起動は対照・候補を交互に 3 回ずつ、計 6 回。C4 の比は、それぞれの 3 回の真ん中の中央値どうしで取る。p95 の比も同じに取る。C5 は組ごとの比の中央値を起動の値とし、その 3 回の真ん中を使う。
+- 起動の前の静かさの条件と `無効` の決め方は 2 と同じ。遅い事は `無効` の理由にしない。
+
+**参照の数（Q2。正しさの run で、EditMode で見る）。** O15 の往復の 64 回目・1,024 回目の後に、中核の `Instances` の数と、配線の側で個体・要求・撤去を持つ全部の入れ物の数を記録する。入れ物の一覧は、W0 で配線の field を全部読んで作る（D2 の 4 つに限らない）。遅れて戻る段は別の test で、`OnStabled` と ViewIn を握ったまま外し、戻した後に数が元へ戻る事を見る。
+
+**答えの写し。** 基準は 3 つで、別々に答える。どの基準も上から順に見る。
+
+| 順 | 観測 | 答え |
+|---|---|---|
+| 1 | 標本の誤り（自己検査、始めの状態、終わりの状態）、設定の違い、Build か起動ができない、`無効` が同じ起動で 3 回続く | `測れない`。口を直して 1 度だけやり直す。なお残れば owner に返す |
+| 2 | **溜まり:** 参照のどれかが、1,024 回目で 64 回目より多い。または C5 の比が 1.2 を超える | `溜まる`。配線の入れ物が原因と行で示せる時は、直して W1 から取り直す（§2.4 の「2 回まで」に数える）。中核が原因なら owner に返す |
+| 3 | **線:** C1〜C3 のどれかで中央値が線を超える。**2 倍:** C4 の中央値の比が 2.0 を超える | `線の外`・`2 倍の外`。中核の分と配線の分を添えて owner に返す。ここでは直さない |
+| 4 | **線:** C1〜C3 の全部で p95 が線以下。**2 倍:** C4 の中央値と p95 の比が、どちらも 2.0 以下。**溜まり:** 2 に当たらない | `線の内`・`2 倍の内`・`溜まらない` |
+| 5 | 残り（中央値は内で、p95 だけが外） | `割れ`。全部の起動を 1 度だけ取り直し、取り直した分だけを 1 から読む。また 5 なら `外（p95 だけ）` として 3 と同じに返す |
+
+- 答えに必ず添える: 余裕の %、最大、線を超えた標本の数、対照の値、「この PC の描画の無い Player、偽の I/O、実験の配線」の但し書き。実験の配線は製品の配線ではない。線の外でも内でも、製品の配線の値は 6 と 8 が見る。
+- D9 の project が Build できない時も、EditMode の値で代えない。`測れない` と書き、正しさの答えは別に出す。
+
+**保証と費用を合わせた、owner への渡し方。** 判定は owner がする。担当は、当たる行を全部書く。
+
+| 結果 | 渡し方 |
+|---|---|
+| 中核の規則を足さないと直らない `破れ`、または原因不明の `破れ` が在る | program の決定の「中止して owner に報告」に当たる。費用の結果に依らない |
+| Δ1 か Δ5 に `測れない`・`破れ（配線。未修正）` が残る | その Δ は保留。中間の判定へは「条件を満たしていない」と渡す |
+| 保証は全部 `破れなし` で、費用のどれかが外か `溜まる`（中核が原因） | 「費用の基準を満たせない時」の候補として返す。中核の分と配線の分、まだ使っていない評価の直し（2 で認められた 1 回）で減る見込みを添える |
+| 保証は全部 `破れなし` で、費用に `測れない` が在る | 保証の条件は満たした。費用は 6 まで未確認、と渡す |
+| 保証は全部 `破れなし` で、費用は 3 つとも内 | 中間の判定へ進める材料がそろった、と渡す |
+
+### 2.6 成立条件・終わり方・停止規則
+
+- 不変条件: 対照で、元の test と書き換えた test が通る。候補で `OLD`・`ERROR` の記録が 0。`Kernel/*.cs` は `4c31b6e4` と byte で同じ。§3 の保証の欄と §2.3〜§2.5 は、候補の run の後に変えない（変える必要が出たら、元の答えを残し、別の欄に書く）。
+- 成立条件: §3 の全部の件に答えが在り、Δ1・Δ5 の読みと、費用の 3 つの答えが書けている。
+- `REPLACED` の候補の期待値は、W3 の head で固定する。run の後に直した時は、元の値と理由を残し、W5b で全部読む。
+- 終わり方: `完了`（成立条件を満たした。答えが否定でも完了）か、`部分`（下の上限に当たった。答えた物と答えていない物を分ける）。
+- 停止規則:
+  - W1 の一致を取る直しは 5 回の run まで。K2b で `MATCH` だった台本に残る不一致が在れば、W2 へ進まず `部分` で返す（配線が崩れたまま test を測らない）。
+  - 書き換えの巡は 3 回、配線の直しの取り直しは 2 回、費用の取り直しは 1 回まで。
+  - 中核の規則、公開 API、製品の asmdef の変更が要ると分かったら、作らずに記録する。
+  - `破れ`（3 か 4）が出ても、残りの件は流し切ってから返す（1 件の破れだけでは、owner が範囲を読めない）。
+
+### 2.7 ここでは答えない問い
+
+- Δ を 1 つずつ外した組、製品の配線、実際の I/O、実機。所有: program §9 の 6・8、K2c。
+- K2b で **通ったが数えなかった** test のうち、D5 の定数の読み口を呼んだ 104 件。program の 4 は落ちた test だけを問う。D1 の (f) で、`LiveGenerationCount` の分は実際の数を読むようになり、W2 の結果に現れる。残りの読み口の扱いは K2c（program §9「K2b から K2c への入力」）。
+- 未決事項: なし
+
+## 3. 対象の表
+
+`未確認` の 75 本（85 件）の全部。原因の合計: Δ1 が 32 本、Δ5 が 5 本（ほかに Δ1 と重なる 1 本）、Δ7 が 5 本、読み口だけが 2 本、Δ の外が 24 本、telemetry が 7 本（ほかに Δ1 と重なる 1 本）。program の「65 本」は、落ちた言明より後ろだけを数えた物。この表は、落ちた言明そのものが保証の物も入れるので多い。
+
+「形」は §2.3 の、最初に落ちた言明の替え方。W2 で落ち方が変わったら直し、直した事を書く。「確かめる保証」は減らさない。
+
+**Δ1（32 本・42 件）** — 締切の後の Remove・取り下げで、Ready まで進めずに外す。
+
+| test | 形 | 確かめる保証 |
+|---|---|---|
+| `SceneDemandTests.PendingUnload_ConsumedAtReady_AutoCreatedAncestor`・`…_IncrementalChild` | S1 | G2 |
+| `SceneDemandTests.RemoveLoading_AfterPoNR_WaitsEnded` | S1 | G1（要求が理由つきで決着）・G2 |
+| `SceneDemandTests.ReservedAncestor_NameOnlyChildAdd_LiftsReservation` | S3 | G1（拒否の理由つき決着）・G2（閉じた P が終わる） |
+| `SceneDemandTests.SoleWithdraw_AfterPoNR_ReadyThenRemoved` | S1 | G2・G4 |
+| `SceneDemandTests.WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance` | S1 | G1（2 つ目の要求が Ready）・G6 |
+| `SceneDirectorCancellationTests.UnloadScene_AfterPNR_RegistersPendingUnload` | S1 | G2 |
+| `SceneDirectorFailedLoadCleanupTests.Recover_ChildPreUnloadHookFails_RemovesWholeGroup` | S1 | G2・G7 |
+| `SceneDirectorFailedLoadCleanupTests.Recover_PreUnloadHookFails_RemovesAndLogsHookOnce` | S1 | G1・G2・G7 |
+| `SceneDirectorFailedLoadCleanupTests.UnloadScene_DuringFailedAdd_DoesNotLeavePending` | S3 | G2 |
+| `SceneDirectorSceneScopedAssetLoadTests.DirectUnloadDuringOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner` | S1 | G2（所有者が残らず、解放 1 回）・G4。所有者を数える時点を `Removed` から個体の終わりの通知へ広げる |
+| `SceneDirectorTelemetryTests.DeferredUnloadAndRepeat_AreSeparateRequests` | S7 | G2 |
+| `SceneDirectorTransitionTests.SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns` | S1 | G1 |
+| `SceneFailureReclaimTests.DeferredRemoveReleaseFailure_FirstRemoveFails` | S3 | G7 |
+| `SceneInstanceContractTests.ReadyNotification_Reentry` | S2 | G1・G6 |
+| `SceneLegacyCompatTests.PendingInstance_AfterTaskAndHideRunAfterRemovalStarts` | S1 | G1（旧い Add が戻る）・G2 |
+| `SceneOperationBoundaryTests.OnDemandChild_JoinsEndsAndReenters` | S1 | G2・G6 |
+| `SceneOperationTests.StabledFault_RetainsTargetUntilRemoval` | S1 | G4（終わりの通知は合わせて 1 回） |
+| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload`（D1 の (b)、N10） | S1 | G2 |
+| `SceneRemovedLoadFailureTests.LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges` | S6 | G1・G2・G4・G6 |
+| `SceneRemovedLoadFailureTests.Remove_DuringLoad_NoFault_ReachesReadyThenRemoved`（6 件） | S6・S8 | G1・G2・G4・G6。Ready に達する言明は S1 |
+| `SceneRemovedLoadFailureTests.Remove_DuringLoad_ThenOwnOnStabledThrows_Converges`（6 件） | S6・S8 | G1・G2・G4・G6。`PStabled` のほかは、候補では例外が投げられない見込み（前提は起きえない） |
+| `SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal` | S1 | G1 |
+| `SceneTreeClosureTests.ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`（Δ5 にも付ける） | S4 | G2・G4 |
+| `SceneTreeClosureTests.ParentRemove_ConsumesChildPendingUnloadOnce` | S1 | G2・G4・G5 |
+| `SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` | 代わりの検査 | G8。C の終わりの時点では N も終わっていて、閉じかけの親が居ない。要求の取り下げの直後、C のロードの gate を開ける前に、`AddChild(N, Y)` と名前だけの `Add(Y)` を出し、Y が作られない事と、理由つきの拒否を見る（候補の拒否の理由は未確認。規則から期待値を書いてから流す） |
+| `ScenesDebugCommandHandlerTests.Handler_PendingUnloadAfterPointOfNoReturn_IsMarkedOnlyOnThatRow` | S1 | G2 |
+| `StreamingIntegrationTests.PendingUnload_CellStabilizes_ThenAutoUnloads` | S1 | G2 |
+| `DistanceSeasonIntegrationTests.DeferredRemove_SwitchesWithoutReentry` | S2 | G2・G6 |
+| `DistanceSeasonIntegrationTests.RepeatedVisits_KeepOnlyLiveTargets` | S1 | G2 |
+| `MajorEventDriverTests.CompletionDuringLoading_EndsAndUnloadsOnce` | S1 | G2・G4 |
+| `MajorEventDriverTests.TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds` | S1 | G2・G6 |
+
+**Δ5（5 本。ほかに上の `ParentRemove_ChildFailsAfterDeadline_…`）** — 閉じた部分木のロード中の子を、Active まで進めずに外す。
+
+| test | 形 | 確かめる保証 |
+|---|---|---|
+| `SceneDirectorSceneScopedAssetLoadTests.ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner` | S1 | G2・G4（Δ1 の同じ関数と同じ直し） |
+| `SceneTreeClosureTests.LateActiveChild_StabledAwaitsParentRemoval_Converges` | S2 | G1・G2。子の `OnStabled` に入らないので、相互の待ちは起きえない見込み |
+| `SceneTreeClosureTests.StuckDrain_SnapshotShowsSubtreeAndReservations` | S1 | G2・G7。診断の項目の言明だけを替える。隔離の組では、捨てている Remove の結果を受け、`SceneReleaseFailedException` を言明する |
+| `DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell` | S1 | G2・G5（子の終わりが季節より先。順の言明の規則で書き直す） |
+| `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected` | S1 | G2・G8 |
+
+**Δ7（5 本）** — 祖先が Active になってから子が始まる。「祖先のロード中に子が PreLoad 中」という組み立てが来ないので、多くは S2 で「子が受理済みで、まだ始まっていない」へ広げる。
+
+| test | 形 | 確かめる保証 |
+|---|---|---|
+| `SceneDemandTests.SharedAncestor_WithdrawOneCell_KeepsAncestorAndOther` | S2 | G1（残りの要求が Ready）・G2 |
+| `SceneDemandTests.SharedAncestorLoadStartedByOther_NotCanceled` | S2 | G1・G2 |
+| `SceneFailureReclaimTests.AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady` | S2 | G1・G2 |
+| `SceneLegacyCompatTests.UnloadDuringAncestorLoad_CancelsInWindow` | S2 | G2・G4 |
+| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`（D1 の (b)） | 直れば不要 | G2 |
+
+**読み口だけ（2 本）**
+
+| test | 形 | 確かめる保証 |
+|---|---|---|
+| `SceneFailureReclaimTests.RecreatedNecessaryChildFault_KeepsReadyParent` | S6 | G1 |
+| `SceneInstanceContractTests.Dispose_ClosesSupersededUnregisteredGeneration` | S6 | G10 |
+
+**Δ の外（24 本）**
+
+| 規則 | test | 形 | 確かめる保証 |
+|---|---|---|---|
+| N1 | `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | S1 | G1・G2 |
+| N1 | `SceneTransitionsTests.TransitionChain_ResultShape_ExitsAfterReady` | S3 | G1 |
+| N2 | `SceneDemandTests.MutualDemand_BothWithdrawnBeforePoNR_BothCleaned` | S1 | G2・G4 |
+| N3 | `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly` | S1 | G2 |
+| N3 | `SceneDirectorDebugSnapshotTests.Capture_DuringCancelCleanup_ShowsLoadCanceled` | S1 | G2 |
+| N3 | `SceneUpdateActivationGateTests.ReleaseFailed_OnCancelCleanup_DoesNotBlockOtherScenesActivation` | 代わりの検査 | G7・G11。候補では unload が呼ばれず、注入した失敗が起きない。`ReleaseScene` の側で失敗させ、`ReleaseFailed` の後に、ほかの Scene の活性化が進む事を見る |
+| N3 | `VfxSystemSceneDirectorTests.CancelDuringPreLoad_DestroysAtLoadCanceled` | S3 | G9 |
+| N4 | `SceneRemovalFailureTests.CleanupFaults_CancelCleanup_ContinueLoggedOnce` | S4 | G2・G7（2 つの log が 1 回ずつ。順だけを替える） |
+| N5 | `SceneFailureReclaimTests.NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes`・`NestedLoadedFault_FaultsOnTwoLevels_ReclaimCompletes` | S1 | G2・G4 |
+| N6 | `SceneFailureReclaimTests.RootLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes` | S1 | G2・G4 |
+| N7 | `SceneFailureReclaimTests.RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce` | W2 で決める | G2・G4 |
+| N8 | `SceneFailureReclaimTests.UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling` | S5 | G2・G4。hook の回数は、相対の比較に加えて 1 回と言明する |
+| N8 | `DistanceBranchClosureTests.CloseAtPreLoaded_ReclaimsDespiteIgnoredCancel`・`CloseAtPreLoaded_StabledCancel_ReclaimsChild`・`CloseDuringPreLoadingEvent_ReclaimsOnlySelectedChild` | S5・S8 | G2（子の終わり 1 回、旧い枝の残り 0）・G5。gate を開ける前の「まだ」の言明からは、子の項だけを外し、子の終わりが季節より先である事を足す |
+| N9 | `SceneOperationBoundaryTests.DisposeDuringHooks_BlocksFurtherTransitions` | S1 | G10 |
+| N9 | `SceneOperationTests.ParentOwnsChild_DuplicateUnloadJoins` | S2 | G2・G4 |
+| N10 | `SceneOperationTests.Reentry_DoesNotAdoptOldTarget`（D1 の (b)） | 直れば不要 | G2 |
+| N11 | `SceneTreeClosureTests.ParentRemove_WaitsChild_LineageOnlyAdmission` | S1 | G2・G8 |
+| N12 | `SceneUpdateActivationGateTests.Removal_ViewOutInProgress_KeepsGateClosed` | S1 | G2 |
+| N13 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd`・`Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd` | W2 で決める | G2・G6・G7 |
+| N13 | `SceneDirectorFailedLoadCleanupTests.Recover_FailedUnityUnload_QuarantinesName` | W2 で決める | G7 |
+
+**telemetry（7 本。ほかに Δ1 の `DeferredUnloadAndRepeat_…`）**
+
+| test | 形 | 確かめる保証 |
+|---|---|---|
+| `SceneDirectorTelemetryTests.StableMarkerBindsExactInstanceBeforeReady` | S7 | G1・G2 |
+| `SceneStreamingBackendTests.RequestAdd_AfterParentClosing_IsRejectedAndObserved` | S7 | G1・G8 |
+| `SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan` | S7 | G2 |
+| `StreamingIntegrationTests.Backend_RequestAdd_PropagatesPriorityAndVerboseTelemetry` | S7 | G2 |
+| **T:** `SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`・`SceneDirectorTelemetryTests.LifecycleTelemetry_ReportsPhasesAndOutcomes`・`SceneEventIdentityTests.Events_CarryInstance_SequenceMonotonic` | — | なし。`測れない`（D7） |
+
+**対象に入れない 9 本**（K2b で意味が決まった物）: 順序依存 5 本、`test だけの書き直し` 2 本、`契約の変更` 2 本。W2 の元の test の run には入る。
+
+**W2 で足す規則。** 対照で通り、新しい中核の候補で落ちた test が、上の 75 本にも 9 本にも無い時は、同じ手順で原因を書き、当たる Δ・規則の表へ足す。確かめる保証は、その test の本体に在る G の言明の全部にする。原因を書けなければ、保証の言明で落ちたかに関わらず、§2.4 の行 2 から読む。9 本が別の形で落ちた時も同じ。
+
+## 4. 作業順
+
+| # | 作業 | 完了の条件 |
+|---|---|---|
+| W0 | 実験の branch を作る（`6be7b089` へ `4c31b6e4` を merge。衝突は `tools/SceneKernelOfflineTests/Program.cs` の 1 file の見込み）。D1 の (a)〜(f)。O13 を参照へ、O16 を 256 個体へ直し、参照の数の test を足す。配線の field を全部読み、入れ物の一覧を §6 に書く。並行して、D9 の project の Build と起動を 1 度通す | compile が通り、K2b の W0 の 6 本が候補で動く。費用の口は、自己検査が両側で通る（所要の値は見ない） |
+| W1 | 配線の正しさの台本を作り直して流す（K2b の W1 と同じ比べ方）。元の数は 456 本。数が違えば、理由を書いてから進む | 全部が `MATCH`。名指しの例外は、`release_failed_waits_children` の `quarantine` と、未検査の `remove_deferred_closes_staged_child` だけ。通った head を配線の凍結 head として §0 に書き、push する |
+| W2 | 元の test を対照と候補で流し、落ちる集合と言明を取り直す。O1〜O16 も流す | §3 の表の形を確定し、足す test を書いた |
+| W3 | test を書き換え、対照で流し、替えた言明の一覧を §6 に書く。道具の確認 3 つ | 対照で全部通る。候補の期待値の一覧と、誤り 3 つの件ごとの表が埋まっている。その head を固定して push する |
+| W4 | 書き換えた test を候補で流し、§2.4 で答える | §3 の全部の件に答えが在る |
+| W5 | 費用の run（配線の凍結 head から。W4 で配線を直した時は、直した head から） | §2.5 の 3 つの答えが在る |
+| W5b | 記録の確認 1 回（別の文脈）: `破れなし` の全件で、保証の言明が弱まっていないか、候補の期待値が規則から出るかを、元の test と code で確かめる。替えた言明の一覧・XML・記録・CSV と §6 を突き合わせる | 不一致 0、または直した記録 |
+| W6 | 結果を program §9 の 4 へ移し、owner の中間の判定へ渡す | — |
+
+- W0 の費用の project は、W1〜W4 を待たせない。Unity の run は重ねない。
+- Phase A へ戻す条件: §3 の保証が契約の文と食い違うと分かった時。§2.4・§2.5 で 2 つの答えに読める観測が出た時。
+
+## 5. run の表とレビュー計画
+
+正しさの run は、全部 `tools/Harness/watch-unity-run.ps1`・`-WithGraphics`・EditMode。環境変数は起動する process に置く。集合は K2b の §5 と同じ。
+
+| 組 | 対象 |
+|---|---|
+| R1 | `^OneStarMaker\.Tests\.SceneSystem\.(?!KernelComparison\|KernelWiring)`（表の中の `\|` は `|`） |
+| R2 | `OneStarMaker.Tests.Streaming`・`SampleGame.Tests.Streaming`・`SampleGame.Tests.Scene` |
+| R3 | `SceneDirector` を構築する残り（VFX・Update・入力・debug。K2b と同じ名前） |
+| R4 | `KernelWiringComparison` |
+| R5 | `KernelWiringOperation` |
+| R6 | 書き換えた test（`_Continued`）の全部 |
+
+| 順 | 段 | run | 切替 |
+|---|---|---|---|
+| 1 | W1 | R4 | `default` |
+| 2 | W2 | R1・R2・R3・R5 | なし、続けて `default` |
+| 3 | W2 | 落ちた test だけの filter（順序依存を分ける） | `default`、続けてなし |
+| 4 | W3 | R6 | なし |
+| 5 | W3 | R6（m-G2・m-G4・m-G6 を 1 つずつ） | `default` |
+| 6 | W4 | R6。落ちた件は 1 件だけの filter でもう 1 回 | `default` |
+| 7 | W5 | 費用の Player の起動 6 回 | 交互 |
+
+- `StreamingPolicyByteTests.S92ByteExperiment` は K2b の対照でも落ちたので、比べる集合から外し、名前を書く。`SceneTelemetryOffTests` は、候補では span を書かないので何も確かめずに通る。「候補で通った」に数えない。
+- 終了の stall は [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)で扱う。XML と記録がそろっていれば使う。止まる test が在って R1〜R3 の候補の run が 90 分を超えたら、自分の run だけを止め、終わった test と止まった test を記録から分け、残りを割って流す。
+- 全回帰ゲート・判定 C・C'・外部の実装レビュー: 適用除外（`research`。製品の code をマージしない）。代わりは W5b の 1 回。`k2a-wide` は中核の規則を変えないので流さない。
+- 生の証拠（XML、記録、CSV、設定の読み戻し、Build の log）は `evidence stage` で固定し、git に入れない。
+- 機械検査: この PR は `docs-audit`、実験の branch は `contract-audit`。
+
+**実験の code の置き場（責務）。** 配線の変更は `SceneSystem/KernelWiring/` と `SceneDirector.KernelWiring.cs` の中（K2b の記録の §3 の分担のまま）。外で触るのは 3 か所だけで、`SceneDirector.Unloading.cs`（D1 の (b) の入口の分岐）、`SceneDirector.Instances.cs`（(f)）、`SceneDirector.TreeClosure.cs`（計時の口 4 行）である。書き換えた test は、元の test の class の partial として隣の file に置く。`REPLACED` の記録は `KernelWiringRecord` を使い、新しい仕組みを作らない。費用の code は `tools/Research/SceneKernelWiringCost/` に置き、2 の場面の source を使う。
+
+## 6. 結果
+
+未実行。
+
+## 7. レビューの採否
+
+**目的レビュー**（2026-12-24。渡したのは §1 の目的と利用者の 2 行だけ。sha256 `c4448a8bd22d6e3afbcca9d69bae2962f5f8a6944b975fb3b2f323d5d67c100e`）
+
+| 指摘 | 採否 |
+|---|---|
+| 「残りの保証」「成り立つ」「費用」「溜まらず」「線」「配線した時」「続けてよい」が 2 通り以上に読める | 採用。§1「目的の語の範囲」。目的の文は変えない |
+| 保証と費用で結果が割れた時の扱いが無い | 採用。§2.5 の終わりの表 |
+| 既存の test に無い保証は範囲外と明記する | 採用。§1 |
+| 達成と誤読される結果（中核を通っていない、期待値を緩めた、対応の無い緑の件数） | 初稿の §2.3・§2.4・D5 で塞いでいる。計画の側のレビューで確かめる |
+| 「利用者: なし」と読み手の記載が矛盾して見える | 不採用。template の「利用者」は製品の操作の利用者で、括弧の中に結果の読み手を分けて書いてある |
+
+**計画とアーキテクチャのレビュー**（2026-12-24。初稿の copy、sha256 `c65573640e098fc3bda96fb805e0997169cbbb14b322a825d93c086f5571e6d2`。code は `a86baf99`。2 件のレビューは別々の文脈だが、起草の担当と同じ系列の model で、共通の盲点がありうる）
+
+| # | 指摘 | 採否 |
+|---|---|---|
+| 1 | 候補の `REPLACED` の値を誰も読まず、誤った決着の値が `破れなし` へ落ちる | 採用。§2.3 の期待値の一覧、§2.4 の行 3 |
+| 2 | 注入した失敗や再入が候補で起きなくても `破れなし` になる | 採用。§2.3 の前提の記録、§2.4 の行 5・6、§3 の 3 本 |
+| 3 | 順の言明が、記録の無い時の -1 で通る | 採用。§2.3 の順の言明（`ParentExit_…` で確かめた） |
+| 4 | 解放の回数「ちょうど 1 回」は、ロードの前に外れる候補では正しくない | 採用して直した。「ロードの成功 = 解放」のままでは、対照の取消の掃除（ロード 0・unload 1 回）で落ちるので、S8 の形にした |
+| 5 | 候補の `ContainsScene` は、待っている個体にも偽を返す | 採用。D5 |
+| 6 | `ReservedChildReadyEvent_…` は、時点を広げると正しい候補が落ちる | 採用。§3 で代わりの検査にした |
+| 7 | 誤り 3 つの確認が、弱まった件を拾わない | 採用。R6 の全部へ流し、件ごとの表にした |
+| 8 | C5 の組を同じ Director で続けると、溜まりが薄まる | 採用。§2.5 |
+| 9 | C2 の Add は、2 では実体のロードで止まる | 採用。§2.5 |
+| 10 | 控えを個体の終わりで外すと、続く決着が相手と元の例外を失う | 採用。D2（中核の `End` の効果の順で確かめた） |
+| 11〜14 | D1 の範囲の名指し、N8・`StuckDrain_…` の言明、自己検査の口、C4 の標本数、D9 で写す物 | 採用 |
+
+確かめられていない事: D9 の project の Build（W0 で見る）、撤去の要求から最初の `Yield` までに別の待ちが無い事（W0 の自己検査で見る）。
