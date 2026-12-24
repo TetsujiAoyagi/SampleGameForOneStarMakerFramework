@@ -313,7 +313,7 @@ namespace SampleGame.Tests.Editor.Build
                          "editor:contentoverlaypath", "editor:contentoverlayidentity", "editor:contentoverlaydigest" })
                 Assert.That(keys.ContainsKey(forbidden), Is.False, forbidden);
 
-            var decision = ContentUnitStartup.Decide(new AppConfig(new IConfigProvider[] { new Values(keys) }), true, false);
+            var decision = ContentUnitStartup.Decide(new AppConfig(new IConfigProvider[] { new Values(keys) }), true, false, PlayerContentKind.Smoke);
             Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Units), decision.Reason);
             var assets = new AssetManagement();
             IReadOnlyList<ContentAcquisitionOrigin>? origins = null;

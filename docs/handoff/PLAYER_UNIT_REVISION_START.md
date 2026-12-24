@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（A3 revision 5 凍結済み。次は Phase B、実装未着手）
+- status: `B`（実装済み。次は発見 C と独立レビュー）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
 - implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（凍結時の `develop` と一致）
-- implementation head commit: `未固定`
+- implementation head commit: `この票を含む commit`
 - A3 凍結記録: 2026-12-24、owner（root）が revision 5（`b36ca36c57e00a140d7480d4ac8ac88994cf5f50`）を承認。会話で「コメント確認して対応あればしてから凍結」と指示を受け、[再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#issuecomment-8017361909) で前回 3 件の解消と新規指摘なしを確認した。設計・受け入れ条件・検証方法は同版のまま凍結した。
 - risk: `high`（Player の起動の契約のうち、baked の protected な値の扱いを 1 つ変える。Player の process の中で、単位の取得・検証・cache の lock・worker thread が初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -14,13 +14,13 @@
 - expires: 2027-02-28（親 program と同じ）または置換 revision。Phase D の保存・引渡し確認後に harvest する。
 - harvest to: [Assets README](../../unity/Assets/README.md)（要求時解決を配線する起動の範囲）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6・§4.7（Player の単位の起動、配線の条件、protected な値の照合）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（Player でも loader の経路だけが取得する事）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Windows の Player で単位を起動・取得した実測の節）、親 program §8 の S4-5 の行・「移送した入力」の S4-5 の項・§9.1 の表の行（付録 A の分け方もここへ移す）
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成（実装と票は Git に収録。取得案内は本節）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B の実装担当。§0〜§5（§5.4・§5.5 の照合規則を含む）を読み、§3 の範囲で §4 の順に実装し、機械検査と Editor のコンパイル確認を行う。権限は file 編集、Git、既存 Draft PR の更新、必要な Editor 操作。§4 の差し戻し条件に従う。Unity テスト、Player の build・起動、実機操作、判定用の照合 script は Phase C に残す。C' へ所見を渡さない。
+- 引継ぎ票: 次は発見 C と独立レビュー。発見 C は §0〜§8（§5.4・§5.5 を含む）、PR 状態と起動指示の SHA を照合し、固定差分をレビューする。権限はソースと Git の参照、発見 C の記録・票と既存 PR の更新。次の記録 commit で head 欄を今回の実装 SHA に置き換える。不一致や §4 の差し戻し条件で停止。独立レビューは進行役が別 session に盲検入力だけを渡し、PR・本書・所見を渡さない。Unity・実機操作・判定はこのレビューでは行わない。
 
-本書は Phase B の固定入力である。Phase B の開始は実装の指示を受けた別 session で行う。凍結時点では Unity の実行もマージも行っていない。
-今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
+§1〜§5 は Phase A の凍結版。Phase B の結果は §6 に記す。
+凍結時の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
 この計画は Unity も Player も実行せずに書いた。行番号と呼び出し元は base commit の source を読んで確かめた。
 
 ## 1. 目的と対象外
@@ -305,6 +305,56 @@ PR #305 の revision 4（`ede10739577683e7d11d5fbe9725f1faa80ceb60`）へのレ�
 - AC8 の 2〜6 番は順に登録、別例外、後段の失敗、スキップ行の欠落、digest 不一致で落ちた。それぞれの照合を省くと該当例が通るため、全てを必須とする。§5.4 の AC8 で前提とした digest も今回から照合した。
 - 他の条件は §5.4 の読みを維持する。AC5 の順序・警告・空の写し、AC6 の差集合と成功行の双方向の対応・GET・登録・終端・digest、AC7 の未登録、AC9 の反転規則・分類・対象の全組・両 log・終了後の一覧、AC10 の配線行の禁止を省くと該当する反例が通る。AC6・9 の期限切れも不合格。AC6 の 8 番と AC9 の 10 番は開始集合にも違反する。
 - 試行は正規化した記録で行った。生 log の抽出、実際の hash 再計算、AC9 の準備 record の識別子・接頭辞の衝突・server 起動、AC10 の既存の合格形の内部は試していない。これらは判定 C で原記録から確かめる。Unity・Player は未実行。
+
+## 6. Phase B 実装結果
+
+担当は Codex（GPT-6、OpenAI）。2026-12-24、§0 の凍結版から実装。implementation head は §0 のとおり。責務・受け入れ条件の変更なし。
+
+- 遊べる Player の単位起動だけを追加した。`ResolveUnits` で保護する 9 値と contentSet、schema・target・representation・初回 Scene を照合する。buildIdentity は指定 revision として従来の bootstrap 検証に渡す。署名や配布元の信頼性は保証しない。
+- `Plan` が要求時解決の配線を決める。既存の session、loader、保持観測と破棄経路を使い、単位起動は directory 選択前に戻る。通常の Player と smoke の経路を維持した。
+- B 内の適応は既存の明示テストとの起動処理の共用、準備と起動の間のファイル受け渡し。AC9 は進行経路の `PlayerScene` を含む単位から反転対象を選ぶ。実際の所属・要求と拒否は実機で確認する。
+
+### 判定に使うテスト
+
+§5 の限定 filter は既存 case も含めて実行する。表は追加・接続した case と driver が指定する完全名。引数の組は各 test の宣言による。
+
+| 対象 | 完全名 |
+|---|---|
+| AC1 | `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests.PlayerWithoutUnitKeys_KeepsOrdinaryStartup`<br>`OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests.PlayablePlayer_WithUnits_AcceptsTheRevision`<br>`OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests.SmokePlayer_WithUnits_KeepsRejection`<br>`OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests.OutsideEditorAndPlayer_KeepsRejection` |
+| AC2 | `OneStarMaker.Tests.BuildContent.PlayerContentConfigurationTests.ResolveUnits_RejectsProtectedOverride`<br>`OneStarMaker.Tests.BuildContent.PlayerContentConfigurationTests.ResolveUnits_RejectsDifferentUnitContentSet`<br>`OneStarMaker.Tests.BuildContent.PlayerContentConfigurationTests.ResolveUnits_RejectsInvalidBakedAndMergedValues`<br>`OneStarMaker.Tests.BuildContent.PlayerContentConfigurationTests.ResolveUnits_RejectsWrongBakedAndMergedTarget`<br>`OneStarMaker.Tests.BuildContent.PlayerContentConfigurationTests.ResolveUnits_AllowsAnotherRevisionWithBakedStartup` |
+| AC3 | `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests.UnitOverlay_IsRestrictedToEditorPlay` |
+| AC4 | `OneStarMaker.Tests.Bootstrap.BootstrapSourcePolicyTests.Plan_WiresOnlyNonPlayersAndPlayableUnits` |
+| Editor 回帰 | `SampleGame.Tests.Editor.Build.PlayEntryUnitTransactionTests.ColdEntryValues_StartTheBootstrapSetWithTheSettingsOrigins` |
+| AC5〜9 準備 | `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.AcquireBootstrap` |
+| AC5 | `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.LaunchPlayableUnits` |
+| AC6 | `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.LaunchPlayableUnitsHuman` |
+| AC7 | `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.LaunchPlayableUnitsWrongDigest` |
+| AC8 | `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.LaunchPlayableUnitsProtectedOverride` |
+| AC9 | `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.LaunchPlayableUnitsCorruptUnitHuman` |
+| build・AC10 | `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.BuildPlayable`<br>`OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.LaunchPlayable`<br>`OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.BuildSmoke`<br>`OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.LaunchSmoke` |
+
+base では遊べる Player も単位起動を拒否し、単位用の照合と配線の出力は無く、Player の配線は常に無効だった。AC3 は Editor の対照を含む。M1 は AC1 の smoke、M3 は AC2 の別 contentSet、M6 は両方に同じ不正値を置く schema・target、M4・M5 は AC4 の各行で調べる。M2 は AC8 を patch 版で再 build・再 publish して調べる。照合関数の単体テストだけでは呼び出しの迂回を検出できない。
+
+### B で確認した範囲
+
+- Unity 6000.6.9f1 の Editor 再コンパイルは completed、エラー 0。新規テスト型のロードを確認し、Editor を終了した。
+- contract-audit はエラー・警告 0、docs-audit はエラー 0、他文書の警告 6。Harness 等の offline 10 suite と SceneKernel 以外の .NET 5 suite（118 件）は成功。SceneKernel は記録時点で実行中。固定 head の offline-checks は PR の CI を参照する。
+- driver の構文と模擬入力で通常・M2 の呼び出し順、準備失敗・識別子不一致・接頭辞重複の停止を確認。製品の合否は未判定。
+- 動作確認は §5 により対象なし。Unity テスト、build、publish、Player 起動・実操作、M1〜M6 の実行、判定と証拠作成は未実施。
+- 後続の実行前に、検証用の短い checkout、Scenario から呼ぶ runner の Unity 既定探索先と実際の設置先、Workflow の task と証拠保存経路を確認する。B の環境では探索先が一致せず、store は `store-not-migrated`。環境設定の変更・移行はしていない。
+
+判定時は `tools/s45a-player-units.ps1` の冒頭を参照。新しい RunId ごとに `TestResults/s45a/<RunId>/` の record、case ごとの準備・前後一覧・両 log・server 記録、既存の s41 の記録を使う。AC6・9 は操作担当が started.json の PID と Title を確認し、click を置いて直ちに「スタート」を 1 回押す。実時刻と画像を別に保存し、observed.json と §5 の閉窓条件を確認して close を置く。M2 は別 run で `-XRoot` とその checkout 内の ignore 済み相対 path `-M2Patch` を指定する。
+
+## 7. Phase C
+
+- 発見 C: 未実施
+- 判定 C: 未実施
+- 全回帰ゲート: 未実施
+
+## 8. Phase C'
+
+- 独立レビュー: 未実施
+- 証拠の監査: 未実施
 
 ## 付録 A: S4-5 の入力のうち、Windows の Player で確かめられる物
 

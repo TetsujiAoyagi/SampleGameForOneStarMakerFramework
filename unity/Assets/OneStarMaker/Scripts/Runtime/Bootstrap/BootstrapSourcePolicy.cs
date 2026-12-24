@@ -43,17 +43,20 @@ namespace OneStarMaker.Runtime
     /// <summary><see cref="BootstrapSourcePolicy.Plan"/> の結果。値だけを持つ。</summary>
     internal readonly struct BootstrapSourcePlan
     {
-        internal BootstrapSourcePlan(bool registerContentFirst, BootstrapUiCommonRule uiCommonRule, BootstrapMapSource mapSource)
+        internal BootstrapSourcePlan(bool registerContentFirst, BootstrapUiCommonRule uiCommonRule, BootstrapMapSource mapSource, bool wireContentResolution)
         {
             RegisterContentFirst = registerContentFirst;
             UiCommonRule = uiCommonRule;
             MapSource = mapSource;
+            WireContentResolution = wireContentResolution;
         }
 
         /// <summary>真なら、UICommon より前（AfterSceneLoad の最初）に content を登録する。</summary>
         internal bool RegisterContentFirst { get; }
         internal BootstrapUiCommonRule UiCommonRule { get; }
         internal BootstrapMapSource MapSource { get; }
+        /// <summary>登録した session がある時に要求時解決を配線する。単位の起動では bootstrap 外の取得に必須。</summary>
+        internal bool WireContentResolution { get; }
     }
 
     /// <summary><see cref="BootstrapSourcePolicy.DecideUiCommon"/> の結果。</summary>
@@ -96,24 +99,25 @@ namespace OneStarMaker.Runtime
         /// <param name="kind">検証済みの baked の種類。Player の構成でない時は見ない。</param>
         /// <param name="useContentDirectory">content directory の設定がある。</param>
         /// <exception cref="InvalidOperationException">directory の無い遊べる Player。</exception>
-        internal static BootstrapSourcePlan Plan(bool isPlayerConfiguration, PlayerContentKind kind, bool useContentDirectory)
+        /// <param name="unitStartup">単位に分けた revision の起動か。</param>
+        internal static BootstrapSourcePlan Plan(bool isPlayerConfiguration, PlayerContentKind kind, bool useContentDirectory, bool unitStartup)
         {
             if (!isPlayerConfiguration)
             {
                 return useContentDirectory
-                    ? new BootstrapSourcePlan(true, BootstrapUiCommonRule.BorrowOrLoad, BootstrapMapSource.Content)
-                    : new BootstrapSourcePlan(false, BootstrapUiCommonRule.BorrowOrLoad, BootstrapMapSource.Addressables);
+                    ? new BootstrapSourcePlan(true, BootstrapUiCommonRule.BorrowOrLoad, BootstrapMapSource.Content, wireContentResolution: true)
+                    : new BootstrapSourcePlan(false, BootstrapUiCommonRule.BorrowOrLoad, BootstrapMapSource.Addressables, wireContentResolution: true);
             }
 
             if (kind == PlayerContentKind.Playable)
             {
                 if (!useContentDirectory)
                     throw new InvalidOperationException(PlayableRequiresDirectoryMessage);
-                return new BootstrapSourcePlan(true, BootstrapUiCommonRule.ContentOnly, BootstrapMapSource.Content);
+                return new BootstrapSourcePlan(true, BootstrapUiCommonRule.ContentOnly, BootstrapMapSource.Content, wireContentResolution: unitStartup);
             }
 
             // 動作確認の Player は directory の有無によらず写しの順（登録はサービスの開始の後の今の位置）。
-            return new BootstrapSourcePlan(false, BootstrapUiCommonRule.BorrowOnly, BootstrapMapSource.PlayerResources);
+            return new BootstrapSourcePlan(false, BootstrapUiCommonRule.BorrowOnly, BootstrapMapSource.PlayerResources, wireContentResolution: false);
         }
 
         /// <param name="rule"><see cref="Plan"/> が返した規則。</param>

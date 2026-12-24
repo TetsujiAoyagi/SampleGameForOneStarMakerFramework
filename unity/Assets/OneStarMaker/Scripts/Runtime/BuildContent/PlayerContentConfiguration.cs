@@ -7,7 +7,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 
 namespace OneStarMaker.Runtime.BuildContent
 {
-    /// <summary>Player package 内の content directory 指定を検証して正規化する。</summary>
+    /// <summary>Player の baked 設定を照合し、起動経路に応じて使える値を返す。</summary>
     internal sealed class PlayerContentConfiguration
     {
         internal const int SchemaVersion = 1;
@@ -18,6 +18,36 @@ namespace OneStarMaker.Runtime.BuildContent
         internal string Representation { get; }
         internal string FirstScene { get; }
         internal VerifiedInstalledRevision? VerifiedRevision { get; }
+
+        /// <summary>
+        /// 単位で起動する時だけ buildIdentity は索引の revision を指す。索引との一致は登録前に VerifyBootstrap が
+        /// 検証する。同梱 directory は読まないため、relativeDirectory は上書きの有無だけを見る。
+        /// </summary>
+        internal static (string Representation, string FirstScene) ResolveUnits(PlayerBakedContentConfiguration baked,
+            AppConfig merged, ContentUnitStartupSettings units, string target)
+        {
+            if (baked.SchemaVersion != merged.GetInt("content:schemaVersion", 0)
+                || baked.RuntimeMode != merged.GetString("content:runtimeMode", "")
+                || baked.ContentSet != merged.GetString("content:contentSet", "")
+                || baked.Target != merged.GetString("content:target", "")
+                || baked.Representation != merged.GetString("content:representation", "")
+                || baked.FirstScene != merged.GetString("content:firstScene", "")
+                || baked.RelativeDirectory != merged.GetString("content:relativeDirectory", "")
+                || baked.ProbeToken != merged.GetString("content:probeToken", "")
+                || baked.PlayerKindRaw != merged.GetString(PlayerBakedContentConfiguration.PlayerKindKey, ""))
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "Protected Player unit content configuration was overridden.", units.Revision, target);
+
+            if (baked.SchemaVersion != SchemaVersion || string.IsNullOrWhiteSpace(baked.ContentSet)
+                || baked.ContentSet != units.ContentSet || string.IsNullOrWhiteSpace(baked.Representation)
+                || string.IsNullOrWhiteSpace(baked.FirstScene))
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "Invalid baked configuration for this unit revision.", units.Revision, target);
+            if (baked.Target != target)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.TargetMismatch,
+                    "Player content target does not match this executable.", units.Revision, target);
+            return (baked.Representation, baked.FirstScene);
+        }
 
         internal static PlayerContentConfiguration Resolve(PlayerBakedContentConfiguration baked,AppConfig merged,string installRoot,string target)
         {
