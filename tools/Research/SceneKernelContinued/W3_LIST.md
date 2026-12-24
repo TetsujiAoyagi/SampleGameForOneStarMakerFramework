@@ -7,6 +7,7 @@
 赤 = 落ちた。緑 = 通った。— = その保証を付けていない件。緑の理由:
 
 - **A:** 撤去の決着を読まない件（取り下げ、失敗、親や部分木の閉鎖、すぐ戻る旧い Unload）。片付けは個体の終わりの継続で読む。早すぎる決着は、この操作の読みに現れない。片付けの前に終わりを公開する誤り（m-G6）では赤になる。候補が実体をロードしない件は m-G6 が当たらないので、代わりに片付けの hook を抜く誤り（m-G4）で赤になる事を確かめた（表に書く）。
+- **D:** 候補では、対象の個体が PreLoad も始めずに終わる件（Δ7。祖先が Active になる前に外す）。hook も実体も始まらないので、返す物が無く、どの誤りも現れない。見ているのは「始めなかった事」と、祖先と残りの子が影響を受けない事である。
 - **B:** 撤去の決着を読むが、候補では片付けの全部が Remove・Unload の呼び出しの中で同期に終わる件（偽の I/O と hook が待たず、中核は ViewIn・`OnStabled` の戻りを待たない）。早い決着と本当の決着の間に、呼び手の code が走る隙間が無い。m-G6 では赤になる。
 - **C:** driver が Remove と Add の両方の決着を待つので、早い Remove の決着だけでは先へ進まない件。m-G6 では赤になる。
 - m-G3 の `PLoad` の緑: 論理の段に入った個体が無く、退場の hook が 1 つも無い（計画の §3 の「必ず在る記録」のとおり）。
@@ -26,12 +27,12 @@
 | `SceneDemandTests.PendingUnload_ConsumedAtReady_IncrementalChild_Continued` | 赤 | — | — | — |  |
 | `SceneDemandTests.RemoveLoading_AfterPoNR_WaitsEnded_Continued` | 赤 | — | — | — |  |
 | `SceneDemandTests.ReservedAncestor_NameOnlyChildAdd_LiftsReservation_Continued` | 緑 | — | — | — | A |
-| `SceneDemandTests.SharedAncestorLoadStartedByOther_NotCanceled_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
-| `SceneDemandTests.SharedAncestor_WithdrawOneCell_KeepsAncestorAndOther_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
+| `SceneDemandTests.SharedAncestorLoadStartedByOther_NotCanceled_Continued` | 緑 | — | — | — | D |
+| `SceneDemandTests.SharedAncestor_WithdrawOneCell_KeepsAncestorAndOther_Continued` | 緑 | — | — | — | D |
 | `SceneDemandTests.SoleWithdraw_AfterPoNR_ReadyThenRemoved_Continued` | 緑 | — | 赤 | — | A |
 | `SceneDemandTests.WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance_Continued` | — | — | — | 赤 |  |
 | `SceneDirectorCancellationTests.UnloadScene_AfterPNR_RegistersPendingUnload_Continued` | 緑 | — | — | — | A |
-| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
+| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges_Continued` | 緑 | — | — | — | D |
 | `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
 | `SceneDirectorDebugSnapshotTests.Capture_DuringCancelCleanup_ShowsLoadCanceled_Continued` | 緑 | — | — | — | A（m-G4 で赤） |
 | `SceneDirectorFailedLoadCleanupTests.Recover_ChildPreUnloadHookFails_RemovesWholeGroup_Continued` | 緑 | — | — | — | A |
