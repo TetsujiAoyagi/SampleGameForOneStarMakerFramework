@@ -21,15 +21,16 @@
 - Phase B result snapshot の取得案内・状態: Draft PR #307（base develop）の公開 head は 48b12854661ef0a01e5d24bff16e3172cad1ae55。実装 head は上記。発見 C の再確認を含む次の票は同一 PC の Git で取得する。
 - evidence bundle の取得案内・状態: 判定 C の限定 run、名指し EditMode patch、実 Editor X14 の 3 件を既存の同一 PC 向けの取得案内に保存した。ローカル固定・送信側の読戻し済み、未昇格。進行役へ渡し、受取側の取得・閲覧は引継ぎ時に確認する。正例 R3 は fd4a7fb0 の元の動作再確認案内を判定 C が取得・閲覧して再利用した。差し戻し B と発見 C の再確認の案内も取得・照合済み。
 - 判定 C 追加取得の案内・状態: `r4-judgment-T1-exit-recheck-evidence-guide.json` を同一 PC の Artifact Storage にローカル固定し、送信側の読戻しを照合済み。受取側の取得・閲覧は引継ぎ時に確認する。元の停止 run・負例・R3 は既存案内を使う。
+- 全回帰ゲート: 通過（0cf0ffb4a75539f7b86185213a2456843e927a71）。追加の取得案内は `r4-final-regression-evidence-guide.json`。同一 PC の Artifact Storage にローカル固定し、送信側の読戻しを照合済み。
 - 外部実装レビュー: [修正後の外部所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/307#pullrequestreview-6492359927) の読了 head は上記実装 SHA。阻害 0、軽微所見 2。AC19 の既存 case 変更を §6 に追記し、enum の追記順の所見は次に同 enum を変更する際の入力とした。
 - C' blind bundle の取得案内・状態: 省略（risk: normal。独立レビューと証拠の監査を省略。§5・§8）。
 - 引継ぎ票:
-  - 次の Phase・役割: 進行役。全回帰の別発注を扱う。
-  - 次の作業: §7 と取得案内で判定を確認する。実装または統合先が動いた場合は必要範囲を再照合する。
+  - 次の Phase・役割: 進行役。全回帰の判定と取得案内を受け取り、Phase D の判断へ進む。
+  - 次の作業: §7 と取得案内から今回の実行を確認する。#305 を含む統合先の差分は別の判断材料とする。
   - 読む範囲: §0、§4〜§5.0、§6 の AC19 補記、§7。
   - 必要な権限: 同一 PC の Git、Artifact Storage のローカル取得、凍結済みの描画あり Unity 検証を実行できる環境。
-  - 停止規則: 判定 C の GO と外部実装レビュー、未解決事項の処理が揃った後に全回帰を別発注する。マージ判断と Phase D は進行役が扱う。
-- 未決事項: なし。全回帰ゲートは別発注待ち。
+  - 停止規則: 今回の全回帰は 1 回で終了。マージ判断と Phase D は進行役が扱う。
+- 未決事項: 全回帰の残件なし。統合後の扱いと Phase D の判断は進行役へ引き継ぐ。
 
 ## 1. 目的と対象外（A0）
 
@@ -725,7 +726,12 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: 通過（0cf0ffb4a75539f7b86185213a2456843e927a71）。
+- 判定 C GO の票 `2d9f1c54` を照合済み。進行役が期待 package hash で取得した 784/784 Passed、step passed / exit 0、Inconclusive 0 の終了再取得を入口とした。risk normal により独立レビューと証拠の監査は省略。外部レビューは実装 `0cf0ffb4` に対し阻害 0。公開 head `48b12854` の CI は進行役が 23/23 SUCCESS を確認し、起動前の再照合は同 head で 27 件 SUCCESS。
+- 検証 checkout の固定実装 `0cf0ffb4a75539f7b86185213a2456843e927a71` で、`pwsh tools/run-tests.ps1 -WithGraphics` を空 filter で一回実行。RunId `s5c1-r4-t2-fixed-01`、GUID `5eca74ec-5b05-4b2c-b174-afa7b7f1f4df`。XML root `Passed`、total 4564、Passed 4507、Failed 0、Skipped 57、Inconclusive 0。step `passed` / exit 0。step の failure は空。Unity 6000.6.9f1 / Direct3D 11、空 filter。見張りの所要 50.3 分（XML 実行 49.5 分）。
+- Unity は runner が保持したプロセスの signal と実 exit 0 を照合し、自然終了。
+- 全回帰の原証拠は `r4-final-regression-evidence-guide.json`。XML・log・step・Watch summary 等をローカル固定し、読戻しを確認した。検証 checkout は終了時に固定 SHA と clean、ロックなし、当該 Unity の残存なしを照合した。
+- 取得時の develop は `65c834b3`。#305（MERGED、head `11e6fd26`）は develop に収載済み。候補との直接パス交差は 0 件、merge-tree exit 0。Player 初期化・要求時解決の配線（AbstractApplicationInitializer、BootstrapSourcePolicy、ContentUnitStartup）と、PlayEntryUnitTransactionTests の呼出し、PlayerKindEndToEndTests、PlayerUnitEndToEndTests の差分を統合側の判断材料に引き継ぐ。この結果は固定候補に帰属する。
 
 ## 8. Phase C'
 
