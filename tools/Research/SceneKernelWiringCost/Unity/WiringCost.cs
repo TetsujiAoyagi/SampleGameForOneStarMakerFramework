@@ -210,8 +210,11 @@ namespace OneStarMaker.SceneKernelCost
                 }
 
                 row.Collections = GC.CollectionCount(0) - collections;
-                row.AliveAfter = CountReady(world, scene.Definitions, out found);
-                if (row.AliveAfter != scene.AliveAfter) errors.Add("end=" + row.AliveAfter);
+                // 終わりの生存数は、2 と同じく在る個体の数。ロードを握ったままの Add は、在るが Ready ではない。
+                int ready = CountReady(world, scene.Definitions, out found);
+                row.AliveAfter = found;
+                int held = scene.HoldAdds ? scene.Adds.Length : 0;
+                if (found != scene.AliveAfter || ready != scene.AliveAfter - held) errors.Add("end=" + ready + "/" + found);
                 if (scene.HoldAdds && world.HeldLoads.Count != scene.Adds.Length) errors.Add("held=" + world.HeldLoads.Count);
                 if (scene.HoldAdds)
                 {
