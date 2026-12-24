@@ -41,6 +41,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 Done();
             });
 
+        /// <summary>1 つの test が Director を作り直して別の場面を始める時に呼ぶ。閉鎖した前の Director の個体を、片付けの観測から外す。</summary>
+        public static void NextCase() => SceneLedger.NextCase();
+
         /// <summary>最後まで走った印。期待との違いと、同じ名前の実体の重なりが在れば、ここで赤にする。</summary>
         public static void Done()
         {

@@ -94,7 +94,14 @@ namespace OneStarMaker.Tests.SceneSystem
             cts.Cancel();
             Assert.That(await CaptureAsync(parent.AsUniTask()), Is.InstanceOf<OperationCanceledException>());
 
-            var pEnded = Continued.Clean(parent.Instance!.WhenEnded, "P").Preserve();
+            string? leftAtEnd = null;
+            async UniTaskVoid ReadAtEnd()
+            {
+                await parent.Instance!.WhenEnded;
+                leftAtEnd = Continued.Left("P");
+            }
+            
+            ReadAtEnd().Forget();
             var child = Scenes.Add("C");
             gate.TrySetResult();
             var (c, rejected) = await Continued.Catch(Within(child));
@@ -102,13 +109,12 @@ namespace OneStarMaker.Tests.SceneSystem
             Continued.Replaced("T4: C の Add の決着", Continued.Kind(rejected), "none", "Rejected:ParentLeaving");
             Continued.Seen("G1", "P と C の要求が決着（取り下げ／受理して Ready か、理由つきの拒否）");
             Continued.Replaced("T4: C is under the reserved P", c != null && ReferenceEquals(c.Parent, p), true, false);
-            await WaitAsync("T4 P is ready or ended", () => (p.HasReachedReady && c != null && c.IsAvailable) || pEnded.Status != UniTaskStatus.Pending);
+            await WaitAsync("T4 P is ready or ended", () => (p.HasReachedReady && c != null && c.IsAvailable) || Continued.IsEnded(p));
             Continued.Replaced("T4: P reached Ready", p.HasReachedReady, true, false);
             await HoldAsync("T4 stays", () => (p.IsAvailable && c != null && c.IsAvailable) != Continued.IsEnded(p));
             Continued.Replaced("T4: P の終わり", Continued.EndOf(p), "alive", "Withdrawn");
             Continued.Replaced("T4: the new child's demand lifts P's reservation", CountEvents("Removed:P") + CountEvents("Removed:C") + CountEvents("CancelCleanedUp:P"), 0, 1);
-            Continued.Replaced("G2: 閉じた P が片付いた", Continued.Left("P").Length == 0, false, true);
-            if (pEnded.Status != UniTaskStatus.Pending) await pEnded;
+            Continued.Replaced("G2: P の終わりの時点で片付いていない個体", leftAtEnd ?? "P は終わっていない", "P は終わっていない", "");
             Continued.Seen("G2", "候補: 閉じた P が終わり、片付いている（対照は P が生きている）");
         });
 

@@ -42,6 +42,9 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
             s_overlaps.Clear();
         }
 
+        /// <summary>前の場面の個体を忘れる。重なりの記録は残す。</summary>
+        internal static void NextCase() => s_entries.Clear();
+
         internal static void Created(TestSceneBase scene, object director) => s_entries.Add(new Entry(director, scene.SceneResource.Identity, scene));
 
         /// <summary>OnPreLoaded の始め。同じ名前の前の個体が、実体か hook の対を残していれば重なり。</summary>

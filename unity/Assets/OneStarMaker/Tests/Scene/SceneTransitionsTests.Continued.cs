@@ -76,7 +76,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await ended;
             Continued.Premise("P の OnStabled が投げた", threw);
             Continued.Seen("G2", "P・N・M の終わりで片付いている");
-            Continued.Replaced("P の要求", Continued.Kind(await CaptureAsync(request.AsUniTask())), "InvalidOperationException", "NotReady:Removed");
+            Continued.Replaced("P の要求", Continued.Kind(await CaptureAsync(request.AsUniTask())), "NotReady:Failed", "NotReady:Removed");
             Continued.Seen("G1", "P の要求と、切り替えと、旧い枝の撤去が決着");
             Assert.That(display.HideCallCount, Is.EqualTo(1), "AC25a: Hide once");
             Assert.That(Transitions.IsBusy, Is.False, "AC25a: busy released");

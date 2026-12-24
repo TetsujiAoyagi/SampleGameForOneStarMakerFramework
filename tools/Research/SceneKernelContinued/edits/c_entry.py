@@ -42,7 +42,7 @@ def held(b, label, issue):
     b.s(label + ': the Add of Y has not started', 'false', control='true', actual=b.text.split('Assert.That(')[1].split(', Is.Null')[0] + ' == null')
     b.a(label + ': did not settle', 'await ended;', 'Continued.Premise("P の OnStabled が投げた", threw);',
         'Continued.Seen("G2", "P・N・M の終わりで片付いている");',
-        'Continued.Replaced("P の要求", Continued.Kind(await CaptureAsync(request.AsUniTask())), "InvalidOperationException", "NotReady:Removed");',
+        'Continued.Replaced("P の要求", Continued.Kind(await CaptureAsync(request.AsUniTask())), "NotReady:Failed", "NotReady:Removed");',
         'Continued.Seen("G1", "P の要求と、切り替えと、旧い枝の撤去が決着");')
     return b
 

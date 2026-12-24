@@ -22,19 +22,19 @@ f.raw('''
 ''')
 PHASES = 'Continued.Pick("telemetry: ScenePhase", true, false)'
 
-f.m('CheckNormalCancelAndFailure', lambda b: b
+f.m('CheckNormalCancelAndFailure', lambda b: b.a('var director = SetupSingleScene();', 'Continued.NextCase();')
     .all('phases: true', 'phases: ' + PHASES, 3)
     .r('await director.UnloadScene(Identity);\n                Assert.That(director.ContainsScene(Identity), Is.False);',
        'await Continued.Clean(director.UnloadScene(Identity), Identity);\n                Assert.That(director.ContainsScene(Identity), Is.False);')
     .a('Assert.That(actual, Is.SameAs(failure));', 'Continued.AssertClean("失敗", Identity);', 'Continued.Seen("G1 G2", level + ": 通常・取消・失敗の Add と Unload が決着し、片付いている");'))
-f.m('CheckJoined', lambda b: b.r('phases: true', 'phases: ' + PHASES)
+f.m('CheckJoined', lambda b: b.a('var director = SetupSingleScene();', 'Continued.NextCase();').r('phases: true', 'phases: ' + PHASES)
     .r('Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));', 'Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));\n                Continued.Seen("G1", level + ": 合流した Add が両方決着");'))
-f.m('CheckDeferredUnload', lambda b: b
+f.m('CheckDeferredUnload', lambda b: b.a('var director = SetupSingleScene();', 'Continued.NextCase();')
     .a('var add =', 'var ended = Continued.Clean(director.GetCurrentInstance(Identity)!.WhenEnded, Identity).Preserve();')
     .s('Assert.That(director.HasPendingUnload(Identity)', 'false')
     .r('spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred");', 'spy.CheckRow(level, TelemetryStartType.SceneUnload, Continued.Pick("telemetry: 1 回目の Unload の stage", "Deferred", "CancelRequested"));')
     .a('await add;', 'await ended;', 'Continued.Seen("G1 G2", level + ": ロード中の Unload の後、Add が決着し、個体の終わりの時点で片付いている");'))
-f.m('CheckImmediateRemove', lambda b: b
+f.m('CheckImmediateRemove', lambda b: b.a('var director = SetupSingleScene();', 'Continued.NextCase();')
     .r('spy.Check(level, "new entry add", memory: 2, loadSpans: 1, phases: true);',
        'spy.Check(level, "new entry add", memory: Continued.Pick("telemetry: 新しい Add の memory", 2, 0), loadSpans: Continued.Pick("telemetry: 新しい Add の span", 1, 0), phases: ' + PHASES + ');')
     .r('spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed", instance.Sequence);', 'ReplacedRows(level, sink, TelemetryStartType.SceneLoad, "Completed", 1, 0);')
@@ -47,7 +47,7 @@ f.m('CheckImmediateRemove', lambda b: b
     .r('spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed", instance.Sequence);', 'ReplacedRows(level, sink, TelemetryStartType.SceneUnload, "Completed", 1, 0);'))
 
 def deferred(b):
-    return (b.r('var removal = scenes.Remove(', 'var removal = Continued.Clean(scenes.Remove(')
+    return (b.a('var director = SetupSingleScene();', 'Continued.NextCase();').r('var removal = scenes.Remove(', 'var removal = Continued.Clean(scenes.Remove(')
             .r('new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });', 'new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose }), Identity).Preserve();')
             .r('var finished = await spy.RemoveFinished;\n                var end = await removal;\n', 'var end = await removal;\n                await WaitRemoveSpanAsync(spy, instance);\n                Continued.Replaced("Add の結果", Continued.Kind((await Continued.Catch(add.AsUniTask())).Failure), "none", "NotReady:Removed");\n                Continued.Seen("G1 G2", "OnStabled の途中の Remove が決着し、片付いている");\n')
             .r('                Assert.That(finished, Is.SameAs(instance));\n', '')
@@ -72,7 +72,7 @@ f.m('PreserveDeferredRemoveLevel', lambda b: deferred(b)
                     && record.Payload.Stage == "Completed").Select(row => (row.Payload.InstanceSequence == instance.Sequence) + "/" + row.Level)), "True/Verbose", "");
 '''))
 # 新しい Add の span は候補に無いので、「開始済みの span を Off で閉じる」の失敗の件は、span の数だけを替える。
-f.m('ReleaseFailedSpanWhileOff', lambda b: b
+f.m('ReleaseFailedSpanWhileOff', lambda b: b.a('var director = SetupSingleScene();', 'Continued.NextCase();')
     .r('var started = spy.TakeStarted("exception");', 'var before = spy.Closings.Count;')
     .r('await spy.SpanFinished;', 'var arrived = Continued.Or(() => spy.Closings.Count > before, () => Continued.IsEnded(request.Instance));\n                while (!arrived())\n                {\n                    await UniTask.Yield(PlayerLoopTiming.Update);\n                }\n')
     .r('spy.CheckReleased("exception", started, success: false);', 'Continued.Replaced("telemetry: 閉じた span", string.Join(",", spy.Closings.Select(c => c.Success + "/" + (c.After == null))), "False/True", "");\n                Continued.AssertClean("失敗", Identity);\n                Continued.Seen("G1 G2", "失敗した Add が決着し、片付いている");'))

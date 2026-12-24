@@ -43,6 +43,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask CheckNormalCancelAndFailure_Continued(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var spy = new Spy(director, sink);
             var failure = new InvalidOperationException("fake scene body failed");
             var gate = new UniTaskCompletionSource();
@@ -99,6 +100,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask CheckJoined_Continued(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var spy = new Spy(director, sink);
             var gate = new UniTaskCompletionSource();
             director.SceneLoadGates[Identity] = gate;
@@ -130,6 +132,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask CheckDeferredUnload_Continued(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var spy = new Spy(director, sink);
             var gate = new UniTaskCompletionSource();
             director.SceneLoadGates[Identity] = gate;
@@ -167,6 +170,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask CheckImmediateRemove_Continued(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             AppTelemetry.Level = level;
@@ -196,6 +200,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask CheckDeferredRemove_Continued(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var entered = new UniTaskCompletionSource();
@@ -246,6 +251,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask PreserveDeferredRemoveLevel_Continued(FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var entered = new UniTaskCompletionSource();
@@ -294,6 +300,7 @@ namespace OneStarMaker.Tests.SceneSystem
         private async UniTask ReleaseFailedSpanWhileOff_Continued(FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
+            Continued.NextCase();
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var failure = new InvalidOperationException("s94c in-flight body fault");
