@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装完了、次は動作確認）
+- status: `C`（判定未完了。AC7 の installed Built fixture が必要）
 - branch: `claude/scene-observation-shared-points`
 - implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（`develop`、PR #305 のマージ）
-- implementation head commit: この票を含む commit
+- implementation head commit: `34f26541b9d05bb3d555086e3282e908e4c5295e`
 - A3 凍結記録: 2026-12-24、owner（root）が revision 3（`f7065ba7bed7fff82844b16f72c8cd2d2b29f1df`）の凍結を承認。会話で「コメントを確認し対応後に凍結」と指示を受け、外部レビュー 2 件を反映し差分を照合した。
 - risk: `normal`（公開面に足すのは、観測の名前の enum の値 1 つと、payload の組立の method 1 つ。wire の欄・golden・asmdef・公開 API の署名は変えない。今の Director が出す行は変えない）
 - owner: root（依頼者）
@@ -14,14 +14,14 @@
 - expires: 2027-01-31 または本スライスの完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[12 章](../../unity/Assets/Docs/Architecture/12-telemetry.md)（Verbose の名前の一覧）、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の「次の作業」の 6
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file・期待値・照合 script は無い。計画の固定入力は implementation base とこの凍結 commit）。
-- Phase B result snapshot の取得案内・状態: 未保存（B の結果は §6。T1 の XML・log・step と終了記録はローカル担当が保持し、Artifact Storage の取得案内は未発行）。
-- evidence bundle / C' blind bundle: 未生成
+- Phase B result snapshot の取得案内・状態: 未保存（§6 の T0・T1・動作確認の原記録をローカル担当が保持。Artifact Storage は `store-not-migrated` を返した）。
+- evidence bundle / C' blind bundle: 発見 C の固定差分と判定 C の実行記録はローカル担当が保持し、Artifact Storage への保存は未完了。C' は省略。
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認の実行担当（Phase B と別セッション）。
-  - 次の作業: §5 の実経路で Windows の installed Built fixture を確認し、動作確認の生の結果を §6 に残す。期待との差があれば B へ戻す。
+  - 次の Phase・役割: 判定 C の実行担当（Phase B と別セッション）。
+  - 次の作業: `spring-planner-whitebox` の `StandaloneWindows64-Player` 向け検証済み revision を利用できる Windows 環境で、§5 の AC7 を取得・照合する。
   - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
   - 必要な権限: Windows の PC、指定版の Editor、installed Built の revision、DebugStudio の接続と保存結果を読む権限。
-  - 停止規則: 引き継ぐ commit、実装 head、PR 状態ブロックを照合する。fixture や接続が不成立なら §5 に従って止め、生の結果を記録する。
+  - 停止規則: 引き継ぐ commit、実装 head、PR 状態ブロックを照合する。AC7 を確認後に判定を完了し、別段の全回帰ゲートを実施する。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -318,7 +318,7 @@ revision 2 から目的・利用者・責務配置は維持した。いずれも
 - HANDOFF との差: 受け入れ条件、責務の配置、wire と asmdef は凍結どおり。owner の着手指示により本スライスの実装を先に行った。候補への取り込みと対照は program §9 の後続に残す。
 - T0: `contract-audit -BaseRef origin/develop` はエラー 0、`docs-audit` はエラー 0（既存警告 6）。protocol codegen は 56 生成物一致。DebugStudio は .NET 8 で 569 件通過。
 - T1: Unity 6000.6.9f1、描画あり、§5 の起点 filter。レビュー修正を含む実装でコンパイルエラー 0、実行 97・Passed 97・Failed 0・Skipped 0・Inconclusive 0。Unity は自然終了し、runner の `step.json` は `passed`、終了コード 0。要求の両端・合流・例外、片付けと既存の位置・Off の検査が XML に存在し、すべて通過した。
-- 未実行: AC7 の実経路、判定 C の限定 run と誤実装 patch、全回帰ゲート、候補配線での対照。Phase B では Build を実行していない。
+- Phase B の範囲は実装、機械検査、限定 EditMode。動作確認は以下に、判定 C は §7 に記録した。候補配線での実機対照は program §9 の後続。
 - 外部実装レビュー（対象 `86bcc999`）の指摘 4 件を反映した。開始と終了の UTC・frame をそれぞれ保存し、欠測 frame は補わない。経過は引き続き単調時計で計算する。開始値は凍結済みの SceneRequest の nullable な観測値としてまとめ、既存の telemetry record の時刻契約を満たすための B 適応とした。
 - 合流した各待ち手が同期に再開する時点で同一個体の観測行数を検査する。AC6 は frame 単位の上限で待ち手の未完了をテスト失敗として残す。CLI 文書は見出しを直し、要求行を一意に照合できる場合を記載した。
 - implementation head commit: §0 に記載。
@@ -326,4 +326,18 @@ revision 2 から目的・利用者・責務配置は維持した。いずれも
 
 ### 動作確認
 
-- 未実施。次の実行担当は §5 の AC7 実経路で生の観測を記録する。
+- 対象 head: `34f26541b9d05bb3d555086e3282e908e4c5295e`。動作確認担当は Codex の別セッション。
+- Windows、Unity 6000.6.9f1、対象 head の detached checkout、同じ checkout の DebugStudio Release。最初の試行は既定の D: が無く Editor 起動前に止まった。既存の UnityExe 指定でインストール済みの同版 Editor を使い、driver を変更せずに再試行した。
+- Built と `spring-planner-whitebox` を選んだ後、Play Entry の `NoVerifiedCandidate` で停止した。検証済みの `StandaloneWindows64-Player` 向け installed revision が存在せず、取得元は `NotFound` を返した。#319 の revision は同 PC に無く、既存 LAN 配布元の照会は期限切れ。Play、session、rolling tail、CLI の観測は未実施。
+- driver は Play 待機の期限で exit 1。Editor と DebugStudio は exit 0 で自然終了し、検証用 checkout を復元した。原記録はローカル担当が保持。Artifact Storage の `store-not-migrated` により取得案内は未発行。
+
+## 7. Phase C
+
+- 発見 C: 固定 head `34f26541b9d05bb3d555086e3282e908e4c5295e` の base からの全差分、T0・T1、外部レビューへの対応を確認。三つの結び目、開始・終了の Verbose ガード、既存の状態遷移と例外経路、依存・wire の差分は凍結条件に適合。既存の責務内の追加で、テストは要求と片付けに分けた。B への差し戻しはなし。
+- 誤実装 patch の静読: AC2 は最初の `PreLoading` の終了まで観測を結ばないと、最初の行の順序検査で検出される。AC3 は閉鎖後の例外、資源解放からの閉鎖後の正常復帰、取消で行が別の連番になる経路を確認した。AC4 と AC6 は未定義名の ID、両待ち手の再開順と行数、期限内の完了を観測する。
+- 判定 C の限定 run: Unity 6000.6.9f1、`-WithGraphics`、§5 の必須テストと要求の時刻回帰。XML の対象集合と一致し 67 件通過。失敗・skip・Inconclusive・コンパイルエラー各 0。Unity と runner は自然終了した。
+- 誤実装 patch の判定: §5 の順で 8/8。対象 head の detached checkout に 1 件ずつ適用し、描画ありで名指しの 1 件だけが失敗したことを XML と終了記録で確認した。検出点は順に、最初の `PreLoading` の行、閉鎖後に投げた時の行数、資源解放から閉鎖した個体の行数、取消時の同じ個体の行数、未定義名の個体連番、待ち手の frame 期限、合流した待ち手が見た行数、公開時点の行数。毎回 Unity と runner が自然終了し、差分を復元した。
+- 検証用 wrapper の一次集計が XML の `Failed(Child)` を受け付けなかった。元の XML、runner の終了結果、checkout 復元を判定担当が直接照合し、上記の検出と終了を確認した。原記録に手を加えていない。
+- AC7: 未完了。必要な `spring-planner-whitebox` の検証済み installed revision が利用可能になった後、判定担当が §5 の driver と CLI で取得・照合する。
+- 全回帰ゲート: 未実施。判定 C の完了後に空 filter・`-WithGraphics` で実行する。
+- 独立レビューと証拠の監査: 省略（`risk: normal`）。
