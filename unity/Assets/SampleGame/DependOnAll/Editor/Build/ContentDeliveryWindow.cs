@@ -58,9 +58,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 TextSetting("Representation", ref _settings.representation, ref _settings.representationExplicit);
                 _settings.budget = EditorGUILayout.LongField("Disk budget", _settings.budget);
                 // install の操作は継続が main thread で走るので、本体の寿命を数え手に渡す（窓を閉じて取り消しても、本体が終わるまで数える）。
-                if (GUILayout.Button("Prepare")) _ = MainThreadInstallTracker.Track(() => RunWindowOperation(Operation.Prepare, Prepare));
+                if (GUILayout.Button("Prepare"))
+                    _ = MainThreadInstallTracker.Track(() => PrepareFromWindow(PlayHostAccess.Default.Read(), _settings,
+                        EditorApplication.isPlayingOrWillChangePlaymode, SettingsPath));
                 if (GUILayout.Button("Use For Next Play"))
-                    _ = RunWindowOperation(Operation.UsePrepared, () => { UsePrepared(); return Task.CompletedTask; });
+                    _ = UsePreparedFromWindow(PlayHostAccess.Default.Read(), _settings, EditorApplication.isPlayingOrWillChangePlaymode);
                 if (GUILayout.Button("Reset")) ContentDeliveryPlayBridge.Reset();
                 if (_settings.sourceMode == 0)
                 {
@@ -82,17 +84,20 @@ namespace SampleGame.DependOnAll.Editor.Build
             EditorGUILayout.EndScrollView();
         }
 
-        private async Task Prepare()
+        internal Task<PlayRefusal?> PrepareFromWindow(PlayHostRead host, Settings settings, bool playingOrEntering, string settingsPath) =>
+            RunWindowOperation(Operation.Prepare, host, settings, playingOrEntering, () => Prepare(settings, settingsPath));
+
+        private async Task Prepare(Settings settings, string settingsPath)
         {
             _cts?.Cancel();
             var operation = new CancellationTokenSource();
             _cts = operation;
             var token = operation.Token;
             // await 後に編集済み input を混ぜず、一回の request が持つ選択を固定する。
-            var selected = JsonUtility.FromJson<Settings>(JsonUtility.ToJson(_settings));
+            var selected = JsonUtility.FromJson<Settings>(JsonUtility.ToJson(settings));
             try
             {
-                Save();
+                Save(settingsPath, settings, new ContentRetentionPorts());
                 var store = new ContentCacheStore(selected.cacheRoot);
                 ContentInstallResult result;
                 if (selected.sourceMode == 2)
@@ -108,13 +113,13 @@ namespace SampleGame.DependOnAll.Editor.Build
                     result = await new ContentInstaller(store).InstallAsync(request, source, token);
                 }
                 if (_cts != operation || token.IsCancellationRequested || this == null) return;
-                _settings.installedRoot = result.RevisionRoot;
-                _settings.preparedRoot = result.RevisionRoot;
-                _settings.preparedDigest = result.ManifestSha256;
-                _settings.preparedSet = result.ContentSet;
-                _settings.preparedRevision = result.Revision;
+                settings.installedRoot = result.RevisionRoot;
+                settings.preparedRoot = result.RevisionRoot;
+                settings.preparedDigest = result.ManifestSha256;
+                settings.preparedSet = result.ContentSet;
+                settings.preparedRevision = result.Revision;
                 // source 診断 I/O が失敗しても検証済み install の値を reload で失わない。
-                Save();
+                Save(settingsPath, settings, new ContentRetentionPorts());
                 _status = $"Prepared revision {result.Revision} matches the requested revision.\n{result.RevisionRoot}\n";
                 try
                 {
@@ -183,13 +188,20 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
         }
 
-        private void UsePrepared()
+        internal Task<PlayRefusal?> UsePreparedFromWindow(PlayHostRead host, Settings settings, bool playingOrEntering) =>
+            RunWindowOperation(Operation.UsePrepared, host, settings, playingOrEntering, () =>
+            {
+                UsePrepared(settings);
+                return Task.CompletedTask;
+            });
+
+        private static void UsePrepared(Settings settings)
         {
-            if (_settings.preparedRoot != _settings.installedRoot || _settings.preparedDigest != _settings.digest
-                || _settings.preparedSet != _settings.contentSet || _settings.preparedRevision != _settings.revision)
+            if (settings.preparedRoot != settings.installedRoot || settings.preparedDigest != settings.digest
+                || settings.preparedSet != settings.contentSet || settings.preparedRevision != settings.revision)
                 throw new InvalidOperationException("Inputs changed after Prepare; prepare the selected revision again.");
-            ContentDeliveryPlayBridge.Apply(_settings.preparedRoot, _settings.preparedDigest,
-                _settings.preparedRevision, _settings.preparedSet, _settings.representation);
+            ContentDeliveryPlayBridge.Apply(settings.preparedRoot, settings.preparedDigest,
+                settings.preparedRevision, settings.preparedSet, settings.representation);
         }
 
         private void Save() => Save(SettingsPath, _settings, new ContentRetentionPorts());

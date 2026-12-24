@@ -63,6 +63,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public async Task EachRefusalPathCarriesItsCode()
         {
+            using var verifyRefusal = new PlayHostFixture.VerifyRefusalScope();
             var prior = PlayEntryRecord.LoadJson();
             try
             {
@@ -89,6 +90,7 @@ namespace SampleGame.Tests.Editor.Build
             var purpose = PlayHostAccess.RequireDefault().Default;
             foreach (var (host, code) in unavailable)
             {
+                PlayHostFixture.ExpectVerifyHostRefusal("verify " + purpose.Name, host.Read().Refusal!);
                 var verify = await VerifyPlayLauncher.VerifyAsync(host, purpose, interactive: false);
                 Check(verify.Refusal, code);
                 Assert.That(verify.Stage, Is.EqualTo(VerifyPlayStage.Start));
@@ -149,6 +151,7 @@ namespace SampleGame.Tests.Editor.Build
                     _ => throw new AssertionException("Unexpected selection write."),
                     (_, _, _, _, _) => throw new AssertionException("Unexpected worker.")), ContentAcquireTriggers.Request);
                 Check(op.Refusal, PlayRefusalCode.HostNotReady);
+                PlayHostFixture.ExpectVerifyHostRefusal("verify " + purpose.Name, host.Read().Refusal!);
                 var verify = VerifyPlayLauncher.VerifyAsync(host, purpose, interactive: false);
                 Assert.That(verify.IsCompleted, Is.True);
                 Check(verify.GetAwaiter().GetResult().Refusal, PlayRefusalCode.HostNotReady);
@@ -170,7 +173,9 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(reentrant.Read().State, Is.EqualTo(PlayHostState.Unadopted), reentrant.Read().Reason);
             Assert.That(access.Read().State, Is.EqualTo(PlayHostState.Invalid));
             Assert.That(entered, Is.True);
-            var refusal = await VerifyPlayLauncher.VerifyAsync(access, PlayHostAccess.RequireDefault().Default, interactive: false);
+            var declaration = PlayHostAccess.RequireDefault().Default;
+            PlayHostFixture.ExpectVerifyHostRefusal("verify " + declaration.Name, access.Read().Refusal!);
+            var refusal = await VerifyPlayLauncher.VerifyAsync(access, declaration, interactive: false);
             Check(refusal.Refusal, PlayRefusalCode.HostInvalid);
         }
 

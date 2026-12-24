@@ -23,6 +23,57 @@ namespace SampleGame.Tests.Editor.Build
         private static readonly PublishedContent Published = new("published", "abc", "rev", "set", "spring-full", "Full",
             Array.Empty<KeyValuePair<string, string>>());
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public async Task DirectEntryReportsAndSavesHostRefusal(bool receive, bool registering)
+        {
+            using var savedRefusal = new PlayHostFixture.VerifyRefusalScope();
+            var purpose = PlayHostAccess.RequireDefault().Default;
+            const string resultPath = "fixture-last-result.json";
+            var effects = new VerifyPlayLauncher.DirectoryPlayEffects
+            {
+                ReadMapSceneNames = _ => throw new AssertionException("Host refusal reached preflight."),
+            };
+            Task<VerifyPlayOutcome> Invoke(PlayHostAccess access)
+            {
+                var refusal = access.Read().Refusal!;
+                PlayHostFixture.ExpectVerifyHostRefusal(receive ? "receive " + resultPath : "verify " + purpose.Name, refusal);
+                return receive
+                    ? VerifyPlayLauncher.ReceiveAsync(access, resultPath, () => throw new AssertionException("Selected a folder."),
+                        false, CancellationToken.None, effects)
+                    : VerifyPlayLauncher.VerifyAsync(access, purpose, false, effects);
+            }
+
+            Task<VerifyPlayOutcome>? pending = null;
+            if (registering)
+            {
+                PlayHostAccess? access = null;
+                access = new PlayHostAccess(() =>
+                {
+                    pending = Invoke(access!);
+                    return PlayHostRegistration.NotAdopted;
+                });
+                Assert.That(access.Read().State, Is.EqualTo(PlayHostState.Unadopted));
+            }
+            else
+            {
+                pending = Invoke(new PlayHostAccess(null));
+            }
+
+            Assert.That(pending, Is.Not.Null);
+            var outcome = await pending!;
+            var code = registering ? PlayRefusalCode.HostNotReady : PlayRefusalCode.HostInvalid;
+            Assert.That(outcome.Kind, Is.EqualTo(VerifyPlayOutcomeKind.Rejected));
+            CheckVerifyRefusal(outcome, VerifyPlayStage.Start, code);
+            var stored = PlayEntryVerifyReservation.ReadRefusal()!;
+            Assert.That(stored.declaration, Is.EqualTo(receive ? "" : purpose.Name));
+            Assert.That(stored.timestamp, Is.Not.Empty);
+            var declaration = VerifyRows().Single(row => row.Key == "Operations.VerifyDeclaration");
+            Assert.That(declaration.Kind, Is.EqualTo(receive ? PlayStateKind.Unconfirmed : PlayStateKind.Known));
+        }
+
         private sealed class FakeStages : IVerifyPlayStages
         {
             internal readonly List<string> Calls = new();

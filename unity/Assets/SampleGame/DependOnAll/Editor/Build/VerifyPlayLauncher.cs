@@ -201,10 +201,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static async Task<VerifyPlayOutcome> VerifyAsync(PlayHostAccess access, BuildPurposeDeclaration declaration, bool interactive,
             DirectoryPlayEffects? effects = null)
         {
+            var operation = "verify " + declaration.Name;
             if (!TryHost(access, out var host, out var rejected))
             {
-                if (rejected?.Refusal != null)
-                    PlayEntryVerifyReservation.StoreRefusal(declaration.Name, rejected.Refusal);
+                SaveAndReport(operation, declaration.Name, rejected!);
                 return rejected!;
             }
             VerifyPlayOutcome outcome;
@@ -219,7 +219,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 outcome = VerifyPlayOutcome.Failed(VerifyPlayStage.Start,
                     PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message), ex);
             }
-            SaveAndReport("verify " + declaration.Name, declaration.Name, outcome);
+            SaveAndReport(operation, declaration.Name, outcome);
             return outcome;
         }
 
@@ -243,14 +243,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static async Task<VerifyPlayOutcome> ReceiveAsync(PlayHostAccess access, string resultFilePath, Func<string?> chooseFolder,
             bool interactive, CancellationToken token, DirectoryPlayEffects? effects = null)
         {
+            var operation = "receive " + resultFilePath;
             if (!TryHost(access, out var host, out var rejected))
             {
-                if (rejected?.Refusal != null) PlayEntryVerifyReservation.StoreRefusal("", rejected.Refusal);
+                SaveAndReport(operation, "", rejected!);
                 return rejected!;
             }
             var stages = new ReceivedStages(resultFilePath, chooseFolder, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host, effects);
             var outcome = await VerifyPlaySequence.Shared.RunAsync(stages, token, ClearPreviousRefusal);
-            SaveAndReport("receive " + resultFilePath, stages.AcceptedDeclaration, outcome);
+            SaveAndReport(operation, stages.AcceptedDeclaration, outcome);
             return outcome;
         }
 

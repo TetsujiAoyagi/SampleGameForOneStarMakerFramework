@@ -22,6 +22,21 @@ namespace SampleGame.Tests.Editor.Build
     /// </summary>
     internal static class PlayHostFixture
     {
+        internal sealed class VerifyRefusalScope : IDisposable
+        {
+            private readonly string _saved = SessionState.GetString(PlayEntryVerifyReservation.RefusalKey, "");
+
+            public void Dispose()
+            {
+                if (_saved.Length == 0) SessionState.EraseString(PlayEntryVerifyReservation.RefusalKey);
+                else SessionState.SetString(PlayEntryVerifyReservation.RefusalKey, _saved);
+            }
+        }
+
+        internal static void ExpectVerifyHostRefusal(string operation, PlayRefusal refusal) =>
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                "[VerifyPlay] " + operation + ": Rejected at Start: " + refusal.ForDisplay());
+
         internal static PlayerLaunchRefusalNotice IsolatedPlayerNotice()
         {
             var json = string.Empty;

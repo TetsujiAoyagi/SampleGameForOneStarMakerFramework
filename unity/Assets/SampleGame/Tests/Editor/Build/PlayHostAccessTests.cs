@@ -93,6 +93,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void FourStates_NewOperationsStartOnlyWhenReady()
         {
+            using var verifyRefusal = new PlayHostFixture.VerifyRefusalScope();
             foreach (var (name, run) in NonReady())
             {
                 var unadopted = name == "unadopted";
@@ -103,7 +104,7 @@ namespace SampleGame.Tests.Editor.Build
                     // 依頼: 取らない。未採用は黙り、他は理由。
                     var claim = ContentAcquireRequests.CanClaim(access);
                     Assert.That(claim.Claim, Is.False, name);
-                    Assert.That(claim.Reason.Length == 0, Is.EqualTo(unadopted), name);
+                    Assert.That(claim.Refusal?.Code, Is.EqualTo(unadopted ? null : access.Read().Refusal?.Code), name);
                     // 掃除: 印を立てず、store を開かない。
                     var marked = false;
                     var opened = false;
@@ -122,6 +123,7 @@ namespace SampleGame.Tests.Editor.Build
                         PlayHostFixture.IsolatedPlayerNotice(), rejects.Add);
                     Assert.That((result, portsMade, rejects.Count), Is.EqualTo(((PlayerOverlayLaunchResult?)null, 0, unadopted ? 0 : 1)), name);
                     // Verify: 副作用より前に拒否（同期で終わる）。
+                    PlayHostFixture.ExpectVerifyHostRefusal("verify " + PlayHostFixture.Extra, access.Read().Refusal!);
                     var verify = VerifyPlayLauncher.VerifyAsync(access, PlayHostFixture.Declare(PlayHostFixture.Extra), false);
                     Assert.That(verify.IsCompleted, Is.True, name);
                     Assert.That(verify.Result.Stage, Is.EqualTo(VerifyPlayStage.Start), name);
@@ -133,7 +135,7 @@ namespace SampleGame.Tests.Editor.Build
         public void FourStates_ReadyStartsEachEntryOnce()
         {
             var access = Ready();
-            Assert.That(ContentAcquireRequests.CanClaim(access), Is.EqualTo((true, string.Empty)));
+            Assert.That(ContentAcquireRequests.CanClaim(access), Is.EqualTo((true, (PlayRefusal?)null)));
             Assert.That(ContentAcquireLauncher.LoadSettings(access, PlayHostFixture.Extra).RunPurpose, Is.EqualTo(PlayHostFixture.Extra));
             var marks = 0;
             ContentRetentionHost.RunIdleReclaim(new ContentRetentionPorts

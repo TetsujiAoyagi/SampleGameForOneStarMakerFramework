@@ -121,6 +121,67 @@ namespace SampleGame.Tests.Editor.Build
         private static ContentAcquisitionResult Result(ContentAcquisitionState state) =>
             new(state, "fixture", null, null, null, null, null, null, Array.Empty<ContentAcquisitionAttempt>(), Array.Empty<string>(), Array.Empty<string>());
 
+        [TestCase("invalid-host", "{\"version\":1,\"requestId\":\"kept\"}")]
+        [TestCase("unadopted", "{\"version\":1,\"requestId\":\"kept\"}")]
+        [TestCase("broken-json", "{ not json")]
+        [TestCase("unsupported-version", "{\"version\":2,\"requestId\":\"r1\"}")]
+        [TestCase("missing-request-id", "{\"version\":1}")]
+        public void RequestAdmissionRefusalDoesNotTouchManualHistory(string reason, string input)
+        {
+            ContentAcquireLauncher.Start(Ports(busy: "prior Manual refusal"));
+            var manual = ContentAcquireLauncher.LastResult;
+            var manualJson = ContentAcquireLauncher.LastResultJson;
+            var access = reason switch
+            {
+                "invalid-host" => new PlayHostAccess(null),
+                "unadopted" => new PlayHostAccess(() => PlayHostRegistration.NotAdopted),
+                _ => PlayHostAccess.Default,
+            };
+            var now = DateTime.UtcNow;
+            var ports = ContentAcquireRequests.ProductPorts(access: access);
+            ports.IsIdle = () => true;
+            ports.UtcNow = () => now;
+            ports.Start = () => throw new AssertionException("Rejected request reached Start.");
+            ports.WriteWait = _ => throw new AssertionException("Rejected request wrote a wait record.");
+            ports.RequestPath = Path.Combine(_root, "request.json");
+            ports.ProcessingPath = Path.Combine(_root, "processing.json");
+            File.WriteAllText(ports.RequestPath, input);
+            var processor = new ContentAcquireRequestProcessor(ports);
+
+            if (reason == "unadopted")
+            {
+                Assert.That(processor.Tick(), Is.Null);
+                Assert.That(Lines("[ContentAcquireRequest]"), Is.Zero);
+            }
+            else
+            {
+                var hostRejected = reason == "invalid-host";
+                var code = hostRejected ? PlayRefusalCode.HostInvalid : PlayRefusalCode.AcquireRequestInvalid;
+                var nextAction = PlayRefusal.NextActionFor(code);
+                var warning = new Regex(@"(?s)^\[ContentAcquireRequest\].*" + code + ": .+\nNext: " + Regex.Escape(nextAction));
+                LogAssert.Expect(LogType.Warning, warning);
+                var result = processor.Tick()!;
+                Assert.That(result.Kind, Is.EqualTo(hostRejected ? ContentAcquireStartKind.Deferred : ContentAcquireStartKind.Refused));
+                Assert.That(result.Operation, Is.Zero);
+                Assert.That(result.OperationId, Is.Empty);
+                Assert.That(result.Refusal?.Code, Is.EqualTo(code));
+                Assert.That(result.Refusal?.Reason, Is.Not.Empty);
+                Assert.That(result.Refusal?.NextAction, Is.EqualTo(nextAction));
+                Assert.That(Lines(result.Refusal!.ForDisplay()), Is.EqualTo(1));
+                now += ContentAcquireRequestProcessor.PollInterval;
+                processor.Tick();
+                Assert.That(Lines(result.Refusal.ForDisplay()), Is.EqualTo(1));
+            }
+
+            var retained = reason is "invalid-host" or "unadopted";
+            Assert.That(File.Exists(ports.RequestPath), Is.EqualTo(retained));
+            if (retained) Assert.That(File.ReadAllText(ports.RequestPath), Is.EqualTo(input));
+            Assert.That(File.Exists(ports.ProcessingPath), Is.False);
+            Assert.That(processor.WaitingFor, Is.Empty);
+            Assert.That(ContentAcquireLauncher.LastResult, Is.SameAs(manual));
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(manualJson));
+        }
+
         [Test]
         public void RefusalsReachTheManualPressAndRequestSurfaces()
         {

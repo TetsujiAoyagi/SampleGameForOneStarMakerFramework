@@ -543,7 +543,7 @@ namespace SampleGame.Tests.Editor.Build
             Poll();
             _failWaitRemove = true;
             Finish("op-1", "Acquired");
-            Assert.DoesNotThrow(_processor.Tick);
+            Assert.DoesNotThrow(() => _processor.Tick());
             Assert.That((HasProcessing, _warnings.Count), Is.EqualTo((false, 1)));
             StringAssert.Contains("remove", _warnings[0]);
         }
