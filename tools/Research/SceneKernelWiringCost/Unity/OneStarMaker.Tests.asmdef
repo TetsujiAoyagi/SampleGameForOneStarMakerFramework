@@ -1,0 +1,20 @@
+{
+    "name": "OneStarMaker.Tests",
+    "rootNamespace": "OneStarMaker.SceneKernelCost",
+    "references": [
+        "OneStarMaker.Foundation",
+        "OneStarMaker.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "R3.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

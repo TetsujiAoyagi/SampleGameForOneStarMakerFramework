@@ -81,7 +81,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // 候補の相手は個体で引く（受理済みで SceneBase の無い個体には組が無い）。expected を渡す呼び手は居ない。
             ScenePair pair = null!;
-            var subject = _kernelWiring?.FindLatest(sceneIdentify);
+            var subject = _kernelWiring?.FindForUnload(sceneIdentify);
             if (_kernelWiring == null && _currentScenes.TryGetValue(sceneIdentify, out var current)
                 && (expected == null || ReferenceEquals(current, expected)))
             {

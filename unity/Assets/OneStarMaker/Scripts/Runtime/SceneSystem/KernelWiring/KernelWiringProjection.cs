@@ -145,12 +145,25 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             /// <summary>観測の test 用: 個体・要求・Remove を持つ入れ物の数（入れ物の一覧は HANDOFF §6）。</summary>
             internal string DescribeReferences()
-                => "kernel_instances=" + Kernel.Instances.Count + " kernel_completions=" + Kernel.PendingCompletionCount
+            {
+                int generations = 0, children = 0, pending = 0;
+                for (int n = 0; n < Kernel.Definitions.Count; n++)
+                {
+                    generations += Kernel.Slots.Generations(n).Count;
+                }
+
+                foreach (KernelInstance x in Kernel.Instances)
+                {
+                    children += x.Children.Count;
+                    pending += x.PendingRequests.Count + x.PendingRemovals.Count;
+                }
+
+                return "kernel_instances=" + Kernel.Instances.Count + " kernel_generations=" + generations + " kernel_children=" + children
+                   + " kernel_pending=" + pending + " kernel_completions=" + Kernel.PendingCompletionCount
                    + " nodes=" + _nodes.Count + " requests=" + _requests.Count + " removals=" + _removals.Count
-                   + " faults=" + _faults.EntryCount + " quarantined_names=" + _faults.QuarantinedNameCount
-                   + " director_quarantined=" + _director._quarantined.Count + " current_scenes=" + _director._currentScenes.Count
-                   + " director_live=" + _director._live.Count + " director_latest=" + _director._latest.Count
-                   + " director_requests=" + _director._requests.Count;
+                   + " current_call=" + ((_currentAdd == null ? 0 : 1) + (_currentRemoval == null ? 0 : 1))
+                   + " faults=" + _faults.EntryCount + " quarantined_names=" + _faults.QuarantinedNameCount;
+            }
 
             internal int LiveInstanceCount => HasKernel ? Kernel.Instances.Count : 0;
 

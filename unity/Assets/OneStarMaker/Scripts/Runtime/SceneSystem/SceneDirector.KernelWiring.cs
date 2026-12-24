@@ -21,8 +21,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>観測の test 用: 配線した中核（切替なしなら null）。</summary>
         internal SceneKernel? WiredKernel => _kernelWiring?.Kernel;
 
-        /// <summary>観測の test 用: 候補の入れ物の数（切替なしなら "today"）。</summary>
-        internal string DescribeKernelReferences() => _kernelWiring?.DescribeReferences() ?? "today live=" + _live.Count;
+        /// <summary>観測の test 用: 個体・要求・撤去を持つ入れ物の数（一覧は HANDOFF §6）。中核と配線の分は、候補の時だけ前に付く。</summary>
+        internal string DescribeKernelReferences()
+            => (_kernelWiring?.DescribeReferences() ?? "today")
+               + " current_scenes=" + _currentScenes.Count + " live=" + _live.Count + " latest=" + _latest.Count
+               + " tracked_requests=" + _requests.Count + " quarantined=" + _quarantined.Count
+               + " unsettled=" + _unsettledResults.Count + " phase_held=" + _phaseHeld.Count
+               + " flights=" + (_inFlightSceneBaseLoads.Count + _inFlightUnitySceneLoads.Count + _inFlightUnloads.Count);
 
         private void ReleaseThroughKernel(KernelWiring wiring)
         {
@@ -164,6 +169,17 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             /// <summary>観測の test 用（O13）: 中核の見限りをそのまま呼ぶ。公開の面は無い。</summary>
             internal bool Abandon(SceneInstance instance) => Kernel.Abandon(instance.KernelFacts!);
+
+            /// <summary>
+            /// 旧い Unload の相手: その名前の枠を持つ、終わっていない個体。無ければ一番新しい個体。旧い世代の unload の途中に次の世代が
+            /// 待っていても、今の Director と同じく旧い世代に当たる。
+            /// </summary>
+            internal SceneInstance? FindForUnload(string identity)
+            {
+                int name = _director._closed ? -1 : Kernel.Definitions.IndexOf(identity);
+                KernelInstance? holder = name < 0 ? null : Kernel.Slots.HolderOf(name);
+                return holder != null && !holder.IsEnded ? NodeOf(holder).Instance : FindLatest(identity);
+            }
 
             /// <summary>その名前の、まだ終わっていない一番新しい個体。</summary>
             internal SceneInstance? FindLatest(string identity)

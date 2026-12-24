@@ -111,7 +111,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
         // ── O15・O16 ──
 
         [UnityTest]
-        public IEnumerator O15_ManyRoundTrips() => Branch("O15", new string[0], async () =>
+        public IEnumerator O15_ManyRoundTrips() => Branch("O15", new[] { "all_round_trips", "references_do_not_grow" }, async () =>
         {
             const int trips = 1024, edge = 64;
             Build("P", "D:P:dem");
@@ -119,6 +119,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             var first = new Stopwatch();
             var last = new Stopwatch();
             int done = 0;
+            string at64 = "", at1024 = "";
             for (; done < trips; done++)
             {
                 Stopwatch? watch = done < edge ? first : done >= trips - edge ? last : null;
@@ -133,10 +134,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 _log.Clear();
                 foreach (UnityEngine.GameObject root in _roots) UnityEngine.Object.DestroyImmediate(root);
                 _roots.Clear();
-                if (done == edge - 1 || done == trips - 1) Observe("references_" + (done + 1), Director.DescribeKernelReferences());
+                if (done == edge - 1) at64 = Director.DescribeKernelReferences();
+                if (done == trips - 1) at1024 = Director.DescribeKernelReferences();
             }
 
-            Observe("round_trips", done);
+            Observe("references_64", at64);
+            Observe("references_1024", at1024);
+            Expect("all_round_trips", done == trips, done.ToString());
+            Expect("references_do_not_grow", at64 != "" && at64 == at1024);
             Observe("instances_kept", Director.LiveGenerationCount);
             Observe("first_64_ms", first.Elapsed.TotalMilliseconds.ToString("F2"));
             Observe("last_64_ms", last.Elapsed.TotalMilliseconds.ToString("F2"));
