@@ -3,7 +3,7 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: revision 4 の発見 C 差し戻しを Phase B で修正し、実装と限定検証を固定。進行役へ公開と再発見 C の引継ぎ。
+- status: revision 4 の発見 C 差し戻し修正を同担当が再確認。阻害は解消し、別 session の判定 C へ引き継ぐ。
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。既存の拒否の棚卸しはこの base、revision 4 の修正経路は公開済み implementation head で照合した）
 - implementation head commit: `0cf0ffb4a75539f7b86185213a2456843e927a71`
@@ -18,15 +18,15 @@
 - 関連: [上位計画](EDITOR_WORKFLOW_PROGRAM.md) §1 の G1・G2、§4.1 の I1〜I4、§5 の S5-c の行と「上位の S5 の行の完了」、§8 の S5-a・S5-b から移送した未確認、付録の「行き先」の S5-c の行。[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §4.3（通知の 3 段、policy と record を分けた観測、GameView）と §7 の D3・D7、§10 の U9・M-04
 - Phase A snapshot の取得案内・状態: 不要（照合 script・機械向けの期待値は無い。誤った実装の patch は判定 C の担当が §5 の言明から書く）
 - revision 2 の再開時点: `develop` の `f33be9c4` まで、Play 入口の Editor 実装・対応する Editor test・`tools/s5a-play-record.ps1` に差分なし。`AbstractApplicationInitializer` は asset 観測の配線が増え、§3.5 が読む `FormatWired` の形は同じ。#305 は計画文書のみ。実装 base の確認は B の引継ぎ前にも行う。
-- Phase B result snapshot の取得案内・状態: 修正候補と票は同一 PC の Git で取得する。Draft PR #307（base develop）の公開 head は 7900e8bd8c5848b99848baf7dab366883432d79f。公開は進行役が担当。
-- evidence bundle の取得案内・状態: 差し戻し B の T0・T1 はローカル固定済みで読戻し確認済み。発見 C の固定入力と所見、fd4a7fb0 の B・動作再確認の原証拠は元の head の案内で取得できる。各案内は進行役から別途渡す。
+- Phase B result snapshot の取得案内・状態: Draft PR #307（base develop）の公開 head は 48b12854661ef0a01e5d24bff16e3172cad1ae55。実装 head は上記。発見 C の再確認を含む次の票は同一 PC の Git で取得する。
+- evidence bundle の取得案内・状態: 差し戻し B の T0・T1 8 ファイルは発見 C が期待 package hash で取得・閲覧済み。発見 C の再確認記録・固定差分はローカル固定済み（未昇格）。R3 は fd4a7fb0 の元の動作再確認案内を使う。3 件の取得案内を進行役から判定 C へ渡す。
 - C' blind bundle の取得案内・状態: 省略（risk: normal。独立レビューと証拠の監査を省略。§5・§8）。
 - 引継ぎ票:
-  - 次の Phase・役割: 進行役による同じ Draft PR への配布。その後、指摘を出した発見 C 担当が同じ観点で修正差分を再確認する。判定 C は別 session。
-  - 次の作業: §6 の再取得結果と動作影響を確認し、修正 head と票を同じ Draft PR に公開する。発見 C の 3 件の修正と外部実装レビューの 2 所見を修正差分で確認する。
-  - 読む範囲: §0、§6 の差し戻し修正、§7 の revision 4。元の凍結条件は §3〜§5。
-  - 必要な権限: 同一 PC の Git と Artifact Storage のローカル取得。PR の公開は進行役の権限で行う。
-  - 停止規則: 実装 head からこの票までの差分は HANDOFF のみ。進行役が push、PR 本文更新と外部レビュー依頼を担当する。発見 C の再確認まで判定 C へ進めない。
+  - 次の Phase・役割: 別 session の判定 C。
+  - 次の作業: §4・§5 の描画あり判定必須限定 run と名指し patch を固定実装で照合する。§7 の影響経路を使い fd4a7fb0 の R3 実測の再利用可否を記録する。X14 の負例は別途取得する。外部の旧 head 所見への対応は発見 C が照合済み。外部担当の修正後 head の所見は届いた時点で扱う。
+  - 読む範囲: 判定 C の既定（§0〜§8、§5.1 を除く）。特に §4・§5・§7 の再確認記録と R3 の根拠。
+  - 必要な権限: 同一 PC の Git、Artifact Storage のローカル取得、凍結済みの描画あり Unity 検証を実行できる環境。
+  - 停止規則: 判定必須証拠と結果を記録する。全回帰ゲートと Phase D はそれぞれの工程へ引き継ぐ。
 - 未決事項: なし。
 
 ## 1. 目的と対象外（A0）
@@ -691,6 +691,15 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - **阻害 3（AC8・AC17・D2、B 適応）**。ContentDeliveryWindow.cs:62–63,188–195 の Prepare 後に digest 等を変更して Use For Next Play を押す既存の拒否は、ContentDeliverySettingsTests.cs:55–72,136–156 では実行されない。代わりに渡した body が IOException を投げるため、実比較が消えても同 test が通る。実比較から型付き拒否、同窓の状態行・Console・ledger 非作成まで検査する。
 - B の同 head の描画あり限定 368/368 と動作再確認の Evidence を、別 session の受取側として reference と外から渡された期待 package hash で取得。R3 JSON と Editor share log の必須内容を閲覧した。初回 Repaint 完了は入場後 0.9246252 秒、7 行一致、描画失敗 0、Exit 後 0 部品。Editor ログにレイアウト保存と自然終了の記録があり、Play Entry 窓の型初期化例外 0、起動観測窓外の UICommon 例外 1。旧 r3 の 84/84 と R3 は 050ebadf、修正前 795/795 は 1a1b2579 の証拠として保持。この session の Unity 実行、patch の負例 run、判定 C、全回帰はいずれも未実施。
 - 次は Phase B。凍結条件の変更は不要。独立レビューと証拠の監査は risk: normal で省略。発見 C の取得案内は進行役から差し戻し B へ渡す。受け手による取得は引継ぎ時に確認する。
+
+### 発見 C revision 4（差し戻し修正の再確認）
+
+- 前回の発見 C 担当 OpenAI Codex（GPT-6）が修正差分を再確認。開始時の clean HEAD、Draft PR #307 の公開 head と状態ブロックの引継ぎは 48b12854661ef0a01e5d24bff16e3172cad1ae55。凍結 cb748e0d2db6fcb158e8e95c9ebf59c0deb4727d、base c1f877c995a9bb09c36177db6799173d505315ff、指摘時 fd4a7fb028962f3f6b2ec7e1d7856fd9a1850989、修正実装 0cf0ffb4a75539f7b86185213a2456843e927a71 を照合。実装 head 以降は本 HANDOFF のみ。
+- AC8 の取得依頼は製品の Tick で host 拒否を型付き Deferred、壊れた JSON・version 不一致・requestId 欠けを Refused とし、理由と次の操作を Console へ出す。既存の保持／除去・未採用の無言・Manual 履歴を維持。Verify／Receive の直接入口は不正・登録中の両方が SaveAndReport を通り、型付き拒否・窓の行・Console と宣言の既知／未確定を製品経路で確認した。通知の消去は共通 sequence の受理点のまま。
+- AC8・AC17 の Delivery は実窓と同じ Prepare／Use For Next Play の入口から、実ローカル配布物を Prepare 後に digest を変更するケースを照合。実比較から DeliveryPrepareFailed、状態行、Console に届き、ledger と環境を更新しない。阻害 3 件は解消。修正差分に追加の凍結条件違反なし。
+- 外部実装レビュー fd4a7fb0 の 2 所見は、該当テストの Verify 通知の退避・復元と、ContentUnitAcquireStepTests の AC19 変更理由の §6 追記で対応済み。外部担当の修正後 head の読了はここで確認していない。独立レビューと証拠の監査は risk: normal により省略。
+- B の修正後 T0・T1 取得案内から reference と期待 package hash で 8 ファイルを取得。描画あり Direct3D 11 の XML 324/324 Passed、Failed・Skipped・Inconclusive 各 0、新規の 10 ケースを名前で確認、step passed/exit 0・自然終了。contract-audit は発見 C の固定 base 指定の再実行を含めエラー・警告 0。取得依頼 script の offline 検査は 5/5。再確認記録と固定差分はローカル固定し、9 ファイルを読戻し照合した。
+- R3 の実測は fd4a7fb0。Source の起動は変更した Verify／受け取り／Delivery の操作入口を通らない。共通読み口の Verify 欄は GameView の投影外で、読み取り口も変更なし。取得依頼は既存の update で同じ存在・idle 条件を通り、修正分岐は依頼があった場合の拒否だけ。元の Editor ログにこれらの操作出力は無い。Play record、読み口、描画と終了の購読、driver と描画環境の入力に差分なし。元の R3 JSON と Editor ログの出所を保って判定 C に渡す。再利用の正式記録は判定 C。発見 C の Unity 実行、負例 run、GO 判定、全回帰は未実施。
 
 ### 全回帰ゲート
 
