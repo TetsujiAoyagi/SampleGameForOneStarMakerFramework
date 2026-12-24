@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合済み、owner 凍結待ち）
+- status: `A`（revision 1、A3 凍結済み）
 - branch: codex/unity-fake-null（base は develop）
 - implementation base commit: b5633d9a829b15ed7bd2b06fc02905df68cc620e
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-24、owner が第 2 巡の阻害指摘なしを条件に revision 1 の凍結と B 着手を承認。対象 1c5b10a6257ccbb8491eeba9094a725a8cc7158a とレビュー対象の一致を確認し凍結。
 - risk: high（全 assembly のコンパイラに DLL を載せる。依存と配布を検証する）
 - owner: 統合担当、凍結とマージは owner
 - created: 2026-12-24
 - expires: 2027-02-28 または harvest
 - harvest to: tools/UnityNullAnalyzer/README.md と tools/contract-audit.ps1 の検査範囲
 - Phase A snapshot（A→C・監査）、Phase B result snapshot（B→C）、evidence bundle（判定→監査・D）、C' blind bundle（配布担当→独立担当）は各々未生成。取得案内は各生成担当から別送。
-- 引継ぎ票: 次は owner が §1〜5.1 の revision 1 を凍結判断する。承認後に Phase A 担当が承認記録、次担当 B、必要な権限と取得案内を更新し、凍結版の commit SHA を渡す。現時点では B を開始しない。所見を独立担当に渡さない。
+- 引継ぎ票: 次は Phase B。凍結 commit と §0〜5 を照合し、SDK 8.0.302 と Git LFS で実装・offline 検証する。Unity 実行は C。受け入れ条件や依存・配布方法を変える必要があれば A に戻す。独立担当には所見を渡さない。台帳が利用できないため A の原本は保全し、Storage への保存と取得案内は A 担当から C・監査へ別送（未完了）。
 
 ## 1. 目的と対象外
 
@@ -123,6 +123,8 @@ A0・A1 は OpenAI Codex（GPT-6）。C' は未関与の新規担当を予約、
   - AC4 の事前確認。Scenario.psm1 の Open-ScenarioInvocation は DryRun 時に use 以外を拒む。登録済みの同一 SHA を事前確認に使い、本番の新規 checkout と分けた。Invoke-ScenarioTests の dry-run 応答には step がないため、実測の照合は本番に限定した。
   - AC2 の局所抑制。VfxHandle と同じ非修飾呼び出しを抑制の前後にも置き、呼び出し自体の検出漏れを抑制成功と取り違えないようにした。
 - A2 の再レビューは不要。目的・利用者・診断対象・責務配置は不変。既存の抑制条件を具体化し、既存 Harness の手順を修正した。実機 3 case の合否と実行回数は変わらない。
+
+- [外部計画レビュー第 2 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/346#issuecomment-8032531436) で前巡 2 件の解消と阻害なしを確認。AC3 の具体例を採用。同じ analyzer に別々の CoreModule の間に Unity 参照なしの通常型を挟んで渡し、同一の式・パスで 1、0、1 件を確認する。既存の compilation 分離の検証例で、条件・目的・構造に変更はなく A2 の再実施は不要。
 
 ## 6. Phase B 実装結果
 
