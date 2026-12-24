@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（検証の層 program の R1 から独立して着手する調査スライス）
-- status: 凍結 revision 2 の調査判定を記録済み（原記録との照合未完了、`CONDITIONAL ACCEPT`、owner の完了判断待ち）
+- status: 凍結 revision 2 の調査終了（`CONDITIONAL ACCEPT`、原記録との照合未完了、HANDOFF 保持で owner がマージ承認）
 - branch: `codex/unity-test-timing-study`
 - implementation base commit: `b5633d9a829b15ed7bd2b06fc02905df68cc620e`（#347 の分岐点と A2 の固定 base）
 - 現況の確認基準: `develop` の `4924457f7c8b6cf429430d6abbddf5f022aa6326`（#346 マージ）。#346 の観測対象は実装 head `99ed1556`
@@ -15,7 +15,7 @@
 - expires: 2027-02-28 または後続スライスへの引き渡し
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の R1 の判断材料。恒久的な計測手順が採用された場合の掲載先は [Harness README](../../tools/Harness/README.md)
 - Phase A 固定入力: A3 凍結 commit `8d3cc3a096eab0c3d808424e880cbb7680b03a7a` の HANDOFF。§1〜§5 の凍結条件で実行した結果を §6 に記録した。
-- 引継ぎ票: owner が §6 の調査結果を確認し、原記録未取得で調査を閉じるかを判断する。§2 の結果は AC1 不成立、短縮上限不明、compiler action は観測不足。原記録の引渡しは未完了。取得可能になった場合は §4 に従って照合する。Unity の追加起動は 0 回、AC4 は未判定。実装差分のない調査記録のため implementation head は未固定。
+- 引継ぎ票: この調査の次担当はなし。§2 の結果は AC1 不成立、短縮上限不明、compiler action は観測不足。R1 で続ける場合は §6 の終了条件を参照し、原記録を利用できる環境で §4 の照合を引き継ぐ。Unity の追加起動は 0 回、AC4 は未判定。実装差分のない調査記録のため implementation head は未固定。
 
 ## 1. 目的と対象外
 
@@ -208,4 +208,4 @@ OpenAI Codex（GPT-6）が §0〜§5 を実行条件、上記 §6 を照合対�
 
 §2 の取得不可分岐で 3 項目の答えが出た。R1 に渡す判断材料は、compile-only の短縮上限を算出できず、両 assembly の compiler action と診断の対応を確かめる記録も不足していること。後続で評価する場合は、描画条件を合わせた warm 対照と同一 invocation の action 記録が必要。#344 の実測は終了観測の参考に限る。
 
-通常の Phase D は、採用した証拠の保存・取得確認と引渡しの後に HANDOFF を整理する。この環境では既存のストアの状態照会が `store-not-migrated` で止まり、判定 C の原記録の受領確認は未完了。調査の結果と不足をこの HANDOFF に保持し、マージ判断を owner に返す。
+owner は 2026-12-25 JST に、原記録の受領、Evidence の保存・引渡しが未確認の状態で HANDOFF を保持し、調査結果を `develop` にマージする例外を承認した。#346 と今回の task の状態照会は `store-not-migrated` で止まる。Workflow 上の終了記録と Phase D の Evidence 保存・引渡しは未完了として記録する。調査結果と再開条件はこの HANDOFF に保持する。
