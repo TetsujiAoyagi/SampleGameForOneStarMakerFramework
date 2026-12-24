@@ -7,7 +7,7 @@
 - branch: `claude/scene-observation-shared-points`
 - implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（`develop`、PR #305 のマージ）
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`（revision 2、外部計画レビュー反映）
+- A3 凍結記録: `未凍結`（revision 3、外部計画レビュー反映）
 - risk: `normal`（公開面に足すのは、観測の名前の enum の値 1 つと、payload の組立の method 1 つ。wire の欄・golden・asmdef・公開 API の署名は変えない。今の Director が出す行は変えない）
 - owner: root（依頼者）
 - created: 2026-12-24
@@ -16,7 +16,7 @@
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: owner の凍結と着手時期の判断。
-  - 次の作業: owner が revision 2 の凍結を判断する。実装の着手は §2 の中間判定を踏まえて判断する。
+  - 次の作業: owner が revision 3 の凍結を判断する。実装の着手は §2 の中間判定を踏まえて判断する。
   - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
   - 必要な権限: Phase B は Unity の EditMode の run まで（Editor の在る PC）。判定 C の実経路は Windows の PC と installed Built の revision。
   - 停止規則: 未凍結のまま Phase B へ進まない。§4 の「A に返す条件」に当たれば止める。実験の branch（`claude/scene-kernel-unverified-tests-probe`）へは commit しない。
@@ -103,13 +103,14 @@
 | kind・Level | `span`・Verbose。始まりと終わりの両方で Level が Verbose の時だけ出す |
 | stage | `Ready`、`Withdrawn`、`NotReady.<終わりの理由>`（`Removed`・`ParentRemoved`・`Withdrawn`・`Failed`・`DirectorClosed`・`ReleaseFailed`）、`Rejected.<拒否の理由>`（`ParentLeaving`・`ParentEnded`・`DirectorClosed`・`ReleaseFailed`）。表に無い値と、終わりを持たない NotReady は `NotReady.Unknown`・`Rejected.Unknown`（行を黙って落とさない）。固定の文字列を表から引く（組み立てない）。確定した結果（`Fix` した値）から決め、公開の `Status` では分けない |
 | 対象 | Scene の identity |
-| `instanceSequence` | 要求が結ばれた個体の連番。個体の無い要求（拒否と、定義の無い名前の要求）は欠測 |
-| `directorObservationId` | 個体の持ち主の Director の値。個体の無い要求は欠測 |
+| `instanceSequence` | `InstanceCore` の連番。`InstanceCore == null` の要求は欠測 |
+| `directorObservationId` | `InstanceCore` の持ち主の Director の値。`InstanceCore == null` の要求は欠測 |
 | `observationMicroseconds` | 区間の終わり。既存の行と同じ単調時計の整数 µs |
 | `elapsedMs` | 区間の全体。同じ時計の µs の差を 1,000 で割る。開始時刻は終点の µs から Round(elapsedMs × 1,000) を引いて戻す |
 | `isSuccess` | `Ready` の時だけ true |
 
 - payload の shape は `Lifecycle` を使い、`ForStableBoundary` と同じ 2 欄（`directorObservationId`・`observationMicroseconds`）に載せる。wire の欄は足さない。名前は wire の上で文字列で、enum の名前から引く。kind は既定で `span` である。足すのは enum の値 1 つで、DTO と golden は変わらない。
+- **未定義名の例。** Director が開いていて同名の世代が無い場合、新入口の `Add` は `Admit` 前に `ArgumentException` を投げ、要求行は無い。現行の旧入口 `AddScene` は個体を採番して受理し、リソース取得で失敗する。よって `NotReady.Failed` の 1 行に両 ID が付く。候補の旧入口は `InstanceCore == null` の失敗要求を公開するので、`NotReady.Failed` の 1 行の両 ID は欠測である。
 - **2 つの欄を持つ行は、2 種類になる**（`ScenePhase` の Stable の行と、`SceneRequest` の行）。読む時は名前で絞る。
 - 旧い入口が待たずに戻る形（`AlreadyActive`）は、`SceneRequest` を作らないので行が無い。今も候補も同じ分岐を通る（`SceneDirector.Loading.cs` 91〜109 行）。
 - **到着の時間の読み方。** 子の要求の `SceneRequest/Ready` の `elapsedMs` が、次の作業 6 の「子の要求から Ready まで」である。Stable の時刻は、同じ `instanceSequence` と `directorObservationId` の `ScenePhase/Initializing`（`observationMicroseconds` を持つ行）から取る。Δ1 の下で Ready に着かない要求は、`NotReady.Removed` の行として数に出る（標本から黙って抜けない）。
@@ -135,8 +136,8 @@
 |---|---|
 | AC1（I1）既存の行 | 既存の観測の test が通る。変えてよい言明は 1 つだけ: `StableMarkerBindsExactInstanceBeforeReady` の最後の数え（`SceneDirectorTelemetryTests.cs` 543 行。`DirectorObservationId` を持つ行を 1 件と数える）を、`ScenePhase` に絞る。今の言明の意味（Stable の行は 1 件）は保つ。ほかの言明は変えない: `SceneDirectorTelemetryTests`・`SceneTelemetryOffTests`・`SceneDirectorCancellationTests`・`SceneEventIdentityTests`・`SceneStreamingBackendTests`・`StreamingObservationTests`・`StreamingIntegrationTests`。golden の bytes の test は変更なしで通る |
 | AC2（I4）段の行の結び目 | 生成した個体の `ScenePhase` の行が、base と同じ件数と順で出る。`StableMarkerBindsExactInstanceBeforeReady` が通る。観測を結ぶ呼び出しが `ScenePair` の構築の 1 か所である事を、既存の位置の検査（`SceneTelemetryAssemblyBoundaryTests`）の表で固定する |
-| AC3（I1・I4）最後の段 | 通常の撤去と取消の片付けの後、同じ個体の `ScenePhase/AfterUnloading` が 1 行。`Dispose` の再呼び出しで増えない。ロード中・`OnAfterUnLoaded` 待ちの閉鎖では 0 行。撤去の `ReleaseScene` が閉鎖して正常に戻り、その後の破棄も正常に戻れば 1 行。`ReleaseScene` が投げる場合は 0 行（開いていれば隔離）。`Dispose(bool)` が閉鎖して正常に戻れば 1 行、閉鎖後に投げれば 0 行、開いたまま投げれば既存のログの後に 1 行。既存の取消テストと位置の検査でも固定する。 |
-| AC4（E1）要求の行 | (a)〜(i) は実の Director を通し、stage・`instanceSequence`・件数を見る。(a) Add が Ready → `Ready` 1 行。(b) 同じ個体へ合流した 2 つ目の要求 → 同じ `instanceSequence` の行がもう 1 行で、始まりは 1 つ目以降（同じ µs を許す）。Ready の後に来た要求 → その場で 1 行。(c) token の取消 → `Withdrawn`。(d) 締切の前（PreLoad の段）の Remove → `NotReady.Removed`。締切の後の Remove は、今の契約のとおり `Ready`（個体は Ready の後に外れる）。(e) 親の撤去で決着した子の要求 → `NotReady.ParentRemoved`。(f) PreLoad の失敗 → `NotReady.Failed`。(g) 閉じ始めた親の下の要求 → `Rejected.ParentLeaving`（`instanceSequence` は欠測）。(h) 閉鎖の後の要求 → `Rejected.DirectorClosed`。(i) 旧い入口の `AlreadyActive` → 行なし。(j) テスト用の確定値で表に無い理由を公開した結果 → `NotReady.Unknown` の行（落とさない）。個体を作る要求では始まり ≤ Stable ≤ 終わり。Ready 後の要求では Stable ≤ 始まり ≤ 終わり。Ready 前の合流は Stable の前後どちらでも起きうるため、同一個体への対応と、行がその要求の待ち手の再開より先である事を確かめる |
+| AC3（I1・I4）最後の段 | 通常の撤去と取消の片付けの後、同じ個体の `ScenePhase/AfterUnloading` が 1 行。PreLoad 中の取消では、片付けの完了後、`LoadCanceled` と同じ対象・`instanceSequence` の `ScenePhase/AfterUnloading` がちょうど 1 件。`Dispose` の再呼び出しで増えない。ロード中・`OnAfterUnLoaded` 待ちの閉鎖では 0 行。撤去の `ReleaseScene` が閉鎖して正常に戻り、その後の破棄も正常に戻れば 1 行。`ReleaseScene` が投げる場合は 0 行（開いていれば隔離）。`Dispose(bool)` が閉鎖して正常に戻れば 1 行、閉鎖後に投げれば 0 行、開いたまま投げれば既存のログの後に 1 行。既存の取消テストと位置の検査でも固定する。 |
+| AC4（E1）要求の行 | (a)〜(i)、(k)、(l) は実の Director を通し、stage・個体の ID・件数を見る。(a) Add が Ready → `Ready` 1 行。(b) 同じ個体へ合流した 2 つ目の要求 → 同じ `instanceSequence` の行がもう 1 行で、始まりは 1 つ目以降（同じ µs を許す）。Ready の後に来た要求 → その場で 1 行。(c) token の取消 → `Withdrawn`。(d) 締切の前（PreLoad の段）の Remove → `NotReady.Removed`。締切の後の Remove は、今の契約のとおり `Ready`（個体は Ready の後に外れる）。(e) 親の撤去で決着した子の要求 → `NotReady.ParentRemoved`。(f) PreLoad の失敗 → `NotReady.Failed`。(g) 閉じ始めた親の下の要求 → `Rejected.ParentLeaving`（`instanceSequence` は欠測）。(h) 閉鎖の後の要求 → `Rejected.DirectorClosed`。(i) 旧い入口の `AlreadyActive` → 行なし。(j) テスト用の確定値で表に無い理由を公開した結果 → `NotReady.Unknown` の行（落とさない）。(k) 開いた現行 Director に同名の世代が無い時、未定義名の `AddScene` は従来の例外を返し、`NotReady.Failed` が 1 行。採番された `instanceSequence` とその Director の `directorObservationId` が付く。(l) 同条件で未定義名の `Add` は受理前に `ArgumentException` を投げ、要求行は 0 件。個体を作って Ready に達する要求では始まり ≤ Stable ≤ 終わり。Ready 後の要求では Stable ≤ 始まり ≤ 終わり。Ready 前の合流は Stable の前後どちらでも起きうるため、同一個体への対応と、行がその要求の待ち手の再開より先である事を確かめる |
 | AC5（I3）Level | AC4 の経路を Off と Summary で流すと、`SceneRequest` の行が 0 件で、差し替えた組立が 1 回も呼ばれない（`SceneTelemetryOffTests` の数え方に足す）。Off か Summary で受理した要求は、決着の前に Verbose へ上げても行を出さない。Verbose で受理し、公開前に Off または Summary へ下げた要求も出さない。時計の位置と回数を既存の IL の表で固定し、Level ガード内にある事は発見 C で差分を確認する |
 | AC6（I2）例外 | `SceneRequest` の行の組立を、投げる物に差し替えて AC4 の (a)(b)(d) を流しても、要求の結果と、待ち手が起きる順が base と同じである。段の観測が投げても撤去と破棄が終わる事は、既存の見方（`SceneLifecycleManager` が握る）のまま AC3 の経路で見る |
 | AC7（E1）実経路 | installed Built の Editor Play を Verbose で 1 回（S-9-4a の実経路の run と同じ駆動）。CLI の出力に、`Spring_Cell_0_3` の `SceneRequest/Ready` が在り、同じ個体の `AddBound`・`ScenePhase` の Stable の行と 2 つの値で結べる。時刻は `AddIssued` ≤ 要求の始まり ≤ Stable ≤ 要求の終わり ≤ `AddEnded` の順である |
@@ -210,8 +211,8 @@ A に返す条件:
 |---|---|
 | AC1 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests` の全部、`OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes`、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`OneStarMaker.Tests.SceneSystem.SceneEventIdentityTests`・`OneStarMaker.Tests.Streaming.SceneStreamingBackendTests`・`OneStarMaker.Tests.Streaming.StreamingObservationTests`・`OneStarMaker.Tests.Streaming.StreamingIntegrationTests`・`OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests` の全部 |
 | AC2 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.StableMarkerBindsExactInstanceBeforeReady`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
-| AC3 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.LastPhaseClosesOncePerInstance`（正常な撤去、`ReleaseScene` からの閉鎖後の正常復帰、`Dispose(bool)` からの閉鎖後の正常復帰）、同 `DirectorCloseEmitsNoCutPhase`（ロード中・片付け待ち・閉鎖後に投げる場合）、同 `ThrowingDisposePreservesPhaseBoundary`（開いたまま投げる場合）、同 `ReleaseSceneFailureEmitsNoFinalPhase`（開いている時と閉鎖後の asset 解放例外）、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
-| AC4 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.EveryOutcomeWritesOneRow`、同 `JoinedRequestsShareTheInstance`、同 `RequestBracketsItsStableMarker` |
+| AC3 | `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.LastPhaseClosesOncePerInstance`（正常な撤去、PreLoad 中の取消と同一個体の最終段の件数、`ReleaseScene` からの閉鎖後の正常復帰、`Dispose(bool)` からの閉鎖後の正常復帰）、同 `DirectorCloseEmitsNoCutPhase`（ロード中・片付け待ち・閉鎖後に投げる場合）、同 `ThrowingDisposePreservesPhaseBoundary`（開いたまま投げる場合）、同 `ReleaseSceneFailureEmitsNoFinalPhase`（開いている時と閉鎖後の asset 解放例外）、`OneStarMaker.Tests.SceneSystem.SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
+| AC4 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.EveryOutcomeWritesOneRow`、同 `JoinedRequestsShareTheInstance`、同 `RequestBracketsItsStableMarker`、同 `UndefinedIdentityUsesExistingAdmission`（(k)(l)） |
 | AC5 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.OffAndSummaryAreSilent`、同 `RaisedLevelDoesNotBackfill`、同 `LoweredLevelSuppressesPublish`、`OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes` |
 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRequestTelemetryTests.ThrowingBuilderDoesNotChangeOutcomes` |
 | AC7 | 下の実経路の 1 回 |
@@ -223,6 +224,8 @@ A に返す条件:
 | 観測を、最初の遷移（`PreLoading`）の後に結ぶ | AC2 / `LifecycleTelemetry_ReportsPhasesAndOutcomes`（段の行の並びを見る既存の test） |
 | `RunCleanupSync` が例外経路でも `finally` で段を閉じる | AC3 / `DirectorCloseEmitsNoCutPhase`（破棄が閉鎖してから投げる場合） |
 | `RunCleanupSync` が `body.Target` を使わず、入口で `_currentScenes` を名前で引く | AC3 / `LastPhaseClosesOncePerInstance`（`ReleaseScene` が閉鎖して正常復帰する場合） |
+| PreLoad 中の取消の最終段を、同じ対象の別個体の連番で出す | AC3 / `LastPhaseClosesOncePerInstance`（取消のケース） |
+| 現行の旧入口の未定義名の失敗で、`InstanceCore` が在るのに両 ID を落とす | AC4 / `UndefinedIdentityUsesExistingAdmission` |
 | `Publish` が、行の組立の例外を握らない | AC6 / `ThrowingBuilderDoesNotChangeOutcomes` |
 | 合流した要求が行を出さない | AC4 / `JoinedRequestsShareTheInstance` |
 | `SceneRequest` の行を、待ち手の再開の後に出す | AC4 / `RequestBracketsItsStableMarker`（待ち手が同期で出す行との前後を見る） |
@@ -293,3 +296,14 @@ A に返す条件:
 | I1・AC3: asset 解放の例外と `Dispose(bool)` の例外では、現行の同期片付けへの到達が異なる。 | 採用。asset 解放の例外では同期片付けに到達せず 0 行。破棄の例外は従来のフィルターとログの後にだけ閉じる。AC3 と判定必須テストを明記した。 |
 
 AC4 の要求の時刻順と AC7 の現行経路の照合も再確認した。第 2 巡は静読のみで、Unity・Build と fixture の疎通は §5 の担当が行う。
+
+#### 外部計画レビューの追記（revision 3）
+
+[レビューコメント](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/344#issuecomment-8032747746) は revision 2 の公開 head `83951168` を対象とした。D7 に前回の P1 の再発は無いとの所見。追加の 2 件を採用した。
+
+| 所見 | A3 の採否 |
+|---|---|
+| P2 / AC4: 未定義名の `instanceSequence`・`directorObservationId` の有無は入口と配線で異なる。 | 採用。現行の `Add` の受理前例外、現行の `AddScene` の採番と失敗、候補の `AddScene` の `InstanceCore == null` をソースで照合した。行の定義と AC4 (k)(l)、対応する判定必須テストと誤実装の patch を固定した。 |
+| P2 / AC3: 既存の取消テストは最終段の重複や個体の取り違えを検出できない。 | 採用。既存テストはそのまま保持する。新規の `LastPhaseClosesOncePerInstance` に PreLoad 中の取消を加え、対象と連番で結んだ最終段がちょうど 1 件になることを必須にした。 |
+
+revision 2 から目的・利用者・責務配置は維持した。いずれも現行コードの挙動または既に要求した AC3 の具体化なので、設計・目的の A2 を再実施する必要は無い。追加した条件、判定必須テスト、対応する patch を静読で照合した。
