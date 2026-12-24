@@ -3,10 +3,10 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: A3 凍結済み（revision 4。別 session の Phase B 着手可）
+- status: revision 4 の動作確認差し戻しを Phase B で修正し、実装と限定 T1 を固定。別 session の再確認へ引継ぎ。
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。既存の拒否の棚卸しはこの base、revision 4 の修正経路は公開済み implementation head で照合した）
-- implementation head commit: 未固定
+- implementation head commit: `fd4a7fb028962f3f6b2ec7e1d7856fd9a1850989`
 - revision 4 の修正元（公開済み revision 3 implementation head）: `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8`
 - A3 凍結履歴: revision 3 は owner（root）が 2026-12-24 に凍結（`d88217f8779e33ef07bd83945c78b9a8508aa531`）。revision 3 では、`110a886e` を読んだ外部レビュー 3 巡目は凍結を妨げる指摘 0 件。§5.1 に記録した軽微な 4 件を反映してこの版を凍結した。
 - A3 凍結記録（revision 4）: owner（root）が 2026-12-24 にチャットで、追加コメントへの対応後の凍結を明示した。§5.1 の追加外部レビュー 5 件を反映し、修正確認の阻害 0 件を確認した計画 `0c65b564c9b9a5c3bfe3b7a23355e4eb81c0ad9a` を revision 4 として凍結する。次担当は別 session の Phase B。
@@ -18,15 +18,15 @@
 - 関連: [上位計画](EDITOR_WORKFLOW_PROGRAM.md) §1 の G1・G2、§4.1 の I1〜I4、§5 の S5-c の行と「上位の S5 の行の完了」、§8 の S5-a・S5-b から移送した未確認、付録の「行き先」の S5-c の行。[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §4.3（通知の 3 段、policy と record を分けた観測、GameView）と §7 の D3・D7、§10 の U9・M-04
 - Phase A snapshot の取得案内・状態: 不要（照合 script・機械向けの期待値は無い。誤った実装の patch は判定 C の担当が §5 の言明から書く）
 - revision 2 の再開時点: `develop` の `f33be9c4` まで、Play 入口の Editor 実装・対応する Editor test・`tools/s5a-play-record.ps1` に差分なし。`AbstractApplicationInitializer` は asset 観測の配線が増え、§3.5 が読む `FormatWired` の形は同じ。#305 は計画文書のみ。実装 base の確認は B の引継ぎ前にも行う。
-- Phase B result snapshot の取得案内・状態: PR #307 の implementation head を Git で取得。別の snapshot は作成していない。
-- evidence bundle の取得案内・状態: Phase B 限定 EditMode、R3、発見 C はローカル固定済み（未昇格）。別 session で取得し XML、step、R3 の JSON と Editor log、発見 C の所見・独立列挙・固定差分を閲覧した。取得案内は進行役から次担当へ別途渡す。判定 C と全回帰は未生成。
+- Phase B result snapshot の取得案内・状態: 同一 PC の Git で修正後の implementation head と引継ぎ票を取得する。Draft PR #307 の公開 head は凍結版 `cb748e0d2db6fcb158e8e95c9ebf59c0deb4727d`。公開は動作再確認の出口。
+- evidence bundle の取得案内・状態: 修正後の描画あり T1 と contract-audit はローカル固定し、実装側で読戻しを確認した。修正前 795 件と動作確認の共有証拠は元の head で取得できる。差し戻しの原ログと過去の失敗 run は元証拠とともに保持した。各取得案内は進行役から別途渡す。
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査は省く予定。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装（別 session）。凍結済み revision 4。
-  - 次の作業: この引継ぎ票の commit・clean HEAD・Draft PR の状態ブロックを照合し、公開済み revision 3 実装を基点に §3〜§5 と §7 の D1〜D4 を修正する。変更範囲の T0・描画あり T1、必要な動作確認の引渡し、実装 head の固定と公開を §5.0 に従って進める。
-  - 必要な権限: この repo の Git 履歴と Draft PR、Windows の描画可能な Unity Editor と検証用 checkout。既存原証拠の Git 外の取得案内は進行役が引き渡す。
-  - 停止規則: Phase B は凍結した設計・検証の範囲で進め、計画外の設計判断は Phase A へ返す。担当分離と後続の完了条件は §5.0 に従う。公開済み revision 3 の実装 head と、この引継ぎ commit は別々に記録する。
-  - 引き渡さないもの: 判定 C の合否と全回帰の結果（未実施）。
+  - 次の Phase・役割: Phase B 後の実 Editor 動作再確認（実装と別 session）。
+  - 次の作業: Windows checkout E で固定実装 head を取得し、§5 の R1〜R3 を実行する。再 reload の前後から Exit・レイアウト保存・Editor 終了までのログで、`PlayEntryWindow` の型初期化例外と、それを引き起こした constructor 文脈の `Application.get_isBatchMode` 例外が各 0 件か確認する。比較対象とコマンドは §6。
+  - 必要な権限: 同一 PC の Git、Artifact Storage のローカル取得、描画可能な Unity Editor と検証用 checkout E。
+  - 停止規則: 実装 head からこの票の差分は HANDOFF のみ。再確認の期待と異なる場合は B に返す。公開、外部実装レビュー依頼、発見 C、判定 C は再確認の出口以降。
+- 未決事項: 修正後の実 Editor で再 reload と終了までの観測が未実施。別 session へ引き継ぐ。
 
 ## 1. 目的と対象外（A0）
 
@@ -595,6 +595,46 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - 実行担当は別の Codex session。Windows checkout E で固定 head `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8` に対し、`tools/s5a-play-record.ps1 -RunId s5c1-op-050ebadf -Only R1-R2 -Commit <implementation head> -CheckStateView` を実行。ドライバー exit 0、Editor は自然終了 0、E は復元後 clean、対象 Editor の残留なし。
 - Play 前に `UnityEditor.GameView` を前面と確認。入場時刻 415.718443 秒、最初の実 Repaint 試行は入場後 0.897199 秒、完了は 0.935118 秒。部品 1、描画試行 1,622、完了 1,622、失敗 0。描画と読み口の 7 行は Key・Kind・Text が一致。所属は現 Play、Source、spring-full、計画版と接続版は Addressables 経路につき対象外。起動 record は `EnteredPlay`、Error / Exception はともに 0。
 - 同じ Play で script reload し、domain が変わった後も押下 ID・入場 ID・入場時刻が継続。部品 1、試行 1、完了 1、失敗 0、7 行が再度一致。Exit 後は部品 0。Editor の Play と選択の設定は復元した。DebugSocket hierarchy は取得していない（取得時だけ記録する欄）。Editor log に AudioListener が 2 個という Warning が反復した。起動 record 上は Error / Exception 0。必須観測で期待との差なし、未実施なし。所要 7 分 59 秒。原 JSON と Editor log をローカル固定し、後続の判定 C に取得案内を渡す。
+
+### revision 4 の Phase B 実装と検証
+
+- D1（AC5・AC8・AC19）。Player の起動入口が、記録できなかった拒否を Editor セッションへ保存する。観測者の再照合と試行 JSON は既存の経路を通る。表示では観測の診断、PID と起動世代で照合した試行、時刻・要求先の付いた前回の拒否を別の行にする。観測ファイルが壊れた場合と OS が読取を拒む場合の復旧案内を、観測先キーの破損消去から分けた。試行の読取のみを再照合後の理由選択に使い、次の要求を受理した時点で通知を消す。
+- D2（AC8）。Verify と配布物の受け取りは、共通 sequence が開始前検査・取消を通過した時点で旧拒否を消す。A の install 待ち中に発生した B の拒否は、A の成功後も時刻・理由・次の操作とともに表示する。受け取り B が宣言の照合前に拒まれた場合は未確定を表示する。Verify の予約、受け取りの実ファイル、Manual／Play 押下／依頼ファイルの取得、Delivery の状態行と Console をそれぞれ製品の入口から確認した。Install・Bridge・EnterPlaymode は fixture で差し替えた。
+- D3（X7）では ExitingEditMode から transaction を待機相にし、製品の reload 通知から同じ押下 ID の拒否 record・窓の行・Console を確認した。D4（X13）では窓操作が EraseUnreadable を呼ぶ回数を、正常 0、破損確認済み 1、取消 0 と照合した。X7・X13・X14〜X17 の負例 run は判定 C に渡す。
+- 既存 fixture の変更。Player 入口のテストには隔離した通知保存先を明示した。PlayHostBoundaryTests は新規 file を機構として分類した。PlayHostBindingTests の旧 Delivery JSON の空欄は、凍結 AC16 に従いホスト既定に補完する期待に揃え、明示の印がある空欄も照合した。
+- T0 は contract-audit エラー・警告 0、docs-audit エラー 0、既存の harvest 警告 7。差分の空白検査は通過。
+- T1 は固定した実装 head を Windows の Unity 6000.6.9f1 で実行。描画ありの EditMode を、§5 の起点と参照する既存 class に限定した。起点と追加 class の実行 filter は取得案内の step に保持した。XML は 795/795 Passed、Failed・Skipped・Inconclusive は各 0、root result は Passed、XML duration 92.307 秒。Direct3D 11、step `passed` / exit 0、Unity と runner は自然終了した。取得案内は進行役から別途引き渡す。
+- 初回は fixture の記述誤りでコンパイル失敗。次の run は 404 中 393 Passed、11 Failed。複数行の Console 照合を修正し、旧 Delivery JSON の期待を AC16 に合わせた。その後の修正前候補 `78acebb2` は 775/775 Passed。そこで選択したクラスに、Build を伴う判定 C 向けの PublishedOriginAcquireIntegrationTests が混入したため、B の対象から外した。対象を修正した途中 head `c799119e` は 774/774 Passed。配布物・worker のケースを追加した初回はテストの using が不足し、コンパイル失敗。using を補った固定 head で上記 795 件を取得した。
+
+#### revision 3 の証拠への影響と動作確認への引継ぎ
+
+| 観測 | revision 4 の差分が届く箇所 |
+|---|---|
+| 限定 EditMode 84/84 | `050ebadf` に帰属する。Player／Verify／取得依頼／Delivery／reload と共有の読み取り・fixture が変わった。判定 C の必須 XML は候補で取得する。 |
+| R3 の初回 Repaint・行・時刻 | GameView の部品・購読・描画・要約の選択は同じ。共通の PlayStateReader が通知を読み、試行と観測世代の照合を行う。初回描画と reload 時の行生成の前に通るため、行の値と 15 秒の窓を候補の実 Editor で再確認する。 |
+| R3 の押下・入場・reload・退場 | reload の通知が同じ transaction と MarkBlocked を呼ぶ口に抽出された。Source の reusable Scene 読取は既存の map 検査を通る。Verify の受理は共通 sequence に移した。Source で押した時の record、同じ入場への再接続、Exit 後の部品数を観測する。 |
+| driver・環境と統合 | この候補の runner・driver・ProjectSettings・package は revision 3 と同じ。着手時の develop `a86baf99` では起動時の asset retention の登録、DebugStudio telemetry、Content Directory、Unity runner の PC 全体の slot 予約が更新されている。PR #305 `301b753c` は Player の単位起動と ContentRequestLoader の配線条件を共通の起動計画へ移し、PlayEntryUnitTransactionTests にも及ぶ。未取り込みの候補とは別に扱い、取り込み時は起動・表示・runner の入力と証拠を再照合する。出口の develop は `4c31b6e4060b107cc61cd84cef78c4df9e7b647e`。着手時からの追加差分は #341 の Scene program 文書 1 件。新規の #342 も計画文書 1 件。出口時点の対象外 open develop PR 12 件の全 file リストと候補差分の同一パス交差は 0 件。develop との仮統合は conflict なし。 |
+
+#### revision 4 の動作確認
+
+- 実行担当は Phase B と別の OpenAI Codex（GPT-6）session。Windows checkout E で `pwsh -NoProfile -File tools/s5a-play-record.ps1 -RunId s5c1-op-r4 -Only R1-R2 -Commit 1a1b2579496c2ae2505428c3c50ebd0ab381277c -CheckStateView` を 1 回実行した。Unity 6000.6.9f1、Direct3D 11。開始 `2026-12-24T06:05:04.6065875Z`、終了 `2026-12-24T06:07:52.6344585Z`、所要 168.027871 秒。
+- R1 は script reload 後 `NotEntered`・`observing=false`、該当 Console 行 1 件。意図的に出した無関係な Error の前後で record が一致した。R2 は Domain Reload 有効の `False|0` と Play 時の assemblies reload を確認。`spring-full|Source` で入場し、起動窓の後の record は `EnteredPlay`・`observing=true`、Error / Exception は各 0。Exit 後は `EnteredPlay`・`observing=false`。
+- R3 は EditMode で `UnityEditor.GameView` が前面。Editor 起動から入場まで 105.8075066 秒、15 秒窓は 105.8075066〜120.8075066 秒。最初の Repaint 試行は 106.7698966 秒（入場後 0.9623900 秒）、最初の完了は 106.7853904 秒（入場後 0.9778838 秒）。部品 1、試行 1,617、完了 1,617、失敗 0。描画と読み口は同順の 7 行で Key・Kind・Text が一致した。所属は現 Play、経路 `Known: Source`、宣言 `Known: spring-full`、計画版と接続版は `NotApplicable`（Source は Addressables を使用）。
+- 再 reload 後は domain ID が変わり、押下 ID・入場 ID・入場時刻は同一。部品 1、試行 1、完了 1、失敗 0、試行・完了の時刻は 146.4236577 秒と 146.4325794 秒。7 行は再度一致。Exit 後は `playing=false`、部品 0、描画行 0。DebugSocket hierarchy は取得していない（任意欄）。
+- **期待との差:** 15 秒の起動窓の後に行った Play 中の再 reload で、`PlayEntryWindow..cctor`（`PlayEntryWindow.cs:39`）から `Application.get_isBatchMode` を呼び、ScriptableObject の constructor / initializer で呼べないという `UnityException` が発生した。Editor ログ 4805〜5968 行に同じ例外の出力 69 件と、各 `TypeInitializationException` の再送出を記録した。Exit 時の layout 保存まで反復した。描画・record の採取は成立し、R1〜R3 の必須観測の未実施はなし。この例外を B へ差し戻す。
+- 設定と終了: Play の設定は `True|1 → False|0 → True|1`、選択キーは `| → spring-full|Source → |`。`EditorSettings.asset`、`Search.settings`、`EditorUserSettings.asset` の前後のハッシュが一致した。Editor は保持 handle で signal、自然終了 0、driver exit 0。E は候補で detached・clean。対象 Editor、`UnityLockfile`、Harness の使用中記録の残留なし。Editor ログには AudioListener の重複警告と終了時の JobTempAlloc 診断も保存した。
+- 受取確認: revision 4 の T1 / contract-audit は別 session の受取側が案内の reference と期待 package hash で取得。描画あり step `passed` / exit 0、XML `Passed` 795/795、failed・skipped・inconclusive 各 0。Unity ログ、監視結果、contract-audit（errors 0 / warnings 0）も読めた。R1〜R3 の JSON、時刻と復元の記録、Editor ログの共有用コピーは同一 PC の Artifact Storage にローカル固定し、案内で読戻して 16 ファイルの一致を確認した。共有ログはライセンス識別子と URL query を伏せ、原ログを run の出力に保持している。差し戻し先の取得は進行役が案内する。
+
+#### revision 4 の動作確認差し戻しに対する Phase B 修正
+
+- 分類は B 適応。差し戻し票 `e3443a4e` と実装 `1a1b2579` の差分は HANDOFF のみ。元の Editor ログで `PlayEntryWindow..cctor` の `get_isBatchMode` による根本例外と型初期化例外を各 69 件確認した。公開実装 `050ebadf` にも同じ静的 constructor があり、今回は再 reload 後の表示入口の不成立を実測した。
+- `PlayEntryWindow` の静的 constructor を除き、同じ Toolbar 更新の Play 切替購読を、既存の `PlayEntryInterceptor` の `InitializeOnLoad` 初期化へ移した。Play 遷移処理の購読を先に登録する。Toolbar の `Changed` と Play 切替の購読は同じ非 batch 条件の中で domain ごとに各 1 回。窓の開閉時のインスタンス購読、表示・更新の責務、Play record、GameView の描画・購読、公開 API と asmdef は従来どおり。
+- 未公開の修正は凍結版直後の実装 commit に統合した。修正前実装と差し戻し票、途中 run に結び付く commit をローカルの `evidence/s5-c1/` 以下の tag で保持した。前回の途中 run 6 件と、差し戻し時の無加工 Editor ログを保持した。移管用の原ログは元と SHA-256 が一致する。
+- T0 は contract-audit エラー・警告 0、docs-audit エラー 0、既存 harvest 警告 7。T1 は凍結 §5 の起点に、変更した型を参照する既存 Editor テストと Play 遷移の関連テストを追加した 19 class。Windows・Unity 6000.6.9f1・Direct3D 11 で 368/368 Passed、Failed・Skipped・Inconclusive 各 0。step `passed` / exit 0、Unity と runner は自然終了した。XML・step・監視結果・実行 filter を含む証拠 7 ファイルをローカル固定し、実装側の読戻しで一致を確認した。
+- 新旧の XML を完全名で照合した。修正候補で実行した 368 件はすべて元の 795 件に含まれる。残り 427 件は `1a1b2579` の結果として保持する。今回の差分は窓の型初期化と非 batch の Toolbar 購読に限り、Player・配布・取得・選択・fixture・runner の実装は同じ。元の実行は B の履歴と影響確認に用いる。判定 C の必須 XML と patch は候補で取得する。描画ありの T1 も batch 実行なので、非 batch のレイアウト復元と購読の確認は次の動作再確認が担う。
+- 再確認は E で `pwsh -NoProfile -File tools/s5a-play-record.ps1 -RunId s5c1-op-r4-window-fix -Only R1-R2 -Commit <implementation head> -CheckStateView` を用いる。§5 の初回 Repaint・行・record・同じ入場への再接続・Exit 後の部品 0 に加えて、元の例外が再 reload から Exit と layout 保存を経て終了するまで出ないことを Editor ログで確認する。元の 0.978 秒と再接続の観測は `1a1b2579` に帰属する。再確認の結果を記録した後、進行役が公開点を扱う。
+- develop は `4c31b6e4060b107cc61cd84cef78c4df9e7b647e`、仮統合は conflict なし。対象外の open develop PR 12 件の全 file リストとの同一パス交差は 0 件。#305 は従来の影響記録どおり未取り込み。
+
 
 ## 7. Phase C
 
