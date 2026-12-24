@@ -6,14 +6,14 @@
 - status: `B`（revision 1、実装・offline 検証完了）
 - branch: codex/unity-fake-null（base は develop）
 - implementation base commit: b5633d9a829b15ed7bd2b06fc02905df68cc620e
-- implementation head commit: この票を含む commit
+- implementation head commit: 4d069dbadb49f118eb6d7426cbfcc2bfda9ad2aa
 - A3 凍結記録: 2026-12-24、owner が第 2 巡の阻害指摘なしを条件に revision 1 の凍結と B 着手を承認。対象 1c5b10a6257ccbb8491eeba9094a725a8cc7158a とレビュー対象の一致を確認し凍結。
 - risk: high（全 assembly のコンパイラに DLL を載せる。依存と配布を検証する）
 - owner: 統合担当、凍結とマージは owner
 - created: 2026-12-24
 - expires: 2027-02-28 または harvest
 - harvest to: tools/UnityNullAnalyzer/README.md と tools/contract-audit.ps1 の検査範囲
-- Phase A snapshot（B が回収、C・監査向け）はローカル固定済み（未昇格）。Phase B result snapshot（B→発見 C）は再現ビルド修正後の実装 commit に合わせて再固定する。evidence bundle（判定→監査・D）と C' blind bundle（配布担当→独立担当）は未生成。
+- Phase A snapshot（B が回収、C・監査向け）と修正後の Phase B result snapshot（B→発見 C）はローカル固定済み（未昇格）。B 担当の読戻しは一致。取得案内は `unity-fake-null` のローカル引継ぎに保全し、受領担当の照合は未完了。evidence bundle（判定→監査・D）と C' blind bundle（配布担当→独立担当）は未生成。
 - 引継ぎ票: 次は発見 C と独立レビュー。固定した implementation base / head と §0〜6、B の offline 原記録を照合する。独立レビュー担当には同じ固定差分と offline 原記録を所見から分離して渡す。AC4 の DryRun と Unity 実行はレビュー収束後に判定 C が取る。動作確認は対象なし。
 
 ## 1. 目的と対象外
