@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 凍結版の revision 4。W0〜W2 が済み、W3 の途中）
+- status: `B`（計画は A3 凍結版の revision 4。W0〜W3 が済み、W4 の途中）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
-- implementation head commit: 配線の凍結 head は `f241c262`（W1 を流した `6d8cceef` に、費用の project の書き出しの直しだけを足した物。`unity/Assets` は同じ）。書き換えた test の凍結 head は未固定（§4 の W3 で書く）
+- implementation head commit: 配線の凍結 head は `f241c262`（W1 を流した `6d8cceef` に、費用の project の書き出しの直しだけを足した物。`unity/Assets` は同じ）。書き換えた test の凍結 head は `d4e9e1a5`（後の commit は一覧の文書だけを足す）
 - A3 凍結記録（revision 4）: 承認者 owner（root）、2026-12-24、対象 `92853479`。根拠: 主担当の会話で、凍結（§5 の run と D9 の project の Build・起動の許可を含む）と W0 の再開を問い、owner が再々レビューの確認の後の凍結と、W0 からの再開を指示した。計画レビューは 3 回（§7）で、最後の回は追加の指摘なし。凍結の commit は §0 と §7 の記録だけを変え、§1〜§5 は `92853479` のままである
 - A3 凍結記録（revision 2。revision 4 で置き換える）: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: Phase B（実行の担当）。§4 の W3 から W5（W0〜W2 の結果は §6）。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
+  - 次の Phase と作業: Phase B（実行の担当）。§4 の W4 と W5（W0〜W3 の結果は §6）。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
   - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。この凍結で許可済み）。commit・push は上の 2 つの branch だけ
   - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
@@ -489,6 +489,30 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 - **対象に入れない 9 本**は、落ち方が変わっていない（順序依存 5、`test だけの書き直し` 2、`契約の変更` 2）。
 - 残りの落ち方は §3 の原因のままで、単独でも同じ言明で落ちる。§3 の「形」の欄は、W2 で決めるとした物と、落ち方から直した物を書き換えた。「確かめる保証」は減らしていない。
 - **代わりの検査を 3 つ足した**（§3 で先に名指しした 2 つと合わせて 5 つ）。元の test の書き換えも残し、注入した失敗か、閉じる途中の親が、両側で起きる組み立てを別に書く。
+
+### 6.4 W3（書き換えと、道具の確認）
+
+書き換えた test の凍結 head は `d4e9e1a5`。候補の期待値は、この head で固定した。件ごとの表と、替えた言明の全部は、同じ branch の `a1b420b5` の `tools/Research/SceneKernelContinued/W3_LIST.md` に在る（言明が 214 行あるので、ここには写さない）。
+
+- **数:** T の 3 本を除く 73 本に答えを出すための test が 76 本（86 件）。書き換え 71 本と、代わりの検査 5 本（うち 3 本は、書き換えと両方を流す）。
+- **対照の run は 3 回。** 1 回目は 86 件のうち 4 件が落ちた。全部 test の側の誤り（対照の期待値の書き誤り 2、個体の終わりを待つ範囲の誤り 2）で、直して 2 回目に全部通った。3 回目は、下の直しの後で、これも全部通過。
+- **保証の観測:** §3 の「確かめる保証」は、対照の記録で、件ごとに全部観測された。
+- **誤り 4 つの run は 2 巡。** 1 巡目で、Remove の決着の直後に読んでいない言明が 5 本、旧い Unload の戻りで読んでいない物が 1 本見つかり、読む時点を足した。落ちた test の残りが次の test を赤にする事も分かり、その test 自身の失敗として記録する形へ替えた。
+
+| 誤り | 赤（86 件のうち） | §3 でその保証を付けた件の読み |
+|---|---|---|
+| m-G2 | 36 | 赤にならない件が残る。理由は下の 4 つ |
+| m-G3 | 24 | `PLoad` の 2 件のほかは全部赤。`PLoad` は論理に入る個体が無く、hook が 1 つも無い |
+| m-G4 | 77 | 全部赤 |
+| m-G6 | 76 | 全部赤 |
+
+m-G2 で赤にならない件の理由:
+- **決着を読まない:** 取り下げ・失敗・すぐ戻る旧い Unload などで、片付けを個体の終わりの継続で読む。m-G6 で赤になる。実体をロードしない件は m-G6 が当たらず、m-G4 で赤になる事を確かめた。
+- **隙間が無い:** 決着を読むが、候補では片付けの全部が呼び出しの中で同期に終わる。早い決着と本当の決着の間に、読む側の code が走らない。m-G6 で赤になる。
+- **driver が両方を待つ（1 件）:** Add の決着も待つので、早い Remove だけでは進まない。m-G6 で赤になる。
+- **何も始めない（3 件）:** `SharedAncestorLoadStartedByOther_…`・`SharedAncestor_WithdrawOneCell_…`・`Concurrent_AddTwoCells_…` は、候補では対象の個体が PreLoad も始めずに終わる（Δ7）。返す物が無いので、どの誤りでも赤にならない。この 3 件の G2 は「始めなかった」事の観測である。
+
+G5・G7〜G11 には当たる誤りを作っていない（§2.4 のとおり）。
 
 ## 7. レビューの採否
 
