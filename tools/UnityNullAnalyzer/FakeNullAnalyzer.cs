@@ -86,11 +86,12 @@ namespace OSM.UnityNullAnalyzer
                 return;
 
             var check = (IsPatternExpressionSyntax)context.Node;
-            var pattern = check.Pattern;
+            var pattern = UnwrapParentheses(check.Pattern);
             if (pattern is UnaryPatternSyntax negation && negation.IsKind(SyntaxKind.NotPattern))
-                pattern = negation.Pattern;
+                pattern = UnwrapParentheses(negation.Pattern);
 
-            if (pattern is ConstantPatternSyntax constant && constant.Expression.IsKind(SyntaxKind.NullLiteralExpression))
+            if (pattern is ConstantPatternSyntax constant &&
+                UnwrapParentheses(constant.Expression).IsKind(SyntaxKind.NullLiteralExpression))
                 Report(context, unityObject, check.Expression, check.IsKeyword, NullPattern);
         }
 
@@ -98,7 +99,7 @@ namespace OSM.UnityNullAnalyzer
             SyntaxNodeAnalysisContext context, INamedTypeSymbol unityObject, IMethodSymbol referenceEquals)
         {
             var call = (InvocationExpressionSyntax)context.Node;
-            var name = call.Expression switch
+            var name = UnwrapParentheses(call.Expression) switch
             {
                 SimpleNameSyntax simple => simple.Identifier,
                 MemberAccessExpressionSyntax member => member.Name.Identifier,
@@ -119,6 +120,22 @@ namespace OSM.UnityNullAnalyzer
             var rightIsNull = IsNullConstant(context, right);
             if (leftIsNull != rightIsNull)
                 Report(context, unityObject, leftIsNull ? right : left, name, ReferenceEquality);
+        }
+
+        private static PatternSyntax UnwrapParentheses(PatternSyntax pattern)
+        {
+            while (pattern is ParenthesizedPatternSyntax parenthesized)
+                pattern = parenthesized.Pattern;
+
+            return pattern;
+        }
+
+        private static ExpressionSyntax UnwrapParentheses(ExpressionSyntax expression)
+        {
+            while (expression is ParenthesizedExpressionSyntax parenthesized)
+                expression = parenthesized.Expression;
+
+            return expression;
         }
 
         private static bool IsNullConstant(SyntaxNodeAnalysisContext context, ExpressionSyntax expression)
