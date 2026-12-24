@@ -3,10 +3,10 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: Phase B 軽微修正と限定 EditMode 完了（revision 3。次は動作確認）
+- status: 動作確認完了（revision 3。次は発見 C）
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。code の事実は全てこの base で読んだ）
-- implementation head commit: この票を含む commit
+- implementation head commit: `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8`
 - A3 凍結記録: owner（root）が 2026-12-24 にチャットで、最新コメントを確認してからの凍結を指示。対象は revision 3。`110a886e` を読んだ外部レビュー 3 巡目は凍結を妨げる指摘 0 件。§5.1 に記録した軽微な 4 件を反映してこの版を凍結した。
 - risk: normal（上位計画 §5 の S5-c の行。公開 API・asmdef・`SceneState`・寿命の所有者を変えない。Framework の code は、利用者向けの案内の文字列 6 か所（menu の path）だけを変える。§3.6）
 - owner: root
@@ -17,14 +17,14 @@
 - Phase A snapshot の取得案内・状態: 不要（照合 script・機械向けの期待値は無い。誤った実装の patch は判定 C の担当が §5 の言明から書く）
 - revision 2 の再開時点: `develop` の `f33be9c4` まで、Play 入口の Editor 実装・対応する Editor test・`tools/s5a-play-record.ps1` に差分なし。`AbstractApplicationInitializer` は asset 観測の配線が増え、§3.5 が読む `FormatWired` の形は同じ。#305 は計画文書のみ。実装 base の確認は B の引継ぎ前にも行う。
 - Phase B result snapshot の取得案内・状態: PR #307 の implementation head を Git で取得。別の snapshot は作成していない。
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: Phase B 限定 EditMode と R3 はローカル固定済み（未昇格）。進行役から判定 C の担当へ別途取得案内を渡す。判定 C と全回帰は未生成。
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査は省く予定。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（別 session）
-  - 次の作業: PR #307 の状態ブロックの SHA と checkout の HEAD を照合し、§5 の R3 を `tools/s5a-play-record.ps1 -CheckStateView` で指定 head に対して確認する。GameView の前面準備、入場の 15 秒以内の実 Repaint 完了、同じ Play の reload 後の再接続、Exit 後の部品数を記録する。
-  - 必要な権限: Windows の検証用 checkout E への書込みと実 Unity Editor 操作。検証の起動・停止と復元は既存の Scenario 基盤を使用する。
-  - 停止規則: §5 に従い、実描画を復元できない、または実装が期待と食い違う場合は観測と失敗箇所を記録して B へ返す。判定 C と全回帰は後続の担当へ渡す。
-  - 引き渡さないもの: なし
+  - 次の Phase・役割: 発見 C（別 session）
+  - 次の作業: PR #307 の状態ブロックと引継ぎ commit を照合する。§5 に従い、実装 base の拒否・失敗の生成箇所の独立列挙と §6 の対応表を照合し、固定差分の構造・契約、X1〜X14 の違反の観測経路、前回外部レビューからの修正差分を読む。
+  - 必要な権限: この repo の Git 履歴、Draft PR、機械検査を読む。動作確認の原証拠は判定 C に渡す。
+  - 停止規則: 凍結条件または常時契約に違反する blocker は根拠を記録して B へ返す。凍結条件・設計の変更を要するなら Phase A へ返す。
+  - 引き渡さないもの: 判定 C の合否。独立レビューと証拠の監査は risk normal で省略。
 
 ## 1. 目的と対象外（A0）
 
@@ -544,6 +544,12 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - Unity 6000.6.9f1 の Editor コンパイルは成功し、`recompile_status` の `compilationFailed=false`・エラー 0。限定 run もコンパイルエラー 0。`contract-audit` はエラー・警告 0、`docs-audit` はエラー 0・既存警告 7。`git diff --check` はエラー 0。R3、判定 C、全回帰は未実施。
 - 開始時の clean HEAD、引継ぎ票、Draft PR を照合した。最新 `develop` は `a86baf9939a25b1cd687520935520d5cb72b3f24`、他の Draft PR 12 件と変更 file の交差は 0 件。#305 は Player の単位起動と既存の Editor 単位経路のテストに関係する。develop 側の起動の保持観測・telemetry と runner の起動枠の変更、#305 の進行はマージ前に再照合する。
 - B の修正・T1 担当は進行役の Codex session。動作確認と発見 C、判定 C は別 session に渡す。
+
+### 動作確認
+
+- 実行担当は別の Codex session。Windows checkout E で固定 head `050ebadf2b88fa1e75e9bbf2afa45fab1664f5f8` に対し、`tools/s5a-play-record.ps1 -RunId s5c1-op-050ebadf -Only R1-R2 -Commit <implementation head> -CheckStateView` を実行。ドライバー exit 0、Editor は自然終了 0、E は復元後 clean、対象 Editor の残留なし。
+- Play 前に `UnityEditor.GameView` を前面と確認。入場時刻 415.718443 秒、最初の実 Repaint 試行は入場後 0.897199 秒、完了は 0.935118 秒。部品 1、描画試行 1,622、完了 1,622、失敗 0。描画と読み口の 7 行は Key・Kind・Text が一致。所属は現 Play、Source、spring-full、計画版と接続版は Addressables 経路につき対象外。起動 record は `EnteredPlay`、Error / Exception はともに 0。
+- 同じ Play で script reload し、domain が変わった後も押下 ID・入場 ID・入場時刻が継続。部品 1、試行 1、完了 1、失敗 0、7 行が再度一致。Exit 後は部品 0。Editor の Play と選択の設定は復元した。DebugSocket hierarchy は取得していない（取得時だけ記録する欄）。Editor log に AudioListener が 2 個という Warning が反復した。起動 record 上は Error / Exception 0。必須観測で期待との差なし、未実施なし。所要 7 分 59 秒。原 JSON と Editor log をローカル固定し、後続の判定 C に取得案内を渡す。
 
 ## 7. Phase C
 
