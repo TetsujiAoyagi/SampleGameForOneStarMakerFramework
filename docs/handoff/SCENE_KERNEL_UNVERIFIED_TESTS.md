@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 凍結版の revision 4。W0 の途中から）
+- status: `B`（計画は A3 凍結版の revision 4。W2 の途中。W0 は費用の口だけが残る）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
-- implementation head commit: 未固定（配線の凍結 head と、書き換えた test の凍結 head を、§4 の W1・W3 で書く）
+- implementation head commit: 配線の凍結 head は `f241c262`（W1 を流した `6d8cceef` に、費用の project の書き出しの直しだけを足した物。`unity/Assets` は同じ）。書き換えた test の凍結 head は未固定（§4 の W3 で書く）
 - A3 凍結記録（revision 4）: 承認者 owner（root）、2026-12-24、対象 `92853479`。根拠: 主担当の会話で、凍結（§5 の run と D9 の project の Build・起動の許可を含む）と W0 の再開を問い、owner が再々レビューの確認の後の凍結と、W0 からの再開を指示した。計画レビューは 3 回（§7）で、最後の回は追加の指摘なし。凍結の commit は §0 と §7 の記録だけを変え、§1〜§5 は `92853479` のままである
 - A3 凍結記録（revision 2。revision 4 で置き換える）: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: Phase B（実行の担当）。§4 の W0 の残り（§6）から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
+  - 次の Phase と作業: Phase B（実行の担当）。§4 の W0 の費用の口（§6.1）と、W2 から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
   - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。この凍結で許可済み）。commit・push は上の 2 つの branch だけ
   - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
@@ -434,11 +434,37 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 
 ## 6. 結果
 
-**答えはまだ 1 つも無い。Unity の run の結果も無い。**
+**§2.1 の問いの答えは、まだ 1 つも無い。** 在るのは、道具と配線の確認（W0・W1）の結果だけである。
 
-W0 の途中（revision 2 の下で始め、計画レビューを受けて止めた）: 実験の branch の head は `f40d9ecd`。merge と、D1 の (a)〜(f)、O13・O15・O16 の直しを書いた。`contract-audit` は違反 0、`Foundation`・`Runtime` の offline の compile は誤り 0。Unity の run は import の途中で止めたので、証拠に使わない。
+### 6.1 W0（配線・test・費用の口）
 
-再開の時に直す物: D1 の (b) は `FindLatest` だけで引いているので、revision 3 の引き方へ直す。出口の種類ごとの参照の数の test、`TestSceneBase` の数える口、費用の project はまだ無い。
+実験の branch の `00373bd8` で、`KernelWiringOperation` を候補で流した。54 件のうち 52 件が通過、2 件が失敗。`contract-audit` は違反 0。
+
+- 失敗は `O9`（表示の失敗の後の再表示）と `O12f`（ロード中に台帳を閉じる）で、K2b でも候補に残した赤と同じ。期待は変えていない。
+- K2b の W0 の 6 本は、候補で通った。
+- D1 の (b): 旧い `UnloadScene` は、その名前の枠を持つ終わっていない個体を引き、無ければ `FindLatest` で引く。旧い世代の unload の途中に次の世代が待つ時の test（`O17`）を足し、候補で通った。
+- 参照の数: `O15` の 64 回目と 1,024 回目で、下の入れ物の数が全部同じ。出口の種類ごとの 64 回と、遅れて戻る段（`O15b`・`O18a`〜`O18h`）の後も、基準の数へ戻る。例外は、隔離した名前と、その個体が残る `O18f`（隔離の規則どおり）。
+- 費用の口は、まだ通っていない。1 回目の Build は、Git LFS の DLL を pointer のまま書き出したので、compile で止まった（所要の値は無い）。`f241c262` で実体を書き出すように直した。
+
+**個体・要求・撤去を持つ入れ物の一覧**（field を全部読んだ物）
+
+| 持ち主 | 入れ物 |
+|---|---|
+| 中核 | `_instances`、枠の世代（`Slots` の `_generations`）、`_completions`、`_effects`、個体の `Children`・`PendingRequests`・`PendingRemovals` |
+| 配線 | `_nodes`、`_requests`、`_removals`、`_currentAdd`・`_currentRemoval`、`_quarantinedNames`、`KernelWiringFaults._entries`、`_lastCreator`（最後の 1 件だけを持つので増えない。数えていない） |
+| 配線の node | `Requests`、`Creator`、`Pair`、`PreLoadCancel`、`Roots`（node と一緒に外れる） |
+| `SceneDirector` | `_currentScenes`、`_live`、`_latest`、`_requests`、`_quarantined`、`_unsettledResults`、`_phaseHeld`、`_inFlight…` の 3 つ |
+
+参照の数の test が数えないのは 3 つ: `_lastCreator`（上の理由）、中核の `_effects`（入力 1 つの処理の終わりに空にする）、node の中の入れ物（node の数で見る）。
+
+### 6.2 W1（配線の正しさの台本）
+
+`6d8cceef` で、`KernelWiringComparison` を候補で流した。配線の直しの run は 0 回。
+
+- 台本は 497 本（手で書いた 67 本と、作り直した 430 本）。答えの行 4,473（497 × 9 種類）は、`MATCH` 4,463、`MISMATCH` 1、`UNVERIFIED` 9。
+- `MISMATCH` は `release_failed_waits_children` の `quarantine`、`UNVERIFIED` の 9 行は全部 `remove_deferred_closes_staged_child` で、どちらも先に名指しした例外である。
+- **元の 456 本から増えた理由:** 1 で中核が、入場の演出（`ViewIn`）を待たずに退場を始めるようになった。閉じた後も `ViewIn` が残る遷移が 48 種類増え、閉じた後も `Initializing` のまま `ViewIn` の戻りを待つ遷移が 7 種類無くなった（作り直した台本は 389 本から 430 本）。増減は、全部この形である。
+- **未検査:** 台本に写せない遷移の種類は 33（種類の全部は 463）。全部、scope を返す同期の段の途中に、別の入力が挟まる形である（K2b では 22）。
 
 ## 7. レビューの採否
 
