@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `A`
+- status: `B`（計画は A3 凍結版の revision 2。W0 は未着手）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
 - implementation head commit: 未固定（配線の凍結 head と、書き換えた test の凍結 head を、§4 の W1・W3 で書く）
-- A3 凍結記録: `未凍結`（revision 2。A2 の 2 件を反映した統合案）
+- A3 凍結記録: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
 - workflow task: `scene-kernel-unverified-tests`
 - owner: root（依頼者）
@@ -18,10 +18,10 @@
 - Phase B result snapshot・evidence bundle: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: owner の凍結。その後、実行の担当が §4 の W0 から始める
+  - 次の Phase と作業: Phase B（実行の担当）。§4 の W0 から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
-  - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。凍結で許す）。実験の branch への push
-  - 停止規則: §2.6
+  - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。この凍結で許可済み）。commit・push は上の 2 つの branch だけ
+  - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
   - 引き渡さないもの: 期待する答え（§2.1 の予想は、結果を書く時に比べるだけに使う）
 
 **出典。** 次の作業 2（中核だけの費用）の結果は、[PR #341](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/341) で `develop` に入った（2026-12-24）。§2.5 の線と場面は、program §9 の 2 とその「4 と 6 への入力」から引いた。`a86baf99` から `4c31b6e4` までの差は program の文書だけで、code は同じである。
@@ -212,6 +212,7 @@ run が `無効` なのは、compile error、切替か filter の違い、記録
 
 - Δ を 1 つずつ外した組、製品の配線、実際の I/O、実機。所有: program §9 の 6・8、K2c。
 - K2b で **通ったが数えなかった** test のうち、D5 の定数の読み口を呼んだ 104 件。program の 4 は落ちた test だけを問う。D1 の (f) で、`LiveGenerationCount` の分は実際の数を読むようになり、W2 の結果に現れる。残りの読み口の扱いは K2c（program §9「K2b から K2c への入力」）。
+- 次の作業 6 の計時（6 への入力。W6 で program へ移す）: 到着の時間と frame 時間は、telemetry で取る事に限らない（owner、2026-12-24）。実験の配線は寿命の span も Stable の時刻も出さず、撤去の span は frame の待ちを含む経過時間である。6 の Phase A で、両側に span を足す案と、telemetry に依らない同じ計時の口を両側に足す案を比べて決める。どちらでも、Stable の印がその個体に結び付く事の対照は要る。
 - 未決事項: なし
 
 ## 3. 対象の表
