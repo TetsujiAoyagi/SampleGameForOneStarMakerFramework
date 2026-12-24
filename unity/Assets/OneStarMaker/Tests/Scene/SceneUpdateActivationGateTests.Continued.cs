@@ -33,14 +33,14 @@ namespace OneStarMaker.Tests.SceneSystem
             var a = await Within(Scenes.Add("A"));
             AssertGateOpen(host, "AC3 before the removal");
 
-            var removal = Scenes.Remove(a);
+            var removal = Continued.Clean(Scenes.Remove(a), "A").Preserve();
             await WaitAsync("AC3 A in ViewOut", () => view.Entered);
             Assert.That(CountEvents("PreUnloading:A"), Is.EqualTo(1), "AC3: the PreUnloading notification is out");
             Continued.Replaced("AC3: the lifecycle state is still Stable during ViewOut", StateIs("A", SceneState.Stable), true, false);
             AssertGateClosed(host, "AC3 while ViewOut of A runs");
 
             view.Release.TrySetResult();
-            Assert.That((await Within(Continued.Clean(removal, "A"))).Reason, Is.EqualTo(SceneEndReason.Removed), "AC3: A is removed");
+            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "AC3: A is removed");
             Continued.Seen("G2", "A の決着の時点で片付いている");
             AssertGateOpen(host, "AC3 after the removal");
         });

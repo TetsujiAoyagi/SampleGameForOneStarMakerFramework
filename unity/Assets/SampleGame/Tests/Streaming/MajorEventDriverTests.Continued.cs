@@ -80,7 +80,7 @@ namespace OneStarMaker.Tests.Streaming
                 var instance = f.Scenes.Find(EventId)!;
                 var ended = Continued.Clean(instance.WhenEnded, EventId).Preserve();
                 // ロード中の個体を外から外す（Ready の後に外れる）。
-                f.Scenes.Remove(instance);
+                var removal = Continued.Clean(f.Scenes.Remove(instance), EventId).Preserve();
                 Assert.That(f.Driver.State, Is.Not.EqualTo(MajorEventDriverState.Idle));
                 Assert.That(f.Driver.Request(EventId, false), Is.Not.EqualTo(MajorEventRequestResult.Accepted));
 
@@ -94,6 +94,7 @@ namespace OneStarMaker.Tests.Streaming
                 await WaitAsync(() => f.Driver.State == MajorEventDriverState.Idle);
                 await Within(ended);
                 Continued.AssertClean("Idle", EventId);
+                await Within(removal);
                 Assert.That(f.Driver.Request(EventId, false), Is.EqualTo(MajorEventRequestResult.Accepted));
                 Assert.That(f.Scenes.AddChildCount, Is.EqualTo(2));
                 Continued.AssertNoOverlap();

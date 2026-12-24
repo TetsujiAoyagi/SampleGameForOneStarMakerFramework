@@ -18,6 +18,8 @@ namespace OneStarMaker.Tests.SceneSystem
     {
         private readonly List<ISceneInstance> _childrenOfP = new();
         private string _atParentRelease = "";
+        private string _leftAtLegacyReturn = "";
+        private UniTask<SceneEnd>? _cleanRemoval;
 
         /// <summary>P の解放に入った時に、まだ終わっていないか片付いていない N・M（無ければ "|"）。</summary>
         private string ReadChildrenOfP()
@@ -136,12 +138,15 @@ namespace OneStarMaker.Tests.SceneSystem
             var run = new Run(scenario, root, request, p, Director.GetCurrentInstance("N")!, Director.GetCurrentInstance("M")!);
             _childrenOfP.Add(run.N);
             _childrenOfP.Add(run.M);
+            _leftAtLegacyReturn = "旧い Unload は正常に戻っていない";
+            _cleanRemoval = null;
 
             async UniTaskVoid RunLegacy()
             {
                 try
                 {
                     await Director.UnloadScene("P");
+                    _leftAtLegacyReturn = Continued.LeftOf(p, run.N, run.M);
                 }
                 catch (Exception)
                 {
@@ -155,6 +160,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 case "Remove":
                     run.Removal = Scenes.Remove(p);
+                    _cleanRemoval = Continued.CleanOf(run.Removal, p, run.N, run.M).Preserve();
                     break;
                 case "RemoveThenRoot":
                     run.Removal = Scenes.Remove(p);
@@ -188,6 +194,7 @@ namespace OneStarMaker.Tests.SceneSystem
             => Continued.Test(async () =>
         {
             var run = await RunAsync_Continued("Remove", point, Fault);
+            await _cleanRemoval!.Value;
             AssertContinued(run, point);
             await AssertNothingLeftAsync(run, liveGenerations: 1);
 
@@ -230,6 +237,7 @@ namespace OneStarMaker.Tests.SceneSystem
             => Continued.Test(async () =>
         {
             var run = await RunAsync_Continued("Remove", point, null);
+            await _cleanRemoval!.Value;
             AssertContinued(run, point);
             await AssertNothingLeftAsync(run, liveGenerations: 1);
 
@@ -253,6 +261,7 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertOnce(run);
             Continued.Premise("P の OnStabled が投げた", _thrown != null);
             Assert.That(Continued.LeftOf(run.P, run.N, run.M), Is.Empty, Snapshot(run.Scenario + " hook の対と実体"));
+            Assert.That(_leftAtLegacyReturn, Is.Empty, Snapshot(run.Scenario + " G2: 旧い Unload の戻りの時点で片付いていない個体"));
             Assert.That(run.Request.Status, Is.Not.EqualTo(SceneRequestStatus.Pending), Snapshot(run.Scenario + " 要求の決着"));
             Continued.Seen("G1 G2 G4", "要求と旧い Unload が決着し、P・N・M が片付いている");
             await AssertNothingLeftAsync(run, liveGenerations: 1);

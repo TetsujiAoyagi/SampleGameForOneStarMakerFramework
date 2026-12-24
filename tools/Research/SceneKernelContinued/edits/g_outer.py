@@ -26,12 +26,15 @@ f.m('RequestAdd_AfterParentClosing_IsRejectedAndObserved', lambda b: b
 f.m('RequestRemove_WritesVerboseUnloadSpan', lambda b: b
     .all('await AssertStagesAsync(', 'await StagesAsync(', 5)
     .r('Within(backend.RequestRemove("Cell_0_0"))', 'Within(Continued.Clean(backend.RequestRemove("Cell_0_0"), "Cell_0_0"))')
-    .r('Within(removeB)', 'Within(Continued.Clean(removeB, "Cell_1_0"))')
-    .r('Within(removeC)', 'Within(Continued.Clean(removeC, "Cell_2_0"))')
-    .r('Within(plainC.AsUniTask().AsUniTask())', 'Within(Continued.Clean(plainC, "Cell_2_0").AsUniTask())')
+    .r('var removeB = backend.RequestRemove("Cell_1_0").Preserve();', 'var removeB = Continued.Clean(backend.RequestRemove("Cell_1_0"), "Cell_1_0").Preserve();')
+    .r('var removeC = backend.RequestRemove("Cell_2_0").Preserve();', 'var removeC = Continued.Clean(backend.RequestRemove("Cell_2_0"), "Cell_2_0").Preserve();')
+    .r('var plainC = scenes.Remove(scenes.Find("Cell_2_0")!);', 'var plainC = Continued.Clean(scenes.Remove(scenes.Find("Cell_2_0")!), "Cell_2_0").Preserve();')
+    .r('Within(plainC.AsUniTask().AsUniTask())', 'Within(plainC.AsUniTask())')
     .a('await WaitAsync(() => !director.ContainsScene("Cell_0_1"));', 'Continued.AssertClean("(d)", "Cell_0_1");')
-    .r('Within(plainF.AsUniTask().AsUniTask())', 'Within(Continued.Clean(plainF, "Cell_1_1").AsUniTask())')
-    .r('Within(joinF)', 'Within(Continued.Clean(joinF, "Cell_1_1"));\n                Continued.Seen("G2", "5 つのセルの撤去の決着の時点で片付いている")'))
+    .r('var plainF = scenes.Remove(scenes.Find("Cell_1_1")!);', 'var plainF = Continued.Clean(scenes.Remove(scenes.Find("Cell_1_1")!), "Cell_1_1").Preserve();')
+    .r('var joinF = backend.RequestRemove("Cell_1_1").Preserve();', 'var joinF = Continued.Clean(backend.RequestRemove("Cell_1_1"), "Cell_1_1").Preserve();')
+    .r('Within(plainF.AsUniTask().AsUniTask())', 'Within(plainF.AsUniTask())')
+    .r('Within(joinF)', 'Within(joinF);\n                Continued.Seen("G2", "5 つのセルの撤去の決着の時点で片付いている")'))
 
 f = File('OneStarMaker/Tests/Streaming/StreamingIntegrationTests.cs')
 f.m('PendingUnload_CellStabilizes_ThenAutoUnloads', lambda b: b
@@ -116,6 +119,8 @@ def major(b):
 f.m('CompletionDuringLoading_EndsAndUnloadsOnce', lambda b: major(b)
     .a('Has.Count.EqualTo(1)', 'Continued.Seen("G2 G4", "Event の終わりの時点で、hook の対と実体が 1 回ずつ片付いている");'))
 f.m('TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds', lambda b: major(b)
+    .r('f.Scenes.Remove(instance);', 'var removal = Continued.Clean(f.Scenes.Remove(instance), EventId).Preserve();')
+    .a('Continued.AssertClean("Idle", EventId);', 'await Within(removal);')
     .a('Assert.That(f.Scenes.AddChildCount', 'Continued.AssertNoOverlap();', 'Continued.Seen("G2 G6", "Event が片付いた後に、次の要求が受理される");'))
 
 f = File('SampleGame/Tests/Rendering/Vfx/SeasonMajorEventPlayTests.cs')

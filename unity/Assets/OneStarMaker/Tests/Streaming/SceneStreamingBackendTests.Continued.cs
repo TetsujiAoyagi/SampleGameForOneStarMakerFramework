@@ -138,9 +138,9 @@ namespace OneStarMaker.Tests.Streaming
                 };
                 var addB = backend.RequestAdd("Cell_1_0", 0).Preserve();
                 await WaitAsync(() => director.ContainsScene("Cell_1_0"));
-                var removeB = backend.RequestRemove("Cell_1_0").Preserve();
+                var removeB = Continued.Clean(backend.RequestRemove("Cell_1_0"), "Cell_1_0").Preserve();
                 preLoad.TrySetResult();
-                await Within(Continued.Clean(removeB, "Cell_1_0"));
+                await Within(removeB);
                 await CaptureAsync(addB);
                 Factory.OnCreated = null;
                 await StagesAsync(sink, "Cell_1_0", "(b)", ("CancelRequested", TelemetryLevel.Verbose));
@@ -150,11 +150,11 @@ namespace OneStarMaker.Tests.Streaming
                 director.SceneLoadGates["Cell_2_0"] = loadC;
                 var addC = backend.RequestAdd("Cell_2_0", 0).Preserve();
                 await WaitAsync(() => director.ContainsScene("Cell_2_0") && director.GetSceneState("Cell_2_0") == SceneState.Loading);
-                var removeC = backend.RequestRemove("Cell_2_0").Preserve();
-                var plainC = scenes.Remove(scenes.Find("Cell_2_0")!);
+                var removeC = Continued.Clean(backend.RequestRemove("Cell_2_0"), "Cell_2_0").Preserve();
+                var plainC = Continued.Clean(scenes.Remove(scenes.Find("Cell_2_0")!), "Cell_2_0").Preserve();
                 loadC.TrySetResult();
-                await Within(Continued.Clean(removeC, "Cell_2_0"));
-                await Within(Continued.Clean(plainC, "Cell_2_0").AsUniTask());
+                await Within(removeC);
+                await Within(plainC.AsUniTask());
                 await CaptureAsync(addC);
                 await StagesAsync(sink, "Cell_2_0", "(c)(e)",
                     ("Deferred", TelemetryLevel.Verbose), ("Deferred", TelemetryLevel.Verbose), ("Completed", TelemetryLevel.Verbose));
@@ -180,11 +180,11 @@ namespace OneStarMaker.Tests.Streaming
                 await Within(backend.RequestAdd("Cell_1_1", 0));
                 var unloadF = Gate();
                 unloadGates["Cell_1_1"] = unloadF;
-                var plainF = scenes.Remove(scenes.Find("Cell_1_1")!);
-                var joinF = backend.RequestRemove("Cell_1_1").Preserve();
+                var plainF = Continued.Clean(scenes.Remove(scenes.Find("Cell_1_1")!), "Cell_1_1").Preserve();
+                var joinF = Continued.Clean(backend.RequestRemove("Cell_1_1"), "Cell_1_1").Preserve();
                 unloadF.TrySetResult();
-                await Within(Continued.Clean(plainF, "Cell_1_1").AsUniTask());
-                await Within(Continued.Clean(joinF, "Cell_1_1"));
+                await Within(plainF.AsUniTask());
+                await Within(joinF);
                 Continued.Seen("G2", "5 つのセルの撤去の決着の時点で片付いている");
                 await StagesAsync(sink, "Cell_1_1", "(f)(g)",
                     ("AlreadyUnloading", TelemetryLevel.Verbose), ("Completed", TelemetryLevel.Summary));

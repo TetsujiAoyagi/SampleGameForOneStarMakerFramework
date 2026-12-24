@@ -190,11 +190,24 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
         /// <summary>この test で、同じ名前の次の個体の PreLoad が、前の個体の実体と hook の対の返却より先に始まっていない。</summary>
         public static void AssertNoOverlap() => Assert.That(SceneLedger.Overlaps, Is.Empty, "G6: 同じ名前の実体が重なった");
 
+        /// <summary>
+        /// 決着の継続で読んだ残り。投げずに控え、<see cref="Done"/> でこの test を赤にする。待つ人の居ない task の例外にすると、
+        /// 途中で落ちた test の残りが、後の別の test の log に出る。
+        /// </summary>
+        public static void Settled(string when, string left)
+        {
+            if (left.Length != 0)
+            {
+                KernelWiringRecord.Write("UNCLEAN", s_test, when, left);
+                s_diffs.Add("G2: " + when + ": 片付いていない個体 " + left);
+            }
+        }
+
         /// <summary>撤去の決着の直接の継続で、部分木の片付けが終わっている事を読む（決着が早ければ、ここで赤になる）。</summary>
         public static async UniTask<SceneEnd> Clean(SceneRemoval removal, params string[] identities)
         {
             SceneEnd end = await removal;
-            AssertClean("G2: Remove の決着の時点", identities);
+            Settled("Remove の決着の時点", Left(identities));
             return end;
         }
 
@@ -202,21 +215,21 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
         public static async UniTask<SceneEnd> CleanOf(SceneRemoval removal, params ISceneInstance[] instances)
         {
             SceneEnd end = await removal;
-            Assert.That(SceneLedger.Left(instances), Is.Empty, "G2: Remove の決着の時点: 片付いていない個体");
+            Settled("Remove の決着の時点", SceneLedger.Left(instances));
             return end;
         }
 
         public static async UniTask CleanOf(UniTask unload, params ISceneInstance[] instances)
         {
             await unload;
-            Assert.That(SceneLedger.Left(instances), Is.Empty, "G2: UnloadScene の戻りの時点: 片付いていない個体");
+            Settled("UnloadScene の戻りの時点", SceneLedger.Left(instances));
         }
 
         /// <summary>個体の終わりの公開の直接の継続で、片付けが終わっている事を読む。</summary>
         public static async UniTask<SceneEnd> Clean(UniTask<SceneEnd> whenEnded, params string[] identities)
         {
             SceneEnd end = await whenEnded;
-            AssertClean("G2: 個体の終わりの時点", identities);
+            Settled("個体の終わりの時点", Left(identities));
             return end;
         }
 
@@ -224,7 +237,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
         public static async UniTask Clean(UniTask unload, params string[] identities)
         {
             await unload;
-            AssertClean("G2: UnloadScene の戻りの時点", identities);
+            Settled("UnloadScene の戻りの時点", Left(identities));
         }
     }
 }

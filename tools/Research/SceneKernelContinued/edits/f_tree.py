@@ -103,7 +103,7 @@ f.m('ParentRemove_WaitsChild_LineageOnlyAdmission', lambda b: b
 f = File('OneStarMaker/Tests/Scene/SceneUpdateActivationGateTests.cs')
 f.m('Removal_ViewOutInProgress_KeepsGateClosed', lambda b: b
     .s('the lifecycle state is still Stable during ViewOut', 'false')
-    .r('Within(removal)', 'Within(Continued.Clean(removal, "A"))')
+    .r('var removal = Scenes.Remove(a);', 'var removal = Continued.Clean(Scenes.Remove(a), "A").Preserve();')
     .a('AC3: A is removed', 'Continued.Seen("G2", "A の決着の時点で片付いている");'))
 # 代わりの検査: 候補は、ロードしていない A の unload を呼ばない。両側の取消の掃除が通る ReleaseScene で失敗させる。
 f.m('ReleaseFailed_OnCancelCleanup_DoesNotBlockOtherScenesActivation', lambda b: b
@@ -127,6 +127,8 @@ f = File('OneStarMaker/Tests/Scene/SceneRemovedLoadFailureTests.cs')
 f.raw('''
         private readonly List<ISceneInstance> _childrenOfP = new();
         private string _atParentRelease = "";
+        private string _leftAtLegacyReturn = "";
+        private UniTask<SceneEnd>? _cleanRemoval;
 
         /// <summary>P の解放に入った時に、まだ終わっていないか片付いていない N・M（無ければ "|"）。</summary>
         private string ReadChildrenOfP()
@@ -187,11 +189,16 @@ f.m('BuildHeldTree', lambda b: b
     .a('Mark("release:" + id);', 'if (id == "P")', '{', '    _atParentRelease = ReadChildrenOfP();', '}', ''))
 f.m('RunAsync', lambda b: b
     .r('= BuildHeldTree(', '= BuildHeldTree_Continued(')
-    .a('var run = new Run(', '_childrenOfP.Add(run.N);', '_childrenOfP.Add(run.M);'))
+    .a('var run = new Run(', '_childrenOfP.Add(run.N);', '_childrenOfP.Add(run.M);', '_leftAtLegacyReturn = "旧い Unload は正常に戻っていない";', '_cleanRemoval = null;')
+    .a('await Director.UnloadScene("P");', '_leftAtLegacyReturn = Continued.LeftOf(p, run.N, run.M);')
+    .r('''                    run.Removal = Scenes.Remove(p);
+                    break;''', '''                    run.Removal = Scenes.Remove(p);
+                    _cleanRemoval = Continued.CleanOf(run.Removal, p, run.N, run.M).Preserve();
+                    break;'''))
 
 def removed(b):
     return (b.r('await RunAsync(', 'await RunAsync_Continued(')
-            .r('            AssertOnce(run);\n            AssertOrder(run, withRoot: false);\n', '            AssertContinued(run, point);\n')
+            .r('            AssertOnce(run);\n            AssertOrder(run, withRoot: false);\n', '            await _cleanRemoval!.Value;\n            AssertContinued(run, point);\n')
             .end('Continued.AssertNoOverlap();', 'Continued.Seen("G1 G6", "要求と Remove が決着し、次の世代が Ready に達する");'))
 
 f.m('Remove_DuringLoad_ThenOwnOnStabledThrows_Converges', lambda b: removed(b)
@@ -215,6 +222,7 @@ f.m('LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges', lambda b: b
     .r('await RunAsync(', 'await RunAsync_Continued(')
     .a('AssertOnce(run);', 'Continued.Premise("P の OnStabled が投げた", _thrown != null);',
        'Assert.That(Continued.LeftOf(run.P, run.N, run.M), Is.Empty, Snapshot(run.Scenario + " hook の対と実体"));',
+       'Assert.That(_leftAtLegacyReturn, Is.Empty, Snapshot(run.Scenario + " G2: 旧い Unload の戻りの時点で片付いていない個体"));',
        'Assert.That(run.Request.Status, Is.Not.EqualTo(SceneRequestStatus.Pending), Snapshot(run.Scenario + " 要求の決着"));',
        'Continued.Seen("G1 G2 G4", "要求と旧い Unload が決着し、P・N・M が片付いている");')
     .end('await AssertNextGenerationReadyAsync(run);', 'Continued.AssertNoOverlap();', 'Continued.Seen("G6", "次の世代が Ready に達する");'))
