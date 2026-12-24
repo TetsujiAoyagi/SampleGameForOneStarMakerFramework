@@ -3,23 +3,24 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `A`（A3 revision 3 凍結済み。次は Phase B、実装未着手）
 - branch: `claude/scene-observation-shared-points`
 - implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（`develop`、PR #305 のマージ）
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`（revision 3、外部計画レビュー反映）
+- A3 凍結記録: 2026-12-24、owner（root）が revision 3（`f7065ba7bed7fff82844b16f72c8cd2d2b29f1df`）の凍結を承認。会話で「コメントを確認し対応後に凍結」と指示を受け、外部レビュー 2 件を反映し差分を照合した。
 - risk: `normal`（公開面に足すのは、観測の名前の enum の値 1 つと、payload の組立の method 1 つ。wire の欄・golden・asmdef・公開 API の署名は変えない。今の Director が出す行は変えない）
 - owner: root（依頼者）
 - created: 2026-12-24
 - expires: 2027-01-31 または本スライスの完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[12 章](../../unity/Assets/Docs/Architecture/12-telemetry.md)（Verbose の名前の一覧）、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の「次の作業」の 6
-- Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
+- Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file・期待値・照合 script は無い。計画の固定入力は implementation base とこの凍結 commit）。
+- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner の凍結と着手時期の判断。
-  - 次の作業: owner が revision 3 の凍結を判断する。実装の着手は §2 の中間判定を踏まえて判断する。
+  - 次の Phase・役割: Phase B の実装担当。
+  - 次の作業: owner から実装の着手指示を受けた別セッションで §0〜§5 を読み、§3 の範囲で §4 の順に実装する。着手時期の推奨は §2。B の出口は既存の Draft PR への push と動作確認担当への引継ぎ。
   - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
-  - 必要な権限: Phase B は Unity の EditMode の run まで（Editor の在る PC）。判定 C の実経路は Windows の PC と installed Built の revision。
-  - 停止規則: 未凍結のまま Phase B へ進まない。§4 の「A に返す条件」に当たれば止める。実験の branch（`claude/scene-kernel-unverified-tests-probe`）へは commit しない。
+  - 必要な権限: Phase B の file 編集、機械検査、Editor コンパイル確認、§5 の起点 filter に限る T1、既存 Draft PR の更新。Build、AC7 の実経路、判定 C の限定 run と誤実装 patch、全回帰は後続担当が行う。
+  - 停止規則: 引き継ぐ commit・凍結記録・PR 状態ブロックが一致しない場合や §4 の「A に返す条件」に当たる場合は止める。実験の branch（`claude/scene-kernel-unverified-tests-probe`）へは commit しない。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
