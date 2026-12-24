@@ -4,7 +4,7 @@
 > 通常経路から切断した（2026-09-20）。メニューと CLI は置換案内のみ。
 > 通常のEditor Playには、Content Directory buildの後にtransport publishを行い、DIST Deliveryでinstallする。
 > Editor Play向けpublish入口は未整備である。BS4 PlayerはPlayer build内でpublishする別経路を使う。
-> **追記（2026-11-07）:** 上の「未整備」は本文を書いた時点の状態である。当時は `Tools/OSM/Content/Verify Play/<宣言名>` と `Tools/OSM/Play As/<宣言名>` の menu だった。現在（S5-b 以降）は `Tools/OSM/Play Entry` の窓で Run Purpose を選び、Verify が build → publish → install → Play を一続きで行い、経路 Source の Play が source から Play に入る。現況は [18. AssetDescription §4](18-asset-description.md#4-buildsystem-との接続) を正とし、本文の「未整備」の記述の書き換えは後続とする。
+> **追記（2026-11-07）:** 上の「未整備」は本文を書いた時点の状態である。当時は `Tools/OSM/Content/Verify Play/<宣言名>` と `Tools/OSM/Play As/<宣言名>` の menu だった。現在（S5-b 以降）は `OneStarMaker/Play Entry` の窓で Run Purpose を選び、Verify が build → publish → install → Play を一続きで行い、経路 Source の Play が source から Play に入る。現況は [18. AssetDescription §4](18-asset-description.md#4-buildsystem-との接続) を正とし、本文の「未整備」の記述の書き換えは後続とする。
 > 前提資料: [18. AssetDescription](18-asset-description.md)
 
 Content Directory build と、SampleGame の本番 SceneResource graph からの季節・表現選択は Editor 側の入口である。
@@ -117,7 +117,7 @@ directory の representation は `content:representation` だけを使う。
 （`transport.json` + `content/`）へ公開したものを DIST Delivery で install する。**Content Directory build の
 出力だけでは Delivery の install source にならず、公開工程が必要**である。
 
-ただし、現在の `Tools/OSM/Content/Build ...` メニューは Content Directory を生成するだけで、通常 Editor Play
+ただし、現在の `OneStarMaker/Content/Build ...` メニューは Content Directory を生成するだけで、通常 Editor Play
 向けに transport publish までは行わない。また `ContentTransportPublisher.Publish()` を呼び出す通常の単独メニューも
 まだない。したがって、Editor の通常 Play 手順は build から publish までの公開入口が未整備であり、この文書だけでは
 build 完了後に Delivery へ渡す手順を再現できない。BS4 Player coordinator は Player build 内で Content Directory を
@@ -132,7 +132,7 @@ publish 済み source を用意した後は、Delivery で install し、**Use F
 ### DIST Content Delivery を使う場合
 
 1. `transport.json` と `content/` を含む publish 済み source を用意する。前段の通常 Editor Play 向け publish 入口は未整備である。
-2. **Tools/OSM/Content/Delivery** で Local/LAN directory、HTTP base URL、Installed offline のいずれかを明示選択する。
+2. **OneStarMaker/Content/Delivery** で Local/LAN directory、HTTP base URL、Installed offline のいずれかを明示選択する。
 3. manifest digest、contentSet、revision、cache root、disk budget を入力して **Prepare** を実行する。target は `StandaloneWindows64-Player` 固定であり、入力項目ではない。Local/LAN と HTTP は同じ manifest/file 検証と install を通る。Offline は既知 digest の installed revision を完全再検証する。
 4. Prepare の結果で requested revision と installed revision の一致を確認する。revision 名の大小を新旧判定に使わず、remote の latest を取得したとは表示しない。
 5. **Use For Next Play** は検証済み install の identity、representation、installed root、manifest digest を次回以降の起動へ適用する。Play 中の適用は拒否する。**Reset** は bridge 自身が設定した値だけを元へ戻す。
