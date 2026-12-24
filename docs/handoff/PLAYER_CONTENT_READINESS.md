@@ -3,9 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（PR #343 の外部計画レビュー第 2 巡を反映した A3 統合案 revision 3。**未凍結**）
+- status: `A`（PR #343 の外部計画レビューが完了し、A3 統合済み。revision 3、**未凍結**）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
-- implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（レビュー入力の固定 base。revision 3 では `develop` の `b5633d9a` までの差分を照合した。凍結時に最新の `develop` を取り込み、§1・§3 の前提を再照合して implementation base を更新する）
+- task ID: `s4-5b-player-content-readiness`
+- implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（レビュー入力の固定 base。A3 統合では `develop` の `3f587295` までの差分を照合した。凍結時に最新の `develop` を取り込み、§1・§3 の前提を再照合して implementation base を更新する）
 - implementation head commit: `未固定`
 - A3 凍結記録: `未凍結`（revision 3 の採否は §5.1）
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
@@ -17,7 +18,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 外部計画レビューの指摘を revision 3 に統合した。実機照合の合成例と試行は §5・§5.1。次は owner が revision 3 の凍結を判断する。凍結後に Phase B が §1〜§5 を受け取る。Phase B はファイルの編集と機械検査、判定 C と全回帰ゲートは Unity と Player の build・起動および desktop 操作ができる Windows の環境を使う。停止規則は §4。引き渡さないものは無い
+- 引継ぎ票: 外部計画レビューの指摘 5 件を revision 3 に統合し、修正差分の再確認を終えた。実機照合の合成例と試行は §5・§5.1。次は owner が revision 3 の凍結を判断する。凍結後に Phase B が §1〜§5 を受け取る。Phase B はファイルの編集と機械検査、判定 C と全回帰ゲートは Unity と Player の build・起動および desktop 操作ができる Windows の環境を使う。停止規則は §4。引き渡さないものは無い
 
 現在の承認は、この計画の文書と Draft PR まで（owner の言葉の要旨。2026-12-12: phase に入る前の計画だけなら draft PR を出してよい。2026-12-24: S4-5 の次の提案を draft PR にする）。本書の公開は Phase B、Unity の実行、マージを承認しない。
 今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -199,11 +200,11 @@ docs（13 章、04 章、実測の事実、親 program）は Phase D の harvest
 
 | ID | 言明 | 落ちる条件と test |
 |---|---|---|
-| M1 | 単位でない session で待つ口が供給を探して例外を投げる | AC1 |
-| M2 | `EnsureAllAsync` が最初の 1 単位だけを揃えて `Ready` を返す | AC2 |
-| M3 | 取消で供給の `Stop` を呼ぶ | AC4 |
-| M4 | 分類を全て `Other` にする | AC3 |
-| M5 | 最初の失敗の後も残りの単位を試し、最初の失敗を返す | AC3（`u2` が登録され、取得元の記録に `u2` が在る） |
+| M1 | 単位でない session で待つ口が供給を探して例外を投げる | AC1 `NoUnitSession_IsReadyWithoutSupply` |
+| M2 | `EnsureAllAsync` が最初の 1 単位だけを揃えて `Ready` を返す | AC2 `EnsureAll_RegistersEveryUnitInIndexOrder_AndLaterRequestsStayLocal` |
+| M3 | 取消で供給の `Stop` を呼ぶ | AC4 `Cancel_StopsOnlyTheWait_AndTheNextCallContinues` |
+| M4 | 分類を全て `Other` にする | AC3 `EnsureAll_ReturnsFailureKind_AndStopsAtTheFirstFailure` の 3 例 |
+| M5 | 最初の失敗の後も残りの単位を試し、最初の失敗を返す | AC3 `EnsureAll_ReturnsFailureKind_AndStopsAtTheFirstFailure`（`u2` が登録され、取得元の記録に `u2` が在る） |
 | M6 | 供給の停止の取消を `Canceled` で返す | AC7 `StopWhileWaiting_ReturnsStopped_UnlessCallerCanceledFirst` の供給停止が先着する例 |
 | M7 | 全単位が登録済みなら供給の停止を確認せず `Ready` にする | AC7 `StoppedSupply_IsFailedStopped_NotCanceled` の全登録済みの例 |
 | M8 | Title で待機完了後、結果の副作用を出す前の `Self.IsAvailable` の確認を外す | AC16 `ClosingBeforePreUnload_IgnoresLateFailure`。token は有効のままなので、退場中に blocked の log または失敗の字幕が出て赤になる |
@@ -338,3 +339,16 @@ revision 3 は判定 C の offline script が読む AC10〜AC14 とその合成�
 AC16・M8 の検証経路と AC3 の容量 fixture は、Codex（OpenAI）の未関与 session が base `65c834b3` と固定 HANDOFF（SHA-256 `2350da5a7f00b243e1e2859e78abecca68ef0b5b3f14b7ac25cac8f47d322325`）から再確認した。同じ系列の別 session で、外部所見と採否を渡していない。Title の通常退場と直接 Dispose、fake での M8 の検出、既存 asmdef と容量の fixture に、他の阻害は見つからなかった。索引の順は `ContentRevisionIndex` と `ContentUnitPrefetchTests` に合わせて AC3 を `common → boot → group → u2 → u1` に訂正した。group の失敗で u2 を要求しない条件と M5 の期待は同じ。
 
 再確認後の調整は、既存 API が観測できる取消 source の解放、実際の容量 fixture の組み方、索引順の訂正に限る。目的と利用者の原文および実機の入出力は変えていないため、目的レビューと実機照合の追加試行は行わない。
+
+#### revision 3 の修正差分の再確認と統合完了
+
+[外部計画レビューの再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6494907257) は `e0ab7ba9..9e925250` を読み、前巡の 5 件すべての解消と、新たな阻害事項がないことを確認した。外部計画レビューは完了。再確認で挙がった 2 件の扱いを以下に記録する。
+
+| 所見 | 採否 | 根拠と扱い |
+|---|---|---|
+| AC16 の fixture が `SceneBase` の非公開 field 名に依存する | 採用 | fixture で `_self` と `_transitions` を検索した直後に、欠けた field の名前を示して失敗させる。Scene System の改修で名前が変わった時に、Title の振る舞いの失敗と区別できる |
+| 既定のタイマーを実時間で動かした証拠は得られない | 記録を採用 | AC16 は 120 秒と待機用の source が期限設定に渡り、擬似的な期限発火で同じ source を取り消した時の結果を確認する。既定の `CancelAfter` への接続は実装レビューで確認する。実時間の 120 秒経過は検証対象外とする |
+
+M1〜M5 は §5 の判定必須テストから対象メソッドを patch 表に明記した。fixture の診断と検証範囲の明記を含め、目的・利用者・受け入れ条件・実機照合の入力は同じなので、A2 の再レビューと照合の追加試行は不要。
+
+統合担当は `develop` の `b5633d9a..3f587295` を確認した。偽 null のコンパイル警告と VFX の修正、および Scene Kernel の測定結果を記録する文書が入った。供給、起動、Title、Scene の寿命、既存 Player case と driver に変更はないため、レビュー済みの計画を凍結候補とする。凍結時に最新の `develop` で再照合する。
