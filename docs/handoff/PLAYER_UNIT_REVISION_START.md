@@ -3,23 +3,23 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（A1 初稿、A2 3 件、外部計画レビュー 3 巡、A3 統合案 revision 5、§5.5 に採否と照合試行の結果。**未凍結。実装キューではない**）
+- status: `A`（A3 revision 5 凍結済み。次は Phase B、実装未着手）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
-- implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（2026-12-24 の `develop`。凍結時に進んでいれば影響を再確認する）
+- implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（凍結時の `develop` と一致）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 2026-12-24、owner（root）が revision 5（`b36ca36c57e00a140d7480d4ac8ac88994cf5f50`）を承認。会話で「コメント確認して対応あればしてから凍結」と指示を受け、[再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#issuecomment-8017361909) で前回 3 件の解消と新規指摘なしを確認した。設計・受け入れ条件・検証方法は同版のまま凍結した。
 - risk: `high`（Player の起動の契約のうち、baked の protected な値の扱いを 1 つ変える。Player の process の中で、単位の取得・検証・cache の lock・worker thread が初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
 - created: 2026-12-17
-- expires: 2027-02-28（親 program と同じ）または置換 revision。期限までに凍結されなければ、§1 の現況、§2 の問い、付録 A を [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-5 の行の入力へ移してから本書を削除する
+- expires: 2027-02-28（親 program と同じ）または置換 revision。Phase D の保存・引渡し確認後に harvest する。
 - harvest to: [Assets README](../../unity/Assets/README.md)（要求時解決を配線する起動の範囲）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6・§4.7（Player の単位の起動、配線の条件、protected な値の照合）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（Player でも loader の経路だけが取得する事）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Windows の Player で単位を起動・取得した実測の節）、親 program §8 の S4-5 の行・「移送した入力」の S4-5 の項・§9.1 の表の行（付録 A の分け方もここへ移す）
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は A3 の owner 判断。別 revision の起動範囲は §2 のとおり裁定済み。§5.5 の変更と試行の範囲を踏まえて revision 5 の凍結を判断する。凍結を記録した後にだけ Phase B へ渡す。B は §1〜§5（§5.4・§5.5 の照合規則を含む）を読み、file の編集と機械検査を行う。判定 C の実行担当には Unity と Player の build・起動と desktop 操作ができる Windows 環境が要る。停止規則は §4。C′ へ所見は渡さない。
+- 引継ぎ票: 次は Phase B の実装担当。§0〜§5（§5.4・§5.5 の照合規則を含む）を読み、§3 の範囲で §4 の順に実装し、機械検査と Editor のコンパイル確認を行う。権限は file 編集、Git、既存 Draft PR の更新、必要な Editor 操作。§4 の差し戻し条件に従う。Unity テスト、Player の build・起動、実機操作、判定用の照合 script は Phase C に残す。C' へ所見を渡さない。
 
-現在の承認は、この計画の文書と Draft PR まで（owner の言葉の要旨。2026-12-12: phase に入る前の計画だけなら draft PR を出してよい。2026-12-17: S4-5 のうち Windows Player で確認できる事を抜き出して進めたい、終わったら draft PR を作る）。本書の公開は Phase B、Unity の実行、マージを承認しない。
+本書は Phase B の固定入力である。Phase B の開始は実装の指示を受けた別 session で行う。凍結時点では Unity の実行もマージも行っていない。
 今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
 この計画は Unity も Player も実行せずに書いた。行番号と呼び出し元は base commit の source を読んで確かめた。
 
@@ -106,7 +106,7 @@
   - 実機の case の待ちは全て有限の期限を持つ（検証の基盤の期限で、製品の timeout の設計ではない）。期限切れは record に残し、合格にしない。
   - 単位の case は、写した Player をもう 1 つ写して `content` の directory を空にした物で起動する（content が単位から来た事を、log に頼らずに示す）。
   - 互換の case や fallback、使わない引数、Player 用の新しい config の key、Player の起動の製品の口を足さない。
-- 未決事項: なし（計画全体の凍結は未承認）。
+- 未決事項: なし。
 - **owner 裁定（2026-12-24、revision 4 への回答）** 遊べる Windows Player が build 時の baked の revision と別の revision を使うことを、開発・検証で明示的に起動する場合に限って認める。
     - 認める範囲: 起動の key を明示して渡した時だけ。条件は I2 (a) と (b) のとおりで、baked の contentSet・target・representation と一致し、索引の digest が必須、smoke には認めない。この slice は製品の入口を足さないので、利用者の Player が別の checkout・別の build の revision へ更新される経路は開かない。それを開けるかは、Player が code と content の互換を確かめる契約（S4-5 の後続）で決める。この slice は互換の仕組みを作らない。
     - 理由: (1) 配信を受ける Player は、build より新しい revision を遊ぶのが目的で、これを認めないと S4-5 の先が無い。(2) 認めない形（単位の revision を Player の build と同じ identity で出す）は、Player の build を単位の publish に結び付けるので `SampleGamePlayerBuildCoordinator` を変える事になり、I5 の範囲を超える。
@@ -195,8 +195,8 @@ docs（`unity/Assets/README.md`、04 章、13 章、実測の事実、親 progra
   - AC8（記載順）: 正しい拒否（合格）、登録の行が在る（不合格）、終了コード 1 で未登録だが別の BeforeSceneLoad 例外で単位用の拒否文が無い（不合格）、正しい拒否の記録に AfterSceneLoad の stage 失敗行も混じる（不合格）、拒否文はあるがスキップ行が無い（不合格）、正しい拒否の記録でも起動入力の digest が索引と違う（不合格）。
 - 機械検査: AC11 の name-status と宣言の行の照合、repo の offline の検査（`offline-checks`）。
 - A0/A1 主担当・モデル・ベンダー: Claude（Anthropic）。モデルの版は記録しない。
-- 独立レビュー・証拠の監査の担当・モデル・ベンダー: A2 は §5.1 のとおり。C' の担当は凍結の時に割り当て、A2 に関与していない担当にする。
-- 独立性の推奨（別系列）を満たせない場合の記録: A2 の 3 件は主担当と同じ系列（Claude）の別 session で、共通の盲点がありうる。owner の外部レビュー（別系列）を凍結の前に通す事を勧める。
+- 独立レビュー・証拠の監査の担当・モデル・ベンダー: A2 は §5.1・§5.4 のとおり。C' は A2・照合試行・実装・判定に関与していない別 session の独立担当に割り当てる。独立レビューと証拠監査の各回で所見を隔離し、実際のモデルと独立性は §8 に記録する。
+- 独立性の記録: 初回 A2 の 3 件は主担当と同じ系列（Claude）の別 session で、共通の盲点がありうる。別系列の外部計画レビュー（§5.2・§5.3）と §5.5 の指摘対応後の再レビューを完了した。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
