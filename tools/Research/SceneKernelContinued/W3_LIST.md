@@ -1,6 +1,6 @@
 # 書き換えた test の一覧と、誤り 4 つの表（W3）
 
-書き換えた test の凍結 head `d4e9e1a5` の run から `report.py` と同じ読み方で出した。対照の run は 86 件が全部通過。候補の期待値は、候補の本番（W4）の前に、この head で固定した。
+書き換えた test の凍結 head `61e82579` の run から `report.py` と同じ読み方で出した。対照の run は 86 件が全部通過。候補の期待値は、2 本を除き、候補の本番（W4）の前に `d4e9e1a5` で固定した。候補の 1 回目の結果の後に直したのは `SceneTelemetryOffTests.OffSkips…`（待つ合図）と `SeasonMajorEventPlayTests.SessionUnload…`（Δ5 の期待値 2 つ）だけである。
 
 ## 誤り 4 つを 1 つずつ入れた時の、件ごとの結果
 
@@ -84,7 +84,7 @@
 | `SceneRemovedLoadFailureTests.Remove_DuringLoad_ThenOwnOnStabledThrows_Converges_Continued("PStabled")` | 緑 | 赤 | 赤 | 赤 | B |
 | `SceneStreamingBackendTests.RequestAdd_AfterParentClosing_IsRejectedAndObserved_Continued` | — | — | — | — |  |
 | `SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan_Continued` | 赤 | — | — | — |  |
-| `SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes_Continued` | 赤 | — | — | — |  |
+| `SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes_Continued` | 緑 | — | — | — | B |
 | `SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal_Continued` | 緑 | — | — | — | A |
 | `SceneTransitionsTests.TransitionChain_ResultShape_ExitsAfterReady_Continued` | 緑 | — | — | — | B |
 | `SceneTreeClosureTests.LateActiveChild_StabledAwaitsParentRemoval_Converges_Continued` | 赤 | — | — | — |  |
@@ -320,4 +320,6 @@
 |  | AC5 held: director keeps the in-flight Add | True | False |
 | `MajorEventDriverTests.CompletionDuringLoading_EndsAndUnloadsOnce_Continued` | Event が Ready に達した | True | False |
 | `MajorEventDriverTests.TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds_Continued` | Event が Ready に達した | True | False |
-| `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected_Continued` | Session の unload が Event の終端の前に戻った | 1 | 0 |
+| `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected_Continued` | Session の unload の開始の直後に Season の unload が始まった（drain の前） | True | False |
+|  | Session の unload が Event の終端の前に戻った | 1 | 0 |
+|  | Event のロード中に Season の unload が始まった（drain の前） | False | True |
