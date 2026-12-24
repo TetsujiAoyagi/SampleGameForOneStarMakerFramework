@@ -3,11 +3,11 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: A（A3 統合案、revision 3。レビュー指摘と配置の実機確認を反映。owner の凍結判断待ち）
+- status: A3 凍結済み（revision 3。Phase B 着手可）
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。code の事実は全てこの base で読んだ）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）が 2026-12-24 にチャットで、最新コメントを確認してからの凍結を指示。対象は revision 3。`110a886e` を読んだ外部レビュー 3 巡目は凍結を妨げる指摘 0 件。§5.1 に記録した軽微な 4 件を反映してこの版を凍結した。
 - risk: normal（上位計画 §5 の S5-c の行。公開 API・asmdef・`SceneState`・寿命の所有者を変えない。Framework の code は、利用者向けの案内の文字列 6 か所（menu の path）だけを変える。§3.6）
 - owner: root
 - created: 2026-12-17
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査は省く予定。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（owner の凍結判断）
-  - 次の作業: §5.1 の採否と修正差分を確認し、owner の承認を得たら凍結記録と Phase B への票を commit する
-  - 必要な権限: なし（文書だけ）
+  - 次の Phase・役割: Phase B（実装担当、別 session）
+  - 次の作業: §0〜§5 の凍結範囲を実装し、既存の Play 入口の経路を保つ。§6 に実装と確認の結果を記録し、実装 head と次の担当（動作確認）を固定して PR #307 へ push する。
+  - 必要な権限: 専用 checkout への書込み、PR #307 の既存ブランチへの push、対象を限定したローカル Unity Editor の操作とコンパイル確認。
   - 停止規則: §2 の停止規則。B の開始の前に、最新の `develop` と開いている PR の変更 file を見直し、`SampleGame/DependOnAll/Editor/Build/` と `SampleGame/Tests/Editor/Build/` の同じ file を触る作業中のスライスがあれば、その Phase D まで B を始めない。A1 の時点（2026-12-17）では、開いている PR（#264・265・276・281・282・296・305・306）に製品の file の重なりは無い。#305（S4-5a、遊べる Windows Player の単位の起動）は計画だけだが、実装が `PlayerOverlayLaunch.cs`・`PlayablePlayerLocator.cs` に触れうるので、B の前に必ず見直す
   - 引き渡さないもの: なし
 
@@ -146,7 +146,7 @@
   - 所有者・寿命: Editor の Play の 1 回。game の Scene の保存・`UpdateSystemRuntime` に関わらない（`OnGUI` だけを使い、`Update` 系の method を持たない）。
   - 配置の成立は §5 の A3 の比較プローブを参照。実装後は実際の部品で行、描画、起動の観測を R3 で確かめる。
   - 単体 test は作る・作らないの判定と、片付けの検索、行の作り直しの時点を純関数と偽の event に分けて確かめる。
-- **`PlayStateGameViewGui.cs`（新規、`unity/Assets/SampleGame/DependOnAll/`）。** `#if UNITY_EDITOR` で囲んだ internal の `MonoBehaviour`。`OnGUI` から受け取った callback を呼ぶ。設定・record・`UnityEditor` への依存は持たない。Editor 側からは既存の friend と asmdef の参照を使う。
+- **`PlayStateGameViewGui.cs`（新規、`unity/Assets/SampleGame/DependOnAll/`）。** `#if UNITY_EDITOR` で囲んだ internal の `MonoBehaviour`。`OnGUI` から受け取った callback を呼ぶ。設定・record・`UnityEditor` への依存は持たない。Editor 側からは既存の friend と asmdef の参照を使う。`SampleGame.Tests.Editor` には `PlayStateGameView` の Editor 側の検証口で部品数・`GameObject`・描画 callback を渡す。検証口の署名やテストから `PlayStateGameViewGui` を直接参照しない。
 - **`ContentDeliveryWindow.cs`（235→約 215）と新規 `ContentDeliverySettings.cs`（0→約 140）。** 設定の読み書きを窓から分ける。保存の file は今の `UserSettings/OSMContentDelivery.json` のまま。
   - 空の明示と未設定を区別するのは、host の既定で埋める 2 欄（`contentSet`・`representation`）だけ（A3、A2-4。`cacheRoot` の空は「既定の場所」の意味で（`VerifyPlayLauncher.cs:245-248`）、`sourceRoot`・`httpBase`・`digest`・`revision`・`prepared*` の空も普通の値なので、今の読みを変えない）。直列化: JsonUtility のまま、2 欄の明示を表す `contentSetExplicit`・`representationExplicit`（bool）を足す。保存の時、利用者が窓で入れた値（空を含む）なら明示を真にし、host の既定から埋めた値なら偽にする。読みは、明示が真ならその値（空を含む）、偽なら host の既定で埋める。印の欄が無い旧 JSON は、空文字なら未設定と読んで host の既定で埋め、空でない値なら明示と読んで保持する（今の `FromJsonOverwrite` が保存された空でない値を優先する読み（`ContentDeliveryWindow.cs:39-40`）を変えない。A3 の再確認 R-2。空文字を未設定と読むのは今の窓の説明「保存した値の無い欄だけを既定で埋める」（`:30,222`）の意図どおり）。明示の空は読み口で `Invalid`（code `ExplicitEmptySetting`、次の操作: 値を入れ直す）。
   - host が Ready でない時は、窓の新しい操作（Prepare・Use For Next Play・受け取り・Verify）を `PlayRefusal` の code と次の操作で拒み、設定の file に書かず、ledger を作らない（P3・P5）。窓を開いた後に host が Ready になったら、次の操作の前に、明示の印が偽の 2 欄（host の既定で埋めた欄）だけを host の既定で読み直す（今は `OnEnable` だけで読む）。利用者が窓で入れた未保存の値は消さない（A3 の再確認 N-2）。Cancel は今のまま状態に依らず届く（上位計画 I3）。
@@ -176,6 +176,8 @@
 | `ArrivalDigestConflict` | `AcquireArrivalDigestConflict` | 同じ revision の異なる成果物を照合し、正しい revision を選ぶ |
 | `ArrivalFailure` | `AcquireArrivalFailed` | cache の空き容量・アクセスと入出力のエラーを確認する |
 | `FillUnits` の `IndexUnavailable`・`IndexInvalid` | `AcquireUnitIndexUnavailable`・`AcquireUnitIndexInvalid` | 前者は取得元の公開と接続、後者は索引の digest と対象を確認する |
+| `FillUnits` に届く索引探索の `ContentUnitIndexSearchState.NotFound` | `AcquireUnitIndexUnavailable` | 取得元の公開と接続を確認する |
+| `FillUnits` に届く索引探索の `ContentUnitIndexSearchState.IdentityMismatch` | `AcquireUnitIndexInvalid` | 索引の digest と対象を確認する |
 | `UnitFailed`・`Incomplete` | `AcquireUnitFailed`・`AcquireUnitsIncomplete` | 前者は失敗した単位とその原因を確認し、後者は cache の空きや他の操作を確認して同じ索引で組を取り直す |
 | `FailedOutcome` に渡る worker の失敗 | `AcquireWorkerFailed` | 取得のエラーを確認して原因を直し、取得をやり直す |
 
@@ -199,7 +201,7 @@ Play 押下の `WithAcquisitionResult` は再判定そのものの code・次の
 今は `NoVerifiedCandidate` の Blocked の record がある限り、窓は Build のボタンを出し続け、押すたびに Verify の予約を試みる。変える点は次で、D3（互換な候補が無い時だけ Build を明示の回復として 1 回出す）の実現である。
 
 1. **出す条件。** Play の押下の record が `Blocked` で、経路が Source 以外で、候補なしの判定が `VerifyPlayBuild` の回復を返した時に Build を出す。取得の開始が拒まれた `AcquisitionRefused` と取得後も候補が無い場合を含む。`NoVerifiedCandidate` の rule だけでは出さず、`Acquiring`、回復を持たない Blocked、窓から独立して始めた取得・Verify・Player の拒否では出さない。
-2. **1 回だけ。** `Reserve` は表示時の押下 ID と宣言を予約へ渡す。旧 JSON の回復は、表示時の ID が無い保存値の写しと、予約時の読み直しが完全に一致する時だけ、その record に押下 ID を割り当てる。表示した旧 record と異なる値や、別の ID が既にある時は拒む。`Schedule` の後の `RunAsync` が登録・busy・宣言を再確認し、表示していた押下 ID と現在の ID が一致し、回復条件が続く時に `recoveryTaken` を書いて、直後に `ports.Verify` を呼ぶ。予約時や遅延後の拒否、別の押下への置換では消費せず、予約を解く。通常の Verify ボタンは回復の消費を行わない。
+2. **1 回だけ。** `Reserve` は表示時の押下 ID と宣言を予約へ渡す。旧 JSON の回復は、表示時の ID が無い保存値の写しと、予約時の読み直しが完全に一致する時だけ、その record に押下 ID を割り当てる。表示した旧 record と異なる値や、別の ID が既にある時は拒む。`Schedule` の後の `RunAsync` が登録・busy・宣言を再確認し、表示していた押下 ID と現在の ID が一致し、回復条件が続く時に `recoveryTaken` を書いて、直後に `ports.Verify` を呼ぶ。予約時や遅延後の拒否、別の押下への置換では消費せず、予約を解く。Verify が `Produce` に入る前の `Start` で結果を返した場合（検査での拒否・取消・失敗）は、押下 ID がまだ一致する時だけ `recoveryTaken` を戻す。`Produce` 以降に進んだ結果、開始の有無を確認できない例外、別の押下の record では戻さない。通常の Verify ボタンは回復の消費を行わない。
 3. Source への切り替え（`SwitchToSource`）は、Build と並べて選択肢として出し続ける（M-04: 条件を満たす利用者の選択肢で、救済の保証ではない）。次の操作の文に「Source の経路は保存した Scene の今の内容で遊ぶ」事を含める。自動で切り替えない（今のまま）。
 
 record の JSON（`SessionState` の `OSM.PlayEntry.Record.v1`）に追記する欄（旧 JSON は欄が無く、読み口は `Unset`、`recoveryTaken` は偽と読む）: `pressedUtcTicks`（押下の時刻）、`pressId`（押下ごとの ID。入場 ID と独立。同じ押下の `Acquiring` から `Blocked`／`Planned`、reload 後の決着まで引き継ぐ）、`selectionOrigin`、`refusalCode`・`nextAction`・`refusalTier`、`recoveryTaken`、`wired`（§3.5）、`retentionStatus`（保持の根の宣言の結果。`PlayEntryInterceptor.cs:409-415` が宣言の結果を受け取った所で record に渡す。A3、A2-8）。`PlayEntryRecord.cs`（679、+60 の見込み。下記の入場 ID の処理を含めて B で更新）。
@@ -208,7 +210,7 @@ record の JSON（`SessionState` の `OSM.PlayEntry.Record.v1`）に追記する
 
 ### 3.5 record の観測と書式（S5-a・S0-d から移送）
 
-- **実際に繋いだ版。** `PlayEntryRecord.ObserveLog` が今は印としてだけ使う `ContentResolution` の行（Runtime の `AbstractApplicationInitializer.FormatWired`、`AbstractApplicationInitializer.cs:979-988`。`wired=true provider=… contentSet=… revision=… target=… manifestSha256=…` と、上書きがある時の末尾の `overlayProvider=…`）から、`provider`・`contentSet`・`revision`・`manifestSha256`・`overlayProvider` を record の `wired` に読む。`wired=false reason=…` の理由は `reason=` から行末までを読む。適用可否は保存した Route ではなく、押下時に記録した `record.effectiveMode` で読む。`addressables` は理由つきの `NotApplicable` とし、通常の Source では実際にこの行が来ない。明示設定で `directory` になった Source の素通りも、Built や単位の経路と同じく、行が無い場合や `wired=false` を `Unconfirmed` とし、`wired=false` の `Note` に理由の全文を出す。実効モードが欠けた旧 record で版の証拠も無い時は `Unconfirmed`。適用対象の壊れた行は `Unreadable`。印としての今の扱い（照合の `matched`）は変えない。Runtime の行の形は変えない。key の名前は test で Runtime の `FormatWired` の実の出力と突き合わせる（`FormatWired` は internal で、Runtime の `AssemblyInfo.cs:13` が `SampleGame.Tests.Editor` を friend にしている）。
+- **実際に繋いだ版。** `PlayEntryRecord.ObserveLog` が今は印としてだけ使う `ContentResolution` の行（Runtime の `AbstractApplicationInitializer.FormatWired`、`AbstractApplicationInitializer.cs:979-988`。`wired=true provider=… contentSet=… revision=… target=… manifestSha256=…` と、上書きがある時の末尾の `overlayProvider=…`）から、`provider`・`contentSet`・`revision`・`manifestSha256`・`overlayProvider` を record の `wired` に読む。`wired=false reason=…` の理由は `reason=` から行末までを読む。所属が §3.1 の「未入場」の record は「Play に入っていない」という理由つきの `NotApplicable` とする。それ以外の適用可否は押下時の `record.effectiveMode` で読む。`addressables` は理由つきの `NotApplicable` とし、通常の Source では実際にこの行が来ない。明示設定で `directory` になった Source の素通りも、Built や単位の経路と同じく、行が無い場合や `wired=false` を `Unconfirmed` とし、`wired=false` の `Note` に理由の全文を出す。実効モードが空の record で版の証拠も無い時は `Unconfirmed`。適用対象の壊れた行は `Unreadable`。印としての今の扱い（照合の `matched`）は変えない。Runtime の行の形は変えない。key の名前は test で Runtime の `FormatWired` の実の出力と突き合わせる（`FormatWired` は internal で、Runtime の `AssemblyInfo.cs:13` が `SampleGame.Tests.Editor` を friend にしている）。
 - **照合の表示。** 照合の欄が空の時を「対象外」（rule が LocalEditsRoute でない、または overlay が無い）と「未確定」（対象だが閉じていない）に分けて読み口に出す。`NotEntered`・`unconfirmed`・`mismatch` を別の状態として出す。`copiesRemoved` の空は「未確定」。
 - **Console の 1 行の token（S0-d）。** `reason` は従来どおり引用符で囲む。snapshot・intake・origins・warnings と新しい `next` は空白・`,`・`"`・`\` がある時に引用符で囲む。`"`・`\` は `\` で escape し、CR と LF はそれぞれ文字列 `\r`・`\n` にする。key の名前と並びを保つ。B は `[PlayEntry]` の 1 行と token を読む tools を棚卸しし（`tools/s5a-play-record.ps1` の行待ちを含む）、影響のある consumer だけを修正して AC18 の互換確認に渡す。
 
@@ -231,16 +233,16 @@ record の JSON（`SessionState` の `OSM.PlayEntry.Record.v1`）に追記する
 | AC1 | P1 | `PlayStateRowsTests.EveryViewFieldAppearsInARow` | reflection で `PlayStateView` の全ての節の全ての `PlayStateValue` の欄を列挙し、`PlayStateRows.Build` の行の `Key` の集合と突き合わせる。行の無い欄が 1 つでもあれば失敗。GameView 用と MainToolbar 用の行がそれぞれ §3.1–§3.2 の必須欄を含む |
 | AC2 | P1・I2 | `PlayStateRowsTests.DisplaysDrawOnlyFromRows`（構造検査） | `PlayEntryWindow.cs` の状態の節・MainToolbar の label と `PlayStateGameView.cs` の source に、`PlayEntryRecord`・`PlayEntrySettings`・`ContentPinFile`・`ContentBaseSelection`・`ContentOriginSettings`・`ContentDeliverySettings`・`ContentAcquireLauncher.LastResult`・`ContentAcquireLauncher.Progress` を直接読む行が無い（新しい操作の入口の行は許可の一覧で除く）。GameView と MainToolbar の描画・label の値が共通の `PlayStateRows` の選んだ行から作られる。`PlayStateGameViewGui.cs` は Player のコンパイル対象から外れ、`UnityEditor` と状態の読み口を参照しない。`PlayStateReader.cs` が `ContentCacheStore` と `ContentRetentionHost` の宣言・回収を参照しない |
 | AC3 | I1・P1 | `PlayStateViewTests.EachFieldReportsItsState` | port の偽物で欄ごとに、既知・未設定（file が無い）・使えない保存値（未知の経路・宣言の名前、content set の明示の空）・読めない（例外・壊れた JSON）・対象外（Source の経路の版、overlay の無い照合）・未確定（閉じていない照合、空の `copiesRemoved`）を作り、読み口の `Kind` が期待どおりで、`Known` 以外の欄の行の `Text` が空・`0`・既定値の文字でない。経路の未定義の数値文字列（例 `99`）を含め、使えない保存値は `Invalid` と表示する。入口の判定の読みは現行値と比較する。拒まれた record でも policy の欄と record の到達しなかった欄が行に出る |
-| AC4 | I1 | `PlayStateViewTests.PlannedAndWiredRevisionsAreSeparate`、`PlayEntryRecordTests.WiredLineIsReadIntoTheRecord` | Runtime の `AbstractApplicationInitializer.FormatWired` の実の出力（上書きの provider の有る・無しの 2 つ。test から internal を呼ぶ）を record の観測に流し、`wired` の provider・contentSet・revision・manifest・上書きの provider が出力と一致する。計画の版と違う revision を繋いだ時、読み口は 2 つを別の欄に出す。通常の Source（実効 `addressables`）で行なしと `wired=false` は `NotApplicable`。Built と、明示設定による Source の素通り（いずれも実効 `directory`）で行なしと `wired=false` は `Unconfirmed`。旧 record で実効モードと行が共に無い場合も `Unconfirmed`。`wired=false` の空白を含む理由は行末まで一致し、Built で形が壊れた行は `Unreadable` |
+| AC4 | I1 | `PlayStateViewTests.PlannedAndWiredRevisionsAreSeparate`、`PlayEntryRecordTests.WiredLineIsReadIntoTheRecord` | Runtime の `AbstractApplicationInitializer.FormatWired` の実の出力（上書きの provider の有る・無しの 2 つ。test から internal を呼ぶ）を record の観測に流し、`wired` の provider・contentSet・revision・manifest・上書きの provider が出力と一致する。計画の版と違う revision を繋いだ時、読み口は 2 つを別の欄に出す。通常の Source（実効 `addressables`）で行なしと `wired=false` は `NotApplicable`。Built と、明示設定による Source の素通り（いずれも実効 `directory`）で行なしと `wired=false` は `Unconfirmed`。実効モードと行が共に無い入場済みの record も `Unconfirmed`。入場しなかった Built の `Blocked` は実効 `directory` でも理由つきの `NotApplicable`。`wired=false` の空白を含む理由は行末まで一致し、Built で形が壊れた行は `Unreadable` |
 | AC5 | I2 | `PlayStateViewTests.ReadingWritesNothing` | 実の既定の port で読み口を 10 回作り、窓の行・MainToolbar の label・GameView の部品の行を作った前後で、`EditorUserSettings` の `OSM.PlayEntry.*`、`SessionState` の `OSM.PlayEntry.*`・`OSM.ContentAcquire.*`・`OSM.PlayerOverlay.*`・`OSM.ContentDelivery.*`、`UserSettings/OSMContent*.json` の bytes と最終更新時刻が変わらない。取得・回収の開始は launcher の `IsRunning` と outcomes の件数が変わらない事で見る。cache の store を読み口が参照しない事は AC2 の構造検査で見る（読み口の port に cache の口が無いので、spy で数えない）。test は前後の値を退避・復元する |
 | AC6 | I1・I3・P1 | `PlayStateViewTests.RecordKeepsWhatThePressUsed`、`PlayStateViewTests.RecordMembershipFollowsActiveAdmission`、`PlayStateRowsTests.ToolbarRefreshReflectsCurrentSelection` | 押下（偽の port の `BeginPlanned`）の後に保存の経路・宣言・pin・選んだ base を変える。読み口の `Record` の欄は押下の時の値、`Policy` の欄は今の値。one-play の ledger の選択で押した record は、選択の出所が ledger で、record の宣言は ledger の値。押下 P1 が取得 #3 を経て Blocked になった後に、窓から別の宣言の取得 #4 を始めて終える: `Record` の取得の欄は #3 の結果のまま、#4 は `Operations` の節にだけ出る。所属は、入場通知前の `StartupFailed`、入場済みの `StartupFailed`、同じ Play 中の reload 前後、Exit 後に `EnteredPlay` が残る record、入口が新しい record を所有しない次の Play、観測中で ID が不一致または旧 JSON で欠ける場合を §3.1 と照合する。所属の case は、製品と同じ入場・退場の処理を偽の mode 通知と一時的に退避した `SessionState` で駆動し、入口が所有する `PassThrough` と、入口が押下の record を所有しない入場を区別する。reload は static の読み口を作り直し、同じ `SessionState` から読み直す。GameView の要約で版の行に所属が添う。toolbar は EditMode で前回の Source/A の record と現在の Source/A を持つ状態でキャッシュを作る。`SelectRoute` の直後に Built/A、次の `SelectRunPurpose` の直後に Built/B が描かれることを、次の押下とキャッシュの有効期限の前に実際の選択・refresh 経路から確かめる。前回の record の状態には「前回の Play」を添える |
 | AC7 | I4・P3 | `PlayRefusalCatalogTests.EveryCodeHasANextAction` | `PlayRefusalCode` の全ての値で、次の操作の文が空でなく、理由の雛形と同じでない。段が決まっている。§3.3 の code の一覧の名前が全て enum に在る。`PlayRefusal` を空の次の操作で作る口が無い（作れば例外） |
 | AC8 | I4・P3 | `PlayRefusalCatalogTests.EachRefusalPathCarriesItsCode`（case の表） | §3.3 の実装 base にある 5 系統の生成箇所を起点に、各行が code と case を持ち、未割当が 0 件である事を照合する。製品の入口（`PlayEntryDecision.Decide`、transaction の port、`ContentAcquireLauncher` の開始と結果、Verify の予約と段、`PlayerOverlayLaunch.Run` の port、Delivery の窓）を使う。新設 code も各 1 case 以上とし、到達しない経路には理由を記録する。`HostNotReady` と `HostInvalid` は系統ごとに 1 case ずつ置く。各 case で、期待する code（一覧の名前で書く。`Unexpected` を期待する case は例外を注入した case だけ）、record・取得の結果・Verify の状態・Player の試行の記録に code と次の操作が入り、窓の行と Console の行（`LogAssert` で捕まえる）に理由と次の操作の両方が出る。理由の文は §3.3 の互換の規則どおり。旧 path の案内と壊れた Player 観測先の案内は新しい操作と一致する |
 | AC9 | I4 | `PlayRefusalCatalogTests.RefusalsAreTypedAndUnexpectedOnlyInCatch`（構造検査） | 機構の file の source で、§3.3 の「型で強制する」の引数と欄が `PlayRefusal` 型である。明記した既存呼び手向けの互換口は型から文字列に変換するだけで、受け側が文面で code を選ぶ経路を持たない。`PlayRefusalCode.Unexpected` で作る式が `catch` の節の中にだけある。素通しの計画（`TestRunnerScene`・`BatchMode`）は検査から除く |
 | AC10 | I4 | `PlayEntryBuildRecoveryTests.BuildIsOfferedOnlyWithoutACompatibleCandidate` | 候補なしの判定が回復を渡した Blocked（取得の前、取得の開始拒否、取得の後の再判定）で Build と Source の回復が出る。`Acquiring`、回復を渡さない Blocked（Scene の再利用、衝突、設定の変化、宣言の変化）、経路 Source では Build が出ない。押下が `NoCompatibleCandidate` で Blocked の後に、取得・Verify・Player の拒否が起きても、回復の列は押下の record の物のまま変わらない。どの場合も自動の build・経路の書き換え・Verify の予約が 0（spy） |
-| AC11 | I4 | `PlayEntryBuildRecoveryTests.BuildIsOfferedOncePerRecord` | 同じ record で Build を押す。`Reserve` 成功時は未消費で、`Schedule` で捕まえた処理が再確認を通り `ports.Verify` を呼ぶ時点で `recoveryTaken` が真になる。二重押下、遅延後に busy、遅延後に宣言または登録が変化、record が別の押下に置き換わる場合は、その操作の `ports.Verify` 呼び出し 0 で、現在と元の record を消費しない。予約が解け、条件が整えば回復を押せる。旧 JSON も未消費として扱う。表示後、予約前に別の旧 record や ID 付き record に置き換わった場合は新しい ID の書込みも `ports.Verify` も 0。同じ押下の取得・再判定・reload の決着で押下 ID が継続する事を照合する |
+| AC11 | I4 | `PlayEntryBuildRecoveryTests.BuildIsOfferedOncePerRecord` | 同じ record で Build を押す。`Reserve` 成功時は未消費で、`Schedule` で捕まえた処理が再確認を通り `ports.Verify` を呼ぶ時点で `recoveryTaken` が真になる。二重押下、遅延後に busy、遅延後に宣言または登録が変化、record が別の押下に置き換わる場合は、その操作の `ports.Verify` 呼び出し 0 で、現在と元の record を消費しない。Verify の開始前の確定結果で `Start` の拒否・取消・失敗なら同じ押下で回復が再表示される。`Produce` 以降で止まった場合は消費済みのまま、結果を待つ間に別の押下へ置き換わった場合はその record を変更しない。予約が解け、条件が整えば回復を押せる。旧 JSON も未消費として扱う。表示後、予約前に別の旧 record や ID 付き record に置き換わった場合は新しい ID の書込みも `ports.Verify` も 0。同じ押下の取得・再判定・reload の決着で押下 ID が継続する事を照合する |
 | AC12 | I5・P2 | `PlayStateGameViewTests.CreatedOnlyWhenReady` | 作る判定の純関数を、未採用・未準備・不正・Ready × batch・test runner の Scene で全組み合わせ、Ready かつ非 batch かつ非 test runner の時だけ作る。未採用の時は host の値も読み口も読まない（spy） |
-| AC13 | I5・P2 | `PlayStateGameViewTests.OneDrawerAndNoStartupFailure` | 部品の生成と片付けの口を偽の Play の出入り（`EnteredPlayMode` → 重複 → static の参照・callback・行を消す → domain 初期化の口 → `ExitingPlayMode`）で呼ぶ。reload 後に同じ 1 つの部品が再接続され、その後の擬似 `Repaint` に新しい行が渡る。部品が無い場合だけ作り直し、退場中と非 Play では作り直さない。通常の生成は 1 つ、GameObject の `hideFlags` が `HideAndDontSave`、`Update`・`FixedUpdate`・`LateUpdate` の method を持たず、Exit の後に残らない。行の作り直しが Layout の event か `OnGUI` の外だけで起きる。描画の中で例外を起こす偽の行を渡しても、Error・Exception の log が 0（`LogAssert.NoUnexpectedReceived`）で、record の `errorCount`・`exceptionCount`・state が変わらない。描画経路の `PlayStateGameView.cs` と `PlayStateGameViewGui.cs` に `GUILayout.` と `Begin`（`BeginArea`・`BeginVertical`・`BeginHorizontal`・`BeginGroup`・`BeginScrollView`）の呼び出しが無い（構造検査。偽の event では Unity の GUI の clip の検査が起きないため） |
+| AC13 | I5・P2 | `PlayStateGameViewTests.OneDrawerAndNoStartupFailure` | Editor 側の検証口を通して部品を観測する。部品の生成と片付けの口を偽の Play の出入り（`EnteredPlayMode` → 重複 → static の参照・callback・行を消す → domain 初期化の口 → `ExitingPlayMode`）で呼ぶ。reload 後に同じ 1 つの部品が再接続され、その後の擬似 `Repaint` に新しい行が渡る。部品が無い場合だけ作り直し、退場中と非 Play では作り直さない。通常の生成は 1 つ、GameObject の `hideFlags` が `HideAndDontSave`、`Update`・`FixedUpdate`・`LateUpdate` の method を持たず、Exit の後に残らない。行の作り直しが Layout の event か `OnGUI` の外だけで起きる。描画の中で例外を起こす偽の行を渡しても、Error・Exception の log が 0（`LogAssert.NoUnexpectedReceived`）で、record の `errorCount`・`exceptionCount`・state が変わらない。描画経路の `PlayStateGameView.cs` と `PlayStateGameViewGui.cs` に `GUILayout.` と `Begin`（`BeginArea`・`BeginVertical`・`BeginHorizontal`・`BeginGroup`・`BeginScrollView`）の呼び出しが無い（構造検査。偽の event では Unity の GUI の clip の検査が起きないため） |
 | AC14 | P4 | `PlayEntryMenuRootTests.AllMenusAreUnderOneStarMaker` | `TypeCache.GetMethodsWithAttribute<MenuItem>()` のうち `SampleGame.*` と `OneStarMaker.*` の assembly の全ての menu の path が `OneStarMaker/` で始まる。`Tools/OSM/` の path が 0。`unity/Assets/SampleGame`・`unity/Assets/OneStarMaker/Scripts`・`tools/*.ps1` の source に `Tools/OSM/` の文字列が、許可の一覧（§3.6 の guard の test）の外に無い。新しい root でも宣言ごとの `Play As`・`Verify Play` の menu が無い |
 | AC15 | P5 | `PlayStateViewTests.UnreadablePlayerLocationCanBeDiscarded` | 壊れた観測先（読めない JSON、pid の欠け）の時、読み口の Player の欄が `Unreadable` と code `PlayerObservationUnreadable` の次の操作を持ち、窓の捨てる操作（確認を偽で通す）が `EraseUnreadable` を 1 回呼び、その後の `PlayerOverlayLaunch.Run` の port が保留の拒否をしない。理由と次の操作が再起動を要求せず、前提となる観測先の問題と窓での回復を示す。正常な観測先・観測中の時は捨てる操作が出ず、呼んでも消さない |
 | AC16 | P5 | `ContentDeliverySettingsTests.UnsetAndEmptyAreDistinct` | content set と表現の未設定は host の既定で埋まり、明示の空は空のまま読まれ読み口で `Invalid`。保存した file の 2 欄の明示の印が、窓で入れた値なら真、既定から埋めた値なら偽。旧 JSON（印が無い）の空文字は未設定と読み既定で埋まり、空でない値（例 `custom`）は保持される。`cacheRoot` の空は今のまま既定の場所と読み、`Invalid` にしない |
@@ -298,6 +300,7 @@ record の JSON（`SessionState` の `OSM.PlayEntry.Record.v1`）に追記する
 - 高コスト証拠: なし（新しい build・LAN・Player の起動は無い）。
 - 判定 C の照合 script の方式: なし。判定 C の担当が XML・step・R3 の JSON を §4・§5 の期待と直接比べる。
 - 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`。`PlayHostBoundaryTests`（新規 file の分類）。
+- 発見 C では AC8 の表から出発せず、実装 base の 5 系統の理由・失敗の生成箇所を独立に列挙し、Phase B が作った割り当て表と照合する。AC8 の未割当 0 は表に載っている行の照合結果なので、拾い落とした生成箇所はこの差で確かめる。
 - A0/A1 主担当・モデル・ベンダー: Anthropic の Claude の session（この HANDOFF の起草と A3 の統合）。
 - 独立レビュー・証拠の監査の担当: 省略（`risk: normal`。flow.md の工程の深さ）。構造・契約のレビュー（発見 C）、検証（判定 C）、全回帰ゲートは行う。
 - 独立性の推奨（別系列）を満たせない場合の記録: A2 は起草と同じ系列（Anthropic の Claude）の別の subagent で、互いの所見を渡していない。同じ系列なので共通の盲点がありうる。
@@ -376,6 +379,8 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 | G2 の cache 操作 | 上位計画 §4・§5 に S5-c2 の Phase D と書き、S5-c1 が持つ項目を指定した |
 
 アーキテクチャの差分は改稿担当と同じモデル系列の別 session が確認した。押下 ID を旧 record に付ける前の照合と、Source 選択でも明示設定で実効 `directory` になる場合を明文化した。目的・利用者の文言は同じ。
+
+外部計画レビュー [3 巡目](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/307#pullrequestreview-6489694478)（対象 `110a886e`）は凍結を妨げる指摘 0 件。凍結前の軽微な 4 件を採用した。索引探索の結果を §3.3 の既存 code に割り当て、§3.4・AC11 で Verify の開始前に止まった同じ押下の回復を戻す。§3.5・AC4 で未入場の版を対象外にし、§3.2・AC13 でテストを Editor 側の口に通す。発見 C で生成箇所を独立に照合する申し送りは §5 に記録した。目的・利用者・配置・依存の境界を保つ補足であり、レビューの判断に従い追加の外部レビューは行わない。
 
 ## 6. Phase B 実装結果
 
