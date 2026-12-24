@@ -39,7 +39,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
         }
 
         [Test]
-        public void ScriptCount() => Assert.That(s_scripts.Count, Is.EqualTo(67 + 389));
+        public void ScriptCount() => Assert.That(s_scripts.Count, Is.EqualTo(67 + 430));
 
         [UnityTest]
         public IEnumerator KernelWiringComparison([ValueSource(nameof(ScriptIds))] string id) => UniTask.ToCoroutine(async () =>
