@@ -121,7 +121,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 }
                 var values = TryValidate(store, entry.Whole, declaration, target, firstSceneOf, settings?.Host, out var problem, out var install);
                 if (values != null)
-                    return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Whole.Revision, values, entries.Length > 1, install),
+                    return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Whole.Revision, values, entries.Length > 1, install,
+                        selected != null && entry.Whole == selected ? "record" : "installed"),
                         string.Empty, selectionWarnings.Concat(problems.Select(x => "Skipped while selecting content: " + x)).ToArray());
                 problems.Add(entry.Whole.Revision + ": " + problem);
             }
@@ -213,7 +214,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 「最新を使う」の Warning（HasMultiple）は pin の候補に当たらないので立てず、他の revision を使わないことを示す。
             var warnings = problems.Select(x => "Skipped while selecting content: " + x).ToList();
             if (matching.Count > 1) warnings.Add("Using the pinned revision " + entry.Revision + " from " + pin.Path + "; other installed revisions are not used.");
-            return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Revision, values, false, install), string.Empty, warnings);
+            return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Revision, values, false, install, "pin"), string.Empty, warnings);
         }
 
         // 記録の組と revision・digest が同じ entry。使えない記録は理由を Warning に足して null を返す（今の並びに戻る）。

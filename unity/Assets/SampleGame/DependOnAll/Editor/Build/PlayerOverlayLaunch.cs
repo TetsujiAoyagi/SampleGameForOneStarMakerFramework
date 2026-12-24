@@ -80,6 +80,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Action<string, int, string> RecordPending { get; set; } = (_, _, _) => { };
         /// <summary>観測中の別の記録先に当たった時、観測を 1 回照合し直す（製品は <see cref="PlayerOverlayStartupObserver.Recheck"/>）。</summary>
         internal Action RecheckObserved { get; set; } = () => { };
+        internal Func<string, PlayerOverlayAttemptRead> ReadObservedAttempt { get; set; } = PlayerOverlayRecords.ReadAttemptForObservation;
         internal Action<string> Warn { get; set; } = _ => { };
         /// <summary>止めた理由を Console と dialog に出す。</summary>
         internal Action<string> Stop { get; set; } = _ => { };
@@ -111,58 +112,69 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </summary>
     internal static class PlayerOverlayLaunch
     {
-        internal const string MenuPath = "Tools/OSM/Content/Play Playable Player With Local Edits";
+        internal const string MenuPath = "OneStarMaker/Content/Play Playable Player With Local Edits";
         internal const string NoOverlayNotice = "上書きなし（content の編集なし）";
         private const string LogPrefix = "[PlayerOverlay] ";
         private const string DialogTitle = "Play Playable Player With Local Edits";
 
         [MenuItem(MenuPath)]
-        private static void Menu() => Launch(PlayHostAccess.Default, ProductPorts, message =>
-        {
-            Debug.LogError(LogPrefix + message);
-            if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
-        });
+        private static void Menu() => Launch(PlayHostAccess.Default, ProductPorts, PlayerLaunchRefusalNotice.Session, ShowStopDialog);
 
-        /// <summary>
-        /// menu の入口。新しい起動の判定は製品の port を作る前（未採用は何もしない、未準備・不正は <paramref name="reject"/> に理由を出して
-        /// 起動しない）。起動しなかった時は null。
-        /// </summary>
-        internal static PlayerOverlayLaunchResult? Launch(PlayHostAccess access, Func<PlayEntryHost, PlayerOverlayLaunchPorts> ports, Action<string> reject)
+        private static void ShowStopDialog(string message)
+        {
+            if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
+        }
+
+        private static void ReportStop(string message, Action<string> showDialog)
+        {
+            Debug.LogError(message);
+            showDialog(message);
+        }
+
+        internal static PlayerOverlayLaunchResult? Launch(PlayHostAccess access, Func<PlayEntryHost, PlayerOverlayLaunchPorts> ports,
+            PlayerLaunchRefusalNotice notice, Action<string> showDialog)
         {
             PlayEntryHost? host;
             try { host = access.ForNewOperation(); }
             catch (InvalidOperationException ex)
             {
-                reject(ex.Message);
+                var refusal = PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message);
+                notice.Save(refusal, null);
+                ReportStop(LogPrefix + refusal.Code + ": " + refusal.ForDisplay(), showDialog);
                 return null;
             }
-            return host == null ? null : Run(ports(host));
+            return host == null ? null : Run(ports(host), notice);
         }
 
-        internal static PlayerOverlayLaunchResult Run(PlayerOverlayLaunchPorts ports)
+        internal static PlayerOverlayLaunchResult Run(PlayerOverlayLaunchPorts ports, PlayerLaunchRefusalNotice notice)
         {
             if (ports == null) throw new ArgumentNullException(nameof(ports));
             var attempt = new PlayerOverlayAttempt();
 
-            // (0) 記録先を 1 回だけ決め、観測中の起動と別の記録先なら何もせずに拒否する（記録を書き換えない。観測中の起動の結果を失わない）。
-            //     同じ記録先なら従来どおり置き換える。観測先が読めない時は新しい起動を保留し、別の root へ切り替えない。
+            // (0) The observer owns reconciliation. A refusal never writes either attempt or the observation location.
             var recordPath = ports.RecordPath();
             var observed = ports.ObservedLocation();
             if (observed.Problem.Length == 0 && recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
             {
-                // 拒否の前に観測中の起動を照合し直す（読めずに休止した観測が終わっていれば、観測先が消えて次の起動を許す）。
                 ports.RecheckObserved();
                 observed = ports.ObservedLocation();
             }
             if (observed.Problem.Length != 0)
-                return Refused(ports, attempt, observed.Problem + " New Player launches are held until the Editor restarts.");
+                return Refused(ports, attempt, notice, recordPath, PlayRefusal.UnreadableObservation(observed.Problem));
             if (recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
-                return Refused(ports, attempt, "The Player started with the records at " + observed.Path + " is still being observed. " +
-                                               "Launch again after its startup result is recorded (the records here would be " + recordPath + ").");
+            {
+                var read = ports.ReadObservedAttempt(observed.Path);
+                var refusal = read.Kind is PlayerOverlayAttemptReadKind.Corrupt or PlayerOverlayAttemptReadKind.Unreadable
+                    ? PlayRefusal.Create(PlayRefusalCode.PlayerObservationRecordUnreadable, "The observed Player attempt at " + observed.Path + " cannot be read: " + read.Problem)
+                    : PlayRefusal.Create(PlayRefusalCode.PlayerStillObserved, "The Player started with the records at " + observed.Path + " is still being observed. " +
+                        "Launch again after its startup result is recorded (the records here would be " + recordPath + ").");
+                return Refused(ports, attempt, notice, recordPath, refusal);
+            }
+            notice.Clear();
 
             // (1) Player。最新の 1 つだけを使い、古い Player へ戻らない。
             var player = ports.LocatePlayer();
-            if (!player.IsFound) return Stopped(ports, attempt, PlayerOverlayOutcome.NoPlayablePlayer, player.Failure);
+            if (!player.IsFound) return Stopped(ports, attempt, PlayerOverlayOutcome.NoPlayablePlayer, PlayRefusal.Create(PlayRefusalCode.NoPlayablePlayer, player.Failure));
             attempt.playerIdentity = player.Identity;
             ports.Info(LogPrefix + "Player: " + player.Identity + " (" + player.Directory + ")");
 
@@ -175,24 +187,24 @@ namespace SampleGame.DependOnAll.Editor.Build
             catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or UnauthorizedAccessException)
             {
                 return Stopped(ports, attempt, PlayerOverlayOutcome.NoPlayablePlayer,
-                    "The Player's " + PlayerCompatibility.FileName + " cannot be read: " + ex.Message + ". " + PlayablePlayerLocator.BuildGuidance);
+                    PlayRefusal.Create(PlayRefusalCode.NoPlayablePlayer, "The Player's " + PlayerCompatibility.FileName + " cannot be read: " + ex.Message + ". " + PlayablePlayerLocator.BuildGuidance));
             }
             catch (Exception ex)
             {
-                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "Reading the Player's " + PlayerCompatibility.FileName + " failed: " + ex.Message);
+                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, PlayRefusal.Create(PlayRefusalCode.Unexpected, "Reading the Player's " + PlayerCompatibility.FileName + " failed: " + ex.Message));
             }
             if (!string.Equals(compatibility.identity, player.Identity, StringComparison.Ordinal))
                 return Stopped(ports, attempt, PlayerOverlayOutcome.PlayerCompatibilityMismatch,
-                    "The Player's " + PlayerCompatibility.FileName + " was recorded for the Player " + compatibility.identity + ", not for the selected Player " +
-                    player.Identity + " (" + player.Directory + "). The Player folder holds another Player's record. " + PlayablePlayerLocator.BuildGuidance);
+                    PlayRefusal.Create(PlayRefusalCode.PlayerCompatibilityMismatch, "The Player's " + PlayerCompatibility.FileName + " was recorded for the Player " + compatibility.identity + ", not for the selected Player " +
+                    player.Identity + " (" + player.Directory + "). The Player folder holds another Player's record. " + PlayablePlayerLocator.BuildGuidance));
 
             // (3) 上書きは disk の file から作るので、未保存の物を先に確認に通す。0 件なら確認を呼ばない（batch の dialog は false を返す）。
-            if (!ports.ConfirmSaveScenes()) return Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled, "Saving the modified scenes was cancelled.");
+            if (!ports.ConfirmSaveScenes()) return Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled, PlayRefusal.Create(PlayRefusalCode.Cancelled, "Saving the modified scenes was cancelled."));
             var unsaved = ports.EnumerateUnsavedAssets();
             if (unsaved.Count != 0)
             {
                 if (!ports.ConfirmSaveAssets(unsaved))
-                    return Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled, "Saving the modified assets was cancelled: " + string.Join(", ", unsaved));
+                    return Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled, PlayRefusal.Create(PlayRefusalCode.Cancelled, "Saving the modified assets was cancelled: " + string.Join(", ", unsaved)));
                 ports.SaveAssets();
             }
 
@@ -203,12 +215,12 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var differences = PlayerCompatibility.Compare(compatibility, ports.CollectPlayerInputs());
                 if (differences.Count != 0)
                     return Stopped(ports, attempt, PlayerOverlayOutcome.PlayerInputDiffers,
-                        "Player inputs other than content differ from the Player " + player.Identity + ": " + string.Join(", ", differences) +
-                        ". Build the playable Player again. If Unity only rewrote a file (for example the URP global settings on the first open of a new checkout), restore it.");
+                        PlayRefusal.Create(PlayRefusalCode.PlayerInputDiffers, "Player inputs other than content differ from the Player " + player.Identity + ": " + string.Join(", ", differences) +
+                        ". Build the playable Player again. If Unity only rewrote a file (for example the URP global settings on the first open of a new checkout), restore it."));
             }
             catch (Exception ex)
             {
-                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "Collecting the Player inputs failed: " + ex.Message);
+                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, PlayRefusal.Create(PlayRefusalCode.Unexpected, "Collecting the Player inputs failed: " + ex.Message));
             }
 
             // (5) base。Player を受け入れると決めた後に置く（install は cache を書く高い段）。
@@ -226,7 +238,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             catch (Exception ex)
             {
-                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "The overlay could not be planned or built: " + ex.Message);
+                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, PlayRefusal.Create(PlayRefusalCode.Unexpected, "The overlay could not be planned or built: " + ex.Message));
             }
             attempt.overlayRoots = overlay.OverlayRootKeys.ToArray();
             foreach (var warning in PlayEntryOverlay.Warnings(overlay)) ports.Warn(LogPrefix + warning);
@@ -256,11 +268,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                     var current = ports.ComputeDigest(artifact.ContentPath);
                     if (!string.Equals(current, recorded, StringComparison.Ordinal))
                         return Stopped(ports, attempt, PlayerOverlayOutcome.OverlayChangedAfterBuild,
-                            "The overlay directory changed after it was built: " + artifact.ContentPath + " (recorded " + recorded + ", now " + current + ").");
+                            PlayRefusal.Create(PlayRefusalCode.OverlayChangedAfterBuild, "The overlay directory changed after it was built: " + artifact.ContentPath + " (recorded " + recorded + ", now " + current + ")."));
                 }
                 catch (Exception ex)
                 {
-                    return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "The overlay digest could not be taken: " + ex.Message);
+                    return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, PlayRefusal.Create(PlayRefusalCode.Unexpected, "The overlay digest could not be taken: " + ex.Message));
                 }
                 attempt.overlayDigest = recorded;
                 ports.BeforeProcessStart(artifact.ContentPath);
@@ -284,7 +296,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             catch (Exception ex)
             {
-                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "The Player process could not be started: " + ex.Message);
+                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, PlayRefusal.Create(PlayRefusalCode.Unexpected, "The Player process could not be started: " + ex.Message));
             }
 
             attempt.outcome = (artifact == null ? PlayerOverlayOutcome.LaunchedWithoutOverlay : PlayerOverlayOutcome.Launched).ToString();
@@ -333,8 +345,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (ports.MainThreadInstallRunning())
             {
                 stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed,
-                    "Another content install is running in this Editor (the Content Delivery window or a Verify Play operation). " +
-                    "Choose " + MenuPath + " again after it finishes.");
+                    PlayRefusal.Create(PlayRefusalCode.BaseInstallBusy, "Another content install is running in this Editor (the Content Delivery window or a Verify Play operation). " +
+                    "Choose " + MenuPath + " again after it finishes."));
                 return null;
             }
 
@@ -342,7 +354,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             try { installed = ports.InstallBase(player); }
             catch (Exception ex)
             {
-                stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, "Installing the Player's base failed: " + ex.GetType().Name + ": " + ex.Message);
+                stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, PlayRefusal.Create(PlayRefusalCode.BaseInstallFailed, "Installing the Player's base failed: " + ex.GetType().Name + ": " + ex.Message));
                 return null;
             }
             attempt.baseInstall = installed.InstalledKind;
@@ -350,17 +362,17 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 case PlayerBaseInstallOutcome.TransportMissing:
                     stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseNotInstalled,
-                        "The Player's content transport is missing: " + installed.Reason + ". Copy the transport/" + player.Identity +
-                        "/ folder of the playable artifacts together with the Player folder, or build the playable Player again. " + PlayablePlayerLocator.BuildGuidance);
+                        PlayRefusal.Create(PlayRefusalCode.BaseNotInstalled, "The Player's content transport is missing: " + installed.Reason + ". Copy the transport/" + player.Identity +
+                        "/ folder of the playable artifacts together with the Player folder, or build the playable Player again. " + PlayablePlayerLocator.BuildGuidance));
                     return null;
                 case PlayerBaseInstallOutcome.Failed:
-                    stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, "Installing the Player's base failed: " + installed.Reason);
+                    stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, PlayRefusal.Create(PlayRefusalCode.BaseInstallFailed, "Installing the Player's base failed: " + installed.Reason));
                     return null;
                 case PlayerBaseInstallOutcome.Cancelled:
                     stopped = Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled,
-                        installed.InstalledKind.Length == 0
+                        PlayRefusal.Create(PlayRefusalCode.Cancelled, installed.InstalledKind.Length == 0
                             ? "Installing the Player's base was cancelled."
-                            : "Installing the Player's base was cancelled after the install finished (" + installed.InstalledKind + "). The Player was not started.");
+                            : "Installing the Player's base was cancelled after the install finished (" + installed.InstalledKind + "). The Player was not started."));
                     return null;
             }
 
@@ -368,7 +380,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             var second = ports.ResolveBase(player);
             if (second.Install != null) return second.Install;
             stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInvalid,
-                "The Player's base was installed (" + installed.InstalledKind + ") but it still cannot be used: " + WithoutDeliveryGuidance(second.Failure));
+                PlayRefusal.Create(PlayRefusalCode.BaseInvalid, "The Player's base was installed (" + installed.InstalledKind + ") but it still cannot be used: " + WithoutDeliveryGuidance(second.Failure)));
             return null;
         }
 
@@ -413,22 +425,26 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>記録を書かずに止める（観測中の起動の記録を置き換えない拒否）。</summary>
-        private static PlayerOverlayLaunchResult Refused(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, string detail)
+        private static PlayerOverlayLaunchResult Refused(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt,
+            PlayerLaunchRefusalNotice notice, string recordPath, PlayRefusal refusal)
         {
+            notice.Save(refusal, recordPath);
             attempt.outcome = PlayerOverlayOutcome.EntryFailed.ToString();
-            attempt.detail = detail;
+            attempt.detail = refusal.Reason;
+            attempt.SetRefusal(refusal);
             attempt.startup = nameof(PlayerOverlayStartup.NotStarted);
-            ports.Stop(LogPrefix + PlayerOverlayOutcome.EntryFailed + ": " + detail);
+            ports.Stop(LogPrefix + PlayerOverlayOutcome.EntryFailed + ": " + refusal.Code + ": " + refusal.ForDisplay());
             return new PlayerOverlayLaunchResult(attempt, null);
         }
 
-        private static PlayerOverlayLaunchResult Stopped(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, PlayerOverlayOutcome outcome, string detail)
+        private static PlayerOverlayLaunchResult Stopped(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, PlayerOverlayOutcome outcome, PlayRefusal refusal)
         {
             attempt.outcome = outcome.ToString();
-            attempt.detail = detail;
+            attempt.detail = refusal.Reason;
+            attempt.SetRefusal(refusal);
             attempt.startup = nameof(PlayerOverlayStartup.NotStarted);
             ports.WriteAttempt(attempt);
-            ports.Stop(LogPrefix + outcome + ": " + detail);
+            ports.Stop(LogPrefix + outcome + ": " + refusal.ForDisplay());
             return new PlayerOverlayLaunchResult(attempt, null);
         }
 
@@ -440,7 +456,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayerOverlayLaunchPorts ProductPorts() => ProductPorts(PlayHostAccess.RequireDefault());
 
         /// <summary>登録 <paramref name="host"/> の Player の配置・宣言・実行 file・接頭辞の port。</summary>
-        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host)
+        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host) => ProductPorts(host, ShowStopDialog);
+
+        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host, Action<string> showDialog)
         {
             if (host == null) throw new ArgumentNullException(nameof(host));
             var playableRoot = host.Player.ArtifactsRoot;
@@ -495,11 +513,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 },
                 RecordPending = PlayerObservationLocation.Session.Write,
                 RecheckObserved = PlayerOverlayStartupObserver.Recheck,
-                Stop = message =>
-                {
-                    Debug.LogError(message);
-                    if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
-                },
+                Stop = message => ReportStop(message, showDialog),
             };
         }
 

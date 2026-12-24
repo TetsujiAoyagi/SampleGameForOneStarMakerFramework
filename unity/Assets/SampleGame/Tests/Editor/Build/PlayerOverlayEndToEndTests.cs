@@ -189,7 +189,7 @@ namespace SampleGame.Tests.Editor.Build
             var record = Begin(nameof(Y05_ProductObservation));
             // (a)
             var ports = ProductPorts(record);
-            var a = PlayerOverlayLaunch.Run(ports);
+            var a = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             record.Note("a.outcome", a.Attempt.outcome);
             if (a.Process != null)
             {
@@ -208,7 +208,7 @@ namespace SampleGame.Tests.Editor.Build
                 record.Note("b.rewrittenFile", file);
             };
             LogAssert.Expect(LogType.Error, new Regex(Regex.Escape(ContentOverlayStartup.DigestMismatchReason)));
-            var b = PlayerOverlayLaunch.Run(ports);
+            var b = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             record.Note("b.outcome", b.Attempt.outcome);
             if (b.Process != null)
             {
@@ -273,7 +273,7 @@ namespace SampleGame.Tests.Editor.Build
         public void Y10_SecondPlayerWhileFirstRuns()
         {
             var record = Begin(nameof(Y10_SecondPlayerWhileFirstRuns));
-            var a = PlayerOverlayLaunch.Run(ProductPorts(record.Sub("a")));
+            var a = PlayerOverlayLaunch.Run(ProductPorts(record.Sub("a")), PlayHostFixture.IsolatedPlayerNotice());
             record.Sub("a").SetAttempt(a.Attempt);
             if (a.Process == null) { Finish(record); return; }
             var runA = new PlayerProcessRun(a.Process, a.Attempt.playerLogPath, record.CaseDirectory, () => PlayerOverlayStartupObserver.ObserveOnce());
@@ -284,7 +284,7 @@ namespace SampleGame.Tests.Editor.Build
             var aFilesBefore = Hashes(a.Attempt.overlayPath);
 
             ApplyPatchInsideTheTest(record, "ac12-uicommon.patch");
-            var b = PlayerOverlayLaunch.Run(ProductPorts(record.Sub("b")));
+            var b = PlayerOverlayLaunch.Run(ProductPorts(record.Sub("b")), PlayHostFixture.IsolatedPlayerNotice());
             if (b.Process != null)
             {
                 var runB = new PlayerProcessRun(b.Process, b.Attempt.playerLogPath, record.CaseDirectory, () => PlayerOverlayStartupObserver.ObserveOnce());
@@ -319,7 +319,7 @@ namespace SampleGame.Tests.Editor.Build
         public void Y12_PlayerInputEdit()
         {
             var record = Begin(nameof(Y12_PlayerInputEdit));
-            var result = PlayerOverlayLaunch.Run(ProductPorts(record));
+            var result = PlayerOverlayLaunch.Run(ProductPorts(record), PlayHostFixture.IsolatedPlayerNotice());
             record.SetAttempt(result.Attempt);
             Assert.That(result.Process, Is.Null, "the entry started a Player with differing Player inputs");
             Finish(record);
@@ -496,7 +496,7 @@ namespace SampleGame.Tests.Editor.Build
                     return start(request);
                 };
             }
-            var result = PlayerOverlayLaunch.Run(ports);
+            var result = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             record.SetAttempt(result.Attempt);
             if (result.Process == null) return;
             record.PlayerDirectory = PlayablePlayerLocator.Locate(PlayersRoot()).Directory;

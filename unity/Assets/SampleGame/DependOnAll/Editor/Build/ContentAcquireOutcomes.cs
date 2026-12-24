@@ -57,6 +57,15 @@ namespace SampleGame.DependOnAll.Editor.Build
             return true;
         }
 
+        internal ContentAcquireOutcome? LastIndependentResult()
+        {
+            var json = _read();
+            if (string.IsNullOrEmpty(json)) return null;
+            var document = JsonUtility.FromJson<Document>(json);
+            if (document?.items == null) throw new FormatException("Content acquisition outcomes are unreadable.");
+            return document.items.LastOrDefault(item => item != null && item.trigger != ContentAcquireTriggers.PlayEntry);
+        }
+
         private IReadOnlyList<ContentAcquireOutcome> Load()
         {
             string json;

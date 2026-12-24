@@ -113,6 +113,8 @@ namespace SampleGame.Tests.Editor.Build
         // 窓の口の到達は PlayHostMenuTests が示す）。
         [TestCase("Tools/OSM/Play As/")]
         [TestCase("Tools/OSM/Content/Verify Play/")]
+        [TestCase("OneStarMaker/Play As/")]
+        [TestCase("OneStarMaker/Content/Verify Play/")]
         public void Menus_PerDeclaration_AreReplacedByThePlayEntryWindow(string root)
         {
             var paths = typeof(PlayAsLauncher).Assembly.GetTypes()
@@ -150,7 +152,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var keys = new[] { "assets:sceneVariant" };
             Assert.That(PlayAsLauncher.CheckEmptyLowerLayer(keys, "{ \"assets:sceneVariant\" : \"\", \"world:cellCompanionSet\" : \"Full\" }"), Is.Null);
-            Assert.That(PlayAsLauncher.CheckEmptyLowerLayer(keys, "{ \"assets\" : { \"sceneVariant\" : \"Whitebox\" } }"), Does.Contain("assets:sceneVariant"));
+            Assert.That(PlayAsLauncher.CheckEmptyLowerLayer(keys, "{ \"assets\" : { \"sceneVariant\" : \"Whitebox\" } }")?.Reason, Does.Contain("assets:sceneVariant"));
             Assert.That(PlayAsLauncher.CheckEmptyLowerLayer(Array.Empty<string>(), "{ \"assets:sceneVariant\" : \"Whitebox\" }"), Is.Null);
         }
 

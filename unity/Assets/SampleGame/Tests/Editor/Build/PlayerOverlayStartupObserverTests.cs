@@ -166,6 +166,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(timedOut.Startup, Is.EqualTo(PlayerOverlayStartup.TimedOut));
             StringAssert.Contains("could not be read", timedOut.startupReason);
             Assert.That(Stored().Startup, Is.EqualTo(PlayerOverlayStartup.TimedOut));
+            Assert.That(Stored().refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerStartupUnconfirmed)));
+            Assert.That(Stored().nextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -232,6 +234,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(failed.Startup, Is.EqualTo(PlayerOverlayStartup.Failed));
             StringAssert.Contains("without registering the overlay", failed.startupReason);
             Assert.That(Stored().Startup, Is.EqualTo(PlayerOverlayStartup.Failed));
+            Assert.That(Stored().refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerStartupFailed)));
+            Assert.That(Stored().nextAction, Is.Not.Empty);
         }
     }
 }

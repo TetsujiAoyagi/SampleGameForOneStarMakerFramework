@@ -213,6 +213,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_calls, Does.Not.Contain("Overlay").And.Not.Contain("Apply").And.Not.Contain("Enter"));
             Assert.That(_calls, Does.Contain("Release"));
             Assert.That(_blocked!.Reason, Does.Contain("compiling"));
+            Assert.That(_blocked.Refusal?.Code, Is.EqualTo(PlayRefusalCode.CompilingOrImporting));
+            Assert.That(_blocked.Refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]
@@ -236,6 +238,8 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_calls, Is.EqualTo(new[] { "Cancel", "Enumerate", "Confirm", "Blocked:LocalEditsRoute" }));
             Assert.That(_blocked!.Action, Is.EqualTo(PlayEntryAction.Reject));
             Assert.That(_blocked.Reason, Does.Contain("Assets/M.mat"));
+            Assert.That(_blocked.Refusal?.Code, Is.EqualTo(PlayRefusalCode.UnsavedAssetsCancelled));
+            Assert.That(_blocked.Refusal?.NextAction, Is.Not.Empty);
         }
 
         [Test]

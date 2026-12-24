@@ -5,11 +5,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -230,14 +233,15 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         // (iv)(v): 単位の段の失敗
-        [TestCase("Incomplete")]
-        [TestCase("UnitFailed")]
-        [TestCase("IndexUnavailable")]
-        [TestCase("Canceled")]
-        [TestCase("NotFoundAfterUnitRevision")]
-        [TestCase("PinIndexInvalid")]
-        [TestCase("PinIdentityMismatch")]
-        public async Task UnitStepFailure_SavesNothingAndNeverCallsTheWholeAcquisition(string shape)
+        [TestCase("Incomplete", "AcquireUnitsIncomplete")]
+        [TestCase("UnitFailed", "AcquireUnitFailed")]
+        [TestCase("IndexUnavailable", "AcquireUnitIndexUnavailable")]
+        [TestCase("IndexInvalid", "AcquireUnitIndexInvalid")]
+        [TestCase("Canceled", "Cancelled")]
+        [TestCase("NotFoundAfterUnitRevision", "AcquireUnitIndexUnavailable")]
+        [TestCase("PinIndexInvalid", "AcquireUnitIndexInvalid")]
+        [TestCase("PinIdentityMismatch", "AcquireUnitIndexInvalid")]
+        public async Task UnitStepFailure_SavesNothingAndNeverCallsTheWholeAcquisition(string shape, string code)
         {
             File.WriteAllText(_world.SelectionPath, "{\"version\":1,\"entries\":[]}");
             var before = File.ReadAllBytes(_world.SelectionPath);
@@ -266,8 +270,17 @@ namespace SampleGame.Tests.Editor.Build
                         Array.Empty<ContentUnitAcquisitionUnitResult>(), null);
                     break;
             }
+            var nextAction = PlayRefusal.NextActionFor(Enum.Parse<PlayRefusalCode>(code));
+            LogAssert.Expect(LogType.Log, new Regex(@"^\[ContentAcquire\].*end state=.* reason=.+ next="
+                + Regex.Escape(PlayEntryRecord.ConsoleToken(nextAction, true))));
             var outcome = await RunAsync(Ports(pinPath));
             Assert.That(outcome.state, Is.Not.EqualTo("Acquired"), shape);
+            Assert.That(outcome.refusalCode, Is.EqualTo(code));
+            Assert.That(outcome.nextAction, Is.EqualTo(nextAction));
+            var rows = PlayStateRows.Build(PlayStateReader.Read()).ToDictionary(row => row.Key);
+            Assert.That(rows["Operations.AcquisitionResult"].Text, Does.Contain(outcome.reason));
+            Assert.That(rows["Operations.AcquisitionCode"].Text, Is.EqualTo(code));
+            Assert.That(rows["Operations.AcquisitionNextAction"].Text, Is.EqualTo(nextAction));
             Assert.That(_calls, Has.None.EqualTo("save"), shape + ": 保存の呼び出し 0");
             Assert.That(File.ReadAllBytes(_world.SelectionPath), Is.EqualTo(before), shape + ": 既存の記録の bytes が変わらない");
             Assert.That(_calls.Count(x => x == "acquire"), Is.EqualTo(pinPath.Length == 0 ? 1 : 0), shape + ": 単位の段に入った後に全体の取得を呼ばない");

@@ -13,5 +13,5 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Write-Error "serve-addressables.ps1 is retired. Use Tools/OSM/Content Delivery HTTP install instead of serving Addressables ServerData."
+Write-Error "serve-addressables.ps1 is retired. Use OneStarMaker/Content Delivery HTTP install instead of serving Addressables ServerData."
 exit 1

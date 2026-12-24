@@ -187,7 +187,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (entry == null)
             {
                 // 壊れた観測先は診断して止める（新しい起動は入口が保留し、別の root へ切り替えない）。
-                if (problem.Length != 0) diagnose(problem + " New Player launches are held until the Editor restarts.");
+                if (problem.Length != 0) diagnose(PlayRefusal.UnreadableObservation(problem).ForDisplay());
                 return false;
             }
             var read = PlayerOverlayRecords.ReadAttemptForObservation(entry.path);
@@ -271,7 +271,14 @@ namespace SampleGame.DependOnAll.Editor.Build
             var latest = PlayerOverlayRecords.ReadAttempt(path);
             if (latest == null || latest.pid != attempt.pid || latest.launchedUtcTicks != attempt.launchedUtcTicks) return latest;
             attempt.startup = step.Startup.ToString();
-            attempt.startupReason = step.Reason;
+            if (step.Startup is PlayerOverlayStartup.Failed or PlayerOverlayStartup.TimedOut)
+            {
+                var refusal = PlayRefusal.Create(step.Startup == PlayerOverlayStartup.Failed
+                    ? PlayRefusalCode.PlayerStartupFailed : PlayRefusalCode.PlayerStartupUnconfirmed, step.Reason);
+                attempt.startupReason = refusal.Reason;
+                attempt.SetRefusal(refusal);
+            }
+            else attempt.startupReason = step.Reason;
             PlayerOverlayRecords.WriteAttempt(path, attempt);
             report(attempt);
             return attempt;
@@ -288,7 +295,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 case PlayerOverlayStartup.Failed:
                 case PlayerOverlayStartup.TimedOut:
                     var message = "[PlayerOverlay] The Player " + attempt.playerIdentity + " startup " + attempt.startup + ": " + attempt.startupReason +
-                                  " (Player log: " + attempt.playerLogPath + ")";
+                                  " (Player log: " + attempt.playerLogPath + ")\nNext: " + attempt.nextAction;
                     Debug.LogError(message);
                     if (!Application.isBatchMode) EditorUtility.DisplayDialog("Play Playable Player With Local Edits", message, "OK");
                     break;

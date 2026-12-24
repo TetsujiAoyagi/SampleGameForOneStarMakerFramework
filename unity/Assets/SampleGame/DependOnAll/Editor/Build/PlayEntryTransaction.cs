@@ -127,6 +127,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         // callback と domain の unload の間に tick が来ても、待ちの後の Play の要求や結果つきの閉じを起こさない（待ちは reload の後の
         // 初期化だけが閉じる）。相の enum の値は足さない。
         private bool _closedForReload;
+        private string _pressId = "";
+        private long _pressedUtcTicks;
 
         internal PlayEntryTransaction(PlayEntryPorts ports) => _ports = ports ?? throw new ArgumentNullException(nameof(ports));
 
@@ -186,6 +188,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _ports.ReleaseOnePlayLedger(awaitedLedger);
             }
             // 入口自身の EnterPlaymode の中の再入は、押下で固定した選択で読む（保存値や他の ledger の対で別の計画を作らない）。
+            if (!entering)
+            {
+                _pressId = Guid.NewGuid().ToString("N");
+                _pressedUtcTicks = DateTime.UtcNow.Ticks;
+            }
             var facts = entering ? TryCollectPinned(validateCandidate: false, out var failure) : TryCollect(validateCandidate: false, out failure);
             // 明示の未採用: 取り消し・record・窓・ledger のどれにも触れない（Unity の Play のまま）。
             if (facts is { HostUnadopted: true }) return;
@@ -196,7 +203,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 入口が置いた ledger が再入の前に置き換わった（別の操作の値の下で Play に入らない）。
                 _ports.CancelPlay();
                 _ports.PublishBlocked(facts, PlayEntryDecision.EntryFailed(
-                    "The Play settings placed for this Play were replaced before Play started; press Play again."));
+                    PlayRefusal.ReplacedPlaySettings()));
                 return;
             }
             var plan = facts != null ? PlayEntryDecision.Decide(facts) : failure!;
@@ -349,7 +356,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionStateChanged(waited));
                     return;
                 default:
-                    _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionRefused(noCandidate, start.Reason));
+                    _ports.PublishBlocked(facts, start.Refusal == null ? noCandidate : PlayEntryDecision.AcquisitionRefused(noCandidate, start.Refusal));
                     return;
             }
         }
@@ -477,7 +484,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 _awaitingPlay = false;
                 if (snapshot) _ports.ReleaseSnapshot();
-                var failed = PlayEntryDecision.EntryFailed("Play could not start: " + ex.Message);
+                var failed = PlayEntryDecision.EntryFailed((PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message))
+                    .WithReason("Play could not start: " + ex.Message));
                 _ports.PublishBlocked(facts, plan.Acquisition == null ? failed : PlayEntryDecision.WithAcquisitionResult(failed, plan.Acquisition));
             }
             finally
@@ -509,7 +517,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (!_ports.ConfirmSaveAssets(unsaved, message))
             {
                 _ports.PublishBlocked(facts, new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.LocalEditsRoute,
-                    "Play was cancelled at the unsaved assets confirmation; nothing was saved: " + string.Join(", ", unsaved),
+                    PlayRefusal.UnsavedAssetsCancelled(string.Join(", ", unsaved)),
                     plan.EffectiveMode, revision: plan.Revision));
                 return false;
             }
@@ -525,10 +533,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             _ports.ApplyImports();
             if (_ports.IsCompilingOrUpdating())
-                throw new InvalidOperationException("Scripts are compiling or assets are importing after the import step. Press Play again when it finishes.");
+                throw PlayRefusal.Create(PlayRefusalCode.CompilingOrImporting, "Scripts are compiling or assets are importing after the import step. Press Play again when it finishes.").ToException();
             var overlay = _ports.RunOverlay(facts);
             if (_ports.IsCompilingOrUpdating())
-                throw new InvalidOperationException("Scripts are compiling or assets are importing after the overlay step. Press Play again when it finishes.");
+                throw PlayRefusal.Create(PlayRefusalCode.CompilingOrImporting, "Scripts are compiling or assets are importing after the overlay step. Press Play again when it finishes.").ToException();
             // 上書きの key の環境変数名は押下の facts の登録の接頭辞で作る。
             return plan.WithOverlay(overlay, facts.Host);
         }
@@ -546,16 +554,24 @@ namespace SampleGame.DependOnAll.Editor.Build
             return true;
         }
 
+        private PlayEntryFacts AttachPress(PlayEntryFacts facts)
+        {
+            facts.PressId = _pressId;
+            facts.PressedUtcTicks = _pressedUtcTicks;
+            return facts;
+        }
+
         // 押下で固定した選択があれば、その宣言と経路で集め直す（無ければ今の保存値で集める）。
         private PlayEntryFacts? TryCollectPinned(bool validateCandidate, out PlayEntryPlan? failure)
         {
             if (_pinned == null || _ports.CollectPinnedFacts == null) return TryCollect(validateCandidate, out failure);
             failure = null;
             var pinned = _pinned;
-            try { return _ports.CollectPinnedFacts(validateCandidate, pinned); }
+            try { return AttachPress(_ports.CollectPinnedFacts(validateCandidate, pinned)); }
             catch (Exception ex)
             {
-                failure = PlayEntryDecision.EntryFailed("Could not read the Editor state: " + ex.Message);
+                failure = PlayEntryDecision.EntryFailed((PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message))
+                    .WithReason("Could not read the Editor state: " + ex.Message));
                 return null;
             }
         }
@@ -563,10 +579,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         private PlayEntryFacts? TryCollect(bool validateCandidate, out PlayEntryPlan? failure)
         {
             failure = null;
-            try { return _ports.CollectFacts(validateCandidate); }
+            try { return AttachPress(_ports.CollectFacts(validateCandidate)); }
             catch (Exception ex)
             {
-                failure = PlayEntryDecision.EntryFailed("Could not read the Editor state: " + ex.Message);
+                failure = PlayEntryDecision.EntryFailed((PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message))
+                    .WithReason("Could not read the Editor state: " + ex.Message));
                 return null;
             }
         }

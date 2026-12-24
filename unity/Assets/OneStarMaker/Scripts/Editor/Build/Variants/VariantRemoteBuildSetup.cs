@@ -59,7 +59,7 @@ namespace OneStarMaker.Editor.Build
         {
             Debug.LogWarning(
                 "[VariantRemoteBuildSetup] Remote Addressables setup is retired. " +
-                "Use Content publish + Tools/OSM/Content Delivery. Addressables profiles and groups are not mutated.");
+                "Use Content publish + OneStarMaker/Content/Delivery. Addressables profiles and groups are not mutated.");
         }
 
         /// <summary>

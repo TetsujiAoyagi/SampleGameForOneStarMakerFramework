@@ -241,7 +241,7 @@ SampleGame の遊べる Player（[Architecture §04](../../unity/Assets/Docs/Arc
 
 ## 遊べる Player に製品の口で上書きを重ねる（6000.6.9f1）
 
-SampleGame の遊べる Player に、Editor の menu `Tools/OSM/Content/Play Playable Player With Local Edits`（[Architecture §18](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」）と同じ製品の口で上書きを重ねて起動した（2026-11-25、S4-2 の判定、PR #212、Unity 6000.6.9f1、1 台の PC の 1 run）。checkout X（新しい worktree）で遊べる Player と base（`spring-full`）を build し、Player と transport を checkout Y（別の worktree、別の `Library`）の `artifacts/playable/` の同じ path に写し、Y で transport を install して、Y の手元の編集から上書きを作った。Player は IL2CPP、managed stripping High、development build でない、窓を出した通常の起動（`-batchmode` なし）。判定の test は入口を製品の port で呼び、入口が返した process を観測した。
+SampleGame の遊べる Player に、Editor の menu `OneStarMaker/Content/Play Playable Player With Local Edits`（[Architecture §18](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」）と同じ製品の口で上書きを重ねて起動した（2026-11-25、S4-2 の判定、PR #212、Unity 6000.6.9f1、1 台の PC の 1 run）。checkout X（新しい worktree）で遊べる Player と base（`spring-full`）を build し、Player と transport を checkout Y（別の worktree、別の `Library`）の `artifacts/playable/` の同じ path に写し、Y で transport を install して、Y の手元の編集から上書きを作った。Player は IL2CPP、managed stripping High、development build でない、窓を出した通常の起動（`-batchmode` なし）。判定の test は入口を製品の port で呼び、入口が返した process を観測した。
 
 - **上書きの版が Player に出る:** Title の Scene が読む UXML の文字列、Title の Scene の file が持つ参照、UICommon の Scene が読む UXML、SceneResourceMap の `_generateHash` の編集が、どれも Player で上書きの版で出た（画像と log の `Bootstrap SceneResourceMap: source=content hash=<編集した値>`）。編集の無い起動と上書きの無い起動の map の行の `hash=` は base の値だった。「スタート」を押すと Home まで進み、窓を閉じて exit 0 で終わった。
 - **要求時解決なしの層:** Player は要求時解決を配線しないが、content 入口の層の選び方と id による影で上書きの版が読まれた。
