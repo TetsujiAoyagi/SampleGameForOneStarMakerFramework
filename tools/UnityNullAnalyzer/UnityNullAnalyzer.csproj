@@ -7,6 +7,8 @@
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)=/_/UnityNullAnalyzer</PathMap>
     <DebugType>none</DebugType>
+    <!-- CI may build a PR merge commit. Its revision is not a build input. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <!-- The repository distributes a single tracked DLL without a separate analyzer release train. -->
     <NoWarn>$(NoWarn);RS2008</NoWarn>
