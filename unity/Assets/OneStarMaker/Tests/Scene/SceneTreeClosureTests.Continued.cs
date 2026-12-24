@@ -277,6 +277,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             pGate.TrySetResult();
             await Within(addP);
+            var createdBeforeClosing = Created("C");
             var removal = Scenes.Remove(p);
             var clean = Continued.Clean(removal, "P", "C").Preserve();
             Continued.Replaced("AC1(7): the admitted generation ends in the synchronous closing section", Ended(c), true, false);
@@ -290,6 +291,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await HoldAsync("AC1(7) nothing recreated", () => !Director.ContainsScene("P") && !Director.ContainsScene("C"));
             Continued.Replaced("AC1(7): the legacy OnDemand request ends with the legacy type for a parent that left after admission", Continued.Kind(legacyFailure), "Canceled", "none");
             Continued.Replaced("AC1(7): no factory for C", Created("C"), 0, 1);
+            Assert.That(Created("C"), Is.EqualTo(createdBeforeClosing), "G8: P を閉じ始めた後に C を作らない");
             Assert.That(Created("P"), Is.EqualTo(1), "AC1(7): P is not recreated");
             Assert.That(display.ShowCallCount, Is.EqualTo(showCalls), "AC1(7): Show count unchanged");
             Assert.That(display.HideCallCount, Is.EqualTo(1), "AC1(7): the legacy request hides once");

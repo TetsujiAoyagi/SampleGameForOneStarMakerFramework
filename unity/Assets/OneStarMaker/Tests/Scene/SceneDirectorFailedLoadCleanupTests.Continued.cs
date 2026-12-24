@@ -75,6 +75,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Continued.Seen("G1", "旧い Add が元の例外で決着");
             }
 
+            Assert.That(director.ContainsScene("Parent") || director.ContainsScene("ChildA") || director.ContainsScene("ChildB"), Is.False, "旧い Add が戻った時には外れている");
             await ended;
             Continued.Premise("ChildA の PreUnload が投げた", Factory.GetCreated("ChildA").PreUnLoadCount == 1);
             Continued.Seen("G2 G7", "hook が投げても、Parent・ChildA・ChildB が終わり、片付いている");
@@ -120,6 +121,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Continued.Replaced("the legacy Add throws the original failure", addFailure?.Message ?? "none", "ViewIn failure", "none");
             Continued.Seen("G1", "旧い Add が決着");
 
+            Assert.That(director.ContainsScene("TestScene"), Is.False, "旧い Add が戻った時には外れている");
             await unloadTask;
             await ended;
             Continued.Premise("PreUnload が投げた", Factory.GetCreated("TestScene").PreUnLoadCount == 1, true, false);
@@ -161,6 +163,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Continued.Replaced("the legacy Add throws the original failure", addFailure?.Message ?? "none", "ViewIn failure", "none");
             Continued.Seen("G1", "旧い Add が決着");
 
+            Assert.That(director.ContainsScene("TestScene"), Is.False, "旧い Add が戻った時には外れている");
             await unloadTask;
             await ended;
             Continued.Premise("PreUnload が 1 回投げた", Factory.GetCreated("TestScene").PreUnLoadCount == 1);
@@ -197,6 +200,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Continued.Replaced("旧い Add の結果", Continued.Kind(addFailure), "InvalidOperationException", "none");
             Continued.Seen("G1", "旧い Add が決着");
 
+            Assert.That(director.ContainsScene("TestScene"), Is.False, "旧い Add が戻った時には外れている");
             await unloadTask;
             await ended;
             Continued.Seen("G2", "個体の終わりで片付いている");
@@ -242,7 +246,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var addTask = director.AddScene("TestScene", null, CancellationToken.None);
             await viewInEntered.Task;
             var ended = director.GetCurrentInstance("TestScene")!.WhenEnded;
-            var unloadTask = director.UnloadScene("TestScene");
+            var unloadTask = Continued.Clean(director.UnloadScene("TestScene"), "TestScene").Preserve();
             await afterEntered.Task;
             viewInRelease.TrySetResult();
             afterRelease.TrySetResult();
@@ -305,7 +309,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var addTask = director.AddScene("TestScene", null, CancellationToken.None);
             await viewInEntered.Task;
             var ended = director.GetCurrentInstance("TestScene")!.WhenEnded;
-            var unloadTask = director.UnloadScene("TestScene");
+            var unloadTask = Continued.Clean(director.UnloadScene("TestScene"), "TestScene").Preserve();
             await preUnloadEntered.Task;
             viewInRelease.TrySetResult();
             preUnloadRelease.TrySetResult();

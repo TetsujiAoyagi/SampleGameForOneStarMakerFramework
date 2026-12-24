@@ -32,8 +32,14 @@ namespace OneStarMaker.Tests.SceneSystem
             ISceneInstance? n = null;
             ISceneInstance? m = null;
             var threw = false;
+            string? leftAtY = null;
             Factory.OnCreated = created =>
             {
+                if (created.SceneResource.Identity == "Y")
+                {
+                    leftAtY ??= Continued.Left("P", "N", "M");
+                }
+
                 if (created.SceneResource.Identity != "P")
                 {
                     return;
@@ -86,7 +92,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(settled, Is.True, "AC25b: did not settle | " + DescribeHeld("AC25b", settled, p, n, m, request, display));
             await ended;
             Continued.Premise("P の OnStabled が投げた", threw);
-            Continued.Seen("G2", "P・N・M の終わりで片付いている");
+            Assert.That(leftAtY, Is.EqualTo(""), "AC25b: 切り替え先の Y は、P の部分木の片付けの後に作る（null は Y を作っていない）");
+            Continued.Seen("G2", "P・N・M の終わりで片付いている。Y を作る時点でも片付いている");
             Continued.Replaced("P の要求", Continued.Kind(await CaptureAsync(request.AsUniTask())), "NotReady:Failed", "NotReady:Removed");
             Continued.Seen("G1", "P の要求と、切り替えと、旧い枝の撤去が決着");
             Assert.That(display.HideCallCount, Is.EqualTo(1), "AC25b: Hide once");

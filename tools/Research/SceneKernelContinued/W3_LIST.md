@@ -323,3 +323,27 @@
 | `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected_Continued` | Session の unload の開始の直後に Season の unload が始まった（drain の前） | True | False |
 |  | Session の unload が Event の終端の前に戻った | 1 | 0 |
 |  | Event のロード中に Season の unload が始まった（drain の前） | False | True |
+
+## 書き換えの 2 巡目（W5b の指摘の直し。候補で流す前に固定）
+
+記録の確認（W5b）で見つけた、言明の弱い所を直す。候補の期待値を替えた所は無い。
+
+代わりの検査 `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload_Substitute`（cancel・failure・pending の 3 経路。両側で同じ期待値）:
+
+| 保証 | 操作の後に読む公開の結果 | 期待値 |
+|---|---|---|
+| G1 | 前の `BeginAdd` の結果。次の `BeginAdd` の結果と `Remove` の決着 | 前は failure だけ `InvalidOperationException`、ほかは正常。次は正常に戻る。撤去は `Removed` |
+| G2 | `Remove(次の個体)` の決着の継続と、最後に、個体ごとの実体の出し入れと hook の対 | 残り無し |
+| G6 | 次の個体のロードの途中で、前の個体の終わりと残り。次の PreLoad の始めの重なり | 終わっている。残り無し。重なり無し |
+
+`PREMISE`（両側で true）: 終わりの通知の中で出した次の個体が、ロードの途中に居る。元の件は G2 までとし、G6 をここへ移す（候補では、次の個体が PreLoad も始めずに終わるので、元の件では観測できない）。
+
+| 直した所 | 足した言明 | 期待値（両側） |
+|---|---|---|
+| 旧い Add の戻りを読む 9 か所（8 本） | 個体の終わりを待つ前に、旧い Add が戻った時点で名前が外れている | 外れている |
+| `DeferredRemoveReleaseFailure_FirstRemoveFails` | `Removed` と `CancelCleanedUp` の和。解放が投げた回数 | 0、1 |
+| `SwitchScene_FromOwnOnStabled_…`・`Switch_FromOwnOnStabled_…` | 切り替え先の Y を作る時点の P・N・M の残り | 無し |
+| `Recover_FailedAfterUnload_…`・`Recover_FailedPreUnload_…` | 旧い Unload の戻りの継続で読む残り | 無し |
+| `ParentRemove_WaitsChild_LineageOnlyAdmission` | P を閉じ始めた後に C を作った回数 | 0 |
+
+印の直し: `SceneRemovedLoadFailureTests` は、退場の hook を始めた子が居る時だけ G3 の印を書く。`StabledRemovesOwnAncestor_NotReady` と `SessionUnloadDuringEventLoad_…` の印の説明を、実際の言明に合わせた。

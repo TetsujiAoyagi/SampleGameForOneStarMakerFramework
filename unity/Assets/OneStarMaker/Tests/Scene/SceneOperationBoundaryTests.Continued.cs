@@ -39,6 +39,7 @@ namespace OneStarMaker.Tests.SceneSystem
             gate.TrySetResult();
             await leader.Request;
             await follower.Request;
+            Assert.That(director.ContainsScene("Detail"), Is.False, "旧い Add が戻った時には外れている");
             Continued.Seen("G1", "先発と後発の Add が戻る");
             await Within(ended);
 

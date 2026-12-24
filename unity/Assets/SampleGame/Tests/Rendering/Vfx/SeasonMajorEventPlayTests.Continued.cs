@@ -73,7 +73,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(scenes.Director.IsSceneLoaded(EventIdentity), Is.False, "Removed の次のフレームに Event の個体が残る");
                     Assert.That(StartedEffects(baseline).Count, Is.Zero, "Removed の次のフレームに Event の VisualEffect が残る");
                     Assert.That(scenes.EventSourceOwners(), Has.No.Member(AssetOwner.Scene(EventIdentity)), "Event の所有者が残る");
-                    Continued.Seen("G2", "Session の unload の戻りの時点で Event が終わり、実体・VFX・所有者が残らない");
+                    Continued.Seen("G2", "Session の unload の戻りの時点で Event が終わっている。次のフレームに個体・VFX・所有者が残らない");
                     Assert.That(scenes.EventPreLoadingCount, Is.EqualTo(1), "Session の unload の後に Event の Add が発行された");
                 });
             });

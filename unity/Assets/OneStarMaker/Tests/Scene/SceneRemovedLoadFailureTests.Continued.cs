@@ -72,7 +72,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Continued.Replaced("OnLoaded の終わり N/M/P", Of(id => Count("end:" + id + "Loaded")), "1/1/1",
                 point switch { "PLoad" => "0/0/0", "NLoad" => "0/1/0", "NLoaded" => "1/1/0", "NStabled" => "1/1/0", _ => "1/1/1" });
             Continued.Premise("G3 を見られる（N か M の OnPreUnLoaded が在る）", childEnds > 0, true, point != "PLoad");
-            Continued.Seen("G3", "OnPreUnLoaded を始めた子の数 = " + childEnds);
+            if (childEnds > 0)
+            {
+                Continued.Seen("G3", "OnPreUnLoaded を始めた子の数 = " + childEnds);
+            }
         }
 
         private UniTaskCompletionSource BuildHeldTree_Continued(string point, string? fault)

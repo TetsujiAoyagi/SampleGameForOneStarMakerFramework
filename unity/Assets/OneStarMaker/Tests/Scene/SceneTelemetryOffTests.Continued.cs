@@ -156,6 +156,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 gate.TrySetResult();
                 await add;
+                Assert.That(director.ContainsScene(Identity), Is.False, "旧い Add が戻った時には外れている");
                 await ended;
                 Continued.Seen("G1 G2", level + ": ロード中の Unload の後、Add が決着し、個体の終わりの時点で片付いている");
                 Assert.That(director.ContainsScene(Identity), Is.False);

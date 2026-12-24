@@ -44,6 +44,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             gate.TrySetResult();
             await addTask;
+            Assert.That(director.ContainsScene("TestScene"), Is.False, "旧い Add が戻った時には外れている");
             await ended;
             Continued.Seen("G2", "個体の終わりで片付いている");
 

@@ -119,7 +119,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var removal = Scenes.Remove(request.Instance!);
 
             var releaseFailure = new InvalidOperationException("ss1 deferred removal release fault");
-            Director.UnitySceneUnloadAction = _ => UniTask.FromException(releaseFailure);
+            var releaseThrew = 0;
+            Director.UnitySceneUnloadAction = _ =>
+            {
+                releaseThrew++;
+                return UniTask.FromException(releaseFailure);
+            };
             LogAssert.Expect(LogType.Exception, new Regex("ss1 deferred removal release fault"));
             loadGate.TrySetResult();
 
@@ -129,10 +134,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Continued.Replaced("T9: the request is Ready", instance.HasReachedReady, true, false);
             Assert.That(ReleaseFailedInner(await CaptureAsync(removal.AsUniTask())), Is.SameAs(releaseFailure), "AC15: the first Remove fails with the release exception");
             Assert.That((await Within(instance.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ReleaseFailed), "SS-2 AC6: ends ReleaseFailed");
-            Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(0));
+            Assert.That(CountEvents("Removed:Solo") + CountEvents("CancelCleanedUp:Solo"), Is.EqualTo(0), "解放に失敗した個体は、撤去の終わりを通知しない");
             Assert.That(ReleaseFailedInner(await CaptureAsync(Scenes.Remove(instance).AsUniTask())), Is.SameAs(releaseFailure), "AC15: the second Remove fails fast");
             Assert.That(SceneLedger.LoadedCount("Solo"), Is.EqualTo(1), "前提: 実体がロードされていた");
-            Continued.Premise("解放が投げた", true);
+            Continued.Premise("解放が 1 回投げた", releaseThrew == 1);
             Continued.Seen("G1 G7", "解放の失敗が、2 回の Remove の例外と ReleaseFailed の終わりで出る");
         });
 

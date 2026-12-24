@@ -43,6 +43,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 await director.UnloadScene("TestScene");
                 gate.TrySetResult();
                 await add;
+                Assert.That(director.ContainsScene("TestScene"), Is.False, "旧い Add が戻った時には外れている");
                 await ended;
                 Continued.Seen("G2", "個体の終わりで片付いている");
                 Continued.Replaced("Unload の span: Deferred", sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Deferred"), 1, 0);

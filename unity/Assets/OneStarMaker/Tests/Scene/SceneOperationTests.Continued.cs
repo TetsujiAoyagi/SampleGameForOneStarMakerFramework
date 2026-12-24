@@ -169,6 +169,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 await successorRemove!.Value.Request;
                 Assert.That(successorInstance, Is.Not.Null.And.Not.SameAs(oldInstance), scene + ": 次の個体は別の個体");
                 Assert.That(Continued.IsEnded(oldInstance), Is.True, scene + ": 前の個体は終わっている");
+                Continued.Premise(scene + ": 次の個体がロードの途中に居る", StateIs("Solo", SceneState.Loading), true, false);
                 Continued.Replaced(scene + " successor keeps its pending unload", StateIs("Solo", SceneState.Loading) && Director.HasPendingUnload("Solo"), true, false);
 
                 successorGate.TrySetResult();
@@ -179,7 +180,102 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That((await Within(successorInstance!.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), scene + ": successor removed");
                 Continued.AssertClean(scene, "Solo");
                 Continued.AssertNoOverlap();
-                Continued.Seen("G2 G6", scene + ": 前と次の個体が終わり、片付いている。重なりなし");
+                Continued.Seen("G2", scene + ": 前と次の個体が終わり、片付いている");
+                OnEvent = null;
+                Director.Dispose();
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator ReentrantRemoval_KeepsSuccessorPendingUnload_Substitute()
+            => Continued.Test(async () =>
+        {
+            // 元の件は、終わりの通知の中で次の個体の Add と Unload を続けて出す。候補では、次の個体が PreLoad も始めずに終わるので、
+            // 前と次の実体が重ならない事（G6）を観測できない。ここでは次の個体のロードを始めさせてから Unload を出す。
+            foreach (var path in new[] { "cancel", "failure", "pending" })
+            {
+                var scene = "AC2 substitute " + path;
+                BuildTree(("Solo", null, LoadType.OnDemand));
+                Continued.NextCase();
+                var firstCreated = true;
+                var failGate = new UniTaskCompletionSource();
+                Factory.OnCreated = created =>
+                {
+                    if (!firstCreated)
+                    {
+                        return;
+                    }
+
+                    firstCreated = false;
+                    if (path == "cancel")
+                    {
+                        created.PreLoadAction = ct => UniTask.Never(ct);
+                    }
+                    else if (path == "failure")
+                    {
+                        created.PreLoadAction = async _ =>
+                        {
+                            await failGate.Task;
+                            throw new InvalidOperationException("preload failed: " + scene);
+                        };
+                    }
+                };
+
+                var oldGate = new UniTaskCompletionSource();
+                var successorGate = new UniTaskCompletionSource();
+                if (path == "pending")
+                {
+                    Director.SceneLoadGates["Solo"] = oldGate;
+                }
+
+                ISceneInstance? successorInstance = null;
+                SceneOperation? successor = null;
+                OnEvent = sceneEvent =>
+                {
+                    if (successor != null || (EventName(sceneEvent) != "Removed:Solo" && EventName(sceneEvent) != "CancelCleanedUp:Solo"))
+                    {
+                        return;
+                    }
+
+                    Director.SceneLoadGates["Solo"] = successorGate;
+                    successor = Ops.BeginAdd("Solo");
+                    successorInstance = ((IScenes)Director).Find("Solo");
+                };
+
+                var old = Ops.BeginAdd("Solo");
+                var oldInstance = ((IScenes)Director).Find("Solo")!;
+                await WaitAsync(scene + " old held", () => StateIs("Solo", path == "pending" ? SceneState.Loading : SceneState.PreLoading));
+                if (path == "failure")
+                {
+                    failGate.TrySetResult();
+                }
+                else
+                {
+                    await Ops.BeginUnload("Solo").Request;
+                    oldGate.TrySetResult();
+                }
+
+                await WaitAsync(scene + " old returned", () => old.Request.Status != UniTaskStatus.Pending);
+                var oldFailure = await CaptureAsync(old.Request);
+                Assert.That(oldFailure, path == "failure" ? Is.InstanceOf<InvalidOperationException>() : Is.Null, scene + ": old result");
+                Continued.Seen("G1", scene + ": 前の Add が決着");
+                Assert.That(successor, Is.Not.Null, scene + ": successor issued from the terminal notification");
+                Assert.That(successorInstance, Is.Not.Null.And.Not.SameAs(oldInstance), scene + ": 次の個体は別の個体");
+                await WaitAsync(scene + " successor loading", () => StateIs("Solo", SceneState.Loading));
+                Continued.Premise(scene + ": 終わりの通知の中で出した次の個体が、ロードの途中に居る", SceneLedger.Started("Solo") && !Continued.IsEnded(successorInstance));
+                Assert.That(Continued.IsEnded(oldInstance), Is.True, scene + ": 前の個体は終わっている");
+                Assert.That(Continued.LeftOf(oldInstance), Is.Empty, scene + ": 次の個体のロードの途中で、前の個体は片付いている");
+                Continued.AssertNoOverlap();
+                Continued.Seen("G6", scene + ": 次の個体の始まりは、前の個体の返却の後。重なりなし");
+
+                var removed = Continued.CleanOf(((IScenes)Director).Remove(successorInstance!), successorInstance!).Preserve();
+                successorGate.TrySetResult();
+                Assert.That((await Within(removed)).Reason, Is.EqualTo(SceneEndReason.Removed), scene + ": successor removed");
+                await successor!.Value.Request;
+                Continued.Seen("G1", scene + ": 次の Add と撤去が決着");
+                Assert.That(Director.ContainsScene("Solo"), Is.False, scene + ": 名前が空く");
+                Continued.AssertClean(scene, "Solo");
+                Continued.Seen("G2", scene + ": 撤去の決着の時点で次の個体が、最後に前と次の両方が片付いている");
                 OnEvent = null;
                 Director.Dispose();
             }

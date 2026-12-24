@@ -120,7 +120,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(closingStartedBeforeLegacy, Is.True, label + ": the closing started before the legacy Add");
                 var legacyFailure = await CaptureAsync(legacy);
                 Assert.That(legacyFailure, Is.InstanceOf<InvalidOperationException>(), label + ": legacy Add after the closing started (T13)");
-                Continued.Seen("G1 G8", label + ": 閉じる途中の親の下への旧い Add は、例外で決着し、個体を作らない");
+                Continued.Seen("G1 G8", label + ": 閉じる途中の親の下への旧い Add は、例外で決着する");
                 var ended = Continued.Clean(root.WhenEnded, "Root", "Child").Preserve();
                 rootUnload.TrySetResult();
                 Assert.That(await Within(request.Instance!.WhenReady), Is.False, label + ": WhenReady false");
