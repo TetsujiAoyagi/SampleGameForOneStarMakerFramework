@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `A`（revision 3。revision 2 の凍結の後、W0 の途中で受けた計画レビューで判定の規則の穴が見つかったので、Phase A を開き直した。**未凍結**。Unity の run は、再凍結まで行わない）
+- status: `A`（revision 4。revision 2 の凍結の後、W0 の途中で受けた計画レビューで判定の規則の穴が見つかったので、Phase A を revision 3 として開き直し、その再レビューの 2 件を revision 4 で直した。**未凍結**。Unity の run は、再凍結まで行わない）
 - branch: `claude/scene-kernel-unverified-tests`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-unverified-tests-probe`（PR にしない。マージしない）
 - implementation base commit: `4c31b6e4`（`develop`）。実験の branch は、K2b の仮配線の凍結 head `6be7b089` へ `4c31b6e4` を merge して始める
 - implementation head commit: 未固定（配線の凍結 head と、書き換えた test の凍結 head を、§4 の W1・W3 で書く）
-- A3 凍結記録（revision 3）: 未。
-- A3 凍結記録（revision 2。revision 3 で置き換える）: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
+- A3 凍結記録（revision 4）: 未。
+- A3 凍結記録（revision 2。revision 4 で置き換える）: 承認者 owner（root）、2026-12-24、対象 revision 2（`a8ca996c`）。根拠: 主担当の会話で、凍結してよいか（§5 の run と D9 の project の Build・起動の許可を含む）を問い、telemetry で測れるかの確認に答えた後、owner が「そのまま進めよう」と答えた。外部の計画レビューは行っていない。凍結の commit は §0 と §2.7 の最後の 1 項目だけを変え、答えと合否に関わる所は `a8ca996c` のままである
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えを続けるかの判断に使う）
 - workflow task: `scene-kernel-unverified-tests`
 - owner: root（依頼者）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: revision 3 の凍結の後に、Phase B（実行の担当）。§4 の W0 の残り（§6）から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
+  - 次の Phase と作業: revision 4 の凍結の後に、Phase B（実行の担当）。§4 の W0 の残り（§6）から W5。実験の branch `claude/scene-kernel-unverified-tests-probe` を別の worktree に作り、code はそこだけへ commit する。結果（§6・§0 の head と証拠の欄・この票）は、この文書の branch へ書く。終わったら W5b の担当（測っていない別の文脈）へ渡す
   - 読む物: この文書の全部。program §9 の「次の作業」の 1・2・4 と「性能の測り方」。K2b の記録（`git show b994cb04:docs/handoff/SCENE_KERNEL_K2B_WIRING_SPIKE.md`）の §2.3・§6.1 の Q1 と Q2・§6.3
   - 必要な権限: Unity の EditMode の run と、測る project の Build・起動（D11。凍結した時に許可される）。commit・push は上の 2 つの branch だけ
   - 停止規則: §2.6。§1〜§5 を変えない。変えないと進めない時は、理由と案を書いて Phase A へ返す。owner の指示なしにマージしない
@@ -117,7 +117,7 @@ run が `無効` なのは、compile error、切替か filter の違い、記録
 |---|---|---|---|
 | 1 | 書き換えた test が対照で落ちる。`REPLACED` の値が、対照で元の期待と違う。または対照で前提が起きない | まだ答えにしない | 書き換えの誤りを直す。直せなければ行 7 |
 | 2 | 候補で、保証の言明で落ちる。または保証の決着を待つ所で止まる | `破れ` の候補 | その 1 件だけで流し直す。下の「破れの分け方」 |
-| 3 | 候補で、保証でない言明で落ちる。または `REPLACED` の値が、候補の期待値と違う | まだ答えにしない | 原因を Δn・Nn の規則と code の行で書ければ、一覧に足して替える（全部で 3 巡まで）。書けなければ `破れ（原因不明）` の候補として行 2 と同じに扱う |
+| 3 | 候補で、保証でない言明で落ちる。または `REPLACED` の値が、候補の期待値と違う | まだ答えにしない | **その値が G の違反なら、値の不一致の形で見つかっても行 2 で読む。** 期待値を直してよいのは、保証の言明が全部成り立っている時だけ。原因を Δn・Nn の規則と code の行で書ければ、一覧に足して替える（全部で 3 巡まで）。書けなければ `破れ（原因不明）` の候補として行 2 と同じに扱う |
 | 4 | 最後まで走ったが、「確かめる保証」のどれかが D5 の公開の結果で観測されていない | まだ答えにしない | 観測を足す（行 3 の巡に数える） |
 | 5 | 候補で前提が起きず、「確かめる保証」が、その前提についての物である（失敗の扱いの G7、失敗や再入の後の G11、閉じかけの親への要求の G8 など） | まだ答えにしない | 行 7 |
 | 6 | 最後まで走り、「確かめる保証」の全部が公開の結果で観測され、成り立つ | `破れなし`。前提が起きなかった件は `破れなし（前提は起きえない）` とし、起きえない規則を書いて別に数える | — |
@@ -135,7 +135,7 @@ run が `無効` なのは、compile error、切替か filter の違い、記録
 | 4 | 候補で、保証でない言明か、期待値の不一致で落ちる | §2.4 の行 3 と同じ。直せる巡が残っていなければ `破れ（原因不明）` の候補 |
 | 5 | 両側で前提が起き、保証の全部が観測され、期待値と一致する | `破れなし（代わりの検査）` |
 
-両側で通っただけでは 5 にならない。引き継げない保証が在れば、その保証だけを `測れない` とし、件の答えも `測れない` にする。
+両側で通っただけでは 5 にならない。元の test が同じ保証を入口ごと（親を指す `AddChild` と名前だけの `Add` など）に言明している時は、入口ごとに観測する。保証の一部が観測できない事を、注記だけで済ませて 5 にしない。引き継げない保証が在れば、その保証だけを `測れない` とし、件の答えも `測れない` にする。
 
 **破れの分け方。** `破れ` の候補は、次の順で分ける。分けられない事は `測れない` の理由にしない。
 1. 誤っている test の行を書ける → test の誤り。直して取り直す。
@@ -271,7 +271,7 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | `SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal` | S1 | G1・G2（P・N・M が終わる） |
 | `SceneTreeClosureTests.ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`（Δ5 にも付ける） | S4 | G1・G2・G4・G5 |
 | `SceneTreeClosureTests.ParentRemove_ConsumesChildPendingUnloadOnce` | S1 | G2・G4・G5 |
-| `SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` | 代わりの検査 | G2・G8。候補は取り下げの同じ呼び出しで C も N も閉じるので、「印の無い N が、閉じかけの C の下に居る」時点が来ない。C のロードの gate を開ける前に要求を出す形は使えない: 対照の C は予約の段階で閉じておらず、`Add(Y)` を受理して予約を解く（`ReservedAncestor_…` が言明している振る舞い）。代わりに、同じ取り下げの後に gate を開け、**C の実体の unload を握った時点**で `AddChild(N, Y)` と名前だけの `Add(Y)` を出す。前提: C が閉じていて終わっておらず、N は終わっている。期待（両側とも）: 前の 1 つは `ParentEnded`、後の 1 つは `ParentLeaving` の拒否、Y は 1 度も作られない、unload を戻すと C が `Withdrawn` で終わる。N が生きている間の拒否は見ていないので、答えの隣にそう書く |
+| `SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` | 代わりの検査 | G2・G8（親を指す `AddChild` と、名前だけの `Add` のそれぞれ）。手順と期待値は、この表の下の「閉じかけの親の代わりの検査」 |
 | `ScenesDebugCommandHandlerTests.Handler_PendingUnloadAfterPointOfNoReturn_IsMarkedOnlyOnThatRow` | S1 | G2 |
 | `StreamingIntegrationTests.PendingUnload_CellStabilizes_ThenAutoUnloads` | S1 | G2 |
 | `DistanceSeasonIntegrationTests.DeferredRemove_SwitchesWithoutReentry` | S2 | G2・G6 |
@@ -279,20 +279,45 @@ revision 3 で、75 本の本体の言明と、この欄を 1 本ずつ突き合
 | `MajorEventDriverTests.CompletionDuringLoading_EndsAndUnloadsOnce` | S1 | G2・G4 |
 | `MajorEventDriverTests.TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds` | S1 | G2・G6 |
 
-**`SceneRemovedLoadFailureTests` の、必ず在る記録（revision 3）。** 元の `AssertOrder` は、記録が欠けると順を比べずに通る。書き換えた test は、先に下の回数を言明し、回数が 1 の物だけを、分岐なしで比べる。対照は、どの時点でも N・M・P の `OnPreUnLoaded` と解放が 1 回ずつ。候補は、段の規則（論理の段を終えた個体だけが退場の hook を通り、実体のロードを終えた個体だけが解放を通る。子の実体は、親の実体の後に始まる）から次になる。
+**閉じかけの親の代わりの検査（`ReservedChildReadyEvent_…`）。** 元の test は、C が閉じかけで、N は生きていて自分には印が無い時に、2 つの入口がどちらも `ParentLeaving` で拒む事を見る。C のロードの gate を開ける前に要求を出す形は使えない: 対照の C は予約の段階で閉じておらず、`Add(Y)` を受理して予約を解く（`ReservedAncestor_…` が言明している振る舞い）。操作は元と同じ（C の取り下げ → C のロードの gate を開ける）にし、**N の `OnAfterUnLoaded` と、C の実体の unload を握って**、2 つの時点で同じ 2 つの要求を出す。
 
-| 握った時点 | `OnPreUnLoaded` N / M / P | 解放 N / M / P | G3 が見える物 |
+| 時点 | 前提（`PREMISE`。両側とも） | `AddChild(N, Y)` | `Add(Y)` |
 |---|---|---|---|
-| `PLoad` | 0 / 0 / 0 | 0 / 0 / 1 | 無い（前提は起きえない） |
-| `NLoad` | 0 / 1 / 0 | 1 / 1 / 1 | M |
-| `NLoaded`・`NStabled` | 1 / 1 / 0 | 1 / 1 / 1 | N・M |
+| (A) gate を開け、N の `OnAfterUnLoaded` に入った後。まだ戻さない | C も N も閉じていて（`IsClosing`）、どちらも終わっていない | `ParentLeaving` | `ParentLeaving` |
+| (B) N の hook を戻し、C の実体の unload に入った後 | C は閉じていて終わっていない。N は終わっている | `ParentEnded` | `ParentLeaving` |
+
+- どちらの時点の後も、最後まで、Y は 1 度も作られない。unload を戻すと、C は `Withdrawn` で終わり、部分木に何も残らない（G2）。
+- **G8 の観測は (A) で決める。** 生きている閉じかけの親への `AddChild` を通す誤りは、(B) では `ParentEnded` に隠れるためである。(A) の前提か、2 つの入口のどちらかを観測できなければ、この件は `測れない` で、Δ1 の「全部の件が `破れなし`」に入れない。
+- **別に記録する事（合否に入れない）:** 「N 自身に印が無い」時点の有無。取り下げの呼び出しが戻った直後の `N.IsClosing` を `REPLACED` に残す（予想: 対照は偽、候補は真）。候補は、C を閉じる同じ処理の中で、効果を渡す前に子孫の全部へ印を付けるので（`SceneKernel.CloseBatch`）、この操作では印の無い N が見えない。必須の子への遅らせた Remove では、印が祖先だけに在る時点が候補にも在りうるが、元の test の操作ではないので、この件では答えない（K2c への入力に名前を残す）。
+
+**`SceneRemovedLoadFailureTests` の、必ず在る記録。** 元の `AssertOrder` は、記録が欠けると順を比べずに通る。書き換えた test は、次の 2 つを分けて、この順に言明する。
+
+**(1) 保証（到達した段から決まる）。破れは §2.4 の行 2 で、行 3 で期待値を直してはならない。** 到達は fixture の記録で読む（`OnPreLoaded` の開始、実体のロードの成功、`OnLoaded` の正常な終わり）。実体のロードの成功は、記録を 1 つ足す。
+
+| 到達した事 | 必須になる事 | 保証 |
+|---|---|---|
+| `OnPreLoaded` を始めた | `OnAfterUnLoaded` と `Dispose` がちょうど 1 回 | G4 |
+| 実体のロードが成功した | 解放がちょうど 1 回（S8） | G2 |
+| `OnLoaded` を正常に終えた | `OnPreUnLoaded` がちょうど 1 回 | G3 の前提（元の `AssertOnce`） |
+| N・M の `OnPreUnLoaded` と、N・M の解放が在る | その `OnPreUnLoaded` が、N・M の最初の解放より先 | G3 |
+| P の解放に入った（unload の入口の中で読む） | N・M が終わっていて、成功したロードの分の解放が済んでいる | G5 |
+| P の `OnPreUnLoaded` が在る | N・M の最後の解放より後 | 元の言明の、既存の順の条件 |
+
+`OnPreUnLoaded` と解放が 2 回以上なのも、到達に依らず行 2 である。
+
+**(2) どの段に到達するかの予測。** 対照は、どの時点でも N・M・P が 3 つとも到達する。候補は、段の規則（子の実体は、親の実体の後に始まる。閉じた後は、次の段を始めない）から次になる。
+
+| 握った時点 | 実体のロードの成功 N / M / P | `OnLoaded` の終わり N / M / P | G3 が見える物 |
+|---|---|---|---|
+| `PLoad` | 0 / 0 / 1 | 0 / 0 / 0 | 無い（前提は起きえない） |
+| `NLoad` | 1 / 1 / 1 | 0 / 1 / 0 | M |
+| `NLoaded`・`NStabled` | 1 / 1 / 1 | 1 / 1 / 0 | N・M |
 | `PLoaded`・`PStabled` | 1 / 1 / 1 | 1 / 1 / 1 | N・M |
 
-- **G3:** 回数が 1 の N・M の `OnPreUnLoaded` が、N・M の最初の解放より先。m-G3 では、`NLoaded` から `PStabled` の 4 時点 × 2 本が赤になる事を求める。
-- **G5:** P の解放の時点で（unload の入口の中で読む）、N・M が終わっていて、解放が在る物はそれが済んでいる。あわせて、P の `OnPreUnLoaded` が在る時は、N・M の最後の解放より後（元の言明の、既存の順の条件）。
-- **G4:** fixture に `OnPreLoaded` の開始・`OnAfterUnLoaded`・`Dispose` の記録を足す（§2.3）。P・N・M は、両側のどの時点でも `OnPreLoaded` を始めているので、後の 2 つは 1 回ずつ。
-- `PLoad` の候補は、退場の hook を通る個体が無い。この G3 だけは §2.4 の行 4・5 に当てず、`前提は起きえない` と書く（上の回数の言明が通った時に限る）。ほかの保証は、`PLoad` でも観測する。
-- 候補の回数がこの表と違う時は、§2.4 の行 3 で読む。
+- **(1) が全部成り立ち、(2) の到達だけが予測と違う時に限り、§2.4 の行 3 で読む。** 直すのは (2) の表だけで、(1) は変えない。例: `NLoaded` で N の実体のロードが成功し、N の解放が 0 回なら、行 2。N の実体のロードがそもそも始まっていなければ、行 3。
+- (2) も言明するので、記録が欠けて (1) を比べずに通る事は無い。
+- m-G3 では、`NLoaded` から `PStabled` の 4 時点 × 2 本が赤になる事を求める。
+- `PLoad` の候補の G3 だけは §2.4 の行 4・5 に当てず、`前提は起きえない` と書く（(1) と (2) が通った時に限る）。ほかの保証は、`PLoad` でも観測する。
 
 **Δ5（5 本。ほかに上の `ParentRemove_ChildFailsAfterDeadline_…`）** — 閉じた部分木のロード中の子を、Active まで進めずに外す。
 
@@ -451,6 +476,13 @@ W0 の途中（revision 2 の下で始め、計画レビューを受けて止め
 | R2 | [P1] `SceneRemovedLoadFailureTests` の 12 件で、`AssertOrder` の順の保証が表から抜け、記録が欠けると比べられない。G4 の観測の所も無い | 採用。§3「必ず在る記録」、§2.3 の G4 の観測、m-G3。`LegacyUnload_…` は `AssertOrder` を呼ばないので G3 は付けない |
 | R3 | [P2] 遅れて戻る段の後の参照の残りが、Q2 の答えの写しに入っていない | 採用。§2.5 の行 1・行 2 |
 
+**再レビュー（revision 3、`5cfbb544`）**（2026-12-24。同じ PR の timeline のコメント。静的なレビュー。前回の 3 件の修正と、費用の区間は確認済みで、追加の指摘は次の 2 件）
+
+| # | 指摘 | 採否 |
+|---|---|---|
+| R4 | [P1] 閉じかけの親の代わりの検査は N の終わった後なので、生きている閉じかけの親への `AddChild` だけを誤って通す実装でも緑になる。合格に含めるかも決まっていない | 採用。N の `OnAfterUnLoaded` を握れば、両側で N が生きていて閉じている時点を作れるので、`測れない` にせずそこで見る。C の unload の時点は残す。「印の無い N が在るか」は合否と分けて記録する。入口ごとに観測する事を、§2.4 の代わりの検査の一般の規則にも足した |
+| R5 | [P2] 回数が表と違う時を一律に行 3 へ送るので、解放の欠けのような保証の違反でも期待値を直せる | 採用。§3 を、保証（到達した段から必須。行 2）と、到達の予測（行 3）に分けた。§2.4 の行 3 にも同じ区別を書いた |
+
 **起草の担当の再点検（revision 3）**
 
 | # | 見つけた事 | 直し |
@@ -460,6 +492,6 @@ W0 の途中（revision 2 の下で始め、計画レビューを受けて止め
 | S3 | 「確かめる保証」の抜けは R2 の 12 件だけでなく、ほかに約 30 行に在った（片付けの例外の G7、要求の決着の G1、再入の G11 など） | §3 の全行を本体と突き合わせて足した |
 | S4 | 参照の数を見るのが、成功した往復だけだった | §2.5 の出口の種類 |
 
-起草の担当の側の再レビュー（A2）は行わない。revision 3 の変更は、答えの条件を厳しくする物と、対象の test の前提の直しだけで、費用の区間・線・作業順を変えていない。
+起草の担当の側の再レビュー（A2）は行わない。revision 3・4 の変更は、答えの条件を厳しくする物と、対象の test の前提の直しだけで、費用の区間・線・作業順を変えていない。
 
-確かめられていない事: revision 3 は、別の文脈のレビューをまだ受けていない。D9 の project の Build（W0 で見る）、撤去の要求から最初の `Yield` までに別の待ちが無い事（W0 の自己検査で見る）。
+確かめられていない事: revision 4 で足した 2 か所は、別の文脈のレビューをまだ受けていない。D9 の project の Build（W0 で見る）、撤去の要求から最初の `Yield` までに別の待ちが無い事（W0 の自己検査で見る）。
