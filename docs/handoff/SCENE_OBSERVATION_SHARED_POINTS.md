@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 revision 3 凍結済み。次は Phase B、実装未着手）
+- status: `B`（実装完了、次は動作確認）
 - branch: `claude/scene-observation-shared-points`
 - implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（`develop`、PR #305 のマージ）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-24、owner（root）が revision 3（`f7065ba7bed7fff82844b16f72c8cd2d2b29f1df`）の凍結を承認。会話で「コメントを確認し対応後に凍結」と指示を受け、外部レビュー 2 件を反映し差分を照合した。
 - risk: `normal`（公開面に足すのは、観測の名前の enum の値 1 つと、payload の組立の method 1 つ。wire の欄・golden・asmdef・公開 API の署名は変えない。今の Director が出す行は変えない）
 - owner: root（依頼者）
@@ -14,13 +14,14 @@
 - expires: 2027-01-31 または本スライスの完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[12 章](../../unity/Assets/Docs/Architecture/12-telemetry.md)（Verbose の名前の一覧）、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の「次の作業」の 6
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file・期待値・照合 script は無い。計画の固定入力は implementation base とこの凍結 commit）。
-- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
+- Phase B result snapshot の取得案内・状態: 未保存（B の結果は §6。T1 の XML・log・step と終了記録はローカル担当が保持し、Artifact Storage の取得案内は未発行）。
+- evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当。
-  - 次の作業: owner から実装の着手指示を受けた別セッションで §0〜§5 を読み、§3 の範囲で §4 の順に実装する。着手時期の推奨は §2。B の出口は既存の Draft PR への push と動作確認担当への引継ぎ。
+  - 次の Phase・役割: 動作確認の実行担当（Phase B と別セッション）。
+  - 次の作業: §5 の実経路で Windows の installed Built fixture を確認し、動作確認の生の結果を §6 に残す。期待との差があれば B へ戻す。
   - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
-  - 必要な権限: Phase B の file 編集、機械検査、Editor コンパイル確認、§5 の起点 filter に限る T1、既存 Draft PR の更新。Build、AC7 の実経路、判定 C の限定 run と誤実装 patch、全回帰は後続担当が行う。
-  - 停止規則: 引き継ぐ commit・凍結記録・PR 状態ブロックが一致しない場合や §4 の「A に返す条件」に当たる場合は止める。実験の branch（`claude/scene-kernel-unverified-tests-probe`）へは commit しない。
+  - 必要な権限: Windows の PC、指定版の Editor、installed Built の revision、DebugStudio の接続と保存結果を読む権限。
+  - 停止規則: 引き継ぐ commit、実装 head、PR 状態ブロックを照合する。fixture や接続が不成立なら §5 に従って止め、生の結果を記録する。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -308,3 +309,19 @@ AC4 の要求の時刻順と AC7 の現行経路の照合も再確認した。�
 | P2 / AC3: 既存の取消テストは最終段の重複や個体の取り違えを検出できない。 | 採用。既存テストはそのまま保持する。新規の `LastPhaseClosesOncePerInstance` に PreLoad 中の取消を加え、対象と連番で結んだ最終段がちょうど 1 件になることを必須にした。 |
 
 revision 2 から目的・利用者・責務配置は維持した。いずれも現行コードの挙動または既に要求した AC3 の具体化なので、設計・目的の A2 を再実施する必要は無い。追加した条件、判定必須テスト、対応する patch を静読で照合した。
+
+
+## 6. Phase B 実装結果
+
+- 実装: `ScenePair` が個体の段の観測を結び、`RunCleanupSync` が同じ個体の最後の段を閉じる。`SceneRequest` は Verbose で受理した要求を初めて公開する時、引き続き Verbose なら、確定した結果から 1 行を送る。組立が失敗しても既存の公開を続ける。
+- テスト: AC3〜AC6 の既定ケースと位置の検査を実装した。未定義名、PreLoad 中の取消、アセット解放中・破棄中の閉鎖と例外を含む。4 本の AC3 テストで使う asset 解放の差し込みは既存の `IAssetManagement` を委譲する test 内の実装で、製品に差し込み口を追加していない。
+- HANDOFF との差: 受け入れ条件、責務の配置、wire と asmdef は凍結どおり。owner の着手指示により本スライスの実装を先に行った。候補への取り込みと対照は program §9 の後続に残す。
+- T0: `contract-audit -BaseRef origin/develop` はエラー 0、`docs-audit` はエラー 0（既存警告 6）。protocol codegen は 56 生成物一致。DebugStudio は .NET 8 で 569 件通過。
+- T1: Unity 6000.6.9f1、描画あり、§5 の起点 filter。コンパイルエラー 0、実行 96・Passed 96・Failed 0・Skipped 0・Inconclusive 0。Unity は自然終了し、runner の `step.json` は `passed`、終了コード 0。新規の要求・片付けテストと既存の位置・Off の検査が XML に存在し、すべて通過した。
+- 未実行: AC7 の実経路、判定 C の限定 run と誤実装 patch、全回帰ゲート、候補配線での対照。Phase B では Build を実行していない。
+- implementation head commit: §0 に記載。
+- Phase B 担当: Codex（OpenAI）。既存テストへの影響は別セッションが静読し、実装担当が呼び出しとテストを再確認した。
+
+### 動作確認
+
+- 未実施。次の実行担当は §5 の AC7 実経路で生の観測を記録する。

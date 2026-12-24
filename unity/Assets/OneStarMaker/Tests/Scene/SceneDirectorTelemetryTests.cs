@@ -11,6 +11,7 @@ using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetDescriptions;
+using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
@@ -540,7 +541,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 onStabled.TrySetResult();
                 await request;
                 await joined;
-                Assert.That(sink.Records.Count(r => r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.EqualTo(1));
+                Assert.That(sink.Records.Count(r => r.Name == TelemetryStartType.ScenePhase &&
+                    r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.EqualTo(1));
 
                 await scenes.Remove(request.Instance!);
                 Factory.OnCreated = null;
@@ -595,6 +597,289 @@ namespace OneStarMaker.Tests.SceneSystem
                 Entered.TrySetResult();
                 return Release.Task;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator LastPhaseClosesOncePerInstance() => UniTask.ToCoroutine(async () =>
+        {
+            var (sink, original) = BeginFinalPhaseCapture();
+            try
+            {
+                using (var director = SetupSingleScene())
+                {
+                    var instance = await director.Add("TestScene");
+                    await director.Remove(instance);
+                    Factory.GetCreated("TestScene").Dispose();
+                    Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.EqualTo(1));
+                }
+
+                sink.ClearRecords();
+                using (var director = SetupSingleScene())
+                {
+                    var entered = new UniTaskCompletionSource();
+                    Factory.OnCreated = scene => scene.PreLoadAction = async token =>
+                    {
+                        entered.TrySetResult();
+                        await UniTask.WaitUntilCanceled(token);
+                        token.ThrowIfCancellationRequested();
+                    };
+                    var loading = director.AddScene("TestScene", null, CancellationToken.None);
+                    try
+                    {
+                        await entered.Task;
+                        await director.UnloadScene("TestScene");
+                        await loading;
+                        var canceled = sink.Records.Single(row => row.Name == TelemetryStartType.ScenePhase &&
+                            row.Payload.Stage == "LoadCanceled" && row.Payload.TargetIdentity == "TestScene");
+                        Assert.That(canceled.Payload.InstanceSequence, Is.GreaterThan(0));
+                        Assert.That(FinalPhaseCount(sink, canceled.Payload.InstanceSequence), Is.EqualTo(1));
+                    }
+                    finally { Factory.OnCreated = null; }
+                }
+
+                foreach (var closeInRelease in new[] { true, false })
+                {
+                    sink.ClearRecords();
+                    using var director = closeInRelease ? SetupReleaseSceneDirector(owner => owner.Dispose()) : SetupSingleScene();
+                    var instance = await director.Add("TestScene");
+                    if (!closeInRelease) CloseFromDispose(director, null);
+                    await IgnoreClosure(director.UnloadScene("TestScene"));
+                    Assert.That((await instance.WhenEnded).Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
+                    Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.EqualTo(1));
+                }
+            }
+            finally { EndFinalPhaseCapture(sink, original); }
+        });
+
+        [UnityTest]
+        public IEnumerator DirectorCloseEmitsNoCutPhase() => UniTask.ToCoroutine(async () =>
+        {
+            var (sink, original) = BeginFinalPhaseCapture();
+            try
+            {
+                using (var director = SetupSingleScene())
+                {
+                    var physical = new UniTaskCompletionSource();
+                    director.SceneLoadGates["TestScene"] = physical;
+                    var request = director.Add("TestScene");
+                    try
+                    {
+                        await UniTask.WaitUntil(() => director.GetSceneState("TestScene") == SceneState.Loading);
+                        director.Dispose();
+                        Assert.That((await request.Outcome).End?.Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
+                    }
+                    finally { physical.TrySetResult(); }
+
+                    Assert.That(sink.Records.Any(row => row.Name == TelemetryStartType.ScenePhase &&
+                        row.Payload.Stage == "Loading"), Is.False);
+                }
+
+                sink.ClearRecords();
+                using (var director = SetupSingleScene())
+                {
+                    var instance = await director.Add("TestScene");
+                    var entered = new UniTaskCompletionSource();
+                    var release = new UniTaskCompletionSource();
+                    Factory.GetCreated("TestScene").AfterUnLoadAction = () =>
+                    {
+                        entered.TrySetResult();
+                        return release.Task;
+                    };
+                    var removal = director.UnloadScene("TestScene");
+                    try
+                    {
+                        await entered.Task;
+                        director.Dispose();
+                    }
+                    finally { release.TrySetResult(); }
+
+                    await IgnoreClosure(removal);
+                    Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.Zero);
+                }
+
+                sink.ClearRecords();
+                using (var director = SetupSingleScene())
+                {
+                    var instance = await director.Add("TestScene");
+                    var fault = new InvalidOperationException("dispose after director closure");
+                    CloseFromDispose(director, fault);
+                    await IgnoreClosure(director.UnloadScene("TestScene"), fault);
+                    Assert.That((await instance.WhenEnded).Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
+                    Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.Zero);
+                }
+            }
+            finally { EndFinalPhaseCapture(sink, original); }
+        });
+
+        [UnityTest]
+        public IEnumerator ThrowingDisposePreservesPhaseBoundary() => UniTask.ToCoroutine(async () =>
+        {
+            var (sink, original) = BeginFinalPhaseCapture();
+            try
+            {
+                foreach (var throwFromObserver in new[] { false, true })
+                {
+                    sink.ClearRecords();
+                    using var director = SetupSingleScene();
+                    var order = new List<string>();
+                    var instance = await director.Add("TestScene");
+                    var scene = Factory.GetCreated("TestScene");
+                    scene.DisposeAction = () => throw new InvalidOperationException("dispose phase fault");
+                    var phase = director.TelemetryBuilders.Phase;
+                    director.TelemetryBuilders.Phase = (identity, sequence, directorId, state, ticks, next) =>
+                    {
+                        if (state == SceneState.AfterUnloading)
+                        {
+                            order.Add("phase");
+                            if (throwFromObserver) throw new InvalidOperationException("observer phase fault");
+                        }
+                        return phase(identity, sequence, directorId, state, ticks, next);
+                    };
+                    void RecordCleanupLog(string message, string stack, LogType type)
+                    {
+                        if (message.Contains("dispose phase fault", StringComparison.Ordinal)) order.Add("log");
+                    }
+
+                    Application.logMessageReceived += RecordCleanupLog;
+                    try
+                    {
+                        LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Cleanup failure: Dispose.*dispose phase fault"));
+                        await director.Remove(instance);
+                    }
+                    finally
+                    {
+                        Application.logMessageReceived -= RecordCleanupLog;
+                        scene.DisposeAction = null;
+                    }
+
+                    Assert.That(order, Is.EqualTo(new[] { "log", "phase" }));
+                    Assert.That(director.ContainsScene("TestScene"), Is.False);
+                    Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.EqualTo(throwFromObserver ? 0 : 1));
+                }
+            }
+            finally { EndFinalPhaseCapture(sink, original); }
+        });
+
+        [UnityTest]
+        public IEnumerator ReleaseSceneFailureEmitsNoFinalPhase() => UniTask.ToCoroutine(async () =>
+        {
+            var (sink, original) = BeginFinalPhaseCapture();
+            try
+            {
+                foreach (var closeFirst in new[] { false, true })
+                {
+                    sink.ClearRecords();
+                    var fault = new InvalidOperationException("asset release phase fault");
+                    using var director = SetupReleaseSceneDirector(owner =>
+                    {
+                        if (closeFirst) owner.Dispose();
+                        throw fault;
+                    });
+                    var instance = await director.Add("TestScene");
+                    if (!closeFirst)
+                        LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("asset release phase fault"));
+                    await IgnoreClosure(director.UnloadScene("TestScene"), fault);
+                    Assert.That((await instance.WhenEnded).Reason,
+                        Is.EqualTo(closeFirst ? SceneEndReason.DirectorClosed : SceneEndReason.ReleaseFailed));
+                    Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.Zero);
+                }
+            }
+            finally { EndFinalPhaseCapture(sink, original); }
+        });
+
+        private static (FakeTelemetrySink Sink, TelemetryLevel Original) BeginFinalPhaseCapture()
+        {
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            AppTelemetry.Level = TelemetryLevel.Verbose;
+            AppTelemetry.AddSink(sink);
+            return (sink, original);
+        }
+
+        private static void EndFinalPhaseCapture(FakeTelemetrySink sink, TelemetryLevel original)
+        {
+            AppTelemetry.RemoveSink(sink);
+            AppTelemetry.Level = original;
+        }
+
+        private static int FinalPhaseCount(FakeTelemetrySink sink, long sequence) => sink.Records.Count(row =>
+            row.Name == TelemetryStartType.ScenePhase && row.Payload.Stage == "AfterUnloading" &&
+            row.Payload.TargetIdentity == "TestScene" && row.Payload.InstanceSequence == sequence);
+
+        private void CloseFromDispose(SceneDirector director, Exception? fault)
+        {
+            var scene = Factory.GetCreated("TestScene");
+            scene.DisposeAction = () =>
+            {
+                // Director の閉鎖は同じ Scene を直接 Dispose する。外側の呼び出しだけで閉鎖と例外を起こす。
+                scene.DisposeAction = null;
+                director.Dispose();
+                if (fault != null) throw fault;
+            };
+        }
+
+        private TestableSceneDirector SetupReleaseSceneDirector(Action<SceneDirector> onRelease)
+        {
+            SetupSingleScene().Dispose();
+            var assets = new ObservedReleaseAssets(AssetManagement, () => onRelease(Director));
+            Director = new TestableSceneDirector(Factory, UICommon, Map, assets);
+            return Director;
+        }
+
+        private static async UniTask IgnoreClosure(UniTask operation, Exception? expected = null)
+        {
+            try { await operation; }
+            catch (Exception ex) when (ex is ObjectDisposedException || ReferenceEquals(ex, expected)) { }
+        }
+
+        private sealed class ObservedReleaseAssets : IAssetManagement
+        {
+            private readonly IAssetManagement _inner;
+            private readonly Action _onRelease;
+
+            internal ObservedReleaseAssets(IAssetManagement inner, Action onRelease)
+            {
+                _inner = inner;
+                _onRelease = onRelease;
+            }
+
+            public UniTask<IAssetHandle<T>> LoadAssetAsync<T>(AssetKey key, AssetOwner owner, CancellationToken ct = default)
+                where T : UnityEngine.Object => _inner.LoadAssetAsync<T>(key, owner, ct);
+
+            public UniTask<IAssetHandle<T>> LoadContentAssetAsync<T>(string logicalKey, string representation, AssetOwner owner,
+                CancellationToken ct = default) where T : UnityEngine.Object
+                => _inner.LoadContentAssetAsync<T>(logicalKey, representation, owner, ct);
+
+            public UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation,
+                SceneLoadOptions options = default, CancellationToken ct = default)
+                => _inner.LoadContentSceneAsync(sceneIdentity, representation, options, ct);
+
+            public UniTask<GameObject> InstantiateContentAsync(string logicalKey, string representation, Transform? parent = null,
+                bool worldSpace = false, CancellationToken ct = default)
+                => _inner.InstantiateContentAsync(logicalKey, representation, parent, worldSpace, ct);
+
+            public IAssetHandle<T> LoadAppAssetSync<T>(AssetKey key)
+                where T : UnityEngine.Object => _inner.LoadAppAssetSync<T>(key);
+
+            public UniTask<ISceneHandle> LoadSceneAsync(string sceneIdentity, SceneAssetDescription desc, string variant = "",
+                SceneLoadOptions options = default, CancellationToken ct = default)
+                => _inner.LoadSceneAsync(sceneIdentity, desc, variant, options, ct);
+
+            public UniTask UnloadSceneAsync(string sceneIdentity, CancellationToken ct = default)
+                => _inner.UnloadSceneAsync(sceneIdentity, ct);
+
+            public UniTask<GameObject> InstantiateAsync(AssetKey key, Transform? parent = null, bool worldSpace = false,
+                CancellationToken ct = default) => _inner.InstantiateAsync(key, parent, worldSpace, ct);
+
+            public void Release(IAssetHandle handle) => _inner.Release(handle);
+
+            public void ReleaseScene(string sceneIdentity)
+            {
+                _onRelease();
+                _inner.ReleaseScene(sceneIdentity);
+            }
+
+            public void ReleaseAll() => _inner.ReleaseAll();
         }
 
         [UnityTest]

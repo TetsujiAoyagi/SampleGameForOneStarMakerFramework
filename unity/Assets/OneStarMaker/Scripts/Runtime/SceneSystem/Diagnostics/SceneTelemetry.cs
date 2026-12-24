@@ -58,6 +58,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal delegate Observation UnloadRequestBuilder(SceneUnloadOutcome outcome, long startTicks, Stopwatch? timer);
 
+        internal delegate Observation RequestBuilder(string identity, long instanceSequence, long? directorObservationId,
+            SceneAddOutcome outcome, long startMicroseconds);
+
         internal delegate TelemetryRecord RecordBuilder(TelemetryStartType name, string identity, in Observation observation,
             bool success, TelemetryLevel level, long instanceSequence);
 
@@ -79,11 +82,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal PhaseBuilder Phase { get; set; } = BuildPhase;
             internal LoadRequestBuilder LoadRequest { get; set; } = BuildLoadRequest;
             internal UnloadRequestBuilder UnloadRequest { get; set; } = BuildUnloadRequest;
+            internal RequestBuilder Request { get; set; } = BuildRequest;
             internal RecordBuilder Record { get; set; } = BuildRecord;
             internal LoadSpanBuilder LoadSpan { get; set; } = BuildLoadSpan;
             internal UnloadSpanBuilder UnloadSpan { get; set; } = BuildUnloadSpan;
             internal SpanFinisher FinishSpan { get; set; } = AppTelemetry.FinishSpan;
         }
+
+        private static readonly Builders s_defaultBuilders = new();
 
         private readonly Builders _builders;
         private readonly string _identity;
@@ -131,6 +137,16 @@ namespace OneStarMaker.Runtime.SceneSystem
             AppTelemetry.WriteRecord(builders.Record(name, identity, observation, success, level, instanceSequence));
         }
 
+        internal static void WriteRequest(string identity, SceneInstance? instance, SceneAddOutcome outcome, long startMicroseconds)
+        {
+            var director = instance?.Owner as SceneDirector;
+            var builders = director?.TelemetryBuilders ?? s_defaultBuilders;
+            var sequence = instance?.Sequence ?? 0;
+            var observation = builders.Request(identity, sequence, director?.DirectorObservationId, outcome, startMicroseconds);
+            Write(builders, TelemetryStartType.SceneRequest, identity, observation,
+                outcome.Status == SceneRequestStatus.Ready, TelemetryLevel.Verbose, sequence);
+        }
+
         internal static long ObservationMicroseconds()
         {
             var ticks = Stopwatch.GetTimestamp();
@@ -164,6 +180,40 @@ namespace OneStarMaker.Runtime.SceneSystem
             var elapsedMs = timer != null ? timer.Elapsed.TotalMilliseconds : 0;
             var end = DateTime.UtcNow.Ticks;
             return new Observation(outcome.ToString(), elapsedMs, timer != null ? startTicks : end, end);
+        }
+
+        private static Observation BuildRequest(string identity, long instanceSequence, long? directorObservationId,
+            SceneAddOutcome outcome, long startMicroseconds)
+        {
+            var endMicroseconds = ObservationMicroseconds();
+            var elapsedMs = (endMicroseconds - startMicroseconds) / 1000.0;
+            var end = DateTime.UtcNow.Ticks;
+            var stage = outcome.Status switch
+            {
+                SceneRequestStatus.Ready => "Ready",
+                SceneRequestStatus.Withdrawn => "Withdrawn",
+                SceneRequestStatus.Rejected => outcome.Rejection switch
+                {
+                    SceneRejectReason.ParentLeaving => "Rejected.ParentLeaving",
+                    SceneRejectReason.ParentEnded => "Rejected.ParentEnded",
+                    SceneRejectReason.DirectorClosed => "Rejected.DirectorClosed",
+                    SceneRejectReason.ReleaseFailed => "Rejected.ReleaseFailed",
+                    _ => "Rejected.Unknown",
+                },
+                _ => outcome.End?.Reason switch
+                {
+                    SceneEndReason.Removed => "NotReady.Removed",
+                    SceneEndReason.ParentRemoved => "NotReady.ParentRemoved",
+                    SceneEndReason.Withdrawn => "NotReady.Withdrawn",
+                    SceneEndReason.Failed => "NotReady.Failed",
+                    SceneEndReason.DirectorClosed => "NotReady.DirectorClosed",
+                    SceneEndReason.ReleaseFailed => "NotReady.ReleaseFailed",
+                    _ => "NotReady.Unknown",
+                },
+            };
+
+            return new Observation(stage, elapsedMs, end - (endMicroseconds - startMicroseconds) * 10, end,
+                TelemetryPayload.ForSceneRequest(identity, stage, instanceSequence, directorObservationId, endMicroseconds));
         }
 
         private static TelemetryRecord BuildRecord(TelemetryStartType name, string identity, in Observation observation,
