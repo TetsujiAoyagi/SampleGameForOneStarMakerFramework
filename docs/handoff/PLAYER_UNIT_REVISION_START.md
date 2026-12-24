@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（判定 C 相当のローカル検証を実施。正式判定は未完了）
+- status: `C'`（ローカル相当の独立証拠監査を完了。全回帰ゲートへ）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
 - implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（凍結時の `develop` と一致）
 - implementation head commit: `301b753caf18c35c60e7cc6d5ffa9a9713038da3`
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未保存（実装と検査要約は §6。固定レビュー入力の原本はローカル担当が保全）
 - evidence bundle の取得案内・状態: 判定 C 相当の生記録、照合 script と fixture をローカル担当が保全。Artifact Storage の保存・取得確認は未完了
 - C' blind bundle の取得案内・状態: 独立レビュー用原本を保全。Artifact Storage への保存・取得確認は未完了。証拠の監査用は未生成
-- 引継ぎ票: 次は正式な判定 C の判断担当と実行担当。固定 SHA と §0〜§8（§5.4・§5.5 を含む）を照合し、初期設定済みの Workflow と Artifact Storage で既存の原本の保存・取得を確認する。強制終了した BuildPlayable の取得は自然終了に読み替えず、凍結条件と取り直し規則から必要な範囲を決める。権限は検証用 checkout、Unity と Player、loopback、desktop 操作、規定の Evidence 保存・取得。入力不一致、証拠経路の不成立、§4 の差し戻し条件で停止する。証拠の監査には固定 blind 入力と生証拠を渡す。
+- 引継ぎ票: 次は全回帰ゲートの実行担当。凍結条件、固定 implementation SHA、検証用 checkout を照合し、描画あり・空 filter で規定の runner を実行する。終了と生証拠が成立してから Phase D に引き継ぐ。owner は本件でローカル相当の監査・保存・引渡しを承認した。CI と保護規則には従う。
 
 §1〜§5 は Phase A の凍結版。Phase B の結果は §6 に記す。
 凍結時の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -359,12 +359,12 @@ base では遊べる Player も単位起動を拒否し、単位用の照合と�
 - 通常版の AC5・AC7〜AC10 は実機の項目が一致した。AC6 の初回は画面取得の不成立でクリック待ち期限切れ。原本は保全した。同じ Player と publish 済みの単位を全ファイルのハッシュで照合して別 run へコピーし、新しい cache と server で AC6 の操作だけを取得し直した。InGame まで進み、InGameScene と Season_Spring の二つの HTTP 取得・検証・登録を照合した。AC9 は破損応答 524,280 byte の配信と integrity 拒否、登録 0 件、対象単位の未導入を照合した。操作時刻と生ログは原本に保存し、画面は操作の記録に残した。
 - M2 は検出用 Player を別 run で再ビルド・再 publish した。正しい入力と同じ保護値の上書きで、検出用 Player が指定した単位を登録し、Title へ進んだ。通常版とは異なる GameAssembly と索引、新しい publish の自然終了を確認した。
 - 取得の制約: 通常版と M2 の BuildPlayable は XML 完成の後に既知の native 終了 stall が起き、対象 Unity の所有を照合して停止した。二つの停止記録をそれぞれ保全した。実際の Player の観測は暫定の結果として保持する。BuildPlayable の取得は自然終了の合格に読み替えない。
-- 全回帰ゲート: 未実施
+- 全回帰ゲート: 固定 implementation head で空 filter・描画ありの実行を開始。合否は実行後に記録する。
 
 ## 8. Phase C'
 
 - 独立レビュー: 完了（検証前の静的レビュー）。Codex（GPT-6、OpenAI）の新規セッションが、凍結入力・実装の完全差分・T0/T1 結果を持つ盲検原本をハッシュ照合して確認した。発見 C・外部レビューの所見や可変 HANDOFF・PR は入力から除外した。阻害指摘 0 件。両者の所見は記録後に突き合わせた。同系列のため共通の盲点があり得る。正式な Evidence 保存・取得確認は未完了。
-- 証拠の監査: 未実施
+- 証拠の監査: ローカル相当で独立確認を完了。Codex（GPT-6、OpenAI）の新規セッションが固定された盲検入力と生の証拠を照合した。AC1〜AC11 の挙動と M1〜M6 の検出を確認した。通常版 AC6 の期限切れと補足 run、両方の BuildPlayable の強制終了は原記録に残した。照合 script だけでは時系列と来歴の一部を確定できないため、実データの照合で補った。未解決の製品上の指摘と必須証拠の欠落は無い。正式な Storage の保存・取得は未実施。
 
 ## 付録 A: S4-5 の入力のうち、Windows の Player で確かめられる物
 
