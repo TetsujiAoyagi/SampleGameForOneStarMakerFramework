@@ -3,7 +3,7 @@
 ## 0. メタデータと引継ぎ票
 
 - type: slice
-- status: revision 4 の発見 C 差し戻し修正を同担当が再確認。阻害は解消し、別 session の判定 C へ引き継ぐ。
+- status: revision 4 の判定 C は **NO-GO**。描画あり判定必須限定 run は XML 完成後の強制停止により成立条件を満たさなかった。
 - branch: `claude/s5-c-play-state-views`
 - implementation base commit: `c1f877c995a9bb09c36177db6799173d505315ff`（`develop`、2026-12-17。既存の拒否の棚卸しはこの base、revision 4 の修正経路は公開済み implementation head で照合した）
 - implementation head commit: `0cf0ffb4a75539f7b86185213a2456843e927a71`
@@ -19,15 +19,16 @@
 - Phase A snapshot の取得案内・状態: 不要（照合 script・機械向けの期待値は無い。誤った実装の patch は判定 C の担当が §5 の言明から書く）
 - revision 2 の再開時点: `develop` の `f33be9c4` まで、Play 入口の Editor 実装・対応する Editor test・`tools/s5a-play-record.ps1` に差分なし。`AbstractApplicationInitializer` は asset 観測の配線が増え、§3.5 が読む `FormatWired` の形は同じ。#305 は計画文書のみ。実装 base の確認は B の引継ぎ前にも行う。
 - Phase B result snapshot の取得案内・状態: Draft PR #307（base develop）の公開 head は 48b12854661ef0a01e5d24bff16e3172cad1ae55。実装 head は上記。発見 C の再確認を含む次の票は同一 PC の Git で取得する。
-- evidence bundle の取得案内・状態: 差し戻し B の T0・T1 8 ファイルは発見 C が期待 package hash で取得・閲覧済み。発見 C の再確認記録・固定差分はローカル固定済み（未昇格）。R3 は fd4a7fb0 の元の動作再確認案内を使う。3 件の取得案内を進行役から判定 C へ渡す。
+- evidence bundle の取得案内・状態: 判定 C の限定 run、名指し EditMode patch、実 Editor X14 の 3 件を既存の同一 PC 向けの取得案内に保存した。ローカル固定・送信側の読戻し済み、未昇格。進行役へ渡し、受取側の取得・閲覧は引継ぎ時に確認する。正例 R3 は fd4a7fb0 の元の動作再確認案内を判定 C が取得・閲覧して再利用した。差し戻し B と発見 C の再確認の案内も取得・照合済み。
+- 外部実装レビュー: [修正後の外部所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/307#pullrequestreview-6492359927) の読了 head は上記実装 SHA。阻害 0、軽微所見 2。AC19 の既存 case 変更を §6 に追記し、enum の追記順の所見は次に同 enum を変更する際の入力とした。
 - C' blind bundle の取得案内・状態: 省略（risk: normal。独立レビューと証拠の監査を省略。§5・§8）。
 - 引継ぎ票:
-  - 次の Phase・役割: 別 session の判定 C。
-  - 次の作業: §4・§5 の描画あり判定必須限定 run と名指し patch を固定実装で照合する。§7 の影響経路を使い fd4a7fb0 の R3 実測の再利用可否を記録する。X14 の負例は別途取得する。外部の旧 head 所見への対応は発見 C が照合済み。外部担当の修正後 head の所見は届いた時点で扱う。
-  - 読む範囲: 判定 C の既定（§0〜§8、§5.1 を除く）。特に §4・§5・§7 の再確認記録と R3 の根拠。
+  - 次の Phase・役割: 進行役。判定 C の残件を扱う検証担当を割り当てる。
+  - 次の作業: §7 と取得案内で残件を照合し、取り直しを割り当てる。実装または統合先が動いた場合は必要範囲を再照合する。
+  - 読む範囲: §0、§4〜§5.0、§6 の AC19 補記、§7。
   - 必要な権限: 同一 PC の Git、Artifact Storage のローカル取得、凍結済みの描画あり Unity 検証を実行できる環境。
-  - 停止規則: 判定必須証拠と結果を記録する。全回帰ゲートと Phase D はそれぞれの工程へ引き継ぐ。
-- 未決事項: なし。
+  - 停止規則: 判定 C の GO と外部実装レビュー、未解決事項の処理が揃った後に全回帰を別発注する。マージ判断と Phase D は進行役が扱う。
+- 未決事項: 描画あり限定 run の自然終了の証拠。
 
 ## 1. 目的と対象外（A0）
 
@@ -663,6 +664,7 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - 窓の型初期化、Toolbar 購読、Play 遷移、GameView の購読・描画、再 reload やレイアウト保存、driver、実行環境の入力に差分が届かないことから、本修正に追加の実 Editor 動作確認は割り当てない。旧 R3 と Play Entry の型初期化例外 0 は `fd4a7fb0` の原証拠として、判定 C の再利用判断へ渡す。新規に変更した各操作の正例・拒否は候補の T1 で確認した。795 件は `1a1b2579`、368 件は `fd4a7fb0`、84 件は `050ebadf` に帰属する。判定 C の必須限定 run と負例は候補で取得する。
 
 - AC19 の既存テスト変更記録。ContentUnitAcquireStepTests の単位取得の失敗ケースに、型付き拒否の code・次の操作、結果から作る Play Entry の行と Console の照合を追加した。入力の保存・全体取得への非退行の assert を維持した。
+- AC19 の既存 `ContentAcquireRequestsTests.R8_RemovingTheWaitThrows_DoesNotThrow_AndWarns` は、`Tick` の戻り値追加に伴い `Assert.DoesNotThrow` の呼出しをラムダに変更した。例外なし・処理中 file の除去・Warning の照合を維持した。
 - develop は 4c31b6e4060b107cc61cd84cef78c4df9e7b647e、仮統合は conflict なし。対象 PR を除く open develop PR 12 件の全 file リストと候補差分の同一パス交差は 0 件。
 
 ## 7. Phase C
@@ -700,6 +702,17 @@ A2 の再レビューの要否: 構造（GameView の部品の寿命、新しい
 - 外部実装レビュー fd4a7fb0 の 2 所見は、該当テストの Verify 通知の退避・復元と、ContentUnitAcquireStepTests の AC19 変更理由の §6 追記で対応済み。外部担当の修正後 head の読了はここで確認していない。独立レビューと証拠の監査は risk: normal により省略。
 - B の修正後 T0・T1 取得案内から reference と期待 package hash で 8 ファイルを取得。描画あり Direct3D 11 の XML 324/324 Passed、Failed・Skipped・Inconclusive 各 0、新規の 10 ケースを名前で確認、step passed/exit 0・自然終了。contract-audit は発見 C の固定 base 指定の再実行を含めエラー・警告 0。取得依頼 script の offline 検査は 5/5。再確認記録と固定差分はローカル固定し、9 ファイルを読戻し照合した。
 - R3 の実測は fd4a7fb0。Source の起動は変更した Verify／受け取り／Delivery の操作入口を通らない。共通読み口の Verify 欄は GameView の投影外で、読み取り口も変更なし。取得依頼は既存の update で同じ存在・idle 条件を通り、修正分岐は依頼があった場合の拒否だけ。元の Editor ログにこれらの操作出力は無い。Play record、読み口、描画と終了の購読、driver と描画環境の入力に差分なし。元の R3 JSON と Editor ログの出所を保って判定 C に渡す。再利用の正式記録は判定 C。発見 C の Unity 実行、負例 run、GO 判定、全回帰は未実施。
+
+### 判定 C revision 4
+
+- **NO-GO。** OpenAI Codex（GPT-6）が B・動作確認・発見 C と別の新規 session で、凍結 `cb748e0d`、base `c1f877c9`、実装 `0cf0ffb4`、clean な引継ぎ `3dda8d42` を照合した。候補から引継ぎまでの差分は本 HANDOFF のみ。固定差分は発見 C 再確認の原証拠と一致し、contract-audit はエラー・警告各 0。対象実装をローカル tag `evidence/s5-c1/r4-judgment` で保持した。
+- **描画あり限定 run 1 本。** Unity 6000.6.9f1 / Direct3D 11、完全名の 39 class を source で確認し `[Explicit]` 属性 0。XML は 784/784 Passed、Failed・Skipped・Inconclusive 各 0。凍結した 26 メソッドに対応する 31 case の完全名と Passed を全件確認し、AC8（D2）の両 parameter case を含む。XML 完成後の native 終了停滞で Harness が対象を強制停止したため、step が `passed`/0 でも判定必須の終了条件は未達。停止記録・watch・step・XML・生ログを保存した。旧 84/84 と旧 R3 は `050ebadf`、B の 795/795 と窓の型初期化例外が出た実測は `1a1b2579`、差し戻し後の 324/324 は `0cf0ffb4` の B 証拠として扱う。
+- **名指し patch。** 凍結した言明から製品差分を独立に作り、候補 `0cf0ffb4` の検証用 checkout で各回の適用と復元を確認した。EditMode は 19/19 試行で名指しの失敗を XML・step・生ログと source の assert で確認した。各 run は compile error 0、Unity 自然終了 2（test 失敗）、runner exit 1。X7・X11・X12 はそれぞれ別 run 2 本、X7 のコード置換はコード不一致と構造違反の両方。X9 は busy を検査する同じ case の予約直後の assert で先に誤消費を検出した。X16 は通知キー消去後の反復読取で、キー集合の最終 assert より先に窓用の行が欠けて失敗した。
+- **R3 正例。** `fd4a7fb0` の別 session の動作確認 bundle を取得し、scenario の対象 SHA、driver と Editor 6000.6.9f1 / Direct3D 11、入場後 0.908 秒の初回試行・0.925 秒の完了、描画失敗 0、7 行一致、R2 と同じ `EnteredPlay`・Error 0・Exception 0、Exit 後の部品 0、自然終了と復元を照合した。候補までの変更は Verify／受け取り／Delivery の操作入口と依頼がある時の取得受付、拒否の追加。Source の起動・GameView の投影・Play record・driver と実行条件への到達は無く、元の出所を保って採用した。窓の型初期化例外は 0、元 bundle の Exit 時の UICommon 例外 1 は起動観測窓外。
+- **X14 負例。** 候補から実 Editor を起動し、GameView の前面を確認して `spring-full / Source`、Domain Reload 有効で入場した。時刻 96.2123376 秒の入場から 0.9161547 秒後に初回試行。保存標本は部品 1、要約 7 行、試行 3394、完了 0、描画失敗 0。Exit 後は部品 0、Play 設定・選択・Search 設定の復元済み、Editor は自然終了 0。狙った描画欠落を確認した。
+- **統合側の照合。** `develop` の `4c31b6e4` では起動時のフレーム計測、bootstrap の保持観測登録と破棄、Scene Kernel が実行経路に関わる。runner には PC 全体の slot と XML 完成後の返却が増えた。Play の読み口、R3 driver、`FormatWired` の出力は同じで、固定候補とのテキスト競合は検出されなかった。統合後の計時・終了は改めて評価する。#305 は開始時 Draft `301b753c`、終了照合時は OPEN・非 Draft `11e6fd26`（後続差分は文書のみ）、develop に未収載。Player 単位起動と共有 bootstrap の署名、AC19 の `PlayEntryUnitTransactionTests` の呼出しに影響するため、先に取り込まれた場合は合流後の再照合対象。
+- **外部実装レビュー。** 候補 `0cf0ffb4` に阻害 0、軽微所見 2。AC19 のラムダ変更を §6 に追記した。`AcquireRequestInvalid` の enum 追記順は、既存保存が名前で数値利用も確認されなかったため、次の同 enum 変更への入力とした。
+- **証拠と残件。** 限定 run、EditMode patch、X14 は同一 PC の取得案内 `r4-judgment-T1-evidence-guide.json`、`r4-judgment-patches-evidence-guide.json`、`r4-judgment-X14-evidence-guide.json`。正例は元の `r4-window-fix-operation-check-evidence-guide.json`。残件は描画あり限定 run の自然終了の証拠。独立レビューと証拠の監査は risk normal により省略。全回帰は判定 C の再確認後の別発注を待つ。
 
 ### 全回帰ゲート
 
