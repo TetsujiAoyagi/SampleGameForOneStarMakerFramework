@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合案、外部計画レビュー前）
+- status: `A`（revision 1、A3 統合済み、owner 凍結待ち）
 - branch: codex/unity-fake-null（base は develop）
 - implementation base commit: b5633d9a829b15ed7bd2b06fc02905df68cc620e
 - implementation head commit: 未固定
@@ -14,7 +14,7 @@
 - expires: 2027-02-28 または harvest
 - harvest to: tools/UnityNullAnalyzer/README.md と tools/contract-audit.ps1 の検査範囲
 - Phase A snapshot（A→C・監査）、Phase B result snapshot（B→C）、evidence bundle（判定→監査・D）、C' blind bundle（配布担当→独立担当）は各々未生成。取得案内は各生成担当から別送。
-- 引継ぎ票: A の外部計画レビュー担当が当該 commit の §0〜5.1 と base 差分を確認し、統合担当が採否を記録。読取のみ。外部計画レビューと owner 凍結前は B を開始しない。所見を独立担当に渡さない。
+- 引継ぎ票: 次は owner が §1〜5.1 の revision 1 を凍結判断する。承認後に Phase A 担当が承認記録、次担当 B、必要な権限と取得案内を更新し、凍結版の commit SHA を渡す。現時点では B を開始しない。所見を独立担当に渡さない。
 
 ## 1. 目的と対象外
 
@@ -49,7 +49,7 @@
 | 受け入れ条件 | 検証例と合格条件 | 対応 |
 |---|---|---|
 | AC1 | x が対象型なら x?.name、x?[0]（索引を持つ派生型）、x ?? y、x ??= y、x is null、x is not null、object.ReferenceEquals(x,null) と逆順で各演算子・メソッド名に Warning 1 件。別名、完全修飾、否定、名前付き引数、var、nullable 注釈、T : Component、入れ子の別演算子も各々確認。明示比較へ変更すると 0 | S1 |
-| AC2 | x == null、null != x、if (x)、通常クラス、同名異型、独自 ReferenceEquals、object / interface 変数、無制約 T、Unity 型を右辺にだけ置く合体、非 null 同士の同一性比較は 0。理由付き局所抑制の直後の危険式は 1。型不明や Unity 参照のない compilation で例外なし | I1 |
+| AC2 | x == null、null != x、if (x)、通常クラス、同名異型、独自 ReferenceEquals、object / interface 変数、無制約 T、Unity 型を右辺にだけ置く合体、非 null 同士の同一性比較は 0。LocalSuppression は同一ファイルで UnityEngine.Object? placed に対する `!ReferenceEquals(placed, null)` を理由付きの `#pragma warning disable OSMFN004` の前、抑制中、対応する restore の直後に置く。各 ReferenceEquals の OSMFN004 は順に 1、0、1 件。型不明や Unity 参照のない compilation で例外なし | I1 |
 | AC3 | 同じ陽性式を対象外 path・生成コードへ置くと 0。同一 fixture で絶対形の /repo/unity/Assets/OneStarMaker/X.cs は 1、/repo/unity/Packages/pkg/Assets/OneStarMaker/X.cs と /unity/Assets/OneStarMaker/repo/unity/Packages/pkg/X.cs は 0。別 compilation の型を再利用しない。配布 DLL と再ビルドの一致、import 設定、既存 asmdef・実行コード・他 analyzer の不変を照合。欠損・LFS pointer・古い DLL は検査失敗 | I2,S2 |
 | AC4 | 実 Editor コンパイルで §5 の陽性位置と ID が一致し陰性位置は 0。実行時参照なし。通常版で新規の未処理警告を残さず VFX の既存 test が通る | I1,I2,S1,S2 |
 
@@ -98,7 +98,10 @@
 | 3 | OSM.UnityNullAnalyzer.Tests.Cases.ScopeAndIsolation、verify.ps1。比較関数を一時領域の欠落、pointer、1 byte 変更でも実行し拒否を確認。git diff と meta、LFS 登録を照合 |
 | 4 | 下記の実機 case と通常版。全 3 case で OneStarMaker.Tests.Rendering.Vfx.VfxSystemAdoptTests.Adopt_RegistersOnly_ThenStartsAtFirstReflectionPoint を filter に指定し XML に同名 Passed、失敗 0、正常終了を確認 |
 
-**実機経路**　判定 C の実行担当が Windows、指定版、LFS 復元済み、Editor を閉じた専用 checkout で行う。tools/Harness/Scenario.psm1 のみを import する driver を B で作り、pwsh tools/UnityNullAnalyzer/verify-unity.ps1 -Commit <対象SHA> -RunId <新規ID> で起動。New-Scenario -Name unity-null -Checkout E で E を宣言し、Invoke-Scenario の -CheckoutPlace に run ごとの未使用の短い親を指定する。通常版開始前に unity/Library 不在と LFS 実体を確認し、違えば止める。Invoke-ScenarioTests -WithGraphics -Filter <上記完全名> で実行。事前に別 RunId で -DryRun。process 管理・復元は基盤に任せる。
+**実機経路**　判定 C の実行担当が Windows、指定版、LFS 復元済み、Editor を閉じた状態で行う。B が作る driver は tools/Harness/Scenario.psm1 のみを import し、`New-Scenario -Name unity-null -Checkout E` で E を宣言する。呼び出しは `pwsh tools/UnityNullAnalyzer/verify-unity.ps1 -Commit <対象SHA> -RunId <新規ID> -CheckoutPlace <短い親>`。Commit、RunId、CheckoutPlace、DryRun を Invoke-Scenario に渡し、終了コードを返す。process 管理と patch の復元は基盤に任せる。
+
+- 事前確認は別 RunId と専用の短い親を選び、その直下の `unity-null-E` を E とする。同じ repo で `git worktree add --detach <E> <対象SHA>`、LFS 展開と clean を確認し、`pwsh tools/Harness/scenario-checkout.ps1 -Operation register -Path <E>` を実行する。上記呼び出しに `-DryRun` を付け、CheckoutPlace に E の親を渡す。全 3 case の進行、patch 適用・復元と終了コード 0 を確認する。DryRun は checkout を作成・切替せず、Unity を起動しない。step、XML、ログ、Bee 応答ファイルの採取・照合は本番だけで行う。事前確認の成功を AC4 の合格に数えない。
+- 本番は別の未使用の短い親と新規 RunId で、同じ SHA を指定し `-DryRun` を外す。基盤が作った E で通常版開始前に unity/Library 不在と LFS 実体を確認し、違えば止める。以下の 3 case は同じ E で順に `Invoke-ScenarioTests -Context $Context -WithGraphics -Filter <上記完全名>` を実行する。
 
 1. 初回コンパイルの通常版（Library がない新しい検証先）で対象全域の既存警告を収集。Unity.log、対象の Bee 応答ファイルの analyzer 入力と通常参照、DLL の内容 hash を保存。読み込み失敗、分析例外、対象 DLL の通常参照、想定外の新規警告は不合格。
 2. 同じ head の検証専用 case（positive.patch） で Runtime/AssemblyInfo.cs（OSM）と SampleGame/Common/AssemblyInfo.cs の末尾に、互いに異なる未呼出クラスを固定 patch で追加。各々 GameObject x の x?.name、x ?? x、x is null、object.ReferenceEquals(x,null) を別行に、明示比較と string の条件付きアクセスを陰性行に置く。行を記録し強制的に再コンパイルさせる。ログの重複転記は物理 path・行列・ID で一意化。各ファイル 4 箇所、計 8、陰性 0。ログが取れない場合も成功にしない。復元を確認。
@@ -116,7 +119,10 @@ A0・A1 は OpenAI Codex（GPT-6）。C' は未関与の新規担当を予約、
 - 代替構成担当（初稿非開示、A0 のみ）。型限定・局所抑制・両領域の実測を採用。外部単体の試験を先行させる案は不採用。§1 の規則範囲に加え、他診断の制御を要し、専用規則の実装がいずれにせよ残るため。
 - 構造担当（§0 の固定 base、初稿 SHA-256 51091FB24844F76F58A3EC2460B35378B0BD8D145735AF92515F4DDE52CAE03B）。採用。固定 patch を責務表へ追加し、再利用した Library による警告の欠落を避ける。全件分類は初回実機の C が行う。Packages 内に同名フォルダがある反例を採用し、絶対形の境界と陰性例を追加。VFX は実行文不変を差分で照合。
 - 構造担当の差分再確認（同 base、統合途中 SHA-256 822FD3ABD7E542AC4622BA70FEE335039CE3E5F7FA1BA6D44CA6C3F0C8BA080D）。先の 3 件は解消。追加の反例を採用し、checkout の親にも境界候補がある場合の除外と AC3 の負例を追加。AC4 は全 3 case と明記。2 巡後のため読み直しを重ねず境界の例を照合。目的・利用者の変更なし、保留なし。
-- 外部計画レビューは未実施。
+- [外部計画レビュー第 1 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/346#issuecomment-8032126920)（34c9919c、2026-12-24）。レビュー後に同じ Codex セッションが統合を引き継いだ。以下 2 件を採用。保留なし。
+  - AC4 の事前確認。Scenario.psm1 の Open-ScenarioInvocation は DryRun 時に use 以外を拒む。登録済みの同一 SHA を事前確認に使い、本番の新規 checkout と分けた。Invoke-ScenarioTests の dry-run 応答には step がないため、実測の照合は本番に限定した。
+  - AC2 の局所抑制。VfxHandle と同じ非修飾呼び出しを抑制の前後にも置き、呼び出し自体の検出漏れを抑制成功と取り違えないようにした。
+- A2 の再レビューは不要。目的・利用者・診断対象・責務配置は不変。既存の抑制条件を具体化し、既存 Harness の手順を修正した。実機 3 case の合否と実行回数は変わらない。
 
 ## 6. Phase B 実装結果
 
