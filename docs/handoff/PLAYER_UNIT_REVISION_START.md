@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（静的レビュー完了。判定 C は Evidence ストアの初期設定待ち）
+- status: `C`（判定 C 相当のローカル検証を実施。正式判定は未完了）
 - branch: `claude/s4-5a-player-unit-start` / PR base: `develop`
 - implementation base commit: `f33be9c42c0aacea0ba4e5c25150561580a676bf`（凍結時の `develop` と一致）
 - implementation head commit: `301b753caf18c35c60e7cc6d5ffa9a9713038da3`
@@ -15,9 +15,9 @@
 - harvest to: [Assets README](../../unity/Assets/README.md)（要求時解決を配線する起動の範囲）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6・§4.7（Player の単位の起動、配線の条件、protected な値の照合）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（Player でも loader の経路だけが取得する事）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Windows の Player で単位を起動・取得した実測の節）、親 program §8 の S4-5 の行・「移送した入力」の S4-5 の項・§9.1 の表の行（付録 A の分け方もここへ移す）
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
 - Phase B result snapshot の取得案内・状態: 未保存（実装と検査要約は §6。固定レビュー入力の原本はローカル担当が保全）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C 相当の生記録、照合 script と fixture をローカル担当が保全。Artifact Storage の保存・取得確認は未完了
 - C' blind bundle の取得案内・状態: 独立レビュー用原本を保全。Artifact Storage への保存・取得確認は未完了。証拠の監査用は未生成
-- 引継ぎ票: 次は判定 C の判断担当と実行担当。Workflow と Artifact Storage が利用できる環境で task 状態を照合し、固定レビュー入力と所見を保存して取得経路を確認する。担当を分け、§0〜§8（§5.4・§5.5 を含む）と固定 SHA を照合する。子の runner まで Unity 6000.6.9f1 を解決する経路を確認してから、§5 の限定 run、patch、実機の証拠を取る。権限は検証用 checkout、Unity テスト・build・publish、Player と loopback server、desktop 操作、規定の Evidence 保存・取得。入力不一致、証拠経路の不成立、§4 の差し戻し条件で停止する。証拠の監査には固定 blind 入力と生証拠を渡す。
+- 引継ぎ票: 次は正式な判定 C の判断担当と実行担当。固定 SHA と §0〜§8（§5.4・§5.5 を含む）を照合し、初期設定済みの Workflow と Artifact Storage で既存の原本の保存・取得を確認する。強制終了した BuildPlayable の取得は自然終了に読み替えず、凍結条件と取り直し規則から必要な範囲を決める。権限は検証用 checkout、Unity と Player、loopback、desktop 操作、規定の Evidence 保存・取得。入力不一致、証拠経路の不成立、§4 の差し戻し条件で停止する。証拠の監査には固定 blind 入力と生証拠を渡す。
 
 §1〜§5 は Phase A の凍結版。Phase B の結果は §6 に記す。
 凍結時の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
@@ -354,7 +354,11 @@ base では遊べる Player も単位起動を拒否し、単位用の照合と�
 ## 7. Phase C
 
 - 発見 C: 完了。Codex（GPT-6、OpenAI）の別セッションが固定 implementation head、凍結版と完全差分を確認した。阻害指摘 0 件。Publish 起動前の異常で設定の予約が残り得る運用上の所見は、既存の checkout 復旧手順で扱う。
-- 判定 C: 未実施。通常の Windows ユーザーセッションで Workflow status と Artifact Storage が `store-not-migrated` を返した。現行の [Artifacts の運用手順](../../tools/Artifacts/README.md#実行するprocessの条件store-rootと移行済みの印) では、新規 PC 用の初期設定経路は未提供。実機検証と正式な Evidence 保存・取得は初期設定済みの環境が必要。
+- 判定 C: 正式判定は未完了。owner の指示で凍結条件のままローカル検証を実施した。同じ実装 SHA で、判断担当と実行担当を分離した。通常の Windows ユーザーセッションで Workflow と Artifact Storage は `store-not-migrated` のため、正規の保存・取得は初期設定を要する。
+- 限定 EditMode は自然終了し、183 件成功、失敗・skip・Inconclusive は 0 件。AC1〜AC4 と AC11 の条件を照合した。M1・M3〜M6 は完全な XML で、凍結したテスト行の失敗を確認した。照合 script は凍結した合成 35 件に一致した。
+- 通常版の AC5・AC7〜AC10 は実機の項目が一致した。AC6 の初回は画面取得の不成立でクリック待ち期限切れ。原本は保全した。同じ Player と publish 済みの単位を全ファイルのハッシュで照合して別 run へコピーし、新しい cache と server で AC6 の操作だけを取得し直した。InGame まで進み、InGameScene と Season_Spring の二つの HTTP 取得・検証・登録を照合した。AC9 は破損応答 524,280 byte の配信と integrity 拒否、登録 0 件、対象単位の未導入を照合した。操作時刻と生ログは原本に保存し、画面は操作の記録に残した。
+- M2 は検出用 Player を別 run で再ビルド・再 publish した。正しい入力と同じ保護値の上書きで、検出用 Player が指定した単位を登録し、Title へ進んだ。通常版とは異なる GameAssembly と索引、新しい publish の自然終了を確認した。
+- 取得の制約: 通常版と M2 の BuildPlayable は XML 完成の後に既知の native 終了 stall が起き、対象 Unity の所有を照合して停止した。二つの停止記録をそれぞれ保全した。実際の Player の観測は暫定の結果として保持する。BuildPlayable の取得は自然終了の合格に読み替えない。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
