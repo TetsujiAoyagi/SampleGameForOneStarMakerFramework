@@ -6,6 +6,7 @@ using System.Linq;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Runtime;
+using OneStarMaker.Runtime.BuildContent;
 
 namespace OneStarMaker.Tests.Bootstrap
 {
@@ -39,14 +40,58 @@ namespace OneStarMaker.Tests.Bootstrap
             ["content:unitOriginHttp"] = "http://192.168.0.2:8080/content/",
         };
 
-        private static ContentUnitStartupDecision Decide(Dictionary<string, string> values, bool editorPlay = true, bool requiredPlayer = false)
-            => ContentUnitStartup.Decide(new AppConfig(new IConfigProvider[] { new Values(values) }), editorPlay, requiredPlayer);
+        private static ContentUnitStartupDecision Decide(Dictionary<string, string> values, bool editorPlay = true, bool requiredPlayer = false,
+            PlayerContentKind kind = PlayerContentKind.Smoke)
+            => ContentUnitStartup.Decide(new AppConfig(new IConfigProvider[] { new Values(values) }), editorPlay, requiredPlayer, kind);
 
         private sealed class Values : IConfigProvider
         {
             private readonly Dictionary<string, string> _values;
             internal Values(Dictionary<string, string> values) => _values = values;
             public void Load(Dictionary<string, string> store) { foreach (var pair in _values) store[pair.Key] = pair.Value; }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PlayerWithoutUnitKeys_KeepsOrdinaryStartup(bool playable)
+        {
+            var decision = Decide(WithoutUnitKeys(Valid()), false, true,
+                playable ? PlayerContentKind.Playable : PlayerContentKind.Smoke);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.None));
+        }
+
+        [Test]
+        public void PlayablePlayer_WithUnits_AcceptsTheRevision()
+        {
+            var decision = Decide(Valid(), false, true, PlayerContentKind.Playable);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Units), decision.Reason);
+            Assert.That(decision.Settings!.Revision, Is.EqualTo(Revision));
+            Assert.That(decision.Settings.Overlay, Is.Null);
+        }
+
+        [Test]
+        public void SmokePlayer_WithUnits_KeepsRejection()
+        {
+            var decision = Decide(Valid(), false, true, PlayerContentKind.Smoke);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(decision.Reason, Is.EqualTo("A Player cannot start a revision divided into units (" +
+                string.Join(", ", UnitKeyNames) + ")."));
+        }
+
+        [Test]
+        public void OutsideEditorAndPlayer_KeepsRejection()
+        {
+            var decision = Decide(Valid(), false, false, PlayerContentKind.Playable);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(decision.Reason, Is.EqualTo("A revision divided into units is only available in Editor Play Mode."));
+        }
+
+        [Test]
+        public void UnitOverlay_IsRestrictedToEditorPlay()
+        {
+            var values = WithOverlay();
+            Assert.That(Decide(values, false, true, PlayerContentKind.Playable).Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(Decide(values).Kind, Is.EqualTo(ContentUnitStartupKind.Units));
         }
 
         [Test]

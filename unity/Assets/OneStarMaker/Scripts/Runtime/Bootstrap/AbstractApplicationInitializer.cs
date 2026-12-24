@@ -91,7 +91,7 @@ namespace OneStarMaker.Runtime
         private ContentDirectorySession? _contentDirectorySession;
 
         /// <summary>
-        /// 要求時解決の loader。Editor の directory の Play で、登録が検証済みの時だけ起動が作る（Player と検証済みでない登録では null）。
+        /// 要求時解決の loader。検証済みの Editor の directory Play と、遊べる Player の単位起動で作る。
         /// SceneDirector の Scene の読み込みと、host の code の直接の要求が共有する。
         /// </summary>
         private ContentRequestLoader? _contentLoader;
@@ -136,7 +136,7 @@ namespace OneStarMaker.Runtime
 
         /// <summary>
         /// 登録した Content Directory を供給元にする要求時解決の loader。SceneDirector を作る前に決まり、
-        /// Editor の directory の Play で登録が検証済みの時だけ非 null。Player、Addressables の Play、検証済みでない登録では null。
+        /// 検証済みの Editor の directory Play と、遊べる Player の単位起動で非 null。それ以外の起動では null。
         /// 返る記録は、実際に読んだ directory の identity と表現を指す。解放は <see cref="AssetManagement"/> の既存の API で行う。
         /// </summary>
         protected ContentRequestLoader? ContentLoader => _contentLoader;
@@ -362,7 +362,8 @@ namespace OneStarMaker.Runtime
                 // try の中で決めるので、baked が無い・directory の無い遊べる Player は、ここで起動の失敗の経路に乗る。
                 progress.Stage = "plan-bootstrap";
                 var bootstrapPlan = BootstrapSourcePolicy.Plan(
-                    UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind(), _contentDirectoryConfiguration != null);
+                    UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind(), _contentDirectoryConfiguration != null,
+                    unitStartup: _contentDirectoryConfiguration?.Units != null);
 
                 if (bootstrapPlan.RegisterContentFirst)
                 {
@@ -435,9 +436,9 @@ namespace OneStarMaker.Runtime
                 if (UseRequiredPlayerFileConfiguration && _contentDirectorySession != null)
                     progress.PlayerContentStages.Add(PlayerContentStage.ContentDirectoryRegistered);
 
-                // Player の構成では配線せず、今の起動経路のままにする。
+                // Player の単位起動は bootstrap 外の単位を loader から取得する。通常の Player は直接の経路を保つ。
                 var contentFallbackRepresentation = string.Empty;
-                if (_contentDirectorySession != null && !UseRequiredPlayerFileConfiguration)
+                if (_contentDirectorySession != null && bootstrapPlan.WireContentResolution)
                 {
                     progress.Stage = "wire-content-resolution";
                     contentFallbackRepresentation = WireContentResolution(_contentDirectorySession);
@@ -1289,10 +1290,11 @@ namespace OneStarMaker.Runtime
             // 上書きの key は、addressables と決めて config を返さない分岐と Player の分岐より前に見る（key を残したまま base だけ・
             // addressables で始めない）。重ねられる設定は検証済みの base の分岐（Editor）と遊べる Player の分岐にだけ渡る。
             // Player の種類は検証済みの baked から読む（重ねた後の config の値で smoke を playable に見せかけさせない）。
-            // 単位に分けた revision の key も、addressables の早い return と Player の分岐より前に見る（明示の単位の key を黙って捨てない。
-            // Player の起動は単位の key を拒む）。判定は config をそのまま渡し、key の名前と排他の規則（単位の base に重ねる上書きの key の組を含む）は
+            // 単位の key は addressables の早い return より前に見る。遊べる Player だけが単位の revision を指定できる。
+            // key の名前と排他の規則（単位の base に重ねる上書きの key の組を含む）は
             // ContentUnitStartup が持つ。単位の判定が None でない時は上書きの判定を呼ばない（目的 build の上書きの規則は installed の pair を要する）。
-            var units = ContentUnitStartup.Decide(config, Application.isEditor && Application.isPlaying, UseRequiredPlayerFileConfiguration);
+            var units = ContentUnitStartup.Decide(config, Application.isEditor && Application.isPlaying,
+                UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind());
             if (units.Kind == ContentUnitStartupKind.Rejected)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, units.Reason);
             var overlay = units.Kind != ContentUnitStartupKind.None ? ContentOverlayStartupDecision.None : ContentOverlayStartup.Decide(
@@ -1306,6 +1308,12 @@ namespace OneStarMaker.Runtime
             if (units.Kind == ContentUnitStartupKind.Units)
             {
                 var settings = units.Settings!;
+                if (UseRequiredPlayerFileConfiguration)
+                {
+                    var startup = PlayerContentConfiguration.ResolveUnits(_bakedPlayerContent!, config, settings, ContentDirectoryTarget);
+                    return new ContentDirectoryConfiguration(settings.CacheRoot, settings.Revision,
+                        startup.Representation, startup.FirstScene, null, units: settings);
+                }
                 return new ContentDirectoryConfiguration(settings.CacheRoot, settings.Revision, settings.Representation, ReadEditorFirstScene(config), null,
                     units: settings);
             }
