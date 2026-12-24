@@ -160,7 +160,7 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   どの経路も層の列の 1 つの method（`TryUnregisterAll`）で逆順に 1 層ずつ解除し、上書きの解除が失敗したら base を解除せず、成功した層は再び解除せず、
   全ての層を解除してから予約を返す。登録の巻き戻しと Play 停止で解除が失敗した層の列は、process に 1 つの再試行として保留し、次の登録が native の登録の前に走らせる
   （失敗すれば登録を拒む）。解除しない 1 層の登録と OS の read lease は、Play に入る時の domain reload でも Play の中の compile の reload でも消え、その後の登録・解除・削除の lease が成り立った（S4-4c、測った範囲は下の「測った設定」）。この方式を変える証拠は無いが、複数の層・Scene・複数の directory・非同期の install と reload の競合では確かめていない。
-- **範囲:** 単位に分けた base に重ねるのは Editor の Play だけである（遊べる Player の上書きは Player 自身の build の install だけを base にし、単位の base を受けない）。上書きを重ねるのは Editor の Play と、Windows の遊べる Player（`content:playerKind` = `playable`）に installed の pair（Player と同じ build の検証済みの revision）を渡した起動だけである（S4-2 で Player の禁止をこの範囲で解いた）。遊べる Player では上書きの digest の key が必須で、native の登録の前に Player が digest を取り直して比べる（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「上書きの起動の設定」）。動作確認の Player（`smoke`）と、installed の pair の無い Player（同梱の directory）には重ねず、起動の失敗にする。base は Player と同じ build の revision だけで、別に build した base を Player に載せる形は無い。Player は要求時解決を配線しないので record は付かず、層の選び方と id による影は content 入口が守る。上の順序・個数・時点・照合・解除は Player でも同じ口が守る。
+- **範囲:** 単位に分けた base に重ねるのは Editor の Play だけである（遊べる Player の上書きは Player 自身の build の install だけを base にし、単位の base を受けない）。上書きを重ねるのは Editor の Play と、Windows の遊べる Player（`content:playerKind` = `playable`）に installed の pair（Player と同じ build の検証済みの revision）を渡した起動だけである（S4-2 で Player の禁止をこの範囲で解いた）。遊べる Player では上書きの digest の key が必須で、native の登録の前に Player が digest を取り直して比べる（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「上書きの起動の設定」）。動作確認の Player（`smoke`）と、installed の pair の無い Player（同梱の directory）には重ねず、起動の失敗にする。この上書きの base は Player と同じ build の revision に限る。この起動では content 入口が層の選び方と id による影を守る。上の順序・個数・時点・照合・解除は Player でも同じ口が守る。
 - **実体の重複:** 上書きの root と base の root の両方が直接参照する共有 asset は実体が 2 つになり、状態を持つ asset（参照の同一性で共有する ScriptableObject 等）は別の実体に分かれる。上書きの build は、`Assets/` の下の該当 asset の一覧を preflight に出す（実測で一覧と実体の数が合った）。
 - **上書きの中身:** 上書きの root は build の時の手元の版で作られる。渡していない手元の編集も、上書きの root が直接参照していれば入るので、同じ Play に同じ asset の 2 つの版が出うる（実測）。
 - **作り直せない root:** 手元の編集の影響を受けるが手元の source で作り直せない root（[18 章](18-asset-description.md)「上書きの build と逆引き」の計画の分類。呼び手がその集合を認めた時だけ上書きが作られる）は、上書きに版を持たない。その root の entry は base から載り（record は base を指す）、その root が直接参照する asset は base の build の時の bytes で出る（Scene の直接参照は Scene のある directory の中で解決される。合成 fixture、製品の build 経路、6000.6.9f1 の実測）。同じ asset を直接参照する root が上書きに入っていれば、同じ Play に手元の版も出る（上の「上書きの中身」と同じ性質）。上書きにある id の物をこの root から id で引いた時の版は、上の「同じ id の物」と「id による影」のとおりで、この root のための別の規則は無い。
@@ -867,7 +867,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
   identity は上書き自身の contentSet・build identity・target と空の digest（上書きは install も publish もされない）、互換の事実は上書きの root の記録から作る
   （base の 4 欄 `osm.compat.overlayBase*`、build した Editor の Unity の版、root の schema）。互換の基準は base の検証済みの値のままで、上書きの候補は記録した base の値を基準と比べる。
   上書きの候補の digest は空なので、上書きを pin で選ぶ要求は作れない（上書きの登録中に base の版を選べないことの帰結）。
-- **単位に分けた revision の供給元（S4-4b-2）。** `RegisteredUnitsProvider` は、供給を付けた単位の session にも付けない単位の session にも作る（由来 `ContentDirectory`、受け入れ根拠 `VerifiedDigest`、経路 `ContentDirectory`）。
+- **単位に分けた revision の供給元（S4-4b-2）。** `RegisteredUnitsProvider` は、供給を付けた単位の session にも付けない単位の session にも作る（由来 `ContentDirectory`、受け入れ根拠 `VerifiedDigest`、経路 `ContentDirectory`）。Editor の Play と遊べる Windows Player の単位起動では、`RegisteredDirectoryRoute.TryCreate` がこの供給元を resolver の policy に結び付け、`ContentRequestLoader` を `SceneDirector` と initializer の protected `ContentLoader` に渡す。起動での配線条件は [04 章 §4.6](04-app-startup.md#46-play-from-any-sceneeditor-対応)。
   - **候補:** 索引の `FindUnitOf` が答える key には、その単位が登録済みでもまだでも候補を返す。`FindAsync` は取得しない（副作用を持たない）。表現は単位の中の今の規則（要求の表現が無ければ `Full`）で、
     未登録の単位は索引の root の一覧で決める（登録の後の root の entry の集合が索引と等しいことは追加の検査が確かめる）。identity は (contentSet、単位の identity、target、索引の単位の manifest の digest)、
     互換の事実は索引の Unity の版と root schema と `osm.compat.unitRevisionIndexSha256`（session の索引の digest）である。基準は contentSet と target が索引の値、root schema が Distribution の定数で、
@@ -879,7 +879,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
     採用した候補だけを準備するので、採られない候補の単位は取らない。
   - **照合:** `IsLoadedBy` は、session がその `AssetManagement` に install され受け付けていて、候補の供給元・由来・根拠・経路が一致し、今の層の解決が候補の単位の登録済みの層を指し、identity がその層の検証済みの値と等しい時だけ真である（未登録の単位の候補は偽）。
     照合の後、content 入口は load の gate の後に受付を確かめ、session の load は追加の待ちの後に受付と解決をやり直す。間に単位が足されても層は増えるだけで、key の単位は索引で決まるので答えは変わらない。
-  - **直接の経路は取得しない（host の規約。Framework は強制しない）:** 準備を通るのは loader（と loader を使う `SceneDirector`）の要求だけである。content 入口を直接呼ぶ利用は、未登録の単位の key に今の `EntryMissing`（理由に単位の名前）を返し、取得しない。
+  - **直接の経路は取得しない（host の規約。Framework は強制しない）:** Player の単位起動でも、要求をきっかけに `EnsureRegisteredAsync` を呼ぶのは loader（と loader を使う `SceneDirector`）の経路だけである。content 入口を直接呼ぶ利用は、未登録の単位の key に今の `EntryMissing`（理由に単位の名前）を返し、取得しない。
     そのため直接の読みの content は、読む時点で登録済みの単位に在る必要がある。(a) 起動の時に直接読む物（UICommon・SceneResourceMap）は bootstrap の組に置く。(b) `SceneBase` の付随 asset は、その Scene の node か祖先の node が宣言した物だけを読み、
     単位の木は SceneGraph の木から作り、asset の持ち主は [27 章](27-folder-structure.md) §3.4 の軸 B の置き場（宣言した node の folder）から決まるので、その Scene の単位か祖先の単位に在り、Scene を loader で準備した時点で登録済みである。
     軸 B に反して付随 asset を兄弟の node の folder に置くと兄弟の単位に入り、読む時点で未登録なら `EntryMissing` になる（host の置き場の規約の違反）。起動の時の検査は無い。
@@ -966,16 +966,16 @@ loader が成功として返す record の候補の identity は、その handle
 - 保持（S4-3c-3）で保証しないこと: 古い版の OSM の checkout が同じ cache root を使う時、その process は根を読まずに `installedUtc` の順で消す（読みの lease・予約も知らない）。SampleGame の host は取得した entry の読みの lease を
   選択の根の宣言が返るまで持つが、宣言が書けなかった時（`RecordUnreadable`・例外）は lease を返した後の entry を根で守らない。取得も起動の成功も経ない利用（失敗で終わった Play、Play の外の登録）は利用の順を進めない。単位の根は revision の全ての単位を守る（使っていない単位も守りすぎる）。保持の記録を失った間・読めない間は、根と分類の無い答え（全てを保護、または候補なし）になる。利用の記録の書き込みに失敗した単位の昇格は次の到着まで遅れる（上の「先読み」）。同じ時刻の印での取り直しは別の個体と見分けられない（行を消す書き込みと公開の書き込みが続けて失敗し、時計の逆行で同じ印が出た時だけ）。
 - 大小文字を区別する directory（NTFS の directory ごとの属性。WSL が作る directory など）の上の cache は扱いを決めていない。manifest の file の隣に大小文字だけ違う file が在る entry は検証を通らない（`IntegrityMismatch`）が、manifest の `a.bin` に対して disk の名前が `A.bin` だけの entry は、path の引き当て（大小文字を区別しない）を通った後の hash の open が不在で失敗し、「判定できない」になる。確定した破損ではないので隔離されず、自動では直らない（S4-3c-4 の発見 C）。
-- pin の出所は SampleGame の Editor の checkout ごとの pin の file だけで、pin を書く製品の口（VCS の adapter・CI）は無く、pin と checkout の対応の正しさは判定しない。遊べる Player の入口は pin を読まない（Player の base は Player の build に固定されている）。
+- pin の出所は SampleGame の Editor の checkout ごとの pin の file だけで、pin を書く製品の口（VCS の adapter・CI）は無く、pin と checkout の対応の正しさは判定しない。遊べる Player の入口は pin を読まない。通常の起動と既存の上書き起動の base は Player の build に固定される。単位起動は明示された索引を使う。
 - Editor snapshot は Scene の要求にだけ答え、開いている Scene が参照する asset・prefab の手元の版を届けない。未要求の複製を要求まで load しないこと、snapshot の無い配線済みの Play で Unity が載せた同名の Scene を拒むことも無い。
 - game の code が `SceneManager` を直接呼んで載せた同名の Scene は扱わない。同じ identity を `SceneDirector` と loader の直接の呼び手が同時に持つ使い方は保証しない（台帳は identity ごとに 1 件で参照を数えないので、片方の unload がもう片方の Scene を離す）。`SceneDirector` の unload の Phase 2 と Phase 3 の間（`ExecuteAfterUnLoad` の `await`）に同じ identity を再び要求すると、Phase 3 の `ReleaseScene` が新しい entry を消しうる。directory の Scene も snapshot の Scene も同じである。
 - record が言うのは採用した **root の entry** の層までで、その Scene から見える依存の asset の版が同じ層に揃うことは言わない（上の「id による影」の限界）。
-- 起動時の読み込み（UICommon の Scene、SceneResourceMap）と、`SceneBase` が読む付属 asset は resolver を通らず、record は無い。単位の session でも取得しないので、読む時点で登録済みの単位に在る必要がある（上の「単位に分けた revision の供給元」の host の規約。起動の key から始めた Play では bootstrap の組に在る必要があり、無ければ `EntryMissing`（理由に単位の名前）で起動の失敗になる。起動はこの規約を前もって検査しない）。Player では配線しない。
+- 起動時の読み込み（UICommon の Scene、SceneResourceMap）と、`SceneBase` が読む付属 asset は resolver を通らず、record は無い。単位の session でも取得しないので、読む時点で登録済みの単位に在る必要がある（上の「単位に分けた revision の供給元」の host の規約。単位キーで起動する Editor の Play と遊べる Windows Player では、UICommon の Scene と SceneResourceMap は bootstrap の組に在る必要があり、無ければ `EntryMissing`（理由に単位の名前）で起動の失敗になる。起動はこの配置を前もって検査しない）。
 - 採用の後に content 入口が失敗した時、probe と候補は呼び手に残らない。`Rejected` の expected identity は record に残らない。要求をまたぐ pin と revision の固定は無い。
 - `SceneDirector` の取消は Unity の Scene の load に届かない。
 - resident cache から取り出す asset が別の directory・別の層の物にならないことは cache の key に依る。key は session に共通の前置き（base の path・identity・target）の後に、上書きの層なら `~overlay:` と上書きの path・identity を続け、close と Play 停止の退避は共通の前置き 1 回で両方の層に届く。key を作るのは session（`GetObjectKey`・`CachePrefix`）と `AssetManagement.EvictContentDirectoryCache` だけである。
 - directory の層の経路の実 Editor での確認は Reload Domain 無効の Play だけである。snapshot の Play は Reload Domain の無効と有効の両方で確かめた。Player の実機は確かめていない。session と gate の層の化を通る 1 層の経路の Player の実機の非退行は S4-1 が確かめる。
-- 単位の追加（要求の時点の取得と追加）は Domain Reload 無効の Play だけで確かめた。thread pool で走る取得の途中の domain reload（Domain Reload 有効の Play、Play の中の script の compile）と、足した層を含む解除が reload の窓で crash するかは確かめていない（Play に入った直後の reload の crash は上の項）。
+- 単位の追加（要求の時点の取得と追加）は Domain Reload 無効の Editor Play と、遊べる Windows Player の同一 PC の loopback HTTP で観測した。Windows Player の測定条件は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) を参照。thread pool で走る取得の途中の domain reload（Domain Reload 有効の Play、Play の中の script の compile）と、足した層を含む解除が reload の窓で crash するかは確かめていない（Play に入った直後の reload の crash は上の項）。
 
 #### Unity の版の違い（S4-3b-3）
 
