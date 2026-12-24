@@ -314,6 +314,10 @@ PR #305 の revision 4（`ede10739577683e7d11d5fbe9725f1faa80ceb60`）へのレ�
 - `Plan` が要求時解決の配線を決める。既存の session、loader、保持観測と破棄経路を使い、単位起動は directory 選択前に戻る。通常の Player と smoke の経路を維持した。
 - B 内の適応は既存の明示テストとの起動処理の共用、準備と起動の間のファイル受け渡し。AC9 は進行経路の `PlayerScene` を含む単位から反転対象を選ぶ。実際の所属・要求と拒否は実機で確認する。
 
+### 外部実装レビューへの対応
+
+2026-12-24T02:56:49Z、head `3f5d54ec9bdde7f740125e67f5a206c2cb90f739` への [owner 依頼のレビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#pullrequestreview-6490162180) を受領。製品の阻害指摘はなく、[AC6・AC9 の server 寿命の指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/305#discussion_r5041341891) を B 適応として採用した。`tools/s45a-player-units.ps1` の上限を 4,200 秒から 18,900 秒にした。順番待ち 240 分と起動テストの 60 分を含め、Editor の起動・終了と runner の後処理に 15 分の余裕を置いた。runner 自体に Editor 起動の上限はなく、この値は `stop` を受け取れない時の server の上限である。通常と例外時の `finally` の `stop`、helper の終了確認と `-KillOnTimeout` は従来どおり。修正済み実装の SHA は §0 の欄で特定する。
+
 ### 判定に使うテスト
 
 §5 の限定 filter は既存 case も含めて実行する。表は追加・接続した case と driver が指定する完全名。引数の組は各 test の宣言による。
@@ -340,6 +344,7 @@ base では遊べる Player も単位起動を拒否し、単位用の照合と�
 - Unity 6000.6.9f1 の Editor 再コンパイルは completed、エラー 0。新規テスト型のロードを確認し、Editor を終了した。
 - contract-audit はエラー・警告 0、docs-audit はエラー 0、他文書の警告 6。Harness 等の offline 10 suite と SceneKernel 以外の .NET 5 suite（118 件）は成功。SceneKernel は記録時点で実行中。固定 head の offline-checks は PR の CI を参照する。
 - driver の構文と模擬入力で通常・M2 の呼び出し順、準備失敗・識別子不一致・接頭辞重複の停止を確認。製品の合否は未判定。
+- レビュー修正後は driver の構文、寿命の算出、AC11 の変更集合と定数 3 件を照合した。AC6・AC9 の模擬実行では、正常終了、ready 欠落、runner の例外の計 6 件で `stop` を確認した。contract-audit はエラー・警告 0、docs-audit はエラー 0、他文書の警告 6。
 - 動作確認は §5 により対象なし。Unity テスト、build、publish、Player 起動・実操作、M1〜M6 の実行、判定と証拠作成は未実施。
 - 後続の実行前に、検証用の短い checkout、Scenario から呼ぶ runner の Unity 既定探索先と実際の設置先、Workflow の task と証拠保存経路を確認する。B の環境では探索先が一致せず、store は `store-not-migrated`。環境設定の変更・移行はしていない。
 

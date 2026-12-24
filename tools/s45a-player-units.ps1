@@ -160,8 +160,11 @@ $runUnits = {
     [IO.File]::WriteAllText((Join-Path $state 'program.json'), $program)
     $server = Join-Path $context.CheckoutRoot 'tools/s43b-lan-server.ps1'
     try {
+        # 順番待ちの上限 240 分 (UnityRunSlotPolicy.psm1) と起動テストの Timeout 60 分を覆う。
+        # Editor の起動・終了と runner の後処理に 15 分を加えた、stop が来ない場合の上限。
+        # 通常は runner の終了を待って finally で stop を置く。
         $helper = Start-ScenarioHelper $context -Executable 'pwsh' -Arguments @(
-            '-NoProfile','-File',$server,'-Root',$origin,'-StateDirectory',$state,'-MaxLifetimeSeconds','4200'
+            '-NoProfile','-File',$server,'-Root',$origin,'-StateDirectory',$state,'-MaxLifetimeSeconds','18900'
         ) -ReadyFile (Join-Path $state 'ready.json') -ReadyTimeoutMs 60000 -TimeoutMs 30000 -KillOnTimeout
         if (-not $helper.Ready) { throw 'No loopback server ready record.' }
         $ready = $helper.Ready | ConvertFrom-Json
