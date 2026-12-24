@@ -40,6 +40,22 @@ jobs:
       - name: Docs audit
         run: pwsh -NoProfile -File ./tools/docs-audit.ps1
 
+  unity-null-analyzer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch analyzer DLL
+        run: git lfs pull --include=unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: tools/UnityNullAnalyzer/global.json
+      - name: Verify analyzer distribution and run compile probes
+        run: pwsh -NoProfile -File ./tools/UnityNullAnalyzer/verify.ps1
+
   harness-tests:
     runs-on: windows-latest
     timeout-minutes: 20
