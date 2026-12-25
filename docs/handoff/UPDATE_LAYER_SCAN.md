@@ -3,19 +3,19 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 1、凍結済み）
+- status: B（revision 1、実装完了）
 - branch: `claude/update-layer-reflection`（base は `develop`）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 b5972603d68f6f86e80337b525e51379e22ff151）を凍結。§5 の限定経路・対象集合を含む。
 - risk: `normal`（毎 frame 通るが、変更は private の走査位置。公開 API・登録の寿命・依存の変更なし）
 - owner: root（依頼者）
 - created: 2026-12-25
 - expires: 2027-02-28 または完了・置換時
 - harvest to: [Update の現行仕様](../updater/UPDATER_CURRENT_SPEC.md)「登録フロー」「実行構成変更」
-- 取得案内: 同一 PC の task の非公開案内で各生成担当から引き渡す。A の凍結 snapshot（C / C'）、B の結果 snapshot（C / C'）、判定 evidence（C）、所見を分離した blind bundle（C'）はいずれも未生成。
+- 取得案内: 凍結原本と実装結果、T0・T1 の原本は専用ツリー内で進行役が保持。store-not-migrated のため正式な保存・引渡しは未了。判定証拠と監査用入力は未生成。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
+- 引継ぎ票: 次は固定した同一 head で発見 C と独立レビュー。C′ には PR と所見を渡さず、§0〜§5 の凍結条件と実装結果、実装差分と検査原本だけを使う。レビュー後は実装者と分けて判定 C。
 
 ## 1. 目的と対象外
 
@@ -133,7 +133,9 @@
 
 ## 6. Phase B 実装結果
 
-- 実装・担当: 未着手
+- 実装担当は OpenAI GPT-6（Codex）。凍結 8cb608c8 の revision 1 を照合。活性化・Update・LateUpdate の各走査で、処理直後に同じ層の位置を取り直します。前に新しい層が挿入されても既存の層を二度処理せず、後ろの層は同じ走査で処理します。フレーム間で状態を持たず、走査用の配列も追加していません。
+- Unity 6000.6.9f1 EditMode（Windows、描画あり）。§5 の起点に参照元の UpdateSystem、起動、入力、VFX、Scene、Camera、Script、AssetRetention と HP 表示の検査を追加。修正前は新規4件のみ失敗し、既存140件成功。修正後は Start・managed・native・入れ子の走査と既存の割当0の検査を含む144件成功、失敗・不確定0件。自然終了、step passed、exitCode 0。
+- Unity 終了時に修正前後とも Persistent の割当9件の警告が残った。原因未特定。判定時に新規 fixture 単独でも確認する。git diff --check、契約・文書監査はエラーなし。動作確認は対象なし。判定 C、証拠監査、全回帰は未実施。
 - 動作確認: 対象なし
 
 ## 7. Phase C
