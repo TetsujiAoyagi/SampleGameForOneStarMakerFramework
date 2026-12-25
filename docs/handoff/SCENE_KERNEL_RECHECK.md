@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（段 1 は未着手）
+- status: `C`（Phase B は段 1〜3 を終えた。次は判定 C）
 - branch: `claude/scene-kernel-recheck`（PR の base は `develop`）。写しの試しと Player の測定は、実験の branch `claude/scene-kernel-recheck-probe`（PR にしない。マージしない）
 - implementation base commit: `3f587295`（`develop`。PR #342 のマージ commit）。`SceneSystem`・`tools/SceneKernelOfflineTests`・`Tests/Scene` は `4c31b6e4` と同じなので、費用の記録（`4c31b6e4` の中核で測った物）をそのまま比べる相手に使える
-- implementation head commit: 未固定
+- implementation head commit: `1ecd933d`（code。これより後の commit は §0 と §6 の記録だけ）。実験の branch の head は `f8a3b026`
 - A3 凍結記録: 承認者 owner（root）、2026-12-25、対象 revision 2（`7a85b8f8`）。根拠: 外部計画レビューの 2 巡目が「新たな阻害事項はなく、凍結を推奨」と答えた後、owner が chat で「指摘無し、凍結しよ」と決めた。凍結の commit は §0 と §5.1 の記録だけを変え、§1〜§5 の本文は `7a85b8f8` のまま
 - risk: `normal`（中核は、まだ製品から呼ばれていない。公開 API を変えない）
 - workflow task: `scene-kernel-recheck`
@@ -18,11 +18,11 @@
 - Phase B result snapshot / evidence bundle: 未生成
 - C' blind bundle: 作らない（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装の担当。§4.3 の段 1（写しの試し）から始め、§2.2 の (a) と (b) が両方通った時だけ段 2・段 3 へ進む。段 3 の答えを §6 に書いたら、判定 C を別の session へ渡す
-  - 読む物: この文書の全部、program §9 の「owner に返す事」の 4、[SCENE_KERNEL_UNVERIFIED_TESTS.md](SCENE_KERNEL_UNVERIFIED_TESTS.md) の §2.5・§6.6・§6.7
-  - 使う道具の所在: .NET の費用の道具（L1 を含む 14 場面と `defs.csv`）は commit `9eb4421e` の `tools/Research/SceneKernelUnityCost/`（branch `claude/scene-kernel-unity-cost-probe`）。Player の費用の口と配線は `50e71964`（branch `claude/scene-kernel-unverified-tests-probe`。worktree `osm-kut` が使っている）の `tools/Research/SceneKernelWiringCost/`。どちらの branch も書き換えず、実験の branch `claude/scene-kernel-recheck-probe` へ取り込んで使う
-  - 必要な権限: .NET の検査、Unity の EditMode の run、測る project の Build と起動（この凍結で許可済み）。commit・push は §0 の 2 つの branch だけ
-  - 停止規則: §2.4。(a) か (b) を外したら、中核へ入れずに止めて owner に返す。§1〜§5 を変えないと進めない時は、理由を書いて Phase A へ返す。owner の指示なしにマージしない
+  - 次の Phase・役割: 判定 C の担当（実装に関わっていない別の session）。§2.5 の AC-1〜AC-11 を、§6 の結果と code から判定し、§7 に書く
+  - 読む物: この文書の全部。code は `git diff 3f587295 1ecd933d`
+  - 使う道具の所在: 段 1 の写し・M1〜M6 を作る `mutate.py`・写しの機械検査 `check-copy.py` は、実験の branch `claude/scene-kernel-recheck-probe` の `tools/Research/SceneKernelRecheck/`（段 1 の build は `dc63583d`、Player は `f8a3b026`。worktree は `D:\repositories\unity\osm-krc`）。出力は Git の外で、場所は §6 の頭
+  - 必要な権限: .NET の検査、Unity の EditMode の run（`KernelComparison` だけ）。commit・push は §0 の 2 つの branch だけ
+  - 停止規則: §2.4。段 3 の値の良し悪しは合否に入れない（AC-11）。owner の指示なしにマージしない
   - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
@@ -295,7 +295,114 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 製品の head: `1ecd933d`（code）。実験の branch の head: `f8a3b026`（`1ecd933d` を取り込んだ merge。段 3 の Player はこの commit から作った）。段 1 の写しと道具は実験の branch の `dc63583d`。
+- 出力はどれも Git の外（この PC）。段 1 は `D:\repositories\unity\osm-krc\artifacts\krc\`、段 2 は main checkout の `artifacts\krc2\` と `TestResults\krc-ac8-1\`、段 3 は `osm-krc\artifacts\krc\player\`。
+- **判定:** AC-1〜AC-11 は全部満たした、と B は読んだ（下の表）。段 3 の答えは §6.3。
+
+| AC | 結果 | 根拠 |
+|---|---|---|
+| AC-1 | 満たす | §6.1 の (a)・M1〜M6・D3 の数 |
+| AC-2 | 満たす | L1 の所要の比 0.0783（線 0.14） |
+| AC-3 | 満たす | `check-copy.py 1ecd933d`: `files=13 mismatches=0` |
+| AC-4 | 満たす | `git diff 3f587295 1ecd933d --stat`: `Kernel/` の 7 file、`tools/SceneKernelOfflineTests/` の 3 file、`docs/`。workflow は変えていない。`Kernel/` の差分に `public` を含む行は無く、asmdef の差は無い |
+| AC-5 | 満たす | `TOTAL pass=290 fail=0 incomplete=0 seconds=2188.1`。base の 287 件は 6 つの数が全部同じ |
+| AC-6 | 満たす | 33 件を 1 件ずつの process で流し、`PASS=33 FAIL=0 INCOMPLETE=0`、exit は全部 0 |
+| AC-7 | 満たす | §6.2 |
+| AC-8 | 満たす | 1,286 件 passed、failed 0、inconclusive 0、exit 0、強制停止なし |
+| AC-9 | 満たす | §6.2 の「code を読んだ結果」 |
+| AC-10 | 満たす | `1ecd933d` の CI は全 job 成功。中核の群の最長は `k2a-late` の 15 分 46 秒（`recheck:` の入った `k1a` は 10 分 59 秒） |
+| AC-11 | 満たす | §6.3 |
+
+### 6.1 段 1（写しの試し。実験の branch の `dc63583d`）
+
+**写し。** 今の版の写しから記録の行（8 行）を除くと `3f587295` の `Kernel/*.cs` と同じ（`COPYCHECK files=12 probe_lines=8 mismatches=0`。改行は LF に揃えて比べた）。
+
+**(a) 決定が同じか。**
+
+| 物 | 結果 |
+|---|---|
+| D1（引数なしの検査 287 件） | 基準（記録なし）・今の版の写し・直した版とも 287 件 `PASS`。基準 対 写しは 1,194 個の数の差 0。写し 対 直した版は、周ごとの記録の 199 個を足した 1,393 個の差 0 |
+| D2（費用の 14 場面 × 2 方向） | 28 行の差 0 |
+| D3（乱数の列、種 2,000 × 3 つの木 × 2 方向） | 12,000 行の差 0、例外 0、歩の上限 0。process の中の比較も不一致 0 |
+
+D3 で数えた 8 つ: 開いた兄弟 2 つ 1,911、遅らせた `Remove` の発火 478、待ち手の居る隔離 237、待ち手の居る見限り 1,027、再入の `Add` 29,356、再入の `Remove` 73,185、`ViewIn` 中の切り離し 1,276、解放に失敗した子を待つ親 3,412。待つ相手の表の 6 つの行（自分 / 待ち手を戻した回数）: 行 5 = 271/0、行 6 = 0/56,627、行 7 = 28,333/35,056、行 9 = 0/293,322、行 10 = 2,922/1,659、行 11 = 220/0。どれも 1 回以上。
+
+**M1〜M6（種 200）。** 7 つとも不一致になった。数は「記録の比較で違った行 / process の中の比較で違った本数」、括弧は最初の 1 件。
+
+| 版 | 不一致 | 最初の 1 件 |
+|---|---|---|
+| M1 | 628 / 628 | mixed、種 0、順方向、116 件目の操作 |
+| M2 | 27 / 27 | mixed、種 5、順方向、286 件目 |
+| M3 | 93 / 90 | mixed、種 5、順方向、286 件目 |
+| M4a | 11 / 11 | mixed、種 47、順方向、322 件目 |
+| M4b | 9 / 9 | mixed、種 13、順方向、273 件目 |
+| M5 | 28 / 28 | mixed、種 26、逆方向、112 件目 |
+| M6 | 744 / 659 | mixed、種 0、逆方向、10 件目 |
+
+**(b) 所要。** 本測定は 1 回（`dc63583d` を commit した後。今の版と直した版を交互に 3 回、真ん中の値）。L1（256 個体の撤去）は今の版 8.3089 ms、直した版 0.6509 ms、**比 0.0783**。個体を見た回数は 1,421,458 → 121,336（8.5%。紙の見込みの 4% より多く、確かめる線の 10% より少ない）。
+
+| 場面 | 比 | 場面 | 比 |
+|---|---|---|---|
+| N1 | 0.525 | R1 | 0.503 |
+| N2 | 0.930 | R2 | 0.360 |
+| N3a | 0.426 | L1 | 0.078 |
+| N3b | 0.340 | L2 | 0.086 |
+| N4 | 0.406 | L3 | 0.126 |
+| B1 | 0.185 | L4 | 0.084 |
+| B2 | **1.285** | L5 | 0.129 |
+
+- **遅くなった場面が 1 つ在る。** B2 は 0.6442 ms → 0.8279 ms（1.29 倍）。見た回数は 462,572 → 414,869 で減っているので、増えた分は候補の出し入れの手間。合否の線（L1）の外なので直していない。段 3 の C1・C2 に当たる形は §6.3 で読む。
+
+**段 1 の内で直した事。**
+
+- **書き写しの漏れの直し 1 回（§2.4 の 3 回の内の 1 回目）。** D1 で `explore:single` と `explore:ondemand_exit` の探索の数が違った。原因は、足した欄 `_nextIsFirst` を pump の終わりで戻しておらず、探索の鍵（中核の全部の欄を辿る）に残った事。決定の差ではなかった。`End()` で戻し、掃除の検査を「読み取り専用でない欄が全部既定値」まで強め、D1〜D3 を全部流し直した。上の数は流し直した後の物。
+- **D3 の調整 1 回（§2.4 の「1 回だけ直してよい」を使った）。** 種 200 の試しで「段の完了 → 待ち手」の行が 0 回だったので、D3 の操作に「再入の中で待たせた段を返す」を足した。直した版は変えていない。正式の run（種 2,000）は足した後の 1 回。
+- 正式の run の前の直し（数に入れていない）: 終わった個体の `Changed` が待ち手を二重に戻していたのを外した（M1 が不一致にならなかった原因）。始めの候補を heap から取っていたのを「始めの並び + 位置」に変えた（見た回数が N2・B2 で今の約 1.9 倍だった）。どちらも所要の本測定の前。
+
+**再現。** 段 1 の build は `dc63583d` で行う。merge の後（`f8a3b026`）は、今の版の写しの build が通らない（製品の `KernelRecheckChecks` が、直した版にだけ在る生成の引数を呼ぶ）。
+
+### 6.2 段 2（中核へ入れる。`1ecd933d`）
+
+- **足した検査。** `recheck:diff`（木 mixed・few × 種 200 × 2 方向 = 800 本。毎周全員を見直す向きと、効果の列・終わりの状態を比べる）は `runs=800 differing=0`、数える 8 つは全部 1 回以上。`recheck:clean`（最外の API を抜けるたびに、候補・待ち手・控えと個体の欄が空か）は `dirty=0`。`recheck:looks`（L1 の見た回数）は `looks=121336 limit=142000`。
+- **AC-7。** `1ecd933d` の `Kernel/` に 7 つの版を 1 つずつ入れた `recheck:diff` は、全部、効果の列の不一致で `FAIL`: M1 436 本、M2 22、M3 55、M4a 11、M4b 9、M5 21、M6 393。版は `osm-krc` の `tools/Research/SceneKernelRecheck/mutate.py` で作る（製品の source には記録の行が無いので、記録の行を含む置き換えは、その行を除いて当てた）。
+- **code を読んだ結果（AC-9）。** 閉じる規則は `ApplyClosingRules` の 2 つのままで、`ApplyClosingRulesToChanged` は同じ 2 つを候補だけに当てる。`CountRule(ref steps)` の呼び出しは `Pump` の中の 2 か所（閉じる規則が効いた時と、1 歩進んだ時）、`PumpStepLimit` は 10,000。`Pump` は `try`/`finally` で `_recheck.End()` と `_mates.Clear()` を呼ぶので、例外・`Dispose`・普通の終わりのどの道でも候補・待ち手・控えは空になる（`recheck:clean` が同じ事を機械で見る）。足した繰り返し（`KernelRecheck`・`KernelMateScan`・`KernelGuards`・`SceneKernel`）には全部 `KernelScanProbe.Look` が在る。版に入れない 2 つ: 同じ名前の閉じていない子が 2 つ以上の時は `KernelGuards` が `always` を真で返し、`Pump` 側は `Park` でなく `Hold` に置く（毎回見直す）。「仲間が全員満たした」の控えは、個体が変わるたびに `_mates.Changed(m)` が取り消し、pump の終わりに `Clear` する。
+- **B で決めた事（§4 の詳細）。** (1) 妨げる仲間が複数の時、待つ相手は「最後に満たしそうな 1 つ」にした。(2) 進める側の候補は「pump の始めに入れた並びを前から取る」と「途中で戻った分の二分 heap」の 2 つで持つ（§4.1 の「小さな二分 heap」の実装の形）。(3) `recheck:diff` の木は mixed と few の 2 つ。製品の定義の木（457 行の csv が要る）は段 1 の道具に残した。(4) `recheck:` は群 `k1a` に入れた（workflow の変更なし）。(5) 毎周全員を見直す向きは、`internal` な生成の引数 `rescanAll` で残した（検査の比べる相手。契約の変種は今までどおり強制でこの向き）。
+- `contract-audit`: errors 0・warnings 0。`docs-audit`: 検査 1・2 に違反なし。
+
+### 6.3 段 3（Player。`f8a3b026` から作った IL2CPP の Player）
+
+測り方は [SCENE_KERNEL_UNVERIFIED_TESTS.md](SCENE_KERNEL_UNVERIFIED_TESTS.md) §2.5 のまま（対照と候補を交互に 3 回ずつ、起動ごとの値の真ん中）。測定は 1 回で、6 回の起動は全部 1 回目で有効、error 0、GC 0。設定の検査と、両側の口の確認（`check control/candidate errors=0`）は通った。出力は `osm-krc\artifacts\krc\player\krc-1\`、計算は `analyze.py`（結果の写しは `krc-1-analyze.txt`）。
+
+**1. 256 個体の撤去は、今の `SceneDirector` の 2 倍以内か。→ 2 倍以内。**
+
+| C4（ms） | 前（`50e71964`） | 今 |
+|---|---|---|
+| 候補 中央値 / p95 | 18.624 / 19.121 | 2.092 / 2.164 |
+| 対照 中央値 / p95 | 1.703 / — | 1.662 / 1.794 |
+| 比 中央値 / p95 | 10.9 / 10.5 | **1.26 / 1.21** |
+
+**2. teleport の p95 の余裕。**
+
+| C2（ms） | 前 | 今 |
+|---|---|---|
+| 候補 中央値 | 0.435 | 0.338 |
+| 候補 p95 | 0.483 | 0.359 |
+| 線 0.5 ms までの余裕 | 3% | 28% |
+| 線を超えた標本 | 25 / 600 | 1 / 600（最大 0.529） |
+| 対照 中央値 | 0.206 | 0.209 |
+
+対照の中央値は前から +1.5% で、10% の内。日の差が混ざるとは読まない。
+
+**3. ほか。**
+
+| | 前 | 今 |
+|---|---|---|
+| C1 候補 中央値 / p95（対照の中央値） | 0.158 / 0.179（0.132） | 0.140 / 0.153（0.135）。線を超えた標本 0 / 600 |
+| C3 候補 中央値 / p95（対照の中央値） | 4.342 / 4.423（0.136） | 1.049 / 1.096（0.133）。線 8.3 ms を超えた標本 0 / 300 |
+| C5 候補の比 | 0.89 | 0.91（対照 0.90） |
+
+- .NET で遅くなった B2 に当たる悪化は、Player の C1〜C5 には出ていない（どれも前より小さいか同じ）。
+- 残る差: C4 は対照より 0.43 ms 多く、C2 は 0.13 ms 多い。中核と配線の内訳は、この測定では分けていない。
 
 ## 7. Phase C
 
