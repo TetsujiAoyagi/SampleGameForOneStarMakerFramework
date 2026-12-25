@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（別 PC から判定 C を再開。§7「別 PC での再開」）
+- status: `C`（限定 EditMode、M1〜M8、キーなし操作の事前確認を完了。BuildPlayable c26c の終了停滞は owner 受容。§7）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
@@ -17,9 +17,9 @@
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回と修正 3 巡分の旧 PC 内の固定記録は、この PC では未取得。実装履歴とレビュー状況の確認には公開 commit と PR を使う。
-- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode と BuildPlayable 2 回分の原記録はローカル固定済み。限定 run の取得は確認済み。取得案内は判定担当が保持。実機と M1〜M8 は続行中。
+- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode、M1〜M8、BuildPlayable 3 回分とキーなし操作の事前確認の原記録はローカル固定済み。限定 run、M1〜M8、BuildPlayable 3 回分、事前確認の取得を確認した。取得案内は判定担当が保持。AC10〜AC14 の正式な実機証拠は取得中。
 - C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。今回の判定 C に基づく証拠監査用は未生成。
-- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使い、§5・§7 の再取得を行う。凍結 filter の限定 run と M1〜M8、Windows Player の AC10〜AC14 が必須。Windows Player は新しい RunId の BuildPlayable 1 件から再開し、詳細 packed asset 検査と Unity の終了を確認してから後続を実行する。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
+- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId の単位用 Player 作成、publish、AC10〜AC14 の取得・照合を続ける。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -459,11 +459,15 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 ### 判定 C の途中結果
 
 - Unity 6000.6.9f1 の凍結 filter の限定 EditMode は 110 件中 110 Passed、failed・skipped・Inconclusive は 0。名指しの 22 leaf が XML にあり Passed。runner は passed / exit 0、Unity は自然終了・exit 0、コンパイルエラー 0。機械検査 AC9・AC15 も確認済み。
+- M1〜M8 は実装 SHA に一件ずつ個別の patch を適用し、各 run 後に元へ戻した。8 件とも期待したテストが失敗し、Unity は自然終了・exit 2、runner は failed / exit 1、コンパイルエラー 0。検出は M1 1/1、M2 1/1、M3 1/1、M4 3/3、M5 3/3、M6 1/2（False）、M7 1/2（True）、M8 1/1。patch・XML・runner の原記録と照合結果を保存した。
 - 公式の DryRun は 9 件とも base=ok。最初の BuildPlayable（c26a）は Unity の Player build 自体が Success で、詳細レポートの SceneResource 除外照合対象は 457 件、開始 Scene の pack は 1。凍結済みテストは URP Lit の DX11 コンパイルから out of memory during compilation が Error で出たため 1 Failed。Unity は自然終了・exit 2、runner は failed / exit 1。後続ケースと AC10〜AC14 の判定は未実施。
 - 2 回目の BuildPlayable（c26b）は同じ実装 SHA、Unity 版、設定とシェーダーキャッシュで実行した。Player build は Success、詳細レポートの照合対象は 457 件・開始 pack 1、DX11 のコンパイル時のメモリ不足は再発しなかった。XML は 1 Passed。Build 後の Project Auditor が C# 9 で再コンパイルし、初回と今回ともに CS8773 を 63 件出した。既知の [ビルド後監査の事象](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) と同じ診断を確認した。
 - c26b の Unity は終了処理で停滞した。PID・親 runner・作成時刻・同じ checkout とログの引数・CPU 時間の増加を確認し、CIM で終了した。runner は failed / exit 1。runner に記録された Unity の exit 0 は強制終了時の値。判定 C の BuildPlayable 成功条件は未成立で、後続ケースへの入力には使わない。停止 note は初回と分けて c26b の原記録に保管した。
-- c26b から隔離した Player のコピーは、単位起動の環境変数なしで Title の stable ログまで到達した。画面取得と押下はできず、事前確認は未成立。調査用の Player は後片付け済み。
+- 3 回目の BuildPlayable（c26c）では、他の Unity と待ち札が空いた時点で Editor の Project Auditor のビルド後診断を 1 件の間だけ無効にし、結果 XML の生成後に設定を復元した。実装 SHA、Unity 版、Player 設定は同じ。Player build は Success、詳細レポートの照合対象は 457 件・開始 pack 1。XML は 1 Passed、コンパイルエラー 0、DX11 のメモリ不足 0。
+- c26c も XML の後に Unity の終了処理が停滞した。単一スレッドで CPU 時間が増え、親 runner、作成時刻、checkout・XML の引数を確認して規則に従い強制終了した。step は passed / exit 0 と Unity exit 0 を記録した。いずれも終了要求後の値で、停止の原記録を併記した。owner は 2026-12-26 にこのチャットで、c26c の BuildPlayable の Unity 自然終了がなくても受容して進めると決定した。受容と強制終了を個別に記録し、c26c の成果物で正式な後続ケースを実行する。
+- c26b から隔離した Player のコピーを単位起動の環境変数なしで起動した。画面操作ツールは接続時にタイムアウトしたため、owner がデスクトップでスタートを 1 回押下し InGame 到達を確認した。同じ起動のゲームログに Start requested. と Player ready at Cell stream spawn があり、キーなし操作の事前確認は完了。Player を閉じるところまで確認し、生ログは事前確認の証拠として保存した。
 
+- c26c の CopyUnitPlayer と Publish は base=ok。Publish の Unity は自然終了・exit 0。正式な publish の起動口と spring-full を確認し、結果の revision、取得元 head と索引の SHA-256 が一致した。
 - 実機の offline 照合を作り直し、AC10〜AC14 の各合成正例と、凍結条件で指定した異常例 57 件（ログ・時系列・終了等 51 件、cache 6 件）で期待結果を確認した。実行 script と合成記録はローカル固定済み。実機の原記録への適用は未実施。
 
 ### 全回帰ゲート
