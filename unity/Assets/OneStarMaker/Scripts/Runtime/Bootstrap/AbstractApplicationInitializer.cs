@@ -1139,7 +1139,22 @@ namespace OneStarMaker.Runtime
             Application.quitting -= OnApplicationQuitting;
 
             // まず framework service 側へ停止を通知する。
-            _cts?.Cancel();
+            try
+            {
+                _cts?.Cancel();
+            }
+            catch (AggregateException failures)
+            {
+                // Cancel は全通知後に失敗をまとめて返す。個別の原因を残し、初回で解放まで進める。
+                foreach (var failure in failures.InnerExceptions)
+                {
+                    Debug.LogException(failure);
+                }
+            }
+            catch (Exception failure)
+            {
+                Debug.LogException(failure);
+            }
 
             // VFX は logger・UpdateSystemHost・SceneDirector・AssetManagement より前に回収する。
             // 回収時の診断ログを出せ、生きている coordinator から登録解除でき、
