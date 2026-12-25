@@ -3,22 +3,22 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 1、凍結済み）
+- status: B 完了（revision 1）
 - branch: `claude/watch-launcher-status`（PR base は `develop`）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 ab7f2028fd3ee2b21ec020f8f1c0ae260e3953f6）を凍結。§5 の限定経路・対象集合を含む。 §5 の全回帰の代替検査を含む。
 - risk: `high`。別 process の読み書き、起動済みの runner を待つ責任、各 run の証拠に使う終了判定に触れる。
 - owner: root
 - created: 2026-12-25
 - expires: 2027-02-28 またはこのスライスの Phase D
 - harvest to: `tools/Harness/README.md`「Unity の run を見張る」。経緯と検証の要約は PR に残す。
-- Phase A snapshot の取得案内・状態: A3 担当から B・C・C' へ、未生成
-- Phase B result snapshot の取得案内・状態: B から C・C' へ、未生成
+- Phase A snapshot の取得案内・状態: A3 担当から B・C・C' へ。凍結 commit と原本を保持、Storage 未保存・引渡し未完了。
+- Phase B result snapshot の取得案内・状態: B から進行役へ原本を引き継ぐ。C・C' への取得案内は進行役が担当。Storage 未保存・引渡し未完了。
 - evidence bundle の取得案内・状態: 判定 C から証拠の監査・D へ、未生成
 - C' blind bundle の取得案内・状態: 進行役から各 C' へ所見を分けて渡す。未生成
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
+- 引継ぎ票: 次は発見 C と独立レビュー。実装の push 後、本票を含む commit の完全差分と検査結果を固定し、別 session で構造・契約と例外経路を確認する。進行役が C′ に所見を含まない入力を分けて渡す。読み取りに Unity・資格情報は不要。未解決の阻害指摘は B へ戻す。判定 C はレビュー収束後に別 session で行う。
 
 ## 1. 目的と対象外
 
@@ -171,16 +171,20 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 
 ## 6. Phase B 実装結果
 
-未着手
+- Codex（OpenAI GPT-6、実装専用 session）。凍結 commit `17b37ab9` と PR #351 の票を照合。#349 の待ち 3 行・追加 1 件と重複なし。凍結 base のまま進め、統合時には両方のテストを実行する。
+- `WatchLauncher.psm1` に状態の保存・launcher 生成と終了判定を置いた。起動後は保存と診断が失敗しても runner を待つ。終了記録の PID とコードを整数として確認し、停止後は同じ読み取り結果を note と要約に使う。runner、監視間隔、停止の対象と手順は不変。
+- B 適応。W4 で非表示の pwsh の標準出力が CP932 となり、CIM の他 process の日本語の引数が UTF-8 の要約と一致しない例を確認。AC6 の一致を保つため、標準出力 1 行の非 ASCII 文字を JSON でエスケープした。
+- 修正前の §5 W4 は 1 件実行・失敗 1、exit 1。step が failed・7、launcher が running・1、runner のコードが null のまま見張りが 0・`runner-exited` を返した。修正後の `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1` は既存 15 件と追加 6 件が全て PASS、失敗 0、exit 0。
+- `git diff --check`、`pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1` は通過。文書監査に既存の別文書の警告 6 件。Unity は起動せず、Editor コンパイルは未確認。§5 の誤実装 6 件と実 runner の限定 run は判定 C で行う。
 
 ### 動作確認
 
-未実施
+対象なし（§5 の offline 検査と Unity バッチのみ）。
 
 ## 7. Phase C
 
 - 発見・判定: 未実施
-- 全回帰ゲート: 適用除外（§5 の代替検査は未実施）
+- 全回帰ゲート: 適用除外（§5 の代替検査のうち、判定 C の検査は未実施）
 
 ## 8. Phase C'
 
