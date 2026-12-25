@@ -17,7 +17,7 @@ AfterSceneLoad         → content登録・UI / Map・Factory / Director構築 �
 **設計意図:**
 - Editor Playはロード済みSceneを登録する。通常directory Playには検証済みcontentの準備が必要で、任意の未取得Sceneが自動取得されるわけではない。
 - Player は Player の Scene を 1 つだけ持つ開始 Scene から始め、固定configの論理`firstScene`をcontentからロードする。開始 Scene は、動作確認の Player では BS4 が生成する UICommon bootstrap Scene、遊べる Player では commit した空の Scene `PlayablePlayerStart` である。旧Build Settings Scene 0をそのままゲームの初回Sceneとする案内は使わない。
-- Player には build の時に baked config の `content:playerKind` で決める 2 つの種類がある。**動作確認の Player**（`smoke`、menu `Tools/OSM/Content/Build BS4 Spring Player`）は初回 Scene から fixture を確かめ、receipt を書いて自分で終わる。**遊べる Player**（`playable`、menu `Tools/OSM/Content/Build Spring Playable Player`）は初回 Scene を load したまま起動を終え、利用者が窓を閉じるまで動く。どちらも同じ protected config と fail-closed で起動し、構成は IL2CPP・managed stripping High・development build でない、で同じである。起動の順は種類で違い、遊べる Player は Editor の directory Play と同じく content を登録してから UICommon と SceneResourceMap を content から読み、動作確認の Player は exe に写した UICommon と map を使ってサービスの開始の後に登録する（§4.2・§4.6・§4.7）。
+- Player には build の時に baked config の `content:playerKind` で決める 2 つの種類がある。**動作確認の Player**（`smoke`、menu `OneStarMaker/Content/Build BS4 Spring Player`）は初回 Scene から fixture を確かめ、receipt を書いて自分で終わる。**遊べる Player**（`playable`、menu `OneStarMaker/Content/Build Spring Playable Player`）は初回 Scene を load したまま起動を終え、利用者が窓を閉じるまで動く。どちらも同じ protected config と fail-closed で起動し、構成は IL2CPP・managed stripping High・development build でない、で同じである。起動の順は種類で違い、遊べる Player は Editor の directory Play と同じく content を登録してから UICommon と SceneResourceMap を content から読み、動作確認の Player は exe に写した UICommon と map を使ってサービスの開始の後に登録する（§4.2・§4.6・§4.7）。
 - サービスの Dispose は `Application.quitting` で保証する（SubsystemRegistration で二重保護）。
 
 ## 4.2 クラス構造
@@ -218,6 +218,8 @@ private async UniTaskVoid InitializeAfterSceneLoad()
 
 `AfterSceneLoad` で `SceneManager.sceneCount` を走査し、既にロード済みのシーンを `SceneDirector.AddScene` で登録する。
 Editorでは開いているSceneを初期登録の入力にする。通常directory Playでも、Content Directory / Deliveryの起動条件（§4.7）は先に満たす必要がある。
+
+GameView の Play 状態表示は、登録が Ready な通常の Editor Play に付く。Scene に保存しない表示用の部品を Play 中に一つ作り、同じ Play の domain reload 後に再接続する。退場時に部品を片付ける。表示は押下記録と設定を読むだけで、起動の段・Scene の登録・失敗の観測を変えない。表示の条件と状態の意味は [§35](35-declared-play-path.md) に記載する。
 
 - `AddScene` は冪等（既に登録済みならスキップ）。
 - `PerformUnitySceneLoad` が `SceneManager.GetSceneByName` でロード済みシーンを検出し、再ロードしない。

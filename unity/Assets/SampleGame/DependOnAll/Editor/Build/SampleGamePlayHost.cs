@@ -23,7 +23,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         internal const string LocalPublishOriginId = "samplegame-local-publish";
         internal const string LanOriginId = "samplegame-lan";
-        internal const string PlayableBuildGuidance = "Build the playable Player with Tools/OSM/Content/Build Spring Playable Player.";
+        internal const string PlayableBuildGuidance = "Build the playable Player with OneStarMaker/Content/Build Spring Playable Player.";
 
         internal static PlayHostRegistration Register() => PlayHostRegistration.Adopt(Definition());
 

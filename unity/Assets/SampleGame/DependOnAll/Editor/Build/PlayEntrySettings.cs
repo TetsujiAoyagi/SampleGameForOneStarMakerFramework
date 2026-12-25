@@ -14,6 +14,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal const string RunPurposeKey = "OSM.PlayEntry.RunPurpose";
         internal const string RouteKey = "OSM.PlayEntry.Route";
 
+        internal static string? StoredRoute => EditorUserSettings.GetConfigValue(RouteKey);
+        internal static string? StoredRunPurpose => EditorUserSettings.GetConfigValue(RunPurposeKey);
+
         /// <summary>製品の登録の既定の宣言。</summary>
         internal static string DefaultRunPurpose => PlayHostAccess.RequireDefault().Default.Name;
 
@@ -28,7 +31,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static string RunPurposeOf(PlayEntryHost host)
         {
             if (host == null) throw new ArgumentNullException(nameof(host));
-            var stored = EditorUserSettings.GetConfigValue(RunPurposeKey);
+            var stored = StoredRunPurpose;
             return host.TryFind(stored, out var found) ? found!.Name : host.Default.Name;
         }
 
@@ -41,7 +44,7 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal static PlayEntryRoute Route
         {
-            get => Enum.TryParse<PlayEntryRoute>(EditorUserSettings.GetConfigValue(RouteKey), ignoreCase: false, out var route) ? route : PlayEntryRoute.Source;
+            get => Enum.TryParse<PlayEntryRoute>(StoredRoute, ignoreCase: false, out var route) ? route : PlayEntryRoute.Source;
             set => EditorUserSettings.SetConfigValue(RouteKey, value.ToString());
         }
     }

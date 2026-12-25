@@ -17,7 +17,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// <summary>取得の操作の外の世界。単体 test が差し替える 6 つの口。thread pool への切り替えは口にせず、launcher の固定の code に置く。</summary>
     internal sealed class ContentAcquirePorts
     {
-        internal ContentAcquirePorts(Func<string?> editorBusyReason, Func<ContentAcquireSettings> loadSettings, Func<DateTime> utcNow,
+        internal ContentAcquirePorts(Func<PlayRefusal?> editorBusyReason, Func<ContentAcquireSettings> loadSettings, Func<DateTime> utcNow,
             Action<ContentBaseSelectionEntry> saveSelection,
             Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
                 CancellationToken, Task<ContentHeld<ContentAcquisitionResult>>> acquire,
@@ -65,7 +65,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             task.IsCompleted || ((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit);
 
         /// <summary>Play の間・Play への移行の間・compile の間なら理由。取得はこの時に始まらない（cache に触れない）。main thread で呼ぶ。</summary>
-        internal Func<string?> EditorBusyReason { get; }
+        internal Func<PlayRefusal?> EditorBusyReason { get; }
         /// <summary>取得の入力の設定。<see cref="ContentAcquireLauncher.Start()"/> の main thread の同期の区間で 1 回だけ呼ぶ。</summary>
         internal Func<ContentAcquireSettings> LoadSettings { get; }
         internal Func<DateTime> UtcNow { get; }
@@ -343,8 +343,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             var start = Start(ports, ContentAcquireTriggers.Manual);
             switch (start.Kind)
             {
-                case ContentAcquireStartKind.Deferred: return Unstarted(ports, "Rejected", start.Reason);
-                case ContentAcquireStartKind.Refused: return Unstarted(ports, "Failed", start.Reason);
+                case ContentAcquireStartKind.Deferred: return Unstarted(ports, "Rejected", start.Refusal!);
+                case ContentAcquireStartKind.Refused: return Unstarted(ports, "Failed", start.Refusal!);
                 default: return start.Operation;
             }
         }
@@ -361,7 +361,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static ContentAcquireStart Start(ContentAcquirePorts ports, string trigger)
         {
             // (0) reload が始まった domain では始めない（理由は _admissionClosed）。設定も Editor の状態も読まない。
-            if (_admissionClosed) return NotStarted(trigger, ContentAcquireStartKind.Deferred, string.Empty, ReloadAdmissionClosedReason);
+            if (_admissionClosed) return NotStarted(trigger, ContentAcquireStartKind.Deferred, string.Empty, PlayRefusal.Create(PlayRefusalCode.ReloadInProgress, ReloadAdmissionClosedReason));
             // (1) 走っていない時は、設定を読む前に Editor の状態を見る（Play・移行・compile の間は cache に触れない）。
             if (!IsRunning)
             {
@@ -371,7 +371,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             // (2) 設定の読みと要求の作りはここで 1 回だけ（worker は読み直さない）。投げても外へ出さない。
             Snapshot snapshot;
             try { snapshot = TakeSnapshot(ports, declare: true); }
-            catch (Exception ex) { return NotStarted(trigger, ContentAcquireStartKind.Refused, string.Empty, ex.Message); }
+            catch (Exception ex) { return NotStarted(trigger, ContentAcquireStartKind.Refused, string.Empty,
+                    PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.AcquireSettingsUnknown, ex.Message)); }
             // (3) 走っている操作の状態・取消・snapshot は、後の Start の成否に依らず変えない。
             var running = _running;
             switch (Admit(running?.Snapshot.Key, snapshot.Key))
@@ -382,8 +383,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                         running.Trigger);
                 case ContentAcquireAdmission.Reject:
                     return NotStarted(trigger, ContentAcquireStartKind.Deferred, running!.OperationId,
-                        "Another acquisition with different settings (declaration, cache root, budget, origins or pin) is running; "
-                        + "it continues with its settings. Cancel it or wait for it to finish.");
+                        PlayRefusal.Create(PlayRefusalCode.OtherAcquisitionRunning, "Another acquisition with different settings (declaration, cache root, budget, origins or pin) is running; "
+                        + "it continues with its settings. Cancel it or wait for it to finish."));
             }
             var operation = ++_operation;
             var operationId = Guid.NewGuid().ToString("N");
@@ -397,22 +398,23 @@ namespace SampleGame.DependOnAll.Editor.Build
             return new ContentAcquireStart(ContentAcquireStartKind.Started, operation, operationId, string.Empty, string.Empty, trigger);
         }
 
-        private static ContentAcquireStart NotStarted(string trigger, ContentAcquireStartKind kind, string waitFor, string reason)
+        private static ContentAcquireStart NotStarted(string trigger, ContentAcquireStartKind kind, string waitFor, PlayRefusal refusal)
         {
-            Debug.Log(LogPrefix + trigger + " " + (kind == ContentAcquireStartKind.Deferred ? "deferred" : "refused") + ": " + reason);
-            return new ContentAcquireStart(kind, 0, string.Empty, waitFor, reason);
+            Debug.Log(LogPrefix + trigger + " " + (kind == ContentAcquireStartKind.Deferred ? "deferred" : "refused") + ": " + refusal.ForDisplay());
+            return new ContentAcquireStart(kind, waitFor, refusal);
         }
 
         // public の Start() の今の契約: 始まらなかった時も新しい番号を使い、直近の結果に残す。
-        private static int Unstarted(ContentAcquirePorts ports, string state, string reason)
+        private static int Unstarted(ContentAcquirePorts ports, string state, PlayRefusal refusal)
         {
             var operation = ++_operation;
             var now = ports.UtcNow().ToString("O");
             _last = new ContentAcquireOutcome
             {
-                operation = operation, trigger = ContentAcquireTriggers.Manual, state = state, reason = reason, startedUtc = now, finishedUtc = now,
+                operation = operation, trigger = ContentAcquireTriggers.Manual, state = state, startedUtc = now, finishedUtc = now,
             };
-            Debug.Log(LogPrefix + "#" + operation + " end state=" + state + " " + reason);
+            _last.SetRefusal(refusal);
+            Debug.Log(LogPrefix + "#" + operation + " end state=" + state + " " + refusal.ForDisplay());
             return operation;
         }
 
@@ -481,6 +483,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             // pin の file は設定と同じ同期の区間で 1 回だけ読む（worker は読み直さない）。読めない pin は RequirePin が投げ、Start の
             // 設定の読みの失敗（Refused。public の Start() では Failed）になる: head へ黙って切り替えず、cache にも記録にも触れない。
             var pin = ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target);
+            if (pin.Problem.Length != 0) throw PlayRefusal.Create(PlayRefusalCode.PinUnreadable, pin.Problem).ToException();
             var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, RootSchemaVersion,
                 settings.DiskBudgetBytes, pin.RequirePin());
             var key = new ContentAcquireKey(declaration.Name, settings.CacheRoot, settings.DiskBudgetBytes, settings.OriginRoot, settings.LanBaseUrl,
@@ -528,7 +531,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             catch (Exception ex)
             {
                 if (!ReferenceEquals(_running, op)) return;
-                outcome = FailedOutcome(op, ex.Message, string.Empty);
+                outcome = FailedOutcome(op, PlayRefusal.Create(PlayRefusalCode.AcquireWorkerFailed, ex.Message), string.Empty);
                 Debug.LogException(ex);
             }
             finally
@@ -563,7 +566,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 // 利用者の取消と区別する欄。Framework の取消の文（呼び手の取消）を reload の文に置き換える。
                 outcome.interruption = interruption;
-                outcome.reason = ReloadCanceledReason;
+                outcome.SetRefusal(PlayRefusal.Create(PlayRefusalCode.CancelledByReload, ReloadCanceledReason));
             }
             // 単位の記録の写し（上書きの計画が読む）の失敗と取消は、取得の状態を変えずに注意として残す。取得の操作のやり直しで置き直せる。
             if (units?.Records != null && !units.Records.IsSuccess)
@@ -630,6 +633,13 @@ namespace SampleGame.DependOnAll.Editor.Build
                     (settings.Host ?? PlayHostAccess.RequireDefault()).FirstSceneOf, selection, op.Snapshot.Pin, settings);
                 outcome.playRevision = play.Candidate?.Revision ?? "";
                 outcome.playReason = PlayReason(play, selection.Entry, op.Snapshot.Pin);
+                if (play.Candidate == null)
+                {
+                    // The current Play candidate is a separate decision from the completed acquisition.
+                    var refusal = PlayRefusal.Create(PlayRefusalCode.NoInstalledContent, outcome.playReason);
+                    outcome.playRefusalCode = refusal.Code.ToString();
+                    outcome.playNextAction = refusal.NextAction;
+                }
                 warnings.AddRange(play.Warnings);
                 if (acquired && outcome.playRevision != acquiredRevision)
                     warnings.Add("Play will not use the acquired " + acquiredRevision + ": "
@@ -646,9 +656,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string PlayNotCheckedReason =
             "Not checked: scripts were reloaded, and checking the installed content would hold the reload. The Play entry verifies its candidate itself.";
 
-        private static ContentAcquireOutcome FailedOutcome(RunningOperation op, string reason, string interruption) => new()
+        private static ContentAcquireOutcome FailedOutcome(RunningOperation op, PlayRefusal refusal, string interruption) => new()
         {
-            operation = op.Operation, state = "Failed", reason = reason, startedUtc = op.StartedUtc, interruption = interruption,
+            operation = op.Operation, state = "Failed", reason = refusal.Reason, refusalCode = refusal.Code.ToString(), nextAction = refusal.NextAction, startedUtc = op.StartedUtc, interruption = interruption,
             finishedUtc = SafeNow(op.Ports),
         };
 
@@ -665,6 +675,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         private static void Finish(RunningOperation op, ContentAcquireOutcome outcome)
         {
+            if (outcome.state == nameof(ContentAcquisitionState.Canceled) && outcome.refusalCode.Length == 0)
+                outcome.SetRefusal(PlayRefusal.Create(outcome.interruption.Length == 0 ? PlayRefusalCode.Cancelled : PlayRefusalCode.CancelledByReload,
+                    outcome.reason));
             var key = op.Snapshot.Key;
             outcome.operationId = op.OperationId;
             outcome.trigger = op.Trigger;
@@ -685,7 +698,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             try
             {
                 Debug.Log(LogPrefix + "#" + op.Operation + " end state=" + outcome.state + " revision=" + outcome.revision + " play=" + outcome.playRevision
-                          + (outcome.interruption.Length == 0 ? "" : " interruption=" + outcome.interruption));
+                          + (outcome.interruption.Length == 0 ? "" : " interruption=" + outcome.interruption)
+                          + (outcome.refusalCode.Length == 0 ? "" : " reason=" + PlayEntryRecord.ConsoleToken(outcome.reason, true)
+                             + " next=" + PlayEntryRecord.ConsoleToken(outcome.nextAction, true))
+                          + (outcome.playRefusalCode.Length == 0 ? "" : " playReason=" + PlayEntryRecord.ConsoleToken(outcome.playReason, true)
+                             + " playNext=" + PlayEntryRecord.ConsoleToken(outcome.playNextAction, true)));
             }
             catch (Exception) { }
         }
@@ -772,7 +789,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 };
             }
             if (worker.IsFaulted)
-                return FailedOutcome(op, worker.Exception?.GetBaseException().Message ?? "The acquisition failed.", string.Empty);
+                return FailedOutcome(op, PlayRefusal.Create(PlayRefusalCode.AcquireWorkerFailed, worker.Exception?.GetBaseException().Message ?? "The acquisition failed."), string.Empty);
             if (worker.IsCanceled)
                 return new ContentAcquireOutcome
                 {
@@ -831,11 +848,30 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         // 単位の段の結果の欄。目的 build の取得の結果（調停が単位の revision を返した時）の attempt と診断も残す。
-        private static void FillUnits(ContentAcquireOutcome outcome, ContentUnitStepResult units, ContentAcquisitionResult? head)
+        internal static void FillUnits(ContentAcquireOutcome outcome, ContentUnitStepResult units, ContentAcquisitionResult? head)
         {
             if (head != null) Fill(outcome, head);
             outcome.state = units.State;
             outcome.reason = units.Reason;
+            outcome.refusalCode = "";
+            outcome.nextAction = "";
+            var code = units.Acquisition?.State switch
+            {
+                ContentUnitAcquisitionState.Acquired => (PlayRefusalCode?)null,
+                ContentUnitAcquisitionState.IndexUnavailable => PlayRefusalCode.AcquireUnitIndexUnavailable,
+                ContentUnitAcquisitionState.IndexInvalid => PlayRefusalCode.AcquireUnitIndexInvalid,
+                ContentUnitAcquisitionState.UnitFailed => PlayRefusalCode.AcquireUnitFailed,
+                ContentUnitAcquisitionState.Incomplete => PlayRefusalCode.AcquireUnitsIncomplete,
+                ContentUnitAcquisitionState.Canceled => PlayRefusalCode.Cancelled,
+                _ => units.Search.State switch
+                {
+                    ContentUnitIndexSearchState.NotFound => PlayRefusalCode.AcquireUnitIndexUnavailable,
+                    ContentUnitIndexSearchState.IndexInvalid or ContentUnitIndexSearchState.IdentityMismatch => PlayRefusalCode.AcquireUnitIndexInvalid,
+                    ContentUnitIndexSearchState.Canceled => PlayRefusalCode.Cancelled,
+                    _ => throw new InvalidOperationException("No unit acquisition result for a found index."),
+                },
+            };
+            if (code.HasValue) outcome.SetRefusal(PlayRefusal.Create(code.Value, units.Reason));
             outcome.revision = units.Revision;
             outcome.manifestSha256 = units.IndexSha256;
             outcome.targetOrigin = units.TargetOriginId;
@@ -860,10 +896,22 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>単位の記録の写しの attempt の段の名前。</summary>
         internal const string UnitRecordsStage = "UnitRecords";
 
-        private static void Fill(ContentAcquireOutcome outcome, ContentAcquisitionResult result)
+        internal static void Fill(ContentAcquireOutcome outcome, ContentAcquisitionResult result)
         {
             outcome.state = result.State.ToString();
             outcome.reason = result.Reason;
+            var code = result.State switch
+            {
+                ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled or ContentAcquisitionState.UnitRevision => (PlayRefusalCode?)null,
+                ContentAcquisitionState.NotFound => PlayRefusalCode.AcquireTargetNotFound,
+                ContentAcquisitionState.IntegrityFailure => PlayRefusalCode.AcquireIntegrityFailure,
+                ContentAcquisitionState.TargetUnusable => PlayRefusalCode.AcquireTargetUnusable,
+                ContentAcquisitionState.ArrivalDigestConflict => PlayRefusalCode.AcquireArrivalDigestConflict,
+                ContentAcquisitionState.ArrivalFailure => PlayRefusalCode.AcquireArrivalFailed,
+                ContentAcquisitionState.Canceled => PlayRefusalCode.Cancelled,
+                _ => throw new ArgumentOutOfRangeException(nameof(result)),
+            };
+            if (code.HasValue) outcome.SetRefusal(PlayRefusal.Create(code.Value, result.Reason));
             outcome.revision = result.Revision ?? "";
             outcome.manifestSha256 = result.ManifestSha256 ?? "";
             outcome.targetOrigin = result.TargetOriginId ?? "";
@@ -893,6 +941,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static string Describe(ContentAcquireOutcome outcome)
         {
             var lines = new List<string> { "#" + outcome.operation + " " + outcome.state + (outcome.reason.Length == 0 ? "" : ": " + outcome.reason) };
+            if (outcome.playNextAction.Length != 0) lines.Add(outcome.playReason + " " + outcome.playNextAction);
             if (outcome.revision.Length != 0)
                 lines.Add("Target " + outcome.revision + " (" + outcome.digestAuthority + " digest, chosen by " + Or(outcome.targetOrigin, "a pin")
                           + "; bytes from " + Or(outcome.bytesOrigin, "none (already installed)") + ")");
@@ -922,8 +971,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 製品の口。<paramref name="runPurpose"/> を渡すと、保存値ではなくその宣言で設定を読む（Play の押下が固定した宣言の取得と合流の key）。
         /// </summary>
         internal static ContentAcquirePorts DefaultPorts(string? runPurpose) => new(
-            () => EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode ? "Stop Play first."
-                : EditorApplication.isCompiling || EditorApplication.isUpdating ? "Wait until compiling and asset import finish." : null,
+            () => EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode ? PlayRefusal.StopPlay()
+                : EditorApplication.isCompiling || EditorApplication.isUpdating
+                    ? PlayRefusal.WaitForImport() : null,
             () => LoadSettings(runPurpose),
             () => DateTime.UtcNow,
             entry => ContentBaseSelection.Write(ContentBaseSelection.DefaultPath, entry),
@@ -942,7 +992,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>読取器 <paramref name="access"/> の新しい操作の判定を通した設定（test は独立した読取器を渡す）。</summary>
         internal static ContentAcquireSettings LoadSettings(PlayHostAccess access, string? runPurpose)
         {
-            var host = access.ForNewOperation() ?? throw new InvalidOperationException("This project does not use the OSM Play entry.");
+            var host = access.Read().Require();
             return LoadSettings(host, runPurpose);
         }
 

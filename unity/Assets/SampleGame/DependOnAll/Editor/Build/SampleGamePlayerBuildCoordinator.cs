@@ -23,10 +23,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>Player の folder の実行 file の名前（build の出力と、遊べる Player の入口の起動が同じ値を使う）。</summary>
         internal const string PlayerExecutable = "SampleGame.exe";
 
-        [MenuItem("Tools/OSM/Content/Build BS4 Spring Player")]
+        [MenuItem("OneStarMaker/Content/Build BS4 Spring Player")]
         private static void BuildMenu() => Build(PlayerBuildKind.Smoke);
 
-        [MenuItem("Tools/OSM/Content/Build Spring Playable Player")]
+        [MenuItem("OneStarMaker/Content/Build Spring Playable Player")]
         private static void BuildPlayableMenu() => Build(PlayerBuildKind.Playable);
 
         /// <summary>

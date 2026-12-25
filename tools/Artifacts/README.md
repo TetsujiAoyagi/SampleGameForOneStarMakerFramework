@@ -120,7 +120,7 @@ configとselectionは同じ新規private operationへ置きます。入力root�
 
 ### BS4 Player出力の退避と保存（build collect）
 
-`build collect` は、BS4のPlayer Build（`Tools/OSM/Content/Build BS4 Spring Player`）が作った配布形Player `artifacts/bs4/players/<identity>/` 1件を、selectionやbuild-configを手書きせずに退避・保存します。Build完了後に人が `--source` を明示して1回実行します。最新のidentityを自動選択しません。Unityを起動せず、Unity側からも自動起動しません。
+`build collect` は、BS4のPlayer Build（`OneStarMaker/Content/Build BS4 Spring Player`）が作った配布形Player `artifacts/bs4/players/<identity>/` 1件を、selectionやbuild-configを手書きせずに退避・保存します。Build完了後に人が `--source` を明示して1回実行します。最新のidentityを自動選択しません。Unityを起動せず、Unity側からも自動起動しません。
 
 ```powershell
 pwsh tools/artifacts.ps1 build collect --profile osm --config <build-config> --source <artifacts/bs4/players/<identity>の絶対path> [--artifacts-root <ArtifactsRoot>]
@@ -251,7 +251,7 @@ pwsh tools/Artifacts/tests/ContentCleanup.Tests.ps1 -Case '*' -ResultPath <resul
 
 Editor Playの経路（別PCのUnity Editorでprojectを開いた状態）:
 
-3. **Tools/OSM/Content/Delivery** でLocal/LAN directoryを選び、運んだContentの `payload/` を指定し、manifest digest・contentSet・revision・cache root・disk budgetを入力して **Prepare** します（targetは `StandaloneWindows64-Player` 固定で、入力項目ではありません）。
+3. **OneStarMaker/Content/Delivery** でLocal/LAN directoryを選び、運んだContentの `payload/` を指定し、manifest digest・contentSet・revision・cache root・disk budgetを入力して **Prepare** します（targetは `StandaloneWindows64-Player` 固定で、入力項目ではありません）。
 4. Prepareの結果で、requested revisionとinstalled revisionが一致することを確認します。
 5. **Use For Next Play** の後にEditor Playします。Use For Next Playは次回以降のEditor Playに適用され、Playerには効きません（[Variant チェックアウト厳選ワークフロー](../../unity/Assets/Docs/Architecture/20-variant-checkout-workflow.md)「開発者の手順」）。
 

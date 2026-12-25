@@ -78,7 +78,9 @@ namespace OneStarMaker.Runtime.Rendering.Vfx
             Placed = placed;
 
             // 参照の有無で種別を決める（破棄済みでも adopted であることは変わらない）。偽 null の判定ではない。
+#pragma warning disable OSMFN004
             IsAdopted = !ReferenceEquals(placed, null);
+#pragma warning restore OSMFN004
             State = HandleState.Created;
 
             // 配置済み VFX は「自動で開始するもの」。登録の時点では開始せず、最初の止まっていない反映点で開始する。

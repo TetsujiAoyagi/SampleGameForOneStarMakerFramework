@@ -47,9 +47,9 @@
     どちらも静的レビューでは指摘が出ない種類の違反。
 
     意図的に対象外：
-      - Unity の偽 null（`== null` を使う契約）。型情報が要る。`?.` の grep は
-        誤検知が多く、赤を無視する習慣を作るほうが害が大きい。Roslyn
-        アナライザに載せるまで Phase C の目視に残す。
+      - Unity の偽 null（`== null` を使う契約）。静的型で判定できる式は
+        tools/UnityNullAnalyzer の Roslyn 診断が担当する。対象外の同一性比較や
+        局所抑制の妥当性は Phase C の目視に残す。
       - UniTask.Delay を使ったテストの待機。実質は Task.Delay と同じ失敗だが、
         AGENTS.md の条文は Task.Delay / Thread.Sleep しか禁じていない。
         条文に無いものをここで足すと、正本が2箇所になって腐る。

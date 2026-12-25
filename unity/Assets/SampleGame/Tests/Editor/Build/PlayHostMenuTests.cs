@@ -22,12 +22,14 @@ namespace SampleGame.Tests.Editor.Build
         private string? _savedPurpose;
         private string? _savedRoute;
         private string _root = "";
+        private string _savedRefusal = "";
 
         [SetUp]
         public void SetUp()
         {
             _savedPurpose = EditorUserSettings.GetConfigValue(PlayEntrySettings.RunPurposeKey);
             _savedRoute = EditorUserSettings.GetConfigValue(PlayEntrySettings.RouteKey);
+            _savedRefusal = SessionState.GetString(PlayEntryVerifyReservation.RefusalKey, "");
             _root = Path.Combine(Path.GetTempPath(), "osm-hmenu", Guid.NewGuid().ToString("N").Substring(0, 8));
         }
 
@@ -36,6 +38,8 @@ namespace SampleGame.Tests.Editor.Build
         {
             EditorUserSettings.SetConfigValue(PlayEntrySettings.RunPurposeKey, _savedPurpose);
             EditorUserSettings.SetConfigValue(PlayEntrySettings.RouteKey, _savedRoute);
+            if (_savedRefusal.Length == 0) SessionState.EraseString(PlayEntryVerifyReservation.RefusalKey);
+            else SessionState.SetString(PlayEntryVerifyReservation.RefusalKey, _savedRefusal);
             Assert.That(PlayEntryVerifyReservation.Shared.IsReserved, Is.False, "test は共有の予約を残さない");
         }
 
@@ -78,7 +82,7 @@ namespace SampleGame.Tests.Editor.Build
                 Schedule = Scheduled.Enqueue,
                 Host = () => host,
                 CurrentRunPurpose = _ => Current,
-                BusyReason = () => Busy,
+                BusyReason = () => Busy == null ? null : PlayRefusal.Create(PlayRefusalCode.VerifyBusy, Busy),
                 Verify = declaration =>
                 {
                     Verified.Add(declaration.Name);
@@ -130,6 +134,8 @@ namespace SampleGame.Tests.Editor.Build
             changed.RunScheduled();
             Assert.That(changed.Verified, Is.Empty);
             Assert.That(changed.Reports.Single(), Does.Contain("changed to " + PlayHostFixture.Other));
+            Assert.That(PlayEntryVerifyReservation.ReadRefusal()?.code, Is.EqualTo(nameof(PlayRefusalCode.RunPurposeChanged)));
+            Assert.That(PlayEntryVerifyReservation.ReadRefusal()?.nextAction, Is.Not.Empty);
 
             // busy: 0 回。
             var busy = new Spy { Current = PlayHostFixture.Extra };
@@ -138,6 +144,17 @@ namespace SampleGame.Tests.Editor.Build
             busy.RunScheduled();
             Assert.That(busy.Verified, Is.Empty);
             Assert.That(busy.Reports.Single(), Does.Contain("compiling"));
+            Assert.That(PlayEntryVerifyReservation.ReadRefusal()?.code, Is.EqualTo(nameof(PlayRefusalCode.VerifyBusy)));
+            Assert.That(PlayEntryVerifyReservation.ReadRefusal()?.nextAction, Is.Not.Empty);
+
+            var entryBusy = new Spy { Current = PlayHostFixture.Extra };
+            var busyPorts = entryBusy.Ports(host);
+            busyPorts.BusyReason = () => PlayEntryVerifyReservation.CheckBusy(false, false);
+            Assert.That(PlayEntryWindow.RequestVerify(PlayHostFixture.Extra, busyPorts), Is.Null);
+            entryBusy.RunScheduled();
+            Assert.That(entryBusy.Verified, Is.Empty);
+            Assert.That(PlayEntryVerifyReservation.ReadRefusal()?.code, Is.EqualTo(nameof(PlayRefusalCode.PlayEntryBusy)));
+            Assert.That(PlayEntryVerifyReservation.ReadRefusal()?.nextAction, Is.Not.Empty);
 
             // 表示した宣言が今の選択でない（回復のボタンの記録の宣言が今の選択と違う）: 予約しない。
             var stale = new Spy { Current = PlayHostFixture.Other };
@@ -180,10 +197,10 @@ namespace SampleGame.Tests.Editor.Build
             // base の Build の menu（宣言ごとの build と Player の build）は残す。
             foreach (var build in new[] { "all-full", "spring-full", "spring-whitebox", "spring-full-whitebox", "spring-planner-whitebox",
                          "BS4 Spring Player", "Spring Playable Player" })
-                Assert.That(menus, Has.Member("Tools/OSM/Content/Build " + build));
-            Assert.That(menus, Has.Member("Tools/OSM/Play Entry"));
-            Assert.That(menus.Where(m => m.StartsWith("Tools/OSM/Play As/", StringComparison.Ordinal) ||
-                                         m.StartsWith("Tools/OSM/Content/Verify Play/", StringComparison.Ordinal)), Is.Empty);
+                Assert.That(menus, Has.Member("OneStarMaker/Content/Build " + build));
+            Assert.That(menus, Has.Member("OneStarMaker/Play Entry"));
+            Assert.That(menus.Where(m => m.StartsWith("OneStarMaker/Play As/", StringComparison.Ordinal) ||
+                                         m.StartsWith("OneStarMaker/Content/Verify Play/", StringComparison.Ordinal)), Is.Empty);
         }
     }
 }

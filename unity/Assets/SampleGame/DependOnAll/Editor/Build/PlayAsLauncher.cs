@@ -36,8 +36,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             var reason = Check(declaration, interactive, out var settings);
             if (reason != null)
             {
-                Debug.LogError(LogPrefix + declaration.Name + " rejected: " + reason);
-                return reason;
+                Debug.LogError(LogPrefix + declaration.Name + " rejected: " + reason.ForDisplay());
+                return reason.Reason;
             }
             // 受理した宣言と経路の対を同じ世代に置く（Play の入口が保存値ではなくこの対を record に写す）。
             ContentDeliveryPlayBridge.ApplyForOnePlay(settings!.PlacedEnvironment, declaration.Name, nameof(PlayEntryRoute.Source), null);
@@ -56,16 +56,17 @@ namespace SampleGame.DependOnAll.Editor.Build
             return null;
         }
 
-        private static string? Check(BuildPurposeDeclaration declaration, bool interactive, out PurposeLaunchSettings.LaunchSettings? settings)
+        private static PlayRefusal? Check(BuildPurposeDeclaration declaration, bool interactive, out PurposeLaunchSettings.LaunchSettings? settings)
         {
             settings = null;
             var reason = CheckEditorState();
             if (reason != null) return reason;
             PlayEntryHost host;
-            try { host = PlayHostAccess.Default.ForNewOperation() ?? throw new InvalidOperationException("This project does not use the OSM Play entry."); }
-            catch (InvalidOperationException ex) { return ex.Message; }
+            var read = PlayHostAccess.Default.Read();
+            if (!read.IsReady) return read.Refusal;
+            host = read.Host!;
             try { settings = PurposeLaunchSettings.PlayAs(declaration, host); }
-            catch (ArgumentException ex) { return ex.Message; }
+            catch (ArgumentException ex) { return PlayRefusal.Create(PlayRefusalCode.DeclarationUnregistered, ex.Message); }
             reason = OfferDeliveryReset(interactive) ?? CheckLaunchConflicts(settings.Controlled, Environment.GetCommandLineArgs(), host);
             if (reason != null) return reason;
             reason = CheckEmptyLowerLayer(settings.RequiresEmptyLowerLayer,
@@ -77,11 +78,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>
         /// Play mode 中・移行中、compile error 中（EnterPlaymode が Play に入らず ledger が残る）、compile 中・asset の更新中は拒否する。
         /// </summary>
-        internal static string? CheckEditorState()
+        internal static PlayRefusal? CheckEditorState() => CheckEditorState(
+            EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode, EditorUtility.scriptCompilationFailed,
+            EditorApplication.isCompiling || EditorApplication.isUpdating);
+
+        internal static PlayRefusal? CheckEditorState(bool playing, bool compileErrors, bool compilingOrImporting)
         {
-            if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return "Stop Play first.";
-            if (EditorUtility.scriptCompilationFailed) return "Fix the script compile errors first.";
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return "Wait until compiling and asset import finish.";
+            if (playing) return PlayRefusal.StopPlay();
+            if (compileErrors) return PlayRefusal.CompileErrors();
+            if (compilingOrImporting) return PlayRefusal.WaitForImport();
             return null;
         }
 
@@ -89,16 +94,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Delivery 窓の「手で戻す」ledger がある時、menu からなら Reset して続けるかを聞く。dialog の無い呼び出しは拒否。
         /// 黙っては消さない（窓の手入力は窓の Reset まで残す契約）。
         /// </summary>
-        internal static string? OfferDeliveryReset(bool interactive)
+        internal static PlayRefusal? OfferDeliveryReset(bool interactive)
         {
             if (!ContentDeliveryPlayBridge.HasManualLedger) return null;
             if (interactive && EditorUtility.DisplayDialog("Content Delivery settings are active",
-                    "'Use For Next Play' settings from Tools/OSM/Content/Delivery are still applied.", "Reset them and continue", "Cancel"))
+                    "'Use For Next Play' settings from OneStarMaker/Content/Delivery are still applied.", "Reset them and continue", "Cancel"))
             {
                 ContentDeliveryPlayBridge.Reset();
                 return null;
             }
-            return "Content Delivery settings from 'Use For Next Play' are active. Reset them in Tools/OSM/Content/Delivery first.";
+            return PlayRefusal.ActiveDeliverySettings();
         }
 
         /// <summary>
@@ -106,22 +111,22 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// active Variant profile（config より優先して表現を変える。Production の空も選択に含める）、Delivery 窓の ledger、
         /// 制御する key の外の process 環境の値、Editor のコマンドライン（config の最上位の層）。
         /// </summary>
-        internal static string? CheckLaunchConflicts(IReadOnlyList<string> controlledConfigKeys, IReadOnlyList<string> commandLine) =>
+        internal static PlayRefusal? CheckLaunchConflicts(IReadOnlyList<string> controlledConfigKeys, IReadOnlyList<string> commandLine) =>
             CheckLaunchConflicts(controlledConfigKeys, commandLine, PlayHostAccess.RequireDefault());
 
         /// <summary><see cref="CheckLaunchConflicts(IReadOnlyList{string}, IReadOnlyList{string})"/> を登録 <paramref name="host"/> の接頭辞で見る。</summary>
-        internal static string? CheckLaunchConflicts(IReadOnlyList<string> controlledConfigKeys, IReadOnlyList<string> commandLine, PlayEntryHost host)
+        internal static PlayRefusal? CheckLaunchConflicts(IReadOnlyList<string> controlledConfigKeys, IReadOnlyList<string> commandLine, PlayEntryHost host)
         {
             if (SceneVariantRuntimeBridge.EditorSceneVariantResolver?.Invoke() != null)
-                return "A Variant profile is active and overrides the representation. Clear the profile selection in the Variant settings window.";
+                return PlayRefusal.ActiveVariant();
             if (ContentDeliveryPlayBridge.HasManualLedger)
-                return "Content Delivery settings from 'Use For Next Play' are active. Reset them in Tools/OSM/Content/Delivery first.";
+                return PlayRefusal.ActiveDeliverySettings();
             var foreign = ContentDeliveryPlayBridge.FindForeignValues(controlledConfigKeys.Select(key => PurposeLaunchSettings.EnvironmentName(key, host)));
             if (foreign.Count != 0)
-                return "Environment variables already set outside this launcher: " + string.Join(", ", foreign);
+                return PlayRefusal.EnvironmentKeys(string.Join(", ", foreign));
             var arguments = FindCommandLineConflicts(commandLine, controlledConfigKeys);
             if (arguments.Count != 0)
-                return "The Editor command line sets keys this launcher controls: " + string.Join(", ", arguments);
+                return PlayRefusal.CommandLineKeys(string.Join(", ", arguments));
             return null;
         }
 
@@ -137,11 +142,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 置かない key（主値 Full の <c>assets:sceneVariant</c>）の実効値を空にするため、下位の層の app-config の同じ key が空でなければ拒否する。
         /// 上位の 2 層（環境・コマンドライン）は <see cref="CheckLaunchConflicts"/> が拒否で除く。
         /// </summary>
-        internal static string? CheckEmptyLowerLayer(IReadOnlyList<string> keys, string? appConfigJson) =>
+        internal static PlayRefusal? CheckEmptyLowerLayer(IReadOnlyList<string> keys, string? appConfigJson) =>
             CheckEmptyLowerLayer(keys, appConfigJson, keys.Count == 0 || appConfigJson == null ? string.Empty : PurposeLaunchSettings.AppConfigPath);
 
         /// <summary>理由の文に出す app-config の path を <paramref name="appConfigPath"/>（登録の値）で受ける。</summary>
-        internal static string? CheckEmptyLowerLayer(IReadOnlyList<string> keys, string? appConfigJson, string appConfigPath)
+        internal static PlayRefusal? CheckEmptyLowerLayer(IReadOnlyList<string> keys, string? appConfigJson, string appConfigPath)
         {
             if (keys.Count == 0 || appConfigJson == null) return null;
             var store = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -149,20 +154,20 @@ namespace SampleGame.DependOnAll.Editor.Build
             var set = keys.Where(key => store.TryGetValue(key, out var value) && value.Length != 0).ToArray();
             return set.Length == 0
                 ? null
-                : appConfigPath + " sets keys that must be empty for this purpose: " + string.Join(", ", set);
+                : PlayRefusal.AppConfigKeys(appConfigPath, string.Join(", ", set));
         }
 
         /// <summary>
         /// source の Play の前提。既存 build を使う Play Mode では起動が古い bundle の app-config を読みうるので塞ぐ。
         /// disk の app-config と起動が読む bytes の一致までは保証しない（実効値は起動した AppConfig で観測する）。
         /// </summary>
-        internal static string? CheckAddressablesPlayMode()
+        internal static PlayRefusal? CheckAddressablesPlayMode()
         {
             var settings = AddressableAssetSettingsDefaultObject.Settings;
-            if (settings == null) return "Addressables settings are missing.";
-            return settings.ActivePlayModeDataBuilder is BuildScriptFastMode
-                ? null
-                : "Set the Addressables Play Mode Script to 'Use Asset Database' for Play As.";
+            return CheckAddressablesPlayMode(settings != null, settings != null && settings.ActivePlayModeDataBuilder is BuildScriptFastMode);
         }
+
+        internal static PlayRefusal? CheckAddressablesPlayMode(bool hasSettings, bool fastMode) =>
+            !hasSettings ? PlayRefusal.MissingAddressablesSettings() : fastMode ? null : PlayRefusal.FastModeRequired();
     }
 }

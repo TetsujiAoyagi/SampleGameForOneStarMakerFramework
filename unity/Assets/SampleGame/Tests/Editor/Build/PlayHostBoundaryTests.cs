@@ -35,11 +35,12 @@ namespace SampleGame.Tests.Editor.Build
             "PlayEntryDecision.cs", "PlayEntryInterceptor.cs", "PlayEntryOverlay.cs", "PlayEntryOverlayCheck.cs", "PlayEntryRecord.cs",
             "PlayEntrySettings.cs", "PlayEntryTransaction.cs", "PlayEntryWindow.cs", "PlayablePlayerLocator.cs", "PlayerBaseInstall.cs",
             "PlayerBuildInputValidator.cs", "PlayerBuildProjectMutation.cs", "PlayerBuildPublisher.cs", "PlayerBuildReportVerifier.cs",
-            "PlayerCompatibility.cs", "PlayerInputFiles.cs", "PlayerOverlayAttemptRecord.cs", "PlayerOverlayLaunch.cs",
+            "PlayerCompatibility.cs", "PlayerInputFiles.cs", "PlayerLaunchRefusalNotice.cs", "PlayerOverlayAttemptRecord.cs", "PlayerOverlayLaunch.cs",
             "PlayerOverlayStartupObserver.cs", "PurposeLaunchSettings.cs", "UnityPlayerBuildAdapter.cs", "VerifyPlayLauncher.cs",
             // S5-b の追加
             "BootstrapComposer.cs", "ContentBatchResult.cs", "LaunchKeys.cs", "PlayEntryHost.cs", "PlayEntrySelection.cs", "PlayHostAccess.cs",
             "PlayerObservationLocation.cs", "PlayEntryVerifyReservation.cs",
+            "ContentDeliverySettings.cs", "PlayRefusal.cs", "PlayStateGameView.cs", "PlayStateReader.cs", "PlayStateRows.cs", "PlayStateView.cs",
         };
 
         private static readonly string[] HostTypes =
@@ -52,14 +53,14 @@ namespace SampleGame.Tests.Editor.Build
         private static readonly string[] OtherForbidden =
         {
             "SAMPLEGAME_", "samplegame-", "SampleGame.exe", "app-config.json", "artifacts/bs2b", "Resources/BS4", "bs4-runtime", ".bs4-owner",
-            "Tools/OSM/Play As/", "Tools/OSM/Content/Verify Play/", "ExecuteMenuItem", "Type.GetType", "GetTypes()", "Assembly.Load", "Activator.",
+            "Tools/OSM/Play As/", "Tools/OSM/Content/Verify Play/", "OneStarMaker/Play As/", "OneStarMaker/Content/Verify Play/", "ExecuteMenuItem", "Type.GetType", "GetTypes()", "Assembly.Load", "Activator.",
         };
 
         [Test]
         public void EveryFileIsClassified_AndTheMechanismHasNoHostValues()
         {
             var files = Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(Mechanism, Has.Length.EqualTo(44));
+            Assert.That(Mechanism, Has.Length.EqualTo(51));
             Assert.That(files, Is.EquivalentTo(Mechanism.Concat(Host)), "新しい file は機構か host に分類する");
 
             var product = PlayHostAccess.RequireDefault();

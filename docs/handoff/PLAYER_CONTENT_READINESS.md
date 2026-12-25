@@ -3,25 +3,25 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（PR #343 の追加外部計画レビューを反映して A3 統合済み。revision 4、**未凍結**）
+- status: `A`（A3 revision 4 凍結済み。次は Phase B、実装未着手）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
-- implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（レビュー入力の固定 base。A3 統合では `develop` の `3f587295` までの差分を照合した。凍結時に最新の `develop` を取り込み、§1・§3 の前提を再照合して implementation base を更新する）
+- implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`（revision 4 の採否は §5.1）
+- A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
 - created: 2026-12-24
-- expires: 2027-02-28（親 program と同じ）または置換 revision。期限までに凍結されなければ、§1 の現況と §2 の問いを [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-5a から移送した入力」へ移してから本書を削除する
+- expires: 2027-02-28（親 program と同じ）または置換 revision。Phase D の保存・引渡し確認後に harvest する
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節（全単位を同時に収める cache 予算の前提と、不足時の `Other`）。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
-- Phase A snapshot の取得案内・状態: `未生成`（現在のレビュー入力は Git のみ。試行で生成した物は破棄。凍結時点で判定用の機械向け入力がある場合は [置き場所](../../.agents/skills/osm-workflow/references/review-evidence.md#判定-c-の照合-script) に従って固定する）
+- Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: revision 3 までのレビュー指摘に加え、Editor の既存 driver への影響と実データ上書きの扱いを revision 4 に統合した。実機照合の合成例と試行は §5・§5.1。次は owner が revision 4 の凍結を判断する。凍結後に Phase B が §1〜§5 を受け取る。Phase B はファイルの編集と機械検査、判定 C と全回帰ゲートは Unity と Player の build・起動および desktop 操作ができる Windows の環境を使う。停止規則は §4。引き渡さないものは無い
+- 引継ぎ票: 次は Phase B の実装担当（別 session）。凍結版の §0〜§5 を読み、§3 の範囲を §4 の順で実装し、機械検査と対象 Unity Editor のコンパイル確認を行う。§6 に実装と未実行事項を記録して implementation head を固定し、次の担当（動作確認）へ渡す。必要な権限は専用 checkout の編集、Git、既存 Draft PR への push と更新、対象 Editor の操作。停止規則は §4。EditMode の実行、Player の build・起動と実機操作、判定 C の照合 script は判定 C に渡す。C′ にレビューの所見は渡さない
 
-現在の承認は、この計画の文書と Draft PR まで（owner の言葉の要旨。2026-12-12: phase に入る前の計画だけなら draft PR を出してよい。2026-12-24: S4-5 の次の提案を draft PR にする）。本書の公開は Phase B、Unity の実行、マージを承認しない。
+本書は Phase B の固定入力である。Phase B は実装担当の別 session で開始する。凍結時点で Unity と Player は未実行。
 今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
 この計画は Unity も Player も実行せずに書いた。行番号と呼び出し元は base commit の source を読んで確かめた。
 
@@ -102,7 +102,7 @@
 | AC12 | `LaunchPlayableUnitsStallRecoverHuman`（取得元は loopback の HTTP だけ。準備は `SelectFault` と同じ規則で、Scene root `PlayerScene` を持つ bootstrap 外の単位の manifest から最大の file を選ぶ。同率は manifest の記載順。1 byte を送っても応答が残るように file は 2 bytes 以上とする）。(1) 先読み: server は対象の file の応答を head の前で止める。Player の log に、対象の単位の `kind=Prefetch`・`state=Failed` の終わりの行と、同じ番号の `Unit prefetch failed` の行（分類 `unreachable`）が在る。対象の失敗以降は 1 回目の click までに `kind=Prefetch` の終わりの行が増えず、case の起動から 1 回目の click までに、索引で対象より後ろの単位の file への GET が無い。server の記録に、対象の file の `stall-start`（`status` 0、`bytesSent` 0）の行と、同じ接続の `client-closed` の行が在る。(2) test が規則を「body の 1 byte の後で止める」に替えてから、1 回目の click: game の log に `Start requested.` の後、`Start blocked: content is not ready (status=Failed kind=Unreachable)` が出る。Player の log に、対象の単位を含む `kind=Request`・`state=Failed`・`registerCalls=0` の終わりの行と、同じ番号の `Unit request failed` の行（分類 `unreachable`）が在る。server の記録に、対象の file の `stall-start`（`status` 200、`bytesSent` 1）の行と、同じ接続の `client-closed` の行が、1 回目の click 以降かつ 2 回目の click より前に在る。click から blocked の行までは 90 秒以内。この間、game の log に `Title → Home 失敗`・`Home → InGame 失敗`・`Player ready` の行が無い。(3) test が規則を全て外してから、2 回目の click: game の log に 2 つ目の `Start requested.`（Title が生きていて入力を受けた事）と `Player ready at Cell stream spawn` が出る。server の記録に、対象の file の `rule` -1・`status` 200・`event` completed の行が 2 回目の click 以降に在る。終了の後の cache は索引の全ての単位。どの待ちも有限の期限を持ち、期限切れと証拠の欠けは不合格 | P3、I2、I4 | 実機（Player と desktop の操作） |
 | AC13 | `LaunchPlayableUnitsCloseDuringPrefetch`（取得元は loopback の HTTP だけ。操作なし）。AC12 と同じ選択で、server は対象の file の応答を body の 1 byte の後で止める。test は server の記録に対象の file の `stall-start` の行を観測した次の操作で、初回 Scene の行から 60 秒以内に閉窓を要求し、`closeMessageSent=true` を記録する。同じ `remote`・`path` の `client-closed`・`released`・`closed` が閉窓要求より前にあれば不合格。Player は閉窓の要求から 120 秒以内に正常終了（終了コード 0、強制終了なし）し、Player の log に `[AppInit] Application quitting.` が在り、その行より後に Error 以上の行と `[ContentUnits]` の失敗の行が無い。終了の後の cache の installed は、bootstrap の組と、索引で対象より前に在る単位（先読みが済んだ物）だけで、対象の単位は無い。`staging/` に残った物が在れば名前を記録する（合否には使わない） | P5、I3、I4 | 実機（Player） |
 | AC14 | 単位の key なしで `LaunchPlayable` と `LaunchSmoke` を流す。どちらも timeout・強制終了なしで exit 0。playable は `from=directory` で登録し、起動から 120 秒以内に baked の identity の初回 Scene に着き、そこから閉窓要求を出す前に 60 秒の生存を確認する（`survivedObservation=true`）。閉窓要求から 120 秒以内に終了し、smoke receipt は出さない。smoke は起動から 300 秒以内に自発終了し、schema 2、`succeeded=true`、`stage=completed` の receipt に `completedStages` の `ui-common-ready` → `content-directory-registered` → `first-scene-stable` → `fixture-loaded` → `fixture-instantiated` → `fixture-behavior-verified` → `fixture-destroyed` → `fixture-handle-released` → `first-scene-unloaded` → `content-directory-closed` と完全に一致する。両方の Player の log に `[ContentUnits]` と `[AppInit] Content resolution:` の行がなく、game の log に `Start blocked` の行が無い | I1 | 実機（Player） |
-| AC15 | Phase B の commit が変える file の集合（`git diff --name-status <base>...<head>`）が、§3 の表の file、新規の file の `.meta`、本書、`docs/README.md`、§0 の harvest 先の文書の中に収まる。I6 の 3 つの folder の path が集合に無い。3 つの定数の宣言の行（`BuildContentCoordinator.cs` の `TargetName`、`ContentCacheDamage.cs` の `SupportedTarget`、`AbstractApplicationInitializer.cs` の `ContentDirectoryTarget`）が base と head で同じ | I6 | 機械検査 |
+| AC15 | Phase B の commit が変える file の集合（`git diff --name-status <base>...<head>`）が、§3 の表の file、新規の file の `.meta`、本書、`docs/README.md`、§0 の harvest 先の文書の中に収まる。§3 の Editor driver 7 本の差分は、各 file の先頭の説明コメントの中だけに収まる。I6 の 3 つの folder の path が集合に無い。3 つの定数の宣言の行（`BuildContentCoordinator.cs` の `TargetName`、`ContentCacheDamage.cs` の `SupportedTarget`、`AbstractApplicationInitializer.cs` の `ContentDirectoryTarget`）が base と head で同じ | I6 | 機械検査 |
 | AC16 | 単位の取得元や Player を使わず、Ready 状態の Title の押下処理を偽の待ち口と計時で駆動する。(a) 120 秒が計時に渡り、待機中に偽の期限を発火すると `Start blocked: content is not ready (status=Canceled kind=None)` が 1 回出る。失敗の字幕へ移り、遷移は 0 回。次の押下を受けられる。(b) 待機中の連打では待ち口・期限の登録・`Start requested.` が各 1 回のままで、遷移は 0 回。(c) PreUnload または直接の Dispose で待つ token が取消済みになり、その後の偽の完了から log・字幕の変更・遷移を出さない。停止を重ねても安全で、Title の source は停止時、押下ごとの source は待機処理の終了時に解放する。(d) PreUnload 前に `Self.IsAvailable=false` になり token はまだ有効な場合にも、遅れて届く失敗から log・字幕の変更・遷移を出さない | I9 | SampleGame EditMode |
 
 - ここでは答えない問いと所有する後続スライス: どれも [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-5 の行と「S4-5a から移送した入力」が持つ。
@@ -139,7 +139,7 @@
   - S4-5a の driver（`tools/s45a-player-units.ps1`）の冒頭の説明に、単位の case の AC5・AC6・AC9 の読みは S4-5a の時点の物で、今の読みは新しい driver が持つ事を書く。S4-5a の case の code は変えない。
   - §3 の Editor driver 7 本は冒頭の説明だけを更新し、単位の Play での押下後の観測を取り直す際は S4-5b より前の記録と同じ合否の読みを使えないことを明記する。旧条件を取り直す時は各実測の記録にある head を使う。AC15 が許すこの 7 本の変更は説明コメントに限る。
   - 互換の case や fallback、使わない引数、Player 用の新しい config の key、Player の起動の製品の口を足さない。
-- 未決事項: なし（計画全体の凍結は未承認）。担当の立場は次のとおりで、凍結がこれを認める。
+- 未決事項: なし。凍結した判断は次のとおり。
   - Framework に game が呼ぶ公開の口を 1 つ足すべきである。取得の待ちに上限を付けられるのは token を持つ呼び手だけで、遷移の中の取得は誰も取り消せない。口が無ければ、game は「取れなかった時に画面を残す」を書けない。
   - 門の粒度は「残り全部」にすべきである。host と game は単位を知らないという今の契約を保て、遊んでいる最中に取得元へ行く場面が無くなる。場面ごとの門は、content が大きくなって全部を先に取れなくなった時の後続で、その時の置き場は遷移の中である。
   - 上限切れは待ちだけを止めるべきである（走っている取得は止めない）。理由は上の「スライス分割の判断」の 3 つ目。
@@ -368,3 +368,13 @@ M1〜M5 は §5 の判定必須テストから対象メソッドを patch 表に
 | S4-4b-8 の実データの上書きを判定 C で参考実行する | 後続へ | 既存の Built + local edits の fixture は S4-4b-8 の観測では E2 の時点で 3 単位を登録し、E3 で残る `Season_Spring` 1 単位を追加した。参考実行でも単位の release build と上書き build が必要。AC8 の合成 fixture で登録順を判定し、実データでの追加は §2 の観測点を添えて親 program へ移送する |
 
 revision 4 は AC15 の許可範囲に説明コメントを加える。製品の設計・AC1〜AC14 および AC16 の判定・判定 C の照合入力は同じで、A2 の再レビューと合成例の追加試行は不要。Editor driver の追加実行は判定 C に含めない。
+
+#### revision 4 の再確認と凍結
+
+[修正差分の再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `62606ba5..df3a740d` を対象とし、前回の 2 件の解消と凍結を止める指摘が無いことを確認した。[任意指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#discussion_r5051179376) を採用し、§2・§5 にあった Editor driver 7 本の説明コメント限定を AC15 の行にも入れた。判定票を AC 表から作る際にも同じ条件を読める。合否の境界・実機照合の入力は同じなので、追加レビューや照合の再試行は行わない。
+
+凍結時の最新 `develop` は `3f587295`。レビュー起点 `65c834b3` からの差分と統合後の tree を照合し、§1・§3 が依拠する供給、起動、Title、Scene の寿命、既存 Player case と Editor driver の前提を確認した。この `develop` を取り込んで implementation base とする。
+
+## 6. Phase B 実装結果
+
+未着手。

@@ -248,7 +248,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 }
                 else if (resetAfterOnePlay)
                     throw new InvalidOperationException(
-                        "Content Delivery settings from 'Use For Next Play' are active. Reset them in Tools/OSM/Content/Delivery first.");
+                        "Content Delivery settings from 'Use For Next Play' are active. Reset them in OneStarMaker/Content/Delivery first.");
                 // 手の ledger どうしは従来どおり重ね、最初に置いた時の以前の値を残す。
             }
             ledger.resetAfterOnePlay = resetAfterOnePlay;

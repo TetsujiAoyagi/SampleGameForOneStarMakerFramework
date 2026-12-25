@@ -90,7 +90,7 @@ namespace SampleGame.Tests.Editor.Build
             f => f.Candidate = null,
             f => { f.OpenScenes = new[] { ("Untitled", "") }; f.ReusableScenes = Array.Empty<string>(); },
             f => f.OpenScenes = new[] { ("UICommon", SampleGameBootstrapContentComposer.UiCommonPath) },
-            f => f.ConflictReason = "conflict",
+            f => f.ConflictReason = PlayRefusal.Create(PlayRefusalCode.VariantProfileActive, "conflict"),
         };
 
         [Test]

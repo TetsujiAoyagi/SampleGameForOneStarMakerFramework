@@ -39,17 +39,24 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>1 回の読みで決まる、取得元の列を決める値。</summary>
         internal readonly struct Resolved
         {
-            internal Resolved(string root, string lanBaseUrl, IReadOnlyList<string> notes)
+            internal Resolved(string root, string lanBaseUrl, IReadOnlyList<string> notes,
+                string? rootProblem = null, string? lanProblem = null, bool unreadable = false)
             {
                 Root = root;
                 LanBaseUrl = lanBaseUrl;
                 Notes = notes;
+                RootProblem = rootProblem;
+                LanProblem = lanProblem;
+                Unreadable = unreadable;
             }
 
             internal string Root { get; }
             /// <summary>使える LAN の URL（使えない・無い時は空）。</summary>
             internal string LanBaseUrl { get; }
             internal IReadOnlyList<string> Notes { get; }
+            internal string? RootProblem { get; }
+            internal string? LanProblem { get; }
+            internal bool Unreadable { get; }
         }
 
         /// <summary>製品の登録の手元の取得元の既定の root。</summary>
@@ -72,24 +79,25 @@ namespace SampleGame.DependOnAll.Editor.Build
             try { value = JsonUtility.FromJson<Settings>(File.ReadAllText(settingsPath)); }
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
             {
-                return new Resolved(defaultRoot, string.Empty,
-                    new[] { settingsPath + " cannot be read (" + ex.Message + "); the default origin root is used." });
+                var problem = settingsPath + " cannot be read (" + ex.Message + "); the default origin root is used.";
+                return new Resolved(defaultRoot, string.Empty, new[] { problem }, problem, problem, unreadable: true);
             }
             if (value == null) return new Resolved(defaultRoot, string.Empty, Array.Empty<string>());
             var notes = new List<string>();
             var root = defaultRoot;
+            string? rootProblem = null, lanProblem = null;
             if (!string.IsNullOrWhiteSpace(value.originRoot))
             {
                 if (Path.IsPathRooted(value.originRoot)) root = Path.GetFullPath(value.originRoot);
-                else notes.Add("originRoot in " + settingsPath + " is not absolute; the default origin root is used.");
+                else notes.Add(rootProblem = "originRoot in " + settingsPath + " is not absolute; the default origin root is used.");
             }
             var lan = string.Empty;
             if (includeLan && !string.IsNullOrWhiteSpace(value.lanBaseUrl))
             {
                 if (TryLanUri(value.lanBaseUrl, out _)) lan = value.lanBaseUrl.Trim();
-                else notes.Add("lanBaseUrl in " + settingsPath + " is not an absolute http(s) URL; the LAN origin is not used.");
+                else notes.Add(lanProblem = "lanBaseUrl in " + settingsPath + " is not an absolute http(s) URL; the LAN origin is not used.");
             }
-            return new Resolved(root, lan, notes);
+            return new Resolved(root, lan, notes, rootProblem, lanProblem);
         }
 
         /// <summary>LAN の URL として使えるか（絶対の http か https）。</summary>

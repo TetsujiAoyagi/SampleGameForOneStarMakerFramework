@@ -14,5 +14,5 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Write-Error "rebuild-remote.ps1 is retired. Use Tools/OSM/Content build and Content Delivery instead of Addressables remote catalog generation."
+Write-Error "rebuild-remote.ps1 is retired. Use OneStarMaker/Content build and Content Delivery instead of Addressables remote catalog generation."
 exit 1

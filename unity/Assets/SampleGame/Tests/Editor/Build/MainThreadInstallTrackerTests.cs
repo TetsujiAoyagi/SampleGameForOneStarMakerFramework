@@ -144,7 +144,7 @@ namespace SampleGame.Tests.Editor.Build
             internal readonly TaskCompletionSource<bool> Cleanup = new();
             internal bool InstallStarted;
 
-            public string? CheckBeforeStart() => null;
+            public PlayRefusal? CheckBeforeStart() => null;
 
             public PublishedContent Produce() => new("published", "abc", "rev", "set", "spring-full", "Full",
                 Array.Empty<KeyValuePair<string, string>>());
@@ -158,7 +158,7 @@ namespace SampleGame.Tests.Editor.Build
                 throw new AssertionException("install の段は取消の後にだけ終わる");
             }
 
-            public string? CheckBeforePlay() => throw new AssertionException("取り消した列が再検査へ進んだ");
+            public PlayRefusal? CheckBeforePlay() => throw new AssertionException("取り消した列が再検査へ進んだ");
             public void Bridge(PublishedContent published, InstalledContent installed) => throw new AssertionException("取り消した列が bridge へ進んだ");
             public void EnterPlaymode() => throw new AssertionException("取り消した列が Play へ進んだ");
             public void ResetBridge() { }

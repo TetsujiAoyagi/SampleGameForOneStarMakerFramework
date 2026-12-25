@@ -93,6 +93,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void FourStates_NewOperationsStartOnlyWhenReady()
         {
+            using var verifyRefusal = new PlayHostFixture.VerifyRefusalScope();
             foreach (var (name, run) in NonReady())
             {
                 var unadopted = name == "unadopted";
@@ -103,7 +104,7 @@ namespace SampleGame.Tests.Editor.Build
                     // 依頼: 取らない。未採用は黙り、他は理由。
                     var claim = ContentAcquireRequests.CanClaim(access);
                     Assert.That(claim.Claim, Is.False, name);
-                    Assert.That(claim.Reason.Length == 0, Is.EqualTo(unadopted), name);
+                    Assert.That(claim.Refusal?.Code, Is.EqualTo(unadopted ? null : access.Read().Refusal?.Code), name);
                     // 掃除: 印を立てず、store を開かない。
                     var marked = false;
                     var opened = false;
@@ -116,9 +117,13 @@ namespace SampleGame.Tests.Editor.Build
                     // Player: 製品の port を作らない。拒否の理由は未採用以外で 1 回。
                     var portsMade = 0;
                     var rejects = new List<string>();
-                    var result = PlayerOverlayLaunch.Launch(access, _ => { portsMade++; return new PlayerOverlayLaunchPorts(); }, rejects.Add);
+                    if (!unadopted) UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                        new System.Text.RegularExpressions.Regex(@"^\[PlayerOverlay\]"));
+                    var result = PlayerOverlayLaunch.Launch(access, _ => { portsMade++; return new PlayerOverlayLaunchPorts(); },
+                        PlayHostFixture.IsolatedPlayerNotice(), rejects.Add);
                     Assert.That((result, portsMade, rejects.Count), Is.EqualTo(((PlayerOverlayLaunchResult?)null, 0, unadopted ? 0 : 1)), name);
                     // Verify: 副作用より前に拒否（同期で終わる）。
+                    PlayHostFixture.ExpectVerifyHostRefusal("verify " + PlayHostFixture.Extra, access.Read().Refusal!);
                     var verify = VerifyPlayLauncher.VerifyAsync(access, PlayHostFixture.Declare(PlayHostFixture.Extra), false);
                     Assert.That(verify.IsCompleted, Is.True, name);
                     Assert.That(verify.Result.Stage, Is.EqualTo(VerifyPlayStage.Start), name);
@@ -130,7 +135,7 @@ namespace SampleGame.Tests.Editor.Build
         public void FourStates_ReadyStartsEachEntryOnce()
         {
             var access = Ready();
-            Assert.That(ContentAcquireRequests.CanClaim(access), Is.EqualTo((true, string.Empty)));
+            Assert.That(ContentAcquireRequests.CanClaim(access), Is.EqualTo((true, (PlayRefusal?)null)));
             Assert.That(ContentAcquireLauncher.LoadSettings(access, PlayHostFixture.Extra).RunPurpose, Is.EqualTo(PlayHostFixture.Extra));
             var marks = 0;
             ContentRetentionHost.RunIdleReclaim(new ContentRetentionPorts
@@ -144,7 +149,7 @@ namespace SampleGame.Tests.Editor.Build
             {
                 portsMade++;
                 return new PlayerOverlayLaunchPorts { LocatePlayer = () => throw new InvalidOperationException("stop here") };
-            }, _ => { }), "Ready は製品の port を作って起動の段へ進む");
+            }, PlayHostFixture.IsolatedPlayerNotice(), _ => { }), "Ready は製品の port を作って起動の段へ進む");
             Assert.That(portsMade, Is.EqualTo(1));
         }
 
@@ -202,7 +207,7 @@ namespace SampleGame.Tests.Editor.Build
             PlayEntrySelection.Resolve(host, declaration, route, declaration, route, PlayEntrySelection.FromSaved, string.Empty);
 
         private (PlayEntryTransaction Transaction, List<string> Calls, List<PlayEntrySelection> Pins) PinnedTransaction(
-            Func<PlayEntrySelection, PlayEntryFacts> pinned, PlayEntryFacts press)
+            Func<PlayEntrySelection, PlayEntryFacts> pinned, PlayEntryFacts press, Action<PlayEntryPlan>? blocked = null)
         {
             var calls = new List<string>();
             var pins = new List<PlayEntrySelection>();
@@ -214,7 +219,7 @@ namespace SampleGame.Tests.Editor.Build
                 ApplyForOnePlay = _ => calls.Add("Apply"),
                 EnterPlaymode = () => calls.Add("Enter"),
                 PublishPlanned = (_, _) => calls.Add("Planned"),
-                PublishBlocked = (_, _) => calls.Add("Blocked"),
+                PublishBlocked = (_, plan) => { calls.Add("Blocked"); blocked?.Invoke(plan); },
                 StartAcquisition = () => { calls.Add("AcquireUnpinned"); throw new InvalidOperationException("unpinned"); },
                 StartAcquisitionFor = selection =>
                 {
@@ -254,11 +259,14 @@ namespace SampleGame.Tests.Editor.Build
                              PlayEntryRoute.Source, PlayEntrySelection.FromSaved, string.Empty)),
                      })
             {
+                PlayRefusal? refusal = null;
                 var (transaction, calls, pins) = PinnedTransaction(pin => SourceFacts(host, PlayHostFixture.Extra).With(changed(pin)),
-                    SourceFacts(host, PlayHostFixture.Extra));
+                    SourceFacts(host, PlayHostFixture.Extra), plan => refusal = plan.Refusal);
                 transaction.OnExitingEditMode();
                 transaction.OnTick();
                 Assert.That(pins[0].Declaration, Is.EqualTo(PlayHostFixture.Extra), label + ": 押下で固定した選択で読む");
+                Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.SelectionChanged), label);
+                Assert.That(refusal?.NextAction, Is.Not.Empty);
                 Assert.That(calls, Is.EqualTo(new[] { "Collect", "Cancel", "CollectPinned", "Blocked" }), label + ": A の Blocked、B の適用・起動 0");
             }
             // 変更なしなら固定した A のまま進む。
@@ -333,8 +341,10 @@ namespace SampleGame.Tests.Editor.Build
                 WriteAttempt = _ => calls.Add("Write"),
                 Stop = _ => calls.Add("Stop"),
             };
-            var refused = PlayerOverlayLaunch.Run(ports);
+            var refused = PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(refused.Outcome, Is.EqualTo(PlayerOverlayOutcome.EntryFailed));
+            Assert.That(refused.Attempt.refusalCode, Is.EqualTo(nameof(PlayRefusalCode.PlayerStillObserved)));
+            Assert.That(refused.Attempt.nextAction, Is.Not.Empty);
             Assert.That(calls, Is.EqualTo(new[] { "Stop" }), "Locate・install・起動・WriteAttempt の前に返す");
             Assert.That(File.Exists(b), Is.False);
 
@@ -344,7 +354,7 @@ namespace SampleGame.Tests.Editor.Build
             WriteAttempt("a", 11, "100", PlayerOverlayStartup.Failed);
             Assert.That(Pump(memory, diagnoses), Is.False);
             Assert.That(memory.Value, Is.Empty);
-            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(ports));
+            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(ports, PlayHostFixture.IsolatedPlayerNotice()));
             Assert.That(calls, Has.Member("Locate"), "A の終了後は B の起動へ進む");
         }
 
@@ -391,7 +401,7 @@ namespace SampleGame.Tests.Editor.Build
                 ObservedLocation = () => { var e = broken.Location.Read(out var p); return (e?.path, p); },
                 LocatePlayer = () => { calls.Add("Locate"); throw new InvalidOperationException("must not locate"); },
                 WriteAttempt = _ => calls.Add("Write"),
-            });
+            }, PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(calls, Is.Empty);
         }
 
@@ -465,7 +475,7 @@ namespace SampleGame.Tests.Editor.Build
                     RecheckObserved = () => { calls.Add("Recheck"); Pump(memory, diagnoses); },
                     LocatePlayer = () => { calls.Add("Locate"); throw new InvalidOperationException("must not locate"); },
                     WriteAttempt = _ => calls.Add("Write"),
-                });
+                }, PlayHostFixture.IsolatedPlayerNotice());
                 Assert.That(calls, Is.EqualTo(new[] { "Recheck" }), label + ": B は副作用 0 で拒否");
             }
 
@@ -505,12 +515,12 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Pump(memory, diagnoses), Is.False);
             // 記録が戻り Pending のまま: 次の B の要求は照合し直しても A を観測中として拒否する。
             File.WriteAllText(a, original);
-            PlayerOverlayLaunch.Run(Ports());
+            PlayerOverlayLaunch.Run(Ports(), PlayHostFixture.IsolatedPlayerNotice());
             Assert.That(calls, Is.EqualTo(new[] { "Recheck" }));
             // A が終端になった: 次の B の要求の照合し直しで観測先が消え、B の起動へ進む（reload を待たない）。
             WriteAttempt("a", 80, "800", PlayerOverlayStartup.Failed);
             calls.Clear();
-            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(Ports()));
+            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(Ports(), PlayHostFixture.IsolatedPlayerNotice()));
             Assert.That(calls, Is.EqualTo(new[] { "Recheck", "Locate" }));
             Assert.That(memory.Value, Is.Empty);
         }

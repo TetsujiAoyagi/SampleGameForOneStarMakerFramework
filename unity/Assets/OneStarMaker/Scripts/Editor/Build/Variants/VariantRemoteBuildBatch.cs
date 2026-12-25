@@ -73,7 +73,7 @@ namespace OneStarMaker.Editor.Build
         {
             Debug.LogError(
                 $"{LogPrefix} Remote Addressables batch build is retired. " +
-                "Use Tools/OSM/Content build and Content Delivery. Addressables groups are not mutated.");
+                "Use OneStarMaker/Content/Build and Content Delivery. Addressables groups are not mutated.");
             EditorApplication.Exit(1);
         }
 
