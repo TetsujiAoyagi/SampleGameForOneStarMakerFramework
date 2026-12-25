@@ -469,4 +469,8 @@ M6 は §6 の版より広く、始めの並びとの番号での合流も外し
 
 ## 9. Phase D
 
-未着手。
+- **マージの判断:** owner（2026-12-26、chat「phaseDやってマージ、後片付け頼む」）。
+- **保存・引渡し:** Evidence bundle は作っていない（`risk: normal` で独立レビューと証拠の監査を省いた。次の担当へ渡す blind 入力は無い）。生の出力は Git の外で、この PC の §6 の頭と §7 の場所に残す。Evidence の日次の清掃 job は `passed`（2026-12-26 に `evidence schedule status` で確かめた）。
+- **harvest:** 結果は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の §0 の「次の作業」と §9（「owner に返す事」の 4、次の作業の 4 の「この後の中間の判定」）へ移した。検査の説明は `tools/SceneKernelOfflineTests/README.md` に在る（段 2 で書いた）。§7 の所見 1（`KernelGuards` の冒頭の注釈の読み）と、遅くなった場面（B2・N2）は program の同じ所へ入力として移した。
+- **この文書:** harvest の commit で消す。最後の版はこの commit。
+- **残した物:** 実験の branch `claude/scene-kernel-recheck-probe`（`f8a3b026`。段 1 の写し・道具と Player の配線。マージしない）。Variant profile の選択は外したまま（§7）。`VerifyPlaySequenceTests` の 4 件が PC の選択に依る件は、別の課題。
