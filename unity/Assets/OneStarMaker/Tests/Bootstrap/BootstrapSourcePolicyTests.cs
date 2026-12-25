@@ -21,7 +21,7 @@ namespace OneStarMaker.Tests.Bootstrap
         [TestCase("Playable")]
         public void Plan_EditorWithDirectory_RegistersFirstAndReadsContent_RegardlessOfKind(string kindName)
         {
-            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: false, Parse<PlayerContentKind>(kindName), useContentDirectory: true);
+            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: false, Parse<PlayerContentKind>(kindName), useContentDirectory: true, unitStartup: false);
             Assert.That(plan.RegisterContentFirst, Is.True);
             Assert.That(plan.UiCommonRule, Is.EqualTo(BootstrapUiCommonRule.BorrowOrLoad));
             Assert.That(plan.MapSource, Is.EqualTo(BootstrapMapSource.Content));
@@ -31,7 +31,7 @@ namespace OneStarMaker.Tests.Bootstrap
         [TestCase("Playable")]
         public void Plan_EditorWithoutDirectory_DoesNotRegisterAndReadsAddressables_RegardlessOfKind(string kindName)
         {
-            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: false, Parse<PlayerContentKind>(kindName), useContentDirectory: false);
+            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: false, Parse<PlayerContentKind>(kindName), useContentDirectory: false, unitStartup: false);
             Assert.That(plan.RegisterContentFirst, Is.False);
             Assert.That(plan.UiCommonRule, Is.EqualTo(BootstrapUiCommonRule.BorrowOrLoad));
             Assert.That(plan.MapSource, Is.EqualTo(BootstrapMapSource.Addressables));
@@ -41,7 +41,7 @@ namespace OneStarMaker.Tests.Bootstrap
         [TestCase(false)]
         public void Plan_SmokePlayer_KeepsTheCopiedOrder(bool useContentDirectory)
         {
-            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: true, PlayerContentKind.Smoke, useContentDirectory);
+            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: true, PlayerContentKind.Smoke, useContentDirectory, unitStartup: false);
             Assert.That(plan.RegisterContentFirst, Is.False);
             Assert.That(plan.UiCommonRule, Is.EqualTo(BootstrapUiCommonRule.BorrowOnly));
             Assert.That(plan.MapSource, Is.EqualTo(BootstrapMapSource.PlayerResources));
@@ -50,7 +50,7 @@ namespace OneStarMaker.Tests.Bootstrap
         [Test]
         public void Plan_PlayablePlayerWithDirectory_UsesTheContentFirstOrder()
         {
-            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: true, PlayerContentKind.Playable, useContentDirectory: true);
+            var plan = BootstrapSourcePolicy.Plan(isPlayerConfiguration: true, PlayerContentKind.Playable, useContentDirectory: true, unitStartup: false);
             Assert.That(plan.RegisterContentFirst, Is.True);
             Assert.That(plan.UiCommonRule, Is.EqualTo(BootstrapUiCommonRule.ContentOnly));
             Assert.That(plan.MapSource, Is.EqualTo(BootstrapMapSource.Content));
@@ -60,8 +60,26 @@ namespace OneStarMaker.Tests.Bootstrap
         public void Plan_PlayablePlayerWithoutDirectory_Fails()
         {
             var ex = Assert.Throws<InvalidOperationException>(() =>
-                BootstrapSourcePolicy.Plan(isPlayerConfiguration: true, PlayerContentKind.Playable, useContentDirectory: false));
+                BootstrapSourcePolicy.Plan(isPlayerConfiguration: true, PlayerContentKind.Playable, useContentDirectory: false, unitStartup: false));
             Assert.That(ex!.Message, Is.EqualTo("A playable Player requires a content directory."));
+        }
+
+        [TestCase(false, "Smoke", false, false, true, false, "BorrowOrLoad", "Addressables")]
+        [TestCase(false, "Playable", true, false, true, true, "BorrowOrLoad", "Content")]
+        [TestCase(false, "Smoke", true, true, true, true, "BorrowOrLoad", "Content")]
+        [TestCase(true, "Smoke", false, false, false, false, "BorrowOnly", "PlayerResources")]
+        [TestCase(true, "Smoke", true, false, false, false, "BorrowOnly", "PlayerResources")]
+        [TestCase(true, "Smoke", true, true, false, false, "BorrowOnly", "PlayerResources")]
+        [TestCase(true, "Playable", true, false, false, true, "ContentOnly", "Content")]
+        [TestCase(true, "Playable", true, true, true, true, "ContentOnly", "Content")]
+        public void Plan_WiresOnlyNonPlayersAndPlayableUnits(bool player, string kind, bool directory, bool units,
+            bool wire, bool registerFirst, string uiRule, string map)
+        {
+            var plan = BootstrapSourcePolicy.Plan(player, Parse<PlayerContentKind>(kind), directory, units);
+            Assert.That(plan.WireContentResolution, Is.EqualTo(wire));
+            Assert.That(plan.RegisterContentFirst, Is.EqualTo(registerFirst));
+            Assert.That(plan.UiCommonRule, Is.EqualTo(Parse<BootstrapUiCommonRule>(uiRule)));
+            Assert.That(plan.MapSource, Is.EqualTo(Parse<BootstrapMapSource>(map)));
         }
 
         // ─── DecideUiCommon（8 通り） ───

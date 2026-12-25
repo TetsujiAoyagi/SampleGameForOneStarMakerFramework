@@ -14,7 +14,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// 乱数の操作の列（API と段の完了。port の中からの再入を含む）を中核に流し、port へ渡った効果の列と終わりの状態を比べる。
     /// 操作の選び方は、中核の見える状態だけに依る。2 つの形が同じ決定を出す限り、同じ種からは同じ列になる。
     /// </summary>
-    internal static class KernelRecheckChecks
+    internal static class KernelRecheckStage1
     {
         internal const int OpsPerRun = 200;
 

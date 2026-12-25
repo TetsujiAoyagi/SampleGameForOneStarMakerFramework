@@ -65,9 +65,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             ApplyImports = AssetDatabase.Refresh,
             IsCompilingOrUpdating = () => EditorApplication.isCompiling || EditorApplication.isUpdating,
             RunOverlay = RunOverlay,
-            StartAcquisition = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.PlayEntry),
+            StartAcquisition = () => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts()),
             // 押下で固定した宣言で取得を始め、合流の key も同じ宣言で作る（保存値を読み直さない）。
-            StartAcquisitionFor = pinned => ContentAcquireLauncher.Start(ContentAcquireLauncher.DefaultPorts(pinned.Declaration), ContentAcquireTriggers.PlayEntry),
+            StartAcquisitionFor = pinned => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts(pinned.Declaration)),
             SameAcquisitionInputsFor = (id, pinned) =>
                 (ContentAcquireLauncher.SameInputsAsNow(ContentAcquireLauncher.DefaultPorts(pinned.Declaration), id, out var reason), reason),
             RunningAcquisitionId = () => ContentAcquireLauncher.RunningOperationId,
@@ -75,6 +75,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             SameAcquisitionInputs = id => (ContentAcquireLauncher.SameInputsAsNow(id, out var reason), reason),
             PublishAcquiring = PlayEntryRecord.BeginAcquiring,
         });
+
+        internal static ContentAcquireStart StartPlayAcquisition(ContentAcquirePorts ports) =>
+            ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.PlayEntry);
 
         /// <summary>
         /// 未保存の asset の確認への、1 回だけの先置きの応答（<see cref="SaveAssetsResponseSave"/> か <see cref="SaveAssetsResponseCancel"/>）。
@@ -92,8 +95,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             Application.logMessageReceived += OnLogMessage;
             // snapshot の Scene が起動の後に別の供給元から読み直されたら record と Warning に出す（domain reload の後もここで張り直す）。
             PlaySnapshotSession.SourceChanged += PlayEntryRecord.MarkSourceChanged;
-            // batch には Toolbar が無い。
-            if (!Application.isBatchMode) PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+            // 窓の復元時に Editor API を呼ばないよう、Toolbar の購読は domain の初期化で行う。
+            if (!Application.isBatchMode)
+            {
+                PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+                EditorApplication.playModeStateChanged += _ => PlayEntryWindow.RefreshToolbar();
+            }
             // script の reload の直前: transaction を閉じ、判定を待っていた押下を理由つきの Blocked で record に残す。
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
             CloseInterruptedWait();
@@ -105,12 +112,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 時だけ、返った計画を record に保存する（record は保存だけ。窓は reload の直前なので開かず、reload の後に record から出る）。
         /// 本体の全体を囲み、例外（保存、Changed の購読者の Toolbar の更新など）を外へ出さない: 同じ時点の launcher の取消を止めない。
         /// </summary>
-        private static void OnBeforeAssemblyReload()
+        private static void OnBeforeAssemblyReload() => PublishBeforeAssemblyReload(Transaction);
+
+        internal static void PublishBeforeAssemblyReload(PlayEntryTransaction transaction)
         {
             try
             {
-                var (plan, facts) = Transaction.OnBeforeAssemblyReload();
-                if (plan != null) PlayEntryRecord.MarkBlocked(facts, plan);
+                var (plan, facts) = transaction.OnBeforeAssemblyReload();
+                if (plan != null) PlayEntryRecord.MarkBlocked(facts, plan, plan.Refusal ?? throw new InvalidOperationException("A blocked Play requires a refusal."));
             }
             catch (Exception ex)
             {
@@ -123,7 +132,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Editor の起動と domain reload の後: 取得の待ちはメモリにあり reload で消えるので、record が取得の待ちのまま残っていれば閉じる。
         /// 待っていた id の結果が残っていれば record に写す（閉じるかと計画は <see cref="PlayEntryDecision.CloseInterruptedWait"/> が決める）。
         /// </summary>
-        private static void CloseInterruptedWait()
+        internal static void CloseInterruptedWait()
         {
             try
             {
@@ -171,7 +180,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static HashSet<string> ReadSceneResourceMapNames(PlayEntryHost host)
         {
             var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(host.SceneResourceMapPath);
-            if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + host.SceneResourceMapPath);
+            if (map == null) throw PlayRefusal.MissingMap(host.SceneResourceMapPath).ToException();
             return new HashSet<string>(map.SceneResources.Where(x => x != null).Select(x => x.Identity), StringComparer.Ordinal);
         }
 
@@ -235,18 +244,21 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static bool RecoverInEmptyScene() => Transaction.RecoverInEmptyScene();
 
         /// <summary>Play mode の通知の分配（製品の購読と test が同じ経路を通る）。</summary>
-        internal static void OnPlayModeStateChanged(PlayModeStateChange change)
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change) => OnPlayModeStateChanged(change, Transaction);
+
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change, PlayEntryTransaction transaction)
         {
+            PlayEntryRecord.ClearActiveAdmission();
             switch (change)
             {
                 case PlayModeStateChange.ExitingEditMode:
-                    Transaction.OnExitingEditMode();
+                    transaction.OnExitingEditMode();
                     break;
                 case PlayModeStateChange.EnteredPlayMode:
                 {
-                    var owned = Transaction.OnEnteredPlayMode();
+                    var owned = transaction.OnEnteredPlayMode();
                     if (Access.Read().IsUnadopted) break;
-                    PlayEntryRecord.MarkEnteredPlay(EditorApplication.timeSinceStartup);
+                    PlayEntryRecord.MarkEnteredPlay(EditorApplication.timeSinceStartup, owned);
                     // 窓は登録が Ready で、この Play が入口の計画を書いた押下の Play の時だけ（古い record の存在を押下とみなさない）。
                     if (owned && Access.Read().IsReady && !Application.isBatchMode
                         && PlayEntryRecord.Load()?.policy.rule != nameof(PlayEntryRule.TestRunnerScene))
@@ -286,7 +298,7 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private static void PublishBlocked(PlayEntryFacts? facts, PlayEntryPlan plan)
         {
-            PlayEntryRecord.MarkBlocked(facts, plan);
+            PlayEntryRecord.MarkBlocked(facts, plan, plan.Refusal ?? throw new InvalidOperationException("A blocked Play requires a refusal."));
             if (!Application.isBatchMode) PlayEntryWindow.ShowBlocked();
         }
 
@@ -294,13 +306,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             // Settings は UnityEngine.Object なので、破棄されうる値を ?? で判定しない（偽 null）。
             var settings = AddressableAssetSettingsDefaultObject.Settings;
-            if (settings == null) throw new InvalidOperationException("Addressables settings are missing.");
+            if (settings == null) throw PlayRefusal.MissingAddressablesSettings().ToException();
             var index = settings.DataBuilders.FindIndex(x => x is BuildScriptFastMode);
-            if (index < 0) throw new InvalidOperationException("The Addressables 'Use Asset Database' builder is not registered.");
             // ActivePlayerDataBuilderIndex と違い、こちらの保存先は Library/ で追跡 file を dirty にしない。
-            settings.ActivePlayModeDataBuilderIndex = index;
+            settings.ActivePlayModeDataBuilderIndex = RequireFastModeBuilder(index);
             Debug.Log(PlayEntryRecord.LogPrefix + "Addressables Play Mode Script set to 'Use Asset Database' for source Play.");
         }
+
+        internal static int RequireFastModeBuilder(int index) =>
+            index >= 0 ? index : throw PlayRefusal.MissingFastModeBuilder().ToException();
 
         /// <summary>取得の操作が走っている間の、候補の段の拒否の理由（固定の句 <c>Content acquisition is running</c> を含む）。</summary>
         internal const string AcquisitionRunningReason =
@@ -382,7 +396,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 var settings = PurposeLaunchSettings.PlayAs(declaration, host);
                 facts.SourceEnvironment = settings.PlacedEnvironment;
-                facts.ConflictReason = (addressables == null ? "Addressables settings are missing." : null)
+                facts.ConflictReason = (addressables == null ? PlayRefusal.MissingAddressablesSettings() : null)
                                        ?? PlayAsLauncher.CheckLaunchConflicts(settings.Controlled, commandLine, host)
                                        ?? PlayAsLauncher.CheckEmptyLowerLayer(settings.RequiresEmptyLowerLayer, appConfig, host.AppConfigPath);
                 return facts;
@@ -412,6 +426,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                     VerifyPlayLauncher.Target, host.FirstSceneOf, baseSelection, pin, acquireSettings));
                 facts.Candidate = candidates.Candidate;
                 facts.CandidateFailure = candidates.Failure;
+                facts.CandidateAcquisitionRunning = running;
+                facts.RetentionStatus = retention?.Status.ToString() ?? "";
                 facts.CandidateWarnings = retention == null ? candidates.Warnings : candidates.Warnings.Concat(retention.Warnings).ToArray();
             }
             return facts;
@@ -429,18 +445,18 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (pinned != null)
             {
                 if (!host.TryFind(pinned.Declaration, out _))
-                    throw new InvalidOperationException("The declaration '" + pinned.Declaration + "' selected when Play was pressed is no longer registered.");
+                    throw PlayRefusal.MissingPinnedDeclaration(pinned.Declaration).ToException();
                 return PlayEntrySelection.Resolve(host, pinned.Declaration, pinned.Route, savedRunPurpose, savedRoute, pinned.Origin, ledgerGeneration);
             }
             var ledger = ContentDeliveryPlayBridge.OnePlaySelection;
             if (ledger is { } pair && (pair.Declaration.Length != 0 || pair.Route.Length != 0))
             {
                 if (pair.Declaration.Length == 0 || pair.Route.Length == 0)
-                    throw new InvalidOperationException("The one-play settings hold only part of the declaration and route pair.");
+                    throw PlayRefusal.IncompleteLedger().ToException();
                 if (!Enum.TryParse<PlayEntryRoute>(pair.Route, ignoreCase: false, out var route) || !Enum.IsDefined(typeof(PlayEntryRoute), route))
-                    throw new InvalidOperationException("The one-play settings hold an unknown route: " + pair.Route);
+                    throw PlayRefusal.LedgerRoute(pair.Route).ToException();
                 if (!host.TryFind(pair.Declaration, out _))
-                    throw new InvalidOperationException("The one-play settings hold an unregistered declaration: " + pair.Declaration);
+                    throw PlayRefusal.LedgerDeclaration(pair.Declaration).ToException();
                 return PlayEntrySelection.Resolve(host, pair.Declaration, route, savedRunPurpose, savedRoute, PlayEntrySelection.FromOnePlayLedger,
                     pair.Generation);
             }
@@ -454,13 +470,13 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 明示設定と数える key（<see cref="PlayEntryDecision.ExplicitSettingKeys"/>）だけを残す <see cref="PlayEntryConfigLayer"/> には載らないので、本文から直接読む。環境変数とコマンドラインの層は
         /// <see cref="PlayAsLauncher.CheckLaunchConflicts"/> が拒否する。
         /// </summary>
-        internal static string? SnapshotFirstSceneConflict(string? appConfigJson) =>
+        internal static PlayRefusal? SnapshotFirstSceneConflict(string? appConfigJson) =>
             SnapshotFirstSceneConflict(appConfigJson, PurposeLaunchSettings.AppConfigPath);
 
-        internal static string? SnapshotFirstSceneConflict(string? appConfigJson, string appConfigPath)
+        internal static PlayRefusal? SnapshotFirstSceneConflict(string? appConfigJson, string appConfigPath)
         {
             var reason = PlayAsLauncher.CheckEmptyLowerLayer(new[] { PurposeLaunchSettings.FirstSceneKey }, appConfigJson, appConfigPath);
-            return reason == null ? null : reason + " (the first scene could overlap the open scenes).";
+            return reason?.WithReason(reason.Reason + " (the first scene could overlap the open scenes).");
         }
 
         // 3 層とも Runtime と同じ読み手で読む。JSON は disk の file で、起動が読む bytes との一致までは保証しない（明示 addressables の Warning の理由）。

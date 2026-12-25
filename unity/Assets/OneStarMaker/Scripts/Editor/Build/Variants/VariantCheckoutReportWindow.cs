@@ -98,7 +98,7 @@ namespace OneStarMaker.Editor.Build
         {
             Debug.LogWarning(
                 "[VariantCheckoutReportWindow] Checkout Report is retired. " +
-                "Use ContentSourceAdvisor / Tools/OSM/Content Delivery. Addressables groups are not scanned.");
+                "Use ContentSourceAdvisor / OneStarMaker/Content/Delivery. Addressables groups are not scanned.");
         }
 
         /// <summary>

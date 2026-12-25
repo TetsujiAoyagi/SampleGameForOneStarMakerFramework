@@ -18,6 +18,79 @@ namespace OneStarMaker.Tests.BuildContent
 {
     public sealed class PlayerContentConfigurationTests
     {
+        private const string UnitTarget = "StandaloneWindows64-Player";
+
+        // Decide が拒む値（空の representation など）も照合自体の防御を確かめるため直接渡す。
+        private static (string Representation, string FirstScene) ResolveUnits(
+            string? key = null, string value = "", bool changeBaked = false, string unitSet = "set")
+        {
+            var values = Values("content", UnitTarget, "set", "playable");
+            if (changeBaked) values[key!] = value;
+            var baked = new PlayerBakedContentConfiguration(new AppConfig(new IConfigProvider[] { new DictionaryProvider(values) }));
+            var mergedValues = new Dictionary<string, string>(values)
+            {
+                ["content:buildIdentity"] = "another-revision",
+                ["content:unitContentSet"] = unitSet,
+                ["content:unitCacheRoot"] = Path.GetTempPath(),
+                ["content:unitRevisionIndexSha256"] = new string('a', 64),
+                ["content:unitDiskBudgetBytes"] = "1000000",
+                ["content:unitOriginDirectory"] = Path.GetTempPath(),
+            };
+            if (key != null) mergedValues[key] = value;
+            var merged = new AppConfig(new IConfigProvider[] { new DictionaryProvider(mergedValues) });
+            var units = new ContentUnitStartupSettings(Path.GetTempPath(), unitSet, "another-revision", new string('a', 64),
+                1000000, Path.GetTempPath(), null, mergedValues["content:representation"]);
+            return PlayerContentConfiguration.ResolveUnits(baked, merged, units, UnitTarget);
+        }
+
+        [TestCase("content:schemaVersion", "2")]
+        [TestCase("content:runtimeMode", "addressables")]
+        [TestCase("content:contentSet", "other")]
+        [TestCase("content:target", "other")]
+        [TestCase("content:representation", "Minimal")]
+        [TestCase("content:firstScene", "Other")]
+        [TestCase("content:relativeDirectory", "other")]
+        [TestCase("content:probeToken", "changed")]
+        [TestCase("content:playerKind", "Playable")]
+        public void ResolveUnits_RejectsProtectedOverride(string key, string value)
+        {
+            var ex = Assert.Throws<ContentDirectoryException>(() => ResolveUnits(key, value));
+            Assert.That(ex!.Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration));
+            Assert.That(ex.Message, Does.Contain("Protected Player unit content configuration was overridden."));
+        }
+
+        [Test]
+        public void ResolveUnits_RejectsDifferentUnitContentSet()
+        {
+            var ex = Assert.Throws<ContentDirectoryException>(() => ResolveUnits(unitSet: "other"));
+            Assert.That(ex!.Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration));
+        }
+
+        [TestCase("content:contentSet", "")]
+        [TestCase("content:schemaVersion", "2")]
+        [TestCase("content:representation", "")]
+        [TestCase("content:firstScene", "")]
+        public void ResolveUnits_RejectsInvalidBakedAndMergedValues(string key, string value)
+        {
+            var ex = Assert.Throws<ContentDirectoryException>(() => ResolveUnits(key, value, changeBaked: true));
+            Assert.That(ex!.Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration));
+        }
+
+        [Test]
+        public void ResolveUnits_RejectsWrongBakedAndMergedTarget()
+        {
+            var ex = Assert.Throws<ContentDirectoryException>(() => ResolveUnits("content:target", "other", changeBaked: true));
+            Assert.That(ex!.Code, Is.EqualTo(ContentDirectoryFailureCode.TargetMismatch));
+        }
+
+        [Test]
+        public void ResolveUnits_AllowsAnotherRevisionWithBakedStartup()
+        {
+            var startup = ResolveUnits();
+            Assert.That(startup.Representation, Is.EqualTo("Full"));
+            Assert.That(startup.FirstScene, Is.EqualTo("Title"));
+        }
+
         [Test]
         public void Read_ValidRelativeDirectory_ResolvesUnderInstallRoot()
         {

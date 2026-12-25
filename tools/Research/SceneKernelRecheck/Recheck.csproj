@@ -20,7 +20,7 @@
   <ItemGroup>
     <Compile Include="$(KernelDir)/*.cs" Link="Linked/Kernel/%(Filename)%(Extension)" />
     <Compile Include="../../SceneKernelOfflineTests/*.cs" Link="Tests/%(Filename)%(Extension)" />
-    <Compile Include="KernelRecheckChecks.cs" />
+    <Compile Include="KernelRecheckStage1.cs" />
     <Compile Include="../../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs" Link="Linked/SceneState.cs" />
     <Compile Include="../../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs" Link="Linked/SceneLifecycleManager.cs" />
     <Compile Include="../../../unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/*.cs" Link="Linked/KernelComparison/%(Filename)%(Extension)" />

@@ -322,7 +322,8 @@ namespace SampleGame.Tests.Editor.Build
                     PlayEntryRecord.MarkEnteredPlay(100);
                     break;
                 case "blocked":
-                    PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built, UnitsCandidate()), BuiltPlan());
+                    PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built, UnitsCandidate()), BuiltPlan(),
+                        PlayRefusal.Create(PlayRefusalCode.NoCompatibleCandidate, "fixture blocked"));
                     break;
                 case "source":
                     PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.Source, null), new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.SourceRoute,

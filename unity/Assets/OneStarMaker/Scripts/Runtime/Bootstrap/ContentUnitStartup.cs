@@ -137,6 +137,7 @@ namespace OneStarMaker.Runtime
         /// </summary>
         /// <param name="isEditorPlay">Editor の Play Mode か。</param>
         /// <param name="requiredPlayer">Player の protected config（required JSON）の起動か。</param>
+        /// <param name="playerKind">Player の時だけ見る、重ねる前に検証した baked の種類。単位の上書きは Editor の Play に限る。</param>
         /// <remarks>
         /// 単位の上書きの key の組（上から順に当てる。拒否は全て <see cref="ContentUnitStartupKind.Rejected"/>）:
         /// 単位の 6 key も <see cref="UnitOverlayBaseUnitsKey"/> も無ければ <see cref="ContentUnitStartupDecision.None"/>（上書きの判定・目的 build の起動へ進む）。
@@ -145,7 +146,7 @@ namespace OneStarMaker.Runtime
         /// 値が空文字・空の要素・重複・単位の名前の形でない要素を持つ、は拒む。値の単位が索引にあり bootstrap の組を全て含むことは、索引を読む
         /// <see cref="Install(ContentUnitStartupSettings, string, AssetManagement.AssetManagement)"/> が native の登録の前に確かめる。
         /// </remarks>
-        internal static ContentUnitStartupDecision Decide(AppConfig config, bool isEditorPlay, bool requiredPlayer)
+        internal static ContentUnitStartupDecision Decide(AppConfig config, bool isEditorPlay, bool requiredPlayer, PlayerContentKind playerKind)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
             var unitKeys = UnitKeys.Where(config.ContainsKey).ToArray();
@@ -155,8 +156,9 @@ namespace OneStarMaker.Runtime
             // 新しい key だけの config を None に落とさない（目的 build の判定へ流さない）。
             if (unitKeys.Length == 0)
                 return Reject(UnitOverlayBaseUnitsKey + " is a key of a revision divided into units and needs the unit keys.");
-            if (requiredPlayer) return Reject("A Player cannot start a revision divided into units (" + string.Join(", ", present) + ").");
-            if (!isEditorPlay) return Reject("A revision divided into units is only available in Editor Play Mode.");
+            if (requiredPlayer && playerKind != PlayerContentKind.Playable)
+                return Reject("A Player cannot start a revision divided into units (" + string.Join(", ", present) + ").");
+            if (!requiredPlayer && !isEditorPlay) return Reject("A revision divided into units is only available in Editor Play Mode.");
             var mode = config.ContainsKey(RuntimeModeKey) ? config.GetString(RuntimeModeKey) : null;
             if (!string.Equals(mode, "directory", StringComparison.Ordinal))
                 return Reject("A revision divided into units needs content:runtimeMode=directory (it is " + (mode == null ? "absent" : "'" + mode + "'") + ").");
@@ -200,6 +202,8 @@ namespace OneStarMaker.Runtime
             ContentUnitOverlaySettings? overlay = null;
             var hasPath = config.ContainsKey(ContentOverlayStartup.OverlayPathKey);
             var hasIdentity = config.ContainsKey(ContentOverlayStartup.OverlayIdentityKey);
+            if (requiredPlayer && (hasPath || hasIdentity || hasBaseUnits))
+                return Reject("An overlay on a revision divided into units is only available in Editor Play Mode.");
             if (!hasPath && !hasIdentity && hasBaseUnits)
                 return Reject(UnitOverlayBaseUnitsKey + " needs an overlay (" + ContentOverlayStartup.OverlayPathKey + " and " +
                               ContentOverlayStartup.OverlayIdentityKey + ").");
@@ -239,7 +243,7 @@ namespace OneStarMaker.Runtime
         internal static ContentUnitStartupDecision DecideFromValues(IReadOnlyDictionary<string, string> values, bool isEditorPlay, bool requiredPlayer)
         {
             if (values == null) throw new ArgumentNullException(nameof(values));
-            return Decide(new AppConfig(new IConfigProvider[] { new FixedValues(values) }), isEditorPlay, requiredPlayer);
+            return Decide(new AppConfig(new IConfigProvider[] { new FixedValues(values) }), isEditorPlay, requiredPlayer, PlayerContentKind.Smoke);
         }
 
         private sealed class FixedValues : IConfigProvider

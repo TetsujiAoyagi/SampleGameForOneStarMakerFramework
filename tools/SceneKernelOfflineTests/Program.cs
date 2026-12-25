@@ -95,7 +95,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 else if (args[i] == "--recheck-stage1" && i + 3 < args.Length)
                 {
                     // 段 1 の突き合わせ（D3）: record|diff、defs.csv、種の数。
-                    return KernelRecheckChecks.Stage1(args[i + 1], args[i + 2], int.Parse(args[i + 3]));
+                    return KernelRecheckStage1.Stage1(args[i + 1], args[i + 2], int.Parse(args[i + 3]));
                 }
 #endif
                 else if (args[i] == "--rows")
@@ -154,6 +154,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             foreach ((string id, Func<(string? Error, string Stats)> run) in KernelCostChecks.All())
+            {
+                if (!Want(id)) continue;
+                (string? err, string stats) = run();
+                if (err == null) Pass(id, stats);
+                else Fail(id, stats + "\n    " + err, null);
+            }
+
+            foreach ((string id, Func<(string? Error, string Stats)> run) in KernelRecheckChecks.All())
             {
                 if (!Want(id)) continue;
                 (string? err, string stats) = run();
@@ -356,7 +364,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (id == "explore:incremental") return GroupK1aIncremental;
             if (id == "explore:chain" || id == "explore:chain_plain") return GroupK1aChain;
             if (Is("explore:grid_")) return GroupK1aGrid;
-            if (Is("key:") || Is("case:") || Is("cost:") || Is("hazard:") || Is("explore:")) return GroupK1a;
+            if (Is("key:") || Is("case:") || Is("cost:") || Is("recheck:") || Is("hazard:") || Is("explore:")) return GroupK1a;
             if (KernelAbandonCases.IsWide(id)) return GroupK2aWide;
             if (Is("abandon-never:grid_")) return GroupK2aNeverGrid;
             if (Is("abandon-never:")) return GroupK2aNever;

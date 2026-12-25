@@ -52,7 +52,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 新しい依頼を取ってよいか（登録の判定）。偽なら依頼の file を動かさずに残す。理由が空でない時は Warning を続いている間 1 回出す。
         /// 既定は真（登録を配線しない test）。製品は未採用で偽・理由なし、未準備・不正で偽・理由あり。
         /// </summary>
-        internal Func<(bool Claim, string Reason)> CanClaim { get; set; } = () => (true, string.Empty);
+        internal Func<(bool Claim, PlayRefusal? Refusal)> CanClaim { get; set; } = () => (true, null);
         internal Func<ContentAcquireStart> Start { get; set; } =
             () => new ContentAcquireStart(ContentAcquireStartKind.Refused, 0, string.Empty, string.Empty, "Start is not set.");
         internal Func<string> RunningId { get; set; } = () => string.Empty;
@@ -118,47 +118,48 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// update の tick。待っている操作の結果は poll の間隔に依らず毎 tick 見る（結果の保持の件数で失わないため）。依頼の file の有無は
         /// 約 1 秒ごとに見る。
         /// </summary>
-        internal void Tick()
+        internal ContentAcquireStart? Tick()
         {
             if (_waitId.Length != 0)
             {
                 CheckWait();
-                return;
+                return null;
             }
             var now = _ports.UtcNow();
-            if (now < _nextPoll) return;
+            if (now < _nextPoll) return null;
             _nextPoll = now + PollInterval;
 
             if (_ports.Exists(_ports.ProcessingPath))
             {
                 // 待っている操作が無いのに処理中の file がある: 前の domain（reload・前の起動）が処理中のまま失った依頼か、戻せなかった依頼、
                 // 消せなかった依頼。同じ依頼の対応があれば、その id の結果で消すか戻すかを決める。無ければ戻して次の poll で処理し直す。
-                if (TryResumeWait()) return;
+                if (TryResumeWait()) return null;
                 PutBack();
-                return;
+                return null;
             }
-            if (!_ports.Exists(_ports.RequestPath) || !_ports.IsIdle()) return;
+            if (!_ports.Exists(_ports.RequestPath) || !_ports.IsIdle()) return null;
             // 新しい依頼の開始の判定は、既存の待ちの回収の後・依頼の file を動かす前（取らない依頼は元の名前のまま残る）。
             var claim = _ports.CanClaim();
             if (!claim.Claim)
             {
-                if (claim.Reason.Length != 0 && !_claimWarned)
+                if (claim.Refusal == null) return null;
+                if (!_claimWarned)
                 {
                     _claimWarned = true;
-                    _ports.Warn("The content acquisition request is kept and not processed: " + claim.Reason);
+                    WarnRefusal("The content acquisition request is kept and not processed", claim.Refusal);
                 }
-                return;
+                return new ContentAcquireStart(ContentAcquireStartKind.Deferred, string.Empty, claim.Refusal);
             }
             _claimWarned = false;
 
             var take = _ports.Move(_ports.RequestPath, _ports.ProcessingPath);
-            if (take.Result != ContentAcquireRequestMove.Moved) return;
-            var request = Read(_ports.ProcessingPath, out var problem);
+            if (take.Result != ContentAcquireRequestMove.Moved) return null;
+            var request = Read(_ports.ProcessingPath, out var refusal);
             if (request == null)
             {
-                _ports.Warn("The content acquisition request could not be read and was removed: " + problem);
+                WarnRefusal("The content acquisition request could not be read and was removed", refusal!);
                 DeleteProcessing();
-                return;
+                return new ContentAcquireStart(ContentAcquireStartKind.Refused, string.Empty, refusal!);
             }
             var start = _ports.Start();
             switch (start.Kind)
@@ -170,17 +171,21 @@ namespace SampleGame.DependOnAll.Editor.Build
                     StoreWait(new ContentAcquireRequestWait { requestId = request.requestId, operationId = start.OperationId });
                     _ports.Log("Request " + request.requestId + " (" + request.source + ") " + start.Kind.ToString().ToLowerInvariant() +
                                " content acquisition #" + start.Operation + ".");
-                    return;
+                    break;
                 case ContentAcquireStartKind.Deferred:
                     PutBack();
-                    return;
+                    break;
                 default:
                     _ports.Warn("The content acquisition request " + request.requestId + " was removed because the acquisition cannot start: " +
                                 start.Reason + " Fix it, then request again.");
                     DeleteProcessing();
-                    return;
+                    break;
             }
+            return start;
         }
+
+        private void WarnRefusal(string context, PlayRefusal refusal) =>
+            _ports.Warn(context + ": " + refusal.Code + ": " + refusal.ForDisplay());
 
         private void CheckWait()
         {
@@ -298,22 +303,22 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
         }
 
-        private ContentAcquireRequestFile? Read(string path, out string problem)
+        private ContentAcquireRequestFile? Read(string path, out PlayRefusal? refusal)
         {
             try
             {
                 var request = JsonUtility.FromJson<ContentAcquireRequestFile>(_ports.ReadAllText(path));
                 if (request == null || request.version != 1 || string.IsNullOrEmpty(request.requestId))
                 {
-                    problem = "expected version 1 with a requestId.";
+                    refusal = PlayRefusal.Create(PlayRefusalCode.AcquireRequestInvalid, "Expected version 1 with a requestId.");
                     return null;
                 }
-                problem = string.Empty;
+                refusal = null;
                 return request;
             }
             catch (Exception ex)
             {
-                problem = ex.Message;
+                refusal = PlayRefusal.Create(PlayRefusalCode.AcquireRequestInvalid, ex.Message);
                 return null;
             }
         }
@@ -330,32 +335,34 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal const string ProcessingPath = "UserSettings/OSMContentAcquireRequest.processing.json";
         private const string LogPrefix = "[ContentAcquireRequest] ";
 
-        private static readonly ContentAcquireRequestProcessor Processor = new(new ContentAcquireRequestPorts
+        private static readonly ContentAcquireRequestProcessor Processor = new(ProductPorts());
+
+        internal static ContentAcquireRequestPorts ProductPorts(ContentAcquirePorts? acquire = null, PlayHostAccess? access = null) => new()
         {
             IsIdle = () => !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling
                            && !EditorApplication.isUpdating && !ContentAcquireLauncher.IsRunning && PlayEntryInterceptor.IsEntryIdle,
-            CanClaim = () => CanClaim(PlayHostAccess.Default),
-            Start = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.Request),
+            CanClaim = () => CanClaim(access ?? PlayHostAccess.Default),
+            Start = () => ContentAcquireLauncher.Start(acquire ?? ContentAcquireLauncher.DefaultPorts(), ContentAcquireTriggers.Request),
             RunningId = () => ContentAcquireLauncher.RunningOperationId,
             FindOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
             ReadWait = SessionWait.Read,
             WriteWait = SessionWait.Write,
             Warn = message => Debug.LogWarning(LogPrefix + message),
             Log = message => Debug.Log(LogPrefix + message),
-        });
+        };
 
         /// <summary>依頼を取ってよいかの判定（未採用は黙って取らない、未準備・不正は理由つきで取らない）。</summary>
-        internal static (bool Claim, string Reason) CanClaim(PlayHostAccess access)
+        internal static (bool Claim, PlayRefusal? Refusal) CanClaim(PlayHostAccess access)
         {
             var read = access.Read();
-            return read.IsReady ? (true, string.Empty) : (false, read.IsUnadopted ? string.Empty : read.Reason);
+            return (read.IsReady, read.IsUnadopted ? null : read.Refusal);
         }
 
         static ContentAcquireRequests()
         {
             // batch（content build、test）は依頼を拾わない。依頼は窓のある Editor が処理する。
             if (Application.isBatchMode) return;
-            EditorApplication.update += Processor.Tick;
+            EditorApplication.update += () => Processor.Tick();
         }
 
         /// <summary>

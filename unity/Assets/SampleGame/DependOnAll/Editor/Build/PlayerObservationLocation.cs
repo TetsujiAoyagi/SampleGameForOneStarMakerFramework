@@ -59,7 +59,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 var entry = JsonUtility.FromJson<Entry>(json);
                 // 観測先は起動した Player の世代（pid と起動の時刻）を必ず持つ。欠けた値は壊れた値として扱う（別の root へ切り替えない）。
-                if (entry != null && entry.path.Length != 0 && Path.IsPathRooted(entry.path) && entry.pid > 0
+                if (entry != null && !string.IsNullOrEmpty(entry.path) && Path.IsPathRooted(entry.path) && entry.pid > 0
                     && long.TryParse(entry.launchedUtcTicks, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
                     return entry;
             }
@@ -96,7 +96,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>壊れた値を消す（診断を出した後の明示の回復だけが呼ぶ）。</summary>
-        internal void EraseUnreadable() => _erase();
+        internal void EraseUnreadable()
+        {
+            Read(out var problem);
+            if (problem.Length != 0) _erase();
+        }
 
         internal static string Normalize(string path) => Path.GetFullPath(path).Replace('\\', '/').TrimEnd('/');
 

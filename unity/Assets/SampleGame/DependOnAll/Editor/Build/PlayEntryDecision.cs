@@ -71,8 +71,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class PlayEntryCandidate
     {
         internal PlayEntryCandidate(string revision, IReadOnlyList<KeyValuePair<string, string>> placedEnvironment, bool hasMultiple,
-            ContentInstallResult? install = null)
-        { Revision = revision; PlacedEnvironment = placedEnvironment; HasMultiple = hasMultiple; Install = install; }
+            ContentInstallResult? install = null, string source = "")
+        { Revision = revision; PlacedEnvironment = placedEnvironment; HasMultiple = hasMultiple; Install = install; Source = source; }
 
         /// <summary>単位に分けた revision の候補（<see cref="Install"/> は無い。起動は単位の key で bootstrap の組を登録する）。</summary>
         internal static PlayEntryCandidate Units(string revision, IReadOnlyList<KeyValuePair<string, string>> placedEnvironment, bool hasMultiple,
@@ -86,7 +86,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal ContentRevisionForm Form { get; private set; } = ContentRevisionForm.Whole;
         /// <summary>単位の候補の索引の digest（目的 build では空）。</summary>
         internal string IndexSha256 { get; private set; } = "";
-        /// <summary>単位の候補の出所（<c>pin</c> か <c>record</c>）。目的 build では空。</summary>
+        /// <summary>候補を選んだ出所（pin、取得の記録、install 順）。</summary>
         internal string Source { get; private set; } = "";
         /// <summary>単位の候補の bootstrap の組（登録の順）。目的 build では空。</summary>
         internal IReadOnlyList<string> BootstrapUnits { get; private set; } = Array.Empty<string>();
@@ -110,7 +110,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal PlayEntryConfigLayer EnvironmentLayer { get; set; } = PlayEntryConfigLayer.Empty;
         internal PlayEntryConfigLayer CommandLineLayer { get; set; } = PlayEntryConfigLayer.Empty;
         /// <summary>入口がこれから置く値と外の状態の衝突の理由。Variant profile もここへ入る。無ければ null。</summary>
-        internal string? ConflictReason { get; set; }
+        internal PlayRefusal? ConflictReason { get; set; }
         internal IReadOnlyList<string> ReusableScenes { get; set; } = Array.Empty<string>();
         /// <summary>結果に効く事実として record に出す。拒否の判定は <see cref="ConflictReason"/> が持つ。</summary>
         internal bool HasVariantProfile { get; set; }
@@ -121,6 +121,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal PlayEntryCandidate? Candidate { get; set; }
         /// <summary>候補が無い理由（宣言違い・検証失敗など）。理由が無いだけの「0 件」は空。</summary>
         internal string CandidateFailure { get; set; } = string.Empty;
+        internal bool CandidateAcquisitionRunning { get; set; }
         /// <summary>選択に関わる注意（検証に失敗した新しい revision を飛ばした等）。Play は止めない。</summary>
         internal IReadOnlyList<string> CandidateWarnings { get; set; } = Array.Empty<string>();
         /// <summary>loaded で開いている Scene の名前と path（開いている順）。新規未保存の Scene の path は空。</summary>
@@ -142,6 +143,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal bool HostUnadopted { get; set; }
         /// <summary>この facts を作った宣言と経路の選択（押下の固定と照合に使う）。test の手組みの facts では null。</summary>
         internal PlayEntrySelection? Selection { get; set; }
+        internal string PressId { get; set; } = "";
+        internal long PressedUtcTicks { get; set; }
+        internal string RetentionStatus { get; set; } = "";
     }
 
     /// <summary>判定の出力。<see cref="Environment"/> は介入の時だけ値を持つ。</summary>
@@ -151,8 +155,24 @@ namespace SampleGame.DependOnAll.Editor.Build
             IReadOnlyList<KeyValuePair<string, string>>? environment = null, bool alignFastMode = false,
             PlayEntryRecovery recovery = PlayEntryRecovery.None, IReadOnlyList<string>? warnings = null, string revision = "",
             PlayEntryOverlayResult? overlay = null)
+            : this(action, rule, null, reason, effectiveMode, environment, alignFastMode, recovery, warnings, revision, overlay)
+        {
+            if (action == PlayEntryAction.Reject)
+                throw new ArgumentException("A rejection requires a typed refusal.", nameof(action));
+        }
+
+        internal PlayEntryPlan(PlayEntryAction action, PlayEntryRule rule, PlayRefusal refusal, string effectiveMode,
+            IReadOnlyList<KeyValuePair<string, string>>? environment = null, bool alignFastMode = false,
+            PlayEntryRecovery recovery = PlayEntryRecovery.None, IReadOnlyList<string>? warnings = null, string revision = "",
+            PlayEntryOverlayResult? overlay = null)
+            : this(action, rule, refusal, refusal.Reason, effectiveMode, environment, alignFastMode, recovery, warnings, revision, overlay) { }
+
+        internal PlayEntryPlan(PlayEntryAction action, PlayEntryRule rule, PlayRefusal? refusal, string reason, string effectiveMode,
+            IReadOnlyList<KeyValuePair<string, string>>? environment, bool alignFastMode,
+            PlayEntryRecovery recovery, IReadOnlyList<string>? warnings, string revision, PlayEntryOverlayResult? overlay)
         {
             Action = action; Rule = rule; Reason = reason; EffectiveMode = effectiveMode;
+            Refusal = refusal;
             Environment = environment ?? Array.Empty<KeyValuePair<string, string>>();
             AlignFastMode = alignFastMode; Recovery = recovery; Warnings = warnings ?? Array.Empty<string>(); Revision = revision;
             Overlay = overlay;
@@ -165,7 +185,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal PlayEntryPlan WithOverlay(PlayEntryOverlayResult overlay, PlayEntryHost? host = null)
         {
             if (overlay == null) throw new ArgumentNullException(nameof(overlay));
-            return new PlayEntryPlan(Action, Rule, Reason, EffectiveMode, Environment.Concat(overlay.EnvironmentFor(host)).ToArray(), AlignFastMode,
+            return new PlayEntryPlan(Action, Rule, Refusal, Reason, EffectiveMode, Environment.Concat(overlay.EnvironmentFor(host)).ToArray(), AlignFastMode,
                 Recovery, Warnings.Concat(PlayEntryOverlay.Warnings(overlay)).ToArray(), Revision, overlay) { Acquisition = Acquisition };
         }
 
@@ -173,9 +193,13 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Play を待たせた取得の欄を足した計画。<paramref name="reasonLine"/> は理由の後に 1 文として足し、<paramref name="warning"/> は
         /// Warning に足す。rule・回復の値・置く値は変えない。
         /// </summary>
-        internal PlayEntryPlan WithAcquisition(PlayEntryRecord.Acquisition acquisition, string? reasonLine = null, string? warning = null) =>
-            new(Action, Rule, reasonLine == null ? Reason : Reason + " " + reasonLine, EffectiveMode, Environment, AlignFastMode, Recovery,
-                warning == null ? Warnings : Warnings.Append(warning).ToArray(), Revision, Overlay) { Acquisition = acquisition };
+        internal PlayEntryPlan WithAcquisition(PlayEntryRecord.Acquisition acquisition, string? reasonLine = null, string? warning = null)
+        {
+            var reason = reasonLine == null ? Reason : Reason + " " + reasonLine;
+            return new PlayEntryPlan(Action, Rule, Refusal?.WithReason(reason, reasonLine ?? ""), reason, EffectiveMode, Environment,
+                AlignFastMode, Recovery, warning == null ? Warnings : Warnings.Append(warning).ToArray(), Revision, Overlay)
+                { Acquisition = acquisition };
+        }
 
         /// <summary>Play を待たせた取得の欄（取得を伴わない計画は null）。record の取得の欄になる。</summary>
         internal PlayEntryRecord.Acquisition? Acquisition { get; private set; }
@@ -183,6 +207,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal PlayEntryAction Action { get; }
         internal PlayEntryRule Rule { get; }
         internal string Reason { get; }
+        internal PlayRefusal? Refusal { get; }
         /// <summary>この Play の実効 mode（addressables / directory / 値そのまま / 空）。</summary>
         internal string EffectiveMode { get; }
         internal IReadOnlyList<KeyValuePair<string, string>> Environment { get; }
@@ -251,7 +276,7 @@ namespace SampleGame.DependOnAll.Editor.Build
 
             if (mode == Directory && facts.ReusableScenes.Count != 0)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.DirectoryWithReusableScenes,
-                    OpenScenesMessage(facts), mode, recovery: PlayEntryRecovery.EmptyScene);
+                    PlayRefusal.Create(PlayRefusalCode.ScenesWouldBeReused, OpenScenesMessage(facts)), mode, recovery: PlayEntryRecovery.EmptyScene);
 
             if (facts.HasOnePlayLedger)
                 return new PlayEntryPlan(PlayEntryAction.PassThrough, PlayEntryRule.OnePlayLedger,
@@ -282,8 +307,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 経路 Built と混成。候補が無くても Source へ黙って切り替えない（利用者の選んだ経路を入口が変えない）。
             if (facts.Candidate == null)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                    "No verified installed content for '" + facts.RunPurpose + "'." +
-                    (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure),
+                    PlayRefusal.Create(facts.CandidateAcquisitionRunning ? PlayRefusalCode.AcquisitionRunning : PlayRefusalCode.NoCompatibleCandidate,
+                        "No verified installed content for '" + facts.RunPurpose + "'." +
+                        (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure), facts.CandidateFailure),
                     Directory, recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
 
             // 単位の候補も重ねる経路に載せる（rule UnitRevisionCannotCarryScenes は record に残った古い値を読むために enum に残し、出さない）。
@@ -294,7 +320,8 @@ namespace SampleGame.DependOnAll.Editor.Build
 
             if (facts.ReusableScenes.Count != 0)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.BuiltWithReusableScenes,
-                    OpenScenesMessage(facts), Directory, recovery: PlayEntryRecovery.EmptyScene, revision: facts.Candidate.Revision);
+                    PlayRefusal.Create(PlayRefusalCode.ScenesWouldBeReused, OpenScenesMessage(facts)), Directory,
+                    recovery: PlayEntryRecovery.EmptyScene, revision: facts.Candidate.Revision);
 
             var builtWarnings = new List<string>(facts.CandidateWarnings);
             if (facts.Candidate.HasMultiple)
@@ -314,7 +341,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             var open = facts.OpenScenes;
             if (open.Count == 0 || open.Count == 1 && open[0].Path.Length == 0)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.SnapshotNothingToCarry,
-                    "No saved scene is open, so there is nothing to carry into the built content.", Directory,
+                    PlayRefusal.NothingToCarry(), Directory,
                     recovery: PlayEntryRecovery.SwitchToBuilt, revision: candidate.Revision);
             var problems = OpenSceneProblems(open, (facts.Host ?? PlayHostAccess.RequireDefault()).UiCommonPath);
             if (problems != null)
@@ -341,12 +368,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static bool IsSnapshotRule(PlayEntryRule rule) => rule == PlayEntryRule.SnapshotRoute || rule == PlayEntryRule.LocalEditsRoute;
 
         /// <summary>混成の経路が扱えない Editor の設定。複製を作る前に分かるものだけ。</summary>
-        private static string? SnapshotUnsupportedSetting(PlayEntryFacts facts)
+        private static PlayRefusal? SnapshotUnsupportedSetting(PlayEntryFacts facts)
         {
             if (facts.IsSceneReloadDisabled)
-                return "Playing with open scenes needs Scene Reload. Enable it in Project Settings > Editor > Enter Play Mode Settings.";
+                return PlayRefusal.SceneReloadRequired();
             if (facts.HasPlayModeStartScene)
-                return "A Play Mode start scene is already set, and this route does not overwrite it. Clear EditorSceneManager.playModeStartScene.";
+                return PlayRefusal.ExistingStartScene();
             return null;
         }
 
@@ -354,18 +381,18 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 複製できない開いている Scene（新規未保存、UICommon、同名 2 つ）。無ければ null。UICommon は名前（規約）と、登録の UICommon の
         /// Scene の path（<paramref name="uiCommonPath"/>）で見る。
         /// </summary>
-        internal static string? OpenSceneProblems(IReadOnlyList<(string Name, string Path)> openScenes, string uiCommonPath)
+        internal static PlayRefusal? OpenSceneProblems(IReadOnlyList<(string Name, string Path)> openScenes, string uiCommonPath)
         {
             var unsaved = openScenes.Where(x => x.Path.Length == 0).Select(x => x.Name.Length == 0 ? "(untitled)" : x.Name).ToArray();
             if (unsaved.Length != 0)
-                return "Save these scenes before playing with open scenes: " + string.Join(", ", unsaved);
+                return PlayRefusal.UnsavedScenes(string.Join(", ", unsaved));
             var uiCommon = openScenes.Where(x => string.Equals(x.Name, "UICommon", StringComparison.Ordinal)
                                                  || string.Equals(x.Path, uiCommonPath, StringComparison.Ordinal)).ToArray();
             if (uiCommon.Length != 0)
-                return "UICommon cannot be played from an open scene. Close it: " + string.Join(", ", uiCommon.Select(x => x.Path));
+                return PlayRefusal.UiCommonOpen(string.Join(", ", uiCommon.Select(x => x.Path)));
             var duplicate = openScenes.GroupBy(x => x.Name, StringComparer.Ordinal).FirstOrDefault(x => x.Count() > 1);
             if (duplicate != null)
-                return "Two open scenes are named '" + duplicate.Key + "'. Close one of them: " + string.Join(", ", duplicate.Select(x => x.Path));
+                return PlayRefusal.DuplicateScenes(duplicate.Key, string.Join(", ", duplicate.Select(x => x.Path)));
             return null;
         }
 
@@ -374,7 +401,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal static PlayEntryPlan StaleSnapshot(PlayEntryPlan reentry) =>
             new(PlayEntryAction.Reject, PlayEntryRule.SnapshotReentry,
-                "A play snapshot from an earlier Play entry was still in place and has been released. Press Play again.", reentry.EffectiveMode);
+                PlayRefusal.StaleSnapshot(), reentry.EffectiveMode);
 
         // ─── 取得の待ちの計画（PlayEntryTransaction が取得の待ちの段で使う。rule と回復の値はここで決め、判定表の行は変えない） ───
 
@@ -396,18 +423,21 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 待つ時には当たらず、利用者に押し直しを促す誤った案内になるので継がない。
         /// </summary>
         internal static PlayEntryPlan WaitingForAcquisition(PlayEntryPlan noCandidate, PlayEntryRecord.Acquisition acquisition) =>
-            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule,
+            new PlayEntryPlan(PlayEntryAction.Reject, noCandidate.Rule, null,
                 "No verified installed content yet; Play waits for content acquisition #" + acquisition.operation + " (" + acquisition.trigger + ", " +
-                acquisition.startKind + "). " + AcquisitionStopNotice, noCandidate.EffectiveMode, recovery: noCandidate.Recovery,
-                warnings: noCandidate.Warnings).WithAcquisition(acquisition);
+                acquisition.startKind + "). " + AcquisitionStopNotice, noCandidate.EffectiveMode, null, false, noCandidate.Recovery,
+                noCandidate.Warnings, "", null).WithAcquisition(acquisition);
 
         /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。</summary>
-        internal static PlayEntryPlan AcquisitionRefused(PlayEntryPlan noCandidate, string reason) =>
-            reason.Length == 0 ? noCandidate
-                : noCandidate.WithAcquisition(new PlayEntryRecord.Acquisition
+        internal static PlayEntryPlan AcquisitionRefused(PlayEntryPlan noCandidate, PlayRefusal refusal) =>
+            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule, PlayRefusal.Create(PlayRefusalCode.AcquisitionRefused,
+                noCandidate.Reason + " Content acquisition could not start: " + refusal.Reason, refusal.Reason),
+                noCandidate.EffectiveMode, recovery: noCandidate.Recovery, warnings: noCandidate.Warnings)
+                .WithAcquisition(new PlayEntryRecord.Acquisition
                 {
-                    trigger = ContentAcquireTriggers.PlayEntry, startKind = nameof(ContentAcquireStartKind.Refused), reason = reason,
-                }, "Content acquisition could not start: " + reason);
+                    trigger = ContentAcquireTriggers.PlayEntry, startKind = nameof(ContentAcquireStartKind.Refused), reason = refusal.Reason,
+                    refusalCode = refusal.Code.ToString(), nextAction = refusal.NextAction,
+                });
 
         /// <summary>
         /// 待ちの間に Play・移行に入った、compile・import 中、または再判定が候補なしより前の行に当たった（D-3 の ①②）。入口は判定の外で
@@ -415,14 +445,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal static PlayEntryPlan AcquisitionStateChanged(PlayEntryRecord.Acquisition acquisition, PlayEntryPlan? redecided = null) =>
             new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                "The Editor state changed while Play waited for content acquisition; press Play again. " + DescribeAcquisition(acquisition) +
-                (redecided == null ? "" : " Re-check: " + redecided.Rule + ": " + redecided.Reason), Directory).WithAcquisition(acquisition);
+                PlayRefusal.Create(PlayRefusalCode.EditorStateChangedWhileWaiting,
+                    "The Editor state changed while Play waited for content acquisition; press Play again. " + DescribeAcquisition(acquisition) +
+                    (redecided == null ? "" : " Re-check: " + redecided.Rule + ": " + redecided.Reason)), Directory).WithAcquisition(acquisition);
 
         /// <summary>待っていた取得の入力と今の設定が合流にならない（待ちの間に設定を変えた。D-3 の ⑤）。</summary>
         internal static PlayEntryPlan AcquisitionSettingsChanged(PlayEntryRecord.Acquisition acquisition, string detail) =>
             new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                "The content settings changed while Play waited for content acquisition; press Play again. " + DescribeAcquisition(acquisition) +
-                (detail.Length == 0 ? "" : " " + detail), Directory).WithAcquisition(acquisition);
+                PlayRefusal.Create(PlayRefusalCode.ContentSettingsChangedWhileWaiting,
+                    "The content settings changed while Play waited for content acquisition; press Play again. " + DescribeAcquisition(acquisition) +
+                    (detail.Length == 0 ? "" : " " + detail), detail), Directory).WithAcquisition(acquisition);
 
         /// <summary>取得の後も止まる再判定の計画に、取得の結果を 1 文足す（D-3 の ⑥⑦。rule・理由・回復の値はそのまま）。</summary>
         internal static PlayEntryPlan WithAcquisitionResult(PlayEntryPlan redecided, PlayEntryRecord.Acquisition acquisition) =>
@@ -431,13 +463,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>待っている id が走っていないのに結果が見えない（押し出された、process をまたいだ）。Play に進まない。</summary>
         internal static PlayEntryPlan AcquisitionOutcomeUnavailable(PlayEntryRecord.Acquisition acquisition) =>
             new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                "The result of content acquisition #" + acquisition.operation + " (" + acquisition.operationId + ") is not available; press Play again.",
+                PlayRefusal.Create(PlayRefusalCode.AcquisitionOutcomeUnavailable,
+                    "The result of content acquisition #" + acquisition.operation + " (" + acquisition.operationId + ") is not available; press Play again."),
                 Directory).WithAcquisition(acquisition);
 
         /// <summary>利用者が「Stop waiting for Play」を押した。取得は取り消していない。</summary>
         internal static PlayEntryPlan AcquisitionWaitAbandoned(PlayEntryRecord.Acquisition acquisition) =>
             new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                "You stopped waiting for Play; content acquisition #" + acquisition.operation + " was not canceled and continues.", Directory)
+                PlayRefusal.Create(PlayRefusalCode.WaitAbandoned,
+                    "You stopped waiting for Play; content acquisition #" + acquisition.operation + " was not canceled and continues."), Directory)
                 .WithAcquisition(acquisition);
 
         /// <summary>取り消された取得の後に、別の install 済みの base で Play する時の Warning。</summary>
@@ -455,13 +489,14 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (outcome != null && waited.operationId.Length != 0 && string.Equals(outcome.operationId, waited.operationId, StringComparison.Ordinal))
                 waited = waited.WithOutcome(outcome);
             return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                "A script reload interrupted Play's wait for content acquisition; press Play again. " + DescribeAcquisition(waited), Directory)
+                PlayRefusal.Create(PlayRefusalCode.ReloadInterruptedWait,
+                    "A script reload interrupted Play's wait for content acquisition; press Play again. " + DescribeAcquisition(waited)), Directory)
                 .WithAcquisition(waited);
         }
 
         /// <summary>facts の採取や適用に失敗した時の計画。何が起きるか分からない Play を始めない。</summary>
-        internal static PlayEntryPlan EntryFailed(string message) =>
-            new(PlayEntryAction.Reject, PlayEntryRule.EntryFailed, message, string.Empty);
+        internal static PlayEntryPlan EntryFailed(PlayRefusal refusal) =>
+            new(PlayEntryAction.Reject, PlayEntryRule.EntryFailed, refusal, string.Empty);
 
         /// <summary>押下が入口の判定の前に script の reload で途切れた時の理由（record と実機の照合の照合先）。</summary>
         internal const string PressInterruptedByReloadReason =
@@ -475,7 +510,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Entering は同期の呼び出しの中だけの相で reload の callback と重ならない。
         /// </summary>
         internal static PlayEntryPlan? PressInterruptedByReload(bool waitingForTick) =>
-            waitingForTick ? EntryFailed(PressInterruptedByReloadReason) : null;
+            waitingForTick ? EntryFailed(PlayRefusal.Create(PlayRefusalCode.ReloadInterruptedPlay, PressInterruptedByReloadReason)) : null;
 
         /// <summary>
         /// 3 層を Runtime の優先順位（コマンドライン → 環境変数 → JSON）で重ねた実効 mode。mode が無く pair が揃っていれば

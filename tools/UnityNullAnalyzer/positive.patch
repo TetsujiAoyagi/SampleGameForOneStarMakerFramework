@@ -1,0 +1,38 @@
+diff --git a/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs b/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs
+--- a/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs
++++ b/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs
+@@ -14,2 +14,15 @@
+ // installer と cache が使う staging の移動の再試行（ContentStagingMove）を、content の build と publish（Editor）も同じ規則で使う。
+ [assembly: InternalsVisibleTo("OneStarMaker.Build.Content")]
++
++internal static class OsmFakeNullCompilerProbe
++{
++    internal static void CompileOnly(UnityEngine.GameObject x, string? text)
++    {
++        _ = x?.name;
++        _ = x ?? x;
++        _ = x is null;
++        _ = object.ReferenceEquals(x, null);
++        _ = x == null;
++        _ = text?.Length;
++    }
++}
+diff --git a/unity/Assets/SampleGame/Common/AssemblyInfo.cs b/unity/Assets/SampleGame/Common/AssemblyInfo.cs
+--- a/unity/Assets/SampleGame/Common/AssemblyInfo.cs
++++ b/unity/Assets/SampleGame/Common/AssemblyInfo.cs
+@@ -5,2 +5,15 @@
+ // VFX の能力判定の状態への書き込みと、backend への platform の事実の注入を、テストだけから使うため。
+ [assembly: InternalsVisibleTo("SampleGame.Tests")]
++
++internal static class SampleGameFakeNullCompilerProbe
++{
++    internal static void CompileOnly(UnityEngine.GameObject x, string? text)
++    {
++        _ = x?.name;
++        _ = x ?? x;
++        _ = x is null;
++        _ = object.ReferenceEquals(x, null);
++        _ = x == null;
++        _ = text?.Length;
++    }
++}
