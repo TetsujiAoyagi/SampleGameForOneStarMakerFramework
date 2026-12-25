@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（動作確認から差し戻し。検証 driver のケース登録で停止）
+- status: `B`（検証 driver のケース登録を修正し、動作確認へ引き継ぐ）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: `d8a1e727c8d079c8099c262b54c7c8617f5a324c`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -16,10 +16,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節（全単位を同時に収める cache 予算の前提と、不足時の `Other`）。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
-- Phase B result snapshot の取得案内・状態: 同一 PC 内に固定済み。動作確認担当へ起動指示で取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
+- Phase B result snapshot の取得案内・状態: 初回の記録と第 1 巡の修正記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B の修正担当（別 session）。凍結済み A3 revision 4 と §6 の動作確認の停止を照合し、§3 の範囲で driver のケース登録を修正する。凍結したテスト名、実機ケース、受け入れ条件は維持する。必要な権限は専用 checkout の編集と Git。修正後に動作確認へ戻し、Build・Unity バッチテスト・高コスト証拠は判定 C に渡す。C′ へ他担当の所見は渡さない
+- 引継ぎ票: 次は動作確認担当（別 session）。登録済みの検証専用 detached checkout を対象 head に合わせ、新しい RunId で driver の `-DryRun` を 1 回実行する。必要な権限は登録済み checkout の切り替えと PowerShell・Git の実行。想定との差があれば生出力を保存して停止する。Build・Unity バッチテスト・高コスト証拠は判定 C に渡す。C′ へ他担当の所見は渡さない
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -389,3 +389,9 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 期待との差: 凍結済みの検証 driver がケースを登録できないため、Phase B へ差し戻す（第 1 巡）。
 - 未実施: 対象版の key 無し Player が手元に無いため、Title の押下疎通は判定 C の Windows 実行担当が BuildPlayable 後、実機判定用の起動前に行う。Build・単位 publish・AC10〜AC14 の実機操作と記録は判定 C に引き継ぐ。
 - 発見 C、独立レビュー、判定 C、証拠の監査、全回帰ゲート: 未実施。
+
+### Phase B の差し戻し修正（第 1 巡）
+
+- Codex（OpenAI）が §3 の driver 内で B 適応として修正した。Harness のケース名とキャッシュ用途名の上限は 32 文字。単位の 3 ケースに短い Harness 名を割り当て、NUnit filter、`S45A_CASE`、Player 観測記録のパス、公開 `-Only` には凍結済みの正式名を使用する。driver の `unit-case` 記録から、Harness の試行と正式名を対応付けられる。
+- オフライン機械検査では、既存 Harness に全 9 ケースを順に登録し、キャッシュ用途名、完全一致 filter、正式名による `-Only` の選択を照合した。この修正の `contract-audit` と `docs-audit` も通過した。生出力と対象 SHA は同一 PC 内の manifest に固定する。
+- 修正後の公式 `-DryRun` は次の動作確認担当が実行する。この修正では Unity の再コンパイル、バッチテスト、Build、publish、Player の起動は未実施。

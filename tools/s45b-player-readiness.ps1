@@ -3,7 +3,8 @@
     単位起動した Windows Player の先読みと Title での待機を記録する。
 .DESCRIPTION
     判定 C 用。新しい RunId で BuildPlayable、CopyUnitPlayer、Publish、単位の起動 3 件、
-    LaunchPlayable、BuildSmoke、LaunchSmoke を実行する。-Only は case 名を選択する。
+    LaunchPlayable、BuildSmoke、LaunchSmoke を実行する。-Only は正式な case 名を選択する。
+    単位の起動では Harness の試行 directory に短い名前を使い、Player の記録には正式名を使う。
     操作担当は TestResults/s45b/<RunId>/<case>/started.json で Player の pid を確認する。
     PrefetchHuman は prefetched.json を待ち、Title の画面を保存してから、空の click を置いた
     直後にスタートを押す。observed.json の後に InGame の画面を保存し、supply の各開始の
@@ -28,11 +29,12 @@ Import-Module (Join-Path $PSScriptRoot 'Harness/Scenario.psm1')
 
 $kindTests = 'OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests'
 $unitTests = 'SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests'
-$unitCases = @(
-    'LaunchPlayableUnitsPrefetchHuman'
-    'LaunchPlayableUnitsStallRecoverHuman'
-    'LaunchPlayableUnitsCloseDuringPrefetch'
-)
+# Harness の case と cache 用途名（cache- を含む）は 32 文字まで。値は NUnit・記録・-Only の正式名。
+$unitCases = [ordered]@{
+    PrefetchHuman = 'LaunchPlayableUnitsPrefetchHuman'
+    StallRecoverHuman = 'LaunchPlayableUnitsStallRecoverHuman'
+    CloseDuringPrefetch = 'LaunchPlayableUnitsCloseDuringPrefetch'
+}
 
 function Invoke-PlayerCase($Context, [string]$Name, [hashtable]$Variables) {
     $Variables.S41_RUN_ID = $Context.RunId
@@ -136,9 +138,10 @@ function Get-StallRule($Context, $Preparation, [string]$Origin, [bool]$BeforeHea
 
 $runUnits = {
     param($context)
-    $caseName = $context.Case
+    $caseName = $script:unitCases[$context.Case]
     $origin = Get-ScenarioDirectory $context -Purpose 'origin' -PathOnly
-    $cache = Get-ScenarioDirectory $context -Purpose "cache-$caseName"
+    $cache = Get-ScenarioDirectory $context -Purpose "cache-$($context.Case)"
+    Write-ScenarioRecord $context @{ step='unit-case'; caseName=$caseName; harnessCase=$context.Case; attempt=$context.Attempt.Number }
     $vars = @{ S45A_CASE=$caseName; S45A_CACHE=$cache; S45A_ORIGIN=$origin }
     if (-not $context.DryRun) {
         $release = Get-Content -LiteralPath (Join-Path $context.RunRoot 'last-unit-result.json') -Raw | ConvertFrom-Json
@@ -201,12 +204,20 @@ $scenario = New-Scenario -Name 's45b' -Checkout X -RecordCheckout X -RecordDirec
 Add-ScenarioCase $scenario -Name BuildPlayable -Checkout X -Body $runKind
 Add-ScenarioCase $scenario -Name CopyUnitPlayer -Checkout X -Body $copyUnitPlayer
 Add-ScenarioCase $scenario -Name Publish -Checkout X -Body $publish
-foreach ($name in $unitCases) { Add-ScenarioCase $scenario -Name $name -Checkout X -Body $runUnits }
+foreach ($name in $unitCases.Keys) { Add-ScenarioCase $scenario -Name $name -Checkout X -Body $runUnits }
 foreach ($name in 'LaunchPlayable','BuildSmoke','LaunchSmoke') {
     Add-ScenarioCase $scenario -Name $name -Checkout X -Body $runKind
 }
+$selectedCases = @(foreach ($name in $Only) {
+    $unitCase = $unitCases.GetEnumerator() | Where-Object Value -CEQ $name
+    if ($unitCase) {
+        $unitCase.Key
+    } elseif ($unitCases.Keys -ccontains $name) {
+        throw "-Only には正式な case 名を指定してください: $($unitCases[$name])"
+    } else { $name }
+})
 $roots = @{}
 if ($XRoot) { $roots.X = $XRoot }
-$result = Invoke-Scenario $scenario -RunId $RunId -CheckoutRoots $roots -Commit $Commit -Only $Only -DryRun:$DryRun
+$result = Invoke-Scenario $scenario -RunId $RunId -CheckoutRoots $roots -Commit $Commit -Only $selectedCases -DryRun:$DryRun
 if ($result.RunRoot) { Write-Host "[s45b] $($result.RunRoot)" }
 exit $result.ExitCode
