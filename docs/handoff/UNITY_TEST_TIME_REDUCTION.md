@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（§1〜§2.4 は候補の比較を含む A0。§2.5 が凍結した最初のスライス K5、§2.6 が次のスライス K2 の A1 初稿）
-- status: `B`（K5 の実装と offline 検査が完了。次は発見 C。K2 は入口の測定前の A1 初稿）
+- status: `C`（K5 の発見 C 完了。外部実装レビューの本文・対象 SHA の確認後に、判定 C へ進む。K2 は入口の測定前の A1 初稿）
 - branch: `claude/unity-test-shortening-a0`（PR #349、base は `develop`。Workflow task は `unity-test-shortening-a0`）
 - implementation base commit: `5249e79ec44a696f792715bf833c4345dd6f2bb2`（`develop`、#347 のマージ commit）
 - implementation head commit: `3df33c66aa610b268924052c71de0a96df8176a3`
@@ -14,15 +14,15 @@
 - created: 2026-12-25
 - expires: 2027-02-28、または K5 の Phase D で K2 初稿を後続に引き継いだ時点
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の §2.1・§8・R1（時間の内訳と回収の見立て）、[Harness README](../../tools/Harness/README.md)（内訳の読み方を恒久にする場合）
-- Phase A snapshot の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-a3-r3`（A → B・C）。B の別 session で取得確認済み。package hash、manifest の内容 hash、凍結 commit `64b2714992feeb855cda26038135a27ac8e90319` の本書と照合した。Git 外の期待値・照合 script はない。
-- Phase B result の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-b-r3`（B → 発見 C・判定 C）。ローカル固定済み（未昇格）。B の読戻しで収録 19 ファイルを照合済み。取得側の別 session による確認待ち。
+- Phase A snapshot の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-a3-r3`（A → B・C）。B と発見 C の別 session で取得・閲覧確認済み。package hash、manifest の内容 hash、凍結 commit `64b2714992feeb855cda26038135a27ac8e90319` の本書と照合した。Git 外の期待値・照合 script はない。
+- Phase B result の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-b-r3`（B → 発見 C・判定 C）。ローカル固定済み（未昇格）。B の読戻しに加え、発見 C の別 session で収録 19 ファイルの取得・閲覧、manifest と固定差分を確認済み。
 - 判定 C evidence bundle（判定 C → D）: 未生成。独立レビュー・証拠の監査はそれぞれ省略（`risk: normal`、§5）。C' blind bundle は対象なし。
 - 引継ぎ票:
-  - 次の Phase・役割: **Phase C の発見担当**。引き継ぐ commit と PR #349 の状態を照合し、同一 PC で A snapshot と B result を取得する。implementation base から head までの完全差分と §6 の証拠を、凍結済み K5 revision 3 の条件に照合する。
-  - 読む範囲: §0、§1、§2.5、§3〜§6 の K5 分。§5.1 は採否の記録。
-  - 必要な権限: 同一 PC の Artifact Storage のローカル取得、Git、PR 更新。Unity が必要になるのはレビュー収束後の判定 C の限定 run 1 本。
-  - 停止規則: 阻害指摘は B へ返す。凍結条件の変更が必要なら A へ返す。限定 run の欠測・強制停止の扱いと上限は §5 に従う。
-  - 対象は K5 のみ。K2 の入口の測定・実装は別途扱う。
+  - 次の Phase・役割: **Phase C の進行担当**。owner から着信の連絡があった外部実装レビューの本文と対象 SHA を確認する。指摘の処置とレビューの収束後、実装と別の判定 C session に渡す。
+  - 読む範囲: §0、§1、§2.5、§3〜§7 の K5 分。§5.1 は採否の記録。
+  - 必要な権限: 同一 PC の Artifact Storage のローカル取得、Git、PR 更新。描画あり限定 run は判定 C で 1 本だけ。
+  - 停止規則: 阻害指摘は B へ返す。凍結条件の変更が必要なら A へ返す。限定 run の欠測・強制停止と起動上限は §5 に従う。
+  - 対象は K5 のみ。K2 の入口の測定・実装・凍結は別途扱う。
 
 ### 実測の方法（この文書の数値の出どころ）
 
@@ -286,3 +286,27 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 ### 動作確認
 
 - 対象なし。判定 C の限定 run は §5 に従う。
+
+## 7. Phase C
+
+### 発見 C
+
+- 固定版は base `5249e79ec44a696f792715bf833c4345dd6f2bb2`、implementation head `3df33c66aa610b268924052c71de0a96df8176a3`、開始時の引継ぎ `338d2b06eefb2b4a75e5c46fd6826d7ef298d378`。clean な HEAD、HANDOFF §0、PR 状態ブロックを照合した。
+- §0 の案内から同一 PC の別 session で A snapshot 2 ファイルと B result 19 ファイルを取得した。案内の期待 package SHA-256、manifest、必須ファイルの閲覧を確認した。A の凍結版は Git と一致し、B は内側 manifest の 18 ハッシュ、完全差分、stat、変更一覧が一致した。
+- 構造は §3 と一致する。凍結 commit からの実装は待機 3 行の置換と新規 offline test 34 行。launcher 生存時の確認間隔を保ち、終了時は次の `HasExited` で停止処理より先に抜ける。runner、停止手順、summary、既存 15 件の差分は 0。
+- 固定した B の出力と入力版を照合した。赤は fake の `exited`・runner exit 1 の後の 120 秒 timeout で 1 件失敗、緑は新規 1 件と全 16 件が通過。緑の watcher の出力契約は成功した test の assert で確認した。発見 C の `contract-audit` はエラー・警告 0。既存の offline run は再実行していない。
+- 発見 C の阻害指摘・後続へ移送する指摘はなし。担当は Codex GPT-6（OpenAI）の新規 session。B との会話は継承していない。同系列のため共通の盲点はあり得る。
+- 外部実装レビューは owner から着信の連絡あり。PR 上で本文と対象 SHA を取得し、指摘の処置を確定してから判定 C に渡す。
+
+### 判定 C
+
+- 未実施。Unity 起動 0 回。判定必須は §5 の描画あり限定 run 1 本。
+
+### 全回帰ゲート
+
+- 適用除外（K5 限定、§2.5）。代替証拠のうち offline と固定差分を照合済み。描画あり限定 run は判定 C に残る。
+
+## 8. Phase C'
+
+- 独立レビューは省略（risk: normal）。
+- 証拠の監査は省略（risk: normal）。
