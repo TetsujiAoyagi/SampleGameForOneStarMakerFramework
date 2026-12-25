@@ -97,8 +97,9 @@ namespace OneStarMaker.Runtime.UISystem
 
             try
             {
+                var previousLayers = _layerContainers;
                 BuildLayerContainers(root);
-                ReattachToolkitEntries();
+                ReattachToolkitEntries(previousLayers);
                 // 外部 Scene の UI を追加できるのは、layer 構築と既存 View の再接続が完了した後だけ。
                 _panelReady.TrySetResult();
             }
@@ -127,7 +128,7 @@ namespace OneStarMaker.Runtime.UISystem
         /// パネル再ロード（LiveReload 等）で visual tree が作り直された場合に、
         /// 管理中の UIToolkitView の Root と Blocker を新しいレイヤーコンテナへ付け直す。
         /// </summary>
-        private void ReattachToolkitEntries()
+        private void ReattachToolkitEntries(VisualElement[]? previousLayers)
         {
             if (_layerContainers == null)
             {
@@ -143,13 +144,40 @@ namespace OneStarMaker.Runtime.UISystem
             foreach (var node in pending)
             {
                 var entry = node.Value;
-                if (node.List != _entries || entry.View == null || entry.ToolkitRoot == null) continue;
-                var layer = entry.View.GetUILayer();
+                if (node.List != _entries || entry.ToolkitRoot == null) continue;
+                int layer;
+                if (entry.View != null)
+                {
+                    layer = (int)entry.View.GetUILayer();
+                }
+                else
+                {
+                    // OnDestroy は Root を外すが、退場の完了までは旧層の入力遮断が必要。
+                    var parent = entry.VisualBlocker?.parent;
+                    if (previousLayers == null || parent == null) continue;
+                    layer = Array.IndexOf(previousLayers, parent);
+                    if (layer < 0) continue;
+                }
                 if (node.List != _entries) continue;
-                var container = _layerContainers[(int)layer];
-                if (entry.VisualBlocker != null && !Attach(node, container, entry.VisualBlocker)) continue;
-                Attach(node, container, entry.ToolkitRoot);
+                var container = _layerContainers[layer];
+                if (entry.VisualBlocker != null && !Reattach(node, container, entry.VisualBlocker)) continue;
+                if (entry.View != null) Reattach(node, container, entry.ToolkitRoot);
             }
+        }
+
+        private bool Reattach(LinkedListNode<UIViewEntry> node, VisualElement container, VisualElement child)
+        {
+            // 再構築中に開いた画面は既に新パネルにいる。既存の画面をその背面へ戻す。
+            // Blocker の接続通知でも登録が変わるので、Root の挿入先は改めて探す。
+            for (var next = node.Next; next != null; next = next.Next)
+            {
+                var entry = next.Value;
+                if (entry.VisualBlocker?.parent == container)
+                    return Attach(node, container, child, entry.VisualBlocker);
+                if (entry.ToolkitRoot?.parent == container)
+                    return Attach(node, container, child, entry.ToolkitRoot);
+            }
+            return Attach(node, container, child);
         }
 
         /// <summary>
@@ -484,15 +512,14 @@ namespace OneStarMaker.Runtime.UISystem
                 try { if (blocker != null) DestroyBlocker(blocker); }
                 catch (Exception error) { Record(error); }
 
-                var display = entry.Display;
                 try
                 {
-                    if ((failed || entry.View == null) && CanReleaseDisplay(display))
-                        display!.gameObject.SetActive(false);
+                    if ((failed || entry.View == null) && CanReleaseDisplay(entry))
+                        entry.Display.gameObject.SetActive(false);
                 }
                 catch (Exception error) { Record(error); }
                 // OnDisable で別の表示に同じ GameObject を渡すこともあるため再確認する。
-                try { if (CanReleaseDisplay(display)) display!.SetParent(null, false); }
+                try { if (CanReleaseDisplay(entry)) entry.Display.SetParent(null, false); }
                 catch (Exception error) { Record(error); }
                 try { if (this != null) RefreshSiblingOrder(); }
                 catch (Exception error) { Record(error); }
@@ -501,11 +528,13 @@ namespace OneStarMaker.Runtime.UISystem
             if (first != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(first).Throw();
         }
 
-        private bool CanReleaseDisplay(Transform? display)
+        private bool CanReleaseDisplay(UIViewEntry entry) =>
+            this != null && entry.Display != null && entry.Display.parent == transform && IsSoleOwner(entry);
+
+        private bool IsSoleOwner(UIViewEntry entry)
         {
-            if (this == null || display == null || display.parent != transform) return false;
             foreach (var other in _entries)
-                if (other.Display == display) return false;
+                if (other != entry && other.Display == entry.Display) return false;
             return true;
         }
 
@@ -572,7 +601,9 @@ namespace OneStarMaker.Runtime.UISystem
                     if (node.List != _entries) return;
                 }
 
-                if (entry.View != null && entry.Display != null && entry.Display.parent == transform)
+                // コンポーネント消失後も、他の登録に譲っていない表示は退場まで元の順に保つ。
+                if (entry.Display != null && entry.Display.parent == transform &&
+                    (entry.View != null || IsSoleOwner(entry)))
                 {
                     entry.Display.SetSiblingIndex(index++);
                 }

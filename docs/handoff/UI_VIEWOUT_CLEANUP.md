@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 完了（revision 1）
+- status: B 差し戻し修正完了（revision 1、再確認待ち）
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: この票を含む commit
@@ -14,7 +14,7 @@
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §06 と UICommon の公開契約
 - Phase A の凍結原本は `2f9845e168135011d4395cb9459f393da68024f1`、実装は本票の commit。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
-- 引継ぎ票: 次は発見 C と独立レビュー。発見 C は §0〜§8 と完全差分、独立レビューは所見を除いた固定入力だけで、§2 の不変条件と回収時機を確認する。レビューは読み取りのみ。SHA 不一致では停止し、計画外の設計判断は A へ戻す。C′ に所見や PR を渡さない。両者の収束後、別セッションで §5 の判定へ進む。
+- 引継ぎ票: 次は発見 C と独立レビューの各担当が `d342d77a6544d3822e2b6fba61f19844bffc409e` からの修正差分を再確認する。発見 C は §0〜§8、独立レビューは所見を除いた固定入力だけを使う。レビューは読み取りのみ。SHA 不一致では停止し、計画外の設計判断は A へ戻す。C′ に所見や PR を渡さない。両者の収束後、別セッションで §5 の判定へ進む。
 
 ## 1. 目的と対象外
 
@@ -103,7 +103,9 @@ P1 は uGUI の異常時だけ片付けを飛ばして AC1 の uGUI 試験、P2 
 - 実装担当は OpenAI GPT-6（Codex）。両方式の退場と Toolkit の追加失敗を、登録時のノードを一度だけ解放する処理に集約した。表示と Blocker の参照を保持し、uGUI では非活性化と分離の直前に所有を再確認する。パネル再構築と追加の途中に回収された表示は再接続しない。公開 API・依存・Scene の変更なし。Architecture §6.7 に反映。
 - B 適応として同じ終了条件を両方式に与える試験用の `ExitProbe` を uGUI 試験ファイルに置いた。新規 23 ケース。§5 の起点に、ViewIn・ViewOut・取得の参照から同じ `OneStarMaker.Tests.SceneSystem` 内の `SceneBoundChildTests`、`SceneDirectorFailedLoadCleanupTests`、`SceneDirectorTelemetryTests`、`SceneUpdateActivationGateTests`、`CellSceneTests`、`KernelComparison` を追加した。
 - Unity 6000.6.9f1、§5 の監視手順と描画あり。起動前に中断した待ちを除き、修正前後で XML の完全名 1,430 件が一致。修正前は既存試験が通り、新規の 20 件が失敗した。両方式で例外・取消時の登録残留と同名再表示時の不整合を確認。修正後は全件 Passed、失敗・不確定・スキップ 0、step は passed、終了コード 0。両回ともコンパイルエラーと強制停止なし。
-- §5 の T0 は契約・文書ともエラー 0、文書の警告 6 件は別の既存計画。差分検査も通過。動作確認は対象なし。判定用の限定再実行、誤実装の検出、全回帰は後続工程で行う。未解決の指摘なし。
+- 差し戻しの B 適応では、再構築中に新しい Dialog が開いた場合、既に接続した後続登録の直前に元の画面を挿入する。退場中に View が消えた場合、Toolkit は旧パネルの層と Blocker の親を照合して遮断だけを移し、uGUI は他の登録が使っていない直下の表示を整列対象に残す。既存の登録と階層だけを使い、新しい永続状態や責務を追加せず、受け入れ条件を維持した。
+- 同じ T1 に `Reattach_ReopenedDialogStaysAboveFollowingEntries`、`Reattach_DestroyedDialogKeepsBlockerUntilExit`、`Remove_DestroyedComponentKeepsDisplayBehindNewModalUntilExit` を追加。修正前はこの 3 件だけ失敗し、修正後は同じ 1,433 件がすべて Passed。スキップ・不確定・コンパイルエラー・強制停止 0。修正後の step は passed、終了コード 0。
+- §5 の T0 は契約・文書ともエラー 0、文書の警告 6 件は別の既存計画。差分検査も通過。動作確認は対象なし。指摘 3 件は差分の再確認待ち。判定用の限定再実行、誤実装の検出、全回帰は後続工程で行う。
 
 ## 7. Phase C
 

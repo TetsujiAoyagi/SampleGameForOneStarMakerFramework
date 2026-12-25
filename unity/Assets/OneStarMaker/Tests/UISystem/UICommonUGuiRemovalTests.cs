@@ -142,6 +142,35 @@ namespace OneStarMaker.Tests.UISystem
         }
 
         [Test]
+        public void Remove_DestroyedComponentKeepsDisplayBehindNewModalUntilExit()
+        {
+            var old = Open("target");
+            var host = old.gameObject;
+            var probe = old.Exit;
+            probe.Gate = new UniTaskCompletionSource();
+            var pending = _ui.RemoveUIView("target");
+            AssertStack(old);
+            var blocker = _ui.transform.GetChild(0);
+            Object.DestroyImmediate(old);
+            Assert.That(old == null, Is.True);
+
+            var next = Open("next");
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(host.activeSelf, Is.True);
+            Assert.That(_ui.transform.GetChild(0), Is.SameAs(blocker));
+            Assert.That(_ui.transform.GetChild(1), Is.SameAs(host.transform));
+            Assert.That(_ui.transform.GetChild(2).name, Is.EqualTo("Blocker_next"));
+            Assert.That(_ui.transform.GetChild(3), Is.SameAs(next.transform));
+
+            probe.Gate.TrySetException(probe.Failure);
+            probe.AssertFailure(pending);
+            Assert.That(blocker == null, Is.True);
+            Assert.That(host.activeSelf, Is.False);
+            Assert.That(host.transform.parent == null, Is.True);
+            AssertStack(next);
+        }
+
+        [Test]
         public void Remove_MovedViewKeepsExternalParentAndSiblingOrder()
         {
             var view = Open("target");

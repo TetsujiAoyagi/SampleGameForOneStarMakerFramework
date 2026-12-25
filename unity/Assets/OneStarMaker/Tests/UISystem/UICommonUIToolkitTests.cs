@@ -344,6 +344,13 @@ namespace OneStarMaker.Tests.UISystem
 
         [Test]
         public void Remove_DestroyedDuringExitPreservesFailure()
+            => CheckDestroyedDuringExit(reload: false);
+
+        [Test]
+        public void Reattach_DestroyedDialogKeepsBlockerUntilExit()
+            => CheckDestroyedDuringExit(reload: true);
+
+        private void CheckDestroyedDuringExit(bool reload)
         {
             var (ui, view, _, panel) = CreatePanelFocusView();
             var layer = panel.Q("Layer-Dialog");
@@ -363,8 +370,21 @@ namespace OneStarMaker.Tests.UISystem
             Object.DestroyImmediate(view);
             Assert.That(destroyed && view == null, Is.True);
             Assert.That(root.parent, Is.Null);
+            var blocker = layer[0];
+            if (reload)
+            {
+                var newLayer = ReloadDialogLayer(ui);
+                Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+                Assert.That(blocker.parent, Is.SameAs(newLayer));
+                Assert.That(blocker.pickingMode, Is.EqualTo(PickingMode.Position));
+                Assert.That(newLayer.childCount, Is.EqualTo(1));
+                Assert.That(root.parent, Is.Null);
+                Assert.That(layer.childCount, Is.Zero);
+                layer = newLayer;
+            }
             probe.Gate.TrySetException(probe.Failure);
             probe.AssertFailure(pending);
+            Assert.That(blocker.parent, Is.Null);
             Assert.That(layer.childCount, Is.Zero);
             AssertDialog(ui, layer, Open(ui));
         }
@@ -404,6 +424,13 @@ namespace OneStarMaker.Tests.UISystem
 
         [Test]
         public void Reattach_RemovalKeepsFollowingEntries()
+            => CheckReattach(reopen: false);
+
+        [Test]
+        public void Reattach_ReopenedDialogStaysAboveFollowingEntries()
+            => CheckReattach(reopen: true);
+
+        private void CheckReattach(bool reopen)
         {
             var (ui, view, _, panel) = CreatePanelFocusView();
             ui.AddUIView("target", view, default).GetAwaiter().GetResult();
@@ -411,24 +438,34 @@ namespace OneStarMaker.Tests.UISystem
             var blocker = oldLayer[0];
             var first = Open(ui, "first");
             var second = Open(ui, "second");
+            GatedFocusToolkitView? next = null;
             view.Exit.ThrowOnCall = true;
             view.OnLayer = () =>
             {
                 view.OnLayer = null;
                 view.Exit.AssertFailure(ui.RemoveUIView("target"));
+                Assert.That(ui.GetUIView("target"), Is.Null);
+                if (reopen) next = Open(ui);
             };
-            var replacement = new VisualElement();
-            typeof(UICommon).GetMethod("OnPanelReload", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(ui, new object[] { _uiCommonGo.GetComponent<PanelRenderer>(), replacement, 1 });
+            var layer = ReloadDialogLayer(ui);
 
-            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(view.Exit.Calls, Is.EqualTo(1));
             Assert.That(blocker.parent, Is.Null);
             Assert.That(view.Root.parent, Is.Null);
             Assert.That(oldLayer.childCount, Is.Zero);
-            var layer = replacement.Q("Layer-Dialog");
-            Assert.That(layer.childCount, Is.EqualTo(4));
+            Assert.That(layer.childCount, Is.EqualTo(reopen ? 6 : 4));
             AssertDialog(ui, layer, first, 0, "first");
             AssertDialog(ui, layer, second, 2, "second");
+            if (reopen) AssertDialog(ui, layer, next!, 4);
+            else Assert.That(ui.GetUIView("target"), Is.Null);
+        }
+
+        private VisualElement ReloadDialogLayer(UICommon ui)
+        {
+            var replacement = new VisualElement();
+            typeof(UICommon).GetMethod("OnPanelReload", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(ui, new object[] { _uiCommonGo.GetComponent<PanelRenderer>(), replacement, 1 });
+            return replacement.Q("Layer-Dialog");
         }
 
         [Test]
