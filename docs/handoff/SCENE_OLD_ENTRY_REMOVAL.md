@@ -124,7 +124,7 @@
 | AC8 | `Progress` を渡した `Add` で、`Completed` が Ready の後に 1 回届く。`Report` が投げても要求は Ready で決着し、個体は `IsAvailable` のままで、撤去の通知は 0 回。Ready に達しない要求には 0 回 | I2 | 既存の `SceneDirectorMiscTests` の進捗の test の移行と、2 件の追加 |
 | AC9 | Editor の directory の Play が初回 Scene `Title` まで進み、編集中の Scene を重ねる経路で道具からの `Add` が `Title` と `HpGauge` を出す | S1・S2 | `tools/s43a-local-origin.ps1`（E 系列）の原記録 |
 | AC10 | 動作確認用の Player が 6 段を全部記録して exit 0、遊べる Player が初回 Scene の印を log に出す | S2 | `PlayerKindEndToEndTests` の `BuildSmoke`・`LaunchSmoke`・`BuildPlayable`・`LaunchPlayable` |
-| AC11 | 現況を述べる文書と、利用者に出る例外の文・XML comment が、消した後の姿を述べる。対象は `unity/Assets/Docs/Architecture/`・`unity/Assets/README.md`・`tools/DebugStudio/src/DebugStudio.Cli/README.md` の名前の検索の全件と、`SceneTransitions.cs:463`・`LoadType.cs:10` | S1 | 検索の出力（残した行と理由を列挙）と `docs-audit` |
+| AC11 | 現況を述べる文書と、利用者に出る例外の文・XML comment が、消した後の姿を述べる。対象は `unity/Assets/Docs/Architecture/`・`unity/Assets/README.md`・`tools/DebugStudio/src/DebugStudio.Cli/README.md` の名前の検索の全件、`unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` の comment の名前の検索の全件（公開の型の例と説明の `SceneContext.cs:18`・`ISceneQuery.cs:10`・`SceneBase.cs:286`・`SceneLoadProgress.cs`・`LoadType.cs:10` を含む）、例外の文の `SceneTransitions.cs:463`。残る `RemoveScene` と、telemetry の span の名前の例は対象外で、理由を付けて残す | S1 | 検索の出力（残した行と理由を列挙）と `docs-audit` |
 | AC12 | 祖先の引き継ぎが起きる取り下げで、`SceneLoad` の行は要求ごとに 1 本のままである。前の世代の解放の失敗で止まった次の世代の `WhenEnded.Failure` は、今と同じ object である | I2 | 1 件ずつの追加（消す前の code で通る事を先に確かめる） |
 | AC13 | Ready の後へ遅らせた `Remove` が、診断の「保留中の撤去」に出る | I2 | `SceneDirectorDebugSnapshotTests` に 1 件 |
 
@@ -156,6 +156,7 @@
 | SampleGame の Scene の class 18 と `GameSceneFactory.cs` | 引数を 1 つ外すだけ | 変えない | 各 −2 |
 | `SampleGameUnitPlayProbe.cs` | `Add` の `Outcome` を読み、記録に元の失敗の型を残す（今と同じ中身） | 変えない | +10 |
 | `Tests/Scene/` の新設 3 本（`SceneOperationTestBase`・`SceneRequestLifetimeTests`・`SceneDirectorCloseTests`） | 土台を test から分ける。移した test を、世代と閉鎖で分けて置く | test だけ | 0 → 約 200・600・300 |
+| 上の表に無い file の、消える名前を挙げる comment（`SceneContext`・`ISceneQuery`・`LoadType`・`SceneLoadProgress`・`SceneLifecycleManager`・`SceneTransition`） | comment だけを `Add`・`Remove`・`Transitions` の名前へ直す（AC11） | 変えない | 各 1〜3 行 |
 | `tools/` の 4 本と `ScenarioDriver.Tests.ps1` | eval の文字列を `Add`・`Remove` へ | 変えない | 小 |
 
 - 行数の警報: `Loading`・`Instances`・`Unloading`・`TreeClosure`・`AbstractApplicationInitializer` は 500 行を超えているが、全部減るか増えない。分割は SS-5 が持つ。
@@ -219,19 +220,22 @@ A2 は 3 件とも Claude Opus 5.6 の別の文脈で、起草と同じ系列で
 
 D4・D5 を書き直したので、アーキテクチャゲートの担当が直した所だけを再確認した（入力の sha256 `58728354672ab6d42e14737711375a0428639aa49d25167817a5aa36be04f326`）。P1 の 2 件は塞がり、P2 3 件・P3 4 件が出た。全部採用した: 後始末の `Remove` の途中の終了、閉鎖の行の優先、Ready の後の撤去での解放の失敗、「変わる」の行の 5 と 6、元の失敗を探す順、AC1 の範囲、D11 の条件。この採用の後の本文は再確認を受けていない。
 
+外部計画レビューの 1 巡目は、起草と別の系列（OpenAI GPT-5.6 Luna、Codex CLI、読み取りだけ）が `16ec9ff440ca8f9f6a594cb5a73ac4e3a63bddd0` の全文を読んだ。阻害 1 件（ロード中の同じ個体への反復した `Remove` を守る test が無くなる）と、凍結前に直す 1 件（公開の型の comment に消える名前が残る）を、code で確かめてから両方採用した。§5.2 の 1 件を「消す」から「移す」へ変え、AC11 の範囲を広げた。受け入れ境界と責務は変えていないので、A2 はやり直さない。
+
 目的と利用者の文言は変えていないので、目的レビューのやり直しは要らない。
 
 ### 5.2 旧い入口の test の行き先
 
-読み取りだけの照合で決めた（test は流していない）。旧い入口を主題にする 4 file の 53 件は、**消す 34・移す 19**。「消す」は、名指しの test の言明を読んで同じ保証が在るか、守る対象そのものが消える物に限る。
+読み取りだけの照合で決めた（test は流していない）。旧い入口を主題にする 4 file の 53 件は、**消す 33・移す 20**。「消す」は、名指しの test の言明を読んで同じ保証が在るか、守る対象そのものが消える物に限る。
 
 **先に行う事:** `SceneOperationTestBase` は `SceneOperationTests.cs` の末尾に在り、新しい入口の test の大半が継ぐ。`Tests/Scene/SceneOperationTestBase.cs` へ出し、`Ops` だけを消す。class の名前は変えない（AC1 の検索は語の単位で行うので当たらない）。
 
-#### 移す 19 件
+#### 移す 20 件
 
 | 元の test | 移した後に見る事 | 置き場所 |
 |---|---|---|
 | `JoinAndRepeat_ShareOnlyOneLifetime` | Ready の個体への `Add` は同じ個体を返し、Unity のロードは 1 回。撤去の途中の 2 つの `Remove` は両方 `Removed` で決着し、解放と `Removed` の通知は 1 回 | A |
+| `StabledFault_RetainsTargetUntilRemoval` | 後半: ロード中の同じ個体へ `Remove` を 3 回出すと、Ready までは 3 つとも決着せず、個体も残る。Ready の後に 3 つとも `Removed`（`ReachedReady` は true）で決着し、解放と `Removed` の通知は 1 回。前半（`OnStabled` の失敗）は `SceneFailureReclaimTests.StabledFault_AllRequestsFail` が守るので消す | A |
 | `Reentry_DoesNotAdoptOldTarget` | 自分の PreUnloading の通知の中の `Add` は次の世代を得て、それは残る。古い `WhenEnded` の続きから出した `Add` と `Remove` は新しい個体だけに効く | A |
 | `ReentrantRemoval_KeepsSuccessorPendingUnload` | 古い世代の終わりの通知の中で出した次の世代の `Remove` が、古い世代の片付けに消されず、Ready の後に効く（取消・失敗・保留の 3 つ） | A |
 | `ParentOwnsChild_DuplicateUnloadJoins` | 親の撤去の途中で子に出した `Remove` は合流し、通知・hook・解放は 1 回ずつ | A |
@@ -253,11 +257,10 @@ D4・D5 を書き直したので、アーキテクチャゲートの担当が直
 
 A は新設の `Tests/Scene/SceneRequestLifetimeTests.cs`、B は新設の `Tests/Scene/SceneDirectorCloseTests.cs`。
 
-#### 消す 34 件
+#### 消す 33 件
 
 | 元の test | 同じ保証を持つ test、または消えた対象 |
 |---|---|
-| `StabledFault_RetainsTargetUntilRemoval` | `SceneFailureReclaimTests.StabledFault_AllRequestsFail`、`SceneDemandTests.RemoveLoading_AfterPoNR_WaitsEnded` |
 | `OnDemandChild_JoinsEndsAndReenters` | `SceneInstanceContractTests.Join_NewAndLegacyRequestsShareInstance`（自身も旧い入口を使うので、`Add` 2 つの合流に書き直し `Join_RequestsShareInstance` に改名する）、`SceneRemovedLoadFailureTests.Remove_DuringLoad_NoFault_ReachesReadyThenRemoved` |
 | `DisplayWait_DoesNotUnloadReplacement` | `Switch_FromReplacedDuringShow_RemovesOnlyCapturedInstance` |
 | `ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation` | `SceneTreeClosureTests` の `ParentRemove_WaitsChild_*` |
