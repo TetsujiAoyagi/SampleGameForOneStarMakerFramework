@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（発見 C と独立レビューの阻害解消。判定 C へ引き継ぐ）
+- status: `B`（判定 C の限定 EditMode で AC2 が失敗。Phase B へ差し戻す）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
@@ -17,9 +17,9 @@
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回と差し戻し修正 2 巡分の記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の限定 run の生証拠を同一 PC 内に固定済み。修正担当への起動指示で取得案内を渡す。GO 候補の実機証拠は未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用の固定入力を同一 PC 内に保存済み。独立レビュー担当へ起動指示で取得案内を渡す。証拠の監査用は未生成
-- 引継ぎ票: 次は判定 C の判断担当と Windows 実行担当（別々の新規 session）。§0〜§8 を読み、固定 head の §5 限定 EditMode、M1〜M8、AC10〜AC14 の生記録を揃える。実行担当は BuildPlayable の後、判定用の起動前に対象版の key 無し Player で押下を確認する。Unity の承認済み実行経路、Player の desktop 操作、offline 照合環境が必要。未実行や証拠欠けは通過にしない。C′ の証拠監査には判定の結論を渡さない
+- 引継ぎ票: 次は Phase B の修正担当（別 session）。§0〜§8 と同一 PC 内の判定 C の raw XML・runner 記録、外部実装レビューを照合する。AC2 の件数 assert を修正する。外部所見の採否は §7 の記録に従う。権限は専用 checkout の編集・Git・対象 Editor の操作。凍結範囲を維持し、修正後は動作確認と修正差分レビューを経て、新 head で判定 C の限定 run を取り直す。C′ へ他担当の結論・所見は渡さない
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -424,7 +424,16 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 初回の阻害 2（AC10〜AC12、凍結 §5）: 現行の観測記録は Player ログ上の位置を操作境界と照合できない。キャッシュ内の登録要求がクリック前か後か、閉窓前に要求が全て終わったか、初回クリックまでに追加の先読みが終わったかを判定できるよう、既存の観測ケースを B で修正する。
 - 生の所見の取得案内: 同一 PC 内に固定し、修正担当へ起動指示で渡す。実データの Editor 上書きは凍結済みの後続。
 - 修正差分の再確認: 実装 head `7baaa6e8dfeb4857115f801403c329f4726aaa17` で発見 C の阻害 2 件が解消し、新規阻害はなし。worker 完了後のログ処理と、操作境界の生ログ断面・UTC の保存を確認した。
-- 判定 C: 未実施。操作と対象行の順序を生記録から確定できない場合は、該当する条件の証拠不足とする。
+- 判定 C（実装 head `7baaa6e8dfeb4857115f801403c329f4726aaa17`）: 凍結 filter の限定 EditMode は 110 件中 109 Passed、1 Failed。runner は `failed` / exit 1、Unity は自然終了・exit 2・コンパイルエラー 0。AC2 の名指しテスト `EnsureAll_RegistersEveryUnitInIndexOrder_AndLaterRequestsStayLocal` はコレクションの実体へ NUnit の `Has.Count` を適用し、`Property Count was not found` で失敗した。公開されている `Count` 値の比較に B で修正する。
+- AC9 と AC15 は同じ head の機械検査で通過。M1〜M8 の patch は作成済み、実行は未実施。BuildPlayable の起動前の環境エラー 2 回は生記録に残した。Unity や Player はそこで起動していない。標準の既定経路から同じ Unity 6000.6.9f1 を指す一時的な環境設定を確認した。Player の Build・実機証拠、証拠の監査、全回帰ゲートは未実施。
+- 実機照合用の合成例は凍結例と追加の時間境界を含む 63 件で期待と一致。実機の合否は未確定。操作と対象行の順序を生記録から確定できない場合は、該当する条件の証拠不足とする。
+
+### 外部実装レビュー（第 1 巡）
+
+- [外部所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6503166465) は `7baaa6e8dfeb4857115f801403c329f4726aaa17` を読んだ Claude（Anthropic）の所見。阻害指摘なし。
+- 採用: 再押下が同期で `Ready` になった場合にも失敗字幕を解消する。通常起動の初期字幕と、Title の退場開始後に副作用を出さない契約を維持する。追加の log は採用しない。
+- 採用: session が無ければ登録前と解除後も `Ready`、現存の単位 session の供給停止では `Failed / Stopped` という現行の契約を公開口の XML doc に明記する。Phase D の harvest へも反映する。
+- 保留: `program.json` の一時的な共有違反は実測されておらず、凍結条件の証拠経路を妨げた場合に扱う。`ContentUnitStartup` の古い XML doc は AC15 の変更範囲外のため後続へ送る。
 
 ### 全回帰ゲート
 
