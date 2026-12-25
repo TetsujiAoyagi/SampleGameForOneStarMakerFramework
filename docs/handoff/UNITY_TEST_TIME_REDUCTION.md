@@ -1,0 +1,221 @@
+# Unity テストの時間を実際に減らす: 候補の比較と最初のスライス（A0 / A1 初稿）
+
+## 0. メタデータ
+
+- type: `slice`（§1〜§2.4 は候補の比較を含む A0。§2.5 が最初のスライス K5、§2.6 が次のスライス K2 の A1 初稿）
+- status: `A`（A0 と A1 初稿。owner の指示で Draft PR にして外部の計画レビューへ出す。A2 は未実施）
+- branch: `claude/unity-test-shortening-a0`（計画だけの branch。PR の base は `develop`）
+- implementation base commit: `5249e79ec44a696f792715bf833c4345dd6f2bb2`（`develop`、#347 のマージ commit）
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: `normal`（最初のスライスの見込み。test の support だけを変える場合。製品の code に届くと分かったら A1 で決め直す）
+- owner: root
+- created: 2026-12-25
+- expires: 2027-02-28、または最初のスライスの凍結版へ置き換えた時点
+- harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の §2.1・§8・R1（時間の内訳と回収の見立て）、[Harness README](../../tools/Harness/README.md)（内訳の読み方を恒久にする場合）
+- Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の主担当。外部の計画レビューの所見を反映し、owner の凍結を受ける。K5（§2.5）は凍結の後すぐ B へ渡せる。K2（§2.6）は §4 の「入口の測定」（Unity の起動 0 回）の後に確定する。
+  - 読む範囲: 全節。
+  - 必要な権限: なし（.NET の build と実行だけ）。Unity の起動は A3 の後。
+  - 停止規則: A3 の凍結まで Unity を起動しない。この文書を根拠に、製品・test・Harness・工程の規則を変えない。
+  - 引き渡さないもの: なし。
+
+### 実測の方法（この文書の数値の出どころ）
+
+- **対象。** この PC の checkout に残っていた `run-tests.ps1` の invocation directory（`step.json`・`unity.log`・`results.xml`・`run-slot.json`）。`step.json` と `unity.log` の両方が読めた 379 run（重複を除いた数。2026-10-18〜12-24、主 checkout と、検証用・作業用の worktree）。Unity の追加起動は 0 回。
+- **区間の切り方。** `step.json` の `process.startedAt` → `unity.log` の `##utp:{"type":"ProjectInfo"}` の `time`（project の読込の完了。初回 import・再コンパイル・domain reload を含む）→ `timing.xmlStartedAt`（test の run の開始）→ `timing.xmlEndedAt` → `process.endedAt`。以下、順に「読込」「開始待ち」「test 本体」「終了」と呼ぶ。読込の内訳は同じ log の `Asset Database refresh time` と `compile time=` の行で読む。順番待ちは `run-slot.json` の `waitedSeconds`（古い run には無い）で、上の区間に入らない。
+- **限界。** 保存されていた run だけで、全数ではない（Scenario の run の root と、削除済みの worktree の分は無い）。同じ時刻に他の Unity が動いていたかは区別していない。強制停止した run と自然終了した run を、終了の秒数だけでは区別していない（`watch-summary.json` と照合していない）。「開始待ち」の中身は log の行に時刻が無く、これ以上切れない。集計の script は scratch で、git に入れていない（凍結の前に、A1 の残りで保存するか決める）。
+- **#346 の 3 case。** 原記録は今回も取得していない。671・61・52 秒は提示の概数のままで、下の区間の値は別の run からの類推である。この session の非仮想化の process からは `pwsh tools/workflow-task.ps1 status -Task unity-fake-null` が `ended`・version 2 を返した（#347 の `store-not-migrated` は実行した process の条件による）。取得には task の `resume`（信頼済みの Decision）と取得案内が要り、今回は行っていない。
+
+## 1. 目的と対象外
+
+- 目的: OneStarMaker の Unity テストに掛かる時間を、受け入れ条件の証拠と全回帰ゲートを保ったまま、実際に減らす。根は「Unity が要らない test を Unity で流さない」事で、そこまでの距離を実測で示し、今すぐ減らせる所から減らす。
+- 利用者: OSM を変更して証拠を取る担当（人と AI）と、凍結とマージを判断する owner。
+- 対象外: #346 の凍結済みの条件と判定の変更。全回帰ゲートの規則（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）の変更。合否の正本を Unity から .NET へ移す事（検証の層 program の V4。owner が保証の形を決める）。この session での実装と Unity の起動。
+- UC ごとの利用者の入力: なし（利用者の操作を増やさない。担当が流すコマンドは今のまま）。
+
+### 現況
+
+- [#347](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/347) は調査だけで、時間は減っていない。結果は [UNITY_TEST_TIMING_STUDY.md](UNITY_TEST_TIMING_STUDY.md) §6（AC1 不成立、短縮上限不明、compiler action は観測不足、AC4 未判定）。
+- 検証の層 program の R1 は「patch の run と限定 run の、test 以外の時間を減らせるか」で、材料は timeout（180 秒）と見張りの確認の間隔だった。根（Unity が要らない test を外す）は同じ program の V0〜V4 で、V4 の採用まで Unity の run は 1 回も減らない。
+- [PR #268](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/268)（Unity 側の test を .NET で流す道具）は Draft のまま閉じている。branch `claude/unity-tests-outside-unity`（`953e6dfe`）は残っている。
+- `tools/` の offline の .NET project は 6 本と `ContentDeliveryProbe`。Unity 側の test の source をそのまま .NET でも流しているのは `SceneKernelOfflineTests`（`Tests/Scene/KernelComparison/Core/*.cs` を link）だけである。
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 時間はどこに在るか（379 run、約 41.5 時間）
+
+| 区間 | 全期間（379 run） | 2026-12-10 以降（232 run） | 1 起動の下限（再コンパイルなし 124 run の中央値） |
+|---|---:|---:|---:|
+| 読込（起動・import・再コンパイル・domain reload） | 18,296 秒（12%） | 10,283 秒（15%） | 20.7 秒（最小 19.5） |
+| 開始待ち（読込の完了 → test の開始） | 13,170 秒（9%） | 9,169 秒（13%） | 7.3 秒 |
+| test 本体 | 91,909 秒（62%） | 41,751 秒（61%） | — |
+| 終了 | 25,995 秒（17%） | 7,090 秒（10%） | 6.8 秒 |
+
+- **1 起動の固定費は約 35 秒**（読込 20.7 + 開始待ち 7.3 + 終了 6.8）。script を変えていなくても、読込には毎回 Asset Database の refresh 13.6 秒（うち domain reload 約 5 秒、Bee の評価 約 4 秒）が入る。
+- **再コンパイルは読込を中央値で 28.4 秒にする**（241 run、`compile time` の中央値 9.8 秒）。他の Unity と重なった run では 80 秒を超える（2026-12-22 の `osm-s94c`: compile 82.6 秒、refresh 161 秒）。
+- **初回 import と大きな再 import は 14 run・5,198 秒（全体の 3.5%）。** 読込 213〜766 秒、中央値 252 秒。新しく作った worktree の最初の 2 run はどちらも 766 秒前後だった（2026-11-23、2 本を同時に起動）。#346 の通常版の約 671 秒はこの型である。
+- **終了が 100 秒以上の run は 36 本・20,572 秒（全体の 14%）。** 2026-12-10 以降は 14 本で、1 本を除き 134〜183 秒である（除いた 1 本は 564 秒）。
+- **開始待ちが 60 秒を超える run は 42 本。** filter ごとに値が揃う（例: 2026-12-24 の `osm-kut` の同じ 86 件の filter 26 run は 107〜128 秒、終了も 57〜67 秒）。この 26 run の合計 7,016 秒のうち test 本体は 1,402 秒（20%）で、そのうち 5 run は既定の timeout 180 秒を 1 回待っている。原因は未確認である。
+- **全回帰（2,000 件以上）は 31 run で、test 本体が 52,215 秒（全体の 35%）。** 読込と開始待ちは 1 run あたり約 26 秒で、全回帰では固定費は無視できる。
+
+### 2.2 全回帰の test 本体の中身（2026-12-22 の run、描画あり、5,823 件、3,045 秒、passed）
+
+| 領域 | 件数 | 秒 | 比率 | エンジンへの依存（検証の層 program §2.3） |
+|---|---:|---:|---:|---|
+| `OneStarMaker.Tests.BuildContent.Distribution`（配信・cache） | 886 | 1,323 | 43.5% | `JsonUtility` だけ。.NET で compile できる（PR #268） |
+| `OneStarMaker.Tests.Editor.Build` | 768 | 1,103 | 36.2% | Editor の Build。Unity が要る |
+| `OneStarMaker.Tests.Editor.WorldAuthoring` | 91 | 246 | 8.1% | Editor |
+| `SampleGame.Tests.Editor` / `SampleGame.Tests.Rendering` | 886 | 277 | 9.1% | Editor・描画 |
+| `OneStarMaker.Tests.SceneSystem.KernelComparison` | 1,230 | 43 | 1.4% | 同じ source を CI の .NET でも流している |
+| その他 | 約 1,960 | 約 53 | 1.7% | — |
+
+- 上位 100 件で 1,631 秒（53.6%）、上位 300 件で 2,358 秒（77.5%）。時間は少数の test に集まっている。
+- **配信・cache の中では、名前に `Http` を含む 67 件が 797 秒（全回帰の test 時間の 26%）を占める。** `HttpContentOriginTests` は 27 件で 366 秒（1 件 13.6 秒、最小でも 1.2 秒）。`ContentAcquisitionTests` は `Http` の 15 件が 319 秒、残りの 59 件が 33 秒である。配信・cache の 886 件の中央値は 0.19 秒で、5 秒以上の 56 件が 852 秒を占める。
+- この test は loopback（`127.0.0.1`）の TCP の server と、注入した待ち（`wait` の関数）を使っている。1 件が 13〜40 秒掛かる原因は未確認である（test の support、製品の HTTP の経路の Mono の上の振る舞い、OS の TCP のどれかは、code を読んだだけでは決まらなかった）。
+
+### 2.3 候補の比較
+
+| 候補 | 維持する保証 | 削れる区間 | 効果の根拠 | 適用できる案件 | 実装の費用 |
+|---|---|---|---|---|---|
+| **K1 Unity が要らない test を Unity で流さない**（根。program の V0〜V4） | V4 で owner が保証の形を決めるまで、合否の正本は Unity のまま | 全回帰の test 本体の配信・cache の分（1,323 秒、43.5%）と、その領域の限定 run・patch の run の全部 | 上の表。patch 39 本は Unity 3,611 秒に対し .NET 457 秒（program §2.1） | 全回帰は全スライス。限定 run と patch は配信・cache を変えるスライス（program §6.6 では今後 3 本） | 大。4 スライス（V1 は `high`）と owner の裁定 2 つ（順序 D-3、保証 V4）。V4 まで短縮は 0 秒 |
+| **K2 配信・cache の HTTP 系 67 件の実時間を減らす** | 同じ leaf、同じ assert、同じ製品 code。全回帰ゲートは今のまま | test 本体。最大 797 秒 / 全回帰 1 回（26%） | §2.2。原因は未確認なので、減る幅は入口の測定で決まる | 全スライスの全回帰と、配信・cache の限定 run | 原因が test の support なら小（1〜2 file）。製品の経路なら別の問い |
+| K3 検証用 checkout の `Library` を使い回す | 対象の commit、clean、lease は今の基盤のまま。`Library` の無い状態が受け入れ条件の案件（#346 の通常版）は対象外 | 読込。1 回あたり 213〜766 秒 → 再コンパイル相当（約 28〜80 秒） | 14 run・5,198 秒（3.5%） | 新しい検証用 checkout を作る判定 C | 手順の文書と、必要なら `scenario-checkout.ps1` の操作 1 つ。古い `Library` が結果を変えない事の比較 run が要る |
+| K4 開始待ちの原因を特定して減らす | 同じ test、同じ runner の成功契約 | 開始待ち。60 秒超の 42 run（特定の filter で 107〜443 秒） | §2.1。原因は未確認 | 該当する filter の限定 run・patch の run | 未定（まず log に時刻を出す手段が要る） |
+| K5 見張りの確認の間隔（15 秒）を、runner の終了の待ちに替える | 見張りの判定（XML の完成、停止規則、summary の欄）は同じ | Unity の終了 → 見張りの集計。#344 で 9.0 秒、期待値は 7.5 秒 / run | [#279](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/279) の推定と #344 の 1 run | 見張りを通す全 run。232 run の全部が見張り経由なら約 30 分 / 15 日 | 小（`watch-unity-run.ps1` と offline test）。runner の入力なので全回帰ゲートの対象 |
+| K6 hang する誤実装の patch の timeout 待ち（180 秒）を縮める | 名指しの test が赤になる事。timeout そのものが条件の test は変えない | test 本体。S4-3c-5 で 1,260 秒 / 39 本、`osm-kut` で 900 秒 / 26 run | program §2.1 と §2.1 | hang を起こす patch を持つスライス | 中。偽の赤を作らない設計と、A3 での patch ごとの凍結が要る |
+| K7 終了 stall の待ち（XML の完成から 120 秒 + 確認）を縮める | 止めた run を成功の証拠にしない規則は同じ | 終了。1 本 134〜183 秒 | 12-10 以降 14 本 | 全 run の約 6% | 縮めると自然終了（57〜67 秒の filter が在る）を止める恐れが在り、止めた run は判定 C で取り直しになる。**採らない** |
+| K8 通常版 VFX 1 回 + 診断の compile だけ 2 回（#347 の候補） | 陽性 8 件・修正後 0 件と稼働確認 2 件・自然終了・復元。「patch の下でも test が発見・ロードされ VFX が通る」は失う | 陽性・修正後の、開始待ちと test 本体だけ。類推で 1 case 7〜15 秒（約 52〜61 秒のうち）、2 case で 14〜30 秒 | 類推（再コンパイルなしの下限と、描画ありの VFX 1 件の run）。原記録は未取得 | analyzer を配る型のスライス（これまで #346 の 1 件） | 中〜大。`step.json`・順番待ち・自然終了の観測を持たない batch の経路に証拠の形を作り、Bee の action の記録も要る。**見送り** |
+
+**起動そのものを省ける重複。**
+
+| 重複 | 省ける起動 | 判断 |
+|---|---|---|
+| #346 の陽性と修正後。違反の形（8 件）・直した形（0 件）・陰性の行・稼働確認の行を 1 つの patch に並べれば、1 回の compile で全部読める | 1 起動（約 52 秒 / 784 秒） | 記録だけ。#346 は完了していて条件を変えない。次に analyzer 型のスライスが出た時の A1 の入力にする |
+| 実装の出口の T1 と、判定 C の限定 run（patch なし）。同じ head・同じ filter | 1 起動 / スライス（1〜5 分） | B の session の観測を判定に使わない規則の帰結で、独立性のために払っている。変えるなら工程の規則の変更で、このスライスでは扱わない |
+| `KernelComparison` の 1,230 件。CI の .NET と Unity の全回帰の両方で流れる | 0 起動（全回帰の 43 秒） | 小さい。K1 の V2 が照合の形にする時の最初の材料になる |
+| 同じ filter を繰り返す測定（`osm-kut` の 26 run） | 繰り返しを 1 起動の中で回せば 25 起動 | スパイクの設計の話。該当するスパイクの A1 で決める |
+
+### 2.4 #346 の 3 case が立証する内容（driver と patch を `develop` で読んだ結果）
+
+| case | その case でしか取れない事 | 他の case・経路と重なる事 |
+|---|---|---|
+| 通常版（約 671 秒） | `Library` の無い checkout の初回 import で、LFS の実体と `RoslynAnalyzer` の importer が効き、Bee が analyzer の入力として DLL を受け取る事。driver は `Library` が在れば止まる | VFX の挙動そのものは、最終の head の全回帰でも流れる |
+| 陽性（約 61 秒） | 実 Unity の compile で 4 ID × 2 assembly の 8 件が出る事。同じ patch の陰性の 2 行に診断が出ない事 | analyzer の判定の正しさは CI の .NET の 64 件が持つ |
+| 修正後（約 52 秒） | 直した形に診断が出ない事と、残した `x?.name` の 1 行で再コンパイルと稼働を示す事 | 判定の正しさは同上。陽性の patch と 1 つにできる（上の表） |
+
+- どちらの patch も、どこからも呼ばれない class を `AssemblyInfo.cs` の 2 file に足すだけで、VFX の test の入力に届かない。陽性・修正後の VFX の成功が示すのは、「patch の下で compile が通り、test assembly がロードされ、runner の経路（`step.json`、順番待ち、自然終了の確認）で終わりまで走った」事である。VFX に固有の保証ではないが、runner の経路の証拠を得る手段になっている。
+- K8 が削るのはこの手段の部分だけで、再コンパイル（`OneStarMaker.Runtime` を変えるので下流の全部）と起動・終了は残る。削れる上限は 1 case あたり「開始待ち + test 本体」で、再コンパイルなしの下限（開始待ち 7.3 秒）と描画ありの VFX 1 件の run（test 本体 6.5 秒、2026-12-03、別の test）から、7〜15 秒、2 case で 14〜30 秒と見る。#347 が置いた目安（warm 対照の 10%、約 11.3 秒 / 2 case）は超えうる。それでも見送るのは、減るのが analyzer 型のスライス 1 本あたり 30 秒以下で、その型がこれまで 1 件しか無く、証拠の形を新しく作る費用の方が大きいからである。類推の値なので「目安未満」とは判定しない。原記録で確かめるのは、次に analyzer 型のスライスが出た時でよい。
+
+### 2.5 最初のスライス: K5（測定を足さずに実装する）
+
+owner の指示（2026-12-25）: 減ると分かっている物は、減らすための測定に費用を掛けずに実装する。候補のうち、原因と直し方が code で確かめられているのは K5 だけなので、これを最初にする。K2 は原因が未確認なので、次に置く（§2.6）。
+
+- **このスライスが答える問い:** 見張りが、runner の終了を確認の間隔（15 秒）を待たずに拾えるか。
+- **減る物:** 見張りを通す run 1 本あたり、Unity の終了から見張りの集計までの待ち。今は loop の末尾と 2 か所の `Start-Sleep -Seconds $PollSeconds` が終了の後も最大 15 秒眠る（期待値 7.5 秒、#344 の実測 9.0 秒）。patch の run を 40〜120 本流すスライスで 5〜15 分。
+- **変更:** `tools/Harness/watch-unity-run.ps1` の 3 か所の `Start-Sleep -Seconds $PollSeconds` を、保持している launcher の handle の `WaitForExit($PollSeconds * 1000)` に替える。launcher が終われば直ちに loop の先頭の `HasExited` で抜ける。確認の間隔、XML の完成の判定、`-GraceSeconds`、停止の手順、summary の欄、終了コードは変えない。
+- **不変条件:**
+  - **I-a 見張りの判定を変えない。** 既存の `tools/Harness/tests/WatchUnityRun.Tests.ps1` が、test を変えずに全部通る。主張を崩しうる経路: 待ちが早く戻る事で、停止の手順（XML の完成から 120 秒）に早く入る。`WaitForExit` が早く戻るのは launcher が終わった時だけで、その時は次の周回の先頭で抜けるので、停止の手順には入らない。
+  - **I-b runner と Unity の実行に届かない。** 差分は `watch-unity-run.ps1` と、その offline test だけ。`run-tests.ps1`、`WatchUnityRun.psm1` の停止の手順、`UnityRunSlot*.psm1` の差分は 0。
+- **成立条件:** offline test を 1 件足す。fake の runner が終わった後、`-PollSeconds` を大きく（例: 600）した見張りが、その間隔を待たずに summary を出して exit 0 で終わる。今の実装はこの test で赤になる。
+- **見送る結果:** 既存の offline test が、test を変えないと通らない（判定が変わっている）。その時は変更を入れない。
+- **判定定義:** GO は I-a・I-b と成立条件が成り立った時。
+- **全回帰ゲートの適用除外（A3 で owner が決める）:** 見張りは `tools/Harness/` に在るが、runner を外から起動して file と process を読むだけで、runner の引数にも Unity の実行にも届かない（I-b）。約 53 分の全回帰は、この変更について何も確かめない。代替証拠は、offline test の全通過と、見張り経由の限定 run 1 本（既存の小さい filter、`-WithGraphics`）が自然終了して `watch-summary.json` の `watchExit=0`・`forcedStop=false`・`stepStatus=passed` になる事である。
+- **Unity の起動の上限:** 1 回（上の限定 run）。効果の測定のための run は足さない。短縮は、その 1 本と以後の実 run の `watch-summary.json`（`endedAt` と step の `process.endedAt` の差）で読める。
+- **未決事項:** なし（上の適用除外は凍結の承認に含める）。
+
+### 2.6 次のスライス: K2（入口の測定の後に確定する）
+
+- **このスライスが答える問い:** 配信・cache の HTTP 系 67 件の時間（797 秒）は、leaf・assert・製品 code を変えずに減らせるか。減らせない分は、Unity（Mono）の上でだけ掛かる時間か。
+- **K5 の次に置く理由:** 測れた中で、1 か所に固まった最大の塊である（全回帰の test 時間の 26%。K3 と K5 は全体の 4% 以下で、K4 は原因が未確認、K6 は hang する patch を持つスライスに限る）。全スライスの全回帰に効く。入口の測定（.NET で同じ test を流す）が、根（K1）の回収の見立て（program §8 が V1 の前に求めている比較）の実測にもなる。どちらの答えでも無駄にならない。
+- **実際に減る物:** 全回帰 1 回あたり最大 797 秒（約 13 分。約 53 分のうち）と、配信・cache の限定 run の同じ test の分。減る幅は入口の測定で決まる（下）。
+- **見送る結果:** (1) 入口の測定で、原因が test の support でも test の構成でもない（製品の HTTP の経路、OS、不明）。(2) 直すのに、対象の test の method の本体・期待値・timeout の値か、製品 code を変える必要が在る。(3) 変更後の限定 run で、対象の class の合計の短縮が 300 秒（全回帰の test 時間の約 10%）に届かない。見送る時は変更を入れず、測った値を program §8 へ移す。
+- **進める最低条件（入口の測定の結果で確定する。下は初稿）:**
+  - 不変条件
+    - **I1 test を減らさない。** 対象の class の leaf の完全名の集合が、前後の限定 run の XML で一致する（追加・削除・改名 0。`Ignore`・`Explicit` にした物 0）。主張を崩しうる経路: `[TestCase]` の行の統合、遅い行の削除、条件付きの skip。
+    - **I2 test の言明を弱めない。** 差分は test の support の file に限り、対象の test の method の本体（assert、期待値、timeout と待ちの値）の差分が 0、`unity/Assets/OneStarMaker/Scripts/` の差分が 0。主張を崩しうる経路: support の側で fault の注入を軽くして失敗の経路を通らなくする、接続の閉じ方の記録（`ClientClosed`）を取らなくする、server を共有して test の間の独立を失う。探索した境界は `ContentOriginTestSupport.cs` の `LoopbackHttpServer` までで、`HttpFault` の使われ方と製品の HTTP の経路は未確認。
+    - **I3 検出力を保つ。** 対象の class に名指しの test を持つ既存の誤実装の patch（S4-3c-2〜5 の表から、support の変更が通る経路の物を最大 3 本。A1 の残りで選び A3 で凍結）が、変更後の head でも名指しの test を赤にする。
+  - 成立条件
+    - **C1** 変更後の限定 run で、対象の class の leaf の duration の合計が、§2.2 の全回帰の XML の同じ leaf の合計（797 秒）より 300 秒以上短い。変更前の run は足さない。
+    - **C2** 対象の class の全 leaf が `Passed`。
+- **受け入れ条件:** I1〜I3 と C1・C2 の観測を、§5 の限定 run と patch の run の XML で読む。条件の表（leaf の集合の照合、差分の file の一覧、patch と名指しの test）は入口の測定の後に書く。
+- **ここでは答えない問い:** 配信・cache を Unity の外で判定する事（program の V1〜V4）。製品の HTTP の経路が Mono の上で遅い場合の製品の直し（見つかったら、配信・cache の所有 program の入力にする）。K3〜K6（下の順）。
+- **スライス分割の判断:** 分ける。K2 の実装と、根（K1）の着手の判断は別の問いである。K3〜K6 は変更理由が独立なので、それぞれ別のスライスにする。入口の測定は K2 の A1 の一部として行い、別のスライスにしない（Unity を起動せず、結果で K2 の設計が決まるため）。
+- **判定定義:** GO は I1〜I3 と C1・C2 が全部成り立ち、全回帰ゲートを通過した時。NO-GO はそれ以外で、変更を入れない。
+- **停止規則:** 入口の測定で「見送る結果」の (1) か (2) に当たれば、A3 へ進まず閉じる。Unity の起動は §5 の上限まで。
+- **A3 後の例外承認・決定記録:** なし（未凍結）
+- **本文へ転記した実装制約:** 新規または編集する Unity 側の `.cs` は先頭に `#nullable enable`。test で `Task.Delay` / `Thread.Sleep` を使わない。asmdef の参照を足さない。`record` を使わない。
+- **未決事項:** 根（K1。program の V0〜V4）にいつ着手するか。program の既定（D-2・D-3）は「R1 を先に、V1 は owner が別に指示するまで始めない」である。担当の推奨は、既定を変えず、K2 の入口の測定の値（配信・cache の 886 件が .NET で何秒か）を見てから owner が決める事である。この判断は K2 の作業を止めない。
+
+### 2.7 K2 の後の順（担当の決定。変える時は program の R1 に理由を書く）
+
+1. K4（開始待ち）。次に流す実際の run に時刻の観測を相乗りさせて原因を切る。専用の起動は足さない。
+2. K3（`Library` の使い回し）。次に新しい検証用 checkout が要るスライスで、比較を相乗りさせる。
+3. K6（timeout 待ち）。hang する patch を持つスライスが出た時に、その A1 で扱う。
+
+program の R1 の本文（timeout と見張りを先に見る）は、この実測（R1 の 2 つは全体の数 % で、塊は全回帰の test 本体と、特定の filter の開始待ちに在る）で順が変わる。program の §2.1・§6.3 の R1・§8 への反映は、この文書の A3 の commit と同じ変更で行う。
+
+## 3. 責務マップ（K2 の行は入口の測定で確定する）
+
+| 配置 | 責務・所有 | 変更 | 現在行数 |
+|---|---|---|---:|
+| `tools/Harness/watch-unity-run.ps1`（K5） | run の見張り（起動、XML の完成の確認、停止規則、summary）。Harness が所有 | 待ち方の 3 行だけ | 294 |
+| `tools/Harness/tests/WatchUnityRun.Tests.ps1`（K5） | 見張りの offline test | 1 件足す | A1 の残りで数える |
+| `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentOriginTestSupport.cs`（K2） | HTTP 系 test の共有の support（`LoopbackHttpServer`、`HttpFault`）。test assembly の中だけ | 原因が support に在る時だけ直す。対象の候補 | A1 の残りで数える |
+| 同じ directory の HTTP 系 test（`HttpContentOriginTests.cs` ほか） | test の言明 | 変えない（I2） | — |
+| `unity/Assets/OneStarMaker/Scripts/` | 製品 | 変えない（I2） | — |
+| `tools/run-tests.ps1`・他の Harness の module・工程の文書 | runner・順番待ち・停止の手順・規則 | 変えない | — |
+
+## 4. 実装計画
+
+### K5 の実装（A3 の後）
+
+- 順序: offline test を足して赤を見る → `watch-unity-run.ps1` の 3 行を替える → `WatchUnityRun.Tests.ps1` の全通過 → 見張り経由の限定 run 1 本 → push。
+- Phase A へ差し戻す条件: 既存の offline test を変えないと通らない。3 行の外（停止の手順、summary）を変える必要が出た。
+
+### K2 の入口の測定（A1 の残り。Unity の起動 0 回。A3 の前に行う）
+
+1. **.NET での時間。** `claude/unity-tests-outside-unity`（`953e6dfe`）の道具で配信・cache の test を .NET で流し、leaf ごとの時間を §2.2 の Unity の XML と完全名で突き合わせる。道具が今の source で build できなければ、その branch の head の source のまま流す（時間の桁を見るのが目的で、合否の証拠にしない）。記録: 突き合わせた leaf の数、Unity と .NET の合計と上位 20 件、片方にしか無い leaf。
+2. **実時間の出どころ。** 遅い 3 件（`NetworkFailure_IsAnOriginSideFailure…` の 1 行、`EachQuery_ClosesItsConnectionFromTheClientSide`、`Progress_CountsDeliveredContentBytesPerOrigin_FromZero(Http)`）について、1 件が行う接続と request の数、実時間で待つ所（接続の確立と切断、timeout、再試行）を code で数える。
+3. **原因の分類と答え。**
+
+| 測定の結果 | 分類 | 次 |
+|---|---|---|
+| .NET でも同じ桁で遅く、待ちが support か test の構成に在る | (a) test の側 | K2 を確定して A2 へ |
+| .NET では速く、Unity でだけ遅い。support の設定（接続の使い方など）で Unity でも速くできる | (a) test の側 | 同上 |
+| .NET では速く、Unity でだけ遅い。原因が製品の HTTP の経路に在る | (b) 製品 | K2 は見送り。値を program §8 と配信・cache の所有 program へ渡す |
+| どちらでも遅く、原因が OS の TCP の振る舞いか、特定できない | (c)(d) | K2 は見送り。次は §2.7 の 1 |
+
+どの行でも、「配信・cache の 886 件が .NET で合計何秒か」を program §8 の比較の材料として記録する。
+
+### K2 の実装（入口の測定と A3 の後）
+
+- 変更対象は §3 の 1 行目だけ。順序: support の直し → 対象の class の限定 run（T1）→ push。
+- Phase B から Phase A へ差し戻す条件: 対象の test の method の本体か製品 code を変えないと I1〜I3 を保てない。短縮が 300 秒に届かない。
+- 対象外を維持する方法: 差分の file の一覧を I2 の照合に使う（`git diff --name-only <base> <head> -- unity/ tools/`）。
+
+## 5. テストとレビュー計画
+
+**K5。** 機械検査と `WatchUnityRun.Tests.ps1`（T0）、見張り経由の限定 run 1 本（§2.5）。誤った実装の patch は使わない（足す offline test が、今の実装で赤になる事で代える）。全回帰ゲートは §2.5 の適用除外。
+
+**K2。**
+
+- **限定 run（A3 の後。1 本）。** 変更後（GO 候補の head）を、`-WithGraphics`、見張り経由で、対象の class だけの filter で流す。他の Unity が動いていない時に流す（`watch-summary.json` の `unityAtStart` が空）。判定 C の限定 run を兼ねる。変更前の値は §2.2 の全回帰の XML（2026-12-22）の同じ leaf を使い、変更前の run は足さない。
+  - 計時する物: `step.durationMs`、`run-slot.json` の `waitedSeconds`（別欄。引かない）、読込（`ProjectInfo` の時刻）、開始待ち、XML の root の duration、対象の class の leaf の duration の合計と leaf ごとの値、終了（`process.endedAt` − `xmlEndedAt`）、見張りの集計までの差。
+  - 採用: C1（leaf の合計の短縮が 300 秒以上）と I1・C2。leaf の duration は XML の値をそのまま使い、順番待ち・読込・終了は判定に入れない（support の変更が届かない区間のため）。
+  - 不成立の読み: run が自然終了でない、step が無い、`unityAtStart` に他の Unity が在る時は、その run を比較に使わず 1 回だけ流し直す。2 回目も成り立たなければ、判定は未了として owner に返す。
+- **差し戻し中の起点 `-Filter`:** 対象の class の完全名（`OneStarMaker.Tests.BuildContent.Distribution.` の HTTP 系。A1 の残りで列挙）。
+- **判定必須テスト:** 上の変更後の限定 run。全 EditMode 回帰は含めない。
+- **誤った実装の patch:** I3 の最大 3 本。patch ごとの言明・名指しの test は既存の表（S4-3c-2〜5 の HANDOFF と evidence）から引き、A3 で凍結する。当たらない patch は言明を変えずに当て直す。
+- **全回帰ゲート:** 適用する（共有の support を変えるため）。最終の head で `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回。この run の XML で、対象の class の合計を §2.2 と並べて記録する（判定には使わない）。
+- **Unity の起動の上限:** 限定 run 1、patch 3、全回帰 1、差し戻しの T1 は 4 巡まで。合計 9 回以内。
+- **単体テスト・統合テスト:** 新しい test は足さない（既存の leaf が対象）。
+- **操作・実行時・目視条件の検証経路:** 対象なし（全部が EditMode の test と XML で閉じる）。
+- **高コスト証拠・判定 C の照合 script:** なし。leaf の集合と duration の照合は判定 C の担当が XML から行う。
+- **機械検査:** `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`。
+- A0/A1 主担当: Claude（Anthropic）。A2 の独立レビュー・A3 の統合は未実施。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+未実施。この版は owner の指示で、A2 の前に Draft PR で外部の計画レビューへ出した。K5 は 3 行の変更なので、A2 は外部の計画レビューの所見を見て要否を決める。K2 の A2 は、入口の測定で §2.6〜§5 を確定した後に行う。
