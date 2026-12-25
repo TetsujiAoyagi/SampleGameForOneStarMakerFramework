@@ -87,7 +87,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             StartWithFault(h, behavior);
             H.ExpectRequestFailureLine();
             var result = await Readiness(h).EnsureAllAsync(default);
-            await H.FlushMainAsync();
+            await DrainFailureLogAsync(h);
 
             AssertFailure(result, expected);
             Assert.That(result.Failure, Is.TypeOf<ContentUnitSupplyException>());
@@ -104,7 +104,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var readiness = Readiness(h);
             H.ExpectRequestFailureLine();
             AssertFailure(await readiness.EnsureAllAsync(default), Kind.Unreachable);
-            await H.FlushMainAsync();
+            await DrainFailureLogAsync(h);
 
             origin.Answers.Clear();
             AssertReady(await readiness.EnsureAllAsync(default));
@@ -132,7 +132,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(result.Failure!.Message, Does.Contain("BudgetUnsatisfied"));
                 Assert.That(h.Session.VerifiedUnits!.UnitNames, Is.EqualTo(kept));
             }
-            await H.FlushMainAsync();
+            await DrainFailureLogAsync(h);
         }, new[] { "group" });
 
         [Test, Timeout(TimeoutMs)]
@@ -278,6 +278,13 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             origin.Answers[F.Identity("group")] = behavior;
             h.Start(Bootstrap, origins: new IContentOrigin[] { origin });
             return origin;
+        }
+
+        private static async Task DrainFailureLogAsync(H h)
+        {
+            // 失敗した要求は、worker が報告を main thread に渡す前に待ち手を完了する。
+            await h.Supply.WhenWorkerDoneAsync();
+            await H.FlushMainAsync();
         }
 
         private static ContentReadiness Readiness(H h) => new(() => h.Session);

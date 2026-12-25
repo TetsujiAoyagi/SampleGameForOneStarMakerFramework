@@ -12,6 +12,43 @@
     StallRecoverHuman は prefetch-failed.json を待って click とスタートを送り、blocked.json
     の後に Title の画面を保存する。その後、空の click2 を置いた直後にもう一度スタートを押し、
     observed.json の後に空の close を置く。CloseDuringPrefetch は操作不要。
+
+    操作担当は click、click2、close を置く直前と、各スタート操作の直前に、同じ case の
+    player.log の生の先頭部分を保存する。末尾までの byte 数をその場で読み、その長さを
+    上限としてファイルを共有読取りで複写する。close では case が実際の閉窓要求の直前も保存する。
+    次の例を操作用 PowerShell に定義し、CaseDirectory に started.json のある場所を渡す。
+    Phase には click-before-marker、click-before-input、click2-before-marker、
+    click2-before-input、close-before-marker などを使う。実操作の直後にも境界の記録を取れる
+    場合は、別名で残す。marker は空のまま置き、待合せを追加せず続けて操作する。
+
+    function Save-S45bPlayerLog([string]$CaseDirectory, [string]$Phase) {
+        $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $source = [IO.File]::Open((Join-Path $CaseDirectory 'player.log'), 'Open', 'Read', $share)
+        $reader = [IO.BinaryReader]::new($source)
+        try {
+            $from = [DateTime]::UtcNow.ToString('o')
+            $count = [int]$source.Length
+            $through = [DateTime]::UtcNow.ToString('o')
+            $bytes = $reader.ReadBytes($count)
+            $end = [DateTime]::UtcNow.ToString('o')
+            if ($bytes.Length -ne $count) { throw 'Player log was shortened during capture.' }
+        } finally {
+            $reader.Dispose()
+        }
+        $prefix = "log-operator-$Phase.log"
+        [IO.File]::WriteAllBytes((Join-Path $CaseDirectory $prefix), $bytes)
+        $data = @{
+            prefix=$prefix; byteCount=$count; lengthReadStartedUtc=$from
+            lengthReadEndedUtc=$through; readEndedUtc=$end
+        } | ConvertTo-Json
+        [IO.File]::WriteAllText((Join-Path $CaseDirectory "log-operator-$Phase.json"), $data)
+    }
+
+    case directory の <marker>-operation.json に、marker を置く処理の前後 UTC と、その
+    直後のスタート入力を送る処理の前後 UTC を保存する。close の実操作には case の
+    log-close-request.json と record.jsonl（closeRequestedUtc と closeMessageSent）を使う。
+    長さの読取りと操作の間に新しい行が入りうる。生の prefix のうち改行済みの行を最終ログと
+    照合し、読取り区間と操作区間が重なる箇所は観測順だけで操作の前後に割り当てない。
     生の記録と起動・観測過程を保存する。実機条件の合否は判定 C が記録から照合する。
 #>
 [CmdletBinding()]

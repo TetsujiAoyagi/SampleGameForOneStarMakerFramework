@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（発見 C と独立レビューから差し戻し。AC3 と AC10〜AC12 の指摘 2 件が未解決）
+- status: `B`（第 2 巡の差し戻し修正を実装。動作確認と修正差分の再レビュー待ち）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: `13022dff5029074ad5ab89352107b4a8b22edba7`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -16,10 +16,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節（全単位を同時に収める cache 予算の前提と、不足時の `Other`）。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
-- Phase B result snapshot の取得案内・状態: 初回の記録と第 1 巡の修正記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
+- Phase B result snapshot の取得案内・状態: 初回と差し戻し修正 2 巡分の記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用の固定入力を同一 PC 内に保存済み。独立レビュー担当へ起動指示で取得案内を渡す。証拠の監査用は未生成
-- 引継ぎ票: 次は Phase B の修正担当（別 session）。§0・§4〜§8 と同一 PC 内の所見を読み、AC3 のテスト内のログ同期と AC10〜AC12 の Player 観測記録を凍結範囲内で修正する。必要な権限は専用 checkout の編集、Git、対象 Editor の操作。合否条件と製品入口を変更せず、変更が必要なら §4 に従い A へ戻す。修正後は動作確認と同一条件での修正差分レビューを経て、判定 C へ引き継ぐ。C′ へ他担当の所見は渡さない
+- 引継ぎ票: 次は動作確認担当（別 session）。§0・§5・§6 を読み、同一 PC 内の修正記録を照合する。専用の登録済み検証 checkout を対象 head に合わせ、新しい RunId で公式 `-DryRun` を 1 回実行する。権限は対象 checkout の Git 操作と Harness の記録出力。Build と Player を使う押下の疎通・実機証拠の採取は判定 C の実行担当へ渡す。動作確認の後、発見 C と独立レビューの担当へ修正差分を固定して渡す。C′ へ他担当の所見を渡さない
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -402,6 +402,14 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 新しい RunId の公式 `-DryRun` を 1 回実行し、全 9 ケースの計画を順に記録した。各 `case-end` は `base=ok`。単位起動 3 ケースの正式な NUnit filter と Harness 内部名の対応を確認した。生の記録は同一 PC 内に固定し、取得案内を担当に渡す。
 - 期待との差: DryRun で観測した範囲ではなし。
 - 未実施: 対象版の key 無し Player での押下疎通と、Build・単位 publish・AC10〜AC14 の操作と実機記録は判定 C の Windows 実行担当へ引き継ぐ。
+
+### Phase B の差し戻し修正（第 2 巡）
+
+- Codex（OpenAI）が 2 件を B 適応として修正した。AC3 の失敗分類 3 例、取得元を直した後の再試行、容量不足の再試行は、供給 worker の終了を待ってから main thread のログを処理する。既存の期待ログの回数、結果と後続単位の assert は維持した。
+- AC10〜AC12 は、初回 Scene、先読み完了・失敗、要求失敗、Start blocked、Player ready、操作 marker 観測と閉窓要求を記録する。各 `log-*.json` の UTC と生の `player.log` prefix の長さ・行位置から最終ログへ照合できる。blocked と ready の行は game の生ログ内の位置も記録する。操作担当は driver 冒頭の手順で空 marker とスタート入力の直前の prefix、marker 作成と入力の前後 UTC を残す。閉窓要求の直前の prefix から、全ての供給開始を対応する終端と照合できる。読取りと操作の間に出た行の順序が確定しない場合は、その区間に置いたまま扱う。
+- AC12 の先読み失敗と要求失敗は、既存の供給終端、同じ番号の失敗報告、server の path・remote・status・bytesSent を照合する。観測側の追加で §5 の証拠を取る経路が成立し、§4 の A 再開条件に当たる変更は要らなかった。
+- `contract-audit` と `docs-audit`、AC9・AC15、driver の PowerShell 構文と prefix 採取例のオフライン確認を実施。専用の Unity 6000.6.9f1 で再コンパイルし、エラー 0 件。修正したメソッドを両テスト assembly で確認した。
+- 公式 `-DryRun` の再確認、Unity バッチテスト、Build・publish、Player と desktop の操作、実機条件の合否は後続へ渡す。第 2 巡の機械検査とコンパイルの記録は起動指示の同一 PC 内 manifest から取得する。
 
 ## 7. Phase C
 

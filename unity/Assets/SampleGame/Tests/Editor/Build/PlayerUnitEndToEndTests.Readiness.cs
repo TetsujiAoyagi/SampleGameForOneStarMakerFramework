@@ -1,11 +1,14 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using OneStarMaker.Foundation.Config;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEngine;
 using KindCases = OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests;
@@ -40,6 +43,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             if (!run.WaitForLine(KindCases.FirstSceneLine, TimeSpan.FromSeconds(observation.firstSceneSeconds), "first-scene")) return;
             var firstSceneAt = ParseUtc(run.FirstSceneLineUtc);
+            SavePlayerLog(run, "first-scene", ReadPlayerLog(run), run.FirstSceneLineUtc);
             var requestsPath = Required("REQUESTS");
 
             if (input.caseName == nameof(LaunchPlayableUnitsCloseDuringPrefetch))
@@ -61,13 +65,14 @@ namespace SampleGame.Tests.Editor.Build
                 observation.clickUtc = PlayerProcessRun.Utc(click);
             }
 
-            if (!run.WaitUntil(() => GameProbe(gameLog, Ready, click) != null,
-                    Remaining(click, observation.observationSeconds), "player-ready")) return;
-            observation.observedUtc = Now();
+            if (!WaitForGameLine(run, gameLog, Ready, click, observation.observationSeconds, "player-ready",
+                    out var ready, out var readyObservedUtc)) return;
+            observation.observedUtc = readyObservedUtc;
+            SavePlayerLog(run, "player-ready", ReadPlayerLog(run), readyObservedUtc, ready);
             WriteReadinessRecord(run, "observed", observation);
             if (!WaitClick(run, "close", observation.closeSignalSeconds, out var close)) return;
             observation.closeSignalUtc = PlayerProcessRun.Utc(close);
-            run.RequestClose();
+            RequestReadinessClose(run);
             run.WaitForExit(TimeSpan.FromSeconds(observation.closeSeconds), "close");
         }
 
@@ -75,17 +80,25 @@ namespace SampleGame.Tests.Editor.Build
             string requestsPath, DateTime firstSceneAt)
         {
             var remaining = index.Units.Where(unit => !input.bootstrap.Contains(unit.Name)).ToArray();
+            var completedUtc = "";
             bool Observed()
             {
+                if (completedUtc.Length == 0)
+                {
+                    var log = CompletePlayerLog(run.LogText);
+                    if (remaining.Any(unit => FindSupplyEnd(log, "Prefetch", "Succeeded", unit.Name) == null)) return false;
+                    completedUtc = Now();
+                    SavePlayerLog(run, "prefetch-complete", ReadPlayerLog(run), completedUtc);
+                }
+
                 var lines = ReadRequests(requestsPath);
-                return remaining.All(unit => FindSupplyEnd(run, "Prefetch", "Succeeded", unit.Name) != null
-                    && lines.Any(line => line.path.StartsWith(unit.Identity + "/content/", StringComparison.Ordinal)
-                        && line.status == 200 && line.@event == "completed" && line.rule == -1));
+                return remaining.All(unit => lines.Any(line => line.path.StartsWith(unit.Identity + "/content/", StringComparison.Ordinal)
+                    && line.status == 200 && line.@event == "completed" && line.rule == -1));
             }
 
             if (!run.WaitUntil(Observed, Remaining(firstSceneAt, PrefetchSeconds), "prefetch")) return false;
             WriteReadinessRecord(run, "prefetch-observation", new PrefetchObservation
-            { firstSceneUtc = run.FirstSceneLineUtc, observedUtc = Now(), seconds = PrefetchSeconds });
+            { firstSceneUtc = run.FirstSceneLineUtc, observedUtc = completedUtc, seconds = PrefetchSeconds });
             Snapshot(input.cache, run.CaseDirectory, "prefetched");
             return true;
         }
@@ -100,28 +113,31 @@ namespace SampleGame.Tests.Editor.Build
                     && FindStall(requestsPath, input.path, 0, 0, startedAt, true) != null,
                     Remaining(firstSceneAt, PrefetchFailureSeconds), "prefetch-failed")) return false;
 
+            var prefetchObservedUtc = Now();
+            SavePlayerLog(run, "prefetch-failure", ReadPlayerLog(run), prefetchObservedUtc);
             var prefetch = FindStall(requestsPath, input.path, 0, 0, startedAt, true)!;
             var bodyProgram = JsonUtility.ToJson(new ServerProgram
             { rules = new[] { new ServerRule { path = input.path, stallAfterBytes = 1 } } });
             WriteReadinessRecord(run, "prefetch-failed", new StallObservation
             {
-                observedUtc = Now(), server = prefetch.raw, seconds = PrefetchFailureSeconds,
+                observedUtc = prefetchObservedUtc, server = prefetch.raw, seconds = PrefetchFailureSeconds,
                 programChangedUtc = ReplaceProgram(run, "body", bodyProgram),
             });
 
             if (!WaitClick(run, "click", observation.clickSeconds, out var click)) return false;
             observation.clickUtc = PlayerProcessRun.Utc(click);
-            PlayerGameLogLine? blocked = null;
-            if (!run.WaitUntil(() => (blocked = GameProbe(gameLog, Blocked, click)) != null,
-                    Remaining(click, BlockedSeconds), "title-blocked")) return false;
-            var blockedAt = Now();
+            if (!WaitForGameLine(run, gameLog, Blocked, click, BlockedSeconds, "title-blocked",
+                    out var blocked, out var blockedAt)) return false;
+            SavePlayerLog(run, "title-blocked", ReadPlayerLog(run), blockedAt, blocked);
             if (!run.WaitUntil(() => ObservedFailure(run, "Request", "request", input.unit)
                     && FindStall(requestsPath, input.path, 200, 1, click, true) != null,
                     Remaining(click, FailureEvidenceSeconds), "request-failed")) return false;
+            var requestObservedUtc = Now();
+            SavePlayerLog(run, "request-failure", ReadPlayerLog(run), requestObservedUtc);
             var request = FindStall(requestsPath, input.path, 200, 1, click, true)!;
             WriteReadinessRecord(run, "blocked", new StallObservation
             {
-                observedUtc = blockedAt, clickUtc = observation.clickUtc, blocked = blocked, server = request.raw,
+                observedUtc = blockedAt, clickUtc = observation.clickUtc, blocked = blocked!.entry, server = request.raw,
                 seconds = BlockedSeconds, evidenceSeconds = FailureEvidenceSeconds,
                 programChangedUtc = ReplaceProgram(run, "clear", "{\"rules\":[]}"),
             });
@@ -140,35 +156,149 @@ namespace SampleGame.Tests.Editor.Build
                     Remaining(firstSceneAt, StallSeconds), "prefetch-stalled")) return;
 
             var observed = Now();
-            run.RequestClose();
+            RequestReadinessClose(run);
             WriteReadinessRecord(run, "close-during-prefetch", new StallObservation
             { observedUtc = observed, closeRequestedUtc = run.CloseRequestedUtc, server = stall?.raw ?? "", seconds = StallSeconds });
             run.WaitForExit(TimeSpan.FromSeconds(observation.closeSeconds), "close");
         }
 
-        private static Match? FindSupplyEnd(PlayerProcessRun run, string kind, string state, string unit)
+        private static Match? FindSupplyEnd(string log, string kind, string state, string unit)
         {
-            var firstScene = run.LogText.IndexOf(KindCases.FirstSceneLine, StringComparison.Ordinal);
+            var firstScene = log.IndexOf(KindCases.FirstSceneLine, StringComparison.Ordinal);
             if (firstScene < 0) return null;
-            return SupplyEnd.Matches(run.LogText, firstScene).Cast<Match>().FirstOrDefault(match => match.Groups["kind"].Value == kind
+            return SupplyEnd.Matches(log, firstScene).Cast<Match>().FirstOrDefault(match => match.Groups["kind"].Value == kind
                 && match.Groups["state"].Value == state && match.Groups["units"].Value.Split(',').Contains(unit));
         }
 
         private static bool ObservedFailure(PlayerProcessRun run, string kind, string reportKind, string unit)
-            => FindSupplyEnd(run, kind, "Failed", unit) is Match end
-                && run.LogText.Contains("[ContentUnits] Unit " + reportKind + " failed (batch " + end.Groups["batch"].Value + ": ");
+        {
+            var log = CompletePlayerLog(run.LogText);
+            return FindSupplyEnd(log, kind, "Failed", unit) is Match end
+                && log.Contains("[ContentUnits] Unit " + reportKind + " failed (batch " + end.Groups["batch"].Value + ": ");
+        }
 
-        private static PlayerGameLogLine? GameProbe(string directory, string text, DateTime after)
-            => PlayerProcessRun.ReadGameLog(directory, "", new[] { text }).FirstOrDefault(line => line.message.Contains(text)
-                && DateTime.TryParse(line.timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var at)
-                && at >= after);
+        private static bool WaitForGameLine(PlayerProcessRun run, string directory, string text, DateTime after,
+            int seconds, string phase, out GameLogObservation? observation, out string observedUtc)
+        {
+            PlayerGameLogLine? entry = null;
+            var seen = run.WaitUntil(() =>
+            {
+                entry = PlayerProcessRun.ReadGameLog(directory, "", new[] { text }).FirstOrDefault(line => line.message.Contains(text)
+                    && DateTime.TryParse(line.timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var at)
+                    && at >= after);
+                return entry != null;
+            }, Remaining(after, seconds), phase);
+            observedUtc = seen ? Now() : "";
+            observation = seen ? LocateGameLine(directory, entry!) : null;
+            return seen;
+        }
+
+        private static GameLogObservation LocateGameLine(string directory, PlayerGameLogLine entry)
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, entry.file, SearchOption.AllDirectories))
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+                var line = 0;
+                for (string? raw; (raw = reader.ReadLine()) != null;)
+                {
+                    line++;
+                    if (!raw.StartsWith("{", StringComparison.Ordinal)) continue;
+                    fields.Clear();
+                    try { JsonConfigFlattener.Flatten(raw, fields); }
+                    catch (Exception) { continue; } // 追記中の行は元の probe と同様に一致対象にしない。
+                    if (fields.TryGetValue("Timestamp", out var time) && time == entry.timestamp
+                        && fields.TryGetValue("Message", out var message) && message == entry.message
+                        && fields.TryGetValue("Category", out var category) && category == entry.category)
+                    {
+                        return new GameLogObservation { entry = entry, file = Path.GetRelativePath(directory, file), line = line };
+                    }
+                }
+            }
+            throw new IOException("Could not locate the observed game log entry: " + entry.message);
+        }
 
         private static bool WaitClick(PlayerProcessRun run, string name, int seconds, out DateTime utc)
         {
             var path = Path.Combine(run.CaseDirectory, name);
-            var seen = run.WaitUntil(() => File.Exists(path), TimeSpan.FromSeconds(seconds), name);
+            var observedUtc = "";
+            var seen = run.WaitUntil(() =>
+            {
+                if (!File.Exists(path)) return false;
+                observedUtc = Now();
+                return true;
+            }, TimeSpan.FromSeconds(seconds), name);
             utc = seen ? File.GetLastWriteTimeUtc(path) : default;
+            if (seen) SavePlayerLog(run, name + "-seen", ReadPlayerLog(run), observedUtc, signalUtc: PlayerProcessRun.Utc(utc));
             return seen;
+        }
+
+        private static void RequestReadinessClose(PlayerProcessRun run)
+        {
+            var log = ReadPlayerLog(run);
+            run.RequestClose();
+            SavePlayerLog(run, "close-request", log, run.CloseRequestedUtc);
+        }
+
+        private static PlayerLogObservation ReadPlayerLog(PlayerProcessRun run)
+        {
+            using var stream = new FileStream(Path.Combine(run.CaseDirectory, "player.log"),
+                FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new BinaryReader(stream);
+            var from = Now();
+            var byteCount = checked((int)stream.Length);
+            var through = Now();
+            var bytes = reader.ReadBytes(byteCount);
+            var readEndedUtc = Now();
+            if (bytes.Length != byteCount) throw new IOException("Player log was shortened during capture.");
+
+            return new PlayerLogObservation
+            {
+                bytes = bytes, byteCount = byteCount, lengthReadStartedUtc = from, lengthReadEndedUtc = through,
+                readEndedUtc = readEndedUtc,
+            };
+        }
+
+        private static string CompletePlayerLog(string text) => text.Substring(0, text.LastIndexOf('\n') + 1);
+
+        private static void SavePlayerLog(PlayerProcessRun run, string phase, PlayerLogObservation log, string observedUtc,
+            GameLogObservation? game = null, string signalUtc = "")
+        {
+            var name = "log-" + phase;
+            log.prefix = name + ".log";
+            log.observedUtc = observedUtc;
+            log.signalUtc = signalUtc;
+            log.game = game;
+            // 追記中の末尾も bytes に残し、行位置は改行済みの範囲だけに付ける。
+            var lines = CompletePlayerLog(Encoding.UTF8.GetString(log.bytes)).Split('\n');
+            log.completeLines = lines.Length - 1;
+            log.playerLogLines = Enumerable.Range(0, log.completeLines).Where(i =>
+                lines[i].Contains(KindCases.FirstSceneLine)
+                || lines[i].Contains("[ContentUnits] supply ")
+                || lines[i].Contains("[ContentUnits] Unit request failed (batch ")
+                || lines[i].Contains("[ContentUnits] Unit prefetch failed (batch ")).Select(i => i + 1).ToArray();
+            File.WriteAllBytes(Path.Combine(run.CaseDirectory, log.prefix), log.bytes);
+            WriteReadinessRecord(run, name, log);
+        }
+
+        [Serializable]
+        private sealed class PlayerLogObservation
+        {
+            public string prefix = "", observedUtc = "", signalUtc = "", lengthReadStartedUtc = "",
+                lengthReadEndedUtc = "", readEndedUtc = "";
+            public int byteCount, completeLines;
+            public int[] playerLogLines = Array.Empty<int>();
+            public GameLogObservation? game;
+            [NonSerialized] public byte[] bytes = Array.Empty<byte>();
+        }
+
+        [Serializable]
+        private sealed class GameLogObservation
+        {
+            public PlayerGameLogLine? entry;
+            public string file = "";
+            public int line;
         }
 
         private static DateTime ParseUtc(string utc)
