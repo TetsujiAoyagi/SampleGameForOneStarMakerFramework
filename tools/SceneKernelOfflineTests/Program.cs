@@ -91,6 +91,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     return KernelCostChecks.MeasureCost();
                 }
+#if RECHECK_STAGE1
+                else if (args[i] == "--recheck-stage1" && i + 3 < args.Length)
+                {
+                    // 段 1 の突き合わせ（D3）: record|diff、defs.csv、種の数。
+                    return KernelRecheckChecks.Stage1(args[i + 1], args[i + 2], int.Parse(args[i + 3]));
+                }
+#endif
                 else if (args[i] == "--rows")
                 {
                     foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
@@ -410,7 +417,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         private static string Stats(ExploreResult r)
             => "states=" + r.States + " transitions=" + r.Transitions + " c1=" + r.C1Compared + " quiescent=" + r.Quiescent + " prunes=" + r.Prunes
-               + " effects=" + r.Effects.ToString("x16") + " seconds=" + r.Seconds.ToString("F1");
+               + " effects=" + r.Effects.ToString("x16")
+#if OSM_KERNEL_DECISION_PROBE
+               + " cycles=" + r.Cycles.ToString("x16")
+#endif
+               + " seconds=" + r.Seconds.ToString("F1");
 
         private static void Report(string id, string? error)
         {

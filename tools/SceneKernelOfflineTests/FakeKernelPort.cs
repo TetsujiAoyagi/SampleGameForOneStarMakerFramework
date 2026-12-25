@@ -253,6 +253,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly List<string> Violations = new List<string>();
         internal Goal Goals;
         internal ulong EffectsHash = 14695981039346656037UL;
+#if OSM_KERNEL_DECISION_PROBE
+        /// <summary>根からここまでの、操作と中核の決定の記録（KernelDecisionProbe）を順に積んだ hash。出力だけに使う。</summary>
+        internal ulong CyclesHash = 14695981039346656037UL;
+#endif
         internal int Sequence;
         /// <summary>中核から受けた呼び出し（段の開始・取消・効果）の数。</summary>
         internal int EffectCount;

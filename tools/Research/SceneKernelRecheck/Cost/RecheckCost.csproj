@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    段 1 の D2（費用の 14 場面の突き合わせ）と (b)（所要）。tools/Research/SceneKernelUnityCost の場面と測り方を、
+    指定した中核の写しと組む。-p:KernelDir=<写しの directory の絶対 path> -p:Probe=0|1
+    Probe=1 は記録と見た回数の口を入れる（D2 と見た回数）。所要は Probe=0 で組む。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>RecheckCost</AssemblyName>
+    <TieredCompilation>false</TieredCompilation>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants Condition="'$(Probe)' == '1'">$(DefineConstants);OSM_KERNEL_SCAN_PROBE;OSM_KERNEL_DECISION_PROBE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RecheckCostProgram.cs" />
+    <Compile Include="../../SceneKernelUnityCost/Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="$(KernelDir)/*.cs" Link="Kernel/%(Filename)%(Extension)" />
+    <Compile Include="../../../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs" Link="Kernel/SceneState.cs" />
+  </ItemGroup>
+</Project>

@@ -90,6 +90,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// 同じかを比べるためだけに出す。
         /// </summary>
         internal ulong Effects;
+        internal ulong Cycles;
         internal long Quiescent;
         internal double Seconds;
         internal Goal Reached;
@@ -123,6 +124,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "FakeKernelPort.Rows",
             "FakeKernelPort.Goals",
             "FakeKernelPort.EffectsHash",
+            "FakeKernelPort.CyclesHash",
             "FakeKernelPort.Sequence",
             "FakeKernelPort.EffectCount",
             "FakeKernelPort.ReactionAbandonWritten",
@@ -485,6 +487,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             port.ReactionFired = false;
             KernelStage stage = ev.Stage;
             PortInstance? x = ev.Kind == EvKind.Add || ev.Kind == EvKind.Dispose ? null : port.FindCanon(ev.Instance);
+#if OSM_KERNEL_DECISION_PROBE
+            ulong outerCycles = KernelDecisionProbe.Hash;
+            KernelDecisionProbe.Hash = port.CyclesHash;
+            KernelDecisionProbe.Write(100 + (int)ev.Kind, ev.Name, ev.Instance, (int)ev.Stage, (int)ev.Result);
+#endif
             try
             {
                 switch (ev.Kind)
@@ -537,6 +544,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 port.Violate("中核が例外を投げた: " + ex.GetType().Name + ": " + ex.Message);
             }
+#if OSM_KERNEL_DECISION_PROBE
+            finally
+            {
+                port.CyclesHash = KernelDecisionProbe.Hash;
+                KernelDecisionProbe.Hash = outerCycles;
+            }
+#endif
 
             port.Decisions.Clear();
             reacted = port.ReactionFired;
@@ -746,6 +760,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal ulong KeyA;
             internal ulong KeyB;
             internal ulong EffectsHash;
+            internal ulong CyclesHash;
             internal string? Violation;
             internal bool Pruned;
             internal bool Reacted;
@@ -820,6 +835,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
                         result.Transitions++;
                         result.Effects += s.EffectsHash;
+                        result.Cycles += s.CyclesHash;
                         if (s.C1Compared) result.C1Compared++;
                         result.Reached |= s.Goals;
                         if (s.Violation != null)
@@ -996,6 +1012,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             s.EffectsHash = p.EffectsHash;
+#if OSM_KERNEL_DECISION_PROBE
+            s.CyclesHash = p.CyclesHash;
+#endif
             if (p.Violations.Count > before)
             {
                 s.Violation = p.Violations[before];

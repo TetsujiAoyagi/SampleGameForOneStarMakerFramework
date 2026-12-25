@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    段 1 の突き合わせ（D1・D3）。tools/SceneKernelOfflineTests の検査の source を、指定した中核の写しと組む。
+    -p:KernelDir=<写しの directory の絶対 path> -p:Fixed=0|1（今の版の写しは 0）
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>OneStarMaker.SceneKernelOfflineTests</RootNamespace>
+    <AssemblyName>SceneKernelOfflineTests</AssemblyName>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);OSM_KERNEL_SCAN_PROBE;OSM_KERNEL_DECISION_PROBE;RECHECK_STAGE1</DefineConstants>
+    <DefineConstants Condition="'$(Fixed)' == '1'">$(DefineConstants);RECHECK_FIXED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(KernelDir)/*.cs" Link="Linked/Kernel/%(Filename)%(Extension)" />
+    <Compile Include="../../SceneKernelOfflineTests/*.cs" Link="Tests/%(Filename)%(Extension)" />
+    <Compile Include="KernelRecheckChecks.cs" />
+    <Compile Include="../../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs" Link="Linked/SceneState.cs" />
+    <Compile Include="../../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs" Link="Linked/SceneLifecycleManager.cs" />
+    <Compile Include="../../../unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/*.cs" Link="Linked/KernelComparison/%(Filename)%(Extension)" />
+    <Compile Include="../../../unity/Assets/OneStarMaker/Tests/Scene/KernelWiring/KernelWiringGeneratedCases.cs" Link="Linked/KernelWiringGeneratedCases.cs" />
+  </ItemGroup>
+</Project>

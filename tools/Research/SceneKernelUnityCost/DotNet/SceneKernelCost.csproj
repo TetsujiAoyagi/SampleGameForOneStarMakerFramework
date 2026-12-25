@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- driver（Run.ps1）が Git の外へ写して組む。ScanProbe=1 は、見た回数を数える正しさの run だけに使う。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>SceneKernelCost</AssemblyName>
+    <TieredCompilation>false</TieredCompilation>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants Condition="'$(ScanProbe)' == '1'">$(DefineConstants);OSM_KERNEL_SCAN_PROBE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../project/Assets/Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../project/Assets/Kernel/*.cs" Link="Kernel/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
