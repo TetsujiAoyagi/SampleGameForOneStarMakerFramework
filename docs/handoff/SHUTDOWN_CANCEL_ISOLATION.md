@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 1、凍結済み）
+- status: B（revision 1、実装完了）
 - branch: claude/shutdown-cancel-isolation
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 ff2503d4ad48bb725b55d5a71fa56ca68702f163）を凍結。§5 の限定経路・対象集合を含む。
 - risk: high
 - owner: root
 - created: 2026-12-25
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §04 の終了処理とサービスの解放契約
-- Phase A snapshot（C・C′）、Phase B result（C）、evidence（判定・監査）と blind bundle（C′）の取得案内はいずれも未生成。作業開始時の Workflow は store-not-migrated。記録先の利用が可能になったら同じ task ID で開始を確認し、原本を保全した担当が保存・引渡しを行う。未確認を完了扱いしない。
-- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
+- 取得案内: 凍結原本と実装結果、T0・T1 の原本は専用ツリー内で進行役が保持。store-not-migrated のため正式な保存・引渡しは未了。判定証拠と監査用入力は未生成。
+- 引継ぎ票: 次は固定した同一 head で発見 C と独立レビュー。C′ には PR と所見を渡さず、§0〜§5 の凍結条件と実装結果、実装差分と検査原本だけを使う。レビュー後は実装者と分けて判定 C。
 
 ## 1. 目的と対象外
 
@@ -88,7 +88,9 @@
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は対象なし。
+- 実装担当は OpenAI GPT-6（Codex）。凍結 c2958401 の revision 1 を照合。起動トークンの Cancel だけを例外処理の対象にしました。失敗した各通知を個別に記録し、サービス、Director、資産とテレメトリの解放を初回の終了処理で続けます。
+- Unity 6000.6.9f1 EditMode（Windows、描画あり）。修正前は通知失敗の2件で、初回終了後にトークン源が残り、通知ごとの例外記録も不足。通知なしと正常通知の両ケースを含む159件が成功。修正後は Bootstrap と AssetManagementTests の161件が成功し失敗・不確定0件。自然終了、step passed、exitCode 0。
+- git diff --check、契約・文書監査はエラーなし。動作確認は対象なし。判定 C、証拠監査、全回帰は未実施。
 
 ## 7. Phase C
 

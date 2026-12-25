@@ -1,15 +1,19 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Logging;
+using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime;
+using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.Rendering.Vfx;
 using OneStarMaker.Runtime.SceneSystem;
@@ -17,7 +21,9 @@ using OneStarMaker.Runtime.UISystem;
 using OneStarMaker.Runtime.UpdateSystem.Api;
 using OneStarMaker.Runtime.UpdateSystem.Hosting;
 using OneStarMaker.Tests.AssetManagement;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.Bootstrap
@@ -146,6 +152,122 @@ namespace OneStarMaker.Tests.Bootstrap
             finally
             {
                 if (uiRoot != null) UnityEngine.Object.DestroyImmediate(uiRoot);
+            }
+        }
+
+        [Test]
+        public Task CancelFailure_FirstCleanupReleasesResources() => CheckCancellation(1);
+
+        [Test]
+        public Task CancelFailure_ReportsEachAndContinues() => CheckCancellation(2);
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public Task CancelSuccess_NoExtraNotifications(bool withCallbacks) =>
+            CheckCancellation(0, withCallbacks);
+
+        private sealed class FlushSink : ITelemetrySink
+        {
+            public int FlushCount { get; private set; }
+            public void Write(in TelemetryRecord record) { }
+            public void Flush() => FlushCount++;
+            public void Dispose() { }
+        }
+
+        private async Task CheckCancellation(int failures, bool withCallbacks = true)
+        {
+            var app = _initializer = new StagingInitializer();
+            app.RunBefore();
+            var backend = new FakeAssetBackend();
+            var assets = new Runtime.AssetManagement.AssetManagement(backend);
+            app.ReplaceAssetManagement(assets);
+            var root = new GameObject("Shutdown UI");
+            var map = ScriptableObject.CreateInstance<SceneResourceMap>();
+            GameObject? prefab = null;
+            var exceptions = new List<string>();
+            void Capture(string message, string stack, LogType type)
+            {
+                if (type == LogType.Exception) exceptions.Add(message);
+            }
+
+            try
+            {
+                var scene = new SceneAssetDescription { SceneIdentity = "ShutdownScene" };
+                scene.AddPayload(string.Empty, new AssetReference("Assets/Scenes/Shutdown.unity"));
+                await assets.LoadSceneAsync("ShutdownScene", scene, string.Empty);
+                prefab = assets.LoadAppAssetSync<GameObject>(AssetKey.FromAddress("Assets/Shutdown.prefab")).Value;
+                using var director = new SceneDirector(new FakeSceneFactory(), root.AddComponent<UICommon>(),
+                    map, new FakeLoadingDisplay(), assets);
+                var closed = director.Closed;
+                var fields = BindingFlags.NonPublic | BindingFlags.Instance;
+                typeof(AbstractApplicationInitializer).GetField("_sceneDirector", fields)!.SetValue(app, director);
+                var source = typeof(AbstractApplicationInitializer).GetField("_cts", fields)!;
+                var token = ((CancellationTokenSource)source.GetValue(app)!).Token;
+                var sink = new FlushSink();
+                AppTelemetry.AddSink(sink);
+
+                bool Live() => app.CurrentLoggerFactory != null && app.CurrentUpdateCoordinator != null
+                    && app.CurrentVfx != null && AbstractApplicationInitializer.ActiveVfxRuntimeHost != null
+                    && UpdateSystemRuntime.Coordinator != null && !closed.IsCancellationRequested
+                    && backend.ReleaseCallCount == 0 && sink.FlushCount == 0;
+                Assert.IsTrue(Live());
+                Assert.IsFalse(token.IsCancellationRequested);
+                Assert.IsTrue(prefab != null);
+                Assert.AreEqual(1, assets.LoadedAssetCountForTests);
+                Assert.AreEqual(1, backend.LoadSceneCallCount);
+                Assert.AreEqual(0, backend.UnloadSceneCallCount);
+
+                var observations = new List<bool>();
+                int thrown = 0;
+                Application.logMessageReceived += Capture;
+                if (withCallbacks)
+                {
+                    token.Register(() => observations.Add(Live()));
+                    for (int i = 0; i < failures; i++)
+                    {
+                        string message = $"staging: cancellation failure {i}";
+                        token.Register(() =>
+                        {
+                            thrown++;
+                            throw new InvalidOperationException(message);
+                        });
+                        LogAssert.Expect(LogType.Exception,
+                            new Regex(@"^InvalidOperationException: staging: cancellation failure [01]\b"));
+                    }
+                    token.Register(() => observations.Add(Live()));
+                }
+
+                // TearDown で再び終了を呼ぶ前に、初回だけで全て解放されたことを確認する。
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    app.RunCleanup();
+                    Assert.IsTrue(token.IsCancellationRequested);
+                    Assert.IsNull(source.GetValue(app));
+                    Assert.IsNull(app.CurrentLoggerFactory);
+                    Assert.IsNull(app.CurrentVfx);
+                    Assert.IsNull(app.CurrentUpdateCoordinator);
+                    Assert.IsNull(AbstractApplicationInitializer.ActiveVfxRuntimeHost);
+                    Assert.IsNull(UpdateSystemRuntime.Coordinator);
+                    Assert.IsTrue(closed.IsCancellationRequested);
+                    Assert.AreEqual(1, backend.ReleaseCallCount);
+                    Assert.AreEqual(0, backend.UnloadSceneCallCount);
+                    Assert.AreEqual(0, assets.LoadedAssetCountForTests);
+                    Assert.AreEqual(1, sink.FlushCount);
+                    Assert.AreEqual(withCallbacks ? 2 : 0, observations.Count);
+                    Assert.IsTrue(observations.TrueForAll(live => live));
+                    Assert.AreEqual(failures, thrown);
+                    Assert.AreEqual(failures, exceptions.Count);
+                    for (int i = 0; i < failures; i++)
+                        Assert.AreEqual(1, exceptions.FindAll(x => x.StartsWith(
+                            $"InvalidOperationException: staging: cancellation failure {i}", StringComparison.Ordinal)).Count);
+                }
+            }
+            finally
+            {
+                Application.logMessageReceived -= Capture;
+                if (prefab != null) UnityEngine.Object.DestroyImmediate(prefab);
+                if (root != null) UnityEngine.Object.DestroyImmediate(root);
+                if (map != null) UnityEngine.Object.DestroyImmediate(map);
             }
         }
 
