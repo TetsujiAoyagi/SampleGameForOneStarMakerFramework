@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（検証 driver のケース登録を修正し、動作確認へ引き継ぐ）
+- status: `C`（動作確認の DryRun 完了。発見 C・独立レビューへ引き継ぐ）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: この票を含む commit
+- implementation head commit: `13022dff5029074ad5ab89352107b4a8b22edba7`
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -18,8 +18,8 @@
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回の記録と第 1 巡の修正記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は動作確認担当（別 session）。登録済みの検証専用 detached checkout を対象 head に合わせ、新しい RunId で driver の `-DryRun` を 1 回実行する。必要な権限は登録済み checkout の切り替えと PowerShell・Git の実行。想定との差があれば生出力を保存して停止する。Build・Unity バッチテスト・高コスト証拠は判定 C に渡す。C′ へ他担当の所見は渡さない
+- C' blind bundle の取得案内・状態: 独立レビュー用の固定入力を同一 PC 内に保存済み。独立レビュー担当へ起動指示で取得案内を渡す。証拠の監査用は未生成
+- 引継ぎ票: 次は発見 C と独立レビューの担当（別々の新規 session）。固定した implementation head を読む。発見 C は §0〜§8 と所定の検査記録を読む。独立レビューは所見を含まない固定入力だけを受け取り、PR と他担当の所見を読まない。未解決の阻害指摘は §4 と凍結条件に照らして B または A へ戻す。Build と Unity バッチテストは後続の判定 C に渡す
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -395,3 +395,24 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - Codex（OpenAI）が §3 の driver 内で B 適応として修正した。Harness のケース名とキャッシュ用途名の上限は 32 文字。単位の 3 ケースに短い Harness 名を割り当て、NUnit filter、`S45A_CASE`、Player 観測記録のパス、公開 `-Only` には凍結済みの正式名を使用する。driver の `unit-case` 記録から、Harness の試行と正式名を対応付けられる。
 - オフライン機械検査では、既存 Harness に全 9 ケースを順に登録し、キャッシュ用途名、完全一致 filter、正式名による `-Only` の選択を照合した。この修正の `contract-audit` と `docs-audit` も通過した。生出力と対象 SHA は同一 PC 内の manifest に固定する。
 - 修正後の公式 `-DryRun` は次の動作確認担当が実行する。この修正では Unity の再コンパイル、バッチテスト、Build、publish、Player の起動は未実施。
+
+### 動作確認（第 1 巡の修正後）
+
+- 対象 head: `13022dff5029074ad5ab89352107b4a8b22edba7`。別の Codex（OpenAI）session が Windows で修正記録の hash を照合し、登録済みの検証専用 checkout を同じ head に合わせた。
+- 新しい RunId の公式 `-DryRun` を 1 回実行し、全 9 ケースの計画を順に記録した。各 `case-end` は `base=ok`。単位起動 3 ケースの正式な NUnit filter と Harness 内部名の対応を確認した。生の記録は同一 PC 内に固定し、取得案内を担当に渡す。
+- 期待との差: DryRun で観測した範囲ではなし。
+- 未実施: 対象版の key 無し Player での押下疎通と、Build・単位 publish・AC10〜AC14 の操作と実機記録は判定 C の Windows 実行担当へ引き継ぐ。
+
+## 7. Phase C
+
+- 発見 C: 未実施。
+- 判定 C: 未実施。
+
+### 全回帰ゲート
+
+- 状態: 未実施。
+
+## 8. Phase C′
+
+- 独立レビュー: 未実施。
+- 証拠の監査: 未実施。
