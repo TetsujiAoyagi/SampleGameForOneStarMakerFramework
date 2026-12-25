@@ -18,7 +18,7 @@
 - evidence bundle の取得案内・状態: 判定 C から証拠の監査・D へ、未生成
 - C' blind bundle の取得案内・状態: 進行役から各 C' へ所見を分けて渡す。未生成
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビュー。固定 commit の全文と §0 の base を読み、阻害指摘を解消後に owner が凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -106,7 +106,7 @@
 | 終了確認後に step が無い／読めない | 2・`runner-exited-without-step`／`step-unreadable` |
 | 終了確認済みで step が読める | 0・`runner-exited`、停止確認後なら `runner-exited-after-forced-stop`。test 合否は別に step と原証拠で読む |
 
-停止後は `PostStopSeconds` 内に launcher が終了した時だけ同じ最終記録を一度読み、note と summary に共用する。`runnerExitedAfterStop` は裏付けありで true、待ち時間切れは従来通り false・6、launcher 終了だけで裏付けなしは null・2。`stopConfirmed` は Unity の停止確認のまま保つ。通常の poll、停止対象の本人確認、Terminate、停止確認、期限、slot は変更しない。
+停止後は `PostStopSeconds` 内に launcher が終了した時だけ同じ最終記録を一度読み、note と summary に共用する。`runnerExitedAfterStop` は裏付けありで true、待ち時間切れは従来通り false・6、launcher 終了だけで裏付けなしは null・2。`stopConfirmed` は要約にある Unity の停止確認のまま保つ。note は従来の `state=stopped` を保つ。停止後の待ちの結果を先に確定してから、最終の note 追記だけを局所的に例外処理する。書込失敗は要約の `postStopNoteError` に理由を残す（通常 null）。待ち切れの 6 と既存の異常理由を維持し、終了記録と step の判定を終えて他に異常がない場合だけ 2・`post-stop-note-failed` とする。停止要求前の記録や停止そのものは従来通り。通常の poll、停止対象の本人確認、Terminate、停止確認、期限、slot は変更しない。
 
 **差し戻し境界。** 新しい引数、runner の変更、別の停止権限・所有者、再試行や証拠の合否の変更が必要なら A へ戻す。path は `tools/path-budget.json` に従う。#349 の K5（実装候補 `338d2b06`）は待ち 3 行と `launcher-exit-wakes-watcher` 1 件を別に扱う。B 前に head と重複を再確認し、競合時は保留する。取り込み時は双方の変更を保ち、同じ test 入口の全件を再確認する。検証後の取り直しは `flow.md` に従う。別スライスへの免除は設けない。
 
@@ -120,10 +120,10 @@
 |---|---|---|
 | W1・1 | `watch-status-reader-release` | 競合なしと、実際に保存先を §1.1 の共有モードで開き初回の待ちで閉じる場合。Move 回数、待ち引数、同じ tmp と前後の bytes を確認 |
 | W2・2 | `watch-status-retry-limit` | 3 コードの例外を個別注入し 20 回・19 待ちを確認。directory 不在と容量不足は 1 回・待ち 0。tmp に書けなければ Move は 0。例外の内側まで照合 |
-| W3・3 | `watch-status-live-runner` | launcher 本文を一時領域で直接起動。事前に保存先を開き、偽 runner の起動通知と running の診断を待ち、runner と launcher の生存を確認。開放してから終了を許す場合と、最後まで開く場合を検証。後者の診断は running、exited の順。さらに診断先も書けない場合に launcher が 7 を返すことを確認 |
-| W4・4・5 | `watch-status-held-exit` | §1.1 の偽 runner を実際の見張りから起動。テスト親が running を開き、終了を許し、要約が出るまで保持。AC4 の全値と診断ファイル、stdout 1 行と保存した要約との一致を確認。変更前は 0・running・1・null の誤完了で赤。別組では同じロック下で既存の偽の子だけを停止させ、runner に step を残して終了させる。launcher の終了まで保持し、watchExit 2、note と summary の双方で stopConfirmed が true、runnerExitedAfterStop が null と確認する |
+| W3・3 | `watch-status-live-runner` | launcher 本文を一時領域で直接起動。事前に保存先を開き、偽 runner の起動通知後、running の診断または launcher の早期終了の合図を待ち（P3 の早期終了 90 を期限切れにしない）、runner と launcher の生存を確認。開放してから終了を許す場合と、最後まで開く場合を検証。後者の診断は running、exited の順。さらに診断先も書けない場合に launcher が 7 を返すことを確認 |
+| W4・4・5 | `watch-status-held-exit` | §1.1 の偽 runner を実際の見張りから起動。テスト親が running を開き、終了を許し、要約が出るまで保持。AC4 の全値と診断ファイル、stdout 1 行と保存した要約との一致を確認。変更前は 0・running・1・null の誤完了で赤。別組では同じロック下で既存の偽の子だけを停止させ、runner に step を残して終了させる。launcher の終了まで保持し、watchExit 2、note.state が stopped、summary.stopConfirmed が true、双方の runnerExitedAfterStop が null と確認する。別組では既存の linger と同じ偽 runner を保留。親が停止確認済みの note を変更通知と再読で確認し、FileShare.Read の handle を開いたままにする。確認まで runner の終了を合図で止め、待ち切れの組も PostStopSeconds 内の取得を必須にする。最終 note 保存だけを書込不可とし、待ち切れの 6 と理由、postStopNoteError、追加停止なしを確認。停止後に handle を保持したまま runner が step を保存して終了する組では 2・post-stop-note-failed を確認する |
 | W5・5 | `watch-status-start-failure` | 生成本文に同じ stdout・stderr パスを渡し runner 起動を拒否させる。runner の起動印なし、launch-failed と 90。状態保存も失敗させた時は 90 とその診断が残る |
-| W6・3〜6 | `watch-status-completion` | §4 の優先順を表で検証。0・1・7、PID と終了コードの各々で数値文字列・真偽値・小数・配列・範囲外の拒否、PID 不一致、空・破損・running・未知・コードなし、passed step との組、既存 2〜6、停止後の true／false／null、診断の空・壊れた行を含める |
+| W6・3〜6 | `watch-status-completion` | §4 の優先順を表で検証。0・1・7、PID と終了コードの各々で数値文字列・真偽値・小数・配列・範囲外の拒否、PID 不一致、空・破損・running・未知・コードなし、passed step との組、既存 2〜6、停止後の true／false／null、診断の空・壊れた行、最終 note の失敗と既存異常の優先順を含める |
 
 W3・W4 は一意な名前付きイベントで runner の終了を制御し、ファイル生成は監視を登録してから存在も再確認する。時刻で競合を推定しない。待機には失敗検出用の上限を置き、finally で合図・handle 解放・当該 fixture の回収を行う。`Task.Delay`、`Thread.Sleep`、固定時間の sleep をテストに入れない。
 
@@ -164,7 +164,10 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 - 目的レビューの、失敗コードを含む終了確認と未確認の区別、有限回の回復、再起動・追加入力なしを採用。
 - 代替案の起動と保存の責任分離、同じ tmp の再試行、PID・終了コードの厳密な検査を採用。既存の pipe EOF も検査する。
 - 構造・契約の両レビューで、停止後に note だけが旧判定を使う反例を採用。実経路を通す W4 に停止後の保存失敗を加える。W6 は値の型まで検査する。
-- 目的と利用者の変更なし。外部計画レビューは未実施。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+
+- Draft PR #351 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `08dc61f1711268b8674d166692cce0ba1ce366e3` と base の実装を静的に照合。停止後の最終 note 保存が失敗すると待ち切れ 6 が失われる反例を採用。要約と note の既存欄を区別し、W3 の早期終了も観測する。停止の対象・手順は維持する。目的・利用者は不変。
+- A2 検証担当（OpenAI GPT-6）が修正差分を再確認し、停止後の集計と検査に阻害なし。対象を確認して止める責務は従来のままで構造の再審査は不要。
 
 ## 6. Phase B 実装結果
 
