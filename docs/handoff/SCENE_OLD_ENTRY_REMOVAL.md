@@ -16,7 +16,7 @@
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 外部の計画レビューと、owner の凍結の判断。
-  - 次の作業: owner が §2 の「起動で変わる 6 つ」を含めて凍結するかを決める。凍結の後は、§4 の開始の条件が揃ってから Phase B。
+  - 次の作業: owner が §2 の「起動で変わる 7 つ」を含めて凍結するかを決める。凍結の後は、§4 の開始の条件が揃ってから Phase B。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: 凍結の前に製品の code・test・tool を変えない。
   - 引き渡さないもの: なし。
@@ -75,25 +75,29 @@
 | 閉鎖で、起動の token が取消済み | `OperationCanceledException` | **変わる 3**（D5） |
 | 閉鎖で、token は取消されていない | `ObjectDisposedException` | 無し |
 
+**Remove の相手は、呼んだ時にその名前で台帳に居る個体**（今の `UnloadScene(name)` と同じ `_currentScenes` の個体。内部の `GetCurrentLifetime` で得る）で、写しはその個体の `Remove` を待つ。名前の `Remove` は使わない。名前の `Remove` は最新の世代を選ぶので、旧い個体 A の撤去の途中で同名の次の世代 B が受理されていると、A ではなく B を閉じる。相手が既に撤去の途中なら、その撤去に合流して終わりを待つ（**変わる 7**）。B には触れない。
+
 | Remove の結果 | 起動処理へ返す物 | 今との差 |
 |---|---|---|
 | 正常に終わった・個体が無い | 正常 | 無し |
 | 解放の失敗（`SceneReleaseFailedException`） | 中の元の例外を投げ直す | 無し |
 | 閉鎖 | Add の閉鎖の行と同じ | Add と同じ |
 
-- **起動で変わる 6 つ（owner に見せる）。**
+- **起動で変わる 7 つ（owner に見せる）。**
   1. 起動の途中で利用者の code が祖先を外した時、今は祖先の状態で「正常」「`InvalidOperationException`」「取消」の 3 通りに分かれる。`InvalidOperationException` に揃える。Scene が出ていないのに起動の成功と記録しない側を選ぶ。
   2. 初回 Scene の名前の誤りの例外の型が `InvalidOperationException` から `ArgumentException` になる。起動の失敗である事と、名前が log に出る事は同じ。
   3. 終了の途中で起動処理が戻った時、起動の失敗として扱わない（D5）。
   4. 起動の Scene の失敗で、元の例外の log が 1 行増える。新しい入口が個体ごとに 1 回 log するため。起動処理の行（`AfterSceneLoad failed at stage`）は変えない。
   5. 起動が求めた Scene が既に Active だが Ready の前の時、今は待たずに戻る（`Loading.cs:91-110`）。Ready まで待ち、その失敗も起動の失敗にする。親が先に出した子を、開いている Scene の登録が重ねて求める時に当たる。
   6. 別の要求が出した祖先が失敗して起動の Scene も閉じた時、今は正常か `InvalidOperationException` に分かれる。祖先の元の例外にする。
-- **D5. 起動の token は要求に渡さず、終了の途中かどうかの判定だけに使う。** token を取消すのは `ReleaseAll` だけで、同じ同期の処理の中で Director も閉じる（`AbstractApplicationInitializer.cs:1142`・`1166`）。要求も `Remove` もこの閉鎖の中で同期に決着するので、決着だけを待つと、`ReleaseAll` の途中で起動の失敗の後始末（directory の close、失敗の receipt、`Application.Quit(1)`）が走る。3 つで防ぐ。
+  7. 動作確認用の Player が初回 Scene を外す時、その Scene が別の要求で既に撤去の途中なら、今は待たずに次の段（directory の close）へ進む。撤去の終わりまで待ち、解放に失敗していればその元の例外を起動の失敗にする。待たない動きを残すには、directory の close が解放と重なる分岐をわざわざ書く事になる。
+- **D5. 起動の token は要求に渡さず、終了の途中かどうかの判定だけに使う。** token を取消すのは `ReleaseAll` だけで、同じ同期の処理の中で Director も閉じる（`AbstractApplicationInitializer.cs:1142`・`1166`）。要求も `Remove` もこの閉鎖の中で同期に決着するので、決着だけを待つと、`ReleaseAll` の途中で起動の失敗の後始末（directory の close、失敗の receipt、`Application.Quit(1)`）が走る。4 つで防ぐ。
   - Add の写しは、閉鎖の時も D4 の「生成と片付けの終わり」を待つ。戻る時点は今と同じになる。Remove は閉鎖で同期に戻るので、次の 2 つで受ける。
   - `InitializeAfterSceneLoad` の取消の catch（541 行）は、Player でも token が取消済みなら後始末も通知もせずに抜ける。今は Editor だけが抜ける。判定は、今ある `ShouldNotifyPlayerContentFailure` などと同じ形の internal static の method にし、Unity を起動せずに test する。動作確認用の Player を途中で閉じた時は receipt が書かれず、照合する道具は receipt の欠けとして失敗にする。
   - 起動の失敗の後始末（`CleanupAfterStartupFailureAsync`）は、初回 Scene の `Remove`（757 行）から戻った時に token が取消済みなら、残り（directory の close、通知）をせずに抜ける。
+  - 起動の失敗の catch（546〜554 行）は、後始末から戻った時に token が取消済みなら、`ReleaseAll()` を呼ばない。token を取消したのは外側の `ReleaseAll` で、`SceneDirector.Dispose` の途中に居る。ここでもう一度呼ぶと、Director が閉じ終わる前に `AssetManagement` を解放する。外側が残りを全部解放するので、漏れない。「後始末 → 取消済みなら抜ける → `ReleaseAll`」の順は、`RunStartupFailureHooksAsync` と同じ形の internal static の method（後始末・解放・token を引数で受ける）にし、実物の Director の閉鎖と組んで test する。
 - **D6. 観測の段の名前は変えない。書き手が無くなる段は、無くなると文書に書く。** `SceneLoad` の `AlreadyActive`・`Joined` と `SceneUnload` の `NotManaged`・`Joined` は旧い入口だけが書いていて、SampleGame の動作では今も起動の経路でしか出ない。DebugStudio の読み手は、過去の記録を読むために残す。`SceneUnload` のメモリの警告も、旧い Unload だけが出している（新しい `Remove` は `notify: false`）。Scene は全部新しい入口で外しているので、無くなるのは動作確認用の Player の 1 回だけで、文書に書いて終える。合流を新しい入口でも観測するかは、要求の観測を足す PR #344 の側の問いである。
-- **D7. `SceneLoadPhase.Completed` は新しい入口でも出す。** 今これを出すのは旧い Add の後処理だけなので、消すと `SceneAddOptions.Progress` の利用者に完了が届かないまま、値だけが残る。Ready の公開の後に、個体を作った要求の `Progress` へ 1 回出す。Ready に達しない要求には出さない。出す所は生成の失敗を拾う try の外に置く（中に置くと、`Report` の例外で Ready の Scene が回収される）。`Report` が投げたら 1 回 log し、個体と要求の結果は変えない。
+- **D7. `SceneLoadPhase.Completed` は新しい入口でも出す。** 今これを出すのは旧い Add の後処理だけなので、消すと `SceneAddOptions.Progress` の利用者に完了が届かないまま、値だけが残る。意味は「個体が Ready に達した」ではなく「この要求が Ready で決着した」とする。個体を作った要求が Ready で決着した時だけ、Ready の公開の後に、その要求の `Progress` へ 1 回出す。作った要求だけが先に取り下げられ、合流した要求が Ready になった時は、どちらにも出さない（取り下げた要求に完了は届けない。合流した要求の `Progress` は、今もどの段も受けない）。この 2 つを `SceneAddOptions.Progress` の XML comment に書く。出す所は生成の失敗を拾う try の外に置く（中に置くと、`Report` の例外で Ready の Scene が回収される）。`Report` が投げたら 1 回 log し、個体と要求の結果は変えない。
 - **D8. 無くなる機能:** 単独の Add・Unload に付ける表示（`loadingDisplay`）、`afterOnLoadedTask`、`telemetryTags`、群の締切の後の取消を無視する token の規則。使っている製品の code は 0。表示つきで出すのは `Transitions.Switch(null, to)` でできる。残りは、呼び手が `await` の後に書く。もう 1 つ、**初期化の途中（Unity のロードの後、Ready の前）の `UnloadScene` は、その場で撤去を始める。`Remove` は印を付け、Ready の後に外す。** 新しい入口の決まった契約なので変えない。起動処理の 2 つの Unload はどちらも `Add` の決着の後に呼ぶので、当たらない。
 - **D9. 要求の種類で分かれていた 2 つの判定を 1 つにする。** `HasUnsettledNewRequest` は `HasUnsettledRequest` と同じになる（`Loading.cs:1062`。失敗を根の失敗として log するか）。`HasNewRequest` は「外部の要求が在る」の意味で残す（自動で作られた祖先は要求を持たないので、常に true には畳めない）。個体の終わり方は変わらない。
 - **D10. 名前だけが旧い 2 つは、消さずに改名する。** `LegacyOwnsTelemetry` は `SuppressLoadTelemetry`、`GenerationStop.LegacyFailure` は `Failure` にする。
@@ -118,19 +122,20 @@
 | AC2 | 起動の Scene の hook が例外を投げると、起動処理が受ける例外は元の object と同一である。Add の中の解放の失敗、Ready の後に始まった撤去での自分と子の解放の失敗、Remove の解放の失敗も同じ | I1 | `StartupSceneRequestsTests`（新設。実物の Director と偽の factory） |
 | AC3 | 起動の Scene の hook が自分で取消の例外を投げた時と、ロードの途中で外された時は、今と同じく正常に戻る。祖先が外された時は `InvalidOperationException` を受ける | I1 | 同上 |
 | AC4 | 起動の Scene が必須の子の時、(a) 祖先の Ready まで戻らない。(b) 子が Ready の前に親が失敗する、(c) 子が Ready の後に親が失敗する、(d) 3 段の必須の子で根が失敗する、(e) 兄弟が失敗する、のどれでも元の例外の object を受ける。(b)〜(e) は、群の片付けが終わる前に戻らない。不合格例: (c) だけを見て合格にする | I1 | 同上 |
-| AC5 | ロードの途中で token の取消と Director の閉鎖が続けて起きると、閉鎖の呼び出しの中では戻らず、生成の手順が終わった後に `OperationCanceledException` を受ける。閉鎖だけなら `ObjectDisposedException`。起動の catch の判定は、取消の例外で token が取消済みなら Player でも「終了の途中」、token が生きていれば Player では「失敗」と答える。Ready の後に撤去の終わりを待つ間の閉鎖も、正常ではなく同じ例外になる。後始末の `Remove` を待つ間の閉鎖の後、directory の close と失敗の通知は 0 回 | I1 | 同上と、判定の method の test |
+| AC5 | ロードの途中で token の取消と Director の閉鎖が続けて起きると、閉鎖の呼び出しの中では戻らず、生成の手順が終わった後に `OperationCanceledException` を受ける。閉鎖だけなら `ObjectDisposedException`。起動の catch の判定は、取消の例外で token が取消済みなら Player でも「終了の途中」、token が生きていれば Player では「失敗」と答える。Ready の後に撤去の終わりを待つ間の閉鎖も、正常ではなく同じ例外になる。後始末の `Remove` を待つ間の閉鎖の後、directory の close と失敗の通知は 0 回で、閉鎖の途中からの `ReleaseAll` の再入も 0 回である。閉鎖が無ければ `ReleaseAll` は後始末の後に 1 回 | I1 | 同上と、判定の method の test |
 | AC6 | 旧い入口を呼ばない test は、言明を変えずに通る。許す例外は 2 つ: `Ended` → `WhenEnded` の読み替えと、`SceneTelemetryAssemblyBoundaryTests` の許可表から、消えた method と使われなくなった組立の行を消す事。旧い入口を呼んでいた test で変えた言明は、全件が §5.2 の形のどれかに当たり、表で示す | I2 | 限定 run と、test の差分の表 |
 | AC7 | 消した test の 1 件ごとに、同じ保証を守る test の名前か、守る対象が消えた理由が在る（§5.2 の表）。移した test は規則ごとにまとめ、その規則を壊した実装で名指しの test が赤になる（§5.3） | I3 | §5.2 の表と patch の run |
-| AC8 | `Progress` を渡した `Add` で、`Completed` が Ready の後に 1 回届く。`Report` が投げても要求は Ready で決着し、個体は `IsAvailable` のままで、撤去の通知は 0 回。Ready に達しない要求には 0 回 | I2 | 既存の `SceneDirectorMiscTests` の進捗の test の移行と、2 件の追加 |
+| AC8 | `Progress` を渡した `Add` で、`Completed` が Ready の後に 1 回届く。`Report` が投げても要求は Ready で決着し、個体は `IsAvailable` のままで、撤去の通知は 0 回。Ready で決着しない要求には 0 回。個体を作った要求 A と合流した要求 B に別々の `Progress` を渡し、A だけを締切の前に取り下げると、B は Ready になり、`Completed` は A・B とも 0 回。取り下げが無ければ A に 1 回、B に 0 回 | I2 | 既存の `SceneDirectorMiscTests` の進捗の test の移行と、3 件の追加（§5.3） |
 | AC9 | Editor の directory の Play が初回 Scene `Title` まで進み、編集中の Scene を重ねる経路で道具からの `Add` が `Title` と `HpGauge` を出す | S1・S2 | `tools/s43a-local-origin.ps1`（E 系列）の原記録 |
 | AC10 | 動作確認用の Player が 6 段を全部記録して exit 0、遊べる Player が初回 Scene の印を log に出す | S2 | `PlayerKindEndToEndTests` の `BuildSmoke`・`LaunchSmoke`・`BuildPlayable`・`LaunchPlayable` |
 | AC11 | 現況を述べる文書と、利用者に出る例外の文・XML comment が、消した後の姿を述べる。対象は `unity/Assets/Docs/Architecture/`・`unity/Assets/README.md`・`tools/DebugStudio/src/DebugStudio.Cli/README.md` の名前の検索の全件、`unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` の comment の名前の検索の全件（公開の型の例と説明の `SceneContext.cs:18`・`ISceneQuery.cs:10`・`SceneBase.cs:286`・`SceneLoadProgress.cs`・`LoadType.cs:10` を含む）、例外の文の `SceneTransitions.cs:463`。残る `RemoveScene` と、telemetry の span の名前の例は対象外で、理由を付けて残す | S1 | 検索の出力（残した行と理由を列挙）と `docs-audit` |
 | AC12 | 祖先の引き継ぎが起きる取り下げで、`SceneLoad` の行は要求ごとに 1 本のままである。前の世代の解放の失敗で止まった次の世代の `WhenEnded.Failure` は、今と同じ object である | I2 | 1 件ずつの追加（消す前の code で通る事を先に確かめる） |
 | AC13 | Ready の後へ遅らせた `Remove` が、診断の「保留中の撤去」に出る | I2 | `SceneDirectorDebugSnapshotTests` に 1 件 |
+| AC14 | 起動の写しの Remove は、呼んだ時に台帳に居る個体だけを外す。旧い個体 A の撤去を gate で止め、同名の次の世代 B を受理させてから呼ぶと、gate の間は戻らず、B は閉じない。gate を開けると A の終わりで戻り、B は Ready に達して残る | I1・I2 | `StartupSceneRequestsTests` |
 
 - ここでは答えない問いと所有: 中核へ置き換えるか（program の判定 8）。Director の分割（SS-5）。合流の観測（PR #344 と S-9）。O9（program の「次の作業」の 5）。
 - スライス分割の判断: **分けない。** 契機（独立した変更理由の混在）は、起動処理の移行・test の移行・削除の 3 つに在る。分けると、起動と test を移しただけの中間の版にも全回帰と owner の判断が要り、その版には消すまで価値が無い。代わりに commit を §4 の順に分け、消す前の Director の上で移した test が通る事を途中の確認にする。
-- 判定定義: AC1〜AC13 が全部満たされれば GO。1 つでも欠ければ NO-GO。
+- 判定定義: AC1〜AC14 が全部満たされれば GO。1 つでも欠ければ NO-GO。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
 - 決定記録: なし
@@ -166,7 +171,7 @@
 
 - **B を始める条件:** PR #344（寿命と要求の観測。`Loading`・`Unloading`・`TreeClosure`・`SceneRequest`・`SceneTelemetry` と telemetry の test を変える）がマージされるか閉じている事。#344 は凍結済みで判定 C の途中なので、消す側が後に回る。同じ所を足す変更と消す変更を並べると、消した分岐へ足した観測を手で探す事になる。#344 が旧い Add の写しにも観測を足していたら、その観測が新しい入口から出る事を確かめてから消す。PR #354（`ReleaseAll` の取消）は同じ file の別の箇所なので待たない。#354 の差分は `Cancel()` を try で囲むだけで、取消と閉鎖が同じ同期の処理に在る前提（D5）は変わらない。
 - 順序（commit の単位。1〜3 の終わりで、触った test の限定 run を通す）:
-  1. `StartupSceneRequests` とその test。**この時だけ、旧い `AddScene`・`UnloadScene` と写しを同じ場面・同じ失敗で並べ、例外の object・戻る時点・残った Scene を比べる test を置く**（消した後には書けない）。差は D4 の「変わる」の行だけである事を確かめ、結果を §6 に残す。4 で、期待値を固定した test に変える。起動処理と probe を移す。
+  1. `StartupSceneRequests` とその test。**この時だけ、旧い `AddScene`・`UnloadScene` と写しを同じ場面・同じ失敗で並べ、例外の object・戻る時点・残った Scene を比べる test を置く**（消した後には書けない）。撤去の場面には、A の撤去を gate で止めたまま同名の B が居る場面（AC14）を含め、旧新とも B が残る事と、戻る時点の差が「変わる 7」だけである事を見る。差は D4 の「変わる」の行だけである事を確かめ、結果を §6 に残す。4 で、期待値を固定した test に変える。起動処理と probe を移す。
   2. 道具の eval の文字列を移す。`GetMethod("Add")` は 1 つに決まる。`Remove` は引数違いが 2 つ在るので、`GetMethod` ではなく直接の呼び出しにする。
   3. test を新しい入口へ移す（旧い入口はまだ在る）。§5.2 の「移す」を書き直し、「消す」を消す。
   4. 旧い入口・`ISceneController` の引数・旧い 3 値・旧い入口だけの状態を消す。D7 を入れる。
@@ -176,9 +181,9 @@
 
 ## 5. テストとレビュー計画
 
-- 単体テスト: `StartupSceneRequestsTests`（`Tests/Scene`。偽の factory が在る所）。AC2〜AC5。AC5 の判定の method は `Tests/Bootstrap`。
+- 単体テスト: `StartupSceneRequestsTests`（`Tests/Scene`。偽の factory が在る所）。AC2〜AC5・AC14。AC5 の判定の method は `Tests/Bootstrap`。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.SceneSystem`（触った test の class に絞ってよい）。
-- 判定必須テスト: AC2〜AC8・AC12・AC13 の限定 run（`OneStarMaker.Tests.SceneSystem`・`OneStarMaker.Tests.Bootstrap` と、呼び出しを移した `Tests/Camera`・`Tests/Rendering/Vfx`・`Tests/Streaming`・`Tests/BuildContent`・`SampleGame.Tests` の class）。AC9・AC10 の実機の証拠。`pwsh tools/Harness/tests/ScenarioDriver.Tests.ps1`。
+- 判定必須テスト: AC2〜AC8・AC12〜AC14 の限定 run（`OneStarMaker.Tests.SceneSystem`・`OneStarMaker.Tests.Bootstrap` と、呼び出しを移した `Tests/Camera`・`Tests/Rendering/Vfx`・`Tests/Streaming`・`Tests/BuildContent`・`SampleGame.Tests` の class）。AC9・AC10 の実機の証拠。`pwsh tools/Harness/tests/ScenarioDriver.Tests.ps1`。
 - 全回帰ゲートの適用除外: なし。`-WithGraphics` を付けて、最終の head で 1 回流す。
 - 操作・実行時の条件の検証経路:
   - AC9: 担当は判定 C の実行担当。`pwsh tools/s43a-local-origin.ps1 -RunId <id> -Commit <implementation head>`。見る物は、built の経路の `Title` の記録と、重ねる経路の `addTitle`・`addHpGauge` が `requested` を返した後の load の記録。
@@ -220,7 +225,9 @@ A2 は 3 件とも Claude Opus 5.6 の別の文脈で、起草と同じ系列で
 
 D4・D5 を書き直したので、アーキテクチャゲートの担当が直した所だけを再確認した（入力の sha256 `58728354672ab6d42e14737711375a0428639aa49d25167817a5aa36be04f326`）。P1 の 2 件は塞がり、P2 3 件・P3 4 件が出た。全部採用した: 後始末の `Remove` の途中の終了、閉鎖の行の優先、Ready の後の撤去での解放の失敗、「変わる」の行の 5 と 6、元の失敗を探す順、AC1 の範囲、D11 の条件。この採用の後の本文は再確認を受けていない。
 
-外部計画レビューの 1 巡目は、起草と別の系列（OpenAI GPT-5.6 Luna、Codex CLI、読み取りだけ）が `16ec9ff440ca8f9f6a594cb5a73ac4e3a63bddd0` の全文を読んだ。阻害 1 件（ロード中の同じ個体への反復した `Remove` を守る test が無くなる）と、凍結前に直す 1 件（公開の型の comment に消える名前が残る）を、code で確かめてから両方採用した。§5.2 の 1 件を「消す」から「移す」へ変え、AC11 の範囲を広げた。受け入れ境界と責務は変えていないので、A2 はやり直さない。
+外部計画レビューの 1 巡目は、起草と別の系列（OpenAI GPT-5.6 Luna、Codex CLI、読み取りだけ）が `16ec9ff440ca8f9f6a594cb5a73ac4e3a63bddd0` の全文を読んだ。阻害 1 件（ロード中の同じ個体への反復した `Remove` を守る test が無くなる）と、凍結前に直す 1 件（公開の型の comment に消える名前が残る）を、code で確かめてから両方採用した。§5.2 の 1 件を「消す」から「移す」へ変え、AC11 の範囲を広げた。受け入れ境界と責務は変えていないので、A2 はやり直さない。2 巡目（`ec76ef7b`）で 2 件とも閉じた。
+
+PR の review（2026-12-25、`ec76ef7b` を対象にした静的レビュー）の 4 件は、code で確かめて全部採用した。起動の撤去の相手（D4・AC14・P15・「変わる 7」）、閉鎖の途中からの `ReleaseAll` の再入（D5・AC5・P14）、先発だけが取り下げられた時の `Completed`（D7・AC8・P16）、patch ごとの test の名前（§5.3）。初稿の A2 と上の外部計画レビューは、どれも見落としていた。
 
 目的と利用者の文言は変えていないので、目的レビューのやり直しは要らない。
 
@@ -235,7 +242,7 @@ D4・D5 を書き直したので、アーキテクチャゲートの担当が直
 | 元の test | 移した後に見る事 | 置き場所 |
 |---|---|---|
 | `JoinAndRepeat_ShareOnlyOneLifetime` | Ready の個体への `Add` は同じ個体を返し、Unity のロードは 1 回。撤去の途中の 2 つの `Remove` は両方 `Removed` で決着し、解放と `Removed` の通知は 1 回 | A |
-| `StabledFault_RetainsTargetUntilRemoval` | 後半: ロード中の同じ個体へ `Remove` を 3 回出すと、Ready までは 3 つとも決着せず、個体も残る。Ready の後に 3 つとも `Removed`（`ReachedReady` は true）で決着し、解放と `Removed` の通知は 1 回。前半（`OnStabled` の失敗）は `SceneFailureReclaimTests.StabledFault_AllRequestsFail` が守るので消す | A |
+| `StabledFault_RetainsTargetUntilRemoval`（`Remove_RepeatedWhileLoading_RemovesOnceAfterReady` に改名） | 後半: ロード中の同じ個体へ `Remove` を 3 回出すと、Ready までは 3 つとも決着せず、個体も残る。Ready の後に 3 つとも `Removed`（`ReachedReady` は true）で決着し、解放と `Removed` の通知は 1 回。前半（`OnStabled` の失敗）は `SceneFailureReclaimTests.StabledFault_AllRequestsFail` が守るので消す | A |
 | `Reentry_DoesNotAdoptOldTarget` | 自分の PreUnloading の通知の中の `Add` は次の世代を得て、それは残る。古い `WhenEnded` の続きから出した `Add` と `Remove` は新しい個体だけに効く | A |
 | `ReentrantRemoval_KeepsSuccessorPendingUnload` | 古い世代の終わりの通知の中で出した次の世代の `Remove` が、古い世代の片付けに消されず、Ready の後に効く（取消・失敗・保留の 3 つ） | A |
 | `ParentOwnsChild_DuplicateUnloadJoins` | 親の撤去の途中で子に出した `Remove` は合流し、通知・hook・解放は 1 回ずつ | A |
@@ -299,25 +306,28 @@ A は新設の `Tests/Scene/SceneRequestLifetimeTests.cs`、B は新設の `Test
 
 ### 5.3 誤った実装の patch
 
-名指しの test は B の移行の後の名前で A3 までに確定する。patch の file は判定 C の担当が言明から書く。
+名指しの test は下の名前で B が作る。名前を変えない移した test は、元の名前のまま §5.2 の置き場所へ入れる。patch の file は判定 C の担当が言明から書く。class の略: 起動 = `StartupSceneRequestsTests`、寿命 = `SceneRequestLifetimeTests`、閉鎖 = `SceneDirectorCloseTests`、進捗 = `SceneDirectorMiscTests`。
 
-| patch | 言明 | AC |
-|---|---|---|
-| P1 | 起動の写しが、元の例外ではなく `SceneNotReadyException` を投げる | AC2 |
-| P2 | 起動の写しが、`ParentRemoved` の時に祖先の失敗を探さない | AC4 (b)(d)(e) |
-| P3 | 起動の写しが、祖先の Ready を待たない | AC4 (a)(c) |
-| P4 | 起動の写しが、「生成と片付けの終わり」を待たずに返す | AC4・AC5 |
-| P5 | `Completed` の通知を、生成の失敗を拾う try の中へ移す | AC8 |
-| P6 | Ready の前に来た `Remove` の印を、Ready の後に消費しない（`PendingUnload` の書き手を消し過ぎた形） | AC6・AC7 |
-| P7 | 撤去の途中の `Add` に、次の世代ではなく古い個体を渡す | AC7（`Reentry_*`） |
-| P8 | 閉鎖の後、撤去を待っていた次の世代を作る | AC7（`DisposeDuringOldUnload_*`） |
-| P9 | 名前だけの `Add` が、祖先の Ready を待たずに子のロードを始める | AC7（`NameOnlyAdd_*`） |
-| P10 | 締切の前の必須の子の `Remove` で、群の全体を取り消す | AC7（`UnloadNecessaryChildInWindow_*`） |
-| P11 | 遷移の token を、表示の後も見る | AC7（`SwitchScene_CanceledAfterPointOfNoReturn_*`） |
-| P12 | 祖先の引き継ぎで、行を出さない印を渡さない | AC12 |
-| P13 | 起動の写しが、返す直前に閉鎖を見ない | AC5 |
+| patch | 言明 | AC | 赤になる test（括弧は場面） |
+|---|---|---|---|
+| P1 | 起動の写しが、元の例外ではなく `SceneNotReadyException` を投げる | AC2 | 起動 `Add_HookThrows_ReturnsOriginalException` |
+| P2 | 起動の写しが、`ParentRemoved` の時に祖先の失敗を探さない | AC4 | 起動 `Add_GroupFailure_ReturnsOriginalAfterCleanup`（(b) 子の Ready の前に親が失敗、(d) 3 段の根が失敗、(e) 兄弟が失敗） |
+| P3 | 起動の写しが、祖先の Ready を待たない | AC4 | 起動 `Add_NecessaryChild_WaitsAncestorReady`（(a)）、`Add_GroupFailure_ReturnsOriginalAfterCleanup`（(c) 子の Ready の後に親が失敗） |
+| P4 | 起動の写しが、「生成と片付けの終わり」を待たずに返す | AC4・AC5 | 起動 `Add_GroupFailure_ReturnsOriginalAfterCleanup`（(b)。親の片付けを gate で止め、その間は戻らない事を見る）、`Add_ClosedWhileLoading_ReturnsAfterGeneration`（取消と閉鎖） |
+| P5 | `Completed` の通知を、生成の失敗を拾う try の中へ移す | AC8 | 進捗 `Progress_ReportThrows_RequestStaysReady` |
+| P6 | Ready の前に来た `Remove` の印を、Ready の後に消費しない（`PendingUnload` の書き手を消し過ぎた形） | AC7 | 寿命 `Remove_RepeatedWhileLoading_RemovesOnceAfterReady` |
+| P7 | 撤去の途中の `Add` に、次の世代ではなく古い個体を渡す | AC7 | 寿命 `Reentry_DoesNotAdoptOldTarget` |
+| P8 | 閉鎖の後、撤去を待っていた次の世代を作る | AC7 | 閉鎖 `DisposeDuringOldUnload_DoesNotCreateSuccessor` |
+| P9 | 名前だけの `Add` が、祖先の Ready を待たずに子のロードを始める | AC7 | 寿命 `NameOnlyAdd_ChildStartsAfterAncestorStabled` |
+| P10 | 締切の前の必須の子の `Remove` で、群の全体を取り消す | AC7 | 寿命 `UnloadNecessaryChildInWindow_GroupContinues` |
+| P11 | 遷移の token を、表示の後も見る | AC7 | `SceneTransitionsTests.SwitchScene_CanceledAfterPointOfNoReturn_CompletesTransition` |
+| P12 | 祖先の引き継ぎで、行を出さない印を渡さない | AC12 | `SceneDirectorTelemetryTests.AncestorHandover_WritesOneLoadRowPerRequest` |
+| P13 | 起動の写しが、返す直前に閉鎖を見ない | AC5 | 起動 `Add_ClosedWhileWaitingRemoval_ReportsClosure` |
+| P14 | 起動の失敗の catch が、token が取消済みでも `ReleaseAll` を呼ぶ | AC5 | 起動 `StartupFailure_ClosedDuringRemove_DoesNotReenterRelease` |
+| P15 | 起動の写しが、個体ではなく名前で `Remove` する | AC14 | 起動 `Remove_CurrentLeaving_WaitsItAndKeepsNextGeneration` |
+| P16 | `Completed` を、個体が Ready に達したら、取り下げ済みの作り手にも出す | AC8 | 進捗 `Progress_CreatorWithdrawn_NoOneReceivesCompleted` |
 
-P1〜P13 は互いに別の規則を壊すので、1 本ずつ当てる。移した test のうち patch の無い物（個体の無い `Remove`、履歴の消去など）は、消した後の code に同じ判定が残る事を差分で読む。
+P1〜P16 は互いに別の規則を壊すので、1 本ずつ当てる。移した test のうち patch の無い物（個体の無い `Remove`、履歴の消去など）は、消した後の code に同じ判定が残る事を差分で読む。
 
 ## 6. Phase B 実装結果
 
