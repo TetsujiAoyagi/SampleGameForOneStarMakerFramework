@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 1、A3 統合案）
+- status: A（revision 1、凍結済み）
 - branch: `claude/update-layer-reflection`（base は `develop`）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 b5972603d68f6f86e80337b525e51379e22ff151）を凍結。§5 の限定経路・対象集合を含む。
 - risk: `normal`（毎 frame 通るが、変更は private の走査位置。公開 API・登録の寿命・依存の変更なし）
 - owner: root（依頼者）
 - created: 2026-12-25
@@ -15,7 +15,7 @@
 - harvest to: [Update の現行仕様](../updater/UPDATER_CURRENT_SPEC.md)「登録フロー」「実行構成変更」
 - 取得案内: 同一 PC の task の非公開案内で各生成担当から引き渡す。A の凍結 snapshot（C / C'）、B の結果 snapshot（C / C'）、判定 evidence（C）、所見を分離した blind bundle（C'）はいずれも未生成。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
 
 ## 1. 目的と対象外
 
@@ -127,7 +127,7 @@
 - 構造・責務・寿命・検証経路（OpenAI GPT-6）は §0 の固定 base の clean detached checkout と A1 全文の固定 copy。SHA-256 `7F7C0B8AEF24B31AFF056EF44A4D7DE23B49342D4CF878C0ADE535BB5E2948A3`。
 - 目的レビューの空層との比較と登録時機の維持を採用。手動の事前宣言と一律の翌 frame 送りは要求しない。
 - 構造レビューで、現在層の位置を後方だけ探す実装が、順序不変・削除なしの下で入れ子を含め成立すると確認。別層に同じ native registry は接続できないため AC3 を明確化。AC1 で両段独立の初回挿入と既存層の順の指定を明記した。
-- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。凍結は §0 に記録した。
 
 - Draft PR #352 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `394c050f942cddb4cf9b79eeddfcee3a749501f2` と base の実装を静的に照合。阻害なし。空層の対照の観測対象と P4 で LateUpdate 中に新規挿入する条件の明確化を採用した。目的・利用者は不変。既定の責務・方式と受け入れ条件を変えず観測を具体化したため、A2 は再実施しない。
 
