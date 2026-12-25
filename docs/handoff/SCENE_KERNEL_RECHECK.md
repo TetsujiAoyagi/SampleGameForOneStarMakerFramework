@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `B`（段 1 は未着手）
 - branch: `claude/scene-kernel-recheck`（PR の base は `develop`）。写しの試しと Player の測定は、実験の branch `claude/scene-kernel-recheck-probe`（PR にしない。マージしない）
 - implementation base commit: `3f587295`（`develop`。PR #342 のマージ commit）。`SceneSystem`・`tools/SceneKernelOfflineTests`・`Tests/Scene` は `4c31b6e4` と同じなので、費用の記録（`4c31b6e4` の中核で測った物）をそのまま比べる相手に使える
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結（owner の承認待ち。対象は revision 2。revision 1 の `190a5d24` に外部計画レビューを反映した物）
+- A3 凍結記録: 承認者 owner（root）、2026-12-25、対象 revision 2（`7a85b8f8`）。根拠: 外部計画レビューの 2 巡目が「新たな阻害事項はなく、凍結を推奨」と答えた後、owner が chat で「指摘無し、凍結しよ」と決めた。凍結の commit は §0 と §5.1 の記録だけを変え、§1〜§5 の本文は `7a85b8f8` のまま
 - risk: `normal`（中核は、まだ製品から呼ばれていない。公開 API を変えない）
 - workflow task: `scene-kernel-recheck`
 - owner: root（依頼者）
@@ -18,10 +18,12 @@
 - Phase B result snapshot / evidence bundle: 未生成
 - C' blind bundle: 作らない（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: owner による凍結の判断。凍結の後は Phase B の段 1（写しの試し。§4）
-  - 読む物: この文書の §1〜§5、program §9 の「owner に返す事」の 4、[SCENE_KERNEL_UNVERIFIED_TESTS.md](SCENE_KERNEL_UNVERIFIED_TESTS.md) の §2.5・§6.6・§6.7
-  - 必要な権限: .NET の検査、Unity の EditMode の run、測る project の Build と起動。commit・push は上の 2 つの branch だけ
-  - 停止規則: §2.4。§1〜§5 を変えないと進めない時は、理由を書いて Phase A へ返す。owner の指示なしにマージしない
+  - 次の Phase・役割: Phase B の実装の担当。§4.3 の段 1（写しの試し）から始め、§2.2 の (a) と (b) が両方通った時だけ段 2・段 3 へ進む。段 3 の答えを §6 に書いたら、判定 C を別の session へ渡す
+  - 読む物: この文書の全部、program §9 の「owner に返す事」の 4、[SCENE_KERNEL_UNVERIFIED_TESTS.md](SCENE_KERNEL_UNVERIFIED_TESTS.md) の §2.5・§6.6・§6.7
+  - 使う道具の所在: .NET の費用の道具（L1 を含む 14 場面と `defs.csv`）は commit `9eb4421e` の `tools/Research/SceneKernelUnityCost/`（branch `claude/scene-kernel-unity-cost-probe`）。Player の費用の口と配線は `50e71964`（branch `claude/scene-kernel-unverified-tests-probe`。worktree `osm-kut` が使っている）の `tools/Research/SceneKernelWiringCost/`。どちらの branch も書き換えず、実験の branch `claude/scene-kernel-recheck-probe` へ取り込んで使う
+  - 必要な権限: .NET の検査、Unity の EditMode の run、測る project の Build と起動（この凍結で許可済み）。commit・push は §0 の 2 つの branch だけ
+  - 停止規則: §2.4。(a) か (b) を外したら、中核へ入れずに止めて owner に返す。§1〜§5 を変えないと進めない時は、理由を書いて Phase A へ返す。owner の指示なしにマージしない
+  - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
 
@@ -286,6 +288,8 @@
 | 再入の API から戻った時点で候補が空である事を求めると、正しい実装が落ちる（内側の `Pump` は `_wake` を立ててすぐ戻り、外側がまだ処理していない） | 採用。空の照合は最外の API を抜けた時だけにし、再入中の個体の参照は検査の側で持つ（I3、§4.3） |
 | 最終の head では `recheck:` の `FAIL` だけが条件なので、見た回数の超過だけでも、見落とす版を見つけた事になる | 採用。効果の列か終わりの状態の不一致だけを数え、採用した種の数で確かめる（§2.3・§2.4・AC-7）。検査の id も分けた |
 | 補足: `cycles` が単純な和だと、2 つの遷移の間で決定が入れ替わっても同じ値になる | 採用。操作と決定を、根から順に積んだ hash にする（§2.2）。探索は並列なので、列挙順の逐次 hash は使わない |
+
+2 巡目（読んだ head は revision 2 の `7a85b8f8`、2026-12-25）: 3 点とも解消、新しい阻害事項なし、凍結を推奨。
 
 - **再レビュー:** しない。直しは指摘の文言どおりで、待つ相手の表の行・合否の線は変えていない。
 
