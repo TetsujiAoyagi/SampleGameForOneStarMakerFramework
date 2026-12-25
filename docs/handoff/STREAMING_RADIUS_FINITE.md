@@ -15,7 +15,7 @@
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: docs/streaming/STREAMING_CURRENT_SPEC.md と設定の XML コメント
 - Phase A snapshot（C・C′）、Phase B result（C）、evidence（判定・監査）と blind bundle（C′）の取得案内はいずれも未生成。作業開始時の Workflow は store-not-migrated。記録先の利用が可能になったら同じ task ID で開始を確認し、原本を保全した担当が保存・引渡しを行う。未確認を完了扱いしない。
-- 引継ぎ票: 次は Phase A の外部計画レビュー。固定 commit の全文と §0 の base を読み、阻害指摘を解消後に owner が凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -68,7 +68,7 @@
 
 誤実装 P1 は追加した非有限検査だけを外し、AC1 の新規テストが失敗すること。AC2 は変更しない政策の保護であり、政策への patch は使わない。
 
-- T0 は `pwsh tools/contract-audit.ps1 -BaseRef origin/develop` と `pwsh tools/docs-audit.ps1`、差分検査。T1 の起点は `OneStarMaker.Tests.Streaming`。B はこの範囲と参照検索で見つけた影響先に絞り、テストを先に追加して旧実装で指定した失敗、その後で修正を確認する。
+- T0 は `pwsh tools/contract-audit.ps1 -BaseRef origin/develop` と `pwsh tools/docs-audit.ps1`、差分検査。T1 の起点は `^OneStarMaker\.Tests\.Streaming\.(?!Benchmark\.(?:StreamingPolicyByteTests\.|StreamingPolicyMeasurementTests\.S92_AC5_6_Measurement))`。B・判定 C・P1 の限定 run はすべて専用の Explicit 測定を外す。参照検索で追加する先も測定に一致させない。S92ByteExperiment、MeasurementSmoke、Measurement の6件を含まず、AC1・2 と通常のガード・集計試験が走ることを XML で確かめる。B はこの範囲と参照検索で見つけた影響先に絞り、テストを先に追加して旧実装で指定した失敗、その後で修正を確認する。
 - Unity 6000.6.9f1、対象 checkout の Editor を閉じた状態で `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter '<上記の正規表現>' -OutputRoot <毎回新しい空ディレクトリ>`。標準 runner の PC 全体の順番待ちに従う。終了時の停止は Harness README の既知 stall 規則に限る。終了コードだけで通過としない。
 - B と別の新規セッションで発見 C、独立レビューの収束後、判定 C が GO 候補で同 filter の限定 run を取り直す。表の各テストと全ケースが XML で Passed、失敗・不確定 0、自然終了と step の成功を照合する。誤実装の patch は判定 C が本節で指定した誤りを1つずつ戻し、同じ範囲で名指しした失敗を確認する。コンパイル失敗は検出の証明にならない。
 - head・引数、XML、ログ、step、監視 summary、patch と結果を保存し、所見を除いた固定入力を独立の C′ に渡す。独立レビューと証拠監査には設計・実装・判定に未関与の別セッションを予約。別系列を優先し、同系列の場合は共通の盲点が残ることを記録する。証拠監査と依頼分の外部実装レビュー後、最終 head で同じコマンドから `-Filter` と値を外して全 EditMode 回帰を1回行う。適用除外なし。
@@ -83,7 +83,9 @@
 - 代替構成（OpenAI GPT-6）は同じ固定 base と A0 限定の原文。限定 copy の SHA-256 `A3C0588642811C8663257003D522A1524BBEDD63BDEB49E309CC4B32FA63A820`。A1 を渡していない。
 - 目的の入力拒否、無補正、追加操作不要、既存の負荷上限を採用。等しい半径を許す案は現行のヒステリシスと既存の同値拒否試験に反するため不採用。
 - 代替案の生成時だけでの検査、隣接値と前後の境界試験を採用。構造レビューで、上限も無効な18組の引数名が変わる反例を確認。既存の拒否を先に通し、新規拒否だけを足す順に改めた。
-- 目的と利用者の変更なし。外部計画レビューは未実施。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+
+- Draft PR #350 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `e3b8a4809472a8502e4b1d248ec66928a35a693c` と base の実装を静的に照合。専用指定を要求する Explicit 測定も旧 filter では選ばれる指摘を採用した。通常の4例を選択し専用測定8例を除外する正規表現を静的に照合した。全回帰は従来通り空 filter。目的・利用者は不変。既定の責務・方式と受け入れ条件を変えず観測を具体化したため、A2 は再実施しない。
 
 ## 6. Phase B 実装結果
 
