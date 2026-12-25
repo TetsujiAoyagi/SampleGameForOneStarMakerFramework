@@ -57,6 +57,15 @@ namespace SampleGame.Tests.Editor.OutGame
             Assert.That(f.Deadlines, Has.Count.EqualTo(2));
             f.Complete(Failed);
             await retry;
+            Assert.That(f.Subtitle.text, Is.Not.EqualTo(initial));
+
+            f.ReturnReadySynchronously = true;
+            var readyRetry = f.Start();
+            Assert.That(readyRetry.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            await readyRetry;
+            Assert.That(f.Waits, Is.EqualTo(3));
+            Assert.That(f.Subtitle.text, Is.EqualTo(initial));
+            Assert.That(f.Scenes.Switches, Is.Zero);
         }
 
         [Test]
@@ -163,6 +172,7 @@ namespace SampleGame.Tests.Editor.OutGame
             internal CancellationTokenSource AttemptSource { get; private set; } = null!;
             internal CancellationToken WaitToken { get; private set; }
             internal int Waits { get; private set; }
+            internal bool ReturnReadySynchronously { get; set; }
 
             internal UniTask Start() => (UniTask)Call(Title, "StartAsync")!;
             internal UniTask PreUnload() => (UniTask)Call(Title, "OnPreUnLoadedImpl")!;
@@ -172,6 +182,13 @@ namespace SampleGame.Tests.Editor.OutGame
             {
                 Waits++;
                 WaitToken = token;
+                if (ReturnReadySynchronously)
+                {
+                    // Keep Title visible when readiness completes after the first transition check.
+                    Scenes.IsBusy = true;
+                    return UniTask.FromResult(Ready);
+                }
+
                 _completion = new UniTaskCompletionSource<Result>();
                 return _completion.Task;
             }
@@ -225,7 +242,7 @@ namespace SampleGame.Tests.Editor.OutGame
         {
             internal int Switches { get; private set; }
             public bool CanGoBack => false;
-            public bool IsBusy => false;
+            public bool IsBusy { get; set; }
             public SceneTransition? Current => null;
             public IReadOnlyList<SceneHistoryEntry> History => Array.Empty<SceneHistoryEntry>();
             public SceneBase? GetLoadedScene(string identity) => null;

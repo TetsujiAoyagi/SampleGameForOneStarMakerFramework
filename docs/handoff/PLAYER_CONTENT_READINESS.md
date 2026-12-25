@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（判定 C の限定 EditMode で AC2 が失敗。Phase B へ差し戻す）
+- status: `B`（第 3 巡の差し戻し修正を完了。動作確認へ）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: `7baaa6e8dfeb4857115f801403c329f4726aaa17`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -16,10 +16,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節（全単位を同時に収める cache 予算の前提と、不足時の `Other`）。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
-- Phase B result snapshot の取得案内・状態: 初回と差し戻し修正 2 巡分の記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
+- Phase B result snapshot の取得案内・状態: 初回と差し戻し修正 3 巡分の記録を同一 PC 内に固定済み。動作確認担当へ第 3 巡の manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 判定 C の限定 run の生証拠を同一 PC 内に固定済み。修正担当への起動指示で取得案内を渡す。GO 候補の実機証拠は未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用の固定入力を同一 PC 内に保存済み。独立レビュー担当へ起動指示で取得案内を渡す。証拠の監査用は未生成
-- 引継ぎ票: 次は Phase B の修正担当（別 session）。§0〜§8 と同一 PC 内の判定 C の raw XML・runner 記録、外部実装レビューを照合する。AC2 の件数 assert を修正する。外部所見の採否は §7 の記録に従う。権限は専用 checkout の編集・Git・対象 Editor の操作。凍結範囲を維持し、修正後は動作確認と修正差分レビューを経て、新 head で判定 C の限定 run を取り直す。C′ へ他担当の結論・所見は渡さない
+ 引継ぎ票: 次は動作確認担当（別 session）。§0、§5、§6 と同一 PC 内の第 3 巡の生記録を照合し、driver と Harness 入力の同一性および第 2 巡の公式 DryRun 記録を確認する。対象版 Player の Title 押下と字幕の疎通は Build 後の判定 C の実行担当へ渡す。動作確認後は発見 C と独立レビューの修正差分確認へ進む。レビュー収束後の判定 C では凍結 filter の限定 run を新 head で取り直す。C′ へ他担当の結論・所見は渡さない
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -416,6 +416,19 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 対象 head の登録済み検証 checkout を使い、別の Codex（OpenAI）session が新しい RunId で公式 `-DryRun` を 1 回実行した。exit 0、全 9 ケースの計画順と `base=ok` を確認。生の記録と独立レビュー用の固定入力は同一 PC 内に保存した。
 - 期待との差: DryRun で観測した範囲ではなし。
 - 未実施: 判定 C の実行担当が、対象版の key 無し Player で Title の押下疎通を確認した後、Build・publish・実機ケースの証拠を揃える。
+
+### Phase B の差し戻し修正（第 3 巡）
+
+- Codex（OpenAI）が AC2 と外部所見の採用 2 件を B 適応として修正した。AC2 は `IReadOnlyList` の公開 `Count` を 3 と照合する。索引順、Scene と asset の要求、取得元への追加照会・取得が無いことの assert を維持した。
+- Title は、待機後の寿命確認を通った `Ready` で既存の初期字幕に戻す。既存の時間切れ・再試行テストで、失敗後に同期完了する押下の直後に初期字幕が見えることを確認する。偽の待ち口が `Ready` を返す時点で遷移中にし、同じ Title の表示を観測する。
+- `ContentReadiness.EnsureAllAsync` の XML doc に、単位 session の登録前・解除後も同期で `Ready`、現存する単位 session の供給停止は `Stopped` と記した。
+- `contract-audit` はエラー・警告 0、`docs-audit` はエラー 0・harvest の定型警告 7 件。AC9 と AC15、凍結範囲、4 本の C# の変更範囲を機械照合した。生記録は同一 PC 内の manifest から取得する。
+
+### 動作確認への引継ぎ（第 3 巡の修正後）
+
+- 対象 head はこの票を含む commit。Codex（OpenAI）が専用 checkout の Unity 6000.6.9f1 の起動時 refresh で Runtime、Title と両 Editor テスト assembly のコンパイルを確認した。コンパイルエラー 0 件。AC2・AC16 の名指しメソッドと同期再試行用の fixture member がロードされていることを確認した。
+- 期待との差: コンパイルと assembly の観測範囲ではなし。公式 `-DryRun` は driver と Harness 入力の同一性を照合した上で、第 2 巡の記録を参照できる。
+- 未実施: Unity バッチテスト、誤実装 patch の実行、Build・publish、対象版の key 無し Player の押下疎通と実機ケースを判定 C へ引き継ぐ。
 
 ## 7. Phase C
 

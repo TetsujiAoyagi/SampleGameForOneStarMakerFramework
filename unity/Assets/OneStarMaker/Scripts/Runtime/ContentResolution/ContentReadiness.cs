@@ -52,7 +52,8 @@ namespace OneStarMaker.Runtime.ContentResolution
 
         /// <summary>
         /// Unity の main thread から呼び、現在の単位 session の未登録単位を索引順に要求する。
-        /// 単位 session がなければ同期で Ready が返る。
+        /// 単位 session がなければ、登録前や解除後も同期で <see cref="Status.Ready"/> が返る。
+        /// 供給停止の <see cref="FailureKind.Stopped"/> は、現存する単位 session で確認する。
         /// </summary>
         /// <remarks>
         /// Ready に必要な予算には、全単位と保持対象を同時に収める余裕が要る。

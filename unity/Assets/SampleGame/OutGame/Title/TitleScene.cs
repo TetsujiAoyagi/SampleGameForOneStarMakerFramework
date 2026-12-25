@@ -111,7 +111,6 @@ namespace SampleGame.OutGame.Title
             {
                 var lifetimeToken = _startLifetime.Token;
                 ContentReadiness.Result result;
-                bool showedPreparation;
                 _waitingForContent = true;
                 try
                 {
@@ -119,8 +118,7 @@ namespace SampleGame.OutGame.Title
                     using var attempt = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
                     _setDeadline(attempt, StartTimeout);
                     var wait = _ensureContentReady(attempt.Token);
-                    showedPreparation = wait.Status == UniTaskStatus.Pending;
-                    if (showedPreparation) SetStartSubtitle("Preparing content…");
+                    if (wait.Status == UniTaskStatus.Pending) SetStartSubtitle("Preparing content…");
                     result = await wait;
                 }
                 finally { _waitingForContent = false; }
@@ -133,7 +131,7 @@ namespace SampleGame.OutGame.Title
                     SetStartSubtitle("Content is not ready. Press Start to retry.");
                     return;
                 }
-                if (showedPreparation) SetStartSubtitle(TitleViewModel.DefaultSubtitle);
+                SetStartSubtitle(TitleViewModel.DefaultSubtitle);
                 if (!SceneFlow.CanStartSwitch(Self, Transitions.IsBusy)) return;
             }
 

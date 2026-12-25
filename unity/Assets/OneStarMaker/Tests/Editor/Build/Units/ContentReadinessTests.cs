@@ -75,7 +75,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             AssertReady(await readiness.EnsureAllAsync(default));
             Assert.That(h.Origin.OpenedSnapshot(), Is.EqualTo(opens));
             Assert.That(h.Origin.Queries, Is.EqualTo(queries));
-            Assert.That(h.Supply.Records, Has.Count.EqualTo(3));
+            Assert.That(h.Supply.Records.Count, Is.EqualTo(3));
         }, Bootstrap);
 
         [TestCase("Unavailable", Kind.Unreachable)]
