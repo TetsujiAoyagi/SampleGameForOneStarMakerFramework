@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B は段 1〜3 を終えた。次は判定 C）
+- status: `C`（判定 C は GO。次は全回帰ゲート）
 - branch: `claude/scene-kernel-recheck`（PR の base は `develop`）。写しの試しと Player の測定は、実験の branch `claude/scene-kernel-recheck-probe`（PR にしない。マージしない）
 - implementation base commit: `3f587295`（`develop`。PR #342 のマージ commit）。`SceneSystem`・`tools/SceneKernelOfflineTests`・`Tests/Scene` は `4c31b6e4` と同じなので、費用の記録（`4c31b6e4` の中核で測った物）をそのまま比べる相手に使える
-- implementation head commit: `1ecd933d`（code。これより後の commit は §0 と §6 の記録だけ）。実験の branch の head は `f8a3b026`
+- implementation head commit: `1ecd933d`（code。これより後の commit は §0・§6・§7 の記録だけ）。実験の branch の head は `f8a3b026`
 - A3 凍結記録: 承認者 owner（root）、2026-12-25、対象 revision 2（`7a85b8f8`）。根拠: 外部計画レビューの 2 巡目が「新たな阻害事項はなく、凍結を推奨」と答えた後、owner が chat で「指摘無し、凍結しよ」と決めた。凍結の commit は §0 と §5.1 の記録だけを変え、§1〜§5 の本文は `7a85b8f8` のまま
 - risk: `normal`（中核は、まだ製品から呼ばれていない。公開 API を変えない）
 - workflow task: `scene-kernel-recheck`
@@ -18,11 +18,11 @@
 - Phase B result snapshot / evidence bundle: 未生成
 - C' blind bundle: 作らない（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の担当（実装に関わっていない別の session）。§2.5 の AC-1〜AC-11 を、§6 の結果と code から判定し、§7 に書く
-  - 読む物: この文書の全部。code は `git diff 3f587295 1ecd933d`
-  - 使う道具の所在: 段 1 の写し・M1〜M6 を作る `mutate.py`・写しの機械検査 `check-copy.py` は、実験の branch `claude/scene-kernel-recheck-probe` の `tools/Research/SceneKernelRecheck/`（段 1 の build は `dc63583d`、Player は `f8a3b026`。worktree は `D:\repositories\unity\osm-krc`）。出力は Git の外で、場所は §6 の頭
-  - 必要な権限: .NET の検査、Unity の EditMode の run（`KernelComparison` だけ）。commit・push は §0 の 2 つの branch だけ
-  - 停止規則: §2.4。段 3 の値の良し悪しは合否に入れない（AC-11）。owner の指示なしにマージしない
+  - 次の Phase・役割: 全回帰ゲート（判定 C の担当が続けて流し、§7 の欄に書く）。通過の後は Phase D の担当で、マージは owner の指示を待つ
+  - 読む物: §7。D の担当は §6.3 と program の §9 も読む（移す先は上の harvest to）
+  - 使う道具の所在: 段 1 の写しと Player の測定は、実験の branch `claude/scene-kernel-recheck-probe` の `tools/Research/SceneKernelRecheck/`（worktree は `D:\repositories\unity\osm-krc`）。判定 C の道具と出力は main checkout の `artifacts\kc\`（Git の外）
+  - 必要な権限: 全回帰ゲートの run。commit・push は §0 の 2 つの branch だけ
+  - 停止規則: owner の指示なしにマージしない。ゲートで受容できない失敗が出たら B へ戻す
   - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
@@ -406,7 +406,45 @@ D3 で数えた 8 つ: 開いた兄弟 2 つ 1,911、遅らせた `Remove` の�
 
 ## 7. Phase C
 
-未着手。
+**判定: GO**（2026-12-25）。AC-1〜AC-11 は全部満たした。阻害する指摘は無い。
+
+- 対象: `1ecd933d`（code）。開始時の head は `cd97c86d` で、その差は HANDOFF だけ。
+- 独立性: 実装に関わっていない別の session。モデルは計画と同じ系列（Claude Opus 5.6）なので、共通の盲点がありうる。発見 C の担当は別に立てず、この session が検証の前に構造と code を読んだ。独立レビューと証拠の監査は `省略`（`risk: normal`）。外部実装レビューは依頼されていない。
+- 証拠: この PC の main checkout の `artifacts\kc\` と `TestResults\kc-ac8\`（Git の外）。段 1 と段 3 は、B の生の出力を自分の script（`read-stage1.py`・`read-player.py`）で読み直した。測り直してはいない。
+
+| AC | 結果 | 確かめた事 |
+|---|---|---|
+| AC-1 | 満たす | D1 は 287 件で、今の版 対 写しの 1,194 個、写し 対 直した版の 1,393 個の数に差 0。D2 の 28 行、D3 の 12,000 行も差 0。段 1 の M1〜M6 は 7 版とも不一致。必ず起きる 8 つの事と 6 つの行は、全部 1 回以上起きている |
+| AC-2 | 満たす | CSV から計算し直した L1 の比は 0.0785（B の順位による中央値では 0.0783）。線は 0.14。(a) の完了 → commit → 計測の順も、時刻で合う |
+| AC-3 | 満たす | `check-copy.py` を流した。直した版 対 `1ecd933d` は 13 file、今の版 対 `3f587295` は 12 file で、どちらも `mismatches=0` |
+| AC-4 | 満たす | 差分は `Kernel/` 7 file、`tools/SceneKernelOfflineTests/` 3 file、`docs/` 2 file。asmdef と workflow の差は無く、`Kernel/` に `public`・`protected` の行の差も無い |
+| AC-5 | 満たす | 流した。`TOTAL pass=290 fail=0 incomplete=0`、exit 0。`3f587295` の build の出力と 287 件・1,194 個の数を比べ、差 0。増えたのは `recheck:` の 3 件だけ |
+| AC-6 | 満たす | 33 件を 1 件ずつの process で流した。全部 `PASS`、exit 0。最大の `abandon-never:grid_line_inc_inc_r2` は単独で流した（2,965 秒） |
+| AC-7 | 満たす | head の `recheck:` 3 件は `PASS`（不一致 0、残り 0、見た回数 121,336 ≤ 142,000）。§2.3 の言明から自分で書いた 7 版は、`recheck:diff` が全部、効果の列の不一致で落とした（下の表） |
+| AC-8 | 満たす | 流した。total 1286、passed 1286、failed・inconclusive・skipped 0。step は `passed`・exit 0、自然終了 |
+| AC-9 | 満たす | code を読んだ。`ClosingReason` の理由は 2 つ、`CountRule` の呼び出しは 2 か所、上限は 10,000 のまま。`Pump` の `finally` が候補と欄を空にする。§4.2 の表の漏れは見つからなかった |
+| AC-10 | 満たす | `1ecd933d` の CI は全 job 成功。中核の群の最長は `k2a-late` の 946 秒で、上限（30 分）は変えていない |
+| AC-11 | 満たす | CSV から計算し直した値が §6.3 と一致した。C4 の比は中央値 1.259・p95 1.206、C2 の p95 は 0.3590 ms。起動は全部有効 |
+
+自分で書いた誤りの版と、`recheck:diff` の不一致の数（800 本の中）:
+
+| M1 | M2 | M3 | M4（1 つ目） | M4（2 つ目） | M5 | M6 |
+|---|---|---|---|---|---|---|
+| 436 | 22 | 55 | 11 | 9 | 21 | 575 |
+
+M6 は §6 の版より広く、始めの並びとの番号での合流も外した。条件の外の確かめとして、B の使っていない種 2000〜6999（2 つの木、2 方向、20,000 本）も流し、不一致は 0。
+
+**所見（どれも阻害しない。code は直していない）**
+
+1. `KernelGuards` の冒頭の「条件を足す時は、その条件が偽の間に変わらない個体を waitFor に返す事」は、意味が逆に読める。正しくは「その個体が変わらない限り、条件が偽のままである個体」。直前の文は正しい。次に `Kernel/` を触る時に直す。
+2. `KernelNameSlots.cs`（+7 行）は §3 の責務マップに無い。`KernelRecheck.cs` は 383 行（見込みは約 230）、`KernelRecheckChecks.cs` は 657 行（同 約 330）。役割の混ざりは無い。
+3. §6 の補足: D1 の今の版の最初の run（`d1-base.txt`）は、実行 file の置き場所から repo の root を見つけられずに落ち（exit 127）、1 回流し直している。§2.4 の範囲内だが、§6 に書かれていない。
+4. §6.3 の「GC 0」は C1〜C4 の事で、C5 の組の中では GC が在る。
+5. N2 は、frame ごとにまとめて数えると直した版が 1.25 倍になる（道具の標本ごとの読みでは 0.93 倍）。合否には入らない。
+
+**未確認:** 個体が 256 を超える時の費用と、段 1・段 3 の測定の再現（生の出力の読み直しだけ）。
+
+**全回帰ゲート:** `未実施`（この節の commit を最終の head として、判定 C の担当が続けて流す）。
 
 ## 8. Phase C'
 
