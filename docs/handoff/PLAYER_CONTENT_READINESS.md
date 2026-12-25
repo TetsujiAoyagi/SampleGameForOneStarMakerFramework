@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（凍結済み A3 revision 4 を実装。次は動作確認）
+- status: `B`（動作確認から差し戻し。検証 driver のケース登録で停止）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: この票を含む commit
+- implementation head commit: `d8a1e727c8d079c8099c262b54c7c8617f5a324c`
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -19,7 +19,7 @@
 - Phase B result snapshot の取得案内・状態: 同一 PC 内に固定済み。動作確認担当へ起動指示で取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は動作確認の担当（別 session）。§0・§5・§6 と起動指示のローカル取得案内を読み、固定された head で検証経路を確認する。Windows の対象 Unity Editor、Player の build・起動と desktop 操作の権限が必要。停止規則は §4 と動作確認の手順を使う。判定 C の照合 script と正式な合否は後続へ渡す。C′ へレビュー所見は渡さない
+- 引継ぎ票: 次は Phase B の修正担当（別 session）。凍結済み A3 revision 4 と §6 の動作確認の停止を照合し、§3 の範囲で driver のケース登録を修正する。凍結したテスト名、実機ケース、受け入れ条件は維持する。必要な権限は専用 checkout の編集と Git。修正後に動作確認へ戻し、Build・Unity バッチテスト・高コスト証拠は判定 C に渡す。C′ へ他担当の所見は渡さない
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -381,3 +381,11 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 機械検査は `contract-audit` がエラー・警告 0、`docs-audit` がエラー 0・既存警告 6。AC9 は該当 0 件。AC15 は凍結したファイル範囲、除外 3 フォルダ、説明コメントと 3 定数の宣言を照合した。新しい driver の PowerShell 構文も確認した。
 - 専用 worktree の Unity 6000.6.9f1 を最終ソースで起動し、対象の Runtime・SampleGame・Editor テスト assembly のコンパイルを確認した。最新のコンパイル結果はエラー 0。新規のテスト型と Player case が生成された assembly に含まれることを確認した。
 - 未実行: EditMode テスト、Player build・publish・起動、実機操作、AC10〜AC14 の判定、誤実装 patch の実行、判定 C の照合 script、全回帰。動作確認および後続のレビューと判定に引き渡す。
+
+### 動作確認
+
+- 対象 head: `d8a1e727c8d079c8099c262b54c7c8617f5a324c`。別の Codex（OpenAI）session が Windows で実施。Phase B の manifest 全 8 件と対象版のコンパイル済み assembly 5 件を照合した。専用ブランチの worktree は clean。
+- 対象 head の登録済み detached checkout で `tools/s45b-player-readiness.ps1` の `-DryRun` を 1 回実行した。ケース登録時に `case の名前 は 32 文字までです: LaunchPlayableUnitsStallRecoverHuman`、exit 1。ケースが始まる前に停止した。生の出力は同一 PC 内に保存し、Phase B の修正担当へ案内する。
+- 期待との差: 凍結済みの検証 driver がケースを登録できないため、Phase B へ差し戻す（第 1 巡）。
+- 未実施: 対象版の key 無し Player が手元に無いため、Title の押下疎通は判定 C の Windows 実行担当が BuildPlayable 後、実機判定用の起動前に行う。Build・単位 publish・AC10〜AC14 の実機操作と記録は判定 C に引き継ぐ。
+- 発見 C、独立レビュー、判定 C、証拠の監査、全回帰ゲート: 未実施。
