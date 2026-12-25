@@ -15,7 +15,7 @@
 - harvest to: [Update の現行仕様](../updater/UPDATER_CURRENT_SPEC.md)「登録フロー」「実行構成変更」
 - 取得案内: 同一 PC の task の非公開案内で各生成担当から引き渡す。A の凍結 snapshot（C / C'）、B の結果 snapshot（C / C'）、判定 evidence（C）、所見を分離した blind bundle（C'）はいずれも未生成。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビュー。固定 commit の全文と §0 の base を読み、阻害指摘を解消後に owner が凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -42,7 +42,7 @@
 
 ### 2.1 A0 の問いと最低条件
 
-**問い**　層の追加を含む一度の走査が、登録先が最初から空で存在した場合と同じ結果になるか。通常の Driver の 1 frame では各段を 1 回ずつ呼ぶ。回数を数える単位は各 API の 1 呼び出しとする。
+**問い**　層の追加を含む一度の走査が、登録先が最初から空で存在した場合と同じ要素のイベント列になるか。空バッチも受け取る任意の backend の呼出数は比較に含めない。通常の Driver の 1 frame では各段を 1 回ずつ呼ぶ。回数を数える単位は各 API の 1 呼び出しとする。
 
 | 最低条件 | 主張 | 崩しうる経路 |
 |---|---|---|
@@ -63,7 +63,7 @@
 |---|---|
 | AC1（I1・I2・S1） | Update と LateUpdate で別々の新しい Coordinator を使い、M の各段から、新規 B を順 5、同順 10 の ID「B」「Z」、順 20、既存 T のそれぞれへ登録。既存層への登録は明示的に同じ layerOrder を渡す。さらに X より前の 2 層を同時に新設する組、先頭 X と末尾 T が自身より前に追加する組を持つ。frame 1 の両段とも X→M→T 各 1、B の全段 0。frame 2 で B の Start 1、既存各層と B は両段各 1 で指定順。同じ層の同順位は登録順。別組で X を pause すれば Start はあるが X の両 Tick は 0 |
 | AC2（I2・S1） | M.Start で同一 M と処理済み X へ追加、X より前へ 2 層新設、未処理の新規層（20）と既存 T へも追加。初回の活性化は X・M・新規 20・元の T・T の追加分の順で 5 件。前の 2 層は空。次の活性化は X と M の追加分だけの 2 件、以後 0。前に挿したため M の追加分が初回に始まれば失敗 |
-| AC3（I1・S1） | M に native と managed を置き、両段各々で managed から前へ層を追加。別組で M の native backend から前へ空層を追加。どちらも M の native→managed は各段 1 回、T まで届く。前後の各層に異なる registry を用意し、M.Update で新しい前後の別層へ native を登録する組では、前の層は同じ Update に届かず、後の層は届く。LateUpdate には双方とも届く |
+| AC3（I1・S1） | M に native と managed を置き、両段各々で managed から前へ層を追加。LateUpdate の組では Update で新設済みの ID を使わず、LateUpdate 中に初めて挿入する。別組で M の native backend から前へ空層を追加。どちらも M の native→managed は各段 1 回、T まで届く。前後の各層に異なる registry を用意し、M.Update で新しい前後の別層へ native を登録する組では、前の層は同じ Update に届かず、後の層は届く。LateUpdate には双方とも届く |
 | AC4（I1・I2） | M の各 Tick から M より前に B を登録し、Coordinator の活性化を直接 1 回呼ぶ。B.Start はその呼出しで 1、外側の X・M・T は各段 1。B は開始後に到達する段から実行（Update 中なら同 frame の LateUpdate、LateUpdate 中なら翌 Update）。別組で M が既存要素を前の新層に重複登録し、発生する層競合の例外を callback 内で受けても X・M・T は各 1 |
 | AC5（I3） | 既存の GC 計測で正の対照を検出し、定常時 1,000 回の GC.Alloc が 0、処理の進行も一致する。層の新設そのもの、pending ありの既存 ToArray、native 側の既存 delegate、例外時はこの計測外 |
 
@@ -127,7 +127,9 @@
 - 構造・責務・寿命・検証経路（OpenAI GPT-6）は §0 の固定 base の clean detached checkout と A1 全文の固定 copy。SHA-256 `7F7C0B8AEF24B31AFF056EF44A4D7DE23B49342D4CF878C0ADE535BB5E2948A3`。
 - 目的レビューの空層との比較と登録時機の維持を採用。手動の事前宣言と一律の翌 frame 送りは要求しない。
 - 構造レビューで、現在層の位置を後方だけ探す実装が、順序不変・削除なしの下で入れ子を含め成立すると確認。別層に同じ native registry は接続できないため AC3 を明確化。AC1 で両段独立の初回挿入と既存層の順の指定を明記した。
-- 目的と利用者の変更なし。外部計画レビューは未実施。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+
+- Draft PR #352 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `394c050f942cddb4cf9b79eeddfcee3a749501f2` と base の実装を静的に照合。阻害なし。空層の対照の観測対象と P4 で LateUpdate 中に新規挿入する条件の明確化を採用した。目的・利用者は不変。既定の責務・方式と受け入れ条件を変えず観測を具体化したため、A2 は再実施しない。
 
 ## 6. Phase B 実装結果
 
