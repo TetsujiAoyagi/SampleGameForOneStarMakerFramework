@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（限定 EditMode、M1〜M8、キーなし操作の事前確認を完了。BuildPlayable c26c の終了停滞は owner 受容。§7）
+- status: `C`（判定 C の限定 run・M1〜M8・AC10〜AC14 を照合済み。証拠の監査へ進む。§7）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: `a46408332f9d071f74b012d9b329ad771bc55efe`
+- implementation head commit: `a46408332f9d071f74b012d9b329ad771bc55efe`（判定の実装 SHA を保持するローカル tag `evidence/s4-5b-player-content-readiness/1`）
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -17,9 +17,9 @@
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回と修正 3 巡分の旧 PC 内の固定記録は、この PC では未取得。実装履歴とレビュー状況の確認には公開 commit と PR を使う。
-- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode、M1〜M8、BuildPlayable 3 回分とキーなし操作の事前確認の原記録はローカル固定済み。限定 run、M1〜M8、BuildPlayable 3 回分、事前確認の取得を確認した。取得案内は判定担当が保持。AC10〜AC14 の正式な実機証拠は取得中。
-- C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。今回の判定 C に基づく証拠監査用は未生成。
-- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId の単位用 Player 作成、publish、AC10〜AC14 の取得・照合を続ける。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
+- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode、M1〜M8、BuildPlayable 3 回分とキーなし操作の事前確認の原記録はローカル固定済み。限定 run、M1〜M8、BuildPlayable 3 回分、事前確認の取得を確認した。正式シナリオ c26c の Player・HTTP・runner の原記録、操作時刻の境界と目視用の原画像をローカル固定した。取得案内は判定担当が保持。
+- C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。今回の固定入力はローカル固定済み。未関与の Codex（OpenAI）セッションに取得案内を渡して監査を開始した。同系列の共通の盲点がありうる。
+- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId で AC10〜AC14 の実機証拠を取得して照合した。次は証拠の監査の担当が固定入力を確認する。監査後にグラフィックス有効の全回帰ゲートへ進む。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -468,7 +468,13 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - c26b から隔離した Player のコピーを単位起動の環境変数なしで起動した。画面操作ツールは接続時にタイムアウトしたため、owner がデスクトップでスタートを 1 回押下し InGame 到達を確認した。同じ起動のゲームログに Start requested. と Player ready at Cell stream spawn があり、キーなし操作の事前確認は完了。Player を閉じるところまで確認し、生ログは事前確認の証拠として保存した。
 
 - c26c の CopyUnitPlayer と Publish は base=ok。Publish の Unity は自然終了・exit 0。正式な publish の起動口と spring-full を確認し、結果の revision、取得元 head と索引の SHA-256 が一致した。
-- 実機の offline 照合を作り直し、AC10〜AC14 の各合成正例と、凍結条件で指定した異常例 57 件（ログ・時系列・終了等 51 件、cache 6 件）で期待結果を確認した。実行 script と合成記録はローカル固定済み。実機の原記録への適用は未実施。
+- 実機の offline 照合を作り直し、AC10〜AC14 の各合成正例と、凍結条件で指定した異常例 57 件（ログ・時系列・終了等 51 件、cache 6 件）で期待結果を確認した。実行 script と合成記録はローカル固定済み。c26c の実機の原記録にも適用した。
+
+- AC10・AC11: 初回 Scene の観測から 1.57 秒で必要な先読みが揃った。bootstrap 2 単位から索引の 4 単位を cache に収めた。owner のスタート押下 1 回でキャッシュから登録して InGame に到達し、その押下境界以降の HTTP 要求は 0。Title と InGame の原画像、押下と閉窓の UTC 区間、生ログ断面を保存した。Player は閉窓を受けて自然終了・exit 0。
+- AC12: 応答ヘッダー前と body 1 byte 後を止めた 2 接続で、同じ接続からの切断まで照合した。最初の押下から blocked 観測までは 33.21 秒。owner は再試行字幕を撮影し、規則解除後の 2 回目の押下で InGame へ到達した。対象 file の成功 GET と全 4 単位の cache、Player の自然終了・exit 0 を確認した。
+- AC13: body 1 byte の停止後、初回 Scene から 0.77 秒で閉窓を要求し、Player は要求から 1.08 秒で自然終了・exit 0。bootstrap と索引で対象より前の単位だけが残った。AC14: key なしの playable は 60 秒生存を確認して自然終了した。smoke は 3.62 秒で自発終了し、schema 2 の receipt に指定の全 10 段階が順番どおり記録された。両方 exit 0。
+- 実機での照合時にファイルの marker 時刻と PowerShell の操作区間に 1 ms 未満の差があった。fixture が使った marker の原時刻、byte 数で固定したログ境界、別に保存した操作区間を照合した。bootstrap の closure は索引からたどった集合と照合した。原記録の変更なしに、実機条件と凍結済みの異常例 57 件を確認した。
+- 限定 EditMode、M1〜M8、AC1〜AC16 の機械・実機・実装照合を終了し、判定 C は GO。現 head の原記録を固定し、C′ の独立した証拠の監査へ送る。
 
 ### 全回帰ゲート
 
@@ -479,4 +485,4 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 独立レビュー: 完了（初回）。発見 C と同じ実装 head の固定した凍結条件、実装差分、機械記録を別の Codex（OpenAI）session で照合。PR、先行担当の会話・所見は入力に含めなかった。同じ OpenAI 系列の共通の盲点がありうる。
 - 独立レビューの初回の阻害: AC3 の失敗報告の競合、AC10〜AC12 の操作境界の記録欠落。両担当が所見を確定した後に突き合わせ、2 件とも B に差し戻した。
 - 独立再レビュー: 実装 head `7baaa6e8dfeb4857115f801403c329f4726aaa17` の修正差分で 2 件の解消と新規阻害がないことを確認した。前回と同じ独立 session が判定し、他担当の所見を渡さなかった。
-- 証拠の監査: 未実施。
+- 証拠の監査: 固定入力を渡し、未関与の新規 Codex（OpenAI）セッションで実施中。
