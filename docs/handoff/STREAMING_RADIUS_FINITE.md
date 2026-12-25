@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 1、A3 統合案）
+- status: A（revision 1、凍結済み）
 - branch: claude/streaming-radius-finite
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 201ea10e16f82a4f99a15e50db2e560129d4f333）を凍結。§5 の限定経路・対象集合を含む。
 - risk: high
 - 理由: 公開コンストラクターの受理範囲を狭める。
 - owner: root
@@ -15,7 +15,7 @@
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: docs/streaming/STREAMING_CURRENT_SPEC.md と設定の XML コメント
 - Phase A snapshot（C・C′）、Phase B result（C）、evidence（判定・監査）と blind bundle（C′）の取得案内はいずれも未生成。作業開始時の Workflow は store-not-migrated。記録先の利用が可能になったら同じ task ID で開始を確認し、原本を保全した担当が保存・引渡しを行う。未確認を完了扱いしない。
-- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
 
 ## 1. 目的と対象外
 
@@ -83,7 +83,7 @@
 - 代替構成（OpenAI GPT-6）は同じ固定 base と A0 限定の原文。限定 copy の SHA-256 `A3C0588642811C8663257003D522A1524BBEDD63BDEB49E309CC4B32FA63A820`。A1 を渡していない。
 - 目的の入力拒否、無補正、追加操作不要、既存の負荷上限を採用。等しい半径を許す案は現行のヒステリシスと既存の同値拒否試験に反するため不採用。
 - 代替案の生成時だけでの検査、隣接値と前後の境界試験を採用。構造レビューで、上限も無効な18組の引数名が変わる反例を確認。既存の拒否を先に通し、新規拒否だけを足す順に改めた。
-- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。凍結は §0 に記録した。
 
 - Draft PR #350 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `e3b8a4809472a8502e4b1d248ec66928a35a693c` と base の実装を静的に照合。専用指定を要求する Explicit 測定も旧 filter では選ばれる指摘を採用した。通常の4例を選択し専用測定8例を除外する正規表現を静的に照合した。全回帰は従来通り空 filter。目的・利用者は不変。既定の責務・方式と受け入れ条件を変えず観測を具体化したため、A2 は再実施しない。
 
