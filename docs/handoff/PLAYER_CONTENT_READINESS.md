@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（第 3 巡の差し戻し修正を完了。動作確認へ）
+- status: `C`（別 PC から判定 C を再開。§7「別 PC での再開」）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: この票を含む commit
+- implementation head commit: `a46408332f9d071f74b012d9b329ad771bc55efe`
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -16,10 +16,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節（全単位を同時に収める cache 予算の前提と、不足時の `Other`）。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
-- Phase B result snapshot の取得案内・状態: 初回と差し戻し修正 3 巡分の記録を同一 PC 内に固定済み。動作確認担当へ第 3 巡の manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
-- evidence bundle の取得案内・状態: 判定 C の限定 run の生証拠を同一 PC 内に固定済み。修正担当への起動指示で取得案内を渡す。GO 候補の実機証拠は未生成
-- C' blind bundle の取得案内・状態: 独立レビュー用の固定入力を同一 PC 内に保存済み。独立レビュー担当へ起動指示で取得案内を渡す。証拠の監査用は未生成
- 引継ぎ票: 次は動作確認担当（別 session）。§0、§5、§6 と同一 PC 内の第 3 巡の生記録を照合し、driver と Harness 入力の同一性および第 2 巡の公式 DryRun 記録を確認する。対象版 Player の Title 押下と字幕の疎通は Build 後の判定 C の実行担当へ渡す。動作確認後は発見 C と独立レビューの修正差分確認へ進む。レビュー収束後の判定 C では凍結 filter の限定 run を新 head で取り直す。C′ へ他担当の結論・所見は渡さない
+- Phase B result snapshot の取得案内・状態: 初回と修正 3 巡分の旧 PC 内の固定記録は、この PC では未取得。実装履歴とレビュー状況の確認には公開 commit と PR を使う。
+- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の判定 C で §7 の範囲を再取得中。
+- C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。今回の判定 C に基づく証拠監査用は未生成。
+- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使い、§5・§7 の再取得を行う。凍結 filter の限定 run と M1〜M8、Windows Player の AC10〜AC14 が必須。Windows Player は新しい RunId の BuildPlayable 1 件から再開し、詳細 packed asset 検査と Unity の終了を確認してから後続を実行する。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -447,6 +447,14 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - 採用: 再押下が同期で `Ready` になった場合にも失敗字幕を解消する。通常起動の初期字幕と、Title の退場開始後に副作用を出さない契約を維持する。追加の log は採用しない。
 - 採用: session が無ければ登録前と解除後も `Ready`、現存の単位 session の供給停止では `Failed / Stopped` という現行の契約を公開口の XML doc に明記する。Phase D の harvest へも反映する。
 - 保留: `program.json` の一時的な共有違反は実測されておらず、凍結条件の証拠経路を妨げた場合に扱う。`ContentUnitStartup` の古い XML doc は AC15 の変更範囲外のため後続へ送る。
+
+### 別 PC での再開
+
+- owner の依頼で、公開済みの実装 a46408332f9d071f74b012d9b329ad771bc55efe を再開の基準にした。PR が以前示した引継ぎ commit は旧 PC にあり、GitHub から取得できなかった。凍結版は revision 4 のまま。以前の発見 C・独立レビューの第 3 巡完了は PR の状態記録に基づく。
+- 再開担当の Codex（OpenAI）が第 3 巡の修正と凍結条件を照合した。AC2 の公開 Count、AC16 の同期 Ready 時の字幕と退場・取消のガード、AC1 の単位 session 不在時の契約が成立する実装になっている。新規の阻害指摘はなし。AC9・AC15 を機械照合し、contract-audit はエラー・警告 0、docs-audit はエラー 0・定型警告 7。
+- 再取得は凍結 filter の限定 EditMode、M1〜M8 と AC10〜AC14。旧 PC で採取した XML・patch・原記録・照合 script は取得できていない。M1〜M8 は §5 の言明から個別の patch を作り直し、実装 SHA に適用できることを確認した。
+- 旧 PC の実機経路は PR の記録によれば詳細 packed asset データの取得で停止した。この PC では既存の DetailedBuildReport と packed assets 検査を使い、初回の Player build を専用 checkout で BuildPlayable 1 件に絞る。成功したら同じ RunId で凍結済みの残りのケースを取得し、失敗したら原記録から次の取得範囲を決める。
+- Workflow の status はこの PC で store-not-migrated。新しく得た原記録はローカルに保持し、保存・取得の成立は別途確認する。証拠の監査と全回帰ゲートは未実施。
 
 ### 全回帰ゲート
 
