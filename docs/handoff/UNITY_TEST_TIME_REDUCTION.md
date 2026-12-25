@@ -15,7 +15,7 @@
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の §2.1・§8・R1（時間の内訳と回収の見立て）、[Harness README](../../tools/Harness/README.md)（内訳の読み方を恒久にする場合）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の主担当。外部の計画レビューの所見を反映し、owner の凍結を受ける。K5（§2.5）は凍結の後すぐ B へ渡せる。K2（§2.6）は §4 の「入口の測定」（Unity の起動 0 回）の後に確定する。
+  - 次の Phase・役割: Phase A の主担当。作業は順に、(1) K5 の A2（アーキテクチャゲートと目的レビューの 2 件。目的レビューには §1 の目的・利用者の原文だけを渡す）、(2) A3 の統合と外部の計画レビューの 2 巡目、owner の凍結。K5（§2.5）は凍結の後に B へ渡す。K2（§2.6）は §4 の「入口の測定」（Unity の起動 0 回）で確定してから、K2 の A2・A3 を行う。
   - 読む範囲: 全節。
   - 必要な権限: なし（.NET の build と実行だけ）。Unity の起動は A3 の後。
   - 停止規則: A3 の凍結まで Unity を起動しない。この文書を根拠に、製品・test・Harness・工程の規則を変えない。
@@ -120,9 +120,9 @@ owner の指示（2026-12-25）: 減ると分かっている物は、減らす�
   - **I-b runner と Unity の実行に届かない。** 差分は `watch-unity-run.ps1` と、その offline test だけ。`run-tests.ps1`、`WatchUnityRun.psm1` の停止の手順、`UnityRunSlot*.psm1` の差分は 0。
 - **成立条件:** offline test を 1 件足す。fake の runner が終わった後、`-PollSeconds` を大きく（例: 600）した見張りが、その間隔を待たずに summary を出して exit 0 で終わる。今の実装はこの test で赤になる。
 - **見送る結果:** 既存の offline test が、test を変えないと通らない（判定が変わっている）。その時は変更を入れない。
-- **判定定義:** GO は I-a・I-b と成立条件が成り立った時。
-- **全回帰ゲートの適用除外（A3 で owner が決める）:** 見張りは `tools/Harness/` に在るが、runner を外から起動して file と process を読むだけで、runner の引数にも Unity の実行にも届かない（I-b）。約 53 分の全回帰は、この変更について何も確かめない。代替証拠は、offline test の全通過と、見張り経由の限定 run 1 本（既存の小さい filter、`-WithGraphics`）が自然終了して `watch-summary.json` の `watchExit=0`・`forcedStop=false`・`stepStatus=passed` になる事である。
-- **Unity の起動の上限:** 1 回（上の限定 run）。効果の測定のための run は足さない。短縮は、その 1 本と以後の実 run の `watch-summary.json`（`endedAt` と step の `process.endedAt` の差）で読める。
+- **判定定義:** 判定 C の GO は、I-a・I-b と成立条件が成り立ち、下の限定 run が代替証拠の値になった時。
+- **全回帰ゲートの適用除外（A3 で owner が決める）:** 見張りには自分の run の Unity を止める経路が在るので、「Unity に届かない」は理由にしない。理由は差分の性質である: 替えるのは待ち方の 3 か所だけで、`WaitForExit` が間隔より早く戻るのは launcher が終わった時に限られ、その時は次の周回の先頭の `HasExited` で、停止の手順より先に loop を抜ける。launcher が生きている間の周回の間隔と、停止の手順に入る条件（XML の完成から `-GraceSeconds`）は今と同じになる。runner の引数と `run-tests.ps1` は変えない（I-b）。約 53 分の全回帰は、この差分について何も確かめない。代替証拠は、既存の停止系を含む offline test の全通過、足す offline test が変更前に赤・変更後に緑になる事、見張り経由の限定 run 1 本（既存の小さい filter、`-WithGraphics`）が自然終了して `watch-summary.json` の `watchExit=0`・`forcedStop=false`・`stepStatus=passed` になる事である。
+- **Unity の起動の上限:** 1 回。上の限定 run で、判定 C の実行担当が流す。B は offline test までで、Unity を起動しない。効果の測定のための run は足さない。採否は offline test の変更前の赤・変更後の緑で決め、短縮の値は、その 1 本と以後の実 run の `watch-summary.json`（`endedAt` と step の `process.endedAt` の差）で読むだけにする。
 - **未決事項:** なし（上の適用除外は凍結の承認に含める）。
 
 ### 2.6 次のスライス: K2（入口の測定の後に確定する）
@@ -134,15 +134,15 @@ owner の指示（2026-12-25）: 減ると分かっている物は、減らす�
 - **進める最低条件（入口の測定の結果で確定する。下は初稿）:**
   - 不変条件
     - **I1 test を減らさない。** 対象の class の leaf の完全名の集合が、前後の限定 run の XML で一致する（追加・削除・改名 0。`Ignore`・`Explicit` にした物 0）。主張を崩しうる経路: `[TestCase]` の行の統合、遅い行の削除、条件付きの skip。
-    - **I2 test の言明を弱めない。** 差分は test の support の file に限り、対象の test の method の本体（assert、期待値、timeout と待ちの値）の差分が 0、`unity/Assets/OneStarMaker/Scripts/` の差分が 0。主張を崩しうる経路: support の側で fault の注入を軽くして失敗の経路を通らなくする、接続の閉じ方の記録（`ClientClosed`）を取らなくする、server を共有して test の間の独立を失う。探索した境界は `ContentOriginTestSupport.cs` の `LoopbackHttpServer` までで、`HttpFault` の使われ方と製品の HTTP の経路は未確認。
+    - **I2 test の言明を弱めない。** 差分は test の support の file に限り、対象の test の method の本体（assert、期待値、timeout と待ちの値）の差分が 0、`unity/Assets/OneStarMaker/Scripts/` の差分が 0。主張を崩しうる経路: support の側で fault の注入を軽くして失敗の経路を通らなくする、接続の閉じ方の記録（`ClientClosed`）を取らなくする、server を共有して test の間の独立を失う。探索した境界は `ContentOriginTestSupport.cs` の `LoopbackHttpServer` までで、`HttpFault` の使われ方と製品の HTTP の経路は未確認。support の変更が通る障害の経路ごとに、「注入が起きなかった時に赤になる既存の assert（test の完全名と行）か、I3 の patch」を表で対応付ける（入口の測定の後、A3 の前）。例: `HttpContentOriginTests` の `NetworkFailure_…` は、`withSecondOrigin=true` の行では最初の取得元の失敗の理由を assert しないので、その行だけでは注入の漏れを拾えない（`false` の行が拾う）。対応付けられない経路は変更の対象から外し、外すと 300 秒に届かないなら見送る。
     - **I3 検出力を保つ。** 対象の class に名指しの test を持つ既存の誤実装の patch（S4-3c-2〜5 の表から、support の変更が通る経路の物を最大 3 本。A1 の残りで選び A3 で凍結）が、変更後の head でも名指しの test を赤にする。
   - 成立条件
-    - **C1** 変更後の限定 run で、対象の class の leaf の duration の合計が、§2.2 の全回帰の XML の同じ leaf の合計（797 秒）より 300 秒以上短い。変更前の run は足さない。
+    - **C1** 比べる leaf を、基準の XML（§2.2 の 2026-12-22 の全回帰）で名前に `Http` を含む 67 件の完全名に固定する（A3 で一覧を凍結）。変更後の限定 run の XML から同じ 67 件だけを集計し、その duration の合計が基準の合計（797 秒）より 300 秒以上短い。同じ class の他の leaf は C1 に入れない（I1 と C2 は class の全件で見る）。変更前の run は足さない。
     - **C2** 対象の class の全 leaf が `Passed`。
 - **受け入れ条件:** I1〜I3 と C1・C2 の観測を、§5 の限定 run と patch の run の XML で読む。条件の表（leaf の集合の照合、差分の file の一覧、patch と名指しの test）は入口の測定の後に書く。
 - **ここでは答えない問い:** 配信・cache を Unity の外で判定する事（program の V1〜V4）。製品の HTTP の経路が Mono の上で遅い場合の製品の直し（見つかったら、配信・cache の所有 program の入力にする）。K3〜K6（下の順）。
 - **スライス分割の判断:** 分ける。K2 の実装と、根（K1）の着手の判断は別の問いである。K3〜K6 は変更理由が独立なので、それぞれ別のスライスにする。入口の測定は K2 の A1 の一部として行い、別のスライスにしない（Unity を起動せず、結果で K2 の設計が決まるため）。
-- **判定定義:** GO は I1〜I3 と C1・C2 が全部成り立ち、全回帰ゲートを通過した時。NO-GO はそれ以外で、変更を入れない。
+- **判定定義:** 判定 C の GO は I1〜I3 と C1・C2 が全部成り立った時。NO-GO はそれ以外で、変更を入れない。全回帰ゲートの通過は判定 C の条件ではなく、GO の後のマージの条件である（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。
 - **停止規則:** 入口の測定で「見送る結果」の (1) か (2) に当たれば、A3 へ進まず閉じる。Unity の起動は §5 の上限まで。
 - **A3 後の例外承認・決定記録:** なし（未凍結）
 - **本文へ転記した実装制約:** 新規または編集する Unity 側の `.cs` は先頭に `#nullable enable`。test で `Task.Delay` / `Thread.Sleep` を使わない。asmdef の参照を足さない。`record` を使わない。
@@ -154,7 +154,7 @@ owner の指示（2026-12-25）: 減ると分かっている物は、減らす�
 2. K3（`Library` の使い回し）。次に新しい検証用 checkout が要るスライスで、比較を相乗りさせる。
 3. K6（timeout 待ち）。hang する patch を持つスライスが出た時に、その A1 で扱う。
 
-program の R1 の本文（timeout と見張りを先に見る）は、この実測（R1 の 2 つは全体の数 % で、塊は全回帰の test 本体と、特定の filter の開始待ちに在る）で順が変わる。program の §2.1・§6.3 の R1・§8 への反映は、この文書の A3 の commit と同じ変更で行う。
+program の R1 の本文（timeout と見張りを先に見る）は、この実測（R1 の 2 つは全体の数 % で、塊は全回帰の test 本体と、特定の filter の開始待ちに在る）で順が変わる。program の §2.1・§6.3 の R1・§8 への反映は、この文書の A3 の commit と同じ変更で行う。反映するのは、候補の順と、K5 の採否を専用の前後の測定ではなく offline test の変更前の赤・変更後の緑で決める事の 2 つである。
 
 ## 3. 責務マップ（K2 の行は入口の測定で確定する）
 
@@ -171,7 +171,7 @@ program の R1 の本文（timeout と見張りを先に見る）は、この実
 
 ### K5 の実装（A3 の後）
 
-- 順序: offline test を足して赤を見る → `watch-unity-run.ps1` の 3 行を替える → `WatchUnityRun.Tests.ps1` の全通過 → 見張り経由の限定 run 1 本 → push。
+- 順序: offline test を足して赤を見る → `watch-unity-run.ps1` の 3 行を替える → `WatchUnityRun.Tests.ps1` の全通過 → push。見張り経由の限定 run 1 本は、レビューの後に判定 C が流す。
 - Phase A へ差し戻す条件: 既存の offline test を変えないと通らない。3 行の外（停止の手順、summary）を変える必要が出た。
 
 ### K2 の入口の測定（A1 の残り。Unity の起動 0 回。A3 の前に行う）
@@ -191,25 +191,25 @@ program の R1 の本文（timeout と見張りを先に見る）は、この実
 
 ### K2 の実装（入口の測定と A3 の後）
 
-- 変更対象は §3 の 1 行目だけ。順序: support の直し → 対象の class の限定 run（T1）→ push。
+- 変更対象は `ContentOriginTestSupport.cs` だけ（§3 の K2 の行）。順序: support の直し → 対象の class の限定 run（B の T1）→ push。
 - Phase B から Phase A へ差し戻す条件: 対象の test の method の本体か製品 code を変えないと I1〜I3 を保てない。短縮が 300 秒に届かない。
 - 対象外を維持する方法: 差分の file の一覧を I2 の照合に使う（`git diff --name-only <base> <head> -- unity/ tools/`）。
 
 ## 5. テストとレビュー計画
 
-**K5。** 機械検査と `WatchUnityRun.Tests.ps1`（T0）、見張り経由の限定 run 1 本（§2.5）。誤った実装の patch は使わない（足す offline test が、今の実装で赤になる事で代える）。全回帰ゲートは §2.5 の適用除外。
+**K5。** 機械検査と `WatchUnityRun.Tests.ps1`（T0）、判定 C が流す見張り経由の限定 run 1 本（§2.5）。誤った実装の patch は使わない（足す offline test が、今の実装で赤になる事で代える）。全回帰ゲートは §2.5 の適用除外。
 
 **K2。**
 
-- **限定 run（A3 の後。1 本）。** 変更後（GO 候補の head）を、`-WithGraphics`、見張り経由で、対象の class だけの filter で流す。他の Unity が動いていない時に流す（`watch-summary.json` の `unityAtStart` が空）。判定 C の限定 run を兼ねる。変更前の値は §2.2 の全回帰の XML（2026-12-22）の同じ leaf を使い、変更前の run は足さない。
+- **限定 run（A3 の後。1 本）。** 変更後（GO 候補の head）を、`-WithGraphics`、見張り経由で、対象の class だけの filter で流す。他の Unity が動いていない時に流す（`watch-summary.json` の `unityAtStart` が空）。判定 C の実行担当が流す。B が push の前に流す T1 は同じ filter の別の run で、判定の入力にしない。変更前の値は §2.2 の全回帰の XML（2026-12-22）の同じ leaf を使い、変更前の run は足さない。
   - 計時する物: `step.durationMs`、`run-slot.json` の `waitedSeconds`（別欄。引かない）、読込（`ProjectInfo` の時刻）、開始待ち、XML の root の duration、対象の class の leaf の duration の合計と leaf ごとの値、終了（`process.endedAt` − `xmlEndedAt`）、見張りの集計までの差。
-  - 採用: C1（leaf の合計の短縮が 300 秒以上）と I1・C2。leaf の duration は XML の値をそのまま使い、順番待ち・読込・終了は判定に入れない（support の変更が届かない区間のため）。
+  - 採用: C1（固定した 67 件の合計の短縮が 300 秒以上）と、class の全件で見る I1・C2。leaf の duration は XML の値をそのまま使い、順番待ち・読込・終了は判定に入れない（support の変更が届かない区間のため）。
   - 不成立の読み: run が自然終了でない、step が無い、`unityAtStart` に他の Unity が在る時は、その run を比較に使わず 1 回だけ流し直す。2 回目も成り立たなければ、判定は未了として owner に返す。
 - **差し戻し中の起点 `-Filter`:** 対象の class の完全名（`OneStarMaker.Tests.BuildContent.Distribution.` の HTTP 系。A1 の残りで列挙）。
 - **判定必須テスト:** 上の変更後の限定 run。全 EditMode 回帰は含めない。
 - **誤った実装の patch:** I3 の最大 3 本。patch ごとの言明・名指しの test は既存の表（S4-3c-2〜5 の HANDOFF と evidence）から引き、A3 で凍結する。当たらない patch は言明を変えずに当て直す。
 - **全回帰ゲート:** 適用する（共有の support を変えるため）。最終の head で `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回。この run の XML で、対象の class の合計を §2.2 と並べて記録する（判定には使わない）。
-- **Unity の起動の上限:** 限定 run 1、patch 3、全回帰 1、差し戻しの T1 は 4 巡まで。合計 9 回以内。
+- **Unity の起動の上限:** 最大 11 回。内訳は、B の T1 が初回 1 と差し戻し 4 巡まで、判定 C の限定 run 1 とその流し直し 1（上の不成立の読みに当たった時だけ）、patch 3、全回帰 1。差し戻しが無く流し直しも無ければ 6 回。
 - **単体テスト・統合テスト:** 新しい test は足さない（既存の leaf が対象）。
 - **操作・実行時・目視条件の検証経路:** 対象なし（全部が EditMode の test と XML で閉じる）。
 - **高コスト証拠・判定 C の照合 script:** なし。leaf の集合と duration の照合は判定 C の担当が XML から行う。
@@ -218,4 +218,16 @@ program の R1 の本文（timeout と見張りを先に見る）は、この実
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
-未実施。この版は owner の指示で、A2 の前に Draft PR で外部の計画レビューへ出した。K5 は 3 行の変更なので、A2 は外部の計画レビューの所見を見て要否を決める。K2 の A2 は、入口の測定で §2.6〜§5 を確定した後に行う。
+- A2: 未実施。この版は owner の指示で、A2 の前に Draft PR で外部の計画レビューへ出した。外部の計画レビューは初稿の全体を読むので、目的・利用者の原文だけを読む目的レビューを兼ねない。K5 も通常の手順どおり、アーキテクチャゲートと目的レビューの 2 件を凍結の前に行う。K2 の A2 は、入口の測定で §2.6〜§5 を確定した後に行う。
+- 外部の計画レビュー 1 巡目（対象 `89cc19f20d0d1f937d814c7ed7ea4e7dba614569`。PR #349 のコメント）。全件を採用した。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| P1 C1 の比較対象を同じ 67 件に固定する | 採用 | §2.6 の C1 と §5 の採用の行。I1・C2 は class の全件 |
+| P1 判定 C の GO とマージの条件を分ける | 採用 | §2.6 と §2.5 の判定定義。全回帰は GO の後のマージの条件 |
+| P2 B の T1 と判定 C の限定 run を別に数える | 採用 | K2 は最大 11 回（内訳を §5 に書いた）。K5 は B を offline までにし、限定 run 1 本を判定 C へ移した |
+| P2 support を変えた後も、意図した障害が起きる事を確かめる | 採用 | §2.6 の I2 に、障害の経路ごとの対応付けと、対応付けられない経路を対象から外す規則を足した |
+| P2 K5 の A2 を省ける根拠 | 採用（省かない） | §0 の次の作業と、この節 |
+| 全体: K5 の適用除外の理由を差分の性質に絞る。R1 へ順と採否の決め方を反映する。§4 の参照を file 名にする | 採用 | §2.5 の適用除外、§2.7 の最後の段落、§4 |
+
+設計と受け入れ条件の変更は、判定の読みの明確化（C1 の対象、GO の定義、起動の数え方）と、I2 の確かめ方の追加である。A2 はまだ行っていないので、再レビューの要否の判断は生じない。
