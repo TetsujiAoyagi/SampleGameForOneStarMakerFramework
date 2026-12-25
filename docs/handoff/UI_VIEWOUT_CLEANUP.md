@@ -63,7 +63,7 @@ S1 と AC3。uGUI の退場完了前に UIView だけが破棄された後、別
 - AC6（I2,I4）uGUI で、ViewIn の保留中に撤去が先に終わり、同名の別個体を開いた後に旧い ViewIn が失敗しても、新しい登録・表示・Blocker は残る。ViewIn と ViewOut の両方が保留中に ViewIn が先に失敗すると、その時点（退場は未完了）で登録・Blocker・親が無く、activeSelf は false。続けて同名の別個体を開いてから旧い ViewOut を失敗で終えても、新しい登録・表示・Blocker は残り、退場の元の例外が返る。
 - AC7（I4）登録の後・ViewIn の前の例外でも残らない。Toolkit は OnRootCreated の例外、uGUI は登録後の GetUILayer の例外で、元の例外の object が返り、取得なし・Blocker なし。uGUI は表示の親なし・activeSelf false・UICommon の子 0、Toolkit は Root の親なし・その層の子 0。同名の別個体を開き直せる。uGUI の Blocker の生成と整列の例外は、間に利用者の code が無く起こせないので、試験を作らず、発見 C が try の範囲を code で確かめる。
 - AC8（I4,S2）今の Director を通し、Modal の uGUI を持つ Scene の ViewIn が失敗した後、その View の ViewOut は 0 回。登録が無い事は、撤去の `PreUnloading` の通知（`RemoveUIView` より前）の中の取得で見る（撤去の後に見ると、今の code でも無い）。同名の Scene を出し直して外すと、ViewOut は新しい View に 1 回届く。
-- AC9（I2）UI Toolkit で、同じ `UIToolkitView` を、旧い登録の回収の途中か追加の途中に開き直しても、新しい登録の Root と Blocker が対で残る。(a) 旧い Blocker の `DetachFromPanelEvent` の中で同じ View を同名で追加する。(b) 追加中の Root の `AttachToPanelEvent` の中で、その登録を撤去し、同じ View を同名で追加する。どちらも、旧い処理が戻った後に、取得先が同じ View、Root の親がその層、Blocker 1 個が Root の直前、層の子が 2 つである。続く撤去で全部が外れる。**revision 1 の実装の欠陥である**: `ReleaseEntry` と、`Attach` の回収済みの分岐は、Root を別の登録が使っているかを見ずに外す（uGUI は `IsSoleOwner` で見ている）。
+- AC9（I2）UI Toolkit で、同じ `UIToolkitView` を、次の 2 つの時点で開き直しても、新しい登録の Root と Blocker が対で残る。(a) 旧い Blocker の `DetachFromPanelEvent` の中で同じ View を同名で追加する。(b) 追加中の Root の `AttachToPanelEvent` の中で、その登録を撤去し、同じ View を同名・同じ層で追加する。どちらも、旧い処理が戻った後に、取得先が同じ View、Root の親がその層、Blocker 1 個が Root の直前、層の子が 2 つで、`Root.panel` と Blocker の `panel` がその層の `panel` と一致する（親だけを見ると、接続を失った Root を見逃す）。続く撤去で全部が外れる。**保証しない範囲:** Root 自身とその子孫の `DetachFromPanelEvent` の中での、同じ View の開き直し。Unity 6000.6.9f1 は、この通知を同期に送った後で、送った要素の panel を元の処理の行き先（撤去なら null）で上書きするので、通知の中で付け直しても接続を失う（公開の source の `SetPanelBatched`。Unity は通知の中で親を変える事を許さず、error を出す）。`RemoveUIView` の完了の後に開き直す事を、`06-ui.md` §6.7 に契約として書く。(a) は通知元が Blocker で、Root の処理はその前か後に閉じているので、当たらない。(b) は、panel を書き換えた後に届く通知で、同じ層なら元の処理が親も panel も戻さない。**revision 1 の実装の欠陥である**: `ReleaseEntry` と、`Attach` の回収済みの分岐は、Root を別の登録が使っているかを見ずに外す（uGUI は `IsSoleOwner` で見ている）。
 - O9 の期待 7 単位を候補の配線で通す事は、このスライスでは行わない。期待の test（`KernelWiringOperationTests.O9_ViewInFailsThenShowsAgain`）は未マージの実験の branch にだけ在る。AC8 が同じ場面を今の Director で見る。候補での確認は program の「次の作業」の 8 の前に、実験の branch で行う。
 - 分割判断: 分けない。同じ `ReleaseEntry` の呼び手を足すだけで、変わる理由（登録の寿命）が同じである。
 
@@ -88,7 +88,7 @@ revision 3 で増える差分は、UICommon の 2 つの追加の try の範囲�
 
 比較の直前に node.Previous を局所変数へ保存する。GetUILayer から戻った時点で比較中のノードが外れているか、直前のノードが変わっていれば、その値や Next を使わず現リストの先頭から比較を再開する。どちらも変わっていなければ View の生存をもう一度見て、`View == null` なら戻り値を捨てて登録時の層で比べる（GetUILayer が自分の UIView 部品だけを破棄してから、下位の層を返す場合）。再入による撤去がない通常経路で走査を増やさない。既存の直接挿入試験の UIViewEntry 生成経路も保ち、登録時の層の取得を重複させない。無限に新しい登録を作り続ける外部コールバックは対象外。
 
-**revision 3 の差分。** uGUI の `AddUIView` は、`Register` が返した node に対し、その後の全部（GetUILayer、Blocker、整列、ViewIn）を try に入れ、例外なら `ReleaseEntry(node, failed: true)` を呼んで投げ直す。`AddUIToolkitView` は try の始まりを `InsertUIToolkitViewCore` の前へ移すだけにする。`ReleaseEntry` の uGUI の側は変えない（先に外れた node では何もしない事、表示を別の登録に譲った時に触れない事は、revision 1 の規則のまま効く）。UI Toolkit の側は、Root を外す直前に、同じ `ToolkitRoot` を持つ他の登録が無い事を確かめ、在れば Root に触れない。`Attach` の回収済みの分岐も、外す物が Root なら同じ確認をする。旧い Blocker は登録ごとに別の物なので、今と同じく必ず外す。`SetParent` と `Register` の順は変えない。文書は、§6.7 の 2 つの流れに失敗時の後始末と、入場の失敗と退場が重なった時の契約を足し、同じ節の「Toolkit の入場失敗」を両方式に直す。§6.10 は見出しの「必ず呼ぶ」に「表示が成立した画面」の条件を付け、「入場の失敗を `AddUIView` が片付けた後の撤去は、ViewOut を新しく呼ばない。先に始まった ViewOut は続き、先に終わった方が片付ける。ViewIn の途中で変えた物は ViewIn が戻す」を書く。
+**revision 3 の差分。** uGUI の `AddUIView` は、`Register` が返した node に対し、その後の全部（GetUILayer、Blocker、整列、ViewIn）を try に入れ、例外なら `ReleaseEntry(node, failed: true)` を呼んで投げ直す。`AddUIToolkitView` は try の始まりを `InsertUIToolkitViewCore` の前へ移すだけにする。`ReleaseEntry` の uGUI の側は変えない（先に外れた node では何もしない事、表示を別の登録に譲った時に触れない事は、revision 1 の規則のまま効く）。UI Toolkit の側は、Root を外す直前に、同じ `ToolkitRoot` を持つ他の登録が無い事を確かめ、在れば Root に触れない。`Attach` の回収済みの分岐も、外す物が Root なら同じ確認をする。旧い Blocker は登録ごとに別の物なので、今と同じく必ず外す。`SetParent` と `Register` の順は変えない。文書は、§6.7 の 2 つの流れに失敗時の後始末と、入場の失敗と退場が重なった時の契約と、Root 自身の detach の通知の中で同じ画面を開き直さない契約を足し、同じ節の「Toolkit の入場失敗」を両方式に直す。§6.10 は見出しの「必ず呼ぶ」に「表示が成立した画面」の条件を付け、「入場の失敗を `AddUIView` が片付けた後の撤去は、ViewOut を新しく呼ばない。先に始まった ViewOut は続き、先に終わった方が片付ける。ViewIn の途中で変えた物は ViewIn が戻す」を書く。
 
 以下は revision 1 の既存計画。
 
@@ -130,7 +130,7 @@ AC3 の追加対照として同 fixture の Insert_ReentrantRemovalPreservesPend
 | AC5 | `UICommonUGuiRemovalTests.Add_FailedEntryReleasesOwnedObjects`（3 系統。同名の開き直しまで含む） |
 | AC6 | `UICommonUGuiRemovalTests.Add_LateEntryFailureKeepsReopenedView`（撤去が先・入場の失敗が先の 2 順） |
 | AC7 | `UICommonUGuiRemovalTests.Add_FailureBeforeEntryLeavesNoEntry`、`UICommonUIToolkitTests.Add_FailureBeforeEntryLeavesNoEntry` |
-| AC9 | `UICommonUIToolkitTests.Remove_ReopenedDuringDetachKeepsRoot`（(a)）、`UICommonUIToolkitTests.Add_ReopenedDuringAttachKeepsRoot`（(b)） |
+| AC9 | `UICommonUIToolkitTests.Remove_ReopenedDuringDetachKeepsRoot`（(a)）、`UICommonUIToolkitTests.Add_ReopenedDuringAttachKeepsRoot`（(b)）。どちらも実物の panel に付けた層で行う |
 | AC3（revision 2 の追加の対照） | `UICommonUGuiRemovalTests.Insert_DestroyedDuringComparisonUsesRegisteredLayer`。退場保留中の Modal の GetUILayer が、Normal の挿入の比較の中で 1 回だけ自分の UIView 部品を破棄して Normal を返す。直下の列は、新しい Normal、旧い Blocker、旧い表示の順 |
 | AC8 | `OneStarMaker.Tests.SceneSystem.SceneDirectorFailedLoadCleanupTests.ViewInFailure_ReopenedSceneOwnsItsView` |
 
@@ -148,6 +148,7 @@ P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落と�
 - 退場中の入場の失敗で退場の演出が消える指摘は、示された 2 案のうち、規則を変えずに契約として書く案を採った。理由は §2 の revision 3 に在る。
 - 外部計画レビューは、起草と別の系列（OpenAI GPT-5.6 Luna、Codex CLI、読み取りだけ）が、採用の後の `a8aeed9e15471608784bfd4f72566b23bcfbb5ed` を 1 巡読んだ。対象は revision 3 と、revision 2 との組み合わせ。指摘は 0 件。Unity での実行と、破棄の callback の実際の順は未確認のまま残る。
 - PR の review（2026-12-25、`9a0ab092` を対象にした静的レビュー）の 3 件は、code で確かめて全部採用した。UI Toolkit の Root の所有の確認（AC9・P12・P13。指摘のとおり `Attach` にも同じ穴が在る）、比較中に部品だけが破棄される場合（revision 2 の差分・P14）、ViewOut を呼ばない条件の限定。上の外部計画レビューの指摘 0 件は、この 3 件を見落としていた。同じ登録の回収の規則の中の追加なので、責務の配置と目的は変わらない。
+- 同じ review の 2 巡目（`a2a9a689`）は 3 件の反映を確認し、AC9 の範囲を 1 件指摘した。Unity の公開の source で確かめて採用した。Root 自身の通知からの開き直しは保証から外して契約に書き、残る 2 つの時点は panel の一致まで見る。通知の後に付け直す仕組みは足さない（Unity が許さない操作を後から直す物になり、求めている利用者もいない）。
 
 **revision 2**。A2 は OpenAI GPT-6 の別セッション。目的・利用者は変更なし。原文限定の SHA-256 は `00E34FCB61161A0188109BAE4FE9B04530C79E3090F866BFE776BE7720EABCFD`。構造担当と検証担当は base `5249e79ec44a696f792715bf833c4345dd6f2bb2`、既存実装 `82fdeb3fb1b2562eb19c21b69ca6a53da42816bc`、固定 A1 の SHA-256 `798AB55A62E973EF538BC22033EF383A34B6E28B70D169C31A93BC94BABAC4D0` を使用。A1 は旧版の履歴を含み、今回の相互の所見は共有していない。同系列のため共通の見落としは残る。
 
