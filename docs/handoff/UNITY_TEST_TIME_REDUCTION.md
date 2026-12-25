@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`（§1〜§2.4 は候補の比較を含む A0。§2.5 が凍結した最初のスライス K5、§2.6 が次のスライス K2 の A1 初稿）
-- status: `A`（K5 は A3 完了、次は B。K2 は入口の測定前の A1 初稿）
+- status: `B`（K5 の実装と offline 検査が完了。次は発見 C。K2 は入口の測定前の A1 初稿）
 - branch: `claude/unity-test-shortening-a0`（PR #349、base は `develop`。Workflow task は `unity-test-shortening-a0`）
 - implementation base commit: `5249e79ec44a696f792715bf833c4345dd6f2bb2`（`develop`、#347 のマージ commit）
-- implementation head commit: 未固定
+- implementation head commit: `3df33c66aa610b268924052c71de0a96df8176a3`
 - A3 凍結記録: owner（root）、2026-12-25、**revision 3 の K5 だけ**（対象 `e560b6f84ca05d59568f0c2019093ac4d07b789e` の §2.5、§3〜§5 の K5 分。全回帰ゲートの適用除外を含む）。同版 §0 の owner 指示どおり外部計画レビュー 2 巡目を反映し、A2 の 2 件で範囲・不変条件・適用除外に変更がないことを確認した（§5.1）。K2 以下は未凍結。
 - A3 後の例外承認・決定記録: なし。以後の決定は版と適用時点を付けて凍結版と分ける。
 - risk: `normal`（K5 は既存の launcher を待つ 3 行と offline test 1 件に限る。並行数・停止手順・製品は変えない）
@@ -14,14 +14,15 @@
 - created: 2026-12-25
 - expires: 2027-02-28、または K5 の Phase D で K2 初稿を後続に引き継いだ時点
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の §2.1・§8・R1（時間の内訳と回収の見立て）、[Harness README](../../tools/Harness/README.md)（内訳の読み方を恒久にする場合）
-- Phase A snapshot の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-a3-r3`（A → B・C）。この票を含む commit の本書が凍結版。ローカル固定後の別 session による取得確認まで引渡し未完了。Git 外の期待値・照合 script はない。
-- Phase B result（B → C）・evidence bundle（判定 C → D）・C' blind bundle の取得案内・状態: 未生成。
+- Phase A snapshot の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-a3-r3`（A → B・C）。B の別 session で取得確認済み。package hash、manifest の内容 hash、凍結 commit `64b2714992feeb855cda26038135a27ac8e90319` の本書と照合した。Git 外の期待値・照合 script はない。
+- Phase B result の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-b-r3`（B → 発見 C・判定 C）。ローカル固定済み（未昇格）。B の読戻しで収録 19 ファイルを照合済み。取得側の別 session による確認待ち。
+- 判定 C evidence bundle（判定 C → D）: 未生成。独立レビュー・証拠の監査はそれぞれ省略（`risk: normal`、§5）。C' blind bundle は対象なし。
 - 引継ぎ票:
-  - 次の Phase・役割: **Phase B の実装担当**。この票を含む凍結 commit と PR #349 の状態を照合し、同じ branch で K5 だけを §4・§5 の順に実装する。B の出口で実装を push し、レビューへ渡す。
-  - 読む範囲: §0、§1、§2.5、§3〜§5 の K5 分。§5.1 は採否の記録。
-  - 必要な権限: Windows の pwsh、CIM、fake 用の子 process と一時 file、Git と PR 更新。Unity の起動は B では 0 回。
-  - 停止規則: §4 の差し戻し条件に当たれば A へ返す。Unity を起動できるのはレビュー後の判定 C だけ（§5 の 1 回）。製品・runner・停止規則・工程を変えない。
-  - 引き渡さないもの: K2 の測定・実装。K2 は別途 §4 の入口の測定（Unity 起動 0 回）で初稿を確定してから A2・A3 へ進む。
+  - 次の Phase・役割: **Phase C の発見担当**。引き継ぐ commit と PR #349 の状態を照合し、同一 PC で A snapshot と B result を取得する。implementation base から head までの完全差分と §6 の証拠を、凍結済み K5 revision 3 の条件に照合する。
+  - 読む範囲: §0、§1、§2.5、§3〜§6 の K5 分。§5.1 は採否の記録。
+  - 必要な権限: 同一 PC の Artifact Storage のローカル取得、Git、PR 更新。Unity が必要になるのはレビュー収束後の判定 C の限定 run 1 本。
+  - 停止規則: 阻害指摘は B へ返す。凍結条件の変更が必要なら A へ返す。限定 run の欠測・強制停止の扱いと上限は §5 に従う。
+  - 対象は K5 のみ。K2 の入口の測定・実装は別途扱う。
 
 ### 実測の方法（この文書の数値の出どころ）
 
@@ -269,3 +270,19 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 | 不要な手入力・都度の owner 判断・製品の複製・模倣基盤・台帳・常設の二重実行を避ける | 採用。運用の引数はそのまま、テスト用の既存の差し替え口を使う。追加機構は不要。 |
 
 **A3 採否。** 外部 2 巡の阻害指摘は解消済み。今回の補足は既存契約の読みと検証手順を具体化した。目的・利用者、K5 の変更範囲、不変条件、成立条件、適用除外、起動上限に変更がないため A2 の再レビューは不要とした。§0 の owner 指示に基づき revision 3 の K5 だけを凍結し、B に渡す。K5 の未決事項はなし。
+
+## 6. Phase B 実装結果
+
+- 実装: `watch-unity-run.ps1` の待機 3 行を `[void]$launcher.WaitForExit($PollSeconds * 1000)` に置換した。`WatchUnityRun.Tests.ps1` に `launcher-exit-wakes-watcher` を追加した。実装 2 ファイルの差分は見張りが 3 行の置換、test が 34 行の追加のみ。既存 15 件は変更していない。
+- 変更前の赤: A3 commit の見張りに新規 test だけを足し、§5 の filter を実行した。launcher 記録は `exited`、runner exit 1。見張りが 120 秒以内に終了せず、1 件失敗、test exit 1 を確認した。
+- 変更後の緑: 同じ filter は 1 件通過、exit 0。見張り exit 0、`WATCH_SUMMARY` が標準出力に 1 行、保存 summary は `forcedStop=false`、runner exit 1、`stepStatus=failed`。全件実行は 16 件通過、失敗 0、exit 0。
+- 機械検査: `docs-audit` は exit 0（エラー 0、既存の整理警告 6）、`contract-audit` は exit 0（エラー・警告 0）。`git diff --check` も通過。
+- 証拠: §0 の B result に、各コマンド、版、標準出力・標準エラー、終了コード、完全差分、stat、変更ファイル一覧を固定した。変更前後で test の blob は同一。緑と全件の watcher・test の blob は implementation head と一致する。
+- HANDOFF との差: なし。A3 後の例外承認・決定はなし。
+- 未実行: Unity 起動 0 回。Editor コンパイル未確認。描画ありの限定 run はレビュー収束後の判定 C に引き継ぐ。全回帰ゲートは適用除外（§2.5）。K2 の入口の測定・実装は未実施。
+- implementation head commit: `3df33c66aa610b268924052c71de0a96df8176a3`
+- Phase B 担当・モデル・ベンダー: Codex（GPT-6、OpenAI）。
+
+### 動作確認
+
+- 対象なし。判定 C の限定 run は §5 に従う。
