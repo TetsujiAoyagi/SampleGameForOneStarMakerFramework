@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定未完了。AC7 の installed Built fixture が必要）
+- status: `D`（判定 C は GO、全回帰ゲートは通過。owner は 2026-12-26 にマージまでの引き継ぎを指示）
 - branch: `claude/scene-observation-shared-points`
 - implementation base commit: `65c834b3f8b7f94c316153bd02a3961d61c2bee2`（`develop`、PR #305 のマージ）
 - implementation head commit: `34f26541b9d05bb3d555086e3282e908e4c5295e`
@@ -17,11 +17,9 @@
 - Phase B result snapshot の取得案内・状態: 未保存（§6 の T0・T1・動作確認の原記録をローカル担当が保持。Artifact Storage は `store-not-migrated` を返した）。
 - evidence bundle / C' blind bundle: 発見 C の固定差分と判定 C の実行記録はローカル担当が保持し、Artifact Storage への保存は未完了。C' は省略。
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の実行担当（Phase B と別セッション）。
-  - 次の作業: `spring-planner-whitebox` の `StandaloneWindows64-Player` 向け検証済み revision を利用できる Windows 環境で、§5 の AC7 を取得・照合する。
-  - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
-  - 必要な権限: Windows の PC、指定版の Editor、installed Built の revision、DebugStudio の接続と保存結果を読む権限。
-  - 停止規則: 引き継ぐ commit、実装 head、PR 状態ブロックを照合する。AC7 を確認後に判定を完了し、別段の全回帰ゲートを実施する。
+  - 次の Phase・役割: Phase D の担当。
+  - 次の作業: 証拠の保存、恒久知見の反映、HANDOFF の削除、マージ、後始末。
+  - 停止規則: PR の新着の指摘と CI の失敗があれば、解消してからマージする。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -338,6 +336,11 @@ revision 2 から目的・利用者・責務配置は維持した。いずれも
 - 判定 C の限定 run: Unity 6000.6.9f1、`-WithGraphics`、§5 の必須テストと要求の時刻回帰。XML の対象集合と一致し 67 件通過。失敗・skip・Inconclusive・コンパイルエラー各 0。Unity と runner は自然終了した。
 - 誤実装 patch の判定: §5 の順で 8/8。対象 head の detached checkout に 1 件ずつ適用し、描画ありで名指しの 1 件だけが失敗したことを XML と終了記録で確認した。検出点は順に、最初の `PreLoading` の行、閉鎖後に投げた時の行数、資源解放から閉鎖した個体の行数、取消時の同じ個体の行数、未定義名の個体連番、待ち手の frame 期限、合流した待ち手が見た行数、公開時点の行数。毎回 Unity と runner が自然終了し、差分を復元した。
 - 検証用 wrapper の一次集計が XML の `Failed(Child)` を受け付けなかった。元の XML、runner の終了結果、checkout 復元を判定担当が直接照合し、上記の検出と終了を確認した。原記録に手を加えていない。
-- AC7: 未完了。必要な `spring-planner-whitebox` の検証済み installed revision が利用可能になった後、判定担当が §5 の driver と CLI で取得・照合する。
-- 全回帰ゲート: 未実施。判定 C の完了後に空 filter・`-WithGraphics` で実行する。
+- AC7: 成立（2026-12-26、installed の fixture がある別の PC、対象 `34f26541`）。`s94a-streaming-stats.ps1` を 1 回流し、driver は exit 0、Editor と DebugStudio は自然終了、checkout は復元済み。Play は `BuiltRoute` で revision `20261130T223045764Z-fc79f0bd6a964398b7a6350da3dacdea` を採用し、Level は Verbose、描画は Direct3D11。同じ checkout の CLI を rolling tail 1 本と §5 の引数で流し、exit 0。
+  - `Spring_Cell_0_3` の `AddIssued` と `SceneRequest/Ready` は各 1 行。`AddBound`・`ScenePhase/Initializing`（Stable）・`SceneRequest/Ready` は `instanceSequence` 13 と `directorObservationId` 806426651 が一致し、`AddBound`・`AddEnded` の `parentSpanId` は `AddIssued` の `spanId`（806426995）。
+  - 時刻（µs）: `AddIssued` 580195141 ≤ 要求の始まり 580195774（580380493 − 184719）≤ Stable 580380213 ≤ 要求の終わり 580380493 ≤ `AddEnded` 580382184。
+- 判定 C: **GO**。AC1〜AC6 は上の限定 run と誤実装 patch の記録、AC7 は今回の run による。AC7 の担当は設計・実装・A2 に関わっていない新しい session（Claude Opus 5.6）。AC1〜AC6 の判定の原記録は元の PC にあり、今回の担当は開いていない。名指しの test が全て `Passed` である事は、下の全回帰の XML でも確かめた。
+- 全回帰ゲート: `通過（ec0a8de77b3354ca70d3d0d33a3f4f6fd84195f4）`。`watch-unity-run.ps1` 越しに空 filter・`-WithGraphics` で 1 回。step は `status=passed`・`exitCode=0`・failure なし、XML の root は Passed、total 5,957 / passed 5,893 / failed 0 / skipped 64（すべて Explicit）/ inconclusive 0、compile error 0。試験の時間は 3,031 秒、順番待ちは 0.4 秒。
+  - XML の完成の後に既知の終了 stall が出たので、見張りが自分の run の Unity だけを止めた（`stopConfirmed`・`runnerExitedAfterStop` は真。`stall-note.json` と summary を同じ証拠に置いた）。自然終了ではなく、全回帰ゲートに限る終了 stall の例外で通過とした。
+  - branch に `develop`（`387214c8`）は取り込んでいない。触る file の重なりは 0 で、`git merge-tree` に衝突は無い。統合した結果では流していない。
 - 独立レビューと証拠の監査: 省略（`risk: normal`）。
