@@ -1,0 +1,110 @@
+# 退場演出の失敗後も旧画面の入力遮断と登録を外す（#334）
+
+## 0. メタデータ
+
+- type: slice
+- status: A（revision 1、A3 統合案）
+- branch: claude/ui-viewout-cleanup
+- implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: high
+- owner: root
+- created: 2026-12-25
+- expires: 2027-02-28 または当該スライスの終了時
+- harvest to: Architecture §06 と UICommon の公開契約
+- Phase A snapshot（C・C′）、Phase B result（C）、evidence（判定・監査）と blind bundle（C′）の取得案内はいずれも未生成。作業開始時の Workflow は store-not-migrated。記録先の利用が可能になったら同じ task ID で開始を確認し、原本を保全した担当が保存・引渡しを行う。未確認を完了扱いしない。
+- 引継ぎ票: 次は Phase A の外部計画レビュー。固定 commit の全文と §0 の base を読み、阻害指摘を解消後に owner が凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+
+## 1. 目的と対象外
+
+- 目的: 退場演出が失敗しても旧画面が入力を遮ったり、次に開いた同名画面の取得や撤去を妨げたりしない。失敗は呼び出し側で診断できるようにする。
+- 利用者: uGUI または UI Toolkit の画面を表示して閉じ、同じ名前で再表示するゲーム開発者とプレイヤー。
+- 現況: #334。`UICommon.RemoveUIView` と `RemoveUIToolkitView` は登録ノードを取得してから `ViewOut` を待ち、その後で Blocker、登録、親子関係を外す。失敗時はその後に届かない。Director は撤去を進める。名前検索が先頭一致のため、次の同名 View を隠す。Toolkit の Blocker は Root の兄弟で、View の破棄だけでは外れない。
+- 根拠: #327 §4 D、#329 §3 に加え、UICommon の追加・撤去、Toolkit の追加失敗時の巻き戻し、OnDestroy、Scene 撤去の例外経路、既存テストを確認した。前任の b5633d9a の製品ファイルと Unity 等の代替を使う .NET 試験で両方式の登録と Blocker 残留、再表示後の誤取得が出た。現 base まで当該実装に差分なし。Unity の破棄時機・入力は代替試験では未確認。
+- 要求・制約: 閉じる対象の登録と付属物だけが離れ、ほかの画面の順序と寿命、既存の成功時の流れ、元の例外・取消が保たれること。公開 API と Scene 撤去の処理は維持する。
+- 対象外: K2b の ViewIn 単独失敗、uGUI 全般の追加失敗、無期限の演出待機、フォーカス政策、同じ View 実体の同時多重登録。#344 の Director、#345 の観測点、#348 の Kernel は変更しない。
+- 問い: 退場がどう終わっても UICommon の当該登録だけを片付け、同名の次画面まで安全に操作できるか。次に進むには両方式で後始末と失敗通知の両方が成立すること。未決事項なし。
+
+| UC | 利用者が決めるもの | 自動決定 |
+|---|---|---|
+| 開く・再表示する | 開発時に画面名、View、表示層を指定。対象の識別と背面遮断の要否に使う。プレイヤーは実行時に表示を選ぶ | UICommon が表示順と遮断要素を作る |
+| 閉じる | プレイヤーの退場操作またはゲームの撤去要求。開発者が与えるのは既存の所有者名だけ | 退場と後始末は同じ要求で完結。再試行操作を要求しない |
+
+## 2. 意思決定と受け入れ境界
+
+- I1 退場完了時に対象の登録、入力を遮る要素、UICommon への View の接続が残らない。例外・取消で await より後に届かない2経路が反例。uGUI の Destroy は遅延するので完了時点で非活性かつ親から分離済みとする。View 本体を UICommon が破棄しない。
+- I2 旧い非同期操作で新画面や別画面を外さない。検索で再取得する経路、旧 ViewIn の catch、ViewOut 中に旧登録が既に消える経路、重なる Remove を調べた。待機中に先に巻き戻す場合と、撤去後に古い追加が失敗する逆順がある。
+- I3 元の ViewOut の例外を二重削除や破棄後の Root 参照で覆わない。`UIToolkitView.OnDestroy` は Root を外し null にする。未知の独立した Unity 内部障害やユーザー実装の複数の同時故障は未確認。
+- S1 登録の寿命は退場の完了、同じ登録の別の退場完了、追加失敗の巻き戻しのうち最初の回収時点まで。その間に必要な入力遮断を保ち、先に回収された後は残さない。完了後に同名の別個体が取得でき、その撤去が一度だけ当該個体に届く。
+- AC1（I1,I3,S1）Modal uGUI と Dialog Toolkit の双方で失敗前の登録と Blocker の存在を確認し、同期 throw、保留後に例外、取消、正常終了の4系統を判定。先行回収のない待機中は表示維持、完了後に取得なし・旧遮断要素なし・旧 View の親なし、成功なら正常、通常例外は同一インスタンス、取消は同じ token の取消。前後に置いた画面は順序と接続を維持。判定は階層と遮断要素の有効性で行い、機器入力や描画の主張をしない。
+- AC2（I2,S1）両方式で失敗後に別個体を同名で開き、取得先・Blocker 1個・2回目の撤去先と呼出数を照合。旧 ViewOut は合計1回、新 ViewOut も1回。存在しない名の撤去は無作用。
+- AC3（I1–I3）Toolkit の ViewIn 保留 → 退場保留 → 追加失敗 → 退場失敗、及び退場失敗 → 同名別個体を追加 → 旧追加失敗。前者では追加失敗の直後、退場が未完了の時点で既に遮断と登録が消えていることを確認。双方で元の各例外を保持し、旧登録はなく新規登録を消さない。ViewOut 待機中に View を破棄してから例外を返す場合も両方式で確認。uGUI は GameObject ごとの破棄と UIView コンポーネントだけの破棄を区別し、後者でも子が UICommon に残らないこと。Unity の偽 null が返るだけで登録なしと判定せず、同名再表示の取得で観測する。
+- 分割判断。両経路と Toolkit の巻き戻しは同じ登録の所有に関わる。別の ViewIn 改修や Director の変更は含めない。全 AC と §5 の証拠が揃い反証なしで GO、欠落は NO-GO。成立したら終了。例外承認・決定記録なし。
+
+## 3. 責務マップ
+
+起点は `unity/Assets/OneStarMaker/`。既存 Runtime.UISystem と Editor 限定 OneStarMaker.Tests のまま。asmdef 参照・公開面・所有者を増やさない。
+
+| ファイル | 行数と増分 | 変更理由・所有・依存・試験 |
+|---|---|---|
+| Scripts/Runtime/UISystem/UICommon.cs | 577 +35 | 画面登録の所有者が同じ登録の後始末を完結させる。既存の LinkedList、Unity UI、UniTask だけに依存。500行超だが登録と終了の対応を別クラスに分けない |
+| Tests/UISystem/UICommonUIToolkitTests.cs | 251 +120 | 実 panel と既存のフォーカス用 View のゲートをテスト内で拡張。Root と兄弟を観測。50%を超えても同じ fixture・寿命で閉じる |
+| Tests/UISystem/UICommonUGuiRemovalTests.cs と .meta | 新規 +115 と Unity 生成分 | 階層・GameObject の生成と破棄が panel と異なるため独立。既存テストアセンブリで Transform と active 状態を観測。UnityEngine.UI への参照を追加しない |
+| ../Docs/Architecture/06-ui.md §6.7 | 558 +4 | 両経路の既存フローに異常終了時の契約を併記。UI 契約の既存の正本を維持 |
+
+## 4. 実装計画
+
+1. 先に退場が失敗する試験を追加。故障を返す前に対象の存在を確認し、旧実装で AC1・2 の残留を捕捉する。
+2. ViewOut の呼び出し自体を try に置き、finally で待機前に確定したノードの所属を確認して一度だけ片付ける。Toolkit の Add でも挿入時のノードを保持し、`CleanupFailedUIToolkitAdd` が名前で再検索しないよう同じ対象限定の片付けを使う。先に外れたノードでは何もしない。先行回収がある時にその回収が遮断を外す既存の時機を保つ。登録は再入可能な階層操作より先に外す。既存の Root を保持して扱い、破棄後に取り直さない。
+3. uGUI は Blocker を無効化し親から外し、Play 中は Destroy、それ以外は DestroyImmediate。表示側は待機前に生きていれば Transform を保存し、完了時に Transform と元の親が生き、まだその親にある場合だけ外し残りを再整列。Toolkit は旧 VisualBlocker と旧 Root を外す。片付けの段で二次例外が出た場合は残る段も試す。先に ViewOut が失敗していれば二次例外を記録し元の失敗を返す。成功時に片付けだけが失敗したら最初の片付け例外を伝播し、以後の失敗も記録する。通常時に delegate の割り当てを増やさない。
+4. Unity Object は `== null` または `!= null`。`#nullable enable` を先頭に置き record、Runtime の Editor 依存、待機用 Delay/Sleep、フレーム単位の追加処理なし。テストは UniTaskCompletionSource の合図で進め、退場後に親が消えたテスト所有物も片付ける。新しい状態・寿命・API や Scene の変更が必要なら A へ戻す。
+
+## 5. テストとレビュー計画
+
+テスト完全名は接頭辞 `OneStarMaker.Tests.UISystem.` と下記クラス・メソッドの連結。各ケースは個別 fixture を用いる。
+
+| 条件 | 対象 |
+|---|---|
+| AC1 | `UICommonUGuiRemovalTests.Remove_OutcomeDetachesOwnedObjects` と `UICommonUIToolkitTests.Remove_OutcomeDetachesOwnedObjects`。旧 Blocker と親の参照、残る兄弟の順を確認 |
+| AC2 | 両クラスの `Remove_FailureThenReopenTargetsNewView`。表示・取得・撤去を同じ UICommon で行う |
+| AC3 | `UICommonUIToolkitTests.Remove_OverlapsFailedAdd` の前後2順、両クラスの `Remove_DestroyedDuringExitPreservesFailure`。OnDestroy は既存ライフサイクル試験にならって発火を確認 |
+| 既存保証 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.CleanupFaults_NormalRemoval_ContinueLoggedOnce` を含む既存の撤去・フォーカス・Blocker 試験 |
+
+P1 は uGUI の異常時だけ片付けを飛ばして AC1 の uGUI 試験、P2 は Toolkit で同様に AC1 の Toolkit 試験、P3 は追加失敗時の登録解除を名前検索に戻して AC3 の `Remove_OverlapsFailedAdd` 後半を落とす。
+
+- T0 は `pwsh tools/contract-audit.ps1 -BaseRef origin/develop` と `pwsh tools/docs-audit.ps1`、差分検査。T1 の起点は `OneStarMaker.Tests.UISystem|OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests`。B はこの範囲と参照検索で見つけた影響先に絞り、テストを先に追加して旧実装で指定した失敗、その後で修正を確認する。
+- Unity 6000.6.9f1、対象 checkout の Editor を閉じた状態で `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter '<上記の正規表現>' -OutputRoot <毎回新しい空ディレクトリ>`。標準 runner の PC 全体の順番待ちに従う。終了時の停止は Harness README の既知 stall 規則に限る。終了コードだけで通過としない。
+- B と別の新規セッションで発見 C、独立レビューの収束後、判定 C が GO 候補で同 filter の限定 run を取り直す。表の各テストと全ケースが XML で Passed、失敗・不確定 0、自然終了と step の成功を照合する。誤実装の patch は判定 C が本節で指定した誤りを1つずつ戻し、同じ範囲で名指しした失敗を確認する。コンパイル失敗は検出の証明にならない。
+- head・引数、XML、ログ、step、監視 summary、patch と結果を保存し、所見を除いた固定入力を独立の C′ に渡す。独立レビューと証拠監査には設計・実装・判定に未関与の別セッションを予約。別系列を優先し、同系列の場合は共通の盲点が残ることを記録する。証拠監査と依頼分の外部実装レビュー後、最終 head で同じコマンドから `-Filter` と値を外して全 EditMode 回帰を1回行う。適用除外なし。
+- Unity は未実行。既存 EditMode 経路で閉じる。追加の操作・目視・高コスト証拠・人による判定・専用照合スクリプトはなし。初回の試験が成立しなければ環境と製品を切り分け、観測条件を変える場合は A に戻す。
+- A0/A1 は OpenAI GPT-6（Codex）。前回の計測を補助資料とし、正式な判定は当該 head で行う。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A3 統合担当は OpenAI GPT-6（Codex）。A2 は観点ごとに別の新規セッションで実施。互いの所見は回答の記録まで隔離した。同系列のため共通の見落としはあり得る。
+- 目的レビュー（OpenAI GPT-6）は目的と利用者の原文のみ。SHA-256 `00E34FCB61161A0188109BAE4FE9B04530C79E3090F866BFE776BE7720EABCFD`。
+- 構造・責務・寿命・検証経路（OpenAI GPT-6）は §0 の固定 base の clean detached checkout と A1 全文の固定 copy。SHA-256 `E1BD38A7659DCFCC6667FB555851B1B47EE627618F823DBF4607236C0020ECE2`。
+- 代替構成（OpenAI GPT-6）は同じ固定 base と A0 限定の原文。限定 copy の SHA-256 `B2EC6D1CB2A4832B89B8E159F75697CEED59D05C67F4F3CCA1C0C8279FFE01C3`。A1 を渡していない。
+- 目的レビューの旧入力遮断の解消、同名再表示と診断を採用。代替構成で指摘された待機前の対象確定、二次例外時の退場失敗の保持を採用。新しい再試行機構は置かない。
+- 構造レビューの反例2件を採用。追加の巻き戻しが先に完了すればその時点で対象の登録寿命が終わると明記し、AC3 に中間観測を追加。uGUI のコンポーネントだけが破棄された場合に備えて Transform で分離する。
+- 目的と利用者の変更なし。外部計画レビューは未実施。owner の凍結前。
+
+## 6. Phase B 実装結果
+
+未着手。動作確認は対象なし。
+
+## 7. Phase C
+
+- 発見: 未実施
+- 判定: 未実施
+- 全回帰ゲート: 未実施
+
+## 8. Phase C'
+
+- 独立レビュー: 未実施
+- 証拠の監査: 未実施
+
+## 9. Phase D
+
+所見の突合、owner の判断、保存・引渡し、harvest、task 終了と後始末は未実施。
