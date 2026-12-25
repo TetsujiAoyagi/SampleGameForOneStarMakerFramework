@@ -1,9 +1,9 @@
-# 退場演出の失敗後も旧画面の入力遮断と登録を外す（#334）
+# 退場・入場の演出の失敗後も、その画面の入力遮断と登録を外す（#334、O9）
 
 ## 0. メタデータ
 
 - type: slice
-- status: A3（revision 2、未凍結）。revision 1 の公開実装は維持。
+- status: A3（revision 3、未凍結）。revision 3 は、未凍結の revision 2 に入場失敗の後始末（O9）を足した版。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: 82fdeb3fb1b2562eb19c21b69ca6a53da42816bc
@@ -14,16 +14,17 @@
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §06 と UICommon の公開契約
 - Phase A の凍結原本は `2f9845e168135011d4395cb9459f393da68024f1`、実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
-- 引継ぎ票: 次は revision 2 の外部計画レビューと owner の凍結判断。§0 の実装と本票を含む commit を照合する。§2〜5 の差分を判断し、承認後に限り新しい凍結原本を作る。現時点では判定 C へ進まない。
+- 引継ぎ票: 次は revision 3 の外部計画レビューと owner の凍結判断。§0 の実装と本票を含む commit を照合する。§2〜5 の差分を判断し、承認後に限り新しい凍結原本を作る。現時点では判定 C へ進まない。
 
 ## 1. 目的と対象外
 
-- 目的: 退場演出が失敗しても旧画面が入力を遮ったり、次に開いた同名画面の取得や撤去を妨げたりしない。失敗は呼び出し側で診断できるようにする。
+- 目的: 入場または退場の演出が失敗・取消になっても、その画面が入力を遮ったり、次に開いた同名画面の取得や撤去を妨げたりしない。失敗は呼び出し側で診断できるようにする。
 - 利用者: uGUI または UI Toolkit の画面を表示して閉じ、同じ名前で再表示するゲーム開発者とプレイヤー。
 - 現況: #334。`UICommon.RemoveUIView` と `RemoveUIToolkitView` は登録ノードを取得してから `ViewOut` を待ち、その後で Blocker、登録、親子関係を外す。失敗時はその後に届かない。Director は撤去を進める。名前検索が先頭一致のため、次の同名 View を隠す。Toolkit の Blocker は Root の兄弟で、View の破棄だけでは外れない。
 - 根拠: #327 §4 D、#329 §3 に加え、UICommon の追加・撤去、Toolkit の追加失敗時の巻き戻し、OnDestroy、Scene 撤去の例外経路、既存テストを確認した。前任の b5633d9a の製品ファイルと Unity 等の代替を使う .NET 試験で両方式の登録と Blocker 残留、再表示後の誤取得が出た。現 base まで当該実装に差分なし。Unity の破棄時機・入力は代替試験では未確認。
 - 要求・制約: 閉じる対象の登録と付属物だけが離れ、ほかの画面の順序と寿命、既存の成功時の流れ、元の例外・取消が保たれること。公開 API と Scene 撤去の処理は維持する。
-- 対象外: K2b の ViewIn 単独失敗、uGUI 全般の追加失敗、無期限の演出待機、フォーカス政策、同じ View 実体の同時多重登録。#344 の Director、#345 の観測点、#348 の Kernel は変更しない。
+- 目的の改訂（revision 3）: 元の文言は「退場演出が失敗しても旧画面が入力を遮ったり、次に開いた同名画面の取得や撤去を妨げたりしない」。owner が 2026-12-26 に、`SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 5（O9 の直し）を本 PR に含めると決めたため、入場の失敗を足した。
+- 対象外: 登録より前の失敗（親の付け替えと、挿入位置を決める GetUILayer の例外）、無期限の演出待機、フォーカス政策、同じ View 実体の同時多重登録。#344 の Director、#345 の観測点、#348 の Kernel は変更しない。
 - 問い: 退場がどう終わっても UICommon の当該登録だけを片付け、同名の次画面まで安全に操作できるか。次に進むには両方式で後始末と失敗通知の両方が成立すること。未決事項なし。
 
 | UC | 利用者が決めるもの | 自動決定 |
@@ -49,6 +50,22 @@ Unity 6000.6.9f1 で退場を保留した旧 Modal と、新しい Normal の直
 
 S1 と AC3。uGUI の退場完了前に UIView だけが破棄された後、別の画面を追加しても、旧表示とその Blocker の背面にあるべき画面が前へ抜けない。先に回収した登録は比較に使わない。登録の寿命と画面の重なり順の契約、利用者の入力は変えない。表示層は登録時に既に決まるが、現行のノードはその値を持たない。比較に必要な層の値を残す変更として再審査する。
 
+### revision 3 で足す範囲（入場の失敗、O9）
+
+**現況（`86fd6d3c` を読んで確かめた。Unity は流していない）。** UI Toolkit の追加は、ViewIn の失敗・取消で `ReleaseEntry` を呼ぶ。uGUI の追加（`UICommon.AddUIView`）は ViewIn を直接待つだけで、失敗すると登録・Blocker・表示が残る。UI Toolkit でも、登録の後・ViewIn の前（Root の生成、階層への接続）の例外は try の外で、登録が残る。今の Director は失敗した Scene の撤去で `RemoveUIView` を呼ぶので後で消えるが、消えるまで背面の入力は遮られ、表示が成立しなかった View に ViewOut が届く。SceneKernel の候補は表示の失敗の後に ViewOut を要求しないので、残ったままになる（program の O9）。
+
+- I4 追加が登録の後で失敗・取消になった時、`AddUIView` が呼び手へ戻る時点で、その呼び出しが足した登録・Blocker・UICommon への接続が残らない。片付けるのはその呼び出しの登録そのもので、名前で探し直さない。崩しうる経路: uGUI の ViewIn の同期 throw・待機後の失敗・取消、登録後の GetUILayer・Blocker の生成・整列の例外、Toolkit の Root 生成と接続の例外、先に撤去された後の遅い失敗。
+- S2 入場に失敗した画面を同じ名前の別個体で開き直せて、取得と撤去がその新しい個体に届く。
+- 表示が成立しなかった View に ViewOut は呼ばない。uGUI では今と変わる（今は Director の撤去が呼ぶ）。UI Toolkit は、ViewIn の失敗では既にこの動きで、Root の生成・接続の失敗では今回変わる（今は登録が残り、Director の撤去から ViewOut が届く）。**ViewIn の途中で変えた物（隠した HUD など）は、ViewIn 自身が失敗の時に戻す。** 今の uGUI では ViewOut に書いた戻しが失敗の後も走っていたので、これは画面を作る人の新しい義務である。`06-ui.md` §6.10 と `UIView.ViewIn` の XML コメントに書く。
+- 失敗した uGUI の表示は、退場の失敗と同じ規則（I1）で非活性にして親から外す。元の親と activeSelf へは戻さない。戻すと、失敗した画面が元の場所で見える・入力を受ける事になり、退場の失敗と規則が 2 つに分かれる。program の 5 の「表示の階層の変更を戻す」は、この「UICommon から外す」と読む。同じ View の実体を開き直す時は、呼び手が有効にする。親から外した表示が UICommon の側の Scene に残りうる事は、今の撤去（成功・失敗とも同じ分離）と同じで、このスライスでは直さない（code の読みからの見込みで、Unity では確かめていない）。
+- **入場の失敗と退場が重なった時は、先に終わった方が片付ける（S1 のまま、両方式で同じ）。** 退場の途中で入場が失敗・取消になると、表示はその時点で消え、退場の演出の残りは見えない。ViewOut は、自分の表示が有効である事や階層に在る事に頼って待ってはならない（表示が消えた後に終わらない待ちは、Scene の撤去を止める）。この 2 つを `06-ui.md` §6.7 に契約として書く。退場が始まった登録の片付けを退場側へ譲る案は、登録に状態を足し、凍結済みの AC3（UI Toolkit）の期待も変えるので採らない。生きた uGUI の画面は今の製品に無い。退場の演出を最後まで見せる要求が出たら、両方式を一緒に変える別スライスにする。
+- AC5（I3,I4,S2）uGUI の Modal を、先に開いた Modal（背面）と Dialog（前面）の間に追加し、ViewIn が同期 throw・保留後の例外・取消で終わる 3 系統を見る。保留中は表示と Blocker が在り、失敗の後は取得なし・Blocker なし・親なし・activeSelf false で、前後の画面の順と接続は変わらない。通常の例外は同一の object、取消は同じ token。ViewOut は 0 回。同名の別個体を開き直すと取得先と Blocker 1 個が新しい個体の物で、撤去の ViewOut は新しい個体に 1 回だけ届く。
+- AC6（I2,I4）uGUI で、ViewIn の保留中に撤去が先に終わり、同名の別個体を開いた後に旧い ViewIn が失敗しても、新しい登録・表示・Blocker は残る。ViewIn と ViewOut の両方が保留中に ViewIn が先に失敗すると、その時点（退場は未完了）で登録・Blocker・親が無く、activeSelf は false。続けて同名の別個体を開いてから旧い ViewOut を失敗で終えても、新しい登録・表示・Blocker は残り、退場の元の例外が返る。
+- AC7（I4）登録の後・ViewIn の前の例外でも残らない。Toolkit は OnRootCreated の例外、uGUI は登録後の GetUILayer の例外で、元の例外の object が返り、取得なし・Blocker なし。uGUI は表示の親なし・activeSelf false・UICommon の子 0、Toolkit は Root の親なし・その層の子 0。同名の別個体を開き直せる。uGUI の Blocker の生成と整列の例外は、間に利用者の code が無く起こせないので、試験を作らず、発見 C が try の範囲を code で確かめる。
+- AC8（I4,S2）今の Director を通し、Modal の uGUI を持つ Scene の ViewIn が失敗した後、その View の ViewOut は 0 回。登録が無い事は、撤去の `PreUnloading` の通知（`RemoveUIView` より前）の中の取得で見る（撤去の後に見ると、今の code でも無い）。同名の Scene を出し直して外すと、ViewOut は新しい View に 1 回届く。
+- O9 の期待 7 単位を候補の配線で通す事は、このスライスでは行わない。期待の test（`KernelWiringOperationTests.O9_ViewInFailsThenShowsAgain`）は未マージの実験の branch にだけ在る。AC8 が同じ場面を今の Director で見る。候補での確認は program の「次の作業」の 8 の前に、実験の branch で行う。
+- 分割判断: 分けない。同じ `ReleaseEntry` の呼び手を足すだけで、変わる理由（登録の寿命）が同じである。
+
 ## 3. 責務マップ
 
 起点は `unity/Assets/OneStarMaker/`。既存 Runtime.UISystem と Editor 限定 OneStarMaker.Tests のまま。asmdef 参照・公開面・所有者を増やさない。
@@ -62,11 +79,15 @@ S1 と AC3。uGUI の退場完了前に UIView だけが破棄された後、別
 
 revision 2 で増える差分は UICommon の登録と挿入位置の決定（現状638行に約20行）、既存の UICommonUGuiRemovalTests 内にある退場中の表示順の試験（現状320行に約80行）。新しい依存・公開 API・所有者なし。
 
+revision 3 で増える差分は、UICommon の 2 つの追加の try の範囲（約 10 行）、UICommonUGuiRemovalTests に入場の gate と試験 3 本（約 120 行）、UICommonUIToolkitTests に 1 本（約 25 行）、`Tests/Scene/SceneDirectorFailedLoadCleanupTests.cs`（約 60 行）、`Scripts/Runtime/UISystem/UIView.cs` の ViewIn・ViewOut の XML コメント（約 6 行。code は変えない）、`06-ui.md` の §6.7 と §6.10（約 12 行）、`05-scene.md` の片付けの項に 1 文。Director の code は変えない。
+
 ## 4. 実装計画
 
 **revision 2 の差分。** Register が FindInsertPosition に渡す値を一度読み、対応する UIViewEntry に読み取り専用の登録時の層として残す。現存する View についてはこれまで通り GetUILayer で比較し、破棄済みの View のときだけ登録時の層を使う。同層で新しい画面が手前になる厳密な大小比較を保つ。再入のない既存経路での仮想呼出しの回数・時点、表示の再利用判定、撤去の条件、パネル再構築の仕組みは変更しない。フレームごとの処理や新しい参照先を増やさない。破棄後に見ることのできない実行時の層変更を追跡しない。全ての遮断を Modal と仮定すると旧 Dialog の前に新 Modal が出るので採らない。
 
 比較の直前に node.Previous を局所変数へ保存する。GetUILayer から戻った時点で比較中のノードが外れているか、直前のノードが変わっていれば、その値や Next を使わず現リストの先頭から比較を再開する。再入による撤去がない通常経路で走査を増やさない。既存の直接挿入試験の UIViewEntry 生成経路も保ち、登録時の層の取得を重複させない。無限に新しい登録を作り続ける外部コールバックは対象外。
+
+**revision 3 の差分。** uGUI の `AddUIView` は、`Register` が返した node に対し、その後の全部（GetUILayer、Blocker、整列、ViewIn）を try に入れ、例外なら `ReleaseEntry(node, failed: true)` を呼んで投げ直す。`AddUIToolkitView` は try の始まりを `InsertUIToolkitViewCore` の前へ移すだけにする。`ReleaseEntry` は変えない（先に外れた node では何もしない事、表示を別の登録に譲った時に触れない事は、revision 1 の規則のまま効く）。`SetParent` と `Register` の順は変えない。文書は、§6.7 の 2 つの流れに失敗時の後始末と、入場の失敗と退場が重なった時の契約を足し、同じ節の「Toolkit の入場失敗」を両方式に直す。§6.10 は見出しの「必ず呼ぶ」に「表示が成立した画面」の条件を付け、「入場に失敗した画面は `AddUIView` が外し終えているので、撤去の ViewOut は届かない。ViewIn の途中で変えた物は ViewIn が戻す」を書く。
 
 以下は revision 1 の既存計画。
 
@@ -101,7 +122,28 @@ P1 は uGUI の異常時だけ片付けを飛ばして AC1 の uGUI 試験、P2 
 
 AC3 の追加対照として同 fixture の Insert_ReentrantRemovalPreservesPendingBlocker を用意する。先頭の Modal A の後に退場保留中で部品だけ破棄済みの Dialog B がある。新 Modal C の挿入で A の層を取得する時、1回だけ A を同期撤去して退場例外を捕捉する。挿入後の列は C の Blocker、C、B の Blocker、B。B の退場失敗後は C の組だけになり、C を取得できることを確かめる。もう一つの対照では Debug A だけの列へ Normal C を挿入する。比較で A の層を取得する途中、1回だけ Modal B を追加し、退場を保留させて UIView 部品だけを破棄する。B は A の直前に加わる。表示順は C、B の Blocker、B、A。退場失敗後は C、A。P6 は比較後の走査の再開を省き、同試験で先の対照は C の組が B の前面に、後の対照は C が B の前面に出て失敗すること。
 
+**revision 3 の検査。** 完全名の接頭辞は上と同じ。
+
+| 条件 | 対象 |
+|---|---|
+| AC5 | `UICommonUGuiRemovalTests.Add_FailedEntryReleasesOwnedObjects`（3 系統。同名の開き直しまで含む） |
+| AC6 | `UICommonUGuiRemovalTests.Add_LateEntryFailureKeepsReopenedView`（撤去が先・入場の失敗が先の 2 順） |
+| AC7 | `UICommonUGuiRemovalTests.Add_FailureBeforeEntryLeavesNoEntry`、`UICommonUIToolkitTests.Add_FailureBeforeEntryLeavesNoEntry` |
+| AC8 | `OneStarMaker.Tests.SceneSystem.SceneDirectorFailedLoadCleanupTests.ViewInFailure_ReopenedSceneOwnsItsView` |
+
+修正の前に、AC5 の 3 系統・AC6 の入場の失敗が先の順・AC7 の 2 本・AC8 が失敗する事を確かめる（AC6 の撤去が先の順は、今も通る対照）。T1 と判定 C の範囲は、§6 の B 適応で広げた範囲と同じにする（§5 の起点に、`OneStarMaker.Tests.SceneSystem` の `SceneBoundChildTests`・`SceneDirectorFailedLoadCleanupTests`・`SceneDirectorTelemetryTests`・`SceneUpdateActivationGateTests`・`CellSceneTests`・`KernelComparison`）。既存の試験は言明を変えずに通る。`KernelComparison` の C06・C08 の台本では、今の Director の側から ViewOut の段が消え、比べた答えの行が変わる。これは意図した変化で、その答えは言明されていないので赤にはならない見込みである。
+
+P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落とす。P8 は入場の失敗の後始末を所有者名で探した登録に行い、AC6 の撤去が先の順を落とす。P9 は Toolkit の try の始まりを ViewIn の直前へ戻し、AC7 の Toolkit を落とす。P10 は uGUI の try の始まりを ViewIn の直前へ動かし、AC7 の uGUI を落とす。P11 は uGUI の ViewIn より前の失敗で登録だけを消して表示を残し、AC7 の uGUI の親と activeSelf の言明を落とす。
+
 ### 5.1 A2 の独立レビューと A3 の採否
+
+**revision 3**。起草と採否は Claude Opus 5.6、A2 は同じ系列の別文脈 2 件（目的、構造と検証）で、互いの所見は渡していない。同系列のため共通の見落としはあり得る。対象は revision 3 で足した部分だけ。Unity は流していない。
+
+- 目的レビューのやり直し（目的の文言を変えたため、1 回）。渡したのは目的と利用者の原文だけで、SHA-256 は `4EEE8E13F5ABFDC8E5D096EFBB28D96EEFFBA3722F25A0F049460FAF491A38F2`。挙がった保証 7 つは I1〜I4・S1・S2 に在り、作らない物（掃除の API、再試行、専用の診断、時間切れの監視、状態機械）は計画に無い。演出より前の失敗を含めるかの問いには、登録の後なら含めると答える（AC7）。
+- 構造と検証は base `86fd6d3c2cd04027aec46a4c536a92f0f2efff4f` の clean detached checkout と、revision 3 の初稿の固定 copy（SHA-256 `2E5A7CD85C49FC6D560089A77CFDCD9D4762CE4B70CE3832A596E0D908E377D1`）。凍結を止める指摘は 0 件、凍結前に直す指摘は 5 件。
+- 採用: AC7 が表示を残す誤実装を通す反例（言明と P11 を追加）、試験の範囲の不足と C06・C08 の答えの変化、ViewIn の新しい義務を公開文書へ書く事、元の親へ戻さない理由の記録。任意の指摘 6 件（AC8 の観測の時点、AC6 の開き直し、AC5 の前面の画面、P10、試験を作らない区間の明記、UI Toolkit の現況）も採用。
+- 退場中の入場の失敗で退場の演出が消える指摘は、示された 2 案のうち、規則を変えずに契約として書く案を採った。理由は §2 の revision 3 に在る。
+- 採用の後の本文は再レビューしていない。外部計画レビューで見る。
 
 **revision 2**。A2 は OpenAI GPT-6 の別セッション。目的・利用者は変更なし。原文限定の SHA-256 は `00E34FCB61161A0188109BAE4FE9B04530C79E3090F866BFE776BE7720EABCFD`。構造担当と検証担当は base `5249e79ec44a696f792715bf833c4345dd6f2bb2`、既存実装 `82fdeb3fb1b2562eb19c21b69ca6a53da42816bc`、固定 A1 の SHA-256 `798AB55A62E973EF538BC22033EF383A34B6E28B70D169C31A93BC94BABAC4D0` を使用。A1 は旧版の履歴を含み、今回の相互の所見は共有していない。同系列のため共通の見落としは残る。
 
