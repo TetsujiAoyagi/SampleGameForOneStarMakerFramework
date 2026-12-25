@@ -3,19 +3,19 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 1、凍結済み）
+- status: B 完了（revision 1、凍結済み）
 - branch: `claude/asset-release-per-acquire`（base は develop）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 62793c857ba60fa06bd4f320d38aa44adef8ace0）を凍結。§5 の限定経路・対象集合を含む。
 - risk: `high`（共有資源の所有と寿命、全ロード経路に影響）
 - owner: root
 - created: 2026-12-25
 - expires: 本件の Phase D または置換 revision
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の IAssetManagement と解放手順
-- 取得案内は A 担当から B・C への Phase A snapshot、B 担当から C への Phase B result snapshot、判定 C から D への evidence bundle、所見を除く配布担当から C' への blind bundle とも未生成。実際の案内は担当間で分離して渡す。
+- A・B 担当の凍結原本・実装と検査の原本はローカルに保持。Artifact Storage 上の A・B snapshot は未保存、C への取得案内は引渡し未完了。判定 C から D への evidence bundle、所見を除く配布担当から C′ への blind bundle は未生成。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
+- 引継ぎ票: 次は実装の公開後、発見 C と独立レビュー。発見 C は §0〜§8、独立レビューには同じ実装の完全差分・凍結条件と T0・T1 の記録だけを分離して渡す。読み取りのみ。C′ へ他の所見と PR は渡さない。阻害は B へ戻し、両レビューの収束まで判定 C を始めない。取得案内は保存環境の復旧後に A・B 担当から引き渡す。
 
 ## 1. 目的と対象外
 
@@ -166,7 +166,10 @@ AC6 の未 unload の拒否は SceneEndKeepsAppAndLaterScene にも Scene と所
 
 ## 6. Phase B 実装結果
 
-未着手。実装・差分・未実行・担当とモデル・head・引渡しは未記録。
+- 実装・検査担当は OpenAI GPT-6（Codex）、対象は §0 の implementation head。同期・非同期・Content の各取得でハンドル自体を台帳に登録し、明示返却と Scene・Bind の終了で同じ登録を閉じる。登録時の項目と現在の項目を照合し、別の台帳や再取得への誤返却を防ぐ。一括返却は旧項目の参照数と所有者を消す。
+- 順序を保って空き枠を詰める一覧を Internal に分離した。新規項目を登録する前に取得の再使用を検出するため、旧 AddAsset の生成・挿入を Acquire に移した。逆引きがハンドル自身を指すことを確認するため、既存のテスト用プロパティの隣に internal メソッドを追加した。公開署名と依存は不変。Content の成功・失敗・取消と cache の検査は、既存のテストクラス内で FakeDirectoryPort と token 型を再利用する。
+- §5 の起点 filter を指定し、Unity 6000.6.9f1 の EditMode を見張り経由で -WithGraphics 付きで実行。修正前は 144 件中 141 成功、追加した Scene 終了・同一 owner の二重返却・別 manager の返却の 3 件だけで生存するはずの所有者が消えた（step failed、exit 1、Unity は自然終了 2）。修正後は 154 件すべて成功、失敗・skip・Inconclusive は 0。step passed・exit 0、XML root Passed、Unity は自然終了 0。表の 25 件すべてを XML で確認した。同期 1,024 往復の GC.Alloc は 1,024 件、空・配列一個・二個の対照は 0・1,024・2,048 件。
+- git diff --check、契約監査、文書監査は通過。文書監査の警告 6 件はいずれも他の既存 HANDOFF。動作確認は対象なし。発見 C・独立レビュー、判定 C と誤実装の検出、証拠監査、全回帰は未実施。原 XML・ログ・終了記録は B 担当が保持し、保存・引渡しは §0 のとおり未完了。
 
 ### 動作確認
 
