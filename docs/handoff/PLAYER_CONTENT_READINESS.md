@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（判定 C の限定 run・M1〜M8・AC10〜AC14 を照合済み。証拠の監査へ進む。§7）
+- status: `C`（判定 C GO、証拠の監査 PASS。グラフィックス有効の全回帰ゲートは結果待ち。§7・§8）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
@@ -18,8 +18,8 @@
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回と修正 3 巡分の旧 PC 内の固定記録は、この PC では未取得。実装履歴とレビュー状況の確認には公開 commit と PR を使う。
 - evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode、M1〜M8、BuildPlayable 3 回分とキーなし操作の事前確認の原記録はローカル固定済み。限定 run、M1〜M8、BuildPlayable 3 回分、事前確認の取得を確認した。正式シナリオ c26c の Player・HTTP・runner の原記録、操作時刻の境界と目視用の原画像をローカル固定した。取得案内は判定担当が保持。
-- C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。今回の固定入力はローカル固定済み。未関与の Codex（OpenAI）セッションに取得案内を渡して監査を開始した。同系列の共通の盲点がありうる。
-- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId で AC10〜AC14 の実機証拠を取得して照合した。次は証拠の監査の担当が固定入力を確認する。監査後にグラフィックス有効の全回帰ゲートへ進む。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
+- C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。固定入力と補足記録をローカル固定し、未関与の Codex（OpenAI）セッションが全内容の取得を確認した。同系列の共通の盲点がありうる。
+- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId で AC10〜AC14 の実機証拠を取得して照合した。証拠の監査と所見の突き合わせは完了。グラフィックス有効の全回帰ゲートを登録済みで、現在の残件は結果確認。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -478,11 +478,11 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 
 ### 全回帰ゲート
 
-- 状態: 未実施。
+- 状態: 判定 C GO と証拠の監査 PASS を突き合わせた後、実装 SHA の checkout で空 filter・`-WithGraphics` の run を登録。結果待ち。
 
 ## 8. Phase C′
 
 - 独立レビュー: 完了（初回）。発見 C と同じ実装 head の固定した凍結条件、実装差分、機械記録を別の Codex（OpenAI）session で照合。PR、先行担当の会話・所見は入力に含めなかった。同じ OpenAI 系列の共通の盲点がありうる。
 - 独立レビューの初回の阻害: AC3 の失敗報告の競合、AC10〜AC12 の操作境界の記録欠落。両担当が所見を確定した後に突き合わせ、2 件とも B に差し戻した。
 - 独立再レビュー: 実装 head `7baaa6e8dfeb4857115f801403c329f4726aaa17` の修正差分で 2 件の解消と新規阻害がないことを確認した。前回と同じ独立 session が判定し、他担当の所見を渡さなかった。
-- 証拠の監査: 固定入力を渡し、未関与の新規 Codex（OpenAI）セッションで実施中。
+- 証拠の監査: PASS。実装 `a4640833` の AC1〜AC16 と M1〜M8 を、凍結 revision 4 と固定した原証拠から未関与の新規 Codex（OpenAI）セッションが照合した。限定 run について、Unity の実行区間に checkout HEAD が `7e1e035b` であったことを元の reflog と原記録のハッシュで確認。実装との差分は HANDOFF だけで、Unity と tools の Git tree が一致した。展開時に変わった操作 marker 5 件の時刻は、原ファイルの時刻・ハッシュと Unity 側の実行時観測が一致した。原画像 4 枚を閲覧し、合成異常例 57 件も独立に再現した。c26c の BuildPlayable Editor の強制終了は owner が受容した範囲に限定し、5 回の Player はすべて自然終了した。未解決の阻害 0 件。Windows と loopback HTTP の凍結範囲で確認した。
