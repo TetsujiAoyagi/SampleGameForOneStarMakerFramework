@@ -17,7 +17,7 @@
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回と修正 3 巡分の旧 PC 内の固定記録は、この PC では未取得。実装履歴とレビュー状況の確認には公開 commit と PR を使う。
-- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode と最初の BuildPlayable の原記録はローカル固定済み。限定 run の取得は確認済み。取得案内は判定担当が保持。実機と M1〜M8 は続行中。
+- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode と BuildPlayable 2 回分の原記録はローカル固定済み。限定 run の取得は確認済み。取得案内は判定担当が保持。実機と M1〜M8 は続行中。
 - C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。今回の判定 C に基づく証拠監査用は未生成。
 - 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使い、§5・§7 の再取得を行う。凍結 filter の限定 run と M1〜M8、Windows Player の AC10〜AC14 が必須。Windows Player は新しい RunId の BuildPlayable 1 件から再開し、詳細 packed asset 検査と Unity の終了を確認してから後続を実行する。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
 
@@ -460,7 +460,9 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 
 - Unity 6000.6.9f1 の凍結 filter の限定 EditMode は 110 件中 110 Passed、failed・skipped・Inconclusive は 0。名指しの 22 leaf が XML にあり Passed。runner は passed / exit 0、Unity は自然終了・exit 0、コンパイルエラー 0。機械検査 AC9・AC15 も確認済み。
 - 公式の DryRun は 9 件とも base=ok。最初の BuildPlayable（c26a）は Unity の Player build 自体が Success で、詳細レポートの SceneResource 除外照合対象は 457 件、開始 Scene の pack は 1。凍結済みテストは URP Lit の DX11 コンパイルから out of memory during compilation が Error で出たため 1 Failed。Unity は自然終了・exit 2、runner は failed / exit 1。後続ケースと AC10〜AC14 の判定は未実施。
-- 2 回目の BuildPlayable（c26b）には同じ実装 SHA、Unity 版、設定を使い、初回のシェーダーキャッシュを残す。対象は BuildPlayable の 1 件。初回の原記録は分けて保管する。 この再実行は Unity 実行枠待ち。
+- 2 回目の BuildPlayable（c26b）は同じ実装 SHA、Unity 版、設定とシェーダーキャッシュで実行した。Player build は Success、詳細レポートの照合対象は 457 件・開始 pack 1、DX11 のコンパイル時のメモリ不足は再発しなかった。XML は 1 Passed。Build 後の Project Auditor が C# 9 で再コンパイルし、初回と今回ともに CS8773 を 63 件出した。既知の [ビルド後監査の事象](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) と同じ診断を確認した。
+- c26b の Unity は終了処理で停滞した。PID・親 runner・作成時刻・同じ checkout とログの引数・CPU 時間の増加を確認し、CIM で終了した。runner は failed / exit 1。runner に記録された Unity の exit 0 は強制終了時の値。判定 C の BuildPlayable 成功条件は未成立で、後続ケースへの入力には使わない。停止 note は初回と分けて c26b の原記録に保管した。
+- c26b から隔離した Player のコピーは、単位起動の環境変数なしで Title の stable ログまで到達した。画面取得と押下はできず、事前確認は未成立。調査用の Player は後片付け済み。
 
 - 実機の offline 照合を作り直し、AC10〜AC14 の各合成正例と、凍結条件で指定した異常例 57 件（ログ・時系列・終了等 51 件、cache 6 件）で期待結果を確認した。実行 script と合成記録はローカル固定済み。実機の原記録への適用は未実施。
 
