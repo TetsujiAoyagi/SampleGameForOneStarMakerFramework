@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 差し戻し修正完了（revision 1、再確認待ち）
+- status: A3（revision 2、未凍結）。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: この票を含む commit
-- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。
+- implementation head commit: 82fdeb3fb1b2562eb19c21b69ca6a53da42816bc
+- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。今回の追加案はこの承認に含まれない。
 - risk: high
 - owner: root
 - created: 2026-12-25
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §06 と UICommon の公開契約
-- Phase A の凍結原本は `2f9845e168135011d4395cb9459f393da68024f1`、実装は本票の commit。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
-- 引継ぎ票: 次は発見 C と独立レビューの各担当が `d342d77a6544d3822e2b6fba61f19844bffc409e` からの修正差分を再確認する。発見 C は §0〜§8、独立レビューは所見を除いた固定入力だけを使う。レビューは読み取りのみ。SHA 不一致では停止し、計画外の設計判断は A へ戻す。C′ に所見や PR を渡さない。両者の収束後、別セッションで §5 の判定へ進む。
+- Phase A の凍結原本は `2f9845e168135011d4395cb9459f393da68024f1`、実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
+- 引継ぎ票: 次は revision 2 の外部計画レビューと owner の凍結判断。§0 の実装と本票を含む commit を照合する。§2〜5 の差分を判断し、承認後に限り新しい凍結原本を作る。現時点では判定 C へ進まない。
 
 ## 1. 目的と対象外
 
@@ -43,6 +43,12 @@
 - AC4（I1–I3）追加の途中、uGUI の挿入後の GetUILayer と Toolkit の OnRootCreated から、公開済みの同一ノードを同期撤去する。ViewOut の同期例外を呼出側が受けた後、外側の追加が旧表示や Blocker を残さず、旧 ViewIn・初期 Focus は呼ばない。Toolkit は既存の SetTestRoot で初期化を済ませず、VisualTreeAsset から初めて生成する。パネル再構築中も、旧 Dialog の GetUILayer 内から同じ撤去を行い、旧 Root・Blocker なし、残る2画面が新 panel に正しい順で再接続されることを検査する。呼出側が同名の新しい個体を開いた場合も新しい登録を維持する。別組で同じノードへの2件の撤去を逆順に完了し、先の回収の後に追加された同名別個体を古い完了で消さない。
 - 分割判断。両経路と Toolkit の巻き戻しは同じ登録の所有に関わる。別の ViewIn 改修や Director の変更は含めない。全 AC と §5 の証拠が揃い反証なしで GO、欠落は NO-GO。成立したら終了。例外承認・決定記録なし。
 
+### revision 2 で再確認する既存条件
+
+Unity 6000.6.9f1 で退場を保留した旧 Modal と、新しい Normal の直下の順を確認した。旧 UIView が生きていれば Normal、旧 Blocker、旧表示の順だが、旧 UIView 部品だけが破棄されると旧 Blocker、旧表示、Normal になった。3件中同層と生存の対照は成功、部品破棄時だけ失敗。両者とも退場後の回収は成功。実機の入力操作は未検査。
+
+S1 と AC3。uGUI の退場完了前に UIView だけが破棄された後、別の画面を追加しても、旧表示とその Blocker の背面にあるべき画面が前へ抜けない。先に回収した登録は比較に使わない。登録の寿命と画面の重なり順の契約、利用者の入力は変えない。表示層は登録時に既に決まるが、現行のノードはその値を持たない。比較に必要な層の値を残す変更として再審査する。
+
 ## 3. 責務マップ
 
 起点は `unity/Assets/OneStarMaker/`。既存 Runtime.UISystem と Editor 限定 OneStarMaker.Tests のまま。asmdef 参照・公開面・所有者を増やさない。
@@ -54,7 +60,15 @@
 | Tests/UISystem/UICommonUGuiRemovalTests.cs と .meta | 新規 +175 と Unity 生成分 | 階層・GameObject の生成と破棄が panel と異なるため独立。既存テストアセンブリで Transform と active 状態を観測。UnityEngine.UI への参照を追加しない |
 | ../Docs/Architecture/06-ui.md §6.7 | 558 +4 | 両経路の既存フローに異常終了時の契約を併記。UI 契約の既存の正本を維持 |
 
+revision 2 で増える差分は UICommon の登録と挿入位置の決定（現状638行に約20行）、既存の UICommonUGuiRemovalTests 内にある退場中の表示順の試験（現状320行に約80行）。新しい依存・公開 API・所有者なし。
+
 ## 4. 実装計画
+
+**revision 2 の差分。** Register が FindInsertPosition に渡す値を一度読み、対応する UIViewEntry に読み取り専用の登録時の層として残す。現存する View についてはこれまで通り GetUILayer で比較し、破棄済みの View のときだけ登録時の層を使う。同層で新しい画面が手前になる厳密な大小比較を保つ。再入のない既存経路での仮想呼出しの回数・時点、表示の再利用判定、撤去の条件、パネル再構築の仕組みは変更しない。フレームごとの処理や新しい参照先を増やさない。破棄後に見ることのできない実行時の層変更を追跡しない。全ての遮断を Modal と仮定すると旧 Dialog の前に新 Modal が出るので採らない。
+
+GetUILayer から戻った時点で比較中のノードが外れていれば、その値や Next を使わず現リストの先頭から比較を再開する。再入による撤去がない通常経路で走査を増やさない。既存の直接挿入試験の UIViewEntry 生成経路も保ち、登録時の層の取得を重複させない。無限に新しい登録を作り続ける外部コールバックは対象外。
+
+以下は revision 1 の既存計画。
 
 1. 先に退場が失敗する試験を追加。故障を返す前に対象の存在を確認し、旧実装で AC1・2 の残留を捕捉する。
 2. ViewOut の呼び出し自体を try に置き、finally で待機前に確定したノードの所属を確認して一度だけ片付ける。Toolkit の Add でも挿入時のノードを保持し、`CleanupFailedUIToolkitAdd` が名前で再検索しないよう同じ対象限定の片付けを使う。先に外れたノードでは何もしない。先行回収がある時にその回収が遮断を外す既存の時機を保つ。登録は再入可能な階層操作より先に外す。既存の Root を保持して扱い、破棄後に取り直さない。
@@ -83,7 +97,19 @@ P1 は uGUI の異常時だけ片付けを飛ばして AC1 の uGUI 試験、P2 
 - Unity は未実行。既存 EditMode 経路で閉じる。追加の操作・目視・高コスト証拠・人による判定・専用照合スクリプトはなし。初回の試験が成立しなければ環境と製品を切り分け、観測条件を変える場合は A に戻す。
 - A0/A1 は OpenAI GPT-6（Codex）。前回の計測を補助資料とし、正式な判定は当該 head で行う。
 
+**revision 2 の検査。** 既存の同層と再利用の対照は残す。AC3 の UICommonUGuiRemovalTests.Remove_DestroyedComponentKeepsRegisteredLayer を追加する。別の GameObject の組を使い、旧 Modal と新 Normal、旧 Dialog と新 Modal、旧 Modal と新 Dialog で、旧退場の完了前に旧 UIView 部品だけを破棄してから新画面を開く。直下の Transform の並びを列で確認し、各 Blocker が対応する表示直前にあり、下位の新画面だけが旧 Blocker の背面にあることを確かめる。完了時に元の退場例外が返り、新しい登録と表示・必要な遮断だけが残ることを検査。旧実装で先頭2組が順序不一致で失敗することを確認する。P5 は FindInsertPosition で破棄済みの登録を再び飛ばし、同試験の旧 Modal と新 Normal の組で新表示が最後に来て失敗すること。上の T1・判定 C の範囲、自然終了条件、P1〜4 は維持する。
+
+AC3 の追加対照として同 fixture の Insert_ReentrantRemovalPreservesPendingBlocker を用意する。先頭の Modal A の後に退場保留中で部品だけ破棄済みの Dialog B がある。新 Modal C の挿入で A の層を取得する時、1回だけ A を同期撤去して退場例外を捕捉する。挿入後の列は C の Blocker、C、B の Blocker、B。B の退場失敗後は C の組だけになり、C を取得できることを確かめる。P6 は比較中のノードが外れた時の走査の再開だけを省き、同試験で C が B の前面に出て失敗すること。
+
 ### 5.1 A2 の独立レビューと A3 の採否
+
+**revision 2**。A2 は OpenAI GPT-6 の別セッション。目的・利用者は変更なし。原文限定の SHA-256 は `00E34FCB61161A0188109BAE4FE9B04530C79E3090F866BFE776BE7720EABCFD`。構造担当と検証担当は base `5249e79ec44a696f792715bf833c4345dd6f2bb2`、既存実装 `82fdeb3fb1b2562eb19c21b69ca6a53da42816bc`、固定 A1 の SHA-256 `798AB55A62E973EF538BC22033EF383A34B6E28B70D169C31A93BC94BABAC4D0` を使用。A1 は旧版の履歴を含み、今回の相互の所見は共有していない。同系列のため共通の見落としは残る。
+
+- 目的レビューの遮断解除、同名再表示、診断を維持。追加の入力を利用者に要求しない。新しい実機操作は不要で、既存の階層と登録の観測を使う。
+- 構造・検証の両担当が指摘した、層を比較する仮想呼出しで現在のノードが回収される反例を採用。比較結果と後続への移動の前に所属を確認し、回収時のみ走査を再開する。§5 に中間順序の対照を追加した。新しい依存や別の所有者は不要。既存の登録の整列と同じ責務のため分割しない。
+- 外部計画レビューと人間による revision 2 の凍結は未実施。
+
+以下は revision 1 の記録。
 
 - A3 統合担当は OpenAI GPT-6（Codex）。A2 は観点ごとに別の新規セッションで実施。互いの所見は回答の記録まで隔離した。同系列のため共通の見落としはあり得る。
 - 目的レビュー（OpenAI GPT-6）は目的と利用者の原文のみ。SHA-256 `00E34FCB61161A0188109BAE4FE9B04530C79E3090F866BFE776BE7720EABCFD`。
@@ -109,13 +135,13 @@ P1 は uGUI の異常時だけ片付けを飛ばして AC1 の uGUI 試験、P2 
 
 ## 7. Phase C
 
-- 発見: 未実施
+- revision 1 発見 C で再接続中の順序と遮断の指摘を採用。修正の再照合済み。
 - 判定: 未実施
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- revision 1 で Toolkit の再接続と uGUI の同層での並びを修正後、下位層の追加で遮断が損なわれる反例が残った。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
