@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`（§1〜§2.4 は候補の比較を含む A0。§2.5 が凍結した最初のスライス K5、§2.6 が次のスライス K2 の A1 初稿）
-- status: `C`（K5 の発見 C 完了。外部実装レビューの本文・対象 SHA の確認後に、判定 C へ進む。K2 は入口の測定前の A1 初稿）
+- status: `C`（K5 の発見 C と外部実装レビューが収束。次は判定 C。K2 は入口の測定前の A1 初稿）
 - branch: `claude/unity-test-shortening-a0`（PR #349、base は `develop`。Workflow task は `unity-test-shortening-a0`）
 - implementation base commit: `5249e79ec44a696f792715bf833c4345dd6f2bb2`（`develop`、#347 のマージ commit）
 - implementation head commit: `3df33c66aa610b268924052c71de0a96df8176a3`
 - A3 凍結記録: owner（root）、2026-12-25、**revision 3 の K5 だけ**（対象 `e560b6f84ca05d59568f0c2019093ac4d07b789e` の §2.5、§3〜§5 の K5 分。全回帰ゲートの適用除外を含む）。同版 §0 の owner 指示どおり外部計画レビュー 2 巡目を反映し、A2 の 2 件で範囲・不変条件・適用除外に変更がないことを確認した（§5.1）。K2 以下は未凍結。
-- A3 後の例外承認・決定記録: なし。以後の決定は版と適用時点を付けて凍結版と分ける。
+- A3 後の例外承認・決定記録: 例外承認なし。2026-12-25 の外部実装レビューの所見、適用版と処置は §7。
 - risk: `normal`（K5 は既存の launcher を待つ 3 行と offline test 1 件に限る。並行数・停止手順・製品は変えない）
 - owner: root
 - created: 2026-12-25
@@ -18,10 +18,10 @@
 - Phase B result の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-b-r3`（B → 発見 C・判定 C）。ローカル固定済み（未昇格）。B の読戻しに加え、発見 C の別 session で収録 19 ファイルの取得・閲覧、manifest と固定差分を確認済み。
 - 判定 C evidence bundle（判定 C → D）: 未生成。独立レビュー・証拠の監査はそれぞれ省略（`risk: normal`、§5）。C' blind bundle は対象なし。
 - 引継ぎ票:
-  - 次の Phase・役割: **Phase C の進行担当**。owner から着信の連絡があった外部実装レビューの本文と対象 SHA を確認する。指摘の処置とレビューの収束後、実装と別の判定 C session に渡す。
+  - 次の Phase・役割: **Phase C の判定担当**。外部実装レビューと発見 C が確認した implementation head で、§5 の描画あり限定 run を 1 本だけ実行し、同じ invocation の原証拠を保存して判定する。
   - 読む範囲: §0、§1、§2.5、§3〜§7 の K5 分。§5.1 は採否の記録。
   - 必要な権限: 同一 PC の Artifact Storage のローカル取得、Git、PR 更新。描画あり限定 run は判定 C で 1 本だけ。
-  - 停止規則: 阻害指摘は B へ返す。凍結条件の変更が必要なら A へ返す。限定 run の欠測・強制停止と起動上限は §5 に従う。
+  - 停止規則: 対象 Editor を閉じた状態でのみ起動する。強制停止・欠測の扱いは §5 に従い、再起動しない。
   - 対象は K5 のみ。K2 の入口の測定・実装・凍結は別途扱う。
 
 ### 実測の方法（この文書の数値の出どころ）
@@ -296,7 +296,11 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 - 構造は §3 と一致する。凍結 commit からの実装は待機 3 行の置換と新規 offline test 34 行。launcher 生存時の確認間隔を保ち、終了時は次の `HasExited` で停止処理より先に抜ける。runner、停止手順、summary、既存 15 件の差分は 0。
 - 固定した B の出力と入力版を照合した。赤は fake の `exited`・runner exit 1 の後の 120 秒 timeout で 1 件失敗、緑は新規 1 件と全 16 件が通過。緑の watcher の出力契約は成功した test の assert で確認した。発見 C の `contract-audit` はエラー・警告 0。既存の offline run は再実行していない。
 - 発見 C の阻害指摘・後続へ移送する指摘はなし。担当は Codex GPT-6（OpenAI）の新規 session。B との会話は継承していない。同系列のため共通の盲点はあり得る。
-- 外部実装レビューは owner から着信の連絡あり。PR 上で本文と対象 SHA を取得し、指摘の処置を確定してから判定 C に渡す。
+### 外部実装レビュー（2026-12-25）
+
+- [レビュー所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349#pullrequestreview-6503228547) は Claude Opus 5.6 によるもの。読んだ head `3df33c66aa610b268924052c71de0a96df8176a3` と base `5249e79ec44a696f792715bf833c4345dd6f2bb2` が一致した。受領は 02:23 UTC。阻害指摘なし。外部担当も offline の赤・緑と全 16 件の通過を報告した。
+- [P3 の検出範囲](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349#discussion_r5051875687) を採用。新規 test の赤・緑が検出するのは loop 末尾の 227 行目。187・190 行目は同じ待機式で、launcher の handle、先頭の `HasExited`、各 `continue` を完全差分から照合した。test の追加と凍結条件の変更は不要。
+- [P3 の手動中断](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349#discussion_r5051875692) は残存リスクとして採用。待機中に PowerShell pipeline を止めた時、反応は最大 `-PollSeconds` 遅れうる。レビューの測定は `PowerShell.Stop()` を使った。実 console の Ctrl+C は未測定。この所見は runner の判定・summary・Unity の停止には影響せず、凍結した条件に違反する経路は示されていない。現実装で判定 C へ進む。
 
 ### 判定 C
 
