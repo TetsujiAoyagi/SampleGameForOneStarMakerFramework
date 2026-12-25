@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 1、A3 統合案）
+- status: A（revision 1、凍結済み）
 - branch: `claude/watch-launcher-status`（PR base は `develop`）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 ab7f2028fd3ee2b21ec020f8f1c0ae260e3953f6）を凍結。§5 の限定経路・対象集合を含む。 §5 の全回帰の代替検査を含む。
 - risk: `high`。別 process の読み書き、起動済みの runner を待つ責任、各 run の証拠に使う終了判定に触れる。
 - owner: root
 - created: 2026-12-25
@@ -18,7 +18,7 @@
 - evidence bundle の取得案内・状態: 判定 C から証拠の監査・D へ、未生成
 - C' blind bundle の取得案内・状態: 進行役から各 C' へ所見を分けて渡す。未生成
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
 
 ## 1. 目的と対象外
 
@@ -164,7 +164,7 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 - 目的レビューの、失敗コードを含む終了確認と未確認の区別、有限回の回復、再起動・追加入力なしを採用。
 - 代替案の起動と保存の責任分離、同じ tmp の再試行、PID・終了コードの厳密な検査を採用。既存の pipe EOF も検査する。
 - 構造・契約の両レビューで、停止後に note だけが旧判定を使う反例を採用。実経路を通す W4 に停止後の保存失敗を加える。W6 は値の型まで検査する。
-- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。凍結は §0 に記録した。
 
 - Draft PR #351 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `08dc61f1711268b8674d166692cce0ba1ce366e3` と base の実装を静的に照合。停止後の最終 note 保存が失敗すると待ち切れ 6 が失われる反例を採用。要約と note の既存欄を区別し、W3 の早期終了も観測する。停止の対象・手順は維持する。目的・利用者は不変。
 - A2 検証担当（OpenAI GPT-6）が修正差分を再確認し、停止後の集計と検査に阻害なし。対象を確認して止める責務は従来のままで構造の再審査は不要。
@@ -180,7 +180,7 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 ## 7. Phase C
 
 - 発見・判定: 未実施
-- 全回帰ゲート: 未実施
+- 全回帰ゲート: 適用除外（§5 の代替検査は未実施）
 
 ## 8. Phase C'
 
