@@ -168,9 +168,15 @@ namespace OneStarMaker.Tests.Bootstrap
 
         private sealed class FlushSink : ITelemetrySink
         {
+            private readonly Action _observe;
+            public FlushSink(Action observe) => _observe = observe;
             public int FlushCount { get; private set; }
             public void Write(in TelemetryRecord record) { }
-            public void Flush() => FlushCount++;
+            public void Flush()
+            {
+                FlushCount++;
+                _observe();
+            }
             public void Dispose() { }
         }
 
@@ -203,7 +209,17 @@ namespace OneStarMaker.Tests.Bootstrap
                 typeof(AbstractApplicationInitializer).GetField("_sceneDirector", fields)!.SetValue(app, director);
                 var source = typeof(AbstractApplicationInitializer).GetField("_cts", fields)!;
                 var token = ((CancellationTokenSource)source.GetValue(app)!).Token;
-                var sink = new FlushSink();
+                var order = new List<string>();
+                bool releasedAtFlush = false;
+                var sink = new FlushSink(() =>
+                {
+                    order.Add("flush");
+                    releasedAtFlush = token.IsCancellationRequested && source.GetValue(app) == null
+                        && app.CurrentLoggerFactory == null && app.CurrentUpdateCoordinator == null
+                        && app.CurrentVfx == null && AbstractApplicationInitializer.ActiveVfxRuntimeHost == null
+                        && UpdateSystemRuntime.Coordinator == null && closed.IsCancellationRequested
+                        && backend.ReleaseCallCount == 1 && assets.LoadedAssetCountForTests == 0;
+                });
                 AppTelemetry.AddSink(sink);
 
                 bool Live() => app.CurrentLoggerFactory != null && app.CurrentUpdateCoordinator != null
@@ -222,20 +238,39 @@ namespace OneStarMaker.Tests.Bootstrap
                 Application.logMessageReceived += Capture;
                 if (withCallbacks)
                 {
-                    token.Register(() => observations.Add(Live()));
+                    token.Register(() =>
+                    {
+                        order.Add("first");
+                        observations.Add(Live());
+                    });
                     for (int i = 0; i < failures; i++)
                     {
                         string message = $"staging: cancellation failure {i}";
                         token.Register(() =>
                         {
+                            order.Add("throw");
                             thrown++;
                             throw new InvalidOperationException(message);
                         });
                         LogAssert.Expect(LogType.Exception,
                             new Regex(@"^InvalidOperationException: staging: cancellation failure [01]\b"));
                     }
-                    token.Register(() => observations.Add(Live()));
+                    token.Register(() =>
+                    {
+                        order.Add("last");
+                        observations.Add(Live());
+                    });
                 }
+
+                // 登録の逆順に通知。複数の失敗は相互の順を問わず、個別の文言を別に確認する。
+                var expected = new List<string>();
+                if (withCallbacks)
+                {
+                    expected.Add("last");
+                    for (int i = 0; i < failures; i++) expected.Add("throw");
+                    expected.Add("first");
+                }
+                expected.Add("flush");
 
                 // TearDown で再び終了を呼ぶ前に、初回だけで全て解放されたことを確認する。
                 for (int pass = 0; pass < 2; pass++)
@@ -253,6 +288,8 @@ namespace OneStarMaker.Tests.Bootstrap
                     Assert.AreEqual(0, backend.UnloadSceneCallCount);
                     Assert.AreEqual(0, assets.LoadedAssetCountForTests);
                     Assert.AreEqual(1, sink.FlushCount);
+                    CollectionAssert.AreEqual(expected, order);
+                    Assert.IsTrue(releasedAtFlush);
                     Assert.AreEqual(withCallbacks ? 2 : 0, observations.Count);
                     Assert.IsTrue(observations.TrueForAll(live => live));
                     Assert.AreEqual(failures, thrown);

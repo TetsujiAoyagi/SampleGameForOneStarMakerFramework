@@ -90,6 +90,7 @@
 
 - 実装担当は OpenAI GPT-6（Codex）。凍結 c2958401 の revision 1 を照合。起動トークンの Cancel だけを例外処理の対象にしました。失敗した各通知を個別に記録し、サービス、Director、資産とテレメトリの解放を初回の終了処理で続けます。
 - Unity 6000.6.9f1 EditMode（Windows、描画あり）。修正前は通知失敗の2件で、初回終了後にトークン源が残り、通知ごとの例外記録も不足。通知なしと正常通知の両ケースを含む159件が成功。修正後は Bootstrap と AssetManagementTests の161件が成功し失敗・不確定0件。自然終了、step passed、exitCode 0。
+- B 適応。正常通知それぞれの識別子と失敗・Flush の順を記録し、Flush 内でもサービスの解放・Director の閉鎖・資産の返却を観測。すべての検査は終了後に行う。製品差分なし。同じ Unity の161件を再実行し全件成功、自然終了、step passed、exitCode 0。
 - git diff --check、契約・文書監査はエラーなし。動作確認は対象なし。判定 C、証拠監査、全回帰は未実施。
 
 ## 7. Phase C
