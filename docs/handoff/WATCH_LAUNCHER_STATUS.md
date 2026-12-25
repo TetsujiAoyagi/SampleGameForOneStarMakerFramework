@@ -18,7 +18,7 @@
 - evidence bundle の取得案内・状態: 判定 C から証拠の監査・D へ、未生成
 - C' blind bundle の取得案内・状態: 進行役から各 C' へ所見を分けて渡す。未生成
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は発見 C と独立レビュー。実装の push 後、本票を含む commit の完全差分と検査結果を固定し、別 session で構造・契約と例外経路を確認する。進行役が C′ に所見を含まない入力を分けて渡す。読み取りに Unity・資格情報は不要。未解決の阻害指摘は B へ戻す。判定 C はレビュー収束後に別 session で行う。
+- 引継ぎ票: 次は発見 C と独立レビューの修正確認。実装の push 後、本票を含む commit の完全差分と検査結果を固定し、それぞれの担当が `c1532d00` からの修正差分を確認する。進行役が C′ に所見を含まない入力を分けて渡す。読み取りに Unity・資格情報は不要。未解決の阻害指摘は B へ戻す。判定 C はレビュー収束後に別 session で行う。
 
 ## 1. 目的と対象外
 
@@ -176,6 +176,8 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 - B 適応。W4 で非表示の pwsh の標準出力が CP932 となり、CIM の他 process の日本語の引数が UTF-8 の要約と一致しない例を確認。AC6 の一致を保つため、標準出力 1 行の非 ASCII 文字を JSON でエスケープした。
 - 修正前の §5 W4 は 1 件実行・失敗 1、exit 1。step が failed・7、launcher が running・1、runner のコードが null のまま見張りが 0・`runner-exited` を返した。修正後の `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1` は既存 15 件と追加 6 件が全て PASS、失敗 0、exit 0。
 - `git diff --check`、`pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1` は通過。文書監査に既存の別文書の警告 6 件。Unity は起動せず、Editor コンパイルは未確認。§5 の誤実装 6 件と実 runner の限定 run は判定 C で行う。
+- 初回レビュー後の B 適応（同じ担当）。`c1532d00` で W6 に不正な状態名を追加すると、NUL を挟んだ `exited` と `launch-failed` が誤って一致し、単独の上位サロゲートは文字列取得で例外になった（各 1 件失敗）。状態名を Ordinal で比較し、JSON 要素の読み出しで失敗しても終了未確認として扱う。
+- W2 は容量不足をディレクトリ不在より先に検査し、P6 の最初の失敗理由を §5 と揃えた。W4 は note を開いた直後の UTC と `confirmedAt` の差が 0 以上かつ `PostStopSeconds` 未満であることも検査する。修正後に上記コマンドで W6、`-Filter 'watch-status-'` の 6 件、全 21 件を再実行し、全て PASS、exit 0。
 
 ### 動作確認
 

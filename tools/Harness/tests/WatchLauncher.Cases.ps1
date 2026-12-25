@@ -76,8 +76,9 @@ Run 'watch-status-reader-release' {
 }
 
 Run 'watch-status-retry-limit' {
-    foreach ($hr in 0x80070005, 0x80070020, 0x80070021, 0x80070003, 0x80070070) {
-        $expected = if ($hr -in 0x80070003, 0x80070070) { 1 } else { 20 }
+    # 全例外を再試行するとき、容量不足を最初の反例として観測できる順にする。
+    foreach ($hr in 0x80070005, 0x80070020, 0x80070021, 0x80070070, 0x80070003) {
+        $expected = if ($hr -in 0x80070070, 0x80070003) { 1 } else { 20 }
         $trace = @{ moves = 0; waits = 0 }
         $fault = [IO.IOException]::new('injected', $hr)
         $cause = $null
@@ -210,6 +211,9 @@ Run 'watch-status-completion' {
     }
     $invalid = @('', '{', '{}', 'null', "[$valid]", '{"state":"running"}', '{"runnerPid":42,"runnerExitCode":0}',
         '{"state":"exited","runnerPid":42}', '{"state":"exited","runnerExitCode":0}', $valid.Replace('exited','running'),
+        $valid.Replace('exited','exi\u0000ted'),
+        $valid.Replace('exited','launch-\u0000failed'),
+        $valid.Replace('exited','\ud800'),
         $valid.Replace('exited','unknown'), $valid.Replace('42','0'), $valid.Replace('42','-1'), $valid.Replace('42','43'))
     foreach ($value in '"42"', 'false', 'true', '0.0', '42.0', '[42]', 'null', '2147483648', '-2147483649') {
         $invalid += $valid.Replace(':42,', ":$value,")
@@ -268,11 +272,19 @@ Run 'watch-status-held-exit' {
                 $statusLock.Dispose()
                 $null = Wait-FixtureFile (Join-Path $out 'ready.pid') $p { param($file) if ([IO.File]::Exists($file)) { $true } }
                 $notePath = Join-Path ([IO.Directory]::GetDirectories($out)[0]) 'stall-note.json'
-                $noteLock = Wait-FixtureFile $notePath $p {
+                $locked = Wait-FixtureFile $notePath $p {
                     param($file)
                     try { $note = (Read-FixtureText $file) | ConvertFrom-Json } catch { return }
-                    if ($null -ne $note -and $note.state -ceq 'stopped') { [IO.File]::Open($file, 'Open', 'Read', 'Read') }
+                    if ($null -ne $note -and $note.state -ceq 'stopped') {
+                        $handle = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+                        [pscustomobject]@{ handle = $handle; at = [DateTimeOffset]::UtcNow }
+                    }
                 }
+                $noteLock = $locked.handle
+                # watcher は期限切れ後も集計中なら生きている。停止確認から期限内にロックしたことも確かめる。
+                $confirmedAt = [DateTimeOffset](Read-JsonFile $notePath).confirmedAt
+                $elapsed = ($locked.at - $confirmedAt).TotalSeconds
+                Assert ($elapsed -ge 0 -and $elapsed -lt [int]$postStop) "late note lock $case after $elapsed seconds"
                 Assert (-not $p.HasExited) 'watcher already exited before the note lock'
             }
             if (-not $timeout) { [void]$release.Set() }

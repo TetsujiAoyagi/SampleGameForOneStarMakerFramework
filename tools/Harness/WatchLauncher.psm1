@@ -62,8 +62,9 @@ exit $p.ExitCode
 
 function Read-WatchLauncherStatus([string]$Text) {
     # 変換で文字列や小数を PID・終了コードと誤認しない。監視中の PID 固定にも同じ読み口を使う。
-    try { $doc = [Text.Json.JsonDocument]::Parse($Text) } catch { return $null }
+    $doc = $null
     try {
+        $doc = [Text.Json.JsonDocument]::Parse($Text)
         $root = $doc.RootElement
         if ($root.ValueKind -ne 'Object') { return $null }
         $status = @{ state = $null; runnerPid = $null; runnerExitCode = $null }
@@ -76,14 +77,18 @@ function Read-WatchLauncherStatus([string]$Text) {
             }
         }
         return $status
-    } finally { $doc.Dispose() }
+    } catch {
+        # 不完全なサロゲートは Parse が通っても GetString で失敗する。終了記録には使えない。
+        return $null
+    } finally { if ($null -ne $doc) { $doc.Dispose() } }
 }
 
 function Get-WatchLauncherResult {
     param([string]$StatusText, [string]$ErrorText, [bool]$LauncherExited, $RunnerPid, [bool]$StopConfirmed)
     $status = Read-WatchLauncherStatus $StatusText
     $state = if ($null -ne $status) { $status.state }
-    $verified = $LauncherExited -and $state -ceq 'exited' -and $null -ne $status.runnerPid -and
+    # 状態名は完全一致に限る。PowerShell の -ceq は文字列中の NUL を無視する。
+    $verified = $LauncherExited -and [string]::Equals($state, 'exited', [StringComparison]::Ordinal) -and $null -ne $status.runnerPid -and
         ($null -eq $RunnerPid -or $RunnerPid -eq $status.runnerPid) -and $null -ne $status.runnerExitCode
     # 改行の手前までが追記済みの行。診断が壊れていても状態の判定は変えない。
     $lines = $ErrorText.Split("`n")
@@ -103,7 +108,7 @@ function Get-WatchLauncherResult {
 function Get-WatchCompletion {
     param($Result, [int]$WatchExit, [string]$WatchReason, [bool]$StepPresent, $StepReadError, $PostStopNoteError)
     if ($WatchExit -eq 0) {
-        if ($Result.launcherState -ceq 'launch-failed') { $WatchExit = 2; $WatchReason = 'launcher-failed' }
+        if ([string]::Equals($Result.launcherState, 'launch-failed', [StringComparison]::Ordinal)) { $WatchExit = 2; $WatchReason = 'launcher-failed' }
         elseif ($null -eq $Result.runnerExitCode) { $WatchExit = 2; $WatchReason = 'launcher-exit-unrecorded' }
         elseif (-not $StepPresent) { $WatchExit = 2; $WatchReason = 'runner-exited-without-step' }
         elseif ($null -ne $StepReadError) { $WatchExit = 2; $WatchReason = 'step-unreadable' }
