@@ -27,6 +27,9 @@ namespace OneStarMaker.Runtime.UISystem
         {
             public string OwnerId { get; }
             public UIView View { get; }
+            // コンポーネントだけが破棄されても、登録時に接続した表示を特定できるようにする。
+            public Transform Display { get; }
+            public VisualElement? ToolkitRoot { get; set; }
             /// <summary>Modal 以上のレイヤーで自動生成される uGUI 背面 Blocker。null なら不要。</summary>
             public GameObject? Blocker { get; set; }
             /// <summary>Modal 以上のレイヤーで自動生成される UI Toolkit 背面 Blocker。null なら不要。</summary>
@@ -36,6 +39,7 @@ namespace OneStarMaker.Runtime.UISystem
             {
                 OwnerId = ownerId;
                 View = view;
+                Display = view.transform;
             }
         }
 
@@ -130,23 +134,21 @@ namespace OneStarMaker.Runtime.UISystem
                 return;
             }
 
-            // _entries はレイヤー順を保っているため、順に Add すれば同レイヤー内の Stack 順も保存される。
-            var node = _entries.First;
-            while (node != null)
+            // GetUILayer や再接続の通知で現在のノードが外れると Next を失う。
+            // 新規登録は Add 側で既に新パネルへ接続するため、開始時の列だけを扱う。
+            var pending = new List<LinkedListNode<UIViewEntry>>(_entries.Count);
+            for (var node = _entries.First; node != null; node = node.Next)
+                if (node.Value.View is UIToolkitView) pending.Add(node);
+
+            foreach (var node in pending)
             {
                 var entry = node.Value;
-                if (entry.View is UIToolkitView toolkitView)
-                {
-                    var container = _layerContainers[(int)toolkitView.GetUILayer()];
-                    if (entry.VisualBlocker != null)
-                    {
-                        container.Add(entry.VisualBlocker);
-                    }
-
-                    container.Add(toolkitView.Root);
-                }
-
-                node = node.Next;
+                if (node.List != _entries || entry.View == null || entry.ToolkitRoot == null) continue;
+                var layer = entry.View.GetUILayer();
+                if (node.List != _entries) continue;
+                var container = _layerContainers[(int)layer];
+                if (entry.VisualBlocker != null && !Attach(node, container, entry.VisualBlocker)) continue;
+                Attach(node, container, entry.ToolkitRoot);
             }
         }
 
@@ -174,27 +176,29 @@ namespace OneStarMaker.Runtime.UISystem
             view.transform.SetParent(transform, false);
 
             // [2] LinkedList にレイヤー順で挿入（同レイヤー内は末尾 = Stack 方式）
-            var insertBefore = FindInsertPosition(view.GetUILayer());
-            var entry = new UIViewEntry(ownerId, view);
-
-            if (insertBefore != null)
-            {
-                _entries.AddBefore(insertBefore, entry);
-            }
-            else
-            {
-                _entries.AddLast(entry);
-            }
+            var node = Register(ownerId, view);
 
             // [3] Modal〜Loading レイヤーなら背面 Blocker を自動生成（Debug は除外）
             var layer = view.GetUILayer();
+            if (node.List != _entries) return;
             if (layer >= BlockerThreshold && layer <= UIView.UILayer.Loading)
             {
-                entry.Blocker = CreateBlocker(ownerId);
+                var blocker = CreateBlocker(ownerId);
+                // 親子関係の通知から同期撤去される前に、回収対象を登録に結び付ける。
+                node.Value.Blocker = blocker;
+                if (node.List != _entries)
+                {
+                    blocker.SetActive(false);
+                    DestroyBlocker(blocker);
+                    return;
+                }
+                blocker.transform.SetParent(transform, false);
+                if (node.List != _entries) return;
             }
 
             // [4] RefreshSiblingOrder（LinkedList の順序を SetSiblingIndex に反映）
             RefreshSiblingOrder();
+            if (node.List != _entries) return;
 
             // [5] ViewIn 実行
             await view.ViewIn(ct);
@@ -213,36 +217,17 @@ namespace OneStarMaker.Runtime.UISystem
                 return;
             }
 
-            var entry = node.Value;
-            var view = entry.View;
-
-            if (view is UIToolkitView toolkitView)
+            var completed = false;
+            try
             {
-                await RemoveUIToolkitView(node, entry, toolkitView);
-                return;
+                var view = node.Value.View;
+                if (view != null) await view.ViewOut();
+                completed = true;
             }
-
-            // [1] ViewOut 実行
-            await view.ViewOut();
-
-            // [2] Blocker があれば Destroy
-            if (entry.Blocker != null)
+            finally
             {
-                Destroy(entry.Blocker);
-                entry.Blocker = null;
+                ReleaseEntry(node, failed: !completed);
             }
-
-            // [3] LinkedList から除去
-            _entries.Remove(node);
-
-            // [4] SetParent(null)
-            if (view != null && view.gameObject != null)
-            {
-                view.transform.SetParent(null, false);
-            }
-
-            // [5] RefreshSiblingOrder（残存 UIView の SiblingIndex を再設定）
-            RefreshSiblingOrder();
         }
 
         /// <summary>
@@ -312,6 +297,10 @@ namespace OneStarMaker.Runtime.UISystem
         /// <param name="ownerId">所有者のシーン識別子。</param>
         /// <param name="entry">紐付ける管理エントリ。</param>
         internal void InsertUIToolkitViewCore(UIToolkitView view, string ownerId, UIViewEntry entry)
+            => InsertUIToolkitViewCore(view, ownerId, entry, null);
+
+        private void InsertUIToolkitViewCore(UIToolkitView view, string ownerId, UIViewEntry entry,
+            LinkedListNode<UIViewEntry>? node)
         {
             if (_layerContainers == null)
             {
@@ -320,17 +309,33 @@ namespace OneStarMaker.Runtime.UISystem
             }
 
             var layer = view.GetUILayer();
-            var container = _layerContainers[(int)layer];
+            if (node != null && node.List != _entries) return;
             var root = view.Root;
-
-            container.Add(root);
+            // 初回 Root 生成の OnRootCreated でも同期撤去できる。
+            if (node != null && node.List != _entries) return;
+            var container = _layerContainers[(int)layer];
+            entry.ToolkitRoot = root;
+            if (!Attach(node, container, root)) return;
 
             if (layer >= BlockerThreshold && layer <= UIView.UILayer.Loading)
             {
                 var blocker = CreateToolkitBlocker(ownerId);
-                container.Insert(container.IndexOf(root), blocker);
+                if (node != null && node.List != _entries) return;
                 entry.VisualBlocker = blocker;
+                Attach(node, container, blocker, root);
             }
+        }
+
+        private bool Attach(LinkedListNode<UIViewEntry>? node, VisualElement container,
+            VisualElement child, VisualElement? before = null)
+        {
+            if (before == null) container.Add(child);
+            else container.Insert(container.IndexOf(before), child);
+            if (node == null || node.List == _entries) return true;
+
+            // パネル移動中の Detach 通知で回収されても、続く Add で旧要素を復活させない。
+            if (child.parent == container) child.RemoveFromHierarchy();
+            return false;
         }
 
         /// <summary>
@@ -362,50 +367,23 @@ namespace OneStarMaker.Runtime.UISystem
         {
             EnsureToolkitInfrastructure();
 
-            var insertBefore = FindInsertPosition(view.GetUILayer());
-            var entry = new UIViewEntry(ownerId, view);
-
-            if (insertBefore != null)
-            {
-                _entries.AddBefore(insertBefore, entry);
-            }
-            else
-            {
-                _entries.AddLast(entry);
-            }
-
-            InsertUIToolkitViewCore(view, ownerId, entry);
+            var node = Register(ownerId, view);
+            InsertUIToolkitViewCore(view, ownerId, node.Value, node);
+            if (node.List != _entries) return;
 
             try
             {
                 await view.ViewIn(ct);
+                if (node.List != _entries) return;
                 // 入場演出が終わってからキーボードの初期位置を置く。
                 // 演出中に Focus すると、まだ見えていないボタンが決定対象になる。
                 view.ApplyInitialFocus();
             }
             catch (Exception)
             {
-                CleanupFailedUIToolkitAdd(entry, view);
+                ReleaseEntry(node, failed: true);
                 throw;
             }
-        }
-
-        private async UniTask RemoveUIToolkitView(
-            LinkedListNode<UIViewEntry> node,
-            UIViewEntry entry,
-            UIToolkitView view)
-        {
-            await view.ViewOut();
-
-            if (entry.VisualBlocker != null)
-            {
-                entry.VisualBlocker.RemoveFromHierarchy();
-                entry.VisualBlocker = null;
-            }
-
-            _entries.Remove(node);
-
-            view.Root.RemoveFromHierarchy();
         }
 
         private void EnsureToolkitInfrastructure()
@@ -431,23 +409,6 @@ namespace OneStarMaker.Runtime.UISystem
             }
 
             BuildLayerContainers(_panelRoot);
-        }
-
-        private void CleanupFailedUIToolkitAdd(UIViewEntry entry, UIToolkitView view)
-        {
-            if (entry.VisualBlocker != null)
-            {
-                entry.VisualBlocker.RemoveFromHierarchy();
-                entry.VisualBlocker = null;
-            }
-
-            view.Root.RemoveFromHierarchy();
-
-            var node = FindEntryNode(entry.OwnerId);
-            if (node != null)
-            {
-                _entries.Remove(node);
-            }
         }
 
         private static VisualElement CreateLayerContainer(string name)
@@ -483,6 +444,77 @@ namespace OneStarMaker.Runtime.UISystem
 
         // ─── Private helpers ───
 
+        private LinkedListNode<UIViewEntry> Register(string ownerId, UIView view)
+        {
+            var before = FindInsertPosition(view.GetUILayer());
+            var entry = new UIViewEntry(ownerId, view);
+            return before != null ? _entries.AddBefore(before, entry) : _entries.AddLast(entry);
+        }
+
+        private void ReleaseEntry(LinkedListNode<UIViewEntry> node, bool failed)
+        {
+            // ViewIn の巻き戻しと複数の ViewOut が競合する。最初の回収だけが、
+            // 同名の再登録とは独立に、階層通知へ再入する前にこの登録を外す。
+            if (node.List != _entries) return;
+            _entries.Remove(node);
+            var entry = node.Value;
+
+            // 後続の解放は続ける。演出の失敗があればそれを、なければ最初の解放失敗を返す。
+            Exception? first = null;
+            void Record(Exception error)
+            {
+                if (failed || first != null) Debug.LogException(error);
+                else first = error;
+            }
+
+            if (entry.View is UIToolkitView)
+            {
+                try { entry.VisualBlocker?.RemoveFromHierarchy(); }
+                catch (Exception error) { Record(error); }
+                try { entry.ToolkitRoot?.RemoveFromHierarchy(); }
+                catch (Exception error) { Record(error); }
+            }
+            else
+            {
+                var blocker = entry.Blocker;
+                try { if (blocker != null) blocker.SetActive(false); }
+                catch (Exception error) { Record(error); }
+                try { if (blocker != null) blocker.transform.SetParent(null, false); }
+                catch (Exception error) { Record(error); }
+                try { if (blocker != null) DestroyBlocker(blocker); }
+                catch (Exception error) { Record(error); }
+
+                var display = entry.Display;
+                try
+                {
+                    if ((failed || entry.View == null) && CanReleaseDisplay(display))
+                        display!.gameObject.SetActive(false);
+                }
+                catch (Exception error) { Record(error); }
+                // OnDisable で別の表示に同じ GameObject を渡すこともあるため再確認する。
+                try { if (CanReleaseDisplay(display)) display!.SetParent(null, false); }
+                catch (Exception error) { Record(error); }
+                try { if (this != null) RefreshSiblingOrder(); }
+                catch (Exception error) { Record(error); }
+            }
+
+            if (first != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(first).Throw();
+        }
+
+        private bool CanReleaseDisplay(Transform? display)
+        {
+            if (this == null || display == null || display.parent != transform) return false;
+            foreach (var other in _entries)
+                if (other.Display == display) return false;
+            return true;
+        }
+
+        private static void DestroyBlocker(GameObject blocker)
+        {
+            if (Application.isPlaying) Destroy(blocker);
+            else DestroyImmediate(blocker);
+        }
+
         /// <summary>
         /// 指定レイヤーより大きいレイヤーを持つ最初のノードを返す。
         /// 同レイヤーの末尾に入る = Stack 方式。
@@ -492,7 +524,7 @@ namespace OneStarMaker.Runtime.UISystem
             var node = _entries.First;
             while (node != null)
             {
-                if (node.Value.View.GetUILayer() > layer)
+                if (node.Value.View != null && node.Value.View.GetUILayer() > layer)
                 {
                     return node;
                 }
@@ -534,16 +566,15 @@ namespace OneStarMaker.Runtime.UISystem
                 }
 
                 // Blocker があれば UIView の直前に配置
-                if (entry.Blocker != null)
+                if (entry.Blocker != null && entry.Blocker.transform.parent == transform)
                 {
-                    entry.Blocker.transform.SetSiblingIndex(index);
-                    index++;
+                    entry.Blocker.transform.SetSiblingIndex(index++);
+                    if (node.List != _entries) return;
                 }
 
-                if (entry.View != null)
+                if (entry.View != null && entry.Display != null && entry.Display.parent == transform)
                 {
-                    entry.View.transform.SetSiblingIndex(index);
-                    index++;
+                    entry.Display.SetSiblingIndex(index++);
                 }
 
                 node = node.Next;
@@ -554,10 +585,9 @@ namespace OneStarMaker.Runtime.UISystem
         /// フルスクリーン透明 Blocker を生成する。
         /// raycastTarget = true で背面の入力を遮断する。
         /// </summary>
-        private GameObject CreateBlocker(string ownerId)
+        private static GameObject CreateBlocker(string ownerId)
         {
             var blockerGo = new GameObject($"Blocker_{ownerId}", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-            blockerGo.transform.SetParent(transform, false);
 
             // フルスクリーンに引き伸ばす
             var rt = blockerGo.GetComponent<RectTransform>();
