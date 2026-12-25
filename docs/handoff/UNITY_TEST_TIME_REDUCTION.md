@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（§1〜§2.4 は候補の比較を含む A0。§2.5 が凍結した最初のスライス K5、§2.6 が次のスライス K2 の A1 初稿）
-- status: `C`（K5 の発見 C と外部実装レビューが収束。次は判定 C。K2 は入口の測定前の A1 初稿）
+- status: `D`（判定 C は GO。Phase D の削除前 HANDOFF を保存・引渡し後、harvest と最終 head 固定へ。K2 は未凍結の A1 初稿）
 - branch: `claude/unity-test-shortening-a0`（PR #349、base は `develop`。Workflow task は `unity-test-shortening-a0`）
 - implementation base commit: `5249e79ec44a696f792715bf833c4345dd6f2bb2`（`develop`、#347 のマージ commit）
 - implementation head commit: `3df33c66aa610b268924052c71de0a96df8176a3`
@@ -16,12 +16,12 @@
 - harvest to: [検証の層 program](VERIFICATION_LAYERS_PROGRAM.md) の §2.1・§8・R1（時間の内訳と回収の見立て）、[Harness README](../../tools/Harness/README.md)（内訳の読み方を恒久にする場合）
 - Phase A snapshot の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-a3-r3`（A → B・C）。B と発見 C の別 session で取得・閲覧確認済み。package hash、manifest の内容 hash、凍結 commit `64b2714992feeb855cda26038135a27ac8e90319` の本書と照合した。Git 外の期待値・照合 script はない。
 - Phase B result の取得案内・状態: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-b-r3`（B → 発見 C・判定 C）。ローカル固定済み（未昇格）。B の読戻しに加え、発見 C の別 session で収録 19 ファイルの取得・閲覧、manifest と固定差分を確認済み。
-- 判定 C evidence bundle（判定 C → D）: 未生成。独立レビュー・証拠の監査はそれぞれ省略（`risk: normal`、§5）。C' blind bundle は対象なし。
+- 判定 C evidence bundle（判定 C → D）: 同一 PC の引渡し案内 `unity-test-shortening-a0 / k5-c-r3`。ローカル固定（未昇格）。Phase D の別 session で期待 package SHA-256、manifest と必須 16 ファイルの取得・閲覧を確認済み。独立レビュー・証拠の監査はそれぞれ省略（`risk: normal`、§5）。C' blind bundle は対象なし。
 - 引継ぎ票:
-  - 次の Phase・役割: **Phase C の判定担当**。外部実装レビューと発見 C が確認した implementation head で、§5 の描画あり限定 run を 1 本だけ実行し、同じ invocation の原証拠を保存して判定する。
+  - 次の Phase・役割: **Phase D の進行担当**。A・B・C の取得確認を再利用し、最終所見とこの HANDOFF の保存・引渡しを確かめてから恒久知見と K2 初稿を移す。
   - 読む範囲: §0、§1、§2.5、§3〜§7 の K5 分。§5.1 は採否の記録。
-  - 必要な権限: 同一 PC の Artifact Storage のローカル取得、Git、PR 更新。描画あり限定 run は判定 C で 1 本だけ。
-  - 停止規則: 対象 Editor を閉じた状態でのみ起動する。強制停止・欠測の扱いは §5 に従い、再起動しない。
+  - 必要な権限: 同一 PC の Artifact Storage、Git、PR 更新。マージには最終 head に対する owner の承認、通常の task 終了には信頼済みの完了指示が必要。
+  - 停止規則: 必須内容を引き渡してから HANDOFF を削除する。新しい Unity run は足さない。未引渡しの原証拠と他の作業領域は保全する。
   - 対象は K5 のみ。K2 の入口の測定・実装・凍結は別途扱う。
 
 ### 実測の方法（この文書の数値の出どころ）
@@ -304,13 +304,25 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 
 ### 判定 C
 
-- 未実施。Unity 起動 0 回。判定必須は §5 の描画あり限定 run 1 本。
+- **GO**。実行の Git HEAD はレビューした `3df33c66aa610b268924052c71de0a96df8176a3`。対象 Editor が閉じていることを確認し、§5 のコマンドを `-WithGraphics`、凍結済み filter、空の新規出力先で 1 回だけ実行した。Direct3D 11 をログで確認した。
+- 同じ invocation で標準出力の `WATCH_SUMMARY` 1 行、`watchExit=0`、`forcedStop=false`、`stepStatus=passed` を確認した。launcher は `exited`、見張り・launcher・runner・step・Unity の終了コードは全て 0。slot の解放理由は `unity-exited`。Unity は自然終了した。
+- XML root と leaf `OneStarMaker.Tests.Editor.Build.Units.BuildUnitPlannerTests.ValidTree_PlansUnitsAncestorsClosuresAndDuplications` は `Passed`。total 1、passed 1、failed 0、skipped 0、Inconclusive 0。コンパイルエラー 0。未実施の判定必須 test はなし。
+- 2026-12-25 02:30:55〜02:35:49 UTC、見張り 293.989 秒、Unity 280.992 秒、step 284.639 秒、XML 0.667 秒。順番待ち 0.515 秒。`watch-summary.endedAt - step.process.endedAt` は 0.2708892 秒で、runner の後処理・launcher・集計を含む。短縮幅の前後測定は追加していない。
+- I-a・I-b と成立条件は固定済み B の赤（fake 終了後の 120 秒 timeout）、緑、全 16 件と完全差分で照合した。赤・緑が直接検出したのは末尾 227 行目で、187・190 行目は差分で確認した。手動中断の所見と未測定範囲は上記に記録した。
+- 担当は Codex GPT-6（OpenAI）の判定専用 session。B・発見 C と別 session で、B と同系列の共通の盲点はあり得る。同一 PC 案内 `unity-test-shortening-a0 / k5-c-r3` に原証拠と所見を保存した。検証後の実装差分なし。
 
 ### 全回帰ゲート
 
-- 適用除外（K5 限定、§2.5）。代替証拠のうち offline と固定差分を照合済み。描画あり限定 run は判定 C に残る。
+- 適用除外（K5 限定、§2.5）。代替証拠の offline、固定差分、描画あり限定 run 1 本の自然終了を確認済み。全回帰の起動は 0 回。
 
 ## 8. Phase C'
 
 - 独立レビューは省略（risk: normal）。
 - 証拠の監査は省略（risk: normal）。
+
+## 9. Phase D
+
+- A・B は発見 C の別 session、C は D の別 session による期待 SHA-256・manifest・必須内容の取得・閲覧を確認済み。同一 bundle の確認を再利用する。独立レビュー・証拠の監査は §8 のとおり省略。
+- Evidence の日次清掃 job は非仮想化の登録済み PowerShell で `schedule status: passed`。2026-12-25 の定期実行は `partial`（Scheduler の終了結果 2）。登録の変更なし。
+- 削除前 HANDOFF と最終所見を `unity-test-shortening-a0 / k5-d-r3` に固定し、別 session で閲覧確認した後に harvest と削除へ進む。
+- owner のマージ判断、通常の完了記録、依頼範囲の後始末は未実施。
