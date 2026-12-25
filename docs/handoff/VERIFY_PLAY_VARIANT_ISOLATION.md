@@ -5,14 +5,14 @@ test だけの小さい修正なので、[テンプレート](../../.agents/skil
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`
+- status: `D`
 - branch: `claude/verify-play-variant-isolation`
 - implementation base commit: 05dbd63ac4546407623b629fdc1b973e21a10568
 - implementation head commit: 252ebaeeb4d141e98c01c193032c9b0707ad06f1
 - A3 凍結記録: 着手の根拠は owner の 2026-12-26 の依頼（現象・原因・やる事・製品を変えない事を指定）。別の凍結承認は取っていない
 - risk: `normal`（test の 2 file だけ。独立レビューと証拠の監査は省略）
 - harvest to: なし（理由は test の code のコメントに在る）
-- 引継ぎ票: 次は Phase C（新しい session）。差分を §2 と常時契約で読み、§5 の限定 run を取る。その後に全回帰ゲートを 1 回。Unity の実行の権限が要る。マージは owner の指示を待つ
+- 引継ぎ票: 次は Phase D。owner のマージの指示を待つ。指示の後に、この HANDOFF を削除してからマージする（`docs/` だけの変更なので全回帰は流し直さない）
 
 ## 1. 目的と対象外
 
@@ -63,11 +63,31 @@ test だけの小さい修正なので、[テンプレート](../../.agents/skil
 | base | Production | 25 件中 4 件が赤（依頼の 4 件。文面も同じ） | 内容は戻るが、最終書込み時刻が変わる（test が保存している） |
 | head | Production | 25 件すべて Passed、step `passed`・exit 0、自然終了 | hash も最終書込み時刻も不変 |
 
-未実行: 選択なしの限定 run と全回帰（Phase C）
+B では未実行: 選択なしの限定 run と全回帰（§7 で実施）
 
 ## 7. Phase C
 
-未実施
+- 担当: 実装に関わっていない別の文脈（実装と同じモデル系列なので、共通の盲点はありうる）
+- 発見 C: 阻害の指摘なし。選択の file へ保存する呼び手は設定画面だけで、test からの呼び出しは残っていない
+- 判定 C: GO。対象の head は 6cb04513fd796b00153a953b53ef0ee2c5812255（code は implementation head と同じ）
+
+| 条件 | 結果 |
+|---|---|
+| AC1 Production 選択 | 25 件すべて Passed、step `passed`・exit 0、自然終了 |
+| AC2 選択なし | 25 件すべて Passed、step `passed`・exit 0、自然終了 |
+| AC3 file へ書かない | 上の 2 本と全回帰の 3 本とも、前後で hash と最終書込み時刻が同じ |
+| AC4 製品を変えない | 差分は test の 2 file とこの HANDOFF だけ |
+
+- 確かめていない事: run を途中で強制停止する実験と、窓のある Editor の Test Runner からの実行。止まっても選択が変わらない事は、保存の呼び出しが無い事と、run の前後で file が不変な事からの判断
+
+### 全回帰ゲート
+
+- 状態: 通過（head 6cb04513fd796b00153a953b53ef0ee2c5812255）
+- コマンド: `watch-unity-run.ps1` 越しに空 filter・`-WithGraphics`。Production を選択した状態
+- 結果: step `passed`・exit 0。total 6021 / passed 5957 / failed 0 / skipped 64（すべて Explicit）/ inconclusive 0、root は Passed。自然終了
+- 所要: 約 53 分（順番待ち約 1 分を含む）
+- run の後に `develop` は PR #348（SceneKernel）で進んだ。触る file が重ならないので、統合した結果では流し直していない
+- 原記録: 作業した worktree の `TestResults/vpv/`（git 管理外、未保存）
 
 ## 8. Phase C'
 
