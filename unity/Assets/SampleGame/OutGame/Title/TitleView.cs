@@ -32,6 +32,8 @@ namespace SampleGame.OutGame.Title
         /// <summary>タイトル画面が要求する共有背景。</summary>
         public OutGameBackgroundDefinition? BackgroundDefinition => _backgroundDefinition;
 
+        internal void SetStartSubtitle(string text) => _viewModel?.SetSubtitle(text);
+
 #if UNITY_EDITOR
         /// <summary>Editor のシーン生成ツールから共有背景を割り当てる。</summary>
         /// <param name="definition">タイトル表示時に要求する背景定義。</param>

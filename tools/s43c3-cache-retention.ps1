@@ -2,6 +2,8 @@
 .SYNOPSIS
     S4-3c-3（cache の保持の根と最後の利用）の実機の case F（F1〜F5）の列を実行する。
 .DESCRIPTION
+    S4-5b 以降、単位の Play で Title を押すと遷移前に残り全単位を要求し、取得失敗や 120 秒の期限切れで Title に留まる。
+    押下後の要求・時刻・到達・失敗は各測定時点の結果として扱う。旧条件を取り直す場合は実測記録の head を使う。
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s43c3` で、
     検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit 5b6b98dbcd78e3f6ecdf63c4cac223dfdfa76689 の docs/handoff/CONTENT_CACHE_RETENTION.md）。
     S4-3c-2 の driver（tools/s43c2-cache-repair.ps1）を写した。s43c2 の driver は変えずに残す。

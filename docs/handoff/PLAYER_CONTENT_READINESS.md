@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（A3 revision 4 凍結済み。次は Phase B、実装未着手）
+- status: `B`（凍結済み A3 revision 4 を実装。次は動作確認）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: `未固定`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -16,14 +16,12 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「先読み」（始める所に遊べる Player の単位の起動を足す）と、揃うのを待つ口の契約の節（全単位を同時に収める cache 予算の前提と、不足時の `Other`）。[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.6（初回 Scene の後の先読みと、待つ口を作る時点）。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（Player の先読みと、止まる取得元の実測の節）。同じ文書の S4-5a の節（先読みが働いた後は、単位の Player の AC5・AC6・AC9 の観測がその時点の物である事の 1 文）。親 program §8 の S4-5 の行と S4-5b の行、「S4-5a から移送した入力」、§9.1 の表の行
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 同一 PC 内に固定済み。動作確認担当へ起動指示で取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B の実装担当（別 session）。凍結版の §0〜§5 を読み、§3 の範囲を §4 の順で実装し、機械検査と対象 Unity Editor のコンパイル確認を行う。§6 に実装と未実行事項を記録して implementation head を固定し、次の担当（動作確認）へ渡す。必要な権限は専用 checkout の編集、Git、既存 Draft PR への push と更新、対象 Editor の操作。停止規則は §4。EditMode の実行、Player の build・起動と実機操作、判定 C の照合 script は判定 C に渡す。C′ にレビューの所見は渡さない
+- 引継ぎ票: 次は動作確認の担当（別 session）。§0・§5・§6 と起動指示のローカル取得案内を読み、固定された head で検証経路を確認する。Windows の対象 Unity Editor、Player の build・起動と desktop 操作の権限が必要。停止規則は §4 と動作確認の手順を使う。判定 C の照合 script と正式な合否は後続へ渡す。C′ へレビュー所見は渡さない
 
-本書は Phase B の固定入力である。Phase B は実装担当の別 session で開始する。凍結時点で Unity と Player は未実行。
-今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、Editor、test、asset、`.meta`、asmdef を変えていない。
-この計画は Unity も Player も実行せずに書いた。行番号と呼び出し元は base commit の source を読んで確かめた。
+§1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
 ## 1. 目的と対象外
 
@@ -377,4 +375,9 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 
 ## 6. Phase B 実装結果
 
-未着手。
+- Codex（OpenAI）が A3 revision 4 を実装した。単位起動の Playable Player は初回 Scene の後に既存の先読みを始める。 `ContentReadiness.EnsureAllAsync` はその時点の session を読み、未登録単位を索引順に既存の要求で登録する。取得元の分類、供給停止、呼び手の取消を結果で返す。
+- Title は遷移前に上限 120 秒で待機する。連打を抑止し、PreUnload と Dispose で Title の待機を取り消す。退場開始後の結果は字幕・log・遷移に反映しない。字幕の表示には既存の View と ViewModel を使う。
+- AC1〜AC8 と AC16 の EditMode fixture、AC10〜AC13 の観測 case 3 件、`tools/s45b-player-readiness.ps1` を追加した。既存 Editor driver 7 本の変更は先頭の説明コメントのみ。
+- 機械検査は `contract-audit` がエラー・警告 0、`docs-audit` がエラー 0・既存警告 6。AC9 は該当 0 件。AC15 は凍結したファイル範囲、除外 3 フォルダ、説明コメントと 3 定数の宣言を照合した。新しい driver の PowerShell 構文も確認した。
+- 専用 worktree の Unity 6000.6.9f1 を最終ソースで起動し、対象の Runtime・SampleGame・Editor テスト assembly のコンパイルを確認した。最新のコンパイル結果はエラー 0。新規のテスト型と Player case が生成された assembly に含まれることを確認した。
+- 未実行: EditMode テスト、Player build・publish・起動、実機操作、AC10〜AC14 の判定、誤実装 patch の実行、判定 C の照合 script、全回帰。動作確認および後続のレビューと判定に引き渡す。
