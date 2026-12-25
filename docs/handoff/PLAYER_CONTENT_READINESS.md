@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（第 2 巡の差し戻し修正を実装。動作確認と修正差分の再レビュー待ち）
+- status: `C`（第 2 巡の動作確認完了。修正差分の再レビューへ引き継ぐ）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
-- implementation head commit: この票を含む commit
+- implementation head commit: `7baaa6e8dfeb4857115f801403c329f4726aaa17`
 - A3 凍結記録: 2026-12-25、owner（root）がチャットで、追加コメントを確認して必要な対応を行った後の凍結を指示。対象は revision 4。[再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/343#pullrequestreview-6502271689) は `df3a740d` に凍結を止める指摘が無いことを確認した。既存の説明コメントの制約を AC15 本文に明記し、この版を凍結した
 - risk: `high`（Framework に game が呼ぶ公開の口を 1 つ足す。Player の process の中で、先読みの worker が Title の表示と並んで初めて走る。合否に実機の Player の証拠が要る）
 - owner: root
@@ -19,7 +19,7 @@
 - Phase B result snapshot の取得案内・状態: 初回と差し戻し修正 2 巡分の記録を同一 PC 内に固定済み。動作確認担当へ起動指示で manifest の取得案内を渡す。Artifact Storage は `store-not-migrated` のため、owner の指示に基づきこの PC 内で扱う
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用の固定入力を同一 PC 内に保存済み。独立レビュー担当へ起動指示で取得案内を渡す。証拠の監査用は未生成
-- 引継ぎ票: 次は動作確認担当（別 session）。§0・§5・§6 を読み、同一 PC 内の修正記録を照合する。専用の登録済み検証 checkout を対象 head に合わせ、新しい RunId で公式 `-DryRun` を 1 回実行する。権限は対象 checkout の Git 操作と Harness の記録出力。Build と Player を使う押下の疎通・実機証拠の採取は判定 C の実行担当へ渡す。動作確認の後、発見 C と独立レビューの担当へ修正差分を固定して渡す。C′ へ他担当の所見を渡さない
+- 引継ぎ票: 次は発見 C と独立レビューの再確認担当（別々の session）。前回の実装 head からの修正差分で、AC3 と AC10〜AC12 の阻害 2 件の解消と新しい阻害の有無を確認する。独立レビューには所見を隔離した固定入力と、本人が前巡で挙げた指摘への決定だけを渡す。判定 C と Build は両担当の所見が確定した後に開始する
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -410,6 +410,12 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 - AC12 の先読み失敗と要求失敗は、既存の供給終端、同じ番号の失敗報告、server の path・remote・status・bytesSent を照合する。観測側の追加で §5 の証拠を取る経路が成立し、§4 の A 再開条件に当たる変更は要らなかった。
 - `contract-audit` と `docs-audit`、AC9・AC15、driver の PowerShell 構文と prefix 採取例のオフライン確認を実施。専用の Unity 6000.6.9f1 で再コンパイルし、エラー 0 件。修正したメソッドを両テスト assembly で確認した。
 - 公式 `-DryRun` の再確認、Unity バッチテスト、Build・publish、Player と desktop の操作、実機条件の合否は後続へ渡す。第 2 巡の機械検査とコンパイルの記録は起動指示の同一 PC 内 manifest から取得する。
+
+### 動作確認（第 2 巡の修正後）
+
+- 対象 head の登録済み検証 checkout を使い、別の Codex（OpenAI）session が新しい RunId で公式 `-DryRun` を 1 回実行した。exit 0、全 9 ケースの計画順と `base=ok` を確認。生の記録と独立レビュー用の固定入力は同一 PC 内に保存した。
+- 期待との差: DryRun で観測した範囲ではなし。
+- 未実施: 判定 C の実行担当が、対象版の key 無し Player で Title の押下疎通を確認した後、Build・publish・実機ケースの証拠を揃える。
 
 ## 7. Phase C
 
