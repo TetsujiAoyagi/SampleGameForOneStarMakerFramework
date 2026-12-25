@@ -184,10 +184,10 @@ try {
             if ($null -ne $xml -and $xml.TrimEnd().EndsWith('</test-run>')) { $xmlCompleteAt = $now }
         }
         if ($null -ne $xmlCompleteAt -and $null -ne $runnerPid -and $null -ne $runDir -and ($now - $xmlCompleteAt).TotalSeconds -gt $GraceSeconds) {
-            if (-not (Test-RunnerAlive)) { Start-Sleep -Seconds $PollSeconds; continue }  # runner は終わった。次の poll で launcher の終了を見る。
+            if (-not (Test-RunnerAlive)) { [void]$launcher.WaitForExit($PollSeconds * 1000); continue }  # runner は終わった。次の poll で launcher の終了を見る。
             # 停止規則: 自分の run の Unity だけを、CIM で確かめてから止める。
             $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$runnerPid AND Name='$UnityProcessName'")
-            if ($children.Count -eq 0) { Start-Sleep -Seconds $PollSeconds; continue }  # Unity は終わり runner が後処理中。
+            if ($children.Count -eq 0) { [void]$launcher.WaitForExit($PollSeconds * 1000); continue }  # Unity は終わり runner が後処理中。
             $xmlPath = [IO.Path]::Combine($runDir, 'results.xml')
             $checks = @($children | ForEach-Object {
                 Get-OwnedUnityIdentity -Process $_ -ProcessName $UnityProcessName -RunnerPid $runnerPid -RunnerCreatedUtc $runnerCreated `
@@ -224,7 +224,7 @@ try {
             }
             break
         }
-        Start-Sleep -Seconds $PollSeconds
+        [void]$launcher.WaitForExit($PollSeconds * 1000)
     }
 } catch {
     $watchExit = 2; $watchReason = "watcher-error: $($_.Exception.Message)"
