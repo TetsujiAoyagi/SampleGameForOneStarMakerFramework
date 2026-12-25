@@ -15,7 +15,7 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の IAssetManagement と解放手順
 - A・B 担当の凍結原本・実装と検査の原本はローカルに保持。Artifact Storage 上の A・B snapshot は未保存、C への取得案内は引渡し未完了。判定 C から D への evidence bundle、所見を除く配布担当から C′ への blind bundle は未生成。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は実装の公開後、発見 C と独立レビュー。発見 C は §0〜§8、独立レビューには同じ実装の完全差分・凍結条件と T0・T1 の記録だけを分離して渡す。読み取りのみ。C′ へ他の所見と PR は渡さない。阻害は B へ戻し、両レビューの収束まで判定 C を始めない。取得案内は保存環境の復旧後に A・B 担当から引き渡す。
+- 引継ぎ票: 次は実装の公開後、前巡の担当が bc912c85 からの修正差分を確認する。発見 C は §0〜§8、独立レビューには同じ実装の完全差分・凍結条件と T0・T1 の記録だけを分離して渡す。読み取りのみ。C′ へ他の所見と PR は渡さない。阻害は B へ戻し、両レビューの収束まで判定 C を始めない。取得案内は保存環境の復旧後に A・B 担当から引き渡す。
 
 ## 1. 目的と対象外
 
@@ -169,7 +169,9 @@ AC6 の未 unload の拒否は SceneEndKeepsAppAndLaterScene にも Scene と所
 - 実装・検査担当は OpenAI GPT-6（Codex）、対象は §0 の implementation head。同期・非同期・Content の各取得でハンドル自体を台帳に登録し、明示返却と Scene・Bind の終了で同じ登録を閉じる。登録時の項目と現在の項目を照合し、別の台帳や再取得への誤返却を防ぐ。一括返却は旧項目の参照数と所有者を消す。
 - 順序を保って空き枠を詰める一覧を Internal に分離した。新規項目を登録する前に取得の再使用を検出するため、旧 AddAsset の生成・挿入を Acquire に移した。逆引きがハンドル自身を指すことを確認するため、既存のテスト用プロパティの隣に internal メソッドを追加した。公開署名と依存は不変。Content の成功・失敗・取消と cache の検査は、既存のテストクラス内で FakeDirectoryPort と token 型を再利用する。
 - §5 の起点 filter を指定し、Unity 6000.6.9f1 の EditMode を見張り経由で -WithGraphics 付きで実行。修正前は 144 件中 141 成功、追加した Scene 終了・同一 owner の二重返却・別 manager の返却の 3 件だけで生存するはずの所有者が消えた（step failed、exit 1、Unity は自然終了 2）。修正後は 154 件すべて成功、失敗・skip・Inconclusive は 0。step passed・exit 0、XML root Passed、Unity は自然終了 0。表の 25 件すべてを XML で確認した。同期 1,024 往復の GC.Alloc は 1,024 件、空・配列一個・二個の対照は 0・1,024・2,048 件。
-- git diff --check、契約監査、文書監査は通過。文書監査の警告 6 件はいずれも他の既存 HANDOFF。動作確認は対象なし。発見 C・独立レビュー、判定 C と誤実装の検出、証拠監査、全回帰は未実施。原 XML・ログ・終了記録は B 担当が保持し、保存・引渡しは §0 のとおり未完了。
+- B 適応（I2・AC4）。キャッシュの返却先から同じ管理インスタンスの ReleaseAll に再入すると、処理中の項目がまだ辞書に残り、二度返される。AssetResidentCache.Clear は非空時だけ対象を配列に退避し、辞書・常駐量・アクセス履歴を消してから元の列挙順で返す。取得時の割り当て、所有者、返却先、公開署名は不変。
+- 同じ起点 filter に含まれる AssetReleaseTests.ReentrantReleaseAllReturnsEachCachedAssetOnce で確認。修正前は 155 件中この 1 件だけが失敗し、再入時に 2 件が残り、先頭を 2 回返して列挙で例外が発生した。修正後の初回は XML 完成後に Unity の終了が停滞し、見張りが停止したため証拠から除外した。終了記録も含めて原本を保全。同条件で限定検査を再取得し、同じ 155 件がすべて成功した（step passed・exit 0、XML root Passed、Unity は自然終了 0）。最初の返却時点の残存は 0 件、各項目の返却は順に 1 回ずつ。
+- git diff --check、契約監査、文書監査は通過。文書監査の警告 6 件はいずれも他の既存 HANDOFF。動作確認は対象なし。修正差分の確認、判定 C と誤実装の検出、証拠監査、全回帰は未実施。原 XML・ログ・終了記録は B 担当が保持し、保存・引渡しは §0 のとおり未完了。
 
 ### 動作確認
 

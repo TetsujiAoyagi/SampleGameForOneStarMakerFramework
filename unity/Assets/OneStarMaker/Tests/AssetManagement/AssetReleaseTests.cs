@@ -272,6 +272,45 @@ namespace OneStarMaker.Tests.AssetManagement
         }
 
         [Test]
+        public void ReentrantReleaseAllReturnsEachCachedAssetOnce()
+        {
+            bool reentered = false;
+            long? entriesAtRelease = null;
+            var cache = new AssetResidentCache(new Budget(), 300f, asset =>
+            {
+                if (!reentered)
+                {
+                    reentered = true;
+                    entriesAtRelease = _assets.CaptureRetention().CacheEntries;
+                    _assets.ReleaseAll();
+                }
+                _backend.Release(asset);
+            }, _ => 1L, () => 0d);
+            _assets = new Manager(_backend, cache);
+            var first = _assets.LoadAppAssetSync<TextAsset>(Key);
+            var second = _assets.LoadAppAssetSync<TextAsset>(AssetKey.FromAddress("Other.txt"));
+            var a = ((AssetAcquisition)first).Asset!.Backend;
+            var b = ((AssetAcquisition)second).Asset!.Backend;
+            _assets.Release(first);
+            _assets.Release(second);
+            Assert.That(_assets.CaptureRetention().CacheEntries, Is.EqualTo(2));
+            Assert.That(_backend.ReleasedAssets, Is.Empty);
+
+            try { _assets.ReleaseAll(); }
+            finally
+            {
+                // 二重返却後に列挙が例外で止まっても、各項目の返却数を残す。
+                TestContext.Out.WriteLine($"entries at first callback={entriesAtRelease}, " +
+                    $"releases A={_backend.ReleasedAssets.Count(x => x == a)}, B={_backend.ReleasedAssets.Count(x => x == b)}");
+            }
+            Assert.That(entriesAtRelease, Is.Zero);
+            Assert.That(_backend.ReleasedAssets, Is.EqualTo(new[] { a, b }));
+            Assert.That(cache.GetSnapshot().ResidentBytes, Is.Empty);
+            _assets.ReleaseAll();
+            Assert.That(_backend.ReleaseCallCount, Is.EqualTo(2));
+        }
+
+        [Test]
         public async Task InstanceNotificationBypassesCache()
         {
             var cache = new AssetResidentCache(new Budget(), 300f, _backend.Release, _ => 1L, () => 0d);
