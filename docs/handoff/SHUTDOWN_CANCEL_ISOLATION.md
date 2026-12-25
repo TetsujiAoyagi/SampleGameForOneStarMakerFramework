@@ -14,7 +14,7 @@
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §04 の終了処理とサービスの解放契約
 - Phase A snapshot（C・C′）、Phase B result（C）、evidence（判定・監査）と blind bundle（C′）の取得案内はいずれも未生成。作業開始時の Workflow は store-not-migrated。記録先の利用が可能になったら同じ task ID で開始を確認し、原本を保全した担当が保存・引渡しを行う。未確認を完了扱いしない。
-- 引継ぎ票: 次は Phase A の外部計画レビュー。固定 commit の全文と §0 の base を読み、阻害指摘を解消後に owner が凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -64,7 +64,7 @@
 | AC2 | `CancelFailure_ReportsEachAndContinues` と `CancelSuccess_NoExtraNotifications`。例外2件と正常対照で同じ終了観測。各例外は型と固有文言を先頭から照合し、外側の AggregateException だけのログでは通さない。複数時は順序を契約に加えない |
 | 既存の部分起動 | `HookFailureAfterAllServices_ReleasesEveryServiceAndTheVfxStatic` と `ReleaseAllInsideUpdateSystemHostHook_TheReturnedHostIsStillReleased` を含む既存 fixture を維持 |
 
-- `ReplaceAssetManagement` で本物の管理クラスと FakeAssetBackend に差し替え、App 所有で1件取得。FakeSceneFactory、FakeLoadingDisplay、テスト用 UICommon と SceneResourceMap を使い空の実 Director を同じ手法で置く。閉鎖は保持した Director の `_closedToken` を事前取得し取消前後を比較する。`AppTelemetry.AddSink` の試験用 sink で Flush を数える。観測対象が事前に全て生きていることを assert。後始末は finally で自分のオブジェクトを回収し、TearDown へ渡す。待機に Delay や Sleep は使わない。ログは LogAssert とテスト中だけの収集で件数と内容を照合し、無関係なエラーを許容しない。
+- `ReplaceAssetManagement` で本物の管理クラスと FakeAssetBackend に差し替え、App 所有で1件取得。さらに同じ管理クラスに既存の `Scene_ReleaseAll_SkipsBackendUnload_AndReleasesAssets` と同じ方法で未 unload の Scene を1件ロードし、LoadSceneCallCount が1、UnloadSceneCallCount が0であることを事前確認する。FakeSceneFactory、FakeLoadingDisplay、テスト用 UICommon と SceneResourceMap を使い空の実 Director を同じ手法で置く。閉鎖は保持した Director の `_closedToken` を事前取得し取消前後を比較する。`AppTelemetry.AddSink` の試験用 sink で Flush を数える。通知と Flush の中では観測値と順を記録するだけにし、例外が捕捉されないよう終了後に assert。生存の事前確認は fixture で生成したサービスに限り、常に null の DebugSocket は除く。後始末は finally で自分のオブジェクトを回収し、TearDown へ渡す。待機に Delay や Sleep は使わない。ログは LogAssert とテスト中だけの収集で件数と内容を照合し、無関係なエラーを許容しない。
 - P1 は通知を元の無保護呼び出しに戻し AC1 の初回解放を落とす。P2 は集約例外だけを記録して AC2 の `CancelFailure_ReportsEachAndContinues` を落とす。
 
 - T0 は `pwsh tools/contract-audit.ps1 -BaseRef origin/develop` と `pwsh tools/docs-audit.ps1`、差分検査。T1 の起点は `OneStarMaker.Tests.Bootstrap|OneStarMaker.Tests.AssetManagement.AssetManagementTests`。B はこの範囲と参照検索で見つけた影響先に絞り、テストを先に追加して旧実装で指定した失敗、その後で修正を確認する。
@@ -82,7 +82,9 @@
 - 代替構成（OpenAI GPT-6）は同じ固定 base と A0 限定の原文。限定 copy の SHA-256 `9386ABD138C9BF503B5EE4C65F643EAC3452AF1D08269EB39CEE15291DC53315`。A1 を渡していない。
 - 目的レビューの初回での解放、複数失敗の診断、再実行不要を採用。代替案の Cancel(false) と同じ全通知を、既存の引数なし Cancel で実現する。診断自体の障害を隔離するために例外を黙殺する案は採らず、Director と同じログ経路を使う。
 - 構造レビューの正常対照での順序観測を採用。外側の catch と TearDown に隠れるため、1回目の直後に実体解放と静的状態を直接見る。Scene の二重 unload も検査する。
-- 目的と利用者の変更なし。外部計画レビューは未実施。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+
+- Draft PR #354 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `253cc70b1ca0822b62fc62fcb308cc6119e3909d` と base の実装を静的に照合。阻害なし。Scene なしでも成功してしまう対照、生成しないサービスと Flush 内の検査が失敗を隠す危険の指摘を採用した。目的・利用者は不変。既定の責務・方式と受け入れ条件を変えず観測を具体化したため、A2 は再実施しない。
 
 ## 6. Phase B 実装結果
 
