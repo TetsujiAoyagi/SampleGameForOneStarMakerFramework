@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO。次は全回帰ゲート）
+- status: `C`（判定 C は GO。全回帰ゲートは不成立。§7）
 - branch: `claude/scene-kernel-recheck`（PR の base は `develop`）。写しの試しと Player の測定は、実験の branch `claude/scene-kernel-recheck-probe`（PR にしない。マージしない）
 - implementation base commit: `3f587295`（`develop`。PR #342 のマージ commit）。`SceneSystem`・`tools/SceneKernelOfflineTests`・`Tests/Scene` は `4c31b6e4` と同じなので、費用の記録（`4c31b6e4` の中核で測った物）をそのまま比べる相手に使える
 - implementation head commit: `1ecd933d`（code。これより後の commit は §0・§6・§7 の記録だけ）。実験の branch の head は `f8a3b026`
@@ -18,7 +18,7 @@
 - Phase B result snapshot / evidence bundle: 未生成
 - C' blind bundle: 作らない（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（判定 C の担当が続けて流し、§7 の欄に書く）。通過の後は Phase D の担当で、マージは owner の指示を待つ
+  - 次の Phase・役割: 全回帰ゲートの流し直し（1 回目は不成立。理由と、流し直しの前に要る owner の答えは §7 の欄）。通過の後は Phase D の担当で、マージは owner の指示を待つ
   - 読む物: §7。D の担当は §6.3 と program の §9 も読む（移す先は上の harvest to）
   - 使う道具の所在: 段 1 の写しと Player の測定は、実験の branch `claude/scene-kernel-recheck-probe` の `tools/Research/SceneKernelRecheck/`（worktree は `D:\repositories\unity\osm-krc`）。判定 C の道具と出力は main checkout の `artifacts\kc\`（Git の外）
   - 必要な権限: 全回帰ゲートの run。commit・push は §0 の 2 つの branch だけ
@@ -444,7 +444,17 @@ M6 は §6 の版より広く、始めの並びとの番号での合流も外し
 
 **未確認:** 個体が 256 を超える時の費用と、段 1・段 3 の測定の再現（生の出力の読み直しだけ）。
 
-**全回帰ゲート:** `未実施`（この節の commit を最終の head として、判定 C の担当が続けて流す）。
+**全回帰ゲート:** `不成立（4957f34ec9089f81fe6e923cfe4c60dfd121ec1e）`
+
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <checkout>/TestResults/kc-gate`（空 filter）。所要 3,408 秒。出力は main checkout の `TestResults\kc-gate\`（Git の外）。
+- step は `failed`・exit 1。XML は total 6021、passed 5953、failed 4、skipped 64、inconclusive 0、root は `Failed(Child)`。compile error 0。`failure` は「失敗したテストがあります」と「XML root result が Passed ではありません」の 2 行。
+- XML の完成の後に Unity の終了が進まず、見張りが自分の run の Unity だけを止めた（`stopConfirmed`・`runnerExitedAfterStop` は真、`stall-note.json` 在り）。終了 stall の例外に当たり、不成立の理由は test の失敗だけ。
+- 落ちた 4 件は `VerifyPlaySequenceTests` の `ReceiveSelectionCancellationAndBeforePlayConflictReachTheirOwnBoundaries`、`RefusalClearsOnlyOnAcceptance(True)`、同 `(False)`、`VerifyReportsMapUnavailableAndLateInstallFailure`。message は全部 `Rejected at Start: A Variant profile is active and overrides the representation.`。
+- 原因: main checkout の `unity/UserSettings/OneStarMaker/DeveloperVariantSettings.asset`（Git の外）で、Variant profile の `Production` が選ばれている。4 件はこの PC の選択をそのまま読むので、選択が在ると開始の検査で拒まれる。test は base に在る（`fd4a7fb0`・`0cf0ffb4`、2026-12-24）。この PR は `Kernel/` の外の Unity の code を変えていない。
+- 選択を誰が入れたかは分からない。`BuildVariantProfileSceneVariantTests` が一時的に同じ値を書き、終わりに元の値へ戻すので、途中で止まった過去の run の残りかもしれず、人の選択かもしれない。
+- 受容しない。base を同じ選択の下で流した run が無く、受容の条件の 2（base と head の照合）を満たせない。選択を外せば通る事も、まだ確かめていない。
+- 流し直しには選択を外す必要が在る。利用者の設定なので、判定の担当は変えずに確認を待つ。code の差分は要らず、同じ製品の head で全件を流す。
+- 別の課題: 4 件が PC の選択に依存する事（test の側で選択を退避するか、注入する）。このスライスでは直さない。
 
 ## 8. Phase C'
 
