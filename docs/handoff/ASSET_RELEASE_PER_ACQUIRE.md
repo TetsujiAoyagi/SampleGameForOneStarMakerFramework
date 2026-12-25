@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 1、A3 統合案）
+- status: A（revision 1、凍結済み）
 - branch: `claude/asset-release-per-acquire`（base は develop）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 62793c857ba60fa06bd4f320d38aa44adef8ace0）を凍結。§5 の限定経路・対象集合を含む。
 - risk: `high`（共有資源の所有と寿命、全ロード経路に影響）
 - owner: root
 - created: 2026-12-25
@@ -15,7 +15,7 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の IAssetManagement と解放手順
 - 取得案内は A 担当から B・C への Phase A snapshot、B 担当から C への Phase B result snapshot、判定 C から D への evidence bundle、所見を除く配布担当から C' への blind bundle とも未生成。実際の案内は担当間で分離して渡す。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と本票を含む凍結 commit で照合し、回帰テストを先に追加して §5 の限定検査を行う。計画外の設計判断は A へ戻す。C′ に他の所見を渡さない。凍結原本はローカルのこの commit。Workflow の保存・配布は未了。
 
 ## 1. 目的と対象外
 
@@ -159,7 +159,7 @@ AC6 の未 unload の拒否は SceneEndKeepsAppAndLaterScene にも Scene と所
 - 目的レビューの、同一 owner の複数回取得、古い handle と再取得の分離、最後の返却だけで解放する条件を採用。利用者に回数や返却順の管理を求めない。
 - 代替案の取得ごとの同一性を typed handle と逆引きで共有する構成を採用。owner 値だけで解放する案は同値の新しい取得を区別できないため不採用。
 - 構造・契約の両レビューの反例を採用。AC4 は backend 自体の失効で隠れる旧項目を検査する。M1 は印だけを外しても位置の照合で止まり得るため、生存分を飛ばす誤りに変更。割当量の正の対照、先頭と途中を外す順の検査も明示した。
-- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。凍結は §0 に記録した。
 
 - Draft PR #355 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `5a9b4fea8f8a1bfe8a911201a217309e2b2261cd` と base の実装を静的に照合。同版 Editor Mono で既知の割当にも0を返した byte カウンターへの依存を指摘され、採用した（STREAMING_CURRENT_SPEC の S-9-2-byte の記録）。一回一個の条件を保ち、既存の GC.Alloc イベント数と正負の対照で検査する。目的・利用者は不変。
 - A2 検証担当（OpenAI GPT-6）が修正差分を再確認。空サンプルの扱いを明記し、非公開型の生成や reflection による測定汚染を避けるため個数既知の配列で対照を取る。ここでの保証は1取得1個であり、サイズの比較はしない。取得経路の構造と寿命は不変。
