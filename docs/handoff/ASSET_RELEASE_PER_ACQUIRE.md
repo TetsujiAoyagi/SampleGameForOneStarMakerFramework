@@ -15,7 +15,7 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の IAssetManagement と解放手順
 - 取得案内は A 担当から B・C への Phase A snapshot、B 担当から C への Phase B result snapshot、判定 C から D への evidence bundle、所見を除く配布担当から C' への blind bundle とも未生成。実際の案内は担当間で分離して渡す。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビュー。固定 commit の全文と §0 の base を読み、阻害指摘を解消後に owner が凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
+- 引継ぎ票: 次は Phase A の外部計画レビューで前巡の所見と修正差分を確認し、阻害の解消後に owner が revision 1 の凍結を判断する。 読み取りのみ。凍結前に実装へ渡さない。C′ に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -103,7 +103,7 @@
 3. **共通の解放判定。** 登録が未結合・閉鎖済み、または key に対応する現在の LoadedAsset と登録先が同一参照でなければ何もしない。別 manager の内部 handle も相手側の印を立てない。登録と項目は純 managed。明示と scope 終了が同じ閉鎖処理で印を立て、owner 一件と参照一件を対で減らす。owner 不在なら減算せず内部の不整合として検出する。0 で項目を外したときだけ外側へ渡す。先に台帳の変更を終え、外側から既存の ReleaseOrStore へ渡す。返却先が例外を投げても同じ handle の再解放で他の取得を消費しない。
 4. **終了と有効性。** ReleaseAllAssets は列挙した各項目を一度だけ返却し、台帳と逆引きを空にする。項目の RefCount を 0 にし Owners を空にして、backend の IsValid が true のままの fake でも旧項目の有効性は戻らない。個々の解放権は登録先の不一致でも失効する。通常の IsValid は従来の「共有項目に参照があり backend が有効」を保つ。早期返却した handle にも共有中は値が見えるが、再度返せない。最後の返却後は旧 handle の Value は null、同じ backend を cache から再取得しても旧項目を再利用しない。この読み方を XML コメントに含める。
 5. **発行経路。** LoadAssetAsync、LoadAppAssetSync、LoadContentAssetAsync の登録済み・cache・新しい backend の全分岐から同じ発行 helper へ渡す。成功した一回ごとに登録を兼ねる handle を一個作る。Bind の破棄通知の取り付け位置、封鎖の先行判定、await と in-flight の分担、Content の gate と finally、cache の型不一致時だけの token 返却は維持する。InstantiateAsync と InstantiateContentAsync は handle を公開しないので内部登録一個の増加を許す。instance の辞書 key と診断用 SourceKey の区別を保つ。
-6. **費用。** 先行の CoreCLR 代替実験では共有中の同期一往復は現行 56 B、取得に印と位置を持つ試作 64 B。instance の台帳操作では 440 → 504 B。逆引きの削除は試作の末尾交換から手順 2 に替える。数値は Unity 上の予算でも本案の実測でもない。AC7 は同じ実行環境で object 数と保持を検査する。
+6. **費用。** 先行の CoreCLR 代替実験では共有中の同期一往復は現行 56 B、取得に印と位置を持つ試作 64 B。instance の台帳操作では 440 → 504 B。逆引きの削除は試作の末尾交換から手順 2 に替える。数値は Unity 上の予算でも本案の実測でもない。AC7 は Unity の同一環境で割当イベント数と保持を検査する。
 
 **実装制約。** Unity 6000.6.9f1。編集する .cs は先頭に `#nullable enable`、record 不使用、UnityEngine.Object の生存は `== null` / `!= null`。編集対象の InstantiateAsync の instance 取得に残る `??` もローカル変数の偽 null 検査に合わせる。公開 ILogger&lt;T&gt;、asmdef、Game → Framework、一元配線、Editor 隔離、SceneState と状態変更の所有、Update の順・例外隔離を維持。path は tools/path-budget.json。テストに Task.Delay・Thread.Sleep を使わない。未参照だけを理由に削除しない。計画外の寿命・公開 API・状態・依存、返却失敗時の新契約が必要なら A に戻し、原因不明なら該当条件だけ調査する。
 
@@ -126,7 +126,8 @@
 - 台帳単体で操作ごとに検査する。独立のモデルは通し番号・key・owner・生存だけを持つ。固定 seed 20261223、二つの key、四種の owner、取得・古い番号を含む明示解放・Scene 終了・Bind 終了・全終了を各 32 手、256 列。終了後も番号を再利用しない。各 key の有無・RefCount・所有者と返却項目を照合し、失敗時に列と操作順を出す。先行実験の再現本数は合否に使わない。
 - AC1 と AC3 の公開 API で書ける経路は新型を導入する前に旧挙動の赤を取る。AC4 は返却だけで無効になる既存 FakeAssetBackend に依存せず、旧項目の直接検査と常に有効な backend の組を使う。
 - AC2 は実 GameObject の Bind と ID を使い、既存 EditMode と同じ NotifyGameObjectDestroyed を直接呼ぶ。DestroyImmediate だけで通知が届くと仮定しない。AC5 は既存 FakeDirectoryPort、成功・失敗ごとに新しい完了源を使い、ロード保留中は登録 0、二人目が未完了、発行 1 を確認。片方を Scene、片方を Manual にする。型違いの台帳 hit は他の取得を保つ。cache の型違いは取り出した一件だけを directory へ返す。失敗は backend の例外と gate 待ちの取消を分ける。後者は先頭だけ成功する。管理側の cleanup と Unity Object の破棄は finally に置く。
-- AC7 は内部一覧の使用枠数・生存数・位置を単体で確認する。同期は App の同一 key を一本保持し、同じ key と owner を使うループを十分に温める。GC.GetAllocatedBytesForCurrentThread の同一スレッド差を各 1,024 回で比較する。基準はフィールドを追加しない登録型一個の生成を繰り返し、GC.KeepAlive で消去を防ぐ。実測は同期取得とその返却の反復。ループ外で基準の割当量が正、かつ実測と同量であることを assert し、各値を報告する。assert、初回確保、ログ、await を測定に混ぜない。型の差分でも登録と handle が同一 object なのを確認する。
+- AC7 は内部一覧の使用枠数・生存数・位置を単体で確認する。同期は App の同一 key を一本保持し、同じ key と owner を使う取得・明示返却を128回温める。`ScriptUpdateElementTests` と同じく Unity の ProfilerRecorder を Internal の GC.Alloc、容量1、SumAllSamplesInFrame と CollectOnlyOnCurrentThread で使う。Valid を確認し、同一 thread・同一 frame で区間ごとに Start、finally で Stop、`recorder.Count == 0 ? 0L : recorder.GetSample(0).Count` を読み Reset する。測るのは割当イベント数で、byte 数を推定しない。
+- 各区間1,024回。空ループ0件、既知の `new byte[4096]` を1個ずつ生成して GC.KeepAlive する対照で1,024件、同じ生成に既知の byte 配列1個ずつを追加する対照で2,048件を必須とする。同期 hit と返却の反復は1,024件。各区間の外で件数と取得・返却回数を報告し、assert、ログ、初回確保、await を区間に入れない。型と逆引きの照合でも登録と handle が同一 object であることを調べる。対照が通らない、観測できない場合は判定未了として止め、A に戻す。
 
 **誤実装の検出。** 判定 C が一つずつ製品だけに当て、各行の完全名（上表と同じ接頭辞）を filter に使う。正常版が通り、当該 assert が意図した理由で落ちること。compile error、別の失敗や欠測では代替しない。
 
@@ -158,7 +159,10 @@ AC6 の未 unload の拒否は SceneEndKeepsAppAndLaterScene にも Scene と所
 - 目的レビューの、同一 owner の複数回取得、古い handle と再取得の分離、最後の返却だけで解放する条件を採用。利用者に回数や返却順の管理を求めない。
 - 代替案の取得ごとの同一性を typed handle と逆引きで共有する構成を採用。owner 値だけで解放する案は同値の新しい取得を区別できないため不採用。
 - 構造・契約の両レビューの反例を採用。AC4 は backend 自体の失効で隠れる旧項目を検査する。M1 は印だけを外しても位置の照合で止まり得るため、生存分を飛ばす誤りに変更。割当量の正の対照、先頭と途中を外す順の検査も明示した。
-- 目的と利用者の変更なし。外部計画レビューは未実施。owner の凍結前。
+- 目的と利用者の変更なし。外部計画レビューは下記。owner の凍結前。
+
+- Draft PR #355 外部計画レビュー1巡目（OpenAI GPT-6、起草・A2 と別の新規セッション）。同系列のため共通の見落としは残る。固定 head `5a9b4fea8f8a1bfe8a911201a217309e2b2261cd` と base の実装を静的に照合。同版 Editor Mono で既知の割当にも0を返した byte カウンターへの依存を指摘され、採用した（STREAMING_CURRENT_SPEC の S-9-2-byte の記録）。一回一個の条件を保ち、既存の GC.Alloc イベント数と正負の対照で検査する。目的・利用者は不変。
+- A2 検証担当（OpenAI GPT-6）が修正差分を再確認。空サンプルの扱いを明記し、非公開型の生成や reflection による測定汚染を避けるため個数既知の配列で対照を取る。ここでの保証は1取得1個であり、サイズの比較はしない。取得経路の構造と寿命は不変。
 
 ## 6. Phase B 実装結果
 
