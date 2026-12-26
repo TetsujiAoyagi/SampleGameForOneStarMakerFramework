@@ -214,7 +214,7 @@ namespace OneStarMaker.Foundation.Telemetry
         /// 新しいスパンを開始する。トレース ID は自動生成される。
         /// テレメトリが Off の場合は null を返す。
         /// </summary>
-        /// <param name="name">スパン名（例: "SwitchScene", "Scene.PreLoad"）。</param>
+        /// <param name="name">スパンの種類（例: <see cref="TelemetryStartType.SceneTransition"/>）。</param>
         /// <returns>開始された <see cref="TelemetrySpan"/>。テレメトリ Off 時は null。</returns>
         public static TelemetrySpan? StartSpan(TelemetryStartType name, TelemetryTagType? tags)
         {

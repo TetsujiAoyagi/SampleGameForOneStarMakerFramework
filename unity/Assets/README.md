@@ -126,7 +126,7 @@ Microsoft.Extensions.Configuration 互換のキー形式（`:` 区切り）。
 ### Scene（シーン管理）
 `SceneDirector` が親子階層のシーンツリーを一元管理。  
 - 14 状態のライフサイクル（`SceneLifecycleManager` が唯一のオーナー）
-- `SwitchScene` / `GoBack` / `ClearHistory` による画面遷移
+- Scene の出し入れは `IScenes`（`Add` / `AddChild` / `Remove`）、画面遷移は `ISceneTransitions`（`Switch` / `GoBack` / `ClearHistory`）
 - `ISceneFactory` で Game 層がシーン生成を実装（DI の注入ポイント）
 - Loading オーバーレイ対応
 

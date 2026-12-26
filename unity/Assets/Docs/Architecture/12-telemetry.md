@@ -212,14 +212,14 @@ public readonly struct SceneEvent
 各フェーズ完了時に子 Activity を Stop する。
 
 ```
-SwitchScene (親 Activity)                          ← T4
-├── AddScene (子 Activity)                         ← T4
+SceneTransition (親 span)                          ← T4
+├── SceneLoad (子 span)                            ← T4
 │   ├── PreLoad   ──→ SceneEvent(ElapsedMs=12)    ← T3
 │   ├── Load      ──→ SceneEvent(ElapsedMs=85)    ← T3
 │   ├── WaitChild ──→ SceneEvent(ElapsedMs=200)   ← T3
 │   ├── Init      ──→ SceneEvent(ElapsedMs=5)     ← T3
 │   └── ViewIn    ──→ SceneEvent(ElapsedMs=30)    ← T3
-└── UnloadScene (子 Activity)                      ← T4
+└── SceneUnload (子 span)                          ← T4
     ├── PreUnload ──→ SceneEvent(ElapsedMs=15)
     ├── Unload    ──→ SceneEvent(ElapsedMs=45)
     └── AfterUnload ──→ SceneEvent(ElapsedMs=3)
@@ -227,13 +227,12 @@ SwitchScene (親 Activity)                          ← T4
 
 ### 5.3 遷移全体 Span (T4)
 
-`SwitchSceneCore` / `AddScene` の先頭で親 Activity を開始。
-Tags にシーン ID・遷移元・遷移先を付与。
+遷移の層（`SceneTransitions`）の遷移の始めに `SceneTransition`、Scene の生成の手順の始めに `SceneLoad` の span を開始する。
+シーンの名前（遷移では遷移先）は payload の `targetIdentity` に載る。
 
 ### 5.4 操作コンテキスト (T8)
 
-`SwitchScene` / `AddScene` にオプショナルな `IReadOnlyDictionary<string, string>? tags` パラメータを追加。
-Activity.Tags に伝搬し、テレメトリレコードに記録される。
+遷移の `SceneTransitionOptions.TelemetryTags` で呼び手の tag を受けるが、今の遷移の span には載せない。`IScenes` の要求に tag の引数は無い。
 
 ---
 
@@ -290,7 +289,7 @@ T1 (Foundation基盤)
 | T1 | `AppTelemetry`, `ITelemetrySink`, `TelemetryLevel`, `TelemetryRecord` | Foundation | 完了 |
 | T2 | `AppLoggerFactory` / realtime stream / MessagePack formatter | Foundation | 完了 |
 | T3 | Runtime telemetry metadata factory / memory snapshot helper | Runtime | 完了 |
-| T4 | `SwitchScene` / `AddScene` / `UnloadScene` / startup の span 再配線 | Runtime | 完了 |
+| T4 | 遷移（`SceneTransition`）/ ロード（`SceneLoad`）/ 撤去（`SceneUnload`）/ startup の span 再配線 | Runtime | 完了 |
 | T5 | threshold / bottleneck / alert stream | Foundation + Debug | 完了 |
 | T6 | `JsonFileTelemetrySink` / DebugSocket telemetry envelope | Foundation | 完了 |
 | T7 | `DebugProfilerView` summary + GC spike + UI cost + collector 分離 | Debug | 完了 |
@@ -482,9 +481,9 @@ multi-frame span は `unityFrameAtStart < unityFrameAtEnd`。worker log は `uni
 |---|---|---|
 | `Runtime/SceneSystem/SceneLifecycleManager.cs` | 変更 | Stopwatch フェーズ計測 |
 | `Runtime/SceneSystem/SceneEvent.cs` | 変更 | ElapsedMs / TimestampUtcTicks 追加 + ZString 化 |
-| `Runtime/SceneSystem/SceneDirector.Transitions.cs` | 変更 | SwitchScene span + telemetryTags |
-| `Runtime/SceneSystem/SceneDirector.Loading.cs` | 変更 | AddScene span + telemetryTags |
-| `Runtime/SceneSystem/SceneDirector.Unloading.cs` | 変更 | UnloadScene span + telemetryTags |
+| `Runtime/SceneSystem/Transitions/SceneTransitions.cs` | 変更 | 遷移の span |
+| `Runtime/SceneSystem/SceneDirector.Loading.cs` | 変更 | ロードの span |
+| `Runtime/SceneSystem/SceneDirector.Instances.cs` | 変更 | 撤去の span |
 | `Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 変更 | 起動フェーズ span + Sink 登録 + runtime telemetry helper |
 | `Runtime/OneStarMaker.Runtime.asmdef` | 変更 | DiagnosticSource, ZString DLL 参照追加 |
 

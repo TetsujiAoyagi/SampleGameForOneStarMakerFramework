@@ -60,7 +60,7 @@ AssetRetention sampler は SceneDirector を UpdateSystemHost に接続した後
 
 `ReleaseAll()` は複数回呼び出しても安全。null チェック + null 代入パターン。
 
-**Shutdown 契約（通常の `UnloadScene` 3フェーズとは別）:**
+**Shutdown 契約（通常の撤去の 3 フェーズとは別）:**
 
 Play Mode 終了時は Unity が先に Scene を解体する。そのあとで `Addressables.UnloadSceneAsync` を呼ぶと
 `Cannot find handle for scene` になるため、teardown では Scene backend Unload を行わない。
@@ -77,7 +77,16 @@ Initializer.ReleaseAll()
   └── AppTelemetry.Shutdown()
 ```
 
-ゲーム中の正式アンロードは引き続き `SceneDirector.UnloadScene` → Phase 2 `UnloadSceneAsync` → Phase 3 `ReleaseScene` が担う。
+ゲーム中の正式アンロードは `IScenes.Remove`（画面の切替なら `Transitions`）→ Phase 2 `UnloadSceneAsync` → Phase 3 `ReleaseScene` が担う。
+
+### 起動処理が出す Scene の要求
+
+起動処理は、internal の `StartupSceneRequests` を通して `IScenes` へ要求を出し、結果を起動の成否へ写す。
+
+- **Add は、祖先も含めて Ready に達するまで待つ。** 既にある個体へ合流した時も待つ。失敗した時は、元の例外を包まずに投げ、祖先と群の片付けが終わった後に戻る（直後に directory を閉じられる）。別の要求が出した祖先が失敗した時は、その祖先の元の例外を投げる。失敗した祖先が無いまま祖先が外されて出せなかった時は `InvalidOperationException`、定義に無い名前は `ArgumentException` である。要求した Scene 自身が途中で外された時と、hook が自分で取消の例外を投げた時は、起動の失敗にしない。
+- **元の例外は 2 か所に出る。** `SceneDirector` が個体の失敗として 1 回、起動処理が段の名前つき（`AfterSceneLoad failed at stage`）で 1 回、log に出す。
+- **Remove の相手は名前でなく個体である。** Player が初回 Scene を外す時（動作確認の段と、起動の失敗の後始末）は、起動が自分で出した個体を外し、部分木の撤去の結果が決まるまで待つ。別の撤去が先に始まっていても待つ。解放の失敗は元の例外で返る（動作確認の段では起動の失敗、後始末では log に出して残りへ進む）。
+- **起動の途中の終了は失敗として扱わない。** 起動の token が取消済みなら、構成・段・例外の型に依らず終了とみなし、段の名前と例外の型を情報の log に 1 行出して抜ける。失敗の後始末（初回 Scene の撤去 → directory の close → 派生への通知 → `ReleaseAll`）も、段が終わるたびに token を見て、取消済みなら残りをしない。
 
 ## 4.4 サービス注入パターン（手動 DI）
 
@@ -216,18 +225,18 @@ private async UniTaskVoid InitializeAfterSceneLoad()
 
 ## 4.6 Play-from-any-scene（Editor 対応）
 
-`AfterSceneLoad` で `SceneManager.sceneCount` を走査し、既にロード済みのシーンを `SceneDirector.AddScene` で登録する。
+`AfterSceneLoad` で `SceneManager.sceneCount` を走査し、既にロード済みのシーンを `Add` で登録する（上の「起動処理が出す Scene の要求」）。
 Editorでは開いているSceneを初期登録の入力にする。通常directory Playでも、Content Directory / Deliveryの起動条件（§4.7）は先に満たす必要がある。
 
 GameView の Play 状態表示は、登録が Ready な通常の Editor Play に付く。Scene に保存しない表示用の部品を Play 中に一つ作り、同じ Play の domain reload 後に再接続する。退場時に部品を片付ける。表示は押下記録と設定を読むだけで、起動の段・Scene の登録・失敗の観測を変えない。表示の条件と状態の意味は [§35](35-declared-play-path.md) に記載する。
 
-- `AddScene` は冪等（既に登録済みならスキップ）。
+- 既に登録済みの Scene への `Add` は、その個体へ合流し、Ready まで待つ（二重にロードしない）。
 - `PerformUnitySceneLoad` が `SceneManager.GetSceneByName` でロード済みシーンを検出し、再ロードしない。
 - `SceneResourceMap` に未登録のシーン（テストシーン等）はスキップしてログ出力する。
 - Editor の Play ボタンで始める Play は、§4.7 の key がどの層にも無い時、入口が `content:runtimeMode` などを 1 回の Play の間だけ補う（[§35](35-declared-play-path.md)「宣言からの Play 経路」）。経路 Built で再利用しうる Scene が開いていれば Play に入らない。
 - **上書きの Play（経路 `Built + local edits`、S3-4b）。** 入口は経路 `Built + open scenes` と同じ複製と key に、手元の編集から作った上書きの key 2 つを足す（上書きが要らない Play では足さない）。起動の段の列は snapshot の Play と同じで、directory を登録する段（`register-content-directory`）だけが base → 上書きの 2 層で登録する（§4.7「上書きの起動の設定」）。登録に成功すると `[AppInit] Content overlay registered: identity=… baseRevision=… path=…` の 1 行を出し、要求時解決の配線は 2 層の session からそのまま作られる（上書きの供給元が base より前に並ぶ。[§13](13-resource-system.md)「登録した directory の供給元」）。上書きの登録の失敗は起動の失敗で、base だけの Play として続けない。
 - **上書きの起動（遊べる Player、S4-2）。** SampleGame の Editor の menu（[§35](35-declared-play-path.md)「宣言からの Play 経路」）が installed の pair と上書きの key 3 つを環境変数で渡して遊べる Player を起動すると、directory を登録する段（遊べる Player では `AfterSceneLoad` の最初。位置は下の「起動の構成」のまま）が base → 上書きの 2 層で登録し、続く UICommon と SceneResourceMap も 2 層の session から読む。この上書き起動は content 入口を直接使い、層の選び方と id による影をその入口が守る（[§13](13-resource-system.md)「base と上書きの登録契約」）。上書きの由来は登録の 1 行で示す。設定と拒否は §4.7「上書きの起動の設定」。
-- **Editor snapshot の取り込み（経路 `Built + open scenes`）。** 入口が開いている Scene を Play 前の複製にし、空の開始 Scene を `playModeStartScene` にして directory の Play に入る（[§35](35-declared-play-path.md)「宣言からの Play 経路」）。Runtime は `AfterSceneLoad` の段（`#if UNITY_EDITOR` だけ）で、宣言の複製を並び順に 1 つずつ additive で load して完了を待ち、全部を照合し、active Scene を合わせ、Scene ごとに 1 行 log（末尾に ` requested=true|false`）を出す。宣言は `OneStarMaker.Editor` の `PlaySnapshotSession` が Runtime の `EditorPlaySnapshotBridge` に置く（`SceneVariantRuntimeBridge` と同じ形）。段は config に `editor:playSnapshotExpected` が真の時だけ bridge を読み、key があって bridge が無ければ起動の失敗にする（Domain Reload 有効でも `[InitializeOnLoad]` が `SessionState` から置き直す）。load が null を返す、完了しても Scene が有効でない、照合が合わない、のどれも起動の失敗で、この段が load した複製を全て unload してから例外を出す。snapshot の Play の段の列は `plan-editor-snapshots` →（単位の session で複製を要求する時だけ `ensure-snapshot-units`。§4.7「単位に分けた revision の起動の設定」）→ `intake-editor-snapshots` → `request-snapshot-scenes` で、`register-loaded-scenes` は走らない。起動の計画（`EditorPlaySnapshotIntake.PlanStartup`）は複製を load する前に、key と mode の組を決める: key が無いか偽なら今までの既ロード登録、key が真で directory mode・要求時解決を配線済み・宣言ありなら snapshot の Play、key が真でそれ以外（directory mode でない、検証済みでない directory で配線していない、宣言が無い）は起動の失敗。起動時に要求する印のある Scene が SceneResourceMap に無い時も起動の失敗にする。`request-snapshot-scenes` は印のある Scene だけを宣言の並び順に `SceneDirector.AddScene` で要求し（要求ごとに `[AppInit] Editor play snapshot request: scene=… stable=…`）、印が 0 件なら何も要求しない。未要求の複製は load 済みのまま lifecycle の外に居る。複製は台帳に預かって loader の経路で採り、起動の後に unload して再要求しても複製から読み直す（[§13](13-resource-system.md)「Editor snapshot の供給元」）。key は `content:` の名前空間に置かないので、Player の protected config の照合の対象にならない。Player にこの段は無い。
+- **Editor snapshot の取り込み（経路 `Built + open scenes`）。** 入口が開いている Scene を Play 前の複製にし、空の開始 Scene を `playModeStartScene` にして directory の Play に入る（[§35](35-declared-play-path.md)「宣言からの Play 経路」）。Runtime は `AfterSceneLoad` の段（`#if UNITY_EDITOR` だけ）で、宣言の複製を並び順に 1 つずつ additive で load して完了を待ち、全部を照合し、active Scene を合わせ、Scene ごとに 1 行 log（末尾に ` requested=true|false`）を出す。宣言は `OneStarMaker.Editor` の `PlaySnapshotSession` が Runtime の `EditorPlaySnapshotBridge` に置く（`SceneVariantRuntimeBridge` と同じ形）。段は config に `editor:playSnapshotExpected` が真の時だけ bridge を読み、key があって bridge が無ければ起動の失敗にする（Domain Reload 有効でも `[InitializeOnLoad]` が `SessionState` から置き直す）。load が null を返す、完了しても Scene が有効でない、照合が合わない、のどれも起動の失敗で、この段が load した複製を全て unload してから例外を出す。snapshot の Play の段の列は `plan-editor-snapshots` →（単位の session で複製を要求する時だけ `ensure-snapshot-units`。§4.7「単位に分けた revision の起動の設定」）→ `intake-editor-snapshots` → `request-snapshot-scenes` で、`register-loaded-scenes` は走らない。起動の計画（`EditorPlaySnapshotIntake.PlanStartup`）は複製を load する前に、key と mode の組を決める: key が無いか偽なら今までの既ロード登録、key が真で directory mode・要求時解決を配線済み・宣言ありなら snapshot の Play、key が真でそれ以外（directory mode でない、検証済みでない directory で配線していない、宣言が無い）は起動の失敗。起動時に要求する印のある Scene が SceneResourceMap に無い時も起動の失敗にする。`request-snapshot-scenes` は印のある Scene だけを宣言の並び順に `Add` で要求し（要求ごとに `[AppInit] Editor play snapshot request: scene=… stable=…`）、印が 0 件なら何も要求しない。未要求の複製は load 済みのまま lifecycle の外に居る。複製は台帳に預かって loader の経路で採り、起動の後に unload して再要求しても複製から読み直す（[§13](13-resource-system.md)「Editor snapshot の供給元」）。key は `content:` の名前空間に置かないので、Player の protected config の照合の対象にならない。Player にこの段は無い。
 - **要求時解決の配線。** `AfterSceneLoad` は directory を登録し、UICommon と SceneResourceMap を読んだ後、`SceneDirector` を作る前に、session があり `BootstrapSourcePolicy.Plan` が配線を選んだ場合に stage `wire-content-resolution` で `RegisteredDirectoryRoute.TryCreate` を呼ぶ（[§13](13-resource-system.md)「登録した directory の供給元」）。登録が検証済みの installed revision からなら、できた loader を `SceneDirector` に渡し、`[AppInit] Content resolution: wired=true provider=… contentSet=… revision=… target=… manifestSha256=…` の 1 行を出す。経路 Built・検証 Play・Delivery の Play は検証済みの登録なので、利用者の新しい入力なしに `SceneDirector` が directory から読む Scene に record が付く。検証済みでない登録（`directoryPath` の明示など）は `wired=false reason=…` の 1 行を出して配線せず、今までどおり content 入口を直接呼ぶ。検証済みの登録で組み立てが失敗した時（例外）と、asset manager が実物の `AssetManagement` でない時は握らず起動の失敗にする。黙って直接の経路で Play を続けない。遊べる Windows Player の単位起動では、検証済みの単位の session と `AssetManagement` から `RegisteredUnitsProvider` を持つ route を組み立て、同じ `ContentRequestLoader` を `SceneDirector` と protected の `ContentLoader` に渡す。単位の route の組み立ては成功か例外で、例外は起動の失敗になる。通常の Player と smoke は直接の経路を使う。Addressables の起動には配線に使う session が無い。host は protected の `ContentLoader` で同じ loader を受け取り、`SceneDirector` を通さずに Scene / Object を要求できる（配線しない時は null。解放は `AssetManagement` の既存 API）。snapshot の Play では、配線は預け元と snapshot の供給元を作り、預け元を `AssetManagement` に据え、供給元を policy の先頭に置いて `[AppInit] Content resolution: snapshot provider=editor-play-snapshot scenes=… requested=…` の 1 行を出す。複製の Scene は loader を通るので `EditorSnapshot` の record が付く。snapshot の無い Play で `register-loaded-scenes` が登録した既ロードの Scene は loader を通らないので record は無い。配線は static な状態を持たず、Play 停止と Player の終了の `ReleaseAll` で loader を手放す。
 - Playerは開始 Scene（動作確認の Player は生成済みbootstrap Scene、遊べる Player は空の `PlayablePlayerStart`）と、そこからロードする論理`firstScene`を区別する。`RegisterAlreadyLoadedScenes`だけでPlayerの初期contentロードが完了するわけではない。content から読んだ UICommon の Scene の Unity の上の名前は `UIScene` で、開始 Scene と同じく SceneResourceMap に無いので既ロードの登録は飛ばす（log の `未登録のシーンをスキップ`）。
 - **起動の構成（`BootstrapSourcePolicy`、internal、S4-1a）。** `AfterSceneLoad` は try の最初に stage `plan-bootstrap` で `Plan(Player の構成か, 種類, directory か, 単位の構成か)` を 1 回呼び、登録を先にするか・UICommon の規則・map の読み口・要求時解決を配線するかを一度に決める。種類は `RouteFirstScene` と同じ検証済みの baked の値（`ReadBakedPlayerKind`）で、重ねた後の値ではない。

@@ -116,9 +116,9 @@ Cell を増やしても Streaming の証明力は上がらない（受入条件�
 
 | # | 決定 | 理由 |
 |---|---|---|
-| **D-1** | **単一座標空間**に 4 つの季節矩形を、`UnloadRadius` を超える空隙で離して置く。`CellIdentity`（`Cell_{x}_{y}`）は不変 | 季節ごとに別座標空間を持ち identity に季節名を入れると、`CellIdentity` の書式と [§21 R-3](21-scene-streaming.md) の SwitchScene ガードに手が入る。**FW 側の型に Game の運用概念（季節）が漏れる**（[§21 §6](21-scene-streaming.md)「policy データの所在」と同じ理由） |
+| **D-1** | **単一座標空間**に 4 つの季節矩形を、`UnloadRadius` を超える空隙で離して置く。`CellIdentity`（`Cell_{x}_{y}`）は不変 | 季節ごとに別座標空間を持ち identity に季節名を入れると、`CellIdentity` の書式と [§21 R-3](21-scene-streaming.md) の遷移のガードに手が入る。**FW 側の型に Game の運用概念（季節）が漏れる**（[§21 §6](21-scene-streaming.md)「policy データの所在」と同じ理由） |
 | **D-2** | シーン木は `InGameSession → Season_* → Cell_{x}_{y}`。**現行の `World` を Season_* が置き換える**（World が 4 つになる） | `World` は「セルの親」以上の意味を持っていない。季節を挟むと中間コンテナが 2 段になり、寿命の意味が重複する |
-| **D-3** | Season Level の `LoadType` は `OnDemand`。Cell は Season の子で `OnDemand` のまま | トンネル滞在中に次の季節を明示 `AddScene` する。Season の Unload で配下 Cell が再帰破棄されるのは現行の World Unload と同じ機構であり、新しい寿命規則を足さない |
+| **D-3** | Season Level の `LoadType` は `OnDemand`。Cell は Season の子で `OnDemand` のまま | トンネル滞在中に次の季節を明示の要求で出す。Season の Unload で配下 Cell が再帰破棄されるのは現行の World Unload と同じ機構であり、新しい寿命規則を足さない |
 | **D-4** | Tunnel は `InGameSession` 直下・`LoadType.NecessaryAlways` の**常設 1 本**。季節ごとの入口 / 出口を作らない | 継ぎ目を境界と同数にすると、継ぎ目自体が出荷単位に見えてしまう。季節ごとの見た目の差が要るなら Scene を増やさず Variant で分ける |
 | **D-5** | 未 Checkout の季節はリモートカタログから解決する（[§20](20-variant-checkout-workflow.md) の RemoteResolve 経路）。解決不能ならトンネル出口で**明示的に失敗**し、直前の季節へ戻す | 新機構を足さずに §20 の既存経路へ載せる。暗黙のフォールバック（春などへの既定遷移）は作らない — 「取得していない」ことが観測できなくなる |
 | **D-6** | 正本 policy は春 = `HandAuthored`、夏 / 秋 / 冬 = `Generated` | [§21 §6](21-scene-streaming.md) の非破壊契約は、この割り当てのために作られている。既存の `CellAuthoringPolicy`（南辺 4 枚を `HandAuthored`）は春の矩形へ移す |
@@ -180,8 +180,8 @@ Main (ルート)
 
 | 寿命の規則 | 内容 |
 |---|---|
-| 季節の入場 | トンネル滞在中に次の Season を明示 `AddScene`。ロード隠蔽はトンネルが担う |
-| 季節の退場 | `UnloadScene("Season_*")` で配下 Cell / Environment が再帰破棄される |
+| 季節の入場 | トンネル滞在中に次の Season を明示の要求で出す。ロード隠蔽はトンネルが担う |
+| 季節の退場 | 季節の個体の `Remove` で配下 Cell / Environment が再帰破棄される |
 | InGame 退出 | `InGameSession` ごと Unload。Season も Tunnel も一緒に落ちる |
 | Tunnel の寿命 | `InGameSession` と同じ。季節をまたいでも生き続ける |
 | Cell の出入り | 従来どおり `WorldStreamingController` のみが決める。**Controller は Cell identity だけを見る**（[§21 §4 CCS](21-scene-streaming.md)） |
@@ -269,7 +269,7 @@ Cells/Cell_0_0/
 |---|---|---|
 | S-3 | 季節矩形のレイアウト確定 + `WorldCellCatalog` の一般化（dense → 矩形の集合）+ 既存 16 セルの移送手順 | 本章。**破壊経路 3 の再確認から始める** |
 | S-4 | Season Level の復活（D-2 / D-3）。生成器が Season ノードを吐き、`World` を置き換える | S-3 |
-| S-5 | Tunnel（D-4）。常設 1 本、ロード隠蔽と明示 `AddScene` | S-4 |
+| S-5 | Tunnel（D-4）。常設 1 本、ロード隠蔽と明示の要求 | S-4 |
 | S-6 | 季節ごとの Addressables グループ（[§9.1](#91-build-境界--季節ごとの-addressables-グループ)）= **Build 実証（冬）** | S-4 |
 | S-7 | 季節の Variant タグ + 未 Checkout 経路（[§9.2](#92-checkout-境界--季節の-assetpayloadvariant-タグ)）= **Checkout 実証（秋）** | S-5, S-6 |
 | S-8 | 春の職種別コンテンツ投入 = **Commit 実証**。ここで `HandEditProbe` と生成器のスキャフォールド宣言を退役させる | S-3 |

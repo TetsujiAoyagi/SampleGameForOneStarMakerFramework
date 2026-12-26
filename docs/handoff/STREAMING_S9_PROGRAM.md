@@ -208,7 +208,7 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - **S-9-2（計画時の記述）:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。revision 4 では byte allocation の受入だけを S-9-2-byte へ送り、時間・照会数・構造・trace の受入は維持する。
 - **S-9-2-byte の結果（PR #317）:** Unity 6000.6.9f1 / Direct3D 11 の Editor Mono で専用実験を 1 回実行。counter は既知割当を観測できず、Profiler の frame は 120 update で取得できなかった。正式 byte は全値欠測のため、S-9-4a には今回の適用範囲、経路ごとの対照と原記録を渡す。時間・照会数・構造・trace は PR #239 の検証結果を使う。次に raw を試す場合は Editor frame 進行の独立記録を取る。実 backend と Scene Kernel の評価には別の計測が必要。
 - **S-9-4a の結果（PR #319）**。政策が読んだ候補・保留・常駐報告の集計、詳細な発行と終端、受理個体の Stable 境界を DebugStudio の保存行で照合できる。読み方の正本は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) と [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)。Editor の installed Built Play では、`Spring_Cell_0_3` の初回 P と同じ Tick の発行（priority 0）、同一個体の Stable を確認した。この1試行の政策待ちは 44.866 ms、Stable まで 229.236 ms。S-9-5 では同じ読み口を横断の入力に使い、完全な観測区間と欠測を区別する。物理常駐、Player、費用、横断の分布はそれぞれ別の検証が要る。
-- **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
+- **S-9-3:** Scene の要求が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
 - **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。
 - **途中で止められる点:** S-9-4b が済めば、L1・L2 が DebugStudio で読め、観測を足す経路が決まっている。S-9-4a・4c・4d は 1 つずつ独立に価値が出る。着手前や不成立の問いは §3.1 の表に「読めない」のまま残す。

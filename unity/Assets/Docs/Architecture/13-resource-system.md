@@ -271,7 +271,7 @@ resolver も Scene も host も参照しない。以下は全て internal で、
       - 次の操作は実在する操作だけを示し、呼び手の成り行きを断定しない。`unreachable` は「取得元の設定（`OSMContentOrigin.json`）の取得元（HTTP の server、または folder）が使えるか、この PC から届くかを確かめる。画面が進まない時は Play を止めてやり直す。」と、cache が保たれていれば既に入った単位を次の Play で取り直さない事、`not-found` は配る revision と取得する revision の照合、`integrity` は取得元の content の配り直しである。先読みは次の操作の代わりに「この Play の間は先読みを止める。残りの単位は要求の時に取る。」を書く。
       - `origins:` は失敗した単位の attempts の、取得元ごとの最後の 1 件（現れた順）である。段は `Target`（照会）と `Fetch`（pre-read と install）だけなので、pre-read と install は理由の文で分かれる。HTTP の 401・403・5xx は取得口の `TransportFailure` なので `unreachable` に入り、理由の文に status が出る（確定の失敗に分けない）。
     - 待ち手が受ける `ContentUnitSupplyException` の文は、今の頭（状態と理由）の後ろに ` | ` と同じ報告を足す。
-    - SampleGame の Title → Home のように PoNR の後に単位の要求が失敗する遷移では、Console に出る失敗の行は供給の行だけである（Title の `ZLogError` は ZLogger の出力先に Unity の Console が無いので出ず、`SceneDirector.SwitchSceneCore` は PoNR の後の例外を log に書かずに呼び手へ投げる。Title を unload した後なので空の画面が残る）。
+    - SampleGame の Title → Home のように PoNR の後に単位の要求が失敗する遷移では、Console に出る失敗の行は、供給の行と、`SceneDirector` が失敗した個体の元の例外を 1 回出す行である（Title の `ZLogError` は ZLogger の出力先に Unity の Console が無いので出ず、遷移の層は失敗を log に書かずに結果の `SceneTransitionResult` で返す。Title を unload した後なので空の画面が残る）。
 - **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で build した合成 fixture 1 つ（S4-4b-1 と同じ）、手元の directory の取得元、bootstrap の組 `{common, boot}`。
   欠けた祖先を足す Scene の要求、asset の要求が始めた取得に Scene の要求 2 つが合流すること、全単位を起動の時に登録した対照と同じ答え、取得の途中の実 Play の停止と同じ process の次の Play を確かめた
   （[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「要求の時点で単位を取得して足す（Editor、6000.6.9f1）」）。巻き戻し・止めた状態・停止の各順序は fake の native と取得元の offline の test で確かめた。
@@ -948,7 +948,7 @@ loader が成功として返す record の候補の identity は、その handle
 - **物理的な load と lifecycle を分ける。** 取り込みは宣言の全ての複製を起動時に物理的に load するが、lifecycle に入るのは明示的に要求された Scene だけである。起動時の要求は Play の入口が複製ごとの印で宣言し（`PlaySnapshotSession.Prepare` の必須の引数。Framework は「開いていれば要求する」という既定を持たない。SampleGame の入口は「SceneResourceMap にある Scene は全て要求する」）、その後の要求は Runtime の code が出す。未要求の複製は load 済みのまま `SceneDirector` の組を持たず、台帳に現れず、Framework はその Scene の `AssetOwner.Scene` の所有を作らない。Unity の `Awake` / `Start` は止めない。要求した Scene の親や子として SceneResourceMap が指す Scene は、明示の要求の帰結であって未要求ではない。
 - **host の規約（Framework は強制しない）。** Scene が要求されて lifecycle に入る前に、その Scene の `AssetOwner.Scene` で asset を取らない。`AssetRegistry` は owner の Scene に組や台帳の entry があるかを検査しないので、規約に反して取った asset は、後のその Scene の要求の失敗の後始末で、Scene が load 済みのまま解放されうる。
 - **後始末が他の Scene を名前で unload しない。** `SceneDirector` は宣言にある identity の組を、作る時点で「台帳経由で unload する」と印す。PreLoad の取消・失敗などの後始末は `UnloadSceneAsync(identity)` だけを呼び、台帳に無ければ何もしないので、未要求の複製は load 済みのまま残る。宣言にある identity で SceneResource の payload が空の論理 node でも、印は台帳経由のままにする（名前の unload に戻すと未要求の複製を離しうる）。
-- **起動時の要求の失敗。** stage `request-snapshot-scenes` の `AddScene` が失敗すると、load 済みの複製を取り込みの失敗と同じ規則で全て unload してから起動の失敗にする。要求済みの Scene の台帳の entry と `SceneDirector` の組は、起動の失敗の後始末（`ReleaseAll`）まで残る。
+- **起動時の要求の失敗。** stage `request-snapshot-scenes` の `Add` が失敗すると、load 済みの複製を取り込みの失敗と同じ規則で全て unload してから起動の失敗にする。要求済みの Scene の台帳の entry と `SceneDirector` の組は、起動の失敗の後始末（`ReleaseAll`）まで残る。
 - **由来の表示。** Editor の `PlaySnapshotSession.SourceChanged` は「宣言の identity と同名の Scene が複製以外の path で load された」とだけ言う。どの供給元から来たかの正本は Runtime の record である（SampleGame の入口の record は由来を `snapshot->other` と書く）。複製の file の中身は Play の間に再検証しない。record は複製の path と、Play の前の SHA-256・Dirty を事実として持つ。
 
 #### まだ保証しないこと

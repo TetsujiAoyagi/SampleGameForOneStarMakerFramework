@@ -62,7 +62,7 @@ UpdateSystem の二枚立て（[現状仕様](../../../../docs/updater/UPDATER_C
 |---|---|
 | `NecessaryAlways` | なし。親に同期 |
 | `IncrementalAlways` | なし。親に非同期で先読み |
-| `OnDemand` | 親は触らない。政策または明示 `AddScene` が desired に入れる |
+| `OnDemand` | 親は触らない。政策または明示の要求が desired に入れる |
 
 Pause / Result のような明示 Add は、距離政策の候補に入っていない OnDemand である。距離政策の interface に載せない。
 
@@ -81,7 +81,7 @@ Pause / Result のような明示 Add は、距離政策の候補に入ってい
   → desired = distance <= loadThreshold
   → retain  = distance <= unloadThreshold
   → 近い順に maxInFlight
-  → AddScene(identity) / UnloadScene(identity)
+  → AddChild(parent, identity) / Remove(instance)
 ```
 
 identity は不透明。政策層は名前を組み立てない。
@@ -156,7 +156,7 @@ SampleGame の四季は、この契約の**使い方**である（同じ体積�
 - 政策 / メカニズム分離。シーンは判断しない
 - desired / retain / ヒステリシス / maxInFlight / 距離順 priority
 - Full ティアは SceneDirector のシーンツリー（§21 D-2）。撤退ライン（Backend 差し替え）も維持
-- OnDemand を `SwitchScene` / 履歴 / `TransitionPlan` に乗せない。検出は名前文法ではなく距離政策の候補フラグ
+- 距離政策の候補を遷移（`Switch` / `GoBack`）と履歴に乗せない。検出は名前文法ではなく距離政策の候補フラグ
 - FW に季節の語彙を出さない
 
 ---
