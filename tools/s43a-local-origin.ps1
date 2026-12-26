@@ -85,7 +85,7 @@ if (director == null) return "";
 '@
 # Scene を 1 回だけ要求する（E6 だけが使う。送る eval なので送り直さない）。
 $addSceneTemplate = $directorPrelude + @'
-var add = director.GetType().GetMethod("AddScene");
+var add = director.GetType().GetMethod("Add");
 var parameters = add.GetParameters();
 var args = new object[parameters.Length];
 for (var i = 0; i < parameters.Length; i++) args[i] = i == 0 ? "__SCENE__" : parameters[i].ParameterType == typeof(System.Threading.CancellationToken) ? (object)System.Threading.CancellationToken.None : parameters[i].HasDefaultValue ? parameters[i].DefaultValue : null;
@@ -280,7 +280,7 @@ function Invoke-Play([psobject]$Context, [psobject]$Session, [int]$TimeoutMs, [s
         if ($Overlay) { $summary.title = [ordered]@{ observed=$false; value=''; reason="not playing (isPlaying=$playing)" } }
     }
     elseif (-not $Overlay) {
-        # 起動の経路が directory から load する初回 Scene Title の記録を読む。AddScene は送らない。
+        # 起動の経路が directory から load する初回 Scene Title の記録を読む。Scene の要求は送らない。
         $summary.loads.Title = Read-LoadRecord $Context $Session 'Title' 120000
     }
     else {

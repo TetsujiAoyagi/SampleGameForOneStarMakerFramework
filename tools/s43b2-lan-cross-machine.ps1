@@ -487,7 +487,7 @@ var director = field.GetValue(init);
 if (director == null) return "";
 '@
 $addSceneTemplate = $directorPrelude + @'
-var add = director.GetType().GetMethod("AddScene");
+var add = director.GetType().GetMethod("Add");
 var parameters = add.GetParameters();
 var args = new object[parameters.Length];
 for (var i = 0; i < parameters.Length; i++) args[i] = i == 0 ? "__SCENE__" : parameters[i].ParameterType == typeof(System.Threading.CancellationToken) ? (object)System.Threading.CancellationToken.None : parameters[i].HasDefaultValue ? parameters[i].DefaultValue : null;

@@ -102,7 +102,7 @@ if (director == null) return "";
 '@
 # 経路 Built + local edits では Title が自動で load されないので 1 回だけ要求する（送る eval なので送り直さない）。
 $addTitle = $directorPrelude + @'
-var add = director.GetType().GetMethod("AddScene");
+var add = director.GetType().GetMethod("Add");
 var parameters = add.GetParameters();
 var args = new object[parameters.Length];
 for (var i = 0; i < parameters.Length; i++) args[i] = i == 0 ? "Title" : parameters[i].ParameterType == typeof(System.Threading.CancellationToken) ? (object)System.Threading.CancellationToken.None : parameters[i].HasDefaultValue ? parameters[i].DefaultValue : null;
