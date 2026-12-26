@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: 判定 C は GO、証拠の監査は PASS。次は全回帰ゲート。A3 は revision 3 で凍結済み。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
+- status: 判定 C は GO、証拠の監査は PASS、全回帰ゲートは通過。次は Phase D。A3 は revision 3 で凍結済み。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 055dd383c54abd4d1d1a3e55c20a6265f6c35411
 - implementation head commit: ee9535f0b72838e8df6c69ca86326e49c0cdf999
@@ -15,8 +15,8 @@
 - harvest to: Architecture §06 と UICommon の公開契約
 - Phase A の凍結原本は、revision 1 が `2f9845e168135011d4395cb9459f393da68024f1`、revision 3 がこの凍結の記録を足した commit（PR の状態ブロックに SHA を書く）。revision 3 に Git 外の補助 file・期待値・照合 script は無い。実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow の task は `ui-viewout-cleanup`（2026-12-26 に開始。以前の `store-not-migrated` は仮想化された shell から見た結果で、非仮想化の pwsh では使える）。判定 C の証拠は Artifact Storage に保存し、別 process の取得と全 file の hash の一致を確かめた（同一 PC 内。未昇格）。取得案内は進行役の置き場に在る。証拠を取った head の tag は `evidence/ui-viewout-cleanup/1`（ローカル）。
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート。続けて Phase D。
-  - 次の作業: 最終の head で、空 filter・描画ありの見張りを 1 回流し、§7 に記録する。
+  - 次の Phase・役割: Phase D。
+  - 次の作業: 証拠と所見の保存、上位計画への反映、この HANDOFF の削除、PR 本文の仕上げ、マージ、task の終了と後始末。
   - 必要な権限: Unity の実行（PC 全体の順番待ちに従う）。
   - 停止規則: 渡された commit・§0・PR の状態ブロックが一致しない時は始めない。証拠の監査には §7・§8 と、発見 C・独立レビュー・外部実装レビューの所見を渡さない。新しい状態・寿命・公開 API や Director の変更が要る指摘は、B で直さず Phase A へ戻す。
   - develop の取り込み: 2026-12-26 に `055dd383` まで取り込み、§0 の base をそこへ進めた。次に取り込むのは全回帰ゲートの直前までとし、要るかは差分で決める。ゲートの後は、競合した時と、develop の側が同じ領域を実質的に変えた時だけ取り込む（取り込むと head が変わり、ゲートの流し直しになる）。ゲートは条件が揃い次第流す（owner、2026-12-26）。
@@ -248,7 +248,9 @@ P16 は、登録が GameObject でなく登録時の `Transform` の参照を保
   - P11 は、親の言明で先に止まる。続く activeSelf の言明が落ちる事は、この run では見ていない。
   - T0: 契約・文書ともエラー 0、文書の警告 7 件、差分検査も通過。
   - develop（`e54d447a`）との差分は変更 file の重なりと競合がなく、UICommon・UIView の契約に触れないので取り込まない。
-- 全回帰ゲート: 未実施
+- 全回帰ゲート: 通過（2026-12-26）。head は `a23301baf90600f26598f63a822cb7b6c14e843f`。コマンドは `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <新しい空 directory>`（filter なし）。
+  - step は `status=passed`・`exitCode=0`、failure の行なし。XML は total 6,100 / passed 6,036 / failed 0 / inconclusive 0 / skipped 64（明示実行の試験）、root は Passed。コンパイルエラー 0。所要は約 54 分（試験の時間は約 50 分）。
+  - Unity は XML の完成の後に終了だけが進まず、見張りが自分の run の Unity を止めた。`stopConfirmed`・`runnerExitedAfterStop` は真で、`stall-note.json` が在る。既知の終了 stall の例外に当たるので通過とする。受容した失敗はない。
 
 ## 8. Phase C'
 
@@ -265,4 +267,6 @@ P16 は、登録が GameObject でなく登録時の `Transform` の参照を保
 
 ## 9. Phase D
 
-所見の突合、owner の判断、保存・引渡し、harvest、task 終了と後始末は未実施。
+- 所見の突合: 済み（§8）。
+- owner の判断: 2026-12-26 の進行の依頼が、全部 GO なら Ready にして develop へマージし、task の終了と後始末まで行う事を含む。
+- harvest: 公開の契約は実装の commit で `06-ui.md`・`05-scene.md`・XML コメントに反映済み。残課題は `SCENE_SYSTEM_PROGRAM.md` の「次の作業」の 5 に移す。
