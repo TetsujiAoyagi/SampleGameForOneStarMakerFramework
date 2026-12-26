@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（判定 C GO、証拠の監査 PASS。グラフィックス有効の全回帰ゲートは結果待ち。§7・§8）
+- status: `C`（判定 C GO、証拠の監査 PASS、グラフィックス有効の全回帰ゲート通過。§7・§8）
 - branch: `claude/s4-5b-player-content-readiness` / PR base: `develop`
 - task ID: `s4-5b-player-content-readiness`
 - implementation base commit: `3f5872952593bbcc9eb9e5df5c09f2a8847f4fef`（凍結時の `develop`。計画レビューの起点 `65c834b3` からの差分は §5.1）
@@ -17,9 +17,9 @@
 - Editor の harvest 先も同じ[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)。S4-3b-2・S4-3b-4（同じ LAN の節）、S4-3c-2・S4-3c-3、S4-4b-5・S4-4b-6・S4-4b-8 の記録に、単位の Play で Title を押した後の要求の組・時刻・到達・失敗の読みは各測定時点のものと注記する。実データの上書きで残り全単位を追加する経路が未確認であることは、親 program §8 の「S4-5b から移送した入力」に記録する
 - Phase A snapshot の取得案内・状態: 不要（凍結入力は implementation base と本書の commit。判定 C の照合は offline 実行方式で、Git 外の補助 file・期待値 file は凍結時点に無い）
 - Phase B result snapshot の取得案内・状態: 初回と修正 3 巡分の旧 PC 内の固定記録は、この PC では未取得。実装履歴とレビュー状況の確認には公開 commit と PR を使う。
-- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode、M1〜M8、BuildPlayable 3 回分とキーなし操作の事前確認の原記録はローカル固定済み。限定 run、M1〜M8、BuildPlayable 3 回分、事前確認の取得を確認した。正式シナリオ c26c の Player・HTTP・runner の原記録、操作時刻の境界と目視用の原画像をローカル固定した。取得案内は判定担当が保持。
+- evidence bundle の取得案内・状態: 旧 PC の判定 C 原記録は未取得。この PC の限定 EditMode、M1〜M8、BuildPlayable 3 回分とキーなし操作の事前確認の原記録はローカル固定済み。限定 run、M1〜M8、BuildPlayable 3 回分、事前確認の取得を確認した。正式シナリオ c26c の Player・HTTP・runner の原記録、操作時刻の境界と目視用の原画像、全回帰の XML・Unity ログ・runner 原記録をローカル固定した。全回帰の読み戻しも確認した。取得案内は判定担当が保持。
 - C′ blind bundle の取得案内・状態: 旧 PC の独立レビュー用入力は未取得。固定入力と補足記録をローカル固定し、未関与の Codex（OpenAI）セッションが全内容の取得を確認した。同系列の共通の盲点がありうる。
-- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId で AC10〜AC14 の実機証拠を取得して照合した。証拠の監査と所見の突き合わせは完了。グラフィックス有効の全回帰ゲートを登録済みで、現在の残件は結果確認。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
+- 引継ぎ票: 次は判定 C の実行担当。revision 4 の凍結条件と実装 SHA を使う。限定 EditMode、M1〜M8 とキーなし操作の事前確認は §7 のとおり。BuildPlayable の成果物は owner が受容した c26c を使い、同じ RunId で AC10〜AC14 の実機証拠を取得して照合した。証拠の監査と所見の突き合わせを完了し、グラフィックス有効の全回帰ゲートも通過した。引渡し先は Phase D の担当。必要な権限は専用 checkout、Windows の Unity 6000.6.9f1 と Player・desktop の操作。先行 PC の取得不能な原記録を合否に使わない。C′ には先行所見と判定 C の結論を渡さない。
 
 §1〜§5 は Phase B の凍結入力。凍結時の差分は本書と `docs/README.md` の 1 段落で、Unity と Player は未実行だった。計画の行番号と呼び出し元は base commit に対応する。
 
@@ -478,7 +478,7 @@ revision 4 は AC15 の許可範囲に説明コメントを加える。製品の
 
 ### 全回帰ゲート
 
-- 状態: 判定 C GO と証拠の監査 PASS を突き合わせた後、実装 SHA の checkout で空 filter・`-WithGraphics` の run を登録。結果待ち。
+- 状態: 通過。判定 C GO と証拠の監査 PASS を突き合わせた後、実装 SHA の checkout で空 filter・`-WithGraphics` の全 EditMode を実行した。Unity 6000.6.9f1 は Direct3D 11 で起動。XML は 6,046 件中 5,979 Passed、67 Skipped、Failed・Inconclusive は 0。Vfx 名前空間の 222 leaf は全件 Passed。Unity と runner は自然終了・exit 0、コンパイルエラー 0。原ログ・XML・step と監視記録はローカル固定して読み戻しを確認した。
 
 ## 8. Phase C′
 
