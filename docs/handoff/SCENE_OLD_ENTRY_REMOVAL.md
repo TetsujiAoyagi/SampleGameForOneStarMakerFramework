@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、A3 凍結済み。実装済みで、動作確認の前）
+- status: `C`（revision 1、A3 凍結済み。実装と動作確認が済み、発見 C と独立レビューの前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
 - implementation head commit: `43ccf17f403486a7bda83850e3b5048e0a7b7bf3`
@@ -16,12 +16,13 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認の実行担当。
-  - 次の作業: implementation head で、§5 の AC9（`s43a-local-origin.ps1`）と AC10（`PlayerKindEndToEndTests` の 4 本）の経路が手元で通るかを確かめ、結果を §6 に足す。落ちた時は同じ経路を implementation base でも流し、このスライスの欠陥と分けて記録する。
-  - 読む範囲: §0、§2 の AC9・AC10、§5、§6。
-  - 必要な権限: file の編集（この文書）、Unity の起動、Player の Build と起動、道具の script の実行、この PR への push と本文の更新。描画と Unity のバージョンの条件を満たす Windows のローカル環境で行う。
-  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。製品の code の欠陥が見つかったら、直さずに Phase B へ戻す。
-  - 引き渡さないもの: 判定用の限定 run、誤った実装の patch（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
+  - 次の Phase・役割: Phase C の発見レビュー（構造・契約）の担当と、独立レビューの担当。2 つは別の session で、同じ implementation head を読む。独立レビューに発見 C の所見を渡さない。
+  - 次の作業: implementation base から implementation head までの差分を、§2 の受け入れ条件と不変条件、§3 の責務に照らして読む。発見 C は §7、独立レビューは §8 に記録する。§5.3 の表の下にある「根の `Failure` が空になる場合に探す順」は、発見 C が code で確かめる。
+  - 読む範囲: §0〜§6。独立レビューの入力は `phase-c-prime.md` の前半に従う。
+  - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
+  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
+  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
+  - 判定 C の担当への申し送り: §6 の「動作確認」の「判定 C へ渡す点」。
 
 ## 1. 目的と対象外
 
@@ -486,7 +487,39 @@ T1（Windows、Unity 6000.6.9f1、`-WithGraphics`）。全 EditMode 回帰は流
 
 `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0（warnings 6 は、触れていない既存の文書の harvest の時期）。`ScenarioDriver.Tests.ps1` は 22 件、failed 0。
 
-**流していない物:** AC9（`s43a-local-origin.ps1`）、AC10 の Player、§5.3 の patch、全回帰。`s43b2-lan-cross-machine.ps1`・`s43d-base-selection.ps1`・`s94a-streaming-stats.ps1` の eval と `SampleGameUnitPlayProbe` は、書き換えを読んで確かめただけで、動かしていない。
+**Phase B で流していない物**（AC9 と AC10 は、後の「動作確認」で流した）**:** AC9（`s43a-local-origin.ps1`）、AC10 の Player、§5.3 の patch、全回帰。`s43b2-lan-cross-machine.ps1`・`s43d-base-selection.ps1`・`s94a-streaming-stats.ps1` の eval と `SampleGameUnitPlayProbe` は、書き換えを読んで確かめただけで、動かしていない。
+
+### 動作確認（2026-12-26、Windows、Unity 6000.6.9f1）
+
+対象は implementation head `43ccf17f403486a7bda83850e3b5048e0a7b7bf3`。AC10 は、この文書だけが違う commit `06af379f` の checkout で流した。run id はどちらも `api-oc1` で、原記録は実行した checkout の `TestResults` に在る（証拠としては固定していない）。合否はここに書かない。
+
+**期待との差: 観測した経路には無い。未実施: なし。** そのため implementation base では流していない。
+
+AC9: `pwsh tools/s43a-local-origin.ps1 -RunId api-oc1 -Commit 43ccf17f403486a7bda83850e3b5048e0a7b7bf3`。driver は exit 0、全 case が 1 回目で `base=ok`。Editor は 7 回とも exit 0 で自分で終了した。
+
+| case | 観測 |
+|---|---|
+| `E1`・`E2`・`E4`・`E5`（built の経路） | 4 つとも `Title` の load の記録が在る（`ContentDirectory`・`VerifiedDigest`）。log に `Editor content directory first scene: scene=Title … stable=True`。Play の記録の error と exception は 0 |
+| `E6`（編集中の Scene を重ねる経路） | `addTitle`・`addHpGauge` がどちらも `requested`。その後に `Title`（`ContentOverlay`）と `HpGauge`（`ContentDirectory`）の load の記録が在り、編集した印の文字も `Title` から読めた。開いていた `OutGameScene` は `EditorSnapshot`。Play の記録の error と exception は 0。eval の読み取り 1 回が応答なしで、driver の次の読み取りは答えた |
+| `E3`（取得だけ） | `AlreadyInstalled` |
+| `P1`・`P2`（publish の batch） | 公開は成功（`last-result.json` の `exitCode` 0、開始から約 6 分と約 1 分）。**その後 Unity が終了せず、driver が 90 分の期限で止めた**（`forced: true`、exit -1） |
+
+AC10: `watch-unity-run.ps1` で `PlayerKindEndToEndTests` の 4 本を 1 本ずつ、完全名で流した。
+
+| test | XML | step | 観測 |
+|---|---|---|---|
+| `BuildSmoke` | 1 件 passed | failed | log の compile error は `CS8773` だけ（63 行） |
+| `LaunchSmoke` | 1 件 passed | passed | Player は exit 0。receipt は `succeeded` が真、`completed` で、段は 10 個（`ui-common-ready`・`content-directory-registered`・`first-scene-stable`・`fixture-loaded`・`fixture-instantiated`・`fixture-behavior-verified`・`fixture-destroyed`・`fixture-handle-released`・`first-scene-unloaded`・`content-directory-closed` の順） |
+| `BuildPlayable` | 1 件 passed | failed | `CS8773` は上と同じ。**XML の完成の後に Unity が終了せず、見張りが規則どおり止めた**（`stall-note.json` あり） |
+| `LaunchPlayable` | 1 件 passed | passed | Player の log に `Player content first scene: scene=Title … kind=playable stable=True`。60 秒の観測の間動き続け、閉じる要求で exit 0 |
+
+判定 C へ渡す点:
+
+- **AC10 の文は「6 段」だが、`PlayerContentStage` は implementation base でも head でも 10 個で、receipt も 10 個である。** 凍結した文の読みなので、ここでは決めない。
+- **`P1`・`P2`・`BuildPlayable` は、強制終了した取得である。** 自然終了の証拠にはならない。`P1`・`P2` は、publish の記録と log の終わりが揃った後の約 84 分と約 89 分を待ちに使った。判定の run でも同じ stall が起きうるので、`last-result.json` と `head.json` が書かれた後は log を見て、進まなければ [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の条件を確かめて止め、note を残す。
+- **`BuildSmoke` の途中で、Unity が `UniversalRenderPipelineGlobalSettings.asset` を書き換えた。** 残りの 3 本は、その差分が在る作業ツリーで流れた。差分は原記録に写し、終わった後に戻した。
+- `CS8773` は過去の記録では 57 行で、今回は 63 行だった。増えた理由は調べていない。`LaunchPlayable` の log には、URP の `DepthOfField`・Panini の shader が無いという警告が 4 行在る。前からの物かは確かめていない。
+- 動作確認の一般の規則は Build と Unity の batch を対象外にするが、§5 は初回の確認を動作確認に割り当てている。§5 と引継ぎ票に従って流した。判定 C の証拠の代わりにはならない。
 
 ### 新しく見つけた事（後続スライス。このスライスの合否を変えない）
 
