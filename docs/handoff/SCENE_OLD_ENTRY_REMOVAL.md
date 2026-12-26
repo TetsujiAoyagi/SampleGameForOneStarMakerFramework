@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。実装と動作確認が済み、発見 C と独立レビューの前）
+- status: `B`（revision 1、A3 凍結済み。発見 C と独立レビューの阻害の指摘 2 件で差し戻し。1 巡目）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
 - implementation head commit: `43ccf17f403486a7bda83850e3b5048e0a7b7bf3`
@@ -16,15 +16,15 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見レビュー（構造・契約）の担当と、独立レビューの担当。2 つは別の session で、同じ implementation head を読む。独立レビューに発見 C の所見を渡さない。
-  - 次の作業（発見 C）: implementation base から implementation head までの差分を、§2 の受け入れ条件と不変条件、§3 の責務に照らして読む。§5.3 の patch の言明ごとに、名指しの test が赤になる経路を code で読む。§5.3 の表の下にある「根の `Failure` が空になる場合に探す順」も code で確かめる。結果は §7 に書き、この branch に記録 commit を切る。
-  - 次の作業（独立レビュー）: 進行役が渡す blind 入力だけを読む。この文書、PR、この branch の checkout は読まない。所見は進行役へ返し、発見 C が終わった後に進行役が §8 へ写す。
-  - 分担: push、PR の状態ブロックの更新、この票の更新は進行役（動作確認の session）が行う。2 つの担当は、Phase B・判定 C・ほかの担当を起こさない。
-  - 読む範囲（発見 C）: §0〜§6 と、`phase-c.md` の発見 C の規則。
-  - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
-  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
-  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
-  - 判定 C の担当への申し送り: §6 の「動作確認」の「判定 C へ渡す点」。
+  - 次の Phase・役割: Phase B の実装担当（差し戻しの 1 巡目）。
+  - 次の作業: 阻害の指摘 2 件を直す。(1) §8 の B1: `StartupSceneRequests.Add` が、祖先の PreLoad に合流した場面でも、失敗した祖先の「生成と片付けの終わり」を待ってから戻る（D4）。必須の子と `OnDemand` の子、祖先の hook が自分で取消の例外を投げた時を test で見る。直す前の code で赤になる事を先に確かめる。(2) §7 の C-F1: `AncestorHandover_WritesOneLoadRowPerRequest` が祖先の引き継ぎを実際に起こす形へ直し、引き継ぎが起きた事も言明する。P12 の誤りで赤になる事と、消す前の code で通る事（AC12）を確かめる。
+  - 一緒に直す記録と文書: C-N1・C-N2（§6）と C-N3（28 章）。それ以外の、合否を変えない項目は取り込まない。
+  - 読む範囲: §0、§2 の D4・AC4・AC12、§5.3、§6、§7 の発見 C、§8。
+  - 必要な権限: file の編集、機械検査、T1（触った class の限定 run）。Unity は 1 つずつ流す。
+  - B の出口: 修正を 1 つの commit にし、その SHA を §0 の implementation head に書き、§6 に差と結果を足して記録 commit を切る。push、状態ブロックの更新、票の更新は進行役（動作確認の session）が行う。その後、発見 C と独立レビューの担当が、自分の指摘の解消と修正差分だけを確かめる。
+  - 停止規則: 直すのに、§4 の「Phase B から Phase A へ差し戻す条件」や、計画に無い状態・所有者・寿命・公開 API の変更が要ると分かったら、直さずに止まって進行役へ返す。
+  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch の判定の run（§5.3）、全回帰。
+  - 判定 C の担当への申し送り: §6 の「動作確認」の「判定 C へ渡す点」と、§7 の「§5.3 の patch の言明の読み」。
 
 ## 1. 目的と対象外
 
@@ -613,7 +613,39 @@ AC10: `watch-unity-run.ps1` で `PlayerKindEndToEndTests` の 4 本を 1 本ず�
 
 ## 8. Phase C'
 
-未着手
+### 独立レビュー（検証の前。1 巡目、2026-12-27）
+
+- 対象: implementation base `3e4334aa57af809cb94cedfc8d94297ba461b911` から implementation head `43ccf17f403486a7bda83850e3b5048e0a7b7bf3`。
+- 担当・モデル: Claude Opus 5.6（Anthropic）、実装に関わっていない新しい session。実装の担当と同じ系列なので `独立性制約あり`。
+- 入力: 凍結した計画（`e09ca00f`）、Phase B の実装結果（`06af379f` の §6）、この文書を除いた完全な差分、head の source、T1 の生の結果。発見 C の所見、動作確認の結果、PR は渡していない。入力の状態は `未保存`（進行役の手元の folder だけ）。
+- この節は、報告を進行役が要約して写した。方法は読み取りだけで、実行による確認はしていない。
+
+#### 現在の問いを阻害する指摘: 1 件（Phase B へ戻す）
+
+**B1. 祖先の PreLoad に合流した起動の Scene は、祖先の片付けを待たずに戻る。** 違反する条件は D4 の「元の失敗を祖先が持つ時は、その祖先の『生成と片付けの終わり』も待つ」と I1。起動の Scene が必須の子なら AC4 の (b) にも当たる。
+
+1. 別の要求が親 P を足し、P の `OnPreLoaded` が途中で止まっている間に、起動処理が子 C を足す。C は未登録で、群も持たない。
+2. C の手順は P の PreLoad に合流して待つ（`SceneDirector.Loading.cs` の `LoadSceneBase`）。P は C の手順の `created` にも `touched` にも入らない。
+3. P の `OnPreLoaded` が例外を投げると、合流者へ例外を渡す所で、P の回収より先に C の続きが走る。
+4. C の `FailGenerationAsync` は「登録の前の失敗」の分岐へ入り、元の例外を C 自身の `Failure` に付けて終える。
+5. `StartupSceneRequests.FindOriginalFailure` は C 自身の `Failure` を見つけるので、祖先を待つ分岐に入らず、P の回収の前に戻る。
+
+返る例外の object は正しく、破れているのは戻る時点だけである。起動の失敗の後始末の directory の close が、P の解放と重なりうる。P の hook が自分で取消の例外を投げた時は、P の片付けの途中で正常に戻る。旧い入口も待っていなかったと読めるので、退行ではなく、凍結した約束の未達である。手順 5 の時点では P の `Failure` も空なので、祖先の `Failure` を探す範囲を広げるだけでは直らない。
+
+進行役が同じ code を読んで、上の順を確かめた。発見 C はこの場面を指摘していない。
+
+#### 後続スライスの入力・読み方の確定（合否を変えない）
+
+- `ScenePair.PendingUnload` が、`false` を書くだけの別名として残っている。
+- AC1 の `ReadyRemoval` は、部分一致で探すと `ShouldDeferReadyRemoval`・`RunReadyRemoval` に当たる。§5.2 のとおり語の単位で読む。
+- AC6 の例外 (3) は許可表の行を「消す」と書くが、引数の数が変わった行の書き換えも在る。許可の範囲は広がっていない。
+- 祖先が外された時の例外の文は、子が Ready で決着した後だと理由が空になりうる。型は計画どおりである。
+- 遷移の警告の `after SwitchScene` と、Add の側の `Add memory` で、名前の扱いが揃っていない（C-N1 と同じ所）。
+
+#### 残るリスクと、見られなかった範囲
+
+- 閉鎖が祖先の待ちの間に来ると、`Add` は待っている hook が戻るまで戻らない（D5 は戻る時点を問わない）。
+- 丸ごと消した旧い test の本文は 1 件ずつは読んでいない。`04-app-startup.md` の差分は軽く見ただけである。
 
 ## 9. Phase D
 
