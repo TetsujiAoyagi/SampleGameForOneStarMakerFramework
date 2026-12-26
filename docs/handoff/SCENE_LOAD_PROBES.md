@@ -6,7 +6,7 @@
 - status: `B`（Phase B 実装・機械検査・Editor compile 確認完了。Unity tests / Build / AC7 は後続）
 - branch: `claude/scene-load-probes`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`（`develop`、PR #353 のマージ。#344・#348 を含む）。当初の現況の調査と A2 の base は §5.1 に記録した
-- implementation head commit: 未固定（最終 commit 後に記録）
+- implementation head commit: `a3f5587a`（Phase B 実装 commit。HANDOFF-only follow-up は次の commit）
 - A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
