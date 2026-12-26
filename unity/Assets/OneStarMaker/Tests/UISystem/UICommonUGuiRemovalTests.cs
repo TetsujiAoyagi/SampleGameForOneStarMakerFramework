@@ -425,12 +425,103 @@ namespace OneStarMaker.Tests.UISystem
             AssertStack(next);
         }
 
+        // 登録の後の入場の中で、plain な Transform が RectTransform に置き換わる画面。
+        private Modal CreateReplacing(string id, out Transform registered)
+        {
+            var view = Create(id).AddComponent<Modal>();
+            registered = view.transform;
+            view.OnEnter = () => view.gameObject.AddComponent<RectTransform>();
+            return view;
+        }
+
+        // 置き換えが起きない環境では、以下の試験は何も確かめない。前提として言明する。
+        private static void AssertReplaced(GameObject host, Transform registered)
+        {
+            Assert.That(registered == null, Is.True, "登録時の Transform が破棄されていない");
+            Assert.That(host.transform, Is.InstanceOf<RectTransform>());
+        }
+
+        [TestCase("throw")]
+        [TestCase("fault")]
+        [TestCase("cancel")]
+        [TestCase("success")]
+        public void Remove_ReplacedTransformDetachesDisplay(string outcome)
+        {
+            var before = Open("before");
+            var view = CreateReplacing("target", out var registered);
+            _ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            AssertReplaced(view.gameObject, registered);
+            AssertStack(before, view);
+            ExitProbe.CheckOutcome(outcome, view.Exit, () => _ui.RemoveUIView("target"),
+                () => AssertStack(before, view));
+
+            Assert.That(_ui.GetUIView("target"), Is.Null);
+            Assert.That(view.transform.parent == null, Is.True, "表示が UICommon の子に残っている");
+            Assert.That(view.gameObject.activeSelf, Is.EqualTo(outcome == "success"));
+            AssertStack(before);
+        }
+
+        [Test]
+        public void Remove_ReplacedTransformThenDestroyedComponentDetachesDisplay()
+        {
+            var view = CreateReplacing("target", out var registered);
+            var host = view.gameObject;
+            var exit = view.Exit;
+            _ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            AssertReplaced(host, registered);
+            AssertStack(view);
+            exit.Gate = new UniTaskCompletionSource();
+            var pending = _ui.RemoveUIView("target");
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Object.DestroyImmediate(view);
+            Assert.That(view == null, Is.True);
+            exit.Gate.TrySetException(exit.Failure);
+            exit.AssertFailure(pending);
+
+            Assert.That(host.transform.parent == null, Is.True, "表示が UICommon の子に残っている");
+            Assert.That(host.activeSelf, Is.False);
+            AssertStack();
+            AssertStack(Open("target"));
+        }
+
+        [TestCase("throw")]
+        [TestCase("fault")]
+        [TestCase("cancel")]
+        public void Add_FailedEntryWithReplacedTransformDetachesDisplay(string outcome)
+        {
+            var before = Open("before");
+            var view = CreateReplacing("target", out var registered);
+            ExitProbe.CheckOutcome(outcome, view.Enter, () => _ui.AddUIView("target", view, default),
+                () => AssertStack(before, view));
+            AssertReplaced(view.gameObject, registered);
+
+            Assert.That(_ui.GetUIView("target"), Is.Null);
+            Assert.That(view.transform.parent == null, Is.True, "表示が UICommon の子に残っている");
+            Assert.That(view.gameObject.activeSelf, Is.False);
+            AssertStack(before);
+            AssertStack(before, Open("target"));
+        }
+
+        [Test]
+        public void Add_AfterReplacedTransformKeepsOrder()
+        {
+            var view = CreateReplacing("target", out var registered);
+            _ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            AssertReplaced(view.gameObject, registered);
+            var after = Open("after");
+            AssertStack(view, after);
+            _ui.RemoveUIView("target").GetAwaiter().GetResult();
+            Assert.That(view.gameObject.activeSelf, Is.True);
+            AssertStack(after);
+        }
+
         private sealed class Modal : UIView
         {
             public readonly ExitProbe Enter = new("ViewIn");
             public readonly ExitProbe Exit = new();
             public UILayer Layer = UILayer.Modal;
             public Action? OnLayer;
+            public Action? OnEnter;
             public int Entries;
 
             public override UILayer GetUILayer()
@@ -442,6 +533,7 @@ namespace OneStarMaker.Tests.UISystem
             public override UniTask ViewIn(CancellationToken ct)
             {
                 Entries++;
+                OnEnter?.Invoke();
                 return Enter.Invoke();
             }
 

@@ -28,7 +28,8 @@ namespace OneStarMaker.Runtime.UISystem
             public string OwnerId { get; }
             public UIView View { get; }
             // コンポーネントだけが破棄されても、登録時に接続した表示を特定できるようにする。
-            public Transform Display { get; }
+            // Transform は RectTransform の追加で別の実体に置き換わるので保持せず、使う時に引く。
+            public GameObject Display { get; }
             // View の消失後は GetUILayer を呼べない。残る表示と Blocker の前後関係は登録時の層で決める。
             public UIView.UILayer RegisteredLayer { get; }
             public VisualElement? ToolkitRoot { get; set; }
@@ -43,7 +44,7 @@ namespace OneStarMaker.Runtime.UISystem
             {
                 OwnerId = ownerId;
                 View = view;
-                Display = view.transform;
+                Display = view.gameObject;
                 RegisteredLayer = registeredLayer;
             }
         }
@@ -533,11 +534,11 @@ namespace OneStarMaker.Runtime.UISystem
                 try
                 {
                     if ((failed || entry.View == null) && CanReleaseDisplay(entry))
-                        entry.Display.gameObject.SetActive(false);
+                        entry.Display.SetActive(false);
                 }
                 catch (Exception error) { Record(error); }
                 // OnDisable で別の表示に同じ GameObject を渡すこともあるため再確認する。
-                try { if (CanReleaseDisplay(entry)) entry.Display.SetParent(null, false); }
+                try { if (CanReleaseDisplay(entry)) entry.Display.transform.SetParent(null, false); }
                 catch (Exception error) { Record(error); }
                 try { if (this != null) RefreshSiblingOrder(); }
                 catch (Exception error) { Record(error); }
@@ -547,7 +548,7 @@ namespace OneStarMaker.Runtime.UISystem
         }
 
         private bool CanReleaseDisplay(UIViewEntry entry) =>
-            this != null && entry.Display != null && entry.Display.parent == transform && IsSoleOwner(entry);
+            this != null && entry.Display != null && entry.Display.transform.parent == transform && IsSoleOwner(entry);
 
         private bool IsSoleOwner(UIViewEntry entry)
         {
@@ -641,10 +642,10 @@ namespace OneStarMaker.Runtime.UISystem
                 }
 
                 // コンポーネント消失後も、他の登録に譲っていない表示は退場まで元の順に保つ。
-                if (entry.Display != null && entry.Display.parent == transform &&
+                if (entry.Display != null && entry.Display.transform.parent == transform &&
                     (entry.View != null || IsSoleOwner(entry)))
                 {
-                    entry.Display.SetSiblingIndex(index++);
+                    entry.Display.transform.SetSiblingIndex(index++);
                 }
 
                 node = node.Next;
