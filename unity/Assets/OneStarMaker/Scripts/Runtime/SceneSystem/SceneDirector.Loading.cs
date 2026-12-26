@@ -1489,12 +1489,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 // 締切の時点で需要が 0 なら、Ready の後の回収を予約する（表の 6）。
                 EvaluateDemand(group.Root);
+                ThrowIfGroupCanceled(group);
             }
 
             var (backendSceneLoaded, rootObjects) = await PerformUnitySceneLoad(sceneIdentify, sceneBase.SceneResource, priority);
             ThrowIfClosed();
             // Phase 2/3 で AssetManagement 経由の Unload/Release が必要かどうかを記録
             pair.BackendSceneLoaded = backendSceneLoaded;
+            ThrowIfGroupCanceled(group);
 
             // Loading → Loaded → WaitLoadChildScene
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Loaded);
@@ -1541,6 +1543,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 ThrowIfClosed();
             }
 
+            ThrowIfGroupCanceled(group);
+
             // RootObjects を取得して SceneBase を初期化
             sceneBase.Initialize(rootObjects);
             // OnInitialize（利用者コード）の中で同期に解体された時は、次のフックを呼ばない。
@@ -1552,6 +1556,11 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // WaitLoadChildScene → Initializing: UIView の ViewIn
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Initializing);
+            if (isGroupRoot)
+            {
+                ThrowIfGroupCanceled(group);
+            }
+
             if (sceneBase.UIView != null)
             {
                 await RecordOwnFault(pair.Lifetime, _uiCommon.AddUIView(sceneIdentify, sceneBase.UIView, ct));
@@ -1578,6 +1587,14 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // Ready の成立点: OnStabled が例外なく戻り、その時点で撤去の所有が無く、辞書のその名前の組で、閉鎖されていない。
             CompleteReady(pair);
+        }
+
+        private static void ThrowIfGroupCanceled(SceneGroup group)
+        {
+            if (group.Canceled)
+            {
+                throw new OperationCanceledException($"The group of '{group.Root.Identity}' was canceled while it was loading.");
+            }
         }
 
         /// <summary>
