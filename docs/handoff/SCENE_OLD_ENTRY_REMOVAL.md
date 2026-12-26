@@ -15,26 +15,12 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（§5.5・§5.12・§5.14）、`04-app-startup.md`、`28-telemetry-contract-v3.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（§9 の「次の作業」の 7、SS-5 の「SS-4 から移送した入力」の 1 と 5、§10 の 4）
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - evidence bundle: 判定 C の原記録を `evidence stage` でローカルに固定し、別の process の `fetch` で全 file の一致を確かめた（locality は `local`、task は `scene-old-entry-removal`）。取得案内は、判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/judge-c/guide.json`。結論と所見は入れていない
-- Phase A snapshot・Phase B result・C' blind bundle: 未生成
+- 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（新しい session。実行と判断の両方を受け持つ）。
-  - 次の作業: 今の implementation head で §5 の判定必須テストを 1 回取り、AC1〜AC14 を 1 つずつ証拠と対応付けて GO / NO-GO を書く。
-    1. AC2〜AC8・AC12〜AC14 の限定 run。XML で、表の test の名前と件数を確かめる。
-    2. 誤った実装の patch の run。§5.3 の 22 本と、下の 2 本。patch は言明から書き、1 本ずつ当てて流し、毎回元へ戻す。赤の理由が言明の誤りである事も見る。
-    3. `pwsh tools/Harness/tests/ScenarioDriver.Tests.ps1`。
-    4. AC9・AC10 の取得。動作確認（`43ccf17f`）の証拠は、head が動いたので使わない。
-    5. AC1・AC11 の検索と、`contract-audit`・`docs-audit`。検索だけの道具（`s43b2`・`s43d`・`s94a`・probe）は §5 のとおり読んで照合する。
-  - 足す patch 2 本（AC4 の確認。差し戻しで入った code を守る test を見る）: P24「起動の写しが、元の失敗を見つけた後に、失敗した祖先の片付けを待たない」、P25「起動の写しが、失敗した祖先の片付けを、譲らずに読む」。赤になる test は §6 の 2 つの「判定 C への申し送り」と §7 の 3 巡目の表に在る。
-  - 読む範囲: §0〜§7。§8 は「決定（進行役）」だけでよい。
-  - 申し送り: §6 の「動作確認」の「判定 C へ渡す点」、§7 の各巡の patch の注意（P2・P4・P8・P11・P13・P17）。
-  - AC10 の「6 段」: 凍結の時から `PlayerContentStage` は 10 個である。合否を変えない読みの確定で済むなら、判定の担当が決めて理由を書く。凍結した文の意味を変えないと合否が決まらないなら、決めずに進行役へ返す。
-  - 終了 stall: XML か publish の記録（`last-result.json`・`head.json`）が書かれた後に log が進まなければ、期限を待たずに [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の条件を確かめて止め、note を残す。CPU が動いている事は、進んでいる証拠にならない。
-  - 必要な権限: sandbox の外での Unity の batch、Player の build と起動、検証用 checkout の作成、task の再開と `evidence stage`（R2 は使わない）、この文書の編集。Unity は 1 つずつ流す。
-  - 証拠: 原記録・patch・実行した command の一覧を 1 つの folder に集め、`evidence stage` でローカルに固定し、取得案内を作る。判定の結論と所見は、その folder に入れない。証拠の監査の blind 入力は、進行役がこの folder から作る。
-  - 出口: 結果を §7 の「判定 C」に書き、bundle の状態を §0 に書いて、記録 commit を切る。製品と test の file は変えない。push、PR の更新、この票の更新は進行役（動作確認の session）が行う。PR には、判定の結論も所見も書かない。
-  - 停止規則: implementation head とこの票を含む commit の差がこの文書だけでない時は始めない。阻害の欠陥か、名指しの test が赤にならない patch が見つかったら、直さずに記録して返す。結果が決まった後の残りの高コストの取得は流さない。
-  - `develop` がさらに動いても、判定の間は取り込まない。PR が衝突したら、進行役へ知らせて続ける。
-  - 引き渡さないもの: 証拠の監査、全回帰ゲート、Phase D、マージ。
+  - 次の Phase・役割: 証拠の監査（実装にも判定にも関わっていない新しい session）。
+  - 次の作業: 進行役が渡す取得案内から blind bundle を取り、その中の `README.md` に従う。この文書、PR、この branch の checkout は読まない。報告は進行役へ返し、進行役が §8 へ写す。
+  - 停止規則: Unity・build・test は動かさない。阻害の指摘が出たら、直さずに返す。
+  - その後（進行役）: 判定 C と監査の所見を突き合わせる。阻害が無ければ、最終の head で全回帰ゲートを 1 回流し、結果を PR に反映して止まる。Phase D とマージは、owner の指示を待つ。
 
 ## 1. 目的と対象外
 
