@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（revision 1、元の実装 head の発見 C・独立レビュー完了。develop 統合差分を再確認中）
+- status: `D`（revision 1、発見 C・独立レビュー、判定 C、証拠の監査、全回帰ゲートが完了。保存・引渡し確認へ）
 - branch: `codex/asset-load-lifetime`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`
 - implementation head commit: `b14af4c94e45bb492a66d5af06912edcd733867a`
@@ -15,7 +15,7 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の取得・Shutdown 契約と `unity/Assets/Docs/Architecture/05-scene.md` §5.14 への参照
 - Phase A の固定入力: この票を含む Draft PR #359 の凍結コミットにある HANDOFF。Git 外の補助 file と機械向けの期待値 file は不要。
 - Phase B result snapshot / 独立レビュー入力: Windows ローカル担当の発見 C 用と独立レビュー用の取得案内から、双方が元の固定 bundle を取得・閲覧確認済み。統合差分も同じ Windows で固定した入力を使う。判定 C と証拠の監査の bundle は後続で生成する。
-- 引継ぎ票: 次は発見 C と独立レビューによる統合差分の確認。両担当には同じ固定差分を別々に引き渡す。収束後、新しい判定 C 担当が凍結版 §5 の 30 leaf を描画ありの Windows / Unity 6000.6.9f1 で一度に実行する。
+- 引継ぎ票: Phase D 担当が、統合 head の判定と全回帰の原証拠、最終レビュー所見、削除前の作業記録を保存・引き渡す。日次清掃の登録と直近状態、`develop`、実装 SHA と PR の head、最終チェックを照合する。
 
 ## 1. 目的と対象外
 
@@ -153,17 +153,17 @@
 ## 7. Phase C
 
 - 発見: `7982b6f4f5a37d330df92580380f8c77220b6295`（元の base `055dd383c54abd4d1d1a3e55c20a6265f6c35411`）で責務配置、依存、AC1〜AC9 の失敗経路をレビューし、阻害指摘 0。通常 T1 は必須 30 leaf を含む 1,208 Passed、統合 T1 は XML 上 7 Passed・自然終了不成立。Player 必須構成の leaf は方針の選択を確認し、初期化から失敗通知への構成値の配線は静読で照合した。修正前の AC6 の一件は、狙った最後の assertion より前に旧 close が `ResourcesInUse` を返して失敗した。B の証拠は manifest が run と SHA を結び付け、runner の原記録には SHA がない。
-- 統合: `develop` に入った #343・#360・#353 は起動クラス、UICommon、テストにも変更を含む。元のレビュー終了後に統合し、凍結 revision と受け入れ条件を維持した。統合差分の再レビュー後に判定 C と全回帰を統合 head で行う。B の通常 T1 の filter に含まれなかった実 AssetManagement の InputManager / SceneTreeClosure の経路は全回帰で扱う。
-- 判定: 未実施。
-- 全回帰ゲート: 未実施。
-- Evidence: 元の実装 head の B 原証拠を発見 C の受取側で取得・閲覧確認済み。
+- 統合: `develop` に入った #343・#360・#353 は起動クラス、UICommon、テストにも変更を含む。元のレビュー終了後に統合し、凍結 revision と受け入れ条件を維持した。両担当は統合差分を取得し、阻害指摘 0。ContentReadiness の生成と初回 Scene 後の先読みは AC9 の UICommon 待ちより後にある。UICommon の View 回収の差分は直接ロードや台帳に触れない。判定 C と全回帰は統合 head で取得する。元の通常 T1 の filter に含まれなかった実 AssetManagement の InputManager / SceneTreeClosure の経路は全回帰で扱う。
+- 判定: GO。`b14af4c94e45bb492a66d5af06912edcd733867a` を Windows / Unity 6000.6.9f1 の標準 runner で描画あり EditMode 検証（見張り経由、凍結 §5 の完全名 30 件を escape した正規表現）。XML は 30 Passed、Failed / Skipped / Inconclusive 0。完全名集合に過不足なく、root Passed。step `passed` / 0、Unity 自然終了 / 0、見張り exit 0、約 9 分 46 秒。起動前と終了後の checkout SHA を照合した。UTF-8 の事前検査を修正してから最初の Unity run を行った。誤実装 patch と実機 T3 は凍結対象外。
+- 全回帰ゲート: 通過（`b14af4c94e45bb492a66d5af06912edcd733867a`）。証拠の監査との突き合わせ後、Windows / Unity 6000.6.9f1 の `pwsh tools/run-tests.ps1 -WithGraphics` を見張り経由で空 filter のまま 1 回実行。XML は total 6,152、Passed 6,085、Failed 0、Skipped 67（全て Explicit）、Inconclusive 0、root Passed。step `passed` / 0、Unity 自然終了 / 0、見張り exit 0、約 42 分 31 秒。外部実装レビューは owner の依頼・実装所見とも未着を確認した。
+- Evidence: 元の実装 head の B 原証拠と統合差分を発見 C の受取側で取得・閲覧確認済み。判定 C の原証拠をローカル固定し、判定担当と監査担当がそれぞれ取得・閲覧済み。
 
 ## 8. Phase C'
 
-- 独立レビュー: 元の実装 head `7982b6f4f5a37d330df92580380f8c77220b6295` で阻害指摘 0。発見 C と独立レビューは `claude-opus-5-5` の別セッション、所見を隔離して実施した。同系列の共通の盲点はありうる。両者の所見が揃った後に突き合わせた。統合差分は確認中。
-- 証拠の監査: 未実施。
-- blind bundle: 元の実装 head の独立レビュー用入力を Windows ローカルの受取側で取得・閲覧確認済み。
+- 独立レビュー: 元の実装 head `7982b6f4f5a37d330df92580380f8c77220b6295` と統合差分 `b14af4c94e45bb492a66d5af06912edcd733867a` に阻害指摘 0。発見 C と独立レビューは `claude-opus-5-5` の別セッション、所見を隔離して実施した。同系列の共通の盲点はありうる。各巡で両者の所見が揃った後に突き合わせた。
+- 証拠の監査: PASS。`b14af4c94e45bb492a66d5af06912edcd733867a` の凍結 30 leaf と原記録を照合し、30 Passed、Unity 自然終了を独立確認。実装にも判定にも関わっていない `claude-opus-5-5` の新しいセッションで、所見を渡さず実施。同系列の共通の盲点はありうる。監査と判定で必須結果の差なし。B の修正前では AC6 の 2 leaf が、後続 backend 到達の検査と旧 close の `ResourcesInUse` で終了し、予定した後段 assertion まで到達した証明はない。判定 C では該当 leaf を含む全件が最終 head で Passed。Player 必須構成の実起動と旧実 Scene の回収は検証範囲外。
+- blind bundle: 元の独立レビュー入力、統合差分、判定 C の原証拠は Windows ローカルの受取側で取得・閲覧確認済み。受取の機械処理で期待 package hash と収録 file を照合した。
 
 ## 9. Phase D
 
-未到達。
+判定入力、最終レビュー所見、全回帰ゲートの原証拠、削除前のこの記録と取得案内を Windows ローカルで保存した。別セッションの受取側で取得・閲覧し、全回帰の原証拠と最終所見の内容を照合した。日次清掃の登録照合は `passed`、直近の job は `partial`。対象 task の Evidence 照会は成功した。恒久契約は設計 13 章と 05 章へ反映する。作業完了の記録と後始末はマージ確認後に行う。
