@@ -173,7 +173,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             var probe = AppTelemetry.IsEnabled
                 ? capture == null
                     ? new ContentSceneLoadProbe(LoadProbeTelemetry.Capture())
-                    : new ContentSceneLoadProbe(capture(), capture, now!)
+                    : new ContentSceneLoadProbe(capture(), now!)
                 : null;
             var stage = "Failed";
             var success = false;
@@ -222,7 +222,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             finally
             {
                 LoadProbeTelemetry.Point? end;
-                try { end = probe?.CaptureEnd(); }
+                try { end = probe?.CaptureEndTime(); }
                 finally { if (gateAcquired) _contentSceneLoadGate.Release(); }
                 if (end.HasValue) probe!.Complete(sceneIdentity, stage, success, end.Value);
             }

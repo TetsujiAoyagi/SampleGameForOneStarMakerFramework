@@ -11,7 +11,6 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
     internal sealed class ContentSceneLoadProbe
     {
         private readonly LoadProbeTelemetry.Point _start;
-        private readonly Func<LoadProbeTelemetry.Point> _capture;
         private readonly Func<long> _now;
         private long? _queue;
         private long? _nativeStart;
@@ -20,13 +19,11 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         private bool _missedBoundary;
 
         internal ContentSceneLoadProbe(in LoadProbeTelemetry.Point start)
-            : this(start, LoadProbeTelemetry.Capture, LoadProbeTelemetry.ObservationMicroseconds) { }
+            : this(start, LoadProbeTelemetry.ObservationMicroseconds) { }
 
-        internal ContentSceneLoadProbe(in LoadProbeTelemetry.Point start,
-            Func<LoadProbeTelemetry.Point> capture, Func<long> now)
+        internal ContentSceneLoadProbe(in LoadProbeTelemetry.Point start, Func<long> now)
         {
             _start = start;
-            _capture = capture ?? throw new ArgumentNullException(nameof(capture));
             _now = now ?? throw new ArgumentNullException(nameof(now));
         }
 
@@ -58,15 +55,20 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             return false;
         }
 
-        internal LoadProbeTelemetry.Point? CaptureEnd() => !_missedBoundary && AppTelemetry.IsEnabled ? _capture() : null;
+        // Timestamp the end before releasing the semaphore. The registered frame provider runs after release.
+        internal LoadProbeTelemetry.Point? CaptureEndTime() => !_missedBoundary && AppTelemetry.IsEnabled
+            ? new LoadProbeTelemetry.Point(UnitySessionCorrelationContext.SessionId, _now(), DateTime.UtcNow.Ticks, null)
+            : null;
 
         internal void Complete(string? identity, string stage, bool success, in LoadProbeTelemetry.Point end)
         {
-            if (_completed) return;
+            if (_completed || !AppTelemetry.IsEnabled) return;
             _completed = true;
             var fields = new LoadProbeFields(queueMicroseconds: _queue,
                 nativeStartMicroseconds: _nativeStart, nativeMicroseconds: _native);
-            LoadProbeTelemetry.Write(TelemetryStartType.ContentSceneLoad, identity, stage, success, _start, end, fields);
+            var observedEnd = new LoadProbeTelemetry.Point(end.SessionId, end.Microseconds, end.UtcTicks,
+                LoadProbeTelemetry.CaptureFrame());
+            LoadProbeTelemetry.Write(TelemetryStartType.ContentSceneLoad, identity, stage, success, _start, observedEnd, fields);
         }
     }
 }

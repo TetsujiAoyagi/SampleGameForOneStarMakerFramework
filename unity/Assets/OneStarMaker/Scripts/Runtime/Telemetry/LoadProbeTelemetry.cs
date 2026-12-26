@@ -41,13 +41,17 @@ namespace OneStarMaker.Runtime.Telemetry
             var session = UnitySessionCorrelationContext.SessionId;
             var microseconds = ObservationMicroseconds();
             var utcTicks = DateTime.UtcNow.Ticks;
-            int? frame = null;
-            try { frame = UnityPlayerLoopFrameObservation.TryGetCurrentFrame(); }
+            return new Point(session, microseconds, utcTicks, CaptureFrame());
+        }
+
+        internal static int? CaptureFrame()
+        {
+            try { return UnityPlayerLoopFrameObservation.TryGetCurrentFrame(); }
             catch
             {
                 // A frame provider can fail during a lifetime transition. Keep the frame missing.
+                return null;
             }
-            return new Point(session, microseconds, utcTicks, frame);
         }
 
         internal static void Write(TelemetryStartType name, string? identity, string stage, bool success,
@@ -58,9 +62,11 @@ namespace OneStarMaker.Runtime.Telemetry
             {
                 if (!AppTelemetry.IsEnabled || start.SessionId != end.SessionId)
                     return;
+                string session;
+                long sequence;
                 lock (s_gate)
                 {
-                    var session = UnitySessionCorrelationContext.SessionId;
+                    session = UnitySessionCorrelationContext.SessionId;
                     if (session != start.SessionId)
                         return;
                     if (session != s_session)
@@ -68,18 +74,20 @@ namespace OneStarMaker.Runtime.Telemetry
                         s_session = session;
                         s_sequence = 0;
                     }
-                    var values = new LoadProbeFields(++s_sequence, fields.QueueMicroseconds,
-                        fields.NativeStartMicroseconds, fields.NativeMicroseconds, fields.GateClosedUpdates,
-                        fields.ActivatedCount, fields.LoadingAfterRemovalMicroseconds);
-                    var payload = TelemetryPayload.ForLoadProbe(identity, stage, values, end.Microseconds,
-                        directorObservationId, instanceSequence);
-                    var record = new TelemetryRecord(AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
-                        start.UtcTicks, end.UtcTicks, (end.Microseconds - start.Microseconds) / 1000.0, success,
-                        null, TelemetryLevel.Summary, new Metadata(sceneFrom: -1, sceneTo: -1),
-                        sessionId: session, producerSequence: UnitySessionCorrelationContext.NextProducerSequence(),
-                        unityFrameAtStart: start.Frame, unityFrameAtEnd: end.Frame, payload: payload);
-                    AppTelemetry.WriteRecord(record);
+                    sequence = ++s_sequence;
                 }
+
+                var values = new LoadProbeFields(sequence, fields.QueueMicroseconds,
+                    fields.NativeStartMicroseconds, fields.NativeMicroseconds, fields.GateClosedUpdates,
+                    fields.ActivatedCount, fields.LoadingAfterRemovalMicroseconds);
+                var payload = TelemetryPayload.ForLoadProbe(identity, stage, values, end.Microseconds,
+                    directorObservationId, instanceSequence);
+                var record = new TelemetryRecord(AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
+                    start.UtcTicks, end.UtcTicks, (end.Microseconds - start.Microseconds) / 1000.0, success,
+                    null, TelemetryLevel.Summary, new Metadata(sceneFrom: -1, sceneTo: -1),
+                    sessionId: session, producerSequence: UnitySessionCorrelationContext.NextProducerSequence(),
+                    unityFrameAtStart: start.Frame, unityFrameAtEnd: end.Frame, payload: payload);
+                AppTelemetry.WriteRecord(record);
             }
             catch
             {

@@ -368,6 +368,18 @@ namespace OneStarMaker.Tests.SceneSystem
                 row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
                 Assert.That(row.UnityFrameAtStart, Is.Null, "WriteRecord must preserve the missing start frame");
                 Assert.That(row.UnityFrameAtEnd, Is.EqualTo(22));
+
+                sink.ClearRecords();
+                UnityPlayerLoopFrameObservation.Register(() => throw new InvalidOperationException("frame unavailable"));
+                try
+                {
+                    AppTelemetry.WriteRecord(row);
+                    Assert.That(sink.Records.Single().UnityFrameAtStart, Is.Null);
+                }
+                finally
+                {
+                    UnityPlayerLoopFrameObservation.ResetForTests();
+                }
             }
             finally
             {
