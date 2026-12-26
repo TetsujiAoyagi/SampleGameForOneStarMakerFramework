@@ -1,9 +1,10 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -39,6 +40,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 await ObserveParentRemovalWithViewPending(sink);
                 await ObserveFailures(sink);
                 await ObserveSiblingFailure(sink);
+                await ObserveRemovalThenFailure(sink);
+                await ObserveDirectorShutdown(sink);
             }
             finally
             {
@@ -318,14 +321,16 @@ namespace OneStarMaker.Tests.SceneSystem
                 var identity = failInPreLoad ? "PreLoadFailure" : "UnityLoadFailure";
                 var director = SetupSingleScene(identity);
                 SetClock(director);
+                var fault = new InvalidOperationException(failInPreLoad ? "PreLoad failure" : "Unity load failure");
                 if (failInPreLoad)
-                    Factory.OnCreated = scene => scene.PreLoadAction = _ =>
-                        throw new InvalidOperationException("PreLoad failure");
+                    Factory.OnCreated = scene => scene.PreLoadAction = _ => UniTask.FromException(fault);
                 else
-                    director.RootObjectsFactory = _ => throw new InvalidOperationException("Unity load failure");
+                    director.RootObjectsFactory = _ => throw fault;
 
+                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
                 var outcome = await director.Add(identity).Outcome;
                 Assert.That(outcome.End?.Reason, Is.EqualTo(SceneEndReason.Failed));
+                Assert.That(outcome.End?.Failure, Is.SameAs(fault));
                 var row = FindPeriod(sink, identity);
                 Assert.That(row.Payload.Stage, Is.EqualTo("Failed"), "AC4 e");
                 Assert.That(row.ElapsedMs, Is.GreaterThan(0));
@@ -338,8 +343,8 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             ResetDirector();
             var parent = SceneTestHelper.CreateSceneResource("FailureRoot");
-            var target = SceneTestHelper.CreateSceneResource("FailureTarget", LoadType.NecessaryAlways, parent);
-            var sibling = SceneTestHelper.CreateSceneResource("FailureSibling", LoadType.NecessaryAlways, parent);
+            var target = SceneTestHelper.CreateSceneResource("FailureTarget", LoadType.IncrementalAlways, parent);
+            var sibling = SceneTestHelper.CreateSceneResource("FailureSibling", LoadType.IncrementalAlways, parent);
             SceneTestHelper.AddChild(parent, target);
             SceneTestHelper.AddChild(parent, sibling);
             CreatedSOs.Add(parent);
@@ -350,39 +355,132 @@ namespace OneStarMaker.Tests.SceneSystem
             var director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement);
             Director = director;
             sink.ClearRecords();
-            SetClock(director);
-            var siblingEntered = new UniTaskCompletionSource();
-            var siblingRelease = new UniTaskCompletionSource();
-            Factory.OnCreated = scene =>
-            {
-                if (scene.SceneResource.Identity == "FailureTarget")
-                    scene.PreLoadAction = _ => throw new InvalidOperationException("target preload failed");
-                if (scene.SceneResource.Identity == "FailureSibling")
-                    scene.PreLoadAction = async _ =>
-                    {
-                        siblingEntered.TrySetResult();
-                        await siblingRelease.Task;
-                    };
-            };
+            long now = 1_000;
+            SetClock(director, () => now);
+            var nativeGate = new UniTaskCompletionSource();
+            director.SceneLoadGates["FailureRoot"] = nativeGate;
+            var fault = new InvalidOperationException("ancestor Unity load failed");
+            director.RootObjectsFactory = id => id == "FailureRoot" ? throw fault : Array.Empty<GameObject>();
             try
             {
-                var add = director.AddScene("FailureRoot", null, CancellationToken.None);
-                await siblingEntered.Task;
-                siblingRelease.TrySetResult();
-                try { await add; } catch (InvalidOperationException) { }
-                var targetRow = FindPeriod(sink, "FailureTarget");
-                var siblingRow = FindPeriod(sink, "FailureSibling");
-                Assert.That(targetRow.Payload.Stage, Is.EqualTo("Failed"));
-                Assert.That(siblingRow.Payload.Stage, Is.EqualTo("Failed"), "AC4 g");
-                Assert.That(targetRow.ElapsedMs, Is.GreaterThanOrEqualTo(0));
-                Assert.That(siblingRow.ElapsedMs, Is.GreaterThanOrEqualTo(0));
-                Assert.That(targetRow.Payload.LoadProbe.LoadingAfterRemovalMicroseconds, Is.Null);
-                Assert.That(siblingRow.Payload.LoadProbe.LoadingAfterRemovalMicroseconds, Is.Null);
+                var rootRequest = director.Add("FailureRoot");
+                await UniTask.WaitUntil(() => director.GetSceneState("FailureRoot") == SceneState.Loading);
+                Assert.That(director.GetSceneState("FailureTarget"), Is.EqualTo(SceneState.PreLoaded));
+                Assert.That(director.GetSceneState("FailureSibling"), Is.EqualTo(SceneState.PreLoaded));
+                var targetRequest = director.Add("FailureTarget");
+                var siblingRequest = director.Add("FailureSibling");
+                Assert.That(targetRequest.Status, Is.EqualTo(SceneRequestStatus.Pending));
+                Assert.That(siblingRequest.Status, Is.EqualTo(SceneRequestStatus.Pending));
+                Assert.That(targetRequest.Instance!.Parent, Is.SameAs(rootRequest.Instance));
+                Assert.That(siblingRequest.Instance!.Parent, Is.SameAs(rootRequest.Instance));
+                Assert.That(targetRequest.InstanceCore!.Group, Is.Not.SameAs(siblingRequest.InstanceCore!.Group));
+
+                now = 5_000;
+                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+                nativeGate.TrySetResult();
+                var root = await rootRequest.Outcome;
+                Assert.That(root.End?.Reason, Is.EqualTo(SceneEndReason.Failed));
+                Assert.That(root.End?.Failure, Is.SameAs(fault));
+                foreach (var request in new[] { targetRequest, siblingRequest })
+                {
+                    var outcome = await request.Outcome;
+                    Assert.That(outcome.End?.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
+                    var row = FindPeriod(sink, request.Identity);
+                    Assert.That(row.Payload.InstanceSequence, Is.EqualTo(request.Instance!.Sequence));
+                    Assert.That(row.Payload.Stage, Is.EqualTo("Failed"), "AC4 g: " + request.Identity);
+                    Assert.That(row.ElapsedMs, Is.EqualTo(4));
+                    Assert.That(row.Payload.LoadProbe.LoadingAfterRemovalMicroseconds, Is.Null);
+                }
             }
             finally
             {
-                siblingRelease.TrySetResult();
+                nativeGate.TrySetResult();
+            }
+        }
+
+        private async UniTask ObserveRemovalThenFailure(FakeTelemetrySink sink)
+        {
+            ResetDirector();
+            sink.ClearRecords();
+            const string identity = "RemovedBeforeFault";
+            var director = SetupSingleScene(identity);
+            long now = 1_000;
+            SetClock(director, () => now);
+            var loadedEntered = new UniTaskCompletionSource();
+            var loadedRelease = new UniTaskCompletionSource();
+            var cleanupEntered = new UniTaskCompletionSource();
+            var cleanupRelease = new UniTaskCompletionSource();
+            var fault = new InvalidOperationException("load failed after explicit removal");
+            Factory.OnCreated = scene => scene.LoadedAction = async _ =>
+            {
+                loadedEntered.TrySetResult();
+                await loadedRelease.Task;
+                throw fault;
+            };
+            director.UnitySceneUnloadAction = _ =>
+            {
+                cleanupEntered.TrySetResult();
+                return cleanupRelease.Task;
+            };
+
+            try
+            {
+                var request = director.Add(identity);
+                await loadedEntered.Task;
+                now = 2_000;
+                var removal = director.Remove(request.Instance!);
+                Assert.That(request.Instance!.IsClosing, Is.True);
+
+                now = 4_000;
+                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+                loadedRelease.TrySetResult();
+                await cleanupEntered.Task;
+                // The native release is still blocked when the load period has already ended.
+                Assert.That(removal.IsSettled, Is.False);
+                var row = FindPeriod(sink, identity);
+                Assert.That(row.Payload.Stage, Is.EqualTo("RemovedStopped"));
+                Assert.That(row.ElapsedMs, Is.EqualTo(3));
+                Assert.That(row.Payload.LoadProbe.LoadingAfterRemovalMicroseconds, Is.EqualTo(2_000));
+
+                now = 20_000;
+                cleanupRelease.TrySetResult();
+                Assert.That((await removal).Reason, Is.EqualTo(SceneEndReason.Failed));
+                Assert.That((await request.Outcome).End?.Failure, Is.SameAs(fault));
+                Assert.That(FindPeriod(sink, identity).ElapsedMs, Is.EqualTo(3));
+            }
+            finally
+            {
+                loadedRelease.TrySetResult();
+                cleanupRelease.TrySetResult();
                 Factory.OnCreated = null;
+            }
+        }
+
+        private async UniTask ObserveDirectorShutdown(FakeTelemetrySink sink)
+        {
+            ResetDirector();
+            sink.ClearRecords();
+            const string identity = "ClosedDuringLoad";
+            var director = SetupSingleScene(identity);
+            var clockReads = 0;
+            SetClock(director, () => 1_000 * ++clockReads);
+            var nativeGate = new UniTaskCompletionSource();
+            director.SceneLoadGates[identity] = nativeGate;
+            try
+            {
+                var request = director.Add(identity);
+                await UniTask.WaitUntil(() => director.GetSceneState(identity) == SceneState.Loading);
+                Assert.That(clockReads, Is.EqualTo(1));
+
+                director.Dispose();
+                nativeGate.TrySetResult();
+                Assert.That((await request.Outcome).End?.Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
+                Assert.That(sink.Records.Any(row => row.Name == TelemetryStartType.SceneLoadPeriod), Is.False);
+                Assert.That(clockReads, Is.EqualTo(1), "Shutdown must discard the incomplete period");
+            }
+            finally
+            {
+                nativeGate.TrySetResult();
             }
         }
 
@@ -397,12 +495,15 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var queue = new Queue<long>(values);
             var next = values.Length == 0 ? 0 : values[values.Length - 1];
-            director.TelemetryBuilders.LoadProbeCapture = () =>
-            {
-                var microseconds = queue.Count > 0 ? queue.Dequeue() : checked(next += 1_000);
-                return new LoadProbeTelemetry.Point(UnitySessionCorrelationContext.SessionId,
-                    microseconds, DateTime.UtcNow.Ticks, null);
-            };
+            long ReadClock() => queue.Count > 0 ? queue.Dequeue() : checked(next += 1_000);
+            SetClock(director, ReadClock);
+        }
+
+        private static void SetClock(TestableSceneDirector director, Func<long> readClock)
+        {
+            director.TelemetryBuilders.LoadProbeClosingClock = readClock;
+            director.TelemetryBuilders.LoadProbeCapture = () => new LoadProbeTelemetry.Point(
+                UnitySessionCorrelationContext.SessionId, readClock(), DateTime.UtcNow.Ticks, null);
         }
 
         private static TelemetryRecord FindPeriod(FakeTelemetrySink sink, string identity)

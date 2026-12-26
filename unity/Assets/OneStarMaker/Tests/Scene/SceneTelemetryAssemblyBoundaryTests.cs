@@ -46,13 +46,14 @@ namespace OneStarMaker.Tests.SceneSystem
         private const string LoadProbeWrite = "call | LoadProbeTelemetry.Write(TelemetryStartType,String,String,Boolean,LoadProbeTelemetry+Point&,LoadProbeTelemetry+Point&,LoadProbeFields&,Nullable`1<Int64>,Int64)";
         private const string SessionId = "call | UnitySessionCorrelationContext.get_SessionId()";
         private const string NextProducerSequence = "call | UnitySessionCorrelationContext.NextProducerSequence()";
-        private const string WriteRecord = "call | AppTelemetry.WriteRecord(TelemetryRecord)";
+        private const string WriteRecord = "call | AppTelemetry.WriteRecord(TelemetryRecord&)";
         private const string IsEnabled = "call | AppTelemetry.get_IsEnabled()";
         private const string LoadProbeClock = "call | SceneTelemetry+Builders.get_LoadProbeCapture()";
 
         private static readonly (string Method, string Use, int Count)[] Allowed =
         {
             ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.Capture()", 1),
+            ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             // 初期化: 観測の ID の採番と、memory の取得の既定の参照（呼び出しではない）。
             ("SceneDirector..ctor/9", GenerateId, 1),
             ("SceneDirector..ctor/9", CaptureReference, 1),
@@ -65,7 +66,7 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", StartNew, 1),
 
             // 時計の換算。
-            ("SceneTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),
+            ("SceneTelemetry.ObservationMicroseconds/0", "call | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             ("LoadProbeTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),
             ("LoadProbeTelemetry.Capture/0", "call | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             ("LoadProbeTelemetry.Capture/0", SessionId, 1),
@@ -86,18 +87,20 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneTelemetry.BuildRequestStart/0", "call | UnityPlayerLoopFrameObservation.TryGetCurrentFrame()", 1),
             ("SceneTelemetry.OnLoadStarted/0", IsEnabled, 1),
             ("SceneTelemetry.OnLoadStarted/0", LoadProbeClock, 1),
-            ("SceneTelemetry.OnLoadClosing/0", IsEnabled, 1),
-            ("SceneTelemetry.OnLoadClosing/0", LoadProbeClock, 1),
-            ("SceneTelemetry.OnLoadEnded/1", IsEnabled, 1),
-            ("SceneTelemetry.OnLoadEnded/1", LoadProbeClock, 1),
-            ("SceneTelemetry.OnPhaseEnded/3", IsEnabled, 1),
-            ("SceneTelemetry.OnPhaseEnded/3", LoadProbeClock, 1),
+            ("SceneTelemetry.OnLoadClosing/1", IsEnabled, 1),
+            ("SceneTelemetry.OnLoadClosing/1", "call | SceneTelemetry+Builders.get_LoadProbeClosingClock()", 1),
+            ("SceneTelemetry.CompleteLoadPeriod/1", IsEnabled, 1),
+            ("SceneTelemetry.CompleteLoadPeriod/1", LoadProbeClock, 1),
+            ("ContentSceneLoadProbe..ctor/1", "ldftn | LoadProbeTelemetry.Capture()", 1),
+            ("ContentSceneLoadProbe..ctor/1", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
+            ("ContentSceneLoadProbe.TryObserveTime/1", IsEnabled, 1),
+            ("ContentSceneLoadProbe.CaptureEnd/0", IsEnabled, 1),
             ("ContentSceneLoadProbe.Complete/4", LoadProbeFieldsCtor, 1),
             ("ContentSceneLoadProbe.Complete/4", LoadProbeWrite, 1),
-            ("ActivationGateProbe.Complete/3", LoadProbeFieldsCtor, 1),
-            ("ActivationGateProbe.Complete/3", LoadProbeWrite, 1),
-            ("SceneLoadPeriodProbe.Complete/3", LoadProbeFieldsCtor, 1),
-            ("SceneLoadPeriodProbe.Complete/3", LoadProbeWrite, 1),
+            ("ActivationGateProbe.Complete/2", LoadProbeFieldsCtor, 1),
+            ("ActivationGateProbe.Complete/2", LoadProbeWrite, 1),
+            ("SceneLoadPeriodProbe.Complete/2", LoadProbeFieldsCtor, 1),
+            ("SceneLoadPeriodProbe.Complete/2", LoadProbeWrite, 1),
             ("SceneDirector+ScenePair..ctor/3", "call | SceneLifecycleManager.set_PhaseObserver(IScenePhaseObserver)", 1),
             ("SceneDirector.RunCleanupSync/3", "call | SceneLifecycleManager.CloseCurrentPhase()", 1),
             ("SceneRequest.Publish/0", "call | SceneTelemetry.WriteRequest(String,SceneInstance,SceneAddOutcome,SceneTelemetry+RequestStart)", 1),

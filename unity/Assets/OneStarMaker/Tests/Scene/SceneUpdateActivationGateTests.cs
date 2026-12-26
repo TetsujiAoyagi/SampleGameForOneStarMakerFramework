@@ -301,40 +301,77 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(UpdateActivationGateOracle.Violations, Is.Empty, "AC2: no violation");
         });
 
-        // ─── helper ───
-
         [UnityTest]
         public IEnumerator GateProbeMeasuresFromFirstRequest() => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("A", null, LoadType.OnDemand));
             var loadGate = new UniTaskCompletionSource();
-            Factory.OnCreated = created =>
-            {
-                if (created.SceneResource.Identity == "A") created.PreLoadAction = _ => loadGate.Task;
-            };
+            Director.SceneLoadGates["A"] = loadGate;
             var previous = AppTelemetry.Level;
             var sink = new FakeTelemetrySink();
             AppTelemetry.AddSink(sink);
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Summary;
-                using var host = new UpdateSystemHost();
+                var session = UnitySessionCorrelationContext.SessionId;
+                const long utc = 638000000000000000;
+                var firstRequest = new LoadProbeTelemetry.Point(session, 1000, utc + 10000, 11);
+                var opened = new LoadProbeTelemetry.Point(session, 7000, utc + 90000, 19);
+                var point = firstRequest;
+                using var host = new UpdateSystemHost(() => point);
                 host.BindSceneDirector(Director);
+
                 var add = Scenes.Add("A");
-                await WaitAsync("gate probe A in PreLoad", () => StateIs("A", SceneState.PreLoading));
-                host.RequestActivation();
+                await WaitAsync("gate probe A loading", () => StateIs("A", SceneState.Loading));
+                var first = new CountingElement();
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, first), Is.True);
                 Assert.That(RunDriverFrame(host), Is.False);
+                Assert.That(RunDriverFrame(host), Is.False);
+                Assert.That(first.Starts, Is.Zero);
+                Assert.That(sink.Records.Any(record => record.Name == TelemetryStartType.UpdateActivationGate), Is.False);
+
+                point = new LoadProbeTelemetry.Point(session, 3000, utc + 30000, 13);
+                var second = new CountingElement();
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, second), Is.True);
+
                 loadGate.TrySetResult();
                 await Within(add);
+                point = opened;
                 Assert.That(RunDriverFrame(host), Is.True);
                 var row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
-                Assert.That(row.Payload.Stage, Is.EqualTo("Registration"));
-                Assert.That(row.Payload.LoadProbe.GateClosedUpdates, Is.GreaterThan(0));
-                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.Zero);
+                Assert.That(row.Payload.Stage, Is.EqualTo("ElementRegistered"));
+                Assert.That(row.Payload.LoadProbe.GateClosedUpdates, Is.EqualTo(2));
+                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.EqualTo(2));
+                Assert.That(first.Starts, Is.EqualTo(1));
+                Assert.That(second.Starts, Is.EqualTo(1));
+                Assert.That(row.StartTimestampUtcTicks, Is.EqualTo(firstRequest.UtcTicks));
+                Assert.That(row.EndTimestampUtcTicks, Is.EqualTo(opened.UtcTicks));
+                Assert.That(row.UnityFrameAtStart, Is.EqualTo(firstRequest.Frame));
+                Assert.That(row.UnityFrameAtEnd, Is.EqualTo(opened.Frame));
+                Assert.That(row.ElapsedMs, Is.EqualTo(6));
+
+                sink.ClearRecords();
+                point = new LoadProbeTelemetry.Point(session, 8000, utc + 110000, null);
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new CountingElement()), Is.True);
+                point = new LoadProbeTelemetry.Point(session, 9000, utc + 120000, 22);
+                const int frameAtWrite = 23;
+                UnityPlayerLoopFrameObservation.Register(() => frameAtWrite);
+                try
+                {
+                    Assert.That(RunDriverFrame(host), Is.True);
+                }
+                finally
+                {
+                    UnityPlayerLoopFrameObservation.ResetForTests();
+                }
+
+                row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
+                Assert.That(row.UnityFrameAtStart, Is.Null, "WriteRecord must preserve the missing start frame");
+                Assert.That(row.UnityFrameAtEnd, Is.EqualTo(22));
             }
             finally
             {
-                Factory.OnCreated = null;
+                loadGate.TrySetResult();
                 AppTelemetry.RemoveSink(sink);
                 AppTelemetry.Level = previous;
             }
@@ -368,7 +405,9 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator GateProbeIgnoresBindAndSurvivesActivationFailure() => UniTask.ToCoroutine(async () =>
         {
-            BuildTree(("Unused", null, LoadType.OnDemand));
+            BuildTree(("A", null, LoadType.OnDemand));
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["A"] = loadGate;
             var previous = AppTelemetry.Level;
             var sink = new FakeTelemetrySink();
             AppTelemetry.AddSink(sink);
@@ -376,18 +415,43 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Summary;
                 using var host = new UpdateSystemHost();
+                var beforeBind = new CountingElement();
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, beforeBind), Is.True);
+                Assert.That(RunDriverFrame(host), Is.False);
                 host.BindSceneDirector(Director);
                 Assert.That(RunDriverFrame(host), Is.True);
+                Assert.That(beforeBind.Starts, Is.EqualTo(1));
                 Assert.That(sink.Records.Any(record => record.Name == TelemetryStartType.UpdateActivationGate), Is.False);
-                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new ThrowingStartElement()), Is.True);
-                Assert.Throws<InvalidOperationException>(() => RunDriverFrame(host));
+
+                var add = Scenes.Add("A");
+                await WaitAsync("gate probe A loading", () => StateIs("A", SceneState.Loading));
+                var startsBeforeFault = new CountingElement();
+                var fault = new InvalidOperationException("activation probe test");
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, startsBeforeFault, executionOrder: -1), Is.True);
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new ThrowingStartElement(fault)), Is.True);
+                Assert.That(RunDriverFrame(host), Is.False);
+                loadGate.TrySetResult();
+                await Within(add);
+
+                Assert.That(Assert.Throws<InvalidOperationException>(() => RunDriverFrame(host)), Is.SameAs(fault));
+                Assert.That(startsBeforeFault.Starts, Is.EqualTo(1));
                 var row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
-                Assert.That(row.Payload.Stage, Is.EqualTo("Registration"));
-                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.Zero);
+                Assert.That(row.Payload.Stage, Is.EqualTo("ElementRegistered"));
+                Assert.That(row.Payload.LoadProbe.GateClosedUpdates, Is.EqualTo(1));
+                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.Null);
                 Assert.That(row.IsSuccess, Is.False);
+
+                sink.ClearRecords();
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new CountingElement()), Is.True);
+                Assert.That(RunDriverFrame(host), Is.True);
+                row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
+                Assert.That(row.Payload.LoadProbe.GateClosedUpdates, Is.Zero);
+                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.EqualTo(1));
+                Assert.That(row.IsSuccess, Is.True);
             }
             finally
             {
+                loadGate.TrySetResult();
                 AppTelemetry.RemoveSink(sink);
                 AppTelemetry.Level = previous;
             }
@@ -396,17 +460,47 @@ namespace OneStarMaker.Tests.SceneSystem
         [Test]
         public void GateProbeOffIsSilentAndSummaryNeedsNoVerbose()
         {
+            BuildTree(("Unused", null, LoadType.OnDemand));
             var previous = AppTelemetry.Level;
             var sink = new FakeTelemetrySink();
             AppTelemetry.AddSink(sink);
             try
             {
-                var point = new LoadProbeTelemetry.Point(UnitySessionCorrelationContext.SessionId, 1000, DateTime.UtcNow.Ticks, null);
+                var clockReads = 0;
+                var point = new LoadProbeTelemetry.Point(UnitySessionCorrelationContext.SessionId, 1000, 638000000000000000, null);
+                using var host = new UpdateSystemHost(() =>
+                {
+                    clockReads++;
+                    return point;
+                });
                 AppTelemetry.Level = TelemetryLevel.Off;
-                new ActivationGateProbe("SceneAdded", point).Complete(0, true, point);
+                host.BindSceneDirector(Director);
+                var offElement = new CountingElement();
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, offElement), Is.True);
+                Assert.That(RunDriverFrame(host), Is.True);
+                Assert.That(offElement.Starts, Is.EqualTo(1));
+                Assert.That(clockReads, Is.Zero);
                 Assert.That(sink.Records, Is.Empty);
+
+                host.RequestActivation();
                 AppTelemetry.Level = TelemetryLevel.Summary;
-                new ActivationGateProbe("SceneAdded", point).Complete(0, true, point);
+                host.RequestActivation();
+                Assert.That(RunDriverFrame(host), Is.True);
+                Assert.That(clockReads, Is.Zero, "A wait that began at Off has no start observation");
+
+                var pending = new CountingElement();
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, pending), Is.True);
+                Assert.That(clockReads, Is.EqualTo(1));
+                AppTelemetry.Level = TelemetryLevel.Off;
+                Assert.That(RunDriverFrame(host), Is.True);
+                Assert.That(pending.Starts, Is.EqualTo(1));
+                Assert.That(clockReads, Is.EqualTo(1), "Closing a previously observed wait at Off must skip the clock");
+                Assert.That(sink.Records, Is.Empty);
+
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new CountingElement()), Is.True);
+                Assert.That(RunDriverFrame(host), Is.True);
+                Assert.That(clockReads, Is.EqualTo(3));
                 Assert.That(sink.Records, Has.Count.EqualTo(1));
                 Assert.That(sink.Records[0].Name, Is.EqualTo(TelemetryStartType.UpdateActivationGate));
             }
@@ -499,7 +593,11 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private sealed class ThrowingStartElement : IUpdateElement
         {
-            public void OnElementStart() => throw new InvalidOperationException("activation probe test");
+            private readonly InvalidOperationException _fault;
+
+            public ThrowingStartElement(InvalidOperationException fault) => _fault = fault;
+
+            public void OnElementStart() => throw _fault;
             public void OnElementUpdate(in UpdateFrameContext context) { }
             public void OnElementLateUpdate(in UpdateFrameContext context) { }
         }

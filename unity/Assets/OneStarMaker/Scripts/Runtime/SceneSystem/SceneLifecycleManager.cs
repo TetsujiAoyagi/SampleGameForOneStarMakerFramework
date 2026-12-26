@@ -9,8 +9,8 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState);
         void OnLoadStarted() { }
-        void OnLoadClosing() { }
-        void OnLoadEnded(bool failureCleanup) { }
+        void OnLoadClosing(bool failureCleanup) { }
+        void OnLoadEnded(bool directorClosed) { }
     }
 
     /// <summary>

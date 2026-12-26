@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.IO;
@@ -37,27 +37,29 @@ namespace OneStarMaker.Tests.Editor.Build
             var session = ContentDirectorySession.Register(path, "build", "StandaloneWindows64", native);
             var assets = new OneStarMaker.Runtime.AssetManagement.AssetManagement();
             assets.InstallContentDirectory(session);
-            var clock = new DeterministicProbeClock(
-                new long[] { 0, 200, 1000, 2000 },
-                new long[] { 100, 300, 600, 600, 700, 1000 });
+            long time = 0;
+            long Now() => Interlocked.Read(ref time);
+            LoadProbeTelemetry.Point Capture() => Point(Now());
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Summary;
                 session.BeginAppendWait();
-                var first = assets.LoadContentSceneWithProbeClock("first", "Full", clock.Capture, clock.Now);
+                var first = assets.LoadContentSceneWithProbeClock("first", "Full", Capture, Now);
                 await UniTask.Yield();
-                var second = assets.LoadContentSceneWithProbeClock("second", "Full", clock.Capture, clock.Now);
+                Interlocked.Exchange(ref time, 200);
+                var second = assets.LoadContentSceneWithProbeClock("second", "Full", Capture, Now);
                 await UniTask.Yield();
                 Assert.That(native.FirstStarted, Is.False);
                 Assert.That(native.SecondStarted, Is.False);
 
+                Interlocked.Exchange(ref time, 300);
                 session.EndAppendWait();
                 await native.FirstStartedSignal.Task;
-                await UniTask.Yield();
+                Interlocked.Exchange(ref time, 600);
                 native.FirstNative.TrySetResult(new FakeScene());
                 await first;
                 await native.SecondStartedSignal.Task;
-                await UniTask.Yield();
+                Interlocked.Exchange(ref time, 1000);
                 native.SecondNative.TrySetResult(new FakeScene());
                 await second;
 
@@ -67,18 +69,19 @@ namespace OneStarMaker.Tests.Editor.Build
                 Assert.That(firstRow.Payload.LoadProbe.QueueMicroseconds, Is.Not.Null);
                 Assert.That(firstRow.Payload.LoadProbe.NativeStartMicroseconds, Is.Not.Null);
                 Assert.That(firstRow.Payload.LoadProbe.NativeMicroseconds, Is.Not.Null);
-                Assert.That(firstRow.ElapsedMs, Is.EqualTo(1.0));
-                Assert.That(firstRow.Payload.LoadProbe.QueueMicroseconds, Is.EqualTo(100));
+                Assert.That(firstRow.ElapsedMs, Is.EqualTo(0.6));
+                Assert.That(firstRow.Payload.LoadProbe.QueueMicroseconds, Is.Zero);
                 Assert.That(firstRow.Payload.LoadProbe.NativeStartMicroseconds, Is.EqualTo(300));
                 Assert.That(firstRow.Payload.LoadProbe.NativeMicroseconds, Is.EqualTo(300));
                 Assert.That(firstRow.ElapsedMs * 1000
                     - firstRow.Payload.LoadProbe.QueueMicroseconds!.Value
-                    - firstRow.Payload.LoadProbe.NativeMicroseconds!.Value, Is.EqualTo(600));
+                    - firstRow.Payload.LoadProbe.NativeMicroseconds!.Value, Is.EqualTo(300));
                 Assert.That(secondRow.Payload.LoadProbe.QueueMicroseconds, Is.Not.Null);
-                Assert.That(secondRow.ElapsedMs, Is.EqualTo(1.8));
+                Assert.That(secondRow.ElapsedMs, Is.EqualTo(0.8));
                 Assert.That(secondRow.Payload.LoadProbe.QueueMicroseconds, Is.EqualTo(400));
-                Assert.That(secondRow.Payload.LoadProbe.NativeStartMicroseconds, Is.EqualTo(700));
-                Assert.That(secondRow.Payload.LoadProbe.NativeMicroseconds, Is.EqualTo(300));
+                Assert.That(secondRow.Payload.LoadProbe.NativeStartMicroseconds, Is.EqualTo(600));
+                Assert.That(secondRow.Payload.LoadProbe.NativeStartMicroseconds, Is.GreaterThanOrEqualTo(firstRow.Payload.StreamingStats.ObservationMicroseconds));
+                Assert.That(secondRow.Payload.LoadProbe.NativeMicroseconds, Is.EqualTo(400));
             }
             finally
             {
@@ -95,49 +98,70 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
-        public void SceneLoadProbeReportsEachEndOnce()
-        {
-            var previous = AppTelemetry.Level;
-            var sink = new FakeTelemetrySink();
-            AppTelemetry.AddSink(sink);
-            try
+        public Task SceneLoadProbeReportsEachEndOnce()
+            => WithProbeDirectory(async (assets, native, sink) =>
             {
                 AppTelemetry.Level = TelemetryLevel.Summary;
-                var completed = new ContentSceneLoadProbe(Point(1000));
-                completed.GateAcquired(1100);
-                completed.NativeStarted(1200);
-                completed.NativeEnded(1300);
-                completed.Complete("completed", "Completed", true, Point(1400));
-                completed.Complete("completed", "Completed", true, Point(1500));
-                var alreadyLoaded = new ContentSceneLoadProbe(Point(2000));
-                alreadyLoaded.GateAcquired(2100);
-                alreadyLoaded.Complete("existing", "AlreadyLoaded", true, Point(2200));
-                var canceledWaiting = new ContentSceneLoadProbe(Point(3000));
-                canceledWaiting.Complete("queued", "Canceled", false, Point(3100));
-                var canceledNative = new ContentSceneLoadProbe(Point(4000));
-                canceledNative.GateAcquired(4100);
-                canceledNative.NativeStarted(4200);
-                canceledNative.Complete("native-cancel", "Canceled", false, Point(4300));
-                var failedNative = new ContentSceneLoadProbe(Point(5000));
-                failedNative.GateAcquired(5100);
-                failedNative.NativeStarted(5200);
-                failedNative.NativeEnded(5300);
-                failedNative.Complete("native-failure", "Failed", false, Point(5400));
-                var failedBeforeNative = new ContentSceneLoadProbe(Point(6000));
-                failedBeforeNative.GateAcquired(6100);
-                failedBeforeNative.Complete("pre-native-failure", "Failed", false, Point(6200));
-                Assert.That(sink.Records, Has.Count.EqualTo(6));
-                Assert.That(sink.Records.Single(r => r.Payload.TargetIdentity == "queued").Payload.LoadProbe.QueueMicroseconds, Is.Null);
-                Assert.That(sink.Records.Single(r => r.Payload.TargetIdentity == "existing").Payload.LoadProbe.NativeStartMicroseconds, Is.Null);
-                Assert.That(sink.Records.Single(r => r.Payload.TargetIdentity == "native-cancel").Payload.LoadProbe.NativeMicroseconds, Is.Null);
-                Assert.That(sink.Records.Single(r => r.Payload.TargetIdentity == "pre-native-failure").Payload.LoadProbe.NativeStartMicroseconds, Is.Null);
-            }
-            finally
-            {
-                AppTelemetry.RemoveSink(sink);
-                AppTelemetry.Level = previous;
-            }
-        }
+                var rejected = assets.LoadContentSceneAsync("first", "Full",
+                    new SceneLoadOptions(activateOnLoad: false)).AsTask();
+                var rejection = await ExpectLoadFailure<ContentDirectoryException>(rejected);
+                Assert.That(rejection.Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration));
+                Assert.That(native.CallCount, Is.Zero);
+                Assert.That(sink.Records, Is.Empty);
+
+                var first = assets.LoadContentSceneAsync("first", "Full").AsTask();
+                Assert.That(native.FirstStarted, Is.True);
+                using var waitingCancellation = new CancellationTokenSource();
+                var waiting = assets.LoadContentSceneAsync("second", "Full", ct: waitingCancellation.Token).AsTask();
+                Assert.That(waiting.IsCompleted, Is.False);
+                Assert.That(native.SecondStarted, Is.False);
+
+                waitingCancellation.Cancel();
+                await ExpectLoadFailure<OperationCanceledException>(waiting);
+                Assert.That(native.SecondStarted, Is.False);
+                AssertProbeRow(sink, 1, "second", "Canceled", success: false,
+                    hasQueue: false, hasNativeStart: false, hasNativeDuration: false);
+
+                native.FirstNative.TrySetResult(new FakeScene());
+                Assert.That((await first).IsLoaded, Is.True);
+                AssertProbeRow(sink, 2, "first", "Completed", success: true,
+                    hasQueue: true, hasNativeStart: true, hasNativeDuration: true);
+
+                var existing = await assets.LoadContentSceneAsync("first", "Full");
+                Assert.That(existing.IsLoaded, Is.True);
+                Assert.That(native.CallCount, Is.EqualTo(1));
+                AssertProbeRow(sink, 3, "first", "AlreadyLoaded", success: true,
+                    hasQueue: true, hasNativeStart: false, hasNativeDuration: false);
+
+                using var nativeCancellation = new CancellationTokenSource();
+                var canceledNative = assets.LoadContentSceneAsync("second", "Full", ct: nativeCancellation.Token).AsTask();
+                Assert.That(native.SecondStarted, Is.True);
+                Assert.That(canceledNative.IsCompleted, Is.False);
+                nativeCancellation.Cancel();
+                await ExpectLoadFailure<OperationCanceledException>(canceledNative);
+                AssertProbeRow(sink, 4, "second", "Canceled", success: false,
+                    hasQueue: true, hasNativeStart: true, hasNativeDuration: false);
+                // The late native result is cleaned up by the session after the canceled call has reported.
+                native.SecondNative.TrySetResult(new FakeScene());
+                Assert.That(sink.Records, Has.Count.EqualTo(4));
+
+                var failedNative = assets.LoadContentSceneAsync("second", "Full").AsTask();
+                Assert.That(native.CallCount, Is.EqualTo(3));
+                var failure = new InvalidOperationException("native scene load failed");
+                native.ThirdNative.TrySetException(failure);
+                var nativeError = await ExpectLoadFailure<ContentDirectoryException>(failedNative);
+                Assert.That(nativeError.Code, Is.EqualTo(ContentDirectoryFailureCode.OperationFailed));
+                Assert.That(nativeError.InnerException, Is.SameAs(failure));
+                AssertProbeRow(sink, 5, "second", "Failed", success: false,
+                    hasQueue: true, hasNativeStart: true, hasNativeDuration: true);
+
+                var missing = assets.LoadContentSceneAsync("missing", "Full").AsTask();
+                var missingError = await ExpectLoadFailure<ContentDirectoryException>(missing);
+                Assert.That(missingError.Code, Is.EqualTo(ContentDirectoryFailureCode.EntryMissing));
+                Assert.That(native.CallCount, Is.EqualTo(3));
+                AssertProbeRow(sink, 6, "missing", "Failed", success: false,
+                    hasQueue: true, hasNativeStart: false, hasNativeDuration: false);
+            });
 
         [Test]
         public async Task SceneLoadProbeFailureDoesNotHoldTheGate()
@@ -172,45 +196,103 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
-        public void SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose()
+        public Task SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose()
+            => WithProbeDirectory(async (assets, native, sink) =>
+            {
+                // Bracket the Off load with Summary rows to check that it consumes no probe sequence.
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                var missing = assets.LoadContentSceneAsync("missing", "Full").AsTask();
+                await ExpectLoadFailure<ContentDirectoryException>(missing);
+                var beforeOff = AssertProbeRow(sink, 1, "missing", "Failed", success: false,
+                    hasQueue: true, hasNativeStart: false, hasNativeDuration: false);
+                Assert.That(beforeOff.ProbeSequence, Is.Not.Null);
+
+                AppTelemetry.Level = TelemetryLevel.Off;
+                var off = assets.LoadContentSceneWithProbeClock("first", "Full",
+                    () => throw new AssertionException("Off read the probe capture clock."),
+                    () => throw new AssertionException("Off read the probe interval clock."));
+                Assert.That(native.FirstStarted, Is.True);
+                native.FirstNative.TrySetResult(new FakeScene());
+                Assert.That((await off).IsLoaded, Is.True);
+                Assert.That(sink.Records, Has.Count.EqualTo(1));
+
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                var summary = assets.LoadContentSceneWithProbeClock("second", "Full", () => Point(1000), () => 1000);
+                Assert.That(native.SecondStarted, Is.True);
+                native.SecondNative.TrySetResult(new FakeScene());
+                Assert.That((await summary).IsLoaded, Is.True);
+                var afterOff = AssertProbeRow(sink, 2, "second", "Completed", success: true,
+                    hasQueue: true, hasNativeStart: true, hasNativeDuration: true);
+                Assert.That(afterOff.ProbeSequence, Is.EqualTo(beforeOff.ProbeSequence!.Value + 1));
+            });
+
+        private static async Task WithProbeDirectory(
+            Func<OneStarMaker.Runtime.AssetManagement.AssetManagement, ProbeNativeDirectory, FakeTelemetrySink, Task> run)
         {
             var previous = AppTelemetry.Level;
             var sink = new FakeTelemetrySink();
+            var path = Path.Combine(Path.GetTempPath(), "osm-scene-probe-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            var root = CreateRoot();
+            var native = new ProbeNativeDirectory(root);
+            var assets = new OneStarMaker.Runtime.AssetManagement.AssetManagement();
             AppTelemetry.AddSink(sink);
             try
             {
-                AppTelemetry.Level = TelemetryLevel.Off;
-                new ContentSceneLoadProbe(Point(1000)).Complete("off", "Canceled", false, Point(1100));
-                Assert.That(sink.Records, Is.Empty);
-                AppTelemetry.Level = TelemetryLevel.Summary;
-                new ContentSceneLoadProbe(Point(2000)).Complete("summary", "Failed", false, Point(2100));
-                Assert.That(sink.Records, Has.Count.EqualTo(1));
-                Assert.That(sink.Records[0].Name, Is.EqualTo(TelemetryStartType.ContentSceneLoad));
+                var session = ContentDirectorySession.Register(path, "build", "StandaloneWindows64", native);
+                assets.InstallContentDirectory(session);
+                try
+                {
+                    await run(assets, native, sink);
+                }
+                finally
+                {
+                    native.FirstNative.TrySetResult(new FakeScene());
+                    native.SecondNative.TrySetResult(new FakeScene());
+                    native.ThirdNative.TrySetResult(new FakeScene());
+                    await assets.CloseContentDirectoryAsync();
+                }
             }
             finally
             {
                 AppTelemetry.RemoveSink(sink);
                 AppTelemetry.Level = previous;
+                UnityEngine.Object.DestroyImmediate(root);
+                Directory.Delete(path, true);
             }
+        }
+
+        private static LoadProbeFields AssertProbeRow(FakeTelemetrySink sink, int count,
+            string identity, string stage, bool success, bool hasQueue, bool hasNativeStart, bool hasNativeDuration)
+        {
+            var records = sink.Records;
+            Assert.That(records, Has.Count.EqualTo(count), stage);
+            var row = records[count - 1];
+            Assert.That(row.Name, Is.EqualTo(TelemetryStartType.ContentSceneLoad));
+            Assert.That(row.Kind, Is.EqualTo(TelemetryKind.Span));
+            Assert.That(row.Payload.TargetIdentity, Is.EqualTo(identity));
+            Assert.That(row.Payload.Stage, Is.EqualTo(stage));
+            Assert.That(row.IsSuccess, Is.EqualTo(success), stage);
+            var fields = row.Payload.LoadProbe;
+            Assert.That(fields.QueueMicroseconds.HasValue, Is.EqualTo(hasQueue), stage);
+            Assert.That(fields.NativeStartMicroseconds.HasValue, Is.EqualTo(hasNativeStart), stage);
+            Assert.That(fields.NativeMicroseconds.HasValue, Is.EqualTo(hasNativeDuration), stage);
+            return fields;
+        }
+
+        private static async Task<TException> ExpectLoadFailure<TException>(Task load)
+            where TException : Exception
+        {
+            for (var frame = 0; !load.IsCompleted && frame < 600; frame++)
+                await UniTask.Yield();
+            Assert.That(load.IsCompleted, Is.True, $"Scene load did not finish with {typeof(TException).Name}.");
+            try { await load; }
+            catch (TException ex) { return ex; }
+            throw new AssertionException($"Expected scene load to end with {typeof(TException).Name}.");
         }
 
         private static LoadProbeTelemetry.Point Point(long microseconds)
             => new(UnitySessionCorrelationContext.SessionId, microseconds, DateTime.UtcNow.Ticks, null);
-
-        private sealed class DeterministicProbeClock
-        {
-            private readonly long[] _capturePoints;
-            private readonly long[] _observations;
-            private int _captureIndex;
-            private int _observationIndex;
-            internal DeterministicProbeClock(long[] capturePoints, long[] observations)
-            {
-                _capturePoints = capturePoints;
-                _observations = observations;
-            }
-            internal LoadProbeTelemetry.Point Capture() => Point(_capturePoints[_captureIndex++]);
-            internal long Now() => _observations[_observationIndex++];
-        }
 
         private static BuildContentRoot CreateRoot()
         {
@@ -272,12 +354,14 @@ namespace OneStarMaker.Tests.Editor.Build
             private readonly BuildContentRoot _root;
             private int _calls;
             internal ProbeNativeDirectory(BuildContentRoot root) => _root = root;
+            internal int CallCount => Volatile.Read(ref _calls);
             internal bool FirstStarted { get; private set; }
             internal bool SecondStarted { get; private set; }
             internal UniTaskCompletionSource FirstStartedSignal { get; } = new();
             internal UniTaskCompletionSource SecondStartedSignal { get; } = new();
             internal UniTaskCompletionSource<IBackendScene> FirstNative { get; } = new();
             internal UniTaskCompletionSource<IBackendScene> SecondNative { get; } = new();
+            internal UniTaskCompletionSource<IBackendScene> ThirdNative { get; } = new();
             public bool Register(string path) => true;
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() { }
@@ -290,9 +374,14 @@ namespace OneStarMaker.Tests.Editor.Build
                     FirstStartedSignal.TrySetResult();
                     return FirstNative.Task;
                 }
-                SecondStarted = true;
-                SecondStartedSignal.TrySetResult();
-                return SecondNative.Task;
+                if (call == 2)
+                {
+                    SecondStarted = true;
+                    SecondStartedSignal.TrySetResult();
+                    return SecondNative.Task;
+                }
+                if (call == 3) return ThirdNative.Task;
+                throw new InvalidOperationException("Unexpected additional native scene load.");
             }
             public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
             public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();

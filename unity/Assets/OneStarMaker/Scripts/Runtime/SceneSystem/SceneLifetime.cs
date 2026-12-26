@@ -364,7 +364,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             EndService();
-            try { PhaseObserver?.OnLoadEnded(IsFailureCleanup()); }
+            try { PhaseObserver?.OnLoadEnded(_end.Value.Reason == SceneEndReason.DirectorClosed); }
             catch { }
             _ready.TrySetResult(HasReachedReady);
             _ended.TrySetResult(_end.Value);
@@ -378,17 +378,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             var first = !IsClosing;
             IsClosing = true;
-            if (!first) return;
-            try { PhaseObserver?.OnLoadClosing(); }
+            if (!first || _end?.Reason == SceneEndReason.DirectorClosed) return;
+            try { PhaseObserver?.OnLoadClosing(IsFailureCleanup()); }
             catch { }
         }
 
         private bool IsFailureCleanup()
         {
-            if (Group?.Failure != null) return true;
             for (SceneInstance? current = this; current != null; current = current.ParentCore)
             {
-                if (current.Failure != null || current.DecidedReason == SceneEndReason.Failed || current.ReleaseFailure != null)
+                if (current.Group?.Failure != null || current.Failure != null
+                    || current.DecidedReason == SceneEndReason.Failed || current.ReleaseFailure != null)
                     return true;
             }
             return false;

@@ -221,8 +221,10 @@ namespace OneStarMaker.Runtime.AssetManagement
             }
             finally
             {
-                if (gateAcquired) _contentSceneLoadGate.Release();
-                if (probe != null) probe.Complete(sceneIdentity, stage, success);
+                LoadProbeTelemetry.Point? end;
+                try { end = probe?.CaptureEnd(); }
+                finally { if (gateAcquired) _contentSceneLoadGate.Release(); }
+                if (end.HasValue) probe!.Complete(sceneIdentity, stage, success, end.Value);
             }
         }
 

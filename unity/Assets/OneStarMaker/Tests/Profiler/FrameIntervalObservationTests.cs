@@ -68,12 +68,12 @@ namespace OneStarMaker.Tests.Profiler
             observation.Observe(0, 0);
             long ticks = 0;
             int[] intervals = { 16666, 16667, 33333, 33334 };
-            for (var frame = 1; frame <= 120; frame++)
+            for (var frame = 1; frame <= 119; frame++)
             {
                 var interval = intervals[(frame - 1) % intervals.Length];
                 ticks += interval;
                 var closed = observation.Observe(frame, ticks);
-                if (frame == 120)
+                if (frame == 119)
                 {
                     Assert.That(closed, Is.Not.Null);
                     Assert.That(closed!.Value.FramesAtLeast16667, Is.EqualTo(89));
@@ -86,13 +86,19 @@ namespace OneStarMaker.Tests.Profiler
         public void WindowTimestampUsesClosingObservation()
         {
             const long frequency = 10_000_000;
-            var observation = new FrameIntervalObservation(frequency, false);
-            observation.Observe(0, 111);
-            FrameIntervalFields? closed = null;
-            for (var frame = 1; frame <= 120; frame++)
-                closed = observation.Observe(frame, 5000 + frame);
-            Assert.That(closed, Is.Not.Null);
-            Assert.That(closed!.Value.ObservationMicroseconds, Is.EqualTo((5120L / frequency) * 1_000_000 + (5120L % frequency) * 1_000_000 / frequency));
+            var exact = new FrameIntervalObservation(frequency, false);
+            Assert.That(exact.Observe(0, 5011), Is.Null);
+            Assert.That(exact.Observe(118, 5129), Is.Null);
+            var atEnd = exact.Observe(119, 5130);
+            Assert.That(atEnd, Is.Not.Null);
+            Assert.That(atEnd!.Value.ObservationMicroseconds, Is.EqualTo(513));
+
+            var overshoot = new FrameIntervalObservation(frequency, false);
+            Assert.That(overshoot.Observe(0, 5000), Is.Null);
+            Assert.That(overshoot.Observe(118, 5119), Is.Null);
+            var pastEnd = overshoot.Observe(120, 5120);
+            Assert.That(pastEnd, Is.Not.Null);
+            Assert.That(pastEnd!.Value.ObservationMicroseconds, Is.EqualTo(512));
         }
 
         [Test]

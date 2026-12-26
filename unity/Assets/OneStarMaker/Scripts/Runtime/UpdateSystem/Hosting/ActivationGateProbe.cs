@@ -1,6 +1,5 @@
 #nullable enable
 
-using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.Telemetry;
@@ -19,10 +18,10 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             Stage = stage;
         }
 
-        internal void Complete(int activatedCount, bool success, in LoadProbeTelemetry.Point end)
+        internal void Complete(int? activatedCount, in LoadProbeTelemetry.Point end)
         {
             var fields = new LoadProbeFields(gateClosedUpdates: ClosedUpdates, activatedCount: activatedCount);
-            LoadProbeTelemetry.Write(TelemetryStartType.UpdateActivationGate, null, Stage, success, Start, end, fields);
+            LoadProbeTelemetry.Write(TelemetryStartType.UpdateActivationGate, null, Stage, activatedCount.HasValue, Start, end, fields);
         }
     }
 }

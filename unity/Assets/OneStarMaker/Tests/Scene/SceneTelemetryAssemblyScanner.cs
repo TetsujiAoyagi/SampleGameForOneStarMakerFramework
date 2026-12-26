@@ -44,6 +44,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Key(typeof(SceneTelemetry), nameof(SceneTelemetry.BuildRequestStart)),
             Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.Capture)),
             Key(typeof(SceneTelemetry.Builders), "get_LoadProbeCapture"),
+            Key(typeof(SceneTelemetry.Builders), "get_LoadProbeClosingClock"),
             Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.Write)),
             Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.ObservationMicroseconds)),
             Key(typeof(UnitySessionCorrelationContext), "get_" + nameof(UnitySessionCorrelationContext.SessionId)),

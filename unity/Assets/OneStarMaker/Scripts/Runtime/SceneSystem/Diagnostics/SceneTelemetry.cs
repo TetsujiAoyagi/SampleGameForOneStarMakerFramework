@@ -109,6 +109,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal UnloadSpanBuilder UnloadSpan { get; set; } = BuildUnloadSpan;
             internal SpanFinisher FinishSpan { get; set; } = AppTelemetry.FinishSpan;
             internal Func<LoadProbeTelemetry.Point> LoadProbeCapture { get; set; } = LoadProbeTelemetry.Capture;
+            internal Func<long> LoadProbeClosingClock { get; set; } = LoadProbeTelemetry.ObservationMicroseconds;
         }
 
         private static readonly Builders s_defaultBuilders = new();
@@ -118,6 +119,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly long _instanceSequence;
         private readonly long _directorObservationId;
         private SceneLoadPeriodProbe? _loadPeriodProbe;
+        private bool? _loadClosedBeforeStartForFailure;
         internal bool HasLoadPeriodStarted => _loadPeriodProbe != null && _loadPeriodProbe.HasStarted;
 
         internal SceneTelemetry(Builders builders, string identity, long instanceSequence, long directorObservationId)
@@ -132,23 +134,49 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             if (!AppTelemetry.IsEnabled) return;
             _loadPeriodProbe ??= new SceneLoadPeriodProbe(_identity, _instanceSequence, _directorObservationId);
-            _loadPeriodProbe.Start(_builders.LoadProbeCapture());
+            var start = _builders.LoadProbeCapture();
+            _loadPeriodProbe.Start(start);
+            if (_loadClosedBeforeStartForFailure is bool failureCleanup)
+                _loadPeriodProbe.Closing(failureCleanup, start.Microseconds);
         }
-        public void OnLoadClosing()
+
+        public void OnLoadClosing(bool failureCleanup)
         {
-            if (AppTelemetry.IsEnabled) _loadPeriodProbe?.Closing(_builders.LoadProbeCapture());
+            if (_loadPeriodProbe == null)
+            {
+                _loadClosedBeforeStartForFailure = failureCleanup;
+                return;
+            }
+
+            // Closing can run during a synchronized subtree change. Only sample the monotonic clock here.
+            if (AppTelemetry.IsEnabled)
+                _loadPeriodProbe.Closing(failureCleanup, _builders.LoadProbeClosingClock());
+            else
+                _loadPeriodProbe = null;
         }
-        public void OnLoadEnded(bool failureCleanup)
+
+        public void OnLoadEnded(bool directorClosed)
         {
-            if (AppTelemetry.IsEnabled) _loadPeriodProbe?.Complete(false, failureCleanup, _builders.LoadProbeCapture());
+            if (directorClosed)
+                _loadPeriodProbe = null;
+            else
+                CompleteLoadPeriod(false);
+        }
+
+        private void CompleteLoadPeriod(bool stable)
+        {
+            var probe = _loadPeriodProbe;
+            _loadPeriodProbe = null;
+            if (probe != null && AppTelemetry.IsEnabled)
+                probe.Complete(stable, _builders.LoadProbeCapture());
         }
 
         public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
-            if (state == SceneState.Initializing && nextState == SceneState.Stable)
-            {
-                if (AppTelemetry.IsEnabled) _loadPeriodProbe?.Complete(true, false, _builders.LoadProbeCapture());
-            }
+            if (nextState == SceneState.Stable)
+                CompleteLoadPeriod(true);
+            else if (nextState is SceneState.LoadCanceled or SceneState.PreUnloading)
+                CompleteLoadPeriod(false);
             if (AppTelemetry.Level != TelemetryLevel.Verbose)
                 return;
 

@@ -17,15 +17,26 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
     /// </summary>
     public class UpdateSystemHost : IDisposable
     {
+        private enum ActivationRequest
+        {
+            None,
+            Reevaluate,
+            Explicit,
+        }
+
         private readonly UpdaterDriver _driver;
+        private readonly Func<LoadProbeTelemetry.Point>? _captureProbePoint;
         private SceneDirector? _sceneDirector;
         private IDisposable? _sceneEventSubscription;
-        private bool _activationRequested = true;
+        private ActivationRequest _activationRequest = ActivationRequest.Reevaluate;
         private ActivationGateProbe? _activationProbe;
         private bool _disposed;
 
-        public UpdateSystemHost()
+        public UpdateSystemHost() : this(null) { }
+
+        internal UpdateSystemHost(Func<LoadProbeTelemetry.Point>? captureProbePoint)
         {
+            _captureProbePoint = captureProbePoint;
             Coordinator = new UpdateCoordinator();
 
             var host = new GameObject("[UpdaterHost]");
@@ -44,28 +55,22 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
 
         public UpdateCoordinator Coordinator { get; }
 
-        internal void RequestActivation()
-        {
-            if (_sceneDirector != null && _activationProbe == null && AppTelemetry.IsEnabled)
-                _activationProbe = new ActivationGateProbe("Registration", LoadProbeTelemetry.Capture());
-            _activationRequested = true;
-        }
+        internal void RequestActivation() => RequestActivation("ElementRegistered");
 
         internal bool ActivatePendingRegistrations()
         {
             if (!TryConsumeActivationRequest()) return false;
             var probe = _activationProbe;
             _activationProbe = null;
-            var activated = 0;
-            var success = false;
+            int? activated = null;
             try
             {
                 activated = Coordinator.ActivatePendingRegistrations();
-                success = true;
             }
             finally
             {
-                if (probe != null) probe.Complete(activated, success, LoadProbeTelemetry.Capture());
+                if (probe != null && AppTelemetry.IsEnabled)
+                    probe.Complete(activated, CaptureProbePoint());
             }
             return true;
         }
@@ -77,7 +82,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // 明示的に active 化するが、通常の RegisterElement はここで止めて遷移途中の実行を防ぐ。
             // 印を先に見るので、印が無い frame では Director の辞書を数えない。
             var sceneDirector = _sceneDirector;
-            if (sceneDirector == null || !_activationRequested)
+            if (sceneDirector == null || _activationRequest == ActivationRequest.None)
             {
                 return false;
             }
@@ -86,11 +91,18 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // 写しは、終わりの通知を出さない終わり方（解放の失敗の隔離など）が 1 つでも在ると古いまま残る。
             if (sceneDirector.Closed.IsCancellationRequested || sceneDirector.HasSceneInTransition)
             {
-                if (_activationProbe != null) _activationProbe.ClosedUpdates++;
+                if (_activationProbe != null)
+                {
+                    if (AppTelemetry.IsEnabled)
+                        _activationProbe.ClosedUpdates++;
+                    else
+                        // A closed update was missed, so the count for this wait is incomplete.
+                        _activationProbe = null;
+                }
                 return false;
             }
 
-            _activationRequested = false;
+            _activationRequest = ActivationRequest.None;
             return true;
         }
 
@@ -108,7 +120,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // 接続し直した時は新しい Director だけに従う。
             _sceneDirector = sceneDirector;
             _activationProbe = null;
-            _activationRequested = true;
+            _activationRequest = ActivationRequest.Reevaluate;
         }
 
         public void Dispose()
@@ -150,11 +162,18 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // 新しい Scene の登録で、その Scene の Element の活性化を再評価する。
             // UpdateSystemRuntime.Coordinator へ直接登録した Element は、次の Added か次の RegisterElement で活性化される。
             if (sceneEvent.Type == SceneEventType.Added)
-            {
-                if (_activationProbe == null && AppTelemetry.IsEnabled)
-                    _activationProbe = new ActivationGateProbe("SceneAdded", LoadProbeTelemetry.Capture());
-                _activationRequested = true;
-            }
+                RequestActivation("SceneAdded");
         }
+
+        private void RequestActivation(string stage)
+        {
+            // 結線だけの印は始点にならない。最初の要求が Off だった待ちも、後から計測を始めない。
+            if (_sceneDirector != null && _activationRequest != ActivationRequest.Explicit && AppTelemetry.IsEnabled)
+                _activationProbe = new ActivationGateProbe(stage, CaptureProbePoint());
+            _activationRequest = ActivationRequest.Explicit;
+        }
+
+        private LoadProbeTelemetry.Point CaptureProbePoint()
+            => _captureProbePoint?.Invoke() ?? LoadProbeTelemetry.Capture();
     }
 }

@@ -94,7 +94,7 @@ span の UTC 開始・終了は記録時刻であり、`elapsedMs` は独立し�
 | `Lifecycle` | ScenePhase、SceneRequest、合流・早期 return の Scene 要求 | targetIdentity / stage と、取得できた個体の識別・境界時刻。memory は省略 |
 | `StreamingStats` | StreamingStats | 距離政策の要約と候補・要求の詳細。計数・識別・観測時刻は型付きの任意欄 |
 | `AssetRetention` | AssetRetention | 資産台帳の所有回数、cache の entry、attached Content Directory の保持を同じ frame で記録 |
-| `LoadProbe` | FrameIntervalSummary / ContentSceneLoad / UpdateActivationGate / SceneLoadPeriod | frame の超過数と観測時刻、Scene load・活性化 gate・個体寿命の span 計測 |
+| `LoadProbe` | ContentSceneLoad / UpdateActivationGate / SceneLoadPeriod | Scene load・活性化 gate・個体寿命の span 計測 |
 
 Scene span に cpu/gpu 欄を持たない。GPU 非対応時は `gpuMs` キーを出さない。  
 MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**export / NDJSON では sample と瞬間 event(0) でキー省略**する。
@@ -103,7 +103,7 @@ MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**exp
 
 ### Scene load probes
 
-`LoadProbe` is a Summary span shape. `FrameIntervalSummary` adds cumulative counts for intervals at least 16.667 ms and 33.334 ms plus the monotonic timestamp at window close. `ContentSceneLoad` separates semaphore queue, native call start, and observed native duration; null means that interval was not observed. `UpdateActivationGate` records closed updates and activated count from the first activation request. `SceneLoadPeriod` runs from `PreLoading` to Stable or terminal cleanup and records `loadingAfterRemovalMicroseconds` for removal outcomes. All four probes share `probeSequence` within a session. Frame and UTC boundaries are observed at both ends; unavailable frames remain null.
+`LoadProbe` is a Summary span shape. `FrameIntervalSummary` adds cumulative counts for intervals at least 16.667 ms and 33.334 ms plus the monotonic timestamp at window close. `ContentSceneLoad` separates semaphore queue, native call start, and observed native duration; null means that interval was not observed. `UpdateActivationGate` records closed updates and activated count from the first activation request. `SceneLoadPeriod` runs from `PreLoading` to Stable or the start of cleanup and records `loadingAfterRemovalMicroseconds` for removal outcomes. The three spans share `probeSequence` within a session. Frame and UTC boundaries are observed at both ends; unavailable frames remain null.
 
 ### Scene の phase と要求の結末
 

@@ -37,8 +37,18 @@ namespace OneStarMaker.Runtime.Telemetry
         }
 
         internal static Point Capture()
-            => new(UnitySessionCorrelationContext.SessionId, ObservationMicroseconds(), DateTime.UtcNow.Ticks,
-                UnityPlayerLoopFrameObservation.TryGetCurrentFrame());
+        {
+            var session = UnitySessionCorrelationContext.SessionId;
+            var microseconds = ObservationMicroseconds();
+            var utcTicks = DateTime.UtcNow.Ticks;
+            int? frame = null;
+            try { frame = UnityPlayerLoopFrameObservation.TryGetCurrentFrame(); }
+            catch
+            {
+                // A frame provider can fail during a lifetime transition. Keep the frame missing.
+            }
+            return new Point(session, microseconds, utcTicks, frame);
+        }
 
         internal static void Write(TelemetryStartType name, string? identity, string stage, bool success,
             in Point start, in Point end, in LoadProbeFields fields, long? directorObservationId = null,
