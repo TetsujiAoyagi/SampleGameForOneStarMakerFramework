@@ -6,7 +6,7 @@
 - status: `B`（revision 1、A3 凍結済み。発見 C と独立レビューの阻害の指摘 2 件で差し戻し。1 巡目）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
-- implementation head commit: `43ccf17f403486a7bda83850e3b5048e0a7b7bf3`
+- implementation head commit: `20540076d0c1223a5e0b0c16970898e1ebaba738`
 - A3 凍結記録: 2026-12-26、owner が「コメント来てblocker無し 念のため確認してその後凍結しよ」と指示。対象は revision 1、承認の時の Draft PR head `27c401c8d722ca5bddcc76c6bdda853184a12ece`。[その head への review](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357#pullrequestreview-6513652346)は、凍結を妨げる追加の指摘なし。主担当が、CI の 24 件の成功と、`develop` が計画の base から動いていない事を確かめて凍結した。「起動で変わる 7 つ」（§2 の D4）を含む
 - risk: `high`（公開 API の削除、`SceneBase` と `ISceneFactory` の引数の変更、起動処理の変更）
 - owner: root
@@ -404,7 +404,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 ## 6. Phase B 実装結果
 
-- implementation head: §0 の欄。commit は §4 の順の 5 つと、この記録の commit。
+- implementation head: §0 の欄。commit は §4 の順の 5 つと、差し戻しの修正の 1 つ（下の「差し戻しの修正」）と、記録の commit。
 - 判定・レビューの結論はここに書かない。下の「確かめた事」は実装者が手元で流した結果で、判定の証拠ではない。
 
 ### 計画からの差（B 適応。契約・責務・受け入れ条件は変えていない）
@@ -415,6 +415,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 - `SceneDirector` の `_loadingDisplay` field を消した（使うのは遷移の層だけになった。constructor の引数と null の検査は残る）。この field を reflection で読んでいた VFX の test の組み立て 3 か所は、遷移の層の field から読む形へ直した。言明は変えていない。
 - 編集で触れた SampleGame の `InGameScene.cs`・`OutGameScene.cs`・`OutGameSession.cs` に、無かった `#nullable enable` を足した（contract-audit の検査 1）。
 - メモリの警告の文 `after SwitchScene …`（`SceneTransitions.cs`）は変えていない。観測の出力で（D6 の「観測の名前は変えない」）、`SceneTransitionsTests.Switch_OffDuringSpan_SuppressesObservationAndCompletes` が文字列を見ている。
+- ロードのメモリの警告の文を `AddScene memory` から `Add memory` に変えた（`SceneTelemetry.cs`）。無くなった method の名前を出さないためである。この文字列を読む tool・test は無い。上の `after SwitchScene` は test が文字列を見ているので残した。扱いは揃っていない（C-N1）。
 
 ### 旧新を並べた比較の結果（手順 1。commit `73f0149b` の `StartupSceneRequestsTests`）
 
@@ -422,7 +423,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 | 場面 | 旧 | 写し | D4 の行 |
 |---|---|---|---|
-| hook の例外（4 つの hook）、群の失敗 (b)〜(e)、解放の失敗（回収・Ready の後の自分と子・前の世代） | 元の object | 同じ | 無し |
+| hook の例外（3 つの hook。PreLoad・OnLoaded・OnStabled）、群の失敗 (b)〜(e)、解放の失敗（回収・Ready の後の自分と子・前の世代） | 元の object | 同じ | 無し |
 | hook が自分で投げた取消、ロードの途中で外された | 正常 | 同じ | 無し |
 | 祖先が受理の前から閉じている | `InvalidOperationException` | 同じ | 無し |
 | 祖先が外された | 正常 | `InvalidOperationException` | 変わる 1 |
@@ -458,7 +459,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 4 file の外で消した物（どれも §5.2 の「場面から作り直す物」に名指しされている）: `SceneDirectorTelemetryTests` の表示の 7 件、`SceneFailureReclaimTests.LegacyNecessaryChildAdd_*` の 2 件、`SceneRemovalFailureTests.CleanupFaults_LegacyUnload_ReturnsNormally`、`SceneRemovedLoadFailureTests.LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges` と旧い Unload の場合、`SceneDirectorAddSceneTests.AddScene_AfterOnLoadedTask_IsExecuted`。
 
-§5.3 の名指しの test は、全部その名前で在る。AC12 の 2 件（`AncestorHandover_WritesOneLoadRowPerRequest`・`PreviousReleaseFailure_NextGenerationEndsWithSameException`）は、消す前の code で通る事を先に確かめた。
+§5.3 の名指しの test は、全部その名前で在る。AC12 の 2 件（`AncestorHandover_WritesOneLoadRowPerRequest`・`PreviousReleaseFailure_NextGenerationEndsWithSameException`）は、消す前の code で通る事を先に確かめた。ただし前者は、その時の形では引き継ぎが起きていなかった（C-F1）。直した形での確認は、下の「差し戻しの修正」に在る。
 
 ### 名前の検索（AC1・AC11）で残した行
 
@@ -527,6 +528,41 @@ AC10: `watch-unity-run.ps1` で `PlayerKindEndToEndTests` の 4 本を 1 本ず�
 ### 新しく見つけた事（後続スライス。このスライスの合否を変えない）
 
 - **親の撤去で閉じたロード中の子の hook・`ViewIn` の例外は、どこにも出ない。** 要求は `ParentRemoved`（`Failure` なし）で決着し、log にも残らない。新しい入口の今の振る舞いで、このスライスは変えていない。log に出すかは、失敗の観測を持つ SS-5 の入力にする。
+- **祖先を作った要求が取り下げられた後に、祖先の hook が自分で取消の例外を投げると、祖先が残ったまま誰も進めない場面が在ると読める**（code の読みだけで、動かして確かめていない）。順: C1 の手順が P を作り、P の PreLoad の途中で C1 が取り下げられる。P には別の要求が在る。P の hook が自分で取消の例外を投げると、C1 の手順は自分が閉じているので取消と読み（`IsCancellation`）、P を回収しない。P は手順の触れた祖先にまだ入っていないので、引き継ぎもされない。P の要求は決着しない。新しい入口の、この修正より前からの振る舞いである。起動の Scene が同じ P に合流していると、修正の後は、起動もそこで P の終わりを待ち続ける（修正の前は正常に戻っていた）。
+- **失敗していない祖先の片付けは、今も待たない。** 失敗した祖先の更に上の祖先が、需要が無くなって片付く場面が当たる。D4 が待つと決めたのは失敗した祖先だけである。
+
+### 差し戻しの修正（1 巡目、2026-12-27）
+
+B 適応である。状態・所有者・寿命・公開 API・責務の置き場所は変えていない。
+
+**B1（§8）。** `SceneDirector.WhenFailedAncestorsSettled`（internal。`WhenGenerationSettled` の隣）を足し、起動の写しの `Add` は、元の失敗が見つかったら、誰が持っていても、失敗した祖先の片付けの終わりまで待つ。
+
+- 合流した個体が終わる時点では、祖先の `Failure` も回収の記録も空である。残っているのは、失敗で終わった PreLoad の記録（`_inFlightSceneBaseLoads`）だけなので、それを読んで失敗した祖先を選ぶ。回収がまだ始まっていなければ、祖先の個体の終わりを先に待つ。
+- 例外の object では照合しない。hook が自分で投げた取消の例外は、合流した側には作り直した別の object で届く。
+- 祖先の側の失敗ではない時（起動の Scene 自身の hook の失敗など）に、失敗していない祖先を待つ事は無い。
+- 新しい入口の要求が決着する時点と順は変えていない。待ちは写しだけが使う。前の (f) の待ちもこの method に含まれるので、`FindOriginalFailure` から「失敗を持つ個体」の戻し口を消した。探す順は同じである。
+
+足した test（`StartupSceneRequestsTests`）: `Add_JoinedAncestorPreLoadFails_WaitsAncestorCleanup`（必須の子・`OnDemand` の子 × 親が例外・親が自分で取消、の 4 件）と、`Add_SiblingFailsUnderJoinedAncestor_WaitsAncestorCleanup`（親の hook は投げず、親の PreLoad が待つ兄弟が投げる。親自身には例外が残らない）。
+
+**C-F1（§7）。** `AncestorHandover_WritesOneLoadRowPerRequest` は、C2 を自分の PreLoad で止めたまま、P が Ready に達する事を言明する。C2 は P のロードへ進んでいないので、P を進められるのは引き継いだ手順だけである。その後に C2 を進め、行が 2 本である事を見る。
+
+文書: C-N1・C-N2 はこの節の上の記述、C-N3 は [28 章](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) を直した。
+
+確かめた事（T1。Windows、Unity 6000.6.9f1、`-WithGraphics`。判定の証拠ではない。原記録はこの checkout の `TestResults/`）:
+
+| code | 対象 | 結果 |
+|---|---|---|
+| 直す前の製品に、P12 の誤り（引き継ぎで `SuppressLoadTelemetry` を渡さない）を当てた物（`b1r-red`） | `StartupSceneRequestsTests`・`SceneDirectorTelemetryTests` | 44 件中 6 件 failed。足した 5 件は全部、片付けを止めている間に戻った（`early`）。`AncestorHandover_*` は `P:Completed` の行が 1 本増えた。2 つの誤りは別の経路なので 1 回の run で見た |
+| 消す前の code（`a682ff4b` の `unity/` に、直した `AncestorHandover_*` だけを入れた物。`b1r-before-removal`） | `SceneDirectorTelemetryTests` | 20 件 passed。引き継ぎの test を含む |
+| 直した code（`b1r-fixed2`） | `StartupSceneRequestsTests`・`SceneDirectorTelemetryTests` | 44 件すべて passed。Unity は自分で終了した |
+
+直した code の最初の run（`b1r-fixed`）は、test が始まる前に compile error で止まった。`a682ff4b` から出した旧い file 6 つを作業ツリーから消し忘れたためで、消して流し直した。
+
+流していない物: ほかの class（起動の写しと新しい method を使う所は `StartupSceneRequests` だけである）、判定用の限定 run、§5.3 の patch の判定の run、AC9・AC10、全回帰。動作確認の結果は、修正の前の head の物である。
+
+判定 C への申し送り: 足した 5 件に対する誤った実装の言明の案は「起動の写しが、元の失敗を見つけた後に、失敗した祖先の片付けを待たない」（AC4）。赤になるのは足した 5 件と (f) である。(f) の赤は動かして確かめていない。
+
+機械検査: `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0・warnings 7（どれも harvest の時期の知らせ。1 件増えたのは、§7 と §8 に記録が入ったこの文書である）。
 
 ## 7. Phase C
 
