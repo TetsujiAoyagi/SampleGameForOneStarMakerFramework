@@ -242,4 +242,31 @@ public sealed partial class DebugTelemetryPayloadV1
     [Key(76)]
     public bool? ReservationReturnConfirmed { get; set; }
 
+    [Key(77)]
+    public int? FramesAtLeast16667 { get; set; }
+
+    [Key(78)]
+    public int? FramesAtLeast33334 { get; set; }
+
+    [Key(79)]
+    public long? ProbeSequence { get; set; }
+
+    [Key(80)]
+    public long? QueueMicroseconds { get; set; }
+
+    [Key(81)]
+    public long? NativeStartMicroseconds { get; set; }
+
+    [Key(82)]
+    public long? NativeMicroseconds { get; set; }
+
+    [Key(83)]
+    public int? GateClosedUpdates { get; set; }
+
+    [Key(84)]
+    public int? ActivatedCount { get; set; }
+
+    [Key(85)]
+    public long? LoadingAfterRemovalMicroseconds { get; set; }
+
 }

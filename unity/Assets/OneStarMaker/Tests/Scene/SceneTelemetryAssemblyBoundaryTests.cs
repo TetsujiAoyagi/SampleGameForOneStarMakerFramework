@@ -8,6 +8,9 @@ using NUnit.Framework;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.SceneSystem.Transitions;
+using OneStarMaker.Runtime.Telemetry;
+using OneStarMaker.Runtime.UpdateSystem.Hosting;
+using OneStarMaker.Runtime.AssetManagement.Internal;
 
 namespace OneStarMaker.Tests.SceneSystem
 {
@@ -38,9 +41,19 @@ namespace OneStarMaker.Tests.SceneSystem
         private const string StartNew = "call | Stopwatch.StartNew()";
         private const string Elapsed = "call | Stopwatch.get_Elapsed()";
         private const string TotalMilliseconds = "call | TimeSpan.get_TotalMilliseconds()";
+        private const string LoadProbeFieldsCtor = "call | LoadProbeFields..ctor(Nullable`1<Int64>,Nullable`1<Int64>,Nullable`1<Int64>,Nullable`1<Int64>,Nullable`1<Int32>,Nullable`1<Int32>,Nullable`1<Int64>)";
+        private const string LoadProbePayload = "call | TelemetryPayload.ForLoadProbe(String,String,LoadProbeFields&,Int64,Nullable`1<Int64>,Int64)";
+        private const string LoadProbeWrite = "call | LoadProbeTelemetry.Write(TelemetryStartType,String,String,Boolean,LoadProbeTelemetry+Point&,LoadProbeTelemetry+Point&,LoadProbeFields&,Nullable`1<Int64>,Int64)";
+        private const string SessionId = "call | UnitySessionCorrelationContext.get_SessionId()";
+        private const string NextProducerSequence = "call | UnitySessionCorrelationContext.NextProducerSequence()";
+        private const string WriteRecord = "call | AppTelemetry.WriteRecord(TelemetryRecord&)";
+        private const string IsEnabled = "call | AppTelemetry.get_IsEnabled()";
+        private const string LoadProbeClock = "call | SceneTelemetry+Builders.get_LoadProbeCapture()";
 
         private static readonly (string Method, string Use, int Count)[] Allowed =
         {
+            ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.Capture()", 1),
+            ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             // 初期化: 観測の ID の採番と、memory の取得の既定の参照（呼び出しではない）。
             ("SceneDirector..ctor/9", GenerateId, 1),
             ("SceneDirector..ctor/9", CaptureReference, 1),
@@ -52,12 +65,58 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", UtcNow, 1),
             ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", StartNew, 1),
 
+            // 新たに走査する primitive が既存の Scene 観測で使われる位置と回数。
+            ("SceneDirector+<AddSceneRequest>d__.MoveNext/0", IsEnabled, 2),
+            ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", IsEnabled, 1),
+            ("SceneDirector.<UnloadSceneCore>g__WriteOutcome/4", IsEnabled, 1),
+            ("SceneDirector.WriteRemoveOutcome/3", IsEnabled, 1),
+            ("SceneTelemetry.BuildRecord/6", SessionId, 1),
+            ("SceneTelemetry.BuildRecord/6", NextProducerSequence, 1),
+            ("SceneTelemetry.CanBuildSpan/3", IsEnabled, 1),
+            ("SceneTelemetry.Write/7", IsEnabled, 1),
+            ("SceneTelemetry.Write/7", WriteRecord, 1),
+            ("SceneTransitions.FinishSpan/5", IsEnabled, 1),
+
             // 時計の換算。
-            ("SceneTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),
+            ("SceneTelemetry.ObservationMicroseconds/0", "call | LoadProbeTelemetry.ObservationMicroseconds()", 1),
+            ("LoadProbeTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),
+            ("LoadProbeTelemetry.Capture/0", "call | LoadProbeTelemetry.ObservationMicroseconds()", 1),
+            ("LoadProbeTelemetry.Capture/0", SessionId, 1),
+            ("LoadProbeTelemetry.Capture/0", UtcNow, 1),
+            ("LoadProbeTelemetry.Capture/0", "call | LoadProbeTelemetry.CaptureFrame()", 1),
+            ("LoadProbeTelemetry.CaptureFrame/0", "call | UnityPlayerLoopFrameObservation.TryGetCurrentFrame()", 1),
+            ("LoadProbeTelemetry.Write/9", IsEnabled, 1),
+            ("LoadProbeTelemetry.Write/9", SessionId, 1),
+            ("LoadProbeTelemetry.Write/9", NextProducerSequence, 1),
+            ("LoadProbeTelemetry.Write/9", LoadProbeFieldsCtor, 1),
+            ("LoadProbeTelemetry.Write/9", LoadProbePayload, 1),
+            ("LoadProbeTelemetry.Write/9", GenerateId, 2),
+            ("LoadProbeTelemetry.Write/9", NewMetadata, 1),
+            ("LoadProbeTelemetry.Write/9", NewRecord, 1),
+            ("LoadProbeTelemetry.Write/9", WriteRecord, 1),
             ("SceneRequest..ctor/4", "call | SceneTelemetry.BuildRequestStart()", 1),
             ("SceneTelemetry.BuildRequestStart/0", "call | SceneTelemetry.ObservationMicroseconds()", 1),
             ("SceneTelemetry.BuildRequestStart/0", UtcNow, 1),
             ("SceneTelemetry.BuildRequestStart/0", "call | UnityPlayerLoopFrameObservation.TryGetCurrentFrame()", 1),
+            ("SceneTelemetry.OnLoadStarted/0", IsEnabled, 1),
+            ("SceneTelemetry.OnLoadStarted/0", LoadProbeClock, 1),
+            ("SceneTelemetry.OnLoadClosing/1", IsEnabled, 1),
+            ("SceneTelemetry.OnLoadClosing/1", "call | SceneTelemetry+Builders.get_LoadProbeClosingClock()", 1),
+            ("SceneTelemetry.CompleteLoadPeriod/1", IsEnabled, 1),
+            ("SceneTelemetry.CompleteLoadPeriod/1", LoadProbeClock, 1),
+            ("ContentSceneLoadProbe..ctor/1", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
+            ("ContentSceneLoadProbe.TryObserveTime/1", IsEnabled, 1),
+            ("ContentSceneLoadProbe.CaptureEndTime/0", IsEnabled, 1),
+            ("ContentSceneLoadProbe.CaptureEndTime/0", SessionId, 1),
+            ("ContentSceneLoadProbe.CaptureEndTime/0", UtcNow, 1),
+            ("ContentSceneLoadProbe.Complete/4", IsEnabled, 1),
+            ("ContentSceneLoadProbe.Complete/4", "call | LoadProbeTelemetry.CaptureFrame()", 1),
+            ("ContentSceneLoadProbe.Complete/4", LoadProbeFieldsCtor, 1),
+            ("ContentSceneLoadProbe.Complete/4", LoadProbeWrite, 1),
+            ("ActivationGateProbe.Complete/2", LoadProbeFieldsCtor, 1),
+            ("ActivationGateProbe.Complete/2", LoadProbeWrite, 1),
+            ("SceneLoadPeriodProbe.Complete/2", LoadProbeFieldsCtor, 1),
+            ("SceneLoadPeriodProbe.Complete/2", LoadProbeWrite, 1),
             ("SceneDirector+ScenePair..ctor/3", "call | SceneLifecycleManager.set_PhaseObserver(IScenePhaseObserver)", 1),
             ("SceneDirector.RunCleanupSync/3", "call | SceneLifecycleManager.CloseCurrentPhase()", 1),
             ("SceneRequest.Publish/0", "call | SceneTelemetry.WriteRequest(String,SceneInstance,SceneAddOutcome,SceneTelemetry+RequestStart)", 1),
@@ -121,7 +180,8 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var errors = new List<string>();
             var found = SceneTelemetryAssemblyScanner.Scan(
-                new[] { typeof(SceneDirector), typeof(SceneBase), typeof(SceneRequest), typeof(SceneTelemetry), typeof(SceneTransitions) }, errors);
+                new[] { typeof(SceneDirector), typeof(SceneBase), typeof(SceneRequest), typeof(SceneTelemetry), typeof(SceneTransitions),
+                    typeof(LoadProbeTelemetry), typeof(ContentSceneLoadProbe), typeof(ActivationGateProbe), typeof(SceneLoadPeriodProbe) }, errors);
             foreach (var pair in found)
             {
                 TestContext.WriteLine(pair.Value + " x " + pair.Key);

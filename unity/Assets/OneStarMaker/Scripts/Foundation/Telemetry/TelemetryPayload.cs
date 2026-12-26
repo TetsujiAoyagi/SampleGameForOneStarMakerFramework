@@ -32,6 +32,7 @@ namespace OneStarMaker.Foundation.Telemetry
         StreamingStats = 6,
         FrameInterval = 7,
         AssetRetention = 8,
+        LoadProbe = 9,
     }
 
     /// <summary>距離政策と Stable 境界の観測値。null は、その行で観測していない値。</summary>
@@ -151,6 +152,7 @@ namespace OneStarMaker.Foundation.Telemetry
         public readonly StreamingStatsFields StreamingStats;
         public readonly FrameIntervalFields FrameInterval;
         public readonly AssetRetentionFields AssetRetention;
+        public readonly LoadProbeFields LoadProbe;
 
         /// <summary>memory timing ブロックを持つか（Shape 判定の糖衣）。</summary>
         public bool HasTimingMemory => Shape == TelemetryPayloadShape.TimingMemory;
@@ -189,7 +191,8 @@ namespace OneStarMaker.Foundation.Telemetry
             long instanceSequence = 0,
             StreamingStatsFields streamingStats = default,
             FrameIntervalFields frameInterval = default,
-            AssetRetentionFields assetRetention = default)
+            AssetRetentionFields assetRetention = default,
+            LoadProbeFields loadProbe = default)
         {
             Shape = shape;
             TargetIdentity = targetIdentity;
@@ -216,6 +219,7 @@ namespace OneStarMaker.Foundation.Telemetry
             StreamingStats = streamingStats;
             FrameInterval = frameInterval;
             AssetRetention = assetRetention;
+            LoadProbe = loadProbe;
         }
 
         /// <summary>Scene の個体の連番を付けた写しを返す（他の項目は変えない）。</summary>
@@ -245,7 +249,8 @@ namespace OneStarMaker.Foundation.Telemetry
                 instanceSequence,
                 StreamingStats,
                 FrameInterval,
-                AssetRetention);
+                AssetRetention,
+                LoadProbe);
 
         /// <summary>
         /// Scene* / AppStartup 用。cpu/gpu は載せない（区間 CPU 計測が無いのに欄を持たない）。
@@ -306,6 +311,14 @@ namespace OneStarMaker.Foundation.Telemetry
             => new(TelemetryPayloadShape.FrameInterval, targetIdentity, stage,
                 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, fields.UnityFrame ?? 0,
                 frameInterval: fields);
+
+        public static TelemetryPayload ForLoadProbe(string? targetIdentity, string stage, in LoadProbeFields fields,
+            long observationMicroseconds, long? directorObservationId = null, long instanceSequence = 0)
+            => new(TelemetryPayloadShape.LoadProbe, targetIdentity, stage,
+                0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0,
+                instanceSequence: instanceSequence, streamingStats: new StreamingStatsFields(
+                    observationMicroseconds: observationMicroseconds, directorObservationId: directorObservationId),
+                loadProbe: fields);
 
         public static TelemetryPayload ForAssetRetention(string? targetIdentity, string stage, in AssetRetentionFields fields)
             => new(TelemetryPayloadShape.AssetRetention, targetIdentity, stage,

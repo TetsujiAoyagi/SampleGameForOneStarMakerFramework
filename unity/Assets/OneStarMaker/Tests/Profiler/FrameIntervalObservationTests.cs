@@ -35,6 +35,9 @@ namespace OneStarMaker.Tests.Profiler
             Assert.That(first.MissingSlots, Is.EqualTo(108));
             Assert.That(new[] { first.FramesUnder25000, first.FramesUnder41667, first.FramesUnder58333, first.FramesAtLeast58333 },
                 Is.EqualTo(new[] { 2, 3, 3, 4 }));
+            Assert.That(first.FramesAtLeast16667, Is.EqualTo(11));
+            Assert.That(first.FramesAtLeast33334, Is.EqualTo(8));
+            Assert.That(first.ObservationMicroseconds, Is.EqualTo(ticks + 1));
             Assert.That(first.MaxIntervalMicroseconds, Is.EqualTo(70000));
             var second = observation.Observe(249, ticks + 2)!.Value;
             Assert.That(second.FirstFrame, Is.EqualTo(130));
@@ -56,6 +59,46 @@ namespace OneStarMaker.Tests.Profiler
             Assert.That(resumed.FirstFrame, Is.EqualTo(490));
             Assert.That(resumed.ValidSlots, Is.EqualTo(1));
             Assert.That(resumed.MaxIntervalMicroseconds, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WindowCountsBudgetOverruns()
+        {
+            var observation = new FrameIntervalObservation(1_000_000, false);
+            observation.Observe(0, 0);
+            long ticks = 0;
+            int[] intervals = { 16666, 16667, 33333, 33334 };
+            for (var frame = 1; frame <= 119; frame++)
+            {
+                var interval = intervals[(frame - 1) % intervals.Length];
+                ticks += interval;
+                var closed = observation.Observe(frame, ticks);
+                if (frame == 119)
+                {
+                    Assert.That(closed, Is.Not.Null);
+                    Assert.That(closed!.Value.FramesAtLeast16667, Is.EqualTo(89));
+                    Assert.That(closed.Value.FramesAtLeast33334, Is.EqualTo(29));
+                }
+            }
+        }
+
+        [Test]
+        public void WindowTimestampUsesClosingObservation()
+        {
+            const long frequency = 10_000_000;
+            var exact = new FrameIntervalObservation(frequency, false);
+            Assert.That(exact.Observe(0, 5011), Is.Null);
+            Assert.That(exact.Observe(118, 5129), Is.Null);
+            var atEnd = exact.Observe(119, 5130);
+            Assert.That(atEnd, Is.Not.Null);
+            Assert.That(atEnd!.Value.ObservationMicroseconds, Is.EqualTo(513));
+
+            var overshoot = new FrameIntervalObservation(frequency, false);
+            Assert.That(overshoot.Observe(0, 5000), Is.Null);
+            Assert.That(overshoot.Observe(118, 5119), Is.Null);
+            var pastEnd = overshoot.Observe(120, 5120);
+            Assert.That(pastEnd, Is.Not.Null);
+            Assert.That(pastEnd!.Value.ObservationMicroseconds, Is.EqualTo(512));
         }
 
         [Test]
