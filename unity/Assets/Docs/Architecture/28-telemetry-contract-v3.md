@@ -103,7 +103,14 @@ MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**exp
 
 ### Scene load probes
 
-`LoadProbe` is a Summary span shape. `FrameIntervalSummary` adds cumulative counts for intervals at least 16.667 ms and 33.334 ms plus the monotonic timestamp at window close. `ContentSceneLoad` separates semaphore queue, native call start, and observed native duration; null means that interval was not observed. `UpdateActivationGate` records closed updates and activated count from the first activation request. `SceneLoadPeriod` runs from `PreLoading` to Stable or the start of cleanup and records `loadingAfterRemovalMicroseconds` for removal outcomes. The three spans share `probeSequence` within a session. Frame and UTC boundaries are observed at both ends; unavailable frames remain null.
+Summary では `ContentSceneLoad`、`UpdateActivationGate`、`SceneLoadPeriod` を `LoadProbe` span として記録する。3 種は session ごとの `probeSequence` を共用する。各端点の UTC と frame を観測し、経過時間と区間の照合には単調時計を使う。取得できなかった欄は省略し、実測の 0 は保存する。
+
+- `ContentSceneLoad` は Content Directory の Scene を対象とし、semaphore の待ち、Unity に渡した時刻、native 完了までの所要を持つ。native 区間には Unity 内の順番待ちと PlayerLoop への復帰が入りうる。幅の効果は同じ飛行の `elapsedMs` を比較し、queue と native は内訳として読む。
+- `UpdateActivationGate` は Director 接続後の最初の要請（`ElementRegistered` または `SceneAdded`）から活性化終了までを測る。閉じていた Update の回数と活性化件数を保存し、活性化が投げた時は件数を省略する。
+- `SceneLoadPeriod` は PreLoad 開始から Stable または片付け開始までを測る。最初の閉鎖理由で分類し、撤去された個体では閉鎖後の時間も保存する。PreLoad 前の待ちを読むときは、Verbose の `StreamingStats` の発行・`AddBound` と `SceneRequest` を参照する。個体は `directorObservationId` と `instanceSequence` で照合する。
+- `FrameIntervalSummary` は既存の `FrameInterval` sample。Profiler が有効で窓が閉じるたび、16.667 ms と 33.334 ms 以上の累積件数と窓の終了時刻を保存する。連続する窓が覆った観測時間と一緒に集計し、抜けた窓には欠測を記す。
+
+[PR #345](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345) の Editor Built Play で、Title → InGame の Summary 保存ログと CLI の 4 種の出力を照合した。Unity 6000.6.9f1、Direct3D11、`spring-planner-whitebox` を使用した。異なる 12 identity の native 区間に重なりはなく、保存範囲の `probeSequence` は連続した。
 
 ### Scene の phase と要求の結末
 
