@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。`develop` の取り込みまでレビューが済み、阻害の指摘は 0 件。判定 C の前）
+- status: `C`（revision 1、A3 凍結済み。`develop` の取り込みまでレビューが済み、阻害の指摘は 0 件。判定 C は GO。証拠の監査の前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`
@@ -14,7 +14,8 @@
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（§5.5・§5.12・§5.14）、`04-app-startup.md`、`28-telemetry-contract-v3.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（§9 の「次の作業」の 7、SS-5 の「SS-4 から移送した入力」の 1 と 5、§10 の 4）
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
-- Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
+- evidence bundle: 判定 C の原記録を `evidence stage` でローカルに固定し、別の process の `fetch` で全 file の一致を確かめた（locality は `local`、task は `scene-old-entry-removal`）。取得案内は、判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/judge-c/guide.json`。結論と所見は入れていない
+- Phase A snapshot・Phase B result・C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 判定 C（新しい session。実行と判断の両方を受け持つ）。
   - 次の作業: 今の implementation head で §5 の判定必須テストを 1 回取り、AC1〜AC14 を 1 つずつ証拠と対応付けて GO / NO-GO を書く。
@@ -861,7 +862,53 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 
 ### 判定 C
 
-未着手
+**GO。** AC1〜AC14 は全部満たされている。阻害の欠陥は見つからなかった。
+
+- 対象: implementation base `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`、implementation head `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`。run は、この文書だけが違う commit `17ea3ce95de3550b3a29b623c271228cb78c2cde` の checkout で流した（AC9 の検証用 checkout は implementation head）。2026-12-27、Windows、Unity 6000.6.9f1。
+- 担当・モデル: Claude Opus 5.6（Anthropic）。実行と判断の両方。実装とレビューに関わっていない新しい session だが、実装の担当と同じ系列なので `独立性制約あり`。
+- 証拠の所在: §0 の evidence bundle。
+
+#### 受け入れ条件との対応
+
+| # | 結果 | 証拠 |
+|---|---|---|
+| AC1 | 満たす | 名前の検索。型の名前、`GetMethod("AddScene")`、`SceneController`・`SceneOperations`、語としての `ReadyRemoval`・`BeforeBody` は 0 件。残る行は §6 の「残した行」の表と合う。起動処理の `Add`・`Remove` は全部 `StartupSceneRequests` を通る |
+| AC2〜AC5・AC14 | 満たす | 限定 run の `StartupSceneRequestsTests`（22 method・26 case）と `BootstrapSourcePolicyTests`。P1〜P4・P13・P14・P17〜P25 で名指しの test が赤 |
+| AC6 | 満たす | 限定 run と、base から head までの test の差分。変えた言明は全部、§5.2 の形か AC6 の 3 つの例外に当たる |
+| AC7 | 満たす | §5.2 の表の移し先の test が、全部限定 run に在って通った。P5〜P12・P16 で名指しの test が赤 |
+| AC8 | 満たす | `SceneDirectorMiscTests` の進捗の test。P5・P16 で赤 |
+| AC9 | 満たす | s43a の `E1`・`E2`・`E4`・`E5` で `Title` が `ContentDirectory` から載り、log に `stable=True`。`E6` で `addTitle`・`addHpGauge` が `requested` を返し、その後に `Title`（`ContentOverlay`）と `HpGauge`（`ContentDirectory`）の load の記録。5 回とも Play の記録の error と exception は 0 |
+| AC10 | 満たす | `LaunchSmoke`: receipt は `succeeded` が真で `completed`、段は `PlayerContentStage` の 10 個を順に全部、exit 0。`LaunchPlayable`: `Player content first scene: scene=Title … kind=playable stable=True`、60 秒動き続け、閉じる要求で exit 0 |
+| AC11 | 満たす | 検索の全件と、`SceneTransitions` の例外の文・公開の型の comment の読み。`docs-audit` は errors 0 |
+| AC12 | 満たす | 追加の 2 件が限定 run で通った。引き継ぎの行は P12 で赤 |
+| AC13 | 満たす | `Capture_DeferredRemove_ShowsPendingUntilRemovalStarts` が限定 run で通った |
+
+#### 流した物
+
+| 項目 | 結果 |
+|---|---|
+| 限定 run | 2,130 件が全部通過。skip 0、compile error 0、step は `passed`、自然終了 |
+| 誤った実装の patch 24 本（P1〜P14・P16〜P25） | 24 本とも名指しの test が赤。compile error は 0、強制終了は 0。message を読み、赤の理由が言明の誤りである事を確かめた。毎回元へ戻し、差分が無い事を見た |
+| `ScenarioDriver.Tests.ps1` | 22 件が全部通過 |
+| `contract-audit.ps1 -BaseRef origin/develop` | errors 0・warnings 0 |
+| `docs-audit.ps1` | errors 0・warnings 7（harvest の時期の知らせ） |
+| s43a（AC9） | driver は exit 0、全 case が 1 回目で `base=ok`。Editor の 7 回は全部自然終了 |
+| `PlayerKindEndToEndTests` の 4 本（AC10） | どれも XML は 1 件 passed。`LaunchSmoke`・`LaunchPlayable` の step は `passed`。`BuildSmoke`・`BuildPlayable` の step は、log の `CS8773`（63 行ずつ。ほかの compile error は無い）で `failed`。動作確認の時と同じ |
+
+- P5 の赤の message は「期待した log が出ない」である。XML の assert は 0 件で、要求を待つ所で例外が出て、後の言明へ進んでいない。通知の例外が生成の失敗として拾われた結果なので、言明の誤りによる赤と読んだ。
+- P20・P22・P24・P25 は、誤りが表に出る case だけが赤で、出ない case は緑のままである。§7 の申し送りの読みと合う。
+
+#### 決めた読み（合否を変えない）
+
+- **AC10 の「6 段」:** `AbstractApplicationInitializer.RunPlayerContentSmokeAsync` の comment が、smoke の手順を括って数えた数である。receipt の `PlayerContentStage` は、同じ手順を 10 個に分けて記録する。数も中身も、計画の base から変わっていない。「全部を記録」を、10 個が順に全部在る事と読んだ。6 つの括り方がどれでも、これより緩くはならない。
+- **強制終了した取得:** s43a の `P1`・`P2`（publish）と `BuildSmoke` は、成果物と記録を書いた後に既知の終了 stall になり、Harness README の条件を確かめて止めた。この 3 回は成功の証拠に数えない。AC9 と AC10 の文が問うのは Editor の Play と Player の起動で、その run（`E1`〜`E6`・`LaunchSmoke`・`LaunchPlayable`）は全部自然終了した。`BuildPlayable` も自然終了した。`driver.jsonl` は `P1`・`P2` を `forced` 偽と書くので、同じ証拠の note と合わせて読む。
+
+#### 未実行・未確認
+
+- `s43b2`・`s43d`・`s94a`・`SampleGameUnitPlayProbe` は**未実行**。直した文字列と呼び出しを、`SceneDirector` の公開の `Add`・`Remove`・`GetContentLoadRecord` と 1 件ずつ突き合わせて読み、引数の形が合う事だけを確かめた。
+- `CS8773` の行数が過去の 57 行から増えた理由と、`LaunchPlayable` の URP の shader の警告 4 行が前から在るかは調べていない。どちらも受け入れ条件に当たらない。
+- Player の Build は、`UniversalRenderPipelineGlobalSettings.asset` の書き換えと、空の親 folder の `.meta` を作業ツリーに残した。差分と一覧を証拠に写してから戻した。
+- 全件の EditMode は流していない（全回帰ゲートの範囲）。
 
 ## 8. Phase C'
 
