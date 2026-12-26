@@ -133,6 +133,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 else Fail(id, stats + "\n    " + err, null);
             }
 
+            foreach ((string id, Func<(string? Error, string Stats)> run) in KernelRecheckChecks.All())
+            {
+                if (!Want(id)) continue;
+                (string? err, string stats) = run();
+                if (err == null) Pass(id, stats);
+                else Fail(id, stats + "\n    " + err, null);
+            }
+
             foreach (HazardCase h in KernelHazards.All())
             {
                 string id = "hazard:" + h.Spec.Id;
@@ -328,7 +336,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (id == "explore:incremental") return GroupK1aIncremental;
             if (id == "explore:chain" || id == "explore:chain_plain") return GroupK1aChain;
             if (Is("explore:grid_")) return GroupK1aGrid;
-            if (Is("key:") || Is("case:") || Is("cost:") || Is("hazard:") || Is("explore:")) return GroupK1a;
+            if (Is("key:") || Is("case:") || Is("cost:") || Is("recheck:") || Is("hazard:") || Is("explore:")) return GroupK1a;
             if (KernelAbandonCases.IsWide(id)) return GroupK2aWide;
             if (Is("abandon-never:grid_")) return GroupK2aNeverGrid;
             if (Is("abandon-never:")) return GroupK2aNever;

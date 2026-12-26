@@ -114,7 +114,8 @@ namespace SampleGame.DependOnAll
                 _cameraBackgroundApplier,
                 companionSet,
                 renderEnvironment,
-                vfx);
+                vfx,
+                ContentReadiness);
         }
 
         // 所有と解放は Framework の VFX composition が持つ（ReleaseAll で VfxSystem の後に Dispose する）。

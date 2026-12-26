@@ -15,7 +15,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// - pump は再入しない。port の中から API が呼ばれたら、事実を書いて印を立てて戻り、pump はもう 1 周する。
     ///   段の完了は、同期に完了した時も処理待ちの列を通す。
     /// - pump は、閉じる規則（遅らせた Remove が効く・待っても枠を取れない個体が失敗する）を効く物が
-    ///   無くなるまで当て、その後で進める規則を 1 歩だけ当てて戻る。1 件でも進んだら全部の個体を見直す。
+    ///   無くなるまで当て、その後で進める規則を 1 歩だけ当てて戻る。1 件でも進んだら見直す。見直すのは、pump の始めは全部の個体、
+    ///   その後は変わった個体と、それを待っていた個体だけ（KernelRecheck）。選ばれる個体と順は、毎回全部を見直した時と同じ。
+    ///   事実を書いたら、書いた個体を Changed で伝える（伝え忘れると、その個体を待つ個体が、同じ pump の中で進まない）。
     /// - 同じ時点で閉じる個体は、全部集めてから 1 度に閉じる（CloseTogether）。1 個体ずつ閉じて伝えると、先に見た
     ///   個体の伝播が兄弟の閉じた理由を書き換え、終わりの理由が見る順で変わる。
     /// - 個体は作った順（親が先）に見る。再入の無い入力列の結果はこの順に依らないが、port の中からの同期の API と
@@ -58,7 +60,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         private readonly List<KernelInstance> _instances = new List<KernelInstance>();
         /// <summary>作った個体の数（次の個体の通し番号）。</summary>
         private int _createdCount;
-        private readonly KernelMateScan _mates = new KernelMateScan();
+        private readonly KernelMateScan _mates;
+        /// <summary>
+        /// 毎周、全部の個体を見直す（検査のための生成引数。製品の呼び手は指定しない）。変わった個体だけを見直す向きとの突き合わせと、
+        /// 契約の変更を外した変種が使う（待つ相手の表は、既定の規則の分しか持たない）。この向きは、候補・待ち手・pump の間の
+        /// 仲間の控えを使わない（共有すると、同じ誤りが両方に出て突き合わせが通る）。
+        /// </summary>
+        private readonly bool _rescanAll;
+        private readonly KernelRecheck _recheck;
+        /// <summary>閉じる規則の 1 回の間だけ使う、見直す個体の並び（使い終えたら空にする）。</summary>
+        private readonly List<KernelInstance> _closingCandidates = new List<KernelInstance>();
         private readonly KernelNameSlots _slots;
         private readonly int[] _generationCounts;
         private readonly List<PendingCompletion> _completions = new List<PendingCompletion>();
@@ -98,12 +109,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         internal SceneKernel(KernelDefinitions definitions, IKernelPort port, bool scanBackward = false,
-            KernelContractVariant variant = default)
+            KernelContractVariant variant = default, bool rescanAll = false)
         {
             _definitions = definitions;
             _port = port;
             _scanBackward = scanBackward;
             _variant = variant;
+            _rescanAll = rescanAll || !variant.IsDefault;
+            _mates = new KernelMateScan(scanBackward);
+            _recheck = new KernelRecheck(scanBackward);
             _slots = new KernelNameSlots(definitions.Count);
             _generationCounts = new int[definitions.Count];
         }
@@ -115,6 +129,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal bool IsDisposed => _disposed;
         internal bool ScanBackward => _scanBackward;
         internal KernelContractVariant Variant => _variant;
+        internal bool RescanAll => _rescanAll;
 
         // ── API: 事実を書いて pump を起こす ─────────────────────────────
 
@@ -273,6 +288,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (KernelGuards.RemoveMustWait(m, _definitions))
                 {
                     m.RemoveDeferred = true;
+                    Changed(m);
                     if (_variant.WithoutDelta1)
                     {
                         // 必須の子への Remove は、親が Ready に達するか終わるまで遅らせる（Δ1 の (c)。K1a のまま）。
@@ -469,6 +485,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             _slots.Enqueue(m);
             Emit(new KernelEffect(KernelEffectKind.InstanceCreated, m));
+            Changed(m);
+            if (parent != null)
+            {
+                Changed(parent);
+            }
+
             return m;
         }
 
@@ -640,6 +662,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 m.CancelRequested = true;
                 Emit(new KernelEffect(KernelEffectKind.CancelRequested, m, KernelStage.PreLoad));
             }
+
+            Changed(m);
         }
 
         /// <summary>
@@ -678,6 +702,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// </summary>
         private void PropagateAbandonment()
         {
+            // 見限られた個体が 1 つも居なければ、及ぶ先も無い（個体どうしの組を見ずに終わる）。
+            if (!_rescanAll && !AnyAbandoned())
+            {
+                return;
+            }
+
             bool marked;
             do
             {
@@ -696,10 +726,27 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             while (marked);
         }
 
+        private bool AnyAbandoned()
+        {
+            foreach (KernelInstance m in _instances)
+            {
+                KernelScanProbe.Look(1);
+                if (m.Abandoned)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>印を付け、未決着の待ち手をその場で決着させる。片付けの状態には触らない。</summary>
         private void MarkAbandoned(KernelInstance m)
         {
             m.Abandoned = true;
+            // 同じ名前の列で後ろに居る、まだ枠を取っていない個体が、閉じる規則で失敗する。
+            Changed(m);
+            ChangedLine(m.Name);
             Emit(new KernelEffect(KernelEffectKind.InstanceAbandoned, m));
             KernelRequestOutcome outcome = KernelRequests.AbandonedRequestOutcome(m);
             foreach (KernelRequest request in m.PendingRequests)
@@ -752,6 +799,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             m.Canonicalize();
             KernelScanProbe.Look(_instances.Count);
             _instances.Remove(m);
+            _recheck.Ended(m);
             KernelInstance? p = m.Parent;
             if (p == null)
             {
@@ -765,6 +813,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             {
                 p.OwnedChildren[owned] = KernelOwnedChild.HasEnded;
             }
+
+            Changed(p);
         }
 
         /// <summary>部分木の解放の失敗を、親へ 1 段だけ伝える。</summary>
@@ -792,6 +842,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             m.PendingRequests.Clear();
+            Changed(m);
         }
 
         private void Settle(KernelRequest request, KernelRequestOutcome outcome)
@@ -808,6 +859,37 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         private void Emit(in KernelEffect effect) => _effects.Add(effect);
+
+        /// <summary>
+        /// 個体の事実を書いた後に呼ぶ。pump の中でだけ働き、その個体と、それを待つ個体を見直しの候補へ戻す。pump の外で書いた事実は、
+        /// 次の pump が始めに全部の個体を見るので拾われる。毎周、全部の個体を見直す向きでは何もしない。
+        /// </summary>
+        private void Changed(KernelInstance m)
+        {
+            if (!_recheck.IsActive)
+            {
+                return;
+            }
+
+            _recheck.Changed(m);
+            _mates.Changed(m);
+        }
+
+        /// <summary>名前の枠の事実（隔離・見限り）を書いた後に呼ぶ。同じ名前の列の全部の個体を、見直しの候補へ戻す。</summary>
+        private void ChangedLine(int name)
+        {
+            if (!_recheck.IsActive)
+            {
+                return;
+            }
+
+            IReadOnlyList<KernelInstance> line = _slots.Generations(name);
+            for (int i = 0; i < line.Count; i++)
+            {
+                KernelScanProbe.Look(1);
+                Changed(line[i]);
+            }
+        }
 
         private void EmitState(KernelInstance m, SceneState state)
         {
@@ -856,11 +938,20 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _pumping = true;
             try
             {
+                if (!_rescanAll)
+                {
+                    _recheck.Begin(_instances);
+                }
+
                 int steps = 0;
                 while (true)
                 {
                     KernelScanProbe.Look(1);
-                    _mates.Clear(); // 前の周で進んだので、控えの答えは古い
+                    if (_rescanAll)
+                    {
+                        _mates.Clear(); // 前の周で進んだので、控えの答えは古い
+                    }
+
                     FlushEffects();
                     if (_disposed)
                     {
@@ -875,12 +966,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         KernelScanProbe.Look(_completions.Count);
                         _completions.RemoveAt(0);
                         ApplyCompletion(c);
+                        Changed(c.Instance);
                         continue;
                     }
 
                     // (1) 閉じる規則を、効く物が無くなるまで。
                     bool closedAny = false;
-                    while (ApplyClosingRules())
+                    while (_rescanAll ? ApplyClosingRules() : ApplyClosingRulesToChanged())
                     {
                         KernelScanProbe.Look(1);
                         closedAny = true;
@@ -894,14 +986,21 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                     // (2) 進める規則を 1 歩だけ。進んだら (1) へ戻る（進んだ結果で、閉じる規則が効く事がある）。
                     bool stepped = false;
-                    for (int i = 0; i < _instances.Count; i++)
+                    if (_rescanAll)
                     {
-                        KernelScanProbe.Look(1);
-                        if (Step(_instances[Order(i)]))
+                        for (int i = 0; i < _instances.Count; i++)
                         {
-                            stepped = true;
-                            break;
+                            KernelScanProbe.Look(1);
+                            if (Step(_instances[Order(i)], out _, out _))
+                            {
+                                stepped = true;
+                                break;
+                            }
                         }
+                    }
+                    else
+                    {
+                        stepped = StepNextCandidate();
                     }
 
                     if (stepped)
@@ -919,9 +1018,43 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
             finally
             {
+                // 例外で抜ける時も、候補・待ち手・控えを残さない（次の pump は、始めに全部の個体を見る）。
+                _recheck.End();
                 _mates.Clear();
                 _pumping = false;
             }
+        }
+
+        /// <summary>
+        /// 進める規則を、候補のうち番号の順（scanBackward なら逆順）に当て、最初に進んだ 1 歩で戻る。進めなかった個体は候補から外し、
+        /// 進めない理由の個体を待たせる。候補でない個体は、見ても進まず、状態も書かないので、選ばれる個体は全部を見直した時と同じ。
+        /// </summary>
+        private bool StepNextCandidate()
+        {
+            bool stepped = false;
+            KernelInstance? m;
+            while ((m = _recheck.NextAdvance()) != null)
+            {
+                KernelScanProbe.Look(1);
+                if (Step(m, out KernelInstance? waitFor, out bool always))
+                {
+                    Changed(m);
+                    stepped = true;
+                    break;
+                }
+
+                if (always)
+                {
+                    _recheck.Hold(m);
+                }
+                else
+                {
+                    _recheck.Park(m, waitFor);
+                }
+            }
+
+            _recheck.ReleaseHeld();
+            return stepped;
         }
 
         private static void CountRule(ref int steps)
@@ -1001,6 +1134,51 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return true;
         }
 
+        /// <summary>
+        /// ApplyClosingRules と同じ組を、変わった個体だけを見て作る。組は番号の順（scanBackward なら逆順）に並べる（効果の順を、全部を
+        /// 見直した時と同じにするため）。遅らせた Remove を持つ閉じていない個体は、効く条件が祖先の鎖の全部に依るので、待つ相手を
+        /// 絞らず、閉じる規則を当てるたびに見直す。
+        /// </summary>
+        private bool ApplyClosingRulesToChanged()
+        {
+            List<Closing>? batch = null;
+            int count = _recheck.TakeClosing(_closingCandidates);
+            for (int i = 0; i < count; i++)
+            {
+                KernelScanProbe.Look(1);
+                KernelInstance m = _closingCandidates[i];
+                KernelCloseReason reason = ClosingReason(m);
+                if (reason != KernelCloseReason.None)
+                {
+                    batch ??= new List<Closing>();
+                    var closing = new Closing(m, reason, m.DrainDeferred ? m.DrainRoot : null);
+                    int at = batch.Count;
+                    batch.Add(closing);
+                    while (at > 0 && (_scanBackward ? batch[at - 1].Instance.Id < m.Id : batch[at - 1].Instance.Id > m.Id))
+                    {
+                        KernelScanProbe.Look(1);
+                        batch[at] = batch[at - 1];
+                        at--;
+                    }
+
+                    batch[at] = closing;
+                }
+                else if (m.RemoveDeferred && !m.IsClosed)
+                {
+                    _recheck.RecheckClosingAgain(m);
+                }
+            }
+
+            _closingCandidates.Clear();
+            if (batch == null)
+            {
+                return false;
+            }
+
+            CloseTogether(batch);
+            return true;
+        }
+
         /// <summary>閉じる規則はこの 2 つだけ。当たらなければ None。</summary>
         private KernelCloseReason ClosingReason(KernelInstance m)
         {
@@ -1028,8 +1206,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         /// <summary>進める規則（R7 の (2)）。個体を 1 歩だけ進める。片付けを始めるのは下りの枝だけ。</summary>
-        private bool Step(KernelInstance m)
+        /// <param name="waitFor">進めなかった時の、進めない理由の個体（KernelGuards の説明）。null は自分だけ。</param>
+        /// <param name="always">進めなかったが、待つ相手を 1 つに絞れない（毎回見直す）。</param>
+        private bool Step(KernelInstance m, out KernelInstance? waitFor, out bool always)
         {
+            waitFor = null;
+            always = false;
             if (m.IsEnded || _disposed)
             {
                 return false;
@@ -1037,7 +1219,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             if (!m.Descending && m.IsClosed)
             {
-                if (m.Running == KernelStage.ViewIn && KernelGuards.CanRetire(m))
+                // 走っている段の完了は自分の変化。ViewIn は、退場を妨げている個体が変わった時にも見直す。
+                if (m.Running == KernelStage.ViewIn && KernelGuards.CanRetire(m, out waitFor))
                 {
                     // 退場してよいので、入場の演出の戻りを待たない。始めた ViewIn には ViewOut が要るので、表示の段に入った深さから下りる。
                     m.Running = KernelStage.None;
@@ -1059,11 +1242,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 return true;
             }
 
-            return m.Descending ? StepDown(m) : StepUp(m);
+            return m.Descending ? StepDown(m, out waitFor) : StepUp(m, out waitFor, out always);
         }
 
-        private bool StepUp(KernelInstance m)
+        private bool StepUp(KernelInstance m, out KernelInstance? waitFor, out bool always)
         {
+            waitFor = null;
+            always = false;
             if (m.Running != KernelStage.None)
             {
                 return false;
@@ -1073,7 +1258,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             switch (m.Depth)
             {
                 case KernelStageTable.Slot:
-                    if (!KernelGuards.CanTakeSlot(m, _definitions, _slots))
+                    if (!KernelGuards.CanTakeSlot(m, _definitions, _slots, out waitFor))
                     {
                         return false;
                     }
@@ -1104,7 +1289,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         return true;
                     }
 
-                    if (!KernelGuards.CanStartPhysicalLoad(m, _definitions))
+                    if (!KernelGuards.CanStartPhysicalLoad(m, _definitions, out waitFor, out always))
                     {
                         return false;
                     }
@@ -1119,7 +1304,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     StartStage(m, row.Enter, row.EnterStartState);
                     return true;
                 case KernelStageTable.RequiredChildren:
-                    if (!KernelGuards.RequiredChildrenReady(m, _definitions))
+                    if (!KernelGuards.RequiredChildrenReady(m, _definitions, out waitFor, out always))
                     {
                         return false;
                     }
@@ -1152,8 +1337,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
 
         /// <summary>片付け（R5）。閉じた理由に依らず同じ 1 本で、出口の要る段を逆順に出る。</summary>
-        private bool StepDown(KernelInstance m)
+        private bool StepDown(KernelInstance m, out KernelInstance? waitFor)
         {
+            waitFor = null;
             if (m.Running != KernelStage.None)
             {
                 return false;
@@ -1162,7 +1348,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             if (m.ReleaseFailed)
             {
                 // 解放に失敗した個体は、残りの出口を走らせず、子が全部終わってから ReleaseFailed で終わる。
-                if (!KernelGuards.AllChildrenEnded(m))
+                if (!KernelGuards.AllChildrenEnded(m, out waitFor))
                 {
                     return false;
                 }
@@ -1176,7 +1362,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             {
                 case KernelStageTable.Active:
                 case KernelStageTable.View:
-                    if (!KernelGuards.CanRetire(m))
+                    if (!KernelGuards.CanRetire(m, out waitFor))
                     {
                         return false;
                     }
@@ -1190,7 +1376,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     StartStage(m, row.Exit, SceneState.None);
                     return true;
                 case KernelStageTable.Slot:
-                    if (!KernelGuards.AllChildrenEnded(m))
+                    if (!KernelGuards.AllChildrenEnded(m, out waitFor))
                     {
                         return false;
                     }
@@ -1199,7 +1385,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     return true;
             }
 
-            if (!KernelGuards.MayLeaveUpperStages(m, _mates.Of(m).Retired))
+            if (_rescanAll
+                    ? !KernelGuards.MayLeaveUpperStages(m, _mates.Of(m).Retired)
+                    : !KernelGuards.MayLeaveUpperStages(m, _mates, out waitFor))
             {
                 return false;
             }
@@ -1216,7 +1404,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     StartStage(m, row.Exit, OnLogicPath(m) ? row.ExitStartState : SceneState.None);
                     return true;
                 case KernelStageTable.Physical:
-                    if (!KernelGuards.MatesReleased(m, _mates.Of(m).Released))
+                    if (_rescanAll
+                            ? !KernelGuards.MatesReleased(m, _mates.Of(m).Released)
+                            : !KernelGuards.MatesReleased(m, _mates, out waitFor))
                     {
                         return false;
                     }
@@ -1353,6 +1543,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 _slots.Quarantine(m.Name);
                 m.ReleaseFailed = true;
                 Emit(new KernelEffect(KernelEffectKind.NameQuarantined, m));
+                // 同じ名前の、まだ枠を取っていない個体が、閉じる規則で失敗する。
+                ChangedLine(m.Name);
                 return;
             }
 

@@ -109,6 +109,18 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal bool DrainDeferred;
         internal KernelInstance? DrainRoot;
 
+        // ── 1 回の pump の間だけの欄。書くのは KernelRecheck だけで、pump の外では既定値（探索の鍵と、出入りの費用の検査がこれに依る）。──
+        /// <summary>閉じる側の見直しの候補に入っている。</summary>
+        internal bool RecheckClosing;
+        /// <summary>進める側の見直しの候補に入っている。</summary>
+        internal bool RecheckAdvance;
+        /// <summary>進めない理由の個体（同時に 1 つだけ）。この個体が変わると、候補へ戻る。</summary>
+        internal KernelInstance? RecheckWaitsFor;
+        /// <summary>この個体を待つ個体の list の先頭。前後は、待つ側の欄で繋ぐ（確保をしない）。</summary>
+        internal KernelInstance? RecheckFirstWaiter;
+        internal KernelInstance? RecheckPrevWaiter;
+        internal KernelInstance? RecheckNextWaiter;
+
         internal KernelInstance(KernelIdentity owner, int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition,
             int ownedChildCount)
         {

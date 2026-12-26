@@ -193,6 +193,40 @@ try {
         Assert ($stdoutText.Contains('FAKE_RUNNER_MARKER')) "runner stdout not captured: [$stdoutText]"
     }
 
+    Run 'launcher-exit-wakes-watcher before the next poll' {
+        $out = Join-Path $root 'launcher exit'
+        $argv = Get-WatcherArgv 'natural' $out @()
+        $argv[[Array]::IndexOf($argv, '-PollSeconds') + 1] = '600'
+        $log = Join-Path $root 'launcher-exit.watch.txt'
+        $p = Start-Process -FilePath 'pwsh' -ArgumentList (Join-WindowsArguments $argv) -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+        try {
+            $null = $p.Handle
+            $exited = $p.WaitForExit(120000)
+            if (-not $exited) {
+                $launcherPath = Join-Path $out 'launcher.json'
+                Assert ([IO.File]::Exists($launcherPath)) 'watcher timed out without a launcher record'
+                $launcherText = [IO.File]::ReadAllText($launcherPath)
+                $launcher = $launcherText | ConvertFrom-Json
+                Assert ($launcher.state -ceq 'exited' -and $launcher.runnerExitCode -eq 1) "watcher timed out without the expected fake runner exit: $launcherText"
+                throw "watcher did not exit within 120 seconds after the fake runner failed: $launcherText"
+            }
+
+            $p.WaitForExit()
+            Assert ($p.ExitCode -eq 0) "watcher exit $($p.ExitCode): $([IO.File]::ReadAllText("$log.err"))"
+            $lines = [IO.File]::ReadAllLines($log)
+            Assert ($lines.Count -eq 1 -and $lines[0] -clike 'WATCH_SUMMARY {*') "expected one WATCH_SUMMARY line: $($lines -join ' | ')"
+            $summary = [IO.File]::ReadAllText((Join-Path $out 'watch-summary.json')) | ConvertFrom-Json
+            Assert ($summary.forcedStop -eq $false -and $summary.runnerExitCode -eq 1 -and $summary.stepStatus -ceq 'failed') "unexpected summary: $($summary | ConvertTo-Json -Compress)"
+        } finally {
+            if (-not $exited -and -not $p.HasExited) {
+                try { $p.Kill() }
+                catch [InvalidOperationException] { if (-not $p.HasExited) { throw } }
+                $p.WaitForExit()
+            }
+            $p.Dispose()
+        }
+    }
+
     Run 'a hung child of its own run after the XML is stopped and noted' {
         try {
             $r = Invoke-Watcher 'stall' 'stall'

@@ -574,6 +574,7 @@ namespace OneStarMaker.Tests.SceneSystem
             private int _phases;
             private int _loadRequests;
             private int _unloadRequests;
+            private int _sceneRequests;
             private int _records;
             private int _loadSpans;
             private UniTaskCompletionSource<ISceneInstance> _removeFinished = new();
@@ -607,6 +608,12 @@ namespace OneStarMaker.Tests.SceneSystem
                 {
                     _unloadRequests++;
                     return unloadRequest(outcome, start, timer);
+                };
+                var request = builders.Request;
+                builders.Request = (identity, sequence, directorId, outcome, start) =>
+                {
+                    _sceneRequests++;
+                    return request(identity, sequence, directorId, outcome, start);
                 };
                 var record = builders.Record;
                 builders.Record = (TelemetryStartType name, string identity, in SceneTelemetry.Observation observation,
@@ -660,7 +667,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             public void Reset()
             {
-                _memory = _phases = _loadRequests = _unloadRequests = _records = _loadSpans = 0;
+                _memory = _phases = _loadRequests = _unloadRequests = _sceneRequests = _records = _loadSpans = 0;
                 UnloadSpans = RemoveCalls = 0;
                 _memoryCurrents.Clear();
                 Closings.Clear();
@@ -686,7 +693,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(_loadRequests, Is.EqualTo(loadRequests), path + ": load request values");
                 Assert.That(_unloadRequests, Is.EqualTo(unloadRequests), path + ": unload request values");
                 Assert.That(_phases, phases ? Is.GreaterThan(0) : (NUnit.Framework.Constraints.IResolveConstraint)Is.Zero, path + ": phases");
-                Assert.That(_records, Is.EqualTo(_phases + loadRequests + unloadRequests), path + ": records");
+                Assert.That(_records, Is.EqualTo(_phases + loadRequests + unloadRequests + _sceneRequests), path + ": records");
+                Assert.That(_sink.Records.Count(row => row.Name == TelemetryStartType.SceneRequest),
+                    Is.EqualTo(_sceneRequests), path + ": scene request rows");
                 Assert.That(Closings, Has.Count.EqualTo(loadSpans + unloadSpans), path + ": finished spans");
                 Assert.That(_sink.Records.Count, Is.EqualTo(_records + Closings.Count), path + ": sent rows");
                 Assert.That(_sink.Records.Count(row => row.Name == TelemetryStartType.ScenePhase), Is.EqualTo(_phases), path + ": phase rows");
@@ -696,7 +705,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 Assert.That(_memory, Is.Zero, path + ": memory");
                 Assert.That(_phases, Is.Zero, path + ": phases");
-                Assert.That(_loadRequests + _unloadRequests, Is.Zero, path + ": request values");
+                Assert.That(_loadRequests + _unloadRequests + _sceneRequests, Is.Zero, path + ": request values");
                 Assert.That(_records, Is.Zero, path + ": records");
                 Assert.That(_loadSpans + UnloadSpans, Is.Zero, path + ": span values");
                 Assert.That(_sink.Records, Is.Empty, path + ": sent rows");

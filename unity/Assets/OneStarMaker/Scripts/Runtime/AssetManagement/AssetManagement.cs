@@ -120,44 +120,38 @@ namespace OneStarMaker.Runtime.AssetManagement
         {
             // 封じた後は registry・cache・in-flight のどれからも、記録した key 以外を返さない。
             RejectIfSealed(key);
-            AssetRegistry.LoadedAsset loaded;
+            IBackendAsset backend;
             if (_registry.TryGetAsset(key.Canonical, out var existing))
-            {
-                loaded = _registry.Acquire(key.Canonical, key, existing.Backend, owner, key.Type, isInstance: false);
-            }
+                backend = existing.Backend;
             else if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
-            {
-                loaded = _registry.Acquire(key.Canonical, key, cached, owner, key.Type, isInstance: false);
-            }
+                backend = cached;
             else
-            {
-                var backendAsset = await LoadBackendAssetDedup<T>(key, ct);
-                loaded = _registry.Acquire(key.Canonical, key, backendAsset, owner, key.Type, isInstance: false);
-            }
+                backend = await LoadBackendAssetDedup<T>(key, ct);
 
-            AttachDestroyReleaseIfNeeded(owner);
-            return new AssetHandle<T>(loaded, owner);
+            return AcquireHandle<T>(key, backend, owner);
         }
 
         public IAssetHandle<T> LoadAppAssetSync<T>(AssetKey key) where T : UnityEngine.Object
         {
             RejectIfSealed(key);
-            AssetRegistry.LoadedAsset loaded;
+            IBackendAsset backend;
             if (_registry.TryGetAsset(key.Canonical, out var existing))
-            {
-                loaded = _registry.Acquire(key.Canonical, key, existing.Backend, AssetOwner.App, key.Type, isInstance: false);
-            }
+                backend = existing.Backend;
             else if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
-            {
-                loaded = _registry.Acquire(key.Canonical, key, cached, AssetOwner.App, key.Type, isInstance: false);
-            }
+                backend = cached;
             else
-            {
-                var backendAsset = _backend.LoadAssetSync<T>(key.Address);
-                loaded = _registry.Acquire(key.Canonical, key, backendAsset, AssetOwner.App, key.Type, isInstance: false);
-            }
+                backend = _backend.LoadAssetSync<T>(key.Address);
 
-            return new AssetHandle<T>(loaded, AssetOwner.App);
+            return AcquireHandle<T>(key, backend, AssetOwner.App);
+        }
+
+        private IAssetHandle<T> AcquireHandle<T>(AssetKey key, IBackendAsset backend, AssetOwner owner)
+            where T : UnityEngine.Object
+        {
+            var handle = new AssetHandle<T>(owner);
+            _registry.Acquire(key.Canonical, key, backend, handle, key.Type, isInstance: false);
+            AttachDestroyReleaseIfNeeded(owner);
+            return handle;
         }
 
         public async UniTask<ISceneHandle> LoadSceneAsync(
@@ -251,8 +245,9 @@ namespace OneStarMaker.Runtime.AssetManagement
                 _pendingUnsharedBackendCalls--;
             }
 
-            var instance = backendInstance.Instance
-                ?? throw new InvalidOperationException($"Instantiate failed: {key.Canonical}");
+            var instance = backendInstance.Instance;
+            if (instance == null)
+                throw new InvalidOperationException($"Instantiate failed: {key.Canonical}");
 
             var owner = AssetOwner.Bind(instance);
             if (backendInstance is IBackendAsset backendAsset)
@@ -273,15 +268,15 @@ namespace OneStarMaker.Runtime.AssetManagement
                 throw new ArgumentNullException(nameof(handle));
             }
 
-            // owner が判らないまま解放すると Owners と RefCount が乖離する（旧実装は一律 Manual を外していた）。
-            if (handle is not IOwnedAssetHandle owned)
+            if (handle is not AssetAcquisition acquisition)
             {
                 throw new ArgumentException(
                     $"この AssetManagement が発行していないハンドルは解放できません: {handle.GetType().Name}",
                     nameof(handle));
             }
 
-            ReleaseKey(handle.Key, owned.Owner);
+            var last = _registry.Release(acquisition);
+            if (last != null) ReleaseOrStore(last);
         }
 
         /// <inheritdoc/>
@@ -349,6 +344,9 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         internal int LoadedAssetCountForTests => _registry.AssetCount;
 
+        internal AssetAcquisition? GetAcquisitionForTests(AssetOwner owner, int position)
+            => _registry.GetScope(owner)?[position];
+
         public IReadOnlyList<AssetOwner> GetOwners(AssetKey key)
         {
             if (!_registry.TryGetAsset(key.Canonical, out var loaded))
@@ -393,14 +391,6 @@ namespace OneStarMaker.Runtime.AssetManagement
             }
 
             return false;
-        }
-
-        private void ReleaseKey(string key, AssetOwner owner)
-        {
-            if (_registry.Release(key, owner, out var loaded) && loaded != null)
-            {
-                ReleaseOrStore(loaded);
-            }
         }
 
         private void ReleaseOrStore(AssetRegistry.LoadedAsset loaded)
@@ -466,23 +456,16 @@ namespace OneStarMaker.Runtime.AssetManagement
             }
         }
 
-        private sealed class AssetHandle<T> : IAssetHandle<T>, IOwnedAssetHandle where T : UnityEngine.Object
+        private sealed class AssetHandle<T> : AssetAcquisition, IAssetHandle<T> where T : UnityEngine.Object
         {
-            private readonly AssetRegistry.LoadedAsset _asset;
+            public AssetHandle(AssetOwner owner) : base(owner) { }
 
-            public AssetHandle(AssetRegistry.LoadedAsset asset, AssetOwner owner)
-            {
-                _asset = asset;
-                Owner = owner;
-            }
+            public string Key => Asset!.Key;
 
-            public AssetOwner Owner { get; }
+            // 返却権がなくなっても、共有中の同じ項目は最後の取得が終わるまで読める。
+            public bool IsValid => Asset!.RefCount > 0 && Asset.Backend.IsValid;
 
-            public string Key => _asset.Key;
-
-            public bool IsValid => _asset.RefCount > 0 && _asset.Backend.IsValid;
-
-            public T? Value => IsValid ? _asset.Backend.Asset as T : null;
+            public T? Value => IsValid ? Asset!.Backend.Asset as T : null;
         }
 
         private sealed class SceneHandle : ISceneHandle

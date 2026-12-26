@@ -703,6 +703,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary><see cref="RunCleanup"/> の同期版（Dispose）。</summary>
         private void RunCleanupSync(SceneInstance instance, string cleanup, Action body)
         {
+            // 両方の配線が Dispose を直接渡す。資源の解放や破棄が閉鎖へ再入しても、この個体を観測する。
+            var lifecycle = body.Target is SceneBase scene && scene.Lifecycle.State == SceneState.AfterUnloading
+                ? scene.Lifecycle : null;
             try
             {
                 body();
@@ -711,6 +714,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 LogCleanupFailure(instance, cleanup, ex);
             }
+
+            // 閉鎖後の例外は従来どおり呼び手へ返るので、この段は閉じない。
+            lifecycle?.CloseCurrentPhase();
         }
 
         /// <summary>SceneBase の片付けの hook の例外を受ける handler（hook の例外を記録して、正規の遷移へ進める）。</summary>

@@ -53,6 +53,8 @@
 - **全回帰（4,043 件、test 時間 2,742 秒）の 48% は配信・cache、34% は Editor の Build である。** `OneStarMaker.Tests.BuildContent.Distribution` が 844 件 1,313 秒、`OneStarMaker.Tests.Editor.Build` が 707 件 934 秒、残りの 2,492 件が 495 秒。
 - 誤った実装の patch を表で凍結したスライスは直近の 4 本（S4-3c-2〜S4-3c-5、計 142 本）で、全部が配信・cache の領域である。
 
+**R1 の追加調査（2026-12-25、[PR #349](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349)）。** 保存されていた 379 run（約 41.5 時間）は、読込 12%、開始待ち 9%、test 本体 62%、終了 17%。見張りが終了を拾うまでの待ちはこの集計の外にある。既定の 15 秒間隔なら平均 7.5 秒の待ちを見込む（終了時点が間隔内で一様とした推定）。一方、開始待ちが 60 秒を超えた run は 42 本あり、12 月 22 日の描画あり全回帰では test 本体 3,045 秒のうち配信・cache の HTTP 系 67 件が 797 秒を占めた。時間の集中は分かったが、原因と短縮幅は未確認。
+
 ### 2.2 境界は tools の側に手書きされ、製品の側にはほとんど無い
 
 - `tools/` に、Unity 側の source を csproj に並べて .NET 8 で compile する project が 6 本在る（`ContentResolutionOfflineTests`・`InputSystemOfflineTests`・`SoundSystemOfflineTests`・`ScriptCommandOfflineTests`・`DebugCommandOfflineTests`。2026-10〜11 に追加。file の指定は 24・15・9・17・2 行。もう 1 本は `ContentDeliveryProbe` で、配信の 2 file を並べる）。PR #268 が 2 本足す（配信・cache は directory の glob、ScriptSystem）。
@@ -163,7 +165,7 @@ V4 が owner に採用されるまで、合否の正本は今のまま全部 Uni
 | Platform の前提 | どこにも書いていない | API の一覧、前提ごとの検査、3 つの環境で流す入口 | V3 |
 | 工程の規則 | 合否は全部 Unity | 層ごとの環境、A3 の書き方、全回帰ゲートの対象 | V4 |
 | 他の領域の境界 | tools の csproj 6 本 | 領域ごとに assembly にする。UniTask を使う所の扱い | V5 |
-| Unity の run の固定費 | 起動 約 35 秒、timeout 180 秒 | timeout と見張りの見直し | R1 |
+| Unity の run に掛かる時間 | 起動等 約 35 秒の固定費に加え、§2.1 の偏りがある | 見張りから着手し、実測に沿って個別に見直す（§6.3） | R1 |
 
 ## 5. 設計案の比較
 
@@ -176,7 +178,7 @@ V4 が owner に採用されるまで、合否の正本は今のまま全部 Uni
 | Editor を開いたまま patch を流す、全部の変異を 1 回の compile に入れる | process ごとの分離を失う。他の案の後でも patch の段が最大の時だけ考える |
 | **層を assembly で決める（この program）** | 境界を製品の契約にするので、判断が 1 回で済み、compile が守る。製品の変更は、エンジンから既に遠い領域の移設に限る |
 
-Unity の run の固定費を削る事（R1）は、どの案とも両立する。
+Unity の run に掛かる時間を減らす事（R1）は、どの案とも両立する。
 
 ## 6. スライスと範囲
 
@@ -184,7 +186,7 @@ Unity の run の固定費を削る事（R1）は、どの案とも両立する�
 
 | 順 | スライス | 答える問い | risk | 開始の条件 |
 |---|---|---|---|---|
-| 1 | **R1 Unity の run の固定費** | patch の run と限定 run の、test 以外の時間を、証拠の規則を変えずに減らせるか | normal | いつでも（他の行と独立。Engine のスライスにも効く） |
+| 1 | **R1 Unity の run に掛かる時間** | 証拠の規則を保って、見張りの待ちと実測で時間の集中した区間を減らせるか | normal | いつでも（他の行と独立。Engine のスライスにも効く） |
 | 2 | **V0 最初の境界の成立確認**（捨てるスパイク） | エンジンを参照できない assembly を Runtime に置いて record の読み書きを置き換えた物が、IL2CPP の Player で動き、今の record と互換か | スパイク | 所有境界の asmdef 分割に着手する時期が見えた時（製品の branch へ入れない。先に行うと、Unity の版と候補が変わって答えが古くなる） |
 | 3 | **V1 最初の境界: 配信・cache を Platform の assembly にする** | 配信・cache を、エンジンを参照できない assembly へ移しても、製品の振る舞いと record の bytes が変わらないか | high | V0 の答えと §8 の比較が出て、owner が着手を指示した。所有境界の program の asmdef 分割との関係は §6.5 |
 | 4 | **V2 .NET の run を、照合できる証拠の形にする**（PR #268 の計画の書き直し） | 同じ source から compile した .NET の run が、Unity の run と test ごとに同じ結果を返し、その記録を機械で照合して保存できるか | normal（PR #268 の計画の値。A1 が決め直す） | V1 がマージされた |
@@ -236,7 +238,11 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 - **V3:** Platform の assembly が使ってよい API の一覧を作り、一覧に無い API の使用を機械で落とす。前提ごとの検査を書き、.NET・Editor・Player で流す。差が出た前提は、製品が寄りかからない形に直すか、その前提に依る test を「Unity が正本」と印を付けて残す。P08 が最初の項目である（差が在ると分かっている）。Player の上で検査を流す入口は無いので、A1 で [検証経路の成立](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#検証経路の成立) を小さく確かめる。検査を流すのは、一覧・Unity の版・scripting backend が変わった時で、スライスごとではない。検査は API の単体だけでなく、製品が使う組合せ（共有・rename・lock・取消）を含め、適用範囲（OS・file system・backend・architecture・SDK・runtime・依存の版）と、取り直す条件を書く。Core の runtime の library の前提も、ここに入れる。
 - **V4:** `flow.md` のテストの段・検証・全回帰ゲート、`phase-a.md` の A3 の書き方、HANDOFF のテンプレート、Harness の README を変える。入力は、V2 の照合の記録（マージしたスライスの本数分）、V3 の適合検査、PR #268 のスパイクの記録である。採否の gate として、独立に凍結した代表と反例（過去 3 スライスの未使用の patch 90 本、P08 の型、統合へ逃げる変異）で、§3.5 の規則を通した .NET の判定が Unity の判定と食い違わない事を示す。食い違いが 1 件でも在れば、規則を直すまで採用しない。全部を Unity へ上げれば食い違いは 0 になるので、材料は (a) .NET に残る物、(b) Unity か Player へ上がる物、(c) 未知・失効・欠落で証拠にできない物を含め、期待する振り分け・判定の結果・件数を別々に検査する。未使用の patch 90 本は配信・cache に偏るので、Core と Platform の全部をまとめて承認しない。適用するのは、適合検査が成り立った assembly と受け入れ条件の範囲だけで、新しい境界は同じ条件を満たしてから足す。.NET に残る件数が少ない、または上がる分の費用が大きい時は、保証としての GO と運用としての採用を分けて owner に返す。採用は、全部を .NET へ移す義務ではない。保証の形が変わるので、A3 の凍結で owner が決める（§10）。
 - **V5:** 境界は領域ごとに 1 スライスにして、その領域を次に触る前に行う。候補は Editor の `Build/Materialization`、`ContentResolution`、tools の 5 本が file を並べている領域である。移した領域の csproj の file の一覧は、directory の指定に替えて消す。UniTask は `UnityEngine` を参照するので、Core と Platform からは使えない見込みである（未確認）。`ContentResolution` はここが設計の論点になる。新しい code の既定（エンジンに触る理由を言えなければ Core か Platform に置く）は、V4 の後に `AGENTS.md` とアーキテクチャゲートへ足す。
-- **R1:** patch の run の timeout（既定 180 秒）と、見張りの確認の間隔を見直す。§2.1 の 39 本では、timeout の待ちが 1,260 秒、見張りが 428 秒だった。Engine の層に残る run に効く。timeout を一律には短くしない。timeout そのものが受け入れ条件である test と、基盤の失敗を、偽の赤にしない。先に起動・compile・実行・終了・見張りを同じ内訳で測り、変更の前後の実測で採否を決める。
+- **R1（PR #349、§2.1 の追加調査を反映）。** 順は **K5 → K2 → K4 → K3 → K6**。今回凍結したのは K5 だけ。K1 は引き続き V0〜V4 で扱う。
+  1. K5 は見張りが launcher の終了後も次の確認まで待つ時間を省く。原因と直す箇所が分かっているため先に行う。採否と検証結果は §8 にある。
+  2. K2 は配信・cache HTTP 系の loopback テスト支援を変更した（[PR #360](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/360)）。限定比較、検出力、全回帰の計測は §8。
+  3. K4 は特定の filter の開始待ちを次の実 run で調べる。K3 は検証用 checkout が次に必要な時に `Library` の再利用を比較する。
+  4. K6 は hang する誤実装の patch がある時に、そのスライスの A1 で扱う。timeout（既定 180 秒）を一律に短くせず、timeout 自体が条件の test や基盤の失敗を偽の赤にしない。
 
 ### 6.4 PR #268 の扱い
 
@@ -279,13 +285,28 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 ## 8. 成立の判断
 
 - **測る値:** 各スライスのマージの時に、`flow.md` の「効果の測定」の値（Unity の実行回数と時間、検証の回数、全回帰の回数、session の数）を PR に書く。基準は §2.1 の S4-3c-5 である。
+- **K5 の結果（PR #349、revision 3）。** 既存 launcher の handle を待つ 3 か所は、launcher が終了すると次の周期を待たずに復帰する。ループ先頭で終了を確認し、Unity の停止判定より前に抜ける。offline の赤・緑は末尾の待機を直接検出し、他の 2 か所は固定差分で確認した。既存 15 件を含む全 16 件が通過し、描画あり限定 run 1 本は自然終了して 1 件 Passed。全回帰ゲートの適用除外は K5 限定。
+- **K5 の時間の読み方。** 判定 C の 1 本で Unity 終了から見張りの集計まで 0.271 秒（`watch-summary.endedAt - step.process.endedAt`）。runner の後処理と launcher・集計を含む。専用の前後測定は行わず、従来の平均 7.5 秒は終了時点が確認間隔内で一様とした推定として扱う。待機中に PowerShell pipeline を手動で中断した時は応答が最大 `-PollSeconds` 遅れうる。実 console の Ctrl+C は未測定。
+- **K2 の結果（PR #360、revision 3）。** Loopback HTTP のテスト支援で listener の受理を ThreadPool に移し、site の解除と、同期ファイル読み・callback・書き込みの開始を同じ site のロックで直列化した。基準 `055dd383` と実装 `943676e6` を、同じ Windows host、Unity 6000.6.9f1、描画あり、fresh checkout の限定 run で比較した。両側で 118 leaf の完全名が一致し、全件 Passed、自然終了、再取得 0。計時対象 59 leaf は **668.747531 秒短縮**し、300 秒の条件を満たした。
+
+| 計時対象 | 件数 | 基準の秒 | 候補の秒 | 短縮秒 | 全回帰での同じ leaf の秒 |
+|---|---:|---:|---:|---:|---:|
+| `ContentAcquisitionTests` | 15 | 319.737275 | 10.336734 | 309.400541 | 10.341435 |
+| `ContentHttpArtifactSourceTests` | 17 | 59.249025 | 2.917999 | 56.331026 | 2.930586 |
+| `HttpContentOriginTests` | 27 | 365.505402 | 62.489438 | 303.015964 | 62.364248 |
+| 合計 | 59 | 744.491702 | 75.744171 | 668.747531 | 75.636269 |
+
+- **K2 の計測内訳。** 限定 run の基準 → 候補は、slot 待ち 0.181 → 0.173 秒、Unity 起動から XML 開始まで 331.938233 → 322.134169 秒、XML root 778.8287993 → 109.9864217 秒、XML 終了から Unity 終了まで 6.077625 → 5.923505 秒、Unity 終了から見張り完了まで 0.318783 → 0.290130 秒。Unity process は 1,117.011 → 438.052 秒、runner は 1,118.232 → 439.229 秒。候補の origin 27 件の 62.489438 秒には、着手見込みから除いた通信障害 6 件の 17.851892 秒を含む。配信・cache 側で残時間を扱う時の入力とする。製品経路だけの時間は未計測。
+- **K2 の検出力。** P1 は候補・基準とも緑で、追加の offline C が client 起点と server 起点の切断を区別し、誤分類の対照を検出した。P2 は無通信期限の理由を変えると名指し leaf が赤になった。offline A/B で解除後の継続、同期区間、非 HTTP fixture の破棄を確認した。独立監査の指摘で offline A の完了同期を修正して再取得し、監査は第2巡で通過した。
+- **K2 の全回帰。** `96c0fa78` の描画あり・空フィルターの EditMode は 6,048 件、5,984 Passed、64 Skipped、Failed と Inconclusive は各 0。3 クラスの全 118 leaf が通過し、合計 109.417034 秒（74 件 44.122200 秒、17 件 2.930586 秒、27 件 62.364248 秒）。XML root は 2,222.1878327 秒、Unity process は 2,429.569 秒、runner は 2,432.064 秒。XML 完成後の既知終了 stall を Harness の規則どおり停止し、step と runner の終了を確認した。全回帰全体の前後差は未計測。
+- **K2 の入口測定。** 旧版の .NET 計測は配信 830 件で leaf 合計 171.723 秒、HTTP 52 件で 15.838 秒。現行 Assets をバージョン値の代役付きで計測すると配信 871 件で 170.005 秒、HTTP 59 件で 15.956 秒。いずれも Windows、net8.0 target を .NET 10 で実行し、後始末の失敗が 1 件あった。過去の別の全回帰で報告された配信 886 件・HTTP 67 件の原 XML は未照合。
 - **見込みの内訳（未測定。S4-3c-5 の 1 本に当てはめた値で、一般化しない）:**
 
 | 区分 | 今（実測） | R1 の後 | V4 の後 |
 |---|---|---|---|
 | 実装と差し戻し（16 run・約 155 分） | Unity | Unity（起動の固定費は残る） | .NET（未測定）。§3.5 で上がる分は Unity に残る |
-| 判定 C の patch と限定 run（123 run・約 181 分） | Unity | 約 4 割減（timeout と見張りの分。推定） | .NET で 20〜30 分（patch 120 本。PR #268 の 39 本 457 秒から）。§3.5 で Unity へ上がる分は別に掛かる |
-| 全回帰ゲート（3 run・約 147 分。このスライスの実測。今の規則は最終の head で 1 回なので、比べる時は 1 回・約 45 分を基準にする） | Unity | 変わらない | 絞る条件を V4 が決めるまで変わらない |
+| 判定 C の patch と限定 run（123 run・約 181 分） | Unity | K5 は見張り経由で 1 本あたり平均 7.5 秒の待ちが対象。従来の約 4 割減は K6 も含む推定 | .NET で 20〜30 分（patch 120 本。PR #268 の 39 本 457 秒から）。§3.5 で Unity へ上がる分は別に掛かる |
+| 全回帰ゲート（3 run・約 147 分。このスライスの実測。今の規則は最終の head で 1 回なので、比べる時は 1 回・約 45 分を基準にする） | Unity | K5 で test 本体は変わらない。K2 の限定比較と全回帰 1 本の測定は上記 | 絞る条件を V4 が決めるまで全件を維持 |
 | 適合検査 | 無い | 無い | 版が変わった時に Editor と Player で流す（未測定） |
 
 - **回収の見立て:** S4-3c-5 は Platform だけを変える重い 1 本である。§6.6 の列では、同じ形のスライスは少ない。V1〜V4 の費用（V0、asmdef 分割に足す record の読み書きの置き換え、PR #268 の残り、適合検査と Player の入口、工程の文書と gate）を、今見えている列だけで回収できるとは言えない。R1 は層に関係なく効く。

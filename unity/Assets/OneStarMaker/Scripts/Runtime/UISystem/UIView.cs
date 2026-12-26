@@ -34,10 +34,16 @@ namespace OneStarMaker.Runtime.UISystem
             Debug = 5,
         }
 
-        /// <summary>入場アニメーション。</summary>
+        /// <summary>
+        /// 入場アニメーション。失敗・取消の時は UICommon がこの表示の登録と入力遮断を外し、その後に始まる撤去は <see cref="ViewOut"/> を呼ばない。
+        /// 途中で変えた物（隠した HUD など）は、失敗・取消の時に ViewIn 自身が戻す。
+        /// </summary>
         public virtual UniTask ViewIn(CancellationToken ct) => UniTask.CompletedTask;
 
-        /// <summary>退場アニメーション。キャンセル不可。</summary>
+        /// <summary>
+        /// 退場アニメーション。キャンセル不可。
+        /// 途中で入場が失敗すると表示は先に外れるので、自分の表示が有効である事や階層に在る事を待つ条件にしない。
+        /// </summary>
         public virtual UniTask ViewOut() => UniTask.CompletedTask;
 
         /// <summary>この UIView のレイヤーを返す。</summary>
