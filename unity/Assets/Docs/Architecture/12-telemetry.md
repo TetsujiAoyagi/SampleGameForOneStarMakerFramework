@@ -267,7 +267,7 @@ App Startup (親 Activity)
 
 `telemetry:level` は `verbose` / `summary` / `off` を大小文字を区別せず受け付ける。省略または空文字では `Debug.isDebugBuild` が true の Editor・Development Build は Verbose、それ以外は Summary。無効な値も同じ既定を使い、logger 構築後に warning を一度出す。Scene の対象・stage と Summary の範囲は [Contract v3](28-telemetry-contract-v3.md#scene-の-phase-と要求の結末) を参照。
 
-Verbose は Verbose と Summary の記録を受け付け、Summary は Summary 以上、Off はどちらも受け付けない。`ScenePhase` と `ProfilerSummary` は Verbose である。Level による費用は別途測定が必要であり、Off がゼロコストという保証はない。
+Verbose は Verbose と Summary の記録を受け付け、Summary は Summary 以上、Off はどちらも受け付けない。`ScenePhase`、`SceneRequest` と `ProfilerSummary` は Verbose である。Level による費用は別途測定が必要であり、Off がゼロコストという保証はない。
 
 ---
 

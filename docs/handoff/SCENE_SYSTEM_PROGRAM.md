@@ -677,6 +677,14 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 
 **級ごとに分けて評価する（2026-12-24 に足した）。** 強い並列・そこそこの並列・ほぼ直列は、寿命の規則でなく、発行元の政策・実体のロードの幅・性能の線で分ける。強い並列は、Streaming の距離セルと companion である（セルの Add は同時 2・0.2 秒周期で、Remove に上限は無い。常駐するセルは、計算で山が 10〜13、上界が 17）。通常の出入りの線で見る。そこそこの並列は、session・季節・major Event である（発行は 1 つずつ。季節は必須の子を持つ）。必須の子を持つ親のロードと、季節の規模の一括の撤去で見る。ほぼ直列は、画面の遷移である（同時 1）。ただし InGame を閉じる遷移は、生きている個体 約 46（計算）をまとめて閉じるので、一括の撤去の線で見る。半径・季節の排他・Event の 1 本ずつの発行も規模を抑えるが、個体の数を数えて断る政策は無い。上限は保証の文として書き、外は保証しない。
 
+**次の作業の 6 の観測の口（済み。2026-12-26、[PR #344](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/344)）。** 個体の段の行（Stable の時刻を含む）と、Add 要求が決着するまでの時間（`SceneRequest` の行）を、今の `SceneDirector` と候補の配線の両方が通る箇所（`ScenePair` の構築、`RunCleanupSync`、`SceneRequest.Publish`）から出す。行の定義と読み方は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) の「SceneRequest」にある。上の 6 の「実験の配線に両方を足してから測る」は、実験の branch へ `develop` を取り込む事に替わる。計画・判定の記録は [最後の版の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/ced0ab48bf3fa6c5b206bff8c6e9febeb331247a/docs/handoff/SCENE_OBSERVATION_SHARED_POINTS.md)。
+
+- **確かめた事:** 今の Director で、Unity から DebugStudio の保存と CLI まで、1 つのセルの要求・Stable・Streaming の発行を同じ個体に結べた（installed の Built の Editor Play で 1 回）。
+- **未確認（6 の A1 の対照）:** 候補の配線では 1 度も流していない（静読で成り立つと読んだだけ）。`develop` を取り込んだ実験の branch で、次の 3 つを先に流す。(1) `StableMarkerBindsExactInstanceBeforeReady` の telemetry の言明が通る。(2) Ready、Ready 前の合流、PreLoad の段の Remove、閉じ始めた親の下の要求の行が出る（Δ1 の下で、締切の後の Remove が `Ready` でなく `NotReady.Removed` になるのは契約の差）。(3) 撤去した個体に `ScenePhase/AfterUnloading` が 1 行出る。
+- **6 で決める事:** どちらの仕組みの行かは行に載らないので、run の記録に残す。要求を出した側の件数と行の件数を突き合わせる。合流と Ready の後の要求も同じ個体の行になるので、個体を作った要求は台本で選び、一意に決まらない標本は欠測に数える。
+- **K2c への入力:** 新しい入口の `SceneLoad`・`SceneUnload` は、候補では今も出ない。段の効果から行を書く時に、上の 3 か所を残すか効果の側へ寄せるかを見直す。`FrameIntervalCapture` は `SceneLoad/Completed` を合図にするので、それまで候補の新しい入口の Scene では始まらない。
+- **3 の口のスライス（PR #345）との関係:** `SceneLoadPeriod` の結び付けは、`ScenePair` の構築の同じ結び目を使う。`TelemetryStartType` の末尾の値（`SceneRequest` は 15）と重ならない事を確かめる。
+
 **K2b から K2c への入力**（K2b の記録の §6.4）: 旧い `UnloadScene` の相手に、祖先や旧い世代を待つ個体（受理済みで `SceneBase` が無い）を含めるか、旧い入口ごと消すか（次の作業の 7）。見限りの後の遷移が「行き先の Ready」と「旧い側の終わり」のどちらを待つか（上の「K2b で分かった事」の 7）。配線は寿命の span を書かなかったので、本配線では段の開始と終わりの効果から書く（S-9-4c の観測 Off の約束も同じ口で満たす）。内部の数を読む test（`LiveGenerationCount`・`GroupMemberCount` ほか）は中核に当たる事実が無いので、残数を読む口を作るか、公開の結果へ書き直すかを決める。Δ1・Δ5 を採ると診断の `parentReclaim`・`reserved` に当たる事実が無くなるので、05 §5.12 の 2 項目を消すかを決める。O12f は K2c とは別に直せる。
 
 **K2b が答えられなかった事:** 上の 3 の 75 本の意味（次の作業の 4 が答えた。`破れ` 0 件）。配線の正しさの台本の未検査（`remove_deferred_closes_staged_child` の 1 本と、台本に写せなかった遷移の種類 22）。Δ を 1 つずつ採らない組。Player と実機。実際の季節の数のセルでの費用。Unity の実体の残数（EditMode の test の中で閉じたので、Unity の解体を経ていない）。
