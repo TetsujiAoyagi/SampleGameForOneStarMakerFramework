@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（A3 revision 3 凍結済み。次は Phase B、revision 2・3 の差分は実装未着手）。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
+- status: B 完了（A3 revision 3 凍結済み。revision 2・3 の差分を実装した）。次は発見 C と独立レビュー。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: 82fdeb3fb1b2562eb19c21b69ca6a53da42816bc
+- implementation head commit: 5954ae480b28649c2be58d314fdb1e287e20d4e2
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。2026-12-26、owner が会話で「#353 だけ凍結」と指示し、revision 3（計画 `7eae08f41f2c4bb115e43e7b2a4c9740bcdf8465`、revision 2 の差分を含む）を凍結。§5 の限定経路・対象集合と P1〜P14 を含む。この版を対象にした PR の review に追加の指摘は無い。
 - risk: high
 - owner: root
@@ -15,11 +15,10 @@
 - harvest to: Architecture §06 と UICommon の公開契約
 - Phase A の凍結原本は、revision 1 が `2f9845e168135011d4395cb9459f393da68024f1`、revision 3 がこの凍結の記録を足した commit（PR の状態ブロックに SHA を書く）。revision 3 に Git 外の補助 file・期待値・照合 script は無い。実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（計画の起草とは別の新しい session）。
-  - 次の作業: 本 branch の、PR の状態ブロックが指す凍結 commit から始める。§4 の revision 2・revision 3 の差分を、§3 の範囲で実装する。先に §5 の revision 2・3 の検査の試験を足し、修正の前に名指しの失敗が出る事を確かめてから直す。revision 1 の実装（§6）は作り直さない。
-  - 必要な権限: file の編集、機械検査、§5 の範囲に限る T1（Unity EditMode。§5 の監視つきのコマンド）、本 PR への push と本文の更新。判定用の限定 run、誤実装の patch、全回帰は後続の担当が行う。
-  - 停止規則: 凍結 commit・凍結記録・PR の状態ブロックが一致しない時は始めない。AC9 の 2 本が修正の前に失敗しない時、新しい状態・寿命・公開 API や Director の変更が要る時は、直さずに Phase A へ戻す。
-  - B の出口: §0 の implementation head と §6 を更新し、`06-ui.md`・`05-scene.md`・XML コメントを含めて本 PR へ push する。次の担当は発見 C と独立レビュー（動作確認の対象は無い）。
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー。別々の新しい session で行い、実装の session とも分ける。動作確認の対象は無い。
+  - 次の作業: §0 の base から implementation head までの完全差分を固定して読む。revision 2・3 の差分だけでなく、それが載る revision 1 の実装を含む。発見 C は、§2・§3 との適合に加え、試験の無い区間（uGUI の Blocker の生成・整列の例外が try の中に在る事。AC7）を code で確かめる。
+  - 必要な権限: 読み取り。Unity の実行は要らない。判定用の限定 run、P1〜P14 の誤実装の patch、証拠の監査、全回帰は、レビューが収束した後の担当が行う。
+  - 停止規則: 渡された commit・§0・PR の状態ブロックが一致しない時は始めない。独立レビューには §6〜§8 と発見 C の所見を渡さない。新しい状態・寿命・公開 API や Director の変更が要る指摘は、B で直さず Phase A へ戻す。
 
 ## 1. 目的と対象外
 
@@ -185,6 +184,18 @@ P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落と�
 - 差し戻しの B 適応では、再構築中に新しい Dialog が開いた場合、既に接続した後続登録の直前に元の画面を挿入する。退場中に View が消えた場合、Toolkit は旧パネルの層と Blocker の親を照合して遮断だけを移し、uGUI は他の登録が使っていない直下の表示を整列対象に残す。既存の登録と階層だけを使い、新しい永続状態や責務を追加せず、受け入れ条件を維持した。
 - 同じ T1 に `Reattach_ReopenedDialogStaysAboveFollowingEntries`、`Reattach_DestroyedDialogKeepsBlockerUntilExit`、`Remove_DestroyedComponentKeepsDisplayBehindNewModalUntilExit` を追加。修正前はこの 3 件だけ失敗し、修正後は同じ 1,433 件がすべて Passed。スキップ・不確定・コンパイルエラー・強制停止 0。修正後の step は passed、終了コード 0。
 - §5 の T0 は契約・文書ともエラー 0、文書の警告 6 件は別の既存計画。差分検査も通過。動作確認は対象なし。指摘 3 件は差分の再確認待ち。判定用の限定再実行、誤実装の検出、全回帰は後続工程で行う。
+
+### revision 2・3 の実装（2026-12-26）
+
+- 実装担当は Claude Opus 5.6。計画の起草と同じ系列の別 session なので、共通の見落としはあり得る。§3 の範囲で実装し、公開 API・asmdef・Director の code は変えていない。
+- UICommon: 登録は登録時の層を持ち、挿入位置の比較は、View が破棄済みの時（比較の中で破棄された時を含む）だけその層を使う。比較中に、比べた登録が外れるか直前の登録が変われば、先頭から比べ直す。両方式の追加は、登録の直後から入場までを 1 つの try に入れ、失敗・取消ならその登録を解放して元の例外を返す。UI Toolkit の Root は、残る登録が使っていれば `ReleaseEntry` も `Attach` も外さない。
+- 直接挿入の試験が使う `UIViewEntry` の 2 引数の生成は残し、層を自分で読む。`Register` は一度読んだ値を渡すので、既存の経路の `GetUILayer` の回数は変わらない。
+- 文書: `06-ui.md` §6.7・§6.10、`05-scene.md` の回収の項、`UIView.ViewIn`・`ViewOut` の XML コメントに、入場の失敗の後始末、退場と重なった時の規則、`ViewIn` が自分で戻す義務、Root 自身の切り離しの通知の中で開き直さない契約を書いた。
+- B 適応: `ExitProbe` に段の名前を渡せるようにし、uGUI の入場にも同じ終了条件を与えた。既存の試験の言明は変えていない。
+- Unity 6000.6.9f1、§5 の監視手順、描画あり、§5 の revision 3 の検査で定めた範囲。修正の前後で XML の完全名 1,449 件が一致した（revision 1 の 1,433 件と新規 16 件）。修正の前は、新規の 14 件だけが計画した言明で失敗した: AC5 の 3 系統、AC6 の入場の失敗が先の順、AC7 の 2 本、AC8、AC9 の 2 本（どちらも Root が残らず層の子が 1 つ）、`Remove_DestroyedComponentKeepsRegisteredLayer` の先頭 2 組、`Insert_ReentrantRemovalPreservesPendingBlocker` の 2 件、`Insert_DestroyedDuringComparisonUsesRegisteredLayer`。対照の 2 件（AC6 の撤去が先の順、旧 Modal と新 Dialog の組）は修正の前も通った。
+- 修正の後は 1,449 件すべて Passed。失敗・不確定・スキップ 0、step は passed、終了コード 0、自然終了。前後ともコンパイルエラーと強制停止なし。この run は実装 commit と同じ内容の作業ツリーで、commit の前に取った。
+- T0 は契約・文書ともエラー 0（文書の警告 7 件は、進行中の計画と本 HANDOFF の §7・§8 が埋まっている事の案内）。差分検査も通過。
+- 未実行: 判定用の限定 run、P1〜P14 の誤実装の patch、全回帰、実機の入力操作。uGUI の Blocker の生成・整列の例外は、計画のとおり試験を作っていない。
 
 ## 7. Phase C
 
