@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 revision 1 凍結済み。次は Phase B、実装未着手）
+- status: `B`（Phase B 実装・機械検査・Editor compile 確認完了。Unity tests / Build / AC7 は後続）
 - branch: `claude/scene-load-probes`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`（`develop`、PR #353 のマージ。#344・#348 を含む）。当初の現況の調査と A2 の base は §5.1 に記録した
-- implementation head commit: 未固定
+- implementation head commit: 未固定（最終 commit 後に記録）
 - A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
@@ -14,12 +14,12 @@
 - expires: 2027-02-28 または本スライスの完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §9、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9
 - Phase A snapshot: 未生成（今回の環境では Artifact Storage を利用できないことを owner が受容。A3 の本文は Git の固定 commit で渡す。判定 C と証拠の監査への snapshot の保存・取得案内は未完了）
-- Phase B result / evidence bundle / C' blind bundle: 未生成
+- Phase B result / evidence bundle / C' blind bundle: B 結果は本節末尾に記録。Artifact Storage は store-not-migrated のため証拠 bundle 未保存。raw 保全・取得案内は後続 C 実測で行う。
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当。
-  - 次の作業: 別セッションで §0〜§5 を読み、§3 の範囲で §4 の順に実装する。B の出口では既存 Draft PR へ push し、動作確認担当へ引き継ぐ。
-  - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
-  - 必要な権限: Phase B は編集・機械検査・Editor のコンパイル確認・既存 Draft PR の更新。.NET の test と生成器は Editor の無い環境でもよい。Unity バッチテストと Build は後続担当。判定 C は Windows の PC と installed Built の revision。
+  - 次の Phase・役割: Phase B の実装担当（本書末尾に結果を記録済み）。
+  - 次の作業: 既存 Draft PR に実装を push し、状態ブロック・実装要約・外部実装レビュー依頼を更新する。その後、動作確認担当へ引き継ぐ。
+  - 引き継ぐ commit: A3 凍結 commit `cb1c52875b8f4520e7c8a58c75ae801d66c59dc3`。B の実装 head / 引継ぎ SHA は PR 状態ブロックと親への報告に記録する。
+  - 必要な権限: Phase B は編集・機械検査・Editor のコンパイル確認・既存 Draft PR の更新。.NET の test と生成器は Editor の無い環境でもよい。Unity バッチテスト、Build、AC7 実測、判定照合 script は後続担当。
   - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
   - 引き渡さないもの: なし。
 
@@ -231,6 +231,17 @@ A に返す条件:
 - 未知の経路: Summary での driver の待ち合わせは未確認（既存の mode は Verbose を要求する）。`osm.scenes` は Level に依らないので、待ちはそれを使う。初回の確認は動作確認の担当。driver の不成立は、実装の欠陥と分けて直す。
 - 高コスト証拠 / 人間が判断する見た目 / 判定 C の照合 script: なし。
 - A0/A1 の担当: Claude（Anthropic）。判定 C と証拠の監査は、設計・実装・A2 に関わっていない別の文脈で行う。
+
+### Phase B 実装結果
+
+- AC1〜AC6 の実装と frozen test の追加を行った。AC2 は既存 Editor test asmdef の参照境界を維持し、`ContentDirectorySessionTests.SceneLoadProbe.cs` を既存の `OneStarMaker.Tests.Editor.Build` namespace に置いた。実際の `AssetManagement.LoadContentSceneAsync` と同一中核を通る internal clock 注入 overload、`ContentDirectorySession` の append wait、`IContentNativeDirectory` seam を使い、named tests は NUnit 互換の `Task` 形式にした。
+- AC4 の frozen `SceneLoadPeriodTests.ClassifiesEveryClosingRoute` は Director の実経路を await し a〜g を実行する。d2 は OnDemand 子の native load gate 中に祖先を撤去してから gate を解放し、`RemovedStable` と `loadingAfterRemovalMicroseconds` を確認する。d1/d3/c/e/g も named test 内で実際の Director route と injected clock を使う。`SceneTelemetry.Builders.LoadProbeCapture` は instance delegate で、static clock swap や公開 API の変更を行わない。
+- AC5 追加テストは `TelemetryEnvelopeRoundtripTests.LoadProbeOptionalFieldsRoundtrip` と `AppLoggerFactoryJsonTests.LoadProbeFixedColumnsPreserveNullAndZero`。Unity payload → DTO 変換で null と 0 を区別する。
+- driver の `scene-load-probes.ps1` は `-Commit` と `-RunId` だけを必須とする。mode 内で ProjectVersion を読み、明示 `-UnityExe` / `-UnityRoot`、既定 `D:\UnityEditor`、同版 Unity Hub の順で選び、`unity-resolution.json` に要求版・exe path・fileVersion を記録する。現 PC の実 exe は `C:\Program Files\Unity\Hub\Editor\6000.6.9f1\Editor\Unity.exe`、fileVersion `6000.6.9.9192743`。
+- 凍結コマンドの DryRun は path 解決を通過した。既定の Scenario checkout `osm-v/scene-load-probes-E` が未準備のため、その既存 harness guard で停止した。built-play の実測は行っていない。
+- 検査: protocol codegen `--check` は 56 generated files 一致。contract-audit は base `origin/develop` で errors 0 / warnings 0、checks 1–7・9 pass（check 8 は `-HarnessTask` 無指定のため not-applicable）。docs-audit は errors 0 / warnings 6（他 HANDOFF の既存 warning）。Harness S94a / S94c tests、PowerShell parser check と `git diff --check` pass。DebugStudio .NET 8 restore と tests pass（569 passed、0 failed、2 analyzer warnings と既存 nullable warning）。Unity Editor 6000.6.9f1 の compile-only 確認は pass、最新の compile log に現行差分の compiler diagnostic はない。最終 commit 後の監査は別途行う。
+- Unity batch tests、Build、AC7 実測、判定照合 script は未実施で後続担当。Artifact Storage は store-not-migrated、証拠 bundle は未保存。実測時に raw stdout/stderr/exit code、rolling file、effective settings と driver logs を一緒に保全し、取得案内状態を記録する。
+- Editor は B が起動した PID 13956 を標準の安全終了手順で閉じた。PID 9244 も同じ手順で閉じた。別 PID には操作していない。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 

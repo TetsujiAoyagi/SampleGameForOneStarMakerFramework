@@ -6,6 +6,8 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
+using OneStarMaker.Runtime.Telemetry;
+using OneStarMaker.Foundation.Telemetry;
 using UnityEngine;
 
 namespace OneStarMaker.Runtime.AssetManagement
@@ -111,7 +113,17 @@ namespace OneStarMaker.Runtime.AssetManagement
             finally { _contentAssetLoadGate.Release(); }
         }
 
-        public async UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default)
+        public UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default)
+            => LoadContentSceneCoreAsync(sceneIdentity, representation, options, ct, null, null);
+
+        // Test-only clock injection follows the same gate, session and completion path as the public entry point.
+        internal UniTask<ISceneHandle> LoadContentSceneWithProbeClock(string sceneIdentity, string representation,
+            Func<LoadProbeTelemetry.Point> capture, Func<long> now, SceneLoadOptions options = default, CancellationToken ct = default)
+            => LoadContentSceneCoreAsync(sceneIdentity, representation, options, ct,
+                capture ?? throw new ArgumentNullException(nameof(capture)), now ?? throw new ArgumentNullException(nameof(now)));
+
+        private async UniTask<ISceneHandle> LoadContentSceneCoreAsync(string sceneIdentity, string representation,
+            SceneLoadOptions options, CancellationToken ct, Func<LoadProbeTelemetry.Point>? capture, Func<long>? now)
         {
             var directory = RequireContentDirectory();
             // activation を保留すると native operation が terminal に達せず、返却 handle も渡せない。
@@ -119,9 +131,19 @@ namespace OneStarMaker.Runtime.AssetManagement
             if (!options.ActivateOnLoad)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                     "Deferred scene activation is not supported by content directory loads.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
-            await _contentSceneLoadGate.WaitAsync(ct);
+            var probe = AppTelemetry.IsEnabled
+                ? capture == null
+                    ? new ContentSceneLoadProbe(LoadProbeTelemetry.Capture())
+                    : new ContentSceneLoadProbe(capture(), capture, now!)
+                : null;
+            var stage = "Failed";
+            var success = false;
+            var gateAcquired = false;
             try
             {
+                await _contentSceneLoadGate.WaitAsync(ct);
+                gateAcquired = true;
+                if (probe != null) probe.GateAcquired();
                 directory.EnsureAccepting();
 #if UNITY_EDITOR
                 RejectReservedContentScene(directory, sceneIdentity, representation);
@@ -136,14 +158,27 @@ namespace OneStarMaker.Runtime.AssetManagement
                         || !string.Equals(loadedRepresentation, representation, StringComparison.Ordinal))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
                             "Scene identity is already loaded with a different representation.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
+                    stage = "AlreadyLoaded";
+                    success = true;
                     return new SceneHandle(sceneIdentity, existing.Backend);
                 }
-                var scene = await directory.LoadSceneAsync(sceneIdentity, representation, options, ct);
+                var scene = await directory.LoadSceneAsync(sceneIdentity, representation, options, ct, probe);
                 _registry.AddScene(sceneIdentity, scene);
                 _contentSceneRepresentations[sceneIdentity] = representation;
+                stage = "Completed";
+                success = true;
                 return new SceneHandle(sceneIdentity, scene);
             }
-            finally { _contentSceneLoadGate.Release(); }
+            catch (OperationCanceledException)
+            {
+                stage = "Canceled";
+                throw;
+            }
+            finally
+            {
+                if (gateAcquired) _contentSceneLoadGate.Release();
+                if (probe != null) probe.Complete(sceneIdentity, stage, success);
+            }
         }
 
         public async UniTask<GameObject> InstantiateContentAsync(string logicalKey, string representation, Transform? parent = null, bool worldSpace = false, CancellationToken ct = default)

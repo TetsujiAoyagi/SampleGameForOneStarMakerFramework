@@ -5,14 +5,45 @@ param(
     [switch]$DryRun,
     [switch]$FrameIntervals,
     [switch]$AssetRetention,
+    [switch]$LoadProbes,
+    [string]$UnityRoot = '',
+    [string]$UnityExe = '',
     [switch]$SmokeOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Scenario.psm1')
 
-if (($AssetRetention -and $FrameIntervals) -or ($SmokeOnly -and !$AssetRetention)) {
-    throw 'Select AssetRetention alone when using SmokeOnly.'
+if (([int][bool]$AssetRetention + [int][bool]$FrameIntervals + [int][bool]$LoadProbes) -gt 1 -or ($SmokeOnly -and !$AssetRetention)) {
+    throw 'Select exactly one telemetry mode; SmokeOnly requires AssetRetention.'
+}
+if ($LoadProbes) {
+    Import-Module (Join-Path $PSScriptRoot 'UnityProcess.psm1')
+    $unityProject = Join-Path $PSScriptRoot '../../unity'
+    $loadProbeRequestedVersion = Get-UnityRequestedVersion -ProjectPath $unityProject
+    if ($UnityExe) {
+        $loadProbeUnityExecutable = [IO.Path]::GetFullPath($UnityExe)
+        if (-not [IO.File]::Exists($loadProbeUnityExecutable)) { throw "UnityExe override does not exist: $loadProbeUnityExecutable" }
+    } else {
+        $loadProbeUnityExecutable = ''
+        if ($UnityRoot) {
+            $loadProbeUnityExecutable = Resolve-UnityExecutablePath -RequestedVersion $loadProbeRequestedVersion -UnityRoot $UnityRoot
+            if (-not [IO.File]::Exists($loadProbeUnityExecutable)) { throw "UnityRoot override has no $loadProbeRequestedVersion Editor: $loadProbeUnityExecutable" }
+        } elseif (Test-Path -LiteralPath 'D:\' -PathType Container) {
+            $loadProbeUnityExecutable = Resolve-UnityExecutablePath -RequestedVersion $loadProbeRequestedVersion -UnityRoot 'D:\UnityEditor'
+            if (-not [IO.File]::Exists($loadProbeUnityExecutable)) { $loadProbeUnityExecutable = '' }
+        }
+        if (-not $loadProbeUnityExecutable) {
+            $hubEditorRoot = Join-Path $env:ProgramFiles 'Unity/Hub/Editor'
+            $hubEditorExecutable = Join-Path $hubEditorRoot "$loadProbeRequestedVersion/Editor/Unity.exe"
+            if (-not [IO.File]::Exists($hubEditorExecutable)) {
+                throw "Neither the default D:\UnityEditor version nor the same-version Unity Hub Editor exists: $hubEditorExecutable"
+            }
+            $loadProbeUnityExecutable = [IO.Path]::GetFullPath($hubEditorExecutable)
+        }
+    }
+    $UnityExe = $loadProbeUnityExecutable
+    $loadProbeUnityFileVersion = Get-UnityExecutableVersion -Executable $loadProbeUnityExecutable
 }
 
 function Invoke-StatsCli($context, $cli, $name, [string[]]$arguments) {
@@ -532,13 +563,13 @@ function Invoke-RetentionTitle($context, $editor, $cli, $rolling, $offsets, [str
     }
 }
 
-$scenarioName = if ($AssetRetention) { 's94d-asset-retention' } elseif ($FrameIntervals) { 's94c-frame-telemetry' } else { 's94a-stats' }
-$scenario = New-Scenario -Name $scenarioName -Checkout 'E'
+$scenarioName = if ($LoadProbes) { 'scene-load-probes' } elseif ($AssetRetention) { 's94d-asset-retention' } elseif ($FrameIntervals) { 's94c-frame-telemetry' } else { 's94a-stats' }
+$scenario = if ($LoadProbes) { New-Scenario -Name $scenarioName -Checkout 'E' -UnityRoot $UnityRoot -UnityExe $UnityExe } else { New-Scenario -Name $scenarioName -Checkout 'E' }
 Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     param($context)
     if ($context.DryRun) { return }
     $captureTarget = 'Spring_Cell_0_3'
-    if (($FrameIntervals -or $AssetRetention) -and (Get-CimInstance Win32_Process -Filter "Name = 'Unity.exe'")) {
+    if (($FrameIntervals -or $AssetRetention -or $LoadProbes) -and (Get-CimInstance Win32_Process -Filter "Name = 'Unity.exe'")) {
         throw 'Another Unity process is running. Built Play requires the PC Unity slot.'
     }
     $root = $context.CheckoutRoot
@@ -561,8 +592,15 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     [void](Save-ScenarioArtifact $context -Name 'capture-start.json' -Content (ConvertTo-Json @{
         utc = $captureStart; commit = $script:Commit; offsets = $offsets
         logOffsets = $logOffsets; gameLogOffsets = $gameLogOffsets; cell = $captureTarget; frameIntervals = [bool]$FrameIntervals
-        assetRetention = [bool]$AssetRetention; smokeOnly = [bool]$SmokeOnly
+        assetRetention = [bool]$AssetRetention; loadProbes = [bool]$LoadProbes; smokeOnly = [bool]$SmokeOnly
     }))
+    if ($LoadProbes) {
+        [void](Save-ScenarioArtifact $context -Name 'unity-resolution.json' -Content (ConvertTo-Json @{
+            requestedVersion = $loadProbeRequestedVersion
+            executable = $loadProbeUnityExecutable
+            fileVersion = $loadProbeUnityFileVersion
+        }))
+    }
 
     $helper = Start-ScenarioHelper $context -Executable $hostExe -Arguments @('--listen') -WorkingDirectory (Split-Path $hostExe) -TimeoutMs 10000
     $process = Get-Process -Id $helper.Pid
@@ -582,9 +620,9 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
         $previousTarget = $env:SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE
         $previousProfiler = $env:SAMPLEGAME_TELEMETRY__PROFILER__ENABLED
         try {
-            $env:SAMPLEGAME_TELEMETRY__LEVEL = 'Verbose'
+            $env:SAMPLEGAME_TELEMETRY__LEVEL = if ($LoadProbes) { 'Summary' } else { 'Verbose' }
             $env:SAMPLEGAME_DEBUGSOCKET__SENDTELEMETRY = 'true'
-            if ($FrameIntervals) {
+            if ($FrameIntervals -or $LoadProbes) {
                 $env:SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE = $captureTarget
                 $env:SAMPLEGAME_TELEMETRY__PROFILER__ENABLED = 'true'
             }
@@ -650,7 +688,8 @@ return OneStarMaker.Foundation.Telemetry.AppTelemetry.Level.ToString() + "|" +
 '@
         [void](Save-ScenarioArtifact $context -Name 'play-session.txt' -Content $effective)
         $level, $sessionId, $unityVersion, $graphicsDevice = $effective -split '\|'
-        if ($level -cne 'Verbose' -or $unityVersion -cne '6000.6.9f1' -or !$graphicsDevice -or $graphicsDevice -ceq 'Null' -or
+        $expectedLevel = if ($LoadProbes) { 'Summary' } else { 'Verbose' }
+        if ($level -cne $expectedLevel -or $unityVersion -cne '6000.6.9f1' -or !$graphicsDevice -or $graphicsDevice -ceq 'Null' -or
             !(Select-String -LiteralPath $session.LogPath -Pattern 'DebugSocket configured.*sendTelemetry=True' -Quiet)) {
             throw 'Effective AppTelemetry level, socket settings or Unity version differ from the frozen conditions.'
         }
@@ -687,7 +726,7 @@ return "sent";
             }
         }
     } catch {
-        if (!$FrameIntervals -and !$AssetRetention) { throw }
+        if (!$FrameIntervals -and !$AssetRetention -and !$LoadProbes) { throw }
         $operationError = $_
     } finally {
         try {
@@ -705,18 +744,18 @@ return "restored";
                 if ($null -ne $originalSettings) { Reset-StatsSettings $context $settingsPath $originalSettings }
             }
         } catch {
-            if (!$AssetRetention) { throw }
+            if (!$AssetRetention -and !$LoadProbes) { throw }
             $teardownError = $_
         } finally {
             try { Close-StatsHelper $context $process }
             catch {
-                if (!$AssetRetention) { throw }
+                if (!$AssetRetention -and !$LoadProbes) { throw }
                 if ($null -eq $teardownError) { $teardownError = $_ }
             }
         }
     }
     if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
-        if (!$AssetRetention) { throw 'DebugStudio did not flush and exit normally.' }
+        if (!$AssetRetention -and !$LoadProbes) { throw 'DebugStudio did not flush and exit normally.' }
         if ($null -eq $teardownError) { $teardownError = 'DebugStudio did not flush and exit normally.' }
     }
 
@@ -740,6 +779,15 @@ return "restored";
             if ($null -ne $operationError) { throw $operationError }
             if ($null -ne $teardownError) { throw $teardownError }
         }
+        return
+    }
+    if ($LoadProbes) {
+        if ($null -ne $operationError) { throw $operationError }
+        if (@($capture).Count -eq 0) { throw 'No appended telemetry was captured.' }
+        $arguments = @('telemetry')
+        foreach ($file in $capture) { $arguments += @('--input', $file.path) }
+        $arguments += @('--session', $sessionId, '--name', 'FrameIntervalSummary', '--name', 'ContentSceneLoad', '--name', 'SceneLoadPeriod', '--name', 'UpdateActivationGate')
+        [void](Invoke-StatsCli $context $cli 'scene-load-probes' $arguments)
         return
     }
     if ($null -ne $operationError) { throw $operationError }

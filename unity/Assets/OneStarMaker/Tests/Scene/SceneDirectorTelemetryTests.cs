@@ -543,6 +543,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 await joined;
                 Assert.That(sink.Records.Count(r => r.Name == TelemetryStartType.ScenePhase &&
                     r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.EqualTo(1));
+                Assert.That(sink.Records.Count(r => r.Name == TelemetryStartType.SceneLoadPeriod &&
+                    r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.EqualTo(1));
 
                 await scenes.Remove(request.Instance!);
                 Factory.OnCreated = null;

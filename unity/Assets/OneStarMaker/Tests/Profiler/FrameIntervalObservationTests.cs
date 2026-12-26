@@ -35,6 +35,9 @@ namespace OneStarMaker.Tests.Profiler
             Assert.That(first.MissingSlots, Is.EqualTo(108));
             Assert.That(new[] { first.FramesUnder25000, first.FramesUnder41667, first.FramesUnder58333, first.FramesAtLeast58333 },
                 Is.EqualTo(new[] { 2, 3, 3, 4 }));
+            Assert.That(first.FramesAtLeast16667, Is.EqualTo(11));
+            Assert.That(first.FramesAtLeast33334, Is.EqualTo(8));
+            Assert.That(first.ObservationMicroseconds, Is.EqualTo(ticks + 1));
             Assert.That(first.MaxIntervalMicroseconds, Is.EqualTo(70000));
             var second = observation.Observe(249, ticks + 2)!.Value;
             Assert.That(second.FirstFrame, Is.EqualTo(130));
@@ -56,6 +59,40 @@ namespace OneStarMaker.Tests.Profiler
             Assert.That(resumed.FirstFrame, Is.EqualTo(490));
             Assert.That(resumed.ValidSlots, Is.EqualTo(1));
             Assert.That(resumed.MaxIntervalMicroseconds, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WindowCountsBudgetOverruns()
+        {
+            var observation = new FrameIntervalObservation(1_000_000, false);
+            observation.Observe(0, 0);
+            long ticks = 0;
+            int[] intervals = { 16666, 16667, 33333, 33334 };
+            for (var frame = 1; frame <= 120; frame++)
+            {
+                var interval = intervals[(frame - 1) % intervals.Length];
+                ticks += interval;
+                var closed = observation.Observe(frame, ticks);
+                if (frame == 120)
+                {
+                    Assert.That(closed, Is.Not.Null);
+                    Assert.That(closed!.Value.FramesAtLeast16667, Is.EqualTo(89));
+                    Assert.That(closed.Value.FramesAtLeast33334, Is.EqualTo(29));
+                }
+            }
+        }
+
+        [Test]
+        public void WindowTimestampUsesClosingObservation()
+        {
+            const long frequency = 10_000_000;
+            var observation = new FrameIntervalObservation(frequency, false);
+            observation.Observe(0, 111);
+            FrameIntervalFields? closed = null;
+            for (var frame = 1; frame <= 120; frame++)
+                closed = observation.Observe(frame, 5000 + frame);
+            Assert.That(closed, Is.Not.Null);
+            Assert.That(closed!.Value.ObservationMicroseconds, Is.EqualTo((5120L / frequency) * 1_000_000 + (5120L % frequency) * 1_000_000 / frequency));
         }
 
         [Test]

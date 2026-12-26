@@ -3,15 +3,20 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Foundation.UpdateSystem;
+using OneStarMaker.Foundation.Core;
+using OneStarMaker.Foundation.DebugSocket;
+using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
 using OneStarMaker.Runtime.UpdateSystem.Api;
 using OneStarMaker.Runtime.UpdateSystem.Hosting;
+using OneStarMaker.Runtime.Telemetry;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -19,7 +24,7 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>
-    /// Update の活性化の gate（UpdateSystemHost.TryConsumeActivationRequest）が、SceneDirector の今の事実
+    /// Update の活性化の gate（UpdateSystemHost）が、SceneDirector の今の事実
     /// （HasSceneInTransition）を読む事の契約。解放の失敗で終わった Scene は gate を閉じない。ロードの間と撤去の間
     /// （ViewOut の間を含む）は閉じる。閉鎖した Director は未接続と同じに閉じる。接続し直すと新しい Director に従う。
     /// </summary>
@@ -298,15 +303,124 @@ namespace OneStarMaker.Tests.SceneSystem
 
         // ─── helper ───
 
-        /// <summary>UpdaterDriver.Update と同じ順を 1 回流す。gate が開いたかを返す。</summary>
+        [UnityTest]
+        public IEnumerator GateProbeMeasuresFromFirstRequest() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            var loadGate = new UniTaskCompletionSource();
+            Factory.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity == "A") created.PreLoadAction = _ => loadGate.Task;
+            };
+            var previous = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                using var host = new UpdateSystemHost();
+                host.BindSceneDirector(Director);
+                var add = Scenes.Add("A");
+                await WaitAsync("gate probe A in PreLoad", () => StateIs("A", SceneState.PreLoading));
+                host.RequestActivation();
+                Assert.That(RunDriverFrame(host), Is.False);
+                loadGate.TrySetResult();
+                await Within(add);
+                Assert.That(RunDriverFrame(host), Is.True);
+                var row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
+                Assert.That(row.Payload.Stage, Is.EqualTo("Registration"));
+                Assert.That(row.Payload.LoadProbe.GateClosedUpdates, Is.GreaterThan(0));
+                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.Zero);
+            }
+            finally
+            {
+                Factory.OnCreated = null;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = previous;
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator GateProbeReportsAddedWithoutElements() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            var previous = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                using var host = new UpdateSystemHost();
+                host.BindSceneDirector(Director);
+                await Within(Scenes.Add("A"));
+                Assert.That(RunDriverFrame(host), Is.True);
+                var row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
+                Assert.That(row.Payload.Stage, Is.EqualTo("SceneAdded"));
+                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.Zero);
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = previous;
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator GateProbeIgnoresBindAndSurvivesActivationFailure() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Unused", null, LoadType.OnDemand));
+            var previous = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                using var host = new UpdateSystemHost();
+                host.BindSceneDirector(Director);
+                Assert.That(RunDriverFrame(host), Is.True);
+                Assert.That(sink.Records.Any(record => record.Name == TelemetryStartType.UpdateActivationGate), Is.False);
+                Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new ThrowingStartElement()), Is.True);
+                Assert.Throws<InvalidOperationException>(() => RunDriverFrame(host));
+                var row = sink.Records.Single(record => record.Name == TelemetryStartType.UpdateActivationGate);
+                Assert.That(row.Payload.Stage, Is.EqualTo("Registration"));
+                Assert.That(row.Payload.LoadProbe.ActivatedCount, Is.Zero);
+                Assert.That(row.IsSuccess, Is.False);
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = previous;
+            }
+        });
+
+        [Test]
+        public void GateProbeOffIsSilentAndSummaryNeedsNoVerbose()
+        {
+            var previous = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                var point = new LoadProbeTelemetry.Point(UnitySessionCorrelationContext.SessionId, 1000, DateTime.UtcNow.Ticks, null);
+                AppTelemetry.Level = TelemetryLevel.Off;
+                new ActivationGateProbe("SceneAdded", point).Complete(0, true, point);
+                Assert.That(sink.Records, Is.Empty);
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                new ActivationGateProbe("SceneAdded", point).Complete(0, true, point);
+                Assert.That(sink.Records, Has.Count.EqualTo(1));
+                Assert.That(sink.Records[0].Name, Is.EqualTo(TelemetryStartType.UpdateActivationGate));
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = previous;
+            }
+        }
+
+        /// <summary>UpdaterDriver.Update と同じ host 境界を 1 回流す。</summary>
         private static bool RunDriverFrame(UpdateSystemHost host)
         {
-            var opened = host.TryConsumeActivationRequest();
-            if (opened)
-            {
-                host.Coordinator.ActivatePendingRegistrations();
-            }
-
+            var opened = host.ActivatePendingRegistrations();
             host.Coordinator.RunUpdate(0.016f, 0.016f);
             return opened;
         }
@@ -381,6 +495,13 @@ namespace OneStarMaker.Tests.SceneSystem
             public void OnElementLateUpdate(in UpdateFrameContext context)
             {
             }
+        }
+
+        private sealed class ThrowingStartElement : IUpdateElement
+        {
+            public void OnElementStart() => throw new InvalidOperationException("activation probe test");
+            public void OnElementUpdate(in UpdateFrameContext context) { }
+            public void OnElementLateUpdate(in UpdateFrameContext context) { }
         }
     }
 }

@@ -3,7 +3,9 @@
 using System;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.World;
+using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.Telemetry;
 using R3;
 using UnityEngine;
 
@@ -19,6 +21,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
         private SceneDirector? _sceneDirector;
         private IDisposable? _sceneEventSubscription;
         private bool _activationRequested = true;
+        private ActivationGateProbe? _activationProbe;
         private bool _disposed;
 
         public UpdateSystemHost()
@@ -43,7 +46,28 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
 
         internal void RequestActivation()
         {
+            if (_sceneDirector != null && _activationProbe == null && AppTelemetry.IsEnabled)
+                _activationProbe = new ActivationGateProbe("Registration", LoadProbeTelemetry.Capture());
             _activationRequested = true;
+        }
+
+        internal bool ActivatePendingRegistrations()
+        {
+            if (!TryConsumeActivationRequest()) return false;
+            var probe = _activationProbe;
+            _activationProbe = null;
+            var activated = 0;
+            var success = false;
+            try
+            {
+                activated = Coordinator.ActivatePendingRegistrations();
+                success = true;
+            }
+            finally
+            {
+                if (probe != null) probe.Complete(activated, success, LoadProbeTelemetry.Capture());
+            }
+            return true;
         }
 
         internal bool TryConsumeActivationRequest()
@@ -62,6 +86,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // 写しは、終わりの通知を出さない終わり方（解放の失敗の隔離など）が 1 つでも在ると古いまま残る。
             if (sceneDirector.Closed.IsCancellationRequested || sceneDirector.HasSceneInTransition)
             {
+                if (_activationProbe != null) _activationProbe.ClosedUpdates++;
                 return false;
             }
 
@@ -82,6 +107,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // activation を再評価する。遷移の途中の Scene が在れば、gate が Director を読んで止める。
             // 接続し直した時は新しい Director だけに従う。
             _sceneDirector = sceneDirector;
+            _activationProbe = null;
             _activationRequested = true;
         }
 
@@ -125,6 +151,8 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // UpdateSystemRuntime.Coordinator へ直接登録した Element は、次の Added か次の RegisterElement で活性化される。
             if (sceneEvent.Type == SceneEventType.Added)
             {
+                if (_activationProbe == null && AppTelemetry.IsEnabled)
+                    _activationProbe = new ActivationGateProbe("SceneAdded", LoadProbeTelemetry.Capture());
                 _activationRequested = true;
             }
         }

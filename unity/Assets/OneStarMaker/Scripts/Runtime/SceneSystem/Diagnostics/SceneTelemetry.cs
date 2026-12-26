@@ -6,6 +6,7 @@ using Cysharp.Text;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.Telemetry;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
@@ -107,6 +108,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal LoadSpanBuilder LoadSpan { get; set; } = BuildLoadSpan;
             internal UnloadSpanBuilder UnloadSpan { get; set; } = BuildUnloadSpan;
             internal SpanFinisher FinishSpan { get; set; } = AppTelemetry.FinishSpan;
+            internal Func<LoadProbeTelemetry.Point> LoadProbeCapture { get; set; } = LoadProbeTelemetry.Capture;
         }
 
         private static readonly Builders s_defaultBuilders = new();
@@ -115,6 +117,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly string _identity;
         private readonly long _instanceSequence;
         private readonly long _directorObservationId;
+        private SceneLoadPeriodProbe? _loadPeriodProbe;
+        internal bool HasLoadPeriodStarted => _loadPeriodProbe != null && _loadPeriodProbe.HasStarted;
 
         internal SceneTelemetry(Builders builders, string identity, long instanceSequence, long directorObservationId)
         {
@@ -124,8 +128,27 @@ namespace OneStarMaker.Runtime.SceneSystem
             _directorObservationId = directorObservationId;
         }
 
+        public void OnLoadStarted()
+        {
+            if (!AppTelemetry.IsEnabled) return;
+            _loadPeriodProbe ??= new SceneLoadPeriodProbe(_identity, _instanceSequence, _directorObservationId);
+            _loadPeriodProbe.Start(_builders.LoadProbeCapture());
+        }
+        public void OnLoadClosing()
+        {
+            if (AppTelemetry.IsEnabled) _loadPeriodProbe?.Closing(_builders.LoadProbeCapture());
+        }
+        public void OnLoadEnded(bool failureCleanup)
+        {
+            if (AppTelemetry.IsEnabled) _loadPeriodProbe?.Complete(false, failureCleanup, _builders.LoadProbeCapture());
+        }
+
         public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
+            if (state == SceneState.Initializing && nextState == SceneState.Stable)
+            {
+                if (AppTelemetry.IsEnabled) _loadPeriodProbe?.Complete(true, false, _builders.LoadProbeCapture());
+            }
             if (AppTelemetry.Level != TelemetryLevel.Verbose)
                 return;
 
@@ -168,10 +191,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         internal static long ObservationMicroseconds()
-        {
-            var ticks = Stopwatch.GetTimestamp();
-            return ticks / Stopwatch.Frequency * 1_000_000 + ticks % Stopwatch.Frequency * 1_000_000 / Stopwatch.Frequency;
-        }
+            => LoadProbeTelemetry.ObservationMicroseconds();
 
         // ─── 組立の既定。観測の primitive はここだけに置く（位置と回数は SceneTelemetryAssemblyBoundaryTests が固定する） ───
 
