@@ -5,8 +5,8 @@
 - type: `slice`
 - status: `B`（revision 1、A3 凍結済み。レビューは収束済み。判定 C の証拠を取る前に、動いた `develop` を取り込む）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
-- implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
-- implementation head commit: `0f0df45f5d3bf71a74f83006ecdefbef0f8d7d79`
+- implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
+- implementation head commit: `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`
 - A3 凍結記録: 2026-12-26、owner が「コメント来てblocker無し 念のため確認してその後凍結しよ」と指示。対象は revision 1、承認の時の Draft PR head `27c401c8d722ca5bddcc76c6bdda853184a12ece`。[その head への review](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357#pullrequestreview-6513652346)は、凍結を妨げる追加の指摘なし。主担当が、CI の 24 件の成功と、`develop` が計画の base から動いていない事を確かめて凍結した。「起動で変わる 7 つ」（§2 の D4）を含む
 - risk: `high`（公開 API の削除、`SceneBase` と `ISceneFactory` の引数の変更、起動処理の変更）
 - owner: root
@@ -388,6 +388,12 @@ A は新設の `Tests/Scene/SceneRequestLifetimeTests.cs`、B は新設の `Test
 - `SceneRequestTelemetryTests` の旧い `AddScene` の 2 か所（既に Active の時に行を作らない、未定義の名前で 1 行書く）: 旧い入口だけの場面なので、その部分だけを消す。同じ test の `Add` の側の言明は残す。
 - `TitleStartReadinessTests` の偽の `ISceneController`: 引数ごと消す（D2）。
 
+`develop` の取り込み（PR #345）で足した行:
+
+| file | 直した所 |
+|---|---|
+| `SceneLoadPeriodTests.ClassifiesEveryClosingRoute` | `await director.AddScene("StableRoute", null, CancellationToken.None)` を `await director.Add("StableRoute")` にした。言明は変えていない。旧い呼び出しはこの 1 か所だけだった |
+
 手直しが要る件数の見積り（全件中。PR #344・#353 が足した test を含む）: Telemetry 18/26、RequestTelemetry 2/9、Cancellation 9/9、FailedLoadCleanup 11/13、FailureReclaim 16/32、ContentLoader 5/14、TreeClosure 4/28、ほかは各 file 0〜2。
 
 ### 5.3 誤った実装の patch
@@ -423,7 +429,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 ## 6. Phase B 実装結果
 
-- implementation head: §0 の欄。commit は §4 の順の 5 つと、差し戻しの修正の 2 つ（下の「差し戻しの修正」の 1 巡目と 2 巡目）と、記録の commit。
+- implementation head: §0 の欄。commit は §4 の順の 5 つと、差し戻しの修正の 2 つ（下の「差し戻しの修正」の 1 巡目と 2 巡目）と、`develop` の取り込みの merge commit（下の「`develop` の取り込み」）と、記録の commit。
 - 判定・レビューの結論はここに書かない。下の「確かめた事」は実装者が手元で流した結果で、判定の証拠ではない。
 
 ### 計画からの差（B 適応。契約・責務・受け入れ条件は変えていない）
@@ -608,6 +614,36 @@ B 適応である。状態・所有者・寿命・公開 API・責務の置き�
 判定 C への申し送り: 1 巡目の案「失敗した祖先の片付けを待たない」に、もう 1 つの言明の案「失敗した祖先の片付けを、譲らずに読む」（AC4）を足す。赤になるのは、足した test の普通の例外の case だけである（`r2-noyield` がこの形）。
 
 機械検査: `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0・warnings 7（1 巡目と同じ、harvest の時期の知らせ）。
+
+### `develop` の取り込み（2026-12-27）
+
+`develop` の `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`（PR #345）を merge commit で取り込んだ。取り込みで手を入れたのは次の 3 file だけで、ほかは自動で混ざった結果のままである。製品の file には手を入れていない。
+
+| file | 直した所 |
+|---|---|
+| `SceneTelemetryAssemblyBoundaryTests.cs`（衝突） | PR #345 の許可表を採り、このスライスで消えた method の 7 行（`AddSceneRequest` の 3 行、`UnloadSceneCore` の 3 行、その中の `WriteOutcome` の 1 行）を外した。`SceneRequest..ctor` は引数が 3 つの行にした。使う行の無くなった定数 3 つ（`StartNew`・`Elapsed`・`TotalMilliseconds`）も外した。許可を広げた行は無い |
+| `SCENE_SYSTEM_PROGRAM.md`（衝突） | §0 の「次の作業」。7 の進み方はこの branch の文、3 の測る口が済んだ事は PR #345 の文を採り、残るのは基準値の測定（S-9-6）だと書いた |
+| `SceneLoadPeriodTests.cs` | §5.2 の「`develop` の取り込みで足した行」 |
+
+**自動で混ざった製品の file を読んだ結果: 2 つの変更の約束は両立する。**
+
+- 個体の閉じ始め: PR #345 の計測は、個体の合流を閉じる所と、終わりを公開する所に付いている。このスライスが消したのは旧い終わりの型と旧い `Ended` の完了だけで、閉じる呼び出しと公開の呼び出しは残っている。失敗の時に、失敗を記録してから閉じる順（計測が `Failed` に分ける条件）も変わっていない。
+- `SceneLoad` の行（AC12）: PR #345 は `SceneLoadPeriod` という別の種類の行を個体ごとに足すだけで、`SceneLoad` の span には触れない。`WhenEnded.Failure` を決める所にも触れない。
+- 保留中の撤去の診断（AC13）: PR #345 は診断の写しに触れない。
+- `AppTelemetry`・`TelemetryEnums`: このスライスの変更は comment だけで、PR #345 の処理と足した 3 つの値（16〜18）はそのまま入った。
+
+**AC1・AC11 の検索。** 取り込んだ file も含めてやり直した。当たる行は、file ごとの数まで取り込みの前と同じで、残した行の表に足す物は無い。
+
+確かめた事（T1。Windows、Unity 6000.6.9f1、`-WithGraphics`。merge commit と同じ内容の作業中の tree で流した。どちらの run も Unity は自分で終了した。判定の証拠ではない。原記録はこの checkout の `TestResults/`）:
+
+| 範囲 | 結果 |
+|---|---|
+| `OneStarMaker.Tests.SceneSystem` と、取り込みで当たった Foundation・Profiler・Streaming の観測の class（`m345-t1`） | 1790 件すべて passed。AC12 の 2 件、AC13 の 1 件、`SceneLoadPeriodTests` の 4 件、`AssemblyIsInsideGuardedBuilders` を含む |
+| `ContentDirectorySessionTests`（`m345-cds`。namespace が違い、上の範囲に入らない） | 51 件すべて passed |
+
+機械検査（merge commit の後）: `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0・warnings 7（harvest の時期の知らせ）。`ScenarioDriver.Tests.ps1` は 22 件、failed 0。
+
+流していない物: `Bootstrap`・SampleGame の class、DebugStudio の test（取り込みの後の `tools/DebugStudio` と `protocol` は、CLI の README を除いて `develop` と同じ）、PR #345 の `scene-load-probes.ps1`、判定用の限定 run、§5.3 の patch の判定の run、AC9・AC10、全回帰。
 
 ## 7. Phase C
 
