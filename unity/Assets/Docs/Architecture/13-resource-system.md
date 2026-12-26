@@ -821,6 +821,10 @@ public interface IAssetManagement
 
 ### アセットの取得と返却
 
+Bind 先の GameObject は、ロードの受付と取得の確定に必要になる。待機中に破棄された場合は `OperationCanceledException` で終わる。
+Addressables の共有ロードは、有効な待ち手の取得を全て台帳に載せてから呼び手を再開する。共有結果に持ち手がいない時と、同期・非同期の別の token が既存の台帳項目と競合した時は、未採用の token だけを発行元へ一度返す。
+Content Directory で先頭の取得が失効した場合は、その取得の token を発行元へ返す。後続は gate を通って自身のロードを行う。
+
 同じアセットを複数回取得しても、ハンドルごとに一回分を所有する。`Release(handle)` と Scene・GameObject の自動回収のうち、先に到達した方がその一回分を返す。同じハンドルを再度返したり、別の `AssetManagement` が発行したハンドルを渡したりしても、他の取得は減らない。
 
 最後の取得を返した時点で、アセットは常駐キャッシュまたは backend への返却に進む。返却済みのハンドルも共有中の同じ項目は読み取れる。最後の取得が終わると `IsValid` は `false`、`Value` は `null` になり、同じアセットをキャッシュから再取得しても旧ハンドルは復活しない。
@@ -832,6 +836,14 @@ public interface IAssetManagement
 | `UnloadSceneAsync` | 通常 gameplay（SceneDirector Phase 2） | する | await 可能 |
 | `ReleaseScene` | 所有アセット解放（Phase 3）。未 Unload Scene 本体が残っていると例外 | しない | 同期 |
 | `ReleaseAll` | quitting / SubsystemRegistration の Shutdown。Unity 解体済み前提 | **しない**（directory は `ReleaseSceneTokenAfterPlayStop`。Addressables Unload は呼ばない） | **同期**。続けて `CompletePlayStop`（`StopAndDrain` は待たない） |
+
+#### Shutdown をまたぐロード
+
+`ReleaseAll` は、実行中の新規 Scene ロードと、境界をまたいで確定しようとする旧ロードを `ObjectDisposedException` で終える。Addressables、Content Directory、Editor Snapshot のいずれも、旧結果から台帳・表現記録を更新したり、管理ハンドルを返したりしない。旧 directory の成功 token は発行元に一度返す。Play 停止開始後は、caller 取消の後始末で native Scene unload を新しく開始・再試行しない。
+
+`UnloadSceneAsync` は、復帰時に開始時と同じ台帳行が残る場合にだけ unload 済みの印を付ける。Content Directory の明示 close と同期 Play 停止は、開始時に捕捉した directory が現在も登録中の場合に、その登録と表現記録を外す。`ReleaseAll` 単独で世代が進み同じ directory が残った場合は、旧 Scene 行への更新を打ち切り、その directory の close と登録解除を完了する。進行中の unload と同期 Play 停止が重なったときも、Scene token の返却は一度に限られる。
+
+Unity が動き続ける起動失敗や管理インスタンス再利用では、境界の後に Additive ロードが成功して旧 Scene と GameObject が Hierarchy に残ることがある。Addressables の native handle も残りうる。後の Director は同じ名前でロード済みの Scene を既存 Scene として扱う経路を持つ。Shutdown 契約の保証は管理側の台帳とハンドルの整合までで、実 Scene の回収や同名再利用の挙動は保証しない。
 
 Play Mode 終了で `Addressables.UnloadSceneAsync` を呼ぶと `Cannot find handle for scene` になり得るため、
 `ReleaseAll` は意図的に Addressables backend Scene Unload を行わない。directory の Play 停止完了は

@@ -11,6 +11,8 @@ using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Logging;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
+using OneStarMaker.Runtime.AssetManagement.Internal;
+using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.Rendering.Vfx;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
@@ -149,6 +151,99 @@ namespace OneStarMaker.Tests.Bootstrap
             }
         }
 
+        [Test]
+        public Task StoppedUiCommonLoadKeepsNextStartupAlive()
+            => CheckUiCommonFailure(new ObjectDisposedException("old scene load"), stopped: true);
+
+        [Test]
+        public Task StoppedUiCommonBackendFailureKeepsNextStartupAlive()
+            => CheckUiCommonFailure(new ContentDirectoryException(ContentDirectoryFailureCode.OperationFailed,
+                "old backend failed"), stopped: true);
+
+        [Test]
+        public Task CurrentUiCommonDisposalIsStartupFailure()
+            => CheckUiCommonFailure(new ObjectDisposedException("current scene load"), stopped: false);
+
+        private async Task CheckUiCommonFailure(Exception failure, bool stopped)
+        {
+            _initializer = new StagingInitializer();
+            _initializer.RunBefore();
+            var oldBackend = new LifetimeBackend();
+            _initializer.ReplaceAssetManagement(new Runtime.AssetManagement.AssetManagement(oldBackend));
+            var oldStartup = _initializer.RunAfterToCompletion();
+            Assert.That(oldBackend.SceneLoads, Has.Count.EqualTo(1), "UICommon の直接ロードが開始");
+            Assert.That(oldStartup.Status, Is.EqualTo(UniTaskStatus.Pending));
+            if (!stopped)
+            {
+                LogAssert.Expect(LogType.Error, new Regex("AfterSceneLoad failed at stage 'load-ui-common'"));
+                oldBackend.SceneLoads[0].TrySetException(failure);
+                await oldStartup;
+                Assert.That(_initializer.FailureStage, Is.EqualTo("load-ui-common"));
+                Assert.That(_initializer.CurrentUpdateCoordinator, Is.Null);
+                return;
+            }
+
+            _initializer.RunCleanup();
+            _initializer.RunBefore();
+            var nextService = _initializer.CurrentUpdateCoordinator;
+            Assert.That(nextService, Is.Not.Null);
+            var nextBackend = new LifetimeBackend();
+            var nextAssets = new Runtime.AssetManagement.AssetManagement(nextBackend);
+            _initializer.ReplaceAssetManagement(nextAssets);
+            var asset = new TextAsset("next Play");
+            var path = Path.Combine(Path.GetTempPath(), "osm-staging-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            var root = ScriptableObject.CreateInstance<BuildContentRoot>();
+            var native = new StagingNativeDirectory(root);
+            ContentDirectorySession? nextSession = null;
+            try
+            {
+                root.Initialize("staging", "StandaloneWindows64", Array.Empty<BuildContentEntry>());
+                nextSession = ContentDirectorySession.Register(path, "staging", "StandaloneWindows64", native);
+                nextAssets.InstallContentDirectory(nextSession);
+                _initializer.SetContentSession(nextSession);
+                nextBackend.SyncLoad = () => new LifetimeAsset(asset);
+                var keep = nextAssets.LoadAppAssetSync<TextAsset>(AssetKey.FromAddress("next Play"));
+                oldBackend.SceneLoads[0].TrySetException(failure);
+                await oldStartup;
+
+                Assert.That(_initializer.CurrentUpdateCoordinator, Is.SameAs(nextService));
+                Assert.That(_initializer.CurrentAssetManager, Is.SameAs(nextAssets));
+                Assert.That(_initializer.CurrentContentSession, Is.SameAs(nextSession));
+                Assert.That(nextAssets.IsInstalledContentDirectory(nextSession), Is.True);
+                Assert.That(native.Unregisters, Is.Zero);
+                Assert.That(_initializer.FailureStage, Is.Empty);
+                Assert.That(nextBackend.Released, Is.Empty);
+                Assert.That(keep.Value, Is.SameAs(asset));
+            }
+            finally
+            {
+                _initializer.RunCleanup();
+                nextSession?.CompletePlayStop();
+                UnityEngine.Object.DestroyImmediate(asset);
+                UnityEngine.Object.DestroyImmediate(root);
+                Directory.Delete(path);
+            }
+        }
+
+        private sealed class StagingNativeDirectory : IContentNativeDirectory
+        {
+            private readonly BuildContentRoot _root;
+            internal int Unregisters { get; private set; }
+            internal StagingNativeDirectory(BuildContentRoot root) => _root = root;
+            public bool Register(string path) => true;
+            public BuildContentRoot[] GetRoots() => new[] { _root };
+            public void Unregister() => Unregisters++;
+            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+                => throw new NotSupportedException();
+            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+                => throw new NotSupportedException();
+            public UniTask UnloadSceneAsync(IBackendScene scene) => throw new NotSupportedException();
+            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+                => throw new NotSupportedException();
+            public void Release(IBackendAsset asset) => throw new NotSupportedException();
+        }
+
         private sealed class StagingInitializer : AbstractApplicationInitializer
         {
             internal const string UiCommonAddress = "staging-ui";
@@ -172,9 +267,17 @@ namespace OneStarMaker.Tests.Bootstrap
             internal object? CurrentUpdateCoordinator => UpdateCoordinator;
             internal object? CurrentLoggerFactory => LoggerFactory;
             internal object? CurrentVfx => Vfx;
+            internal IAssetManagement? CurrentAssetManager => AssetManagement;
+            private static readonly FieldInfo ContentSessionField = typeof(AbstractApplicationInitializer)
+                .GetField("_contentDirectorySession", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            internal ContentDirectorySession? CurrentContentSession => (ContentDirectorySession?)ContentSessionField.GetValue(this);
+            internal void SetContentSession(ContentDirectorySession value) => ContentSessionField.SetValue(this, value);
 
             internal void RunBefore() => BootstrapBeforeSceneLoad(this);
             internal void RunAfter() => BootstrapAfterSceneLoad(this);
+            internal UniTask RunAfterToCompletion() => (UniTask)typeof(AbstractApplicationInitializer)
+                .GetMethod("InitializeAfterSceneLoad", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(this, null)!;
             internal void RunCleanup() => BootstrapSubsystemRegistration(this);
 
             internal void ReplaceAssetManagement(IAssetManagement replacement)

@@ -22,8 +22,8 @@ namespace OneStarMaker.Runtime.AssetManagement
         private readonly IAssetResidentCache? _cache;
         private readonly AssetRegistry _registry = new();
 
-        /// <summary>同一 key の並行ロードを 1 本の backend ロードに集約する in-flight テーブル。</summary>
-        private readonly Dictionary<string, UniTask<IBackendAsset>> _inFlight = new(StringComparer.Ordinal);
+        private long _sceneLoadGeneration;
+        private int _releaseAllDepth;
 
         /// <summary>
         /// key の共有をしない backend 呼び出し（Scene ロードと Instantiate）のうち、await 中のものの数。
@@ -118,40 +118,60 @@ namespace OneStarMaker.Runtime.AssetManagement
             AssetOwner owner,
             CancellationToken ct = default) where T : UnityEngine.Object
         {
+            ThrowIfBindDestroyed(owner);
             // 封じた後は registry・cache・in-flight のどれからも、記録した key 以外を返さない。
             RejectIfSealed(key);
-            IBackendAsset backend;
             if (_registry.TryGetAsset(key.Canonical, out var existing))
-                backend = existing.Backend;
-            else if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
-                backend = cached;
-            else
-                backend = await LoadBackendAssetDedup<T>(key, ct);
+                return AcquireHandle<T>(key, existing.Backend, owner);
+            if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
+            {
+                if (IsDestroyedBind(owner))
+                {
+                    ReleaseUnusedAddressableToken(_backend, cached);
+                    ThrowIfBindDestroyed(owner);
+                }
+                return AcquireHandle<T>(key, cached, owner);
+            }
 
-            return AcquireHandle<T>(key, backend, owner);
+            return await JoinPendingAssetLoad<T>(key, owner, ct);
         }
 
         public IAssetHandle<T> LoadAppAssetSync<T>(AssetKey key) where T : UnityEngine.Object
         {
             RejectIfSealed(key);
-            IBackendAsset backend;
             if (_registry.TryGetAsset(key.Canonical, out var existing))
-                backend = existing.Backend;
-            else if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
-                backend = cached;
-            else
-                backend = _backend.LoadAssetSync<T>(key.Address);
+                return AcquireHandle<T>(key, existing.Backend, AssetOwner.App);
+            if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
+                return AcquireHandle<T>(key, cached, AssetOwner.App);
 
-            return AcquireHandle<T>(key, backend, AssetOwner.App);
+            var issuer = _backend;
+            var token = issuer.LoadAssetSync<T>(key.Address);
+            // WaitForCompletion can run a pending async load before the sync load returns.
+            var handle = AcquireHandle<T>(key, token, AssetOwner.App);
+            if (!ReferenceEquals(handle.Asset!.Backend, token))
+                ReleaseUnusedAddressableToken(issuer, token);
+            return handle;
         }
 
-        private IAssetHandle<T> AcquireHandle<T>(AssetKey key, IBackendAsset backend, AssetOwner owner)
+        private AssetHandle<T> AcquireHandle<T>(AssetKey key, IBackendAsset backend, AssetOwner owner)
             where T : UnityEngine.Object
         {
+            ThrowIfBindDestroyed(owner);
+            AttachDestroyReleaseIfNeeded(owner);
             var handle = new AssetHandle<T>(owner);
             _registry.Acquire(key.Canonical, key, backend, handle, key.Type, isInstance: false);
-            AttachDestroyReleaseIfNeeded(owner);
             return handle;
+        }
+
+        // CLR-null also occurs for the internal ID-only owner used by diagnostics.
+        // A destroyed Bind still holds a GameObject reference, which compares equal to Unity null.
+        private static bool IsDestroyedBind(AssetOwner owner)
+            => owner.BoundObject is GameObject bound && bound == null;
+
+        private static void ThrowIfBindDestroyed(AssetOwner owner)
+        {
+            if (IsDestroyedBind(owner))
+                throw new OperationCanceledException("The asset's bound GameObject was destroyed.");
         }
 
         public async UniTask<ISceneHandle> LoadSceneAsync(
@@ -161,6 +181,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             SceneLoadOptions options = default,
             CancellationToken ct = default)
         {
+            var generation = CaptureSceneLoadGeneration();
             if (string.IsNullOrWhiteSpace(sceneIdentity))
             {
                 throw new ArgumentException("Scene identity is required.", nameof(sceneIdentity));
@@ -197,6 +218,7 @@ namespace OneStarMaker.Runtime.AssetManagement
                 _pendingUnsharedBackendCalls--;
             }
 
+            ThrowIfSceneLoadExpired(generation);
             _registry.AddScene(sceneIdentity, backendScene);
             return new SceneHandle(sceneIdentity, backendScene);
         }
@@ -225,7 +247,8 @@ namespace OneStarMaker.Runtime.AssetManagement
             {
                 await _backend.UnloadSceneAsync(scene.Backend, ct);
             }
-            _registry.MarkSceneUnloaded(sceneIdentity);
+            if (_registry.TryGetScene(sceneIdentity, out var current) && ReferenceEquals(current, scene))
+                scene.IsUnloaded = true;
         }
 
         public async UniTask<GameObject> InstantiateAsync(
@@ -301,6 +324,30 @@ namespace OneStarMaker.Runtime.AssetManagement
         /// <inheritdoc/>
         public void ReleaseAll()
         {
+            // A nested shutdown cannot reopen the Scene load boundary for the outer call.
+            _sceneLoadGeneration++;
+            _releaseAllDepth++;
+            try { ReleaseAllCore(); }
+            finally { _releaseAllDepth--; }
+        }
+
+        private long CaptureSceneLoadGeneration()
+        {
+            ThrowIfSceneLoadExpired(_sceneLoadGeneration);
+            return _sceneLoadGeneration;
+        }
+
+        private bool IsSceneLoadCurrent(long generation)
+            => _releaseAllDepth == 0 && _sceneLoadGeneration == generation;
+
+        private void ThrowIfSceneLoadExpired(long generation)
+        {
+            if (!IsSceneLoadCurrent(generation))
+                throw new ObjectDisposedException(nameof(AssetManagement), "ReleaseAll ended this Scene load's lifetime.");
+        }
+
+        private void ReleaseAllCore()
+        {
             // Shutdown 契約:
             // Application.quitting / Play Mode 終了では Unity が先に Scene を解体している。
             // その状態で Addressables.UnloadSceneAsync を呼ぶと
@@ -343,6 +390,9 @@ namespace OneStarMaker.Runtime.AssetManagement
         }
 
         internal int LoadedAssetCountForTests => _registry.AssetCount;
+
+        internal AssetRegistry.LoadedScene? FindLoadedSceneForTests(string identity)
+            => _registry.TryGetScene(identity, out var scene) ? scene : null;
 
         internal AssetAcquisition? GetAcquisitionForTests(AssetOwner owner, int position)
             => _registry.GetScope(owner)?[position];
@@ -415,31 +465,6 @@ namespace OneStarMaker.Runtime.AssetManagement
             }
 
             _backend.Release(asset);
-        }
-
-        /// <summary>
-        /// 同一 canonical key が並行ロード中なら同じ UniTask を await 共有し、二重 backend ロードを防ぐ。
-        /// 完了後に in-flight テーブルから除去し、呼び出し側が registry へ Acquire する。
-        /// </summary>
-        private async UniTask<IBackendAsset> LoadBackendAssetDedup<T>(AssetKey key, CancellationToken ct)
-            where T : UnityEngine.Object
-        {
-            if (_inFlight.TryGetValue(key.Canonical, out var pending))
-            {
-                return await pending;
-            }
-
-            // Preserve() で複数 await を許可し、並行呼び出し間で結果を共有する。
-            var task = _backend.LoadAssetAsync<T>(key.Address, ct).Preserve();
-            _inFlight[key.Canonical] = task;
-            try
-            {
-                return await task;
-            }
-            finally
-            {
-                _inFlight.Remove(key.Canonical);
-            }
         }
 
         private void AttachDestroyReleaseIfNeeded(AssetOwner owner)
