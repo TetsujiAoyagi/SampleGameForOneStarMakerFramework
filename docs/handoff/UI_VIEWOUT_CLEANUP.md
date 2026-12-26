@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 完了（A3 revision 3 凍結済み。revision 2・3 の差分を実装した）。次は発見 C と独立レビュー。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
+- status: B 完了（A3 revision 3 凍結済み。revision 2・3 の差分を実装し、外部実装レビューの指摘 2 件を直した）。次は発見 C と独立レビュー。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
-- implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: 5954ae480b28649c2be58d314fdb1e287e20d4e2
+- implementation base commit: 055dd383c54abd4d1d1a3e55c20a6265f6c35411
+- implementation head commit: c258fd1c6352b118bc318e06fc6094e44632d7e0
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。2026-12-26、owner が会話で「#353 だけ凍結」と指示し、revision 3（計画 `7eae08f41f2c4bb115e43e7b2a4c9740bcdf8465`、revision 2 の差分を含む）を凍結。§5 の限定経路・対象集合と P1〜P14 を含む。この版を対象にした PR の review に追加の指摘は無い。
 - risk: high
 - owner: root
@@ -17,8 +17,9 @@
 - 引継ぎ票:
   - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー。別々の新しい session で行い、実装の session とも分ける。動作確認の対象は無い。
   - 次の作業: §0 の base から implementation head までの完全差分を固定して読む。revision 2・3 の差分だけでなく、それが載る revision 1 の実装を含む。発見 C は、§2・§3 との適合に加え、試験の無い区間（uGUI の Blocker の生成・整列の例外が try の中に在る事。AC7）を code で確かめる。
-  - 必要な権限: 読み取り。Unity の実行は要らない。判定用の限定 run、P1〜P14 の誤実装の patch、証拠の監査、全回帰は、レビューが収束した後の担当が行う。
-  - 停止規則: 渡された commit・§0・PR の状態ブロックが一致しない時は始めない。独立レビューには §6〜§8 と発見 C の所見を渡さない。新しい状態・寿命・公開 API や Director の変更が要る指摘は、B で直さず Phase A へ戻す。
+  - 必要な権限: 読み取り。Unity の実行は要らない。判定用の限定 run、P1〜P15 の誤実装の patch、証拠の監査、全回帰は、レビューが収束した後の担当が行う。
+  - 停止規則: 渡された commit・§0・PR の状態ブロックが一致しない時は始めない。独立レビューには §6〜§8 と、発見 C・外部実装レビューの所見を渡さない。新しい状態・寿命・公開 API や Director の変更が要る指摘は、B で直さず Phase A へ戻す。
+  - develop の取り込み: 2026-12-26 に `055dd383` まで取り込み、§0 の base をそこへ進めた。次に取り込むのは全回帰ゲートの直前までとし、要るかは差分で決める。ゲートの後は、競合した時と、develop の側が同じ領域を実質的に変えた時だけ取り込む（取り込むと head が変わり、ゲートの流し直しになる）。ゲートは条件が揃い次第流す（owner、2026-12-26）。
 
 ## 1. 目的と対象外
 
@@ -70,6 +71,12 @@ S1 と AC3。uGUI の退場完了前に UIView だけが破棄された後、別
 - AC9（I2）UI Toolkit で、同じ `UIToolkitView` を、次の 2 つの時点で開き直しても、新しい登録の Root と Blocker が対で残る。(a) 旧い Blocker の `DetachFromPanelEvent` の中で同じ View を同名で追加する。(b) 追加中の Root の `AttachToPanelEvent` の中で、その登録を撤去し、同じ View を同名・同じ層で追加する。どちらも、旧い処理が戻った後に、取得先が同じ View、Root の親がその層、Blocker 1 個が Root の直前、層の子が 2 つで、`Root.panel` と Blocker の `panel` がその層の `panel` と一致する（親だけを見ると、接続を失った Root を見逃す）。続く撤去で全部が外れる。**保証しない範囲:** Root 自身とその子孫の `DetachFromPanelEvent` の中での、同じ View の開き直し。Unity 6000.6.9f1 は、この通知を同期に送った後で、送った要素の panel を元の処理の行き先（撤去なら null）で上書きするので、通知の中で付け直しても接続を失う（公開の source の `SetPanelBatched`。Unity は通知の中で親を変える事を許さず、error を出す）。開き直すのは、通知を起こした処理（撤去、入場の失敗の後始末、パネル再構築での付け直し、View の破棄）が終わり、通知の処理を抜けた後にする。元の `RemoveUIView`・`AddUIView` の呼び手は、その呼び出しが戻った後（失敗を受けた後を含む）なら開き直せる。通知の中から同名の `RemoveUIView` を呼んで待っても、旧い登録はもう外れていて直ちに戻るので、待った事にならない。この契約を `06-ui.md` §6.7 に書く。(a) は通知元が Blocker で、Root の処理はその前か後に閉じているので、当たらない。(b) は、panel を書き換えた後に届く通知で、同じ層なら元の処理が親も panel も戻さない。**revision 1 の実装の欠陥である**: `ReleaseEntry` と、`Attach` の回収済みの分岐は、Root を別の登録が使っているかを見ずに外す（uGUI は `IsSoleOwner` で見ている）。
 - O9 の期待 7 単位を候補の配線で通す事は、このスライスでは行わない。期待の test（`KernelWiringOperationTests.O9_ViewInFailsThenShowsAgain`）は未マージの実験の branch にだけ在る。AC8 が同じ場面を今の Director で見る。候補での確認は program の「次の作業」の 8 の前に、実験の branch で行う。
 - 分割判断: 分けない。同じ `ReleaseEntry` の呼び手を足すだけで、変わる理由（登録の寿命）が同じである。
+
+### A3 後の例外承認（owner、2026-12-26）
+
+- **AC4 のパネル再構築の条件を、「再挿入できる要素について、再構築の途中の撤去と、残る画面の順序・接続が正しい事」に絞る。** `OnPanelReload` を直接呼ぶ今の試験が確かめる範囲と同じである。実物の `PanelRenderer` の再読込で画面が復元される事は、このスライスの条件から外す。
+- 理由: Unity 6000.6.9f1 の `PanelRenderer` は、通知より前に旧い階層の全要素を解放し、解放済みの要素の再挿入を例外で拒む（公開の source の `ReleaseRootVisualElement` と `Hierarchy.Insert` を読んで確かめた。Unity では再現していない）。このスライスの前から在る欠陥で、演出の失敗の後始末とは原因が違う。直すには Root の作り直しと結び付けのやり直しが要る見込みで、`UIToolkitView` の寿命の契約の変更になる。
+- 残るリスク: 実行中にパネルの UI が作り直されると（主に Editor の Live Reload）、表示中の UI Toolkit の画面は戻らず、入力の遮断も失われる。`06-ui.md` §6.7 に現況として書く。直しは別スライスにする。
 
 ## 3. 責務マップ
 
@@ -142,6 +149,8 @@ AC3 の追加対照として同 fixture の Insert_ReentrantRemovalPreservesPend
 
 P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落とす。P8 は入場の失敗の後始末を所有者名で探した登録に行い、AC6 の撤去が先の順を落とす。P9 は Toolkit の try の始まりを ViewIn の直前へ戻し、AC7 の Toolkit を落とす。P10 は uGUI の try の始まりを ViewIn の直前へ動かし、AC7 の uGUI を落とす。P11 は uGUI の ViewIn より前の失敗で登録だけを消して表示を残し、AC7 の uGUI の親と activeSelf の言明を落とす。P12 は `ReleaseEntry` の Root の所有の確認を外し、AC9 の (a) を落とす。P13 は `Attach` の同じ確認を外し、AC9 の (b) を落とす。P14 は比較から戻った後の生存の確認を外し、`Insert_DestroyedDuringComparisonUsesRegisteredLayer` を落とす。
 
+**B の差し戻しで足した検査。** AC4・S1 の `UICommonUIToolkitTests.Reattach_DestroyedDuringLayerQueryKeepsBlockerLayer`。退場保留中の Dialog が、再接続の `GetUILayer` の中で自分の部品を破棄して Background を返しても、Blocker は Dialog の層に残る。P15 は、再接続で `GetUILayer` から戻った後の生存の確認を外して戻り値を使い、この試験を落とす。
+
 ### 5.1 A2 の独立レビューと A3 の採否
 
 **revision 3**。起草と採否は Claude Opus 5.6、A2 は同じ系列の別文脈 2 件（目的、構造と検証）で、互いの所見は渡していない。同系列のため共通の見落としはあり得る。対象は revision 3 で足した部分だけ。Unity は流していない。
@@ -196,6 +205,15 @@ P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落と�
 - 修正の後は 1,449 件すべて Passed。失敗・不確定・スキップ 0、step は passed、終了コード 0、自然終了。前後ともコンパイルエラーと強制停止なし。この run は実装 commit と同じ内容の作業ツリーで、commit の前に取った。
 - T0 は契約・文書ともエラー 0（文書の警告 7 件は、進行中の計画と本 HANDOFF の §7・§8 が埋まっている事の案内）。差分検査も通過。
 - 未実行: 判定用の限定 run、P1〜P14 の誤実装の patch、全回帰、実機の入力操作。uGUI の Blocker の生成・整列の例外は、計画のとおり試験を作っていない。
+
+### 外部実装レビューの後の B の差し戻し（2026-12-26）
+
+- 対象は `5249e79e` から `5954ae48` までの外部実装レビュー（静的な読み。Unity は未実行）。指摘 3 件はどれも code と Unity の公開 source の読みで成立すると判断した。
+- 直した 2 件: `ReattachToolkitEntries` は、`GetUILayer` から戻った後に View の生存を見直し、破棄済みなら旧い Blocker の層を使う。uGUI の Blocker は、生成の直後、設定の前に登録へ結び付ける。公開 API・asmdef・Director・永続状態の変更なし。
+- 直さない 1 件: 実物の `PanelRenderer` の再読込で画面が復元されない事。§2 の「A3 後の例外承認」のとおり別スライスにし、`06-ui.md` §6.7 に現況を書いた。
+- develop（`055dd383`）を取り込んでから、描画ありの監視手順で確かめた。修正の前（`UICommonUIToolkitTests` だけ）は 25 件のうち `Reattach_DestroyedDuringLayerQueryKeepsBlockerLayer` だけが、Blocker が Background の層へ移る言明で失敗した。修正の後は §5 の範囲の 1,454 件すべて Passed、失敗・不確定・スキップ 0、step は passed、終了コード 0。前後ともコンパイルエラーと強制停止なし。修正の後の run は実装 commit と同じ code の作業ツリーで、commit の前に取った。
+- T0 は契約・文書ともエラー 0、文書の警告 7 件（前回と同じ）。
+- Blocker の設定の例外は起こす手段が無いので試験を作っていない。発見 C が code で確かめる。
 
 ## 7. Phase C
 
