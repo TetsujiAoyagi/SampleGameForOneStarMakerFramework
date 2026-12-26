@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、A3 凍結済み。発見 C と独立レビューの阻害の指摘 2 件で差し戻し。1 巡目）
+- status: `C`（revision 1、A3 凍結済み。差し戻しの 1 巡目の修正が済み、発見 C と独立レビューの修正の確認の前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
 - implementation head commit: `20540076d0c1223a5e0b0c16970898e1ebaba738`
@@ -16,15 +16,14 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（差し戻しの 1 巡目）。
-  - 次の作業: 阻害の指摘 2 件を直す。(1) §8 の B1: `StartupSceneRequests.Add` が、祖先の PreLoad に合流した場面でも、失敗した祖先の「生成と片付けの終わり」を待ってから戻る（D4）。必須の子と `OnDemand` の子、祖先の hook が自分で取消の例外を投げた時を test で見る。直す前の code で赤になる事を先に確かめる。(2) §7 の C-F1: `AncestorHandover_WritesOneLoadRowPerRequest` が祖先の引き継ぎを実際に起こす形へ直し、引き継ぎが起きた事も言明する。P12 の誤りで赤になる事と、消す前の code で通る事（AC12）を確かめる。
-  - 一緒に直す記録と文書: C-N1・C-N2（§6）と C-N3（28 章）。それ以外の、合否を変えない項目は取り込まない。
-  - 読む範囲: §0、§2 の D4・AC4・AC12、§5.3、§6、§7 の発見 C、§8。
-  - 必要な権限: file の編集、機械検査、T1（触った class の限定 run）。Unity は 1 つずつ流す。
-  - B の出口: 修正を 1 つの commit にし、その SHA を §0 の implementation head に書き、§6 に差と結果を足して記録 commit を切る。push、状態ブロックの更新、票の更新は進行役（動作確認の session）が行う。その後、発見 C と独立レビューの担当が、自分の指摘の解消と修正差分だけを確かめる。
-  - 停止規則: 直すのに、§4 の「Phase B から Phase A へ差し戻す条件」や、計画に無い状態・所有者・寿命・公開 API の変更が要ると分かったら、直さずに止まって進行役へ返す。
-  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch の判定の run（§5.3）、全回帰。
-  - 判定 C の担当への申し送り: §6 の「動作確認」の「判定 C へ渡す点」と、§7 の「§5.3 の patch の言明の読み」。
+  - 次の Phase・役割: 発見 C の担当と独立レビューの担当（どちらも 1 巡目と同じ session）。自分の指摘の解消と、前の head `43ccf17f` から今の implementation head までの修正差分とその影響経路だけを確かめる。
+  - 次の作業（発見 C）: C-F1 が解消したかと、修正差分を読む。§6 の「新しく見つけた事」の「待ち続ける場面」が、凍結した条件か常時契約への違反に当たるかも判断する。結果は §7 に 2 巡目として足し、記録 commit を切る。
+  - 次の作業（独立レビュー）: 進行役が渡す blind 入力だけを読む。この文書、PR、この branch の checkout は読まない。所見は進行役へ返し、進行役が §8 へ写す。
+  - 分担: push、PR の状態ブロックの更新、この票の更新は進行役（動作確認の session）が行う。2 つの担当は、Phase B・判定 C・ほかの担当を起こさない。
+  - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
+  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
+  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch の判定の run（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
+  - 判定 C の担当への申し送り: §6 の「動作確認」の「判定 C へ渡す点」と「差し戻しの修正」の「判定 C への申し送り」、§7 の「§5.3 の patch の言明の読み」。
 
 ## 1. 目的と対象外
 
