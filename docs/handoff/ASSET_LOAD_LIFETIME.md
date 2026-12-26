@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（revision 1、A3 凍結済み、Phase B 未着手）
+- status: `B`（revision 1、実装固定済み、発見 C・独立レビュー待ち。通常 T1 通過、統合 T1 の自然終了は不成立）
 - branch: `codex/asset-load-lifetime`
 - implementation base commit: `055dd383c54abd4d1d1a3e55c20a6265f6c35411`
-- implementation head commit: 未固定
+- implementation head commit: `7982b6f4f5a37d330df92580380f8c77220b6295`
 - A3 凍結記録: 2026-12-26、owner が「#359 のA3はこの内容で凍結で」と指示。対象は revision 1、承認時の Draft PR head `67f66fa5037095cec65ab282538a9d0fb384469d`。最終外部計画レビューは同じ head を確認し、追加指摘なしで完了。§1 の実 Scene 残留の受容を含む既存の受け入れ境界を凍結する。[最終外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/359#pullrequestreview-6511626218)
 - risk: `high`（所有権・寿命と await の順序）
 - owner: TetsujiAoyagi
@@ -14,8 +14,8 @@
 - expires: マージまたは取り下げ時
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の取得・Shutdown 契約と `unity/Assets/Docs/Architecture/05-scene.md` §5.14 への参照
 - Phase A の固定入力: この票を含む Draft PR #359 の凍結コミットにある HANDOFF。Git 外の補助 file と機械向けの期待値 file は不要。
-- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。実行側のローカル担当から C / C' にそれぞれ取得案内を渡す。
-- 引継ぎ票: 次は Phase B の実装担当（新しいセッション）。#359 の凍結コミットと PR の状態ブロックを照合し、§0〜§5 と Phase B の共通手順に従って #335 と #338 を実装する。Unity 6000.6.9f1 と描画を使える Windows ローカル環境で §5 の限定 EditMode を実行する。凍結した受け入れ境界や責務配置を変える必要が出た場合は §2 の停止規則に従い A に戻す。実装と同じ head の確認結果を §6 に記録し、実装 head と引継ぎ票を固定して #359 に push する。
+- Phase B result snapshot / 独立レビュー入力: ローカル固定済み（未昇格）。Windows ローカル担当の発見 C 用と独立レビュー用の取得案内を使用する。受取側の取得・閲覧確認待ち。判定 C の evidence bundle と C' の証拠監査用 bundle は後続で生成する。
+- 引継ぎ票: 次は発見 C と独立レビューの担当（新しいセッション）。両者は同じ implementation head を読む。独立レビューは所見を含まない固定入力を取得する。通常 T1 の必須 leaf と統合 T1 の停止記録は §6 を参照。判定 C と全回帰の実行は、凍結版が指定した描画ありの Windows / Unity 6000.6.9f1 で行う。
 
 ## 1. 目的と対象外
 
@@ -140,7 +140,15 @@
 
 ## 6. Phase B 実装結果
 
-未着手
+- #335。Addressables の共有ロードでは、破棄済み Bind を除き、呼び手を再開する前に有効な取得を全て確定する。同期・非同期で発行した未採用 token は発行元に一度返し、返却例外は元の例外を一度記録する。Content Directory は入口、gate 通過後、確定前に Bind の生存を照合する。内部の ID だけの診断用 owner を維持するため、Unity に破棄された GameObject の参照がある場合を検出する。
+- #338。Addressables、Content Directory、Editor Snapshot の Scene 確定を ReleaseAll の世代で保護する。旧 unload・close・Play 停止は捕捉した台帳行と登録だけを更新する。停止との競合で発行済み Scene token を一度返し、停止後の取消の後始末から native unload を開始・再試行しない。通常起動で取消済みの旧 UICommon が失敗で戻った場合は、その起動を終了扱いにする。§1 の残存範囲を公開 API の説明と設計 13 章に記載した。
+- 修正前。Windows の Unity 6000.6.9f1 で `watch-unity-run.ps1 -WithGraphics -Filter <§5 の完全名 30 件>` を実行。機能変更前の入力 `984f46ac89fce470231eecdddc8c5599cd022e12` は再現テストと観測口、起動の終端を待つための private 戻り値の調整を含む。run `e3faf129-766a-4a4b-81ea-d44620c01f6d` は 24 Failed、6 Passed、Unity が自然終了して exit 2。失敗は §5 の欠陥ケースで、6 件は通常系の対照。先行試行はテストの型指定のコンパイルエラーで、再現件数に含めない。
+- 初回 T1 は `c7dcd17947ab47225aeffc34875430a3c68ba423`、run `4e3b3d93-d22e-4937-9189-89839ee0d558`。XML は 1,210 Passed、1 Failed。失敗した `ReinstalledDirectoryAcceptsNewSceneAfterPlayStop` は、gate の後の backend 開始を 120 フレーム以内に検出する assertion で止まった（leaf 全体で約 35 ms）。同じ head の起動補足 4 件は自然終了で Passed。主 run 自体は XML 完成後に終了が停滞し、見張りで強制停止した。
+- B の適応。Content Directory の fixture は、旧処理を解放するまで後続 backend が未開始であることを確認し、後続 token を返す fake と実際のロードの完了で順序を照合する。変更はこの fixture に限る。再取得では通常とネイティブ統合を別 process に分け、実装 head で初回 T1 と起動補足のテスト名集合（1,215 件、差分 0）を照合した。
+- 通常 T1 は run `b3e6c386-c8b6-4678-9b3e-a6cd71e0af46`。描画ありで 1,208 Passed、Failed / Skipped / Inconclusive 0、必須 30 leaf 全件 Passed。Unity は自然終了で exit 0、step は passed / 0。
+- ネイティブ統合 T1 は run `79deb4cb-720a-45e6-9638-527ff89cb188`。描画ありの XML で 7 Passed、Failed / Skipped / Inconclusive 0。XML 完成後の終了停滞を見張りの停止規則で扱い、`forcedStop=true`。step passed / 0 と Unity exit 0 は強制停止後の値であり、統合 T1 の自然終了条件は不成立。分離した再取得でも終了停滞が続いたため、この段の調査を終える。XML、step、Unity log、watch summary、stall note を保全した。
+- T0 は `git diff --check`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef 055dd383c54abd4d1d1a3e55c20a6265f6c35411` が通過した。文書検査は他の HANDOFF に関する既存警告 6 件、エラー 0。契約検査はエラー・警告 0。
+- Phase B の取得案内は発見 C 用と独立レビュー用を Windows ローカル担当の手元に固定した。送信側の fetch は成功。次担当が取得と閲覧を確認する。判定 C と全回帰は後続セッションの作業。
 
 ## 7. Phase C
 
