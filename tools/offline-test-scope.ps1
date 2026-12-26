@@ -9,8 +9,8 @@
     変わった file を見て、入力が変わった project の行だけを残した matrix を返す。
 
     project の入力は csproj から導く（手で書いた path の一覧を持たない）:
-      - tools/<project>/ の下の全部（Markdown は除く。build にも test にも入らない）
-      - csproj の file の項目（Compile など）の Include。wildcard を含む時は、その手前の directory の下の全部
+      - tools/<project>/ の下の全部（csproj で入力に指定していない Markdown は除く）
+      - csproj の file の項目（Compile など）の Include と Update。wildcard を含む時は、その手前の directory の下の全部
     次のどれかが変わった時は、全部の project を流す:
       - .github/workflows/offline-checks.yml、この script、tools/offline-test-matrix.json
       - repo の直下と tools/ の直下に置く、build に共通の file（Directory.Build.props など）
@@ -47,7 +47,7 @@ $sharedBuildFileNames = @(
     'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props',
     'global.json', 'nuget.config', '.editorconfig', '.globalconfig'
 )
-# path を持つ項目。Include を入力として読む。
+# path を持つ項目。Include と、暗黙の項目に metadata を足す Update を読む。
 $fileItemNames = @('Compile', 'None', 'Content', 'EmbeddedResource', 'AdditionalFiles', 'Analyzer', 'EditorConfigFiles')
 # path を持たない項目。読み飛ばす。
 $nonFileItemNames = @('PackageReference', 'FrameworkReference', 'Using', 'InternalsVisibleTo', 'AssemblyAttribute')
@@ -72,10 +72,9 @@ function Resolve-RepoPath {
 function Get-ProjectInputs {
     <#
         project の入力を返す。Always が空でなければ、その理由で常に流す（csproj を読み切れない）。
-        Files は file そのもの、Prefixes は「その下の全部」（末尾は /）。どちらも csproj の Include から来る。
+        Files は file そのもの、Prefixes は「その下の全部」（末尾は /）。どちらも csproj の Include と Update から来る。
         Directory は project の directory で、その下は Markdown（.md）を除いて全部が入力になる。
-        Markdown は build にも test にも入らない（SDK の既定の項目は .cs と .resx だけ）。csproj が Include で名指しした
-        Markdown は Files・Prefixes の側で入力になる。
+        csproj が入力に指定した Markdown は Files・Prefixes の側で拾う。
     #>
     param([string]$Root, [string]$Project)
 
@@ -103,22 +102,23 @@ function Get-ProjectInputs {
         }
         if ($node.ParentNode -eq $null -or $node.ParentNode.LocalName -ne 'ItemGroup') { continue }
         if ($nonFileItemNames -contains $name) { continue }
-        $include = $node.GetAttribute('Include')
-        if ([string]::IsNullOrEmpty($include)) { continue }
+        $itemPaths = $node.GetAttribute('Include')
+        if ($itemPaths -eq '') { $itemPaths = $node.GetAttribute('Update') }
+        if ($itemPaths -eq '') { continue }
         if ($fileItemNames -notcontains $name) {
             $inputs.Always = "csproj に、入力を読めない項目が在る: $name"
             return $inputs
         }
-        foreach ($part in $include.Split(';')) {
+        foreach ($part in $itemPaths.Split(';')) {
             $value = $part.Trim()
             if ($value -eq '') { continue }
             if ($value.Contains('$(') -or $value.Contains('@(') -or $value.Contains('%(')) {
-                $inputs.Always = "csproj の Include が property か項目を参照している: $value"
+                $inputs.Always = "csproj の項目が property か項目を参照している: $value"
                 return $inputs
             }
             $resolved = Resolve-RepoPath $directory $value
             if ($null -eq $resolved) {
-                $inputs.Always = "csproj の Include が repo の外を指している: $value"
+                $inputs.Always = "csproj の項目が repo の外を指している: $value"
                 return $inputs
             }
             $wildcardAt = $resolved.IndexOfAny([char[]]'*?')
@@ -129,7 +129,7 @@ function Get-ProjectInputs {
             # wildcard の手前の directory の下の全部を入力にする（広めに取る）。
             $slashAt = $resolved.LastIndexOf('/', $wildcardAt)
             if ($slashAt -lt 0) {
-                $inputs.Always = "csproj の Include の wildcard が repo の直下に掛かる: $value"
+                $inputs.Always = "csproj の項目の wildcard が repo の直下に掛かる: $value"
                 return $inputs
             }
             $inputs.Prefixes.Add($resolved.Substring(0, $slashAt + 1))

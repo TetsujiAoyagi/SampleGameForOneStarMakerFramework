@@ -144,6 +144,11 @@ try {
     Assert-Rows 'csproj が名指しした Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/Data/Expected.md')) @('BetaOfflineTests')
     Assert-Rows 'csproj が名指ししていない Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/Data/Other.md')) @()
 
+    $root = New-Fixture
+    Write-FixtureFile $root 'tools/BetaOfflineTests/BetaOfflineTests.csproj' '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><None Update="Data/*.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>'
+    Assert-Rows 'Update で出力にコピーする Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/Data/Expected.md')) @('BetaOfflineTests')
+    Assert-Rows 'Update の対象外の Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/README.md')) @()
+
     # ── fixture: csproj を読み切れない時は、その project だけ常に流す ─────
     $cases = [ordered]@{
         'property の参照'        = '<Compile Include="$(Shared)/A.cs" />'
@@ -221,10 +226,30 @@ try {
     Assert-Rows '本物: 検査の project の README だけ' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/README.md', 'tools/InputSystemOfflineTests/README.md')) @()
     Assert-Rows '本物: VfxSystem だけ' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/VfxSystem/Any.cs')) @()
     Assert-Rows '本物: Scene の Director' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs')) @()
+
+    $scripts = 'unity/Assets/OneStarMaker/Scripts'
+    $nonInputs = [ordered]@{
+        UpdateSystem = 'Runtime/UpdateSystem/Hosting/UpdateSystemHost.cs'
+        CameraSystem = 'Runtime/CameraSystem/Hosting/CameraSystemHost.cs'
+        UISystem = 'Runtime/UISystem/UICommon.cs'
+        AssetManagement = 'Runtime/AssetManagement/AssetManagement.cs'
+        BuildSystem = 'Editor/Build/Content/BuildContentCoordinator.cs'
+        UnitySoundBackend = 'Runtime/SoundSystem/UnitySoundBackend.cs'
+        InputManager = 'Runtime/InputSystem/InputManager.cs'
+    }
+    foreach ($case in $nonInputs.GetEnumerator()) {
+        Assert-Rows "本物: $($case.Key) の実装だけ" (Invoke-Scope $repoRoot @("$scripts/$($case.Value)")) @()
+    }
+    Assert-Rows '本物: InputSystem が link する Update のレイヤー ID' (Invoke-Scope $repoRoot @("$scripts/Runtime/UpdateSystem/Layers/UpdateLayerIds.cs")) @('InputSystemOfflineTests')
+    Assert-Rows '本物: ScriptCommand が link する Update の契約' (Invoke-Scope $repoRoot @("$scripts/Foundation/UpdateSystem/Contracts/IUpdateElement.cs")) @('ScriptCommandOfflineTests')
+    Assert-Rows '本物: SoundPlayer は SoundSystem だけ' (Invoke-Scope $repoRoot @("$scripts/Runtime/SoundSystem/SoundPlayer.cs")) @('SoundSystemOfflineTests')
+    Assert-Rows '本物: InputFrame は InputSystem だけ' (Invoke-Scope $repoRoot @("$scripts/Runtime/InputSystem/InputFrame.cs")) @('InputSystemOfflineTests')
+
     Assert-Rows '本物: 中核の file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/SceneKernel.cs')) $realKernel
     Assert-Rows '本物: 中核の新しい file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/Brand.New.cs')) $realKernel
     Assert-Rows '本物: 比べる道具の Core' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/ComparisonCases.cs')) $realKernel
     Assert-Rows '本物: 中核の検査の project' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/Program.cs')) $realKernel
+    Assert-Rows '本物: SceneLifecycleManager' (Invoke-Scope $repoRoot @("$scripts/Runtime/SceneSystem/SceneLifecycleManager.cs")) $realKernel
     Assert-Rows '本物: workflow' (Invoke-Scope $repoRoot @('.github/workflows/offline-checks.yml')) $realAll
     # SceneState.cs は中核の検査が link している。ほかの project が link していても通るように、含む事だけを見る。
     $sceneState = Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs')

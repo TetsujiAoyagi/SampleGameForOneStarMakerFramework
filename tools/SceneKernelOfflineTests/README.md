@@ -14,6 +14,8 @@ dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOffline
 
 CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で、`k2a-wide` の外の群ごとに 11 の job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)` など）に分けて流す。群の一覧は `tools/offline-test-matrix.json` に在る。**流れるのは、この検査の入力が変わった時だけである**（PR でも、`develop`・`main` への push でも同じ）。入力は、`tools/offline-test-scope.ps1` が csproj から導く: `tools/SceneKernelOfflineTests/` の下（この README などの Markdown は除く）と、csproj が link する file（`Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/`）。workflow・その script・一覧のどれかが変わった時と、差分を取れない時も流れる。入力に触れない PR では job が skipped になるので、CI が緑でも、この検査が流れたとは限らない。全部を 1 つの job で流すと、遅い runner で job の上限の 30 分を越えたためである（探索の予算は減らしていない）。`gen-sync` は同じ run の `explore-today` の探索の結果を使うので `k1b` に置く。検査を足す時は、その id の接頭辞がどの群に入るかを確かめる。
 
+Update、カメラ、UI、アセット管理、Editor のビルド、Sound、Input の変更は、上記の入力に触れなければ SceneKernel の 11 ジョブを省略する。例えば `SoundPlayer.cs` は SoundSystem の検査、`InputFrame.cs` と `UpdateLayerIds.cs` は InputSystem の検査を流す。テストデータの Markdown を csproj の `Include` や `Update` で指定した場合も、その project の入力になる。
+
 出力は検査ごとに 1 行で、先頭は `PASS`・`FAIL`・`INCOMPLETE`、次に検査の id。`FAIL` の行の次に、違反した検査の記号と反例の手順を出す。最後の行は `TOTAL`（件数と全体の所要の秒）。終了コードは全部が `PASS` の時だけ 0。
 
 `--measure-cost` は、上限の規模（256 個体）の撤去の所要を、5 つの形ごとに暖機 5 回の後の 5 回の中央値と最大で出す。検査ではなく、CI で流さない（runner の速さで結果が変わるため）。
