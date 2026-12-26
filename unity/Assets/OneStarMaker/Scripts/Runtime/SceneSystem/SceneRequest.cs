@@ -59,11 +59,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         private SceneAddOutcome _settled;
         private SceneTelemetry.RequestStart? _observationStart;
 
-        internal SceneRequest(string identity, SceneInstance? instance, bool legacy, CancellationToken token)
+        internal SceneRequest(string identity, SceneInstance? instance, CancellationToken token)
         {
             Identity = identity;
             InstanceCore = instance;
-            Legacy = legacy;
             Token = token;
             if (AppTelemetry.Level == TelemetryLevel.Verbose)
             {
@@ -147,9 +146,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         // ─── Director が使う口 ───
 
         internal SceneInstance? InstanceCore { get; }
-
-        /// <summary>旧い入口（AddScene・BeginAdd・遷移の中の Add）の要求か。締切の後の token の扱いと戻り方が違う。</summary>
-        internal bool Legacy { get; }
 
         /// <summary>この要求の取り下げの token。</summary>
         internal CancellationToken Token { get; }
@@ -346,7 +342,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>要求の span の出力の水準。</summary>
         public TelemetryLevel TelemetryLevel { get; set; } = TelemetryLevel.Summary;
 
-        /// <summary>進捗の通知。個体を作った要求の物だけが入る。</summary>
+        /// <summary>
+        /// 進捗の通知。個体を作った要求の物だけが入る（合流した要求の Progress は、どの段も受けない）。
+        /// <see cref="SceneLoadPhase.Completed"/> は、個体を作った要求が Ready で決着した時だけ、Ready の公開の後に 1 回届く。
+        /// 作った要求だけが先に取り下げられ、合流した要求が Ready になった時は、どの要求にも届かない。
+        /// Completed の Report が投げた例外は 1 回ログされ、要求と個体の結果は変わらない。
+        /// </summary>
         public IProgress<SceneLoadProgress>? Progress { get; set; }
     }
 

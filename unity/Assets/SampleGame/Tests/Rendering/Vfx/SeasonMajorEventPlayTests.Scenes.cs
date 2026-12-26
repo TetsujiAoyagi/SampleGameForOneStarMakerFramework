@@ -166,6 +166,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
                 Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
                 object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
+                var transitions = Field("_transitions");
+                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
 
                 // Planner の companion set: Cell の companion は Events だけを載せる（Environment を載せない）。
                 var factory = new GameSceneFactory(
@@ -180,7 +182,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var sceneVariant = (string)Field("_sceneVariant");
                 var director = (SceneDirector)ctor.Invoke(new[]
                 {
-                    factory, Field("_uiCommon"), map, Field("_loadingDisplay"), assets,
+                    factory, Field("_uiCommon"), map, loadingDisplay, assets,
                     sceneVariant, Field("_useContentDirectory"),
                 });
 

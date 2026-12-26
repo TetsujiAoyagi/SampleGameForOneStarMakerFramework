@@ -7,32 +7,6 @@ using Cysharp.Threading.Tasks;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
-    /// <summary>Scene の個体が終わった理由（旧い 3 値。<see cref="ISceneInstance"/> は <see cref="SceneEndReason"/> で細かく読む）。</summary>
-    public enum SceneLifetimeEnd
-    {
-        /// <summary>通常の撤去で辞書から外れた（Removed の通知と同じ時点）。</summary>
-        Removed,
-
-        /// <summary>ロードの取消後の掃除で辞書から外れた（CancelCleanedUp の通知と同じ時点）。</summary>
-        CancelCleanedUp,
-
-        /// <summary>
-        /// SceneDirector の解体で追跡を打ち切った。資源の解放や、次の切替を始めてよい事を意味しない。
-        /// 実資源の解放は解体の後の ReleaseAll が持つ。
-        /// </summary>
-        DirectorClosed,
-    }
-
-    /// <summary>
-    /// SceneDirector が選んだ 1 つの Scene 個体の寿命。同じ参照は同じ個体を表し、同じ名前の次の個体とは別の参照になる。
-    /// 個体の終わりを後から何度でも待てる。永続 ID、参照カウント、所有権や解放の権利は渡さない。
-    /// </summary>
-    public interface ISceneLifetime
-    {
-        /// <summary>個体の終わり。終わった後に待っても同じ理由で即座に返る。例外や取消では終わらない。</summary>
-        UniTask<SceneLifetimeEnd> Ended { get; }
-    }
-
     /// <summary>
     /// SceneDirector が世代ごとに 1 つだけ作る個体の参照（<see cref="ISceneInstance"/> の実装）。
     /// 受理の時に作り、登録の時に組（ScenePair）へ結ぶ。祖先や NecessaryAlways / IncrementalAlways の子として
@@ -46,21 +20,18 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// </para>
     /// <para>
     /// service の公開の間（Stable に着いてから撤去・取消が始まるまで）だけ、SceneBase へ <see cref="TryGetService{T}"/> で辿れる。
-    /// 合流を閉じた時（<see cref="IsClosing"/>）に参照を外すので、旧い BeginAdd の Target をこの型へ cast しても、
-    /// 公開の間の外では SceneBase に届かない。Ended の後も参照を持ち続けてよい。
+    /// 合流を閉じた時（<see cref="IsClosing"/>）に参照を外すので、公開の間の外では SceneBase に届かない。
+    /// Ended の後も参照を持ち続けてよい。
     /// </para>
     /// </remarks>
     internal sealed class SceneInstance : ISceneInstance
     {
         private readonly UniTaskCompletionSource<bool> _ready = new();
         private readonly UniTaskCompletionSource<SceneEnd> _ended = new();
-        private readonly UniTaskCompletionSource<SceneLifetimeEnd> _legacyEnded = new();
         private List<UniTaskCompletionSource<SceneBase?>>? _serviceWaiters;
         private SceneBase? _service;
         private ServicePhase _servicePhase;
         private SceneEnd? _end;
-        private SceneLifetimeEnd _legacyEnd;
-        private bool _legacyFixed;
         private bool _parentBound;
 
         private enum ServicePhase
@@ -100,15 +71,10 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         public UniTask<SceneEnd> WhenEnded => _ended.Task;
 
-        public UniTask<SceneLifetimeEnd> Ended => _legacyEnded.Task;
-
         // ─── Director が使う印（状態の持ち主は Director） ───
 
         /// <summary>終わりの理由が固定済みか（観測の前を含む）。</summary>
         internal bool IsEnded => _end.HasValue;
-
-        /// <summary>旧い名前。終わりの理由が固定済みか。</summary>
-        internal bool IsFixed => _end.HasValue;
 
         /// <summary>固定した終わり。未固定なら null。</summary>
         internal SceneEnd? End => _end;
@@ -148,7 +114,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>この個体を外す executor の相が走っている数。0 になるまで、この個体を含む部分木の結果は確定しない。</summary>
         internal int PhaseHolds { get; set; }
 
-        /// <summary>締切の後の撤去の印（Remove・旧い Unload の保留・親の撤去）。Ready の後に撤去する。</summary>
+        /// <summary>締切の後の撤去の印（Remove・親の撤去）。Ready の後に撤去する。</summary>
         internal bool RemovalMarked { get; set; }
 
         /// <summary>締切の後に需要が 0 になった世代の回収の予約。新しい需要で解ける（公開の順の 2 まで）。</summary>
@@ -162,23 +128,14 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         internal List<SceneInstance>? Lineage { get; set; }
 
-        /// <summary>組（ScenePair）に結んだ。BeginAdd の Target は登録された個体だけを返す。</summary>
+        /// <summary>組（ScenePair）に結んだ。</summary>
         internal bool IsRegistered { get; set; }
-
-        /// <summary>
-        /// 旧い入口の要求が、Ready に達しなかった時に今と同じ型で受ける例外（受理の後に親が去った OnDemand の子の取消、
-        /// 撤去の始まった祖先の下に受理された Add の InvalidOperationException）。null なら理由から写す。
-        /// </summary>
-        internal Exception? LegacyFailure { get; set; }
 
         /// <summary>受理の時に作った世代の生成の手順の完了。手順の無い世代（祖先・子として作った物）では null。</summary>
         internal UniTaskCompletionSource? Build { get; set; }
 
-        /// <summary>Ready の後に Director が始めた撤去（保留の消費・回収の予約）。旧い要求はこの終わりまで待ってから戻る。</summary>
-        internal UniTask? ReadyRemoval { get; set; }
-
         /// <summary>
-        /// この個体の部分木の結果を待つ新しい入口の Remove。部分木の結果の確定（終端と executor の相の終わりの後）か閉鎖で一度だけ完了させる。
+        /// この個体の部分木の結果を待つ Remove。部分木の結果の確定（終端と executor の相の終わりの後）か閉鎖で一度だけ完了させる。
         /// </summary>
         internal List<SceneRemoval>? Removals { get; set; }
 
@@ -186,32 +143,20 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal bool PublishingReady { get; set; }
 
         /// <summary>
-        /// Ready の後の新しい入口の Remove を、公開の後か、群の根の Ready の後まで遅らせた（撤去の所有はまだ取らない）。
+        /// Ready の後の Remove を、公開の後か、群の根の Ready の後まで遅らせた（撤去の所有はまだ取らない）。
         /// </summary>
         internal bool RemoveAfterReady { get; set; }
 
         /// <summary>
-        /// 撤去の権限を最初に取った新しい入口の Remove の span の水準（<see cref="SceneRemoveOptions.TelemetryLevel"/>）。
+        /// 撤去の権限を最初に取った Remove の span の水準（<see cref="SceneRemoveOptions.TelemetryLevel"/>）。
         /// 取っていなければ null。その Remove が書く stage と、その Remove が印を立てた撤去の Completed / Failed がこの値で書く。
         /// </summary>
         internal Foundation.Telemetry.TelemetryLevel? RemoveTelemetryLevel { get; set; }
 
-        /// <summary>この世代を作った旧い入口の先発の要求。旧い要求の後処理の担い手を選ぶ時に優先する。</summary>
-        internal SceneRequest? LegacyCreator { get; set; }
-
-        /// <summary>
-        /// この個体の旧い要求の後処理（afterOnLoadedTask・Hide・Ready の後の撤去の Ended）を行う 1 つの旧い要求。
-        /// Ready の公開で選ぶ。先発の種類（新旧）に依らず、旧い要求があれば 1 つ選ぶ。
-        /// </summary>
-        internal SceneRequest? LegacyDriver { get; set; }
-
-        /// <summary>担い手の後処理の完了。他の旧い要求はこれを待ち、担い手の後処理の例外を共有する（今の合流と同じ）。</summary>
-        internal UniTaskCompletionSource? LegacyCompletion { get; set; }
-
-        /// <summary>生成の失敗をログした（新しい入口の要求がある時だけ、個体ごとに 1 回）。</summary>
+        /// <summary>生成の失敗をログした（要求がある時だけ、個体ごとに 1 回）。</summary>
         internal bool FailureLogged { get; set; }
 
-        /// <summary>新しい入口の要求が一度でもこの個体を求めた（決着の後も保つ）。祖先の失敗を報告する所の有無を決める。</summary>
+        /// <summary>要求が一度でもこの個体を求めた（決着の後も保つ。Director が作った祖先・子は false のまま）。祖先の失敗を報告する所の有無を決める。</summary>
         internal bool HasNewRequest { get; set; }
 
         /// <summary>
@@ -305,7 +250,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 実体の解放が投げた。ReleaseFailed の終わりを一度だけ固定する（ReachedReady は保ち、Failure は解放の例外）。
-        /// 旧い <see cref="ISceneLifetime.Ended"/> の 3 値には当たる値が無いので固定しない（閉鎖で DirectorClosed になる。今と同じ）。
         /// 既に終わりが固定されていれば何もしない。
         /// </summary>
         internal void FixReleaseFailed(Exception releaseFailure)
@@ -320,9 +264,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             IsClosing = true;
         }
 
-        /// <summary>閉鎖の時、解放の失敗で終わった個体の旧い Ended を DirectorClosed で完了させる（今と同じ観測）。</summary>
-        internal void CloseLegacyLifetime() => _legacyEnded.TrySetResult(SceneLifetimeEnd.DirectorClosed);
-
         /// <summary>Ready に達しない事が確定した時に WhenReady を false で完了させる（終われない時を含む）。</summary>
         internal void PublishNotReady()
         {
@@ -333,22 +274,18 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 終わりを一度だけ固定する。理由は先に決めた原因（無ければ経路の既定）、旧い 3 値は経路で決まる。
+        /// 終わりを一度だけ固定する。理由は先に決めた原因で、無ければ経路の既定の理由（route）。閉鎖だけは、先に決めた原因にも勝つ。
         /// 2 度目以降は最初の終わりを保つ。
         /// </summary>
-        internal void Fix(SceneLifetimeEnd legacy)
+        internal void Fix(SceneEndReason route)
         {
             if (_end.HasValue)
             {
                 return;
             }
 
-            var reason = legacy == SceneLifetimeEnd.DirectorClosed
-                ? SceneEndReason.DirectorClosed
-                : DecidedReason ?? (legacy == SceneLifetimeEnd.Removed ? SceneEndReason.Removed : SceneEndReason.Withdrawn);
+            var reason = route == SceneEndReason.DirectorClosed ? route : DecidedReason ?? route;
             _end = new SceneEnd(reason, HasReachedReady, reason == SceneEndReason.Failed ? Failure : null);
-            _legacyEnd = legacy;
-            _legacyFixed = true;
 
             // 固定は外部の code を呼ばない区間で行う。service の公開の終わり（待ち手の継続）は観測の Publish で行う。
             IsClosing = true;
@@ -365,10 +302,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             EndService();
             _ready.TrySetResult(HasReachedReady);
             _ended.TrySetResult(_end.Value);
-            if (_legacyFixed)
-            {
-                _legacyEnded.TrySetResult(_legacyEnd);
-            }
         }
 
         // ─── service ───

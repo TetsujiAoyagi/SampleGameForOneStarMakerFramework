@@ -49,39 +49,12 @@ namespace OneStarMaker.Tests.SceneSystem
 
         // ─── 入口 ───
 
-        private sealed class Entry
-        {
-            public Func<string, UniTask<ISceneInstance?>> Add = null!;
-            public Func<ISceneInstance, UniTask> Remove = null!;
-            public bool IsLegacy;
-        }
+        private UniTask<ISceneInstance> StartupAdd(string id) => StartupSceneRequests.Add(Director, id, CancellationToken.None);
 
-        private Entry Startup => new()
-        {
-            Add = async id => await StartupSceneRequests.Add(Director, id, CancellationToken.None),
-            Remove = scene => StartupSceneRequests.Remove(Director, scene, CancellationToken.None),
-        };
+        private UniTask StartupRemove(ISceneInstance scene) => StartupSceneRequests.Remove(Director, scene, CancellationToken.None);
 
-        /// <summary>旧い入口。消す前の比較だけに使う。</summary>
-        private Entry Legacy => new()
-        {
-            Add = async id =>
-            {
-                await Director.AddScene(id, null, CancellationToken.None);
-                return null;
-            },
-            Remove = scene => Director.UnloadScene(scene.Identity),
-            IsLegacy = true,
-        };
-
-        /// <summary>場面を起動の写しで走らせて結果を見る。続けて旧い入口で走らせ、同じ（か、変わると決めた）結果である事を見る。</summary>
-        private async UniTask Check(string label, Func<Entry, UniTask<string>> scene, string expected, string? legacy = null)
-        {
-            Assert.That(await scene(Startup), Is.EqualTo(expected), label);
-            LogAssert.ignoreFailingMessages = true;
-            Assert.That(await scene(Legacy), Is.EqualTo(legacy ?? expected), label + " (legacy entry)");
-            LogAssert.ignoreFailingMessages = false;
-        }
+        private static async UniTask Check(string label, Func<UniTask<string>> scene, string expected)
+            => Assert.That(await scene(), Is.EqualTo(expected), label);
 
         // ─── 場面の道具 ───
 
@@ -114,15 +87,12 @@ namespace OneStarMaker.Tests.SceneSystem
             };
         }
 
-        private static void ExpectException(Entry entry, Exception failure)
+        private static void ExpectException(Exception failure)
         {
-            if (!entry.IsLegacy)
-            {
-                // UniTask は同期に投げられた取消の例外を作り直すので、取消だけは型で見る。
-                LogAssert.Expect(
-                    LogType.Exception,
-                    new Regex(failure is OperationCanceledException ? nameof(OperationCanceledException) : Regex.Escape(failure.Message)));
-            }
+            // UniTask は同期に投げられた取消の例外を作り直すので、取消だけは型で見る。
+            LogAssert.Expect(
+                LogType.Exception,
+                new Regex(failure is OperationCanceledException ? nameof(OperationCanceledException) : Regex.Escape(failure.Message)));
         }
 
         private static async UniTask<string> HeldOrEarly(UniTask task)
@@ -170,13 +140,13 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             foreach (var hook in new[] { "PreLoad", "OnLoaded", "OnStabled" })
             {
-                await Check(hook, async entry =>
+                await Check(hook, async () =>
                 {
                     Build(("Solo", null, LoadType.OnDemand));
                     var fault = new InvalidOperationException("startup hook fault in " + hook);
                     OnScene("Solo", scene => Throw(scene, hook, fault));
-                    ExpectException(entry, fault);
-                    return await Result(entry.Add("Solo"), fault) + Left("Solo");
+                    ExpectException(fault);
+                    return await Result(StartupAdd("Solo"), fault) + Left("Solo");
                 }, "original []");
             }
         });
@@ -203,46 +173,46 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Add_GroupFailure_ReturnsOriginalAfterCleanup() => UniTask.ToCoroutine(async () =>
         {
-            await Check("(b) the parent fails before the child is Ready", async entry =>
+            await Check("(b) the parent fails before the child is Ready", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
-                return await FailLoadOf("P", entry, "P", "N");
+                return await FailLoadOf("P", "P", "N");
             }, "held original []");
 
-            await Check("(c) the parent fails after the child is Ready", async entry =>
+            await Check("(c) the parent fails after the child is Ready", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
                 var fault = new InvalidOperationException("startup parent fault after the child is Ready");
                 OnScene("P", scene => scene.LoadedAction = _ => UniTask.FromException(fault));
-                ExpectException(entry, fault);
-                return await HoldCleanupOf("P", () => entry.Add("N").AsUniTask(), fault) + Left("P", "N");
+                ExpectException(fault);
+                return await HoldCleanupOf("P", () => StartupAdd("N").AsUniTask(), fault) + Left("P", "N");
             }, "held original []");
 
-            await Check("(d) the root of three levels fails", async entry =>
+            await Check("(d) the root of three levels fails", async () =>
             {
                 Build(("G", null, LoadType.OnDemand), ("P", "G", LoadType.NecessaryAlways), ("N", "P", LoadType.NecessaryAlways));
-                return await FailLoadOf("G", entry, "G", "P", "N");
+                return await FailLoadOf("G", "G", "P", "N");
             }, "held original []");
 
-            await Check("(e) a sibling fails", async entry =>
+            await Check("(e) a sibling fails", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways), ("S", "P", LoadType.NecessaryAlways));
                 var fault = new InvalidOperationException("startup sibling fault");
                 OnScene("S", scene => scene.PreLoadAction = _ => UniTask.FromException(fault));
-                ExpectException(entry, fault);
-                return await HoldCleanupOf("P", () => entry.Add("N").AsUniTask(), fault) + Left("P", "N", "S");
+                ExpectException(fault);
+                return await HoldCleanupOf("P", () => StartupAdd("N").AsUniTask(), fault) + Left("P", "N", "S");
             }, "held original []");
         });
 
         /// <summary>必須の子 N を求め、root の Unity のロードを失敗させる（N はまだ Ready でない）。root の片付けを止めて見る。</summary>
-        private async UniTask<string> FailLoadOf(string root, Entry entry, params string[] ids)
+        private async UniTask<string> FailLoadOf(string root, params string[] ids)
         {
             var fault = new InvalidOperationException("startup root load fault of " + root);
             var loadGate = new UniTaskCompletionSource();
             Director.SceneLoadGates[root] = loadGate;
-            ExpectException(entry, fault);
+            ExpectException(fault);
             var cleanup = UnloadGates[root] = new UniTaskCompletionSource();
-            var add = entry.Add("N").AsUniTask().Preserve();
+            var add = StartupAdd("N").AsUniTask().Preserve();
             await WaitAsync(root + " loading", () => StateIs(root, SceneState.Loading));
             loadGate.TrySetException(fault);
             await WaitAsync(root + " cleanup", () => UnloadCount(root) == 1);
@@ -269,7 +239,7 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Add_AncestorOfOtherRequestFails_ReturnsAncestorException() => UniTask.ToCoroutine(async () =>
         {
-            await Check("(f)", async entry =>
+            await Check("(f)", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("D", "P", LoadType.OnDemand));
                 var fault = new InvalidOperationException("startup parent fault of another request");
@@ -281,7 +251,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var cleanup = UnloadGates["P"] = new UniTaskCompletionSource();
                 var other = Scenes.Add("P");
                 await WaitAsync("P loading", () => StateIs("P", SceneState.Loading));
-                var add = entry.Add("D").AsUniTask().Preserve();
+                var add = StartupAdd("D").AsUniTask().Preserve();
                 await WaitAsync("D preloading", () => StateIs("D", SceneState.PreLoading));
                 loadGate.TrySetResult();
                 await WaitAsync("P cleanup", () => UnloadCount("P") == 1);
@@ -291,7 +261,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 await CaptureAsync(other.AsUniTask());
                 await WaitAsync("P reclaimed", () => !Director.ContainsScene("P"));
                 return result + Left("P", "D");
-            }, "held original []", legacy: "early returns []");
+            }, "held original []");
         });
 
         private static async UniTask UntilCanceled(CancellationToken ct)
@@ -304,26 +274,26 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Add_ReleaseFails_ReturnsOriginalReleaseException() => UniTask.ToCoroutine(async () =>
         {
-            await Check("reclaim, then the quarantined name", async entry =>
+            await Check("reclaim, then the quarantined name", async () =>
             {
                 Build(("Solo", null, LoadType.OnDemand));
                 var fault = new InvalidOperationException("startup fault before a failed release");
                 var release = new InvalidOperationException("startup release fault in the reclaim");
                 OnScene("Solo", scene => scene.StabledAction = () => UniTask.FromException(fault));
                 _unloadFaults["Solo"] = release;
-                ExpectException(entry, release);
-                ExpectException(entry, fault);
-                var first = await Result(entry.Add("Solo"), fault, release);
-                return first + await Result(entry.Add("Solo"), fault, release) + Left("Solo");
+                ExpectException(release);
+                ExpectException(fault);
+                var first = await Result(StartupAdd("Solo"), fault, release);
+                return first + await Result(StartupAdd("Solo"), fault, release) + Left("Solo");
             }, "original release [Solo]");
 
-            await Check("the removal after Ready fails to release the scene", async entry =>
-                await RemovedWhileLoading(entry, "Solo"), "release [Solo]");
+            await Check("the removal after Ready fails to release the scene", async () =>
+                await RemovedWhileLoading("Solo"), "release [Solo]");
 
-            await Check("the removal after Ready fails to release a child", async entry =>
-                await RemovedWhileLoading(entry, "N"), "release [N]");
+            await Check("the removal after Ready fails to release a child", async () =>
+                await RemovedWhileLoading("N"), "release [N]");
 
-            await Check("the previous generation fails to release", async entry =>
+            await Check("the previous generation fails to release", async () =>
             {
                 Build(("Solo", null, LoadType.OnDemand));
                 var release = new InvalidOperationException("startup release fault of the previous generation");
@@ -333,21 +303,21 @@ namespace OneStarMaker.Tests.SceneSystem
                 LogAssert.Expect(LogType.Exception, new Regex(release.Message));
                 var removal = Scenes.Remove(previous);
                 await WaitAsync("Solo unloading", () => UnloadCount("Solo") == 1);
-                var add = entry.Add("Solo").AsUniTask().Preserve();
+                var add = StartupAdd("Solo").AsUniTask().Preserve();
                 gate.TrySetResult();
                 await CaptureAsync(removal.AsUniTask());
                 return await Result(add, null, release) + Left("Solo");
             }, "release [Solo]");
         });
 
-        private async UniTask<string> RemovedWhileLoading(Entry entry, string failing)
+        private async UniTask<string> RemovedWhileLoading(string failing)
         {
             Build(("Solo", null, LoadType.OnDemand), ("N", "Solo", LoadType.NecessaryAlways));
             var release = new InvalidOperationException("startup release fault of " + failing);
             _unloadFaults[failing] = release;
             LogAssert.Expect(LogType.Exception, new Regex(release.Message));
             var gate = Director.SceneLoadGates["Solo"] = new UniTaskCompletionSource();
-            var add = entry.Add("Solo").AsUniTask().Preserve();
+            var add = StartupAdd("Solo").AsUniTask().Preserve();
             await WaitAsync("Solo loading", () => StateIs("Solo", SceneState.Loading));
             Scenes.Remove("Solo");
             gate.TrySetResult();
@@ -362,41 +332,41 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             foreach (var hook in new[] { "PreLoad", "OnLoaded", "OnStabled" })
             {
-                await Check("own cancellation in " + hook, async entry =>
+                await Check("own cancellation in " + hook, async () =>
                 {
                     Build(("Solo", null, LoadType.OnDemand));
                     var cancel = new OperationCanceledException("startup hook canceled itself in " + hook);
                     OnScene("Solo", scene => Throw(scene, hook, cancel));
-                    ExpectException(entry, cancel);
-                    return await Result(entry.Add("Solo")) + Left("Solo");
+                    ExpectException(cancel);
+                    return await Result(StartupAdd("Solo")) + Left("Solo");
                 }, "returns []");
             }
 
-            await Check("own cancellation of the parent after the child is Ready", async entry =>
+            await Check("own cancellation of the parent after the child is Ready", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
                 var cancel = new OperationCanceledException("startup parent hook canceled itself");
                 OnScene("P", scene => scene.LoadedAction = _ => UniTask.FromException(cancel));
-                ExpectException(entry, cancel);
-                return await Result(entry.Add("N")) + Left("P", "N");
+                ExpectException(cancel);
+                return await Result(StartupAdd("N")) + Left("P", "N");
             }, "returns []");
 
-            await Check("removed before the deadline", async entry =>
-                await RemovedInPreLoad(entry, UntilCanceled), "returns []");
+            await Check("removed before the deadline", async () =>
+                await RemovedInPreLoad(UntilCanceled), "returns []");
 
-            await Check("removed before the deadline, and the hook then throws", async entry =>
-                await RemovedInPreLoad(entry, async ct =>
+            await Check("removed before the deadline, and the hook then throws", async () =>
+                await RemovedInPreLoad(async ct =>
                 {
                     await UniTask.WaitUntilCanceled(ct);
                     throw new InvalidOperationException("startup hook fault after its cancellation");
                 }), "returns []");
 
-            await Check("removed while loading, returns after the removal", async entry =>
+            await Check("removed while loading, returns after the removal", async () =>
             {
                 Build(("Solo", null, LoadType.OnDemand));
                 var gate = Director.SceneLoadGates["Solo"] = new UniTaskCompletionSource();
                 var unload = UnloadGates["Solo"] = new UniTaskCompletionSource();
-                var add = entry.Add("Solo").AsUniTask().Preserve();
+                var add = StartupAdd("Solo").AsUniTask().Preserve();
                 await WaitAsync("Solo loading", () => StateIs("Solo", SceneState.Loading));
                 Scenes.Remove("Solo");
                 gate.TrySetResult();
@@ -407,11 +377,11 @@ namespace OneStarMaker.Tests.SceneSystem
             }, "held returns []");
         });
 
-        private async UniTask<string> RemovedInPreLoad(Entry entry, Func<CancellationToken, UniTask> preLoad)
+        private async UniTask<string> RemovedInPreLoad(Func<CancellationToken, UniTask> preLoad)
         {
             Build(("Solo", null, LoadType.OnDemand));
             OnScene("Solo", scene => scene.PreLoadAction = preLoad);
-            var add = entry.Add("Solo").AsUniTask().Preserve();
+            var add = StartupAdd("Solo").AsUniTask().Preserve();
             await WaitAsync("Solo preloading", () => StateIs("Solo", SceneState.PreLoading));
             Scenes.Remove("Solo");
             return await Result(add) + Left("Solo");
@@ -421,25 +391,25 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Add_AncestorRemoved_ThrowsInvalidOperation() => UniTask.ToCoroutine(async () =>
         {
-            await Check("the parent is removed", async entry =>
+            await Check("the parent is removed", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("D", "P", LoadType.OnDemand));
                 var parent = await Within(Scenes.Add("P"));
                 OnScene("D", scene => scene.PreLoadAction = UntilCanceled);
-                var add = entry.Add("D").AsUniTask().Preserve();
+                var add = StartupAdd("D").AsUniTask().Preserve();
                 await WaitAsync("D preloading", () => StateIs("D", SceneState.PreLoading));
                 await Within(Scenes.Remove(parent));
                 return await Result(add) + Left("P", "D");
-            }, "InvalidOperationException []", legacy: "returns []");
+            }, "InvalidOperationException []");
 
-            await Check("the parent is already leaving", async entry =>
+            await Check("the parent is already leaving", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("D", "P", LoadType.OnDemand));
                 var parent = await Within(Scenes.Add("P"));
                 var gate = UnloadGates["P"] = new UniTaskCompletionSource();
                 var removal = Scenes.Remove(parent);
                 await WaitAsync("P unloading", () => UnloadCount("P") == 1);
-                var result = await Result(entry.Add("D"));
+                var result = await Result(StartupAdd("D"));
                 gate.TrySetResult();
                 await Within(removal);
                 return result + Left("P", "D");
@@ -449,15 +419,15 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Add_UndefinedName_ThrowsWithTheName() => UniTask.ToCoroutine(async () =>
         {
-            await Check("undefined", async entry =>
+            await Check("undefined", async () =>
             {
                 Build(("Solo", null, LoadType.OnDemand));
                 LogAssert.ignoreFailingMessages = true;
-                var caught = await CaptureAsync(entry.Add("Missing"));
-                LogAssert.ignoreFailingMessages = entry.IsLegacy;
+                var caught = await CaptureAsync(StartupAdd("Missing"));
+                LogAssert.ignoreFailingMessages = false;
                 Assert.That(caught?.Message, Does.Contain("Missing"));
                 return caught!.GetType().Name + " " + Left("Solo", "Missing");
-            }, "ArgumentException []", legacy: "InvalidOperationException []");
+            }, "ArgumentException []");
         });
 
         // ─── Add: 待つ時点と戻り値 ───
@@ -466,24 +436,20 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Add_NecessaryChild_WaitsAncestorReady() => UniTask.ToCoroutine(async () =>
         {
-            await Check("(a)", async entry =>
+            await Check("(a)", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
                 var gate = new UniTaskCompletionSource();
                 OnScene("P", scene => scene.LoadedAction = _ => gate.Task);
                 ISceneInstance? returned = null;
-                async UniTask Run() => returned = await entry.Add("N");
+                async UniTask Run() => returned = await StartupAdd("N");
                 var add = Run().Preserve();
                 await WaitAsync("N Ready", () => Scenes.Find("N") is { HasReachedReady: true });
                 var held = await HeldOrEarly(add);
                 gate.TrySetResult();
                 var result = await Result(add);
-                if (!entry.IsLegacy)
-                {
-                    Assert.That(returned, Is.SameAs(Scenes.Find("N")), "the instance of this request");
-                    Assert.That(returned!.IsAvailable, Is.True);
-                }
-
+                Assert.That(returned, Is.SameAs(Scenes.Find("N")), "the instance of this request");
+                Assert.That(returned!.IsAvailable, Is.True);
                 return held + result + Left("P", "N");
             }, "held returns [P,N]");
         });
@@ -494,7 +460,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             foreach (var fails in new[] { false, true })
             {
-                await Check("fails=" + fails, async entry =>
+                await Check("fails=" + fails, async () =>
                 {
                     Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
                     var fault = new InvalidOperationException("startup OnStabled fault after joining");
@@ -514,14 +480,14 @@ namespace OneStarMaker.Tests.SceneSystem
 
                     var parent = Scenes.Add("P");
                     await WaitAsync("N Stable", () => StateIs("N", SceneState.Stable));
-                    var add = entry.Add("N").AsUniTask().Preserve();
+                    var add = StartupAdd("N").AsUniTask().Preserve();
                     var held = await HeldOrEarly(add);
                     gate.TrySetResult();
                     var result = await Result(add, fault);
                     await CaptureAsync(parent.AsUniTask());
                     await WaitAsync("settled", () => Director.ContainsScene("P") != fails);
                     return held + result + Left("P", "N");
-                }, fails ? "held original []" : "held returns [P,N]", legacy: fails ? "early returns []" : "early returns [P,N]");
+                }, fails ? "held original []" : "held returns [P,N]");
             }
         });
 
@@ -598,7 +564,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             foreach (var fails in new[] { false, true })
             {
-                await Check("fails=" + fails, async entry =>
+                await Check("fails=" + fails, async () =>
                 {
                     Build(("Solo", null, LoadType.OnDemand));
                     var release = new InvalidOperationException("startup removal release fault");
@@ -610,7 +576,7 @@ namespace OneStarMaker.Tests.SceneSystem
                         LogAssert.Expect(LogType.Exception, new Regex(release.Message));
                     }
 
-                    var remove = entry.Remove(scene).Preserve();
+                    var remove = StartupRemove(scene).Preserve();
                     var held = await HeldOrEarly(remove);
                     gate.TrySetResult();
                     return held + await Result(remove, null, release) + Left("Solo");
@@ -624,7 +590,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             foreach (var reserved in new[] { false, true })
             {
-                await Check("(a) in the continuation of Add, reserved=" + reserved, async entry =>
+                await Check("(a) in the continuation of Add, reserved=" + reserved, async () =>
                 {
                     Build(("Solo", null, LoadType.OnDemand));
                     var loadGate = Director.SceneLoadGates["Solo"] = new UniTaskCompletionSource();
@@ -639,7 +605,7 @@ namespace OneStarMaker.Tests.SceneSystem
                             Scenes.Remove(scene);
                         }
 
-                        await entry.Remove(scene);
+                        await StartupRemove(scene);
                         returnedInReady = ((SceneInstance)scene).PublishingReady;
                     }
 
@@ -650,13 +616,13 @@ namespace OneStarMaker.Tests.SceneSystem
                     var held = await HeldOrEarly(flow);
                     gate.TrySetResult();
                     var result = await Result(flow);
-                    Assert.That(returnedInReady, Is.EqualTo(entry.IsLegacy));
+                    Assert.That(returnedInReady, Is.False);
                     await WaitAsync("Solo removed", () => !Director.ContainsScene("Solo"));
                     return held + result + Left("Solo");
-                }, "held returns []", legacy: "early returns []");
+                }, "held returns []");
             }
 
-            await Check("(c) closed by an ancestor whose removal has not taken it", async entry =>
+            await Check("(c) closed by an ancestor whose removal has not taken it", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand), ("S", "P", LoadType.OnDemand));
                 var parent = await Within(Scenes.Add("P"));
@@ -666,41 +632,41 @@ namespace OneStarMaker.Tests.SceneSystem
                 await WaitAsync("S loading", () => StateIs("S", SceneState.Loading));
                 var removal = Scenes.Remove(parent);
                 Assert.That(StateIs("C", SceneState.Stable), Is.True, "the removal of P waits for S");
-                var remove = entry.Remove(scene).Preserve();
+                var remove = StartupRemove(scene).Preserve();
                 var held = await HeldOrEarly(remove);
                 gate.TrySetResult();
                 var result = await Result(remove);
-                Assert.That(entry.IsLegacy || !Director.ContainsScene("C"), Is.True, "C is gone when the startup removal returns");
+                Assert.That(!Director.ContainsScene("C"), Is.True, "C is gone when the startup removal returns");
                 await Within(removal);
                 await CaptureAsync(sibling.AsUniTask());
                 return held + result + Left("P", "C", "S");
-            }, "held returns []", legacy: "early returns []");
+            }, "held returns []");
 
-            await Check("(d) the removal has started", async entry =>
+            await Check("(d) the removal has started", async () =>
             {
                 Build(("Solo", null, LoadType.OnDemand));
                 var scene = await Within(Scenes.Add("Solo"));
                 var gate = UnloadGates["Solo"] = new UniTaskCompletionSource();
                 var removal = Scenes.Remove(scene);
                 await WaitAsync("Solo unloading", () => StateIs("Solo", SceneState.Unloading));
-                var remove = entry.Remove(scene).Preserve();
+                var remove = StartupRemove(scene).Preserve();
                 var held = await HeldOrEarly(remove);
                 gate.TrySetResult();
                 var result = await Result(remove);
-                Assert.That(entry.IsLegacy || !Director.ContainsScene("Solo"), Is.True, "Solo is gone when the startup removal returns");
+                Assert.That(!Director.ContainsScene("Solo"), Is.True, "Solo is gone when the startup removal returns");
                 await Within(removal);
                 return held + result + Left("Solo");
-            }, "held returns []", legacy: "early returns []");
+            }, "held returns []");
         });
 
         /// <summary>
-        /// 祖先の撤去が所有を取った後（ViewOut の間。状態はまだ Stable）に合流する。旧い入口は個体の終わりで戻り、
-        /// 写しは同じ束のほかの Scene の片付けが済むまで待つ。
+        /// 祖先の撤去が所有を取った後（ViewOut の間。状態はまだ Stable）に合流する。個体が終わっても、
+        /// 同じ束のほかの Scene の片付けが済むまで待つ。
         /// </summary>
         [UnityTest]
         public IEnumerator Remove_OwnedByAncestorRemoval_WaitsForTheWholeSubtreeResult() => UniTask.ToCoroutine(async () =>
         {
-            await Check("owned by the removal of P", async entry =>
+            await Check("owned by the removal of P", async () =>
             {
                 Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand), ("S", "P", LoadType.OnDemand));
                 var viewOut = new UniTaskCompletionSource();
@@ -713,7 +679,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var removal = Scenes.Remove(parent);
                 await WaitAsync("C view out", () => CountEvents("PreUnloading:C") == 1);
                 Assert.That(StateIs("C", SceneState.Stable), Is.True, "owned, but still Stable");
-                var remove = entry.Remove(scene).Preserve();
+                var remove = StartupRemove(scene).Preserve();
                 var beforeEnd = await HeldOrEarly(remove);
                 viewOut.TrySetResult();
                 await WaitAsync("C ended", () => !Director.ContainsScene("C"));
@@ -722,7 +688,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var result = await Result(remove);
                 await Within(removal);
                 return beforeEnd + afterEnd + result + Left("P", "C", "S");
-            }, "held held returns []", legacy: "held early returns []");
+            }, "held held returns []");
         });
 
         /// <summary>
@@ -732,16 +698,16 @@ namespace OneStarMaker.Tests.SceneSystem
         [UnityTest]
         public IEnumerator Remove_Quarantined_ReturnsReleaseFailureWhenSettled() => UniTask.ToCoroutine(async () =>
         {
-            await Check("(e) settled", async entry =>
+            await Check("(e) settled", async () =>
             {
                 Build(("Solo", null, LoadType.OnDemand));
                 var release = FailRelease("Solo");
                 var scene = await Within(Scenes.Add("Solo"));
                 await CaptureAsync(Scenes.Remove(scene).AsUniTask());
-                return await SettledAtOnce(entry.Remove(scene), release) + Left("Solo");
-            }, "at-once release [Solo]", legacy: "at-once returns [Solo]");
+                return await SettledAtOnce(StartupRemove(scene), release) + Left("Solo");
+            }, "at-once release [Solo]");
 
-            await Check("(e) unsettled", async entry =>
+            await Check("(e) unsettled", async () =>
             {
                 Build(("G", null, LoadType.OnDemand), ("T", "G", LoadType.OnDemand), ("C", "T", LoadType.OnDemand));
                 var release = FailRelease("T");
@@ -752,27 +718,27 @@ namespace OneStarMaker.Tests.SceneSystem
                 var removal = Scenes.Remove(root);
                 await WaitAsync("T ended", () => ((SceneInstance)scene).IsEnded);
                 Assert.That(Director.ContainsScene("C"), Is.True, "the child is still being released");
-                var remove = entry.Remove(scene).Preserve();
+                var remove = StartupRemove(scene).Preserve();
                 var held = await HeldOrEarly(remove);
                 gate.TrySetResult();
                 var result = await Result(remove, null, release);
                 await CaptureAsync(removal.AsUniTask());
                 return held + result + Left("G", "T", "C");
-            }, "held release [T]", legacy: "early returns [T]");
+            }, "held release [T]");
 
             foreach (var fails in new[] { true, false })
             {
-                await Check("(g) settled, child fails=" + fails, async entry =>
+                await Check("(g) settled, child fails=" + fails, async () =>
                 {
                     Build(("T", null, LoadType.OnDemand), ("C", "T", LoadType.OnDemand));
                     var release = fails ? FailRelease("C") : null;
                     var scene = await Within(Scenes.Add("T"));
                     await Within(Scenes.Add("C"));
                     await CaptureAsync(Scenes.Remove(scene).AsUniTask());
-                    return await SettledAtOnce(entry.Remove(scene), release) + Left("T", "C");
-                }, fails ? "at-once release [C]" : "at-once returns []", legacy: fails ? "at-once returns [C]" : "at-once returns []");
+                    return await SettledAtOnce(StartupRemove(scene), release) + Left("T", "C");
+                }, fails ? "at-once release [C]" : "at-once returns []");
 
-                await Check("(g) in the Removed notification, child fails=" + fails, async entry =>
+                await Check("(g) in the Removed notification, child fails=" + fails, async () =>
                 {
                     Build(("T", null, LoadType.OnDemand), ("C", "T", LoadType.OnDemand));
                     var release = fails ? FailRelease("C") : null;
@@ -784,14 +750,14 @@ namespace OneStarMaker.Tests.SceneSystem
                     {
                         if (sceneEvent.Type == SceneEventType.Removed && sceneEvent.SceneIdentify == "T")
                         {
-                            remove = entry.Remove(scene).Preserve();
+                            remove = StartupRemove(scene).Preserve();
                             pendingInNotification = remove.Value.Status == UniTaskStatus.Pending;
                         }
                     };
                     await CaptureAsync(Scenes.Remove(scene).AsUniTask());
                     Assert.That(remove.HasValue, Is.True);
                     return (pendingInNotification ? "held " : "early ") + await Result(remove!.Value, null, release) + Left("T", "C");
-                }, fails ? "held release [C]" : "held returns []", legacy: fails ? "early returns [C]" : "early returns []");
+                }, fails ? "held release [C]" : "held returns []");
             }
         });
 

@@ -25,10 +25,9 @@ namespace SampleGame.InGame.World
         public SeasonLightingScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             IRenderEnvironment renderEnvironment)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             _logger = loggerFactory.CreateLogger<SeasonLightingScene>();
             _renderEnvironment = renderEnvironment

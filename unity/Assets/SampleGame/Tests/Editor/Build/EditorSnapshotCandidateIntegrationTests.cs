@@ -486,8 +486,8 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             private readonly Func<CancellationToken, UniTask>? _preLoad;
 
-            internal FixtureScene(SceneResource resource, ISceneQuery query, ISceneController controller, Func<CancellationToken, UniTask>? preLoad)
-                : base(resource, query, controller)
+            internal FixtureScene(SceneResource resource, ISceneQuery query, Func<CancellationToken, UniTask>? preLoad)
+                : base(resource, query)
             {
                 _preLoad = preLoad;
             }
@@ -499,10 +499,10 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             internal Dictionary<string, Func<CancellationToken, UniTask>> PreLoad { get; } = new(StringComparer.Ordinal);
 
-            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
             {
                 PreLoad.TryGetValue(sceneResource.Identity, out var preLoad);
-                return new FixtureScene(sceneResource, sceneQuery, sceneController, preLoad);
+                return new FixtureScene(sceneResource, sceneQuery, preLoad);
             }
         }
 

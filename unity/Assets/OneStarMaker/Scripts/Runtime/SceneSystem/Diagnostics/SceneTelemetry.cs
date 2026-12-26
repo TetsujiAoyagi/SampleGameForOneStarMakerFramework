@@ -9,8 +9,8 @@ using OneStarMaker.Foundation.Telemetry;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
-    internal enum SceneLoadOutcome { Completed, AlreadyActive, Joined, Canceled, Failed }
-    internal enum SceneUnloadOutcome { Completed, Joined, NotManaged, AlreadyUnloading, AlreadyDeferred, CancelRequested, Deferred, Failed }
+    internal enum SceneLoadOutcome { Completed, Canceled, Failed }
+    internal enum SceneUnloadOutcome { Completed, AlreadyUnloading, AlreadyDeferred, CancelRequested, Deferred, Failed }
 
     /// <summary>
     /// Scene の観測の組立と送出。観測だけに要る処理（時計・stage の文字列・payload・record・memory の分類）は Build で始まる
@@ -74,9 +74,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal delegate Observation PhaseBuilder(string identity, long instanceSequence, long directorObservationId,
             SceneState state, long elapsedTicks, SceneState? nextState);
 
-        internal delegate Observation LoadRequestBuilder(SceneLoadOutcome outcome, long startTicks, Stopwatch timer);
-
-        internal delegate Observation UnloadRequestBuilder(SceneUnloadOutcome outcome, long startTicks, Stopwatch? timer);
+        internal delegate Observation UnloadRequestBuilder(SceneUnloadOutcome outcome);
 
         internal delegate Observation RequestBuilder(string identity, long instanceSequence, long? directorObservationId,
             SceneAddOutcome outcome, RequestStart start);
@@ -88,7 +86,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             string identity, SceneLoadOutcome outcome, long instanceSequence);
 
         internal delegate SpanObservation UnloadSpanBuilder(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
-            string identity, SceneUnloadOutcome outcome, long instanceSequence, bool notify);
+            string identity, SceneUnloadOutcome outcome, long instanceSequence);
 
         internal delegate double SpanFinisher(in TelemetrySpan? span, in Metadata metadata, bool isSuccess, TelemetryLevel level,
             TelemetryTagType? tags, in TelemetryPayload payload);
@@ -100,7 +98,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal sealed class Builders
         {
             internal PhaseBuilder Phase { get; set; } = BuildPhase;
-            internal LoadRequestBuilder LoadRequest { get; set; } = BuildLoadRequest;
             internal UnloadRequestBuilder UnloadRequest { get; set; } = BuildUnloadRequest;
             internal RequestBuilder Request { get; set; } = BuildRequest;
             internal RecordBuilder Record { get; set; } = BuildRecord;
@@ -188,18 +185,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                     : (TelemetryPayload?)null);
         }
 
-        private static Observation BuildLoadRequest(SceneLoadOutcome outcome, long startTicks, Stopwatch timer)
+        /// <summary>撤去を始めなかった Remove は呼び出しの中で決着するので、elapsed は 0 とし、同じ時刻を両端に使う。</summary>
+        private static Observation BuildUnloadRequest(SceneUnloadOutcome outcome)
         {
-            var elapsedMs = timer.Elapsed.TotalMilliseconds;
-            return new Observation(outcome.ToString(), elapsedMs, startTicks, DateTime.UtcNow.Ticks);
-        }
-
-        /// <summary>timer が null の要求（呼び出しの中で決着する Remove）は elapsed 0 とし、同じ時刻を両端に使う。</summary>
-        private static Observation BuildUnloadRequest(SceneUnloadOutcome outcome, long startTicks, Stopwatch? timer)
-        {
-            var elapsedMs = timer != null ? timer.Elapsed.TotalMilliseconds : 0;
             var end = DateTime.UtcNow.Ticks;
-            return new Observation(outcome.ToString(), elapsedMs, timer != null ? startTicks : end, end);
+            return new Observation(outcome.ToString(), 0, end, end);
         }
 
         internal static RequestStart BuildRequestStart()
@@ -261,18 +251,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         private static SpanObservation BuildLoadSpan(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
             string identity, SceneLoadOutcome outcome, long instanceSequence)
         {
-            // 既に稼働中の要求は何も読み込まないので、前後の差を分類しない。
-            TelemetryTagType? tags = null;
-            if (outcome != SceneLoadOutcome.AlreadyActive)
-            {
-                tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(before, after, AppTelemetry.Thresholds);
-                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
-                        ZString.Format(
-                            "[⚠ Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(before, after),
-                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(before, after),
-                            identity));
-            }
+            var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(before, after, AppTelemetry.Thresholds);
+            if (tags.HasValue) AppTelemetry.NotifyBottleneck(
+                    ZString.Format(
+                        "[⚠ Scene] Add memory managed={0:F1}MB native={1:F1}MB {2}",
+                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(before, after),
+                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(before, after),
+                        identity));
 
             // Contract v3: payload に before/after/delta と targetIdentity を載せる。
             // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
@@ -282,16 +267,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         private static SpanObservation BuildUnloadSpan(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
-            string identity, SceneUnloadOutcome outcome, long instanceSequence, bool notify)
+            string identity, SceneUnloadOutcome outcome, long instanceSequence)
         {
             var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(before, after, AppTelemetry.Thresholds);
-            if (notify && tags.HasValue) AppTelemetry.NotifyBottleneck(
-                    ZString.Format(
-                        "[\u26a0 Scene] UnloadScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(before, after),
-                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(before, after),
-                        identity));
-
             // Contract v3: Unload も SceneLoad と同じ TimingMemory payload 形に揃える。
             var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
                 before, after, targetIdentity: identity, stage: outcome.ToString());

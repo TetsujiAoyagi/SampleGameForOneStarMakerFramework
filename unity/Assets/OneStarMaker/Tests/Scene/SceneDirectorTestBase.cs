@@ -69,7 +69,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(
                 UpdateActivationGateOracle.Violations,
                 Is.Empty,
-                "legacy activation gate oracle: " + string.Join(" | ", UpdateActivationGateOracle.Violations));
+                "activation gate oracle: " + string.Join(" | ", UpdateActivationGateOracle.Violations));
         }
 
         // ─── Request helpers ───

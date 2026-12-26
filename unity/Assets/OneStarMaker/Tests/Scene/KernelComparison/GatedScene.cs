@@ -17,8 +17,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
     {
         private readonly DirectorDriver _driver;
 
-        internal GatedScene(SceneResource resource, ISceneQuery query, ISceneController controller, DirectorDriver driver)
-            : base(resource, query, controller)
+        internal GatedScene(SceneResource resource, ISceneQuery query, DirectorDriver driver)
+            : base(resource, query)
         {
             _driver = driver;
         }
@@ -72,9 +72,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _driver = driver;
         }
 
-        public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+        public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
         {
-            var scene = new GatedScene(sceneResource, sceneQuery, sceneController, _driver);
+            var scene = new GatedScene(sceneResource, sceneQuery, _driver);
             _driver.OnSceneCreated(scene);
             return scene;
         }

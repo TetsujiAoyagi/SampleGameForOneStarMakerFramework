@@ -24,15 +24,14 @@ namespace OneStarMaker.Runtime.SceneSystem
     ///
     /// partial 構成:
     ///   SceneDirector.cs             … フィールド, ctor, Dispose, ISceneQuery, ISceneVolumeQuery, テストアクセサ, ヘルパー
-    ///   SceneDirector.Loading.cs     … AddScene（旧い入口の写し）、世代の生成の手順、LoadSceneBase, LoadUnityScene, PerformUnitySceneLoad
+    ///   SceneDirector.Loading.cs     … 世代の生成の手順、LoadSceneBase, LoadUnityScene, PerformUnitySceneLoad
     ///   SceneDirector.FailedLoadCleanup.cs … 失敗した群の回収と、取消を決めた群の掃除
-    ///   SceneDirector.Unloading.cs   … UnloadScene, RemoveScene, 3-Phase, CleanupCanceledScene, PerformUnitySceneUnload
-    ///   SceneDirector.Transitions.cs … 旧い SwitchScene, GoBack, ClearHistory（遷移の層 SceneTransitions への転送と戻り方の写し）
+    ///   SceneDirector.Unloading.cs   … RemoveScene, 3-Phase, CleanupCanceledScene, PerformUnitySceneUnload
     ///   SceneDirector.DebugSnapshot.cs … CaptureDebugSnapshot（観測用の写し。状態を変えない）
-    ///   SceneDirector.Operations.cs  … ISceneOperations（要求と個体の寿命）、合流と撤去の所有の保持型
+    ///   SceneDirector.Operations.cs  … 閉鎖の口、照合、合流と撤去の所有の保持型
     ///   SceneDirector.Instances.cs   … 世代の台帳（受理・需要・取り下げ・Ready と Ended の公開）、IScenes
     /// </summary>
-    public partial class SceneDirector : IDisposable, ISceneQuery, ISceneVolumeQuery, ISceneController
+    public partial class SceneDirector : IDisposable, ISceneQuery, ISceneVolumeQuery
     {
         internal long DirectorObservationId { get; } = AppTelemetry.GenerateId();
 
@@ -118,7 +117,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly ISceneFactory _sceneFactory;
         private readonly UICommon _uiCommon;
         private readonly SceneResourceMap _sceneResourceMap;
-        private readonly ILoadingDisplay _loadingDisplay;
         private readonly string _sceneVariant;
         private readonly bool _useContentDirectory;
 
@@ -139,7 +137,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 遷移の層。Director が作って持ち、寿命は Director と同じ。遷移の状態（履歴・進行の印）と手順はその中に在り、
-        /// Director は公開の口だけを呼ぶ（旧い Switch・GoBack・ClearHistory の転送と、閉鎖の時の履歴の消去）。
+        /// Director は公開の口だけを呼ぶ（閉鎖の時の履歴の消去と、診断の写し）。
         /// </summary>
         private readonly SceneTransitions _transitions;
 
@@ -149,11 +147,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// Dispose 時に自動的に OnCompleted が発行される。
         /// </summary>
         public Observable<SceneEvent> OnSceneEvent => _sceneEventSubject;
-
-        /// <summary>
-        /// シーン履歴が存在し、<see cref="GoBack"/> が呼び出し可能かを返す。
-        /// </summary>
-        public bool CanGoBack => _transitions.CanGoBack;
 
         /// <summary>
         /// 遷移の層（Switch・GoBack・履歴・表示）。寿命の公開の契約（<see cref="IScenes"/>）の上に在る。
@@ -219,7 +212,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _sceneFactory = sceneFactory ?? throw new ArgumentNullException(nameof(sceneFactory));
             _uiCommon = uiCommon ?? throw new ArgumentNullException(nameof(uiCommon));
             _sceneResourceMap = sceneResourceMap ?? throw new ArgumentNullException(nameof(sceneResourceMap));
-            _loadingDisplay = loadingDisplay ?? throw new ArgumentNullException(nameof(loadingDisplay));
+            if (loadingDisplay == null) throw new ArgumentNullException(nameof(loadingDisplay));
             _assetManagement = assetManagement ?? throw new ArgumentNullException(nameof(assetManagement));
             _sceneVariant = sceneVariant ?? throw new ArgumentNullException(nameof(sceneVariant));
             _useContentDirectory = useContentDirectory;
@@ -337,7 +330,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 親シーンを再帰的に収集する（ルート方向から順に並ぶ）。
-        /// AddSceneCore では収集した各祖先を isLoadChildren / isLoadChildScene: true でロードし、
+        /// 生成の手順は、収集した各祖先を isLoadChildren / isLoadChildScene: true でロードし、
         /// NecessaryAlways / IncrementalAlways / OnDemand の再帰規則をターゲットと同一に適用する。
         /// </summary>
         private static void CollectNecessaryScenes(SceneResource sceneResource, List<SceneResource> list)
@@ -357,7 +350,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 実リソース解放は直後の <c>AssetManagement.ReleaseAll()</c>（Shutdown 契約）に一元化する。
         /// </summary>
         /// <remarks>
-        /// 閉鎖は最初の 1 回だけ。判定を通知より先に固定するので、Closed の購読者から同期で再入した Add / Unload も、
+        /// 閉鎖は最初の 1 回だけ。判定を通知より先に固定するので、Closed の購読者から同期で再入した Add / Remove も、
         /// 再度の Dispose も閉鎖後として扱う。購読者の例外は記録して他の購読者への通知と解体を続け、
         /// 呼び手（Dispose の後に ReleaseAll を呼ぶ起動配線）へは漏らさない。
         /// 進行中の要求の復帰は待たない。各先発は再開した所で閉鎖を見て ObjectDisposedException で終わる。
@@ -409,19 +402,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 CollectDrains(pair.Lifetime, drains);
                 pair.SceneBase.Dispose();
-                pair.Lifetime.Fix(SceneLifetimeEnd.DirectorClosed);
+                pair.Lifetime.Fix(SceneEndReason.DirectorClosed);
                 pair.Claim = null;
-            }
-
-            // 解放の失敗で終わった個体の WhenEnded は ReleaseFailed のまま変えない。旧い Ended は今と同じく閉鎖で DirectorClosed。
-            for (var q = 0; q < _quarantined.Count; q++)
-            {
-                _quarantined[q].CloseLegacyLifetime();
             }
 
             foreach (var instance in pending)
             {
-                instance.Fix(SceneLifetimeEnd.DirectorClosed);
+                instance.Fix(SceneEndReason.DirectorClosed);
             }
 
             _currentScenes.Clear();

@@ -282,7 +282,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 await AssertOutcome(director, director.Add(Identity), "Rejected.DirectorClosed", emitted);
             }
 
-            var synthetic = new SceneRequest("UnknownReason", null, false, default);
+            var synthetic = new SceneRequest("UnknownReason", null, default);
             synthetic.Fix(SceneAddOutcome.NotReady(null, new SceneEnd((SceneEndReason)int.MaxValue, false, null), null));
             synthetic.Publish();
             synthetic.Publish();

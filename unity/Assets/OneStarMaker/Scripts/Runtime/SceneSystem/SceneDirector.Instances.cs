@@ -82,7 +82,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     }
 
     // ─── Instances ───
-    // 世代の台帳: 受理、生成の需要と取り下げ、回収の予約、Ready・service・Ended の公開、新しい入口（IScenes）。
+    // 世代の台帳: 受理、生成の需要と取り下げ、回収の予約、Ready・service・Ended の公開、公開の入口（IScenes）。
     //
     // 状態の持ち主は Director だけである。SceneInstance・SceneRequest・SceneGroup は印と完了の source を持つだけで判定しない。
     // 判定の規則（需要と締切と予約）は SceneDemandPolicy が持ち、ここはその入力を数えて出力を適用する。
@@ -116,11 +116,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             public TelemetryLevel TelemetryLevel = TelemetryLevel.Summary;
             public SceneInstance? BoundParent;
 
-            /// <summary>旧い入口の先発が SceneLoad の span と表示を持つ（世代の手順は span を作らない）。</summary>
-            public bool LegacyOwnsTelemetry;
-
-            /// <summary>生成の前に待つ先発の表示。結果が例外なら、その例外で世代を止める。</summary>
-            public UniTask<Exception?>? BeforeBody;
+            /// <summary>SceneLoad の span を作らない（祖先の手順の引継ぎ。新しい要求ではない）。</summary>
+            public bool SuppressLoadTelemetry;
         }
 
         // ─── IScenes ───
@@ -141,7 +138,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 throw new ArgumentException("SceneResource not found: " + identity, nameof(identity));
             }
 
-            return Admit(identity, null, legacy: false, ct, ToBuildOptions(options, null));
+            return Admit(identity, null, ct, ToBuildOptions(options, null));
         }
 
         /// <inheritdoc />
@@ -175,7 +172,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
-            return Admit(identity, parentInstance, legacy: false, ct, ToBuildOptions(options, parentInstance));
+            return Admit(identity, parentInstance, ct, ToBuildOptions(options, parentInstance));
         }
 
         /// <inheritdoc />
@@ -257,23 +254,23 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 要求を同期に受理する。同じ名前の世代が生きていて合流を閉じていなければ合流し、無ければ新しい世代を作って生成の手順を始める。
         /// 受理しない要求は Rejected で返し、個体を作らない。
         /// </summary>
-        private SceneRequest Admit(string identity, SceneInstance? boundParent, bool legacy, CancellationToken ct, BuildOptions options)
+        private SceneRequest Admit(string identity, SceneInstance? boundParent, CancellationToken ct, BuildOptions options)
         {
             if (_closed)
             {
-                return Rejected(identity, legacy, ct, SceneRejectReason.DirectorClosed, null);
+                return Rejected(identity, ct, SceneRejectReason.DirectorClosed, null);
             }
 
             // 指した親の祖先の鎖に、閉じ始めた世代か隔離した世代があれば受理しない（直接の親だけを見ない。N1）。
             if (boundParent != null && !CanAttachUnder(boundParent, out var boundBlock))
             {
-                return Rejected(identity, legacy, ct, boundBlock, boundBlock == SceneRejectReason.ReleaseFailed ? FirstReleaseFailureInChain(boundParent) : null);
+                return Rejected(identity, ct, boundBlock, boundBlock == SceneRejectReason.ReleaseFailed ? FirstReleaseFailureInChain(boundParent) : null);
             }
 
             // 同じ名前の前の世代が実体の解放の失敗で隔離されていれば、通過を待つと止まるので世代を作らない。
             if (_currentScenes.TryGetValue(identity, out var residue) && residue.Lifetime.ReleaseFailure != null)
             {
-                return Rejected(identity, legacy, ct, SceneRejectReason.ReleaseFailed, residue.Lifetime.ReleaseFailure);
+                return Rejected(identity, ct, SceneRejectReason.ReleaseFailed, residue.Lifetime.ReleaseFailure);
             }
 
             var generation = FindLatest(identity);
@@ -288,7 +285,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     var block = ResolveNameOnlyParent(identity, out nameParent, out var saved);
                     if (block != SceneRejectReason.None)
                     {
-                        return Rejected(identity, legacy, ct, block, saved);
+                        return Rejected(identity, ct, block, saved);
                     }
                 }
 
@@ -312,12 +309,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 created = true;
             }
 
-            var request = new SceneRequest(identity, generation, legacy, ct);
+            var request = new SceneRequest(identity, generation, ct);
             _requests.Add(request);
-            if (!legacy)
-            {
-                generation.HasNewRequest = true;
-            }
+            generation.HasNewRequest = true;
             if (created)
             {
                 generation.Build = new UniTaskCompletionSource();
@@ -349,15 +343,20 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             if (created)
             {
+                if (options.Progress is { } progress)
+                {
+                    ReportCompletedAsync(request, progress).Forget();
+                }
+
                 RunGeneration(generation, options).Forget();
             }
 
             return request;
         }
 
-        private SceneRequest Rejected(string identity, bool legacy, CancellationToken ct, SceneRejectReason reason, Exception? saved)
+        private SceneRequest Rejected(string identity, CancellationToken ct, SceneRejectReason reason, Exception? saved)
         {
-            var request = new SceneRequest(identity, null, legacy, ct);
+            var request = new SceneRequest(identity, null, ct);
             request.Fix(SceneAddOutcome.RejectedWith(reason, saved));
             request.Publish();
             return request;
@@ -485,7 +484,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         // ─── 取り下げ ───
 
-        /// <summary>要求の token の取消。決着済みなら何もしない（T6）。旧い入口の token は、対象の群の締切の後は需要を外さない。</summary>
+        /// <summary>要求の token の取消。決着済みなら何もしない（T6）。</summary>
         internal void Withdraw(SceneRequest request)
         {
             if (request.IsSettled || _closed)
@@ -494,11 +493,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             var instance = request.InstanceCore!;
-            if (request.Legacy && instance.Group is { DeadlinePassed: true })
-            {
-                return;
-            }
-
             request.Fix(SceneAddOutcome.Withdrawn(instance));
             request.HoldsDemand = false;
             _requests.Remove(request);
@@ -799,7 +793,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             ReleaseHeldDemands();
-            ChooseLegacyDriver(instance, settled);
 
             // ── 観測 ──
             // 観測の間の Remove は合流を閉じるだけで、撤去は 6 で始める（通知・継続の途中で PreUnloading へ進めない）。
@@ -827,11 +820,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            // 6. 決めた撤去と、観測の間に来た Remove・旧い Unload を Ready の手順の外で始める。NecessaryAlways の子は、群の根が
-            // Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。観測の間の旧い Unload は保留の印（RemovalMarked）で
-            // 来るので、保留と同じく Ready の後の撤去で外す。
+            // 6. 決めた撤去と、観測の間に来た Remove を Ready の手順の外で始める。NecessaryAlways の子は、群の根が
+            // Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。
             var group = instance.Group;
-            if (removal || instance.RemoveAfterReady || instance.RemovalMarked)
+            if (removal || instance.RemoveAfterReady)
             {
                 if (IsWaitingForGroupRoot(instance))
                 {
@@ -839,7 +831,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 else
                 {
-                    StartRemovalAfterReady(pair, removal || !instance.RemoveAfterReady);
+                    StartRemovalAfterReady(pair, removal);
                 }
             }
 
@@ -872,7 +864,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// Ready に達した個体の撤去を、今は始めず Ready の後へ遅らせるか（新しい入口の Remove と旧い Unload の共通の判定）。
+        /// Ready に達した個体の撤去を、今は始めず Ready の後へ遅らせるか。
         /// Ready の公開の観測の最中か、群の根でない NecessaryAlways の子で群の根がまだ Ready に達していない時。
         /// </summary>
         private static bool ShouldDeferReadyRemoval(SceneInstance instance)
@@ -886,8 +878,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                && !group.Root.IsEnded;
 
         /// <summary>
-        /// Ready の後の撤去を始める。保留・回収の予約・需要 0 で決めた撤去は Ready の後の撤去（旧い要求はその終わりを待つ）、
-        /// 新しい入口の Remove を遅らせた物は Remove の撤去（SceneUnload の span を持つ）で行う。
+        /// Ready の後の撤去を始める。保留・回収の予約・需要 0 で決めた撤去は Ready の後の撤去、
+        /// Ready の後の Remove を遅らせた物は Remove の撤去（SceneUnload の span を持つ）で行う。
         /// </summary>
         private void StartRemovalAfterReady(ScenePair pair, bool decidedByPolicy)
         {
@@ -897,7 +889,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             pair.PendingUnload = false;
             if (decidedByPolicy)
             {
-                StartReadyRemoval(pair);
+                RunReadyRemoval(pair).Forget();
             }
             else
             {
@@ -906,58 +898,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// Ready に固定した旧い要求のうち、後処理を行う 1 つを選ぶ（この世代を作った旧い先発を優先し、居なければ最初の旧い要求）。
-        /// 先発が新しい入口でも、旧い要求があれば後処理の担い手が決まる。
-        /// </summary>
-        private static void ChooseLegacyDriver(SceneInstance instance, List<SceneRequest> settled)
-        {
-            if (instance.LegacyDriver != null)
-            {
-                return;
-            }
-
-            SceneRequest? driver = null;
-            for (var i = 0; i < settled.Count; i++)
-            {
-                var request = settled[i];
-                if (!request.Legacy)
-                {
-                    continue;
-                }
-
-                if (ReferenceEquals(request, instance.LegacyCreator))
-                {
-                    driver = request;
-                    break;
-                }
-
-                driver ??= request;
-            }
-
-            if (driver != null)
-            {
-                instance.LegacyDriver = driver;
-                instance.LegacyCompletion = new UniTaskCompletionSource();
-            }
-        }
-
-        /// <summary>
         /// Ready の後の撤去（保留の消費・回収の予約）。片付けの例外は撤去の中で記録して進み、実体の解放の失敗は ReleaseFailed の終端に
-        /// なるので、撤去は個体を必ず終える。旧い要求は終わりの後に部分木の解放の失敗を元の例外で受ける。
+        /// なるので、撤去は個体を必ず終える。
         /// </summary>
-        private void StartReadyRemoval(ScenePair pair)
+        private async UniTaskVoid RunReadyRemoval(ScenePair pair)
         {
-            pair.PendingUnload = false;
-            // 合流者と旧い入口の要求が同時に待てるよう、完了だけを source で配る。
-            var done = new UniTaskCompletionSource();
-            pair.Lifetime.ReadyRemoval = done.Task;
-            RunReadyRemoval(pair, done).Forget();
-        }
-
-        private async UniTaskVoid RunReadyRemoval(ScenePair pair, UniTaskCompletionSource done)
-        {
-            // 新しい入口の Remove が締切の後・Ready の前に印を立てた撤去は、その Remove の撤去として SceneUnload の span
-            // （Completed / Failed）をその Remove の水準で書く。旧い Unload の保留と政策で決めた撤去は今のまま span を持たない。
+            // Remove が締切の後・Ready の前に印を立てた撤去は、その Remove の撤去として SceneUnload の span
+            // （Completed / Failed）をその Remove の水準で書く。政策で決めた撤去は span を持たない。
             var writesSpan = false;
             TelemetrySpan? span = null;
             var memBefore = default(RuntimeTelemetryMemorySnapshot);
@@ -994,8 +941,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     FinishRemoveTelemetry(span, memBefore, pair.Lifetime, success);
                 }
-
-                done.TrySetResult();
             }
         }
 
@@ -1144,7 +1089,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>この個体を待つ未決着の要求を NotReady に固定する（観測はまだ）。新しい入口の要求の失敗は個体ごとに 1 回ログする。</summary>
+        /// <summary>この個体を待つ未決着の要求を NotReady に固定する（観測はまだ）。要求の失敗は個体ごとに 1 回ログする。</summary>
         private List<SceneRequest> SettleNotReady(SceneInstance instance, SceneEnd end, Exception? cleanupFailure)
         {
             var settled = new List<SceneRequest>();
@@ -1165,7 +1110,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 else
                 {
                     request.Fix(SceneAddOutcome.NotReady(instance, notReadyEnd, cleanupFailure));
-                    if (!request.Legacy && (end.Reason == SceneEndReason.Failed || cleanupFailure != null))
+                    if (end.Reason == SceneEndReason.Failed || cleanupFailure != null)
                     {
                         LogFailureOnce(instance, end.Failure);
                     }
@@ -1235,11 +1180,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             instance.DecideReason(reason);
-            instance.Fix(_closed ? SceneLifetimeEnd.DirectorClosed : SceneLifetimeEnd.CancelCleanedUp);
+            instance.Fix(_closed ? SceneEndReason.DirectorClosed : SceneEndReason.Withdrawn);
             PublishEnd(instance);
         }
 
-        // ─── Remove（新しい入口） ───
+        // ─── Remove ───
 
         /// <summary>
         /// 個体を外す。呼び出しの中で IsClosing を立て、await はその個体の Ended まで待つ。締切の前は取消、締切の後・Ready の前は
@@ -1344,19 +1289,19 @@ namespace OneStarMaker.Runtime.SceneSystem
         private static TelemetryLevel TakeRemoveTelemetryLevel(SceneInstance instance, TelemetryLevel requestedLevel)
             => instance.RemoveTelemetryLevel ??= requestedLevel;
 
-        /// <summary>撤去を始めなかった Remove の結果を、旧い Unload と同じ stage の語彙で記録する（elapsed は呼び出しの中なので 0）。</summary>
+        /// <summary>撤去を始めなかった Remove の結果を記録する（elapsed は呼び出しの中なので 0）。</summary>
         private void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
         {
             if (!AppTelemetry.IsEnabled)
                 return;
 
             SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneUnload, instance.Identity,
-                TelemetryBuilders.UnloadRequest(outcome, 0, null), true, level, instance.Sequence);
+                TelemetryBuilders.UnloadRequest(outcome), true, level, instance.Sequence);
         }
 
         private async UniTaskVoid RemoveForRemovalAsync(ScenePair pair)
         {
-            // 旧い Unload と同じ SceneUnload の span（stage は Completed / Failed、payload に個体の連番）。
+            // SceneUnload の span（stage は Completed / Failed、payload に個体の連番）。
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
             var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
             var success = false;
@@ -1388,7 +1333,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>撤去の span を閉じる。水準は、撤去の印を立てた新しい入口の Remove の値（無ければ Summary）。</summary>
+        /// <summary>撤去の span を閉じる。水準は、撤去の印を立てた Remove の値（無ければ Summary）。</summary>
         private void FinishRemoveSpan(TelemetrySpan? span, RuntimeTelemetryMemorySnapshot memBefore, SceneInstance instance, bool success)
         {
             try
@@ -1398,7 +1343,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 var memAfter = CaptureTelemetryMemory();
                 var built = TelemetryBuilders.UnloadSpan(memBefore, memAfter, instance.Identity,
-                    success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed, instance.Sequence, notify: false);
+                    success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed, instance.Sequence);
                 TelemetryBuilders.FinishSpan(span, built.Metadata, success, instance.RemoveTelemetryLevel ?? TelemetryLevel.Summary,
                     built.Tags, built.Payload);
             }

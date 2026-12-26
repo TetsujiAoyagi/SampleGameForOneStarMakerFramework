@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -10,6 +11,8 @@ using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using R3;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -31,7 +34,9 @@ namespace OneStarMaker.Tests.SceneSystem
             // 同期的に記録できるインライン IProgress 実装を使う
             var progress = new InlineProgress<SceneLoadProgress>(p => reports.Add(p));
 
-            await director.AddScene("TestScene", null, CancellationToken.None, progress: progress);
+            var request = director.Add("TestScene", options: new SceneAddOptions { Progress = progress });
+            await request;
+            await LoadFlowFinished(request);
 
             Assert.IsTrue(reports.Count >= 4,
                 $"4フェーズ以上の進捗が報告されるべき: actual={reports.Count}");
@@ -47,7 +52,154 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.AreEqual(SceneLoadPhase.Completed, reports[3].Phase);
             Assert.IsFalse(reports[3].IsCancelable);
+            Assert.AreEqual(1, CompletedCount(reports));
         });
+
+        /// <summary>完了の通知が投げても、要求は Ready のままで、個体は外されない。例外は 1 回だけログする。</summary>
+        [UnityTest]
+        public IEnumerator Progress_ReportThrows_RequestStaysReady() => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var removals = 0;
+            using var events = director.OnSceneEvent.Subscribe(sceneEvent =>
+            {
+                if (sceneEvent.Type == SceneEventType.Removed
+                    || (sceneEvent.Type == SceneEventType.StateChanged && sceneEvent.State >= SceneState.PreUnloading))
+                {
+                    removals++;
+                }
+            });
+            var completed = 0;
+            var progress = new InlineProgress<SceneLoadProgress>(p =>
+            {
+                if (p.Phase == SceneLoadPhase.Completed)
+                {
+                    completed++;
+                    throw new InvalidOperationException("progress completed fault");
+                }
+            });
+            LogAssert.Expect(LogType.Exception, new Regex("progress completed fault"));
+
+            var request = director.Add("TestScene", options: new SceneAddOptions { Progress = progress });
+            var instance = await request;
+            await LoadFlowFinished(request);
+
+            Assert.AreEqual(1, completed);
+            Assert.AreEqual(SceneRequestStatus.Ready, request.Status);
+            Assert.IsTrue(instance.IsAvailable);
+            Assert.AreEqual(0, removals);
+            LogAssert.NoUnexpectedReceived();
+        });
+
+        /// <summary>個体を作った要求だけが先に取り下げられたら、合流した要求が Ready になっても、完了はどちらにも届かない。</summary>
+        [UnityTest]
+        public IEnumerator Progress_CreatorWithdrawn_NoOneReceivesCompleted() => UniTask.ToCoroutine(async () =>
+        {
+            using var cts = new CancellationTokenSource();
+            var (creator, joined) = await AddTwice(cts, withdrawCreator: true);
+
+            Assert.That(creator, Is.Not.Empty, "the creator's Progress is in use until the withdrawal");
+            Assert.AreEqual(0, CompletedCount(creator));
+            Assert.That(joined, Is.Empty);
+        });
+
+        /// <summary>取り下げが無ければ、完了は個体を作った要求にだけ 1 回届く。</summary>
+        [UnityTest]
+        public IEnumerator Progress_Joined_OnlyCreatorReceivesCompleted() => UniTask.ToCoroutine(async () =>
+        {
+            using var cts = new CancellationTokenSource();
+            var (creator, joined) = await AddTwice(cts, withdrawCreator: false);
+
+            Assert.AreEqual(1, CompletedCount(creator));
+            Assert.That(joined, Is.Empty);
+        });
+
+        /// <summary>親の手順が裏で始めた子のロードが要求の手順より後に Ready に達しても、完了は Ready の後に 1 回届く。</summary>
+        [UnityTest]
+        public IEnumerator Progress_ChildLoadStartedByParent_ReceivesCompletedAfterReady() => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupParentChild("Parent", "Child", LoadType.IncrementalAlways);
+            var gate = new UniTaskCompletionSource();
+            Factory.OnCreated = scene =>
+            {
+                if (scene.SceneResource.Identity == "Child")
+                {
+                    scene.StabledAction = () => gate.Task;
+                }
+            };
+            var reports = new List<SceneLoadProgress>();
+
+            var request = director.Add("Child", options: new SceneAddOptions { Progress = new InlineProgress<SceneLoadProgress>(reports.Add) });
+            await LoadFlowFinished(request);
+            Assert.AreEqual(SceneRequestStatus.Pending, request.Status, "the request's own flow ends before the child is Ready");
+            Assert.AreEqual(0, CompletedCount(reports));
+
+            gate.TrySetResult();
+            await request;
+            Assert.AreEqual(1, CompletedCount(reports));
+        });
+
+        /// <summary>Ready で決着しない要求には、失敗がどの hook で起きても完了は届かない。</summary>
+        [UnityTest]
+        public IEnumerator Progress_NotReadyRequest_DoesNotReceiveCompleted() => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var hook in new[] { "PreLoad", "OnStabled" })
+            {
+                var director = SetupSingleScene();
+                var fault = new InvalidOperationException("progress load fault in " + hook);
+                Factory.OnCreated = scene =>
+                {
+                    if (hook == "PreLoad")
+                    {
+                        scene.PreLoadAction = _ => UniTask.FromException(fault);
+                    }
+                    else
+                    {
+                        scene.StabledAction = () => UniTask.FromException(fault);
+                    }
+                };
+                var reports = new List<SceneLoadProgress>();
+                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+
+                var request = director.Add("TestScene", options: new SceneAddOptions { Progress = new InlineProgress<SceneLoadProgress>(reports.Add) });
+                var failure = await NotReadyAsync(request);
+                await LoadFlowFinished(request);
+
+                Assert.That(failure.End.Failure, Is.SameAs(fault), hook);
+                Assert.That(reports, Is.Not.Empty, hook);
+                Assert.AreEqual(0, CompletedCount(reports), hook);
+                director.Dispose();
+            }
+        });
+
+        private async UniTask<(List<SceneLoadProgress> Creator, List<SceneLoadProgress> Joined)> AddTwice(
+            CancellationTokenSource cts, bool withdrawCreator)
+        {
+            var director = SetupSingleScene();
+            var gate = new UniTaskCompletionSource();
+            Factory.OnCreated = scene => scene.PreLoadAction = _ => gate.Task;
+            var creatorReports = new List<SceneLoadProgress>();
+            var joinedReports = new List<SceneLoadProgress>();
+
+            var creator = director.Add("TestScene", cts.Token, new SceneAddOptions { Progress = new InlineProgress<SceneLoadProgress>(creatorReports.Add) });
+            var joined = director.Add("TestScene", options: new SceneAddOptions { Progress = new InlineProgress<SceneLoadProgress>(joinedReports.Add) });
+            Assert.That(joined.Instance, Is.SameAs(creator.Instance));
+            if (withdrawCreator)
+            {
+                cts.Cancel();
+                Assert.That(creator.Status, Is.Not.EqualTo(SceneRequestStatus.Ready));
+            }
+
+            gate.TrySetResult();
+            await joined;
+            await LoadFlowFinished(joined);
+            Assert.AreEqual(SceneRequestStatus.Ready, joined.Status);
+            Assert.AreEqual(!withdrawCreator, creator.Status == SceneRequestStatus.Ready);
+            return (creatorReports, joinedReports);
+        }
+
+        private static int CompletedCount(List<SceneLoadProgress> reports)
+            => reports.FindAll(report => report.Phase == SceneLoadPhase.Completed).Count;
 
         /// <summary>コールバックを同期実行する IProgress 実装。</summary>
         private sealed class InlineProgress<T> : IProgress<T>

@@ -35,9 +35,6 @@ namespace OneStarMaker.Tests.SceneSystem
             "call | TelemetryRecord..ctor(Int64,Int64,Int64,TelemetryStartType,Int64,Int64,Double,Boolean,Nullable`1<TelemetryTagType>," +
             "TelemetryLevel,Metadata,String,Int64,Nullable`1<Int32>,Nullable`1<Int32>,Nullable`1<TelemetryKind>,TelemetryPayload)";
         private const string UtcNow = "call | DateTime.get_UtcNow()";
-        private const string StartNew = "call | Stopwatch.StartNew()";
-        private const string Elapsed = "call | Stopwatch.get_Elapsed()";
-        private const string TotalMilliseconds = "call | TimeSpan.get_TotalMilliseconds()";
 
         private static readonly (string Method, string Use, int Count)[] Allowed =
         {
@@ -46,15 +43,9 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneDirector..ctor/9", CaptureReference, 1),
             ("SceneTransitions..ctor/3", CaptureReference, 1),
 
-            // 要求の計時の開始。後から取れない値なので、ここだけは builder の外に残る。終わりの値は builder が取る。
-            ("SceneDirector+<AddSceneRequest>d__.MoveNext/0", UtcNow, 1),
-            ("SceneDirector+<AddSceneRequest>d__.MoveNext/0", StartNew, 1),
-            ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", UtcNow, 1),
-            ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", StartNew, 1),
-
             // 時計の換算。
             ("SceneTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),
-            ("SceneRequest..ctor/4", "call | SceneTelemetry.BuildRequestStart()", 1),
+            ("SceneRequest..ctor/3", "call | SceneTelemetry.BuildRequestStart()", 1),
             ("SceneTelemetry.BuildRequestStart/0", "call | SceneTelemetry.ObservationMicroseconds()", 1),
             ("SceneTelemetry.BuildRequestStart/0", UtcNow, 1),
             ("SceneTelemetry.BuildRequestStart/0", "call | UnityPlayerLoopFrameObservation.TryGetCurrentFrame()", 1),
@@ -71,15 +62,8 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneTelemetry.BuildPhase/6", StageOf(nameof(SceneState)), 1),
             ("SceneTelemetry.BuildPhase/6", "call | TelemetryPayload.ForStableBoundary(String,Int64,Int64,Int64)", 1),
 
-            ("SceneTelemetry.BuildLoadRequest/3", UtcNow, 1),
-            ("SceneTelemetry.BuildLoadRequest/3", Elapsed, 1),
-            ("SceneTelemetry.BuildLoadRequest/3", TotalMilliseconds, 1),
-            ("SceneTelemetry.BuildLoadRequest/3", StageOf(nameof(SceneLoadOutcome)), 1),
-
-            ("SceneTelemetry.BuildUnloadRequest/3", UtcNow, 1),
-            ("SceneTelemetry.BuildUnloadRequest/3", Elapsed, 1),
-            ("SceneTelemetry.BuildUnloadRequest/3", TotalMilliseconds, 1),
-            ("SceneTelemetry.BuildUnloadRequest/3", StageOf(nameof(SceneUnloadOutcome)), 1),
+            ("SceneTelemetry.BuildUnloadRequest/1", UtcNow, 1),
+            ("SceneTelemetry.BuildUnloadRequest/1", StageOf(nameof(SceneUnloadOutcome)), 1),
 
             ("SceneTelemetry.BuildRecord/6", GenerateId, 2),
             ("SceneTelemetry.BuildRecord/6", NewMetadata, 1),
@@ -97,15 +81,11 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneTelemetry.BuildLoadSpan/5", StageOf(nameof(SceneLoadOutcome)), 1),
             ("SceneTelemetry.BuildLoadSpan/5", WithSequence, 1),
 
-            ("SceneTelemetry.BuildUnloadSpan/6", Classify, 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", Thresholds, 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", Notify, 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", "call | ZString.Format<Double,Double,String>(String,Double,Double,String)", 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", ManagedDelta, 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", NativeDelta, 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", CreateTelemetry, 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", StageOf(nameof(SceneUnloadOutcome)), 1),
-            ("SceneTelemetry.BuildUnloadSpan/6", WithSequence, 1),
+            ("SceneTelemetry.BuildUnloadSpan/5", Classify, 1),
+            ("SceneTelemetry.BuildUnloadSpan/5", Thresholds, 1),
+            ("SceneTelemetry.BuildUnloadSpan/5", CreateTelemetry, 1),
+            ("SceneTelemetry.BuildUnloadSpan/5", StageOf(nameof(SceneUnloadOutcome)), 1),
+            ("SceneTelemetry.BuildUnloadSpan/5", WithSequence, 1),
 
             ("SceneTransitions.BuildSpan/4", Classify, 1),
             ("SceneTransitions.BuildSpan/4", Thresholds, 1),

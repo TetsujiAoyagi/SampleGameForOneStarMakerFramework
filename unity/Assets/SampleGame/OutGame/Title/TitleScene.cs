@@ -25,10 +25,10 @@ namespace SampleGame.OutGame.Title
         private CancellationTokenSource? _startLifetime = new();
         private bool _waitingForContent;
 
-        public TitleScene(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController, ILoggerFactory loggerFactory,
+        public TitleScene(SceneResource sceneResource, ISceneQuery sceneQuery, ILoggerFactory loggerFactory,
             Func<CancellationToken, UniTask<ContentReadiness.Result>>? ensureContentReady = null,
             Action<CancellationTokenSource, TimeSpan>? setDeadline = null)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

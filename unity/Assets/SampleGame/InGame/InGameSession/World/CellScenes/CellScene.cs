@@ -21,8 +21,8 @@ namespace SampleGame.InGame.World
     /// </summary>
     public class CellScene : SceneBase
     {
-        public CellScene(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
-            : base(sceneResource, sceneQuery, sceneController)
+        public CellScene(SceneResource sceneResource, ISceneQuery sceneQuery)
+            : base(sceneResource, sceneQuery)
         {
             if (!sceneResource.StreamByDistance)
             {

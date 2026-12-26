@@ -220,12 +220,12 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
                 SceneTelemetry.Write(new SceneTelemetry.Builders(), TelemetryStartType.SceneLoad, "TestScene",
-                    new SceneTelemetry.Observation(SceneLoadOutcome.Joined.ToString(), 2.5, 10, 20), true, TelemetryLevel.Summary);
+                    new SceneTelemetry.Observation(SceneLoadOutcome.Canceled.ToString(), 2.5, 10, 20), true, TelemetryLevel.Summary);
                 var record = sink.Records.Single();
                 Assert.AreEqual(TelemetryKind.Span, record.Kind);
                 Assert.AreEqual(TelemetryPayloadShape.Lifecycle, record.Payload.Shape);
                 Assert.AreEqual("TestScene", record.Payload.TargetIdentity);
-                Assert.AreEqual("Joined", record.Payload.Stage);
+                Assert.AreEqual("Canceled", record.Payload.Stage);
                 Assert.IsNull(record.Tags);
                 Assert.AreEqual(-1, record.ParentSpanId);
                 Assert.AreEqual(-1, record.MetadataValue.SceneFrom);

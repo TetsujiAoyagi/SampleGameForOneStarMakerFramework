@@ -2,11 +2,8 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using OneStarMaker.Foundation.Telemetry;
-using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -14,214 +11,11 @@ using UnityEngine.SceneManagement;
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── Unloading ───
-    // UnloadScene, RemoveScene（閉じ始め → drain → 3-Phase → 自分）, PhasePreUnload / PhaseUnityUnload / PhaseAfterUnloadAndDispose,
+    // RemoveScene（閉じ始め → drain → 3-Phase → 自分）, PhasePreUnload / PhaseUnityUnload / PhaseAfterUnloadAndDispose,
     // CleanupCanceledScene, PerformUnitySceneUnload
 
     public partial class SceneDirector
     {
-        /// <summary>
-        /// シーンをアンロードする。子シーンも再帰的にアンロードされる。
-        /// アンロード処理はキャンセル不可。開始したら必ず最終状態まで到達する。
-        /// ロード中のシーンに対しては、キャンセル窓内ならキャンセル、窓外なら Stable 到達を待ってからアンロードする。
-        /// </summary>
-        /// <param name="sceneIdentify">シーンの一意識別子。</param>
-        /// <param name="loadingDisplay">ローディング表示モード。</param>
-        /// <param name="telemetryTags">テレメトリスパンに付与する追加タグ。</param>
-        /// <param name="telemetryLevel">UnloadScene スパンのテレメトリ出力レベル。</param>
-        public UniTask UnloadScene(
-            string sceneIdentify,
-            LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-            IReadOnlyDictionary<string, string>? telemetryTags = null,
-            TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            => UnloadSceneRequest(sceneIdentify, loadingDisplay, telemetryLevel, expected: null, target: null);
-
-        /// <summary>
-        /// 通常の UnloadScene と追跡付きの BeginUnload が共有する本体。
-        /// 最初の照合で相手の組を固定する（expected を渡す呼び手はその組に限る）。表示の待ちから戻ったら現在の組と比べ、
-        /// 同じ組だけを撤去する。別の要求で既に消えていれば撤去せず、同じ名前の次の個体やその先発には触れない。
-        /// target は固定した組の寿命（無ければ null）で必ず完了させる。
-        /// </summary>
-        private async UniTask UnloadSceneRequest(
-            string sceneIdentify,
-            LoadingDisplayType loadingDisplay,
-            TelemetryLevel telemetryLevel,
-            ScenePair? expected,
-            UniTaskCompletionSource<ISceneLifetime?>? target)
-        {
-            try
-            {
-                await UnloadSceneCore(sceneIdentify, loadingDisplay, telemetryLevel, expected, target);
-            }
-            finally
-            {
-                target?.TrySetResult(null);
-            }
-        }
-
-        private async UniTask UnloadSceneCore(
-            string sceneIdentify,
-            LoadingDisplayType loadingDisplay,
-            TelemetryLevel telemetryLevel,
-            ScenePair? expected,
-            UniTaskCompletionSource<ISceneLifetime?>? target)
-        {
-            ThrowIfClosed();
-
-            bool observeRequest = AppTelemetry.IsEnabled;
-            var requestStart = observeRequest ? DateTime.UtcNow.Ticks : 0;
-            var requestTimer = observeRequest ? System.Diagnostics.Stopwatch.StartNew() : null;
-            // 相手の個体の連番（相手が無ければ 0）。照合で相手を固定した後に入る。
-            long instanceSequence = 0;
-            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level)
-            {
-                if (requestTimer != null && AppTelemetry.IsEnabled)
-                    SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify,
-                        TelemetryBuilders.UnloadRequest(outcome, requestStart, requestTimer), success, level, instanceSequence);
-            }
-
-            if (!_currentScenes.TryGetValue(sceneIdentify, out var pair)
-                || (expected != null && !ReferenceEquals(pair, expected)))
-            {
-                WriteOutcome(SceneUnloadOutcome.NotManaged, true, TelemetryLevel.Verbose);
-                return;
-            }
-
-            instanceSequence = pair.Lifetime.Sequence;
-
-            // 最初の照合で対象を固定する（以後の分岐・表示の待ちに関係なく、この要求の相手はこの組）。
-            target?.TrySetResult(pair.Lifetime);
-
-            // 既にアンロード開始済み or ペンディング登録済み、閉じている祖先の撤去が外す世代、隔離した世代ならスキップ
-            // （旧い Unload の「既に撤去中ならスキップ」の戻り方。正常な終わりの報告ではない）。
-            // 祖先の撤去が所有を取った世代（cohort）は、下の RemoveScene がその撤去に合流する（SS-1 の AC2 と同じ合流）。
-            if (pair.SceneBase.Lifecycle.IsUnloadStarted || pair.PendingUnload || pair.Lifetime.RemoveAfterReady
-                || (pair.Lifetime.ClosedByAncestor && pair.Claim == null) || pair.Lifetime.IsEnded)
-            {
-                WriteOutcome(pair.SceneBase.Lifecycle.IsUnloadStarted ? SceneUnloadOutcome.AlreadyUnloading : SceneUnloadOutcome.AlreadyDeferred, true, TelemetryLevel.Verbose);
-                return;
-            }
-
-            // ロード中のシーン: 群の締切の前ならキャンセル、後なら Ready 到達後に保留を消費する（消費は個体の Ready で行う）。
-            // 根でない NecessaryAlways の子は、締切の前でも群を取り消さず、群の Ready の後にその子だけを外す（親の OnLoaded は子が居る前提）。
-            // 保留も同期に IsClosing を立てるので、後の同じ名前の Add は次の世代になる。
-            // 通常例外で Add が失敗した場合は失敗の回収が辞書と保留を消す。
-            // 群の根でない NecessaryAlways の子は、ロードの後（Initializing・Stable）でも群の根が Ready に達するまでは同じ保留にする。
-            if (pair.SceneBase.Lifecycle.IsInLoadingPhase
-                || (!pair.Lifetime.HasReachedReady && IsWaitingForGroupRoot(pair.Lifetime) && !IsLeaving(pair)))
-            {
-                var instance = pair.Lifetime;
-                var group = pair.Group;
-                if (!group.DeadlinePassed && ReferenceEquals(group.Root, instance))
-                {
-                    try
-                    {
-                        instance.RemovalMarked = true;
-                        instance.DecideReason(SceneEndReason.Removed);
-                        CancelGroup(group, SceneEndReason.Removed);
-                    }
-                    catch
-                    {
-                        WriteOutcome(SceneUnloadOutcome.Failed, false, telemetryLevel);
-                        throw;
-                    }
-
-                    WriteOutcome(SceneUnloadOutcome.CancelRequested, true, telemetryLevel);
-                    return;
-                }
-
-                // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ。Ready の後の撤去で Removed に決まる）。
-                // 閉じ始めはこの呼び出しで、部分木はここで閉じる。
-                pair.PendingUnload = true;
-                CloseSubtreeOf(instance);
-                WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
-                return;
-            }
-
-            // Ready に達した個体も、新しい入口の Remove と同じ判定で撤去を遅らせる（Ready の公開の観測の最中、または群の根が
-            // まだ Ready でない NecessaryAlways の子）。保留を立てて即時に正常に戻り、撤去は Ready の後の撤去として行う。
-            if (pair.Lifetime.HasReachedReady && !IsLeaving(pair) && ShouldDeferReadyRemoval(pair.Lifetime))
-            {
-                var instance = pair.Lifetime;
-                instance.DecideReason(SceneEndReason.Removed);
-                pair.PendingUnload = true;
-                CloseSubtreeOf(instance);
-                if (!instance.PublishingReady)
-                {
-                    AddDeferredMemberRemoval(instance.Group!, instance);
-                }
-
-                WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
-                return;
-            }
-
-            var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
-            var success = false;
-            var joined = false;
-            var removeReturned = false;
-            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
-
-            try
-            {
-                // Show を始めたら、Show・撤去の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
-                // 本体（Show・撤去）が投げた時は本体の元の例外を投げ、Hide の例外は 1 回ログする。本体が成功して Hide だけが投げたら
-                // 今と同じく Hide の例外を投げる。
-                var showCalled = false;
-                try
-                {
-                    if (loadingDisplay != LoadingDisplayType.None)
-                    {
-                        showCalled = true;
-                        await _loadingDisplay.Show(loadingDisplay, CancellationToken.None);
-                        ThrowIfClosed();
-                    }
-
-                    // 表示から戻った時点で固定した組と比べる。消えていれば別の要求が撤去を済ませたので、ここでは撤去しない。
-                    if (IsCurrent(pair))
-                    {
-                        joined = pair.Claim != null || pair.Lifetime.ClosedByAncestor;
-                        await RemoveScene(pair);
-
-                        // 部分木の中の実体の解放の失敗は、今と同じく元の例外で投げる（ラップしない）。片付けの例外では投げない。
-                        if (FirstSubtreeFailure(pair.Lifetime) is { } releaseFailure)
-                        {
-                            ExceptionDispatchInfo.Capture(releaseFailure).Throw();
-                        }
-                    }
-
-                    removeReturned = true;
-                }
-                catch when (showCalled)
-                {
-                    showCalled = false;
-                    await TryHideAfterBodyFailure();
-                    throw;
-                }
-
-                if (showCalled)
-                {
-                    await _loadingDisplay.Hide(CancellationToken.None);
-                }
-
-                success = true;
-            }
-            finally
-            {
-                FinishUnloadSpan();
-            }
-
-            void FinishUnloadSpan()
-            {
-                if (!SceneTelemetry.CanBuildSpan(TelemetryBuilders, span, success))
-                    return;
-
-                var memAfter = CaptureTelemetryMemory();
-                var built = TelemetryBuilders.UnloadSpan(memBefore, memAfter, sceneIdentify,
-                    joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed,
-                    instanceSequence, notify: true);
-                TelemetryBuilders.FinishSpan(span, built.Metadata, success, telemetryLevel, built.Tags, built.Payload);
-            }
-        }
-
         // ─── Private: Scene unloading（木を閉じる撤去） ───
         // 撤去の flow の順（§4.2）:
         //   閉じ始め（同期）: 部分木の membership・印・決着の値・drain を確定し、その後で観測（取消の callback、要求の完了）を行う。
@@ -498,7 +292,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _currentScenes.Remove(sceneIdentify);
             pair.PendingUnload = false;
             pair.ParentReclaim = false;
-            pair.Lifetime.Fix(SceneLifetimeEnd.Removed);
+            pair.Lifetime.Fix(SceneEndReason.Removed);
             var claim = pair.Claim;
             if (claim != null)
             {
@@ -717,7 +511,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _currentScenes.Remove(sceneIdentify);
             pair.PendingUnload = false;
             pair.ParentReclaim = false;
-            pair.Lifetime.Fix(SceneLifetimeEnd.CancelCleanedUp);
+            pair.Lifetime.Fix(SceneEndReason.Withdrawn);
             try
             {
                 _sceneEventSubject.OnNext(new SceneEvent(

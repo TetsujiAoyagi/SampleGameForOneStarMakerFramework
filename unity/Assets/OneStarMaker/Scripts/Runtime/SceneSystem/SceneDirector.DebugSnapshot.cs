@@ -64,7 +64,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 history[i] = new SceneDirectorDebugSnapshot.HistoryEntry(transitionHistory[i].From, transitionHistory[i].To);
             }
 
-            return new SceneDirectorDebugSnapshot(scenes, pendingUnloads, history, CanGoBack);
+            return new SceneDirectorDebugSnapshot(scenes, pendingUnloads, history, _transitions.CanGoBack);
         }
 
         /// <summary>
