@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。差し戻しの 2 巡目の修正が済み、発見 C と独立レビューの修正の確認の前）
+- status: `C`（revision 1、A3 凍結済み。発見 C と独立レビューが収束し、阻害の指摘は 0 件。判定 C の前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
 - implementation head commit: `0f0df45f5d3bf71a74f83006ecdefbef0f8d7d79`
@@ -16,14 +16,23 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C の担当と独立レビューの担当（どちらも前の巡と同じ session）。前の head `20540076` から今の implementation head までの修正差分とその影響経路だけを確かめる。
-  - 次の作業（発見 C）: 修正差分を読む。§8 の「決定（進行役）」が C-N5 を 2 つに分けた事を読み、異議が在れば違反の根拠と一緒に書く。§6 の 2 巡目の「残る限界」が違反に当たるかも判断する。結果は §7 に 3 巡目として足し、記録 commit を切る。
-  - 次の作業（独立レビュー）: 進行役が渡す blind 入力だけを読む。この文書、PR、この branch の checkout は読まない。所見は進行役へ返し、進行役が §8 へ写す。
-  - 分担: push、PR の状態ブロックの更新、この票の更新は進行役（動作確認の session）が行う。2 つの担当は、Phase B・判定 C・ほかの担当を起こさない。
-  - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
-  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
-  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch の判定の run（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
-  - 判定 C の担当への申し送り: §6 の「動作確認」の「判定 C へ渡す点」と「差し戻しの修正」の 2 つの「判定 C への申し送り」、§7 の各巡の patch の注意。
+  - 次の Phase・役割: 判定 C（新しい session。実行と判断の両方を受け持つ）。
+  - 次の作業: 今の implementation head で §5 の判定必須テストを 1 回取り、AC1〜AC14 を 1 つずつ証拠と対応付けて GO / NO-GO を書く。
+    1. AC2〜AC8・AC12〜AC14 の限定 run。XML で、表の test の名前と件数を確かめる。
+    2. 誤った実装の patch の run。§5.3 の 22 本と、下の 2 本。patch は言明から書き、1 本ずつ当てて流し、毎回元へ戻す。赤の理由が言明の誤りである事も見る。
+    3. `pwsh tools/Harness/tests/ScenarioDriver.Tests.ps1`。
+    4. AC9・AC10 の取得。動作確認（`43ccf17f`）の証拠は、head が動いたので使わない。
+    5. AC1・AC11 の検索と、`contract-audit`・`docs-audit`。検索だけの道具（`s43b2`・`s43d`・`s94a`・probe）は §5 のとおり読んで照合する。
+  - 足す patch 2 本（AC4 の確認。差し戻しで入った code を守る test を見る）: P24「起動の写しが、元の失敗を見つけた後に、失敗した祖先の片付けを待たない」、P25「起動の写しが、失敗した祖先の片付けを、譲らずに読む」。赤になる test は §6 の 2 つの「判定 C への申し送り」と §7 の 3 巡目の表に在る。
+  - 読む範囲: §0〜§7。§8 は「決定（進行役）」だけでよい。
+  - 申し送り: §6 の「動作確認」の「判定 C へ渡す点」、§7 の各巡の patch の注意（P2・P4・P8・P11・P13・P17）。
+  - AC10 の「6 段」: 凍結の時から `PlayerContentStage` は 10 個である。合否を変えない読みの確定で済むなら、判定の担当が決めて理由を書く。凍結した文の意味を変えないと合否が決まらないなら、決めずに進行役へ返す。
+  - 終了 stall: XML か publish の記録（`last-result.json`・`head.json`）が書かれた後に log が進まなければ、期限を待たずに [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の条件を確かめて止め、note を残す。CPU が動いている事は、進んでいる証拠にならない。
+  - 必要な権限: sandbox の外での Unity の batch、Player の build と起動、検証用 checkout の作成、task の再開と `evidence stage`（R2 は使わない）、この文書の編集。Unity は 1 つずつ流す。
+  - 証拠: 原記録・patch・実行した command の一覧を 1 つの folder に集め、`evidence stage` でローカルに固定し、取得案内を作る。判定の結論と所見は、その folder に入れない。証拠の監査の blind 入力は、進行役がこの folder から作る。
+  - 出口: 結果を §7 の「判定 C」に書き、bundle の状態を §0 に書いて、記録 commit を切る。製品と test の file は変えない。push、PR の更新、この票の更新は進行役（動作確認の session）が行う。PR には、判定の結論も所見も書かない。
+  - 停止規則: implementation head とこの票を含む commit の差がこの文書だけでない時は始めない。阻害の欠陥か、名指しの test が赤にならない patch が見つかったら、直さずに記録して返す。結果が決まった後の残りの高コストの取得は流さない。
+  - 引き渡さないもの: 証拠の監査、全回帰ゲート、Phase D、マージ。
 
 ## 1. 目的と対象外
 
@@ -833,6 +842,20 @@ B 適応である。状態・所有者・寿命・公開 API・責務の置き�
 #### 後続スライスの入力（合否を変えない）
 
 - 失敗した祖先の上に、その祖先のためだけに作られた祖先が居る時、その掃除が起動の後始末と重なりうる。失敗を持たない祖先なので、D4 の待ちの外である。
+
+### 独立レビュー（検証の前。3 巡目、2026-12-27）
+
+- 対象: 前の head `20540076d0c1223a5e0b0c16970898e1ebaba738` から `0f0df45f5d3bf71a74f83006ecdefbef0f8d7d79` までの修正差分とその影響経路。
+- 担当・モデル: 前の巡と同じ session（Claude Opus 5.6）。`独立性制約あり`。
+- 入力: 修正差分、変わった file の今の版、R2-1 への決定と実装の担当の記録、`r2-before`・`r2-noyield`・`r2-fixed` の生の結果。発見 C の所見は渡していない。入力の状態は `未保存`。
+- 方法は読み取りだけである。この節は進行役が要約して写した。
+
+**R2-1 は解消し、B1 は戻っていない。現在の問いを阻害する指摘は 0 件。**
+
+- 待つ相手は、D4 が決めた `Build`・`Cleanup`・`Reclaim` だけになった。1 回の譲りで足りる事は、祖先の失敗が合流した側へ届く経路を 5 つに分けて確かめた。
+- §6 の「残る限界」は、D4・AC4・常時契約のどれにも違反しない。根は C-N5 と同じで、一緒に扱う。
+- 後続の注意: 1 回の譲りで足りるのは、失敗を渡す手順が途中で待たずに回収を立てるからである。後のスライスがその間に待ちを足すと、起動の写しは早く戻る。`Add_JoinedAncestorOfWithdrawnRequestFails_WaitsOnlyForRunningCleanup` の普通の例外の case が見張りになる。
+- 見られなかった範囲: 実行による確認の全部。今の head では、広い範囲の run をまだ見ていない。
 
 ## 9. Phase D
 
