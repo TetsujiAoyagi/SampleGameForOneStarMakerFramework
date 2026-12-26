@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（動作確認で Play 開始が期限内に観測できず差し戻し。発見 C は未着手）
+- status: `B`（動作確認を差し戻し。凍結済み Built fixture の取得待ち。発見 C は未着手）
 - branch: `claude/scene-load-probes`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`（`develop`、PR #353 のマージ。#344・#348 を含む）。当初の現況の調査と A2 の base は §5.1 に記録した
 - implementation head commit: `a3f5587a09c2d3ee565e8e4a9a525386f799ef4b`
@@ -17,7 +17,7 @@
 - Phase B result / evidence bundle / C' blind bundle: B 結果は本節末尾に記録。Artifact Storage は store-not-migrated のため証拠 bundle 未保存。raw 保全・取得案内は後続 C 実測で行う。
 - 引継ぎ票:
   - 次の Phase・役割: Phase B の差し戻し対応。
-  - 次の作業: §6 の原記録から Play 開始の不成立を切り分ける。凍結済みの Built fixture・手順・条件を満たせるように対応し、動作確認へ戻す。
+  - 次の作業: §6 の凍結 fixture を標準経路で取得・選択できることを確かめ、B と別の担当の動作確認へ戻す。
   - 引き継ぐ commit: 本票を含む commit（実 SHA は tree の外で通知）。
   - 必要な権限: 原記録の閲覧、編集、機械検査、Editor のコンパイル確認。Unity batch tests、Build、AC7 実測、判定照合 script は後段担当。
   - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
@@ -306,4 +306,5 @@ A に返す条件:
 - `pwsh tools/Harness/scene-load-probes.ps1 -Commit a3f5587a09c2d3ee565e8e4a9a525386f799ef4b -RunId pr345-operation-r1`。Unity 6000.6.9f1。開始時の Unity プロセスは 0 件。
 - Editor は ready。 `editor_play` は `Entered play mode` を返したが、PID を照合した `EditorApplication.isPlaying` の読み取りは期限まで `waiting`。driver は「状態が期限までに条件を満たしませんでした」で exit 1。Editor と DebugStudio は終了を確認し、共に exit 0、強制停止なし。
 - 期待との差は Play 開始を観測できなかったこと。Title → InGame の到達、Level と profiler の実効値、CLI の 4 種の行は未確認。capture-offsets の telemetry と hostLogs はともに空だった。
+- 差し戻しの切り分けでは、Built 入口が `spring-planner-whitebox` / `StandaloneWindows64-Player` を要求し、`NoVerifiedCandidate` → 取得 `NotFound` → `NoCompatibleCandidate` で停止したことを確認した。元の 6 ファイルの SHA-256 は受け手で一致した。同一 PC の既定 cache から参照できたのは `spring-full` で、凍結 §5 が指定する S-9-4a・4c・4d の fixture は標準経路で取得できなかった。再開には、その既存 revision を標準経路で利用できる環境が必要である。
 - 原記録は同一 PC に保全し、`pr345-operation-r1` の取得場所を B 担当へ渡す。Artifact Storage は `store-not-migrated` で未保存。発見 C 前の差し戻し 1 件。判定用の実測、Unity バッチテスト、全回帰ゲートは未実施。
