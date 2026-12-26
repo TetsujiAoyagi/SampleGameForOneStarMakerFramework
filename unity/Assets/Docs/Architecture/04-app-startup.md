@@ -373,9 +373,11 @@ Error の log を残して元の例外を投げ直すが、残った登録を預
 単位の供給元の id と identity を出す。単位の session の宣言（下の「宣言と config の不一致」の比較の相手）は `common` の単位の宣言である。
 key の名前の正本は Runtime の internal の `ContentUnitStartup` で、SampleGame の入口は単位の 6 key の同じ文字列を書き、同じ集合であることを test で照合する（6 key を Framework の Editor が公開し直す定数は無い）。
 Editor の入口がこの key を置く規則は [§35](35-declared-play-path.md)「単位に分けた revision の入口」。SampleGame の Windows Player の検証は `SAMPLEGAME_` の環境変数で明示する。既存の Player build の target は `StandaloneWindows64-Player` で、Player の単位起動用の Editor の menu は設けていない。Editor Play と Windows Player の検証の条件と観測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) を参照。
-起動の後の先読み（S4-4b-6）: 単位の列の session で Editor の初回 Scene の load（stage `load-editor-first-scene`）に成功した後、initializer は internal の `ContentUnitStartup.StartPrefetch(session)` を 1 回呼び、供給がまだ要求されていない単位を索引の順に 1 つずつ cache へ取り始める（登録はしない。規則は [§13](13-resource-system.md)「単位の追加」の「先読み」）。
-初回 Scene が空の起動、Player、単位でない session では呼ばない。`StartPrefetch` は投げないので、先読みの失敗は起動の失敗にならず、起動の失敗の後始末にも入らない。上書きのある起動では、残りの base の単位を足して上書きの層を足した後に始まるので、対象は残った単位だけになる。
-key・host の口・止める設定は無い。先読みの仕事と要求の組は終わりに `[ContentUnits] supply batch=… kind=<Request|Prefetch> …` の 1 行を出す。SampleGame の Play ボタンでの実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「起動の後に単位を先読みする（Editor、6000.6.9f1）」。
+
+**初回 Scene の後の先読み。** 単位に分けた revision を Editor の Play または遊べる Windows Player で起動し、初回 Scene の load が成功した後に、initializer が `ContentUnitStartup.StartPrefetch(session)` を 1 回呼ぶ。供給は未登録の単位を索引順に cache へ取り、登録は要求の時点で行う。先読みを始める条件は単位 session と初回 Scene の load 成功で、smoke は専用の起動経路を通る。Editor の上書き付き起動では上書きの層を載せた後に先読みを始める。先読みの失敗は供給の warning に記録し、起動は続く。取得と登録の規則は [§13](13-resource-system.md)「単位の追加」を参照。
+
+initializer は AssetManagement の生成時にアプリ寿命の `ContentReadiness` を作り、呼び出し時に現在の session を解決する。SampleGame はこれを Title に渡し、スタート押下後の遷移前に `EnsureAllAsync` の結果を待つ。待機は最大 120 秒で、連打は待機と遷移の間に無視する。失敗・時間切れでは Title に留まり、再試行を案内する。退場・破棄で待機を取り消し、遅れて届いた結果による画面更新や遷移を抑える。[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に Editor と Windows Player の観測条件を記す。
+
 開いた Scene の複製の単位を揃える段（S4-4b-8）: 単位の session で snapshot の計画が複製を要求する時（`RequestsSnapshotScenes`）、initializer は複製を load する段 `intake-editor-snapshots` の前に段 `ensure-snapshot-units` を置き、その完了を待ってから取り込みと要求へ進む（並行に起こさない）。
 段は internal の `ContentUnitStartup.EnsureSnapshotUnitsAsync(session, identities, representation, token)` を呼び、要求する複製の identity ごとに索引の `FindUnitOf(Scene, identity, representation)`（表現は起動の設定の表現で、その表現の entry が無ければ Full。loader の単位の供給元と同じ引き方）で単位を引き、登録済みでない単位を索引の順に重複なく供給の `EnsureRegisteredAsync` で揃える（祖先は供給が足す。cache にあれば取得元を開かない）。
 複製の load は loader の準備を通らないので、この段が無いと、複製の Scene の付随 asset の直接の読みがその単位の未登録で `EntryMissing` になりうる（[§13](13-resource-system.md)「単位に分けた revision の供給元」の「直接の経路は取得しない」）。索引に無い identity（base に無い新しい Scene の複製）は飛ばす。
