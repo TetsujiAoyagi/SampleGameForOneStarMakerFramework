@@ -150,12 +150,11 @@ namespace OneStarMaker.Runtime.UISystem
             {
                 var entry = node.Value;
                 if (node.List != _entries || entry.ToolkitRoot == null) continue;
-                int layer;
-                if (entry.View != null)
-                {
-                    layer = (int)entry.View.GetUILayer();
-                }
-                else
+                var layer = 0;
+                if (entry.View != null) layer = (int)entry.View.GetUILayer();
+                if (node.List != _entries) continue;
+                // GetUILayer が自分の部品を破棄してから返した値は、残る遮断の層を表さない。
+                if (entry.View == null)
                 {
                     // OnDestroy は Root を外すが、退場の完了までは旧層の入力遮断が必要。
                     var parent = entry.VisualBlocker?.parent;
@@ -163,7 +162,6 @@ namespace OneStarMaker.Runtime.UISystem
                     layer = Array.IndexOf(previousLayers, parent);
                     if (layer < 0) continue;
                 }
-                if (node.List != _entries) continue;
                 var container = _layerContainers[layer];
                 if (entry.VisualBlocker != null && !Reattach(node, container, entry.VisualBlocker)) continue;
                 if (entry.View != null) Reattach(node, container, entry.ToolkitRoot);
@@ -220,9 +218,10 @@ namespace OneStarMaker.Runtime.UISystem
                 if (node.List != _entries) return;
                 if (layer >= BlockerThreshold && layer <= UIView.UILayer.Loading)
                 {
-                    var blocker = CreateBlocker(ownerId);
-                    // 親子関係の通知から同期撤去される前に、回収対象を登録に結び付ける。
+                    var blocker = new GameObject($"Blocker_{ownerId}", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                    // 設定の失敗や、親子関係の通知からの同期撤去より前に、回収対象を登録に結び付ける。
                     node.Value.Blocker = blocker;
+                    ConfigureBlocker(blocker);
                     if (node.List != _entries)
                     {
                         blocker.SetActive(false);
@@ -653,13 +652,11 @@ namespace OneStarMaker.Runtime.UISystem
         }
 
         /// <summary>
-        /// フルスクリーン透明 Blocker を生成する。
+        /// Blocker をフルスクリーンの透明な表示にする。
         /// raycastTarget = true で背面の入力を遮断する。
         /// </summary>
-        private static GameObject CreateBlocker(string ownerId)
+        private static void ConfigureBlocker(GameObject blockerGo)
         {
-            var blockerGo = new GameObject($"Blocker_{ownerId}", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-
             // フルスクリーンに引き伸ばす
             var rt = blockerGo.GetComponent<RectTransform>();
             rt.anchorMin = Vector2.zero;
@@ -671,8 +668,6 @@ namespace OneStarMaker.Runtime.UISystem
             var image = blockerGo.GetComponent<UnityEngine.UI.Image>();
             image.color = Color.clear;
             image.raycastTarget = true;
-
-            return blockerGo;
         }
     }
 }

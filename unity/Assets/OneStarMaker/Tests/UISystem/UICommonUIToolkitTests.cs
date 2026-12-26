@@ -364,10 +364,7 @@ namespace OneStarMaker.Tests.UISystem
 
             bool destroyed = false;
             view.ViewDestroyed = () => destroyed = true;
-            // EditMode ではライフサイクル試験と同じ方法で基底の OnDestroy を通す。
-            typeof(UIToolkitView).GetMethod("OnDestroy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(view, null);
-            Object.DestroyImmediate(view);
+            DestroyView(view);
             Assert.That(destroyed && view == null, Is.True);
             Assert.That(root.parent, Is.Null);
             var blocker = layer[0];
@@ -387,6 +384,45 @@ namespace OneStarMaker.Tests.UISystem
             Assert.That(blocker.parent, Is.Null);
             Assert.That(layer.childCount, Is.Zero);
             AssertDialog(ui, layer, Open(ui));
+        }
+
+        private static void DestroyView(UIToolkitView view)
+        {
+            // EditMode ではライフサイクル試験と同じ方法で基底の OnDestroy を通す。
+            typeof(UIToolkitView).GetMethod("OnDestroy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(view, null);
+            Object.DestroyImmediate(view);
+        }
+
+        [Test]
+        public void Reattach_DestroyedDuringLayerQueryKeepsBlockerLayer()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            var root = view.Root;
+            var blocker = panel.Q("Layer-Dialog")[0];
+            var probe = view.Exit;
+            probe.Gate = new UniTaskCompletionSource();
+            var pending = ui.RemoveUIView("target");
+            view.OnLayer = () =>
+            {
+                view.OnLayer = null;
+                view.SetLayer(UIView.UILayer.Background);
+                DestroyView(view);
+            };
+
+            var layer = ReloadDialogLayer(ui);
+            Assert.That(view == null, Is.True);
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(blocker.parent, Is.SameAs(layer));
+            Assert.That(layer.childCount, Is.EqualTo(1));
+            Assert.That(root.parent, Is.Null);
+
+            probe.Gate.TrySetException(probe.Failure);
+            probe.AssertFailure(pending);
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(blocker.parent, Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
         }
 
         [Test]
