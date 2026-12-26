@@ -14,11 +14,12 @@
 
     絞る project の入力は csproj から導く（手で書いた path の一覧を持たない）:
       - tools/<project>/ の下の全部（csproj で入力に指定していない Markdown は除く）
-      - csproj の file の項目（Compile など）の Include と Update。wildcard は MSBuild と同じ意味で照合する
-        （* は directory をまたがない。** はまたぐ）。pattern に合わない file（.meta など）は入力にしない
+      - csproj の file の項目（Compile など）の Include と Update。* は directory をまたがず、**/ は 0 個以上の
+        directory に当たる。pattern に合わない file（.meta など）は入力にしない。解釈できない形は流す側へ倒す
     次のどれかが変わった時は、全部の project を流す:
       - .github/workflows/offline-checks.yml、この script、tools/offline-test-matrix.json
       - repo の直下と tools/ の直下に置く、build に共通の file（Directory.Build.props など）
+      - checkout した file の内容に影響しうる .gitattributes
     判断できない時は、流す側へ倒す: 基点が無い・取れない、差分を取れない、csproj に読めない項目が在る。
 
 .PARAMETER BaseCommit
@@ -81,18 +82,8 @@ function ConvertTo-PathRegex {
     #>
     param([string]$Pattern)
 
-    $builder = [System.Text.StringBuilder]::new('^')
-    $i = 0
-    while ($i -lt $Pattern.Length) {
-        $rest = $Pattern.Substring($i)
-        if ($rest.StartsWith('**/')) { [void]$builder.Append('(?:.*/)?'); $i += 3 }
-        elseif ($rest.StartsWith('**')) { [void]$builder.Append('.*'); $i += 2 }
-        elseif ($Pattern[$i] -eq '*') { [void]$builder.Append('[^/]*'); $i++ }
-        elseif ($Pattern[$i] -eq '?') { [void]$builder.Append('[^/]'); $i++ }
-        else { [void]$builder.Append([regex]::Escape([string]$Pattern[$i])); $i++ }
-    }
-    [void]$builder.Append('$')
-    return [regex]::new($builder.ToString(), [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $expression = [regex]::Escape($Pattern).Replace('\*\*/', '(?:[^/]+/)*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
+    return [regex]::new("\A$expression\z", [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')
 }
 
 function Get-ProjectInputs {
@@ -142,6 +133,10 @@ function Get-ProjectInputs {
                 $inputs.Always = "csproj の項目が property か項目を参照している: $value"
                 return $inputs
             }
+            if ($value.Contains('%') -or $value -match '^(?:[/\\]|[A-Za-z]:)' -or $value -match '[*?].*[/\\]\.\.(?:[/\\]|$)') {
+                $inputs.Always = "csproj の項目の path を判定できない: $value"
+                return $inputs
+            }
             $resolved = Resolve-RepoPath $directory $value
             if ($null -eq $resolved) {
                 $inputs.Always = "csproj の項目が repo の外を指している: $value"
@@ -155,6 +150,10 @@ function Get-ProjectInputs {
             $slashAt = $resolved.LastIndexOf('/', $wildcardAt)
             if ($slashAt -lt 0) {
                 $inputs.Always = "csproj の項目の wildcard が repo の直下に掛かる: $value"
+                return $inputs
+            }
+            if ($resolved.Replace('/**/', '/').Contains('**') -or $resolved.Contains('*.*')) {
+                $inputs.Always = "csproj の wildcard を判定できない: $value"
                 return $inputs
             }
             $inputs.Patterns.Add((ConvertTo-PathRegex $resolved))
@@ -211,6 +210,10 @@ function Find-SharedInput {
     param([string[]]$Changed)
 
     foreach ($file in $Changed) {
+        # checkout 時に入力ファイルの変換が変わる可能性がある。
+        if ($file -ieq '.gitattributes' -or $file.EndsWith('/.gitattributes', [StringComparison]::OrdinalIgnoreCase)) {
+            return $file
+        }
         foreach ($known in @($workflowPath, $scriptPath, $matrixRelativePath)) {
             if ([string]::Equals($file, $known, [StringComparison]::OrdinalIgnoreCase)) { return $file }
         }

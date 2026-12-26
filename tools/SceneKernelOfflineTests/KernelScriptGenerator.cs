@@ -290,7 +290,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static string RepoRoot()
         {
             string? dir = AppContext.BaseDirectory;
-            while (dir != null && !File.Exists(Path.Combine(dir, "AGENTS.md"))) dir = Path.GetDirectoryName(dir);
+            // 台本を作り直す時も存在し、CI の入力に含まれる csproj を目印にする。
+            while (dir != null && !File.Exists(Path.Combine(dir, "tools", "SceneKernelOfflineTests", "SceneKernelOfflineTests.csproj")))
+                dir = Path.GetDirectoryName(dir);
             if (dir == null) throw new InvalidOperationException("repo の root が見つからない: " + AppContext.BaseDirectory);
             return dir;
         }

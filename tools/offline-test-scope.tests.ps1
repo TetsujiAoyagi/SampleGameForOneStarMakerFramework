@@ -136,6 +136,7 @@ try {
     Assert-Rows 'script 自身' (Invoke-Scope $root @('tools/offline-test-scope.ps1')) $all
     Assert-Rows '一覧' (Invoke-Scope $root @('tools/offline-test-matrix.json')) $all
     Assert-Rows 'repo の直下の Directory.Build.props' (Invoke-Scope $root @('Directory.Build.props')) $all
+    Assert-Rows 'checkout 時の属性' (Invoke-Scope $root @('unity/.gitattributes')) $all
     Assert-Rows 'tools の直下の global.json' (Invoke-Scope $root @('tools/global.json')) $all
     Assert-Rows '別の道具の global.json' (Invoke-Scope $root @('tools/UnityNullAnalyzer/global.json')) @()
 
@@ -176,6 +177,8 @@ try {
         '知らない項目'           = '<ProjectReference Include="../Other/Other.csproj" />'
         'repo の外'              = '<Compile Include="../../../outside/A.cs" />'
         'repo の直下の wildcard' = '<Compile Include="../../*.cs" />'
+        '特殊な wildcard'       = '<Compile Include="../../unity/Runtime/Core/*.*" />'
+        'エスケープされた path' = '<Compile Include="../../unity/Runtime/Core/Foo%3bBar.cs" />'
     }
     foreach ($case in $cases.GetEnumerator()) {
         $root = New-Fixture
@@ -245,8 +248,8 @@ try {
     # その file だけを変えた時に検査が流れなくなる。箇所が変わったら、読む file が入力に入っている事を確かめてから、ここを直す。
     $fileReadPattern = '\b(File\.(ReadAll\w+|Open\w*|Exists)|Directory\.(GetFiles|EnumerateFiles|GetDirectories|EnumerateDirectories|Exists)|new (FileStream|StreamReader))\b'
     $expectedReads = @(
-        # repo の根を探すための存在の確認だけ（中身は読まない）。
-        'KernelScriptGenerator.cs|while (dir != null && !File.Exists(Path.Combine(dir, "AGENTS.md"))) dir = Path.GetDirectoryName(dir);'
+        # repo の根を探すために、既に入力に入っている csproj の存在を確認する。
+        'KernelScriptGenerator.cs|while (dir != null && !File.Exists(Path.Combine(dir, "tools", "SceneKernelOfflineTests", "SceneKernelOfflineTests.csproj")))'
         # KernelComparison/Core/GeneratedCases.cs（csproj の wildcard の入力に入っている）。
         'KernelScriptGenerator.cs|if (!File.Exists(path)) return "生成した台本の file が無い: " + FileRelative;'
         'KernelScriptGenerator.cs|string onDisk = File.ReadAllText(path, Encoding.UTF8).Replace("\r\n", "\n");'
@@ -269,6 +272,8 @@ try {
 
     Assert-Rows '本物: 文書だけ' (Invoke-Scope $repoRoot @('docs/handoff/X.md', 'README.md', 'unity/Assets/Docs/Architecture/05-scene.md')) $realLight
     Assert-Rows '本物: 検査の project の README だけ' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/README.md', 'tools/InputSystemOfflineTests/README.md')) $realLight
+    Assert-Rows '本物: repo ルートの手順書だけ' (Invoke-Scope $repoRoot @('AGENTS.md')) $realLight
+    Assert-Rows '本物: SampleGame の HP ゲージの台本だけ' (Invoke-Scope $repoRoot @('unity/Assets/SampleGame/OutGame/HpGauge/HpGaugeScriptProgram.cs')) $realLight
     Assert-Rows '本物: VfxSystem だけ' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/VfxSystem/Any.cs')) $realLight
     Assert-Rows '本物: Scene の Director' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs')) $realLight
 
@@ -293,16 +298,11 @@ try {
     Assert-Rows '本物: 中核の file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/SceneKernel.cs')) $realAll
     Assert-Rows '本物: 中核の新しい file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/Brand.New.cs')) $realAll
     Assert-Rows '本物: 比べる道具の Core' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/ComparisonCases.cs')) $realAll
+    Assert-Rows '本物: gen-sync が読む生成台本' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/GeneratedCases.cs')) $realAll
     Assert-Rows '本物: 中核の検査の project' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/Program.cs')) $realAll
     Assert-Rows '本物: SceneLifecycleManager' (Invoke-Scope $repoRoot @("$scripts/Runtime/SceneSystem/SceneLifecycleManager.cs")) $realAll
     Assert-Rows '本物: workflow' (Invoke-Scope $repoRoot @('.github/workflows/offline-checks.yml')) $realAll
-    # SceneState.cs は中核の検査が link している。ほかの project が link していても通るように、含む事だけを見る。
-    $sceneState = Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs')
-    if ($sceneState.ExitCode -ne 0) { throw "本物: SceneState.cs: script が失敗した`n$($sceneState.Log)" }
-    foreach ($row in $realKernel) {
-        if ($sceneState.Rows -notcontains $row) { throw "本物: SceneState.cs の変更で $row が選ばれない" }
-    }
-    $passed++
+    Assert-Rows '本物: SceneState.cs は SceneKernel と InputSystem の共有入力' (Invoke-Scope $repoRoot @("$scripts/Runtime/SceneSystem/SceneState.cs")) $realAll
 
     Write-Host "offline-test-scope: $passed passed"
 }
