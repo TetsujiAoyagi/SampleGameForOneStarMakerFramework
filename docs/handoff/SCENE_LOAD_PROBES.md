@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（`develop` 取り込み済み。動作確認の再開待ち）
+- status: `C`（動作確認と修正差分レビュー完了、判定 C 実行中）
 - branch: `claude/scene-load-probes`
 - task: `scene-load-probes`
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`（`develop`、PR #361 のマージ）。凍結時の base は `086608e5009052c99a1595fd391d6ed7b3101ae9`
@@ -17,8 +17,8 @@
 - Phase A snapshot: 未生成（今回の環境では Artifact Storage を利用できないことを owner が受容。A3 の本文は Git の固定 commit で渡す。判定 C と証拠の監査への snapshot の保存・取得案内は未完了）
 - Phase B result / evidence bundle / C' blind bundle: B 結果は本節末尾に記録。Artifact Storage は store-not-migrated のため証拠 bundle 未保存。raw 保全・取得案内は後続 C 実測で行う。
 - 引継ぎ票:
-  - 次の Phase・役割: B と別の担当による動作確認。
-  - 次の作業: §5 の凍結済み driver を固定実装 head で 1 回実行し、既存 Built revision の選択、Title → InGame と 4 種の出力の原記録を残す。
+  - 次の Phase・役割: 判定 C の限定試験・反例・実経路の実行担当。
+  - 次の作業: §5 の 24 leaf、検知 patch 7 件、Built Play の正式な実測を固定実装 head で取得する。
   - 引き継ぐ commit: 本票を含む commit（実 SHA は tree の外で通知）。
   - 必要な権限: 原記録の閲覧、同一 Windows ユーザーでの非仮想化実行、Unity Editor の起動と操作。Unity バッチテストおよび判定 C の AC7 は後段担当。
   - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
@@ -314,3 +314,16 @@ A に返す条件:
 - driver は標準の Built 選択結果を Play 時の記録と照合し、実効 Profiler 設定を保存する。対象 Cell の Stable、後続の活性化 gate、さらに後のフレーム窓の保存を待つ。Harness の既存 2 suite と、gate より前の窓を受け付けないオフライン照合が通過した。
 - 発見 C の指摘を受け、ロード終端の観測と gate 解放の順、活性化例外での件数欠測、最初の閉鎖理由と片付け開始時点、Director 終了時の無出力を修正した。凍結済みのテスト名を維持し、実際のロード、活性化、祖先の失敗を通す検証へ補強した。DebugStudio の 4 project に計測値と欠測の検査を追加し、全 573 テストが通過した。
 - 独立レビューの指摘に対応した。相関済みレコードは送出時にフレームを再取得せず、ロードの終点時刻を semaphore 内で固定してからフレームを観測する。連番予約の同期区間を抜けてから sink に送る。先行した動作確認と判定 C の実行 head はそれぞれの原記録に残す。
+
+- 再開した動作確認 pr345-operation-r2 は実装 e31e3b13a9ed1e79216aef9b98f7dbaebd323c21 で自然終了した。標準の Built 選択が既存 spring-planner-whitebox / StandaloneWindows64-Player の Whole revision 20261130T223045764Z-fc79f0bd6a964398b7a6350da3dacdea を採用した。Title、InGameSession、Spring_Cell_0_3 が Stable。Unity 6000.6.9f1、Direct3D11、Summary、profiler 有効。CLI exit 0、stderr 空。ContentSceneLoad 12、SceneLoadPeriod 17、UpdateActivationGate 2、FrameIntervalSummary 3。Editor と DebugStudio は自然終了、checkout は復元済み。取得案内は task scene-load-probes の operation-r2-e31e3b13.json。判定 C は修正後の head で正式に実測する。
+
+## 7. Phase C
+
+- 発見 C の阻害指摘は修正差分 6ddc7a11 で解消を確認した。最初の要請と閉鎖理由、欠測の保存、ロード境界、同期区間の callback、凍結テストを再確認した。
+- 判定 C は 6ddc7a11 で描画あり限定 24 leaf を開始。検知 patch 7 件と正式 Built Play の記録は取得後に追記する。
+- 全回帰ゲート: 未実施。
+
+## 8. Phase C'
+
+- 独立実装レビュー: 完了。別の Codex セッションで同一 PC の blind 入力を取得して初見レビューと再レビューを行った。最終 6ddc7a11 で阻害指摘の閉鎖を確認した。同じモデル系列のため共通の見落としはありうる。
+- 証拠の監査: 未実施。
