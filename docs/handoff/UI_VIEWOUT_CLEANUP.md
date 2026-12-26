@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: レビュー収束（発見 C・独立レビューとも、未解決の阻害の指摘なし）。次は判定 C。A3 は revision 3 で凍結済み。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
+- status: 判定 C は GO、証拠の監査は PASS。次は全回帰ゲート。A3 は revision 3 で凍結済み。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 055dd383c54abd4d1d1a3e55c20a6265f6c35411
 - implementation head commit: ee9535f0b72838e8df6c69ca86326e49c0cdf999
@@ -13,10 +13,10 @@
 - created: 2026-12-25
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §06 と UICommon の公開契約
-- Phase A の凍結原本は、revision 1 が `2f9845e168135011d4395cb9459f393da68024f1`、revision 3 がこの凍結の記録を足した commit（PR の状態ブロックに SHA を書く）。revision 3 に Git 外の補助 file・期待値・照合 script は無い。実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow の task は `ui-viewout-cleanup`（2026-12-26 に開始。以前の `store-not-migrated` は仮想化された shell から見た結果で、非仮想化の pwsh では使える）。Phase A snapshot と Phase B result は、判定 C の証拠と一緒に固定する。取得案内は進行役の置き場に在る。
+- Phase A の凍結原本は、revision 1 が `2f9845e168135011d4395cb9459f393da68024f1`、revision 3 がこの凍結の記録を足した commit（PR の状態ブロックに SHA を書く）。revision 3 に Git 外の補助 file・期待値・照合 script は無い。実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow の task は `ui-viewout-cleanup`（2026-12-26 に開始。以前の `store-not-migrated` は仮想化された shell から見た結果で、非仮想化の pwsh では使える）。判定 C の証拠は Artifact Storage に保存し、別 process の取得と全 file の hash の一致を確かめた（同一 PC 内。未昇格）。取得案内は進行役の置き場に在る。証拠を取った head の tag は `evidence/ui-viewout-cleanup/1`（ローカル）。
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C。続けて証拠の監査（C′。実装にも判定にも関わっていない新しい session）、全回帰ゲート、Phase D。
-  - 次の作業: implementation head（ここから docs だけが進んだ checkout でよい）で、§5 の範囲の限定 run を 1 回と、P1〜P16 の patch の run を 1 つずつ流して照合する。
+  - 次の Phase・役割: 全回帰ゲート。続けて Phase D。
+  - 次の作業: 最終の head で、空 filter・描画ありの見張りを 1 回流し、§7 に記録する。
   - 必要な権限: Unity の実行（PC 全体の順番待ちに従う）。
   - 停止規則: 渡された commit・§0・PR の状態ブロックが一致しない時は始めない。証拠の監査には §7・§8 と、発見 C・独立レビュー・外部実装レビューの所見を渡さない。新しい状態・寿命・公開 API や Director の変更が要る指摘は、B で直さず Phase A へ戻す。
   - develop の取り込み: 2026-12-26 に `055dd383` まで取り込み、§0 の base をそこへ進めた。次に取り込むのは全回帰ゲートの直前までとし、要るかは差分で決める。ゲートの後は、競合した時と、develop の側が同じ領域を実質的に変えた時だけ取り込む（取り込むと head が変わり、ゲートの流し直しになる）。ゲートは条件が揃い次第流す（owner、2026-12-26）。
@@ -242,7 +242,12 @@ P16 は、登録が GameObject でなく登録時の `Transform` の参照を保
 - 試験の無い区間（AC7）: 適合。登録の後の全部が try の中に在り、Blocker は生成の直後に登録へ結び付く。設定・親付け・整列の例外は、親の無い Blocker も含めて `ReleaseEntry` が回収し、元の例外が返る。残る隙間は `new GameObject` の constructor が自分で投げる場合だけで、起こす手段は見付からず、起きても UICommon には接続しない。
 - P1〜P16 は、名指しの試験が赤になる経路を code で読めた。P4 は、Root 生成後の照合を消すだけでは `Attach` の照合が同じ誤りを防ぐので、`Attach` に渡す node も外して「接続に進ませる」言明を満たす。
 - 後続の入力（違反する凍結条件なし）: 登録より前の `GetUILayer` の中で旧い退場を終わらせ、同じ GameObject の別の View を足す順序（F-2）。Root の接続の通知の中でパネルが再構築される順序（F-3。例外になるが残留は無い）。生きている View が呼び出しごとに違う層を返す場合（独立レビュー）。
-- 判定: 未実施
+- 判定: GO（2026-12-26、進行役の session。Claude Opus 5.6）。対象は `ee9535f0`、run の checkout は docs だけが進んだ `2e0ecb21`。Unity 6000.6.9f1、描画あり、§5 の範囲。
+  - patch なし: 1,463 件すべて Passed、failed・inconclusive・skipped 0、step は passed、終了コード 0、自然終了。§5 の表の試験は全部在る。
+  - P1〜P16: 1 本ずつ当てて流し、名指しの試験が全部、計画の言う誤りの言明で失敗した。P5 は旧 Modal と新 Normal の組、P6 は 2 件、P7 は AC5 の 3 系統と AC8、P16 は 4 本の全 9 ケース。どの run も実行した試験の集合は patch なしと同じで、コンパイルエラーと強制停止なし。
+  - P11 は、親の言明で先に止まる。続く activeSelf の言明が落ちる事は、この run では見ていない。
+  - T0: 契約・文書ともエラー 0、文書の警告 7 件、差分検査も通過。
+  - develop（`e54d447a`）との差分は変更 file の重なりと競合がなく、UICommon・UIView の契約に触れないので取り込まない。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
@@ -252,7 +257,11 @@ P16 は、登録が GameObject でなく登録時の `Transform` の参照を保
   - 1 巡目（`c258fd1c`）の指摘 1 件（登録時の層を保存した後も、追加の途中で `GetUILayer` を読み直す）は不採用。base も同じ所で同じ回数を呼び、凍結した §4 は呼び出しの回数・時点を変えないと定める。決定記録を返し、担当も同意した。
   - 修正差分（`ee9535f0`）の再確認で指摘なし。未解決の阻害の指摘なし。
 - 突き合わせ（独立レビューと発見 C）: 重なる指摘なし。C-1 は発見 C だけが見つけた。
-- 証拠の監査: 未実施
+- 証拠の監査: PASS（2026-12-26、OpenAI GPT-5.6 Luna、Codex CLI の新しい session。実装・レビュー・判定に関わっていない。判定とは別の系列で、独立レビューとは同じモデル）。入力は判定 C と同じ evidence bundle、所見を除いた計画と実装結果、head の source と規則。§7・§8 と PR は渡していない。
+  - 1 巡目: run の成立、P1〜P16 の定義と赤の理由、証拠と head の対応を認めた。試験の観測の漏れ 3 件を阻害とした（AC4 の新しい個体の入場回数、AC3 の uGUI の OnDestroy の発火、S2 の失敗の後の撤去で ViewOut が呼ばれない事）。
+  - 決定記録（版 1）: 3 件とも不採用。AC4 の本文が求めるのは旧い ViewIn が呼ばれない事で、旧い画面の入場 0 回を言明している。uGUI の基底 `UIView` に OnDestroy は無く、既存ライフサイクル試験は `UIToolkitView` の物である。S2 は AC5 と AC8 の試験が ViewOut 0 回を言明している。
+  - 2 巡目: 担当が source と計画で確かめ、3 件とも同意した。残る阻害の指摘なし。
+- 突き合わせ（判定 C と証拠の監査）: P1〜P16 の読みは一致。残るリスクは既知の物だけ（uGUI の Blocker の生成・設定・整列の例外に試験が無い事、ViewIn が変えた物を自分で戻す義務は文書だけである事、実物のパネルの再読込）。
 
 ## 9. Phase D
 
