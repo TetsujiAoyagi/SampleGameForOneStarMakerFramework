@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（動作確認と修正差分レビュー完了、判定 C 実行中）
+- status: `C`（動作確認と修正差分レビュー完了、判定 C と証拠の監査完了、全回帰ゲート実行中）
 - branch: `claude/scene-load-probes`
 - task: `scene-load-probes`
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`（`develop`、PR #361 のマージ）。凍結時の base は `086608e5009052c99a1595fd391d6ed7b3101ae9`
@@ -17,8 +17,8 @@
 - Phase A snapshot: 未生成（今回の環境では Artifact Storage を利用できないことを owner が受容。A3 の本文は Git の固定 commit で渡す。判定 C と証拠の監査への snapshot の保存・取得案内は未完了）
 - Phase B result / evidence bundle / C' blind bundle: B 結果は本節末尾に記録。Artifact Storage は store-not-migrated のため証拠 bundle 未保存。raw 保全・取得案内は後続 C 実測で行う。
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の限定試験・反例・実経路の実行担当。
-  - 次の作業: §5 の 24 leaf、検知 patch 7 件、Built Play の正式な実測を固定実装 head で取得する。
+  - 次の Phase・役割: 全回帰ゲートの実行と Phase D の最終確認。
+  - 次の作業: 固定実装 head で描画あり空 filter の全 EditMode 回帰を照合し、保存・引渡し確認、harvest と develop へのマージへ進む。
   - 引き継ぐ commit: 本票を含む commit（実 SHA は tree の外で通知）。
   - 必要な権限: 原記録の閲覧、同一 Windows ユーザーでの非仮想化実行、Unity Editor の起動と操作。Unity バッチテストおよび判定 C の AC7 は後段担当。
   - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
@@ -321,9 +321,12 @@ A に返す条件:
 
 - 発見 C の阻害指摘は修正差分 6ddc7a11 で解消を確認した。最初の要請と閉鎖理由、欠測の保存、ロード境界、同期区間の callback、凍結テストを再確認した。
 - 判定 C の初回は 6ddc7a11 で描画あり 24 leaf、17 Passed、7 Failed、0 Inconclusive。Unity は終了コード 2 で自然終了。NUnit の配列件数制約、旧 ScenePhase 行の絞り込み、IL 走査の既存 primitive 許可表をテストだけで修正した。修正後に 24 leaf を同じ filter で取り直し、検知 patch 7 件と正式 Built Play を実行する。
-- 全回帰ゲート: 未実施。
+- 判定 C: 933d85a7a14293312e98565da76ae5b646c5cd02 で AC1〜AC7 GO。描画あり EditMode 限定 24/24 Passed、失敗・欠測・skip 0、自然終了。P1〜P7 は各 run の指定 leaf 1 件だけが意図した assertion で Failed、Unity は終了コード 2 で自然終了。DebugStudio 573 Passed。
+- 正式 Built Play pr345-ac7-933d-r1 では、既存 spring-planner-whitebox の Whole revision を使用。Direct3D11 / Summary / profiler 有効。CLI の 35 行を rolling file と照合し、異なる native interval 12 件の交差は 0、保存した probeSequence は 2〜33 で連続。対象 Cell の Stable 77,156,292 µs → activation gate 77,486,501 µs → frame 窓 79,104,479 µs。Editor / DebugStudio / CLI は exit 0、強制終了なし。
+- 証拠案内は task scene-load-probes の judgment-raw-933d85a7.json と dotnet-933d85a7.json。固定 evidence tag は evidence/scene-load-probes/1。外部実装レビューは依頼文からの所見未着を確認し、owner の待機指定は無い。
+- 全回帰ゲート: 描画あり空 filter の EditMode を同 head で実行中。
 
 ## 8. Phase C'
 
 - 独立実装レビュー: 完了。別の Codex セッションで同一 PC の blind 入力を取得して初見レビューと再レビューを行った。最終 6ddc7a11 で阻害指摘の閉鎖を確認した。同じモデル系列のため共通の見落としはありうる。
-- 証拠の監査: 未実施。
+- 証拠の監査: 完了・PASS。別 Codex セッションがローカル固定した 111 file bundle と .NET 生ログを独立期待 hash で取得し、凍結版・全 leaf・反例の適用前後・個体と時刻・自然終了を原記録と照合した。監査は全回帰を入力に含めない。同じモデル系列。
