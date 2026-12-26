@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    { "project": "ContentResolutionOfflineTests" },
+    { "project": "DebugCommandOfflineTests" },
+    { "project": "InputSystemOfflineTests" },
+    { "project": "ScriptCommandOfflineTests" },
+    { "project": "SoundSystemOfflineTests" },
+    { "project": "SceneKernelOfflineTests", "group": "k1a" },
+    { "project": "SceneKernelOfflineTests", "group": "k1a-incremental" },
+    { "project": "SceneKernelOfflineTests", "group": "k1a-chain" },
+    { "project": "SceneKernelOfflineTests", "group": "k1a-grid" },
+    { "project": "SceneKernelOfflineTests", "group": "k1b" },
+    { "project": "SceneKernelOfflineTests", "group": "k1b-grid-abandon" },
+    { "project": "SceneKernelOfflineTests", "group": "k1b-siblings" },
+    { "project": "SceneKernelOfflineTests", "group": "k2a" },
+    { "project": "SceneKernelOfflineTests", "group": "k2a-late" },
+    { "project": "SceneKernelOfflineTests", "group": "k2a-never" },
+    { "project": "SceneKernelOfflineTests", "group": "k2a-never-grid" }
+  ]
+}

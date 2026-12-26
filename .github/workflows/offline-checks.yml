@@ -77,6 +77,8 @@ jobs:
         run: pwsh -NoProfile -File ./tools/Harness/tests/Harness.Tests.ps1
       - name: Contract audit tests
         run: pwsh -NoProfile -File ./tools/contract-audit.tests.ps1
+      - name: Offline test scope tests
+        run: pwsh -NoProfile -File ./tools/offline-test-scope.tests.ps1
       - name: Unity gate offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/UnityGate.Tests.ps1
       - name: Unity observation offline tests
@@ -94,45 +96,47 @@ jobs:
       - name: Unity run slot offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunSlot.Tests.ps1
 
+  # offline の .NET テストは、入力が変わった project の job だけを流す（PR でも、統合先への push でも同じ条件）。
+  # 全部の job の一覧は tools/offline-test-matrix.json に在り、入力は tools/offline-test-scope.ps1 が csproj から導く
+  # （tools/<project>/ の下と、csproj が link する file）。workflow・script・一覧のどれかが変わった時と、
+  # 差分を取れない時は、全部を流す。workflow の paths で絞らないのは、条件に合わない PR に check が出なくなるため
+  # （ここでは job が skipped で出る）。
+  offline-test-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+      any: ${{ steps.scope.outputs.any }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # pull_request の HEAD は merge commit で、第 1 親が base。その 1 つ前までで足りる。
+          # push の前の head が浅い履歴に無い時は、script がその commit だけを取りに行く。
+          fetch-depth: 2
+      - name: Select offline test jobs
+        id: scope
+        env:
+          # 差分の基点は、pull_request ではその PR の base（merge commit の第 1 親）、統合先への push では push の前の head。
+          BASE_COMMIT: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: pwsh -NoProfile -File ./tools/offline-test-scope.ps1 -BaseCommit $env:BASE_COMMIT
+
   dotnet-offline-tests:
+    needs: offline-test-scope
+    # 流す job が 1 つも無ければ、job ごと skip する（空の matrix は error になる）。
+    if: needs.offline-test-scope.outputs.any == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        project:
-          - ContentResolutionOfflineTests
-          - DebugCommandOfflineTests
-          - InputSystemOfflineTests
-          - ScriptCommandOfflineTests
-          - SoundSystemOfflineTests
         # SceneKernelOfflineTests は全部を 1 つの job で流すと、遅い runner で上限の 30 分を越える
         # （探索の予算は減らさない）。検査の群（--group）で 11 の job に分け、どの検査も
         # どれか 1 つの job でちょうど 1 回流れる。群の定めは tools/SceneKernelOfflineTests/Program.cs の GroupOf。
-        # 群 k2a-wide はここに入れない（所要が長い。判定 C が最終の head で 1 回流す）。
-        include:
-          - project: SceneKernelOfflineTests
-            group: k1a
-          - project: SceneKernelOfflineTests
-            group: k1a-incremental
-          - project: SceneKernelOfflineTests
-            group: k1a-chain
-          - project: SceneKernelOfflineTests
-            group: k1a-grid
-          - project: SceneKernelOfflineTests
-            group: k1b
-          - project: SceneKernelOfflineTests
-            group: k1b-grid-abandon
-          - project: SceneKernelOfflineTests
-            group: k1b-siblings
-          - project: SceneKernelOfflineTests
-            group: k2a
-          - project: SceneKernelOfflineTests
-            group: k2a-late
-          - project: SceneKernelOfflineTests
-            group: k2a-never
-          - project: SceneKernelOfflineTests
-            group: k2a-never-grid
+        # 群 k2a-wide は一覧に入れない（所要が長い。判定 C が最終の head で 1 回流す）。
+        include: ${{ fromJSON(needs.offline-test-scope.outputs.matrix) }}
     defaults:
       run:
         shell: pwsh
