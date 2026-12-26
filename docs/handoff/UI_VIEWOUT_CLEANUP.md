@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 完了（A3 revision 3 凍結済み。revision 2・3 の差分を実装し、外部実装レビューの指摘 2 件を直した）。次は発見 C と独立レビュー。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
+- status: B 完了（A3 revision 3 凍結済み。revision 2・3 の差分を実装し、外部実装レビューの指摘 2 件と、その後の差し戻し 1 件を直した）。次は修正差分の再確認と、レビューの収束。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 055dd383c54abd4d1d1a3e55c20a6265f6c35411
-- implementation head commit: c258fd1c6352b118bc318e06fc6094e44632d7e0
+- implementation head commit: ee9535f0b72838e8df6c69ca86326e49c0cdf999
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。2026-12-26、owner が会話で「#353 だけ凍結」と指示し、revision 3（計画 `7eae08f41f2c4bb115e43e7b2a4c9740bcdf8465`、revision 2 の差分を含む）を凍結。§5 の限定経路・対象集合と P1〜P14 を含む。この版を対象にした PR の review に追加の指摘は無い。
 - risk: high
 - owner: root
@@ -17,7 +17,7 @@
 - 引継ぎ票:
   - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー。別々の新しい session で行い、実装の session とも分ける。動作確認の対象は無い。
   - 次の作業: §0 の base から implementation head までの完全差分を固定して読む。revision 2・3 の差分だけでなく、それが載る revision 1 の実装を含む。発見 C は、§2・§3 との適合に加え、試験の無い区間（uGUI の Blocker の生成・整列の例外が try の中に在る事。AC7）を code で確かめる。
-  - 必要な権限: 読み取り。Unity の実行は要らない。判定用の限定 run、P1〜P15 の誤実装の patch、証拠の監査、全回帰は、レビューが収束した後の担当が行う。
+  - 必要な権限: 読み取り。Unity の実行は要らない。判定用の限定 run、P1〜P16 の誤実装の patch、証拠の監査、全回帰は、レビューが収束した後の担当が行う。
   - 停止規則: 渡された commit・§0・PR の状態ブロックが一致しない時は始めない。独立レビューには §6〜§8 と、発見 C・外部実装レビューの所見を渡さない。新しい状態・寿命・公開 API や Director の変更が要る指摘は、B で直さず Phase A へ戻す。
   - develop の取り込み: 2026-12-26 に `055dd383` まで取り込み、§0 の base をそこへ進めた。次に取り込むのは全回帰ゲートの直前までとし、要るかは差分で決める。ゲートの後は、競合した時と、develop の側が同じ領域を実質的に変えた時だけ取り込む（取り込むと head が変わり、ゲートの流し直しになる）。ゲートは条件が揃い次第流す（owner、2026-12-26）。
 
@@ -151,6 +151,17 @@ P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落と�
 
 **B の差し戻しで足した検査。** AC4・S1 の `UICommonUIToolkitTests.Reattach_DestroyedDuringLayerQueryKeepsBlockerLayer`。退場保留中の Dialog が、再接続の `GetUILayer` の中で自分の部品を破棄して Background を返しても、Blocker は Dialog の層に残る。P15 は、再接続で `GetUILayer` から戻った後の生存の確認を外して戻り値を使い、この試験を落とす。
 
+**2 回目の B の差し戻しで足した検査。** 登録の後の `ViewIn` の中で `RectTransform` を足し、plain な `Transform` を置き換えた uGUI の画面を使う。どの試験も、登録時の `Transform` の参照が破棄され、表示の `Transform` が `RectTransform` になった事を前提として言明する。クラスはどれも `UICommonUGuiRemovalTests`。
+
+| 条件 | 対象 |
+|---|---|
+| I1・AC1 | `Remove_ReplacedTransformDetachesDisplay`（同期 throw・保留後の例外・取消・正常終了の 4 系統。取得なし、表示の親なし、activeSelf は正常終了の時だけ true） |
+| I1・AC3 | `Remove_ReplacedTransformThenDestroyedComponentDetachesDisplay`（退場の保留中に UIView 部品だけを破棄。表示の親なし、activeSelf false、同名で開き直せる） |
+| I1・AC5 | `Add_FailedEntryWithReplacedTransformDetachesDisplay`（入場の失敗の 3 系統。取得なし、表示の親なし、activeSelf false、同名で開き直せる） |
+| AC1 の順序 | `Add_AfterReplacedTransformKeepsOrder`（置き換えの後に同じ層の画面を開いても、各 Blocker が対応する表示の直前に在り、後の画面が前面に在る） |
+
+P16 は、登録が GameObject でなく登録時の `Transform` の参照を保持する形に戻し、上の 4 本を全ケースで落とす。
+
 ### 5.1 A2 の独立レビューと A3 の採否
 
 **revision 3**。起草と採否は Claude Opus 5.6、A2 は同じ系列の別文脈 2 件（目的、構造と検証）で、互いの所見は渡していない。同系列のため共通の見落としはあり得る。対象は revision 3 で足した部分だけ。Unity は流していない。
@@ -214,6 +225,15 @@ P7 は uGUI の入場の失敗で後始末を呼ばず、AC5 と AC8 を落と�
 - develop（`055dd383`）を取り込んでから、描画ありの監視手順で確かめた。修正の前（`UICommonUIToolkitTests` だけ）は 25 件のうち `Reattach_DestroyedDuringLayerQueryKeepsBlockerLayer` だけが、Blocker が Background の層へ移る言明で失敗した。修正の後は §5 の範囲の 1,454 件すべて Passed、失敗・不確定・スキップ 0、step は passed、終了コード 0。前後ともコンパイルエラーと強制停止なし。修正の後の run は実装 commit と同じ code の作業ツリーで、commit の前に取った。
 - T0 は契約・文書ともエラー 0、文書の警告 7 件（前回と同じ）。
 - Blocker の設定の例外は起こす手段が無いので試験を作っていない。発見 C が code で確かめる。
+
+### 発見 C の後の B の差し戻し（2026-12-26）
+
+- 実装担当は Claude Opus 5.6（新しい文脈）。対象は発見 C の指摘 C-1。`UIViewEntry` が登録時の `view.transform` を保持するので、登録の後に `AddComponent<RectTransform>()` で `Transform` が置き換わると、保持した参照が破棄済みになり、非活性化・分離・整列が飛んで表示が UICommon の子に残る。base `055dd383` は `view.transform` をその都度引いていたので、このスライスで入った退行である。
+- 試験を先に足して成立を確かめた。描画ありの監視手順で `UICommonUGuiRemovalTests` だけを流し、34 件のうち新規の 9 件だけが失敗、既存の 25 件は Passed。置き換えの前提の言明は 9 件とも通った。8 件は「表示の親なし」の言明、`Add_AfterReplacedTransformKeepsOrder` は並びの言明で失敗した。コンパイルエラーと強制停止なし。
+- 直し: 登録は `Transform` でなく GameObject を保持し、使う時に `Transform` を引く。生存・直下・他の登録の照合、非活性化と分離の各直前の 2 回の照合、整列の条件は変えていない。公開 API・asmdef・Director・状態・寿命の変更なし。`06-ui.md` は、保持する物を書いていないので変えていない。
+- 修正の後は §5 の範囲の 1,463 件すべて Passed、失敗・不確定・スキップ 0、step は passed、終了コード 0、強制停止とコンパイルエラーなし。前回の 1,454 件の完全名は全部在り、増えたのは新規の 9 件だけ。この run は実装 commit と同じ code の作業ツリーで、commit の前に取った。
+- T0 は契約・文書ともエラー 0、文書の警告 7 件（前回と同じ）。差分検査も通過。
+- 未実行: 修正差分の再確認、判定用の限定 run、P1〜P16 の誤実装の patch、全回帰。
 
 ## 7. Phase C
 
