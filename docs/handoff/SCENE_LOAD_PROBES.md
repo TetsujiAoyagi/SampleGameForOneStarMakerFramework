@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `A`（A3 revision 1 凍結済み。次は Phase B、実装未着手）
 - branch: `claude/scene-load-probes`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`（`develop`、PR #353 のマージ。#344・#348 を含む）。当初の現況の調査と A2 の base は §5.1 に記録した
 - implementation head commit: 未固定
-- A3 凍結記録: revision 1、`未凍結`（外部の計画レビュー反映済みの候補）
+- A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
 - created: 2026-12-24
@@ -16,11 +16,11 @@
 - Phase A snapshot: 未生成（今回の環境では Artifact Storage を利用できないことを owner が受容。A3 の本文は Git の固定 commit で渡す。判定 C と証拠の監査への snapshot の保存・取得案内は未完了）
 - Phase B result / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の残り（外部の計画レビュー、または owner の凍結判断）。凍結の後は Phase B の実装担当。
-  - 次の作業: owner が本書を凍結するかを決める。凍結の後は §4 の順に実装する。
+  - 次の Phase・役割: Phase B の実装担当。
+  - 次の作業: 別セッションで §0〜§5 を読み、§3 の範囲で §4 の順に実装する。B の出口では既存 Draft PR へ push し、動作確認担当へ引き継ぐ。
   - 引き継ぐ commit: 本書を含む commit（SHA は tree の外で渡す）。
-  - 必要な権限: Phase B は Editor での compile の確認まで（Editor の在る PC）。.NET の test と生成器は Editor の無い環境でもよい。判定 C は Windows の PC と installed Built の revision。
-  - 停止規則: 未凍結のまま Phase B へ進まない。§4 の「A に返す条件」に当たれば止める。
+  - 必要な権限: Phase B は編集・機械検査・Editor のコンパイル確認・既存 Draft PR の更新。.NET の test と生成器は Editor の無い環境でもよい。Unity バッチテストと Build は後続担当。判定 C は Windows の PC と installed Built の revision。
+  - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -41,7 +41,7 @@
 
 | 操作 | 利用者が選ぶもの（いつ） | 機械が決めるもの |
 |---|---|---|
-| 記録する | 既存の Level と保存の設定（起動の前）。新しい設定は無い | 4 つの口は Level が Off でなければ出る |
+| 記録する | 既存の Level・保存・`telemetry:profiler:enabled` の設定（起動の前）。新しい設定は無い | Level が Off の時は 4 つの口を出さない。`FrameIntervalSummary` は profiler の登録と窓の完了も必要 |
 | 読む | 既存の CLI の `--input`・`--session`・`--name`（読む時） | 値の意味と欠測の区別は行が持つ |
 
 新しい入力を足さない。対象の Scene や区間の事前の宣言は、飛行のどこで詰まるかを探す目的に反する。
@@ -75,10 +75,10 @@
 | `UpdateActivationGate` | 開いた gate 1 回 | 前に開いた後の最初の要求 → 開いて活性化を終えた時 | 最初の要求の種類: `SceneAdded`・`ElementRegistered` | `gateClosedUpdates`（始めの後、要求が在るのに開かなかった driver の Update の数）、`activatedCount`（活性化が投げた時は欠測） |
 | `SceneLoadPeriod` | ロードの段を始めた個体 1 つ | PreLoad の段へ入った時 → Stable へ入った時、またはロードをやめて片付けの段へ移った時 | `Stable`・`RemovedStable`・`RemovedStopped`・`Failed` | `loadingAfterRemovalMicroseconds`（撤去が効いた時 → 区間の終わり。`Removed*` だけ）、`instanceSequence`、`directorObservationId` |
 
-- **行の共通。** 対象は `ContentSceneLoad` と `SceneLoadPeriod` が Scene の identity、gate は無し（欠測）。`isSuccess` は `Completed`・`AlreadyLoaded`・`Stable`・`RemovedStable` と、活性化が投げなかった gate が true、他は false。`observationMicroseconds` と `directorObservationId` は既存の `StreamingStatsFields` の置き場を使い、新しい値だけを `LoadProbeFields` に置く。
+- **行の共通。** 対象は `ContentSceneLoad` と `SceneLoadPeriod` が Scene の identity、gate は無し（欠測）。`isSuccess` は `Completed`・`AlreadyLoaded`・`Stable`・`RemovedStable` と、活性化が投げなかった gate が true、他は false。`observationMicroseconds` と `directorObservationId` は既存の `StreamingStatsFields` の置き場を使い、新しい値だけを `LoadProbeFields` に置く。新しい 3 種の span は区間の両端で UTC と Unity frame を観測し、取得できない frame は欠測のまま残す。`SceneRequest` と同じく、送出時に現在の `sessionId` と `producerSequence` を設定して `AppTelemetry.WriteRecord` に渡し、観測済みの値と欠測を保存する。区間の長さは単調時計で求める。
 - **`probeSequence`。** 3 つの名前が共有する連番で、送出のたびに 1 増える。session ごとに 1 から始める（Editor は domain reload をしないので、session の id が変わった時に戻す）。前の session で始まった区間は送らない。欠けた行を見つけるためだけに使う。
 - **native の欄の在る無し。** native を呼んだ → `nativeStartMicroseconds` が在る。その終わりを見た → `nativeMicroseconds` が在る。native を呼ぶ前の失敗と、`AlreadyLoaded` には 2 つとも無い。native の途中の取消は始めだけが在る（native はその後も走る）。待ちの間の取消には `queueMicroseconds` も無い。
-- **native の値の中身。** native の読み込みと有効化に、完了が main thread の player loop へ戻るまでを足した物で、純粋な I/O ではない。
+- **native の値の中身。** Unity に渡した後の経過時間で、Unity 内部での順番待ち、読み込みと有効化、完了が main thread の player loop へ戻るまでを含みうる。内部の待ちと読み込みの配分はこの欄から分からない。[Unity の AsyncOperation の説明](https://docs.unity.com/en-us/engine/6000.6/script-reference/unityengine/asyncoperation/allowsceneactivation)
 - **順番待ちと native の外の時間。** 2 つの native の欄が在る行だけで、`elapsedMs` から順番待ちと native を引いた残りは、層の追加の待ちと台帳への登録である。別の欄にしない。
 - **「使える」の終点。** Scene の側は Stable へ入った時（`SceneLoadPeriod` の終わり）、Update の側は gate が開いて活性化を終えた時（`UpdateActivationGate` の終わり）。候補でも同じ 2 点を使う。`OnStabled` と Ready は含まない。`SceneLoadPeriod` の起点は PreLoad なので、セルが必要になってから Add の発行枠が空くまで、再入で先の Remove が終わるまで、要求から PreLoad までの待ちは含まない。
 - **gate の起点。** Director の接続の前の要求と、接続が立てる印は、始めにしない。接続と繋ぎ直しは、それまでの待ちを捨てる。待ちの状態は活性化を呼ぶ前に取り外し、例外が次の行に混ざらないようにする。活性化が投げた時も行は出し、例外は今と同じに伝わる。
@@ -110,7 +110,7 @@
 |---|---|
 | AC1（E1・I2・I3）frame | 16666 はどちらにも入らず、16667 と 33333 は前者だけ、33334 は両方に入る。欠測の slot は入らない。4 つの桶と最大値は今と同じ。規定の末尾と、末尾を飛び越して閉じた窓の両方で、その窓を閉じた観測の tick から `observationMicroseconds` を得る。capture の行には足さない |
 | AC2（I1・I2・I3）content のロード | 違う identity の 2 件を続けて求め、時計を進めながら 1 件目の native を後で終える。2 件目の `queue` は 1 件目が gate を返すまで、`nativeStart` は 1 件目の `observation` 以後、`native` は自分の native の分だけ。層の追加を待った時間は `queue` にも `native` にも入らない。呼び出しごとに 1 行で、終わり方と欄の在る無しは次のとおり: 成功（全部在る）、既に読まれている（native の 2 欄なし）、待ちの間の取消（3 欄なし）、native の途中の取消（`nativeStart` だけ）、native の失敗（全部在る）、native の前の失敗（native の 2 欄なし）。待ちに入る前に断った呼び出しは行を出さない。送出が投げても、戻り値・例外・次の呼び出しの取得は変わらない |
-| AC3（I1・I3）gate | 要求 → 閉じた読み取り 2 回 → 2 つ目の要求 → 開く、の列で 1 行。始めは 1 つ目の要求、`gateClosedUpdates` は 2、`activatedCount` は活性化した数。`SceneAdded` だけで登録が無い時も行が出て `activatedCount` は 0。閉じている間は行が出ない。Director の接続の前の要求と、接続だけの印は行を出さない。活性化が投げた時は、例外が今と同じに伝わり、次の行に前の待ちが入らない。活性化の順は今と同じ |
+| AC3（I1・I2・I3）gate | 要求 → 閉じた読み取り 2 回 → 2 つ目の要求 → 開く、の列で 1 行。始めは 1 つ目の要求、`gateClosedUpdates` は 2、`activatedCount` は活性化した数。実際の `AppTelemetry.WriteRecord` を通した行で、異なる開始・終了 frame と UTC がそれぞれの観測値になり、開始 frame が取得できなかったケースでは送出時の frame が分かっても欠測のままになる。`SceneAdded` だけで登録が無い時も行が出て `activatedCount` は 0。閉じている間は行が出ない。Director の接続の前の要求と、接続だけの印は行を出さない。活性化が投げた時は、例外が今と同じに伝わり、次の行に前の待ちが入らない。活性化の順は今と同じ |
 | AC4（I1・I3）外された個体 | 実の Director で次の経路を通し、stage と `elapsedMs` と `loadingAfterRemoval` の値を見る。(a) 撤去なし → `Stable`。(b) 群の根を締切の前に Remove → `RemovedStopped`。(c) 群の根を締切の後に Remove → `RemovedStable`。(d) 親を Remove した時の、別の群の子（OnDemand）: d1 締切の前 → `RemovedStopped`、d2 締切の後で ViewIn なし → `RemovedStable`、d3 締切の後で ViewIn が待つ → `RemovedStopped`。(e) 撤去なしの PreLoad の失敗と Unity のロードの失敗 → `Failed`。(f) Stable の後の Remove → `Stable`。(g) 祖先の失敗で閉じた、要求の対象と、同じ祖先の下の別の要求の兄弟 → 両方 `Failed`。`Removed*` 以外に `loadingAfterRemoval` は無い。値は最初の閉じからの時間で、2 度目の Remove で短くならない。個体ごとに高々 1 行 |
 | AC5（I2・E1）wire と保存 | 新しい欄の 0 と欠測が、MessagePack の往復、file sink の JSON、DebugStudio の export、CLI の出力で区別できる。frame 窓の時刻は既存の `ObservationMicroseconds` wire Key を使う。既存の golden を今の bytes に合わせ、旧い bytes を読むと新しい欄は null。同じ identity の行の重複の判定に、新しい欄の違いが効く |
 | AC6（I4・E1）Level | AC2〜AC4 の経路を Off で流すと、時計の読み・新しい組立・連番・行が 0 件。Summary で流すと新しい行が出て、`ScenePhase` は 0 行。Verbose での既存の行の数と既存の欄は今と同じ |
@@ -125,10 +125,10 @@
 2. 3 つの名前の `probeSequence` を並べ、欠けが在れば、その前後の件数と合計は「少なくとも」と書く。最初が 1 でなければ、始めの行（保存の接続の前を含む）が欠けている。対象を絞った出力では、欠けを判定しない。末尾の喪失は連番では分からないので、飛行の終わりを過ぎた時刻の行が在る事を確かめる。
 3. **「外された個体は 0」と言う条件:** 欠けが無く、飛行の区間に `SceneLoadPeriod` の行が在り、区間の終わりに全部のロードが済んでいる事。行が 1 つも無い時は、0 ではなく不明である。
 4. **gate の待ちが閉じていない時は行が無い。** 最後の `SceneLoadPeriod` の `Stable`・`RemovedStable` より後に `UpdateActivationGate` が無ければ、閉じていない待ちが在ると書く。飛行が続く間は遷移が絶えず、最も長い待ちほど開くのが遅い。飛行の終わりに、出入りの止まった時間を置く。この待ちには他の Scene の撤去の時間も入るので、「ロードを待った時間」と読まない。
-5. **2 本が重なったか**は、native の 2 欄が在る行（失敗を含む）の `[nativeStart, nativeStart + native]` を違う identity の間で比べる。同じ identity の区間が重なれば重複である。`nativeStart` だけを持つ行が在れば、終わりの分からない native が走っているので、その後の重なりは判定しない。
+5. **Unity に渡したロードが同時に未決着だったか**は、native の 2 欄が在る行（失敗を含む）の `[nativeStart, nativeStart + native)` を比べ、正の長さの交差で判定する。幅 2 で違う identity の区間が重なれば切替の成立を確認できる。Unity 内部の I/O の並列性はこの観測から判定できない。同じ identity の区間が重なれば重複である。`nativeStart` だけの行が在れば、その終わりが分からない範囲は判定から外す。幅の効果は、同じ飛行の対応する標本で `ContentSceneLoad.elapsedMs`（gate の待ちから呼び出しの終わりまで）と `SceneLoadPeriod.elapsedMs`（PreLoad から終わりまで）を比べる。終わり方と件数を添え、`queueMicroseconds` と `nativeMicroseconds` はその差の内訳として読む。
 6. `ContentSceneLoad` を個体に結ぶ時は、同じ identity の `SceneLoadPeriod` の区間に含まれる物を取る（同じ identity の寿命は重ならない）。
 7. `queue` が他の行の区間で説明できない時、持ち主は行を出さない 2 つ（Editor の預かり Scene と close）か、gate を返してから取得を観測するまでの遅れ（高々 1 frame）である。
-8. frame の超過は、飛行の時間あたりの数で比べる。連続する窓の `observationMicroseconds` の差を使い、前の窓の終わりから今回の窓の終わりまでを、同じ run のロード・gate の区間と照合する。欠けた窓、前の端点が無い窓、時刻を持たない旧い行は、時間あたりの数や区間照合から外し、欠測を記す。UTC・frame 番号・到着順で時刻を補わない。各窓の `maxIntervalMicroseconds` の分布も、今と候補の Summary run で並べる。最大値が欠けた窓は分布に入れない。
+8. frame の超過は、飛行の時間あたりの数で比べる。連続する窓の `observationMicroseconds` の差を使い、前の窓の終わりから今回の窓の終わりまでを、同じ run のロード・gate の区間と照合する。欠けた窓、前の端点が無い窓、時刻を持たない旧い行は、時間あたりの数や区間照合から外し、欠測を記す。UTC・frame 番号・到着順で時刻を補わない。今と候補の Summary run では、事前に定めた閾値以上の `maxIntervalMicroseconds` を持つ窓の数を、有効な窓が覆う飛行時間あたりで比べる。窓の百分位は使わず、最大値・端点・slot の欠測を含む窓は除き、集計できた時間を添える。frame の行が 0 件なら、超過数も最大値も不明とする。
 9. 垂直同期の在る表示では、1 frame は 16.7 ms の前後に揺れるので、`framesAtLeast33334` を読む。寿命判断の 0.5 ms と 8.3 ms の線の判定には、[PR #342](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/342) の測り方と、評価を直した後に同じ測り方で取った [PR #348](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/348) の値を使う。
 10. `ContentSceneLoad` が 0 行の run は、Addressables 経路か喪失である。「順番待ちが無い」と読まない。
 11. S-9-5 の Verbose の内訳は、同一 session の `StreamingStats` の `AddIssued` と `AddBound` を `spanId` / `parentSpanId` で結び、`AddBound` と `SceneLoadPeriod` を `directorObservationId` / `instanceSequence` で結ぶ。`RemoveIssued` からの再入は、同じセルの発行と終端を [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) の規則で追う。政策の需要の初出が取れた時は発行までの待ちも読める。`SceneRequest` は受理から決着までの補助とし、同じ個体に合流した要求を一意に結べなければ欠測とする。内訳の時刻は単調時計を使い、Verbose の frame は費用比較から外す。
@@ -146,7 +146,7 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。新しい
 
 | ファイル | 責務と変更の理由・持ち主 | 今 → 増分 |
 |---|---|---|
-| `Scripts/Runtime/Telemetry/LoadProbeTelemetry.cs`（新規） | 3 つの名前の行の組立と送出、session ごとの `probeSequence`、単調時計の µs への換算（`SceneTelemetry.ObservationMicroseconds` はここへ委ねる）。Level の確認と、例外を外へ出さない事もここ。static の状態は連番だけ。AssetManagement・UpdateSystem・SceneSystem から使い、どれも参照しない。時計は下の 3 つの probe が引数で受ける（static の差し替え口を作らない） | 0 → 100 |
+| `Scripts/Runtime/Telemetry/LoadProbeTelemetry.cs`（新規） | 3 つの名前の行の組立と送出、session ごとの `probeSequence`、単調時計の µs への換算（`SceneTelemetry.ObservationMicroseconds` はここへ委ねる）。既存の相関 Context から session と producerSequence を取り、区間の両端で観測した UTC・nullable frame とともに record へ載せる。Level の確認と、例外を外へ出さない事もここ。static の状態は連番だけ。AssetManagement・UpdateSystem・SceneSystem から使い、どれも参照しない。両端の観測は下の 3 つの probe に引数で渡し、テストから時刻と frame を注入できる形にする（static の差し替え口を作らない） | 0 → 115 |
 | `Scripts/Runtime/AssetManagement/Internal/ContentSceneLoadProbe.cs`（新規）、`AssetManagement/AssetManagement.ContentDirectory.cs` | 前者は 1 回の呼び出しの時刻と終わり方を持つ（呼び出しの寿命。Off では作らない）。後者は待ちの前・取得の後・終わりで知らせ、gate を返した後に送出する | 0 → 80、181 → +25 |
 | `Scripts/Runtime/AssetManagement/Internal/IContentDirectoryBackend.cs`、`Scripts/Runtime/BuildContent/ContentDirectorySession.cs` | internal の port に、probe を受ける `LoadSceneAsync` の overload を**既定実装つき**で足す（既定は今の method を呼ぶだけ。既存の署名と test の fake は変えない。`CaptureRetention`・`BeginStop` と同じ形）。session は native を呼ぶ直前と、終わりを観測した時（失敗を含む）に probe へ書く。返す token には載せない（失敗と取消の行で消えるため）。大きい型だが、native を呼ぶ所はここだけなので分けない | 74 → +6、783 → +15 |
 | `Scripts/Runtime/UpdateSystem/Hosting/ActivationGateProbe.cs`（新規）、`UpdateSystemHost.cs`、`UpdaterDriver.cs` | 最初の要求の時刻・種類・閉じた回数を持つ（host の寿命）。host は「印を消費し、開けば活性化し、知らせる」を 1 つの internal の method にし、driver と test の両方がそれを呼ぶ。`TryConsumeActivationRequest` の判定は変えない | 0 → 70、132 → +35、57 → -2 |
@@ -154,7 +154,7 @@ path は、断りが無ければ `unity/Assets/OneStarMaker/` から。新しい
 | `Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs` | `IScenePhaseObserver` に「最初の段に入った」の知らせを既定実装つきで足し、`None` から出た時に 1 回呼ぶ。例外は今の知らせと同じに握る。`ScenePhase` の行は増えない。遷移の通知より前なので、購読者が同期で外しても始めが先になる | 146 → +12 |
 | `Scripts/Runtime/SceneSystem/Diagnostics/SceneLoadPeriodProbe.cs`（新規）、`SceneTelemetry.cs`、`SceneDirector.cs` | 前者は「始めた」「閉じた（失敗の始末か）」「終わった（Stable か）」の 3 つの入力から 1 行を決める小さな型で、Director の型を参照しない（個体の寿命。候補も同じ型を使える）。`SceneTelemetry` は中継と、失敗の始末かの読み取り（自分から親へ）だけ。今の Verbose の guard より前に置く。組立と時計は `Builders` に足す。既存の段の知らせに加え、閉じた知らせを `ScenePair` の構築で個体へ結ぶ（下の「PR #344 との関係」）。500 行を超える `SceneDirector.cs` は構築子の数行なので分けない | 0 → 80、301 → +35、531 → +8 |
 | `Scripts/Debug/Profiler/FrameIntervalObservation.cs`、`Scripts/Foundation/Telemetry/FrameIntervalFields.cs` | 累積の 2 つの数と窓を閉じた時刻。既存の `Observe` に届く Stopwatch の tick と周波数を使い、絶対 tick を同じ単調時計の整数 µs に換算する。追加の時計読みと asmdef 参照は不要。時刻は summary の値だけに入れる。既存の constructor の署名を維持する | 190 → +15、51 → +9 |
-| `Scripts/Foundation/Telemetry/LoadProbeFields.cs`（新規）、`TelemetryEnums.cs`、`TelemetryPayload.cs`、`JsonFileTelemetrySink.cs` | 名前と shape を末尾に足す。公開の型は payload の値の入れ物だけ。既存の値・署名・列の意味は保つ | 0 → 45、169 → +8、423 → +20、233 → +20 |
+| `Scripts/Foundation/Telemetry/LoadProbeFields.cs`（新規）、`TelemetryEnums.cs`、`TelemetryPayload.cs`、`JsonFileTelemetrySink.cs` | 名前と shape を末尾に足す。公開の型は payload の値の入れ物だけ。既存の値・署名・列の意味は保つ | 0 → 45、172 → +8、432 → +20、233 → +20 |
 | `protocol/debugsocket/envelopes/debug_telemetry_payload_v1.yaml` と生成物 2 つ | Key 77 から optional の欄を足す: `FramesAtLeast16667`・`FramesAtLeast33334`・`ProbeSequence`・`QueueMicroseconds`・`NativeStartMicroseconds`・`NativeMicroseconds`・`GateClosedUpdates`・`ActivatedCount`・`LoadingAfterRemovalMicroseconds`。生成物は `tools/protocol-codegen` で作り、手で直さない | 89 → +9、生成物は生成器が決める |
 | `protocol/debugsocket/fixtures/proto00/` の streaming_stats の 3 本と `README.md` | 今の serializer が出す末尾の nil と長さ。意図した更新の記録 | 各 1 行の置換、+3 |
 | `Scripts/Foundation/DebugSocket/DebugTelemetryPayloadV1.Mapping.cs`、`tools/DebugStudio/src/` の `TelemetryStore.cs`・`TelemetryRecordExportMapper.cs`・`TelemetryExportPayload.cs`・`ElasticTelemetryIndexTemplateDefinition.cs` | 新しい欄を通す。frame 窓の時刻は `FrameInterval` shape から既存の `ObservationMicroseconds` へ写し、file sink でも既存の時刻の列を共用する。DebugStudio は既存の時刻の欄で通す | 162・347・247・131・238 に各 +10〜20 |
@@ -215,6 +215,7 @@ A に返す条件:
 | frame 窓を閉じる時に、閉じた観測の tick の代わりに直前の観測の tick を使う | AC1 / `WindowTimestampUsesClosingObservation` |
 | `queueMicroseconds` の終わりを、gate の取得ではなく native を呼ぶ直前にする | AC2 / `SceneLoadProbeSeparatesQueueAppendAndNative` |
 | 要求のたびに gate の待ちの始めを上書きする | AC3 / `GateProbeMeasuresFromFirstRequest` |
+| 新しい span を現在の session・producerSequence なしで送出し、開始 frame の欠測が送出時の frame で埋まる | AC3 / `GateProbeMeasuresFromFirstRequest`（送出時の frame は既知の条件） |
 | 祖先の撤去で閉じた時（d2 の経路）に、閉じた事を観測へ知らせない | AC4 / `ClassifiesEveryClosingRoute`（stage と `loadingAfterRemoval` の値の両方を見る） |
 | Unity の wire の変換（payload → DTO）で、実測の 0 を null にする | AC5 / `LoadProbeOptionalFieldsRoundtrip`（DTO だけの往復ではなく、payload からの変換を通す） |
 
@@ -225,8 +226,8 @@ A に返す条件:
 
 - 担当: 動作確認は B と別の実行担当、判定 C の run は判定の実行担当。どちらも Windows の PC。Editor は ProjectVersion の版、他の Unity は動いていない事。
 - 初期状態: installed の `StandaloneWindows64-Player` の Built の revision が在る（S-9-4a・4c・4d と同じ fixture）。無ければ不成立とし、別の成果物で置き換えない。
-- 操作: `pwsh tools/Harness/scene-load-probes.ps1 -Commit <対象の SHA> -RunId <固有の ID>`。driver が Level を Summary、telemetry の送信を有効にして Editor を起動し、有効な値を記録し、Title → InGame へ進めて `InGameSession` と `Spring_Cell_0_3` の Stable を待つ。その後、gate が開いて次の frame の窓が閉じるまで待ち、CLI で 4 つの名前を読む。
-- 観測と合否: AC7。rolling file、CLI の stdout・stderr・終了コード、Level と session の記録、driver の記録を同じ evidence bundle に置く。動作確認は生の出力だけを残し、合否を書かない。
+- 操作: `pwsh tools/Harness/scene-load-probes.ps1 -Commit <対象の SHA> -RunId <固有の ID>`。driver が Level を Summary にし、telemetry の送信と `telemetry:profiler:enabled` を有効にして Editor を起動する。実効値を記録し、Title → InGame へ進めて `InGameSession` と `Spring_Cell_0_3` の Stable を待つ。その後、gate が開いて次の frame の窓が閉じるまで待ち、CLI で 4 つの名前を読む。
+- 観測と合否: AC7。rolling file、CLI の stdout・stderr・終了コード、Level・profiler の実効値と session の記録、driver の記録を同じ evidence bundle に置く。動作確認は生の出力だけを残し、合否を書かない。
 - 未知の経路: Summary での driver の待ち合わせは未確認（既存の mode は Verbose を要求する）。`osm.scenes` は Level に依らないので、待ちはそれを使う。初回の確認は動作確認の担当。driver の不成立は、実装の欠陥と分けて直す。
 - 高コスト証拠 / 人間が判断する見た目 / 判定 C の照合 script: なし。
 - A0/A1 の担当: Claude（Anthropic）。判定 C と証拠の監査は、設計・実装・A2 に関わっていない別の文脈で行う。
@@ -276,4 +277,14 @@ A に返す条件:
 | PreLoad より前の待ち | 採用。起点を明記し、S-9-5 の Verbose 1 本で既存の要求・発行・個体の行を結ぶ。frame の費用は Summary から読む |
 | develop の取り込みと #344 | 採用。§0 の base へ更新し、program の最新の引継ぎ票を基にリンクを足した。#344 のマージ済みの結び目を使う |
 
-保留: なし。目的・利用者は原文のままで、目的レビューの再実施は不要。アーキテクチャと実現性は既存の窓・時計・wire Key・共有の結び目を再利用できることを確認した。幅の切替と Verbose の経路の実現性レビューは S-9-5・S-9-6 の A2 が持つ。本スライスの A2 は追加せず、時刻の通過と出力の時機は AC1・AC5・AC7 に含めた。
+**外部の計画レビュー 2 巡目**（対象 `f8a0624c`、[PR #345 の所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345#pullrequestreview-6512945118)）。1 巡目の解消と責務配置が確認され、凍結を止める指摘は 0 件。推奨 5 件を採用した。
+
+| 所見 | 採否と理由 |
+|---|---|
+| native 区間の重なりと I/O の並列性 | 採用。切替は Unity に渡した区間の重なりで確かめ、効果は 2 種の `elapsedMs` で比べる。Unity 内部の待ちは内訳から分離できない |
+| 窓ごとの最大値の百分位が frame rate に依存 | 採用。事前に決めた値以上の窓を、観測できた飛行時間あたりで比べる |
+| span の開始 frame が送出時の frame で補完されうる | 採用。#344 の相関の扱いを再利用し、AC3 と誤実装 patch に言明を追加した |
+| frame 窓には Profiler の設定が必要 | 採用。UC、欠測の読み方、S-9-5・S-9-6 の run の記録に反映した |
+| run 順と cache の偏り | 採用。S-9-6 は記録を取りながら暖機後の幅 1→2 と 2→1 の組を同数で比べる。初回の暖機は別扱いにする |
+
+保留: なし。目的・利用者は原文のまま。既存の窓・時計・wire Key・共有の結び目に加え、両端の時刻と frame の相関も #344 の既存経路で成立することを確認した。責務・依存・wire の追加変更が無いため、外部レビューの指摘を反映した差分を自己点検し、A2 は追加していない。幅の切替と Verbose の経路の実現性レビューは S-9-5・S-9-6 の A2 が持つ。

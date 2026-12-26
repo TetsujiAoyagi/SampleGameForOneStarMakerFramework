@@ -203,8 +203,8 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - **S-9-5:** 参照フライトは、通常の Title → InGame の経路で Focus を横断させる駆動役である。SampleGame に足すのは runtime の経路の再生と入力の占有・返却だけにする。記録は DebugStudio の保存で取り、地点ごとの待ち合わせ、専用の記録器、表の生成器を作らない（§4 の規則 7）。問いへの答えは、保存された記録と CLI の出力から人または AI が書き、未提供の問い（S4 の実行時の値、L4 の frame ごとの確保）は未提供と書く。初回の fixture の候補は、現在の Spring の背の北縁の外の経路である。確かめた事実（Title から InGame へ自動で進める経路、位置列の再生、入力の競合、端点の event の出方）は [STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) にある。fixture の前提の不一致、経路の再生の失敗、記録の取得の失敗、記録が提供しない値、Framework の契約の違反を分けて報告する。速度・テレポート・contentSet の対照は、1 本目の run が通った後に件数を決める。
   - **Scene System の再設計からの入力（2026-12-24）。** 口は [SCENE_LOAD_PROBES.md](SCENE_LOAD_PROBES.md) で足し、飛行の前に入れる。S-9-5 の A1 は次を決める。
     - 経路: 常駐の多い中央の横断、boost、teleport、枝の撤去を含める。**終わりに出入りの止まった時間を置く**（gate の待ちは開いた時にだけ行が出る）。
-    - 条件: Content Directory の経路で、費用の run は Summary。ロードの幅、経路の版、content の revision、Editor のコード最適化（Debug / Release）を run の記録に残す。繰り返しの数と、ばらつきの見方を決める。
-    - ロードの幅 1 と 2 の切替: 測定用の Editor と Player build の両方で選べる形にする。条件は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の「次の作業」の 3。Editor で同じ飛行を使い、幅 1 の直列性と、幅 2 の異なる identity の重なりを `ContentSceneLoad` の native 区間で検査する。どちらの幅でも同じ identity の重複を許さない。Editor の結果は手順の成立の確認に使い、幅の判断材料は S-9-6 の Player から取る。
+    - 条件: Content Directory の経路で、費用の run は Summary。`telemetry:profiler:enabled` を有効にし、その実効値、ロードの幅、経路の版、content の revision、Editor のコード最適化（Debug / Release）を run の記録に残す。繰り返しの数と、ばらつきの見方を決める。
+    - ロードの幅 1 と 2 の切替: 測定用の Editor と Player build の両方で選べる形にする。条件は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の「次の作業」の 3。Editor で同じ飛行を使い、幅 1 で 1 本ずつ Unity に渡る事と、幅 2 で違う identity の操作を同時に渡せる事を `ContentSceneLoad` の native 区間で検査する。どちらの幅でも同じ identity の重複を許さない。Editor の結果は手順の成立の確認に使い、幅の判断材料は S-9-6 の Player から取る。
     - 内訳: 同じ飛行を Verbose で別に 1 本取り、`StreamingStats` の発行・bind・撤去と `SceneLoadPeriod` を結ぶ。#344 の `SceneRequest` で、要求が決着するまでの時間も読む。需要・発行・個体の結び方と欠測の扱いは [SCENE_LOAD_PROBES.md](SCENE_LOAD_PROBES.md) §2 に従う。Verbose の frame は費用比較から外す。
     - 駆動役は Player でもそのまま動く形にする（S-9-6 で作り直さない）。測定用の切替と駆動役の利用条件は S-9-5 の A1 で定める。
 - **S-9-2 の結果（PR #239、2026-12-13 に完了）:** 構造の guard と、6 条件 × 5 反復 × 160 Tick の同期 Tick の時間・照会数を、test と記録で取った（中身と参考値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6）。byte は受入から外し、S-9-2-byte へ送った。全 EditMode の回帰は、owner の例外承認（2026-12-13）で `flow.md` の 2026-12-09 の規則に移し、最終の head で `-WithGraphics` の全回帰ゲートを通した。証拠の監査が挙げた後続の入力は次のとおり。
@@ -216,8 +216,9 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - **S-9-4a の結果（PR #319）**。政策が読んだ候補・保留・常駐報告の集計、詳細な発行と終端、受理個体の Stable 境界を DebugStudio の保存行で照合できる。読み方の正本は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) と [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)。Editor の installed Built Play では、`Spring_Cell_0_3` の初回 P と同じ Tick の発行（priority 0）、同一個体の Stable を確認した。この1試行の政策待ちは 44.866 ms、Stable まで 229.236 ms。S-9-5 では同じ読み口を横断の入力に使い、完全な観測区間と欠測を区別する。物理常駐、Player、費用、横断の分布はそれぞれ別の検証が要る。
 - **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
-  - 今の Director の幅 1 で Player の基準値（[SCENE_LOAD_PROBES.md](SCENE_LOAD_PROBES.md) の 4 つの口）を取る。S-9-5 の測定用の切替で幅 2 を選び、同じ飛行・機種・build 条件・content revision・Level（Summary）で対照を取り、両幅の native 区間を検査する。この対を、ロードの幅を広げるかの owner 判断の材料とする。
-  - frame は上限なしで回す。経路の版、build の種類、機種、ロードの幅、content revision、Level を値に添える。超過は単調時計による時間あたりの数を取り、窓ごとの `maxIntervalMicroseconds` の分布も並べる。
+  - 今の Director の幅 1 で Player の基準値（[SCENE_LOAD_PROBES.md](SCENE_LOAD_PROBES.md) の 4 つの口）を取る。S-9-5 の測定用の切替で幅 2 を選び、同じ飛行・機種・build 条件・content revision・Level（Summary）・profiler 有効の条件で対照を取る。native 区間で両条件の切替を確かめ、効果は `ContentSceneLoad.elapsedMs` と `SceneLoadPeriod.elapsedMs` で比べる。この対を、ロードの幅を広げるかの owner 判断の材料とする。
+  - 同じ飛行の暖機後に、幅 1→2 と 2→1 の組を交互に同数取る。暖機の run は比較集計から外す。各 run に組・順番・幅・暖機や cache の事前条件を残し、実測していない cache の状態は不明と記す。回数は S-9-5 の A1 で決める。
+  - frame は上限なしで回す。経路の版、build の種類、機種、ロードの幅、content revision、Level、`telemetry:profiler:enabled` の実効値を値に添える。超過数と、事前に定めた値以上の `maxIntervalMicroseconds` を持つ窓の数は、どちらも単調時計で測った飛行の観測時間あたりで比べる。
 - **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。
 - **途中で止められる点:** S-9-4b が済めば、L1・L2 が DebugStudio で読め、観測を足す経路が決まっている。S-9-4a・4c・4d は 1 つずつ独立に価値が出る。着手前や不成立の問いは §3.1 の表に「読めない」のまま残す。
 
