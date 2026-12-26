@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。発見 C と独立レビューが収束し、阻害の指摘は 0 件。判定 C の前）
+- status: `B`（revision 1、A3 凍結済み。レビューは収束済み。判定 C の証拠を取る前に、動いた `develop` を取り込む）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
 - implementation head commit: `0f0df45f5d3bf71a74f83006ecdefbef0f8d7d79`
@@ -16,6 +16,17 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
+  - 次の Phase・役割: Phase B の実装担当（`develop` の取り込み。前の巡と同じ session）。
+  - 決定（進行役）: 判定 C の証拠を取る前に `develop` の `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`（PR #345）を取り込む。PR が衝突していて、このままではマージできない。今の head で証拠を取ると、取り込みの後に取り直しになる。阻害の指摘による差し戻しではないので、巡には数えない。計画の revision と受け入れ条件は変えない。
+  - 次の作業: 上の SHA を merge commit で取り込む（rebase しない）。衝突は `SceneTelemetryAssemblyBoundaryTests.cs` と `SCENE_SYSTEM_PROGRAM.md` の 2 つ。衝突しない所では、PR #345 が足した `SceneLoadPeriodTests.cs` の `director.AddScene("StableRoute", …)` が消した入口を呼んでいるので、言明を変えずに新しい入口へ移す。両方が変えた製品の file（`SceneDirector.cs`・`SceneLifetime.cs`・`SceneLifecycleManager.cs`・`SceneTelemetry.cs`・`AppTelemetry.cs`・`TelemetryEnums.cs`）は、自動で混ざった結果を読む。PR #345 の計測と、このスライスの約束（特に AC12・AC13）の両方が成り立つ事を見る。AC1・AC11 の検索は、取り込んだ file も含めてやり直す。
+  - 必要な権限: file の編集、機械検査、T1（`OneStarMaker.Tests.SceneSystem` と、取り込みで当たった class）。Unity は 1 つずつ流す。
+  - B の出口: merge commit だけで compile が通る形にし、その SHA を §0 の implementation head に、`34ef2a58…` を implementation base に書く。§5.2 の表と §6 に、直した所と T1 の結果を足して記録 commit を切る。push、PR の更新、票の更新は進行役（動作確認の session）が行う。
+  - 停止規則: 2 つの変更の約束が両立せず、どちらかの凍結した条件を変えないと取り込めないなら、直さずに進行役へ返す。`develop` がさらに動いても、上の SHA より先は取り込まない。
+  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch の判定の run（§5.3）、全回帰。
+  - その後: 発見 C と独立レビューの担当が取り込みの差分を確かめてから、判定 C へ進む。
+
+判定 C の票（取り込みとレビューの後に使う。今は始めない）:
+
   - 次の Phase・役割: 判定 C（新しい session。実行と判断の両方を受け持つ）。
   - 次の作業: 今の implementation head で §5 の判定必須テストを 1 回取り、AC1〜AC14 を 1 つずつ証拠と対応付けて GO / NO-GO を書く。
     1. AC2〜AC8・AC12〜AC14 の限定 run。XML で、表の test の名前と件数を確かめる。
