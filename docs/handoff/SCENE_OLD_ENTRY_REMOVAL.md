@@ -3,22 +3,25 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案、revision 1。未凍結）
+- status: `A`（revision 1、A3 凍結済み。Phase B 未着手）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
-- implementation base commit: 未定（計画の base は `3e4334aa`（初稿は `9cb1ec8a`）。B の base は凍結の時の `develop`）
+- implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-26、owner が「コメント来てblocker無し 念のため確認してその後凍結しよ」と指示。対象は revision 1、承認の時の Draft PR head `27c401c8d722ca5bddcc76c6bdda853184a12ece`。[その head への review](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357#pullrequestreview-6513652346)は、凍結を妨げる追加の指摘なし。主担当が、CI の 24 件の成功と、`develop` が計画の base から動いていない事を確かめて凍結した。「起動で変わる 7 つ」（§2 の D4）を含む
 - risk: `high`（公開 API の削除、`SceneBase` と `ISceneFactory` の引数の変更、起動処理の変更）
 - owner: root
 - created: 2026-12-26
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（§5.5・§5.12・§5.14）、`04-app-startup.md`、`28-telemetry-contract-v3.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（§9 の「次の作業」の 7、SS-5 の「SS-4 から移送した入力」の 1 と 5、§10 の 4）
+- Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 外部の計画レビューと、owner の凍結の判断。
-  - 次の作業: owner が §2 の「起動で変わる 7 つ」を含めて凍結するかを決める。§4 の開始の条件は揃っているので、凍結の後は Phase B へ進める。
-  - 必要な権限: なし（文書だけ）。
-  - 停止規則: 凍結の前に製品の code・test・tool を変えない。
+  - 次の Phase・役割: Phase B の実装担当（計画の起草とは別の新しい session）。
+  - 次の作業: PR の状態ブロックが指す凍結 commit から始め、§4 の 1〜5 を、その順と commit の単位で実装する。1 で旧新を並べた比較の結果を §6 に残す。
+  - 読む範囲: §0〜§5（§5.1 は経緯なので、決定の理由を確かめる時だけでよい）。
+  - 必要な権限: file の編集、機械検査、T1（Unity EditMode）、この PR への push と本文の更新。T1 の対象は §5 の起点 filter と `OneStarMaker.Tests.Bootstrap`、呼び出しを移した test の class。描画と Unity のバージョンの条件を満たす Windows のローカル環境で流す。判定用の限定 run、誤った実装の patch、実機（AC9・AC10）、全回帰は後続の担当が行う。
+  - 停止規則: 凍結 commit・凍結記録・状態ブロックが一致しない時は始めない。§4 の「Phase B から Phase A へ差し戻す条件」のどれかに当たれば、直さずに Phase A へ戻す。
+  - B の出口: §0 の implementation head と §6 を更新し、この PR へ push して、状態ブロックと本文（「計画だけ」の記述と題名を含む）を実装に合わせる。次の担当は、動作確認（AC9・AC10 の経路が手元で通るか。§5）。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -286,7 +289,7 @@ PR の review（2026-12-26、`ce312ae7` を対象にした静的レビュー）�
 | 派生の後始末と Player への失敗の通知の間で、終了を見ていない | 採用。D5・AC5・P23 |
 | 進捗の test を移す手順 3 が、D7 を入れる手順 4 より先に在る | 採用。§4 の 3 と 4。主担当の追加: 必須の子の保留を見る test も D11 より先に移すと通らないので、D11 を手順 3 の始めへ移した |
 
-もう 1 つ、上の再確認で足した P19 の作り方の文に誤りが在った（「直接 `Remove` しても未確定を作れない」。終わりの通知の中では作れる）ので直した。この版は、まだ別の文脈の再確認を受けていない。
+もう 1 つ、上の再確認で足した P19 の作り方の文に誤りが在った（「直接 `Remove` しても未確定を作れない」。終わりの通知の中では作れる）ので直した。続く review（`27c401c8`）は、3 件の解消を確認し、追加の阻害なしで終わった。責務の配置と寿命の契約は変えていないので、A2 はやり直さない。
 
 目的と利用者の文言は変えていないので、目的レビューのやり直しは要らない。
 
