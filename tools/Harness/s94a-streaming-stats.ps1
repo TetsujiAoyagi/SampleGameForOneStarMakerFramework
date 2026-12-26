@@ -291,6 +291,29 @@ function Wait-FrameCaptureEnd($directory, $offsets, $sessionId, $target, [DateTi
     throw 'The capture end was not saved within 60 seconds of observing the target Stable.'
 }
 
+function Wait-LoadProbeWindow($directory, $offsets, $sessionId, $target, [DateTime]$deadline) {
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $stable = Get-SavedFrameRows $directory $offsets $sessionId 'SceneLoadPeriod' |
+            Where-Object { $_.payload['targetIdentity'] -ceq $target -and $_.payload['stage'] -ceq 'Stable' -and
+                $_.payload['observationMicroseconds'] -is [long] } | Select-Object -First 1
+        if ($null -ne $stable) {
+            $gate = Get-SavedFrameRows $directory $offsets $sessionId 'UpdateActivationGate' |
+                Where-Object { $_.payload['observationMicroseconds'] -is [long] -and
+                    $_.payload['observationMicroseconds'] -gt $stable.payload['observationMicroseconds'] } |
+                Select-Object -First 1
+            if ($null -ne $gate) {
+                $window = Get-SavedFrameRows $directory $offsets $sessionId 'FrameIntervalSummary' |
+                    Where-Object { $_.payload['observationMicroseconds'] -is [long] -and
+                        $_.payload['observationMicroseconds'] -gt $gate.payload['observationMicroseconds'] } |
+                    Select-Object -First 1
+                if ($null -ne $window) { return }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "No frame window was saved after the activation gate for $target within 60 seconds."
+}
+
 function Assert-FrameCaptureReport([string]$json, [string]$sessionId, [string]$target, [string]$captureId) {
     # The product report is already saved. The reader joins the trigger span, and the judgment phase
     # independently checks the raw rows. This only rejects a report that cannot support this run.
@@ -325,7 +348,7 @@ function Assert-FrameCaptureReport([string]$json, [string]$sessionId, [string]$t
     }
 }
 
-function Get-InstalledRetentionCandidate($context, $editor) {
+function Get-InstalledBuiltCandidate($context, $editor) {
     $marker = 'OSM.S94d.Candidate.' + [guid]::NewGuid().ToString('N')
     # Use the regular Built selector up front, so a missing install never enters the acquisition route.
     $code = @'
@@ -661,7 +684,7 @@ UnityEditor.SessionState.SetString("OSM.PlayEntry.SaveAssetsResponse.v1", "cance
 return "selected";
 '@
         if (!$selection.Answered -or $selection.Value -ne 'selected') { throw "Play preflight: $($selection.Value)" }
-        $candidate = if ($AssetRetention) { Get-InstalledRetentionCandidate $context $session }
+        $candidate = if ($AssetRetention -or $LoadProbes) { Get-InstalledBuiltCandidate $context $session }
         $play = & (Join-Path $root 'tools/unity-editor.cmd') command editor_play 2>&1 | Out-String
         $playExit = $LASTEXITCODE
         [void](Save-ScenarioArtifact $context -Name 'editor-play.txt' -Content $play)
@@ -673,7 +696,7 @@ return "selected";
         $plan = $entry | ConvertFrom-Json
         if ($plan.policy.route -cne 'Built' -or $plan.policy.runPurpose -cne 'spring-planner-whitebox' -or
             !$plan.record.revision -or $plan.record.overlayRegistered) { throw 'Play did not adopt the installed Built fixture.' }
-        if ($AssetRetention -and ($plan.record.revision -cne $candidate.revision -or
+        if ($null -ne $candidate -and ($plan.record.revision -cne $candidate.revision -or
                 $plan.record.contentForm -cne $candidate.form -or $plan.record.candidateDigest -cne $candidate.digest)) {
             throw 'Play entry revision, form or digest changed after the installed preflight.'
         }
@@ -692,6 +715,19 @@ return OneStarMaker.Foundation.Telemetry.AppTelemetry.Level.ToString() + "|" +
         if ($level -cne $expectedLevel -or $unityVersion -cne '6000.6.9f1' -or !$graphicsDevice -or $graphicsDevice -ceq 'Null' -or
             !(Select-String -LiteralPath $session.LogPath -Pattern 'DebugSocket configured.*sendTelemetry=True' -Quiet)) {
             throw 'Effective AppTelemetry level, socket settings or Unity version differ from the frozen conditions.'
+        }
+        if ($LoadProbes) {
+            if (!$sessionId) { throw 'Play did not supply a Runtime session ID.' }
+            $profilerEnabled = Read-ScenarioEditor $context $session -Code @'
+const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+var initializer = typeof(SampleGame.DependOnAll.AppInitializer).GetField("s_instance",
+    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+var config = (OneStarMaker.Foundation.Config.AppConfig)typeof(OneStarMaker.Runtime.AbstractApplicationInitializer)
+    .GetProperty("Config", instance).GetValue(initializer);
+return config == null ? "missing" : config.GetBool("telemetry:profiler:enabled", true).ToString();
+'@
+            [void](Save-ScenarioArtifact $context -Name 'load-probe-profiler.txt' -Content $profilerEnabled)
+            if ($profilerEnabled -cne 'True') { throw 'Profiler telemetry was not enabled in the running app.' }
         }
         if ($FrameIntervals) {
             if ($graphicsDevice -cne 'Direct3D11') { throw 'Direct3D11 could not be confirmed in the Editor.' }
@@ -723,6 +759,9 @@ return "sent";
             if ($FrameIntervals) {
                 $endDeadline = [DateTime]::UtcNow.AddSeconds(60)
                 $captureId = Wait-FrameCaptureEnd $rolling $offsets $sessionId $captureTarget $endDeadline
+            }
+            if ($LoadProbes) {
+                Wait-LoadProbeWindow $rolling $offsets $sessionId $captureTarget ([DateTime]::UtcNow.AddSeconds(60))
             }
         }
     } catch {
@@ -788,6 +827,7 @@ return "restored";
         foreach ($file in $capture) { $arguments += @('--input', $file.path) }
         $arguments += @('--session', $sessionId, '--name', 'FrameIntervalSummary', '--name', 'ContentSceneLoad', '--name', 'SceneLoadPeriod', '--name', 'UpdateActivationGate')
         [void](Invoke-StatsCli $context $cli 'scene-load-probes' $arguments)
+        if ($null -ne $teardownError) { throw $teardownError }
         return
     }
     if ($null -ne $operationError) { throw $operationError }
