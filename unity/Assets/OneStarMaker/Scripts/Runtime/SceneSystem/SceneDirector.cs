@@ -95,6 +95,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 Identity = identity;
                 SceneBase = sceneBase;
                 Lifetime = instance;
+                if (instance.Owner is SceneDirector director)
+                {
+                    sceneBase.Lifecycle.PhaseObserver = new SceneTelemetry(
+                        director.TelemetryBuilders, identity, instance.Sequence, director.DirectorObservationId);
+                }
             }
 
             /// <summary>この組が属する群。登録の時に決まる。</summary>
