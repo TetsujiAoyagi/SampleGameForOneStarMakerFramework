@@ -1,0 +1,168 @@
+# SceneKernelModel の全検査の出力（生の記録）
+# 取った日: 2026-12-20。Python 3.10.6。Windows 11。
+# command: python tools/Research/SceneKernelModel/scene_kernel_model.py --all --jobs 4 --max-states 3000000
+# model の file の git blob: 5595507a5876ad83baecdb61b8868c58ce386ec9（この出力を取った時の scene_kernel_model.py）
+# 末尾の exit= の行は、command の終了コードを shell が書き足した物。
+
+== 1. 設計のままの探索（全部 PASS でなければ設計の誤り） ==
+   予算 = (Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose) の回数の上限
+  -- 撤去の順 root_last --
+  single          PASS       states=101648   transitions=290481    quiescent=32384   prunes=0 (16s) 予算 (4, 3, 2, 2, 1, 1)
+  ondemand_exit   PASS       states=12675    transitions=33880     quiescent=1979    prunes=0 (2s) 予算 (2, 1, 1, 1, 0, 1)
+  required_exit   PASS       states=9801     transitions=24508     quiescent=1440    prunes=0 (1s) 予算 (2, 1, 1, 1, 0, 1)
+  detach          PASS       states=24194    transitions=72747     quiescent=2061    prunes=9008 (4s) 予算 (3, 2, 0, 1, 1, 0)
+  two_roots       PASS       states=66515    transitions=214412    quiescent=2367    prunes=434 (13s) 予算 (3, 2, 0, 1, 1, 0)
+  ondemand_fault  PASS       states=68250    transitions=170537    quiescent=6375    prunes=11699 (12s) 予算 (3, 2, 0, 1, 1, 0)
+  ondemand_race   PASS       states=79853    transitions=228361    quiescent=1772    prunes=13420 (15s) 予算 (3, 3, 1, 0, 0, 0)
+  required        PASS       states=112484   transitions=294015    quiescent=8395    prunes=23255 (21s) 予算 (3, 2, 1, 1, 1, 0)
+  chain_fault     PASS       states=25147    transitions=78913     quiescent=364     prunes=0 (6s) 予算 (1, 2, 0, 1, 1, 0)
+  poison          PASS       states=1973     transitions=4736      quiescent=51      prunes=0 (0s) 予算 (2, 1, 0, 0, 1, 0)
+  rejoin          PASS       states=7607     transitions=21831     quiescent=181     prunes=262 (2s) 予算 (3, 1, 0, 1, 0, 0)
+  fork            PASS       states=60050    transitions=196358    quiescent=49      prunes=0 (17s) 予算 (1, 2, 0, 1, 0, 0)
+  siblings        PASS       states=346047   transitions=1305762   quiescent=6911    prunes=8473 (92s) 予算 (3, 2, 0, 1, 1, 0)
+  chain           PASS       states=432231   transitions=1352002   quiescent=2128    prunes=0 (110s) 予算 (2, 2, 1, 1, 0, 0)
+  incremental     PASS       states=716876   transitions=2031164   quiescent=2992    prunes=0 (177s) 予算 (2, 2, 0, 1, 0, 0)
+  状態の合計 2065351
+  -- 撤去の順 uniform --
+  single          PASS       states=101648   transitions=290481    quiescent=32384   prunes=0 (16s) 予算 (4, 3, 2, 2, 1, 1)
+  ondemand_exit   PASS       states=15545    transitions=45866     quiescent=1979    prunes=0 (2s) 予算 (2, 1, 1, 1, 0, 1)
+  required_exit   PASS       states=9639     transitions=23839     quiescent=1440    prunes=0 (1s) 予算 (2, 1, 1, 1, 0, 1)
+  detach          PASS       states=27392    transitions=87235     quiescent=2061    prunes=10523 (5s) 予算 (3, 2, 0, 1, 1, 0)
+  two_roots       PASS       states=66515    transitions=214412    quiescent=2367    prunes=434 (13s) 予算 (3, 2, 0, 1, 1, 0)
+  ondemand_fault  PASS       states=76186    transitions=204037    quiescent=6375    prunes=13228 (14s) 予算 (3, 2, 0, 1, 1, 0)
+  ondemand_race   PASS       states=103098   transitions=319259    quiescent=1772    prunes=17566 (21s) 予算 (3, 3, 1, 0, 0, 0)
+  required        PASS       states=107648   transitions=279578    quiescent=8395    prunes=21958 (21s) 予算 (3, 2, 1, 1, 1, 0)
+  chain_fault     PASS       states=14183    transitions=37316     quiescent=364     prunes=0 (3s) 予算 (1, 2, 0, 1, 1, 0)
+  poison          PASS       states=2168     transitions=5788      quiescent=51      prunes=0 (0s) 予算 (2, 1, 0, 0, 1, 0)
+  rejoin          PASS       states=6519     transitions=17016     quiescent=181     prunes=277 (1s) 予算 (3, 1, 0, 1, 0, 0)
+  fork            PASS       states=45670    transitions=138289    quiescent=49      prunes=0 (13s) 予算 (1, 2, 0, 1, 0, 0)
+  siblings        PASS       states=430857   transitions=1702289   quiescent=6911    prunes=8473 (121s) 予算 (3, 2, 0, 1, 1, 0)
+  chain           PASS       states=279981   transitions=775287    quiescent=2128    prunes=0 (67s) 予算 (2, 2, 1, 1, 0, 0)
+  incremental     PASS       states=781625   transitions=2235384   quiescent=2992    prunes=0 (195s) 予算 (2, 2, 0, 1, 0, 0)
+  状態の合計 2068674
+  シナリオの中身:
+    single          1 つの名前。ロード中の撤去と再要求、新旧の世代、取消と失敗、解放の失敗の後の再要求、終了
+    ondemand_exit   親と要求の子。終了（Dispose）と未完了の処理
+    required_exit   親と必須の子。終了（Dispose）と未完了の処理
+    detach          遅延解放（論理の撤去を先に終え、物理の解放を枠に渡す）。次の世代は枠を待つ
+    two_roots       独立の 2 つの名前。片方の失敗・解放の失敗・隔離が、他方の進行を止めない
+    ondemand_fault  親と要求の子。前進の失敗・解放の失敗と撤去の競合、失敗の後の再要求
+    ondemand_race   親と要求の子（OnDemand）。部分木の閉鎖と個別の操作の競合、祖先の自動生成と取り下げ、再要求
+    required        親と必須の子（NecessaryAlways）。子の失敗・遅らせた Remove・解放の失敗と、親の生成・撤去の競合
+    chain_fault     3 段の木。失敗と解放の失敗が上へ伝わる
+    poison          必須の子が 2 つ。片方の解放の失敗で名前が隔離された後の、親の再生成（PR #315 のレビューの反例）
+    rejoin          遅らせた Remove の後の再要求。新しい親の世代の下に、子の次の世代を作る（PR #315 のレビューの反例）
+    fork            Ready の枝と深い必須の枝（PR #309 の反例 3 の形）。別の枝の退場より先に解放しない
+    siblings        兄弟。2 巡の順（兄弟の退場の前に物理の解放をしない）、解放の失敗の後の他の Scene の進行
+    chain           3 段の木（根 → 必須の子 → 要求の孫）。名前だけの Add の祖先の自動生成、入れ子の撤去と取り下げ
+    incremental     必須の子と逐次の子（IncrementalAlways）。逐次の子は親の Ready を止めず、親の閉じは同時に届く
+
+== 2. hook の中の await の地図（PASS = 止まらない / FAIL = 止まる。期待と違えば設計か契約の誤り） ==
+  期待=PASS root_last=PASS uniform=PASS        stabled_awaits_parent_removal                    要求の子の OnStabled が親の Remove を出して await する
+  期待=PASS root_last=PASS uniform=PASS        stabled_awaits_self_removal                      OnStabled が自分の Remove を出して await する
+  期待=PASS root_last=PASS uniform=PASS        required_stabled_awaits_root_removal             必須の子の OnStabled が、Ready の前の親（根）の Remove を出して await する
+  期待=PASS root_last=PASS uniform=PASS        nested_required_awaits_root_removal              必須が 2 段。孫の OnStabled が根の Remove を出して await する
+  期待=PASS root_last=PASS uniform=PASS        incremental_stabled_awaits_parent_removal        逐次の子の OnStabled が親の Remove を出して await する（PR #309 の反例 1 の形）
+  期待=PASS root_last=PASS uniform=PASS        ondemand_under_required_awaits_parent_removal    必須の子 N の下の要求の子が、N の Remove を出して await する（根の Ready の後に効いて戻る）
+  期待=FAIL root_last=FAIL uniform=FAIL        required_stabled_awaits_own_removal              必須の子の OnStabled が自分の Remove（親の Ready まで遅れる）を await する
+  期待=FAIL root_last=FAIL uniform=FAIL        nested_required_awaits_direct_parent_removal     必須が 2 段。孫の OnStabled が直親の Remove（根の Ready まで遅れる）を await する
+  期待=FAIL root_last=FAIL uniform=FAIL        loaded_awaits_self_removal                       OnLoaded が自分の Remove を出して await する
+  期待=FAIL root_last=FAIL uniform=FAIL        loaded_awaits_parent_removal                     OnLoaded が親の Remove を出して await する
+  期待=FAIL root_last=FAIL uniform=FAIL        preloaded_awaits_self_removal                    OnPreLoaded が自分の Remove を出して await する
+  期待=FAIL root_last=FAIL uniform=FAIL        preunload_awaits_parent_removal                  片付けの hook（OnPreUnLoaded）が親の Remove を出して await する
+  期待=FAIL root_last=FAIL uniform=FAIL        afterunload_awaits_self_removal                  片付けの hook（OnAfterUnLoaded）が自分の撤去の完了を await する
+  期待=PASS root_last=PASS uniform=PASS        stabled_awaits_sibling_removal                   要求の子の OnStabled が、兄弟の Remove を出して await する
+  期待=FAIL root_last=FAIL uniform=FAIL        preunload_awaits_sibling_removal                 片付けの hook（OnPreUnLoaded）が、同じ撤去に入っている兄弟の Remove を await する（PR #315 のレビュー）
+
+== 3. 契約の例（入力列 → 期待する観測。今の製品の test・仕様と、レビューの反例から起こした） ==
+  root_last=PASS uniform=PASS        preload_cancel_runs_cleanup              PreLoad の途中まで確保した物を返す先を、取消でも通る
+                                       出どころ: SceneDirectorCancellationTests.CleanupCanceledScene_CallsAfterUnLoad
+  root_last=PASS uniform=PASS        preload_failure_runs_cleanup             PreLoad の途中の例外でも、後始末を 1 回通る
+                                       出どころ: SceneDirector.Unloading.cs の取消の掃除（AfterUnload → ReleaseScene → Dispose）
+  root_last=PASS uniform=PASS        load_failure_then_release_failure        生成の失敗の回収で、解放も失敗した時の 2 つの例外
+                                       出どころ: SceneFailureReclaimTests.ReclaimReleaseFailure_RequestsSettleWithCleanupFailure（AC7-d）
+  root_last=PASS uniform=PASS        required_child_failure_fails_parent      需要の見直しより先に、失敗を親へ伝える
+                                       出どころ: 05-scene.md §5.14「Ready の前の失敗」
+  root_last=PASS uniform=PASS        rejoin_binds_under_new_parent            遅らせた Remove の後の再要求
+                                       出どころ: 05-scene.md §5.14「同じ名前の次の世代」
+  root_last=PASS uniform=PASS        tree_preload_before_physical_load        木の PreLoad が先、実体は後（孫以下を含む）
+                                       出どころ: SceneDirector.Loading.cs の LoadSceneBase の再帰
+  root_last=PASS uniform=PASS        third_request_keeps_demand               要求は 1 件ずつ数える
+                                       出どころ: PR #315 のレビュー（要求の数え方）
+  root_last=PASS uniform=PASS        child_end_restarts_parent                1 件でも進んだら、全部の個体を見直す
+                                       出どころ: PR #315 のレビュー（pump の見直し）
+  root_last=PASS uniform=PASS        quarantined_required_child               閉じる規則を、効果を始める規則より先に適用する
+                                       出どころ: PR #315 のレビュー（隔離の後の再生成）
+  root_last=PASS uniform=PASS        ancestor_with_own_demand_survives        要求の子の失敗は、親に作用しない
+                                       出どころ: SceneFailureReclaimTests.AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady（AC16）
+  root_last=PASS uniform=PASS        ondemand_child_starts_at_parent_active   要求の子が始まる時点
+                                       出どころ: 契約の変更 Δ6・Δ7 の印（今の実装と違うのは意図。K2 で測る）
+
+== 4. 変異（規則を 1 つ壊す。どこでも FAIL にならない変異は「未検出」） ==
+  検出   abandon_inflight               閉じた時に進行中の物理ロードを待たずに下りる（始めた段を捨てる）
+         最初の検出: root_last / single / S12 持ち主の居ない実体が残った（漏れ）: A（4 歩）
+  検出   parent_phys_no_wait_children   子の終わりを待たずに親の物理の解放を始める
+         最初の検出: root_last / ondemand_exit / S2 子が終わる前に親が物理の解放を始めた: P#0（2 歩）
+  検出   no_cohort_gate                 同じ撤去の仲間の退場を待たずに物理の解放を始める（2 巡の関門を外す）
+         最初の検出: root_last / chain_fault / S6 同じ撤去の仲間が退場する前に物理の解放を始めた: L#0（仲間 M#0）（8 歩）
+  検出   forward_when_closing           閉じた個体を Ready まで前進させてから外す（現行の保留の形）
+         最初の検出: root_last / single / S5 閉じた個体が前進した（物理ロード）: A#0（2 歩）
+  検出   slot_leak_on_fail              前進の失敗で、枠を返さずに終わる
+         最初の検出: root_last / single / S12 持ち主の居ない実体が残った（漏れ）: A（4 歩）
+  検出   slot_no_exclusion              枠が塞がっていても取る
+         最初の検出: root_last / single / S3 同じ名前の枠を 2 つの個体が持っている: A（3 歩）
+  検出   req_child_fail_ignored         必須の子の失敗を親が無視して進む
+         最初の検出: root_last / required_exit / S18 必須の子が失敗したのに、Ready の前の親が失敗で閉じていない: C#0（親 P#0）（3 歩）
+  検出   exit_failed_stage              失敗した段（実体のロード・論理）を入った物として扱い、その出口を走らせる
+         最初の検出: root_last / single / S4 入っていない段の出口を走らせた（PHYS）: A#0（3 歩）
+  検出   late_stabled_ready             閉じた後に戻った OnStabled で Ready を立てる
+         最初の検出: root_last / single / S5 閉じた個体が Ready に達した: A#0（6 歩）
+  検出   dispose_keeps_inflight         Dispose の後も段の完了を処理する
+         最初の検出: root_last / single / S10 Dispose の後に段の完了を処理した: A#0:E:PreLoad（3 歩）
+  検出   poison_ignored                 隔離した枠を取る
+         最初の検出: root_last / single / S9 隔離した名前の枠を個体が持っている: A（5 歩）
+  検出   retire_no_wait_children        子孫が静かになるのを待たずに論理の退場を始める
+         最初の検出: root_last / chain_fault / S1 子孫が論理的に居るのに親が退場を始めた: M#0（子孫 L#0）（7 歩）
+  検出   close_not_propagated           close を子孫へ伝えない
+         最初の検出: root_last / ondemand_exit / S5 閉じた親の下に、閉じていない子が居る: D#0（2 歩）
+  検出   removal_settles_at_retire      Remove の結果を、終わりではなく退場で確定する
+         最初の検出: root_last / single / S11 Remove の結果が個体の終わりの前に確定した: A#0（5 歩）
+  検出   root_retires_early             閉鎖の根が、子孫の終わりを待たずに退場を始める（root_last の順を破る）
+         最初の検出: root_last / ondemand_exit / S14 閉鎖の根が、子孫の終わりの前に退場を始めた: P#0（子孫 D#0）（5 歩）
+  検出   no_withdraw_close              需要が無くなっても閉じない
+         最初の検出: root_last / single / S13 需要の無い個体が Ready に達した: A#0（6 歩）
+  検出   failure_settles_as_removed     失敗で閉じた個体の要求を「外された」で決着させる
+         最初の検出: root_last / single / S15 要求の結果が、個体が閉じた原因と合わない: A#0（4 歩）
+  検出   required_remove_immediate      必須の子への Remove を、親の Ready を待たずにすぐ効かせる
+         最初の検出: root_last / required_exit / L1 進めない状態で個体が止まった: P#0（depth=4 dir=Up 段=- closed=0 stab=0 want=0）（5 歩）
+  検出   unwind_waits_stabled           戻しが OnStabled の戻りを待つ
+         最初の検出: root_last / hook の待ち stabled_awaits_parent_removal / L1 進めない状態で個体が止まった: P#0（depth=6 dir=Down 段=- closed=1 stab=2 want=0）（8 歩）
+  検出   relfail_ends_before_children   実体の解放に失敗した個体を、子の終わりを待たずに終わらせる
+         最初の検出: root_last / chain_fault / S2 個体が、終わっていない子孫を残して終わった: M#0（子孫 L#0）（9 歩）
+  検出   after_unload_no_wait_cohort    仲間の実体が外れるのを待たずに後始末の hook を始める（3 相目の関門を外す）
+         最初の検出: root_last / chain_fault / S16 同じ撤去の仲間の実体が外れる前に後始末を始めた: L#0（仲間 M#0）（9 歩）
+  検出   slot_not_fifo                  名前の枠を世代の順に渡さない（待っている世代のどれが取ってもよい）
+         最初の検出: root_last / required_exit / C1 pump の結果が個体を進める順で変わった（合流しない）（4 歩）
+  検出   deferred_remove_any_order      遅らせた Remove を、祖先のそれより先に効かせてよい
+         最初の検出: root_last / fork / C1 pump の結果が個体を進める順で変わった（合流しない）（19 歩）
+  検出   pump_interleaved               閉じる規則と進める規則を、個体を見る順のまま混ぜて適用し、子を 1 つずつ作る（直す前の pump）
+         最初の検出: root_last / poison / C1 pump の結果が個体を進める順で変わった（合流しない）（13 歩）
+  検出   pump_no_rescan                 pump が 1 巡で打ち切る（1 件進んだ後に見直さない）
+         最初の検出: root_last / single / L1 進めない状態で個体が止まった: A#0（depth=1 dir=Up 段=- closed=0 stab=0 want=0）（1 歩）
+  検出   preload_cancel_skips_finalize  PreLoad が失敗・取消で戻った時に、後始末（OnAfterUnLoaded と asset の解放）を飛ばす
+         最初の検出: root_last / single / S21 出口の要る段を残して終わった（PRE）: A#0（3 歩）
+  検出   add_settles_at_close           Add の結果を、個体の終わりではなく、閉じた時に渡す
+         最初の検出: root_last / single / S17 Add の結果が、個体の終わりの前に確定した: A#0（2 歩）
+  検出   drop_cleanup_failure           解放の失敗で終わった個体の要求へ、解放の例外を載せない
+         最初の検出: root_last / single / S15 解放の失敗で終わった個体の要求に、解放の例外が載っていない: A#0（4 歩）
+  検出   demand_before_required_failure 必須の子の失敗を親へ伝える前に、需要を見直す（親が「取り下げ」で閉じる）
+         最初の検出: root_last / required_exit / S18 必須の子が失敗したのに、Ready の前の親が失敗で閉じていない: C#0（親 P#0）（3 歩）
+  検出   join_by_name_only              Add が、親の個体を照合せずに名前だけで合流する
+         最初の検出: root_last / rejoin / S20 要求が、解決した親と違う親の下の個体に合流した: L#0（4 歩）
+  検出   phys_waits_direct_children_only 実体のロードの前に待つ PreLoad を、直接の子だけにする（孫以下を待たない）
+         最初の検出: root_last / fork / S19 木の PreLoad が済む前に実体のロードを始めた: P#0（4 歩）
+  検出   holds_capped_at_two            同じ個体への要求を 2 件までしか数えない
+         最初の検出: root_last / 契約の例 third_request_keeps_demand / 期待と違う: 3 件のうち 2 件を取り下げても、残る 1 件の需要で個体は閉じない（5 歩）
+
+所要 838 秒。終了コード 0（0 = 設計のままは全部 PASS、hook の地図は期待と一致、契約の例は全部 PASS、変異は全部検出）
+exit=0
