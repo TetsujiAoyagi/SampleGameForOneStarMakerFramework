@@ -6,7 +6,7 @@
 - status: `B`（Phase B 実装・機械検査・Editor compile 確認完了。Unity tests / Build / AC7 は後続）
 - branch: `claude/scene-load-probes`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`（`develop`、PR #353 のマージ。#344・#348 を含む）。当初の現況の調査と A2 の base は §5.1 に記録した
-- implementation head commit: `a3f5587a`（Phase B 実装 commit。HANDOFF-only follow-up は次の commit）
+- implementation head commit: `a3f5587a09c2d3ee565e8e4a9a525386f799ef4b`
 - A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
@@ -16,10 +16,10 @@
 - Phase A snapshot: 未生成（今回の環境では Artifact Storage を利用できないことを owner が受容。A3 の本文は Git の固定 commit で渡す。判定 C と証拠の監査への snapshot の保存・取得案内は未完了）
 - Phase B result / evidence bundle / C' blind bundle: B 結果は本節末尾に記録。Artifact Storage は store-not-migrated のため証拠 bundle 未保存。raw 保全・取得案内は後続 C 実測で行う。
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（本書末尾に結果を記録済み）。
-  - 次の作業: 既存 Draft PR に実装を push し、状態ブロック・実装要約・外部実装レビュー依頼を更新する。その後、動作確認担当へ引き継ぐ。
-  - 引き継ぐ commit: A3 凍結 commit `cb1c52875b8f4520e7c8a58c75ae801d66c59dc3`。B の実装 head / 引継ぎ SHA は PR 状態ブロックと親への報告に記録する。
-  - 必要な権限: Phase B は編集・機械検査・Editor のコンパイル確認・既存 Draft PR の更新。.NET の test と生成器は Editor の無い環境でもよい。Unity バッチテスト、Build、AC7 実測、判定照合 script は後続担当。
+  - 次の Phase・役割: B と別の動作確認担当。
+  - 次の作業: 凍結 §5 の軽い確認を行う。Unity batch tests、Build、AC7 実測と判定照合は後段の担当へ渡す。
+  - 引き継ぐ commit: 本票を含む commit（実 SHA は tree の外で通知）。
+  - 必要な権限: 動作確認担当は凍結 §5 の軽い確認を行う。Unity batch tests、Build、AC7 実測、判定照合 script は後段担当。
   - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
   - 引き渡さないもの: なし。
 
