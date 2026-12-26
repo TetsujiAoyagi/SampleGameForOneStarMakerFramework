@@ -133,6 +133,14 @@ layer は managed element の順序付き集合を持ち、activation 時に pen
 - 登録直後は pending 状態
 - `ActivatePendingRegistrations()` 後に active 実行列へ入る
 
+直接登録で層が増えても、活性化・Update・LateUpdate の各走査は処理中の層の次から続けます。
+現在の層以前に追加した層へ戻らず、後に追加した層には同じ走査で到達します。
+並びは layerOrder、同順位なら ID の序数順です。
+
+- managed の Start は層ごとの活性化開始時に pending だった要素だけに届きます。Start 中に未処理の層へ直接登録すると同じ活性化で開始できます。
+- Update 中の managed 登録は活性化を別途呼ばない限り pending のままです。native はその段で未処理の層に直接登録すると同じ段で実行され得ます。
+- キューを介した要求の取り出し時点は変わりません。活性化を入れ子で呼んだ場合も、外側の走査の位置は独立です。
+
 ### native pipeline 登録
 
 2 段階で扱います。

@@ -20,7 +20,7 @@ namespace OneStarMaker.Tests.UpdateSystem
     /// 同一 layer 内では native が managed より先に走る。
     /// </description></item>
     /// <item><description>
-    /// 遅延反映 — Update / start 中の登録・解除はそのフレームには効かず、
+    /// 遅延反映 — Update / start 中の同一 layer への登録・解除はそのフレームには効かず、
     /// ActivatePendingRegistrations / ApplyStructuralChanges を跨いで初めて反映される。
     /// </description></item>
     /// <item><description>
