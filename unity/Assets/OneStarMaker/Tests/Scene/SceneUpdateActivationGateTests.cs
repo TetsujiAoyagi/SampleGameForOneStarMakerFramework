@@ -513,7 +513,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(UpdateSystemRuntime.RegisterElement(Layer, new CountingElement()), Is.True);
                 Assert.That(RunDriverFrame(host), Is.True);
                 Assert.That(clockReads, Is.EqualTo(3));
-                Assert.That(sink.Records, Has.Count.EqualTo(1));
+                Assert.That(sink.Records.Count, Is.EqualTo(1));
                 Assert.That(sink.Records[0].Name, Is.EqualTo(TelemetryStartType.UpdateActivationGate));
             }
             finally

@@ -63,7 +63,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 native.SecondNative.TrySetResult(new FakeScene());
                 await second;
 
-                Assert.That(sink.Records, Has.Count.EqualTo(2));
+                Assert.That(sink.Records.Count, Is.EqualTo(2));
                 var firstRow = sink.Records.Single(r => r.Payload.TargetIdentity == "first");
                 var secondRow = sink.Records.Single(r => r.Payload.TargetIdentity == "second");
                 Assert.That(firstRow.Payload.LoadProbe.QueueMicroseconds, Is.Not.Null);
@@ -143,7 +143,7 @@ namespace OneStarMaker.Tests.Editor.Build
                     hasQueue: true, hasNativeStart: true, hasNativeDuration: false);
                 // The late native result is cleaned up by the session after the canceled call has reported.
                 native.SecondNative.TrySetResult(new FakeScene());
-                Assert.That(sink.Records, Has.Count.EqualTo(4));
+                Assert.That(sink.Records.Count, Is.EqualTo(4));
 
                 var failedNative = assets.LoadContentSceneAsync("second", "Full").AsTask();
                 Assert.That(native.CallCount, Is.EqualTo(3));
@@ -214,7 +214,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 Assert.That(native.FirstStarted, Is.True);
                 native.FirstNative.TrySetResult(new FakeScene());
                 Assert.That((await off).IsLoaded, Is.True);
-                Assert.That(sink.Records, Has.Count.EqualTo(1));
+                Assert.That(sink.Records.Count, Is.EqualTo(1));
 
                 AppTelemetry.Level = TelemetryLevel.Summary;
                 var summary = assets.LoadContentSceneWithProbeClock("second", "Full", () => Point(1000), () => 1000);
@@ -266,7 +266,7 @@ namespace OneStarMaker.Tests.Editor.Build
             string identity, string stage, bool success, bool hasQueue, bool hasNativeStart, bool hasNativeDuration)
         {
             var records = sink.Records;
-            Assert.That(records, Has.Count.EqualTo(count), stage);
+            Assert.That(records.Count, Is.EqualTo(count), stage);
             var row = records[count - 1];
             Assert.That(row.Name, Is.EqualTo(TelemetryStartType.ContentSceneLoad));
             Assert.That(row.Kind, Is.EqualTo(TelemetryKind.Span));

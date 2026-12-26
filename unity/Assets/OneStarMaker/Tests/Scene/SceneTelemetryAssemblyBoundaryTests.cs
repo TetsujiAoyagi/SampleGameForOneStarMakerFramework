@@ -65,6 +65,18 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", UtcNow, 1),
             ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", StartNew, 1),
 
+            // 新たに走査する primitive が既存の Scene 観測で使われる位置と回数。
+            ("SceneDirector+<AddSceneRequest>d__.MoveNext/0", IsEnabled, 2),
+            ("SceneDirector+<UnloadSceneCore>d__.MoveNext/0", IsEnabled, 1),
+            ("SceneDirector.<UnloadSceneCore>g__WriteOutcome/4", IsEnabled, 1),
+            ("SceneDirector.WriteRemoveOutcome/3", IsEnabled, 1),
+            ("SceneTelemetry.BuildRecord/6", SessionId, 1),
+            ("SceneTelemetry.BuildRecord/6", NextProducerSequence, 1),
+            ("SceneTelemetry.CanBuildSpan/3", IsEnabled, 1),
+            ("SceneTelemetry.Write/7", IsEnabled, 1),
+            ("SceneTelemetry.Write/7", WriteRecord, 1),
+            ("SceneTransitions.FinishSpan/5", IsEnabled, 1),
+
             // 時計の換算。
             ("SceneTelemetry.ObservationMicroseconds/0", "call | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             ("LoadProbeTelemetry.ObservationMicroseconds/0", "call | Stopwatch.GetTimestamp()", 1),

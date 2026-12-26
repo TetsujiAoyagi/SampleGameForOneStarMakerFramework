@@ -159,7 +159,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>宣言型・名前・引数の数。compiler の付ける連番は、他の method の増減で変わるので落とす。</summary>
         private static string MethodName(MethodBase method)
-            => Regex.Replace(TypeName(method.DeclaringType!), "d__[0-9]+", "d__") + "." + method.Name + "/" + method.GetParameters().Length;
+            => Regex.Replace(TypeName(method.DeclaringType!), "d__[0-9]+", "d__") + "." + Regex.Replace(method.Name, @"\|[0-9]+_[0-9]+$", "") + "/" + method.GetParameters().Length;
 
         private static string Signature(MethodBase method)
         {

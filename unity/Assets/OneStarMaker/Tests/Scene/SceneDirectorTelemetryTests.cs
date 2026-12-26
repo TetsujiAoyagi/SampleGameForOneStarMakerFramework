@@ -530,7 +530,8 @@ namespace OneStarMaker.Tests.SceneSystem
                     await UniTask.Yield(PlayerLoopTiming.Update);
                 Assert.That(director.IsSceneStable(identity), Is.True);
                 Assert.That(request.Instance!.HasReachedReady, Is.False);
-                var stable = sink.Records.Single(r => r.Payload.StreamingStats.DirectorObservationId.HasValue);
+                var stable = sink.Records.Single(r => r.Name == TelemetryStartType.ScenePhase &&
+                    r.Payload.StreamingStats.DirectorObservationId.HasValue);
                 Assert.That(stable.Name, Is.EqualTo(TelemetryStartType.ScenePhase));
                 Assert.That(stable.Payload.Stage, Is.EqualTo("Initializing"));
                 Assert.That(stable.Payload.InstanceSequence, Is.EqualTo(request.Instance.Sequence));

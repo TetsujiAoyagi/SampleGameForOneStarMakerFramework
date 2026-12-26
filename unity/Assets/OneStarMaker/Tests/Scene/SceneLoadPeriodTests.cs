@@ -131,7 +131,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var summary = new SceneTelemetry(new SceneTelemetry.Builders(), "summary", 3, 4);
                 summary.OnLoadStarted();
                 summary.OnPhaseEnded(SceneState.Initializing, 0, SceneState.Stable);
-                Assert.That(sink.Records, Has.Count.EqualTo(1));
+                Assert.That(sink.Records.Count, Is.EqualTo(1));
                 Assert.That(sink.Records[0].Name, Is.EqualTo(TelemetryStartType.SceneLoadPeriod));
                 Assert.That(sink.Records[0].Payload.Stage, Is.EqualTo("Stable"));
             }
