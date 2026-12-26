@@ -219,10 +219,14 @@ namespace OneStarMaker.Runtime.BuildContent
         internal const string IntegrityAction = "取得元の content を配り直す。";
         internal const string PrefetchImpact = "この Play の間は先読みを止める。残りの単位は要求の時に取る。";
 
+        internal static ContentUnitAcquisitionUnitResult? FailedUnit(ContentUnitAcquisitionResult result)
+            => result.Units.LastOrDefault(x => x.Result.State != ContentAcquisitionState.Acquired
+                && x.Result.State != ContentAcquisitionState.AlreadyInstalled);
+
         /// <summary>単位の組の取得が成功せずに終わった時の報告。</summary>
         internal static string ForAcquisition(ContentUnitSupplyBatchKind kind, ContentUnitAcquisitionResult result)
         {
-            var failed = result.Units.LastOrDefault(x => x.Result.State != ContentAcquisitionState.Acquired && x.Result.State != ContentAcquisitionState.AlreadyInstalled);
+            var failed = FailedUnit(result);
             string label;
             string action;
             switch (failed?.Result.Exhausted ?? ContentExhaustedClass.None)

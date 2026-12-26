@@ -1,8 +1,12 @@
 #nullable enable
 
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.CameraSystem.Hosting;
+using OneStarMaker.Runtime.ContentResolution;
 using OneStarMaker.Runtime.Rendering.Environments;
 using OneStarMaker.Runtime.Rendering.Vfx;
 using OneStarMaker.Runtime.SceneSystem;
@@ -25,6 +29,7 @@ namespace SampleGame.DependOnAll
         private readonly CellCompanionSet _companionSet;
         private readonly IRenderEnvironment _renderEnvironment;
         private readonly IVfxSystem _vfx;
+        private readonly Func<CancellationToken, UniTask<ContentReadiness.Result>>? _ensureContentReady;
         /// <summary>
         /// Bootstrap が構成した唯一の <see cref="ILoggerFactory"/> を受け取る。
         /// Game 層で <see cref="OneStarMaker.Foundation.Logging.AppLoggerFactory"/> を再生成すると、
@@ -40,7 +45,8 @@ namespace SampleGame.DependOnAll
             ICameraBackgroundApplier backgroundApplier,
             CellCompanionSet companionSet,
             IRenderEnvironment renderEnvironment,
-            IVfxSystem vfx)
+            IVfxSystem vfx,
+            ContentReadiness? contentReadiness = null)
         {
             _loggerFactory = loggerFactory ?? throw new System.ArgumentNullException(nameof(loggerFactory));
             // OutGame は MainView の背景を初期化するため、CameraSystem と applier は任意依存ではない。
@@ -51,6 +57,7 @@ namespace SampleGame.DependOnAll
             _companionSet = companionSet;
             _renderEnvironment = renderEnvironment ?? throw new System.ArgumentNullException(nameof(renderEnvironment));
             _vfx = vfx ?? throw new System.ArgumentNullException(nameof(vfx));
+            if (contentReadiness != null) _ensureContentReady = contentReadiness.EnsureAllAsync;
         }
 
         public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
@@ -77,7 +84,7 @@ namespace SampleGame.DependOnAll
 
             return sceneResource.Identity switch
             {
-                "Title" => new TitleScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
+                "Title" => new TitleScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _ensureContentReady),
                 "OutGameScene" => new OutGame.OutGameScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _cameraBackgroundApplier, _cameraSystem),
                 "OutGameSession" => new OutGame.OutGameSession(sceneResource, sceneQuery, sceneController, _loggerFactory),
                 "HomeScene" => new OutGame.Home.HomeScene(sceneResource, sceneQuery, sceneController, _loggerFactory),

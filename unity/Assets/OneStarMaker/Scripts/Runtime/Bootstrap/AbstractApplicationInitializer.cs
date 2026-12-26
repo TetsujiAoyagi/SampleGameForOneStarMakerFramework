@@ -141,6 +141,9 @@ namespace OneStarMaker.Runtime
         /// </summary>
         protected ContentRequestLoader? ContentLoader => _contentLoader;
 
+        /// <summary>Scene factory の組み立て時に渡す content 登録の待ち口。</summary>
+        protected ContentReadiness ContentReadiness { get; private set; } = null!;
+
         /// <summary>
         /// Game が VFX を起動・登録する窓口。BeforeSceneLoad 完了後は非 null で、VFX backend を構成していない・非対応の
         /// 環境でも何もしない handle を返す（Game に対応可否の分岐を書かせない）。
@@ -421,6 +424,7 @@ namespace OneStarMaker.Runtime
                 await OnServicesInitializing(ct);
 
                 progress.Stage = "create-scene-factory";
+                ContentReadiness = new ContentReadiness(() => _contentDirectorySession);
                 var sceneFactory = CreateSceneFactory();
 
                 progress.Stage = "resolve-scene-variant";
@@ -532,6 +536,8 @@ namespace OneStarMaker.Runtime
                             break;
                         case PlayerFirstSceneRoute.Playable:
                             await LoadPlayerFirstSceneAsync(progress, ct);
+                            if (_contentDirectorySession?.VerifiedUnits != null)
+                                ContentUnitStartup.StartPrefetch(_contentDirectorySession);
                             break;
                         default:
                             throw new InvalidOperationException("Unknown first scene route.");
