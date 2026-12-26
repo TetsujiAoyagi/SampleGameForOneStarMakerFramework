@@ -3,19 +3,19 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（revision 1、外部所見反映済み、未凍結）
+- status: `A`（revision 1、A3 凍結済み、Phase B 未着手）
 - branch: `codex/asset-load-lifetime`
 - implementation base commit: `055dd383c54abd4d1d1a3e55c20a6265f6c35411`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-26、owner が「#359 のA3はこの内容で凍結で」と指示。対象は revision 1、承認時の Draft PR head `67f66fa5037095cec65ab282538a9d0fb384469d`。最終外部計画レビューは同じ head を確認し、追加指摘なしで完了。§1 の実 Scene 残留の受容を含む既存の受け入れ境界を凍結する。[最終外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/359#pullrequestreview-6511626218)
 - risk: `high`（所有権・寿命と await の順序）
 - owner: TetsujiAoyagi
 - created: 2026-12-26
 - expires: マージまたは取り下げ時
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の取得・Shutdown 契約と `unity/Assets/Docs/Architecture/05-scene.md` §5.14 への参照
-- Phase A snapshot: 未生成。レビュー対象の HANDOFF は Draft PR のコミットで固定する。
+- Phase A の固定入力: この票を含む Draft PR #359 の凍結コミットにある HANDOFF。Git 外の補助 file と機械向けの期待値 file は不要。
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。実行側のローカル担当から C / C' にそれぞれ取得案内を渡す。
-- 引継ぎ票: 次は owner の凍結判断。直近の外部レビューは前版の修正差分を確認済み。実 Scene の残存範囲は §5.1 のとおり受容済み。今回追加した個別 unload の補足と判定条件を含めて凍結対象とし、承認後に B へ渡す。
+- 引継ぎ票: 次は Phase B の実装担当（新しいセッション）。#359 の凍結コミットと PR の状態ブロックを照合し、§0〜§5 と Phase B の共通手順に従って #335 と #338 を実装する。Unity 6000.6.9f1 と描画を使える Windows ローカル環境で §5 の限定 EditMode を実行する。凍結した受け入れ境界や責務配置を変える必要が出た場合は §2 の停止規則に従い A に戻す。実装と同じ head の確認結果を §6 に記録し、実装 head と引継ぎ票を固定して #359 に push する。
 
 ## 1. 目的と対象外
 
