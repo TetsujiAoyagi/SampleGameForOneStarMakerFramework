@@ -129,8 +129,10 @@ namespace OneStarMaker.Tests.AssetManagement
             void Tick(uint frame) => sampler.OnElementLateUpdate(new UpdateFrameContext(frame, 0, 0, 0, false));
             try
             {
-                registry.Acquire("a", key, asset, AssetOwner.Scene("A"), key.Type, false);
-                registry.Acquire("b", key, asset, AssetOwner.Scene("B"), key.Type, false);
+                var a = new AssetAcquisition(AssetOwner.Scene("A"));
+                var b = new AssetAcquisition(AssetOwner.Scene("B"));
+                registry.Acquire("a", key, asset, a, key.Type, false);
+                registry.Acquire("b", key, asset, b, key.Type, false);
                 sampler.OnElementStart();
                 Tick(1);
                 Assert.That((clockReads, captures, emitted.Count), Is.EqualTo((0, 0, 0)));
@@ -139,8 +141,8 @@ namespace OneStarMaker.Tests.AssetManagement
                 now = 1;
                 Tick(2);
                 Assert.That(captures, Is.EqualTo(1), "one sample per frame");
-                registry.Release("b", AssetOwner.Scene("B"), out _);
-                registry.Release("a", AssetOwner.Scene("A"), out _);
+                registry.Release(b);
+                registry.Release(a);
                 registry.Acquire("b", key, asset, AssetOwner.Scene("B"), key.Type, false);
                 registry.Acquire("a", key, asset, AssetOwner.Scene("A"), key.Type, false);
                 Tick(3);

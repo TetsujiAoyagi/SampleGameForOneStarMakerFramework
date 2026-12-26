@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetManagement;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
 using UnityEngine;
@@ -17,11 +18,24 @@ namespace SampleGame.Tests.Editor.Build
 {
     /// <summary>
     /// 検証 Play の段の順序と停止、1 つずつ、取り消し。段は偽物で、install の未完了は TaskCompletionSource で保つ（待ち時間は使わない）。
+    /// 実物の開始検査を通る test が開発者の Variant profile の選択で拒否されないよう、選択の問い合わせは SetUp で外し TearDown で戻す。
     /// </summary>
     public sealed class VerifyPlaySequenceTests
     {
         private static readonly PublishedContent Published = new("published", "abc", "rev", "set", "spring-full", "Full",
             Array.Empty<KeyValuePair<string, string>>());
+
+        private Func<string?>? _savedResolver;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _savedResolver = SceneVariantRuntimeBridge.EditorSceneVariantResolver;
+            SceneVariantRuntimeBridge.EditorSceneVariantResolver = null;
+        }
+
+        [TearDown]
+        public void TearDown() => SceneVariantRuntimeBridge.EditorSceneVariantResolver = _savedResolver;
 
         [TestCase(false, false)]
         [TestCase(false, true)]

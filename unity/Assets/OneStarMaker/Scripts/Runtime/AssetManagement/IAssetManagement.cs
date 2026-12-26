@@ -51,7 +51,11 @@ namespace OneStarMaker.Runtime.AssetManagement
             bool worldSpace = false,
             CancellationToken ct = default);
 
-        /// <summary>Manual owner で取得したハンドルを明示解放する。</summary>
+        /// <summary>
+        /// owner の種類にかかわらず、このハンドルの取得一回分を明示解放する。
+        /// 自動回収済み、明示解放済み、または別の管理インスタンスが発行したハンドルでは何も変えない。
+        /// 共有中は <see cref="IAssetHandle.IsValid"/> が true のままでも、同じ取得は二度返せない。
+        /// </summary>
         void Release(IAssetHandle handle);
 
         /// <summary>

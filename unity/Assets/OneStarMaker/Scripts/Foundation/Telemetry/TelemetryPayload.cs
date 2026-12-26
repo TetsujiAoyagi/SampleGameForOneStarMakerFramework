@@ -293,6 +293,15 @@ namespace OneStarMaker.Foundation.Telemetry
                 streamingStats: new StreamingStatsFields(
                     observationMicroseconds: observationMicroseconds, directorObservationId: directorObservationId));
 
+        /// <summary>要求の決着時刻と、受理で決まった個体を記録する。</summary>
+        public static TelemetryPayload ForSceneRequest(string targetIdentity, string stage, long instanceSequence,
+            long? directorObservationId, long observationMicroseconds)
+            => new(TelemetryPayloadShape.Lifecycle, targetIdentity, stage,
+                0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0,
+                instanceSequence: instanceSequence,
+                streamingStats: new StreamingStatsFields(
+                    observationMicroseconds: observationMicroseconds, directorObservationId: directorObservationId));
+
         public static TelemetryPayload ForFrameInterval(string? targetIdentity, string? stage, in FrameIntervalFields fields)
             => new(TelemetryPayloadShape.FrameInterval, targetIdentity, stage,
                 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, fields.UnityFrame ?? 0,

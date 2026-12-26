@@ -818,6 +818,12 @@ public interface IAssetManagement
 
 `AssetOwner.App` / `AssetOwner.Scene(sceneIdentity)` / `AssetOwner.Bind(go)` / `AssetOwner.Manual` で寿命を明示する。内部 backend は `IAssetBackend` で、`AsyncOperationHandle` / `SceneInstance` / `Addressables.` は公開 API に出さない。
 
+### アセットの取得と返却
+
+同じアセットを複数回取得しても、ハンドルごとに一回分を所有する。`Release(handle)` と Scene・GameObject の自動回収のうち、先に到達した方がその一回分を返す。同じハンドルを再度返したり、別の `AssetManagement` が発行したハンドルを渡したりしても、他の取得は減らない。
+
+最後の取得を返した時点で、アセットは常駐キャッシュまたは backend への返却に進む。返却済みのハンドルも共有中の同じ項目は読み取れる。最後の取得が終わると `IsValid` は `false`、`Value` は `null` になり、同じアセットをキャッシュから再取得しても旧ハンドルは復活しない。
+
 ### Scene 解放の役割分担
 
 | API | 用途 | Scene backend Unload | 同期性 |

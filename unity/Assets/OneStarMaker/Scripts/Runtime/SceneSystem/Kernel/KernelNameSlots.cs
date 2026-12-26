@@ -105,6 +105,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return line.Count > 0 && line[0] == instance;
         }
 
+        /// <summary>列の先頭の個体（列が空なら null）。枠を待つ個体が、待つ相手として読む。</summary>
+        internal KernelInstance? FirstInLine(int name)
+        {
+            List<KernelInstance> line = _generations[name];
+            return line.Count > 0 ? line[0] : null;
+        }
+
         internal void Enqueue(KernelInstance instance)
         {
             List<KernelInstance> line = _generations[instance.Name];
