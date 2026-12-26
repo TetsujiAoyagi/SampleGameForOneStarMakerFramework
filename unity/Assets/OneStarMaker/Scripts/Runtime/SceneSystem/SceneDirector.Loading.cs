@@ -51,6 +51,58 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        /// <summary>
+        /// ロードに失敗した祖先の、生成の手順と片付けの終わりを待つ。祖先の PreLoad に合流した個体は、祖先の回収が始まるより先に失敗を
+        /// 受けて終わるので、自分の側の待ち（<see cref="WhenGenerationSettled"/>）だけでは祖先の片付けがその後に続く。
+        /// 失敗していない祖先は待たない。例外は投げない。
+        /// </summary>
+        internal async UniTask WhenFailedAncestorsSettled(SceneInstance instance)
+        {
+            // 失敗の印は、待つと変わる（PreLoad の記録は、合流した側の継続から戻ると消える）。待つ前に全部を選ぶ。
+            var failed = new List<SceneInstance>(2);
+            for (var ancestor = instance.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
+            {
+                if (IsLoadFailed(ancestor))
+                {
+                    failed.Add(ancestor);
+                }
+            }
+
+            // 親が結ばれる前に終わった個体は、生成の手順が選んだ祖先だけを持つ。
+            for (var i = 0; i < (instance.Lineage?.Count ?? 0); i++)
+            {
+                var ancestor = instance.Lineage![i];
+                if (!failed.Contains(ancestor) && IsLoadFailed(ancestor))
+                {
+                    failed.Add(ancestor);
+                }
+            }
+
+            for (var i = 0; i < failed.Count; i++)
+            {
+                // 回収がまだ始まっていなければ、その終わりを待つ相手も無い。先に個体の終わりを待つ。
+                if (failed[i].Group is { Reclaim: null })
+                {
+                    await failed[i].WhenEnded;
+                }
+
+                await WhenGenerationSettled(failed[i]);
+            }
+        }
+
+        /// <summary>
+        /// 個体のロードが失敗したか。回収が始まる前は Failure が空なので、失敗で終わった PreLoad の記録も見る。
+        /// 例外の object では照合しない（hook が自分で投げた取消の例外は、合流した側には作り直されて届く）。
+        /// </summary>
+        private bool IsLoadFailed(SceneInstance instance)
+            => instance.Failure != null
+               || instance.Group?.Failure != null
+               || (_currentScenes.TryGetValue(instance.Identity, out var pair)
+                   && ReferenceEquals(pair.Lifetime, instance)
+                   && _inFlightSceneBaseLoads.TryGetValue(instance.Identity, out var preLoad)
+                   && ReferenceEquals(preLoad.Owner, pair.SceneBase)
+                   && preLoad.Completion.Task.Status is UniTaskStatus.Faulted or UniTaskStatus.Canceled);
+
         private bool HasUnsettledRequest(SceneInstance instance)
         {
             for (var i = 0; i < _requests.Count; i++)

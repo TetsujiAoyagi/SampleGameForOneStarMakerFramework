@@ -872,6 +872,7 @@ namespace OneStarMaker.Tests.SceneSystem
         /// <summary>
         /// P の生成を進めていた C1 の要求が取り下げられると、残る需要（C2）のために P の手順を引き継ぐ。引き継ぎは要求ではないので
         /// SceneLoad の行を書かず、行は要求ごとに 1 本のままである。
+        /// C2 を自分の PreLoad で止めておくので、P を Ready まで進められるのは引き継いだ手順だけである（引き継ぎが起きた事の証拠）。
         /// </summary>
         [UnityTest]
         public IEnumerator AncestorHandover_WritesOneLoadRowPerRequest() => UniTask.ToCoroutine(async () =>
@@ -888,6 +889,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var original = AppTelemetry.Level;
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
+            var c2Entered = new UniTaskCompletionSource();
+            var c2Release = new UniTaskCompletionSource();
             Factory.OnCreated = scene =>
             {
                 if (scene.SceneResource.Identity == "P")
@@ -896,6 +899,14 @@ namespace OneStarMaker.Tests.SceneSystem
                     {
                         entered.TrySetResult();
                         return release.Task;
+                    };
+                }
+                else if (scene.SceneResource.Identity == "C2")
+                {
+                    scene.PreLoadAction = _ =>
+                    {
+                        c2Entered.TrySetResult();
+                        return c2Release.Task;
                     };
                 }
             };
@@ -910,10 +921,18 @@ namespace OneStarMaker.Tests.SceneSystem
                 cancel.Cancel();
                 Assert.AreEqual(SceneRequestStatus.Withdrawn, (await withdrawn.Outcome).Status);
                 release.TrySetResult();
+                await c2Entered.Task;
+                for (var frame = 0; frame < 120 && !director.IsSceneStable("P"); frame++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.IsTrue(director.IsSceneStable("P"), "the handed-over build brings P to Ready");
+                Assert.AreEqual(SceneState.PreLoading, director.GetSceneState("C2"), "C2 has not driven P");
+                c2Release.TrySetResult();
                 await kept;
                 await UniTask.WaitUntil(() => director.InFlightOperationCount == 0);
 
-                Assert.IsTrue(director.IsSceneStable("P"));
                 CollectionAssert.AreEquivalent(
                     new[] { "C1:Canceled", "C2:Completed" },
                     sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad).Select(r => r.Payload.TargetIdentity + ":" + r.Payload.Stage));
@@ -921,6 +940,7 @@ namespace OneStarMaker.Tests.SceneSystem
             finally
             {
                 release.TrySetResult();
+                c2Release.TrySetResult();
                 Factory.OnCreated = null;
                 AppTelemetry.RemoveSink(sink);
                 AppTelemetry.Level = original;

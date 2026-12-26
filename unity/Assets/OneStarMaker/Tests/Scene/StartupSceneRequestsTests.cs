@@ -264,6 +264,70 @@ namespace OneStarMaker.Tests.SceneSystem
             }, "held original []");
         });
 
+        /// <summary>
+        /// 別の要求が出した親の PreLoad に合流している間に、その PreLoad が失敗した。失敗は親の回収が始まるより先に起動の Scene へ届くが、
+        /// 親の片付けが終わる前に戻らない。親の hook が自分で投げた取消の例外でも、正常に戻るのは片付けの後である。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Add_JoinedAncestorPreLoadFails_WaitsAncestorCleanup(
+            [Values(LoadType.NecessaryAlways, LoadType.OnDemand)] LoadType childLoadType,
+            [Values(false, true)] bool parentCancelsItself) => UniTask.ToCoroutine(async () =>
+        {
+            Build(("P", null, LoadType.OnDemand), ("C", "P", childLoadType));
+            Exception fault = parentCancelsItself
+                ? new OperationCanceledException("startup joined parent canceled itself")
+                : new InvalidOperationException("startup joined parent fault");
+            ExpectException(fault);
+            if (parentCancelsItself)
+            {
+                // 合流した側へは作り直した取消の例外が届くので、log は例外ごとの 1 回で 2 行になる。
+                ExpectException(fault);
+            }
+
+            await Check("the parent fails", async () => await FailJoinedPreLoad(fault, parentThrows: true),
+                parentCancelsItself ? "held returns []" : "held original []");
+        });
+
+        /// <summary>
+        /// 合流した親の hook は投げず、親の PreLoad が待つ兄弟が投げた時も同じである（親自身には失敗の例外が残らない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Add_SiblingFailsUnderJoinedAncestor_WaitsAncestorCleanup() => UniTask.ToCoroutine(async () =>
+        {
+            Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.IncrementalAlways), ("S", "P", LoadType.NecessaryAlways));
+            var fault = new InvalidOperationException("startup sibling fault under the joined parent");
+            OnScene("S", scene => scene.PreLoadAction = _ => UniTask.FromException(fault));
+            ExpectException(fault);
+            await Check("the sibling fails", async () => await FailJoinedPreLoad(fault, parentThrows: false), "held original []");
+        });
+
+        /// <summary>
+        /// P を別の要求で出し、P の hook の途中で C を起動の要求で出してから、hook を進めて P の PreLoad を失敗させる。P の片付けを止めて見る。
+        /// </summary>
+        private async UniTask<string> FailJoinedPreLoad(Exception fault, bool parentThrows)
+        {
+            var gate = new UniTaskCompletionSource();
+            OnScene("P", scene => scene.PreLoadAction = async _ =>
+            {
+                await gate.Task;
+                if (parentThrows)
+                {
+                    throw fault;
+                }
+            });
+            var cleanup = UnloadGates["P"] = new UniTaskCompletionSource();
+            var other = Scenes.Add("P");
+            await WaitAsync("P preloading", () => StateIs("P", SceneState.PreLoading));
+            var add = StartupAdd("C").AsUniTask().Preserve();
+            gate.TrySetResult();
+            await WaitAsync("P cleanup", () => UnloadCount("P") == 1);
+            var held = await HeldOrEarly(add);
+            cleanup.TrySetResult();
+            var result = held + await Result(add, fault) + Left("P", "C", "S");
+            await CaptureAsync(other.AsUniTask());
+            return result;
+        }
+
         private static async UniTask UntilCanceled(CancellationToken ct)
         {
             await UniTask.WaitUntilCanceled(ct);

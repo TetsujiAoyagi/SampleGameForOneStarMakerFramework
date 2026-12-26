@@ -61,11 +61,12 @@ namespace OneStarMaker.Runtime
                 return instance;
             }
 
-            var failure = FindOriginalFailure(instance, out var owner);
-            if (!ReferenceEquals(owner, instance))
+            var failure = FindOriginalFailure(instance);
+            if (failure != null)
             {
-                // 別の要求が出した祖先は群が違い、自分の側の待ちだけでは祖先の解放が続いている。
-                await director.WhenGenerationSettled(owner);
+                // 別の要求が出した祖先は群が違い、自分の側の待ちだけでは祖先の解放が続いている。祖先の PreLoad に合流していた時は、
+                // 祖先の失敗が自分の Failure として届くので、失敗を持つ個体が自分でも祖先を見る。
+                await director.WhenFailedAncestorsSettled(instance);
             }
 
             ThrowIfClosed(director, startupToken);
@@ -131,18 +132,15 @@ namespace OneStarMaker.Runtime
         /// 元の失敗を、自分 → 自分の群 → 祖先（近い方から）の順に探す。必須の子が親や兄弟の失敗で閉じた時、自分の
         /// <see cref="SceneInstance.Failure"/> は空である。群の根の Failure も、先に撤去が決まっていると空なので、群を先に見る。
         /// </summary>
-        /// <param name="owner">失敗を持っていた個体（群なら根）。見つからなければ <paramref name="instance"/>。</param>
-        private static Exception? FindOriginalFailure(SceneInstance instance, out SceneInstance owner)
+        private static Exception? FindOriginalFailure(SceneInstance instance)
         {
-            owner = instance;
             if (instance.Failure != null)
             {
                 return instance.Failure;
             }
 
-            if (instance.Group is { Failure: { } groupFailure } group)
+            if (instance.Group is { Failure: { } groupFailure })
             {
-                owner = group.Root;
                 return groupFailure;
             }
 
@@ -150,7 +148,6 @@ namespace OneStarMaker.Runtime
             {
                 if (ancestor.Failure != null)
                 {
-                    owner = ancestor;
                     return ancestor.Failure;
                 }
             }
@@ -160,7 +157,6 @@ namespace OneStarMaker.Runtime
             {
                 if (instance.Lineage![i].Failure is { } lineageFailure)
                 {
-                    owner = instance.Lineage[i];
                     return lineageFailure;
                 }
             }

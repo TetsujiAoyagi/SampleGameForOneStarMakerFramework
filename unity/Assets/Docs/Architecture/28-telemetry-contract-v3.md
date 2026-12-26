@@ -108,7 +108,7 @@ MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**exp
 
 `SceneLoad` の stage は `Completed`、`AlreadyActive`、`Joined`、`Canceled`、`Failed`。`SceneUnload` は `Completed`、`Joined`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`、`CancelRequested`、`Deferred`、`Failed`。`Completed` は API が正常に戻った事で、unload が実際に対象を除去した事は保証しない。`CancelRequested` は取消の依頼であり、取消が効いた事は保証しない。
 
-今の Framework は、`SceneLoad` の `AlreadyActive`・`Joined` と `SceneUnload` の `NotManaged`・`Joined` を書かない。値と読み手は、過去の記録を読むために残している（過去の記録で合流した load の成否は、先発が `Completed` の場合だけ成功である）。今の Add の合流は `SceneRequest` の行で読む。合流した要求も自分の行を持ち、`instanceSequence` が同じ個体を指す。撤去中の個体への `Remove` は `AlreadyUnloading` になる。Ready の前の個体への `Remove` は、繰り返しても毎回 `Deferred` で、`AlreadyDeferred` は、Ready に達した後で撤去の開始を遅らせている個体への 2 回目からの `Remove` である。
+今の Framework は、`SceneLoad` の `AlreadyActive`・`Joined` と `SceneUnload` の `NotManaged`・`Joined` を書かない。値と読み手は、過去の記録を読むために残している（過去の記録で合流した load の成否は、先発が `Completed` の場合だけ成功である）。今の Add の合流は `SceneRequest` の行で読む。合流した要求も自分の行を持ち、`instanceSequence` が同じ個体を指す。撤去中の個体への `Remove` は `AlreadyUnloading` になる。Ready の前の個体への `Remove` は、締切（群の根の Unity のロードの開始）の前の群の根なら `CancelRequested`、それ以外なら、繰り返しても毎回 `Deferred` になる。`AlreadyDeferred` は、Ready に達した後で撤去の開始を遅らせている個体への 2 回目からの `Remove` である。
 
 同じ session と identity の `ScenePhase` を producerSequence の順に読むと `PreLoading` から `AfterUnloading` までが一つの寿命で、同じ identity の寿命は重ならない。要求の完了行は phase に対して前後しうるため、要求を行順や traceId で特定の寿命に結び付けない。再帰で作られた Scene と親によって落ちた子には、その Scene 自身の要求行が無い場合もある。
 
