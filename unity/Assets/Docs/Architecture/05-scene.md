@@ -849,6 +849,8 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 ### 旧い入口との関係
 
+SceneDirector の閉鎖後に AssetManagement まで戻ってきたロードについては、[13 章の Shutdown をまたぐロード](13-resource-system.md#shutdown-をまたぐロード) を参照。
+
 1 つの個体が持つ規則は 1 つで、入口は要求の戻り方だけを変える。
 
 - 旧い `AddScene` は今までどおり Stable の後の後処理（`afterOnLoadedTask`・Hide）の後に戻り、保留で撤去が始まったらその終わりまで待つ。旧い `UnloadScene` / `BeginUnload` は、ロード中の相手で即時に戻る（窓の中は取消を頼み、外は保留を立てる）。Active な相手への旧い Unload（`SwitchScene` の旧い側を含む）は、新しい `Remove` と同じく部分木の drain の後に戻る（例外の型は変えない）。撤去中・隔離の名前への旧い Unload は即時に戻る。これは正常な終わりの報告ではない。

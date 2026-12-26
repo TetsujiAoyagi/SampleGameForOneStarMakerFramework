@@ -343,16 +343,18 @@ namespace OneStarMaker.Runtime
 
         // ─── Lifecycle: AfterSceneLoad ───
 
-        private async UniTaskVoid InitializeAfterSceneLoad()
+        private async UniTask InitializeAfterSceneLoad()
         {
             var progress = new StartupProgress();
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.AppStartup, null);
             var success = false;
             CancellationToken ct = default;
+            var useRequiredPlayerFileConfiguration = false;
             // Contract v3: AfterSceneLoad 区間の memory delta + 最終 stage 名を payload に載せる。
             var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
             try
             {
+                useRequiredPlayerFileConfiguration = UseRequiredPlayerFileConfiguration;
                 if (_cts == null)
                     throw new InvalidOperationException("BeforeSceneLoad lifetime token is unavailable.");
                 ct = _cts.Token;
@@ -362,7 +364,7 @@ namespace OneStarMaker.Runtime
                 // try の中で決めるので、baked が無い・directory の無い遊べる Player は、ここで起動の失敗の経路に乗る。
                 progress.Stage = "plan-bootstrap";
                 var bootstrapPlan = BootstrapSourcePolicy.Plan(
-                    UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind(), _contentDirectoryConfiguration != null,
+                    useRequiredPlayerFileConfiguration, ReadBakedPlayerKind(), _contentDirectoryConfiguration != null,
                     unitStartup: _contentDirectoryConfiguration?.Units != null);
 
                 if (bootstrapPlan.RegisterContentFirst)
@@ -538,15 +540,17 @@ namespace OneStarMaker.Runtime
 
                 success = true;
             }
-            catch (OperationCanceledException) when (!UseRequiredPlayerFileConfiguration)
+            catch (Exception ex) when (
+                BootstrapSourcePolicy.IsStartupCancellation(useRequiredPlayerFileConfiguration,
+                    ex is OperationCanceledException, progress.Stage == "load-ui-common", ct.IsCancellationRequested))
             {
-                // アプリ終了によるキャンセル — 正常
-                success = true; // キャンセルは失敗ではない
+                // A stopped UICommon load can finish with a backend failure after another Play has started.
+                success = true;
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[AppInit] AfterSceneLoad failed at stage '{progress.Stage}': {ex}");
-                await CleanupAfterStartupFailureAsync(progress, ex);
+                await CleanupAfterStartupFailureAsync(progress, ex, useRequiredPlayerFileConfiguration);
                 // SceneDirector や SceneFactory は、途中まで初期化したアプリ固有サービスを参照している可能性がある。
                 // 失敗した bootstrap を継続して stale な依存を使わせないため、派生側の回収後に
                 // Framework の Director / Updater / AssetManagement も同じ失敗境界で破棄する。
@@ -742,11 +746,11 @@ namespace OneStarMaker.Runtime
         /// AfterSceneLoad の失敗時、ReleaseAll より前に行う後始末（Player 初回 Scene の unload → directory の close → 派生クラスへの通知）。
         /// 各段の失敗は記録するだけで、元の起動例外を隠さない。ReleaseAll は呼び出し元の catch がこの後に呼ぶ。
         /// </summary>
-        private async UniTask CleanupAfterStartupFailureAsync(StartupProgress progress, Exception ex)
+        private async UniTask CleanupAfterStartupFailureAsync(StartupProgress progress, Exception ex, bool useRequiredPlayerFileConfiguration)
         {
             // 初回 Scene の unload は Player の失敗経路だけ（動作確認・遊べるの両方。receipt・Quit の前に token を返す）。
             // Editor は ReleaseAll と Play の終了に任せる。
-            if (UnloadsFirstSceneOnStartupFailure(UseRequiredPlayerFileConfiguration)
+            if (UnloadsFirstSceneOnStartupFailure(useRequiredPlayerFileConfiguration)
                 && _sceneDirector != null && _contentDirectoryConfiguration != null
                 && _contentDirectoryConfiguration.FirstScene.Length != 0
                 && _sceneDirector.IsSceneLoaded(_contentDirectoryConfiguration.FirstScene))
@@ -785,7 +789,7 @@ namespace OneStarMaker.Runtime
             var stage = progress.Stage;
             await RunStartupFailureHooksAsync(
                 () => OnAfterSceneLoadInitializationFailed(stage, ex),
-                ShouldNotifyPlayerContentFailure(UseRequiredPlayerFileConfiguration)
+                ShouldNotifyPlayerContentFailure(useRequiredPlayerFileConfiguration)
                     ? () => OnPlayerContentStartupFailedAsync(stage, ex, progress.PlayerContentStages.ToArray())
                     : null,
                 // 元の起動失敗を隠さず、後始末の失敗は追加情報としてだけ記録する。

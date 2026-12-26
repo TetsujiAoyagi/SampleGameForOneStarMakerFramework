@@ -294,6 +294,9 @@ namespace OneStarMaker.Tests.Editor.Build
             internal readonly UniTaskCompletionSource<IBackendInstance> InstanceSource = new();
             // 設定すると、load の method の中で同期に取消してから結果を待つ（結果を受けた後に取消が立っている経路）。
             internal CancellationTokenSource? CancelOnLoad;
+            internal Action? OnSceneLoad;
+            internal UniTaskCompletionSource? PendingUnload;
+            internal bool FailUnload;
             internal int ObjectLoads;
             internal int SceneLoads;
             internal int InstanceLoads;
@@ -315,6 +318,7 @@ namespace OneStarMaker.Tests.Editor.Build
             public async UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
             {
                 SceneLoads++;
+                OnSceneLoad?.Invoke();
                 CancelOnLoad?.Cancel();
                 return await SceneSource.Task;
             }
@@ -331,7 +335,8 @@ namespace OneStarMaker.Tests.Editor.Build
             public UniTask UnloadSceneAsync(IBackendScene scene)
             {
                 UnloadCount++;
-                return UniTask.CompletedTask;
+                if (FailUnload) throw new InvalidOperationException("late cancellation unload fails");
+                return PendingUnload?.Task ?? UniTask.CompletedTask;
             }
         }
     }
