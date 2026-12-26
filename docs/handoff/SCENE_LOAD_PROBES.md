@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase B 実装・機械検査・Editor compile 確認完了。Unity tests / Build / AC7 は後続）
+- status: `B`（動作確認で Play 開始が期限内に観測できず差し戻し。発見 C は未着手）
 - branch: `claude/scene-load-probes`
 - implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`（`develop`、PR #353 のマージ。#344・#348 を含む）。当初の現況の調査と A2 の base は §5.1 に記録した
 - implementation head commit: `a3f5587a09c2d3ee565e8e4a9a525386f799ef4b`
@@ -16,10 +16,10 @@
 - Phase A snapshot: 未生成（今回の環境では Artifact Storage を利用できないことを owner が受容。A3 の本文は Git の固定 commit で渡す。判定 C と証拠の監査への snapshot の保存・取得案内は未完了）
 - Phase B result / evidence bundle / C' blind bundle: B 結果は本節末尾に記録。Artifact Storage は store-not-migrated のため証拠 bundle 未保存。raw 保全・取得案内は後続 C 実測で行う。
 - 引継ぎ票:
-  - 次の Phase・役割: B と別の動作確認担当。
-  - 次の作業: 凍結 §5 の軽い確認を行う。Unity batch tests、Build、AC7 実測と判定照合は後段の担当へ渡す。
+  - 次の Phase・役割: Phase B の差し戻し対応。
+  - 次の作業: §6 の原記録から Play 開始の不成立を切り分ける。凍結済みの Built fixture・手順・条件を満たせるように対応し、動作確認へ戻す。
   - 引き継ぐ commit: 本票を含む commit（実 SHA は tree の外で通知）。
-  - 必要な権限: 動作確認担当は凍結 §5 の軽い確認を行う。Unity batch tests、Build、AC7 実測、判定照合 script は後段担当。
+  - 必要な権限: 原記録の閲覧、編集、機械検査、Editor のコンパイル確認。Unity batch tests、Build、AC7 実測、判定照合 script は後段担当。
   - 停止規則: HEAD・凍結記録・PR の状態ブロックが起動指示と一致しない時や、§4 の「A に返す条件」に当たる時は止める。
   - 引き渡さないもの: なし。
 
@@ -299,3 +299,11 @@ A に返す条件:
 | run 順と cache の偏り | 採用。S-9-6 は記録を取りながら暖機後の幅 1→2 と 2→1 の組を同数で比べる。初回の暖機は別扱いにする |
 
 保留: なし。目的・利用者は原文のまま。既存の窓・時計・wire Key・共有の結び目に加え、両端の時刻と frame の相関も #344 の既存経路で成立することを確認した。責務・依存・wire の追加変更が無いため、外部レビューの指摘を反映した差分を自己点検し、A2 は追加していない。幅の切替と Verbose の経路の実現性レビューは S-9-5・S-9-6 の A2 が持つ。
+
+## 6. 動作確認
+
+- 2026-12-26、Phase B の実装に関与していない進行役が、固定実装 head `a3f5587a09c2d3ee565e8e4a9a525386f799ef4b` で実施した。
+- `pwsh tools/Harness/scene-load-probes.ps1 -Commit a3f5587a09c2d3ee565e8e4a9a525386f799ef4b -RunId pr345-operation-r1`。Unity 6000.6.9f1。開始時の Unity プロセスは 0 件。
+- Editor は ready。 `editor_play` は `Entered play mode` を返したが、PID を照合した `EditorApplication.isPlaying` の読み取りは期限まで `waiting`。driver は「状態が期限までに条件を満たしませんでした」で exit 1。Editor と DebugStudio は終了を確認し、共に exit 0、強制停止なし。
+- 期待との差は Play 開始を観測できなかったこと。Title → InGame の到達、Level と profiler の実効値、CLI の 4 種の行は未確認。capture-offsets の telemetry と hostLogs はともに空だった。
+- 原記録は同一 PC に保全し、`pr345-operation-r1` の取得場所を B 担当へ渡す。Artifact Storage は `store-not-migrated` で未保存。発見 C 前の差し戻し 1 件。判定用の実測、Unity バッチテスト、全回帰ゲートは未実施。
