@@ -7,7 +7,7 @@
 - branch: `claude/scene-load-probes`
 - task: `scene-load-probes`
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`（`develop`、PR #361 のマージ）。凍結時の base は `086608e5009052c99a1595fd391d6ed7b3101ae9`
-- implementation head commit: `6ddc7a11d81abbff483610b9a3b3eb8fda8c6ba1`
+- implementation head commit: `933d85a7a14293312e98565da76ae5b646c5cd02`
 - A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
@@ -320,7 +320,7 @@ A に返す条件:
 ## 7. Phase C
 
 - 発見 C の阻害指摘は修正差分 6ddc7a11 で解消を確認した。最初の要請と閉鎖理由、欠測の保存、ロード境界、同期区間の callback、凍結テストを再確認した。
-- 判定 C は 6ddc7a11 で描画あり限定 24 leaf を開始。検知 patch 7 件と正式 Built Play の記録は取得後に追記する。
+- 判定 C の初回は 6ddc7a11 で描画あり 24 leaf、17 Passed、7 Failed、0 Inconclusive。Unity は終了コード 2 で自然終了。NUnit の配列件数制約、旧 ScenePhase 行の絞り込み、IL 走査の既存 primitive 許可表をテストだけで修正した。修正後に 24 leaf を同じ filter で取り直し、検知 patch 7 件と正式 Built Play を実行する。
 - 全回帰ゲート: 未実施。
 
 ## 8. Phase C'
