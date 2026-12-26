@@ -1,98 +1,129 @@
-# K2 配信・cache の HTTP テスト時間（A1 初稿）
+# K2 配信・cache の HTTP テスト時間（A3 統合案）
 
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（入口の測定前の A1 初稿、未凍結）
-- branch: 未割り当て
-- implementation base / head: 未固定
-- A2: 未実施。A3: 未凍結
+- status: `A`（revision 1、A3 統合案、未凍結）
+- branch: `codex/unity-test-time-reduction-k2`
+- implementation base commit: `055dd383c54abd4d1d1a3e55c20a6265f6c35411`
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: `normal`（変更先は EditMode のテスト支援のみ。並行処理と検出力は A2 と判定 C の対象）
 - owner: root
-- expires: 2027-02-28、または K2 の改稿で置き換えた時点
-- harvest to: [検証の層 program §8](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)。原因が製品の HTTP 経路なら配信・cache の所有 program にも渡す。
-- 引継ぎ票: K2 の次の担当は、別途着手指示を受けたら §4 の入口の測定から始める。K5 の Phase D は §2〜§5 の A1 初稿を移管した。入口の測定、実装、A2、凍結は未実施。
-- 出典: [K5 の削除前 HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4d65c9d1c2ed9f53c873c714a81c57073fb81e06/docs/handoff/UNITY_TEST_TIME_REDUCTION.md) §2.2・§2.6・§3〜§5。外部計画レビュー 2 巡の修正を反映済み。
+- expires: 2027-02-28 または改訂版への置換
+- harvest to: [検証の層 program §8](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)。製品の HTTP 経路に残った時間は配信・cache の所有 program へ渡す。
+- Phase A snapshot: 未生成。採用する比較集合の取得・固定経路は凍結時に記録する。作業開始の Workflow 記録は、この環境の store が `store-not-migrated` を返したため未登録。
+- Phase B result / 判定 evidence / C' blind bundle: 未生成
+- 引継ぎ票: 外部計画レビュー担当は §1〜§5.1 を読む。owner は §2 の比較集合と基準の採否を含めて revision を凍結する。
+- 出典: [K5 #349](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349) が移管した未凍結 A1。
 
-## 1. 目的と利用者
+## 1. 目的と対象外
 
-配信・cache の HTTP テストが全回帰に占める時間を、テスト集合と検出力を保って短縮できるか調べる。利用者は OSM の検証を行う担当と、凍結・マージを判断する owner。合否の正本を .NET へ移す判断は検証の層 program V1〜V4 が扱う。
+- 目的: 配信・cache の HTTP テストが全回帰に占める時間を、テスト集合と検出力を保って短縮できるか調べる。
+- 利用者: OSM の検証を行う担当と、凍結・マージを判断する owner。
+- 対象外: 製品 HTTP の変更、全回帰ゲートや runner の変更、Unity から .NET への合否の移管（検証の層 program V1〜V4）、K3・K4・K6。
+- 利用者の入力: 検証担当は固定した head と出力先を選ぶ。filter・描画・基準と照合の規則は本計画で指定する。owner は計画全体の凍結とマージを判断する。
 
-## 2. 全回帰の基準（2026-12-22、描画あり、5,823 件、3,045 秒、Passed）
+## 2. 意思決定と受け入れ境界
 
-| 領域 | 件数 | 秒 | 比率 | エンジンへの依存（検証の層 program §2.3） |
-|---|---:|---:|---:|---|
-| `OneStarMaker.Tests.BuildContent.Distribution`（配信・cache） | 886 | 1,323 | 43.5% | `JsonUtility` だけ。.NET で compile できる（PR #268） |
-| `OneStarMaker.Tests.Editor.Build` | 768 | 1,103 | 36.2% | Editor の Build。Unity が要る |
-| `OneStarMaker.Tests.Editor.WorldAuthoring` | 91 | 246 | 8.1% | Editor |
-| `SampleGame.Tests.Editor` / `SampleGame.Tests.Rendering` | 886 | 277 | 9.1% | Editor・描画 |
-| `OneStarMaker.Tests.SceneSystem.KernelComparison` | 1,230 | 43 | 1.4% | 同じ source を CI の .NET でも流している |
-| その他 | 約 1,960 | 約 53 | 1.7% | — |
+K5 が記録した 2026-12-22 の描画あり全 EditMode は 5,823 件、テスト区間約 3,045 秒。配信・cache は 886 件で合計 1,323 秒、そのうち `Http` を含むと集計した 67 件は 797 秒（約 26%）。`HttpContentOriginTests` の 27 件で 366 秒、`ContentAcquisitionTests` の HTTP 15 件で 319 秒。丸め前の計算と完全名には元の XML が必要。[#321](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/321) の同日・同件数のゲート記録は候補。XML の test 時間表記が 3,049 秒なので、日付と件数の一致だけで同一 run と扱わない。
 
-- 上位 100 件で 1,631 秒（53.6%）、上位 300 件で 2,358 秒（77.5%）。時間は少数の test に集まっている。
-- **配信・cache の中では、名前に `Http` を含む 67 件が 797 秒（全回帰の test 時間の 26%）を占める。** `HttpContentOriginTests` は 27 件で 366 秒（1 件 13.6 秒、最小でも 1.2 秒）。`ContentAcquisitionTests` は `Http` の 15 件が 319 秒、残りの 59 件が 33 秒である。配信・cache の 886 件の中央値は 0.19 秒で、5 秒以上の 56 件が 852 秒を占める。
-- この test は loopback（`127.0.0.1`）の TCP の server と、注入した待ち（`wait` の関数）を使っている。1 件が 13〜40 秒掛かる原因は未確認である（test の support、製品の HTTP の経路の Mono の上の振る舞い、OS の TCP のどれかは、code を読んだだけでは決まらなかった）。
+**問い**　テストケース・assert・製品コードを維持して、固定した比較集合の HTTP テストを合計 300 秒以上短縮できるか。
 
-## 3. 受け入れ境界（初稿）
+| 条件 | 観測と合格 |
+|---|---|
+| I1 テスト集合の維持 | 固定 base と変更後の限定 XML で、対象クラス全体の完全名集合が ordinal で一致する。重複、欠落、追加、改名、実行除外は不合格。計時対象は対象クラス内で、両 XML に各 1 件あること。 |
+| I2 テストの言明と fixture の境界 | テスト側の差分を §3 の支援ファイル 1 件に限定する。製品・テスト本体・期待値・期限・HTTP 応答の fault と切断の観測を維持する。登録の解除後は当該 site のファイル読みと callback の開始を禁止する。同じ接続の観測も site ごとの要求だけを含む。§5 の経路表、差分、制御した順序での確認を照合する。 |
+| I3 検出力 | §5 の 2 本の誤実装を候補 head に別々に当て、同じ head で通常は緑の名指し leaf が、指定した観測で赤になる。set-up / tear-down・基盤の失敗を赤の証拠に使わない。 |
+| C1 短縮幅 | 選び方は下記。固定 base と候補 head の同条件・同 filter の限定 XML で、同じ完全名の leaf の `duration` の差を丸め前に計算し、合計 300 秒以上短い。 |
+| C2 通常の成功 | 固定 base と候補 head の両方で対象クラス全 leaf が `Passed`。描画ありの自然終了と invocation の `step.json`（`status=passed`、Unity・runner の exit 0）、XML の root と件数を照合する。 |
 
-- **このスライスが答える問い:** 配信・cache の HTTP 系 67 件の時間（797 秒）は、leaf・assert・製品 code を変えずに減らせるか。減らせない分は、Unity（Mono）の上でだけ掛かる時間か。
-- **K5 の次に置く理由:** 測れた中で、1 か所に固まった最大の塊である（全回帰の test 時間の 26%。K3 と K5 は全体の 4% 以下で、K4 は原因が未確認、K6 は hang する patch を持つスライスに限る）。全スライスの全回帰に効く。入口の測定（.NET で同じ test を流す）が、根（K1）の回収の見立て（program §8 が V1 の前に求めている比較）の実測にもなる。どちらの答えでも無駄にならない。
-- **実際に減る物:** 全回帰 1 回あたり最大 797 秒（約 13 分。約 53 分のうち）と、配信・cache の限定 run の同じ test の分。減る幅は入口の測定で決まる（下）。
-- **見送る結果:** (1) 入口の測定で、原因が test の support でも test の構成でもない（製品の HTTP の経路、OS、不明）。(2) 直すのに、対象の test の method の本体・期待値・timeout の値か、製品 code を変える必要が在る。(3) C1 が成り立たない（固定した 67 件の合計の短縮が 300 秒に届かない。300 秒は全回帰の test 時間の約 10%）。見送る時は変更を入れず、測った値を program §8 へ移す。
-- **進める最低条件（入口の測定の結果で確定する。下は初稿）:**
-  - 不変条件
-    - **I1 test を減らさない。** 基準の XML（§2 の 2026-12-22 の全回帰）から抜いた対象の class の全 leaf の完全名の集合と、判定 C の限定 run の XML の同じ class の全 leaf の完全名の集合が一致する。変更前の限定 run は足さない（追加・削除・改名 0。`Ignore`・`Explicit` にした物 0）。主張を崩しうる経路: `[TestCase]` の行の統合、遅い行の削除、条件付きの skip。
-    - **I2 test の言明を弱めない。** 差分は test の support の file に限り、対象の test の method の本体（assert、期待値、timeout と待ちの値）の差分が 0、`unity/Assets/OneStarMaker/Scripts/` の差分が 0。主張を崩しうる経路: support の側で fault の注入を軽くして失敗の経路を通らなくする、接続の閉じ方の記録（`ClientClosed`）を取らなくする、server を共有して test の間の独立を失う。探索した境界は `ContentOriginTestSupport.cs` の `LoopbackHttpServer` までで、`HttpFault` の使われ方と製品の HTTP の経路は未確認。support の変更が通る障害の経路ごとに、「注入が起きなかった時に赤になる既存の assert（test の完全名と行）か、I3 の patch」を表で対応付ける（入口の測定の後、A3 の前）。例: `HttpContentOriginTests` の `NetworkFailure_…` は、`withSecondOrigin=true` の行では最初の取得元の失敗の理由を assert しないので、その行だけでは注入の漏れを拾えない（`false` の行が拾う）。対応付けられない経路は変更の対象から外し、外すと 300 秒に届かないなら見送る。
-    - **I3 検出力を保つ。** 対象の class に名指しの test を持つ既存の誤実装の patch（S4-3c-2〜5 の表から、support の変更が通る経路の物を最大 3 本。A1 の残りで選び A3 で凍結）が、変更後の head でも名指しの test を赤にする。
-  - 成立条件
-    - **C1** 比べる leaf を、基準の XML（§2 の 2026-12-22 の全回帰）で名前に `Http` を含む 67 件の完全名に固定する（A3 で一覧を凍結）。変更後の限定 run の XML から同じ 67 件だけを集計し、その duration の合計が基準の合計（797 秒）より 300 秒以上短い。同じ class の他の leaf は C1 に入れない（I1 と C2 は class の全件で見る）。変更前の run は足さない。
-    - **C2** 対象の class の全 leaf が `Passed`。
-- **受け入れ条件:** I1〜I3 と C1・C2 の観測を、§5 の限定 run と patch の run の XML で読む。条件の表（leaf の集合の照合、差分の file の一覧、patch と名指しの test）は入口の測定の後に書く。
-- **ここでは答えない問い:** 配信・cache を Unity の外で判定する事（program の V1〜V4）。製品の HTTP の経路が Mono の上で遅い場合の製品の直し（見つかったら、配信・cache の所有 program の入力にする）。K4・K3・K6（[検証の層 program §6.3](VERIFICATION_LAYERS_PROGRAM.md)）。
-- **スライス分割の判断:** 分ける。K2 の実装と、根（K1）の着手の判断は別の問いである。K3・K4・K6 は変更理由が独立なので、それぞれ別のスライスにする。入口の測定は K2 の A1 の一部として行い、別のスライスにしない（Unity を起動せず、結果で K2 の設計が決まるため）。
-- **判定定義:** 判定 C の GO は I1〜I3 と C1・C2 が全部成り立った時。NO-GO はそれ以外で、変更を入れない。全回帰ゲートの通過は判定 C の条件ではなく、GO の後のマージの条件である（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。
-- **停止規則:** 入口の測定で「見送る結果」の (1) か (2) に当たれば、A3 へ進まず閉じる。Unity の起動は §5 の上限まで。
-- **A3 後の例外承認・決定記録:** なし（未凍結）
-- **本文へ転記した実装制約:** 新規または編集する Unity 側の `.cs` は先頭に `#nullable enable`。test で `Task.Delay` / `Thread.Sleep` を使わない。asmdef の参照を足さない。`record` を使わない。
-- **未決事項:** 根（K1。program の V0〜V4）にいつ着手するか。program の既定（D-2・D-3）は「R1 を先に、V1 は owner が別に指示するまで始めない」である。担当の推奨は、既定を変えず、K2 の入口の測定の値（配信・cache の 886 件が .NET で何秒か）を見てから owner が決める事である。この判断は K2 の作業を止めない。
+**比較集合と基準**　過去 XML の 67 件は来歴を確認し、固定 base の同じ leaf に対応づけられれば計時対象にできる。元 XML の取得・一致を確認できていないため、統合案は固定 base の 3 クラス限定 run から、完全名に ordinal で `Http` を含む leaf を採る案を推奨する。これは初稿の「過去 67 件を固定」からの変更であり、owner の凍結時に採否を記録する。採用した規則・基準 XML・計時集合は候補 head の計測前に固定し、その後は名前を足し引きしない。どちらの集合を選んでも、C1 の時間は固定 base と候補 head の限定 run 同士で比較する。
 
-## 4. 入口の測定と実装案
+停止規則は次のとおり。
 
-変更候補は `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentOriginTestSupport.cs`。test assembly 内で `LoopbackHttpServer` と `HttpFault` を共有する。入口の測定で原因が test support または構成にある場合に、変更範囲を確定する。HTTP 系 test の本体と製品コードは差分の対象外（I2）。
+- 300 秒の閾値を維持する。基準が既に 300 秒未満、対象集合が空・不一致、または対応する原証拠を固定できない場合は速度の GO を出さない。履歴の 797 秒は候補選定の参考値とする。
+- I1〜I3 と C1・C2 の全部で GO。それ以外は実装を採用せず、観測を program §8 に渡す。比較 run の証拠不備に限る再取得は §5 の範囲内とする。
+- テスト支援の候補は既存 fixture の 1 スライスに置く。製品の HTTP・OS・runner が残り時間の主因だった場合は計測結果を program に渡す。
+- A3 後の例外承認・決定記録: なし。
 
-### 入口の測定（A1 の残り、Unity 起動 0 回）
+## 3. 責務マップ
 
-1. **.NET での時間。** `claude/unity-tests-outside-unity`（`953e6dfe`）の道具で配信・cache の test を .NET で流し、leaf ごとの時間を §2 の Unity の XML と完全名で突き合わせる。道具が今の source で build できなければ、その branch の head の source のまま流す（時間の桁を見るのが目的で、合否の証拠にしない）。記録: 突き合わせた leaf の数、Unity と .NET の合計と上位 20 件、片方にしか無い leaf。
-2. **実時間の出どころ。** 遅い 3 件（`NetworkFailure_IsAnOriginSideFailure…` の 1 行、`EachQuery_ClosesItsConnectionFromTheClientSide`、`Progress_CountsDeliveredContentBytesPerOrigin_FromZero(Http)`）について、1 件が行う接続と request の数、実時間で待つ所（接続の確立と切断、timeout、再試行）を code で数える。
-3. **原因の分類と答え。**
+`unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentOriginTestSupport.cs`（753 行、見込み +60 行以内）内の `LoopbackHttpServer` が loopback listener・TCP 接続・site 登録・要求と切断の記録を所有する。listener は既存どおりテスト domain で 1 個、site はテスト単位。依存は既存の BCL socket・同期・ファイル I/O。公開 API、asmdef、製品依存への追加は 0。server が配信開始と site のファイル終了境界を一緒に所有するので、この変更で 753 行のファイルを分割しない。動作は既存の EditMode テストと、.NET での loopback 観測で絞って確かめる。
 
-| 測定の結果 | 分類 | 次 |
-|---|---|---|
-| .NET でも同じ桁で遅く、待ちが support か test の構成に在る | (a) test の側 | K2 を確定して A2 へ |
-| .NET では速く、Unity でだけ遅い。support の設定（接続の使い方など）で Unity でも速くできる | (a) test の側 | 同上 |
-| .NET では速く、Unity でだけ遅い。原因が製品の HTTP の経路に在る | (b) 製品 | K2 は見送り。値を program §8 と配信・cache の所有 program へ渡す |
-| どちらでも遅く、原因が OS の TCP の振る舞いか、特定できない | (c)(d) | K2 は見送り。次は [検証の層 program の K4](VERIFICATION_LAYERS_PROGRAM.md) |
+## 4. 入口測定と実装案
 
-どの行でも、「配信・cache の 886 件が .NET で合計何秒か」を program §8 の比較の材料として記録する。
+### 入口測定（Unity 起動 0 回）
 
-### 実装（入口の測定と A3 の後）
+- `953e6dfe` の UnityFreeTests を `055dd383` の Assets に向けると、`UnityEngine.Application.unityVersion` を使う 2 ファイルで compile 不成立。初稿の代替経路で `953e6dfe` のソースを実行した。Windows、net8.0 target をインストール済み .NET 10 へ roll-forward。配信 suite 830 件、leaf 合計 **171.723 秒**、実行入口合計 177.5 秒。829 Passed、1 Failed、timeout 0。失敗は `ResponseHeadersNeverCome_FailsWithTheResponseTimeoutAfterT` の後始末で `transport.json` が開かれていた。別の 3 クラス限定 run で 102 件中 3 件が赤（同じ後始末と、2 件の実時間下限）。速度測定の参考値として扱う。
+- 同じ名前選択（クラス名込み、ordinal）では旧版の HTTP 52 件、合計 **15.838 秒**。補足として、`Application.unityVersion` だけを `6000.6.9f1` で代用した一時ランナーを現行 Assets に向けた。配信 suite 871 件、leaf 合計 **170.005 秒**、入口合計 174.3 秒（870 Passed、1 Failed、timeout 0）。HTTP **59 件、15.956 秒**。内訳は取得元 27 件 13.876 秒、取得調停 15 件 1.005 秒、取得口 17 件 1.075 秒。完全名で旧版の 52 件はすべて現行版に含まれ、取得口に 7 件増えた。現行版も同じ後始末が赤。旧版・現行版とも、長いのは ClosedPort の約 6.3 / 2.1 秒、応答期限と無通信期限だった。元の XML が未取得のため、Unity との完全名の共通集合・片側の名前・Unity 側上位 20 件は未照合。
+- `NetworkFailure_…(IdleTimeout,False)` は .NET で 0.616 秒。HTTP は head の発見と再照会、manifest、payload の 4 論理要求。payload の部分送信後の 500 ms の無通信期限は意図した待ち。別例 `ClosedPort,False` の 2.116 秒は listener を閉じた port への接続失敗を含み、server 側の高速化の対象にならない。transport の自動再試行回数はコード上から固定できない。
+- `EachQuery_ClosesItsConnectionFromTheClientSide` は 0.016 秒。最初は head 1 件、別 revision の照会は head と manifest の 2 件。製品は問い合わせ用の取得口を request ごとに作り、stream の破棄で接続を閉じる。20 秒 watchdog は失敗時の上限。各照会で server の EOF が必要。
+- `Progress_CountsDeliveredContentBytesPerOrigin_FromZero(Http)` は 0.112 秒。初回は第一 site 4 件（head・再照会・manifest・payload）と第二 site 4 件（無い head・revision の所在確認・manifest・payload）、再取得は第一 site の head のみ。payload 不一致による fallback と 2 つの origin の進捗を比較する。明示的な時間待ちは置いていない。
+- 現行 `LoopbackHttpServer` の受理は生成元の `SynchronizationContext` を引き継ぎ、`Serve` も応答を同じ経路で進めうる。ヘッダーは 1 byte ずつ非同期で読む。現行の `HttpFault` と server を抜き出した .NET 11 の試作で、キュー式コンテキスト上から TCP 1 接続で 3 要求を送った。現行処理は継続 4 回をキューから実行、受理ループを ThreadPool から開始した版は 0 回。両方で 3 応答、client 起点の EOF 1 件、server 起点の切断 0 件。現行 Assets の一時コピーで受理ループを ThreadPool に移し、site の解除とファイル読みを同期させた予備版でも 3 クラス 118 件を実行した。117 Passed、1 Failed。後始末エラーはこの回は出ず、別 run で現行にも出た応答期限の実時間下限（500 ms に対し 492 ms）が赤。試作は callback 境界の最終案を含まない。Unity 上での寄与と 300 秒の短縮幅は未計測。
 
-- 変更対象は `ContentOriginTestSupport.cs` だけ（上記の責務）。順序: support の直し → 対象の class の限定 run（B の T1）→ push。
-- Phase B から Phase A へ差し戻す条件: 対象の test の method の本体か製品 code を変えないと I1〜I3 を保てない。短縮が 300 秒に届かない。
-- 対象外を維持する方法: 差分の file の一覧を I2 の照合に使う（`git diff --name-only <base> <head> -- unity/ tools/`）。
+### B の設計
 
-## 5. テストとレビュー計画（初稿）
+1. listener を起動した後、`AcceptLoop` を ThreadPool から始め、受理、各接続の I/O と fault の継続をテスト起動元の同期コンテキストから外す。要求の解析、接続再利用の観測、応答の生成と fault の順序は維持する。既存 callback のキューと signal の働きを保つ。`Fault` が fixture の可変な `_release` を閉じ込める場合も扱う。
+2. site の解除と、同期ファイル読み・callback の同期開始を同じ site 内で直列化する。解除は実行中の同期区間の後で完了し、site 参照を取得済みの遅延応答にも、新しい読み・callback を許さない。`OnRequest`、`Fault`、`BeforeChunk`、`OnClientClosed` の delegate の公開と呼び出しには同じ境界を適用する。callback が返す Task、socket I/O、fault の解除 signal の待機はロックの外で行う。`OriginFixture.Create` の静的な入口を保ち、`Dispose` は既存 server の登録から `site.Root` の親が自分の temp root と一致する site だけを解除し、削除する。非 HTTP の `Dispose` で listener は起動しない。手動解除済みの site を再度解除する操作は安全とする。
+3. keep-alive 接続が複数 site を通った時は、記録を site ごとの要求列にして、peer EOF と server 起点の切断を記録する。既存どおり受け付けた要求へ応答し、他の site の path を `ClientClosed` / `ServerClosed` の観測に混ぜない。
+4. `#nullable enable`、`record` 不使用、`Task.Delay` / `Thread.Sleep` 不使用、asmdef・製品変更なし。fixture のスケジューリングと後始末で解決できない場合は Phase A に返す。pipe、HTTP の応答形式、製品の期限を変更して帳尻を合わせない。
 
-- **限定 run（A3 の後。1 本）。** 変更後（GO 候補の head）を、`-WithGraphics`、見張り経由で、対象の class だけの filter で流す。他の Unity が動いていない時に流す（`watch-summary.json` の `unityAtStart` が空）。判定 C の実行担当が流す。B が push の前に流す T1 は同じ filter の別の run で、判定の入力にしない。変更前の値は §2 の全回帰の XML（2026-12-22）の同じ leaf を使い、変更前の run は足さない。
-  - 計時する物: `step.durationMs`、`run-slot.json` の `waitedSeconds`（別欄。引かない）、読込（`ProjectInfo` の時刻）、開始待ち、XML の root の duration、対象の class の leaf の duration の合計と leaf ごとの値、終了（`process.endedAt` − `xmlEndedAt`）、見張りの集計までの差。
-  - 採用: C1（固定した 67 件の合計の短縮が 300 秒以上）と、class の全件で見る I1・C2。leaf の duration は XML の値をそのまま使い、順番待ち・読込・終了は判定に入れない（support の変更が届かない区間のため）。
-  - 不成立の読み: run が自然終了でない、step が無い、`unityAtStart` に他の Unity が在る時は、その run を比較に使わず 1 回だけ流し直す。2 回目も成り立たなければ、判定は未了として owner に返す。
-- **差し戻し中の起点 `-Filter`:** 対象の class の完全名（`OneStarMaker.Tests.BuildContent.Distribution.` の HTTP 系。A1 の残りで列挙）。
-- **判定必須テスト:** 上の変更後の限定 run。全 EditMode 回帰は含めない。
-- **誤った実装の patch:** I3 の最大 3 本。patch ごとの言明・名指しの test は既存の表（S4-3c-2〜5 の HANDOFF と evidence）から引き、A3 で凍結する。当たらない patch は言明を変えずに当て直す。
-- **全回帰ゲート:** 適用する（共有の support を変えるため）。最終の head で `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回。この run の XML で、対象の class の合計を §2 と並べて記録する（判定には使わない）。
-- **Unity の起動の上限:** 最大 11 回。内訳は、B の T1 が初回 1 と差し戻し 4 巡まで、判定 C の限定 run 1 とその流し直し 1（上の不成立の読みに当たった時だけ）、patch 3、全回帰 1。差し戻しが無く流し直しも無ければ 6 回。
-- **単体テスト・統合テスト:** 新しい test は足さない（既存の leaf が対象）。
-- **操作・実行時・目視条件の検証経路:** 対象なし（全部が EditMode の test と XML で閉じる）。
-- **高コスト証拠・判定 C の照合 script:** なし。leaf の集合と duration の照合は判定 C の担当が XML から行う。
-- **機械検査:** `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`。
-- A0/A1 主担当: Claude（Anthropic）。K2 は A2・A3 とも未実施。
+## 5. テストとレビュー計画
+
+通常の起点 filter は次の 3 クラス。`LoopbackHttpServer` と `OriginFixture.Create(Http)` の現行の呼び出し元で絞った。対象クラスの完全名には一致し、隣接クラスには一致しないことを確認済み。基準に他のクラスがあれば凍結前に列挙を更新する。
+
+```text
+^OneStarMaker\.Tests\.BuildContent\.Distribution\.(ContentAcquisitionTests|ContentHttpArtifactSourceTests|HttpContentOriginTests)\.
+```
+
+- 実行担当は 6000.6.9f1、Windows、他の Unity を閉じた実行枠で、`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter '<上の正規表現>' -OutputRoot '<新規出力先>'` を使う。B の T1 と判定 C の通常 run は別。判定 C は、同じ Windows host、Unity・描画設定・filter、同等の cache 準備と他 Unity の無い枠で、固定 base の限定 1 回、候補 head の限定 1 回を順に実行する。候補の前に base の XML を検算・固定する。基盤不成立（`unityAtStart` 非空、欠落 step、強制終了など）だけ、両側を通して計 1 回再取得できる。落ちた test を基盤不成立には数えない。
+- 判定 C は invocation の step、XML、見張り summary、log、slot を保存する。判定の秒数は XML の leaf duration だけ。runner 所要、slot、読込・開始待ち・XML root duration・終了と見張り完了も別に記録する。比較条件と並行 Unity の有無を両側の原証拠で確かめる。同じ条件で得た 1 組の結果として報告し、全回帰の短縮幅は限定 run の差から換算しない。補助の期待値は Git 外に固定し、凍結には基準 XML の取得・閲覧経路を要する。
+- 以下の `D` は `OneStarMaker.Tests.BuildContent.Distribution`。名前付きの列は同じ fixture を通る既存の観測。判定必須の限定 run はそのクラス全 leaf を含む。
+
+| 変更の届く経路 | 既存の観測 |
+|---|---|
+| 要求到着から正しい応答、転送の不一致と再取得 | `D.ContentAcquisitionTests.Progress_CountsDeliveredContentBytesPerOrigin_FromZero(Http)` の origin 別 bytes と最後の到着、`D.HttpContentOriginTests.EachQuery_ClosesItsConnectionFromTheClientSide` の Found と client 起点 EOF |
+| 応答前の停止、無通信、切断、応答形式とステータス | `D.HttpContentOriginTests.NetworkFailure_IsAnOriginSideFailure_AndTheNextOriginStillDeliversTheSameTarget` の各 `False` 行の attempt・結果・staging。ResponseTimeout と IdleTimeout は理由と時間の下限を含む。各 `True` 行で次の origin への fallback を照合 |
+| 部分送信と取消、ヘッダーなし、EOF の種別 | `D.ContentHttpArtifactSourceTests.ResponseBodyStalls_CallerCancellationStopsTheRead`、`D.ContentHttpArtifactSourceTests.BodyShorterThanContentLength_IsATransportFailureNotEndOfFile`、`D.ContentHttpArtifactSourceTests.OkWithoutContentLength_IsATransportFailure` の両行。クライアントが閉じた事は `D.HttpContentOriginTests.EachQuery_ClosesItsConnectionFromTheClientSide` で ServerClosed が空である事と合わせて見る |
+| 解除と遅い継続の競合 | `D.ContentHttpArtifactSourceTests.ResponseHeadersNeverCome_FailsWithTheResponseTimeoutAfterT` が期限後に signal を解いて root を削除する。静的レビューと以下の一時 offline 確認で、解除後の `Respond` 復帰、次の SetUp の `_release` を旧 `Fault` が参照する競合、及び site をまたぐ keep-alive の観測を点検する。 |
+
+| 誤実装の言明 | 条件と名指しの test |
+|---|---|
+| P1 `IndexedContentOrigin.OwningStream.Dispose` で `_owner.Dispose()` だけを省く。内側の stream の破棄と失敗時の取得口の破棄は維持する | I3。 `D.HttpContentOriginTests.EachQuery_ClosesItsConnectionFromTheClientSide`。最初の head を EOF まで読み Found になった後、watchdog が client 起点の EOF の欠落を検出する。内側 stream の破棄だけで同じ EOF が届いて緑なら I3 不成立。 |
+| P2 `ContentArtifactSource` の無通信期限成立時の例外生成箇所だけで `BodyIdleTimedOut` と異なる理由を返す。期待値の定数、取消と stream の後始末は同じ | I3。 `D.HttpContentOriginTests.NetworkFailure_IsAnOriginSideFailure_AndTheNextOriginStillDeliversTheSameTarget(IdleTimeout,False)` が無通信期限の理由の不一致で赤。 |
+
+パッチは判定 C の担当が言明から一時 checkout に作り、名指し leaf のみを完全名のアンカー付き filter で 1 本ずつ流す。名指し leaf が XML にちょうど 1 件あり、所定の失敗位置と signature が一致し、runner が終了したことを確かめる。製品を誤らせた checkout は通常の判定 head・全回帰に使わない。S4 の既存 cache 用 patch は現在の変更が届く HTTP の待ちや接続所有を名指ししないため、直接観測を使う。
+
+- 起動上限は B の T1 最大 5、判定 C の base・候補各 1 と基盤不成立時の再取得 1、patch 2、全回帰 1 の計 11。差し戻しなしの予定は 6 起動。C1 のために追加するのは base の限定 run 1 回。全回帰は標準の 1 回で実時間も取得する。
+- 全回帰ゲートは空 filter の `-WithGraphics` を最終 head で 1 回。標準のゲートを用い、対象クラスと計時対象の全回帰での値を program §8 に渡す。限定 run の短縮量と分ける。
+- 機械検査: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`。新しい恒久 test、実機・目視、高コスト証拠、判定 C の照合 script はなし。判定 C の担当が XML 原本を読み照合する。
+- 主担当: A1 初稿 Claude（Anthropic）、A1 改稿 Codex（OpenAI）。Phase B 以降は未着手。
+
+### 後始末と接続記録の offline 確認
+
+全回帰のテスト集合にケースを加えず、判定 C の別担当が同じ support の一時コピーを Windows/.NET の loopback で確認する。順序は signal で制御する。(1) 旧接続が site を引いた直後に止め、解除と fixture の次の field への差し替えをしてから旧接続を再開する。旧 site の callback が始まらず、ファイルが再度開かれず、別 site の要求は正常に成立する。(2) 一つの keep-alive 接続に別々の site の path を送り、client EOF の記録が各 site の path のみを含む。既存実装を当てるか、対象のガードを外す負の対照で各確認が赤になることも記録する。待ちも socket の応答も時間で擬装しない。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 アーキテクチャ・検証経路: Codex（OpenAI、主担当と別 session）。固定 base `055dd383c54abd4d1d1a3e55c20a6265f6c35411`、clean detached checkout、固定 A1 copy SHA-256 `17c80910ef7f21d561bfe9c42cdddc81d4c746e6ac0afa24dfb100db5a3f7682`。
+- A2 目的: Codex（OpenAI、別 session、目的と利用者の原文のみ）。入力 SHA-256 `67b6cc5f27d15064af83d251424117ea14143c20d66751fb59545e15ddb60a52`。観点間の所見は各回答を出すまで隔離した。同系列の共通の盲点は残る。
+- A3 統合担当: Codex（OpenAI）。比較条件を揃えた限定 run のペアと全回帰での別計時、静的 `Create` を保つ site 解除、遅延 callback と次の fixture の競合防止、keep-alive の site 別観測、P1/P2 の失敗位置の限定を採用。正規表現の逆斜線に関する指摘は、実文字列とマッチ結果の確認後に撤回された。
+- 全回帰の反復計測は不採用。同条件の限定ペアで 300 秒の採否を判断し、通常ゲートの 1 回でも所要を取る。全回帰の回ごとのばらつきは未測定。Unity への追加フラグ、手動セットアップ、常設の計測基盤の追加は 0。
+- 保留: 過去の 67 件の完全名と現行版の対応。取得できた場合の旧集合の採用、または固定 base から再確定する案は §2。外部計画レビューと owner の凍結は未了。
+
+## 6. Phase B 実装結果
+
+未着手。動作確認は対象なし。
+
+## 7. Phase C と全回帰ゲート
+
+未実施
+
+## 8. Phase C' 独立レビューと証拠の監査
+
+未実施
+
+## 9. Phase D
+
+未実施

@@ -240,7 +240,7 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 - **V5:** 境界は領域ごとに 1 スライスにして、その領域を次に触る前に行う。候補は Editor の `Build/Materialization`、`ContentResolution`、tools の 5 本が file を並べている領域である。移した領域の csproj の file の一覧は、directory の指定に替えて消す。UniTask は `UnityEngine` を参照するので、Core と Platform からは使えない見込みである（未確認）。`ContentResolution` はここが設計の論点になる。新しい code の既定（エンジンに触る理由を言えなければ Core か Platform に置く）は、V4 の後に `AGENTS.md` とアーキテクチャゲートへ足す。
 - **R1（PR #349、§2.1 の追加調査を反映）。** 順は **K5 → K2 → K4 → K3 → K6**。今回凍結したのは K5 だけ。K1 は引き続き V0〜V4 で扱う。
   1. K5 は見張りが launcher の終了後も次の確認まで待つ時間を省く。原因と直す箇所が分かっているため先に行う。採否と検証結果は §8 にある。
-  2. K2 は全回帰の HTTP 系 67 件。[K2 の未凍結 A1 初稿](UNITY_TEST_TIME_REDUCTION_K2.md) に基準、入口の測定、受け入れ境界の案を引き継いだ。Unity を起動せずに .NET で同じ test の時間と待ちの原因を調べてから、test の support で短縮できるかを決める。見送っても比較は §8 に残す。
+  2. K2 は全回帰の配信・cache HTTP 系。[K2 の未凍結 A3 統合案](UNITY_TEST_TIME_REDUCTION_K2.md) は、loopback のテスト支援の変更と判定経路を扱う。入口の .NET 実測と、過去の Unity 67 件との照合状態は §8。
   3. K4 は特定の filter の開始待ちを次の実 run で調べる。K3 は検証用 checkout が次に必要な時に `Library` の再利用を比較する。
   4. K6 は hang する誤実装の patch がある時に、そのスライスの A1 で扱う。timeout（既定 180 秒）を一律に短くせず、timeout 自体が条件の test や基盤の失敗を偽の赤にしない。
 
@@ -287,6 +287,7 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 - **測る値:** 各スライスのマージの時に、`flow.md` の「効果の測定」の値（Unity の実行回数と時間、検証の回数、全回帰の回数、session の数）を PR に書く。基準は §2.1 の S4-3c-5 である。
 - **K5 の結果（PR #349、revision 3）。** 既存 launcher の handle を待つ 3 か所は、launcher が終了すると次の周期を待たずに復帰する。ループ先頭で終了を確認し、Unity の停止判定より前に抜ける。offline の赤・緑は末尾の待機を直接検出し、他の 2 か所は固定差分で確認した。既存 15 件を含む全 16 件が通過し、描画あり限定 run 1 本は自然終了して 1 件 Passed。全回帰ゲートの適用除外は K5 限定。
 - **K5 の時間の読み方。** 判定 C の 1 本で Unity 終了から見張りの集計まで 0.271 秒（`watch-summary.endedAt - step.process.endedAt`）。runner の後処理と launcher・集計を含む。専用の前後測定は行わず、従来の平均 7.5 秒は終了時点が確認間隔内で一様とした推定として扱う。待機中に PowerShell pipeline を手動で中断した時は応答が最大 `-PollSeconds` 遅れうる。実 console の Ctrl+C は未測定。
+- **K2 の入口測定。** 旧版の .NET 計測は配信 830 件で leaf 合計 171.723 秒、HTTP 52 件で 15.838 秒。現行 Assets をバージョン値の代役付きで計測すると配信 871 件で 170.005 秒、HTTP 59 件で 15.956 秒。いずれも Windows、net8.0 target を .NET 10 で実行し、後始末の失敗が 1 件あった。過去の描画あり全回帰（配信 886 件・HTTP 67 件）の原 XML は未照合。Unity の gate の短縮幅は未確認。計画と条件は [K2 HANDOFF](UNITY_TEST_TIME_REDUCTION_K2.md)。
 - **見込みの内訳（未測定。S4-3c-5 の 1 本に当てはめた値で、一般化しない）:**
 
 | 区分 | 今（実測） | R1 の後 | V4 の後 |
