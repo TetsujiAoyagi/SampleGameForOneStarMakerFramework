@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。`develop` の取り込みが済み、その差分のレビューの前）
+- status: `C`（revision 1、A3 凍結済み。`develop` の取り込みまでレビューが済み、阻害の指摘は 0 件。判定 C の前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`
@@ -16,16 +16,6 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C の担当と独立レビューの担当（どちらも前の巡と同じ session）。`develop` の取り込みだけを確かめる。
-  - 決定（進行役）: 判定 C の証拠を取る前に `develop` の `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`（PR #345）を取り込んだ。PR が衝突していて、今の head で証拠を取っても取り直しになるため。阻害の指摘による差し戻しではないので、巡には数えない。計画の revision と受け入れ条件は変えない。
-  - 次の作業（発見 C）: merge commit で手を入れた所（`git show --remerge-diff <implementation head>`）と、両方が変えた製品の file の混ざった結果を読む。PR #345 の計測とこのスライスの約束（特に D4・AC1・AC11〜AC13）が両立するかを見る。判定 C の patch の注意（§7）が、取り込みの後も成り立つかも見る。旧い入口が今も在るように読める test の comment 2 か所（`SessionSeasonControllerTests.cs:21`、`SeasonMajorEventPlayTests.cs:233`）が AC11 への違反かも判断する。結果は §7 に 4 回目として足し、記録 commit を切る。
-  - 次の作業（独立レビュー）: 進行役が渡す blind 入力だけを読む。この文書、PR、この branch の checkout は読まない。所見は進行役へ返し、進行役が §8 へ写す。
-  - 分担: push、PR の更新、この票の更新は進行役（動作確認の session）が行う。2 つの担当は、Phase B・判定 C・ほかの担当を起こさない。
-  - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
-  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
-
-判定 C の票（取り込みとレビューの後に使う。今は始めない）:
-
   - 次の Phase・役割: 判定 C（新しい session。実行と判断の両方を受け持つ）。
   - 次の作業: 今の implementation head で §5 の判定必須テストを 1 回取り、AC1〜AC14 を 1 つずつ証拠と対応付けて GO / NO-GO を書く。
     1. AC2〜AC8・AC12〜AC14 の限定 run。XML で、表の test の名前と件数を確かめる。
@@ -42,6 +32,7 @@
   - 証拠: 原記録・patch・実行した command の一覧を 1 つの folder に集め、`evidence stage` でローカルに固定し、取得案内を作る。判定の結論と所見は、その folder に入れない。証拠の監査の blind 入力は、進行役がこの folder から作る。
   - 出口: 結果を §7 の「判定 C」に書き、bundle の状態を §0 に書いて、記録 commit を切る。製品と test の file は変えない。push、PR の更新、この票の更新は進行役（動作確認の session）が行う。PR には、判定の結論も所見も書かない。
   - 停止規則: implementation head とこの票を含む commit の差がこの文書だけでない時は始めない。阻害の欠陥か、名指しの test が赤にならない patch が見つかったら、直さずに記録して返す。結果が決まった後の残りの高コストの取得は流さない。
+  - `develop` がさらに動いても、判定の間は取り込まない。PR が衝突したら、進行役へ知らせて続ける。
   - 引き渡さないもの: 証拠の監査、全回帰ゲート、Phase D、マージ。
 
 ## 1. 目的と対象外
@@ -951,6 +942,21 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 - §6 の「残る限界」は、D4・AC4・常時契約のどれにも違反しない。根は C-N5 と同じで、一緒に扱う。
 - 後続の注意: 1 回の譲りで足りるのは、失敗を渡す手順が途中で待たずに回収を立てるからである。後のスライスがその間に待ちを足すと、起動の写しは早く戻る。`Add_JoinedAncestorOfWithdrawnRequestFails_WaitsOnlyForRunningCleanup` の普通の例外の case が見張りになる。
 - 見られなかった範囲: 実行による確認の全部。今の head では、広い範囲の run をまだ見ていない。
+
+### 独立レビュー（検証の前。`develop` の取り込みの確認、2026-12-27）
+
+- 対象: `0f0df45f5d3bf71a74f83006ecdefbef0f8d7d79` に `develop` の `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe` を取り込んだ `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`。
+- 担当・モデル: 前の巡と同じ session（Claude Opus 5.6）。`独立性制約あり`。
+- 入力: 手で直した所の差分、`develop` の側の差分、新しい base からの差分の全体、変わった file の今の版、`m345-t1`・`m345-cds` の生の結果。発見 C の所見は渡していない。入力の状態は `未保存`。
+- 方法は file の照合と読み取りだけである。この節は進行役が要約して写した。
+
+**現在の問いを阻害する指摘は 0 件。**
+
+- 前の巡で読んだ file に `develop` の差分を当てた結果と、今の file を比べた。違ったのは、手で直した 2 つの test だけだった。取り込みで落ちた変更も、紛れ込んだ変更も無い（`protocol/` の 5 file は照合していない）。
+- 両方が触れた製品の code で、終わりの値・要求の決着の順・祖先の片付けの待ちは変わっていない。計測の例外は外へ出ない。
+- 残るリスク: 取り込んだ後の run に、`Bootstrap` と SampleGame の test は入っていない。判定 C の限定 run が見る。
+
+**旧い入口が在るように読める文（§7 の 4 回目）の決定（進行役）:** 判定の前には直さない。AC11 への違反ではなく、挙動にも関わらない。`21-scene-streaming.md` の 1 か所は Phase D の harvest で直し、test の comment 3 か所は、次にその file を触るスライスで直す。
 
 ## 9. Phase D
 
