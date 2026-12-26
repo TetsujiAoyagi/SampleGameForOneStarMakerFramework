@@ -703,7 +703,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(_sink.Records.Count(row => row.Name == TelemetryStartType.SceneRequest),
                     Is.EqualTo(_sceneRequests), path + ": scene request rows");
                 Assert.That(Closings, Has.Count.EqualTo(loadSpans + unloadSpans), path + ": finished spans");
-                Assert.That(_sink.Records.Count, Is.EqualTo(_records + Closings.Count), path + ": sent rows");
+                var loadPeriods = _sink.Records.Count(row => row.Name == TelemetryStartType.SceneLoadPeriod);
+                Assert.That(_sink.Records.Count, Is.EqualTo(_records + Closings.Count + loadPeriods), path + ": sent rows including SceneLoadPeriod");
                 Assert.That(_sink.Records.Count(row => row.Name == TelemetryStartType.ScenePhase), Is.EqualTo(_phases), path + ": phase rows");
             }
 

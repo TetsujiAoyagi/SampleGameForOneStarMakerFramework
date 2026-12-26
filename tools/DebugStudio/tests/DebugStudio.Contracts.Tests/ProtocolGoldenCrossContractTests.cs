@@ -55,6 +55,22 @@ public sealed class ProtocolGoldenCrossContractTests
     }
 
     [Fact]
+    public void LoadProbePayloadRoundTripPreservesZeroAndMissing()
+    {
+        var input = new DebugTelemetryPayloadV1
+        {
+            Shape = 9, ProbeSequence = 1, QueueMicroseconds = 0, NativeStartMicroseconds = 12,
+        };
+        var actual = MessagePackSerializer.Deserialize<DebugTelemetryPayloadV1>(
+            MessagePackSerializer.Serialize(input, Options), Options);
+        Assert.Equal(1, actual.ProbeSequence);
+        Assert.Equal(0, actual.QueueMicroseconds);
+        Assert.Equal(12, actual.NativeStartMicroseconds);
+        Assert.Null(actual.NativeMicroseconds);
+        Assert.Null(actual.ActivatedCount);
+    }
+
+    [Fact]
     public void DebugTelemetryPayloadV1_Serialize_MatchesGoldenBytes()
     {
         var expected = LoadHex("debug_telemetry_payload_streaming_stats_v1.hex");

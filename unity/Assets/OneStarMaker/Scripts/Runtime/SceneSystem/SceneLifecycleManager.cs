@@ -8,6 +8,9 @@ namespace OneStarMaker.Runtime.SceneSystem
     internal interface IScenePhaseObserver
     {
         void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState);
+        void OnLoadStarted() { }
+        void OnLoadClosing(bool failureCleanup) { }
+        void OnLoadEnded(bool directorClosed) { }
     }
 
     /// <summary>
@@ -85,6 +88,11 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             _state = newState;
             _phaseClosed = false;
+            if (previousState == SceneState.None && newState == SceneState.PreLoading)
+            {
+                try { PhaseObserver?.OnLoadStarted(); }
+                catch { }
+            }
             if (!wasClosed) NotifyPhaseEnded(previousState, elapsedTicks, newState);
         }
 

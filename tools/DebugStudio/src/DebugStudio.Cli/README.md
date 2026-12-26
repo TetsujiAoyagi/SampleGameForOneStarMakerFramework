@@ -12,6 +12,14 @@ Repeat `--input`, `--name`, `--target`, `--stage`, or `--session` to select mult
 
 `ScenePhase` stage names are Scene states; `SceneLoad` stages are `Completed`, `AlreadyActive`, `Joined`, `Canceled`, `Failed`; `SceneUnload` stages are `Completed`, `Joined`, `NotManaged`, `AlreadyUnloading`, `AlreadyDeferred`, `CancelRequested`, `Deferred`, `Failed`. The current Framework no longer writes `AlreadyActive` or `Joined` for `SceneLoad`, nor `NotManaged` or `Joined` for `SceneUnload`; these stages appear only in older recordings. A request completion is not a precise match to a Scene lifetime. `compare` excludes only joined `SceneLoad` rows from duration metrics.
 
+Scene load probes are saved at Summary level and can be read together with a frame summary:
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name FrameIntervalSummary --name ContentSceneLoad --name UpdateActivationGate --name SceneLoadPeriod
+```
+
+`ContentSceneLoad` stages are `Completed`, `AlreadyLoaded`, `Canceled`, and `Failed`. `UpdateActivationGate` stages identify the first request source (`ElementRegistered` or `SceneAdded`). `SceneLoadPeriod` stages are `Stable`, `RemovedStable`, `RemovedStopped`, and `Failed`. Optional duration fields stay absent when their interval was not observed; zero is a measured value. The shared `probeSequence` identifies gaps among the three span types in the session.
+
 ### Reading distance streaming observations
 
 ```sh

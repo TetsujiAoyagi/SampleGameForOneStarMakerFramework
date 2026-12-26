@@ -8,9 +8,13 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Text.RegularExpressions;
 using Cysharp.Text;
+using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.Telemetry;
+using OneStarMaker.Runtime.UpdateSystem.Hosting;
+using OneStarMaker.Runtime.AssetManagement.Internal;
 
 namespace OneStarMaker.Tests.SceneSystem
 {
@@ -23,17 +27,29 @@ namespace OneStarMaker.Tests.SceneSystem
         private static readonly HashSet<string> Primitives = new(StringComparer.Ordinal)
         {
             Key(typeof(TelemetryRecord), ".ctor"),
+            Key(typeof(LoadProbeFields), ".ctor"),
             Key(typeof(Metadata), ".ctor"),
             Key(typeof(TelemetryPayload), nameof(TelemetryPayload.ForStableBoundary)),
             Key(typeof(TelemetryPayload), nameof(TelemetryPayload.ForLifecycle)),
             Key(typeof(TelemetryPayload), nameof(TelemetryPayload.ForSceneRequest)),
+            Key(typeof(TelemetryPayload), nameof(TelemetryPayload.ForLoadProbe)),
             Key(typeof(TelemetryPayload), nameof(TelemetryPayload.WithInstanceSequence)),
             Key(typeof(AppTelemetry), nameof(AppTelemetry.GenerateId)),
+            Key(typeof(AppTelemetry), nameof(AppTelemetry.WriteRecord)),
+            Key(typeof(AppTelemetry), "get_" + nameof(AppTelemetry.IsEnabled)),
             Key(typeof(AppTelemetry), nameof(AppTelemetry.NotifyBottleneck)),
             Key(typeof(AppTelemetry), "get_" + nameof(AppTelemetry.Thresholds)),
             Key(typeof(SceneTelemetry), nameof(SceneTelemetry.ObservationMicroseconds)),
             Key(typeof(SceneTelemetry), nameof(SceneTelemetry.WriteRequest)),
             Key(typeof(SceneTelemetry), nameof(SceneTelemetry.BuildRequestStart)),
+            Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.Capture)),
+            Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.CaptureFrame)),
+            Key(typeof(SceneTelemetry.Builders), "get_LoadProbeCapture"),
+            Key(typeof(SceneTelemetry.Builders), "get_LoadProbeClosingClock"),
+            Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.Write)),
+            Key(typeof(LoadProbeTelemetry), nameof(LoadProbeTelemetry.ObservationMicroseconds)),
+            Key(typeof(UnitySessionCorrelationContext), "get_" + nameof(UnitySessionCorrelationContext.SessionId)),
+            Key(typeof(UnitySessionCorrelationContext), nameof(UnitySessionCorrelationContext.NextProducerSequence)),
             Key(typeof(UnityPlayerLoopFrameObservation), nameof(UnityPlayerLoopFrameObservation.TryGetCurrentFrame)),
             Key(typeof(SceneLifecycleManager), "set_" + nameof(SceneLifecycleManager.PhaseObserver)),
             Key(typeof(SceneLifecycleManager), nameof(SceneLifecycleManager.CloseCurrentPhase)),
@@ -143,7 +159,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>宣言型・名前・引数の数。compiler の付ける連番は、他の method の増減で変わるので落とす。</summary>
         private static string MethodName(MethodBase method)
-            => Regex.Replace(TypeName(method.DeclaringType!), "d__[0-9]+", "d__") + "." + method.Name + "/" + method.GetParameters().Length;
+            => Regex.Replace(TypeName(method.DeclaringType!), "d__[0-9]+", "d__") + "." + Regex.Replace(method.Name, @"\|[0-9]+_[0-9]+$", "") + "/" + method.GetParameters().Length;
 
         private static string Signature(MethodBase method)
         {

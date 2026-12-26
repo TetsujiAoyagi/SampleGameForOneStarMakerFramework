@@ -33,6 +33,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private ServicePhase _servicePhase;
         private SceneEnd? _end;
         private bool _parentBound;
+        internal IScenePhaseObserver? PhaseObserver { get; set; }
 
         private enum ServicePhase
         {
@@ -204,7 +205,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>合流を閉じる（単調）。service の公開も終える（公開の待ち手の継続が走る）。</summary>
         internal void MarkClosing()
         {
-            IsClosing = true;
+            MarkClosingForObservation();
             EndService();
         }
 
@@ -212,13 +213,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 閉じ始めの同期の区間（外部の code を呼ばない区間）で合流だけを閉じる。service の待ち手は起こさない。
         /// 区間の後で <see cref="MarkClosing"/> を呼んで公開を終える。
         /// </summary>
-        internal void MarkClosingQuietly() => IsClosing = true;
+        internal void MarkClosingQuietly() => MarkClosingForObservation();
 
         /// <summary>閉じ始めた祖先の部分木に入った印を立てる（一方向）。合流も閉じる（待ち手は起こさない）。</summary>
         internal void MarkClosedByAncestor()
         {
             ClosedByAncestor = true;
-            IsClosing = true;
+            MarkClosingForObservation();
         }
 
         /// <summary>終わりの原因を一度だけ決める。</summary>
@@ -261,7 +262,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             ReleaseFailure = releaseFailure;
             _end = new SceneEnd(SceneEndReason.ReleaseFailed, HasReachedReady, releaseFailure);
-            IsClosing = true;
+            MarkClosingForObservation();
         }
 
         /// <summary>Ready に達しない事が確定した時に WhenReady を false で完了させる（終われない時を含む）。</summary>
@@ -288,7 +289,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _end = new SceneEnd(reason, HasReachedReady, reason == SceneEndReason.Failed ? Failure : null);
 
             // 固定は外部の code を呼ばない区間で行う。service の公開の終わり（待ち手の継続）は観測の Publish で行う。
-            IsClosing = true;
+            MarkClosingForObservation();
         }
 
         /// <summary>固定した終わりを待ち手へ知らせる。未固定なら何もしない。</summary>
@@ -300,8 +301,30 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             EndService();
+            try { PhaseObserver?.OnLoadEnded(_end.Value.Reason == SceneEndReason.DirectorClosed); }
+            catch { }
             _ready.TrySetResult(HasReachedReady);
             _ended.TrySetResult(_end.Value);
+        }
+
+        private void MarkClosingForObservation()
+        {
+            var first = !IsClosing;
+            IsClosing = true;
+            if (!first || _end?.Reason == SceneEndReason.DirectorClosed) return;
+            try { PhaseObserver?.OnLoadClosing(IsFailureCleanup()); }
+            catch { }
+        }
+
+        private bool IsFailureCleanup()
+        {
+            for (SceneInstance? current = this; current != null; current = current.ParentCore)
+            {
+                if (current.Group?.Failure != null || current.Failure != null
+                    || current.DecidedReason == SceneEndReason.Failed || current.ReleaseFailure != null)
+                    return true;
+            }
+            return false;
         }
 
         // ─── service ───

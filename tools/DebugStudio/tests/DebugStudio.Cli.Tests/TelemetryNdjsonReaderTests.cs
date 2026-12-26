@@ -55,6 +55,24 @@ public sealed class TelemetryNdjsonReaderTests : IDisposable
     }
 
     [Fact]
+    public void LoadProbeDetectsConflictBetweenZeroAndMissingDuration()
+    {
+        const string zero = """{"@timestamp":"2026-01-01T00:00:00Z","timestampUnixTimeMilliseconds":1,"stream":"telemetry","schemaVersion":3,"name":"ContentSceneLoad","kind":"span","sessionId":"s","producerSequence":1,"payload":{"shape":"LoadProbe","stage":"Canceled","probeSequence":1,"queueMicroseconds":0}}""";
+        var absent = zero.Replace(",\"queueMicroseconds\":0", "", StringComparison.Ordinal);
+        var file = Write(string.Join("\n", zero, zero));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        string[] args = ["telemetry", "--input", file, "--session", "s", "--name", "ContentSceneLoad"];
+        Assert.Equal(0, TelemetryQueryCommand.Execute(args, output, error));
+        Assert.Equal(zero + Environment.NewLine, output.ToString());
+
+        output.GetStringBuilder().Clear();
+        File.AppendAllText(file, "\n" + absent + "\n");
+        Assert.Equal(2, TelemetryQueryCommand.Execute(args, output, error));
+        Assert.Equal("", output.ToString());
+    }
+
+    [Fact]
     public async Task Read_accepts_existing_export_writer_and_disjoint_mixed_accounting()
     {
         var file = Path.Combine(directory, "writer.ndjson");

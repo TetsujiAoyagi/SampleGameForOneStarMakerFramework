@@ -96,8 +96,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 Lifetime = instance;
                 if (instance.Owner is SceneDirector director)
                 {
-                    sceneBase.Lifecycle.PhaseObserver = new SceneTelemetry(
+                    var telemetry = new SceneTelemetry(
                         director.TelemetryBuilders, identity, instance.Sequence, director.DirectorObservationId);
+                    sceneBase.Lifecycle.PhaseObserver = telemetry;
+                    instance.PhaseObserver = telemetry;
                 }
             }
 
