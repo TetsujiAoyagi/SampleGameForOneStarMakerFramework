@@ -471,6 +471,8 @@ namespace OneStarMaker.Runtime.BuildContent
             finally { CompleteOperation(); }
         }
 
+        private bool _playStopping;
+
         public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
         {
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
@@ -486,11 +488,11 @@ namespace OneStarMaker.Runtime.BuildContent
                 selected = layer;
                 var native = layer.Native;
                 var operation = native.LoadSceneAsync(entry, options);
-                var scene = await AwaitThroughObserver(operation, ct, abandoned => native.UnloadSceneAsync(abandoned));
+                var scene = await AwaitThroughObserver(operation, ct, abandoned => CleanupAbandonedScene(native, abandoned));
                 if (ct.IsCancellationRequested)
                 {
-                    try { await native.UnloadSceneAsync(scene); }
-                    catch (Exception) { _failedCleanups.Add(() => native.UnloadSceneAsync(scene)); }
+                    try { await CleanupAbandonedScene(native, scene); }
+                    catch (Exception) { _failedCleanups.Add(() => CleanupAbandonedScene(native, scene)); }
                     Interlocked.Decrement(ref _liveTokens);
                     ct.ThrowIfCancellationRequested();
                 }
@@ -505,6 +507,10 @@ namespace OneStarMaker.Runtime.BuildContent
             }
             finally { CompleteOperation(); }
         }
+
+        // Both first cleanup and a queued retry use the current Play stop boundary.
+        private UniTask CleanupAbandonedScene(IContentNativeDirectory native, IBackendScene scene)
+            => _playStopping ? UniTask.CompletedTask : native.UnloadSceneAsync(scene);
 
         public async UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
         {
@@ -695,8 +701,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 try
                 {
                     await _backend.UnloadSceneAsync(_inner!);
-                    _inner = null;
-                    _release();
+                    ReleaseAfterShutdown();
                     _unloadCompletion = null;
                     completion.TrySetResult();
                 }
@@ -753,6 +758,7 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public void CompletePlayStop()
         {
+            _playStopping = true;
             // 供給の worker は待たない（取得の途中の worker は取消を見て自分の thread で lease を返す）。
             StopSupply();
             _evictCache?.Invoke();

@@ -13,12 +13,17 @@ namespace OneStarMaker.Runtime.AssetManagement
     public interface IAssetManagement
     {
         /// <summary>指定キーのアセットを非同期ロードし、owner の寿命に紐付ける。</summary>
+        /// <exception cref="System.OperationCanceledException">取得の確定までに Bind 先が破棄された。</exception>
         UniTask<IAssetHandle<T>> LoadAssetAsync<T>(AssetKey key, AssetOwner owner, CancellationToken ct = default)
             where T : Object;
 
+        /// <summary>Content Directory のアセットを非同期ロードし、owner の寿命に紐付ける。</summary>
+        /// <exception cref="System.OperationCanceledException">取得の確定までに Bind 先が破棄された。</exception>
         UniTask<IAssetHandle<T>> LoadContentAssetAsync<T>(string logicalKey, string representation, AssetOwner owner, CancellationToken ct = default)
             where T : Object;
 
+        /// <summary>Content Directory の Scene をロードする。確定には要求時の管理側の寿命が必要。</summary>
+        /// <exception cref="System.ObjectDisposedException">ReleaseAll 中の要求、または ReleaseAll をまたいで確定しようとした要求。</exception>
         UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default);
 
         UniTask<GameObject> InstantiateContentAsync(string logicalKey, string representation, Transform? parent = null, bool worldSpace = false, CancellationToken ct = default);
@@ -30,6 +35,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         /// シーンを非同期ロードする。寿命キーとなる sceneIdentity は呼び出し側から明示的に渡す。
         /// （埋め込み SceneAssetDescription は SceneIdentity をシリアライズしないため desc には依存しない。）
         /// </summary>
+        /// <exception cref="System.ObjectDisposedException">ReleaseAll 中の要求、または ReleaseAll をまたいで確定しようとした要求。</exception>
         UniTask<ISceneHandle> LoadSceneAsync(
             string sceneIdentity,
             SceneAssetDescription desc,
@@ -51,7 +57,11 @@ namespace OneStarMaker.Runtime.AssetManagement
             bool worldSpace = false,
             CancellationToken ct = default);
 
-        /// <summary>Manual owner で取得したハンドルを明示解放する。</summary>
+        /// <summary>
+        /// owner の種類にかかわらず、このハンドルの取得一回分を明示解放する。
+        /// 自動回収済み、明示解放済み、または別の管理インスタンスが発行したハンドルでは何も変えない。
+        /// 共有中は <see cref="IAssetHandle.IsValid"/> が true のままでも、同じ取得は二度返せない。
+        /// </summary>
         void Release(IAssetHandle handle);
 
         /// <summary>
@@ -70,6 +80,11 @@ namespace OneStarMaker.Runtime.AssetManagement
         /// 未アンロード扱いの Scene を台帳上だけ MarkUnloaded し、全アセットを同期解放する。
         /// Application.quitting / SubsystemRegistration から Initializer.ReleaseAll 経由で呼ばれる。
         /// </summary>
+        /// <remarks>
+        /// 実行中の新規 Scene ロードと、境界をまたいで成功した旧ロードは管理ハンドルを返さない。
+        /// Unity が動き続ける場合、旧 Scene と native handle が残りうる。
+        /// 実 Scene の回収と、同名 Scene を後で再利用する場合の挙動は保証しない。
+        /// </remarks>
         void ReleaseAll();
     }
 }

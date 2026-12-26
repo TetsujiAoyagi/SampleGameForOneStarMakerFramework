@@ -91,6 +91,10 @@ namespace OneStarMaker.Runtime
     /// </summary>
     internal static class BootstrapSourcePolicy
     {
+        internal static bool IsStartupCancellation(bool requiredPlayerConfiguration, bool cancellationException,
+            bool loadingUiCommon, bool startupTokenCanceled)
+            => !requiredPlayerConfiguration && (cancellationException || (loadingUiCommon && startupTokenCanceled));
+
         internal const string PlayableRequiresDirectoryMessage = "A playable Player requires a content directory.";
         internal const string PlayableMustNotBorrowMessage = "A playable Player must not start from a scene that contains UICommon.";
         internal const string BorrowOnlyMissingMessage = "The Player bootstrap scene must contain UICommon; Addressables fallback is forbidden.";

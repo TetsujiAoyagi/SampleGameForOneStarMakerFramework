@@ -15,6 +15,14 @@ namespace OneStarMaker.Tests.Bootstrap
         // NUnit の test method は public なので、internal の enum は引数に取れない。名前で受けて読み直す。
         private static T Parse<T>(string name) where T : struct, Enum => (T)Enum.Parse(typeof(T), name);
 
+        [Test]
+        public void RequiredPlayerUiCommonCancellationKeepsFailureRoute()
+        {
+            Assert.That(BootstrapSourcePolicy.IsStartupCancellation(true, true, true, true), Is.False);
+            Assert.That(BootstrapSourcePolicy.IsStartupCancellation(true, false, true, true), Is.False);
+            Assert.That(AbstractApplicationInitializer.ShouldNotifyPlayerContentFailure(true), Is.True);
+        }
+
         // ─── Plan ───
 
         [TestCase("Smoke")]

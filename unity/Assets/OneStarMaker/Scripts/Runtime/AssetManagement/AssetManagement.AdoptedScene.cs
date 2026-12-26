@@ -80,6 +80,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         /// <exception cref="InvalidOperationException">預け元が据えられていない。</exception>
         internal async UniTask<ISceneHandle> AdoptSceneAsync(string sceneIdentity, SceneLoadOptions options = default, CancellationToken ct = default)
         {
+            var generation = CaptureSceneLoadGeneration();
             if (string.IsNullOrWhiteSpace(sceneIdentity))
                 throw new ArgumentException("Scene identity is required.", nameof(sceneIdentity));
             var directory = RequireContentDirectory();
@@ -96,6 +97,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             await _contentSceneLoadGate.WaitAsync(ct);
             try
             {
+                ThrowIfSceneLoadExpired(generation);
                 directory.EnsureAccepting();
                 if (_registry.TryGetScene(sceneIdentity, out var existing) && !existing.IsUnloaded)
                 {
@@ -109,6 +111,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 
                 ct.ThrowIfCancellationRequested();
                 var scene = await source.AcquireAsync(sceneIdentity);
+                ThrowIfSceneLoadExpired(generation);
                 if (ct.IsCancellationRequested)
                 {
                     await source.UnloadAsync(scene);

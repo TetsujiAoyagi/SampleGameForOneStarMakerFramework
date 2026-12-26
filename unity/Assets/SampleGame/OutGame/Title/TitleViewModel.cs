@@ -11,13 +11,16 @@ namespace SampleGame.OutGame.Title
     public sealed class TitleViewModel : ViewModelBase
     {
         private readonly ReactiveProperty<string> _titleText = new("OneStarMaker Sample");
-        private readonly ReactiveProperty<string> _subtitleText = new("Press Start");
+        internal const string DefaultSubtitle = "Press Start";
+        private readonly ReactiveProperty<string> _subtitleText = new(DefaultSubtitle);
 
         /// <summary>タイトル文言。</summary>
         public ReadOnlyReactiveProperty<string> TitleText => _titleText;
 
         /// <summary>サブタイトル文言。</summary>
         public ReadOnlyReactiveProperty<string> SubtitleText => _subtitleText;
+
+        internal void SetSubtitle(string text) => _subtitleText.Value = text;
 
         /// <inheritdoc />
         protected override void DisposeCore()

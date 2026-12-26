@@ -2,6 +2,8 @@
 .SYNOPSIS
     S4-3c-2（収束する掃除と自動の修理）の実機の case E（E1〜E5）の列を実行する。
 .DESCRIPTION
+    S4-5b 以降、単位の Play で Title を押すと遷移前に残り全単位を要求し、取得失敗や 120 秒の期限切れで Title に留まる。
+    押下後の要求・時刻・到達・失敗は各測定時点の結果として扱う。旧条件を取り直す場合は実測記録の head を使う。
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s43c2` で、
     検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit 191b0125698ec6a267ac36b13264d9a7e57bdf3e の docs/handoff/CONTENT_CACHE_SWEEP.md）。
     S4-4b-6 の driver（tools/s44b6-samplegame-prefetch.ps1）を写して、1 つの Editor で Play を 2 回押す形にした（E2 の後に Play を止め、

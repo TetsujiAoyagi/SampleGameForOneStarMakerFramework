@@ -251,9 +251,10 @@ resolver も Scene も host も参照しない。以下は全て internal で、
   - **保護:** 取得の request の保護の key に、組の単位と登録済みの全ての単位を入れる。予算が足りなければ取得の失敗（`BudgetUnsatisfied`）で、要求は失敗する。登録済みの単位は gate の lease で、
     取得中の組は取得の保護と取得の lease で守る。それ以外（別の revision、選んでいない単位）は今の追い出しの規則のまま。
   - **組の確認（S4-3c-3）:** 要求の組の取得（公開の `ContentUnitAcquisition.AcquireAsync` と供給の要求）は、最初の単位の前に 1 回、組が入るかを確かめる（store の internal の `CheckDemandFits`。自分の transaction で要求の確保と同じ片付けを走らせ、追い出さずに戻る）。組の bytes は下限で、正常に installed でない単位（receipt の digest と target が索引と合わない物を含む）の content の bytes と、公開の組の取得なら索引の写しの予約（同じ bytes の写しが在れば 0。その時はその写しが残る前提なので、回収できる量に写しを数えない）を、片付けの後の状態から数える。供給の要求は写しを置かないので索引を数えない。「使用量 + 下限 − 回収できる量 > 予算」なら何も消さずに組は `UnitFailed`（`Units` は空、理由に `BudgetUnsatisfied`、結果・供給の例外の `CapacityHolders` に容量の持ち主）で終わる。予約が 0（組が全て正常に installed）なら拒まない。確認を通った組が後の単位で失敗しても、それまでの単位の確保が消した entry は戻らない（cache は巻き戻さない。入った単位は installed のまま検証を通る）。
-  - **先読み（S4-4b-6）:** 起動の後に、まだ要求されていない単位を cache へ取っておき、要求の時点の待ちから取得を除く。登録はしない（登録は今どおり要求の時点）。
-    - 始める所: 起動（`AbstractApplicationInitializer`）が、Editor の初回 Scene の load に成功した後に、session が単位の列の時だけ internal の `ContentUnitStartup.StartPrefetch` を 1 回呼ぶ（初回 Scene が空なら呼ばない）。供給が無い・止まっている・既に始めた時は何もせず、投げない。上書きのある起動では、上書きの層を足した後に始まるので、対象は残りの単位だけになる。host に口は無く、先読みを止める設定も無い。
-    - 対象と順: 先読みの仕事は 1 つの単位で、仕事を始める時点で未登録の、この Play でまだ試していない単位を索引の順（`index.Units` の順。祖先が先）に 1 つずつ選ぶ。worker は待ちの列に要求があれば要求の組を先に作り、要求が無い時だけ次の先読みの仕事を始める。走っている先読みの仕事は止めないので、要求が待たされるのは走っている 1 単位の取得の終わりまで。要求の単位が走っている先読みの単位でも合流しない（要求は次の組で installed を確かめて足す）。
+  - **アプリから全単位の登録を待つ。** アプリ寿命の `ContentReadiness.EnsureAllAsync(token)` を main thread から呼ぶと、現在の単位 session の未登録単位を索引順に既存の供給へ要求する。最初の失敗で戻り、それまでに登録した単位は保持する。同時に全単位と既存の保持対象を収める予算が必要で、容量不足は `Failed / Other` で返る。供給の受付と全単位の登録を確認できれば `Ready`、供給停止は `Failed / Stopped`、呼び手の取消は `Canceled`。取消は待ち手だけに効き、既に供給へ渡した要求は続く。先に呼び手の取消で完了した待ちを、直後の供給停止で上書きしない。単位 session が存在しない時は、登録前や解除後も同期で `Ready` を返す。
+  - **先読み。** 起動後に、まだ要求されていない単位を cache に取っておき、登録に先立つ取得の待ちを減らす。登録は要求の時点で行う。
+    - 始める所: `AbstractApplicationInitializer` が、単位 session で Editor Play または遊べる Windows Player の初回 Scene の load に成功した後に、internal の `ContentUnitStartup.StartPrefetch` を 1 回呼ぶ。供給が無い・止まっている・既に始めた場合は何もせず戻る。Editor の上書き付き起動は上書きの層を載せた後に先読みを始める。先読み専用の key や host API は設けない。
+    - 対象と順: 先読みの仕事は 1 つの単位で、仕事を始める時点で未登録の、この起動でまだ試していない単位を索引の順（`index.Units` の順。祖先が先）に 1 つずつ選ぶ。worker は待ちの列に要求があれば要求の組を先に作り、要求が無い時だけ次の先読みの仕事を始める。走っている先読みの仕事は止めないので、要求が待たされるのは走っている 1 単位の取得の終わりまで。要求の単位が走っている先読みの単位でも合流しない（要求は次の組で installed を確かめて足す）。
     - 検証と失敗: 仕事の lease の中の検証は単位 1 つ（`InstalledRevisionVerifier.VerifyInsideLease`）。取得・検証・予算で失敗すると、その仕事の記録を `Failed` にして Warning の log を 1 行出し、以後の先読みを始めない。要求・session・起動は失敗させず、要求の組は今どおり自分で取得する。供給の停止は走っている仕事を要求の組と同じ token で取り消し、以後の仕事を始めない。停止の後に先読みの log は書かない。
     - cache を消さない: 先読みの取得（取得の意図 `Speculative`）の容量の確保は追い出さない形で行い、予算に収まらなければ何も消さずに `BudgetUnsatisfied` で失敗する。片付けは staging と tombstone の段だけを行い、installed を変えない（壊れた対象に当たった先読みは隔離も取り直しもせずに諦め、続く要求の取得が直す。下の「壊れと片付け」）。先読みが新しく入れた entry は、利用の記録に投機として残る（下の「保持の根と利用の順」）。
     - 要求の確保の回収の順（S4-3c-3 で cache の記録に移した）: 供給は投機の印と取得の順を memory に持たない。要求の組の取得は取得の意図 `Demand`、先読みは `Speculative` で、回収の順と分類は cache root の利用の記録（`control/usage.json`）から読む（下の「保持の根と利用の順」）。要求の取得が着いた単位（新しく入れた・既に在った）は利用済みになり、新しい番号を持つ。先読みの取得が既に在る単位に着いても、分類と番号は変えない。組が途中で失敗しても、取得に着いた単位は利用済みになり、着いていない単位と着いて失敗した単位は投機のままである。要求の組の保護の列は、組の単位と登録済みの全ての単位（投機の単位も組の単位なら守る）。
@@ -818,6 +819,16 @@ public interface IAssetManagement
 
 `AssetOwner.App` / `AssetOwner.Scene(sceneIdentity)` / `AssetOwner.Bind(go)` / `AssetOwner.Manual` で寿命を明示する。内部 backend は `IAssetBackend` で、`AsyncOperationHandle` / `SceneInstance` / `Addressables.` は公開 API に出さない。
 
+### アセットの取得と返却
+
+Bind 先の GameObject は、ロードの受付と取得の確定に必要になる。待機中に破棄された場合は `OperationCanceledException` で終わる。
+Addressables の共有ロードは、有効な待ち手の取得を全て台帳に載せてから呼び手を再開する。共有結果に持ち手がいない時と、同期・非同期の別の token が既存の台帳項目と競合した時は、未採用の token だけを発行元へ一度返す。
+Content Directory で先頭の取得が失効した場合は、その取得の token を発行元へ返す。後続は gate を通って自身のロードを行う。
+
+同じアセットを複数回取得しても、ハンドルごとに一回分を所有する。`Release(handle)` と Scene・GameObject の自動回収のうち、先に到達した方がその一回分を返す。同じハンドルを再度返したり、別の `AssetManagement` が発行したハンドルを渡したりしても、他の取得は減らない。
+
+最後の取得を返した時点で、アセットは常駐キャッシュまたは backend への返却に進む。返却済みのハンドルも共有中の同じ項目は読み取れる。最後の取得が終わると `IsValid` は `false`、`Value` は `null` になり、同じアセットをキャッシュから再取得しても旧ハンドルは復活しない。
+
 ### Scene 解放の役割分担
 
 | API | 用途 | Scene backend Unload | 同期性 |
@@ -825,6 +836,14 @@ public interface IAssetManagement
 | `UnloadSceneAsync` | 通常 gameplay（SceneDirector Phase 2） | する | await 可能 |
 | `ReleaseScene` | 所有アセット解放（Phase 3）。未 Unload Scene 本体が残っていると例外 | しない | 同期 |
 | `ReleaseAll` | quitting / SubsystemRegistration の Shutdown。Unity 解体済み前提 | **しない**（directory は `ReleaseSceneTokenAfterPlayStop`。Addressables Unload は呼ばない） | **同期**。続けて `CompletePlayStop`（`StopAndDrain` は待たない） |
+
+#### Shutdown をまたぐロード
+
+`ReleaseAll` は、実行中の新規 Scene ロードと、境界をまたいで確定しようとする旧ロードを `ObjectDisposedException` で終える。Addressables、Content Directory、Editor Snapshot のいずれも、旧結果から台帳・表現記録を更新したり、管理ハンドルを返したりしない。旧 directory の成功 token は発行元に一度返す。Play 停止開始後は、caller 取消の後始末で native Scene unload を新しく開始・再試行しない。
+
+`UnloadSceneAsync` は、復帰時に開始時と同じ台帳行が残る場合にだけ unload 済みの印を付ける。Content Directory の明示 close と同期 Play 停止は、開始時に捕捉した directory が現在も登録中の場合に、その登録と表現記録を外す。`ReleaseAll` 単独で世代が進み同じ directory が残った場合は、旧 Scene 行への更新を打ち切り、その directory の close と登録解除を完了する。進行中の unload と同期 Play 停止が重なったときも、Scene token の返却は一度に限られる。
+
+Unity が動き続ける起動失敗や管理インスタンス再利用では、境界の後に Additive ロードが成功して旧 Scene と GameObject が Hierarchy に残ることがある。Addressables の native handle も残りうる。後の Director は同じ名前でロード済みの Scene を既存 Scene として扱う経路を持つ。Shutdown 契約の保証は管理側の台帳とハンドルの整合までで、実 Scene の回収や同名再利用の挙動は保証しない。
 
 Play Mode 終了で `Addressables.UnloadSceneAsync` を呼ぶと `Cannot find handle for scene` になり得るため、
 `ReleaseAll` は意図的に Addressables backend Scene Unload を行わない。directory の Play 停止完了は

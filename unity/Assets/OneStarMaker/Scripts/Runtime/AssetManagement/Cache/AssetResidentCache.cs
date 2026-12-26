@@ -109,14 +109,23 @@ namespace OneStarMaker.Runtime.AssetManagement.Cache
         /// <inheritdoc />
         public void Clear()
         {
-            foreach (var entry in _entries.Values)
+            // 返却先から ReleaseAll に再入しても、同じ項目を再び返さないようにする。
+            // コールバック中に新たに格納された項目も巻き込まず、元の列挙順で返す。
+            CacheEntry[]? pending = null;
+            if (_entries.Count != 0)
+            {
+                pending = new CacheEntry[_entries.Count];
+                _entries.Values.CopyTo(pending, 0);
+                _entries.Clear();
+            }
+            _residentBytes.Clear();
+            _accessCarryover.Clear();
+
+            if (pending == null) return;
+            foreach (var entry in pending)
             {
                 entry.Release(entry.Backend);
             }
-
-            _entries.Clear();
-            _residentBytes.Clear();
-            _accessCarryover.Clear();
         }
 
         public void EvictByPrefix(string prefix)
