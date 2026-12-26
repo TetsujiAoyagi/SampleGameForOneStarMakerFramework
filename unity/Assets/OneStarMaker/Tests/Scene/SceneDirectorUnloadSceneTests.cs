@@ -17,10 +17,10 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator UnloadScene_StableScene_RemovesAndDisposes() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
 
             var sceneBase = Factory.GetCreated("TestScene");
-            await director.UnloadScene("TestScene");
+            await director.Remove("TestScene");
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
             Assert.IsTrue(sceneBase.PreUnLoadCalled);
@@ -31,13 +31,13 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator UnloadScene_WithChildren_UnloadsInPostOrder() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupThreeLevel();
-            await director.AddScene("Root", null, CancellationToken.None);
+            await director.Add("Root");
 
             Assert.IsTrue(director.ContainsScene("Root"));
             Assert.IsTrue(director.ContainsScene("Mid"));
             Assert.IsTrue(director.ContainsScene("Leaf"));
 
-            await director.UnloadScene("Root");
+            await director.Remove("Root");
 
             Assert.IsFalse(director.ContainsScene("Root"));
             Assert.IsFalse(director.ContainsScene("Mid"));

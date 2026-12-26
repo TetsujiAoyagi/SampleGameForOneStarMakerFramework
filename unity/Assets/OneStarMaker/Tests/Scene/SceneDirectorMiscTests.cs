@@ -65,7 +65,7 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator Dispose_ReleasesAllScenes() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
 
             Assert.IsTrue(director.ContainsScene("TestScene"));
 
@@ -83,13 +83,13 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupSingleScene();
 
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
 
-            await director.UnloadScene("TestScene");
+            await director.Remove("TestScene");
             Assert.IsFalse(director.ContainsScene("TestScene"));
 
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
 
@@ -106,13 +106,13 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement);
 
-            await Director.AddScene("SceneA", null, CancellationToken.None);
-            await Director.AddScene("SceneB", null, CancellationToken.None);
+            await Director.Add("SceneA");
+            await Director.Add("SceneB");
 
             Assert.AreEqual(SceneState.Stable, Director.GetSceneState("SceneA"));
             Assert.AreEqual(SceneState.Stable, Director.GetSceneState("SceneB"));
 
-            await Director.UnloadScene("SceneA");
+            await Director.Remove("SceneA");
             Assert.IsFalse(Director.ContainsScene("SceneA"));
             Assert.IsTrue(Director.ContainsScene("SceneB"));
         });
@@ -131,13 +131,13 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement);
 
-            await Director.AddScene("Parent", null, CancellationToken.None);
+            await Director.Add("Parent");
             Assert.IsFalse(Director.ContainsScene("Child"));
 
-            await Director.AddScene("Child", null, CancellationToken.None);
+            await Director.Add("Child");
             Assert.IsTrue(Director.ContainsScene("Child"));
 
-            await Director.UnloadScene("Child");
+            await Director.Remove("Child");
             Assert.IsFalse(Director.ContainsScene("Child"));
             Assert.IsTrue(Director.ContainsScene("Parent"),
                 "子のアンロードで親は消えてはならない");

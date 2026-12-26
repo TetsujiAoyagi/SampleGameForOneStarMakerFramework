@@ -112,7 +112,7 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator Handler_ResolvesTheDirectorAtExecutionTime() => UniTask.ToCoroutine(async () =>
         {
             var first = SetupParentChild();
-            await first.AddScene("Parent", null, CancellationToken.None);
+            await first.Add("Parent");
 
             var otherResource = SceneTestHelper.CreateSceneResource("Other", LoadType.OnDemand);
             CreatedSOs.Add(otherResource);
@@ -122,7 +122,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var second = new TestableSceneDirector(Factory, UICommon, otherMap, otherAssets);
             try
             {
-                await second.AddScene("Other", null, CancellationToken.None);
+                await second.Add("Other");
 
                 SceneDirector? current = null;
                 var handler = ScenesDebugCommand.CreateHandler(() => current);
@@ -162,11 +162,11 @@ namespace OneStarMaker.Tests.SceneSystem
             director.UnitySceneLoadGate = gate;
             var handler = ScenesDebugCommand.CreateHandler(() => director);
 
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("TestScene");
             await UniTask.Yield();
             await UniTask.Yield();
-            await director.UnloadScene("TestScene");
-            Assert.That(director.HasPendingUnload("TestScene"), Is.True, "前提: PoNR の後の UnloadScene は待ちに入る");
+            var removal = director.Remove("TestScene");
+            Assert.That(director.HasPendingUnload("TestScene"), Is.True, "前提: PoNR の後の Remove は待ちに入る");
 
             var during = handler("{}");
             var rows = ScenesPayloadReader.Parse(during.PayloadJson).scenes;
@@ -176,6 +176,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             gate.TrySetResult();
             await addTask;
+            await removal;
 
             var after = handler("{}");
             Assert.That(ScenesPayloadReader.Parse(after.PayloadJson).scenes.Any(r => r.id == "TestScene"), Is.False,

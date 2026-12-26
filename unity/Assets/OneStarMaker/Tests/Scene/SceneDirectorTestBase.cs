@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
@@ -70,6 +71,28 @@ namespace OneStarMaker.Tests.SceneSystem
                 Is.Empty,
                 "legacy activation gate oracle: " + string.Join(" | ", UpdateActivationGateOracle.Violations));
         }
+
+        // ─── Request helpers ───
+
+        /// <summary>Ready に達しない要求を待ち、要求が受けた例外を返す。元の失敗は End.Failure、解放の失敗は CleanupFailure に在る。</summary>
+        protected static async UniTask<SceneNotReadyException> NotReadyAsync(SceneRequest request)
+        {
+            try
+            {
+                await request;
+            }
+            catch (SceneNotReadyException ex)
+            {
+                return ex;
+            }
+
+            throw new AssertionException(request.Identity + " reached Ready");
+        }
+
+        /// <summary>
+        /// 要求の個体の生成の手順の終わりを待つ。要求は手順の最後（SceneLoad の行を書く所）より先に決着しうるので、行を読む前に待つ。
+        /// </summary>
+        protected static UniTask LoadFlowFinished(SceneRequest request) => ((SceneInstance)request.Instance!).Build!.Task;
 
         // ─── Setup helpers ───
 

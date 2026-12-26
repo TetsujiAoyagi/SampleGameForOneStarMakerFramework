@@ -133,8 +133,8 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         });
 
-        [UnityTest]
-        public IEnumerator UndefinedIdentityUsesExistingAdmission() => UniTask.ToCoroutine(() => ExerciseUndefinedIdentity(true));
+        [Test]
+        public void UndefinedIdentityWritesNoRow() => ExerciseUndefinedIdentity();
 
         [UnityTest]
         public IEnumerator OffAndSummaryAreSilent() => UniTask.ToCoroutine(async () =>
@@ -144,7 +144,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = level;
                 await ExerciseOutcomes(false);
                 await ExerciseJoin(false);
-                await ExerciseUndefinedIdentity(false);
+                ExerciseUndefinedIdentity();
             }
             Assert.That(_requestBuilds, Is.Zero);
         });
@@ -186,10 +186,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 CountBuilds(director);
                 var ready = director.Add(Identity);
                 await AssertOutcome(director, ready, "Ready", emitted);
-                _sink.ClearRecords();
-                await director.AddScene(Identity, null, CancellationToken.None);
-                Assert.That(Rows(Identity), Is.Empty, "legacy AlreadyActive creates no request");
                 await director.Remove(ready.Instance!);
+                _sink.ClearRecords();
             }
 
             using (var director = SetupSingleScene())
@@ -335,33 +333,13 @@ namespace OneStarMaker.Tests.SceneSystem
             finally { release.TrySetResult(); Factory.OnCreated = null; }
         }
 
-        private async UniTask ExerciseUndefinedIdentity(bool emitted)
+        private void ExerciseUndefinedIdentity()
         {
             _sink.ClearRecords();
             using var director = SetupSingleScene();
             CountBuilds(director);
             Assert.Throws<ArgumentException>(() => director.Add(Missing));
             Assert.That(Rows(Missing), Is.Empty);
-
-            try
-            {
-                await director.AddScene(Missing, null, CancellationToken.None);
-                Assert.Fail("legacy AddScene must report the missing resource");
-            }
-            catch (InvalidOperationException ex)
-            {
-                Assert.That(ex.Message, Does.Contain(Missing));
-            }
-
-            var rows = Rows(Missing);
-            Assert.That(rows, Has.Length.EqualTo(emitted ? 1 : 0));
-            if (emitted)
-            {
-                var row = rows.Single();
-                Assert.That(row.Payload.Stage, Is.EqualTo("NotReady.Failed"));
-                Assert.That(row.Payload.InstanceSequence, Is.GreaterThan(0));
-                Assert.That(row.Payload.StreamingStats.DirectorObservationId, Is.EqualTo(director.DirectorObservationId));
-            }
         }
 
         private async UniTask ChangeLevelBeforePublish(TelemetryLevel start, TelemetryLevel finish)

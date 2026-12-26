@@ -131,7 +131,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var (director, factory) = SetupDirector("opaque-cell", isCell: true);
             director.RootObjectsFactory = _ => new[] { CreateRootWithUIView("CellRoot") };
 
-            await director.AddScene("opaque-cell", null, CancellationToken.None);
+            await director.Add("opaque-cell");
 
             Assert.That(factory.Created["opaque-cell"], Is.TypeOf<CellScene>());
             Assert.That(factory.Created["opaque-cell"].UIView, Is.Null);
@@ -144,7 +144,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var (director, factory) = SetupDirector("Plain", isCell: false);
             director.RootObjectsFactory = _ => new[] { CreateRootWithUIView("PlainRoot") };
 
-            await director.AddScene("Plain", null, CancellationToken.None);
+            await director.Add("Plain");
 
             Assert.That(factory.Created["Plain"].UIView, Is.Not.Null);
             Assert.That(UICommon.GetUIView("Plain"), Is.Not.Null);

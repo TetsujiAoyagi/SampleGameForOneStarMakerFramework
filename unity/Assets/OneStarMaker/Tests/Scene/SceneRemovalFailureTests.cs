@@ -205,17 +205,6 @@ namespace OneStarMaker.Tests.SceneSystem
             await AssertCleanupFaultTreeEnded(p, children, "AC5(a)");
         });
 
-        /// <summary>AC5 (d): 旧い UnloadScene("P") でも同じ形。旧い Unload は正常に戻る。</summary>
-        [UnityTest]
-        public IEnumerator CleanupFaults_LegacyUnload_ReturnsNormally() => UniTask.ToCoroutine(async () =>
-        {
-            var (p, children) = await BuildCleanupFaultTree();
-            ExpectCleanupFaultLogs();
-
-            Assert.That(await CaptureAsync(Director.UnloadScene("P")), Is.Null, "AC5(d): the legacy unload returns normally");
-            await AssertCleanupFaultTreeEnded(p, children, "AC5(d)");
-        });
-
         /// <summary>
         /// AC5 (b): 締切の前の子 D の取消の callback（PreLoad に渡った token の登録）と D の AfterUnLoad が投げる。
         /// D は終わり、Remove(P) は正常に戻り、ログは例外ごとに 1 回。

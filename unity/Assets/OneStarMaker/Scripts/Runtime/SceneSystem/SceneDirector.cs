@@ -322,9 +322,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 ? p.SceneBase.Lifecycle.State
                 : throw new KeyNotFoundException($"Scene not found: {sceneIdentify}");
 
-        /// <summary>テスト用: ペンディングアンロードが登録されているか。</summary>
+        /// <summary>テスト用: Ready の後へ遅らせた撤去が在るか（診断の写しと同じ条件）。</summary>
         internal bool HasPendingUnload(string sceneIdentify)
-            => _currentScenes.TryGetValue(sceneIdentify, out var pair) && pair.PendingUnload;
+            => _currentScenes.TryGetValue(sceneIdentify, out var pair) && IsRemovalPending(pair);
 
         /// <summary>テスト用: 今その名前で辞書にある組の個体。無ければ null。</summary>
         internal ISceneInstance? GetCurrentInstance(string sceneIdentify)

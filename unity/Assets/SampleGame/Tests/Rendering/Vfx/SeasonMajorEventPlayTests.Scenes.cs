@@ -198,7 +198,7 @@ namespace SampleGame.Tests.Rendering.Vfx
             /// </summary>
             internal async UniTask StartSessionAsync()
             {
-                await Director.AddScene(SessionIdentity, null, CancellationToken.None);
+                await Director.Add(SessionIdentity);
                 Session = (InGameSession)Director.GetLoadedScene(SessionIdentity)!;
                 await WaitFramesUntilAsync(() => Session.IsWorldReady, "初期 Ensure が完了しない");
 
@@ -250,7 +250,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 {
                     if (Director.IsSceneLoaded(SessionIdentity))
                     {
-                        await Director.UnloadScene(SessionIdentity);
+                        await Director.Remove(SessionIdentity);
                     }
                 }
                 finally

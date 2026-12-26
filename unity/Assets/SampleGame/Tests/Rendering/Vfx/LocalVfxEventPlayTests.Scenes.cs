@@ -237,8 +237,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 _removedCount = 0;
                 DestroyCountAtRemoved = -1;
                 OwnersAtRemoved = -1;
-                await Director.AddScene(Cell, null, CancellationToken.None);
-                await Director.AddScene(Events, null, CancellationToken.None);
+                await Director.Add(Cell);
+                await Director.Add(Events);
                 Assert.That(Director.IsSceneStable(Events), Is.True);
                 var triggers = Object.FindObjectsByType<LocalVfxEventTrigger>(FindObjectsInactive.Include)
                     .Where(trigger => trigger.gameObject.scene.path == EventsScenePath)
@@ -291,11 +291,11 @@ namespace SampleGame.Tests.Rendering.Vfx
                     // 根は InGameSession（無反応の SceneBase）。根から外せば Season・Cell・Events も外れる。
                     if (Director.IsSceneLoaded(SessionIdentity))
                     {
-                        await Director.UnloadScene(SessionIdentity);
+                        await Director.Remove(SessionIdentity);
                     }
                     else if (Director.IsSceneLoaded(Season))
                     {
-                        await Director.UnloadScene(Season);
+                        await Director.Remove(Season);
                     }
                 }
                 finally

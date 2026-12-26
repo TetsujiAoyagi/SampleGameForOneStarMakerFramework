@@ -29,7 +29,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupSingleScene();
 
-            await director.AddScene("TestScene", null, CancellationToken.None, priority: 10);
+            await director.Add("TestScene", options: new SceneAddOptions { Priority = 10 });
 
             Assert.AreEqual(10, director.LastLoadPriorities["TestScene"]);
         });
@@ -40,7 +40,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupSingleScene();
 
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
 
             Assert.AreEqual(100, director.LastLoadPriorities["TestScene"]);
         });
@@ -51,10 +51,10 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupParentChild();
 
-            await director.AddScene("Child", null, CancellationToken.None, priority: 10);
+            await director.Add("Child", options: new SceneAddOptions { Priority = 10 });
 
             Assert.AreEqual(10, director.LastLoadPriorities["Parent"],
-                "子 AddScene で指定した priority が親ロードにも適用されるべき");
+                "子の Add で指定した priority が親ロードにも適用されるべき");
         });
 
         // ═══════════════════════════════════════════
@@ -74,11 +74,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
 
-                await director.AddScene(
-                    "TestScene",
-                    null,
-                    CancellationToken.None,
-                    telemetryLevel: TelemetryLevel.Verbose);
+                var request = director.Add("TestScene", options: new SceneAddOptions { TelemetryLevel = TelemetryLevel.Verbose });
+                await request;
+                await LoadFlowFinished(request);
 
                 var record = FindRecord(sink.Records, TelemetryStartType.SceneLoad);
                 Assert.IsNotNull(record, "SceneLoad スパンのテレメトリレコードが出力されるべき");
@@ -104,7 +102,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
 
-                await director.AddScene("TestScene", null, CancellationToken.None);
+                var request = director.Add("TestScene");
+                await request;
+                await LoadFlowFinished(request);
 
                 var record = FindRecord(sink.Records, TelemetryStartType.SceneLoad);
                 Assert.IsNotNull(record, "SceneLoad スパンのテレメトリレコードが出力されるべき");
@@ -130,9 +130,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
 
-                await director.AddScene("TestScene", null, CancellationToken.None);
+                await director.Add("TestScene");
 
-                await director.UnloadScene("TestScene", telemetryLevel: TelemetryLevel.Verbose);
+                await director.Remove("TestScene", options: new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });
+                await UniTask.WaitUntil(() => FindRecord(sink.Records, TelemetryStartType.SceneUnload) != null);
 
                 var record = FindRecord(sink.Records, TelemetryStartType.SceneUnload);
                 Assert.IsNotNull(record, "SceneUnload スパンのテレメトリレコードが出力されるべき");

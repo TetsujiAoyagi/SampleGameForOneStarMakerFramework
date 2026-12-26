@@ -83,9 +83,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(order, Is.EqualTo(new[] { "Added", "Ready" }), "AC1: one Ready after Added");
         });
 
-        /// <summary>AC2-a: 同じ名前への新しい入口 2 つと旧い入口 1 つが、同じ個体の参照を受ける。Unity ロードは 1 回。</summary>
+        /// <summary>AC2-a: 同じ名前への 2 つの Add が、同じ個体の参照を受ける。Unity ロードは 1 回。</summary>
         [UnityTest]
-        public IEnumerator Join_NewAndLegacyRequestsShareInstance()
+        public IEnumerator Join_RequestsShareInstance()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -94,16 +94,13 @@ namespace OneStarMaker.Tests.SceneSystem
 
             var first = Scenes.Add("Solo");
             var second = Scenes.Add("Solo");
-            var legacy = Ops.BeginAdd("Solo");
             Assert.That(first.Instance, Is.Not.Null);
             Assert.That(second.Instance, Is.SameAs(first.Instance), "AC2: joined request shares the instance");
 
             await WaitAsync("AC2 loading", () => StateIs("Solo", SceneState.Loading));
             gate.TrySetResult();
-            await Within(first);
-            await Within(second);
-            await Within(legacy.Request);
-            Assert.That(await Within(legacy.Target), Is.SameAs(first.Instance), "AC2: the legacy Target is the same instance");
+            Assert.That(await Within(first), Is.SameAs(first.Instance), "AC2: the first request returns it");
+            Assert.That(await Within(second), Is.SameAs(first.Instance), "AC2: the joined request returns it");
             Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(1), "AC2: one Unity load");
         });
 
@@ -304,7 +301,6 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(readyCount(), Is.EqualTo(0), "AC9: no Ready notification");
             var end = await Within(instance.WhenEnded);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "AC9: DirectorClosed");
-            Assert.That(await Within(instance.Ended), Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "AC9: legacy DirectorClosed");
         }
 
         /// <summary>
@@ -346,7 +342,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// AC17: Home の形。子の OnStabled の中で祖先を撤去し、その撤去が子を外した後に OnStabled が戻る。
-        /// 子は Ready に達せず、新しい要求は SceneNotReadyException。旧い要求は閉じ始めの後に出るので InvalidOperationException（T13）。
+        /// 子は Ready に達せず、要求は SceneNotReadyException。閉じ始めの後に出した名前だけの Add は Rejected(ParentLeaving)（T13）。
         /// 祖先が先に載っている形と、自動生成の形。
         /// </summary>
         [UnityTest]
@@ -372,25 +368,23 @@ namespace OneStarMaker.Tests.SceneSystem
                         created.StabledAction = () =>
                         {
                             stabledRan = true;
-                            return Director.UnloadScene("Root");
+                            return Director.Remove("Root").AsUniTask();
                         };
                     }
                 };
 
                 var request = Scenes.Add("Child");
-                var closingStartedBeforeLegacy = stabledRan;
-                var legacy = Director.AddScene("Child", null, CancellationToken.None);
+                var closingStartedBeforeLate = stabledRan;
+                var late = Scenes.Add("Child");
                 var failure = await CaptureAsync(request.AsUniTask());
-                Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), label + ": new request is not ready");
+                Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), label + ": the request is not ready");
                 var reason = ((SceneNotReadyException)failure!).End.Reason;
                 Assert.That(reason, Is.EqualTo(SceneEndReason.Removed).Or.EqualTo(SceneEndReason.ParentRemoved), label);
-                // 旧い Add の結果は、出した時点が閉じ始めの前か後かで 1 つに決まる（発見 C の F2）。この test の I/O は待たないので、
-                // どちらの形でも新しい Add が同期に Child の OnStabled まで進み、その中の Unload が Root の部分木を閉じ始めた後に旧い Add が出る。
-                // 閉じ始めた祖先の下の名前だけの Add として InvalidOperationException（§4.3、T13 の行）。閉じ始めの前に合流した旧い Add の
-                // 正常な戻り（T22）は SceneDirectorSceneScopedAssetLoadTests.ParentUnloadDuringChildOnLoadedAssetLoad_* が言明する。
-                Assert.That(closingStartedBeforeLegacy, Is.True, label + ": the closing started before the legacy Add");
-                var legacyFailure = await CaptureAsync(legacy);
-                Assert.That(legacyFailure, Is.InstanceOf<InvalidOperationException>(), label + ": legacy Add after the closing started (T13)");
+                // この test の I/O は待たないので、どちらの形でも最初の Add が同期に Child の OnStabled まで進み、その中の Remove が Root の
+                // 部分木を閉じ始めた後に 2 つ目の Add が出る。
+                Assert.That(closingStartedBeforeLate, Is.True, label + ": the closing started before the late Add");
+                Assert.That(late.Status, Is.EqualTo(SceneRequestStatus.Rejected), label + ": Add after the closing started (T13)");
+                Assert.That(late.Rejection, Is.EqualTo(SceneRejectReason.ParentLeaving), label);
                 Assert.That(await Within(request.Instance!.WhenReady), Is.False, label + ": WhenReady false");
                 await WaitAsync(label + " gone", () => !Director.ContainsScene("Root") && !Director.ContainsScene("Child"));
                 Assert.That(childReady, Is.EqualTo(0), label + ": no Ready notification");
