@@ -7,7 +7,7 @@
 - branch: `claude/scene-load-probes`
 - task: `scene-load-probes`
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`（`develop`、PR #361 のマージ）。凍結時の base は `086608e5009052c99a1595fd391d6ed7b3101ae9`
-- implementation head commit: `56586f6182adc1cf0674936840bd160738aa1d6a`
+- implementation head commit: `2df911a11aa1c2f5284b90bdb1c21f95777fcbc0`
 - A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
@@ -311,3 +311,4 @@ A に返す条件:
 - 初回の原記録 `pr345-operation-r1` は同一 PC に保全した。当時は `store-not-migrated` のため未保存。発見 C 前の差し戻し 1 件。判定用の実測、Unity バッチテスト、全回帰ゲートは未実施。
 - 引継ぎ時に非仮想化の Windows プロセスから既定キャッシュを読み、指定の目的・対象・receipt・manifest を持つ既存 Built revision 2 件を確認した。正規の Built 入口での検証と選択は再開した動作確認で記録する。
 - `develop` の #359 を取り込んだ。Scene のロードでは gate 取得直後の観測と寿命世代の確認を維持し、native の完了後に失効した token を返す。取り消された native ロードの後処理は #359 の Play 停止境界を通す。凍結済み受け入れ条件は維持する。
+- driver は標準の Built 選択結果を Play 時の記録と照合し、実効 Profiler 設定を保存する。対象 Cell の Stable、後続の活性化 gate、さらに後のフレーム窓の保存を待つ。Harness の既存 2 suite と、gate より前の窓を受け付けないオフライン照合が通過した。
