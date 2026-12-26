@@ -17,8 +17,10 @@
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase C の発見レビュー（構造・契約）の担当と、独立レビューの担当。2 つは別の session で、同じ implementation head を読む。独立レビューに発見 C の所見を渡さない。
-  - 次の作業: implementation base から implementation head までの差分を、§2 の受け入れ条件と不変条件、§3 の責務に照らして読む。発見 C は §7、独立レビューは §8 に記録する。§5.3 の表の下にある「根の `Failure` が空になる場合に探す順」は、発見 C が code で確かめる。
-  - 読む範囲: §0〜§6。独立レビューの入力は `phase-c-prime.md` の前半に従う。
+  - 次の作業（発見 C）: implementation base から implementation head までの差分を、§2 の受け入れ条件と不変条件、§3 の責務に照らして読む。§5.3 の patch の言明ごとに、名指しの test が赤になる経路を code で読む。§5.3 の表の下にある「根の `Failure` が空になる場合に探す順」も code で確かめる。結果は §7 に書き、この branch に記録 commit を切る。
+  - 次の作業（独立レビュー）: 進行役が渡す blind 入力だけを読む。この文書、PR、この branch の checkout は読まない。所見は進行役へ返し、発見 C が終わった後に進行役が §8 へ写す。
+  - 分担: push、PR の状態ブロックの更新、この票の更新は進行役（動作確認の session）が行う。2 つの担当は、Phase B・判定 C・ほかの担当を起こさない。
+  - 読む範囲（発見 C）: §0〜§6 と、`phase-c.md` の発見 C の規則。
   - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
   - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
   - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
@@ -478,6 +480,7 @@ T1（Windows、Unity 6000.6.9f1、`-WithGraphics`）。全 EditMode 回帰は流
 | 時点 | 結果 |
 |---|---|
 | 変更前の基準（`SceneSystem`・`Bootstrap`） | 1882 件 passed |
+| 手順 1 の作業中（最初の commit の前。`SceneSystem`・`Bootstrap`・`PlayerContentConfigurationTests`。動作確認の担当が原記録から足した行） | 1973 件中 4 件 failed。`StartupSceneRequestsTests` の `Add_GroupFailure_ReturnsOriginalAfterCleanup`・`Add_HookCancelsOrSceneRemoved_ReturnsNormally`・`Remove_AlreadyLeaving_WaitsUntilRemoved`・`StartupFailure_ClosedDuringStep_SkipsRemainingSteps`。手順 5 まで入れた後の run では 4 件とも passed |
 | 手順 1（触った class） | 49 件 passed |
 | 手順 3 | 1898 件、XML は全件 passed。完了の後に Unity が終了しない既知の stall で、process を止めた |
 | 手順 4 の最初の run（呼び出しを移した class を足した範囲） | 1973 件中 17 件 failed。全部 `LocalVfxEventPlayTests`・`SeasonMajorEventPlayTests`・`VfxScenePlayTests` の組み立てが、消した `_loadingDisplay` を reflection で読む所の `NullReferenceException`（上の「計画からの差」で直した） |
