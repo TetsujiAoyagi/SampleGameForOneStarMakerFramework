@@ -35,11 +35,20 @@ namespace OneStarMaker.Tests.UISystem
             return go;
         }
 
-        private Modal Open(string id, GameObject? host = null)
+        private Modal Open(string id, GameObject? host = null, UIView.UILayer layer = UIView.UILayer.Modal)
         {
             var view = (host != null ? host : Create(id)).AddComponent<Modal>();
+            view.Layer = layer;
             _ui.AddUIView(id, view, default).GetAwaiter().GetResult();
             return view;
+        }
+
+        // Transform は子を列挙する型なので、列の等値比較では子の無い別の表示を区別できない。名前の列で比べる。
+        private void AssertOrder(params string[] names)
+        {
+            var actual = new List<string>();
+            foreach (Transform child in _ui.transform) actual.Add(child.name);
+            Assert.That(actual, Is.EqualTo(names));
         }
 
         private void AssertStack(params Modal[] views)
@@ -170,6 +179,199 @@ namespace OneStarMaker.Tests.UISystem
             AssertStack(next);
         }
 
+        [TestCase(UIView.UILayer.Modal, UIView.UILayer.Normal, "next,Blocker_old,old")]
+        [TestCase(UIView.UILayer.Dialog, UIView.UILayer.Modal, "Blocker_next,next,Blocker_old,old")]
+        [TestCase(UIView.UILayer.Modal, UIView.UILayer.Dialog, "Blocker_old,old,Blocker_next,next")]
+        public void Remove_DestroyedComponentKeepsRegisteredLayer(UIView.UILayer oldLayer, UIView.UILayer nextLayer, string expected)
+        {
+            var old = Open("old", layer: oldLayer);
+            var host = old.gameObject;
+            var exit = old.Exit;
+            exit.Gate = new UniTaskCompletionSource();
+            var pending = _ui.RemoveUIView("old");
+            Object.DestroyImmediate(old);
+            Assert.That(old == null, Is.True);
+
+            var next = Open("next", layer: nextLayer);
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            AssertOrder(expected.Split(','));
+
+            exit.Gate.TrySetException(exit.Failure);
+            exit.AssertFailure(pending);
+            Assert.That(host.activeSelf, Is.False);
+            Assert.That(host.transform.parent == null, Is.True);
+            if (nextLayer == UIView.UILayer.Normal) AssertOrder("next");
+            else AssertOrder("Blocker_next", "next");
+            Assert.That(_ui.GetUIView("next"), Is.SameAs(next));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Insert_ReentrantRemovalPreservesPendingBlocker(bool comparedIsRemoved)
+        {
+            ExitProbe exit = null!;
+            UniTask pending = default;
+            // 退場を保留したまま UIView 部品だけを失い、登録と Blocker が残っている Dialog / Modal。
+            void OpenPendingB(UIView.UILayer layer)
+            {
+                var b = Open("B", layer: layer);
+                exit = b.Exit;
+                exit.Gate = new UniTaskCompletionSource();
+                pending = _ui.RemoveUIView("B");
+                Object.DestroyImmediate(b);
+            }
+
+            var a = Open("A", layer: comparedIsRemoved ? UIView.UILayer.Modal : UIView.UILayer.Debug);
+            if (comparedIsRemoved) OpenPendingB(UIView.UILayer.Dialog);
+            var reentered = 0;
+            a.OnLayer = () =>
+            {
+                a.OnLayer = null;
+                reentered++;
+                if (comparedIsRemoved)
+                {
+                    a.Exit.ThrowOnCall = true;
+                    a.Exit.AssertFailure(_ui.RemoveUIView("A"));
+                }
+                else
+                {
+                    OpenPendingB(UIView.UILayer.Modal);
+                }
+            };
+            var c = Open("C", layer: comparedIsRemoved ? UIView.UILayer.Modal : UIView.UILayer.Normal);
+
+            Assert.That(reentered, Is.EqualTo(1));
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            if (comparedIsRemoved) AssertOrder("Blocker_C", "C", "Blocker_B", "B");
+            else AssertOrder("C", "Blocker_B", "B", "A");
+
+            exit.Gate!.TrySetException(exit.Failure);
+            exit.AssertFailure(pending);
+            if (comparedIsRemoved) AssertOrder("Blocker_C", "C");
+            else AssertOrder("C", "A");
+            Assert.That(_ui.GetUIView("C"), Is.SameAs(c));
+        }
+
+        [Test]
+        public void Insert_DestroyedDuringComparisonUsesRegisteredLayer()
+        {
+            var old = Open("old");
+            var exit = old.Exit;
+            exit.Gate = new UniTaskCompletionSource();
+            var pending = _ui.RemoveUIView("old");
+            old.OnLayer = () =>
+            {
+                old.OnLayer = null;
+                old.Layer = UIView.UILayer.Normal;
+                Object.DestroyImmediate(old);
+            };
+
+            var next = Open("next", layer: UIView.UILayer.Normal);
+            Assert.That(old == null, Is.True);
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            AssertOrder("next", "Blocker_old", "old");
+
+            exit.Gate.TrySetException(exit.Failure);
+            exit.AssertFailure(pending);
+            AssertOrder("next");
+            Assert.That(_ui.GetUIView("next"), Is.SameAs(next));
+        }
+
+        [TestCase("throw")]
+        [TestCase("fault")]
+        [TestCase("cancel")]
+        public void Add_FailedEntryReleasesOwnedObjects(string outcome)
+        {
+            var before = Open("before");
+            var after = Open("after", layer: UIView.UILayer.Dialog);
+            var view = Create("target").AddComponent<Modal>();
+            ExitProbe.CheckOutcome(outcome, view.Enter, () => _ui.AddUIView("target", view, default),
+                () => AssertStack(before, view, after));
+
+            Assert.That(_ui.GetUIView("target"), Is.Null);
+            Assert.That(view.transform.parent == null, Is.True);
+            Assert.That(view.gameObject.activeSelf, Is.False);
+            AssertStack(before, after);
+
+            var next = Open("target");
+            AssertStack(before, next, after);
+            _ui.RemoveUIView("target").GetAwaiter().GetResult();
+            Assert.That(view.Exit.Calls, Is.Zero);
+            Assert.That(next.Exit.Calls, Is.EqualTo(1));
+            AssertStack(before, after);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Add_LateEntryFailureKeepsReopenedView(bool removalFinishesFirst)
+        {
+            var view = Create("target").AddComponent<Modal>();
+            var enter = view.Enter.Gate = new UniTaskCompletionSource();
+            var exit = view.Exit.Gate = new UniTaskCompletionSource();
+            var add = _ui.AddUIView("target", view, default);
+            var remove = _ui.RemoveUIView("target");
+            Assert.That(add.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(remove.Status, Is.EqualTo(UniTaskStatus.Pending));
+            AssertStack(view);
+
+            void FailEntry()
+            {
+                enter.TrySetException(view.Enter.Failure);
+                view.Enter.AssertFailure(add);
+            }
+
+            if (removalFinishesFirst)
+            {
+                exit.TrySetResult();
+                remove.GetAwaiter().GetResult();
+                Assert.That(add.Status, Is.EqualTo(UniTaskStatus.Pending));
+            }
+            else
+            {
+                FailEntry();
+                Assert.That(remove.Status, Is.EqualTo(UniTaskStatus.Pending));
+                Assert.That(view.gameObject.activeSelf, Is.False);
+            }
+            Assert.That(_ui.GetUIView("target"), Is.Null);
+            Assert.That(view.transform.parent == null, Is.True);
+            AssertStack();
+
+            var next = Open("target");
+            if (removalFinishesFirst)
+            {
+                FailEntry();
+            }
+            else
+            {
+                exit.TrySetException(view.Exit.Failure);
+                view.Exit.AssertFailure(remove);
+            }
+            Assert.That(next.gameObject.activeSelf, Is.True);
+            AssertStack(next);
+        }
+
+        [Test]
+        public void Add_FailureBeforeEntryLeavesNoEntry()
+        {
+            var view = Create("target").AddComponent<Modal>();
+            var failure = new InvalidOperationException("GetUILayer");
+            // 登録の前の層の取得は通し、登録された後の取得だけを失敗させる。
+            view.OnLayer = () =>
+            {
+                if (_ui.GetUIView("target") == view) throw failure;
+            };
+            var add = _ui.AddUIView("target", view, default);
+            Assert.That(Assert.Throws<InvalidOperationException>(() => add.GetAwaiter().GetResult()), Is.SameAs(failure));
+
+            Assert.That(view.Entries, Is.Zero);
+            Assert.That(view.Exit.Calls, Is.Zero);
+            Assert.That(_ui.GetUIView("target"), Is.Null);
+            Assert.That(view.transform.parent == null, Is.True);
+            Assert.That(view.gameObject.activeSelf, Is.False);
+            AssertStack();
+            AssertStack(Open("target"));
+        }
+
         [Test]
         public void Remove_MovedViewKeepsExternalParentAndSiblingOrder()
         {
@@ -225,33 +427,37 @@ namespace OneStarMaker.Tests.UISystem
 
         private sealed class Modal : UIView
         {
+            public readonly ExitProbe Enter = new("ViewIn");
             public readonly ExitProbe Exit = new();
+            public UILayer Layer = UILayer.Modal;
             public Action? OnLayer;
             public int Entries;
 
             public override UILayer GetUILayer()
             {
                 OnLayer?.Invoke();
-                return UILayer.Modal;
+                return Layer;
             }
 
             public override UniTask ViewIn(CancellationToken ct)
             {
                 Entries++;
-                return UniTask.CompletedTask;
+                return Enter.Invoke();
             }
 
             public override UniTask ViewOut() => Exit.Invoke();
         }
     }
 
-    // 同じ終了条件を両方式に与える。取消 token を検査するため Task 変換は挟まない。
+    // 同じ終了条件を両方式と、uGUI の入場に与える。取消 token を検査するため Task 変換は挟まない。
     internal sealed class ExitProbe
     {
-        public readonly InvalidOperationException Failure = new("ViewOut");
+        public readonly InvalidOperationException Failure;
         public UniTaskCompletionSource? Gate;
         public bool ThrowOnCall;
         public int Calls;
+
+        public ExitProbe(string stage = "ViewOut") => Failure = new InvalidOperationException(stage);
 
         public UniTask Invoke()
         {

@@ -29,17 +29,22 @@ namespace OneStarMaker.Runtime.UISystem
             public UIView View { get; }
             // コンポーネントだけが破棄されても、登録時に接続した表示を特定できるようにする。
             public Transform Display { get; }
+            // View の消失後は GetUILayer を呼べない。残る表示と Blocker の前後関係は登録時の層で決める。
+            public UIView.UILayer RegisteredLayer { get; }
             public VisualElement? ToolkitRoot { get; set; }
             /// <summary>Modal 以上のレイヤーで自動生成される uGUI 背面 Blocker。null なら不要。</summary>
             public GameObject? Blocker { get; set; }
             /// <summary>Modal 以上のレイヤーで自動生成される UI Toolkit 背面 Blocker。null なら不要。</summary>
             public VisualElement? VisualBlocker { get; set; }
 
-            public UIViewEntry(string ownerId, UIView view)
+            public UIViewEntry(string ownerId, UIView view) : this(ownerId, view, view.GetUILayer()) { }
+
+            public UIViewEntry(string ownerId, UIView view, UIView.UILayer registeredLayer)
             {
                 OwnerId = ownerId;
                 View = view;
                 Display = view.transform;
+                RegisteredLayer = registeredLayer;
             }
         }
 
@@ -183,6 +188,7 @@ namespace OneStarMaker.Runtime.UISystem
         /// <summary>
         /// UIView を追加し、ViewIn を実行する。
         /// §6.7 AddUIView フローに準拠。
+        /// 登録の後に失敗・取消になった時は、この呼び出しの登録・Blocker・接続を外してから元の例外を返す。
         /// </summary>
         /// <param name="ownerId">所有者のシーン識別子。</param>
         /// <param name="view">追加する UIView。</param>
@@ -206,30 +212,39 @@ namespace OneStarMaker.Runtime.UISystem
             // [2] LinkedList にレイヤー順で挿入（同レイヤー内は末尾 = Stack 方式）
             var node = Register(ownerId, view);
 
-            // [3] Modal〜Loading レイヤーなら背面 Blocker を自動生成（Debug は除外）
-            var layer = view.GetUILayer();
-            if (node.List != _entries) return;
-            if (layer >= BlockerThreshold && layer <= UIView.UILayer.Loading)
+            // 登録した後は、入場より前の失敗でも背面の入力を遮ったままにしない。
+            try
             {
-                var blocker = CreateBlocker(ownerId);
-                // 親子関係の通知から同期撤去される前に、回収対象を登録に結び付ける。
-                node.Value.Blocker = blocker;
-                if (node.List != _entries)
-                {
-                    blocker.SetActive(false);
-                    DestroyBlocker(blocker);
-                    return;
-                }
-                blocker.transform.SetParent(transform, false);
+                // [3] Modal〜Loading レイヤーなら背面 Blocker を自動生成（Debug は除外）
+                var layer = view.GetUILayer();
                 if (node.List != _entries) return;
+                if (layer >= BlockerThreshold && layer <= UIView.UILayer.Loading)
+                {
+                    var blocker = CreateBlocker(ownerId);
+                    // 親子関係の通知から同期撤去される前に、回収対象を登録に結び付ける。
+                    node.Value.Blocker = blocker;
+                    if (node.List != _entries)
+                    {
+                        blocker.SetActive(false);
+                        DestroyBlocker(blocker);
+                        return;
+                    }
+                    blocker.transform.SetParent(transform, false);
+                    if (node.List != _entries) return;
+                }
+
+                // [4] RefreshSiblingOrder（LinkedList の順序を SetSiblingIndex に反映）
+                RefreshSiblingOrder();
+                if (node.List != _entries) return;
+
+                // [5] ViewIn 実行
+                await view.ViewIn(ct);
             }
-
-            // [4] RefreshSiblingOrder（LinkedList の順序を SetSiblingIndex に反映）
-            RefreshSiblingOrder();
-            if (node.List != _entries) return;
-
-            // [5] ViewIn 実行
-            await view.ViewIn(ct);
+            catch (Exception)
+            {
+                ReleaseEntry(node, failed: true);
+                throw;
+            }
         }
 
         /// <summary>
@@ -362,7 +377,8 @@ namespace OneStarMaker.Runtime.UISystem
             if (node == null || node.List == _entries) return true;
 
             // パネル移動中の Detach 通知で回収されても、続く Add で旧要素を復活させない。
-            if (child.parent == container) child.RemoveFromHierarchy();
+            // 接続の通知の中で同じ View が開き直されていれば、Root は新しい登録の物なので外さない。
+            if (child.parent == container && !IsRootInUse(child)) child.RemoveFromHierarchy();
             return false;
         }
 
@@ -396,11 +412,12 @@ namespace OneStarMaker.Runtime.UISystem
             EnsureToolkitInfrastructure();
 
             var node = Register(ownerId, view);
-            InsertUIToolkitViewCore(view, ownerId, node.Value, node);
-            if (node.List != _entries) return;
 
+            // Root の生成（OnRootCreated）と階層への接続の失敗も、入場の失敗と同じに巻き戻す。
             try
             {
+                InsertUIToolkitViewCore(view, ownerId, node.Value, node);
+                if (node.List != _entries) return;
                 await view.ViewIn(ct);
                 if (node.List != _entries) return;
                 // 入場演出が終わってからキーボードの初期位置を置く。
@@ -474,8 +491,9 @@ namespace OneStarMaker.Runtime.UISystem
 
         private LinkedListNode<UIViewEntry> Register(string ownerId, UIView view)
         {
-            var before = FindInsertPosition(view.GetUILayer());
-            var entry = new UIViewEntry(ownerId, view);
+            var layer = view.GetUILayer();
+            var before = FindInsertPosition(layer);
+            var entry = new UIViewEntry(ownerId, view, layer);
             return before != null ? _entries.AddBefore(before, entry) : _entries.AddLast(entry);
         }
 
@@ -499,7 +517,8 @@ namespace OneStarMaker.Runtime.UISystem
             {
                 try { entry.VisualBlocker?.RemoveFromHierarchy(); }
                 catch (Exception error) { Record(error); }
-                try { entry.ToolkitRoot?.RemoveFromHierarchy(); }
+                // Blocker の Detach 通知の中で、同じ View が開き直されていることがある。
+                try { if (entry.ToolkitRoot != null && !IsRootInUse(entry.ToolkitRoot)) entry.ToolkitRoot.RemoveFromHierarchy(); }
                 catch (Exception error) { Record(error); }
             }
             else
@@ -538,6 +557,14 @@ namespace OneStarMaker.Runtime.UISystem
             return true;
         }
 
+        // 回収済みの登録は既に列から外れている。残る登録が使っていれば、Root は別の登録に渡っている。
+        private bool IsRootInUse(VisualElement root)
+        {
+            foreach (var entry in _entries)
+                if (entry.ToolkitRoot == root) return true;
+            return false;
+        }
+
         private static void DestroyBlocker(GameObject blocker)
         {
             if (Application.isPlaying) Destroy(blocker);
@@ -553,10 +580,23 @@ namespace OneStarMaker.Runtime.UISystem
             var node = _entries.First;
             while (node != null)
             {
-                if (node.Value.View != null && node.Value.View.GetUILayer() > layer)
+                var view = node.Value.View;
+                var current = node.Value.RegisteredLayer;
+                if (view != null)
                 {
-                    return node;
+                    // GetUILayer の中で登録が増減しうる。比べたノードか直前が変われば、
+                    // 古い位置へ挿入しないよう先頭から比べ直す。
+                    var previous = node.Previous;
+                    var reported = view.GetUILayer();
+                    if (node.List != _entries || node.Previous != previous)
+                    {
+                        node = _entries.First;
+                        continue;
+                    }
+                    // 自分の部品を破棄してから返した値は、残る表示の層を表さない。
+                    if (view != null) current = reported;
                 }
+                if (current > layer) return node;
                 node = node.Next;
             }
             return null;

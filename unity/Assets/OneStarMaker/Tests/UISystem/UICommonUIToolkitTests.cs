@@ -423,6 +423,99 @@ namespace OneStarMaker.Tests.UISystem
         }
 
         [Test]
+        public void Add_FailureBeforeEntryLeavesNoEntry()
+        {
+            var (ui, _, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var view = _viewGo!.AddComponent<GatedFocusToolkitView>();
+            var tree = ScriptableObject.CreateInstance<VisualTreeAsset>();
+            try
+            {
+                view.AssignVisualTreeAssetForEditor(tree);
+                view.SetLayer(UIView.UILayer.Dialog);
+                var failure = new System.InvalidOperationException("OnRootCreated");
+                view.OnCreated = () =>
+                {
+                    Assert.That(ui.GetUIView("target"), Is.SameAs(view));
+                    throw failure;
+                };
+                var add = ui.AddUIView("target", view, default);
+                Assert.That(Assert.Throws<System.InvalidOperationException>(() => add.GetAwaiter().GetResult()), Is.SameAs(failure));
+
+                Assert.That(view.Entries, Is.Zero);
+                Assert.That(view.Exit.Calls, Is.Zero);
+                Assert.That(ui.GetUIView("target"), Is.Null);
+                Assert.That(view.Root.parent, Is.Null);
+                Assert.That(layer.childCount, Is.Zero);
+                var next = Open(ui);
+                AssertDialog(ui, layer, next);
+                Assert.That(layer.childCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                Object.DestroyImmediate(tree);
+            }
+        }
+
+        [Test]
+        public void Remove_ReopenedDuringDetachKeepsRoot()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            AssertDialog(ui, layer, view);
+            var blocker = layer[0];
+            var reopened = 0;
+            blocker.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                reopened++;
+                ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            });
+            ui.RemoveUIView("target").GetAwaiter().GetResult();
+
+            Assert.That(reopened, Is.EqualTo(1));
+            Assert.That(blocker.parent, Is.Null);
+            AssertReopened(ui, layer, view);
+        }
+
+        [Test]
+        public void Add_ReopenedDuringAttachKeepsRoot()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var reopened = false;
+            view.Root.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                // 開き直しでも同じ Root が付くので、最初の通知だけで再入する。
+                if (reopened) return;
+                reopened = true;
+                ui.RemoveUIView("target").GetAwaiter().GetResult();
+                ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            });
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+
+            Assert.That(reopened, Is.True);
+            // 通知が接続の途中に届けば、入場まで進むのは開き直した登録だけになる。
+            Assert.That(view.Entries, Is.EqualTo(1));
+            AssertReopened(ui, layer, view);
+        }
+
+        private static void AssertReopened(UICommon ui, VisualElement layer, GatedFocusToolkitView view)
+        {
+            Assert.That(layer.childCount, Is.EqualTo(2));
+            AssertDialog(ui, layer, view);
+            // 親が正しくても、通知の後の処理が panel の接続だけを失わせることがある。
+            Assert.That(layer.panel, Is.Not.Null);
+            Assert.That(view.Root.panel, Is.SameAs(layer.panel));
+            Assert.That(layer[0].panel, Is.SameAs(layer.panel));
+
+            ui.RemoveUIView("target").GetAwaiter().GetResult();
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(view.Root.parent, Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
+        }
+
+        [Test]
         public void Reattach_RemovalKeepsFollowingEntries()
             => CheckReattach(reopen: false);
 
