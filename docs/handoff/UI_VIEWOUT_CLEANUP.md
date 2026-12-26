@@ -3,18 +3,23 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A3（revision 3、未凍結）。revision 3 は、未凍結の revision 2 に入場失敗の後始末（O9）を足した版。revision 1 の公開実装は維持。
+- status: A（A3 revision 3 凍結済み。次は Phase B、revision 2・3 の差分は実装未着手）。revision 3 は、revision 2 に入場失敗の後始末（O9）を足した版で、両方を含む。revision 1 の公開実装は維持。
 - branch: claude/ui-viewout-cleanup
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: 82fdeb3fb1b2562eb19c21b69ca6a53da42816bc
-- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。今回の追加案はこの承認に含まれない。
+- A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 e5f821a8c5c27951b0b656881e0cc6c953985151）を凍結。§5 の限定経路・対象集合を含む。2026-12-26、owner が会話で「#353 だけ凍結」と指示し、revision 3（計画 `7eae08f41f2c4bb115e43e7b2a4c9740bcdf8465`、revision 2 の差分を含む）を凍結。§5 の限定経路・対象集合と P1〜P14 を含む。この版を対象にした PR の review に追加の指摘は無い。
 - risk: high
 - owner: root
 - created: 2026-12-25
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §06 と UICommon の公開契約
-- Phase A の凍結原本は `2f9845e168135011d4395cb9459f393da68024f1`、実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
-- 引継ぎ票: 次は revision 3 の owner の凍結判断（外部計画レビューは済み。§5.1）。§0 の実装と本票を含む commit を照合する。§2〜5 の差分を判断し、承認後に限り新しい凍結原本を作る。現時点では判定 C へ進まない。
+- Phase A の凍結原本は、revision 1 が `2f9845e168135011d4395cb9459f393da68024f1`、revision 3 がこの凍結の記録を足した commit（PR の状態ブロックに SHA を書く）。revision 3 に Git 外の補助 file・期待値・照合 script は無い。実装は §0 の SHA。B のテスト原本は実装担当がローカルに保全。Workflow は `store-not-migrated` のため、Phase A snapshot（C・C′）と Phase B result（C）は未保存、取得案内は未生成。利用可能になれば進行役と各原本の担当が同じ task ID で開始を確認し、保存・引渡しを行う。判定の evidence と監査用の blind bundle は各担当が後続で生成する。
+- 引継ぎ票:
+  - 次の Phase・役割: Phase B の実装担当（計画の起草とは別の新しい session）。
+  - 次の作業: 本 branch の、PR の状態ブロックが指す凍結 commit から始める。§4 の revision 2・revision 3 の差分を、§3 の範囲で実装する。先に §5 の revision 2・3 の検査の試験を足し、修正の前に名指しの失敗が出る事を確かめてから直す。revision 1 の実装（§6）は作り直さない。
+  - 必要な権限: file の編集、機械検査、§5 の範囲に限る T1（Unity EditMode。§5 の監視つきのコマンド）、本 PR への push と本文の更新。判定用の限定 run、誤実装の patch、全回帰は後続の担当が行う。
+  - 停止規則: 凍結 commit・凍結記録・PR の状態ブロックが一致しない時は始めない。AC9 の 2 本が修正の前に失敗しない時、新しい状態・寿命・公開 API や Director の変更が要る時は、直さずに Phase A へ戻す。
+  - B の出口: §0 の implementation head と §6 を更新し、`06-ui.md`・`05-scene.md`・XML コメントを含めて本 PR へ push する。次の担当は発見 C と独立レビュー（動作確認の対象は無い）。
 
 ## 1. 目的と対象外
 
