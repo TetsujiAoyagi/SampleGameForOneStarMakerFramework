@@ -9,7 +9,7 @@
     変わった file を見て、入力が変わった project の行だけを残した matrix を返す。
 
     project の入力は csproj から導く（手で書いた path の一覧を持たない）:
-      - tools/<project>/ の下の全部
+      - tools/<project>/ の下の全部（Markdown は除く。build にも test にも入らない）
       - csproj の file の項目（Compile など）の Include。wildcard を含む時は、その手前の directory の下の全部
     次のどれかが変わった時は、全部の project を流す:
       - .github/workflows/offline-checks.yml、この script、tools/offline-test-matrix.json
@@ -72,7 +72,10 @@ function Resolve-RepoPath {
 function Get-ProjectInputs {
     <#
         project の入力を返す。Always が空でなければ、その理由で常に流す（csproj を読み切れない）。
-        Files は file そのもの、Prefixes は「その下の全部」（末尾は /）。
+        Files は file そのもの、Prefixes は「その下の全部」（末尾は /）。どちらも csproj の Include から来る。
+        Directory は project の directory で、その下は Markdown（.md）を除いて全部が入力になる。
+        Markdown は build にも test にも入らない（SDK の既定の項目は .cs と .resx だけ）。csproj が Include で名指しした
+        Markdown は Files・Prefixes の側で入力になる。
     #>
     param([string]$Root, [string]$Project)
 
@@ -82,8 +85,8 @@ function Get-ProjectInputs {
         Always   = ''
         Files    = [System.Collections.Generic.List[string]]::new()
         Prefixes = [System.Collections.Generic.List[string]]::new()
+        Directory = "$directory/"
     }
-    $inputs.Prefixes.Add("$directory/")
 
     $csproj = Join-Path $Root $directory "$Project.csproj"
     if (-not (Test-Path -LiteralPath $csproj -PathType Leaf)) {
@@ -169,6 +172,10 @@ function Find-FirstMatch {
         }
         foreach ($prefix in $Inputs.Prefixes) {
             if ($file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $file }
+        }
+        if ($file.StartsWith($Inputs.Directory, [StringComparison]::OrdinalIgnoreCase) -and
+            -not $file.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) {
+            return $file
         }
     }
     return $null

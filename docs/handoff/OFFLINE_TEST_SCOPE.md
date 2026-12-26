@@ -37,9 +37,9 @@
 
 - このスライスが答える問い: 流す・流さないを、手で書いた path の一覧に頼らずに決められるか。
 - 決めた事:
-  - **D1. 6 project の全部を同じ形で絞る。入力は csproj から導き、path の一覧を手で持たない。** 入力は「`tools/<project>/` の下の全部」と「csproj の file の項目の `Include`」。wildcard を含む `Include` は、その手前の directory の下の全部を入力にする（新しい file と削除を拾う。`.meta` も入るが、広い側の誤りである）。一覧を手で持つと、csproj に link を足した時に一覧を直し忘れ、中核を変えたのに検査が流れない。食い違いを見張る検査を足すより、一覧を持たない方が確かである。
+  - **D1. 6 project の全部を同じ形で絞る。入力は csproj から導き、path の一覧を手で持たない。** 入力は「`tools/<project>/` の下の、Markdown（`.md`）を除いた全部」と「csproj の file の項目の `Include`」。project の下の Markdown（README など）は build にも test にも入らないので、入力にしない（SDK の既定の項目は `.cs` と `.resx` だけである）。csproj が `Include` で名指しした Markdown は入力になる。wildcard を含む `Include` は、その手前の directory の下の全部を入力にする（新しい file と削除を拾う。`.meta` も入るが、広い側の誤りである）。一覧を手で持つと、csproj に link を足した時に一覧を直し忘れ、中核を変えたのに検査が流れない。食い違いを見張る検査を足すより、一覧を持たない方が確かである。
   - **D2. PR でも、統合先への push でも、同じ条件で決める**（owner の指示）。
-  - **D3. workflow の `paths` では絞らず、job を条件で skip する。** GitHub の文書では、workflow が path の絞りで起動しないと、その check は Pending のまま残る。job が条件で skip された時は Success として報告される。今は必須の check が無いのでどちらでも止まらないが、後で必須にしても困らない側を採る。ただし matrix の job を job ごと skip すると、展開後の名前（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)` など）の check は出ない。**展開後の名前を必須の check にしてはいけない**（必須にするなら `offline-test-scope` を必須にする）。
+  - **D3. workflow の `paths` では絞らず、job を条件で skip する。** GitHub の文書では、workflow が path の絞りで起動しないと、その check は Pending のまま残る。job が条件で skip された時は Success として報告される。今は必須の check が無いのでどちらでも止まらないが、後で必須にしても困らない側を採る。ただし matrix の job を job ごと skip すると、展開後の名前（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)` など）の check は出ない。**展開後の名前を必須の check にしてはいけない。** `offline-test-scope` を必須にしても足りない。この job の成功が保証するのは、流す job を選び終えた事までで、選ばれた検査が落ちても成功のままである。**検査の結果をマージの条件にする時は、固定の名前の集約 job を足して、それを必須にする。** その job は、1 つも選ばれなかった時は成功にし、選ばれた時は `dotnet-offline-tests` の結果（失敗と取消を含む）をそのまま返す。今は必須の check が無いので、この PR では足していない。
   - **D4. 判断できない時は、流す。** 差分の基点が無い（新しい branch）、基点を取れない（force push）、差分を取れない、csproj に読めない項目が在る（`Import`、property の参照、知らない項目、repo の外の path）。
   - **D5. 全部を流す変更。** workflow 自身、選ぶ script、job の一覧、repo の直下と `tools/` の直下の build に共通の file（`Directory.Build.props`・`Directory.Build.targets`・`Directory.Packages.props`・`global.json`・`nuget.config`・`.editorconfig`・`.globalconfig`）。
   - **D6. PR の差分は、PR の全体で見る**（merge commit と、その第 1 親 = base の差分）。push ごとの差分で見ると、中核を変えた commit の後に文書だけの commit を足した時、最後の head で検査が skip され、前の失敗が隠れる。
@@ -50,8 +50,8 @@
   - **csproj に現れない入力の変化では流れない。** .NET SDK の更新（`setup-dotnet` の `8.0.x`）や runner の image の更新で検査が落ちるようになっても、次に入力へ触れるまで分からない。定期の run は足していない。要ると決まれば、`schedule` で全部を流す job を別のスライスで足す。
   - 判定 C などで「中核の検査が緑」を証拠に使う時は、その head の run で job が skipped でなく実際に流れた事を確かめる必要が在る。
 - 受け入れ条件:
-  - AC1: 文書だけ、`VfxSystem` だけ、`SceneDirector` だけの変更では、16 job のどれも選ばれない。
-  - AC2: 中核（`Kernel/` の既存の file と新しい file）、`KernelComparison/Core/`、`SceneState.cs`、`tools/SceneKernelOfflineTests/` の変更では、中核の検査の 11 job が全部選ばれる。
+  - AC1: 文書だけ、`VfxSystem` だけ、`SceneDirector` だけの変更では、16 job のどれも選ばれない。文書には、検査の project の下の Markdown（`tools/SceneKernelOfflineTests/README.md` など）を含む。
+  - AC2: 中核（`Kernel/` の既存の file と新しい file）、`KernelComparison/Core/`、`SceneState.cs`、`tools/SceneKernelOfflineTests/` の下の Markdown でない file の変更では、中核の検査の 11 job が全部選ばれる。
   - AC3: project が link する file の変更では、その project の job が選ばれる。2 つの project が link する file では両方。
   - AC4: D5 の file の変更と、D4 の差分を取れない場合では、16 job が全部選ばれる。
   - AC5: 入力の directory から外への改名で、その project の job が選ばれる。
@@ -77,7 +77,7 @@
 
 ## 5. テストとレビュー計画
 
-- T0: `pwsh -NoProfile -File tools/offline-test-scope.tests.ps1`（AC1〜AC7。40 件）、`contract-audit`、`docs-audit`。CI では `harness-tests` と `audit` が流す。
+- T0: `pwsh -NoProfile -File tools/offline-test-scope.tests.ps1`（AC1〜AC7。45 件）、`contract-audit`、`docs-audit`。CI では `harness-tests` と `audit` が流す。
 - AC8 の前半（選ばれた job が同じ名前で流れて通る）: この PR の CI の run。この PR は workflow 自身を変えるので、16 job が全部選ばれる。
 - AC8 の後半（1 つも選ばれない時の skip）: **この PR の run では出せない**（PR の差分が必ず workflow を含む）。マージの後、入力に触れない最初の PR の run で確かめる。それまでの根拠は、GitHub の文書の記述（条件で skip された job は Success で報告される）と、`any` が `false` になる事の検査（AC1）だけである。
 - Unity の test と全回帰ゲート: 適用除外。Unity の code・asset・test に触れない。
@@ -85,6 +85,7 @@
 
 ## 6. Phase B 実装結果
 
-- 手元（Linux、pwsh 7.4.6）: `offline-test-scope.tests.ps1` は 40 件が全部通った。`--no-renames` を外すと「入力の directory からの改名」の検査が落ちる事を確かめた。
+- 手元（Linux、pwsh 7.4.6）: `offline-test-scope.tests.ps1` は 45 件が全部通った。`--no-renames` を外すと「入力の directory からの改名」の検査が落ちる事を確かめた。
 - `develop` の直近の 3 commit（31 file。文書と UI の直し）を基点にして script を流すと、16 job のどれも選ばれなかった。
+- レビューの指摘 2 件を入れた（2026-12-27）。検査の project の下の Markdown を入力から外し、検査を 5 件足した（Markdown を外す条件を消すと、足した検査が落ちる事を確かめた）。必須の check の説明を D3 で直した。
 - CI の run の結果は、PR の本文に書く。

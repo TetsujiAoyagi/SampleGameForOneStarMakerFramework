@@ -123,6 +123,8 @@ try {
     Assert-Rows 'docs だけ' (Invoke-Scope $root @('docs/a.md', 'unity/Runtime/Unrelated/X.cs')) @()
     Assert-Rows '変更なし' (Invoke-Scope $root @()) @()
     Assert-Rows 'project の directory' (Invoke-Scope $root @('tools/BetaOfflineTests/Program.cs')) @('BetaOfflineTests')
+    Assert-Rows 'project の directory の Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/README.md', 'tools/AlphaOfflineTests/Notes/Design.MD')) @()
+    Assert-Rows 'project の directory の Markdown と code' (Invoke-Scope $root @('tools/BetaOfflineTests/README.md', 'tools/BetaOfflineTests/Program.cs')) @('BetaOfflineTests')
     Assert-Rows 'wildcard の directory の新しい file' (Invoke-Scope $root @('unity/Runtime/Core/New.cs')) $alpha
     Assert-Rows 'wildcard の directory の .meta（広めに取る）' (Invoke-Scope $root @('unity/Runtime/Core/New.cs.meta')) $alpha
     Assert-Rows 'wildcard の directory の外' (Invoke-Scope $root @('unity/Runtime/CoreExtra/New.cs')) @()
@@ -135,6 +137,12 @@ try {
     Assert-Rows 'repo の直下の Directory.Build.props' (Invoke-Scope $root @('Directory.Build.props')) $all
     Assert-Rows 'tools の直下の global.json' (Invoke-Scope $root @('tools/global.json')) $all
     Assert-Rows '別の道具の global.json' (Invoke-Scope $root @('tools/UnityNullAnalyzer/global.json')) @()
+
+    # ── fixture: csproj が名指しした Markdown は入力 ─────────────────
+    $root = New-Fixture
+    Write-FixtureFile $root 'tools/BetaOfflineTests/BetaOfflineTests.csproj' '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><None Include="Data/Expected.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>'
+    Assert-Rows 'csproj が名指しした Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/Data/Expected.md')) @('BetaOfflineTests')
+    Assert-Rows 'csproj が名指ししていない Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/Data/Other.md')) @()
 
     # ── fixture: csproj を読み切れない時は、その project だけ常に流す ─────
     $cases = [ordered]@{
@@ -210,6 +218,7 @@ try {
     $passed++
 
     Assert-Rows '本物: 文書だけ' (Invoke-Scope $repoRoot @('docs/handoff/X.md', 'README.md', 'unity/Assets/Docs/Architecture/05-scene.md')) @()
+    Assert-Rows '本物: 検査の project の README だけ' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/README.md', 'tools/InputSystemOfflineTests/README.md')) @()
     Assert-Rows '本物: VfxSystem だけ' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/VfxSystem/Any.cs')) @()
     Assert-Rows '本物: Scene の Director' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs')) @()
     Assert-Rows '本物: 中核の file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/SceneKernel.cs')) $realKernel
