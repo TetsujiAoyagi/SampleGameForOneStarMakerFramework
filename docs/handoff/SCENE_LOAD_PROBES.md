@@ -7,7 +7,7 @@
 - branch: `claude/scene-load-probes`
 - task: `scene-load-probes`
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`（`develop`、PR #361 のマージ）。凍結時の base は `086608e5009052c99a1595fd391d6ed7b3101ae9`
-- implementation head commit: `e31e3b13a9ed1e79216aef9b98f7dbaebd323c21`
+- implementation head commit: `6ddc7a11d81abbff483610b9a3b3eb8fda8c6ba1`
 - A3 凍結記録: 2026-12-26、owner（root）が、会話で新着コメントを確認・対応した後に凍結するよう指示した。外部レビュー 2 巡目の対象 `f8a0624c075957d9542a54c0270d18017ab65fd4` に §5.1 の採用事項を反映し、本書を含む commit の revision 1 を凍結する。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、個体の寿命の印と Scene のロードの直列化の区間に観測を足す）
 - owner: root（依頼者）
@@ -313,3 +313,4 @@ A に返す条件:
 - `develop` の #359 を取り込んだ。Scene のロードでは gate 取得直後の観測と寿命世代の確認を維持し、native の完了後に失効した token を返す。取り消された native ロードの後処理は #359 の Play 停止境界を通す。凍結済み受け入れ条件は維持する。
 - driver は標準の Built 選択結果を Play 時の記録と照合し、実効 Profiler 設定を保存する。対象 Cell の Stable、後続の活性化 gate、さらに後のフレーム窓の保存を待つ。Harness の既存 2 suite と、gate より前の窓を受け付けないオフライン照合が通過した。
 - 発見 C の指摘を受け、ロード終端の観測と gate 解放の順、活性化例外での件数欠測、最初の閉鎖理由と片付け開始時点、Director 終了時の無出力を修正した。凍結済みのテスト名を維持し、実際のロード、活性化、祖先の失敗を通す検証へ補強した。DebugStudio の 4 project に計測値と欠測の検査を追加し、全 573 テストが通過した。
+- 独立レビューの指摘に対応した。相関済みレコードは送出時にフレームを再取得せず、ロードの終点時刻を semaphore 内で固定してからフレームを観測する。連番予約の同期区間を抜けてから sink に送る。先行した動作確認と判定 C の実行 head はそれぞれの原記録に残す。
