@@ -101,6 +101,10 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。
 
+**OSM の評価:** `OSM_ASSESSMENT.md` は、OSM を外部の OSS・公式文書・講演・blog と比べ、現在地・構造・アーキテクチャ・ソースコード・テストを評価し、進む道と直す点を並べた `research` の記録（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または各行のスライスの A0 への取り込み。harvest 先は各行のスライスの A0。
+
+**台帳の保証の測定:** `OSM_LEDGER_GUARANTEES.md` は、OSM の現在地を「台帳 × 保証」の表で測った `research` の記録（利用者の悪い振る舞いを機械で作るスパイクの結果を含む）と、先に作る物の順の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または各行のスライスの A0 への取り込み。harvest 先は各行のスライスの A0。
+
 Streaming の M-1〜M-4 と S-4c は完了し、決定を公開面へ harvest して、移行計画と各着手時 HANDOFF を削除済み。テストアセンブリの分離も完了し、依存の向きは `unity/Assets/README.md` と `unity/Assets/Docs/Architecture/27-folder-structure.md` にある。完了済み HANDOFF は復活させない。
 
 S-3 の記録は公開面 `docs/streaming/STREAMING_CURRENT_SPEC.md` に移した。**実装指示ではない。** 旧 `SEASON_LEVELS_IMPLEMENTATION.md` を復活させない。
