@@ -85,14 +85,14 @@ namespace OneStarMaker.Runtime.AssetManagement
             try
             {
                 directory.EnsureAccepting();
-                AssetRegistry.LoadedAsset loaded;
+                IBackendAsset backend;
                 if (_registry.TryGetAsset(key.Canonical, out var existing))
                 {
                     // 共有 token は最初の caller が指定した型を記憶しない。二人目も実 Object で検査する。
                     var actual = existing.Backend.Asset;
                     if (actual == null || !typeof(T).IsInstanceOfType(actual))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.TypeMismatch, "Loaded content does not match the requested type.", directory.BuildIdentity, directory.Target, logicalKey, representation);
-                    loaded = _registry.Acquire(key.Canonical, key, existing.Backend, owner, key.Type, false);
+                    backend = existing.Backend;
                 }
                 else if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
                 {
@@ -102,12 +102,11 @@ namespace OneStarMaker.Runtime.AssetManagement
                         directory.Release(cached);
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.TypeMismatch, "Cached content does not match the requested type.", directory.BuildIdentity, directory.Target, logicalKey, representation);
                     }
-                    loaded = _registry.Acquire(key.Canonical, key, cached, owner, key.Type, false);
+                    backend = cached;
                 }
                 else
-                    loaded = _registry.Acquire(key.Canonical, key, await directory.LoadAssetAsync<T>(logicalKey, representation, ct), owner, key.Type, false);
-                AttachDestroyReleaseIfNeeded(owner);
-                return new AssetHandle<T>(loaded, owner);
+                    backend = await directory.LoadAssetAsync<T>(logicalKey, representation, ct);
+                return AcquireHandle<T>(key, backend, owner);
             }
             finally { _contentAssetLoadGate.Release(); }
         }

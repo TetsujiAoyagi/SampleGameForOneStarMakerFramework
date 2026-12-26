@@ -12,7 +12,10 @@ namespace OneStarMaker.Runtime.AssetManagement
         /// <summary>AssetRegistry 上の正規化キー。</summary>
         string Key { get; }
 
-        /// <summary>参照先がまだ有効か。</summary>
+        /// <summary>
+        /// 共有する項目に参照が残り、backend が有効か。自分の取得を返した後も共有中は true になり得る。
+        /// 最後の参照がなくなれば、同じアセットを cache から再取得してもこのハンドルは無効のまま。
+        /// </summary>
         bool IsValid { get; }
     }
 
@@ -21,19 +24,7 @@ namespace OneStarMaker.Runtime.AssetManagement
     /// </summary>
     public interface IAssetHandle<out T> : IAssetHandle where T : Object
     {
-        /// <summary>ロード済み Unity オブジェクト。解放済みまたは型不一致なら null。</summary>
+        /// <summary>ロード済み Unity オブジェクト。参照先が無効、または型不一致なら null。</summary>
         T? Value { get; }
-    }
-
-    /// <summary>
-    /// 「この handle はどの owner 分の参照か」を Release へ伝える内部契約。
-    /// これが無いと handle 経由の解放が owner を特定できず、
-    /// Owners（誰が持っているか）と RefCount（何本持たれているか）が乖離する。
-    /// 公開 API を増やさないため internal に置く。
-    /// </summary>
-    internal interface IOwnedAssetHandle
-    {
-        /// <summary>この handle を発行した Load 呼び出しの owner。</summary>
-        AssetOwner Owner { get; }
     }
 }
