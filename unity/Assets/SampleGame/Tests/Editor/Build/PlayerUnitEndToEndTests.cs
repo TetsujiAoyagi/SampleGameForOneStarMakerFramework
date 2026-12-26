@@ -21,7 +21,7 @@ namespace SampleGame.Tests.Editor.Build
     /// 準備と起動は別々の Editor process。準備だけが取得元を直接読み、起動では Player に渡す値と
     /// 実際に残った file を記録する。XML は観測の完了までを示し、製品の合否は原記録から判定する。
     /// </summary>
-    public sealed class PlayerUnitEndToEndTests
+    public sealed partial class PlayerUnitEndToEndTests
     {
         private const int TestTimeoutMs = 3600000;
         private const string Set = "spring-full";
@@ -39,7 +39,8 @@ namespace SampleGame.Tests.Editor.Build
         {
             var run = KindCases.RunDirectory();
             if (Path.GetFileName(run) != Required("RUN_ID")) throw new InvalidOperationException("Run IDs differ.");
-            return Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(run)!)!, "s45a", Required("RUN_ID"));
+            var scenario = IsReadinessCase(Required("CASE")) ? "s45b" : "s45a";
+            return Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(run)!)!, scenario, Required("RUN_ID"));
         }
 
         private static string Hash(string path)
@@ -123,8 +124,10 @@ namespace SampleGame.Tests.Editor.Build
                 File.Copy(Path.Combine(origin, unit.Identity, "transport.json"), copy);
                 if (Hash(copy) != unit.ManifestSha256) throw new InvalidDataException("Manifest mismatch: " + unit.Name);
             }
-            if (input.caseName == nameof(LaunchPlayableUnitsCorruptUnitHuman))
+            if (input.caseName == nameof(LaunchPlayableUnitsCorruptUnitHuman) || StallsDuringReadiness(input.caseName))
                 SelectFault(input, index, manifests.FullName, origin);
+            if (StallsDuringReadiness(input.caseName) && input.size < 2)
+                throw new InvalidDataException("A one-byte stall must leave bytes in the response.");
 
             var request = new ContentUnitAcquisitionRequest(Set, Target, index.RootSchemaVersion,
                 input.revision, input.digest, new[] { index.BootstrapUnit }, input.budget);
@@ -192,7 +195,7 @@ namespace SampleGame.Tests.Editor.Build
                 ["content:buildIdentity"] = input.revision,
                 ["content:unitRevisionIndexSha256"] = digest,
             };
-            if (input.caseName.EndsWith("Human", StringComparison.Ordinal))
+            if (input.caseName.EndsWith("Human", StringComparison.Ordinal) || IsReadinessCase(input.caseName))
                 keys.Add("content:unitOriginHttp", Required("HTTP"));
             else
                 keys.Add("content:unitOriginDirectory", Required("ORIGIN"));
@@ -238,7 +241,8 @@ namespace SampleGame.Tests.Editor.Build
             try
             {
                 File.WriteAllText(Path.Combine(directory, "started.json"), JsonUtility.ToJson(obs, true));
-                Drive(input, obs, run, record, player);
+                if (IsReadinessCase(name)) DriveReadiness(input, index, obs, run, player);
+                else Drive(input, obs, run, record, player);
             }
             finally
             {
@@ -263,6 +267,7 @@ namespace SampleGame.Tests.Editor.Build
                 File.WriteAllText(Path.Combine(directory, "observation.json"), JsonUtility.ToJson(obs, true));
                 KindCases.Finish(record, state, player, directory);
                 Snapshot(input.cache, directory, "after");
+                if (IsReadinessCase(name)) RecordStaging(input.cache, directory);
             }
         }
 

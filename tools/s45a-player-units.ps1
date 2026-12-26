@@ -2,6 +2,8 @@
 .SYNOPSIS
     遊べる Windows Player の単位起動を、検証用 checkout 1 つで記録する。製品の合否は判定しない。
 .DESCRIPTION
+    単位の case の AC5・AC6・AC9 の読みは S4-5a の測定時点のもの。
+    初回 Scene 後に先読みが始まる Player の観測には s45b-player-readiness.ps1 を使う。
     判定 C 用。新しい RunId で BuildPlayable → Publish → AC5,7,8,6,9 → 通常の Player 2 種の順。
     実機の操作担当は TestResults/s45a/<RunId>/<case>/started.json の pid を確認する。
     AC6 と AC9 では Title を保存し、同じ directory に空の click を作った直後に「スタート」を 1 回押す。

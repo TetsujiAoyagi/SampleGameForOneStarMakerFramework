@@ -2,6 +2,8 @@
 .SYNOPSIS
     S4-4b-5（SampleGame を単位に分けた revision で出して遊ぶ）の実機の case E1〜E4 の列を実行する。
 .DESCRIPTION
+    S4-5b 以降、単位の Play で Title を押すと遷移前に残り全単位を要求し、取得失敗や 120 秒の期限切れで Title に留まる。
+    押下後の要求・時刻・到達・失敗は各測定時点の結果として扱う。旧条件を取り直す場合は実測記録の head を使う。
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s44b5` で、
     検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit ae61213d3a9368c983ee4ff9a68911d05776737c の docs/handoff/CONTENT_UNIT_SAMPLEGAME.md）。
 
