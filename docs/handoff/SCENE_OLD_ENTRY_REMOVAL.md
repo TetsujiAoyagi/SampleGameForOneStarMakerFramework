@@ -530,6 +530,85 @@ AC10: `watch-unity-run.ps1` で `PlayerKindEndToEndTests` の 4 本を 1 本ず�
 
 ## 7. Phase C
 
+### 発見 C（2026-12-27）
+
+- 種別: 発見。GO / NO-GO は書かない。
+- 対象: implementation base `3e4334aa57af809cb94cedfc8d94297ba461b911` から implementation head `43ccf17f403486a7bda83850e3b5048e0a7b7bf3` までの差分。始める時に、head より後の commit の差がこの文書だけである事を確かめた。
+- 使った入力: 上の差分と、この文書の §2・§3・§5・§6。evidence bundle は使っていない。
+- 担当・モデル: Claude Opus 5.6（Anthropic）。計画の起草・A2 と同じ系列なので `独立性制約あり`。
+- 方法: code と文書の読み取りだけ。Unity は起動せず、patch も当てていない。下の「赤になる」「赤にならない」は、全部 code の読みである。
+
+#### 現在の問いを阻害する findings: 1 件（Phase B へ戻す）
+
+| ID | severity / category | 違反する条件 | 根拠 | 採否・bucket |
+|---|---|---|---|---|
+| C-F1 | P2 / semantic / unique | AC12（I2）の前半「祖先の引き継ぎが起きる取り下げで」と、§5.3 の P12 | `SceneDirectorTelemetryTests.AncestorHandover_WritesOneLoadRowPerRequest` では、祖先の引き継ぎが起きない。P12 を当てても緑のままである | 採用。test の修正が要る。修正 commit は未定 |
+
+製品の code は正しく見える（`HandOverSurvivingAncestors` は `SuppressLoadTelemetry = true` を渡している）。欠けているのは、それを守る test の場面である。引き継ぎを扱う test はほかに無い。
+
+起きる順（P の下に `OnDemand` の C1・C2。P は PreLoad だけを `release` で止め、Unity のロードには gate が無い）:
+
+1. C1 の手順が `LoadSceneBase("P")` で P を作り、PreLoad で止まる。C2 の手順は同じ PreLoad に合流し、`inFlight.Completion.Task` を待つ。
+2. C1 を取り下げる。C1 の手順は P の PreLoad の待ちに残る。
+3. `release` を開けると、C1 の側の `LoadSceneBase` が `completion.Completion.TrySetResult()` を呼ぶ。UniTask の `TrySignalCompletion` は待っている継続をその呼び出しの中で走らせるので、**C2 の手順が C1 より先に進む**。P の Unity のロードも hook も同期に終わり、P は Ready に達する。
+4. その後で C1 の手順が戻り、`HandOverSurvivingAncestors` へ来る。P は `HasReachedReady` なので飛ばされ、引き継ぎの `RunGeneration` は 1 度も呼ばれない。
+
+行は印の有無に関係なく `C1:Canceled`・`C2:Completed` の 2 本になる。§6 の「消す前の code で通る事を先に確かめた」も、引き継ぎの場面を確かめた事にはならない。
+
+直し方の案（B が決める）: P の Unity のロードも `SceneLoadGates["P"]` で止め、`release` の後、C1 の手順が終わってから gate を開ける。C2 は P のロードで止まり、P は Ready の前なので引き継ぎが起きる。印を渡さなければ `P:Completed` の行が増えるはずである。引き継ぎが起きた事自体も言明すると、同じ空振りを防げる。直した test は、消す前の code で通る事の確認もやり直す。
+
+#### §5.3 の patch の言明の読み
+
+**P12 のほかの 21 本は、名指しの test が赤になる経路が code に在る。** 名指しの test は全部その名前で在る。
+
+次の 5 本は、patch の書き方しだいで誤りが表に出ない。判定 C が patch を書く時の注意として残す。
+
+| patch | 注意 |
+|---|---|
+| P2・P17 | 祖先を探す loop は `ParentCore` と `Lineage` の 2 つ在る。両方を切る |
+| P8 | 閉鎖の検査が何段も在る（前の世代の終わりを待った後、生成の手順の頭、親の終わり、Factory の前後）。1 か所を消しても次の世代は作られない。Factory まで届くように切る |
+| P11 | token を遷移先の `Add` へ渡す形か、`AddTo` の後で見る形にする。`Remove` の直前だけで見る形では、test の取消（遷移先のロード中）に当たらない |
+| P13 | `Add` の最後の検査だけを消すと、`Remove` の中の検査が閉鎖を返す。両方を切る |
+
+#### 名指しされた点の確認（指摘なし）
+
+- **根の `Failure` が空になる場合に探す順:** 群の回収は、判定より先に同期で `SceneGroup.Failure` を入れる。`FindOriginalFailure` は祖先より先に自分の群を見て、群の根の「生成と片付けの終わり」も待つ。元の例外に届く。
+- **取り出して空にする順:** `TakePlayerFirstScene` は待つ前に field を空にする。
+- **後始末が持っていない時:** 初回 Scene を持っていなければ、撤去の段は無い。
+- **close の段:** close の待ちの後は、取消を見てから field に触れる。
+- **patch の無い、移した test:** 個体の無い名前の `Remove`、未定義の名前の `Add`、履歴の消去、距離政策の印が無い遷移のどれも、判定が消した後の code に残っている。
+- **test の行き先（I3・AC7）:** 移した 20 件は全部在る（4 件は §6 の改名）。4 file の外で消えた名前は、全部 §6 の改名か削除の記録に対応する。
+- **名前の検索（AC1・AC11）:** 残った行は §6 の表の物だけである。起動処理の `Add`・`Remove` は全部 `StartupSceneRequests` を通る。
+
+#### 構造適合
+
+責務マップとの違いは見つからなかった。写しは `StartupSceneRequests` に閉じ、終了の判定と後始末の順は `AbstractApplicationInitializer` に在り、`SceneDirector` の側は減っている（`Loading` 1756 → 1242 行）。行数は見込みより多い。
+
+| file | 行数 | 判断 |
+|---|---|---|
+| `StartupSceneRequests.cs` | 189（見込み約 130） | 非分割妥当。結果の写しだけを持ち、増えた分は失敗を探す順と閉鎖の検査である |
+| `AbstractApplicationInitializer.cs` | 1575 → 1640（見込み約 +25） | 非分割妥当。増えた分は後始末の段と終了の判定で、D5 が置き場所を決めている |
+
+#### 機械検査
+
+`contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0・warnings 6（触れていない既存の文書の harvest の時期）。
+
+#### 後続スライス・記録の入力（合否を変えない）
+
+| ID | 内容 |
+|---|---|
+| C-N1 | ロードのメモリの警告の文が `AddScene memory` から `Add memory` に変わったが、§6 の「計画からの差」に無い。同じ種類の `after SwitchScene` は「観測の出力なので変えない」としていて、扱いが揃っていない。この文字列を読む tool・test は無い |
+| C-N2 | §6 の比較表は「4 つの hook」と書くが、`73f0149b` の `Add_HookThrows_ReturnsOriginalException` も今の test も 3 つ（PreLoad・OnLoaded・OnStabled）である |
+| C-N3 | [28 章](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) は「Ready の前の個体への `Remove` は、繰り返しても毎回 `Deferred`」と書く。締切の前の群の根では `Deferred` ではなく `CancelRequested` になる |
+| C-N4 | `SampleGameUnitPlayProbe` は、ロードの途中で外された要求を以前は成功、今は失敗として記録する。検証の道具だけの差である |
+
+- 実行したテストコマンド・テスト結果: なし（発見 C は Unity を使わない）。
+- 判定必須のうち未実行: §5 の判定 C の項目の全部。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: C-F1 の順と patch の赤は、実行しては確かめていない。
+
+### 判定 C
+
 未着手
 
 ## 8. Phase C'
