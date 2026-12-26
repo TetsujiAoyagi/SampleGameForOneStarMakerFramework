@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（revision 1、実装固定済み、発見 C・独立レビュー待ち。通常 T1 通過、統合 T1 の自然終了は不成立）
+- status: `C`（revision 1、元の実装 head の発見 C・独立レビュー完了。develop 統合差分を再確認中）
 - branch: `codex/asset-load-lifetime`
-- implementation base commit: `055dd383c54abd4d1d1a3e55c20a6265f6c35411`
-- implementation head commit: `7982b6f4f5a37d330df92580380f8c77220b6295`
+- implementation base commit: `086608e5009052c99a1595fd391d6ed7b3101ae9`
+- implementation head commit: `b14af4c94e45bb492a66d5af06912edcd733867a`
 - A3 凍結記録: 2026-12-26、owner が「#359 のA3はこの内容で凍結で」と指示。対象は revision 1、承認時の Draft PR head `67f66fa5037095cec65ab282538a9d0fb384469d`。最終外部計画レビューは同じ head を確認し、追加指摘なしで完了。§1 の実 Scene 残留の受容を含む既存の受け入れ境界を凍結する。[最終外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/359#pullrequestreview-6511626218)
 - risk: `high`（所有権・寿命と await の順序）
 - owner: TetsujiAoyagi
@@ -14,8 +14,8 @@
 - expires: マージまたは取り下げ時
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md` の取得・Shutdown 契約と `unity/Assets/Docs/Architecture/05-scene.md` §5.14 への参照
 - Phase A の固定入力: この票を含む Draft PR #359 の凍結コミットにある HANDOFF。Git 外の補助 file と機械向けの期待値 file は不要。
-- Phase B result snapshot / 独立レビュー入力: ローカル固定済み（未昇格）。Windows ローカル担当の発見 C 用と独立レビュー用の取得案内を使用する。受取側の取得・閲覧確認待ち。判定 C の evidence bundle と C' の証拠監査用 bundle は後続で生成する。
-- 引継ぎ票: 次は発見 C と独立レビューの担当（新しいセッション）。両者は同じ implementation head を読む。独立レビューは所見を含まない固定入力を取得する。通常 T1 の必須 leaf と統合 T1 の停止記録は §6 を参照。判定 C と全回帰の実行は、凍結版が指定した描画ありの Windows / Unity 6000.6.9f1 で行う。
+- Phase B result snapshot / 独立レビュー入力: Windows ローカル担当の発見 C 用と独立レビュー用の取得案内から、双方が元の固定 bundle を取得・閲覧確認済み。統合差分も同じ Windows で固定した入力を使う。判定 C と証拠の監査の bundle は後続で生成する。
+- 引継ぎ票: 次は発見 C と独立レビューによる統合差分の確認。両担当には同じ固定差分を別々に引き渡す。収束後、新しい判定 C 担当が凍結版 §5 の 30 leaf を描画ありの Windows / Unity 6000.6.9f1 で一度に実行する。
 
 ## 1. 目的と対象外
 
@@ -152,16 +152,17 @@
 
 ## 7. Phase C
 
-- 発見:
-- 判定:
-- 全回帰ゲート:
-- Evidence:
+- 発見: `7982b6f4f5a37d330df92580380f8c77220b6295`（元の base `055dd383c54abd4d1d1a3e55c20a6265f6c35411`）で責務配置、依存、AC1〜AC9 の失敗経路をレビューし、阻害指摘 0。通常 T1 は必須 30 leaf を含む 1,208 Passed、統合 T1 は XML 上 7 Passed・自然終了不成立。Player 必須構成の leaf は方針の選択を確認し、初期化から失敗通知への構成値の配線は静読で照合した。修正前の AC6 の一件は、狙った最後の assertion より前に旧 close が `ResourcesInUse` を返して失敗した。B の証拠は manifest が run と SHA を結び付け、runner の原記録には SHA がない。
+- 統合: `develop` に入った #343・#360・#353 は起動クラス、UICommon、テストにも変更を含む。元のレビュー終了後に統合し、凍結 revision と受け入れ条件を維持した。統合差分の再レビュー後に判定 C と全回帰を統合 head で行う。B の通常 T1 の filter に含まれなかった実 AssetManagement の InputManager / SceneTreeClosure の経路は全回帰で扱う。
+- 判定: 未実施。
+- 全回帰ゲート: 未実施。
+- Evidence: 元の実装 head の B 原証拠を発見 C の受取側で取得・閲覧確認済み。
 
 ## 8. Phase C'
 
-- 独立レビュー:
-- 証拠の監査:
-- blind bundle:
+- 独立レビュー: 元の実装 head `7982b6f4f5a37d330df92580380f8c77220b6295` で阻害指摘 0。発見 C と独立レビューは `claude-opus-5-5` の別セッション、所見を隔離して実施した。同系列の共通の盲点はありうる。両者の所見が揃った後に突き合わせた。統合差分は確認中。
+- 証拠の監査: 未実施。
+- blind bundle: 元の実装 head の独立レビュー用入力を Windows ローカルの受取側で取得・閲覧確認済み。
 
 ## 9. Phase D
 
