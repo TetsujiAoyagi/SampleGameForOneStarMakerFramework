@@ -12,6 +12,7 @@ using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
 using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -218,6 +219,69 @@ namespace OneStarMaker.Tests.SceneSystem
             director.RootObjectsFactory = null;
             await director.AddScene("TestScene", null, CancellationToken.None);
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
+        });
+
+        [UnityTest]
+        public IEnumerator ViewInFailure_ReopenedSceneOwnsItsView()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var roots = new List<GameObject>();
+            var views = new List<CountingModalTestUIView>();
+            var failure = new InvalidOperationException("ViewIn failure");
+            director.RootObjectsFactory = _ =>
+            {
+                var go = new GameObject("TestRoot");
+                roots.Add(go);
+                var view = go.AddComponent<CountingModalTestUIView>();
+                view.Failure = views.Count == 0 ? failure : null;
+                views.Add(view);
+                return new[] { go };
+            };
+
+            // 撤去が終わった後は登録がどのみち消えるので、RemoveUIView より前の通知の中で取得する。
+            var viewsAtUnload = new List<UIView?>();
+            using var subscription = director.OnSceneEvent.Subscribe(sceneEvent =>
+            {
+                if (sceneEvent.Type == SceneEventType.StateChanged && sceneEvent.State == SceneState.PreUnloading)
+                {
+                    viewsAtUnload.Add(UICommon.GetUIView("TestScene"));
+                }
+            });
+
+            try
+            {
+                Exception? caught = null;
+                try
+                {
+                    await director.AddScene("TestScene", null, CancellationToken.None);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    caught = ex;
+                }
+
+                Assert.That(caught, Is.SameAs(failure));
+                Assert.IsFalse(director.ContainsScene("TestScene"));
+                Assert.AreEqual(1, viewsAtUnload.Count);
+                Assert.IsTrue(viewsAtUnload[0] == null, "入場に失敗した登録は撤去が始まる前に外れている");
+                Assert.AreEqual(0, views[0].ViewOutCalls);
+
+                await director.AddScene("TestScene", null, CancellationToken.None);
+                Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
+                Assert.That(UICommon.GetUIView("TestScene"), Is.SameAs(views[1]));
+
+                await director.UnloadScene("TestScene");
+                Assert.AreEqual(2, viewsAtUnload.Count);
+                Assert.That(viewsAtUnload[1], Is.SameAs(views[1]));
+                Assert.AreEqual(0, views[0].ViewOutCalls);
+                Assert.AreEqual(1, views[1].ViewOutCalls);
+                Assert.IsTrue(UICommon.GetUIView("TestScene") == null);
+            }
+            finally
+            {
+                DestroyRoots(roots);
+            }
         });
 
         [UnityTest]
@@ -613,6 +677,23 @@ namespace OneStarMaker.Tests.SceneSystem
 
             public override UniTask ViewIn(CancellationToken ct)
                 => UniTask.FromException(new InvalidOperationException(Message));
+        }
+
+        private sealed class CountingModalTestUIView : UIView
+        {
+            public Exception? Failure;
+            public int ViewOutCalls;
+
+            public override UILayer GetUILayer() => UILayer.Modal;
+
+            public override UniTask ViewIn(CancellationToken ct)
+                => Failure != null ? UniTask.FromException(Failure) : UniTask.CompletedTask;
+
+            public override UniTask ViewOut()
+            {
+                ViewOutCalls++;
+                return UniTask.CompletedTask;
+            }
         }
 
         private sealed class GatedTestUIView : UIView
