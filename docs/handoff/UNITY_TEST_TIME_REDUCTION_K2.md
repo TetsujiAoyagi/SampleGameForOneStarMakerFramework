@@ -1,20 +1,20 @@
-# K2 配信・cache の HTTP テスト時間（A3 統合案）
+# K2 配信・cache の HTTP テスト時間
 
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 2、外部計画レビュー第 1 巡反映済み、未凍結）
+- status: `A`（revision 3、A3 凍結済み、基準の取得待ち）
 - branch: `codex/unity-test-time-reduction-k2`
 - implementation base commit: `055dd383c54abd4d1d1a3e55c20a6265f6c35411`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）、2026-12-26 JST、revision 3。第 2 巡確認と必要な対応後に凍結する本チャットの指示に基づき、§5.1 の採否を反映した版を凍結した。
 - risk: `normal`（変更先は EditMode のテスト支援のみ。実装の独立レビューを行い、判定 C で並行処理と検出力を確認する）
 - owner: root
 - expires: 2027-02-28 または改訂版への置換
 - harvest to: [検証の層 program §8](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)。製品の HTTP 経路に残った時間は配信・cache の所有 program へ渡す。
-- Phase A snapshot: 未生成。凍結するのは比較集合の選定規則と取得手順。基準 XML と完全名の一覧は凍結後、Phase B の着手前に別の証拠として固定する。作業開始の Workflow 記録は、この環境の store が `store-not-migrated` を返したため未登録。
+- Phase A snapshot: 凍結仕様の正本はこの tracked HANDOFF の revision 3。比較集合の選定規則と取得手順を凍結した。基準 XML と完全名の一覧は凍結後、Phase B の着手前に別の証拠として固定する。Workflow の登録と入口計測の証拠引渡しは、この環境が `store-not-migrated` を返すため未完了。基準を取る担当は標準保管先での固定と受け手の取得・閲覧まで確認する。
 - Phase B result / 判定 evidence / C' blind bundle: 未生成
-- 引継ぎ票: 外部計画レビュー第 2 巡は修正差分と第 1 巡の指摘の解消を確認する。owner が revision 2 を凍結した後、検証側の実行担当が固定 base を計測し、§5 の着手条件を確認してから B に渡す。
+- 引継ぎ票: 次の担当は Phase B 実装担当。着手前に別 session の検証側実行担当が固定 base を計測し、§5 の着手条件の結果と基準の取得案内を B へ渡す。B は凍結版の SHA、PR 状態、基準の取得・閲覧と着手可を照合する。条件未成立時は実装を開始しない。
 - 出典: [K5 #349](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349) が移管した未凍結 A1。
 
 ## 1. 目的と対象外
@@ -79,8 +79,11 @@ C1 と C2 の比較 filter は次の 3 クラス。B の T1 は後述の別 filt
 ^OneStarMaker\.Tests\.BuildContent\.Distribution\.(ContentAcquisitionTests|ContentHttpArtifactSourceTests|HttpContentOriginTests)\.
 ```
 
-1. owner の凍結後、実装に関わらない検証側の実行担当が固定 base の限定 run を 1 回取る。Windows・Unity 6000.6.9f1・描画あり、他の Unity の無い枠で、`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter '<比較 filter>' -OutputRoot '<新規出力先>'` を使う。凍結前にはこの取得・閲覧の経路を確認する。XML と完全名の一覧はこの run の後に固定する。
-2. C2 を満たす基準で、対象の leaf 合計が 300 秒以上あることを確かめる。短縮の見込みは `ContentAcquisitionTests` の同じ 15 メソッドの `(Http)` と `(Directory)` を完全名の末尾の引数だけ変えて 1 対 1 に結び、前者の duration 合計から後者の合計を引いて読む。差が 300 秒未満なら、同じ基準 XML の残りの leaf で、既存コードから test support に帰属できる重複しない時間の内訳を示せる場合だけ差に足す。製品の待ち、閉じた port の待ち、意図した timeout は短縮の見込みに足さない。過去の集計や .NET の参考値を足して着手を決めない。300 秒以上の説明ができなければ B を始めず、根拠を program §8 に渡す。
+1. owner の凍結後、実装に関わらない別 session の検証側実行担当が、固定 base の clean な専用 checkout で限定 run を 1 回取る。Windows・Unity 6000.6.9f1・描画あり、他の Unity の無い枠で、`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter '<比較 filter>' -OutputRoot '<新規出力先>'` を使う。Unity Hub の配置を使う host は `-UnityRoot` に各版のディレクトリが並ぶ root を渡す。凍結前には要求版と実行ファイルの版、既存 watcher 出力の XML と step の閲覧を確認した。今回の XML と完全名の一覧は実行後に固定する。標準の保存・引渡しが成立しない場合は原ファイルを保全し、B の着手条件を未成立とする。
+2. C2 の基準側を満たす run で、対象 leaf の合計が 300 秒以上であることを確かめる。短縮の見込みは、同じ基準 XML から以下の 2 項の合計を秒で求める。
+   - `ContentAcquisitionTests` の 15 メソッドで、完全名の末尾の引数だけが異なる `(Http)` と `(Directory)` の葉を 1 対 1 に対応させる。各組の `max(0, Http の duration − Directory の duration)` を足す。
+   - `HttpContentOriginTests` では `NetworkFailure_IsAnOriginSideFailure_AndTheNextOriginStillDeliversTheSameTarget` の `ClosedPort`、`ResponseTimeout`、`IdleTimeout` の各 `False` / `True` を除外する。残る 21 件ごとに `max(0, leaf の duration − 前項の Directory 15 件の最大 duration)` を足す。
+   - 丸め前の合計が 300 秒以上なら着手可。15 組または対象の 21 件を予定どおり照合できなければ着手を止める。これは基準だけで作る着手の目安で、短縮の合否は C1 の前後差で判断する。着手できない場合は内訳を program §8 に渡す。
 3. 比較集合と着手判断を検証側から B へ渡す。レビュー収束後、判定 C は同じ Windows host、Unity 版・描画設定・filter、同等の cache 準備と他 Unity の無い枠を照合し、先取りした基準を再使用して候補 head を 1 回計測する。基準を再使用できない場合は候補の計測前に基準を取り直す。取り直しは下記の共通枠内とする。
 4. 判定 C は invocation の step、XML、見張り summary、log、slot を保存する。判定の秒数は XML の leaf duration。runner 所要、slot、読込・開始待ち・XML root duration・終了と見張り完了は別に記録する。比較条件を両側の原証拠で確かめ、同条件の限定 run 1 組の結果として報告する。最終 head の全回帰の実測も別に記録する。
 
@@ -89,7 +92,7 @@ C1 と C2 の比較 filter は次の 3 クラス。B の T1 は後述の別 filt
 再取得枠は基準の先取りから判定 C まで **1 組で 1 回**。成立しなかった片側だけから秒数を継ぎ足さない。候補の計測前に基準が不成立または再使用不可なら、基準だけを取り直してから初回の候補を取る。候補の計測後に不成立が分かった場合は base・候補を順に取り直す。取り直した基準も C2 と §2 の比較集合の条件を満たすことを確かめる。成功側を含め原結果を保存し、C2 を満たした同じ組だけを使う。再取得枠を使い切って比較が成立しなければ §2 の停止規則を適用する。
 
 - 基盤不成立は `unityAtStart` 非空、欠落 step、強制終了、または事前に揃えた比較条件の不一致。通常の失敗 leaf と区別する。既知の終了 stall は Harness の停止規則に従う。
-- 実時間下限のぶれは、自然終了した run で **下表の 1 leaf だけ**が指定 assertion で失敗し、不足が **0 ms 超・10 ms 以下** の場合だけ再取得できる。10 ms は観測した最大 8 ms を含める再取得枠の境界であり、テスト期待値は元のまま。XML の失敗箇所・期待値・実測値を確認し、その leaf 以外の失敗、set-up / tear-down の失敗、他の assertion や compile error があれば対象外。失敗した run の結果を合格に読み替えない。この規則は C1/C2 の比較専用。
+- 実時間下限のぶれは、自然終了した run の失敗が **下表の leaf だけで 1 件以上** あり、すべて指定 assertion の不足 **0 ms 超・16 ms 以下** に収まる場合だけ再取得できる。16 ms は再取得の上限であり、テストの期待値と C2 の合格条件は維持する。XML の失敗箇所・期待値・実測値を確認し、表に無い leaf の失敗、set-up / tear-down の失敗、指定外の assertion、compile error があれば対象外。この規則は C1/C2 の比較専用で、共通の再取得枠を使う。
 
 以下の `D` は `OneStarMaker.Tests.BuildContent.Distribution`。
 
@@ -135,7 +138,7 @@ P1 が候補で緑の場合だけ、同じ誤り・名指し leaf・実行条件
 
 判定 C の別担当が、候補 head の支援コードの一時コピーを Windows/.NET の loopback で確認する。順序は signal で制御し、通常側の一時コピーに足す変更は停止・再開の hook に限る。元の候補との差分、負の対照の差分、対象 head、観測結果を原証拠として保存する。
 
-- **A（I2、必須）。** 旧接続が site を引いた直後と、応答前または部分送信の停止後に解除される順序をそれぞれ作る。解除・fixture 状態の差し替えの後に再開し、新しいファイル読み・callback・応答 bytes・切断記録の追加が無く、client の読みが接続の終了を観測することを確認する。別 site の新しい接続では通常の応答が成立する。解除ガードを無効にした負の対照で、用意した順序により旧応答の開始や記録のどれかを検出して赤になることを必須とする。
+- **A（I2、必須）。** 旧接続が site を引いた直後と、応答前または部分送信の停止後に解除される順序をそれぞれ作る。解除・fixture 状態の差し替えの後に再開し、新しいファイル読み・callback・応答 bytes・切断記録の追加が無く、client の読みが接続の終了を観測することを確認する。別 site の新しい接続では通常の応答が成立する。解除ガードを無効にした負の対照で、用意した順序により旧応答の開始や記録のどれかを検出して赤になることを必須とする。別に、ファイル読みと同期 callback の直前でそれぞれ signal を使って止め、別 thread から `Remove` と同じ site の lock に `Monitor.TryEnter(gate, 0)` を試して取得できないことを確かめる。読み・callback 側の lock を外した負の対照では取得できて赤になる。取得できた場合は同じ thread が解放し、停止用の signal を解いてから接続と `Remove` の完了を観測する。
 - **B（I2、必須）。** listener を起動していない新しい process で非 HTTP の `OriginFixture` を生成し、temp root を削除する。破棄後も共有 listener が未生成であることを観測する。
 - **C（P1 が両側で緑の場合の I3）。** 同一 site で client が閉じる接続と、既存 fault で server が閉じる接続を 1 本ずつ作る。client 起点だけが `ClientClosed` と `OnClientClosed` に現れ、server 起点は `ServerClosed` に現れることを確認する。server 起点を client 起点へ誤分類する負の対照は、同じ順序で赤を必須とする。
 
@@ -146,7 +149,8 @@ P1 が候補で緑の場合だけ、同じ誤り・名指し leaf・実行条件
 - A3 統合担当: Codex（OpenAI）。比較条件を揃えた限定 run のペアと全回帰での別計時、静的 `Create` を保つ site 解除、遅延 callback と次の fixture の競合防止、keep-alive の site 別観測、P1/P2 の失敗位置の限定を採用。正規表現の逆斜線に関する指摘は、実文字列とマッチ結果の確認後に撤回された。
 - 全回帰の反復計測は不採用。同条件の限定ペアで 300 秒の採否を判断し、通常ゲートの 1 回でも所要を取る。全回帰の回ごとのばらつきは未測定。Unity への追加フラグ、手動セットアップ、常設の計測基盤の追加は 0。
 - 外部計画レビュー第 1 巡。対象 `3bcb7a4deb483c76fb08c71af437e945b7400e4f` の所見を採用した。計時集合は固定 base の選定規則に一本化し、基準の先取りと着手条件、条件付き再取得と回数、解除時の応答、T1 の利用者、I2 の決定的な確認、P1/P2 の読みを改稿した。site をまたぐ keep-alive は、現行の取得経路に必要性が確認できないため外した。並行処理の境界は実装の独立レビューでも確認する。 [第 1 巡の所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/360#pullrequestreview-6511570153)
-- 目的・利用者は同一。設計レビューが挙げた site の寿命、検出力、同条件比較の論点は第 1 巡の対象に含まれた。配置・公開面・依存の判断は維持し、A2 の別巡は設けない。第 2 巡は修正箇所と前巡の指摘の解消を確認する。owner の凍結は未了。
+- 外部計画レビュー第 2 巡は `147bb2bb3c158cda2a52bbc3e541935fbc684a93` を確認し、第 1 巡の全指摘は解消、新しい阻害なしと判定した。任意の改善 3 件も採用した。既知 4 leaf の失敗が複数でも、すべて指定範囲なら既存の再取得枠を使う。着手見込みの計算を測定前に固定し、読みと callback の直前に同じ lock が取得できないことを offline 確認 A で検証する。通常 6・最大 13 起動、C1 の 300 秒と C2 の全 leaf Passed は維持する。 [第 2 巡の所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/360#pullrequestreview-6511623336)
+- 目的・利用者、配置、公開面、依存は同一。採用した修正は第 2 巡で示された選定・確認手順の明確化で、site の同期境界と A2 で見た条件を維持する。A2 の再レビューと第 3 巡は設けない。owner の条件付き凍結指示を §0 に記録した。
 
 ## 6. Phase B 実装結果
 

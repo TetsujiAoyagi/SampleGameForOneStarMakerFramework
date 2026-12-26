@@ -240,7 +240,7 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 - **V5:** 境界は領域ごとに 1 スライスにして、その領域を次に触る前に行う。候補は Editor の `Build/Materialization`、`ContentResolution`、tools の 5 本が file を並べている領域である。移した領域の csproj の file の一覧は、directory の指定に替えて消す。UniTask は `UnityEngine` を参照するので、Core と Platform からは使えない見込みである（未確認）。`ContentResolution` はここが設計の論点になる。新しい code の既定（エンジンに触る理由を言えなければ Core か Platform に置く）は、V4 の後に `AGENTS.md` とアーキテクチャゲートへ足す。
 - **R1（PR #349、§2.1 の追加調査を反映）。** 順は **K5 → K2 → K4 → K3 → K6**。今回凍結したのは K5 だけ。K1 は引き続き V0〜V4 で扱う。
   1. K5 は見張りが launcher の終了後も次の確認まで待つ時間を省く。原因と直す箇所が分かっているため先に行う。採否と検証結果は §8 にある。
-  2. K2 は全回帰の配信・cache HTTP 系。[K2 の未凍結 A3 統合案](UNITY_TEST_TIME_REDUCTION_K2.md) は、loopback のテスト支援の変更と判定経路を扱う。入口の .NET 実測と、過去の Unity 67 件との照合状態は §8。
+  2. K2 は全回帰の配信・cache HTTP 系。[K2 の A3 凍結済み HANDOFF](UNITY_TEST_TIME_REDUCTION_K2.md) は、loopback のテスト支援の変更と判定経路を扱う。実装は固定 base の計測と着手条件の確認を待つ。入口の .NET 実測と、過去の Unity 67 件との照合状態は §8。
   3. K4 は特定の filter の開始待ちを次の実 run で調べる。K3 は検証用 checkout が次に必要な時に `Library` の再利用を比較する。
   4. K6 は hang する誤実装の patch がある時に、そのスライスの A1 で扱う。timeout（既定 180 秒）を一律に短くせず、timeout 自体が条件の test や基盤の失敗を偽の赤にしない。
 
