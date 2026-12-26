@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 3、A3 凍結済み、基準の取得待ち）
+- status: `B`（実装・T1 完了、発見 C と独立レビューへ引渡し）
 - branch: `codex/unity-test-time-reduction-k2`
 - implementation base commit: `055dd383c54abd4d1d1a3e55c20a6265f6c35411`
-- implementation head commit: 未固定
+- implementation head commit: `943676e63086156d16f8b401c22cb13f66933a40`
 - A3 凍結記録: owner（root）、2026-12-26 JST、revision 3。第 2 巡確認と必要な対応後に凍結する本チャットの指示に基づき、§5.1 の採否を反映した版を凍結した。
 - risk: `normal`（変更先は EditMode のテスト支援のみ。実装の独立レビューを行い、判定 C で並行処理と検出力を確認する）
 - owner: root
 - expires: 2027-02-28 または改訂版への置換
 - harvest to: [検証の層 program §8](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)。製品の HTTP 経路に残った時間は配信・cache の所有 program へ渡す。
-- Phase A snapshot: 凍結仕様の正本はこの tracked HANDOFF の revision 3。比較集合の選定規則と取得手順を凍結した。基準 XML と完全名の一覧は凍結後、Phase B の着手前に別の証拠として固定する。Workflow の登録と入口計測の証拠引渡しは、この環境が `store-not-migrated` を返すため未完了。基準を取る担当は標準保管先での固定と受け手の取得・閲覧まで確認する。
-- Phase B result / 判定 evidence / C' blind bundle: 未生成
-- 引継ぎ票: 次の担当は Phase B 実装担当。着手前に別 session の検証側実行担当が固定 base を計測し、§5 の着手条件の結果と基準の取得案内を B へ渡す。B は凍結版の SHA、PR 状態、基準の取得・閲覧と着手可を照合する。条件未成立時は実装を開始しない。
+- Phase A snapshot: 凍結仕様の正本は commit `355a56f7cadb4835e20348160f714c056b737d75` の tracked HANDOFF revision 3。基準 XML と完全名一覧は別 session の検証側実行担当が同一 PC のローカルに固定し、B が取得・閲覧済み。Workflow の登録と入口計測の標準保存・引渡しは未完了。
+- Phase B result / 独立レビュー入力: 同一 PC のローカルに固定。原記録と固定入力の取得案内は B の引継ぎに添付する。判定 evidence / C' の証拠監査用 bundle は未生成。
+- 引継ぎ票: 次の担当は発見 C と独立レビュー。同じ implementation head の完全差分と T0・T1 を読み、発見 C の所見は独立レビューから隔離する。独立レビューは PR の会話を経ず、B から届く固定入力の取得案内を使う。レビュー収束後、検証側が描画ありの比較、誤実装 patch と offline 確認を §5 に従って行う。全回帰ゲートは後続の最終 head で実施する。
 - 出典: [K5 #349](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/349) が移管した未凍結 A1。
 
 ## 1. 目的と対象外
@@ -45,7 +45,7 @@ K5 が記録した 2026-12-22 の描画あり全 EditMode は 5,823 件、テス
 - 凍結後、B の着手前に §5 で基準の成立と短縮の見込みを確認する。計時対象の合計が 300 秒未満、300 秒以上の短縮を見込む根拠がない、対象集合が不成立、または原証拠を固定できない場合は、実装の着手を止める。
 - I1〜I3 と C1・C2 の全部で GO。それ以外は実装を採用せず、観測を program §8 に渡す。比較 run の再取得は §5 に定めた条件・上限で行う。
 - テスト支援の候補は既存 fixture の 1 スライスに置く。製品の HTTP・OS・runner が残り時間の主因だった場合は計測結果を program に渡す。
-- A3 後の例外承認・決定記録: なし。
+- A3 後の例外承認・決定記録: 2026-12-26 JST に owner（root）が現環境で Artifact Storage を利用できないことを受容した。基準と B の原証拠を同一 PC のローカルに固定し、取得案内と SHA-256 を担当間で渡す。§5 の着手・判定では凍結済みの計測条件と数値基準を適用する。
 
 ## 3. 責務マップ
 
@@ -154,7 +154,12 @@ P1 が候補で緑の場合だけ、同じ誤り・名指し leaf・実行条件
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は対象なし。
+- 着手時の照合: 専用 worktree は clean。引継ぎ commit、Draft PR #360 の状態ブロック、§0 の凍結記録が一致した。別 session の検証側実行担当（Codex）から着手可と取得案内を受領し、B がローカルの原 XML、完全名一覧と固定ファイル 13 件の SHA-256 を照合した。
+- 基準は固定 base の描画あり EditMode で 118 件すべて Passed、自然終了、再取得枠の消費 0。対象 59 件は 744.491702 秒。§5 の見込みは 15 組の 309.559480 秒と 21 件の 288.029921 秒を足した 597.589401 秒。両方とも着手基準の 300 秒を超えた。
+- 実装担当は Codex。変更は `ContentOriginTestSupport.cs` のみ（追加 100 行、削除 36 行）。共有 listener の受理を ThreadPool に移し、site の解除と同期ファイル読み、callback と書き込みの開始を同じ site のロックで直列化した。解除を検出した接続は応答や切断記録を追加せずに閉じる。fixture の破棄時は該当する登録を削除してから一時 root を削除する。
+- T1: implementation head `943676e63086156d16f8b401c22cb13f66933a40` で §5 の 20 クラスを Unity 6000.6.9f1 の描画あり EditMode で 1 回実行した。自然終了で runner と watcher が 0、`step.json` は passed / 0。XML は 20 クラス、539 件すべて Passed、failed / skipped / inconclusive は各 0。コンパイル成立。動作確認の対象はなし。
+- 機械検査: `pwsh tools/docs-audit.ps1` はエラー 0、既存警告 6。`pwsh tools/contract-audit.ps1 -BaseRef 055dd383c54abd4d1d1a3e55c20a6265f6c35411` はエラー 0、警告 0。
+- 未実施: 発見 C、独立レビュー、判定 C の基準と候補の比較、P1・P2 の誤実装 patch、offline 確認 A・B と条件付き C、証拠の監査、全回帰ゲート。
 
 ## 7. Phase C と全回帰ゲート
 
