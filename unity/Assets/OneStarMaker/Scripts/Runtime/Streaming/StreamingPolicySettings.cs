@@ -14,8 +14,8 @@ namespace OneStarMaker.Runtime.Streaming
     /// </summary>
     public sealed class StreamingPolicySettings
     {
-        /// <param name="loadRadius">注視点からの XZ 平面距離がこの値以下の候補を desired set に含める。</param>
-        /// <param name="unloadRadius">注視点からの XZ 平面距離がこの値以下の候補を retain set に含める（ヒステリシス）。</param>
+        /// <param name="loadRadius">正の有限値。注視点からの XZ 平面距離がこの値以下の候補を desired set に含める。</param>
+        /// <param name="unloadRadius">ロード半径より大きい有限値。注視点からの XZ 平面距離がこの値以下の候補を retain set に含める（ヒステリシス）。</param>
         /// <param name="maxInFlight">未完了 RequestAdd の同時上限。</param>
         public StreamingPolicySettings(float loadRadius, float unloadRadius, int maxInFlight)
         {
@@ -35,6 +35,17 @@ namespace OneStarMaker.Runtime.Streaming
             if (maxInFlight <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxInFlight), maxInFlight, "maxInFlight は 1 以上である必要があります。");
+            }
+
+            // 複数の引数に違反があるときも、既存の検査で示していた引数名を保つ。
+            if (float.IsNaN(loadRadius) || float.IsInfinity(loadRadius))
+            {
+                throw new ArgumentOutOfRangeException(nameof(loadRadius), loadRadius, "ロード半径は有限値である必要があります。");
+            }
+
+            if (float.IsNaN(unloadRadius) || float.IsInfinity(unloadRadius))
+            {
+                throw new ArgumentOutOfRangeException(nameof(unloadRadius), unloadRadius, "アンロード半径は有限値である必要があります。");
             }
 
             LoadRadius = loadRadius;

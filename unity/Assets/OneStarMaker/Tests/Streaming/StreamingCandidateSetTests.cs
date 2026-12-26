@@ -99,6 +99,44 @@ namespace OneStarMaker.Tests.Streaming
         }
 
         [Test]
+        public void PolicySettings_RadiusDomainAndArguments()
+        {
+            var radii = new[] { float.NegativeInfinity, -1f, 0f, 0.125f, 100f, 200f,
+                float.MaxValue, float.PositiveInfinity, float.NaN };
+            foreach (var load in radii)
+            foreach (var unload in radii)
+            foreach (var limit in new[] { 0, 2 })
+            {
+                var context = $"load={load}, unload={unload}, limit={limit}";
+                bool finiteLoad = !float.IsNaN(load) && !float.IsInfinity(load);
+                bool finiteUnload = !float.IsNaN(unload) && !float.IsInfinity(unload);
+                if (finiteLoad && finiteUnload && load > 0 && unload > load && limit > 0)
+                {
+                    var settings = new StreamingPolicySettings(load, unload, limit);
+                    Assert.AreEqual(load, settings.LoadRadius, context);
+                    Assert.AreEqual(unload, settings.UnloadRadius, context);
+                    Assert.AreEqual(limit, settings.MaxInFlight, context);
+                    continue;
+                }
+
+                // 複数の違反が重なるときも、従来拒否していた引数名が優先される。
+                string param = load <= 0 ? "loadRadius"
+                    : unload <= load ? "unloadRadius"
+                    : limit <= 0 ? "maxInFlight"
+                    : !finiteLoad ? "loadRadius" : "unloadRadius";
+                var error = Assert.Throws<ArgumentOutOfRangeException>(
+                    () => new StreamingPolicySettings(load, unload, limit), context);
+                Assert.AreEqual(param, error!.ParamName, context);
+            }
+
+            const float next = 1.00000011920928955078125f;
+            var adjacent = new StreamingPolicySettings(1f, next, 1);
+            Assert.AreEqual(1f, adjacent.LoadRadius);
+            Assert.AreEqual(next, adjacent.UnloadRadius);
+            Assert.AreEqual(1, adjacent.MaxInFlight);
+        }
+
+        [Test]
         public void PolicySettings_NonPositiveMaxInFlight_Throws()
         {
             Assert.Throws<ArgumentOutOfRangeException>(
