@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 凍結済み。Phase B 未着手）
+- status: `B`（revision 1、A3 凍結済み。実装済みで、動作確認の前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `3e4334aa57af809cb94cedfc8d94297ba461b911`
-- implementation head commit: 未固定
+- implementation head commit: `43ccf17f403486a7bda83850e3b5048e0a7b7bf3`
 - A3 凍結記録: 2026-12-26、owner が「コメント来てblocker無し 念のため確認してその後凍結しよ」と指示。対象は revision 1、承認の時の Draft PR head `27c401c8d722ca5bddcc76c6bdda853184a12ece`。[その head への review](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357#pullrequestreview-6513652346)は、凍結を妨げる追加の指摘なし。主担当が、CI の 24 件の成功と、`develop` が計画の base から動いていない事を確かめて凍結した。「起動で変わる 7 つ」（§2 の D4）を含む
 - risk: `high`（公開 API の削除、`SceneBase` と `ISceneFactory` の引数の変更、起動処理の変更）
 - owner: root
@@ -16,13 +16,12 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（計画の起草とは別の新しい session）。
-  - 次の作業: PR の状態ブロックが指す凍結 commit から始め、§4 の 1〜5 を、その順と commit の単位で実装する。1 で旧新を並べた比較の結果を §6 に残す。
-  - 読む範囲: §0〜§5（§5.1 は経緯なので、決定の理由を確かめる時だけでよい）。
-  - 必要な権限: file の編集、機械検査、T1（Unity EditMode）、この PR への push と本文の更新。T1 の対象は §5 の起点 filter と `OneStarMaker.Tests.Bootstrap`、呼び出しを移した test の class。描画と Unity のバージョンの条件を満たす Windows のローカル環境で流す。判定用の限定 run、誤った実装の patch、実機（AC9・AC10）、全回帰は後続の担当が行う。
-  - 停止規則: 凍結 commit・凍結記録・状態ブロックが一致しない時は始めない。§4 の「Phase B から Phase A へ差し戻す条件」のどれかに当たれば、直さずに Phase A へ戻す。
-  - B の出口: §0 の implementation head と §6 を更新し、この PR へ push して、状態ブロックと本文（「計画だけ」の記述と題名を含む）を実装に合わせる。次の担当は、動作確認（AC9・AC10 の経路が手元で通るか。§5）。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: 動作確認の実行担当。
+  - 次の作業: implementation head で、§5 の AC9（`s43a-local-origin.ps1`）と AC10（`PlayerKindEndToEndTests` の 4 本）の経路が手元で通るかを確かめ、結果を §6 に足す。落ちた時は同じ経路を implementation base でも流し、このスライスの欠陥と分けて記録する。
+  - 読む範囲: §0、§2 の AC9・AC10、§5、§6。
+  - 必要な権限: file の編集（この文書）、Unity の起動、Player の Build と起動、道具の script の実行、この PR への push と本文の更新。描画と Unity のバージョンの条件を満たす Windows のローカル環境で行う。
+  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。製品の code の欠陥が見つかったら、直さずに Phase B へ戻す。
+  - 引き渡さないもの: 判定用の限定 run、誤った実装の patch（§5.3）、全回帰、証拠の固定（後続の担当が行う）。
 
 ## 1. 目的と対象外
 
@@ -402,7 +401,96 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 ## 6. Phase B 実装結果
 
-未着手
+- implementation head: §0 の欄。commit は §4 の順の 5 つと、この記録の commit。
+- 判定・レビューの結論はここに書かない。下の「確かめた事」は実装者が手元で流した結果で、判定の証拠ではない。
+
+### 計画からの差（B 適応。契約・責務・受け入れ条件は変えていない）
+
+- **`Completed` は、生成の手順の終わりではなく、要求の決着を待つ別の flow で出す**（`SceneDirector.Loading.cs` の `ReportCompletedAsync`）。`Admit` が個体を作った時に `Progress` が在れば始め、作った要求の `Outcome` が `Ready` の時だけ 1 回出す。手順の終わりで出すと、親の手順が裏で始めた `IncrementalAlways` の子に名前の要求が個体を作っていた時、子が `OnStabled` の途中のまま手順が先に終わり、`Completed` が届かない。`Progress_ChildLoadStartedByParent_ReceivesCompletedAfterReady` がこの場面を見る（AC8 の 3 件と、Ready で決着しない要求の 1 件のほかに足した）。
+- **動作確認の Player の `close` の段の後に `ct.ThrowIfCancellationRequested()` を足した**（`AbstractApplicationInitializer.cs`）。close の待ちの間に終了が始まった時、段を記録せずに抜けるため（D5 の「close の段は、待った後に field へ触れない」と同じ理由）。
+- `TelemetryBuilders.UnloadRequest` の組立は引数を `outcome` だけにした。時計の 2 つの引数は旧い Unload だけが渡していた。
+- `SceneDirector` の `_loadingDisplay` field を消した（使うのは遷移の層だけになった。constructor の引数と null の検査は残る）。この field を reflection で読んでいた VFX の test の組み立て 3 か所は、遷移の層の field から読む形へ直した。言明は変えていない。
+- 編集で触れた SampleGame の `InGameScene.cs`・`OutGameScene.cs`・`OutGameSession.cs` に、無かった `#nullable enable` を足した（contract-audit の検査 1）。
+- メモリの警告の文 `after SwitchScene …`（`SceneTransitions.cs`）は変えていない。観測の出力で（D6 の「観測の名前は変えない」）、`SceneTransitionsTests.Switch_OffDuringSpan_SuppressesObservationAndCompletes` が文字列を見ている。
+
+### 旧新を並べた比較の結果（手順 1。commit `73f0149b` の `StartupSceneRequestsTests`）
+
+消す前の Director の上で、同じ場面・同じ失敗を旧い入口と写しで走らせ、例外の object・戻る時点・残った Scene を比べた。全件通過し、**D4 の「変わる」の行に無い差は無かった。** 手順 4 で、写しの側の期待値だけの test に変えた。
+
+| 場面 | 旧 | 写し | D4 の行 |
+|---|---|---|---|
+| hook の例外（4 つの hook）、群の失敗 (b)〜(e)、解放の失敗（回収・Ready の後の自分と子・前の世代） | 元の object | 同じ | 無し |
+| hook が自分で投げた取消、ロードの途中で外された | 正常 | 同じ | 無し |
+| 祖先が受理の前から閉じている | `InvalidOperationException` | 同じ | 無し |
+| 祖先が外された | 正常 | `InvalidOperationException` | 変わる 1 |
+| 未定義の名前 | `InvalidOperationException` | `ArgumentException` | 変わる 2 |
+| 元の例外の log | 起動処理の行だけ | 個体ごとに 1 行増える | 変わる 4 |
+| Active だが Ready の前 | 待たずに戻る | Ready（か失敗）まで待つ | 変わる 5 |
+| 別の要求が出した祖先の失敗 (f) | 正常 | 祖先の元の object、片付けの後 | 変わる 6 |
+| Remove の (a)・(c)・(d) | 待たずに戻る | 撤去の終わりまで待つ。残る Scene は同じ | 変わる 7 |
+| Remove の (e) 確定済み・未確定、(g) で子の解放が失敗 | 正常 | 元の object（未確定なら確定の後） | 変わる 7 |
+| Remove の (g) で失敗が無い、祖先が所有する撤去への合流 | 個体の終わりで戻る | 部分木の結果の確定まで待つ。結果は同じ | 変わる 7 |
+
+変わる 3（終了の判定）は `BootstrapSourcePolicyTests` と `StartupFailure_*` の 4 件が見る。旧い判定との並走はしていない。
+
+### test の差分（AC6・AC7）
+
+**旧い入口を呼ばない test の言明の変更は、AC6 の 3 つの例外の中だけである。** (1) `Ended` → `WhenEnded` の読み替え。(2) `BootstrapSourcePolicyTests`（`RequiredPlayerUiCommonCancellationKeepsFailureRoute` を `StartupCancellation_TokenCanceled_IsShutdownInEveryConfiguration`・`StartupCancellation_LiveToken_OnlyEditorCancellationIsShutdown`・`RequiredPlayerStartupFailure_IsNotified` へ）。(3) `SceneTelemetryAssemblyBoundaryTests` の許可表の行。ほかに、constructor の引数が減った組み立てを直した（言明は同じ）。
+
+旧い入口を呼んでいた test の、直した言明の形（§5.2 の 9 つの形の名前で示す）:
+
+| file | 形と対象 |
+|---|---|
+| `SceneFailureReclaimTests` | 失敗の例外の型・log: `RootLoadedFault_*`・`NestedLoadedFault_*`・`RootStabledFault_*`・`NecessaryChildPreLoadFault_*`・`NecessaryChildRequestedAfterParent_*`・`UserRemoveOfIncrementalChild_*`。旧い側の比較の行だけを消した: `NecessaryChildDirectAdd_OwnLoadedFault_*`・`StabledFault_AllRequestsFail_*`。合流した要求の側へ置き換えた: `WindowRemove_*` の 2 件。改名: `RemoveReleaseFailure_JoinedRemoveFails`（解放の失敗の型）・`NecessaryChildRequestedAlone_SiblingPreLoadFault_LoggedOnce` |
+| `SceneDirectorFailedLoadCleanupTests` | 失敗の例外の型・log: `AddScene_*Exception_*`・`AddScene_ChildPreLoadFails_*`・`Recover_*`・`ViewInFailure_*`。ロード中の `Remove`: `UnloadScene_DuringFailedAdd_*`。場面を親の下へ作り直した: `Recover_FailedPreUnload_*`・`Recover_FailedUnityUnload_*`・`Recover_FailedAfterUnload_*`。改名: `Remove_DuringInitializing_RemovesAfterReady_AndAllowsReAdd`（D8）・`AddScene_StabledException_RemovesScene_AndAllowsReAdd` |
+| `SceneDirectorCancellationTests` | 取り下げた `Add`・`Remove` された `Add`・ロード中の `Remove`。改名: `RemoveInWindow_CancelsLoadAndEndsEveryRequest`・`AddScene_RemovedDuringPreLoad_IsNotReadyInsteadOfCanceled` |
+| `SceneDirectorTelemetryTests` | `SceneLoad` の行の時点・書き手の無くなる段・log。改名: `ConcurrentAdds_RecordOneLoadAndEachRequest`・`RequestsWithNothingToDo_WriteNoLifecycleRow`・`RepeatedParentRemoveWhileChildUnloads_RecordsAlreadyUnloading`・`Summary_FiltersPhasesAndRequests`・`LoadException_ReportsFailedAndFailsRequest`・`MemoryAlertFailure_LoggedOnceAndOnlyLoadRecordIsMissing` |
+| `SceneDirectorContentLoaderTests`・`SceneDirectorSceneScopedAssetLoadTests`・`SceneDirectorConcurrentAddSceneTests`・`SceneDirectorLoadOptionsTests`・`SceneTelemetryOffTests`・`VfxSystemSceneDirectorTests` | 失敗の例外の型・log、`Remove` された `Add`、`SceneLoad` の行の時点 |
+| `SceneTreeClosureTests` | 旧い側の比較の行を消した: `ClosingSubtree_*`。止め方を作り直した: `ParentRemove_WaitsChild_LineageOnlyAdmission`（表示の gate ではなく、受理だけの状態を別の Scene の片付けで作る）。改名: `ParentRemove_ConsumesChildDeferredRemoveOnce`・`ResultShape_StabledAwaitsRemoveOfAncestor_Converges` |
+| `SceneInstanceContractTests`・`SceneBoundChildTests`・`SceneDemandTests`・`SceneTransitionsTests` | 旧い側の比較の行を消した。改名: `Join_RequestsShareInstance` |
+| `SceneDirectorDebugSnapshotTests`・`ScenesDebugCommandTests` | 履歴の口を遷移の層へ。AC13 の `Capture_DeferredRemove_ShowsPendingUntilRemovalStarts` を足した |
+| `SceneRequestTelemetryTests` | 旧い入口だけの場面を消した。改名: `UndefinedIdentityWritesNoRow` |
+
+**移した 20 件と消した 33 件は §5.2 の表のとおりで、置き場所も同じである。** 名前が変わった物: `StabledFault_RetainsTargetUntilRemoval` → `Remove_RepeatedWhileLoading_RemovesOnceAfterReady`、`CancelAndMissing_DistinguishTarget` の残り → `Remove_NameWithoutInstance_DoesNotAffectLaterAdd` と `Add_UndefinedName_ThrowsArgumentException`、`LeftoverAfterReleaseFailure_LegacyAddFails` の残り → `StabledFault_OwnReleaseFails_NextAddRejected`、`SwitchScene_AddToHookThrowsOce_ReturnsNormally` → `SwitchScene_AddToHookThrowsOce_FailsAtAddTo`。
+
+4 file の外で消した物（どれも §5.2 の「場面から作り直す物」に名指しされている）: `SceneDirectorTelemetryTests` の表示の 7 件、`SceneFailureReclaimTests.LegacyNecessaryChildAdd_*` の 2 件、`SceneRemovalFailureTests.CleanupFaults_LegacyUnload_ReturnsNormally`、`SceneRemovedLoadFailureTests.LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges` と旧い Unload の場合、`SceneDirectorAddSceneTests.AddScene_AfterOnLoadedTask_IsExecuted`。
+
+§5.3 の名指しの test は、全部その名前で在る。AC12 の 2 件（`AncestorHandover_WritesOneLoadRowPerRequest`・`PreviousReleaseFailure_NextGenerationEndsWithSameException`）は、消す前の code で通る事を先に確かめた。
+
+### 名前の検索（AC1・AC11）で残した行
+
+| 残した物 | 理由 |
+|---|---|
+| `AssetRegistry.AddScene` とその呼び出し 3 か所・comment 1 か所 | 資産の台帳の method で、別の物 |
+| `ISceneTransitions`・`SceneTransitions`・診断の写しの `GoBack`・`ClearHistory`・`CanGoBack` | 遷移の層の公開の口と、その値。消したのは Director の写し |
+| `SceneTransitions.cs` の警告文と、それを見る `SceneTransitionsTests` の `after SwitchScene` | 上の「計画からの差」 |
+| test の名前の `AddScene_*`・`UnloadScene_*`・`SwitchScene_*`、class 名の `SceneOperationTestBase`・`SceneDirectorConcurrentAddSceneTests` ほか | 識別子の一部で、消えた method を指さない（§5.2 は class 名を変えないと決めている） |
+| `SceneBaseAttachedAssetTests.LegacyBindAssets_UsesAddressablesWithoutVariant` | `BindAssets` の旧い経路の話で、旧い入口の状態ではない。このスライスは触れていない |
+| `s43a-local-origin.ps1` の関数名 `Send-AddScene` と、それを見る `ScenarioDriver.Tests.ps1`、記録の key の `addTitle`・`addHpGauge` | 道具の中の名前。eval の中身は `Add`。key は過去の記録と照合する |
+| [21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の §5 の表と日付つきの完了記録 | 当時の入口の名前での記録。章の頭に、今は無い事と今の入口を書いた |
+| `CONTENT_DIRECTORY_BUILD_FACTS.md` の実測の手順、`docs/handoff/` の program と研究の記録、この文書 | 測った時・決めた時の記録（AC11 の対象外） |
+
+### 確かめた事
+
+T1（Windows、Unity 6000.6.9f1、`-WithGraphics`）。全 EditMode 回帰は流していない。
+
+| 時点 | 結果 |
+|---|---|
+| 変更前の基準（`SceneSystem`・`Bootstrap`） | 1882 件 passed |
+| 手順 1（触った class） | 49 件 passed |
+| 手順 3 | 1898 件、XML は全件 passed。完了の後に Unity が終了しない既知の stall で、process を止めた |
+| 手順 4 の最初の run（呼び出しを移した class を足した範囲） | 1973 件中 17 件 failed。全部 `LocalVfxEventPlayTests`・`SeasonMajorEventPlayTests`・`VfxScenePlayTests` の組み立てが、消した `_loadingDisplay` を reflection で読む所の `NullReferenceException`（上の「計画からの差」で直した） |
+| 手順 5 まで入れた後（implementation head と同じ内容） | 同じ範囲の 1973 件すべて passed。Unity は自分で終了した |
+
+手順 4 の commit だけの状態では流していない。手順 5 が code の file で変えたのは comment と例外の文である。
+
+`contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0（warnings 6 は、触れていない既存の文書の harvest の時期）。`ScenarioDriver.Tests.ps1` は 22 件、failed 0。
+
+**流していない物:** AC9（`s43a-local-origin.ps1`）、AC10 の Player、§5.3 の patch、全回帰。`s43b2-lan-cross-machine.ps1`・`s43d-base-selection.ps1`・`s94a-streaming-stats.ps1` の eval と `SampleGameUnitPlayProbe` は、書き換えを読んで確かめただけで、動かしていない。
+
+### 新しく見つけた事（後続スライス。このスライスの合否を変えない）
+
+- **親の撤去で閉じたロード中の子の hook・`ViewIn` の例外は、どこにも出ない。** 要求は `ParentRemoved`（`Failure` なし）で決着し、log にも残らない。新しい入口の今の振る舞いで、このスライスは変えていない。log に出すかは、失敗の観測を持つ SS-5 の入力にする。
 
 ## 7. Phase C
 
