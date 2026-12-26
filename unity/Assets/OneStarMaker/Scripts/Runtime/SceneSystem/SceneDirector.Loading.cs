@@ -54,7 +54,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>
         /// ロードに失敗した祖先の、生成の手順と片付けの終わりを待つ。祖先の PreLoad に合流した個体は、祖先の回収が始まるより先に失敗を
         /// 受けて終わるので、自分の側の待ち（<see cref="WhenGenerationSettled"/>）だけでは祖先の片付けがその後に続く。
-        /// 失敗していない祖先は待たない。例外は投げない。
+        /// 失敗していない祖先と、片付ける手順がもう無い祖先は待たない。例外は投げない。
         /// </summary>
         internal async UniTask WhenFailedAncestorsSettled(SceneInstance instance)
         {
@@ -78,14 +78,16 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
+            // 祖先を回収する手順は、失敗を合流した側へ渡す呼び出しから戻った後に、その続きで回収を始める。ここはまだその呼び出しの中で
+            // 走りうるので、手順を先へ進めてから回収・掃除の有無を読む。譲った後にどちらも無ければ、片付ける手順がもう無い
+            // （祖先を作った要求が取り下げられていて、手順が失敗を取消と読んだ）。その祖先は終わらないので、個体の終わりは待たない。
+            if (failed.Count > 0)
+            {
+                await UniTask.Yield();
+            }
+
             for (var i = 0; i < failed.Count; i++)
             {
-                // 回収がまだ始まっていなければ、その終わりを待つ相手も無い。先に個体の終わりを待つ。
-                if (failed[i].Group is { Reclaim: null })
-                {
-                    await failed[i].WhenEnded;
-                }
-
                 await WhenGenerationSettled(failed[i]);
             }
         }

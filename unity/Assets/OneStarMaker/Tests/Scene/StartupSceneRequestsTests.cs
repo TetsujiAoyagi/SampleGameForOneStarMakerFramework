@@ -302,6 +302,48 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// 合流した親を作った要求 D が取り下げられ、親には別の要求が残っている間に、親の PreLoad が失敗した。
+        /// 例外なら D の手順が親を回収するので、その終わりまで待つ。親が自分で投げた取消の例外は、D の手順が自分の取消と読んで親を
+        /// 片付けずに抜けるので、待つ相手が無い。その時は待ち続けずに正常に戻る。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Add_JoinedAncestorOfWithdrawnRequestFails_WaitsOnlyForRunningCleanup(
+            [Values(false, true)] bool parentCancelsItself) => UniTask.ToCoroutine(async () =>
+        {
+            Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand), ("D", "P", LoadType.OnDemand));
+            Exception fault = parentCancelsItself
+                ? new OperationCanceledException("startup abandoned parent canceled itself")
+                : new InvalidOperationException("startup parent fault after its creator is withdrawn");
+            ExpectException(fault);
+            var gate = new UniTaskCompletionSource();
+            OnScene("P", scene => scene.PreLoadAction = async _ =>
+            {
+                await gate.Task;
+                throw fault;
+            });
+            var cleanup = UnloadGates["P"] = new UniTaskCompletionSource();
+            using var withdraw = new CancellationTokenSource();
+            var creator = Scenes.Add("D", withdraw.Token);
+            await WaitAsync("P preloading", () => StateIs("P", SceneState.PreLoading));
+            var other = Scenes.Add("P");
+            var add = StartupAdd("C").AsUniTask().Preserve();
+            withdraw.Cancel();
+            Assert.That((await creator.Outcome).Status, Is.EqualTo(SceneRequestStatus.Withdrawn));
+            gate.TrySetResult();
+            if (parentCancelsItself)
+            {
+                Assert.That(await Result(add), Is.EqualTo("returns "));
+                return;
+            }
+
+            await WaitAsync("P cleanup", () => UnloadCount("P") == 1);
+            var held = await HeldOrEarly(add);
+            cleanup.TrySetResult();
+            Assert.That(held + await Result(add, fault) + Left("P", "C", "D"), Is.EqualTo("held original []"));
+            await CaptureAsync(other.AsUniTask());
+        });
+
+        /// <summary>
         /// P を別の要求で出し、P の hook の途中で C を起動の要求で出してから、hook を進めて P の PreLoad を失敗させる。P の片付けを止めて見る。
         /// </summary>
         private async UniTask<string> FailJoinedPreLoad(Exception fault, bool parentThrows)
