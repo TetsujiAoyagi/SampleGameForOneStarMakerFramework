@@ -36,7 +36,7 @@ function New-Fixture {
     $fixtures.Add($root)
 
     Write-FixtureFile $root 'tools/offline-test-matrix.json' @'
-{ "schemaVersion": 1, "entries": [
+{ "schemaVersion": 1, "scopeByInputs": ["AlphaOfflineTests", "BetaOfflineTests"], "entries": [
   { "project": "AlphaOfflineTests", "group": "g1" },
   { "project": "AlphaOfflineTests", "group": "g2" },
   { "project": "BetaOfflineTests" }
@@ -126,7 +126,8 @@ try {
     Assert-Rows 'project の directory の Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/README.md', 'tools/AlphaOfflineTests/Notes/Design.MD')) @()
     Assert-Rows 'project の directory の Markdown と code' (Invoke-Scope $root @('tools/BetaOfflineTests/README.md', 'tools/BetaOfflineTests/Program.cs')) @('BetaOfflineTests')
     Assert-Rows 'wildcard の directory の新しい file' (Invoke-Scope $root @('unity/Runtime/Core/New.cs')) $alpha
-    Assert-Rows 'wildcard の directory の .meta（広めに取る）' (Invoke-Scope $root @('unity/Runtime/Core/New.cs.meta')) $alpha
+    Assert-Rows 'wildcard に合わない .meta と Markdown' (Invoke-Scope $root @('unity/Runtime/Core/New.cs.meta', 'unity/Runtime/Core/Notes.md')) @()
+    Assert-Rows '* は下位の directory をまたがない' (Invoke-Scope $root @('unity/Runtime/Core/Sub/New.cs')) @()
     Assert-Rows 'wildcard の directory の外' (Invoke-Scope $root @('unity/Runtime/CoreExtra/New.cs')) @()
     Assert-Rows '2 つの project が link する file' (Invoke-Scope $root @('unity/Runtime/Shared.cs')) $all
     Assert-Rows '; で並べた 2 つ目' (Invoke-Scope $root @('unity/Runtime/Other/Second.cs')) $alpha
@@ -148,6 +149,26 @@ try {
     Write-FixtureFile $root 'tools/BetaOfflineTests/BetaOfflineTests.csproj' '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><None Update="Data/*.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>'
     Assert-Rows 'Update で出力にコピーする Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/Data/Expected.md')) @('BetaOfflineTests')
     Assert-Rows 'Update の対象外の Markdown' (Invoke-Scope $root @('tools/BetaOfflineTests/README.md')) @()
+
+    # ── fixture: ** は下位の directory をまたぐ ─────────────────────
+    $root = New-Fixture
+    Write-FixtureFile $root 'tools/BetaOfflineTests/BetaOfflineTests.csproj' '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../unity/Runtime/Deep/**/*.cs" /></ItemGroup></Project>'
+    Assert-Rows '** の直下' (Invoke-Scope $root @('unity/Runtime/Deep/A.cs')) @('BetaOfflineTests')
+    Assert-Rows '** の下位' (Invoke-Scope $root @('unity/Runtime/Deep/X/Y/A.cs')) @('BetaOfflineTests')
+    Assert-Rows '** でも名前が合わない' (Invoke-Scope $root @('unity/Runtime/Deep/X/A.cs.meta', 'unity/Runtime/DeepOther/A.cs')) @()
+
+    # ── fixture: scopeByInputs に無い project は、常に流す ───────────
+    $root = New-Fixture
+    Write-FixtureFile $root 'tools/offline-test-matrix.json' '{ "schemaVersion": 1, "scopeByInputs": ["AlphaOfflineTests"], "entries": [ { "project": "AlphaOfflineTests", "group": "g1" }, { "project": "AlphaOfflineTests", "group": "g2" }, { "project": "BetaOfflineTests" } ] }'
+    Assert-Rows '絞らない project: 文書だけ' (Invoke-Scope $root @('docs/a.md')) @('BetaOfflineTests')
+    Assert-Rows '絞らない project: 変更なし' (Invoke-Scope $root @()) @('BetaOfflineTests')
+    Assert-Rows '絞らない project と、入力が変わった project' (Invoke-Scope $root @('unity/Runtime/Core/New.cs')) $all
+    $root = New-Fixture
+    Write-FixtureFile $root 'tools/offline-test-matrix.json' '{ "schemaVersion": 1, "entries": [ { "project": "AlphaOfflineTests", "group": "g1" }, { "project": "AlphaOfflineTests", "group": "g2" }, { "project": "BetaOfflineTests" } ] }'
+    Assert-Rows 'scopeByInputs が無ければ、全部を常に流す' (Invoke-Scope $root @('docs/a.md')) $all
+    $root = New-Fixture
+    Write-FixtureFile $root 'tools/offline-test-matrix.json' '{ "schemaVersion": 1, "scopeByInputs": ["GammaOfflineTests"], "entries": [ { "project": "BetaOfflineTests" } ] }'
+    Assert-Fails 'scopeByInputs に、一覧に無い project' (Invoke-Scope $root @('docs/a.md')) 'scopeByInputs'
 
     # ── fixture: csproj を読み切れない時は、その project だけ常に流す ─────
     $cases = [ordered]@{
@@ -213,6 +234,30 @@ try {
         })
     $realKernel = @($realAll | Where-Object { $_.StartsWith('SceneKernelOfflineTests/') })
     if ($realKernel.Count -lt 2) { throw '本物の一覧に SceneKernelOfflineTests の群が無い' }
+    # 中核の検査の外の project は、入力で絞らない（常に流す）。検査の code が実行時に repo の file を読むので、
+    # csproj から入力を導けない（Sound・Input・DebugCommand・ContentResolution）。
+    $realLight = @($realAll | Where-Object { -not $_.StartsWith('SceneKernelOfflineTests/') })
+    if (@($matrix.scopeByInputs).Count -ne 1 -or $matrix.scopeByInputs[0] -ne 'SceneKernelOfflineTests') {
+        throw '本物の一覧の scopeByInputs が SceneKernelOfflineTests だけでない。絞る project を足す時は、その検査が実行時に読む file が csproj の入力に入っている事を確かめ、下の見張りに足す'
+    }
+
+    # 絞る project の検査が、実行時に repo の file を読む箇所の見張り。csproj に現れない file を読み始めると、
+    # その file だけを変えた時に検査が流れなくなる。箇所が変わったら、読む file が入力に入っている事を確かめてから、ここを直す。
+    $fileReadPattern = '\b(File\.(ReadAll\w+|Open\w*|Exists)|Directory\.(GetFiles|EnumerateFiles|GetDirectories|EnumerateDirectories|Exists)|new (FileStream|StreamReader))\b'
+    $expectedReads = @(
+        # repo の根を探すための存在の確認だけ（中身は読まない）。
+        'KernelScriptGenerator.cs|while (dir != null && !File.Exists(Path.Combine(dir, "AGENTS.md"))) dir = Path.GetDirectoryName(dir);'
+        # KernelComparison/Core/GeneratedCases.cs（csproj の wildcard の入力に入っている）。
+        'KernelScriptGenerator.cs|if (!File.Exists(path)) return "生成した台本の file が無い: " + FileRelative;'
+        'KernelScriptGenerator.cs|string onDisk = File.ReadAllText(path, Encoding.UTF8).Replace("\r\n", "\n");'
+    )
+    $actualReads = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'SceneKernelOfflineTests') -Recurse -File -Filter '*.cs' |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+            ForEach-Object { $file = $_; [IO.File]::ReadAllLines($file.FullName) | Where-Object { $_ -match $fileReadPattern } | ForEach-Object { "$($file.Name)|$($_.Trim())" } })
+    if ((($actualReads | Sort-Object) -join "`n") -ne (($expectedReads | Sort-Object) -join "`n")) {
+        throw "SceneKernelOfflineTests が実行時に file を読む箇所が変わった。読む file が csproj の入力に入っている事を確かめてから、この見張りを直す。`n実際:`n$($actualReads -join "`n")"
+    }
+    $passed++
 
     # 一覧と tools/*OfflineTests の directory が食い違えば落とす（project を足して一覧に入れ忘れると、CI で流れない）。
     $listed = @($matrix.entries | ForEach-Object { $_.project } | Select-Object -Unique | Sort-Object)
@@ -222,10 +267,10 @@ try {
     }
     $passed++
 
-    Assert-Rows '本物: 文書だけ' (Invoke-Scope $repoRoot @('docs/handoff/X.md', 'README.md', 'unity/Assets/Docs/Architecture/05-scene.md')) @()
-    Assert-Rows '本物: 検査の project の README だけ' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/README.md', 'tools/InputSystemOfflineTests/README.md')) @()
-    Assert-Rows '本物: VfxSystem だけ' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/VfxSystem/Any.cs')) @()
-    Assert-Rows '本物: Scene の Director' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs')) @()
+    Assert-Rows '本物: 文書だけ' (Invoke-Scope $repoRoot @('docs/handoff/X.md', 'README.md', 'unity/Assets/Docs/Architecture/05-scene.md')) $realLight
+    Assert-Rows '本物: 検査の project の README だけ' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/README.md', 'tools/InputSystemOfflineTests/README.md')) $realLight
+    Assert-Rows '本物: VfxSystem だけ' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/VfxSystem/Any.cs')) $realLight
+    Assert-Rows '本物: Scene の Director' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs')) $realLight
 
     $scripts = 'unity/Assets/OneStarMaker/Scripts'
     $nonInputs = [ordered]@{
@@ -234,22 +279,22 @@ try {
         UISystem = 'Runtime/UISystem/UICommon.cs'
         AssetManagement = 'Runtime/AssetManagement/AssetManagement.cs'
         BuildSystem = 'Editor/Build/Content/BuildContentCoordinator.cs'
-        UnitySoundBackend = 'Runtime/SoundSystem/UnitySoundBackend.cs'
-        InputManager = 'Runtime/InputSystem/InputManager.cs'
+        SoundSystem = 'Runtime/SoundSystem/UnitySoundBackend.cs'
+        InputSystem = 'Runtime/InputSystem/InputManager.cs'
+        DebugCommands = 'Runtime/DebugCommands/Brand.New.cs'
+        ContentResolution = 'Runtime/ContentResolution/Core/Sub/Brand.New.cs'
     }
     foreach ($case in $nonInputs.GetEnumerator()) {
-        Assert-Rows "本物: $($case.Key) の実装だけ" (Invoke-Scope $repoRoot @("$scripts/$($case.Value)")) @()
+        Assert-Rows "本物: $($case.Key) の実装だけ（中核の検査は流れない）" (Invoke-Scope $repoRoot @("$scripts/$($case.Value)")) $realLight
     }
-    Assert-Rows '本物: InputSystem が link する Update のレイヤー ID' (Invoke-Scope $repoRoot @("$scripts/Runtime/UpdateSystem/Layers/UpdateLayerIds.cs")) @('InputSystemOfflineTests')
-    Assert-Rows '本物: ScriptCommand が link する Update の契約' (Invoke-Scope $repoRoot @("$scripts/Foundation/UpdateSystem/Contracts/IUpdateElement.cs")) @('ScriptCommandOfflineTests')
-    Assert-Rows '本物: SoundPlayer は SoundSystem だけ' (Invoke-Scope $repoRoot @("$scripts/Runtime/SoundSystem/SoundPlayer.cs")) @('SoundSystemOfflineTests')
-    Assert-Rows '本物: InputFrame は InputSystem だけ' (Invoke-Scope $repoRoot @("$scripts/Runtime/InputSystem/InputFrame.cs")) @('InputSystemOfflineTests')
+    Assert-Rows '本物: Input の action の asset だけ' (Invoke-Scope $repoRoot @('unity/Assets/InputSystem_Actions.inputactions')) $realLight
+    Assert-Rows '本物: 中核の directory の .meta だけ' (Invoke-Scope $repoRoot @("$scripts/Runtime/SceneSystem/Kernel/SceneKernel.cs.meta")) $realLight
 
-    Assert-Rows '本物: 中核の file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/SceneKernel.cs')) $realKernel
-    Assert-Rows '本物: 中核の新しい file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/Brand.New.cs')) $realKernel
-    Assert-Rows '本物: 比べる道具の Core' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/ComparisonCases.cs')) $realKernel
-    Assert-Rows '本物: 中核の検査の project' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/Program.cs')) $realKernel
-    Assert-Rows '本物: SceneLifecycleManager' (Invoke-Scope $repoRoot @("$scripts/Runtime/SceneSystem/SceneLifecycleManager.cs")) $realKernel
+    Assert-Rows '本物: 中核の file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/SceneKernel.cs')) $realAll
+    Assert-Rows '本物: 中核の新しい file' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/Brand.New.cs')) $realAll
+    Assert-Rows '本物: 比べる道具の Core' (Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/ComparisonCases.cs')) $realAll
+    Assert-Rows '本物: 中核の検査の project' (Invoke-Scope $repoRoot @('tools/SceneKernelOfflineTests/Program.cs')) $realAll
+    Assert-Rows '本物: SceneLifecycleManager' (Invoke-Scope $repoRoot @("$scripts/Runtime/SceneSystem/SceneLifecycleManager.cs")) $realAll
     Assert-Rows '本物: workflow' (Invoke-Scope $repoRoot @('.github/workflows/offline-checks.yml')) $realAll
     # SceneState.cs は中核の検査が link している。ほかの project が link していても通るように、含む事だけを見る。
     $sceneState = Invoke-Scope $repoRoot @('unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs')

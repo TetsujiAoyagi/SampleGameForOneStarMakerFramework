@@ -96,9 +96,10 @@ jobs:
       - name: Unity run slot offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunSlot.Tests.ps1
 
-  # offline の .NET テストは、入力が変わった project の job だけを流す（PR でも、統合先への push でも同じ条件）。
-  # 全部の job の一覧は tools/offline-test-matrix.json に在り、入力は tools/offline-test-scope.ps1 が csproj から導く
-  # （tools/<project>/ の下と、csproj が link する file）。workflow・script・一覧のどれかが変わった時と、
+  # offline の .NET テストのうち、中核の検査は、入力が変わった時だけ流す（PR でも、統合先への push でも同じ条件）。
+  # 全部の job の一覧は tools/offline-test-matrix.json に在る。入力で絞るのは、その scopeByInputs に名前が在る project
+  # （SceneKernelOfflineTests）だけで、ほかの project は常に流す。絞る project の入力は tools/offline-test-scope.ps1 が
+  # csproj から導く（tools/<project>/ の下と、csproj が link する file）。workflow・script・一覧のどれかが変わった時と、
   # 差分を取れない時は、全部を流す。workflow の paths で絞らないのは、条件に合わない PR に check が出なくなるため
   # （ここでは job が skipped で出る）。
   offline-test-scope:

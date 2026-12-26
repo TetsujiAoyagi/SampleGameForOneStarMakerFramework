@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "scopeByInputs": ["SceneKernelOfflineTests"],
   "entries": [
     { "project": "ContentResolutionOfflineTests" },
     { "project": "DebugCommandOfflineTests" },

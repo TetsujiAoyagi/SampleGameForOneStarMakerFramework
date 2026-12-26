@@ -8,9 +8,14 @@
     全部の job の一覧は tools/offline-test-matrix.json に在る。この script は、基点の commit から HEAD までに
     変わった file を見て、入力が変わった project の行だけを残した matrix を返す。
 
-    project の入力は csproj から導く（手で書いた path の一覧を持たない）:
+    入力で絞るのは、一覧の scopeByInputs に名前が在る project だけである。ほかの project は常に流す。
+    絞ってよいのは、入力が csproj に全部現れる project だけ（検査の code が実行時に repo の file を読むなら、
+    その file が csproj の入力に入っている事）。軽い検査は絞っても待ちが減らないので、絞らない。
+
+    絞る project の入力は csproj から導く（手で書いた path の一覧を持たない）:
       - tools/<project>/ の下の全部（csproj で入力に指定していない Markdown は除く）
-      - csproj の file の項目（Compile など）の Include と Update。wildcard を含む時は、その手前の directory の下の全部
+      - csproj の file の項目（Compile など）の Include と Update。wildcard は MSBuild と同じ意味で照合する
+        （* は directory をまたがない。** はまたぐ）。pattern に合わない file（.meta など）は入力にしない
     次のどれかが変わった時は、全部の project を流す:
       - .github/workflows/offline-checks.yml、この script、tools/offline-test-matrix.json
       - repo の直下と tools/ の直下に置く、build に共通の file（Directory.Build.props など）
@@ -69,12 +74,33 @@ function Resolve-RepoPath {
     return ($segments -join '/')
 }
 
+function ConvertTo-PathRegex {
+    <#
+        MSBuild の wildcard を正規表現に直す。* と ? は directory をまたがない。**/ は 0 個以上の directory。
+        新しい file と消えた file は、名前が pattern に合えば入力に当たる。
+    #>
+    param([string]$Pattern)
+
+    $builder = [System.Text.StringBuilder]::new('^')
+    $i = 0
+    while ($i -lt $Pattern.Length) {
+        $rest = $Pattern.Substring($i)
+        if ($rest.StartsWith('**/')) { [void]$builder.Append('(?:.*/)?'); $i += 3 }
+        elseif ($rest.StartsWith('**')) { [void]$builder.Append('.*'); $i += 2 }
+        elseif ($Pattern[$i] -eq '*') { [void]$builder.Append('[^/]*'); $i++ }
+        elseif ($Pattern[$i] -eq '?') { [void]$builder.Append('[^/]'); $i++ }
+        else { [void]$builder.Append([regex]::Escape([string]$Pattern[$i])); $i++ }
+    }
+    [void]$builder.Append('$')
+    return [regex]::new($builder.ToString(), [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+}
+
 function Get-ProjectInputs {
     <#
         project の入力を返す。Always が空でなければ、その理由で常に流す（csproj を読み切れない）。
-        Files は file そのもの、Prefixes は「その下の全部」（末尾は /）。どちらも csproj の Include と Update から来る。
+        Files は file そのもの、Patterns は wildcard を正規表現に直した物。どちらも csproj の Include と Update から来る。
         Directory は project の directory で、その下は Markdown（.md）を除いて全部が入力になる。
-        csproj が入力に指定した Markdown は Files・Prefixes の側で拾う。
+        csproj が入力に指定した Markdown は Files・Patterns の側で拾う。
     #>
     param([string]$Root, [string]$Project)
 
@@ -83,7 +109,7 @@ function Get-ProjectInputs {
         Project  = $Project
         Always   = ''
         Files    = [System.Collections.Generic.List[string]]::new()
-        Prefixes = [System.Collections.Generic.List[string]]::new()
+        Patterns = [System.Collections.Generic.List[regex]]::new()
         Directory = "$directory/"
     }
 
@@ -126,13 +152,12 @@ function Get-ProjectInputs {
                 $inputs.Files.Add($resolved)
                 continue
             }
-            # wildcard の手前の directory の下の全部を入力にする（広めに取る）。
             $slashAt = $resolved.LastIndexOf('/', $wildcardAt)
             if ($slashAt -lt 0) {
                 $inputs.Always = "csproj の項目の wildcard が repo の直下に掛かる: $value"
                 return $inputs
             }
-            $inputs.Prefixes.Add($resolved.Substring(0, $slashAt + 1))
+            $inputs.Patterns.Add((ConvertTo-PathRegex $resolved))
         }
     }
     return $inputs
@@ -170,8 +195,8 @@ function Find-FirstMatch {
         foreach ($known in $Inputs.Files) {
             if ([string]::Equals($file, $known, [StringComparison]::OrdinalIgnoreCase)) { return $file }
         }
-        foreach ($prefix in $Inputs.Prefixes) {
-            if ($file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $file }
+        foreach ($pattern in $Inputs.Patterns) {
+            if ($pattern.IsMatch($file)) { return $file }
         }
         if ($file.StartsWith($Inputs.Directory, [StringComparison]::OrdinalIgnoreCase) -and
             -not $file.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) {
@@ -211,6 +236,12 @@ foreach ($entry in $entries) {
     }
 }
 $projects = @($entries | ForEach-Object { $_.project } | Select-Object -Unique)
+# 入力で絞る project。ここに無い project は常に流す（一覧に足した project は、名指しするまで絞られない）。
+$scoped = @()
+if ($matrix.PSObject.Properties['scopeByInputs']) { $scoped = @($matrix.scopeByInputs) }
+foreach ($name in $scoped) {
+    if ($projects -notcontains $name) { throw "tools/offline-test-matrix.json の scopeByInputs に、entries に無い project が在る: $name" }
+}
 
 # ── 変わった file ────────────────────────────────────────────
 if (-not [string]::IsNullOrEmpty($ChangedFilesPath)) {
@@ -229,7 +260,8 @@ $shared = if ($null -ne $changed.Files) { Find-SharedInput $changed.Files } else
 foreach ($project in $projects) {
     $inputs = Get-ProjectInputs $RepoRoot $project
     $reason = ''
-    if ($null -eq $changed.Files) { $reason = $changed.Reason }
+    if ($scoped -notcontains $project) { $reason = '入力で絞らない project' }
+    elseif ($null -eq $changed.Files) { $reason = $changed.Reason }
     elseif ($null -ne $shared) { $reason = "全部の project の入力が変わった: $shared" }
     elseif ($inputs.Always -ne '') { $reason = $inputs.Always }
     else {
