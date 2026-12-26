@@ -548,19 +548,17 @@ namespace OneStarMaker.Runtime
             }
             catch (Exception ex) when (
                 BootstrapSourcePolicy.IsStartupCancellation(useRequiredPlayerFileConfiguration,
-                    ex is OperationCanceledException, progress.Stage == "load-ui-common", ct.IsCancellationRequested))
+                    ex is OperationCanceledException, ct.IsCancellationRequested))
             {
                 // A stopped UICommon load can finish with a backend failure after another Play has started.
+                // 終了と重なった本当の失敗を後から読めるように、捨てる例外の段と型を残す。
+                Debug.Log($"[AppInit] AfterSceneLoad stopped by shutdown at stage '{progress.Stage}': {ex.GetType().FullName}");
                 success = true;
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[AppInit] AfterSceneLoad failed at stage '{progress.Stage}': {ex}");
-                await CleanupAfterStartupFailureAsync(progress, ex, useRequiredPlayerFileConfiguration);
-                // SceneDirector や SceneFactory は、途中まで初期化したアプリ固有サービスを参照している可能性がある。
-                // 失敗した bootstrap を継続して stale な依存を使わせないため、派生側の回収後に
-                // Framework の Director / Updater / AssetManagement も同じ失敗境界で破棄する。
-                ReleaseAll();
+                await CleanupAfterStartupFailureAsync(progress, ex, useRequiredPlayerFileConfiguration, ct);
             }
             finally
             {
@@ -579,7 +577,7 @@ namespace OneStarMaker.Runtime
             var firstScene = _contentDirectoryConfiguration!.FirstScene;
             // 失敗のログ（AfterSceneLoad failed at stage ...）に Scene 名を残す。
             progress.Stage = "load-editor-first-scene:" + firstScene;
-            await _sceneDirector!.AddScene(firstScene, null, ct);
+            await StartupSceneRequests.Add(_sceneDirector!, firstScene, ct);
             // 検証 Play の観測点。Unity の Scene のロードではなく SceneDirector の Stable を出す。
             Debug.Log($"[AppInit] Editor content directory first scene: scene={firstScene} " +
                       $"identity={_contentDirectoryConfiguration!.BuildIdentity} stable={_sceneDirector!.IsSceneStable(firstScene)}");
@@ -594,7 +592,7 @@ namespace OneStarMaker.Runtime
         {
             var firstScene = _contentDirectoryConfiguration!.FirstScene;
             progress.Stage = "load-player-first-scene:" + firstScene;
-            await _sceneDirector!.AddScene(firstScene, null, ct);
+            progress.PlayerFirstScene = await StartupSceneRequests.Add(_sceneDirector!, firstScene, ct);
             // 起動の到達を外から読む印（Player の log）。文言は判定の照合が探すので変えない。
             Debug.Log($"{ContentOverlayStartup.PlayerFirstSceneLogMarker}scene={firstScene} " +
                       $"identity={_contentDirectoryConfiguration!.BuildIdentity} kind=playable stable={_sceneDirector!.IsSceneStable(firstScene)}");
@@ -672,7 +670,7 @@ namespace OneStarMaker.Runtime
             {
                 foreach (var scene in requested)
                 {
-                    await _sceneDirector!.AddScene(scene.Identity, null, ct);
+                    await StartupSceneRequests.Add(_sceneDirector!, scene.Identity, ct);
                     Debug.Log(EditorPlaySnapshotIntake.FormatRequestLog(scene.Identity, _sceneDirector!.IsSceneStable(scene.Identity)));
                 }
             }
@@ -729,19 +727,22 @@ namespace OneStarMaker.Runtime
         private async UniTask RunPlayerContentSmokeAsync(StartupProgress progress, CancellationToken ct)
         {
             progress.Stage = "load-player-first-scene";
-            await _sceneDirector!.AddScene(_contentDirectoryConfiguration!.FirstScene, null, ct);
+            progress.PlayerFirstScene = await StartupSceneRequests.Add(_sceneDirector!, _contentDirectoryConfiguration!.FirstScene, ct);
             progress.PlayerContentStages.Add(PlayerContentStage.FirstSceneStable);
             progress.Stage = "run-player-content-smoke";
             var fixtureResult = await OnPlayerContentReadyAsync(_assetManagement!, ct);
             AppendFixtureStages(progress.PlayerContentStages, fixtureResult.CompletedStages);
             if (fixtureResult.Failure != null) throw fixtureResult.Failure;
             progress.Stage = "unload-player-first-scene";
-            await _sceneDirector!.UnloadScene(_contentDirectoryConfiguration!.FirstScene);
+            if (progress.TakePlayerFirstScene() is { } firstScene)
+                await StartupSceneRequests.Remove(_sceneDirector!, firstScene, ct);
             progress.PlayerContentStages.Add(PlayerContentStage.FirstSceneUnloaded);
             progress.Stage = "close-player-content-directory";
             if (_assetManagement is not AssetManagement.AssetManagement playerAssets)
                 throw new InvalidOperationException("Player content requires the framework asset manager.");
             await playerAssets.CloseContentDirectoryAsync();
+            // 待つ間に閉じられたら、field は次の Play の値かもしれないので触らない。
+            ct.ThrowIfCancellationRequested();
             _contentDirectorySession = null;
             progress.PlayerContentStages.Add(PlayerContentStage.ContentDirectoryClosed);
             progress.Stage = "complete-player-content-smoke";
@@ -749,58 +750,107 @@ namespace OneStarMaker.Runtime
         }
 
         /// <summary>
-        /// AfterSceneLoad の失敗時、ReleaseAll より前に行う後始末（Player 初回 Scene の unload → directory の close → 派生クラスへの通知）。
-        /// 各段の失敗は記録するだけで、元の起動例外を隠さない。ReleaseAll は呼び出し元の catch がこの後に呼ぶ。
+        /// AfterSceneLoad の失敗の後始末（Player 初回 Scene の unload → directory の close → 派生クラスへの通知 → ReleaseAll）。
+        /// 各段の失敗は記録するだけで、元の起動例外を隠さない。段の順と、終了が始まった時の打ち切りは
+        /// <see cref="RunStartupFailureStepsAsync"/> が持つ。
         /// </summary>
-        private async UniTask CleanupAfterStartupFailureAsync(StartupProgress progress, Exception ex, bool useRequiredPlayerFileConfiguration)
+        /// <param name="ct">起動の始めに捕まえた token。<c>_cts</c> を読み直すと、次の Play の token を見てその Play の物を解放する。</param>
+        private UniTask CleanupAfterStartupFailureAsync(
+            StartupProgress progress, Exception ex, bool useRequiredPlayerFileConfiguration, CancellationToken ct)
         {
             // 初回 Scene の unload は Player の失敗経路だけ（動作確認・遊べるの両方。receipt・Quit の前に token を返す）。
-            // Editor は ReleaseAll と Play の終了に任せる。
+            // Editor は ReleaseAll と Play の終了に任せる。起動が出した個体を持っていなければ外さず、directory の close に任せる。
+            Func<UniTask>? removeFirstScene = null;
             if (UnloadsFirstSceneOnStartupFailure(useRequiredPlayerFileConfiguration)
-                && _sceneDirector != null && _contentDirectoryConfiguration != null
-                && _contentDirectoryConfiguration.FirstScene.Length != 0
-                && _sceneDirector.IsSceneLoaded(_contentDirectoryConfiguration.FirstScene))
+                && _sceneDirector is { } sceneDirector
+                && progress.TakePlayerFirstScene() is { } firstScene)
             {
-                try
+                removeFirstScene = async () =>
                 {
                     // failure receipt より先に正式 unload を完了し、directory tokenを返す。
-                    await _sceneDirector.UnloadScene(_contentDirectoryConfiguration.FirstScene);
+                    await StartupSceneRequests.Remove(sceneDirector, firstScene, ct);
                     progress.PlayerContentStages.Add(PlayerContentStage.FirstSceneUnloaded);
-                }
-                catch (Exception unloadException)
-                {
-                    Debug.LogError($"[AppInit] Player first scene cleanup also failed: {unloadException}");
-                }
+                };
             }
+
+            Func<UniTask>? closeContentDirectory = null;
             if (_assetManagement is AssetManagement.AssetManagement directoryAssetManagement
                 && _contentDirectorySession != null)
             {
-                try
+                closeContentDirectory = async () =>
                 {
                     // 起動途中の directory は initializer が所有する。失敗時も root/native token を残さず、
                     // close 側の ResourcesInUse 判定や cleanup 失敗は元の起動例外を隠さず記録する。
                     await directoryAssetManagement.CloseContentDirectoryAsync();
+                    // 待つ間に閉じられたら、field は次の Play の値かもしれないので触らない。
+                    if (ct.IsCancellationRequested) return;
                     _contentDirectorySession = null;
                     progress.PlayerContentStages.Add(PlayerContentStage.ContentDirectoryClosed);
-                }
-                catch (Exception closeException)
-                {
-                    Debug.LogError($"[AppInit] Content directory cleanup after startup failure also failed: {closeException}");
-                }
+                };
             }
+
             // 派生側が OnServicesInitializing で常駐リソースを確保している場合、
             // その後段（SceneDirector 構築・初回シーン追加）の失敗では通常の終了処理まで残り続ける。
             // Framework 自身の ReleaseAll をここで呼ぶと診断用状態まで一律に失うため、
             // 所有者である派生クラスへ限定的な回収機会を渡す。その後に Player の失敗を通知する。
             var stage = progress.Stage;
-            await RunStartupFailureHooksAsync(
-                () => OnAfterSceneLoadInitializationFailed(stage, ex),
-                ShouldNotifyPlayerContentFailure(useRequiredPlayerFileConfiguration)
-                    ? () => OnPlayerContentStartupFailedAsync(stage, ex, progress.PlayerContentStages.ToArray())
-                    : null,
-                // 元の起動失敗を隠さず、後始末の失敗は追加情報としてだけ記録する。
-                (hook, hookException) => Debug.LogError(
-                    $"[AppInit] Cleanup after failed AfterSceneLoad initialization also failed ({hook}): {hookException}"));
+            return RunStartupFailureStepsAsync(
+                removeFirstScene,
+                closeContentDirectory,
+                () => RunStartupFailureHooksAsync(
+                    () => OnAfterSceneLoadInitializationFailed(stage, ex),
+                    ShouldNotifyPlayerContentFailure(useRequiredPlayerFileConfiguration)
+                        ? () => OnPlayerContentStartupFailedAsync(stage, ex, progress.PlayerContentStages.ToArray())
+                        : null,
+                    // 元の起動失敗を隠さず、後始末の失敗は追加情報としてだけ記録する。
+                    (hook, hookException) => Debug.LogError(
+                        $"[AppInit] Cleanup after failed AfterSceneLoad initialization also failed ({hook}): {hookException}"),
+                    ct),
+                // SceneDirector や SceneFactory は、途中まで初期化したアプリ固有サービスを参照している可能性がある。
+                // 失敗した bootstrap を継続して stale な依存を使わせないため、派生側の回収後に
+                // Framework の Director / Updater / AssetManagement も同じ失敗境界で破棄する。
+                ReleaseAll,
+                ct,
+                (step, stepException) => Debug.LogError($"[AppInit] {step}: {stepException}"));
+        }
+
+        /// <summary>
+        /// 起動の失敗の後始末の段の順と打ち切り。段が 1 つ終わるたびに（正常でも例外でも）token を見て、取消済みなら残りをせずに抜ける。
+        /// token を取消すのは <see cref="ReleaseAll"/> だけで、この時は外側の ReleaseAll が Director を閉じている途中に居る。
+        /// ここで解放を重ねると、Director が閉じ終わる前に AssetManagement を解放する。残りは外側が全部解放する。
+        /// </summary>
+        /// <param name="removeFirstScene">初回 Scene の撤去。外す物が無ければ null。</param>
+        /// <param name="closeContentDirectory">directory の close。閉じる物が無ければ null。</param>
+        /// <param name="notifyDerived">派生への通知（<see cref="RunStartupFailureHooksAsync"/>）。例外を投げない。</param>
+        /// <param name="logFailure">撤去と close の失敗を残す。取消済みなら閉鎖が作った例外なので呼ばない。</param>
+        internal static async UniTask RunStartupFailureStepsAsync(
+            Func<UniTask>? removeFirstScene,
+            Func<UniTask>? closeContentDirectory,
+            Func<UniTask> notifyDerived,
+            Action releaseAll,
+            CancellationToken ct,
+            Action<string, Exception> logFailure)
+        {
+            await RunStep(removeFirstScene, "Player first scene cleanup also failed");
+            if (ct.IsCancellationRequested) return;
+            await RunStep(closeContentDirectory, "Content directory cleanup after startup failure also failed");
+            if (ct.IsCancellationRequested) return;
+            await notifyDerived();
+            if (ct.IsCancellationRequested) return;
+            releaseAll();
+
+            async UniTask RunStep(Func<UniTask>? step, string failureMessage)
+            {
+                if (step == null) return;
+                try
+                {
+                    await step();
+                }
+                catch (Exception stepException)
+                {
+                    if (!ct.IsCancellationRequested) logFailure(failureMessage, stepException);
+                }
+            }
         }
 
         /// <summary>
@@ -808,9 +858,11 @@ namespace OneStarMaker.Runtime
         /// 派生の後始末が投げても失敗の通知（派生はその中で exit code を確定して Quit する）を必ず呼ぶ。
         /// 1 つの try にすると、後始末の例外で Quit に届かず、起動に失敗した Player が動き続ける。
         /// 失敗の通知が null（Editor）なら呼ばない。どちらの例外も log に出すだけで、呼び出し元へ投げない。
+        /// 派生の後始末は <see cref="ReleaseAll"/> を同期に走らせうる。token が取消済みになっていれば、終了なので失敗を通知しない。
         /// </summary>
         internal static async UniTask RunStartupFailureHooksAsync(
-            Action derivedCleanup, Func<UniTask>? notifyPlayerFailure, Action<string, Exception> logFailure)
+            Action derivedCleanup, Func<UniTask>? notifyPlayerFailure, Action<string, Exception> logFailure,
+            CancellationToken startupToken = default)
         {
             try
             {
@@ -820,7 +872,7 @@ namespace OneStarMaker.Runtime
             {
                 logFailure("derived cleanup", cleanupException);
             }
-            if (notifyPlayerFailure == null) return;
+            if (notifyPlayerFailure == null || startupToken.IsCancellationRequested) return;
             try
             {
                 await notifyPlayerFailure();
@@ -862,6 +914,19 @@ namespace OneStarMaker.Runtime
         {
             internal string Stage { get; set; } = "load-ui-common";
             internal List<PlayerContentStage> PlayerContentStages { get; } = new();
+
+            /// <summary>Player の初回 Scene の段が出した個体。撤去の相手は名前ではなくこれで決める（同名の次の世代に触れない）。</summary>
+            internal ISceneInstance? PlayerFirstScene { get; set; }
+
+            /// <summary>
+            /// 撤去する個体を取り出す（1 回だけ）。待つ前に空にするので、撤去の後の段が失敗しても、後始末がもう一度外したと記録しない。
+            /// </summary>
+            internal ISceneInstance? TakePlayerFirstScene()
+            {
+                var scene = PlayerFirstScene;
+                PlayerFirstScene = null;
+                return scene;
+            }
         }
 
         private async UniTask InstallConfiguredContentDirectoryAsync()
@@ -1084,8 +1149,8 @@ namespace OneStarMaker.Runtime
                     continue;
                 }
 
-                // AddScene は冪等。既にロード済みならスキップされる。
-                await _sceneDirector!.AddScene(scene.name, null, ct);
+                // 既に出ている Scene への要求は、同じ個体へ合流する。
+                await StartupSceneRequests.Add(_sceneDirector!, scene.name, ct);
             }
         }
 
@@ -1137,11 +1202,11 @@ namespace OneStarMaker.Runtime
         /// 全リソースを解放する。SubsystemRegistration と Application.quitting の双方から呼ばれる。
         /// 複数回呼び出しても安全。
         ///
-        /// Shutdown 契約（通常の UnloadScene 3フェーズとは別）:
+        /// Shutdown 契約（通常の撤去の 3 相とは別）:
         /// 1. SceneDirector.Dispose … 論理 Scene 台帳と SceneBase のみ破棄（AM Unload は呼ばない）
         /// 2. AssetManagement.ReleaseAll … Addressables Scene Unload なしで台帳 MarkUnloaded + 全アセット同期解放
         /// Play Mode 終了では Unity が先に Scene を解体するため、ここで Addressables Unload すると
-        /// 「Cannot find handle for scene」になる。正式 Unload はゲーム中の UnloadScene 経路だけが担う。
+        /// 「Cannot find handle for scene」になる。正式 Unload はゲーム中の Scene の撤去（IScenes.Remove）だけが担う。
         /// </summary>
         private void ReleaseAll()
         {

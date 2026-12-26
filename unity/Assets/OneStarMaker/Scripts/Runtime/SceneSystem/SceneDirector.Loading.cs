@@ -176,7 +176,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         showGate.TrySetResult(withdrawnByCaller ? null : showFailure);
                         if (request.InstanceCore != null && (!withdrawnByCaller || request.InstanceCore.IsClosing))
                         {
-                            await AwaitSettledGeneration(request.InstanceCore);
+                            await WhenGenerationSettled(request.InstanceCore);
                         }
 
                         // Show を始めたら、Show の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
@@ -289,7 +289,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     // 個体が取り消されるなら、今と同じく掃除の後に OCE を返す。他の需要で続くなら待たない。
                     if (instance != null && instance.IsClosing)
                     {
-                        await AwaitSettledGeneration(instance);
+                        await WhenGenerationSettled(instance);
                     }
 
                     throw new OperationCanceledException(request.Token);
@@ -309,7 +309,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 default:
                     if (instance != null)
                     {
-                        await AwaitSettledGeneration(instance);
+                        await WhenGenerationSettled(instance);
                     }
 
                     ThrowLegacyNotReady(instance, outcome);
@@ -390,8 +390,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 投げずに戻る。afterOnLoadedTask・Hide へは進まない（Hide は呼び手の finally が行う）。
                 if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) is { } ancestorFailure)
                 {
-                    await AwaitSettledGeneration(ancestor);
-                    await AwaitSettledGeneration(ready);
+                    await WhenGenerationSettled(ancestor);
+                    await WhenGenerationSettled(ready);
                     ThrowIfClosed();
                     if (ancestorFailure is OperationCanceledException)
                     {
@@ -444,10 +444,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 旧い入口が Ready に達しなかった要求から戻る前に、今と同じ時点（掃除・回収・生成の手順の後）まで待つ。
-        /// 実体の解放の失敗で個体が終われない時は、生成の手順の終わりで抜ける。
+        /// 個体の生成の手順と、群の掃除・回収の終わりを待つ。要求は個体の終わりで決着し、祖先と群の片付けはその後に続くので、
+        /// 片付けと重ねられない呼び手（起動処理）が使う。例外は投げない。
         /// </summary>
-        private async UniTask AwaitSettledGeneration(SceneInstance instance)
+        internal async UniTask WhenGenerationSettled(SceneInstance instance)
         {
             if (instance.Build is { } build)
             {

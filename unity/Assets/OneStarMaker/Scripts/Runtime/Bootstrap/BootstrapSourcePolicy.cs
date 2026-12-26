@@ -91,9 +91,12 @@ namespace OneStarMaker.Runtime
     /// </summary>
     internal static class BootstrapSourcePolicy
     {
-        internal static bool IsStartupCancellation(bool requiredPlayerConfiguration, bool cancellationException,
-            bool loadingUiCommon, bool startupTokenCanceled)
-            => !requiredPlayerConfiguration && (cancellationException || (loadingUiCommon && startupTokenCanceled));
+        /// <summary>
+        /// 起動処理が受けた例外を、起動の失敗ではなく終了と読むか。起動の token を取消すのは起動処理の解放だけなので、
+        /// 取消済みなら構成・段・例外の型に依らず終了である。token が生きていれば、Editor の取消の例外だけを終了と読む。
+        /// </summary>
+        internal static bool IsStartupCancellation(bool requiredPlayerConfiguration, bool cancellationException, bool startupTokenCanceled)
+            => startupTokenCanceled || (!requiredPlayerConfiguration && cancellationException);
 
         internal const string PlayableRequiresDirectoryMessage = "A playable Player requires a content directory.";
         internal const string PlayableMustNotBorrowMessage = "A playable Player must not start from a scene that contains UICommon.";
