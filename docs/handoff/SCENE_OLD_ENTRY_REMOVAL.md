@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、A3 凍結済み。レビューは収束済み。判定 C の証拠を取る前に、動いた `develop` を取り込む）
+- status: `C`（revision 1、A3 凍結済み。`develop` の取り込みが済み、その差分のレビューの前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`
@@ -16,14 +16,13 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - Phase A snapshot・Phase B result・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（`develop` の取り込み。前の巡と同じ session）。
-  - 決定（進行役）: 判定 C の証拠を取る前に `develop` の `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`（PR #345）を取り込む。PR が衝突していて、このままではマージできない。今の head で証拠を取ると、取り込みの後に取り直しになる。阻害の指摘による差し戻しではないので、巡には数えない。計画の revision と受け入れ条件は変えない。
-  - 次の作業: 上の SHA を merge commit で取り込む（rebase しない）。衝突は `SceneTelemetryAssemblyBoundaryTests.cs` と `SCENE_SYSTEM_PROGRAM.md` の 2 つ。衝突しない所では、PR #345 が足した `SceneLoadPeriodTests.cs` の `director.AddScene("StableRoute", …)` が消した入口を呼んでいるので、言明を変えずに新しい入口へ移す。両方が変えた製品の file（`SceneDirector.cs`・`SceneLifetime.cs`・`SceneLifecycleManager.cs`・`SceneTelemetry.cs`・`AppTelemetry.cs`・`TelemetryEnums.cs`）は、自動で混ざった結果を読む。PR #345 の計測と、このスライスの約束（特に AC12・AC13）の両方が成り立つ事を見る。AC1・AC11 の検索は、取り込んだ file も含めてやり直す。
-  - 必要な権限: file の編集、機械検査、T1（`OneStarMaker.Tests.SceneSystem` と、取り込みで当たった class）。Unity は 1 つずつ流す。
-  - B の出口: merge commit だけで compile が通る形にし、その SHA を §0 の implementation head に、`34ef2a58…` を implementation base に書く。§5.2 の表と §6 に、直した所と T1 の結果を足して記録 commit を切る。push、PR の更新、票の更新は進行役（動作確認の session）が行う。
-  - 停止規則: 2 つの変更の約束が両立せず、どちらかの凍結した条件を変えないと取り込めないなら、直さずに進行役へ返す。`develop` がさらに動いても、上の SHA より先は取り込まない。
-  - 引き渡さないもの: 判定用の限定 run、AC9・AC10 の判定の証拠、誤った実装の patch の判定の run（§5.3）、全回帰。
-  - その後: 発見 C と独立レビューの担当が取り込みの差分を確かめてから、判定 C へ進む。
+  - 次の Phase・役割: 発見 C の担当と独立レビューの担当（どちらも前の巡と同じ session）。`develop` の取り込みだけを確かめる。
+  - 決定（進行役）: 判定 C の証拠を取る前に `develop` の `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`（PR #345）を取り込んだ。PR が衝突していて、今の head で証拠を取っても取り直しになるため。阻害の指摘による差し戻しではないので、巡には数えない。計画の revision と受け入れ条件は変えない。
+  - 次の作業（発見 C）: merge commit で手を入れた所（`git show --remerge-diff <implementation head>`）と、両方が変えた製品の file の混ざった結果を読む。PR #345 の計測とこのスライスの約束（特に D4・AC1・AC11〜AC13）が両立するかを見る。判定 C の patch の注意（§7）が、取り込みの後も成り立つかも見る。旧い入口が今も在るように読める test の comment 2 か所（`SessionSeasonControllerTests.cs:21`、`SeasonMajorEventPlayTests.cs:233`）が AC11 への違反かも判断する。結果は §7 に 4 回目として足し、記録 commit を切る。
+  - 次の作業（独立レビュー）: 進行役が渡す blind 入力だけを読む。この文書、PR、この branch の checkout は読まない。所見は進行役へ返し、進行役が §8 へ写す。
+  - 分担: push、PR の更新、この票の更新は進行役（動作確認の session）が行う。2 つの担当は、Phase B・判定 C・ほかの担当を起こさない。
+  - 必要な権限: code の読み取り、この文書の編集。Unity の起動は要らない。
+  - 停止規則: implementation head とこの票を含む commit の差が、この文書だけでない時は始めない。阻害の指摘が出たら、直さずに Phase B へ戻す。
 
 判定 C の票（取り込みとレビューの後に使う。今は始めない）:
 
