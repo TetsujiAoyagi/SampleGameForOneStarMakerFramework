@@ -841,6 +841,8 @@ Content Directory で先頭の取得が失効した場合は、その取得の t
 
 `ReleaseAll` は、実行中の新規 Scene ロードと、境界をまたいで確定しようとする旧ロードを `ObjectDisposedException` で終える。Addressables、Content Directory、Editor Snapshot のいずれも、旧結果から台帳・表現記録を更新したり、管理ハンドルを返したりしない。旧 directory の成功 token は発行元に一度返す。Play 停止開始後は、caller 取消の後始末で native Scene unload を新しく開始・再試行しない。
 
+`UnloadSceneAsync` は、復帰時に開始時と同じ台帳行が残る場合にだけ unload 済みの印を付ける。Content Directory の明示 close と同期 Play 停止は、開始時に捕捉した directory が現在も登録中の場合に、その登録と表現記録を外す。`ReleaseAll` 単独で世代が進み同じ directory が残った場合は、旧 Scene 行への更新を打ち切り、その directory の close と登録解除を完了する。進行中の unload と同期 Play 停止が重なったときも、Scene token の返却は一度に限られる。
+
 Unity が動き続ける起動失敗や管理インスタンス再利用では、境界の後に Additive ロードが成功して旧 Scene と GameObject が Hierarchy に残ることがある。Addressables の native handle も残りうる。後の Director は同じ名前でロード済みの Scene を既存 Scene として扱う経路を持つ。Shutdown 契約の保証は管理側の台帳とハンドルの整合までで、実 Scene の回収や同名再利用の挙動は保証しない。
 
 Play Mode 終了で `Addressables.UnloadSceneAsync` を呼ぶと `Cannot find handle for scene` になり得るため、
