@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、A3 凍結済み。判定 C の取り直しは `NO_GO`。§6 の表の漏れ（R-1、AC6）で差し戻し。直すのはこの文書だけ）
+- status: `B`（revision 1、A3 凍結済み。§6 の表は全件で埋まった。AC6 の許す範囲に 2 件を足すかの owner の判断待ち）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
@@ -18,16 +18,11 @@
 - evidence bundle（判定 C の取り直し）: 取り直した限定 run・検索・test の member ごとの差分・機械検査・`D` の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-2/guide.json`。patch の run と AC9・AC10 の原記録は写しておらず、上の bundle を参照する
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（判定 C からの差し戻し。前の巡と同じ session）。B と C の間の差し戻しの 3 巡目（上限は 4）。
-  - 次の作業: §7 の「判定 C（取り直し）」の R-1 と、「一緒に決めるとよい物」の 2 件を、§6 の「test の差分（AC6・AC7）」に足す。3 件とも採用する。
-    1. 漏れが 3 回続いたので、目で拾わない。判定 C の比較の出力（この checkout の `TestResults/jc2/checks/` の `ac6-method-diff.txt` の PART2 と `ac6-caller-diff.txt`）に出る member を母集合にする。合わせて 144 件ある。
-    2. 母集合の 1 件ずつに、§6 の行を対応させる。言明を変えた物は、test 名と §5.2 の形の名前を書く。file 名と形だけで済ませている今の行（`SceneDirectorContentLoaderTests` ほかの行、`SceneDirectorTelemetryTests`、`SceneDirectorCancellationTests` など）も、どの test がどの形かが分かるようにする。消した物・改名した物は、行き先か消した理由に対応させる。言明が変わっていない物（呼び出しの置き換えだけ、偽の実装の member の削除）は、まとめて 1 行に名前を並べてよい。
-    3. 対応の無い member が 0 件である事を、script で確かめる。script と出力は `TestResults/` に残し、確かめ方と件数を §6 に書く。
-    4. 形にも例外にも当たらない言明の変更が見つかったら、表に押し込まず、直さずに返す。
-  - 触ってよい file: この文書だけ。implementation head は動かさない。
-  - 必要な権限: 読み取り、この文書の編集、`docs-audit`。Unity は要らない。
-  - 出口: 記録 commit 1 つ。push、PR の更新、票の更新は進行役が行う。
-  - その後: 判定 C の担当が AC6 だけを判定し直す（この文書だけの変更なので、run は全部使い回す）。続けて監査の担当が、自分の指摘の解消、再利用の表、差分、取り直した証拠を確かめる。
+  - 次の Phase・役割: owner の判断待ち。担当は進行役。
+  - 問い: §6 の「形にも例外にも当たらないと読んだ言明の変更（2 件）」を、許す変更として AC6 と §5.2 に足すか。AC6 は凍結した条件で、合否を変えるので、担当では決めない。
+  - 進行役の推奨: 足す。理由は §6 の同じ所の「進行役が確かめた事」に在る。
+  - 足すと決まった時: Phase A の revision 2 として、§2 の AC6 と §5.2 の形に 1 行を足す。ほかの条件と code は変えない。その後、判定 C の担当が AC6 だけを判定し直し、監査の担当が確かめる。
+  - 足さないと決まった時: `Add` が観測の受け手の例外を呼び手へ渡すように製品を変えるか、2 件の扱いを決め直す。どちらも計画へ戻す。
 
 ## 1. 目的と対象外
 
@@ -574,6 +569,8 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 | `SceneDirectorTelemetryTests` | `RunBodyFailureClockCase` | `RunBodyFailureClockCase` | 警告が投げる場合: 所要時間の警告の例外が、呼び手へ届く失敗を置き換える | 警告が投げる場合: 要求の `End.Failure` は hook の元の例外のままで、警告の例外は log に 1 回。警告が投げない場合の差は「失敗した要求の例外の型」と「失敗した要求の log」だけ |
 
 撤去の側（警告が出ず、`SceneUnload` の行が出る）は、D6 の「`SceneUnload` のメモリの警告は無くなる」の結果で、28 章にも書いてある。ロードの側は、どの決定にも書かれていない。code を読んだ限り、`Add` の経路の動作はこのスライスで変わっていない: base の `Add` も生成の手順を待たずに走らせ（`RunGeneration(...).Forget()`）、手順の終わりの観測の例外を要求へ渡していない。base の `Add` でこの場面を流して確かめてはいない。
+
+進行役が確かめた事: 旧い入口を消す前の code（`a682ff4b`）で流した `b1r-before-removal` の run に、今の形の 2 件（`MemoryAlertFailure_LoggedOnceAndOnlyLoadRecordIsMissing`・`BodyFailure_UsesCapturedClockForAlertAndZeroControl`）が入っていて、どちらも passed である。同じ code に旧い `AddScene` も在る。したがって、`Add` のこの動作は旧い入口を消した事で変わった物ではなく、旧い入口と新しい入口で元から違っていた。変わったのは、test が見る入口である。
 
 **移した 20 件と消した 33 件は §5.2 の表のとおりで、置き場所も同じである。** 名前が変わった物: `StabledFault_RetainsTargetUntilRemoval` → `Remove_RepeatedWhileLoading_RemovesOnceAfterReady`、`CancelAndMissing_DistinguishTarget` の残り → `Remove_NameWithoutInstance_DoesNotAffectLaterAdd` と `Add_UndefinedName_ThrowsArgumentException`、`LeftoverAfterReleaseFailure_LegacyAddFails` の残り → `StabledFault_OwnReleaseFails_NextAddRejected`、`SwitchScene_AddToHookThrowsOce_ReturnsNormally` → `SwitchScene_AddToHookThrowsOce_FailsAtAddTo`。
 
