@@ -280,6 +280,40 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<run-tests.ps1 
 - **呼び手の handle:** script は redirect なし（ShellExecute）で launcher の pwsh を起こし、launcher が runner を子として起こして、runner の標準出力・標準エラーを process の単位で file へ向ける（`run-tests.ps1` は印を `[Console]::Out` へ書くので、pwsh の中の redirect では取れない）。runner の引数は Windows の規則で quote し、空白を含む path・filter を 1 つの引数に保つ。runner と Unity は呼び手の標準出力の handle を継承しないので、exit 3 で Unity が残っても、pipe で読む呼び手にも EOF が届く。summary の `launcherPid` はこの launcher、`runnerPid` は runner の pwsh（Unity の親）。
 - offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`。実 Unity を起こさず、停止の手順は process の読み取りと Terminate を差し替えて（identity の変化・Terminate の失敗・止まらない process）、見張りの全体は fake の runner と止まったままの子の pwsh で（自然終了・空白を含む引数・強制の停止・止めた後に終わらない runner・確かめられない子・pipe の EOF・XML の無い run・step の無い run と読めない run・空でない `-OutputRoot`・順番待ちの間の打ち切りの時刻・summary の `slot`）確かめる。 `-Filter 'watch-status-'` で状態記録の 6 件（保存の競合と再試行、起動と待機、終了判定、停止後の記録失敗）に絞れる。
 
+## 全回帰ゲートの時間分析
+
+全回帰の標準入口は `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <空の証拠出力先>`。前後で Git HEAD と porcelain を観測するため、最終 head の checkout を固定し、出力先は checkout 外か ignore 済みの `TestResults/` 配下で一回専有する。watcher を描画あり・空 filter・EditMode で 1 回呼ぶ。`-UnityRoot`、`-UnityExe`、`-MaxMinutes` は指定時だけ watcher に渡す。
+
+`WATCH_SUMMARY` と stderr は元の stream に流れ、`REGRESSION_WATCH_EXIT` に続いて `REGRESSION_TIMING` が attempt ID、観測・保存の状態と事前・事後の所要秒を示す。コマンドは watcher の実 exit で返る。ゲート通過には exit 0 に加えて、今回の step・XML・Unity の終了の確認が要る。exit 2〜6 の試行は、後から `passed` step が出てもゲート不成立。既知 stall の例外は下記と [全回帰ゲートの規則](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート) に従う。
+
+`regression-timing.json` の schema 1 は `seconds` に watcher、runner、slot 待ち、Unity process、前後の表示時刻差、XML root、終了確認から watcher までを秒で持つ。`outsideXmlDurationDifference` は Unity process 所要と XML root duration の差で、内訳は未知。XML の表示時刻は秒精度で、`xmlClosedTagObservedAt` は poll 時刻。assembly/fixture の wall duration と実施 leaf の合計・件数は別欄で、`timedLeafCount` で計時できた件数を確かめる。最長20 leaf は時間降順。欠測は `null` と `issues` を見る。区間の差や累積そのものから import/compile の時間、ゲートの実時間や短縮額は算出できない。
+
+起動元で保存できた要約は、同じ bytes を UserProfile Known Folder 直下の `OneStarMaker/RegressionTiming/v1/<attemptId>.json` に残す。履歴は下のように `pending/` を除いて読む。
+
+```powershell
+$history = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'OneStarMaker/RegressionTiming/v1'
+$runs = Get-ChildItem -LiteralPath $history -File -Filter '*.json' |
+    ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json }
+$runs | Where-Object { $_.head -eq $head }
+$target = $runs | Where-Object { $_.attemptId -eq $attemptId }
+if ($target.comparison.eligibleInOriginHistory) {
+    $runs | Where-Object { $_.comparison.eligibleInOriginHistory -and
+        $_.comparison.conditionSha256 -eq $target.comparison.conditionSha256 } |
+        Select-Object attemptId, head, @{n='watcherSeconds'; e={$_.seconds.watcher}}
+}
+```
+
+全体比較は同じ起動元の履歴内で行う。取得コピーを再集計した時の `eligibleInOriginHistory` も、起動元での候補条件を表す。条件の指紋には Unity の実ファイル版と正規化パスの識別値、描画、platform、テストと leaf 結果の集合、開始側の Library 有無、実効 MaxMinutes と slot 設定が入る。実行ファイルの内容、cache 温度と負荷は別途確認する。既知 stall は `exitClass` で別群にする。
+
+```powershell
+pwsh -NoProfile -File tools/Harness/measure-regression-gate.ps1 -OutputRoot $rawOrVerifiedFetchCopy
+pwsh -NoProfile -File tools/Harness/measure-regression-gate.ps1 -RecoverLocal -OutputRoot $originalRoot -AttemptId $attemptId
+```
+
+通常の再集計は相対配置と hash を照合し、JSON を stdout に返す読み取り専用操作。`sources` のキーは原本の相対名で、値は SHA-256。watcher と runner の終了記録は `watch-summary.json` と `launcher.json` の両方で照合する。leaf は assembly と完全名の hash と出現順で原 XML に照合する。ローカル復旧は、起動元の `pending/` に開始・復帰記録が揃い、起動時の root と固定した終了証拠が一致する時だけ書き込む。事前10秒、事後30秒の期限は wrapper の待ちに適用される。期限切れでも raw に観測が揃えば再集計できる。private 側だけに揃った場合は、起動時の出力先が書き込み可能になった時点でローカル復旧できる。`pending` の未終了試行は後から XML や step が揃っても復旧の対象外。
+
+全回帰の Evidence を保存する際は、`regression-start.json`、`regression-return.json`、要約、step、XML、log、runner stdout、slot、launcher、watch summary、停止時の note を同じ run の既存 selection に明示する。既存の stage/fetch で照合し、取得案内は UserProfile 直下の `OneStarMaker/handoff-guides/regression-timing/<attemptId>.md` に置く。保持期間は [Artifact Storage](../Artifacts/README.md#ローカル固定evidence-stage) に従う。原本が確認できない回の履歴は二次資料として扱う。
+
 ## Unity終了時の既知native stallと調査の停止規則
 
 順番待ち（[Unity の run の順番待ち](#unity-の-run-の順番待ちpc-全体)）はこの節の規則を変えず、どの process も止めない。

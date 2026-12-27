@@ -244,6 +244,10 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
   3. K4 は特定の filter の開始待ちを次の実 run で調べる。K3 は検証用 checkout が次に必要な時に `Library` の再利用を比較する。
   4. K6 は hang する誤実装の patch がある時に、そのスライスの A1 で扱う。timeout（既定 180 秒）を一律に短くせず、timeout 自体が条件の test や基盤の失敗を偽の赤にしない。
 
+  通常の全回帰は [全回帰ゲートの時間分析](../../tools/Harness/README.md#全回帰ゲートの時間分析) に従い、原本と計時 JSON を同じ Evidence に残す。計時は slot 待ち、起動からテスト開始、テスト群、終了のどこを調べるかの入力にする。正常終了の同条件記録が不足する時は、各施策の Phase A で前後の取得条件を決める。
+
+  [PR #364](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/364) の初回の正式計測は Unity 6000.6.9f1、描画あり、6,170 件で、watcher 2,780.305 秒、XML root 2,378.310 秒、slot 待ち 0.266 秒だった。終了分類は `known-stall`。この回の原本と個別計時は調査対象の選定に使い、正常終了の全体比較には同条件で採った別の記録を使う。
+
 ### 6.4 PR #268 の扱い
 
 - PR #268 の凍結は保留のままにする。V1 がマージされた後に、V2 として revision 2 を書く。

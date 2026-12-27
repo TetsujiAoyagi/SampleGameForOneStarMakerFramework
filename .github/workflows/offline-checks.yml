@@ -95,6 +95,8 @@ jobs:
         run: pwsh -NoProfile -File ./tools/Harness/tests/WatchUnityRun.Tests.ps1
       - name: Unity run slot offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunSlot.Tests.ps1
+      - name: Regression gate timing offline tests
+        run: pwsh -NoProfile -File ./tools/Harness/tests/RegressionGateTiming.Tests.ps1
 
   # offline の .NET テストのうち、中核の検査は、入力が変わった時だけ流す（PR でも、統合先への push でも同じ条件）。
   # 全部の job の一覧は tools/offline-test-matrix.json に在る。入力で絞るのは、その scopeByInputs に名前が在る project
