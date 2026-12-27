@@ -30,6 +30,7 @@ step v1 は今回の条件、Unity 実行ファイルと要求版、process の�
   - 終了コード 2 の原因は確定していない。PR #259 の全回帰ゲートの実行担当は、`unity.log` に `Exiting with code 2 (Failed). One or more tests failed.` が出た事と、手元の package cache の test-framework の code の読み（suite でない test の Failed か Inconclusive が 1 件でも在ると、失敗ありの終了コード 2 を返す）を記録した。この読みは別の担当が確かめ直していない。
   - 2026-11-26 の別々の 5 回の run（Failed 0・Inconclusive あり、6000.6.9f1）では 0 が 2 回、2 が 3 回だった。5 回それぞれの終わり方（自然終了か、止めたか）の記録は repo に無いので、0 の 2 回が止めた run だったかは分からない。
   - `-WithGraphics` を付けた全 EditMode で Inconclusive が 0 になり、終了コードが 0 になるかは、今の test の集合（約 4,000 件）では確かめていない。
+- **test の中で Player を build する run は、成功しても step が `failed` になる。** build の後に Project Auditor が assembly を compile し直して `error CS8773` を出し、runner がそれを compile error として拾う（[観測](../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)）。Player の成否は、XML、`unity.log` の `Build Finished, Result: Success.`、受領書で読む。`CS8773` が `Build Finished` より前に在る時や、他の compile error が混ざる時は、この読みに当たらない。
 - **step が `failed` の理由は `step.json` の `failure` で読む。** 理由が Inconclusive なのか、process の終了なのか、compile error なのかは、終了コードからは分からない。理由が分かっても、不成立であることは変わらない。
 
 ### 起動前の path 予算検査
@@ -246,6 +247,19 @@ lease は checkout の path（小文字にした絶対 path）の SHA-256 の先
 - marker の欠けや Unity の終了コードの無い step では、Y（または X）を戻さずに隔離して止まる（前は戻していた）。
 - cache の root は `<Y の drive>\ovr\s42\<RunId>\cache`（前は `<drive>\s42c\<RunId>`）。片付けの case は cache の root を消し、`OSMContentDelivery.json` を書く前の状態へ戻す（前は書いたまま残した）。片付けの後に同じ run で cache を作り直すことは拒む。
 - `stepPath` の指す先は run の root の `base/<case>/<試行>/runner-1/` の下（前は checkout の `TestResults/`）。X の `x1-record.json` の写しは `evidence/CopyToY/<試行>/x1-record.json`（前は run の root の直下）。
+
+### 参照フライト（`reference-flight.ps1`）
+
+SampleGame の決まった経路を Title から 2 周し、起動の条件と原記録（DebugStudio の telemetry・log、診断）を run ごとに保存する。値の計算と合否の判定はしない。
+
+```powershell
+pwsh tools/Harness/reference-flight.ps1 -Commit <SHA> -RunId <名前> -Group E
+```
+
+- `-Group`: `E` は Editor の Built Play、`P` は遊べる Player、`WE`・`WP` は同時ロードの幅を明示した Editor と測定用の Player。並びは script の `Get-FlightPlan` が正本である。
+- Player は build しない。`P`・`WP` には、build 済みの folder（`-PlayerDirectory`）と、同じ content の revision で Editor の run が保存した `cell-centers.json`（`-CellCenters`）を渡す。script は revision の一致を比べないので、読む側が確かめる。
+- 1 本は約 4 分半。Editor と Player の window が開き、入場の瞬間と退出の時にマウスが固定される。飛行の間は PC を操作しない。始める前に、他の Unity を全部閉じる。
+- 失敗した run の所で止まる。取り直しは、同じ `-RunId` に `-Only 'P-3,P-4'` のように続きの名前を渡す。
 
 ## 観測ファイルの保存とテスト資源の寿命
 

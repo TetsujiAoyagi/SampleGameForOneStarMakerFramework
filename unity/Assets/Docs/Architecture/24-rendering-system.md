@@ -507,7 +507,7 @@ S-4d では答えず、後続スライスの Phase A で決める事項。
   - `Application.quitting` で上限を戻す経路の単体テスト（現在は ProjectSettings の差分が空であることで見ている）。カメラがある条件での追従は未観測（時間の Play テストはカメラを置かない）。
   - Content build の `outcome.json` の `selected` / `roots` / `closure` が空配列で、候補の一覧は `preflight.json` にしか無い（BuildSystem の記録形式）。
 - **S-9:**
-  - Player での Season / Cell VFX の描画の確認。BS4 Spring Player（`OneStarMaker/Content/Build BS4 Spring Player`）は content の smoke 専用で、Title の smoke の後に `Application.Quit(0)` し、InGame の Spring に入らない。S-4d3 の Player の証拠は build の成功と、Content Directory に 2 つの VFX Scene が入ることまで。Spring `(0,4)` に入る Player の観測経路は未作成。
+  - Player での Cell VFX の描画の確認。Season の VFX（`Spring_AtmosphereVFX`）は、2026-12-27 の参照フライト（PR #363）の Player の画面で、1 周目と再入場の後の両方で粒子が見えた。Cell の VFX（`Spring_VFX_4_2`）は飛行の経路から見ていない。BS4 Spring Player（`OneStarMaker/Content/Build BS4 Spring Player`）は content の smoke 専用で、Title の smoke の後に `Application.Quit(0)` し、InGame の Spring に入らない。S-4d3 の Player の証拠は build の成功と、Content Directory に 2 つの VFX Scene が入ることまで。Spring に入る Player の観測経路は、参照フライト（`tools/Harness/README.md`）が持つ。
   - 常に simulate する（`CullNone`）配置済み VFX の画面外のコスト・同時数と、季節全域の大きな bounds の culling。
   - 保存時の `VFXRenderer` は、Edit Mode では `VisualEffect` の無効に合わせて無効と読める。「`VFXRenderer` が有効のまま `VisualEffect` だけが無効」の状態で描画されないことは測っていない。
   - 本番の SceneGraph で Season と Cell (4,2) を同時に載せる経路の VFX（S-4d3 の Play テストは Season を根にした複製の Map で載せる）。

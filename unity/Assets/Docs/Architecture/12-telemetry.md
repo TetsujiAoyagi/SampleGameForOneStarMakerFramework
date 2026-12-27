@@ -350,6 +350,7 @@ finally
 
 - Unity 側は `AppLoggerFactory` の realtime stream に通常ログのみを流す。
 - realtime stream は `MessagePackZLoggerFormatter` により、`DebugSocketProtocol` の framed Log message に変換される。
+- logger は溜まった行を 1 回の書き込みにまとめる事が在り、受け手は 1 回に 1 行しか読まない。`DebugSocketRealtimeStream` が送り手の側で 1 行ずつに切り分け、途中で割れた行は次の書き込みへ持ち越す（PR #363。直す前は 2 行目以降が無言で消えていた）。
 - telemetry EventId の ZLogger entry は formatter が意図的に捨て、DebugStudio ログパネルへの二重送信を防ぐ。
 - telemetry は `DebugSocketTelemetrySink` → `DebugSocketService.EnqueueTelemetry` の専用経路のみで DebugStudio へ届く。
 - ローカル rolling file（JSON formatter）は telemetry 行を従来どおり保持する。
