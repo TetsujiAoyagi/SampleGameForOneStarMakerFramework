@@ -448,6 +448,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Disposed = true;
             DisposedInThisStep = true;
             Kernel.Dispose();
+            if (KernelInvariants.Suspended) return;
+            foreach (PortInstance x in Instances)
+            {
+                // 効果の受け手の中で呼んでも、決着を渡し切って戻る。
+                if (!x.IsEnded || x.PendingRequests.Count > 0 || x.PendingRemovals.Count > 0)
+                {
+                    Violate("S33 閉鎖の呼び出しが、終わりか決着を渡し切らずに戻った: " + Label(x));
+                }
+            }
         }
 
         /// <summary>処理待ちの段を、選んだ結果で完了させる（port が段の I/O を終えた事を先に記録する）。</summary>
@@ -739,6 +748,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
+        /// <summary>
+        /// 名指しの例の外では違反（L2）: 小さい木で 1 回の pump の上限に達するのは、規則の組が回り続けている時だけである。
+        /// </summary>
+        public void ContinueLater() => Violate("L2 1 回の pump の規則の適用が " + SceneKernel.PumpStepLimit + " 回に達した");
+
         public void Receive(in KernelEffect e)
         {
             CallbackDepth++;
@@ -782,6 +796,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 Violate("S10 Dispose の後に効果を出した: " + e.Kind + " " + Label(e.InstanceId));
                 return;
+            }
+
+            if (Disposed && e.Kind != KernelEffectKind.ScopeLeftBehind && !KernelInvariants.Suspended)
+            {
+                KernelInvariants.CheckScopesLeftFirst(this, e.Kind);
             }
 
             if (e.Kind == KernelEffectKind.InstanceCreated)

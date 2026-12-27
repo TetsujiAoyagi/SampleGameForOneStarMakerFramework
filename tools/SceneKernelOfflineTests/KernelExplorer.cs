@@ -524,10 +524,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         break;
                 }
             }
-            catch (InvalidOperationException ex) when (ex.Message.StartsWith("L2", StringComparison.Ordinal))
-            {
-                port.Violate(ex.Message);
-            }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
                 port.Violate("中核が例外を投げた: " + ex.GetType().Name + ": " + ex.Message);

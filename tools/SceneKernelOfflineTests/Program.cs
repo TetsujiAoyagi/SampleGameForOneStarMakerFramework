@@ -100,6 +100,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Report("case:tag_marks_what_the_add_created", KernelBoundaryCases.TagMarksWhatTheAddCreated());
             }
 
+            if (Want("case:closed_facts_stop_everything"))
+            {
+                Report("case:closed_facts_stop_everything", KernelBoundaryCases.ClosedFactsStopEverything());
+            }
+
+            if (Want("case:over_limit_continues")) Report("case:over_limit_continues", KernelBoundaryCases.OverLimitContinues());
+            if (Want("case:port_exception_does_not_restart"))
+            {
+                Report("case:port_exception_does_not_restart", KernelBoundaryCases.PortExceptionDoesNotRestart());
+            }
+
             foreach (ContractCase c in KernelContractCases.All().Concat(KernelBoundaryCases.All()))
             {
                 string id = "case:" + c.Id;

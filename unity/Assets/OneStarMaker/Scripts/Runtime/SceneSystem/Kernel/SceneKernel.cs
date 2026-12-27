@@ -26,13 +26,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     internal sealed class SceneKernel
     {
         /// <summary>
-        /// 1 回の pump の、規則の適用の回数（閉じる規則の周と、進める規則の歩の和）の上限。
-        /// 超えたら規則の組が回り続けている（L2）。
+        /// 1 回の pump の、規則の適用の回数（閉じる規則の周と、進める規則の歩の和）の上限。達したら、そこまでの効果を渡して戻り、
+        /// 続きを port に頼む（IKernelPort.ContinueLater → Continue）。例外にしないのは、受理した要求の待ち手を呼び手から奪わないため。
         ///
         /// この上限の中で保証する規模は、1 回の撤去で閉じる個体（撤去する個体自身と、一緒に閉じる子孫）256 まで（1 個体に約 10 歩）。
         /// 1 回の呼び出しの中で全部終わるのは、次の 4 つが揃う時だけ: 対象が全部 Ready、その Remove が保留されない（必須の子への
         /// Remove は、必須の鎖の上の親が Ready になるまでと、祖先の遅らせた Remove が効くまで保留する）、出口の段が全部同期に
-        /// 成功する、通知の受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（上限を超えれば例外になる）。
+        /// 成功する、通知の受け手から API を呼び足さない。超えた規模は、続きの呼び出しに分かれて終わる。
         /// 次の 2 つは保証しない:
         /// - 歩は 1 回の pump 全体で数える。通知の受け手から再入した Add・Remove も同じ数に入るので、閉じる個体が 1 つずつでも、
         ///   受け手が出し入れを続ければ上限に達する。
@@ -67,6 +67,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         private readonly int[] _generationCounts;
         private readonly List<PendingCompletion> _completions = new List<PendingCompletion>();
         private readonly List<KernelEffect> _effects = new List<KernelEffect>();
+        /// <summary>
+        /// 次に渡す効果の位置。渡す前に進めるので、port が投げても、渡している最中に入れ子で渡しても、同じ効果は 2 回渡らない。
+        /// </summary>
+        private int _nextEffect;
+        /// <summary>閉鎖で scope を残した個体（作った順）。まだ渡していないどの効果よりも先に知らせる。</summary>
+        private readonly List<KernelInstance> _leftBehind = new List<KernelInstance>();
+        /// <summary>閉鎖の事実を書いてから、残った scope を知らせ終えるまで。この間の入れ子の API は、効果を渡さない。</summary>
+        private bool _holdingDelivery;
         private bool _pumping;
         private bool _wake;
         private bool _disposed;
@@ -333,19 +341,40 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Pump();
         }
 
-        /// <summary>
-        /// 閉鎖。未決着の待ち手は閉鎖で決着し、この後 pump は何もしない。port の中から呼ばれた時は、出してあって
-        /// まだ渡していない効果のうち、外の仕事か利用者に見える変化を始める物を捨てる（FlushEffects）。
-        /// </summary>
+        /// <summary>上限で残した仕事の続き（IKernelPort.ContinueLater の後に呼ぶ）。残っていなければ何も起きない。</summary>
+        internal void Continue()
+        {
+            if (!_disposed)
+            {
+                Pump();
+            }
+        }
+
+        /// <summary>閉鎖（BeginDispose と FinishDispose を続けて行う）。</summary>
         internal void Dispose()
+        {
+            if (BeginDispose())
+            {
+                FinishDispose();
+            }
+        }
+
+        /// <summary>
+        /// 閉鎖の前半: 事実を書く。全部の個体が終わり、未決着の待ち手は閉鎖で決着し、以後の完了と入力は何も進めない。効果はまだ
+        /// 渡さない（呼び手はこの後で、走っている hook の取消を頼む。同期に戻った hook が中核を呼んでも、何も始まらない）。
+        /// 既に閉鎖されていれば偽で、何もしない。真なら、呼び手は必ず FinishDispose を呼ぶ。
+        /// </summary>
+        internal bool BeginDispose()
         {
             if (_disposed)
             {
-                return;
+                return false;
             }
 
             _disposed = true;
+            _holdingDelivery = true;
             _completions.Clear();
+            TakeUndeliveredScopes();
             // 終わった個体は一覧から外れるので、写しを回す。
             KernelScanProbe.Look(_instances.Count);
             KernelInstance[] alive = _instances.ToArray();
@@ -362,7 +391,61 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 End(m, KernelEndReason.Disposed);
             }
 
-            Pump();
+            return true;
+        }
+
+        /// <summary>
+        /// 閉鎖の後半: 残った scope を全部知らせてから、まだ渡していない効果を元の順で渡し切る。効果を渡している最中に呼ばれても、
+        /// その場で渡し切って戻る。閉鎖の前に決まっていた決着も、値を変えずにここで渡る。外の仕事か利用者に見える変化を始める物は
+        /// 捨てる（FlushEffects）。
+        /// </summary>
+        internal void FinishDispose()
+        {
+            if (!_holdingDelivery)
+            {
+                return;
+            }
+
+            bool outermost = !_pumping;
+            _pumping = true; // 決着の受け手が中核を呼んでも、効果は後ろに足すだけにする
+            try
+            {
+                for (int i = 0; i < _leftBehind.Count; i++)
+                {
+                    KernelScanProbe.Look(1);
+                    _port.Receive(new KernelEffect(KernelEffectKind.ScopeLeftBehind, _leftBehind[i]));
+                }
+            }
+            finally
+            {
+                _leftBehind.Clear();
+                _holdingDelivery = false;
+                try
+                {
+                    FlushEffects();
+                }
+                finally
+                {
+                    if (outermost)
+                    {
+                        _pumping = false;
+                    }
+                }
+            }
+        }
+
+        /// <summary>閉鎖の前に終わり、まだ知らせていない「残った scope」を、列から先頭の側へ移す。</summary>
+        private void TakeUndeliveredScopes()
+        {
+            for (int i = _nextEffect; i < _effects.Count; i++)
+            {
+                KernelScanProbe.Look(1);
+                if (_effects[i].Kind == KernelEffectKind.ScopeLeftBehind)
+                {
+                    _leftBehind.Add(_effects[i].Instance);
+                    _effects.RemoveAt(i--);
+                }
+            }
         }
 
         /// <summary>port が論理の段の入口（Initialize の後、OnLoaded の前）で問う。</summary>
@@ -629,7 +712,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _slots.Leave(m);
             if (m.Depth > KernelStageTable.Scope)
             {
-                Emit(new KernelEffect(KernelEffectKind.ScopeLeftBehind, m));
+                if (reason == KernelEndReason.Disposed)
+                {
+                    _leftBehind.Add(m);
+                }
+                else
+                {
+                    Emit(new KernelEffect(KernelEffectKind.ScopeLeftBehind, m));
+                }
             }
 
             Emit(new KernelEffect(KernelEffectKind.InstanceEnded, m, endReason: reason));
@@ -781,6 +871,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         private void Pump()
         {
+            if (_holdingDelivery)
+            {
+                return; // 閉鎖の途中。足した効果は FinishDispose が渡す
+            }
+
             if (_pumping)
             {
                 _wake = true;
@@ -788,6 +883,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             _pumping = true;
+            bool unfinished = false;
             try
             {
                 if (!_rescanAll)
@@ -811,6 +907,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         break;
                     }
 
+                    if (steps >= PumpStepLimit)
+                    {
+                        unfinished = true;
+                        break;
+                    }
+
                     _wake = false;
                     if (_completions.Count > 0)
                     {
@@ -828,7 +930,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     {
                         KernelScanProbe.Look(1);
                         closedAny = true;
-                        CountRule(ref steps);
+                        steps++;
                     }
 
                     if (closedAny)
@@ -857,7 +959,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                     if (stepped)
                     {
-                        CountRule(ref steps);
+                        steps++;
                         continue;
                     }
 
@@ -874,6 +976,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 _recheck.End();
                 _mates.Clear();
                 _pumping = false;
+            }
+
+            if (unfinished)
+            {
+                _port.ContinueLater();
             }
         }
 
@@ -909,14 +1016,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return stepped;
         }
 
-        private static void CountRule(ref int steps)
-        {
-            if (++steps > PumpStepLimit)
-            {
-                throw new InvalidOperationException("L2 1 回の pump の規則の適用が " + PumpStepLimit + " 回を超えた");
-            }
-        }
-
         private int Order(int i) => _scanBackward ? _instances.Count - 1 - i : i;
 
         /// <summary>
@@ -926,10 +1025,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// </summary>
         private void FlushEffects()
         {
-            for (int i = 0; i < _effects.Count; i++)
+            while (_nextEffect < _effects.Count)
             {
                 KernelScanProbe.Look(1);
-                KernelEffect e = _effects[i];
+                KernelEffect e = _effects[_nextEffect++];
                 if (_disposed && StartsOutsideChange(e.Kind))
                 {
                     continue;
@@ -950,6 +1049,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             _effects.Clear();
+            _nextEffect = 0;
         }
 
         /// <summary>外の仕事か、利用者に見える変化を始める効果か（閉鎖の後は渡さない）。</summary>

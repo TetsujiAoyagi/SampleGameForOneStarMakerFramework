@@ -131,7 +131,150 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Origin("A#1", "A#1/None"), Origin("B#1", "B#1/None"),
                     Origin("P#1", "A#1/None"), // 2 つ同時なら、先に作った方（見る順に依らない）
                     Drain, Expect("全部が終わる", r => r.AllEnded)),
+
+                // ── 閉鎖 ──
+                Case("dispose_in_ready_notice_keeps_ready", Defs.Of("A", "B"), "SceneDirector.cs の Dispose（Ready に固定済みの要求は Ready のまま）",
+                    Add("B"), ToActive("B#0"), Add("A"), Add("A"), ToActive("A#0"),
+                    React("A#0", PointKind.Ready, Choice.Dispose), Done("A#0", Stab),
+                    Expect("2 本とも Ready で決着している", r => r.Outcomes("A#0").Count == 2
+                        && r.Outcomes("A#0").All(o => Is(o, KernelRequestOutcomeKind.Ready))),
+                    Expect("B の要求は閉鎖で決着し、全部が終わる", r => Is(r.Outcomes("B#0")[0], KernelRequestOutcomeKind.Disposed) && r.AllEnded)),
+
+                Case("dispose_with_undelivered_removal", Defs.Of("A", "C"), "閉鎖の前に列に在った撤去の決着",
+                    Add("C"), Remove("C#0"), Drain, Expect("C は終わった", r => r.I("C#0").IsEnded),
+                    Add("A"), Done("A#0", Pre), Done("A#0", Phys), Done("A#0", Logic),
+                    React("A#0", PointKind.State, Choice.RemoveInstance, (int)SceneState.Stable, "C#0"),
+                    React("A#0", PointKind.Added, Choice.Dispose), Done("A#0", View),
+                    Expect("C への 2 回目の Remove は、閉鎖の前の値（外された）で決着する", r => r.RemovalOutcomes("C#0").Count == 2
+                        && r.RemovalOutcomes("C#0").All(o => o.End == KernelEndReason.Removed)),
+                    Expect("A の要求は閉鎖で決着する", r => Is(r.Outcomes("A#0")[0], KernelRequestOutcomeKind.Disposed))),
             };
+        }
+
+        /// <summary>
+        /// 閉鎖の事実を書いてから知らせ終えるまでの入れ子の API は、段も始めず、効果も渡さない。その後、残った scope が先に全部届く。
+        /// </summary>
+        internal static string? ClosedFactsStopEverything()
+        {
+            var run = new CaseRun(Spec(Defs.Of("A", "B", "C")), false);
+            foreach (CaseStep s in Concat(Add("C"), Remove("C#0"), Drain, Add("A"), Add("B"), Done("B#0", Pre), Remove("A#0")))
+            {
+                string? e = s.Act(run);
+                if (e != null) return s.Text + ": " + e;
+            }
+
+            FakeKernelPort port = run.Port;
+            KernelInstance a = run.I("A#0").Core;
+            port.Disposed = true;
+            port.DisposedInThisStep = true;
+            if (!run.Kernel.BeginDispose()) return "最初の閉鎖が偽を返した";
+            int effects = port.EffectCount;
+            run.Kernel.Complete(a, Pre, KernelStageResult.Canceled);
+            run.Kernel.Complete(run.I("B#0").Core, Phys, KernelStageResult.Succeeded);
+            if (run.Kernel.Add("A").Rejection != KernelRejectReason.Disposed) return "閉鎖の事実の後の Add を受理した";
+            KernelRemoval again = run.Kernel.Remove(run.I("C#0").Core);
+            if (!again.IsSettled) return "終わった個体への Remove が、その場で決着しない";
+            run.Kernel.Continue();
+            if (run.Kernel.BeginDispose()) return "2 回目の閉鎖が真を返した";
+            if (port.EffectCount != effects) return "知らせ終える前の入れ子の API が、効果を渡した";
+            run.Kernel.FinishDispose();
+            if (port.EffectCount == effects) return "閉鎖の後半が、何も渡さない";
+            string? violation = run.Violation();
+            if (violation != null) return violation;
+            return run.AllEnded && port.Instances.All(x => x.PendingRemovals.Count == 0 && x.PendingRequests.Count == 0) ? null : "決着していない待ち手が残った";
+        }
+
+        // ── 上限と、port の例外 ──
+
+        /// <summary>段を開始の中で終える port。続きを頼まれた回数を数え、名指しの段の開始で 1 回だけ投げる。</summary>
+        private sealed class CountingPort : IKernelPort
+        {
+            internal SceneKernel Kernel = null!;
+            internal int Continues;
+            internal KernelStage ThrowAt;
+            internal readonly List<KernelStage> Started = new List<KernelStage>();
+
+            public void StartStage(KernelInstance instance, KernelStage stage)
+            {
+                Started.Add(stage);
+                if (stage == ThrowAt)
+                {
+                    ThrowAt = KernelStage.None;
+                    throw new InvalidOperationException("port の例外");
+                }
+
+                Kernel.Complete(instance, stage, KernelStageResult.Succeeded);
+            }
+
+            public void RequestCancel(KernelInstance instance, KernelStage stage)
+            {
+            }
+
+            public void Receive(in KernelEffect effect)
+            {
+            }
+
+            public void ContinueLater() => Continues++;
+        }
+
+        private static (SceneKernel, CountingPort) NewCounting(KernelDefinitions defs)
+        {
+            var port = new CountingPort();
+            port.Kernel = new SceneKernel(defs, port);
+            return (port.Kernel, port);
+        }
+
+        /// <summary>1 回の上限を越える撤去と Add は、待ち手を返して戻り、Continue で終わる。偽の port は、頼まれただけで違反にする。</summary>
+        internal static string? OverLimitContinues()
+        {
+            // 1,333 個体（根・36 の枝・枝ごとに 36 の葉）。1 つの親に並べると、兄弟どうしの見直しで検査だけが遅くなる。
+            const int width = 36;
+            var names = new List<string> { "P" };
+            for (int b = 0; b < width; b++)
+            {
+                names.Add("B" + b + ":P:req");
+                for (int i = 0; i < width; i++) names.Add("L" + b + "_" + i + ":B" + b + ":req");
+            }
+
+            (SceneKernel kernel, CountingPort port) = NewCounting(Defs.Of(names.ToArray()));
+            KernelRequest? request = kernel.Add(0).Request;
+            if (request == null || request.IsSettled || port.Continues != 1) return "1,333 個体の Add が、待ち手を返して続きを 1 回頼まない: " + port.Continues;
+            for (int i = 0; i < 100 && !request.IsSettled; i++) kernel.Continue();
+            if (!request.IsSettled || request.Outcome.Kind != KernelRequestOutcomeKind.Ready) return "続きで Add が Ready にならない";
+
+            int asked = port.Continues;
+            KernelRemoval removal = kernel.Remove(kernel.Find(0)!);
+            if (removal.IsSettled || port.Continues != asked + 1) return "1,333 個体の撤去が、待ち手を返して続きを 1 回頼まない";
+            for (int i = 0; i < 100 && !removal.IsSettled; i++) kernel.Continue();
+            if (!removal.IsSettled || removal.Outcome.End != KernelEndReason.Removed || kernel.Instances.Count != 0) return "続きで撤去が終わらない";
+            asked = port.Continues;
+            kernel.Continue();
+            if (port.Continues != asked) return "仕事の無い続きが、また続きを頼んだ";
+
+            var fake = new CaseRun(Spec(Defs.Of("A")), false);
+            fake.Port.ContinueLater();
+            return fake.Port.Violations.Count == 1 ? null : "偽の port が、続きを頼まれた事を違反にしない";
+        }
+
+        /// <summary>port が段の開始で投げても、同じ段は 2 回始まらず、後から返した完了で先へ進む。</summary>
+        internal static string? PortExceptionDoesNotRestart()
+        {
+            (SceneKernel kernel, CountingPort port) = NewCounting(Defs.Of("A"));
+            port.ThrowAt = KernelStage.PreLoad;
+            try
+            {
+                kernel.Add("A");
+                return "port の例外が、呼び手に届かない";
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            kernel.Continue();
+            if (port.Started.Count != 1) return "同じ段が " + port.Started.Count + " 回始まった";
+            KernelInstance a = kernel.Find(0)!;
+            kernel.Complete(a, KernelStage.PreLoad, KernelStageResult.Succeeded);
+            return a.Ready && port.Started.Count(x => x == KernelStage.PreLoad) == 1 ? null : "投げた段の完了の後に進まない";
         }
 
         private static CaseStep Abandon(string label) => new CaseStep("Abandon(" + label + ")", r => r.Guard(() => r.Port.DoAbandon(r.I(label).Id, false)));

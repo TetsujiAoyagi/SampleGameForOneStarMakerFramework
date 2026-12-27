@@ -335,6 +335,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _trace.Event(TraceKind.Cancel, _traceOf[instance], stage.ToString());
         }
 
+        /// <summary>台本の規模では、1 回の呼び出しの上限に達しない（達したら、規則の組が回り続けている）。</summary>
+        public void ContinueLater() => throw new InvalidOperationException("台本の途中で、中核が続きを頼んだ");
+
         public void Receive(in KernelEffect e)
         {
             switch (e.Kind)

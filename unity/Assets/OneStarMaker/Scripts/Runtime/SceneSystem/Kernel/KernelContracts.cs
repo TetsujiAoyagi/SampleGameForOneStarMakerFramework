@@ -315,11 +315,18 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// 段を実際に行う外の code。中核は状態を書き終えてから呼ぶ。port はこの中から中核の API を
     /// 同期に呼んでよい（中核は再入せず、事実を書いて印を立てて戻る）。個体は参照で渡す: 中核は終わった個体を持たないので、
     /// 番号からは引けない。段の完了は、受けた個体の参照で返す。
+    /// 利用者の code の例外は段の結果に直し、中核へ投げない。投げても、渡した効果がもう一度渡る事は無い。
     /// </summary>
     internal interface IKernelPort
     {
         void StartStage(KernelInstance instance, KernelStage stage);
         void RequestCancel(KernelInstance instance, KernelStage stage);
         void Receive(in KernelEffect effect);
+
+        /// <summary>
+        /// 1 回の呼び出しで進める量の上限に達したので、中核は仕事を残して戻る。後で（この呼び出しの外で）SceneKernel.Continue を呼ぶ。
+        /// 続きの前に別の API が呼ばれれば、そこでも進む。上限の度に呼ぶので、予約が既に在れば足さなくてよい。
+        /// </summary>
+        void ContinueLater();
     }
 }

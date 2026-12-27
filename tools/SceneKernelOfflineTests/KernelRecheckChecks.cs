@@ -165,6 +165,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
+            /// <summary>この列の規模では、1 回の pump の上限に達しない（達したら、規則の組が回り続けている）。</summary>
+            public void ContinueLater()
+            {
+                Result.StepLimit = true;
+                Result.Error ??= "L2 1 回の pump の規則の適用が上限に達した";
+            }
+
             public void Receive(in KernelEffect effect)
             {
                 KernelInstance m = effect.Instance;
@@ -324,12 +331,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 try
                 {
                     api();
-                }
-                catch (InvalidOperationException ex) when (ex.Message.StartsWith("L2", StringComparison.Ordinal))
-                {
-                    // 再入の出し入れが歩の上限に達した。両方の形で同じ所で起きるはずなので、列はここで止める。
-                    Result.StepLimit = true;
-                    Hash(-9);
                 }
                 finally
                 {
@@ -630,6 +631,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             public void Receive(in KernelEffect effect)
             {
             }
+
+            public void ContinueLater() => throw new InvalidOperationException("L2 上限の規模の内で、続きを頼まれた");
         }
 
         /// <summary>L1 の 256 個体の撤去で、個体を見た回数が上限以下（後から遅くなった時に落とす）。</summary>

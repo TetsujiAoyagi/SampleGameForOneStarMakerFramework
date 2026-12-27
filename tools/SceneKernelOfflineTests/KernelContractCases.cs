@@ -93,15 +93,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         internal string? Guard(Action a)
         {
-            try
-            {
-                a();
-            }
-            catch (InvalidOperationException ex) when (ex.Message.StartsWith("L2", StringComparison.Ordinal))
-            {
-                return "違反: " + ex.Message;
-            }
-
+            a();
             return Violation();
         }
     }

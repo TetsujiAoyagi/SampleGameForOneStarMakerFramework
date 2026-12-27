@@ -9,7 +9,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// <summary>
     /// 状態の検査（HANDOFF §5 の S1〜S23、L1 と、見限りの S24〜S27、L3）。偽の port の記録（port が受けた効果と、port が行った段の結果）
     /// だけから判定する。中核の内部は読まない（中核の自己申告で判定すると、規則と一緒に壊れた値が通る）。
-    /// C1 は KernelExplorer、L2 は中核の pump の歩の上限（例外）で見る。
+    /// C1 は KernelExplorer、L2 は偽の port が続きを頼まれた事（FakeKernelPort.ContinueLater）で見る。
     /// </summary>
     internal static class KernelInvariants
     {
@@ -181,6 +181,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
             while (a >= 0 && a != x.Id) a = port.Instances[a].ParentId;
             if (a < 0) port.Violate("S32 失敗の元が、自分でも子孫でもない: " + lbl);
+        }
+
+        /// <summary>S34: 閉鎖では、scope を残した個体の知らせが、ほかのどの効果よりも先に全部届く。</summary>
+        internal static void CheckScopesLeftFirst(FakeKernelPort port, KernelEffectKind kind)
+        {
+            foreach (PortInstance x in port.Instances)
+            {
+                if (!x.IsEnded && !x.ScopeLeft && (x.ExitRequired & (1 << KernelStageTable.Scope)) != 0)
+                {
+                    port.Violate("S34 閉鎖で、残った scope の知らせより先に効果が届いた: " + kind + "（" + port.Label(x) + "）");
+                }
+            }
         }
 
         // ── 見限り（S24〜S27） ─────────────────────────────────────────
