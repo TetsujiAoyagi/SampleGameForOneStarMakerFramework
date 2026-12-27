@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E と P は GO。判定 W は NO-GO の後、B の修正（test だけ）と、その差分の発見 C・独立レビューが阻害なしで終わり、Hβ を固定し直した。次は判定 W の続き）
+- status: `C`（revision 1。判定 E・P・W は GO。W は、NO-GO の後の B の修正（test だけ）を経て、続きで GO になった。次は証拠の監査）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `d2c6aaf004832958550b11aa2751217144689c76`
@@ -15,16 +15,16 @@
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の結果欄、Architecture §21 §9・§24 §16.7・§28、`tools/Harness/README.md`
 - Phase A の固定入力: この票を含む凍結の commit の HANDOFF。合成の場合と期待は §5.4 の表に全部在り、Git の外の補助 file と機械向けの期待値は無い
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W（NO-GO）は、生の証拠と記録が 1 つずつ
+- evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W は、NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ。測定用の build と飛行 13 本は、NO-GO の時の分に在る
 - C' blind bundle の取得案内・状態: 未生成
 - 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束。判定 W の NO-GO の対象）。修正の後の Hβ は `d2c6aaf004832958550b11aa2751217144689c76` で固定した（2026-12-27。差分は test の 1 file だけ。発見 C と独立レビューは収束）。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: 修正の差分のレビューは収束した（§7 の「発見 C（B-2 の修正。差分だけ）」と §8 の「独立レビュー（B-2 の修正。差分だけ）」）。次は **判定 W の続きの担当**（新しいセッション）。
-  - する事: 下の「判定 W の続き」の行。結果は §7 に「判定 W の続き」として足し、W1〜W5 の判定を書く。足した証拠は、生の証拠と記録に分けて固定し、取得を確かめる。
-  - 往復: §2.5 の「W の再分割」の 3 は、この修正で 1 回になった。2 回を超えたら再分割する。
-  - 判定 W の続き: 差分が test だけなら、測定用の build と飛行 13 本を再利用し、限定 run と X7・X8・X15 を取り直す。他の patch は [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検で決め、表を直す。W1 の file の一覧は新しい head で照合し直す。
-  - X8 の patch の本体は判定 W の生の証拠に、照合 script・診断・測定用の Player の所在は判定 W の記録に在る。
-  - Unity の run・build・飛行の前に毎回、他の Unity・build・test が動いていない事を確かめる。動いていれば、止めずに待つ。
-  - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
+- 引継ぎ票: 判定 W の続きは GO で終わった（§7 の「判定 W の続き」）。次は **証拠の監査**（C' の後半。E・P・W をまとめて 1 回。A・B・C に関わっていない新しいセッション）。
+  - 進行役がする事: 監査の blind の入力を固定して渡す。中身は、凍結版の HANDOFF（§0 の「A3 凍結記録」の commit）、所見を含まない B の結果（§6 は「B-1」と「B-2」だけ。「修正」の 2 つの節は判定の所見を含む）、implementation base から implementation head までの完全 diff（`docs/handoff/` を除く）、生の証拠の取得案内 5 つ（E の 2 つ、P、W の 2 つ）。記録の取得案内と §7・§8 は渡さない。
+  - 監査の後: 判定 C の所見と突き合わせ、§8 に記入する。阻害が無ければ、最終の head で全回帰ゲートを 1 回（`-WithGraphics`）。
+  - 往復: §2.5 の「W の再分割」の 3 は 1 回のまま（判定 W の続きで code は直していない）。
+  - 証拠の head: E・P は Hα、W の build・飛行と X9〜X11・X16・X17 は修正の前の Hβ、限定 run と X7・X8・X15 は今の Hβ。再利用の表は §7 と、続きの生の証拠に在る。
+  - Unity の run の前に毎回、他の Unity・build・test が動いていない事を確かめる。動いていれば、止めずに待つ。
+  - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
   - push、PR のコメントと状態ブロックの更新、独立レビュー・証拠の監査の §8 への記入は進行役がする。他の担当は、担当の節と §0 の票を直した記録 commit を切って終える。直した後の `docs-audit` を通す。
@@ -978,6 +978,51 @@ E・P の飛行と build-4 は、W1 の差分が一覧に収まり、guard の�
 - 実行した他の確認: `contract-audit` は違反 0。`tools/Harness/` の差分は 0 なので、offline test は流していない。
 - 未実行: X8 の修正と判定 W の続き、証拠の監査、全回帰ゲート。
 - 担当: B・レビュー・判定 E・P とは別の新しいセッション（Claude Opus 5.6）。
+
+#### 判定 W の続き（2026-12-27。修正の後の Hβ）
+
+- **判定: GO。** W1〜W5 の全部が成立した。E・P の GO と合わせて、§2.5 の 3 つの問いは全部 GO である。
+- 対象: Hβ = `d2c6aaf004832958550b11aa2751217144689c76`（専用の checkout。run の前後とも差分は 0）。前の Hβ（`e44fb139`）からの `D` は `ContentSceneLoadWidthTests.cs` の 1 file だけで、製品の code の差分は 0。
+- 流した物: 限定 run 1 本と、X7・X8・X15 の patch の run。どれも 1 回目で自然終了し、強制停止と compile error は 0。再分割の 3 の往復は 1 回のままである。
+
+| 条件 | 結果 | 根拠 |
+|---|---|---|
+| W1 | 成立 | X10（再利用）。新しい head で照合し直した: Hα からの差分の 13 file は全部 §4 の一覧に在り、runtime の 4 つの `.cs` は guard の外の本文が Hα と同じ。`tools/`・ProjectSettings・Packages の差分は 0。受領書の define は前の判定 W のとおり |
+| W2 | 成立 | 限定 run と X7（取り直し）、X9・X11・X16・X17（再利用） |
+| W3 | 成立 | 限定 run と X8・X15（取り直し）。X8 で、名指しの test が期待どおり赤になった |
+| W4 | 成立 | 前の判定 W の飛行 13 本を再利用 |
+| W5 | 成立 | 同上。値は前の判定 W の表のとおり |
+
+**判定必須の test の限定 run:** 152 件が全部成功（失敗・skip は 0）。完全名の集合は前の判定 W の限定 run と 1 件も違わないので、class ごとの件数は前の表と同じである。
+
+**取り直した patch（前の判定 W と同じ bytes がそのまま当たった。どれも 33 件の run）:**
+
+| patch | 赤になった test と理由 |
+|---|---|
+| X7 | Width の 1 件（同じ identity が 2 回 native へ渡る）と、Gate の 3 件（2 つ目・3 つ目が待たずに進む） |
+| X8 | `CloseDuringTwoLoads_WaitsForBoth_UnloadsBoth_AndRejectsLaterLoads`（B がロード中のまま drain が 1）と、close が先の `AdoptionAndCloseDuringTwoLoads_BothEnd`（先に待った側が進んだ） |
+| X15 | 預かりと close の 2 件、預かり 2 本、Gate の 1 件（どれも「待ちが終わらない」） |
+
+**誤った実装の patch の再利用（前の判定 W の表を、この表で置き換える）:** 元の head から新しい head までの累積の `D` で、patch ごとに点検した。E・P の patch の `D` は 13 file、W の patch の `D` は 1 file である。
+
+| patch | 受け入れ条件 | 名指しの test（赤になった class） | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| X7 | W2 | `MeasuredSceneLoadGateTests`・`ContentSceneLoadWidthTests` | `d2c6aaf0` | 取り直し | 点検 2（名指しの test の file に差分） |
+| X8 | W3 | `ContentSceneLoadWidthTests` | `d2c6aaf0` | 取り直し | 点検 2 と 4（指摘の違反根拠が W3） |
+| X15 | W3 | `MeasuredSceneLoadGateTests`・`ContentSceneLoadWidthTests` | `d2c6aaf0` | 取り直し | 点検 2 と 4 |
+| X9・X11・X16・X17 | W2 | `MeasuredSceneLoadGateTests` | `e44fb139` | 再利用 | 点検 1〜4 を満たす。`D` は test の側だけで、変わった file を Gate の test は使わない |
+| X10 | W1 | `PlayerBuildKindDefinesTests` | `e44fb139` | 再利用 | 同上 |
+| X1・X6 | E3 | 判定 E の続きの表と同じ | `cb6cd535` | 再利用 | 点検 1〜4 を満たす。`D` の製品の file は guard の中と build の種類だけで、誤りから assert までの経路に入らない |
+| X2・X3・X4・X12 | E2 | 同上 | `cb6cd535` | 再利用 | 同上 |
+| X5 | E1 | 同上 | `cb6cd535` | 再利用 | 同上 |
+| X13・X14・X18 | E6 | 同上 | `cb6cd535` | 再利用 | 同上 |
+
+**build と飛行の再利用:** `D` は Editor だけの test の assembly の file なので、Player の build の入力にも、Editor と Player の飛行の経路にも届かない。測定用の Player の 300 file は、build の時に残した hash の一覧と今も一致した。E・P の飛行と build-4 を再利用する理由は、前の判定 W と同じである（Hα からの差分の製品の側は変わっていない）。
+
+- 証拠: 生の証拠と記録に分けて固定し（local）、取得して中の全 file の hash を確かめた。
+- 実行した他の確認: `contract-audit` と `docs-audit` は違反 0。`tools/Harness/` の差分は 0 なので、offline test は流していない。
+- 未実行: 証拠の監査、全回帰ゲート。
+- 担当: B・レビュー・前の判定 W とは別の新しいセッション（Claude Opus 5.6）。
 
 ## 8. Phase C'
 
