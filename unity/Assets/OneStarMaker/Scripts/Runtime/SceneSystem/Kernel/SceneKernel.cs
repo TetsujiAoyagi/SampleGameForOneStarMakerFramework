@@ -51,20 +51,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 依らない事（C1）を検査が確かめるための生成引数。規則の順は、既定の前から（作った順）。
         /// </summary>
         private readonly bool _scanBackward;
-        /// <summary>
-        /// 外す契約の変更（K1b の検査のための生成引数。製品の挙動を選ぶ設定ではない）。既定は何も外さない（K1a と同じ）。
-        /// 撤去は K2（KernelContractVariant を参照）。
-        /// </summary>
-        private readonly KernelContractVariant _variant;
         /// <summary>終わっていない個体だけ（作った順）。終わった個体は、終わった歩で外す。</summary>
         private readonly List<KernelInstance> _instances = new List<KernelInstance>();
         /// <summary>作った個体の数（次の個体の通し番号）。</summary>
         private int _createdCount;
         private readonly KernelMateScan _mates;
         /// <summary>
-        /// 毎周、全部の個体を見直す（検査のための生成引数。製品の呼び手は指定しない）。変わった個体だけを見直す向きとの突き合わせと、
-        /// 契約の変更を外した変種が使う（待つ相手の表は、既定の規則の分しか持たない）。この向きは、候補・待ち手・pump の間の
-        /// 仲間の控えを使わない（共有すると、同じ誤りが両方に出て突き合わせが通る）。
+        /// 毎周、全部の個体を見直す（検査のための生成引数。製品の呼び手は指定しない）。変わった個体だけを見直す向きとの突き合わせに
+        /// 使う。この向きは、候補・待ち手・pump の間の仲間の控えを使わない（共有すると、同じ誤りが両方に出て突き合わせが通る）。
         /// </summary>
         private readonly bool _rescanAll;
         private readonly KernelRecheck _recheck;
@@ -83,14 +77,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             internal readonly KernelInstance Instance;
             internal readonly KernelCloseReason Reason;
-            /// <summary>閉鎖の根。既定は自分。drain の後の遅らせた閉じ（Δ5 を外した変種）だけが、閉じた部分木の個体を根にする。</summary>
-            internal readonly KernelInstance Root;
 
-            internal Closing(KernelInstance instance, KernelCloseReason reason, KernelInstance? root = null)
+            internal Closing(KernelInstance instance, KernelCloseReason reason)
             {
                 Instance = instance;
                 Reason = reason;
-                Root = root ?? instance;
             }
         }
 
@@ -109,13 +100,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         internal SceneKernel(KernelDefinitions definitions, IKernelPort port, bool scanBackward = false,
-            KernelContractVariant variant = default, bool rescanAll = false)
+            bool rescanAll = false)
         {
             _definitions = definitions;
             _port = port;
             _scanBackward = scanBackward;
-            _variant = variant;
-            _rescanAll = rescanAll || !variant.IsDefault;
+            _rescanAll = rescanAll;
             _mates = new KernelMateScan(scanBackward);
             _recheck = new KernelRecheck(scanBackward);
             _slots = new KernelNameSlots(definitions.Count);
@@ -128,7 +118,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal int PendingCompletionCount => _completions.Count;
         internal bool IsDisposed => _disposed;
         internal bool ScanBackward => _scanBackward;
-        internal KernelContractVariant Variant => _variant;
         internal bool RescanAll => _rescanAll;
 
         // ── API: 事実を書いて pump を起こす ─────────────────────────────
@@ -164,7 +153,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 return default;
             }
 
-            KernelAddPlan plan = KernelRequests.Resolve(_definitions, _instances, _slots, name, explicitParent, _variant);
+            KernelAddPlan plan = KernelRequests.Resolve(_definitions, _instances, _slots, name, explicitParent);
             if (plan.Rejected)
             {
                 return default;
@@ -178,18 +167,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             else
             {
                 KernelInstance? parent = plan.Parent;
-                bool parentCreated = false;
                 foreach (int ancestor in plan.MissingAncestors)
                 {
                     KernelScanProbe.Look(1);
-                    KernelInstance created = CreateInstance(ancestor, parent);
-                    WriteAcceptanceFacts(created, explicitParent, parentCreated);
-                    parent = created;
-                    parentCreated = true;
+                    parent = CreateInstance(ancestor, parent);
                 }
 
                 target = CreateInstance(name, parent);
-                WriteAcceptanceFacts(target, explicitParent, parentCreated);
             }
 
             var request = new KernelRequest(target);
@@ -207,63 +191,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             Pump();
             return new KernelAddResult(request);
-        }
-
-        /// <summary>
-        /// 受理の時の事実（契約の変更 Δ6・Δ7 を外した変種だけが書く。既定の中核では何もしない）。要求の子（親の Active で
-        /// 始まる子）に、親の要る深さを書く。受理の後に変えない。
-        /// </summary>
-        private void WriteAcceptanceFacts(KernelInstance c, KernelInstance? explicitParent, bool parentCreated)
-        {
-            KernelInstance? q = c.Parent;
-            if (q == null || !_definitions.StartsAtParentActive(c.Name) || (!_variant.WithoutDelta6 && !_variant.WithoutDelta7))
-            {
-                return;
-            }
-
-            bool parentActive = !q.IsClosed && KernelGuards.IsActiveLikeDirector(q);
-            if (explicitParent != null)
-            {
-                // 親の個体を指した要求（Δ6 の (a)(b)）。
-                if (!_variant.WithoutDelta6) return;
-                if (parentActive)
-                {
-                    _variant.Row("Δ6.a");
-                }
-                else
-                {
-                    c.WaitsForParentReady = true;
-                    _variant.Row("Δ6.b");
-                }
-
-                return;
-            }
-
-            if (parentCreated)
-            {
-                // 同じ Add が作った祖先の子（Δ7 の (i)）。
-                if (!_variant.WithoutDelta7) return;
-                c.AncestorJoin = KernelAncestorJoin.CreatedWithAncestor;
-                _variant.Row("Δ7.i");
-                return;
-            }
-
-            if (q.Depth == KernelStageTable.Slot && !_slots.IsFirstInLine(q))
-            {
-                // 親の名前の最新が、旧い世代の通過を待つ未登録の次の世代（Δ6 の (d)）。
-                if (!_variant.WithoutDelta6) return;
-                c.WaitsForParentReady = true;
-                _variant.Row("Δ6.d");
-                return;
-            }
-
-            if (!parentActive && !q.Ready)
-            {
-                // 既に在るロード中（Active の前）の生きた祖先に合流した（Δ7 の (iii)）。
-                if (!_variant.WithoutDelta7) return;
-                c.AncestorJoin = KernelAncestorJoin.JoinedLoadingAncestor;
-                _variant.Row("Δ7.iii");
-            }
         }
 
         /// <summary>
@@ -289,30 +216,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 {
                     m.RemoveDeferred = true;
                     Changed(m);
-                    if (_variant.WithoutDelta1)
-                    {
-                        // 必須の子への Remove は、親が Ready に達するか終わるまで遅らせる（Δ1 の (c)。K1a のまま）。
-                        // 自分の Ready を待つだけの Remove（保留した個体への 2 回目など）は (c) ではないので記録しない。
-                        if (KernelGuards.RemoveWaitsForParent(m, _definitions))
-                        {
-                            _variant.Row("Δ1.c");
-                        }
-
-                        DeferRemoveUntilReady(m);
-                    }
-                }
-                else if (_variant.WithoutDelta1 && !m.Ready
-                         && (KernelGuards.PastDeadline(m, _definitions) || KernelGuards.GroupRoot(m, _definitions) != m))
-                {
-                    DeferRemoveUntilReady(m);
                 }
                 else
                 {
-                    if (_variant.WithoutDelta1 && !m.Ready)
-                    {
-                        _variant.Row("Δ1.i");
-                    }
-
                     CloseOne(m, KernelCloseReason.Removed);
                 }
             }
@@ -359,46 +265,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             PropagateAbandonment();
             Pump();
             return true;
-        }
-
-        /// <summary>
-        /// Δ1 を外した変種の保留（今の契約の (ii)）: 遅らせた Remove の事実として受理し、Ready の後に「遅らせた Remove が効く」で
-        /// 閉じる。遅らせた時点で、子孫のうち必須で繋がらない物（段を持った子孫を含む）を、API の時点で「親が閉じた」で閉じる（(b)）。
-        /// 合流と、この個体を親にする受理の拒否（(a)）は、K1a の IsLeaving のまま。
-        /// </summary>
-        private void DeferRemoveUntilReady(KernelInstance m)
-        {
-            _variant.Row("Δ1.ii");
-            m.RemoveDeferred = true;
-            m.RemoveUntilReady = true;
-            var batch = new List<Closing>();
-            CollectUnchainedDescendants(m, batch);
-            if (batch.Count > 0)
-            {
-                _variant.Row("Δ1.b");
-                CloseTogether(batch);
-            }
-        }
-
-        private void CollectUnchainedDescendants(KernelInstance m, List<Closing> batch)
-        {
-            foreach (KernelInstance x in m.Children)
-            {
-                KernelScanProbe.Look(1);
-                if (x.IsEnded || x.IsClosed)
-                {
-                    continue;
-                }
-
-                if (_definitions.KindOf(x.Name) == KernelChildKind.Required)
-                {
-                    CollectUnchainedDescendants(x, batch);
-                }
-                else
-                {
-                    batch.Add(new Closing(x, KernelCloseReason.ParentClosed));
-                }
-            }
         }
 
         /// <summary>要求を 1 件取り下げる。その要求だけがその場で決着し、需要を見直す。</summary>
@@ -517,17 +383,17 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 AddFailedParents(batch, batch[i]);
             }
 
-            // 組の全部に理由を書いてから子孫へ伝える（各個体が自分の閉鎖の根になる。drain の後の遅らせた閉じだけは、閉じた部分木の個体が根）。
+            // 組の全部に理由を書いてから子孫へ伝える（各個体が自分の閉鎖の根になる）。
             foreach (Closing c in batch)
             {
                 KernelScanProbe.Look(1);
-                MarkClosed(c.Instance, c.Reason, c.Root);
+                MarkClosed(c.Instance, c.Reason, c.Instance);
             }
 
             foreach (Closing c in batch)
             {
                 KernelScanProbe.Look(1);
-                CloseDescendants(c.Instance, c.Root);
+                CloseDescendants(c.Instance, c.Instance);
             }
         }
 
@@ -572,86 +438,19 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// </summary>
         private void CloseDescendants(KernelInstance m, KernelInstance root)
         {
-            // Δ5 を外した変種の drain: 閉じた部分木に、締切を越えた群に居て Active の前の個体が在れば、締切を越えた群の個体を
-            // 閉じずに前進させ（遅らせた閉じ）、締切の前の群の個体は今のまま閉じる。効くのは閉じる規則「遅らせた閉じが効く」。
-            bool drain = _variant.WithoutDelta5 && SubtreeLoadingPastDeadline(root, root);
             foreach (KernelInstance x in m.Children)
             {
                 KernelScanProbe.Look(1);
                 if (!x.IsEnded && !x.IsClosed)
                 {
-                    if (drain && DrainEligible(x, root))
-                    {
-                        if (!x.DrainDeferred)
-                        {
-                            x.DrainDeferred = true;
-                            x.DrainRoot = root;
-                            _variant.Row("Δ5");
-                        }
-                    }
-                    else
-                    {
-                        MarkClosed(x, KernelCloseReason.ParentClosed, root);
-                    }
-
+                    MarkClosed(x, KernelCloseReason.ParentClosed, root);
                     CloseDescendants(x, root);
                 }
             }
         }
 
-        /// <summary>
-        /// drain で閉じずに前進させてよい個体（Δ5）: 締切を越えた群に居て、その群が丸ごと閉じた部分木の中に在り（群の根が閉じた
-        /// 個体 root の真の子孫）、群の根が閉じていない。閉じた個体と同じ群の個体（root 自身の群、root より上に根の在る群）と、根が
-        /// 先に閉じた群は、根や親が無いと前進できないのでロード中ではなく、今のまま閉じる。
-        /// </summary>
-        private bool DrainEligible(KernelInstance x, KernelInstance root)
-        {
-            KernelInstance g = KernelGuards.GroupRoot(x, _definitions);
-            if (!g.PhysicalStarted || g == root || (g != x && g.IsClosed))
-            {
-                return false;
-            }
-
-            for (KernelInstance? a = g.Parent; a != null; a = a.Parent)
-            {
-                KernelScanProbe.Look(1);
-                if (a == root)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>部分木に、閉じていない・drain で前進させてよい・Active の前の個体が居るか（Δ5）。</summary>
-        private bool SubtreeLoadingPastDeadline(KernelInstance m, KernelInstance root)
-        {
-            foreach (KernelInstance x in m.Children)
-            {
-                KernelScanProbe.Look(1);
-                if (x.IsEnded || x.IsClosed)
-                {
-                    continue;
-                }
-
-                if ((DrainEligible(x, root) && !KernelGuards.IsActiveLikeDirector(x)) || SubtreeLoadingPastDeadline(x, root))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private void MarkClosed(KernelInstance m, KernelCloseReason reason, KernelInstance root)
         {
-            if (reason == KernelCloseReason.ParentClosed && m.WaitsForParentReady && m.Depth == KernelStageTable.Slot)
-            {
-                // 親の Ready を待っている子の要求が、親の部分木の閉じで「親が閉じた」で決着する（Δ6 の (c)）。
-                _variant.Row("Δ6.c");
-            }
-
             m.Closed = reason;
             m.ClosureRoot = root;
             m.HoldsReadyRequest = false;
@@ -680,7 +479,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 foreach (KernelInstance m in _instances)
                 {
                     KernelScanProbe.Look(1);
-                    if (KernelRequests.NeedsWithdrawClose(m, _definitions, _variant))
+                    if (KernelRequests.NeedsWithdrawClose(m))
                     {
                         batch.Add(new Closing(m, KernelCloseReason.Withdrawn));
                     }
@@ -1121,7 +920,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (reason != KernelCloseReason.None)
                 {
                     batch ??= new List<Closing>();
-                    batch.Add(new Closing(m, reason, m.DrainDeferred ? m.DrainRoot : null));
+                    batch.Add(new Closing(m, reason));
                 }
             }
 
@@ -1151,7 +950,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (reason != KernelCloseReason.None)
                 {
                     batch ??= new List<Closing>();
-                    var closing = new Closing(m, reason, m.DrainDeferred ? m.DrainRoot : null);
+                    var closing = new Closing(m, reason);
                     int at = batch.Count;
                     batch.Add(closing);
                     while (at > 0 && (_scanBackward ? batch[at - 1].Instance.Id < m.Id : batch[at - 1].Instance.Id > m.Id))
@@ -1188,12 +987,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             // 遅らせた Remove が効く: 鎖の上の親が Ready に達し、祖先に遅らせた Remove が無い（上の物が先に効く）。
-            // Δ1 を外した変種の保留も、自分の Ready の後に同じ規則で効く。Δ5 を外した変種の drain の遅らせた閉じも、同じ規則で
-            // 「部分木のロード中の個体が全部 Active か終わりになった」時に効く（閉じる規則を増やさない）。
-            KernelCloseReason deferred = KernelGuards.DeferredClosing(m, _definitions);
-            if (deferred != KernelCloseReason.None)
+            if (m.RemoveDeferred && !KernelGuards.RemoveMustWait(m, _definitions))
             {
-                return deferred;
+                return KernelCloseReason.Removed;
             }
 
             // 隔離された名前か、見限られた個体の後ろで、まだ枠を取っていない個体は、枠を待たずに失敗する。
@@ -1295,12 +1091,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     }
 
                     row = KernelStageTable.Rows[KernelStageTable.Physical];
-                    if (!_variant.IsDefault)
-                    {
-                        // 締切の事実（変種だけが書く。既定の中核の状態の写しを変えないため）。
-                        m.PhysicalStarted = true;
-                    }
-
                     StartStage(m, row.Enter, row.EnterStartState);
                     return true;
                 case KernelStageTable.RequiredChildren:
@@ -1471,16 +1261,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 {
                     if (!m.Descending && !m.IsClosed)
                     {
-                        if (_variant.WithoutDelta1 && !m.OwnedByDefinition && !m.RemoveDeferred && !KernelRequests.HasDemand(m))
-                        {
-                            // Δ1 を外した変種: 締切を越えて需要が 0 になった個体は、Ready を固定する歩で需要を数えて「取り下げ」で閉じる。
-                            _variant.Row("Δ1.d");
-                            CloseOne(m, KernelCloseReason.Withdrawn);
-                        }
-                        else
-                        {
-                            MakeReady(m);
-                        }
+                        MakeReady(m);
                     }
                 }
                 else

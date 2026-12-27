@@ -444,7 +444,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             var result = new RunResult { Trace = trace ? new List<string>() : null };
             var port = new Port(tree.Defs, (ulong)seed, tree.Focus, result);
-            port.Kernel = new SceneKernel(tree.Defs, port, backward, default, rescanAll);
+            port.Kernel = new SceneKernel(tree.Defs, port, backward, rescanAll);
             if (clean) port.CleanCheck = LeftOver;
             try
             {

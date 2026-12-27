@@ -8,11 +8,11 @@ Scene の寿命の中核（`Scripts/Runtime/SceneSystem/Kernel/`）と今の `Sc
 |---|---|
 | `Core/ComparisonScript.cs` | 台本の語彙（`Add`・`AddChild`・`Remove`・`Withdraw`・`Complete`・`Flow`・`Arm`・`Dispose`）と定義 |
 | `Core/ComparisonTrace.cs` | 観測の写し（歩ごと・種類ごとの列）、比べる関数（種類ごとの最初の違い） |
-| `Core/KernelDriver.cs` | 中核の adapter、比べる組、変種の組、行の記号の記録 |
+| `Core/KernelDriver.cs` | 中核の adapter |
 | `Core/ComparisonCases.cs` | 写した K1a の契約の例 21 件と await の地図 15 件、K1b の台本、golden の表 |
 | `Core/GeneratedCases.cs` | 生成した台本（.NET の program が書く。手で編集しない） |
 | `Core/KernelCopyExpectations.cs` | 写した 36 件の期待（.NET の `k1a-copy:<id>` が当てる） |
-| `Core/DiffInjection.cs`・`Core/KernelSelfChecks.cs` | 自己検査の材料 |
+| `Core/DiffInjection.cs` | 自己検査の材料 |
 | `DirectorDriver.cs`・`Gated*.cs` | Director の adapter（`TestableSceneDirector` と、段を握る `SceneBase`・`UIView`・`IAssetManagement` の包み） |
 | `KernelComparisonTests.cs`・`KernelComparisonSelfTests.cs` | Unity の test |
 

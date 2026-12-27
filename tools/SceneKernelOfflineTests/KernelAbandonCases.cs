@@ -10,7 +10,7 @@ using static OneStarMaker.SceneKernelOfflineTests.KernelContractCases;
 namespace OneStarMaker.SceneKernelOfflineTests
 {
     /// <summary>
-    /// 見限り（SceneKernel.Abandon）の検査の対象: 探索の id と予算、入力列を固定した契約の例、今の契約の組での例。
+    /// 見限り（SceneKernel.Abandon）の検査の対象: 探索の id と予算、入力列を固定した契約の例。
     /// 期待は中核の code からではなく、HANDOFF（K2a）§5 の表から書いた。
     /// </summary>
     internal static class KernelAbandonCases
@@ -24,12 +24,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
         };
 
         private static readonly string[] LateOnlyInCi = { "two_roots", "grid_line_req_inc_r2", "grid_line_inc_req_r2" };
-
-        /// <summary>await の地図のうち、既定の中核では流れ、今の契約の組でだけ止まる形（Ready の前の Remove の保留による）。</summary>
-        internal static readonly string[] StuckOnlyToday =
-        {
-            "stabled_awaits_self_removal", "required_stabled_awaits_root_removal", "nested_required_awaits_root_removal",
-        };
 
         private static readonly HashSet<string> WideIds = new HashSet<string>(Wide().Select(x => x.Id));
 
@@ -352,22 +346,5 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     && Ended(r, "M#0", KernelEndReason.ParentClosed) && r.Running("P#0", ViewOut)),
                 Drain,
                 Expect("全部が終わる", r => r.AllEnded && Ended(r, "P#0", KernelEndReason.Removed)));
-
-        /// <summary>
-        /// 今の契約の組では、保留された Remove の退場が、見限りで OnStabled の戻りより先に始まる。望む振る舞いではなく、この組では
-        /// 「片付けの待ちを飛ばさない」が成り立たない事の記録。Δ1 を採らないと決まれば、見限りの規則と一緒に期待を逆にし、
-        /// 採れば変種と一緒に消す（K2c）。
-        /// </summary>
-        internal static ContractCase TodayCase()
-        {
-            ContractCase c = Case("stabled_exit_starts_early", KernelScenarios.One, "",
-                Add("A"), ToActive("A#0"), Remove("A#0"),
-                Expect("Remove は保留で、閉じない", r => !r.I("A#0").IsClosed && r.I("A#0").PendingRemovals.Count == 1),
-                Abandon("A#0"),
-                Expect("Remove は見限りで決着する", r => AbandonedRemovals(r, "A#0", false)),
-                Expect("OnStabled が戻る前に ViewOut が始まる", r => r.Running("A#0", Stab) && r.Running("A#0", ViewOut)),
-                Drain, Expect("A は終わる", r => r.AllEnded));
-            return new ContractCase(c.Id, c.Spec.AsToday(), c.Source, c.Steps);
-        }
     }
 }

@@ -97,17 +97,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal SceneState EmittedState;
 
         // ── 契約の変更を外した変種（K1b の検査）だけが書く事実。既定の中核では既定値のまま（KernelContractVariant）。──
-        /// <summary>受理の時に書く: 親の Ready の後に枠を取る（Δ6 の (b)(d)）。</summary>
-        internal bool WaitsForParentReady;
         /// <summary>受理の時に書く: 祖先への結び方（Δ7 の (i)(iii)）。</summary>
         internal KernelAncestorJoin AncestorJoin;
-        /// <summary>実体のロードを始めた（群の根なら、群の全部が締切を越えた）。Δ1・Δ4・Δ5 の締切の判定に使う。</summary>
-        internal bool PhysicalStarted;
-        /// <summary>遅らせた Remove を、自分の Ready の後に効かせる（Δ1 の (ii)）。</summary>
-        internal bool RemoveUntilReady;
-        /// <summary>閉じた部分木の drain を待つ遅らせた閉じ（Δ5）。DrainRoot はその部分木の閉じた個体。</summary>
-        internal bool DrainDeferred;
-        internal KernelInstance? DrainRoot;
 
         // ── 1 回の pump の間だけの欄。書くのは KernelRecheck だけで、pump の外では既定値（探索の鍵と、出入りの費用の検査がこれに依る）。──
         /// <summary>閉じる側の見直しの候補に入っている。</summary>
@@ -164,12 +155,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             HoldsReadyRequest = false;
             PendingRemovals.Clear();
             EmittedState = SceneState.None;
-            WaitsForParentReady = false;
             AncestorJoin = KernelAncestorJoin.None;
-            PhysicalStarted = false;
-            RemoveUntilReady = false;
-            DrainDeferred = false;
-            DrainRoot = null;
         }
     }
 }
