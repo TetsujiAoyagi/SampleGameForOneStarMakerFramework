@@ -232,8 +232,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 await Settle(entered.Task, "ViewIn");
                 long sequence = child.Instance!.Sequence;
                 var removal = director.Remove(parent);
-                release.TrySetResult();
+                // 今は ViewIn の戻りを待たずに外し、候補は戻りを待つ（K2b の N13）。握ったまま待つと候補は進まない。
+                if (KernelWiringSwitch.UseKernel()) release.TrySetResult();
                 await Settle(removal.AsUniTask(), "Remove");
+                release.TrySetResult();
                 await Settle(child.Outcome.AsUniTask(), "AddChild");
                 Assert.That(Periods(Child), Is.EqualTo(new[] { "RemovedStopped" }));
                 Assert.That(Requests(Child), Is.EqualTo(new[] { "NotReady.ParentRemoved" }));
@@ -273,9 +275,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             }
         });
 
-        /// <summary>祖先の失敗で終わる子孫。候補では、名前だけの Add の子は祖先が Active になるまで始まらない（Δ7）ので、ロードの行は無い。</summary>
+        /// <summary>祖先の失敗で終わる子孫。親の定義が持つ子なので、どちらの側でも親のロードと並んで PreLoad が始まり、Δ7（名前だけの Add の子）は当たらない。</summary>
         [UnityTest]
-        public IEnumerator AncestorFailure_FollowsTheSide() => UniTask.ToCoroutine(async () =>
+        public IEnumerator AncestorFailure_WritesFailedForTheChild() => UniTask.ToCoroutine(async () =>
         {
             Begin();
             var gate = new UniTaskCompletionSource();
@@ -287,6 +289,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 director.RootObjectsFactory = id => id == "Parent" ? throw fault : Array.Empty<GameObject>();
                 var parent = director.Add("Parent");
                 await Settle(UniTask.WaitUntil(() => director.GetSceneState("Parent") == SceneState.Loading), "Loading");
+                TestContext.WriteLine("child state while the parent loads: " + director.GetSceneState(Child));
                 var child = director.Add(Child);
                 Assert.That(child.Status, Is.EqualTo(SceneRequestStatus.Pending));
                 LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
@@ -296,7 +299,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 Assert.That(Requests("Parent"), Is.EqualTo(new[] { "NotReady.Failed" }));
                 Assert.That(Periods("Parent"), Is.EqualTo(new[] { "Failed" }));
                 Assert.That(Requests(Child), Is.EqualTo(new[] { "NotReady.ParentRemoved" }));
-                Assert.That(Periods(Child), Is.EqualTo(KernelWiringSwitch.UseKernel() ? Array.Empty<string>() : new[] { "Failed" }), "Δ7");
+                Assert.That(Periods(Child), Is.EqualTo(new[] { "Failed" }));
             }
             finally { gate.TrySetResult(); End(); }
         });
@@ -316,7 +319,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 await entered.Task;
                 long sequence = request.Instance!.Sequence;
                 var removal = director.Remove(request.Instance);
-                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+                // 今は生成の失敗として、候補は「閉じた後に戻った失敗」として出す（K2b の Δ1・Δ5 の差）。
+                if (KernelWiringSwitch.UseKernel()) LogAssert.Expect(LogType.Error, new Regex("a stage that returned after the close.*" + fault.Message));
+                else LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
                 release.TrySetResult();
                 await Settle(removal.AsUniTask(), "Remove");
                 await Settle(request.Outcome.AsUniTask(), "Add");
