@@ -239,7 +239,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 KernelStage.LogicExit => "OnPreUnLoadedImpl",
                 KernelStage.PreLoadExit => "OnAfterUnLoadedImpl",
-                _ => stage.ToString(),
+                _ => KernelWiringRecord.Text(stage),
             };
 
             /// <summary>SceneBase を作り、注入し、_currentScenes の写しへ入れる。失敗は PreLoad の段の失敗として返す。</summary>
@@ -303,7 +303,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 catch (InvalidOperationException ex)
                 {
-                    AdapterError("TRANSITION_REJECTED", node.Instance + " " + ex.Message);
+                    AdapterError("TRANSITION_REJECTED", KernelWiringRecord.Text(node.Instance) + " " + ex.Message);
                     return;
                 }
 
@@ -328,7 +328,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     instance.DecideReason(SceneEndReason.Failed, failure);
                     if (failure == null && !facts.Abandoned)
                     {
-                        AdapterError("FAULT_MISSING", instance.ToString());
+                        AdapterError("FAULT_MISSING", KernelWiringRecord.Text(instance));
                     }
 
                     ReportFailure(node, failure);
@@ -351,7 +351,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 if (Kernel.Definitions.KindOf(node.Facts.Name) == KernelChildKind.Incremental)
                 {
-                    Debug.LogError($"[SceneDirector] Incremental load failed: {node.Instance.Identity}: {failure}");
+                    Debug.LogError($"[SceneDirector] Incremental load failed: {node.Instance.Identity}: {KernelWiringRecord.Text(failure)}");
                 }
                 else if (node.HasNewRequestBelow)
                 {
@@ -363,7 +363,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             private void ApplyQuarantined(KernelNode node)
             {
                 Exception failure = _faults.ReleaseFailureOf(node.Facts)
-                    ?? new InvalidOperationException("release failure without an exception: " + node.Instance);
+                    ?? new InvalidOperationException("release failure without an exception: " + KernelWiringRecord.Text(node.Instance));
                 _faults.Quarantine(node.Facts.Name, failure);
                 _director._quarantined.Add(node.Instance);
                 if (!_director._closed)
@@ -505,7 +505,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 if (!_removals.TryGetValue(facts, out SceneRemoval? removal))
                 {
-                    AdapterError("REMOVAL_UNKNOWN", node.Instance.ToString());
+                    AdapterError("REMOVAL_UNKNOWN", KernelWiringRecord.Text(node.Instance));
                     return;
                 }
 
@@ -563,7 +563,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 catch (Exception ex)
                 {
-                    KernelWiringRecord.Error(_director.DirectorObservationId, "NOTIFY_EXCEPTION", type + " " + node.Instance + " " + ex);
+                    KernelWiringRecord.Error(_director.DirectorObservationId, "NOTIFY_EXCEPTION", KernelWiringRecord.Text(type) + " " + KernelWiringRecord.Text(node.Instance) + " " + KernelWiringRecord.Text(ex));
                     Debug.LogException(ex);
                 }
             }

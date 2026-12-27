@@ -224,9 +224,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             FinishRemoveTelemetry = FinishRemoveSpan;
             _transitions = new SceneTransitions(this, loadingDisplay, sceneResourceMap);
             // 実験の側の行。切替を読んだ直後、候補の配線を作る前に 1 つだけ書く（飛行の記録で側を確かめる）。
+            // Player の log だけに要る。Editor では、余分な log を許さない既存の test を落とすので書かない。
             bool useKernel = KernelWiringSwitch.UseKernel();
             _writesLifetimeSpans = KernelWiringSwitch.WritesLifetimeSpans();
-            Debug.Log("[KernelWiring] side=" + (useKernel ? "candidate" : "current") + " lifetimeSpans=" + (_writesLifetimeSpans ? "on" : "off"));
+            if (!Application.isEditor)
+                Debug.Log("[KernelWiring] side=" + (useKernel ? "candidate" : "current") + " lifetimeSpans=" + (_writesLifetimeSpans ? "on" : "off"));
             _kernelWiring = useKernel ? new KernelWiring(this) : null;
         }
 

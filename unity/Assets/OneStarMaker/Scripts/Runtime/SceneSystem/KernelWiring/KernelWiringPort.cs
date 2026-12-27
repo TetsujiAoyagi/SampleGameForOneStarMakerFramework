@@ -98,7 +98,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     KernelNode node = NodeOf(instance);
                     if (KernelWiringRecord.IsOn)
                     {
-                        KernelWiringRecord.Stage(_director.DirectorObservationId, node.Instance.Identity + "#" + node.Facts.Generation, stage.ToString());
+                        KernelWiringRecord.Stage(_director.DirectorObservationId, node.Instance.Identity + "#" + node.Facts.Generation, KernelWiringRecord.Text(stage));
                     }
 
                     if (stage == KernelStage.PreLoad)
@@ -111,7 +111,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 catch (Exception ex)
                 {
-                    AdapterError("START_STAGE", stage + " " + ex);
+                    AdapterError("START_STAGE", KernelWiringRecord.Text(stage) + " " + KernelWiringRecord.Text(ex));
                 }
             }
 
@@ -132,7 +132,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 catch (Exception ex)
                 {
-                    AdapterError("REQUEST_CANCEL", ex.ToString());
+                    AdapterError("REQUEST_CANCEL", KernelWiringRecord.Text(ex));
                 }
             }
 
@@ -144,7 +144,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 catch (Exception ex)
                 {
-                    AdapterError("RECEIVE_" + effect.Kind, ex.ToString());
+                    AdapterError("RECEIVE_" + KernelWiringRecord.Text(effect.Kind), KernelWiringRecord.Text(ex));
                 }
             }
 
@@ -174,7 +174,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 catch (Exception ex)
                 {
                     // 中核の pump の例外（上限など）。続きを進める呼び手が居ないので記録する。
-                    AdapterError("KERNEL_COMPLETE", ex.ToString());
+                    AdapterError("KERNEL_COMPLETE", KernelWiringRecord.Text(ex));
                 }
 
                 node.OpenStages--;
@@ -250,7 +250,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         return KernelStageResult.Succeeded;
 
                     default:
-                        throw new InvalidOperationException("unknown stage " + stage);
+                        throw new InvalidOperationException("unknown stage " + KernelWiringRecord.Text(stage));
                 }
             }
 

@@ -273,6 +273,60 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             }
         });
 
+        /// <summary>祖先の失敗で終わる子孫。候補では、名前だけの Add の子は祖先が Active になるまで始まらない（Δ7）ので、ロードの行は無い。</summary>
+        [UnityTest]
+        public IEnumerator AncestorFailure_FollowsTheSide() => UniTask.ToCoroutine(async () =>
+        {
+            Begin();
+            var gate = new UniTaskCompletionSource();
+            try
+            {
+                var director = SetupParentChild("Parent", Child, LoadType.IncrementalAlways);
+                var fault = new InvalidOperationException("ancestor fault");
+                director.SceneLoadGates["Parent"] = gate;
+                director.RootObjectsFactory = id => id == "Parent" ? throw fault : Array.Empty<GameObject>();
+                var parent = director.Add("Parent");
+                await Settle(UniTask.WaitUntil(() => director.GetSceneState("Parent") == SceneState.Loading), "Loading");
+                var child = director.Add(Child);
+                Assert.That(child.Status, Is.EqualTo(SceneRequestStatus.Pending));
+                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+                gate.TrySetResult();
+                await Settle(parent.Outcome.AsUniTask(), "親の Add");
+                await Settle(child.Outcome.AsUniTask(), "子の Add");
+                Assert.That(Requests("Parent"), Is.EqualTo(new[] { "NotReady.Failed" }));
+                Assert.That(Periods("Parent"), Is.EqualTo(new[] { "Failed" }));
+                Assert.That(Requests(Child), Is.EqualTo(new[] { "NotReady.ParentRemoved" }));
+                Assert.That(Periods(Child), Is.EqualTo(KernelWiringSwitch.UseKernel() ? Array.Empty<string>() : new[] { "Failed" }), "Δ7");
+            }
+            finally { gate.TrySetResult(); End(); }
+        });
+
+        [UnityTest]
+        public IEnumerator FailureAfterRemoval_StopsThePeriodOnce() => UniTask.ToCoroutine(async () =>
+        {
+            Begin();
+            var release = new UniTaskCompletionSource();
+            try
+            {
+                var director = SetupSingleScene();
+                var entered = new UniTaskCompletionSource();
+                var fault = new InvalidOperationException("fault after removal");
+                Factory.OnCreated = scene => scene.LoadedAction = async _ => { entered.TrySetResult(); await release.Task; throw fault; };
+                var request = director.Add(One);
+                await entered.Task;
+                long sequence = request.Instance!.Sequence;
+                var removal = director.Remove(request.Instance);
+                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+                release.TrySetResult();
+                await Settle(removal.AsUniTask(), "Remove");
+                await Settle(request.Outcome.AsUniTask(), "Add");
+                Assert.That(Periods(One), Is.EqualTo(new[] { "RemovedStopped" }));
+                Assert.That(Requests(One).Length, Is.EqualTo(1));
+                Assert.That(Closed(sequence), Is.EqualTo(1));
+            }
+            finally { release.TrySetResult(); End(); }
+        });
+
         [UnityTest]
         public IEnumerator ClosedDuringLoad_WritesNoPeriod() => UniTask.ToCoroutine(async () =>
         {

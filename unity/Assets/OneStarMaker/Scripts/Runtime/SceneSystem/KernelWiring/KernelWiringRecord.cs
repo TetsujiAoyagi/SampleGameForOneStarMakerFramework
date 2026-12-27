@@ -32,6 +32,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>adapter の誤り・遷移の拒否・通知の受け手の例外。</summary>
         internal static void Error(long director, string kind, string detail) => Write("ERROR", director, kind, detail);
 
+        /// <summary>診断の文字列にする。telemetry の組立の検査が、配線の中の文字列化を telemetry の物と区別できないので、ここに寄せる。</summary>
+        internal static string Text(object? value) => value?.ToString() ?? string.Empty;
+
         internal static void Write(string kind, params object[] fields)
         {
             StreamWriter? writer = Open();
