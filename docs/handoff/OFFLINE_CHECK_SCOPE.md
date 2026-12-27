@@ -3,15 +3,15 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A3` 統合案（revision 3、未凍結）
+- status: `A3` 統合案（revision 4、未凍結）
 - branch: `codex/offline-check-scope`。PR の base は `develop`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
 - implementation head commit: 未固定
 - risk: `normal`（製品・公開 API の変更なし。CI の検査漏れは不変条件として重点レビューする）
 - owner: root。created: 2026-12-28。expires: 2027-02-28
-- harvest 先: workflow のコメント、[SceneKernel の README](../../tools/SceneKernelOfflineTests/README.md)、[Harness README](../../tools/Harness/README.md) の既存 CI 説明
+- harvest 先: workflow のコメント、[SceneKernel の README](../../tools/SceneKernelOfflineTests/README.md)、[Harness README](../../tools/Harness/README.md) の既存 CI 説明、[flow.md](../../.agents/skills/osm-workflow/references/flow.md) の T0 行
 - Phase A snapshot・Phase B result・検証証拠・blind bundle: 未生成。A2 は固定 base と checkout 外の初稿を使用
-- 引継ぎ票: 固定 revision 3 を Draft PR で外部計画レビューへ渡す。凍結記録: 未承認。Phase B は凍結後に別 session で着手
+- 引継ぎ票: 外部計画レビュー1巡目の指摘を統合した revision 4 の差分を Draft PR で再確認する。凍結時に隔離 PR 1件の base 例外も判断する。凍結記録: 未承認。Phase B は凍結後に別 session で着手
 
 ## 1. 目的と対象外
 
@@ -52,7 +52,7 @@ OfflineTests は現在6つとも SDK-style Exe net8.0、独自 import・ProjectR
 
 Analyzer は `tools/UnityNullAnalyzer/**`（2つの csproj、親への ProjectReference、ロック、global.json、probe、検証スクリプト）、DLL と DLL.meta、祖先のビルド設定と checkout 設定。compile probe の被験 C# は Tests 内で用意し、Unity の Runtime ソースを走査しない。verify-unity.ps1 と patch はこの job の実行経路外だが、同ディレクトリのため保守的に含める。
 
-Harness は `tools/Harness/**`（テスト・adapter・承認済み仕様・起動・watch/timing）、`tools/Workflow/**`（WindowsStoreRoot と fixture 支援）、`tools/` 直下の PowerShell（harness/run-tests、contract-audit とそのテスト、s42/s43 系 scenario driver）、`tools/path-budget.json`、checkout 属性。実際の ProjectVersion / gitignore は fixture で合成する経路があるが、境界に実 ProjectVersion と root .gitignore を保守的に含める。Artifacts/Workflow のパスが Harness の assertion に文字列で登場する場合と、テストが実際にそのファイルを読む場合を区別する。LocalChecks の artifact 子テストはこの CI step の起動対象に含まれていない。scope テストは Harness から移し、Harness の実行フラグに依存させない。Harness の明示入力は manifest の job 入力として管理する。always-run の suite は workflow の Harness 入口と、対象 script が実 checkout のパスを import・子スクリプト・ファイル読み込みへ渡す既知の箇所を、fixture に閉じる I/O と区別して照合する。パスの文字列や渡し先を含めて確認し、新しい外側の読み込みは宣言追加を要する。PowerShell の任意の呼出しを追跡する汎用解析は加えず、監査できない読み込みが入った時は Harness を継続的に常時実行へ戻す。
+Harness の選別に使う入力集合は `tools/Harness/**`（テスト・adapter・module・watch/timing）、`tools/Workflow/**`（WindowsStoreRoot と fixture 支援）、`tools/` 直下の `*.ps1` と `*.psm1`（harness/run-tests、contract-audit とそのテスト、s42/s43 系 driver）、`tools/path-budget.json`、root `.gitignore`、`unity/ProjectSettings/ProjectVersion.txt`、Offline checks の workflow と checkout 設定。driver の外部入力が増えた時はこの集合に明示追加する。実 ProjectVersion は fixture で合成する経路もあるため保守的に含める。LocalChecks が実作業で起動する Artifact の子テストはこの CI step の実行経路に含まれない。Watcher の fake runner は実 checkout の `unity` をプロセス同一性の引数に使い、そこでファイルを読まない。scope suite は独立した常時の audit へ移す。
 
 ## 2. 意思決定と受け入れ境界
 
@@ -81,7 +81,7 @@ audit + scope は全行で実行する。表は現状で既知の入力が変更
 | Input と Sound の同時変更 | 両 project |
 | Kernel 直下の `.cs.meta`、未リンクの下位 `.cs`、VfxSystem の C# | 0（SceneKernel の既存判定） |
 | project のテスト・csproj・ローカルデータ | 当該 project、他 project も入力に持つならその枠 |
-| Harness module、scenario driver、Workflow/store support、path 予算 | Harness |
+| Harness module、scenario driver、Workflow/store support、path 予算 | Harness。レビュー済みの入力と不一致の間は、次の PR の差分が文書のみでも Harness を実行 |
 | analyzer ソース・probe・SDK lock・配布 DLL/meta | Analyzer |
 | Offline checks workflow、判定器・そのテスト・manifest、shared build/checkout 入力、差分不明 | 対象全ジョブ |
 | 既存 csproj の未対応構文・新規 project の実行時依存が未レビュー | 当該 project の全枠を常時 |
@@ -89,18 +89,26 @@ audit + scope は全行で実行する。表は現状で既知の入力が変更
 
 ### 設計
 
-- `offline-test-scope.ps1` の path 正規化、glob、matrix、PR/push 起点を再利用。scope が対象ごとにヒットした入力・強制実行理由・選択なしを log / job summary に出す。Workflow は scope が返す1個の JSON 出力（matrix・件数・Analyzer/Harness の boolean）を消費する。scope の別の必須 step が実際の step output を読み、欠落・型・件数と行の整合を検査する。job output の名前と consumer の参照を契約テストで照合し、欠落を空に強制変換しない。ジョブの `if` で skip。matrix は job-if が真の場合だけ展開。マージ判断に使う単一の結論は対象 SHA の Offline checks run。scope の summary で意図した skip を確認する。現行 ruleset に required check が無いため集約用の runner は見送り、required 化を行う場合は固定名の集約を追加する。
+- `offline-test-scope.ps1` の path 正規化、glob、matrix を再利用し、比較に使った SHA、ヒットした入力、強制実行理由、選択なしを log / job summary に出す。JSON は .NET matrix と件数、Analyzer/Harness は個別の文字列出力 `true` / `false` を返す。scope 内の必須 step が実際の step output を検証する。scope 成功時、Analyzer/Harness は各出力が明示的に `false` の場合だけ省略（`!= 'false'`）。step 後の job output 欠落でも対象は走る。Matrix は必須の JSON を job-if で直接評価して件数を見てから展開する。JSON が job output で欠落した場合は評価失敗で、正常な空配列として扱わない。scope の失敗は workflow の失敗となる。job output の名前と consumer の参照は契約テストで照合する。
+- scope は checkout・選別・実出力検証に限り、Ubuntu・timeout 5分を維持する。scope suite は常時の Windows `audit` の末尾で独立 step として実行（step timeout 5分、audit の job timeout は20分を維持）。checkout step に ID を付け、suite に `!cancelled() && steps.checkout.outcome == 'success'` を設定する。先行 audit が失敗しても、checkout が成功していれば suite を実行し、先行失敗も run に残す。audit を Analyzer/Harness/.NET の `needs` に含めない。suite の失敗は workflow に反映し、成功済みの scope が選んだ他の検査は実行される。job を増やさず、T0 の証拠には対象 SHA の Offline checks run と、実際に流れた job の結論を使う。現行 ruleset に required check は無く、将来 required 化する場合は選択結果と実行結果を照合する固定名の集約を追加する。
 - project 発見は scope が行う。追跡された `tools/<Name>OfflineTests/<Name>OfflineTests.csproj` が規約。例外配置の `*OfflineTests.csproj` や重複名は明示エラー。manifest は既存 SceneKernel の特別な group と、絞り込みを許可する project の runtime inputs（空も明示）だけ。未登録は単一の無指定 group で自動追加し、常時実行。明示済み project の消失や無効設定は黙って捨てず失敗、削除・改名時は同じ PR で宣言を更新。project/group の文字制約、case を区別しない規約名の衝突、行の重複、matrix 最大数を検証。SceneKernel の既存11群と無指定/k2a-wide の不在を manifest から独立したテストの期待集合で照合する。workflow のコマンドは同じ argv を安全に渡す。
 - csproj は確認済みの SDK と文字列パスの Include/Update を読む。両属性があれば和集合、安全に除く証拠が無い Exclude/Remove は差し引かない。条件付きの静的パスは全分岐の和、任意の Target・Import・SDK 差替え・外部 ProjectReference・未対応 glob/項目は当該 project 常時。`ApplicationIcon` のように静的文字列でも別ファイルを指す PropertyGroup の属性があるため、現状の入力を増やさない既知の property だけを許可する。新規の SDK、ビルドに入り込む package/analyzer は、入力を監査するまでは当該 job 常時。Analyzer のプロジェクト群に限って監査済みの Roslyn 4.8.0 と既知の参照を許可する。現在の OfflineTests には ProjectReference が無いため独自の再帰 MSBuild を書かない。Analyzer の既知の2 project は同一 root 内の既知 ProjectReference を覆い、外に出る参照や解析不能な形は Analyzer 常時。空文字/絶対/外部参照や Windows glob の不確実な形を除外の根拠に使わない。project root は docs 以外を広めに拾い、明示した Markdown データと runtime データは別に拾う。
 - shared config の追加・編集・削除を拾うだけで終えない。repo と tools の祖先で MSBuild/restore が読む設定・response file の候補を inventory と差分の両方で検査。実在するカスタム props/targets/response file が入力を追加しうる場合は次の PR でも影響 job を常時。MSBuild の暗黙 import である `<project>.csproj.user` も、追跡されて存在する間は当該 project/Analyzer を常時とし、追加・削除・編集も入力にする。global.json、NuGet.config、Directory.Packages.props、SDK 設定、ロックは作用範囲を確認し、安全な上限で拾う。Roslyn は物理 Compile パスの祖先からも `.editorconfig` を発見するので、`.editorconfig` と `.globalconfig` の差分は配置を問わず全 .NET 枠・Analyzer を流す。`.lfsconfig` と `.gitmodules` は checkout/LFS の共通入力に含める。外部 SDK/runner/feed の変化だけをトリガーにする保証は無い。
 - runtime I/O の宣言は compile inputs と同じ matcher で統合。空宣言の ScriptCommand を含む絞り込み対象全6件のローカル C# とリンクソースを、always-run のテストで見張る。既存の正規表現を型ベースの I/O 検知と読込・探索ルートの確認へ拡張。各宣言の正例、過不足の負例、新しい I/O 呼び出しや root の変更を fixture で検出する。I/O のヒューリスティックは将来の任意の C# 動作を証明しない。外部 reads を足した変更はレビューで宣言を照合し、立証できない project は常時に戻す。
-- Git の名前は NUL 区切りで取得。event 種別・期待 checkout SHA・PR base SHA・push before を独立した値で受け取る。PR は期待 merge SHA の2親を確認し、第1親（event の base SHA）対 merge tree。push は完全な before SHA 対 HEAD の2 tree diff。欠落した before を `HEAD^1` へ置き換えない。比較基点を確定できなければ全実行。checkout 自体が期待 SHA と違う時は scope を失敗にする。浅い履歴は該当 SHA のみ fetch。rename 無効で delete + add、差分失敗・読めないパスは全実行。symlink/gitlink と checkout filter の不確実性は影響を限定できない場合全実行。空差分だけは既知の0件として扱う。
+- Git の名前は NUL 区切りで取得。event 種別、期待 checkout SHA（`github.sha`）、PR の head SHA（`pull_request.head.sha`）、push の before を別々に受け取る。PR は HEAD が期待する merge SHA に一致し、親が2つで第2親が PR head SHA と一致した時、第1親対 merge tree の差分を取る。比較と照合はコミットの親を正本とし、`pull_request.base.sha` は使わない。push は完全な before SHA 対 HEAD の2 tree diff とし、before 欠落は `HEAD^1` へ置き換えない。期待 checkout SHA の欠落・不一致は scope を失敗とする。親の確認・比較基点・差分取得・パスの読解が不成立なら全実行。浅い履歴では該当 SHA のみ fetch。rename 無効で delete + add、symlink/gitlink と checkout filter の不確実性は影響を限定できない場合全実行。空差分は正常な0件として扱う。
 
-GO は不変条件を破る反例に自動テストが落ち、既知の判定表・CI 契約を満たす時。必要な検査の欠落、scope 不成立の緑化、既存検査の弱体化は NO-GO。誤った対象追加は安全上の許容範囲とし、#365 の7枠が消えることは成立条件とする。未決事項は計画全体の凍結承認。A3 後の例外・決定記録なし。
+GO は不変条件を破る反例に自動テストが落ち、既知の判定表・CI 契約を満たす時。必要な検査の欠落、scope 不成立の緑化、既存検査の弱体化は NO-GO。誤った対象追加は安全上の許容範囲とし、#365 の7枠が消えることは成立条件とする。未決事項は計画全体の凍結承認と、隔離 PR 1件の base 例外（または代替検証経路）。A3 後の例外・決定記録なし。
+
+### Harness の境界を維持する条件
+
+- **集合と照合。** 上記の入力宣言を case 規則を含む決定的な表現にし、同じ matcher で `git ls-tree -r -z HEAD` の対象を選ぶ。パス、Git のモードとオブジェクト ID を曖昧さのない形にしてパスの ordinal 順で直列化し、宣言と合わせた SHA-256 を求める。追加・削除・移動・内容変更・モード変更・宣言変更を区別できる。workflow の blob 全体を含める。比較する承認済みの値は manifest の Harness 項目に持ち、その項目をハッシュの入力に含めない。比較範囲にある設定を宣言で加えるときは値の影響も含めて照合する。
+- **skip の必要条件。** HEAD の値が監査済みの値と一致し、かつ差分が入力に当たらない場合だけ Harness を省略できる。値が未登録・不一致・算出不能の場合は理由を表示し、差分に依存せず Harness を実行する。認識できない宣言の構文は scope の設定エラーにする。この判定は毎回 HEAD で行うため、変更の次の PR でも継続する。例えば `ScenarioUnity.psm1` に新しい読み込みを追加した時、以後の `unity/Packages/manifest.json` だけの PR も Harness が走る。
+- **再び絞る手順。** 現行セットの全検査が使う実 checkout 上の依存を、workflow の入口から module、子スクリプト、設定・データ、外部呼び出しまで監査し、増えた入力を宣言に入れる。同じ matcher とシリアライズを使う読み取り専用の表示から値を取得し、理由と新しい入力を値の更新と同じ PR でレビューする。監査できない参照や集合全体に依存する列挙があれば値を更新せず Harness の常時実行を継続する。通常の Harness 変更に値の更新を必須にしない。値の更新自体は現在の manifest 変更の全選択条件に従う。
+- **保証の境界。** I/O の式を検出する規則を持たない。変数経由の root、module 内部の `$PSScriptRoot`、`git -C`、再帰列挙のいずれを追加・変更しても、閉じた入力集合のファイルに変更があれば mismatch で常時化する。監査済み集合の外に既存の参照が残る場合や runner 環境だけが変わる場合は、この比較から新しく分からない。初回監査で外の参照を宣言に入れ、分からなければ値を未登録とする。sparse checkout は存在確認や空の列挙が成功しうる上、既存 runner の checkout/fixture 条件を変えるので採用しない。
 
 ### 見積もりとスライス
 
-[#365 本番 run](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52166567837) は9枠。Harness 15分24秒、Analyzer 1分26秒、5枠の合計2分52秒、削減候補は job 時間合計 **19分42秒**／run。Harness 内の scope テストは50秒で、これを同じ所要と見積もると純削減は **約18分52秒**。#365 の audit 26秒・scope 14秒の実績に50秒を移した場合、待ちは約15分24秒から約1分に縮む見込み。75件の現行 suite は手元 Windows で4分09秒かかったため、子 pwsh をケースごとに起動しない経路を用意し、scope は Ubuntu で実測する。#366 も実ファイル8件すべて設計文書で、旧選択5枠 + Analyzer/Harness、新判定の予定は追加0枠。#362 自身は workflow/selector が差分にあり、前後とも16枠 + Analyzer/Harness。これらの新判定は Phase A 時点で計画上の見積もり。該当 head で実装を再生して照合する。
+[#365 本番 run](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52166567837) は9枠。Harness 15分24秒、Analyzer 1分26秒、5枠の合計2分52秒、削減候補は job 時間合計 **19分42秒**／run。Harness 内の scope テストは50秒で、これを同じ所要と見積もると純削減は **約18分52秒**。#365 の audit 26秒・scope 14秒の実績で suite の50秒を audit に移した場合、待ちは約15分24秒から約1分16秒に縮む見込み。75件の現行 suite は手元 Windows で4分09秒かかったため、fixture の反復起動を減らす。B で Windows runner の audit 内 suite を計測し、docs-only の測定点で120秒以下を確認する。越えた時は fixture の子プロセス起動を整理して再計測し、条件を満たせなければ Phase A に戻す。Harness は照合不一致が続く間、この削減に含めない。#366 も実ファイル8件すべて設計文書で、旧選択5枠 + Analyzer/Harness、新判定の予定は追加0枠。#362 自身は workflow/selector が差分にあり、前後とも16枠 + Analyzer/Harness。これらの新判定は Phase A 時点で計画上の見積もり。該当 head で実装を再生して照合する。
 
 .NET / Analyzer / Harness は内容・所有境界が別だが、依存関係の宣言、差分、理由、出力検証と不成立確認を一度通す同一の問い。1スライスの中で (1) .NET・inventory、(2) Analyzer/Harness と配線、(3) fixture と Actions の結果を順に確認する。追加の workflow や runner 基盤は作らない。将来の外部 drift 監視や CodeQL/PR base は、この PR の測定・合否に含めない。
 
@@ -110,10 +118,11 @@ GO は不変条件を破る反例に自動テストが落ち、既知の判定�
 | --- | --- |
 | `tools/offline-test-scope.ps1`（299行→約180〜240） | 1回の workflow invocation の Git 比較・inventory、job 選択の調停、JSON/summary。Git fixture と出力の検査で確認 |
 | `tools/offline-test-inputs.ps1`（新規、約180〜260） | csproj の限定読解、明示的な追加入力、path/glob と共通設定のマッチング。Git・GitHub 出力・Unity に依存せず、パス fixture で確認 |
-| `tools/offline-test-matrix.json`（22行→約55） | CI が所有する group と、機械だけで導けない入力の明示宣言。共通 path ルールを使い、同じ Compile 群を手で再列挙しない |
+| `tools/offline-test-matrix.json`（22行→約55） | CI が所有する group と、機械だけで導けない入力の明示宣言、監査済み Harness 入力の比較値。共通 path ルールを使い、同じ Compile 群を手で再列挙しない |
 | `tools/offline-test-scope.tests.ps1`（320行→約450） | 固定期待値、Git fixture、実リポジトリの依存と workflow 出力契約。runner のプロセス再起動が大半なら fixture 呼び出しを軽くする。500行近くで Git fixture / 静的ケースの独立性を見直す |
 | `.github/workflows/offline-checks.yml`（約160行→約190） | event、依存、skip 条件と既存コマンド。選択ロジックは持たない |
-| SceneKernel / Harness の既存 README | 選択の説明、証拠には当該 head の実行を確認する契約、実行時入力追加時の手順 |
+| SceneKernel / Harness の既存 README | 選択の説明、実行時入力追加と Harness 比較値の確認手順 |
+| `.agents/skills/osm-workflow/references/flow.md` の T0 行（説明1行更新） | 全6 .NET project・Analyzer・Harness の証拠には当該 head の実行を確認する契約を明記。Phase や全回帰の手順は変えない |
 
 Git/workflow と入力の読み取りの依存方向は scope → inputs の一方向。inputs スクリプトは強制実行対象・テスト対象。モジュール配布や汎用依存グラフ、Unity I/O、公開 API、データストアは追加しない。
 
@@ -129,14 +138,16 @@ B はまず #362 既存ケースを保ち、Git と inventory、限定 csproj �
 | Scope.SingleMultipleShared | 各 project 単独、Input+Sound、SceneState、Kernel/生成台本、Script の共有 Update 契約と SampleGame、独立した test・csproj・data。Runtime 直接読込の positive（UnitySoundBackend、InputManager、inputactions、Debug の未リンク/新規、Content の下位）を必須にし、無関係 project の不実行も確認 |
 | Scope.GlobAndProjectInputs | `*`/`**/`、case、Include/Update/Link、Exclude/Remove は誤って差し引かない、root/祖先 config の追加・削除と、その設定が残った後続 PR、`.csproj.user` が参照する外部 C# だけの後続変更、未監査の package/analyzer、リンクした SceneState.cs の物理祖先 `.editorconfig` の追加・編集・削除。ProjectReference、Import、Target、未知 property（外部 ApplicationIcon）・項目、算出パス、壊れた XML で当該全枠。既知依存だけの Analyzer から部外への参照は Analyzer 常時 |
 | Scope.InventoryAndRuntimeReads | 新規規約 project が manifest 無しで選択、別配置・重複・stale 名・破損 config は失敗。runtime data path と I/O の変更を宣言漏れ fixture で検出。従来 I/O がない ScriptCommand のローカル/リンクソースへの初回 I/O 追加と、外部データだけを変えた後続差分を組み合わせる。SceneKernel #362 の I/O と glob を回帰し、11群の欠損・重複・無指定置換・wide 混入を失敗にする |
-| Scope.GitEvents | 実 Git の PR merge 第1親（base 側の非対象変更を含む）・複数 commit と docs-only 追記、push before（diverged before の削除も2 tree で捕捉）、shallow fetch 成否、実 event 入口で missing/zero/invalid before、期待 checkout SHA 不一致、diff native failure、rename の両端・move in/out・delete/add、改行等を含む path と不正 UTF-8 の fallback（Ubuntu fixture）、空 diff。fixture の期待 job は固定 |
-| Scope.CheckJobsAndOutputs | DLL/meta、Probe、Harness、Workflow support、driver、path-budget と似た無関係 path、selector/workflow/checkout 設定（.lfsconfig を含む）、Harness の driver が `tools/ScenarioFixtures/variants.json` を新たに読む変更→data 単独変更の2段の反例、boolean と matrix 件数の整合、reason。選別処理が exit 0 で出力しない・誤った件数を返す場合も必須 step が失敗することと、job output mapping の欠落/誤記を確認。YAML は従来 event と job-if が scope の成功と flag を要求することを確認。scope のテストは Harness と独立に失敗する |
+| Scope.GitEvents | 実 Git の2親 PR merge。作成時の古い event base、その後の base 上だけの Input 変更、PR の docs-only 追記を用意し、merge 第1親基準で追加0件を要求（全実行も失敗も不可）。第2親不一致では全実行、期待 checkout SHA 不一致では失敗。push before（分岐した before の削除も2 tree で捕捉）、shallow fetch 成否、missing/zero/invalid before、diff native failure、rename の両端・move in/out・delete/add、空 diff。改行等を含むパスと不正 UTF-8 は Git tree の fixture で用意し、Windows で扱えない名前を作業ツリーに展開しない。 |
+| Scope.HarnessReviewedInputs | 宣言済みの実 checkout の入力・無関係な文書、workflow 入口、追加／削除／移動／モード変更、比較不能を独立の期待で確認。負例は (a) `ScenarioUnity.psm1` 内の変数経由と `$PSScriptRoot` から `unity/Packages/manifest.json` を読む、(b) driver で `git -C` から宣言外のファイルを読む、(c) 宣言外のディレクトリを再帰列挙する。各ケースで変更したコードは基準値を更新せずにコミットし、次の外側ファイルだけの差分でも Harness を選ぶ。宣言に新しい範囲を加え、監査済み値に更新した後は、新しい入力変更で選択、無関係な文書で省略。 |
+| Scope.CheckJobsAndOutputs | DLL/meta、Probe、Harness、Workflow support、driver、path-budget と似た無関係 path、selector/workflow/checkout 設定（.lfsconfig を含む）、JSON と件数、boolean と reason。選別処理が exit 0 で出力しない・誤った件数を返す場合は scope 内の必須 step が失敗。job output 側で Analyzer/Harness の flag が欠落・不正な時は実行、明示 false だけ省略。matrix JSON が欠落する場合はエラー。YAML の mapping 欠落・誤記と job-if 極性の反転、audit suite が失敗しても選択済み job に依存伝播しない構造を契約テストで確認。checkout 成功→先行 audit 失敗→suite が実行され run failure、checkout 失敗または取消→suite は実行不可、を条件の負例にする。 |
 | Actions 実行（Phase B 動作確認 → C） | Workflow 変更を含む実装 PR は全選択。API の run/job から checkout 対象、16群・Analyzer/Harness・audit/scope、conclusion を取得。Windows の scope テストの互換性は手元でも確認、CI の本番 scope は Ubuntu。本番の PR 差分では workflow 自身が全選択を強制するため、統合前に下記の隔離 push で Actions 上の 0件・部分選択・失敗を別に観測する |
 
 - テスト入口 `pwsh -NoProfile -File tools/offline-test-scope.tests.ps1`。上表の ID をテスト名・結果へ対応させる。最低限、runtime input 宣言削除、rename 元差分の喪失、unknown project の欠落、判定失敗を continue-on-error にする変更で当該検査が落ちることを C で確認。独立の期待は上表と実 PR の差分。判定 C 専用の照合 script・高コスト証拠は予定しない。
 - 手元の機械検査は scope suite、`pwsh tools/contract-audit.ps1 -BaseRef origin/develop`、`pwsh tools/docs-audit.ps1`。CI で降りる job の本体は同一コマンドで全選択 run を使って確認。判定証拠に使うのは実際に走った job。
-- GitHub での隔離検証（B 動作確認と C の証拠）。実装 head から使い捨て branch を切り、Offline checks の push 対象にその branch だけを一時追加。基点 seed の作成 push は `[skip ci]` で抑え、develop を base とした本 PR には混ぜない。次の変更を1回ずつ push し、GitHub API で expected head、実行 job 名・結論、summary を照合する。(1) docs-only は audit/scope 成功・追加0件・run success、(2) Input のテストだけは Input 1枠を選び、意図的に assertion を失敗させた fixture では run failure、(3) invalid manifest は scope failure、依存ジョブ skip、run failure。fixture の差分は本 PR に転記しない。使い捨て branch の後始末は検証記録を確保した後に扱う。
-- A3 の経路確認。GitHub API で #362 の全枠 run、#365 の scope・5枠展開と job 結論、#366 統合先 push の run を閲覧済み。リポジトリで Actions が有効、作業用 branch の push 権限も確認済み。変更後の hosted run は未実施。隔離 branch でイベントが作られない場合は実測不成立とし、静的検査で代替合格にせず Phase A に戻す。
+- GitHub での隔離検証（B 動作確認と C の証拠）。実装 head から使い捨て branch を切り、Offline checks の push 対象にその branch だけを一時追加した seed を作る。workflow blob の違いで Harness が常時へ倒れるため、seed の workflow 差分が起動対象の追加と下記の欠落再現用 step に限られることを照合し、seed 上だけで Harness 比較値を再計算してから公開する。基点 seed の作成 push は `[skip ci]` で抑え、develop を base とした本 PR には混ぜない。次の変更を1回ずつ push し、GitHub API で expected head、実行 job 名・結論、summary を照合する。(1) docs-only は audit/scope 成功・追加0件・run success、(2) Input のテストだけは Input 1枠を選び、意図的に assertion を失敗させた fixture では run failure、(3) invalid manifest は scope failure、依存ジョブ skip、run failure。(4) docs-only の unselected フラグ2つを scope 内の検証後に隔離専用 step の `::add-mask::false` でマスクし、GitHub が job output を落としたログと scope 成功、Analyzer/Harness 実行を確認する。(5) Input 1枠を選ぶ差分で、同様に検証後に当該 matrix JSON だけをマスクし、scope/audit 成功、mapping のままで job output が落ちたログ、Offline checks failure を確認する。各マスクの step は専用の fixture でのみ発火させる。fixture の差分は本 PR に転記しない。使い捨て branch の後始末は検証記録を確保した後に扱う。
+- PR の隔離検証。実装 head を持つ使い捨て base と別の head で、検証専用の Draft PR 1件を作る。常時契約は PR base を `develop` とするため、同じ repo の使い捨て base を使うのは、owner が凍結時にこの1件だけ明示的に例外承認した場合に限る。Draft に「検証専用・マージ禁止」と記載する。既存 `pr-base` の失敗は想定どおりなので、Offline checks の run を読む。例外を採らない場合は凍結前に代わりの hosted PR 経路を決める。(1) docs-only の PR で audit/scope 成功・追加0件、(2) base に別の Input 変更だけを追加し、head に文書を追記して synchronize、今回も audit/scope 成功・追加0件、(3) head に別の Input テストだけを追加し、Input 1枠だけ成功。merge SHA、両親、比較に選んだ第1親、event の base SHA を観測する。(2) は第1親が今回 push した新 base SHA、第2親が今回の synchronize の head SHA と一致した時だけ合格とする。event の base が更新された場合でも hosted run は base 前進時の経路を確認でき、古い値が渡るケースは Git fixture で必ず検証する。診断用の isolated push trigger を入れたコピーとは分け、PR 検証は本 PR の selector と workflow を同じ内容で使う。
+- A3 の経路確認。GitHub API で #362 の全枠 run、#365 の scope・5枠展開と job 結論、#366 統合先 push の run を閲覧済み。リポジトリで Actions が有効、作業用 branch の push 権限も確認済み。一時 Git fixture で、PR の第1親基準なら base 側だけの Input 変更が除外されること、監査済み Harness 入力との不一致が次の外部ファイル単独変更にも続くことを確認した。変更後の hosted run は未実施。隔離 push または隔離 PR のイベントが作られない場合は実測不成立とし、静的検査で代替合格にせず Phase A に戻す。
 - Unity 全回帰ゲートの適用除外は #362 と同じく製品の code・asset・Unity test と全回帰入口自体が変更対象にないため。代替証拠は上表の実 repo 入力 fixture、Git fixture、CI の全選択 run。全回帰の適用・内容・合否基準の変更は含まない。
 - A0/A1: Codex / OpenAI。A2 はアーキテクチャと目的、追加で検査漏れと検出可能性を重点に独立確認。
 
@@ -146,7 +157,17 @@ B はまず #362 既存ケースを保ち、Git と inventory、限定 csproj �
 - アーキテクチャゲート・反例検証: OpenAI Codex（GPT-6 系）の別 session 2件。固定 base `30d5984b4049654313d1a292d3381a183ff7b422`、初稿 SHA-256 `34bc84978eef0a69bc1bf51af066a36e4a5947804f78ee68a1238c91f7b6dd8b`。互いの所見を共有せず、同系列に共通の盲点はありうる。
 - 採用: bash 風のイベント択一による push before 欠落の取り違えを防止。未知 PropertyGroup とリンク先の compiler config、LFS config を入力に追加。改訂2の反例再確認で見つかった `.csproj.user` の暗黙 import は、存在中の常時実行と後続差分 fixture で塞ぐ。ScriptCommand を含む全対象の I/O、Harness の実 checkout 参照、SceneKernel 11群の独立な期待集合を検証。scope の実 step output と mapping を検証し、固定 JSON 出力に集約。責務を scope と inputs に分割。0件・部分・失敗の hosted run を隔離 push で確認する経路を追加。
 - 見送り: Harness を文書以外すべてで流す案。現時点の CI で実 checkout を読む範囲が確認できたため、境界の新設を見張って絞る。任意の呼出しや未監査の読み込みが混在すれば Harness 常時実行へ戻す。開発者の手動スイッチや集約専用 runner は追加しない。
-- A3 統合: Codex / OpenAI。固定の改訂2に対し、アーキテクチャゲートと反例検証の影響範囲を再確認。改訂2再確認の copy SHA-256 は `118e0642b0132a6bd181b0b43287a5e35219aa5f8f6a39841df0321463d2c6b1`。改訂3の `.csproj.user` 差分で反例レビュー担当が残る阻害の解消を確認（確認用 copy SHA-256 `24bf9caebd31040e7c048783281e0ac45d5108a16bd92a856cb7bd521ee7aeb3`）。外部計画レビューと人間の凍結判断は別途記録。
+- A3 統合: Codex / OpenAI。固定の改訂2に対し、アーキテクチャゲートと反例検証の影響範囲を再確認。改訂2再確認の copy SHA-256 は `118e0642b0132a6bd181b0b43287a5e35219aa5f8f6a39841df0321463d2c6b1`。改訂3の `.csproj.user` 差分で反例レビュー担当が残る阻害の解消を確認（確認用 copy SHA-256 `24bf9caebd31040e7c048783281e0ac45d5108a16bd92a856cb7bd521ee7aeb3`）。人間の凍結判断は未承認。
+
+### 5.2 外部計画レビュー1巡目の採否
+
+[外部レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#pullrequestreview-6524139498) は `3e8ec20e448d730157d79c164619d9f1fd5bf63d` を確認した。Claude Fable 5.2 の別 session（レビュー本文の申告）。revision 4 に5件を反映した。
+
+- P1-1 採用。REST の PR base と merge commit の第1親が #350・#329・#315 で異なり、第2親は全件で PR head と一致した。event の base は比較から外し、古い base の fixture と、base が進んだ場合の hosted PR 証拠を加えた。[基点](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#discussion_r5068816986) [hosted PR](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#discussion_r5068816992)
+- P1-2 採用。既知の I/O 式の照合を廃止し、監査済み入力の全内容を毎回比較する。値が未確認のまま次の PR に進んでも Harness の常時実行が続く。sparse checkout は存在の有無だけを読む検査が黙って通る可能性と、検査条件を変えるコストを踏まえ見送り。[Harness](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#discussion_r5068816997)
+- P2-1・P2-2 採用。job output 側の欠落でも Analyzer/Harness は実行する。scope suite を常時の audit に置き、scope 本体と依存を分ける。step/job の上限と実測条件を明記した。[出力と suite](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#discussion_r5068817002)
+- P2-3 採用。harvest 先と責務に T0 の既存行を追加した。[T0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#discussion_r5068817005)
+- A2 の影響範囲を別 session のアーキテクチャ・反例担当で再確認（固定 base は §0、改訂4確認用 copy SHA-256 `00cfdecf0f5530bb356ea2d96d95d38aad305b6578cb5c47d97c16c378bd8cc3`）。AGENTS.md の base 契約、先行 audit 失敗時の suite 実行、GitHub が検証後に job output を捨てる実経路を指摘に従って検証計画に追記した。
 
 ## 6. Phase B 実装結果
 
