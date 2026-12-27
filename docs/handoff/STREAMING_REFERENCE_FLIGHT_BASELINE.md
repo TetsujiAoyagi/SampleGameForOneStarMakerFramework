@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。判定 E は NO-GO。`reference-flight.ps1` の起動前の検査の不具合で飛行を始められず、B-1 へ戻す。B-2 は未着手）
+- status: `B`（revision 1。判定 E の NO-GO の原因だった `reference-flight.ps1` の起動前の検査を直した。次は差分だけの発見 C。B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
-- implementation head commit: `041db3c0911db4ffbefe30a89d2b230c5846731b`
+- implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
 - A3 凍結記録: 2026-12-27、owner が、外部計画レビュー 2 巡目の 2 件に対応したら凍結すると指示した（条件は、2 件の修正と、追加した合成の場合を含む最終版の照合の合格）。2 件は反映済みで、照合は 35 件とも期待と一致した（§5.1）。対象は revision 1。承認の時の PR の head は `3673b6f4a2ff86a90694f2e6a91deb03819b40c3` で、凍結版はそこに §5.1 の「外部計画レビュー 2 巡目」と「最終版の照合」の反映を足した、この票を含む commit
 - risk: `high`（ロードの並行処理、close の寿命、初めての Player での実経路の観測）
 - owner: root
@@ -17,14 +17,13 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E（NO-GO）の分は固定済み（生の証拠と判定の記録の 2 つ。local）。有効な飛行の証拠は未取得。Hβ の分は未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα = `041db3c0911db4ffbefe30a89d2b230c5846731b`（B-1 の実装。2026-12-27 に固定。判定 E の NO-GO の修正で新しい commit に変わる）。Hβ は未固定。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: 判定 E は NO-GO（§7 の「判定 C」）。次は **B-1 の修正の担当**（新しいセッション）。
-  - する事: `tools/Harness/reference-flight.ps1` の `Get-OtherUnityProcess` が、`Unity.exe` が 1 つも無い時に例外で止まる不具合を直し、その形を通す offline test を足す。直す範囲はこの関数と test だけで、`unity/` の下は変えない。直した後に、`Unity.exe` が無い状態で、script の本番の起動が最初の検査を通る事を実際に確かめる。
-  - 同じ関数は、飛行の終わりを待つ間の検査（`Wait-FlightEnd` へ渡す `-OtherUnity`）でも使う。Player の run では `Unity.exe` が最後まで 1 つも無いので、こちらの経路も 0 件で通る事を test で確かめる。script の中に同じ形（空の戻り値が `$null` になり、StrictMode で落ちる）が他にも在れば、合わせて直し、直した所を §6 に書く。
-  - その後: 差分だけの発見 C → 新しい Hα の固定 → 判定 E の続き（E-S 2 本と E-V 1 本、E3〜E6 の照合、1 本目の後の対照の本数の判断）→ 判定 P。
+- 2 点の head: Hα は、発見 C が阻害なしで終わった時に `cb6cd53515477b38e550b25da115711df4e151f4` で固定する（修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: B-1 の修正は済み（§6 の「B-1 の修正」）。次は **発見 C の担当**（新しいセッション。差分だけを見る）。
+  - する事: `041db3c0911db4ffbefe30a89d2b230c5846731b` から `cb6cd53515477b38e550b25da115711df4e151f4` までの、`docs/` を除く差分（`tools/Harness/reference-flight.ps1` と、その offline test の 2 file）を読み、阻害の有無を §7 に書く。`unity/` の差分は 0。
+  - その後: 新しい Hα の固定 → 判定 E の続き（E-S 2 本と E-V 1 本、E3〜E6 の照合、1 本目の後の対照の本数の判断）→ 判定 P。
   - 判定 E の続きで使う物: 照合 script と合成の場合（通過済み）。所在は「判定の記録」の取得案内に在る。
   - 証拠の取り直し（進行役の決定。[flow](../../.agents/skills/osm-workflow/references/flow.md) の「限定 run と patch の run の再利用」）: 差分に `tools/Harness/` が入るので、点検 3 により、限定 run と patch 10 件は新しい Hα で全部取り直す（patch は同じ bytes を使う）。Hα の Player と content は、`unity/` の差分が 0 で、差分の file が build の入力でなければ再利用し、理由を判定の記録に書く。
-  - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。P の run も同じ関数を通るので、この修正が前提になる。
+  - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
@@ -528,6 +527,19 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
   - 誤った実装の patch（X1〜X6・X12〜X14・X18）の run と、全 EditMode 回帰（それぞれ判定 C と全回帰ゲートで行う）。
 - implementation head commit: `041db3c0911db4ffbefe30a89d2b230c5846731b`
 - Phase B 担当: root の、Phase A とは別のセッション。
+
+### B-1 の修正（判定 E の NO-GO を受けて）
+
+- 直した所: `Get-OtherUnityProcess` の先頭で、一覧から `$null` を除く。`Unity.exe` が 1 つも無いと、`Get-UnityProcessSnapshot` の空の戻り値が関数の境界で `$null` になり、1 件の process として読まれていた。起動の前の検査と、飛行の終わりを待つ間の検査は同じ関数を通るので、1 か所で両方に効く。他の Unity と自分の Editor の見分け方は変えていない。
+- 足した test: `ReferenceFlight.Tests.ps1` に 1 件。`Get-CimInstance` だけを差し替え、実際の一覧の関数を通して、driver の 2 つの呼び出しと同じ式を動かす。0 件なら起動の前も待つ間も通り、他の Editor が 1 つ在ればどちらも見つける。直す前の code では、判定 E と同じ例外で赤になる事を確かめた。
+- 同じ形の他の所: `reference-flight.ps1` と `DebugStudioCapture.psm1` の全体を読み、空の戻り値を受ける所を見た。他には無かった（受ける側が `@()` で包むか、`foreach` か、`$null` との比較で読んでいる）。直した所は上の 1 つだけである。
+- 実行した確認（判定の証拠ではない）:
+  - offline test は `ReferenceFlight`（13 件）、`S94aListeners`（15 件）、`S94cFrameTelemetry`（44 件）、`ScenarioDriver`（23 件）、`Scenario`（25 件）が全部成功。`contract-audit` と `docs-audit` は違反 0。
+  - 本番の起動: `Unity.exe`・Player・DebugStudio が 1 つも無い事を確かめてから、この head で `-Group E -Only E-S1` を起動した。最初の検査を通り、2 番目の検査（port 5011 の占有）で止まった。飛行を始めないよう、port は確認の側で先に塞いでおいたので、この停止は意図した物である。検査の後の checkout の差分は 0。
+- 未実行: Unity の test・build・飛行（`unity/` の差分は 0）。Player の run での 0 件の経路は offline test だけで確かめた。
+- 検証用の checkout `reference-flight-E` は、上の起動でこの head に切り替わった。中の Player と content の cache はそのまま在る。
+- implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
+- 担当: 判定 E とは別の新しいセッション（Claude Opus 5.6）。
 
 ### 動作確認
 
