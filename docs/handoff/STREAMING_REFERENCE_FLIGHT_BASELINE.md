@@ -20,8 +20,10 @@
 - 2 点の head: Hα = `041db3c0911db4ffbefe30a89d2b230c5846731b`（B-1 の実装。2026-12-27 に固定。判定 E の NO-GO の修正で新しい commit に変わる）。Hβ は未固定。上の implementation head の行は今の段の head を指す
 - 引継ぎ票: 判定 E は NO-GO（§7 の「判定 C」）。次は **B-1 の修正の担当**（新しいセッション）。
   - する事: `tools/Harness/reference-flight.ps1` の `Get-OtherUnityProcess` が、`Unity.exe` が 1 つも無い時に例外で止まる不具合を直し、その形を通す offline test を足す。直す範囲はこの関数と test だけで、`unity/` の下は変えない。直した後に、`Unity.exe` が無い状態で、script の本番の起動が最初の検査を通る事を実際に確かめる。
+  - 同じ関数は、飛行の終わりを待つ間の検査（`Wait-FlightEnd` へ渡す `-OtherUnity`）でも使う。Player の run では `Unity.exe` が最後まで 1 つも無いので、こちらの経路も 0 件で通る事を test で確かめる。script の中に同じ形（空の戻り値が `$null` になり、StrictMode で落ちる）が他にも在れば、合わせて直し、直した所を §6 に書く。
   - その後: 差分だけの発見 C → 新しい Hα の固定 → 判定 E の続き（E-S 2 本と E-V 1 本、E3〜E6 の照合、1 本目の後の対照の本数の判断）→ 判定 P。
-  - 判定 E の続きで使える物: 照合 script と合成の場合（通過済み）、Hα の Player と、同じ revision の content を入れた cache。所在は「判定の記録」の取得案内に在る。`unity/` の差分が 0 なら、限定 run・patch の run・Player・content は同じ入力の結果である。証拠として再利用するかは [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検に従って決める。
+  - 判定 E の続きで使う物: 照合 script と合成の場合（通過済み）。所在は「判定の記録」の取得案内に在る。
+  - 証拠の取り直し（進行役の決定。[flow](../../.agents/skills/osm-workflow/references/flow.md) の「限定 run と patch の run の再利用」）: 差分に `tools/Harness/` が入るので、点検 3 により、限定 run と patch 10 件は新しい Hα で全部取り直す（patch は同じ bytes を使う）。Hα の Player と content は、`unity/` の差分が 0 で、差分の file が build の入力でなければ再利用し、理由を判定の記録に書く。
   - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。P の run も同じ関数を通るので、この修正が前提になる。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
