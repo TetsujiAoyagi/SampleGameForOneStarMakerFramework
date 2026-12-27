@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。証拠の監査の指摘 2 件の修正が済み、判定 C の取り直しの前）
+- status: `B`（revision 1、A3 凍結済み。判定 C の取り直しは `NO_GO`。§6 の表の漏れ（R-1、AC6）で差し戻し。直すのはこの文書だけ）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
@@ -18,18 +18,16 @@
 - evidence bundle（判定 C の取り直し）: 取り直した限定 run・検索・test の member ごとの差分・機械検査・`D` の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-2/guide.json`。patch の run と AC9・AC10 の原記録は写しておらず、上の bundle を参照する
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の取り直し（前の判定と同じ session）。
-  - 対象: 修正の commit は §0 の implementation head。前の判定の head は `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`。
-  - 次の作業:
-    1. 修正差分だけをレビューする。§8 の EA-1・EA-2 と、同じ節の「突き合わせと決定」が満たされているかと、直した文が今の code と合うかを見る。
-    2. flow.md の「限定 run と patch の run の再利用」で `D` を出し、patch ごとの扱いの表を §7 に書く。AC9・AC10 と機械検査も、使い回せるかを理由つきで書く。`contract-audit` と `docs-audit` は流し直す。
-    3. 受け入れ条件の test の限定 run（patch なし）を、新しい head で 1 回取り直す。filter と条件は前の判定と同じにする。取り直しと決めた patch が在れば流す。
-    4. AC6 と AC11 を判定し直す。AC11 は `GoBack`・`ClearHistory`・`CanGoBack` を含めて、対象の全部を検索した出力を証拠に足す。AC6 は §6 の「比較の行を消した test の全件の表」を base と突き合わせる。
-  - 必要な権限: 読み取り、機械検査、Unity の test の実行、証拠の publish。製品と test の code は直さない。
-  - 出口: 判定（`GO` / `CONDITIONAL_GO` / `NO_GO`）と上の表を §7 に書き、記録 commit を切る。push と PR の更新、票の更新は進行役が行う。阻害の指摘が在れば、直さずに返す。
-  - 停止規則: 既知の終了 stall は Harness README の停止規則に従う。
-  - `develop` は `69724edd` まで進んだが、CI の道具だけで、この差分と同じ file も旧い入口の呼び出しも無い。取り込まない。
-  - その後: 監査の担当が、自分の指摘の解消と、再利用の表・差分・取り直した証拠を確かめる。阻害が無ければ、進行役が全回帰ゲートを流す。
+  - 次の Phase・役割: Phase B の実装担当（判定 C からの差し戻し。前の巡と同じ session）。B と C の間の差し戻しの 3 巡目（上限は 4）。
+  - 次の作業: §7 の「判定 C（取り直し）」の R-1 と、「一緒に決めるとよい物」の 2 件を、§6 の「test の差分（AC6・AC7）」に足す。3 件とも採用する。
+    1. 漏れが 3 回続いたので、目で拾わない。判定 C の比較の出力（この checkout の `TestResults/jc2/checks/` の `ac6-method-diff.txt` の PART2 と `ac6-caller-diff.txt`）に出る member を母集合にする。合わせて 144 件ある。
+    2. 母集合の 1 件ずつに、§6 の行を対応させる。言明を変えた物は、test 名と §5.2 の形の名前を書く。file 名と形だけで済ませている今の行（`SceneDirectorContentLoaderTests` ほかの行、`SceneDirectorTelemetryTests`、`SceneDirectorCancellationTests` など）も、どの test がどの形かが分かるようにする。消した物・改名した物は、行き先か消した理由に対応させる。言明が変わっていない物（呼び出しの置き換えだけ、偽の実装の member の削除）は、まとめて 1 行に名前を並べてよい。
+    3. 対応の無い member が 0 件である事を、script で確かめる。script と出力は `TestResults/` に残し、確かめ方と件数を §6 に書く。
+    4. 形にも例外にも当たらない言明の変更が見つかったら、表に押し込まず、直さずに返す。
+  - 触ってよい file: この文書だけ。implementation head は動かさない。
+  - 必要な権限: 読み取り、この文書の編集、`docs-audit`。Unity は要らない。
+  - 出口: 記録 commit 1 つ。push、PR の更新、票の更新は進行役が行う。
+  - その後: 判定 C の担当が AC6 だけを判定し直す（この文書だけの変更なので、run は全部使い回す）。続けて監査の担当が、自分の指摘の解消、再利用の表、差分、取り直した証拠を確かめる。
 
 ## 1. 目的と対象外
 
