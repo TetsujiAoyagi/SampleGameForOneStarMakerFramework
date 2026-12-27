@@ -6,7 +6,7 @@
 - status: `B`（revision 1、A3 凍結済み。証拠の監査の阻害の指摘 2 件（AC11・AC6。文書・comment・記録）で差し戻し）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
-- implementation head commit: `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`
+- implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
 - A3 凍結記録: 2026-12-26、owner が「コメント来てblocker無し 念のため確認してその後凍結しよ」と指示。対象は revision 1、承認の時の Draft PR head `27c401c8d722ca5bddcc76c6bdda853184a12ece`。[その head への review](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357#pullrequestreview-6513652346)は、凍結を妨げる追加の指摘なし。主担当が、CI の 24 件の成功と、`develop` が計画の base から動いていない事を確かめて凍結した。「起動で変わる 7 つ」（§2 の D4）を含む
 - risk: `high`（公開 API の削除、`SceneBase` と `ISceneFactory` の引数の変更、起動処理の変更）
 - owner: root
@@ -411,7 +411,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 ## 6. Phase B 実装結果
 
-- implementation head: §0 の欄。commit は §4 の順の 5 つと、差し戻しの修正の 2 つ（下の「差し戻しの修正」の 1 巡目と 2 巡目）と、`develop` の取り込みの merge commit（下の「`develop` の取り込み」）と、記録の commit。
+- implementation head: §0 の欄。commit は §4 の順の 5 つと、差し戻しの修正の 2 つ（下の「差し戻しの修正」の 1 巡目と 2 巡目）と、`develop` の取り込みの merge commit（下の「`develop` の取り込み」）と、証拠の監査からの差し戻しの修正の 1 つ（下の「差し戻しの修正（3 巡目）」）と、記録の commit。
 - 判定・レビューの結論はここに書かない。下の「確かめた事」は実装者が手元で流した結果で、判定の証拠ではない。
 
 ### 計画からの差（B 適応。契約・責務・受け入れ条件は変えていない）
@@ -457,10 +457,34 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 | `SceneDirectorCancellationTests` | 取り下げた `Add`・`Remove` された `Add`・ロード中の `Remove`。改名: `RemoveInWindow_CancelsLoadAndEndsEveryRequest`・`AddScene_RemovedDuringPreLoad_IsNotReadyInsteadOfCanceled` |
 | `SceneDirectorTelemetryTests` | `SceneLoad` の行の時点・書き手の無くなる段・log。改名: `ConcurrentAdds_RecordOneLoadAndEachRequest`・`RequestsWithNothingToDo_WriteNoLifecycleRow`・`RepeatedParentRemoveWhileChildUnloads_RecordsAlreadyUnloading`・`Summary_FiltersPhasesAndRequests`・`LoadException_ReportsFailedAndFailsRequest`・`MemoryAlertFailure_LoggedOnceAndOnlyLoadRecordIsMissing` |
 | `SceneDirectorContentLoaderTests`・`SceneDirectorSceneScopedAssetLoadTests`・`SceneDirectorConcurrentAddSceneTests`・`SceneDirectorLoadOptionsTests`・`SceneTelemetryOffTests`・`VfxSystemSceneDirectorTests` | 失敗の例外の型・log、`Remove` された `Add`、`SceneLoad` の行の時点 |
-| `SceneTreeClosureTests` | 旧い側の比較の行を消した: `ClosingSubtree_*`。止め方を作り直した: `ParentRemove_WaitsChild_LineageOnlyAdmission`（表示の gate ではなく、受理だけの状態を別の Scene の片付けで作る）。改名: `ParentRemove_ConsumesChildDeferredRemoveOnce`・`ResultShape_StabledAwaitsRemoveOfAncestor_Converges` |
-| `SceneInstanceContractTests`・`SceneBoundChildTests`・`SceneDemandTests`・`SceneTransitionsTests` | 旧い側の比較の行を消した。改名: `Join_RequestsShareInstance` |
+| `SceneTreeClosureTests` | 旧い側の比較の行を消した: `ClosingSubtree_*`（下の表）。旧い入口の場合を、名前で指す `Remove` の場合へ替えた: `LateActiveChild_StabledAwaitsParentRemoval_Converges`。止め方を作り直した: `ParentRemove_WaitsChild_LineageOnlyAdmission`（表示の gate ではなく、受理だけの状態を別の Scene の片付けで作る）。改名: `ParentRemove_ConsumesChildDeferredRemoveOnce`・`ResultShape_StabledAwaitsRemoveOfAncestor_Converges` |
+| `SceneInstanceContractTests`・`SceneBoundChildTests`・`SceneDemandTests`・`SceneTransitionsTests` | 旧い側の比較の行を消した（下の表）。改名: `Join_RequestsShareInstance` |
 | `SceneDirectorDebugSnapshotTests`・`ScenesDebugCommandTests` | 履歴の口を遷移の層へ。AC13 の `Capture_DeferredRemove_ShowsPendingUntilRemovalStarts` を足した |
 | `SceneRequestTelemetryTests` | 旧い入口だけの場面を消した。改名: `UndefinedIdentityWritesNoRow` |
+
+**旧い側の比較の行を消した test の全件（base `34ef2a58` と 1 件ずつ突き合わせた）。** 旧い入口の結果だけを見る言明を消す事は「消した言明」、代わりに新しい入口の結果を見る言明は「足した言明」と数える。「無し」は、新しい入口の結果を見る言明が同じ test に前から在るか、見る対象ごと消えた物である。
+
+| test | 消した言明（旧い入口の結果） | 足した言明 |
+|---|---|---|
+| `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | 閉じ始めの後の旧い `AddScene` は `InvalidOperationException` | 閉じ始めの後の `Add` は `Rejected`、理由は `ParentLeaving` |
+| `SceneInstanceContractTests.Join_RequestsShareInstance` | 旧い `BeginAdd` の `Target` は同じ個体 | 2 つの要求の戻り値は同じ個体 |
+| `SceneInstanceContractTests` の閉鎖の test（helper `AssertClosedWithoutReady`） | 旧い `Ended` は `DirectorClosed` | 無し |
+| `SceneBoundChildTests.NameOnlyAdd_ClosingParent_NoRecreateNoResidue` | 旧い `AddScene` は `InvalidOperationException` | 無し |
+| `SceneDemandTests` の `SoleWithdraw_BeforePoNR_CancelCleanup`・`SoleWithdraw_AfterPoNR_ReadyThenRemoved`・`MutualDemand_BothWithdrawnBeforePoNR_BothCleaned` | 旧い `Ended` の 3 値（AC6 の例外の (1)） | 無し |
+| `SceneDemandTests.WithdrawThenReissueFromCancelContinuation_GetsNextGeneration` | 旧い `Ended` は `CancelCleanedUp`（AC6 の例外の (1)） | `WhenEnded` の `ReachedReady` は偽 |
+| `SceneTransitionsTests.Overlapping_IsRejected_AndDoesNotAffectInFlight` | 進行中の旧い `SwitchScene` は即座に `InvalidOperationException` | 無し |
+| `SceneTransitionsTests.GoBack_EmptyHistory_IsRejected` | 旧い `GoBack` は `InvalidOperationException` | 無し |
+| `SceneTreeClosureTests.ClosingSubtree_RejectsBoundAndNameOnlyAdds` | 旧い `AddScene` は `InvalidOperationException` | 無し |
+| `SceneTreeClosureTests.ParentRemove_WaitsChild_LineageOnlyAdmission` | 旧い `AddScene` は `OperationCanceledException`、表示の Show・Hide の回数 | 要求は `SceneNotReadyException`（理由 `ParentRemoved`）、片付けが残る間は `Remove(P)` が決着しない |
+| `SceneFailureReclaimTests` の `StabledFault_AllRequestsFail_InstanceReclaimed` | 旧い `AddScene` は元の例外、旧い `Ended` は `Removed` | 無し |
+| `SceneFailureReclaimTests` の `NecessaryChildDirectAdd_OwnLoadedFault_RequestFailsWithOriginal`・`NecessaryChildRequestedAlone_SiblingPreLoadFault_LoggedOnce` | 旧い `AddScene` は元の例外 | 無し |
+| `SceneFailureReclaimTests.NecessaryChildRequestedAfterParent_OwnLoadedFault_RequestsFailWithOriginal` | 旧い `AddScene` は元の例外 | 合流した要求の `End.Failure` は同じ object |
+| `SceneFailureReclaimTests` の `WindowRemove_CleanupAfterUnloadFault_RequestsAndRemoveSettle`・`WindowRemove_ChildCleanupAfterUnloadFault_MemberRequestsSettle` | 旧い `AddScene` は片付けの例外を運ばない | 合流した要求の `End.Failure` と `CleanupFailure` は空 |
+| `SceneFailureReclaimTests.RemoveReleaseFailure_JoinedRemoveFails` | 旧い `UnloadScene` は解放の元の例外 | 先に出した `Remove` は解放の元の例外を持つ |
+| `SceneRequestTelemetryTests` の `ExerciseOutcomes`・`ExerciseUndefinedIdentity`（helper） | 既に Active の時の旧い `AddScene` は行を書かない。未定義の名前の旧い `AddScene` は例外で、行を 1 本書く | 無し |
+| `SceneTelemetryOffTests`（観測の組立の回数を数える helper） | 旧い入口の要求の行の組立の回数（組立ごと消えた） | 無し |
+
+ほかに、`SceneFailureReclaimTests.RootLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes` は、旧い `UnloadScene` を `Remove` に替えて、その決着の理由（`Removed`）を見る言明を足した。
 
 **移した 20 件と消した 33 件は §5.2 の表のとおりで、置き場所も同じである。** 名前が変わった物: `StabledFault_RetainsTargetUntilRemoval` → `Remove_RepeatedWhileLoading_RemovesOnceAfterReady`、`CancelAndMissing_DistinguishTarget` の残り → `Remove_NameWithoutInstance_DoesNotAffectLaterAdd` と `Add_UndefinedName_ThrowsArgumentException`、`LeftoverAfterReleaseFailure_LegacyAddFails` の残り → `StabledFault_OwnReleaseFails_NextAddRejected`、`SwitchScene_AddToHookThrowsOce_ReturnsNormally` → `SwitchScene_AddToHookThrowsOce_FailsAtAddTo`。
 
@@ -473,7 +497,8 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 | 残した物 | 理由 |
 |---|---|
 | `AssetRegistry.AddScene` とその呼び出し 3 か所・comment 1 か所 | 資産の台帳の method で、別の物 |
-| `ISceneTransitions`・`SceneTransitions`・診断の写しの `GoBack`・`ClearHistory`・`CanGoBack` | 遷移の層の公開の口と、その値。消したのは Director の写し |
+| `GoBack`・`ClearHistory`・`CanGoBack`（JSON の key の `canGoBack` を含む）: `ISceneTransitions`・`SceneTransition`・`SceneTransitions`、`SceneBase`・`SceneDirector`・診断の写しとコマンド・`TelemetryEnums`、`TitleStartReadinessTests` の偽の `ISceneTransitions`、`unity/Assets/README.md`、CLI の README、05・06・15・34 章と 21 章の D-5・R-3 の行 | 遷移の層の公開の口と、その値。どの行も持ち主を遷移の層として書く。消したのは Director の写し |
+| 21 章の §5 の書き出し「現行の `SceneDirector` は「一度に1遷移」の利用しか」と、15 章の見積もりの表の `SceneDirector.Transitions` | 作業の前の状態と、過去の計画の記録。15 章の表は Phase D の harvest で見る |
 | `SceneTransitions.cs` の警告文と、それを見る `SceneTransitionsTests` の `after SwitchScene` | 上の「計画からの差」 |
 | test の名前の `AddScene_*`・`UnloadScene_*`・`SwitchScene_*`、class 名の `SceneOperationTestBase`・`SceneDirectorConcurrentAddSceneTests` ほか | 識別子の一部で、消えた method を指さない（§5.2 は class 名を変えないと決めている） |
 | `SceneBaseAttachedAssetTests.LegacyBindAssets_UsesAddressablesWithoutVariant` | `BindAssets` の旧い経路の話で、旧い入口の状態ではない。このスライスは触れていない |
@@ -626,6 +651,31 @@ B 適応である。状態・所有者・寿命・公開 API・責務の置き�
 機械検査（merge commit の後）: `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0・warnings 7（harvest の時期の知らせ）。`ScenarioDriver.Tests.ps1` は 22 件、failed 0。
 
 流していない物: `Bootstrap`・SampleGame の class、DebugStudio の test（取り込みの後の `tools/DebugStudio` と `protocol` は、CLI の README を除いて `develop` と同じ）、PR #345 の `scene-load-probes.ps1`、判定用の限定 run、§5.3 の patch の判定の run、AC9・AC10、全回帰。
+
+### 差し戻しの修正（3 巡目、2026-12-27。証拠の監査の EA-1・EA-2）
+
+文書・comment と test 1 件だけの修正である。製品の動作は変えていない。
+
+**EA-1（AC11）。** 履歴と `CanGoBack` の持ち主を、遷移の層（`ISceneTransitions`）として書き直した。
+
+| 場所 | 直した所 |
+|---|---|
+| CLI の README の `history`・`canGoBack` | 名指しの行。持ち主 |
+| `SceneDirectorDebugSnapshot.cs` の `canGoBack` の引数と `CanGoBack` | 名指しの行。持ち主 |
+| `06-ui.md` の FE-3 | 名指しの行。「戻る」が使う口 |
+| `SceneDirectorDebugSnapshot.cs` の型の説明・`history` の引数・`History` | 検索で見つけた。履歴の正本を遷移の層と書いた。`History` の「遷移の途中や失敗の後にも entry がありうる」は旧い `SwitchScene` の時の振る舞いだったので、05 章と同じ今の規則にした |
+| `ScenesDebugCommand.cs` の型の説明 | 検索で見つけた。履歴が `SceneDirector` の物とも読めた |
+| `23-camera-system.md` の P-4 | 検索で見つけた。「画面遷移（SceneDirector）」を `ISceneTransitions` にした |
+
+検索は、AC11 の対象の全部で 2 つ行った: 名前 `GoBack`・`ClearHistory`・`CanGoBack`（大文字と小文字を分けない）の全件と、同じ行に `Director` と履歴・遷移の語が在る文の全件。残した行は、上の「名前の検索で残した行」に足した。
+
+**EA-2（AC6）。** (1) `SceneTelemetry_WritesLifecycleWithoutInventedFlatValues` は、段に文字列の `"Joined"` を渡し、言明を base と同じ `"Joined"` へ戻した。base との差は、消えた enum の値を文字列で渡す事だけである。(2) 「test の差分」に、旧い側の比較の行を消した test の全件の表を足した。旧い入口を呼ばない test で、base から変わった物も全部見直した。言明が変わった物は、AC6 の 3 つの例外の中だけだった。
+
+確かめた事（T1。Windows、Unity 6000.6.9f1、`-WithGraphics`。修正の commit と同じ内容の作業中の tree で流した。判定の証拠ではない。原記録はこの checkout の `TestResults/ea-t1`）: `SceneDirectorTelemetryTests` の 20 件すべて passed。Unity は自分で終了した。
+
+機械検査: `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。`docs-audit.ps1` は errors 0・warnings 7（harvest の時期の知らせ）。
+
+流していない物: ほかの class、判定用の限定 run の取り直し、§5.3 の patch の run、AC9・AC10、全回帰。
 
 ## 7. Phase C
 
