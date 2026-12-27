@@ -3,19 +3,18 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: B（revision 1、実装完了）
+- status: C（revision 1、`develop` 統合と構造・契約レビューを完了。独立レビューと判定 C を取り直す）
 - branch: `claude/update-layer-reflection`（base は `develop`）
-- implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: この票を含む commit
+- implementation base commit: 19a8fcc3662062b6b964a0c156a10cb142d38dd1
+- implementation head commit: a29465dd358dc4be4ba3ab674081b7035cd31f86
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 b5972603d68f6f86e80337b525e51379e22ff151）を凍結。§5 の限定経路・対象集合を含む。
 - risk: `normal`（毎 frame 通るが、変更は private の走査位置。公開 API・登録の寿命・依存の変更なし）
 - owner: root（依頼者）
 - created: 2026-12-25
 - expires: 2027-02-28 または完了・置換時
 - harvest to: [Update の現行仕様](../updater/UPDATER_CURRENT_SPEC.md)「登録フロー」「実行構成変更」
-- 取得案内: 凍結原本と実装結果、T0・T1 の原本は専用ツリー内で進行役が保持。store-not-migrated のため正式な保存・引渡しは未了。判定証拠と監査用入力は未生成。
-- Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は固定した同一 head で発見 C と独立レビュー。C′ には PR と所見を渡さず、§0〜§5 の凍結条件と実装結果、実装差分と検査原本だけを使う。レビュー後は実装者と分けて判定 C。
+- 取得案内: 凍結原本は §5 の記載と A3 commit、実装結果は §6 と旧公開 head にある。旧 Phase C の引継ぎコミットと原証拠は未取得。統合版の判定証拠と監査用入力は未生成。
+- 引継ぎ票: 統合 head で独立レビューを終え、Windows の描画あり EditMode で §5 の限定 run と P1〜P5 を取得する。C′ には凍結条件・実装差分・検査原本を渡す。
 
 ## 1. 目的と対象外
 
@@ -140,7 +139,12 @@
 
 ## 7. Phase C
 
-- 発見・判定・証拠の照合: 未実施
+- 統合: 旧公開 head `4bf4ba7b4b188694fc7036ac59c933ef68ab6e88` に `develop` を競合なしで取り込んだ。凍結時の base は `5249e79ec44a696f792715bf833c4345dd6f2bb2`。PR に記載された旧 Phase C の引継ぎコミット `cfc623ea35f0c9028bc7431b22fb2e1d364ec4dd` は現地で取得できず、公開 head を起点に再開した。revision 1 の条件を使用する。
+- 構造・契約レビュー（Codex GPT-6）: 阻害指摘 0。層の生成と順序を所有する `UpdateCoordinator` 内に走査位置を戻す処理が収まる。層の削除とキー変更がなく、同順位は ID の序数順のため、挿入後の現在層は元の位置以降にある。位置は各呼び出しの局所変数で、入れ子の活性化と共有しない。統合された Host の計測を経由しても Driver の活性化から Update、LateUpdate への順序は保たれる。公開 API・asmdef・走査時の GC 確保は静的確認で新規追加なし。
+- 判定経路の確認: P1 は AC1 と AC4 の Update の重複、P2 は前方挿入後の LateUpdate の末尾欠落、P3 は活性化件数の増加、P4 は managed が挿入した場合の native LateUpdate 重複、P5 は計測区間の `GC.Alloc` 増加を観測する。赤になる経路を静的に照合した。実際の失敗位置は判定 C で確認する。
+- 検査: `git diff --check` と `contract-audit` は指摘 0。`docs-audit` はエラー 0、既存の harvest 警告 7 件。
+- 再利用: 凍結計画、製品差分、既存テストと patch の言明を再利用する。旧判定の原証拠は未取得。統合で `tools/Harness/watch-unity-run.ps1` と launcher が変わるため、限定 run と P1〜P5 は統合 head で取り直す。全回帰は判定・監査の後に行う。
+- 判定 C: 未実施。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
