@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。実験の code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 で凍結した revision 6。W0〜W4 は済み。W5 の確認を実行中）
+- status: `B`（計画は A3 で凍結した revision 6。W0〜W5 は済み。判定 `GO`、Q1 の答えは `線の内`。owner の確認待ち）
 - branch: `claude/scene-kernel-candidate-flight`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-candidate-flight-probe`（PR にしない。マージしない）
 - implementation base commit: `c17b9a20`（`develop`）。実験の branch は、候補の配線の head `09a26c75`（`claude/scene-kernel-o9-current-kernel`）へ `c17b9a20` を merge して始める
 - implementation head commit: `368c0731`（実験の branch。W2 の Build と、全部の飛行）
@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: 実行（W0〜W5）。W0 から始め、段の出口（§4）を満たすごとに次へ進む。結果は §6 に書く
+  - 次の Phase と作業: Phase D（owner）。結果（§6.6・§6.7）を読み、この PR のマージを決める。マージの前に、結果を program §9 の 6・8 へ移し、この文書を削除する（担当は AI）。以下の項は、実行の担当への引継ぎの記録
   - 読む物: この文書の全部。program §9 の「次の作業」の 6・8 と「性能の測り方」。飛行の読み方は、参照フライトの最後の版 `git show 1a468db5:docs/handoff/STREAMING_REFERENCE_FLIGHT_BASELINE.md` の §5.2・§5.3
   - 必要な権限: §5 の Unity の run、Player の Build と起動（凍結で許可済み。PC は自由に使ってよい）。commit・push は上の 2 つの branch だけ。merge・PR のマージ・force push はしない
   - 手元の入力（git 管理外。main checkout からの相対 path）: 前の 6 本の生の記録 `TestResults/s9-reference-flight-raw/p-raw-1/flights-p/p-1/evidence/P-1`〜`P-6`（`-CellCenters` は `P-1/1/cell-centers.json`）、照合の script `TestResults/s9-reference-flight-P/judge/flight.py`
@@ -263,17 +263,22 @@ W2 の確かめ・W3・W4 は、続けて行う（18 本、計 約 85 分。W4 �
 |---|---|---|
 | `KernelComparisonSelfTests` の 4 件（`Detects`、`golden_notice`・`golden_stage`・`golden_pending`） | 今の Director の答えを正解にした自己検査。K2b も、候補では golden と比べないと決めていた | 台本の比べ（中核だけの駆動と、配線した Director） |
 | `KernelWiringComparison("release_failed_waits_children")` | 観測の口の差（K2b の名指しの例外） | — |
-| `SceneLoadPeriodTests.ClassifiesEveryClosingRoute` | ロード中に外した個体が `RemovedStable` ではなく `RemovedStopped` になる（Δ1）。最初の言明で止まるので、後ろの経路は見えない | 同じ経路を 1 つずつ確かめる `KernelWiringTelemetryTests`。親の撤去は Δ5、撤去の後の失敗は Δ1・Δ5、View を握った撤去の手順は N13 の期待で読んだ |
-| `SceneLoadPeriodTests.AncestorFailureIsFailedForEveryDescendant` | 前提の言明が `InstanceCore.Group` を見る。候補はこれを作らない（静読） | `AncestorFailure_WritesFailedForTheChild`（子の行は両側とも `Failed`） |
+| `SceneLoadPeriodTests.ClassifiesEveryClosingRoute` | ロード中に外した個体が `RemovedStable` ではなく `RemovedStopped` になる（Δ1）。2 つ目の組（`ObserveRootRemovedStable`）で止まるので、その後ろの経路は見えない | 同じ経路を 1 つずつ確かめる `KernelWiringTelemetryTests`。親の撤去は Δ5、撤去の後の失敗は Δ1・Δ5、View を握った撤去の手順は N13 の期待で読んだ |
+| `SceneLoadPeriodTests.AncestorFailureIsFailedForEveryDescendant` | 記録に残る文言は、余分な log `ancestor Unity load failed`。前提の言明が `InstanceCore.Group` を見て、候補はこれを作らないので先に落ち、後始末がこの log を出したと読める（静読からの推測） | `AncestorFailure_WritesFailedForTheChild`（子の行は両側とも `Failed`） |
+
+**足した test の期待値は、候補の結果を見た後に 2 本直した。** 前の候補の run（`w1b-cand`、`a6f58cf1`）は 567 件のうち 5 件が落ち、うち 2 件が `KernelWiringTelemetryTests` だった。結果に合わせたのではなく、次の根拠で直した。
+
+- 祖先の失敗: 「候補では子の行が無い（Δ7）」と書いていたが、この子は親の定義が持つ子で、名前だけの Add の子ではない。段の記録でも、候補で子の PreLoad が始まっている。期待は両側とも `Failed`（既存の `SceneLoadPeriodTests` と同じ）。
+- 撤去の後の失敗: 候補は `LogException` ではなく Error の log を出す。K2b が `ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild` で、Δ1・Δ5 の差として記録した形である。行の期待（`RemovedStopped` が 1 行）は変えていない。
 
 `SceneDirectorTelemetryTests` の残りは、候補が書かない `SceneLoad`・`SceneUnload` の行（D2）を正解にするので、W1 の対象ではない。1 回だけ候補で流し（`w1a-cand`、`b0b3fc2e`）、20 件のうち 14 件が落ちた。1 件ずつの理由は確かめていない。
 
 ### 6.3 W2（Build と確かめの飛行）: 満たした
 
-- **Build:** `368c0731` から 1 回（`build-1`、test は通過）。Player は `20261227T160615992Z-0971de720a794ea48c82ac6b223d7168`、`playerBuildGuid` は `40bb2c235da04fd196774859473bf3cd`。追加の define なし、shader の error なし。`step.json` の `failed` は既知の形（CS8773 が 70 件だけ）。測定の間は変えない。
+- **Build:** `368c0731` から 1 回（`build-1`、test は通過）。Player は `20261227T160615992Z-0971de720a794ea48c82ac6b223d7168`、`playerBuildGuid` は `40bb2c235da04fd196774859473bf3cd`。追加の define なし、shader の error なし。`step.json` の `failed` は既知の形（CS8773 が 70 件だけ）。Unity は test の結果を書き終えた後に終了で止まったので、監視の script が止めた（既知の終了 stall）。測定の間は変えない。
 - **セルの定義:** `368c0731` と `c17b9a20` の差に asset は無い（code・tools だけ）。対応表は PR #363 の物を使える。
 - **集計の script:** `tools/Research/SceneKernelCandidateFlight/`。合成の記録の検査は 40 件とも期待どおり。PR #363 の 6 本から、§2.3 の表の値を出し直せた。
-- **飛行:** 今と候補の 1 本ずつが、どちらも有効。側の行は 1 つずつで計画と同じ、E3・E6・Level が成り立ち、memory の行は 16、セルの `SceneLoadPeriod` の `Stable` は両側とも 214。Player の log に例外と配線の Error は無い。F1〜F6 は計算していない。
+- **飛行:** 今と候補の 1 本ずつが、どちらも有効。側の行は 1 つずつで計画と同じ、E3・E6・Level が成り立ち、memory の行は 16、`SceneLoadPeriod` の `Stable` の行は両側とも 214（飛行の範囲の全部の Scene。うち春のセルは両側とも 88）。Player の log に例外と配線の Error は無い。F1〜F6 は計算していない。
 
 ### 6.4 W3（今どうし）と、線の数字: 満たした
 
@@ -330,7 +335,8 @@ W4 の飛行を始める前に固定した。以後、動かさない。
 | F6（件） | 0・0・0・0 | 0・0・0・0 | 0 → 0 | 0 | 0 | 線の内 |
 
 - 線の数字の commit は `c1473445`（2026-12-27T16:55:37Z）で、W4 の最初の飛行はその後に始めた。W4 の間に、線も code も変えていない。無効な run、取り直し、やり直しは無い。
-- 候補の F5 の 1 回は、K4-7 の 21.6 ms の停止（F4 も同じ物）。今の側でも、W3 の K3-1 で 27.9 ms の停止が 1 回在った。どちらも原因は調べていない。
+- **候補の F5 の 1 回は、K4-7 の 21.6 ms の停止で、ロードと重なっている**（F4 も同じ物）。`Spring_Environment_6_2`・`6_3` が Stable になった直後で、同じ所の gate（`UpdateActivationGate`）が 21.7 ms 閉じている。本番の 12 本で、ロードと重なる 16.667 ms 以上の停止はこれだけである。今の側では、K3-1 の 27.9 ms はロードとも gate とも重ならず、ロードと重なる最大は K3-4 の 14.3 ms。1 回なので候補が原因とは言えないが、否定もできない。線の判定は変わらない。原因は調べていない。
+- 参考: 集計に入れない Verbose の組では、16.667 ms 以上の停止は、今が 1 回（16.9 ms）、候補が 2 回（17.3 ms・22.8 ms）。
 - F3・F4 の余裕は大きい（8.3 ms、9.7 ms）。この比べで言えるのは、一括の撤去の線を越えるほどの悪化が無い事までで、数 ms の差は区別できない。
 
 **合否に使わない値（4 本の中央値。かっこは最小〜最大）。**
@@ -343,12 +349,12 @@ W4 の飛行を始める前に固定した。以後、動かさない。
 | native の所要の中央値（ms） | 1.177（1.165〜1.185） | 1.139（1.090〜1.189） |
 | gate の中央値（ms） | 1.655（1.602〜1.678） | 1.630（1.569〜1.663） |
 | gate の最大（ms） | 251.3（250.2〜251.7） | 251.9（250.2〜253.0） |
-| native の memory の最大（MB） | 485.4（482.4〜486.7） | 487.7（482.6〜497.9） |
-| managed の memory の最大（MB） | 7.94（7.77〜8.06） | 7.82（7.79〜8.09） |
+| native の memory の最大（MiB。区間の行 16 点の中の最大） | 485.4（482.4〜486.7） | 487.7（482.6〜497.9） |
+| managed の memory の最大（MiB。同） | 7.94（7.77〜8.06） | 7.82（7.79〜8.09） |
 | 50 ms 以上の窓の数 | 0 | 0 |
 | ロード中に外された個体の数 | 0 | 0 |
 
-この飛行ではロード中に外される個体が無いので、Δ1 で得をする場面（program の「採る時に示す得」）は、ここでは示せていない。
+この飛行ではロード中に外される個体が無いので、Δ1 で得をする場面（program の「採る時に示す得」の 3 つ目）は示せない。program の決まりのとおり「得なし」とする。
 
 **届いた数（Verbose の 1 組）。** 春のセルの個体は、今が 88、候補が 90 で、両側とも、要求した個体が全部 Ready と Stable になった。届かなかった個体、記録が欠けて分からない個体は無い。候補だけが届かないセルも無い。数の差は `Spring_Cell_5_1` と `Spring_Cell_5_4` を候補だけが 1 回ずつ要求した物である。同じ種類の差は、今の側の K4-1（`Spring_Cell_6_1`・`Spring_Cell_6_4` が 1 回ずつ多い）にも出ているので、候補に固有ではない。読み込みの範囲の端を通る時刻の揺れと見ている（確かめていない）。
 
@@ -357,6 +363,22 @@ W4 の飛行を始める前に固定した。以後、動かさない。
 ```powershell
 python tools/Research/SceneKernelCandidateFlight/kernel_flight.py answer TestResults/scenario/reference-flight/ledger.json TestResults/scenario/reference-flight/margins.json
 ```
+
+### 6.7 W5（記録が生の証拠と合うかの確認）: 合格
+
+2026-12-28。担当は、実験を行った担当とは別の文脈の Claude（Anthropic）。対象は `7f118378`。
+
+| 条件 | 結果 | 根拠 |
+|---|---|---|
+| R1 | 合格 | 起動した 18 本とも、側の行がちょうど 1 つで、計画と同じ。commit・Player・content は全部同じ。`SceneLoad`・`SceneUnload` の行は 0 |
+| R2 | 合格 | 線の commit は 16:55:37Z、W4 の最初の飛行（暖機）は 16:55:54Z、最初の本番は 17:00:24Z。その後、線の数字は変わっていない |
+| R3 | 合格 | 記録の folder の 18 本と §6.5 の 18 行が一致。取り直しと、書かれていない飛行の跡は無い |
+| R4 | 合格 | script の出し直しが、保存した答えと byte まで一致。計画の文から別に書いた script でも、W3・W4 の 12 本の F1〜F5、余裕、中央値、判定が一致。F6 は 14 本で 0 件 |
+| 実験の code が `develop` に入らない | 合格 | この branch の差は `docs/handoff/` の 2 file だけ。実験の branch の PR は無い |
+
+- **判定（§2.6）: `GO`。** Q1 の答えは `線の内`。
+- 記述の誤り 4 件と、書いていなかった事実 4 件の指摘を受け、全部を §6.2・§6.3・§6.6 に反映した。答えの数字と判定は変わっていない。反映の後の再確認はしていない。
+- 確かめられなかった事: 線を固定する前に、担当が K2-2（候補）の F1〜F6 を見ていない事（残る出力は照合だけ。余裕は W3 の 4 本から機械的に出る）。停止の原因。確認の担当は、自分の script を書く前に既存の script を読んでいる。
 
 ## 7. レビューの記録
 
