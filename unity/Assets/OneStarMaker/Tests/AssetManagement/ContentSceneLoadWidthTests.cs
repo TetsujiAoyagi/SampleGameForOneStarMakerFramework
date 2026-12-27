@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -118,13 +119,13 @@ namespace OneStarMaker.Tests.AssetManagement
             var (assets, directory) = Create(2);
             var a = Load(assets, "A");
             var b = Load(assets, "B");
-            var close = assets.CloseContentDirectoryAsync().AsTask();
+            var (close, closeWait) = HeldWait.Start(() => assets.CloseContentDirectoryAsync().AsTask());
             var late = Load(assets, "C");
 
             directory.Finish("A");
             await MeasuredSceneLoadGateTests.Ends(a);
-            // close が A の permit を受け取って進める所まで回す。1 つで足りると見る実装は、ここで drain へ進む。
-            for (var frame = 0; frame < 30; frame++) await UniTask.Yield();
+            // close が A の permit を受け取り、次に待つ所まで進んだ後に見る。1 つで足りると見る実装は、ここで drain へ進む。
+            await closeWait.Resume();
             Assert.That(directory.Drains, Is.Zero, "B がロード中のまま close が進んだ");
             Assert.That(close.IsCompleted, Is.False);
 
@@ -194,13 +195,19 @@ namespace OneStarMaker.Tests.AssetManagement
             assets.InstallAdoptedSceneSource(source);
             var a = Load(assets, "A");
             var b = Load(assets, "B");
-            var adoption = adoptionFirst ? assets.AdoptSceneAsync("SnapA").AsTask() : null;
-            var close = assets.CloseContentDirectoryAsync().AsTask();
-            adoption ??= assets.AdoptSceneAsync("SnapA").AsTask();
+            Func<Task> adopt = () => assets.AdoptSceneAsync("SnapA").AsTask();
+            Func<Task> stop = () => assets.CloseContentDirectoryAsync().AsTask();
+            var (first, firstWait) = HeldWait.Start(adoptionFirst ? adopt : stop);
+            var second = adoptionFirst ? stop() : adopt();
+            var (adoption, close) = adoptionFirst ? (first, second) : (second, first);
 
             directory.Finish("A");
             await MeasuredSceneLoadGateTests.Ends(a);
-            Assert.That(source.Acquires, Is.Zero, "B がロード中のまま預かった");
+            await firstWait.Resume();
+            // close が受付を止めた後の預かりは、早く進んでも取得せずに拒まれる。取得の数では分からないので、終わっていない事を見る。
+            Assert.That(first.IsCompleted, Is.False, "B がロード中のまま、先に待った側が進んだ");
+            Assert.That(second.IsCompleted, Is.False);
+            Assert.That(directory.Drains, Is.Zero);
             directory.Finish("B");
             await MeasuredSceneLoadGateTests.Ends(b);
             // close は順番を待つ前に受付を止めるので、どちらが先でも預かりは拒まれて終わる。
@@ -220,11 +227,12 @@ namespace OneStarMaker.Tests.AssetManagement
             assets.InstallAdoptedSceneSource(source);
             var a = Load(assets, "A");
             var b = Load(assets, "B");
-            var first = assets.AdoptSceneAsync("SnapA").AsTask();
+            var (first, firstWait) = HeldWait.Start(() => assets.AdoptSceneAsync("SnapA").AsTask());
             var second = assets.AdoptSceneAsync("SnapB").AsTask();
 
             directory.Finish("A");
             await MeasuredSceneLoadGateTests.Ends(a);
+            await firstWait.Resume();
             Assert.That(source.Acquires, Is.Zero, "B がロード中のまま預かった");
             directory.Finish("B");
             await MeasuredSceneLoadGateTests.Ends(b);
@@ -334,6 +342,41 @@ namespace OneStarMaker.Tests.AssetManagement
                 initializer.RunCleanup();
                 Environment.SetEnvironmentVariable(modeKey, null);
                 Environment.SetEnvironmentVariable(widthKey, null);
+            }
+        }
+
+        /// <summary>
+        /// 操作の最初の待ちが明けた時の継続を預かり、test が走らせる。
+        /// 「permit を 1 つ受け取っても進まない」事は、受け取った後まで操作を進めてから見ないと確かめられない。
+        /// 継続がいつ届くかは thread の都合で変わるので、決めた回数の yield では、進む前に見終えて誤った実装を通す。
+        /// </summary>
+        private sealed class HeldWait : SynchronizationContext
+        {
+            private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posted = new();
+
+            private HeldWait() { }
+
+            /// <summary>操作を始める。預かるのは、この呼び出しの中で始まった待ちの継続だけ。</summary>
+            internal static (Task Operation, HeldWait Wait) Start(Func<Task> operation)
+            {
+                var held = new HeldWait();
+                var previous = Current;
+                SetSynchronizationContext(held);
+                try { return (operation(), held); }
+                finally { SetSynchronizationContext(previous); }
+            }
+
+            // 待ちを明けた側の thread から呼ばれうる。
+            public override void Post(SendOrPostCallback callback, object? state) => _posted.Enqueue((callback, state));
+
+            /// <summary>
+            /// 継続が届くのを待ち、次の待ちか終わりまで同期に進める。届かなければ失敗する。次の待ちからは、いつもの main thread の継続に戻る。
+            /// </summary>
+            internal async Task Resume()
+            {
+                await Until(() => !_posted.IsEmpty);
+                Assert.That(_posted.TryDequeue(out var posted), Is.True);
+                posted.Callback(posted.State);
             }
         }
 
