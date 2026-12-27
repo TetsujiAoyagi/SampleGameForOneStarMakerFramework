@@ -21,7 +21,8 @@ function Wait-FixtureFile($path, $process, [scriptblock]$read, [int]$seconds = 6
             if ($exited) { throw "early exit $($process.ExitCode) while waiting for $path" }
             $remaining = [Math]::Ceiling(($deadline - [DateTime]::UtcNow).TotalSeconds)
             if ($remaining -le 0) { throw "timeout waiting for $path" }
-            $signal = Wait-Event -Timeout $remaining
+            # 書き込み通知の後も handle が開いている場合がある。閉じた時に通知が来なくても読み直す。
+            $signal = Wait-Event -Timeout ([Math]::Min(1, $remaining))
             if ($null -ne $signal) { Remove-Event -EventIdentifier $signal.EventIdentifier }
         } while ($true)
     } finally {
@@ -276,7 +277,11 @@ Run 'watch-status-held-exit' {
                     param($file)
                     try { $note = (Read-FixtureText $file) | ConvertFrom-Json } catch { return }
                     if ($null -ne $note -and $note.state -ceq 'stopped') {
-                        $handle = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+                        try { $handle = [IO.File]::Open($file, 'Open', 'Read', 'Read') }
+                        catch {
+                            if ($_.Exception.GetBaseException().HResult -ne 0x80070020) { throw }
+                            return
+                        }
                         [pscustomobject]@{ handle = $handle; at = [DateTimeOffset]::UtcNow }
                     }
                 }
@@ -304,6 +309,7 @@ Run 'watch-status-held-exit' {
                 Assert ($s.postStopNoteError) "missing note error $case"
                 if ($timeout) {
                     Assert ($s.watchExit -eq 6 -and $s.watchReason -ceq 'runner-not-terminated-after-stop (nothing more stopped)' -and $false -eq $s.runnerExitedAfterStop) 'timeout masked'
+                    Assert ($s.launcherState -ceq 'running' -and $null -eq $s.runnerExitCode) 'timeout lost launcher state or inferred runner exit'
                     Assert (@(Get-FixtureProcesses | Where-Object { $_.ProcessId -eq $s.runnerPid }).Count -eq 1) 'runner stopped after timeout'
                     $launcherProcess = [Diagnostics.Process]::GetProcessById($s.launcherPid)
                     [void]$release.Set()

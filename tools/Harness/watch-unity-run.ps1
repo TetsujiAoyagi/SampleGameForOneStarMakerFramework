@@ -209,10 +209,10 @@ try {
 
 try {
     $runDir = Get-RunDirectory
-    # 停止後は期限内の待ちの結果を固定する。終了直後の一度の読みを note と summary で共用する。
+    # 停止後は待ちの結果を固定する。期限切れでも状態は読み、終了判定には期限内に launcher が終わった場合だけ使う。
     if (-not $stopConfirmed) { $launcherExited = $launcher.HasExited }
     $launcherExitCode = $(if ($launcherExited) { $launcher.ExitCode } else { $null })
-    $statusText = if ($launcherExited -or -not $stopConfirmed) { Read-Shared $launcherStatus }
+    $statusText = Read-Shared $launcherStatus
     $errorText = Read-Shared ([IO.Path]::Combine($OutputRoot, 'launcher-error.jsonl'))
     $result = Get-WatchLauncherResult $statusText $errorText $launcherExited $runnerPid $stopConfirmed
     if ($stopConfirmed) {

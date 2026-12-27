@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: B 完了（revision 1）
+- status: B 修正完了（revision 1）
 - branch: `claude/watch-launcher-status`（PR base は `develop`）
 - implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
 - implementation head commit: この票を含む commit
@@ -15,10 +15,10 @@
 - harvest to: `tools/Harness/README.md`「Unity の run を見張る」。経緯と検証の要約は PR に残す。
 - Phase A snapshot の取得案内・状態: A3 担当から B・C・C' へ。凍結 commit と原本を保持、Storage 未保存・引渡し未完了。
 - Phase B result snapshot の取得案内・状態: B から進行役へ原本を引き継ぐ。C・C' への取得案内は進行役が担当。Storage 未保存・引渡し未完了。
-- evidence bundle の取得案内・状態: 判定 C から証拠の監査・D へ、未生成
-- C' blind bundle の取得案内・状態: 進行役から各 C' へ所見を分けて渡す。未生成
+- evidence bundle の取得案内・状態: 旧 head の原記録はローカル担当が保持（PR #351 の記録）。正式保存・引渡しは未完了。修正後の取得範囲は §7 を参照。
+- C' blind bundle の取得案内・状態: 旧 head の監査完了は PR #351 に記録。修正後の入力は進行役から所見を含めずに渡す。正式保存・引渡しは未完了。
 - Workflow の開始は store-not-migrated。環境復旧後に同一 task の開始と証拠保存・引渡しを確認する。
-- 引継ぎ票: 次は発見 C と独立レビューの修正確認。実装の push 後、本票を含む commit の完全差分と検査結果を固定し、それぞれの担当が `c1532d00` からの修正差分を確認する。進行役が C′ に所見を含まない入力を分けて渡す。読み取りに Unity・資格情報は不要。未解決の阻害指摘は B へ戻す。判定 C はレビュー収束後に別 session で行う。
+- 引継ぎ票: 次は `dec5453ec07eba84e3c8924ba19532cfea569bb8` からの外部レビュー修正差分の確認。進行役が本票を含む commit の差分と検査結果を固定し、独立レビューには所見を含まない入力を渡す。コードの読み取りに Unity・資格情報は不要。未解決の阻害指摘は B へ戻す。判定 C はレビュー収束後に別 session で取り直す。
 
 ## 1. 目的と対象外
 
@@ -178,6 +178,9 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 - `git diff --check`、`pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1` は通過。文書監査に既存の別文書の警告 6 件。Unity は起動せず、Editor コンパイルは未確認。§5 の誤実装 6 件と実 runner の限定 run は判定 C で行う。
 - 初回レビュー後の B 適応（同じ担当）。`c1532d00` で W6 に不正な状態名を追加すると、NUL を挟んだ `exited` と `launch-failed` が誤って一致し、単独の上位サロゲートは文字列取得で例外になった（各 1 件失敗）。状態名を Ordinal で比較し、JSON 要素の読み出しで失敗しても終了未確認として扱う。
 - W2 は容量不足をディレクトリ不在より先に検査し、P6 の最初の失敗理由を §5 と揃えた。W4 は note を開いた直後の UTC と `confirmedAt` の差が 0 以上かつ `PostStopSeconds` 未満であることも検査する。修正後に上記コマンドで W6、`-Filter 'watch-status-'` の 6 件、全 21 件を再実行し、全て PASS、exit 0。
+- PR #351 の外部実装レビューを受けた B 適応（Codex、OpenAI GPT-6）。停止後の待機が期限切れでも、`launcher.json` から読めた状態を要約に残す。W4 は期限切れ時に `launcherState=running` と `runnerExitCode=null` を照合する。note の書き込みとロック取得が重なって共有違反になった場合は、通知の前後どちらでも期限内に読み直す。
+- 修正前の head `dec5453ec07eba84e3c8924ba19532cfea569bb8` の独立レビュー・証拠の監査の完了は PR #351 に記録済み。Linux では変更した PowerShell ファイルの構文検査と W6（終了判定、CIM を呼ぶ後始末を空にした限定実行）が通過。W4 の実ファイル競合と Windows の全 offline suite は CI で確認する。Unity の起動と Editor コンパイルは未実施。
+- 差分の空白検査、`contract-audit`（§0 の実装基点を指定）、`docs-audit` が通過。文書監査は別文書の既存警告 6 件。
 
 ### 動作確認
 
@@ -185,8 +188,9 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'O
 
 ## 7. Phase C
 
-- 発見・判定: 未実施
-- 全回帰ゲート: 適用除外（§5 の代替検査のうち、判定 C の検査は未実施）
+- 旧 head `dec5453ec07eba84e3c8924ba19532cfea569bb8` の判定 C 完了は PR #351 に記録済み。原記録はローカル担当が保持し、正式保存・引渡しは未完了。
+- 修正後の head は修正差分のレビューと判定 C の取り直しが未実施。§5 の限定検査を新しい head で取り直し、誤実装の patch と実 runner の証拠は `flow.md` の点検に従って再利用の可否を判定する。
+- 全回帰ゲート: 適用除外（§5）。
 
 ## 8. Phase C'
 
