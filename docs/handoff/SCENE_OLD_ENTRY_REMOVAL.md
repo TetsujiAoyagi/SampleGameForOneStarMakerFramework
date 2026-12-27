@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、A3 凍結済み。証拠の監査の阻害の指摘 2 件（AC11・AC6。文書・comment・記録）で差し戻し）
+- status: `C`（revision 1、A3 凍結済み。証拠の監査の指摘 2 件の修正が済み、判定 C の取り直しの前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
@@ -17,15 +17,18 @@
 - evidence bundle: 判定 C の原記録を `evidence stage` でローカルに固定し、別の process の `fetch` で全 file の一致を確かめた（locality は `local`、task は `scene-old-entry-removal`）。取得案内は、判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/judge-c/guide.json`。結論と所見は入れていない
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当（証拠の監査からの差し戻し。前の巡と同じ session）。C' からの差し戻しは、これで上限の 3 巡目である。
-  - 次の作業: §8 の「証拠の監査」の EA-1 と EA-2 を、同じ節の「突き合わせと決定」のとおりに直す。
-    1. EA-1: 名指しの 4 行と、`history` の行（README の 139 行）の持ち主を、遷移の層で述べ直す。その後、AC11 の対象の全部で `GoBack`・`ClearHistory`・`CanGoBack` と、`SceneDirector` を持ち主として履歴・遷移を述べる文を検索し、§6 の「残した行」を合わせる。
-    2. EA-2: `SceneTelemetry_WritesLifecycleWithoutInventedFlatValues` は、渡す段を文字列の `"Joined"` にし、言明を base と同じ `"Joined"` へ戻す。§6 の test の差分の表に、`StabledRemovesOwnAncestor_NotReady` の行を足す。旧い側の比較の行を消した test の全部で、消した行の代わりに足した言明が在るかを base と突き合わせ、在る物は表に書く。
-  - 触ってよい file: 上の文書・comment・test 1 件と、この文書。製品の動作は変えない。検索で見つかった物も、文書と comment の文だけを直す。
-  - 必要な権限: file の編集、機械検査、T1（`SceneDirectorTelemetryTests`）。
-  - B の出口: 修正を 1 つの commit にし、その SHA を §0 の implementation head に書き、§6 に結果を足して記録 commit を切る。push、PR の更新、票の更新は進行役が行う。
-  - 停止規則: 凍結した条件を変えないと直せないと分かったら、直さずに返す。
-  - その後: 判定 C の担当が修正差分をレビューし、証拠の再利用を点検して限定 run を取り直す。続けて監査の担当が、自分の指摘の解消と取り直した証拠を確かめる。
+  - 次の Phase・役割: 判定 C の取り直し（前の判定と同じ session）。
+  - 対象: 修正の commit は §0 の implementation head。前の判定の head は `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`。
+  - 次の作業:
+    1. 修正差分だけをレビューする。§8 の EA-1・EA-2 と、同じ節の「突き合わせと決定」が満たされているかと、直した文が今の code と合うかを見る。
+    2. flow.md の「限定 run と patch の run の再利用」で `D` を出し、patch ごとの扱いの表を §7 に書く。AC9・AC10 と機械検査も、使い回せるかを理由つきで書く。`contract-audit` と `docs-audit` は流し直す。
+    3. 受け入れ条件の test の限定 run（patch なし）を、新しい head で 1 回取り直す。filter と条件は前の判定と同じにする。取り直しと決めた patch が在れば流す。
+    4. AC6 と AC11 を判定し直す。AC11 は `GoBack`・`ClearHistory`・`CanGoBack` を含めて、対象の全部を検索した出力を証拠に足す。AC6 は §6 の「比較の行を消した test の全件の表」を base と突き合わせる。
+  - 必要な権限: 読み取り、機械検査、Unity の test の実行、証拠の publish。製品と test の code は直さない。
+  - 出口: 判定（`GO` / `CONDITIONAL_GO` / `NO_GO`）と上の表を §7 に書き、記録 commit を切る。push と PR の更新、票の更新は進行役が行う。阻害の指摘が在れば、直さずに返す。
+  - 停止規則: 既知の終了 stall は Harness README の停止規則に従う。
+  - `develop` は `69724edd` まで進んだが、CI の道具だけで、この差分と同じ file も旧い入口の呼び出しも無い。取り込まない。
+  - その後: 監査の担当が、自分の指摘の解消と、再利用の表・差分・取り直した証拠を確かめる。阻害が無ければ、進行役が全回帰ゲートを流す。
 
 ## 1. 目的と対象外
 
