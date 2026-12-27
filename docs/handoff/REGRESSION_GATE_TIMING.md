@@ -3,20 +3,21 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`、revision 3（外部計画レビュー完了、未凍結）
+- status: `A` 完了、revision 3（凍結済み）
 - task: `regression-gate-timing`
 - branch: `codex/regression-gate-timing`
 - implementation base commit: `da0104c6bbd89929097a1589d6d2b3a8c84070d4`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）が 2026-12-27 JST、本作業の会話で revision 3（承認対象 `9ba6ecc920ed9f9cf694bf1d521b95a231f5c009`）を「凍結承認します」と明示承認。下記の標準入口の終了確認を含む。
 - risk: `normal`。診断は watcher/runner の後段に置き、Unity の suite、process の所有権、runner の合否は既存契約を使う。標準入口では既存 watcher の終了確認が必須になる。これは直接 runner から切り替える標準ゲートの判定を厳しくする変更なので、以下を owner の凍結判断に含める。
 - 凍結時の確認事項: 新しい標準入口で watcher exit 2〜6 の回はゲート不成立。たとえば `MaxMinutes` 超過で exit 4 が先に返った回は、その後 Unity が自然終了して `passed` step が出ても不成立を維持する。明示の旧コマンドで凍結済みの計画はその条件を使う。
 - owner: root
 - created: 2026-12-27
 - expires: 2027-02-28 または Phase D で harvest
 - harvest to: [Harness の利用手順](../../tools/Harness/README.md)、[全回帰ゲートの運用](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)、[K 系列への引渡し](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)
-- Phase A snapshot / Phase B result snapshot / 判定 evidence / C' blind bundle: 未生成。tracked HANDOFF 方式を使用。
-- 引継ぎ票: Phase A3 の owner 凍結判断。外部計画レビュー2巡目で阻害3件は解消、新規阻害なし。非阻害2件の採否は §5.1。承認された revision と凍結記録を確認できる commit を別 session の Phase B へ渡す。
+- Phase A snapshot: 同一PCの Artifact Storage にローカル固定済み（未昇格）。A3 担当が owner 側の Git 外の取得案内 `regression-gate-timing/phase-a-revision3.md` で後続の検証担当へ渡す。受領側の取得確認は後続で行う。
+- Phase B result snapshot / 判定 evidence / C' blind bundle: 未生成。tracked HANDOFF 方式を使用。
+- 引継ぎ票: Phase B の実装担当。会話を引き継がない別 session で、渡された固定 commit とこの票を照合し、§2〜§5 の Harness 実装、offline 検査と B の出口まで行う。作業は同一PCの Windows PowerShell 7 で行う。設計・責務の変更が必要なら Phase A へ戻し、Unity バッチ、全回帰、判定は Phase C へ渡す。
 
 ## 1. 目的と対象外
 
@@ -131,7 +132,7 @@ exit 0 または 2 で、復帰時の `WATCH_SUMMARY` が実 exit と一致し�
 
 目的・利用者と大枠の配置は初回 A2 のまま。A2 アーキテクチャ担当が wrapper の待ち、raw と履歴の所有・復旧の差分を再確認した（確認 copy SHA-256 `b96dea67340c5634d2c5acfc80b8e5de1fb73974014608ab8999756431095460`）。復旧の導線は閉じたという所見。期限後も生存する計時 worker の子が呼び手の pipe を保持できるという指摘は採用し、handle 分離と EOF の試験を加えた。
 
-[外部計画レビュー2巡目](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/364#pullrequestreview-6519011479)（Claude Code、対象 `317a5990c67e013ec9786c71dd34a679e004fec1`）で F1〜F3 の解消と新規阻害なしを確認。非阻害の N1 は採用し、復帰観測の先行保存と期限切れ後の再集計 fixture を追加した。§1 の既存 raw の計時を根拠に事前10秒・復帰後30秒の値を維持し、実際の経路の所要は T2 で確認する。N2 は採用し、標準ゲートの判定が厳しくなる箇所を §0 の凍結時の確認事項に移した。Phase A の目的、配置、終了の判定条件と保存先の所有は変更していないため、追加の A2 は行わない。外部計画レビューは完了。owner の凍結承認待ち。
+[外部計画レビュー2巡目](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/364#pullrequestreview-6519011479)（Claude Code、対象 `317a5990c67e013ec9786c71dd34a679e004fec1`）で F1〜F3 の解消と新規阻害なしを確認。非阻害の N1 は採用し、復帰観測の先行保存と期限切れ後の再集計 fixture を追加した。§1 の既存 raw の計時を根拠に事前10秒・復帰後30秒の値を維持し、実際の経路の所要は T2 で確認する。N2 は採用し、標準ゲートの判定が厳しくなる箇所を §0 の凍結時の確認事項に移した。Phase A の目的、配置、終了の判定条件と保存先の所有は変更していないため、追加の A2 は行わない。外部計画レビュー完了。owner の凍結承認は §0 に記録した。
 
 ## 6. Phase B 実装結果
 
