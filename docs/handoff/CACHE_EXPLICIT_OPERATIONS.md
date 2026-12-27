@@ -3,19 +3,23 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案、revision 2、外部計画レビュー完了）
+- status: `A`（A3 凍結済み、revision 2。別 session の Phase B 着手可）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
 - risk: `high`（共有 cache の lock・lease と明示的な削除、既存の Runtime 公開入口）
 - owner: root
 - created: 2026-12-28
 - expires: 2027-02-28 または置換 revision
 - harvest to: [Architecture 13](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Architecture 35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[S5 program](EDITOR_WORKFLOW_PROGRAM.md) §5・§8、README「試す」
-- Phase A snapshot、Phase B result、判定 evidence、C' blind bundle: 未生成
-- 引継ぎ票: 外部計画レビュー 2 巡目の非阻害 2 件を明文化した。凍結版の固定と引継ぎ票の更新後、別 session の Phase B に渡す。
+- Phase A snapshot の取得案内・状態: §1〜§5 の凍結契約を Artifact Storage にローカル固定済み（未昇格）。進行役の S5-c2 取得案内 `phase-a-r2.json` を、同一 Windows ユーザーの B・C と独立した C' の各担当へ渡す。担当側の照合は受取時に確認する。
+- Phase B result、判定 evidence、C' blind bundle: 未生成
+- 引継ぎ票:
+  - 次の担当: Phase B 実装（別 session、凍結済み revision 2）。
+  - 次の作業: 通知された引継ぎ SHA と clean HEAD、PR #368 の状態ブロック、implementation base / head を照合する。§3〜§5 の範囲を実装し、T0 と描画ありの限定 T1 を行い、固定した実装 head と Smoke の動作確認を引き渡す。
+  - 必要な権限と停止規則: Git 履歴と PR、Windows の描画可能な Unity Editor、分離した NTFS の検証用 cache を使う。新たな公開契約や lease の順序変更が必要なら Phase A に戻す。実機 E1 と誤実装 patch は判定 C の担当が実行する。
 
 ## 1. 目的と対象外
 
@@ -165,7 +169,7 @@ Runtime は `OneStarMaker.Runtime` asmdef の `OneStarMaker.Runtime.BuildContent
 
 #### 外部計画レビュー 1 巡目と revision 2 の採否
 
-Claude Code（Anthropic）の独立 session が `d59246c10b1e6dc863fb693a1f18a76a0cdd30e9` の計画を基点のコードと照合した。S4-4b-10 への引継ぎを追記した `41c1cc35` に指摘を反映した。以下は A3 担当による計画の修正で、外部担当の再確認は未着。
+Claude Code（Anthropic）の独立 session が `d59246c10b1e6dc863fb693a1f18a76a0cdd30e9` の計画を基点のコードと照合した。S4-4b-10 への引継ぎを追記した `41c1cc35` に指摘を反映した。外部担当の再確認は 2 巡目に記録する。
 
 | 指摘 | A3 における採否と反映 |
 |---|---|
