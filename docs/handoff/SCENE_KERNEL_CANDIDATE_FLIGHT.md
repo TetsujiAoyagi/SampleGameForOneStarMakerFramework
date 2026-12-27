@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。実験の code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `A`
+- status: `B`（計画は A3 で凍結した revision 6。W0 は未着手）
 - branch: `claude/scene-kernel-candidate-flight`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-candidate-flight-probe`（PR にしない。マージしない）
 - implementation base commit: `c17b9a20`（`develop`）。実験の branch は、候補の配線の head `09a26c75`（`claude/scene-kernel-o9-current-kernel`）へ `c17b9a20` を merge して始める
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-28、対象 `d9a412b805a6d2e0d741bb7e14351c52e5d319bd`。根拠: 主担当の会話で、revision 5 の凍結と §5 の run・Build・起動の許可を問い、owner が「外部レビュワー指摘無し、念のためコメント確認して そのあと自分でもPhaseC関連で指摘される穴が無いか確認して そのあと凍結しよ、この後はPC自由に使っていいから」と指示した。外部レビューは revision 5 に追加の指摘なし。revision 6 は、指示された自己点検で直した版である（§7 の最後の表）
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えの判定に使う）
 - workflow task: `scene-kernel-candidate-flight`
 - owner: root（依頼者）
@@ -19,9 +19,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle: 適用除外（`research`）
 - 引継ぎ票:
-  - 次の Phase と作業: 外部の計画レビュー（頼む時）と、owner の凍結。凍結の後は W0 から
+  - 次の Phase と作業: 実行（W0〜W5）。W0 から始め、段の出口（§4）を満たすごとに次へ進む。結果は §6 に書く
   - 読む物: この文書の全部。program §9 の「次の作業」の 6・8 と「性能の測り方」。飛行の読み方は、参照フライトの最後の版 `git show 1a468db5:docs/handoff/STREAMING_REFERENCE_FLIGHT_BASELINE.md` の §5.2・§5.3
-  - 必要な権限: §5 の Unity の run、Player の Build と起動（この文書の凍結で許可する）。commit・push は上の 2 つの branch だけ
+  - 必要な権限: §5 の Unity の run、Player の Build と起動（凍結で許可済み。PC は自由に使ってよい）。commit・push は上の 2 つの branch だけ。merge・PR のマージ・force push はしない
+  - 手元の入力（git 管理外。main checkout からの相対 path）: 前の 6 本の生の記録 `TestResults/s9-reference-flight-raw/p-raw-1/flights-p/p-1/evidence/P-1`〜`P-6`（`-CellCenters` は `P-1/1/cell-centers.json`）、照合の script `TestResults/s9-reference-flight-P/judge/flight.py`
+  - owner に返す時: §2.5 で止まった時と、W5 で答えが出た時だけ。段ごとの確認は要らない
   - 停止規則: §2.5
   - 引き渡さないもの: なし
 
