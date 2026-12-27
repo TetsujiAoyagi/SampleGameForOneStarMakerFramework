@@ -1,0 +1,511 @@
+#nullable enable
+
+using System;
+using System.Collections;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Cysharp.Threading.Tasks;
+using NUnit.Framework;
+using OneStarMaker.Foundation.Core;
+using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime;
+using OneStarMaker.Runtime.AssetDescriptions;
+using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace OneStarMaker.Tests.SceneSystem
+{
+    /// <summary>
+    /// 要求（Add・Remove）と世代の対応: 合流・重複・通知の中からの再入・閉じた後の次の世代。
+    /// テストごとの合成木と実 Director（I/O だけ差し替え）で、個体の参照の同一性と終わりの回数を見る。
+    /// </summary>
+    [TestFixture]
+    public sealed class SceneRequestLifetimeTests : SceneOperationTestBase
+    {
+        private IScenes Scenes => Director;
+
+        private static bool IsScene(TestSceneBase created, string id) => created.SceneResource.Identity == id;
+
+        /// <summary>同じ世代への Add と Remove は、何度出しても同じ個体を相手にし、ロードも解放も通知も 1 回。</summary>
+        [UnityTest]
+        public IEnumerator JoinAndRepeat_ShareOnlyOneLifetime()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = loadGate;
+            var leader = Scenes.Add("Solo");
+            var follower = Scenes.Add("Solo");
+            await WaitAsync("loading", () => StateIs("Solo", SceneState.Loading));
+            loadGate.TrySetResult();
+            var first = await Within(leader);
+            Assert.That(await Within(follower), Is.SameAs(first), "the follower shares the instance");
+            Assert.That(await Within(Scenes.Add("Solo")), Is.SameAs(first), "Add to the Ready instance");
+            Assert.That(Scenes.Find("Solo"), Is.SameAs(first));
+            Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(1), "loaded once");
+
+            var unloadGate = new UniTaskCompletionSource();
+            UnloadGates["Solo"] = unloadGate;
+            var remove1 = Scenes.Remove("Solo");
+            await WaitAsync("unloading", () => StateIs("Solo", SceneState.Unloading));
+            var remove2 = Scenes.Remove(first);
+            Assert.That(remove1.Scene, Is.SameAs(first));
+            await HoldAsync("both removals wait", () => !remove1.IsSettled && !remove2.IsSettled);
+            unloadGate.TrySetResult();
+            Assert.That((await Within(remove1)).Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That((await Within(remove2)).Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(UnloadCount("Solo"), Is.EqualTo(1), "released once");
+            Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(1), "removed once");
+
+            var second = await Within(Scenes.Add("Solo"));
+            Assert.That(second, Is.Not.SameAs(first), "the next generation is another instance");
+            Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(2));
+        });
+
+        /// <summary>ロードの途中の Remove を繰り返しても、取り消しや撤去と扱わない。Ready の後に 1 回だけ外れ、全部が同じ終わりを受ける。</summary>
+        [UnityTest]
+        public IEnumerator Remove_RepeatedWhileLoading_RemovesOnceAfterReady()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = gate;
+            var add = Scenes.Add("Solo");
+            await WaitAsync("loading", () => StateIs("Solo", SceneState.Loading));
+            var instance = add.Instance!;
+            var removals = new[] { Scenes.Remove(instance), Scenes.Remove(instance), Scenes.Remove(instance) };
+            await HoldAsync(
+                "a deferred removal is not a removal",
+                () => removals.All(r => !r.IsSettled) && Director.ContainsScene("Solo") && instance.WhenEnded.Status == UniTaskStatus.Pending);
+
+            gate.TrySetResult();
+            Assert.That(await Within(add), Is.SameAs(instance), "the Add reaches Ready first");
+            foreach (var removal in removals)
+            {
+                var end = await Within(removal);
+                Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
+                Assert.That(end.ReachedReady, Is.True);
+            }
+
+            Assert.That(UnloadCount("Solo"), Is.EqualTo(1), "released once");
+            Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(1), "removed once");
+        });
+
+        /// <summary>
+        /// 自分の PreUnloading の通知の中の Add は、古い世代へ合流せず次の世代を得て、それは残る。
+        /// 古い個体の WhenEnded の続きから出した Add と Remove は、新しい個体だけに効く。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Reentry_DoesNotAdoptOldTarget()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var old = await Within(Scenes.Add("Solo"));
+            SceneRequest? reentry = null;
+            OnEvent = sceneEvent =>
+            {
+                if (IsState(sceneEvent, SceneState.PreUnloading, "Solo") && reentry == null)
+                {
+                    reentry = Scenes.Add("Solo");
+                }
+            };
+
+            Assert.That((await Within(Scenes.Remove(old))).Reason, Is.EqualTo(SceneEndReason.Removed));
+            OnEvent = null;
+            Assert.That(reentry, Is.Not.Null, "Add issued from PreUnloading");
+            var second = await Within(reentry!);
+            Assert.That(second, Is.Not.SameAs(old), "the reentry must not adopt the old instance");
+            await HoldAsync(
+                "the new instance is alive",
+                () => second.IsAvailable && ReferenceEquals(Scenes.Find("Solo"), second) && CountEvents("PreUnloading:Solo") == 1);
+
+            SceneRequest? addFromEnded = null;
+            SceneRemoval? removeFromEnded = null;
+            async UniTaskVoid ReenterFromEnded()
+            {
+                await second.WhenEnded;
+                addFromEnded = Scenes.Add("Solo");
+                removeFromEnded = Scenes.Remove("Solo");
+            }
+
+            ReenterFromEnded().Forget();
+            Assert.That((await Within(Scenes.Remove(second))).Reason, Is.EqualTo(SceneEndReason.Removed));
+            await WaitAsync("reentry from WhenEnded", () => removeFromEnded is { IsSettled: true } && addFromEnded!.IsSettled);
+            var third = addFromEnded!.Instance;
+            Assert.That(third, Is.Not.Null.And.Not.SameAs(second), "Add from WhenEnded gets a new instance");
+            Assert.That(removeFromEnded!.Scene, Is.SameAs(third), "Remove from WhenEnded targets the new instance");
+            Assert.That((await Within(third!.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(Director.ContainsScene("Solo"), Is.False);
+        });
+
+        /// <summary>
+        /// 古い世代の終わりの通知（取消・失敗・保留の撤去）の中で出した次の世代の Remove が、古い世代の片付けに消されず、Ready の後に効く。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ReentrantRemoval_KeepsSuccessorPendingUnload()
+            => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var path in new[] { "cancel", "failure", "pending" })
+            {
+                BuildTree(("Solo", null, LoadType.OnDemand));
+                var failGate = new UniTaskCompletionSource();
+                var fault = new InvalidOperationException("reentrant removal: the old generation failed");
+                var firstCreated = true;
+                Factory.OnCreated = created =>
+                {
+                    if (!firstCreated)
+                    {
+                        return;
+                    }
+
+                    firstCreated = false;
+                    if (path == "cancel")
+                    {
+                        created.PreLoadAction = ct => UniTask.Never(ct);
+                    }
+                    else if (path == "failure")
+                    {
+                        created.PreLoadAction = async _ =>
+                        {
+                            await failGate.Task;
+                            throw fault;
+                        };
+                    }
+                };
+
+                var oldGate = new UniTaskCompletionSource();
+                var successorGate = new UniTaskCompletionSource();
+                if (path == "pending")
+                {
+                    Director.SceneLoadGates["Solo"] = oldGate;
+                }
+
+                var terminal = path == "pending" ? "Removed:Solo" : "CancelCleanedUp:Solo";
+                SceneRequest? successor = null;
+                SceneRemoval? successorRemove = null;
+                OnEvent = sceneEvent =>
+                {
+                    if (successor != null || EventName(sceneEvent) != terminal)
+                    {
+                        return;
+                    }
+
+                    Director.SceneLoadGates["Solo"] = successorGate;
+                    successor = Scenes.Add("Solo");
+                    successorRemove = Scenes.Remove("Solo");
+                };
+
+                var old = Scenes.Add("Solo");
+                switch (path)
+                {
+                    case "pending":
+                        await WaitAsync(path + " old loading", () => StateIs("Solo", SceneState.Loading));
+                        Scenes.Remove("Solo");
+                        Assert.That(Director.HasPendingUnload("Solo"), Is.True, path + ": old deferred");
+                        oldGate.TrySetResult();
+                        break;
+                    case "cancel":
+                        await WaitAsync(path + " old preloading", () => StateIs("Solo", SceneState.PreLoading));
+                        Scenes.Remove("Solo");
+                        break;
+                    default:
+                        await WaitAsync(path + " old preloading", () => StateIs("Solo", SceneState.PreLoading));
+                        LogAssert.Expect(LogType.Exception, new Regex(Regex.Escape(fault.Message)));
+                        failGate.TrySetResult();
+                        break;
+                }
+
+                var outcome = await Within(old.Outcome);
+                Assert.That(outcome.End?.Reason, path switch
+                {
+                    "pending" => Is.Null,
+                    "cancel" => Is.EqualTo(SceneEndReason.Removed),
+                    _ => Is.EqualTo(SceneEndReason.Failed),
+                }, path + ": old result");
+                await WaitAsync(path + " successor issued", () => successor != null);
+                await HoldAsync(
+                    path + " the successor keeps its pending removal",
+                    () => StateIs("Solo", SceneState.Loading) && Director.HasPendingUnload("Solo") && !successorRemove!.IsSettled);
+
+                successorGate.TrySetResult();
+                var instance = await Within(successor!);
+                Assert.That(instance, Is.Not.SameAs(old.Instance), path);
+                var end = await Within(successorRemove!);
+                Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), path + ": successor removed");
+                Assert.That(end.ReachedReady, Is.True, path);
+                Assert.That(Director.ContainsScene("Solo"), Is.False, path);
+                OnEvent = null;
+                Director.Dispose();
+            }
+        });
+
+        /// <summary>親の撤去の途中で子に出した Remove は合流し、子の通知・hook・解放・終わりは各 1 回。</summary>
+        [UnityTest]
+        public IEnumerator ParentOwnsChild_DuplicateUnloadJoins()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
+            var parent = await Within(Scenes.Add("P"));
+            var child = await Within(Scenes.Add("C"));
+            var hookGate = new UniTaskCompletionSource();
+            var hookCalls = 0;
+            Factory.GetCreated("C").PreUnLoadAction = () =>
+            {
+                hookCalls++;
+                return hookGate.Task;
+            };
+            SceneRemoval? late = null;
+            var lateIssued = false;
+            OnEvent = sceneEvent =>
+            {
+                // 発行の前に印を立てる。後発が同期に通知を送り直しても、ここから再び発行しない。
+                if (IsState(sceneEvent, SceneState.PreUnloading, "C") && !lateIssued)
+                {
+                    lateIssued = true;
+                    late = Scenes.Remove("C");
+                }
+            };
+
+            var parentRemoval = Scenes.Remove(parent);
+            await WaitAsync("hook reached", () => hookCalls >= 1);
+            // 二重処理の観測を最初の assert に置く（後発が C を再び処理すれば、ここで通知かフックが 2 回になる）。
+            Assert.That(CountEvents("PreUnloading:C"), Is.EqualTo(1), "notification once at the hook");
+            Assert.That(hookCalls, Is.EqualTo(1), "hook once at the hook");
+            Assert.That(late?.Scene, Is.SameAs(child), "the late Remove targets C");
+            await HoldAsync("the late Remove joins", () => !late!.IsSettled && !parentRemoval.IsSettled);
+
+            hookGate.TrySetResult();
+            await Within(parentRemoval);
+            await Within(late!);
+            OnEvent = null;
+            Assert.That(CountEvents("PreUnloading:C"), Is.EqualTo(1), "notification once");
+            Assert.That(hookCalls, Is.EqualTo(1), "hook once");
+            Assert.That(UnloadCount("C"), Is.EqualTo(1), "Unity unload once");
+            Assert.That(CountEvents("Removed:C"), Is.EqualTo(1), "Removed once");
+            Assert.That(child.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(Director.UnloadClaimCount, Is.EqualTo(0), "no claim left");
+        });
+
+        /// <summary>
+        /// 前半: 親の撤去の中で、子 D の取消の callback が子 C の Remove と親の Add を出してから投げる。例外は 1 回記録して進み、
+        /// 親は D と、先に外れ始めた X の終わりを待ってから終わる。親の Add は次の世代で叶う。
+        /// 後半: 兄弟の一方の hook が投げても、他方の hook が終わるまで親の Remove は決着しない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator FailedParent_ReleasesOnlyUnstartedClaims()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("P", null, LoadType.OnDemand),
+                ("C", "P", LoadType.OnDemand),
+                ("X", "P", LoadType.OnDemand),
+                ("D", "P", LoadType.OnDemand));
+            var parent = await Within(Scenes.Add("P"));
+            await Within(Scenes.Add("C"));
+            var x = await Within(Scenes.Add("X"));
+
+            var xGate = new UniTaskCompletionSource();
+            UnloadGates["X"] = xGate;
+            var xRemoval = Scenes.Remove(x);
+            await WaitAsync("X held by another leader", () => StateIs("X", SceneState.Unloading));
+
+            SceneRemoval? cJoin = null;
+            SceneRequest? pAdd = null;
+            var dStop = new UniTaskCompletionSource();
+            Factory.OnCreated = created =>
+            {
+                if (!IsScene(created, "D"))
+                {
+                    return;
+                }
+
+                // 取消のコールバックだけを登録し、D の PreLoad は dStop を解放するまで止める
+                // （他の取消待ちを同じトークンに登録すると、そちらが先に走ってこのコールバックを外しうる）。
+                created.PreLoadAction = async ct =>
+                {
+                    ct.Register(() =>
+                    {
+                        cJoin = Scenes.Remove("C");
+                        pAdd = Scenes.Add("P");
+                        throw new InvalidOperationException("cancel callback failed");
+                    });
+                    await dStop.Task;
+                    ct.ThrowIfCancellationRequested();
+                };
+            };
+            var dAdd = Scenes.Add("D");
+            await WaitAsync("D preloading", () => StateIs("D", SceneState.PreLoading));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: cancel callback of D .*cancel callback failed"));
+
+            var pRemoval = Scenes.Remove(parent);
+            await WaitAsync("requests issued from the cancel callback", () => cJoin != null && pAdd != null);
+            await HoldAsync("P waits for D and X", () => !pRemoval.IsSettled && Director.ContainsScene("P") && !parent.IsAvailable);
+
+            dStop.TrySetResult();
+            Assert.That((await Within(dAdd.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "D ended with its parent");
+            await HoldAsync("P waits for X held by another leader", () => !pRemoval.IsSettled);
+
+            xGate.TrySetResult();
+            await Within(xRemoval);
+            Assert.That(UnloadCount("X"), Is.EqualTo(1), "X unloaded once");
+            Assert.That((await Within(pRemoval)).Reason, Is.EqualTo(SceneEndReason.Removed));
+            await Within(cJoin!);
+            var next = await Within(pAdd!);
+            Assert.That(next, Is.Not.SameAs(parent), "the waiting Add is served by the next generation");
+            Assert.That(next.IsAvailable, Is.True);
+            Assert.That(Director.ContainsScene("C"), Is.False, "C ended with P");
+            LogAssert.NoUnexpectedReceived();
+            Factory.OnCreated = null;
+            Director.Dispose();
+
+            // 同じ相の兄弟の一方が失敗し、他方は hook で止まっている。
+            BuildTree(("Q", null, LoadType.OnDemand), ("S1", "Q", LoadType.OnDemand), ("S2", "Q", LoadType.OnDemand));
+            var q = await Within(Scenes.Add("Q"));
+            await Within(Scenes.Add("S1"));
+            await Within(Scenes.Add("S2"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of S1 .*S1 pre-unload failed"));
+            Factory.GetCreated("S1").PreUnLoadAction = () => UniTask.FromException(new InvalidOperationException("S1 pre-unload failed"));
+            var s2Gate = new UniTaskCompletionSource();
+            var s2Reached = false;
+            Factory.GetCreated("S2").PreUnLoadAction = () =>
+            {
+                s2Reached = true;
+                return s2Gate.Task;
+            };
+            var qRemoval = Scenes.Remove(q);
+            await WaitAsync("sibling hooks", () => s2Reached && Factory.GetCreated("S1").PreUnLoadCalled);
+            await HoldAsync("the parent is unresolved while the sibling runs", () => !qRemoval.IsSettled && Director.ContainsScene("Q"));
+            s2Gate.TrySetResult();
+            Assert.That((await Within(qRemoval)).Reason, Is.EqualTo(SceneEndReason.Removed), "the hook exception is logged and the removal succeeds");
+            Assert.That(Director.ContainsScene("Q") || Director.ContainsScene("S1") || Director.ContainsScene("S2"), Is.False);
+        });
+
+        /// <summary>名前だけの Add が祖先を自動で作る時、祖先の OnStabled が戻るまで、子の Unity のロードを始めない。</summary>
+        [UnityTest]
+        public IEnumerator NameOnlyAdd_ChildStartsAfterAncestorStabled()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
+            var stabledGate = new UniTaskCompletionSource();
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "P"))
+                {
+                    created.StabledAction = () => stabledGate.Task;
+                }
+            };
+
+            var add = Scenes.Add("C");
+            await WaitAsync("ancestor stable", () => CountEvents("Added:P") == 1);
+            await HoldAsync(
+                "child unity load not started",
+                () => !Director.UnitySceneLoadCallCounts.ContainsKey("C") && !StateIs("C", SceneState.Loading));
+            stabledGate.TrySetResult();
+            await Within(add);
+            Assert.That(Director.IsSceneStable("C"), Is.True);
+            Assert.That(Director.UnitySceneLoadCallCounts["C"], Is.EqualTo(1));
+        });
+
+        /// <summary>
+        /// 群の締切の前（必須の子 N の PreLoad の間）に N を Remove しても、群は止めない。
+        /// P と N が Ready になり、N だけが P の Ready の後に外れ、P は残る。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator UnloadNecessaryChildInWindow_GroupContinues()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
+            var gate = new UniTaskCompletionSource();
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "N"))
+                {
+                    created.PreLoadAction = _ => gate.Task;
+                }
+            };
+
+            var add = Scenes.Add("P");
+            await WaitAsync("child preloading", () => StateIs("N", SceneState.PreLoading));
+            var removal = Scenes.Remove("N");
+            gate.TrySetResult();
+            var parent = await Within(add);
+            var end = await Within(removal);
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(end.ReachedReady, Is.True, "N reached Ready before it left");
+            Assert.That(CountEvents("Ready:P"), Is.EqualTo(1));
+            Assert.That(CountEvents("Ready:N"), Is.EqualTo(1));
+            Assert.That(CountEvents("Removed:N"), Is.EqualTo(1));
+            Assert.That(IndexOfEvent("Ready:P"), Is.LessThan(IndexOfEvent("PreUnloading:N")), "N leaves after P's Ready");
+            await HoldAsync("the parent stays", () => parent.IsAvailable && Director.IsSceneStable("P"));
+            Assert.That(CountEvents("CancelCleanedUp:P") + CountEvents("CancelCleanedUp:N"), Is.EqualTo(0));
+        });
+
+        /// <summary>
+        /// 自動で作られた祖先のロード中に対象を Remove すると、窓の中の取消になる（CancelRequested、Added 0）。
+        /// 祖先は締切を越えているので Ready の後に、需要が無いので外れる（Withdrawn）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator UnloadDuringAncestorLoad_CancelsInWindow()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("World", null, LoadType.OnDemand), ("Cell", "World", LoadType.OnDemand));
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["World"] = gate;
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                var add = Scenes.Add("Cell");
+                await WaitAsync("ancestor loading", () => StateIs("World", SceneState.Loading) && Director.ContainsScene("Cell"));
+                // 祖先は需要が無くなると Ready の後に外れるので、外れる前に個体を捕まえておく。
+                var world = Scenes.Find("World");
+                var removal = Scenes.Remove("Cell");
+                gate.TrySetResult();
+                Assert.That((await Within(add.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.Removed), "canceled in the window");
+                Assert.That((await Within(removal)).ReachedReady, Is.False);
+                Assert.That(
+                    sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "CancelRequested"),
+                    Is.True,
+                    "the Remove records CancelRequested");
+                Assert.That(CountEvents("Added:Cell"), Is.EqualTo(0), "the target does not reach Stable");
+                Assert.That(CountEvents("CancelCleanedUp:Cell"), Is.EqualTo(1));
+                Assert.That(world, Is.Not.Null);
+                var worldEnd = await Within(world!.WhenEnded);
+                Assert.That(worldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "the ancestor without demand is removed after Ready");
+                Assert.That(worldEnd.ReachedReady, Is.True);
+                Assert.That(Director.ContainsScene("World"), Is.False);
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = level;
+            }
+        });
+
+        /// <summary>ロード中の Remove の後、Ready の前の Add は次の世代の要求になり、その世代は残る。</summary>
+        [UnityTest]
+        public IEnumerator AddAfterDeferredUnload_GetsNextGeneration()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = gate;
+            var first = Scenes.Add("Solo");
+            await WaitAsync("loading", () => StateIs("Solo", SceneState.Loading));
+            var removal = Scenes.Remove("Solo");
+            var next = Scenes.Add("Solo");
+            Assert.That(next.Instance, Is.Not.SameAs(first.Instance), "the second Add is for the next generation");
+            Director.SceneLoadGates.Remove("Solo");
+            gate.TrySetResult();
+            await Within(first);
+            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "the deferred instance is removed");
+            var current = await Within(next);
+            await HoldAsync("the next generation stays", () => current.IsAvailable && ReferenceEquals(Scenes.Find("Solo"), current));
+            Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(2));
+        });
+    }
+}

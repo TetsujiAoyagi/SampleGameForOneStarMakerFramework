@@ -30,6 +30,7 @@ step v1 は今回の条件、Unity 実行ファイルと要求版、process の�
   - 終了コード 2 の原因は確定していない。PR #259 の全回帰ゲートの実行担当は、`unity.log` に `Exiting with code 2 (Failed). One or more tests failed.` が出た事と、手元の package cache の test-framework の code の読み（suite でない test の Failed か Inconclusive が 1 件でも在ると、失敗ありの終了コード 2 を返す）を記録した。この読みは別の担当が確かめ直していない。
   - 2026-11-26 の別々の 5 回の run（Failed 0・Inconclusive あり、6000.6.9f1）では 0 が 2 回、2 が 3 回だった。5 回それぞれの終わり方（自然終了か、止めたか）の記録は repo に無いので、0 の 2 回が止めた run だったかは分からない。
   - `-WithGraphics` を付けた全 EditMode で Inconclusive が 0 になり、終了コードが 0 になるかは、今の test の集合（約 4,000 件）では確かめていない。
+- **test の中で Player を build する run は、成功しても step が `failed` になる。** build の後に Project Auditor が assembly を compile し直して `error CS8773` を出し、runner がそれを compile error として拾う（[観測](../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)）。Player の成否は、XML、`unity.log` の `Build Finished, Result: Success.`、受領書で読む。`CS8773` が `Build Finished` より前に在る時や、他の compile error が混ざる時は、この読みに当たらない。
 - **step が `failed` の理由は `step.json` の `failure` で読む。** 理由が Inconclusive なのか、process の終了なのか、compile error なのかは、終了コードからは分からない。理由が分かっても、不成立であることは変わらない。
 
 ### 起動前の path 予算検査
@@ -155,7 +156,7 @@ Unity adapterは `tools/run-tests.ps1 -ObserveUnity -OutputRoot <task>/payload/<
 
 ## 実機の検証の scenario
 
-複数の checkout、batch の Unity、窓のある Editor、固定 patch、run ごとの cache と証拠を使う検証は、この基盤の上に case を書く。検証を書く担当が書くのは、case の列（名前、使う checkout、当てる patch、body）と、fixture、照合する値、保存する証拠だけで、checkout の用意と安全の確認、process の起動と終了の確認、Editor の操作、編集の適用と復元、証拠の置き場は基盤が持つ。driver が import するのは [`Scenario.psm1`](Scenario.psm1) だけである。最小の例は [`scenario-editor-smoke.ps1`](scenario-editor-smoke.ps1)（窓のある Editor の疎通と、基盤を通した `run-tests.ps1` の起動）、移した実例は [`tools/s42-player-overlay.ps1`](../s42-player-overlay.ps1)。
+複数の checkout、batch の Unity、窓のある Editor、固定 patch、run ごとの cache と証拠を使う検証は、この基盤の上に case を書く。検証を書く担当が書くのは、case の列（名前、使う checkout、当てる patch、body）と、fixture、照合する値、保存する証拠だけで、checkout の用意と安全の確認、process の起動と終了の確認、Editor の操作、編集の適用と復元、証拠の置き場は基盤が持つ。driver が import するのは [`Scenario.psm1`](Scenario.psm1) だけである。例外は、DebugStudio の保存を証拠にする driver で、待ち受けの確認と保存の回収に [`DebugStudioCapture.psm1`](DebugStudioCapture.psm1) も使う（[`s94a-streaming-stats.ps1`](s94a-streaming-stats.ps1)、[`reference-flight.ps1`](reference-flight.ps1)）。最小の例は [`scenario-editor-smoke.ps1`](scenario-editor-smoke.ps1)（窓のある Editor の疎通と、基盤を通した `run-tests.ps1` の起動）、移した実例は [`tools/s42-player-overlay.ps1`](../s42-player-overlay.ps1)。
 
 ### 基盤が守ること
 
@@ -247,6 +248,19 @@ lease は checkout の path（小文字にした絶対 path）の SHA-256 の先
 - cache の root は `<Y の drive>\ovr\s42\<RunId>\cache`（前は `<drive>\s42c\<RunId>`）。片付けの case は cache の root を消し、`OSMContentDelivery.json` を書く前の状態へ戻す（前は書いたまま残した）。片付けの後に同じ run で cache を作り直すことは拒む。
 - `stepPath` の指す先は run の root の `base/<case>/<試行>/runner-1/` の下（前は checkout の `TestResults/`）。X の `x1-record.json` の写しは `evidence/CopyToY/<試行>/x1-record.json`（前は run の root の直下）。
 
+### 参照フライト（`reference-flight.ps1`）
+
+SampleGame の決まった経路を Title から 2 周し、起動の条件と原記録（DebugStudio の telemetry・log、診断）を run ごとに保存する。値の計算と合否の判定はしない。
+
+```powershell
+pwsh tools/Harness/reference-flight.ps1 -Commit <SHA> -RunId <名前> -Group E
+```
+
+- `-Group`: `E` は Editor の Built Play、`P` は遊べる Player、`WE`・`WP` は同時ロードの幅を明示した Editor と測定用の Player。並びは script の `Get-FlightPlan` が正本である。
+- Player は build しない。`P`・`WP` には、build 済みの folder（`-PlayerDirectory`）と、同じ content の revision で Editor の run が保存した `cell-centers.json`（`-CellCenters`）を渡す。script は revision の一致を比べないので、読む側が確かめる。
+- 1 本は約 4 分半。Editor と Player の window が開き、入場の瞬間と退出の時にマウスが固定される。飛行の間は PC を操作しない。始める前に、他の Unity を全部閉じる。
+- 失敗した run の所で止まる。取り直しは、同じ `-RunId` に `-Only 'P-3,P-4'` のように続きの名前を渡す。
+
 ## 観測ファイルの保存とテスト資源の寿命
 
 `TestObservationWriter.AtomicWrite` は invocation が所有する同じflush済みtempを使う。保存先がなければMoveを一度だけ行う。既存保存先へのReplaceは、WindowsのIOExceptionでHRESULTが `0x80070020`、`0x80070021`、`0x80070497` の場合だけ再試行する。最大5 attempt、各retry前に20ms、最初のReplace開始から100ms未満で追加attemptを開始する。これは追加retryの開始期限であり、native I/O自体の終了時間の保証ではない。
@@ -263,19 +277,56 @@ SampleGameのContent Directory統合fixtureは、HTTP/local installからsource 
 pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<run-tests.ps1 の -Filter>' -OutputRoot <空の新しい directory>
 ```
 
-- **待ち方:** background の実行と完了の通知は host の任意の機能で、使えれば使う。無ければ前景で待つか、同じ process を host の待機の機能で待つ。通知が来ない事を理由に新しい run を起動しない。shell の timeout や取消で呼び手が先に終わっても、切り離した runner と Unity は生き続けうる。その時は `<OutputRoot>\launcher.json`（runner の PID と状態）と `watch-summary.json` の有無を見て、runner の PID が生きていれば CIM で確かめ、その run を待つか owner へ渡す。同じ checkout で別の run を起こしても、runner は [PC 全体の順番待ち](#unity-の-run-の順番待ちpc-全体) で前の run の後に並び、起動の時に project lock を確かめる。それでも、切り離した前の run が生きている間に同じ checkout の結果を読み違えないよう、前の run を待つか owner へ渡す。
+- **待ち方:** background の実行と完了の通知は host の任意の機能で、使えれば使う。無ければ前景で待つか、同じ process を host の待機の機能で待つ。通知が来ない事を理由に新しい run を起動しない。shell の timeout や取消で呼び手が先に終わっても、切り離した runner と Unity は生き続けうる。その時は `<OutputRoot>\launcher.json`（runner の PID と状態）と `watch-summary.json` の有無を見て、CIM で当該 run の生存を確かめる。PID の記録が無い時も、起動していないと決めつけない。生存が不明なら重複起動せず、その run を待つか owner へ渡す。同じ checkout で別の run を起こしても、runner は [PC 全体の順番待ち](#unity-の-run-の順番待ちpc-全体) で前の run の後に並び、起動の時に project lock を確かめる。それでも、切り離した前の run が生きている間に同じ checkout の結果を読み違えないよう、前の run を待つか owner へ渡す。
 - **対象:** 通常の run。`-Filter`・`-Platform`・`-UnityRoot`・`-UnityExe`・`-WithGraphics` は `run-tests.ps1` へそのまま渡す（省けば渡さない）。`-ObserveUnity` の run は見張りの対象にせず、従来どおり `run-tests.ps1` を直接使う。`-OutputRoot` は空か無い directory でなければならない（run の directory を 1 つに特定するため）。`-RepoRoot` を省けば script の checkout。時間の引数は既定のままでよい。`-RunnerScript`・`-UnityProcessName` は test 用の差し替え口。
 - **完成の合図と停止:** 合図は `results.xml` の root（`</test-run>`）が閉じた事。完成の後 `-GraceSeconds`（120）を過ぎても runner が生きていれば、下の停止規則のとおりに止める。手順は `WatchUnityRun.psm1`。既定の 120 秒は、runner が順番待ちの slot を返す時刻（XML の完成から 120 秒）と同じ値で、変える時は両方を揃える。
   - 自分の run の Unity かを CIM で確かめる。名前、親が runner の pwsh（launcher が記録した PID と作成時刻）、argv の `-projectPath` が `<RepoRoot>\unity`・`-testResults` がその run の `results.xml` と完全に一致、作成時刻が run の開始と runner の作成より後。1 つに確かめられなければ何も止めずに exit 3。
   - CPU 時間を `-CpuSampleSeconds`（30）あけて 2 回読む。2 回目の前に PID・名前・親・作成時刻・command line を読み直し、1 回目と違えば止めずに exit 3（PID の再利用の恐れ）。
   - 止める要求を `stall-note.json` に書いてから `Invoke-CimMethod Terminate` を呼ぶ。戻り値・例外、CIM で居なくなった事（`-StopConfirmSeconds`、60）を同じ note に書き足す。戻り値が 0 でない・例外・止まった事を確かめられない時は exit 5 で、追加で何も止めない。
-  - 止めた後は runner の後処理と終了を `-PostStopSeconds`（600）まで待つ。終わらなければ exit 6 で、runner も launcher も止めない。
+  - 止めた後は runner の後処理と launcher の終了を `-PostStopSeconds`（600）まで待つ。期限切れは exit 6 で、runner も launcher も止めない。`runnerExitedAfterStop` は runner の終了確認で true、期限切れで false、launcher が終了しても裏付けが無ければ null。最終の note の追記に失敗したら `postStopNoteError` に理由が残る。既に異常があればその結果を保ち、他に異常が無ければ exit 2（`post-stop-note-failed`）。
 - **時間の上限:** `-MaxMinutes`（240）は停止の手順に入る前の見張りにだけ効く。数え始めは、runner が [順番待ち](#unity-の-run-の順番待ちpc-全体) で起動の許可を得た時刻（run の directory の `run-slot.json` の `launchPermittedAt`）で、待ちの時間は食わない。その記録が無い間（順番待ちの途中、記録を書かない古い checkout の runner を `-RepoRoot` で起動した時）は、見張りの開始から待ちの上限（240 分）と `-MaxMinutes` の和で打ち切る。超えたら何も止めずに exit 4。停止の手順に入った後は、`-CpuSampleSeconds`・`-StopConfirmSeconds`・`-PostStopSeconds` の分だけ上限を越えうる。見張りが runner へ渡す引数は変えない。
 - **出力:** `<OutputRoot>\watch-summary.json` と、標準出力の 1 行 `WATCH_SUMMARY <JSON>`。主な欄は `watchExit`・`watchReason`・`runDirectory`・`launcherExited`・`launcherExitCode`・`launcherState`・`runnerExitCode`・`xmlComplete`・`forcedStop`（Terminate を要求した）・`stopConfirmed`・`runnerExitedAfterStop`・`stallNote`・`stepPresent`・`stepReadError`・`stepStatus`・`stepExitCode`・`counts`・`compileErrors`・`stepFailure`・`nonPassedCases`（`Passed` でない test case の結果と完全名）・`unityAtStart`（開始の時に動いていた Unity）・`slot`（runner の順番待ちの記録の要約: `outcome`・`waitedSeconds`・`acquiredAt`・`launchPermittedAt`・`releasedAt`・`releaseReason`・`slotIndex`・`maxRuns`・`editorsSeen` の件数。記録が無ければ null）。runner の標準出力・標準エラーは `<OutputRoot>\runner-stdout.txt`・`runner-stderr.txt`。
-- **終了コード:** 0 は見張りが終わった事（runner が終わり step が読めた）で、test の合否ではない。test の失敗で終わった run も 0。2 は見張りの異常（launcher が runner を起動できない、runner が step を残さずに終わった、step が読めない、script の例外）。3 は止めるべき Unity を自分の run の物と確かめられなかった（何も止めていない）。4 は `-MaxMinutes` を超えた（何も止めていない）。5 は Terminate が成り立たなかった。6 は止めた後も runner が終わらない。
+- **終了記録**　launcher は runner を起動したら `launcher.json` に `running` と PID を記録し、保存に失敗しても runner の終了を待つ。終了後に `exited` と PID と実終了コードを記録する。各状態は同じ directory の tmp に書き、Move で公開する。アクセス拒否・共有違反・ロック違反で Move が失敗した時だけ、50 ms 間隔で初回を含め 20 回まで試す。tmp は終了の証拠にしない。
+- **診断**　保存を断念した時は `<OutputRoot>\launcher-error.jsonl` に UTC 時刻・状態・書込か Move か・例外の型・HRESULT・メッセージを 1 行ずつ追記する。要約の `launcherErrors` は読めた行の配列。診断の記録・読取自体が失敗し得るため、空でも成功の証拠にはならない。
+- **終了コード**　0 は runner の終了を確かめ、step を読めたことを表す。test が失敗していても 0。2 は見張りの異常。起動失敗（`launcher-failed`）、終了記録の不備（`launcher-exit-unrecorded`）、step の欠落・読取失敗、停止後の note の追記失敗、script の例外が該当する。3 は停止対象の本人確認に失敗、4 は `-MaxMinutes` 超過（どちらも何も止めない）。5 は Terminate の失敗または停止未確認。6 は停止後の待ちの期限切れ。
+  - runner の終了は、launcher 終了後の記録が `exited` で、正の整数 PID（監視中に固定した場合はその値）と整数の終了コードが揃えば確認できる。裏付けが無い時は `runnerExitCode` は null。`launcherExitCode` や step から補わない。
 - **読み方:** 合否の正式な判定は、従来どおり step と原証拠（XML・ログ）と下の停止規則で読む。summary は入口にすぎない。`forcedStop` が真の run、終わりを確かめられない run（exit 2〜6）、summary が無いか読めない run は、step が `passed`・exit 0 でも成功証拠にしない（`forcedStop` が真の run についての例外は、停止規則の節に書いた全回帰ゲートの 1 つだけ）。強制で止めた事は `stall-note.json` を同じ証拠に入れて示す。
 - **呼び手の handle:** script は redirect なし（ShellExecute）で launcher の pwsh を起こし、launcher が runner を子として起こして、runner の標準出力・標準エラーを process の単位で file へ向ける（`run-tests.ps1` は印を `[Console]::Out` へ書くので、pwsh の中の redirect では取れない）。runner の引数は Windows の規則で quote し、空白を含む path・filter を 1 つの引数に保つ。runner と Unity は呼び手の標準出力の handle を継承しないので、exit 3 で Unity が残っても、pipe で読む呼び手にも EOF が届く。summary の `launcherPid` はこの launcher、`runnerPid` は runner の pwsh（Unity の親）。
-- offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`。実 Unity を起こさず、停止の手順は process の読み取りと Terminate を差し替えて（identity の変化・Terminate の失敗・止まらない process）、見張りの全体は fake の runner と止まったままの子の pwsh で（自然終了・空白を含む引数・強制の停止・止めた後に終わらない runner・確かめられない子・pipe の EOF・XML の無い run・step の無い run と読めない run・空でない `-OutputRoot`・順番待ちの間の打ち切りの時刻・summary の `slot`）確かめる。
+- offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`。実 Unity を起こさず、停止の手順は process の読み取りと Terminate を差し替えて（identity の変化・Terminate の失敗・止まらない process）、見張りの全体は fake の runner と止まったままの子の pwsh で（自然終了・空白を含む引数・強制の停止・止めた後に終わらない runner・確かめられない子・pipe の EOF・XML の無い run・step の無い run と読めない run・空でない `-OutputRoot`・順番待ちの間の打ち切りの時刻・summary の `slot`）確かめる。 `-Filter 'watch-status-'` で状態記録の 6 件（保存の競合と再試行、起動と待機、終了判定、停止後の記録失敗）に絞れる。
+
+## 全回帰ゲートの時間分析
+
+全回帰の標準入口は `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <空の証拠出力先>`。前後で Git HEAD と porcelain を観測するため、最終 head の checkout を固定し、出力先は checkout 外か ignore 済みの `TestResults/` 配下で一回専有する。watcher を描画あり・空 filter・EditMode で 1 回呼ぶ。`-UnityRoot`、`-UnityExe`、`-MaxMinutes` は指定時だけ watcher に渡す。
+
+`WATCH_SUMMARY` と stderr は元の stream に流れ、`REGRESSION_WATCH_EXIT` に続いて `REGRESSION_TIMING` が attempt ID、観測・保存の状態と事前・事後の所要秒を示す。コマンドは watcher の実 exit で返る。ゲート通過には exit 0 に加えて、今回の step・XML・Unity の終了の確認が要る。exit 2〜6 の試行は、後から `passed` step が出てもゲート不成立。既知 stall の例外は下記と [全回帰ゲートの規則](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート) に従う。
+
+`regression-timing.json` の schema 1 は `seconds` に watcher、runner、slot 待ち、Unity process、前後の表示時刻差、XML root、終了確認から watcher までを秒で持つ。`outsideXmlDurationDifference` は Unity process 所要と XML root duration の差で、内訳は未知。XML の表示時刻は秒精度で、`xmlClosedTagObservedAt` は poll 時刻。assembly/fixture の wall duration と実施 leaf の合計・件数は別欄で、`timedLeafCount` で計時できた件数を確かめる。最長20 leaf は時間降順。欠測は `null` と `issues` を見る。区間の差や累積そのものから import/compile の時間、ゲートの実時間や短縮額は算出できない。
+
+起動元で保存できた要約は、同じ bytes を UserProfile Known Folder 直下の `OneStarMaker/RegressionTiming/v1/<attemptId>.json` に残す。履歴は下のように `pending/` を除いて読む。
+
+```powershell
+$history = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'OneStarMaker/RegressionTiming/v1'
+$runs = Get-ChildItem -LiteralPath $history -File -Filter '*.json' |
+    ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json }
+$runs | Where-Object { $_.head -eq $head }
+$target = $runs | Where-Object { $_.attemptId -eq $attemptId }
+if ($target.comparison.eligibleInOriginHistory) {
+    $runs | Where-Object { $_.comparison.eligibleInOriginHistory -and
+        $_.comparison.conditionSha256 -eq $target.comparison.conditionSha256 } |
+        Select-Object attemptId, head, @{n='watcherSeconds'; e={$_.seconds.watcher}}
+}
+```
+
+全体比較は同じ起動元の履歴内で行う。取得コピーを再集計した時の `eligibleInOriginHistory` も、起動元での候補条件を表す。条件の指紋には Unity の実ファイル版と正規化パスの識別値、描画、platform、テストと leaf 結果の集合、開始側の Library 有無、実効 MaxMinutes と slot 設定が入る。実行ファイルの内容、cache 温度と負荷は別途確認する。既知 stall は `exitClass` で別群にする。
+
+```powershell
+pwsh -NoProfile -File tools/Harness/measure-regression-gate.ps1 -OutputRoot $rawOrVerifiedFetchCopy
+pwsh -NoProfile -File tools/Harness/measure-regression-gate.ps1 -RecoverLocal -OutputRoot $originalRoot -AttemptId $attemptId
+```
+
+通常の再集計は相対配置と hash を照合し、JSON を stdout に返す読み取り専用操作。`sources` のキーは原本の相対名で、値は SHA-256。watcher と runner の終了記録は `watch-summary.json` と `launcher.json` の両方で照合する。leaf は assembly と完全名の hash と出現順で原 XML に照合する。ローカル復旧は、起動元の `pending/` に開始・復帰記録が揃い、起動時の root と固定した終了証拠が一致する時だけ書き込む。事前10秒、事後30秒の期限は wrapper の待ちに適用される。期限切れでも raw に観測が揃えば再集計できる。private 側だけに揃った場合は、起動時の出力先が書き込み可能になった時点でローカル復旧できる。`pending` の未終了試行は後から XML や step が揃っても復旧の対象外。
+
+全回帰の Evidence を保存する際は、`regression-start.json`、`regression-return.json`、要約、step、XML、log、runner stdout、slot、launcher、watch summary、停止時の note を同じ run の既存 selection に明示する。既存の stage/fetch で照合し、取得案内は UserProfile 直下の `OneStarMaker/handoff-guides/regression-timing/<attemptId>.md` に置く。保持期間は [Artifact Storage](../Artifacts/README.md#ローカル固定evidence-stage) に従う。原本が確認できない回の履歴は二次資料として扱う。
 
 ## Unity終了時の既知native stallと調査の停止規則
 

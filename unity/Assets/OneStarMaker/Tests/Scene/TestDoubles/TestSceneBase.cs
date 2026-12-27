@@ -19,14 +19,6 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         public bool PreUnLoadCalled { get; private set; }
         public bool AfterUnLoadCalled { get; private set; }
 
-        // 個体ごとの回数。OnPreLoaded を始めた個体に、OnAfterUnLoaded と Dispose がちょうど 1 回ずつ来る事（G4）を数える。
-        public int PreLoadCount { get; private set; }
-        /// <summary>OnLoaded が正常に終わった回数（始めただけの時は数えない）。</summary>
-        public int LoadedEndCount { get; private set; }
-        public int PreUnLoadCount { get; private set; }
-        public int AfterUnLoadCount { get; private set; }
-        public int DisposeCount { get; private set; }
-
         /// <summary>PreLoad 中に実行するカスタムアクション。キャンセルテスト用。</summary>
         public Func<CancellationToken, UniTask>? PreLoadAction { get; set; }
 
@@ -45,13 +37,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>Dispose(bool) の中で実行するカスタムアクション（片付けの例外の test 用）。</summary>
         public Action? DisposeAction { get; set; }
 
-        public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController) : base(sceneResource, sceneQuery, sceneController)
-        {
-            SceneLedger.Created(this, sceneController);
-        }
-
-        /// <summary>この SceneBase を持つ個体。Director が結んだ後だけ読める。</summary>
-        public ISceneInstance InstanceForTest => Self;
+        public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery) : base(sceneResource, sceneQuery) { }
 
         /// <summary>この Scene 所有（<c>Scene(identity)</c>）のロード。lifecycle の action からテストが呼ぶ。</summary>
         public UniTask<IAssetHandle<T>> LoadSceneScopedAssetForTest<T>(AssetKey key, CancellationToken ct = default)
@@ -61,8 +47,6 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         protected override async UniTask OnPreLoadedImpl(CancellationToken ct)
         {
             PreLoadCalled = true;
-            SceneLedger.PreLoadStarted(this);
-            PreLoadCount++;
             if (PreLoadAction != null)
             {
                 await PreLoadAction(ct);
@@ -76,8 +60,6 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
             {
                 await LoadedAction(ct);
             }
-
-            LoadedEndCount++;
         }
 
         protected override UniTask OnStabledImpl()
@@ -88,21 +70,18 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         protected override UniTask OnPreUnLoadedImpl()
         {
             PreUnLoadCalled = true;
-            PreUnLoadCount++;
             return PreUnLoadAction != null ? PreUnLoadAction() : UniTask.CompletedTask;
         }
 
         protected override UniTask OnAfterUnLoadedImpl()
         {
             AfterUnLoadCalled = true;
-            AfterUnLoadCount++;
             return AfterUnLoadAction != null ? AfterUnLoadAction() : UniTask.CompletedTask;
         }
 
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            DisposeCount++;
             DisposeAction?.Invoke();
         }
     }

@@ -752,11 +752,13 @@ namespace OneStarMaker.Runtime.BuildContent
     internal sealed class ContentUnitSupplyException : Exception
     {
         internal ContentUnitSupplyException(ContentUnitAcquisitionState state, string message,
-            IReadOnlyList<ContentCapacityHolder>? capacityHolders = null, string? report = null) : base(message)
+            IReadOnlyList<ContentCapacityHolder>? capacityHolders = null, string? report = null,
+            ContentExhaustedClass exhausted = ContentExhaustedClass.None) : base(message)
         {
             State = state;
             CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
             Report = report;
+            Exhausted = exhausted;
         }
 
         /// <summary>
@@ -766,10 +768,12 @@ namespace OneStarMaker.Runtime.BuildContent
         internal static ContentUnitSupplyException ForAcquisition(ContentUnitSupplyBatchKind kind, ContentUnitAcquisitionResult result, string head)
         {
             var report = ContentUnitSupplyReport.ForAcquisition(kind, result);
-            return new ContentUnitSupplyException(result.State, head + " | " + report, result.CapacityHolders, report);
+            var exhausted = ContentUnitSupplyReport.FailedUnit(result)?.Result.Exhausted ?? ContentExhaustedClass.None;
+            return new ContentUnitSupplyException(result.State, head + " | " + report, result.CapacityHolders, report, exhausted);
         }
 
         internal ContentUnitAcquisitionState State { get; }
+        internal ContentExhaustedClass Exhausted { get; }
         /// <summary>失敗の報告（人が読む失敗の行の後ろの部分と同じ）。取得の失敗でない時は null。</summary>
         internal string? Report { get; }
         /// <summary>

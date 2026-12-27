@@ -54,7 +54,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 
 | 段 | 中身 | 流す時 | 流す担当 |
 |---|---|---|---|
-| T0 | `contract-audit`、`docs-audit`、offline の .NET テスト | 実装中と push の時（CI が流す） | 実装 |
+| T0 | `contract-audit`、`docs-audit`、offline の .NET テスト | 実装中と push の時（CI が流す。中核の検査 `SceneKernelOfflineTests` は、その入力が変わった時だけ流れる。CI の結果を証拠に使う時は、その head の run で job が実際に流れた事を確かめる） | 実装 |
 | T1 | 触った所と影響する範囲の EditMode（起点 filter）、動作確認 | 実装の出口と、差し戻しの修正のたび。判定 C では、受け入れ条件の test の限定 run と誤った実装の patch の run として流す | 実装・レビュー・検証 |
 | T2 | 全 EditMode 回帰（空 filter。約 34〜45 分、無人） | 証拠の監査と外部実装レビューの後、Phase D の前に、最終の head で 1 回（全回帰ゲート） | 検証の側の実行担当 |
 | T3 | 実機の scenario（Play、Player、LAN）、高コスト証拠 | レビューが収束した後の判定 C で、原則 1 回 | 検証 |
@@ -72,7 +72,9 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
   - 判定 C の GO と、証拠の監査の PASS（`risk: normal` で省いたなら判定 C の GO）
   - owner が頼んだ外部実装レビューは、所見が届いて未解決の阻害の指摘が無いか、owner が見送ると言っている（owner が頼んだと言ったスライスと、所見が届いたスライスが当たる。依頼文を置いただけなら待たない。頼んで未着のままを、指摘なしと扱わない）
   - 判定 C と証拠の監査の所見の突き合わせ
-- **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（`-WithGraphics` を付けない条件で凍結した計画は、凍結した条件のコマンド）。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と同じ。
+- **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。最終 head の固定 checkout で `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <空の証拠出力先>` を 1 回流す。描画あり・空 filter の全 EditMode が起動する。すでに別の明示コマンドで凍結した計画と限定再試行では、指定された経路を使う。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と [Harness の全回帰入口](../../../../tools/Harness/README.md#全回帰ゲートの時間分析) に従う。
+- **標準入口の終了確認。** `REGRESSION_WATCH_EXIT` が 0 であることを確かめてから、今回の step、XML と Unity の終了を照合する。watcher exit 2〜6 で返った試行は、後で `passed` step が現れても不成立とする。既知 stall の例外は従来の条件で確認する。
+- **計時の保存。** 開始・復帰観測、`regression-timing.json` とその参照原本を同じ全回帰 Evidence に選ぶ。HANDOFF §7 に attempt ID と取得案内の確認状態を記録する。計時だけの失敗はゲートと別に記録し、原本を保全して Harness の再集計・ローカル復旧を使う。
 - **合否。** runner の成功契約（[Unity test runner の機械結果](../../../../tools/Harness/README.md#unity-test-runner-の機械結果)）を弱めない。通過は次を全部満たす run である: 今回の invocation の `step.json` が在って `status=passed`・`exitCode=0`、空 filter、対象が最終の head、Unity が自然終了している。そのうえで XML の件数（1 件以上、failed 0）と root の result を照合する。step の無い run と、終わりを確かめられない run は、XML が完成していても通過にしない。
 - **既知の終了 stall で止めた run は通過にできる。** owner が 2026-12-09 に決めた、全回帰ゲートに限る例外である。次を全部満たす時、止めた run を自然終了の run と同じに読む: 症状が既知の終了 stall と一致する（XML の完成の後に Unity の終了だけが進まない。他の理由で止めた run には広げない）、XML が完成した後に止めた、[停止規則](../../../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) のとおり自分の run の Unity だけを止めた、止めた後に runner が終わって `step.json` が在る、見張りの summary が正常に取れていて `stopConfirmed` と `runnerExitedAfterStop` が真である、`stall-note.json` と見張りの summary を同じ証拠に入れた。step は今回の invocation の物を照合し、step と XML の条件は上と同じに当てる。XML の完成の前に止めた run、止めた後も runner が終わらない run、見張りの終了コードが 2〜6 の run は、既存の停止規則のとおり通過にしない。この例外は合否の読みだけを決め、stall の原因が分かった事にはしない。生の記録は書き換えない。例外のために dump の取得や追加の工程を足さず、stall のためにゲートを流し直さない。見るのは合否だけで、個々の test の結果を受け入れ条件へ対応付けない。
 - **描画の条件。** 全回帰ゲートは `-WithGraphics` を付けて流し、Inconclusive 0 を取る条件で凍結する。runner は付けなければ `-nographics` で起動するので、コマンドに明示する。付けない条件は凍結しない。付けずに自然終了した run は、step の `failure` に Inconclusive の行と `Unity process が正常終了しませんでした: 2` の行の両方が付き（2026-12-10〜11 の 3 回中 3 回）、次の項の「理由が Inconclusive だけ」を満たせないためである（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。描画の device が無い環境で流すしかないスライスは、owner が A3 で例外として決める。凍結済みの計画は凍結した条件のままで、変える時は owner が凍結し直す。

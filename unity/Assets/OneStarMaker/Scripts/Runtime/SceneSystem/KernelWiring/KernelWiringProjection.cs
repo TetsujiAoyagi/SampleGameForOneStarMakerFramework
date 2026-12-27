@@ -20,7 +20,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         private sealed class KernelAdd
         {
             internal readonly string Identity;
-            internal readonly bool Legacy;
             internal readonly CancellationToken Token;
             internal readonly BuildOptions Options;
             internal SceneRequest? Request;
@@ -28,10 +27,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             /// <summary>この Add の要求が、対象の個体を作った（合流でない）。</summary>
             internal bool IsCreator;
 
-            internal KernelAdd(string identity, bool legacy, CancellationToken token, BuildOptions options)
+            internal KernelAdd(string identity, CancellationToken token, BuildOptions options)
             {
                 Identity = identity;
-                Legacy = legacy;
                 Token = token;
                 Options = options;
             }
@@ -56,9 +54,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal GameObject[] Roots = Array.Empty<GameObject>();
             /// <summary>PreUnloading を通った（論理に入った個体の片付け）。終わりの通知の種類を選ぶ。</summary>
             internal bool LeftThroughLogic;
-            /// <summary>旧い Unload が、必須の鎖の上の親を待つ Remove を出した。</summary>
-            internal bool LegacyUnloadDeferred;
-            /// <summary>子孫に、新しい入口の要求が一度でも在った（終わった子は中核の一覧から消えるので、受理の時に上へ書く）。</summary>
+            /// <summary>子孫に、要求が一度でも在った（終わった子は中核の一覧から消えるので、受理の時に上へ書く）。</summary>
             internal bool HasNewRequestBelow;
 
             // ── 控えを外す条件（Retire）。どれも配線が自分で数える ──
@@ -92,9 +88,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 中核の API の呼び出しの間だけ立つ。再入でない呼び出しでは最初の効果が、再入の呼び出しでは API の戻りが使って消す。
             private KernelAdd? _currentAdd;
             private SceneRemoval? _currentRemoval;
-
-            /// <summary>最後に受理した要求が対象の個体を作った時の、その要求（IsCreator が、受理の直後に 1 回だけ読む）。</summary>
-            private SceneRequest? _lastCreator;
 
             /// <summary>作った KernelNode の数。中核の個体の番号と同じ順に作っている事の検査に使う。</summary>
             private int _createdNodes;
@@ -188,7 +181,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         ApplyReady(node);
                         break;
                     case KernelEffectKind.InstanceClosed:
-                        ApplyClosed(node, e.CloseReason, e.ClosureRoot);
+                        ApplyClosed(node, e.CloseReason);
                         break;
                     case KernelEffectKind.NameQuarantined:
                         ApplyQuarantined(node);
@@ -255,7 +248,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 string identity = node.Instance.Identity;
                 try
                 {
-                    SceneBase scene = _director._sceneFactory.CreateSceneClass(node.Resource, _director, _director)
+                    SceneBase scene = _director._sceneFactory.CreateSceneClass(node.Resource, _director)
                         ?? throw new InvalidOperationException($"SceneFactory returned null for: {identity}");
                     if (_director._closed)
                     {
@@ -282,7 +275,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     scene.BindAssets(_director._assetManagement, SceneContentBinding.FromResource(
                         node.Resource, _director._useContentDirectory, _director._sceneVariant));
                     scene.BindDirectorClosed(_director._closedToken);
-                    scene.BindInstance(_director, node.Instance, _director, _director, _director._transitions);
+                    scene.BindInstance(_director, node.Instance, _director, _director._transitions);
                 }
                 catch (Exception ex)
                 {
@@ -321,21 +314,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 SceneInstance instance = node.Instance;
                 instance.FixReady();
-                var settled = new List<SceneRequest>(node.Requests.Count);
-                foreach (SceneRequest request in node.Requests)
-                {
-                    if (!request.IsFixed && request.Status == SceneRequestStatus.Ready)
-                    {
-                        settled.Add(request);
-                    }
-                }
-
-                ChooseLegacyDriver(instance, settled);
                 Notify(SceneEventType.Ready, node, SceneState.Stable, 0);
                 instance.PublishReady();
             }
 
-            private void ApplyClosed(KernelNode node, KernelCloseReason reason, KernelInstance? closureRoot)
+            private void ApplyClosed(KernelNode node, KernelCloseReason reason)
             {
                 SceneInstance instance = node.Instance;
                 KernelInstance facts = node.Facts;
@@ -353,17 +336,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 else
                 {
                     instance.DecideReason(ReasonOf(reason));
-                    if (reason == KernelCloseReason.ParentClosed && closureRoot is { Closed: KernelCloseReason.Failed } root
-                        && _faults.FailureOf(root) is { } cause && !(cause is OperationCanceledException))
-                    {
-                        // 旧い AddScene は、祖先の失敗で Ready に達しなかった時も元の例外を投げる。
-                        instance.LegacyFailure ??= cause;
-                    }
-                }
-
-                if (node.LegacyUnloadDeferred)
-                {
-                    instance.ReadyRemoval = instance.Build!.Task;
                 }
 
                 instance.MarkClosing();
@@ -406,13 +378,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 switch (reason)
                 {
                     case KernelEndReason.Disposed:
-                        instance.Fix(SceneLifetimeEnd.DirectorClosed);
+                        instance.Fix(SceneEndReason.DirectorClosed);
                         break;
                     case KernelEndReason.ReleaseFailed:
                         instance.FixReleaseFailed(_faults.QuarantineOf(node.Facts.Name)!);
                         break;
                     default:
-                        instance.Fix(node.LeftThroughLogic ? SceneLifetimeEnd.Removed : SceneLifetimeEnd.CancelCleanedUp);
+                        instance.Fix(node.LeftThroughLogic ? SceneEndReason.Removed : SceneEndReason.Withdrawn);
                         if (node.Pair != null)
                         {
                             Notify(node.LeftThroughLogic ? SceneEventType.Removed : SceneEventType.CancelCleanedUp, node,
@@ -446,7 +418,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 KernelAdd add = _currentAdd ?? throw new InvalidOperationException("RequestAccepted without an Add");
                 KernelNode node = NodeOf(facts.Instance);
                 _currentAdd = null;
-                var request = new SceneRequest(add.Identity, node.Instance, add.Legacy, add.Token)
+                var request = new SceneRequest(add.Identity, node.Instance, add.Token)
                 {
                     KernelFacts = facts,
                     Director = _director,
@@ -454,16 +426,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 add.Request = request;
                 _requests.Add(facts, request);
                 node.Requests.Add(request);
-                if (!add.Legacy)
+                node.Instance.HasNewRequest = true;
+                for (KernelInstance? a = facts.Instance.Parent; a != null; a = a.Parent)
                 {
-                    node.Instance.HasNewRequest = true;
-                    for (KernelInstance? a = facts.Instance.Parent; a != null; a = a.Parent)
+                    // 終わった親は控えを外している事が在る（子より先に終わるのは閉鎖の時だけ）。
+                    if (_nodes.TryGetValue(a, out KernelNode? above))
                     {
-                        // 終わった親は控えを外している事が在る（子より先に終わるのは閉鎖の時だけ）。
-                        if (_nodes.TryGetValue(a, out KernelNode? above))
-                        {
-                            above.HasNewRequestBelow = true;
-                        }
+                        above.HasNewRequestBelow = true;
                     }
                 }
 
@@ -496,7 +465,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 SceneAddOutcome outcome = OutcomeOf(node, facts.Outcome);
                 request.Fix(outcome);
                 request.Registration.Dispose();
-                if (!request.Legacy && outcome.End is { Reason: SceneEndReason.Failed } end)
+                if (outcome.End is { Reason: SceneEndReason.Failed } end)
                 {
                     _director.LogFailureOnce(node.Instance, end.Failure);
                 }

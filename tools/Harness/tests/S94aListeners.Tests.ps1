@@ -1,10 +1,10 @@
 param([string]$Filter = '')
-# s94a-streaming-stats.ps1 の listener 照合の offline test。driver は実行せず、関数だけを AST から取り出す。
+# DebugStudioCapture.psm1 の listener 照合の offline test。module は読み込まず、関数だけを AST から取り出す。
 # Unity・DebugStudio・netsh は起動しない（snapshot・時計・待ちは差し替える）。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$driver = Join-Path $PSScriptRoot '../s94a-streaming-stats.ps1'
-$ast = [Management.Automation.Language.Parser]::ParseFile($driver, [ref]$null, [ref]$null)
+$source = Join-Path $PSScriptRoot '../DebugStudioCapture.psm1'
+$ast = [Management.Automation.Language.Parser]::ParseFile($source, [ref]$null, [ref]$null)
 foreach ($name in 'Get-StatsListenerState', 'Wait-StatsListeners', 'Close-StatsHelper') {
     $def = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     . ([scriptblock]::Create($def.Extent.Text))

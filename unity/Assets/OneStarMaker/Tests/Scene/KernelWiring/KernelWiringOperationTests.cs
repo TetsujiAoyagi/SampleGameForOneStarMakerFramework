@@ -340,11 +340,11 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 _host = host;
             }
 
-            public SceneBase? CreateSceneClass(SceneResource resource, ISceneQuery query, ISceneController controller)
+            public SceneBase? CreateSceneClass(SceneResource resource, ISceneQuery query)
             {
                 _host._created.TryGetValue(resource.Identity, out int n);
                 _host._created[resource.Identity] = n + 1;
-                var scene = new OpScene(_host, resource.Identity + "#" + (n + 1), resource, query, controller);
+                var scene = new OpScene(_host, resource.Identity + "#" + (n + 1), resource, query);
                 _host._scenes[resource.Identity] = scene;
                 _host._log.Add("Create:" + scene.Label);
                 return scene;
@@ -355,8 +355,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
         {
             private readonly KernelWiringOperationTests _host;
 
-            internal OpScene(KernelWiringOperationTests host, string label, SceneResource resource, ISceneQuery query, ISceneController controller)
-                : base(resource, query, controller)
+            internal OpScene(KernelWiringOperationTests host, string label, SceneResource resource, ISceneQuery query)
+                : base(resource, query)
             {
                 _host = host;
                 Label = label;

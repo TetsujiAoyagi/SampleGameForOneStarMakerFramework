@@ -295,7 +295,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         // ─── 閉じ始め（線形化点） ───
 
         /// <summary>
-        /// instance の閉じ始め（Remove・旧い Unload・保留・未登録の世代の取り下げ）。まだなら部分木を閉じる。
+        /// instance の閉じ始め（Remove・保留・未登録の世代の取り下げ）。まだなら部分木を閉じる。
         /// 呼び手は instance の原因を先に決める。instance の合流は区間の中で閉じ、service の公開は区間の後で終える。
         /// </summary>
         private void CloseSubtreeOf(SceneInstance instance)
@@ -383,8 +383,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     // 受理済みで未登録の世代（Lineage だけの受理を含む）は作らずに、この区間で終わりを固定する。
                     // 生成の手順は次の確認点で閉じを見て、組も祖先も作らずに抜ける。
-                    x.LegacyFailure ??= LegacyParentGoneFailure(x);
-                    x.Fix(SceneLifetimeEnd.CancelCleanedUp);
+                    x.Fix(SceneEndReason.Withdrawn);
                     plan.EndedUnregistered.Add(x);
                     continue;
                 }
@@ -709,6 +708,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary><see cref="RunCleanup"/> の同期版（Dispose）。</summary>
         private void RunCleanupSync(SceneInstance instance, string cleanup, Action body)
         {
+            // 両方の配線が Dispose を直接渡す。資源の解放や破棄が閉鎖へ再入しても、この個体を観測する。
+            var lifecycle = body.Target is SceneBase scene && scene.Lifecycle.State == SceneState.AfterUnloading
+                ? scene.Lifecycle : null;
             try
             {
                 body();
@@ -717,6 +719,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 LogCleanupFailure(instance, cleanup, ex);
             }
+
+            // 閉鎖後の例外は従来どおり呼び手へ返るので、この段は閉じない。
+            lifecycle?.CloseCurrentPhase();
         }
 
         /// <summary>SceneBase の片付けの hook の例外を受ける handler（hook の例外を記録して、正規の遷移へ進める）。</summary>
@@ -835,7 +840,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             return failed;
         }
 
-        /// <summary>root の部分木で最初に解放に失敗した個体の解放の例外（旧い入口が投げる元の例外）。無ければ null。</summary>
+        /// <summary>root の部分木で最初に解放に失敗した個体の解放の例外。無ければ null。</summary>
         private Exception? FirstSubtreeFailure(SceneInstance root)
         {
             for (var i = 0; i < _quarantined.Count; i++)

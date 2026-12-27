@@ -272,13 +272,13 @@ namespace OneStarMaker.Tests.Streaming
             var director = SetupSingleScene(A);
             var first = new SceneInstance(director, A, 12);
             var second = new SceneInstance(director, A, 13);
-            var request = new SceneRequest(A, first, false, default);
+            var request = new SceneRequest(A, first, default);
             var scenes = new RequestScenes { AddRequest = _ => request };
             var controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1,
                 clock: ScriptedClock(100_000, 120_000, 122_000, 130_000, 170_000, 180_000, 182_000, 240_000));
             controller.Tick(Near);
             Publish(request, first, SceneRequestStatus.NotReady, SceneEndReason.Failed);
-            request = new SceneRequest(A, second, false, default);
+            request = new SceneRequest(A, second, default);
             controller.Tick(Near);
             Publish(request, second, SceneRequestStatus.Ready);
             var rows = _sink.Records.Concat(new[]
@@ -291,7 +291,7 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That(times, Is.EqualTo(((long?)20_000, (long?)80_000, (long?)120_000)));
 
             _sink.ClearRecords();
-            request = new SceneRequest(A, second, false, default);
+            request = new SceneRequest(A, second, default);
             controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1,
                 clock: ScriptedClock(100_000, 120_000, 122_000, 160_000, 161_000, 162_000, 200_000, 240_000));
             controller.Tick(Near);
@@ -302,7 +302,7 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That(StreamingObservationReader.Wait(rows, A), Is.EqualTo(((long?)null, (long?)null, (long?)20_000)));
 
             _sink.ClearRecords();
-            request = new SceneRequest(A, second, false, default);
+            request = new SceneRequest(A, second, default);
             controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1,
                 clock: ScriptedClock(100_000, 120_000, 122_000, 240_000));
             controller.Tick(Near);
@@ -316,7 +316,7 @@ namespace OneStarMaker.Tests.Streaming
         {
             var director = SetupSingleScene(A);
             var instance = new SceneInstance(director, A, 15);
-            var request = new SceneRequest(A, instance, false, default);
+            var request = new SceneRequest(A, instance, default);
             var scenes = new RequestScenes { AddRequest = _ => request };
             var controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1);
             controller.Tick(Near);
@@ -366,7 +366,7 @@ namespace OneStarMaker.Tests.Streaming
             _now = 0;
             var director = SetupSingleScene(A);
             var instance = new SceneInstance(director, A, 16);
-            var request = new SceneRequest(A, instance, false, default);
+            var request = new SceneRequest(A, instance, default);
             var scenes = new RequestScenes { AddRequest = _ => request };
             var controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1);
             controller.Tick(Near);
@@ -398,7 +398,7 @@ namespace OneStarMaker.Tests.Streaming
             var instances = ids.Select((id, i) => new SceneInstance(director, id, 31 + i)).ToArray();
             var scenes = new RequestScenes
             {
-                AddRequest = id => requests[id] = new SceneRequest(id, instances[Array.IndexOf(ids, id)], false, default),
+                AddRequest = id => requests[id] = new SceneRequest(id, instances[Array.IndexOf(ids, id)], default),
             };
             var controller = new WorldStreamingController(StreamingCandidateFixtures.DenseGrid(5, 1, 20f),
                 StreamingCandidateFixtures.Settings(150, 250, 5), new SceneDirectorStreamingBackend(scenes), () => _now);
@@ -473,7 +473,7 @@ namespace OneStarMaker.Tests.Streaming
         internal static SceneRequest MakeRequest(string identity, SceneInstance? instance, SceneRequestStatus status,
             SceneEndReason? end = null, SceneRejectReason rejection = SceneRejectReason.None, Exception? cleanupFailure = null)
         {
-            var request = new SceneRequest(identity, instance, false, default);
+            var request = new SceneRequest(identity, instance, default);
             Publish(request, instance, status, end, rejection, cleanupFailure);
             return request;
         }

@@ -19,7 +19,7 @@ namespace OneStarMaker.Foundation.Telemetry
     {
         // ─── Trace Context ───
 
-        /// <summary>トレース全体を一意に識別する ID。1 回の SwitchScene 操作等に対応。</summary>
+        /// <summary>トレース全体を一意に識別する ID。1 回の画面遷移の操作等に対応。</summary>
         public long TraceId { get; }
 
         /// <summary>このレコード自身のスパン ID。</summary>

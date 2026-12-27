@@ -84,6 +84,15 @@ fields:
   - { id: 74, name: PendingOperations, type: i32, optional: true }
   - { id: 75, name: FailedCleanups, type: i32, optional: true }
   - { id: 76, name: ReservationReturnConfirmed, type: bool, optional: true }
+  - { id: 77, name: FramesAtLeast16667, type: i32, optional: true }
+  - { id: 78, name: FramesAtLeast33334, type: i32, optional: true }
+  - { id: 79, name: ProbeSequence, type: i64, optional: true }
+  - { id: 80, name: QueueMicroseconds, type: i64, optional: true }
+  - { id: 81, name: NativeStartMicroseconds, type: i64, optional: true }
+  - { id: 82, name: NativeMicroseconds, type: i64, optional: true }
+  - { id: 83, name: GateClosedUpdates, type: i32, optional: true }
+  - { id: 84, name: ActivatedCount, type: i32, optional: true }
+  - { id: 85, name: LoadingAfterRemovalMicroseconds, type: i64, optional: true }
 encodings:
   messagepack:
     key_field: id

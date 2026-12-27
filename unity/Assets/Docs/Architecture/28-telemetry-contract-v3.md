@@ -91,32 +91,61 @@ span の UTC 開始・終了は記録時刻であり、`elapsedMs` は独立し�
 | `Frame` | ProfilerSummary | fps / cpuMs / gpuMs? / managedBytes / nativeBytes |
 | `EventDetail` | GcSpike / UiCost | gcGen0Delta? / unityFrame（Gc 差分が無い UiCost は gc キー省略） |
 | `CameraCounters` | CameraSystemSnapshot | total/additional/blending view 数 + max stack depth |
-| `Lifecycle` | ScenePhase、合流・早期 return の Scene 要求 | targetIdentity / stage と、取得できた個体の識別・境界時刻。memory は省略 |
+| `Lifecycle` | ScenePhase、SceneRequest、合流・早期 return の Scene 要求 | targetIdentity / stage と、取得できた個体の識別・境界時刻。memory は省略 |
 | `StreamingStats` | StreamingStats | 距離政策の要約と候補・要求の詳細。計数・識別・観測時刻は型付きの任意欄 |
 | `AssetRetention` | AssetRetention | 資産台帳の所有回数、cache の entry、attached Content Directory の保持を同じ frame で記録 |
+| `LoadProbe` | ContentSceneLoad / UpdateActivationGate / SceneLoadPeriod | Scene load・活性化 gate・個体寿命の span 計測 |
 
 Scene span に cpu/gpu 欄を持たない。GPU 非対応時は `gpuMs` キーを出さない。  
 MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**export / NDJSON では sample と瞬間 event(0) でキー省略**する。
 
 `JsonFileTelemetrySink`（ZLogger 経路）はテンプレート制約により nested `payload` オブジェクトを出せないため、`kind` / `payloadShape` / `payload*` フラット property で代替する。消費者は `kind` + `payloadShape` で解釈すること。
 
+### Scene load probes
+
+Summary では `ContentSceneLoad`、`UpdateActivationGate`、`SceneLoadPeriod` を `LoadProbe` span として記録する。3 種は session ごとの `probeSequence` を共用する。各端点の UTC と frame を観測し、経過時間と区間の照合には単調時計を使う。取得できなかった欄は省略し、実測の 0 は保存する。
+
+- `ContentSceneLoad` は Content Directory の Scene を対象とし、semaphore の待ち、Unity に渡した時刻、native 完了までの所要を持つ。native 区間には Unity 内の順番待ちと PlayerLoop への復帰が入りうる。幅の効果は同じ飛行の `elapsedMs` を比較し、queue と native は内訳として読む。
+- `UpdateActivationGate` は Director 接続後の最初の要請（`ElementRegistered` または `SceneAdded`）から活性化終了までを測る。閉じていた Update の回数と活性化件数を保存し、活性化が投げた時は件数を省略する。
+- `SceneLoadPeriod` は PreLoad 開始から Stable または片付け開始までを測る。最初の閉鎖理由で分類し、撤去された個体では閉鎖後の時間も保存する。PreLoad 前の待ちを読むときは、Verbose の `StreamingStats` の発行・`AddBound` と `SceneRequest` を参照する。個体は `directorObservationId` と `instanceSequence` で照合する。
+- `FrameIntervalSummary` は既存の `FrameInterval` sample。Profiler が有効で窓が閉じるたび、16.667 ms と 33.334 ms 以上の累積件数と窓の終了時刻を保存する。連続する窓が覆った観測時間と一緒に集計し、抜けた窓には欠測を記す。
+
+[PR #345](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345) の Editor Built Play で、Title → InGame の Summary 保存ログと CLI の 4 種の出力を照合した。Unity 6000.6.9f1、Direct3D11、`spring-planner-whitebox` を使用した。異なる 12 identity の native 区間に重なりはなく、保存範囲の `probeSequence` は連続した。
+
+飛行の記録を読む時の範囲（2026-12-27、[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)。Editor と Player の 24 本）:
+
+- 値は、飛行の log の `[ReferenceFlight] event=start` から `event=complete` までで数える。Player の起動の直後の窓には 85〜98 ms の間隔が在り、含めると飛行の値でない物が混ざる。
+- 待ちの区間は「観測の時刻 − 所要」から「それに `queueMicroseconds` を足した時刻」まで、保持の区間はそこから観測の時刻までと読む。ある行の待ちと、別の identity の保持が重なれば、その行は競合した待ちである。
+
 ### Scene の phase と要求の結末
 
-`ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は管理集合からの除去時に閉じる。`Release()` による一括解放では最後の phase は欠測する。ViewOut は `PreUnloading` より前なので phase のどれにも含まれない。
+`ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は個体の同期片付けが戻る時に閉じる。`Release()` による一括解放では最後の phase は欠測する。ViewOut は `PreUnloading` より前なので phase のどれにも含まれない。
 
-`SceneLoad`・`SceneUnload`・`ScenePhase` の payload には、作用した Scene の個体の連番 `TelemetryPayload.InstanceSequence`（[§05 §5.14](05-scene.md) の `ISceneInstance.Sequence`）が入る。DebugSocket の wire では `DebugTelemetryPayloadV1` の Key 21（optional i64）、JSON の file sink では `payloadInstanceSequence` である。連番は SceneDirector の中で受理の順に 1 から振る観測用の値で、run ごとに変わる。比較の key にしない。個体が決まらない行（対象が無い Unload など）では欠測する（wire では省略、file sink では 0）。span の名前・stage・`targetIdentity` は変えていない。同じ identity の行を個体に結ぶには、traceId や行順ではなくこの連番を使う。DebugStudio は取得した個体の連番を export の `payload.instanceSequence` に出す。
+`SceneLoad`・`SceneUnload`・`ScenePhase`・`SceneRequest` の payload には、作用した Scene の個体の連番 `TelemetryPayload.InstanceSequence`（[§05 §5.14](05-scene.md) の `ISceneInstance.Sequence`）が入る。DebugSocket の wire では `DebugTelemetryPayloadV1` の Key 21（optional i64）、JSON の file sink では `payloadInstanceSequence` である。連番は SceneDirector の中で受理の順に 1 から振る観測用の値で、run ごとに変わる。比較の key にしない。個体が決まらない行（受理の前に拒否された要求など）では欠測する（wire では省略、file sink では 0）。span の名前・stage・`targetIdentity` は変えていない。同じ identity の行を個体に結ぶには、traceId や行順ではなくこの連番を使う。DebugStudio は取得した個体の連番を export の `payload.instanceSequence` に出す。
 
-`SceneLoad` の stage は `Completed`、`AlreadyActive`、`Joined`、`Canceled`、`Failed`。`SceneUnload` は `Completed`、`Joined`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`、`CancelRequested`、`Deferred`、`Failed`。`Completed` は API が正常に戻った事で、unload が実際に対象を除去した事は保証しない。`CancelRequested` は取消の依頼であり、取消が効いた事は保証しない。合流した load の成否は先発が `Completed` の場合だけ成功である。
+`SceneLoad` の stage は `Completed`、`AlreadyActive`、`Joined`、`Canceled`、`Failed`。`SceneUnload` は `Completed`、`Joined`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`、`CancelRequested`、`Deferred`、`Failed`。`Completed` は API が正常に戻った事で、unload が実際に対象を除去した事は保証しない。`CancelRequested` は取消の依頼であり、取消が効いた事は保証しない。
+
+今の Framework は、`SceneLoad` の `AlreadyActive`・`Joined` と `SceneUnload` の `NotManaged`・`Joined` を書かない。値と読み手は、過去の記録を読むために残している（過去の記録で合流した load の成否は、先発が `Completed` の場合だけ成功である）。今の Add の合流は `SceneRequest` の行で読む。合流した要求も自分の行を持ち、`instanceSequence` が同じ個体を指す。撤去中の個体への `Remove` は `AlreadyUnloading` になる。Ready の前の個体への `Remove` は、締切（群の根の Unity のロードの開始）の前の群の根なら `CancelRequested`、それ以外なら、繰り返しても毎回 `Deferred` になる。`AlreadyDeferred` は、Ready に達した後で撤去の開始を遅らせている個体への 2 回目からの `Remove` である。
 
 同じ session と identity の `ScenePhase` を producerSequence の順に読むと `PreLoading` から `AfterUnloading` までが一つの寿命で、同じ identity の寿命は重ならない。要求の完了行は phase に対して前後しうるため、要求を行順や traceId で特定の寿命に結び付けない。再帰で作られた Scene と親によって落ちた子には、その Scene 自身の要求行が無い場合もある。
 
-phase の時計は Stopwatch、要求 span は既存の時計を使う。`SceneLoad` は後続処理を含む API 全体の時間であり、受付から Stable までの厳密な計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、Stable の到達を確定する場合は、次節の個体キーと観測時刻を持つ `Initializing` 行を使う。
+phase の時計は Stopwatch、既存の `SceneLoad`・`SceneUnload` の span は従来の時計を使う。`SceneLoad` は個体の生成の手順の全体の時間であり、受付から Stable までの厳密な計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、Stable の到達を確定する場合は、次節の個体キーと観測時刻を持つ `Initializing` 行を使う。
 
-要求の記録は全件を保証しない。Add のロード画面 `Show` の失敗・取消、Add の後始末中の `Hide` 例外、Add / Unload のメモリ警告通知の例外では、既存の span 終了に到達せず要求行が出ない。Unload の `Show` / `Hide` の例外は既存の `Failed` の対象である。記録だけでは欠測した要求やその結果を識別できず、行がないことを未要求や成功と解釈できない。例外がログに残るかは呼び出し側の扱いによる。
+既存の `SceneLoad`・`SceneUnload` の記録は全件を保証しない。ロードのメモリ警告通知の例外では、span の終了に到達せず `SceneLoad` の行が出ない。撤去の span はメモリの差分を payload に載せるが、メモリの警告は通知しない。記録だけでは欠測した要求やその結果を識別できず、行がないことを未要求や成功と解釈できない。警告の受け手が投げた例外は、`Add` の呼び手へ届かず、例外として log に 1 回出る。要求の結果（Ready、または hook の元の例外）は変わらない。
 
-Summary では `ScenePhase`、`AlreadyActive`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。保留 unload の実行は phase で読むため Summary では分からない。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
+Summary では `ScenePhase`、`SceneRequest`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。保留 unload の実行は phase で読むため Summary では分からない。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
 
 ---
+
+### SceneRequest
+
+`SceneRequest` は Add 要求の構築から確定済みの結果を待ち手へ公開する直前までの span。両端で Verbose が有効な場合に、公開した要求ごとに 1 行出す。stage は `Ready`、`Withdrawn`、`NotReady.<終わりの理由>`、`Rejected.<拒否の理由>`。理由が不明なら `Unknown` を使う。成功は `Ready` の場合だけである。
+
+`observationMicroseconds` は終点の単調時計（整数 µs）。`elapsedMs` は同じ時計の差を ms に換算した値で、終点の µs から `Round(elapsedMs × 1,000)` を引くと開始を得られる。受理で個体が決まった要求は `instanceSequence` と `directorObservationId` を持つ。個体が無い要求では両方が欠測するため、行から Director を特定できない。受理の前に同期に投げる未定義名の `Add` には要求行がない。
+
+`SceneRequest` の UTC と Unity frame は構築と公開直前にそれぞれ観測する。取得できない frame は欠測のままにする。
+
+同じ session・対象・両 ID を使って `SceneRequest` と Stable の境界を結ぶ。境界は `ScenePhase/Initializing` のうち `observationMicroseconds` を持つ行で識別する。合流や Ready 後の要求でも同じ個体の行が出る。対象個体を作った要求は台本と候補行の数で照合し、一意に結べる場合に開始と終点の差を使う。
 
 ### 距離 Streaming の StreamingStats
 

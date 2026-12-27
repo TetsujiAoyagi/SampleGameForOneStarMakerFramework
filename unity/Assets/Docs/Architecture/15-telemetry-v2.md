@@ -83,7 +83,7 @@ telemetry.thresholds.batchCount           : 100    # Batch 数の警告閾値
 ### 4.1 計測タイミング
 
 ```
-SceneDirector.SwitchScene()
+遷移（ISceneTransitions.Switch / GoBack）
 ├── [スナップショット取得: Before]
 │     GC.GetTotalMemory(false)
 │     Profiler.GetTotalAllocatedMemoryLong()
@@ -309,7 +309,7 @@ B1 (閾値コンフィグ定義)
 | **B1** | `AppConfig` に閾値キーを追加、`TelemetryThresholds` 読み出しクラス新設 | Foundation | 新規 1 + 変更 1 | — |
 | **B2** | `SceneLifecycleManager` / `SceneDirector` の既存 `FinishSpan` 後に閾値チェックを追加 | Runtime | 変更 2 | B1 |
 | **B3** | `AbstractApplicationInitializer` の既存 `FinishSpan` 後に閾値チェックを追加 | Runtime | 変更 1 | B1 |
-| **B4** | `SceneDirector.SwitchScene` 前後でメモリスナップショット取得・差分チェック | Runtime | 変更 2 | B1 |
+| **B4** | 遷移（`ISceneTransitions`）の前後でメモリスナップショット取得・差分チェック | Runtime | 変更 2 | B1 |
 | **B5** | `DebugProfilerView` に `GC.CollectionCount` 差分検出ロジック追加 | Debug | 変更 1 | B1 |
 | **B6** | `DebugProfilerView` に `ProfilerRecorder` による UI カウンタ取得追加 | Debug | 変更 1 | B1 |
 | **B7** | `DebugProfilerView` の描画部に警告行の表示ロジックを追加 | Debug | 変更 1 | B2-B6 |
@@ -319,6 +319,6 @@ B1 (閾値コンフィグ定義)
 | Assembly | 新規 | 変更 | 合計 |
 |:---|:---:|:---:|:---:|
 | Foundation | 1 (`TelemetryThresholds.cs`) | 1 (`AppConfig` 連携) | 2 |
-| Runtime | 0 | 5 (`SceneLifecycleManager`, `SceneDirector.Transitions`, `SceneDirector.Loading`, `SceneDirector.Unloading`, `AbstractApplicationInitializer`) | 5 |
+| Runtime | 0 | 5 (`SceneLifecycleManager`, `SceneTransitions`, `SceneDirector.Loading`, `SceneDirector.Unloading`, `AbstractApplicationInitializer`) | 5 |
 | Debug | 0 | 1 (`DebugProfilerView`) | 1 |
 | **合計** | **1** | **7** | **8** |

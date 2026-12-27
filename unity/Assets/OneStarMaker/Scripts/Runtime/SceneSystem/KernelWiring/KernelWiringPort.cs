@@ -239,7 +239,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         return KernelStageResult.Succeeded;
 
                     case KernelStage.PreLoadExit:
-                        // hook を始めずに終えた PreLoad（表示の失敗・表示の待ちの間の取消）の出口は空。
+                        // hook を始めずに終えた PreLoad の出口は空。
                         return node.PreLoadHookStarted
                             ? await CleanupHook(node, stage, scene.RunAfterUnloadHook)
                             : KernelStageResult.Succeeded;
@@ -258,16 +258,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 CancellationToken ct = node.PreLoadCancel!.Token;
                 KernelAdd? add = node.Add;
-                if (add?.Options.BeforeBody is { } gate)
-                {
-                    // 旧い入口の先発の表示。Show は外側が呼び、ここは待つだけ。
-                    Exception? showFailure = await gate;
-                    if (showFailure != null)
-                    {
-                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(showFailure).Throw();
-                    }
-                }
-
                 _director.ThrowIfClosed();
                 if (ct.IsCancellationRequested)
                 {
@@ -322,6 +312,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal void OldPath(string name)
             {
                 KernelWiringRecord.OldPath(_director.DirectorObservationId, name);
+                if (_broken == null)
+                {
+                    // 飛行の記録（Player の log）で読めるように、最初の 1 回だけ書く。
+                    Debug.LogError("[KernelWiring] OLD_PATH: " + name);
+                }
+
                 _broken ??= "entered the old path: " + name;
             }
 

@@ -16,9 +16,8 @@ namespace SampleGame.OutGame.Home
         public HomeScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

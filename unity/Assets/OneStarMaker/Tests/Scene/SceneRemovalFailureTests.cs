@@ -23,7 +23,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// 実 Director（Unity の I/O だけ差し替え）の合成の木。待ちは 120 frame の上限つき。
     /// </summary>
     [TestFixture]
-    public sealed partial class SceneRemovalFailureTests : SceneOperationTestBase
+    public sealed class SceneRemovalFailureTests : SceneOperationTestBase
     {
         private readonly List<GameObject> _roots = new();
         private readonly Dictionary<string, Exception> _unloadFaults = new(StringComparer.Ordinal);
@@ -203,17 +203,6 @@ namespace OneStarMaker.Tests.SceneSystem
             var end = await Within(Scenes.Remove(p));
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), "AC5(a): Remove(P) returns normally");
             await AssertCleanupFaultTreeEnded(p, children, "AC5(a)");
-        });
-
-        /// <summary>AC5 (d): 旧い UnloadScene("P") でも同じ形。旧い Unload は正常に戻る。</summary>
-        [UnityTest]
-        public IEnumerator CleanupFaults_LegacyUnload_ReturnsNormally() => UniTask.ToCoroutine(async () =>
-        {
-            var (p, children) = await BuildCleanupFaultTree();
-            ExpectCleanupFaultLogs();
-
-            Assert.That(await CaptureAsync(Director.UnloadScene("P")), Is.Null, "AC5(d): the legacy unload returns normally");
-            await AssertCleanupFaultTreeEnded(p, children, "AC5(d)");
         });
 
         /// <summary>

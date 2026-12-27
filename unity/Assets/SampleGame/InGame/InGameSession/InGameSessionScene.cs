@@ -58,10 +58,9 @@ namespace SampleGame.InGame
         public InGameSession(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             CellCompanionSet companionSet)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

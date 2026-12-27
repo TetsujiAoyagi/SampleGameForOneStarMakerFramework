@@ -11,38 +11,10 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.SceneSystem.KernelWiring
 {
     /// <summary>
-    /// O17: 旧い世代の unload の途中の、旧い UnloadScene の相手。
     /// O18: 出口の種類ごとに 64 回くり返した後、個体・要求・撤去を持つ入れ物の数が、同じ個体が生きている時の数へ戻るか。
     /// </summary>
     public sealed partial class KernelWiringOperationTests
     {
-        // ── O17 ──
-
-        [UnityTest]
-        public IEnumerator O17_LegacyUnloadWhileOlderGenerationUnloads() => Branch("O17", new[]
-        {
-            "legacy_unload_returns", "first_ends", "second_ready", "second_stays",
-        }, async () =>
-        {
-            Build("D");
-            ISceneInstance first = await Ready("D");
-            Hold("Unload:D#1");
-            Settled removal = Watch(Scenes.Remove(first));
-            await Arrive("D#1 の unload", () => Seen("Unload+:D#1"));
-            Settled second = Watch(Scenes.Add("D"));
-            await Frames(3);
-            Observe("second_waits", second);
-            UniTask legacy = Director.UnloadScene("D");
-            await Frames(3);
-            Expect("legacy_unload_returns", legacy.Status == UniTaskStatus.Succeeded, legacy.Status.ToString());
-            Open("Unload:D#1");
-            await Until(() => removal.Done && second.Done);
-            Expect("first_ends", removal.Done && removal.Error == null, removal.ToString());
-            Expect("second_ready", IsReady(second), second.ToString());
-            await Frames(10);
-            Expect("second_stays", IsReady(second) && second.Outcome.Instance!.IsAvailable && !Seen("PreUnload+:D#2"));
-        });
-
         // ── O18 ──
 
         private static readonly string[] ReferenceUnits = { "every_exit_happened", "references_return" };

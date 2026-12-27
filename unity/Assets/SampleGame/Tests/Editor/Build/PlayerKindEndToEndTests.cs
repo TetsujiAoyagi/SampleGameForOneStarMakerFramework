@@ -71,6 +71,10 @@ namespace OneStarMaker.Tests.Editor.Build
         [Test, Explicit, Timeout(TestTimeoutMs)]
         public void BuildPlayable() => BuildAndCopy(PlayerBuildKind.Playable);
 
+        // 幅の測定用の Player。起動は tools/Harness/reference-flight.ps1 が行う。
+        [Test, Explicit, Timeout(TestTimeoutMs)]
+        public void BuildSceneLoadWidth() => BuildAndCopy(PlayerBuildKind.SceneLoadWidth);
+
         // AC1: 動作確認の Player が 300 秒以内に自分で終わる。
         [Test, Explicit, Timeout(TestTimeoutMs)]
         public void LaunchSmoke() => Launch(nameof(LaunchSmoke), PlayerBuildKind.Smoke, Env(), run => run.WaitForExit(TimeSpan.FromSeconds(300), "exit"));
@@ -380,7 +384,7 @@ namespace OneStarMaker.Tests.Editor.Build
             return run;
         }
 
-        private static string KindName(PlayerBuildKind kind) => kind == PlayerBuildKind.Smoke ? "smoke" : "playable";
+        private static string KindName(PlayerBuildKind kind) => kind == PlayerBuildKind.Smoke ? "smoke" : SampleGamePlayerBuildCoordinator.SettingsOf(kind).ArtifactsDirectoryName;
         private static string CopiedPlayerDirectory(string run, PlayerBuildKind kind) => Path.Combine(run, KindName(kind), "player");
         private static string BuildRecordPath(string run, PlayerBuildKind kind) => Path.Combine(run, KindName(kind) + ".json");
         private static string Utc(DateTime value) => PlayerProcessRun.Utc(value);

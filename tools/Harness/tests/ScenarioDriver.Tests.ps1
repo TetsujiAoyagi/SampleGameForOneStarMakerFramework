@@ -309,6 +309,22 @@ try {
             Assert ($LASTEXITCODE -eq 0 -and @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.base -ceq 'ok' }).Count -eq 2) "smoke dry-run exit $LASTEXITCODE"
         }
 
+        Run 'the reference flight dry-run lists every run of each group and starts no Unity' {
+            $fx = New-FixtureRepo
+            $place = Join-Path $fx.Fixture 'osm-v'
+            $driver = Join-Path $repoUnderTest 'tools/Harness/reference-flight.ps1'
+            Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place 'reference-flight-E')) | Out-Null
+            $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place 'reference-flight-E') -RepoRoot $fx.Repo
+            Assert $r.Ok 'register'
+            foreach ($group in @{ name='E'; runs=3 }, @{ name='P'; runs=8 }, @{ name='WE'; runs=3 }, @{ name='WP'; runs=10 }) {
+                $global:LASTEXITCODE = 0
+                & $driver -Commit 'HEAD' -RunId "d-$($group.name)" -Group $group.name -DryRun *>&1 | Out-Null
+                $records = Read-Records (Get-RunRoot $fx 'reference-flight' "d-$($group.name)")
+                $ended = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.base -ceq 'ok' }).Count
+                Assert ($LASTEXITCODE -eq 0 -and $ended -eq $group.runs) "group $($group.name) exit $LASTEXITCODE, $ended runs"
+            }
+        }
+
         Run 'AC9 the S4-3a scenario dry-run passes every case on prepared checkouts and starts no Unity' {
             # E6 の固定 patch と同じ path に、fixture の tracked の file を変える patch を置く（dry-run でも patch は当てて戻す）。
             $patchPath = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-title.patch'
@@ -600,7 +616,7 @@ try {
                 return ''
             }
             function Send-ScenarioEditor([psobject]$Context, [psobject]$Session, [string]$Code) {
-                $kind = if ($Code -like '*GetMethod("AddScene")*') { "add:$(Get-FakeScene $Code)" } else { 'send' }
+                $kind = if ($Code -like '*GetMethod("Add")*') { "add:$(Get-FakeScene $Code)" } else { 'send' }
                 $script:fakeCalls.Add($kind)
                 return [pscustomobject]@{ Answered=$true; Value=$(if ($kind -like 'add:*') { 'requested' } else { 'ok' }) }
             }
@@ -619,11 +635,11 @@ try {
             $context = [pscustomobject]@{ DryRun=$false; Case='E1' }
             $r1 = '20261126T150018464Z-690b81d7359d46c2828215ed2fb10f46|' + ('a' * 64)
 
-            # 経路 Built（E1・E2・E4・E5）: AddScene を送らず、初回 Scene Title の記録を読む。
+            # 経路 Built（E1・E2・E4・E5）: Scene の要求を送らず、初回 Scene Title の記録を読む。
             $script:fakeLoads = @{ Title="$r1|ContentDirectory|registered-content-directory|VerifiedDigest" }
             [void](Invoke-Play $context $null 600000)
             $observations = ConvertFrom-Json -InputObject $script:fakeSaved['play-observations.json']
-            Assert (@($script:fakeCalls | Where-Object { $_ -like 'add:*' }).Count -eq 0) "built route sent AddScene: $($script:fakeCalls -join ',')"
+            Assert (@($script:fakeCalls | Where-Object { $_ -like 'add:*' }).Count -eq 0) "built route sent a scene request: $($script:fakeCalls -join ',')"
             Assert ((@($script:fakeCalls | Where-Object { $_ -like 'wait:*' -or $_ -like 'read:*' }) -join ',') -ceq 'wait:Title') "built route reads $($script:fakeCalls -join ',')"
             $title = $observations.loads.Title
             Assert ($title.observed -and $title.revision -ceq $r1.Split('|')[0] -and $title.digest -ceq ('a' * 64) -and $title.sourceKind -ceq 'ContentDirectory' -and $title.providerId -ceq 'registered-content-directory' -and $title.acceptanceBasis -ceq 'VerifiedDigest') "built route Title $($script:fakeSaved['play-observations.json'])"
@@ -639,7 +655,7 @@ try {
             Assert (-not $observations.loads.Title.observed -and "$($observations.loads.Title.reason)".Length -gt 0) 'overlay Title without a reason'
             Assert ($observations.title.observed -and $observations.title.value -ceq 'S42-AC1-UXML-TOKEN') 'overlay title value'
             Assert ($observations.loads.HpGauge.observed -and $observations.loads.OutGameScene.observed -and $observations.loads.OutGameScene.sourceKind -ceq 'EditorSnapshot') 'overlay HpGauge / OutGameScene'
-            Assert ($observations.addTitle.value -ceq 'requested' -and $observations.addHpGauge.value -ceq 'requested') 'overlay AddScene answers'
+            Assert ($observations.addTitle.value -ceq 'requested' -and $observations.addHpGauge.value -ceq 'requested') 'overlay scene request answers'
             Assert ($script:fakeSaved['play-record-after.txt'] -like '*errorCount*') 'overlay record re-read'
 
             # Play に届かない時: 観測の項目を理由つきで残し、Scene を要求しない。

@@ -1,11 +1,16 @@
 #nullable enable
 
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.CameraSystem.Hosting;
+using OneStarMaker.Runtime.ContentResolution;
 using OneStarMaker.Runtime.Rendering.Environments;
 using OneStarMaker.Runtime.Rendering.Vfx;
 using OneStarMaker.Runtime.SceneSystem;
+using SampleGame.InGame.Player;
 using SampleGame.InGame.World;
 using SampleGame.InGame.Streaming;
 using SampleGame.OutGame.Scenes;
@@ -25,6 +30,9 @@ namespace SampleGame.DependOnAll
         private readonly CellCompanionSet _companionSet;
         private readonly IRenderEnvironment _renderEnvironment;
         private readonly IVfxSystem _vfx;
+        private readonly Func<CancellationToken, UniTask<ContentReadiness.Result>>? _ensureContentReady;
+        private readonly ReferenceFlightDriver? _referenceFlight;
+
         /// <summary>
         /// Bootstrap が構成した唯一の <see cref="ILoggerFactory"/> を受け取る。
         /// Game 層で <see cref="OneStarMaker.Foundation.Logging.AppLoggerFactory"/> を再生成すると、
@@ -34,13 +42,16 @@ namespace SampleGame.DependOnAll
         /// <param name="vfx">
         /// 配置済み VFX を登録する Scene class へ渡す。非対応・未構成の環境でも Framework が非 null を返す。
         /// </param>
+        /// <param name="referenceFlight">設定が在る時だけ渡す。Title と PlayerScene に、開始の口と rig を渡させる。</param>
         public GameSceneFactory(
             ILoggerFactory loggerFactory,
             ICameraSystem cameraSystem,
             ICameraBackgroundApplier backgroundApplier,
             CellCompanionSet companionSet,
             IRenderEnvironment renderEnvironment,
-            IVfxSystem vfx)
+            IVfxSystem vfx,
+            ContentReadiness? contentReadiness = null,
+            ReferenceFlightDriver? referenceFlight = null)
         {
             _loggerFactory = loggerFactory ?? throw new System.ArgumentNullException(nameof(loggerFactory));
             // OutGame は MainView の背景を初期化するため、CameraSystem と applier は任意依存ではない。
@@ -51,64 +62,70 @@ namespace SampleGame.DependOnAll
             _companionSet = companionSet;
             _renderEnvironment = renderEnvironment ?? throw new System.ArgumentNullException(nameof(renderEnvironment));
             _vfx = vfx ?? throw new System.ArgumentNullException(nameof(vfx));
+            if (contentReadiness != null) _ensureContentReady = contentReadiness.EnsureAllAsync;
+            _referenceFlight = referenceFlight;
         }
 
-        public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+        public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
         {
             if (sceneResource.StreamByDistance)
             {
-                return new InGame.World.DemoCellScene(sceneResource, sceneQuery, sceneController, _loggerFactory);
+                return new InGame.World.DemoCellScene(sceneResource, sceneQuery, _loggerFactory);
             }
 
             if (sceneResource.Parent != null && sceneResource.Parent.StreamByDistance)
             {
-                return new InGame.World.CellCompanionScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _vfx);
+                return new InGame.World.CellCompanionScene(sceneResource, sceneQuery, _loggerFactory, _vfx);
             }
 
             if (IsSeasonAtmosphereVfx(sceneResource))
             {
-                return new InGame.World.SeasonAtmosphereVfxScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _vfx);
+                return new InGame.World.SeasonAtmosphereVfxScene(sceneResource, sceneQuery, _loggerFactory, _vfx);
             }
 
             if (IsSeasonMajorEvent(sceneResource))
             {
-                return new InGame.World.SeasonMajorEventScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _vfx);
+                return new InGame.World.SeasonMajorEventScene(sceneResource, sceneQuery, _loggerFactory, _vfx);
             }
 
             return sceneResource.Identity switch
             {
-                "Title" => new TitleScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "OutGameScene" => new OutGame.OutGameScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _cameraBackgroundApplier, _cameraSystem),
-                "OutGameSession" => new OutGame.OutGameSession(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "HomeScene" => new OutGame.Home.HomeScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "InGameScene" => new InGame.InGameScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _cameraBackgroundApplier, _cameraSystem),
+                "Title" => new TitleScene(
+                    sceneResource,
+                    sceneQuery,
+                    _loggerFactory,
+                    _ensureContentReady,
+                    offerStart: _referenceFlight == null ? null : _referenceFlight.OfferStart),
+                "OutGameScene" => new OutGame.OutGameScene(sceneResource, sceneQuery, _loggerFactory, _cameraBackgroundApplier, _cameraSystem),
+                "OutGameSession" => new OutGame.OutGameSession(sceneResource, sceneQuery, _loggerFactory),
+                "HomeScene" => new OutGame.Home.HomeScene(sceneResource, sceneQuery, _loggerFactory),
+                "InGameScene" => new InGame.InGameScene(sceneResource, sceneQuery, _loggerFactory, _cameraBackgroundApplier, _cameraSystem),
                 "InGameSession" => new InGame.InGameSession(
                     sceneResource,
                     sceneQuery,
-                    sceneController,
                     _loggerFactory,
                     _companionSet),
                 // PlayerScene は描画オーナーを CameraSystem に委ねるため、背景 applier と system を必須注入する。
                 "PlayerScene" => new InGame.PlayerScene(
                     sceneResource,
                     sceneQuery,
-                    sceneController,
                     _loggerFactory,
                     _cameraSystem,
-                    _cameraBackgroundApplier),
-                "InGameUI" => new InGame.InGameUI(sceneResource, sceneQuery, sceneController, _loggerFactory),
+                    _cameraBackgroundApplier,
+                    _referenceFlight),
+                "InGameUI" => new InGame.InGameUI(sceneResource, sceneQuery, _loggerFactory),
                 // 季節枝。構造分類（StreamByDistance / companion）は上の分岐で先に見る。
-                "Season_Spring" => new InGame.World.SeasonScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "Season_Summer" => new InGame.World.SeasonScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "Season_Autumn" => new InGame.World.SeasonScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "Season_Winter" => new InGame.World.SeasonScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "Spring_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _renderEnvironment),
-                "Summer_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _renderEnvironment),
-                "Autumn_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _renderEnvironment),
-                "Winter_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, sceneController, _loggerFactory, _renderEnvironment),
-                "Result" => new InGame.Result.ResultScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "HpGauge" => new HpGaugeScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
-                "ConfirmDialog" => new ConfirmDialogScene(sceneResource, sceneQuery, sceneController, _loggerFactory),
+                "Season_Spring" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),
+                "Season_Summer" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),
+                "Season_Autumn" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),
+                "Season_Winter" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),
+                "Spring_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, _loggerFactory, _renderEnvironment),
+                "Summer_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, _loggerFactory, _renderEnvironment),
+                "Autumn_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, _loggerFactory, _renderEnvironment),
+                "Winter_Lighting" => new InGame.World.SeasonLightingScene(sceneResource, sceneQuery, _loggerFactory, _renderEnvironment),
+                "Result" => new InGame.Result.ResultScene(sceneResource, sceneQuery, _loggerFactory),
+                "HpGauge" => new HpGaugeScene(sceneResource, sceneQuery, _loggerFactory),
+                "ConfirmDialog" => new ConfirmDialogScene(sceneResource, sceneQuery, _loggerFactory),
                 _ => null,
             };
         }

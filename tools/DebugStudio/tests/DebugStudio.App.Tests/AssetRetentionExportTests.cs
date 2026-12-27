@@ -62,17 +62,34 @@ public sealed class AssetRetentionExportTests
         Assert.False(existing.RootElement.GetProperty("payload").TryGetProperty("liveTokens", out _));
     }
 
-    private static JsonDocument Save(DebugTelemetryPayloadV1 input)
+    [Fact]
+    public void LoadProbeKeepsObservedZeroWhenRetainedAndSaved()
+    {
+        using var saved = Save(new DebugTelemetryPayloadV1
+        {
+            Shape = 9, Stage = "Canceled", TargetIdentity = "Title", ObservationMicroseconds = 12,
+            ProbeSequence = 1, QueueMicroseconds = 0, NativeStartMicroseconds = 10,
+        }, "ContentSceneLoad", "span");
+        var payload = saved.RootElement.GetProperty("payload");
+        Assert.Equal("LoadProbe", payload.GetProperty("shape").GetString());
+        Assert.Equal(1, payload.GetProperty("probeSequence").GetInt64());
+        Assert.Equal(0, payload.GetProperty("queueMicroseconds").GetInt64());
+        Assert.Equal(12, payload.GetProperty("observationMicroseconds").GetInt64());
+        Assert.False(payload.TryGetProperty("nativeMicroseconds", out _));
+    }
+
+    private static JsonDocument Save(DebugTelemetryPayloadV1 input, string name = "AssetRetention", string kind = "sample")
     {
         var store = new TelemetryStore(retainedCapacity: 4);
         var wire = new DebugTelemetryEnvelopeV1
         {
-            Name = "AssetRetention", Kind = "sample", SchemaVersion = 3,
+            Name = name, Kind = kind, SchemaVersion = 3,
             SessionId = "play-session", ProducerSequence = 1, Payload = input,
         };
         var copy = MessagePackSerializer.Deserialize<DebugTelemetryEnvelopeV1>(MessagePackSerializer.Serialize(wire));
         store.AppendTelemetry(copy);
         copy.Payload!.LiveTokens = 99;
+        copy.Payload.QueueMicroseconds = 99;
         var retained = Assert.Single(store.GetTelemetrySnapshot());
         return JsonDocument.Parse(NdjsonTelemetryRecordSerializer.Serialize(TelemetryRecordExportMapper.ToExportRecord(retained)));
     }

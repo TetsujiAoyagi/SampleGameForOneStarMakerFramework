@@ -8,7 +8,7 @@
 
 | 種別 | 規則 | 例 |
 |---|---|---|
-| public メソッド | PascalCase | `AddScene`, `ViewIn` |
+| public メソッド | PascalCase | `AddChild`, `ViewIn` |
 | private メソッド | **PascalCase** | `LoadUnityScene`, `RemoveScene` |
 | フィールド | `_camelCase`（private）、プロパティ経由で公開 | `_sceneDirector` |
 | const / static readonly | PascalCase | `SceneResourceMapAddress` |

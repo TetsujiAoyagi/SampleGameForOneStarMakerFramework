@@ -98,7 +98,6 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         private readonly SceneResource _sceneResource;
         private readonly ISceneQuery _sceneQuery;
-        private readonly ISceneController _sceneController;
         private readonly SceneLifecycleManager _lifecycle = new();
 
         /// <summary>
@@ -120,19 +119,16 @@ namespace OneStarMaker.Runtime.SceneSystem
         // 生成した Director が登録の直後に注入する個体の入口（BindAssets と同じ時点）。偽の Director が作る個体には入らない。
         private IScenes? _scenes;
         private ISceneInstance? _self;
-        private ISceneOperations? _sceneOperations;
         private ISceneVolumeQuery? _sceneVolumes;
         private ISceneTransitions? _transitions;
 
         /// <summary>SceneBase を生成する。</summary>
         /// <param name="sceneResource">このシーンの定義情報。</param>
         /// <param name="sceneQuery">ロード済みシーンへの読み取り専用アクセス。</param>
-        /// <param name="sceneController">シーン読み込みコントロール専用アクセス。</param>
-        public SceneBase(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+        public SceneBase(SceneResource sceneResource, ISceneQuery sceneQuery)
         {
             _sceneResource = sceneResource ?? throw new ArgumentNullException(nameof(sceneResource));
             _sceneQuery = sceneQuery ?? throw new ArgumentNullException(nameof(sceneQuery));
-            _sceneController = sceneController;
         }
 
         // ─── Public API ───
@@ -147,13 +143,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         protected ISceneQuery SceneQuery => _sceneQuery;
 
         /// <summary>
-        /// シーン読み込みコントロール
-        /// 他のシーンへの遷移や追加、Unloadなど行う
-        /// </summary>
-        protected ISceneController SceneController => _sceneController;
-
-        /// <summary>
-        /// Scene System の公開の入口（寿命の操作と観測）。新しいコードはこれを使う。
+        /// Scene System の公開の入口（寿命の操作と観測）。
         /// 生成した Director が登録の直後に注入する。注入されていない個体（テストの偽の Director が作る個体）で読むと InvalidOperationException。
         /// </summary>
         protected IScenes Scenes => _scenes ?? throw NotBound(nameof(Scenes));
@@ -163,11 +153,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>受理の時に結ばれた親の個体。root は null。親の service は <see cref="ISceneInstance.WaitService{T}"/> で待つ。</summary>
         protected ISceneInstance? ParentScene => Self.Parent;
-
-        /// <summary>
-        /// 追跡付きの旧い入口（BeginAdd / BeginUnload）。SS-3 まで Game の追跡の code が使う移行期の口で、新しいコードは <see cref="Scenes"/> を使う。
-        /// </summary>
-        protected ISceneOperations SceneOperations => _sceneOperations ?? throw NotBound(nameof(SceneOperations));
 
         /// <summary>空間政策が読む未ロード候補の体積。寿命の操作と変わる理由が違うので <see cref="Scenes"/> に入れない。</summary>
         protected ISceneVolumeQuery SceneVolumes => _sceneVolumes ?? throw NotBound(nameof(SceneVolumes));
@@ -264,11 +249,10 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>個体の入口を注入する。生成した Director が登録の直後に 1 回だけ呼ぶ（BindAssets と同じ時点）。</summary>
         internal void BindInstance(
-            IScenes scenes, ISceneInstance self, ISceneOperations sceneOperations, ISceneVolumeQuery sceneVolumes, ISceneTransitions transitions)
+            IScenes scenes, ISceneInstance self, ISceneVolumeQuery sceneVolumes, ISceneTransitions transitions)
         {
             _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
             _self = self ?? throw new ArgumentNullException(nameof(self));
-            _sceneOperations = sceneOperations ?? throw new ArgumentNullException(nameof(sceneOperations));
             _sceneVolumes = sceneVolumes ?? throw new ArgumentNullException(nameof(sceneVolumes));
             _transitions = transitions ?? throw new ArgumentNullException(nameof(transitions));
         }
@@ -283,7 +267,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         public UIView? UIView => _uiView;
 
         /// <summary>
-        /// 遷移時に渡されたコンテキスト。AddScene の context 引数がそのまま入る。
+        /// 要求に渡されたコンテキスト（<see cref="SceneAddOptions.Context"/>）。個体を作った要求の値がそのまま入る。
         /// OnPreLoadedImpl 以降で参照可能。未指定の場合は null。
         /// </summary>
         protected SceneContext? Context => _context;

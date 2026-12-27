@@ -57,13 +57,24 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         private readonly UniTaskCompletionSource<SceneAddOutcome> _outcome = new();
         private SceneAddOutcome _settled;
+        private SceneTelemetry.RequestStart? _observationStart;
 
-        internal SceneRequest(string identity, SceneInstance? instance, bool legacy, CancellationToken token)
+        internal SceneRequest(string identity, SceneInstance? instance, CancellationToken token)
         {
             Identity = identity;
             InstanceCore = instance;
-            Legacy = legacy;
             Token = token;
+            if (AppTelemetry.Level == TelemetryLevel.Verbose)
+            {
+                try
+                {
+                    _observationStart = SceneTelemetry.BuildRequestStart();
+                }
+                catch
+                {
+                    // 観測元が利用できなくても、要求の受理は続ける。
+                }
+            }
         }
 
         /// <summary>要求した名前。</summary>
@@ -138,9 +149,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal SceneInstance? InstanceCore { get; }
 
-        /// <summary>旧い入口（AddScene・BeginAdd・遷移の中の Add）の要求か。締切の後の token の扱いと戻り方が違う。</summary>
-        internal bool Legacy { get; }
-
         /// <summary>この要求の取り下げの token。</summary>
         internal CancellationToken Token { get; }
 
@@ -196,6 +204,23 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             if (_status != SceneRequestStatus.Pending)
             {
+                if (_observationStart is { } start)
+                {
+                    // 最初の公開だけを観測する。組立や sink が再入しても開始記録は消費済み。
+                    _observationStart = null;
+                    if (AppTelemetry.Level == TelemetryLevel.Verbose)
+                    {
+                        try
+                        {
+                            SceneTelemetry.WriteRequest(Identity, InstanceCore, _settled, start);
+                        }
+                        catch
+                        {
+                            // 観測の失敗で、確定済みの結果を待ち手から取り上げない。
+                        }
+                    }
+                }
+
                 _outcome.TrySetResult(_settled);
             }
         }
@@ -334,7 +359,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>要求の span の出力の水準。</summary>
         public TelemetryLevel TelemetryLevel { get; set; } = TelemetryLevel.Summary;
 
-        /// <summary>進捗の通知。個体を作った要求の物だけが入る。</summary>
+        /// <summary>
+        /// 進捗の通知。個体を作った要求の物だけが入る（合流した要求の Progress は、どの段も受けない）。
+        /// <see cref="SceneLoadPhase.Completed"/> は、個体を作った要求が Ready で決着した時だけ、Ready の公開の後に 1 回届く。
+        /// 作った要求だけが先に取り下げられ、合流した要求が Ready になった時は、どの要求にも届かない。
+        /// Completed の Report が投げた例外は 1 回ログされ、要求と個体の結果は変わらない。
+        /// </summary>
         public IProgress<SceneLoadProgress>? Progress { get; set; }
     }
 

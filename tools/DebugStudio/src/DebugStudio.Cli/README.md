@@ -10,7 +10,15 @@ debugstudio-cli telemetry --input capture.ndjson --target Spring_Cell_0_4 --name
 
 Repeat `--input`, `--name`, `--target`, `--stage`, or `--session` to select multiple values; each filter uses exact matching. With no session filter, rows without a session are included. Output is the original NDJSON telemetry rows in input order, with duplicates removed using the same identity checks as `compare`. A file being written can be read; an unterminated final line is skipped with a stderr notice. Exit 0 includes no matches, 2 means invalid input or arguments, and 1 means a file could not be opened.
 
-`ScenePhase` stage names are Scene states; `SceneLoad` stages are `Completed`, `AlreadyActive`, `Joined`, `Canceled`, `Failed`; `SceneUnload` stages are `Completed`, `Joined`, `NotManaged`, `AlreadyUnloading`, `AlreadyDeferred`, `CancelRequested`, `Deferred`, `Failed`. A request completion is not a precise match to a Scene lifetime. `compare` excludes only joined `SceneLoad` rows from duration metrics.
+`ScenePhase` stage names are Scene states; `SceneLoad` stages are `Completed`, `AlreadyActive`, `Joined`, `Canceled`, `Failed`; `SceneUnload` stages are `Completed`, `Joined`, `NotManaged`, `AlreadyUnloading`, `AlreadyDeferred`, `CancelRequested`, `Deferred`, `Failed`. The current Framework no longer writes `AlreadyActive` or `Joined` for `SceneLoad`, nor `NotManaged` or `Joined` for `SceneUnload`; these stages appear only in older recordings. A request completion is not a precise match to a Scene lifetime. `compare` excludes only joined `SceneLoad` rows from duration metrics.
+
+Scene load probes are saved at Summary level and can be read together with a frame summary:
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name FrameIntervalSummary --name ContentSceneLoad --name UpdateActivationGate --name SceneLoadPeriod
+```
+
+`ContentSceneLoad` stages are `Completed`, `AlreadyLoaded`, `Canceled`, and `Failed`. `UpdateActivationGate` stages identify the first request source (`ElementRegistered` or `SceneAdded`). `SceneLoadPeriod` stages are `Stable`, `RemovedStable`, `RemovedStopped`, and `Failed`. Optional duration fields stay absent when their interval was not observed; zero is a measured value. The shared `probeSequence` identifies gaps among the three span types in the session.
 
 ### Reading distance streaming observations
 
@@ -21,6 +29,8 @@ debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson 
 Read the full session across its rolling files to check detail sequences, full snapshots and `TickEnd`. Add `--target Spring_Cell_0_3` to inspect one candidate. Match that candidate’s `AddIssued.spanId` to the bind and end rows’ `parentSpanId`. Match the bind to the `Initializing` ScenePhase row with the same session, `directorObservationId` and `instanceSequence` and an observation timestamp. That marker records the transition to Stable. Use `observationMicroseconds` for durations from the same session and process. An omitted field means the value was unavailable.
 
 See the [StreamingStats contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) for coverage, demand wait, stale arrivals and cancellation counts.
+
+To read Add request timing in a Verbose capture, add `--name SceneRequest`. The `Ready` row records the time from request construction to publication, and `observationMicroseconds` marks the end on the same monotonic clock. Match it to the Stable marker by session, target, `directorObservationId`, and `instanceSequence`. Joins and requests to an already-Ready instance can share those keys. Use the scenario and the number of matching rows to identify the creation request. `SceneRequest.parentSpanId` does not link to `AddIssued.spanId`. If more than one row remains possible, treat the creation request timing as unknown. Both instance IDs are optional.
 
 ### Asset retention after a Scene unload
 
@@ -126,8 +136,8 @@ The payload is ignored; send `{}`. A successful read prints `success=true messag
 - `instanceSeq`: the sequence number of this scene instance (generation). It increases in admission order within one SceneDirector and changes for the next instance with the same id. It is for observation only and differs between runs.
 - `admittedRequests`: how many admitted, unsettled requests have this instance as their target or in their ancestor chain. Use it to diagnose a wait that stopped inside a scene hook.
 - `parentReclaim`: whether a parent's removal has reserved this instance for removal.
-- `history`: SceneDirector's stack of return destinations, newest first. It is not a record of successful transitions: `SwitchScene` pushes an entry before it unloads and adds, so an entry can exist during a transition or after a failed one. Only `SwitchScene` with a source pushes; a successful `GoBack` removes one; `ClearHistory` empties it. At most 8 entries are kept; beyond that the oldest is dropped silently. Empty is `[]`.
-- `canGoBack`: SceneDirector's existing `CanGoBack` (the history is not empty). It does not guarantee that `GoBack` succeeds.
+- `history`: the stack of return destinations held by the transition layer (`ISceneTransitions`), newest first. An entry is pushed only when a `Switch` with a source has both ended the old Scene and brought the new one to Ready, so none is added during a transition or by one that fails, is canceled or is rejected. A transition that fails only while hiding the loading display keeps its entry. A successful `GoBack` removes one; `ClearHistory` and closing the director empty it. At most 8 entries are kept; beyond that the oldest is dropped silently. Empty is `[]`.
+- `canGoBack`: `CanGoBack` of the transition layer (`ISceneTransitions`; the history is not empty). It does not guarantee that `GoBack` succeeds.
 - Fields are only ever added; existing names and meanings are not changed or removed.
 
 Telling the outcomes apart:

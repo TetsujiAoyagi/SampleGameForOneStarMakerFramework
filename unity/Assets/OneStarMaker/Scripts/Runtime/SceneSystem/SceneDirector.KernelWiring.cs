@@ -18,6 +18,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>候補（既定の中核）の時だけ在る。null なら今のまま。</summary>
         private readonly KernelWiring? _kernelWiring;
 
+        /// <summary>今の側の寿命の行を書くか。飛行では両側で止める（候補が書かないので、揃えるため）。</summary>
+        private readonly bool _writesLifetimeSpans;
+
         /// <summary>観測の test 用: 配線した中核（切替なしなら null）。</summary>
         internal SceneKernel? WiredKernel => _kernelWiring?.Kernel;
 
@@ -45,11 +48,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             var closing = new List<ScenePair>(_currentScenes.Values);
-            for (var q = 0; q < _quarantined.Count; q++)
-            {
-                _quarantined[q].CloseLegacyLifetime();
-            }
-
             _currentScenes.Clear();
             _transitions.ClearHistory();
             _sceneEventSubject.Dispose();
@@ -76,26 +74,22 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // ── 入口 ─────────────────────────────────────────────────
 
-            internal SceneRequest Admit(string identity, SceneInstance? boundParent, bool legacy, CancellationToken ct, BuildOptions options)
+            internal SceneRequest Admit(string identity, SceneInstance? boundParent, CancellationToken ct, BuildOptions options)
             {
                 ThrowIfBroken();
                 if (_director._closed)
                 {
-                    return _director.Rejected(identity, legacy, ct, SceneRejectReason.DirectorClosed, null);
+                    return _director.Rejected(identity, ct, SceneRejectReason.DirectorClosed, null);
                 }
 
                 int name = Kernel.Definitions.IndexOf(identity);
                 if (name < 0)
                 {
-                    // 新しい入口は、定義の無い名前を発行前に拒む。旧い入口は、今と同じ例外の失敗で返す。
-                    var missing = new SceneRequest(identity, null, legacy, ct);
-                    missing.Fix(SceneAddOutcome.NotReady(null, new SceneEnd(SceneEndReason.Failed, false,
-                        new InvalidOperationException($"SceneResource not found: {identity}")), null));
-                    missing.Publish();
-                    return missing;
+                    // 公開の入口が、定義の無い名前を発行前に拒む。ここへは来ない。
+                    throw new InvalidOperationException($"SceneResource not found: {identity}");
                 }
 
-                var add = new KernelAdd(identity, legacy, ct, options);
+                var add = new KernelAdd(identity, ct, options);
                 _currentAdd = add;
                 KernelAddResult result = boundParent == null
                     ? Kernel.Add(name)
@@ -104,7 +98,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     _currentAdd = null;
                     SceneRejectReason reason = RejectReasonOf(name, boundParent, out Exception? saved);
-                    return _director.Rejected(identity, legacy, ct, reason, saved);
+                    return _director.Rejected(identity, ct, reason, saved);
                 }
 
                 if (add.Request == null)
@@ -113,31 +107,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                     AcceptRequest(result.Request!);
                 }
 
-                _lastCreator = add.IsCreator ? add.Request : null;
+                if (add.IsCreator && options.Progress != null)
+                {
+                    ReportCompletedAsync(add.Request!, options.Progress).Forget();
+                }
+
                 return add.Request!;
             }
 
             internal void Withdraw(SceneRequest request)
             {
-                if (!_director._closed && request.KernelFacts != null && !IgnoresWithdraw(request))
+                if (!_director._closed && request.KernelFacts != null)
                 {
                     Kernel.Withdraw(request.KernelFacts);
                 }
-            }
-
-            /// <summary>
-            /// 旧い Add の token は、対象の群の締切（群の根の実体のロードの開始）の後は無視する（05 §5.14「旧い入口との関係」）。
-            /// 既定の中核は締切を事実として持たないので、群の根の今の状態から読む。
-            /// </summary>
-            private bool IgnoresWithdraw(SceneRequest request)
-            {
-                if (!request.Legacy)
-                {
-                    return false;
-                }
-
-                SceneState root = KernelGuards.GroupRoot(request.KernelFacts!.Instance, Kernel.Definitions).EmittedState;
-                return root >= SceneState.Loading && root != SceneState.LoadCanceled;
             }
 
             internal SceneRemoval Remove(SceneInstance instance, CancellationToken ct)
@@ -169,17 +152,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             /// <summary>観測の test 用（O13）: 中核の見限りをそのまま呼ぶ。公開の面は無い。</summary>
             internal bool Abandon(SceneInstance instance) => Kernel.Abandon(instance.KernelFacts!);
-
-            /// <summary>
-            /// 旧い Unload の相手: その名前の枠を持つ、終わっていない個体。無ければ一番新しい個体。旧い世代の unload の途中に次の世代が
-            /// 待っていても、今の Director と同じく旧い世代に当たる。
-            /// </summary>
-            internal SceneInstance? FindForUnload(string identity)
-            {
-                int name = _director._closed ? -1 : Kernel.Definitions.IndexOf(identity);
-                KernelInstance? holder = name < 0 ? null : Kernel.Slots.HolderOf(name);
-                return holder != null && !holder.IsEnded ? NodeOf(holder).Instance : FindLatest(identity);
-            }
 
             /// <summary>その名前の、まだ終わっていない一番新しい個体。</summary>
             internal SceneInstance? FindLatest(string identity)
@@ -241,77 +213,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return SceneRejectReason.ParentLeaving;
             }
 
-            // ── 旧い入口の戻り方（広い写し） ───────────────────────────
-
-            /// <summary>旧い Add が待たずに戻る形: Active で、未決着の要求も後処理も無い。</summary>
-            internal bool IsAlreadyActive(SceneInstance instance)
-            {
-                KernelInstance facts = instance.KernelFacts!;
-                return IsActive(facts.EmittedState) && facts.PendingRequests.Count == 0
-                    && !(instance.LegacyCompletion is { } completion && completion.Task.Status == UniTaskStatus.Pending);
-            }
-
-            /// <summary>この要求が、対象の個体を作ったか（受理の直後にだけ問う）。</summary>
-            internal bool IsCreator(SceneRequest request) => ReferenceEquals(_lastCreator, request);
-
-            /// <summary>
-            /// 旧い Unload のうち、撤去の終わりを待たずに戻る形。既に外れる途中なら何もしない。ロード中と、必須の鎖の上の親を待つ間は、
-            /// Remove を中核へ渡して戻る（いつ閉じるかは中核が決める）。
-            /// </summary>
-            internal bool TryReturnFromUnload(SceneInstance instance, out SceneUnloadOutcome outcome)
-            {
-                KernelInstance facts = instance.KernelFacts!;
-                SceneState state = facts.EmittedState;
-                bool loading = state == SceneState.None || IsLoading(state); // None = 受理したが、まだ SceneBase が無い
-                outcome = SceneUnloadOutcome.AlreadyDeferred;
-                if (facts.IsEnded)
-                {
-                    return true;
-                }
-
-                if (KernelRequests.IsLeaving(facts))
-                {
-                    if (IsUnloading(state))
-                    {
-                        outcome = SceneUnloadOutcome.AlreadyUnloading;
-                        return true;
-                    }
-
-                    // 閉じただけで片付けの前（Stable）か取消の片付けの途中なら、その終わりに合流して待つ。
-                    return !facts.IsClosed || loading;
-                }
-
-                if (!loading && !KernelGuards.RemoveMustWait(facts, Kernel.Definitions))
-                {
-                    return false;
-                }
-
-                bool deferred = KernelGuards.RemoveMustWait(facts, Kernel.Definitions);
-                NodeOf(facts).LegacyUnloadDeferred = deferred;
-                Remove(instance, CancellationToken.None);
-                outcome = deferred ? SceneUnloadOutcome.Deferred : SceneUnloadOutcome.CancelRequested;
-                return true;
-            }
-
-            /// <summary>旧い Unload の本体。部分木の解放の失敗は、呼び手が元の例外で投げる。</summary>
-            internal async UniTask RemoveForUnload(SceneInstance instance)
-            {
-                try
-                {
-                    await Remove(instance, CancellationToken.None);
-                }
-                catch (SceneReleaseFailedException)
-                {
-                    // 呼び手（UnloadSceneCore）が FirstSubtreeFailure で元の例外を投げる。
-                }
-            }
-
-            private static bool IsActive(SceneState state) => state == SceneState.Initializing || state == SceneState.Stable;
-
-            private static bool IsLoading(SceneState state) => state >= SceneState.PreLoading && state <= SceneState.WaitLoadChildScene;
-
-            private static bool IsUnloading(SceneState state) => state >= SceneState.PreUnloading;
-
             // ── 観測の口 ─────────────────────────────────────────────
 
             /// <summary>
@@ -364,7 +265,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     history[i] = new SceneDirectorDebugSnapshot.HistoryEntry(transitions[i].From, transitions[i].To);
                 }
 
-                return new SceneDirectorDebugSnapshot(scenes, pending, history, _director.CanGoBack);
+                return new SceneDirectorDebugSnapshot(scenes, pending, history, _director._transitions.CanGoBack);
             }
 
             private static int CountPendingRequests(KernelInstance facts)
