@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。B-1 の発見 C と独立レビューは収束。Hα を固定し、判定 E は未着手。B-2 は未着手）
+- status: `B`（revision 1。判定 E は NO-GO。`reference-flight.ps1` の起動前の検査の不具合で飛行を始められず、B-1 へ戻す。B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `041db3c0911db4ffbefe30a89d2b230c5846731b`
@@ -15,15 +15,15 @@
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の結果欄、Architecture §21 §9・§24 §16.7・§28、`tools/Harness/README.md`
 - Phase A の固定入力: この票を含む凍結の commit の HANDOFF。合成の場合と期待は §5.4 の表に全部在り、Git の外の補助 file と機械向けの期待値は無い
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成（Hα と Hβ で 1 つずつ）
+- evidence bundle の取得案内・状態: 判定 E（NO-GO）の分は固定済み（生の証拠と判定の記録の 2 つ。local）。有効な飛行の証拠は未取得。Hβ の分は未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα = `041db3c0911db4ffbefe30a89d2b230c5846731b`（B-1 の実装。2026-12-27 に固定）。Hβ は未固定。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: B-1 の発見 C（§7）と独立レビュー（§8）は、阻害の指摘が無く収束した。次は **判定 C の担当（判定 E）**（新しいセッション）。
-  - する事: Hα で、§5 の判定必須テストの限定 run、B-1 の誤った実装の patch（X1〜X6・X12〜X14・X18）の run、照合 script の作成と §5.4 の合成の場合の通し、§5.2 の E-S 2 本と E-V 1 本、E1〜E6 の照合。1 本目の後の対照の本数の判断も行う（§2.4）。
-  - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。W の合成の場合（K19〜K22・K25・K29〜K35 の W の分）も、ここで script に入れて通しておく。
-  - 結果は §7 の「判定 C」に E の節を作って書く。証拠は Artifact Storage に `evidence stage` で固定し、取得案内を owner の手元の取得案内の置き場（場所は起動指示で渡す）に置く（§0 には状態だけ）。所見を含まない生の証拠と、判定の記録は、別の folder に分けておく（証拠の監査へ渡すのは前者）。task の名前は `s9-reference-flight`（開始は進行役が済ませた）。
-  - 読む範囲: §0〜§8（§5.1 は経緯なので要る時だけ）。権限: Unity・build・Player の実行、sandbox の外での実行。
-  - NO-GO、または fixture・再生・記録の取得の失敗は、§2.3 の 5 つの分類で書いて終える。code の修正はしない。
+- 2 点の head: Hα = `041db3c0911db4ffbefe30a89d2b230c5846731b`（B-1 の実装。2026-12-27 に固定。判定 E の NO-GO の修正で新しい commit に変わる）。Hβ は未固定。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: 判定 E は NO-GO（§7 の「判定 C」）。次は **B-1 の修正の担当**（新しいセッション）。
+  - する事: `tools/Harness/reference-flight.ps1` の `Get-OtherUnityProcess` が、`Unity.exe` が 1 つも無い時に例外で止まる不具合を直し、その形を通す offline test を足す。直す範囲はこの関数と test だけで、`unity/` の下は変えない。直した後に、`Unity.exe` が無い状態で、script の本番の起動が最初の検査を通る事を実際に確かめる。
+  - その後: 差分だけの発見 C → 新しい Hα の固定 → 判定 E の続き（E-S 2 本と E-V 1 本、E3〜E6 の照合、1 本目の後の対照の本数の判断）→ 判定 P。
+  - 判定 E の続きで使える物: 照合 script と合成の場合（通過済み）、Hα の Player と、同じ revision の content を入れた cache。所在は「判定の記録」の取得案内に在る。`unity/` の差分が 0 なら、限定 run・patch の run・Player・content は同じ入力の結果である。証拠として再利用するかは [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検に従って決める。
+  - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。P の run も同じ関数を通るので、この修正が前提になる。
+  - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
   - push、PR のコメントと状態ブロックの更新、独立レビュー・証拠の監査の §8 への記入は進行役がする。他の担当は、担当の節と §0 の票を直した記録 commit を切って終える。直した後の `docs-audit` を通す。
@@ -561,7 +561,56 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 
 ### 判定 C
 
-未着手。
+#### 判定 E（2026-12-27）
+
+- **判定: NO-GO。** 原因は Harness の script の不具合で、駆動役・Framework・観測の口の失敗ではない。E1・E2 は成立、E3〜E6 は有効な run が無く未達。
+- 対象: Hα = `041db3c0911db4ffbefe30a89d2b230c5846731b`（専用の checkout。run の前後とも、build の生成物を戻した後の差分は 0）。
+- 分類（§2.3）: **記録の取得の失敗。** E-S1 は、Editor を起こす前に `reference-flight.ps1` の中で例外になって止まった。飛行は 1 秒も行われていない。
+- 原因: `Unity.exe` が 1 つも無い時、`Get-UnityProcessSnapshot` の空の戻り値は `$null` になる。`Get-OtherUnityProcess` は `$null` を 1 件の process として読み、StrictMode の下で `ProcessId` が無いという例外を出す。§5.2 は他の Unity が動いていない事を求めるので、正しい条件で始めると必ず止まる。関数だけを取り出して、空の時に例外、自分の Editor だけの時に 0 件、他の Editor が在る時に 1 件になる事を再現した。既存の offline test は `@()` を直接渡しているので、この形を通らない。Player の run も同じ関数を使う。
+- 規則に従い、code は直していない。E-S1 の後の E-S2・E-V は流していない。
+
+| 条件 | 結果 | 根拠 |
+|---|---|---|
+| E1 | 成立 | 限定 run と X5 |
+| E2 | 成立 | 限定 run と X2・X3・X4・X12 |
+| E3 | 未達 | test（限定 run、X1・X6）は通った。有効な飛行が無い |
+| E4 | 未達 | 有効な Verbose の飛行が無い |
+| E5 | 未達 | 同上 |
+| E6 | 未達 | test（限定 run、X13・X14・X18）は通った。有効な飛行が無い |
+
+**判定必須の test の限定 run:** 69 件が全部成功。失敗・skip・強制停止・compile error は 0。
+
+| 条件 | 完全名（class の中の全部の test） | 件数 |
+|---|---|---|
+| E1 | `OneStarMaker.Tests.SampleGame.ReferenceFlightWiringTests` | 11 |
+| E1 | `SampleGame.Tests.Editor.OutGame.TitleStartReadinessTests` | 7 |
+| E2・E3 | `OneStarMaker.Tests.Streaming.ReferenceFlightDriverTests` | 14 |
+| E2・E3 | `OneStarMaker.Tests.Streaming.ReferenceFlightRouteTests` | 10 |
+| E2・E3 | `SampleGame.Tests.Editor.OutGame.TitleAutoStartTests` | 7 |
+| E6 | `OneStarMaker.Tests.Foundation.DebugSocketRealtimeStreamTests` | 15 |
+| 起点 filter の残り | `OneStarMaker.Tests.Streaming.PlayerWorldReadySequenceTests`、`SampleGame.Tests.Streaming.FlyControllerTeleportTests`、`SampleGame.Tests.Editor.Build.PlayerBuildKindDefinesTests` | 3・1・1 |
+
+**誤った実装の patch:** X1〜X6・X12〜X14・X18 の 10 件は、どれも §5 の表で名指しした test が赤になった（X1 は Route と Driver の両方）。compile error による赤は無い。どれも run の後に戻し、差分 0 を確かめた。
+
+**照合 script と合成の場合:** K1〜K35（W の分を含む）は全部、凍結した期待と一致した。
+
+**Player の build と content:**
+
+- 1 回目の `BuildPlayable` は、`Universal Render Pipeline/Lit` の variant 1 つの compile が `out of memory during compilation` で失敗し、test も失敗した。PC の commit の残りが少なかったためで、code の原因ではない。
+- そのまま build し直した 2 回目は、content の build cache から欠けた出力を再利用した（content の file が 1 回目と同じ bytes だった）。`BuildPipeline.CleanBuildCache()` の後の 3 回目は、`Library/ShaderCache` に残った失敗の記録から、同じ error を再現した。2・3 回目は、結果を使わないと決めた後に、起動した担当が Unity を止めた。
+- 両方の cache を空にした 4 回目は shader error が 0 で、XML は成功。`step.json` は `failed` だが、test の後の Project Auditor の `CS8773` だけによる既知の形である（`CONTENT_DIRECTORY_BUILD_FACTS.md`）。XML の完成の後の終了 stall は、見張りが規則どおりに止めた（1・4 回目）。受領書の `extraScriptingDefines` は空、content は `spring-full` で、これを専用の cache へ install した。
+
+**診断の飛行（証拠に数えない）:** 他にも止まる所が在るかを見るために、script の写しを repo の外に置き、`$null` を空の一覧に直す 1 行だけを足して、Verbose で 1 本流した。
+
+- `spring-full` の Built Play は Editor で成立し、2 周を完走して exit 0 だった。`-CellCenters` の元になる対応表と、完了の後の `osm.scenes` も取れた。
+- 照合 script では E3・E5・E6 と 9 問の全部が成り立つ形だった（セルの照合 88 件、欠番 0、retain の外の resident 0、同じ identity の寿命の重なり 0、完了の時に生きていたのは `Title` と `OutGameScene` だけ）。上の不具合の他に、E を止める物は見つかっていない。Summary の run と Player の run は試していない。
+- 記録の `cell-centers.json` には 4 季節のセルが同じ格子で並ぶ。照合 script は最初これを想定しておらず、`contentSet` の季節のセルだけを使い、他の季節のセルに行が在れば「届かない」セルと同じく不成立にする形へ直した。凍結した期待は変えていない。直した後に合成の場合を通し直した。
+
+**対照の本数（§2.4）:** 有効な 1 本目が無いので未判断。判定 E の続きで決める。
+
+**次の run への注意:** 飛行の間の commit は 40.3 GB / 上限 40.8 GB まで上がった。余裕が無いと、build の shader の失敗や、飛行の間の長い frame の原因になりうる。始める前に commit の残りを確かめる。
+
+**未実行:** E-S1 の有効な run、E-S2、E-V、E3〜E6 の照合、対照の判断。
 
 ## 8. Phase C'
 
