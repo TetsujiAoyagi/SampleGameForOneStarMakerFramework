@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 2、A3 凍結済み。§6 の表は全件で埋まった。判定 C の AC6 の判定し直しの前）
+- status: `C`（revision 2、A3 凍結済み。判定 C は GO。証拠の監査の 2 巡目の前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
@@ -19,15 +19,12 @@
 - evidence bundle（判定 C の取り直し）: 取り直した限定 run・検索・test の member ごとの差分・機械検査・`D` の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-2/guide.json`。patch の run と AC9・AC10 の原記録は写しておらず、上の bundle を参照する
 - evidence bundle（判定 C の AC6 の判定し直し）: §6 の表ごとの test の差分、表との対応、機械検査、比較の script、消す前の code の run（`b1r-before-removal`）の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-3/guide.json`
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
+- 証拠の監査の 2 巡目の blind bundle: 計画の revision 2、所見を除いた実装の結果、1 巡目の指摘への決定、修正差分、再利用の表、取り直した証拠を含む。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `evidence-audit-2/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の AC6 の判定し直し（前の判定と同じ session）。
-  - 次の作業:
-    1. AC6 だけを、revision 2 の §5.2 の形で判定し直す。§6 の「test の差分」の 5 つの表と、観測の警告の 2 件の表が、base との差分に合い、母集合の全件が形か例外に当たるかを見る。前の 2 回で 2 件を見落としているので、表 1・表 3・表 5 は、件数の照合だけで済ませず差分と突き合わせる。
-    2. `Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryUnchanged` の当てはめ（§6 の表 2）が正しいかを見る。
-    3. ほかの 13 の条件・patch・run は使い回す。前の判定の後に変わったのはこの文書だけである（`D` は空）。
-  - 必要な権限: 読み取り、機械検査。Unity は要らない。
-  - 出口: 判定（`GO` / `CONDITIONAL_GO` / `NO_GO`）を §7 に書き、記録 commit を切る。足した証拠（比較の出力など）が在れば固定する。push と PR の更新は進行役が行う。阻害の指摘が在れば、直さずに返す。
-  - その後: 監査の担当が、自分の指摘の解消、再利用の表、差分、取り直した証拠を確かめる。阻害が無ければ、進行役が全回帰ゲートを流す。
+  - 次の Phase・役割: 証拠の監査の 2 巡目（1 巡目と同じ session）。
+  - 次の作業: 上の 2 巡目の bundle だけを読み、自分の指摘の解消、修正差分、再利用の表、取り直した証拠を確かめる。この文書の §7・§8 と PR は読まない。
+  - 必要な権限: 読み取りと、報告の file の書き込み。
+  - その後（進行役）: 判定 C と監査の所見を突き合わせる。阻害が無ければ、最終の head で全回帰ゲートを 1 回流し、結果を PR に反映して止まる。マージと Phase D は owner の指示を待つ。
 
 ## 1. 目的と対象外
 
