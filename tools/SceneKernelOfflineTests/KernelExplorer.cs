@@ -119,6 +119,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "PortInstance.SlotTakenAt",
             "PortInstance.EndedAt",
             "PortInstance.AbandonedAt",
+            "PortInstance.FailureOrigin",
             "FakeKernelPort.Violations",
             "FakeKernelPort.Goals",
             "FakeKernelPort.EffectsHash",

@@ -95,7 +95,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Report("case:foreign_instance_rejected", KernelContractCases.ForeignInstancesRejected());
             }
 
-            foreach (ContractCase c in KernelContractCases.All())
+            if (Want("case:tag_marks_what_the_add_created"))
+            {
+                Report("case:tag_marks_what_the_add_created", KernelBoundaryCases.TagMarksWhatTheAddCreated());
+            }
+
+            foreach (ContractCase c in KernelContractCases.All().Concat(KernelBoundaryCases.All()))
             {
                 string id = "case:" + c.Id;
                 if (!Want(id)) continue;

@@ -29,15 +29,32 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal readonly int Parent;
             /// <summary>Parent の下に作るはずの祖先の数。</summary>
             internal readonly int MissingAncestors;
+            /// <summary>拒否するはずの時の、理由と相手の名前（Reject が偽なら使わない）。</summary>
+            internal readonly KernelRejectReason Reason;
+            internal readonly int By;
+
+            internal ExpectedJoin(KernelRejectReason reason, int by)
+            {
+                Reject = true;
+                Join = -1;
+                Parent = -1;
+                MissingAncestors = 0;
+                Reason = reason;
+                By = by;
+            }
 
             internal ExpectedJoin(bool reject, int join, int parent, int missingAncestors)
             {
+                Reason = KernelRejectReason.None;
+                By = -1;
                 Reject = reject;
                 Join = join;
                 Parent = parent;
                 MissingAncestors = missingAncestors;
             }
         }
+
+        private static bool FailedRelease(PortInstance x) => x.ReleaseFailed || x.Ended == KernelEndReason.ReleaseFailed;
 
         private static bool Leaving(PortInstance x) => x.IsClosed || x.RemoveRequested;
 
@@ -56,43 +73,52 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static ExpectedJoin ExpectJoin(FakeKernelPort port, int name, int explicitParent)
         {
             KernelDefinitions defs = port.Defs;
-            var reject = new ExpectedJoin(true, -1, -1, 0);
-            if (port.Disposed) return reject;
+            if (port.Disposed) return new ExpectedJoin(KernelRejectReason.Disposed, -1);
             var chain = new List<int>();
             for (int k = defs.ParentOf(name); k >= 0; k = defs.ParentOf(k)) chain.Insert(0, k);
-            if (Unavailable(port, name)) return reject;
-            foreach (int k in chain)
-            {
-                if (Unavailable(port, k)) return reject;
-            }
-
-            int parent = -1;
-            int missing = 0;
             if (explicitParent >= 0)
             {
+                // 指した親の解放の失敗 → 親の終わり → 近い祖先から順に、解放の失敗・離脱 → 名前の枠。
                 PortInstance p = port.Instances[explicitParent];
-                if (defs.ParentOf(name) != p.Name) return reject;
+                if (defs.ParentOf(name) != p.Name) return new ExpectedJoin(KernelRejectReason.NotChildOfParent, p.Name);
+                if (FailedRelease(p)) return new ExpectedJoin(KernelRejectReason.ReleaseFailed, p.Name);
+                if (p.IsEnded) return new ExpectedJoin(KernelRejectReason.ParentEnded, p.Name);
                 for (int a = explicitParent; a >= 0; a = port.Instances[a].ParentId)
                 {
-                    if (port.Instances[a].IsEnded || Leaving(port.Instances[a])) return reject;
+                    PortInstance x = port.Instances[a];
+                    if (FailedRelease(x)) return new ExpectedJoin(KernelRejectReason.ReleaseFailed, x.Name);
+                    if (Leaving(x)) return new ExpectedJoin(KernelRejectReason.ParentLeaving, x.Name);
                 }
-
-                parent = explicitParent;
             }
-            else
-            {
-                for (int i = 0; i < chain.Count; i++)
-                {
-                    int j = LatestOpen(port, chain[i], parent);
-                    if (j < 0)
-                    {
-                        missing = chain.Count - i;
-                        break;
-                    }
 
-                    if (Leaving(port.Instances[j])) return reject;
-                    parent = j;
+            KernelRejectReason own = NameReason(port, name);
+            if (own != KernelRejectReason.None) return new ExpectedJoin(own, name);
+
+            // 根から、解決した親の下の最新の個体を辿る（途切れた所から下は居ない）。
+            var found = new int[chain.Count];
+            int parent = -1;
+            int missing = 0;
+            for (int i = 0; i < chain.Count; i++)
+            {
+                found[i] = missing > 0 ? -1 : LatestOpen(port, chain[i], parent);
+                if (found[i] < 0) missing++;
+                else parent = found[i];
+            }
+
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                KernelRejectReason r = NameReason(port, chain[i]);
+                if (r != KernelRejectReason.None) return new ExpectedJoin(r, chain[i]);
+                if (explicitParent < 0 && found[i] >= 0 && Leaving(port.Instances[found[i]]))
+                {
+                    return new ExpectedJoin(KernelRejectReason.ParentLeaving, chain[i]);
                 }
+            }
+
+            if (explicitParent >= 0)
+            {
+                parent = explicitParent;
+                missing = 0;
             }
 
             if (missing == 0)
@@ -104,16 +130,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return new ExpectedJoin(false, -1, parent, missing);
         }
 
-        /// <summary>隔離された名前か、終わっていない見限られた個体を持つ名前。</summary>
-        private static bool Unavailable(FakeKernelPort port, int name)
+        /// <summary>名前の枠の側の拒否の理由: 隔離された名前か、終わっていない見限られた個体を持つ名前。</summary>
+        private static KernelRejectReason NameReason(FakeKernelPort port, int name)
         {
-            if (port.Quarantined[name]) return true;
+            if (port.Quarantined[name]) return KernelRejectReason.ReleaseFailed;
             foreach (PortInstance x in port.Instances)
             {
-                if (x.Name == name && x.Abandoned && !x.IsEnded) return true;
+                if (x.Name == name && x.Abandoned && !x.IsEnded) return KernelRejectReason.Abandoned;
             }
 
-            return false;
+            return KernelRejectReason.None;
         }
 
         /// <summary>受理と拒否を、両方の向きで期待と比べる（S27）。受理なら、合流の相手も見る（S20）。</summary>
@@ -121,6 +147,40 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             if (result.Accepted) CheckJoin(port, expected, result.Request!, before);
             else if (!expected.Reject) port.Violate("S27 受理するはずの要求を拒否した: " + port.Defs.NameOf(name));
+            else if (result.Rejection != expected.Reason || result.RejectedBy != expected.By)
+            {
+                port.Violate("S27 拒否の理由か相手の名前が違う: " + port.Defs.NameOf(name) + "（" + result.Rejection + "/" + result.RejectedBy
+                             + " 期待 " + expected.Reason + "/" + expected.By + "）");
+            }
+        }
+
+        /// <summary>
+        /// S32: 失敗で閉じた個体には失敗の元が在り、元の個体も失敗で閉じる（同じ組の中では、後に知らせが来る）。失敗でなければ元は無い。
+        /// 元は自分か子孫で、この歩で段の失敗を返した個体の閉じなら、自分とその段を指す。
+        /// </summary>
+        internal static void OnClosed(FakeKernelPort port, PortInstance x, in KernelEffect e)
+        {
+            string lbl = port.Label(x);
+            if (e.CloseReason != KernelCloseReason.Failed)
+            {
+                if (e.FailureOrigin != null || e.Stage != KernelStage.None) port.Violate("S32 失敗でない閉じに、失敗の元が付いた: " + lbl);
+                return;
+            }
+
+            if (e.FailureOrigin == null)
+            {
+                port.Violate("S32 失敗で閉じた個体に、失敗の元が無い: " + lbl);
+                return;
+            }
+
+            int a = e.FailureOrigin.Id;
+            if (x.Id == port.FailingId && (a != x.Id || e.Stage != port.FailingStage))
+            {
+                port.Violate("S32 失敗の元が、失敗を返した個体と段でない: " + lbl);
+            }
+
+            while (a >= 0 && a != x.Id) a = port.Instances[a].ParentId;
+            if (a < 0) port.Violate("S32 失敗の元が、自分でも子孫でもない: " + lbl);
         }
 
         // ── 見限り（S24〜S27） ─────────────────────────────────────────
@@ -415,6 +475,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             string lbl = port.Label(x);
             if (x.IsEnded) port.Violate("個体が二度終わった: " + lbl);
+            if ((x.ExitRequired & (1 << KernelStageTable.Scope)) != 0 != x.ScopeLeft)
+            {
+                port.Violate("S31 scope を残した終わりと、残した知らせが合わない: " + lbl);
+            }
+
             foreach (PortInstance y in Descendants(port, x))
             {
                 if (!y.IsEnded && reason != KernelEndReason.Disposed)

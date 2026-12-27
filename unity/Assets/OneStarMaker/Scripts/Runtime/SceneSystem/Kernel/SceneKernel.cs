@@ -7,7 +7,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 {
     /// <summary>
     /// Scene の寿命の中核。Unity と UniTask に依らず、1 つの thread で動く（lock・Task・await を使わない）。
-    /// 製品からはまだ呼ばれない（K1a。配線は K2）。
     ///
     /// 規律（状態を変える道は「事実を書いて pump」だけ）:
     /// - API（Add・AddChild・Remove・Abandon・Withdraw・Complete・Dispose）は同期に事実を書き、pump を起こして戻る。
@@ -77,11 +76,17 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             internal readonly KernelInstance Instance;
             internal readonly KernelCloseReason Reason;
+            /// <summary>失敗で閉じる時の、最初に失敗した個体と段（段の失敗でなければ None）。ほかの理由では null。</summary>
+            internal readonly KernelInstance? FailureOrigin;
+            internal readonly KernelStage FailedStage;
 
-            internal Closing(KernelInstance instance, KernelCloseReason reason)
+            internal Closing(KernelInstance instance, KernelCloseReason reason, KernelInstance? failureOrigin = null,
+                KernelStage failedStage = KernelStage.None)
             {
                 Instance = instance;
                 Reason = reason;
+                FailureOrigin = failureOrigin;
+                FailedStage = failedStage;
             }
         }
 
@@ -122,17 +127,21 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         // ── API: 事実を書いて pump を起こす ─────────────────────────────
 
-        internal KernelAddResult Add(string name) => Add(_definitions.IndexOf(name));
+        internal KernelAddResult Add(string name, in KernelAddInput input = default) => Add(_definitions.IndexOf(name), input);
 
-        internal KernelAddResult Add(int name) => AddCore(name, null);
+        internal KernelAddResult Add(int name, in KernelAddInput input = default) => AddCore(name, null, input);
 
-        internal KernelAddResult AddChild(KernelInstance parent, string name) => AddChild(parent, _definitions.IndexOf(name));
+        internal KernelAddResult AddChild(KernelInstance parent, string name, in KernelAddInput input = default)
+            => AddChild(parent, _definitions.IndexOf(name), input);
 
-        internal KernelAddResult AddChild(KernelInstance parent, int name)
+        internal KernelAddResult AddChild(KernelInstance parent, int name, in KernelAddInput input = default)
         {
             RequireOwn(parent);
-            return AddCore(name, parent);
+            return AddCore(name, parent, input);
         }
+
+        /// <summary>その名前の、終わっていない個体のうち一番後に作った物（無ければ null）。個体の全部は走査しない。</summary>
+        internal KernelInstance? Find(int name) => name < 0 || name >= _definitions.Count ? null : _slots.LatestOf(name);
 
         /// <summary>
         /// 個体を受ける API の入口で、別の中核の個体を断る（呼び手の誤り）。通すと、相手の中核の個体を、相手の pump の外で書き換える。
@@ -146,17 +155,17 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
         }
 
-        private KernelAddResult AddCore(int name, KernelInstance? explicitParent)
+        private KernelAddResult AddCore(int name, KernelInstance? explicitParent, in KernelAddInput input)
         {
             if (_disposed)
             {
-                return default;
+                return new KernelAddResult(KernelRejectReason.Disposed, -1);
             }
 
             KernelAddPlan plan = KernelRequests.Resolve(_definitions, _instances, _slots, name, explicitParent);
             if (plan.Rejected)
             {
-                return default;
+                return new KernelAddResult(plan.Rejection, plan.RejectedBy);
             }
 
             KernelInstance target;
@@ -170,19 +179,25 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 foreach (int ancestor in plan.MissingAncestors)
                 {
                     KernelScanProbe.Look(1);
-                    parent = CreateInstance(ancestor, parent);
+                    parent = CreateInstance(ancestor, parent, input.Tag, false);
                 }
 
-                target = CreateInstance(name, parent);
+                target = CreateInstance(name, parent, input.Tag, true);
             }
 
-            var request = new KernelRequest(target);
+            var request = new KernelRequest(target, input.Tag);
             Emit(new KernelEffect(KernelEffectKind.RequestAccepted, target, request: request));
             if (target.Ready)
             {
                 // Ready の後の合流は、需要が在る事だけを持ち、その場で Ready を返す。
                 target.HoldsReadyRequest = true;
                 Settle(request, KernelRequests.ReadyOutcome());
+            }
+            else if (input.Withdrawn)
+            {
+                // 需要に数えない。この Add が作った個体は、段を 1 つも始めずに取り下げで閉じる。
+                Settle(request, KernelRequests.WithdrawnOutcome());
+                ReviewDemand();
             }
             else
             {
@@ -202,7 +217,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             RequireOwn(m);
             var removal = new KernelRemoval(m);
-            Emit(new KernelEffect(KernelEffectKind.RemovalAccepted, m, removal: removal));
+            KernelRemoveHandling handling = HandlingOf(m);
+            Emit(new KernelEffect(KernelEffectKind.RemovalAccepted, m, removal: removal, removeHandling: handling));
             if (m.IsEnded)
             {
                 SettleRemoval(removal, KernelRequests.RemovalOutcome(m));
@@ -212,7 +228,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             if (!m.IsClosed)
             {
-                if (KernelGuards.RemoveMustWait(m, _definitions))
+                if (handling == KernelRemoveHandling.Deferred || handling == KernelRemoveHandling.AlreadyDeferred)
                 {
                     m.RemoveDeferred = true;
                     Changed(m);
@@ -238,6 +254,26 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return removal;
         }
 
+        private KernelRemoveHandling HandlingOf(KernelInstance m)
+        {
+            if (m.IsEnded)
+            {
+                return KernelRemoveHandling.AlreadyEnded;
+            }
+
+            if (m.IsClosed)
+            {
+                return KernelRemoveHandling.AlreadyClosed;
+            }
+
+            if (KernelGuards.RemoveMustWait(m, _definitions))
+            {
+                return m.RemoveDeferred ? KernelRemoveHandling.AlreadyDeferred : KernelRemoveHandling.Deferred;
+            }
+
+            return m.Running == KernelStage.PreLoad ? KernelRemoveHandling.ClosedDuringPreLoad : KernelRemoveHandling.Closed;
+        }
+
         /// <summary>
         /// 個体を見限る。戻らない hook が在っても、その個体と、それを待つ祖先・撤去の仲間の待ち手を、終わりを待たずに
         /// 決着させる。片付けの待ちは 1 つも飛ばさず、hook が後で戻れば普通に終わる。取り消せない。
@@ -253,7 +289,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             if (!m.IsClosed)
             {
-                CloseOne(m, KernelCloseReason.Failed);
+                CloseFailed(m, KernelStage.None);
             }
 
             if (!m.Abandoned)
@@ -334,10 +370,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         // ── 事実の書き込み（同期。外の code を呼ばない） ─────────────────
 
-        private KernelInstance CreateInstance(int name, KernelInstance? parent)
+        private KernelInstance CreateInstance(int name, KernelInstance? parent, object? tag, bool tagIsForThis)
         {
             var m = new KernelInstance(_identity, _createdCount++, name, _generationCounts[name]++, parent,
-                _definitions.IsOwnedByDefinition(name), _definitions.OwnedChildren(name).Length);
+                _definitions.IsOwnedByDefinition(name), _definitions.OwnedChildren(name).Length, tag, tagIsForThis);
             _instances.Add(m);
             if (parent != null)
             {
@@ -363,6 +399,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         private void CloseOne(KernelInstance m, KernelCloseReason reason)
             => CloseTogether(new List<Closing> { new Closing(m, reason) });
 
+        private void CloseFailed(KernelInstance m, KernelStage stage)
+            => CloseTogether(new List<Closing> { new Closing(m, KernelCloseReason.Failed, m, stage) });
+
         /// <summary>
         /// 同じ時点で閉じる個体の組（まだ閉じていない物だけ）を 1 度に閉じ、その結果で需要を失った個体も閉じる。
         /// 必須の子の失敗を親へ足すのは、需要の見直しより先: 逆にすると、子の失敗で最後の需要が消えた親が
@@ -387,7 +426,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             foreach (Closing c in batch)
             {
                 KernelScanProbe.Look(1);
-                MarkClosed(c.Instance, c.Reason, c.Instance);
+                MarkClosed(c.Instance, c.Reason, c.Instance, c.FailureOrigin, c.FailedStage);
             }
 
             foreach (Closing c in batch)
@@ -397,7 +436,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
         }
 
-        /// <summary>必須の子の失敗が Ready の前の親を失敗にする伝播を、組へ上向きに足し切る。</summary>
+        /// <summary>
+        /// 必須の子の失敗が Ready の前の親を失敗にする伝播を、組へ上向きに足し切る。失敗の元も一緒に伝える。元が 2 つ以上なら、先に
+        /// 作った個体を採る（組の並びは見る順で変わるので、並びで決めない）。
+        /// </summary>
         private void AddFailedParents(List<Closing> batch, Closing c)
         {
             KernelInstance m = c.Instance;
@@ -415,7 +457,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     return;
                 }
 
-                var failed = new Closing(p, KernelCloseReason.Failed);
+                var failed = new Closing(p, KernelCloseReason.Failed, c.FailureOrigin, c.FailedStage);
                 KernelScanProbe.Look(batch.Count);
                 int at = batch.FindIndex(x => x.Instance == p);
                 if (at < 0)
@@ -425,6 +467,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 else if (batch[at].Reason != KernelCloseReason.Failed)
                 {
                     // 必須の子が失敗した Ready の前の親は、他の理由でも閉じる時でも「失敗」（不変条件 10）。
+                    batch[at] = failed;
+                }
+                else if (c.FailureOrigin!.Id < batch[at].FailureOrigin!.Id)
+                {
                     batch[at] = failed;
                 }
 
@@ -443,18 +489,20 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 KernelScanProbe.Look(1);
                 if (!x.IsEnded && !x.IsClosed)
                 {
-                    MarkClosed(x, KernelCloseReason.ParentClosed, root);
+                    MarkClosed(x, KernelCloseReason.ParentClosed, root, null, KernelStage.None);
                     CloseDescendants(x, root);
                 }
             }
         }
 
-        private void MarkClosed(KernelInstance m, KernelCloseReason reason, KernelInstance root)
+        private void MarkClosed(KernelInstance m, KernelCloseReason reason, KernelInstance root, KernelInstance? failureOrigin,
+            KernelStage failedStage)
         {
             m.Closed = reason;
             m.ClosureRoot = root;
             m.HoldsReadyRequest = false;
-            Emit(new KernelEffect(KernelEffectKind.InstanceClosed, m, closeReason: reason, closureRoot: root));
+            Emit(new KernelEffect(KernelEffectKind.InstanceClosed, m, failedStage, closeReason: reason, closureRoot: root,
+                failureOrigin: failureOrigin));
             if (m.Running == KernelStage.PreLoad && KernelStageTable.Rows[KernelStageTable.PreLoad].Cancelable)
             {
                 // 取消できる段へ取消を頼む（完了は待つ。始めた段は捨てない）。
@@ -579,6 +627,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             TellParentOfReleaseFailure(m);
             _slots.Leave(m);
+            if (m.Depth > KernelStageTable.Scope)
+            {
+                Emit(new KernelEffect(KernelEffectKind.ScopeLeftBehind, m));
+            }
+
             Emit(new KernelEffect(KernelEffectKind.InstanceEnded, m, endReason: reason));
             // 理由は閉じた時に決まり、結果を渡すのは個体の終わり（片付けの中の解放の結果を載せるため）。
             KernelRequestOutcome outcome = KernelRequests.EndOutcome(m, reason);
@@ -920,7 +973,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (reason != KernelCloseReason.None)
                 {
                     batch ??= new List<Closing>();
-                    batch.Add(new Closing(m, reason));
+                    batch.Add(ClosingOf(m, reason));
                 }
             }
 
@@ -950,7 +1003,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (reason != KernelCloseReason.None)
                 {
                     batch ??= new List<Closing>();
-                    var closing = new Closing(m, reason);
+                    Closing closing = ClosingOf(m, reason);
                     int at = batch.Count;
                     batch.Add(closing);
                     while (at > 0 && (_scanBackward ? batch[at - 1].Instance.Id < m.Id : batch[at - 1].Instance.Id > m.Id))
@@ -977,6 +1030,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             CloseTogether(batch);
             return true;
         }
+
+        private static Closing ClosingOf(KernelInstance m, KernelCloseReason reason)
+            => new Closing(m, reason, reason == KernelCloseReason.Failed ? m : null);
 
         /// <summary>閉じる規則はこの 2 つだけ。当たらなければ None。</summary>
         private KernelCloseReason ClosingReason(KernelInstance m)
@@ -1075,7 +1131,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         KernelScanProbe.Look(1);
                         if (m.OwnedChildren[_definitions.OwnedIndexOf(child)] == KernelOwnedChild.NotCreated)
                         {
-                            CreateInstance(child, m);
+                            CreateInstance(child, m, null, false);
                             created = true;
                         }
                     }
@@ -1228,7 +1284,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 m.ViewInDetached = false;
                 if (c.Result != KernelStageResult.Succeeded)
                 {
-                    Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m));
+                    Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m, c.Stage));
                 }
 
                 return;
@@ -1242,7 +1298,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     m.Stabled = KernelStabled.NotPublished;
                     if (c.Result != KernelStageResult.Succeeded)
                     {
-                        Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m));
+                        Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m, c.Stage));
                     }
                 }
 
@@ -1266,7 +1322,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 }
                 else
                 {
-                    FailForward(m);
+                    FailForward(m, c.Stage);
                 }
 
                 return;
@@ -1313,7 +1369,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     return;
                 }
 
-                FailForward(m);
+                FailForward(m, c.Stage);
                 return;
             }
 
@@ -1343,15 +1399,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         /// <summary>前進の失敗。閉じていなければ「失敗」で閉じる。閉じた後に戻った失敗は記録だけ（Δ1）。</summary>
-        private void FailForward(KernelInstance m)
+        private void FailForward(KernelInstance m, KernelStage stage)
         {
             if (m.IsClosed)
             {
-                Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m));
+                Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m, stage));
                 return;
             }
 
-            CloseOne(m, KernelCloseReason.Failed);
+            CloseFailed(m, stage);
         }
     }
 }

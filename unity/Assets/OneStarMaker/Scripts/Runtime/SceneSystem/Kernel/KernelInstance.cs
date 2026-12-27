@@ -44,6 +44,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal readonly int Generation;
         internal readonly KernelInstance? Parent;
         internal readonly bool OwnedByDefinition;
+        /// <summary>この個体を作った Add の値（KernelAddInput.Tag）。定義の持ち物の子は、Add が作った物でないので null。中核は読まない。</summary>
+        internal readonly object? Tag;
+        /// <summary>Tag の Add が求めた個体そのもの（偽なら、その Add が作った祖先）。Tag が無ければ偽。</summary>
+        internal readonly bool TagIsForThis;
+        /// <summary>呼び手の物を付ける欄。中核は読みも書きもしない（終わっても消さない。遅れて戻る段が使う）。</summary>
+        internal object? External { get; set; }
         /// <summary>終わっていない子（作った順）。</summary>
         internal readonly List<KernelInstance> Children = new List<KernelInstance>();
         /// <summary>定義の持ち物の子ごとの事実（KernelDefinitions.OwnedChildren と同じ並び。長さは変わらない）。</summary>
@@ -99,7 +105,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal KernelInstance? RecheckNextWaiter;
 
         internal KernelInstance(KernelIdentity owner, int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition,
-            int ownedChildCount)
+            int ownedChildCount, object? tag, bool tagIsForThis)
         {
             Owner = owner;
             Id = id;
@@ -107,6 +113,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Generation = generation;
             Parent = parent;
             OwnedByDefinition = ownedByDefinition;
+            Tag = tag;
+            TagIsForThis = tag != null && tagIsForThis;
             OwnedChildren = NewOwnedChildren(ownedChildCount);
         }
 
