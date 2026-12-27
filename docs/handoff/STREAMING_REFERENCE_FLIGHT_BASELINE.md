@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。判定 E の NO-GO の原因だった `reference-flight.ps1` の起動前の検査を直した。次は差分だけの発見 C。B-2 は未着手）
+- status: `C`（revision 1。判定 E の NO-GO の原因だった `reference-flight.ps1` の起動前の検査を直した。次は差分だけの発見 C。B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
