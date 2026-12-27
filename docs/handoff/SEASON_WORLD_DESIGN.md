@@ -199,7 +199,7 @@ W-8 は制作状態を条件にしない。参照フライトの workload と実
 ## 6. スライス順序
 
 順序: **M-1〜M-4（完了）→ S-4 → S-5 → S-8a（春）→ S-8b〜d（他変奏）**。S-6 / S-7 実装スライスは WCD で廃止。現行 Content build と DIST が担う。
-**S-9 はこの列と独立に進める（owner 決定 2026-12-01）。** S-5・S-8a を待たず、S-8b〜d も S-9 を待たない。計画とスライス列は [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) が持ち、それぞれ着手時に HANDOFF を切る。§21 の T-07〜T-09 は program の終了条件で読む（T-07 は S-9-5、T-08 は S-9-4a〜4d と S-9-5、T-09 は S-9-5〜S-9-7）。
+**S-9 はこの列と独立に完了した（2026-12-28）。** T-07〜T-09 のうち S-9 が担当した範囲と構造の判定は [Architecture §21 §9〜§11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)、参照フライトと観測の記録は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) にある。SampleGame が自分の予算で A-1・A-2 を判定する作業は W-8 が持つ。
 1 スライス = 1 ブランチ = 1 HANDOFF（着手時に切り出す）。
 
 Editor操作は [AGENTS.md](../../AGENTS.md) と [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) を正とする。ローカルでは対象project / 版 / pathを確認し、必要ならEditorを起動してよい。人間の手動起動は前提でない。Phase BはEditor操作・compile確認まで、UnityテストとBuildはPhase C。`unity test` / `unity run`、CloudのUnity CLI、Scene / asset YAML手編集は禁止し、人間のEditorを強制終了しない。`record` 禁止・`#nullable enable`・破棄されうる `UnityEngine.Object` への `?.` / `??` 禁止も維持する。

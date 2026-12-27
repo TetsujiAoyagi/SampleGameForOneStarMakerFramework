@@ -120,7 +120,10 @@ S-4b の 216 Cell と関連 SceneResource は一回限りの生成で確定し�
   - 値はこの PC・content・build の物で、frame の上限は無い。候補と比べる時は、同じ日に交互に取り直す。`spring-full` の外、Cell の VFX、ロード中に外す経路は、この飛行に出ていない。
 - CI（GitHub Actions）は DebugStudio の `dotnet test` のみ。Unity テストはローカル `pwsh tools/run-tests.ps1`
 - **距離政策の観測（S-9-4a、PR #319）**。`StreamingStats` の Summary から、政策が照会を終えた時点の候補・常駐報告・保留の集計を読める。Verbose では候補の写し、Add / Remove、受理個体と Stable の境界を DebugStudio の保存行から照合できる。集計と詳細の読み方は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) の `StreamingStats` に定める。
-- [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の T-08 のうち距離政策の観測は Editor Play で確認済み。Play の Player 実証、資産・フレームの観測、横断の性能と受入判定は、後続で対象版・workload・予算を固定して確かめる。
+- **S-9-7（完了、2026-12-28）:** 参照フライトで、実行時に提供する 9 問（L1〜L3、L4 のフレーム時間、L5、S1〜S3、S5）に、Editor と Player の両方で DebugStudio の保存記録と CLI から回答できた。同期 Tick の費用・照会数（S4）は EditMode の記録を使い、managed byte は欠測。実行時の S4、フレーム単位の確保、GPU 時間、Player の管理集合は未提供。構造は既存の自動テストで守り、時間・確保を比較する時は対象を固定して同一機の反復で揺れを確かめる。
+  - Full ティアのセルは `IScenes` を使い、K2c で共通の寿命判断を SceneKernel に移す。候補のフレーム時間は同じ参照フライトの比較で許容範囲内だった。ロード幅は 1 を基準とする。幅 2 はロード合計を短縮したが、最大フレーム間隔とメモリの改善は確認できなかった。
+  - [構造の判定と撤退判断](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件) を記録し、追加計測を行わずに S-9 を閉じた。SampleGame の予算による A-1・A-2 の判定は W-8 が持つ。ロード中のセル撤去は新旧いずれの Player フライトにも出ておらず、SceneKernel の本配線で確認する。
+  - この基準値が適用できるのは測定した PC・経路・content まで。重い payload、HLOD や表現 tier などでロードと常駐の特性が変わった段階で、同じ参照経路と記録の契約を使って比較する。
 
 ---
 

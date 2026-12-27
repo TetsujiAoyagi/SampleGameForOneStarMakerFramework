@@ -578,7 +578,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
   - 中核が記録の上で今より良い所は、主に必須の子を持つ側に在る（上の K1b の項の 7 の await の地図。15 本のうち止まるのは、今の Director が 11 本、中核が 8 本。差の 3 本のうち 2 本が、必須の子を持つ形である）。セルは必須の子を持たないので、セルの側だけに入れた中核は、その 2 本に届かない。
   - 分けても速くならない（下の「性能」）。
   - 契約が場所で 2 つになる。Scene の種類で規則を変える形は、寿命の分析（PR #309 の §1）が退けている。
-  - セルの backend だけを AssetManagement 直へ替える道（`21-scene-streaming.md` §11 の撤退ライン）は別の判断である。条件は 2 つ（H-1 の修正が SceneDirector の広範な再設計に発展して、既存の test の安定を損なう事。セルあたりの費用の不足が、実測で示される事）で、費用の実測はまだ無い。1 つ目に当たるかを含めて、S-9-7 がそのまま判断する。
+  - セルの backend の選択は S-9-7 で決めた。Full ティアのセルは `IScenes` を使い、共通の Scene System で寿命を管理する。AssetManagement 直結を検討する条件と今回の根拠は [Architecture §21 §11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#11-撤退ライン) に記録した。
 - **級は、中核の外の 3 か所で表す。** 発行元の政策（同時に出す数と周期）、実体のロードの幅と順（AssetManagement）、性能の線（級ごとの予算と規模の上限。下の「性能の測り方」）。
 - **性能。** 中核の判断だけなら、Player で線に入る（次の作業の 2。2026-12-24）。実験の配線を足しても線に入る。評価の直しの後は、teleport の余裕が 28%、上限の 256 個体の撤去が今の 1.26 倍である（下の「owner に返す事」の 4 の「結果」。2026-12-26。直す前は 3% と 10.9 倍）。実体を含めた飛行の frame 時間も、今の揺れの内だった（次の作業の 6。2026-12-28）。分かっている事は次のとおり。
   - 中核は既に割り切りの結果で、今の Director が持つ保留と救済を外している（Δ1・Δ4・Δ5）。通常の出入りで高いのは、規則の数でなく評価の仕方（1 歩ごとに全個体を見直す）である。製品で届く規模（生きている個体 約 47。計算）では、子 1 個の往復が .NET で約 22 µs の見込みである〔推論。模型〕。
@@ -727,6 +727,13 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 
 **K2b が答えられなかった事:** 上の 3 の 75 本の意味（次の作業の 4 が答えた。`破れ` 0 件）。配線の正しさの台本の未検査（`remove_deferred_closes_staged_child` の 1 本と、台本に写せなかった遷移の種類 22）。Δ を 1 つずつ採らない組。Player と実機。実際の季節の数のセルでの費用。Unity の実体の残数（EditMode の test の中で閉じたので、Unity の解体を経ていない）。
 
+**S-9-7 から K2c への確認項目（2026-12-28）:** [参照フライト（PR #363）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363) と [候補の比較（PR #365）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/365) では、ロード中に撤去されたセルは両側とも 0 件だった。K2c の製品配線を通る `IScenes.AddChild` → `Remove` で、同じセル個体を Ready 前に外す経路を確認する。既存の `StreamingIntegrationTests` の高速通過・保留撤去を起点とし、ロードの境界を信号で固定して次を照合する。
+
+- 撤去がロード中の対象個体に届き、Add と Remove がそれぞれ一度決着する。Δ1 の該当経路では `NotReady.Removed` となり、途中の Ready を前提にしない。
+- 親の Season を閉じた後に対象個体とそのロード・保持が残らず、同名セルの次の世代に旧い撤去が作用しない。`SceneRequest` と実行した撤去の `ScenePhase/AfterUnloading` を、対象の個体に対応付けて読む。
+
+この項目は K2c の受け入れ条件と検証経路に取り込む。S-9 の参照フライトの再計測は不要。
+
 ## 10. 移行の方針
 
 1. **旧い member は新しい入口の上の互換にする。** `ISceneController.AddScene` / `UnloadScene` と `ISceneOperations` は、SS-1 から SS-3 の間、同じ本体を通る互換として残す。保つのは呼び手ごとの戻り方で、個体と木の副作用は入口に依らず新しい規則になる（§4.2 の表）。閉じ始めた個体は、旧い member を通っても子を受け取らない（C6）。旧い member は名前だけの要求なので、C11 の「名前だけの Add が防がない事」はそのまま当てはまる。枝をまたぐ発行元は、SS-3 までに親を指す形へ移す。
@@ -743,7 +750,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 | PR #281（VFX の test が Director の複製を型付きの入口で作る） | constructor と internal の member | 2026-12-20 に未マージで閉じた。7 引数の constructor を reflection で探す test は残っているので、constructor を変えるスライス（SS-5 か K2c）の A1 で扱う |
 | S-9（[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)）の S-9-4a・4c・4d | 政策と frame の観測。Director の観測（S-9-4b）は完了 | 独立。E へ寄せる時（SS-5）に S-9 の name・payload を変えない |
 | S-9-5（参照フライト）・S-9-6 | 「出入りを繰り返しても寿命の契約は保たれるか」を実経路で問う | **済み（2026-12-27、PR #363）。寿命の契約の破れは 0 件。** SS-3 の後に取ったので、台帳の撤去の後の実経路の確認を兼ねる。以下は計画の時の記述。SS-3 の後に取ると、台帳の撤去の後の実経路の確認を兼ねる。SS-R1 の値をここで取れるかを S-9-5 の A1 で見る。§9 の次の作業の 3 の口は、飛行の前に入れる |
-| S-9-7（判断。撤退ラインを含む） | SceneDirector 経由を続けるかの判断 | SS-2 の結果と、§9 の次の作業の 3 の値を入力にする（6 の値は、在れば足す。待たない）。置き換えの判定（次の作業の 8）とは別に判断する |
+| S-9-7（完了） | Full ティアのセルは `IScenes` を使い、共通の Scene System で寿命を管理する | [Architecture §21 §11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#11-撤退ライン)。K2c は寿命判断を SceneKernel に移し、上の「S-9-7 から K2c への確認項目」を引き取る |
 | S-5（季節の遷移。[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)） | 手順が「枝の in-flight が 0 になるまで待つ」を持つ | SS-2 の完了に加えて、S-5 が頼る発行元（距離・companion・源流）が親の個体を指す形へ移り、枝の保証が実経路で示されている事を開始の条件にする。発行元の移行は SS-3（PR #306）で済んだ。枝の保証は実 Director の EditMode の test で示した（Play の実経路の確認は S-9-5 の参照フライトか S-5 の A1 が決める） |
 | HLOD（[HLOD_PROGRAM.md](HLOD_PROGRAM.md)） | 「ready まで旧表示を保持」 | Gate 0 の観測は独立。保持の設計は SS-1（Ready）の後 |
 | Content（[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)）の S4-4b-11・S4-4d | 実体のロードの時期、初回の Scene の統合 | SS-5 の C と同じ場所。先に着手した側の head を、後の側が A1 で読み直す |
