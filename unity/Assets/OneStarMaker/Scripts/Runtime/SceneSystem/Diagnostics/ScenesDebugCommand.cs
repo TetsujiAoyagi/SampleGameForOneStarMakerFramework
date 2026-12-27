@@ -8,7 +8,7 @@ using UnityEngine;
 namespace OneStarMaker.Runtime.SceneSystem
 {
     /// <summary>
-    /// デバッグコマンド <c>osm.scenes</c>: SceneDirector の管理集合・各 <see cref="SceneState"/>・遷移の履歴を、その時点の値として返す。
+    /// デバッグコマンド <c>osm.scenes</c>: SceneDirector の管理集合と各 <see cref="SceneState"/>、遷移の層の履歴を、その時点の値として返す。
     /// </summary>
     /// <remarks>
     /// <para>

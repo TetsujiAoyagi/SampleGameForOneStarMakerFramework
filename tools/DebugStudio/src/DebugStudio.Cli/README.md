@@ -136,8 +136,8 @@ The payload is ignored; send `{}`. A successful read prints `success=true messag
 - `instanceSeq`: the sequence number of this scene instance (generation). It increases in admission order within one SceneDirector and changes for the next instance with the same id. It is for observation only and differs between runs.
 - `admittedRequests`: how many admitted, unsettled requests have this instance as their target or in their ancestor chain. Use it to diagnose a wait that stopped inside a scene hook.
 - `parentReclaim`: whether a parent's removal has reserved this instance for removal.
-- `history`: SceneDirector's stack of return destinations, newest first. An entry is pushed only when a `Switch` with a source has both ended the old Scene and brought the new one to Ready, so none is added during a transition or by one that fails, is canceled or is rejected. A transition that fails only while hiding the loading display keeps its entry. A successful `GoBack` removes one; `ClearHistory` and closing the director empty it. At most 8 entries are kept; beyond that the oldest is dropped silently. Empty is `[]`.
-- `canGoBack`: SceneDirector's existing `CanGoBack` (the history is not empty). It does not guarantee that `GoBack` succeeds.
+- `history`: the stack of return destinations held by the transition layer (`ISceneTransitions`), newest first. An entry is pushed only when a `Switch` with a source has both ended the old Scene and brought the new one to Ready, so none is added during a transition or by one that fails, is canceled or is rejected. A transition that fails only while hiding the loading display keeps its entry. A successful `GoBack` removes one; `ClearHistory` and closing the director empty it. At most 8 entries are kept; beyond that the oldest is dropped silently. Empty is `[]`.
+- `canGoBack`: `CanGoBack` of the transition layer (`ISceneTransitions`; the history is not empty). It does not guarantee that `GoBack` succeeds.
 - Fields are only ever added; existing names and meanings are not changed or removed.
 
 Telling the outcomes apart:
