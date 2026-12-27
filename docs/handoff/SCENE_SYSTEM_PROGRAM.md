@@ -15,7 +15,7 @@
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。2026-12-20 に未マージで閉じた）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
   - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）、SS-4（PR #308、2026-12-20）は済んだ。SS-1〜SS-4 の契約は `05-scene.md` §5.5・§5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。K1a（PR #316）で寿命の中核を作り、K1b（PR #318・#320）で現行と比較した。製品の寿命判断は引き続き `SceneDirector` が持つ。K2a（PR #321）で見限りを中核へ足した。K2b（仮配線の測定、PR #325）は 2026-12-23 に `部分` で終えた（中核で公開面を動かせる所まで確かめた。Q1 は `未判定`）。owner は同じ日に、中核への置き換えを条件つきで続けると決めた（§9 の「K2b の結果と、その後の進め方」）。
-  - 次の作業: **owner は 2026-12-26 に、製品の側の改修（§9 の「次の作業」の 5 と 7）へ進むと決めた（中間の判定。置き換えの採用の決定ではない）。7 は 2026-12-27 に [PR #357](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357) で済んだ。5 の製品の側は 2026-12-26 に PR #353 で済んだ。§9 の「K2b の結果と、その後の進め方」の「次の作業」の 3（測る口と、今の Director の基準値。置き換えの採否に依らない）は、2026-12-27 に基準値と幅の対照を取って済んだ（[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)）。3 の測る口は [PR #345](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345) で実装し、[観測の契約](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#scene-load-probes) に記録した。中核の評価の直しは 2026-12-26 に済み、256 個体の撤去は今の 10.9 倍から 1.26 倍になった（PR #348）。4（`未確認` の test の追加測定）は 2026-12-25 に、保証の `破れ` 0 件、費用の基準の 1 つが外で終えた。** 順は 2026-12-24 に見直した（同じ節の「進め方の見直し」。owner に返した 4 点のうち、2 と 4 は回答済み、1・3 は未回答）。1 の中核の直し（PR #326）は 2026-12-24 に済み、4 への入力も 1 の項に在る。その後の順もそこに在る。K2c の着手、K3・K4、見限りの公開面は、置き換えの判定まで止める。ほかに読む物: §9 の SS-5 にある K1a・K1b の結果と「K2 で製品への接続を判断する材料」。寿命の契約を変える候補の検討と、振る舞いを保つ SS-5 の分割を区別する。SS-5 を始める時は各スライスから移送した入力と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。着手は owner が決める（O-3）。
+  - 次の作業: **owner は 2026-12-26 に、製品の側の改修（§9 の「次の作業」の 5 と 7）へ進むと決めた（中間の判定。置き換えの採用の決定ではない）。7 は 2026-12-27 に [PR #357](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357) で済んだ。5 の製品の側は 2026-12-26 に PR #353 で済んだ。§9 の「K2b の結果と、その後の進め方」の「次の作業」の 3（測る口と、今の Director の基準値。置き換えの採否に依らない）は、2026-12-27 に基準値と幅の対照を取って済んだ（[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)）。3 の測る口は [PR #345](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345) で実装し、[観測の契約](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#scene-load-probes) に記録した。中核の評価の直しは 2026-12-26 に済み、256 個体の撤去は今の 10.9 倍から 1.26 倍になった（PR #348）。4（`未確認` の test の追加測定）は 2026-12-25 に、保証の `破れ` 0 件、費用の基準の 1 つが外で終えた。6（候補の Player の frame 時間）は 2026-12-28 に `線の内` で済んだ（[PR #365](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/365)）。残るのは 8（置き換えの判定。owner）で、その前に、Δ6・Δ7 を採るかを決めて規則の組を固定する。** 順は 2026-12-24 に見直した（同じ節の「進め方の見直し」。owner に返した 4 点のうち、2 と 4 は回答済み、1・3 は未回答）。1 の中核の直し（PR #326）は 2026-12-24 に済み、4 への入力も 1 の項に在る。その後の順もそこに在る。K2c の着手、K3・K4、見限りの公開面は、置き換えの判定まで止める。ほかに読む物: §9 の SS-5 にある K1a・K1b の結果と「K2 で製品への接続を判断する材料」。寿命の契約を変える候補の検討と、振る舞いを保つ SS-5 の分割を区別する。SS-5 を始める時は各スライスから移送した入力と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。着手は owner が決める（O-3）。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: この文書の採用は、どのスライスの着手の指示でも、§4 の保証の変更の凍結でもない。§4.2 は向きであり、詳細な契約は各スライスの A3 が凍結する（O-2）。型名・引数・file の割りは各スライスの A1 が決める。
@@ -563,7 +563,7 @@ K2b の最後の版は [`b994cb04` の SCENE_KERNEL_K2B_WIRING_SPIKE.md](https:/
 | 対象 | 決定 |
 |---|---|
 | Δ1（Δ4 を含む）・Δ5 | 条件つきで採る。条件: 下の「次の作業」の 4 で保証の破れが出ない事、誤報になる製品の code（`MajorEventDriver`・`SessionCellCompanionLoadDriver` のログ）を同じスライスで直す事、N7 を塞ぐ事 |
-| Δ6・Δ7 | 保留。実際の I/O で、子の到着までの時間を測ってから決める |
+| Δ6・Δ7 | 保留。実際の I/O で、子の到着までの時間を測ってから決める → **測定は行わない（owner、2026-12-27。理由は下の「次の作業」の 6）。担当の推奨は、2 つとも採る。** 採否は、次の作業の 8 の前に規則の組を固定する時に決める |
 | N7・N13 | 今の振る舞いを保つ（親か自分が外されて `OnLoaded` の前に中断した個体にも、`OnInitialize` が済んでいれば `OnPreUnLoaded` が来る。`OnInitialize`・`OnLoaded` が自分で例外を投げた個体には、今と同じく来ない。入場の演出の途中でも撤去は始まる）。中核の規則の側を直す（済み。下の「次の作業」の 1） |
 | O9 | `UICommon.AddUIView` が、失敗・取消の時に自分の足した登録を戻す形を第一候補にする。表示が成立しなかった View に余分な `ViewOut` を出す修正は採らない |
 | 置き換え（中核を製品の寿命判断にする事） | 条件つきで続ける。保証の破れが中核の規則の追加なしに直らない時、または費用の基準を満たせない時は、置き換えを中止して owner に報告する |
@@ -580,18 +580,18 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
   - 契約が場所で 2 つになる。Scene の種類で規則を変える形は、寿命の分析（PR #309 の §1）が退けている。
   - セルの backend だけを AssetManagement 直へ替える道（`21-scene-streaming.md` §11 の撤退ライン）は別の判断である。条件は 2 つ（H-1 の修正が SceneDirector の広範な再設計に発展して、既存の test の安定を損なう事。セルあたりの費用の不足が、実測で示される事）で、費用の実測はまだ無い。1 つ目に当たるかを含めて、S-9-7 がそのまま判断する。
 - **級は、中核の外の 3 か所で表す。** 発行元の政策（同時に出す数と周期）、実体のロードの幅と順（AssetManagement）、性能の線（級ごとの予算と規模の上限。下の「性能の測り方」）。
-- **性能。** 中核の判断だけなら、Player で線に入る（次の作業の 2。2026-12-24）。実験の配線を足しても線に入る。評価の直しの後は、teleport の余裕が 28%、上限の 256 個体の撤去が今の 1.26 倍である（下の「owner に返す事」の 4 の「結果」。2026-12-26。直す前は 3% と 10.9 倍）。実体を含めた性能は、まだ言えない。分かっている事は次のとおり。
+- **性能。** 中核の判断だけなら、Player で線に入る（次の作業の 2。2026-12-24）。実験の配線を足しても線に入る。評価の直しの後は、teleport の余裕が 28%、上限の 256 個体の撤去が今の 1.26 倍である（下の「owner に返す事」の 4 の「結果」。2026-12-26。直す前は 3% と 10.9 倍）。実体を含めた飛行の frame 時間も、今の揺れの内だった（次の作業の 6。2026-12-28）。分かっている事は次のとおり。
   - 中核は既に割り切りの結果で、今の Director が持つ保留と救済を外している（Δ1・Δ4・Δ5）。通常の出入りで高いのは、規則の数でなく評価の仕方（1 歩ごとに全個体を見直す）である。製品で届く規模（生きている個体 約 47。計算）では、子 1 個の往復が .NET で約 22 µs の見込みである〔推論。模型〕。
   - 一括の撤去は軽くない。1 の値（.NET、256 個体で 8.90 ms）から個体の数の二次で見積もると、116 個体で約 1.8 ms になる〔推論〕。次の作業の 2 の測定では、.NET で 1.7 ms、Player で 3.8 ms だった（線は 8.3 ms）。走査のうち約 3 分の 1 は、仲間を待つ規則の答え方が占める〔推論。模型〕。
-  - Δ7 は、到着が遅くなる向きの変更で、未測定である（次の作業の 6）。
-  - 実経路の Player の値は、今の Director にも候補にも 1 つも無い（次の作業の 2 の値は、最小の project で中核だけを呼んだ物）。「強い並列」を今止めているのは、中核でなく実体と政策である。content の Scene のロードは全体で 1 本ずつ進み（`AssetManagement.ContentDirectory.cs` の `_contentSceneLoadGate`）、セルの Add は 0.2 秒周期・同時 2 である（`WorldCellCatalog.cs`）。機構を分けても、この 2 つは変わらない。
+  - Δ7 は、到着が遅くなる向きの変更である。遅れるのはロード中の祖先へ合流する時だけで、各処理の所要が両側で同じと置けば、最大でも、要求から祖先が Active になるまでの残り時間（実体のロード、必須の子の完了待ち、`OnLoaded`）と、子の PreLoad の短い方である。測定は行わない（上の Δ6・Δ7 の決定）。
+  - 実経路の Player の値は、今の Director は次の作業の 3、候補は 6 で取れた（2 の値は、最小の project で中核だけを呼んだ物）。「強い並列」を今止めているのは、中核でなく実体と政策である。content の Scene のロードは全体で 1 本ずつ進み（`AssetManagement.ContentDirectory.cs` の `_contentSceneLoadGate`）、セルの Add は 0.2 秒周期・同時 2 である（`WorldCellCatalog.cs`）。機構を分けても、この 2 つは変わらない。
   - だから、費用の関門を前へ出し（次の作業の 2）、実体の側を測る口を足す（次の作業の 3）。
 - **割り切り（担当が決めた事）。**
   - 規模の上限（1 回の撤去で閉じる個体 256。次の作業の 1）は変えず、外は保証しない。frame の線は、製品の規模（通常の出入りは生きている個体 約 100、一括の撤去は 116 個体）で引く。116 個体を超えて 256 個体までの撤去は、1 回で終わる事だけを約束し、frame の線は約束しない。
   - 大きな撤去を frame に分けない。中核の pump は 1 回で終える。
   - K2c は分けて入れない。分ける境界は、上の理由で作らない。危険は、最終の判定の前に、候補を既存の test（K2b と次の作業の 4）と Player の飛行（次の作業の 6）で流しておく事で下げる。
   - 256 個体を超える規模は、契機が出るまで後ろに置く（やめない）。見限りの公開面・K3・K4 は、上の決定のとおり、置き換えの判定まで止める。
-- **採る時に示す得（最終の判定の材料に足す）。** 次の作業の基準は「今より悪くない」を確かめる物なので、良くなる事を 3 つ名指しする。await の地図で止まる所が減る事（11 本 → 8 本）。`SceneDirector` の寿命の手順を消せる事。ロード中に外された個体が、外されてからロードに使う時間が減る事（次の作業の 3 の口で測る。飛行の中で 0 回なら「得なし」と書く）。
+- **採る時に示す得（最終の判定の材料に足す）。** 次の作業の基準は「今より悪くない」を確かめる物なので、良くなる事を 3 つ名指しする。await の地図で止まる所が減る事（11 本 → 8 本）。`SceneDirector` の寿命の手順を消せる事。ロード中に外された個体が、外されてからロードに使う時間が減る事（次の作業の 3 の口で測る。飛行の中で 0 回なら「得なし」と書く）。**3 つ目の結果（2026-12-28）: 得なし。** 6 の飛行では、ロード中に外された個体が両側とも 0 だった。
 - **終わり方。** 通れば、置き換えと同じスライスで Director の寿命の手順を消し、切替を製品に残さない。外れた時の中核の扱いは、「owner に返す事」の 3 で返す。
 - **owner に返す事（4 つ。2 と 4 は回答済み、1・3 は未回答）。** 1 は次の作業の 3 の結果の後、3 は外れた時でよい。
   1. （材料は揃った。次の作業の 3 の「結果」。）強い並列を、どこまで目指すか。実体のロードの幅を 1 から上げる作業（AssetManagement）を、この program に入れるか。推奨: 次の作業の 3 で幅 1 と 2 を測ってから決める。入れない時は、「到着の時間は、ロードが 1 本ずつ進む事が上限になる」と `21-scene-streaming.md` に書く。
@@ -652,13 +652,13 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
      - .NET の値から Player の値を、1 つの倍率で見積もれない（Player ÷ .NET の中央値は、上の teleport が 0.94 倍、一括の撤去が 2.2 倍、256 個体が 2.3〜2.5 倍。原因は調べていない）。
      - 配線に残る余裕は、teleport で p95 に約 0.19 ms、一括の撤去で約 4.3 ms である（最小の project の値からの差）。
 3. **測る口と、今の Director の基準値（製品の小さなスライスと、S-9 の測定）（済み。2026-12-27、[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)）。** 置き換えの採否に依らない。口の定義と読み方は [観測の契約](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#scene-load-probes)。既存 Built の Title → InGame で 4 種の出力を確認した。Player の基準値と幅の対照は S-9-5・S-9-6 のスライスで取った。値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、区間ごとの値は [最後の版の HANDOFF（`1a468db5`）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/1a468db5d0217ccfe1fcc6e0267226d289f450cd/docs/handoff/STREAMING_REFERENCE_FLIGHT_BASELINE.md) の §7。
-   - 理由: 実経路の Player の値が、今の Director にも候補にも 1 つも無い（2 の値は、最小の project で中核だけを呼んだ物。実経路の値は Editor の 1 試行だけで、内訳が無い）。6 の比較にも、SS-R1 にも、「owner に返す事」の 1 にも、同じ口と基準値が要る。
+   - 理由（着手の時）: 実経路の Player の値が、今の Director にも候補にも 1 つも無かった（2 の値は、最小の project で中核だけを呼んだ物。実経路の値は Editor の 1 試行だけで、内訳が無い）。6 の比較にも、SS-R1 にも、「owner に返す事」の 1 にも、同じ口と基準値が要る。
    - 足す口（既存の観測の名前と中身は変えず、足す。足し方は、スライスの A1 で S-9 の観測の契約に合わせる）: Player の frame 時間の桶の、16.7 ms と 33.3 ms の境界。content の Scene のロードの、順番待ちと native の所要を分けた値。Update の活性化の gate の待ち（SS-R1 の値）。ロード中に外された個体の数と、その個体がロードに使った時間。
    - 基準値: Player の値は S-9-6 で取る（S-9-5 は Editor の飛行。[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)）。飛行の経路に、常駐の多い中央の横断・boost・teleport・枝の撤去を含める事と、下のロードの幅の切替は、S-9-5 の A1 への入力にする（軽い経路だけでは、通常の出入りの山が出ない）。口は飛行の前に入れる。
    - 実体の幅: S-9-6 の Player で同じ飛行を使い、content の Scene のロードの幅が 1 の時と 2 の時を比べる（S-9-5 で作る測定用の切替。製品へは入れない）。距離セルの 2 と companion の 1 で同時の要求は 3 に届きうる。今の gate は、幅の制限と、台帳の保護（照合から、ロードの完了と登録まで）を兼ねている。切替は、違う identity のロードだけを重ね、同じ名前の重複と、close 中の新しい受付を防ぐ前提は保つ。native 区間で Unity に渡した操作の重なりを確認し、切替の成立を確かめる。試行順を釣り合わせ、幅ごとの `ContentSceneLoad.elapsedMs` と `SceneLoadPeriod.elapsedMs` を「owner に返す事」の 1 の材料にする。手順は [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §9 の S-9-6。
    - **結果（「owner に返す事」の 1 の材料）:** 幅を 1 から 2 にすると、約 244 秒の飛行で、ロードの所要の合計は 413.7 → 358.5 ms（約 13% 減）、待ちの合計は 101.7 → 6.5 ms、所要の最大は 13.66 → 9.89 ms になった。native は 1 件ずつ約 0.16 ms 遅くなる。最大の frame 間隔と memory の差は言えない。幅 1 でも、待ちの合計は 1 run に約 0.1 秒である。
    - **6 の Phase A への入力（飛行を候補との比較に使う時）:**
-     - 飛行の間も、入場の瞬間と退出の時に game がマウスを固定し、PC を使えなくする。飛行では固定しない形にする（`FlyController`、`ReferenceFlightDriver` の退出）。
+     - 飛行の間も、入場の瞬間と退出の時に game がマウスを固定し、PC を使えなくする。飛行では固定しない形にする（`FlyController`、`ReferenceFlightDriver` の退出）。**直さない（owner、2026-12-27）。**
      - 測定用の code に求める確認は、数字の正しさに効く物に絞る案を、計画の時に owner に見せる。PR #363 では、測定用の幅の切替の test が誤りを拾えないという理由で、値と関係なく判定が 1 回 NO-GO になった。
      - 飛行は owner が席を外す時間にまとめ、本数と所要（1 本 約 4 分半）を先に伝える。
      - 照合の規則の「周の始まり」は、飛行の log の event の名前（`start`・`lap-end`）で書く。区間の行と取り違えると、正しい記録が不成立に見える。
@@ -689,9 +689,27 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
      - 答えの範囲: Δ を全部採った既定の組だけである。8 で組が変わる時の取り直しは、8 の規則に従う。
    - **別のスライスへ:** 実行中にパネルの UI が作り直された時（主に Editor の Live Reload）、表示中の UI Toolkit の画面が戻らない（`06-ui.md` §6.7 の現況）。以前からの欠陥で、`UIToolkitView` の寿命の契約の変更になる見込みである。
    - **確かめていない順序（欠陥とは示されていない）:** 登録より前の `GetUILayer` の中で旧い退場を終わらせ、同じ GameObject に別の View を足す順序。Root の接続の通知の中でパネルが再構築される順序（例外になるが残留は無い、という読み）。生きている View が呼び出しごとに違う層を返す場合。
-6. **実際の I/O での到着の時間（Δ6・Δ7 の採否の材料）と、Player の frame 時間（8 の材料。測り方は下の「性能の測り方」）。** 到着の時間: 子の要求から Ready までの時間を、今と候補で比べる。条件は 2 つに分ける: 名前だけの Add で祖先が自動で出来る形（O6。Δ7。PreLoad の I/O が長い Scene で測る）と、親が Active になる前に受理した `AddChild` の形（O5。Δ6）。片方だけでは、もう片方の採否の材料にならない。担当の基準: 中央値が今の +10% 以内で、差が 100 ms 以内。採らない時は、上の「Δ を 1 つでも採らないと決める時」の作業が要る（Δ7 が最も大きい）。距離セルは Ready 済みの季節への `AddChild` なので、3 の飛行のセルの出入りには、この 2 つの形が出ない（Δ7 の形は Title から InGame への遷移に出るが、自動で出来る親に payload が無く、差を測れない）。到着の時間は、形ごとの場面を別に作って測る。Player の frame 時間は、3 の基準値と同じ飛行・同じ口で、今と候補を比べる。先に今どうしを 2 回比べて幅を出し、合格の線は、その後、今と候補を比べる前に固定する（下の「性能の測り方」の「測る前に決める」のうち、この線だけは、今どうしの幅を見てから決める）。線を外れたら、上の決定の「費用の基準を満たせない時」に当てる。候補は寿命の span を出さず（下の「K2b から K2c への入力」）、Stable の時刻を出す別の観測（`Lifecycle.PhaseObserver`）もつないでいない。測る口は telemetry に限らない（owner、2026-12-24）ので、両側に span を足す案と、telemetry に依らない同じ計時の口を両側に足す案を、6 の Phase A で比べて決める。撤去の span は frame の待ちを含む経過時間なので、判断の時間には使えない。どちらの案でも、比べる前に、両方の側で、Stable の印がその個体に結び付く事の対照（今の `StableMarkerBindsExactInstanceBeforeReady` に当たる検査）を通し、再入ごとに需要・発行・個体を結べる事（`28-telemetry-contract-v3.md`）を確かめる。Δ1 の下では、遅いロードが「要求から Stable まで」の標本から抜けるので、届いた数・届かなかった数と、セルごとの対で比べる。Stable に届かなかった個体と、記録が欠けて到達を確かめられない個体は分ける。後者は「比べられない」として数え、届かなかった数に入れない。
+6. **候補の Player の frame 時間（8 の材料。スパイク。code は採らない）**（完了。2026-12-28、[PR #365](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/365)。測り方・飛行の一覧・全部の数は、最後の版の [`d8cb4fb1` の SCENE_KERNEL_CANDIDATE_FLIGHT.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d8cb4fb12ec2da2758fa87818eb1258f29921e5b/docs/handoff/SCENE_KERNEL_CANDIDATE_FLIGHT.md)。実験の code は branch `claude/scene-kernel-candidate-flight-probe` の `368c0731` に在り、マージしない）。
+   - **答え: `線の内`。frame 時間は、置き換えを止める理由にならない。** 3 と同じ飛行を、1 つの Player の build で、今と候補（Δ を全部採った既定の組）を 4 本ずつ、順を釣り合わせて比べた。許す差は、今どうしの 4 本の幅から決め、候補の本番の飛行の前に固定した。
+
+     | 値（4 本の中央値。5 行目は合計） | 今 | 候補 | 許した差 |
+     |---|---|---|---|
+     | 1 frame の平均 | 0.622 ms | 0.621 ms | 0.05 ms |
+     | 飛行中の、窓ごとの最大の間隔の p99 | 2.749 ms | 2.775 ms | 0.5 ms |
+     | 一括の撤去（`leave` と続く `rest`）の最大の間隔 | 3.078 ms | 3.333 ms | 8.3 ms |
+     | 飛行中の最大の間隔 | 4.355 ms | 4.628 ms | 9.712 ms |
+     | 16.667 ms 以上の frame | 0 回 | 1 回 | 2 回 |
+     | 候補だけが届かないセル | — | 0 件 | 0 件 |
+
+   - **候補の停止 1 回:** 21.6 ms で、セルのロードの完了・同じ長さの gate の閉鎖と重なっていた。本番の 12 本で、ロードと重なる 16.667 ms 以上の停止はこれだけである。1 回なので、候補が原因とは言えないが、否定もできない。原因は調べていない。
+   - **言えない事:** 最大の間隔の 2 つは許した差が大きいので、数 ms の差は区別できない。1 台の PC・1 つの経路の値である。Δ を採らない組は測っていない。
+   - ロードの所要・待ち・native の所要・gate・memory の中央値にも、目立つ差は無い（最後の版の §6.6）。Verbose の 1 組では、要求したセルの個体が、両側とも全部 Ready と Stable になった。
+   - **候補の対照（§9 の「次の作業の 6 の観測の口」で `未確認` だった 3 つ）は通った。** 切替なしの実験の branch は、`develop` と共通の `OneStarMaker.Tests.SceneSystem` の 1,732 件で合否が全部同じ。候補で落ちた 7 件は、今の側の作りか振る舞いを正解に書いた言明で、保証の破れは見つかっていない（同 §6.2）。
+   - **到着の時間（Δ6・Δ7 の採否の材料）は測らない（owner、2026-12-27）。** Δ7 で遅くなるのは、ロード中の祖先へ合流する時だけで、上限は code から見積もれる（上の「性能」）。今の製品には、差が出る形（重い祖先の下へ、PreLoad を持つ Scene を名前だけで Add する）が見つからない。PreLoad を持つのは `SeasonScene` と `OutGameScene` だけで、季節は session を親に指した `AddChild` で出す。Δ6 は子が早く始まる向きである。重い祖先を持つ Scene が製品に出た時に測る。
+   - 確かめ方: 起動した 18 本は全部有効で、取り直しは無い。測った担当と別の文脈が、生の記録から値を計算し直して一致した（同じ系列の model なので、共通の盲点がありうる）。
+   - **K2c への入力:** `SceneLoadPeriodTests` の 2 件（`ClassifiesEveryClosingRoute`・`AncestorFailureIsFailedForEveryDescendant`）は、候補の値（Δ1・Δ5、`InstanceCore.Group` が無い事）で書き直す。同じ経路を両側で言明する見本は、実験の branch の `KernelWiringTelemetryTests` に在る。撤去の後の失敗を、候補は `LogException` でなく Error の log で出す。
 7. **旧い入口を消す**（`AddScene`・`UnloadScene`・`SwitchScene`・`BeginAdd`・`BeginUnload`）: 製品の呼び手は `AbstractApplicationInitializer.cs` の 7 か所と Editor の検証 probe だけである。新しい入口へ移して消すと、Q1 の表の 12・13・20・21 と、配線の誤りに当たる 3 本が無くなる。上の「SS-4 から移送した入力」の 1 と同じ向き。§10 の 4 は、SS-4 の時点で `AddScene`・`UnloadScene`・Switch・GoBack・`ClearHistory` を糖衣として残すと決めている。ここで消すのは置き換えを続ける時の案なので、中間の判定で進むと決まった時に、§10 の 4 と `05-scene.md` を同じスライスで直す。`SwitchScene` は GoBack・`ClearHistory` と同じ遷移の層の糖衣なので、3 つの扱いは、そのスライスの A1 で一緒に決める。`ISceneOperations`（`BeginAdd`・`BeginUnload`）の削除は SS-4 で決まっていて、置き換えの採否に依らない。持ち主は SS-5 のままで、7 が先に進む時は 7 で一緒に消す。**済み（2026-12-27、[PR #357](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357)。計画・判定の記録は [最後の版の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/39b251d93adc6c8431cd242ab00a56c713aae479/docs/handoff/SCENE_OLD_ENTRY_REMOVAL.md)）:** Director の `GoBack`・`ClearHistory`・`CanGoBack`（遷移の層の写し）と `ISceneController` も同じスライスで消した。起動処理の写し（`StartupSceneRequests`）の規則は [04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md#起動処理が出す-scene-の要求) に、後続への入力は §9 の SS-5 に在る。残る入口は `IScenes` と `ISceneTransitions` だけである。K2c への入力として、`StartupSceneRequestsTests`・`SceneRequestLifetimeTests`・`SceneDirectorCloseTests` が、旧い入口の test から移した規則を新しい入口で言明している。
-8. **置き換えの判定**（owner。最終）。1〜7 の結果（6 の実際の I/O と Player を含む）と、上の「採る時に示す得」で決める。判定の前に、採る候補の規則の組（どの Δ を採るか）を固定する。2・4・6 の結果は、Δ を全部採った既定の組で取るので、組が変わる時は、影響を受ける結果だけを、採る組で取り直す（例: Δ7 を採らない時は、祖先が自動で出来る形の到着と、ロード中の祖先へ合流する子の撤去の保証）。影響を受けない結果は、理由を書いて使い回す。確かめていない組のまま、判定へ進めない。S-9-7 の撤退ラインの判断（`21-scene-streaming.md` §11）は、これとは別である。S-9-7 へは 3 の値を渡す。6 の値は、S-9-7 の時点で在れば足す（S-9-7 は 6 を待たない）。続けるなら K2c の計画（A1）へ進み、中止なら §1 の目的へ戻って SS-5 の構造の整理を切り直す。
+8. **置き換えの判定**（owner。最終）。1〜7 の結果と、上の「採る時に示す得」で決める。**1〜7 は揃った（2026-12-28）。残るのは、Δ6・Δ7 を採るかを決めて規則の組を固定する事と、この判定である。** Δ6・Δ7 を 2 つとも採れば、組は 2・4・6 で確かめた既定の組と同じなので、取り直しは無い。判定の前に、採る候補の規則の組（どの Δ を採るか）を固定する。2・4・6 の結果は、Δ を全部採った既定の組で取るので、組が変わる時は、影響を受ける結果だけを、採る組で取り直す（例: Δ7 を採らない時は、6 の飛行と、ロード中の祖先へ合流する子の撤去の保証）。影響を受けない結果は、理由を書いて使い回す。確かめていない組のまま、判定へ進めない。S-9-7 の撤退ラインの判断（`21-scene-streaming.md` §11）は、これとは別である。S-9-7 へは 3 の値を渡す。6 の値は、S-9-7 の時点で在れば足す（S-9-7 は 6 を待たない）。続けるなら K2c の計画（A1）へ進み、中止なら §1 の目的へ戻って SS-5 の構造の整理を切り直す。
 
 **性能の測り方（2・4・6 に共通）。** 通常の出入り（Streaming の 1 子ずつの往復）と、上限の規模の一括の撤去を、別に評価する。今と候補は、同じ機械・同じ経路・同じ負荷で比べる。Player では、frame 時間の分布・最大・予算を超えた frame の数を残す（ロードが終わるまでの時間が同じでも、途中の一瞬の停止は残りうる）。許容の値は、測る前に各段の Phase A で決める。1 の .NET の 50 ms は、明らかに重い案を落とすための物で、ここの許容の値に使わない。正しさを取る run と、費用を取る run は分ける。実験の配線は、段の開始ごとに記録の文字列を組み立て、1 行ずつ同期で書き込む。費用の run では、この記録を引数を作る前で止め、製品の観測の level と測る区間を、両方の側で揃える。
 
@@ -700,8 +718,8 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 **次の作業の 6 の観測の口（済み。2026-12-26、[PR #344](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/344)）。** 個体の段の行（Stable の時刻を含む）と、Add 要求が決着するまでの時間（`SceneRequest` の行）を、今の `SceneDirector` と候補の配線の両方が通る箇所（`ScenePair` の構築、`RunCleanupSync`、`SceneRequest.Publish`）から出す。行の定義と読み方は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) の「SceneRequest」にある。上の 6 の「実験の配線に両方を足してから測る」は、実験の branch へ `develop` を取り込む事に替わる。計画・判定の記録は [最後の版の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/ced0ab48bf3fa6c5b206bff8c6e9febeb331247a/docs/handoff/SCENE_OBSERVATION_SHARED_POINTS.md)。
 
 - **確かめた事:** 今の Director で、Unity から DebugStudio の保存と CLI まで、1 つのセルの要求・Stable・Streaming の発行を同じ個体に結べた（installed の Built の Editor Play で 1 回）。
-- **未確認（6 の A1 の対照）:** 候補の配線では 1 度も流していない（静読で成り立つと読んだだけ）。`develop` を取り込んだ実験の branch で、次の 3 つを先に流す。(1) `StableMarkerBindsExactInstanceBeforeReady` の telemetry の言明が通る。(2) Ready、Ready 前の合流、PreLoad の段の Remove、閉じ始めた親の下の要求の行が出る（Δ1 の下で、締切の後の Remove が `Ready` でなく `NotReady.Removed` になるのは契約の差）。(3) 撤去した個体に `ScenePhase/AfterUnloading` が 1 行出る。
-- **6 で決める事:** どちらの仕組みの行かは行に載らないので、run の記録に残す。要求を出した側の件数と行の件数を突き合わせる。合流と Ready の後の要求も同じ個体の行になるので、個体を作った要求は台本で選び、一意に決まらない標本は欠測に数える。
+- **候補での対照（済み。2026-12-28、次の作業の 6）:** `develop` を取り込んだ実験の branch で、次の 3 つを候補の配線で流し、全部通った。(1) `StableMarkerBindsExactInstanceBeforeReady` の telemetry の言明が通る。(2) Ready、Ready 前の合流、PreLoad の段の Remove、閉じ始めた親の下の要求の行が出る（Δ1 の下で、締切の後の Remove が `Ready` でなく `NotReady.Removed` になるのは契約の差）。(3) 撤去した個体に `ScenePhase/AfterUnloading` が 1 行出る。
+- **行を読む時の注意:** どちらの仕組みの行かは行に載らないので、run の記録に残す（6 では、Player の log に側の行を 1 つ書いた）。要求を出した側の件数と行の件数を突き合わせる。合流と Ready の後の要求も同じ個体の行になるので、個体を作った要求は台本で選び、一意に決まらない標本は欠測に数える。
 - **K2c への入力:** 新しい入口の `SceneLoad`・`SceneUnload` は、候補では今も出ない。段の効果から行を書く時に、上の 3 か所を残すか効果の側へ寄せるかを見直す。`FrameIntervalCapture` は `SceneLoad/Completed` を合図にするので、それまで候補の新しい入口の Scene では始まらない。
 - **3 の口のスライス（PR #345）との関係:** `SceneLoadPeriod` の結び付けは、`ScenePair` の構築の同じ結び目を使う。`TelemetryStartType` の末尾の値（`SceneRequest` は 15）と重ならない事を確かめる。
 
