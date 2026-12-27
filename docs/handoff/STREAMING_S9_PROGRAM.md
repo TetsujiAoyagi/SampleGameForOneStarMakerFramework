@@ -1,7 +1,7 @@
 # Streaming の計測と観測（S-9）の program（`STREAMING_S9_PROGRAM`）
 
 > type: program
-> ステータス: **owner 採用済み（2026-12-01、PR #232）。同日の PR #233 で目的とスライス列を改稿し、owner が 2026-12-02 に採用した（§1 の「改稿」）。2026-12-05 の S-9-2 owner 方針は §9 に追記として記録し、S-9-2 revision 4 は同日に A3 凍結した。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
+> ステータス: **S-9-7 の owner 決定を反映し、S-9 は追加計測なしで完了（2026-12-28）。** 判断は [Architecture §21 §9〜§11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)、ロード中のセル撤去の確認は [Scene System program §9 の K2c への入力](SCENE_SYSTEM_PROGRAM.md#9-スライス列) に移した。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9 の全体。完了済みの純政策の測定器の定義は [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) が持つ。
 > owner: root（依頼者）。created: 2026-12-01。期限: 2027-01-31、または各スライスへの取り込み。参照 base: `7392331a`（2026-12-01 の `origin/develop`）。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/12-telemetry.md` と `28-telemetry-contract-v3.md`（記録の契約）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`21-scene-streaming.md` §9〜§11（受け入れ条件の読み替えと判断記録）、`05-scene.md` §5.12（要求の結末）、`SEASON_WORLD_DESIGN.md` §4・§6・§10。全スライスの harvest の後に本書を `git rm` する。
@@ -194,7 +194,7 @@ S-9 に入れる物と送る物:
 | **S-9-4d** asset の保持数の写し（検証済み、PR #328） | L3 の保持数を Editor Play の保存行から読める | S-9-4b | 1 スライス |
 | **S-9-5** 参照フライトと実経路での利用（Editor。検証済み、PR #363） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | S-9-6 と 1 スライス。SampleGame の runtime に経路の再生と、Title の自動開始を足す |
 | **S-9-6** Player での参照フライト（検証済み、PR #363） | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | S-9-5 と 1 スライス |
-| **S-9-7** 判断と harvest | OSM は何を変え、何を変えないか | S-9-2、S-9-4a〜4d、S-9-5、S-9-6。保留の S-9-3 は実施した時だけ | 文書中心 |
+| **S-9-7** 判断と harvest（完了） | Full ティアは共通の Scene System で寿命を管理し、K2c で SceneKernel へ移す | S-9-2、S-9-4a〜4d、S-9-5/6 と PR #365 の既存証拠 | 追加計測なし。A-1/A-2 の予算判定は W-8、ロード中のセル撤去の確認は K2c |
 | **S-9-3** SceneDirector 層の対照（保留） | Scene 1 枚あたりの Framework の費用と、需要が供給を超えた時の振る舞いは | 契機: S-9-4a・S-9-5 の値で、SceneDirector の層への費用の帰属が要ると分かった時 | 1 スライス。test だけ |
 
 S-9-1 は欠番（取り下げ。§1 の改稿）。
@@ -227,7 +227,8 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
   - 飛行の流し方は [Harness の README](../../tools/Harness/README.md) の「参照フライト」。設定（`referenceFlight:laps`）が無ければ、飛行も Title の自動開始も起きない。
   - Spring の Season の VFX は Player の画面で見えた。Cell の VFX と、画面外の VFX の費用は見ていない（Architecture §24 §16.7 に残す）。
   - **S-9-7 への入力:** (1) 測定用の幅の切替（define `OSM_SCENE_LOAD_WIDTH_MEASUREMENT` の guard の中と、`PlayerKindEndToEndTests.BuildSceneLoadWidth`）は、ロードの幅を owner が決めた時か 2027-02-28 の早い方に全部消す。(2) 幅の値は `SCENE_SYSTEM_PROGRAM.md` §9 の「owner に返す事」の 1 の材料である。(3) 退出の処理が例外を投げると、飛行の失敗の行が出ない（完了の行が無いので不成立になる）。(4) DebugStudio が固まると、次の run が port の検査で止まる。(5) 距離がちょうど 375 m のセルは、run により載る時と載らない時が在り、件数が 4〜12 揺れる。
-- **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。
+- **S-9-7 の結果（2026-12-28）:** owner は Full ティアのセルを `IScenes` 経由で共通の Scene System に載せ、K2c で寿命判断を SceneKernel へ移す方針を採った。今回の参照負荷では既存の記録で判断し、S-9-3 は条件付き保留のままプログラムを閉じた。実測値と適用範囲は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測)、撤退判断は [Architecture §21 §11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#11-撤退ライン)。幅 1 は基準値として記録し、測定用の切替の撤去は上の (1) に従う。
+  - 局所改善・空間索引・ロード済み identity の取得口はいずれも今回見送った。静穏な Tick の managed byte は欠測なので局所改善の採否は保留。再検討の契機は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) に記録した。幅を上げるかは owner の判断待ちで、測定用の切替の撤去期限は [Scene System program §9](SCENE_SYSTEM_PROGRAM.md#9-スライス列) にも残した。
 - **途中で止められる点:** S-9-4b が済めば、L1・L2 が DebugStudio で読め、観測を足す経路が決まっている。S-9-4a・4c・4d は 1 つずつ独立に価値が出る。着手前や不成立の問いは §3.1 の表に「読めない」のまま残す。
 
 ## 10. 変更の根拠と、精度に払う費用
@@ -270,5 +271,5 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - span の分解能と並行ロード時の memory の帰属は未測定。Off の観測専用処理は S-9-4c の対象経路で計数した。状態計時などの残存費用と実アプリ全体への一般化には制約がある。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
-- AssetManagement の寿命契約の調査候補（S-9-4d の外部レビュー、静的確認・未再現）。App と Scene が 1 つの asset entry を共有し、Scene の handle を明示 Release してから unload すると、`_sceneOwned` に残った key で再び RefCount を減らし、App の保持中にも entry が消え得る。この場合は残った entry の整合検査でも分からない。S-9-7 で別スライスとして調査する要否を判断する。[発見元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497)
+- S-9-4d のレビューが挙げた、共有アセットの Scene 取得を明示返却後に自動回収で二重に解放する経路（[Issue #330](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/330)）は、取得ごとに解放を一度に限る [PR #355](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/355) で対処済み。`AssetReleaseTests.SceneEndKeepsAppAndLaterScene` が明示返却と Scene 終了を通し、App の保持が残ることを確かめる。[発見元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497)
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。

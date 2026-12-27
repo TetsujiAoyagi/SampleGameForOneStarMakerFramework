@@ -1,6 +1,6 @@
 # 21. SceneStreaming — セルストリーミング設計（現状）
 
-> ステータス: **現状の設計記録。到着点ではない。** コア実装済み（T-01〜T-06.5）。**T-07〜T-09 は未了。** HLOD / Proxy ティアは未着手
+> ステータス: **現状の設計記録。** コア実装、参照フライト、テレメトリの実証、S-9 の撤退判断まで完了。SampleGame の性能予算の判定と、SceneKernel 本配線でのロード中のセル撤去の確認は後続。HLOD / Proxy ティアは未着手。
 > 到着契約: [§34 OnDemand の空間政策](34-ondemand-spatial-policy.md)
 > 実装値の正本: [STREAMING_CURRENT_SPEC.md](../../../../docs/streaming/STREAMING_CURRENT_SPEC.md)
 > 対照: [STREAMING_CURRENT_VS_IDEAL.md](../../../../docs/streaming/STREAMING_CURRENT_VS_IDEAL.md)
@@ -313,7 +313,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 - `StreamingStats` を DebugStudio で読む。Summary は政策の P（距離判定と既存 `IsLoaded` の照会後）の常駐報告数と発行前 backlog を含む。Verbose では同じ Tick の P・発行・完了を追い、標準 backend が受理した個体の Stable、取消と未解決を [Telemetry v3](28-telemetry-contract-v3.md) の規則から導出できる。常駐報告は政策が見た値であり、Unity Scene やアセットの実体を数える観測は別に行う。
 - AssetResidentCache のヒット率（セルのプリフェッチアセットに対して）
 
-**受け入れ条件（T-09 で判定。数値は実測開始時に確定させる）:**
+**受け入れ条件:** T-09 で S-9 が担当する範囲は、判断に使える記録の提供、A-3〜A-5 の構造の確認、§11 の撤退判断。A-1・A-2 の予算と合否は SampleGame の W-8 が持つ。
 
 | # | 条件 | 目安 |
 |---|---|---|
@@ -324,6 +324,15 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | A-5 | 高速横断（ロード半径をロード完了前に通過する速度）でキャンセル/保留アンロードが機能 | 例外 0・A-3/A-4 を満たす |
 
 **観測（2026-12-27、参照フライト、[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)）:** 1 台の PC の Player（IL2CPP）で、`spring-full` の中央の横断・boost・teleport・往復を 2 周する飛行を 6 本流した。33.334 ms 以上の frame は 6 本を合わせて 1 回、content の Scene のロードの所要の p95 は 4.29 ms だった。A-1・A-2 の予算はまだ決まっていないので、この値は合否ではなく、予算を決める時の材料である。A-3・A-4 に当たる読みでは、静止の終わりに retain の外の resident は 0、Title に戻った後の `AssetRetention` の保持数は 2 周で増えなかった。この飛行ではロード中に外された個体が 0 なので、A-5 の「ロード完了前に通過する」経路は通っていない。値の一覧は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6 に在る。
+
+**S-9-7 の判定（2026-12-28）**
+
+| 条件 | 根拠と確認範囲 |
+|---|---|
+| A-1・A-2 | 幅 1 の Player 基準値を W-8 に渡す。予算による判定は未実施。 |
+| A-3 | EditMode の統合テストで往復後の resident と desired の一致を確認済み。参照フライトでは載るべきセルが載り、詳細を取った飛行の静止区間の終わりに retain 外の resident は 0。 |
+| A-4 | S-9-2 の模型 backend が確認したのは、往復後に retain 外の resident が残らないという政策上の性質。Player の参照フライトでは、Title 復帰後の `AssetRetention` の保持数が 2 周で増えなかった。Player の全 Addressables ハンドル数・managed/native メモリのベースライン復帰は未確認。 |
+| A-5 | 現行の SceneDirector の EditMode 統合テストで、キャンセル窓内と PoNR 後の撤去・収束を確認済み。現行と SceneKernel 候補の Player フライトはいずれもロード中の撤去が 0 件。K2c の本配線では信号で順序を固定した EditMode 検証に引き継ぐ。Player 実経路でのロード中の撤去は未確認。 |
 
 ---
 
@@ -338,9 +347,9 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | T-05 | ✅ World Cell Generator（エディタツール、§6） | グリッド定義から N×N のシーン + SceneResource + Map 登録が生成される |
 | T-06 | ✅ `ISceneStreamingBackend` + `WorldStreamingController`（§8） | FakeBackend による純 C# テストで差分発火・ヒステリシス・in-flight 上限を検証 |
 | T-06.5 | ✅ Controller × 本物 SceneDirector 統合テスト（`SceneDirectorStreamingBackend`） | 施行表 T-06.5 の 5 テストが全グリーン（A-3 / A-5 の EditMode 版） |
-| T-07 | 実証スライス（**4×4 グリッド / セル 250m** + Player + 簡易コンテンツ） | Editor Play で横断できる |
-| T-08 | テレメトリ計測 + DebugStudio でのセル状態観測 | 距離政策の記録と Editor Play の読み出しは実装済み（S-9-4a）。資産・フレームの観測と性能実証は後続 |
-| T-09 | 受け入れ判定（§9）と撤退判断（§11） | 判定記録を本書に追記 |
+| T-07 | ✅ 参照フライトの実証（S-9-5/6） | `spring-full` の同じ経路を Editor と Player で完走（PR #363）。 |
+| T-08 | ✅ テレメトリ計測 + DebugStudio での観測（S-9-4a〜4d、S-9-5/6） | 政策・Scene・資産・フレームを観測し、範囲を定めた 9 問に保存記録と CLI で回答（PR #363）。 |
+| T-09 | ✅ S-9 の判定（S-9-7） | §9 に構造と測定範囲、§11 に撤退判断を記録。SampleGame の予算判定は W-8、本配線でのロード中撤去の確認は K2c。 |
 
 T-01〜T-03 はストリーミングと独立にフレームワークの価値がある（先行着手可・別コミット推奨）。
 
@@ -464,6 +473,11 @@ R-3 を「将来」から本チケットへ繰り上げ、`SwitchSceneCore` 冒�
 2. セルあたりのオーバーヘッド（SceneBase 生成・状態遷移・span 発行）が原因で A-1/A-2 を満たせないことが実測で示された場合
 
 判定時期は T-09。差し替えの場合も D-1（セル=シーン）と D-3（Controller 集約）は変更しない。
+
+**S-9-7 の決定（2026-12-28）:** Full ティアのセルは `ISceneStreamingBackend` から `IScenes` を使い、画面・季節と同じ Scene System で寿命を管理する。K2c ではその寿命判断を SceneKernel へ移す。親の閉鎖中の受付、旧い親の遅延要求と次の世代の分離、子孫の撤去順を共通の機構が担う。
+
+- H-1 の並行要求のガードと既存の統合テスト（T-01〜T-06.5）が成立している。S-9-5/6 の描画あり全回帰は失敗 0。SceneKernel 候補の参照フライトでも候補側だけ届かなかったセルは 0、フレーム時間は比較の許容範囲内だった。本配線は K2c で検証する。
+- 参照負荷では、セルあたりの Scene System の費用が予算超過の原因だと示す証拠は得ていない。AssetManagement 直結の比較や S-9-3 の層別測定は、より重い負荷で実際に予算を超え、費用の帰属が判断に必要になった時に検討する。基準値は [Streaming 現状仕様](../../../../docs/streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) にある。
 
 ---
 
