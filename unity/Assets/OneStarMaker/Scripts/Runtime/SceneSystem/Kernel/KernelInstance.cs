@@ -14,16 +14,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         Returned,
     }
 
-    /// <summary>名前だけの Add で、要求の子がどう祖先に結んだか（契約の変更 Δ7 を外した変種だけが書く事実）。</summary>
-    internal enum KernelAncestorJoin
-    {
-        None = 0,
-        /// <summary>同じ Add が作った祖先の子（Δ7 の (i)）。祖先の PreLoad の後に枠を取り、祖先の実体のロードはこの子の PreLoad を待つ。</summary>
-        CreatedWithAncestor,
-        /// <summary>既に在るロード中（Active の前）の祖先に合流した（Δ7 の (iii)）。祖先の PreLoad の後に枠を取り、祖先の実体のロードは待たない。</summary>
-        JoinedLoadingAncestor,
-    }
-
     /// <summary>親から見た、定義の持ち物の子の事実。作り直さない事と、PreLoad を待たない事を、終わった子の object を持たずに答える。</summary>
     internal enum KernelOwnedChild
     {
@@ -96,10 +86,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>この個体について最後に出した SceneState（書き手は port の向こう。中核は写しを出すだけ）。</summary>
         internal SceneState EmittedState;
 
-        // ── 契約の変更を外した変種（K1b の検査）だけが書く事実。既定の中核では既定値のまま（KernelContractVariant）。──
-        /// <summary>受理の時に書く: 祖先への結び方（Δ7 の (i)(iii)）。</summary>
-        internal KernelAncestorJoin AncestorJoin;
-
         // ── 1 回の pump の間だけの欄。書くのは KernelRecheck だけで、pump の外では既定値（探索の鍵と、出入りの費用の検査がこれに依る）。──
         /// <summary>閉じる側の見直しの候補に入っている。</summary>
         internal bool RecheckClosing;
@@ -155,7 +141,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             HoldsReadyRequest = false;
             PendingRemovals.Clear();
             EmittedState = SceneState.None;
-            AncestorJoin = KernelAncestorJoin.None;
         }
     }
 }

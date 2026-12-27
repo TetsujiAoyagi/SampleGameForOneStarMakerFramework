@@ -88,20 +88,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 return false;
             }
 
-            // 同じ Add が作った祖先の要求の子（Δ7 の (i) を外した変種だけが書く事実）は、定義の持ち物の子と同じに待つ。
-            foreach (KernelInstance x in m.Children)
-            {
-                KernelScanProbe.Look(1);
-                if (x.AncestorJoin == KernelAncestorJoin.CreatedWithAncestor && !x.IsClosed && !x.IsEnded
-                    && !(x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions)))
-                {
-                    // 変種だけが通る（変種は毎周、全部の個体を見直す）。待つ相手を絞らない。
-                    waitFor = null;
-                    always = true;
-                    return false;
-                }
-            }
-
             KernelInstance? p = m.Parent;
             waitFor = p;
             return p == null || (!p.IsEnded && p.Depth >= KernelStageTable.RequiredChildren);
