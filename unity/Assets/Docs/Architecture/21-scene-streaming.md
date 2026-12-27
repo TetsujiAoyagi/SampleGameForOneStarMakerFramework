@@ -323,6 +323,8 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | A-4 | 横断往復後、Addressables ハンドル数・managed/native メモリがベースラインへ復帰 | リーク 0 |
 | A-5 | 高速横断（ロード半径をロード完了前に通過する速度）でキャンセル/保留アンロードが機能 | 例外 0・A-3/A-4 を満たす |
 
+**観測（2026-12-27、参照フライト、[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)）:** 1 台の PC の Player（IL2CPP）で、`spring-full` の中央の横断・boost・teleport・往復を 2 周する飛行を 6 本流した。33.334 ms 以上の frame は 6 本を合わせて 1 回、content の Scene のロードの所要の p95 は 4.29 ms だった。A-1・A-2 の予算はまだ決まっていないので、この値は合否ではなく、予算を決める時の材料である。A-3・A-4 に当たる読みでは、静止の終わりに retain の外の resident は 0、Title に戻った後の `AssetRetention` の保持数は 2 周で増えなかった。この飛行ではロード中に外された個体が 0 なので、A-5 の「ロード完了前に通過する」経路は通っていない。値の一覧は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6 に在る。
+
 ---
 
 ## 10. 実装チケット

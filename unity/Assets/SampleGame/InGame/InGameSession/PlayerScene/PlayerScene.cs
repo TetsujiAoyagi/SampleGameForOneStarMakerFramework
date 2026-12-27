@@ -7,6 +7,8 @@ using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.CameraSystem.Stacking;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.SceneSystem.Transitions;
+using SampleGame.Common;
 using SampleGame.InGame.Player;
 using SampleGame.InGame.Streaming;
 using UnityEngine;
@@ -27,6 +29,7 @@ namespace SampleGame.InGame
     {
         private readonly ILogger<PlayerScene> _logger;
         private readonly ICameraSystem _cameraSystem;
+        private readonly ReferenceFlightDriver? _referenceFlight;
 
         private PlayerRigBindings? _rig;
         private FlyController? _flyer;
@@ -34,6 +37,7 @@ namespace SampleGame.InGame
         private CameraStackHandle? _stackHandle;
         private CancellationTokenSource? _bootstrapCts;
         private IInGameSessionServices? _sessionServices;
+        private IDisposable? _referenceFlightRig;
 
         public FlyController? Flyer => _flyer;
 
@@ -42,7 +46,8 @@ namespace SampleGame.InGame
             ISceneQuery sceneQuery,
             ILoggerFactory loggerFactory,
             ICameraSystem cameraSystem,
-            ICameraBackgroundApplier cameraBackgroundApplier)
+            ICameraBackgroundApplier cameraBackgroundApplier,
+            ReferenceFlightDriver? referenceFlight = null)
             : base(sceneResource, sceneQuery)
         {
             _logger = loggerFactory.CreateLogger<PlayerScene>();
@@ -53,6 +58,7 @@ namespace SampleGame.InGame
             {
                 throw new System.ArgumentNullException(nameof(cameraBackgroundApplier));
             }
+            _referenceFlight = referenceFlight;
             _logger.ZLogInformation($"Create PlayerScene");
         }
 
@@ -87,6 +93,7 @@ namespace SampleGame.InGame
 
         protected override UniTask OnPreUnLoadedImpl()
         {
+            ReleaseReferenceFlightRig();
             _bootstrapCts?.Cancel();
             return UniTask.CompletedTask;
         }
@@ -117,6 +124,29 @@ namespace SampleGame.InGame
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             return UniTask.CompletedTask;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            // 同期の終了は PreUnload を通らない。
+            if (disposing) ReleaseReferenceFlightRig();
+            base.Dispose(disposing);
+        }
+
+        private void ReleaseReferenceFlightRig()
+        {
+            _referenceFlightRig?.Dispose();
+            _referenceFlightRig = null;
+        }
+
+        private async UniTaskVoid LeaveToTitleAsync()
+        {
+            _sessionServices?.StopWorldOperations();
+            var result = await SceneFlow.EnterOutGameAfterArrival(Transitions, Self, SceneIds.Title, null);
+            if (result is { } settled && settled.Status != SceneTransitionStatus.Completed)
+            {
+                _logger.ZLogError(settled.Failure ?? settled.DisplayFailure, $"Player → Title 失敗 {settled}");
+            }
         }
 
         /// <summary>
@@ -178,6 +208,13 @@ namespace SampleGame.InGame
                 // 3 成分を float の値として渡す。文言 "Player ready at Cell stream spawn" は判定の照合が探すので変えない。
                 var spawn = WorldCellCatalog.SpawnPosition();
                 _logger.ZLogInformation($"Player ready at Cell stream spawn ({spawn.x:F1}, {spawn.y:F1}, {spawn.z:F1})");
+
+                if (_referenceFlight != null)
+                {
+                    var flyer = _flyer;
+                    _referenceFlightRig = _referenceFlight.AttachRig(
+                        flyer, () => flyer != null, () => LeaveToTitleAsync().Forget());
+                }
             }
             catch (OperationCanceledException)
             {

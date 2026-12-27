@@ -112,6 +112,11 @@ Summary では `ContentSceneLoad`、`UpdateActivationGate`、`SceneLoadPeriod` �
 
 [PR #345](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/345) の Editor Built Play で、Title → InGame の Summary 保存ログと CLI の 4 種の出力を照合した。Unity 6000.6.9f1、Direct3D11、`spring-planner-whitebox` を使用した。異なる 12 identity の native 区間に重なりはなく、保存範囲の `probeSequence` は連続した。
 
+飛行の記録を読む時の範囲（2026-12-27、[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)。Editor と Player の 24 本）:
+
+- 値は、飛行の log の `[ReferenceFlight] event=start` から `event=complete` までで数える。Player の起動の直後の窓には 85〜98 ms の間隔が在り、含めると飛行の値でない物が混ざる。
+- 待ちの区間は「観測の時刻 − 所要」から「それに `queueMicroseconds` を足した時刻」まで、保持の区間はそこから観測の時刻までと読む。ある行の待ちと、別の identity の保持が重なれば、その行は競合した待ちである。
+
 ### Scene の phase と要求の結末
 
 `ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は個体の同期片付けが戻る時に閉じる。`Release()` による一括解放では最後の phase は欠測する。ViewOut は `PreUnloading` より前なので phase のどれにも含まれない。

@@ -94,6 +94,10 @@ namespace OneStarMaker.Runtime.AssetManagement
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
                     "Scene identity is not reserved by the adopted scene source.", directory.BuildIdentity, directory.Target, sceneIdentity, string.Empty);
 
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+            if (_measuredSceneLoadGate != null) await _measuredSceneLoadGate.EnterExclusiveAsync(ct);
+            else
+#endif
             await _contentSceneLoadGate.WaitAsync(ct);
             try
             {
@@ -122,7 +126,11 @@ namespace OneStarMaker.Runtime.AssetManagement
                 _registry.AddScene(sceneIdentity, entry);
                 return new SceneHandle(sceneIdentity, entry);
             }
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+            finally { if (_measuredSceneLoadGate != null) _measuredSceneLoadGate.ExitExclusive(); else _contentSceneLoadGate.Release(); }
+#else
             finally { _contentSceneLoadGate.Release(); }
+#endif
         }
 
         /// <summary>
