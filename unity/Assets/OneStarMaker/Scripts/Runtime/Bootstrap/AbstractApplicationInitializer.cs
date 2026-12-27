@@ -275,6 +275,11 @@ namespace OneStarMaker.Runtime
 
                 // Config を構築（ConfigFile → 環境変数 → コマンドライン引数 の優先順）
                 _config = BuildConfig();
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+                // directory の登録より前に決める。不正な値を黙って既定に戻すと、別の幅の run を計画した幅の値として数えるので、起動の失敗にする。
+                if (ReadMeasuredSceneLoadWidth(_config) is { } measuredWidth)
+                    ((AssetManagement.AssetManagement)_assetManagement).UseMeasuredSceneLoadGate(measuredWidth);
+#endif
                 _contentDirectoryConfiguration = ReadContentDirectoryConfiguration(_config);
                 if (_contentDirectoryConfiguration != null && _assetManagement is AssetManagement.AssetManagement sealable)
                 {
@@ -418,6 +423,15 @@ namespace OneStarMaker.Runtime
                 // base 呼び出し忘れで DebugSocket が起動しない事故を避けるため。_services は上の _cts と一緒に null になる。
                 progress.Stage = "start-framework-services";
                 await _services!.StartAsync(ct);
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+                if ((_assetManagement as AssetManagement.AssetManagement)?.MeasuredSceneLoadGate is { } measuredGate
+                    && _services?.LoggerFactory is { } measuredLoggers)
+                {
+                    var socket = _services.DebugSocket;
+                    ReportMeasuredSceneLoadWidthAsync(measuredGate.Width, measuredLoggers.CreateLogger<AbstractApplicationInitializer>(),
+                        () => socket is not { IsRunning: true } || socket.GetRuntimeDiagnosticsSnapshot().HasActiveSession, ct).Forget();
+                }
+#endif
 
                 // Phase 2 拡張ポイント: HostedService 等の追加初期化
                 progress.Stage = "initialize-app-services";
@@ -1556,6 +1570,31 @@ namespace OneStarMaker.Runtime
         internal static string ReadEditorFirstScene(AppConfig config) =>
             config.GetString("content:firstScene", string.Empty).Trim();
 
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+        /// <summary>Scene の同時ロードの幅を測る run だけが置く設定。無ければ今の経路のまま動く。</summary>
+        internal const string MeasuredSceneLoadWidthKey = "measurement:contentSceneLoadWidth";
+
+        internal static int? ReadMeasuredSceneLoadWidth(AppConfig config)
+            => !config.ContainsKey(MeasuredSceneLoadWidthKey) ? null : config.GetString(MeasuredSceneLoadWidthKey) switch
+            {
+                "1" => 1,
+                "2" => 2,
+                var value => throw new InvalidOperationException($"{MeasuredSceneLoadWidthKey} must be 1 or 2, but was '{value}'."),
+            };
+
+        /// <summary>
+        /// 適用した幅を 1 回だけ log に書く。未接続の間の行は DebugStudio に届かず捨てられるので、届くようになるまで待つ。
+        /// </summary>
+        internal static async UniTask ReportMeasuredSceneLoadWidthAsync(int effectiveWidth, Microsoft.Extensions.Logging.ILogger logger,
+            Func<bool> canDeliver, CancellationToken ct)
+        {
+            // 接続の無いまま終わる起動では、書かずに終わる（取消は失敗ではない）。
+            if (!canDeliver() && await UniTask.WaitUntil(canDeliver, cancellationToken: ct).SuppressCancellationThrow())
+                return;
+            logger.LogInformation("[SceneLoadWidth] effective={EffectiveWidth}", effectiveWidth);
+        }
+
+#endif
         protected virtual UniTask<PlayerContentFixtureResult> OnPlayerContentReadyAsync(IAssetManagement assetManagement, CancellationToken ct)
             => UniTask.FromResult(new PlayerContentFixtureResult(Array.Empty<PlayerContentStage>(), null));
 

@@ -19,6 +19,25 @@ namespace OneStarMaker.Runtime.AssetManagement
         private readonly SemaphoreSlim _contentSceneLoadGate = new(1, 1);
         private readonly Dictionary<string, string> _contentSceneRepresentations = new(StringComparer.Ordinal);
 
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+        // null なら（設定が無ければ）今の gate をそのまま使う。幅 1 と 2 の比較に gate の実装の差を混ぜないよう、測る時は幅 1 もこちらを通す。
+        private MeasuredSceneLoadGate? _measuredSceneLoadGate;
+
+        internal MeasuredSceneLoadGate? MeasuredSceneLoadGate => _measuredSceneLoadGate;
+
+        /// <summary>
+        /// 測定用の gate へ切り替える。directory を登録する前に 1 回だけ。load の途中で替えると、取った gate と返す gate が食い違う。
+        /// </summary>
+        internal void UseMeasuredSceneLoadGate(int width)
+        {
+            if (_contentDirectory != null)
+                throw new InvalidOperationException("The measured scene load width must be set before a content directory is installed.");
+            if (_measuredSceneLoadGate != null)
+                throw new InvalidOperationException("The measured scene load width is already set.");
+            _measuredSceneLoadGate = new MeasuredSceneLoadGate(width);
+        }
+
+#endif
         internal string? FindContentSceneRepresentationForTests(string identity)
             => _contentSceneRepresentations.TryGetValue(identity, out var representation) ? representation : null;
 
@@ -52,13 +71,21 @@ namespace OneStarMaker.Runtime.AssetManagement
             try
             {
                 if (!IsInstalledContentDirectory(directory)) return;
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+                if (_measuredSceneLoadGate != null) await _measuredSceneLoadGate.EnterExclusiveAsync();
+                else
+#endif
                 await _contentSceneLoadGate.WaitAsync();
                 try
                 {
                     if (!IsInstalledContentDirectory(directory)) return;
                     await directory.StopAndDrainAsync();
                 }
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+                finally { if (_measuredSceneLoadGate != null) _measuredSceneLoadGate.ExitExclusive(); else _contentSceneLoadGate.Release(); }
+#else
                 finally { _contentSceneLoadGate.Release(); }
+#endif
             }
             finally { _contentAssetLoadGate.Release(); }
             // native terminal より先に scene 台帳を列挙すると、遅れて成功した Scene が列挙から漏れる。
@@ -180,6 +207,10 @@ namespace OneStarMaker.Runtime.AssetManagement
             var gateAcquired = false;
             try
             {
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+                if (_measuredSceneLoadGate != null) await _measuredSceneLoadGate.EnterLoadAsync(sceneIdentity, ct);
+                else
+#endif
                 await _contentSceneLoadGate.WaitAsync(ct);
                 gateAcquired = true;
                 if (probe != null) probe.GateAcquired();
@@ -223,7 +254,15 @@ namespace OneStarMaker.Runtime.AssetManagement
             {
                 LoadProbeTelemetry.Point? end;
                 try { end = probe?.CaptureEndTime(); }
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+                finally
+                {
+                    if (gateAcquired && _measuredSceneLoadGate != null) _measuredSceneLoadGate.ExitLoad(sceneIdentity);
+                    else if (gateAcquired) _contentSceneLoadGate.Release();
+                }
+#else
                 finally { if (gateAcquired) _contentSceneLoadGate.Release(); }
+#endif
                 if (end.HasValue) probe!.Complete(sceneIdentity, stage, success, end.Value);
             }
         }

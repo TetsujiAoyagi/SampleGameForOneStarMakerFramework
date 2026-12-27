@@ -12,8 +12,10 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         private readonly IUnityPlayerBuildPipeline _pipeline;
         internal UnityPlayerBuildAdapter(IUnityPlayerBuildPipeline? pipeline = null) => _pipeline = pipeline ?? new UnityPlayerBuildPipeline();
+        /// <param name="settings">build する種類。追加の define はここからだけ取る。</param>
         /// <param name="passedDefines">Unity に渡した options から読んだ追加の define。受領書に書き、どの build かを後から確かめる。</param>
-        internal BuildReport Build(string bootstrapScene, string executablePath, string metadataDirectory, out string[] passedDefines)
+        internal BuildReport Build(PlayerBuildKindSettings settings, string bootstrapScene, string executablePath, string metadataDirectory,
+            out string[] passedDefines)
         {
             var options = new BuildPlayerOptions
             {
@@ -21,7 +23,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 target = BuildTarget.StandaloneWindows64,
                 subtarget = (int)StandaloneBuildSubtarget.Player,
                 options = BuildOptions.DetailedBuildReport,
-                extraScriptingDefines = Array.Empty<string>(),
+                extraScriptingDefines = settings.MeasurementDefine == null ? Array.Empty<string>() : new[] { settings.MeasurementDefine },
             };
             // Unity 6.6 API。reflection は旧 Editor で黙って落とさず、存在しなければ build 前に拒否する。
             object boxed = options;
