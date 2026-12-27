@@ -3,25 +3,26 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`、revision 2（外部計画レビュー1巡目反映、未凍結）
+- status: `A`、revision 3（外部計画レビュー完了、未凍結）
 - task: `regression-gate-timing`
 - branch: `codex/regression-gate-timing`
 - implementation base commit: `da0104c6bbd89929097a1589d6d2b3a8c84070d4`
 - implementation head commit: 未固定
 - A3 凍結記録: 未凍結
-- risk: `normal`。watcher/runner の後段から読む診断。Unity の suite、process の所有権、gate の合否に触れない。
+- risk: `normal`。診断は watcher/runner の後段に置き、Unity の suite、process の所有権、runner の合否は既存契約を使う。標準入口では既存 watcher の終了確認が必須になる。これは直接 runner から切り替える標準ゲートの判定を厳しくする変更なので、以下を owner の凍結判断に含める。
+- 凍結時の確認事項: 新しい標準入口で watcher exit 2〜6 の回はゲート不成立。たとえば `MaxMinutes` 超過で exit 4 が先に返った回は、その後 Unity が自然終了して `passed` step が出ても不成立を維持する。明示の旧コマンドで凍結済みの計画はその条件を使う。
 - owner: root
 - created: 2026-12-27
 - expires: 2027-02-28 または Phase D で harvest
 - harvest to: [Harness の利用手順](../../tools/Harness/README.md)、[全回帰ゲートの運用](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)、[K 系列への引渡し](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)
 - Phase A snapshot / Phase B result snapshot / 判定 evidence / C' blind bundle: 未生成。tracked HANDOFF 方式を使用。
-- 引継ぎ票: Phase A3 の外部計画レビュー2巡目。Draft PR の現 head で、前巡の阻害3件の解消と修正差分を確認する。Phase B の着手は外部計画レビュー収束と owner の凍結承認後。
+- 引継ぎ票: Phase A3 の owner 凍結判断。外部計画レビュー2巡目で阻害3件は解消、新規阻害なし。非阻害2件の採否は §5.1。承認された revision と凍結記録を確認できる commit を別 session の Phase B へ渡す。
 
 ## 1. 目的と対象外
 
 - 目的: 全回帰ゲートを1回流すごとに時間分析を自動で残し、K系列の担当AIが、どの待ちやテストに手を付けると全回帰の実時間を削れそうかを、後から原記録まで辿って判断できるようにする。
 - 利用者: 全回帰ゲートを実行する検証担当と、次の短縮施策を選び効果を確認するK系列の担当AI。
-- 対象外: テストの選別・並列化・高速化、合否と stall 例外の改訂、明示承認済みの旧ゲートの再凍結、既存 run の一括移行、別 PC の履歴共有、DebugStudio/Elastic の取込・UI。K3/K4/K6 の原因の切り分けや V4 の選別条件は [検証の層 §6.3](VERIFICATION_LAYERS_PROGRAM.md#63-v2v5-と-r1-の範囲各-a1-への入力) に送る。
+- 対象外: テストの選別・並列化・高速化、runner の合否と stall 例外の改訂、明示承認済みの旧ゲートの再凍結、既存 run の一括移行、別 PC の履歴共有、DebugStudio/Elastic の取込・UI。標準入口の終了確認は §0 と §2 のとおり。K3/K4/K6 の原因の切り分けや V4 の選別条件は [検証の層 §6.3](VERIFICATION_LAYERS_PROGRAM.md#63-v2v5-と-r1-の範囲各-a1-への入力) に送る。
 
 ### 現況と保存先
 
@@ -29,6 +30,7 @@
 - 現在の runner は `step.json` に runner/process の時間、XML の root 時刻・duration と結果を保存する。slot は `run-slot.json`、終了観測は `watch-summary.json` と `launcher.json`、停止時は `stall-note.json`。XML は assembly / fixture / leaf の時間を含む。保存済みの2026-12-20の描画あり run（4,509件）で同じ構造を確認した。時刻・個別計測が足りず試行同士を比較できなかった事例もある。[Unity テスト計測調査](UNITY_TEST_TIMING_STUDY.md)
 - その旧 run を読み取り専用で照合した。runner 3,483.732 秒、slot 0.288 秒、Unity 起動から XML 開始の表示差 62.49 秒、XML root 3,246.8847604 秒、XML 終了から Unity 終了確認までの表示差 170.52 秒（強制停止あり）。step の GUID、raw XML/log の合成 hash、watcher と launcher の PID/exit は一致した。K2以前の実行であり、このスライスでは出力形式の確認にだけ使う。
 - 同じ XML の leaf 27 件の完全名に、URL または絶対パスに見える文字列があった。分析 JSON の表示名は assembly 名・型名・メソッド名から作り、パラメーターを含む完全名は原 XML に保持する。分析からの照合には完全名を含むキーの SHA-256 と実行内の出現順を使う。
+- 外部レビュー2巡目後に同じ Windows 端末で読み取り専用の計時を1回行った。clean checkout の `git rev-parse HEAD` と porcelain 取得は計0.28秒。保存済み4,509件の raw は、pwsh 起動、step/summary 読取、XML 約4.65 MB・ログ約15.57 MB の読取と合成 hash 照合、安全な XML 解析、341 suite と leaf の簡易集計まで1.32秒だった。ローカルの既存 raw を使った参考値。新入口、終了直後の負荷、復帰照合の全工程、書込、6,048件の実測は含まない。
 - **提案は Harness で集計し、原本は同じ全回帰 Evidence に、比較用 JSON は同一ユーザーの worktree 外に置く。** Artifact Storage の既存 bundle に原本と同じ回の分析を収録する。受渡しと改ざん検知を既存の stage/fetch に任せ、AI は直近の分析を作業 checkout や task の横断検索なしで読める。task 終了から30日で原本の保持が満了しうる。比較に必要な数値と由来だけを残す JSON は独立して読める。原本が満了した回は二次資料として扱う。[Evidence 保存規約](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)
 - Artifact Storage 単独は保存箇所が一つになる。現行の task 単位の取得と満了では、後続が全 run の一覧と元の分析値を保って読む用途が弱い。DebugStudio はゲームから届く Telemetry の収集・取込・表示を持つ。同じ分析を載せると viewer と運用面を増やす。担当 AI は file を直接読めるので、表示の必要が出た時に同じ JSON を読む口を検討する。
 
@@ -95,7 +97,7 @@ exit 0 または 2 で、復帰時の `WATCH_SUMMARY` が実 exit と一致し�
 
 1. 計時処理を terminal な証拠の offline 読取として実装し、XML の assembly/fixture の親を辿る。結果と時間の出所は JSON の相対参照で示す。未知の schema や不足する資料は原値を修正せず理由を出す。
 2. 標準入口を watcher の外側に置く。`OutputRoot` は一回専有とし、Unity が受け取る path は延ばさない。wrapper が起動前に空を確認し、非空または確認不能なら計時用の記録を作らず watcher に渡す。正式な拒否と exit は watcher に任せる。一度空を観測した場合でも、watcher が今回の launcher と raw を結べる出力を返した回だけに書き、exit 1 や例外文面から既存の raw を今回のものと推定しない。
-3. 起動前の観測は wrapper のメモリに保持する。worktree と出力の外にある private `OneStarMaker/RegressionTiming/v1/pending/<attemptId>/` は期限付きの補助書込みに使う。private 側が失敗してもメモリを正本にして watcher を起動する。復帰時は実 exit と stdout の summary を取り込み、上表に従う。確定条件の揃った回は、private の事前書込みの成否にかかわらず、開始/復帰記録と要約を raw 側へ先に確定し、同じ要約を履歴へ保存する。転記失敗や未終了の回は、両観測と状態を残せる範囲で private に保持する。`pending/` は履歴の集計対象外。両方の JSON を確定できた時だけこの呼出が作った private 一時記録を片付ける。
+3. 起動前の観測は wrapper のメモリに保持する。worktree と出力の外にある private `OneStarMaker/RegressionTiming/v1/pending/<attemptId>/` は期限付きの補助書込みに使う。private 側が失敗してもメモリを正本にして watcher を起動する。復帰側の worker は最初に Git を観測し、捕捉済みの実 exit・`WATCH_SUMMARY` と開始/復帰の観測を保存する。§2 の launcher/step/marker の終了確認が揃えば raw 側を優先し、転記失敗や未終了なら private 側に置く。この保存を XML・log の hash、leaf 集計、要約生成より先に行う。観測の保存だけでは時間分析の確定やゲート通過を示さない。確認済みの計時要約は raw 側へ確定し、同じ bytes を履歴へ保存する。`pending/` は履歴の集計対象外。raw と履歴の要約を確定できた時だけこの呼出が作った private 一時記録を片付ける。
 4. 事前の Git 観測と private 補助書込みの待ちは合計最大10秒。観測を先に wrapper に返し、補助書込みを待ち切れなくても保持した観測を使う。watcher 復帰後は `REGRESSION_WATCH_EXIT` を先に通知し、Git 観測・raw 検証・保存を専用の計時 worker に渡して最大30秒待つ。事前・事後の計時 worker とその子の標準入出力 handle は呼び手の pipe から分離する。期限を超えたら wrapper が自分で起動した計時 worker とその子だけに停止を要求し、停止確認・stream の EOF を待たず `REGRESSION_TIMING` に `timeout` と保存未確認を記録して watcher の実 exit で返る。他の Unity、runner、watcher、作業の process は停止対象外。期限到達時の一時ファイルは確定と読まない。再処理は確定済みファイルと private 記録がある場合だけ §2 の規則で行う。
 5. T2 の標準入口を新 wrapper にする。watcher の `MaxMinutes`、grace 後の所有確認と停止を標準に適用する。直接 runner を指定して凍結した旧計画と限定再試行は従来経路を使える。既存 Evidence の選択ファイルに計測記録を添え、Artifact Storage の保持設定と公開範囲は既存規約を使う。同一 run の関係付けが既存の marker・raw と wrapper 記録で成立しない場合、watcher/runner の契約を Phase B で広げず A に戻す。
 
@@ -103,6 +105,7 @@ exit 0 または 2 で、復帰時の `WATCH_SUMMARY` が実 exit と一致し�
 
 - T1 起点／判定必須: `pwsh -NoProfile -File tools/Harness/tests/RegressionGateTiming.Tests.ps1`（新設）、既存 `WatchUnityRun.Tests.ps1` / `UnityTestRunner.Tests.ps1` / `UnityRunSlot.Tests.ps1`。判定 C は別 session・固定実装 head で、正常、既知 stall、watcher exit 1〜6、未捕捉 runner PID、事前失敗、step/slot/hash/marker 欠落・混線、負値・時刻精度、パラメーター付き同名・skip、書込拒否と再処理、異なる root への fetch・同時確定を確認する。テストの期待は §2 の値・状態から導く。本番集計へ渡す fixture と期待を同じ集計関数で生成しない。実装の赤 patch はなし。判定 C 専用照合 script はなし（固定 fixture の既存形式の suite と、取得案内を使った機械出力／原本の照合）。
 - 外部レビューで具体化した fixture は §2 の復帰表の各行（exit 2 の確認済み／未確認を含む）、exit 3/4/5/6 の後に `passed` step が現れる場合、既存非空 root と空 root からの launch 前失敗、stdout/stderr・exit と追加行の順、任意 Unity 引数の透過、計時 worker の期限、private だけ拒否・raw だけ拒否・両方拒否、起動元ローカル復旧と fetch copy の読み取り専用を含む。計時 worker またはその子の停止が未確認でも、呼び手が期限後に wrapper の実 exit と stream の完了を受け取れることを確認する。違う profile の fixture を使い、別 PC のコピーに対して履歴を変更しないことを機械確認する。
+- 期限の fixture では、開始/復帰記録を保存した後、集計中に worker を打ち切る。raw に記録済みなら読み取り専用の再集計、raw 転記が拒否され private の両記録が残った場合は `-RecoverLocal` で、期限切れが無い対照と同じ要約を得る。これらの手動再集計に wrapper の30秒制限は適用しない。観測の保存前に打ち切った回は復旧の入力が欠けたまま扱う。T2 は起動前の観測時間と実際の計時 worker 所要を出力から確認する。
 - 保存・読取り: C は同一 Windows ユーザーの PowerShell 7 で、一回の offline fixture の raw と JSON を指定して既存 `evidence stage` を使う。新しい session 側は head または attempt ID から履歴と取得案内を見つけ、`fetch` して hash、相対配置と必須内容、履歴を照合する。既存保存済みの 4,509 件は XML 集計の形式確認に利用可。正式な head を立証できない旧 run を基準試料として登録しない。A0 で Workflow の task 開始と同一ユーザー領域の存在を確認済み。新入口と既存 stage/fetch の組合せは未確認。C の最初の確認点とし、操作が不成立なら元資料を保持して原因を切り分ける。別環境への自動 fallback は行わない。
 - 判定 C の高コスト証拠: なし。T2 の実運用出力: 通常の最終 head の T2 を新入口で1回（`-WithGraphics` 固定。空 filter、全 EditMode）。適用除外なし。検証開始前に Harness の停止規則を読む。従来の raw に加え計時の出所と report ID を §7 に記録し、同じ invocation の原本の時刻差、step、XML の別集計を照合する。T2 は判定 C の受け入れと監査に使わない。動作確認は対象なし（新しい実行経路は offline fixture で確認し、実 Unity は全回帰時。目視や人間の判断条件はなし）。
 - 機械検査: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1` と上の offline suite。実行する PowerShell はユーザーが通常使用する非仮想化 Windows の PowerShell 7。raw はログを明示選択し保護名と公開可否を確認。取得案内の実値は Git 外に置く。
@@ -126,7 +129,9 @@ exit 0 または 2 で、復帰時の `WATCH_SUMMARY` が実 exit と一致し�
 | F6（exit、stream、Unity 引数） | 採用。実 exit と元の stream、既存の3引数の透過、合否の読みと時間比較に持つ値を明記した。 |
 | F7（非空 root の拒否を exit から推定） | 採用。起動前の空の確認と、今回の終了証拠なしに保存を始めない条件を追加した。 |
 
-目的・利用者と大枠の配置は初回 A2 のまま。A2 アーキテクチャ担当が wrapper の待ち、raw と履歴の所有・復旧の差分を再確認した（確認 copy SHA-256 `b96dea67340c5634d2c5acfc80b8e5de1fb73974014608ab8999756431095460`）。復旧の導線は閉じたという所見。期限後も生存する計時 worker の子が呼び手の pipe を保持できるという指摘は採用し、handle 分離と EOF の試験を加えた。外部計画レビュー2巡目の差分確認を待つ。
+目的・利用者と大枠の配置は初回 A2 のまま。A2 アーキテクチャ担当が wrapper の待ち、raw と履歴の所有・復旧の差分を再確認した（確認 copy SHA-256 `b96dea67340c5634d2c5acfc80b8e5de1fb73974014608ab8999756431095460`）。復旧の導線は閉じたという所見。期限後も生存する計時 worker の子が呼び手の pipe を保持できるという指摘は採用し、handle 分離と EOF の試験を加えた。
+
+[外部計画レビュー2巡目](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/364#pullrequestreview-6519011479)（Claude Code、対象 `317a5990c67e013ec9786c71dd34a679e004fec1`）で F1〜F3 の解消と新規阻害なしを確認。非阻害の N1 は採用し、復帰観測の先行保存と期限切れ後の再集計 fixture を追加した。§1 の既存 raw の計時を根拠に事前10秒・復帰後30秒の値を維持し、実際の経路の所要は T2 で確認する。N2 は採用し、標準ゲートの判定が厳しくなる箇所を §0 の凍結時の確認事項に移した。Phase A の目的、配置、終了の判定条件と保存先の所有は変更していないため、追加の A2 は行わない。外部計画レビューは完了。owner の凍結承認待ち。
 
 ## 6. Phase B 実装結果
 
