@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E の NO-GO の原因だった `reference-flight.ps1` の起動前の検査を直した。次は差分だけの発見 C。B-2 は未着手）
+- status: `C`（revision 1。判定 E の NO-GO の原因だった `reference-flight.ps1` の起動前の検査を直し、差分だけの発見 C は阻害なしで終わった。次は判定 E の続き。B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
@@ -17,10 +17,10 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E（NO-GO）の分は固定済み（生の証拠と判定の記録の 2 つ。local）。有効な飛行の証拠は未取得。Hβ の分は未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα は、発見 C が阻害なしで終わった時に `cb6cd53515477b38e550b25da115711df4e151f4` で固定する（修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: B-1 の修正は済み（§6 の「B-1 の修正」）。次は **発見 C の担当**（新しいセッション。差分だけを見る）。
-  - する事: `041db3c0911db4ffbefe30a89d2b230c5846731b` から `cb6cd53515477b38e550b25da115711df4e151f4` までの、`docs/` を除く差分（`tools/Harness/reference-flight.ps1` と、その offline test の 2 file）を読み、阻害の有無を §7 に書く。`unity/` の差分は 0。
-  - その後: 新しい Hα の固定 → 判定 E の続き（E-S 2 本と E-V 1 本、E3〜E6 の照合、1 本目の後の対照の本数の判断）→ 判定 P。
+- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した。並行の独立レビューの阻害で code が変わった時は、固定し直す（修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: B-1 の修正と、差分だけの発見 C は済み（§6 の「B-1 の修正」、§7 の「発見 C（B-1 の修正）」）。次は **判定 E の続きの担当**（新しいセッション）。
+  - 始める条件: 同じ差分の独立レビューに、未解決の阻害が無い事（進行役が確かめてから起動し、§8 に記録する）。
+  - する事: 新しい Hα で、判定必須の test の限定 run と patch 10 件を取り直し、E-S 2 本と E-V 1 本を流し、E3〜E6 を照合し、1 本目の後に対照の本数を判断する。その後は判定 P。
   - 判定 E の続きで使う物: 照合 script と合成の場合（通過済み）。所在は「判定の記録」の取得案内に在る。
   - 証拠の取り直し（進行役の決定。[flow](../../.agents/skills/osm-workflow/references/flow.md) の「限定 run と patch の run の再利用」）: 差分に `tools/Harness/` が入るので、点検 3 により、限定 run と patch 10 件は新しい Hα で全部取り直す（patch は同じ bytes を使う）。Hα の Player と content は、`unity/` の差分が 0 で、差分の file が build の入力でなければ再利用し、理由を判定の記録に書く。
   - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。
@@ -572,6 +572,23 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - 未実行: Unity の test は流していない。B が同じ内容で起点 filter の 160 件を通していて、code の読みで再現の要る疑いが出なかったためである。判定必須の test の限定 run、patch の run、実機の証拠は判定 C で取る。
 - 未確認事項: §6 の「未実行」に書かれた実機の経路（Editor の `spring-full`、script の本番の run、受領書の新しい欄を持つ Player の build）。
 - 担当: B とは別の新しいセッション（Claude Opus 5.6）。独立レビューの所見は読んでいない。PR のコメントは、自分の読みを終えた後に読んだ（外部の計画レビュー 2 件と実装レビューの依頼文だけで、実装への所見は無かった）。
+
+### 発見 C（B-1 の修正。差分だけ）
+
+- 種別: 発見。GO の判定はしていない。
+- 対象: `041db3c0911db4ffbefe30a89d2b230c5846731b` から `cb6cd53515477b38e550b25da115711df4e151f4` までの、`docs/` を除く差分。`reference-flight.ps1`（+2 行）と `ReferenceFlight.Tests.ps1` の 2 file だけで、`unity/` の差分は 0。固定した commit の差分を直接読んだ。
+- 構造適合: 適合。直した所は、起動の前と飛行の間の 2 つの検査が共に通る `Get-OtherUnityProcess` の中の 1 か所で、責務・依存・配置は変わらない。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし。
+- 確かめた事:
+  - `$null` を除いた後も、他の Editor・自分の Editor とその worker・path を読めない process の見分け方は変わらない。
+  - 一覧の取得そのものが失敗した時は、0 件と読まずに例外で止まる（失敗する取得に差し替えて動かした）。「無い」と「読めない」は混ざらない。
+  - 足した test は、直した 1 行を外した写しで、判定 E と同じ例外になって赤になる。
+  - `Unity.exe` が 1 つも無い実際の PC で、一覧の戻り値は `$null` になり、検査は 0 件を返す。
+  - 誤った実装の patch の言明（X1〜X6・X12〜X14・X18）は、どれも `unity/` の code と test だけを通るので、前の発見 C の読みは変わらない。run は §0 の決定どおり全部取り直す。
+- 実行したテスト: `ReferenceFlight`（13 件）、`S94aListeners`（15 件）、`S94cFrameTelemetry`（44 件）、`ScenarioDriver`（23 件）が全部成功。`contract-audit` と `docs-audit` は違反 0。
+- 未実行・未確認: Unity の test・build・飛行。修正した script の本番の飛行は、判定 E の続きで初めて流れる。
+- 担当: B-1 の修正・判定 E とは別の新しいセッション（Claude Opus 5.6）。並行の独立レビューの所見は読んでいない。
 
 ### 判定 C
 
