@@ -127,7 +127,7 @@ namespace SampleGame.InGame.Player
                         _state = State.Resting;
                         _elapsed = 0d;
                         _phase = "rest";
-                        _logger.ZLogInformation($"[ReferenceFlight] event=phase route={ReferenceFlightRoute.Version} lap={_lap} phase={_phase} observationUs={_observationMicroseconds()} frame={CurrentFrame()}");
+                        _logger.ZLogInformation($"[ReferenceFlight] event=phase route={ReferenceFlightRoute.Version} lap={_lap} phase={_phase} observationUs={_observationMicroseconds()} frame={CurrentFrame()} nativeBytes={UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()} managedBytes={GC.GetTotalMemory(false)}");
                         break;
                     case State.Resting when _startOffer != null:
                         _elapsed += context.UnscaledDeltaTime;
@@ -224,7 +224,7 @@ namespace SampleGame.InGame.Player
             _phase = phase;
             // Vector3 のまま渡すと App の log の JSON formatter が例外になり、行ごと落ちる。
             var position = rig.Position;
-            _logger.ZLogInformation($"[ReferenceFlight] event=phase route={ReferenceFlightRoute.Version} lap={_lap} phase={phase} observationUs={_observationMicroseconds()} frame={CurrentFrame()} x={position.x:F2} y={position.y:F2} z={position.z:F2}");
+            _logger.ZLogInformation($"[ReferenceFlight] event=phase route={ReferenceFlightRoute.Version} lap={_lap} phase={phase} observationUs={_observationMicroseconds()} frame={CurrentFrame()} x={position.x:F2} y={position.y:F2} z={position.z:F2} nativeBytes={UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()} managedBytes={GC.GetTotalMemory(false)}");
         }
 
         private void Fail(string reason, Exception? exception)

@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Commit,
     [Parameter(Mandatory)][string]$RunId,
-    [Parameter(Mandatory)][ValidateSet('E', 'P', 'WE', 'WP')][string]$Group,
+    [Parameter(Mandatory)][ValidateSet('E', 'P', 'WE', 'WP', 'K')][string]$Group,
     [string]$PlayerDirectory = '',
     [string]$CellCenters = '',
     [ValidateSet('spring-full', 'spring-planner-whitebox')][string]$EditorContentSet = 'spring-full',
@@ -12,7 +12,8 @@ param(
 # 参照フライトの run を決まった順に流し、起動の条件と原記録を保存する。値の計算と合否の判定はしない（記録を読む側が行う）。
 # 1 run が 1 case で、失敗した run の所で止まる。取り直しは、同じ RunId に -Only 'P-3,P-4' のように続きの名前を渡す。
 #   E  : Editor の installed の Built Play。P  : 遊べる Player。WE・WP : 同時ロードの幅を明示した Editor・測定用の Player。
-# Player は build しない。P・WP は、build 済みの folder（-PlayerDirectory）と、Editor の run が保存した cell-centers.json
+#   K  : 今と候補の中核の比べ（実験の branch だけ。docs/handoff/SCENE_KERNEL_CANDIDATE_FLIGHT.md）。段ごとに -Only で流す。
+# Player は build しない。P・WP・K は、build 済みの folder（-PlayerDirectory）と、Editor の run が保存した cell-centers.json
 # （-CellCenters）を受け取る。始める前に、他の Unity を全部閉じておく。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -35,13 +36,25 @@ function Get-FlightPlan([string]$group) {
             foreach ($width in 1, 2, 2, 1, 1, 2, 2, 1) { $index++; , @("WP-$index", 'Summary', $width) }
             , @('WP-V', 'Verbose', 2)
         }
+        'K' {
+            , @('K2-1', 'Summary', 0, 'current')
+            , @('K2-2', 'Summary', 0, 'candidate')
+            , @('K3-W', 'Summary', 0, 'current')
+            1..4 | ForEach-Object { , @("K3-$_", 'Summary', 0, 'current') }
+            , @('K4-W', 'Summary', 0, 'current')
+            $index = 0
+            foreach ($side in 'current', 'candidate', 'candidate', 'current', 'current', 'candidate', 'candidate', 'current') { $index++; , @("K4-$index", 'Summary', 0, $side) }
+            , @('K4-V1', 'Verbose', 0, 'current')
+            , @('K4-V2', 'Verbose', 0, 'candidate')
+        }
     }
     $order = 0
     foreach ($row in $rows) {
         $order++
-        $pair = if ($row[0] -match '^WP-(\d)$') { [int][math]::Ceiling([int]$Matches[1] / 2) } else { $null }
+        $pair = if ($row[0] -match '^(?:WP|K4)-(\d)$') { [int][math]::Ceiling([int]$Matches[1] / 2) } else { $null }
         [pscustomobject]@{ name = $row[0]; order = $order; level = $row[1]; width = $(if ($row[2]) { $row[2] } else { $null })
-            pair = $pair; warmUp = $row[0].EndsWith('-W'); place = $(if ($group.EndsWith('E')) { 'Editor' } else { 'Player' }) }
+            pair = $pair; warmUp = $row[0].EndsWith('-W'); place = $(if ($group.EndsWith('E')) { 'Editor' } else { 'Player' })
+            side = $(if ($row.Count -gt 3) { $row[3] } else { $null }) }
     }
 }
 
@@ -54,13 +67,16 @@ function Get-FlightEnvironment($run) {
         SAMPLEGAME_DEBUGSOCKET__CONNECTURI = 'ws://127.0.0.1:5011/debugsocket/'
     }
     if ($null -ne $run.width) { $values['SAMPLEGAME_MEASUREMENT__CONTENTSCENELOADWIDTH'] = [string]$run.width }
+    # 側は run ごとに置く。寿命の span は、片方の側だけが費用を払わないように、両方の側で止める（計画の D2）。
+    if ($null -ne $run.side) { $values['OSM_SPIKE_NO_LIFETIME_SPANS'] = '1' }
+    if ($run.side -ceq 'candidate') { $values['OSM_SPIKE_KERNEL'] = 'default' }
     return $values
 }
 
 function Invoke-WithFlightEnvironment($values, [scriptblock]$Action) {
-    # 起動する process は、この process の環境を引き継ぐ。人の手元に残った SAMPLEGAME_ の値を混ぜない。
+    # 起動する process は、この process の環境を引き継ぐ。人の手元に残った SAMPLEGAME_・OSM_ の値を混ぜない。
     $saved = @{}
-    foreach ($item in @(Get-ChildItem env: | Where-Object { $_.Name -like 'SAMPLEGAME_*' })) { $saved[$item.Name] = $item.Value }
+    foreach ($item in @(Get-ChildItem env: | Where-Object { $_.Name -like 'SAMPLEGAME_*' -or $_.Name -like 'OSM_*' })) { $saved[$item.Name] = $item.Value }
     try {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
         foreach ($name in $values.Keys) { [Environment]::SetEnvironmentVariable($name, $values[$name]) }
@@ -275,6 +291,8 @@ function Invoke-ReferenceFlight($context, $run) {
     $editor = $null
     $savedSettings = $null
     $application = $null
+    # Player の log は run ごとに分ける。側の行と [KernelWiring] の Error はここだけに出るので、失敗した run でも残す。
+    $playerLog = Join-Path ([IO.Path]::GetTempPath()) ('osm-flight-player-' + [guid]::NewGuid().ToString('N') + '.log')
     $helper = Start-ScenarioHelper $context -Executable $hostExe -Arguments @('--listen') -WorkingDirectory (Split-Path $hostExe) -TimeoutMs 10000
     $studioProcess = Get-Process -Id $helper.Pid
     $null = $studioProcess.Handle
@@ -283,7 +301,7 @@ function Invoke-ReferenceFlight($context, $run) {
         if ($null -ne $player) {
             $started = Invoke-WithFlightEnvironment $values {
                 Start-ScenarioHelper $context -Executable $player.executable -WorkingDirectory (Split-Path $player.executable) -TimeoutMs 30000 -KillOnTimeout `
-                    -Arguments @('-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720')
+                    -Arguments @('-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720', '-logFile', $playerLog)
             }
             $application = Get-Process -Id $started.Pid
             $ownUnity = 0
@@ -326,6 +344,12 @@ return "restored";
             if ($application.ExitCode -ne 0) { throw "The Player exited with $($application.ExitCode)." }
         }
     } catch { $errors.Add($_) }
+    try {
+        if ($null -ne $player) {
+            if (![IO.File]::Exists($playerLog)) { throw 'The Player wrote no log.' }
+            [void](Save-ScenarioArtifact $context -Name 'player.log' -Path $playerLog)
+        }
+    } catch { $errors.Add($_) }
     Close-StatsHelper $context $studioProcess
     try {
         # 保存は DebugStudio が書き終えて閉じた後にだけ読む。
@@ -342,7 +366,7 @@ return "restored";
     if ($errors.Count) { throw $errors[0] }
 }
 
-if ($Group.EndsWith('P') -and !$DryRun) {
+if ($Group -cin 'P', 'WP', 'K' -and !$DryRun) {
     if (!$PlayerDirectory -or !$CellCenters) { throw "Group $Group needs -PlayerDirectory and -CellCenters." }
     [void](Get-PlayerFacts ([IO.Path]::GetFullPath($PlayerDirectory)) $Group.StartsWith('W'))
     $CellCenters = [IO.Path]::GetFullPath($CellCenters)

@@ -58,7 +58,26 @@ try {
         Assert ((Get-PlanText 'WP') -ceq ('WP-W:Summary:1: WP-1:Summary:1:1 WP-2:Summary:2:1 WP-3:Summary:2:2 WP-4:Summary:1:2 ' +
             'WP-5:Summary:1:3 WP-6:Summary:2:3 WP-7:Summary:2:4 WP-8:Summary:1:4 WP-V:Verbose:2:')) (Get-PlanText 'WP')
         Assert (@(Get-FlightPlan 'WP' | Where-Object warmUp).Count -eq 1 -and @(Get-FlightPlan 'WP' | Where-Object place -CNE 'Player').Count -eq 0) 'WP warm-up or place'
+        $k = @(Get-FlightPlan 'K' | ForEach-Object { "$($_.name):$($_.level):$($_.side):$($_.pair):$($_.warmUp)" }) -join ' '
+        Assert ($k -ceq ('K2-1:Summary:current::False K2-2:Summary:candidate::False K3-W:Summary:current::True K3-1:Summary:current::False K3-2:Summary:current::False ' +
+            'K3-3:Summary:current::False K3-4:Summary:current::False K4-W:Summary:current::True K4-1:Summary:current:1:False K4-2:Summary:candidate:1:False ' +
+            'K4-3:Summary:candidate:2:False K4-4:Summary:current:2:False K4-5:Summary:current:3:False K4-6:Summary:candidate:3:False K4-7:Summary:candidate:4:False ' +
+            'K4-8:Summary:current:4:False K4-V1:Verbose:current::False K4-V2:Verbose:candidate::False')) $k
         Assert (@(Get-FlightPlan 'E' | Where-Object { $_.place -cne 'Editor' -or $_.warmUp }).Count -eq 0) 'E place'
+    }
+    Run 'environment: the side is set per run and leftovers are cleared' {
+        foreach ($run in Get-FlightPlan 'K') {
+            $values = Get-FlightEnvironment $run
+            Assert ($values['OSM_SPIKE_NO_LIFETIME_SPANS'] -ceq '1') "$($run.name) keeps the lifetime spans"
+            Assert ($values.Contains('OSM_SPIKE_KERNEL') -eq ($run.side -ceq 'candidate')) "$($run.name) side"
+        }
+        foreach ($run in Get-FlightPlan 'P') { Assert (@((Get-FlightEnvironment $run).Keys -like 'OSM_*').Count -eq 0) "$($run.name) sets a side" }
+        $env:OSM_SPIKE_KERNEL = 'default'; $env:OSM_SPIKE_KERNEL_RECORD = 'x'
+        try {
+            $seen = Invoke-WithFlightEnvironment (Get-FlightEnvironment (@(Get-FlightPlan 'K')[0])) { @(Get-ChildItem env: | Where-Object { $_.Name -like 'OSM_*' } | ForEach-Object { "$($_.Name)=$($_.Value)" }) }
+            Assert (($seen -join ' ') -ceq 'OSM_SPIKE_NO_LIFETIME_SPANS=1') "leftovers: $seen"
+            Assert ($env:OSM_SPIKE_KERNEL -ceq 'default' -and $env:OSM_SPIKE_KERNEL_RECORD -ceq 'x') 'the caller environment was not restored'
+        } finally { Remove-Item env:OSM_SPIKE_KERNEL, env:OSM_SPIKE_KERNEL_RECORD -ErrorAction SilentlyContinue }
     }
     Run 'environment: the width is set only for width runs' {
         $width = 'SAMPLEGAME_MEASUREMENT__CONTENTSCENELOADWIDTH'
