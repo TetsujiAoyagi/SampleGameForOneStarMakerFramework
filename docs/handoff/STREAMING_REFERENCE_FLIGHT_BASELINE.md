@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。B-2 の実装は済み。次は B-2 の差分の発見 C と独立レビュー）
+- status: `C`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。B-2 の実装は済み。次は B-2 の差分の発見 C と独立レビュー）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
