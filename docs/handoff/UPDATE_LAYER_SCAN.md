@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: C（revision 1、`develop` 統合と両レビューを完了。判定 C を再取得中）
+- status: C（revision 1、`develop` 統合・両レビュー・判定 C・証拠の監査を完了。全回帰ゲートへ）
 - branch: `claude/update-layer-reflection`（base は `develop`）
 - implementation base commit: 19a8fcc3662062b6b964a0c156a10cb142d38dd1
 - implementation head commit: a29465dd358dc4be4ba3ab674081b7035cd31f86
@@ -13,8 +13,8 @@
 - created: 2026-12-25
 - expires: 2027-02-28 または完了・置換時
 - harvest to: [Update の現行仕様](../updater/UPDATER_CURRENT_SPEC.md)「登録フロー」「実行構成変更」
-- 取得案内: 凍結原本・実装結果・完全差分・T0 の固定入力はローカルの Artifact Storage から独立レビュー担当が取得・閲覧済み。旧 Phase C の引継ぎコミットと原証拠は未取得。統合版の判定証拠と監査用入力は取得中。
-- 引継ぎ票: Windows の描画あり EditMode で §5 の限定 run と P1〜P5 を取得する。証拠の監査には凍結条件・実装差分・検査原本を渡す。
+- 取得案内: 凍結原本・実装結果・完全差分・T0 の固定入力はローカルの Artifact Storage から独立レビュー担当が取得・閲覧済み。判定証拠と監査用入力も、別の監査担当が同じ経路から取得・閲覧済み。旧 Phase C の引継ぎコミットと原証拠は未取得。
+- 引継ぎ票: 判定 C と証拠の監査の必須結果は一致した。統合 head で描画ありの全 EditMode 回帰ゲートを実行する。
 
 ## 1. 目的と対象外
 
@@ -144,13 +144,25 @@
 - 判定経路の確認: P1 は AC1 と AC4 の Update の重複、P2 は前方挿入後の LateUpdate の末尾欠落、P3 は活性化件数の増加、P4 は managed が挿入した場合の native LateUpdate 重複、P5 は計測区間の `GC.Alloc` 増加を観測する。赤になる経路を静的に照合した。実際の失敗位置は判定 C で確認する。
 - 検査: `git diff --check` と `contract-audit` は指摘 0。`docs-audit` はエラー 0、既存の harvest 警告 7 件。
 - 再利用: 凍結計画、製品差分、既存テストと patch の言明を再利用する。旧判定の原証拠は未取得。統合で `tools/Harness/watch-unity-run.ps1` と launcher が変わるため、限定 run と P1〜P5 は統合 head で取り直す。全回帰は判定・監査の後に行う。
-- 判定 C: 凍結 filter の描画あり限定 run を標準の見張り経由で起動し、PC 共通の順番待ちに入った。Unity の結果は未取得。
+- 判定 C は GO（`a29465dd358dc4be4ba3ab674081b7035cd31f86`）。Windows / Unity 6000.6.9f1、描画あり EditMode、§5 の凍結 filter、標準の見張りを使用。必須 9 件を含む 51 Passed、Failed / Skipped / Inconclusive 0、XML root `Passed`。step `passed` / 0、Unity 自然終了 / 0、見張り exit 0。Unity 実行は約 3 分 51 秒。実行準備から取得後までの checkout 差分はこの HANDOFF のみ。
+- P1〜P5 は統合 head に一つずつ適用・復元した。全 run が自然終了し、step `failed` / 1、Unity exit 2、見張り exit 0、XML root `Failed(Child)`。P1 は名指しの 2 件、P2〜P5 は各 1 件が失敗した。Inconclusive と compile error は 0。失敗位置は下表のとおり。
+
+| patch | 条件 | 観測した失敗 |
+|---|---|---|
+| P1 | AC1・AC4 | 2 件とも `T.Update1` の位置で `M.Update1` が重複した |
+| P2 | AC1 | `T.LateUpdate1` が欠落した |
+| P3 | AC2 | 初回の活性化件数が期待 5 件に対し 7 件になった |
+| P4 | AC3 | `T.LateUpdate1` の位置で `nativeM.LateUpdate1` が重複した |
+| P5 | AC5 | 計測区間で `GC.Alloc` が期待 0 件に対し 1,000 件になった |
+
+- 通常実装では AC5 の正の対照が 1 件、計測区間が 0 件で、register の増分は期待どおり 8,000。描画ありの新規 fixture 単独でも 4 件 Passed、step・見張り・Unity は exit 0 で自然終了。Phase B で報告された Persistent 割り当て警告は限定 run と fixture 単独で再現せず、原因は未特定。
+- 7 run の原本は実行側に保全した。監査用の固定入力では見張りが記録した他プロセスの引数だけを伏せ、該当ファイルの元 hash を記録した。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
 - 独立レビュー: 完了（`a29465dd358dc4be4ba3ab674081b7035cd31f86`、阻害指摘 0）。別の Codex GPT-6 セッションが、凍結計画・完全差分・必要な固定 head のコードと機械検査結果を読んだ。PR、現行 HANDOFF、発見 C の所見は入力から外した。同系列の盲点は残る。Artifact Storage のローカル固定入力を受取側で取得し、対象の base/head と必須入力を確認した。
-- 証拠の監査: 未実施
+- 証拠の監査: PASS（`a29465dd358dc4be4ba3ab674081b7035cd31f86`、阻害指摘 0、必須未確認 0）。実装・判定とは別の Codex GPT-6 セッションが、凍結計画と 7 run の固定入力を取得した。完全差分、実行条件、必須 9 leaf、P1〜P5 の名指し 6 leaf の失敗箇所、自然終了と補助 fixture を照合。見張りについて、伏せた別プロセス引数以外の判定項目も元の記録と照合した。判定 C との突き合わせで差なし。終了時の一般的な MemoryLeaks テレメトリの原因は未判定。
 
 ## 9. Phase D
 
