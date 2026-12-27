@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E の NO-GO の原因だった `reference-flight.ps1` の起動前の検査を直し、差分だけの発見 C は阻害なしで終わった。次は判定 E の続き。B-2 は未着手）
+- status: `C`（revision 1。判定 E は、Hα での取り直しで GO。次は判定 P。B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
@@ -15,15 +15,13 @@
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の結果欄、Architecture §21 §9・§24 §16.7・§28、`tools/Harness/README.md`
 - Phase A の固定入力: この票を含む凍結の commit の HANDOFF。合成の場合と期待は §5.4 の表に全部在り、Git の外の補助 file と機械向けの期待値は無い
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 E（NO-GO）の分は固定済み（生の証拠と判定の記録の 2 つ。local）。有効な飛行の証拠は未取得。Hβ の分は未生成
+- evidence bundle の取得案内・状態: 判定 E の分は固定済み（local）。NO-GO の時の生の証拠と記録が 1 つずつ、続き（GO）の生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は NO-GO の時の分に在る。判定 P と Hβ の分は未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: B-1 の修正と、差分だけの発見 C は済み（§6 の「B-1 の修正」、§7 の「発見 C（B-1 の修正）」）。次は **判定 E の続きの担当**（新しいセッション）。
-  - 始める条件: 満たした。同じ差分の独立レビューは阻害なしで終わった（§8）。
-  - する事: 新しい Hα で、判定必須の test の限定 run と patch 10 件を取り直し、E-S 2 本と E-V 1 本を流し、E3〜E6 を照合し、1 本目の後に対照の本数を判断する。その後は判定 P。
-  - 判定 E の続きで使う物: 照合 script と合成の場合（通過済み）。所在は「判定の記録」の取得案内に在る。
-  - 証拠の取り直し（進行役の決定。[flow](../../.agents/skills/osm-workflow/references/flow.md) の「限定 run と patch の run の再利用」）: 差分に `tools/Harness/` が入るので、点検 3 により、限定 run と patch 10 件は新しい Hα で全部取り直す（patch は同じ bytes を使う）。Hα の Player と content は、`unity/` の差分が 0 で、差分の file が build の入力でなければ再利用し、理由を判定の記録に書く。
-  - 判定 P は別の新しいセッションが、同じ照合 script を使って続ける。
+- 引継ぎ票: 判定 E は GO（§7 の「判定 E の続き」）。次は **判定 P の担当**（新しいセッション）。
+  - する事: Hα の `Playable` の Player で、`reference-flight.ps1 -Group P` の 8 本（P-W、P-1〜P-6、P-V）を流し、P1〜P5 と、§2.5 の「W の再分割」の 4 を判定する。P-V の spawn の休止で画面を 1 枚撮る（§2.4。合否にしない）。
+  - 使う物: Player は build-4 をそのまま使う（作り直さない）。`-CellCenters` は E-S1 が保存した `cell-centers.json`。照合 script は判定 E と同じ物を使い、P2・P3・P5 に足りない所だけを足して、合成の場合を通し直す。所在は「判定 E の続き」の記録の取得案内に在る。
+  - 確かめる事: 対応表と Player の content の revision の一致（script は比べない）。飛行の間は同じ PC で他の重い作業をしない。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
@@ -642,6 +640,67 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 **次の run への注意:** 飛行の間の commit は 40.3 GB / 上限 40.8 GB まで上がった。余裕が無いと、build の shader の失敗や、飛行の間の長い frame の原因になりうる。始める前に commit の残りを確かめる。
 
 **未実行:** E-S1 の有効な run、E-S2、E-V、E3〜E6 の照合、対照の判断。
+
+#### 判定 E の続き（2026-12-27。Hα での取り直し）
+
+- **判定: GO。** E1〜E6 の全部が成立した。
+- 対象: Hα = `cb6cd53515477b38e550b25da115711df4e151f4`（専用の checkout。全部の run の前後で差分は 0）。
+- 流した物: 限定 run 1 本、patch の run 10 本、飛行 3 本（E-S1・E-S2・E-V。どれも 1 回目で完走し、Editor と DebugStudio は exit 0、強制停止なし）。取り直した run は無い。
+
+| 条件 | 結果 | 根拠 |
+|---|---|---|
+| E1 | 成立 | 限定 run と X5 |
+| E2 | 成立 | 限定 run と X2・X3・X4・X12 |
+| E3 | 成立 | 限定 run と X1・X6。3 本とも 2 周の区間の行が順に揃い、実位置の差は 0 m、セルの照合 88 件が成り立ち、「届かない」セルの行は 0 |
+| E4 | 成立 | E-V で 9 問の全部に答えが出た（下の表） |
+| E5 | 成立 | E-V の個体 216 が、完了の時に生きていた `Title` と `OutGameScene` を除いて全部閉じた。同じ identity の寿命の重なりは 0。3 本とも、静止の終わりの retain の外の resident は 0、InGame は周ごとに別の個体、Warning 以上の log は 0 行 |
+| E6 | 成立 | 限定 run と X13・X14・X18。3 本とも、`producerSequence`（1,468・1,499・7,948 行）と `probeSequence`（495・511・495 行）の欠番 0、窓（93・95・90）は全部完全、送信待ちの溢れ 0、`Unknown` と欄の欠け 0 |
+
+**判定必須の test の限定 run:** 69 件が全部成功（失敗・skip・強制停止・compile error は 0）。完全名と件数は、上の判定 E の表と同じである。
+
+**誤った実装の patch:** 前の Hα（`041db3c0`）からの `D` は `tools/Harness/reference-flight.ps1` と `tools/Harness/tests/ReferenceFlight.Tests.ps1`。runner の側の入力が入るので、点検 3 により全部取り直した。同じ bytes がそのまま当たり、10 件とも名指しの test が赤になった。compile error による赤は無い。
+
+| patch | 受け入れ条件 | 名指しの test（赤になった class） | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| X1 | E3 | `ReferenceFlightRouteTests`・`ReferenceFlightDriverTests` | `cb6cd535` | 取り直し | 点検 3 |
+| X2・X3・X4・X12 | E2 | `ReferenceFlightDriverTests` | `cb6cd535` | 取り直し | 点検 3 |
+| X5 | E1 | `ReferenceFlightWiringTests` | `cb6cd535` | 取り直し | 点検 3 |
+| X6 | E3 | `TitleAutoStartTests` | `cb6cd535` | 取り直し | 点検 3 |
+| X13・X14・X18 | E6 | `DebugSocketRealtimeStreamTests` | `cb6cd535` | 取り直し | 点検 3 |
+
+**Player と content の再利用:** build-4 とその content を使う。`unity/` の差分は 0 で、差分の 2 file は `unity/` の code から参照されず、build の入力ではない。Player の全 300 file が、build の時に残した hash の一覧と一致した。3 本の飛行が読んだ content は、この build の revision と digest に一致した。
+
+**照合 script:** 前の判定 E と同じ bytes を使い、使う前に合成の場合（K1〜K35）が全部、凍結した期待と一致する事を通し直した。
+
+**9 問の答え（E-V。標本は 14 セル。値は 1 周目 / 2 周目の中央値。Editor の値で、基準値ではない）:**
+
+| 問い | 答え |
+|---|---|
+| L1 | 受付から Stable まで 57.8 / 58.8 ms。最も長い phase は全部 `Loading` |
+| L2 | 要求の結末は 200 件とも `Ready`。距離の政策が出した 86 件は全部 `Completed`、終わりの無い物は 0 |
+| L3 | Title に戻った後の登録は 2、token は 4 で、2 周とも同じ（増えない）。完了の後の `osm.scenes` は `Title` と `OutGameScene` だけ |
+| L4 | 33.334 ms 以上は、横断で毎秒 4.6 / 4.8 回、最速の区間で 5.3 / 5.4 回。最大の間隔は区間ごとに 60〜228 ms |
+| L5 | 詳細の行 3,333 の欠番 0。Off の費用は測り直していない（S-9-4c を参照） |
+| S1 | 標本は、需要になったのと同じ評価の中で発行され、枠を待った Tick は 0 |
+| S2 | 需要から発行まで 0.6 / 0.6 ms、発行から Stable まで 57.9 / 58.9 ms |
+| S3 | 最速の区間の backlog は最大 2、stale 0、取消 0（発行は 12 件ずつ） |
+| S5 | 静止の終わりの retain の外の resident は 0 / 0 |
+
+未提供の値は、S4 の実行時の値と、L4 の frame ごとの確保である。
+
+**幅:** 切替の行は無く、native の重なりは 3 本とも 0。
+
+**読む時の注意（合否には影響しない）:**
+
+- E-S2 だけ、載ったセルが 4 個多い（30。他は 26）。増えた `Spring_Cell_3_1`・`3_4`・`4_1`・`4_4` は、経路からの最短の距離がちょうど 375 m（LoadRadius と同じ値）で、政策の評価がその瞬間に当たった時だけ需要になる。companion も 4 つ増えるので、ロードは 204 件でなく 212 件になる。期待の表にも「届かない」セルにも入らない。判定 P でも run の間でこの件数の揺れが出うる。
+- Editor では、Title の休止を含むほぼ全部の窓に 50 ms 以上の frame が在る。飛行の負荷だけによる値ではないので、frame の値は判定 P の Player で読む。Editor の code 最適化は Debug だった。
+- E-S1 と E-V の Editor の log には、終了の途中で Pipeline package の server が出した `ObjectDisposedException` が 1 行ずつ在る。完了の行の後で、app の log ではない。
+
+**対照の本数（§2.4）:** 0 本。経路が速度 2 種と teleport を含み、E の答えを変えうる問いを追加で書けなかった。
+
+- 実行した他の確認: offline test（`ReferenceFlight`・`S94aListeners`・`S94cFrameTelemetry`）は全部成功。`contract-audit` と `docs-audit` は違反 0。
+- 未実行: 判定 P・W、全回帰ゲート。
+- 担当: B・レビュー・前の判定 E とは別の新しいセッション（Claude Opus 5.6）。
 
 ## 8. Phase C'
 
