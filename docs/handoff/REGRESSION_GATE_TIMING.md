@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A` 完了、revision 3（凍結済み）
+- status: `B` 完了、revision 3（A3 凍結済み）
 - task: `regression-gate-timing`
 - branch: `codex/regression-gate-timing`
 - implementation base commit: `da0104c6bbd89929097a1589d6d2b3a8c84070d4`
-- implementation head commit: 未固定
+- implementation head commit: `b3b456e157ce84e245a0fc8551ff26acc8e2afa8`
 - A3 凍結記録: owner（root）が 2026-12-27 JST、本作業の会話で revision 3（承認対象 `9ba6ecc920ed9f9cf694bf1d521b95a231f5c009`）を「凍結承認します」と明示承認。下記の標準入口の終了確認を含む。
 - risk: `normal`。診断は watcher/runner の後段に置き、Unity の suite、process の所有権、runner の合否は既存契約を使う。標準入口では既存 watcher の終了確認が必須になる。これは直接 runner から切り替える標準ゲートの判定を厳しくする変更なので、以下を owner の凍結判断に含める。
 - 凍結時の確認事項: 新しい標準入口で watcher exit 2〜6 の回はゲート不成立。たとえば `MaxMinutes` 超過で exit 4 が先に返った回は、その後 Unity が自然終了して `passed` step が出ても不成立を維持する。明示の旧コマンドで凍結済みの計画はその条件を使う。
@@ -16,8 +16,9 @@
 - expires: 2027-02-28 または Phase D で harvest
 - harvest to: [Harness の利用手順](../../tools/Harness/README.md)、[全回帰ゲートの運用](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)、[K 系列への引渡し](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)
 - Phase A snapshot: 同一PCの Artifact Storage にローカル固定済み（未昇格）。A3 担当が owner 側の Git 外の取得案内 `regression-gate-timing/phase-a-revision3.md` で後続の検証担当へ渡す。受領側の取得確認は後続で行う。
-- Phase B result snapshot / 判定 evidence / C' blind bundle: 未生成。tracked HANDOFF 方式を使用。
-- 引継ぎ票: Phase B の実装担当。会話を引き継がない別 session で、渡された固定 commit とこの票を照合し、§2〜§5 の Harness 実装、offline 検査と B の出口まで行う。作業は同一PCの Windows PowerShell 7 で行う。設計・責務の変更が必要なら Phase A へ戻し、Unity バッチ、全回帰、判定は Phase C へ渡す。
+- Phase B result snapshot: 同一 PC の Artifact Storage にローカル固定済み（未昇格）。発見 C の取得案内は Git 外の `regression-gate-timing/phase-b-result.md`。B 担当による fetch で全10ファイルの一致を確認済み。受領 session の取得確認は発見 C で行う。
+- 判定 evidence / C' blind bundle: 未生成。tracked HANDOFF 方式を使用。
+- 引継ぎ票: 発見 C の担当。会話を引き継がない別 session で、渡された引継ぎ commit・作業ツリーの HEAD・PR 状態ブロック・上の implementation base / head を照合する。同一 PC・同一 Windows ユーザーで B result を fetch し、固定差分を §2 の凍結条件と §3 の責務マップに照らして確認する。発見 C の出口は構造・契約の所見。受け入れ判定、別 session の証拠読取り、描画ありの全回帰は §5 の順序で後続の Phase C に渡す。設計・責務の変更が必要なら Phase A へ戻す。
 
 ## 1. 目的と対象外
 
@@ -136,7 +137,23 @@ exit 0 または 2 で、復帰時の `WATCH_SUMMARY` が実 exit と一致し�
 
 ## 6. Phase B 実装結果
 
-未実施。動作確認は対象なし。
+- 実装担当は Codex / GPT-6（OpenAI）。実装 head は §0。
+- AC1・AC2。`run-regression-gate.ps1` に、対象 watcher を一度だけ呼ぶ標準入口、元の stdout/stderr と exit の透過、10秒・30秒の計時待ちを実装した。計時の worker は標準ハンドルを切り離し、同一ユーザーの専用 named pipe で観測を返す。終了が確認できた試行では、重い集計の前に watcher・launcher・runner を結ぶ資料の hash と開始・復帰観測を固定する。
+- AC3〜AC5。`RegressionGateTiming.psm1` が XML と検証済みの観測から時間・欠測・件数・比較条件を導出する。`measure-regression-gate.ps1` が原本の照合、置換なしの保存、読み取り専用の再集計、起動元ローカル復旧を担当する。比較の指紋には leaf の重複と結果を保持し、パラメーター文字列は原 XML から辿る。Harness README と workflow の標準全回帰に実行、復旧、取得案内を反映した。
+- 凍結条件・責務の変更はなし。実ファイルの `name` 属性と XML 要素名は CLR の要素名を使って区別した。計時の入出力と記録の検証・復旧がある `measure-regression-gate.ps1` は 346 行。既存 watcher/runner との接続はファイル・stdout の読取に閉じ、純粋集計と wrapper は §3 の位置に置いた。offline fixture は Windows CI の既存 suite に追加した。
+
+Windows の PowerShell 7.7.1 で実行。offline suite の各コマンドは `pwsh -NoProfile -File tools/Harness/tests/<ファイル名>`。
+
+| 検査 | Phase B 結果 |
+|---|---|
+| `RegressionGateTiming.Tests.ps1` | 9 グループ通過。既存 watcher＋fake runner、exit 1〜6、出所混線、既知 stall、保存拒否と期限切れ、取得コピーの再集計、競合確定を含む |
+| `WatchUnityRun.Tests.ps1` | 22 件通過 |
+| `UnityTestRunner.Tests.ps1` | 36 件通過 |
+| `UnityRunSlot.Tests.ps1` | 16 件通過 |
+| `pwsh tools/docs-audit.ps1` | エラー 0、既存警告 7 |
+| `pwsh tools/contract-audit.ps1` | エラー 0、警告 0 |
+
+動作確認は §5 のとおり対象なし。Unity バッチ、Editor コンパイル、描画ありの全回帰と判定は未実施。別 session での取得と判定・全回帰は Phase C に引き継ぐ。
 
 ## 7. Phase C
 
