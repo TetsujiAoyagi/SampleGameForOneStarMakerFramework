@@ -105,7 +105,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 構成の観測（BuildReceipt の backend・stripping は定数なので観測にならない）。mutation が設定した後、build の直前に読む。
                 var backendDuringBuild = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone).ToString();
                 var strippingDuringBuild = PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Standalone).ToString();
-                var report = new UnityPlayerBuildAdapter().Build(bootstrap.Path, exe, result.MetadataPath!);
+                var report = new UnityPlayerBuildAdapter().Build(bootstrap.Path, exe, result.MetadataPath!, out var passedDefines);
                 // preflight.selected は stable|logical|physicalGuid。roots は path を含むため
                 // BuildReport の sourceAssetGUID と比較できず、重複検査が常に空振りになる。
                 var selectedRootGuids = input.Preflight.selected.Select(ParseSelectedPhysicalGuid).ToArray();
@@ -118,6 +118,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     target = "StandaloneWindows64-Player",
                     playerBuildGuid = verification.BuildGuid, backend = "IL2CPP", stripping = "High",
                     scenes = new[] { bootstrap.Path }, bootstrapSceneName = "UICommon", checkedRootGuids = verification.CheckedGuids,
+                    extraScriptingDefines = passedDefines,
                 }, true);
                 var playerDirectory = new PlayerBuildPublisher().Publish(artifactsRoot, result.Identity, playerWork, result.ContentPath!, receipt);
                 return new PlayerBuildResult(kind, result.Identity, playerDirectory, transportPath,
@@ -151,7 +152,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 .OrderBy(x => x, StringComparer.Ordinal).ToArray();
             var backendDuringBuild = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone).ToString();
             var strippingDuringBuild = PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Standalone).ToString();
-            var report = new UnityPlayerBuildAdapter().Build(PlayableStartScene, exe, result.MetadataPath!);
+            var report = new UnityPlayerBuildAdapter().Build(PlayableStartScene, exe, result.MetadataPath!, out var passedDefines);
             var selectedRootGuids = input.Preflight.selected.Select(ParseSelectedPhysicalGuid).ToArray();
             var verification = PlayerBuildReportVerifier.VerifyPlayable(report, selectedRootGuids, sourceBootstrapGuid,
                 new PlayablePackChecks(forbiddenGuids, mutation.AssetRoot, startSceneGuid));
@@ -163,7 +164,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 target = "StandaloneWindows64-Player",
                 playerBuildGuid = verification.BuildGuid, backend = "IL2CPP", stripping = "High",
                 scenes = new[] { PlayableStartScene }, bootstrapSceneName = DirectoryBootstrapKeys.PlayableStartSceneName,
-                checkedRootGuids = verification.CheckedGuids,
+                checkedRootGuids = verification.CheckedGuids, extraScriptingDefines = passedDefines,
             }, true);
             // compat は Unity の Player の build が返った後・publish の前に playerWork へ書く。publish が Player の file と一緒に
             // staging から players/<identity> へ原子的に置くので、compat の無い遊べる Player の folder が見える時間が無い。
@@ -273,6 +274,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string[] scenes = Array.Empty<string>();
             public string bootstrapSceneName = "";
             public string[] checkedRootGuids = Array.Empty<string>();
+            public string[] extraScriptingDefines = Array.Empty<string>();
         }
     }
 

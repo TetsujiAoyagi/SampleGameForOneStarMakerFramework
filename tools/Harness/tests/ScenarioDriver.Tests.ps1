@@ -309,6 +309,22 @@ try {
             Assert ($LASTEXITCODE -eq 0 -and @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.base -ceq 'ok' }).Count -eq 2) "smoke dry-run exit $LASTEXITCODE"
         }
 
+        Run 'the reference flight dry-run lists every run of each group and starts no Unity' {
+            $fx = New-FixtureRepo
+            $place = Join-Path $fx.Fixture 'osm-v'
+            $driver = Join-Path $repoUnderTest 'tools/Harness/reference-flight.ps1'
+            Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place 'reference-flight-E')) | Out-Null
+            $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place 'reference-flight-E') -RepoRoot $fx.Repo
+            Assert $r.Ok 'register'
+            foreach ($group in @{ name='E'; runs=3 }, @{ name='P'; runs=8 }, @{ name='WE'; runs=3 }, @{ name='WP'; runs=10 }) {
+                $global:LASTEXITCODE = 0
+                & $driver -Commit 'HEAD' -RunId "d-$($group.name)" -Group $group.name -DryRun *>&1 | Out-Null
+                $records = Read-Records (Get-RunRoot $fx 'reference-flight' "d-$($group.name)")
+                $ended = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.base -ceq 'ok' }).Count
+                Assert ($LASTEXITCODE -eq 0 -and $ended -eq $group.runs) "group $($group.name) exit $LASTEXITCODE, $ended runs"
+            }
+        }
+
         Run 'AC9 the S4-3a scenario dry-run passes every case on prepared checkouts and starts no Unity' {
             # E6 の固定 patch と同じ path に、fixture の tracked の file を変える patch を置く（dry-run でも patch は当てて戻す）。
             $patchPath = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-title.patch'

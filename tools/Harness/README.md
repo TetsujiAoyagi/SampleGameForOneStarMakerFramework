@@ -155,7 +155,7 @@ Unity adapterは `tools/run-tests.ps1 -ObserveUnity -OutputRoot <task>/payload/<
 
 ## 実機の検証の scenario
 
-複数の checkout、batch の Unity、窓のある Editor、固定 patch、run ごとの cache と証拠を使う検証は、この基盤の上に case を書く。検証を書く担当が書くのは、case の列（名前、使う checkout、当てる patch、body）と、fixture、照合する値、保存する証拠だけで、checkout の用意と安全の確認、process の起動と終了の確認、Editor の操作、編集の適用と復元、証拠の置き場は基盤が持つ。driver が import するのは [`Scenario.psm1`](Scenario.psm1) だけである。最小の例は [`scenario-editor-smoke.ps1`](scenario-editor-smoke.ps1)（窓のある Editor の疎通と、基盤を通した `run-tests.ps1` の起動）、移した実例は [`tools/s42-player-overlay.ps1`](../s42-player-overlay.ps1)。
+複数の checkout、batch の Unity、窓のある Editor、固定 patch、run ごとの cache と証拠を使う検証は、この基盤の上に case を書く。検証を書く担当が書くのは、case の列（名前、使う checkout、当てる patch、body）と、fixture、照合する値、保存する証拠だけで、checkout の用意と安全の確認、process の起動と終了の確認、Editor の操作、編集の適用と復元、証拠の置き場は基盤が持つ。driver が import するのは [`Scenario.psm1`](Scenario.psm1) だけである。例外は、DebugStudio の保存を証拠にする driver で、待ち受けの確認と保存の回収に [`DebugStudioCapture.psm1`](DebugStudioCapture.psm1) も使う（[`s94a-streaming-stats.ps1`](s94a-streaming-stats.ps1)、[`reference-flight.ps1`](reference-flight.ps1)）。最小の例は [`scenario-editor-smoke.ps1`](scenario-editor-smoke.ps1)（窓のある Editor の疎通と、基盤を通した `run-tests.ps1` の起動）、移した実例は [`tools/s42-player-overlay.ps1`](../s42-player-overlay.ps1)。
 
 ### 基盤が守ること
 

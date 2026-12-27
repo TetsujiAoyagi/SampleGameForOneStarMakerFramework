@@ -52,6 +52,7 @@ namespace SampleGame.DependOnAll
         private ProfilerUiCostCollector? _profilerUiCostCollector;
         private ProfilerTelemetryEmitter? _profilerTelemetryEmitter;
         private bool _profilerQuittingHandlerRegistered;
+        private readonly ReferenceFlightInstaller _referenceFlight = new();
         private bool _useBs4PlayerMode;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -61,6 +62,7 @@ namespace SampleGame.DependOnAll
             s_instance.ReleaseCameraSystem();
             s_instance.ReleaseRenderEnvironment();
             s_instance.ReleaseProfilerTelemetry();
+            s_instance._referenceFlight.Release();
             s_instance._useBs4PlayerMode = false;
             BootstrapSubsystemRegistration(s_instance);
         }
@@ -81,6 +83,7 @@ namespace SampleGame.DependOnAll
                 s_instance.InitializeCameraSystem();
                 s_instance.InitializeRenderEnvironment();
                 s_instance.InitializeProfilerTelemetry();
+                s_instance._referenceFlight.Install(s_instance.Config, s_instance.UpdateCoordinator, s_instance.LoggerFactory);
             }
         }
 
@@ -115,7 +118,8 @@ namespace SampleGame.DependOnAll
                 companionSet,
                 renderEnvironment,
                 vfx,
-                ContentReadiness);
+                ContentReadiness,
+                _referenceFlight.Driver);
         }
 
         // 所有と解放は Framework の VFX composition が持つ（ReleaseAll で VfxSystem の後に Dispose する）。
@@ -225,6 +229,7 @@ namespace SampleGame.DependOnAll
             ReleaseCameraSystem();
             ReleaseRenderEnvironment();
             ReleaseProfilerTelemetry();
+            _referenceFlight.Release();
         }
 
         /// <summary>

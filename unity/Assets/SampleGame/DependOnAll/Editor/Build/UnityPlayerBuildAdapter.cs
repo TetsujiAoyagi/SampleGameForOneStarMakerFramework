@@ -12,7 +12,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         private readonly IUnityPlayerBuildPipeline _pipeline;
         internal UnityPlayerBuildAdapter(IUnityPlayerBuildPipeline? pipeline = null) => _pipeline = pipeline ?? new UnityPlayerBuildPipeline();
-        internal BuildReport Build(string bootstrapScene, string executablePath, string metadataDirectory)
+        /// <param name="passedDefines">Unity に渡した options から読んだ追加の define。受領書に書き、どの build かを後から確かめる。</param>
+        internal BuildReport Build(string bootstrapScene, string executablePath, string metadataDirectory, out string[] passedDefines)
         {
             var options = new BuildPlayerOptions
             {
@@ -30,6 +31,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             else if (field != null) field.SetValue(boxed, new[] { metadataDirectory });
             else throw new MissingMemberException("BuildPlayerOptions.previousBuildReportDirectories is unavailable.");
             options = (BuildPlayerOptions)boxed;
+            passedDefines = options.extraScriptingDefines;
             return _pipeline.Build(options);
         }
     }

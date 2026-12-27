@@ -2,11 +2,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $driver = Join-Path $PSScriptRoot '../s94a-streaming-stats.ps1'
+$capture = Join-Path $PSScriptRoot '../DebugStudioCapture.psm1'
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($driver, [ref]$null, [ref]$errors)
 if ($errors.Count) { throw ($errors -join "`n") }
+$captureAst = [Management.Automation.Language.Parser]::ParseFile($capture, [ref]$null, [ref]$errors)
+if ($errors.Count) { throw ($errors -join "`n") }
 foreach ($name in 'Assert-FrameCaptureReport', 'Get-StatsOffsets', 'Wait-FrameCaptureTarget') {
-    $definition = $ast.Find({
+    $definition = $(if ($name -ceq 'Get-StatsOffsets') { $captureAst } else { $ast }).Find({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
     }, $true)

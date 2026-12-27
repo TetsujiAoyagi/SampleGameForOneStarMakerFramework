@@ -22,12 +22,18 @@ namespace SampleGame.OutGame.Title
         private readonly ILogger<TitleScene> _logger;
         private readonly Func<CancellationToken, UniTask<ContentReadiness.Result>>? _ensureContentReady;
         private readonly Action<CancellationTokenSource, TimeSpan> _setDeadline;
+        private readonly Func<Action, IDisposable>? _offerStart;
+        private IDisposable? _startOffer;
         private CancellationTokenSource? _startLifetime = new();
         private bool _waitingForContent;
 
+        /// <param name="offerStart">
+        /// 開始を受け付けられるようになったら、押下と同じ開始の処理を渡す。戻り値は受付を閉じる時に Dispose する。
+        /// </param>
         public TitleScene(SceneResource sceneResource, ISceneQuery sceneQuery, ILoggerFactory loggerFactory,
             Func<CancellationToken, UniTask<ContentReadiness.Result>>? ensureContentReady = null,
-            Action<CancellationTokenSource, TimeSpan>? setDeadline = null)
+            Action<CancellationTokenSource, TimeSpan>? setDeadline = null,
+            Func<Action, IDisposable>? offerStart = null)
             : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
@@ -40,6 +46,7 @@ namespace SampleGame.OutGame.Title
             _logger = loggerFactory.CreateLogger<TitleScene>();
             _ensureContentReady = ensureContentReady;
             _setDeadline = setDeadline ?? ((source, timeout) => source.CancelAfter(timeout));
+            _offerStart = offerStart;
 
             _logger.ZLogInformation($"Create TitleScene");
         }
@@ -68,6 +75,23 @@ namespace SampleGame.OutGame.Title
             await UniTask.CompletedTask;
         }
 
+        protected override UniTask OnStabledImpl()
+        {
+            // 自分を出している遷移は自分の Ready を待つので、hook の中では待たない。
+            if (_offerStart != null) OfferStartWhenIdleAsync(_offerStart).Forget();
+            return UniTask.CompletedTask;
+        }
+
+        private async UniTaskVoid OfferStartWhenIdleAsync(Func<Action, IDisposable> offerStart)
+        {
+            if (!await Self.WhenReady) return;
+            while (Transitions.Current is { } running) await running.Result;
+
+            // 待つ間に受付が閉じていたら渡さない。
+            if (_startLifetime == null || !SceneFlow.CanStartSwitch(Self, Transitions.IsBusy)) return;
+            _startOffer = offerStart(HandleStartRequested);
+        }
+
         protected override UniTask OnPreUnLoadedImpl()
         {
             StopStartWait();
@@ -85,6 +109,8 @@ namespace SampleGame.OutGame.Title
             var source = _startLifetime;
             if (source == null) return;
             _startLifetime = null;
+            _startOffer?.Dispose();
+            _startOffer = null;
 
             var view = UIView as TitleView;
             if (view != null) view.OnStartRequested -= HandleStartRequested;

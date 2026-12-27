@@ -10,6 +10,7 @@ using OneStarMaker.Runtime.ContentResolution;
 using OneStarMaker.Runtime.Rendering.Environments;
 using OneStarMaker.Runtime.Rendering.Vfx;
 using OneStarMaker.Runtime.SceneSystem;
+using SampleGame.InGame.Player;
 using SampleGame.InGame.World;
 using SampleGame.InGame.Streaming;
 using SampleGame.OutGame.Scenes;
@@ -30,6 +31,8 @@ namespace SampleGame.DependOnAll
         private readonly IRenderEnvironment _renderEnvironment;
         private readonly IVfxSystem _vfx;
         private readonly Func<CancellationToken, UniTask<ContentReadiness.Result>>? _ensureContentReady;
+        private readonly ReferenceFlightDriver? _referenceFlight;
+
         /// <summary>
         /// Bootstrap が構成した唯一の <see cref="ILoggerFactory"/> を受け取る。
         /// Game 層で <see cref="OneStarMaker.Foundation.Logging.AppLoggerFactory"/> を再生成すると、
@@ -39,6 +42,7 @@ namespace SampleGame.DependOnAll
         /// <param name="vfx">
         /// 配置済み VFX を登録する Scene class へ渡す。非対応・未構成の環境でも Framework が非 null を返す。
         /// </param>
+        /// <param name="referenceFlight">設定が在る時だけ渡す。Title と PlayerScene に、開始の口と rig を渡させる。</param>
         public GameSceneFactory(
             ILoggerFactory loggerFactory,
             ICameraSystem cameraSystem,
@@ -46,7 +50,8 @@ namespace SampleGame.DependOnAll
             CellCompanionSet companionSet,
             IRenderEnvironment renderEnvironment,
             IVfxSystem vfx,
-            ContentReadiness? contentReadiness = null)
+            ContentReadiness? contentReadiness = null,
+            ReferenceFlightDriver? referenceFlight = null)
         {
             _loggerFactory = loggerFactory ?? throw new System.ArgumentNullException(nameof(loggerFactory));
             // OutGame は MainView の背景を初期化するため、CameraSystem と applier は任意依存ではない。
@@ -58,6 +63,7 @@ namespace SampleGame.DependOnAll
             _renderEnvironment = renderEnvironment ?? throw new System.ArgumentNullException(nameof(renderEnvironment));
             _vfx = vfx ?? throw new System.ArgumentNullException(nameof(vfx));
             if (contentReadiness != null) _ensureContentReady = contentReadiness.EnsureAllAsync;
+            _referenceFlight = referenceFlight;
         }
 
         public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
@@ -84,7 +90,12 @@ namespace SampleGame.DependOnAll
 
             return sceneResource.Identity switch
             {
-                "Title" => new TitleScene(sceneResource, sceneQuery, _loggerFactory, _ensureContentReady),
+                "Title" => new TitleScene(
+                    sceneResource,
+                    sceneQuery,
+                    _loggerFactory,
+                    _ensureContentReady,
+                    offerStart: _referenceFlight == null ? null : _referenceFlight.OfferStart),
                 "OutGameScene" => new OutGame.OutGameScene(sceneResource, sceneQuery, _loggerFactory, _cameraBackgroundApplier, _cameraSystem),
                 "OutGameSession" => new OutGame.OutGameSession(sceneResource, sceneQuery, _loggerFactory),
                 "HomeScene" => new OutGame.Home.HomeScene(sceneResource, sceneQuery, _loggerFactory),
@@ -100,7 +111,8 @@ namespace SampleGame.DependOnAll
                     sceneQuery,
                     _loggerFactory,
                     _cameraSystem,
-                    _cameraBackgroundApplier),
+                    _cameraBackgroundApplier,
+                    _referenceFlight),
                 "InGameUI" => new InGame.InGameUI(sceneResource, sceneQuery, _loggerFactory),
                 // 季節枝。構造分類（StreamByDistance / companion）は上の分岐で先に見る。
                 "Season_Spring" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),
