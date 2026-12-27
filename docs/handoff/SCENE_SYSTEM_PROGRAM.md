@@ -651,7 +651,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
      - Editor の Mono では、中核だけで線を超える場面が在る（code の最適化が `Debug` の run で、Player の 6〜9 倍。上の teleport は 2.48 ms、一括の撤去は 29 ms）。4 で配線つきの所要を絶対値の線と比べる時は、EditMode の値で合否を決めない。どこで測るかは 4 の Phase A で決める。
      - .NET の値から Player の値を、1 つの倍率で見積もれない（Player ÷ .NET の中央値は、上の teleport が 0.94 倍、一括の撤去が 2.2 倍、256 個体が 2.3〜2.5 倍。原因は調べていない）。
      - 配線に残る余裕は、teleport で p95 に約 0.19 ms、一括の撤去で約 4.3 ms である（最小の project の値からの差）。
-3. **測る口と、今の Director の基準値（製品の小さなスライスと、S-9 の測定）。** 置き換えの採否に依らない。口の定義と読み方は [観測の契約](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#scene-load-probes)。既存 Built の Title → InGame で 4 種の出力を確認した。Player の基準値と幅の対照は S-9-6 が取る。
+3. **測る口と、今の Director の基準値（製品の小さなスライスと、S-9 の測定）。** 置き換えの採否に依らない。口の定義と読み方は [観測の契約](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#scene-load-probes)。既存 Built の Title → InGame で 4 種の出力を確認した。Player の基準値と幅の対照は S-9-6 が取る（S-9-5 と 1 つのスライス。計画は [STREAMING_REFERENCE_FLIGHT_BASELINE.md](STREAMING_REFERENCE_FLIGHT_BASELINE.md)）。
    - 理由: 実経路の Player の値が、今の Director にも候補にも 1 つも無い（2 の値は、最小の project で中核だけを呼んだ物。実経路の値は Editor の 1 試行だけで、内訳が無い）。6 の比較にも、SS-R1 にも、「owner に返す事」の 1 にも、同じ口と基準値が要る。
    - 足す口（既存の観測の名前と中身は変えず、足す。足し方は、スライスの A1 で S-9 の観測の契約に合わせる）: Player の frame 時間の桶の、16.7 ms と 33.3 ms の境界。content の Scene のロードの、順番待ちと native の所要を分けた値。Update の活性化の gate の待ち（SS-R1 の値）。ロード中に外された個体の数と、その個体がロードに使った時間。
    - 基準値: Player の値は S-9-6 で取る（S-9-5 は Editor の飛行。[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)）。飛行の経路に、常駐の多い中央の横断・boost・teleport・枝の撤去を含める事と、下のロードの幅の切替は、S-9-5 の A1 への入力にする（軽い経路だけでは、通常の出入りの山が出ない）。口は飛行の前に入れる。

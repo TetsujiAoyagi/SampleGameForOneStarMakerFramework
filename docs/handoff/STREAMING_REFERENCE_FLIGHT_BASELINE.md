@@ -1,0 +1,377 @@
+# 参照フライトと、今の SceneDirector の Player 基準値（S-9-5 と S-9-6 の統合）
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`
+- branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
+- implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
+- implementation head commit: `未固定`（2 点取る。§4 の Hα と Hβ）
+- A3 凍結記録: `未凍結`
+- risk: `high`（ロードの並行処理、close の寿命、初めての Player での実経路の観測）
+- owner: root
+- created: 2026-12-27
+- expires: 2027-02-28 またはこのスライスの Phase D
+- harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の結果欄、Architecture §21 §9・§24 §16.7・§28、`tools/Harness/README.md`
+- Phase A snapshot の取得案内・状態: 未生成（合成の場合と期待値を作る凍結の直前に作る）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成（Hα と Hβ で 1 つずつ）
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票: A3 統合案。次は外部計画レビューと owner の凍結判断。凍結したら Phase A の担当が §5 の「照合の試行」を行い、Phase B へ渡す。B は §4 の開始条件を満たすまで始めない。implementation head は上の行を正とする
+
+## 1. 目的と対象外
+
+- 目的: S-9 本来の観測基盤の実経路検証と、SS-Kernel の置き換え判断に必要な現行 SceneDirector の Player 基準値の取得。
+- 利用者: OSM を使うゲームの開発者と、OSM の開発者（同じ条件での前後比較をする人）、検証の driver と判定の担当。
+- 対象外:
+  - Kernel 候補の本配線、候補の測定、合格の線、採否の判断（`SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 6・8）。
+  - ロードの幅を製品で広げる実装と、その判断（同 §9 の「owner に返す事」の 1）。このスライスは材料を渡す。
+  - 専用の測定フレームワーク、記録器、地点ごとの待ち合わせ、表の生成器、専用の画面。
+  - 予算での合否（W-8、A-1・A-2）。SampleGame の値を実ゲーム一般へ広げる事。
+  - 到着の時間（O5・O6 の形）の測定。距離セルの飛行には出ない（同「次の作業」の 6 が別の場面で測る）。
+  - 常に simulate する配置済み VFX の画面外の費用（Architecture §24 §16.7）。有無の対照が要る別の問いで、目的のどちらにも使わない。§16.7 に残す。
+
+### 1.1 A0: 統合の経緯と現況
+
+S-9-5（Editor）と S-9-6（Player）は、同じ飛行・同じ条件・同じ観測の口を使う。owner は 2026-12-27 に、この 2 つを 1 つのスライスで行い、幅 1 の基準値を先に取り終え、幅の切替を後の段に置き、詰まったらそこで再分割する、と指示した。番号と受け入れ条件は残す（対応は §2.4）。
+
+code と記録で確かめた事（§0 の base）:
+
+- 測る口は 4 つとも製品に在る（PR #345）。Summary で `ContentSceneLoad`・`UpdateActivationGate`・`SceneLoadPeriod`・`FrameIntervalSummary` が出る。前の 3 つは session ごとの連番 `probeSequence` を共用し、欠落を数えられる。読み方の正本は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#scene-load-probes)。
+- `ScenePhase`・`SceneRequest`・`StreamingStats` の詳細・`ProfilerSummary`（平均の frame 時間と memory）は Verbose だけに出る。release の Player の既定は Summary である。
+- **Player の疎通（2026-12-27 に 2 回起動。測定ではない）:** 2026-12-15 に作った遊べる Player（IL2CPP、stripping High、非 Development）を、環境変数だけで DebugStudio へ接続できた。`debugsocket.ping` は成功し、`SceneLoad`・`AppStartup` が DebugStudio の保存に届いた。`SAMPLEGAME_TELEMETRY__LEVEL=Verbose` で `ScenePhase`・`ProfilerSummary` も届いた。窓への終了要求で exit 0。`osm.scenes` は Player で未登録、`gpuAvailable` は false。baked の設定は DebugSocket が無効なので、起動の側で有効にする。
+  この Player は 4 つの口より古い。4 つの口が IL2CPP で出る事、InGame へ入った後の値、長い接続での欠落は未確認。
+- Player には外から操作を入れる口が無い（eval と `osm.scenes` は Editor だけ）。Title の開始は UI の操作だけで、InGame を閉じる製品の契機（`Result`）を呼ぶ code は無い。
+- 距離政策は 0.2 秒周期、LoadRadius 375、UnloadRadius 550、同時の Add は 2。companion が 1 つ加わり、ロードの同時の要求は 3 に届きうる。
+- `AssetManagement` の `_contentSceneLoadGate`（幅 1）は、台帳の照合からロードの完了と登録まで保持され、幅の制限と台帳の保護を兼ねる。使う所は 3 つ（`LoadContentSceneCoreAsync`、`AdoptSceneAsync`、`CloseContentDirectoryAsync`）。幅だけを 2 にすると、同じ identity の 2 つ目が照合をすり抜け、close が 1 本の完了しか待たない。
+- 候補の配線は `SceneLoad`・`SceneUnload`・`FrameIntervalCapture` を出さない。両方で出る口は、上の 4 つと `SceneRequest`・`ScenePhase` である。
+- 予備確認（取り下げた S-9-1。2026-12-01 に Editor で 1 回ずつ）から使う事実: installed の候補の Built Play で Title に届き、開始ボタンへの決定の event から Home を経て InGame が Stable になり、rig は `(125, 28, 1125)` に在った。空の Scene からの Play As では Title が載らない。候補は Spring のセル 54 件で、実行時の候補は active な Controller から読む。入力 ON の間は keyboard と F1〜F4 が位置を動かす。入力 OFF では速度が 0 になり、`Teleport` で毎 frame 位置を与えると Focus が追従する。debug の Teleport の後始末は入力を ON に戻す。unload の後に rig へ触れない。`IsSceneLoaded` は unload の開始で false になるので、片付いた証明に使わない。端点の event は途中で出るので、「止まった後の新しい event」を待つと timeout する。
+
+問いは §2 の「答える問い」、後続へ送る問いは §2.6 に置く。
+
+### 1.2 UC ごとの利用者の入力
+
+| UC | 利用者が入れる物 | 機械が決める物 | 入力の正当化 |
+|---|---|---|---|
+| 飛行を起動する（検証の担当、起動時） | 周回数 `referenceFlight:laps` | 経路、速度、休止、終了（code の経路の版） | 無人で始めるために要る。無ければ 0 で、何も登録しない |
+| 幅を選ぶ（同、起動時。測定用の build と Editor だけ） | `measurement:contentSceneLoadWidth` = 1 か 2 | 既定 1 | 同じ build で対照を取るために要る |
+| 記録を読む（開発者・判定の担当） | 既存の CLI の `--session`・`--name` | なし | 既存の口。足さない |
+
+ゲームを遊ぶ人の操作・設定は増えない。経路・速度・contentSet を選ぶ設定は作らない（値を変えたら別の workload になる）。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い:
+  - **E（S-9-5）:** DebugStudio の保存と CLI だけで、S-9 が実行時に提供すると決めた問い（L1〜L3、L4 の frame 時間、L5、S1〜S3、S5）に、横断の実経路で答えられるか。出入りを繰り返しても寿命の契約は保たれるか。
+  - **P（S-9-6 の前半）:** Player でも同じ記録が取れるか。今の SceneDirector の幅 1 の frame・memory・ロードの値はいくつで、反復でどれだけ揺れるか。
+  - **W（S-9-5 の切替と S-9-6 の後半）:** 幅 2 で違う identity のロードを同時に渡せるか。その時、同じ飛行の所要はどう変わるか。
+
+### 2.1 段と判定
+
+段は直列に進め、前の段の判定が GO になるまで次へ進まない。3 つの問いは別々に判定し、1 つの不成立を他の成立で隠さない。
+
+| 段 | 中身 | 対象の head | 判定 |
+|---|---|---|---|
+| 1 | 駆動役を実装し、Editor で幅 1 の飛行を取る | Hα | E |
+| 2 | 製品と同じ build の Player で、幅 1 の基準値を取り終える | Hα | P |
+| 3 | 測定用の切替を足し、Editor で成立を確かめる | Hβ | W の前半 |
+| 4 | 測定用の build の Player で、幅 1 と 2 の組を取る | Hβ | W の後半 |
+
+### 2.2 進める最低条件
+
+**不変条件（起きてはいけない事）**
+
+- **N1. 設定が無い時、ゲームの振る舞いは今と同じである。** 飛行の登録、Title の自動開始、入力の占有が起きない。崩しうる経路: `AppInitializer` の登録、`GameSceneFactory` からの注入、`TitleScene`・`PlayerScene` の分岐。探索した境界: Title の開始、InGame への入場、InGame の撤去。
+- **N2. 飛行は、撤去が始まった rig に触れず、入力を占有したままにしない。** 崩しうる経路: 飛行中の撤去、`Teleport` の例外、最後の周回の終わり、debug の Teleport の後始末。`Application.quitting` は Framework の一括解放が先に走り、Scene の撤去の通知を通らない。
+- **N3. 記録の欠落・別条件の run を、基準値に数えない。** 崩しうる経路: DebugSocket の送信待ちの上限（1,024 件）での破棄、Verbose のままの費用 run、別の revision の content、途中で失敗した飛行、他の Unity process の同時実行。
+- **N4. 測定用の幅の切替は、製品の Player に入らない。** 崩しうる経路: define の漏れ、guard の外の変更、`Playable` の build 設定。
+- **N5. 幅 2 でも、native の開始の後に取消されない load では、同じ identity を同時に 2 回 native へ渡さず、close の後に生きた Scene と台帳の行を残さない。** 崩しうる経路: 上の gate の 3 か所、gate の待ちの中の取消、追加（Append）の待ちで permit を持ったままの load、Play 停止の同期の片付け。native の開始の後の取消は、今の code でも呼び手が先に抜けて gate を返し、native は観測者が続けるので、次の同じ identity が native へ進める（幅 1 でも同じ）。Director は取消できない token を渡すので、この飛行では起きない。ここでは直さず、§2.6 に送る。探索した境界: `AssetManagement` と `ContentDirectorySession`（主 thread の上で動き、件数は `_pendingOperations` が数える）。未確認: Unity の Content Directory が、依存を共有する 2 つの Scene を同時に受けた時の振る舞い。
+- **N6. 段 2 の基準値は、段 3 の変更の影響を受けない。** 段 3 の code が入る前の head と製品の build で取る。
+
+**成立条件（起きなければならない事）**
+
+- **Y1.** 通常の Title → Home → InGame → Title の遷移だけを使い、決めた経路を 2 周し、完了を記録に残す。Editor と Player で同じ code が動く。
+- **Y2.** E の 9 つの問いに、保存された記録と CLI の出力だけで答えられる。未提供の値（S4 の実行時の値、L4 の frame ごとの確保）は未提供と書く。
+- **Y3.** Player の幅 1 の値が、4 つの口と memory について、反復と揺れを添えて残る。
+- **Y4.** Kernel 候補を載せた build でも、同じ起動・飛行・完走の判定・集計をそのまま使える。
+- **Y5.** 幅 2 の切替が native 区間の重なりで確かめられ、幅 1→2 と 2→1 の組が同数残る。
+
+### 2.3 受け入れ条件
+
+| ID | 条件（検証する最低条件） | 合格例 / 不合格例 |
+|---|---|---|
+| **E1** | 設定が無い時、駆動役は作られず、Title は押すまで始まらず、入場後の入力は ON になる（N1） | 不合格: 登録だけされて何もしない |
+| **E2** | 占有は同期に行い、入力を OFF にする。撤去の開始・例外・終わりのどれでも、撤去が始まった後の rig に触れない。生きている rig には入力を返す（N2） | 不合格: 破棄済みの rig への書き込み。例外の後に入力 OFF が残る |
+| **E3** | 1 回の起動で 2 周し、各周の区間の記録（§3.2）が順に揃い、行の実位置が経路と合う。独立に計算した区間ごとのセルの期待（§5.4）が成り立ち、「届かない」セルが 1 つも要求されない（Y1） | 不合格: `boost` だけ動かず、`cross` で載ったセルで満たしたように見える |
+| **E4** | 次の表の 9 問に、指定した標本で答えを導ける（Y2） | 不合格: 行は在るが、個体を一意に結べない |
+| **E5** | 寿命: 全部の個体の `ScenePhase` が `AfterUnloading` で閉じるか、常駐と説明できる。同じ identity の寿命が重ならない。静止区間の終わりに retain の外の resident が 0。2 周目の InGame は 1 周目と別の個体。Error・Critical の行が 0。Verbose の run で判定し、Summary の run は `ScenePhase` に依らない部分だけを見る（Y2、寿命の契約） | 合格: 飛行の終わりに Title とその祖先だけが生きている。不合格: 1 周目のセルが残る |
+| **E6** | 記録の完全性: `probeSequence` が連続し、`FrameIntervalSummary` の窓が飛行の間で連続する。飛行の開始の前と完了の後に既存の `debugsocket.runtime-diagnostics` を CLI で読み、送信待ちの溢れと接続前の破棄の件数が増えていない。欠けたら、その run を不成立にする（N3） | 不合格: 末尾の数件が落ちたのに、連番が連続なので完全とする |
+| **P1** | Hα の `Playable` の build で E3・E6 が成り立つ。`Playable` の build の条件は変えない（Y1・Y3・N3） | 不合格: Development build の値 |
+| **P2** | Summary・幅 1 の本番 run が 6 本、同じ build・revision・起動条件で揃う。暖機の 1 本は集計に入れない（Y3） | 不合格: 途中で build を作り直して混ぜる |
+| **P3** | run・周・区間ごとに、§5.3 の値と、反復の揺れ（奇数 run と偶数 run の差、run 間の範囲）が出る。該当が 0 件の値は 0、取れない値は欠測と書く（Y3） | 合格: 「ロード中に外された個体 0。この飛行では得なし」 |
+| **P4** | Verbose の Player の run 1 本で、E4 の 9 問の全部と E5 に答えられる。`osm.scenes` は Player で未提供なので、L3 は `AssetRetention` で答え、管理集合は未提供と書く。費用の集計から外す（Y2・Y3） | 不合格: Editor で答えた問いを Player でも答えたと書く |
+| **P5** | 完走の判定と P3 の集計が、候補の配線でも出る行と飛行の記録だけを使う。`SceneLoad`・`SceneUnload` から取る値は別の欄にし、「候補では出ない」と書く。実行の script は Player の directory を引数で受け、build を作り替えない（Y4） | 合格: `SceneLoad`・`SceneUnload`・`FrameIntervalCapture` を抜いた 2 周の合成の場合で、完走と集計が成立し、memory だけが欠測になる |
+| **W1** | `Playable` の build の受領書の define が空で、測定用の build だけに define が 1 つ在る（受領書の値は、build に実際に渡した options から写す）。Hα から Hβ への差分の全 file が §4 の許可の一覧に在り、runtime の file は guard の中を除いた本文が Hα と同じで、`Playable` に渡す build の options も同じ（N4・N6） | 不合格: guard の外で共通化のために書き換えた。起動の初期化の file だけ照合から漏れた |
+| **W2** | 幅 2 で、違う identity の 2 つは同時に native へ渡り、同じ identity は 1 回だけ渡る。3 つ目は待つ。同じ identity の 2 つ目は permit を持たずに待ち、別の identity を塞がない。待ちの取消は identity の順番も permit も残さない（N5） | — |
+| **W3** | 幅 2 で 2 本がロード中の close は、両方の終端を待ち、両方を unload し、その後の load を拒む。台帳と token が 0（N5） | 不合格: 1 本だけ待って close が返る |
+| **W4** | Editor と Player の幅 2 の run で、違う identity の native 区間の重なりが 1 組以上、同じ identity の重なりが 0。幅 1 では重なりが 0。E3・E6 が全部の run で、E5 が Verbose の run で成り立つ（Y5・N5） | — |
+| **W5** | 暖機 1 本の後に、1→2、2→1、1→2、2→1 の 4 組が、同じ測定用の build で揃う。各 run に組・順番・幅が残り、`ContentSceneLoad.elapsedMs` と `SceneLoadPeriod.elapsedMs` の幅ごとの分布と組ごとの差が出る（Y5） | 合格: 差が揺れより小さく「差は言えない」と書く。段 2 の幅 1 と、測定用の build の幅 1 のずれも書き、切替の code の影響の目安にする |
+
+**9 問の答え方（E4）。** 標本は「1 周目の横断で初めて載るセル」と「2 周目に再び載る同じセル」とする。
+
+| 問い | 使う行 | 導く答え |
+|---|---|---|
+| L1 | `ScenePhase`・`SceneLoadPeriod`（Verbose） | 受付から Stable までと、最も長い phase |
+| L2 | `SceneRequest`・`StreamingStats` の `AddEnded` | 出した要求の結末の件数と、標本の結末 |
+| L3 | `AssetRetention`、`osm.scenes`（Editor） | Title に戻った後の保持数と管理集合 |
+| L4 | `FrameIntervalSummary` | 区間ごとの超過数と最大の間隔 |
+| L5 | `probeSequence`・窓の連続・`detailSequence` | 欠落の有無。Off の費用は S-9-4c の証拠を参照し、測り直さない |
+| S1 | `StreamingStats` の `Candidate`・`TickEnd` | 標本が載るまでの状態の列（枠待ちを含む） |
+| S2 | `StreamingStats` と `ScenePhase` | 需要の開始 → 発行 → Stable |
+| S3 | `StreamingStats` の Summary と詳細 | 最速の区間の backlog、stale の件数、取消の比 |
+| S5 | `StreamingStats` | 静止区間の終わりの retain 外の resident 数 |
+
+報告は、fixture の前提の不一致、経路の再生の失敗、記録の取得の失敗、記録が提供しない値、Framework の契約の違反の 5 つに分ける。最初の 3 つは値を出さず、原因を直して取り直す。
+
+SS-R1（活性化の gate の待ち）は `UpdateActivationGate` の値として P3 で取る。待ちの長さに合否は付けない。
+
+### 2.4 S-9-5・S-9-6 の要求との対応
+
+| 元の要求 | 受ける所 |
+|---|---|
+| S-9-5: 9 問、出入りの繰り返しと寿命 | E4・E5 |
+| S-9-5: 中央の横断・boost・teleport・枝の撤去・終わりの静止 | §3.1、E3 |
+| S-9-5: run の記録、Editor の code 最適化、繰り返しと揺れ | §5.2、P3 |
+| S-9-5: 幅の切替（両方の build、製品に入れない）と native 区間の検査 | W1〜W4 |
+| S-9-5: Verbose の別 run | §5.2 の E-V・P-V |
+| S-9-5: 対照の件数を 1 本目の後に決める | 経路が速度 2 種と teleport を含むので既定は 0 本。1 本目の後に判定の担当が問いを書けた時だけ、Editor で 2 本まで足す |
+| S-9-5: S-5 への入力（Play の実経路での枝の保証） | E5（InGame の一括の撤去と再入場）。季節の切替は公開の操作が無いので S-5 に残す |
+| S-9-6: Player での同じ記録、frame・memory・絶対値 | P1〜P4 |
+| S-9-6: 幅 1 の基準値、暖機の後の交互の組、同じ build | P2・P3・W5 |
+| S-9-6: frame の上限なし、観測時間あたりの比較 | §5.3 |
+| S-9-6: §24 §16.7 の VFX の描画の確認 | 引き取る。P-V の run の spawn の休止で画面を 1 枚撮り、見えたかを記録する。目的の外なので合否にせず、見えなければ §16.7 に事実を残す |
+| S-9-6: §24 §16.7 の画面外の費用 | 引き取らない（§1 の対象外） |
+| Scene program「次の作業」の 3: 4 つの口の基準値、外された個体の数と時間 | P3 |
+| 同 6: 同じ飛行・同じ口、今どうしの揺れ | P3・P5。候補と比べる時は、今と候補を同じ日に交互に取り直す。このスライスの値を片側だけの比較の相手にしない |
+
+### 2.5 判定定義、分割、停止規則
+
+- **GO:** E・P・W が全部 GO。
+- **NO-GO:** どれかの条件に反する。原因が計画の範囲に在れば B へ戻す。
+- **スライス分割の判断:** 契機は 2 つ在る（初めての実機の未知が複数、問いが 3 つ）。それでも 1 つで進める。理由: E と P は同じ飛行・記録・集計で、分けると条件の固定と再利用の証明を 2 回行う。W は別の変更理由（並行ロード）を持つので、最も危険な部分として後の段へ隔離し、判定と head を分ける。
+- **W の再分割:** 次のどれかに当たれば、W を新しいスライスへ移し、このスライスは E と P の GO で終える（owner の指示「詰まったらそこで再分割する」。凍結をこの扱いの承認とし、もう一度は聞かない）。
+  1. 切替に、§3 に書いた guard の外（`ContentDirectorySession`、native の境界、Director、政策）の変更が要る。
+  2. 幅 2 で出た失敗の原因が Unity か `ContentDirectorySession` に在る。
+  3. B-2 の実装を始めた後の修正の往復が、合わせて 2 回を超える。数えるのは、発見 C・独立レビュー・判定・測定用の build の失敗を受けて code を直した回（文書だけの修正は数えない）。原因を特定できない時も 1 回と数える。
+  4. 段 2 の全部の run で、`ContentSceneLoad` の待ちの区間が、別の identity の gate の保持の区間と重なる行が 0 件である（この飛行では幅を広げても効かない。この事実を「owner に返す事」の 1 の材料として渡す）。待ちの µs は競合が無くても 0 にならないので、µs の大きさでは判定しない。
+  移す時は、段 3 の commit を PR から外し、Hα を最終の head の土台にする。W の行を §2.4 の対応のまま新しいスライスの A0 へ移す。
+- **P の再分割:** Hα の Player で記録が取れず、直すのに Framework の契約・公開面・asmdef の変更が要る時は、実装を足さずに Phase A の新しい revision にする。E の証拠は残す。
+- **停止規則:** E・P・W の条件を満たし、致命的な反証が無ければ終わる。値が良いか悪いかは停止の理由にしない。揺れが大きくても run を足さず、揺れの大きさを結果として書く。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 未決事項: なし（owner に求めるのは凍結の判断だけ）
+
+### 2.6 ここでは答えない問い
+
+- 候補との比較と合格の線: `SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 6。置き換えの判定: 同 8。
+- 幅を広げるか: 同「owner に返す事」の 1。その時は、native の開始の後の取消で同じ identity が 2 回 native へ進める今の振る舞い（N5）も一緒に決める。
+- OSM は何を変えるか: S-9-7。
+- 候補の配線での memory の口: 6 の Phase A（`SceneLoad` の memory は候補で出ない。`ProfilerSummary` は Verbose だけ）。
+- GPU の時間: 未提供（Player で `gpuAvailable` は false）。
+
+## 3. 責務マップ
+
+| file | 責務（一文） | 所有者・寿命 / 依存 / 公開面 | 現在行 → 増分 |
+|---|---|---|---|
+| `SampleGame/InGame/InGameSession/PlayerScene/ReferenceFlightRoute.cs`（新規） | 経過時間から、区間・位置・向きを返す純粋な経路 | 状態なし / `Vector3` だけ / internal | 0 → 90 |
+| 同 `ReferenceFlightDriver.cs`（新規） | 時刻から区間を決め、付いた rig を動かし、区間を log に書き、退出と開始を要求する | App 寿命。rig と Title の口は借りるだけ / `IUpdateElement`・`IPlayerReadyActor`・`ILogger<T>` / `DependOnAll` が使う型と口だけ public | 0 → 190 |
+| `SampleGame/DependOnAll/ReferenceFlightInstaller.cs`（新規） | 設定を読み、在る時だけ駆動役を作り、登録し、解放する | `AppInitializer` が所有 / `UpdateCoordinator` / internal | 0 → 80 |
+| `PlayerScene.cs` | 入場の後に駆動役へ rig と生存の判定を渡し、退出の要求で世界の操作を止めて `SceneFlow` を呼び、撤去の始めに外す | 既存 / 公開の `SceneFlow` | 200 → +25 |
+| `TitleScene.cs` | Ready になり遷移が空いたら、開始の要求を渡し、開始の受付を閉じる時に外す（任意の注入） | 既存 / 注入された delegate だけ。InGame を知らない | 172 → +25 |
+| `GameSceneFactory.cs` | 駆動役を 2 つの Scene へ配る | 既存 | 153 → +8 |
+| `AppInitializer.cs` | installer を呼び、起動の失敗・quitting・SubsystemRegistration の 3 か所で解放する | 既存。500 行の手前に留める | 476 → +12 |
+| `OneStarMaker/.../AssetManagement/Internal/MeasuredSceneLoadGate.cs`（新規、file 全体を guard） | 違う identity を幅まで通し、同じ identity と close を直列にする | `AssetManagement` と同じ寿命 / Unity に依らない / internal | 0 → 90 |
+| `AssetManagement.ContentDirectory.cs`・`AssetManagement.AdoptedScene.cs` | gate を取る・返す 3 か所に、guard 付きの分岐を足す | 既存 | +25・+10 |
+| `AbstractApplicationInitializer.cs` | 測定用の幅を設定から渡し、適用した後の実効値を log に書く（guard 付き） | 既存。1,500 行を超えるが、起動の設定の読みは今もここに在り、guard ごと消す予定なので分けない | 1,640 → +8 |
+| `UnityPlayerBuildAdapter.cs`・`SampleGamePlayerBuildCoordinator.cs` | 測定用の種類（`Playable` と同じ宣言と baked。define と出力先だけ違う）を足す。受領書の define の欄は B-1 で入れ、build に渡した options から写す | Editor だけ | +6・+25 |
+| `SampleGame/Tests/Editor/Build/PlayerKindEndToEndTests.cs` | 測定用の種類の build の入口・写し先・記録の名前を分ける（今は Smoke 以外が全部 `playable` になる） | 既存（491 行）。種類の対応表だけを直し、500 行を超える時は build の入口を別の file に分ける | +8 |
+| `tools/Harness/DebugStudioCapture.psm1`（移動） | DebugStudio の起動・占有の確認・保存の末尾の回収・CLI の呼び出し | `s94a-streaming-stats.ps1`（852 行）の既存の関数をそのまま移し、両方から使う | 0 → 150（元は −140） |
+| `tools/Harness/tests/S94aListeners.Tests.ps1`・`S94cFrameTelemetry.Tests.ps1` | 関数を取り出す元を module へ変える（今は driver の AST から取り出すので、移すと落ちる） | 既存。関数を取り出して test の scope に置く形は変えない | 数行 |
+| `tools/Harness/reference-flight.ps1`（新規） | run の並び（幅の並びも B-1 で入れる）を実行し、起動条件と原記録を保存する。値を計算しない | Harness の scenario 基盤 | 0 → 320 |
+
+- **位置を動かす所。** 毎 frame の処理なので、常時契約どおり `UpdateSystemRuntime` に登録する。登録は App の起動時に 1 回だけ、Profiler と同じ形（`UpdateCoordinator.RegisterElement` の直後に `ActivatePendingRegistrations`）で行う。専用の LayerId を持ち、順序は Camera より前とする。飛行の途中で登録すると `UpdateActivationGate` の測る対象を自分で増やすので、行わない。
+- **受け渡しの持ち主。** 時刻の判断（休止の 5 秒も）と要求は駆動役が持つ。InGame を閉じる手順は `PlayerScene` が、開始の処理は `TitleScene` が実行する。どちらの Scene も、自分が閉じる時に渡した口を外す。駆動役は古い Scene の口を持ち続けない。
+- **例外と生存の判定。** 今の実行の backend は要素の例外を捕まえないので、駆動役が自分の中で閉じ、失敗を記録して以後動かない。rig の interface の `!= null` は Unity の偽 null を見ないので、`PlayerScene` が `UnityEngine.Object` としての判定を渡す。
+- **Title と InGame の間。** `SampleGame.OutGame` は `SampleGame.InGame` を参照しない。delegate を `DependOnAll` で結ぶ。asmdef の参照は足さない。
+- **Title の自動開始は、program の「足すのは経路の再生と入力の占有・返却だけ」に対する最小の追加である。** Player に外から開始を送る口が無い（Home は今も自動で InGame へ進むので、触れない）。比べて捨てた案: OS の入力を送る（窓の前面と座標に依り、人の代行が要る）、DebugSocket の command を Player に開く（製品の操作の口が増える）。自動開始は、ボタンと同じ `HandleStartRequested` を呼ぶ。
+- **幅の guard は `#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT` とする。** ProjectSettings に触れず、Editor と測定用の build の両方で選べる。幅 1 の時は今の semaphore の経路をそのまま通る。幅 2 の gate も `SemaphoreSlim` で作り（待ちの再開の仕方が違うと、幅以外の差が混ざる）、identity の順番 → permit の順に取り、逆の順に返す。close と預かりは全部の permit を取る。不正な値は起動を失敗にする。**撤去の条件:** 「owner に返す事」の 1 の答えが出た時、または 2027-02-28 の早い方に、guard の中を全部消す（S-9-7 の作業に入れる）。
+
+### 3.1 経路（版 `rf-1`）
+
+高さ 28。位置は `unscaledTime` の経過だけで決まる。
+
+| # | 区間 | 動き | 時間 |
+|---|---|---|---|
+| 1 | `fill` | spawn `(125, 1125)` で静止 | 10 秒 |
+| 2 | `approach` | `(125, 750)` へ 42 m/s | 8.9 秒 |
+| 3 | `cross` | `(2125, 750)` へ 42 m/s（常駐の多い中央の横断） | 47.6 秒 |
+| 4 | `boost` | `(125, 750)` へ 100.8 m/s | 19.8 秒 |
+| 5 | `teleport` | `(2125, 125)` へ瞬間移動して静止 | 10 秒 |
+| 6 | `still` | `(125, 1125)` へ瞬間移動して静止（出入りの止まった時間） | 20 秒 |
+| 7 | `leave` | 入力を返し、世界の操作を止め、InGame → Title の遷移を出す（枝の撤去） | 遷移の所要 |
+| 8 | `rest` | Title で待つ。周回が残っていれば開始を要求する | 5 秒 |
+
+1 周は約 2 分、1 run は 2 周。座標・速度・時間を変えたら版を上げる。セルの配置が変わっても版は変えず、content の revision の違う別の workload として扱う。
+
+### 3.2 飛行の記録
+
+新しい記録器は作らない。駆動役は既存の `ILogger` で、開始・各区間の始まり・周の終わり・完了・失敗を 1 行ずつ書く。各行に、経路の版、周、区間、4 つの口と同じ単調時計の µs、frame を入れる。DebugStudio の log の保存に残るので、telemetry の行を区間へ割り当てられる。区間の行には、rig の実際の位置も入れる。周回数・実効の Level・profiler の有効は開始の行に書く。幅は駆動役が書かない（設定の値を写すと、切替の無い build でも「2」と残る）。適用した側が実効値を書き、その行が無い build は「切替なし」と記録する。
+
+## 4. 実装計画
+
+- **開始条件:** (1) この HANDOFF が凍結されている。(2) PR #357 を含む `develop` を取り込んである（2026-12-27 に済み。owner の指示。**実測は全部、#357 を含む head で行う**）。B の開始の時に `develop` がさらに進んでいたら取り込み、§3 の file の形の違いが配置・契約を変えない事を確かめる。
+- **順序:**
+  1. B-1: 駆動役、受領書の define の欄、Harness の関数の移動と `reference-flight.ps1`（幅の並びを含む）、test。→ 発見 C と独立レビュー → Hα を固定 → 判定（E、続けて P）。
+  2. P の証拠を固定する（local tag と evidence）。§2.5 の W の再分割の 4 を判断する。
+  3. B-2: 幅の切替と測定用の build、test。→ B-1 からの差分だけを発見 C と独立レビュー → Hβ を固定 → 判定（W）。
+  4. 証拠の監査（C'）を E・P・W についてまとめて 1 回。→ 最終の head で全回帰ゲートを 1 回。→ Phase D。
+- **標準の工程との違い:** 実装とレビューが 2 巡になる。幅 1 の基準値を切替の前に取り終える owner の指示のためである。Phase A・HANDOFF・PR・C'・全回帰ゲートは 1 回のまま。
+- **Hβ での E・P の証拠の再利用:** 差分の許可の一覧は、guard の中（`MeasuredSceneLoadGate.cs`、`AssetManagement` の 2 file、`AbstractApplicationInitializer.cs`）、build の adapter・coordinator の測定用の種類、B-2 の test、文書とする。`tools/Harness/` は変えない。W1 の照合が全 file を見る。一覧に収まれば E・P の飛行の証拠を再利用し、外れたら届く範囲を取り直す。判定必須の限定 run は Hβ でも 1 回流す。誤った実装の patch（X1〜X6）の再利用は [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検に従う。
+- Phase B から Phase A へ戻す条件: asmdef の参照、公開 API、`SceneState`、Telemetry の name・payload の追加が要る。候補で出ない行に依らないと完走を判定できない。
+- 対象外を維持する方法: `SceneDirector`・`WorldStreamingController`・Telemetry・DebugStudio の製品の code は変えない。記録が足りない時は「提供しない値」として報告し、このスライスで口を足さない。
+
+## 5. テストとレビュー計画
+
+- 単体テスト（EditMode。Unity の Scene を開かない）: `ReferenceFlightRouteTests`、`ReferenceFlightDriverTests`、`TitleAutoStartTests`、`ReferenceFlightWiringTests`、`MeasuredSceneLoadGateTests`、`ContentSceneLoadWidthTests`（偽の native）、`PlayerBuildKindDefinesTests`。時間は注入し、待ちは signal で行う。
+- 差し戻し中の起点 `-Filter`: `ReferenceFlight|TitleAutoStart|TitleStartReadiness|PlayerWorldReadySequence|FlyController`（B-1）。`MeasuredSceneLoadGate|ContentSceneLoadWidth|ContentDirectorySession|PlayerBuildKindDefines`（B-2）。
+- 判定必須テスト:
+
+| 受け入れ条件 | test（class 名。method 名は B が決め、判定 C が対応表に完全名を書く） |
+|---|---|
+| E1 | `ReferenceFlightWiringTests`（installer）、既存の `TitleStartReadinessTests` |
+| E2・E3 | `ReferenceFlightDriverTests`、`ReferenceFlightRouteTests`、`TitleAutoStartTests` |
+| W1 | `PlayerBuildKindDefinesTests` と、本文の照合 |
+| W2・W3 | `MeasuredSceneLoadGateTests`、`ContentSceneLoadWidthTests` |
+
+- 誤った実装の patch:
+
+| ID | 誤り | 条件 | 赤くなる test |
+|---|---|---|---|
+| X1 | 横断の区間で位置を更新しない | E3 | Route / Driver |
+| X2 | 占有の時に入力を OFF にしない | E2 | Driver |
+| X3 | 外した後も rig を動かす | E2 | Driver |
+| X4 | 例外の後に入力を返さない | E2 | Driver |
+| X5 | 設定が無くても駆動役を作る | E1 | Wiring |
+| X6 | 進行中の遷移を待たずに Title を始める（2 周目が始まらない） | E3 | TitleAutoStart |
+| X7 | 同じ identity の直列化を外す | W2 | Gate / Width |
+| X8 | close が permit を 1 つだけ取る | W3 | Width |
+| X9 | 待ちの取消で permit を返さない | W2 | Gate |
+| X10 | `Playable` に define を渡す | W1 | Defines |
+| X11 | 同じ identity の 2 つ目が permit を先に取る（別の identity を塞ぐ） | W2 | Gate |
+| X12 | Title・InGame が閉じた後も、駆動役が渡された口を呼ぶ | E2 | Driver |
+
+- 全回帰ゲートの適用除外: なし。最終の head で 1 回、`-WithGraphics` を付けて流す。
+- Harness の offline test: 移した関数の既存の test（`S94aListeners`・`S94cFrameTelemetry`）と、`reference-flight.ps1` の run の並び・中断・他の Unity の検出の test。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+入力は base `40f34714` の clean checkout と、初稿の固定 copy（SHA-256 `e6c42c6b814bf7e92b72be9a691f1d629436e33fc57a4511a6c800fb34896bb8`）。3 つの担当は互いの指摘を見ていない。計画と同じ系列なので `独立性制約あり`。全部静読で、Unity・test・build は動かしていない。
+
+**目的レビュー**（入力は §1 の「目的」「利用者」の原文だけ。SHA-256 `ba1b32d2565283d204bffcd9bfb8c0a740f51f60db128d49f130f44bcce093ab`）。保証すべき事 8 件と、作らない物 8 件は、初稿の §1 の対象外と §2.2 に含まれていた。対応: 実経路の Player の値 = Y1・P1、同じ条件での再実行 = Y4、内部の構造に依らない口 = P5、欠落を良い値に見せない = E6・N3、揺れ = P3、操作との突き合わせ = E3、元の data からの再現 = §5.4。「観測の負荷が比較を歪めない」は、測り直さず S-9-4c の証拠を使い、比べる両側を同じ Level にする事で受ける。目的・利用者の欄の文言を問う指摘は無かった。
+
+**代替構成**（同じ担当へ §1.1 だけを渡した）。段・飛行・Title の開始・固定した基準値の案は同じ形だった。
+
+| 違い | 採否 | 理由 |
+|---|---|---|
+| 駆動役を測定用の assembly に置き、測定の build にだけ入れる | 不採用 | 段 2 は製品と同じ build の値を取る。別の build にすると、基準値が製品の値でなくなる。asmdef も増える |
+| 幅の切替を、マージしない commit に置く | 不採用 | 判定した head と最終の head がずれ、W の証拠と test が PR の外に残る。guard と撤去の条件で製品から外す |
+| 段 2 の幅 1 と、切替の build の幅 1 のずれを見る | 採用 | W5 に足した |
+| 区間の印を telemetry に出す | 不採用 | name・payload の追加になる。log の保存で足りる |
+
+**アーキテクチャゲート**
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| gate の待ちの部品と取得の順が無く、幅以外の差が混ざる。permit を先に取ると別の identity を塞ぐ | 採用 | §3、W2、X11 |
+| 駆動役が書く幅は実効値にならない | 採用 | §3.2。適用した側が書く |
+| native の開始の後の取消で、今の code でも同じ identity が 2 回 native へ進める | 採用 | N5 の範囲を限り、§2.6 へ送る。直すのは切替の範囲の外 |
+| 測定用の種類が `playable` と同じ写し先・記録の名前になる。受領書に define の欄が無い | 採用 | §3。欄は B-1 で入れる |
+| 退出・休止・Title の口の持ち主が無い | 採用 | §3、X12 |
+| 登録の口・Layer・例外の扱い | 採用 | §3。`ReferenceFlightInstaller` を分けた |
+| rig の偽 null と、quitting の順 | 採用 | N2、§3 |
+| 関数の移動で既存の Harness の test が落ちる | 採用 | §3 |
+
+asmdef の参照の追加は要らない。close が全部の permit を取る形に、死鎖の列は見つからなかった。
+
+**統合のリスク・再分割の条件・独立した検証**
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| W4 が Summary の run に E5 を求め、必ず未達になる | 採用 | E5・W4、WP-V を足した |
+| `boost` が動かなくても E3 が GO になる | 採用（直し方を変更） | 区間ごとの期待と実位置。提案の「Stable を求める」は、ロードが追いつかないだけの正しい実装を落とすので、行が出る事に変えた |
+| 待ちの µs は 0 にならず、再分割の 4 が当たらない | 採用 | §2.5 の 4 |
+| `reference-flight.ps1` を Hβ で変えると、patch の全部の取り直しになる | 採用 | 幅の並びを B-1 へ移し、§4 で Harness を固定した |
+| W1 の照合が `AssetManagement` しか見ない | 採用 | W1、§4 |
+| Player で 9 問に答えていない | 採用 | P4 |
+| 連番は末尾と他の行の欠落を見逃す | 採用 | E6 |
+| gate の待ちが別の区間に付く | 採用 | §5.3 |
+| 再分割の 2・3 に、レビューの往復と build の失敗の穴 | 採用 | §2.5 の 3 |
+| P5 を確かめる場合が無い | 採用 | P5、§5.4 |
+
+統合の妥当性: 統合で増える危険は、W の失敗が E・P を止める事と、後の変更が基準値を汚す事の 2 つである。前者は段の直列・別々の判定・再分割の条件で、後者は Hα の固定と W1 の照合で受ける。E と P を分ける利点（失敗の切り分け）は、判定を分ける事で保てる。W を初めから別のスライスにする案は、同じ飛行の照合・C'・全回帰をもう 1 回行う費用に対して得る物が無いので採らない。
+
+### 5.2 実行時の検証経路
+
+担当は判定 C（AI。人の操作は要らない）。同じ PC で、他の Unity・build・test が動いていない時に行う。script は他の `Unity.exe` を見つけたら始めず、飛行の間に現れたらその run を不成立にする。
+
+| run | 場所 | Level / 幅 | 本数 | 用途 |
+|---|---|---|---|---|
+| E-S | Editor（installed の Built Play） | Summary / 1 | 2 | E3・E6、L4 |
+| E-V | 同 | Verbose / 1 | 1 | E4・E5 |
+| P-W・P-1〜P-6 | `Playable` | Summary / 1 | 暖機 1 + 6 | P1〜P3 |
+| P-V | 同 | Verbose / 1 | 1 | P4・E5、VFX の画面 |
+| WE-1・WE-2・WE-V | Editor（Hβ） | Summary / 1・2、Verbose / 2 | 各 1 | W4 |
+| WP-W・WP-1〜WP-8 | 測定用の build | Summary / 1→2、2→1、1→2、2→1 | 暖機 1 + 8 | W4・W5 |
+| WP-V | 同 | Verbose / 2 | 1 | W4 の E5（費用の集計から外す） |
+
+- content は `spring-full` を Editor と Player の両方で使い、同じ revision にする。Editor の Built Play の候補は Player 向けの content を読むので、同じ物を install できる見込みだが、`spring-full` での実行は未確認。成立しない時は `spring-planner-whitebox` を Editor だけで使い、companion の有無が違うと書く（E の判定は変わらない）。
+- Player は script から直接起動する（build は既存の `BuildPlayable` の test で行い、測定の間は Editor を閉じる）。起動の引数は窓・1280×720。環境変数は、周回数、DebugSocket の有効・接続先、Level、幅だけを置き、他の `SAMPLEGAME_` は消す。
+- 完了は、DebugStudio の log の保存に完了の行が出た事で知る。上限は 1 run 8 分。その後に窓へ終了を要求し、exit 0 を確かめる。保存の drain は DebugStudio を閉じて確かめる。
+- run ごとに残す物: commit、build の受領書、content の identity・digest・contentSet、候補数・resident・desired・Focus の数（`StreamingStats`）、`LoadRadius`・`UnloadRadius`・`maxInFlight`、経路の版、周回、組・順番・幅、Level・profiler の実効値、Unity と package の版、Editor / Player、scripting backend、Editor の code 最適化、quality、解像度、機種、開始と終了の時刻、暖機の有無。cache の状態は測らないので「不明」と書く。HUD は通常の表示のまま。
+- **先に 1 本で確かめる所（初回の実機の未知）:** B-1 の差し戻しの中で、Player の build と 1 周の飛行を 1 回だけ行い、4 つの口が IL2CPP で届く事と欠落が無い事を見る（発見の段の限定実行。理由: 段 2 の全部の前提で、E の後まで分からないと手戻りが大きい）。値は使わない。
+- 所要の見込み: Player は段 2 が約 40 分、段 4 が約 50 分、Editor は合わせて約 30 分。build と起動は別。
+
+### 5.3 基準値の値と読み方
+
+- 単位は run × 周 × 区間。1 周目（起動後の初回）と 2 周目（再入場）を混ぜない。区間への割り当ては、行の終点の単調時計で行う。`UpdateActivationGate` だけは、終点から所要を引いた始点の区間に入れ、跨いだ数を添える（行は gate が開いた時に出るので、終点で割り当てると、横断の間の待ちが静止の値になる）。
+- ロード: `ContentSceneLoad` の件数と、`elapsedMs`・待ち・native の中央値・p95・最大。`SceneLoadPeriod` は閉じた理由ごとの件数と所要、ロード中に外された個体の数とロードに使った時間。
+- gate: `UpdateActivationGate` の件数・中央値・最大・閉じていた Update の回数。
+- frame: 16.667 ms 以上と 33.334 ms 以上の数、`maxIntervalMicroseconds` が 50,000 以上の窓の数を、窓が覆った観測時間（単調時計）で割る。窓が区間を跨ぐ時は、終点の区間に入れ、跨いだ数を書く。上限なしで回すので、frame の数では割らない。
+- memory: Summary の `SceneLoad`・`SceneUnload` の native・managed の最大と、周の終わりの値。`AssetRetention` の保持数。候補では前者が出ないと添える。
+- 揺れ: 値ごとに 6 本の範囲と、奇数の 3 本と偶数の 3 本の中央値の差。これより小さい差は言わない。合格の線は決めない。
+
+### 5.4 高コスト証拠と判定 C の照合
+
+- 高コスト証拠: Player の build 2 種と、飛行の run。取り方は §5.2。
+- 方式: **判定 C の offline 実行。** 判定 C の担当が照合を書き、保存の複製に当てる。先に、A3 で凍結する合成の場合に通す。
+- 期待値の導出の規則（実装から独立）: セルの中心は、各列 x = 125 + 250i（i = 0〜8）、各行 z = 125 + 250j（j = 0〜5）。経路の表から 0.2 秒ごとの位置を計算し、中心までの XZ の距離が 375 以下の時刻を desired とする。期待は区間ごとに作る。`fill`・`cross`・`still`: その区間の間に連続して 5 秒以上 desired のセルは、次の区間の終わりまで（`still` はその終わりまで）に Stable に達している。`boost`: `cross` の終わりに 550 を超えて離れていて、`boost` で連続して 5 秒以上 desired になるセルについて、列ごとに 1 つ以上、新しい個体の `SceneLoadPeriod` の行（結末は問わない）が在る。最速の区間でロードが追いつかない事は S3 の答えであって失敗ではないので、Stable は求めない。「届かない」は、全部の時刻で 375 + 25 を超えるセル。content の候補の体積の中心がこの格子と違えば、fixture の前提の不一致として止める。
+- 合成の場合（凍結の直前に作る）: 正常な 2 周、`SceneLoad`・`SceneUnload`・`FrameIntervalCapture` を抜いた正常な 2 周、動かない飛行、`boost` だけ動かない飛行、2 周目が始まらない、個体が 1 つ残る、`probeSequence` の欠番、連番は続くが送信待ちの溢れの件数が増えた run、窓の欠け、幅 2 で重なり 0、同じ identity の重なり、Verbose の行が混じる費用 run、外された個体 0。
+- 照合の試行: 外部計画レビューの反映の後、凍結の直前に 1 回行う。
+- 人間の判断が要る条件: なし
+- 独立性: A2 は同じ系列の別の文脈で行い、`独立性制約あり` と記録する。C' は A・B・C に関わっていない担当を充てる。
+
+## 6. Phase B 実装結果
+
+未着手。
+
+### 動作確認
+
+未実施。
+
+## 7. Phase C
+
+未着手。
+
+## 8. Phase C'
+
+未着手。
