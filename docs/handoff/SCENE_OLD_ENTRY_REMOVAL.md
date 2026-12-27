@@ -451,7 +451,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 **旧い入口を呼ばない test の言明の変更は、AC6 の 3 つの例外の中だけである。** (1) `Ended` → `WhenEnded` の読み替え。(2) `BootstrapSourcePolicyTests`（`RequiredPlayerUiCommonCancellationKeepsFailureRoute` を `StartupCancellation_TokenCanceled_IsShutdownInEveryConfiguration`・`StartupCancellation_LiveToken_OnlyEditorCancellationIsShutdown`・`RequiredPlayerStartupFailure_IsNotified` へ）。(3) `SceneTelemetryAssemblyBoundaryTests` の許可表の行。ほかに、constructor の引数が減った組み立てを直した（言明は同じ）。
 
-旧い入口を呼んでいた test の差分は、次の 5 つの表と、最後の「観測の警告の受け手の例外」の表に、全件を載せる。母集合は、判定 C の比較の出力に出る 144 件である（数え方と照合は、下の「差し戻しの修正（4 巡目）」）。形の名前は §5.2 の 9 つの形の名前で、「場面から作り直す」は §5.2 の「形の外で、場面から作り直す物」を指す。test の本体が helper に在る物は、helper の名前で書く。
+旧い入口を呼んでいた test の差分は、次の 5 つの表と、最後の「観測の警告の受け手の例外」の表に、全件を載せる。母集合は、判定 C の比較の出力に出る 144 件である（数え方と照合は、下の「差し戻しの修正（4 巡目）」）。形の名前は §5.2 の 10 の形の名前で、「場面から作り直す」は §5.2 の「形の外で、場面から作り直す物」を指す。test の本体が helper に在る物は、helper の名前で書く。
 
 **表 1. 名前が同じ test で、形に当てて直した物。** 言明の前の待ちだけを直した物も載せる。
 
@@ -476,9 +476,9 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 | `SceneDirectorMiscTests` | `AddScene_Progress_ReportsAllPhases` | `SceneLoad` の行 | 前からの言明は同じ。AC8 の「`Completed` は 1 回」を足した |
 | `SceneDirectorTelemetryTests` | `LifecycleTelemetry_ReportsPhasesAndOutcomes` | `SceneLoad` の行 | 言明は同じ。`SceneUnload` の行も待つ |
 | `SceneDirectorTelemetryTests` | `RepeatDuringUnload_RecordsAlreadyUnloading` | `SceneLoad` の行、ロード中の `Remove` | 言明は同じ。待つのは `SceneUnload` の行 |
-| `SceneDirectorTelemetryTests` | `LastPhaseClosesOncePerInstance` | `Remove` された `Add` | — |
+| `SceneDirectorTelemetryTests` | `LastPhaseClosesOncePerInstance` | `Remove` された `Add` | 閉鎖の場面には、撤去の手順の終わりを待つ行も足した。言明は同じ |
 | `SceneDirectorTelemetryTests` | `DeferredUnloadAndRepeat_AreSeparateRequests` | 書き手の無くなる段（D6）、ロード中の `Remove` | `AlreadyDeferred` 1 本と `Deferred` 1 本が、`Deferred` 2 本になった |
-| `SceneDirectorTelemetryTests` | `DirectorCloseEmitsNoCutPhase`・`ReleaseSceneFailureEmitsNoFinalPhase` | 撤去の解放の失敗の例外の型、失敗した要求の log | 閉鎖の後の片付けの例外は、`Remove` が閉鎖で終わるので、呼び手ではなく log に 1 回出る。段の行の言明は同じ |
+| `SceneDirectorTelemetryTests` | `DirectorCloseEmitsNoCutPhase`・`ReleaseSceneFailureEmitsNoFinalPhase` | 撤去の解放の失敗の例外の型、失敗した要求の log | 閉鎖の後の片付けの例外は、`Remove` が閉鎖で終わるので、呼び手ではなく log に 1 回出る。段の行の言明は同じ。2 件が使う helper `IgnoreClosure` は、受け取ってよい例外を、元の例外から `SceneReleaseFailedException` の中の元の例外に変えた |
 | `SceneTelemetryOffTests` | `CheckNormalCancelAndFailure` | `Remove` された `Add`、失敗した要求の例外の型、失敗した要求の log、`SceneLoad` の行、ロード中の `Remove` | — |
 | `SceneTelemetryOffTests` | `ReleaseCanceledSpanWhileOff` | `Remove` された `Add`、`SceneLoad` の行、ロード中の `Remove` | — |
 | `SceneTelemetryOffTests` | `ReleaseNormalSpanWhileOff`・`KeepOtherCurrentWhileOff` | `SceneLoad` の行 | 言明は同じ |
@@ -576,7 +576,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 撤去の側（警告が出ず、`SceneUnload` の行が出る）は、D6 の「`SceneUnload` のメモリの警告は無くなる」の結果で、28 章にも書いてある。ロードの側は、どの決定にも書かれていない。code を読んだ限り、`Add` の経路の動作はこのスライスで変わっていない: base の `Add` も生成の手順を待たずに走らせ（`RunGeneration(...).Forget()`）、手順の終わりの観測の例外を要求へ渡していない。base の `Add` でこの場面を流して確かめてはいない。
 
-進行役が確かめた事: 旧い入口を消す前の code（`a682ff4b`）で流した `b1r-before-removal` の run に、今の形の 2 件（`MemoryAlertFailure_LoggedOnceAndOnlyLoadRecordIsMissing`・`BodyFailure_UsesCapturedClockForAlertAndZeroControl`）が入っていて、どちらも passed である。同じ code に旧い `AddScene` も在る。したがって、`Add` のこの動作は旧い入口を消した事で変わった物ではなく、旧い入口と新しい入口で元から違っていた。変わったのは、test が見る入口である。
+進行役が確かめた事: 旧い入口を消す前の code（`a682ff4b` の `unity/` に、直した `AncestorHandover_*` だけを入れた物）で流した `b1r-before-removal` の run に、今の形の 2 件（`MemoryAlertFailure_LoggedOnceAndOnlyLoadRecordIsMissing`・`BodyFailure_UsesCapturedClockForAlertAndZeroControl`）が入っていて、どちらも passed である。同じ code に旧い `AddScene` も在る。したがって、`Add` のこの動作は旧い入口を消した事で変わった物ではなく、旧い入口と新しい入口で元から違っていた。変わったのは、test が見る入口である。
 
 **移した 20 件と消した 33 件は §5.2 の表のとおりで、置き場所も同じである。** 名前が変わった物: `StabledFault_RetainsTargetUntilRemoval` → `Remove_RepeatedWhileLoading_RemovesOnceAfterReady`、`CancelAndMissing_DistinguishTarget` の残り → `Remove_NameWithoutInstance_DoesNotAffectLaterAdd` と `Add_UndefinedName_ThrowsArgumentException`、`LeftoverAfterReleaseFailure_LegacyAddFails` の残り → `StabledFault_OwnReleaseFails_NextAddRejected`、`SwitchScene_AddToHookThrowsOce_ReturnsNormally` → `SwitchScene_AddToHookThrowsOce_FailsAtAddTo`。
 
