@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1、A3 凍結済み。`develop` の取り込みまでレビューが済み、阻害の指摘は 0 件。判定 C は GO。証拠の監査の前）
+- status: `B`（revision 1、A3 凍結済み。証拠の監査の阻害の指摘 2 件（AC11・AC6。文書・comment・記録）で差し戻し）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`
@@ -17,10 +17,15 @@
 - evidence bundle: 判定 C の原記録を `evidence stage` でローカルに固定し、別の process の `fetch` で全 file の一致を確かめた（locality は `local`、task は `scene-old-entry-removal`）。取得案内は、判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/judge-c/guide.json`。結論と所見は入れていない
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（実装にも判定にも関わっていない新しい session）。
-  - 次の作業: 進行役が渡す取得案内から blind bundle を取り、その中の `README.md` に従う。この文書、PR、この branch の checkout は読まない。報告は進行役へ返し、進行役が §8 へ写す。
-  - 停止規則: Unity・build・test は動かさない。阻害の指摘が出たら、直さずに返す。
-  - その後（進行役）: 判定 C と監査の所見を突き合わせる。阻害が無ければ、最終の head で全回帰ゲートを 1 回流し、結果を PR に反映して止まる。Phase D とマージは、owner の指示を待つ。
+  - 次の Phase・役割: Phase B の実装担当（証拠の監査からの差し戻し。前の巡と同じ session）。C' からの差し戻しは、これで上限の 3 巡目である。
+  - 次の作業: §8 の「証拠の監査」の EA-1 と EA-2 を、同じ節の「突き合わせと決定」のとおりに直す。
+    1. EA-1: 名指しの 4 行と、`history` の行（README の 139 行）の持ち主を、遷移の層で述べ直す。その後、AC11 の対象の全部で `GoBack`・`ClearHistory`・`CanGoBack` と、`SceneDirector` を持ち主として履歴・遷移を述べる文を検索し、§6 の「残した行」を合わせる。
+    2. EA-2: `SceneTelemetry_WritesLifecycleWithoutInventedFlatValues` は、渡す段を文字列の `"Joined"` にし、言明を base と同じ `"Joined"` へ戻す。§6 の test の差分の表に、`StabledRemovesOwnAncestor_NotReady` の行を足す。旧い側の比較の行を消した test の全部で、消した行の代わりに足した言明が在るかを base と突き合わせ、在る物は表に書く。
+  - 触ってよい file: 上の文書・comment・test 1 件と、この文書。製品の動作は変えない。検索で見つかった物も、文書と comment の文だけを直す。
+  - 必要な権限: file の編集、機械検査、T1（`SceneDirectorTelemetryTests`）。
+  - B の出口: 修正を 1 つの commit にし、その SHA を §0 の implementation head に書き、§6 に結果を足して記録 commit を切る。push、PR の更新、票の更新は進行役が行う。
+  - 停止規則: 凍結した条件を変えないと直せないと分かったら、直さずに返す。
+  - その後: 判定 C の担当が修正差分をレビューし、証拠の再利用を点検して限定 run を取り直す。続けて監査の担当が、自分の指摘の解消と取り直した証拠を確かめる。
 
 ## 1. 目的と対象外
 
@@ -990,6 +995,36 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 - 残るリスク: 取り込んだ後の run に、`Bootstrap` と SampleGame の test は入っていない。判定 C の限定 run が見る。
 
 **旧い入口が在るように読める文（§7 の 4 回目）の決定（進行役）:** 判定の前には直さない。AC11 への違反ではなく、挙動にも関わらない。`21-scene-streaming.md` の 1 か所は Phase D の harvest で直し、test の comment 3 か所は、次にその file を触るスライスで直す。
+
+### 証拠の監査（検証の後。1 巡目、2026-12-27）
+
+- 対象: implementation base `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`、implementation head `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`、判定 C と同じ原記録。
+- 担当・モデル: 新しい session（Claude Opus 5.6）。実装・レビュー・判定に関わっていないが、同じ系列なので `独立性制約あり`。
+- 入力: §0 の blind bundle。判定 C の結論と、ほかのレビューの所見は渡していない。この節は進行役が要約して写した。
+
+**阻害の指摘は 2 件。** 実行時の動作の欠陥は見つかっていない。AC1〜AC5・AC7〜AC10・AC12〜AC14 は、証拠が満たしている。
+
+| ID | 破られる条件 | 指摘 |
+|---|---|---|
+| EA-1 | AC11 | 消えた `SceneDirector` の `GoBack`・`CanGoBack` を、今も在る物として述べる行が 4 つ残る: CLI の README の 140 行、`SceneDirectorDebugSnapshot.cs` の 35 行と 90 行、`06-ui.md` の 392 行。AC11 の検索の出力は、この 2 つの名前を検索していなかった |
+| EA-2 | AC6 | (1) 旧い入口を呼ばない `SceneTelemetry_WritesLifecycleWithoutInventedFlatValues` の言明が `"Joined"` から `"Canceled"` に変わった。許した 3 つの例外に当たらない。(2) `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` は、旧い `AddScene` の例外の言明が `Rejected`・`ParentLeaving` の言明に変わったが、§6 の表に無い |
+
+残るリスク（合否を変えない）:
+
+- 1 つの test が場面を順に見るので、patch の run は最初の赤で止まる。P2 の (d)(e)、P18 の (c)(d)、P19 の (g)、P21 の close を待つ場面は、個別に赤になった事を示していない。
+- P5 の赤は「期待した log が出ない」で、個体が使えなくなる言明が落ちた事は直接は読めない。
+- AC14 の (a) の test は、戻った直後ではなく、台帳から消えるのを待ってから見る。code の順では、戻った時には居ない。
+- P24 の言明は取消の例外の case を除くが、その 2 case も赤になった。
+
+後続の入力: `15-telemetry-v2.md` の見積もりの表に、消えた `SceneDirector.Transitions` が残る（過去の計画の表）。Phase D の harvest で見る。
+
+#### 突き合わせと決定（進行役）
+
+判定 C は AC1〜AC14 を全部「満たす」とし、監査は AC6 と AC11 を「満たさない」とした。原文と code で確かめ、**2 件とも監査の指摘を採用する。** 判定 C の AC6 と AC11 の行は、修正の後に取り直す。ほかの 12 の条件の判断は一致している。
+
+- **EA-1:** 採用。4 行とも head に在り、宣言は無い。README の `history` の行も、履歴の持ち主を `SceneDirector` と述べるので一緒に直す。
+- **EA-2 の (1):** 採用。例外は増やさない。この test は、渡した段の文字列がそのまま書かれる事を見る物で、enum の値は要らない。`SceneTelemetry.Observation` は文字列を受けるので、`"Joined"` を直接渡せば、言明を変えずに通る。`Joined` は過去の記録に残る段の名前である（D6）。
+- **EA-2 の (2):** 表の漏れとして採用。読みは次のとおりに確定する: 旧い入口の結果だけを見る言明を、旧い入口と一緒に消す事は「変えた言明」ではなく「消した言明」で、代わりに新しい入口の結果を見る言明を足す事は「足した言明」である。どちらも表に 1 件ずつ載せる。同じ保証（閉じ始めた祖先の下の `Add` は受けない）を新しい入口で、理由まで見るので、条件は緩まない。
 
 ## 9. Phase D
 
