@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` 完了、revision 3（A3 凍結済み）
+- status: `C` 判定保留、revision 3（A3 凍結済み）
 - task: `regression-gate-timing`
 - branch: `codex/regression-gate-timing`
 - implementation base commit: `da0104c6bbd89929097a1589d6d2b3a8c84070d4`
@@ -15,10 +15,9 @@
 - created: 2026-12-27
 - expires: 2027-02-28 または Phase D で harvest
 - harvest to: [Harness の利用手順](../../tools/Harness/README.md)、[全回帰ゲートの運用](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)、[K 系列への引渡し](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)
-- Phase A snapshot: 同一PCの Artifact Storage にローカル固定済み（未昇格）。A3 担当が owner 側の Git 外の取得案内 `regression-gate-timing/phase-a-revision3.md` で後続の検証担当へ渡す。受領側の取得確認は後続で行う。
-- Phase B result snapshot: 同一 PC の Artifact Storage にローカル固定済み（未昇格）。発見 C の取得案内は Git 外の `regression-gate-timing/phase-b-result.md`。B 担当による fetch で全10ファイルの一致を確認済み。受領 session の取得確認は発見 C で行う。
-- 判定 evidence / C' blind bundle: 未生成。tracked HANDOFF 方式を使用。
-- 引継ぎ票: 発見 C の担当。会話を引き継がない別 session で、渡された引継ぎ commit・作業ツリーの HEAD・PR 状態ブロック・上の implementation base / head を照合する。同一 PC・同一 Windows ユーザーで B result を fetch し、固定差分を §2 の凍結条件と §3 の責務マップに照らして確認する。発見 C の出口は構造・契約の所見。受け入れ判定、別 session の証拠読取り、描画ありの全回帰は §5 の順序で後続の Phase C に渡す。設計・責務の変更が必要なら Phase A へ戻す。
+- Phase A / B snapshot: `regression-gate-timing/phase-a-revision3.md` と `phase-b-result.md`。同一 PC でローカル固定済み。受領側で取得し、A の 2 ファイルと B の 10 ファイルを照合した。
+- Phase C Evidence: 判定入力と offline 実行記録、独立実装レビューの固定入力、レビュー所見はローカル固定し、別 session で取得・照合・閲覧を確認した。取得案内は `regression-gate-timing/phase-c-judgment.md`、`phase-c-implementation-blind.md`、`phase-c-review-records.md`。tracked HANDOFF 方式を使用。
+- 引継ぎ票: 判定 C の再開担当。渡された引継ぎ commit・worktree HEAD・PR 状態ブロック・implementation base / head を照合し、§7 の失敗原本を確認する。フライト実測が完了したとの連絡後、同一実装の必須 suite で再現性と原因を切り分ける。修正が必要なら Phase B、凍結条件や責務の変更が必要なら Phase A へ戻す。判定と適用する監査が成立してから描画ありの全回帰に進む。
 
 ## 1. 目的と対象外
 
@@ -157,12 +156,14 @@ Windows の PowerShell 7.7.1 で実行。offline suite の各コマンドは `pw
 
 ## 7. Phase C
 
-- 判定: 未実施
-- 全回帰ゲート: 未実施
+- 発見 C: 実装 `b3b456e157ce84e245a0fc8551ff26acc8e2afa8`、発見 C への引継ぎ `86f9a4b0a00454cb84b770b74c711713e78a8b90`。別の `gpt-6-luna` session が I1/I2、AC1〜AC5、責務マップを確認した。阻害指摘 0 件。contract-audit はエラー 0、警告 0。
+- 判定 C: **NO-GO**。上記実装 head の固定 checkout で、非仮想化 PowerShell 7.7.1 を使用。`RegressionGateTiming.Tests.ps1` は 4/9 グループ通過、実 exit 1。4 グループで wrapper または標準 stream が fixture の期限内に終わらず、1 グループで期限切れ時に必要な開始・復帰観測を確認できなかった。原因と再現性は未確定。ほかの必須 suite は `WatchUnityRun` 22/22、`UnityTestRunner` 36/36、`UnityRunSlot` 16/16。機械検査はエラー 0、docs-audit の既存警告 7 件。
+- 判定 Evidence は同一 PC にローカル固定済み。取得案内は §0。別に保持した通常の合成 fixture は 1/1 通過、attempt ID `82aee96b-dede-4c37-90c1-1c342473aafc`。別の `gpt-6-luna` session が取得した 42 ファイルを hash と照合し、原本の読み取り専用再集計と隔離履歴の一致を確認した。レビュー所見一式も 5 ファイルを受領した。補助用の一時コピーが選択誤りで suite 全体を実行した 8/9 の記録は診断資料として保存した。必須 suite の合否は上記の正式実行で読む。
+- 全回帰ゲート: 未実施。全回帰の計時と attempt ID は未取得。フライト実測後に再開条件を確認する。
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: 完了。`claude-opus-5-5` の新規 session が、発見 C の所見を含まない固定入力で同じ実装 head を確認した。阻害指摘 0 件、非阻害 5 件。所見と突き合わせを §0 のレビュー取得案内に保存した。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
