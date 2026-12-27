@@ -3,19 +3,20 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。未凍結）
+- status: `A`（完了。A3 で revision 1 を凍結。次は `B`）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録（revision 1）: 承認者 owner（root）、2026-12-28、対象 `bfb8a8b4f35635eb3a33e04e73a0bcc07d2062bf`。根拠: 主担当の会話で、外部計画レビュー 2 巡の反映の後に凍結するかを問い、owner が「新しいコメント来たので確認して そのあとで凍結しよ」と指示した。3 巡目の指摘は 1 件（X-6）で、対象の commit に反映した。決めた動きは変えず、I4 の例外の範囲を書いただけである。`c57f2fca` からの差はその反映だけで、反映の後の文は外部レビューに見せていない。凍結の commit が足すのは、この記録と §0 の欄だけである
 - risk: `high`（公開 API の振る舞い、所有者・寿命、並行処理を変える）
 - owner: root（依頼者）
 - created: 2026-12-28
 - expires: 2027-03-31
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`、`21-scene-streaming.md`、`28-telemetry-contract-v3.md`、`tools/SceneKernelOfflineTests/README.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9
-- Phase A snapshot・Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
+- Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
+- Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（owner の凍結の後）。作業は §4 の段 1 から。
+  - 次の Phase・役割: Phase B（実装）。凍結済みなので始めてよい。作業は §4 の段 1 から。
   - 読む範囲: 既定（§0〜§5）。§5.1 は経緯なので読まなくてよい。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
   - 必要な権限: Unity の限定 run（起点 filter）、.NET の検査。Player の build と飛行は判定 C の実行担当が行う。
