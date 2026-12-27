@@ -319,6 +319,6 @@ B1 (閾値コンフィグ定義)
 | Assembly | 新規 | 変更 | 合計 |
 |:---|:---:|:---:|:---:|
 | Foundation | 1 (`TelemetryThresholds.cs`) | 1 (`AppConfig` 連携) | 2 |
-| Runtime | 0 | 5 (`SceneLifecycleManager`, `SceneDirector.Transitions`, `SceneDirector.Loading`, `SceneDirector.Unloading`, `AbstractApplicationInitializer`) | 5 |
+| Runtime | 0 | 5 (`SceneLifecycleManager`, `SceneTransitions`, `SceneDirector.Loading`, `SceneDirector.Unloading`, `AbstractApplicationInitializer`) | 5 |
 | Debug | 0 | 1 (`DebugProfilerView`) | 1 |
 | **合計** | **1** | **7** | **8** |

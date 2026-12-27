@@ -301,7 +301,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 - **`ISceneStreamingBackend`**（`AddCell` / `RemoveCell` の2メソッド程度）を Controller と SceneDirector の間に挟む。これが §11 撤退ラインの差し替え点になり、Proxy ティア（§22）も同型のバックエンドとして追加する
 - **backend の組み立て。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体（`ISceneInstance`）から組み立てる（具象の `SceneDirector` を受ける constructor は親を持たない互換）。親を持つ backend は、`RequestAdd` を親の下の `AddChild`（priority・Verbose・表示なし）で出し、`RequestRemove` を名前の最新の世代がその親の下に在る時だけ個体の `Remove`（撤去の span は Verbose）で出す。別の親の下の同じ名前の個体には触れない。親は構築の時の個体の参照で持ち、差し替えない。季節の枝は枝ごとに backend を作る（§4）。親が閉じた後の `RequestAdd` は拒否で終わり、`WorldStreamingController` が観測する。`RequestRemove` の完了は個体の寿命の終わり（ロード中のセルは Ready の後に外れてから）で、`WorldStreamingController` はその間 in-flight の印を持つ（政策は変わらない）
 - **`IsLoaded` の意味。** 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（`ISceneInstance.IsAvailable`）時だけ true。親を持つ backend は、その個体の `Parent` が親と同じ参照である事も求める。Ready の前（Stable を含む）と撤去の始まった後は false
-- **枝の閉じ方。** 季節の枝は、発行元を止めた後に季節の個体の `Remove` を 1 回 await して閉じる（§4 の「シーンツリー構成」）。名前の旧い Unload と Game の台帳の待ちは枝の撤去に使わない。撤去の間に止まる前の発行元が出した名前だけの Add は、閉じている季節の下には受理されず拒否で終わり、枝を作り直さない（[§05 §5.14](05-scene.md)）
+- **枝の閉じ方。** 季節の枝は、発行元を止めた後に季節の個体の `Remove` を 1 回 await して閉じる（§4 の「シーンツリー構成」）。名前だけの撤去と Game の台帳の待ちは枝の撤去に使わない。撤去の間に止まる前の発行元が出した名前だけの Add は、閉じている季節の下には受理されず拒否で終わり、枝を作り直さない（[§05 §5.14](05-scene.md)）
 
 ---
 

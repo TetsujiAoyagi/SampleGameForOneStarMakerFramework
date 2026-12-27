@@ -126,7 +126,7 @@ Summary では `ContentSceneLoad`、`UpdateActivationGate`、`SceneLoadPeriod` �
 
 phase の時計は Stopwatch、既存の `SceneLoad`・`SceneUnload` の span は従来の時計を使う。`SceneLoad` は個体の生成の手順の全体の時間であり、受付から Stable までの厳密な計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、Stable の到達を確定する場合は、次節の個体キーと観測時刻を持つ `Initializing` 行を使う。
 
-既存の `SceneLoad`・`SceneUnload` の記録は全件を保証しない。ロードのメモリ警告通知の例外では、span の終了に到達せず `SceneLoad` の行が出ない。撤去の span はメモリの差分を payload に載せるが、メモリの警告は通知しない。記録だけでは欠測した要求やその結果を識別できず、行がないことを未要求や成功と解釈できない。例外がログに残るかは呼び出し側の扱いによる。
+既存の `SceneLoad`・`SceneUnload` の記録は全件を保証しない。ロードのメモリ警告通知の例外では、span の終了に到達せず `SceneLoad` の行が出ない。撤去の span はメモリの差分を payload に載せるが、メモリの警告は通知しない。記録だけでは欠測した要求やその結果を識別できず、行がないことを未要求や成功と解釈できない。警告の受け手が投げた例外は、`Add` の呼び手へ届かず、例外として log に 1 回出る。要求の結果（Ready、または hook の元の例外）は変わらない。
 
 Summary では `ScenePhase`、`SceneRequest`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。保留 unload の実行は phase で読むため Summary では分からない。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
 
