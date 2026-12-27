@@ -15,6 +15,7 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（§5.5・§5.12・§5.14）、`04-app-startup.md`、`28-telemetry-contract-v3.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（§9 の「次の作業」の 7、SS-5 の「SS-4 から移送した入力」の 1 と 5、§10 の 4）
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - evidence bundle: 判定 C の原記録を `evidence stage` でローカルに固定し、別の process の `fetch` で全 file の一致を確かめた（locality は `local`、task は `scene-old-entry-removal`）。取得案内は、判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/judge-c/guide.json`。結論と所見は入れていない
+- evidence bundle（判定 C の取り直し）: 取り直した限定 run・検索・test の member ごとの差分・機械検査・`D` の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-2/guide.json`。patch の run と AC9・AC10 の原記録は写しておらず、上の bundle を参照する
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
   - 次の Phase・役割: 判定 C の取り直し（前の判定と同じ session）。
@@ -908,6 +909,8 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 
 **GO。** AC1〜AC14 は全部満たされている。阻害の欠陥は見つからなかった。
 
+**この節は 1 回目の判定の記録である。** AC6 と AC11 の行は、証拠の監査の EA-1・EA-2 で覆った。今の判定は下の「判定 C（取り直し）」に在る。
+
 - 対象: implementation base `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`、implementation head `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`。run は、この文書だけが違う commit `17ea3ce95de3550b3a29b623c271228cb78c2cde` の checkout で流した（AC9 の検証用 checkout は implementation head）。2026-12-27、Windows、Unity 6000.6.9f1。
 - 担当・モデル: Claude Opus 5.6（Anthropic）。実行と判断の両方。実装とレビューに関わっていない新しい session だが、実装の担当と同じ系列なので `独立性制約あり`。
 - 証拠の所在: §0 の evidence bundle。
@@ -953,6 +956,99 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 - `CS8773` の行数が過去の 57 行から増えた理由と、`LaunchPlayable` の URP の shader の警告 4 行が前から在るかは調べていない。どちらも受け入れ条件に当たらない。
 - Player の Build は、`UniversalRenderPipelineGlobalSettings.asset` の書き換えと、空の親 folder の `.meta` を作業ツリーに残した。差分と一覧を証拠に写してから戻した。
 - 全件の EditMode は流していない（全回帰ゲートの範囲）。
+
+### 判定 C（取り直し）
+
+**NO_GO。** AC6 を満たさない。§6 の表に、旧い入口を呼んでいた test の変えた言明が 1 件載っていない（下の R-1）。ほかの 13 の条件は満たされている。実行時の動作の欠陥は見つかっていない。要る直しは、この文書の表だけである。
+
+- 対象: implementation base `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`、implementation head `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`。run は、この文書だけが違う commit `04fbb070e57faf96e75249c479435ffeecc478d1` の checkout で流した。前の判定の head は `cd5a1445d26e541fa8744b692f68fd44f1ee3f60`。2026-12-27、Windows、Unity 6000.6.9f1。
+- 担当・モデル: Claude Opus 5.6（Anthropic）。1 回目の判定と同じ session で、実行と判断の両方。`独立性制約あり`。
+- 証拠の所在: §0 の「判定 C の取り直し」の bundle。再利用した run は 1 回目の bundle。
+
+#### 現在の問いを阻害する findings: 1 件
+
+**R-1（AC6）。`EditorSnapshotCandidateIntegrationTests` の変えた言明が、§6 の「test の差分」に無い。** AC6 は「旧い入口を呼んでいた test で変えた言明は、全件が §5.2 の形のどれかに当たり、表で示す」と決めている。§8 の EA-2 の (2) と同じ種類の漏れである。
+
+- 場所: helper `ExerciseAsync` の (8)。base は `AddScene` が投げた例外そのものを受け、head は `SceneNotReadyException` を受けて `End.Failure` を取り出し、それが在る事と名前を含む事を見る。形は §5.2 の「失敗した要求の例外の型」に当たるので、中身は許された範囲にある。
+- 同じ helper の (7) は、取り下げた `Add` の後に `WhenEnded` を待つ行を足した（§5.2 の「取り下げた `Add`」）。言明は同じである。
+- 限定 run では通っている。
+
+一緒に決めるとよい物（阻害とはしない）:
+
+- `SceneDirectorMiscTests.AddScene_Progress_ReportsAllPhases` は、旧い入口を呼んでいた test で、`Completed` が 1 回である言明を足した。前から在る言明は同じである。§5 の手順 4 と AC8 に名指しされているが、§6 の表には無い。
+- `SceneTransitionsBoundaryTests` は旧い入口を呼ばない test で、検査器の禁止の型の一覧から `ISceneController` と `ISceneOperations` の 2 行が消えた。言明（違反が 0 件）は同じで、消えた型の名前は IL に現れえないので、検査は弱くならない。言明の変更とは読まなかったが、§6 には書かれていない。
+
+#### 修正差分のレビュー
+
+- **EA-1 は解消。** 名指しの 4 行と README の `history` は、持ち主を遷移の層と書く。履歴が積まれる条件の文は、`SceneTransitions.CommitHistory` と 05 章 §5.5 に合う。
+- **EA-2 の (1) は解消。** 言明は base と同じ `"Joined"` に戻り、base との差は渡す値の書き方だけである。
+- **EA-2 の (2) は、名指しの test は解消。** ただし表の全体には R-1 の漏れが残る。
+- 製品の `.cs` 2 つは、comment の行を除くと前の head と同じである。
+
+#### 検証の後に変わった head への再利用
+
+`D`（`cd5a1445..c1bebb16`。`docs/` を除く）は 6 file: `tools/DebugStudio/src/DebugStudio.Cli/README.md`、`06-ui.md`、`23-camera-system.md`、`SceneDirectorDebugSnapshot.cs`、`ScenesDebugCommand.cs`、`SceneDirectorTelemetryTests.cs`。
+
+4 つの点検: patch が触る 6 file は `D` に無い。名指しの test は変わっていない。共有の基底・helper・asmdef・runner・`Packages/`・`ProjectSettings/` は `D` に無い。修正の元の指摘は AC6 と AC11 で、どの patch の条件でもない。取り直しは 0 本。run は、下の head と文書だけが違う `17ea3ce9` の checkout で取った。
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| P1 | AC2 | `Add_HookThrows_ReturnsOriginalException` | `cd5a1445` | 再利用 | 4 つの点検に全部当たらない。変わった製品の file は comment だけで、誤りから言明までの経路に届かない |
+| P2 | AC4 | `Add_GroupFailure_ReturnsOriginalAfterCleanup` | `cd5a1445` | 再利用 | 同上 |
+| P3 | AC4 | `Add_NecessaryChild_WaitsAncestorReady`、`Add_GroupFailure_ReturnsOriginalAfterCleanup` | `cd5a1445` | 再利用 | 同上 |
+| P4 | AC4 | `Add_GroupFailure_ReturnsOriginalAfterCleanup` | `cd5a1445` | 再利用 | 同上 |
+| P5 | AC8 | `Progress_ReportThrows_RequestStaysReady` | `cd5a1445` | 再利用 | 同上 |
+| P6 | AC7 | `Remove_RepeatedWhileLoading_RemovesOnceAfterReady` | `cd5a1445` | 再利用 | 同上 |
+| P7 | AC7 | `Reentry_DoesNotAdoptOldTarget` | `cd5a1445` | 再利用 | 同上 |
+| P8 | AC7 | `DisposeDuringOldUnload_DoesNotCreateSuccessor` | `cd5a1445` | 再利用 | 同上 |
+| P9 | AC7 | `NameOnlyAdd_ChildStartsAfterAncestorStabled` | `cd5a1445` | 再利用 | 同上 |
+| P10 | AC7 | `UnloadNecessaryChildInWindow_GroupContinues` | `cd5a1445` | 再利用 | 同上 |
+| P11 | AC7 | `SwitchScene_CanceledAfterPointOfNoReturn_CompletesTransition` | `cd5a1445` | 再利用 | 同上 |
+| P12 | AC12 | `AncestorHandover_WritesOneLoadRowPerRequest` | `cd5a1445` | 再利用 | 同上。test の file は `D` に在るが、変わったのは別の test の 2 行だけで、この test・helper・SetUp は同じ |
+| P13 | AC5 | `Add_ClosedWhileWaitingRemoval_ReportsClosure` | `cd5a1445` | 再利用 | 同上 |
+| P14 | AC5 | `StartupFailure_ClosedDuringRemove_DoesNotReenterRelease` | `cd5a1445` | 再利用 | 同上 |
+| P16 | AC8 | `Progress_CreatorWithdrawn_NoOneReceivesCompleted` | `cd5a1445` | 再利用 | 同上 |
+| P17 | AC4 | `Add_AncestorOfOtherRequestFails_ReturnsAncestorException` | `cd5a1445` | 再利用 | 同上 |
+| P18 | AC14 | `Remove_AlreadyLeaving_WaitsUntilRemoved` | `cd5a1445` | 再利用 | 同上 |
+| P19 | AC14 | `Remove_Quarantined_ReturnsReleaseFailureWhenSettled` | `cd5a1445` | 再利用 | 同上 |
+| P20 | AC5 | `StartupCancellation_TokenCanceled_IsShutdownInEveryConfiguration` | `cd5a1445` | 再利用 | 同上 |
+| P21 | AC5 | `StartupFailure_ClosedDuringStep_SkipsRemainingSteps` | `cd5a1445` | 再利用 | 同上 |
+| P22 | AC5 | `StartupCancellation_LiveToken_OnlyEditorCancellationIsShutdown` | `cd5a1445` | 再利用 | 同上 |
+| P23 | AC5 | `StartupFailure_ClosedInDerivedCleanup_DoesNotNotifyPlayer` | `cd5a1445` | 再利用 | 同上 |
+| P24 | AC4 | `Add_JoinedAncestorPreLoadFails_WaitsAncestorCleanup`、`Add_SiblingFailsUnderJoinedAncestor_WaitsAncestorCleanup`、`Add_AncestorOfOtherRequestFails_ReturnsAncestorException`、`Add_JoinedAncestorOfWithdrawnRequestFails_WaitsOnlyForRunningCleanup` | `cd5a1445` | 再利用 | 同上 |
+| P25 | AC4 | `Add_JoinedAncestorOfWithdrawnRequestFails_WaitsOnlyForRunningCleanup` | `cd5a1445` | 再利用 | 同上 |
+
+| patch の外 | 扱い | 理由 |
+|---|---|---|
+| AC9（s43a）・AC10（Player の Build と起動） | 再利用 | 製品の code は comment だけの差で、道具・設定・資産は `D` に無い |
+| `ScenarioDriver.Tests.ps1` | 再利用 | 道具とその test は `D` に無い |
+| 限定 run、`contract-audit`、`docs-audit`、AC1・AC11 の検索、AC6 の差分 | 取り直し | 票の指定 |
+
+#### 流した物
+
+| 項目 | 結果 |
+|---|---|
+| 限定 run の 1 回目 | 2,130 件が全部通過。XML の完成の後に既知の終了 stall になり、見張りが Harness README の条件を確かめて止めた（`stall-note.json` は証拠に在る）。**成功の証拠に数えない** |
+| 限定 run の 2 回目（同じ head・同じ filter） | 2,130 件が全部通過。skip 0、compile error 0、step は `passed`・exit 0、**自然終了**。test の集合は 1 回目の判定の限定 run と同じで、名指しの test が全部在る |
+| `contract-audit.ps1 -BaseRef origin/develop` | errors 0・warnings 0 |
+| `docs-audit.ps1` | errors 0・warnings 7（harvest の時期の知らせ） |
+
+票の「1 回」に対して 2 回流した。止めた取得を通過にできる例外は全回帰ゲートだけで、判定 C には広げないと README が決めているためである。
+
+#### 受け入れ条件との対応
+
+| # | 結果 | 証拠 |
+|---|---|---|
+| AC6 | **満たさない** | R-1。base と head の test 53 file を member ごとに比べた。切り出しが code を取りこぼしていない事も確かめた。旧い入口を直接には呼ばない member で言明が変わった物は、例外の (2) と (3) のほかには、旧い入口を呼ぶ test が使う helper（`SceneTelemetryOffTests` の組立の回数。§6 の表に在る）だけだった。§6 の「比較の行を消した test の全件の表」の各行は base との差分に合い、その表の対象の file に漏れは無い |
+| AC11 | 満たす | `GoBack`・`ClearHistory`・`CanGoBack` と、`SceneDirector` を履歴や遷移と並べて書く行を、対象の全部で検索して全件を読んだ。消えた物を今も在ると述べる行は無い。残る旧い姿は、§6 の「残した行」に理由つきで載る 21 章の履歴と 15 章の見積もりの表だけである |
+| AC1 | 満たす | 検索を取り直した。結果は 1 回目と同じ |
+| AC2〜AC5・AC7・AC8・AC12〜AC14 | 満たす | 限定 run の 2 回目と、再利用した patch の run |
+| AC9・AC10 | 満たす | 再利用した run |
+
+#### 未実行・未確認
+
+- 1 回目の判定の「未実行・未確認」は、そのまま残る。
+- `develop` は `69724edd` まで進んでいるが、票のとおり取り込んでいない。
 
 ## 8. Phase C'
 
