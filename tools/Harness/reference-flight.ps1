@@ -77,6 +77,8 @@ function Get-UnityProcessSnapshot {
 
 function Get-OtherUnityProcess([object[]]$snapshot, [int]$ownId) {
     # 自分の Editor と、それが起動した取り込みの worker は除く。Unity CLI（unity.exe）は Editor ではない。path を読めない物は他人の Editor と見る。
+    # Unity.exe が 1 つも無いと、一覧は空の配列ではなく $null で届く。$null を pipe に流すと 1 件の process として読むので、先に除く。
+    $snapshot = @($snapshot | Where-Object { $null -ne $_ })
     $own = [Collections.Generic.HashSet[int]]::new()
     if ($ownId) { [void]$own.Add($ownId) }
     do {

@@ -7,7 +7,7 @@ $driver = Join-Path $PSScriptRoot '../reference-flight.ps1'
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($driver, [ref]$null, [ref]$errors)
 if ($errors.Count) { throw ($errors -join "`n") }
-foreach ($name in 'Get-FlightPlan', 'Get-FlightEnvironment', 'Invoke-WithFlightEnvironment', 'Get-OtherUnityProcess', 'Read-FlightRows', 'Wait-FlightEnd', 'Get-PlayerFacts') {
+foreach ($name in 'Get-FlightPlan', 'Get-FlightEnvironment', 'Invoke-WithFlightEnvironment', 'Get-UnityProcessSnapshot', 'Get-OtherUnityProcess', 'Read-FlightRows', 'Wait-FlightEnd', 'Get-PlayerFacts') {
     $definition = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
@@ -87,6 +87,20 @@ try {
         $rows += [pscustomobject]@{ ProcessId = 30; ParentProcessId = 1; ExecutablePath = $null }
         Assert ((@(Get-OtherUnityProcess $rows 10).ProcessId -join ',') -ceq '30') 'an unreadable path was accepted'
         Assert (@(Get-OtherUnityProcess @() 0).Count -eq 0) 'empty list'
+    }
+    Run 'other Unity: no Unity.exe at all, through the real snapshot' {
+        # 一覧の関数を通すと、空の戻り値は @() ではなく $null で届く。@() を直接渡す上の確認では、この形を通らない。
+        # driver の 2 つの呼び出し（起動の前と、飛行の終わりを待つ間）と同じ式を使う。
+        $script:unityRows = @()
+        function Get-CimInstance($ClassName, $Filter) { return $script:unityRows }
+        $ownUnity = 0
+        $during = { Get-OtherUnityProcess (Get-UnityProcessSnapshot) $ownUnity }
+        Assert (@(Get-OtherUnityProcess (Get-UnityProcessSnapshot) 0).Count -eq 0) 'before the start'
+        $result = Invoke-Wait @((New-Row $start), (New-Row $phase), (New-Row $complete)) -OtherUnity $during
+        Assert ($result.complete -ceq $complete) 'during a Player flight'
+        $script:unityRows = @([pscustomobject]@{ ProcessId = 40; ParentProcessId = 1; ExecutablePath = 'D:\UnityEditor\6000.6.9f1\Editor\Unity.exe' })
+        Assert ((@(Get-OtherUnityProcess (Get-UnityProcessSnapshot) 0).ProcessId -join ',') -ceq '40') 'one Editor was missed before the start'
+        Assert-Rejected 'Another Unity process appeared*40*' { Invoke-Wait @((New-Row $start), (New-Row $complete)) -OtherUnity $during }
     }
     Run 'wait: completion after the start, ignoring earlier and foreign rows' {
         $result = Invoke-Wait @((New-Row $start), (New-Row $phase), (New-Row $complete)) -Before (New-Row $failure 's0')
