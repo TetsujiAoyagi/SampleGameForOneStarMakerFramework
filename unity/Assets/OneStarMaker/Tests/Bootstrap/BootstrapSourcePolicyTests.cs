@@ -16,10 +16,22 @@ namespace OneStarMaker.Tests.Bootstrap
         private static T Parse<T>(string name) where T : struct, Enum => (T)Enum.Parse(typeof(T), name);
 
         [Test]
-        public void RequiredPlayerUiCommonCancellationKeepsFailureRoute()
+        public void StartupCancellation_TokenCanceled_IsShutdownInEveryConfiguration(
+            [Values] bool requiredPlayer, [Values] bool cancellationException)
         {
-            Assert.That(BootstrapSourcePolicy.IsStartupCancellation(true, true, true, true), Is.False);
-            Assert.That(BootstrapSourcePolicy.IsStartupCancellation(true, false, true, true), Is.False);
+            Assert.That(BootstrapSourcePolicy.IsStartupCancellation(requiredPlayer, cancellationException, startupTokenCanceled: true), Is.True);
+        }
+
+        [TestCase(true, true, ExpectedResult = false)]
+        [TestCase(true, false, ExpectedResult = false)]
+        [TestCase(false, true, ExpectedResult = true)]
+        [TestCase(false, false, ExpectedResult = false)]
+        public bool StartupCancellation_LiveToken_OnlyEditorCancellationIsShutdown(bool requiredPlayer, bool cancellationException)
+            => BootstrapSourcePolicy.IsStartupCancellation(requiredPlayer, cancellationException, startupTokenCanceled: false);
+
+        [Test]
+        public void RequiredPlayerStartupFailure_IsNotified()
+        {
             Assert.That(AbstractApplicationInitializer.ShouldNotifyPlayerContentFailure(true), Is.True);
         }
 

@@ -23,9 +23,8 @@ namespace SampleGame.InGame.Result
         public ResultScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

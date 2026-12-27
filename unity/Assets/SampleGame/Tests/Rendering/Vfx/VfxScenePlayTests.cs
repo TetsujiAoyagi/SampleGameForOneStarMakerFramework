@@ -80,15 +80,15 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var host = CreateHost(RealFacts);
                 await WithTestScenesAsync(host, async scenes =>
                 {
-                    await scenes.Director.AddScene(Season, null, CancellationToken.None);
+                    await scenes.Director.Add(Season);
                     Assert.That(scenes.Director.IsSceneStable(Season), Is.True);
                     Assert.That(scenes.Director.IsSceneStable(Atmosphere), Is.True,
                         "Season の Stable までに NecessaryAlways の Atmosphere が Stable");
                     await AssertEnabledAndEmittingAsync(scenes.ScenePathOf(Atmosphere), AtmosphereVfxPath);
 
-                    await scenes.Director.AddScene(Cell, null, CancellationToken.None);
+                    await scenes.Director.Add(Cell);
                     Assert.That(scenes.Director.IsSceneStable(Cell), Is.True);
-                    await scenes.Director.AddScene(CellVfx, null, CancellationToken.None);
+                    await scenes.Director.Add(CellVfx);
                     Assert.That(scenes.Director.IsSceneStable(CellVfx), Is.True);
                     var cellEffects = await AssertEnabledAndEmittingAsync(scenes.ScenePathOf(CellVfx), CellVfxAssetPath);
                     await AssertRenderBoundsInsideCellAsync(cellEffects, scenes.VolumeOf(Cell));
@@ -109,9 +109,9 @@ namespace SampleGame.Tests.Rendering.Vfx
                 layer.IsPaused = true;
                 await WithTestScenesAsync(host, async scenes =>
                 {
-                    await scenes.Director.AddScene(Season, null, CancellationToken.None);
-                    await scenes.Director.AddScene(Cell, null, CancellationToken.None);
-                    await scenes.Director.AddScene(CellVfx, null, CancellationToken.None);
+                    await scenes.Director.Add(Season);
+                    await scenes.Director.Add(Cell);
+                    await scenes.Director.Add(CellVfx);
                     var effects = EffectsIn(scenes.ScenePathOf(Atmosphere)).Concat(EffectsIn(scenes.ScenePathOf(CellVfx))).ToArray();
                     Assert.That(effects, Is.Not.Empty, "前提: 配置済みの VisualEffect がある");
 
@@ -162,15 +162,15 @@ namespace SampleGame.Tests.Rendering.Vfx
         public IEnumerator ParentUnload_RemovesVfxSceneObjects()
             => UniTask.ToCoroutine(() => WithTestScenesAsync(CreateHost(RealFacts), async scenes =>
             {
-                await scenes.Director.AddScene(Season, null, CancellationToken.None);
-                await scenes.Director.AddScene(Cell, null, CancellationToken.None);
-                await scenes.Director.AddScene(CellVfx, null, CancellationToken.None);
+                await scenes.Director.Add(Season);
+                await scenes.Director.Add(Cell);
+                await scenes.Director.Add(CellVfx);
                 var atmospherePath = scenes.ScenePathOf(Atmosphere);
                 var cellVfxPath = scenes.ScenePathOf(CellVfx);
                 Assert.That(CountObjectsIn(cellVfxPath), Is.GreaterThan(0), "前提: Cell VFX Scene の GameObject が載っている");
                 Assert.That(CountObjectsIn(atmospherePath), Is.GreaterThan(0), "前提: Atmosphere Scene の GameObject が載っている");
 
-                await scenes.Director.UnloadScene(Cell);
+                await scenes.Director.Remove(Cell);
                 var cellFrames = await WaitUntilGoneAsync(cellVfxPath);
                 TestContext.Out.WriteLine(
                     $"cellUnloadFrames={cellFrames} frameLimit={SceneFrameLimit} cellVfxObjects={CountObjectsIn(cellVfxPath)} " +
@@ -179,7 +179,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 Assert.That(CountObjectsIn(cellVfxPath), Is.Zero, "Cell の unload の後に Cell VFX の GameObject が残る");
                 Assert.That(CountObjectsIn(atmospherePath), Is.GreaterThan(0), "Cell の unload は Season の子に触れない");
 
-                await scenes.Director.UnloadScene(Season);
+                await scenes.Director.Remove(Season);
                 var seasonFrames = await WaitUntilGoneAsync(atmospherePath);
                 TestContext.Out.WriteLine(
                     $"seasonUnloadFrames={seasonFrames} frameLimit={SceneFrameLimit} atmosphereObjects={CountObjectsIn(atmospherePath)}");
@@ -253,9 +253,9 @@ namespace SampleGame.Tests.Rendering.Vfx
             Application.logMessageReceived += Count;
             try
             {
-                await scenes.Director.AddScene(Season, null, CancellationToken.None);
-                await scenes.Director.AddScene(Cell, null, CancellationToken.None);
-                await scenes.Director.AddScene(CellVfx, null, CancellationToken.None);
+                await scenes.Director.Add(Season);
+                await scenes.Director.Add(Cell);
+                await scenes.Director.Add(CellVfx);
 
                 // 動的な起動も何もしない（例外を出さず、VisualEffect を作らない）。
                 var before = CountVisualEffects();
@@ -375,6 +375,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
                 Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
                 object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
+                var transitions = Field("_transitions");
+                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
 
                 var cameraSystem = new RuntimeCameraSystem(new FakeCameraBackend());
                 var factory = new InertSessionFactory(new GameSceneFactory(
@@ -387,7 +389,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var ctor = typeof(SceneDirector).GetConstructors(Instance).Single(c => c.GetParameters().Length == 7);
                 var director = (SceneDirector)ctor.Invoke(new[]
                 {
-                    factory, Field("_uiCommon"), map, Field("_loadingDisplay"), Field("_assetManagement"),
+                    factory, Field("_uiCommon"), map, loadingDisplay, Field("_assetManagement"),
                     Field("_sceneVariant"), Field("_useContentDirectory"),
                 });
 
@@ -416,11 +418,11 @@ namespace SampleGame.Tests.Rendering.Vfx
                     // 根は InGameSession。根から外せば Season・Cell・VFX Scene も外れる。
                     if (Director.IsSceneLoaded(Session))
                     {
-                        await Director.UnloadScene(Session);
+                        await Director.Remove(Session);
                     }
                     else if (Director.IsSceneLoaded(Season))
                     {
-                        await Director.UnloadScene(Season);
+                        await Director.Remove(Season);
                     }
                 }
                 finally

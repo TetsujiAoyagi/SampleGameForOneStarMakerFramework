@@ -210,6 +210,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
                 Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
                 object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
+                var transitions = Field("_transitions");
+                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
 
                 var factory = new InertSessionFactory(new GameSceneFactory(
                     NullLoggerFactory.Instance,
@@ -223,7 +225,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var sceneVariant = (string)Field("_sceneVariant");
                 var director = (SceneDirector)ctor.Invoke(new[]
                 {
-                    factory, Field("_uiCommon"), map, Field("_loadingDisplay"), assets,
+                    factory, Field("_uiCommon"), map, loadingDisplay, assets,
                     sceneVariant, Field("_useContentDirectory"),
                 });
 
@@ -237,8 +239,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 _removedCount = 0;
                 DestroyCountAtRemoved = -1;
                 OwnersAtRemoved = -1;
-                await Director.AddScene(Cell, null, CancellationToken.None);
-                await Director.AddScene(Events, null, CancellationToken.None);
+                await Director.Add(Cell);
+                await Director.Add(Events);
                 Assert.That(Director.IsSceneStable(Events), Is.True);
                 var triggers = Object.FindObjectsByType<LocalVfxEventTrigger>(FindObjectsInactive.Include)
                     .Where(trigger => trigger.gameObject.scene.path == EventsScenePath)
@@ -291,11 +293,11 @@ namespace SampleGame.Tests.Rendering.Vfx
                     // 根は InGameSession（無反応の SceneBase）。根から外せば Season・Cell・Events も外れる。
                     if (Director.IsSceneLoaded(SessionIdentity))
                     {
-                        await Director.UnloadScene(SessionIdentity);
+                        await Director.Remove(SessionIdentity);
                     }
                     else if (Director.IsSceneLoaded(Season))
                     {
-                        await Director.UnloadScene(Season);
+                        await Director.Remove(Season);
                     }
                 }
                 finally

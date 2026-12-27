@@ -447,7 +447,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         private static readonly Dictionary<string, SceneRequest> Requests = new(StringComparer.Ordinal);
 
         /// <summary>
-        /// SceneDirector の public の AddScene で Scene を 1 回要求し、待たずに送った事実と時刻を返す。要求の終わり・状態の遷移・
+        /// SceneDirector の public の Add で Scene を 1 回要求し、待たずに送った事実と時刻を返す。要求の終わり・状態の遷移・
         /// Loaded の時点の候補と <paramref name="observedObject"/>（空でなければ）の名前の GameObject の component は
         /// <see cref="ReadRequest"/> で読む。同じ identity を 2 回要求しない（driver が送るのは 1 回だけ。2 回目は error を返す）。
         /// </summary>
@@ -462,7 +462,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 if (Requests.ContainsKey(identity)) throw new InvalidOperationException("The scene was already requested in this recording: " + identity);
                 Requests[identity] = request;
             }
-            // 購読は AddScene を呼ぶ前に付ける（要求の中で同期に進む遷移と Loaded の通知を落とさない）。外すのは Stable か unload に
+            // 購読は Add を呼ぶ前に付ける（要求の中で同期に進む遷移と Loaded の通知を落とさない）。外すのは Stable か unload に
             // 達した時、要求が Faulted・Canceled で終わった時、記録器の開始・停止の時（どの道でも購読を残さない）。
             request.Attach(director.OnSceneEvent.Subscribe(e => OnSceneEvent(request, director, e)));
             request.Record.sentTime = Now();
@@ -483,23 +483,41 @@ namespace SampleGame.DependOnAll.Editor.Verification
 
         private static async UniTaskVoid RunRequest(SceneDirector director, SceneRequest request)
         {
-            // 取消の token は渡さない（driver の要求は Play の終わりまで生きる。Play の終了で SceneDirector が取り消せば Canceled に残る）。
+            // 取消の token は渡さない（driver の要求は Play の終わりまで生きる）。
+            string error;
             try
             {
-                await director.AddScene(request.Identity, null, CancellationToken.None);
-                request.Finish("Succeeded", "");
-            }
-            catch (OperationCanceledException ex)
-            {
-                request.Finish("Canceled", ex.GetType().FullName + ": " + ex.Message);
+                var outcome = await director.Add(request.Identity).Outcome;
+                if (outcome.Status == SceneRequestStatus.Ready)
+                {
+                    request.Finish("Succeeded", "");
+                    return;
+                }
+
+                // Outcome は例外を投げない。Scene の hook やロードの元の例外が在れば、その型を記録に残す。
+                var failure = outcome.End?.Failure ?? outcome.CleanupFailure;
+                if (failure is OperationCanceledException)
+                {
+                    request.Finish("Canceled", Describe(failure));
+                    return;
+                }
+
+                error = failure != null
+                    ? Describe(failure)
+                    : "status=" + outcome.Status + " end=" + outcome.End?.Reason + " rejection=" + outcome.Rejection;
             }
             catch (Exception ex)
             {
-                // 要求の失敗は記録の Faulted と Error の log の両方に残す（記録器と Editor.log のどちらからも読めるように）。
-                request.Finish("Faulted", ex.GetType().FullName + ": " + ex.Message);
-                Debug.LogError("[SampleGameUnitPlayProbe] RequestScene failed: scene=" + request.Identity + " " + ex.GetType().FullName + ": " + ex.Message);
+                // 定義に無い名前など、受理の前の誤り。
+                error = Describe(ex);
             }
+
+            // 要求の失敗は記録の Faulted と Error の log の両方に残す（記録器と Editor.log のどちらからも読めるように）。
+            request.Finish("Faulted", error);
+            Debug.LogError("[SampleGameUnitPlayProbe] RequestScene failed: scene=" + request.Identity + " " + error);
         }
+
+        private static string Describe(Exception failure) => failure.GetType().FullName + ": " + failure.Message;
 
         private static void OnSceneEvent(SceneRequest request, SceneDirector director, SceneEvent sceneEvent)
         {

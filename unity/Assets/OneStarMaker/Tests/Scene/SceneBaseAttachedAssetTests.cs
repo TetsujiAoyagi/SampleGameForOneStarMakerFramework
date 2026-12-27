@@ -209,7 +209,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private sealed class AttachedScene : SceneBase
         {
-            public AttachedScene(SceneResource resource) : base(resource, new NullSceneQuery(), null!) { }
+            public AttachedScene(SceneResource resource) : base(resource, new NullSceneQuery()) { }
             public UniTask<IAssetHandle<T>> LoadAttached<T>(string name) where T : Object => LoadAttachedAssetAsync<T>(name, CancellationToken.None);
             public UniTask<IAssetHandle<T>> LoadAttached<T>(string owner, string name) where T : Object => LoadAttachedAssetAsync<T>(owner, name, CancellationToken.None);
         }

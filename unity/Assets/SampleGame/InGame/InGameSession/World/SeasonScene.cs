@@ -32,9 +32,8 @@ namespace SampleGame.InGame.World
         public SeasonScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             _logger = loggerFactory.CreateLogger<SeasonScene>();
             _logger.ZLogInformation($"Create SeasonScene {sceneResource.Identity}");

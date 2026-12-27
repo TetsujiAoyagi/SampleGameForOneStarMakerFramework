@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -14,6 +15,7 @@ using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
+using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using OneStarMaker.Tests.Foundation;
 using UnityEngine;
@@ -24,40 +26,6 @@ namespace OneStarMaker.Tests.SceneSystem
     [TestFixture]
     public class SceneDirectorTelemetryTests : SceneDirectorTestBase
     {
-        private sealed class ThrowingDisplay : ILoadingDisplay
-        {
-            public bool CancelShow;
-            public bool FailShow;
-            public readonly List<string> Calls = new();
-            public bool FailHide;
-            public async UniTask Show(LoadingDisplayType type, CancellationToken ct)
-            {
-                Calls.Add("Show");
-                if (FailShow) throw new InvalidOperationException("show failure");
-                if (CancelShow) { await UniTask.WaitUntilCanceled(ct); ct.ThrowIfCancellationRequested(); }
-            }
-            public UniTask Hide(CancellationToken ct)
-            {
-                Calls.Add("Hide");
-                if (FailHide) throw new InvalidOperationException("hide failure");
-                return UniTask.CompletedTask;
-            }
-        }
-
-        private sealed class GatedFailingDisplay : ILoadingDisplay
-        {
-            public readonly UniTaskCompletionSource Entered = new();
-            public readonly UniTaskCompletionSource Release = new();
-            public readonly Exception Failure = new InvalidOperationException("show failure");
-            public async UniTask Show(LoadingDisplayType type, CancellationToken ct)
-            {
-                Entered.TrySetResult();
-                await Release.Task;
-                throw Failure;
-            }
-            public UniTask Hide(CancellationToken ct) => UniTask.CompletedTask;
-        }
-
         private sealed class ThrowingSink : ITelemetrySink
         {
             public void Write(in TelemetryRecord record) => throw new InvalidOperationException("sink failure");
@@ -76,11 +44,6 @@ namespace OneStarMaker.Tests.SceneSystem
             public long UtcTicks => DateTime.UtcNow.Ticks;
             public long Timestamp => Interlocked.Increment(ref _tick);
             public long Frequency => 1000;
-        }
-
-        private static UniTask WithAdvancingClock(Func<UniTask> start)
-        {
-            using (TelemetryClock.Override(new AdvancingClock())) return start();
         }
 
         [Test]
@@ -107,196 +70,14 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = oldLevel;
             }
         }
+
         private sealed class MemoryThresholdProvider : IConfigProvider
         {
             public void Load(Dictionary<string, string> values) => values["telemetry:thresholds:memoryDeltaMb"] = "-1000000";
         }
 
         [UnityTest]
-        public IEnumerator HideFailure_IsNotReplacedByAlertException()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, new ThrowingDisplay { FailHide = true });
-            var previousLevel = AppTelemetry.Level;
-            var previousThresholds = AppTelemetry.Thresholds;
-            void ThrowAlert(string _) => throw new ArgumentException("alert failure");
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
-                AppTelemetry.AlertStream.AlertRaised += ThrowAlert;
-                try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Hide must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
-            }
-            finally
-            {
-                AppTelemetry.AlertStream.AlertRaised -= ThrowAlert;
-                AppTelemetry.Thresholds = previousThresholds;
-                AppTelemetry.Level = previousLevel;
-            }
-        });
-
-        [UnityTest]
-        public IEnumerator ShowFailure_DoesNotNotifyOrRecord()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            var display = new ThrowingDisplay { FailShow = true };
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
-            var sink = new FakeTelemetrySink();
-            var level = AppTelemetry.Level;
-            var thresholds = AppTelemetry.Thresholds;
-            var alerts = 0;
-            void OnAlert(string _) => alerts++;
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
-                AppTelemetry.AddSink(sink);
-                AppTelemetry.AlertStream.AlertRaised += OnAlert;
-                try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Show must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("show failure", ex.Message); }
-                // Show を始めたら、Show が投げても Hide を 1 回試みる。
-                CollectionAssert.AreEqual(new[] { "Show", "Hide" }, display.Calls);
-                Assert.AreEqual(0, alerts);
-                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
-            }
-            finally
-            {
-                AppTelemetry.AlertStream.AlertRaised -= OnAlert;
-                AppTelemetry.RemoveSink(sink);
-                AppTelemetry.Thresholds = thresholds;
-                AppTelemetry.Level = level;
-            }
-        });
-
-        [UnityTest]
-        public IEnumerator UnloadDisplayFailures_RecordFailed()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            var display = new ThrowingDisplay();
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
-            var sink = new FakeTelemetrySink();
-            var level = AppTelemetry.Level;
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.AddSink(sink);
-                await Director.AddScene("TestScene", null, CancellationToken.None);
-                display.FailShow = true;
-                try { await Director.UnloadScene("TestScene", loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Show must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("show failure", ex.Message); }
-                display.FailShow = false;
-                display.FailHide = true;
-                try { await Director.UnloadScene("TestScene", loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
-                Assert.AreEqual(2, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Failed" && !r.IsSuccess));
-            }
-            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = level; }
-        });
-
-        [UnityTest]
-        public IEnumerator HideInFinallyFailure_StopsBeforeLinkedTokenDisposal()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            var display = new ThrowingDisplay { FailHide = true };
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
-            using var outer = new CancellationTokenSource();
-            var linkedToken = CancellationToken.None;
-            var sink = new FakeTelemetrySink();
-            var level = AppTelemetry.Level;
-            var thresholds = AppTelemetry.Thresholds;
-            var alerts = 0;
-            void OnAlert(string _) => alerts++;
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
-                AppTelemetry.AddSink(sink);
-                AppTelemetry.AlertStream.AlertRaised += OnAlert;
-                Factory.OnCreated = scene => scene.PreLoadAction = ct =>
-                {
-                    linkedToken = ct;
-                    throw new ArgumentException("body failure");
-                };
-                // 本体（PreLoad）と Hide が両方投げたら、本体の元の例外を投げ、Hide の例外は 1 回ログする（元の例外を隠さない）。
-                var hideLogs = 0;
-                void OnLog(string condition, string stackTrace, UnityEngine.LogType type)
-                {
-                    if (condition.Contains("hide failure"))
-                    {
-                        hideLogs++;
-                    }
-                }
-
-                UnityEngine.Application.logMessageReceived += OnLog;
-                LogAssert.ignoreFailingMessages = true;
-                try
-                {
-                    try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, outer.Token, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("the body failure must throw"); }
-                    catch (ArgumentException ex) { Assert.AreEqual("body failure", ex.Message); }
-                }
-                finally
-                {
-                    UnityEngine.Application.logMessageReceived -= OnLog;
-                }
-
-                Assert.AreEqual(1, hideLogs, "the Hide failure is logged once");
-                CollectionAssert.AreEqual(new[] { "Show", "Hide" }, display.Calls);
-                Assert.AreEqual(0, alerts);
-                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
-                Assert.IsTrue(linkedToken.CanBeCanceled);
-                outer.Cancel();
-                Assert.IsTrue(linkedToken.IsCancellationRequested, "linked CTS was not disposed after Hide threw");
-            }
-            finally
-            {
-                AppTelemetry.AlertStream.AlertRaised -= OnAlert;
-                AppTelemetry.RemoveSink(sink);
-                AppTelemetry.Thresholds = thresholds;
-                AppTelemetry.Level = level;
-            }
-        });
-
-        [UnityTest]
-        public IEnumerator FailedShow_RecordsOnlyFailedJoin()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            var display = new GatedFailingDisplay();
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
-            var sink = new FakeTelemetrySink();
-            var level = AppTelemetry.Level;
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.AddSink(sink);
-                var first = Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen);
-                await display.Entered.Task;
-                var joined = Director.AddScene("TestScene", null, CancellationToken.None);
-                display.Release.TrySetResult();
-                try { await first; Assert.Fail("first must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreSame(display.Failure, ex); }
-                try { await joined; Assert.Fail("join must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreSame(display.Failure, ex); }
-                var records = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad).ToArray();
-                Assert.AreEqual(1, records.Length);
-                Assert.AreEqual("Joined", records[0].Payload.Stage);
-                Assert.IsFalse(records[0].IsSuccess);
-            }
-            finally { display.Release.TrySetResult(); AppTelemetry.RemoveSink(sink); AppTelemetry.Level = level; }
-        });
-
-        [UnityTest]
-        public IEnumerator MemoryAlertFailure_PreventsLoadAndUnloadRecords()
+        public IEnumerator MemoryAlertFailure_LoggedOnceAndOnlyLoadRecordIsMissing()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -312,14 +93,18 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.AddSink(sink);
                 AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new MemoryThresholdProvider() }));
                 AppTelemetry.AlertStream.AlertRaised += ThrowAlert;
-                try { await director.AddScene("TestScene", null, CancellationToken.None); Assert.Fail("alert must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreSame(expected, ex); }
+                // 警告の受け手の例外は、生成の手順が 1 回ログする。要求の結果は変えない。
+                LogAssert.Expect(LogType.Exception, new Regex("memory alert"));
+                var request = director.Add("TestScene");
+                await request;
+                await LoadFlowFinished(request);
                 Assert.AreEqual(1, alerts);
                 Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
-                try { await director.UnloadScene("TestScene"); Assert.Fail("alert must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreSame(expected, ex); }
-                Assert.AreEqual(2, alerts);
-                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload));
+
+                // 撤去はメモリの警告を出さない。
+                await director.Remove("TestScene");
+                await UniTask.WaitUntil(() => sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Completed"));
+                Assert.AreEqual(1, alerts);
             }
             finally
             {
@@ -349,19 +134,11 @@ namespace OneStarMaker.Tests.SceneSystem
             var alertFailure = new ArgumentException("span alert");
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
-            var completed = new UniTaskCompletionSource();
             var clock = new FakeSpanClock();
-            Exception? observed = null;
             Exception? thrownByBody = null;
             var alerts = new List<string>();
             void ThrowAlert(string message) { alerts.Add(message); throw alertFailure; }
-            async UniTask Observe(UniTask operation)
-            {
-                try { await operation; }
-                catch (Exception ex) { observed = ex; }
-                finally { completed.TrySetResult(); }
-            }
-            var started = false;
+            SceneRequest? request = null;
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
@@ -375,28 +152,27 @@ namespace OneStarMaker.Tests.SceneSystem
                     thrownByBody = bodyFailure;
                     throw bodyFailure;
                 };
-                UniTask operation;
-                using (TelemetryClock.Override(clock)) operation = director.AddScene(identity, null, CancellationToken.None);
-                started = true;
-                Observe(operation).Forget();
+                using (TelemetryClock.Override(clock)) request = director.Add(identity);
                 Assert.AreEqual(1, clock.Reads, "the target span captured the clock synchronously");
-                var first = await UniTask.WhenAny(entered.Task, completed.Task);
-                Assert.AreEqual(0, first, "operation completed before entering the body gate");
+                var first = await UniTask.WhenAny(entered.Task, LoadFlowFinished(request));
+                Assert.AreEqual(0, first, "the load finished before entering the body gate");
                 clock.Tick = positive ? 101 : 100;
+                LogAssert.Expect(LogType.Exception, new Regex("body failure"));
+                if (positive) LogAssert.Expect(LogType.Exception, new Regex("span alert"));
                 release.TrySetResult();
-                await completed.Task;
+                var failure = await NotReadyAsync(request);
+                await LoadFlowFinished(request);
                 Assert.AreSame(bodyFailure, thrownByBody);
+                Assert.AreSame(bodyFailure, failure.End.Failure, "the alert exception does not replace the request's failure");
                 var records = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.TargetIdentity == identity).ToArray();
                 if (positive)
                 {
-                    Assert.AreSame(alertFailure, observed);
                     Assert.AreEqual(1, alerts.Count);
                     StringAssert.Contains("SceneLoad took", alerts[0]);
                     Assert.AreEqual(0, records.Length);
                 }
                 else
                 {
-                    Assert.AreSame(bodyFailure, observed);
                     Assert.AreEqual(0, alerts.Count);
                     Assert.AreEqual(1, records.Length);
                     Assert.AreEqual("Failed", records[0].Payload.Stage);
@@ -407,7 +183,7 @@ namespace OneStarMaker.Tests.SceneSystem
             finally
             {
                 release.TrySetResult();
-                if (started) await completed.Task;
+                if (request != null) await LoadFlowFinished(request);
                 AppTelemetry.AlertStream.AlertRaised -= ThrowAlert;
                 AppTelemetry.RemoveSink(sink);
                 AppTelemetry.Thresholds = thresholds;
@@ -426,56 +202,14 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                await director.AddScene("TestScene", null, CancellationToken.None);
+                await director.Add("TestScene");
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
-                await director.UnloadScene("TestScene");
+                await director.Remove("TestScene");
                 Assert.IsFalse(director.ContainsScene("TestScene"));
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });
 
-        [UnityTest]
-        public IEnumerator ShowCancellation_PropagatesWithoutRecord()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, new ThrowingDisplay { CancelShow = true });
-            var sink = new FakeTelemetrySink();
-            var original = AppTelemetry.Level;
-            using var cts = new CancellationTokenSource();
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.AddSink(sink);
-                var task = Director.AddScene("TestScene", null, cts.Token, loadingDisplay: LoadingDisplayType.BlackScreen);
-                cts.Cancel();
-                try { await task; Assert.Fail("Cancellation must propagate"); }
-                catch (OperationCanceledException) { }
-                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
-            }
-            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
-        });
-
-        [UnityTest]
-        public IEnumerator HideFailure_PropagatesWithoutRecord()
-            => UniTask.ToCoroutine(async () =>
-        {
-            SetupSingleScene();
-            Director.Dispose();
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, new ThrowingDisplay { FailHide = true });
-            var sink = new FakeTelemetrySink();
-            var original = AppTelemetry.Level;
-            try
-            {
-                AppTelemetry.Level = TelemetryLevel.Verbose;
-                AppTelemetry.AddSink(sink);
-                try { await Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
-                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
-            }
-            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
-        });
         [Test]
         public void SceneTelemetry_WritesLifecycleWithoutInventedFlatValues()
         {
@@ -486,12 +220,12 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
                 SceneTelemetry.Write(new SceneTelemetry.Builders(), TelemetryStartType.SceneLoad, "TestScene",
-                    new SceneTelemetry.Observation(SceneLoadOutcome.Joined.ToString(), 2.5, 10, 20), true, TelemetryLevel.Summary);
+                    new SceneTelemetry.Observation(SceneLoadOutcome.Canceled.ToString(), 2.5, 10, 20), true, TelemetryLevel.Summary);
                 var record = sink.Records.Single();
                 Assert.AreEqual(TelemetryKind.Span, record.Kind);
                 Assert.AreEqual(TelemetryPayloadShape.Lifecycle, record.Payload.Shape);
                 Assert.AreEqual("TestScene", record.Payload.TargetIdentity);
-                Assert.AreEqual("Joined", record.Payload.Stage);
+                Assert.AreEqual("Canceled", record.Payload.Stage);
                 Assert.IsNull(record.Tags);
                 Assert.AreEqual(-1, record.ParentSpanId);
                 Assert.AreEqual(-1, record.MetadataValue.SceneFrom);
@@ -626,12 +360,12 @@ namespace OneStarMaker.Tests.SceneSystem
                         await UniTask.WaitUntilCanceled(token);
                         token.ThrowIfCancellationRequested();
                     };
-                    var loading = director.AddScene("TestScene", null, CancellationToken.None);
+                    var loading = director.Add("TestScene");
                     try
                     {
                         await entered.Task;
-                        await director.UnloadScene("TestScene");
-                        await loading;
+                        await director.Remove("TestScene");
+                        Assert.That((await NotReadyAsync(loading)).End.Reason, Is.EqualTo(SceneEndReason.Removed));
                         var canceled = sink.Records.Single(row => row.Name == TelemetryStartType.ScenePhase &&
                             row.Payload.Stage == "LoadCanceled" && row.Payload.TargetIdentity == "TestScene");
                         Assert.That(canceled.Payload.InstanceSequence, Is.GreaterThan(0));
@@ -646,7 +380,9 @@ namespace OneStarMaker.Tests.SceneSystem
                     using var director = closeInRelease ? SetupReleaseSceneDirector(owner => owner.Dispose()) : SetupSingleScene();
                     var instance = await director.Add("TestScene");
                     if (!closeInRelease) CloseFromDispose(director, null);
-                    await IgnoreClosure(director.UnloadScene("TestScene"));
+                    var flow = RemoveFlowFinished(director);
+                    await IgnoreClosure(director.Remove("TestScene").AsUniTask());
+                    await flow;
                     Assert.That((await instance.WhenEnded).Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
                     Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.EqualTo(1));
                 }
@@ -688,7 +424,8 @@ namespace OneStarMaker.Tests.SceneSystem
                         entered.TrySetResult();
                         return release.Task;
                     };
-                    var removal = director.UnloadScene("TestScene");
+                    var flow = RemoveFlowFinished(director);
+                    var removal = director.Remove("TestScene");
                     try
                     {
                         await entered.Task;
@@ -696,7 +433,8 @@ namespace OneStarMaker.Tests.SceneSystem
                     }
                     finally { release.TrySetResult(); }
 
-                    await IgnoreClosure(removal);
+                    await IgnoreClosure(removal.AsUniTask());
+                    await flow;
                     Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.Zero);
                 }
 
@@ -706,7 +444,10 @@ namespace OneStarMaker.Tests.SceneSystem
                     var instance = await director.Add("TestScene");
                     var fault = new InvalidOperationException("dispose after director closure");
                     CloseFromDispose(director, fault);
-                    await IgnoreClosure(director.UnloadScene("TestScene"), fault);
+                    LogAssert.Expect(LogType.Exception, new Regex("dispose after director closure"));
+                    var flow = RemoveFlowFinished(director);
+                    await IgnoreClosure(director.Remove("TestScene").AsUniTask(), fault);
+                    await flow;
                     Assert.That((await instance.WhenEnded).Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
                     Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.Zero);
                 }
@@ -746,7 +487,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     Application.logMessageReceived += RecordCleanupLog;
                     try
                     {
-                        LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Cleanup failure: Dispose.*dispose phase fault"));
+                        LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: Dispose.*dispose phase fault"));
                         await director.Remove(instance);
                     }
                     finally
@@ -779,9 +520,10 @@ namespace OneStarMaker.Tests.SceneSystem
                         throw fault;
                     });
                     var instance = await director.Add("TestScene");
-                    if (!closeFirst)
-                        LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("asset release phase fault"));
-                    await IgnoreClosure(director.UnloadScene("TestScene"), fault);
+                    LogAssert.Expect(LogType.Exception, new Regex("asset release phase fault"));
+                    var flow = RemoveFlowFinished(director);
+                    await IgnoreClosure(director.Remove("TestScene").AsUniTask(), fault);
+                    await flow;
                     Assert.That((await instance.WhenEnded).Reason,
                         Is.EqualTo(closeFirst ? SceneEndReason.DirectorClosed : SceneEndReason.ReleaseFailed));
                     Assert.That(FinalPhaseCount(sink, instance.Sequence), Is.Zero);
@@ -829,10 +571,26 @@ namespace OneStarMaker.Tests.SceneSystem
             return Director;
         }
 
+        /// <summary>
+        /// 撤去の flow の最後の処理（観測の終端）が戻った合図。閉鎖は Remove の待ち手を flow より先に決着させるので、行の数はこの後に読む。
+        /// </summary>
+        private static UniTask RemoveFlowFinished(SceneDirector director)
+        {
+            var finished = new UniTaskCompletionSource();
+            var finish = director.FinishRemoveTelemetry;
+            director.FinishRemoveTelemetry = (span, before, instance, success) =>
+            {
+                finish(span, before, instance, success);
+                finished.TrySetResult();
+            };
+            return finished.Task;
+        }
+
         private static async UniTask IgnoreClosure(UniTask operation, Exception? expected = null)
         {
             try { await operation; }
-            catch (Exception ex) when (ex is ObjectDisposedException || ReferenceEquals(ex, expected)) { }
+            catch (Exception ex) when (ex is ObjectDisposedException
+                || (expected != null && ex is SceneReleaseFailedException && ReferenceEquals(ex.InnerException, expected))) { }
         }
 
         private sealed class ObservedReleaseAssets : IAssetManagement
@@ -896,8 +654,11 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                await director.UnloadScene("TestScene");
+                var request = director.Add("TestScene");
+                await request;
+                await LoadFlowFinished(request);
+                await director.Remove("TestScene");
+                await UniTask.WaitUntil(() => sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload));
                 var phases = sink.Records.Where(r => r.Name == TelemetryStartType.ScenePhase).ToArray();
                 CollectionAssert.AreEqual(new[] { "PreLoading", "PreLoaded", "Loading", "Loaded", "WaitLoadChildScene", "Initializing",
                     "PreUnloading", "PreUnloaded", "Unloading", "Unloaded", "AfterUnloading" }, phases.Select(r => r.Payload.Stage));
@@ -909,7 +670,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator ConcurrentAdds_RecordOneCompletedAndEachJoin()
+        public IEnumerator ConcurrentAdds_RecordOneLoadAndEachRequest()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -921,21 +682,22 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.AddSink(sink);
                 var gate = new UniTaskCompletionSource();
                 director.SceneLoadGates["TestScene"] = gate;
-                var first = director.AddScene("TestScene", null, CancellationToken.None);
-                var second = director.AddScene("TestScene", null, CancellationToken.None);
-                var third = director.AddScene("TestScene", null, CancellationToken.None);
+                var first = director.Add("TestScene");
+                var second = director.Add("TestScene");
+                var third = director.Add("TestScene");
                 gate.TrySetResult();
-                await UniTask.WhenAll(first, second, third);
-                var records = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad).ToArray();
-                Assert.AreEqual(1, records.Count(r => r.Payload.Stage == "Completed"));
-                Assert.AreEqual(2, records.Count(r => r.Payload.Stage == "Joined" && r.IsSuccess));
-                Assert.AreEqual(3, records.Length);
+                await first;
+                await second;
+                await third;
+                await LoadFlowFinished(first);
+                Assert.AreEqual("Completed", sink.Records.Single(r => r.Name == TelemetryStartType.SceneLoad).Payload.Stage);
+                Assert.AreEqual(3, sink.Records.Count(r => r.Name == TelemetryStartType.SceneRequest && r.Payload.Stage == "Ready" && r.IsSuccess));
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });
 
         [UnityTest]
-        public IEnumerator EarlyUnloadAndAlreadyActive_HaveDistinctOutcomes()
+        public IEnumerator RequestsWithNothingToDo_WriteNoLifecycleRow()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -945,11 +707,13 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                await director.UnloadScene("TestScene");
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "NotManaged"));
-                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "AlreadyActive"));
+                await director.Remove("TestScene");
+                var first = director.Add("TestScene");
+                await first;
+                await LoadFlowFinished(first);
+                await director.Add("TestScene");
+                Assert.AreEqual(0, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload), "an unmanaged name");
+                Assert.AreEqual("Completed", sink.Records.Single(r => r.Name == TelemetryStartType.SceneLoad).Payload.Stage, "an active scene");
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });
@@ -967,20 +731,21 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.AddSink(sink);
                 var gate = new UniTaskCompletionSource();
                 director.SceneLoadGates["TestScene"] = gate;
-                var add = director.AddScene("TestScene", null, CancellationToken.None);
-                await director.UnloadScene("TestScene");
-                await director.UnloadScene("TestScene");
+                var add = director.Add("TestScene");
+                var first = director.Remove("TestScene");
+                var second = director.Remove("TestScene");
+                Assert.AreEqual(2, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Deferred"));
                 gate.TrySetResult();
                 await add;
-                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Deferred"));
-                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "AlreadyDeferred"));
+                await first;
+                await second;
                 Assert.IsFalse(director.ContainsScene("TestScene"));
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });
 
         [UnityTest]
-        public IEnumerator ParentUnloadWhileChildUnloads_RecordsJoined()
+        public IEnumerator RepeatedParentRemoveWhileChildUnloads_RecordsAlreadyUnloading()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupParentChild();
@@ -992,19 +757,21 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                await director.AddScene("Parent", null, CancellationToken.None);
+                await director.Add("Parent");
                 director.UnitySceneUnloadAction = async identity =>
                 {
                     if (identity == "Child") { entered.TrySetResult(); await release.Task; }
                 };
-                var first = director.UnloadScene("Parent");
+                var first = director.Remove("Parent");
                 await entered.Task;
-                var joined = director.UnloadScene("Parent");
+                var joined = director.Remove("Parent");
                 release.TrySetResult();
-                await UniTask.WhenAll(first, joined);
+                await first;
+                await joined;
+                await UniTask.WaitUntil(() => sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Completed"));
                 var records = sink.Records.Where(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.TargetIdentity == "Parent").ToArray();
                 Assert.AreEqual(1, records.Count(r => r.Payload.Stage == "Completed" && r.IsSuccess));
-                Assert.AreEqual(1, records.Count(r => r.Payload.Stage == "Joined" && r.IsSuccess));
+                Assert.AreEqual(1, records.Count(r => r.Payload.Stage == "AlreadyUnloading" && r.IsSuccess));
             }
             finally { release.TrySetResult(); AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });
@@ -1022,13 +789,15 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                await director.AddScene("TestScene", null, CancellationToken.None);
+                await director.Add("TestScene");
                 director.UnitySceneUnloadAction = async _ => { entered.TrySetResult(); await release.Task; };
-                var first = director.UnloadScene("TestScene");
+                var first = director.Remove("TestScene");
                 await entered.Task;
-                await director.UnloadScene("TestScene");
+                var repeated = director.Remove("TestScene");
                 release.TrySetResult();
                 await first;
+                await repeated;
+                await UniTask.WaitUntil(() => sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Completed"));
                 Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "AlreadyUnloading"));
                 Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Completed"));
             }
@@ -1046,9 +815,9 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Off;
                 AppTelemetry.AddSink(sink);
-                await director.AddScene("TestScene", null, CancellationToken.None);
+                await director.Add("TestScene");
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
-                await director.UnloadScene("TestScene");
+                await director.Remove("TestScene");
                 Assert.IsFalse(director.ContainsScene("TestScene"));
                 Assert.IsEmpty(sink.Records);
             }
@@ -1056,7 +825,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator Summary_FiltersPhasesAndVerboseEarlyOutcomes()
+        public IEnumerator Summary_FiltersPhasesAndRequests()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -1066,12 +835,13 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Summary;
                 AppTelemetry.AddSink(sink);
-                await director.UnloadScene("TestScene");
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                await director.UnloadScene("TestScene");
+                var request = director.Add("TestScene");
+                await request;
+                await LoadFlowFinished(request);
+                await director.Remove("TestScene");
+                await UniTask.WaitUntil(() => sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload));
                 Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.ScenePhase));
-                Assert.IsFalse(sink.Records.Any(r => r.Payload.Stage == "NotManaged" || r.Payload.Stage == "AlreadyActive"));
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneRequest));
                 Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "Completed"));
                 Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Completed"));
             }
@@ -1079,7 +849,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator LoadException_ReportsFailedAndPropagates()
+        public IEnumerator LoadException_ReportsFailedAndFailsRequest()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -1089,14 +859,95 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                Factory.OnCreated = scene => scene.LoadedAction = _ => throw new InvalidOperationException("load failure");
-                try { await director.AddScene("TestScene", null, CancellationToken.None); Assert.Fail("Load must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("load failure", ex.Message); }
+                var fault = new InvalidOperationException("load failure");
+                Factory.OnCreated = scene => scene.LoadedAction = _ => throw fault;
+                LogAssert.Expect(LogType.Exception, new Regex("load failure"));
+                var request = director.Add("TestScene");
+                Assert.AreSame(fault, (await NotReadyAsync(request)).End.Failure);
+                await LoadFlowFinished(request);
                 var record = sink.Records.Single(r => r.Name == TelemetryStartType.SceneLoad);
                 Assert.AreEqual("Failed", record.Payload.Stage);
                 Assert.IsFalse(record.IsSuccess);
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
+        });
+
+        /// <summary>
+        /// P の生成を進めていた C1 の要求が取り下げられると、残る需要（C2）のために P の手順を引き継ぐ。引き継ぎは要求ではないので
+        /// SceneLoad の行を書かず、行は要求ごとに 1 本のままである。
+        /// C2 を自分の PreLoad で止めておくので、P を Ready まで進められるのは引き継いだ手順だけである（引き継ぎが起きた事の証拠）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AncestorHandover_WritesOneLoadRowPerRequest() => UniTask.ToCoroutine(async () =>
+        {
+            var parent = SceneTestHelper.CreateSceneResource("P");
+            var c1 = SceneTestHelper.CreateSceneResource("C1", LoadType.OnDemand, parent);
+            var c2 = SceneTestHelper.CreateSceneResource("C2", LoadType.OnDemand, parent);
+            SceneTestHelper.AddChild(parent, c1);
+            SceneTestHelper.AddChild(parent, c2);
+            Map = SceneTestHelper.CreateSceneResourceMap(parent, c1, c2);
+            CreatedSOs.AddRange(new ScriptableObject[] { parent, c1, c2, Map });
+            var director = Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement);
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            var entered = new UniTaskCompletionSource();
+            var release = new UniTaskCompletionSource();
+            var c2Entered = new UniTaskCompletionSource();
+            var c2Release = new UniTaskCompletionSource();
+            Factory.OnCreated = scene =>
+            {
+                if (scene.SceneResource.Identity == "P")
+                {
+                    scene.PreLoadAction = _ =>
+                    {
+                        entered.TrySetResult();
+                        return release.Task;
+                    };
+                }
+                else if (scene.SceneResource.Identity == "C2")
+                {
+                    scene.PreLoadAction = _ =>
+                    {
+                        c2Entered.TrySetResult();
+                        return c2Release.Task;
+                    };
+                }
+            };
+            using var cancel = new CancellationTokenSource();
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                var withdrawn = director.Add("C1", cancel.Token);
+                await entered.Task;
+                var kept = director.Add("C2");
+                cancel.Cancel();
+                Assert.AreEqual(SceneRequestStatus.Withdrawn, (await withdrawn.Outcome).Status);
+                release.TrySetResult();
+                await c2Entered.Task;
+                for (var frame = 0; frame < 120 && !director.IsSceneStable("P"); frame++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.IsTrue(director.IsSceneStable("P"), "the handed-over build brings P to Ready");
+                Assert.AreEqual(SceneState.PreLoading, director.GetSceneState("C2"), "C2 has not driven P");
+                c2Release.TrySetResult();
+                await kept;
+                await UniTask.WaitUntil(() => director.InFlightOperationCount == 0);
+
+                CollectionAssert.AreEquivalent(
+                    new[] { "C1:Canceled", "C2:Completed" },
+                    sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad).Select(r => r.Payload.TargetIdentity + ":" + r.Payload.Stage));
+            }
+            finally
+            {
+                release.TrySetResult();
+                c2Release.TrySetResult();
+                Factory.OnCreated = null;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = original;
+            }
         });
     }
 }

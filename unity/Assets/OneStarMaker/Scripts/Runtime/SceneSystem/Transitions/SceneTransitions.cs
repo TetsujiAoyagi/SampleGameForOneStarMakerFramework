@@ -459,8 +459,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
             }
 
             throw new InvalidOperationException(
-                $"距離政策の候補 '{sceneIdentify}' を SwitchScene / GoBack に乗せることはできません（R-3）。" +
-                "候補は AddScene / UnloadScene 専用です。");
+                $"距離政策の候補 '{sceneIdentify}' を画面遷移（Switch / GoBack）に乗せることはできません。" +
+                "候補は IScenes の Add / AddChild / Remove で出し入れしてください。");
         }
     }
 }

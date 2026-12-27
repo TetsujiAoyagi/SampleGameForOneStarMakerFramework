@@ -51,14 +51,15 @@ namespace OneStarMaker.Tests.SceneSystem
                 var events = Record("Events");
                 var loadStarted = HoldSceneScopedLoadInOnLoaded("Events");
 
-                var add = Director.AddScene("Events", null, CancellationToken.None);
+                var add = Director.Add("Events");
                 await loadStarted.Task;
 
-                await Director.UnloadScene("Events");
+                var removal = Director.Remove("Events");
                 Assert.That(events.States, Has.No.Member(SceneState.PreUnloading), "ロードの完了より前に unload が始まった");
 
                 _backend.CompletePending();
                 await add;
+                await removal;
 
                 AssertUnloadedOnceAfterStableWithoutOwner(events);
             });
@@ -68,18 +69,18 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
             {
                 SetupParentChild("Cell", "Events", LoadType.OnDemand);
-                await Director.AddScene("Cell", null, CancellationToken.None);
+                await Director.Add("Cell");
                 var events = Record("Events");
                 var loadStarted = HoldSceneScopedLoadInOnLoaded("Events");
 
-                var add = Director.AddScene("Events", null, CancellationToken.None);
+                var add = Director.Add("Events");
                 await loadStarted.Task;
 
-                var parentUnload = Director.UnloadScene("Cell");
+                var parentUnload = Director.Remove("Cell");
                 Assert.That(events.States, Has.No.Member(SceneState.PreUnloading), "ロードの完了より前に子の unload が始まった");
 
                 _backend.CompletePending();
-                await add;
+                Assert.That((await NotReadyAsync(add)).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
                 await parentUnload;
 
                 AssertUnloadedOnceAfterStableWithoutOwner(events);
@@ -122,7 +123,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
                 LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnAfterUnLoadedImpl of Root .*ss1 root AfterUnload always fails"));
 
-                var add = Director.AddScene("Root", null, CancellationToken.None);
+                LogAssert.Expect(LogType.Exception, new Regex(Regex.Escape(loadedFault.Message)));
+
+                var add = Director.Add("Root");
                 await Bounded(started.Task, "scene-scoped load started");
                 first = Director.GetCurrentInstance("Root");
                 _backend.CompletePending();
@@ -130,21 +133,21 @@ namespace OneStarMaker.Tests.SceneSystem
                 Exception? caught = null;
                 try
                 {
-                    await Bounded(add, "legacy Add settles");
+                    await Bounded(add.AsUniTask(), "the Add settles");
                 }
                 catch (Exception ex)
                 {
                     caught = ex;
                 }
 
-                Assert.That(caught, Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+                Assert.That((caught as SceneNotReadyException)?.End.Failure, Is.SameAs(loadedFault), "the request fails with the original exception");
                 Assert.That(first, Is.Not.Null);
                 Assert.That(first!.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded), "the root ends");
                 Assert.That(afterUnloads, Is.EqualTo(1), "AfterUnload is called once");
                 Assert.That(_backend.ReleasedCount, Is.EqualTo(1), "the scene-scoped asset is returned to the backend");
                 Assert.That(Director.ContainsScene("Root"), Is.False);
 
-                await Bounded(Director.AddScene("Root", null, CancellationToken.None), "the same name is issued again");
+                await Bounded(Director.Add("Root").AsUniTask(), "the same name is issued again");
                 Assert.That(Director.IsSceneStable("Root"), Is.True, "the same name reaches Stable again");
             });
 

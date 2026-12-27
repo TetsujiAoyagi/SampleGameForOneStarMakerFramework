@@ -100,8 +100,6 @@ namespace SampleGame.Tests.Scene
 
             public UniTask<SceneEnd> WhenEnded => UniTask.Never<SceneEnd>(CancellationToken.None);
 
-            public UniTask<SceneLifetimeEnd> Ended => UniTask.Never<SceneLifetimeEnd>(CancellationToken.None);
-
             public bool TryGetService<T>(out T service) where T : class
             {
                 service = null!;

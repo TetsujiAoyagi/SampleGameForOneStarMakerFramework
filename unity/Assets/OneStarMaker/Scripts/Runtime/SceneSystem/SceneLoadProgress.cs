@@ -3,7 +3,7 @@
 namespace OneStarMaker.Runtime.SceneSystem
 {
     /// <summary>
-    /// AddScene のロード進捗フェーズ。
+    /// Scene のロード進捗フェーズ（<see cref="SceneAddOptions.Progress"/>）。
     /// </summary>
     public enum SceneLoadPhase
     {
@@ -16,12 +16,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>Unity Scene ロード開始。ポイント・オブ・ノーリターン通過済み。キャンセル不可。</summary>
         UnitySceneLoading,
 
-        /// <summary>全 Unity Scene ロード + 初期化完了。キャンセル不可。</summary>
+        /// <summary>個体を作った要求が Ready で決着した。キャンセル不可。</summary>
         Completed,
     }
 
     /// <summary>
-    /// AddScene の進捗通知データ。IProgress&lt;SceneLoadProgress&gt; で受信する。
+    /// Scene のロードの進捗通知データ。IProgress&lt;SceneLoadProgress&gt; で受信する。
     /// </summary>
     public readonly struct SceneLoadProgress
     {

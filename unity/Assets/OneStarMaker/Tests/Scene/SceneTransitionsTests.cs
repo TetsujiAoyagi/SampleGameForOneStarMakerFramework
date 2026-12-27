@@ -225,8 +225,7 @@ namespace OneStarMaker.Tests.SceneSystem
         // ─── 重なりと進行の印（AC8・AC9・AC10・AC26） ───
 
         /// <summary>
-        /// 進行中（Show を止めた）に 2 回目の Switch・GoBack・旧い SwitchScene: 2 回目は同期に Rejected(Busy)（旧い入口は即座に失敗したタスクの
-        /// InvalidOperationException）、Show は 1 回のまま。1 回目を進めると Completed で、2 回目が無い時と同じ。完了の後の 3 回目は受理される。
+        /// 進行中（Show を止めた）に 2 回目の Switch・GoBack: 2 回目は同期に Rejected(Busy)、Show は 1 回のまま。1 回目を進めると Completed で、2 回目が無い時と同じ。完了の後の 3 回目は受理される。
         /// </summary>
         [UnityTest]
         public IEnumerator Overlapping_IsRejected_AndDoesNotAffectInFlight() => UniTask.ToCoroutine(async () =>
@@ -239,15 +238,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var first = Transitions.Switch(a, "B");
             var second = Transitions.Switch(a, "C");
             var back = Transitions.GoBack();
-            var legacy = Director.SwitchScene("A", "C", CancellationToken.None).Preserve();
 
             Assert.That(second.Status, Is.EqualTo(SceneTransitionStatus.Rejected));
             Assert.That(second.Result.Status, Is.EqualTo(UniTaskStatus.Succeeded), "rejected synchronously");
             Assert.That(second.Result.GetAwaiter().GetResult().Rejection, Is.EqualTo(SceneTransitionRejectReason.Busy));
             Assert.That(back.Status, Is.EqualTo(SceneTransitionStatus.Rejected));
             Assert.That(back.Result.GetAwaiter().GetResult().Rejection, Is.EqualTo(SceneTransitionRejectReason.Busy));
-            Assert.That(legacy.Status, Is.EqualTo(UniTaskStatus.Faulted), "the legacy entry fails immediately");
-            Assert.That(await CaptureAsync(legacy), Is.InstanceOf<InvalidOperationException>());
             Assert.That(Display.ShowCallCount, Is.EqualTo(1));
             Assert.That(Transitions.Current, Is.SameAs(first));
 
@@ -391,7 +387,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Scenes.Find("A")?.IsAvailable, Is.True, "the destination is Ready");
         });
 
-        /// <summary>空の履歴の GoBack は同期に Rejected(HistoryEmpty)、Show 0 回。旧い GoBack は InvalidOperationException。</summary>
+        /// <summary>空の履歴の GoBack は同期に Rejected(HistoryEmpty)、Show 0 回。</summary>
         [UnityTest]
         public IEnumerator GoBack_EmptyHistory_IsRejected() => UniTask.ToCoroutine(async () =>
         {
@@ -400,8 +396,89 @@ namespace OneStarMaker.Tests.SceneSystem
             var back = Transitions.GoBack();
             Assert.That(back.Status, Is.EqualTo(SceneTransitionStatus.Rejected));
             Assert.That(back.Result.GetAwaiter().GetResult().Rejection, Is.EqualTo(SceneTransitionRejectReason.HistoryEmpty));
-            Assert.That(await CaptureAsync(Director.GoBack(CancellationToken.None)), Is.InstanceOf<InvalidOperationException>());
             Assert.That(Display.ShowCallCount, Is.EqualTo(0));
+        });
+
+        /// <summary>遷移の外の ClearHistory の後、GoBack は Rejected(HistoryEmpty)。</summary>
+        [UnityTest]
+        public IEnumerator ClearHistory_MakesGoBackUnavailable() => UniTask.ToCoroutine(async () =>
+        {
+            BuildSiblings();
+            var a = await Within(Scenes.Add("A"));
+            await Within(Transitions.Switch(a, "B").Result);
+            Assert.That(Transitions.CanGoBack, Is.True);
+
+            Transitions.ClearHistory();
+
+            Assert.That(Transitions.CanGoBack, Is.False);
+            Assert.That(History(), Is.Empty);
+            Assert.That((await Within(Transitions.GoBack().Result)).Rejection, Is.EqualTo(SceneTransitionRejectReason.HistoryEmpty));
+            Assert.That(Scenes.Find("B")?.IsAvailable, Is.True);
+        });
+
+        // ─── 遷移先のロードと取消 ───
+
+        /// <summary>旧い個体を外した後（遷移先のロード中）の取消は無視され、遷移は Completed になる。</summary>
+        [UnityTest]
+        public IEnumerator SwitchScene_CanceledAfterPointOfNoReturn_CompletesTransition() => UniTask.ToCoroutine(async () =>
+        {
+            BuildSiblings();
+            var a = await Within(Scenes.Add("A"));
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["B"] = gate;
+            using var cts = new CancellationTokenSource();
+
+            var transition = Transitions.Switch(a, "B", cts.Token);
+            await WaitAsync("B loading", () => Director.UnitySceneLoadCallCounts.ContainsKey("B"));
+            cts.Cancel();
+            gate.TrySetResult();
+            var result = await Within(transition.Result);
+
+            Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Completed));
+            Assert.That(result.HistoryChange, Is.EqualTo(SceneHistoryChange.Pushed));
+            Assert.That(Scenes.Find("A"), Is.Null);
+            Assert.That(Scenes.Find("B")?.IsAvailable, Is.True);
+        });
+
+        /// <summary>遷移先の hook が自分で投げた取消の例外は、取消ではなく段 AddTo の失敗になる。</summary>
+        [UnityTest]
+        public IEnumerator SwitchScene_AddToHookThrowsOce_FailsAtAddTo() => UniTask.ToCoroutine(async () =>
+        {
+            LogAssert.ignoreFailingMessages = true;
+            BuildSiblings();
+            Factory.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity == "B")
+                {
+                    created.LoadedAction = _ => throw new OperationCanceledException("B OnLoaded canceled itself");
+                }
+            };
+            var a = await Within(Scenes.Add("A"));
+
+            var result = await Within(Transitions.Switch(a, "B").Result);
+
+            Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Failed));
+            Assert.That(result.FailedStage, Is.EqualTo(SceneTransitionStage.AddTo));
+            Assert.That(result.Failure, Is.InstanceOf<OperationCanceledException>());
+            Assert.That(Scenes.Find("B"), Is.Null);
+            Assert.That(History(), Is.Empty);
+        });
+
+        /// <summary>距離政策の印が無ければ、セルの形の名前でも遷移できる。</summary>
+        [UnityTest]
+        public IEnumerator SwitchScene_FlagOffResources_AreAllowed() => UniTask.ToCoroutine(async () =>
+        {
+            var names = new[] { "Title", "PlayerScene", "Cell_0_0" };
+            BuildTree(names.Select(name => (name, (string?)null, LoadType.OnDemand)).ToArray());
+
+            foreach (var name in names)
+            {
+                var result = await Within(Transitions.Switch(null, name).Result);
+                Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Completed), name);
+                Assert.That(Scenes.Find(name)?.IsAvailable, Is.True, name);
+            }
+
+            Assert.That(History(), Is.Empty);
         });
 
         // ─── Director の閉鎖（AC12・AC18・AC19） ───

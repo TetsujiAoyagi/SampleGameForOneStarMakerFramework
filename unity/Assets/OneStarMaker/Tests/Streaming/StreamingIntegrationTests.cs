@@ -422,7 +422,7 @@ namespace OneStarMaker.Tests.Streaming
             };
 
             using var leaderCts = new CancellationTokenSource();
-            var leaderTask = director.AddScene(targetCell, null, leaderCts.Token);
+            var leaderTask = director.Add(targetCell, leaderCts.Token);
 
             await preLoadEntered.Task;
 
@@ -430,7 +430,7 @@ namespace OneStarMaker.Tests.Streaming
 
             leaderCts.Cancel();
 
-            await AwaitObservingCancellationAsync(leaderTask, "先発 AddScene");
+            await AwaitObservingCancellationAsync(leaderTask.AsUniTask(), "先発の Add");
 
             // SS-1（§4.10 の「先発の取消で合流者にも OCE」を変える行）: 合流者は自分の需要で同じ個体を続ける。
             // 先発の取消は群を止めないので、PreLoad の gate を開けるまで合流者は戻らない。
@@ -469,7 +469,7 @@ namespace OneStarMaker.Tests.Streaming
                 Assert.IsTrue(backend.IsLoaded(cellId), $"World アンロード前: '{cellId}' はロード済みであるべき。");
             }
 
-            await director.UnloadScene(World);
+            await director.Remove(World);
 
             Assert.IsFalse(director.ContainsScene(World), "World アンロード後、World は管理下から消えるべき。");
             for (var i = 0; i < candidates.Candidates.Count; i++)

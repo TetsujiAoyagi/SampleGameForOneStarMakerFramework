@@ -95,7 +95,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                // 回収が撤去の印を消費した（印を残すと、後続の Unload が保留と読んで何もしない）。
+                // 回収が撤去の印を消費した（印を残すと、後続の撤去が保留と読む）。
                 foreach (var pair in CurrentPairsOf(group))
                 {
                     pair.PendingUnload = false;
@@ -108,7 +108,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 回収の決定: 根は Failed、NecessaryAlways の子は ParentRemoved。ただし自分の段で投げ、名前で直接求められている子は、
-        /// どの手順が段を進めたかに依らず Failed（自分の例外）。ParentRemoved の子を待つ旧い入口は、今と同じく元の例外で戻る。
+        /// どの手順が段を進めたかに依らず Failed（自分の例外）。
         /// 合流は閉じるが、service の公開の終わり（待ち手の継続）は閉じ始めの区間の後で行う。
         /// </summary>
         private void DecideReclaimReasons(SceneGroup group, Exception failure)
@@ -127,10 +127,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 else
                 {
                     member.DecideReason(SceneEndReason.ParentRemoved);
-                    if (failure is not OperationCanceledException)
-                    {
-                        member.LegacyFailure ??= failure;
-                    }
                 }
 
                 member.MarkClosingQuietly();

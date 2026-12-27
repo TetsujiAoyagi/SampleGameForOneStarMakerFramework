@@ -17,10 +17,10 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator AddScene_DuplicateCall_Skips() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
 
-            // 2回目の AddScene → 例外なしでスキップ
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            // 2 回目の Add → 例外なしでスキップ
+            await director.Add("TestScene");
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
@@ -31,20 +31,46 @@ namespace OneStarMaker.Tests.SceneSystem
             SetupSingleScene();
 
             // 存在しないシーンをアンロード → 例外なし
-            await Director.UnloadScene("NonExistent");
+            await Director.Remove("NonExistent");
             Assert.Pass();
         });
+
+        /// <summary>個体の無い名前の Remove は何も外さず、後の Add に効かない。</summary>
+        [UnityTest]
+        public IEnumerator Remove_NameWithoutInstance_DoesNotAffectLaterAdd() => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+
+            var removal = director.Remove("TestScene");
+            Assert.IsNull(removal.Scene);
+            Assert.AreEqual(SceneEndReason.None, (await removal).Reason);
+
+            var instance = await director.Add("TestScene");
+            Assert.IsTrue(instance.IsAvailable);
+            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
+        });
+
+        /// <summary>定義の無い名前の Add は、要求を作らずに同期に投げる。</summary>
+        [Test]
+        public void Add_UndefinedName_ThrowsArgumentException()
+        {
+            var director = SetupSingleScene();
+
+            Assert.Throws<System.ArgumentException>(() => director.Add("NonExistent"));
+            Assert.IsFalse(director.ContainsScene("NonExistent"));
+        }
 
         [UnityTest]
         public IEnumerator UnloadScene_AlreadyUnloading_Skips() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
 
-            var task1 = director.UnloadScene("TestScene");
-            var task2 = director.UnloadScene("TestScene");
+            var task1 = director.Remove("TestScene");
+            var task2 = director.Remove("TestScene");
 
-            await UniTask.WhenAll(task1, task2);
+            await task1;
+            await task2;
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
         });

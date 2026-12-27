@@ -172,7 +172,6 @@ namespace OneStarMaker.Tests.SceneSystem
             var end = await Within(request.Instance!.WhenEnded);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
             Assert.That(end.ReachedReady, Is.False);
-            Assert.That(await Within(request.Instance.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC5-a: legacy CancelCleanedUp");
             Assert.That(Director.ContainsScene("Solo"), Is.False);
         });
 
@@ -205,7 +204,6 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
             Assert.That(end.ReachedReady, Is.True);
             Assert.That(stabled, Is.EqualTo(1), "AC5-b: OnStabled once");
-            Assert.That(await Within(request.Instance.Ended), Is.EqualTo(SceneLifetimeEnd.Removed), "AC5-b: legacy Removed");
             Assert.That(Director.ContainsScene("Solo"), Is.False);
         });
 
@@ -332,7 +330,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(instance.HasReachedReady, Is.True, "AC5-f: the reissued request is Ready");
             var oldEnd = await Within(first.Instance!.WhenEnded);
             Assert.That(oldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
-            Assert.That(await Within(first.Instance.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp));
+            Assert.That(oldEnd.ReachedReady, Is.False);
         });
 
         // ─── AC6 ───
@@ -539,8 +537,6 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(parentEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "AC18-a: P ends Withdrawn");
             Assert.That(childEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "AC18-a: N ends Withdrawn");
             Assert.That(parentEnd.ReachedReady || childEnd.ReachedReady, Is.False, "AC18-a: neither reached Ready");
-            Assert.That(await Within(p.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC18-a: P was cancel-cleaned");
-            Assert.That(await Within(n.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC18-a: N was cancel-cleaned");
             await WaitAsync("AC18-a nothing left", () => Director.InFlightOperationCount == 0 && Director.LatestGenerationCount == 0);
         });
 

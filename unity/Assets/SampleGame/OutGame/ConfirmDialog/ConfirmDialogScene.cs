@@ -12,8 +12,8 @@ namespace SampleGame.OutGame.Scenes
     /// </summary>
     public sealed class ConfirmDialogScene : SceneBase
     {
-        public ConfirmDialogScene(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController, ILoggerFactory loggerFactory)
-            : base(sceneResource, sceneQuery, sceneController)
+        public ConfirmDialogScene(SceneResource sceneResource, ISceneQuery sceneQuery, ILoggerFactory loggerFactory)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

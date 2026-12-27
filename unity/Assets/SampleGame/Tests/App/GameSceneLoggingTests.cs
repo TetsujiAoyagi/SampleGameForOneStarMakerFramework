@@ -84,8 +84,7 @@ namespace OneStarMaker.Tests.SampleGame
 
             var scene = factory.CreateSceneClass(
                 resource,
-                new StubSceneQuery(),
-                new StubSceneController());
+                new StubSceneQuery());
 
             Assert.IsNull(scene);
         }
@@ -100,8 +99,7 @@ namespace OneStarMaker.Tests.SampleGame
 
             var scene = factory.CreateSceneClass(
                 resource,
-                new StubSceneQuery(),
-                new StubSceneController());
+                new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<DemoCellScene>());
         }
@@ -113,7 +111,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = SceneTestHelper.CreateSceneResource("opaque-parent", streamByDistance: true);
             var child = SceneTestHelper.CreateSceneResource("Spring_Environment_west_east", parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<CellCompanionScene>());
         }
@@ -124,7 +122,7 @@ namespace OneStarMaker.Tests.SampleGame
             var factory = CreateFactory(NullLoggerFactory.Instance);
             var resource = SceneTestHelper.CreateSceneResource("Spring_Lighting");
 
-            var scene = factory.CreateSceneClass(resource, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(resource, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<SeasonLightingScene>());
             Assert.That(scene, Is.Not.TypeOf<CellCompanionScene>());
@@ -140,7 +138,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = SceneTestHelper.CreateSceneResource(parentIdentity);
             var child = SceneTestHelper.CreateSceneResource(identity, LoadType.NecessaryAlways, parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<SeasonAtmosphereVfxScene>());
         }
@@ -153,7 +151,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = parentIdentity == null ? null : SceneTestHelper.CreateSceneResource(parentIdentity);
             var child = SceneTestHelper.CreateSceneResource(identity, LoadType.NecessaryAlways, parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.Null);
         }
@@ -167,7 +165,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = SceneTestHelper.CreateSceneResource(parentIdentity);
             var child = SceneTestHelper.CreateSceneResource(identity, LoadType.OnDemand, parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<SeasonMajorEventScene>());
         }
@@ -181,7 +179,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = SceneTestHelper.CreateSceneResource("Season_Spring");
             var child = SceneTestHelper.CreateSceneResource(identity, loadType, parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf(expected));
         }
@@ -198,7 +196,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = SceneTestHelper.CreateSceneResource(parentIdentity);
             var child = SceneTestHelper.CreateSceneResource(identity, loadType, parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.Not.TypeOf<SeasonMajorEventScene>());
             Assert.That(scene, Is.Null);
@@ -241,7 +239,7 @@ namespace OneStarMaker.Tests.SampleGame
             var parent = SceneTestHelper.CreateSceneResource("opaque-parent", streamByDistance: true);
             var child = SceneTestHelper.CreateSceneResource("Spring_Lighting_4_2", parent: parent);
 
-            var scene = factory.CreateSceneClass(child, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(child, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<CellCompanionScene>());
         }
@@ -255,7 +253,7 @@ namespace OneStarMaker.Tests.SampleGame
             var factory = CreateFactory(NullLoggerFactory.Instance, companionSet);
             var resource = SceneTestHelper.CreateSceneResource("InGameSession");
 
-            var scene = factory.CreateSceneClass(resource, new StubSceneQuery(), new StubSceneController());
+            var scene = factory.CreateSceneClass(resource, new StubSceneQuery());
 
             Assert.That(scene, Is.TypeOf<global::SampleGame.InGame.InGameSession>());
             var field = typeof(global::SampleGame.InGame.InGameSession)
@@ -307,33 +305,6 @@ namespace OneStarMaker.Tests.SampleGame
 
             public bool IsSceneLoaded(string identity) => false;
             public bool IsSceneStable(string identity) => false;
-        }
-
-        private sealed class StubSceneController : ISceneController
-        {
-            public UniTask AddScene(string sceneIdentify, Func<UniTask>? afterOnLoadedTask, CancellationToken ct, SceneContext? context = null, IProgress<SceneLoadProgress>? progress = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, IReadOnlyDictionary<string, string>? telemetryTags = null, int priority = 100, TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            {
-                return UniTask.CompletedTask;
-            }
-
-            public void ClearHistory()
-            {
-            }
-
-            public UniTask GoBack(CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, IReadOnlyDictionary<string, string>? telemetryTags = null)
-            {
-                return UniTask.CompletedTask;
-            }
-
-            public UniTask SwitchScene(string? fromSceneIdentify, string toSceneIdentify, CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, IReadOnlyDictionary<string, string>? telemetryTags = null)
-            {
-                return UniTask.CompletedTask;
-            }
-
-            public UniTask UnloadScene(string sceneIdentify, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, IReadOnlyDictionary<string, string>? telemetryTags = null, TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            {
-                return UniTask.CompletedTask;
-            }
         }
     }
 
@@ -412,10 +383,10 @@ namespace OneStarMaker.Tests.SampleGame
 
         private sealed class DialogSceneFactory : ISceneFactory
         {
-            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
                 => sceneResource.Identity == "HpGauge"
-                    ? new HpGaugeScene(sceneResource, sceneQuery, sceneController, NullLoggerFactory.Instance)
-                    : new ConfirmDialogScene(sceneResource, sceneQuery, sceneController, NullLoggerFactory.Instance);
+                    ? new HpGaugeScene(sceneResource, sceneQuery, NullLoggerFactory.Instance)
+                    : new ConfirmDialogScene(sceneResource, sceneQuery, NullLoggerFactory.Instance);
         }
 
         private static void InvokeNonPublic(

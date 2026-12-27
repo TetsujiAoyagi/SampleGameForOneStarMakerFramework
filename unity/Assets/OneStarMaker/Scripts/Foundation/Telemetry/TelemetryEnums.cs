@@ -27,7 +27,7 @@ namespace OneStarMaker.Foundation.Core
         /// <summary>アプリ起動処理全体。</summary>
         AppStartup = 1,
 
-        /// <summary>シーン切り替え（SwitchScene / GoBack）。</summary>
+        /// <summary>シーン切り替え（ISceneTransitions の Switch / GoBack）。</summary>
         SceneTransition = 2,
 
         /// <summary>シーンロード処理。</summary>

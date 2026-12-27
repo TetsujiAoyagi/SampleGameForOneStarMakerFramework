@@ -37,7 +37,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>Dispose(bool) の中で実行するカスタムアクション（片付けの例外の test 用）。</summary>
         public Action? DisposeAction { get; set; }
 
-        public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController) : base(sceneResource, sceneQuery, sceneController) { }
+        public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery) : base(sceneResource, sceneQuery) { }
 
         /// <summary>この Scene 所有（<c>Scene(identity)</c>）のロード。lifecycle の action からテストが呼ぶ。</summary>
         public UniTask<IAssetHandle<T>> LoadSceneScopedAssetForTest<T>(AssetKey key, CancellationToken ct = default)

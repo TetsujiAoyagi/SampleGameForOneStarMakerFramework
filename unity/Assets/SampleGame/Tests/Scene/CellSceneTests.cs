@@ -47,7 +47,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 volume: volume);
             CreatedSOs.Add(resource);
 
-            var scene = new CellScene(resource, new NullSceneQuery(), new NullSceneController());
+            var scene = new CellScene(resource, new NullSceneQuery());
 
             Assert.That(scene.Bounds, Is.EqualTo(volume));
         }
@@ -59,7 +59,7 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(resource);
 
             Assert.Throws<ArgumentException>(
-                () => new CellScene(resource, new NullSceneQuery(), new NullSceneController()));
+                () => new CellScene(resource, new NullSceneQuery()));
         }
 
         [Test]
@@ -73,7 +73,6 @@ namespace OneStarMaker.Tests.SceneSystem
             var scene = new CellCompanionScene(
                 child,
                 new NullSceneQuery(),
-                new NullSceneController(),
                 NullLoggerFactory.Instance,
                 new NoopVfxSystem());
 
@@ -91,9 +90,9 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(child);
 
             Assert.Throws<ArgumentException>(() => new CellCompanionScene(
-                orphan, new NullSceneQuery(), new NullSceneController(), NullLoggerFactory.Instance, new NoopVfxSystem()));
+                orphan, new NullSceneQuery(), NullLoggerFactory.Instance, new NoopVfxSystem()));
             Assert.Throws<ArgumentException>(() => new CellCompanionScene(
-                child, new NullSceneQuery(), new NullSceneController(), NullLoggerFactory.Instance, new NoopVfxSystem()));
+                child, new NullSceneQuery(), NullLoggerFactory.Instance, new NoopVfxSystem()));
         }
 
         [Test]
@@ -104,7 +103,7 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(resource);
             _createdGameObjects.Add(root);
             var scene = new DemoCellScene(
-                resource, new NullSceneQuery(), new NullSceneController(), NullLoggerFactory.Instance);
+                resource, new NullSceneQuery(), NullLoggerFactory.Instance);
             scene.Initialize(new[] { root });
 
             await scene.ExecuteLoaded(CancellationToken.None);
@@ -118,7 +117,7 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(resource);
             _createdGameObjects.Add(root);
             var scene = new DemoCellScene(
-                resource, new NullSceneQuery(), new NullSceneController(), NullLoggerFactory.Instance);
+                resource, new NullSceneQuery(), NullLoggerFactory.Instance);
             scene.Initialize(new[] { root });
 
             Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -131,7 +130,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var (director, factory) = SetupDirector("opaque-cell", isCell: true);
             director.RootObjectsFactory = _ => new[] { CreateRootWithUIView("CellRoot") };
 
-            await director.AddScene("opaque-cell", null, CancellationToken.None);
+            await director.Add("opaque-cell");
 
             Assert.That(factory.Created["opaque-cell"], Is.TypeOf<CellScene>());
             Assert.That(factory.Created["opaque-cell"].UIView, Is.Null);
@@ -144,7 +143,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var (director, factory) = SetupDirector("Plain", isCell: false);
             director.RootObjectsFactory = _ => new[] { CreateRootWithUIView("PlainRoot") };
 
-            await director.AddScene("Plain", null, CancellationToken.None);
+            await director.Add("Plain");
 
             Assert.That(factory.Created["Plain"].UIView, Is.Not.Null);
             Assert.That(UICommon.GetUIView("Plain"), Is.Not.Null);
@@ -176,11 +175,11 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             public Dictionary<string, SceneBase> Created { get; } = new();
 
-            public SceneBase? CreateSceneClass(SceneResource resource, ISceneQuery query, ISceneController controller)
+            public SceneBase? CreateSceneClass(SceneResource resource, ISceneQuery query)
             {
                 SceneBase scene = resource.StreamByDistance
-                    ? new CellScene(resource, query, controller)
-                    : new SceneBase(resource, query, controller);
+                    ? new CellScene(resource, query)
+                    : new SceneBase(resource, query);
                 Created.Add(resource.Identity, scene);
                 return scene;
             }
@@ -210,14 +209,6 @@ namespace OneStarMaker.Tests.SceneSystem
             public bool IsSceneStable(string identity) => false;
         }
 
-        private sealed class NullSceneController : ISceneController
-        {
-            public UniTask AddScene(string id, Func<UniTask>? after, CancellationToken ct, SceneContext? context = null, IProgress<SceneLoadProgress>? progress = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, IReadOnlyDictionary<string, string>? tags = null, int priority = 100, TelemetryLevel telemetryLevel = TelemetryLevel.Summary) => UniTask.CompletedTask;
-            public UniTask UnloadScene(string id, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, IReadOnlyDictionary<string, string>? tags = null, TelemetryLevel telemetryLevel = TelemetryLevel.Summary) => UniTask.CompletedTask;
-            public UniTask SwitchScene(string? from, string to, CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, IReadOnlyDictionary<string, string>? tags = null) => UniTask.CompletedTask;
-            public UniTask GoBack(CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, IReadOnlyDictionary<string, string>? tags = null) => UniTask.CompletedTask;
-            public void ClearHistory() { }
-        }
 
         /// <summary>何も登録しない VfxSystem。factory・Scene class の生成だけを見るテストで使う。</summary>
         private sealed class NoopVfxSystem : IVfxSystem

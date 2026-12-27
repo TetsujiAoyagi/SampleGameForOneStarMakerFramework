@@ -409,7 +409,7 @@ var handle = await assets.LoadContentAssetAsync<OneStarMaker.Runtime.SceneSystem
 if (!handle.IsValid) throw new System.InvalidOperationException("Title map handle was invalid.");
 '@
     } else {
-        'await director.UnloadScene("Title");'
+        'await director.Remove("Title");'
     }
     $code = @'
 const string marker = "__MARKER__";

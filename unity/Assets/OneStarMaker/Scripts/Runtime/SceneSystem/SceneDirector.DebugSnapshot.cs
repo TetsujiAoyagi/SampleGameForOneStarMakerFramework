@@ -48,7 +48,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             var pendingList = new List<string>();
             foreach (var kvp in _currentScenes)
             {
-                if (kvp.Value.PendingUnload)
+                if (IsRemovalPending(kvp.Value))
                 {
                     pendingList.Add(kvp.Key);
                 }
@@ -64,8 +64,15 @@ namespace OneStarMaker.Runtime.SceneSystem
                 history[i] = new SceneDirectorDebugSnapshot.HistoryEntry(transitionHistory[i].From, transitionHistory[i].To);
             }
 
-            return new SceneDirectorDebugSnapshot(scenes, pendingUnloads, history, CanGoBack);
+            return new SceneDirectorDebugSnapshot(scenes, pendingUnloads, history, _transitions.CanGoBack);
         }
+
+        /// <summary>
+        /// 撤去が決まっていて、まだ始まっていないか。Ready の前の Remove は RemovalMarked、Ready の通知の中と、群の根の Ready を待つ
+        /// NecessaryAlways の子の Remove は RemoveAfterReady を立てる。後者は祖先の撤去に引き取られても下りないので、始まった撤去を除く。
+        /// </summary>
+        private static bool IsRemovalPending(ScenePair pair)
+            => (pair.Lifetime.RemovalMarked || pair.Lifetime.RemoveAfterReady) && !IsLeaving(pair);
 
         /// <summary>この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数（field を読むだけ）。</summary>
         private int CountAdmittedRequests(SceneInstance instance)

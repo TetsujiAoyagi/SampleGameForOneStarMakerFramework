@@ -18,7 +18,7 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator AddScene_SingleScene_ReachesStable() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
             Assert.IsTrue(Factory.GetCreated("TestScene").PreLoadCalled);
@@ -29,7 +29,7 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator AddScene_WithParent_LoadsParentFirst() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupParentChild();
-            await director.AddScene("Child", null, CancellationToken.None);
+            await director.Add("Child");
 
             Assert.IsTrue(director.ContainsScene("Parent"));
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("Parent"));
@@ -40,7 +40,7 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator AddScene_WithNecessaryChild_LoadsChildAutomatically() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupParentChild("Parent", "Child", LoadType.NecessaryAlways);
-            await director.AddScene("Parent", null, CancellationToken.None);
+            await director.Add("Parent");
 
             Assert.IsTrue(director.ContainsScene("Child"));
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("Child"));
@@ -51,25 +51,9 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator AddScene_WithOnDemandChild_DoesNotLoadChild() => UniTask.ToCoroutine(async () =>
         {
             var director = SetupParentChild("Parent", "Child", LoadType.OnDemand);
-            await director.AddScene("Parent", null, CancellationToken.None);
+            await director.Add("Parent");
 
             Assert.IsFalse(director.ContainsScene("Child"));
-        });
-
-        [UnityTest]
-        public IEnumerator AddScene_AfterOnLoadedTask_IsExecuted() => UniTask.ToCoroutine(async () =>
-        {
-            var director = SetupSingleScene();
-            var afterCalled = false;
-
-            await director.AddScene("TestScene", async () =>
-            {
-                afterCalled = true;
-                await UniTask.CompletedTask;
-            }, CancellationToken.None);
-
-            Assert.IsTrue(afterCalled);
-            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
 
         [UnityTest]
@@ -79,7 +63,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var director = SetupThreeLevel(
                     midLoadType: LoadType.NecessaryAlways,
                     leafLoadType: LoadType.OnDemand);
-                await director.AddScene("Leaf", null, CancellationToken.None);
+                await director.Add("Leaf");
 
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("Root"));
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("Mid"));
@@ -91,7 +75,7 @@ namespace OneStarMaker.Tests.SceneSystem
             UniTask.ToCoroutine(async () =>
             {
                 var director = SetupParentWithMixedChildren();
-                await director.AddScene("Demand", null, CancellationToken.None);
+                await director.Add("Demand");
 
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("Session"));
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("Always"));

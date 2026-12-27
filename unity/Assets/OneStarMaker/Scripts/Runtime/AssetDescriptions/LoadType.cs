@@ -7,7 +7,7 @@ namespace OneStarMaker.Runtime.AssetDescriptions
     /// </summary>
     public enum LoadType
     {
-        /// <summary>明示的な AddScene 呼び出し時のみロードする。</summary>
+        /// <summary>明示的な要求（IScenes の Add / AddChild）の時だけロードする。</summary>
         OnDemand,
 
         /// <summary>親シーンロード時に同期的（await）にロードする。</summary>
