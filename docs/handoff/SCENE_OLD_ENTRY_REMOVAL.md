@@ -3,11 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、A3 凍結済み。§6 の表は全件で埋まった。AC6 の許す範囲に 2 件を足すかの owner の判断待ち）
+- status: `C`（revision 2、A3 凍結済み。§6 の表は全件で埋まった。判定 C の AC6 の判定し直しの前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
 - A3 凍結記録: 2026-12-26、owner が「コメント来てblocker無し 念のため確認してその後凍結しよ」と指示。対象は revision 1、承認の時の Draft PR head `27c401c8d722ca5bddcc76c6bdda853184a12ece`。[その head への review](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357#pullrequestreview-6513652346)は、凍結を妨げる追加の指摘なし。主担当が、CI の 24 件の成功と、`develop` が計画の base から動いていない事を確かめて凍結した。「起動で変わる 7 つ」（§2 の D4）を含む
+- A3 凍結記録（revision 2）: 2026-12-27、owner が「足して進めて」と指示。対象は、旧い入口を呼んでいた test の言明の許す形（§5.2）に「観測の警告の受け手の例外」を 1 つ足す事だけ。承認の時の Draft PR head は `62476da321db44e59e1670ae2130279ed3cbf871`。ほかの決定・受け入れ条件・patch の言明・code は変えない。A2 の再レビューは行わない。設計も製品の動作も変えず、`Add` のこの動作は消す前の code の run で確かめてあり、当てはまるのは名指しの 2 件だけだからである
 - risk: `high`（公開 API の削除、`SceneBase` と `ISceneFactory` の引数の変更、起動処理の変更）
 - owner: root
 - created: 2026-12-26
@@ -18,11 +19,14 @@
 - evidence bundle（判定 C の取り直し）: 取り直した限定 run・検索・test の member ごとの差分・機械検査・`D` の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-2/guide.json`。patch の run と AC9・AC10 の原記録は写しておらず、上の bundle を参照する
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: owner の判断待ち。担当は進行役。
-  - 問い: §6 の「形にも例外にも当たらないと読んだ言明の変更（2 件）」を、許す変更として AC6 と §5.2 に足すか。AC6 は凍結した条件で、合否を変えるので、担当では決めない。
-  - 進行役の推奨: 足す。理由は §6 の同じ所の「進行役が確かめた事」に在る。
-  - 足すと決まった時: Phase A の revision 2 として、§2 の AC6 と §5.2 の形に 1 行を足す。ほかの条件と code は変えない。その後、判定 C の担当が AC6 だけを判定し直し、監査の担当が確かめる。
-  - 足さないと決まった時: `Add` が観測の受け手の例外を呼び手へ渡すように製品を変えるか、2 件の扱いを決め直す。どちらも計画へ戻す。
+  - 次の Phase・役割: 判定 C の AC6 の判定し直し（前の判定と同じ session）。
+  - 次の作業:
+    1. AC6 だけを、revision 2 の §5.2 の形で判定し直す。§6 の「test の差分」の 5 つの表と、観測の警告の 2 件の表が、base との差分に合い、母集合の全件が形か例外に当たるかを見る。前の 2 回で 2 件を見落としているので、表 1・表 3・表 5 は、件数の照合だけで済ませず差分と突き合わせる。
+    2. `Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryUnchanged` の当てはめ（§6 の表 2）が正しいかを見る。
+    3. ほかの 13 の条件・patch・run は使い回す。前の判定の後に変わったのはこの文書だけである（`D` は空）。
+  - 必要な権限: 読み取り、機械検査。Unity は要らない。
+  - 出口: 判定（`GO` / `CONDITIONAL_GO` / `NO_GO`）を §7 に書き、記録 commit を切る。足した証拠（比較の出力など）が在れば固定する。push と PR の更新は進行役が行う。阻害の指摘が在れば、直さずに返す。
+  - その後: 監査の担当が、自分の指摘の解消、再利用の表、差分、取り直した証拠を確かめる。阻害が無ければ、進行役が全回帰ゲートを流す。
 
 ## 1. 目的と対象外
 
@@ -345,7 +349,7 @@ A は新設の `Tests/Scene/SceneRequestLifetimeTests.cs`、B は新設の `Test
 
 #### ほかの file の旧い呼び出し
 
-呼び出しを置き換えるだけでは通らない、または言明が空になる形は次の 9 つに限られる。B はこの規則で直し、直した言明を AC6 の表に載せる。
+呼び出しを置き換えるだけでは通らない、または言明が空になる形は次の 10 に限られる（最後の 1 つは revision 2 で足した）。B はこの規則で直し、直した言明を AC6 の表に載せる。
 
 | 形 | 直し方 |
 |---|---|
@@ -358,6 +362,7 @@ A は新設の `Tests/Scene/SceneRequestLifetimeTests.cs`、B は新設の `Test
 | Ready の後に遅れて始まる撤去 | `Add` の決着は撤去より先。撤去を待ってから「もう居ない」を見る |
 | `SceneLoad` の行 | 要求の決着の後に書かれうる。行が出た事を待ってから読む |
 | 書き手の無くなる段（D6） | その言明を消す。ロード中の 2 回目の `Remove` の段は `AlreadyDeferred` ではなく `Deferred` |
+| 観測の警告の受け手の例外（revision 2） | 警告の受け手が投げた例外は、呼び手へ届かず、log に 1 回出る。要求の結果（Ready、または hook の元の例外）は変わらない。`LogAssert.Expect` を足し、要求の結果を見る。`SceneLoad` の行が出ない事は同じ。撤去はメモリの警告を出さない（D6）ので、警告の回数は 1 回で、`SceneUnload` の行は出る。当たるのは `SceneDirectorTelemetryTests` の `MemoryAlertFailure_PreventsLoadAndUnloadRecords` と `RunBodyFailureClockCase` の 2 件だけ |
 
 形の外で、場面から作り直す物:
 
@@ -445,7 +450,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 
 **旧い入口を呼ばない test の言明の変更は、AC6 の 3 つの例外の中だけである。** (1) `Ended` → `WhenEnded` の読み替え。(2) `BootstrapSourcePolicyTests`（`RequiredPlayerUiCommonCancellationKeepsFailureRoute` を `StartupCancellation_TokenCanceled_IsShutdownInEveryConfiguration`・`StartupCancellation_LiveToken_OnlyEditorCancellationIsShutdown`・`RequiredPlayerStartupFailure_IsNotified` へ）。(3) `SceneTelemetryAssemblyBoundaryTests` の許可表の行。ほかに、constructor の引数が減った組み立てを直した（言明は同じ）。
 
-旧い入口を呼んでいた test の差分は、次の 5 つの表と、最後の「形にも例外にも当たらないと読んだ言明の変更」の表に、全件を載せる。母集合は、判定 C の比較の出力に出る 144 件である（数え方と照合は、下の「差し戻しの修正（4 巡目）」）。形の名前は §5.2 の 9 つの形の名前で、「場面から作り直す」は §5.2 の「形の外で、場面から作り直す物」を指す。test の本体が helper に在る物は、helper の名前で書く。
+旧い入口を呼んでいた test の差分は、次の 5 つの表と、最後の「観測の警告の受け手の例外」の表に、全件を載せる。母集合は、判定 C の比較の出力に出る 144 件である（数え方と照合は、下の「差し戻しの修正（4 巡目）」）。形の名前は §5.2 の 9 つの形の名前で、「場面から作り直す」は §5.2 の「形の外で、場面から作り直す物」を指す。test の本体が helper に在る物は、helper の名前で書く。
 
 **表 1. 名前が同じ test で、形に当てて直した物。** 言明の前の待ちだけを直した物も載せる。
 
@@ -561,7 +566,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 | `SceneBoundChildTests` | `Ended` | 偽の個体の member が消えた（D3） |
 | `SceneFlowTests` | `Ended` | 同上 |
 
-**形にも例外にも当たらないと読んだ言明の変更（2 件。直していない。進行役の判断を待つ）。** 観測の警告の購読者が例外を投げる場面で、その例外の行き先が変わった。§5.2 の形は、要求そのものの失敗と、消えた段だけを述べていて、この場面を含まない。同じ保証を新しい入口で見る物でもないので、表 2 の読みにも当てない。
+**観測の警告の受け手の例外（2 件。§5.2 の形、revision 2）。** 観測の警告の購読者が例外を投げる場面で、その例外の行き先が変わった。revision 1 の 9 つの形はこの場面を含まなかったので、owner の判断で形を 1 つ足した（§0 の revision 2 の凍結記録）。
 
 | file | base の名前 | 今の名前 | base の言明 | 今の言明 |
 |---|---|---|---|---|
@@ -779,7 +784,7 @@ B 適応である。状態・所有者・寿命・公開 API・責務の置き�
 
 144 件の内訳は、表 1 が 57、表 2 が 22、表 3 が 11、表 4 が 12、表 5 が 40、返す物が 2（2 つの表に在る物は、番号の小さい方で数えた）。食い違いの 7 件は、`first` という名前の `Add` の待ちなどを撤去の待ちと数えた物が 4、「場面から作り直す」の中の `ParentRemoved` を数えた物が 2、log の文だけの差が 1 である。表 5 の 3 件は、読む先（`CanGoBack`）と、比べる値の型だけの差で、表に書いてある。形の印の照合に入れていないのは、「撤去の解放の失敗の例外の型」「Ready の後に遅れて始まる撤去」「書き手の無くなる段」「場面から作り直す」の 4 つで、差分を読んで当てた。
 
-**直さずに返す物: 2 件。** `MemoryAlertFailure_*` と `RunBodyFailureClockCase` の、警告の購読者が投げる場面。内容は「test の差分」の最後の表に在る。形に押し込んでいないので、AC6 の「全件が §5.2 の形のどれかに当たり」は、この 2 件の扱いが決まるまで満たさない。
+**直さずに返す物: 2 件。** `MemoryAlertFailure_*` と `RunBodyFailureClockCase` の、警告の購読者が投げる場面。内容は「test の差分」の最後の表に在る。形に押し込まずに返し、owner の判断で revision 2 の形になった。
 
 機械検査: `docs-audit.ps1` は errors 0・warnings 7（harvest の時期の知らせ）。`contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0。
 
