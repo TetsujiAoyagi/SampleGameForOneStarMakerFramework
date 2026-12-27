@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。§4 の B-1 の実装まで完了。発見 C と独立レビューは未着手、B-2 は未着手）
+- status: `B`（revision 1。§4 の B-1 の実装と発見 C まで完了。独立レビューの結果は §8。B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `041db3c0911db4ffbefe30a89d2b230c5846731b`（B-1 の実装。Hα の候補。2 点取る。§4 の Hα と Hβ）
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成（Hα と Hβ で 1 つずつ）
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は **B-1 の発見 C と独立レビューの担当**（別々の新しいセッション。独立レビューは発見 C と外部実装レビューの所見を受け取らずに行う）。対象は implementation head の行の commit。読む差分は、B の開始の時に取り込んだ `develop`（`da0104c6`、PR #352 の分）から implementation head まで。implementation base の行からの差分には PR #352 の分も入るが、このスライスの変更ではない。読む範囲は §0〜§6 と差分。必要な権限は repo の読み取りと、限定した test の実行。指摘が在れば B-1 の実装担当へ差し戻し、無ければ Hα を固定して判定（E、続けて P）へ進む。B-2（幅の切替と測定用の build）は、E・P の判定が GO になり、§2.5 の W の再分割の 4 を判断した後に、別の起動で行う。実測と判定 C・C' は未実施
+- 引継ぎ票: B-1 の発見 C は完了した（§7）。次は **B-1 の独立レビュー**（並行で実施中。発見 C と外部実装レビューの所見を受け取らずに行う）の収束と、その後の **判定 C の担当**（新しいセッション。E、続けて P）。対象は implementation head の行の commit。読む差分は、B の開始の時に取り込んだ `develop`（`da0104c6`、PR #352 の分）から implementation head まで。implementation base の行からの差分には PR #352 の分も入るが、このスライスの変更ではない。独立レビューの読む範囲は §0〜§6 と差分。判定 C は §0〜§8 を読み、Unity・build・Player の実行の権限が要る。独立レビューか外部実装レビューに阻害の指摘が在れば B-1 の実装担当へ差し戻し、無ければ Hα を固定して判定へ進む。B-2（幅の切替と測定用の build）は、E・P の判定が GO になり、§2.5 の W の再分割の 4 を判断した後に、別の起動で行う。実測と判定 C・C' は未実施
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
   - push、PR のコメントと状態ブロックの更新、独立レビュー・証拠の監査の §8 への記入は進行役がする。他の担当は、担当の節と §0 の票を直した記録 commit を切って終える。直した後の `docs-audit` を通す。
@@ -526,6 +526,34 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - 未実施。経路・4 つの口・再入場の初回の確認は Phase A の疎通で済んでいて（§1.1）、B で同じ確認の run は行わない（§5.2）。実機の観測は判定 C が Hα で取る。
 
 ## 7. Phase C
+
+### 発見 C（B-1）
+
+- 種別: 発見。GO の判定はしていない。
+- 対象: `da0104c6` から implementation head `041db3c0911db4ffbefe30a89d2b230c5846731b` までの差分。その後の commit は、この票だけを変えている。
+- evidence bundle: 未生成（固定した commit の差分を直接読んだ）。
+- 構造適合: 適合。
+  - B-1 の行の責務・所有者・依存は §3 の責務マップと一致した。asmdef・`SceneState`・Telemetry の name と payload の変更は無い。public の追加は §6 に書かれた物だけだった。
+  - `ReferenceFlightDriver.cs`（312 行、見込み 190）は非分割妥当。周回の状態と、借りた口の受け渡し・失敗の後始末は、同じ状態を読み書きし、変わる理由も同じである。`reference-flight.ps1`（357 行）も run の実行と原記録の保存に留まり、値の計算を持たない。`AppInitializer.cs` は 481 行で、500 行の手前に収まる。
+  - `DebugStudioCapture.psm1` へ移した 7 つの関数は、移す前の本文と改行 code の他は同じだった。
+- 現在の問いを阻害する findings: なし。
+- 確かめた主な経路:
+  - N1: 周回数が無い・0・負・数でない時は駆動役を作らず、Title と PlayerScene の分岐も通らない。
+  - N2: 入場の継続は、初期の枝の完了と同じ stack で走り、入力の ON から占有までに Update が挟まらない。撤去・破棄・例外・終了のどれでも、手放した rig に触れない。`Application.quitting` では Framework の一括解放が先に走り、`PlayerScene` の Dispose が rig を外す。その後の登録の解除は、破棄の後でも例外を出さない。
+  - 2 周目の開始: 遷移の層は、進行の印を下ろしてから結果を確定する。Title の待ちはその後に空きを見るので、「遷移中」で無視されない。
+  - log の修理: frame の切り出し、持ち越し、不正な長さの後の復帰、buffer の返却は §3 の規則と一致した。送信の queue は 1 つの frame を 1 つの message で送る。
+  - `reference-flight.ps1`: 環境変数の名前、反射で呼ぶ member、受領書と baked の設定の key、距離政策の定数、log の保存の欄の名前が、今の code と一致した。
+- 誤った実装の patch の言明: B-1 の X1〜X6・X12〜X14・X18 は、どれも起点 filter に入る test が赤になる経路を code で確かめた。赤にならない言明は無い。run は判定 C で行う。
+- 判定 C の担当への注意（阻害ではない。code の変更は求めない）:
+  - `reference-flight.ps1` は、`-CellCenters` で受け取った対応表の revision と、Player の content の revision を比べない。両方とも run の記録に残るので、照合の側で一致を確かめる（§5.2 の「同じ revision にする」）。
+  - 開始の要求が Title の側で無視された時（content の準備の失敗など）、駆動役は失敗の行を書かず、script は 8 分の上限で止まる。完了の行が無いので E3 は不成立になり、誤って成立にはならない。原因は Title の log の行で読む。
+- 後続スライスへ移送する findings: なし。
+- 実行したテスト: `ReferenceFlight`・`S94aListeners`・`S94cFrameTelemetry` の offline test は全部成功。`ScenarioDriver` も 23 件が全部成功。`contract-audit` と `docs-audit` は違反 0。
+- 未実行: Unity の test は流していない。B が同じ内容で起点 filter の 160 件を通していて、code の読みで再現の要る疑いが出なかったためである。判定必須の test の限定 run、patch の run、実機の証拠は判定 C で取る。
+- 未確認事項: §6 の「未実行」に書かれた実機の経路（Editor の `spring-full`、script の本番の run、受領書の新しい欄を持つ Player の build）。
+- 担当: B とは別の新しいセッション（Claude Opus 5.6）。独立レビューの所見は読んでいない。PR のコメントは、自分の読みを終えた後に読んだ（外部の計画レビュー 2 件と実装レビューの依頼文だけで、実装への所見は無かった）。
+
+### 判定 C
 
 未着手。
 
