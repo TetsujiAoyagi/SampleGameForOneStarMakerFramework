@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。実験の code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 で凍結した revision 6。W0 は未着手）
+- status: `B`（計画は A3 で凍結した revision 6。W0・W1 は済み。W2 を実行中）
 - branch: `claude/scene-kernel-candidate-flight`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-candidate-flight-probe`（PR にしない。マージしない）
 - implementation base commit: `c17b9a20`（`develop`）。実験の branch は、候補の配線の head `09a26c75`（`claude/scene-kernel-o9-current-kernel`）へ `c17b9a20` を merge して始める
 - implementation head commit: 未固定
@@ -231,7 +231,42 @@ W2 の確かめ・W3・W4 は、続けて行う（18 本、計 約 85 分。W4 �
 
 ## 6. 結果
 
-未実施。
+実験の branch の checkout は `D:\repositories\unity\osm-kf`、手元の記録（git 管理外）の root は `D:\r\kf`。
+
+### 6.1 W0（取り込みと、切替なしの比べ）: 満たした
+
+| run | code | 結果 | 記録 |
+|---|---|---|---|
+| 基準 | `c17b9a20` | 1,732 件、全部通過 | `w0-base` |
+| 実験の branch（切替なし） | `368c0731` | 2,294 件。通過 1,797、skip 497、失敗 0 | `w0-probe3` |
+
+- filter はどちらも `OneStarMaker.Tests.SceneSystem`。**両方に在る 1,732 件は、合否が全部同じ。** `develop` にだけ在る test は無い。
+- 実験の branch にだけ在る test は 562 件: `KernelWiringComparisonTests` 498（台本の比べ。497 件は候補の run だけで動くので、切替なしでは skip）、`KernelWiringOperationTests` 53（O1〜O16）、`KernelWiringTelemetryTests` 11（W1 の (2)(3) のために足した）。
+- 取り込みで落とした test: 候補の branch に在った `*Tests.Continued.cs`（未確認の test の続きの写し）と、`develop` が旧い入口と一緒に消した `SceneDirectorTransitionTests`・`SceneLegacyCompatTests`・`SceneOperationBoundaryTests`・`SceneOperationTests`。どれも `09a26c75` に残っている。
+- 途中の 2 回（`w0-probe`・`w0-probe2`）は落ちた。1 回目の 17 件は実験の code の側で、側の行を Editor でも書いていた（余分な log を許さない test 16 件）のと、配線の診断の `ToString` が telemetry の組立の検査に当たった（1 件）。側の行を Player だけにし、診断の文字列化を helper へ寄せて直した。2 回目の 1 件は、足した test の手順の誤り。
+
+### 6.2 W1（候補の対照）: 満たした
+
+候補の run は `368c0731`、`OSM_SPIKE_KERNEL=default`、記録は `w1c-cand`。1,853 件のうち通過 1,846、失敗 7。旧い手順へ入った行と配線の Error は 0。
+
+| 確かめ | 結果 |
+|---|---|
+| (1) 操作 O1〜O16 | 両側で 53 件とも通過 |
+| (1) 台本の比べ | 候補で、名指しの例外 `release_failed_waits_children` の `quarantine` 1 件だけが不一致（K2b の記録と同じ）。`remove_deferred_closes_staged_child` は両方が同じ所で止まる `UNVERIFIED`（同） |
+| (2) Stable の marker と個体の対応 | `StableMarkerBindsExactInstanceBeforeReady` が両側で通過 |
+| (2) `SceneRequest` の行、`AfterUnloading` の 1 行 | `KernelWiringTelemetryTests` の 11 件が両側で通過 |
+| (3) `SceneLoadPeriodTests` | 4 件のうち 2 件が通過。2 件は下の表 |
+
+候補で落ちる 7 件は、どれも、今の側の振る舞いや作りを正解に書いた言明である。
+
+| test | 落ちる理由 | 候補での期待値を確かめた所 |
+|---|---|---|
+| `KernelComparisonSelfTests` の 4 件（`Detects`、`golden_notice`・`golden_stage`・`golden_pending`） | 今の Director の答えを正解にした自己検査。K2b も、候補では golden と比べないと決めていた | 台本の比べ（中核だけの駆動と、配線した Director） |
+| `KernelWiringComparison("release_failed_waits_children")` | 観測の口の差（K2b の名指しの例外） | — |
+| `SceneLoadPeriodTests.ClassifiesEveryClosingRoute` | ロード中に外した個体が `RemovedStable` ではなく `RemovedStopped` になる（Δ1）。最初の言明で止まるので、後ろの経路は見えない | 同じ経路を 1 つずつ確かめる `KernelWiringTelemetryTests`。親の撤去は Δ5、撤去の後の失敗は Δ1・Δ5、View を握った撤去の手順は N13 の期待で読んだ |
+| `SceneLoadPeriodTests.AncestorFailureIsFailedForEveryDescendant` | 前提の言明が `InstanceCore.Group` を見る。候補はこれを作らない（静読） | `AncestorFailure_WritesFailedForTheChild`（子の行は両側とも `Failed`） |
+
+`SceneDirectorTelemetryTests` の残りは、候補が書かない `SceneLoad`・`SceneUnload` の行（D2）を正解にするので、W1 の対象ではない。1 回だけ候補で流し（`w1a-cand`、`b0b3fc2e`）、20 件のうち 14 件が落ちた。1 件ずつの理由は確かめていない。
 
 ## 7. レビューの記録
 
