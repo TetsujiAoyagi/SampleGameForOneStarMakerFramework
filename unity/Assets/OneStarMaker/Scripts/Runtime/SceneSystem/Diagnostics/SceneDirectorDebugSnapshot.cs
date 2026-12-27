@@ -13,7 +13,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 正本は SceneDirector の private な状態で、この値は写しにすぎない。保持しても正本に追従しないので、
+    /// 正本は SceneDirector の private な状態（履歴は遷移の層 <see cref="Transitions.ISceneTransitions"/> の状態）で、この値は写しにすぎない。保持しても正本に追従しないので、
     /// 読むたびに <see cref="SceneDirector.CaptureDebugSnapshot"/> で取り直す（要求された時だけ作り、継続して作らない）。
     /// </para>
     /// <para>
@@ -31,8 +31,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <param name="scenes">管理集合の Scene。順は問わない（出力側が並べる）。</param>
         /// <param name="pendingUnloads">unload の待ちの id の全集合。管理集合に無い id も含めてそのまま渡す。</param>
-        /// <param name="history">遷移の履歴。新しい順。</param>
-        /// <param name="canGoBack">SceneDirector の CanGoBack の値。</param>
+        /// <param name="history">遷移の層の履歴。新しい順。</param>
+        /// <param name="canGoBack">遷移の層の CanGoBack の値。</param>
         public SceneDirectorDebugSnapshot(
             IReadOnlyList<SceneEntry> scenes,
             IReadOnlyCollection<string> pendingUnloads,
@@ -83,11 +83,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         public IReadOnlyList<string> PendingUnloads => _pendingUnloads;
 
         /// <summary>
-        /// 戻り先の管理用の stack の中身（新しい順）。成功した遷移だけの記録ではなく、遷移の途中や失敗の後にも entry がありうる。
+        /// 遷移の層の履歴（新しい順）。旧い個体の終わりと新しい個体の Ready が両方成立した遷移だけが積むので、遷移の途中には増えない。
+        /// 表示を隠す段だけが失敗した遷移の entry は残る。
         /// </summary>
         public IReadOnlyList<HistoryEntry> History => _history;
 
-        /// <summary>SceneDirector の CanGoBack（履歴があるか）。GoBack が成功することの保証ではない。</summary>
+        /// <summary>遷移の層の CanGoBack（履歴があるか）。GoBack が成功することの保証ではない。</summary>
         public bool CanGoBack { get; }
 
         /// <summary>管理集合の 1 つの Scene。</summary>

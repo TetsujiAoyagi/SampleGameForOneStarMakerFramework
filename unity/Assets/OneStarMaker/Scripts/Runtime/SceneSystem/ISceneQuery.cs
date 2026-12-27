@@ -7,7 +7,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// SceneBase が親シーンや兄弟シーンのサービスを参照するために使用する。
     ///
     /// <para>
-    /// SceneDirector の操作 API（AddScene / UnloadScene）は公開しない。
+    /// Scene の出し入れは公開しない（SceneBase の Scenes（<see cref="IScenes"/>）を使う）。
     /// ライフサイクルフック内から遷移を行いたい場合は、SceneBase の Transitions（<see cref="Transitions.ISceneTransitions"/>）を使う。
     /// </para>
     ///

@@ -25,9 +25,8 @@ namespace SampleGame.InGame
         public InGameUI(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

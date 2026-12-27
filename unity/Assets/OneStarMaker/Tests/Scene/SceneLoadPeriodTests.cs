@@ -147,7 +147,7 @@ namespace OneStarMaker.Tests.SceneSystem
             ResetDirector();
             var director = SetupSingleScene("StableRoute");
             SetClock(director, 10_000, 20_000);
-            await director.AddScene("StableRoute", null, CancellationToken.None);
+            await director.Add("StableRoute");
             var stable = FindPeriod(sink, "StableRoute");
             Assert.That(stable.Payload.Stage, Is.EqualTo("Stable"));
             Assert.That(stable.ElapsedMs, Is.EqualTo(10));

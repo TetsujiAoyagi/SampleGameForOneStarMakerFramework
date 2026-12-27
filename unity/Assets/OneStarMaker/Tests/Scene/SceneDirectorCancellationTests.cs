@@ -21,7 +21,7 @@ namespace OneStarMaker.Tests.SceneSystem
     public class SceneDirectorCancellationTests : SceneDirectorTestBase
     {
         [UnityTest]
-        public IEnumerator UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest()
+        public IEnumerator RemoveInWindow_CancelsLoadAndEndsEveryRequest()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -38,14 +38,16 @@ namespace OneStarMaker.Tests.SceneSystem
                     await UniTask.WaitUntilCanceled(ct);
                     ct.ThrowIfCancellationRequested();
                 };
-                var first = director.AddScene("TestScene", null, CancellationToken.None);
+                var first = director.Add("TestScene");
                 await started.Task;
-                var joined = director.AddScene("TestScene", null, CancellationToken.None);
-                await director.UnloadScene("TestScene");
-                await UniTask.WhenAll(first, joined);
+                var joined = director.Add("TestScene");
+                await director.Remove("TestScene");
+                Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(first)).End.Reason);
+                Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(joined)).End.Reason);
+                await LoadFlowFinished(first);
                 var records = sink.Records;
                 Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "Canceled" && !r.IsSuccess));
-                Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "Joined" && !r.IsSuccess));
+                Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneLoad));
                 Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "CancelRequested"));
                 var phases = records.Where(r => r.Name == TelemetryStartType.ScenePhase).Select(r => r.Payload.Stage).ToArray();
                 CollectionAssert.Contains(phases, "LoadCanceled");
@@ -74,14 +76,14 @@ namespace OneStarMaker.Tests.SceneSystem
                     await release.Task;
                     ct.ThrowIfCancellationRequested();
                 };
-                var add = director.AddScene("TestScene", null, CancellationToken.None);
+                var add = director.Add("TestScene");
                 await started.Task;
-                // SS-2 AC5: 取消の callback の例外は片付けの例外。1 回記録して進み、Unload は正常に戻る（PreLoad の決着の後）。
+                // SS-2 AC5: 取消の callback の例外は片付けの例外。1 回記録して進み、Remove は正常に戻る（PreLoad の決着の後）。
                 LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: cancel callback of TestScene .*callback failure"));
-                var unload = director.UnloadScene("TestScene").Preserve();
+                var unload = director.Remove("TestScene");
                 release.TrySetResult();
                 await unload;
-                await add;
+                Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(add)).End.Reason);
                 Assert.AreEqual(0, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Failed" && !r.IsSuccess));
                 Assert.IsFalse(director.ContainsScene("TestScene"));
             }
@@ -107,9 +109,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
             };
 
+            var add = director.Add("TestScene", cts.Token);
             try
             {
-                await director.AddScene("TestScene", null, cts.Token);
+                await add;
                 Assert.Fail("OperationCanceledException が throw されるべき");
             }
             catch (OperationCanceledException)
@@ -117,12 +120,15 @@ namespace OneStarMaker.Tests.SceneSystem
                 // 期待通り
             }
 
+            // 取り下げた要求は片付けを待たずに決着する。
+            await add.Instance!.WhenEnded;
+
             Assert.IsFalse(director.ContainsScene("TestScene"));
             cts.Dispose();
         });
 
         [UnityTest]
-        public IEnumerator AddScene_CancelDuringPreLoad_NoThrowIfUnloadSceneCanceled()
+        public IEnumerator AddScene_RemovedDuringPreLoad_IsNotReadyInsteadOfCanceled()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -139,22 +145,21 @@ namespace OneStarMaker.Tests.SceneSystem
             };
 
             var externalCts = new CancellationTokenSource();
-            var addTask = director.AddScene("TestScene", null, externalCts.Token);
+            var addTask = director.Add("TestScene", externalCts.Token);
 
             await preLoadStarted.Task;
 
-            // UnloadScene → LoadCts.Cancel()
-            await director.UnloadScene("TestScene");
+            await director.Remove("TestScene");
 
-            // 外部 ct はキャンセルされていないので例外は飲み込まれる
-            await addTask;
+            // 要求の token は取り消されていないので、取り下げではなく撤去で終わる。
+            Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(addTask)).End.Reason);
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
             externalCts.Dispose();
         });
 
         // ═══════════════════════════════════════════
-        //  UnloadScene during loading (LoadCts / pending)
+        //  ロード中の Remove（締切の前の取消と、締切の後の保留）
         // ═══════════════════════════════════════════
 
         [UnityTest]
@@ -174,11 +179,11 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
             };
 
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("TestScene");
             await preLoadStarted.Task;
 
-            await director.UnloadScene("TestScene");
-            await addTask;
+            await director.Remove("TestScene");
+            Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(addTask)).End.Reason);
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
         });
@@ -192,18 +197,19 @@ namespace OneStarMaker.Tests.SceneSystem
             var gate = new UniTaskCompletionSource();
             director.UnitySceneLoadGate = gate;
 
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("TestScene");
 
             await UniTask.Yield();
             await UniTask.Yield();
 
-            await director.UnloadScene("TestScene");
+            var removal = director.Remove("TestScene");
 
             Assert.IsTrue(director.HasPendingUnload("TestScene"),
-                "PNR 通過後の UnloadScene はペンディングに登録されるべき");
+                "PNR 通過後の Remove はペンディングに登録されるべき");
 
             gate.TrySetResult();
             await addTask;
+            await removal;
 
             Assert.IsFalse(director.ContainsScene("TestScene"),
                 "ペンディングアンロードは Stable 到達後に自動実行されるべき");
@@ -232,7 +238,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
             };
 
-            var addTask = director.AddScene("TestScene", null, cts.Token);
+            var addTask = director.Add("TestScene", cts.Token);
             await preLoadStarted.Task;
 
             cts.Cancel();
@@ -246,6 +252,8 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 // 期待通り
             }
+
+            await addTask.Instance!.WhenEnded;
 
             Assert.IsFalse(director.HasPendingUnload("TestScene"));
             Assert.IsFalse(director.ContainsScene("TestScene"));
@@ -263,19 +271,12 @@ namespace OneStarMaker.Tests.SceneSystem
                 scene.PreLoadAction = _ => throw new InvalidOperationException("PreLoad failure");
             };
 
-            try
-            {
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-                // 期待通り
-            }
+            LogAssert.Expect(LogType.Exception, new Regex("PreLoad failure"));
+            Assert.AreEqual("PreLoad failure", (await NotReadyAsync(director.Add("TestScene"))).End.Failure?.Message);
 
             // 非 OCE 例外後は失敗回収が辞書から除去する。
-            // UnloadScene は no-op で、同一 identity の再 Add が可能。
-            await director.UnloadScene("TestScene");
+            // Remove は no-op で、同一 identity の再 Add が可能。
+            await director.Remove("TestScene");
 
             Assert.IsFalse(director.ContainsScene("TestScene"),
                 "通常例外後の失敗回収で Scene は辞書から除かれるべき");
@@ -283,7 +284,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 "失敗回収後に保留アンロードが残ってはならない");
 
             Factory.OnCreated = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
 
@@ -307,15 +308,19 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
             };
 
+            var add = director.Add("TestScene", cts.Token);
             try
             {
-                await director.AddScene("TestScene", null, cts.Token);
+                await add;
                 Assert.Fail("OperationCanceledException が throw されるべき");
             }
             catch (OperationCanceledException)
             {
                 // 期待通り
             }
+
+            // 取り下げた要求は片付けを待たずに決着する。
+            await add.Instance!.WhenEnded;
 
             // PreLoad で確保したリソースを解放するため、AfterUnLoad が呼ばれることを検証
             var scene = Factory.GetCreated("TestScene");

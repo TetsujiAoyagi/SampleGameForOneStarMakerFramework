@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
@@ -27,7 +28,7 @@ namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>
     /// 要求時解決の loader を渡した SceneDirector。PerformUnitySceneLoad を差し替えず、実物の AssetManagement と fake の directory の port、
-    /// 照合を答える fake の供給元で、AddScene・UnloadScene を通して記録の寿命と要求の組み立て、失敗の後始末を見る。
+    /// 照合を答える fake の供給元で、Add・Remove を通して記録の寿命と要求の組み立て、失敗の後始末を見る。
     /// </summary>
     [TestFixture]
     public sealed class SceneDirectorContentLoaderTests : SceneDirectorTestBase
@@ -65,7 +66,7 @@ namespace OneStarMaker.Tests.SceneSystem
             _director = CreateDirector(provider, "Whitebox", Resource("Entry"));
 
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Null, "追加していない id は null");
-            await _director.AddScene("Entry", null, CancellationToken.None);
+            await _director.Add("Entry");
 
             var record = _director.GetContentLoadRecord("Entry");
             Assert.That(record, Is.Not.Null);
@@ -75,7 +76,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(_port.SceneLoads, Is.EqualTo(1));
             Assert.That(_port.LastSceneRepresentation, Is.EqualTo("Whitebox"));
 
-            await _director.UnloadScene("Entry");
+            await _director.Remove("Entry");
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Null, "unload の後は読めない");
             var withLoader = (_port.SceneLoads, _port.SceneUnloads);
 
@@ -86,13 +87,13 @@ namespace OneStarMaker.Tests.SceneSystem
             plainAssets.InstallContentDirectory(plainPort);
             var map = Map;
             _director = new SceneDirector(Factory, UICommon, map, new NoLoadingDisplay(), plainAssets, "Whitebox", true);
-            await _director.AddScene("Entry", null, CancellationToken.None);
-            await _director.UnloadScene("Entry");
+            await _director.Add("Entry");
+            await _director.Remove("Entry");
             Assert.That((plainPort.SceneLoads, plainPort.SceneUnloads), Is.EqualTo(withLoader));
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Null);
 
             // 解放まで済んでいれば同じ Scene をもう一度読める（台帳に残っていない）。
-            await _director.AddScene("Entry", null, CancellationToken.None);
+            await _director.Add("Entry");
             Assert.That(plainPort.SceneLoads, Is.EqualTo(2));
         });
 
@@ -114,7 +115,7 @@ namespace OneStarMaker.Tests.SceneSystem
             provider.Representations["Next"] = new[] { "Full" };
             _director = CreateDirector(provider, "Whitebox", Resource("Next"));
 
-            await _director.AddScene("Next", null, CancellationToken.None);
+            await _director.Add("Next");
 
             Assert.That(provider.LastRequest!.Representation, Is.EqualTo("Whitebox"));
             Assert.That(provider.LastRequest.FallbackRepresentation, Is.EqualTo("Full"));
@@ -130,7 +131,7 @@ namespace OneStarMaker.Tests.SceneSystem
             provider.Representations["Entry"] = new[] { "Full", "Whitebox" };
             _director = CreateDirector(provider, variant, Resource("Entry"));
 
-            await _director.AddScene("Entry", null, CancellationToken.None);
+            await _director.Add("Entry");
 
             Assert.That(provider.LastRequest!.Representation, Is.EqualTo(variant));
             Assert.That(provider.LastRequest.FallbackRepresentation, Is.Empty, "fallback と同じ表現・空の表現には付けない");
@@ -148,7 +149,7 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(map);
             _director = new SceneDirector(Factory, UICommon, map, new NoLoadingDisplay(), _assets, "Whitebox", true);
 
-            await _director.AddScene("Entry", null, CancellationToken.None);
+            await _director.Add("Entry");
 
             Assert.That(_port.LastSceneRepresentation, Is.EqualTo("Whitebox"), "今までどおり起動時の表現で content 入口を呼ぶ");
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Null);
@@ -164,7 +165,7 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(resource);
             _director = CreateDirector(provider, "Whitebox", resource);
 
-            await _director.AddScene("Group", null, CancellationToken.None);
+            await _director.Add("Group");
 
             Assert.That(provider.Calls, Is.Zero);
             Assert.That(_port.SceneLoads, Is.Zero);
@@ -199,7 +200,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 CreatedSOs.Add(Map);
                 _director = new SceneDirector(Factory, ui, Map, new NoLoadingDisplay(), _assets, "Whitebox", true, Loader(provider), "Full");
 
-                await _director.AddScene("S31Reused", null, CancellationToken.None);
+                await _director.Add("S31Reused");
 
                 Assert.That(provider.Calls, Is.Zero, "SceneManager にある Scene は読まずに再利用する");
                 Assert.That(_port.SceneLoads, Is.Zero);
@@ -235,18 +236,17 @@ namespace OneStarMaker.Tests.SceneSystem
 
             _director = CreateDirector(provider, "Full", Resource("Bad"), Resource("Good"));
 
-            ContentResolutionException? failure = null;
-            try { await _director.AddScene("Bad", null, CancellationToken.None); }
-            catch (ContentResolutionException exception) { failure = exception; }
+            LogAssert.Expect(LogType.Exception, new Regex(nameof(ContentResolutionException)));
+            var failure = (await NotReadyAsync(_director.Add("Bad"))).End.Failure as ContentResolutionException;
 
-            Assert.That(failure, Is.Not.Null, "AddScene は失敗する");
+            Assert.That(failure, Is.Not.Null, "Add は解決の失敗を元の例外として持つ");
             if (rejection == "mismatch") Assert.That(failure!.Rejection, Is.EqualTo(ContentLoadRejection.SourceBindingMismatch));
             else Assert.That(failure!.Result.FailureCode, Is.EqualTo(ContentResolutionFailureCode.NoCandidate));
             Assert.That(_port.SceneLoads, Is.Zero, "content 入口を直接呼んで読み直さない");
             Assert.That(_director.ContainsScene("Bad"), Is.False, "既存の load の失敗と同じ後始末");
             Assert.That(_director.GetContentLoadRecord("Bad"), Is.Null);
 
-            await _director.AddScene("Good", null, CancellationToken.None);
+            await _director.Add("Good");
             Assert.That(_director.GetContentLoadRecord("Good"), Is.Not.Null);
         });
 
@@ -257,22 +257,23 @@ namespace OneStarMaker.Tests.SceneSystem
             var provider = new Provider();
             provider.Representations["Entry"] = new[] { "Full" };
             _director = CreateDirector(provider, "Full", Resource("Entry"));
-            Factory.OnCreated = scene =>
-            {
-                scene.LoadedAction = _ => failure == "exception"
-                    ? throw new InvalidOperationException("OnLoaded failure")
-                    : throw new OperationCanceledException();
-            };
+            Exception fault = failure == "exception" ? new InvalidOperationException("OnLoaded failure") : new OperationCanceledException();
+            Factory.OnCreated = scene => scene.LoadedAction = _ => throw fault;
 
-            try { await _director.AddScene("Entry", null, CancellationToken.None); }
-            catch (InvalidOperationException) when (failure == "exception") { }
+            // hook が自分で投げた取消の例外も、取り下げではなく失敗になる。
+            LogAssert.Expect(LogType.Exception, new Regex(fault.GetType().Name));
+            var end = (await NotReadyAsync(_director.Add("Entry"))).End;
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Failed));
+            // UniTask は async method を抜ける取消の例外を作り直すので、取消の場合は型だけを見る。
+            if (failure == "exception") Assert.That(end.Failure, Is.SameAs(fault));
+            else Assert.That(end.Failure, Is.InstanceOf<OperationCanceledException>());
 
             Assert.That(_port.SceneLoads, Is.EqualTo(1), "loader は成功している");
             Assert.That(_director.ContainsScene("Entry"), Is.False, "後始末が組を外した");
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Null, "組と一緒に記録も消える");
 
             Factory.OnCreated = null;
-            await _director.AddScene("Entry", null, CancellationToken.None);
+            await _director.Add("Entry");
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Not.Null, "読み直した Scene には新しい記録が付く");
         });
 
@@ -286,7 +287,7 @@ namespace OneStarMaker.Tests.SceneSystem
             snapshot.Io.AddLoaded("Snap", SnapCopy);
             var director = CreateRecordingDirector(snapshot, Resource("Snap"));
 
-            await director.AddScene("Snap", null, CancellationToken.None);
+            await director.Add("Snap");
 
             var record = director.GetContentLoadRecord("Snap");
             Assert.That(record, Is.Not.Null);
@@ -294,7 +295,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(snapshot.Io.Loads, Is.Zero, "load 済みの複製を採る");
             Assert.That(_port.SceneLoads, Is.Zero);
 
-            await director.UnloadScene("Snap");
+            await director.Remove("Snap");
             Assert.That(director.Unloads, Is.EqualTo(new[] { ("Snap", true) }), "台帳経由で unload する");
             Assert.That(snapshot.Io.Unloads, Is.EqualTo(1));
         });
@@ -318,8 +319,12 @@ namespace OneStarMaker.Tests.SceneSystem
             };
 
             var canceled = false;
-            try { await director.AddScene("Snap", null, cts.Token); }
+            var add = director.Add("Snap", cts.Token);
+            try { await add; }
             catch (OperationCanceledException) { canceled = true; }
+
+            // 取り下げた要求は片付けを待たずに決着する。
+            await add.Instance!.WhenEnded;
 
             Assert.That(canceled, Is.True);
             Assert.That(director.Unloads, Is.EqualTo(new[] { ("Snap", true) }), "名前の unload に落とさず、台帳経由（台帳に無いので何もしない）");
@@ -337,11 +342,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var director = CreateRecordingDirector(snapshot, Resource("Snap"));
             Factory.OnCreated = scene => scene.PreLoadAction = _ => throw new InvalidOperationException("PreLoad failure");
 
-            var failed = false;
-            try { await director.AddScene("Snap", null, CancellationToken.None); }
-            catch (InvalidOperationException) { failed = true; }
-
-            Assert.That(failed, Is.True);
+            LogAssert.Expect(LogType.Exception, new Regex("PreLoad failure"));
+            Assert.That((await NotReadyAsync(director.Add("Snap"))).End.Failure?.Message, Is.EqualTo("PreLoad failure"));
             Assert.That(director.Unloads.All(x => x.Item1 == "Snap" && x.Item2), Is.True, "宣言にある identity は台帳経由だけ");
             Assert.That(unrequested.IsLoaded, Is.True);
             Assert.That(snapshot.Io.Unloads, Is.Zero);
@@ -356,8 +358,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var director = CreateRecordingDirector(snapshot, Resource("Other"));
             Factory.OnCreated = scene => scene.PreLoadAction = _ => throw new InvalidOperationException("PreLoad failure");
 
-            try { await director.AddScene("Other", null, CancellationToken.None); }
-            catch (InvalidOperationException) { }
+            LogAssert.Expect(LogType.Exception, new Regex("PreLoad failure"));
+            Assert.That((await NotReadyAsync(director.Add("Other"))).End.Failure?.Message, Is.EqualTo("PreLoad failure"));
 
             Assert.That(director.Unloads.All(x => x.Item1 == "Other" && !x.Item2), Is.True, "宣言に無い identity の後始末は今と同じ");
         });

@@ -302,7 +302,7 @@ Generate は冪等。同じ中間データから同一の出力を保証する�
          │  SceneResourceMap.GetSceneResource(identity)
          ▼
 [Runtime 時]
-  SceneDirector.AddScene(identity)
+  IScenes.Add(identity)
          │
          ├─ SceneResourceMap → SceneResource 検索
          ├─ SceneResource.Parent で親シーンを再帰収集
@@ -332,7 +332,7 @@ SceneNodeData                   SceneResource
 ### 11.9.3 ランタイムシーン遷移パイプライン
 
 ```
-SceneDirector.AddScene("InGame")
+IScenes.Add("InGame")
   │
   ├─ [1] SceneResourceMap.GetSceneResource("InGame")
   │       → SceneResource (Identity="InGame", Parent="Main", Children=[])
@@ -355,7 +355,7 @@ SceneDirector.AddScene("InGame")
   │           → Addressables.LoadSceneAsync(AssetReference, Additive)
   │       親 → 子の順で Additive ロード
   │
-  └─ [6] afterOnLoadedTask → Completed
+  └─ [6] OnStabled → Ready（要求が個体を返す。05-scene §5.14）
 ```
 
 ## 11.10 マージ戦略

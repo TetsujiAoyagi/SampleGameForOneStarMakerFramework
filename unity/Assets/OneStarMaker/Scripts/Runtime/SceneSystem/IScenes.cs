@@ -8,7 +8,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 {
     /// <summary>
     /// Scene System の公開の入口。SceneBase には Scenes として注入される。寿命の操作と、その観測だけを持つ。
-    /// 新しいコードはこの入口を使う。旧い <see cref="ISceneController"/>・<see cref="ISceneOperations"/> は同じ個体の上の互換である。
+    /// 画面の切替は <see cref="Transitions.ISceneTransitions"/> がこの入口の上に組む。
     /// </summary>
     /// <remarks>
     /// 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は同期の <see cref="ArgumentException"/>。
@@ -17,7 +17,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// 個体の hook（OnPreLoaded・OnLoaded・OnStabled）の中から要求を出してよいが、自分の個体の Ready に依存する完了
     /// （自分の子孫の要求の Ready、NecessaryAlways の子から見た親の Ready・service の公開）と、自分がまだ Active でない hook からの
     /// 自分か祖先の Remove の完了は await しない。どちらも止まる。片付けの hook（OnPreUnLoaded・OnAfterUnLoaded・ViewOut・Dispose）から、
-    /// 閉じている祖先の撤去の完了を await しない（祖先の撤去がその片付けの完了を待つので止まる）。旧い入口の Unload も同じ。
+    /// 閉じている祖先の撤去の完了を await しない（祖先の撤去がその片付けの完了を待つので止まる）。
     /// OnStabled の中でも、その hook が戻るまで進めない撤去は待たない。例えば親 P が NecessaryAlways の子 N を
     /// 待つ間に、N の OnStabled が Remove(P) を待つと、P の Ready まで撤去が保留されて互いに止まる。
     /// 撤去の完了は hook から戻った後に待つ。既に撤去が進んでいる祖先が Active な子を外す時は、子の Ready を待たない。
@@ -56,7 +56,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         ISceneInstance? Find(string identity);
 
-        /// <summary>Director の閉鎖。閉鎖後も取消済みとして読める（<see cref="ISceneOperations.Closed"/> と同じ値）。</summary>
+        /// <summary>Director の閉鎖。閉鎖後も取消済みとして読める。</summary>
         CancellationToken Closed { get; }
 
         /// <summary>観測。通知は <see cref="SceneEvent.Instance"/> を運ぶ。</summary>

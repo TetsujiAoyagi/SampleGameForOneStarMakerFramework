@@ -13,10 +13,9 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// </summary>
     /// <remarks>
     /// 節目の順: 受理 → 登録 → 締切（その個体の群の Unity ロードの開始）→ Stable（service の公開）→ Ready → 撤去の開始 → Ended。
-    /// どこからでも Ended（<see cref="SceneEndReason"/>）へ進みうる。継いだ <see cref="ISceneLifetime.Ended"/> は旧い 3 値の写しで、
-    /// 掃除の経路で決まる（3 相の撤去は Removed、取消の掃除は CancelCleanedUp、閉鎖は DirectorClosed）。
+    /// どこからでも Ended（<see cref="WhenEnded"/>。理由は <see cref="SceneEndReason"/>）へ進みうる。
     /// </remarks>
-    public interface ISceneInstance : ISceneLifetime
+    public interface ISceneInstance
     {
         /// <summary>定義（SceneResource）の名前。名前は再利用されるので、個体の照合には参照を使う。</summary>
         string Identity { get; }
@@ -75,7 +74,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>外す物が無かった（名前の Remove の対象が無い）。</summary>
         None = 0,
 
-        /// <summary>撤去の権限で外された（Remove、旧い Unload、保留の消費）。</summary>
+        /// <summary>撤去の権限で外された（Remove、保留の消費）。</summary>
         Removed,
 
         /// <summary>親の個体の撤去・失敗に伴って外された。</summary>

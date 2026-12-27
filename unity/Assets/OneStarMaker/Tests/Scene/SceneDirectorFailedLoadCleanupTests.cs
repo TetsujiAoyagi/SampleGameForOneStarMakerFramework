@@ -32,25 +32,19 @@ namespace OneStarMaker.Tests.SceneSystem
                 scene.LoadedAction = _ => throw new InvalidOperationException("OnLoaded failure");
             };
 
-            try
-            {
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            LogAssert.Expect(LogType.Exception, new Regex("OnLoaded failure"));
+            Assert.AreEqual("OnLoaded failure", (await NotReadyAsync(director.Add("TestScene"))).End.Failure?.Message);
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
             Assert.IsFalse(director.HasPendingUnload("TestScene"));
 
             Factory.OnCreated = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
 
         [UnityTest]
-        public IEnumerator AddScene_StabledException_KeepsStableScene_WithoutPending()
+        public IEnumerator AddScene_StabledException_RemovesScene_AndAllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -59,21 +53,15 @@ namespace OneStarMaker.Tests.SceneSystem
                 scene.StabledAction = () => throw new InvalidOperationException("Stable failure");
             };
 
-            try
-            {
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            LogAssert.Expect(LogType.Exception, new Regex("Stable failure"));
+            Assert.AreEqual("Stable failure", (await NotReadyAsync(director.Add("TestScene"))).End.Failure?.Message);
 
-            // SS-1（N5・AC7）: OnStabled の例外は個体の失敗。要求は同じ例外を受け、個体は回収される（以前は Stable のまま残った）。
+            // SS-1（N5・AC7）: OnStabled の例外は個体の失敗。要求は失敗し、個体は回収される。
             Assert.IsFalse(director.ContainsScene("TestScene"), "OnStabled が投げた個体は回収する");
             Assert.IsFalse(director.HasPendingUnload("TestScene"));
 
             Factory.OnCreated = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"), "回収の後に同じ名前を出し直せる");
         });
 
@@ -105,18 +93,12 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
-            var addTask = director.AddScene("Parent", null, CancellationToken.None);
+            var addTask = director.Add("Parent");
             await siblingStarted.Task;
             siblingRelease.TrySetResult();
 
-            try
-            {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            LogAssert.Expect(LogType.Exception, new Regex("ChildA PreLoad failure"));
+            Assert.AreEqual("ChildA PreLoad failure", (await NotReadyAsync(addTask)).End.Failure?.Message);
 
             Assert.IsFalse(director.ContainsScene("Parent"));
             Assert.IsFalse(director.ContainsScene("ChildA"));
@@ -140,7 +122,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             LogAssert.Expect(LogType.Error, new Regex("Incremental load failed"));
 
-            await director.AddScene("Parent", null, CancellationToken.None);
+            await director.Add("Parent");
 
             for (var i = 0; i < 64 && director.ContainsScene("Child"); i++)
             {
@@ -152,7 +134,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsFalse(director.HasPendingUnload("Child"));
 
             Factory.OnCreated = null;
-            await director.AddScene("Child", null, CancellationToken.None);
+            await director.Add("Child");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("Child"));
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("Parent"));
         });
@@ -170,21 +152,15 @@ namespace OneStarMaker.Tests.SceneSystem
                 scene.LoadedAction = _ => throw new InvalidOperationException("OnLoaded failure");
             };
 
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("TestScene");
             await UniTask.WaitUntil(() =>
                 director.ContainsScene("TestScene")
                 && director.GetSceneState("TestScene") == SceneState.Loading);
-            var unloadTask = director.UnloadScene("TestScene");
+            var unloadTask = director.Remove("TestScene");
             gate.TrySetResult();
 
-            try
-            {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            LogAssert.Expect(LogType.Exception, new Regex("OnLoaded failure"));
+            Assert.AreEqual("OnLoaded failure", (await NotReadyAsync(addTask)).End.Failure?.Message);
 
             await unloadTask;
 
@@ -202,11 +178,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
             try
             {
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
+                LogAssert.Expect(LogType.Exception, new Regex("ViewIn failure"));
+                Assert.AreEqual("ViewIn failure", (await NotReadyAsync(director.Add("TestScene"))).End.Failure?.Message);
             }
             finally
             {
@@ -217,7 +190,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsFalse(director.HasPendingUnload("TestScene"));
 
             director.RootObjectsFactory = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
 
@@ -251,27 +224,18 @@ namespace OneStarMaker.Tests.SceneSystem
 
             try
             {
-                Exception? caught = null;
-                try
-                {
-                    await director.AddScene("TestScene", null, CancellationToken.None);
-                }
-                catch (InvalidOperationException ex)
-                {
-                    caught = ex;
-                }
-
-                Assert.That(caught, Is.SameAs(failure));
+                LogAssert.Expect(LogType.Exception, new Regex("ViewIn failure"));
+                Assert.That((await NotReadyAsync(director.Add("TestScene"))).End.Failure, Is.SameAs(failure));
                 Assert.IsFalse(director.ContainsScene("TestScene"));
                 Assert.AreEqual(1, viewsAtUnload.Count);
                 Assert.IsTrue(viewsAtUnload[0] == null, "入場に失敗した登録は撤去が始まる前に外れている");
                 Assert.AreEqual(0, views[0].ViewOutCalls);
 
-                await director.AddScene("TestScene", null, CancellationToken.None);
+                await director.Add("TestScene");
                 Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
                 Assert.That(UICommon.GetUIView("TestScene"), Is.SameAs(views[1]));
 
-                await director.UnloadScene("TestScene");
+                await director.Remove("TestScene");
                 Assert.AreEqual(2, viewsAtUnload.Count);
                 Assert.That(viewsAtUnload[1], Is.SameAs(views[1]));
                 Assert.AreEqual(0, views[0].ViewOutCalls);
@@ -285,7 +249,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator UnloadScene_DuringInitializing_RemovesScene_AndAllowsReAdd()
+        public IEnumerator Remove_DuringInitializing_RemovesAfterReady_AndAllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -297,22 +261,26 @@ namespace OneStarMaker.Tests.SceneSystem
                 CreateRootWithGatedViewIn(roots, viewInEntered, viewInRelease)
             };
 
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("TestScene");
             await viewInEntered.Task;
             Assert.AreEqual(SceneState.Initializing, director.GetSceneState("TestScene"));
 
-            var unloadTask = director.UnloadScene("TestScene");
+            var removal = director.Remove("TestScene");
+            Assert.IsTrue(director.HasPendingUnload("TestScene"), "初期化の途中の撤去は Ready の後へ遅れる");
+            Assert.AreEqual(SceneState.Initializing, director.GetSceneState("TestScene"));
             viewInRelease.TrySetResult();
 
-            await unloadTask;
             await addTask;
+            var end = await removal;
+            Assert.AreEqual(SceneEndReason.Removed, end.Reason);
+            Assert.IsTrue(end.ReachedReady);
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
             Assert.IsFalse(director.HasPendingUnload("TestScene"));
             DestroyRoots(roots);
 
             director.RootObjectsFactory = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
+            await director.Add("TestScene");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
         });
 
@@ -320,17 +288,18 @@ namespace OneStarMaker.Tests.SceneSystem
         public IEnumerator Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild("Parent", "Child", LoadType.OnDemand);
             var viewInEntered = new UniTaskCompletionSource();
             var viewInRelease = new UniTaskCompletionSource();
             var preUnloadEntered = new UniTaskCompletionSource();
             var preUnloadRelease = new UniTaskCompletionSource();
             var roots = new List<GameObject>();
             var throwPreUnload = true;
+            await director.Add("Parent");
             director.RootObjectsFactory = _ => new[]
             {
                 CreateRootWithViewInErrorAfterGate(
-                    roots, viewInEntered, viewInRelease, "ViewIn failure after unload started")
+                    roots, viewInEntered, viewInRelease, "ViewIn failure during parent removal")
             };
 
             Factory.OnCreated = scene =>
@@ -348,56 +317,45 @@ namespace OneStarMaker.Tests.SceneSystem
             };
 
             // SS-2 AC5: 片付けの例外は 1 回記録して撤去を続ける（止まった撤去の再開ではなく、最後まで外す）。
-            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of TestScene .*PreUnload failure"));
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of Child .*PreUnload failure"));
+            var addTask = director.Add("Child");
             await viewInEntered.Task;
-            var unloadTask = director.UnloadScene("TestScene");
-            await preUnloadEntered.Task;
+            var parentRemoval = director.Remove("Parent");
             viewInRelease.TrySetResult();
+            await preUnloadEntered.Task;
             preUnloadRelease.TrySetResult();
 
-            try
-            {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            Assert.AreEqual(SceneEndReason.ParentRemoved, (await NotReadyAsync(addTask)).End.Reason, "親の撤去が先に決めた理由を保つ");
 
-            try
-            {
-                await unloadTask;
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            Assert.AreEqual(SceneEndReason.Removed, (await parentRemoval).Reason, "片付けの例外は撤去の結果を変えない");
+            Assert.IsFalse(director.ContainsScene("Parent"));
 
-            Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.ContainsScene("Child"));
+            Assert.IsFalse(director.HasPendingUnload("Child"));
             DestroyRoots(roots);
 
             Factory.OnCreated = null;
             director.RootObjectsFactory = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
-            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
+            await director.Add("Child");
+            Assert.AreEqual(SceneState.Stable, director.GetSceneState("Child"));
         });
 
         [UnityTest]
         public IEnumerator Recover_FailedUnityUnload_QuarantinesName()
             => UniTask.ToCoroutine(async () =>
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild("Parent", "Child", LoadType.OnDemand);
             var viewInEntered = new UniTaskCompletionSource();
             var viewInRelease = new UniTaskCompletionSource();
             var unloadEntered = new UniTaskCompletionSource();
             var unloadRelease = new UniTaskCompletionSource();
             var roots = new List<GameObject>();
             var throwUnload = true;
+            await director.Add("Parent");
             director.RootObjectsFactory = _ => new[]
             {
                 CreateRootWithViewInErrorAfterGate(
-                    roots, viewInEntered, viewInRelease, "ViewIn failure after unload started")
+                    roots, viewInEntered, viewInRelease, "ViewIn failure during parent removal")
             };
             director.UnitySceneUnloadAction = async _ =>
             {
@@ -412,60 +370,55 @@ namespace OneStarMaker.Tests.SceneSystem
 
             // SS-2 AC6: 実体の解放の失敗は個体を ReleaseFailed で終えて名前を隔離する（再試行しない。Director の閉鎖まで残る）。
             LogAssert.Expect(LogType.Exception, new Regex("Unity unload failure"));
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("Child");
             await viewInEntered.Task;
-            var unloadTask = director.UnloadScene("TestScene");
-            await unloadEntered.Task;
+            var parentRemoval = director.Remove("Parent");
             viewInRelease.TrySetResult();
+            await unloadEntered.Task;
             unloadRelease.TrySetResult();
 
+            var childFailure = await NotReadyAsync(addTask);
+            Assert.AreEqual(SceneEndReason.ParentRemoved, childFailure.End.Reason, "親の撤去が先に決めた理由を保つ");
+            Assert.AreEqual("Unity unload failure", childFailure.CleanupFailure?.Message);
+
+            Exception? removalFailure = null;
             try
             {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
+                await parentRemoval;
             }
-            catch (InvalidOperationException)
+            catch (SceneReleaseFailedException exception)
             {
+                removalFailure = exception.InnerException;
             }
 
-            try
-            {
-                await unloadTask;
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            Assert.AreEqual("Unity unload failure", removalFailure?.Message, "親の撤去は子の解放の失敗を返す");
 
-            Assert.IsTrue(director.ContainsScene("TestScene"), "SS-2 AC6: the quarantined pair stays until the Director closes");
+            Assert.IsTrue(director.ContainsScene("Child"), "SS-2 AC6: the quarantined pair stays until the Director closes");
             DestroyRoots(roots);
 
             director.RootObjectsFactory = null;
             director.UnitySceneUnloadAction = null;
-            try
-            {
-                await director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.Fail("the quarantined name must reject the legacy Add");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            var next = director.Add("Child");
+            Assert.AreEqual(SceneRequestStatus.Rejected, next.Status);
+            Assert.AreEqual(SceneRejectReason.ReleaseFailed, next.Rejection, "the quarantined name rejects the next Add");
         });
 
         [UnityTest]
         public IEnumerator Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild("Parent", "Child", LoadType.OnDemand);
             var viewInEntered = new UniTaskCompletionSource();
             var viewInRelease = new UniTaskCompletionSource();
             var afterEntered = new UniTaskCompletionSource();
             var afterRelease = new UniTaskCompletionSource();
             var roots = new List<GameObject>();
             var throwAfter = true;
+            await director.Add("Parent");
             director.RootObjectsFactory = _ => new[]
             {
                 CreateRootWithViewInErrorAfterGate(
-                    roots, viewInEntered, viewInRelease, "ViewIn failure after unload started")
+                    roots, viewInEntered, viewInRelease, "ViewIn failure during parent removal")
             };
 
             Factory.OnCreated = scene =>
@@ -483,39 +436,27 @@ namespace OneStarMaker.Tests.SceneSystem
             };
 
             // SS-2 AC5: 片付けの例外は 1 回記録して撤去を続ける。
-            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnAfterUnLoadedImpl of TestScene .*AfterUnload failure"));
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnAfterUnLoadedImpl of Child .*AfterUnload failure"));
+            var addTask = director.Add("Child");
             await viewInEntered.Task;
-            var unloadTask = director.UnloadScene("TestScene");
-            await afterEntered.Task;
+            var parentRemoval = director.Remove("Parent");
             viewInRelease.TrySetResult();
+            await afterEntered.Task;
             afterRelease.TrySetResult();
 
-            try
-            {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            Assert.AreEqual(SceneEndReason.ParentRemoved, (await NotReadyAsync(addTask)).End.Reason, "親の撤去が先に決めた理由を保つ");
 
-            try
-            {
-                await unloadTask;
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            Assert.AreEqual(SceneEndReason.Removed, (await parentRemoval).Reason, "片付けの例外は撤去の結果を変えない");
+            Assert.IsFalse(director.ContainsScene("Parent"));
 
-            Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.ContainsScene("Child"));
+            Assert.IsFalse(director.HasPendingUnload("Child"));
             DestroyRoots(roots);
 
             Factory.OnCreated = null;
             director.RootObjectsFactory = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
-            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
+            await director.Add("Child");
+            Assert.AreEqual(SceneState.Stable, director.GetSceneState("Child"));
         });
 
         [UnityTest]
@@ -534,27 +475,20 @@ namespace OneStarMaker.Tests.SceneSystem
                     throw new InvalidOperationException("PreUnload always fails");
             };
 
-            var addTask = director.AddScene("TestScene", null, CancellationToken.None);
+            var addTask = director.Add("TestScene");
             await UniTask.WaitUntil(() =>
                 director.ContainsScene("TestScene")
                 && director.GetSceneState("TestScene") == SceneState.Loading);
-            var unloadTask = director.UnloadScene("TestScene");
+            var unloadTask = director.Remove("TestScene");
             Assert.IsTrue(director.HasPendingUnload("TestScene"));
 
             // revision 13: 生成の失敗の回収の中の片付けの hook の例外は 1 回ログし、hook を呼び直さずに最後まで外す。
             LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of TestScene .*PreUnload always fails"));
+            LogAssert.Expect(LogType.Exception, new Regex("ViewIn failure"));
 
             gate.TrySetResult();
 
-            try
-            {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException ex)
-            {
-                Assert.AreEqual("ViewIn failure", ex.Message, "the legacy Add throws the original failure");
-            }
+            Assert.AreEqual("ViewIn failure", (await NotReadyAsync(addTask)).End.Failure?.Message);
 
             await unloadTask;
 
@@ -588,30 +522,23 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
-            var addTask = director.AddScene("Parent", null, CancellationToken.None);
+            var addTask = director.Add("Parent");
             await viewInEntered.Task;
 
-            // SS-1（N3・T26）: 群の根の Ready の前の NecessaryAlways の子への旧い Unload は保留で即時に正常に戻り、撤去を始めない。
+            // SS-1（N3・T26）: 群の根の Ready の前の NecessaryAlways の子への Remove は保留され、撤去を始めない。
             // 根の失敗の回収が子の撤去を始める。子の PreUnload が投げても、その子・兄弟・根の回収は止めない（revision 13。hook は呼び直さない）。
-            await director.UnloadScene("ChildA");
+            var childRemoval = director.Remove("ChildA");
             Assert.IsTrue(director.HasPendingUnload("ChildA"));
             Assert.AreNotEqual(SceneState.PreUnloading, director.GetSceneState("ChildA"));
 
             LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of ChildA .*ChildA PreUnload always fails"));
+            LogAssert.Expect(LogType.Exception, new Regex("ViewIn failure after ChildA unload"));
 
             viewInRelease.TrySetResult();
 
-            try
-            {
-                await addTask;
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException ex)
-            {
-                // 取り違え（ChildA の PreUnload の例外）を通さない。旧い Add は ViewIn の元の例外を投げる。
-                Assert.AreEqual("ViewIn failure after ChildA unload", ex.Message);
-            }
+            Assert.AreEqual("ViewIn failure after ChildA unload", (await NotReadyAsync(addTask)).End.Failure?.Message);
 
+            await childRemoval;
             Assert.IsFalse(director.ContainsScene("Parent"));
             Assert.IsFalse(director.ContainsScene("ChildB"));
             Assert.IsFalse(director.ContainsScene("ChildA"), "the child whose PreUnload threw is removed too");
