@@ -228,6 +228,7 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
   - Spring の Season の VFX は Player の画面で見えた。Cell の VFX と、画面外の VFX の費用は見ていない（Architecture §24 §16.7 に残す）。
   - **S-9-7 への入力:** (1) 測定用の幅の切替（define `OSM_SCENE_LOAD_WIDTH_MEASUREMENT` の guard の中と、`PlayerKindEndToEndTests.BuildSceneLoadWidth`）は、ロードの幅を owner が決めた時か 2027-02-28 の早い方に全部消す。(2) 幅の値は `SCENE_SYSTEM_PROGRAM.md` §9 の「owner に返す事」の 1 の材料である。(3) 退出の処理が例外を投げると、飛行の失敗の行が出ない（完了の行が無いので不成立になる）。(4) DebugStudio が固まると、次の run が port の検査で止まる。(5) 距離がちょうど 375 m のセルは、run により載る時と載らない時が在り、件数が 4〜12 揺れる。
 - **S-9-7 の結果（2026-12-28）:** owner は Full ティアのセルを `IScenes` 経由で共通の Scene System に載せ、K2c で寿命判断を SceneKernel へ移す方針を採った。今回の参照負荷では既存の記録で判断し、S-9-3 は条件付き保留のままプログラムを閉じた。実測値と適用範囲は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測)、撤退判断は [Architecture §21 §11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#11-撤退ライン)。幅 1 は基準値として記録し、測定用の切替の撤去は上の (1) に従う。
+  - 局所改善・空間索引・ロード済み identity の取得口はいずれも今回見送った。静穏な Tick の managed byte は欠測なので局所改善の採否は保留。再検討の契機は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) に記録した。幅を上げるかは owner の判断待ちで、測定用の切替の撤去期限は [Scene System program §9](SCENE_SYSTEM_PROGRAM.md#9-スライス列) にも残した。
 - **途中で止められる点:** S-9-4b が済めば、L1・L2 が DebugStudio で読め、観測を足す経路が決まっている。S-9-4a・4c・4d は 1 つずつ独立に価値が出る。着手前や不成立の問いは §3.1 の表に「読めない」のまま残す。
 
 ## 10. 変更の根拠と、精度に払う費用
@@ -270,5 +271,5 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - span の分解能と並行ロード時の memory の帰属は未測定。Off の観測専用処理は S-9-4c の対象経路で計数した。状態計時などの残存費用と実アプリ全体への一般化には制約がある。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
-- S-9-4d のレビューが挙げた、共有アセットの Scene 取得を明示返却後に自動回収で二重に解放する経路は、取得ごとに解放を一度に限る PR #330 で対処済み。`AssetReleaseTests.SceneEndKeepsAppAndLaterScene` が明示返却と Scene 終了を通し、App の保持が残ることを確かめる。[発見元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497) · [PR #330](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/330)
+- S-9-4d のレビューが挙げた、共有アセットの Scene 取得を明示返却後に自動回収で二重に解放する経路（[Issue #330](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/330)）は、取得ごとに解放を一度に限る [PR #355](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/355) で対処済み。`AssetReleaseTests.SceneEndKeepsAppAndLaterScene` が明示返却と Scene 終了を通し、App の保持が残ることを確かめる。[発見元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497)
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。

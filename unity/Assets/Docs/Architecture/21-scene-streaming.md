@@ -331,8 +331,8 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 |---|---|
 | A-1・A-2 | 幅 1 の Player 基準値を W-8 に渡す。予算による判定は未実施。 |
 | A-3 | EditMode の統合テストで往復後の resident と desired の一致を確認済み。参照フライトでは載るべきセルが載り、詳細を取った飛行の静止区間の終わりに retain 外の resident は 0。 |
-| A-4 | 往復後の構造上の残留は S-9-2 の guard で確認済み。参照フライトでは Title 復帰後の取得数が 2 周で増えなかった。アセット保持数とメモリ標本は測定範囲に限り、Player の全ハンドル・全メモリのベースライン復帰は未確認。 |
-| A-5 | 旧実装の EditMode 統合テストで、キャンセル窓内と PoNR 後の撤去・収束を確認済み。現行と SceneKernel 候補の Player フライトはいずれもロード中の撤去が 0 件。候補の本配線での要求の終端と収束の確認を K2c へ引き継いだ。 |
+| A-4 | S-9-2 の模型 backend が確認したのは、往復後に retain 外の resident が残らないという政策上の性質。Player の参照フライトでは、Title 復帰後の `AssetRetention` の保持数が 2 周で増えなかった。Player の全 Addressables ハンドル数・managed/native メモリのベースライン復帰は未確認。 |
+| A-5 | 現行の SceneDirector の EditMode 統合テストで、キャンセル窓内と PoNR 後の撤去・収束を確認済み。現行と SceneKernel 候補の Player フライトはいずれもロード中の撤去が 0 件。K2c の本配線では信号で順序を固定した EditMode 検証に引き継ぐ。Player 実経路でのロード中の撤去は未確認。 |
 
 ---
 
