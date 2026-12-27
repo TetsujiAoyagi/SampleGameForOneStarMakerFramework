@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。判定 E と P は GO。判定 W は NO-GO: W3 の X8 が赤にならない。W1・W2・W4・W5 は成立。直すのは test だけ。再分割の 2・4 には当たらない。次は B の修正）
+- status: `B`（revision 1。判定 E と P は GO。判定 W は NO-GO で、差し戻しの B の修正は済んだ。直したのは test だけ。次は、修正の差分だけの発見 C と独立レビュー）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
-- implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
+- implementation head commit: `d2c6aaf004832958550b11aa2751217144689c76`
 - A3 凍結記録: 2026-12-27、owner が、外部計画レビュー 2 巡目の 2 件に対応したら凍結すると指示した（条件は、2 件の修正と、追加した合成の場合を含む最終版の照合の合格）。2 件は反映済みで、照合は 35 件とも期待と一致した（§5.1）。対象は revision 1。承認の時の PR の head は `3673b6f4a2ff86a90694f2e6a91deb03819b40c3` で、凍結版はそこに §5.1 の「外部計画レビュー 2 巡目」と「最終版の照合」の反映を足した、この票を含む commit
 - risk: `high`（ロードの並行処理、close の寿命、初めての Player での実経路の観測）
 - owner: root
@@ -17,10 +17,10 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W（NO-GO）は、生の証拠と記録が 1 つずつ
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束）。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: 判定 W は NO-GO（§7 の「判定 W」）。次は **B の修正の担当**（新しいセッション）。その後、差分だけの発見 C と独立レビュー、判定 W の続きの順に進む。
-  - する事: §7 の「判定 W」の「B への差し戻し」。`ContentSceneLoadWidthTests` の close の test の待ちを、回数でなく状態で待つ形にし、X8 で赤、patch なしで成功になる事を確かめる。製品の code は変えない。製品の code を変える必要が出たら、止めて事実を書く。
-  - 往復: この修正を、§2.5 の「W の再分割」の 3 の 1 回目として §6 に数える（判定の時点では 0 回。2 回を超えたら再分割）。
+- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束。判定 W の NO-GO の対象）。修正の後の Hβ は、下の差分のレビューが収束した時に固定する。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: B の修正は済んだ（§6 の「B-2 の修正」）。次は **修正の差分だけの発見 C と独立レビュー**（それぞれ新しいセッション。独立レビューに発見 C の所見を渡さない）。その後、Hβ を固定し直し、判定 W の続きへ進む。
+  - 見る差分: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764` から implementation head までの、`docs/` を除く差分。test の 1 file だけで、製品の code は変えていない。
+  - 往復: §2.5 の「W の再分割」の 3 は、この修正で 1 回になった。2 回を超えたら再分割する。
   - 判定 W の続き: 差分が test だけなら、測定用の build と飛行 13 本を再利用し、限定 run と X7・X8・X15 を取り直す。他の patch は [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検で決め、表を直す。W1 の file の一覧は新しい head で照合し直す。
   - X8 の patch の本体は判定 W の生の証拠に、照合 script・診断・測定用の Player の所在は判定 W の記録に在る。
   - Unity の run・build・飛行の前に毎回、他の Unity・build・test が動いていない事を確かめる。動いていれば、止めずに待つ。
@@ -562,6 +562,29 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - 修正の往復（§2.5 の「W の再分割」の 3）: 0 回。
 - implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
 - Phase B 担当: B-1・レビュー・判定とは別の新しいセッション（Claude Opus 5.6）。
+
+### B-2 の修正（判定 W の NO-GO を受けて）
+
+- 直した所: `ContentSceneLoadWidthTests` だけ。操作の最初の待ちの継続を test が預かり、届いてから走らせて、操作が次の待ちまで進んだ後の状態を見る（`HeldWait`）。継続が届かなければ、合格ではなく失敗になる。製品の code・他の test・asmdef は変えていない。
+- 原因: permit が返ると、close の継続は `SynchronizationContext` へ投函される。その到着は thread の都合で決まり、30 回の yield が先に終わる事があった。
+- 同じ形の他の所（この file と `MeasuredSceneLoadGateTests` の全部の test を読んだ）:
+  - 直した: `AdoptionAndCloseDuringTwoLoads_BothEnd` と `TwoAdoptionsDuringTwoLoads_BothEnd_AndSurviveTheClose`。A の終端の直後に、待たずに「まだ預かっていない」と見ていた。前の 1 つは close が先に受付を止めるので、取得の数は誤った実装でも 0 になる。見る物を「先に待った側が終わっていない事」と drain に変えた。
+  - 残した: `CloseDuringTwoLoads_ReturnsEveryTokenOfTheSession` の途中の `close.IsCompleted`。実物の session も自分で終端を待つので gate の誤りはここでは分からず、この test は終わりの token と unload の数で判定する。
+  - 残した: `MeasuredSceneLoadGateTests.TwoExclusiveEntries_BothFinish_WhenTheLoadsEndOneByOne` の途中の `first.IsCompleted`。全部の permit を取る事は、`CancelHalfwayThroughTheExclusiveEntry_ReturnsWhatWasTaken` が待ちを挟まずに見ている。
+- 実行した確認（implementation head と同じ内容の working tree。判定の証拠ではない。どの run も自然終了し、compile error は 0）:
+
+| run | 結果 | 赤になった test と理由 |
+|---|---|---|
+| patch なし（B-2 の起点 filter に `AdoptedScene` を足した） | 98 件中 98 件が成功 | — |
+| X8（判定 W の patch と同じ bytes） | 29 件中 2 件が赤 | `CloseDuringTwoLoads_WaitsForBoth_UnloadsBoth_AndRejectsLaterLoads`（drain が 1）と、close が先の `AdoptionAndCloseDuringTwoLoads_BothEnd` |
+| X15（同上） | 29 件中 4 件が赤 | 預かりと close の 2 件、預かり 2 本、Gate の 1 件。どれも「待ちが終わらない」 |
+| 預かりが permit を 1 つだけ取る誤り（凍結した表には無い。直した test の検出力を見るため） | 29 件中 2 件が赤 | 預かりが先の `AdoptionAndCloseDuringTwoLoads_BothEnd` と、`TwoAdoptionsDuringTwoLoads_BothEnd_AndSurviveTheClose` |
+
+- `contract-audit` と `docs-audit` は違反 0。patch は戻し、差分がこの test の 1 file だけである事を確かめた。原記録は main checkout の `TestResults/s9-reference-flight-Bfix1`（git 管理外）。
+- 未実行: X7 の取り直しと、判定必須の限定 run（判定 W の続き）。全 EditMode 回帰。Player の build と飛行（差分が test だけなので、判定 W の物を再利用する）。
+- 修正の往復（§2.5 の「W の再分割」の 3）: 1 回。
+- implementation head commit: `d2c6aaf004832958550b11aa2751217144689c76`
+- 担当: B-2・レビュー・判定 W とは別の新しいセッション（Claude Opus 5.6）。
 
 ### 動作確認
 
