@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。判定 E と P は GO。判定 W は NO-GO で、差し戻しの B の修正は済んだ。直したのは test だけ。次は、修正の差分だけの発見 C と独立レビュー）
+- status: `C`（revision 1。判定 E と P は GO。判定 W は NO-GO で、差し戻しの B の修正は済んだ。直したのは test だけ。修正の差分の発見 C は阻害なしで終わった。次は並行の独立レビューの結果と Hβ の固定）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `d2c6aaf004832958550b11aa2751217144689c76`
@@ -17,9 +17,10 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W（NO-GO）は、生の証拠と記録が 1 つずつ
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束。判定 W の NO-GO の対象）。修正の後の Hβ は、下の差分のレビューが収束した時に固定する。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: B の修正は済んだ（§6 の「B-2 の修正」）。次は **修正の差分だけの発見 C と独立レビュー**（それぞれ新しいセッション。独立レビューに発見 C の所見を渡さない）。その後、Hβ を固定し直し、判定 W の続きへ進む。
-  - 見る差分: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764` から implementation head までの、`docs/` を除く差分。test の 1 file だけで、製品の code は変えていない。
+- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束。判定 W の NO-GO の対象）。修正の後の Hβ は未固定で、候補は `d2c6aaf004832958550b11aa2751217144689c76`（発見 C は阻害なしで終わった。独立レビューも阻害なしで終わったら固定する）。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: B の修正の差分の発見 C は、阻害なしで終わった（§7 の「発見 C（B-2 の修正。差分だけ）」）。残るのは、並行の **独立レビュー（B-2 の修正。差分だけ）** の結果である。
+  - 進行役がする事: 独立レビューの所見を §8 に記入し、発見 C と突き合わせる。阻害が無ければ、Hβ を `d2c6aaf004832958550b11aa2751217144689c76` で固定し直す。所見が届く前に、独立レビューの担当へ §7 を渡さない。
+  - 次の担当がする事: Hβ の固定の後、新しいセッションで判定 W の続きを行う（下の行）。
   - 往復: §2.5 の「W の再分割」の 3 は、この修正で 1 回になった。2 回を超えたら再分割する。
   - 判定 W の続き: 差分が test だけなら、測定用の build と飛行 13 本を再利用し、限定 run と X7・X8・X15 を取り直す。他の patch は [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検で決め、表を直す。W1 の file の一覧は新しい head で照合し直す。
   - X8 の patch の本体は判定 W の生の証拠に、照合 script・診断・測定用の Player の所在は判定 W の記録に在る。
@@ -661,6 +662,27 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - 未実行: Unity の test・build・飛行は流していない。B が同じ内容で 211 件を通していて、code の読みで再現の要る疑いが出なかったためである。`tools/Harness/` の差分は 0 なので、offline test も流していない。
 - 未確認事項: §6 の「B-2」の「未実行」に書かれた実機の経路（測定用の Player の build と起動、幅 2 の飛行、実効値の行が保存に届く事）。
 - 担当: B-2 の実装とは別の新しいセッション（Claude Opus 5.6）。並行の独立レビューの所見は読んでいない。
+
+### 発見 C（B-2 の修正。差分だけ）
+
+- 種別: 発見。GO の判定はしていない。
+- 対象: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764` から `d2c6aaf004832958550b11aa2751217144689c76` までの、`docs/` を除く差分。`ContentSceneLoadWidthTests.cs` の 1 file だけで、製品の code の差分は 0。固定した commit の差分を直接読んだ。
+- 構造適合: 適合。足した `HeldWait` はこの test class の private な補助で、責務・依存・asmdef は変わらない。`Task.Delay`・`Thread.Sleep` は無い。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし。
+- 確かめた事:
+  - 預かる継続は 1 つだけで、取り違えない。操作を始めた時に空いている gate と順番は同期に通るので、最初の待ちは 1 つ目の permit の待ちになる。間の UniTask の待ちは `SynchronizationContext` へ投函しない。
+  - `Resume` は、継続を test の側で同期に走らせる。戻った時には、正しい実装は 2 つ目の permit の待ちに、誤った実装は drain・取得・終わりのどれかに着いている。判定 W で見逃した時間の関係は残らない。
+  - 継続が 600 回の yield の中に届かなければ失敗になる。遅い PC で誤って赤になる事は原理の上ではありうるが、誤って成功にはならない。同じ上限は、この class の他の待ちが前から使っている。
+  - 始めた後は元の context に戻すので、後から始める操作と、操作の 2 つ目からの待ちは、今までと同じ継続の経路を通る。
+  - 預かりと close の test: close が受付を止めた後の預かりは取得の前に拒まれるので、取得の数では誤りが分からない。見る物を「先に待った側が終わっていない事」に変えた理由は code と合う。取得が 0 である事は終わりに見ていて、条件は弱まっていない。
+  - 残した 2 か所: `CloseDuringTwoLoads_ReturnsEveryTokenOfTheSession` は終わりの token と unload の数で判定する。`TwoExclusiveEntries_BothFinish_WhenTheLoadsEndOneByOne` の途中の検査が見る事は、`CancelHalfwayThroughTheExclusiveEntry_ReturnsWhatWasTaken` が待ちを挟まずに見ている。どちらも残してよい。
+- 誤った実装の patch の言明: X7・X8・X15 は、名指しの test が赤になる経路を code で確かめた。X8 は `Resume` の中で drain まで進み、直後の検査で赤になる。X7 は待ちを挟まない検査（始まったロードの一覧）で赤になり、この差分の影響を受けない。X9・X10・X11・X16・X17 の名指しの test とその補助には差分が無い。run は判定 C で行う。
+- B の原記録との照合（`TestResults/s9-reference-flight-Bfix1`）: 4 つの run の件数・赤になった test・理由は §6 の表と一致し、compile error は 0。X8 と X15 の patch は、判定 W の物と hash が同じである。
+- 実行した検査: `contract-audit` と `docs-audit` は違反 0。
+- 未実行: Unity の test は流していない。B が同じ内容で patch なしと X8・X15 を流していて、code の読みで再現の要る疑いが出なかったためである。`tools/Harness/` の差分は 0 なので、offline test も流していない。
+- 未確認事項: 修正した test の繰り返しでの安定（patch なしの run は B の 1 回だけ。次は判定 W の続きの限定 run で流れる）。
+- 担当: B-2 の修正・判定 W とは別の新しいセッション（Claude Opus 5.6）。並行の独立レビューの所見は読んでいない。
 
 ### 判定 C
 
