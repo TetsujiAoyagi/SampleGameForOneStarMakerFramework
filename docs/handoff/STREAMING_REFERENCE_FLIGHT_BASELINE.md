@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E・P・W は GO。W は、NO-GO の後の B の修正（test だけ）を経て、続きで GO になった。次は証拠の監査）
+- status: `C`（revision 1。判定 E・P・W は GO。証拠の監査は阻害なしで終わった。次は全回帰ゲート）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `d2c6aaf004832958550b11aa2751217144689c76`
@@ -16,13 +16,14 @@
 - Phase A の固定入力: この票を含む凍結の commit の HANDOFF。合成の場合と期待は §5.4 の表に全部在り、Git の外の補助 file と機械向けの期待値は無い
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W は、NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ。測定用の build と飛行 13 本は、NO-GO の時の分に在る
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 進行役が、凍結版の HANDOFF・所見を除いた B の結果・完全 diff・head の source・生の証拠 5 つ（取得済みの写し）を 1 つの folder に置いて渡した。中身は全部、commit と固定済みの証拠から作り直せる。監査は終わったので、後始末で消す
 - 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束。判定 W の NO-GO の対象）。修正の後の Hβ は `d2c6aaf004832958550b11aa2751217144689c76` で固定した（2026-12-27。差分は test の 1 file だけ。発見 C と独立レビューは収束）。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: 判定 W の続きは GO で終わった（§7 の「判定 W の続き」）。次は **証拠の監査**（C' の後半。E・P・W をまとめて 1 回。A・B・C に関わっていない新しいセッション）。
-  - 進行役がする事: 監査の blind の入力を固定して渡す。中身は、凍結版の HANDOFF（§0 の「A3 凍結記録」の commit）、所見を含まない B の結果（§6 は「B-1」と「B-2」だけ。「修正」の 2 つの節は判定の所見を含む）、implementation base から implementation head までの完全 diff（`docs/handoff/` を除く）、生の証拠の取得案内 5 つ（E の 2 つ、P、W の 2 つ）。記録の取得案内と §7・§8 は渡さない。
-  - 監査の後: 判定 C の所見と突き合わせ、§8 に記入する。阻害が無ければ、最終の head で全回帰ゲートを 1 回（`-WithGraphics`）。
-  - 往復: §2.5 の「W の再分割」の 3 は 1 回のまま（判定 W の続きで code は直していない）。
-  - 証拠の head: E・P は Hα、W の build・飛行と X9〜X11・X16・X17 は修正の前の Hβ、限定 run と X7・X8・X15 は今の Hβ。再利用の表は §7 と、続きの生の証拠に在る。
+- 引継ぎ票: 証拠の監査は阻害 0 件で収束し、判定 C の所見との突き合わせも済んだ（§8 の「証拠の監査」）。次は **全回帰ゲート**（検証の側の新しいセッション）。
+  - する事: この票を含む commit を専用の checkout に出し、`pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流す。合否・終了 stall・落ちた時の扱いは `flow.md` の「全回帰ゲート」に従う。implementation head からの差分は文書だけである。`develop` は取り込まない。
+  - checkout は、判定に使った検証用の物（`Library` が在る）を使ってよい。流す前と後に、HEAD が引き継ぐ commit で差分 0 である事を確かめる。
+  - 見張りは `tools/Harness/watch-unity-run.ps1`。`-batchmode` で流れるので window は開かない。owner はこの PC のキーボードとマウスを使う。
+  - 結果は §7 の末尾に「全回帰ゲート」の節を足して書く（`flow.md` の「記録」の項目）。XML・log・`step.json`・見張りの summary を evidence として固定し、取得を確かめる。
+  - 通過したら、次は Phase D（進行役。PR の要約と「効果の測定」、harvest、マージ、後始末）。
   - Unity の run の前に毎回、他の Unity・build・test が動いていない事を確かめる。動いていれば、止めずに待つ。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。
 - 進行の条件（2026-12-27 から。各担当に共通）:
@@ -1026,7 +1027,7 @@ E・P の飛行と build-4 は、W1 の差分が一覧に収まり、guard の�
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー（B-1 とその修正）完了、独立レビュー（B-2 とその修正）完了、証拠の監査 未実施。
+- 状態（工程ごと）: 独立レビュー（B-1 とその修正）完了、独立レビュー（B-2 とその修正）完了、証拠の監査 完了（阻害 0 件）。
 
 ### 独立レビュー（B-1）
 
@@ -1072,3 +1073,22 @@ E・P の飛行と build-4 は、W1 の差分が一覧に収まり、guard の�
 - 途中の取得の数の言明を替えた事: 弱めていない。close が受付を止めた後の預かりは取得の前に拒まれるので、取得の数では誤りが分からない（発見 C と同じ読み）。
 - 見られなかった範囲: Unity・test・build。
 - 発見 C との突合: 矛盾は無い。Hβ を `d2c6aaf004832958550b11aa2751217144689c76` で固定した。
+
+### 証拠の監査（E・P・W をまとめて 1 回。2026-12-27）
+
+- 担当・モデル: AI。OpenAI の Codex（`gpt-5.6-luna`）の新しいセッション 2 つ。A・B・C とは別の系列で、互いの作業も見ていない。1 つ目（以下 A）は記録の同一性・test・誤った実装の patch・再利用・再分割の 1〜3、2 つ目（以下 B）は飛行 24 本と値・再分割の 4。所見は進行役が最後のメッセージから要約した。
+- 対象の head: `d2c6aaf004832958550b11aa2751217144689c76`。
+- 入力: 凍結版の HANDOFF（`ef1d772b`）、B の結果（修正の 2 節は、変えた file だけに縮めた）、implementation base から head までの完全 diff（`docs/handoff/` を除く。Hα と修正の前の Hβ で 3 つに分けた）、head の source、生の証拠 5 つ。判定の記録・§7・§8・PR の会話は渡していない。
+- 1 巡目: 阻害とされた物が A で 1 件、B で 2 件（と、その伝播）。2 巡目（決定記録の確認。新しい session）: どちらも決定に同意し、**阻害は 0 件で収束した。** code・証拠・凍結した条件は変えていない。
+- 条件: E1〜E6、P1〜P5、W1〜W5 を満たす。§2.5 の W の再分割の 1〜4 はどれも当たらない。
+- 阻害とされた物と決定:
+  - A: `Playable` の build の step が `failed`（compile error 70 件）なので W1・N3・N6 の証拠が足りない: 不採用。70 件は全部 `CS8773` で、`Build Finished, Result: Success.` の後に、test の中の Player の build の後で走る Project Auditor の compile が出した物である（`CONTENT_DIRECTORY_BUILD_FACTS.md` の「test の中の Player の build と Project Auditor」に凍結の前から在る観測）。測定用の build も同じ形だった。W1 が求める受領書・差分・build の options は揃っている。
+  - B: E3 の `Stable` の行が全 run で 4 件ずつ足りない: 不採用。監査の script が、周の始まりを `fill` の行にしていた。凍結した文は開始の行と 1 周目の終わりの行である。B が直して 24 本を計算し直し、期待 78 件・欠落 0 件になった。
+  - B: P5 の候補の配線の飛行が無い: 不採用。凍結した文が求めるのは、3 つの口を抜いた合成の場合である。B が P-1〜P-6 の写しから自分で合成し、6 本とも完走と集計が成立し、memory だけが欠測になった。
+- 値の訂正（合否には当たらない）: 1 巡目の「16.667 ms 以上の frame」は起動の直後の窓を含み、「競合した待ち 48 件」は待ちの終わりの取り方が違った。凍結した範囲で数え直すと、P の 6 本で 2 回と、1 run に 46 件で、判定 P と同じになった。
+- 判定 C との突合: 矛盾は無い。B が独立に計算した所要・待ち・native の合計と分布、件数、native の重なり（幅 2 で 44〜51 組、幅 1 で 0、同じ identity は 0）は、判定 P・W の値と合う。中央値の小さな差は、偶数件の時に下側の値を取ったため。
+- 後続の入力:
+  - 限定 run の `step.json` に head の欄が無い。今回は、流した script が前後に HEAD と差分 0 を確かめている。
+  - Player を build する test の step は、成功しても `failed` になる。読み方は、XML・`Build Finished`・受領書で決める。
+  - 照合の規則の「周の始まり」は、読み手が区間の行と取り違えやすい。Kernel の計画で同じ照合を使う時は、行の event の名前（`start`・`lap-end`）で書く。
+- 見られなかった範囲: Unity・build・Player の再実行。保存した 24 本の外の経路（取消・失敗・close の最中の競合）は、test と patch の証拠だけで見た。
