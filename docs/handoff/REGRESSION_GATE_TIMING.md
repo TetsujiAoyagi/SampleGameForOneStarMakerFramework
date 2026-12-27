@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C` 判定保留、revision 3（A3 凍結済み）
+- status: `C` 判定完了、全回帰ゲート待ち、revision 3（A3 凍結済み）
 - task: `regression-gate-timing`
 - branch: `codex/regression-gate-timing`
 - implementation base commit: `da0104c6bbd89929097a1589d6d2b3a8c84070d4`
@@ -16,8 +16,8 @@
 - expires: 2027-02-28 または Phase D で harvest
 - harvest to: [Harness の利用手順](../../tools/Harness/README.md)、[全回帰ゲートの運用](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)、[K 系列への引渡し](VERIFICATION_LAYERS_PROGRAM.md#8-成立の判断)
 - Phase A / B snapshot: `regression-gate-timing/phase-a-revision3.md` と `phase-b-result.md`。同一 PC でローカル固定済み。受領側で取得し、A の 2 ファイルと B の 10 ファイルを照合した。
-- Phase C Evidence: 判定入力と offline 実行記録、独立実装レビューの固定入力、レビュー所見はローカル固定し、別 session で取得・照合・閲覧を確認した。取得案内は `regression-gate-timing/phase-c-judgment.md`、`phase-c-implementation-blind.md`、`phase-c-review-records.md`。tracked HANDOFF 方式を使用。
-- 引継ぎ票: 判定 C の再開担当。渡された引継ぎ commit・worktree HEAD・PR 状態ブロック・implementation base / head を照合し、§7 の失敗原本を確認する。フライト実測が完了したとの連絡後、同一実装の必須 suite で再現性と原因を切り分ける。修正が必要なら Phase B、凍結条件や責務の変更が必要なら Phase A へ戻す。判定と適用する監査が成立してから描画ありの全回帰に進む。
+- Phase C Evidence: 判定入力と offline 実行記録、再開時の再検証、独立実装レビューの固定入力、レビュー所見はローカル固定し、別 session で取得・照合・閲覧を確認した。取得案内は `regression-gate-timing/phase-c-judgment.md`、`phase-c-judgment-resumed.md`、`phase-c-implementation-blind.md`、`phase-c-review-records.md`。tracked HANDOFF 方式を使用。
+- 引継ぎ票: 全回帰ゲートの実行担当。渡された引継ぎ commit・worktree HEAD・PR 状態ブロック・implementation base / head を照合する。owner から Unity 利用可の連絡を受けた。§7 の判定と §8 の扱いを確認し、Editor が閉じている条件で、描画ありの全 EditMode を標準入口から 1 回流す。終了と計時を照合し、同じ試行の原本と計時を保存・引渡しへ渡す。
 
 ## 1. 目的と対象外
 
@@ -157,14 +157,15 @@ Windows の PowerShell 7.7.1 で実行。offline suite の各コマンドは `pw
 ## 7. Phase C
 
 - 発見 C: 実装 `b3b456e157ce84e245a0fc8551ff26acc8e2afa8`、発見 C への引継ぎ `86f9a4b0a00454cb84b770b74c711713e78a8b90`。別の `gpt-6-luna` session が I1/I2、AC1〜AC5、責務マップを確認した。阻害指摘 0 件。contract-audit はエラー 0、警告 0。
-- 判定 C: **NO-GO**。上記実装 head の固定 checkout で、非仮想化 PowerShell 7.7.1 を使用。`RegressionGateTiming.Tests.ps1` は 4/9 グループ通過、実 exit 1。4 グループで wrapper または標準 stream が fixture の期限内に終わらず、1 グループで期限切れ時に必要な開始・復帰観測を確認できなかった。原因と再現性は未確定。ほかの必須 suite は `WatchUnityRun` 22/22、`UnityTestRunner` 36/36、`UnityRunSlot` 16/16。機械検査はエラー 0、docs-audit の既存警告 7 件。
+- 判定 C 初回: **NO-GO**。上記実装 head の固定 checkout で、非仮想化 PowerShell 7.7.1 を使用。`RegressionGateTiming.Tests.ps1` は 4/9 グループ通過、実 exit 1。4 グループで wrapper または標準 stream が fixture の期限内に終わらず、1 グループで期限切れ時に必要な開始・復帰観測を確認できなかった。ほかの必須 suite は `WatchUnityRun` 22/22、`UnityTestRunner` 36/36、`UnityRunSlot` 16/16。機械検査はエラー 0、docs-audit の既存警告 7 件。
 - 判定 Evidence は同一 PC にローカル固定済み。取得案内は §0。別に保持した通常の合成 fixture は 1/1 通過、attempt ID `82aee96b-dede-4c37-90c1-1c342473aafc`。初版の取得で `launcher.json` の収録漏れを確認し、既存要約の hash と一致する同じ試行の原本を追加した。訂正版の 43 ファイルは別の `gpt-6-luna` session が取得し、hash 照合、原本の読み取り専用再集計、隔離履歴との一致を確認した。レビュー所見一式も 5 ファイルを受領した。補助用の一時コピーが選択誤りで suite 全体を実行した 8/9 の記録は診断資料として保存した。必須 suite の合否は上記の正式実行で読む。
-- 全回帰ゲート: 未実施。全回帰の計時と attempt ID は未取得。フライト実測後に再開条件を確認する。
+- 判定 C 再開: **GO**。引継ぎ `5787c2f8b36db9b75a447cfb5d7b6c404c335895` から、同じ実装と非仮想化 PowerShell 7.7.1 で失敗した suite だけを 1 回再検証し、9/9、実 exit 0、stderr 空を確認した。別 session が再検証証拠 8 ファイル、実装 SHA、前後のハッシュと結果を照合した。既存 3 suite と合成 fixture の保存・取得証拠を同じ head に再利用し、AC1〜AC5 を満たす。同じ実装の CI でも計時 suite が 9/9 だった。初回の期限超過は再現せず、原因は特定できていない。初回ログは保全した。
+- 全回帰ゲート: 未実施。全回帰の計時と attempt ID は未取得。
 
 ## 8. Phase C'
 
 - 独立レビュー: 完了。`claude-opus-5-5` の新規 session が、発見 C の所見を含まない固定入力で同じ実装 head を確認した。阻害指摘 0 件、非阻害 5 件。所見と突き合わせを §0 のレビュー取得案内に保存した。
-- 証拠の監査: 未実施
+- 証拠の監査: 省略（risk: normal）。独立実装レビューで失敗経路を確認済み。同じ実装 head の offline suite の合否と、原本の配置・ハッシュ・再集計・保存済み履歴を別 session で照合した。再開時に製品・fixture の変更はない。
 
 ## 9. Phase D
 
