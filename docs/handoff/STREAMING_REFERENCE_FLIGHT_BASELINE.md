@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E・P・W は GO。証拠の監査は阻害なしで終わった。次は全回帰ゲート）
+- status: `C`（revision 1。判定 E・P・W は GO。証拠の監査は阻害なしで終わり、全回帰ゲートは通過した。次は Phase D）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `d2c6aaf004832958550b11aa2751217144689c76`
@@ -15,16 +15,14 @@
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の結果欄、Architecture §21 §9・§24 §16.7・§28、`tools/Harness/README.md`
 - Phase A の固定入力: この票を含む凍結の commit の HANDOFF。合成の場合と期待は §5.4 の表に全部在り、Git の外の補助 file と機械向けの期待値は無い
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W は、NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ。測定用の build と飛行 13 本は、NO-GO の時の分に在る
+- evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W は、NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ。測定用の build と飛行 13 本は、NO-GO の時の分に在る。全回帰ゲートの原記録も固定済み（local）で、判定と監査の入力にはしない
 - C' blind bundle の取得案内・状態: 進行役が、凍結版の HANDOFF・所見を除いた B の結果・完全 diff・head の source・生の証拠 5 つ（取得済みの写し）を 1 つの folder に置いて渡した。中身は全部、commit と固定済みの証拠から作り直せる。監査は終わったので、後始末で消す
 - 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束。判定 W の NO-GO の対象）。修正の後の Hβ は `d2c6aaf004832958550b11aa2751217144689c76` で固定した（2026-12-27。差分は test の 1 file だけ。発見 C と独立レビューは収束）。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: 証拠の監査は阻害 0 件で収束し、判定 C の所見との突き合わせも済んだ（§8 の「証拠の監査」）。次は **全回帰ゲート**（検証の側の新しいセッション）。
-  - する事: この票を含む commit を専用の checkout に出し、`pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流す。合否・終了 stall・落ちた時の扱いは `flow.md` の「全回帰ゲート」に従う。implementation head からの差分は文書だけである。`develop` は取り込まない。
-  - checkout は、判定に使った検証用の物（`Library` が在る）を使ってよい。流す前と後に、HEAD が引き継ぐ commit で差分 0 である事を確かめる。
-  - 見張りは `tools/Harness/watch-unity-run.ps1`。`-batchmode` で流れるので window は開かない。owner はこの PC のキーボードとマウスを使う。
-  - 結果は §7 の末尾に「全回帰ゲート」の節を足して書く（`flow.md` の「記録」の項目）。XML・log・`step.json`・見張りの summary を evidence として固定し、取得を確かめる。
-  - 通過したら、次は Phase D（進行役。PR の要約と「効果の測定」、harvest、マージ、後始末）。
-  - Unity の run の前に毎回、他の Unity・build・test が動いていない事を確かめる。動いていれば、止めずに待つ。
+- 引継ぎ票: 全回帰ゲートは、`ac2917db899afc6a83c826b6b147bc3b2b16149b` で通過した（§7 の「全回帰ゲート」）。次は **Phase D**（進行役）。
+  - する事: PR の要約と「効果の測定」、harvest、マージ、後始末。マージの条件は、下の「進行の条件」の「マージの承認」に従う。最終 head の CI の成功は、この票の commit を push した後に確かめる。
+  - 通過した head からこの票の commit までの差分は、この HANDOFF だけである。文書だけの変更なら流し直さない。`unity/` の文書でない file、runner とその入力が変わった時は、`flow.md` の「通過の後に head が変わった時」に従う。
+  - `develop` は PR #364（`fe403178b45c13989bebde540a011f94673c9eaf`）まで進んだ。差分に `tools/Harness/` の file が在るので、`develop` をこの branch へ取り込むと、通過した head からの差分に runner の側の file が入り、`flow.md` の規則では流し直しになる。取り込まずにマージできるかを先に見る。
+  - PR の状態ブロックの全回帰ゲートの欄は `通過（ac2917db899afc6a83c826b6b147bc3b2b16149b）` に直す。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
@@ -1024,6 +1022,20 @@ E・P の飛行と build-4 は、W1 の差分が一覧に収まり、guard の�
 - 実行した他の確認: `contract-audit` と `docs-audit` は違反 0。`tools/Harness/` の差分は 0 なので、offline test は流していない。
 - 未実行: 証拠の監査、全回帰ゲート。
 - 担当: B・レビュー・前の判定 W とは別の新しいセッション（Claude Opus 5.6）。
+
+### 全回帰ゲート
+
+**通過（`ac2917db899afc6a83c826b6b147bc3b2b16149b`）。** 適用除外なし。2026-12-27、Windows、Unity 6000.6.9f1。
+
+- 流した head: implementation head（`d2c6aaf004832958550b11aa2751217144689c76`）との差分は、この HANDOFF の 1 file だけ。専用の checkout で流し、run の前後とも HEAD は同じで差分は 0。起動の前に他の Unity は動いていなかった。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <出力先>`（空 filter、EditMode、描画あり）。1 回だけ流した。
+- step: `status=passed`、`exitCode=0`、`failure` の行は 0、compile error は 0。
+- 終了: 自然終了（Unity の終了コード 0。見張りは何も止めていない）。
+- XML: total 6,261、passed 6,193、failed 0、inconclusive 0、skipped 68（全部 `Explicit`）、root の result は `Passed`。
+- 受容した失敗: なし。
+- 所要: 43 分 13 秒（順番待ちは 1 秒未満）。
+- 証拠: XML・log・`step.json`・見張りの summary を固定し（local）、取得して全 9 file の hash が原 file と一致した。
+- 担当: 実装・レビュー・判定・監査とは別の新しいセッション（Claude Opus 5.6）。
 
 ## 8. Phase C'
 
