@@ -59,6 +59,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'WatchUnityRun.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'WatchLauncher.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'UnityRunSlotPolicy.psm1') -Force
 
 if (-not $RepoRoot) { $RepoRoot = [IO.Path]::Combine($PSScriptRoot, '..', '..') }
@@ -111,48 +112,26 @@ $launcherStatus = [IO.Path]::Combine($OutputRoot, 'launcher.json')
 # （run-tests.ps1 は印を [Console]::Out へ書くので、pwsh の中の `>` では取れない）。
 # runner の argv は Windows の規則で quote した 1 本の文字列で渡す（空白を含む path・filter を 1 つの引数に保つ）。
 # launcher は runner の PID と終了コード、起動の失敗を launcher.json に残す。
-function Format-Literal([string]$Value) { "'" + $Value.Replace("'", "''") + "'" }
 $runnerArgs = @('-NoProfile', '-File', $runner, '-OutputRoot', $OutputRoot)
 if ($Filter) { $runnerArgs += @('-Filter', $Filter) }
 if ($Platform) { $runnerArgs += @('-Platform', $Platform) }
 if ($UnityRoot) { $runnerArgs += @('-UnityRoot', $UnityRoot) }
 if ($UnityExe) { $runnerArgs += @('-UnityExe', $UnityExe) }
 if ($WithGraphics) { $runnerArgs += '-WithGraphics' }
-$command = @"
-`$ErrorActionPreference = 'Stop'
-function Save-Status(`$value) {
-    `$tmp = $(Format-Literal "$launcherStatus.tmp")
-    [IO.File]::WriteAllText(`$tmp, (`$value | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new(`$false))
-    [IO.File]::Move(`$tmp, $(Format-Literal $launcherStatus), `$true)
-}
-try {
-    `$p = Start-Process -FilePath 'pwsh' -ArgumentList $(Format-Literal (Join-WindowsArguments $runnerArgs)) -WorkingDirectory $(Format-Literal $RepoRoot) ``
-        -NoNewWindow -PassThru -RedirectStandardOutput $(Format-Literal $stdout) -RedirectStandardError $(Format-Literal $stderr)
-    `$null = `$p.Handle
-    Save-Status @{ state = 'running'; runnerPid = `$p.Id }
-} catch { Save-Status @{ state = 'launch-failed'; error = `$_.Exception.Message }; exit 90 }
-`$p.WaitForExit()
-Save-Status @{ state = 'exited'; runnerPid = `$p.Id; runnerExitCode = `$p.ExitCode }
-exit `$p.ExitCode
-"@
+$command = New-WatchLauncherCommand (Join-WindowsArguments $runnerArgs) $RepoRoot $launcherStatus $stdout $stderr
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
 $launcher = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) `
     -WorkingDirectory $RepoRoot -WindowStyle Hidden -PassThru
 $null = $launcher.Handle
 $launcherPid = $launcher.Id
 
-function Read-LauncherStatus {
-    $text = Read-Shared $launcherStatus
-    if (-not $text) { return $null }
-    try { return $text | ConvertFrom-Json } catch { return $null }
-}
 $runnerPid = $null
 $runnerCreated = $null
 function Resolve-Runner {
     if ($null -ne $script:runnerPid) { return }
-    $status = Read-LauncherStatus
-    if ($null -eq $status -or $null -eq $status.PSObject.Properties['runnerPid']) { return }
-    $r = Get-ProcessById ([int]$status.runnerPid)
+    $status = Read-WatchLauncherStatus (Read-Shared $launcherStatus)
+    if ($null -eq $status -or $null -eq $status.runnerPid) { return }
+    $r = Get-ProcessById $status.runnerPid
     # runner の identity（PID と作成時刻）を最初に見た時に固定する。親が launcher でなければ固定しない。
     if ($null -ne $r -and [int]$r.ParentProcessId -eq $launcherPid) {
         $script:runnerPid = [int]$r.ProcessId; $script:runnerCreated = $r.CreationDate.ToUniversalTime()
@@ -166,7 +145,8 @@ function Test-RunnerAlive {
 $xmlCompleteAt = $null
 $stopRequested = $false
 $stopConfirmed = $false
-$runnerExitedAfterStop = $null
+$launcherExited = $false
+$postStopNoteError = $null
 $notePath = $null
 $watchExit = 0
 $watchReason = 'runner-exited'
@@ -215,11 +195,8 @@ try {
                 'stopped' {
                     $stopRequested = $true; $stopConfirmed = $true
                     # runner の後処理（step.json の保存）と終了を待つ。期限を過ぎても追加で何も止めない。
-                    $runnerExitedAfterStop = $launcher.WaitForExit([Math]::Max(0, $PostStopSeconds) * 1000)
-                    $note = $stop.Note; $note.runnerExitedAfterStop = $runnerExitedAfterStop; $note.postStopSeconds = $PostStopSeconds
-                    Write-StallNote $notePath $note
-                    if (-not $runnerExitedAfterStop) { $watchExit = 6; $watchReason = 'runner-not-terminated-after-stop (nothing more stopped)' }
-                    else { $watchReason = 'runner-exited-after-forced-stop' }
+                    $launcherExited = $launcher.WaitForExit([Math]::Max(0, $PostStopSeconds) * 1000)
+                    if (-not $launcherExited) { $watchExit = 6; $watchReason = 'runner-not-terminated-after-stop (nothing more stopped)' }
                 }
             }
             break
@@ -232,11 +209,17 @@ try {
 
 try {
     $runDir = Get-RunDirectory
-    $launcherExited = $launcher.HasExited
+    # 停止後は待ちの結果を固定する。期限切れでも状態は読み、終了判定には期限内に launcher が終わった場合だけ使う。
+    if (-not $stopConfirmed) { $launcherExited = $launcher.HasExited }
     $launcherExitCode = $(if ($launcherExited) { $launcher.ExitCode } else { $null })
-    $status = Read-LauncherStatus
-    $launcherState = $(if ($null -ne $status) { $status.state } else { $null })
-    $runnerExitCode = $(if ($null -ne $status -and $null -ne $status.PSObject.Properties['runnerExitCode']) { $status.runnerExitCode } else { $null })
+    $statusText = Read-Shared $launcherStatus
+    $errorText = Read-Shared ([IO.Path]::Combine($OutputRoot, 'launcher-error.jsonl'))
+    $result = Get-WatchLauncherResult $statusText $errorText $launcherExited $runnerPid $stopConfirmed
+    if ($stopConfirmed) {
+        $note = $stop.Note; $note.runnerExitedAfterStop = $result.runnerExitedAfterStop; $note.postStopSeconds = $PostStopSeconds
+        try { Write-StallNote $notePath $note }
+        catch { $postStopNoteError = $_.Exception.Message }
+    }
     $step = $null; $stepPresent = $false; $stepReadError = $null
     $failedCases = @(); $xmlComplete = $false
     if ($null -ne $runDir) {
@@ -255,12 +238,8 @@ try {
             } catch { $failedCases = @("xml-parse-failed: $($_.Exception.Message)") }
         }
     }
-    # 見張りが終わったと言えるのは、runner が終わって step が読める時だけ。
-    if ($watchExit -eq 0) {
-        if ($launcherState -ceq 'launch-failed' -or $null -eq $status) { $watchExit = 2; $watchReason = 'launcher-failed' }
-        elseif (-not $stepPresent) { $watchExit = 2; $watchReason = 'runner-exited-without-step' }
-        elseif ($null -ne $stepReadError) { $watchExit = 2; $watchReason = 'step-unreadable' }
-    }
+    $completion = Get-WatchCompletion $result $watchExit $watchReason $stepPresent $stepReadError $postStopNoteError
+    $watchExit = $completion.watchExit; $watchReason = $completion.watchReason
     function Get-StepValue([string]$Name) {
         if ($null -eq $step) { return $null }
         $p = $step.PSObject.Properties[$Name]
@@ -270,12 +249,13 @@ try {
     $summary = [ordered]@{
         watchExit = $watchExit; watchReason = $watchReason; repoRoot = $RepoRoot; filter = $Filter; platform = $Platform
         outputRoot = $OutputRoot; runDirectory = $runDir
-        launcherPid = $launcherPid; launcherExited = $launcherExited; launcherExitCode = $launcherExitCode; launcherState = $launcherState
-        runnerPid = $runnerPid; runnerExitCode = $runnerExitCode
+        launcherPid = $launcherPid; launcherExited = $launcherExited; launcherExitCode = $launcherExitCode; launcherState = $result.launcherState
+        launcherErrors = $result.launcherErrors; postStopNoteError = $postStopNoteError
+        runnerPid = $runnerPid; runnerExitCode = $result.runnerExitCode
         startedAt = $startedAt.ToString('o'); endedAt = (Get-Utc)
         xmlComplete = $xmlComplete
         xmlCompletedAt = $(if ($xmlCompleteAt) { $xmlCompleteAt.ToString('o') } else { $null })
-        forcedStop = $stopRequested; stopConfirmed = $stopConfirmed; runnerExitedAfterStop = $runnerExitedAfterStop
+        forcedStop = $stopRequested; stopConfirmed = $stopConfirmed; runnerExitedAfterStop = $result.runnerExitedAfterStop
         stallNote = $(if ($notePath -and [IO.File]::Exists($notePath)) { $notePath } else { $null })
         stepPresent = $stepPresent; stepReadError = $stepReadError
         stepStatus = (Get-StepValue 'status'); stepExitCode = (Get-StepValue 'exitCode')
@@ -286,7 +266,8 @@ try {
         slot = (Get-UnityWatchSlotSummary (Read-SlotRecord))
     }
     Write-Json ([IO.Path]::Combine($OutputRoot, 'watch-summary.json')) $summary
-    [Console]::Out.WriteLine('WATCH_SUMMARY ' + ($summary | ConvertTo-Json -Depth 8 -Compress))
+    # 非表示の pwsh では出力が CP932 の場合もある。CIM が返す別 process の引数も欠落させない。
+    [Console]::Out.WriteLine('WATCH_SUMMARY ' + ($summary | ConvertTo-Json -Depth 8 -Compress -EscapeHandling EscapeNonAscii))
 } catch {
     [Console]::Error.WriteLine("watch-summary を書けません: $($_.Exception.Message)")
     if ($watchExit -eq 0) { $watchExit = 2 }

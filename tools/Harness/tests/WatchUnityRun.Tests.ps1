@@ -57,6 +57,15 @@ if ($mode -eq 'permittedhang') {
     [void][Threading.ManualResetEvent]::new($false).WaitOne()
 }
 if ($mode -eq 'noxml') { Write-Step 'failed' 1 @('CS1002'); exit 1 }
+if ($mode -like 'held*') {
+    $release = [Threading.EventWaitHandle]::OpenExisting($env:OSM_WATCH_SIGNAL)
+    [IO.File]::WriteAllText((Join-Path $OutputRoot 'ready.pid'), [string]$PID)
+    if ($mode -eq 'held') {
+        if (-not $release.WaitOne(180000)) { throw 'runner release timeout' }
+        Write-Step 'failed' 7 @()
+        exit 7
+    }
+}
 $xmlPath = Join-Path $run 'results.xml'
 [IO.File]::WriteAllText($xmlPath, $xml)
 if ($mode -eq 'natural' -or $mode -like 'slot*') { Write-Step 'failed' 1 @(); exit 1 }
@@ -71,6 +80,7 @@ $info.CreateNoWindow = $true
 foreach ($a in @('-NoProfile', '-Command', "[Threading.ManualResetEvent]::new(`$false).WaitOne() # $env:OSM_WATCH_FAKE_MARKER", '-projectPath', $projectArg, '-testResults', $xmlPath)) { $info.ArgumentList.Add($a) }
 $child = [Diagnostics.Process]::Start($info)
 $child.WaitForExit()
+if ($mode -eq 'held-stall' -and -not $release.WaitOne(180000)) { throw 'stopped runner release timeout' }
 Write-Step 'passed' 0 @()
 # linger: Unity が止まった後も runner が終わらない。
 if ($mode -eq 'linger') { [void][Threading.ManualResetEvent]::new($false).WaitOne() }
@@ -338,8 +348,11 @@ try {
         Assert ($LASTEXITCODE -ne 0) 'accepted a non-empty OutputRoot'
         Assert (@([IO.Directory]::GetFileSystemEntries($out)).Count -eq 1) 'runner started or files written'
     }
+
+    . (Join-Path $PSScriptRoot 'WatchLauncher.Cases.ps1')
 } finally {
     Stop-FixtureProcesses
+    [Environment]::SetEnvironmentVariable('OSM_WATCH_SIGNAL', $null)
     foreach ($n in 'OSM_WATCH_FAKE_MODE', 'OSM_WATCH_FAKE_PROJECT', 'OSM_WATCH_FAKE_MARKER') { [Environment]::SetEnvironmentVariable($n, $null) }
     $resolved = [IO.Path]::GetFullPath($root)
     $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
