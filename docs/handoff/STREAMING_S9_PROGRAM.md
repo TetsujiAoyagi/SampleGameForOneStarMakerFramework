@@ -258,7 +258,7 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 
 - S-9-4b の Editor Play 実経路では、同一 session の ScenePhase 6 行と SceneLoad Completed を DebugStudio の保存 file と CLI 出力で確認した（PR #234）。これは Player の検証ではない。既定の描画なし全 EditMode は VFX 25 件 inconclusive・非 0 終了であり、owner が Scene telemetry の判定に限って受容した。
 - 参照フライトを Title から InGame へ自動で進める経路は Editor で 1 回確かめた（[STREAMING_REFERENCE_FLIGHT_BASELINE.md](STREAMING_REFERENCE_FLIGHT_BASELINE.md) §1.1）。Harness による全自動の開始から終了まで、Player で通せるかは未確認。
-- Player（IL2CPP、release）の DebugSocket の telemetry が DebugStudio の保存に届く事は、2026-12-27 に Title まで確かめた（[STREAMING_REFERENCE_FLIGHT_BASELINE.md](STREAMING_REFERENCE_FLIGHT_BASELINE.md) §1.1）。InGame の中、4 つの測る口、CLI での読み取りは未確認。
+- Player（IL2CPP、release）で参照フライトと同じ経路が完走し、4 つの測る口の値が DebugStudio の保存に届く事は、2026-12-27 の疎通で確かめた（[STREAMING_REFERENCE_FLIGHT_BASELINE.md](STREAMING_REFERENCE_FLIGHT_BASELINE.md) §1.1）。app の log は、短い間に続いた行が無言で抜ける。反復のある測定はまだ無い。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
 - S-9-4d の Installed Built Play では、Title の同一個体による追加取得で Scene owner の取得数が 0 から 1 に増え、App の取得数と registry entry 数は追加取得の前後で同じだった。unload 完了後の 2 標本で Title の取得数は 0、App の保持と attached Directory の登録 session は残った。保存行がない区間の保持数は未観測。欠測、明細の省略、観測された 0 の読み方は [Telemetry v3 の AssetRetention](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) を参照する。
