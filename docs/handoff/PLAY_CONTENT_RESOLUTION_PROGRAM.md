@@ -534,6 +534,10 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 - **BuildSystem 側の入力:** `BuildContentDirectoryIntegrationTests.ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory` は、他の Unity が同時に動く条件で失敗する。S0-a では `Directory.Move` の `Access denied` と 360 秒 Timeout が出て、他の Unity を止めた実行で通った。S3-1 では他の Unity が動いていない全 EditMode 回帰 5 回のうち 3 回で、`BuildContentFullModeTests`・`ScenePrefabStampEditorTests` が `BuildContentCoordinator.Build` の staging の `Directory.Move`（`TestResults\bs3-fixture\…\staging\…`）で同じ `IOException: Access … is denied` になった（1 回あたり 1〜2 件。S3-1 の変更はこの経路と両 test を触っていない）。同じ head で走らせ直すと通るので、判定 C の全 EditMode 回帰の合否が不安定になる。原因は未確定。Build の test の安定性の調査（BuildSystem 側）の入力にする。K1a（PR #316）の全回帰ゲート（2026-12-21、head `4cb4355a`、`-WithGraphics`、他の Unity なし）では、この test が別の signature で 1 回落ちた。Content Directory の build の中の「Recompiling all scripts before compiling player scripts」で `bee_backend.exe` が 0xC0000005（access violation）で落ち、`Internal build system error. Read the full binlog without getting a BuildFinishedMessage. The backend process appears to still be running.` の Error のログで失敗した（`error CS` は 0 件、同じ run の他の `bee_backend` の 51 回は正常）。同じ条件の同じ class の run は、base `58012ddf` と head の両方で通った。crash dump は在るが、debugger が無く読めていない。原因は未確定。
 - **誤った合格を除外する:** 「SampleGame の Spring を Play できた」だけで汎用 resolver の成立としない。「SceneDirector から呼べた」だけで `IAssetManagement` 単独利用の成立としない。「Editor に Scene A を開いていた」だけで handle の所有・release の成立としない。「複数 directory を登録できた」だけで異版の安全な合成としない。「最初の miss で full revision を取得した」だけで Stage II の成立としない。「record に revision がある」だけで未保存状態の厳密再現としない。
 
+### S4-4b-10 への補足
+
+S5-c2 の観測・明示回収と共有するのは、同じ cache root の transaction と生きている予約の会計。要求が走っている先読みを止める案を評価するときは、先読みの予約だけで別の単位の要求が予算に入らない fixture を作る。`CapacityHolders` の `Reserved`・`Speculative` で塞いでいる予約を確認し、取消の指示、実際の予約解放、要求の受け入れと取得完了を順に観測する。予約が生きている間はその bytes を使用量に含める。時間を比較する場合は、要求が列で待つ時間、cache transaction を待つ時間、取得元からの転送時間を区別する。
+
 ## 9. 検証計画（各 A1 の受け入れ条件の素材。Rev4 §9 と Rev3 §12 を統合）
 
 | ID | プローブ | 合格条件 |

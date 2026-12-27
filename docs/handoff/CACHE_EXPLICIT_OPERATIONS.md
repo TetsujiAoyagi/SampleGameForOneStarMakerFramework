@@ -109,6 +109,10 @@ Runtime は `OneStarMaker.Runtime` asmdef の `OneStarMaker.Runtime.BuildContent
 
 公開面は Runtime の管理用観測 `Observe` と `Trim` / `EvictDetailed` / `ClearDetailed` / `VerifyDetailed` の値型を追加し、予算と根は既存の `SetBudget` / `ReleaseOwner` の入口を使う。予算 seed が必要な場合だけ既存の Runtime/Editor 境界に atomic な専用口を追加する。既存メソッドと既存 DTO の互換性を維持し、S5-d の host 公開面とは独立した store の境界に留める。
 
+### S4-4b-10 と共有する cache transaction
+
+`Observe` は lock の競合時に待たずに `Busy` を返す。取得できた場合は、その区間の走査中に並行取得の予約・公開が待つ可能性がある。明示回収では、削除直前の使用量・根・予約・対象の再確認を保った上で、候補ごとに `InspectCore` 相当の全 entry の走査を繰り返す構成を避ける。先読みの取消から予約が解放されて要求が進むまでの確認は、[S4-4b-10 の計画入力](PLAY_CONTENT_RESOLUTION_PROGRAM.md#s4-4b-10-への補足)に渡す。
+
 ## 5. テストとレビュー計画
 
 - T1 の起点は `ContentCacheOperationTests|CacheWindowTests|ContentCacheMaintenanceTests|ContentCacheConcurrencyTests|ContentCacheBudgetTests|ContentCacheRetentionTests|ContentCacheSweepTests|ContentCacheRepairTests|ContentEvictionPolicyTests|ContentRevisionGateTests|ContentInstallerTests|ContentUnitAcquisitionTests|ContentUnitSetAcquisitionTests|ContentRetentionHostTests|ContentDeliverySettingsTests|ContentDeliveryPlayBridgeTests|MainThreadInstallTrackerTests|PlayStateViewTests|PlayStateRowsTests|PlayStateGameViewTests|PlayEntryCandidatesTests|PlayEntryDecisionTests|PlayEntryLocalEditsDecisionTests`。B は変更 member の利用を `rg` で確認して必要な既存クラスを加える。この限定セットを B の実行口として凍結する。B と判定 C は対象 project の Editor を閉じ、`pwsh -NoProfile -File tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filter '<対象 filter>' -OutputRoot <新規の出力先>` を使う。判定 C は同じ起点 filter で候補 head の限定 run を行い、次表と退行 leaf を実行済み `Passed` として照合する。
