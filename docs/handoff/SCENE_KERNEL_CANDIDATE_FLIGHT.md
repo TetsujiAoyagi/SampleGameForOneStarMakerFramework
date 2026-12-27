@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。実験の code は採らない。工程は `flow.md` の「スパイク・`research`」）
-- status: `B`（計画は A3 で凍結した revision 6。W0・W1 は済み。W2 を実行中）
+- status: `B`（計画は A3 で凍結した revision 6。W0〜W3 は済み。W4 を実行中）
 - branch: `claude/scene-kernel-candidate-flight`（この文書だけ。PR の base は `develop`）。実験の code は `claude/scene-kernel-candidate-flight-probe`（PR にしない。マージしない）
 - implementation base commit: `c17b9a20`（`develop`）。実験の branch は、候補の配線の head `09a26c75`（`claude/scene-kernel-o9-current-kernel`）へ `c17b9a20` を merge して始める
-- implementation head commit: 未固定
+- implementation head commit: `368c0731`（実験の branch。W2 の Build と、全部の飛行）
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-28、対象 `d9a412b805a6d2e0d741bb7e14351c52e5d319bd`。根拠: 主担当の会話で、revision 5 の凍結と §5 の run・Build・起動の許可を問い、owner が「外部レビュワー指摘無し、念のためコメント確認して そのあと自分でもPhaseC関連で指摘される穴が無いか確認して そのあと凍結しよ、この後はPC自由に使っていいから」と指示した。外部レビューは revision 5 に追加の指摘なし。revision 6 は、指示された自己点検で直した版である（§7 の最後の表）
 - risk: `normal`（製品の code・公開 API を変えない。答えは置き換えの判定に使う）
 - workflow task: `scene-kernel-candidate-flight`
@@ -267,6 +267,43 @@ W2 の確かめ・W3・W4 は、続けて行う（18 本、計 約 85 分。W4 �
 | `SceneLoadPeriodTests.AncestorFailureIsFailedForEveryDescendant` | 前提の言明が `InstanceCore.Group` を見る。候補はこれを作らない（静読） | `AncestorFailure_WritesFailedForTheChild`（子の行は両側とも `Failed`） |
 
 `SceneDirectorTelemetryTests` の残りは、候補が書かない `SceneLoad`・`SceneUnload` の行（D2）を正解にするので、W1 の対象ではない。1 回だけ候補で流し（`w1a-cand`、`b0b3fc2e`）、20 件のうち 14 件が落ちた。1 件ずつの理由は確かめていない。
+
+### 6.3 W2（Build と確かめの飛行）: 満たした
+
+- **Build:** `368c0731` から 1 回（`build-1`、test は通過）。Player は `20261227T160615992Z-0971de720a794ea48c82ac6b223d7168`、`playerBuildGuid` は `40bb2c235da04fd196774859473bf3cd`。追加の define なし、shader の error なし。`step.json` の `failed` は既知の形（CS8773 が 70 件だけ）。測定の間は変えない。
+- **セルの定義:** `368c0731` と `c17b9a20` の差に asset は無い（code・tools だけ）。対応表は PR #363 の物を使える。
+- **集計の script:** `tools/Research/SceneKernelCandidateFlight/`。合成の記録の検査は 40 件とも期待どおり。PR #363 の 6 本から、§2.3 の表の値を出し直せた。
+- **飛行:** 今と候補の 1 本ずつが、どちらも有効。側の行は 1 つずつで計画と同じ、E3・E6・Level が成り立ち、memory の行は 16、セルの `SceneLoadPeriod` の `Stable` は両側とも 214。Player の log に例外と配線の Error は無い。F1〜F6 は計算していない。
+
+### 6.4 W3（今どうし）と、線の数字: 満たした
+
+W4 の飛行を始める前に固定した。以後、動かさない。
+
+| 値 | K3-1 | K3-2 | K3-3 | K3-4 | 幅 | 下限 | **余裕** |
+|---|---|---|---|---|---|---|---|
+| F1（ms） | 0.6143 | 0.6158 | 0.6206 | 0.6169 | 0.0064 | 0.05 | **0.05** |
+| F2（ms） | 2.684 | 2.763 | 2.699 | 2.644 | 0.119 | 0.5 | **0.5** |
+| F3（ms） | 4.058 | 3.096 | 2.582 | 2.739 | 0.514（最大の 1 本を除く） | 8.3 | **8.3** |
+| F4（ms） | 27.858 | 4.553 | 4.551 | 14.263 | 9.712（同） | 8.3 | **9.712** |
+| F5（回） | 1 | 0 | 0 | 0 | — | — | **2** |
+| F6（件） | 0 | 0 | 0 | 0 | — | — | **0** |
+
+- 4 つとも、余裕が下限の 3 倍以下なので、線として使える。
+- 出した物: `osm-kf` の `TestResults/scenario/reference-flight/margins.json`（sha256 `6fad5f177214c3d5b12dabeb10c27b98fe66d8b6c6ba605b11ed8d635f7cbe6f`）。
+
+### 6.5 起動した飛行の一覧
+
+記録は、`osm-kf` の `TestResults/scenario/reference-flight/` の下。code は全部 `368c0731`、同じ Player。
+
+| 飛行 | 側 | 開始（UTC） | 結果 | 用途と、値を使う所 | 記録 |
+|---|---|---|---|---|---|
+| K2-1 | 今 | 2026-12-27T16:23:09 | 有効 | W2 の確かめ。集計に入れない（計画どおり） | `kf-w2/evidence/K2-1/1` |
+| K2-2 | 候補 | 2026-12-27T16:27:54 | 有効 | W2 の確かめ。集計に入れない（計画どおり） | `kf-w2/evidence/K2-2/1` |
+| K3-W | 今 | 2026-12-27T16:32:38 | 有効 | 暖機。集計に入れない（計画どおり） | `kf-w3/evidence/K3-W/1` |
+| K3-1 | 今 | 2026-12-27T16:37:08 | 有効 | W3 の本番。余裕の数字だけに使う | `kf-w3/evidence/K3-1/1` |
+| K3-2 | 今 | 2026-12-27T16:41:38 | 有効 | W3 の本番。余裕の数字だけに使う | `kf-w3/evidence/K3-2/1` |
+| K3-3 | 今 | 2026-12-27T16:46:07 | 有効 | W3 の本番。余裕の数字だけに使う | `kf-w3/evidence/K3-3/1` |
+| K3-4 | 今 | 2026-12-27T16:50:38 | 有効 | W3 の本番。余裕の数字だけに使う | `kf-w3/evidence/K3-4/1` |
 
 ## 7. レビューの記録
 
