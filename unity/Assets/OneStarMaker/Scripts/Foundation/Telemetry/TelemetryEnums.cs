@@ -60,6 +60,12 @@ namespace OneStarMaker.Foundation.Core
         FrameIntervalSummary = 12,
         FrameIntervalCapture = 13,
         AssetRetention = 14,
+
+        /// <summary>Add 要求の受理から結果の公開まで。</summary>
+        SceneRequest = 15,
+        ContentSceneLoad = 16,
+        UpdateActivationGate = 17,
+        SceneLoadPeriod = 18,
     }
 
     /// <summary>

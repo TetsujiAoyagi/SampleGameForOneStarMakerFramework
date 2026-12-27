@@ -54,7 +54,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 
 | 段 | 中身 | 流す時 | 流す担当 |
 |---|---|---|---|
-| T0 | `contract-audit`、`docs-audit`、offline の .NET テスト | 実装中と push の時（CI が流す） | 実装 |
+| T0 | `contract-audit`、`docs-audit`、offline の .NET テスト | 実装中と push の時（CI が流す。中核の検査 `SceneKernelOfflineTests` は、その入力が変わった時だけ流れる。CI の結果を証拠に使う時は、その head の run で job が実際に流れた事を確かめる） | 実装 |
 | T1 | 触った所と影響する範囲の EditMode（起点 filter）、動作確認 | 実装の出口と、差し戻しの修正のたび。判定 C では、受け入れ条件の test の限定 run と誤った実装の patch の run として流す | 実装・レビュー・検証 |
 | T2 | 全 EditMode 回帰（空 filter。約 34〜45 分、無人） | 証拠の監査と外部実装レビューの後、Phase D の前に、最終の head で 1 回（全回帰ゲート） | 検証の側の実行担当 |
 | T3 | 実機の scenario（Play、Player、LAN）、高コスト証拠 | レビューが収束した後の判定 C で、原則 1 回 | 検証 |

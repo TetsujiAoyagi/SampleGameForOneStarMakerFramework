@@ -8,6 +8,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// 段へ入ってよいか・出てよいかを、自分・親・子・同じ閉鎖の仲間・枠だけを読んで答える（撤去の順は今の
     /// root_last: 閉鎖の根でない子孫は「全員の退場 → 全員の unload → 全員の後始末」、閉鎖の根は子孫が全部
     /// 終わってから 1 人で片付ける）。状態を書かない。
+    ///
+    /// out の waitFor は、答えが偽の時の「進めない理由の個体」（待つ相手）。その個体が変わらない限り、答えは偽のままである。
+    /// null は、待つ相手が自分だけの時（自分が変われば見直す）。答えが真の時の値に意味は無い。条件を足す時は、その条件が偽の間に
+    /// 変わらない個体を waitFor に返す事。1 つに絞れない時（同じ名前の閉じていない子が 2 つ以上）は always を真にして、毎回見直させる。
     /// </summary>
     internal static class KernelGuards
     {
@@ -19,8 +23,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 先に居た子の PreLoad が、残りの子の失敗で親が閉じる前に始まるかどうかが、見る順で決まる。
         /// </summary>
         internal static bool CanTakeSlot(KernelInstance m, KernelDefinitions definitions, KernelNameSlots slots)
+            => CanTakeSlot(m, definitions, slots, out _);
+
+        internal static bool CanTakeSlot(KernelInstance m, KernelDefinitions definitions, KernelNameSlots slots, out KernelInstance? waitFor)
         {
             KernelInstance? p = m.Parent;
+            waitFor = p; // 親の条件はどれも親の欄だけを読む
             if (p != null)
             {
                 if (p.IsEnded)
@@ -56,7 +64,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 }
             }
 
-            return slots.IsFirstInLine(m) && slots.IsFree(m.Name);
+            if (!slots.IsFirstInLine(m))
+            {
+                waitFor = slots.FirstInLine(m.Name);
+                return false;
+            }
+
+            // 塞がっている枠は持ち主を待つ。隔離は戻らず、枠を取っていない個体は閉じる規則が失敗にするので、待つ相手は無い。
+            waitFor = slots.IsQuarantined(m.Name) ? null : slots.HolderOf(m.Name);
+            return slots.IsFree(m.Name);
         }
 
         /// <summary>定義の持ち物の子が全部作られている（終わった子も、作られた物として数える）。</summary>
@@ -78,8 +94,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 実体: 定義の持ち物の子孫（孫以下を含む）の全部が PreLoad を終えたか閉じた。親の実体が在る。
         /// </summary>
         internal static bool CanStartPhysicalLoad(KernelInstance m, KernelDefinitions definitions)
+            => CanStartPhysicalLoad(m, definitions, out _, out _);
+
+        internal static bool CanStartPhysicalLoad(KernelInstance m, KernelDefinitions definitions, out KernelInstance? waitFor, out bool always)
         {
-            if (!OwnedSubtreePreLoaded(m, definitions))
+            if (!OwnedSubtreePreLoaded(m, definitions, out waitFor, out always))
             {
                 return false;
             }
@@ -91,16 +110,29 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (x.AncestorJoin == KernelAncestorJoin.CreatedWithAncestor && !x.IsClosed && !x.IsEnded
                     && !(x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions)))
                 {
+                    // 変種だけが通る（変種は毎周、全部の個体を見直す）。待つ相手を絞らない。
+                    waitFor = null;
+                    always = true;
                     return false;
                 }
             }
 
             KernelInstance? p = m.Parent;
+            waitFor = p;
             return p == null || (!p.IsEnded && p.Depth >= KernelStageTable.RequiredChildren);
         }
 
         internal static bool OwnedSubtreePreLoaded(KernelInstance m, KernelDefinitions definitions)
+            => OwnedSubtreePreLoaded(m, definitions, out _, out _);
+
+        /// <summary>
+        /// 偽の時の待つ相手: PreLoad を終えていない持ち物の子孫。その子孫の持ち物の子がまだ作られていなければ、作る側（その親）。
+        /// 途中の個体が閉じれば子孫も閉じるので、待つのは一番下の 1 つでよい。
+        /// </summary>
+        internal static bool OwnedSubtreePreLoaded(KernelInstance m, KernelDefinitions definitions, out KernelInstance? waitFor, out bool always)
         {
+            waitFor = null;
+            always = false;
             foreach (int child in definitions.OwnedChildren(m.Name))
             {
                 KernelScanProbe.Look(1);
@@ -110,6 +142,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 }
 
                 bool done = false;
+                int open = 0;
+                KernelInstance? openWaitFor = null;
+                bool openAlways = false;
                 foreach (KernelInstance x in m.Children)
                 {
                     KernelScanProbe.Look(1);
@@ -118,30 +153,49 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         continue;
                     }
 
+                    KernelInstance? inner = x;
+                    bool innerAlways = false;
                     if (x.IsClosed || x.IsEnded
-                        || (x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions)))
+                        || (x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions, out inner, out innerAlways)))
                     {
                         done = true;
                         break;
                     }
+
+                    open++;
+                    openWaitFor = inner;
+                    openAlways = innerAlways;
                 }
 
                 if (!done)
                 {
+                    // 子が居なければ、作るのは m。同じ名前の閉じていない子が 2 つ以上なら、どれが先に満たすか分からない。
+                    waitFor = open == 0 ? m : open == 1 ? openWaitFor : null;
+                    always = open > 1 || openAlways;
                     return false;
                 }
             }
 
+            waitFor = null;
+            always = false;
             return true;
         }
 
         /// <summary>必須の子: 必須の子が全部 Ready で、閉じていない。</summary>
         internal static bool RequiredChildrenReady(KernelInstance m, KernelDefinitions definitions)
+            => RequiredChildrenReady(m, definitions, out _, out _);
+
+        /// <summary>偽の時の待つ相手: Ready でない、閉じていないその子。居なければ自分（子が作られれば、親も変わる）。</summary>
+        internal static bool RequiredChildrenReady(KernelInstance m, KernelDefinitions definitions, out KernelInstance? waitFor, out bool always)
         {
+            waitFor = null;
+            always = false;
             foreach (int child in definitions.RequiredChildren(m.Name))
             {
                 KernelScanProbe.Look(1);
                 bool ready = false;
+                int open = 0;
+                KernelInstance? openChild = null;
                 foreach (KernelInstance x in m.Children)
                 {
                     KernelScanProbe.Look(1);
@@ -150,10 +204,18 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         ready = true;
                         break;
                     }
+
+                    if (x.Name == child && !x.IsClosed)
+                    {
+                        open++;
+                        openChild = x;
+                    }
                 }
 
                 if (!ready)
                 {
+                    waitFor = open == 1 ? openChild : null;
+                    always = open > 1;
                     return false;
                 }
             }
@@ -168,14 +230,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>
         /// 退場（表示・論理の出口）: 閉鎖の根は子が全部終わった。根でない個体は子孫が全部「静か」。
         /// </summary>
-        internal static bool CanRetire(KernelInstance m)
+        internal static bool CanRetire(KernelInstance m) => CanRetire(m, out _);
+
+        internal static bool CanRetire(KernelInstance m, out KernelInstance? waitFor)
         {
             if (IsClosureRoot(m))
             {
-                return AllChildrenEnded(m);
+                return AllChildrenEnded(m, out waitFor);
             }
 
-            return SubtreeQuiet(m);
+            return SubtreeQuiet(m, out waitFor);
         }
 
         /// <summary>
@@ -199,6 +263,28 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// </summary>
         /// <param name="matesReleased">同じ閉鎖の仲間（根を除く）が全部「実体が外れた」か（数えるのは KernelMateScan）。</param>
         internal static bool MatesReleased(KernelInstance m, bool matesReleased) => IsClosureRoot(m) || matesReleased;
+
+        /// <summary>
+        /// MayLeaveUpperStages と同じ答えを、仲間の控え（pump の間だけ持つ方）から出す。偽の時の待つ相手は、根なら一番後ろの子、
+        /// 根でなければ退場していない仲間。
+        /// </summary>
+        internal static bool MayLeaveUpperStages(KernelInstance m, KernelMateScan mates, out KernelInstance? waitFor)
+        {
+            if (IsClosureRoot(m))
+            {
+                return AllChildrenEnded(m, out waitFor);
+            }
+
+            waitFor = m.PhysicalGatePassed ? null : mates.RetireBlocker(m);
+            return waitFor == null;
+        }
+
+        /// <summary>MatesReleased と同じ答えを、仲間の控え（pump の間だけ持つ方）から出す。偽の時の待つ相手は、実体の外れていない仲間。</summary>
+        internal static bool MatesReleased(KernelInstance m, KernelMateScan mates, out KernelInstance? waitFor)
+        {
+            waitFor = IsClosureRoot(m) ? null : mates.ReleaseBlocker(m);
+            return waitFor == null;
+        }
 
         /// <summary>
         /// 見限りが y に及ぶか: 閉じていて終わっていない y が、終わっていない見限られた個体を、子に持つか、（枠を持つ根でない
@@ -238,13 +324,18 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return false;
         }
 
-        internal static bool AllChildrenEnded(KernelInstance m)
+        internal static bool AllChildrenEnded(KernelInstance m) => AllChildrenEnded(m, out _);
+
+        /// <summary>偽の時の待つ相手: 一番後ろの子（どの子が終わっても親は見直されるので、1 つでよい）。</summary>
+        internal static bool AllChildrenEnded(KernelInstance m, out KernelInstance? waitFor)
         {
+            waitFor = null;
             foreach (KernelInstance x in m.Children)
             {
                 KernelScanProbe.Look(1);
                 if (!x.IsEnded)
                 {
+                    waitFor = m.Children[m.Children.Count - 1];
                     return false;
                 }
             }
@@ -256,17 +347,27 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 子孫が全部「静か」: 論理の段を出たか入っておらず、利用者の論理の hook が走っていない。切り離した ViewIn だけは
         /// 走っていてよい（OnStabled と同じ。撤去は戻りを待たない）。
         /// </summary>
-        internal static bool SubtreeQuiet(KernelInstance m)
+        internal static bool SubtreeQuiet(KernelInstance m) => SubtreeQuiet(m, out _);
+
+        /// <summary>偽の時の待つ相手: 静かでない子孫（自分に近い方から探した、最初の 1 つ）。</summary>
+        internal static bool SubtreeQuiet(KernelInstance m, out KernelInstance? waitFor)
         {
             foreach (KernelInstance x in m.Children)
             {
                 KernelScanProbe.Look(1);
-                if (!IsQuiet(x) || !SubtreeQuiet(x))
+                if (!IsQuiet(x))
+                {
+                    waitFor = x;
+                    return false;
+                }
+
+                if (!SubtreeQuiet(x, out waitFor))
                 {
                     return false;
                 }
             }
 
+            waitFor = null;
             return true;
         }
 

@@ -1,0 +1,298 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using Cysharp.Threading.Tasks;
+using NUnit.Framework;
+using OneStarMaker.Runtime.AssetDescriptions;
+using OneStarMaker.Runtime.AssetManagement;
+using UnityEngine;
+using UnityEngine.AddressableAssets;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace OneStarMaker.Tests.AssetManagement
+{
+    public sealed class AssetLoadLifetimeTests
+    {
+        private const string SceneId = "LateScene";
+        private static readonly AssetKey Key = AssetKey.FromAddress("lifetime-asset");
+        private readonly List<Object> _objects = new();
+        private LifetimeBackend _backend = null!;
+        private Runtime.AssetManagement.AssetManagement _assets = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _backend = new LifetimeBackend();
+            _assets = new Runtime.AssetManagement.AssetManagement(_backend);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _backend.OnRelease = null;
+            _assets.ReleaseAll();
+            foreach (var obj in _objects)
+                if (obj != null) Object.DestroyImmediate(obj);
+            _objects.Clear();
+        }
+
+        [Test]
+        public void DestroyedBindDoesNotConsumeSharedAddressableLoad()
+        {
+            var go = Track(new GameObject("bind"));
+            var owner = AssetOwner.Bind(go);
+            var bind = Load(owner);
+            var app = Load(AssetOwner.App);
+            AssertPending(bind, app);
+            Object.DestroyImmediate(go);
+            var token = NewToken("shared");
+            _backend.AssetLoads[0].TrySetResult(token);
+
+            Assert.Throws<OperationCanceledException>(() => Result(bind));
+            var handle = Result(app);
+            Assert.That(handle.Value, Is.SameAs(token.Asset));
+            Assert.That(_assets.GetOwners(Key), Is.EqualTo(new[] { AssetOwner.App }));
+            Assert.That(_assets.GetOwnedAssets(owner), Is.Empty);
+            Assert.That(_backend.Released, Is.Empty);
+            _assets.Release(handle);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        }
+
+        [Test]
+        public void ReturnsAbandonedAddressableTokenOnce()
+        {
+            var go = Track(new GameObject("abandoned"));
+            var other = Track(new GameObject("also abandoned"));
+            UniTask<IAssetHandle<TextAsset>>? retry = null;
+            async UniTask RetryOnCancellation()
+            {
+                try { await Load(AssetOwner.Bind(go)); }
+                catch (OperationCanceledException)
+                {
+                    Assert.That(_assets.LoadedAssetCountForTests, Is.Zero);
+                    Assert.That(_assets.GetOwners(Key), Is.Empty);
+                    retry = Load(AssetOwner.App);
+                }
+            }
+
+            var first = RetryOnCancellation();
+            var second = Load(AssetOwner.Bind(other));
+            Assert.That(first.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(second.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(_backend.AssetLoads, Has.Count.EqualTo(1));
+            Object.DestroyImmediate(go);
+            Object.DestroyImmediate(other);
+            var old = NewToken("old");
+            _backend.AssetLoads[0].TrySetResult(old);
+            Assert.Throws<OperationCanceledException>(() => Result(second));
+            first.GetAwaiter().GetResult();
+            Assert.That(_backend.Released, Is.EqualTo(new[] { old }));
+            Assert.That(_backend.AssetLoads, Has.Count.EqualTo(2));
+            var fresh = NewToken("retry");
+            _backend.AssetLoads[1].TrySetResult(fresh);
+            var handle = Result(retry!.Value);
+            Assert.That(handle.Value, Is.SameAs(fresh.Asset));
+            _assets.Release(handle);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { old, fresh }));
+        }
+
+        [Test]
+        public void DestroyedBindDoesNotChangeExistingOwnership()
+        {
+            var go = Track(new GameObject("stale"));
+            var owner = AssetOwner.Bind(go);
+            var token = NewToken("already loaded");
+            _backend.SyncLoad = () => token;
+            var app = _assets.LoadAppAssetSync<TextAsset>(Key);
+            Object.DestroyImmediate(go);
+
+            Assert.Throws<OperationCanceledException>(() => Result(Load(owner)));
+            Assert.That(_assets.GetOwners(Key), Is.EqualTo(new[] { AssetOwner.App }));
+            Assert.That(_backend.AssetLoads, Is.Empty);
+            Assert.That(_backend.Released, Is.Empty);
+            _assets.Release(app);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        }
+
+        [Test]
+        public void SharedAcquisitionsPrecedeCallerContinuations()
+        {
+            async UniTask ReleaseImmediately()
+            {
+                var handle = await Load(AssetOwner.Manual);
+                _assets.Release(handle);
+            }
+
+            var first = ReleaseImmediately();
+            var app = Load(AssetOwner.App);
+            Assert.That(first.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(app.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(_backend.AssetLoads, Has.Count.EqualTo(1));
+            var token = NewToken("shared");
+            _backend.AssetLoads[0].TrySetResult(token);
+
+            first.GetAwaiter().GetResult();
+            var handle = Result(app);
+            Assert.That(_backend.Released, Is.Empty);
+            Assert.That(handle.Value, Is.SameAs(token.Asset));
+            _assets.Release(handle);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        }
+
+        [Test]
+        public void SyncWinnerKeepsItsToken() => VerifyCompetingTokens(syncWins: true, releaseThrows: false);
+
+        [Test]
+        public void AsyncWinnerKeepsItsTokenDuringSyncLoad() => VerifyCompetingTokens(syncWins: false, releaseThrows: false);
+
+        [Test]
+        public void LosingTokenReleaseFailureKeepsAcquisitions() => VerifyCompetingTokens(syncWins: true, releaseThrows: true);
+
+        private void VerifyCompetingTokens(bool syncWins, bool releaseThrows)
+        {
+            var asyncToken = NewToken("async");
+            var syncToken = NewToken("sync");
+            var winner = syncWins ? syncToken : asyncToken;
+            var loser = syncWins ? asyncToken : syncToken;
+            var first = Load(AssetOwner.Manual);
+            var second = Load(AssetOwner.App);
+            AssertPending(first, second);
+            if (releaseThrows)
+            {
+                LogAssert.Expect(LogType.Exception, new Regex("losing token release"));
+                _backend.OnRelease = token =>
+                {
+                    if (token == loser) throw new InvalidOperationException("losing token release");
+                };
+            }
+            _backend.SyncLoad = () =>
+            {
+                if (!syncWins) _backend.AssetLoads[0].TrySetResult(asyncToken);
+                return syncToken;
+            };
+            var sync = _assets.LoadAppAssetSync<TextAsset>(Key);
+            if (syncWins) _backend.AssetLoads[0].TrySetResult(asyncToken);
+
+            Assert.That(_backend.Released, Is.EqualTo(new[] { loser }));
+            var manual = Result(first);
+            var app = Result(second);
+            foreach (var handle in new[] { manual, app, sync })
+            {
+                Assert.That(handle.Value, Is.SameAs(winner.Asset));
+                _assets.Release(handle);
+            }
+            Assert.That(_backend.Released, Is.EqualTo(new[] { loser, winner }));
+        }
+
+        [Test]
+        public void ReleaseAllPreservesNewAddressableSceneLoad()
+        {
+            var old = LoadScene();
+            Assert.That(old.Status, Is.EqualTo(UniTaskStatus.Pending));
+            _assets.ReleaseAll();
+            Assert.That(_assets.FindLoadedSceneForTests(SceneId), Is.Null);
+            var fresh = LoadScene();
+            var newToken = new LifetimeScene("new");
+            _backend.SceneLoads[1].TrySetResult(newToken);
+            var handle = Result(fresh);
+            var row = _assets.FindLoadedSceneForTests(SceneId);
+            _backend.SceneLoads[0].TrySetResult(new LifetimeScene("old"));
+
+            var failure = ObserveFailure(old);
+            Assert.That(_assets.FindLoadedSceneForTests(SceneId), Is.SameAs(row));
+            Assert.That(failure, Is.InstanceOf<ObjectDisposedException>());
+            Assert.That(row!.Backend, Is.SameAs(newToken));
+            Assert.That(handle.Name, Is.EqualTo("new"));
+            Assert.That(_backend.Unloaded, Is.Empty);
+        }
+
+        [Test]
+        public void StaleAddressableUnloadKeepsReplacementScene()
+        {
+            var old = LoadScene();
+            var oldToken = new LifetimeScene("old");
+            _backend.SceneLoads[0].TrySetResult(oldToken);
+            Result(old);
+            var gate = new UniTaskCompletionSource();
+            _backend.Unload = token => token == oldToken ? gate.Task : UniTask.CompletedTask;
+            var unload = _assets.UnloadSceneAsync(SceneId);
+            Assert.That(unload.Status, Is.EqualTo(UniTaskStatus.Pending));
+            _assets.ReleaseAll();
+            var fresh = LoadScene();
+            var newToken = new LifetimeScene("new");
+            _backend.SceneLoads[1].TrySetResult(newToken);
+            Result(fresh);
+            var row = _assets.FindLoadedSceneForTests(SceneId);
+            gate.TrySetResult();
+            unload.GetAwaiter().GetResult();
+
+            Assert.That(_assets.FindLoadedSceneForTests(SceneId), Is.SameAs(row));
+            Assert.That(row!.IsUnloaded, Is.False);
+            Assert.That(_backend.Unloaded, Is.EqualTo(new[] { oldToken }));
+            Assert.Throws<InvalidOperationException>(() => _assets.ReleaseScene(SceneId));
+            _assets.UnloadSceneAsync(SceneId).GetAwaiter().GetResult();
+            Assert.That(_backend.Unloaded, Is.EqualTo(new[] { oldToken, newToken }));
+            _assets.ReleaseScene(SceneId);
+        }
+
+        [Test]
+        public void NestedReleaseAllKeepsOuterSceneGuard()
+        {
+            _backend.SyncLoad = () => NewToken("callback asset");
+            _assets.LoadAppAssetSync<TextAsset>(Key);
+            UniTask<ISceneHandle>? during = null;
+            _backend.ImmediateScene = new LifetimeScene("fresh");
+            _backend.OnRelease = _ =>
+            {
+                _assets.ReleaseAll();
+                during = LoadScene();
+            };
+
+            _assets.ReleaseAll();
+
+            Assert.That(during, Is.Not.Null);
+            Assert.That(_backend.SceneLoads, Is.Empty);
+            Assert.That(ObserveFailure(during!.Value), Is.InstanceOf<ObjectDisposedException>());
+            Assert.That(_assets.FindLoadedSceneForTests(SceneId), Is.Null);
+            Assert.That(Result(LoadScene()).Name, Is.EqualTo("fresh"));
+            Assert.That(_backend.SceneLoads, Has.Count.EqualTo(1));
+        }
+
+        private UniTask<ISceneHandle> LoadScene()
+        {
+            var description = new SceneAssetDescription();
+            description.AddPayload("", new AssetReference("00000000000000000000000000000d12"));
+            return _assets.LoadSceneAsync(SceneId, description);
+        }
+
+        private static Exception? ObserveFailure<T>(UniTask<T> task)
+        {
+            try { Result(task); }
+            catch (Exception ex) { return ex; }
+            return null;
+        }
+
+        private UniTask<IAssetHandle<TextAsset>> Load(AssetOwner owner)
+            => _assets.LoadAssetAsync<TextAsset>(Key, owner);
+
+        private void AssertPending(UniTask<IAssetHandle<TextAsset>> first, UniTask<IAssetHandle<TextAsset>> second)
+        {
+            Assert.That(first.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(second.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(_backend.AssetLoads, Has.Count.EqualTo(1));
+            Assert.That(_assets.GetOwners(Key), Is.Empty);
+        }
+
+        private static T Result<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
+        private LifetimeAsset NewToken(string text) => new(Track(new TextAsset(text)));
+
+        private T Track<T>(T obj) where T : Object
+        {
+            _objects.Add(obj);
+            return obj;
+        }
+    }
+}

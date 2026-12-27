@@ -16,6 +16,23 @@ namespace OneStarMaker.Foundation.DebugSocket
         {
             switch (payload.Shape)
             {
+                case TelemetryPayloadShape.LoadProbe:
+                    return new DebugTelemetryPayloadV1
+                    {
+                        Shape = (byte)TelemetryPayloadShape.LoadProbe,
+                        TargetIdentity = payload.TargetIdentity,
+                        Stage = payload.Stage,
+                        InstanceSequence = payload.InstanceSequence == 0 ? null : payload.InstanceSequence,
+                        ObservationMicroseconds = payload.StreamingStats.ObservationMicroseconds,
+                        DirectorObservationId = payload.StreamingStats.DirectorObservationId,
+                        ProbeSequence = payload.LoadProbe.ProbeSequence,
+                        QueueMicroseconds = payload.LoadProbe.QueueMicroseconds,
+                        NativeStartMicroseconds = payload.LoadProbe.NativeStartMicroseconds,
+                        NativeMicroseconds = payload.LoadProbe.NativeMicroseconds,
+                        GateClosedUpdates = payload.LoadProbe.GateClosedUpdates,
+                        ActivatedCount = payload.LoadProbe.ActivatedCount,
+                        LoadingAfterRemovalMicroseconds = payload.LoadProbe.LoadingAfterRemovalMicroseconds,
+                    };
                 case TelemetryPayloadShape.Lifecycle:
                     return new DebugTelemetryPayloadV1
                     {
@@ -77,6 +94,9 @@ namespace OneStarMaker.Foundation.DebugSocket
                         FramesUnder41667 = payload.FrameInterval.FramesUnder41667,
                         FramesUnder58333 = payload.FrameInterval.FramesUnder58333,
                         FramesAtLeast58333 = payload.FrameInterval.FramesAtLeast58333,
+                        FramesAtLeast16667 = payload.FrameInterval.FramesAtLeast16667,
+                        FramesAtLeast33334 = payload.FrameInterval.FramesAtLeast33334,
+                        ObservationMicroseconds = payload.FrameInterval.ObservationMicroseconds,
                         TriggerProducerSequence = payload.FrameInterval.TriggerProducerSequence,
                     };
                 case TelemetryPayloadShape.StreamingStats:

@@ -76,6 +76,27 @@ public sealed class ElasticBulkTelemetryNdjsonBuilderTests
         Assert.Contains("\"cpuMs\":14.1", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BulkExportKeepsObservedLoadProbeZero()
+    {
+        var record = new TelemetryExportRecord
+        {
+            TimestampUtc = "2026-04-29T01:00:02Z",
+            TimestampUnixTimeMilliseconds = 1,
+            Stream = "telemetry",
+            Name = "UpdateActivationGate",
+            Kind = "span",
+            SchemaVersion = 3,
+            Payload = new TelemetryExportPayload { Shape = "LoadProbe", ActivatedCount = 0, ProbeSequence = 1 },
+        };
+
+        var text = Encoding.UTF8.GetString(ElasticBulkTelemetryNdjsonBuilder.BuildBulkPayload(new[] { record }));
+        Assert.Contains("\"shape\":\"LoadProbe\"", text, StringComparison.Ordinal);
+        Assert.Contains("\"activatedCount\":0", text, StringComparison.Ordinal);
+        Assert.Contains("\"probeSequence\":1", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"nativeMicroseconds\"", text, StringComparison.Ordinal);
+    }
+
     private static TelemetryExportRecord[] CreateSampleRecords()
     {
         return

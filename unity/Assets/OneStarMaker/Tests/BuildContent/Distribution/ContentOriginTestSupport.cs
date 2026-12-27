@@ -48,6 +48,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         public void Dispose()
         {
+            LoopbackHttpServer.RemoveFixtureSites(Root);
             if (System.IO.Directory.Exists(Root)) System.IO.Directory.Delete(Root, true);
         }
 
@@ -308,7 +309,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
     }
 
     /// <summary>
-    /// test の間で共有する loopback の HTTP/1.1 server。keep-alive で応答し、自分からは接続を閉じない（fault の時を除く）。
+    /// test の間で共有する loopback の HTTP/1.1 server。keep-alive で応答し、fault または site の解除を検出した時に接続を閉じる。
     /// <c>/&lt;key&gt;/&lt;relative&gt;</c> を、登録した directory の file として返す（無ければ 404）。request ごとに fault の関数を見る。
     /// 接続の記録: 各接続で応答した path と、client の側が接続を閉じたこと（server が読んで EOF を見た）を残す。
     /// </summary>
@@ -323,19 +324,52 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         internal sealed class Site
         {
+            private Func<string, HttpFault?>? _fault;
+            private Action<string>? _onRequest;
+            private Action<string[]>? _onClientClosed;
+
             internal Site(string key, string root, Uri baseUri) { Key = key; Root = root; BaseUri = baseUri; }
             internal string Key { get; }
             internal string Root { get; }
             internal Uri BaseUri { get; }
-            internal Func<string, HttpFault?>? Fault { get; set; }
+            internal object Gate { get; } = new();
+            internal bool Removed { get; set; }
+            internal Func<string, HttpFault?>? Fault
+            {
+                get { lock (Gate) return _fault; }
+                set { lock (Gate) _fault = value; }
+            }
             /// <summary>応答した request の相対 path（到着の順）。</summary>
             internal ConcurrentQueue<string> Requests { get; } = new();
             /// <summary>client の側が閉じた接続ごとの、その接続で応答した相対 path の列。</summary>
             internal ConcurrentQueue<string[]> ClientClosed { get; } = new();
             internal ConcurrentQueue<string[]> ServerClosed { get; } = new();
             /// <summary>request が届いた時（応答の前）に呼ぶ。</summary>
-            internal Action<string>? OnRequest { get; set; }
-            internal Action<string[]>? OnClientClosed { get; set; }
+            internal Action<string>? OnRequest
+            {
+                get { lock (Gate) return _onRequest; }
+                set { lock (Gate) _onRequest = value; }
+            }
+            internal Action<string[]>? OnClientClosed
+            {
+                get { lock (Gate) return _onClientClosed; }
+                set { lock (Gate) _onClientClosed = value; }
+            }
+
+            internal void RequireRegistration()
+            {
+                if (Removed) throw new ObjectDisposedException(nameof(Site));
+            }
+
+            // site の解除と同期処理の開始を直列化する。返った Task はロックの外で待つ。
+            internal T StartWhileRegistered<T>(Func<T> start)
+            {
+                lock (Gate)
+                {
+                    RequireRegistration();
+                    return start();
+                }
+            }
         }
 
         private LoopbackHttpServer()
@@ -343,7 +377,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             _listener = new TcpListener(IPAddress.Loopback, 0);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            _ = AcceptLoop();
+            _ = Task.Run(AcceptLoop);
         }
 
         internal int Port { get; }
@@ -365,7 +399,24 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             return site;
         }
 
-        internal void Remove(Site site) => _sites.TryRemove(site.Key, out _);
+        internal void Remove(Site site)
+        {
+            lock (site.Gate)
+            {
+                site.Removed = true;
+                _sites.TryRemove(site.Key, out _);
+            }
+        }
+
+        internal static void RemoveFixtureSites(string root)
+        {
+            LoopbackHttpServer? server;
+            lock (s_sharedGate) server = s_shared;
+            if (server == null) return;
+            foreach (var site in server._sites.Values)
+                if (string.Equals(Path.GetDirectoryName(site.Root), root, StringComparison.Ordinal))
+                    server.Remove(site);
+        }
 
         /// <summary>閉じた port の URL（接続できない）。</summary>
         internal static Uri ClosedPortUri()
@@ -400,21 +451,28 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 {
                     while (true)
                     {
+                        if (lastSite != null)
+                            lock (lastSite.Gate) lastSite.RequireRegistration();
                         var request = await ReadHeaders(stream);
                         if (request == null) break;
                         var path = request.Substring(0, request.IndexOf("\r\n", StringComparison.Ordinal)).Split(' ')[1];
                         var segments = path.TrimStart('/').Split(new[] { '/' }, 2);
                         if (!_sites.TryGetValue(segments[0], out var site))
                         {
-                            await Write(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                            await Write(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", lastSite);
                             continue;
                         }
                         lastSite = site;
                         var relative = segments.Length > 1 ? Uri.UnescapeDataString(segments[1]) : string.Empty;
-                        served.Add(relative);
-                        site.Requests.Enqueue(relative);
-                        site.OnRequest?.Invoke(relative);
-                        if (!await Respond(stream, site, relative))
+                        var fault = site.StartWhileRegistered(() =>
+                        {
+                            served.Add(relative);
+                            site.Requests.Enqueue(relative);
+                            site.OnRequest?.Invoke(relative);
+                            site.RequireRegistration();
+                            return site.Fault?.Invoke(relative);
+                        });
+                        if (!await Respond(stream, site, relative, fault))
                         {
                             closedByServer = true;
                             break;
@@ -427,50 +485,54 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 closedByServer = true;
             }
             if (lastSite == null) return;
-            var list = served.ToArray();
-            if (closedByServer) lastSite.ServerClosed.Enqueue(list);
-            else
+            lock (lastSite.Gate)
             {
-                lastSite.ClientClosed.Enqueue(list);
-                lastSite.OnClientClosed?.Invoke(list);
+                if (lastSite.Removed) return;
+                var list = served.ToArray();
+                if (closedByServer) lastSite.ServerClosed.Enqueue(list);
+                else
+                {
+                    lastSite.ClientClosed.Enqueue(list);
+                    lastSite.OnClientClosed?.Invoke(list);
+                }
             }
         }
 
         // false を返したら server が接続を閉じる（fault）。
-        private static async Task<bool> Respond(NetworkStream stream, Site site, string relative)
+        private static async Task<bool> Respond(NetworkStream stream, Site site, string relative, HttpFault? fault)
         {
-            var fault = site.Fault?.Invoke(relative);
             if (fault?.StallBeforeHeaders != null) await fault.StallBeforeHeaders;
+            lock (site.Gate) site.RequireRegistration();
             if (fault?.CloseBeforeHeaders == true) return false;
             if (fault?.Status != null && fault.Status != 200)
             {
                 var location = fault.Location != null ? "Location: " + fault.Location + "\r\n" : string.Empty;
-                await Write(stream, "HTTP/1.1 " + fault.Status + " Fault\r\n" + location + "Content-Length: 0\r\n\r\n");
+                await Write(stream, "HTTP/1.1 " + fault.Status + " Fault\r\n" + location + "Content-Length: 0\r\n\r\n", site);
                 return true;
             }
             var path = Path.Combine(site.Root, relative.Replace('/', Path.DirectorySeparatorChar));
-            if (relative.Length == 0 || !File.Exists(path))
+            var body = site.StartWhileRegistered(() => relative.Length == 0 || !File.Exists(path) ? null : File.ReadAllBytes(path));
+            if (body == null)
             {
-                await Write(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                await Write(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", site);
                 return true;
             }
-            var body = File.ReadAllBytes(path);
             if (fault?.FlipByteAt is int flip && flip < body.Length) body[flip] ^= 0xFF;
             if (fault?.Chunked == true)
             {
-                await Write(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n");
-                await Write(stream, body.Length.ToString("x") + "\r\n");
-                await stream.WriteAsync(body, 0, body.Length);
-                await Write(stream, "\r\n0\r\n\r\n");
+                await Write(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", site);
+                await Write(stream, body.Length.ToString("x") + "\r\n", site);
+                await site.StartWhileRegistered(() => stream.WriteAsync(body, 0, body.Length));
+                await Write(stream, "\r\n0\r\n\r\n", site);
                 return true;
             }
             if (fault?.ConnectionDelimited == true)
             {
-                await Write(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
-                await stream.WriteAsync(body, 0, body.Length);
+                await Write(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", site);
+                await site.StartWhileRegistered(() => stream.WriteAsync(body, 0, body.Length));
                 return false;
             }
-            await Write(stream, "HTTP/1.1 200 OK\r\nContent-Length: " + body.Length + "\r\n\r\n");
+            await Write(stream, "HTTP/1.1 200 OK\r\nContent-Length: " + body.Length + "\r\n\r\n", site);
             var limit = fault?.CloseAfterBytes ?? fault?.StallAfterBytes ?? body.Length;
             limit = Math.Min(limit, body.Length);
             var chunks = Math.Max(1, fault?.Chunks ?? 1);
@@ -478,10 +540,11 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var sent = 0;
             for (var index = 0; sent < limit || (index == 0 && limit == 0); index++)
             {
-                if (fault?.BeforeChunk != null) await fault.BeforeChunk(index);
+                var beforeChunk = site.StartWhileRegistered(() => fault?.BeforeChunk?.Invoke(index));
+                if (beforeChunk != null) await beforeChunk;
                 var count = Math.Min(Math.Max(size, 1), limit - sent);
-                if (count > 0) await stream.WriteAsync(body, sent, count);
-                await stream.FlushAsync();
+                if (count > 0) await site.StartWhileRegistered(() => stream.WriteAsync(body, sent, count));
+                await site.StartWhileRegistered(() => stream.FlushAsync());
                 sent += count;
                 if (limit == 0) break;
             }
@@ -489,7 +552,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             if (fault?.StallAfterBytes != null)
             {
                 if (fault.StallRelease != null) await fault.StallRelease;
-                if (sent < body.Length) await stream.WriteAsync(body, sent, body.Length - sent);
+                if (sent < body.Length) await site.StartWhileRegistered(() => stream.WriteAsync(body, sent, body.Length - sent));
             }
             return true;
         }
@@ -514,11 +577,12 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             throw new InvalidDataException("HTTP request headers exceeded the fixture limit.");
         }
 
-        private static async Task Write(Stream stream, string value)
+        private static async Task Write(Stream stream, string value, Site? site)
         {
             var bytes = Encoding.ASCII.GetBytes(value);
-            await stream.WriteAsync(bytes, 0, bytes.Length);
-            await stream.FlushAsync();
+            await (site == null ? stream.WriteAsync(bytes, 0, bytes.Length)
+                : site.StartWhileRegistered(() => stream.WriteAsync(bytes, 0, bytes.Length)));
+            await (site == null ? stream.FlushAsync() : site.StartWhileRegistered(() => stream.FlushAsync()));
         }
     }
 

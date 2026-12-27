@@ -6,6 +6,8 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
+using OneStarMaker.Runtime.Telemetry;
+using OneStarMaker.Foundation.Telemetry;
 using UnityEngine;
 
 namespace OneStarMaker.Runtime.AssetManagement
@@ -17,11 +19,17 @@ namespace OneStarMaker.Runtime.AssetManagement
         private readonly SemaphoreSlim _contentSceneLoadGate = new(1, 1);
         private readonly Dictionary<string, string> _contentSceneRepresentations = new(StringComparer.Ordinal);
 
+        internal string? FindContentSceneRepresentationForTests(string identity)
+            => _contentSceneRepresentations.TryGetValue(identity, out var representation) ? representation : null;
+
         internal void InstallContentDirectory(IContentDirectoryBackend session)
         {
             if (_contentDirectory != null) throw new InvalidOperationException("A content directory session is already installed.");
             _contentDirectory = session ?? throw new ArgumentNullException(nameof(session));
-            _contentDirectory.ConfigureCacheEviction(EvictContentDirectoryCache);
+            session.ConfigureCacheEviction(() =>
+            {
+                if (IsInstalledContentDirectory(session)) EvictContentDirectoryCache();
+            });
         }
 
         /// <summary>
@@ -35,27 +43,45 @@ namespace OneStarMaker.Runtime.AssetManagement
         internal async UniTask CloseContentDirectoryAsync()
         {
             var directory = RequireContentDirectory();
+            var generation = _sceneLoadGeneration;
             // load の gate を取る前に停止を通知する。単位の session で追加の待ちに入った load は gate を持ったまま待つので、
             // 先に起こして受付の拒否で終わらせないと、close が gate を待つ死鎖になる。
             directory.BeginStop();
+            if (!IsInstalledContentDirectory(directory)) return;
             await _contentAssetLoadGate.WaitAsync();
-            await _contentSceneLoadGate.WaitAsync();
-            try { await directory.StopAndDrainAsync(); }
-            finally { _contentSceneLoadGate.Release(); _contentAssetLoadGate.Release(); }
+            try
+            {
+                if (!IsInstalledContentDirectory(directory)) return;
+                await _contentSceneLoadGate.WaitAsync();
+                try
+                {
+                    if (!IsInstalledContentDirectory(directory)) return;
+                    await directory.StopAndDrainAsync();
+                }
+                finally { _contentSceneLoadGate.Release(); }
+            }
+            finally { _contentAssetLoadGate.Release(); }
             // native terminal より先に scene 台帳を列挙すると、遅れて成功した Scene が列挙から漏れる。
             // 受付停止と terminal 待ちの後、唯一の owner 台帳にある Scene を unload する。
             foreach (var scene in _registry.GetScenes())
             {
-                if (!scene.IsUnloaded && scene.Backend is IContentDirectoryToken)
+                if (!IsInstalledContentDirectory(directory) || !IsSceneLoadCurrent(generation)) break;
+                if (!scene.IsUnloaded && scene.Backend is IContentDirectoryToken
+                    && _registry.TryGetScene(scene.Identity, out var current) && ReferenceEquals(current, scene))
                 {
                     await directory.UnloadSceneAsync(scene.Backend);
-                    _registry.MarkSceneUnloaded(scene.Identity);
-                    ReleaseScene(scene.Identity);
+                    if (!IsInstalledContentDirectory(directory) || !IsSceneLoadCurrent(generation)) break;
+                    if (_registry.TryGetScene(scene.Identity, out current) && ReferenceEquals(current, scene))
+                    {
+                        scene.IsUnloaded = true;
+                        ReleaseScene(scene.Identity);
+                    }
                 }
             }
+            // ReleaseAll alone ends the old Scene rows, but the same directory still needs to close.
+            if (!IsInstalledContentDirectory(directory)) return;
             await directory.CloseAsync();
-            _contentDirectory = null;
-            _contentSceneRepresentations.Clear();
+            UninstallContentDirectoryIfCurrent(directory);
         }
 
         // Play 停止は Application.quitting の同期 ReleaseAll から呼ばれる。
@@ -63,8 +89,15 @@ namespace OneStarMaker.Runtime.AssetManagement
         // ここで待つと PlayerLoop 待ちになり、同じメインスレッドで死鎖しうる。
         internal void CompleteContentDirectoryPlayStop()
         {
-            if (_contentDirectory == null) return;
-            _contentDirectory.CompletePlayStop();
+            var directory = _contentDirectory;
+            if (directory == null) return;
+            directory.CompletePlayStop();
+            UninstallContentDirectoryIfCurrent(directory);
+        }
+
+        private void UninstallContentDirectoryIfCurrent(IContentDirectoryBackend directory)
+        {
+            if (!IsInstalledContentDirectory(directory)) return;
             _contentDirectory = null;
             _contentSceneRepresentations.Clear();
         }
@@ -77,6 +110,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         public async UniTask<IAssetHandle<T>> LoadContentAssetAsync<T>(string logicalKey, string representation, AssetOwner owner, CancellationToken ct = default) where T : UnityEngine.Object
         {
+            ThrowIfBindDestroyed(owner);
             var directory = RequireContentDirectory();
             var key = directory.GetObjectKey(logicalKey, representation);
             // registry を確認してから native load と Acquire を終えるまで直列化する。
@@ -84,15 +118,16 @@ namespace OneStarMaker.Runtime.AssetManagement
             await _contentAssetLoadGate.WaitAsync(ct);
             try
             {
+                ThrowIfBindDestroyed(owner);
                 directory.EnsureAccepting();
-                AssetRegistry.LoadedAsset loaded;
+                IBackendAsset backend;
                 if (_registry.TryGetAsset(key.Canonical, out var existing))
                 {
                     // 共有 token は最初の caller が指定した型を記憶しない。二人目も実 Object で検査する。
                     var actual = existing.Backend.Asset;
                     if (actual == null || !typeof(T).IsInstanceOfType(actual))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.TypeMismatch, "Loaded content does not match the requested type.", directory.BuildIdentity, directory.Target, logicalKey, representation);
-                    loaded = _registry.Acquire(key.Canonical, key, existing.Backend, owner, key.Type, false);
+                    return AcquireHandle<T>(key, existing.Backend, owner);
                 }
                 else if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
                 {
@@ -102,27 +137,53 @@ namespace OneStarMaker.Runtime.AssetManagement
                         directory.Release(cached);
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.TypeMismatch, "Cached content does not match the requested type.", directory.BuildIdentity, directory.Target, logicalKey, representation);
                     }
-                    loaded = _registry.Acquire(key.Canonical, key, cached, owner, key.Type, false);
+                    backend = cached;
                 }
                 else
-                    loaded = _registry.Acquire(key.Canonical, key, await directory.LoadAssetAsync<T>(logicalKey, representation, ct), owner, key.Type, false);
-                AttachDestroyReleaseIfNeeded(owner);
-                return new AssetHandle<T>(loaded, owner);
+                    backend = await directory.LoadAssetAsync<T>(logicalKey, representation, ct);
+                if (IsDestroyedBind(owner))
+                {
+                    directory.Release(backend);
+                    ThrowIfBindDestroyed(owner);
+                }
+                return AcquireHandle<T>(key, backend, owner);
             }
             finally { _contentAssetLoadGate.Release(); }
         }
 
-        public async UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default)
+        public UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default)
+            => LoadContentSceneCoreAsync(sceneIdentity, representation, options, ct, null, null);
+
+        // Test-only clock injection follows the same gate, session and completion path as the public entry point.
+        internal UniTask<ISceneHandle> LoadContentSceneWithProbeClock(string sceneIdentity, string representation,
+            Func<LoadProbeTelemetry.Point> capture, Func<long> now, SceneLoadOptions options = default, CancellationToken ct = default)
+            => LoadContentSceneCoreAsync(sceneIdentity, representation, options, ct,
+                capture ?? throw new ArgumentNullException(nameof(capture)), now ?? throw new ArgumentNullException(nameof(now)));
+
+        private async UniTask<ISceneHandle> LoadContentSceneCoreAsync(string sceneIdentity, string representation,
+            SceneLoadOptions options, CancellationToken ct, Func<LoadProbeTelemetry.Point>? capture, Func<long>? now)
         {
+            var generation = CaptureSceneLoadGeneration();
             var directory = RequireContentDirectory();
             // activation を保留すると native operation が terminal に達せず、返却 handle も渡せない。
             // この公開入口では完了まで所有するため、保留要求は開始前に拒否する。
             if (!options.ActivateOnLoad)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                     "Deferred scene activation is not supported by content directory loads.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
-            await _contentSceneLoadGate.WaitAsync(ct);
+            var probe = AppTelemetry.IsEnabled
+                ? capture == null
+                    ? new ContentSceneLoadProbe(LoadProbeTelemetry.Capture())
+                    : new ContentSceneLoadProbe(capture(), now!)
+                : null;
+            var stage = "Failed";
+            var success = false;
+            var gateAcquired = false;
             try
             {
+                await _contentSceneLoadGate.WaitAsync(ct);
+                gateAcquired = true;
+                if (probe != null) probe.GateAcquired();
+                ThrowIfSceneLoadExpired(generation);
                 directory.EnsureAccepting();
 #if UNITY_EDITOR
                 RejectReservedContentScene(directory, sceneIdentity, representation);
@@ -137,14 +198,34 @@ namespace OneStarMaker.Runtime.AssetManagement
                         || !string.Equals(loadedRepresentation, representation, StringComparison.Ordinal))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
                             "Scene identity is already loaded with a different representation.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
+                    stage = "AlreadyLoaded";
+                    success = true;
                     return new SceneHandle(sceneIdentity, existing.Backend);
                 }
-                var scene = await directory.LoadSceneAsync(sceneIdentity, representation, options, ct);
+                var scene = await directory.LoadSceneAsync(sceneIdentity, representation, options, ct, probe);
+                if (!IsSceneLoadCurrent(generation))
+                {
+                    directory.ReleaseSceneTokenAfterPlayStop(scene);
+                    ThrowIfSceneLoadExpired(generation);
+                }
                 _registry.AddScene(sceneIdentity, scene);
                 _contentSceneRepresentations[sceneIdentity] = representation;
+                stage = "Completed";
+                success = true;
                 return new SceneHandle(sceneIdentity, scene);
             }
-            finally { _contentSceneLoadGate.Release(); }
+            catch (OperationCanceledException)
+            {
+                stage = "Canceled";
+                throw;
+            }
+            finally
+            {
+                LoadProbeTelemetry.Point? end;
+                try { end = probe?.CaptureEndTime(); }
+                finally { if (gateAcquired) _contentSceneLoadGate.Release(); }
+                if (end.HasValue) probe!.Complete(sceneIdentity, stage, success, end.Value);
+            }
         }
 
         public async UniTask<GameObject> InstantiateContentAsync(string logicalKey, string representation, Transform? parent = null, bool worldSpace = false, CancellationToken ct = default)

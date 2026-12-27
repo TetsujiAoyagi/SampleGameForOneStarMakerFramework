@@ -309,29 +309,33 @@ namespace OneStarMaker.Foundation.Telemetry
             // 過去 record や外部 producer の値を混ぜることになるため安全ではない。
             // frame は worker thread で null が正しい値なので、完全性の判定には含めない。
             // instant record では start/end frame は同一観測点（または null）になる。
-            var observedFrame = UnityPlayerLoopFrameObservation.TryGetCurrentFrame();
             var sessionId = UnitySessionCorrelationContext.SessionId;
             var hasCurrentProducerCorrelation =
                 record.ProducerSequence > 0 &&
                 string.Equals(record.SessionId, sessionId, StringComparison.Ordinal);
-            var enriched = hasCurrentProducerCorrelation
-                ? record
-                : CreateCorrelatedRecord(
-                    traceId: record.TraceId,
-                    spanId: record.SpanId,
-                    parentSpanId: record.ParentSpanId,
-                    name: record.Name,
-                    startTimestampUtcTicks: record.StartTimestampUtcTicks,
-                    endTimestampUtcTicks: record.EndTimestampUtcTicks,
-                    elapsedMs: record.ElapsedMs,
-                    isSuccess: record.IsSuccess,
-                    metadata: record.MetadataValue,
-                    tags: record.Tags,
-                    level: record.Level,
-                    unityFrameAtStart: record.UnityFrameAtStart ?? observedFrame,
-                    unityFrameAtEnd: record.UnityFrameAtEnd ?? observedFrame,
-                    kind: record.Kind,
-                    payload: record.Payload);
+            if (hasCurrentProducerCorrelation)
+            {
+                s_sinkRegistry.Write(record);
+                return;
+            }
+
+            var observedFrame = UnityPlayerLoopFrameObservation.TryGetCurrentFrame();
+            var enriched = CreateCorrelatedRecord(
+                traceId: record.TraceId,
+                spanId: record.SpanId,
+                parentSpanId: record.ParentSpanId,
+                name: record.Name,
+                startTimestampUtcTicks: record.StartTimestampUtcTicks,
+                endTimestampUtcTicks: record.EndTimestampUtcTicks,
+                elapsedMs: record.ElapsedMs,
+                isSuccess: record.IsSuccess,
+                metadata: record.MetadataValue,
+                tags: record.Tags,
+                level: record.Level,
+                unityFrameAtStart: record.UnityFrameAtStart ?? observedFrame,
+                unityFrameAtEnd: record.UnityFrameAtEnd ?? observedFrame,
+                kind: record.Kind,
+                payload: record.Payload);
 
             s_sinkRegistry.Write(enriched);
         }

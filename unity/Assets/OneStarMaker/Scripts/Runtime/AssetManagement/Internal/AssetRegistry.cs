@@ -54,9 +54,8 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         private readonly Dictionary<string, LoadedAsset> _assets = new(StringComparer.Ordinal);
         private readonly Dictionary<string, LoadedScene> _scenes = new(StringComparer.Ordinal);
 
-        // 所有回数ぶんの Release を保証するため、重複を許容する List で保持する（_goOwned と同構造）。
-        private readonly Dictionary<string, List<string>> _sceneOwned = new(StringComparer.Ordinal);
-        private readonly Dictionary<ulong, List<string>> _goOwned = new();
+        private readonly Dictionary<string, AssetAcquisitionScope> _sceneOwned = new(StringComparer.Ordinal);
+        private readonly Dictionary<ulong, AssetAcquisitionScope> _goOwned = new();
 
         public int AssetCount => _assets.Count;
 
@@ -89,93 +88,85 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
 
         public bool TryGetAsset(string key, out LoadedAsset asset) => _assets.TryGetValue(key, out asset!);
 
-        public LoadedAsset AddAsset(string key, AssetKey sourceKey, IBackendAsset backend, AssetType type, bool isInstance)
-        {
-            var loaded = new LoadedAsset(key, sourceKey, backend, type, isInstance);
-            _assets.Add(key, loaded);
-            return loaded;
-        }
-
+        // instance はハンドルを公開しないが、同じ登録を使って破棄通知で回収する。
         public LoadedAsset Acquire(
-            string key,
-            AssetKey sourceKey,
-            IBackendAsset backend,
-            AssetOwner owner,
-            AssetType type,
-            bool isInstance)
+            string key, AssetKey sourceKey, IBackendAsset backend, AssetOwner owner, AssetType type, bool isInstance)
+            => Acquire(key, sourceKey, backend, new AssetAcquisition(owner), type, isInstance);
+
+        internal LoadedAsset Acquire(
+            string key, AssetKey sourceKey, IBackendAsset backend, AssetAcquisition acquisition, AssetType type, bool isInstance)
         {
+            // Bind は再登録を拒否する。既存の参照数や逆引きを変える前に済ませる。
             if (_assets.TryGetValue(key, out var loaded))
             {
+                acquisition.Bind(loaded);
                 loaded.RefCount++;
             }
             else
             {
-                loaded = AddAsset(key, sourceKey, backend, type, isInstance);
+                loaded = new LoadedAsset(key, sourceKey, backend, type, isInstance);
+                acquisition.Bind(loaded);
+                _assets.Add(key, loaded);
             }
 
-            TrackOwner(owner, key);
-            loaded.Owners.Add(owner);
+            loaded.Owners.Add(acquisition.Owner);
+            GetScope(acquisition.Owner, create: true)?.Add(acquisition);
             return loaded;
         }
 
-        public bool Release(string key, AssetOwner owner, out LoadedAsset? loaded)
+        internal LoadedAsset? Release(AssetAcquisition acquisition)
         {
-            loaded = null;
-            if (!_assets.TryGetValue(key, out var asset))
+            var asset = acquisition.Asset;
+            // 同じ key の再取得や別の台帳のハンドルは、元の取得を閉じる権利にも触れない。
+            if (asset == null || acquisition.IsClosed ||
+                !_assets.TryGetValue(asset.Key, out var current) || current != asset)
+                return null;
+
+            int index = asset.Owners.IndexOf(acquisition.Owner);
+            if (index < 0)
+                throw new InvalidOperationException("Acquisition owner is missing from the asset registry.");
+
+            if (acquisition.Position >= 0)
             {
-                return false;
+                var scope = GetScope(acquisition.Owner)
+                    ?? throw new InvalidOperationException("Acquisition scope is missing.");
+                scope.Remove(acquisition);
             }
 
-            asset.Owners.Remove(owner);
+            acquisition.IsClosed = true;
+            asset.Owners.RemoveAt(index);
             asset.RefCount--;
-            if (asset.RefCount > 0)
-            {
-                return false;
-            }
+            if (asset.RefCount > 0) return null;
 
-            _assets.Remove(key);
-            loaded = asset;
-            return true;
+            _assets.Remove(asset.Key);
+            return asset;
         }
 
         public IReadOnlyList<LoadedAsset> ReleaseSceneOwned(string sceneIdentity)
         {
-            var released = new List<LoadedAsset>();
             var owner = AssetOwner.Scene(sceneIdentity);
-            if (_sceneOwned.TryGetValue(sceneIdentity, out var keys))
-            {
-                foreach (var key in keys)
-                {
-                    if (Release(key, owner, out var loaded) && loaded != null)
-                    {
-                        released.Add(loaded);
-                    }
-                }
-                _sceneOwned.Remove(sceneIdentity);
-            }
-
-            _scenes.Remove(sceneIdentity);
-            return released;
+            _sceneOwned.Remove(owner.Id, out var scope);
+            _scenes.Remove(owner.Id);
+            return ReleaseScope(scope);
         }
 
         public IReadOnlyList<LoadedAsset> ReleaseGameObjectOwned(ulong gameObjectId)
         {
+            _goOwned.Remove(gameObjectId, out var scope);
+            return ReleaseScope(scope);
+        }
+
+        private IReadOnlyList<LoadedAsset> ReleaseScope(AssetAcquisitionScope? scope)
+        {
+            if (scope == null) return Array.Empty<LoadedAsset>();
             var released = new List<LoadedAsset>();
-            if (!_goOwned.TryGetValue(gameObjectId, out var keys))
+            for (int i = 0; i < scope.Count; i++)
             {
-                return released;
+                var acquisition = scope.Take(i);
+                if (acquisition == null) continue;
+                var last = Release(acquisition);
+                if (last != null) released.Add(last);
             }
-
-            var owner = AssetOwner.FromGameObjectId(gameObjectId);
-            foreach (var key in keys)
-            {
-                if (Release(key, owner, out var loaded) && loaded != null)
-                {
-                    released.Add(loaded);
-                }
-            }
-
-            _goOwned.Remove(gameObjectId);
             return released;
         }
 
@@ -184,6 +175,9 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             var released = new List<LoadedAsset>(_assets.Count);
             foreach (var pair in _assets)
             {
+                // cache や backend が有効なままでも、既発行のハンドルをここで無効にする。
+                pair.Value.RefCount = 0;
+                pair.Value.Owners.Clear();
                 released.Add(pair.Value);
             }
 
@@ -219,34 +213,30 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             }
         }
 
-        private void TrackOwner(AssetOwner owner, string key)
+        internal AssetAcquisitionScope? GetScope(AssetOwner owner, bool create = false)
         {
             switch (owner.Kind)
             {
-                case AssetOwnerKind.App:
-                    // App スコープの解放は ReleaseAll（全 backend を 1 回ずつ Release）が担うため所有追跡は不要。
-                    break;
                 case AssetOwnerKind.Scene:
-                    if (!_sceneOwned.TryGetValue(owner.Id, out var sceneKeys))
-                    {
-                        sceneKeys = new List<string>();
-                        _sceneOwned[owner.Id] = sceneKeys;
-                    }
-                    sceneKeys.Add(key);
-                    break;
+                    return FindScope(_sceneOwned, owner.Id, create);
                 case AssetOwnerKind.GameObject:
-                    if (!_goOwned.TryGetValue(owner.GameObjectId, out var goKeys))
-                    {
-                        goKeys = new List<string>();
-                        _goOwned[owner.GameObjectId] = goKeys;
-                    }
-                    goKeys.Add(key);
-                    break;
+                    return FindScope(_goOwned, owner.GameObjectId, create);
+                case AssetOwnerKind.App:
                 case AssetOwnerKind.Manual:
-                    break;
+                    return null;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(owner));
             }
+        }
+
+        private static AssetAcquisitionScope? FindScope<TKey>(
+            Dictionary<TKey, AssetAcquisitionScope> scopes, TKey key, bool create) where TKey : notnull
+        {
+            if (scopes.TryGetValue(key, out var scope)) return scope;
+            if (!create) return null;
+            scope = new AssetAcquisitionScope();
+            scopes.Add(key, scope);
+            return scope;
         }
     }
 }

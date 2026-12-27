@@ -59,6 +59,48 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void LoadProbeOptionalFieldsRoundtrip()
+        {
+            var payload = TelemetryPayload.ForLoadProbe("Cell", "Loading",
+                new LoadProbeFields(probeSequence: 0, queueMicroseconds: 0,
+                    nativeStartMicroseconds: null, nativeMicroseconds: 0,
+                    gateClosedUpdates: 0, activatedCount: null,
+                    loadingAfterRemovalMicroseconds: null), observationMicroseconds: 0);
+            var wire = DebugTelemetryPayloadV1.FromPayload(payload);
+            Assert.NotNull(wire);
+
+            var decoded = MessagePackSerializer.Deserialize<DebugTelemetryPayloadV1>(
+                MessagePackSerializer.Serialize(wire));
+            Assert.AreEqual((byte)TelemetryPayloadShape.LoadProbe, decoded.Shape);
+            Assert.AreEqual("Cell", decoded.TargetIdentity);
+            Assert.AreEqual("Loading", decoded.Stage);
+            Assert.AreEqual(0, decoded.ObservationMicroseconds);
+            Assert.AreEqual(0, decoded.QueueMicroseconds);
+            Assert.AreEqual(0, decoded.NativeMicroseconds);
+            Assert.AreEqual(0, decoded.GateClosedUpdates);
+            Assert.AreEqual(0, decoded.ProbeSequence);
+            Assert.IsNull(decoded.NativeStartMicroseconds);
+            Assert.IsNull(decoded.ActivatedCount);
+            Assert.IsNull(decoded.LoadingAfterRemovalMicroseconds);
+
+            var old = new object?[79];
+            old[0] = (byte)TelemetryPayloadShape.LoadProbe;
+            old[1] = "Cell";
+            old[2] = "Loading";
+            old[22] = 0L;
+            var legacy = MessagePackSerializer.Deserialize<DebugTelemetryPayloadV1>(
+                MessagePackSerializer.Serialize(old));
+            Assert.AreEqual(0, legacy.ObservationMicroseconds);
+            Assert.IsNull(legacy.ProbeSequence);
+            Assert.IsNull(legacy.QueueMicroseconds);
+            Assert.IsNull(legacy.NativeStartMicroseconds);
+            Assert.IsNull(legacy.NativeMicroseconds);
+            Assert.IsNull(legacy.GateClosedUpdates);
+            Assert.IsNull(legacy.ActivatedCount);
+            Assert.IsNull(legacy.LoadingAfterRemovalMicroseconds);
+        }
+
+        [Test]
         public void AssetRetentionOptionalFieldsRoundtrip()
         {
             var observed = new AssetRetentionFields(snapshotSequence: 1, observationRestarted: true,
@@ -98,6 +140,7 @@ namespace OneStarMaker.Tests.Foundation
                 return decoded.Payload;
             }
         }
+
 
         [Test]
         public void Roundtrip_LifecyclePayload_ContainsOnlyIdentityAndStage()

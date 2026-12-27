@@ -57,6 +57,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         private readonly UniTaskCompletionSource<SceneAddOutcome> _outcome = new();
         private SceneAddOutcome _settled;
+        private SceneTelemetry.RequestStart? _observationStart;
 
         internal SceneRequest(string identity, SceneInstance? instance, bool legacy, CancellationToken token)
         {
@@ -64,6 +65,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             InstanceCore = instance;
             Legacy = legacy;
             Token = token;
+            if (AppTelemetry.Level == TelemetryLevel.Verbose)
+            {
+                try
+                {
+                    _observationStart = SceneTelemetry.BuildRequestStart();
+                }
+                catch
+                {
+                    // 観測元が利用できなくても、要求の受理は続ける。
+                }
+            }
         }
 
         /// <summary>要求した名前。</summary>
@@ -179,6 +191,23 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             if (Status != SceneRequestStatus.Pending)
             {
+                if (_observationStart is { } start)
+                {
+                    // 最初の公開だけを観測する。組立や sink が再入しても開始記録は消費済み。
+                    _observationStart = null;
+                    if (AppTelemetry.Level == TelemetryLevel.Verbose)
+                    {
+                        try
+                        {
+                            SceneTelemetry.WriteRequest(Identity, InstanceCore, _settled, start);
+                        }
+                        catch
+                        {
+                            // 観測の失敗で、確定済みの結果を待ち手から取り上げない。
+                        }
+                    }
+                }
+
                 _outcome.TrySetResult(_settled);
             }
         }

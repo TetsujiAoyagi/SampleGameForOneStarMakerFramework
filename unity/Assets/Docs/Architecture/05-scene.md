@@ -473,7 +473,7 @@ UnloadScene が呼ばれた時、対象シーンの状態によって処理が�
 
 Scene の phase と記録されたロード / アンロード要求の結末は telemetry として出力される。一部の例外出口では要求行が欠測し、行が無いことだけでは要求の有無や結果を判定できない。結末の語彙と欠測の条件は [Telemetry Contract v3](28-telemetry-contract-v3.md) を参照。
 
-通常例外の回収本体は `SceneDirector.FailedLoadCleanup.cs`。失敗した世代と、その世代のためだけに作られて需要が 0 になった Ready 前の世代を対象にし、SceneState 値は増やさない。Ready に達した個体と、他の要求の需要が残る祖先は触らない（`OnStabled` の例外で Ready に達しなかった個体は回収する。§5.14）。回収の中の片付けの code の例外と実体の解放の失敗は、通常の撤去と同じ規則で扱う（§5.14 の「失敗と撤去」）。Initializing は 3-phase。Loading は `CleanupCanceledScene`。別の撤去が既に持つ member はその終端を待ち、終端した世代の解放はやり直さない。二次例外はログして元の Add 例外を隠さない。
+通常例外の回収本体は `SceneDirector.FailedLoadCleanup.cs`。失敗した世代と、その世代のためだけに作られて需要が 0 になった Ready 前の世代を対象にし、SceneState 値は増やさない。Ready に達した個体と、他の要求の需要が残る祖先は触らない（`OnStabled` の例外で Ready に達しなかった個体は回収する。§5.14）。回収の中の片付けの code の例外と実体の解放の失敗は、通常の撤去と同じ規則で扱う（§5.14 の「失敗と撤去」）。Initializing は 3-phase。Loading は `CleanupCanceledScene`。入場（`ViewIn`）に失敗した画面の登録は `AddUIView` が先に外しているので、この回収はその画面の `ViewOut` を新しく呼ばない（[06 章 §6.10](06-ui.md#610-表示が成立した画面は-unload-時に-viewout-を必ず呼ぶ)）。別の撤去が既に持つ member はその終端を待ち、終端した世代の解放はやり直さない。二次例外はログして元の Add 例外を隠さない。
 
 ### 3フェーズアンロード
 
@@ -848,6 +848,8 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - 進行中の要求は、有限の待ちを抜けた所で `ObjectDisposedException` で終わる。drain の途中の閉鎖では、`Remove` の await は `ObjectDisposedException`、終わっていない部分木の個体は `DirectorClosed` で終わり、`Removed` の通知は出さない。解放の失敗の後に閉鎖が来た時も、終わっていない `Remove` の await は `ObjectDisposedException`（閉鎖が優先）で、既に `ReleaseFailed` で終わった個体の `WhenEnded` は変えない。Ready に固定済みの要求の結果は変えない。終わっていない個体は `DirectorClosed` で終わる。`DirectorClosed` は資源の解放でも次の切替の許可でもない。実資源の解放は解体の後の `ReleaseAll`（§5.8）が持つ。Dispose は要求の復帰を待たず、始まった利用者コードの内部・物理 I/O の強制中断は保証しない。
 
 ### 旧い入口との関係
+
+SceneDirector の閉鎖後に AssetManagement まで戻ってきたロードについては、[13 章の Shutdown をまたぐロード](13-resource-system.md#shutdown-をまたぐロード) を参照。
 
 1 つの個体が持つ規則は 1 つで、入口は要求の戻り方だけを変える。
 

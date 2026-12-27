@@ -4,7 +4,9 @@ using System;
 using System.Diagnostics;
 using Cysharp.Text;
 using OneStarMaker.Foundation.Core;
+using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.Telemetry;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
@@ -25,14 +27,33 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal readonly long StartTicks;
             internal readonly long EndTicks;
             internal readonly TelemetryPayload? Payload;
+            internal readonly int? StartFrame;
+            internal readonly int? EndFrame;
 
-            internal Observation(string stage, double elapsedMs, long startTicks, long endTicks, TelemetryPayload? payload = null)
+            internal Observation(string stage, double elapsedMs, long startTicks, long endTicks, TelemetryPayload? payload = null,
+                int? startFrame = null, int? endFrame = null)
             {
                 Stage = stage;
                 ElapsedMs = elapsedMs;
                 StartTicks = startTicks;
                 EndTicks = endTicks;
                 Payload = payload;
+                StartFrame = startFrame;
+                EndFrame = endFrame;
+            }
+        }
+
+        internal readonly struct RequestStart
+        {
+            internal readonly long Microseconds;
+            internal readonly long UtcTicks;
+            internal readonly int? Frame;
+
+            internal RequestStart(long microseconds, long utcTicks, int? frame)
+            {
+                Microseconds = microseconds;
+                UtcTicks = utcTicks;
+                Frame = frame;
             }
         }
 
@@ -58,6 +79,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal delegate Observation UnloadRequestBuilder(SceneUnloadOutcome outcome, long startTicks, Stopwatch? timer);
 
+        internal delegate Observation RequestBuilder(string identity, long instanceSequence, long? directorObservationId,
+            SceneAddOutcome outcome, RequestStart start);
+
         internal delegate TelemetryRecord RecordBuilder(TelemetryStartType name, string identity, in Observation observation,
             bool success, TelemetryLevel level, long instanceSequence);
 
@@ -79,16 +103,24 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal PhaseBuilder Phase { get; set; } = BuildPhase;
             internal LoadRequestBuilder LoadRequest { get; set; } = BuildLoadRequest;
             internal UnloadRequestBuilder UnloadRequest { get; set; } = BuildUnloadRequest;
+            internal RequestBuilder Request { get; set; } = BuildRequest;
             internal RecordBuilder Record { get; set; } = BuildRecord;
             internal LoadSpanBuilder LoadSpan { get; set; } = BuildLoadSpan;
             internal UnloadSpanBuilder UnloadSpan { get; set; } = BuildUnloadSpan;
             internal SpanFinisher FinishSpan { get; set; } = AppTelemetry.FinishSpan;
+            internal Func<LoadProbeTelemetry.Point> LoadProbeCapture { get; set; } = LoadProbeTelemetry.Capture;
+            internal Func<long> LoadProbeClosingClock { get; set; } = LoadProbeTelemetry.ObservationMicroseconds;
         }
+
+        private static readonly Builders s_defaultBuilders = new();
 
         private readonly Builders _builders;
         private readonly string _identity;
         private readonly long _instanceSequence;
         private readonly long _directorObservationId;
+        private SceneLoadPeriodProbe? _loadPeriodProbe;
+        private bool? _loadClosedBeforeStartForFailure;
+        internal bool HasLoadPeriodStarted => _loadPeriodProbe != null && _loadPeriodProbe.HasStarted;
 
         internal SceneTelemetry(Builders builders, string identity, long instanceSequence, long directorObservationId)
         {
@@ -98,8 +130,53 @@ namespace OneStarMaker.Runtime.SceneSystem
             _directorObservationId = directorObservationId;
         }
 
+        public void OnLoadStarted()
+        {
+            if (!AppTelemetry.IsEnabled) return;
+            _loadPeriodProbe ??= new SceneLoadPeriodProbe(_identity, _instanceSequence, _directorObservationId);
+            var start = _builders.LoadProbeCapture();
+            _loadPeriodProbe.Start(start);
+            if (_loadClosedBeforeStartForFailure is bool failureCleanup)
+                _loadPeriodProbe.Closing(failureCleanup, start.Microseconds);
+        }
+
+        public void OnLoadClosing(bool failureCleanup)
+        {
+            if (_loadPeriodProbe == null)
+            {
+                _loadClosedBeforeStartForFailure = failureCleanup;
+                return;
+            }
+
+            // Closing can run during a synchronized subtree change. Only sample the monotonic clock here.
+            if (AppTelemetry.IsEnabled)
+                _loadPeriodProbe.Closing(failureCleanup, _builders.LoadProbeClosingClock());
+            else
+                _loadPeriodProbe = null;
+        }
+
+        public void OnLoadEnded(bool directorClosed)
+        {
+            if (directorClosed)
+                _loadPeriodProbe = null;
+            else
+                CompleteLoadPeriod(false);
+        }
+
+        private void CompleteLoadPeriod(bool stable)
+        {
+            var probe = _loadPeriodProbe;
+            _loadPeriodProbe = null;
+            if (probe != null && AppTelemetry.IsEnabled)
+                probe.Complete(stable, _builders.LoadProbeCapture());
+        }
+
         public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
+            if (nextState == SceneState.Stable)
+                CompleteLoadPeriod(true);
+            else if (nextState is SceneState.LoadCanceled or SceneState.PreUnloading)
+                CompleteLoadPeriod(false);
             if (AppTelemetry.Level != TelemetryLevel.Verbose)
                 return;
 
@@ -131,11 +208,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             AppTelemetry.WriteRecord(builders.Record(name, identity, observation, success, level, instanceSequence));
         }
 
-        internal static long ObservationMicroseconds()
+        internal static void WriteRequest(string identity, SceneInstance? instance, SceneAddOutcome outcome, RequestStart start)
         {
-            var ticks = Stopwatch.GetTimestamp();
-            return ticks / Stopwatch.Frequency * 1_000_000 + ticks % Stopwatch.Frequency * 1_000_000 / Stopwatch.Frequency;
+            var director = instance?.Owner as SceneDirector;
+            var builders = director?.TelemetryBuilders ?? s_defaultBuilders;
+            var sequence = instance?.Sequence ?? 0;
+            var observation = builders.Request(identity, sequence, director?.DirectorObservationId, outcome, start);
+            Write(builders, TelemetryStartType.SceneRequest, identity, observation,
+                outcome.Status == SceneRequestStatus.Ready, TelemetryLevel.Verbose, sequence);
         }
+
+        internal static long ObservationMicroseconds()
+            => LoadProbeTelemetry.ObservationMicroseconds();
 
         // ─── 組立の既定。観測の primitive はここだけに置く（位置と回数は SceneTelemetryAssemblyBoundaryTests が固定する） ───
 
@@ -166,14 +250,61 @@ namespace OneStarMaker.Runtime.SceneSystem
             return new Observation(outcome.ToString(), elapsedMs, timer != null ? startTicks : end, end);
         }
 
+        internal static RequestStart BuildRequestStart()
+            => new(ObservationMicroseconds(), DateTime.UtcNow.Ticks, UnityPlayerLoopFrameObservation.TryGetCurrentFrame());
+
+        private static Observation BuildRequest(string identity, long instanceSequence, long? directorObservationId,
+            SceneAddOutcome outcome, RequestStart start)
+        {
+            var endMicroseconds = ObservationMicroseconds();
+            var elapsedMs = (endMicroseconds - start.Microseconds) / 1000.0;
+            var end = DateTime.UtcNow.Ticks;
+            var endFrame = UnityPlayerLoopFrameObservation.TryGetCurrentFrame();
+            var stage = outcome.Status switch
+            {
+                SceneRequestStatus.Ready => "Ready",
+                SceneRequestStatus.Withdrawn => "Withdrawn",
+                SceneRequestStatus.Rejected => outcome.Rejection switch
+                {
+                    SceneRejectReason.ParentLeaving => "Rejected.ParentLeaving",
+                    SceneRejectReason.ParentEnded => "Rejected.ParentEnded",
+                    SceneRejectReason.DirectorClosed => "Rejected.DirectorClosed",
+                    SceneRejectReason.ReleaseFailed => "Rejected.ReleaseFailed",
+                    _ => "Rejected.Unknown",
+                },
+                _ => outcome.End?.Reason switch
+                {
+                    SceneEndReason.Removed => "NotReady.Removed",
+                    SceneEndReason.ParentRemoved => "NotReady.ParentRemoved",
+                    SceneEndReason.Withdrawn => "NotReady.Withdrawn",
+                    SceneEndReason.Failed => "NotReady.Failed",
+                    SceneEndReason.DirectorClosed => "NotReady.DirectorClosed",
+                    SceneEndReason.ReleaseFailed => "NotReady.ReleaseFailed",
+                    _ => "NotReady.Unknown",
+                },
+            };
+
+            return new Observation(stage, elapsedMs, start.UtcTicks, end,
+                TelemetryPayload.ForSceneRequest(identity, stage, instanceSequence, directorObservationId, endMicroseconds),
+                start.Frame, endFrame);
+        }
+
         private static TelemetryRecord BuildRecord(TelemetryStartType name, string identity, in Observation observation,
             bool success, TelemetryLevel level, long instanceSequence)
-            => new TelemetryRecord(
+        {
+            // 要求は別々の境界で観測済み。現在 frame で欠測を埋める通常の補完を通さない。
+            var preserveObservedFrames = name == TelemetryStartType.SceneRequest;
+            return new TelemetryRecord(
                 AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
                 observation.StartTicks, observation.EndTicks, observation.ElapsedMs, success, null, level,
                 new Metadata(sceneFrom: -1, sceneTo: -1),
+                sessionId: preserveObservedFrames ? UnitySessionCorrelationContext.SessionId : string.Empty,
+                producerSequence: preserveObservedFrames ? UnitySessionCorrelationContext.NextProducerSequence() : 0,
+                unityFrameAtStart: observation.StartFrame,
+                unityFrameAtEnd: observation.EndFrame,
                 payload: observation.Payload
                     ?? TelemetryPayload.ForLifecycle(identity, observation.Stage).WithInstanceSequence(instanceSequence));
+        }
 
         private static SpanObservation BuildLoadSpan(in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after,
             string identity, SceneLoadOutcome outcome, long instanceSequence)

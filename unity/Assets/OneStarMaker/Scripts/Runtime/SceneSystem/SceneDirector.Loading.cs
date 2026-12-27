@@ -1256,7 +1256,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                     _live.Add(instance);
                 }
 
-                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(TelemetryBuilders, sceneIdentify, instance.Sequence, DirectorObservationId);
                 _currentScenes.TryGetValue(sceneResource.Parent != null ? sceneResource.Parent.Identity : string.Empty, out var parentPair);
                 if (sceneResource.Parent == null)
                 {

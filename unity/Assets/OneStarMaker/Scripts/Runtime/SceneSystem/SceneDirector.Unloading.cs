@@ -495,7 +495,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // Game が上書きする Dispose(bool) は片付けの code（Framework の資源の解放は上で済んでいる）。
             RunCleanupSync(pair.Lifetime, "Dispose", pair.SceneBase.Dispose);
-            pair.SceneBase.Lifecycle.CloseCurrentPhase();
             _currentScenes.Remove(sceneIdentify);
             pair.PendingUnload = false;
             pair.ParentReclaim = false;
@@ -715,7 +714,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             RunCleanupSync(pair.Lifetime, "Dispose", pair.SceneBase.Dispose);
-            pair.SceneBase.Lifecycle.CloseCurrentPhase();
             _currentScenes.Remove(sceneIdentify);
             pair.PendingUnload = false;
             pair.ParentReclaim = false;

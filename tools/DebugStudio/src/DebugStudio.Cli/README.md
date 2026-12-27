@@ -12,6 +12,14 @@ Repeat `--input`, `--name`, `--target`, `--stage`, or `--session` to select mult
 
 `ScenePhase` stage names are Scene states; `SceneLoad` stages are `Completed`, `AlreadyActive`, `Joined`, `Canceled`, `Failed`; `SceneUnload` stages are `Completed`, `Joined`, `NotManaged`, `AlreadyUnloading`, `AlreadyDeferred`, `CancelRequested`, `Deferred`, `Failed`. A request completion is not a precise match to a Scene lifetime. `compare` excludes only joined `SceneLoad` rows from duration metrics.
 
+Scene load probes are saved at Summary level and can be read together with a frame summary:
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name FrameIntervalSummary --name ContentSceneLoad --name UpdateActivationGate --name SceneLoadPeriod
+```
+
+`ContentSceneLoad` stages are `Completed`, `AlreadyLoaded`, `Canceled`, and `Failed`. `UpdateActivationGate` stages identify the first request source (`ElementRegistered` or `SceneAdded`). `SceneLoadPeriod` stages are `Stable`, `RemovedStable`, `RemovedStopped`, and `Failed`. Optional duration fields stay absent when their interval was not observed; zero is a measured value. The shared `probeSequence` identifies gaps among the three span types in the session.
+
 ### Reading distance streaming observations
 
 ```sh
@@ -21,6 +29,8 @@ debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson 
 Read the full session across its rolling files to check detail sequences, full snapshots and `TickEnd`. Add `--target Spring_Cell_0_3` to inspect one candidate. Match that candidate’s `AddIssued.spanId` to the bind and end rows’ `parentSpanId`. Match the bind to the `Initializing` ScenePhase row with the same session, `directorObservationId` and `instanceSequence` and an observation timestamp. That marker records the transition to Stable. Use `observationMicroseconds` for durations from the same session and process. An omitted field means the value was unavailable.
 
 See the [StreamingStats contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) for coverage, demand wait, stale arrivals and cancellation counts.
+
+To read Add request timing in a Verbose capture, add `--name SceneRequest`. The `Ready` row records the time from request construction to publication, and `observationMicroseconds` marks the end on the same monotonic clock. Match it to the Stable marker by session, target, `directorObservationId`, and `instanceSequence`. Joins and requests to an already-Ready instance can share those keys. Use the scenario and the number of matching rows to identify the creation request. `SceneRequest.parentSpanId` does not link to `AddIssued.spanId`. If more than one row remains possible, treat the creation request timing as unknown. Both instance IDs are optional.
 
 ### Asset retention after a Scene unload
 

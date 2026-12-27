@@ -12,7 +12,9 @@ dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOffline
 
 引数なしで、群 `k2a-wide` の外の全部を流す。`k2a-wide`（33 件）は所要が長いので、`--group k2a-wide` を付けた時だけ流れ、CI にも入らない（`--only` と合わせれば、複数の process に分けて流せる）。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。`--group k1a|k1a-incremental|k1a-chain|k1a-grid|k1b|k1b-grid-abandon|k1b-siblings|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ。`k1a` は `key:`・`case:`・`cost:`・`hazard:`・`explore:` の検査で、そのうち `explore:incremental` は `k1a-incremental`、`explore:chain`・`explore:chain_plain` は `k1a-chain`、`explore:grid_*` は `k1a-grid` に分ける。`k2a` は見限りの検査（`abandon-case:`・`abandon-hazard:`）、`k2a-late` は `abandon-late:` のうち CI に収まる形、`k2a-never` は `abandon-never:` のうち CI に収まる形（`abandon-never:grid_*` は `k2a-never-grid`）、`k2a-wide` は `abandon-late:`・`abandon-never:` の残りの広い形、`k1b` はそれ以外（`k1a-copy:`・`explore-today:`・`gen-sync`・`gen-reach`・`row-delta1c` と、今の契約の変種を流す `abandon-today-hazard:`・`abandon-today-case:`）で、そのうち `abandon-today-*` と `explore-today:grid_*` は `k1b-grid-abandon`、`explore-today:siblings` は `k1b-siblings` に分ける。どの検査もちょうど 1 つの群に入る（`Program.cs` の `GroupOf`）。`--list` は選ばれる検査の id だけを出し、検査を流さない（`--group` と合わせて、群の和が引数なしの run と同じかを確かめる時に使う）。
 
-CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で、`k2a-wide` の外の群ごとに 11 の job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)` など）に分けて流す。全部を 1 つの job で流すと、遅い runner で job の上限の 30 分を越えたためである（探索の予算は減らしていない）。`gen-sync` は同じ run の `explore-today` の探索の結果を使うので `k1b` に置く。検査を足す時は、その id の接頭辞がどの群に入るかを確かめる。
+CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で、`k2a-wide` の外の群ごとに 11 の job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)` など）に分けて流す。群の一覧は `tools/offline-test-matrix.json` に在る。**流れるのは、この検査の入力が変わった時だけである**（PR でも、`develop`・`main` への push でも同じ）。入力は、`tools/offline-test-scope.ps1` が csproj から導く: `tools/SceneKernelOfflineTests/` の下（この README などの Markdown は除く）と、csproj が link する file（`Kernel/*.cs`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/*.cs`）。workflow・その script・一覧のどれかが変わった時と、差分を取れない時も流れる。入力に触れない PR では job が skipped になるので、CI が緑でも、この検査が流れたとは限らない。全部を 1 つの job で流すと、遅い runner で job の上限の 30 分を越えたためである（探索の予算は減らしていない）。`gen-sync` は同じ run の `explore-today` の探索の結果を使うので `k1b` に置く。検査を足す時は、その id の接頭辞がどの群に入るかを確かめる。
+
+絞るのはこの検査だけで、ほかの offline の検査（Sound・Input など）は常に流れる。Update・Camera・UI・AssetManagement・Sound・Input だけの変更や、`Kernel/` の下の `.meta` だけの変更では、この検査の 11 job は流れない。**この検査が実行時に読む file を足す時は、その file が csproj の入力に入っている事を確かめる**（入っていないと、その file だけを変えた時に検査が流れない。`tools/offline-test-scope.tests.ps1` の見張りが、読む箇所の変化で落ちる）。
 
 出力は検査ごとに 1 行で、先頭は `PASS`・`FAIL`・`INCOMPLETE`、次に検査の id。`FAIL` の行の次に、違反した検査の記号と反例の手順を出す。最後の行は `TOTAL`（件数と全体の所要の秒）。終了コードは全部が `PASS` の時だけ 0。
 
@@ -24,7 +26,8 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 - 規模の上限は、**1 回の撤去で閉じる個体 256**（撤去する個体自身と、一緒に閉じる子孫）。1 回の `Remove` の呼び出しの中で全部終わるのは、次の 4 つが揃う時だけである（`cost:limit_<形>`）: 対象が全部 Ready、その `Remove` が保留されない（必須の子への `Remove` は、必須の鎖の上の親が Ready になるまでと、祖先の遅らせた `Remove` が効くまで保留する）、出口の段が全部同期に成功する、通知の受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（歩の上限 10,000 を超えれば例外になる）。
 - 保証しない事が 2 つ在る。(1) 歩の上限は 1 回の pump 全体で数え、通知の受け手から再入した Add・Remove も同じ数に入る。1 回に閉じる個体が 1 つでも、受け手が出し入れを続ければ上限に達する。(2) 戻らない段が在れば、`Remove` は未決着の待ち手を返して戻る（Logic など。待たないのは `OnStabled` と、退場してよくなった個体の `ViewIn` だけ）。
 - 個体を受ける API（`Remove`・`Abandon`・`AddChild`・`Complete`）と `Withdraw` は、別の中核の個体を `ArgumentException` で断る（`case:foreign_instance_rejected`）。
-- 残る費用は、個体の数の二次である（1 歩ごとに全部の個体を見直す）。上限の中で足りるので直さない。
+- 中核が見直すのは、pump の始めは全部の個体、その後は変わった個体と、それを待っていた個体だけである（`Kernel/KernelRecheck.cs`）。選ぶ個体と順は、毎周、全部の個体を見直した時と同じ（`recheck:diff`）。候補と待ち手は pump の間だけ持ち、pump を抜けると空になる（`recheck:clean`）。1 つの親と 255 の子の撤去で個体を見る回数は約 12 万で、毎周全員を見直す形の約 142 万の 9% である（`recheck:looks`）。事実を書く所を足す時は、書いた個体を `Changed` で伝える（伝え忘れると、その個体を待つ個体が同じ pump の中で進まない）。
+- 中核の生成引数 `rescanAll`（internal）は、毎周、全部の個体を見直す形で動かす。比べる検査と、契約の変種だけが使う（変種は、待つ相手の表を持たないので、いつもこの形で動く）。
 - 調べた数は `Kernel/KernelScanProbe.cs` の `Look` で数える。中核の繰り返しの本体と、list・配列を端から探すか詰める呼び出しの前で呼ぶ。数えるのは記号 `OSM_KERNEL_SCAN_PROBE` を定義した build だけで、定義するのはこの project だけ（製品の build では呼び出しが消える）。中核に繰り返しを足す時は `Look` も足す。
 
 ## 退場の 2 つの規則
@@ -42,6 +45,9 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 | `case:<id>`（31 件） | 契約の例。入力列と、先に書いた期待（観測の語彙: API の呼び出し、段の完了と結果、port が受けた効果、`SceneState` の遷移、要求と Remove の結果）。30 件は、1 件ごとに、個体を前から見る中核（生成引数を渡さない既定）と後ろから見る中核の両方で流し、両方が期待と合う時だけ `PASS`（`orders=2`）。残りの `foreign_instance_rejected` は、既定の順の中核を 2 つ使って 1 回流す。方向ごとに違う期待を持つのは `reentry_follows_creation_order` だけ | `KernelContractCases.cs` |
 | `cost:roundtrip_<形>`（6 件） | 出入りを 1,025 回繰り返しても、中核（と中核の型の static）から辿れる object の数・list と配列の要素の数（2 回目と 1,024 回目の後）と、1 往復で調べた数（2 回目と 1,025 回目）が同じで、生きている個体だけを持つ | `KernelCostChecks.cs` |
 | `cost:limit_<形>`（5 件） | 256 個体の親を 1 回の `Remove` で外すと、例外が出ず、戻った時に全部の個体が終わっている | `KernelCostChecks.cs` |
+| `recheck:diff` | 乱数の操作の列（API、段の完了、port の中からの再入。木 2 つ × 種 200 × 見る順の 2 方向、1 本 200 操作）を、「変わった個体だけを見直す」中核と「毎周全員を見直す」中核に流し、port が受けた効果の列と終わりの状態が同じ。違えば、木・種・方向と最初の差を出す。列の中で、同じ名前の閉じていない兄弟・遅らせた `Remove` が効く・隔離と見限りの後ろの待ち手・再入の `Add` と `Remove`・切り離した `ViewIn`・解放に失敗した子を待つ親が、どれも 1 回以上起きている | `KernelRecheckChecks.cs` |
+| `recheck:clean` | 同じ列で、最外の API を抜けるたびに、見直しの候補・待ち手・仲間の控えが空で、個体に足した欄（`Recheck*`）が既定値。再入の API が戻った時点では見ない。個体は、作られた全部（終わった物を含む）を見る | `KernelRecheckChecks.cs` |
+| `recheck:looks` | 1 つの親と 255 の子の撤去で、個体を見た回数が 142,000 以下（後から遅くなった時に落とす） | `KernelRecheckChecks.cs` |
 | `hazard:<id>`（15 件） | hook がある Remove を出し、その完了を hook の中で待つ形。期待は「止まる」（L1 の違反が出る。利用者に禁じる待ち）か「止まらない」 | `KernelHazards.cs` |
 | `explore:<id>`（57 件） | シナリオごとの状態の全探索。名前つきの 21 件と、3 個の名前の形の総当たり `grid_<形>_<A の種類>_<B の種類>_<予算>` の 36 件。行に状態の数・遷移の数・C1 で比べた遷移の数（`c1=`）・完了しうる段が無い状態の数・世代の上限で打ち切った枝の数・所要・到達の目標の達成（`goals=`）を出す | `KernelScenarios.cs` |
 | `k1a-copy:<id>`（36 件） | K1b: 契約の例 21 件と await の地図 15 件を K1b の台本の語彙に写した物（`KernelComparison/Core/ComparisonCases.cs`）を、既定の中核の adapter で流し、写した期待（`Core/KernelCopyExpectations.cs`）を当てる。台本の写し損ねと adapter の誤りを見る | `Program.cs` |
