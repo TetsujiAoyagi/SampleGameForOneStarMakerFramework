@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 凍結済み、Phase B 未着手）
+- status: `B`（revision 1。§4 の B-1 の実装まで完了。発見 C と独立レビューは未着手、B-2 は未着手）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
-- implementation head commit: `未固定`（2 点取る。§4 の Hα と Hβ）
+- implementation head commit: `041db3c0911db4ffbefe30a89d2b230c5846731b`（B-1 の実装。Hα の候補。2 点取る。§4 の Hα と Hβ）
 - A3 凍結記録: 2026-12-27、owner が、外部計画レビュー 2 巡目の 2 件に対応したら凍結すると指示した（条件は、2 件の修正と、追加した合成の場合を含む最終版の照合の合格）。2 件は反映済みで、照合は 35 件とも期待と一致した（§5.1）。対象は revision 1。承認の時の PR の head は `3673b6f4a2ff86a90694f2e6a91deb03819b40c3` で、凍結版はそこに §5.1 の「外部計画レビュー 2 巡目」と「最終版の照合」の反映を足した、この票を含む commit
 - risk: `high`（ロードの並行処理、close の寿命、初めての Player での実経路の観測）
 - owner: root
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成（Hα と Hβ で 1 つずつ）
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B の実装担当（新しいセッション）。範囲は **§4 の順序 1 の B-1 だけ**で、幅の切替と測定用の build（B-2）には触れない。B-2 は、Hα の E・P の判定が GO になり、§2.5 の W の再分割の 4 を判断した後に、別の起動で行う。開始の時に §4 の開始条件に従って `develop` を取り込む（凍結の時点で PR #352 の分が進んでいる。Update の層の走査の修正）。読む範囲は §0〜§5。必要な権限は、この repo への書き込みと push、対象を限定した Editor の操作とコンパイルの確認。凍結した条件・責務の配置を変える必要が出たら、§2.5 の停止規則と §4 の戻す条件に従って止める。B-1 の出口で commit し、implementation head の欄（Hα の候補）と票を更新して PR へ push する。判定 C・C' と実測は行わない。implementation base / head は上の行を正とする
+- 引継ぎ票: 次は **B-1 の発見 C と独立レビューの担当**（別々の新しいセッション。独立レビューは発見 C と外部実装レビューの所見を受け取らずに行う）。対象は implementation head の行の commit。読む差分は、B の開始の時に取り込んだ `develop`（`da0104c6`、PR #352 の分）から implementation head まで。implementation base の行からの差分には PR #352 の分も入るが、このスライスの変更ではない。読む範囲は §0〜§6 と差分。必要な権限は repo の読み取りと、限定した test の実行。指摘が在れば B-1 の実装担当へ差し戻し、無ければ Hα を固定して判定（E、続けて P）へ進む。B-2（幅の切替と測定用の build）は、E・P の判定が GO になり、§2.5 の W の再分割の 4 を判断した後に、別の起動で行う。実測と判定 C・C' は未実施
 
 ## 1. 目的と対象外
 
@@ -492,11 +492,32 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 
 ## 6. Phase B 実装結果
 
-未着手。
+### B-1（§4 の順序 1）
+
+- 開始の時に `develop`（`da0104c6`）を取り込んだ。進んでいたのは PR #352（Update の層の走査の修正）だけで、§3 の配置・契約に触れない。
+- 実装: 責務マップのうち B-1 の行を全部。log の抜けの修理、駆動役・経路・installer と 2 つの Scene の口、受領書の `extraScriptingDefines`、Harness の関数の移動、`reference-flight.ps1`（E・P・WE・WP の並び）、test。asmdef の参照・`SceneState`・Telemetry の name と payload は変えていない。public にしたのは、`DependOnAll` が使う `ReferenceFlightDriver` と、既存の Scene・factory の省略できる引数だけ。
+- HANDOFF との差（配置と条件は変えていない）:
+  - 行数が見込みを超えた。`ReferenceFlightDriver.cs` 312 行（見込み 190）、`DebugSocketRealtimeStream.cs` 約 +95 行（見込み +30）、`reference-flight.ps1` 357 行（見込み 320）。どれも責務は 1 つのままで、増えたのは失敗の経路と理由の comment。
+  - `reference-flight.ps1` の Player の run は、identity とセルの中心の対応を Player から読めないので、Editor の run が保存した `cell-centers.json` を引数で受け取り、写して残す。中には content の revision も入る。
+  - `reference-flight.ps1` は、受領書の define で Player の種類の取り違えを起動の前に拒み、開始の行の周回・Level・profiler が指定と違う run を止める。値の合否は判定しない。
+  - 責務マップに無い変更は 2 つ。`tools/Harness/tests/ScenarioDriver.Tests.ps1` に新しい driver の dry-run の test を 1 件足した。`tools/Harness/README.md` の「driver が import するのは `Scenario.psm1` だけ」に、`DebugStudioCapture.psm1` の例外を書いた。
+  - `PlayerBuildKindDefinesTests` は、受領書の欄の分だけを B-1 で作った。測定用の種類の分は B-2 で足す。
+- 実行した確認（implementation head と同じ内容の working tree。判定の証拠ではない）:
+  - Unity の EditMode。§5 の B-1 の起点 filter に、変えた型を使う既存の test（`GameSceneFactoryTests`・`PlayerBuildKindDefines`・`SceneFlowTests`・`MessagePackZLoggerFormatter`・`InvalidCompanionConfigStartup`・`UpdateCoordinator`）を足し、160 件中 160 件が成功。
+  - offline test: `ReferenceFlight`、`S94aListeners`、`S94cFrameTelemetry`、`Scenario`（25 件）、`ScenarioUnity`（31 件）、`ScenarioDriver`（23 件）、`Harness`（38 件）が全部成功。移した関数の本文は、移す前と 1 行も違わない事を差分で確かめた。
+  - `contract-audit` と `docs-audit` は違反 0。
+  - `reference-flight.ps1` が Editor へ送る読み取りと準備の C# は、Unity 同梱の compiler で今の assembly に対して compile できる事だけを確かめた。
+- 未実行:
+  - `reference-flight.ps1` の本番の run（Editor・Player とも。動かしたのは offline test と dry-run だけ）。検証用の checkout `reference-flight-E` に content を install する所と、Editor での `spring-full` も未確認。
+  - 関数を移した後の `s94a-streaming-stats.ps1` の本番の run。
+  - 受領書の新しい欄を持つ Player の build。
+  - 誤った実装の patch（X1〜X6・X12〜X14・X18）の run と、全 EditMode 回帰（それぞれ判定 C と全回帰ゲートで行う）。
+- implementation head commit: `041db3c0911db4ffbefe30a89d2b230c5846731b`
+- Phase B 担当: root の、Phase A とは別のセッション。
 
 ### 動作確認
 
-未実施。
+- 未実施。経路・4 つの口・再入場の初回の確認は Phase A の疎通で済んでいて（§1.1）、B で同じ確認の run は行わない（§5.2）。実機の観測は判定 C が Hα で取る。
 
 ## 7. Phase C
 
