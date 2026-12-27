@@ -8,6 +8,8 @@
 > 関連: HLOD / Proxy ティアの詳細は将来の §22 に分離する（本書はインターフェース予約のみ）
 >
 > 本書が固定して残るのは政策/メカニズム分離（D-3 / D-4）、生成時の非破壊契約、受入値、チケット履歴である。格子座標をランタイムのキーにしている記述は**当時動いていた経路**であり、一般化先ではない。**距離政策のキーは identity へ、R-3 は候補フラグへ移行済み**（実装値は `STREAMING_CURRENT_SPEC.md`）。factory と `CellScene` は `StreamByDistance` / `Parent` で分類し、距離候補は active Season の子から選ぶ。一回限りの S-4b 生成器は撤去済みである。
+>
+> 本書の §5 の表と日付つきの完了記録に出る `AddScene` / `UnloadScene` / `SwitchScene`（とその内部の method・引数）は、記録した当時の入口の名前である。今は無く、Scene の出し入れは `IScenes`、画面の切替は `ISceneTransitions` が持つ（[§05](05-scene.md) §5.5・§5.14）。
 
 ---
 
@@ -70,7 +72,7 @@
 | D-2 | **Full ティアのロード機構は SceneDirector のシーンツリーに乗せる** | セル=シーンである以上、シーンのライフサイクル管理は必須であり、それは SceneDirector の責務そのもの（§3.2 参照） |
 | D-3 | **ロード判断は常駐の `WorldStreamingController`（純 C#）に集約**。セル自身は判断しない | アンロード済みセルには判断主体（SceneBase インスタンス）が存在しないため、外部常駐者が構造的に必須。SceneLifecycleManager 唯一オーナー原則とも整合 |
 | D-4 | **2層構成**: Controller = ポリシー（あるべき集合の計算）、SceneDirector = メカニズム（Full ティア）、AssetManagement 直 = メカニズム（Proxy ティア予約） | ポリシー/メカニズム分離。バックエンド差し替え（§11 撤退ライン）を Controller 内部の実装交換で済ませられる |
-| D-5 | セルは `AddScene` / `UnloadScene` 専用。`SwitchScene` / 履歴 / `TransitionPlan` には決して乗せない | 画面遷移の語彙とストリーミングの語彙を混ぜない。履歴汚染防止 |
+| D-5 | セルは `IScenes`（`AddChild` / `Remove`）専用。遷移（`Switch` / `GoBack`）と履歴には決して乗せない | 画面遷移の語彙とストリーミングの語彙を混ぜない。履歴汚染防止 |
 
 ### 3.2 SceneDirector 採用のトレードオフ判定
 
@@ -84,11 +86,11 @@
 
 | 既存機能 | ストリーミングでの意味 |
 |---|---|
-| `UnloadScene` のキャンセル窓判定 + `_pendingUnloads` | ロード中セルへのアンロード要求が宣言的に収束する（窓内なら即キャンセル、PoNR 通過後は Stable 到達直後に自動アンロード） |
-| `AddScene` の重複要求スキップ / アンロード完了待機 | Controller は差分を投げるだけでよい |
+| `Remove` のキャンセル窓判定 + 保留 | ロード中セルへのアンロード要求が宣言的に収束する（窓内なら即キャンセル、PoNR 通過後は Ready の直後に自動アンロード） |
+| `Add` の合流 / 旧い個体の終わりを待つ次の世代 | Controller は差分を投げるだけでよい |
 | `LoadType.OnDemand` の子シーン | World コンテナ配下にセルをぶら下げ、親ロード時に自動ロードさせない |
-| 3フェーズ再帰アンロード | World 親の `UnloadScene` 1回で全ロード済みセルが正しい順序で破棄される（InGame 退出処理） |
-| `AddScene`/`UnloadScene` のテレメトリ span + メモリ差分 | セルロードの観測が既定で付く |
+| 3フェーズ再帰アンロード | 親の個体の `Remove` 1回で全ロード済みセルが正しい順序で破棄される（InGame 退出処理） |
+| ロードと撤去のテレメトリ span + メモリ差分 | セルロードの観測が既定で付く |
 | `SceneBase.BindAssets` + `OnPreLoadedImpl` | セルの重量アセットをキャンセル可能なフェーズでプリフェッチできる（§7 R-1） |
 
 ---
@@ -108,7 +110,7 @@ flowchart TB
         AM["AssetManagement\n(Proxy ティア: 将来 §22)"]
     end
 
-    WSC -->|"差分: AddScene(cellId) / UnloadScene(cellId)"| SD
+    WSC -->|"差分: AddChild(season, cellId) / Remove(cell)"| SD
     WSC -.->|"将来: プロキシメッシュ Load/Release"| AM
 ```
 
@@ -136,7 +138,7 @@ Cell は「距離ストリーミングの境界」であると同時に、**人�
 |---|---|
 | 距離判断の単位 | 常に Cell。`WorldStreamingController` は Cell identity だけを見る |
 | Full ティア | Unity シーンを SceneDirector で Load（Prefab 直ストリーミングへ逃げない） |
-| 子の LoadType | 既定 `OnDemand`。Cell `AddScene` で Environment 等は自動ロードされない |
+| 子の LoadType | 既定 `OnDemand`。Cell を出しても Environment 等は自動ロードされない |
 | 子の明示ロード | `SessionCellCompanionLoadDriver` が resident Cell の `Children` を列挙し、起動時 companion set に入る職種 child を、Cell の個体（季節の個体の下で Ready）を親に `AddChild` で出す |
 | 子の Unload | 親 Cell Unload の再帰破棄に任せる（ダングリング防止）。ロード時の引っ張りとは別 |
 | フォルダ境界 | Scene identity の実行単位とディスクフォルダを揃える。実行物は `SampleGame/.../InGameSession/Seasons/` 配下に集約 |
@@ -258,7 +260,7 @@ Addressables グループ登録 (既存の AddressablesGroupSyncFilter を流用
 |---|---|---|---|
 | R-1 | 重量アセット（テクスチャ群・プレハブ群）は `OnPreLoadedImpl` の `Assets.LoadAsync` でプリフェッチする（キャンセル窓内 = 高速通過時に中止可能）。Unity シーン本体は参照とレイアウトのみの軽量構成とし、PoNR 区間を最小化する | セルテンプレート + コードレビュー | 規約 |
 | R-2 | セルは UIView を持たない | CellScene 基底クラスが UIView 検索を行わない | 構造的強制 |
-| R-3 | 距離政策の候補を `SwitchScene` / `GoBack` / `TransitionPlan` に乗せない（D-5） | `SwitchSceneCore` 冒頭で対象 `SceneResource.StreamByDistance` を検査し、候補なら `InvalidOperationException` | 構造的強制 |
+| R-3 | 距離政策の候補を遷移（`Switch` / `GoBack`）に乗せない（D-5） | 遷移の層が、進行の印・表示・履歴に触る前に対象 `SceneResource.StreamByDistance` を検査し、候補なら `InvalidOperationException` | 構造的強制 |
 | R-4 | セルの `LoadingDisplayType` は常に `None` | Controller が固定値で呼ぶ | 構造的強制 |
 | R-5 | セル内オブジェクトはセル外のシーンオブジェクトを参照しない（隣接セルとの直接参照禁止） | コードレビュー | 規約 |
 | R-6 | **S-4b の一括生成器は HEAD に残さない。** 旧 `HandAuthored` 保護は撤去済みの `CellPopulationPlan` が担っていた | 生成器削除 + 再実行メニューなし | 構造的強制 |
@@ -277,7 +279,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
         EnqueueLoad(cell, priority: DistanceOrder(cell, focusPosition))
 
     foreach cell in current - retain:       // 出るセル
-        director.UnloadScene(cell).Forget() // 窓内キャンセル/保留は SceneDirector が収束させる
+        backend.RequestRemove(cell)         // 窓内キャンセル/保留は SceneDirector が収束させる
 
     PumpLoadQueue(maxInFlight)              // 同時ロード数制御
 ```
@@ -299,7 +301,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 - **`ISceneStreamingBackend`**（`AddCell` / `RemoveCell` の2メソッド程度）を Controller と SceneDirector の間に挟む。これが §11 撤退ラインの差し替え点になり、Proxy ティア（§22）も同型のバックエンドとして追加する
 - **backend の組み立て。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体（`ISceneInstance`）から組み立てる（具象の `SceneDirector` を受ける constructor は親を持たない互換）。親を持つ backend は、`RequestAdd` を親の下の `AddChild`（priority・Verbose・表示なし）で出し、`RequestRemove` を名前の最新の世代がその親の下に在る時だけ個体の `Remove`（撤去の span は Verbose）で出す。別の親の下の同じ名前の個体には触れない。親は構築の時の個体の参照で持ち、差し替えない。季節の枝は枝ごとに backend を作る（§4）。親が閉じた後の `RequestAdd` は拒否で終わり、`WorldStreamingController` が観測する。`RequestRemove` の完了は個体の寿命の終わり（ロード中のセルは Ready の後に外れてから）で、`WorldStreamingController` はその間 in-flight の印を持つ（政策は変わらない）
 - **`IsLoaded` の意味。** 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（`ISceneInstance.IsAvailable`）時だけ true。親を持つ backend は、その個体の `Parent` が親と同じ参照である事も求める。Ready の前（Stable を含む）と撤去の始まった後は false
-- **枝の閉じ方。** 季節の枝は、発行元を止めた後に季節の個体の `Remove` を 1 回 await して閉じる（§4 の「シーンツリー構成」）。名前の旧い Unload と Game の台帳の待ちは枝の撤去に使わない。撤去の間に止まる前の発行元が出した名前だけの Add は、閉じている季節の下には受理されず拒否で終わり、枝を作り直さない（[§05 §5.14](05-scene.md)）
+- **枝の閉じ方。** 季節の枝は、発行元を止めた後に季節の個体の `Remove` を 1 回 await して閉じる（§4 の「シーンツリー構成」）。名前だけの撤去と Game の台帳の待ちは枝の撤去に使わない。撤去の間に止まる前の発行元が出した名前だけの Add は、閉じている季節の下には受理されず拒否で終わり、枝を作り直さない（[§05 §5.14](05-scene.md)）
 
 ---
 

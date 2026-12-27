@@ -57,7 +57,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         public int UnloadCallCount { get; private set; }
 
         /// <summary>Update の活性化の gate の今の規則の写しが持つ、遷移の途中の Scene の名前（<see cref="UpdateActivationGateOracle"/>）。</summary>
-        private readonly HashSet<string> _legacyUnstableSceneIds = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _notifiedUnstableSceneIds = new(StringComparer.Ordinal);
 
         /// <summary>
         /// テスト用 SceneDirector を生成する。
@@ -75,14 +75,14 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         {
             // test の購読より先に購読する。通知の順に写しを進め、通知のたびに読み口と突き合わせる。
             // 購読は Director の Dispose（通知の subject の破棄）で終わる。
-            OnSceneEvent.Subscribe(CompareWithLegacyGate);
+            OnSceneEvent.Subscribe(CompareWithNotifiedGate);
         }
 
         /// <summary>
         /// 今の規則の写し（UpdateSystemHost が通知を積み上げていた規則。移行の前の base commit の 113〜146 行）を進め、
         /// 読み口 <see cref="SceneDirector.HasSceneInTransition"/> と突き合わせる。通知の中では投げず、log にも出さない。
         /// </summary>
-        private void CompareWithLegacyGate(SceneEvent sceneEvent)
+        private void CompareWithNotifiedGate(SceneEvent sceneEvent)
         {
             try
             {
@@ -91,11 +91,11 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                     case SceneEventType.StateChanged:
                         if (sceneEvent.State == SceneState.Stable || sceneEvent.State == SceneState.AfterUnloading)
                         {
-                            _legacyUnstableSceneIds.Remove(sceneEvent.SceneIdentify);
+                            _notifiedUnstableSceneIds.Remove(sceneEvent.SceneIdentify);
                         }
                         else
                         {
-                            _legacyUnstableSceneIds.Add(sceneEvent.SceneIdentify);
+                            _notifiedUnstableSceneIds.Add(sceneEvent.SceneIdentify);
                         }
 
                         break;
@@ -103,30 +103,30 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                     case SceneEventType.Added:
                     case SceneEventType.Removed:
                     case SceneEventType.CancelCleanedUp:
-                        _legacyUnstableSceneIds.Remove(sceneEvent.SceneIdentify);
+                        _notifiedUnstableSceneIds.Remove(sceneEvent.SceneIdentify);
                         break;
                 }
 
-                if (_legacyUnstableSceneIds.Count == 0)
+                if (_notifiedUnstableSceneIds.Count == 0)
                 {
                     return;
                 }
 
                 UpdateActivationGateOracle.RecordComparison();
                 var anyLive = false;
-                foreach (var identity in _legacyUnstableSceneIds)
+                foreach (var identity in _notifiedUnstableSceneIds)
                 {
-                    var lifetime = GetCurrentLifetime(identity);
-                    if (lifetime == null)
+                    var instance = GetCurrentInstance(identity);
+                    if (instance == null)
                     {
                         // 名前が写しに在るのに組が無い。今の規則の別の漏れである。
                         UpdateActivationGateOracle.RecordViolation(
-                            "the legacy set holds '" + identity + "' but the director has no pair (at " + Describe(sceneEvent) + ")");
+                            "the notified set holds '" + identity + "' but the director has no pair (at " + Describe(sceneEvent) + ")");
                         continue;
                     }
 
                     // 終わった個体（解放の失敗の隔離）は、新しい gate が閉じない例外（I2）。
-                    if (lifetime is not SceneInstance { IsEnded: true })
+                    if (instance is not SceneInstance { IsEnded: true })
                     {
                         anyLive = true;
                     }
@@ -135,7 +135,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                 if (anyLive && !HasSceneInTransition)
                 {
                     UpdateActivationGateOracle.RecordViolation(
-                        "the legacy gate is closed by [" + string.Join(", ", _legacyUnstableSceneIds)
+                        "the notified gate is closed by [" + string.Join(", ", _notifiedUnstableSceneIds)
                         + "] but HasSceneInTransition is false (at " + Describe(sceneEvent) + ")");
                 }
             }

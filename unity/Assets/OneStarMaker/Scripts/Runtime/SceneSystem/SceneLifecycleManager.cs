@@ -45,7 +45,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             => _state >= SceneState.PreUnloading
                && _state != SceneState.LoadCanceled;
 
-        /// <summary>ロード開始済みかつアンロード未開始か。AddScene の二重呼び出し判定用。</summary>
+        /// <summary>ロード開始済みかつアンロード未開始か。二重ロードの判定用。</summary>
         public bool IsLoadedOrActive
             => _state is >= SceneState.Loading and <= SceneState.Stable
                && _state != SceneState.LoadCanceled;

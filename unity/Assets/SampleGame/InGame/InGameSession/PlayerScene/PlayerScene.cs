@@ -40,11 +40,10 @@ namespace SampleGame.InGame
         public PlayerScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             ICameraSystem cameraSystem,
             ICameraBackgroundApplier cameraBackgroundApplier)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             _logger = loggerFactory.CreateLogger<PlayerScene>();
             // CameraSystem は任意依存ではない。Composition Root で失敗を確定させ、破棄済み Host への遅延事故を防ぐ。

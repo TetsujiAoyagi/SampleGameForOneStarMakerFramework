@@ -1,3 +1,5 @@
+#nullable enable
+
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
@@ -15,11 +17,10 @@ namespace SampleGame.InGame
         public InGameScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             ICameraBackgroundApplier cameraBackgroundApplier,
             ICameraSystem cameraSystem)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (loggerFactory == null)
             {

@@ -600,7 +600,7 @@ try {
                 return ''
             }
             function Send-ScenarioEditor([psobject]$Context, [psobject]$Session, [string]$Code) {
-                $kind = if ($Code -like '*GetMethod("AddScene")*') { "add:$(Get-FakeScene $Code)" } else { 'send' }
+                $kind = if ($Code -like '*GetMethod("Add")*') { "add:$(Get-FakeScene $Code)" } else { 'send' }
                 $script:fakeCalls.Add($kind)
                 return [pscustomobject]@{ Answered=$true; Value=$(if ($kind -like 'add:*') { 'requested' } else { 'ok' }) }
             }
@@ -619,11 +619,11 @@ try {
             $context = [pscustomobject]@{ DryRun=$false; Case='E1' }
             $r1 = '20261126T150018464Z-690b81d7359d46c2828215ed2fb10f46|' + ('a' * 64)
 
-            # 経路 Built（E1・E2・E4・E5）: AddScene を送らず、初回 Scene Title の記録を読む。
+            # 経路 Built（E1・E2・E4・E5）: Scene の要求を送らず、初回 Scene Title の記録を読む。
             $script:fakeLoads = @{ Title="$r1|ContentDirectory|registered-content-directory|VerifiedDigest" }
             [void](Invoke-Play $context $null 600000)
             $observations = ConvertFrom-Json -InputObject $script:fakeSaved['play-observations.json']
-            Assert (@($script:fakeCalls | Where-Object { $_ -like 'add:*' }).Count -eq 0) "built route sent AddScene: $($script:fakeCalls -join ',')"
+            Assert (@($script:fakeCalls | Where-Object { $_ -like 'add:*' }).Count -eq 0) "built route sent a scene request: $($script:fakeCalls -join ',')"
             Assert ((@($script:fakeCalls | Where-Object { $_ -like 'wait:*' -or $_ -like 'read:*' }) -join ',') -ceq 'wait:Title') "built route reads $($script:fakeCalls -join ',')"
             $title = $observations.loads.Title
             Assert ($title.observed -and $title.revision -ceq $r1.Split('|')[0] -and $title.digest -ceq ('a' * 64) -and $title.sourceKind -ceq 'ContentDirectory' -and $title.providerId -ceq 'registered-content-directory' -and $title.acceptanceBasis -ceq 'VerifiedDigest') "built route Title $($script:fakeSaved['play-observations.json'])"
@@ -639,7 +639,7 @@ try {
             Assert (-not $observations.loads.Title.observed -and "$($observations.loads.Title.reason)".Length -gt 0) 'overlay Title without a reason'
             Assert ($observations.title.observed -and $observations.title.value -ceq 'S42-AC1-UXML-TOKEN') 'overlay title value'
             Assert ($observations.loads.HpGauge.observed -and $observations.loads.OutGameScene.observed -and $observations.loads.OutGameScene.sourceKind -ceq 'EditorSnapshot') 'overlay HpGauge / OutGameScene'
-            Assert ($observations.addTitle.value -ceq 'requested' -and $observations.addHpGauge.value -ceq 'requested') 'overlay AddScene answers'
+            Assert ($observations.addTitle.value -ceq 'requested' -and $observations.addHpGauge.value -ceq 'requested') 'overlay scene request answers'
             Assert ($script:fakeSaved['play-record-after.txt'] -like '*errorCount*') 'overlay record re-read'
 
             # Play に届かない時: 観測の項目を理由つきで残し、Scene を要求しない。

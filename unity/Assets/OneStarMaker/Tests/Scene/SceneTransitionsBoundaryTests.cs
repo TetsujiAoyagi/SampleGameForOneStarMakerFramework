@@ -80,8 +80,6 @@ namespace OneStarMaker.Tests.SceneSystem
         private static readonly HashSet<string> ForbiddenTypes = new(StringComparer.Ordinal)
         {
             "OneStarMaker.Runtime.SceneSystem.SceneDirector",
-            "OneStarMaker.Runtime.SceneSystem.ISceneController",
-            "OneStarMaker.Runtime.SceneSystem.ISceneOperations",
             "OneStarMaker.Runtime.SceneSystem.ISceneQuery",
             "OneStarMaker.Runtime.SceneSystem.SceneBase",
             "OneStarMaker.Runtime.SceneSystem.SceneLifecycleManager",

@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -86,10 +87,10 @@ namespace OneStarMaker.Tests.Rendering.Vfx
         {
             SetupSingleScene("TestScene");
             BindAndCaptureUnitySceneUnload();
-            await Director.AddScene("TestScene", null, CancellationToken.None);
+            await Director.Add("TestScene");
             var handle = SpawnPlaying("TestScene");
 
-            await Director.UnloadScene("TestScene");
+            await Director.Remove("TestScene");
 
             Assert.That(_destroyCountAtUnitySceneUnload["TestScene"], Is.EqualTo(1),
                 "PreUnloading で回収されるべきで、Removed の保険に頼ってはいけない");
@@ -109,11 +110,11 @@ namespace OneStarMaker.Tests.Rendering.Vfx
                 unloadOrder.Add(identity);
                 return capture(identity);
             };
-            await Director.AddScene("Parent", null, CancellationToken.None);
+            await Director.Add("Parent");
             var child = SpawnPlaying("Child");
             var parent = SpawnPlaying("Parent");
 
-            await Director.UnloadScene("Parent");
+            await Director.Remove("Parent");
 
             Assert.That(unloadOrder, Is.Not.Empty);
             Assert.That(ChildDestroyedBefore(unloadOrder[0], (VfxHandle)child), Is.True,
@@ -154,13 +155,13 @@ namespace OneStarMaker.Tests.Rendering.Vfx
         {
             SetupSingleScene("TestScene");
             BindAndCaptureUnitySceneUnload();
-            await Director.AddScene("TestScene", null, CancellationToken.None);
+            await Director.Add("TestScene");
             var old = (VfxHandle)SpawnPlaying("TestScene");
-            await Director.UnloadScene("TestScene");
+            await Director.Remove("TestScene");
             Assert.That(_backend.DestroyCountOf(old.Id), Is.EqualTo(1), "前提: 1 回目の unload で回収された");
             var oldCalls = _backend.CallCountOf(old.Id);
 
-            await Director.AddScene("TestScene", null, CancellationToken.None);
+            await Director.Add("TestScene");
             var created = _backend.CreateCount;
             var renewed = (VfxHandle)SpawnPlaying("TestScene");
 
@@ -169,7 +170,7 @@ namespace OneStarMaker.Tests.Rendering.Vfx
             Assert.That(old.Play(), Is.False);
             Assert.That(_backend.CallCountOf(old.Id), Is.EqualTo(oldCalls), "古い handle の操作は backend に届かない");
 
-            await Director.UnloadScene("TestScene");
+            await Director.Remove("TestScene");
 
             Assert.That(_backend.DestroyCountOf(renewed.Id), Is.EqualTo(1));
             Assert.That(_backend.DestroyCountOf(old.Id), Is.EqualTo(1), "古い instance を二重に回収しない");
@@ -217,15 +218,17 @@ namespace OneStarMaker.Tests.Rendering.Vfx
                 };
             };
 
+            var add = Director.Add("TestScene", cts.Token);
             try
             {
-                await Director.AddScene("TestScene", null, cts.Token);
+                await add;
                 Assert.Fail("OperationCanceledException が throw されるべき");
             }
             catch (OperationCanceledException)
             {
             }
 
+            await add.Instance!.WhenEnded;
             cts.Dispose();
             Assert.That(handle, Is.Not.Null);
             Assert.That(_backend.CreateCount, Is.EqualTo(1), "PreLoading 中の自 Scene 所有は受理する");
@@ -267,14 +270,8 @@ namespace OneStarMaker.Tests.Rendering.Vfx
                 };
             };
 
-            try
-            {
-                await Director.AddScene("TestScene", null, CancellationToken.None);
-                Assert.Fail("InvalidOperationException が throw されるべき");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            LogAssert.Expect(LogType.Exception, new Regex("OnLoaded failure"));
+            Assert.That((await NotReadyAsync(Director.Add("TestScene"))).End.Failure?.Message, Is.EqualTo("OnLoaded failure"));
 
             // 回収経路が実際に出した終端通知を記録する（架空のイベント列を期待値に固定しない）。
             TestContext.Out.WriteLine($"[VfxSystemSceneDirectorTests] OnLoaded failure terminal event: {terminalEvent ?? "(none)"}");
@@ -305,12 +302,12 @@ namespace OneStarMaker.Tests.Rendering.Vfx
                     destroyAttemptsAtRemoved = _backend.DestroyCount;
                 }
             });
-            await Director.AddScene("TestScene", null, CancellationToken.None);
+            await Director.Add("TestScene");
             var h1 = (VfxHandle)SpawnPlaying("TestScene");
             var h2 = (VfxHandle)SpawnPlaying("TestScene");
             _backend.Fault = (op, id) => op == "Destroy" && id == h1.Id ? new InvalidOperationException("destroy") : null;
 
-            await Director.UnloadScene("TestScene");
+            await Director.Remove("TestScene");
 
             Assert.That(_destroyCountAtUnitySceneUnload["TestScene"], Is.EqualTo(2), "h1 の失敗で h2 の回収が止まらない");
             Assert.That(_backend.DestroyCountOf(h1.Id), Is.EqualTo(1));

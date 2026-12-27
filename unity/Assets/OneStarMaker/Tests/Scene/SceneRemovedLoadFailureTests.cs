@@ -154,7 +154,6 @@ namespace OneStarMaker.Tests.SceneSystem
             public ISceneInstance M { get; }
             public SceneRemoval? Removal { get; set; }
             public SceneRemoval? RootRemoval { get; set; }
-            public bool LegacyReturned { get; set; } = true;
         }
 
         /// <summary>
@@ -171,20 +170,6 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync(scenario + " held", () => IsHeldAt(point));
             var run = new Run(scenario, root, request, p, Director.GetCurrentInstance("N")!, Director.GetCurrentInstance("M")!);
 
-            async UniTaskVoid RunLegacy()
-            {
-                try
-                {
-                    await Director.UnloadScene("P");
-                }
-                catch (Exception)
-                {
-                    // 旧い Unload の正常か例外かは問わない（戻る事だけを見る）。
-                }
-
-                run.LegacyReturned = true;
-            }
-
             switch (operation)
             {
                 case "Remove":
@@ -193,10 +178,6 @@ namespace OneStarMaker.Tests.SceneSystem
                 case "RemoveThenRoot":
                     run.Removal = Scenes.Remove(p);
                     run.RootRemoval = Scenes.Remove(root);
-                    break;
-                case "Legacy":
-                    run.LegacyReturned = false;
-                    RunLegacy().Forget();
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(operation), operation, null);
@@ -209,7 +190,6 @@ namespace OneStarMaker.Tests.SceneSystem
             var settled = await SettlesAsync(() =>
                 Ended(p) && Ended(run.N) && Ended(run.M)
                 && request.Status != SceneRequestStatus.Pending
-                && run.LegacyReturned
                 && (run.Removal == null || run.Removal.IsSettled)
                 && (run.RootRemoval == null || (run.RootRemoval.IsSettled && Ended(root))));
             TestContext.WriteLine(Snapshot(scenario + " settled=" + settled + " ready=" + p.HasReachedReady));
@@ -363,20 +343,6 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertOnce(run);
             AssertOrder(run, withRoot: true);
             await AssertNothingLeftAsync(run, liveGenerations: 0);
-        });
-
-        /// <summary>
-        /// AC4: P の OnStabled の途中に旧い UnloadScene("P")、その OnStabled が投げる。撤去の所有を持つ群の中の撤去が持つ世代を、
-        /// 回収が奪わず二度外さない。旧い Unload の撤去は OnStabled の戻りを待たないので、P の終わりの理由は Removed にも
-        /// Failed にもなる。理由・要求の状態・例外は言明しない。
-        /// </summary>
-        [UnityTest]
-        public IEnumerator LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges()
-            => UniTask.ToCoroutine(async () =>
-        {
-            var run = await RunAsync("Legacy", "PStabled", Fault);
-            AssertOnce(run);
-            await AssertNothingLeftAsync(run, liveGenerations: 1);
         });
     }
 }

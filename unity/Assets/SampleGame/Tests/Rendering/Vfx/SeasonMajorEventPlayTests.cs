@@ -260,7 +260,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.AlreadyActive), "Session の unload の前のロード中の要求");
                     Assert.That(scenes.EventPreLoadingCount, Is.EqualTo(1), "ロード中の要求で Event の Add が発行された");
 
-                    var unload = scenes.Director.UnloadScene(SessionIdentity, LoadingDisplayType.None);
+                    var unload = scenes.Director.Remove(SessionIdentity);
 
                     // 同じフレームの中（frame を進めない）: Event はまだロード中で、Season の unload は drain の後なので始まっていない。
                     Assert.That(scenes.EventRemovedCount, Is.Zero, "前提: 要求の前に Event が終端した");
@@ -268,7 +268,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.Rejected), "Session の unload の開始の後の要求は Add しない");
                     await unload;
 
-                    // 旧い Unload は部分木の drain の後に戻る: Event は戻る前に終端する。Season の unload（3 相の最初の PreUnloading）は、
+                    // Remove は部分木の撤去の後に決着する: Event は戻る前に終端する。Season の unload（3 相の最初の PreUnloading）は、
                     // ロード中の Event が Active に着くか終端した後（drain の後）に始まり、Event は同じ 3 相の cohort で外れる。
                     Assert.That(scenes.EventRemovedCount, Is.EqualTo(1), "Session の unload が Event の終端の前に戻った");
                     Assert.That(scenes.SeasonUnloadObserved, Is.True, "Season の PreUnloading を観測しない");

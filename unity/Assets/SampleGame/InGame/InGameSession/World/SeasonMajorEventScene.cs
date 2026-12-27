@@ -48,10 +48,9 @@ namespace SampleGame.InGame.World
         public SeasonMajorEventScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             IVfxSystem vfx)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (sceneResource.Parent == null || sceneResource.Parent.StreamByDistance)
             {

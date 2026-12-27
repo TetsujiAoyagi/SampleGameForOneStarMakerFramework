@@ -653,11 +653,11 @@ namespace OneStarMaker.Tests.Streaming
                 _onCreated = onCreated;
             }
 
-            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
             {
                 SceneBase? created = _cellScenes && sceneResource.StreamByDistance
-                    ? new CellScene(sceneResource, sceneQuery, sceneController)
-                    : _inner.CreateSceneClass(sceneResource, sceneQuery, sceneController);
+                    ? new CellScene(sceneResource, sceneQuery)
+                    : _inner.CreateSceneClass(sceneResource, sceneQuery);
                 if (created != null)
                 {
                     _onCreated(created);

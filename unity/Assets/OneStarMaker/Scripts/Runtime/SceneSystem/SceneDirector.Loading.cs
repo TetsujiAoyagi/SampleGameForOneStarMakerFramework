@@ -16,8 +16,7 @@ using UnityEngine.SceneManagement;
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── Loading ───
-    // 旧い入口の AddScene（要求の戻り方の写し）、世代の生成の手順（RunGeneration）、LoadSceneBase、LoadUnityScene、
-    // IncrementalLoadAsync、PerformUnitySceneLoad
+    // 世代の生成の手順（RunGeneration）、LoadSceneBase、LoadUnityScene、IncrementalLoadAsync、PerformUnitySceneLoad
     //
     // 生成の実行者は世代である。新しい世代の手順（祖先・対象・NecessaryAlways / IncrementalAlways の子の PreLoad から Ready まで）は、
     // 受理の時に Director が世代ごとに起動する flow で行い、要求はその結果を待つだけにする。
@@ -27,427 +26,10 @@ namespace OneStarMaker.Runtime.SceneSystem
     public partial class SceneDirector
     {
         /// <summary>
-        /// シーンを追加する。必要に応じて親シーンも再帰的にロードする。
-        /// キャンセルは、対象の群の締切（その Unity Scene ロードの開始）までは要求の取り下げとして効く。
-        /// 締切の後の取消は無視され、Add は個体の結果に従う（ポイント・オブ・ノーリターン）。
+        /// 個体の生成の手順と、群の掃除・回収の終わりを待つ。要求は個体の終わりで決着し、祖先と群の片付けはその後に続くので、
+        /// 片付けと重ねられない呼び手（起動処理）が使う。例外は投げない。
         /// </summary>
-        /// <param name="sceneIdentify">シーンの一意識別子。</param>
-        /// <param name="afterOnLoadedTask">ロード後に追加実行するタスク。</param>
-        /// <param name="ct">キャンセルトークン（対象の群の締切まで有効）。</param>
-        /// <param name="context">遷移先シーンに渡す型付きコンテキスト（Shared Context）。</param>
-        /// <param name="progress">進捗通知。IsCancelable で窓の状態を確認可能。</param>
-        /// <param name="loadingDisplay">ローディング表示モード。</param>
-        /// <param name="telemetryTags">テレメトリスパンに付与する追加タグ。</param>
-        /// <param name="priority">Unity Scene ロードの優先度。同一 identity で in-flight に合流した後発呼び出しの priority は無視される（I-5 と同じ意味論）。</param>
-        /// <param name="telemetryLevel">AddScene スパンのテレメトリ出力レベル。</param>
-        /// <remarks>新しいコードは <see cref="IScenes.Add"/> を使う。この入口は同じ個体の上の互換である。</remarks>
-        public UniTask AddScene(
-            string sceneIdentify,
-            Func<UniTask>? afterOnLoadedTask,
-            CancellationToken ct,
-            SceneContext? context = null,
-            IProgress<SceneLoadProgress>? progress = null,
-            LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-            IReadOnlyDictionary<string, string>? telemetryTags = null,
-            int priority = 100,
-            TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            => AddSceneRequest(
-                sceneIdentify,
-                afterOnLoadedTask,
-                ct,
-                context,
-                progress,
-                loadingDisplay,
-                telemetryTags,
-                priority,
-                telemetryLevel,
-                target: null);
-
-        /// <summary>
-        /// 通常の AddScene と追跡付きの BeginAdd が共有する旧い入口。同じ個体の規則（世代の手順）の上で、要求の戻り方だけを今と同じに写す。
-        /// 戻る時点は今と同じ（Ready の後の afterOnLoadedTask・Hide・保留の撤去の Ended の後）。
-        /// target は要求を返す段階で、この要求が作用した登録済みの個体（未成立なら null）で必ず完了させる。
-        /// </summary>
-        private async UniTask AddSceneRequest(
-            string sceneIdentify,
-            Func<UniTask>? afterOnLoadedTask,
-            CancellationToken ct,
-            SceneContext? context,
-            IProgress<SceneLoadProgress>? progress,
-            LoadingDisplayType loadingDisplay,
-            IReadOnlyDictionary<string, string>? telemetryTags,
-            int priority,
-            TelemetryLevel telemetryLevel,
-            UniTaskCompletionSource<ISceneLifetime?>? target)
-        {
-            SceneInstance? acted = null;
-            try
-            {
-                ThrowIfClosed();
-
-                var latest = FindLatest(sceneIdentify);
-                var joinable = latest != null && !latest.IsClosing && latest.ReleaseFailure == null ? latest : null;
-
-                // 進行中の Add が無く、個体が既に Active なら、今と同じく待たずに戻る（AlreadyActive）。
-                if (joinable != null
-                    && _currentScenes.TryGetValue(sceneIdentify, out var activePair)
-                    && ReferenceEquals(activePair.Lifetime, joinable)
-                    && activePair.SceneBase.Lifecycle.IsActive
-                    && !HasUnsettledRequest(joinable)
-                    && !(joinable.LegacyCompletion is { } legacyCompletion && legacyCompletion.Task.Status == UniTaskStatus.Pending))
-                {
-                    acted = joinable;
-                    var skipSpan = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
-                    if (SceneTelemetry.CanBuildSpan(TelemetryBuilders, skipSpan, success: true))
-                    {
-                        var skipMemory = CaptureTelemetryMemory();
-                        var skipped = TelemetryBuilders.LoadSpan(
-                            skipMemory, skipMemory, sceneIdentify, SceneLoadOutcome.AlreadyActive, joinable.Sequence);
-                        TelemetryBuilders.FinishSpan(skipSpan, skipped.Metadata, true, TelemetryLevel.Verbose, skipped.Tags, skipped.Payload);
-                    }
-                    return;
-                }
-
-                if (joinable != null)
-                {
-                    // 合流者: 個体の結果に従う。表示は出さず、条件（priority・context など）は先発の物を使う。
-                    bool observe = AppTelemetry.IsEnabled;
-                    var startTicks = observe ? DateTime.UtcNow.Ticks : 0;
-                    var timer = observe ? System.Diagnostics.Stopwatch.StartNew() : null;
-                    var joinedSuccess = false;
-                    try
-                    {
-                        var joined = Admit(sceneIdentify, null, legacy: true, ct, new BuildOptions());
-                        acted = joined.InstanceCore;
-                        // 合流者の afterOnLoadedTask は今と同じく走らせない（先発の後処理だけが走る）。
-                        joinedSuccess = await CompleteLegacyAdd(joined, afterOnLoadedTask: null, creator: false, progress: null);
-                    }
-                    finally
-                    {
-                        if (timer != null && AppTelemetry.IsEnabled)
-                            SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify,
-                                TelemetryBuilders.LoadRequest(SceneLoadOutcome.Joined, startTicks, timer),
-                                joinedSuccess, telemetryLevel, acted?.Sequence ?? 0);
-                    }
-
-                    return;
-                }
-
-                // 先発: 今と同じく、span は同期に始め、表示（Show）・後処理・Hide の後に終える。
-                // 表示の失敗は span を終えずに伝え、Hide が投げれば span を終えない。telemetry の例外は呼び手へ伝える。
-                var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
-                var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
-                var success = false;
-                var stage = SceneLoadOutcome.Failed;
-                var showedLoading = loadingDisplay != LoadingDisplayType.None;
-
-                // 表示の間に来た合流者も同じ世代へ合流させるため、受理を先に行い、生成の手順は表示が済むまで始めない。
-                var showGate = showedLoading ? new UniTaskCompletionSource<Exception?>() : null;
-                ThrowIfClosed();
-                var request = Admit(sceneIdentify, null, legacy: true, ct, new BuildOptions
-                {
-                    Context = context,
-                    Progress = progress,
-                    Priority = priority,
-                    TelemetryLevel = telemetryLevel,
-                    LegacyOwnsTelemetry = true,
-                    BeforeBody = showGate?.Task,
-                });
-                acted = request.InstanceCore;
-                var creator = request.InstanceCore != null && request.InstanceCore.Build != null && !HasOtherRequestBefore(request);
-                if (creator)
-                {
-                    request.InstanceCore!.LegacyCreator = request;
-                }
-
-                if (showGate != null)
-                {
-                    try
-                    {
-                        await _loadingDisplay.Show(loadingDisplay, ct);
-                        showGate.TrySetResult(null);
-                    }
-                    catch (Exception showFailure)
-                    {
-                        // 呼び手の取消で表示が止まった時は、先発の需要の取り下げ（受理の時の登録が取り下げ済み）であって世代の失敗ではない。
-                        // 合流者の需要が残れば世代は続き、残らなければ取り下げで閉じた世代を手順が終える。先発は今と同じく OCE を投げる。
-                        // それ以外の表示の失敗は、世代をその例外で終え、合流者は同じ例外を受ける。先発は手順の決着の後に同じ例外を投げる（記録しない）。
-                        var withdrawnByCaller = showFailure is OperationCanceledException && ct.IsCancellationRequested;
-                        showGate.TrySetResult(withdrawnByCaller ? null : showFailure);
-                        if (request.InstanceCore != null && (!withdrawnByCaller || request.InstanceCore.IsClosing))
-                        {
-                            await AwaitSettledGeneration(request.InstanceCore);
-                        }
-
-                        // Show を始めたら、Show の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
-                        // Hide も投げたら Show の元の例外を隠さず、Hide の例外は 1 回ログする。
-                        await TryHideAfterBodyFailure();
-                        throw;
-                    }
-                }
-
-                var bodyCompleted = false;
-                var hideThrew = false;
-                try
-                {
-                    // 表示の印は Hide を呼ぶ前に下ろす。Hide が投げても finally で呼び直さない（Hide は 1 回だけ試みる）。
-                    // 本体が成功して Hide だけが投げた時は、今と同じく Hide の例外を投げ、span を終えない。
-                    var completed = await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, async () =>
-                    {
-                        if (!showedLoading)
-                        {
-                            return;
-                        }
-
-                        showedLoading = false;
-                        try
-                        {
-                            await _loadingDisplay.Hide(CancellationToken.None);
-                        }
-                        catch
-                        {
-                            hideThrew = true;
-                            throw;
-                        }
-                    });
-                    success = completed;
-                    stage = completed ? SceneLoadOutcome.Completed : SceneLoadOutcome.Canceled;
-                    bodyCompleted = true;
-                }
-                catch (OperationCanceledException) when (!_closed)
-                {
-                    stage = SceneLoadOutcome.Canceled;
-                    throw;
-                }
-                finally
-                {
-                    var hideFailed = false;
-                    if (showedLoading)
-                    {
-                        showedLoading = false;
-                        if (bodyCompleted)
-                        {
-                            await _loadingDisplay.Hide(CancellationToken.None);
-                        }
-                        else
-                        {
-                            // 本体（生成・後処理）が投げた。本体の元の例外を隠さず、Hide の例外は 1 回ログして span を終えない。
-                            hideFailed = !await TryHideAfterBodyFailure();
-                        }
-                    }
-
-                    if (!hideFailed && !hideThrew)
-                    {
-                        FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel, acted?.Sequence ?? 0);
-                    }
-                }
-            }
-            finally
-            {
-                target?.TrySetResult(acted is { IsRegistered: true } ? acted : null);
-            }
-        }
-
-        /// <summary>
-        /// 旧い入口の本体（Show・撤去・生成）が投げた後の Hide。Hide の例外は投げずに 1 回ログする（本体の元の例外を隠さない）。
-        /// </summary>
-        /// <returns>Hide が成功したか。</returns>
-        private async UniTask<bool> TryHideAfterBodyFailure()
-        {
-            try
-            {
-                await _loadingDisplay.Hide(CancellationToken.None);
-                return true;
-            }
-            catch (Exception hideFailure)
-            {
-                Debug.LogException(hideFailure);
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// 旧い入口の要求の結果を今の戻り方へ写す。Ready なら後処理（afterOnLoadedTask・Hide・保留の撤去の Ended）を行って戻る。
-        /// 呼び手の取消は OperationCanceledException、窓の中の Unload・親の撤去で Ready に達しなかったロードは正常に戻り、
-        /// 生成の失敗は元の例外を投げる。戻る時点は今と同じく、掃除・回収・生成の手順が終わった後である。
-        /// </summary>
-        /// <returns>個体が Ready に達して後処理まで済んだか（合流者の telemetry の成否）。</returns>
-        private async UniTask<bool> CompleteLegacyAdd(
-            SceneRequest request,
-            Func<UniTask>? afterOnLoadedTask,
-            bool creator,
-            IProgress<SceneLoadProgress>? progress,
-            Func<UniTask>? hide = null)
-        {
-            var outcome = await request.Outcome;
-            var instance = request.InstanceCore;
-            switch (outcome.Status)
-            {
-                case SceneRequestStatus.Ready:
-                    break;
-                case SceneRequestStatus.Withdrawn:
-                    // 個体が取り消されるなら、今と同じく掃除の後に OCE を返す。他の需要で続くなら待たない。
-                    if (instance != null && instance.IsClosing)
-                    {
-                        await AwaitSettledGeneration(instance);
-                    }
-
-                    throw new OperationCanceledException(request.Token);
-                case SceneRequestStatus.Rejected:
-                    if (outcome.Rejection == SceneRejectReason.ReleaseFailed && outcome.CleanupFailure != null)
-                    {
-                        ExceptionDispatchInfo.Capture(outcome.CleanupFailure).Throw();
-                    }
-
-                    if (outcome.Rejection is SceneRejectReason.ParentLeaving or SceneRejectReason.ParentEnded)
-                    {
-                        // 閉じ始めた祖先の下への名前だけの Add（T13 と同じ型。世代は作っていない）。
-                        throw new InvalidOperationException($"The parent of '{request.Identity}' is leaving.");
-                    }
-
-                    throw new ObjectDisposedException(nameof(SceneDirector));
-                default:
-                    if (instance != null)
-                    {
-                        await AwaitSettledGeneration(instance);
-                    }
-
-                    ThrowLegacyNotReady(instance, outcome);
-                    return false;
-            }
-
-            var ready = instance!;
-
-            // 旧い要求の後処理は、Ready の公開で選んだ 1 つの旧い要求（担い手）が行う。他の旧い要求は担い手の後処理の完了を待ち、
-            // その例外を共有する（今の合流者が先発の完了を共有するのと同じ戻る時点）。先発が新しい入口でも、先発の取消で
-            // 担い手が抜けても、旧い要求が残れば後処理は 1 回走る。
-            if (ready.LegacyDriver != null && !ReferenceEquals(ready.LegacyDriver, request))
-            {
-                if (ready.LegacyCompletion is { } shared)
-                {
-                    await shared.Task;
-                }
-
-                // 担い手が祖先の取消の失敗で後処理へ進まずに戻った時は、同じく完了として数えない。
-                return !HasAncestorFailedBeforeReady(ready);
-            }
-
-            bool postProcessed;
-            try
-            {
-                postProcessed = await RunLegacyPostProcess(request, ready, afterOnLoadedTask, creator, progress, hide);
-            }
-            catch (Exception ex)
-            {
-                if (ready.LegacyCompletion is { } failed && failed.TrySetException(ex))
-                {
-                    ObserveInFlightException(failed.Task);
-                }
-
-                throw;
-            }
-
-            ready.LegacyCompletion?.TrySetResult();
-            return postProcessed;
-        }
-
-        /// <summary>祖先のどれかが、Ready に達せず失敗で終わったか。</summary>
-        private static bool HasAncestorFailedBeforeReady(SceneInstance ready)
-        {
-            for (var ancestor = ready.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
-            {
-                if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) != null)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// 旧い要求の担い手の後処理（今の先発の後処理と同じ順）。
-        /// </summary>
-        /// <returns>後処理まで進んだか。祖先が OperationCanceledException の失敗で Ready に達しなかった時は、回収の後に後処理へ進まず false を返す。</returns>
-        private async UniTask<bool> RunLegacyPostProcess(
-            SceneRequest request,
-            SceneInstance ready,
-            Func<UniTask>? afterOnLoadedTask,
-            bool creator,
-            IProgress<SceneLoadProgress>? progress,
-            Func<UniTask>? hide)
-        {
-            // 今と同じく、祖先の Unity ロードの完了（祖先の Ready）まで待つ（NecessaryAlways の子を名前で出した時）。
-            for (var ancestor = ready.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
-            {
-                if (!ancestor.HasReachedReady && !ancestor.IsEnded)
-                {
-                    await ancestor.WhenReady;
-                }
-
-                // 祖先が生成の失敗で Ready に達しなかった。今の旧い Add と同じく、回収の後にその失敗を投げる（後処理へ進まない）。
-                // 失敗が OperationCanceledException なら（呼び手の取消でも群の取消でもない hook 自身の取消）、今の旧い Add と同じく
-                // 投げずに戻る。afterOnLoadedTask・Hide へは進まない（Hide は呼び手の finally が行う）。
-                if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) is { } ancestorFailure)
-                {
-                    await AwaitSettledGeneration(ancestor);
-                    await AwaitSettledGeneration(ready);
-                    ThrowIfClosed();
-                    if (ancestorFailure is OperationCanceledException)
-                    {
-                        return false;
-                    }
-
-                    ExceptionDispatchInfo.Capture(ancestorFailure).Throw();
-                }
-            }
-
-            ThrowIfClosed();
-
-            // 保留で撤去を決めた個体は、撤去の開始の後に後処理を走らせる（撤去は Ready の公開の順の 6 で始まる）。
-            if (ready.IsClosing && ready.ReadyRemoval == null && !ready.IsEnded)
-            {
-                await UniTask.Yield();
-            }
-
-            if (afterOnLoadedTask != null)
-            {
-                ThrowIfClosed();
-                await afterOnLoadedTask();
-            }
-
-            if (creator)
-            {
-                progress?.Report(new SceneLoadProgress(SceneLoadPhase.Completed, false, request.Identity));
-            }
-
-            if (hide != null)
-            {
-                await hide();
-            }
-
-            ThrowIfClosed();
-
-            // Ready の後に Director が始めた撤去（保留の消費・回収の予約）は、その Ended まで待ってから戻る。
-            if (ready.ReadyRemoval is { } removal)
-            {
-                await removal;
-
-                // 撤去の部分木で実体の解放が失敗した。今の旧い Add と同じく、元の解放の例外で失敗する。
-                if (ready.IsEnded && FirstSubtreeFailure(ready) is { } removalFailure)
-                {
-                    ExceptionDispatchInfo.Capture(removalFailure).Throw();
-                }
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// 旧い入口が Ready に達しなかった要求から戻る前に、今と同じ時点（掃除・回収・生成の手順の後）まで待つ。
-        /// 実体の解放の失敗で個体が終われない時は、生成の手順の終わりで抜ける。
-        /// </summary>
-        private async UniTask AwaitSettledGeneration(SceneInstance instance)
+        internal async UniTask WhenGenerationSettled(SceneInstance instance)
         {
             if (instance.Build is { } build)
             {
@@ -469,39 +51,59 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>Ready に達しなかった旧い要求を今の型で終える。正常に戻す場合は何もしない。</summary>
-        private void ThrowLegacyNotReady(SceneInstance? instance, SceneAddOutcome outcome)
+        /// <summary>
+        /// ロードに失敗した祖先の、生成の手順と片付けの終わりを待つ。祖先の PreLoad に合流した個体は、祖先の回収が始まるより先に失敗を
+        /// 受けて終わるので、自分の側の待ち（<see cref="WhenGenerationSettled"/>）だけでは祖先の片付けがその後に続く。
+        /// 失敗していない祖先と、片付ける手順がもう無い祖先は待たない。例外は投げない。
+        /// </summary>
+        internal async UniTask WhenFailedAncestorsSettled(SceneInstance instance)
         {
-            var end = outcome.End ?? default;
-            if (end.Reason == SceneEndReason.DirectorClosed || _closed)
+            // 失敗の印は、待つと変わる（PreLoad の記録は、合流した側の継続から戻ると消える）。待つ前に全部を選ぶ。
+            var failed = new List<SceneInstance>(2);
+            for (var ancestor = instance.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
             {
-                throw new ObjectDisposedException(nameof(SceneDirector));
-            }
-
-            // 締切の後の hook が投げた取消の例外は個体には失敗だが、旧い入口は今と同じく掃除の後に正常に戻る
-            // （今の旧い Add は呼び手の取消・親の離脱でない OCE を、窓の中の取消と同じ経路で扱う）。
-            if (end.Reason == SceneEndReason.Failed
-                && (instance?.LegacyFailure ?? end.Failure ?? instance?.Failure) is OperationCanceledException)
-            {
-                return;
-            }
-
-            if (instance?.LegacyFailure is { } legacyFailure)
-            {
-                ExceptionDispatchInfo.Capture(legacyFailure).Throw();
-            }
-
-            if (end.Reason == SceneEndReason.Failed)
-            {
-                var failure = end.Failure ?? instance?.Failure ?? outcome.CleanupFailure;
-                if (failure != null)
+                if (IsLoadFailed(ancestor))
                 {
-                    ExceptionDispatchInfo.Capture(failure).Throw();
+                    failed.Add(ancestor);
                 }
             }
 
-            // 窓の中の Unload・親の撤去で取り消したロードは、今と同じく正常に戻る。
+            // 親が結ばれる前に終わった個体は、生成の手順が選んだ祖先だけを持つ。
+            for (var i = 0; i < (instance.Lineage?.Count ?? 0); i++)
+            {
+                var ancestor = instance.Lineage![i];
+                if (!failed.Contains(ancestor) && IsLoadFailed(ancestor))
+                {
+                    failed.Add(ancestor);
+                }
+            }
+
+            // 祖先を回収する手順は、失敗を合流した側へ渡す呼び出しから戻った後に、その続きで回収を始める。ここはまだその呼び出しの中で
+            // 走りうるので、手順を先へ進めてから回収・掃除の有無を読む。譲った後にどちらも無ければ、片付ける手順がもう無い
+            // （祖先を作った要求が取り下げられていて、手順が失敗を取消と読んだ）。その祖先は終わらないので、個体の終わりは待たない。
+            if (failed.Count > 0)
+            {
+                await UniTask.Yield();
+            }
+
+            for (var i = 0; i < failed.Count; i++)
+            {
+                await WhenGenerationSettled(failed[i]);
+            }
         }
+
+        /// <summary>
+        /// 個体のロードが失敗したか。回収が始まる前は Failure が空なので、失敗で終わった PreLoad の記録も見る。
+        /// 例外の object では照合しない（hook が自分で投げた取消の例外は、合流した側には作り直されて届く）。
+        /// </summary>
+        private bool IsLoadFailed(SceneInstance instance)
+            => instance.Failure != null
+               || instance.Group?.Failure != null
+               || (_currentScenes.TryGetValue(instance.Identity, out var pair)
+                   && ReferenceEquals(pair.Lifetime, instance)
+                   && _inFlightSceneBaseLoads.TryGetValue(instance.Identity, out var preLoad)
+                   && ReferenceEquals(preLoad.Owner, pair.SceneBase)
+                   && preLoad.Completion.Task.Status is UniTaskStatus.Faulted or UniTaskStatus.Canceled);
 
         private bool HasUnsettledRequest(SceneInstance instance)
         {
@@ -516,54 +118,22 @@ namespace OneStarMaker.Runtime.SceneSystem
             return false;
         }
 
-        private bool HasUnsettledNewRequest(SceneInstance instance)
-        {
-            for (var i = 0; i < _requests.Count; i++)
-            {
-                var request = _requests[i];
-                if (!request.IsSettled && !request.Legacy && ReferenceEquals(request.InstanceCore, instance))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool HasOtherRequestBefore(SceneRequest request)
-        {
-            for (var i = 0; i < _requests.Count; i++)
-            {
-                var other = _requests[i];
-                if (ReferenceEquals(other, request))
-                {
-                    return false;
-                }
-
-                if (ReferenceEquals(other.InstanceCore, request.InstanceCore))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         // ─── 世代の生成の手順 ───
 
         /// <summary>生成の手順を止める理由（取り下げ・親の撤去・前の世代の解放の失敗）。</summary>
         private sealed class GenerationStop : Exception
         {
-            public GenerationStop(SceneEndReason reason, Exception? legacyFailure, Exception? cleanupFailure = null)
+            public GenerationStop(SceneEndReason reason, Exception? failure = null, Exception? cleanupFailure = null)
             {
                 Reason = reason;
-                LegacyFailure = legacyFailure;
+                Failure = failure;
                 CleanupFailure = cleanupFailure;
             }
 
             public SceneEndReason Reason { get; }
 
-            public Exception? LegacyFailure { get; }
+            /// <summary>Failed で止める時の元の例外。</summary>
+            public Exception? Failure { get; }
 
             public Exception? CleanupFailure { get; }
         }
@@ -596,13 +166,35 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        /// <summary>
+        /// 個体を作った要求の決着を待ち、Ready なら、その要求の Progress へ Completed を 1 回出す。取り下げた要求には、個体が Ready に
+        /// 達しても出さない。生成の手順の終わりでは出さない: 親の手順が裏で始めた子のロードは、要求の手順より後に Ready に達しうる。
+        /// Report の例外は 1 回ログし、個体と要求の結果は変えない（生成の失敗を拾う try とは別の flow）。
+        /// </summary>
+        private static async UniTaskVoid ReportCompletedAsync(SceneRequest creator, IProgress<SceneLoadProgress> progress)
+        {
+            var outcome = await creator.Outcome;
+            if (outcome.Status != SceneRequestStatus.Ready)
+            {
+                return;
+            }
+
+            try
+            {
+                progress.Report(new SceneLoadProgress(SceneLoadPhase.Completed, false, creator.Identity));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+        }
+
         private async UniTask RunGenerationCore(SceneInstance generation, BuildOptions options)
         {
             var sceneIdentify = generation.Identity;
             // 追加の文字列 tag はここでは組み立てない。
             // Contract v3 では StartType / Payload / TagBits が本命。ヒープ文字列を増やさない。
-            // 旧い入口の先発が作った世代は、span をその先発が持つ（表示・後処理・Hide を含めて今と同じ範囲を測る）。
-            var ownsTelemetry = !options.LegacyOwnsTelemetry;
+            var ownsTelemetry = !options.SuppressLoadTelemetry;
             var span = ownsTelemetry ? AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null) : null;
             var success = false;
             var stage = SceneLoadOutcome.Failed;
@@ -617,21 +209,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             try
             {
-                // 旧い入口の先発の表示が済むまで始めない。表示の失敗はこの世代の失敗（取消なら取り下げ）として合流者へ同じ例外を返す。
-                if (options.BeforeBody is { } beforeBody)
-                {
-                    var showFailure = await beforeBody;
-                    if (showFailure is OperationCanceledException)
-                    {
-                        throw new GenerationStop(SceneEndReason.Withdrawn, showFailure);
-                    }
-
-                    if (showFailure != null)
-                    {
-                        ExceptionDispatchInfo.Capture(showFailure).Throw();
-                    }
-                }
-
                 // 同じ名前の旧い世代の通過を、その終端の通知で待つ（N3。frame の照合で待たない）。旧い世代が正常に終わって辞書から
                 // 外れていれば登録へ進む。解放の失敗で終わって隔離されていれば、この世代を Failed（CleanupFailure 付き）で止める。
                 // 閉鎖なら閉鎖で終える。旧い世代の撤去は次の世代を待たない（次の世代はこの手順の中で待つだけで、旧い drain に数えない）。
@@ -641,7 +218,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     ThrowIfClosed();
                     if (generation.IsClosing)
                     {
-                        throw new GenerationStop(generation.DecidedReason ?? SceneEndReason.Withdrawn, null);
+                        throw new GenerationStop(generation.DecidedReason ?? SceneEndReason.Withdrawn);
                     }
 
                     if (!_currentScenes.TryGetValue(sceneIdentify, out var existing) || ReferenceEquals(existing.Lifetime, generation))
@@ -698,9 +275,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     ThrowIfClosed();
                     if (!IsCurrent(ancestor) || ancestor.Lifetime.IsClosing || IsLeaving(ancestor))
                     {
-                        throw new GenerationStop(
-                            SceneEndReason.ParentRemoved,
-                            new InvalidOperationException($"Parent scene is leaving: {ancestor.Identity}"));
+                        throw new GenerationStop(SceneEndReason.ParentRemoved);
                     }
 
                     touched.Add(ancestor);
@@ -711,7 +286,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 ThrowIfParentGone(generation);
                 if (generation.IsClosing)
                 {
-                    throw new GenerationStop(generation.DecidedReason ?? SceneEndReason.Withdrawn, null);
+                    throw new GenerationStop(generation.DecidedReason ?? SceneEndReason.Withdrawn);
                 }
 
                 step = sceneIdentify;
@@ -739,9 +314,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     var parentPair = touched[index];
                     if (!IsCurrent(parentPair))
                     {
-                        throw new GenerationStop(
-                            SceneEndReason.ParentRemoved,
-                            new InvalidOperationException($"Parent scene is no longer managed: {parentPair.Identity}"));
+                        throw new GenerationStop(SceneEndReason.ParentRemoved);
                     }
 
                     step = parentPair.Identity;
@@ -751,7 +324,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 ThrowIfClosed();
                 if (!IsCurrent(targetPair))
                 {
-                    throw new GenerationStop(generation.DecidedReason ?? SceneEndReason.Removed, null);
+                    throw new GenerationStop(generation.DecidedReason ?? SceneEndReason.Removed);
                 }
 
                 step = sceneIdentify;
@@ -771,7 +344,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 stage = SceneLoadOutcome.Canceled;
                 await StopGenerationAsync(
                     generation,
-                    new GenerationStop(generation.DecidedReason ?? SceneEndReason.ParentRemoved, null),
+                    new GenerationStop(generation.DecidedReason ?? SceneEndReason.ParentRemoved),
                     touched,
                     created);
                 HandOverSurvivingAncestors(generation, touched, options.Priority);
@@ -823,7 +396,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // span は作らない（要求の span は要求の側が持つ。祖先の手順の引継ぎは新しい要求ではない）。
-                RunGeneration(ancestor, new BuildOptions { Priority = priority, LegacyOwnsTelemetry = true }).Forget();
+                RunGeneration(ancestor, new BuildOptions { Priority = priority, SuppressLoadTelemetry = true }).Forget();
                 return;
             }
         }
@@ -912,10 +485,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                && ReferenceEquals(pair.Lifetime, instance)
                && pair.SceneBase.Lifecycle.IsActive;
 
-        /// <summary>
-        /// 受理の時に結んだ親が撤去・取消へ進んだか終わっていれば、この世代を作らずに ParentRemoved で止める。
-        /// 旧い入口は、OnDemand の子は今と同じく取消（OperationCanceledException）、それ以外は InvalidOperationException を受ける。
-        /// </summary>
+        /// <summary>受理の時に結んだ親が撤去・取消へ進んだか終わっていれば、この世代を作らずに ParentRemoved で止める。</summary>
         private void ThrowIfParentGone(SceneInstance generation)
         {
             var parent = generation.ParentCore;
@@ -924,18 +494,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            throw new GenerationStop(SceneEndReason.ParentRemoved, LegacyParentGoneFailure(generation));
-        }
-
-        private Exception LegacyParentGoneFailure(SceneInstance generation)
-        {
-            var resource = _sceneResourceMap.GetSceneResource(generation.Identity);
-            if (resource != null && resource.LoadType == LoadType.OnDemand)
-            {
-                return new OperationCanceledException($"The parent of '{generation.Identity}' started unloading before the child was registered.");
-            }
-
-            return new InvalidOperationException($"The parent of '{generation.Identity}' is leaving.");
+            throw new GenerationStop(SceneEndReason.ParentRemoved);
         }
 
         /// <summary>
@@ -944,28 +503,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask StopGenerationAsync(SceneInstance generation, GenerationStop stop, List<ScenePair> touched, List<ScenePair> created)
         {
-            generation.DecideReason(stop.Reason, stop.Reason == SceneEndReason.Failed ? stop.LegacyFailure : null);
-            if (stop.LegacyFailure != null && stop.CleanupFailure == null)
-            {
-                generation.LegacyFailure ??= stop.LegacyFailure;
-            }
-
-            // 親の撤去で止まった時、親が既に辞書から外れていれば、旧い入口は今と同じ型で失敗する（SS-0 の B2。§4.10 の保つ行）。
-            // 親がまだ居る（撤去の途中）なら、今と同じく窓の中の取消として正常に戻る。
-            if ((generation.DecidedReason ?? stop.Reason) == SceneEndReason.ParentRemoved
-                && generation.LegacyFailure == null
-                && generation.ParentCore is { } parent
-                && !(_currentScenes.TryGetValue(parent.Identity, out var parentPair) && ReferenceEquals(parentPair.Lifetime, parent)))
-            {
-                generation.LegacyFailure = new InvalidOperationException($"Parent scene is no longer managed: {parent.Identity}");
-            }
-
+            generation.DecideReason(stop.Reason, stop.Reason == SceneEndReason.Failed ? stop.Failure : null);
             generation.MarkClosing();
 
             if (stop.CleanupFailure != null && !generation.IsRegistered)
             {
-                // 前の世代の解放の失敗: この世代は Failure なし・CleanupFailure 付きで終わる。旧い入口は保存した解放の例外を投げる。
-                generation.LegacyFailure ??= stop.CleanupFailure;
+                // 前の世代の解放の失敗: この世代は Failure なし・CleanupFailure 付きで終わる。
                 var settled = SettleNotReady(generation, new SceneEnd(SceneEndReason.Failed, false, null), stop.CleanupFailure);
                 EndUnregistered(generation, SceneEndReason.Failed);
                 for (var i = 0; i < settled.Count; i++)
@@ -1054,12 +597,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 var failedGroup = failedPair.Group;
 
-                // 群の根への新しい要求が無く、この手順の新しい要求が ParentRemoved で決着する時、元の例外を報告する所が無い。
+                // 群の根への要求が無く、この手順の要求が ParentRemoved で決着する時、元の例外を報告する所が無い。
                 // 回収の後に根の失敗として 1 回ログする（根の要求が報告するなら、その 1 回に合わせる）。
-                // この世代を求めた新しい入口の要求が既に Ready で決着していても（NecessaryAlways の子の Ready の後の祖先の失敗）報告する。
+                // この世代を求めた要求が既に Ready で決着していても（NecessaryAlways の子の Ready の後の祖先の失敗）報告する。
                 reportRootFailure = !ReferenceEquals(failedGroup.Root, generation)
                     && generation.HasNewRequest
-                    && !HasUnsettledNewRequest(failedGroup.Root);
+                    && !HasUnsettledRequest(failedGroup.Root);
                 if (!failedGroup.Members.Contains(generation))
                 {
                     // 祖先の群の失敗で、この世代も作れなかった。
@@ -1228,15 +771,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                     if (bind != null || lineageOwner != null)
                     {
                         // 世代の手順が祖先・対象を作る所: 受理の後に祖先が閉じ始めた。作らずに ParentRemoved で止める。
-                        throw new GenerationStop(
-                            SceneEndReason.ParentRemoved,
-                            new InvalidOperationException($"Parent scene is leaving: {sceneResource.Parent.Identity}"));
+                        throw new GenerationStop(SceneEndReason.ParentRemoved);
                     }
 
                     throw new OperationCanceledException($"The parent of '{sceneIdentify}' is closing.");
                 }
 
-                var newInstance = _sceneFactory.CreateSceneClass(sceneResource, this, this)
+                var newInstance = _sceneFactory.CreateSceneClass(sceneResource, this)
                     ?? throw new InvalidOperationException($"SceneFactory returned null for: {sceneIdentify}");
 
                 // Factory の中で閉鎖や親の撤去が同期で始まりうる。未登録のまま返る個体は、ここで一度だけ破棄して登録しない。
@@ -1289,7 +830,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 var pair = new ScenePair(sceneIdentify, newInstance, instance);
 #if UNITY_EDITOR
                 // Editor の Play の複製（snapshot）が宣言する identity は、組を作る時点で「台帳経由で unload する」と印す。
-                // PerformUnitySceneLoad に入る前の後始末（AddScene の取消の窓、PreLoad の失敗・取消）も、この印で
+                // PerformUnitySceneLoad に入る前の後始末（取消の窓、PreLoad の失敗・取消）も、この印で
                 // UnloadSceneAsync(identity) だけを呼び、台帳に無ければ何もしない。名前の unload に落とすと、load 済みのまま
                 // lifecycle の外に居る未要求の複製を離してしまう。予約により、この identity の台帳の entry は預かった複製だけである。
                 if (_contentLoader != null && _contentLoader.DeclaresAlreadyLoadedScene(sceneIdentify))
@@ -1305,7 +846,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 newInstance.BindAssets(_assetManagement,
                     SceneContentBinding.FromResource(sceneResource, _useContentDirectory, _sceneVariant));
                 newInstance.BindDirectorClosed(_closedToken);
-                newInstance.BindInstance(this, instance, this, this, _transitions);
+                newInstance.BindInstance(this, instance, this, _transitions);
 
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoading, 0, instance));
@@ -1397,7 +938,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (IsParentGone(bind))
             {
                 bind.DecideReason(SceneEndReason.ParentRemoved);
-                bind.LegacyFailure ??= LegacyParentGoneFailure(bind);
                 bind.MarkClosing();
             }
 
@@ -1559,8 +1099,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             ThrowIfClosed();
 
-            // Initializing 中に UnloadScene が PreUnloading へ進めた場合、
-            // ここで Stable へ進むと不正遷移になる。個体が辞書から消えていれば Unload が勝った。
+            // Initializing 中に祖先の撤去が PreUnloading へ進めた場合、
+            // ここで Stable へ進むと不正遷移になる。個体が辞書から消えていれば撤去が勝った。
             if (!IsCurrent(pair) || sceneBase.Lifecycle.IsUnloadStarted)
             {
                 return;

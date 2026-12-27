@@ -23,9 +23,8 @@ namespace SampleGame.InGame.World
         public DemoCellScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             _logger = loggerFactory.CreateLogger<DemoCellScene>();
             _logger.ZLogInformation($"Create DemoCellScene {sceneResource.Identity}");

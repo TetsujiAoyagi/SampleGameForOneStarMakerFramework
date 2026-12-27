@@ -22,10 +22,9 @@ namespace SampleGame.InGame.World
         public SeasonAtmosphereVfxScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             IVfxSystem vfx)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             // Cell の子は CellCompanionScene の担当。streaming の親を許すと分類の誤りが
             // Cell の再帰破棄に乗って見えにくくなるので、ここで早く落とす。

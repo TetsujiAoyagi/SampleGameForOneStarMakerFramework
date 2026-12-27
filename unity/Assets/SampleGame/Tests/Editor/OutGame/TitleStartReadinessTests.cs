@@ -150,7 +150,7 @@ namespace SampleGame.Tests.Editor.OutGame
 
             internal Fixture()
             {
-                Title = new TitleScene(_resource, Scenes, Scenes, Log, Wait, SetDeadline);
+                Title = new TitleScene(_resource, Scenes, Log, Wait, SetDeadline);
                 var view = _viewObject.AddComponent<TitleView>();
                 var root = new VisualElement { name = "title-panel" };
                 root.Add(new Label { name = "title-label" });
@@ -233,12 +233,11 @@ namespace SampleGame.Tests.Editor.OutGame
             public bool IsEnded => false;
             public UniTask<bool> WhenReady => UniTask.FromResult(true);
             public UniTask<SceneEnd> WhenEnded => throw new NotSupportedException();
-            public UniTask<SceneLifetimeEnd> Ended => throw new NotSupportedException();
             public bool TryGetService<T>(out T service) where T : class { service = null!; return false; }
             public UniTask<T> WaitService<T>(CancellationToken ct = default) where T : class => throw new NotSupportedException();
         }
 
-        private sealed class FakeScenes : ISceneQuery, ISceneController, ISceneTransitions
+        private sealed class FakeScenes : ISceneQuery, ISceneTransitions
         {
             internal int Switches { get; private set; }
             public bool CanGoBack => false;
@@ -257,15 +256,6 @@ namespace SampleGame.Tests.Editor.OutGame
             }
 
             public SceneTransition GoBack(CancellationToken ct, SceneTransitionOptions? options) => throw new NotSupportedException();
-            public UniTask GoBack(CancellationToken ct, SceneContext? context, LoadingDisplayType loadingDisplay,
-                IReadOnlyDictionary<string, string>? telemetryTags) => throw new NotSupportedException();
-            public UniTask AddScene(string sceneIdentify, Func<UniTask>? afterOnLoadedTask, CancellationToken ct, SceneContext? context,
-                IProgress<SceneLoadProgress>? progress, LoadingDisplayType loadingDisplay, IReadOnlyDictionary<string, string>? telemetryTags,
-                int priority, TelemetryLevel telemetryLevel) => throw new NotSupportedException();
-            public UniTask SwitchScene(string? fromSceneIdentify, string toSceneIdentify, CancellationToken ct, SceneContext? context,
-                LoadingDisplayType loadingDisplay, IReadOnlyDictionary<string, string>? telemetryTags) => throw new NotSupportedException();
-            public UniTask UnloadScene(string sceneIdentify, LoadingDisplayType loadingDisplay,
-                IReadOnlyDictionary<string, string>? telemetryTags, TelemetryLevel telemetryLevel) => throw new NotSupportedException();
         }
     }
 }

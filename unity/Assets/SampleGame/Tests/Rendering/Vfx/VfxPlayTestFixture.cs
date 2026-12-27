@@ -351,10 +351,10 @@ namespace SampleGame.Tests.Rendering.Vfx
 
             internal InertSessionFactory(ISceneFactory inner) => _inner = inner;
 
-            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
                 => sceneResource.Identity == SessionIdentity
-                    ? new SceneBase(sceneResource, sceneQuery, sceneController)
-                    : _inner.CreateSceneClass(sceneResource, sceneQuery, sceneController);
+                    ? new SceneBase(sceneResource, sceneQuery)
+                    : _inner.CreateSceneClass(sceneResource, sceneQuery);
         }
     }
 }

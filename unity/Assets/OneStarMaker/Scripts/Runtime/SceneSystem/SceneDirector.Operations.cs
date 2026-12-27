@@ -3,12 +3,11 @@
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using OneStarMaker.Foundation.Telemetry;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── Operations ───
-    // ISceneOperations の実装と、要求・合流・撤去の所有を表す private な保持型。
+    // Director の閉鎖の口、照合の helper と、合流・撤去の所有を表す private な保持型。
     //
     // 寿命の分担:
     //   ScenePair.Lifetime … 個体（世代）。受理か登録の時に作り、辞書から外す時（Removed / CancelCleanedUp）か
@@ -17,79 +16,10 @@ namespace OneStarMaker.Runtime.SceneSystem
     //   UnloadClaim        … 1 つの組の撤去を誰が進めるか。通知・ViewOut より前に取り、取った組だけを処理する。
     //   LoadFlight         … PreLoad / Unity ロードの合流。作業を始めた組と照合してから合流する。
 
-    public partial class SceneDirector : ISceneOperations
+    public partial class SceneDirector
     {
         /// <inheritdoc />
         public CancellationToken Closed => _closedToken;
-
-        /// <inheritdoc />
-        public SceneOperation BeginAdd(
-            string identity,
-            int priority = 100,
-            TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-        {
-            // 同期で投げるのは発行前の引数の誤りだけ。閉鎖は失敗した Request で返す。
-            if (identity == null)
-            {
-                throw new ArgumentNullException(nameof(identity));
-            }
-
-            var target = new UniTaskCompletionSource<ISceneLifetime?>();
-            var request = AddSceneRequest(
-                identity,
-                afterOnLoadedTask: null,
-                CancellationToken.None,
-                context: null,
-                progress: null,
-                LoadingDisplayType.None,
-                telemetryTags: null,
-                priority,
-                telemetryLevel,
-                target);
-            return new SceneOperation(identity, Shareable(request), target.Task);
-        }
-
-        /// <inheritdoc />
-        public SceneOperation BeginUnload(
-            string identity,
-            LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-            TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-        {
-            if (identity == null)
-            {
-                throw new ArgumentNullException(nameof(identity));
-            }
-
-            var target = new UniTaskCompletionSource<ISceneLifetime?>();
-            var request = UnloadSceneRequest(identity, loadingDisplay, telemetryLevel, expected: null, target);
-            return new SceneOperation(identity, Shareable(request), target.Task);
-        }
-
-        /// <summary>
-        /// Request を何度でも、同時にも待てる形にする（完了だけを source で配る）。
-        /// 待たれない失敗が GC の時に未観測の例外として出ないよう、配った source をここで観測しておく。
-        /// </summary>
-        private static UniTask Shareable(UniTask request)
-        {
-            var shared = new UniTaskCompletionSource();
-            Forward(request, shared).Forget();
-            ObserveInFlightException(shared.Task);
-            return shared.Task;
-
-            static async UniTaskVoid Forward(UniTask source, UniTaskCompletionSource destination)
-            {
-                try
-                {
-                    await source;
-                    destination.TrySetResult();
-                }
-                catch (Exception ex)
-                {
-                    // 同じ例外の object を返す（OperationCanceledException も取消として配られる）。
-                    destination.TrySetException(ex);
-                }
-            }
-        }
 
         // ─── Internal: Update の活性化の gate が読む口 ───
 
@@ -155,10 +85,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal bool HasUnloadClaim(string identity)
             => _currentScenes.TryGetValue(identity, out var pair) && pair.Claim != null;
 
-        /// <summary>テスト用: 今その名前で辞書にある個体の寿命。無ければ null。</summary>
-        internal ISceneLifetime? GetCurrentLifetime(string identity)
-            => _currentScenes.TryGetValue(identity, out var pair) ? pair.Lifetime : null;
-
         // ─── Private: 照合の helper ───
 
         /// <summary>この組が今もその名前の現役の組か。名前だけで照合すると、同じ名前の次の個体を取り違える。</summary>
@@ -194,7 +120,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         // ─── Private: 保持型 ───
 
         /// <summary>
-        /// 1 つの組の撤去の所有。同じ組への後発の Unload はこの完了源に合流し、別の先発は処理を重ねない。
+        /// 1 つの組の撤去の所有。同じ組への後発の撤去はこの完了源に合流し、別の先発は処理を重ねない。
         /// Leader は所有を取った撤去（親の撤去が子を取った時は親の所有）。
         /// </summary>
         private sealed class UnloadClaim
