@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。B-2 の差分の発見 C は阻害なしで終わった。独立レビューも収束し、Hβ を固定した。次は判定 W）
+- status: `B`（revision 1。判定 E と P は GO。判定 W は NO-GO: W3 の X8 が赤にならない。W1・W2・W4・W5 は成立。直すのは test だけ。再分割の 2・4 には当たらない。次は B の修正）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
@@ -15,17 +15,15 @@
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の結果欄、Architecture §21 §9・§24 §16.7・§28、`tools/Harness/README.md`
 - Phase A の固定入力: この票を含む凍結の commit の HANDOFF。合成の場合と期待は §5.4 の表に全部在り、Git の外の補助 file と機械向けの期待値は無い
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。Hβ の分は未生成
+- evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。判定 W（NO-GO）は、生の証拠と記録が 1 つずつ
 - C' blind bundle の取得案内・状態: 未生成
 - 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の実装。2026-12-27 に固定。発見 C と独立レビューは収束）。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: B-2 の発見 C（§7）と独立レビュー（§8）は収束した。次は **判定 W の担当**（新しいセッション）。
-  - する事: Hβ で、判定必須の限定 run（E・P の分も 1 回。§4）、X7〜X11・X15〜X17 の patch の run、測定用の Player の build、§5.2 の WE・WP の飛行、W1〜W5 の照合。始める前に、§7 の「判定 W の担当への注意」を読む。
-  - E・P の証拠の再利用: §4 の規則で、W1 の照合の結果から決めて記録する。X1〜X6・X12〜X14・X18 の再利用は [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検に従い、patch ごとの表を書く。
-  - 実効値の行が無い・違う run は、幅 1 と見なさず W4 不成立とし、記録の取得の失敗として取り直す（§8 の「独立レビュー（B-2 の差分）」）。
-  - 幅 2 の失敗の原因が Unity か `ContentDirectorySession` に在れば、§2.5 の「W の再分割」の 2 として、事実を書いて止める。
-  - 照合 script と、P の Player・`cell-centers.json` の所在は、判定 E の続きと判定 P の記録の取得案内に在る。
+- 引継ぎ票: 判定 W は NO-GO（§7 の「判定 W」）。次は **B の修正の担当**（新しいセッション）。その後、差分だけの発見 C と独立レビュー、判定 W の続きの順に進む。
+  - する事: §7 の「判定 W」の「B への差し戻し」。`ContentSceneLoadWidthTests` の close の test の待ちを、回数でなく状態で待つ形にし、X8 で赤、patch なしで成功になる事を確かめる。製品の code は変えない。製品の code を変える必要が出たら、止めて事実を書く。
+  - 往復: この修正を、§2.5 の「W の再分割」の 3 の 1 回目として §6 に数える（判定の時点では 0 回。2 回を超えたら再分割）。
+  - 判定 W の続き: 差分が test だけなら、測定用の build と飛行 13 本を再利用し、限定 run と X7・X8・X15 を取り直す。他の patch は [flow](../../.agents/skills/osm-workflow/references/flow.md) の点検で決め、表を直す。W1 の file の一覧は新しい head で照合し直す。
+  - X8 の patch の本体は判定 W の生の証拠に、照合 script・診断・測定用の Player の所在は判定 W の記録に在る。
   - Unity の run・build・飛行の前に毎回、他の Unity・build・test が動いていない事を確かめる。動いていれば、止めずに待つ。
-  - code を直す事になったら、§2.5 の「W の再分割」の 3 の往復として §6 に数える。今は 0 回。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
@@ -850,6 +848,92 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - 画面を撮る見張りは、P-V の前に P-W でも動かして撮り方を確かめた（P-W は集計に入れない）。費用の 6 本では動かしていない。
 - 未実行: 判定 W、証拠の監査、全回帰ゲート。
 - 担当: B・レビュー・判定 E とは別の新しいセッション（Claude Opus 5.6）。
+
+#### 判定 W（2026-12-27）
+
+- **判定: NO-GO。** W1・W2・W4・W5 は成立した。W3 は、X8（close が permit を 1 つだけ取る）で名指しの test が赤にならず、未達。製品の code の誤りではなく、test の検出力の不足である。
+- 対象: Hβ = `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（専用の checkout。飛行の前後の差分は全部 0。patch と build の後は、戻してから差分 0 を確かめた）。
+- 規則に従い、code は直していない。**再分割の 2 には当たらない**（幅 2 の飛行の失敗は無く、X8 の原因は Unity でも `ContentDirectorySession` でもない）。直せば、再分割の 3 の往復の 1 回目になる。
+
+| 条件 | 結果 | 根拠 |
+|---|---|---|
+| W1 | 成立 | X10。`Playable`（build-4）の受領書の define は空、測定用の build は `OSM_SCENE_LOAD_WIDTH_MEASUREMENT` の 1 つだけ。Hα からの差分の全 file が §4 の一覧に在り、runtime の 4 つの `.cs` は guard の外の本文が Hα と同じ（新しい file は全体が guard の中） |
+| W2 | 成立 | 限定 run と X7・X9・X11・X16・X17 |
+| W3 | **未達** | 限定 run と X15 は通った。X8 は 33 件とも成功で、赤にならない |
+| W4 | 成立 | 13 本とも、実効値の行が 1 つ在り計画の幅と同じ。幅 2 の 7 本は、違う identity の native の重なりが 44〜51 組、同じ identity は 0。幅 1 の 6 本は 0。E3・E6 は 13 本、E5 は WE-V・WP-V で成立 |
+| W5 | 成立 | 暖機の後の 4 組が同じ build で揃い、組・順番・幅の記録、Level、build と content の一致が成り立つ。値は下の表 |
+
+**X8 が赤にならない理由:** `CloseDuringTwoLoads_WaitsForBoth_UnloadsBoth_AndRejectsLaterLoads` は、A の終端の後に `UniTask.Yield()` を 30 回回してから、drain が 0 である事を見る。30 回は、誤った close の継続が drain へ進むより先に終わる。診断で 30 を 600 に変えると、X8 で drain が 1 になり、期待どおり赤になった（1 run。証拠に数えない）。patch は compile されて当たっていた。発見 C の「赤になる」という読みは、この時間の関係を見ていなかった。
+
+**B への差し戻し（直すのは test だけ）:**
+
+- 上の待ちを、回数でなく、close が 1 つ目の permit を受け取って先へ進める状態になった事を確実に見る形にする。`Task.Delay`・`Thread.Sleep` は使えない。回数を増やすだけでは、別の PC で同じ事が起きる。
+- 渡す前に、X8 で赤、patch なしで成功になる事を B が確かめる。同じ形の待ちが他の test に残っていないかも見る。
+- 直した後: 限定 run と、`ContentSceneLoadWidthTests` を名指しする X7・X8・X15 を取り直す。X9・X10・X11・X16・X17 は、名指しの test とその補助に差分が無ければ、点検のうえ再利用できる。差分が test だけなら Player に入らないので、build と 13 本の飛行、W1・W4・W5 の結果は再利用できる。
+
+**判定必須の test の限定 run:** 152 件が全部成功（失敗・skip・強制停止・compile error は 0）。
+
+| 条件 | 完全名（class の中の全部の test） | 件数 |
+|---|---|---|
+| W2・W3 | `OneStarMaker.Tests.AssetManagement.ContentSceneLoadWidthTests`、`OneStarMaker.Tests.AssetManagement.MeasuredSceneLoadGateTests` | 19・10 |
+| W3（今の契約） | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests` | 51 |
+| W1 | `SampleGame.Tests.Editor.Build.PlayerBuildKindDefinesTests` | 4 |
+| E・P の分 | 判定 E の表の、`PlayerBuildKindDefinesTests` を除く 8 class（件数も同じ） | 68 |
+
+**誤った実装の patch と、E・P の再利用:** compile error による赤と強制停止は無い。`D`（Hα から Hβ）は 13 file で、表の「再利用」の patch が触る file・名指しの test・その入力を含まず、asmdef と runner の変更も無い。`AbstractApplicationInitializer` などの runtime の変更は guard の中だけなので、再利用する test の経路に入らない。
+
+| patch | 受け入れ条件 | 名指しの test（赤になった class） | run を取った head | 扱い |
+|---|---|---|---|---|
+| X7 | W2 | `MeasuredSceneLoadGateTests`・`ContentSceneLoadWidthTests` | `e44fb139` | 新規 |
+| X8 | W3 | `ContentSceneLoadWidthTests`（**赤にならない**） | `e44fb139` | 新規 |
+| X9・X11・X16・X17 | W2 | `MeasuredSceneLoadGateTests` | `e44fb139` | 新規 |
+| X10 | W1 | `PlayerBuildKindDefinesTests` | `e44fb139` | 新規 |
+| X15 | W3 | `MeasuredSceneLoadGateTests`・`ContentSceneLoadWidthTests` | `e44fb139` | 新規 |
+| X1・X6 | E3 | 判定 E の続きの表と同じ | `cb6cd535` | 再利用 |
+| X2・X3・X4・X12 | E2 | 同上 | `cb6cd535` | 再利用 |
+| X5 | E1 | 同上 | `cb6cd535` | 再利用 |
+| X13・X14・X18 | E6 | 同上 | `cb6cd535` | 再利用 |
+
+E・P の飛行と build-4 は、W1 の差分が一覧に収まり、guard の外の本文と `Playable` の options が同じなので、Hα の証拠のまま再利用する。
+
+**測定用の build:** XML は成功。`step.json` の `failed` は `CS8773` だけによる既知の形で、終了 stall は見張りが規則どおりに止めた。shader error は 0。build-4 と違うのは、受領書では define と build ごとの識別だけ、content では 253 file のうち revision が入る 3 file だけである。revision は build ごとに変わるので、`-CellCenters` は判定 E の物でなく WE-1 の対応表を使い、WE・WP の revision を揃えた。Player の 300 file の hash は、13 本の後も build の時と一致した。
+
+**照合 script を run の後に 1 か所直した:**
+
+- WE-2 は、直す前の script では E3 不成立だった（1 周目の `still` の 2 セルが「`Stable` にならない」）。記録には、2 セルとも `still` の行の 0.049 秒後に `Stable` の行が在る。
+- §5.4 の「最後に 550 を超えて離れていた時刻」を、区間の行＋表の秒数で作っていた。`teleport` の実測は 9.950 秒で表の 10 秒より短く、その時刻が、実際に移動した後の `still` の行を 0.05 秒過ぎていた。次の区間の行を上限にした。凍結した定義は変えていない。
+- 直した後: K1〜K35 と足した合成の場合は全部一致。実測が短い時の合成 4 件（移動の後の行は数え、移動の前の行は数えない）も一致。E・P・W の先に取れていた 14 本に前後の script を当て、答えと値が変わったのは WE-2 だけだった。WE-2 は取り直さず、最初の記録を使った。
+- 主な値は、この script を使わない別の読み方でも原記録から出し、不一致は 0 だった。
+
+**W5 の値（WP-1〜WP-8。幅ごとに 4 本の中央値 [最小–最大]。差は、組ごとの「幅 2 − 幅 1」の中央値。単位は ms）:** 「差」と書くのは、4 組の符号が全部同じで、差の大きさが各幅の 4 本の範囲の大きい方を超える時だけとし、run の前に決めた。
+
+| 値（1 run の全体） | 幅 1 | 幅 2 | 差 | 読み |
+|---|---|---|---|---|
+| `ContentSceneLoad` の中央値 | 1.478 [1.461–1.488] | 1.418 [1.399–1.438] | −0.057 | 差 |
+| 同 p95 | 4.03 [3.97–4.33] | 3.43 [3.21–3.56] | −0.59 | 差 |
+| 同 最大 | 13.66 [12.63–14.68] | 9.89 [9.61–10.32] | −4.00 | 差 |
+| 同 合計（204 件。WP-6 は 208 件） | 413.7 [408.7–417.0] | 358.5 [354.8–363.5] | −54.5 | 差 |
+| そのうち待ちの合計 | 101.7 [97.9–102.9] | 6.5 [5.4–7.7] | −94.3 | 差 |
+| そのうち native の中央値 | 1.224 [1.218–1.230] | 1.379 [1.363–1.418] | +0.155 | 差（幅 2 が遅い） |
+| `SceneLoadPeriod`（`Stable`）の中央値 | 1.739 [1.676–1.786] | 1.611 [1.599–1.618] | −0.133 | 差 |
+| 同 p95 | 6.93 [6.28–7.35] | 5.07 [4.81–5.39] | −1.78 | 差 |
+| 同 最大（`leave` の区間） | 252.6 [252.1–253.9] | 252.6 [252.0–253.4] | +0.26 | 差は言えない |
+| native の memory の最大（MiB） | 471 [468–477] | 480 [470–480] | +5.5 | 差は言えない |
+
+- 区間ごとでは、入場のロードの最大が 13.7 → 9.9（1 周目）、10.5 → 8.1（2 周目）、2 周目の `cross` の p95 が 4.1 → 2.9 で「差」。`cross`・`boost` のロードの中央値は、2 周目の `boost`（1.58 → 1.48）だけが「差」で、他は言えない。
+- gate が閉じていた Update の回数は、`cross`・`boost` で 18〜21 → 13〜14 に減った（差）。gate の最大は、入場（42.6 → 36.8、28.7 → 24.3）だけが「差」である。
+- frame: 最大の間隔は、どの区間も差は言えない。16.667 ms 以上は 8 本を合わせて 1 回だけで、WP-7（幅 2）の 2 周目の `cross` の 55.6 ms である。他の幅 2 の 3 本には無い。1 回なので、幅のせいとも偶然とも言えない。
+- 待ちは約 94 ms 減るが、native が 1 件ずつ遅くなるので、所要の合計の減りは約 55 ms（約 13%）に留まる。1 run は約 244 秒である。「owner に返す事」の 1 の材料として渡す。
+
+**段 2 の幅 1 とのずれ（新しい gate の費用の目安。build も違うので断定しない）:** 比べた 626 の値のうち、範囲が重ならないのは 26。待ちの中央値が 0.003 → 0.005 ms になった物が多く、gate を通る費用の目安は 1 件に約 0.002 ms である。他は、2 周目の `boost` のロードの中央値（1.50 → 1.58 ms）、2 周目の入場の gate（31.3 → 28.7 ms。逆向き）、窓の数、周の所要の数 ms の差である。多くの値を同時に比べているので、単独では意味づけない。
+
+**読む時の注意:**
+
+- WE-1・WE-V・WP-6 は、判定 E で見た境目のセル（距離がちょうど 375 m）が載り、件数が 4〜12 多い。
+- 飛行の間、他の Unity・build・Player は動いていなかった。commit の残りの最小は 20.5 GB。
+- 実行した他の確認: `contract-audit` は違反 0。`tools/Harness/` の差分は 0 なので、offline test は流していない。
+- 未実行: X8 の修正と判定 W の続き、証拠の監査、全回帰ゲート。
+- 担当: B・レビュー・判定 E・P とは別の新しいセッション（Claude Opus 5.6）。
 
 ## 8. Phase C'
 
