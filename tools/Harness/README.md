@@ -303,14 +303,14 @@ if ($target.comparison.eligibleInOriginHistory) {
 }
 ```
 
-全体比較は同じ起動元の履歴内で行う。条件の指紋には Unity の実ファイル版と正規化パスの識別値、描画、platform、テストと leaf 結果の集合、開始側の Library 有無、実効 MaxMinutes と slot 設定が入る。実行ファイルの内容、cache 温度と負荷は別途確認する。既知 stall は `exitClass` で別群にする。
+全体比較は同じ起動元の履歴内で行う。取得コピーを再集計した時の `eligibleInOriginHistory` も、起動元での候補条件を表す。条件の指紋には Unity の実ファイル版と正規化パスの識別値、描画、platform、テストと leaf 結果の集合、開始側の Library 有無、実効 MaxMinutes と slot 設定が入る。実行ファイルの内容、cache 温度と負荷は別途確認する。既知 stall は `exitClass` で別群にする。
 
 ```powershell
 pwsh -NoProfile -File tools/Harness/measure-regression-gate.ps1 -OutputRoot $rawOrVerifiedFetchCopy
 pwsh -NoProfile -File tools/Harness/measure-regression-gate.ps1 -RecoverLocal -OutputRoot $originalRoot -AttemptId $attemptId
 ```
 
-通常の再集計は相対配置と hash を照合し、JSON を stdout に返す読み取り専用操作。`sources` のキーは原本の相対名で、値は SHA-256。leaf は assembly と完全名の hash と出現順で原 XML に照合する。ローカル復旧は、起動元の `pending/` に開始・復帰記録が揃い、起動時の root と固定した終了証拠が一致する時だけ書き込む。事前10秒、事後30秒の期限は wrapper の待ちに適用される。期限切れでも raw に観測が揃えば再集計でき、private 側だけに揃えばローカル復旧できる。`pending` の未終了試行は後から XML や step が揃っても復旧の対象外。
+通常の再集計は相対配置と hash を照合し、JSON を stdout に返す読み取り専用操作。`sources` のキーは原本の相対名で、値は SHA-256。watcher と runner の終了記録は `watch-summary.json` と `launcher.json` の両方で照合する。leaf は assembly と完全名の hash と出現順で原 XML に照合する。ローカル復旧は、起動元の `pending/` に開始・復帰記録が揃い、起動時の root と固定した終了証拠が一致する時だけ書き込む。事前10秒、事後30秒の期限は wrapper の待ちに適用される。期限切れでも raw に観測が揃えば再集計できる。private 側だけに揃った場合は、起動時の出力先が書き込み可能になった時点でローカル復旧できる。`pending` の未終了試行は後から XML や step が揃っても復旧の対象外。
 
 全回帰の Evidence を保存する際は、`regression-start.json`、`regression-return.json`、要約、step、XML、log、runner stdout、slot、launcher、watch summary、停止時の note を同じ run の既存 selection に明示する。既存の stage/fetch で照合し、取得案内は UserProfile 直下の `OneStarMaker/handoff-guides/regression-timing/<attemptId>.md` に置く。保持期間は [Artifact Storage](../Artifacts/README.md#ローカル固定evidence-stage) に従う。原本が確認できない回の履歴は二次資料として扱う。
 
