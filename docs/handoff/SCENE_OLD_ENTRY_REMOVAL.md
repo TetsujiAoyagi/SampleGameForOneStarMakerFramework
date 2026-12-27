@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 2、A3 凍結済み。判定 C は GO。証拠の監査の 2 巡目の前）
+- status: `C`（revision 2、A3 凍結済み。判定 C は GO、証拠の監査は阻害 0 件。全回帰ゲートの前）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
@@ -21,10 +21,10 @@
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 証拠の監査の 2 巡目の blind bundle: 計画の revision 2、所見を除いた実装の結果、1 巡目の指摘への決定、修正差分、再利用の表、取り直した証拠を含む。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `evidence-audit-2/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査の 2 巡目（1 巡目と同じ session）。
-  - 次の作業: 上の 2 巡目の bundle だけを読み、自分の指摘の解消、修正差分、再利用の表、取り直した証拠を確かめる。この文書の §7・§8 と PR は読まない。
-  - 必要な権限: 読み取りと、報告の file の書き込み。
-  - その後（進行役）: 判定 C と監査の所見を突き合わせる。阻害が無ければ、最終の head で全回帰ゲートを 1 回流し、結果を PR に反映して止まる。マージと Phase D は owner の指示を待つ。
+  - 次の Phase・役割: 全回帰ゲート（進行役。実装の session ではない）。
+  - 次の作業: 最終の head で、空 filter・`-WithGraphics` の全 EditMode を 1 回流し、結果を §7 の「全回帰ゲート」と PR に書く。
+  - 停止規則: 終了 stall は Harness README の停止規則に従う。受容できない失敗が在れば通過にせず、原因を調べて B へ戻す。
+  - その後: マージと Phase D は owner の指示を待つ。
 
 ## 1. 目的と対象外
 
@@ -530,6 +530,7 @@ P1〜P23 は 1 本ずつ当てる（P15 は欠番。写しの `Remove` は個体
 | `SceneFailureReclaimTests` | `LegacyUnloadReleaseFailure_JoinedRemoveFails` | `RemoveReleaseFailure_JoinedRemoveFails` | 撤去の解放の失敗の例外の型 | 言明は表 2 |
 | `SceneFailureReclaimTests` | `NecessaryChildRequestedAlone_SiblingPreLoadFault_LoggedOnceAndLegacyThrows` | `NecessaryChildRequestedAlone_SiblingPreLoadFault_LoggedOnce` | 表 2 | — |
 | `SceneInstanceContractTests` | `Join_NewAndLegacyRequestsShareInstance` | `Join_RequestsShareInstance` | 表 2 | — |
+| `SceneRequestTelemetryTests` | `UndefinedIdentityUsesExistingAdmission` | `UndefinedIdentityWritesNoRow` | 表 2 | 本体の helper `ExerciseUndefinedIdentity` の言明は表 2。母集合の 144 件の外（本体に旧い入口の名前が無い） |
 | `SceneTreeClosureTests` | `ParentRemove_ConsumesChildPendingUnloadOnce` | `ParentRemove_ConsumesChildDeferredRemoveOnce` | ロード中の `Remove` | 言明は同じ（説明の文だけ） |
 | `SceneTreeClosureTests` | `ResultShape_StabledAwaitsLegacyUnloadOfAncestor_Converges` | `ResultShape_StabledAwaitsRemoveOfAncestor_Converges` | 呼び出しの置き換えだけ | 言明は同じ |
 
@@ -1325,6 +1326,26 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 - **EA-1:** 採用。4 行とも head に在り、宣言は無い。README の `history` の行も、履歴の持ち主を `SceneDirector` と述べるので一緒に直す。
 - **EA-2 の (1):** 採用。例外は増やさない。この test は、渡した段の文字列がそのまま書かれる事を見る物で、enum の値は要らない。`SceneTelemetry.Observation` は文字列を受けるので、`"Joined"` を直接渡せば、言明を変えずに通る。`Joined` は過去の記録に残る段の名前である（D6）。
 - **EA-2 の (2):** 表の漏れとして採用。読みは次のとおりに確定する: 旧い入口の結果だけを見る言明を、旧い入口と一緒に消す事は「変えた言明」ではなく「消した言明」で、代わりに新しい入口の結果を見る言明を足す事は「足した言明」である。どちらも表に 1 件ずつ載せる。同じ保証（閉じ始めた祖先の下の `Add` は受けない）を新しい入口で、理由まで見るので、条件は緩まない。
+
+### 証拠の監査（2 巡目、2026-12-27）
+
+- 対象: implementation head `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`。
+- 担当・モデル: 1 巡目と同じ session（Claude Opus 5.6）。`独立性制約あり`。
+- 入力: §0 の 2 巡目の blind bundle。判定 C の結論と、ほかのレビューの所見は渡していない。この節は進行役が要約して写した。
+
+**阻害の指摘は 0 件。** EA-1 と EA-2 は解消し、受け入れ条件は 14 件とも満たす。
+
+- **修正差分:** 違うのは 6 file だけで、製品の code は comment だけの差である。
+- **再利用:** patch 24 本と AC9・AC10・`ScenarioDriver.Tests` の再利用は、flow.md の規則に合う。
+- **AC6:** 自前の切り出しで全 member を比べ、表に無い言明の変更は見つからなかった。revision 2 で足した形の 2 件が、消す前の code でも同じ動作だった事も、run の原記録で確かめた。
+- **AC11:** 検索の 127 行が、自分の検索と一致した。
+- 後続の入力: §6 の表 3 に、`UndefinedIdentityUsesExistingAdmission` の改名の行が無い。AC6 の違反ではない。
+- 残るリスク: 1 巡目の 4 つは変わらない。観測の警告の受け手の例外に頼っていた呼び手が製品に在るかは、監査では調べていない。
+- 見られなかった範囲: run の commit と head の差が計画の文書だけである事は、package の記述に依る。進行役は、push の前に毎回 `git diff --name-only` で確かめている。
+
+#### 突き合わせと決定（進行役）
+
+判定 C と監査は、14 の条件の判断が全部一致した。阻害は残っていない。後続の入力とされた改名の行は、§6 の表 3 に足した。`develop` は `19a8fcc3` まで進んだが、CI と test の見張りの道具だけで、同じ file も衝突も無いので取り込まない。
 
 ## 9. Phase D
 
