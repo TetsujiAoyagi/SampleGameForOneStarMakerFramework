@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 2、A3 凍結済み。判定 C は GO、証拠の監査は阻害 0 件。全回帰ゲートの前）
+- status: `C`（revision 2、A3 凍結済み。判定 C は GO、証拠の監査は阻害 0 件。全回帰ゲートは通過。Phase D）
 - branch: `claude/scene-old-entry-removal`（PR の base は `develop`）
 - implementation base commit: `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`
 - implementation head commit: `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`
@@ -21,10 +21,10 @@
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 証拠の監査の 2 巡目の blind bundle: 計画の revision 2、所見を除いた実装の結果、1 巡目の指摘への決定、修正差分、再利用の表、取り直した証拠を含む。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `evidence-audit-2/guide.json`
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（進行役。実装の session ではない）。
-  - 次の作業: 最終の head で、空 filter・`-WithGraphics` の全 EditMode を 1 回流し、結果を §7 の「全回帰ゲート」と PR に書く。
+  - 次の Phase・役割: Phase D（進行役）。
+  - 次の作業: harvest してこの文書を削除し、CI を確かめてマージし、後始末する。
   - 停止規則: 終了 stall は Harness README の停止規則に従う。受容できない失敗が在れば通過にせず、原因を調べて B へ戻す。
-  - その後: マージと Phase D は owner の指示を待つ。
+  - owner の指示（2026-12-27）: 「問題なければPhaseDやってマージして後始末して」。
 
 ## 1. 目的と対象外
 
@@ -1202,6 +1202,15 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 - `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0、`docs-audit.ps1` は errors 0・warnings 7（harvest の時期の知らせ）。
 - 監査の担当の確認と全回帰ゲートは、この判定の後に行う。
 
+### 全回帰ゲート
+
+**通過（`6dde2cc09f64d9e28f1956946ffc382de5ae08d4`）。** 適用除外なし。
+
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot <出力先> -WithGraphics`（空 filter、EditMode、描画あり）。2026-12-27、Windows、Unity 6000.6.9f1。
+- step: `status=passed`、`exitCode=0`。Unity は自分で終了した（停止なし）。所要 41 分 48 秒。
+- XML: total 6,166、passed 6,099、failed 0、inconclusive 0、skipped 67（全部 `Explicit`）、root の result は `Passed`。
+- 受容した失敗: なし。
+
 ## 8. Phase C'
 
 ### 独立レビュー（検証の前。1 巡目、2026-12-27）
@@ -1349,4 +1358,8 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 
 ## 9. Phase D
 
-未着手
+- C / C' の突合: 14 の受け入れ条件の判断が全部一致した（§8）。
+- マージ判断: owner の指示（§0）。全回帰ゲートの通過で条件を満たした。
+- Evidence: 全回帰ゲートの記録と、独立レビュー・証拠の監査の報告の原文を `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。判定の入力は §0 の bundle に在る。清掃 job の状態は `passed`。
+- 取得案内: 判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/` に在る（`full-regression/guide.json` を足した）。worktree の中には無い。
+- harvest: この版の次の commit で行い、この文書を削除する。
