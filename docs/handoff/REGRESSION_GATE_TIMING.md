@@ -158,7 +158,7 @@ Windows の PowerShell 7.7.1 で実行。offline suite の各コマンドは `pw
 
 - 発見 C: 実装 `b3b456e157ce84e245a0fc8551ff26acc8e2afa8`、発見 C への引継ぎ `86f9a4b0a00454cb84b770b74c711713e78a8b90`。別の `gpt-6-luna` session が I1/I2、AC1〜AC5、責務マップを確認した。阻害指摘 0 件。contract-audit はエラー 0、警告 0。
 - 判定 C: **NO-GO**。上記実装 head の固定 checkout で、非仮想化 PowerShell 7.7.1 を使用。`RegressionGateTiming.Tests.ps1` は 4/9 グループ通過、実 exit 1。4 グループで wrapper または標準 stream が fixture の期限内に終わらず、1 グループで期限切れ時に必要な開始・復帰観測を確認できなかった。原因と再現性は未確定。ほかの必須 suite は `WatchUnityRun` 22/22、`UnityTestRunner` 36/36、`UnityRunSlot` 16/16。機械検査はエラー 0、docs-audit の既存警告 7 件。
-- 判定 Evidence は同一 PC にローカル固定済み。取得案内は §0。別に保持した通常の合成 fixture は 1/1 通過、attempt ID `82aee96b-dede-4c37-90c1-1c342473aafc`。別の `gpt-6-luna` session が取得した 42 ファイルを hash と照合し、原本の読み取り専用再集計と隔離履歴の一致を確認した。レビュー所見一式も 5 ファイルを受領した。補助用の一時コピーが選択誤りで suite 全体を実行した 8/9 の記録は診断資料として保存した。必須 suite の合否は上記の正式実行で読む。
+- 判定 Evidence は同一 PC にローカル固定済み。取得案内は §0。別に保持した通常の合成 fixture は 1/1 通過、attempt ID `82aee96b-dede-4c37-90c1-1c342473aafc`。初版の取得で `launcher.json` の収録漏れを確認し、既存要約の hash と一致する同じ試行の原本を追加した。訂正版の 43 ファイルは別の `gpt-6-luna` session が取得し、hash 照合、原本の読み取り専用再集計、隔離履歴との一致を確認した。レビュー所見一式も 5 ファイルを受領した。補助用の一時コピーが選択誤りで suite 全体を実行した 8/9 の記録は診断資料として保存した。必須 suite の合否は上記の正式実行で読む。
 - 全回帰ゲート: 未実施。全回帰の計時と attempt ID は未取得。フライト実測後に再開条件を確認する。
 
 ## 8. Phase C'
