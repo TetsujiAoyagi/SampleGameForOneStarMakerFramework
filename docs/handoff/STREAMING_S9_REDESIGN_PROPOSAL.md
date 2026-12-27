@@ -2,8 +2,8 @@
 
 > type: program
 > ステータス: **提言。owner 未採否。実装キューではない。** [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)（以下「program」）を書き換えず、別の文書として置く。採る時は、採った項目を program の改稿に取り込み、本書を `git rm` する。採らない時も本書を `git rm` する。
-> owner: root（依頼者）。created: 2026-12-11。期限: 2026-12-31、または program の改稿への取り込み。
-> 2026-12-28 の状況: S-9 は採用済みの終了条件で完了した。この提言を根拠とする S-9 の追加作業はない。HLOD での再利用を扱う D-9 は HLOD program の改訂時の判断材料として残す。
+> owner: root（依頼者）。created: 2026-12-11。期限: 2027-01-31、または D-9 を HLOD program の改訂で扱う時点の早い方。
+> 2026-12-28 の状況: S-9 は採用済みの終了条件で完了した。この提言を根拠とする S-9 の追加作業はない。HLOD での再利用を扱う D-9 は HLOD program の改訂時の判断材料として残し、期限を [HLOD program](HLOD_PROGRAM.md) と同じ日に揃えた。
 > 参照 base: `86dd4cb0`（2026-12-10 の `origin/develop`）。S-9-2 は PR #239 の head `a64da59d`、観測の修理は PR #247 の公開分を読んだ。
 > harvest 先: program の改稿（§1 の裁定表と §9 のスライス列）。公開面へは直接移さない。
 > 根拠: 文書、git の履歴、PR のコメントの静的な読解。Unity と DebugStudio は実行していない。同一 PC の証拠は取得していない。読解から導いた推測は **（推測）** と書く。
