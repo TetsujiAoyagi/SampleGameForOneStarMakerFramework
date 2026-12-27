@@ -17,6 +17,7 @@
 - Phase A の固定入力: この凍結の記録を含む commit の HANDOFF（SHA は PR の状態ブロック）。Git 外の補助 file・期待値・照合 script は無い
 - evidence bundle: 判定 C の原記録を `evidence stage` でローカルに固定し、別の process の `fetch` で全 file の一致を確かめた（locality は `local`、task は `scene-old-entry-removal`）。取得案内は、判定を行った PC の利用者領域の `OneStarMaker/handoff-guides/scene-old-entry-removal/judge-c/guide.json`。結論と所見は入れていない
 - evidence bundle（判定 C の取り直し）: 取り直した限定 run・検索・test の member ごとの差分・機械検査・`D` の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-2/guide.json`。patch の run と AC9・AC10 の原記録は写しておらず、上の bundle を参照する
+- evidence bundle（判定 C の AC6 の判定し直し）: §6 の表ごとの test の差分、表との対応、機械検査、比較の script、消す前の code の run（`b1r-before-removal`）の原記録。固定の方法・locality・task は上と同じで、`fetch` で全 file の一致を確かめた。取得案内は同じ領域の `judge-c-3/guide.json`
 - 証拠の監査の blind bundle: `evidence stage` でローカルに固定し、`fetch` で全 file の一致を確かめた。凍結した計画（Phase A snapshot）、所見を除いた Phase B の結果、base と head の file、完全な差分、判定 C と同じ原記録を含む。取得案内は同じ領域の `evidence-audit/guide.json`
 - 引継ぎ票:
   - 次の Phase・役割: 判定 C の AC6 の判定し直し（前の判定と同じ session）。
@@ -1158,6 +1159,50 @@ AC11 の対象は、消した名前の検索に当たる行である。票の 2 
 
 - 1 回目の判定の「未実行・未確認」は、そのまま残る。
 - `develop` は `69724edd` まで進んでいるが、票のとおり取り込んでいない。
+
+### 判定 C（AC6 の判定し直し）
+
+**GO。** revision 2 の形で AC6 を満たす。ほかの 13 の条件は前の 2 回の結果をそのまま使うので、14 の条件が全部満たされた。
+
+- 対象: implementation base `34ef2a58da1f6779855a7e8af08aca5cabcb4dbe`、implementation head `c1bebb16f01e91efbb6ef68dc8f01667aabb5565`、引き継いだ commit `3e289ba3c92b00271f05d8c2ef1ae58b35babedf`。2026-12-27。
+- 担当・モデル: Claude Opus 5.6（Anthropic）。前の 2 回と同じ session で、実行と判断の両方。`独立性制約あり`。
+- 使い回し: implementation head から引き継いだ commit までに変わったのは、この文書だけである（`D` は空）。patch・run・ほかの条件は、前の節の表のまま使う。Unity は流していない。
+- 証拠の所在: §0 の「判定 C の AC6 の判定し直し」の bundle。
+
+#### 前の 2 回の見落とし
+
+前の 2 回の判定は、`MemoryAlertFailure_PreventsLoadAndUnloadRecords` と `RunBodyFailureClockCase` の 2 件が、当時の 9 つの形に当たらない事を見落とした。取り直しの節は AC6 の問題を R-1 の 1 件だけとしたが、足りなかった。2 件は進行役の側が見つけた。今回は件数の照合で済ませず、母集合の全件の差分を読んだ。
+
+#### 照合
+
+| 見た物 | 結果 |
+|---|---|
+| 母集合 144 件と §6 の表の対応 | 全件が、5 つの表か警告の 2 件の表のどれかに在る。対応の無い物は 0 件。進行役の script は使わず、別の script で照合した |
+| 表 1・表 3 | 全件の差分を読んだ。形の名前と補足は差分に合う。読みが要った 2 件は下に書く |
+| 表 2 | 消した言明と足した言明は差分に合う。「無し」の行は、同じ場面の新しい入口の言明が残っている物か、見る対象の組立ごと消えた物（`SceneTelemetryOffTests`）である |
+| 表 4 | §5.2 に名指しの物だけである |
+| 表 5 | 差は、呼び出しの置き換え、読む先、比べる値の型、説明の文だけで、見ている中身は変わっていない |
+| 警告の 2 件 | revision 2 の形の文に合う。当てはめたのは名指しの 2 件だけである |
+| 旧い入口を直接には呼ばない member の差分 69 件 | 言明が変わった物は、例外の (2)(3)、消えた test の helper、表 2 に在る `SceneTelemetryOffTests` の helper だけである。残りは書き方と引数の減少 |
+
+- **`Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryUnchanged` の当てはめは正しい。** base は旧い `SwitchScene` が `InvalidOperationException` を投げる事を、head は遷移の層の `Switch` の結果が `Failed` である事を、履歴を見る前の前提として見る。旧い入口の結果を見る言明を消し、新しい入口の結果を見る言明を足した物なので、表 2 に入る。履歴の言明は変わっていない。
+- **`DirectorCloseEmitsNoCutPhase` と `ReleaseSceneFailureEmitsNoFinalPhase`（表 1）は、9 つの形に当たる。** 撤去の途中で閉鎖し、片付けが例外を投げる場面で、その例外が base では呼び手へ、head では log へ 1 回出る。行き先が変わる点は警告の 2 件に似るが、こちらは要求（`Remove`）が閉鎖で失敗し、その元の例外が 1 回 log されるので、「失敗した要求の log」の文のとおりである。警告の 2 件は、要求が失敗しないか、log に出るのが要求の失敗の元の例外ではないので、この形に当たらなかった。段の行と終わりの理由の言明は同じである。
+- **消す前の code の run は、消す前の code の物である。** `b1r-before-removal` の stack が指す `LogUnlessClosed` の行番号は `a682ff4b` の物で、消した後の code の行番号とは違う。警告の 2 件と上の 2 件は、この run で今の形のまま通っている。どちらの例外の行き先も、このスライスが新しい入口の動作を変えた結果ではない。
+
+#### 阻害しない指摘
+
+どれもこの文書の書き方で、判定を変えない。
+
+- §6 の導入の「§5.2 の 9 つの形の名前」は、revision 2 の 10 と合わない。
+- §6 の警告の節は `b1r-before-removal` を「`a682ff4b` で流した」と書くが、正確には、直した `AncestorHandover_*` を足した物である（§6 の 1 巡目の表には、そう書いてある）。
+- `LastPhaseClosesOncePerInstance` は撤去の手順の終わりを待つ行も足したが、表 1 の行には書かれていない。言明は同じである。
+- 上の閉鎖の 2 件が使う helper `IgnoreClosure` は、受け取ってよい例外を元の例外から `SceneReleaseFailedException` の中身へ変えた。形は「撤去の解放の失敗の例外の型」で、表には test の名前だけが在る。
+
+#### 未実行・未確認
+
+- 前の 2 回の「未実行・未確認」は、そのまま残る。
+- `contract-audit.ps1 -BaseRef origin/develop` は errors 0・warnings 0、`docs-audit.ps1` は errors 0・warnings 7（harvest の時期の知らせ）。
+- 監査の担当の確認と全回帰ゲートは、この判定の後に行う。
 
 ## 8. Phase C'
 
