@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。B-2 の実装は済み。次は B-2 の差分の発見 C と独立レビュー）
+- status: `C`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。B-2 の差分の発見 C は阻害なしで終わった。次は並行の独立レビューの結果と Hβ の固定）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
 - implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
@@ -17,12 +17,11 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。Hβ の分は未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定で、候補は B-2 の実装の `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の差分の発見 C と独立レビューが阻害なしで終わったら固定する）。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: B-2 の実装は済み（§6 の「B-2」）。次は **B-2 の差分の発見 C と、並行の独立レビュー**（どちらも新しいセッション）。
-  - する事: Hα（`cb6cd53515477b38e550b25da115711df4e151f4`）から implementation head までの、`docs/` を除く差分だけを読む。§3 の B-2 の行と gate の規則、W1〜W3 と N4〜N6、§5 の誤った実装の patch の言明（X7〜X11・X15〜X17）が赤になる経路を見る。
-  - 見てほしい所: 実効値の行の書き方と時点（§6 の「HANDOFF との差」）、guard の `#else` の形（同）、close と預かりの permit の取り方・返し方。
-  - 守る事: 独立レビューに発見 C の所見を渡さない。独立レビューの記入は進行役がする。code を直す事になったら、§2.5 の「W の再分割」の 3 の往復として §6 に数える。今は 0 回。
-  - その後: Hβ を固定し、判定 W（§5.2 の WE・WP）へ進む。Unity の実行は判定の担当が行う。
+- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定で、候補は B-2 の実装の `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（発見 C は阻害なしで終わった。独立レビューも阻害なしで終わったら固定する）。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: B-2 の差分の発見 C は、阻害なしで終わった（§7 の「発見 C（B-2 の差分）」）。残るのは、並行の **独立レビュー（B-2）** の結果である。
+  - 進行役がする事: 独立レビューの所見を §8 に記入し、発見 C と突き合わせる。阻害が無ければ Hβ を `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764` で固定する。所見が届く前に、独立レビューの担当へ §7 を渡さない。
+  - 次の担当がする事: Hβ の固定の後、新しいセッションで判定 W（判定必須の限定 run、X7〜X11・X15〜X17 の patch の run、§5.2 の WE・WP）を行う。始める前に、§7 の「判定 W の担当への注意」を読む。Unity の実行は判定の担当が行う。
+  - code を直す事になったら、§2.5 の「W の再分割」の 3 の往復として §6 に数える。今は 0 回。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
@@ -610,6 +609,33 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - 実行したテスト: `ReferenceFlight`（13 件）、`S94aListeners`（15 件）、`S94cFrameTelemetry`（44 件）、`ScenarioDriver`（23 件）が全部成功。`contract-audit` と `docs-audit` は違反 0。
 - 未実行・未確認: Unity の test・build・飛行。修正した script の本番の飛行は、判定 E の続きで初めて流れる。
 - 担当: B-1 の修正・判定 E とは別の新しいセッション（Claude Opus 5.6）。並行の独立レビューの所見は読んでいない。
+
+### 発見 C（B-2 の差分）
+
+- 種別: 発見。GO の判定はしていない。
+- 対象: Hα（`cb6cd53515477b38e550b25da115711df4e151f4`）から `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764` までの、`docs/` を除く差分（13 file）。固定した commit の差分を直接読んだ。
+- 構造適合: 適合。
+  - 差分の file は全部、§4 の許可の一覧に在る。asmdef・公開 API・`SceneState`・Telemetry・`tools/Harness/`・ProjectSettings の変更は無い。§2.5 の「W の再分割」の 1 には当たらない。
+  - gate は permit と順番だけを持ち、台帳・Scene・Unity に依らない。`AbstractApplicationInitializer.cs` の増分（+39 行、見込み +8）は非分割妥当。設定の読み・適用・実効値の行は、同じ guard で一緒に消える。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし。
+- 確かめた事:
+  - N4・W1: 3 つの runtime の file は、guard の `#if` の側を捨てて `#else` の側を残すと、Hα と 1 行も違わない（script で照合した）。gate の file で guard の外に残るのは `#nullable enable` と空行だけ。define を渡すのは測定用の種類だけで、受領書の値は build に渡した options の配列そのものである。`Playable` に渡す options は Hα と同じ。
+  - `#else` の形: W1 を緩めない。`#else` の側は、製品の Player が compile する本文そのもので、guard の外の書き換えは同じ照合で見つかる。
+  - N5・W2・W3（gate）: 取る順・返す順は §3 の規則と一致した。取得が例外で終わった時は、その場で取れた分だけを返し、呼び手は返さない。gate の切替は directory の登録より前だけなので、取った gate と返す gate は食い違わない。
+  - close: 停止の通知 → asset の gate → scene の gate の順は変わらない。追加の待ちで 2 本の load が permit を 2 つとも持っていても、停止の通知が両方を起こし、受付の拒否で permit が返るので、close は進める。close の後に順番が来た load も、受付の検査で拒まれて permit を返す。
+  - 実効値の行: 適用した gate の幅を読むので、設定が届かなければ出ない。log を捨てる条件は「session が無い」だけで、書く条件はその session が在る事なので、時点を接続の後へ移した理由は code と合う。終了の時は取消を先に見るので、接続の無いまま偽の行を書かない。DebugSocket が動いていない起動では待たずに書く。
+  - 設定の名前: `reference-flight.ps1` が置く環境変数は、この設定の key に届く（大文字・小文字は区別しない）。Player の種類の取り違えは、受領書の define で起動の前に止まる。
+- 誤った実装の patch の言明: X7〜X11・X15〜X17 は、どれも §5 の表の test が赤になる経路を code で確かめた。赤にならない言明は無い。run は判定 C で行う。
+  - X8 は、`EnterExclusiveAsync` の側を 1 つにする patch なら Gate の test も赤になる。close の側だけを変える patch では、`CloseDuringTwoLoads_WaitsForBoth_UnloadsBoth_AndRejectsLaterLoads` の drain の検査が赤になる。
+- 判定 W の担当への注意（阻害ではない。code の変更は求めない）:
+  - W1 の本文の照合は、§6 の「B-2」の読み方（`#else` の側を残す）で行う。guard を `#else` ごと捨てると、元の行が消えて違いが出る。
+  - 測定用の build は content も作り直す。content の revision が `cell-centers.json` と P の run の物と同じかは、script は比べない。照合の側で確かめる。
+  - `ContentSceneLoad` の待ちには、同じ identity の順番の待ちも入る。
+- 実行した検査: `contract-audit` と `docs-audit` は違反 0。
+- 未実行: Unity の test・build・飛行は流していない。B が同じ内容で 211 件を通していて、code の読みで再現の要る疑いが出なかったためである。`tools/Harness/` の差分は 0 なので、offline test も流していない。
+- 未確認事項: §6 の「B-2」の「未実行」に書かれた実機の経路（測定用の Player の build と起動、幅 2 の飛行、実効値の行が保存に届く事）。
+- 担当: B-2 の実装とは別の新しいセッション（Claude Opus 5.6）。並行の独立レビューの所見は読んでいない。
 
 ### 判定 C
 
