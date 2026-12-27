@@ -11,7 +11,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
     /// <summary>
     /// 中核の adapter。台本を SceneKernel に流し、観測を TraceRecorder に書く。中核の静まりは API の呼び出しが戻った時点。
     /// 作りの規則（HANDOFF §2.3）: StartStage を受けたら段を処理待ちにし、台本の Complete で SceneKernel.Complete を呼ぶ。
-    /// StartStage の中で Complete を呼ぶのは、Arm の「同期に終える」と「段ではない物」（ScopeRelease、UI の無い台本の
+    /// StartStage の中で Complete を呼ぶのは、Arm の「同期に終える」と「段ではない物」（ScopeCreate・ScopeRelease、UI の無い台本の
     /// ViewIn・ViewOut）と、論理の段の入口の中断（Initialize の時点の後に IsClosed を問い、閉じていれば Interrupted）だけ。
     /// </summary>
     internal sealed class KernelDriver : IKernelPort
@@ -264,6 +264,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         public void StartStage(KernelInstance instance, KernelStage stage)
         {
             int t = _traceOf[instance];
+            if (stage == KernelStage.ScopeCreate)
+            {
+                // 台本は factory の失敗を持たないので、開始の中で成功する。
+                _trace.Event(TraceKind.Lifecycle, t, "scope");
+                _kernel.Complete(instance, stage, KernelStageResult.Succeeded);
+                return;
+            }
+
             bool syncView = !_script.WithUi && (stage == KernelStage.ViewIn || stage == KernelStage.ViewOut);
             if (syncView)
             {
@@ -345,9 +353,6 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 case KernelEffectKind.InstanceCreated:
                     _traceOf[e.Instance] = _trace.Register(_defs.NameOf(e.NameIndex), e.InstanceId);
                     _state[e.Instance] = SceneState.None;
-                    break;
-                case KernelEffectKind.ScopeCreated:
-                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.Instance], "scope");
                     break;
                 case KernelEffectKind.StateChanged:
                 {

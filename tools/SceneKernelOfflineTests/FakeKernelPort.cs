@@ -244,6 +244,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal bool NoticeApiUsed;
         /// <summary>中核からの呼び出しの中に居る深さ。中の API は、効果がまだ届いていない状態で呼ばれる。</summary>
         internal int CallbackDepth;
+        /// <summary>この名前の個体の ScopeCreate を、開始の中で終えずに保留する（契約の例だけ。探索では常に -1 で、開始の中で成功する）。</summary>
+        internal int HeldScopeCreate = -1;
         /// <summary>DoComplete が段の失敗を返している間の、その個体と段（外では -1 と None）。</summary>
         internal int FailingId = -1;
         internal KernelStage FailingStage;
@@ -469,11 +471,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Hash(6, ps.InstanceId * 64 + (int)ps.Stage, (int)result);
             PortInstance x = Instances[ps.InstanceId];
             if (ps.BlockedOn >= 0 && x.AbandonCalled) Goals |= Goal.AwaitedHookReturnedAfterAbandon;
-            bool late = result == KernelStageResult.Failed && x.IsClosed && !Disposed;
+            bool failed = result == KernelStageResult.Failed || result == KernelStageResult.FailedAfterAcquire;
+            bool late = failed && x.IsClosed && !Disposed;
             // 閉じた個体は前進の段をもう始めないので、この歩の中で別の段の失敗が記録される事は無い。
             bool lateSuccess = result == KernelStageResult.Succeeded && x.IsClosed;
             int recorded = LateFailuresOf(x);
-            if (result == KernelStageResult.Failed)
+            if (failed)
             {
                 FailingId = x.Id;
                 FailingStage = ps.Stage;
@@ -543,7 +546,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     if (ok) x.PreLoadDone = true;
                     break;
                 case KernelStage.PhysicalLoad:
-                    if (ok)
+                    if (ok || result == KernelStageResult.FailedAfterAcquire)
                     {
                         x.PhysicalHeld = true;
                         PhysicalCount[x.Name]++;
@@ -638,6 +641,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
             else
             {
                 x.Running = stage;
+            }
+
+            if (stage == KernelStage.ScopeCreate)
+            {
+                x.ExitRequired |= 1 << KernelStageTable.Scope;
+                if (HeldScopeCreate != x.Name)
+                {
+                    ApplyIo(x, stage, KernelStageResult.Succeeded);
+                    Kernel.Complete(instance, stage, KernelStageResult.Succeeded);
+                    return;
+                }
             }
 
             if (stage == KernelStage.PreLoad)
@@ -776,7 +790,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 case KernelEffectKind.StageStarted:
                 case KernelEffectKind.CancelRequested:
-                case KernelEffectKind.ScopeCreated:
                 case KernelEffectKind.StateChanged:
                 case KernelEffectKind.Added:
                     return false;
@@ -824,11 +837,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     x.SlotTakenAt = ++Sequence;
                     x.ExitRequired |= 1 << KernelStageTable.Slot;
                     Record(x, 3, 0, 0);
-                    break;
-                case KernelEffectKind.ScopeCreated:
-                    if (x.IsClosed) Violate("S5 閉じた個体が前進した（scope）: " + Label(x));
-                    x.ExitRequired |= 1 << KernelStageTable.Scope;
-                    Record(x, 4, 0, 0);
                     break;
                 case KernelEffectKind.StateChanged:
                     try

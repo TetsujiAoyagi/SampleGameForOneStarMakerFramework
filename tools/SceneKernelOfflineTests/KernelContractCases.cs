@@ -401,7 +401,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
                 Case("dispose_in_state_notice_starts_nothing", one, "外部実装レビュー（ce7ac7f8）",
                     React("A#0", PointKind.State, Choice.Dispose, (int)SceneState.PreLoading), Add("A"),
-                    Expect("port が始めた段は 0", r => r.Port.Instances.All(x => x.StartedStages.Count == 0)),
+                    Expect("port が始めた段は、知らせの前の scope の生成だけ", r => r.Port.Instances.Single().StartedStages.SequenceEqual(new[] { KernelStage.ScopeCreate })),
                     Expect("Add は受理されていて、その要求は「閉鎖」で決着する", r => r.LastAddAccepted && r.Port.Disposed
                         && Is(r.Outcomes("A#0")[0], KernelRequestOutcomeKind.Disposed))),
 

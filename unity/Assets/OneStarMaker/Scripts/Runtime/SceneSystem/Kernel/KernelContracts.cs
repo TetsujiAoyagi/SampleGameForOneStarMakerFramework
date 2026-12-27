@@ -10,6 +10,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     internal enum KernelStage
     {
         None = 0,
+        /// <summary>
+        /// SceneBase の生成と注入。StartStage の中で終える（利用者の factory なので失敗しうる）。出口（ScopeRelease）は始めた時から
+        /// 要る: 失敗しても、途中まで作った物と Scene 所有の asset を ScopeRelease が返す。
+        /// </summary>
+        ScopeCreate,
         /// <summary>OnPreLoaded(ct)。取消できる。出口（OnAfterUnLoaded）は始めた時から要る。</summary>
         PreLoad,
         /// <summary>実体のロード。止められない。失敗しうる。</summary>
@@ -43,6 +48,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         Interrupted,
         /// <summary>解放（実体の unload・Scene 所有の asset の解放）の失敗。</summary>
         ReleaseFailed,
+        /// <summary>実体のロードが、実体を確保した後に失敗した。失敗だが、出口（実体の unload）は要る。段の中では unload しない。</summary>
+        FailedAfterAcquire,
     }
 
     /// <summary>個体が閉じた理由（取り消されない事実）。</summary>
@@ -197,7 +204,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         CancelRequested,
         InstanceCreated,
         SlotTaken,
-        ScopeCreated,
         StateChanged,
         /// <summary>service の公開と Added（Active の入口）。</summary>
         Added,

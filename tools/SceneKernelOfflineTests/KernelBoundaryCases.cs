@@ -16,6 +16,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
     {
         private const KernelStageResult ReleaseFailed = KernelStageResult.ReleaseFailed;
         private const KernelStage Unload = KernelStage.PhysicalUnload;
+        private const KernelStage Create = KernelStage.ScopeCreate;
+        private const KernelStageResult Acquired = KernelStageResult.FailedAfterAcquire;
+
+        /// <summary>次からの ScopeCreate を、この名前だけ保留する（null なら全部を開始の中で終える）。</summary>
+        private static CaseStep HoldCreate(string? name) => new CaseStep("ScopeCreate を保留: " + (name ?? "無し"), r =>
+        {
+            r.Port.HeldScopeCreate = name == null ? -1 : r.Port.Defs.IndexOf(name);
+            return null;
+        });
+
+        private static int Count(CaseRun r, string label, KernelStage stage) => r.I(label).StartedStages.Count(x => x == stage);
 
         /// <summary>受理の時点で取り下げ済みの Add。</summary>
         private static CaseStep AddWithdrawn(string name) => new CaseStep("Add(" + name + "、取り下げ済み)", r => r.Guard(() =>
@@ -132,6 +143,56 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Origin("P#1", "A#1/None"), // 2 つ同時なら、先に作った方（見る順に依らない）
                     Drain, Expect("全部が終わる", r => r.AllEnded)),
 
+                // ── scope の生成と、確保した後の失敗 ──
+                Case("scope_create_fails", dem, "SceneDirector.Loading.cs の scope の生成の catch",
+                    HoldCreate("D"), Add("D"), ToReady("P#0"), Done("D#0", Create, KernelStageResult.Failed),
+                    Origin("D#0", "D#0/ScopeCreate"),
+                    Done("D#0", KernelStage.ScopeRelease),
+                    Expect("D は失敗で終わり、ScopeRelease が 1 回、PreLoad は出入りとも 0 回、名前は空く", r => r.I("D#0").Ended == KernelEndReason.Failed
+                        && Count(r, "D#0", KernelStage.ScopeRelease) == 1 && !r.Started("D#0", Pre) && !r.Started("D#0", KernelStage.PreLoadExit)
+                        && r.SlotFree("D") && !r.Quarantined("D")),
+                    HoldCreate(null), Add("D"), ToReady("D#1")),
+
+                Case("scope_create_fails_and_release_fails", Defs.Of("A"), "確保した物を返せない時の隔離",
+                    HoldCreate("A"), Add("A"), Done("A#0", Create, KernelStageResult.Failed), Done("A#0", KernelStage.ScopeRelease, ReleaseFailed),
+                    Expect("隔離で終わる", r => r.I("A#0").Ended == KernelEndReason.ReleaseFailed && r.Quarantined("A")),
+                    AddRejects("A", KernelRejectReason.ReleaseFailed, "A")),
+
+                Case("dispose_during_scope_create", dem, "factory の中の Dispose",
+                    HoldCreate("D"), Add("D"), ToReady("P#0"), DisposeKernel,
+                    Expect("生成の途中の個体にも、残った scope の知らせが届く", r => r.AllEnded && r.Port.Instances.Count == 2),
+                    Done("D#0", Create), Expect("戻った生成は、何も始めない", r => !r.Started("D#0", Pre))),
+
+                Case("physical_failed_after_acquire", Defs.Of("P", "A:P:req"), "実体は読めたが、有効にする所で失敗した",
+                    Add("P"), Done("P#0", Pre), Done("A#0", Pre), Done("P#0", Phys), Done("A#0", Phys, Acquired),
+                    Origin("P#0", "A#0/PhysicalLoad"),
+                    Drain,
+                    Expect("A の実体は 1 回だけ返され、全部が終わる", r => r.AllEnded && Count(r, "A#0", Unload) == 1 && !r.Quarantined("A")
+                        && r.I("A#0").Ended == KernelEndReason.Failed)),
+
+                Case("physical_failed_after_acquire_closed", dem, "閉じた後に戻った、確保した後の失敗",
+                    Add("D"), ToReady("P#0"), Done("D#0", Pre), Remove("P#0"), Done("D#0", Phys, Acquired),
+                    Expect("D の実体の返却が始まる", r => r.Running("D#0", Unload)),
+                    Drain, Expect("全部が終わる", r => r.AllEnded && Count(r, "D#0", Unload) == 1)),
+
+                Case("physical_failed_after_acquire_unload_fails", dem, "確保した後の失敗と、返却の失敗",
+                    Add("D"), ToReady("P#0"), Done("D#0", Pre), Remove("P#0"), Done("D#0", Phys, Acquired), Done("D#0", Unload, ReleaseFailed),
+                    Expect("D は隔離で終わり、残った scope の知らせが 1 回届く", r => r.I("D#0").Ended == KernelEndReason.ReleaseFailed && r.Quarantined("D")),
+                    Drain,
+                    Expect("上の撤去の結果に、解放の失敗が載る", r => r.RemovalOutcomes("P#0").Single().SubtreeReleaseFailed),
+                    AddRejects("D", KernelRejectReason.ReleaseFailed, "D")),
+
+                // 途中の個体（根でない）の後始末が、子の終わりを待つ。
+                Case("cleanup_waits_for_children", Defs.Of("R", "M:R:dem", "L:M:dem"), "I5",
+                    Add("L"), ToReady("R#0"), ToReady("M#0"), ToReady("L#0"), Remove("R#0"), Retire("L#0"), Retire("M#0"),
+                    Done("L#0", Unload), Done("M#0", Unload),
+                    Expect("M の後始末は、L の終わりを待つ", r => r.Running("L#0", KernelStage.PreLoadExit) && !r.Started("M#0", KernelStage.PreLoadExit)),
+                    Done("L#0", KernelStage.PreLoadExit),
+                    Expect("L の asset の返却の間も待つ", r => r.Running("L#0", KernelStage.ScopeRelease) && !r.Started("M#0", KernelStage.PreLoadExit)),
+                    Done("L#0", KernelStage.ScopeRelease),
+                    Expect("L が終われば始まる", r => r.I("L#0").IsEnded && r.Running("M#0", KernelStage.PreLoadExit)),
+                    Drain, Expect("全部が終わる", r => r.AllEnded)),
+
                 // ── 閉鎖 ──
                 Case("dispose_in_ready_notice_keeps_ready", Defs.Of("A", "B"), "SceneDirector.cs の Dispose（Ready に固定済みの要求は Ready のまま）",
                     Add("B"), ToActive("B#0"), Add("A"), Add("A"), ToActive("A#0"),
@@ -192,6 +253,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal SceneKernel Kernel = null!;
             internal int Continues;
             internal KernelStage ThrowAt;
+            /// <summary>この段の開始の中で中核を閉鎖する。</summary>
+            internal KernelStage DisposeAt;
+            internal int ScopesLeft;
             internal readonly List<KernelStage> Started = new List<KernelStage>();
 
             public void StartStage(KernelInstance instance, KernelStage stage)
@@ -203,6 +267,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     throw new InvalidOperationException("port の例外");
                 }
 
+                if (stage == DisposeAt) Kernel.Dispose();
                 Kernel.Complete(instance, stage, KernelStageResult.Succeeded);
             }
 
@@ -212,6 +277,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
             public void Receive(in KernelEffect effect)
             {
+                if (effect.Kind == KernelEffectKind.ScopeLeftBehind) ScopesLeft++;
             }
 
             public void ContinueLater() => Continues++;
@@ -271,10 +337,20 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             kernel.Continue();
-            if (port.Started.Count != 1) return "同じ段が " + port.Started.Count + " 回始まった";
+            if (port.Started.Count(x => x == KernelStage.PreLoad) != 1) return "同じ段が 2 回始まった";
             KernelInstance a = kernel.Find(0)!;
             kernel.Complete(a, KernelStage.PreLoad, KernelStageResult.Succeeded);
             return a.Ready && port.Started.Count(x => x == KernelStage.PreLoad) == 1 ? null : "投げた段の完了の後に進まない";
+        }
+
+        /// <summary>生成の中から閉鎖しても、残った scope の知らせが 1 回届き、要求は閉鎖で決着し、次の段は始まらない。</summary>
+        internal static string? DisposeInsideScopeCreate()
+        {
+            (SceneKernel kernel, CountingPort port) = NewCounting(Defs.Of("A"));
+            port.DisposeAt = Create;
+            KernelRequest? request = kernel.Add("A").Request;
+            if (request == null || !request.IsSettled || request.Outcome.Kind != KernelRequestOutcomeKind.Disposed) return "要求が閉鎖で決着しない";
+            return port.ScopesLeft == 1 && port.Started.Count == 1 ? null : "知らせ " + port.ScopesLeft + " 回、始めた段 " + port.Started.Count;
         }
 
         private static CaseStep Abandon(string label) => new CaseStep("Abandon(" + label + ")", r => r.Guard(() => r.Port.DoAbandon(r.I(label).Id, false)));

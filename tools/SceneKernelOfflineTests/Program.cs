@@ -111,6 +111,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Report("case:port_exception_does_not_restart", KernelBoundaryCases.PortExceptionDoesNotRestart());
             }
 
+            if (Want("case:dispose_inside_scope_create")) Report("case:dispose_inside_scope_create", KernelBoundaryCases.DisposeInsideScopeCreate());
             foreach (ContractCase c in KernelContractCases.All().Concat(KernelBoundaryCases.All()))
             {
                 string id = "case:" + c.Id;

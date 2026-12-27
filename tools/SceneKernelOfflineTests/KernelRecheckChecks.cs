@@ -143,7 +143,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Hash((int)stage);
                 if (stage == KernelStage.ViewOut && instance.ViewInDetached) Result.Events[EvViewInDetached]++;
                 int roll = _rng.Next(100);
-                if (roll < 55)
+                if (roll < 55 || stage == KernelStage.ScopeCreate)
                 {
                     // 開始の中で返す。
                     Kernel.Complete(instance, stage, PickResult(instance, stage, false));
@@ -268,6 +268,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     case KernelStage.ScopeRelease:
                         return roll < 92 ? KernelStageResult.Succeeded : KernelStageResult.ReleaseFailed;
                     default:
+                        if (stage == KernelStage.PhysicalLoad && roll >= 96) return KernelStageResult.FailedAfterAcquire;
                         return roll < 92 ? KernelStageResult.Succeeded : KernelStageResult.Failed;
                 }
             }

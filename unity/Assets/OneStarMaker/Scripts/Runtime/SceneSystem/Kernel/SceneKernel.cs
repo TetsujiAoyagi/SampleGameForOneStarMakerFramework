@@ -710,7 +710,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             TellParentOfReleaseFailure(m);
             _slots.Leave(m);
-            if (m.Depth > KernelStageTable.Scope)
+            if (m.Depth > KernelStageTable.Scope || m.Running == KernelStage.ScopeCreate)
             {
                 if (reason == KernelEndReason.Disposed)
                 {
@@ -1055,7 +1055,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>外の仕事か、利用者に見える変化を始める効果か（閉鎖の後は渡さない）。</summary>
         private static bool StartsOutsideChange(KernelEffectKind kind)
             => kind == KernelEffectKind.StageStarted || kind == KernelEffectKind.CancelRequested
-               || kind == KernelEffectKind.ScopeCreated || kind == KernelEffectKind.StateChanged
+               || kind == KernelEffectKind.StateChanged
                || kind == KernelEffectKind.Added;
 
         /// <summary>
@@ -1219,10 +1219,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     m.Depth = KernelStageTable.Scope;
                     Emit(new KernelEffect(KernelEffectKind.SlotTaken, m));
                     return true;
-                case KernelStageTable.Scope:
-                    m.Depth = KernelStageTable.PreLoad;
-                    Emit(new KernelEffect(KernelEffectKind.ScopeCreated, m));
-                    return true;
                 case KernelStageTable.Physical:
                     // 定義の持ち物の子を、1 歩で全部作る（1 つずつ作ると、作る順で結果が変わる）。
                     bool created = false;
@@ -1357,6 +1353,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         return false;
                     }
 
+                    // 子の後始末（OnAfterUnLoaded と asset の返却）は、親の物をまだ触る。子は閉じて実体を返した親を待たないので、循環しない。
+                    if (!KernelGuards.AllChildrenEnded(m, out waitFor))
+                    {
+                        return false;
+                    }
+
                     row = KernelStageTable.Rows[KernelStageTable.PreLoad];
                     StartStage(m, row.Exit, row.ExitStartState);
                     return true;
@@ -1452,7 +1454,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     return;
                 }
 
-                if (row.ExitRequiredFromStart)
+                if (row.ExitRequiredFromStart || c.Result == KernelStageResult.FailedAfterAcquire)
                 {
                     m.Depth = depth + 1; // 出口は始めた時から要る（途中まで確保した物を返す先）
                 }

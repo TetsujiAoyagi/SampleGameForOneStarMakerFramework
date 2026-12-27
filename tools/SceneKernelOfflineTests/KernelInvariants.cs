@@ -299,7 +299,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         private static bool IsEntry(KernelStage s)
-            => s == KernelStage.PreLoad || s == KernelStage.PhysicalLoad || s == KernelStage.Logic || s == KernelStage.ViewIn
+            => s == KernelStage.ScopeCreate || s == KernelStage.PreLoad || s == KernelStage.PhysicalLoad || s == KernelStage.Logic || s == KernelStage.ViewIn
                || s == KernelStage.Stabled;
 
         private static int ExitBit(KernelStage s)
@@ -378,6 +378,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         {
                             port.Violate("S6 同じ撤去の仲間が退場する前に実体の unload を始めた: " + lbl + "（仲間 " + port.Label(y) + "）");
                         }
+                    }
+                }
+            }
+
+            if (stage == KernelStage.PreLoadExit)
+            {
+                foreach (int child in x.Children)
+                {
+                    if (!port.Instances[child].IsEnded)
+                    {
+                        port.Violate("S35 子が全部終わる前に後始末を始めた: " + lbl + "（子 " + port.Label(child) + "）");
                     }
                 }
             }
