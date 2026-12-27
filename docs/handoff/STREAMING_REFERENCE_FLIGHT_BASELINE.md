@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。次は B-2）
+- status: `B`（revision 1。判定 E と P は GO。W の再分割の 4 には当たらない。B-2 の実装は済み。次は B-2 の差分の発見 C と独立レビュー）
 - branch: `claude/s9-reference-flight-baseline`（PR の base は `develop`）
 - implementation base commit: `40f34714bbd77f682bd3999550514f9c922dd51f`（PR #357 のマージ）
-- implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
+- implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
 - A3 凍結記録: 2026-12-27、owner が、外部計画レビュー 2 巡目の 2 件に対応したら凍結すると指示した（条件は、2 件の修正と、追加した合成の場合を含む最終版の照合の合格）。2 件は反映済みで、照合は 35 件とも期待と一致した（§5.1）。対象は revision 1。承認の時の PR の head は `3673b6f4a2ff86a90694f2e6a91deb03819b40c3` で、凍結版はそこに §5.1 の「外部計画レビュー 2 巡目」と「最終版の照合」の反映を足した、この票を含む commit
 - risk: `high`（ロードの並行処理、close の寿命、初めての Player での実経路の観測）
 - owner: root
@@ -17,12 +17,12 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 判定 E と P の分は固定済み（local）。E は NO-GO の時と続き（GO）の生の証拠と記録が 1 つずつ、P は生の証拠と記録が 1 つずつ。Player の build と content の生の証拠は、E の NO-GO の時の分に在る。Hβ の分は未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定。上の implementation head の行は今の段の head を指す
-- 引継ぎ票: 判定 P は GO（§7 の「判定 P」）。段 2 は終わり、次は **B-2 の担当**（Phase B。新しいセッション）。
-  - する事: §4 の順序 3 のうち、幅の切替と測定用の build と test を実装する。範囲は §3 の責務マップの B-2 の行（`MeasuredSceneLoadGate.cs`、`AssetManagement` の 2 file、`AbstractApplicationInitializer.cs`、build の adapter と coordinator、`PlayerKindEndToEndTests.cs`）と、§5 の B-2 の test。
-  - 守る事: 差分は §4 の「Hβ での E・P の証拠の再利用」の許可の一覧に収める（`tools/Harness/` は変えない）。guard の外の本文は Hα と同じにする（W1）。guard の外の変更が要ると分かったら、実装を足さずに §2.5 の「W の再分割」の 1 として止める。
-  - 数える事: B-2 の実装を始めた後の修正の往復（§2.5 の「W の再分割」の 3）を §6 に書く。今は 0 回。
-  - 実装の出口: 起点 filter（§5 の B-2）の test、`contract-audit`、`docs-audit` を通し、§6 に結果を書く。その後は B-1（Hα）からの差分だけを、発見 C と独立レビューが読む。
+- 2 点の head: Hα は、発見 C が阻害なしで終わったので `cb6cd53515477b38e550b25da115711df4e151f4` で固定した（独立レビューも阻害なし。修正の前の Hα は `041db3c0911db4ffbefe30a89d2b230c5846731b` で、判定 E の NO-GO の対象）。Hβ は未固定で、候補は B-2 の実装の `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`（B-2 の差分の発見 C と独立レビューが阻害なしで終わったら固定する）。上の implementation head の行は今の段の head を指す
+- 引継ぎ票: B-2 の実装は済み（§6 の「B-2」）。次は **B-2 の差分の発見 C と、並行の独立レビュー**（どちらも新しいセッション）。
+  - する事: Hα（`cb6cd53515477b38e550b25da115711df4e151f4`）から implementation head までの、`docs/` を除く差分だけを読む。§3 の B-2 の行と gate の規則、W1〜W3 と N4〜N6、§5 の誤った実装の patch の言明（X7〜X11・X15〜X17）が赤になる経路を見る。
+  - 見てほしい所: 実効値の行の書き方と時点（§6 の「HANDOFF との差」）、guard の `#else` の形（同）、close と預かりの permit の取り方・返し方。
+  - 守る事: 独立レビューに発見 C の所見を渡さない。独立レビューの記入は進行役がする。code を直す事になったら、§2.5 の「W の再分割」の 3 の往復として §6 に数える。今は 0 回。
+  - その後: Hβ を固定し、判定 W（§5.2 の WE・WP）へ進む。Unity の実行は判定の担当が行う。
   - 取得案内の置き場は起動指示で渡す（§0 には状態だけ）。証拠の監査へ渡すのは「生の証拠」だけとする。
 - 進行の条件（2026-12-27 から。各担当に共通）:
   - 進行役が取りまとめ、担当は非対話の新しい session で動く。owner は途中で答えられない。確認を求めず、決められる事は規則の中で決め、停止規則に当たったら止めて最後のメッセージに事実を書く。他の担当は起こさない（読み取りの補助の subagent は使ってよい）。
@@ -540,9 +540,31 @@ A2 の再レビューはしない。変えたのは記録の読み方と W の r
 - implementation head commit: `cb6cd53515477b38e550b25da115711df4e151f4`
 - 担当: 判定 E とは別の新しいセッション（Claude Opus 5.6）。
 
+### B-2（§4 の順序 3）
+
+- 実装: 責務マップの B-2 の行を全部と、§5 の B-2 の test。asmdef の参照・公開 API・`SceneState`・Telemetry の name と payload・`tools/Harness/` は変えていない。guard の外の変更は要らなかったので、§2.5 の「W の再分割」の 1 には当たらない。
+- 使い方（判定 W の担当へ）:
+  - 測定用の Player は、`PlayerKindEndToEndTests.BuildSceneLoadWidth` で build する。写しは `TestResults/s41/<S41_RUN_ID>/width/player`、build の記録は `width.json`、publish 先は `artifacts/width`。遊べる Player との違いは、define（`OSM_SCENE_LOAD_WIDTH_MEASUREMENT`）と出力先だけである。
+  - 実効値の行は、DebugStudio の log の保存に `[SceneLoadWidth] effective=<幅>` の形で 1 回出る（category は `OneStarMaker.Runtime.AbstractApplicationInitializer`）。設定が無ければ出ない。
+- HANDOFF との差（配置と条件は変えていない）:
+  - 実効値の行は、適用した時ではなく、DebugSocket の接続が成立した時に書く。適用は最初の Scene の前で、まだ接続が無い。未接続の間の行は捨てられ、`reference-flight.ps1` は Player の log を保存しないので、適用の時に書くと W4 の行が必ず欠ける。値は設定からではなく、適用した gate から読む。接続を使わない起動ではすぐに書く。
+  - このため `AbstractApplicationInitializer.cs` は +39 行になった（見込み +8）。`AssetManagement.ContentDirectory.cs` は +39 行（見込み +25）、`AdoptedScene.cs` は +8 行、gate は 95 行。全部が guard の中に在る。
+  - gate を返す 3 か所は、`#if` に切替の版、`#else` に Hα の行をそのまま置く形にした。`finally` の 1 行の中へは、元の行を変えずに分岐を足せないためである。W1 の照合は、`#if` の側を捨てて `#else` の側を残して読む（製品の Player が compile する本文と同じになる）。
+- 実行した確認（implementation head と同じ内容の working tree。判定の証拠ではない）:
+  - Unity の EditMode。§5 の B-2 の起点 filter に、変えた型を使う既存の test（`AdoptedSceneTests`・`SealedAssetBackend`・`EditorSnapshotLoader`・`BeforeSceneLoadServiceStaging`・`FrameworkDebugCommands`・`PlayerContentConfiguration`・`InvalidCompanionConfigStartup`・`Bs4FixtureComposer`・`PlayHostBoundary`）を足し、211 件中 211 件が成功。その前の 2 回は、足した test の compile error で test が始まらなかった（製品の code の error ではない）。
+  - W1 の下見: 3 つの runtime の file は、上の読み方で Hα と 1 行も違わない。gate の file は、guard の外が `#nullable enable` だけ。Hα からの差分の file は全部、§4 の許可の一覧に在る。
+  - Player の側の compile: Unity 同梱の compiler で `OneStarMaker.Runtime` を `UNITY_EDITOR` なしで compile した。define なしでは gate の型も設定の key も assembly に無く、define ありでは在る。
+  - `contract-audit` と `docs-audit` は違反 0。
+- 未実行:
+  - 測定用の Player の build と起動、Editor と Player の飛行（WE・WP）。実効値の行が DebugStudio の保存に届く事は、書く時点の test だけで、実機では未確認。
+  - 誤った実装の patch（X7〜X11・X15〜X17）の run と、全 EditMode 回帰（それぞれ判定 C と全回帰ゲートで行う）。
+- 修正の往復（§2.5 の「W の再分割」の 3）: 0 回。
+- implementation head commit: `e44fb1398ff4188b87ea44e7a4fadc2d1bedb764`
+- Phase B 担当: B-1・レビュー・判定とは別の新しいセッション（Claude Opus 5.6）。
+
 ### 動作確認
 
-- 未実施。経路・4 つの口・再入場の初回の確認は Phase A の疎通で済んでいて（§1.1）、B で同じ確認の run は行わない（§5.2）。実機の観測は判定 C が Hα で取る。
+- 未実施。経路・4 つの口・再入場の初回の確認は Phase A の疎通で済んでいて（§1.1）、B で同じ確認の run は行わない（§5.2）。実機の観測は判定 C が、E と P は Hα で、W は Hβ で取る。
 
 ## 7. Phase C
 
