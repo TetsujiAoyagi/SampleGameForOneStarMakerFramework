@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: C（revision 1、`develop` 統合と構造・契約レビューを完了。独立レビューと判定 C を取り直す）
+- status: C（revision 1、`develop` 統合と両レビューを完了。判定 C を再取得中）
 - branch: `claude/update-layer-reflection`（base は `develop`）
 - implementation base commit: 19a8fcc3662062b6b964a0c156a10cb142d38dd1
 - implementation head commit: a29465dd358dc4be4ba3ab674081b7035cd31f86
@@ -13,8 +13,8 @@
 - created: 2026-12-25
 - expires: 2027-02-28 または完了・置換時
 - harvest to: [Update の現行仕様](../updater/UPDATER_CURRENT_SPEC.md)「登録フロー」「実行構成変更」
-- 取得案内: 凍結原本は §5 の記載と A3 commit、実装結果は §6 と旧公開 head にある。旧 Phase C の引継ぎコミットと原証拠は未取得。統合版の判定証拠と監査用入力は未生成。
-- 引継ぎ票: 統合 head で独立レビューを終え、Windows の描画あり EditMode で §5 の限定 run と P1〜P5 を取得する。C′ には凍結条件・実装差分・検査原本を渡す。
+- 取得案内: 凍結原本・実装結果・完全差分・T0 の固定入力はローカルの Artifact Storage から独立レビュー担当が取得・閲覧済み。旧 Phase C の引継ぎコミットと原証拠は未取得。統合版の判定証拠と監査用入力は取得中。
+- 引継ぎ票: Windows の描画あり EditMode で §5 の限定 run と P1〜P5 を取得する。証拠の監査には凍結条件・実装差分・検査原本を渡す。
 
 ## 1. 目的と対象外
 
@@ -140,16 +140,16 @@
 ## 7. Phase C
 
 - 統合: 旧公開 head `4bf4ba7b4b188694fc7036ac59c933ef68ab6e88` に `develop` を競合なしで取り込んだ。凍結時の base は `5249e79ec44a696f792715bf833c4345dd6f2bb2`。PR に記載された旧 Phase C の引継ぎコミット `cfc623ea35f0c9028bc7431b22fb2e1d364ec4dd` は現地で取得できず、公開 head を起点に再開した。revision 1 の条件を使用する。
-- 構造・契約レビュー（Codex GPT-6）: 阻害指摘 0。層の生成と順序を所有する `UpdateCoordinator` 内に走査位置を戻す処理が収まる。層の削除とキー変更がなく、同順位は ID の序数順のため、挿入後の現在層は元の位置以降にある。位置は各呼び出しの局所変数で、入れ子の活性化と共有しない。統合された Host の計測を経由しても Driver の活性化から Update、LateUpdate への順序は保たれる。公開 API・asmdef・走査時の GC 確保は静的確認で新規追加なし。
+- 構造・契約レビュー（Codex GPT-6）: 阻害指摘 0。層の生成と順序を所有する `UpdateCoordinator` が、処理済み層の位置を取り直す。層の削除とキー変更がなく、同順位は ID の序数順のため、挿入後の現在層は元の位置以降にある。位置は各呼び出しの局所変数で、入れ子の活性化と共有しない。統合された Host の計測を経由しても Driver の活性化から Update、LateUpdate への順序は保たれる。公開 API・asmdef・走査時の GC 確保は静的確認で新規追加なし。
 - 判定経路の確認: P1 は AC1 と AC4 の Update の重複、P2 は前方挿入後の LateUpdate の末尾欠落、P3 は活性化件数の増加、P4 は managed が挿入した場合の native LateUpdate 重複、P5 は計測区間の `GC.Alloc` 増加を観測する。赤になる経路を静的に照合した。実際の失敗位置は判定 C で確認する。
 - 検査: `git diff --check` と `contract-audit` は指摘 0。`docs-audit` はエラー 0、既存の harvest 警告 7 件。
 - 再利用: 凍結計画、製品差分、既存テストと patch の言明を再利用する。旧判定の原証拠は未取得。統合で `tools/Harness/watch-unity-run.ps1` と launcher が変わるため、限定 run と P1〜P5 は統合 head で取り直す。全回帰は判定・監査の後に行う。
-- 判定 C: 未実施。
+- 判定 C: 凍結 filter の描画あり限定 run を標準の見張り経由で起動し、PC 共通の順番待ちに入った。Unity の結果は未取得。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: 完了（`a29465dd358dc4be4ba3ab674081b7035cd31f86`、阻害指摘 0）。別の Codex GPT-6 セッションが、凍結計画・完全差分・必要な固定 head のコードと機械検査結果を読んだ。PR、現行 HANDOFF、発見 C の所見は入力から外した。同系列の盲点は残る。Artifact Storage のローカル固定入力を受取側で取得し、対象の base/head と必須入力を確認した。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
