@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 凍結済み、revision 3。別 session の Phase B へ引継ぎ）
+- status: `B`（revision 3 実装完了。別 session の動作確認へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
-- implementation head commit: `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`
+- implementation head commit: `8ec814f54ea47c310557a13a90367f42e9dd7c6d`
 - revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
 - risk: `high`（共有 cache の lock・lease と明示的な削除、既存の Runtime 公開入口）
@@ -16,15 +16,16 @@
 - expires: 2027-02-28 または置換 revision
 - harvest to: [Architecture 13](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Architecture 35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[S5 program](EDITOR_WORKFLOW_PROGRAM.md) §5・§8、README「試す」
 - revision 2 の Phase A snapshot の取得案内・状態: 元 PC の `phase-a-r2.json` と未昇格 package はこの PC から未取得。凍結 commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` の §1〜§5（§5.1 のレビュー記録を除く）を、§0 が名指しする計画 commit と照合した。同一内容の契約の写しを Phase B result に同梱した。
-- Phase B result: `phase-b-review-r1.json` で受取側が別プロセスから取得し、payload 全17点と T0・限定 T1・Smoke の生成元13点を照合した。ローカル固定済み（未昇格）。初回の原本は `phase-b-result.json` で取得できる。
+- revision 2 の Phase B result: `phase-b-review-r1.json` で受取側が別プロセスから取得し、payload 全17点と T0・限定 T1・Smoke の生成元13点を照合した。ローカル固定済み（未昇格）。初回の原本は `phase-b-result.json` で取得できる。
 - Phase C の記録: 固定レビュー入力は `phase-c-review-input-r1.json`。所見と初回の差し戻し決定は `phase-c-findings-r1.json`、Phase A への差し戻しは `phase-a-return-r1.json`。同じ PC の S5-c2 取得案内でローカル固定・読み戻し済み（未昇格）。
 - Phase A 受取照合: 4 件の案内を別 PowerShell プロセスで取得し、期待 package SHA-256、固定 base/head、発見 C と独立 C′ の原本・差し戻し判断、固定レビュー入力の manifest 記載 23 点、Phase B の manifest 記載 16 点（manifest 本体を含めて 17 点）を確認した。Phase B と C の製品差分は Git と一致。Phase B 差分には当時の HANDOFF が加わり、C では契約の写しと事実記録を別に収録する。凍結契約は両 bundle および §0 が指す凍結・計画 commit と同じ内容。T1 XML 881 Passed、失敗・スキップ・Inconclusive 0、Smoke の `Written` と 1,048,576 bytes の保存、双方の原本コピーが一致した。
 - revision 3 の Phase A snapshot: `phase-a-r3.json` でローカル固定済み（未昇格）。凍結対象の計画 commit の §1〜§5 を別 PowerShell プロセスで取得し、契約と manifest の SHA-256 を照合した。同一 PC・同一 Windows ユーザーの Phase B、Phase C、独立レビュー・証拠監査の担当に渡す。受取側は開始時に別プロセスで取得・照合する。
+- revision 3 の Phase B result: 既存の S5-c2 取得案内の `phase-b-r3.json`。固定実装の完全な製品差分、T0・限定 T1 のコマンド、結果、XML・ログ・終了記録をローカル固定し、送信側が別プロセスで読戻し照合済み（未昇格）。動作確認担当と、後続のレビュー用固定入力を作る担当に渡す。次の担当は別 session で取得する。
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - 引継ぎ票:
-  - 次の担当: Phase B 実装（別 session、凍結済み revision 3）。
-  - 次の作業: 通知された引継ぎ SHA、clean HEAD、Draft PR #368 の状態と §0 の実装 base / head を照合し、`phase-a-r3.json` の凍結契約を取得する。現在の実装を出発点に §2〜§5 の明示書込と C1〜C5 を実装し、T0・描画あり限定 T1 を記録する。固定した新しい実装 head と、動作確認担当が使う Smoke の経路を引き渡す。
-  - 必要な権限と停止規則: Git・PR、Windows の描画可能な Unity Editor、分離した NTFS cache を使う。計画外の公開 API・依存・所有・保存形式・lease 順序または保証の変更が必要なら Phase A に戻す。E1 と誤実装 patch は判定 C の担当が実行する。判定 C、全回帰、Phase D と task 終了は別の指示を待つ。
+  - 次の担当: Phase B 後の動作確認（別 session）。
+  - 次の作業: 通知された引継ぎ SHA、clean HEAD、Draft PR #368 の状態と §0 の実装 base / head を照合し、凍結契約と revision 3 の Phase B result を取得する。§5 の `-Only Smoke` を固定実装 SHA と新しい run ID で実行する。分離 root、Refresh 後の観測時刻、独立した予算書込結果欄、予算記録 bytes、Editor の終了と設定復元を原本で残す。
+  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、Harness の検証用 checkout、分離した NTFS cache を使う。Smoke の期待との差は Phase B に返す。E1、誤実装 patch、判定 C、全回帰、Phase D、マージ、削除、task 終了は後続指示を待つ。
 
 ## 1. 目的と対象外
 
@@ -297,6 +298,20 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 6. Phase B 実装結果と動作確認
 
+### Revision 3 の実装と検証
+
+- 担当は Codex（GPT-6 / OpenAI）の新規 session。clean HEAD、Draft PR #368、§0 の実装 base / head を照合した。revision 3 の凍結契約を別 PowerShell プロセスで取得し、bundle、manifest の契約ハッシュ、計画 commit と引継ぎ commit の §1〜§5（§5.1 を除く）を照合した。差し戻しと所見の原本も同じ経路で確認した。
+- 共有予算更新・checkout の根の解除に token 必須の overload を追加した。別 handle と競合する待機、取得直後、record を再読して書込内容を確定した後に取消を受ける。書込開始後は既存の一時ファイル・原子的置換で確定する。1 引数 API、以前の例外・typed 結果、保存形式、取得・公開・lease の順を維持した。
+- C1 の明示 cleanup は、item の安全確認から最初の物理変更まで取消を確認し、開始済みの staging group では構成要素の処理を閉じる。C2/C3 は、表示・受理・worker・完了で保存済み対象の世代を突き合わせ、無効になった対象の結果を外す。同一対象の Refresh 失敗時は窓と共有要約に観測時刻と stale を出す。C4 は利用記録全体と各 entry の利用時刻を別に表示する。
+- C5 は既存製品 handler の確認、旧 Task の終端、旧 update callback の消費、その後の新窓の repaint を採る。Play Entry / GameView は実際に描画した要約を採り、Play route の生値を読戻して復元を確認する。E1 の初回実 Editor 実行は判定 C の担当。
+- 既存の Runtime・Editor fixture に、取消前後の record bytes、通常取得、cleanup の全構成要素、世代往復、stale と利用記録を照合する対照を加えた。fixture の追加は計画時の行数見積もりを超えた。同じ cache と窓の fixture を再利用し、asmdef の参照を増やさず、凍結した停止点と観測点を既存の所有境界に置いた。
+- T0 は contract-audit のエラー・警告 0 件、docs-audit のエラー 0 件・既存警告 8 件。差分検査と PowerShell driver の構文検査は通過した。
+- T1 は Unity 6000.6.9f1 の EditMode、描画あり。§5 の起点と下記 revision 2 の追加 12 クラスに `ContentStagingReservationTests` を追加した。明示 cleanup が既存の staging census と生存判定を使うため。実行前後で固定実装 HEAD を確認した。XML は 901 件 Passed、失敗・スキップ・Inconclusive 0。既存 881 件と凍結必須 49 leaf の実行結果を照合した。Unity・runner は自然終了し、step は passed / exit 0、強制停止なし。
+- 初回の限定 T1 は 899 件 Passed・2 件 Failed。対象確定前の host 拒否で観測欄を消す挙動と、別版の予算 fixture に必須項目が無かった点を修正して同じ filter で取り直した。初回の XML・ログと最終の実行を別々に収録した。
+- 動作確認 Smoke は次の担当へ引き継ぐ。固定実装に対して `pwsh -NoProfile -File tools/s5c2-cache-operations.ps1 -Head 8ec814f54ea47c310557a13a90367f42e9dd7c6d -RunId <新規 ID> -Only Smoke` を使う。取得案内と生の T0・T1 は §0。未決の設計判断はなし。
+
+### Revision 2 の記録
+
 - 担当は Codex（GPT-6 / OpenAI）の別 session。旧 PC の worktree はこの PC に無いため、引継ぎ commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` で専用 worktree を復元した。clean HEAD、Draft PR #368 の head と状態ブロック、§0 の基点・凍結記録を照合した。
 - 管理用観測は取得時と同じ OS transaction を 1 回試行し、操作結果とは独立した snapshot を返す。明示回収・Clear・Verify は初回に列挙した実体を項目ごとに再確認し、処理済みの結果と sweep 記録の成否を保持する。予算の初期化は同一 transaction で再読し、明示解除では対象 owner の行だけを外す。取得予約・公開・read/登録 lease の順序と既存公開口の契約を維持した。
 - Delivery 窓は観測・操作・拒否を別欄に表示し、保存済み対象の確認と cache I/O を worker で行う。Play Entry と GameView は同じ観測要約を使う。旧窓への結果配送を閉じ、reload は cache worker のみを最大 5 秒待つ。NTFS の属性 handle は Unity 同梱 Mono の小試験でも確認し、限定 T1 では別 store の通常取得による回収と同一 path の置換を確認した。
@@ -357,8 +372,8 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 7. Phase C
 
-- 発見 C: 初回完了。対象は §0 の実装 head。構造は概ね責務マップに沿い、asmdef の参照追加はない。T0 の `contract-audit` はエラー・警告 0。発見 C と独立レビューの全所見を確定後に突き合わせた。
-- 阻害（未解決。revision 3 の処置は §4・§5 の追加案）:
+- 発見 C: 初回完了。対象は revision 2 の実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`。revision 3 の修正差分は確認待ち。構造は概ね責務マップに沿い、asmdef の参照追加はない。T0 の `contract-audit` はエラー・警告 0。発見 C と独立レビューの全所見を確定後に突き合わせた。
+- revision 2 の阻害所見（revision 3 の実装結果は §6、修正差分の確認は後続担当）:
   - C1（AC6/I3）: 明示 cleanup が再判定中の取消後に削除を開始できる。共有予算更新と根の解除も、transaction 待機中に取消されてから保持 handle が解放されると記録を書き換えうる。`ContentCacheStore.Reclaim.cs:176–197`、`ContentCacheStore.Cleanup.cs:158–239`、`ContentCacheStore.Retention.cs:124–155,232–243`、`CacheWindowController.cs:171–185`。
   - C2（AC4/AC6/I3）: 表示時の対象と設定世代が受理時に結び付かず、保存先 A → B → A の間に旧確認で操作できる。無効化後にも旧 root の書込結果が残る。`CacheWindowController.cs:89–137,171–185`。
   - C3（AC1/AC6）: 同じ root を開き直して初回 Refresh が Busy の時、共有要約が以前の観測を stale 表示なしで返す。`CacheWindowController.cs:147–158,225–238`。
@@ -372,7 +387,7 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 8. Phase C'
 
-- 独立レビュー: 完了（初回、§0 の固定実装差分）。23点の manifest と固定入力を照合。残る所見は §7 に統合し、単独の所見は `phase-c-findings-r1.json` に保存した。
+- 独立レビュー: revision 2 の初回は完了（実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`）。revision 3 の修正差分は確認待ち。23点の manifest と固定入力を照合。残る所見は §7 に統合し、単独の所見は `phase-c-findings-r1.json` に保存した。
 - 証拠の監査: 未実施。
 - 独立性: Codex / GPT-6 / OpenAI の新規 session。PR、可変 HANDOFF、外部レビューと発見 C の所見を渡さず、凍結契約、全実装差分と所見を除いた結果・原本から確認した。Phase A/B/C と同系列で、共通の盲点があり得る。
 
