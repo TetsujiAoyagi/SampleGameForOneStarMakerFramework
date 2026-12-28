@@ -3,23 +3,24 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 凍結済み、revision 2。別 session の Phase B 着手可）
+- status: `B`（実装・限定 T1・Editor Smoke 完了。発見 C と独立実装レビュー待ち）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
-- implementation head commit: 未固定
+- implementation head commit: `05567f67708a5d8bfd3f2c6627268809ffcd8088`
 - A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
 - risk: `high`（共有 cache の lock・lease と明示的な削除、既存の Runtime 公開入口）
 - owner: root
 - created: 2026-12-28
 - expires: 2027-02-28 または置換 revision
 - harvest to: [Architecture 13](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Architecture 35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[S5 program](EDITOR_WORKFLOW_PROGRAM.md) §5・§8、README「試す」
-- Phase A snapshot の取得案内・状態: §1〜§5 の凍結契約を Artifact Storage にローカル固定済み（未昇格）。進行役の S5-c2 取得案内 `phase-a-r2.json` を、同一 Windows ユーザーの B・C と独立した C' の各担当へ渡す。担当側の照合は受取時に確認する。
-- Phase B result、判定 evidence、C' blind bundle: 未生成
+- Phase A snapshot の取得案内・状態: 元 PC の `phase-a-r2.json` と未昇格 package はこの PC から未取得。凍結 commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` の §1〜§5（§5.1 のレビュー記録を除く）を、§0 が名指しする計画 commit と照合した。同一内容の契約の写しを Phase B result に同梱した。
+- Phase B result: ローカル固定済み（未昇格）。この PC の S5-c2 取得案内 `phase-b-result.json` に従う。送信側の別プロセス読み戻しと全 payload の照合済み。受取側の取得・閲覧確認待ち。
+- 判定 evidence、C' blind bundle: 未生成。
 - 引継ぎ票:
-  - 次の担当: Phase B 実装（別 session、凍結済み revision 2）。
-  - 次の作業: 通知された引継ぎ SHA と clean HEAD、PR #368 の状態ブロック、implementation base / head を照合する。§3〜§5 の範囲を実装し、T0 と描画ありの限定 T1 を行い、固定した実装 head と Smoke の動作確認を引き渡す。
-  - 必要な権限と停止規則: Git 履歴と PR、Windows の描画可能な Unity Editor、分離した NTFS の検証用 cache を使う。新たな公開契約や lease の順序変更が必要なら Phase A に戻す。実機 E1 と誤実装 patch は判定 C の担当が実行する。
+  - 次の担当: 発見 C と独立実装レビュー（別 session）。判定 C は両レビューの収束後に始める。
+  - 次の作業: 引き継ぐ SHA、clean HEAD、§0 と PR #368 の状態ブロックを照合し、固定実装差分と限定 T1・Smoke の原本を読む。独立担当にはレビュー所見を含まない入力だけを渡す。
+  - 必要な権限と停止規則: Windows の描画可能な Unity Editor、分離した NTFS cache、ローカルの取得案内を使う。実機 E1 と誤実装 patch は判定 C、全回帰ゲートは証拠監査と該当する外部レビューの後に行う。
 
 ## 1. 目的と対象外
 
@@ -193,7 +194,32 @@ R2-1 は既存の通知契約を保つ。R2-2 は試験 seam と旧 worker の�
 
 ## 6. Phase B 実装結果と動作確認
 
-未着手。
+- 担当は Codex（GPT-6 / OpenAI）の別 session。旧 PC の worktree はこの PC に無いため、引継ぎ commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` で専用 worktree を復元した。clean HEAD、Draft PR #368 の head と状態ブロック、§0 の基点・凍結記録を照合した。
+- 管理用観測は取得時と同じ OS transaction を 1 回試行し、操作結果とは独立した snapshot を返す。明示回収・Clear・Verify は初回に列挙した実体を項目ごとに再確認し、処理済みの結果と sweep 記録の成否を保持する。予算の初期化は同一 transaction で再読し、明示解除では対象 owner の行だけを外す。取得予約・公開・read/登録 lease の順序と既存公開口の契約を維持した。
+- Delivery 窓は観測・操作・拒否を別欄に表示し、保存済み対象の確認と cache I/O を worker で行う。Play Entry と GameView は同じ観測要約を使う。旧窓への結果配送を閉じ、reload は cache worker のみを最大 5 秒待つ。NTFS の属性 handle は Unity 同梱 Mono の小試験でも確認し、限定 T1 では別 store の通常取得による回収と同一 path の置換を確認した。
+- 共通の回収確定点を使うため、既存の最終単位の索引回収にも物理削除直後の log 通知を接続した。索引の削除区間は従来どおり。検証 probe は既存 Verification の方式で試験 seam に接続した。asmdef や friend 宣言の追加は無い。
+
+### T0 と描画あり限定 T1
+
+- T0 は `pwsh tools/contract-audit.ps1` がエラー 0、警告 0、`pwsh tools/docs-audit.ps1` がエラー 0、既存警告 7。`git diff --check` と Smoke / E1 ドライバーの PowerShell 構文検査を通過した。
+- 最終 T1 は §5 の起点と下表の和集合（44 クラスを filter に指定）。Unity 6000.6.9f1 の `EditMode -WithGraphics` を `watch-unity-run.ps1` 経由で起動した。対象は `11e5b3fb1d255d2d447a106c9336fe304efac45f`。XML 873 Passed、failed/skip/inconclusive 0、凍結表の新規必須 leaf 23 件を全て実行。step は `passed` / exit 0、Unity は自然終了。最終実装 head との差分は Smoke/E1 の eval を組み立てる PowerShell ドライバーだけ。
+- 初回の広めの試行は XML 882 Passed。XML 完成後の Unity 終了 stall が既知症状と一致したため、対象 PID を確認して停止し、`stall-note.json` を保存した。初回だけ追加した実 Content build / Play の統合 fixture 6 クラスは最終 T1 から外した。BuildContentDirectoryIntegrationTests、EditorSnapshotCandidateIntegrationTests、OverlayRegistrationIntegrationTests、PurposeBuildIndexIntegrationTests、RegisteredDirectoryRouteIntegrationTests、PublishedOriginAcquireIntegrationTests は全回帰側の対象。
+
+| T1 追加クラス | 直接の影響 |
+|---|---|
+| ContentCachePlaceTests、ContentDeliveryFailureMatrixTests | cache の置き場、観測、回収、破損と失敗の分類 |
+| ContentUnitLeasedAcquisitionTests、ContentUnitRecordCopyTests | read lease 下の回収拒否と、最後の単位を回収した時の索引・記録の写し |
+| ContentHttpArtifactSourceTests、ContentManifestValidationTests、ContentPurposeIndexInstallTests | 変更した installer の通常確保・公開入口と失敗経路 |
+| RegisteredDirectoryProviderTests、ContentPurposeIndexPublishTests | fixture の取得から登録までと、索引の写しを伴う install |
+| ContentInstallTestOperationTests | Editor の取得の取消・終了と transaction の返却 |
+| PlayHostAccessTests、PlayHostBindingTests | host の拒否、起動時回収、保存済み配送設定の読取 |
+
+### 固定 head の Editor Smoke
+
+- `-Only Smoke`、run ID `b-smoke-20261228-r2`、head `05567f67708a5d8bfd3f2c6627268809ffcd8088`。専用 NTFS cache を表示し、初回 paint で観測 `Available`、使用量 0、共有予算 `Missing`、checkout の fallback 16,777,216 bytes を得た。Refresh の後も同じ root で `Available` を得て、描画された観測時刻が `2026-12-28T11:00:36.7465525Z` から `2026-12-28T11:00:40.5239214Z` に進んだ。
+- 予算操作後の別欄は `Operation result: Shared budget · Written`。観測欄は `Available`、共有予算 1,048,576 bytes。保存された `budget.json` は `version=1`、`bytes=1048576`。3 回とも反映世代と描画世代が一致した。Editor の保持 handle は signal、exit 0、強制終了なし。Harness は元の settings と checkout の復元を記録した。
+- 初回 Smoke で PowerShell の自動変数との衝突により eval の生成が失敗した。ドライバーだけを直し、上の固定 head で取り直した。期待との差は修正後の Smoke では観測されなかった。
+- 未実施は発見 C、独立実装レビュー、判定 C の E1・誤実装 patch、証拠の監査、全回帰ゲート。E1 の別 PID・実 reload・Source Play の GameView 描画は初回が判定 C の担当。原本と取得案内の状態は §0。
 
 ## 7. Phase C
 
