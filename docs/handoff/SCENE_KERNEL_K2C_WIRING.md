@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の 1 回目は終わり、結果は §7。独立レビューの所見との突き合わせを待つ）
+- status: `C`（発見 C の 1 回目と独立レビューが終わり、突き合わせの結果を B へ差し戻した。§8 の「所見の突き合わせ」）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `5cbe85b3f30054319dfb63ea3cad83063654a23e`
@@ -17,11 +17,12 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 独立レビュー（発見 C と同じ head `ceac5f07` を読む）と、その後の所見の突き合わせ（進行役）。発見 C の 1 回目は §7 に記録した。判定 C はその後。
-  - 読む範囲: 発見 C は §0〜§6（§5.1 は経緯なので任意）。独立レビューは [phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) の前半に従い、§7・§8 と、発見 C の所見を読まない。
-  - 発見 C に特に見てほしい所: §6.2（計画との差。1 は「期待を変えない」と決めた test を 2 組に分けた）、§6.7（残した保証の言明が弱まっていないか）、`KernelHost/` の 4 file。
+  - 次の Phase・役割: Phase B（差し戻しの修正、1 巡目）。直す物は §8 の「所見の突き合わせ」の F1〜F6 だけ。修正の後、発見 C の担当が修正差分だけを確かめ、判定 C へ進む。
+  - 読む範囲: §0〜§5（§5.1 は任意）、§6、§7 の「発見 C（1 回目）」、§8。
+  - 触らない所: 中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。触ると `k2a-wide`（約 3 時間）を流し直す事になる。F1〜F6 はどれも触らずに直せる見込みで、触らないと直せないと分かったら、直さずに理由を §6 に書いて返す。N7 の test（F7）は owner の返答待ちなので変えない。
+  - 出口: 実装の commit と、記録の commit（§6.12 に、直した物・足した test・直す前に赤だった事・流し直した範囲と理由。§0 の implementation head 欄）を分ける。確かめは T1 の範囲を自分で選ぶ（少なくとも、変えた test の class と、進捗・閉鎖・asset の寿命の test、`contract-audit`、`docs-audit`）。全回帰、patch の run、Player は流さない。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 必要な権限: 読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
+  - 必要な権限: B は Unity の限定 run。発見 C は読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
   - 停止規則: §2 の停止規則。
   - 引き渡さないもの: 独立レビューに、発見 C の所見を渡さない。B は誤った実装の patch と照合 script を書いていない。
 - 進行役の票（発見 C からマージの後始末まで）:
@@ -745,9 +746,36 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒に直した。修正と、流し直した範囲の判断は §6.11。
 
+- 2 回目: 読んだ head `ceac5f079701cadaffffb4caa86e155e394dfad4`、届いた時刻 2026-12-28T09:30Z。1 回目からの差分だけの静的な読み。X1・X2 は解消済みで、追加の阻害の指摘は無い。`k2a-wide` を流し直す必要が無い事も同じ読みだった。
+
 ## 8. Phase C'
 
-- 状態: 独立レビュー 未実施、証拠の監査 未実施。
+- 状態: 独立レビュー 完了（1 巡目。阻害 1 件は下の F7）、証拠の監査 未実施。
+
+### 独立レビュー（1 巡目）
+
+- 読んだ head: `5cbe85b3f30054319dfb63ea3cad83063654a23e`（base `30d5984b` からの完全な差分）。静的な読みで、test は流していない。
+- 担当・モデル: Codex CLI の `gpt-5.6-luna`（effort high）、OpenAI。新しい session を 2 本に分けた（製品の code / 検査・道具・文書）。Phase A・B と別の系列で、どちらの session もこの計画と実装に関わっていない。
+- blind の充足: repo の外に作った入力（凍結した計画、owner の追加、§6、完全な差分、head と base の tree、工程の規則）だけを渡した。`docs/handoff/`、§7・§8、PR、発見 C と外部レビューの所見は入れていない。
+- 製品の code の担当: 阻害の指摘なし。閉鎖の後に始まる段、二重の破棄、世代の混ざり、祖先の待ち、再入、消した `SceneDirector` の責務の移り先を追って、破れは見つからなかった。工程の規則の 1 file は文字が化けて、blocker の基準のほかは読めていない。`SceneKernelHost.ReasonOf` が `NotChildOfParent` と `Abandoned` に公開の理由を割り当てず例外を投げる点は、公開の経路から届く順を組めず「確かめられない」とした。
+- 検査・道具・文書の担当: 阻害 1 件（N7 の test の期待を変えた）、後続の入力 1 件（台本の README の本数が古い）。P1〜P25 のどれにも、赤になる経路が在ると読んだ。確かめられない疑い 2 件: `DirectorDriver` が同じ名前の旧い世代と次の世代を取り違える順、`DisposeDirector` が自分で投げた取消のログの欠落を隠す順。どちらも、今の台本で起きる順は示されていない。
+- 見られなかった範囲: 実機の frame の順、Unity の unload の失敗の形、Player の stripping、描画。
+
+### 所見の突き合わせ（進行役）
+
+発見 C と独立レビューの所見を、両方が書かれた後に突き合わせた。重なったのは N7 の 1 件だけだった。
+
+| # | 元 | 採否 | 直し方 |
+|---|---|---|---|
+| F1 | C1 | 採る | 文書を事実に合わせる。閉鎖で `ct` も取り消す形にはしない: 今の振る舞いは base と同じで、変えると §2.2 に無い契約の変更になる。`05-scene.md` と `SceneKernelHost.Close` の comment を直す。`SceneKernel.BeginDispose` の comment は、中核の検査の入力なので今は変えない（呼び手が閉鎖の token を取り消す事を指す文としては正しい）。次に中核へ触るスライスへ、§6.2 の 4 と一緒に送る |
+| F2 | C2 | 採る | 2 つの通知を、base と同じく、必須と逐次の子孫の PreLoad が終わった後（実体のロードの段の始め）へ戻す。必須の子を持つ対象で順を見る test を足す。X1 で直した、通知の中の閉鎖の動きを保つ。`SceneLoadProgress.cs` の comment を新しい契約に合わせる |
+| F3 | C3 | 採る | 発見 C の書いた形で test に言明を足す |
+| F4 | C4 と、一緒に直すとよい語 | 採る | 文と comment だけを直す |
+| F5 | 独立レビューの後続の入力 | 採る（文書だけなので今直す） | `KernelComparison/README.md` の台本の本数を、実装（手書き 71 本、生成 330 本）に合わせる |
+| F6 | 独立レビューの `DisposeDirector` の疑い | 読んで決める | 期待した取消のログの数を実際の数まで減らす行が、今の台本でログの欠落を隠せるかを読む。隠せれば直し、隠せなければ理由を §6.12 に書く |
+| F7 | 独立レビューの阻害、発見 C の §6.2 の 1 | owner の返答待ち | 凍結した「期待を変えない」からのずれなので、凍結の後の例外承認が要る。進行役の推奨は承認（元の場面の 0 回は、承認済みの Δ5 の帰結）。承認が無い間は判定 C を始めない |
+
+採らない物: `ReasonOf` の例外は、到達しない値を黙って別の理由に写すより良いので残す。`DirectorDriver` の世代の取り違えは、起きれば台本の不一致として赤に出る向きなので、このスライスでは追わない。
 
 ## 9. Phase D
 
