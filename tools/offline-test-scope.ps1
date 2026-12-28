@@ -1,299 +1,313 @@
 #requires -Version 7.0
-<#
-.SYNOPSIS
-    offline の .NET テスト（tools/*OfflineTests）のうち、入力が変わった project の job だけを選ぶ。
-
-.DESCRIPTION
-    CI（.github/workflows/offline-checks.yml）の job offline-test-scope が呼ぶ。
-    全部の job の一覧は tools/offline-test-matrix.json に在る。この script は、基点の commit から HEAD までに
-    変わった file を見て、入力が変わった project の行だけを残した matrix を返す。
-
-    入力で絞るのは、一覧の scopeByInputs に名前が在る project だけである。ほかの project は常に流す。
-    絞ってよいのは、入力が csproj に全部現れる project だけ（検査の code が実行時に repo の file を読むなら、
-    その file が csproj の入力に入っている事）。軽い検査は絞っても待ちが減らないので、絞らない。
-
-    絞る project の入力は csproj から導く（手で書いた path の一覧を持たない）:
-      - tools/<project>/ の下の全部（csproj で入力に指定していない Markdown は除く）
-      - csproj の file の項目（Compile など）の Include と Update。* は directory をまたがず、**/ は 0 個以上の
-        directory に当たる。pattern に合わない file（.meta など）は入力にしない。解釈できない形は流す側へ倒す
-    次のどれかが変わった時は、全部の project を流す:
-      - .github/workflows/offline-checks.yml、この script、tools/offline-test-matrix.json
-      - repo の直下と tools/ の直下に置く、build に共通の file（Directory.Build.props など）
-      - checkout した file の内容に影響しうる .gitattributes
-    判断できない時は、流す側へ倒す: 基点が無い・取れない、差分を取れない、csproj に読めない項目が在る。
-
-.PARAMETER BaseCommit
-    差分の基点。pull_request では merge commit の第 1 親（HEAD^1）、push では push の前の head。
-    空か、0 だけの SHA なら、全部を流す。
-
-.PARAMETER ChangedFilesPath
-    検査用。変わった file の一覧（1 行に 1 つ、repo 相対）を file で渡し、git を呼ばない。
-#>
 [CmdletBinding()]
 param(
-    [string]$BaseCommit = '',
-    [string]$ChangedFilesPath = '',
+    [string]$EventName = $env:EVENT_NAME,
+    [string]$ExpectedSha = $env:EXPECTED_SHA,
+    [string]$PullRequestHead = $env:PR_HEAD,
+    [string]$PushBefore = $env:PUSH_BEFORE,
     [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
-    [string]$MatrixPath = '',
-    [string]$GitHubOutputPath = $env:GITHUB_OUTPUT
+    [switch]$PrintHarnessDigest,
+    [switch]$CheckOutputs
 )
 
-$ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'offline-test-inputs.ps1')
 
-$workflowPath = '.github/workflows/offline-checks.yml'
-$scriptPath = 'tools/offline-test-scope.ps1'
-$matrixRelativePath = 'tools/offline-test-matrix.json'
-if ([string]::IsNullOrEmpty($MatrixPath)) {
-    $MatrixPath = Join-Path $RepoRoot $matrixRelativePath
+function Invoke-ScopeGit {
+    param([string]$Root, [string[]]$Arguments, [switch]$AcceptInvalidUtf8)
+
+    $start = [Diagnostics.ProcessStartInfo]::new('git')
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['GIT_NO_REPLACE_OBJECTS'] = '1'
+    foreach ($argument in (@('-C', $Root) + $Arguments)) { $start.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($start)
+    $buffer = [IO.MemoryStream]::new()
+    try {
+        $stderr = $process.StandardError.ReadToEndAsync()
+        $process.StandardOutput.BaseStream.CopyTo($buffer)
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) { throw "git $($Arguments[0]) failed: $($stderr.GetAwaiter().GetResult().Trim())" }
+        return [Text.UTF8Encoding]::new($false, -not $AcceptInvalidUtf8).GetString($buffer.ToArray())
+    }
+    finally {
+        $buffer.Dispose()
+        $process.Dispose()
+    }
 }
 
-# build に共通の file。repo の直下か tools/ の直下に在る時だけ、全部の project の入力として扱う。
-$sharedBuildFileNames = @(
-    'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props',
-    'global.json', 'nuget.config', '.editorconfig', '.globalconfig'
-)
-# path を持つ項目。Include と、暗黙の項目に metadata を足す Update を読む。
-$fileItemNames = @('Compile', 'None', 'Content', 'EmbeddedResource', 'AdditionalFiles', 'Analyzer', 'EditorConfigFiles')
-# path を持たない項目。読み飛ばす。
-$nonFileItemNames = @('PackageReference', 'FrameworkReference', 'Using', 'InternalsVisibleTo', 'AssemblyAttribute')
+function Split-GitRecords {
+    param([string]$Text)
 
-function Resolve-RepoPath {
-    <# project の directory から見た相対 path を、repo 相対（/ 区切り）へ直す。repo の外へ出たら $null。 #>
-    param([string]$ProjectDirectory, [string]$Relative)
+    if ($Text.Length -eq 0) { return }
+    if ($Text[-1] -ne [char]0) { throw 'Git output is missing the final NUL' }
+    return $Text.Substring(0, $Text.Length - 1).Split([char]0)
+}
 
-    $segments = [System.Collections.Generic.List[string]]::new()
-    foreach ($segment in ($ProjectDirectory + '/' + ($Relative -replace '\\', '/')).Split('/')) {
-        if ($segment -eq '' -or $segment -eq '.') { continue }
-        if ($segment -eq '..') {
-            if ($segments.Count -eq 0) { return $null }
-            $segments.RemoveAt($segments.Count - 1)
+function Get-OfflineChanges {
+    param([string]$Root, [string]$Head, [string]$EventName = $env:EVENT_NAME, [string]$PrHead, [string]$Before)
+
+    $sha = '\A[0-9a-f]{40}\z'
+    $base = $null
+    $parents = @()
+    try {
+        if ($EventName -ceq 'pull_request') {
+            # cat-file reads the actual parents even when a shallow boundary hides them during log traversal.
+            $commit = Invoke-ScopeGit $Root @('cat-file', '-p', $Head)
+            $header = ($commit -split "\n\n", 2)[0]
+            $parents = @([regex]::Matches($header, '(?m)^parent ([0-9a-f]{40})$') | ForEach-Object { $_.Groups[1].Value })
+            if ($parents.Count -ne 2 -or $parents[1] -cne $PrHead) { throw 'PR merge parents do not match the event head' }
+            $base = $parents[0]
+        }
+        elseif ($EventName -ceq 'push' -and $Before -cmatch $sha -and $Before -cne ('0' * 40)) {
+            $base = $Before
+        }
+        else { throw 'The event does not supply a usable comparison base' }
+
+        $shallow = (Invoke-ScopeGit $Root @('rev-parse', '--is-shallow-repository')).Trim() -ceq 'true'
+        if ($shallow) {
+            try { $null = Invoke-ScopeGit $Root @('cat-file', '-e', "$base^{commit}") }
+            catch { $null = Invoke-ScopeGit $Root @('fetch', '--no-tags', '--quiet', '--depth=1', 'origin', $base) }
+        }
+        # The raw two-tree diff retains both rename endpoints and identifies symlink/gitlink changes.
+        $records = @(Split-GitRecords (Invoke-ScopeGit $Root @('diff', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', '-z', $base, $Head, '--')))
+        if ($records.Count % 2 -ne 0) { throw 'Malformed raw Git diff' }
+        $paths = @(for ($i = 0; $i -lt $records.Count; $i += 2) {
+            if ($records[$i] -cnotmatch '^:(000000|100644|100755) (000000|100644|100755) [a-f0-9]{40} [a-f0-9]{40} [ADMT]$' -or
+                $records[$i + 1] -eq '') { throw 'Unsupported file mode or record in Git diff' }
+            $records[$i + 1]
+        })
+        return @{ Paths = $paths; Base = $base; Parents = $parents; Reason = '' }
+    }
+    catch { return @{ Paths = $null; Base = $base; Parents = $parents; Reason = $_.Exception.Message } }
+}
+
+function Get-OfflineInventory {
+    param([string]$Root, [string]$Head, [string]$ManifestPath = (Join-Path $Root 'tools/offline-test-matrix.json'))
+
+    $manifest = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($ManifestPath))
+    if ($manifest -isnot [System.Collections.IDictionary] -or $manifest.schemaVersion -ne 2 -or ($manifest.Keys | Where-Object { $_ -cnotin @('schemaVersion', 'projects', 'harness') }) -or
+        $manifest.projects -isnot [System.Collections.IDictionary] -or $manifest.harness -isnot [System.Collections.IDictionary]) {
+        throw 'Invalid offline test manifest'
+    }
+    $harness = $manifest.harness
+    $reviewed = $harness.reviewedDigest
+    if ($null -ne $reviewed -and ($reviewed -isnot [string] -or $reviewed -cnotmatch '\A[0-9a-f]{64}\z')) {
+        throw 'Invalid Harness reviewedDigest'
+    }
+    if ($harness.Count -ne 2 -or -not $harness.Contains('reviewedDigest') -or -not $harness.Contains('inputs')) {
+        throw 'Invalid Harness manifest fields'
+    }
+    [string[]]$harnessRules = @(Get-ManifestPatterns $harness.inputs)
+    if ($harnessRules.Count -eq 0) { throw 'Harness input declaration is empty' }
+    $harnessMatch = ConvertTo-PathRegex $harnessRules
+    $tracked = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $projects = [ordered]@{}
+    $harnessEntries = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+    $harnessReadable = $true
+    $unsupportedMode = $false
+    $tree = Invoke-ScopeGit $Root @('ls-tree', '-r', '-z', $Head) -AcceptInvalidUtf8
+    foreach ($record in (Split-GitRecords $tree)) {
+        if ($record -cnotmatch '\A([0-9]{6}) (?:blob|commit) ([0-9a-f]{40})\t([\s\S]+)\z') { throw 'Malformed Git tree inventory' }
+        $mode, $id, $path = $Matches[1], $Matches[2], $Matches[3]
+        $null = $tracked.Add($path)
+        if ($mode -notin @('100644', '100755')) { $unsupportedMode = $true }
+        if ($path.Contains([char]0xFFFD)) { $harnessReadable = $false }
+        if ($harnessMatch.IsMatch($path)) {
+            if ($mode -notin @('100644', '100755')) { $harnessReadable = $false }
+            $harnessEntries.Add($path, "$mode $id")
+        }
+        if ($path -notmatch 'OfflineTests\.csproj$') { continue }
+        if ($path -cnotmatch '\Atools/([A-Za-z0-9]*OfflineTests)/\1\.csproj\z' -or $mode -notin @('100644', '100755')) {
+            throw "Offline test project is outside its naming or placement convention: $path"
+        }
+        $project = $Matches[1]
+        if ($projects.Contains($project)) { throw "Duplicate offline test project: $project" }
+        if (-not [IO.File]::Exists((Join-Path $Root $path))) { throw "Offline test project is missing from checkout: $path" }
+        $projects.Add($project, $path)
+    }
+    if ($projects.Count -eq 0) { throw 'No offline test projects found' }
+
+    foreach ($name in $manifest.projects.Keys) {
+        if ($name -cnotin $projects.Keys) { throw "Manifest project missing from inventory: $name" }
+    }
+    $entries = @(foreach ($name in $projects.Keys) {
+        $declaration = $manifest.projects[$name]
+        if (-not $manifest.projects.Contains($name) -or
+            ($declaration -is [System.Collections.IDictionary] -and -not $declaration.Contains('groups'))) {
+            @{ project = $name }
             continue
         }
-        $segments.Add($segment)
-    }
-    return ($segments -join '/')
-}
-
-function ConvertTo-PathRegex {
-    <#
-        MSBuild の wildcard を正規表現に直す。* と ? は directory をまたがない。**/ は 0 個以上の directory。
-        新しい file と消えた file は、名前が pattern に合えば入力に当たる。
-    #>
-    param([string]$Pattern)
-
-    $expression = [regex]::Escape($Pattern).Replace('\*\*/', '(?:[^/]+/)*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
-    return [regex]::new("\A$expression\z", [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')
-}
-
-function Get-ProjectInputs {
-    <#
-        project の入力を返す。Always が空でなければ、その理由で常に流す（csproj を読み切れない）。
-        Files は file そのもの、Patterns は wildcard を正規表現に直した物。どちらも csproj の Include と Update から来る。
-        Directory は project の directory で、その下は Markdown（.md）を除いて全部が入力になる。
-        csproj が入力に指定した Markdown は Files・Patterns の側で拾う。
-    #>
-    param([string]$Root, [string]$Project)
-
-    $directory = "tools/$Project"
-    $inputs = [pscustomobject]@{
-        Project  = $Project
-        Always   = ''
-        Files    = [System.Collections.Generic.List[string]]::new()
-        Patterns = [System.Collections.Generic.List[regex]]::new()
-        Directory = "$directory/"
-    }
-
-    $csproj = Join-Path $Root $directory "$Project.csproj"
-    if (-not (Test-Path -LiteralPath $csproj -PathType Leaf)) {
-        throw "tools/offline-test-matrix.json の project の csproj が無い: $directory/$Project.csproj"
-    }
-
-    $xml = [xml]::new()
-    $xml.Load($csproj)
-    foreach ($node in $xml.SelectNodes('//*')) {
-        $name = $node.LocalName
-        if ($name -eq 'Import') {
-            $inputs.Always = 'csproj に Import が在る'
-            return $inputs
+        if ($declaration -isnot [System.Collections.IDictionary] -or $declaration.groups -isnot [array] -or $declaration.groups.Count -eq 0) {
+            throw "Invalid matrix groups: $name"
         }
-        if ($node.ParentNode -eq $null -or $node.ParentNode.LocalName -ne 'ItemGroup') { continue }
-        if ($nonFileItemNames -contains $name) { continue }
-        $itemPaths = $node.GetAttribute('Include')
-        if ($itemPaths -eq '') { $itemPaths = $node.GetAttribute('Update') }
-        if ($itemPaths -eq '') { continue }
-        if ($fileItemNames -notcontains $name) {
-            $inputs.Always = "csproj に、入力を読めない項目が在る: $name"
-            return $inputs
-        }
-        foreach ($part in $itemPaths.Split(';')) {
-            $value = $part.Trim()
-            if ($value -eq '') { continue }
-            if ($value.Contains('$(') -or $value.Contains('@(') -or $value.Contains('%(')) {
-                $inputs.Always = "csproj の項目が property か項目を参照している: $value"
-                return $inputs
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($group in $declaration.groups) {
+            if ($group -isnot [string] -or $group -cnotmatch '\A[A-Za-z0-9-]+\z' -or -not $seen.Add($group)) {
+                throw "Invalid or duplicate matrix group: $name/$group"
             }
-            if ($value.Contains('%') -or $value -match '^(?:[/\\]|[A-Za-z]:)' -or $value -match '[*?].*[/\\]\.\.(?:[/\\]|$)') {
-                $inputs.Always = "csproj の項目の path を判定できない: $value"
-                return $inputs
-            }
-            $resolved = Resolve-RepoPath $directory $value
-            if ($null -eq $resolved) {
-                $inputs.Always = "csproj の項目が repo の外を指している: $value"
-                return $inputs
-            }
-            $wildcardAt = $resolved.IndexOfAny([char[]]'*?')
-            if ($wildcardAt -lt 0) {
-                $inputs.Files.Add($resolved)
-                continue
-            }
-            $slashAt = $resolved.LastIndexOf('/', $wildcardAt)
-            if ($slashAt -lt 0) {
-                $inputs.Always = "csproj の項目の wildcard が repo の直下に掛かる: $value"
-                return $inputs
-            }
-            if ($resolved.Replace('/**/', '/').Contains('**') -or $resolved.Contains('*.*')) {
-                $inputs.Always = "csproj の wildcard を判定できない: $value"
-                return $inputs
-            }
-            $inputs.Patterns.Add((ConvertTo-PathRegex $resolved))
+            @{ project = $name; group = $group }
         }
-    }
-    return $inputs
-}
-
-function Get-ChangedFiles {
-    <# 変わった file の一覧を返す。取れない時は $null（全部を流す）と理由。 #>
-    param([string]$Root, [string]$Base)
-
-    if ([string]::IsNullOrWhiteSpace($Base) -or $Base -match '^0+$') {
-        return [pscustomobject]@{ Files = $null; Reason = '差分の基点が無い（新しい branch など）' }
-    }
-    & git -C $Root cat-file -e "$Base^{commit}" 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        # 浅い checkout に基点が無い時は、その commit だけを取りに行く（push の前の head）。
-        & git -C $Root fetch --no-tags --quiet --depth=1 origin $Base 2>$null
-        & git -C $Root cat-file -e "$Base^{commit}" 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            return [pscustomobject]@{ Files = $null; Reason = "差分の基点を取れない（force push など）: $Base" }
-        }
-    }
-    # 改名は、元の path と先の path の両方を出す（元の path が入力だった時に見落とさない）。
-    $raw = & git -C $Root -c core.quotepath=false diff --no-renames --name-only $Base HEAD
-    if ($LASTEXITCODE -ne 0) {
-        return [pscustomobject]@{ Files = $null; Reason = "差分を取れない: $Base..HEAD" }
-    }
-    return [pscustomobject]@{ Files = @($raw | Where-Object { $_ -ne '' }); Reason = '' }
-}
-
-function Find-FirstMatch {
-    <# 入力に当たる最初の file を返す（無ければ $null）。大文字小文字は区別しない（Windows の build に合わせて広めに取る）。 #>
-    param([string[]]$Changed, $Inputs)
-
-    foreach ($file in $Changed) {
-        foreach ($known in $Inputs.Files) {
-            if ([string]::Equals($file, $known, [StringComparison]::OrdinalIgnoreCase)) { return $file }
-        }
-        foreach ($pattern in $Inputs.Patterns) {
-            if ($pattern.IsMatch($file)) { return $file }
-        }
-        if ($file.StartsWith($Inputs.Directory, [StringComparison]::OrdinalIgnoreCase) -and
-            -not $file.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) {
-            return $file
-        }
-    }
-    return $null
-}
-
-function Find-SharedInput {
-    <# 全部の project の入力（workflow、この script、matrix、build に共通の file）に当たる最初の file を返す。 #>
-    param([string[]]$Changed)
-
-    foreach ($file in $Changed) {
-        # checkout 時に入力ファイルの変換が変わる可能性がある。
-        if ($file -ieq '.gitattributes' -or $file.EndsWith('/.gitattributes', [StringComparison]::OrdinalIgnoreCase)) {
-            return $file
-        }
-        foreach ($known in @($workflowPath, $scriptPath, $matrixRelativePath)) {
-            if ([string]::Equals($file, $known, [StringComparison]::OrdinalIgnoreCase)) { return $file }
-        }
-        foreach ($name in $sharedBuildFileNames) {
-            if ([string]::Equals($file, $name, [StringComparison]::OrdinalIgnoreCase) -or
-                [string]::Equals($file, "tools/$name", [StringComparison]::OrdinalIgnoreCase)) {
-                return $file
-            }
-        }
-    }
-    return $null
-}
-
-# ── matrix を読む ─────────────────────────────────────────────
-$matrix = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($MatrixPath))
-if ($matrix.schemaVersion -ne 1) { throw "tools/offline-test-matrix.json の schemaVersion を読めない: $($matrix.schemaVersion)" }
-$entries = @($matrix.entries)
-if ($entries.Count -eq 0) { throw 'tools/offline-test-matrix.json の entries が空' }
-foreach ($entry in $entries) {
-    if ($entry.project -notmatch '^[A-Za-z0-9]+$') { throw "tools/offline-test-matrix.json の project の名前を読めない: $($entry.project)" }
-    if ($entry.PSObject.Properties['group'] -and $entry.group -notmatch '^[A-Za-z0-9-]+$') {
-        throw "tools/offline-test-matrix.json の group の名前を読めない: $($entry.group)"
-    }
-}
-$projects = @($entries | ForEach-Object { $_.project } | Select-Object -Unique)
-# 入力で絞る project。ここに無い project は常に流す（一覧に足した project は、名指しするまで絞られない）。
-$scoped = @()
-if ($matrix.PSObject.Properties['scopeByInputs']) { $scoped = @($matrix.scopeByInputs) }
-foreach ($name in $scoped) {
-    if ($projects -notcontains $name) { throw "tools/offline-test-matrix.json の scopeByInputs に、entries に無い project が在る: $name" }
-}
-
-# ── 変わった file ────────────────────────────────────────────
-if (-not [string]::IsNullOrEmpty($ChangedFilesPath)) {
-    $changed = [pscustomobject]@{
-        Files  = @([IO.File]::ReadAllLines($ChangedFilesPath) | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-        Reason = ''
-    }
-}
-else {
-    $changed = Get-ChangedFiles $RepoRoot $BaseCommit
-}
-
-# ── project ごとに決める ─────────────────────────────────────
-$selected = [System.Collections.Generic.List[string]]::new()
-$shared = if ($null -ne $changed.Files) { Find-SharedInput $changed.Files } else { $null }
-foreach ($project in $projects) {
-    $inputs = Get-ProjectInputs $RepoRoot $project
-    $reason = ''
-    if ($scoped -notcontains $project) { $reason = '入力で絞らない project' }
-    elseif ($null -eq $changed.Files) { $reason = $changed.Reason }
-    elseif ($null -ne $shared) { $reason = "全部の project の入力が変わった: $shared" }
-    elseif ($inputs.Always -ne '') { $reason = $inputs.Always }
-    else {
-        $hit = Find-FirstMatch $changed.Files $inputs
-        if ($null -ne $hit) { $reason = "入力が変わった: $hit" }
-    }
-    if ($reason -ne '') {
-        $selected.Add($project)
-        Write-Host "流す    $project（$reason）"
-    }
-    else {
-        Write-Host "流さない $project（入力は変わっていない）"
-    }
-}
-
-$kept = @($entries | Where-Object { $selected -contains $_.project } | ForEach-Object {
-        $row = [ordered]@{ project = $_.project }
-        if ($_.PSObject.Properties['group']) { $row.group = $_.group }
-        $row
     })
-$json = ConvertTo-Json -InputObject $kept -Compress -Depth 4
-$any = if ($kept.Count -gt 0) { 'true' } else { 'false' }
-$changedCount = if ($null -eq $changed.Files) { '不明' } else { $changed.Files.Count }
-Write-Host "変わった file: $changedCount。流す job: $($kept.Count) / $($entries.Count)"
+    if ($entries.Count -gt 256) { throw 'Offline test matrix exceeds 256 jobs' }
+    $runtime = @{}
+    foreach ($name in $manifest.projects.Keys) {
+        $item = $manifest.projects[$name]
+        if ($item -isnot [System.Collections.IDictionary] -or -not $item.Contains('runtimeInputs') -or
+            ($item.Keys | Where-Object { $_ -cnotin @('runtimeInputs', 'groups') })) { throw "Invalid project declaration: $name" }
+        $runtime[$name] = [string[]]@(Get-ManifestPatterns $item.runtimeInputs)
+    }
 
-if (-not [string]::IsNullOrEmpty($GitHubOutputPath)) {
-    Add-Content -LiteralPath $GitHubOutputPath -Value "matrix=$json" -Encoding utf8
-    Add-Content -LiteralPath $GitHubOutputPath -Value "any=$any" -Encoding utf8
+    $digest = $null
+    if ($harnessReadable) {
+        # NUL delimiters keep declaration, paths and mode/object fields unambiguous.
+        [Array]::Sort($harnessRules, [StringComparer]::Ordinal)
+        $data = [Text.StringBuilder]::new()
+        $null = $data.Append("harness-inputs-v1;ordinal-ignore-case`0")
+        foreach ($rule in $harnessRules) { $null = $data.Append($rule).Append([char]0) }
+        $null = $data.Append([char]0)
+        foreach ($item in $harnessEntries.GetEnumerator()) { $null = $data.Append($item.Key).Append([char]0).Append($item.Value).Append([char]0) }
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        try { $digest = [BitConverter]::ToString($sha256.ComputeHash([Text.Encoding]::UTF8.GetBytes($data.ToString()))).Replace('-', '').ToLowerInvariant() }
+        finally { $sha256.Dispose() }
+    }
+    return @{ Entries = $entries; Projects = $projects; Runtime = $runtime; Tracked = $tracked; UnsupportedMode = $unsupportedMode
+        HarnessMatch = $harnessMatch; HarnessDigest = $digest; ReviewedDigest = $reviewed }
 }
-else {
-    Write-Output $json
+
+function Get-OfflineSelection {
+    param([string]$Root, $Inventory, $Changes)
+
+    $changed = $Changes.Paths
+    $shared = if ($null -eq $changed) { "Diff unavailable: $($Changes.Reason)" }
+    elseif ($Inventory.UnsupportedMode) { 'Git tree has symlinks or gitlinks with unreviewed dependencies' }
+    else {
+        $hit = Find-InputPath $changed (ConvertTo-PathRegex @(
+            '.github/workflows/offline-checks.yml', 'tools/offline-test-scope.ps1', 'tools/offline-test-inputs.ps1',
+            'tools/offline-test-scope.tests.ps1', 'tools/offline-test-matrix.json', '**/.gitattributes', '.lfsconfig', '.gitmodules',
+            'Directory.Build.props', 'Directory.Build.targets', 'Directory.Build.rsp', 'Directory.Packages.props', 'MSBuild.rsp', 'global.json', 'NuGet.config',
+            'tools/Directory.Build.props', 'tools/Directory.Build.targets', 'tools/Directory.Build.rsp', 'tools/Directory.Packages.props', 'tools/MSBuild.rsp', 'tools/global.json', 'tools/NuGet.config'))
+        if ($hit) { "Shared input changed: $hit" }
+    }
+    $compiler = if ($null -ne $changed) { Find-InputPath $changed (ConvertTo-PathRegex @('**/.editorconfig', '**/.globalconfig')) }
+    $reasons = [ordered]@{}
+    foreach ($name in $Inventory.Projects.Keys) {
+        $project = $Inventory.Projects[$name]
+        $reasons[$name] = if ($shared) { $shared }
+        elseif ($compiler) { "Compiler configuration changed: $compiler" }
+        elseif (-not $Inventory.Runtime.ContainsKey($name)) { 'Runtime inputs are unreviewed' }
+        else {
+            $inputs = Read-ProjectInputs $Root $project $Inventory.Runtime[$name]
+            $config = Get-BuildInputs @($project) $Inventory.Tracked $changed
+            $hit = Find-InputPath $changed $inputs.Match $inputs.Directory
+            if ($inputs.Always) { $inputs.Always } elseif ($config) { $config } elseif ($hit) { "Input changed: $hit" }
+        }
+    }
+
+    $analyzerProjects = @('tools/UnityNullAnalyzer/UnityNullAnalyzer.csproj', 'tools/UnityNullAnalyzer/Tests/Probe.csproj')
+    $analyzer = if ($shared) { $shared } elseif ($compiler) { "Compiler configuration changed: $compiler" }
+    elseif ($Inventory.UnsupportedMode) { 'Git tree has symlinks or gitlinks with unreviewed dependencies' }
+    else {
+        $hit = Find-InputPath $changed (ConvertTo-PathRegex @('tools/UnityNullAnalyzer/**', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.meta'))
+        $config = Get-BuildInputs $analyzerProjects $Inventory.Tracked $changed
+        if ($hit) { "Input changed: $hit" }
+        elseif ($config) { $config }
+        else {
+            foreach ($project in $analyzerProjects) {
+                $inputs = Read-ProjectInputs $Root $project @() $analyzerProjects
+                if ($inputs.Always) { $inputs.Always; break }
+            }
+        }
+    }
+
+    $harnessState = if (-not $Inventory.HarnessDigest) { 'uncomputable' }
+    elseif ($null -eq $Inventory.ReviewedDigest) { 'unregistered' }
+    elseif ($Inventory.HarnessDigest -cne $Inventory.ReviewedDigest) { 'mismatch' }
+    else { 'match' }
+    $harness = if ($harnessState -cne 'match') { "Reviewed Harness inputs: $harnessState" }
+    elseif ($shared) { $shared }
+    else {
+        $hit = Find-InputPath $changed $Inventory.HarnessMatch
+        if ($hit) { "Input changed: $hit" }
+    }
+
+    $rows = @($Inventory.Entries | Where-Object { $reasons[$_.project] })
+    return @{ Matrix = $rows; Reasons = $reasons; Analyzer = $analyzer; Harness = $harness; HarnessState = $harnessState }
+}
+
+function Assert-OfflineOutputs {
+    param([string]$Matrix, [string]$Analyzer, [string]$Harness)
+
+    # Actions compares strings case-insensitively. Validate the actual step outputs in PowerShell first.
+    if ($Analyzer -cnotin @('true', 'false') -or $Harness -cnotin @('true', 'false')) { throw 'Invalid Analyzer or Harness step output' }
+    $output = ConvertFrom-Json -InputObject $Matrix -AsHashtable -NoEnumerate
+    if ($output -isnot [System.Collections.IDictionary] -or $output.Keys.Count -ne 2 -or
+        $output.matrix -isnot [array] -or $output['count'] -isnot [long] -or
+        $output['count'] -ne $output.matrix.Length -or $output['count'] -gt 256) { throw 'Invalid offline matrix output or count' }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in $output.matrix) {
+        if ($row -isnot [System.Collections.IDictionary] -or $row.project -isnot [string] -or
+            $row.project -cnotmatch '\A[A-Za-z0-9]*OfflineTests\z' -or
+            ($row.Keys | Where-Object { $_ -cnotin @('project', 'group') }) -or
+            ($row.Contains('group') -and ($row.group -isnot [string] -or $row.group -cnotmatch '\A[A-Za-z0-9-]+\z')) -or
+            -not $seen.Add("$($row.project)/$($row['group'])")) { throw 'Invalid or duplicate offline matrix row' }
+    }
+}
+
+function Format-OfflineSummary {
+    param([string]$EventName = $env:EVENT_NAME, [string]$Head, $Changes, $Inventory, $Selection)
+
+    $count = if ($null -eq $Changes.Paths) { "unknown ($($Changes.Reason))" } else { $Changes.Paths.Count }
+    $lines = @(
+        "Event: $EventName"
+        "Checkout: $Head"
+        "Merge parents: $($Changes.Parents -join ' ')"
+        "Comparison base: $($Changes.Base)"
+        "Changed paths: $count"
+        "Selected .NET jobs: $($Selection.Matrix.Count) / $($Inventory.Entries.Count)"
+        "Harness reviewed inputs: $($Selection.HarnessState)"
+        if ($Selection.HarnessState -ceq 'uncomputable') { 'Harness digest unavailable: Git tree contains unreadable paths or unsupported input modes' }
+        foreach ($name in $Selection.Reasons.Keys) {
+            if ($Selection.Reasons[$name]) { "$name selected ($($Selection.Reasons[$name]))" } else { "$name skipped (no input changes)" }
+        }
+        if ($Selection.Analyzer) { "Analyzer selected ($($Selection.Analyzer))" } else { 'Analyzer skipped (no input changes)' }
+        if ($Selection.Harness) { "Harness selected ($($Selection.Harness))" } else { 'Harness skipped (no input changes)' }
+    )
+    # Git paths can contain control characters. Keep each message on one summary/log line.
+    foreach ($line in $lines) {
+        [regex]::Replace($line, '[\x00-\x1f\x7f]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+    }
+}
+
+if ($MyInvocation.InvocationName -ne '.') {
+    $ErrorActionPreference = 'Stop'
+    if ($CheckOutputs) {
+        Assert-OfflineOutputs $env:OFFLINE_MATRIX $env:RUN_ANALYZER $env:RUN_HARNESS
+        return
+    }
+    $head = (Invoke-ScopeGit $RepoRoot @('rev-parse', '--verify', 'HEAD^{commit}')).Trim()
+    if (-not $PrintHarnessDigest -and ($ExpectedSha -cnotmatch '\A[0-9a-f]{40}\z' -or $ExpectedSha -cne $head)) {
+        throw "Expected checkout SHA does not match HEAD: expected '$ExpectedSha', actual '$head'"
+    }
+    $inventory = Get-OfflineInventory $RepoRoot $head
+    if ($PrintHarnessDigest) {
+        if (-not $inventory.HarnessDigest) { throw 'Cannot compute the Harness input digest from this tree' }
+        $inventory.HarnessDigest
+        return
+    }
+    $changes = Get-OfflineChanges $RepoRoot $head $EventName $PullRequestHead $PushBefore
+    $selection = Get-OfflineSelection $RepoRoot $inventory $changes
+    $summary = @(Format-OfflineSummary $EventName $head $changes $inventory $selection)
+    $summary | ForEach-Object { Write-Host $_ }
+    if ($env:GITHUB_STEP_SUMMARY) {
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value (@('### Offline checks scope', '```text') + $summary + '```') -Encoding utf8
+    }
+
+    $json = ConvertTo-Json -InputObject @{ matrix = $selection.Matrix; count = $selection.Matrix.Count } -Depth 4 -Compress
+    if ($env:GITHUB_OUTPUT) {
+        $analyzer = if ($selection.Analyzer) { 'true' } else { 'false' }
+        $harness = if ($selection.Harness) { 'true' } else { 'false' }
+        Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value @("matrix=$json", "analyzer=$analyzer", "harness=$harness") -Encoding utf8
+    }
+    else { $json }
 }
