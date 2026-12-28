@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（E1 時刻照合の修正完了。影響範囲を照合して修正差分レビューへ）
+- status: `C`（時刻照合修正のレビュー収束。E1 採取完了、限定 run と負の対照の判定へ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -35,10 +35,12 @@
 - E1 検証経路の修正差分に対する所見は `phase-c-findings-r3-2ba96be4.json`。別々に確定した原本をローカル固定済み（未昇格）。
 - 2 回目の E1 は `phase-c-e1-2ba96be4-originals.json` に原本、`phase-c-e1-2ba96be4-findings.json` に所見と全原本 inventory をローカル固定済み（未昇格）。
 - E1 時刻照合修正の固定全差分、差分確認、T0 と offline 原本は `phase-b-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
+- 時刻照合修正に対する発見 C と独立実装レビューの別々の記録は `phase-c-findings-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
+- 固定 `b5a4e0aa` の実 Editor E1 原本は `phase-c-e1-b5a4e0aa-originals.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 発見 C と C′ 独立実装レビュー（E1 の時刻照合修正差分）。
-  - 次の作業: revision 3 の凍結契約と固定差分を確認し、実描画照合の条件が同じことと、限定 T1・Smoke 原本の再利用範囲を確認する。C′ には所見を除いた固定入力のみを渡す。
-  - 必要な権限と停止規則: 修正差分レビューを収束させてから判定 C を再開する。
+  - 次の担当: 判定 C。
+  - 次の作業: 実 Editor E1 の原本を固定 head と照合し、凍結 filter の描画あり限定 run と各負の対照を完了する。証拠監査には所見を除いた固定入力を渡す。
+  - 必要な権限と停止規則: 隔離した checkout で同じ Unity 版を使用する。証拠監査と該当する外部実装レビューの後に全回帰を実行する。
 
 ## 1. 目的と対象外
 
@@ -419,6 +421,12 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 7. Phase C
 
+### E1 時刻照合修正の差分レビューと E1 の再取得
+
+- 発見 C `/root/discovery`（`gpt-6.1-terra`）と C′ `/root/implementation_review`（`gpt-6-luna`）は固定 `b5a4e0aa370d0bdc68a9ef1948f319a286833214` をそれぞれ確認し、修正差分の阻害指摘は 0 件。時刻の JSON 解析 2 箇所だけが変わり、Unity の入力と Smoke の判定条件は同じ。Phase B の限定 T1 と Smoke は実行時 head `2ba96be4` の原本を使う。
+- 判定 C（別 Codex session）の `s5c2-e1-r3-b5a4e0aa` は exit 0。Play Entry と GameView の実描画で、最新観測の root・時刻・世代と行が一致した。リロード時の待機上限、旧結果の非配送、transaction と revision の lease の再取得・返却、通常取得による tombstone の回復を採取した。Editor と helper は保持 handle が signal、exit 0、強制終了なし。Play route の読戻しは開始前と一致し、配送設定と checkout の復元を確認した。原本は §0。
+- 判定用の限定 run と負の対照は進行中。証拠の監査、全回帰、Phase D は未実施。
+
 ### Revision 3 判定 C の 2 回目の E1（不成立）
 
 - 判定 `/root/judgment`（`gpt-6.1-terra`）、head `2ba96be4da43cf74379623efb8ad96481477e13f`、run `s5c2-e1-r3-2ba96be4`。Source Play と製品 Refresh の Available 描画まで到達した。Play Entry と GameView を照合する条件式で PowerShell が ISO 時刻を DateTime に変換し、`String.Contains` が overload を決められず停止した。後続の実描画照合と reload 対照の採取は未成立。
@@ -460,6 +468,10 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
 
 ## 8. Phase C'
+
+### E1 時刻照合修正の独立実装レビュー
+
+- 完了（対象 `b5a4e0aa370d0bdc68a9ef1948f319a286833214`）。前巡の C′ 担当が、発見 C と隔離した同じ blind session で固定契約、修正差分、Smoke 原本を確認した。阻害なし。旧 T1 の原本は今回の再取得に失敗し、既読だった前巡の記録が参照された。今回の判定用限定 run と証拠監査は別工程。
 
 ### Revision 3 修正差分の独立実装レビュー
 
