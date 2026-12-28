@@ -59,7 +59,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
 
-**検証の再利用と実行制御:** [検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は、SceneKernel の検査ごとの再開を起点に、実行する範囲、原証拠を使える条件、重い処理の予算を定める独立した計画。owner、期限、harvest 先、凍結範囲は本文 §0 にある。実装の着手と現行規則の変更は含まない。
+**検証の再利用と実行制御:** [検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は、Unity のレビュー修正後に取り直す run と再利用できる原証拠を照合する読取り専用の道具から始める。検証の範囲、原証拠を使える条件、重い処理の予算を定める独立した計画。SceneKernel の広い探索を再開する専用の仕組みは保留。owner、期限、harvest 先、凍結範囲は本文 §0 にある。実装の着手と現行規則の変更は含まない。
 
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
