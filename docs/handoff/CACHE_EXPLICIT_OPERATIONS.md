@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（revision 3 の統合後 Smoke 完了。発見 C・C′ 独立実装レビューへ引継ぎ）
+- status: `B`（revision 3 統合後レビューを確定。凍結条件内の阻害を実装へ差し戻し）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -25,10 +25,11 @@
 - develop 取り込み前の revision 3 Phase B result: 既存の S5-c2 取得案内の `phase-b-r3.json`。固定実装の完全な製品差分、T0・限定 T1 のコマンド、結果、XML・ログ・終了記録をローカル固定し、送信側が別プロセスで読戻し照合済み（未昇格）。動作確認担当と、後続のレビュー用固定入力を作る担当に渡す。次の担当は別 session で取得する。
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - develop 取り込み後の Smoke 原本: S5-c2 取得案内の `smoke-r3-develop-18cc6e61.json`。ローカル固定済み（未昇格）。発見 C・C′ 独立実装レビューへ引き渡し、受取側で取得・閲覧する。
+- revision 3 統合後レビューの所見原本: `phase-c-findings-r3-integrated.json`。別々に確定した発見 C と C′ 独立実装レビューをローカル固定済み（未昇格）。Phase B と Phase D 向け。
 - 引継ぎ票:
-  - 次の担当: 発見 C（構造・契約）と C′ 独立実装レビュー（別々の新規 session）。
-  - 次の作業: 統合後の固定実装をそれぞれレビューして、所見を別々に確定する。発見 C は clean HEAD と PR 状態を照合する。C′ 独立レビューには revision 3 凍結契約、完全実装差分、所見を含まない T0・T1 と Smoke の原本の取得案内だけを渡す。
-  - 必要な権限と停止規則: 同一 Windows ユーザーの Artifact Storage から別プロセスで取得する。読みに専念し、Unity の限定 run、誤実装 patch、E1 はレビュー収束後の判定 C に渡す。
+  - 次の担当: Phase B の修正担当（レビューと別 session）。
+  - 次の作業: rev 3 凍結契約と統合後の Phase B 証拠を取り直し、所見原本と §7 の差し戻しを照合する。AC2 の現時点の候補分類と、M2・M3a・M3b の名指し観測を B 適応で修正し、対象の T0 と描画あり限定 T1 を確認する。
+  - 必要な権限と停止規則: 凍結条件、公開 API、依存・所有者、既存の通常取得を保つ。新しい契約判断が要る場合は Phase A に返す。判定用の patch、E1、全回帰は後続。
 
 ## 1. 目的と対象外
 
@@ -388,6 +389,13 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 7. Phase C
 
+### Revision 3 統合後の発見 C（Phase B へ差し戻し）
+
+- `996bc9260baaba1715ed42c718edbf8c4d861c74` を発見 C（`/root/discovery`、`gpt-6.1-terra`）と C′ が同じ固定入力で別々に読んだ。両記録を確定後に突き合わせた。発見 C は構造適合を確認し、contract-audit のエラーと警告は 0。次の 2 群を未解決の阻害として Phase B に戻す。
+- AC2 / I1。明示 Trim・Evict は初回 receipt を後続 transaction の分類に用い、最終 receipt の照合は target と digest を見る。同じディレクトリで install 時刻が変わると、古い利用行を適用して現在の根の保護を誤る経路がある。固定の候補集合・同一性の保護の下、現在の receipt と分類の依存を確認する。
+- §5 の M2・M3a・M3b。誤りで実体が消えた場合、実体保持の assertion に達する前に結果型の assertion が失敗する。凍結した名指し leaf と誤りの内容を保ち、実体の不在が最初に観測できるよう検証経路を修正する。M3b は post-read の世代照合を除いたときの到達経路も再確認する。
+- 分類は B 適応。根拠と固定所見は §0 の取得案内。判定 C と全回帰は未実施。
+
 - 発見 C: 初回完了。対象は revision 2 の実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`。revision 3 の修正差分は確認待ち。構造は概ね責務マップに沿い、asmdef の参照追加はない。T0 の `contract-audit` はエラー・警告 0。発見 C と独立レビューの全所見を確定後に突き合わせた。
 - revision 2 の阻害所見（revision 3 の実装結果は §6、修正差分の確認は後続担当）:
   - C1（AC6/I3）: 明示 cleanup が再判定中の取消後に削除を開始できる。共有予算更新と根の解除も、transaction 待機中に取消されてから保持 handle が解放されると記録を書き換えうる。`ContentCacheStore.Reclaim.cs:176–197`、`ContentCacheStore.Cleanup.cs:158–239`、`ContentCacheStore.Retention.cs:124–155,232–243`、`CacheWindowController.cs:171–185`。
@@ -402,6 +410,11 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
 
 ## 8. Phase C'
+
+### Revision 3 統合後の独立実装レビュー
+
+- 独立レビューは完了（対象実装 `996bc9260baaba1715ed42c718edbf8c4d861c74`）。`/root/implementation_review`（`gpt-6-luna`）が新規の blind session で凍結契約、完全差分、T0/T1・Smoke 原本を別プロセスで取得し、閲覧した。担当の阻害指摘はなし。PR、可変 HANDOFF、他担当の所見の共有なし。同じ OpenAI 系列のため共通の盲点はありうる。原本は §0 の所見案内。
+- 証拠の監査は未実施。
 
 - 独立レビュー: revision 2 の初回は完了（実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`）。revision 3 の修正差分は確認待ち。23点の manifest と固定入力を照合。残る所見は §7 に統合し、単独の所見は `phase-c-findings-r1.json` に保存した。
 - 証拠の監査: 未実施。
