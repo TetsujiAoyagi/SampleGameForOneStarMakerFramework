@@ -33,12 +33,12 @@ function Capture-CacheWindow([object]$Context, [object]$Session, [string]$Name, 
     $predicate = {
         param($value)
         if ([string]::IsNullOrWhiteSpace($value)) { return $false }
-        $state = ConvertFrom-Json -InputObject $value
+        $state = ConvertFrom-Json -InputObject $value -DateKind String
         return (!$state.busy -and $state.paintCount -gt 0 -and $state.presentationVersion -eq $state.paintedVersion -and (& $Until $state))
     }.GetNewClosure()
     $text = Wait-ScenarioEditor $Context $Session -Code $readCache -TimeoutMs 60000 -Until $predicate
     [void](Save-ScenarioArtifact $Context -Name ($Name + '.json') -Content $text)
-    return (ConvertFrom-Json -InputObject $text)
+    return (ConvertFrom-Json -InputObject $text -DateKind String)
 }
 
 function Invoke-ConfirmedCacheAction([object]$Context, [object]$Session, [string]$Root, [string]$Action, [scriptblock]$Until) {
