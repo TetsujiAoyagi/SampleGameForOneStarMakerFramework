@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（E1 検証経路の修正と限定 T1 が完了。動作確認へ引継ぎ）
+- status: `C`（E1 検証経路の修正後 Smoke 完了。修正差分を確認）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -31,10 +31,11 @@
 - revision 3 修正差分の所見原本: `phase-c-findings-r3-f268597b.json`。別々に確定した発見 C と C′ の所見をローカル固定済み（未昇格）。
 - 初回 E1 試行の原本は `phase-c-e1-f268597b-originals.json`、所見と全原本 inventory は `phase-c-e1-f268597b-findings.json`。ローカル固定済み（未昇格）。
 - E1 検証経路修正後の Phase B 証拠は `phase-b-r3-2ba96be4.json`。完全差分、修正差分、T0・限定 T1 をローカル固定済み（未昇格）。
+- E1 検証経路修正後の Smoke 原本は `smoke-r3-2ba96be4.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: Phase B 後の動作確認（修正担当と別の新規 session）。
-  - 次の作業: 修正後の固定版、凍結契約と原本を取得して、新規 RunId と新しい分離 checkout で Smoke を行う。E1 検証経路の修正差分はその後に発見 C と C′ が別々に確認する。
-  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1 と NTFS を使う。初回 E1 の checkout は原本保全のため再利用しない。判定の限定 run、誤実装 patch と E1 の再取得はレビュー収束後。
+  - 次の担当: 発見 C と C′ 独立実装レビュー（E1 検証経路の修正差分）。
+  - 次の作業: 凍結契約・修正差分・T0・T1・Smoke を取得し、修正と影響のある経路を確認する。C′ は所見や判定記録を除いた固定入力から別々に所見を確定する。
+  - 必要な権限と停止規則: 判定 C の E1 と限定 run、誤実装 patch は修正差分レビュー収束後まで起動しない。
 
 ## 1. 目的と対象外
 
@@ -312,6 +313,8 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - Phase B `/root/phase_b_fix`（`gpt-6.1-terra`）が driver と既存の Editor probe を修正した。Play 入場後の初回 Busy を観測し、transaction の空きを確認した後に製品 Refresh で新しい実描画を得る。終了の到達は probe が log に書く Editor の `EnteredEditMode` で確認する。
 - raw 設定と有効な経路を別に読み、すでに Source を使う場合は route を書き換えない。終了観測に失敗しても復元・読戻しを試み、主処理と片付けの失敗をそれぞれ保存する。初回の専用 checkout は保全中。Unity API への null 書込は空値を残し、開始前の未設定と一致しなかった。保全した checkout を次の実測では使わない。
 - 固定実装 `2ba96be4da43cf74379623efb8ad96481477e13f`。PowerShell 構文と両監査のエラー 0 を確認。描画あり限定 T1 は 903 Passed、failed / skipped / inconclusive 0、凍結必須 49 と追加 2 leaf を含み、Unity・runner は自然終了した。修正後の E1 は判定 C で取得する。
+
+- E1 検証経路修正後の動作確認は新規 session `/root/smoke_e1_fix`（`gpt-6.1-terra`）。run `s5c2-smoke-r3-2ba96be4` は新しい分離 checkout と NTFS cache で実施。Refresh 前後とも Available、観測時刻は `2026-12-28T18:00:11.9128421Z` から `2026-12-28T18:00:23.8027213Z` に更新した。独立の予算書込結果は Written、保存値は 1,048,576 bytes。Editor は自然終了し、配送設定と checkout は復元した。期待との差・未実施項目はなし。
 
 ### Revision 3 統合後の差し戻し修正
 
