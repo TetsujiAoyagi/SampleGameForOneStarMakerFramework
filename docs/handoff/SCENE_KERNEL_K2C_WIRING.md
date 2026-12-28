@@ -6,7 +6,7 @@
 - status: `B`（完了。動作確認も済み。次は発見 C と独立レビュー）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
-- implementation head commit: `5875e79245b326ab069beff140bf2471508e9b5a`
+- implementation head commit: `5cbe85b3f30054319dfb63ea3cad83063654a23e`
 - A3 凍結記録（revision 1）: 承認者 owner（root）、2026-12-28、対象 `bfb8a8b4f35635eb3a33e04e73a0bcc07d2062bf`。根拠: 主担当の会話で、外部計画レビュー 2 巡の反映の後に凍結するかを問い、owner が「新しいコメント来たので確認して そのあとで凍結しよ」と指示した。3 巡目の指摘は 1 件（X-6）で、対象の commit に反映した。決めた動きは変えず、I4 の例外の範囲を書いただけである。`c57f2fca` からの差はその反映だけで、反映の後の文は外部レビューに見せていない。凍結の commit が足すのは、この記録と §0 の欄だけである
 - 凍結の後の追加（承認者 owner、2026-12-28）: program §9 の「旧い入口の削除から移送した入力」の 1（取り残される祖先）に当たる行が無かったので、§2.2 に「直る不具合」、AC2・AC3・AC8・AC11 にこの順の確認、§5 の patch の表に P25、§5.2 に 1 行を足した。B が「足してよいか」を問い、owner が「承認します」と答えた。目的・所有者・公開 API・決めた動きは変えていない
 - risk: `high`（公開 API の振る舞い、所有者・寿命、並行処理を変える）
@@ -29,9 +29,9 @@
   - 承認: owner が 2026-12-28（指示の時刻 `20261228T0911Z`）に、問題が無ければ Phase D・マージ・後始末まで進めるよう指示した。「問題が無い」は、§2.6 の判定定義で GO、証拠の監査が PASS、全回帰ゲートが通過、マージする head の CI が全部通過、届いた外部の所見に未解決の阻害が無い、の全部が成り立つ事とする。成り立てば、改めて聞かずに `develop` へマージする。
   - owner へ返す時: §4 の「Phase A へ戻す条件」に当たる。凍結した条件か保証を変えないと進めない。既知の失敗の受容に当たらない失敗を受け入れたい。飛行が `線の外`。返す時は、事実と自分の推奨を添える。
   - 記録と push: 担当は自分の欄を書いて commit するまで。PR の状態ブロックの更新と push は進行役だけが行う（全担当の起動指示に書く）。独立レビューと証拠の監査の担当は commit せず、最終の文を進行役が §8 へ写す。
-  - 重い検査: `k2a-wide` 33 件の `PASS` は、implementation head の build の物である。レビューの修正が `SceneSystem/Kernel/` か `tools/SceneKernelOfflineTests/` に触れなければ、判定 C はその結果を使う（AC2）。触れたら、修正とその確かめが全部済んだ後に 1 回だけ、1 件ずつ流し直す（約 3 時間。並列に流さない。[テストの段](../../.agents/skills/osm-workflow/references/flow.md#テストの段)）。
+  - 重い検査: `k2a-wide` 33 件の `PASS` は、`5875e792` の build の物で、今の implementation head まで検査の入力に差分が無い（§6.11）。レビューの修正が `SceneSystem/Kernel/` か `tools/SceneKernelOfflineTests/` に触れなければ、判定 C はその結果を使う（AC2）。触れたら、修正とその確かめが全部済んだ後に 1 回だけ、1 件ずつ流し直す（約 3 時間。並列に流さない。[テストの段](../../.agents/skills/osm-workflow/references/flow.md#テストの段)）。
   - 窓が開く run: 飛行は暖機 1 本と 4 本（線を超えたら、base と head を 4 本ずつ足す）。始める前に、時間帯と本数を owner に伝える。飛行の間は、他の重い run を流さない。
-  - 外部実装レビュー: 依頼文は PR に置いた。owner はまだ頼むと言っていないので、待たずに進む。届いたら flow.md の扱いに従う。
+  - 外部実装レビュー: 1 回届き、直した（§7）。次の所見は待たずに進み、届いたら flow.md の扱いに従う。独立レビューの担当に、§7 と PR のコメントを見せない。
   - Phase D で忘れやすい物: §6.2 の 4（`KernelContractCases.cs` の古い出典の文）を、次に中核の検査へ触るスライスの仕事として program §9 に移す。`k2a-wide` の生の記録は AC2 の証拠なので、判定 C の evidence bundle に入れ、保存を確かめるまで B の作業 folder を消さない。task の id は `scene-kernel-k2c`。
 
 ## 1. 目的と対象外
@@ -506,7 +506,7 @@ base に同じ名前で在り、実験の配線で落ちた物は 68 本。原�
 結果（どれも PASS。`Kernel/` と `tools/SceneKernelOfflineTests/` は、下の行の後に変えていない）:
 
 - 引数なしの全部 114 件。CI の群: `k1a` 142、`k1a-incremental` 1、`k1a-chain` 3、`k1a-grid` 36、`k2a` 33、`k2a-late` 14、`k2a-never` 7、`k2a-never-grid` 4。CI の群は、契約の例 4 本（`own_cancel_*`・`requested_cancel_*`）を足す前の commit で流した。その 4 本は引数なしの全部で流した。
-- `k2a-wide` 33 件: 全部 `PASS`（1 件 1 process。implementation head の build で流した。約 3 時間、最長は `abandon-never:grid_line_inc_inc_r2` の 11,293 秒）。
+- `k2a-wide` 33 件: 全部 `PASS`（1 件 1 process。`5875e792` の build で流した。約 3 時間、最長は `abandon-never:grid_line_inc_inc_r2` の 11,293 秒）。
 - 自分で入れた誤り（8 種）は、どれも検査が赤になった。P25 の patch では `own_cancel_*` の 3 本が赤になり、対照の 1 本は緑のまま。
 
 ### 6.5 足した test（完全名は `OneStarMaker.Tests.SceneSystem.<class>.<method>`。断りの在る物を除く）
@@ -515,7 +515,7 @@ base に同じ名前で在り、実験の配線で落ちた物は 68 本。原�
 |---|---|
 | AC3 | `KernelComparisonTests.Script`（台本ごとに 1 件、全部で 401 件）、`KernelComparisonSelfTests` の `ScriptsAreAllAccountedFor`・`UnfinishedScriptIsNotAnAgreement`・`FinishedScriptMustNotStayListed` |
 | AC4 | `SceneLoadingRemovalTests.CellRemovedBeforeReady_SettlesOnceAfterTheStartedStage`、`SceneRemovalObservationTests` の `RemovedWhilePreLoading_WritesOnlyTheRequestedRow`・`RemovedWhileLoading_WritesOneSpan` |
-| AC5 | `SceneGenerationAssetTests` の全部、`OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell`（借りる形を足した）、`AssetLoadLifetimeTests` の `CancelingOneRequest_LeavesTheSharedLoadToTheOther`・`CancelingEveryRequest_ReturnsTheLoadedTokenOnce`・`CancelingAfterTheAcquisition_StillDeliversTheHandle`・`LoadFailure_ReachesEveryRequestThatIsStillWaiting`・`CancelingFromAnotherThread_ResumesOnTheMainThread`・`CanceledToken_IsRefusedWhetherOrNotTheAssetIsLoaded`、`AssetManagementCacheTests.Cache_CanceledToken_LeavesTheCachedAssetInPlace` |
+| AC5 | `SceneGenerationAssetTests` の全部、`OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell`（借りる形を足した）、`AssetLoadLifetimeTests` の `CancelingOneRequest_LeavesTheSharedLoadToTheOther`・`CancelingEveryRequest_ReturnsTheLoadedTokenOnce`・`CancelingInsideTheBackendCall_PrecedesItsSynchronousCompletion`・`CancelingAfterTheAcquisition_StillDeliversTheHandle`・`LoadFailure_ReachesEveryRequestThatIsStillWaiting`・`CancelingFromAnotherThread_ResumesOnTheMainThread`・`CanceledToken_IsRefusedWhetherOrNotTheAssetIsLoaded`、`AssetManagementCacheTests.Cache_CanceledToken_LeavesTheCachedAssetInPlace` |
 | AC6 | `SceneEffectReentryTests` の `SynchronousReentry_AnswersAtOnceAndSettlesOnce`・`RemoveInStableNotice_ServiceIsNeverPublished`・`TwoAddsInOneNotice_KeepTheirOwnValues`・`InsideANotice_EveryReaderShowsTheSameState`・`CancelFromAnotherThread_WithdrawsOnceOnTheMainThread` |
 | AC7 | `SceneEffectReentryTests` の `RemovingAVeryWideTree_ContinuesInLaterFrames`・`Removing256Instances_EndsInsideTheCall` |
 | AC8 | `SceneFailureStageTests` の全部、`SceneDirectorContentLoaderTests.FailureAfterTheSceneWasRead_UnloadsItOnce_AndTheNextAddIsReady`、`SceneFailureReclaimTests.AncestorOwnCancellation_AfterItsCreatorWithdrew_FailsTheRemainingRequest` |
@@ -608,7 +608,7 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 | 検査 | 結果 |
 |---|---|
-| 出口の T1（起点 filter、`-WithGraphics`、commit 済みの木） | 1949 件中 1948 件 `Passed`、1 件 `Failed`。落ちたのは `StreamingPolicyByteTests.S92ByteExperiment` で、`The Profiler capture is owned by the exact dedicated EditMode test invocation`。専用の起動でだけ動く test で、この file はこの branch で変えていない。base で同じ filter は流していない |
+| 出口の T1（起点 filter、`-WithGraphics`、`5875e792` の木。後の修正の確認は §6.11） | 1949 件中 1948 件 `Passed`、1 件 `Failed`。落ちたのは `StreamingPolicyByteTests.S92ByteExperiment` で、`The Profiler capture is owned by the exact dedicated EditMode test invocation`。専用の起動でだけ動く test で、この file はこの branch で変えていない。base で同じ filter は流していない |
 | 台本の比較（`KernelComparisonTests.Script`） | 401 件 `Passed` |
 | `contract-audit` | errors 0、warnings 0 |
 | `docs-audit` | 検査 1・2 に違反なし |
@@ -628,9 +628,29 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 **未実行:** 全 EditMode 回帰（全回帰ゲート）、Player の build と AC14 の飛行（判定 C）、誤った実装の patch（判定 C が書いて流す。上の 8 種は段 1 の中で B が中核に入れた物で、判定の代わりにならない）。
 
-- implementation head commit: `5875e79245b326ab069beff140bf2471508e9b5a`
+- implementation head commit: `5cbe85b3f30054319dfb63ea3cad83063654a23e`
 
 - Phase B 担当・モデル・ベンダー: 主担当、Claude Opus 5.6、Anthropic
+
+### 6.11 出口の後の修正（`5875e792` → `5cbe85b3`）
+
+直した物（どれも、段か backend の呼び出しの途中で、利用者の code が同期に閉鎖・取消を起こす順）:
+
+- `SceneStageRunner.PreLoad`: `PreLoadStarted` の通知の中で閉じたら、`OnPreLoaded` を呼ばない。`PreLoadCompleted` の通知の中で閉じたら、次の通知を出さない（I4・AC9）。
+- `SceneBase.Initialize`: `SearchUIView` の中で閉じたら、`OnInitialize` を呼ばない（I4。同じ形の順なので一緒に直した）。
+- `AssetManagement.PendingAssets`: 先頭の要求も、backend を呼ぶ前に取消へ登録する（D23・AC5）。
+
+足した test: `SceneDirectorCloseOrderTests.CloseInsideAStage_CallsNothingMoreInIt`（3 件）、`AssetLoadLifetimeTests.CancelingInsideTheBackendCall_PrecedesItsSynchronousCompletion`（2 件）。直す前の code で 5 件とも赤（始まった hook・通知の名前と、`Canceled` のはずが `Succeeded`）、直した後は緑。
+
+何を流し直し、何を流し直さなかったか:
+
+| 検査 | 扱い | 理由 |
+|---|---|---|
+| Unity: `AssetManagement`・`SceneSystem`（台本 401 件を含む）・`Bootstrap`・`Streaming`（`Benchmark` を除く） | 流した。1503 件全部 `Passed`（`-WithGraphics`。commit の直前の、同じ中身の木） | 直した 3 file を通る test の全部 |
+| Unity: `Rendering.Vfx`・`UpdateSystem`・`SampleGame`・`Streaming.Benchmark` | 流さない。`5875e792` の結果を使う | 変わったのは、通知・検索・backend の呼び出しの中で閉鎖か取消が起きた時だけで、この test 群にその順は無い。全体は全回帰ゲートが見る |
+| .NET: `k2a-wide` 33 件、引数なし 114 件、CI の群、AC13 の費用 | 流さない。`5875e792` の結果を使う | 検査が読む file（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）に差分が無い。AC2 の再利用の条件を満たす |
+| Editor の Play（AC15） | 流さない | 直した分岐は、普段の経路では通らない。判定 C が判定の head で 1 回行う |
+| `contract-audit` | 流した。errors 0、warnings 0 | — |
 
 ### 動作確認
 
@@ -651,7 +671,18 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 ## 7. Phase C
 
-未着手。
+発見 C・判定 C は未着手。
+
+### 外部実装レビュー
+
+- 1 回目: 読んだ head `041c928565066d0a3b1ee547de077e80f4874934`、届いた時刻 2026-12-28T09:17Z。静的な読みで、test は流していない。
+
+| # | 所見 | 採否 | 対応 |
+|---|---|---|---|
+| X1（P1） | 進捗の通知から閉鎖すると、破棄済みの Scene で PreLoad が始まる（I4・AC9）。`PreLoadCompleted` の後の通知も出る | 採る（阻害） | 直した。test で再現した |
+| X2（P2） | 先頭の asset の要求だけ、backend の呼び出しの中の取消を取りこぼす（D23） | 採る（阻害） | 直した。test で再現した |
+
+X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒に直した。修正と、流し直した範囲の判断は §6.11。
 
 ## 8. Phase C'
 
