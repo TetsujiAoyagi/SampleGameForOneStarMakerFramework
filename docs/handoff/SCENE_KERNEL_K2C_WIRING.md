@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C の 2 回目で、文書の所見が 1 件残った。§7。B が 2 巡目の修正をする）
+- status: `C`（B の差し戻しの修正の 2 巡目が終わった。§6.13。次は、発見 C の担当が修正差分だけを確かめる）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
-- implementation head commit: `c26790add4e8ae4834dbe4e730eff6af7b5b8d2e`
+- implementation head commit: `e96658dfcb686146292ab37b47088c18a431bb5d`
 - A3 凍結記録（revision 1）: 承認者 owner（root）、2026-12-28、対象 `bfb8a8b4f35635eb3a33e04e73a0bcc07d2062bf`。根拠: 主担当の会話で、外部計画レビュー 2 巡の反映の後に凍結するかを問い、owner が「新しいコメント来たので確認して そのあとで凍結しよ」と指示した。3 巡目の指摘は 1 件（X-6）で、対象の commit に反映した。決めた動きは変えず、I4 の例外の範囲を書いただけである。`c57f2fca` からの差はその反映だけで、反映の後の文は外部レビューに見せていない。凍結の commit が足すのは、この記録と §0 の欄だけである
 - 凍結の後の追加（承認者 owner、2026-12-28）: program §9 の「旧い入口の削除から移送した入力」の 1（取り残される祖先）に当たる行が無かったので、§2.2 に「直る不具合」、AC2・AC3・AC8・AC11 にこの順の確認、§5 の patch の表に P25、§5.2 に 1 行を足した。B が「足してよいか」を問い、owner が「承認します」と答えた。目的・所有者・公開 API・決めた動きは変えていない
 - risk: `high`（公開 API の振る舞い、所有者・寿命、並行処理を変える）
@@ -17,13 +17,13 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻しの 2 巡目。上限は 4 巡）。§7 の「発見 C（2 回目）」の C5 を直し、同じ節の「一緒に直すとよい文」も直す。どれも文書だけで、code と test は変えない。
-  - 読む範囲: §0、§2.2 の Δ7、§7 の「発見 C（2 回目）」、`05-scene.md` の §5.6 の子の種類の表と §5.7 の「祖先のロード」。
+  - 次の Phase・役割: Phase C（発見 C の 3 回目）。修正差分（`git diff c26790ad e96658df` のうち `docs/handoff/` を除いた物。文書 4 file）だけを読み、C5 の解消と、修正が新しい阻害を作っていない事を確かめる。
+  - 読む範囲: §0、§2.2 の Δ7、§6.13、§7 の「発見 C（2 回目）」、`05-scene.md` の §5.6 の子の種類の表と §5.7 の「祖先のロード」。
   - 触らない所: 製品の code、test、中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。
-  - 流す検査: `pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` だけ。Unity と .NET は流さない（文だけの変更で、どの検査の入力にも入らない）。
-  - 出口: 修正の commit を切り、その SHA を §0 の implementation head 欄に書き、§6 に何を直したかを書いて、記録の commit を切る。次は発見 C の 3 回目（修正差分だけ）。解消していれば、下の「判定 C の票」で判定 C を始める。
+  - 流す検査: `pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` だけ。
+  - 出口: §7 に「発見 C（3 回目）」を書き、票を次の担当へ更新して commit する。解消していれば、下の「判定 C の票」で判定 C を始める。阻害が残れば B へ戻す（3 巡目。上限は 4 巡）。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 必要な権限: 文書の編集と commit。
+  - 必要な権限: 読む事と、この HANDOFF への記録と commit。
   - 停止規則: §2 の停止規則。
   - 引き渡さないもの: 独立レビューと証拠の監査に、発見 C の所見を渡さない。
 - 判定 C の票（発見 C が C5 の解消を確かめた後に使う。それまで始めない）:
@@ -537,7 +537,7 @@ base に同じ名前で在り、実験の配線で落ちた物は 68 本。原�
 
 結果（どれも PASS。`Kernel/` と `tools/SceneKernelOfflineTests/` は、下の行の後に変えていない）:
 
-- 引数なしの全部 114 件。CI の群: `k1a` 142、`k1a-incremental` 1、`k1a-chain` 3、`k1a-grid` 36、`k2a` 33、`k2a-late` 14、`k2a-never` 7、`k2a-never-grid` 4。CI の群は、契約の例 4 本（`own_cancel_*`・`requested_cancel_*`）を足す前の commit で流した。その 4 本は引数なしの全部で流した。
+- `case`・`abandon-case`・`k1a-copy`・`gen-*` の 114 件（引数なしの全部 244 件の一部。`artifacts/k2c/s7.txt`）。CI の群: `k1a` 142、`k1a-incremental` 1、`k1a-chain` 3、`k1a-grid` 36、`k2a` 33、`k2a-late` 14、`k2a-never` 7、`k2a-never-grid` 4。CI の群は、契約の例 4 本（`own_cancel_*`・`requested_cancel_*`）を足す前の commit で流した。その 4 本は上の 114 件の run で流した。
 - `k2a-wide` 33 件: 全部 `PASS`（1 件 1 process。`5875e792` の build で流した。約 3 時間、最長は `abandon-never:grid_line_inc_inc_r2` の 11,293 秒）。
 - 自分で入れた誤り（8 種）は、どれも検査が赤になった。P25 の patch では `own_cancel_*` の 3 本が赤になり、対照の 1 本は緑のまま。
 
@@ -660,7 +660,7 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 **未実行:** 全 EditMode 回帰（全回帰ゲート）、Player の build と AC14 の飛行（判定 C）、誤った実装の patch（判定 C が書いて流す。上の 8 種は段 1 の中で B が中核に入れた物で、判定の代わりにならない）。
 
-- implementation head commit: `c26790add4e8ae4834dbe4e730eff6af7b5b8d2e`
+- implementation head commit: `e96658dfcb686146292ab37b47088c18a431bb5d`
 
 - Phase B 担当・モデル・ベンダー: 主担当、Claude Opus 5.6、Anthropic
 
@@ -680,7 +680,7 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 |---|---|---|
 | Unity: `AssetManagement`・`SceneSystem`（台本 401 件を含む）・`Bootstrap`・`Streaming`（`Benchmark` を除く） | 流した。1503 件全部 `Passed`（`-WithGraphics`。commit の直前の、同じ中身の木） | 直した 3 file を通る test の全部 |
 | Unity: `Rendering.Vfx`・`UpdateSystem`・`SampleGame`・`Streaming.Benchmark` | 流さない。`5875e792` の結果を使う | 変わったのは、通知・検索・backend の呼び出しの中で閉鎖か取消が起きた時だけで、この test 群にその順は無い。全体は全回帰ゲートが見る |
-| .NET: `k2a-wide` 33 件、引数なし 114 件、CI の群、AC13 の費用 | 流さない。`5875e792` の結果を使う | 検査が読む file（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）に差分が無い。AC2 の再利用の条件を満たす |
+| .NET: `k2a-wide` 33 件、§6.4 の 114 件、CI の群、AC13 の費用 | 流さない。`5875e792` の結果を使う | 検査が読む file（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）に差分が無い。AC2 の再利用の条件を満たす |
 | Editor の Play（AC15） | 流さない | 直した分岐は、普段の経路では通らない。判定 C が判定の head で 1 回行う |
 | `contract-audit` | 流した。errors 0、warnings 0 | — |
 
@@ -715,15 +715,43 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 | 検査 | 扱い | 理由 |
 |---|---|---|
-| Unity: `AssetManagement`・`SceneSystem`（台本 401 件を含む）・`Bootstrap`・`Streaming`（`Benchmark` を除く） | 流した。1511 件全部 `Passed`、step は `passed`・exit 0（自然終了。`-WithGraphics`。`c26790ad` と同じ中身の、commit の直前の木）。filter は `OneStarMaker\.Tests\.(AssetManagement\|SceneSystem\|Bootstrap)\.\|\.Tests\.Streaming\.(?!Benchmark)`。§6.11 の 1503 件との差 8 のうち 7 は足した test。残る 1 は、前の run の XML が手元に無く、理由を確かめていない | 直した段の実行と test の側を通る test の全部 |
+| Unity: `AssetManagement`・`SceneSystem`（台本 401 件を含む）・`Bootstrap`・`Streaming`（`Benchmark` を除く） | 流した。1511 件全部 `Passed`、step は `passed`・exit 0（自然終了。`-WithGraphics`。`c26790ad` と同じ中身の、commit の直前の木）。filter は `OneStarMaker\.Tests\.(AssetManagement\|SceneSystem\|Bootstrap)\.\|\.Tests\.Streaming\.(?!Benchmark)`。§6.11 の 1503 件との差 8 のうち 7 は足した test。残る 1 は `SampleGame.Tests.Streaming.FlyControllerTeleportTests.Teleport_InterpolatedBody_KeepsTargetPositionEveryFrame` で、前の run の filter が拾っていなかった（`artifacts/k2c/unity/r1-green/` の XML と照合。減った test は 0 件） | 直した段の実行と test の側を通る test の全部 |
 | Unity: `Rendering.Vfx`・`UpdateSystem`・`SampleGame`・`Streaming.Benchmark` | 流さない。`5875e792` の結果を使う | 動きが変わるのは `Progress` を渡した `Add` だけで、この test 群と製品の code に、渡す所は無い（`SceneLoadProgress` の検索）。全体は全回帰ゲートが見る |
-| .NET の全部（`k2a-wide`、引数なし、CI の群、費用） | 流さない。`5875e792` の結果を使う | 検査が読む file に、`5875e792` から `c26790ad` まで差分が無い（`git diff --name-only` が 0 件） |
+| .NET（`k2a-wide`、§6.4 の 114 件、CI の群、費用） | 流さない。`5875e792` の結果を使う | 検査が読む file に、`5875e792` から `c26790ad` まで差分が無い（`git diff --name-only` が 0 件） |
 | Editor の Play（AC15）、Player | 流さない | 判定 C が判定の head で行う |
 | `contract-audit`・`docs-audit` | 流した。errors 0・warnings 0／検査 1・2 に違反なし（警告 8 件は、前と同じ片付けの警告） | — |
 
 次に中核の検査へ触るスライスへ送る物（§6.2 の 4 と一緒に）: `SceneKernel.BeginDispose` の comment、`Core/ScriptAgreement.cs` の「足した 31 本」の comment（正しくは 35 本。数を見る定数 71 は正しい）。
 
-残る疑い: `05-scene.md` の「進捗」の「`Report` の例外は 1 回ログし、個体と要求の結果を変えない」は、`Completed` だけの話である（`SceneAddOptions.Progress` の comment はそう書いている）。ほかの 3 つの通知で投げると、その段の失敗になる。base の文も同じで、base の code でもこの 3 つの例外は生成の失敗になる（`SceneDirector.Loading.cs`）ので、今回は変えていない。
+残る疑い（§6.13 で直した）: `05-scene.md` の「進捗」の「`Report` の例外は 1 回ログし、個体と要求の結果を変えない」は、`Completed` だけの話である（`SceneAddOptions.Progress` の comment はそう書いている）。ほかの 3 つの通知で投げると、その段の失敗になる。base の文も同じで、base の code でもこの 3 つの例外は生成の失敗になる（`SceneDirector.Loading.cs`）ので、今回は変えていない。
+
+### 6.13 差し戻しの修正（2 巡目、文書だけ。`c26790ad` → `e96658df`）
+
+| 所見 | した事 |
+|---|---|
+| C5 | `11-scene-graph-editor.md` §11.9.3 の図を、[3]〜[5] が 1 つの Scene の通る段である形に直した。子の [3] が始まる時点を LoadType ごとに書き（`OnDemand` は親の Active の後、`NecessaryAlways` / `IncrementalAlways` は親の [3] の後）、「まだロードされていない」を、その Scene 自身の Unity の Scene の話にした |
+| 進捗の文 | `05-scene.md` の「`Report` の例外は結果を変えない」を `Completed` に限り、ほかの 3 つの通知では、その通知を出した段の失敗になると書いた |
+| この HANDOFF の文 | §6.4・§6.11・§6.12 の「引数なし（の全部）」を、流した範囲（114 件）に直した。§6.12 の件数の差の残る 1 件の理由を書いた |
+
+同じ流れを書いた文を検索し、一緒に直した物:
+
+- `11-scene-graph-editor.md` §11.9.1 の図: 「親シーンを再帰収集」「親シーンを先にロード」。
+- 同 IK-3: 「再帰 PreLoad がスタックオーバーフローする」。今、再帰するのは定義の木を読む所（`SceneKernelHost.ReadDefinitions`）である。
+- `05-scene.md` §5.7「祖先のロード」: 「各段は親が Active になってから始まる」は、`NecessaryAlways` / `IncrementalAlways` の祖先に当たらず、§5.6 の表と矛盾していた。
+- `06-ui.md` IK-8: 「親子ツリー同時ロード」。並行するのは、親と一緒に作る子の PreLoad である。
+- `README.md` の「Scene の木」: 「親が先に Stable になり」は `OnDemand` の子だけの話である。
+
+検索の範囲は、`docs/handoff/` を除く `docs/`、`unity/Assets/` の下の `Docs/` と README、`README.md`、`tools/` と `.agents/` の `.md`。語は「親 → 子」「再帰」「祖先」「PreLoad」「Unity Scene ロード」「ロードされていない」「同時ロード」「並行」「直列」「先読み」「プリフェッチ」「連鎖」「NecessaryAlways」「IncrementalAlways」「WaitLoadChildScene」と、「親が」「子が」に「前・後・間・中」が続く形。
+
+見て残した物:
+
+- `21-scene-streaming.md` の 172〜175 行の表と 343〜464 行（H-1・H-4、T-01〜の記録）: 直した時点の過去の記録。A-5 は Phase D が書き換える。
+- `21-scene-streaming.md` の 131 行（季節 → セルの順）、`33-…` の D-3、`34-…` の「親 Stable 後の明示 Add」、`28-…` の `SceneLoad` の span（親を待つ時間を含む）、`12-…` の段ごとの span の図（1 つの Scene の段）: 今の順と合う。
+- `13-…` と `18-…` の「親 → 子」: content の単位の登録の順で、Scene の寿命の話ではない。
+- `docs/handoff/` のほかの文書: 作業の記録。
+- code の comment: この巡では code を変えない。`Scripts/` と `SampleGame/` の `.cs` も検索し、Δ7 の前の順を書いた物は見つからなかった。
+
+検査: `contract-audit` は違反なし。`docs-audit` は検査 1・2 に違反なし（警告 8 件は前と同じ）。Unity と .NET は流していない（code と test に差分が無い）。
 
 ### 動作確認
 
