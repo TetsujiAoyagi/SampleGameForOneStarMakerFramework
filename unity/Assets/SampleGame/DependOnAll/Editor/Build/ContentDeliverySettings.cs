@@ -10,6 +10,21 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal static class ContentDeliverySettings
     {
         internal const string SettingsPath = "UserSettings/OSMContentDelivery.json";
+        internal static long SaveVersion { get; private set; }
+
+        internal static (string Root, long Budget, string? Json) ReadCacheSelection(string path)
+        {
+            string? json;
+            try { json = File.ReadAllText(path); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { json = null; }
+            var defaults = new ContentDeliveryWindow.Settings();
+            if (json == null) return (defaults.cacheRoot, defaults.budget, null);
+            using var fields = JsonDocument.Parse(json);
+            if (fields.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Delivery settings must be a JSON object.");
+            var root = fields.RootElement.TryGetProperty(nameof(defaults.cacheRoot), out var rootField) ? rootField.GetString() ?? "" : defaults.cacheRoot;
+            var budget = fields.RootElement.TryGetProperty(nameof(defaults.budget), out var budgetField) ? budgetField.GetInt64() : defaults.budget;
+            return (root, budget, json);
+        }
 
         internal static ContentDeliveryWindow.Settings Read(string path, PlayEntryHost? host)
         {
@@ -41,6 +56,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             File.WriteAllText(path, JsonUtility.ToJson(settings, true));
+            SaveVersion++;
             // Only a change to the budget should write the cache budget shared by other checkouts.
             ContentRetentionHost.SaveBudget(ports, VerifyPlayLauncher.ResolveCacheRoot(settings.cacheRoot), previous.budget, settings.budget);
         }

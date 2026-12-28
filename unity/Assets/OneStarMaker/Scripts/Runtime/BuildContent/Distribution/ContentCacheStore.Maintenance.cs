@@ -133,6 +133,80 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
+        public ContentCacheOperationResult ClearDetailed(CancellationToken cancellationToken = default)
+            => RunDetailed(CacheCommand.Clear, 0, cancellationToken);
+
+        public ContentCacheOperationResult VerifyDetailed(CancellationToken cancellationToken = default)
+            => RunDetailed(CacheCommand.Verify, 0, cancellationToken);
+
+        internal Action<string>? VerifyReadLeaseReleased { get; set; }
+
+        private void RunDetailedMaintenance(CacheCommand command, CacheBatch batch, CancellationToken token)
+        {
+            foreach (var entry in batch.Entries)
+            {
+                token.ThrowIfCancellationRequested();
+                if (command == CacheCommand.Clear)
+                {
+                    batch.Deletions.Add(entry.Stamp == null || !ValidName(entry)
+                        ? EntryRefusal(entry, "The entry cannot be identified.")
+                        : Execute(() => QuarantineUnsafe(entry.Set, entry.Name, ContentQuarantineMode.Explicit, null,
+                            () => entry.CloseMatchingStamp(token)), token, "Clear"));
+                }
+                else batch.Verification.Add(VerifyDetailedEntry(entry, batch.Deletions, token));
+                entry.Dispose();
+                MaintenanceEntryProcessed?.Invoke(entry.Path);
+            }
+        }
+
+        private ContentVerifyResult VerifyDetailedEntry(CapturedEntry entry, List<ContentDeleteResult> deletions, CancellationToken token)
+        {
+            var relative = Relative(entry.Path);
+            ContentVerifyResult Result(ContentVerifyStatus status, string reason)
+                => new(entry.Set, entry.Name, relative, status, reason);
+
+            if (entry.Stamp == null || !ValidName(entry))
+                return Result(ContentVerifyStatus.Undetermined, "The entry cannot be identified.");
+
+            ContentEntryJudgement judgement;
+            IDisposable read;
+            try { read = ContentRevisionGate.AcquireRead(entry.Name, SupportedTarget, Path.Combine(entry.Path, "content")); }
+            catch (ContentDirectoryException ex)
+            {
+                var denied = Rejected(entry.Name, ex.Code, ContentCacheArea.Installed, entry.Set, relative);
+                return Result(denied.Status == ContentDeleteStatus.DeferredBusy
+                    ? ContentVerifyStatus.DeferredBusy : ContentVerifyStatus.Undetermined, ex.Message);
+            }
+            using (read)
+            {
+                if (!entry.Stamp.Matches(entry.Path))
+                    return Result(ContentVerifyStatus.Undetermined, "The entry changed after enumeration.");
+                judgement = ClassifyInstalledUnsafe(entry.Set, entry.Name, null, verifyContent: true, takeReadLease: false);
+            }
+
+            if (judgement.Verdict != ContentCacheVerdict.Confirmed)
+                return Result(judgement.Verdict switch
+                {
+                    ContentCacheVerdict.Valid => ContentVerifyStatus.Valid,
+                    ContentCacheVerdict.Foreign => ContentVerifyStatus.Foreign,
+                    _ => ContentVerifyStatus.Undetermined,
+                }, judgement.Reason);
+
+            VerifyReadLeaseReleased?.Invoke(entry.Path);
+            token.ThrowIfCancellationRequested();
+            var deleted = QuarantineVerified(entry.Set, entry.Name, null, () => entry.Stamp.Matches(entry.Path),
+                () => entry.CloseMatchingStamp(token), token);
+            deletions.Add(deleted);
+            return Result(deleted.Status switch
+            {
+                ContentDeleteStatus.Deleted => ContentVerifyStatus.Quarantined,
+                ContentDeleteStatus.DeferredBusy => ContentVerifyStatus.DeferredBusy,
+                ContentDeleteStatus.DeleteFailed => ContentVerifyStatus.DeleteFailed,
+                ContentDeleteStatus.Foreign => ContentVerifyStatus.Foreign,
+                _ => ContentVerifyStatus.Undetermined,
+            }, judgement.Reason + " " + deleted.Reason);
+        }
+
         // installed の下の全ての物（set の directory の直下の file と、Segment を通らない名前を含む）を、set と名前の順に。
         private IEnumerable<(string Set, string Name, string Path)> InstalledItems()
         {

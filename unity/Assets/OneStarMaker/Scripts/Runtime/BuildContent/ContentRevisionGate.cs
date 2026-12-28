@@ -14,6 +14,25 @@ namespace OneStarMaker.Runtime.BuildContent
         private static readonly List<Deletion> Deletions = new();
         private static readonly List<Registration.Layer> Reads = new();
 
+        // 観測は process 内の台帳だけ。別 path にある同じ identity の競合を、その entry の利用とは区別する。
+        internal enum LocalUse { Unknown, Reading, Registered, Deletion, IdentityConflict }
+
+        internal static LocalUse Observe(string identity, string target, string absolutePath)
+        {
+            if (!TryNormalize(identity, target, absolutePath, out var path)) return LocalUse.Unknown;
+            lock (Sync)
+            {
+                if (Deletions.Exists(x => x.Path == path)) return LocalUse.Deletion;
+                if (_registration?.ContainsPath(path) == true) return LocalUse.Registered;
+                if (Reads.Exists(x => x.Path == path)) return LocalUse.Reading;
+                if (_registration?.Overlaps(identity, target, path) == true
+                    || Reads.Exists(x => x.Identity == identity && x.Target == target)
+                    || Deletions.Exists(x => x.Identity == identity && x.Target == target))
+                    return LocalUse.IdentityConflict;
+                return LocalUse.Unknown;
+            }
+        }
+
         internal static IDisposable AcquireRead(string buildIdentity, string target, string absolutePath)
         {
             if (!TryNormalize(buildIdentity, target, absolutePath, out var path))
@@ -270,6 +289,8 @@ namespace OneStarMaker.Runtime.BuildContent
             {
                 foreach (var layer in layers) _layers.Remove(layer);
             }
+
+            internal bool ContainsPath(string path) => _layers.Exists(x => x.Path == path);
 
             internal bool Overlaps(string identity, string target, string path)
             {

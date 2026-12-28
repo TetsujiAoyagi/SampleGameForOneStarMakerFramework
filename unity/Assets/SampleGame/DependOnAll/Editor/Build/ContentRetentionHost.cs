@@ -20,6 +20,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         ContentRootWriteStatus DeclareSelection(string owner, string contentSet, ContentRetentionRoot? root);
         ContentRootWriteStatus MarkLaunched(string owner, ContentRetentionRoot root, IReadOnlyList<string> units);
         ContentRootWriteStatus SetBudget(long bytes);
+        long? SeedBudgetIfAbsent(long bytes);
         long? RecordedBudget();
         IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes);
     }
@@ -46,6 +47,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public ContentRootWriteStatus DeclareSelection(string owner, string contentSet, ContentRetentionRoot? root) => Store.DeclareSelection(owner, contentSet, root);
             public ContentRootWriteStatus MarkLaunched(string owner, ContentRetentionRoot root, IReadOnlyList<string> units) => Store.MarkLaunched(owner, root, units);
             public ContentRootWriteStatus SetBudget(long bytes) => Store.SetBudget(bytes);
+            public long? SeedBudgetIfAbsent(long bytes) => Store.SeedBudgetIfAbsent(bytes);
             // 予算の記録だけを読む（installed を歩かない。Play の押下ごとに走るので Inspect を使わない）。
             public long? RecordedBudget() => Store.ReadBudget();
             public IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes) => Store.Evict(budgetBytes);
@@ -137,11 +139,10 @@ namespace SampleGame.DependOnAll.Editor.Build
                     ports.Log(LogPrefix + "selection root not written (" + status + "); the cache keeps its previous roots for " + owner + ".");
                     return new ContentRetentionDeclaration(status.ToString(), warnings);
                 }
-                var recorded = store.RecordedBudget();
-                if (recorded == null) store.SetBudget(inputs.SettingsBudget);
-                else if (recorded.Value != inputs.SettingsBudget)
-                    warnings.Add("The content cache " + inputs.CacheRoot + " records a budget of " + recorded.Value + " bytes, but this checkout's setting is "
-                                 + inputs.SettingsBudget + " bytes; the recorded budget is used (change it in the Content Delivery window).");
+                var recorded = store.SeedBudgetIfAbsent(inputs.SettingsBudget);
+                if (recorded.HasValue && recorded.Value != inputs.SettingsBudget)
+                    warnings.Add("The shared content cache " + inputs.CacheRoot + " uses its recorded budget of " + recorded.Value
+                                 + " bytes. This checkout's " + inputs.SettingsBudget + " byte setting applies when no shared budget is recorded.");
                 return new ContentRetentionDeclaration(status.ToString(), warnings);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

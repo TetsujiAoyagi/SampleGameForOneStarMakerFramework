@@ -136,6 +136,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     "Discard Player observation location?", "The unreadable observation location will be removed.", "Discard", "Cancel"),
                     PlayerObservationLocation.Session.EraseUnreadable);
 
+            if (read.IsReady && GUILayout.Button("Open Content Delivery")) ContentDeliveryWindow.Open();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             foreach (var section in _shownRows.GroupBy(row => row.Section))
             {

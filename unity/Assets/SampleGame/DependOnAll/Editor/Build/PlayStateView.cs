@@ -47,6 +47,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             internal PlayStateValue Pin { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue Base { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue CacheRoot { get; set; } = PlayStateValue.Unset;
+            internal PlayStateValue CacheObservation { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue Budget { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue ContentSet { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue Representation { get; set; } = PlayStateValue.Unset;

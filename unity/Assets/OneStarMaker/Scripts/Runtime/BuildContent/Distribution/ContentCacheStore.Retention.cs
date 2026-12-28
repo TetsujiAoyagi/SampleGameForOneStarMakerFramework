@@ -120,6 +120,23 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return WriteRoots(owners => owners.RemoveAll(x => x.owner == owner), null);
         }
 
+        /// <summary>明示操作で対象 owner の行だけを外す。他 owner の記録の整理は通常の書き込みに任せる。</summary>
+        public ContentRootWriteStatus ReleaseOwnerOnly(string owner)
+        {
+            RequireOwner(owner);
+            return WriteRecord(() =>
+            {
+                var read = ReadRootsFile();
+                if (read.Verdict != ContentCacheVerdict.Valid) return ContentRootWriteStatus.RecordUnreadable;
+                if (read.Value == null) return ContentRootWriteStatus.Written;
+                var previous = read.Value.owners;
+                var remaining = previous.Where(x => x.owner != owner).ToArray();
+                if (remaining.Length != previous.Length)
+                    ReplaceControlFile(ContentRetentionRecords.RootsName, new ContentRootsFile { owners = remaining });
+                return ContentRootWriteStatus.Written;
+            });
+        }
+
         /// <summary>
         /// cache root の予算の記録（<c>control/budget.json</c>）を書く。記録が在る間、容量の確保は呼び手が渡した予算でなくこの値を使う
         /// （<see cref="Evict"/> の目標は除く）。Framework は自分では書かない（最初に書くのは host）。読めない記録は上書きしない。
@@ -133,6 +150,26 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (read.Verdict is ContentCacheVerdict.Undetermined or ContentCacheVerdict.Foreign) return ContentRootWriteStatus.RecordUnreadable;
                 ReplaceControlFile(ContentRetentionRecords.BudgetName, new ContentBudgetFile { bytes = bytes });
                 return ContentRootWriteStatus.Written;
+            });
+        }
+
+        /// <summary>通常の選択評価で予算の初期値を記録し、適用される共有予算を返す。</summary>
+        public long? SeedBudgetIfAbsent(long bytes)
+        {
+            if (bytes <= 0) throw new ArgumentOutOfRangeException(nameof(bytes));
+            return Execute<long?>(() =>
+            {
+                // 明示更新と同じ transaction の中で確かめる。先に更新された予算を checkout の値で戻さない。
+                var read = ReadBudgetFile();
+                if (read.Value != null) return read.Value.bytes;
+                if (read.Verdict is ContentCacheVerdict.Undetermined or ContentCacheVerdict.Foreign) return null;
+                try { ReplaceControlFile(ContentRetentionRecords.BudgetName, new ContentBudgetFile { bytes = bytes }); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException)
+                {
+                    // A failed budget seed has never invalidated an already recorded selection root.
+                    return null;
+                }
+                return bytes;
             });
         }
 
@@ -318,6 +355,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             internal ContentRootsFile? Roots { get; set; }
             internal ContentUsageFile? Usage { get; set; }
             internal long? BudgetBytes { get; set; }
+            internal ContentCacheVerdict BudgetVerdict { get; set; }
             internal DateTime Now { get; set; }
             /// <summary>根の記録が判定できない・別の版。保護の意思が読めないので、正常な entry を 1 つも追い出さない。</summary>
             internal bool RootsUnreadable => RootsVerdict is ContentCacheVerdict.Undetermined or ContentCacheVerdict.Foreign;
@@ -334,6 +372,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 Roots = roots.Value,
                 Usage = usage.Value,
                 BudgetBytes = budget.Value?.bytes,
+                BudgetVerdict = budget.Verdict,
                 Now = UtcNow(),
             };
         }

@@ -103,6 +103,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 policy.CacheRoot = Value(VerifyPlayLauncher.ResolveCacheRoot(delivery.cacheRoot));
                 policy.Budget = Value(delivery.budget);
+                if (sources is EditorSources)
+                    policy.CacheObservation = CacheWindowController.Summary(host, policy.CacheRoot.Text, delivery.budget);
                 policy.ContentSet = Setting(delivery.contentSet, delivery.contentSetExplicit);
                 policy.Representation = Setting(delivery.representation, delivery.representationExplicit);
             }
