@@ -4,7 +4,7 @@
 
 **完了の範囲:** 同一Windowsユーザー・非仮想化processで次を検証済みで、Artifact Storageの開発はここで完了です。Evidenceの保存と別sessionでの取得・hash照合・閲覧、開発Build・開発Contentの保存と全file hashでの取得、Evidenceのtask終了から30日の清掃とBuild・ContentのN=10の件数清掃、削除意図 → DELETE → GET 404による削除の確定、秘密の非露出、offline suiteの合格。残りの機能は、[ドキュメント方針](../../docs/README.md)の作業台の表にあるArtifact Storageのprogramの保留listに、再開条件付きで置いています。
 
-**完了に含めない（未成立）:** 仮想化されたhost（Codex等）が書いた記録の実ストアへの合流（`store consolidate` は一度も実行していません。このPCでCodexが書いたLocalCache側のcopyは2026-10-20に合流せずに削除したので、そこにだけあったHarnessの4 taskのCURRENTはもうありません。合流の機能は[分裂したストアの合流](#分裂したストアの合流store-plan--consolidate)に残っています）、仮想化されたhostからの操作、別PC・CloudからのR2の直接取得、保留listの機能。取得系のコマンドは資格情報のある非仮想化hostでだけ使えます。
+**完了に含めない（未成立）:** 仮想化されたhost（Codex等）が書いた記録の実ストアへの合流（`store consolidate` は一度も実行していません。このPCでCodexが書いたLocalCache側のcopyは2026-10-20に合流せずに削除したので、そこにだけあったHarnessの4 taskのCURRENTはもうありません。合流の機能は[分裂したストアの合流](#分裂したストアの合流store-plan--consolidate)に残っています）、仮想化されたhostからの操作、CloudからのR2の直接取得、別PCが保存したEvidenceの取得、保留listの機能。2台目のPCでは、2026-12-28に[新しいPCの準備](#新しいpcの準備)の手順で、そのPCが保存したEvidenceのR2への昇格と取得、日次清掃jobの登録と1回の実行までを確かめました（Build・Contentの保存と取得は、2台目のPCでは未検証です）。取得系のコマンドは資格情報のある非仮想化hostでだけ使えます。
 
 ## 日常操作
 
@@ -242,12 +242,14 @@ pwsh tools/Artifacts/tests/ContentCleanup.Tests.ps1 -Case '*' -ResultPath <resul
 
 ### 別PCで取得したPlayerとContentを使う手順
 
-別PCからR2を直接読む経路は無く、別PCで `content fetch`／`build fetch` は実行しません。資格情報のある非仮想化hostで取得し、利用者が別PCへ手で運びます。2台のPCでのこの往復は未検証です。
+[新しいPCの準備](#新しいpcの準備)を済ませた別PCでは、そのPC自身で `content fetch`／`build fetch` を実行する作りになっています（どちらも取得する側のローカル記録を要求しません。参照と期待hashは保存した側から受け取ります）。ただし、別PCが保存したBuild・Contentの取得は未検証です。準備をしていないPCでは実行せず、資格情報のある非仮想化hostで取得し、利用者が別PCへ手で運びます。2台のPCでのこの往復も未検証です。
+
+Evidenceは、`fetch` が保存した側のPCのcatalogを要求するので、準備を済ませた別PCからも取得できません（`catalog-missing` などで止まります）。
 
 共通:
 
 1. 資格情報のある非仮想化hostで、Contentは `content fetch`、Playerも使うなら `build fetch` を実行し、返った取得先（新規private operation）を確認します。Contentは取得先の `payload/` に `transport.json` と `content/` が入ります。
-2. 利用者が取得物を別PCへ運びます（手作業）。
+2. 準備をしていないPCで使う場合は、利用者が取得物を別PCへ運びます（手作業）。
 
 Editor Playの経路（別PCのUnity Editorでprojectを開いた状態）:
 
@@ -410,6 +412,38 @@ known limits: publishは系列lockを取らないので、退役記録の確定�
 pwsh tools/Artifacts/tests/SeriesRetirement.Tests.ps1 -Case '*' -ResultPath <result-json-path>
 ```
 
+### 新しいPCの準備
+
+storeを一度も置いていないWindows PCで、Artifact Storageを使い始める手順です。別hostでの利用と資格情報の登録は[事前承認](#エージェント操作の事前承認)の範囲外なので、ownerがそのPCでの利用を決めてから行います。2026-12-28に2台目のPCで一度通しました。
+
+1. **印を作る。** 印を発行するコマンドは無いので、手で作ります。印は「旧rootにstoreが残っていない」ことの宣言なので、旧root（`%LOCALAPPDATA%\OneStarMaker`）とstore root（`%USERPROFILE%\OneStarMaker`）のどちらにも `Artifacts`・`Workflow`・`Harness` が無いことを確かめる下のscriptを、途中で止まったら続けずに使います。旧rootに所有roleがあるPCは移設の対象で、この手順では扱いません。印を作ると、同じPCの `workflow-task.ps1` と `harness.ps1` も同じstoreを使い始めます。
+
+   ```powershell
+   $ErrorActionPreference = 'Stop'
+   $root = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'OneStarMaker'
+   $legacy = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'OneStarMaker'
+   $marker = Join-Path $root 'store-root.json'
+   if (Test-Path $marker) { throw 'marker already exists' }
+   foreach ($role in 'Artifacts', 'Workflow', 'Harness') {
+       foreach ($base in $legacy, $root) { if (Test-Path (Join-Path $base $role)) { throw "role already present: $role" } }
+   }
+   [IO.Directory]::CreateDirectory($root) | Out-Null
+   $document = [ordered]@{ schemaVersion = 1; kind = 'osm-store-root'; ownerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; createdAt = [DateTimeOffset]::UtcNow.ToString('o') }
+   $pending = Join-Path $root ([Guid]::NewGuid().ToString('N') + '.pending')
+   [IO.File]::WriteAllBytes($pending, [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json $document -Compress)))
+   [IO.File]::Move($pending, $marker, $false)
+   ```
+
+2. **3 projectをビルドする。** [Evidenceの責務とoffline検証](#evidenceの責務とoffline検証)の `dotnet build` 3行を、`-o` を含めてそのまま実行します。出力先が違うと保存・取得が `unconfirmed` になります。
+3. **資格情報を登録する。** ownerがそのPC専用のtoken（対象は `osm-artifacts` だけ。保存もするならObject Read & Write）を発行し、対話端末で `credentials set --profile osm` を実行します。別のPCの `credentials` directoryは写しません（DPAPIで保護されていて、別のPCでは復号できません）。
+4. **deploymentの登録を写す。** 使用中のPCの `Artifacts\deployments` にある `<deploymentId>.config.json` と `<deploymentId>.json` を、bytesを変えずに運びます（どちらも非秘密ですが、endpointを含むので公開しません）。置き先の `Artifacts\deployments` は `ArtifactAcl.psm1` の `Set-ArtifactAcl` で専用のACLを付けて作り、写したfileにも同じ関数でACLを付けます。`repositoryId` はoriginのURLから決まるので、同じリポジトリなら同じ値です。
+5. **確かめる。** 小さな非秘密のfileで `workflow-task.ps1 start` → `evidence stage` → `fetch` → `evidence promote` → `fetch` を通し、取得したfileが元と同じhashであることを見ます。その後、taskを `end` します。
+6. **清掃jobを登録する。** [自動清掃](#自動清掃)の `evidence schedule install` と、切替の手順4（今回のrunの確認）を行います。catalogはPCごとに在り、別のPCのjobはこのPCのEvidenceを清掃しません。
+
+`Artifacts` をexplorerなどで先に作らないでください。専用のACLが無いdirectoryは、資格情報の登録が `Artifact operation failed.` で拒否します（[理由を返さない失敗の原因](#理由を返さない失敗の原因)）。
+
+複数のPCで使うときの限界は、件数清掃と保護が他のPCの記録を見ないこと、同じContentの同じrevisionを2台から同時に保存しないことです（各節のknown limits）。
+
 ## 契約と known limits
 
 ### エージェント操作の事前承認
@@ -418,14 +452,14 @@ ownerは、設定した開発領域・明示入力・保存契約内の通常pub
 
 対象は同じaccountの検証済みendpoint/private bucketと新Evidence prefixです。公開development URL/custom domainを有効にせず、prefix分離を公開境界とは扱いません。非秘密内容、固定版、blind入力と所見の分離は送信担当が確認します。purpose宣言・禁止名検査・hash一致だけで秘密不存在を証明したとは扱いません。取得したscript/DLLを実行しません。
 
-資格情報の新規登録・置換・rotation・失効/削除、別account/bucket、公開配布、別host/Cloudは通常操作の承認範囲外です。鍵や暗号化store、header、署名URLは会話・引数・環境変数・ログ・Git・同期先へ出しません。認証失敗を鍵の再入力・削除で自動修復しません。実行環境の承認UIには従い、拒否を別経路や設定緩和で迂回しません。
+資格情報の新規登録・置換・rotation・失効/削除、別account/bucket、公開配布、別host/Cloudは通常操作の承認範囲外です。別hostのうち、ownerが保存と取得の両方の利用を決めて[準備](#新しいpcの準備)を済ませたPC（2026-12-28の2台目のPC）では、上の通常操作を同じ範囲で行えます。鍵や暗号化store、header、署名URLは会話・引数・環境変数・ログ・Git・同期先へ出しません。認証失敗を鍵の再入力・削除で自動修復しません。実行環境の承認UIには従い、拒否を別経路や設定緩和で迂回しません。
 
 ### 実行するprocessの条件（store rootと移行済みの印）
 
 store（`Artifacts`、`Workflow`、`Harness`）の実体は、WindowsのUserProfile Known Folder直下の `OneStarMaker`（store root）にあります。AppDataの外なので、packaged appの書込み仮想化の対象になりません。`tools/artifacts.ps1`、`tools/workflow-task.ps1`、`tools/harness.ps1` と、store moduleの各root関数は、引数の解釈とstore moduleのimportより前に、呼出しごとに次の順で判定します（`tools/Workflow/WindowsStoreRoot.psm1`。結果はcacheしません）。
 
 1. store rootの静的な拒否: 相対path、UNC、repo配下、`D:\OneDrive\OSM-Artifacts` 配下、rootまたはその祖先がreparse point。
-2. 移行済みの印 `<store root>\store-root.json`: `FileShare.Read` で開き、handleの実体pathが論理pathと一致し、4 KiB以下のUTF-8（BOM無し）のJSON objectで、fieldが `schemaVersion`（1）、`kind`（`osm-store-root`）、`ownerSid`（現在ユーザー）、`createdAt`（ISO 8601）の4つちょうどであることを要求します。印は移設を実行する後続の作業が、移設の最後に同じdirectoryの一時名へ書いてrenameで現します。ここでは読むだけで、書く関数はありません。
+2. 移行済みの印 `<store root>\store-root.json`: `FileShare.Read` で開き、handleの実体pathが論理pathと一致し、4 KiB以下のUTF-8（BOM無し）のJSON objectで、fieldが `schemaVersion`（1）、`kind`（`osm-store-root`）、`ownerSid`（現在ユーザー）、`createdAt`（ISO 8601）の4つちょうどであることを要求します。印は移設を実行する後続の作業が、移設の最後に同じdirectoryの一時名へ書いてrenameで現します。ここでは読むだけで、書く関数はありません。storeを置いたことの無いPCでは[新しいPCの準備](#新しいpcの準備)の手順で作ります。
 3. 旧root `<LocalApplicationData>\OneStarMaker` の残存: 所有role `Artifacts`、`Workflow`、`Harness` のdirectoryが見えている間は止まります。照会はaccessを要求しないmetadataだけで（zero-accessの `CreateFileW`）、内容は開きません。不在を確認できない（アクセス拒否、reparse point、未知のerror）ときも止まります。同名の通常fileは不在と扱います。
 
 | 判定 | 結果 |
@@ -443,7 +477,7 @@ packaged app内のprocessからの実行条件: そのapp独自のサンドボ�
 
 `harness.ps1 -StoreRoot` はtests専用の明示rootで、印・残存の判定を行いません。綴りでも実体pathでも（存在する最も近い祖先まで開いて、junction経由を含めて）旧root配下・store root配下・repo配下を指す値は `store-root-unavailable` で拒否します。temp配下の明示rootは通ります。
 
-実ストアの移設（所有roleの同一volumeのrename、印の発行）とTask Schedulerの清掃jobの再登録は、2026-10-19に一回だけ行いました（[PR #140](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/140)）。旧rootには、所有roleと同じ名前のsize 0の通常file（tombstone）が残っています。これは旧版のCLIが旧rootにroleを作り直すのを防ぐためのもので、resolverは不在と扱います。消さないでください。移行に使った一回限りのprogramはリポジトリに残していないので、旧rootの無い新しいhostで印を発行する手段はまだありません（保留list「Cloud・別PCからの取得」）。LocalCache側のcopy（Codexのpackage）は、2026-10-20に合流せずに削除しました（tombstoneは残しています）。copyの記録が追跡していたR2のobjectは、追跡できないまま残っています。
+実ストアの移設（所有roleの同一volumeのrename、印の発行）とTask Schedulerの清掃jobの再登録は、2026-10-19に一回だけ行いました（[PR #140](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/140)）。旧rootには、所有roleと同じ名前のsize 0の通常file（tombstone）が残っています。これは旧版のCLIが旧rootにroleを作り直すのを防ぐためのもので、resolverは不在と扱います。消さないでください。移行に使った一回限りのprogramはリポジトリに残していないので、旧rootの無い新しいhostで印を発行するコマンドはありません。[新しいPCの準備](#新しいpcの準備)の手順で手で作ります。LocalCache側のcopy（Codexのpackage）は、2026-10-20に合流せずに削除しました（tombstoneは残しています）。copyの記録が追跡していたR2のobjectは、追跡できないまま残っています。
 
 #### LocalApplicationDataへの書込みの仮想化判定（store plan / consolidate だけ）
 
@@ -550,6 +584,7 @@ CLIは秘密とpathを出さないために失敗を固定codeへ畳むので、
 | 症状 | 原因 | 根拠 | 対処 |
 |---|---|---|---|
 | publish・stage・fetchがどれも `unconfirmed`。一部のsuiteは起動前に止まる | そのworktreeに3 projectのRelease build（git管理外の出力）が無い。新しく作ったworktreeには無い | 観測（2026-10-16）。DLLを用意すると解消した | 出力先に3つのDLLが無いことを確かめてから、上の `dotnet build` 3行を実行する。git差分は出ない |
+| `credentials set` が、2つの値を入力した後に `Artifact operation failed.` で止まる | store rootの `Artifacts` が、専用のACL（継承を切り、所有ユーザー・SYSTEM・Administratorsだけ）の無いdirectoryとして先に在る。値の誤りではない | 観測（2026-12-28、2台目のPC。空の `Artifacts` が継承ACLのまま在った）。検査はcodeで確認（`Assert-OwnerAcl`） | `Artifacts` が空であることを確かめ、そのdirectoryだけを消してから `credentials set` をやり直す（正しいACLで作り直される）。中身が在れば消さず、所有者と由来を確かめる |
 | stage / publishが `unconfirmed` | bundleに保護名のfileがある（`credentials.json`、`service-account.json`、`token`、`.env` など。大小文字を区別しない）。testの結果を `<suite>.json` の名前で集めると、Credentials suiteの結果が当たる | 保護名はcodeで確認（`PackagePolicy`）。症状は観測（2026-10-16、PR #124） | 送信担当が内容を読んで非秘密と確かめたfileに限り改名し、元名・新名・内容hashの対応表を同じbundleに入れる（レビュー証拠の保護名の点検）。秘密を含むfileは改名せず、bundleから外す。保護名の規則は変えない |
 | stage / publishが `unconfirmed` | taskのcatalogが1 MiBの上限に達した。fileの1件が約1 KBを使い、同じtaskに置いた全bundleの累計で数える | 上限はcodeで確認（`record-limit`）。1件の大きさと累計で数えることは観測（2026-10-16 PR #124、2026-11-12 PR #177） | 小さなfileの群を1つのzipにまとめる。保護名の検査はselectionに載るpathだけを見て、zipの中のfile名は見ない。まとめる前に、中に入れる各fileを同じ保護名の規則で自分で点検し、当たるfileは入れない（非秘密と確かめて改名する時は上の行の手順）。中のfileの一覧と内容hashの表を同じbundleに入れ、判定が個々のfileを参照できる状態を保つ。判定に要るfileを減らす手段にしない |
 | 古いBuildの `build inspect` が `receipt-unavailable` | `--config` の置き場がstore配下の32桁hex名のoperation directoryでない（同じbytesの写しを別の場所に置いても拒否する）。またはbuild-configがpublishの時と同じbytesでなく、receiptの `configSha256` と合わない。`inspect` はどちらも `receipt-unavailable` に畳む | codeで確認（`Read-BuildConfig`、`Read-BuildSuccessCore` のconfigの照合、`Invoke-BuildInspect` のcatch） | storeの `transfers\<operation>\build-config.json` のpathをそのまま渡す。configを書き直さない |
