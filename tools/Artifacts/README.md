@@ -414,7 +414,9 @@ pwsh tools/Artifacts/tests/SeriesRetirement.Tests.ps1 -Case '*' -ResultPath <res
 
 ### 新しいPCの準備
 
-storeを一度も置いていないWindows PCで、Artifact Storageを使い始める手順です。別hostでの利用と資格情報の登録は[事前承認](#エージェント操作の事前承認)の範囲外なので、ownerがそのPCでの利用を決めてから行います。2026-12-28に2台目のPCで一度通しました。
+storeを一度も置いていないWindows PCで、Artifact Storageを使い始める手順です。別hostでの利用と資格情報の登録は[事前承認](#エージェント操作の事前承認)の範囲外なので、ownerがそのPCでの利用を決めてから行います。準備を済ませても、そのPCでの通常操作が事前承認に入るわけではありません。2026-12-28に2台目のPCで一度通しました。
+
+対象は、保存と取得の両方に使うPCだけです。取得専用のPC（読み取り専用のtoken）の準備は未検証で、この手順では扱いません。手順5の `evidence promote` は書込みを要し、別のPCが保存したEvidenceは取得できないので、手順5は取得専用のPCの確認には使えません。
 
 1. **印を作る。** 印を発行するコマンドは無いので、手で作ります。印は「旧rootにstoreが残っていない」ことの宣言なので、旧root（`%LOCALAPPDATA%\OneStarMaker`）とstore root（`%USERPROFILE%\OneStarMaker`）のどちらにも `Artifacts`・`Workflow`・`Harness` が無いことを確かめる下のscriptを、途中で止まったら続けずに使います。旧rootに所有roleがあるPCは移設の対象で、この手順では扱いません。印を作ると、同じPCの `workflow-task.ps1` と `harness.ps1` も同じstoreを使い始めます。
 
@@ -435,7 +437,7 @@ storeを一度も置いていないWindows PCで、Artifact Storageを使い始�
    ```
 
 2. **3 projectをビルドする。** [Evidenceの責務とoffline検証](#evidenceの責務とoffline検証)の `dotnet build` 3行を、`-o` を含めてそのまま実行します。出力先が違うと保存・取得が `unconfirmed` になります。
-3. **資格情報を登録する。** ownerがそのPC専用のtoken（対象は `osm-artifacts` だけ。保存もするならObject Read & Write）を発行し、対話端末で `credentials set --profile osm` を実行します。別のPCの `credentials` directoryは写しません（DPAPIで保護されていて、別のPCでは復号できません）。
+3. **資格情報を登録する。** ownerがそのPC専用のtoken（対象は `osm-artifacts` だけ、権限はObject Read & Write）を発行し、対話端末で `credentials set --profile osm` を実行します。別のPCの `credentials` directoryは写しません（DPAPIで保護されていて、別のPCでは復号できません）。
 4. **deploymentの登録を写す。** 使用中のPCの `Artifacts\deployments` にある `<deploymentId>.config.json` と `<deploymentId>.json` を、bytesを変えずに運びます（どちらも非秘密ですが、endpointを含むので公開しません）。置き先の `Artifacts\deployments` は `ArtifactAcl.psm1` の `Set-ArtifactAcl` で専用のACLを付けて作り、写したfileにも同じ関数でACLを付けます。`repositoryId` はoriginのURLから決まるので、同じリポジトリなら同じ値です。
 5. **確かめる。** 小さな非秘密のfileで `workflow-task.ps1 start` → `evidence stage` → `fetch` → `evidence promote` → `fetch` を通し、取得したfileが元と同じhashであることを見ます。その後、taskを `end` します。
 6. **清掃jobを登録する。** [自動清掃](#自動清掃)の `evidence schedule install` と、切替の手順4（今回のrunの確認）を行います。catalogはPCごとに在り、別のPCのjobはこのPCのEvidenceを清掃しません。
@@ -452,7 +454,7 @@ ownerは、設定した開発領域・明示入力・保存契約内の通常pub
 
 対象は同じaccountの検証済みendpoint/private bucketと新Evidence prefixです。公開development URL/custom domainを有効にせず、prefix分離を公開境界とは扱いません。非秘密内容、固定版、blind入力と所見の分離は送信担当が確認します。purpose宣言・禁止名検査・hash一致だけで秘密不存在を証明したとは扱いません。取得したscript/DLLを実行しません。
 
-資格情報の新規登録・置換・rotation・失効/削除、別account/bucket、公開配布、別host/Cloudは通常操作の承認範囲外です。別hostのうち、ownerが保存と取得の両方の利用を決めて[準備](#新しいpcの準備)を済ませたPC（2026-12-28の2台目のPC）では、上の通常操作を同じ範囲で行えます。鍵や暗号化store、header、署名URLは会話・引数・環境変数・ログ・Git・同期先へ出しません。認証失敗を鍵の再入力・削除で自動修復しません。実行環境の承認UIには従い、拒否を別経路や設定緩和で迂回しません。
+資格情報の新規登録・置換・rotation・失効/削除、別account/bucket、公開配布、別host/Cloudは通常操作の承認範囲外です。例外は、2026-12-28にownerが保存と取得の両方の利用を決め、[準備](#新しいpcの準備)を済ませた2台目のPCだけです。このPCでは、上の通常操作を同じ範囲で行えます。3台目以降を含むその他の別hostとCloudは、同じ準備を済ませても、ownerの個別の承認が必要です。鍵や暗号化store、header、署名URLは会話・引数・環境変数・ログ・Git・同期先へ出しません。認証失敗を鍵の再入力・削除で自動修復しません。実行環境の承認UIには従い、拒否を別経路や設定緩和で迂回しません。
 
 ### 実行するprocessの条件（store rootと移行済みの印）
 
