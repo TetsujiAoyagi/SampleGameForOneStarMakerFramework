@@ -3,17 +3,24 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) 第 3 版の §9.1 の 1 番目）
-- status: `A`（revision 1、A3 の統合案。未凍結）
+- status: `A`（revision 1、A3 凍結済み。別 session の Phase B 着手可）
 - branch: `claude/vr-0-first-judgement-rules` → `develop`
 - implementation base commit: 18cc6e61f7605396b421d89926e206c9dbe8f3e0
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner（root）が 2026-12-29 にチャットで、外部計画レビューの確認の後の凍結を指示した。2 巡目の結論は阻害 0 件で、直す指摘も無い。レビュー済みの計画 `be77e7bc020119c49ce134732f05a8a061a24782` の §1〜§5 を revision 1 として凍結する
 - risk: `high`（プログラム §0 と同じ。誤った成功を判定へ持ち込む規則は、以後の全スライスに効く）
 - owner: root（依頼者）
 - created: 2026-12-29。expires: 2027-03-28（§5 の実物の CI ログの保持期限）
 - harvest to: `.agents/skills/osm-workflow/references/` の `flow.md`、`review-evidence.md`、`handoff-template.md`、`phase-c.md`。残す知見が無ければ、この票はマージ時に削除する
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: すべて未生成
-- 引継ぎ票: 次は Draft PR での外部計画レビューと、owner の凍結の判断。凍結の前に規則の file を変えない。凍結の後は Phase B が §4 の文案を入れる
+- 引継ぎ票:
+  - 次の担当: Phase B 実装（新しい session）。
+  - 読む範囲: §0〜§5。§4 の文案が実装の内容で、§5.1 の「結論」の列は、文案を直した時に壊していない事の確かめに使う。
+  - 次の作業: 渡された SHA と clean な HEAD、PR #373 の状態ブロックを照合する。§4.4 の順に、規則の 4 file へ文案を入れ、文案の中の link を置き場からの相対 path に直し、プログラム §9.1・§9.2 の VR-0 の行と `docs/README.md` の索引を合わせる。文案は凍結した文なので、言い換えや要約をしない。「既存の項」を置き換える所は、残すと書いた文を消さない。
+  - 出口: `pwsh tools/docs-audit.ps1` と `pwsh tools/contract-audit.ps1` のエラー 0。変更が §3 の file とこの票だけである事と、文案と入れた文の差が link だけである事を §6 に記録する。commit し、implementation head 欄と票を更新し、PR #373 へ push して状態ブロックを更新する。Draft のままにする。
+  - 必要な権限: Git の commit と push、PR 本文の更新。Unity・Player・探索の起動は要らない。
+  - 停止規則: 採る条件・保留の条件・費用の区分を変える必要が出たら、直さずに Phase A へ戻す。道具・CI・Unity に触る必要が出た時も同じ。AC1・AC2 は判定 C が取るので、B は流さない。
+  - B の次の担当: 発見 C と独立レビュー（`risk: high`。同じ head を別々に読む）。動作確認の対象は無い。
 
 ## 1. 目的と対象外
 
@@ -348,6 +355,8 @@
 | 規則だけで事例を解く（別の新しい担当） | 規則 `4b1657f980f88bcccda7c3762480a5f5727bad7ccea65be3457750feb02ef465`、事例 `20d1d50105248ac024a22e1006cdbb2b9cd417a477028c088fceac8fb10562c2` | 40 件に、凍結する結論と食い違う答えは無い。C39 は 64 分、C40 は `k1a-chain` だけ手元。費用の数え方と保留の解き方で読みが割れる所は、プログラム §6 の厳しい方へ揃えて明記した |
 
 この再確認の後の直しは、読みを 1 つに決める文だけで、事例の結論は変えていない。
+
+**外部計画レビュー、2 巡目**（[PR #373 のコメント](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373#issuecomment-8156014499)。読んだ head は `be77e7bc`、修正差分だけ）。P1・P2 とも解消、新しい阻害の指摘は無し。直す指摘も無い。AC2 の保存から別 session の取得までの実証は、計画どおり判定 C に残る。
 
 ## 6. Phase B 実装結果
 
