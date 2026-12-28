@@ -17,8 +17,32 @@ using UnityEngine;
 namespace SampleGame.DependOnAll.Editor.Verification
 {
     // The driver calls the window's own controller and records actual repaint rows.
+    [InitializeOnLoad]
     public static class CacheOperationProbe
     {
+        private const string ExitArmedKey = "OSM.S5C2.ExitArmed";
+
+        static CacheOperationProbe()
+        {
+            if (SessionState.GetBool(ExitArmedKey, false))
+                EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        public static string ArmExitObservation()
+        {
+            SessionState.SetBool(ExitArmedKey, true);
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            return "armed";
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state != PlayModeStateChange.EnteredEditMode) return;
+            SessionState.EraseBool(ExitArmedKey);
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            Debug.Log("[CacheOperationProbe] EnteredEditMode");
+        }
         private static ContentDeliveryWindow? _window;
         private static PlayEntryWindow? _playEntry;
         private static string _windowId = "";
@@ -37,7 +61,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         public static string ReadRoute()
         {
             var raw = PlayEntrySettings.StoredRoute;
-            return JsonUtility.ToJson(new RouteRecord { isSet = raw != null, value = raw ?? "" });
+            return JsonUtility.ToJson(new RouteRecord { isSet = raw != null, value = raw ?? "", effective = PlayEntrySettings.Route.ToString() });
         }
 
         public static string SetSourceRoute() => RestoreRoute(nameof(PlayEntryRoute.Source));
@@ -297,6 +321,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         {
             public bool isSet;
             public string value = "";
+            public string effective = "";
         }
 
         [Serializable]

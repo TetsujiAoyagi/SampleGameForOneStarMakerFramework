@@ -159,9 +159,10 @@ function Wait-EditorLog([object]$Session, [long]$Offset, [string]$Pattern, [int]
 }
 
 function Exit-CachePlay([object]$Context, [object]$Session) {
+    [void](Send-ScenarioEditor $Context $Session -Code (Cache-Code 'ArmExitObservation'))
     $offset = (Get-Item -LiteralPath $Session.LogPath).Length
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
-    [void](Save-ScenarioArtifact $Context -Name 'exiting-play.log' -Content (Wait-EditorLog $Session $offset '^Exiting Playmode.*$' 120))
+    [void](Save-ScenarioArtifact $Context -Name 'exiting-play.log' -Content (Wait-EditorLog $Session $offset '^\[CacheOperationProbe\] EnteredEditMode\s*$' 120))
     [void](Wait-ScenarioEditor $Context $Session -Code 'return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode.ToString();' -TimeoutMs 120000 -Until {
         param($value) $value -ceq 'False'
     })
@@ -202,6 +203,8 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
     $reopen = $id + '-reopen'
     $previousRoute = $null
     $enteredPlay = $false
+    $routeChanged = $false
+    $bodyFailure = $null
     Set-CacheSettings $context $cache
     $session = Start-ScenarioEditor $context
     if ($session.DryRun) { return @{ dryRun = $true } }
@@ -322,9 +325,12 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         $rawRoute = Read-ScenarioEditor $context $session -Code (Cache-Code 'ReadRoute')
         $previousRoute = ConvertFrom-Json $rawRoute
         [void](Save-ScenarioArtifact $context -Name 'route-before.json' -Content $rawRoute)
-        [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'SetSourceRoute'))
+        if ($previousRoute.effective -cne 'Source') {
+            $routeChanged = $true
+            [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'SetSourceRoute'))
+        }
         $sourceRoute = ConvertFrom-Json (Read-ScenarioEditor $context $session -Code (Cache-Code 'ReadRoute'))
-        if (!$sourceRoute.isSet -or $sourceRoute.value -cne 'Source') { throw 'Source route was not saved.' }
+        if ($sourceRoute.effective -cne 'Source') { throw 'Source route was not selected.' }
         $playOffset = (Get-Item -LiteralPath $session.LogPath).Length
         $enteredPlay = $true
         [void](Send-ScenarioEditor $context $session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";')
@@ -332,7 +338,18 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         [void](Save-ScenarioArtifact $context -Name 'entered-play.log' -Content $entered)
         if ($entered -notmatch 'state=EnteredPlay\b') { throw "Source Play did not enter: $entered" }
         [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'Open'))
-        $playOpen = Capture-CacheWindow $context $session 'play-window-open' { param($value) $value.observation -eq 'Available' }
+        $playOpen = Capture-CacheWindow $context $session 'play-window-open' { param($value) $value.observation -in @('Available', 'Busy') }
+        $deadline = [DateTime]::UtcNow.AddSeconds(60)
+        $gateWatcher = [IO.FileSystemWatcher]::new((Join-Path $cache 'control'), 'transaction.lock')
+        try {
+            do {
+                $gate = Read-TransactionGate $cache
+                if ($gate -ceq 'AcquiredAndReleased') { break }
+                [void]$gateWatcher.WaitForChanged([IO.WatcherChangeTypes]::Changed, 500)
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($gate -cne 'AcquiredAndReleased') { throw 'The cache transaction did not become available before Refresh.' }
+        }
+        finally { $gateWatcher.Dispose() }
         Send-CacheAction $context $session 'Refresh'
         $refreshed = { param($value) $value.observation -eq 'Available' -and $value.presentationVersion -gt $playOpen.presentationVersion }.GetNewClosure()
         $playWindow = Capture-CacheWindow $context $session 'play-window' $refreshed
@@ -404,17 +421,25 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         Save-CacheFiles $context $cache 'after-recovery-files'
         return @{ root = $cache; revision = $reload; old = $oldDomain; current = $newDomain }
     }
+    catch { $bodyFailure = $_; throw }
     finally {
-        [IO.File]::WriteAllText((Join-Path $signals 'lease-release'), '')
-        [IO.File]::WriteAllText((Join-Path $signals 'release'), '')
-        [IO.File]::WriteAllText((Join-Path $reopenSignals 'release'), '')
+        $cleanupFailure = $null
+        foreach ($path in @((Join-Path $signals 'lease-release'), (Join-Path $signals 'release'), (Join-Path $reopenSignals 'release'))) {
+            try { [IO.File]::WriteAllText($path, '') }
+            catch { if ($null -eq $cleanupFailure) { $cleanupFailure = $_ } }
+        }
         try {
             if ($enteredPlay -and (Read-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();') -ceq 'True') {
                 Exit-CachePlay $context $session
             }
+        }
+        catch { if ($null -eq $cleanupFailure) { $cleanupFailure = $_ } }
+        try {
             if ($null -ne $previousRoute) {
-                $routeArg = if ($previousRoute.isSet) { Quote-CSharp $previousRoute.value } else { 'null' }
-                [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'RestoreRoute' ('new object[] {{ {0} }}' -f $routeArg)))
+                if ($routeChanged) {
+                    $routeArg = Quote-CSharp $previousRoute.value
+                    [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'RestoreRoute' ('new object[] {{ {0} }}' -f $routeArg)))
+                }
                 $readBack = Read-ScenarioEditor $context $session -Code (Cache-Code 'ReadRoute')
                 [void](Save-ScenarioArtifact $context -Name 'route-restored.json' -Content $readBack)
                 $route = ConvertFrom-Json $readBack
@@ -423,9 +448,17 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
                 }
             }
         }
+        catch { if ($null -eq $cleanupFailure) { $cleanupFailure = $_ } }
         finally {
             try { [void](Stop-ScenarioEditor $context $session) }
-            finally { [void](Reset-ScenarioFiles $context -Checkout 'E') }
+            catch { if ($null -eq $cleanupFailure) { $cleanupFailure = $_ } }
+            try { [void](Reset-ScenarioFiles $context -Checkout 'E') }
+            catch { if ($null -eq $cleanupFailure) { $cleanupFailure = $_ } }
+        }
+        if ($null -ne $cleanupFailure) {
+            try { [void](Save-ScenarioArtifact $context -Name 'cleanup-failure.txt' -Content ($cleanupFailure | Out-String)) }
+            catch { Write-Warning "Could not save cleanup failure: $($_.Exception.Message)" }
+            if ($null -eq $bodyFailure) { throw $cleanupFailure }
         }
     }
 }
