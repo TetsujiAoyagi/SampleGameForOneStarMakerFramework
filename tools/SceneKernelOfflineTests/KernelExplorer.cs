@@ -119,15 +119,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "PortInstance.SlotTakenAt",
             "PortInstance.EndedAt",
             "PortInstance.AbandonedAt",
+            "PortInstance.FailureOrigin",
             "FakeKernelPort.Violations",
-            "FakeKernelPort.Rows",
             "FakeKernelPort.Goals",
             "FakeKernelPort.EffectsHash",
             "FakeKernelPort.Sequence",
             "FakeKernelPort.EffectCount",
             "FakeKernelPort.ReactionAbandonWritten",
-            // 変種の行の記号の記録の受け手（K1b）。出力だけに使い、規則の判定に使わない。
-            "KernelContractVariant.RowRecorder",
         };
 
         /// <summary>検査の側の誤りを入れる口（判定 C の P37 が一時に名前を足す）。通常は空。</summary>
@@ -462,12 +460,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static (SceneKernel, FakeKernelPort) NewPair(ScenarioSpec spec, bool? backward)
         {
             var port = new FakeKernelPort(spec);
-            if (spec.Today) port.Rows = new OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder();
-            SceneKernel kernel = spec.Today
-                ? new SceneKernel(spec.Definitions, port, backward ?? false, OneStarMaker.Tests.SceneSystem.KernelComparison.Variants.Today(null, port.Rows))
-                : backward.HasValue
-                    ? new SceneKernel(spec.Definitions, port, backward.Value)
-                    : new SceneKernel(spec.Definitions, port);
+            SceneKernel kernel = backward.HasValue
+                ? new SceneKernel(spec.Definitions, port, backward.Value)
+                : new SceneKernel(spec.Definitions, port);
             port.Kernel = kernel;
             return (kernel, port);
         }
@@ -528,10 +523,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         port.DoComplete(ps, ev.Result);
                         break;
                 }
-            }
-            catch (InvalidOperationException ex) when (ex.Message.StartsWith("L2", StringComparison.Ordinal))
-            {
-                port.Violate(ex.Message);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -964,19 +955,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
             (SceneKernel k, FakeKernelPort p) = reuse ?? Replay(spec, path, path.Length, false);
             int before = p.Violations.Count;
             var s = new Successor { Event = e };
-            string? kindHead = null;
             List<PendingStage>? srBefore = null;
             if (collect)
             {
-                kindHead = KernelScriptGenerator.KindHead(p, e);
+                s.Kind = KernelScriptGenerator.KindHead(p, e);
                 srBefore = p.Pending.Where(x => x.Stage == KernelStage.ScopeRelease).ToList();
-                p.Rows?.Rows.Clear();
             }
 
             Apply(p, e, out bool reacted);
             if (collect)
             {
-                s.Kind = kindHead + "|" + (p.Rows == null || p.Rows.Rows.Count == 0 ? "-" : string.Join(" ", p.Rows.Rows));
                 foreach (PendingStage x in p.Pending)
                 {
                     if (x.Stage != KernelStage.ScopeRelease || srBefore!.Contains(x)) continue;

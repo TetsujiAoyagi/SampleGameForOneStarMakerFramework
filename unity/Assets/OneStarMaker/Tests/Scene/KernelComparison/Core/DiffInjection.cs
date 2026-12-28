@@ -6,7 +6,7 @@ using System.Linq;
 namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 {
     /// <summary>
-    /// 自己検査「見逃さない」（AC-4 の (3)）の違いの入れ方。Director の観測の写しの 1 つの歩の 1 つの種類に、違いを 1 つ入れる。
+    /// 自己検査「見逃さない」の違いの入れ方。Director の観測の写しの 1 つの歩の 1 つの種類に、違いを 1 つ入れる。
     /// 比べる関数が、その種類で、入れた歩の MISMATCH を出せば PASS。入れる所が見つからなければ FAIL（空振りを通さない）。
     /// </summary>
     internal sealed class DiffInjection
@@ -90,7 +90,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             new DiffInjection("diff_cancel", "preload_cancel_runs_cleanup", TraceKind.Cancel, DropFirst),
             new DiffInjection("diff_transition", "single_lifecycle", TraceKind.Transition, c => Replace(c, ":Loading", ":Loaded")),
             new DiffInjection("diff_notice", "single_lifecycle", TraceKind.Notice, SwapNotices),
-            new DiffInjection("diff_notice_order", "single_lifecycle", TraceKind.Notice, c => Replace(c, "PreLoading@None", "PreLoading@PreLoading")),
+            new DiffInjection("diff_notice_order", "single_lifecycle", TraceKind.Notice, c => Replace(c, "PreLoading@PreLoading", "PreLoading@None")),
             new DiffInjection("diff_lifecycle", "single_lifecycle", TraceKind.Lifecycle, c => Replace(c, "end:Removed", "end:Failed")),
             new DiffInjection("diff_pending", "single_lifecycle", TraceKind.Pending, DropFirst),
             new DiffInjection("diff_outcome", "load_failure_then_release_failure", TraceKind.Outcome,

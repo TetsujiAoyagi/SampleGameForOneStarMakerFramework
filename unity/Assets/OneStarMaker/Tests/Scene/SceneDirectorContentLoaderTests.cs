@@ -277,6 +277,48 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(_director.GetContentLoadRecord("Entry"), Is.Not.Null, "読み直した Scene には新しい記録が付く");
         });
 
+        /// <summary>
+        /// 実体は読めたが、その根を取る所で失敗した。要求は元の例外を受け、読めた実体は 1 回だけ unload され、同じ名前をまた出せる。
+        /// loader を通る経路と、content 入口を直接呼ぶ経路の両方で同じである。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator FailureAfterTheSceneWasRead_UnloadsItOnce_AndTheNextAddIsReady([Values(true, false)] bool throughLoader)
+            => UniTask.ToCoroutine(async () =>
+        {
+            var resource = Resource("Entry");
+            if (throughLoader)
+            {
+                var provider = new Provider();
+                provider.Representations["Entry"] = new[] { "Full" };
+                _director = CreateDirector(provider, "Full", resource);
+            }
+            else
+            {
+                Map = SceneTestHelper.CreateSceneResourceMap(resource);
+                CreatedSOs.Add(Map);
+                _director = new SceneDirector(Factory, UICommon, Map, new NoLoadingDisplay(), _assets, "Full", true);
+            }
+
+            var fault = new InvalidOperationException("the roots of the scene cannot be read");
+            _port.RootsFailure = fault;
+            LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+
+            var end = (await NotReadyAsync(_director.Add("Entry"))).End;
+
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Failed));
+            Assert.That(end.Failure, Is.SameAs(fault), "包まない元の例外");
+            Assert.That((_port.SceneLoads, _port.SceneUnloads), Is.EqualTo((1, 1)), "読めた実体を 1 回返す");
+            Assert.That(Factory.GetCreated("Entry").LoadedCalled, Is.False);
+            Assert.That(_director.ContainsScene("Entry"), Is.False);
+            Assert.That(_director.GetContentLoadRecord("Entry"), Is.Null);
+
+            _port.RootsFailure = null;
+            var next = _director.Add("Entry");
+            await next;
+            Assert.That(next.Status, Is.EqualTo(SceneRequestStatus.Ready));
+            Assert.That((_port.SceneLoads, _port.SceneUnloads), Is.EqualTo((2, 1)));
+        });
+
         // ─── Editor の Play の複製（snapshot）が宣言する identity ───
 
         [UnityTest]
@@ -301,7 +343,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly()
+        public IEnumerator DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpWithoutUnload()
             => UniTask.ToCoroutine(async () =>
         {
             var snapshot = Snapshot();
@@ -327,7 +369,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await add.Instance!.WhenEnded;
 
             Assert.That(canceled, Is.True);
-            Assert.That(director.Unloads, Is.EqualTo(new[] { ("Snap", true) }), "名前の unload に落とさず、台帳経由（台帳に無いので何もしない）");
+            Assert.That(director.Unloads, Is.Empty, "読み始めていない Scene の unload は、名前でも台帳経由でも呼ばない");
             Assert.That(unrequested.IsLoaded, Is.True, "load 済みのまま lifecycle の外に居る複製を離さない");
             Assert.That(snapshot.Io.Unloads + snapshot.Io.Loads, Is.Zero);
             Assert.That(director.ContainsScene("Snap"), Is.False);
@@ -486,7 +528,8 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             public bool IsLoaded { get; private set; } = true;
             public string Name => "directory-scene";
-            public GameObject[] GetRootGameObjects() => Array.Empty<GameObject>();
+            internal Exception? RootsFailure { get; set; }
+            public GameObject[] GetRootGameObjects() => RootsFailure != null ? throw RootsFailure : Array.Empty<GameObject>();
             internal void Unload() => IsLoaded = false;
         }
 
@@ -496,6 +539,7 @@ namespace OneStarMaker.Tests.SceneSystem
             internal int SceneLoads;
             internal int SceneUnloads;
             internal string? LastSceneRepresentation;
+            internal Exception? RootsFailure;
             public string BuildIdentity => "build";
             public string Target => "StandaloneWindows64-Player";
             public string CachePrefix => "directory:s31-scene-test:";
@@ -507,7 +551,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 SceneLoads++;
                 LastSceneRepresentation = representation;
-                return UniTask.FromResult<IBackendScene>(new DirectoryScene());
+                return UniTask.FromResult<IBackendScene>(new DirectoryScene { RootsFailure = RootsFailure });
             }
             public UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
                 => throw new NotSupportedException();

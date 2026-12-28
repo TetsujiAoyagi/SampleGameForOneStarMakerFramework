@@ -20,9 +20,6 @@
         "k1a-incremental",
         "k1a-chain",
         "k1a-grid",
-        "k1b",
-        "k1b-grid-abandon",
-        "k1b-siblings",
         "k2a",
         "k2a-late",
         "k2a-never",
@@ -50,6 +47,6 @@
       ".lfsconfig",
       ".gitmodules"
     ],
-    "reviewedDigest": "104e6efdd065a17e66d3c4a5dba10788732ab8753ed347a5b67a7ffabf7901e2"
+    "reviewedDigest": "6857a0a21c577b2ecb4a91556f13eb762af099a7ada7bd19356c5e823144370e"
   }
 }

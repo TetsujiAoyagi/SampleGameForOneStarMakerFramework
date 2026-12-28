@@ -101,16 +101,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly HazardSpec? Hazard;
         internal readonly Goal Goals;
         internal readonly string Note;
-        /// <summary>契約の変更を外した変種（K1b の today）で探索する（explore-today）。既定は K1a の中核。</summary>
-        internal readonly bool Today;
         internal readonly AbandonMode Abandon;
 
         internal ScenarioSpec(string id, KernelDefinitions definitions, int[] budget, int[] maxGeneration, int[] addable,
-            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note, bool today = false,
+            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note,
             AbandonMode abandon = AbandonMode.None)
         {
             Abandon = abandon;
-            Today = today;
             Id = id;
             Definitions = definitions;
             Budget = budget;
@@ -127,15 +124,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
     internal static class ScenarioSpecs
     {
-        /// <summary>同じシナリオを、Δ を全部外した変種（today）で探索する写し。</summary>
-        internal static ScenarioSpec AsToday(this ScenarioSpec s)
-            => new ScenarioSpec(s.Id, s.Definitions, (int[])s.Budget.Clone(), s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
-                s.Reentry, s.Hazard, s.Goals, s.Note, true, s.Abandon);
-
         /// <summary>到達の目標だけを替えた写し。</summary>
         internal static ScenarioSpec WithGoals(this ScenarioSpec s, Goal goals)
             => new ScenarioSpec(s.Id, s.Definitions, (int[])s.Budget.Clone(), s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
-                s.Reentry, s.Hazard, goals, s.Note, s.Today, s.Abandon);
+                s.Reentry, s.Hazard, goals, s.Note, s.Abandon);
 
         /// <summary>元の予算のまま、見限り 1 回（Never は戻らない段 1 回も）と、その種類の到達の目標を足した写し。</summary>
         internal static ScenarioSpec WithAbandon(this ScenarioSpec s, AbandonMode mode)
@@ -152,7 +144,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             };
             if (KernelScenarios.HasChildDefinition(s.Definitions)) goals |= Goal.AbandonPropagated;
             return new ScenarioSpec(s.Id, s.Definitions, budget, s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
-                s.Reentry, s.Hazard, goals, s.Note, s.Today, mode);
+                s.Reentry, s.Hazard, goals, s.Note, mode);
         }
     }
 

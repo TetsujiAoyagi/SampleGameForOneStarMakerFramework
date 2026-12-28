@@ -154,32 +154,37 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator Handler_PendingUnloadAfterPointOfNoReturn_IsMarkedOnlyOnThatRow() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Handler_DeferredRemove_IsMarkedOnlyOnThatRow() => UniTask.ToCoroutine(async () =>
         {
-            // SceneDirectorCancellationTests.UnloadScene_AfterPNR_RegistersPendingUnload と同じ手順。
-            var director = SetupSingleScene();
+            // 必須の子への Remove は、親が Ready になるまで遅れる。
+            var director = SetupParentChild();
             var gate = new UniTaskCompletionSource();
-            director.UnitySceneLoadGate = gate;
+            Factory.OnCreated = scene =>
+            {
+                if (scene.SceneResource.Identity == "Parent")
+                {
+                    scene.LoadedAction = _ => gate.Task;
+                }
+            };
             var handler = ScenesDebugCommand.CreateHandler(() => director);
 
-            var addTask = director.Add("TestScene");
-            await UniTask.Yield();
-            await UniTask.Yield();
-            var removal = director.Remove("TestScene");
-            Assert.That(director.HasPendingUnload("TestScene"), Is.True, "前提: PoNR の後の Remove は待ちに入る");
+            var addTask = director.Add("Parent");
+            await UniTask.WaitUntil(() => director.IsSceneStable("Child"));
+            var removal = director.Remove("Child");
+            Assert.That(director.Find("Child") is { IsClosing: true }, Is.True, "前提: 親の Ready の前の Remove は待ちに入る");
 
             var during = handler("{}");
             var rows = ScenesPayloadReader.Parse(during.PayloadJson).scenes;
             Assert.That(during.Success, Is.True);
-            Assert.That(rows.Where(r => r.pendingUnload).Select(r => r.id), Is.EqualTo(new[] { "TestScene" }));
-            Assert.That(rows.Single(r => r.id == "TestScene").state, Is.EqualTo(director.GetSceneState("TestScene").ToString()));
+            Assert.That(rows.Where(r => r.pendingUnload).Select(r => r.id), Is.EqualTo(new[] { "Child" }));
+            Assert.That(rows.Single(r => r.id == "Child").state, Is.EqualTo(director.GetSceneState("Child").ToString()));
 
             gate.TrySetResult();
             await addTask;
             await removal;
 
             var after = handler("{}");
-            Assert.That(ScenesPayloadReader.Parse(after.PayloadJson).scenes.Any(r => r.id == "TestScene"), Is.False,
+            Assert.That(ScenesPayloadReader.Parse(after.PayloadJson).scenes.Any(r => r.id == "Child"), Is.False,
                 "unload の完了の後は行が無い");
             Assert.That(director.CaptureDebugSnapshot().PendingUnloads, Is.Empty, "写しの unload の待ちの集合も空");
         });

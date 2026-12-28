@@ -40,7 +40,7 @@ Assets/
 │   │   └── UpdateSystem/        … UpdateCoordinator, UpdateLayer（正本: docs/updater/UPDATER_CURRENT_SPEC.md）
 │   ├── Runtime/                 ← OneStarMaker.Runtime.asmdef (→ Foundation)
 │   │   ├── Bootstrap/           … AbstractApplicationInitializer（3フェーズ起動基盤）
-│   │   ├── SceneSystem/         … SceneDirector (partial×4), SceneBase, SceneLifecycleManager 他
+│   │   ├── SceneSystem/         … SceneDirector (partial×5), SceneBase, SceneLifecycleManager 他。Kernel/ は寿命の中核、KernelHost/ はその配線
 │   │   ├── UISystem/            … UICommon (SiblingIndex 管理), UIView (6レイヤー)
 │   │   ├── AssetManagement/     … IAssetManagement, AddressableBackend, AssetResidentCache
 │   │   ├── AssetDescriptions/   … SceneAssetDescription, ScenePayload, LoadType

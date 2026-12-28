@@ -262,7 +262,7 @@ lease は checkout の path（小文字にした絶対 path）の SHA-256 の先
 
 ### 参照フライト（`reference-flight.ps1`）
 
-SampleGame の決まった経路を Title から 2 周し、起動の条件と原記録（DebugStudio の telemetry・log、診断）を run ごとに保存する。値の計算と合否の判定はしない。
+SampleGame の決まった経路を Title から 2 周し、起動の条件と原記録（DebugStudio の telemetry・log、診断、Player なら `player.log`）を run ごとに保存する。値の計算と合否の判定はしない。
 
 ```powershell
 pwsh tools/Harness/reference-flight.ps1 -Commit <SHA> -RunId <名前> -Group E

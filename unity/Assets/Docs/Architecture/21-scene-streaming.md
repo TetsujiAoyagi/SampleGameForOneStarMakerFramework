@@ -1,6 +1,6 @@
 # 21. SceneStreaming — セルストリーミング設計（現状）
 
-> ステータス: **現状の設計記録。** コア実装、参照フライト、テレメトリの実証、S-9 の撤退判断まで完了。SampleGame の性能予算の判定と、SceneKernel 本配線でのロード中のセル撤去の確認は後続。HLOD / Proxy ティアは未着手。
+> ステータス: **現状の設計記録。** コア実装、参照フライト、テレメトリの実証、S-9 の撤退判断まで完了。ロード中のセルの撤去は EditMode の統合テストで確認し、Player の実経路では未確認。SampleGame の性能予算の判定は後続。HLOD / Proxy ティアは未着手。
 > 到着契約: [§34 OnDemand の空間政策](34-ondemand-spatial-policy.md)
 > 実装値の正本: [STREAMING_CURRENT_SPEC.md](../../../../docs/streaming/STREAMING_CURRENT_SPEC.md)
 > 対照: [STREAMING_CURRENT_VS_IDEAL.md](../../../../docs/streaming/STREAMING_CURRENT_VS_IDEAL.md)
@@ -37,7 +37,7 @@
 **実証スライスで証明すること:**
 
 - 注視点の移動に追従してセルが自動的にロード/アンロードされ、表示セル集合が常に「あるべき集合」へ収束する
-- 高速移動時、ロード中セルのキャンセル/保留アンロードが正しく機能し、リークしない
+- 高速移動時、ロード中セルの撤去が正しく機能し、リークしない
 - フレームスパイク・メモリが受け入れ条件（§9）内に収まる
 
 **非スコープ:**
@@ -80,16 +80,16 @@
 |---|---|---|
 | Full ティアの機構 | **SceneDirector シーンツリー** | 下記2案を却下 |
 | 却下案1: SceneBase 継承クラスが自分でロード判断（自律セル） | — | アンロード済みセルに判断主体がいない。距離判定ロジックがシーン側へ散り、SceneLifecycleManager 唯一オーナー原則（旧プロジェクトの SceneState 二重管理の教訓）と衝突する |
-| 却下案2: 完全独立の WorldStreaming サブシステム（AssetManagement 直） | — | SceneDirector が既にテスト付きで解いている収束問題を再発明することになる: ロード中アンロード要求の収束（キャンセル窓 + `_pendingUnloads`）、重複要求の除去、キャンセル時の親子逆順巻き戻し、3フェーズ再帰破棄、テレメトリ/SceneEvent 観測。さらに画面遷移とストリーミングの2つのライフサイクル系が相互作用する境界（InGame 退出時のセル一括破棄等）を自前配線する必要があり、バグの温床になる |
+| 却下案2: 完全独立の WorldStreaming サブシステム（AssetManagement 直） | — | SceneDirector が既にテスト付きで解いている収束問題を再発明することになる: ロード中アンロード要求の収束、重複要求の除去、親子逆順の巻き戻し、部分木の撤去の順、テレメトリ/SceneEvent 観測。さらに画面遷移とストリーミングの2つのライフサイクル系が相互作用する境界（InGame 退出時のセル一括破棄等）を自前配線する必要があり、バグの温床になる |
 
 **SceneDirector 採用が前提とする既存機能（実装済み・活用する）:**
 
 | 既存機能 | ストリーミングでの意味 |
 |---|---|
-| `Remove` のキャンセル窓判定 + 保留 | ロード中セルへのアンロード要求が宣言的に収束する（窓内なら即キャンセル、PoNR 通過後は Ready の直後に自動アンロード） |
+| ロード中の個体の `Remove`（[§05 §5.8](05-scene.md#58-キャンセルと撤去)） | どの段に居ても、今走っている段の戻りの後に外れる（PreLoad は取り消す）。Active まで進めてから外す事は無い |
 | `Add` の合流 / 旧い個体の終わりを待つ次の世代 | Controller は差分を投げるだけでよい |
 | `LoadType.OnDemand` の子シーン | World コンテナ配下にセルをぶら下げ、親ロード時に自動ロードさせない |
-| 3フェーズ再帰アンロード | 親の個体の `Remove` 1回で全ロード済みセルが正しい順序で破棄される（InGame 退出処理） |
+| 部分木の撤去 | 親の個体の `Remove` 1回で全ロード済みセルが正しい順序で破棄される（InGame 退出処理） |
 | ロードと撤去のテレメトリ span + メモリ差分 | セルロードの観測が既定で付く |
 | `SceneBase.BindAssets` + `OnPreLoadedImpl` | セルの重量アセットをキャンセル可能なフェーズでプリフェッチできる（§7 R-1） |
 
@@ -169,7 +169,7 @@ SampleGame/InGame/InGameSession/Seasons/
 
 | # | 問題 | 対策 |
 |---|---|---|
-| H-1 | **並行 AddScene の親共有競合**: 2つの `AddScene` が同じ親（World）を共有するとき、`LoadUnityScene` のスキップ条件が `IsActive`（=Stable）のみのため、親が `Loading` 中だと後発も突入し、状態遷移の二重実行と `PerformUnitySceneLoad` の二重 Addressables ロードが起き得る | ✅ 対応済み (2026-07-06): `AddScene` / `LoadSceneBase` / `LoadUnityScene` を identity ごとの in-flight 完了通知で共有し、後発呼び出しは進行中ロードへ合流する |
+| H-1 | **並行 AddScene の親共有競合**: 2つの `AddScene` が同じ親（World）を共有するとき、親が `Loading` 中だと後発も突入し、状態遷移の二重実行と `PerformUnitySceneLoad` の二重 Addressables ロードが起き得る | ✅ 対応済み (2026-07-06)。今は、要求の受理が同じ親の個体に結び、個体の段は中核が 1 回だけ始める（[§05 §5.14](05-scene.md)） |
 | H-2 | `SceneLoadOptions` の priority が 100 固定 | `AddScene` 引数へ公開し、Controller が距離順の優先度を渡せるようにする ✅ 対応済み (2026-07-06) |
 | H-3 | `AddScene` 毎の `CaptureMemorySnapshot` + Summary span がセル大量出入りで過剰になる可能性 | テレメトリレベルを呼び出し側で指定可能にする（セルは Verbose、画面遷移は Summary 維持）。実測で問題なければ据え置き可 ✅ 対応済み (2026-07-06) |
 | H-4 | **PreLoad 中のキャンセル窓が機能しない**（2026-07-06 ベースラインテスト復活で発見）: `LoadCts` の代入が `LoadSceneBase` 完了**後**のため、PreLoad 実行中に `UnloadScene` を呼ぶと `LoadCts.Cancel()` ではなく `_pendingUnloads` 登録に落ちる。PreLoad がキャンセル待ちで永久にブロックしている場合デッドロックする | ✅ 対応済み (2026-07-06): `LoadCts` を SceneBase 生成時（PreLoad 開始前）に代入し、PoNR 通過時とキャンセル/例外経路で従来どおりクリアする |
@@ -258,7 +258,7 @@ Addressables グループ登録 (既存の AddressablesGroupSyncFilter を流用
 
 | # | ルール | 施行方法 | 強制力 |
 |---|---|---|---|
-| R-1 | 重量アセット（テクスチャ群・プレハブ群）は `OnPreLoadedImpl` の `Assets.LoadAsync` でプリフェッチする（キャンセル窓内 = 高速通過時に中止可能）。Unity シーン本体は参照とレイアウトのみの軽量構成とし、PoNR 区間を最小化する | セルテンプレート + コードレビュー | 規約 |
+| R-1 | 重量アセット（テクスチャ群・プレハブ群）は `OnPreLoadedImpl` の `Assets.LoadAsync` でプリフェッチする（PreLoad の間は `ct` が取り消されるので、高速通過の時に中止できる）。Unity シーン本体は参照とレイアウトのみの軽量構成とし、取り消せずに戻りを待つロードを短くする | セルテンプレート + コードレビュー | 規約 |
 | R-2 | セルは UIView を持たない | CellScene 基底クラスが UIView 検索を行わない | 構造的強制 |
 | R-3 | 距離政策の候補を遷移（`Switch` / `GoBack`）に乗せない（D-5） | 遷移の層が、進行の印・表示・履歴に触る前に対象 `SceneResource.StreamByDistance` を検査し、候補なら `InvalidOperationException` | 構造的強制 |
 | R-4 | セルの `LoadingDisplayType` は常に `None` | Controller が固定値で呼ぶ | 構造的強制 |
@@ -299,8 +299,8 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 
 - Controller は純 C#・MonoBehaviour 非使用。テストは FakeSceneDirector（`ISceneStreamingBackend` インターフェース経由）で行う
 - **`ISceneStreamingBackend`**（`AddCell` / `RemoveCell` の2メソッド程度）を Controller と SceneDirector の間に挟む。これが §11 撤退ラインの差し替え点になり、Proxy ティア（§22）も同型のバックエンドとして追加する
-- **backend の組み立て。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体（`ISceneInstance`）から組み立てる（具象の `SceneDirector` を受ける constructor は親を持たない互換）。親を持つ backend は、`RequestAdd` を親の下の `AddChild`（priority・Verbose・表示なし）で出し、`RequestRemove` を名前の最新の世代がその親の下に在る時だけ個体の `Remove`（撤去の span は Verbose）で出す。別の親の下の同じ名前の個体には触れない。親は構築の時の個体の参照で持ち、差し替えない。季節の枝は枝ごとに backend を作る（§4）。親が閉じた後の `RequestAdd` は拒否で終わり、`WorldStreamingController` が観測する。`RequestRemove` の完了は個体の寿命の終わり（ロード中のセルは Ready の後に外れてから）で、`WorldStreamingController` はその間 in-flight の印を持つ（政策は変わらない）
-- **`IsLoaded` の意味。** 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（`ISceneInstance.IsAvailable`）時だけ true。親を持つ backend は、その個体の `Parent` が親と同じ参照である事も求める。Ready の前（Stable を含む）と撤去の始まった後は false
+- **backend の組み立て。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体（`ISceneInstance`）から組み立てる（具象の `SceneDirector` を受ける constructor は親を持たない互換）。親を持つ backend は、`RequestAdd` を親の下の `AddChild`（priority・Verbose・表示なし）で出し、`RequestRemove` を名前の最新の世代がその親の下に在る時だけ個体の `Remove`（撤去の span は Verbose）で出す。別の親の下の同じ名前の個体には触れない。親は構築の時の個体の参照で持ち、差し替えない。季節の枝は枝ごとに backend を作る（§4）。親が閉じた後の `RequestAdd` は拒否で終わり、`WorldStreamingController` が観測する。`RequestRemove` の完了は個体の寿命の終わり（ロード中のセルは、今の段の戻りの後に外れてから）で、`WorldStreamingController` はその間 in-flight の印を持つ（政策は変わらない）
+- **`IsLoaded` の意味。** 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（`ISceneInstance.IsAvailable`）時だけ true。親を持つ backend は、その個体の `Parent` が親と同じ参照である事も求める。Ready の前（Stable を含む）と撤去を受理した後は false
 - **枝の閉じ方。** 季節の枝は、発行元を止めた後に季節の個体の `Remove` を 1 回 await して閉じる（§4 の「シーンツリー構成」）。名前だけの撤去と Game の台帳の待ちは枝の撤去に使わない。撤去の間に止まる前の発行元が出した名前だけの Add は、閉じている季節の下には受理されず拒否で終わり、枝を作り直さない（[§05 §5.14](05-scene.md)）
 
 ---
@@ -321,7 +321,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | A-2 | セルロード所要時間 p95 | X ms 以下（実測で基準化） |
 | A-3 | 横断往復後、常駐セル集合が「あるべき集合」と一致 | 不一致 0 |
 | A-4 | 横断往復後、Addressables ハンドル数・managed/native メモリがベースラインへ復帰 | リーク 0 |
-| A-5 | 高速横断（ロード半径をロード完了前に通過する速度）でキャンセル/保留アンロードが機能 | 例外 0・A-3/A-4 を満たす |
+| A-5 | 高速横断（ロード半径をロード完了前に通過する速度）でロード中のセルの撤去が機能 | 例外 0・A-3/A-4 を満たす |
 
 **観測（2026-12-27、参照フライト、[PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363)）:** 1 台の PC の Player（IL2CPP）で、`spring-full` の中央の横断・boost・teleport・往復を 2 周する飛行を 6 本流した。33.334 ms 以上の frame は 6 本を合わせて 1 回、content の Scene のロードの所要の p95 は 4.29 ms だった。A-1・A-2 の予算はまだ決まっていないので、この値は合否ではなく、予算を決める時の材料である。A-3・A-4 に当たる読みでは、静止の終わりに retain の外の resident は 0、Title に戻った後の `AssetRetention` の保持数は 2 周で増えなかった。この飛行ではロード中に外された個体が 0 なので、A-5 の「ロード完了前に通過する」経路は通っていない。値の一覧は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6 に在る。
 
@@ -332,7 +332,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | A-1・A-2 | 幅 1 の Player 基準値を W-8 に渡す。予算による判定は未実施。 |
 | A-3 | EditMode の統合テストで往復後の resident と desired の一致を確認済み。参照フライトでは載るべきセルが載り、詳細を取った飛行の静止区間の終わりに retain 外の resident は 0。 |
 | A-4 | S-9-2 の模型 backend が確認したのは、往復後に retain 外の resident が残らないという政策上の性質。Player の参照フライトでは、Title 復帰後の `AssetRetention` の保持数が 2 周で増えなかった。Player の全 Addressables ハンドル数・managed/native メモリのベースライン復帰は未確認。 |
-| A-5 | 現行の SceneDirector の EditMode 統合テストで、キャンセル窓内と PoNR 後の撤去・収束を確認済み。現行と SceneKernel 候補の Player フライトはいずれもロード中の撤去が 0 件。K2c の本配線では信号で順序を固定した EditMode 検証に引き継ぐ。Player 実経路でのロード中の撤去は未確認。 |
+| A-5 | S-9-7 の後に、寿命の判断を `SceneKernel` へ移した配線（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）の EditMode の統合テストで、信号で順を固定して確認済み（`SceneLoadingRemovalTests`・`SceneGenerationAssetTests`・`DistanceSeasonIntegrationTests`）。ロード中に外れたセルは、ロードの完了の後に外れ、`Add` は途中で Ready に達せず `NotReady`（`Removed`）で 1 回だけ終わる。季節の撤去は、止めたロードの完了と、そのセルの実体の unload・asset の返却を待って終わる。同じ名前の次のセルに、旧いセルの遅れた戻りや取消は作用しない。Player の参照フライトでは、移す前も後もロード中に外れたセルが 0 件で、Player の実経路でのこの撤去は未確認。 |
 
 ---
 
@@ -349,7 +349,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | T-06.5 | ✅ Controller × 本物 SceneDirector 統合テスト（`SceneDirectorStreamingBackend`） | 施行表 T-06.5 の 5 テストが全グリーン（A-3 / A-5 の EditMode 版） |
 | T-07 | ✅ 参照フライトの実証（S-9-5/6） | `spring-full` の同じ経路を Editor と Player で完走（PR #363）。 |
 | T-08 | ✅ テレメトリ計測 + DebugStudio での観測（S-9-4a〜4d、S-9-5/6） | 政策・Scene・資産・フレームを観測し、範囲を定めた 9 問に保存記録と CLI で回答（PR #363）。 |
-| T-09 | ✅ S-9 の判定（S-9-7） | §9 に構造と測定範囲、§11 に撤退判断を記録。SampleGame の予算判定は W-8、本配線でのロード中撤去の確認は K2c。 |
+| T-09 | ✅ S-9 の判定（S-9-7） | §9 に構造と測定範囲、§11 に撤退判断を記録。SampleGame の予算判定は W-8。ロード中の撤去の確認は §9 の A-5。 |
 
 T-01〜T-03 はストリーミングと独立にフレームワークの価値がある（先行着手可・別コミット推奨）。
 
@@ -474,9 +474,9 @@ R-3 を「将来」から本チケットへ繰り上げ、`SwitchSceneCore` 冒�
 
 判定時期は T-09。差し替えの場合も D-1（セル=シーン）と D-3（Controller 集約）は変更しない。
 
-**S-9-7 の決定（2026-12-28）:** Full ティアのセルは `ISceneStreamingBackend` から `IScenes` を使い、画面・季節と同じ Scene System で寿命を管理する。K2c ではその寿命判断を SceneKernel へ移す。親の閉鎖中の受付、旧い親の遅延要求と次の世代の分離、子孫の撤去順を共通の機構が担う。
+**S-9-7 の決定（2026-12-28）:** Full ティアのセルは `ISceneStreamingBackend` から `IScenes` を使い、画面・季節と同じ Scene System で寿命を管理する。その寿命の判断は `SceneKernel` が 1 か所で持つ（[§05 §5.1](05-scene.md#51-設計方針)）。親の閉鎖中の受付、旧い親の遅延要求と次の世代の分離、子孫の撤去順を共通の機構が担う。
 
-- H-1 の並行要求のガードと既存の統合テスト（T-01〜T-06.5）が成立している。S-9-5/6 の描画あり全回帰は失敗 0。SceneKernel 候補の参照フライトでも候補側だけ届かなかったセルは 0、フレーム時間は比較の許容範囲内だった。本配線は K2c で検証する。
+- H-1 の並行要求のガードと既存の統合テスト（T-01〜T-06.5）が成立している。S-9-5/6 の描画あり全回帰は失敗 0。SceneKernel 候補の参照フライトでも候補側だけ届かなかったセルは 0、フレーム時間は比較の許容範囲内だった。製品へ配線した後の同じ飛行も、配線の前との比較で許容範囲内だった（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）。
 - 参照負荷では、セルあたりの Scene System の費用が予算超過の原因だと示す証拠は得ていない。AssetManagement 直結の比較や S-9-3 の層別測定は、より重い負荷で実際に予算を超え、費用の帰属が判断に必要になった時に検討する。基準値は [Streaming 現状仕様](../../../../docs/streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) にある。
 
 ---

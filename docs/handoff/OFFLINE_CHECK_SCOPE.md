@@ -3,9 +3,9 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` 外部実装レビュー3巡目の差し戻し修正
+- status: `C` #367 後の統合差分を再照合
 - branch: `codex/offline-check-scope`。PR の base は `develop`
-- implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
+- implementation base commit: `7fd2012b1faf591d4f2ae08b8125248f23769117`（#367 merge）
 - implementation head commit: この票を含む commit
 - risk: `normal`（製品・公開 API の変更なし。CI の検査漏れは不変条件として重点レビューする）
 - owner: root。created: 2026-12-28。expires: 2027-02-28
@@ -242,6 +242,11 @@ Draft PR の比較基点は各 run の第1親と一致し、第2親は同期し�
 - `88ad78a1` の隔離 push では正常0件・workflow 成功、matrix 欠落時は scope/audit 成功・strategy 失敗を確認した。判定 C の証拠はローカル固定し別セッションで取得確認した。[正常0件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52262123369) [matrix 欠落](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52262134497)
 - 3巡目で前巡2件の解消を確認した。新しい P1 を採用。順序なしの matrix 行から生成した SceneKernel job 名が run によって入れ替わっていたため、group 付き行は `project`、`group` の順を固定する。suite は行の型とキーの順序を確認する。選別対象、コマンドと timeout は同じ。既存宣言で Harness 比較値を再計算した。[3巡目レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#pullrequestreview-6528189700)
 - 3巡目の修正は scope suite 7カテゴリ457アサーション、contract-audit（`-BaseRef origin/develop`）エラー0・警告0、docs-audit エラー0・既存警告7。
+
+### #367 統合後の develop との照合
+
+- マージ再開時の `develop` は `7fd2012b1faf591d4f2ae08b8125248f23769117`。#367 が残した8群を manifest、固定期待値、CI の説明に反映する。旧3群は比較用の K1b の廃止に伴い #367 側で外れているため、11群の旧証拠は当時の head に固定して保管する。受け入れ条件の「既存の群と job 名の維持」は、この統合先の8群で照合する。
+- `reference-flight.ps1` の差分は attempt 内の `player.log` の保存。CI の Harness suite は同 driver をコードとして検査し、Player を起動しない。比較値は現在の checkout の宣言済み入力から再計算する。
 
 ## 7. Phase C
 

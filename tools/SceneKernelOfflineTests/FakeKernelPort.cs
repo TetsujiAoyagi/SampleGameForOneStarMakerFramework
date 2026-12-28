@@ -57,12 +57,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>実体の unload の前に要る SceneState（PreUnloading か LoadCanceled）を書いた。</summary>
         internal bool WroteUnloadPrecondition;
         internal bool OnLoadedStarted;
+        /// <summary>scope を残して終わる知らせを受けた（終わりの直前に来る）。</summary>
+        internal bool ScopeLeft;
 
-        /// <summary>前に数えた時、port の記録から数えた需要が在った（K1b の S13 の除外。KernelInvariants.TrackDemandLoss）。</summary>
-        internal bool HadDemand;
-
-        /// <summary>需要が在から無へ変わったのを見た時に、群の根が実体のロードを始めていた（一度立てたら戻さない）。</summary>
-        internal bool DemandLostPastDeadline;
         internal readonly List<KernelRequest> PendingRequests = new List<KernelRequest>();
         internal bool HoldsReadyRequest;
         internal readonly List<KernelRemoval> PendingRemovals = new List<KernelRemoval>();
@@ -77,6 +74,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal int SlotTakenAt = -1;
         internal int EndedAt = -1;
         internal int AbandonedAt = -1;
+        /// <summary>失敗で閉じた時の、失敗の元の「個体/段」（ほかの理由なら null）。</summary>
+        internal string? FailureOrigin;
         /// <summary>終わった後に一度だけ既定値へ戻した。</summary>
         private bool _canonical;
 
@@ -118,8 +117,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Retired = false;
             WroteUnloadPrecondition = false;
             OnLoadedStarted = false;
-            HadDemand = false;
-            DemandLostPastDeadline = false;
+            ScopeLeft = false;
             PendingRequests.Clear();
             HoldsReadyRequest = false;
             PendingRemovals.Clear();
@@ -222,8 +220,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly int[] Budget;
         internal readonly List<PortInstance> Instances = new List<PortInstance>();
         internal readonly List<PendingStage> Pending = new List<PendingStage>();
-        /// <summary>today の変種の行の記号の記録（生成の遷移の種類に使う。K1a の中核では null）。</summary>
-        internal OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder? Rows;
         internal readonly int[] PhysicalCount;
         internal readonly bool[] Quarantined;
         internal bool Disposed;
@@ -248,6 +244,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal bool NoticeApiUsed;
         /// <summary>中核からの呼び出しの中に居る深さ。中の API は、効果がまだ届いていない状態で呼ばれる。</summary>
         internal int CallbackDepth;
+        /// <summary>この名前の個体の ScopeCreate を、開始の中で終えずに保留する（契約の例だけ。探索では常に -1 で、開始の中で成功する）。</summary>
+        internal int HeldScopeCreate = -1;
+        /// <summary>DoComplete が段の失敗を返している間の、その個体と段（外では -1 と None）。</summary>
+        internal int FailingId = -1;
+        internal KernelStage FailingStage;
+        /// <summary>この歩で受けた、最後の Remove の扱い（歩の境目では None）。</summary>
+        private KernelRemoveHandling _handling;
 
         // ── 出力だけに使う記録（探索の鍵に入れない。README の一覧） ──
         internal readonly List<string> Violations = new List<string>();
@@ -333,12 +336,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         // ── 外からの入力（探索と契約の例が出す） ──────────────────────
 
-        internal KernelAddResult DoAdd(int name, bool fromBudget = true)
+        internal KernelAddResult DoAdd(int name, bool fromBudget = true, KernelAddInput input = default)
         {
             if (fromBudget) Budget[B.Add]--;
             KernelInvariants.ExpectedJoin expected = KernelInvariants.Suspended ? default : KernelInvariants.ExpectJoin(this, name, -1);
             int before = Instances.Count;
-            KernelAddResult r = Kernel.Add(name);
+            KernelAddResult r = Kernel.Add(name, input);
             Hash(1, name, r.Accepted ? 1 : 0);
             // 中核からの呼び出しの中では port の記録が中核より遅れているので、合流の期待を当てない。
             if (CallbackDepth == 0 && !KernelInvariants.Suspended) KernelInvariants.CheckAccept(this, expected, r, before, name);
@@ -382,9 +385,20 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             if (fromBudget) Budget[B.Remove]--;
             PortInstance x = Instances[id];
+            bool outside = CallbackDepth == 0;
+            KernelRemoveHandling expected = x.IsEnded ? KernelRemoveHandling.AlreadyEnded : x.IsClosed ? KernelRemoveHandling.AlreadyClosed
+                : x.RemoveRequested ? KernelRemoveHandling.AlreadyDeferred
+                : x.Running == KernelStage.PreLoad ? KernelRemoveHandling.ClosedDuringPreLoad : KernelRemoveHandling.Closed;
             if (!x.IsEnded) x.RemoveRequested = true;
             KernelRemoval r = Kernel.Remove(x.Core);
             Hash(3, id, 1);
+            if (outside)
+            {
+                // 遅らせたかは、呼び出しの後に個体が開いたままかで見る（中核の規則を写さない）。
+                if (!x.IsClosed && !x.IsEnded && expected != KernelRemoveHandling.AlreadyDeferred) expected = KernelRemoveHandling.Deferred;
+                if (!ReactionFired && _handling != expected) Violate("Remove の扱いが違う: " + Label(x) + "（" + _handling + " / 期待 " + expected + "）");
+            }
+
             return r;
         }
 
@@ -436,6 +450,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Disposed = true;
             DisposedInThisStep = true;
             Kernel.Dispose();
+            if (KernelInvariants.Suspended) return;
+            foreach (PortInstance x in Instances)
+            {
+                // 効果の受け手の中で呼んでも、決着を渡し切って戻る。
+                if (!x.IsEnded || x.PendingRequests.Count > 0 || x.PendingRemovals.Count > 0)
+                {
+                    Violate("S33 閉鎖の呼び出しが、終わりか決着を渡し切らずに戻った: " + Label(x));
+                }
+            }
         }
 
         /// <summary>処理待ちの段を、選んだ結果で完了させる（port が段の I/O を終えた事を先に記録する）。</summary>
@@ -448,16 +471,29 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Hash(6, ps.InstanceId * 64 + (int)ps.Stage, (int)result);
             PortInstance x = Instances[ps.InstanceId];
             if (ps.BlockedOn >= 0 && x.AbandonCalled) Goals |= Goal.AwaitedHookReturnedAfterAbandon;
-            bool late = result == KernelStageResult.Failed && x.IsClosed && !Disposed;
+            bool failed = result == KernelStageResult.Failed || result == KernelStageResult.FailedAfterAcquire;
+            bool late = failed && x.IsClosed && !Disposed;
             // 閉じた個体は前進の段をもう始めないので、この歩の中で別の段の失敗が記録される事は無い。
             bool lateSuccess = result == KernelStageResult.Succeeded && x.IsClosed;
             int recorded = LateFailuresOf(x);
+            if (failed)
+            {
+                FailingId = x.Id;
+                FailingStage = ps.Stage;
+            }
+
             ApplyIo(x, ps.Stage, result);
             Kernel.Complete(x.Core, ps.Stage, result);
+            FailingId = -1;
+            FailingStage = KernelStage.None;
             if (late && LateFailuresOf(x) != recorded + 1)
             {
                 // 撤去は OnStabled の戻りを待たないので、個体が終わった後に戻る失敗もここに入る。
                 Violate("Δ1 閉じた後に戻った前進の hook の失敗の記録が 1 回でない: " + Label(x) + " " + ps.Stage);
+            }
+            else if (late && LastLateStage(x) != ps.Stage)
+            {
+                Violate("Δ1 遅れた失敗の段が違う: " + Label(x) + " " + ps.Stage);
             }
 
             if (lateSuccess && LateFailuresOf(x) != recorded)
@@ -475,6 +511,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             return n;
+        }
+
+        private static KernelStage LastLateStage(PortInstance x)
+        {
+            for (int i = x.History.Count - 1; i >= 0; i--)
+            {
+                if ((x.History[i] >> 32) == OtherEffectRecord + (int)KernelEffectKind.LateFailureRecorded) return (KernelStage)((x.History[i] >> 16) & 0xFFFF);
+            }
+
+            return KernelStage.None;
         }
 
         private void ApplyIo(PortInstance x, KernelStage stage, KernelStageResult result)
@@ -500,7 +546,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     if (ok) x.PreLoadDone = true;
                     break;
                 case KernelStage.PhysicalLoad:
-                    if (ok)
+                    if (ok || result == KernelStageResult.FailedAfterAcquire)
                     {
                         x.PhysicalHeld = true;
                         PhysicalCount[x.Name]++;
@@ -552,8 +598,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             try
             {
                 StartStageCore(instance, stage);
-                // S13 の除外の記録は、中核からの呼び出しのたびに取る（同じ歩の中の同期の連鎖で需要が消え、Ready に達する事がある）。
-                KernelInvariants.TrackDemandLoss(this);
             }
             finally
             {
@@ -597,6 +641,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
             else
             {
                 x.Running = stage;
+            }
+
+            if (stage == KernelStage.ScopeCreate)
+            {
+                x.ExitRequired |= 1 << KernelStageTable.Scope;
+                if (HeldScopeCreate != x.Name)
+                {
+                    ApplyIo(x, stage, KernelStageResult.Succeeded);
+                    Kernel.Complete(instance, stage, KernelStageResult.Succeeded);
+                    return;
+                }
             }
 
             if (stage == KernelStage.PreLoad)
@@ -707,14 +762,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
+        /// <summary>
+        /// 名指しの例の外では違反（L2）: 小さい木で 1 回の pump の上限に達するのは、規則の組が回り続けている時だけである。
+        /// </summary>
+        public void ContinueLater() => Violate("L2 1 回の pump の規則の適用が " + SceneKernel.PumpStepLimit + " 回に達した");
+
         public void Receive(in KernelEffect e)
         {
             CallbackDepth++;
             try
             {
                 ReceiveCore(e);
-                // S13 の除外の記録は、中核からの呼び出しのたびに取る（同じ歩の中の同期の連鎖で需要が消え、Ready に達する事がある）。
-                KernelInvariants.TrackDemandLoss(this);
             }
             finally
             {
@@ -732,7 +790,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 case KernelEffectKind.StageStarted:
                 case KernelEffectKind.CancelRequested:
-                case KernelEffectKind.ScopeCreated:
                 case KernelEffectKind.StateChanged:
                 case KernelEffectKind.Added:
                     return false;
@@ -752,6 +809,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 Violate("S10 Dispose の後に効果を出した: " + e.Kind + " " + Label(e.InstanceId));
                 return;
+            }
+
+            if (Disposed && e.Kind != KernelEffectKind.ScopeLeftBehind && !KernelInvariants.Suspended)
+            {
+                KernelInvariants.CheckScopesLeftFirst(this, e.Kind);
             }
 
             if (e.Kind == KernelEffectKind.InstanceCreated)
@@ -775,11 +837,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     x.SlotTakenAt = ++Sequence;
                     x.ExitRequired |= 1 << KernelStageTable.Slot;
                     Record(x, 3, 0, 0);
-                    break;
-                case KernelEffectKind.ScopeCreated:
-                    if (x.IsClosed) Violate("S5 閉じた個体が前進した（scope）: " + Label(x));
-                    x.ExitRequired |= 1 << KernelStageTable.Scope;
-                    Record(x, 4, 0, 0);
                     break;
                 case KernelEffectKind.StateChanged:
                     try
@@ -821,6 +878,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     break;
                 case KernelEffectKind.InstanceClosed:
                     if (x.IsClosed || x.IsEnded) Violate("閉じた個体をもう一度閉じた: " + Label(x));
+                    if (!KernelInvariants.Suspended) KernelInvariants.OnClosed(this, x, e);
+                    x.FailureOrigin = e.FailureOrigin == null ? null : Label(e.FailureOrigin.Id) + "/" + e.Stage;
                     x.Closed = e.CloseReason;
                     x.ClosureRootId = e.ClosureRootId;
                     Record(x, 8, (int)e.CloseReason, e.ClosureRootId < 0 ? 0 : Instances[e.ClosureRootId].Canon);
@@ -874,6 +933,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     if (e.Removal == null) Violate("受理の効果に待ち手が無い");
                     else
                     {
+                        _handling = e.RemoveHandling;
                         x.AllRemovals.Add(e.Removal);
                         x.PendingRemovals.Add(e.Removal);
                     }
@@ -885,8 +945,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 case KernelEffectKind.RemovalSettled:
                     OnRemovalSettled(x, e.Removal);
                     break;
-                default:
+                case KernelEffectKind.ScopeLeftBehind:
+                    if (x.ScopeLeft || x.IsEnded) Violate("S31 scope を残した知らせが 2 回か、終わりの後に来た: " + Label(x));
+                    x.ScopeLeft = true;
                     Record(x, OtherEffectRecord + (int)e.Kind, 0, 0);
+                    break;
+                default:
+                    Record(x, OtherEffectRecord + (int)e.Kind, (int)e.Stage, 0);
                     break;
             }
         }
@@ -1110,7 +1175,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal void AfterEvent()
         {
             if (!KernelInvariants.Suspended) KernelInvariants.CheckState(this);
-            KernelInvariants.TrackDemandLoss(this);
             foreach (PortInstance x in Instances)
             {
                 if (x.IsEnded) x.Canonicalize();
@@ -1119,6 +1183,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             ReactionFired = false;
             NoticeApiUsed = false;
             DisposedInThisStep = false;
+            _handling = KernelRemoveHandling.None;
         }
     }
 }

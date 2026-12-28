@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -28,12 +27,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
     }
 
     /// <summary>
-    /// 今の SceneDirector の adapter。TestableSceneDirector を偽の factory（GatedScene）・偽の実体の I/O（名前ごとの
+    /// 中核へ配線した SceneDirector の adapter。TestableSceneDirector を偽の factory（GatedScene）・偽の実体の I/O（名前ごとの
     /// SceneLoadGates、UnitySceneUnloadAction）・ReleaseScene の包みで組み立て、段の完了を台本で握って動かす。
     /// 歩の後、UniTask.Yield(PlayerLoopTiming.Update) で 1 frame ずつ進め、観測の写しが続けて Q frame 変わらなければ
-    /// 静まったとする（600 frame で静まらなければ道具の不成立）。Director の code も既存の double も変えない。
-    /// 読むのは公開の口（IScenes、ISceneInstance、SceneRequest、SceneRemoval、SceneEvent）と、HANDOFF §2.3 の表に在る
-    /// SceneBase.Lifecycle.State だけで、Director の internal の member・印・辞書を読まない。
+    /// 静まったとする（600 frame で静まらなければ道具の不成立）。
+    /// 読むのは公開の口（IScenes、ISceneInstance、SceneRequest、SceneRemoval、SceneEvent）と、SceneBase.Lifecycle.State、
+    /// 隔離（osm.scenes の写しの releaseFailed）、拒否の相手の名前（SceneRequest.RejectedBy）だけで、配線の印や中核を読まない。
     /// </summary>
     internal sealed class DirectorDriver
     {
@@ -53,7 +52,16 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private readonly List<Object> _objects = new List<Object>();
         private TestableSceneDirector _director = null!;
         private bool _binding;
+        private bool _disposed;
         private string? _failure;
+
+        /// <summary>台本が失敗させた段の例外の文と、その失敗を 1 行ログするはずか（閉鎖の後の失敗は、もう誰の結果でもない）。</summary>
+        private readonly List<(string Text, bool Logged)> _faults = new List<(string, bool)>();
+
+        /// <summary>閉じていない個体の段が自分で投げた取消の数。それぞれ 1 行ログするはず。</summary>
+        private int _ownCancellations;
+
+        private readonly List<string> _errorLogs = new List<string>();
 
         private sealed class Inst
         {
@@ -136,38 +144,97 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _quietFrames = quietFrames;
         }
 
-        /// <summary>1 本の所要（frame の数と ms）。</summary>
-        internal int Frames { get; private set; }
-
-        internal long Milliseconds { get; private set; }
-
         private IScenes Scenes => _director;
 
         /// <summary>
-        /// 台本を全部流して写しを返す。道具の不成立（静まらない、Instance が null の通知、adapter の例外）は例外で返す。
+        /// 台本を全部流して、写しと、ログの食い違い（台本が失敗させた段ごとに 1 行、ほかの Error は 0。合えば null）を返す。
+        /// 道具の不成立（静まらない、Instance が null の通知、adapter の例外）は例外で返す。
         /// </summary>
-        internal static async UniTask<(ComparisonTrace Trace, int Frames, long Milliseconds)> Run(ComparisonScript script,
-            int quietFrames = DefaultQuietFrames)
+        internal static async UniTask<(ComparisonTrace Trace, string? Logs)> Run(ComparisonScript script, int quietFrames = DefaultQuietFrames)
         {
             var d = new DirectorDriver(script, quietFrames);
-            var watch = Stopwatch.StartNew();
+            Application.logMessageReceived += d.OnLog;
             try
             {
-                d.Build();
-                await d.RunSteps();
-                ComparisonTrace trace = d._trace.Render();
+                ComparisonTrace trace;
+                try
+                {
+                    d.Build();
+                    await d.RunSteps();
+                    trace = d._trace.Render();
+                    if (!d._disposed)
+                    {
+                        // 失敗は要求の決着の時にログする。写しを取った後に残りを流し切って、台本が途中で終わっても行数を見る。
+                        await d.RunFlow();
+                    }
+                }
+                finally
+                {
+                    d.TearDown();
+                }
+
+                // 片付けの後に遅れて出るログも拾う。
+                for (int i = 0; i < 5; i++)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                }
+
                 if (d._failure != null)
                 {
                     throw new InvalidOperationException("道具の不成立: " + d._failure);
                 }
 
-                d.Milliseconds = watch.ElapsedMilliseconds;
-                return (trace, d.Frames, d.Milliseconds);
+                return (trace, d.CheckLogs());
             }
             finally
             {
-                d.TearDown();
+                Application.logMessageReceived -= d.OnLog;
             }
+        }
+
+        private void OnLog(string message, string stackTrace, LogType type)
+        {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+            {
+                _errorLogs.Add(message);
+            }
+            else if (type == LogType.Warning && message.Contains("[kernel-comparison]"))
+            {
+                _errorLogs.Add(message); // 閉じた後に戻った段の失敗は、警告で 1 行出る。
+            }
+        }
+
+        private static bool IsCancellation(string log) => log.StartsWith(nameof(OperationCanceledException), StringComparison.Ordinal);
+
+        private string? CheckLogs()
+        {
+            var errors = new List<string>();
+            foreach ((string text, bool logged) in _faults)
+            {
+                int n = _errorLogs.RemoveAll(m => m.Contains(text));
+                if (n != (logged ? 1 : 0)) errors.Add("失敗のログが " + n + " 行（期待 " + (logged ? 1 : 0) + "）: " + text);
+            }
+
+            // async の hook を通ると取消の例外の文は失われるので、行の数で照らす。
+            int cancellations = _errorLogs.RemoveAll(IsCancellation);
+            if (cancellations != _ownCancellations) errors.Add("自分で投げた取消のログが " + cancellations + " 行（期待 " + _ownCancellations + "）");
+            errors.AddRange(_errorLogs.Select(m => "台本が期待していない Error: " + m));
+            return errors.Count == 0 ? null : string.Join("\n", errors);
+        }
+
+        /// <summary>段の失敗の例外。文は 1 つずつ違う（ログの行と 1 対 1 で照らす）。</summary>
+        private KernelComparisonFault NewFault(string identity, KernelStage stage, KernelStageResult result)
+        {
+            var fault = new KernelComparisonFault("<" + _script.Id + " " + _faults.Count + "> " + identity + " " + stage + " " + result);
+            _faults.Add((fault.Message, !_disposed));
+            return fault;
+        }
+
+        /// <summary>取消の例外。閉じていない個体が自分で投げた物は失敗で、1 行ログする。頼まれた取消はログしない。</summary>
+        private OperationCanceledException NewCancellation(ISceneInstance instance, KernelStage stage, CancellationToken ct)
+        {
+            if (!_disposed && !instance.IsClosing) _ownCancellations++;
+            return new OperationCanceledException(_script.Id + " " + instance.Identity + " " + stage, ct);
         }
 
         // ── 組み立てと片付け ─────────────────────────────────────────
@@ -298,9 +365,17 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     _arms.Add(s.Arm!);
                     return null;
                 default:
-                    _director.Dispose();
+                    DisposeDirector();
                     return null;
             }
+        }
+
+        private void DisposeDirector()
+        {
+            // 閉鎖の前に失敗させた段も、1 行ログしたはずの物として数え続ける。片付けの途中で閉じて、まだログしていない失敗が在る台本は
+            // ログの照合で落ちる（今の台本には無い）。実際の行数へ期待を合わせると、出るはずの行の欠落が見えなくなる。
+            _disposed = true;
+            _director.Dispose();
         }
 
         private async UniTask<string?> RunFlow()
@@ -383,10 +458,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     g.Source.TrySetResult();
                     break;
                 case KernelStageResult.Canceled:
-                    g.Source.TrySetException(new OperationCanceledException(g.Token));
+                    g.Source.TrySetException(NewCancellation(g.Inst.Instance, g.Stage, g.Token));
                     break;
                 default:
-                    g.Source.TrySetException(new KernelComparisonFault(g.Inst.Instance.Identity + " " + g.Stage + " " + result));
+                    g.Source.TrySetException(NewFault(g.Inst.Instance.Identity, g.Stage, result));
                     break;
             }
 
@@ -403,7 +478,6 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             for (int f = 0; f < MaxFrames; f++)
             {
                 await UniTask.Yield(PlayerLoopTiming.Update);
-                Frames++;
                 Observe();
                 string now = Signature();
                 if (now == last)
@@ -453,7 +527,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _trace.EndStep(pending, outcomes, Quarantined(), issued);
         }
 
-        /// <summary>写しの表: SceneRequest の結果を比べる語彙へ。拒否は理由を比べない（中核に理由が無い）。</summary>
+        /// <summary>写しの表: SceneRequest の結果を比べる語彙へ。</summary>
         private static string OutcomeOf(ReqRec r)
         {
             if (r.Request == null) return "Pending";
@@ -464,41 +538,25 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             {
                 case SceneRequestStatus.Ready: return "Ready";
                 case SceneRequestStatus.Withdrawn: return "Withdrawn";
-                case SceneRequestStatus.Rejected: return "Rejected";
+                case SceneRequestStatus.Rejected: return KernelDriver.RejectedText(o.Rejection.ToString(), r.Request.RejectedBy);
                 case SceneRequestStatus.NotReady:
                 {
                     SceneEndReason reason = o.End?.Reason ?? SceneEndReason.None;
                     if (reason == SceneEndReason.DirectorClosed) return "Disposed";
-                    return "NotReady(" + EndName(reason) + ")" + (o.CleanupFailure != null ? "+RF" : "");
+                    // 隔離された名前の後ろで待っていた個体の要求も CleanupFailure を持つが、それは前の世代の解放の失敗である。
+                    UniTask<SceneEnd> ended = r.Request.Instance!.WhenEnded;
+                    bool ownRelease = o.CleanupFailure != null && (ended.Status == UniTaskStatus.Pending
+                        || ended.GetAwaiter().GetResult().Reason == SceneEndReason.ReleaseFailed);
+                    return "NotReady(" + EndName(reason) + ")" + (ownRelease ? "+RF" : "");
                 }
                 default:
                     return "Pending";
             }
         }
 
-        /// <summary>隔離: 終わりの理由が ReleaseFailed の個体の名前と、拒否の理由が ReleaseFailed の要求の名前。</summary>
+        /// <summary>隔離されている名前（osm.scenes が利用者に見せる写しから読む）。</summary>
         private List<string> Quarantined()
-        {
-            var names = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (Inst x in _instances)
-            {
-                if (x.EndRecorded && x.Instance.WhenEnded.GetAwaiter().GetResult().Reason == SceneEndReason.ReleaseFailed)
-                {
-                    names.Add(x.Instance.Identity);
-                }
-            }
-
-            foreach (ReqRec r in _requests)
-            {
-                if (r.Request != null && r.Request.Status == SceneRequestStatus.Rejected
-                                      && r.Request.Rejection == SceneRejectReason.ReleaseFailed)
-                {
-                    names.Add(r.Request.Identity);
-                }
-            }
-
-            return names.ToList();
-        }
+            => _director.CaptureDebugSnapshot().Scenes.Where(s => s.ReleaseFailed).Select(s => s.Id).ToList();
 
         /// <summary>見えている個体を全部辿り、SceneState の変化と終わりを記録する（hook・gate・通知の各時点と、静まりの各 frame）。</summary>
         private void Observe()
@@ -608,16 +666,25 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             return null;
         }
 
-        /// <summary>同じ名前の、まだ Dispose されていない一番前の SceneBase（実体の unload・ReleaseScene は名前だけを渡す）。</summary>
-        private GatedScene? LiveSceneOf(string identity, bool latest)
-        {
-            IEnumerable<GatedScene> live = _scenes.Where(s => s.Identity == identity && !s.IsDisposed && InstOf(s) != null);
-            return latest ? live.LastOrDefault() : live.FirstOrDefault();
-        }
+        /// <summary>
+        /// 同じ名前の、まだ Dispose されていない SceneBase（実体の unload・ReleaseScene は名前だけを渡す）。多くて 1 つである事は、
+        /// 作られた時に確かめる（<see cref="OnSceneCreated"/>）。
+        /// </summary>
+        private GatedScene? LiveSceneOf(string identity)
+            => _scenes.FirstOrDefault(s => s.Identity == identity && !s.IsDisposed && InstOf(s) != null);
 
         // ── Director からの呼び出し ─────────────────────────────────
 
-        internal void OnSceneCreated(GatedScene scene) => _scenes.Add(scene);
+        internal void OnSceneCreated(GatedScene scene)
+        {
+            // 次の世代の SceneBase は、旧い世代の Dispose の後に作られる。重なると、名前だけの呼び出しをどちらの世代の物とも読めてしまう。
+            if (_scenes.Any(s => s.Identity == scene.Identity && !s.IsDisposed))
+            {
+                _failure ??= "旧い世代の SceneBase が残る間に、次の世代の SceneBase が作られた: " + scene.Identity;
+            }
+
+            _scenes.Add(scene);
+        }
 
         private void OnEvent(SceneEvent e)
         {
@@ -731,7 +798,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             }
         }
 
-        private static void SetResult(UniTaskCompletionSource source, KernelStageResult result, CancellationToken ct, Inst inst,
+        private void SetResult(UniTaskCompletionSource source, KernelStageResult result, CancellationToken ct, Inst inst,
             KernelStage stage)
         {
             switch (result)
@@ -740,10 +807,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     source.TrySetResult();
                     break;
                 case KernelStageResult.Canceled:
-                    source.TrySetException(new OperationCanceledException(ct));
+                    source.TrySetException(NewCancellation(inst.Instance, stage, ct));
                     break;
                 default:
-                    source.TrySetException(new KernelComparisonFault(inst.Instance.Identity + " " + stage + " " + result));
+                    source.TrySetException(NewFault(inst.Instance.Identity, stage, result));
                     break;
             }
         }
@@ -808,20 +875,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             return source.Task;
         }
 
-        /// <summary>実体の unload。その世代の実体のロードが始まっていなければ握らずに終え、PhysicalUnload(空) と記録する。</summary>
+        /// <summary>実体の unload。実体のロードを始めていない世代へ呼べば、道具の不成立にする（中核にその段は無い）。</summary>
         private UniTask UnloadAction(string identity)
         {
-            GatedScene? scene = LiveSceneOf(identity, false);
+            GatedScene? scene = LiveSceneOf(identity);
             Inst? inst = scene == null ? null : InstOf(scene);
-            if (scene == null || inst == null)
+            if (scene == null || inst == null || !inst.PhysicalStarted)
             {
-                _failure ??= "unload の相手の SceneBase が居ない: " + identity;
-                return UniTask.CompletedTask;
-            }
-
-            if (!inst.PhysicalStarted)
-            {
-                _trace.Event(TraceKind.Stage, inst.Trace, KernelStage.PhysicalUnload + "(空)");
+                _failure ??= "実体を持つ世代の無い unload: " + identity;
                 return UniTask.CompletedTask;
             }
 
@@ -832,7 +893,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         internal void OnReleaseScene(string identity)
         {
             Observe();
-            GatedScene? scene = LiveSceneOf(identity, false);
+            GatedScene? scene = LiveSceneOf(identity);
             Inst? inst = scene == null ? null : InstOf(scene);
             if (inst == null)
             {
@@ -844,7 +905,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             ArmSpec? arm = TakeArm(ArmTriggerKind.StageStart, LabelOf(inst), KernelStage.ScopeRelease, SceneState.None);
             if (arm != null && arm.Action == ArmActionKind.CompleteSync && arm.Result != KernelStageResult.Succeeded)
             {
-                throw new KernelComparisonFault(identity + " ScopeRelease " + arm.Result);
+                throw NewFault(identity, KernelStage.ScopeRelease, arm.Result);
             }
         }
 
@@ -859,7 +920,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _objects.Add(go);
             GatedViews.View view = go.AddComponent<GatedViews.View>();
             view.Driver = this;
-            view.Owner = LiveSceneOf(identity, true);
+            view.Owner = LiveSceneOf(identity);
             return new[] { go };
         }
 
@@ -904,7 +965,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     DoAdd(arm.Target, null);
                     break;
                 case ArmActionKind.Dispose:
-                    _director.Dispose();
+                    DisposeDirector();
                     break;
                 default:
                     _trace.ScriptMark("ArmActionNotAllowed(" + arm.Text + ")");

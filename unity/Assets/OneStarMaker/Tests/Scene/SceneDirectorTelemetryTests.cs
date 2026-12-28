@@ -719,7 +719,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator DeferredUnloadAndRepeat_AreSeparateRequests()
+        public IEnumerator RepeatedUnloadWhileLoading_IsOneRemovalAndOneJoin()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -734,11 +734,13 @@ namespace OneStarMaker.Tests.SceneSystem
                 var add = director.Add("TestScene");
                 var first = director.Remove("TestScene");
                 var second = director.Remove("TestScene");
-                Assert.AreEqual(2, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Deferred"));
+                string[] UnloadStages() => sink.Records.Where(r => r.Name == TelemetryStartType.SceneUnload).Select(r => r.Payload.Stage).ToArray();
+                Assert.That(UnloadStages(), Is.EqualTo(new[] { "AlreadyUnloading" }), "the second Remove joins the first");
                 gate.TrySetResult();
-                await add;
+                await NotReadyAsync(add);
                 await first;
                 await second;
+                Assert.That(UnloadStages(), Is.EqualTo(new[] { "AlreadyUnloading", "Completed" }), "the removal itself is one row");
                 Assert.IsFalse(director.ContainsScene("TestScene"));
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
@@ -934,7 +936,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.AreEqual(SceneState.PreLoading, director.GetSceneState("C2"), "C2 has not driven P");
                 c2Release.TrySetResult();
                 await kept;
-                await UniTask.WaitUntil(() => director.InFlightOperationCount == 0);
+                await UniTask.WaitUntil(() => director.OpenStageCount == 0 && director.OpenRequestCount == 0);
 
                 CollectionAssert.AreEquivalent(
                     new[] { "C1:Canceled", "C2:Completed" },

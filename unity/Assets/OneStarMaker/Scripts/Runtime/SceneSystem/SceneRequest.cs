@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.SceneSystem.Kernel;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
@@ -57,6 +58,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         private readonly UniTaskCompletionSource<SceneAddOutcome> _outcome = new();
         private SceneAddOutcome _settled;
+        private bool _fixed;
         private SceneTelemetry.RequestStart? _observationStart;
 
         internal SceneRequest(string identity, SceneInstance? instance, CancellationToken token)
@@ -84,10 +86,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         public ISceneInstance? Instance => InstanceCore;
 
         /// <summary>同期で読める状態。Pending 以外は一度決まったら変わらない。</summary>
-        public SceneRequestStatus Status { get; private set; }
+        public SceneRequestStatus Status => _fixed ? _settled.Status : StatusOf(Facts);
 
         /// <summary>Rejected の時の理由。</summary>
         public SceneRejectReason Rejection => _settled.Rejection;
+
+        /// <summary>拒否の原因になった Scene の名前（閉鎖での拒否は null）。</summary>
+        internal string? RejectedBy { get; set; }
 
         /// <summary>例外を投げない結果。Streaming のように try/catch を書かない呼び手が読む。</summary>
         public UniTask<SceneAddOutcome> Outcome => _outcome.Task;
@@ -153,39 +158,49 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>token の登録。決着の時に外す。</summary>
         internal CancellationTokenRegistration Registration { get; set; }
 
-        /// <summary>取り下げを受ける Director。token の callback から呼ぶ。</summary>
-        internal SceneDirector? Director { get; set; }
+        /// <summary>中核の要求。結果を写したら外す。それまでの <see cref="Status"/> はここから読む（通知の途中でも、決まった値を答える）。</summary>
+        internal KernelRequest? Facts { get; set; }
 
-        internal void WithdrawCallback() => Director?.Withdraw(this);
+        /// <summary>取り下げを受ける先。</summary>
+        internal SceneKernelHost? Host { get; set; }
 
-        /// <summary>
-        /// 成功（対象の Ready）で決着した後も、閉包の中の Ready の前の世代への需要を保っている。
-        /// 閉包の全部が Ready に達するか終わったら外す（Ready の後の参照カウントではない）。
-        /// </summary>
-        internal bool HoldsDemand { get; set; }
+        /// <summary>token の callback。どの thread からも来うる。</summary>
+        internal void WithdrawCallback()
+        {
+            if (Facts is { } facts)
+            {
+                Host!.Withdraw(facts);
+            }
+        }
 
-        /// <summary>決着した結果。Pending の間は既定値。</summary>
-        internal SceneAddOutcome Settled => _settled;
+        private static SceneRequestStatus StatusOf(KernelRequest? facts) => facts == null
+            ? SceneRequestStatus.Pending
+            : facts.Outcome.Kind switch
+            {
+                KernelRequestOutcomeKind.Pending => SceneRequestStatus.Pending,
+                KernelRequestOutcomeKind.Ready => SceneRequestStatus.Ready,
+                KernelRequestOutcomeKind.Withdrawn => SceneRequestStatus.Withdrawn,
+                _ => SceneRequestStatus.NotReady,
+            };
 
-        internal bool IsSettled => Status != SceneRequestStatus.Pending;
-
-        /// <summary>結果を固定する（公開の順の 3）。継続はまだ走らせない。2 度目以降は何もしない。</summary>
+        /// <summary>結果を固定する。継続はまだ走らせない。2 度目以降は何もせず false。</summary>
         internal bool Fix(SceneAddOutcome outcome)
         {
-            if (Status != SceneRequestStatus.Pending)
+            if (_fixed)
             {
                 return false;
             }
 
             _settled = outcome;
-            Status = outcome.Status;
+            _fixed = true;
+            Facts = null;
             return true;
         }
 
-        /// <summary>固定した結果を待ち手へ知らせる（公開の順の 5）。未固定なら何もしない。</summary>
+        /// <summary>固定した結果を待ち手へ知らせる。未固定なら何もしない。</summary>
         internal void Publish()
         {
-            if (Status != SceneRequestStatus.Pending)
+            if (_fixed)
             {
                 if (_observationStart is { } start)
                 {
@@ -267,13 +282,11 @@ namespace OneStarMaker.Runtime.SceneSystem
     public sealed class SceneRemoval
     {
         private readonly UniTaskCompletionSource<RemovalResult> _result = new();
-        private readonly CancellationToken _waitToken;
 
-        internal SceneRemoval(ISceneInstance? scene, CancellationToken waitToken)
-        {
-            Scene = scene;
-            _waitToken = waitToken;
-        }
+        internal SceneRemoval(ISceneInstance? scene) => Scene = scene;
+
+        /// <summary>待ちだけを止める token。呼び手へ返す前に入れる。</summary>
+        internal CancellationToken WaitToken { get; set; }
 
         /// <summary>外す個体。名前の Remove で対象が無ければ null（await は Reason = None の SceneEnd）。</summary>
         public ISceneInstance? Scene { get; }
@@ -289,8 +302,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private static async UniTask<SceneEnd> Await(SceneRemoval removal)
         {
-            var result = removal._waitToken.CanBeCanceled
-                ? await removal._result.Task.AttachExternalCancellation(removal._waitToken)
+            var result = removal.WaitToken.CanBeCanceled
+                ? await removal._result.Task.AttachExternalCancellation(removal.WaitToken)
                 : await removal._result.Task;
             if (result.Failure != null)
             {

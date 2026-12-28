@@ -43,7 +43,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     await CheckAlreadyActive(current, sink);
                     await CheckJoined(current, sink);
                     await CheckNotManaged(current, sink);
-                    await CheckDeferredUnload(current, sink);
+                    await CheckRemoveWhileLoading(current, sink);
                     await CheckImmediateRemove(current, sink);
                     await CheckDeferredRemove(current, sink);
                 }
@@ -191,7 +191,7 @@ namespace OneStarMaker.Tests.SceneSystem
             finally { director.Dispose(); }
         }
 
-        private async UniTask CheckDeferredUnload(TelemetryLevel level, FakeTelemetrySink sink)
+        private async UniTask CheckRemoveWhileLoading(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
             var spy = new Spy(director, sink);
@@ -205,21 +205,21 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 spy.Reset();
                 var first = director.Remove(Identity);
-                Assert.That(director.HasPendingUnload(Identity), Is.True);
-                spy.Check(level, "deferred", unloadRequests: 1);
-                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred");
+                Assert.That(director.Find(Identity) is { IsClosing: true }, Is.True);
+                spy.Check(level, "remove while loading", memory: 1); // 撤去の span の始まり。行は終わりに書く。
 
                 spy.Reset();
                 var second = director.Remove(Identity);
-                spy.Check(level, "deferred again", unloadRequests: 1);
-                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred");
+                spy.Check(level, "joined", unloadRequests: 1);
+                spy.CheckRow(level, TelemetryStartType.SceneUnload, "AlreadyUnloading");
 
                 gate.TrySetResult();
-                await add;
+                await NotReadyAsync(add);
                 await first;
                 await second;
                 await LoadFlowFinished(add);
                 await spy.RemoveFinished;
+                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed");
                 Assert.That(director.ContainsScene(Identity), Is.False);
             }
             finally
@@ -240,8 +240,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 var instance = await scenes.Add(Identity);
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
-                // 要求は生成の手順の finally より先に決着しうる。手順の終わりの合図は Off でも出るので、それを待って Add の分を採る。
-                await ((SceneInstance)instance).Build!.Task;
+                // SceneLoad の span は、要求の決着より先に終わる。
                 spy.Check(level, "new entry add", memory: 2, loadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed", instance.Sequence);
 
@@ -267,30 +266,36 @@ namespace OneStarMaker.Tests.SceneSystem
         /// </summary>
         private async UniTask CheckDeferredRemove(TelemetryLevel level, FakeTelemetrySink sink)
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild(); // 遅れるのは、親の Ready を待つ必須の子への Remove だけ。
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
-            Factory.OnCreated = scene => scene.StabledAction = () =>
+            Factory.OnCreated = scene =>
             {
-                entered.TrySetResult();
-                return release.Task;
+                if (scene.SceneResource.Identity == "Parent")
+                {
+                    scene.StabledAction = () =>
+                    {
+                        entered.TrySetResult();
+                        return release.Task;
+                    };
+                }
             };
             try
             {
                 // Add は常に Off で始める。ロードの span が無いので、撤去と重なって終わるロードの観測が数に混ざらない。
                 AppTelemetry.Level = TelemetryLevel.Off;
-                var add = scenes.Add(Identity);
+                scenes.Add("Parent");
                 await entered.Task;
-                var instance = add.Instance!;
-                Assert.That(instance.HasReachedReady, Is.False);
+                var instance = scenes.Find("Child")!;
+                Assert.That(instance.HasReachedReady, Is.True);
 
                 AppTelemetry.Level = level;
                 spy.Reset();
                 var removal = scenes.Remove(instance, options: new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });
                 Assert.That(((SceneInstance)instance).RemoveTelemetryLevel, Is.EqualTo(TelemetryLevel.Verbose));
-                Assert.That(spy.RemoveCalls, Is.Zero, "the removal waits for Ready");
+                Assert.That(spy.RemoveCalls, Is.Zero, "the removal waits for the parent's Ready");
                 spy.Check(level, "deferred remove accepted", unloadRequests: 1);
                 spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred", instance.Sequence);
 
@@ -302,7 +307,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(finished, Is.SameAs(instance));
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
                 Assert.That(end.ReachedReady, Is.True);
-                Assert.That(director.ContainsScene(Identity), Is.False);
+                Assert.That(director.ContainsScene("Child"), Is.False);
                 Assert.That(spy.RemoveCalls, Is.EqualTo(1));
                 spy.Check(level, "deferred remove", memory: 2, unloadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed", instance.Sequence);
@@ -317,23 +322,29 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private async UniTask PreserveDeferredRemoveLevel(FakeTelemetrySink sink)
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild(); // 遅れるのは、親の Ready を待つ必須の子への Remove だけ。
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
-            Factory.OnCreated = scene => scene.StabledAction = () =>
+            Factory.OnCreated = scene =>
             {
-                entered.TrySetResult();
-                return release.Task;
+                if (scene.SceneResource.Identity == "Parent")
+                {
+                    scene.StabledAction = () =>
+                    {
+                        entered.TrySetResult();
+                        return release.Task;
+                    };
+                }
             };
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
-                var add = scenes.Add(Identity);
+                scenes.Add("Parent");
                 await entered.Task;
-                var instance = add.Instance!;
-                Assert.That(instance.HasReachedReady, Is.False);
+                var instance = scenes.Find("Child")!;
+                Assert.That(instance.HasReachedReady, Is.True);
 
                 spy.Reset();
                 AppTelemetry.Level = TelemetryLevel.Off;
@@ -349,7 +360,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(finished, Is.SameAs(instance));
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
                 Assert.That(end.ReachedReady, Is.True);
-                Assert.That(director.ContainsScene(Identity), Is.False);
+                Assert.That(director.ContainsScene("Child"), Is.False);
                 Assert.That(spy.RemoveCalls, Is.EqualTo(1));
                 Assert.That(spy.UnloadSpans, Is.EqualTo(1));
                 var row = sink.Records.Single(record => record.Name == TelemetryStartType.SceneUnload &&

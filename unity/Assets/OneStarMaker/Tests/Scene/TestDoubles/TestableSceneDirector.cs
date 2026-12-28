@@ -19,7 +19,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
     {
         /// <summary>
         /// null でなければ PerformUnitySceneLoad 内でこの TCS の完了を待つ。
-        /// テストで PNR 通過後～Stable 前の状態を検証するためのゲート。
+        /// テストで Unity ロードの開始から Stable までの状態を検証するためのゲート。
         /// </summary>
         public UniTaskCompletionSource? UnitySceneLoadGate { get; set; }
 

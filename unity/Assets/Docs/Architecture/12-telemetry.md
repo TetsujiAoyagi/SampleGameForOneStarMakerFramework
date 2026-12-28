@@ -483,8 +483,7 @@ multi-frame span は `unityFrameAtStart < unityFrameAtEnd`。worker log は `uni
 | `Runtime/SceneSystem/SceneLifecycleManager.cs` | 変更 | Stopwatch フェーズ計測 |
 | `Runtime/SceneSystem/SceneEvent.cs` | 変更 | ElapsedMs / TimestampUtcTicks 追加 + ZString 化 |
 | `Runtime/SceneSystem/Transitions/SceneTransitions.cs` | 変更 | 遷移の span |
-| `Runtime/SceneSystem/SceneDirector.Loading.cs` | 変更 | ロードの span |
-| `Runtime/SceneSystem/SceneDirector.Instances.cs` | 変更 | 撤去の span |
+| `Runtime/SceneSystem/Diagnostics/SceneTelemetry.cs` | 変更 | ロードと撤去の span |
 | `Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 変更 | 起動フェーズ span + Sink 登録 + runtime telemetry helper |
 | `Runtime/OneStarMaker.Runtime.asmdef` | 変更 | DiagnosticSource, ZString DLL 参照追加 |
 

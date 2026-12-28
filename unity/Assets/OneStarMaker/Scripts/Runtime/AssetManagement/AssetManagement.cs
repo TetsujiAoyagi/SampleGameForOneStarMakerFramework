@@ -121,6 +121,8 @@ namespace OneStarMaker.Runtime.AssetManagement
             ThrowIfBindDestroyed(owner);
             // 封じた後は registry・cache・in-flight のどれからも、記録した key 以外を返さない。
             RejectIfSealed(key);
+            // 同じ取り消し済みの要求が、ほかの所有者の有無で成功にも取消にもならないよう、registry を見る前に決める。
+            ct.ThrowIfCancellationRequested();
             if (_registry.TryGetAsset(key.Canonical, out var existing))
                 return AcquireHandle<T>(key, existing.Backend, owner);
             if (_cache != null && _cache.TryTake(key.Canonical, out var cached))
@@ -306,7 +308,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         public void ReleaseScene(string sceneIdentity)
         {
             // 契約: ReleaseScene は「所有アセット解放」だけ。Scene 本体の backend Unload はしない。
-            // 通常 gameplay では Phase 2 (UnloadSceneAsync) → Phase 3 (ここ) の順が必須。
+            // 通常の撤去では、Scene 本体の unload（UnloadSceneAsync）→ ここ、の順が必須。
             // Play Mode 終了などで未 Unload のまま来た場合は、ここではなく ReleaseAll（Shutdown）を使う。
             if (_registry.TryGetScene(sceneIdentity, out var scene) && !scene.IsUnloaded)
             {

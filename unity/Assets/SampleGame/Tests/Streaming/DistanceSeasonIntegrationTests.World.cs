@@ -359,7 +359,7 @@ namespace OneStarMaker.Tests.Streaming
                        + " | states: " + string.Join(", ", states)
                        + " | lastEvent: " + lastEvent
                        + " | spring remnants: " + SnapshotBranch("Spring")
-                       + " | director ops/claims: " + Director.InFlightOperationCount + "/" + Director.UnloadClaimCount
+                       + " | director stages/removals: " + Director.OpenStageCount + "/" + Director.OpenRemovalCount
                        + " | summerCreated: " + CreatedCount(SummerSeason)
                        + " | adds: " + Backend.AddCount + " removes: " + Backend.RemoveCount
                        + " | season removes: " + RemoveCalls;
