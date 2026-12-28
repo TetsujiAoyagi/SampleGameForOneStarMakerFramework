@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（E1 検証経路の修正差分レビュー収束。判定 C へ引継ぎ）
+- status: `B`（判定 C の 2 回目の E1 が不成立。時刻照合を検証経路修正へ差し戻し）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -33,10 +33,11 @@
 - E1 検証経路修正後の Phase B 証拠は `phase-b-r3-2ba96be4.json`。完全差分、修正差分、T0・限定 T1 をローカル固定済み（未昇格）。
 - E1 検証経路修正後の Smoke 原本は `smoke-r3-2ba96be4.json`。ローカル固定済み（未昇格）。
 - E1 検証経路の修正差分に対する所見は `phase-c-findings-r3-2ba96be4.json`。別々に確定した原本をローカル固定済み（未昇格）。
+- 2 回目の E1 は `phase-c-e1-2ba96be4-originals.json` に原本、`phase-c-e1-2ba96be4-findings.json` に所見と全原本 inventory をローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 判定 C（実装と別 session）。
-  - 次の作業: 新しい固定 head と凍結入力で E1、描画あり限定 run、誤実装 patch を確認し、判定所見を除いた証拠を独立 C′ に引き渡す。
-  - 必要な権限と停止規則: 新しい Smoke の分離 checkout、Windows の描画あり Unity 6000.6.9f1、NTFS、承認済み sandbox 外経路。初回 E1 の未復元 checkout は保全。各 patch は隔離した checkout で扱う。
+  - 次の担当: Phase B の検証経路修正担当。
+  - 次の作業: 2 回目の E1 原本から PowerShell の ISO 時刻変換を確認し、時刻の raw 文字列を保持する。凍結条件の描画比較を維持し、PowerShell で原本を使って確認する。
+  - 必要な権限と停止規則: 判定 C の Unity 実行は修正の固定と差分レビュー後。修正範囲は driver に留める。
 
 ## 1. 目的と対象外
 
@@ -411,6 +412,11 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - owner の指示で、実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8` を Phase C の開始入力として固定する。2 巡目は記録のみの更新で、同じ実装 head の限定 T1 と Editor Smoke の原本を §0 の案内から取得できる。Phase C の必須検証と証拠の監査は後続担当が行う。
 
 ## 7. Phase C
+
+### Revision 3 判定 C の 2 回目の E1（不成立）
+
+- 判定 `/root/judgment`（`gpt-6.1-terra`）、head `2ba96be4da43cf74379623efb8ad96481477e13f`、run `s5c2-e1-r3-2ba96be4`。Source Play と製品 Refresh の Available 描画まで到達した。Play Entry と GameView を照合する条件式で PowerShell が ISO 時刻を DateTime に変換し、`String.Contains` が overload を決められず停止した。後続の実描画照合と reload 対照の採取は未成立。
+- 自分の Editor と helper は自然終了し、checkout と配送設定を復元。Play route は終了と読戻しを採り、開始前後とも未設定と一致した。判定 C は E1 証拠の欠測で NO-GO。driver の時刻照合を B 適応で修正する。限定判定 run、誤実装 patch、証拠監査、全回帰は未実施。
 
 ### E1 検証経路の修正差分レビュー
 
