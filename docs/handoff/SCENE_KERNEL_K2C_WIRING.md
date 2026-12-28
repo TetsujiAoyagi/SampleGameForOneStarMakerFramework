@@ -17,9 +17,9 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（発見 C の 2 回目）。修正差分（`git diff 5cbe85b3 c26790ad`）だけを読み、C1〜C4 の解消と、修正が新しい阻害を作っていない事を確かめる。解消していれば、F7 の owner の返答の後に判定 C へ進む。
+  - 次の Phase・役割: Phase C（発見 C の 2 回目）。修正差分（`git diff 5cbe85b3 c26790ad`）だけを読み、C1〜C4 の解消と、修正が新しい阻害を作っていない事を確かめる。解消していれば判定 C へ進む（F7 は owner が承認済み。§2.6）。
   - 読む範囲: §0〜§5（§5.1 は任意）、§6.12、§7 の「発見 C（1 回目）」、§8 の「所見の突き合わせ」。
-  - 触らない所: 中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。触ると `k2a-wide`（約 3 時間）を流し直す事になる。F1〜F6 の修正は、どれも触っていない。N7 の test（F7）は owner の返答待ちなので変えていない。
+  - 触らない所: 中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。触ると `k2a-wide`（約 3 時間）を流し直す事になる。F1〜F6 の修正は、どれも触っていない。N7 の test（F7）は変えていない（owner が 2 組のまま承認した。§2.6）。
   - 出口: §7 に「発見 C（2 回目）」を書き、票を次の担当へ更新して commit する。所見が残れば B へ戻す。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
   - 必要な権限: 発見 C は読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
@@ -187,7 +187,7 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 - **分割:** しない（D1）。契機は「独立した変更理由の混在」（中核の規則と配線）。段 1 は .NET だけで合否が決まり、段 2 と別に判定できるので、commit と検査の区切りで分ける。
 - **判定定義:** GO = AC1〜AC17 の全部が成り立つ。NO-GO = 1 つでも成り立たない。`証拠不足` = 表の test が XML に無い、run が成立していない（飛行は、head の外の原因を示せた時だけ）、飛行が `未判定` のまま。証拠不足は GO にしない。
 - **停止規則:** 保証の破れが中核の規則の追加なしに直らない時、または AC14 が `線の外` で、原因が中核の評価の形に在る時は、マージを保留して owner に返す（program §9 の決定の表の「置き換え」の行、2026-12-28）。D3〜D11 に書いた中核の変更は、この「追加」に数えない。最低条件を満たし、致命的な反証が無ければ GO で終える。
-- A3 後の例外承認: `なし`
+- A3 後の例外承認: 1 件。承認者 owner、2026-12-28T09:53Z。§5.2 の N7 の行の「期待を変えない」を、`SceneFailureReclaimTests.RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce` に限って外し、2 組に分ける（hook が始まった子は `OnPreUnLoaded` 1 回で元の期待のまま。始まっていない子は 0 回）。元の場面の 0 回は Δ5 の帰結である。独立レビューが阻害に挙げ、進行役が「N7 の test を 2 組に分ける事を、凍結の後の例外として承認しますか」と問い、owner が「承認する」と答えた。ほかの条件・保証・期限は変えていない
 - 決定記録: `なし`
 
 ### 2.7 本文へ写した制約
@@ -814,7 +814,7 @@ X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒�
 | F4 | C4 と、一緒に直すとよい語 | 採る | 文と comment だけを直す |
 | F5 | 独立レビューの後続の入力 | 採る（文書だけなので今直す） | `KernelComparison/README.md` の台本の本数を、実装（手書き 71 本、生成 330 本）に合わせる |
 | F6 | 独立レビューの、確かめられない疑い 2 件（`DirectorDriver.cs`） | 読んで決める | (a) `DisposeDirector` が、期待した取消のログの数を実際の数まで減らす行で、今の台本のログの欠落を隠せるか。(b) `LiveSceneOf` が同じ名前の旧い世代と次の世代を取り違え、台本の不一致を隠せるか。隠せる物は直し、隠せない物は理由を §6.12 に書く |
-| F7 | 独立レビューの阻害、発見 C の §6.2 の 1 | owner の返答待ち | 凍結した「期待を変えない」からのずれなので、凍結の後の例外承認が要る。進行役の推奨は承認（元の場面の 0 回は、承認済みの Δ5 の帰結）。承認が無い間は判定 C を始めない |
+| F7 | 独立レビューの阻害、発見 C の §6.2 の 1 | owner が承認（2026-12-28T09:53Z） | 凍結した「期待を変えない」からのずれなので、凍結の後の例外承認が要る。進行役の推奨は承認（元の場面の 0 回は、承認済みの Δ5 の帰結）。記録は §2.6 の「A3 後の例外承認」 |
 
 採らない物: `ReasonOf` の例外は、到達しない値を黙って別の理由に写すより良いので残す。
 
