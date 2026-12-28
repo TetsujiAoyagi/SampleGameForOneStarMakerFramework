@@ -9,6 +9,8 @@
     その後、PC 全体の順番待ち（tools/Harness/UnityRunSlot.psm1）で slot と起動の許可を得てから Unity を起動する。
     待ちの上限（240 分）を過ぎた時、slot の置き場を使えない時、設定 file が不正な時は、起動せずに
     name=run-slot の failed step を残す。待ちの状態は標準出力の UNITY_RUN_SLOT の行と invocation の run-slot.json。
+    起動ごとに、開始・実起動・終端の記録を worktree の外に残す（tools/Harness/UnityRunLedger.psm1）。開始を書けなければ
+    起動しない。環境変数 OSM_UNITY_ROUND（任意）は、一巡の検証の run を束ねる ID として開始の記録に入る。
 .PARAMETER Filter
     -testFilter の値。空なら全 EditMode テストを実行する。
 .PARAMETER Platform
@@ -43,6 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Harness/PathBudget.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Harness/UnityProcess.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Harness/UnityRunSlotPolicy.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Harness/UnityRunSlot.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Harness/UnityRunLedger.psm1') -Force
 
 # process の開始・終了待機は runner が所有する。offline テストは起動の seam（Starter）だけを差し替える。
 # 起動と待機の実体は UnityProcess.psm1 にあり、実機の検証の基盤（Scenario*.psm1）と同じ物を使う。
@@ -55,11 +58,14 @@ function Invoke-UnityTestProcess {
     $endedAt = $null
     $processId = $null
     $handle = $null
+    # 起動の呼び出しそのものが失敗した印。StartedAt が無い事は、起動しなかった事の証拠にならない（結果ごと失われる事がある）。
+    $launchFailed = $true
     $elapsed = [Diagnostics.Stopwatch]::new()
     try {
         # 窓は作らない（Start-UnityProcess の既定）。PID は起動の直後に固定される。
         $handle = if ($null -ne $Starter) { & $Starter $Executable $Arguments $WorkingDirectory }
             else { Start-UnityProcess -Executable $Executable -Arguments $Arguments -WorkingDirectory $WorkingDirectory }
+        $launchFailed = $false
         $processId = $handle.Id
         $startedAt = $handle.StartedAt
         $elapsed.Start()
@@ -74,12 +80,12 @@ function Invoke-UnityTestProcess {
         $wait = Wait-UnityProcess -Handle $handle
         $elapsed.Stop()
         $endedAt = [DateTimeOffset]::UtcNow.ToString('o')
-        return [pscustomobject]@{ Id=$processId; StartedAt=$startedAt; EndedAt=$endedAt; DurationMs=$elapsed.ElapsedMilliseconds; ExitCode=$wait.ExitCode; Failure='' }
+        return [pscustomobject]@{ Id=$processId; StartedAt=$startedAt; EndedAt=$endedAt; DurationMs=$elapsed.ElapsedMilliseconds; ExitCode=$wait.ExitCode; Failure=''; LaunchFailed=$false }
     } catch {
         $elapsed.Stop()
         if ($null -ne $startedAt) { $endedAt = [DateTimeOffset]::UtcNow.ToString('o') }
         # ExitCode は終了を確かめた時だけ整数。起動できなかった時と待ちに失敗した時は $null のまま。
-        return [pscustomobject]@{ Id=$processId; StartedAt=$startedAt; EndedAt=$endedAt; DurationMs=$(if ($null -ne $startedAt) { $elapsed.ElapsedMilliseconds } else { $null }); ExitCode=$null; Failure=$_.Exception.Message }
+        return [pscustomobject]@{ Id=$processId; StartedAt=$startedAt; EndedAt=$endedAt; DurationMs=$(if ($null -ne $startedAt) { $elapsed.ElapsedMilliseconds } else { $null }); ExitCode=$null; Failure=$_.Exception.Message; LaunchFailed=$launchFailed }
     } finally { if ($null -ne $handle) { Close-UnityProcess -Handle $handle } }
 }
 
@@ -202,21 +208,33 @@ function Get-UnityRunSlotRecordPath([psobject]$Output) { return [IO.Path]::Combi
 
 function New-UnityRunSlotProvider {
     # 順番待ちの既定（PC 全体の置き場、CIM の照会、実の時計）。offline テストは同じ形の偽物を渡す。
+    # Ledger は試行の記録の口。Root は置き場で、offline テストは一時 directory へ向ける。
     return @{
         Enter = { param($RecordPath, $Identity) Enter-UnityRunSlot -RecordPath $RecordPath -Identity $Identity }
         Exit = { param($Slot, $Reason) Exit-UnityRunSlot -Slot $Slot -Reason $Reason }
         Update = { param($Slot, $UnityPid) Update-UnityRunSlot -Slot $Slot -UnityPid $UnityPid }
+        Ledger = @{
+            Root = Get-UnityRunLedgerDefaultRoot
+            Source = { param($CheckoutRoot) Get-UnityRunSource -CheckoutRoot $CheckoutRoot }
+            Start = { param($Root, $Fields) New-UnityRunAttempt -Root $Root @Fields }
+            Launched = { param($Attempt, $Fields) Write-UnityRunLaunched -Attempt $Attempt @Fields }
+            End = { param($Attempt, $Fields) Write-UnityRunEnd -Attempt $Attempt @Fields }
+        }
     }
 }
 
 function Invoke-RunSlotPreflight {
     # 起動の許可を待つ。得られなければ Unity を起動せずに run-slot の failed step を残す（path 予算の preflight と同じ形）。
-    # 許可を得たら slot を返し、$null の Result で通常の実行へ進む。
+    # 許可を得たら slot と一巡の ID を返し、$null の Result で通常の実行へ進む。
     param([psobject]$Output, [hashtable]$RunSlot, [string]$RepoRoot, [string]$Project, [string]$Platform, [string]$Filter, [bool]$WithGraphics, [Diagnostics.Stopwatch]$Clock)
     $identity = [ordered]@{ checkoutRoot=$RepoRoot; filter=$Filter; platform=$Platform; withGraphics=$WithGraphics }
-    try { $entered = & $RunSlot.Enter (Get-UnityRunSlotRecordPath $Output) $identity }
+    $entered = $null
+    # 一巡の ID の誤りは、最大 240 分の待ちの後でなく、札を取る前に止める。
+    try { $round = ConvertTo-UnityRunRound $env:OSM_UNITY_ROUND }
+    catch { $entered = [pscustomobject]@{ Outcome='round-invalid'; Failure=@('run-ledger-round-invalid', $_.Exception.Message); Slot=$null } }
+    try { if ($null -eq $entered) { $entered = & $RunSlot.Enter (Get-UnityRunSlotRecordPath $Output) $identity } }
     catch { $entered = [pscustomobject]@{ Outcome='unavailable'; Failure=@('run-slot-unavailable', "順番待ちを始められません: $($_.Exception.Message)"); Slot=$null } }
-    if ($null -ne $entered -and $entered.Outcome -ceq 'permitted') { return [pscustomobject]@{ Slot=$entered.Slot; Result=$null } }
+    if ($null -ne $entered -and $entered.Outcome -ceq 'permitted') { return [pscustomobject]@{ Slot=$entered.Slot; Round=$round; Result=$null } }
     $failure = @($(if ($null -ne $entered) { $entered.Failure } else { @('run-slot-unavailable', '順番待ちの結果がありません') }))
     foreach ($item in $failure) { [Console]::Error.WriteLine("run-slot: $item") }
     try {
@@ -239,6 +257,42 @@ function Exit-RunnerSlot([psobject]$State, [string]$Reason) {
     if ($State.Released) { return }
     $State.Released = $true
     try { & $State.RunSlot.Exit $State.Slot $Reason } catch { [Console]::Error.WriteLine("run-slot を返す処理に失敗しました: $($_.Exception.Message)") }
+}
+
+function Assert-RunnerLedger([hashtable]$RunSlot) {
+    # 口の無い provider（偽物の作り忘れ）を、既定の置き場で補わない。test の run が本物の記録に混ざる。
+    $ledger = $RunSlot['Ledger']
+    foreach ($name in @('Source', 'Start', 'Launched', 'End')) {
+        if ($ledger -isnot [hashtable] -or $ledger[$name] -isnot [scriptblock]) { throw "run-ledger-unavailable: 試行の記録の口（$name）がありません" }
+    }
+}
+
+function Start-RunnerAttempt([psobject]$State, [hashtable]$Fields) {
+    # 開始の記録を書けなければ投げ、Unity を起動させない（記録の無い起動を作らない）。
+    try { $State.Attempt = & $State.RunSlot.Ledger.Start $State.RunSlot.Ledger.Root $Fields }
+    catch { throw "run-ledger-unavailable: 試行の開始を記録できません: $($_.Exception.Message)" }
+}
+
+function Write-RunnerLaunched([psobject]$State, $Handle) {
+    # 起動の後の記録の失敗は、Unity の待ち・合否・終了コードに伝えない（終端も同じ）。
+    try { & $State.RunSlot.Ledger.Launched $State.Attempt @{ UnityPid=$Handle.Id; StartedAt=$Handle.StartedAt } }
+    catch { [Console]::Error.WriteLine("run-ledger の実起動を書けません: $($_.Exception.Message)") }
+}
+
+function Write-RunnerEnd([psobject]$State, [psobject]$Process, [AllowNull()] $StepPath, [AllowNull()] $Policy) {
+    # 終わり方は、確かめた事実だけで決める。起動の呼び出しが返った後に値が失われた時（終了コードを得た後の Close の
+    # 例外を含む）は exit-unconfirmed で、起動しなかったとも終わったとも書かない。
+    # finally からは呼ばない。Ctrl+C や kill で終わりを見ていない試行は、終端が無いまま残す。
+    if ($null -eq $State.Attempt) { return }
+    $outcome = if ($Process.LaunchFailed) { 'not-launched' } elseif ($Process.ExitCode -is [int]) { 'exited' } else { 'exit-unconfirmed' }
+    try {
+        & $State.RunSlot.Ledger.End $State.Attempt @{
+            Outcome=$outcome; Failure=$(if ($Process.Failure) { [string]$Process.Failure } else { $null }); Process=$Process
+            StepPath=$StepPath
+            StepStatus=$(if ($null -ne $StepPath) { $Policy.status } else { $null })
+            StepExitCode=$(if ($null -ne $StepPath) { $Policy.exitCode } else { $null })
+        }
+    } catch { [Console]::Error.WriteLine("run-ledger の終端を書けません: $($_.Exception.Message)") }
 }
 
 function Read-UnityResultsTail([string]$Path) {
@@ -290,7 +344,8 @@ function Invoke-UnityTestRun {
     $entered = Invoke-RunSlotPreflight -Output $output -RunSlot $RunSlot -RepoRoot $repoRoot -Project $project -Platform $Platform -Filter $Filter -WithGraphics $WithGraphics -Clock $clock
     if ($null -ne $entered.Result) { return $entered.Result }
     # slot は Unity の終了（または XML の完成から 120 秒）で返し、どの経路で抜けても finally で返す。
-    $slotState = [pscustomobject]@{ RunSlot=$RunSlot; Slot=$entered.Slot; Released=$false; XmlPath=$output.XmlPath; XmlCompletedAt=$null; Now=$Now }
+    # Attempt は開始の記録を書いた試行。$null の間は、この run は試行に数えない。
+    $slotState = [pscustomobject]@{ RunSlot=$RunSlot; Slot=$entered.Slot; Released=$false; XmlPath=$output.XmlPath; XmlCompletedAt=$null; Now=$Now; Attempt=$null }
     try {
     $requestedVersion = 'unknown'
     $executableVersion = 'unknown'
@@ -298,7 +353,8 @@ function Invoke-UnityTestRun {
     $arguments = @()
     $editorSettingsBefore = $null
     $editorSettingsPath = Join-Path $project 'ProjectSettings/EditorSettings.asset'
-    $process = [pscustomobject]@{ Id=$null; StartedAt=$null; EndedAt=$null; DurationMs=$null; ExitCode=$null; Failure='' }
+    $process = [pscustomobject]@{ Id=$null; StartedAt=$null; EndedAt=$null; DurationMs=$null; ExitCode=$null; Failure=''; LaunchFailed=$false }
+    $stepPath = $null
     $orchestrationFailure = [Collections.Generic.List[string]]::new()
     try {
         if ($ObserveUnity -and $Platform -cne 'EditMode') { throw '-ObserveUnity は EditMode 専用です' }
@@ -306,6 +362,10 @@ function Invoke-UnityTestRun {
         $requestedVersion = Get-UnityRequestedVersion -ProjectPath $project
         $executable = Resolve-UnityExecutablePath -RequestedVersion $requestedVersion -UnityRoot $UnityRoot -UnityExe $UnityExe
         $executableVersion = Get-UnityExecutableVersion -Executable $executable
+        # 元の版は許可の後に採る（順番待ちの間に作業ツリーが変わる）。project lock の確認より先に採るのは、
+        # 確認と起動の間に Git の時間を挟まないため。
+        Assert-RunnerLedger $RunSlot
+        $source = & $RunSlot.Ledger.Source $repoRoot
         Test-UnityProjectLock $project
         if ($ObserveUnity) { $editorSettingsBefore = [IO.File]::ReadAllBytes($editorSettingsPath) }
         $arguments = @('-batchmode', '-projectPath', $project, '-runTests', '-testPlatform', $Platform,
@@ -314,12 +374,19 @@ function Invoke-UnityTestRun {
         # Unity は空の -testFilter を渡すと 0 件になる。
         if ($Filter) { $arguments += @('-testFilter', $Filter) }
         if ($ObserveUnity) { $arguments += @('-osmTestInvocation', $output.InvocationId, '-osmTestObservation', (Get-UnityObservationArgumentPath $output.ObservationPath)) }
+        Start-RunnerAttempt $slotState @{ InvocationId=$output.InvocationId; Round=$entered.Round; OutputDirectory=$output.Directory; CheckoutRoot=$repoRoot
+            Filter=$Filter; Platform=$Platform; WithGraphics=$WithGraphics; Executable=$executable; Argv=([string[]]$arguments); Source=$source }
         $process = Invoke-UnityTestProcess -Executable $executable -Arguments ([string[]]$arguments) -WorkingDirectory $repoRoot -Starter $ProcessStarter `
-            -OnStarted { param($handle, $state) & $state.RunSlot.Update $state.Slot $handle.Id } -OnPoll { param($state) Invoke-RunnerSlotPoll $state } `
+            -OnStarted { param($handle, $state) Write-RunnerLaunched $state $handle; & $state.RunSlot.Update $state.Slot $handle.Id } -OnPoll { param($state) Invoke-RunnerSlotPoll $state } `
             -PollContext $slotState -PollMilliseconds $PollMilliseconds
         if ($process.Failure) { $orchestrationFailure.Add([string]$process.Failure) }
     # 起動前の失敗も、確保済みディレクトリへ failed step として残す。
-    } catch { $orchestrationFailure.Add($_.Exception.Message) }
+    } catch {
+        $orchestrationFailure.Add($_.Exception.Message)
+        # 起動の呼び出しの後に結果ごと失われた時は、$process は初期値のまま（LaunchFailed=$false）。理由だけを終端へ渡す。
+        # Failure は step にも policy にも直接は入らないので、step の中身は変わらない。
+        if ($null -ne $slotState.Attempt) { $process.Failure = $_.Exception.Message }
+    }
     # Unity の終了を確かめた後（起動しなかった時を含む）、step の保存より先に返す。
     Exit-RunnerSlot $slotState $(if ($null -eq $process.StartedAt) { 'not-launched' } elseif ($process.ExitCode -is [int]) { 'unity-exited' } else { 'unity-wait-failed' })
 
@@ -368,11 +435,15 @@ function Invoke-UnityTestRun {
         }
         # marker は step が一度だけ保存された後の取得先通知。status の代用品ではない。
         $stepPath = Save-UnityTestStep -Output $output -Step $step
+        Write-RunnerEnd $slotState $process $stepPath $policy
         [Console]::Out.WriteLine("UNITY_TEST_RESULT $stepPath")
         return [pscustomobject]@{ ExitCode=$policy.exitCode; StepPath=$stepPath; Status=$policy.status }
     } catch {
         # 成功 XML があっても step を確定できなければ、成功を示す marker は出さない。
         [Console]::Error.WriteLine("Unity test の step を保存できません: $($_.Exception.Message)")
+        # step を保存した後の失敗（marker の出力など）では書かない。終端は保存の直後に試みてあり、
+        # ここで書くと「保存できなかった」という誤った終端になりうる。
+        if ($null -eq $stepPath) { Write-RunnerEnd $slotState $process $null $null }
         return [pscustomobject]@{ ExitCode=1; StepPath=$null; Status='failed' }
     }
     } finally { Exit-RunnerSlot $slotState 'runner-finished' }
