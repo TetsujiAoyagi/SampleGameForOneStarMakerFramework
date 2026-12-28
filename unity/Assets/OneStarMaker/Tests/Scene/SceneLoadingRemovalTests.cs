@@ -9,8 +9,10 @@ using NUnit.Framework;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetDescriptions;
+using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -170,7 +172,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// 3 段の木を根から外す。片付けの hook は葉 → 中間 → 根の順に始まり、上の段は下の個体が終わるまで始まらない。
-        /// 葉の OnAfterUnLoaded の中では、祖先が PreLoad で作った物がまだ使える。
+        /// 葉の OnAfterUnLoaded の中では、祖先が PreLoad で作った物と、祖先が Scene 所有で借りた asset がまだ使える。
         /// </summary>
         [UnityTest]
         public IEnumerator ThreeLevelRemoval_RunsFromTheLeaf([Values(false, true)] bool holdLeaf) => UniTask.ToCoroutine(async () =>
@@ -180,13 +182,19 @@ namespace OneStarMaker.Tests.SceneSystem
             var gate = new UniTaskCompletionSource();
             var preLoadResource = new Dictionary<string, bool>(StringComparer.Ordinal);
             var seenByLeaf = false;
+            var borrowedSeenByLeaf = new List<string>();
+            int Owned(string id) => AssetManagement.GetOwnedAssets(AssetOwner.Scene(id)).Count;
+            void SeeBorrowed() => borrowedSeenByLeaf.Add("Mid:" + Owned("Mid") + " Root:" + Owned("Root"));
             Factory.OnCreated = scene =>
             {
                 var id = scene.SceneResource.Identity;
-                scene.PreLoadAction = _ =>
+                scene.PreLoadAction = async ct =>
                 {
                     preLoadResource[id] = true;
-                    return UniTask.CompletedTask;
+                    if (id != "Leaf")
+                    {
+                        await scene.LoadSceneScopedAssetForTest<Texture2D>(AssetKey.FromAddress("Assets/Test/" + id + "Own.asset"), ct);
+                    }
                 };
                 scene.PreUnLoadAction = () =>
                 {
@@ -199,10 +207,12 @@ namespace OneStarMaker.Tests.SceneSystem
                     if (id == "Leaf")
                     {
                         seenByLeaf = preLoadResource["Mid"] && preLoadResource["Root"];
+                        SeeBorrowed();
                         if (holdLeaf)
                         {
                             await gate.Task;
                             seenByLeaf &= preLoadResource["Mid"] && preLoadResource["Root"];
+                            SeeBorrowed();
                         }
                     }
 
@@ -211,6 +221,8 @@ namespace OneStarMaker.Tests.SceneSystem
             };
             var root = await Within(Scenes.Add("Root"));
             await Within(Scenes.Add("Leaf"));
+            Assert.That(Owned("Mid"), Is.EqualTo(1), "the middle scene borrows one asset");
+            Assert.That(Owned("Root"), Is.EqualTo(1), "the root borrows one asset");
             var unload = Director.UnitySceneUnloadAction!;
             Director.UnitySceneUnloadAction = id =>
             {
@@ -228,6 +240,9 @@ namespace OneStarMaker.Tests.SceneSystem
 
             await Within(removal);
             Assert.That(seenByLeaf, Is.True, "what the ancestors made in PreLoad is alive during the leaf's last hook");
+            Assert.That(borrowedSeenByLeaf, Is.EqualTo(Enumerable.Repeat("Mid:1 Root:1", holdLeaf ? 2 : 1)),
+                "the ancestors still own what they borrowed during the leaf's last hook");
+            Assert.That(Owned("Mid") + Owned("Root"), Is.Zero, "everything is returned at the end");
             Assert.That(order.Where(entry => entry.StartsWith("AfterUnLoaded", StringComparison.Ordinal)),
                 Is.EqualTo(new[] { "AfterUnLoaded:Leaf", "AfterUnLoaded:Mid", "AfterUnLoaded:Root" }), string.Join(" ", order));
             Assert.That(order.IndexOf("Unload:Leaf"), Is.GreaterThan(order.IndexOf("PreUnLoaded:Mid")),

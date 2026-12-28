@@ -60,7 +60,7 @@ AssetRetention sampler は SceneDirector を UpdateSystemHost に接続した後
 
 `ReleaseAll()` は複数回呼び出しても安全。null チェック + null 代入パターン。
 
-**Shutdown 契約（通常の撤去の 3 フェーズとは別）:**
+**Shutdown 契約（通常の[撤去の順](05-scene.md#撤去の順)とは別）:**
 
 Play Mode 終了時は Unity が先に Scene を解体する。そのあとで `Addressables.UnloadSceneAsync` を呼ぶと
 `Cannot find handle for scene` になるため、teardown では Scene backend Unload を行わない。

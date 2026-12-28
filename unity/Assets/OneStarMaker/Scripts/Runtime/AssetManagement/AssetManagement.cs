@@ -308,7 +308,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         public void ReleaseScene(string sceneIdentity)
         {
             // 契約: ReleaseScene は「所有アセット解放」だけ。Scene 本体の backend Unload はしない。
-            // 通常 gameplay では Phase 2 (UnloadSceneAsync) → Phase 3 (ここ) の順が必須。
+            // 通常の撤去では、Scene 本体の unload（UnloadSceneAsync）→ ここ、の順が必須。
             // Play Mode 終了などで未 Unload のまま来た場合は、ここではなく ReleaseAll（Shutdown）を使う。
             if (_registry.TryGetScene(sceneIdentity, out var scene) && !scene.IsUnloaded)
             {

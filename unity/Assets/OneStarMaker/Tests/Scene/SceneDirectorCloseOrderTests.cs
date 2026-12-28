@@ -309,6 +309,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             PreLoadStartedReport,
             PreLoadCompletedReport,
+            UnitySceneLoadingReport,
             SearchUIView,
         }
 
@@ -330,7 +331,8 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 Started("Report:" + phase);
                 if ((during == CloseDuring.PreLoadStartedReport && phase == SceneLoadPhase.PreLoadStarted)
-                    || (during == CloseDuring.PreLoadCompletedReport && phase == SceneLoadPhase.PreLoadCompleted))
+                    || (during == CloseDuring.PreLoadCompletedReport && phase == SceneLoadPhase.PreLoadCompleted)
+                    || (during == CloseDuring.UnitySceneLoadingReport && phase == SceneLoadPhase.UnitySceneLoading))
                 {
                     Close();
                 }
@@ -349,6 +351,8 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertAllClosed();
             Assert.That(await CaptureAsync(add.AsUniTask()), Is.InstanceOf<ObjectDisposedException>());
             Assert.That(Factory.GetCreated("A").PreLoadCalled, Is.EqualTo(during != CloseDuring.PreLoadStartedReport));
+            Assert.That(Director.UnitySceneLoadCallCounts.ContainsKey("A"), Is.EqualTo(during == CloseDuring.SearchUIView),
+                "closing before the scene load starts none");
             await HoldAsync("nothing starts later", () => _startedAfterClose.Count == 0 && settled == 1);
         });
 

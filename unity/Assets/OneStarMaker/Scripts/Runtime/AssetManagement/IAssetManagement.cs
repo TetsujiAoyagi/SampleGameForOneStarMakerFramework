@@ -49,7 +49,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         /// <summary>
         /// 指定シーン本体を backend（Addressables 等）経由でアンロードする。
-        /// 通常 gameplay の SceneDirector 3フェーズ Phase 2 専用。
+        /// 通常の gameplay で呼ぶのは、SceneDirector の撤去だけ（Unity の Scene の unload の段）。
         /// 所有アセットの解放は続けて <see cref="ReleaseScene"/> が担当する。
         /// </summary>
         UniTask UnloadSceneAsync(string sceneIdentity, CancellationToken ct = default);
@@ -69,7 +69,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         void Release(IAssetHandle handle);
 
         /// <summary>
-        /// 指定シーン identity が所有するアセットだけを解放する（Phase 3 / 所有解放専用）。
+        /// 指定シーン identity が所有するアセットだけを解放する（撤去の最後の、所有の解放専用）。
         /// シーン本体の backend Unload は行わない。
         /// registry に「まだ Unload されていない Scene 本体」が残っている状態で呼ぶと
         /// <see cref="System.InvalidOperationException"/> を投げる

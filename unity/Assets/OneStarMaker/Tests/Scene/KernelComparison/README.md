@@ -10,8 +10,8 @@ Scene の寿命の中核（`Scripts/Runtime/SceneSystem/Kernel/`）へ配線し�
 | `Core/ComparisonTrace.cs` | 観測の写し（歩ごと・種類ごとの列）、比べる関数（種類ごとの最初の違い） |
 | `Core/ScriptAgreement.cs` | 一致の判定、台本の数、最後の歩まで出せない台本の名指しの一覧 |
 | `Core/KernelDriver.cs` | 中核の adapter |
-| `Core/ComparisonCases.cs` | 手で書いた台本（写した契約の例 21 件・await の地図 15 件と、足した 31 件）、golden の表 |
-| `Core/GeneratedCases.cs` | 生成した台本（.NET の program が書く。手で編集しない） |
+| `Core/ComparisonCases.cs` | 手で書いた台本（71 本。写した契約の例 21 本・await の地図 15 本と、足した 35 本）、golden の表 |
+| `Core/GeneratedCases.cs` | 生成した台本（330 本。.NET の program が書く。手で編集しない） |
 | `Core/KernelCopyExpectations.cs` | 写した 36 件の期待（.NET の `k1a-copy:<id>` が当てる） |
 | `Core/DiffInjection.cs` | 自己検査の材料 |
 | `DirectorDriver.cs`・`Gated*.cs` | Director の adapter（`TestableSceneDirector` と、段を握る `SceneBase`・`UIView`・`IAssetManagement` の包み） |

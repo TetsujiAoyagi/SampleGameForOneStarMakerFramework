@@ -337,25 +337,24 @@ IScenes.Add("InGame")
   ├─ [1] SceneResourceMap.GetSceneResource("InGame")
   │       → SceneResource (Identity="InGame", Parent="Main", Children=[])
   │
-  ├─ [2] 親シーンの再帰収集
-  │       CollectNecessaryScenes(Parent)
-  │       → ["Main"] がまだ未ロードなら追加対象
+  ├─ [2] 定義の祖先の確認
+  │       → "Main" がまだ出ていなければ、一緒に作る
   │
-  ├─ [3] キャンセル可能窓: SceneBase PreLoad
+  │     どの段の途中でも、Remove・親の撤去・取り下げで止められる。
+  │     今の段の戻りを待って片付ける（05-scene §5.8）
+  │
+  ├─ [3] SceneBase の生成と PreLoad
   │       親 → 子の順で SceneBase を生成（ISceneFactory 経由）
   │       この段階では Unity Scene はロードされていない
-  │       外部 CancellationToken でキャンセル可能
+  │       閉じると ct が取り消されるのは、この段だけ
   │
-  ├─ [4] ★ ポイント・オブ・ノーリターン
-  │       群の根の Unity ロードの開始で群の締切を越える → 以降キャンセル不可（05-scene §5.8）
-  │
-  ├─ [5] Unity Scene ロード
+  ├─ [4] Unity Scene ロード
   │       SceneResource.Load(variant)
   │         → SceneAssetDescription.Load(variant)
   │           → Addressables.LoadSceneAsync(AssetReference, Additive)
   │       親 → 子の順で Additive ロード
   │
-  └─ [6] OnStabled → Ready（要求が個体を返す。05-scene §5.14）
+  └─ [5] OnStabled → Ready（要求が個体を返す。05-scene §5.14）
 ```
 
 ## 11.10 マージ戦略

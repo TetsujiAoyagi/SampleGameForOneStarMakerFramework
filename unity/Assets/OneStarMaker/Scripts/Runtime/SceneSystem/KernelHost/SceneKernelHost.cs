@@ -175,19 +175,20 @@ namespace OneStarMaker.Runtime.SceneSystem
         // ── 閉鎖 ──
 
         /// <summary>
-        /// 閉鎖する。順は、中核の事実を閉じる → hook の取消を頼む → 残った SceneBase を破棄する → 決着を渡す。取消で同期に戻った hook も、
+        /// 閉鎖する。順は、中核の事実を閉じる → 閉鎖の token（IScenes.Closed）を取り消す → 残った SceneBase を破棄する → 決着を渡す。
+        /// 走っている PreLoad へ渡した ct は取り消さない（それだけを待つ hook は、閉鎖では戻らない）。token の取消で同期に戻った hook も、
         /// 破棄の中からの要求も、もう何も始めない。効果を渡している最中に呼ばれても、残りの決着をその場で渡し切ってから戻る。
         /// 実体と asset は返さない（直後の AssetManagement.ReleaseAll が返す）。
         /// </summary>
-        /// <param name="cancelHooks">閉鎖の token を取り消す。例外を投げない事。</param>
+        /// <param name="cancelClosedToken">閉鎖の token を取り消す。例外を投げない事。</param>
         /// <param name="onScenesDisposed">SceneBase の破棄の後、最初の決着の前に 1 回呼ぶ。</param>
-        internal void Close(Action cancelHooks, Action onScenesDisposed)
+        internal void Close(Action cancelClosedToken, Action onScenesDisposed)
         {
             _closed = true;
             _projection.BeginClose();
             _onScenesDisposed = onScenesDisposed;
             _kernel?.BeginDispose();
-            cancelHooks();
+            cancelClosedToken();
             foreach (SceneNode node in _leftBehind)
             {
                 _stages.DisposeScene(node);

@@ -55,6 +55,107 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.AreEqual(1, CompletedCount(reports));
         });
 
+        /// <summary>
+        /// 定義の持ち物の子（必須と逐次）を持つ対象では、PreLoadCompleted と UnitySceneLoading は、子の PreLoad が終わった後、対象の
+        /// 実体のロードが始まる直前に続けて届く。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Progress_WithOwnedChild_WaitsForItsPreLoad(
+            [Values(LoadType.NecessaryAlways, LoadType.IncrementalAlways)] LoadType childLoadType) => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupParentChild("Parent", "Child", childLoadType);
+            var gate = new UniTaskCompletionSource();
+            var childEntered = new UniTaskCompletionSource();
+            var order = new List<string>();
+            Factory.OnCreated = scene =>
+            {
+                var id = scene.SceneResource.Identity;
+                scene.PreLoadAction = async _ =>
+                {
+                    if (id == "Child")
+                    {
+                        childEntered.TrySetResult();
+                        await gate.Task;
+                    }
+
+                    order.Add("PreLoaded:" + id);
+                };
+            };
+            var progress = new InlineProgress<SceneLoadProgress>(p =>
+            {
+                director.UnitySceneLoadCallCounts.TryGetValue("Parent", out var loads);
+                order.Add(p.Phase + ":" + loads);
+            });
+
+            var request = director.Add("Parent", options: new SceneAddOptions { Progress = progress });
+            await childEntered.Task;
+            for (var frame = 0; frame < 3; frame++)
+            {
+                await UniTask.Yield(PlayerLoopTiming.Update);
+            }
+
+            Assert.That(order, Is.EqualTo(new[] { "PreLoadStarted:0", "PreLoaded:Parent" }), "the child is still preloading");
+
+            gate.TrySetResult();
+            await request;
+            await LoadFlowFinished(request);
+            Assert.That(order, Is.EqualTo(new[]
+            {
+                "PreLoadStarted:0", "PreLoaded:Parent", "PreLoaded:Child", "PreLoadCompleted:0", "UnitySceneLoading:0", "Completed:1",
+            }));
+        });
+
+        /// <summary>
+        /// 実体のロードの直前の通知の中で個体を閉じる（Remove か、最後の要求の取り下げ）。実体のロードは始まらず、次の通知も来ず、
+        /// 読んでいない実体の unload も呼ばれない。同じ名前の次の Add は Ready になる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Progress_ClosedInsideTheReport_StartsNoLoad(
+            [Values(SceneLoadPhase.PreLoadCompleted, SceneLoadPhase.UnitySceneLoading)] SceneLoadPhase closeAt,
+            [Values(false, true)] bool withdraw) => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            using var cts = new CancellationTokenSource();
+            var phases = new List<SceneLoadPhase>();
+            SceneRemoval? removal = null;
+            var progress = new InlineProgress<SceneLoadProgress>(p =>
+            {
+                phases.Add(p.Phase);
+                if (p.Phase != closeAt)
+                {
+                    return;
+                }
+
+                if (withdraw)
+                {
+                    cts.Cancel();
+                }
+                else
+                {
+                    removal = director.Remove("TestScene");
+                }
+            });
+
+            var request = director.Add("TestScene", cts.Token, new SceneAddOptions { Progress = progress });
+            var end = await request.Instance!.WhenEnded;
+            Assert.That(end.Reason, Is.EqualTo(withdraw ? SceneEndReason.Withdrawn : SceneEndReason.Removed));
+            Assert.That(request.Status, Is.EqualTo(withdraw ? SceneRequestStatus.Withdrawn : SceneRequestStatus.NotReady));
+            if (removal != null)
+            {
+                Assert.That((await removal).Reason, Is.EqualTo(SceneEndReason.Removed));
+            }
+
+            Assert.That(phases, Is.EqualTo(closeAt == SceneLoadPhase.PreLoadCompleted
+                ? new[] { SceneLoadPhase.PreLoadStarted, SceneLoadPhase.PreLoadCompleted }
+                : new[] { SceneLoadPhase.PreLoadStarted, SceneLoadPhase.PreLoadCompleted, SceneLoadPhase.UnitySceneLoading }));
+            Assert.That(director.UnitySceneLoadCallCounts.ContainsKey("TestScene"), Is.False, "the scene load did not start");
+            Assert.That(director.UnloadCallCount, Is.Zero, "there is nothing to unload");
+
+            Assert.That((await director.Add("TestScene")).IsAvailable, Is.True);
+            Assert.That(director.UnitySceneLoadCallCounts["TestScene"], Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+        });
+
         /// <summary>完了の通知が投げても、要求は Ready のままで、個体は外されない。例外は 1 回だけログする。</summary>
         [UnityTest]
         public IEnumerator Progress_ReportThrows_RequestStaysReady() => UniTask.ToCoroutine(async () =>

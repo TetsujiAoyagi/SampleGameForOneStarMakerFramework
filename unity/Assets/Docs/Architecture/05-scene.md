@@ -158,7 +158,7 @@ SceneBase のライフサイクルフック:
 
 | メソッド | 状態遷移 | CancellationToken | 用途 |
 |---|---|---|---|
-| `OnPreLoadedImpl(ct)` | PreLoading → PreLoaded | **あり**（個体が閉じると取り消される） | 事前リソースの準備 |
+| `OnPreLoadedImpl(ct)` | PreLoading → PreLoaded | **あり**（個体が閉じると取り消される。Director の閉鎖では取り消されない。§5.14 の「閉鎖」） | 事前リソースの準備 |
 | `OnInitialize()` | (WaitLoadChildScene 内。`OnLoadedImpl` の前) | なし | MonoBehaviour の参照取得、Initialize メソッド呼び出し |
 | `OnLoadedImpl(ct)` | (WaitLoadChildScene 内) | 引数はあるが取り消されない | Addressable アセットのロード等 |
 | `OnStabledImpl()` | Stable の後 | なし | Active になった後の開始処理。戻ると Ready（§5.14） |
@@ -749,7 +749,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - 定義の木（`SceneResourceMap`）は、最初の要求の時に 1 回読む。その後に作り直しても読み直さない。
 - 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は、失敗した要求ではなく同期の `ArgumentException` になる。
 - `SceneBase` には `Scenes`（`IScenes`）、`Self`、`ParentScene`、`Transitions`（`ISceneTransitions`。§5.5）が注入される。`SceneVolumes`（`ISceneVolumeQuery`）も注入される。空間政策の体積は寿命の操作と変わる理由が違うので `IScenes` に入れていない。表示（`ILoadingDisplay`）の引数は `IScenes` には無く、表示つきで出す時は `Transitions` を使う（§5.4）。Ready の後に続ける処理は、呼び手が要求の await の後に書く。
-- **進捗。** `SceneAddOptions.Progress` は、個体を作った要求の値だけが使われる。`SceneLoadPhase.Completed` は「この要求が Ready で決着した」の意味で、Ready の公開の後に 1 回だけ届く。その要求が先に取り下げられた・Ready に達しなかった時は届かず、合流した要求の `Progress` にはどの段も届かない。`Report` の例外は 1 回ログし、個体と要求の結果を変えない。
+- **進捗。** `SceneAddOptions.Progress` は、個体を作った要求の値だけが使われる。`SceneLoadPhase.Completed` は「この要求が Ready で決着した」の意味で、Ready の公開の後に 1 回だけ届く。`PreLoadCompleted` と `UnitySceneLoading` は、対象と、一緒に作る子孫（`NecessaryAlways` / `IncrementalAlways`）の PreLoad が全部終わった後、対象の Unity の Scene のロードの直前に続けて届く。その中で個体を閉じれば、ロードは始まらない。その要求が先に取り下げられた・Ready に達しなかった時は届かず、合流した要求の `Progress` にはどの段も届かない。`Report` の例外は 1 回ログし、個体と要求の結果を変えない。
 
 ### 個体の節目と Ready
 
@@ -816,7 +816,8 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 ### 閉鎖
 
-- Dispose は最初に一度だけ、次の順で閉じる: (1) 閉鎖の事実を固定する。以後の Add / Remove は拒否し（Add は `Rejected(DirectorClosed)`。どちらも await は `ObjectDisposedException`）、走っている hook が戻っても何も始めない。(2) `Closed` を知らせ、走っている PreLoad の `ct` を取り消す。(3) 残っている `SceneBase` を破棄する。(4) 未決着の要求と撤去を決着させる。(4) までを `Dispose` の中で行い、hook の戻りは待たない。二度目の Dispose は何もしない。
+- Dispose は最初に一度だけ、次の順で閉じる: (1) 閉鎖の事実を固定する。以後の Add / Remove は拒否し（Add は `Rejected(DirectorClosed)`。どちらも await は `ObjectDisposedException`）、走っている hook が戻っても何も始めない。(2) `Closed` を取り消して知らせる。(3) 残っている `SceneBase` を破棄する。(4) 未決着の要求と撤去を決着させる。(4) までを `Dispose` の中で行い、hook の戻りは待たない。二度目の Dispose は何もしない。
+- 閉鎖は、走っている `OnPreLoadedImpl` の `ct` を取り消さない（`ct` が取り消されるのは、`Remove`・親の撤去・取り下げ・失敗で個体が閉じた時だけ）。閉鎖で待ちをやめたい hook は、`Scenes.Closed` も見る。`ct` だけを待つ hook は、閉鎖の後も戻らない。
 - `Closed` の購読者と `Dispose(bool)` の例外は記録して隔離し、解体を最後まで行う。
 - 未決着の要求と `Remove` の await は `ObjectDisposedException`、終わっていない個体は `DirectorClosed` で終わり、`Removed` の通知は出さない。閉鎖の前に固定した結果（Ready、`ReleaseFailed` の終わり、決着した撤去）は変えない。閉鎖の前に固定してまだ届いていなかった結果は、その値のまま (3) の後に届く。
 - `DirectorClosed` は資源の解放でも次の切替の許可でもない。実資源の解放は解体の後の `ReleaseAll`（§5.8）が持つ。始まった利用者コードの内部・物理 I/O の強制中断は保証しない。

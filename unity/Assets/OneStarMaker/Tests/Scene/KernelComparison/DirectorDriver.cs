@@ -372,14 +372,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
         private void DisposeDirector()
         {
-            // 閉鎖の後は何もログしない。まだ決着していない失敗は、閉鎖までに出た行数のままになる。
-            for (int i = 0; i < _faults.Count; i++)
-            {
-                (string text, bool logged) = _faults[i];
-                _faults[i] = (text, logged && _errorLogs.Any(m => m.Contains(text)));
-            }
-
-            _ownCancellations = Math.Min(_ownCancellations, _errorLogs.Count(IsCancellation));
+            // 閉鎖の前に失敗させた段も、1 行ログしたはずの物として数え続ける。片付けの途中で閉じて、まだログしていない失敗が在る台本は
+            // ログの照合で落ちる（今の台本には無い）。実際の行数へ期待を合わせると、出るはずの行の欠落が見えなくなる。
             _disposed = true;
             _director.Dispose();
         }
@@ -672,16 +666,25 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             return null;
         }
 
-        /// <summary>同じ名前の、まだ Dispose されていない一番前の SceneBase（実体の unload・ReleaseScene は名前だけを渡す）。</summary>
-        private GatedScene? LiveSceneOf(string identity, bool latest)
-        {
-            IEnumerable<GatedScene> live = _scenes.Where(s => s.Identity == identity && !s.IsDisposed && InstOf(s) != null);
-            return latest ? live.LastOrDefault() : live.FirstOrDefault();
-        }
+        /// <summary>
+        /// 同じ名前の、まだ Dispose されていない SceneBase（実体の unload・ReleaseScene は名前だけを渡す）。多くて 1 つである事は、
+        /// 作られた時に確かめる（<see cref="OnSceneCreated"/>）。
+        /// </summary>
+        private GatedScene? LiveSceneOf(string identity)
+            => _scenes.FirstOrDefault(s => s.Identity == identity && !s.IsDisposed && InstOf(s) != null);
 
         // ── Director からの呼び出し ─────────────────────────────────
 
-        internal void OnSceneCreated(GatedScene scene) => _scenes.Add(scene);
+        internal void OnSceneCreated(GatedScene scene)
+        {
+            // 次の世代の SceneBase は、旧い世代の Dispose の後に作られる。重なると、名前だけの呼び出しをどちらの世代の物とも読めてしまう。
+            if (_scenes.Any(s => s.Identity == scene.Identity && !s.IsDisposed))
+            {
+                _failure ??= "旧い世代の SceneBase が残る間に、次の世代の SceneBase が作られた: " + scene.Identity;
+            }
+
+            _scenes.Add(scene);
+        }
 
         private void OnEvent(SceneEvent e)
         {
@@ -875,7 +878,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         /// <summary>実体の unload。実体のロードを始めていない世代へ呼べば、道具の不成立にする（中核にその段は無い）。</summary>
         private UniTask UnloadAction(string identity)
         {
-            GatedScene? scene = LiveSceneOf(identity, false);
+            GatedScene? scene = LiveSceneOf(identity);
             Inst? inst = scene == null ? null : InstOf(scene);
             if (scene == null || inst == null || !inst.PhysicalStarted)
             {
@@ -890,7 +893,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         internal void OnReleaseScene(string identity)
         {
             Observe();
-            GatedScene? scene = LiveSceneOf(identity, false);
+            GatedScene? scene = LiveSceneOf(identity);
             Inst? inst = scene == null ? null : InstOf(scene);
             if (inst == null)
             {
@@ -917,7 +920,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _objects.Add(go);
             GatedViews.View view = go.AddComponent<GatedViews.View>();
             view.Driver = this;
-            view.Owner = LiveSceneOf(identity, true);
+            view.Owner = LiveSceneOf(identity);
             return new[] { go };
         }
 

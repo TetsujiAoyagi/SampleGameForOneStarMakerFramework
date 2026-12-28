@@ -258,7 +258,7 @@ Addressables グループ登録 (既存の AddressablesGroupSyncFilter を流用
 
 | # | ルール | 施行方法 | 強制力 |
 |---|---|---|---|
-| R-1 | 重量アセット（テクスチャ群・プレハブ群）は `OnPreLoadedImpl` の `Assets.LoadAsync` でプリフェッチする（キャンセル窓内 = 高速通過時に中止可能）。Unity シーン本体は参照とレイアウトのみの軽量構成とし、PoNR 区間を最小化する | セルテンプレート + コードレビュー | 規約 |
+| R-1 | 重量アセット（テクスチャ群・プレハブ群）は `OnPreLoadedImpl` の `Assets.LoadAsync` でプリフェッチする（PreLoad の間は `ct` が取り消されるので、高速通過の時に中止できる）。Unity シーン本体は参照とレイアウトのみの軽量構成とし、取り消せずに戻りを待つロードを短くする | セルテンプレート + コードレビュー | 規約 |
 | R-2 | セルは UIView を持たない | CellScene 基底クラスが UIView 検索を行わない | 構造的強制 |
 | R-3 | 距離政策の候補を遷移（`Switch` / `GoBack`）に乗せない（D-5） | 遷移の層が、進行の印・表示・履歴に触る前に対象 `SceneResource.StreamByDistance` を検査し、候補なら `InvalidOperationException` | 構造的強制 |
 | R-4 | セルの `LoadingDisplayType` は常に `None` | Controller が固定値で呼ぶ | 構造的強制 |

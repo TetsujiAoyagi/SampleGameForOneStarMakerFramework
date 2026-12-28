@@ -81,7 +81,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private bool IsClosed => _closed.IsCancellationRequested;
 
-        /// <summary>段を 1 つ行う。kernel は、Initialize の後に個体が閉じたかを問うためだけに使う。</summary>
+        /// <summary>段を 1 つ行う。kernel は、段の途中で呼んだ利用者の code が個体を閉じたかを問うためだけに使う。</summary>
         internal async UniTask<KernelStageResult> Run(SceneKernel kernel, SceneNode node, KernelStage stage)
         {
             try
@@ -148,6 +148,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return KernelStageResult.Succeeded;
 
                 case KernelStage.PhysicalLoad:
+                    if (!ReportLoadStart(kernel, node))
+                    {
+                        return KernelStageResult.Canceled; // 実体はまだ何も確保していないので、返す物も無い。
+                    }
+
                     (node.BackendSceneLoaded, node.Roots) = await _load(
                         identity, node.Resource, node.Add?.Priority ?? SceneAddCall.DefaultPriority);
                     return KernelStageResult.Succeeded;
@@ -240,25 +245,38 @@ namespace OneStarMaker.Runtime.SceneSystem
                 node.PreLoadHookStarted = true;
                 await scene.ExecutePreLoad(cancel.Token);
 
-                // 共有の context と進捗は、求められた個体だけに渡す。
-                if (node.CreatedBy is { } own && !IsClosed)
+                // 共有の context は、求められた個体だけに渡す。
+                if (node.CreatedBy?.Context is { } context && !IsClosed)
                 {
-                    if (own.Context != null)
-                    {
-                        scene.SetContext(own.Context);
-                    }
-
-                    own.Progress?.Report(new SceneLoadProgress(SceneLoadPhase.PreLoadCompleted, true, own.Identity));
-                    if (!IsClosed)
-                    {
-                        own.Progress?.Report(new SceneLoadProgress(SceneLoadPhase.UnitySceneLoading, false, own.Identity));
-                    }
+                    scene.SetContext(context);
                 }
             }
             finally
             {
                 node.PreLoadCancel = null;
             }
+        }
+
+        /// <summary>
+        /// 求められた個体の進捗へ、PreLoad の完了と実体のロードの開始を知らせる。実体の段は、定義の持ち物の子孫の PreLoad が全部
+        /// 終わってから始まるので、「全部の PreLoad が終わった」と言えるのはここである。偽なら、受け手が通知の中で個体か Director を
+        /// 閉じたので、ロードを始めない。
+        /// </summary>
+        private static bool ReportLoadStart(SceneKernel kernel, SceneNode node)
+        {
+            if (node.CreatedBy is not { Progress: { } progress } own)
+            {
+                return true;
+            }
+
+            progress.Report(new SceneLoadProgress(SceneLoadPhase.PreLoadCompleted, true, own.Identity));
+            if (kernel.IsClosed(node.Facts))
+            {
+                return false;
+            }
+
+            progress.Report(new SceneLoadProgress(SceneLoadPhase.UnitySceneLoading, false, own.Identity));
+            return !kernel.IsClosed(node.Facts);
         }
 
         /// <summary>走っている PreLoad へ取消を頼む。利用者の callback の例外は 1 つずつ記録し、撤去は続ける。</summary>
