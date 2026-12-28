@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（修正 head の Smoke 完了。発見 C と C′ が修正差分を確認）
+- status: `C`（修正差分のレビュー収束。固定 head の判定 C へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -28,10 +28,11 @@
 - revision 3 統合後レビューの所見原本: `phase-c-findings-r3-integrated.json`。別々に確定した発見 C と C′ 独立実装レビューをローカル固定済み（未昇格）。Phase B と Phase D 向け。
 - revision 3 の差し戻し修正結果: `phase-b-r3-f268597b.json`。固定全差分、修正差分、T0・限定 T1 の原本をローカル固定済み（未昇格）。
 - 差し戻し修正後の Smoke 原本: `smoke-r3-f268597b.json`。ローカル固定済み（未昇格）。
+- revision 3 修正差分の所見原本: `phase-c-findings-r3-f268597b.json`。別々に確定した発見 C と C′ の所見をローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 発見 C と C′ 独立実装レビュー（修正差分）。
-  - 次の作業: 固定されている修正差分、T0・T1、Smoke を取得して確認する。発見 C は前巡の指摘の解消を、C′ は盲検入力から修正の影響を独立して確認する。所見が揃ってから突き合わせる。
-  - 必要な権限と停止規則: 同一 Windows ユーザーで Artifact Storage の原本を別プロセスで取得する。判定 C の Unity 実行はレビュー収束後。
+  - 次の担当: 判定 C（実装・発見レビューとは別の新規 session）。
+  - 次の作業: 固定版、凍結契約、修正後 T0/T1・Smoke、レビュー収束を照合する。§5 の描画あり限定 run、誤実装 patch M1〜M8（M3・M7 は a/b）、`-Only E1` を原本と終了状態で判定する。判定所見を含まない固定証拠を別の C′ へ引き渡す。
+  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、分離 checkout/cache と承認済み sandbox 外のテスト経路を使う。凍結条件の不成立は原本を保全し、B 適応または Phase A 再開へ分類する。
 
 ## 1. 目的と対象外
 
@@ -399,6 +400,11 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 7. Phase C
 
+### Revision 3 修正差分の確認
+
+- 発見 C（`/root/discovery`、`gpt-6.1-terra`）は `f268597bd73cde9b65eb5e96a721af9c715523c5` で前巡の AC2 と M2/M3a/M3b の観測経路を静的に閉鎖し、新規阻害なし。M3b は同一呼出の read lease 解放後の世代判定だけを mutation で省き、他の安全確認、資源の返却・記録と再 hash を維持する。各名指し assertion の実測は判定 C が担う。
+- 発見 C と独立実装レビューの修正差分所見を別々に確定して突き合わせ、未解決の阻害はなし。判定 C、証拠の監査、全回帰は未実施。所見原本は §0。
+
 ### Revision 3 統合後の発見 C（Phase B へ差し戻し）
 
 - `996bc9260baaba1715ed42c718edbf8c4d861c74` を発見 C（`/root/discovery`、`gpt-6.1-terra`）と C′ が同じ固定入力で別々に読んだ。両記録を確定後に突き合わせた。発見 C は構造適合を確認し、contract-audit のエラーと警告は 0。次の 2 群を未解決の阻害として Phase B に戻す。
@@ -420,6 +426,10 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
 
 ## 8. Phase C'
+
+### Revision 3 修正差分の独立実装レビュー
+
+- 完了（対象 `f268597bd73cde9b65eb5e96a721af9c715523c5`）。前巡の C′ 担当 `/root/implementation_review`（`gpt-6-luna`）が凍結契約、固定全差分と修正差分、T0・T1・Smoke を取得し、修正の影響経路を盲検で確認。阻害なし。発見 C・実装とは別 session、同じ OpenAI 系列。証拠の監査は未実施。
 
 ### Revision 3 統合後の独立実装レビュー
 
