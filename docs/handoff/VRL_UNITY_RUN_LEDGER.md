@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `A`（revision 4、A3 凍結済み。別 session の Phase B 着手可）
+- status: `B`（実装済み。発見 C と独立レビュー待ち）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
-- implementation head commit: 未固定
+- implementation head commit: a84cf14147723715b1f306f99d39fe91e4bcf7b9
 - A3 凍結記録: **凍結済み**。承認者は owner（依頼者）、2026-12-29、対象は revision 4（レビュー済みの版は `9a1afd4ea878ed230c254c7838690451253bcc8a`）。根拠: [外部計画の再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374#issuecomment-8166953739) が前回の 2 件の解消と阻害指摘なしを確認し、owner が「コメントを確認し、必要なら対応した後に凍結」と指示した。追加の対応は無かった。凍結の commit は、この記録・票・状態の表記だけを変え、§1〜§5 の設計・条件を変えていない（A3 統合案は revision 3。revision 1・2 は A2 の入力版で、commit していない）
 - risk: `high`（PC 上の全 Unity test run が通る runner の変更で、記録の誤りは誤った採用の元になる）
 - owner: root（依頼者）
@@ -16,11 +16,11 @@
 - Phase A snapshot の取得案内・状態: 別の配布はしない。凍結の commit のこの文書と、上の base がその代わりになる（Git 外の補助入力なし）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の担当: Phase B（実装）。次の作業: §4 の順に実装し、§2.5 の test を書く。読む範囲は §0〜§5（§5.1 は、決定の経緯を確かめる時だけ）。
-  - 開始の照合: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事、上の凍結記録、対象 revision 4。
-  - 権限: offline の PowerShell の test（§5 の 8 本）と機械検査は流してよい。Unity の test・Build は流さない。test は本物の置き場（`UnityRunAttempts`）へ書かない。
-  - 停止して Phase A へ戻す条件: §4 の「Phase A へ差し戻す条件」。
-  - 出口: 実装を commit して PR へ push し、implementation head 欄、§6、この票、PR の状態ブロックを更新して終える。次は発見 C と独立レビュー（操作・実行時・目視の条件が無いので、動作確認は対象なし）。判定 C の patch（P1〜P9）は B では作らない。
+  - 次の担当: 発見 C と独立レビュー（同じ head を読む。独立レビューには発見 C の所見を渡さない）。次の作業: implementation base から implementation head までの差分を、§2.2〜§2.5 と §3 に照らして読む。読む範囲は §0〜§6（§5.1 は、決定の経緯を確かめる時だけ）。動作確認は対象なし（操作・実行時・目視の条件が無い）。
+  - 開始の照合: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
+  - 権限: §5 の offline の test 8 本と機械検査は流してよい。Unity の test・Build は流さない（Unity の起動は全回帰ゲートの 1 回だけ）。test は本物の置き場（`UnityRunAttempts`）へ書かない。
+  - 停止規則: §2.8 の停止規則と、§4 の「Phase A へ差し戻す条件」。
+  - 引き渡さないもの: Phase B の作業の log と probe（判定の根拠にしない）。誤った実装の patch（P1〜P9）は作っていない。判定 C の担当が §5 の言明から書く。
 
 着手の根拠: プログラムは VR-L を「手動の往復や未報告の試行が問題になった時」とし、判定 C に達する 3 スライスの集計の後に決めるとしていた。owner が 2026-12-29 に着手（Phase A の A3 統合まで）を指示した。集計を待たない。
 
@@ -305,7 +305,18 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 実装: §4 の順に行った。`UnityRunLedger.psm1`（記録の形・番号・書込み・元の版の採取・一巡の ID の検査）、`run-tests.ps1`（書く時点と終わり方の判断）、§2.5 の test（L 8 本、R 11 本）、既存の test の偽の provider、README の節、workflow の step、`reviewedDigest`。
+- 確認（offline だけ。どれも終了コード 0・失敗 0）: `UnityRunLedger` 8 件、`UnityTestRunner` 47 件（既存 36 件を含む）、`UnityObservation` 16、`UnityRunSlot` 16、`WatchUnityRun` 22、`ScenarioUnity` 31、`UnityGate` 21、`RegressionGateTiming` 9。既存の 7 本は変更前にも流し、全部通っていた。`contract-audit` errors 0、`docs-audit` errors 0（warnings 7 は既存）、`offline-test-scope.tests.ps1` 451 件。後の 6 本は commit の直前の作業ツリーで流し、その後の変更は `reviewedDigest` の 1 行だけ。
+- 差分 0 の確認: `UnityRunSlot.psm1`、`UnityRunSlotPolicy.psm1`、`UnityChecks.psm1`、`Scenario*.psm1`、`watch-unity-run.ps1`。`step.json`・`run-slot.json` の形と入口の引数も変えていない。test の後に、本物の置き場は作られていなかった。
+- HANDOFF との差: 契約・条件・outcome の意味に差は無い。行数だけが §3 の見積りを超えた。`run-tests.ps1` は +71（456 行。記録の失敗の扱いを 4 つの小さい関数に分けた）、`UnityRunLedger.Tests.ps1` は 416 行、`UnityTestRunner.Tests.ps1` は +311 行（見積りは +約 50、約 220、+約 170）。
+- 範囲外で見つけた事（直していない）: `UnityTestRunner.Tests.ps1` の `-Filter` は効かず、常に全件が流れる（`run-tests.ps1` を読み込む時に、同名の引数の既定値で空に戻る）。新しい `UnityRunLedger.Tests.ps1` は、読み込みの前に値を写して避けた。
+- 未実行: Unity の test・Build、本物の既定の置き場への書込み、実の console の Ctrl+C、誤った実装の patch（P1〜P9）。
+- implementation head commit: a84cf14147723715b1f306f99d39fe91e4bcf7b9
+- Phase B 担当・モデル・ベンダー: Opus 5.6・Anthropic
+
+### 動作確認
+
+対象なし（操作・実行時・目視の条件が無い）。
 
 ## 7. Phase C
 
