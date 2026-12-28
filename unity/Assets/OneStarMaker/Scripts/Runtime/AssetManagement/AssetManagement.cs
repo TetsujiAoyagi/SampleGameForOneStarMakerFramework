@@ -121,6 +121,8 @@ namespace OneStarMaker.Runtime.AssetManagement
             ThrowIfBindDestroyed(owner);
             // 封じた後は registry・cache・in-flight のどれからも、記録した key 以外を返さない。
             RejectIfSealed(key);
+            // 同じ取り消し済みの要求が、ほかの所有者の有無で成功にも取消にもならないよう、registry を見る前に決める。
+            ct.ThrowIfCancellationRequested();
             if (_registry.TryGetAsset(key.Canonical, out var existing))
                 return AcquireHandle<T>(key, existing.Backend, owner);
             if (_cache != null && _cache.TryTake(key.Canonical, out var cached))

@@ -1,8 +1,11 @@
 #nullable enable
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.AssetDescriptions;
@@ -142,6 +145,131 @@ namespace OneStarMaker.Tests.AssetManagement
             Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CancelingOneRequest_LeavesTheSharedLoadToTheOther(bool cancelFirst)
+        {
+            using var first = new CancellationTokenSource();
+            using var second = new CancellationTokenSource();
+            var early = Load(AssetOwner.Manual, first.Token);
+            var late = Load(AssetOwner.App, second.Token);
+            AssertPending(early, late);
+            var (canceled, kept) = cancelFirst ? (early, late) : (late, early);
+            var source = cancelFirst ? first : second;
+
+            source.Cancel();
+
+            AssertCanceledBy(canceled, source.Token);
+            Assert.That(kept.Status, Is.EqualTo(UniTaskStatus.Pending));
+            var token = NewToken("shared");
+            Assert.That(_backend.AssetLoads[0].TrySetResult(token), Is.True, "共有のロードは止まっていない");
+            var handle = Result(kept);
+            Assert.That(_assets.GetOwners(Key), Is.EqualTo(new[] { cancelFirst ? AssetOwner.App : AssetOwner.Manual }));
+            Assert.That(_backend.AssetLoads, Has.Count.EqualTo(1));
+            _assets.Release(handle);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        }
+
+        [Test]
+        public void CancelingEveryRequest_ReturnsTheLoadedTokenOnce()
+        {
+            using var first = new CancellationTokenSource();
+            using var second = new CancellationTokenSource();
+            var early = Load(AssetOwner.Manual, first.Token);
+            var late = Load(AssetOwner.App, second.Token);
+            first.Cancel();
+            second.Cancel();
+            AssertCanceledBy(early, first.Token);
+            AssertCanceledBy(late, second.Token);
+
+            var token = NewToken("unwanted");
+            _backend.AssetLoads[0].TrySetResult(token);
+
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+            Assert.That(_assets.GetOwners(Key), Is.Empty);
+            Assert.That(_assets.LoadedAssetCountForTests, Is.Zero);
+        }
+
+        [Test]
+        public void CancelingAfterTheAcquisition_StillDeliversTheHandle()
+        {
+            using var second = new CancellationTokenSource();
+            async UniTask CancelTheOther()
+            {
+                _assets.Release(await Load(AssetOwner.Manual));
+                second.Cancel();
+            }
+
+            var early = CancelTheOther();
+            var late = Load(AssetOwner.App, second.Token);
+            var token = NewToken("shared");
+            _backend.AssetLoads[0].TrySetResult(token);
+
+            early.GetAwaiter().GetResult();
+            Assert.That(second.IsCancellationRequested, Is.True);
+            var handle = Result(late);
+            Assert.That(_assets.GetOwners(Key), Is.EqualTo(new[] { AssetOwner.App }));
+            _assets.Release(handle);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        }
+
+        [Test]
+        public void LoadFailure_ReachesEveryRequestThatIsStillWaiting()
+        {
+            using var second = new CancellationTokenSource();
+            var early = Load(AssetOwner.Manual);
+            var late = Load(AssetOwner.App, second.Token);
+            var gone = Load(AssetOwner.App, second.Token);
+            var waiting = Load(AssetOwner.App);
+            second.Cancel();
+            var failure = new InvalidOperationException("load failed");
+            _backend.AssetLoads[0].TrySetException(failure);
+
+            Assert.That(ObserveFailure(early), Is.SameAs(failure));
+            Assert.That(ObserveFailure(waiting), Is.SameAs(failure));
+            AssertCanceledBy(late, second.Token);
+            AssertCanceledBy(gone, second.Token);
+        }
+
+        [UnityTest]
+        public IEnumerator CancelingFromAnotherThread_ResumesOnTheMainThread() => UniTask.ToCoroutine(async () =>
+        {
+            using var source = new CancellationTokenSource();
+            var main = Thread.CurrentThread.ManagedThreadId;
+            var resumedOn = 0;
+            async UniTask Wait()
+            {
+                try { await Load(AssetOwner.Manual, source.Token); }
+                catch (OperationCanceledException) { resumedOn = Thread.CurrentThread.ManagedThreadId; }
+            }
+
+            var wait = Wait();
+            await Task.Run(source.Cancel);
+            await wait;
+
+            Assert.That(resumedOn, Is.EqualTo(main));
+            var token = NewToken("unwanted");
+            _backend.AssetLoads[0].TrySetResult(token);
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        });
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CanceledToken_IsRefusedWhetherOrNotTheAssetIsLoaded(bool loaded)
+        {
+            var token = NewToken("already loaded");
+            _backend.SyncLoad = () => token;
+            if (loaded) _assets.LoadAppAssetSync<TextAsset>(Key);
+            using var source = new CancellationTokenSource();
+            source.Cancel();
+
+            AssertCanceledBy(Load(AssetOwner.Manual, source.Token), source.Token);
+
+            Assert.That(_assets.GetOwners(Key), Is.EqualTo(loaded ? new[] { AssetOwner.App } : Array.Empty<AssetOwner>()));
+            Assert.That(_backend.AssetLoads, Is.Empty);
+            Assert.That(_backend.Released, Is.Empty);
+        }
+
         [Test]
         public void SyncWinnerKeepsItsToken() => VerifyCompetingTokens(syncWins: true, releaseThrows: false);
 
@@ -275,8 +403,15 @@ namespace OneStarMaker.Tests.AssetManagement
             return null;
         }
 
-        private UniTask<IAssetHandle<TextAsset>> Load(AssetOwner owner)
-            => _assets.LoadAssetAsync<TextAsset>(Key, owner);
+        private UniTask<IAssetHandle<TextAsset>> Load(AssetOwner owner, CancellationToken ct = default)
+            => _assets.LoadAssetAsync<TextAsset>(Key, owner, ct);
+
+        private static void AssertCanceledBy(UniTask<IAssetHandle<TextAsset>> load, CancellationToken token)
+        {
+            Assert.That(load.Status, Is.EqualTo(UniTaskStatus.Canceled));
+            var canceled = Assert.Catch<OperationCanceledException>(() => Result(load));
+            Assert.That(canceled!.CancellationToken, Is.EqualTo(token));
+        }
 
         private void AssertPending(UniTask<IAssetHandle<TextAsset>> first, UniTask<IAssetHandle<TextAsset>> second)
         {

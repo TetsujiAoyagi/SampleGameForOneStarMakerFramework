@@ -25,6 +25,8 @@ namespace OneStarMaker.Tests.AssetManagement
         {
             var load = new UniTaskCompletionSource<IBackendAsset>();
             AssetLoads.Add(load);
+            // 実物と同じく、受けた token の取消でロードごと失敗する。
+            if (ct.CanBeCanceled) ct.Register(() => load.TrySetCanceled(ct));
             return load.Task;
         }
 

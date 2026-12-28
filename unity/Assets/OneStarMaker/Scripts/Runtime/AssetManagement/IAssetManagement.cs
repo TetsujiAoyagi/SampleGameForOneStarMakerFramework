@@ -12,8 +12,12 @@ namespace OneStarMaker.Runtime.AssetManagement
     /// </summary>
     public interface IAssetManagement
     {
-        /// <summary>指定キーのアセットを非同期ロードし、owner の寿命に紐付ける。</summary>
-        /// <exception cref="System.OperationCanceledException">取得の確定までに Bind 先が破棄された。</exception>
+        /// <summary>
+        /// 指定キーのアセットを非同期ロードし、owner の寿命に紐付ける。同じキーのロードが走っていれば合流する。
+        /// <paramref name="ct"/> が止めるのは、この要求の待ちだけで、合流したほかの要求は続く。取得が確定した後の取消は効かず、handle が
+        /// 返る。取り消し済みの token を渡した要求は、アセットが読み込み済みでも取消で終わる。
+        /// </summary>
+        /// <exception cref="System.OperationCanceledException">取得の確定までに ct が取り消されたか、Bind 先が破棄された。</exception>
         UniTask<IAssetHandle<T>> LoadAssetAsync<T>(AssetKey key, AssetOwner owner, CancellationToken ct = default)
             where T : Object;
 
