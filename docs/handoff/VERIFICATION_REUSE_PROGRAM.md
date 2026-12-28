@@ -2,7 +2,7 @@
 
 ## 0. 引継ぎ票
 
-- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。この文書のマージと VR-0 の Phase A の着手は、2026-12-29 に owner が「#369 のマージ後に #372 をマージし、その後 VR-0」の順で指示した。#369 は `4f3a61bb1b3070b8887939860a4c2c685b492054` で `develop` に入った（§1 と §9 の「未統合」は固定版の時点の記述）。VR-0 は、owner が専用の A3 を 2026-12-29 に凍結し、規則を [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で入れて完了した。VR-0 のほかのスライスの着手、実行費、B の観測を採用する例外は未承認。
+- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。この文書のマージと VR-0 の Phase A の着手は、2026-12-29 に owner が「#369 のマージ後に #372 をマージし、その後 VR-0」の順で指示した。#369 は `4f3a61bb1b3070b8887939860a4c2c685b492054` で `develop` に入った（§1 と §9 の「未統合」は固定版の時点の記述）。VR-0 は、owner が専用の A3 を 2026-12-29 に凍結し、規則を [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で入れて完了した。VR-0 と、VR-L の Phase A のほかのスライスの着手、実行費、B の観測を採用する例外は未承認。
 - branch: `codex/verification-reuse-program` → `develop`。task: `verification-reuse-program`。
 - implementation base commit: fd587b2241f690a921208ea0eb4d42c669424a43
 - implementation head commit: 未固定
@@ -10,7 +10,7 @@
 - expires: 2027-03-31 または全項目の移管・置換時。期限に owner が継続・終了を判断する。harvest to: 工程の `flow.md` と `review-evidence.md`、各実装の `tools/SceneKernelOfflineTests/README.md`、`tools/Harness/README.md` と CI の注釈。実装した契約だけを移す。
 - A の固定入力はこの tracked 文書と上記 base、§1 の参照版。Git 外の補助入力なし。Phase A snapshot の別配布、B result、判定 Evidence、C' blind bundle は未生成。Linux での `workflow-task.ps1 start` は `store-root-unavailable`。Windows の台帳を代造せず、実ストアの操作・移行・終了はしない。利用時は対応する Windows 担当が各 task を開始する。
 - [第 2 版の凍結条件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) と [引継ぎ票・決定記録 D1、D2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3a5bf5a02bf72ff8910a2d50a478f5fa345b0ee8/docs/handoff/VERIFICATION_REUSE_PROGRAM.md#L3-L17) はそのまま保存。[K2c 進行役の報告](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#issuecomment-8151445662) を受け、今後の着手順と試行の記録方法は第 3 版に更新した。既存のスライス・他の PR に遡及しない。
-- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。`VR-0` は完了し、後続へ送る物は §9.4 にまとめた。次のスライスはまだ始めない。規則の導入の後に判定 C に達する次の 3 スライスを §9.1 のとおり集計し、次に進むかを決める。進む時は、そのスライスの計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
+- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。`VR-0` は完了し、後続へ送る物は §9.4 にまとめた。VR-L は、owner が 2026-12-29 に集計を待たずに着手（Phase A の A3 統合まで）を指示した。計画は [VR-L の HANDOFF](VRL_UNITY_RUN_LEDGER.md) に在り、未凍結。ほかのスライスはまだ始めない。規則の導入の後に判定 C に達する次の 3 スライスを §9.1 のとおり集計し、次に進むかを決める。進む時は、そのスライスの計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
 
 **最初に減らすのは、判定 C の初回に繰り返す検査。** 例えば CI が既に実行した通常の .NET の検査が当該条件を満たせば、判定担当が原本を照合し、その検査本体のローカル起動は 0。測定が別に必要なら測定だけ残す。追加の比較が要る時は、どの保証を確認するかを費用の申請前に確かめる。
 
@@ -360,7 +360,7 @@ Unity では §7 の依存と §5 の累積差分を確認する。以下は独�
 | 順・スライス | 依存、次へ進む条件 | 1 機会の削減見込みと根拠 | 保守費 |
 |---|---|---|---|
 | 1 VR-0　判定 C の初回と起動前の規則 | §2.1〜2.3。既存 T0・原記録・取得手順だけ。#369 統合、runner、VR-1 を待たない。規則の文は [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で入れ、導入後に A3 で凍結する計画から適用する | 通常群・固定版の重複を実際に省けた時間から準備・照合費を引く。K2c は旧版の CI 代替 0、通常群の追加短縮も未立証。測定込み 27 分・旧版延べ 17 分・比較 55 分を足さない | 小。規則と票 2 行、例題照合と実費の記録 |
-| 条件付き VR-L　runner の追記 | VR-0 後。手動の往復や未報告の試行が問題になり §4 の経路が成立する時。既存の永続記録で足りれば拡張しない | K2c 規模で進行役が 20 回指示する案を 1 巡にできる。現行からの起動短縮は 0、追加を防いだ記入時間は未測定 | 中〜高。全入口、異常終了、版と保持。Harness の変更は全 patch に影響 |
+| 条件付き VR-L　runner の追記 | VR-0 後。手動の往復や未報告の試行が問題になり §4 の経路が成立する時。既存の永続記録で足りれば拡張しない。2026-12-29 に owner の指示で Phase A に着手（[計画](VRL_UNITY_RUN_LEDGER.md)、未凍結） | K2c 規模で進行役が 20 回指示する案を 1 巡にできる。現行からの起動短縮は 0、追加を防いだ記入時間は未測定 | 中〜高。全入口、異常終了、版と保持。Harness の変更は全 patch に影響 |
 | 条件付き VR-1　Unity T1・C・patch | VR-0、VR-L 相当の記録、§5.1〜2・§8。実装前に模擬引渡しで再利用できる patch が 1 行以上。候補・保留だけなら進まない | #260 の平均で余分な 1 本が約 93 秒、10 本が約 15 分（timeout 込み）。既に省ける時・K2c 初回は起動短縮 0 | 中。入力表、累積差分、照合例、CI 宣言 |
 | 別系統 VR-2 費用と重複起動の制御 | VR-0 と §6。VR-1 の採否と独立。重複起動・承認の取り違えが残る入口から | 直列化そのものは 0 分。防いだ重複分だけ | 中〜高。Windows の排他、異常終了、権限 |
 | 別系統 VR-5 全回帰 | VR-0。VR-1・2 と独立に、既存の例外と失敗後の限定条件を照合 | #302 の 52→1.3 分は既存効果。誤って全件を選ぶ場合に防げる規模。通常の最終 1 回、製品修正の追加短縮は 0 | 中。leaf と例外、証拠保持 |
