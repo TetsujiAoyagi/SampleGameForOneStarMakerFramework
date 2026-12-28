@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 3 の差し戻し修正と限定 T1 を完了。修正 head の動作確認へ引継ぎ）
+- status: `C`（修正 head の Smoke 完了。発見 C と C′ が修正差分を確認）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -27,10 +27,11 @@
 - develop 取り込み後の Smoke 原本: S5-c2 取得案内の `smoke-r3-develop-18cc6e61.json`。ローカル固定済み（未昇格）。発見 C・C′ 独立実装レビューへ引き渡し、受取側で取得・閲覧する。
 - revision 3 統合後レビューの所見原本: `phase-c-findings-r3-integrated.json`。別々に確定した発見 C と C′ 独立実装レビューをローカル固定済み（未昇格）。Phase B と Phase D 向け。
 - revision 3 の差し戻し修正結果: `phase-b-r3-f268597b.json`。固定全差分、修正差分、T0・限定 T1 の原本をローカル固定済み（未昇格）。
+- 差し戻し修正後の Smoke 原本: `smoke-r3-f268597b.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: Phase B 後の動作確認（修正担当と別の session）。
-  - 次の作業: 修正 head と引継ぎ commit、Draft PR の状態欄、凍結と修正結果を確認し、新規 RunId で §5 の Smoke を実行する。原本で期待との差を確認した後、発見 C と C′ 独立実装レビューに修正差分を渡す。
-  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、Harness の検証用 checkout、分離 NTFS cache を使う。E1、誤実装 patch、全回帰はレビュー収束後の判定 C 以降。
+  - 次の担当: 発見 C と C′ 独立実装レビュー（修正差分）。
+  - 次の作業: 固定されている修正差分、T0・T1、Smoke を取得して確認する。発見 C は前巡の指摘の解消を、C′ は盲検入力から修正の影響を独立して確認する。所見が揃ってから突き合わせる。
+  - 必要な権限と停止規則: 同一 Windows ユーザーで Artifact Storage の原本を別プロセスで取得する。判定 C の Unity 実行はレビュー収束後。
 
 ## 1. 目的と対象外
 
@@ -308,6 +309,8 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 新規 Phase B session `/root/phase_b_fix`（`gpt-6.1-terra`）が実装を修正。明示回収は現時点の利用記録・根による順序選択を保ち、選んだ entry の receipt を再読する。install 時刻、target、digest が変わった世代は見送り、削除 lease 内でも install 時刻を照合する。固定候補すべての receipt の再読は加えない。
 - M2・M3a・M3b の名指し leaf は結果型の assertion より先に対象ファイルの存在を検査する。M3b は read lease 解放後の同一性照合を対象とし、判定 C まで mutation の赤は未実測。Trim と Evict の両経路で同じディレクトリ内の receipt が途中で変わる対照を追加した。
 - 修正実装は `f268597bd73cde9b65eb5e96a721af9c715523c5`。contract-audit はエラー・警告 0、docs-audit はエラー 0・既存警告 8。Unity 6000.6.9f1、従来と同じ描画あり限定 filter の EditMode は 903 Passed、failed / skipped / inconclusive 0。凍結必須 49 leaf、追加の 2 leaf と自然終了を XML と終了原本で確認した。
+
+- 修正後の動作確認は別 session `/root/smoke_repair`（`gpt-6.1-terra`）、run `s5c2-smoke-r3-f268597b`、exit 0。分離 NTFS cache と表示 root が一致し、Refresh で観測時刻が `2026-12-28T17:07:27.1505121Z` から `2026-12-28T17:07:37.1110870Z` に進んだ。予算結果の独立欄は `Written`、保存値は 1,048,576 bytes。Unity の自然終了、設定の不在への復元、checkout の復元を確認した。期待との差・未実施項目はなし。
 
 ### Develop 取り込み後の再確認
 
