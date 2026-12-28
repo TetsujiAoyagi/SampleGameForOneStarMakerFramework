@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（修正差分のレビュー収束。固定 head の判定 C へ引継ぎ）
+- status: `B`（判定 C の E1 が不成立。原本を保存し検証経路を差し戻し）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -29,10 +29,11 @@
 - revision 3 の差し戻し修正結果: `phase-b-r3-f268597b.json`。固定全差分、修正差分、T0・限定 T1 の原本をローカル固定済み（未昇格）。
 - 差し戻し修正後の Smoke 原本: `smoke-r3-f268597b.json`。ローカル固定済み（未昇格）。
 - revision 3 修正差分の所見原本: `phase-c-findings-r3-f268597b.json`。別々に確定した発見 C と C′ の所見をローカル固定済み（未昇格）。
+- 初回 E1 試行の原本は `phase-c-e1-f268597b-originals.json`、所見と全原本 inventory は `phase-c-e1-f268597b-findings.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 判定 C（実装・発見レビューとは別の新規 session）。
-  - 次の作業: 固定版、凍結契約、修正後 T0/T1・Smoke、レビュー収束を照合する。§5 の描画あり限定 run、誤実装 patch M1〜M8（M3・M7 は a/b）、`-Only E1` を原本と終了状態で判定する。判定所見を含まない固定証拠を別の C′ へ引き渡す。
-  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、分離 checkout/cache と承認済み sandbox 外のテスト経路を使う。凍結条件の不成立は原本を保全し、B 適応または Phase A 再開へ分類する。
+  - 次の担当: Phase B の検証経路修正担当（判定とは別 session）。
+  - 次の作業: 凍結契約と E1 試行原本から、Play 入場後に Refresh を実行して描画を採る順序と、終了の観測・失敗時の復元を修正する。前回の専用 checkout の Play route は原本に従って復元状態を確認する。
+  - 必要な権限と停止規則: 凍結済みの操作、表示、終了、復元の条件を維持する。検証経路の修正は B 適応。条件自体を満たす方法が成立しない場合は Phase A へ返す。判定用の E1、限定 run、patch、全回帰は修正差分のレビュー後。
 
 ## 1. 目的と対象外
 
@@ -399,6 +400,12 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - owner の指示で、実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8` を Phase C の開始入力として固定する。2 巡目は記録のみの更新で、同じ実装 head の限定 T1 と Editor Smoke の原本を §0 の案内から取得できる。Phase C の必須検証と証拠の監査は後続担当が行う。
 
 ## 7. Phase C
+
+### Revision 3 判定 C の初回 E1（不成立）
+
+- 判定担当 `/root/judgment`（`gpt-6.1-terra`）。固定実装 `f268597bd73cde9b65eb5e96a721af9c715523c5`、run `s5c2-e1-r3-f268597b`、driver exit 1。Source Play 入場後、初回描画の観測が Busy だった。driver は Refresh を送る前に Available を待ったため、Play Entry と GameView の同じ観測の描画および後続の reload 対照を採れなかった。
+- Editor と helper は保持 handle が signal、exit 0、強制なし。配送設定と checkout は復元した。Play 終了のログ待ちの例外が最初の失敗を隠し、Play route の復元・読戻しには到達していない。開始前の保存値の原本は未設定。
+- E1 の欠測により判定 C は NO-GO。凍結条件内で検証経路を Phase B に戻す。限定判定 run と誤実装 patch は未実施。証拠の監査と全回帰は未実施。原本と判定所見は §0 の別案内。
 
 ### Revision 3 修正差分の確認
 
