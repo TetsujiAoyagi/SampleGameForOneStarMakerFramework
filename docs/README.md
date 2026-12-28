@@ -126,5 +126,3 @@ pwsh tools/docs-audit.ps1
 ```
 
 リンク切れ・層をまたぐ参照・harvest 忘れを検出する。
-
-<!-- Hosted routing fixture push 1 and mask flags. -->

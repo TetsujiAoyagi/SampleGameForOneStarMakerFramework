@@ -140,7 +140,8 @@ jobs:
           RUN_HARNESS: ${{ steps.scope.outputs.harness }}
         run: pwsh -NoProfile -File ./tools/offline-test-scope.ps1 -CheckOutputs
       - name: Mask validated false flags for routing fixture
-        if: github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask false flags'
+        if: >-
+          github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask false flags'
         env:
           OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
           RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
@@ -153,7 +154,8 @@ jobs:
           }
           Write-Host '::add-mask::false'
       - name: Mask validated Input matrix for routing fixture
-        if: github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask Input matrix'
+        if: >-
+          github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask Input matrix'
         env:
           OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
           RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
