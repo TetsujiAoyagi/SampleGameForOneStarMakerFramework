@@ -7,7 +7,7 @@
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結（対象は revision 3 = A3 統合案。revision 1・2 は A2 の入力版で、commit していない）
+- A3 凍結記録: 未凍結（対象は revision 4 = 外部計画レビューの反映後。A3 統合案は revision 3。revision 1・2 は A2 の入力版で、commit していない）
 - risk: `high`（PC 上の全 Unity test run が通る runner の変更で、記録の誤りは誤った採用の元になる）
 - owner: root（依頼者）
 - created: 2026-12-29
@@ -55,7 +55,7 @@
 | N2 | 2 つの試行が同じ番号を持たない。書いた記録を書き換えない・消さない | 上限 2 では 2 つの runner が同時に番号を決める。件数から番号を作ると、欠番の後に重なる |
 | N3 | Unity の終了を確かめていない試行、結果の保存の前に runner が消えた試行、途中で切れた記録が、終わった試行に見えない | `Exit-RunnerSlot 'xml-grace'` は Unity の生存中に呼ばれる。待ちに失敗しても値が返る（`ExitCode=$null`）。`Save-UnityTestStep` は失敗しうる。Ctrl+C では catch が走らず finally だけが走る |
 | N4 | 起動した試行を、起動しなかったと書かない | `Invoke-UnityTestProcess` の finally の `Close-UnityProcess` が投げると結果の値が失われ、`$process` は初期値（`StartedAt=$null`）のまま残る |
-| N5 | 実際と違う head・差分の状態を、確かめた物として書かない | 順番待ちは最大 240 分で、待つ間に作業ツリーが変わる。index が壊れると `rev-parse HEAD` は成功し、`diff` だけが空の出力で失敗する。`rev-parse` と `diff HEAD` の間の commit で、2 つが別の commit を指す |
+| N5 | 実際と違う head・差分の状態を、確かめた物として書かない | 順番待ちは最大 240 分で、待つ間に作業ツリーが変わる。index が壊れると `rev-parse HEAD` は成功し、`diff` だけが空の出力で失敗する。`rev-parse` と `diff HEAD` の間の commit で、2 つが別の commit を指す。Git は上位の directory の `.git` も探すので、`checkoutRoot` に `.git` が無いと、親の repo の HEAD と差分なしが全部成功で返る（起動前の path 予算の検査は最上位の一致を見るが、順番待ちの前だけである） |
 | N6 | 記録の追加が、test の合否・終了コード・slot の許可と返却・待ちの上限・FIFO を変えない。記録のために run が無期限に止まらない | 終端の書込みの例外が `Invoke-UnityTestRun` の catch に入ると、保存済みの step があるのに failed になる。Git が止まると slot を持ったまま止まる |
 
 探した境界: `run-tests.ps1` の全 return・catch・finally、`UnityRunSlot.psm1` の許可と失敗、`UnityProcess.psm1` の起動、見張りの停止、基盤の `Invoke-ScenarioTestRunner`、`UnityChecks.psm1` の step と argv の照合。確かめていない境界: 電源断での directory entry の永続性、実の console の Ctrl+C、disk の満杯、LFS の filter の失敗、`Start-UnityProcess` が process の起動の後・handle を返す前に失敗する場合（code の読みでは現実的な経路が無い）。
@@ -83,11 +83,11 @@
 
 - **番号:** 置き場の全 file 名（3 種の全部）の番号の最大 + 1。無ければ 1。start の `CreateNew` が「既に在る」で失敗したら、最大を採り直して繰り返す（50 回まで）。lock は使わない。
 - **`source`:** `status`（`observed` / `unavailable`）、`head`、`trackedDiffSha256`（差分が無ければ `null`）、`untrackedCount`、`failure`。採るのは許可の後、project lock の確認の前（確認と起動の間に Git の時間を挟まない）。作業 directory は `checkoutRoot`。
-  1. `rev-parse HEAD` で SHA を得る。
+  1. `rev-parse --show-prefix HEAD` で、prefix の行が空である事を確かめて SHA を得る。空でなければ、`checkoutRoot` は上位の repo の中の directory で、その HEAD は別の版なので、全体を `unavailable` とする（通常の checkout と linked worktree は空になる）。
   2. `diff <得た SHA> --binary -U3 --no-color --no-ext-diff --no-textconv --no-renames` の標準出力の **byte 列** の SHA-256。
   3. `ls-files --others --exclude-standard -z` の件数。
   - どれも `git --no-optional-locks` で流し、子の環境から `GIT_` で始まる変数を除く。標準出力は、終了を待つ前から読み続ける。
-  - 1 つでも終了コードが 0 でないか、合計 30 秒を超えたら、全体を `unavailable` とし、`failure` に理由を書いて他の欄を `null` にする。超えた時は、自分が起こした Git の process とその子孫だけを止める（PATH の `git` は本体を子として起こす wrapper の事があり、親だけを止めると本体が標準出力を持ったまま残る）。止めた後の読み終わりも期限なしで待たない。`unavailable` でも起動は続ける。
+  - 1 つでも終了コードが 0 でないか、prefix が空でないか、合計 30 秒を超えたら、全体を `unavailable` とし、`failure` に理由を書いて他の欄を `null` にする。超えた時は、自分が起こした Git の process とその子孫だけを止める（PATH の `git` は本体を子として起こす wrapper の事があり、親だけを止めると本体が標準出力を持ったまま残る）。止めた後の読み終わりも期限なしで待たない。`unavailable` でも起動は続ける。
 - **`outcome`:**
   - `not-launched`: 起動の呼び出しそのものが失敗した時だけ。
   - `exited`: 終了コードを得た。
@@ -111,7 +111,7 @@
 | 失敗 | 扱い |
 |---|---|
 | 置き場を作れない、番号を決められない、start を書けない | Unity を起動しない。slot は今の `not-launched` で返る。今の起動前の失敗と同じ `unity-tests` の failed step を残し、`failure` に `run-ledger-unavailable` と理由を書く。書きかけの start が残ったら、そのままにする（未解決と読まれる） |
-| launched・end を書けない | 標準エラーに 1 行。Unity の待ち、合否、終了コード、marker を変えない。end が無ければ試行は未解決で残る |
+| launched・end を書けない。step の保存の後に、`sha256` のための読み直しだけが失敗した | 標準エラーに 1 行。後者では end を書かず、`step.saved=false` とも書かない（保存は成功している）。Unity の待ち、合否、終了コード、marker を変えない。end が無ければ試行は未解決で残る |
 | `OSM_UNITY_ROUND` の形が不正 | 札を取る前に止め、`run-slot` の failed step を残す。`failure` の 1 行目は `run-ledger-round-invalid` |
 | 記録の口が provider に無い（偽物の作り忘れ） | 起動しない。本物の置き場へ落とさない |
 
@@ -131,8 +131,8 @@ test はどれも offline（実の Unity なし、置き場は一時 directory�
 | AC4（N3・N4） | 待ちの失敗と、終了コードを得た後の Close の例外は `exit-unconfirmed`。step の保存の失敗は `step.saved=false`。正常終了は `exited` と実の終了コードで、`step.sha256` が step の file と一致。待ちの途中で pipeline を止めると end が無い | `StartedAt` の有無だけで決める。end を finally で書く | R `ledger-end-records-outcome`、R `ledger-stopped-runner-writes-no-end` |
 | AC5（N4） | 起動の呼び出しの失敗は `not-launched` で、launched が無い。project lock の保持と `Unity.exe` の欠落では、start が作られず、今と同じ failed step が残る | end を書かない。`exit-unconfirmed` と書く | R `ledger-start-call-failure-is-not-launched`、R `ledger-preflight-failure-is-not-an-attempt` |
 | AC6（N5・G3） | 一時の Git repo で: clean は `null`。stage 済みの変更で値が付き、戻すと `null`。非 UTF-8 の 1 byte だけ違う 2 つの変更は別の値。100 KB を超す差分も `observed`。未追跡 file で件数が付く。偽の `Enter` の中で commit と変更をすると、その後の値になる。`diff` に渡る版は `rev-parse` が返した SHA | 札の時点の値。stage 済みを見落とす。文字列に戻して hash する | L `ledger-source-describes-tracked-changes`、R `ledger-source-is-taken-after-permit` |
-| AC7（N5・N6） | Git でない directory、`rev-parse` は成功し `diff` が失敗する repo（index の破損）、終わらない偽の Git（子を起こし、その子が標準出力を持ったまま終わらない物。期限は test が短く渡す）は、どれも `unavailable`・`head=null`。偽の Git の process は親子とも残らず、起動は続く。親に別 repo の `GIT_DIR` が在っても、`checkoutRoot` の head になる | `rev-parse` の終了コードだけを見る。期限が無い。親だけを止めて、出力の終わりを待ち続ける | L `ledger-source-failure-is-not-clean`、L `ledger-source-has-a-time-limit` |
-| AC8（N6） | launched と end の書込みが失敗しても、`ExitCode`・`Status`・step の中身（`invocationId`・出力先の path・時刻・所要を除く）・marker・slot の返却の理由が、失敗しない時と同じ。既存の test 7 本（§5）が全部通る。`UnityRunSlot.psm1` と `UnityRunSlotPolicy.psm1` の差分が 0 | 終端の例外で failed になる | R `ledger-late-write-failure-is-not-fatal`、差分の点検 |
+| AC7（N5・N6） | Git でない directory、親の repo が ignore する `.git` の無い下位の directory（3 つの Git の呼び出しは全部成功する）、`rev-parse` は成功し `diff` が失敗する repo（index の破損）、終わらない偽の Git（子を起こし、その子が標準出力を持ったまま終わらない物。期限は test が短く渡す）は、どれも `unavailable`・`head=null`。偽の Git の process は親子とも残らず、起動は続く。親に別 repo の `GIT_DIR` が在っても、`checkoutRoot` の head になる。linked worktree は `observed` | 終了コードだけを見る。親の repo の head を書く。期限が無い。親だけを止めて、出力の終わりを待ち続ける | L `ledger-source-failure-is-not-clean`、L `ledger-source-has-a-time-limit` |
+| AC8（N6） | launched の書込みの失敗、end の書込みの失敗、step の保存の後の読み直しだけの失敗（test は、終端の口に渡る直前に step を排他で開く）のどれでも、`ExitCode`・`Status`・step の中身（`invocationId`・出力先の path・時刻・所要を除く）・marker・slot の返却の理由が、失敗しない時と同じ。後の 2 つでは end が無い。既存の test 7 本（§5）が全部通る。`UnityRunSlot.psm1` と `UnityRunSlotPolicy.psm1` の差分が 0 | 終端の例外で failed になる。読み直しの失敗を保存の失敗と書く | R `ledger-late-write-failure-is-not-fatal`、差分の点検 |
 | AC9（G4） | `OSM_UNITY_ROUND` を親で設定し、子の pwsh を起こした時、start の `round` がその値。無ければ `null`。不正（末尾の改行を含む）なら `Enter` が呼ばれず、`failure` の 1 行目が `run-ledger-round-invalid` の `run-slot` の failed step と marker が残る | 不正な値を記録して起動する。step を残さずに終わる | L `ledger-round-comes-from-environment`、R `ledger-invalid-round-stops-before-queue` |
 | AC10（G1・G3） | 既定の provider（`Enter` と置き場だけを一時の物に向ける）で `Invoke-UnityTestRun` を通すと、同じ番号の 3 file が揃い、start の `round`・`argv`・`filter`・`platform`・`withGraphics`・`checkoutRoot`・`outputDirectory`・`runner` が渡した値と一致し、end の `step.path` が実の step である。既定の置き場の path と既定の期限（30 秒）が §2.4 と一致する（値を見るだけで、書き込まない） | 偽の provider だけに終端の口が在る。欄が `null`。既定の置き場が worktree の中 | R `ledger-default-provider-writes-three-records`、L `ledger-defaults-match-contract` |
 
@@ -275,6 +275,15 @@ AC1〜AC10 が全部成立すれば GO。1 つでも不成立なら NO-GO。新�
 | D6 の理由、VR-2 が参照する ID、起動の失敗の印の向き | D6、§2.8、§3 |
 
 3 巡目は行わない。2 巡目の直しは、指摘した担当が示した案をそのまま入れた物で、書き手・番号・outcome の設計を変えていない。外部計画レビューが、直した後の版を見る。
+
+**採否（外部計画レビュー、revision 3 = `5f043523`）。** [所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374#issuecomment-8166840410) は阻害 1・非阻害 1 で、両方を採用した。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| 上位の repo の HEAD を、対象の版として `observed` と書ける（阻害、N5・AC7） | 採用。一時の repo で再現した。通常の経路では起動前の path 予算の検査が先に止めるが、順番待ちの間に `.git` が消えた時は止まらず、採取の契約を別の検査に頼らせない。`--show-prefix` は path の表記の違いに左右されない | N5、`source`、AC7 |
+| step の保存の後に hash だけ取れない場合の扱い（非阻害、AC8） | 採用。end を残さず、marker と終了コードを変えない | §2.4 の失敗の扱い、AC8 |
+
+H2 は「現行のままで支障ない」との所見だった。A2 の再レビューはしない。どちらも読めない・分からない側へ倒す条件を 1 つ足しただけで、書き手・番号・outcome・順序を変えていない。
 
 **H1（owner の裁定）。** 目的の文言は「1 回ごとに」が全経路の約束に、「防ぐ」が過大な約束に読める、という指摘。owner が 2026-12-29 に、主担当の推奨した文言への変更を承認した（§1）。
 
