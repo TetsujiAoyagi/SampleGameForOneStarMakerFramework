@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（完了。動作確認も済み。次は発見 C と独立レビュー）
+- status: `C`（発見 C の 1 回目は終わり、結果は §7。独立レビューの所見との突き合わせを待つ）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `5cbe85b3f30054319dfb63ea3cad83063654a23e`
@@ -17,7 +17,7 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー。同じ head を別々に読む。判定 C はその後。
+  - 次の Phase・役割: 独立レビュー（発見 C と同じ head `ceac5f07` を読む）と、その後の所見の突き合わせ（進行役）。発見 C の 1 回目は §7 に記録した。判定 C はその後。
   - 読む範囲: 発見 C は §0〜§6（§5.1 は経緯なので任意）。独立レビューは [phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) の前半に従い、§7・§8 と、発見 C の所見を読まない。
   - 発見 C に特に見てほしい所: §6.2（計画との差。1 は「期待を変えない」と決めた test を 2 組に分けた）、§6.7（残した保証の言明が弱まっていないか）、`KernelHost/` の 4 file。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
@@ -671,7 +671,68 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 ## 7. Phase C
 
-発見 C・判定 C は未着手。
+### 発見 C（1 回目）
+
+- 種別: 発見。GO 判定はしていない。
+- 読んだ head: 引き継ぐ commit `ceac5f079701cadaffffb4caa86e155e394dfad4`（implementation head `5cbe85b3` との差はこの HANDOFF だけ）。base は `30d5984b`。作業 tree は clean、起動指示の SHA と一致。
+- evidence bundle: `なし`（未生成。commit を直接読んだ）。
+- **結論: B へ戻す。** 阻害の指摘は 4 件（C1〜C4）で、修正先はどれも `B 適応`。`Phase A 再開` と `スパイク` に当たる物は無い。中核の規則の追加も要らないので、§2.6 の停止規則には当たらない。
+
+**構造適合: 適合。** 責務マップ（§3.1）と code を照合した。
+
+- 依存: asmdef の差は無い。`KernelHost/` は `SceneDirector` を参照せず、delegate と注入だけを受ける。`Kernel/` は Unity に依存しない。
+- 所有: 寿命の判断は `SceneKernel` だけが持つ。`SceneLifecycleManager.TransitionTo` を呼ぶ製品の code は `SceneProjection` の 1 か所。
+- 公開 API: 型と member の追加・削除は見つからない。
+- AC16 の読み: `SceneDirector*.cs` の field と method は §6.9 の一覧と一致する。個体・要求・撤去の集合の field は無い。「消す」の名前は `SceneSystem/`（`Kernel/` を除く）で 0 件。`KernelContractVariant` と環境変数の切替も無い。
+- 行数の警報: `Kernel/SceneKernel.cs`（1,515 行）は `非分割妥当`。1 つの規則の組で、分けると不変条件の持ち主が割れる（§3.1 の判断のまま。計画の時の 1,576 行から減った）。ほかに 500 行を超えた file は無い（最大は `SceneProjection.cs` の 497 行）。
+
+**現在の問いを阻害する findings**
+
+| # | 所見 | 違反した条件 | 修正先と直し方 |
+|---|---|---|---|
+| C1 | `05-scene.md` の「閉鎖」の (2) は「走っている PreLoad の `ct` を取り消す」と書き、§5.3 の表も「個体が閉じると取り消される」と書く。code は、Director の閉鎖では `ct` を取り消さない。`SceneStageRunner.PreLoad` は独立の `CancellationTokenSource` を作り、`_closed` とつながない。取消の口は `IKernelPort.RequestCancel` だけで、`SceneKernel.BeginDispose` はこれを出さない。`ct` だけを待つ `OnPreLoadedImpl` は、閉鎖の後も戻らない。base も取り消していないので、振る舞いの退行ではなく、新しく書いた文書の誤りである。`SceneDirectorCloseOrderTests` の hook は `Scenes.Closed` で戻るので、この差を見つけない | E4・AC17 | B 適応。文書を事実に合わせるか、閉鎖で `ct` も取り消す。後者なら、`ct` だけを待つ hook の test を足す。どちらでも、`SceneKernelHost.Close` と `SceneKernel.BeginDispose` の comment（「hook の取消を頼む」）を同じ事実に合わせる |
+| C2 | 進捗の `PreLoadCompleted` と `UnitySceneLoading` が届く時点が、base と変わった。base は、必須と逐次の子孫の PreLoad を全部待ってから出す（`LoadSceneBase(..., isLoadChildren: true)` の戻りの後）。head は、対象自身の PreLoad が戻った時に 2 つを続けて出す（`SceneStageRunner.PreLoad`）。定義の持ち物の子は、親の PreLoad の後に始まる。だから子を持つ対象では、子の PreLoad が始まる前に「全 SceneBase の PreLoad 完了」と「Unity Scene ロード開始」が届く。`AddScene_Progress_ReportsAllPhases` は子の無い対象だけを見るので通る。SampleGame と Framework の製品 code に `Progress` の利用は見つからず、今の実害は無い | §1 の「options は変えない」。`SceneLoadProgress.cs` の公開 comment（E4）。§2.2 の差の一覧に無い | B 適応。2 つの通知を実体のロードの段の始めへ移し、必須の子を持つ対象で順を見る test を足す。同じ file の「ポイント・オブ・ノーリターン通過済み。キャンセル不可」も、新しい契約（ロードはどの段でも閉じられ、実体のロードは戻りを待つ）に合わせる |
+| C3 | AC10 の「葉の `OnAfterUnLoaded` の中で、祖先の Scene 所有の asset が使える」を見る test が無い。`SceneLoadingRemovalTests.ThreeLevelRemoval_RunsFromTheLeaf` は、PreLoad で立てた自前の印を見るだけで、asset を借りない。asset を見る `SceneGenerationAssetTests.ParentRemoval_WaitsForTheLoadingCell…` と `DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell` は、撤去の根とその子だけの木で、根でない祖先を見ない。code の誤りは見つかっていない（asset の返却は `ScopeRelease` の段だけで、`PreLoadExit` の後に来る） | AC10 | B 適応。この test の 3 段の木で、中間と根に Scene 所有の asset を 1 つずつ借りさせ、葉の hook の中（止めた時は再開の後も）で両方の貸し出しが 1 である事を言明する |
+| C4 | `11-scene-graph-editor.md` の §11.9.3（349〜350 行）が、消えた契約を今の動きとして書いている。「群の根の Unity ロードの開始で群の締切を越える → 以降キャンセル不可（05-scene §5.8）」とあるが、指している §5.8 は「どの段に居ても止められる」に変わり、群も締切も無い。§3.3 の一覧に無い file なので、計画の漏れでもある | E4 | B 適応。文だけを直す |
+
+**独立の欠陥ではないが、C1〜C4 と一緒に直すとよい語**（この slice で消えた「3 フェーズ」「キャンセル窓」「PoNR」を指す所）: `IAssetManagement.cs` の 52・72 行、`AssetManagement.cs` の 311 行、`SeasonScene.cs` の 44 行、`21-scene-streaming.md` の 261 行（R-1）。
+
+**後続へ移送する findings**
+
+- Phase D: `21-scene-streaming.md` の 335 行（A-5）は「現行の SceneDirector」と「K2c の本配線では…に引き継ぐ」を書いている。AC4・AC5 の判定が出た後に、その結果へ書き換える。
+
+**特に見てほしいと書かれた所**
+
+- §6.2 の 1（N7 を 2 組に分けた）: 妥当と読む。hook が始まっている組は元の期待を保ち、始まっていない組は元の場面を保つ。違うのは hook の回数（1 と 0）とログだけで、決着・片付け・次の世代の言明は両方に残る。凍結した「期待を変えない」からのずれなので、受け入れるかは owner の判断である。2〜6 に問題は見つからない。6 は検査が少し弱くなるが、理由が在る。
+- §6.7: 書き直した test の diff を全部読んだ。変わった期待は §2.2 の契約の変更に対応し、残すと書いた保証の言明は残っている。`SceneRemovedLoadFailureTests` と `DistanceSeasonIntegrationTests` は、実体と asset の返却の言明が増えて強くなった。
+- `KernelHost/` の 4 file: C1・C2 のほかに阻害は無い。閉鎖の 2 段と再入、名前でなく個体で外す事、読めた後の失敗、観測 Off、1 回だけの破棄を追った。
+
+**誤った実装の patch の言明（P1〜P25）**
+
+名指しの test が赤になる経路を code で読んだ。赤にならない理由を示せた言明は無い。patch は流していない。P25 は B が実際に赤を確かめている（§6）。
+
+| 言明 | 赤にする言明 |
+|---|---|
+| P1・P2・P3・P23・P25 | .NET の契約の例: `PortExceptionDoesNotRestart`、`OverLimitContinues` と `cost:limit_*`、`cleanup_waits_for_children`、未配達の決着が在る閉鎖の例と `CloseInReadyNotice…`、`own_cancel_*` |
+| P4・P18 | `HooksReturningOnClosure_StartNothing` の unload の記録、`CloseFromInside`（通知の中）の戻りの時点の決着 |
+| P5・P17・P19 | `TwoAddsInOneNotice`、`SynchronousReentry…` の `IsClosing`、`CancelFromAnotherThread…` の thread |
+| P6・P9・P10・P16 | `LateReturnOfTheOldCell`（ViewIn が戻る組）、`CellRemovedBeforeReady…`、`ParentRemoval_WaitsForTheLoadingCell…`、`LoadStartedAfterTheEnd_NeverReachesTheBackend` |
+| P7・P8 | `FailureAfterTheSceneWasRead…` の unload の回数、`FailureThenReleaseFailure…` の例外 |
+| P11・P12 | `SceneLoadPeriodTests` の失敗の行（`Failed` でなく `RemovedStopped` になる）、`SceneTelemetryOffTests` |
+| P13・P14・P20 | `StartupSceneRequestsTests` の片付けを止める組、`UnfinishedScriptIsNotAnAgreement`、`RemovedWhileLoading_IsANormalEnd` |
+| P21・P22・P24 | `CancelingOneRequest_LeavesTheSharedLoadToTheOther` と `SharedLoad_…`、`CancelingAfterTheAcquisition…`、`CanceledToken_IsRefused…` と `Cache_CanceledToken…` |
+| P15 | 規則の周は歩の上限まで回り、`FakeKernelPort.ContinueLater` が違反にする。探索の木でその規則に届くかは、判定 C が書く patch の形に依るので `確かめられない`。patch の run に残す |
+
+- 実行した検査と理由: 文書と構造の機械検査だけ。`pwsh tools/contract-audit.ps1` は errors 0・warnings 0・files 1,175。`pwsh tools/docs-audit.ps1` は errors 0・warnings 8（全部、§7 と §8 が埋まった HANDOFF の片付けの警告。この file の 1 件は、外部レビューの表と §8 の枠を埋まったと数えた物）。
+- テスト結果: `なし`（Unity と .NET の test は流していない）。
+- 判定必須のうち未実行: 全部（限定 run、`k2a-wide` を含む .NET、patch の run、AC14・AC15）。
+- 重い検証を発見段階で限定実行した理由: `なし`。
+- 未確認事項: C1〜C4 は読みで確定した物で、実行して再現していない。独立レビューの所見は見ていない。
+- 担当・モデル: Claude Opus 5.6（新しい session）。B と同じ系列なので、共通の盲点がありうる。
+
+### 判定 C
+
+未着手。
 
 ### 外部実装レビュー
 
