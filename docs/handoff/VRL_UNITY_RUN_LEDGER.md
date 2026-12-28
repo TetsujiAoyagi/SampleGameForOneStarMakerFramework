@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `B`（実装済み。発見 C と独立レビュー待ち）
+- status: `C`（発見 C は済み、阻害 0 件。独立レビューの収束待ち）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
@@ -16,11 +16,11 @@
 - Phase A snapshot の取得案内・状態: 別の配布はしない。凍結の commit のこの文書と、上の base がその代わりになる（Git 外の補助入力なし）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の担当: 発見 C と独立レビュー（同じ head を読む。独立レビューには発見 C の所見を渡さない）。次の作業: implementation base から implementation head までの差分を、§2.2〜§2.5 と §3 に照らして読む。読む範囲は §0〜§6（§5.1 は、決定の経緯を確かめる時だけ）。動作確認は対象なし（操作・実行時・目視の条件が無い）。
+  - 次の担当: 判定 C（独立レビューに未解決の阻害の指摘が無くなってから始める。まだ終わっていなければ待つ。独立レビューの担当には §7 を渡さない）。次の作業: §5 の test 8 本を implementation head の code で流し、P1〜P9 の patch を言明から書いて、1 本ずつ当てて名指しの test が赤になる事を見て、AC1〜AC10 を判定する。読む範囲は §0〜§8（§5.1 は、決定の経緯を確かめる時だけ）。patch を書く時の注意は §7 の表に在る。
   - 開始の照合: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
   - 権限: §5 の offline の test 8 本と機械検査は流してよい。Unity の test・Build は流さない（Unity の起動は全回帰ゲートの 1 回だけ）。test は本物の置き場（`UnityRunAttempts`）へ書かない。
   - 停止規則: §2.8 の停止規則と、§4 の「Phase A へ差し戻す条件」。
-  - 引き渡さないもの: Phase B の作業の log と probe（判定の根拠にしない）。誤った実装の patch（P1〜P9）は作っていない。判定 C の担当が §5 の言明から書く。
+  - 引き渡さないもの: Phase B と発見 C の作業の log（判定の根拠にしない）。誤った実装の patch（P1〜P9）は作っていない。判定 C の担当が §5 の言明から書く。
 
 着手の根拠: プログラムは VR-L を「手動の往復や未報告の試行が問題になった時」とし、判定 C に達する 3 スライスの集計の後に決めるとしていた。owner が 2026-12-29 に着手（Phase A の A3 統合まで）を指示した。集計を待たない。
 
@@ -320,6 +320,53 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 対象なし（操作・実行時・目視の条件が無い）。
 
 ## 7. Phase C
+
+### 発見 C
+
+- 種別: 発見。GO / NO-GO の判定はしていない。対象は implementation base から implementation head（`42474e7d0d9485d89a83a2f1edd18ab60a274256`）までの差分。開始の照合は一致した（引き継ぐ commit は `05d77482424aa1d94ca189346ff90623a0249a9c`、作業ツリーは clean、implementation head からの差分はこの文書だけ）。
+- 使用した evidence bundle: 未生成。固定した commit の差分と、下の機械検査・offline の test を入力にした。
+- 現在の問いを阻害する findings: **0 件**。
+- 構造適合: 適合。
+  - 記録の形・番号・書込み・採取・ID の検査は module、書く時点と終わり方の判断は `run-tests.ps1` に在り、§3 のとおり。依存は一方向で、`UnityRunSlot.psm1` とは互いに知らない。
+  - `UnityRunSlot.psm1`・`UnityRunSlotPolicy.psm1`・`UnityChecks.psm1`・`Scenario*.psm1`・`watch-unity-run.ps1` の差分は 0。入口の引数、`step.json`・`run-slot.json` の形も変わっていない。
+  - 行数は見積りを超えたが、`run-tests.ps1` は 456 行で 500 行に届かず、増えた分は記録の失敗を合否から切り離す小さい関数である。`UnityTestRunner.Tests.ps1` は 954 行で、分割しない理由は §3 のまま成り立つ（偽の runner の部品を共有する）。
+- 不変条件を code で追った結果（どれも破る順序は見つからなかった）:
+  - N1: 開始の記録は `Invoke-UnityTestProcess` の直前で、失敗は投げて起動に進まない。口の欠けた provider も起動の前に止まる。
+  - N2: 最大は 3 種の file 名から採り、一意は `CreateNew` だけで守る。採り直すのは「既に在る」の時だけで、他の失敗は投げる。
+  - N3・N4: 終端は finally から呼ばれない。`not-launched` は起動の呼び出しの例外だけに付き、Close の例外で結果ごと失われた時は `exit-unconfirmed` になる。
+  - N5: 採取は許可の後で、差分は得た SHA と比べる。3 つの呼び出しのどれかの失敗・prefix・期限の超過で全体が `unavailable` になる。
+  - N6: 起動の後の記録の例外は、書く所で止まる。step の保存の後に外側の catch へ入っても、保存の失敗とは書かない。Git の待ちと、止めた後の待ちには上限が在る。
+- 誤った実装の patch の言明の読み（赤にならない理由を示せた言明は無い。名指しの test はどれも §5 の 2 本の file に在り、file ごと流すので必ず選ばれる。確かめたのは code の読みだけで、patch は作っていない）:
+
+| patch | 赤になる経路 | patch を書く時の注意 |
+|---|---|---|
+| P1 | 偽の Starter の中で見る file 名が空になり、`records at launch` で落ちる | なし |
+| P2 | `file` の場合に Starter が呼ばれ、`Unity was started` で落ちる。その前の `root` の場合は、言明のとおり止まるので通る | 置き場を作れない失敗は止めたままにする |
+| P3 | start が 1 件・最大が 5 の置き場で番号が 2 になり、`number after a gap` で落ちる。並行の部は、衝突の採り直しが残れば通りうる | なし |
+| P4 | slot を返した時点の一覧に launched が無く、`at release` で落ちる | なし |
+| P5 | end を返却の前に書けば `at release` の一覧で落ちる。返却の後に書けば一覧は通るが、その時点では終了コードが無いので、残る end の `outcome` が `exited` にならず落ちる | 終了コードを作って `exited` と書かない（言明に無い誤りが混ざる） |
+| P6 | `close` の場合に `StartedAt` が初期値の `null` のままなので `not-launched` になり、落ちる | なし |
+| P7 | 偽の `Enter` の中の commit より前の head になり、`source` の比較で落ちる | なし |
+| P8 | 破損した index で `observed` になり落ちる。`ls-files` の失敗を見る形で書いても、`diff` だけが失敗する偽の Git の場合で落ちる | なし |
+| P9 | `end` の場合に、外側の catch が受ければ `StepPath` が失われて落ち、そこでも受けなければ例外が test まで届いて落ちる | step の保存の失敗を受ける外側の catch も「どの層でも」に含む |
+
+- 後続スライスへ移送する findings（どれも凍結済み条件・常時契約への違反ではない。この slice で直さない）:
+
+| # | severity / category | 内容 | 送り先 |
+|---|---|---|---|
+| F1 | 低 / obvious | `docs/README.md` が「実装は未着手」、`VERIFICATION_REUSE_PROGRAM.md` §0 が「次は VR-L の Phase B」のままで、実装済みの現況とずれている | Phase D の harvest（§0 の harvest 先を更新する時に直す） |
+| F2 | 低 / semantic | D6 は、project lock による未起動を failed step の `process.startedAt=null` で見分けるとしているが、Close の例外で結果が失われた起動の step も同じ `null` になる（base からの挙動）。step だけでは分けられず、同じ `invocationId` の start の有無を見る必要が在る。記録の側は `exit-unconfirmed` と正しく書く | VR-1（読み手の照合の規則） |
+| F3 | 低 / semantic | `ledger-source-has-a-time-limit` は、子の pwsh が 6 秒の期限の内に起動して PID を書く事を前提にする。遅い runner では、実装が正しくても落ちうる（隠れる方向ではない）。手元では余裕が在った | CI で落ちた時に、期限を見直す |
+
+- 実行したテストコマンド（`pwsh -NoProfile -File tools/Harness/tests/<名前>.Tests.ps1`、Filter なし。対象は §5 の 8 本。外部レビューの後の修正が最後の head なので、B が流し直していない 6 本も含めた）と結果: `UnityRunLedger` 8、`UnityTestRunner` 47、`UnityObservation` 16、`UnityRunSlot` 16、`WatchUnityRun` 22、`ScenarioUnity` 31、`UnityGate` 21、`RegressionGateTiming` 9。どれも終了コード 0・失敗 0。後の 6 本は同時に流した。判定の証拠には使わない。
+- 機械検査: `contract-audit` errors 0・warnings 0、`docs-audit` は違反なし・警告 7（B の記録と同じ件数）。`offline-test-scope.ps1 -PrintHarnessDigest` の値は `reviewedDigest` と一致した。
+- その他の観測: この checkout で既定の採取を 1 回流すと `observed`・456 ms だった。test の後に、本物の置き場 `UnityRunAttempts` は作られていない。
+- 判定必須のうち未実行: P1〜P9 の patch の run（判定 C が行う）。§5 の 8 本も、判定の証拠としては判定 C が流す。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし（Unity は起動していない）。
+- 未確認事項: 実の console の Ctrl+C、電源断、disk の満杯、LFS の filter の失敗（§2.2 と同じ）。この head の CI の Offline checks は、見た時点で実行中だった。
+- 担当・モデル: 実装に関わっていない新しい session、Opus 5.6・Anthropic（実装と同じ系列なので、共通の盲点がありうる）。独立レビューの所見は見ていない。
+
+### 判定 C
 
 未実施
 
