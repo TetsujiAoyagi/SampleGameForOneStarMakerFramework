@@ -4,6 +4,18 @@
 
 `pwsh tools/harness.ps1` は Harness の store module を import する前に store root（UserProfile Known Folder 直下の `OneStarMaker`）を解決する。移行済みの印が無ければ `{"status":"failed","reasonCode":"store-not-migrated"}`、旧 root（LocalApplicationData の `OneStarMaker`）に所有 role が残っていれば `legacy-store-present`、root を安全に決められなければ `store-root-unavailable` を標準出力に返して exit 1 とし、CURRENT・run・task directory を作らない。判定方法と運用は [Artifacts README](../Artifacts/README.md#実行するprocessの条件store-rootと移行済みの印) を正とする。依存は Workflow の OS 基盤層にある resolver だけで、Workflow の domain は読まない。`-StoreRoot` は tests 専用の明示 root で、印・残存の判定を行わない代わりに、綴りでも実体 path（junction 経由を含む）でも旧 root 配下・store root 配下・repo 配下を指す値を `store-root-unavailable` で拒否する。仮想化された process が書いた Harness task directory の合流は同READMEの store plan / consolidate を使い、CURRENT が実ストアと違えば勝者を選ばず保留する。
 
+## Offline checks の Harness 入力
+
+`offline-test-scope` は毎回、HEAD の tracked 入力を `tools/offline-test-matrix.json` の `harness.inputs` で選び、宣言・パス・Git のモード・オブジェクト ID を `reviewedDigest` と照合する。比較値が一致し、差分も入力に当たらない場合に Harness を省略する。不一致・未登録・算出不能が続く間は、後続の文書変更でも Harness を実行する。
+
+入力を変えた PR の担当者は scope summary の比較状態を確認する。不一致・未登録・算出不能が出たら、前回の監査以降の変更を workflow の入口から module、子スクリプト、設定・データ、外部呼び出しまでたどる。実 checkout に対する追加の読み込みを `harness.inputs` に反映し、対象入力をコミットした HEAD で `pwsh -NoProfile -File tools/offline-test-scope.ps1 -PrintHarnessDigest` を実行する。このコマンドは tracked ファイルを変更しない。監査できたら更新理由・新しい入力と比較値を同じレビューに出す。
+
+統合の進行役は `develop` push の scope summary で対象 SHA、比較状態、Harness の実行・省略を確認する。未復旧の場合は統合元 PR に該当 run、復旧担当、確認中の入力または算出不能の理由を記録する。担当が未定なら進行役が引き取り、監査後に比較値更新の PR を出す。更新の統合後、`develop` run で一致を確認して完了とする。
+
+PR #369 の統合後14日間は、`develop` push の Offline checks を run ID ごとの最新 attempt で集計する。scope 成功かつ Harness の実行または意図した省略が確定した完了 run を分母にする。job が `skipped` で summary も省略を示す run を分子にし、期間、分子・分母と割合、判定不能数、安全側で毎回実行した件数、照合した run を PR #369 の Phase D の効果測定に記録する。
+
+
+
 ## Unity test runner の機械結果
 
 `pwsh tools/run-tests.ps1` は Unity EditMode テストの標準入口。`-Filter` を省略すると全 EditMode、指定すると限定実行になる。既存の `-Platform`、`-UnityRoot`、`-UnityExe`、`-WithGraphics` も使える。外部保存先は `-OutputRoot '<path with spaces>'` で指定し、省略時はリポジトリ直下の `TestResults` を使う。
