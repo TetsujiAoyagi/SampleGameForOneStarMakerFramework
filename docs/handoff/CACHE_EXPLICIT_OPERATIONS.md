@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 3 統合後レビューを確定。凍結条件内の阻害を実装へ差し戻し）
+- status: `B`（revision 3 の差し戻し修正と限定 T1 を完了。修正 head の動作確認へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
-- implementation head commit: `996bc9260baaba1715ed42c718edbf8c4d861c74`
+- implementation head commit: `f268597bd73cde9b65eb5e96a721af9c715523c5`
 - develop 取り込み前の revision 3 実装 base / head は `30d5984b4049654313d1a292d3381a183ff7b422` / `8ec814f54ea47c310557a13a90367f42e9dd7c6d`。凍結 snapshot の対象版と取り込み前の証拠はこの組を保持する。
 - revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
@@ -26,10 +26,11 @@
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - develop 取り込み後の Smoke 原本: S5-c2 取得案内の `smoke-r3-develop-18cc6e61.json`。ローカル固定済み（未昇格）。発見 C・C′ 独立実装レビューへ引き渡し、受取側で取得・閲覧する。
 - revision 3 統合後レビューの所見原本: `phase-c-findings-r3-integrated.json`。別々に確定した発見 C と C′ 独立実装レビューをローカル固定済み（未昇格）。Phase B と Phase D 向け。
+- revision 3 の差し戻し修正結果: `phase-b-r3-f268597b.json`。固定全差分、修正差分、T0・限定 T1 の原本をローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: Phase B の修正担当（レビューと別 session）。
-  - 次の作業: rev 3 凍結契約と統合後の Phase B 証拠を取り直し、所見原本と §7 の差し戻しを照合する。AC2 の現時点の候補分類と、M2・M3a・M3b の名指し観測を B 適応で修正し、対象の T0 と描画あり限定 T1 を確認する。
-  - 必要な権限と停止規則: 凍結条件、公開 API、依存・所有者、既存の通常取得を保つ。新しい契約判断が要る場合は Phase A に返す。判定用の patch、E1、全回帰は後続。
+  - 次の担当: Phase B 後の動作確認（修正担当と別の session）。
+  - 次の作業: 修正 head と引継ぎ commit、Draft PR の状態欄、凍結と修正結果を確認し、新規 RunId で §5 の Smoke を実行する。原本で期待との差を確認した後、発見 C と C′ 独立実装レビューに修正差分を渡す。
+  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、Harness の検証用 checkout、分離 NTFS cache を使う。E1、誤実装 patch、全回帰はレビュー収束後の判定 C 以降。
 
 ## 1. 目的と対象外
 
@@ -301,6 +302,12 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 2 件は既存の C1 検証と後続入力の受け渡しを具体化する。分割、目的、責務、公開面、受け入れ境界は変わらず、独立 A2 と外部計画レビューの取り直しは不要と判断した。
 
 ## 6. Phase B 実装結果と動作確認
+
+### Revision 3 統合後の差し戻し修正
+
+- 新規 Phase B session `/root/phase_b_fix`（`gpt-6.1-terra`）が実装を修正。明示回収は現時点の利用記録・根による順序選択を保ち、選んだ entry の receipt を再読する。install 時刻、target、digest が変わった世代は見送り、削除 lease 内でも install 時刻を照合する。固定候補すべての receipt の再読は加えない。
+- M2・M3a・M3b の名指し leaf は結果型の assertion より先に対象ファイルの存在を検査する。M3b は read lease 解放後の同一性照合を対象とし、判定 C まで mutation の赤は未実測。Trim と Evict の両経路で同じディレクトリ内の receipt が途中で変わる対照を追加した。
+- 修正実装は `f268597bd73cde9b65eb5e96a721af9c715523c5`。contract-audit はエラー・警告 0、docs-audit はエラー 0・既存警告 8。Unity 6000.6.9f1、従来と同じ描画あり限定 filter の EditMode は 903 Passed、failed / skipped / inconclusive 0。凍結必須 49 leaf、追加の 2 leaf と自然終了を XML と終了原本で確認した。
 
 ### Develop 取り込み後の再確認
 
