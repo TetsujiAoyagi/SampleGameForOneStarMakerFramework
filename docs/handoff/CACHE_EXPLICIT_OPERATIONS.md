@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（E1 検証経路の修正後 Smoke 完了。修正差分を確認）
+- status: `C`（E1 検証経路の修正差分レビュー収束。判定 C へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -32,10 +32,11 @@
 - 初回 E1 試行の原本は `phase-c-e1-f268597b-originals.json`、所見と全原本 inventory は `phase-c-e1-f268597b-findings.json`。ローカル固定済み（未昇格）。
 - E1 検証経路修正後の Phase B 証拠は `phase-b-r3-2ba96be4.json`。完全差分、修正差分、T0・限定 T1 をローカル固定済み（未昇格）。
 - E1 検証経路修正後の Smoke 原本は `smoke-r3-2ba96be4.json`。ローカル固定済み（未昇格）。
+- E1 検証経路の修正差分に対する所見は `phase-c-findings-r3-2ba96be4.json`。別々に確定した原本をローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 発見 C と C′ 独立実装レビュー（E1 検証経路の修正差分）。
-  - 次の作業: 凍結契約・修正差分・T0・T1・Smoke を取得し、修正と影響のある経路を確認する。C′ は所見や判定記録を除いた固定入力から別々に所見を確定する。
-  - 必要な権限と停止規則: 判定 C の E1 と限定 run、誤実装 patch は修正差分レビュー収束後まで起動しない。
+  - 次の担当: 判定 C（実装と別 session）。
+  - 次の作業: 新しい固定 head と凍結入力で E1、描画あり限定 run、誤実装 patch を確認し、判定所見を除いた証拠を独立 C′ に引き渡す。
+  - 必要な権限と停止規則: 新しい Smoke の分離 checkout、Windows の描画あり Unity 6000.6.9f1、NTFS、承認済み sandbox 外経路。初回 E1 の未復元 checkout は保全。各 patch は隔離した checkout で扱う。
 
 ## 1. 目的と対象外
 
@@ -410,6 +411,10 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - owner の指示で、実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8` を Phase C の開始入力として固定する。2 巡目は記録のみの更新で、同じ実装 head の限定 T1 と Editor Smoke の原本を §0 の案内から取得できる。Phase C の必須検証と証拠の監査は後続担当が行う。
 
 ## 7. Phase C
+
+### E1 検証経路の修正差分レビュー
+
+- 発見 C `/root/discovery`（`gpt-6.1-terra`）と C′ `/root/implementation_review`（`gpt-6-luna`）は `2ba96be4da43cf74379623efb8ad96481477e13f` の修正差分を別々に確認した。所見を確定して突き合わせ、新規阻害なし。独立レビューは同じ OpenAI 系列で、別 session・固定盲検入力。実 Editor での観測と合否は判定 C で確認する。証拠の監査と全回帰は未実施。
 
 ### Revision 3 判定 C の初回 E1（不成立）
 
