@@ -319,8 +319,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             ContentDeliveryFiles.WriteJson(path, records);
             Assert.That(store.ReleaseOwnerOnly("mine"), Is.EqualTo(ContentRootWriteStatus.Written));
             var actual = ContentDeliveryFiles.ReadJson<ContentRootsFile>(path);
-            Assert.That(actual.owners.Select(x => (x.owner, x.lastActivityUtc, x.roots.Single().revision)),
-                Is.EquivalentTo(records.owners.Where(x => x.owner != "mine").Select(x => (x.owner, x.lastActivityUtc, x.roots.Single().revision))));
+            Assert.That(actual.owners.Select(row => UnityEngine.JsonUtility.ToJson(row)),
+                Is.EquivalentTo(records.owners.Where(row => row.owner != "mine").Select(row => UnityEngine.JsonUtility.ToJson(row))));
             var unchanged = File.ReadAllText(path);
             Assert.That(store.ReleaseOwnerOnly("mine"), Is.EqualTo(ContentRootWriteStatus.Written));
             Assert.That(File.ReadAllText(path), Is.EqualTo(unchanged));
@@ -339,10 +339,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             {
                 lines.Add(line);
                 var entry = line.Contains("rb") ? "rb" : "ra";
-                using var tx = ContentCacheLock.AcquireImmediate(_fixture.CacheRoot);
-                var ok = ContentRevisionGate.TryAcquireDelete(entry, F.Target, Path.Combine(_fixture.Entry(entry), "content"), out var lease, out _);
-                lease?.Dispose();
-                released.Add(tx != null && ok);
+                released.Add(CanReacquireTransactionAndDeletion(entry));
             };
             try
             {
@@ -364,7 +361,19 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var lines = new List<string>();
             var sink = ContentCacheLog.Sink;
             var store = _fixture.Store();
-            ContentCacheLog.Sink = lines.Add;
+            var reacquired = new List<(string Operation, bool Both)>();
+            ContentCacheLog.Sink = line =>
+            {
+                lines.Add(line);
+                var prefix = " path=installed/" + F.Set + "/";
+                var start = line.IndexOf(prefix, StringComparison.Ordinal);
+                if (start < 0) return;
+                var revision = line.Substring(start + prefix.Length).Split(' ')[0];
+                var operation = line.StartsWith("[ContentCache] operation=Repair ", StringComparison.Ordinal) ? "Repair"
+                    : line.StartsWith("[ContentCache] operation=Admit ", StringComparison.Ordinal) ? "Admit" : "";
+                // The production sink isolates exceptions. Record the probes and assert them after the operation.
+                if (operation.Length != 0) reacquired.Add((operation, CanReacquireTransactionAndDeletion(revision)));
+            };
             try
             {
                 store.BeforePhysicalRemoval = _ => throw new IOException("Physical removal failure.");
@@ -377,8 +386,134 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 var admitted = await _fixture.AcquireAsync("rc", budget: bytes + 100, store: _fixture.Store());
                 Assert.That(admitted.State, Is.EqualTo(ContentAcquisitionState.Acquired), admitted.Reason);
                 Assert.That(lines.Any(x => x.Contains("operation=Admit") && x.Contains("renamed=True") && x.Contains("removed=True")), Is.True);
+                Assert.That(reacquired.Count(x => x.Operation == "Repair"), Is.EqualTo(1));
+                Assert.That(reacquired.Any(x => x.Operation == "Admit"), Is.True);
+                Assert.That(reacquired.All(x => x.Both), Is.True, "The log sink must run after both locks are returned.");
             }
             finally { ContentCacheLog.Sink = sink; }
+        }
+
+        [Test]
+        public async Task ClearKeepsUnidentifiedFilesAndReportsAnUnsuccessfulRename()
+        {
+            await _fixture.InstallAsync("ra");
+            var file = Path.Combine(Path.GetDirectoryName(_fixture.Entry("ra"))!, "desktop.ini");
+            F.Write(file, "unidentified");
+            var before = _fixture.Snapshot("ra");
+            var store = _fixture.Store();
+
+            var attempted = false;
+            store.MoveDirectory = (source, _) =>
+            {
+                Assert.That(source, Is.EqualTo(_fixture.Entry("ra")));
+                attempted = true;
+                throw new IOException("Simulated rename refusal.");
+            };
+
+            var result = store.ClearDetailed();
+            Assert.That(attempted, Is.True);
+            Assert.That(result.Deletions.Single(row => row.Key == "desktop.ini").Status, Is.EqualTo(ContentDeleteStatus.Undetermined));
+            Assert.That(File.ReadAllText(file), Is.EqualTo("unidentified"));
+            var blocked = result.Deletions.Single(row => row.Key == "ra");
+            Assert.That(blocked.Status, Is.EqualTo(ContentDeleteStatus.DeleteFailed));
+            Assert.That(blocked.Reason, Is.EqualTo("Simulated rename refusal."));
+            Assert.That(_fixture.Snapshot("ra"), Is.EquivalentTo(before));
+        }
+
+        [Test]
+        public async Task CancelBeforeRenameDoesNotReportAChangedEntry()
+        {
+            await _fixture.InstallAsync("ra");
+            var store = _fixture.Store();
+            using var cancel = new CancellationTokenSource();
+            store.QuarantineSectionEntered = _ => cancel.Cancel();
+
+            var result = store.ClearDetailed(cancel.Token);
+
+            Assert.That(result.Status, Is.EqualTo(ContentCacheOperationStatus.Canceled));
+            Assert.That(result.Deletions, Is.Empty);
+            Assert.That(File.Exists(_fixture.Payload("ra")), Is.True);
+        }
+
+        [Test]
+        public async Task ReclaimKeepsProtectedHolderWhenFinalObservationIsBusy()
+        {
+            await _fixture.InstallAsync("ra");
+            var store = _fixture.Store();
+            store.Waiting = new CountingWaiter();
+            Declare(store, "keeper", "ra");
+            FileStream? blocker = null;
+            store.MaintenanceEntryProcessed = _ => blocker ??= HoldTransaction();
+            try
+            {
+                var result = store.EvictDetailed(0);
+
+                Assert.That(result.Status, Is.EqualTo(ContentCacheOperationStatus.Busy));
+                Assert.That(result.Deletions.Single(x => x.Key == "ra").Status, Is.EqualTo(ContentDeleteStatus.Protected));
+                Assert.That(result.Holders.Single(x => x.Kind == ContentCacheHolderKind.Root).Reason, Is.EqualTo("keeper"));
+            }
+            finally { blocker?.Dispose(); }
+        }
+
+        [Test]
+        public async Task InvalidCleanupAreaDoesNotPreventOtherAreasBeingProcessed()
+        {
+            await _fixture.InstallAsync("ra");
+            var destination = Path.Combine(_fixture.Root, "outside-staging");
+            var staging = Path.Combine(_fixture.CacheRoot, "staging");
+            Directory.Delete(staging);
+            _fixture.Junction(staging, destination);
+            F.Write(Path.Combine(destination, "keep"), "outside");
+            var index = Path.Combine(_fixture.CacheRoot, "indexes", F.Set, "unused.tmp");
+            F.Write(index, "orphan");
+
+            var result = _fixture.Store().ClearDetailed();
+
+            Assert.That(result.Deletions.Single(x => x.Area == ContentCacheArea.Staging).Status, Is.EqualTo(ContentDeleteStatus.Undetermined));
+            Assert.That(result.Deletions.Single(x => x.Key == "ra").Status, Is.EqualTo(ContentDeleteStatus.Deleted));
+            Assert.That(File.Exists(index), Is.False);
+            Assert.That(File.ReadAllText(Path.Combine(destination, "keep")), Is.EqualTo("outside"));
+        }
+
+        [Test]
+        public async Task PublishedReservationDoesNotRemainAnUnknownHolder()
+        {
+            var digest = _fixture.Publish("rx", "payload");
+            using var source = new ContentCacheConcurrencyTests.GateSource(
+                new LocalContentArtifactSource(Path.Combine(_fixture.OriginRoot, "rx")));
+            var hold = source.Hold("content/payload.bin");
+            var install = Task.Run(() => new ContentInstaller(_fixture.Store()).InstallAsync(
+                new ContentInstallRequest(digest, F.Set, "rx", F.Target, 2, 65536), source, CancellationToken.None));
+            try
+            {
+                Assert.That(await Task.WhenAny(hold.Reached, install), Is.SameAs(hold.Reached));
+                var store = _fixture.Store();
+                store.OperationItemsCaptured = () =>
+                {
+                    hold.Release();
+                    install.GetAwaiter().GetResult();
+                };
+
+                var result = await Task.Run(() => store.EvictDetailed(long.MaxValue));
+
+                Assert.That(File.Exists(_fixture.Payload("rx")), Is.True);
+                Assert.That(result.Deletions.Any(x => x.Area == ContentCacheArea.Staging), Is.False);
+                Assert.That(result.Holders.Any(x => x.Kind == ContentCacheHolderKind.Reservation), Is.False);
+            }
+            finally
+            {
+                hold.Release();
+                await install;
+            }
+        }
+
+        private bool CanReacquireTransactionAndDeletion(string revision)
+        {
+            using var tx = ContentCacheLock.AcquireImmediate(_fixture.CacheRoot);
+            var acquired = ContentRevisionGate.TryAcquireDelete(revision, F.Target, Path.Combine(_fixture.Entry(revision), "content"),
+                out var lease, out _);
+            lease?.Dispose();
+            return tx != null && acquired;
         }
 
         private FileStream HoldTransaction() => new(Control("transaction.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);

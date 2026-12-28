@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 
@@ -25,7 +26,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
             internal bool CloseMatchingStamp(CancellationToken token)
             {
-                if (token.IsCancellationRequested || Stamp?.Matches(Path) != true) return false;
+                token.ThrowIfCancellationRequested();
+                var matches = Stamp?.Matches(Path) == true;
+                token.ThrowIfCancellationRequested();
+                if (!matches) return false;
                 Dispose();
                 return true;
             }
@@ -86,7 +90,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         if (reclaim && entry.Stamp != null && ValidName(entry))
                             entry.InitialJudgement = ClassifyInstalledUnsafe(set, name, null, verifyContent: false, takeReadLease: false);
                     }
-                    CaptureCleanup(batch.Cleanup, token);
+                    CaptureCleanup(batch, token);
                     return true;
                 }, token);
                 OperationItemsCaptured?.Invoke();
@@ -148,11 +152,23 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
             }
 
-            // Read the post-operation holders independently. Keep item-level refusals even if this observation is Busy.
-            var holders = reclaim ? Observe().Holders.ToList() : new List<ContentCacheHolder>();
-            holders.AddRange(batch.Deletions.Where(x => x.Status is ContentDeleteStatus.DeferredBusy or ContentDeleteStatus.Undetermined or ContentDeleteStatus.DeleteFailed)
-                .Select(x => new ContentCacheHolder(x.Status == ContentDeleteStatus.DeferredBusy ? ContentCacheHolderKind.Lease : ContentCacheHolderKind.Unknown,
-                    x.Path, null, x.Reason)));
+            // Preserve item-level reasons when a fresh observation cannot acquire the transaction.
+            var observation = reclaim ? Observe() : null;
+            var holders = observation?.Holders.ToList() ?? new List<ContentCacheHolder>();
+            var reported = holders.Select(x => (x.Kind, x.Path)).ToHashSet();
+            foreach (var deletion in batch.Deletions)
+            {
+                ContentCacheHolderKind? kind = deletion.Status switch
+                {
+                    ContentDeleteStatus.Protected when observation?.Status != ContentCacheObservationStatus.Available => ContentCacheHolderKind.Root,
+                    ContentDeleteStatus.DeferredBusy when deletion.Area == ContentCacheArea.Staging => ContentCacheHolderKind.Reservation,
+                    ContentDeleteStatus.DeferredBusy => ContentCacheHolderKind.Lease,
+                    ContentDeleteStatus.Undetermined or ContentDeleteStatus.DeleteFailed => ContentCacheHolderKind.Unknown,
+                    _ => null,
+                };
+                if (kind is { } holderKind && reported.Add((holderKind, deletion.Path)))
+                    holders.Add(new ContentCacheHolder(holderKind, deletion.Path, null, deletion.Reason));
+            }
             return new ContentCacheOperationResult(batch.Status, batch.Reason, batch.Deletions.ToArray(), batch.Verification.ToArray(),
                 record, recordReason, batch.Limit, batch.Used, holders.ToArray());
         }
@@ -165,7 +181,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (item.Processed || (leftoversOnly && item.Area is not (ContentCacheArea.Staging or ContentCacheArea.Tombstone))) continue;
                 if (index is { } copy && (item.Set != copy.Set || item.IndexRevision != copy.Revision)) continue;
                 token.ThrowIfCancellationRequested();
-                var result = Execute(() => CleanupUnsafe(item, batch.Deletions, keepOccupiedIndex), token, command.ToString());
+                var result = Execute(() =>
+                {
+                    try { return CleanupUnsafe(item, batch.Deletions, keepOccupiedIndex); }
+                    catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+                    {
+                        item.Processed = true;
+                        return new ContentDeleteResult(ContentDeleteStatus.Undetermined, item.Key,
+                            "Could not check cleanup item: " + ex.Message, item.Area, item.Set, Relative(item.Path));
+                    }
+                }, token, command.ToString());
                 if (result != null) batch.Deletions.Add(result);
                 if (item.Processed)
                 {
@@ -205,8 +230,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var item = remaining[candidate.RevisionRoot];
             if (item.Stamp?.Matches(item.Path) != true)
                 batch.Deletions.Add(EntryRefusal(item, "The entry changed after enumeration."));
-            else if (!overLimit || retention.RootsUnreadable)
-                batch.Deletions.Add(EntryRefusal(item, batch.Reason ?? "Retention roots cannot be read."));
+            else if (retention.RootsUnreadable)
+                batch.Deletions.Add(EntryRefusal(item, "Retention roots cannot be read."));
+            else if (!overLimit)
+                batch.Deletions.Add(EntryRefusal(item, batch.Reason ?? "The reclaim limit cannot be determined."));
             else if (candidate.RootOwners.Count != 0)
                 batch.Deletions.Add(new ContentDeleteResult(ContentDeleteStatus.Protected, item.Name, string.Join(", ", candidate.RootOwners),
                     ContentCacheArea.Installed, item.Set, Relative(item.Path)));

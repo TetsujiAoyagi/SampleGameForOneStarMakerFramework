@@ -148,6 +148,74 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [UnityTest]
+        public IEnumerator CancelAfterPartialCleanupKeepsThePreviousObservationStale()
+        {
+            var first = StageJunk();
+            var second = Path.Combine(Path.GetDirectoryName(first)!, "another");
+            File.WriteAllText(second, "junk");
+            using var window = Create();
+            window.Start(CacheWindowAction.Refresh);
+            yield return Drain(window);
+            var before = window.Snapshot;
+            Assert.That(Summary().Text, Does.Not.Contain("Stale"));
+
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            window.ConfigureStoreForVerification = store =>
+                store.MaintenanceEntryProcessed = _ => { entered.Set(); release.Wait(); };
+            window.Start(CacheWindowAction.Clear);
+            try
+            {
+                yield return new WaitUntil(() => entered.IsSet || !window.Busy);
+                Assert.That(entered.IsSet, Is.True);
+                Assert.That(Summary().Text, Does.Contain("Stale"));
+                window.Cancel();
+                release.Set();
+                yield return Drain(window);
+                Assert.That(window.Operation?.Status, Is.EqualTo(ContentCacheOperationStatus.Canceled));
+                Assert.That(window.Operation!.Deletions.Single().Status, Is.EqualTo(ContentDeleteStatus.Deleted));
+                Assert.That(window.Snapshot, Is.SameAs(before));
+                Assert.That(window.Stale, Is.True);
+                Assert.That(Summary().Text, Does.Contain("Stale"));
+                Assert.That(new[] { first, second }.Count(File.Exists), Is.EqualTo(1));
+            }
+            finally { release.Set(); }
+        }
+
+        [UnityTest]
+        public IEnumerator SavingPreparedContentKeepsAnInFlightCacheResult()
+        {
+            StageJunk();
+            using var window = Create();
+            window.Start(CacheWindowAction.Refresh);
+            yield return Drain(window);
+            var before = window.Snapshot;
+            var version = ContentDeliverySettings.CacheVersion(_settings);
+
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            window.ConfigureStoreForVerification = store => store.OperationItemsCaptured = () => { entered.Set(); release.Wait(); };
+            window.Start(CacheWindowAction.Clear);
+            try
+            {
+                yield return new WaitUntil(() => entered.IsSet || !window.Busy);
+                Assert.That(entered.IsSet, Is.True);
+                var sameTarget = new ContentDeliveryWindow.Settings
+                    { cacheRoot = Path.Combine(_cache, "."), budget = 500, preparedRoot = "prepared by another action" };
+                ContentDeliverySettings.Save(_settings, sameTarget, new ContentRetentionPorts());
+                Assert.That(ContentDeliverySettings.CacheVersion(_settings), Is.EqualTo(version));
+
+                release.Set();
+                yield return Drain(window);
+                Assert.That(window.Operation!.Deletions.Single().Status, Is.EqualTo(ContentDeleteStatus.Deleted));
+                Assert.That(window.Snapshot, Is.Not.SameAs(before));
+                Assert.That(window.Stale, Is.False);
+                Assert.That(Summary().Kind, Is.EqualTo(PlayStateKind.Known));
+            }
+            finally { release.Set(); }
+        }
+
+        [UnityTest]
         public IEnumerator ClosedWindowCannotPublishIntoSameOrChangedRoot()
         {
             foreach (var changeRoot in new[] { false, true })
@@ -165,6 +233,7 @@ namespace SampleGame.Tests.Editor.Build
                     yield return new WaitUntil(() => entered.IsSet || !old.Busy);
                     Assert.That(entered.IsSet, Is.True);
                     old.Dispose();
+                    Assert.That(Summary().Text, Does.Contain("Stale"));
                     if (changeRoot) Save(Path.Combine(_root, "other-cache"));
                     using var next = Create();
                     next.Start(CacheWindowAction.Refresh);
@@ -208,6 +277,8 @@ namespace SampleGame.Tests.Editor.Build
             }
             finally { release.Set(); }
         }
+
+        private PlayStateValue Summary() => CacheWindowController.Summary(_host, _cache, 500, _settings);
 
         private CacheWindowController Create(Func<string, ContentCacheStore>? store = null, Func<PlayHostRead>? host = null)
             => new(() => { }, host ?? (() => _host), _settings, _cache, "mine", store);

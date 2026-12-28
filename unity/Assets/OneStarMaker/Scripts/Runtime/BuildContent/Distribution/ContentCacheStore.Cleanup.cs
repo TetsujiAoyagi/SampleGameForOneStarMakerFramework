@@ -35,65 +35,96 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             public void Dispose() => Stamp?.Dispose();
         }
 
-        private void CaptureCleanup(List<CleanupItem> items, CancellationToken token)
+        private void CaptureCleanup(CacheBatch batch, CancellationToken token)
         {
+            var items = batch.Cleanup;
             var staging = Path.Combine(_root, "staging");
-            ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, staging);
-            var census = ContentStagingReservation.Census(staging);
-            foreach (var item in census.Others)
+            CaptureArea(ContentCacheArea.Staging, staging, () =>
             {
-                token.ThrowIfCancellationRequested();
-                items.Add(new CleanupItem(ContentCacheArea.Staging, item, Path.GetFileName(item), ""));
-            }
-            foreach (var group in census.Groups)
-            {
-                token.ThrowIfCancellationRequested();
-                var path = group.DirectoryPath ?? group.RecordPath ?? group.LockPath ?? group.TemporaryPaths[0];
-                items.Add(new CleanupItem(ContentCacheArea.Staging, path, group.Guid, group.Record?.contentSet ?? "",
-                    stamp: !group.Kept && group.DirectoryPath != null) { Reservation = group });
-            }
-
-            foreach (var item in ListOrThrow(Path.Combine(_root, "tombstone")))
-            {
-                token.ThrowIfCancellationRequested();
-                items.Add(new CleanupItem(ContentCacheArea.Tombstone, item, Path.GetFileName(item), ""));
-            }
-
-            // Capture occupied indexes as well. Their last installed unit may be reclaimed by this operation.
-            foreach (var folder in Directories(Path.Combine(_root, "indexes")))
-            {
-                var set = Path.GetFileName(folder);
-                foreach (var item in ListOrThrow(folder))
+                ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, staging);
+                var census = ContentStagingReservation.Census(staging);
+                foreach (var item in census.Others)
                 {
                     token.ThrowIfCancellationRequested();
-                    var name = Path.GetFileName(item);
-                    if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
-                    {
-                        items.Add(new CleanupItem(ContentCacheArea.Index, item, name, set));
-                        continue;
-                    }
-                    var directory = Directory.Exists(item);
-                    var suffix = directory ? ".units" : ".json";
-                    if (!name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
-                    var revision = name.Substring(0, name.Length - suffix.Length);
-                    if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision)) continue;
-
-                    var captured = new CleanupItem(ContentCacheArea.Index, item, name, set) { IndexRevision = revision };
-                    items.Add(captured);
-                    if (!directory) continue;
-                    var children = ReadIndexChildren(item);
-                    captured.Children = children;
-                    if (children == null) continue;
-                    foreach (var child in children.Keys.Where(IsUnitTemporary))
-                        items.Add(new CleanupItem(ContentCacheArea.Index, child, Path.GetFileName(child), set, stamp: false)
-                            { UnitTemporaryId = children[child] });
+                    items.Add(new CleanupItem(ContentCacheArea.Staging, item, Path.GetFileName(item), ""));
                 }
-            }
+                foreach (var group in census.Groups)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var path = group.DirectoryPath ?? group.RecordPath ?? group.LockPath ?? group.TemporaryPaths[0];
+                    items.Add(new CleanupItem(ContentCacheArea.Staging, path, group.Guid, group.Record?.contentSet ?? "",
+                        stamp: !group.Kept && group.DirectoryPath != null) { Reservation = group });
+                }
+            });
 
-            foreach (var item in ListOrThrow(Path.Combine(_root, "control")))
+            var tombstone = Path.Combine(_root, "tombstone");
+            CaptureArea(ContentCacheArea.Tombstone, tombstone, () =>
+            {
+                foreach (var item in ListOrThrow(tombstone))
+                {
+                    token.ThrowIfCancellationRequested();
+                    items.Add(new CleanupItem(ContentCacheArea.Tombstone, item, Path.GetFileName(item), ""));
+                }
+            });
+
+            var indexes = Path.Combine(_root, "indexes");
+            CaptureArea(ContentCacheArea.Index, indexes, () =>
+            {
+                // Capture occupied indexes as well. Their last installed unit may be reclaimed by this operation.
+                foreach (var folder in ListOrThrow(indexes))
+                {
+                    var set = Path.GetFileName(folder);
+                    CaptureArea(ContentCacheArea.Index, folder, () =>
+                    {
+                        if ((File.GetAttributes(folder) & FileAttributes.Directory) == 0) return;
+                        foreach (var item in ListOrThrow(folder))
+                        {
+                            token.ThrowIfCancellationRequested();
+                            var name = Path.GetFileName(item);
+                            if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                            {
+                                items.Add(new CleanupItem(ContentCacheArea.Index, item, name, set));
+                                continue;
+                            }
+                            var directory = Directory.Exists(item);
+                            var suffix = directory ? ".units" : ".json";
+                            if (!name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
+                            var revision = name.Substring(0, name.Length - suffix.Length);
+                            if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision)) continue;
+
+                            var captured = new CleanupItem(ContentCacheArea.Index, item, name, set) { IndexRevision = revision };
+                            items.Add(captured);
+                            if (!directory) continue;
+                            var children = ReadIndexChildren(item);
+                            captured.Children = children;
+                            if (children == null) continue;
+                            foreach (var child in children.Keys.Where(IsUnitTemporary))
+                                items.Add(new CleanupItem(ContentCacheArea.Index, child, Path.GetFileName(child), set, stamp: false)
+                                    { UnitTemporaryId = children[child] });
+                        }
+                    });
+                }
+            });
+
+            var control = Path.Combine(_root, "control");
+            CaptureArea(ContentCacheArea.Control, control, () =>
+            {
+                foreach (var item in ListOrThrow(control))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (CanSweepControl(item)) items.Add(new CleanupItem(ContentCacheArea.Control, item, Path.GetFileName(item), ""));
+                }
+            });
+
+            void CaptureArea(ContentCacheArea area, string path, Action capture)
             {
                 token.ThrowIfCancellationRequested();
-                if (CanSweepControl(item)) items.Add(new CleanupItem(ContentCacheArea.Control, item, Path.GetFileName(item), ""));
+                try { capture(); }
+                catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+                {
+                    batch.Deletions.Add(new ContentDeleteResult(ContentDeleteStatus.Undetermined, Path.GetFileName(path),
+                        "Could not enumerate cleanup items: " + ex.Message, area, "", Relative(path)));
+                }
             }
         }
 
@@ -177,10 +208,19 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private void CleanupReservationUnsafe(CleanupItem item, ContentStagingGroup original, List<ContentDeleteResult> results)
         {
             item.Processed = true;
-            var current = StagingCensusUnsafe()?.Groups.FirstOrDefault(x => x.Guid == original.Guid);
+            var census = StagingCensusUnsafe();
+            if (census == null)
+            {
+                results.Add(new ContentDeleteResult(ContentDeleteStatus.Undetermined, item.Key,
+                    "Could not read staging reservations.", item.Area, item.Set, Relative(item.Path)));
+                return;
+            }
+
+            var current = census.Groups.FirstOrDefault(x => x.Guid == original.Guid);
             if (original.Kept)
             {
-                results.Add(current?.Kept == true ? StagingKept(current) : CleanupChanged(item));
+                // A reservation can publish normally while the operation is between transactions.
+                if (current != null) results.Add(current.Kept ? StagingKept(current) : CleanupChanged(item));
                 return;
             }
             if (current?.Kept == true)

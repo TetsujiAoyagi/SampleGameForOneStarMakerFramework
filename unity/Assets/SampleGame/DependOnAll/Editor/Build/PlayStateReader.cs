@@ -17,6 +17,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         string? StoredRunPurpose();
         ContentOriginSettings.Resolved Origin(PlayEntryHost host);
         ContentDeliveryWindow.Settings Delivery(PlayEntryHost? host);
+        PlayStateValue CacheObservation(PlayHostRead? host, string root, long budget);
         ContentPinRead Pin(string declaration);
         ContentBaseSelectionRead SelectedBase(string cacheRoot, string declaration);
         string RecordJson();
@@ -42,6 +43,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 ContentOriginSettings.Resolve(ContentOriginSettings.SettingsPath, Path.GetFullPath(host.DefaultOriginRoot));
             public ContentDeliveryWindow.Settings Delivery(PlayEntryHost? host) =>
                 ContentDeliverySettings.Read(ContentDeliverySettings.SettingsPath, host);
+            public PlayStateValue CacheObservation(PlayHostRead? host, string root, long budget) =>
+                CacheWindowController.Summary(host, root, budget);
             public ContentPinRead Pin(string declaration) =>
                 ContentPinFile.Read(ContentPinFile.DefaultPath, declaration, VerifyPlayLauncher.Target);
             public ContentBaseSelectionRead SelectedBase(string cacheRoot, string declaration) =>
@@ -103,8 +106,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 policy.CacheRoot = Value(VerifyPlayLauncher.ResolveCacheRoot(delivery.cacheRoot));
                 policy.Budget = Value(delivery.budget);
-                if (sources is EditorSources)
-                    policy.CacheObservation = CacheWindowController.Summary(host, policy.CacheRoot.Text, delivery.budget);
+                policy.CacheObservation = Try(() => sources.CacheObservation(host, policy.CacheRoot.Text, delivery.budget), out var cacheError)
+                    ?? cacheError ?? PlayStateValue.Unset;
                 policy.ContentSet = Setting(delivery.contentSet, delivery.contentSetExplicit);
                 policy.Representation = Setting(delivery.representation, delivery.representationExplicit);
             }

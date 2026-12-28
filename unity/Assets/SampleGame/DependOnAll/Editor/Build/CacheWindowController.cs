@@ -18,7 +18,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         private static readonly HashSet<CacheWindowController> Pending = new();
         private static bool _reloading;
-        private static (PlayHostRead Host, string Root, long Budget, long Version, ContentCacheObservation Observation, bool Stale)? _latest;
+        private static (PlayHostRead Host, string SettingsPath, string Root, long Budget, long Version, ContentCacheObservation Observation, bool Stale)? _latest;
         private readonly Func<PlayHostRead> _readHost;
         private readonly string _settingsPath;
         private readonly string _defaultRoot;
@@ -37,7 +37,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             _changed = changed;
             _readHost = host ?? PlayHostAccess.Default.Read;
-            _settingsPath = settingsPath ?? ContentDeliverySettings.SettingsPath;
+            _settingsPath = Path.GetFullPath(settingsPath ?? ContentDeliverySettings.SettingsPath);
             _defaultRoot = defaultRoot ?? VerifyPlayLauncher.ResolveCacheRoot(null);
             _owner = owner ?? ContentRetentionHost.Owner();
             _openStore = store ?? (root => new ContentCacheStore(root));
@@ -60,12 +60,10 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private sealed class Target
         {
-            internal Target(string root, long budget, string? settings) => (Root, Budget, Settings) = (root, budget, settings);
+            internal Target(string root, long budget) => (Root, Budget) = (root, budget);
             internal string Root { get; }
             internal long Budget { get; }
-            internal string? Settings { get; }
-            internal bool Same(Target other) => string.Equals(Root, other.Root, StringComparison.OrdinalIgnoreCase)
-                && Budget == other.Budget && Settings == other.Settings;
+            internal bool Same(Target other) => string.Equals(Root, other.Root, StringComparison.OrdinalIgnoreCase) && Budget == other.Budget;
         }
 
         private sealed class Completion
@@ -100,7 +98,17 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return;
             }
 
-            var version = ContentDeliverySettings.SaveVersion;
+            var version = ContentDeliverySettings.CacheVersion(_settingsPath);
+            if (!observation)
+            {
+                // The worker can change the cache before a refresh succeeds, even if the window closes or the user cancels.
+                ReadResult = null;
+                if (_latest is { } latest && expected != null && ReferenceEquals(host, latest.Host)
+                    && version == latest.Version && string.Equals(_settingsPath, latest.SettingsPath, StringComparison.OrdinalIgnoreCase)
+                    && expected.Same(new Target(latest.Root, latest.Budget)))
+                    _latest = (latest.Host, latest.SettingsPath, latest.Root, latest.Budget, latest.Version, latest.Observation, true);
+                PresentationVersion++;
+            }
             var configure = ConfigureStoreForVerification;
             var cancel = new CancellationTokenSource();
             _cancel = cancel;
@@ -119,7 +127,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 cancel.Dispose();
                 if (_closed || _reloading) return;
                 var result = worker.GetAwaiter().GetResult();
-                if (!ReferenceEquals(host, _readHost()) || version != ContentDeliverySettings.SaveVersion || result.Superseded)
+                if (!ReferenceEquals(host, _readHost()) || version != ContentDeliverySettings.CacheVersion(_settingsPath) || result.Superseded)
                 {
                     _target = null;
                     Snapshot = ReadResult = null;
@@ -147,7 +155,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (!observation) { Operation = result.Operation; Write = result.Write; OperationMessage = result.Message ?? ""; }
                 else if (result.Message != null) ObservationMessage = result.Message;
                 if (_target != null && Snapshot != null)
-                    _latest = (host, _target.Root, _target.Budget, version, Snapshot, Stale);
+                    _latest = (host, _settingsPath, _target.Root, _target.Budget, version, Snapshot, Stale);
                 PresentationVersion++;
                 _changed();
             }
@@ -203,7 +211,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (saved.Budget <= 0) throw new InvalidDataException("The saved checkout budget must be positive.");
             var absolute = Path.GetFullPath(root);
             if (absolute.Length > Path.GetPathRoot(absolute)!.Length) absolute = absolute.TrimEnd(Path.DirectorySeparatorChar);
-            return new Target(absolute, saved.Budget, saved.Json);
+            return new Target(absolute, saved.Budget);
         }
 
         private void Refuse(bool observation, string reason)
@@ -214,10 +222,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             _changed();
         }
 
-        internal static PlayStateValue Summary(PlayHostRead? host, string root, long budget)
+        internal static PlayStateValue Summary(PlayHostRead? host, string root, long budget,
+            string settingsPath = ContentDeliverySettings.SettingsPath)
         {
             if (_latest is { } latest && ReferenceEquals(host, latest.Host) && budget == latest.Budget
-                && ContentDeliverySettings.SaveVersion == latest.Version && Path.IsPathRooted(root))
+                && string.Equals(Path.GetFullPath(settingsPath), latest.SettingsPath, StringComparison.OrdinalIgnoreCase)
+                && ContentDeliverySettings.CacheVersion(settingsPath) == latest.Version && Path.IsPathRooted(root))
             {
                 try
                 {

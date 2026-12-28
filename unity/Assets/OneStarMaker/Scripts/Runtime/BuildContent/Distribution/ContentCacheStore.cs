@@ -439,7 +439,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 ForgetUsageRowUnsafe(entry.ContentSet, entry.Revision);
                 return result;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (checkGeneration == null || ex is not OperationCanceledException)
             {
                 return new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, entry.Revision, ex.Message, ContentCacheArea.Installed, entry.ContentSet, relative);
             }

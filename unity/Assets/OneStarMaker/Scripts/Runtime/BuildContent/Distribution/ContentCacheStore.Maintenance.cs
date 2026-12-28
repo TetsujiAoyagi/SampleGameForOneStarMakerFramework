@@ -148,9 +148,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 token.ThrowIfCancellationRequested();
                 if (command == CacheCommand.Clear)
                 {
-                    batch.Deletions.Add(entry.Stamp == null || !ValidName(entry)
+                    batch.Deletions.Add(Execute(() => entry.Stamp == null || !ValidName(entry) || !Directory.Exists(entry.Path)
                         ? EntryRefusal(entry, "The entry cannot be identified.")
-                        : Execute(() => QuarantineUnsafe(entry.Set, entry.Name, ContentQuarantineMode.Explicit, null,
+                        : QuarantineUnsafe(entry.Set, entry.Name, ContentQuarantineMode.Explicit, null,
                             () => entry.CloseMatchingStamp(token)), token, "Clear"));
                 }
                 else batch.Verification.Add(VerifyDetailedEntry(entry, batch.Deletions, token));
