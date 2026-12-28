@@ -574,6 +574,10 @@ $category = 'Scope.HarnessReviewedInputs'
 
     $category = 'Scope.CheckJobsAndOutputs'
     $counts[$category] = 0
+    foreach ($row in $matching.Entries | Where-Object { $_['group'] }) {
+        Assert-Equal 'grouped jobs use ordered matrix rows' ($row -is [Collections.Specialized.OrderedDictionary]) $true
+        Assert-Equal 'grouped job name lists the project before the group' @($row.Keys) @('project', 'group')
+    }
     foreach ($path in @('tools/UnityNullAnalyzer/Tests/Probe.cs', 'tools/UnityNullAnalyzer/global.json',
         'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.meta')) {
         Assert-CheckoutSelection $path @($path) @() $true

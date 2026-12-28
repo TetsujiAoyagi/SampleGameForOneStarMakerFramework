@@ -146,7 +146,8 @@ function Get-OfflineInventory {
             if ($group -isnot [string] -or $group -cnotmatch '\A[A-Za-z0-9-]+\z' -or -not $seen.Add($group)) {
                 throw "Invalid or duplicate matrix group: $name/$group"
             }
-            @{ project = $name; group = $group }
+            # GitHub uses matrix field order in the generated job name.
+            [ordered]@{ project = $name; group = $group }
         }
     })
     if ($entries.Count -gt 256) { throw 'Offline test matrix exceeds 256 jobs' }

@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` 外部実装レビュー2巡目の差し戻し修正
+- status: `B` 外部実装レビュー3巡目の差し戻し修正
 - branch: `codex/offline-check-scope`。PR の base は `develop`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
 - implementation head commit: この票を含む commit
@@ -239,6 +239,9 @@ Draft PR の比較基点は各 run の第1親と一致し、第2親は同期し�
 - `4f20a42e` の隔離 push では正常0件が成功し、matrix 欠落は scope/audit 成功・strategy 評価失敗だった。隔離 run の audit にある scope suite は正常0件で19秒だった。[正常0件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52260114664) [matrix 欠落](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52260124581)
 - 2巡目で前巡4件の解消を確認した。新しい P2 を採用し、実 checkout の状態と独立した固定 csproj に、確認済みの .NET/SceneKernel の property、Analyzer の property・参照・Roslyn lock を含めた。この形で選別可能なことと文書差分で追加0件となることを検査する。選別器と workflow は維持する。[2巡目レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#pullrequestreview-6528085929)
 - 2巡目の修正は scope suite 7カテゴリ435アサーション、contract-audit（`-BaseRef origin/develop`）エラー0・警告0、docs-audit エラー0・既存警告7。追加した csproj は suite が一時領域に生成するため、実 checkout の読み込み範囲は維持される。既存宣言で Harness 比較値を再計算した。
+- `88ad78a1` の隔離 push では正常0件・workflow 成功、matrix 欠落時は scope/audit 成功・strategy 失敗を確認した。判定 C の証拠はローカル固定し別セッションで取得確認した。[正常0件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52262123369) [matrix 欠落](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52262134497)
+- 3巡目で前巡2件の解消を確認した。新しい P1 を採用。順序なしの matrix 行から生成した SceneKernel job 名が run によって入れ替わっていたため、group 付き行は `project`、`group` の順を固定する。suite は行の型とキーの順序を確認する。選別対象、コマンドと timeout は同じ。既存宣言で Harness 比較値を再計算した。[3巡目レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#pullrequestreview-6528189700)
+- 3巡目の修正は scope suite 7カテゴリ457アサーション、contract-audit（`-BaseRef origin/develop`）エラー0・警告0、docs-audit エラー0・既存警告7。
 
 ## 7. Phase C
 
