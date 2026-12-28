@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `C`（発見 C は済み、阻害 0 件。独立レビューの収束待ち）
+- status: `C`（発見 C と独立レビューは済み、どちらも阻害 0 件。判定 C 待ち）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
@@ -16,7 +16,9 @@
 - Phase A snapshot の取得案内・状態: 別の配布はしない。凍結の commit のこの文書と、上の base がその代わりになる（Git 外の補助入力なし）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の担当: 判定 C（独立レビューに未解決の阻害の指摘が無くなってから始める。まだ終わっていなければ待つ。独立レビューの担当には §7 を渡さない）。次の作業: §5 の test 8 本を implementation head の code で流し、P1〜P9 の patch を言明から書いて、1 本ずつ当てて名指しの test が赤になる事を見て、AC1〜AC10 を判定する。読む範囲は §0〜§8（§5.1 は、決定の経緯を確かめる時だけ）。patch を書く時の注意は §7 の表に在る。
+  - 次の担当: 判定 C（発見 C と独立レビューは収束した。どちらも阻害 0 件）。次の作業: §5 の test 8 本を implementation head の code で流し、P1〜P9 の patch を言明から書いて、1 本ずつ当てて名指しの test が赤になる事を見て、AC1〜AC10 を判定する。読む範囲は §0〜§8（§5.1 は、決定の経緯を確かめる時だけ）。patch を書く時の注意は §7 の表に在る。
+  - 判定 C の流し方: 判定用の detached worktree を implementation head から作り、そこで流す（この checkout の code を変えない）。test と patch の run は 1 本ずつ流す（`UnityRunLedger` は、同じ PC で重なると偽の赤になりうる。§8）。起動の前に `OSM_UNITY_ROUND` が環境に無い事を見る。patch ごとに、当てた後の `git diff`、名指しの test の出力、終了コード、戻した後の clean を残す。
+  - 判定 C の出口: 生の証拠を `evidence stage` で保存し、取得案内を既存の置き場（主 checkout の Git 管理外の案内の置き場。`vr-0-judgement-c-1.md` と同じ所と形）に置き、別 process の fetch で読み戻す。同じ包みを証拠の監査の入力にも使うので、発見 C・独立レビュー・外部実装レビュー・判定の所見と結論を入れない。計画と実装結果は、implementation head の tree のこの文書（所見を含まない版）を使い、完全な差分からはこの文書を除く。implementation head に軽量 tag `evidence/vr-l-run-ledger/1` を付ける。§7 に判定を書き、この文書だけの記録 commit を切る。push・PR の状態ブロック・次の担当の起動は進行役がする。
   - 開始の照合: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
   - 権限: §5 の offline の test 8 本と機械検査は流してよい。Unity の test・Build は流さない（Unity の起動は全回帰ゲートの 1 回だけ）。test は本物の置き場（`UnityRunAttempts`）へ書かない。
   - 停止規則: §2.8 の停止規則と、§4 の「Phase A へ差し戻す条件」。
@@ -376,7 +378,22 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: **完了（1 巡目、阻害 0 件）**。対象は発見 C と同じ base / head。入力は、所見を除いた固定の包み（凍結した計画、外部実装レビューの前の §6、完全な差分、T0・T1 の結果、head の source）だけで、PR・Git の履歴・§7 は読んでいない。
+  - 確かめた事: N1〜N6・G1〜G4 を code と probe で追い、破る順序は見つからなかった。§5 の 8 本は全部失敗 0。P1〜P9 を言明から自分で書いて流し、9 件とも名指しの test が赤になった（判定 C の run の代わりにはしない）。
+  - 後続へ送る物（どれも凍結条件・常時契約への違反ではない。この slice で直さない）:
+
+| # | 内容 | 送り先 |
+|---|---|---|
+| R1 | `core.longpaths` の無い repo で、260 文字を超える未追跡 file は、`ls-files` が標準エラーに出して終了コード 0 で返り、`untrackedCount=0` の `observed` になる（再現済み） | 既知の限界を README に足す（Phase D の harvest）。扱いは VR-1 |
+| R2 | 同じ変更でも、利用者の diff の設定や省略の長さで `trackedDiffSha256` が変わりうる（再現済み）。違う変更が同じ値になる方向ではない | 同上（digest の不一致を、中身の違いと読まない） |
+| R3 | `ledger-source-has-a-time-limit` は、残った process を固定の印で探すので、同じ PC で重なると偽の赤になりうる。期限の無い実装では、赤にならず止まり続ける | test の改善（発見 C の F3 と一緒に扱う） |
+| R4 | 元の版の採取 → project lock の確認、の順序を守る test が無い（逆にしても全部通る）。今の実装の順序は正しい | test の改善 |
+| R5 | Git の途中の process だけが先に終わると、期限の後に孫が残りうる（code の読みだけ） | VR-1 の入力 |
+
+  - 状態の文書が古い事（発見 C の F1 と同じ）と、`UnityTestRunner.Tests.ps1` の増え方も挙がった。前者は Phase D で直す。
+  - 見られなかった範囲: Unity の test・Build、本物の置き場への書込み、実の console の Ctrl+C、電源断、disk の満杯、機械検査（Git の履歴が入力に無い）。
+  - 担当・モデル: 計画・実装・発見 C に関わっていない新しい session、Opus 5.6・Anthropic。計画・実装と同じ系列なので、共通の盲点がありうる。
+- 発見 C と独立レビューの突き合わせ: 食い違いは無い。両方が挙げたのは状態の文書の古さと、期限の test が環境に左右される事の 2 点で、どちらも阻害ではない。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
