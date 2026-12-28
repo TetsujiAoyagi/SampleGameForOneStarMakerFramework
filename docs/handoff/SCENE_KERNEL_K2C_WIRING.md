@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（B の差し戻しの修正の 1 巡目が終わった。§6.12。次は、発見 C の担当が修正差分だけを確かめる）
+- status: `B`（発見 C の 2 回目で、文書の所見が 1 件残った。§7。B が 2 巡目の修正をする）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `c26790add4e8ae4834dbe4e730eff6af7b5b8d2e`
@@ -17,14 +17,45 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（発見 C の 2 回目）。修正差分（`git diff 5cbe85b3 c26790ad`）だけを読み、C1〜C4 の解消と、修正が新しい阻害を作っていない事を確かめる。解消していれば判定 C へ進む（F7 は owner が承認済み。§2.6）。
-  - 読む範囲: §0〜§5（§5.1 は任意）、§6.12、§7 の「発見 C（1 回目）」、§8 の「所見の突き合わせ」。
-  - 触らない所: 中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。触ると `k2a-wide`（約 3 時間）を流し直す事になる。F1〜F6 の修正は、どれも触っていない。N7 の test（F7）は変えていない（owner が 2 組のまま承認した。§2.6）。
-  - 出口: §7 に「発見 C（2 回目）」を書き、票を次の担当へ更新して commit する。所見が残れば B へ戻す。
+  - 次の Phase・役割: Phase B（差し戻しの 2 巡目。上限は 4 巡）。§7 の「発見 C（2 回目）」の C5 を直し、同じ節の「一緒に直すとよい文」も直す。どれも文書だけで、code と test は変えない。
+  - 読む範囲: §0、§2.2 の Δ7、§7 の「発見 C（2 回目）」、`05-scene.md` の §5.6 の子の種類の表と §5.7 の「祖先のロード」。
+  - 触らない所: 製品の code、test、中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。
+  - 流す検査: `pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` だけ。Unity と .NET は流さない（文だけの変更で、どの検査の入力にも入らない）。
+  - 出口: 修正の commit を切り、その SHA を §0 の implementation head 欄に書き、§6 に何を直したかを書いて、記録の commit を切る。次は発見 C の 3 回目（修正差分だけ）。解消していれば、下の「判定 C の票」で判定 C を始める。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 必要な権限: 発見 C は読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
+  - 必要な権限: 文書の編集と commit。
   - 停止規則: §2 の停止規則。
-  - 引き渡さないもの: 独立レビューに、発見 C の所見を渡さない。B は誤った実装の patch と照合 script を書いていない。
+  - 引き渡さないもの: 独立レビューと証拠の監査に、発見 C の所見を渡さない。
+- 判定 C の票（発見 C が C5 の解消を確かめた後に使う。それまで始めない）:
+  - 役割: 実行担当（新しい session。B の session は代行しない）が下の run を固定 checkout で流し、判断担当が照合する。patch と飛行の計算の script は、判定 C が言明と規則から書く。対象は §0 の implementation head 欄の commit。
+  - 読む範囲: §0〜§5（§5.1 は任意）、§6.3〜§6.12 と「動作確認」、§7。
+  - **判定必須の一覧**（条件の全文は §2.4）:
+
+    | 条件 | 取る物 |
+    |---|---|
+    | AC1 | .NET。`30d5984b` と `77a4b2a8` の `--list` の差が §6.3 の 76 件と一致し、残る 214 件の出力が所要を除いて同じ。`k1a-copy` 36 件が CI の群に在る |
+    | AC2・AC13 | .NET。判定の head で引数なしの全部。`5875e792` の build の `--list` は **244 件**（`k2a-wide` を含まない）なので、件数はこれと照らす。§6.4・§6.11 の「引数なし 114 件」は全部ではなく、`case`・`abandon-case`・`k1a-copy`・`gen-*` だけの run だった（`artifacts/k2c/s7.txt`）。`recheck:looks`・`cost:*` もこの中に在る。`k1a` は 845 秒、`k1a-chain` は 1,004 秒掛かった記録が在るので、background で流す |
+    | AC2 の `k2a-wide` 33 件 | 流し直さず、`5875e792` の結果を使う。`git diff --name-only 5875e792 <判定の head> -- unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core tools/SceneKernelOfflineTests` が 0 件である事を先に示す（`c26790ad` までは 0 件） |
+    | AC3〜AC12・AC16・AC17 の test | Unity の限定 run 1 本（下の filter）。§2.4 の表と §6.5 の完全名、§5.2・§6.7 の書き直した test が、全部 XML に在って `Passed` |
+    | AC16 | 検索と、§6.9 の一覧との照合 |
+    | AC17 | `pwsh tools/docs-audit.ps1`。文書の読みは発見 C の記録（§7） |
+    | P1〜P25 | §5 の patch の表。1 つずつ当て、名指しの test が赤になる事を見る。P1・P2・P3・P15・P23・P25 は .NET（P23 は Unity も）、ほかは Unity |
+    | AC14 | 飛行。§5 の「検証経路」の command と、§2.4 の「飛行の読み方」 |
+    | AC15 | Editor の Play。§5 の「検証経路」。B の「動作確認」の観測は、判定の入力にしない |
+
+  - 限定 run の filter（`-WithGraphics`）。§5 の起点 filter から `Streaming.Benchmark` だけを外した物:
+
+    ```text
+    OneStarMaker\.Tests\.(AssetManagement|SceneSystem|Bootstrap|SampleGame|Rendering\.Vfx|UpdateSystem)\.|\.Tests\.Streaming\.(?!Benchmark)|SampleGame\.Tests\.Rendering\.Vfx\.
+    ```
+
+    外す理由: `Streaming.Benchmark` の `StreamingPolicyByteTests.S92ByteExperiment` は専用の起動でだけ動き、この filter では必ず落ちる（§6.10）。この namespace に、受け入れ条件と §5.2 の test は無い。`c26790ad` の見込みは 1,856 件（§6.12 の run の 1,511 件と、§6.10 の run のうち残る namespace の 345 件の和）。
+  - 名前の読み替え: §5.2・§6.7 の `ScenesDebugCommandTests` は file の名前で、XML の class は `ScenesDebugCommandFormatTests` と `ScenesDebugCommandHandlerTests` である。
+  - P15 は、入れる規則の形で探索に届くかが変わる。届かない形なら、赤にならない理由を調べてから判定する。
+  - 生の記録（main checkout の中。git 管理外）: `k2a-wide` = `artifacts/k2c/full-s8-wide/`（33 件と `summary.txt`。33 行とも `OK`）と、流した binary `artifacts/k2c/bin-s8/`。AC1 の B の出力 = `artifacts/k2c/ac1-*.txt`。費用 = `artifacts/k2c/cost/`。出口の T1（1,949 件）= `artifacts/k2c/unity/s2-07/`、§6.11 の run（1,503 件）= `artifacts/k2c/unity/r1-green/`、§6.12 の run（1,511 件）= `TestResults/k2c-fix1-t1/`。B の Play = `artifacts/k2c/ac15/`。飛行の入力 `cell-centers.json` は §5 の path に在り、sha256 も一致した。`k2a-wide` のほかは、参考であって判定の証拠ではない。
+  - 必要な権限: Unity の batch（sandbox の外）、Editor の Play、Player の build、窓の開く飛行（暖機 1 本と 4 本、約 25 分。時間帯と本数を、始める前に進行役から owner へ伝える）。
+  - 停止規則: §2.4 の「飛行の読み方」と §2.6。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う。
+  - 出口: §7 の「判定 C」に書き、evidence bundle（`k2a-wide` の生の記録を含む）を作り、票を証拠の監査へ更新して commit する。証拠の監査に §7 の所見と判定を渡さない。
 - 進行役の票（発見 C からマージの後始末まで）:
   - 範囲: [工程](../../.agents/skills/osm-workflow/references/flow.md#工程) の順に、発見 C と独立レビュー → 所見の突き合わせ → 判定 C → 証拠の監査 → 突き合わせ → 全回帰ゲート → Phase D → マージ → 後始末。進行役は担当を別々の session で起こし、出口を確かめ、次へ渡す。レビューと判定を自分でしない。差し戻しの修正は B の担当（新しい session でよい）が行う。
   - 承認: owner が 2026-12-28（指示の時刻 `20261228T0911Z`）に、問題が無ければ Phase D・マージ・後始末まで進めるよう指示した。「問題が無い」は、§2.6 の判定定義で GO、証拠の監査が PASS、全回帰ゲートが通過、マージする head の CI が全部通過、届いた外部の所見に未解決の阻害が無い、の全部が成り立つ事とする。成り立てば、改めて聞かずに `develop` へマージする。
@@ -771,6 +802,55 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 - 重い検証を発見段階で限定実行した理由: `なし`。
 - 未確認事項: C1〜C4 は読みで確定した物で、実行して再現していない。独立レビューの所見は見ていない。
 - 担当・モデル: Claude Opus 5.6（新しい session）。B と同じ系列なので、共通の盲点がありうる。
+
+### 発見 C（2 回目）
+
+- 種別: 発見。GO 判定はしていない。
+- 読んだ head: 引き継ぐ commit `e57a0d15bc3029babe0402ea5baceb5fe273eb05`（implementation head `c26790ad` との差はこの HANDOFF だけ）。作業 tree は clean、起動指示の SHA と一致。読んだ差分は `git diff 5cbe85b3 c26790ad`（16 file）の全部。
+- **結論: B へ戻す（2 巡目）。** 阻害は、文書の 1 件（C5）だけ。code と test に、阻害の指摘は無い。修正先は `B 適応`。§2.6 の停止規則と、§4 の「Phase A へ戻す条件」には当たらない。
+
+**1 回目の所見の状態**
+
+| # | 状態 | 確かめた事 |
+|---|---|---|
+| C1 | 解消 | `05-scene.md` の表と「閉鎖」、`SceneKernelHost.Close` の comment と引数名が、`ct` を取り消さない事実と一致する |
+| C2 | 解消 | 2 つの通知は `PhysicalLoad` の段の始めに在る。`KernelGuards.CanStartPhysicalLoad` は、定義の持ち物の子孫の PreLoad が全部終わるか閉じるまで、この段を始めない。通知の中で閉じた時の `Canceled` は、実体の深さを進めないので unload を呼ばない（`SceneKernel.ApplyCompletion`）。Director の閉鎖では個体が先に終わるので、`SceneKernel.IsClosed` が真になり、後の完了は捨てられる |
+| C3 | 解消 | 中間と根の貸し出しを、葉の `OnAfterUnLoaded` の中で 1、撤去の後で 0 と言明している |
+| C4 | 締切の文は解消。同じ図に C5 が残る | — |
+
+`DirectorDriver.cs` の 2 つの変更（F6）は、どちらも検査を強くする。P1〜P25 の言明が赤になる経路に、修正差分は届いていない（1 回目の表のまま）。
+
+**現在の問いを阻害する findings**
+
+| # | 所見 | 違反した条件 | 修正先と直し方 |
+|---|---|---|---|
+| C5 | `11-scene-graph-editor.md` §11.9.3 の図の [3]〜[4] が、Δ7 の前の順を今の動きとして書いている。図は「`Main` がまだ出ていなければ、一緒に作る」（[2]）の後に、親 → 子の順で SceneBase を全部作り、「この段階では Unity Scene はロードされていない」とし、その後で親 → 子の順に Unity の Scene を読む。今は、対象が `OnDemand` なら、祖先が Active になるまで（祖先の Unity の Scene のロードと `OnLoaded` の後まで）対象の SceneBase も作らない。`KernelGuards.CanTakeSlot` がそう決め、`SceneRequestLifetimeTests.NameOnlyAdd_ChildStartsWhenAncestorIsActive` が言明している。`05-scene.md` §5.7 の「祖先のロード」とも矛盾する。base から在る文で、1 回目の発見 C も見落とした | E4 | B 適応。文だけを直す。[3]〜[5] を 1 つの Scene の段として書き、「祖先を一緒に作る時は、祖先がこの段を進んで Active になった後に、`OnDemand` の対象の [3] が始まる」と書く。「この段階では Unity Scene はロードされていない」は、対象自身の Unity の Scene の話に直す |
+
+**F2 の base との違い 3 つ（1 つずつの判定）**
+
+| 違い | 判定 | 根拠 |
+|---|---|---|
+| 通知の時の対象の `SceneState` が、`PreLoaded` でなく `Loading` | **違反でない** | `Progress` の公開の約束（`SceneAddOptions`、`SceneLoadProgress`、`05-scene.md`）は、通知の時の `SceneState` を言っていない。base の文書にも無い。通知の順・`IsCancelable` の値・「実体のロードの前」は保たれる。凍結した条件で `Progress` と状態を結ぶ物は無い（AC6 (d) は `StateChanged`・`Added`・`Ready` の通知の話） |
+| 祖先も一緒に作る時、2 つの通知が祖先の実体のロードの後に出る | **違反でない**。test が無い事も阻害にしない | 対象が `OnDemand` なら、Δ7 の帰結である。対象の PreLoad そのものが祖先の Active の後に始まるので、「対象の PreLoad が終わった」を祖先の実体のロードの前に言う事はできない。Δ7 の順は `NameOnlyAdd_ChildStartsWhenAncestorIsActive` が言明する。対象が `NecessaryAlways`・`IncrementalAlways` の時は Δ7 に当たらず、通知を対象の実体の段に置いた事だけで後になる。§1 の「options は変えない」と §2.2 の一覧に照らして見たが、変わったのは祖先との前後だけで、公開の文はどの版でも祖先との前後を約束していない。`UnitySceneLoading` は対象の名前で「ロードの開始」を知らせる物なので、対象のロードの直前に出る今の方が文に合う。既存の test と製品の code で、この前後に依る物は無い（製品に `Progress` の利用が無い）ので、§4 の「Phase A へ戻す条件」にも当たらない |
+| `PreLoadCompleted` の中で閉じた時、`UnitySceneLoading` が出ない | **違反でない** | 始めないロードの開始を知らせる方が誤りである。Director の閉鎖では I4・AC9（X1 で採った形）、個体の閉じでは Δ1・Δ5（今の段から外れ、先へ進まない）に沿う。`Progress_ClosedInsideTheReport_StartsNoLoad` が言明している |
+
+2 つ目を言明する test は、受け入れ条件に当たらないので足さなくてよい。
+
+**一緒に直すとよい文（阻害ではない）**
+
+- `05-scene.md` の「進捗」の最後の文「`Report` の例外は 1 回ログし、個体と要求の結果を変えない」を、`Completed` の話に限る。ほかの 3 つの通知で投げると、その段の失敗になる。base も同じ動きと文なので、この slice の違反ではない。
+- §6.4・§6.11・§6.12 の「引数なし（の全部）」を、`5875e792` の build で流した範囲に直す。記録に在る `artifacts/k2c/s7.txt` は `case`・`abandon-case`・`k1a-copy`・`gen-*` の 114 件で、引数なしの全部は 244 件である。AC2 は判定の head で全部を流すと決めているので、判定に穴は空かない。
+- §6.12 の「残る 1 は…理由を確かめていない」: `artifacts/k2c/unity/r1-green/` に前の run の XML が在り、差は `SampleGame.Tests.Streaming.FlyControllerTeleportTests.Teleport_InterpolatedBody_KeepsTargetPositionEveryFrame` だった。前の run の filter が `SampleGame.Tests.Streaming` を拾っていなかっただけで、減った test は 0 件。
+
+**後続へ移送する findings**
+
+- 1 回目の Phase D の 1 件（`21-scene-streaming.md` の A-5）のまま。§6.12 が挙げた中核の comment 2 つは、次に中核の検査へ触るスライスへ送る。
+
+- 実行した検査: `pwsh tools/contract-audit.ps1` は違反なし、`pwsh tools/docs-audit.ps1` は errors 0・warnings 8（1 回目と同じ片付けの警告）。`5875e792` から `c26790ad` までの中核の検査の入力の差分は 0 件。`k2a-wide` の `summary.txt` は 33 行とも `OK`。§6.12 の run の XML は 1,511 件・failed 0 で、§2.4 と §6.5 が名指す test の class と method が全部在る。base から変えた test の class は、全部が §6.10 か §6.12 の run の XML に在る。
+- テスト結果: `なし`（Unity と .NET の test は流していない。上は B の記録を読んだ物）。
+- 判定必須のうち未実行: 全部。
+- 未確認事項: C5 と F2 の判定は読みで確定した物で、実行していない。
+- 担当・モデル: Claude Opus 5.6（1 回目と同じ session）。B と同じ系列なので、共通の盲点がありうる。
 
 ### 判定 C
 
