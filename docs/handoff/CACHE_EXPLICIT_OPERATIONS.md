@@ -438,6 +438,8 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - R4-1 は受理時の A→B→A の追加対照を後続入力にする。製品の受理は `Target.Same` で世代を比較し、凍結した受理側・worker 側の対照は成立した。追加対照では確認 callback 内で A に戻し、store 呼出 0、根の bytes、開始しなかった旨の表示を確かめる。
 - R4-2 は上記の M3b の patch と XML で確認済み。R4-3 は表示改善の後続入力にする。同一性を判定できない対象を `Undetermined` として保全する契約は成立した。表示では receipt の再読失敗の理由と、読めた receipt の差異を区別できるようにする。
 
+- 2026-12-28 22:53 UTC に Claude Code の修正記録レビューを受領。対象 PR head は `bcc0259e786092cd910e060169e59eec60f8e292`。阻害 0 件。R5-1 は §9 で後続 4 件の移し先を指定し、R5-2 は revision 2 当時の判定状態を見出しで区切った。[追加レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#pullrequestreview-6537547798)
+
 ### Revision 3 判定 C の 2 回目の E1（不成立）
 
 - 判定 `/root/judgment`（`gpt-6.1-terra`）、head `2ba96be4da43cf74379623efb8ad96481477e13f`、run `s5c2-e1-r3-2ba96be4`。Source Play と製品 Refresh の Available 描画まで到達した。Play Entry と GameView を照合する条件式で PowerShell が ISO 時刻を DateTime に変換し、`String.Contains` が overload を決められず停止した。後続の実描画照合と reload 対照の採取は未成立。
@@ -465,6 +467,8 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - §5 の M2・M3a・M3b。誤りで実体が消えた場合、実体保持の assertion に達する前に結果型の assertion が失敗する。凍結した名指し leaf と誤りの内容を保ち、実体の不在が最初に観測できるよう検証経路を修正する。M3b は post-read の世代照合を除いたときの到達経路も再確認する。
 - 分類は B 適応。根拠と固定所見は §0 の取得案内。判定 C と全回帰は未実施。
 
+### Revision 2 当時の発見 C と差し戻し
+
 - 発見 C: 初回完了。対象は revision 2 の実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`。revision 3 の修正差分は確認待ち。構造は概ね責務マップに沿い、asmdef の参照追加はない。T0 の `contract-audit` はエラー・警告 0。発見 C と独立レビューの全所見を確定後に突き合わせた。
 - revision 2 の阻害所見（revision 3 の実装結果は §6、修正差分の確認は後続担当）:
   - C1（AC6/I3）: 明示 cleanup が再判定中の取消後に削除を開始できる。共有予算更新と根の解除も、transaction 待機中に取消されてから保持 handle が解放されると記録を書き換えうる。`ContentCacheStore.Reclaim.cs:176–197`、`ContentCacheStore.Cleanup.cs:158–239`、`ContentCacheStore.Retention.cs:124–155,232–243`、`CacheWindowController.cs:171–185`。
@@ -473,7 +477,7 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
   - C4（AC1/I2）: 利用記録の未記録・破損・読取不能・別版が同じ表示になる。`ContentCacheStore.Retention.cs:372–379`、`ContentCacheStore.Observation.cs:117–121`。
   - C5（凍結 §5 E1、AC3/AC6）: E1 が Clear の確認分岐を通らない。再オープンも旧 worker の完了が配送され得る時点より後に新窓を観測したことを保証できない。`tools/s5c2-cache-operations.ps1:226–231,252–264`、`CacheOperationProbe.cs:116–128,181–187`。
 - 差し戻し: 初回は B 適応として割り振った。C1 の予算と根の書込で、既存の公開入口とアセンブリ契約では取消を Runtime の書込に渡せず、Phase A に切り替えた。同じ実装 head を保持。B が保全した途中の差分は未適用。決定根拠と次の計画への入力は §0 の取得案内に記録した。
-- 後続入力: 大規模 cache の明示回収における transaction 保持時間、構造整理、外部レビュー第2巡の表示改善2件。
+- 当時の後続入力は大規模 cache の transaction 保持時間、構造整理、外部レビュー第2巡の表示改善 2 件。現在の移送先と revision 3 の追加入力は §9。
 - 判定 C: 未実施。判定用の描画あり限定 T1、誤実装 patch M1〜M8（M3 と M7 は a/b）、実 Editor E1 は後続担当が実行する。Phase B の限定 T1 と revision 2 の Smoke は §6 に記録。
 - 全回帰ゲート: 未実施。
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
@@ -502,3 +506,7 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 未着手。証拠の保存・取得・引渡しを確認してから harvest、削除、task 終了を行う。
 
 - HANDOFF を削除する前に、現在の Trim / Evict が候補ごとに `MeasureManagedUsage()` で使用量を再計測する事実と、大規模 cache での transaction 保持時間の計測・短縮の課題を [Play Content Resolution program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の (bn) に移す。
+- R4-1 は [S5 program §8](EDITOR_WORKFLOW_PROGRAM.md#8-未確認) の S5-d の追加テスト入力に移す。確認 callback 内で A→B→A と保存し、旧確認の承認で store を呼ばず、根の bytes を保ち、開始しなかった旨を表示することを確かめる。
+- R4-3 は同節の配信窓の表示改善に移す。receipt の再読失敗理由と、読めた receipt が列挙時から変わった場合を区別する。
+- R2-1 は同節の配信窓の表示改善に移す。確認済みの予約保持者が一覧で重複して見える場合の表示を整理する。
+- R2-2 は同節の配信窓の表示改善に移す。列挙後に消えた entry の見送り理由を、同じ場所に別の実体が入った場合と区別する。
