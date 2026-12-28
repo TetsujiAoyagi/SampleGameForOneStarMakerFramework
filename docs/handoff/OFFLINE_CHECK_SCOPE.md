@@ -3,14 +3,14 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` 外部実装レビューの差し戻し修正
+- status: `B` 外部実装レビュー2巡目の差し戻し修正
 - branch: `codex/offline-check-scope`。PR の base は `develop`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
 - implementation head commit: この票を含む commit
 - risk: `normal`（製品・公開 API の変更なし。CI の検査漏れは不変条件として重点レビューする）
 - owner: root。created: 2026-12-28。expires: 2027-02-28
 - harvest 先: workflow のコメント、[SceneKernel の README](../../tools/SceneKernelOfflineTests/README.md)、[Harness README](../../tools/Harness/README.md) の既存 CI 説明、[flow.md](../../.agents/skills/osm-workflow/references/flow.md) の T0 行
-- Phase A snapshot: revision 6。凍結 commit `158c8a4d54a29fd70aa0165dac240366888ae360` の HANDOFF §0〜§5 を Git blob で確認し、この PC の固定コピーも同一 blob と照合済み。Phase B result は implementation head と §6。hosted 動作確認の観測先は §6。判定 C の証拠と blind bundle は未生成。
+- Phase A snapshot: revision 6。凍結 commit `158c8a4d54a29fd70aa0165dac240366888ae360` の HANDOFF §0〜§5 を Git blob で確認し、この PC の固定コピーも同一 blob と照合済み。Phase B result は implementation head と §6。旧 head の判定証拠はローカル保存・受け取り確認済み。この票の head の判定証拠は未生成。C′ は risk normal のため省略。
 - 引継ぎ票: 次担当は発見 C と判定 C。凍結元は revision 6。§6 の外部実装レビュー対応の差分と、ローカル・隔離 push の証拠への影響を照合する。
 
 - 凍結記録: owner は 2026-12-28 に「そのあとで凍結頼む」と指示。Harness 復旧の担当・きっかけ・発見方法と統合後の省略率測定を反映した revision 6 を凍結する。直前に提示した検証専用 Draft PR 1件に限り `develop` 以外の base を認める。既存の pr-base 検査を適用し、検証用 PR はマージせず証拠取得後に閉じる。製品・実装 PR の base は `develop`。
@@ -236,10 +236,13 @@ Draft PR の比較基点は各 run の第1親と一致し、第2親は同期し�
 - P1・P2 は採用。常時実行が必要な実 checkout で、監査が固定 fixture の期待値を使って失敗していた。Harness の比較状態と正確な0件は固定 Git fixture で検査する。実 checkout の既知入力の選択では、未レビューの project やビルド入力、Git モードに基づく常時実行も期待に含める。修正は scope suite 内で、選別や audit の責務・凍結条件の変更を伴わない。
 - P3 は採用。SceneKernel の group 引数と project の配線を契約テストに追加し、リンクの消失時にも全枠を選ぶことを Git tree の fixture で確認する。[外部レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#pullrequestreview-6527942993)
 - ローカル検査は scope suite 7カテゴリ432アサーション、contract-audit（`-BaseRef origin/develop`）エラー0・警告0、docs-audit エラー0・既存警告7。suite の本文だけを変えたので新しい実 checkout 入力は生じず、既存入力宣言で Harness 比較値を再計算した。
+- `4f20a42e` の隔離 push では正常0件が成功し、matrix 欠落は scope/audit 成功・strategy 評価失敗だった。隔離 run の audit にある scope suite は正常0件で19秒だった。[正常0件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52260114664) [matrix 欠落](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52260124581)
+- 2巡目で前巡4件の解消を確認した。新しい P2 を採用し、実 checkout の状態と独立した固定 csproj に、確認済みの .NET/SceneKernel の property、Analyzer の property・参照・Roslyn lock を含めた。この形で選別可能なことと文書差分で追加0件となることを検査する。選別器と workflow は維持する。[2巡目レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/369#pullrequestreview-6528085929)
+- 2巡目の修正は scope suite 7カテゴリ435アサーション、contract-audit（`-BaseRef origin/develop`）エラー0・警告0、docs-audit エラー0・既存警告7。追加した csproj は suite が一時領域に生成するため、実 checkout の読み込み範囲は維持される。既存宣言で Harness 比較値を再計算した。
 
 ## 7. Phase C
 
-初回の差し戻し修正 `fcc5eabb6d226886476f3ccd90606fff3ca031d0` は判定 C で GO。外部実装レビューで scope suite の誤検知が見つかり、Phase B へ戻した。旧 head の生証拠と判定はローカル固定・別セッション取得済み。最終判定では修正の影響範囲を照合する。
+`fcc5eabb6d226886476f3ccd90606fff3ca031d0` と `4f20a42e014bc55b4ae6b1161d811877214f40bd` で判定 C を行った。どちらも外部実装レビューの指摘から Phase B に戻した。両 head の生証拠と当時の判定はローカル固定・別セッション取得済み。最終判定では修正の影響範囲を照合する。
 
 ## 8. Phase C′
 

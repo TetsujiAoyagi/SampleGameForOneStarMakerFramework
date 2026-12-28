@@ -230,7 +230,31 @@ try {
     $root = Join-Path $fixture 'paths'
     $alpha = 'tools/ScriptCommandOfflineTests/ScriptCommandOfflineTests.csproj'
     $beta = 'tools/BetaOfflineTests/BetaOfflineTests.csproj'
-    $baseXml = '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../unity/Core/*.cs;..\..\unity\Shared.cs" Link="Logical.cs" /><Compile Include="../../unity/Source.cs" Update="../../unity/Updated.cs" Exclude="../../unity/Source.cs" /><Compile Remove="../../unity/Source.cs" /><None Update="Data/*.md" /><Compile Include="../../unity/Deep/**/*.cs" /></ItemGroup></Project>'
+    # Pin the reviewed project shapes so a parser regression cannot turn the live checkout's
+    # conservative selections into an expected result without failing the normal routing cases.
+    $baseXml = @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>OneStarMaker.ScriptCommandOfflineTests</RootNamespace>
+    <AssemblyName>ScriptCommandOfflineTests</AssemblyName>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <DefineConstants>$(DefineConstants);OSM_KERNEL_SCAN_PROBE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../unity/Core/*.cs;..\..\unity\Shared.cs" Link="Logical.cs" />
+    <Compile Include="../../unity/Source.cs" Update="../../unity/Updated.cs" Exclude="../../unity/Source.cs" />
+    <Compile Remove="../../unity/Source.cs" />
+    <None Update="Data/*.md" />
+    <Compile Include="../../unity/Deep/**/*.cs" />
+  </ItemGroup>
+</Project>
+'@
     $fixtureManifest = [ordered]@{ schemaVersion = 2; projects = [ordered]@{
         ScriptCommandOfflineTests = @{ runtimeInputs = @() }; BetaOfflineTests = @{ runtimeInputs = @() }
     }; harness = [ordered]@{ inputs = @('tools/Harness/**', 'tools/*.ps1'); reviewedDigest = $null } }
@@ -238,8 +262,42 @@ try {
     Write-Fixture $root $manifestPath (ConvertTo-Json -Depth 8 $fixtureManifest)
     Write-Fixture $root $alpha $baseXml
     Write-Fixture $root $beta '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../unity/Shared.cs" /></ItemGroup></Project>'
-    Write-Fixture $root $analyzerProjects[0] '<Project Sdk="Microsoft.NET.Sdk" />'
-    Write-Fixture $root $analyzerPath '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../UnityNullAnalyzer.csproj" /></ItemGroup></Project>'
+    Write-Fixture $root $analyzerProjects[0] @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>OSM.UnityNullAnalyzer</AssemblyName>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/_/UnityNullAnalyzer</PathMap>
+    <DebugType>none</DebugType>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[4.8.0]" PrivateAssets="all" />
+    <Compile Remove="Tests/**/*.cs" />
+  </ItemGroup>
+</Project>
+'@
+    Write-Fixture $root $analyzerPath @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityNullAnalyzer.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[4.8.0]" />
+  </ItemGroup>
+</Project>
+'@
     Write-Fixture $root 'tools/Harness/ScenarioUnity.psm1' '# reviewed'
     Invoke-Git $root init -q -b develop
     Invoke-Git $root config user.name 'Offline Scope Tests'
@@ -251,6 +309,10 @@ try {
     Write-Fixture $root $manifestPath (ConvertTo-Json -Depth 8 $fixtureManifest)
     $base = Save-Fixture $root 'reviewed'
     $inventory = Get-OfflineInventory $root $base
+    Assert-Equal 'reviewed OfflineTests properties are supported' (Read-ProjectInputs $root $alpha @()).Always ''
+    foreach ($project in $analyzerProjects) {
+        Assert-Equal "reviewed Analyzer configuration is supported: $project" (Read-ProjectInputs $root $project @() $analyzerProjects).Always ''
+    }
     Assert-Selection 'reviewed fixture #365' (Select-Paths $root $inventory $pr365)
     Assert-Selection 'reviewed fixture #366' (Select-Paths $root $inventory $pr366)
     Assert-Selection 'reviewed fixture empty difference' (Select-Paths $root $inventory @())
