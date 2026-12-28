@@ -41,7 +41,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
+**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -58,6 +58,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **S4-5b（PR #343）。** 単位起動の遊べる Windows Player は、初回 Scene 後に先読みを始める。SampleGame は遷移前に登録を待ち、失敗時は Title から再試行できる。[起動の契約](../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[登録待ちと先読みの契約](../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player の実測](unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) に記録した。後続は [親 program §8](handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md#8-スライス列) の「S4-5b から移送した入力」にある。
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
+
+**検証の再利用と実行制御**　[検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は第 3 版を A3 で凍結済み。次は VR-0 の Phase A（2026-12-29 に着手指示あり）。判定 C の初回に条件を満たす CI と重なる検査を省き、追加実行の必要性を費用の申請前に確認する方針。Unity の起動記録とレビュー修正後の照合は効果を見て判断する。SceneKernel の広い探索の専用実装は保留。owner、期限、harvest 先は本文 §0。実装は未着手で、現行の規則は変わらない。
 
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
