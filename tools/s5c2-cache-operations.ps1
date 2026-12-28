@@ -16,8 +16,8 @@ if ($Head -cnotmatch '^[0-9a-f]{40}$') { throw 'Pass the full fixed implementati
 $hub = Join-Path $env:ProgramFiles 'Unity/Hub/Editor'
 $editorRoot = if (Test-Path -LiteralPath 'D:/UnityEditor') { 'D:/UnityEditor' } else { $hub }
 $scenario = New-Scenario -Name 's5c2-cache' -Checkout 'E' -UnityRoot $editorRoot -UnityExe $UnityExe
-function Cache-Code([string]$Method, [string]$Args = 'null') {
-    return 'return System.Type.GetType("SampleGame.DependOnAll.Editor.Verification.CacheOperationProbe, SampleGame.DependOnAll.Editor", true).GetMethod("{0}").Invoke(null, {1});' -f $Method, $Args
+function Cache-Code([string]$Method, [string]$ArgumentExpression = 'null') {
+    return 'return (string)System.Type.GetType("SampleGame.DependOnAll.Editor.Verification.CacheOperationProbe, SampleGame.DependOnAll.Editor", true).GetMethod("{0}").Invoke(null, {1});' -f $Method, $ArgumentExpression
 }
 $readCache = Cache-Code 'Read'
 
@@ -25,7 +25,8 @@ function Quote-CSharp([string]$Value) { return (ConvertTo-Json -Compress -InputO
 
 function Send-CacheAction([object]$Context, [object]$Session, [string]$Action, [long]$Bytes = 0) {
     $argsLiteral = 'new object[] {{ "{0}", {1}L }}' -f $Action, $Bytes
-    [void](Send-ScenarioEditor $Context $Session -Code (Cache-Code 'Begin' $argsLiteral))
+    $sent = Send-ScenarioEditor $Context $Session -Code (Cache-Code 'Begin' $argsLiteral)
+    if (!$sent.Answered -and !$sent.TimedOut) { throw "The cache window did not accept $Action. See the saved eval response." }
 }
 
 function Capture-CacheWindow([object]$Context, [object]$Session, [string]$Name, [scriptblock]$Until) {
