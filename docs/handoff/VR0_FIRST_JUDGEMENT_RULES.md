@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) 第 3 版の §9.1 の 1 番目）
-- status: `C`（判定 C を完了。証拠の監査の前）
+- status: `D`（判定 C は GO、証拠の監査は PASS。harvest とマージの前）
 - branch: `claude/vr-0-first-judgement-rules` → `develop`
 - implementation base commit: 18cc6e61f7605396b421d89926e206c9dbe8f3e0
 - implementation head commit: c205ae75f47dc91e14e05cecd2731bf37ef6dba3
@@ -12,15 +12,15 @@
 - owner: root（依頼者）
 - created: 2026-12-29。expires: 2027-03-28（§5 の実物の CI ログの保持期限）
 - harvest to: `.agents/skills/osm-workflow/references/` の `flow.md`、`review-evidence.md`、`handoff-template.md`、`phase-c.md`。残す知見が無ければ、この票はマージ時に削除する
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 判定の evidence bundle（監査と共通）は案内 `vr-0-judgement-c-1`、ローカル固定済み（未昇格）、別 session の取得と閲覧を確認済み。Phase A・B の内容は同じ bundle に入れた
+- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 判定の evidence bundle（監査と共通）は案内 `vr-0-judgement-c-1`、ローカル固定済み（未昇格）、別 session の取得と閲覧を確認済み。Phase A・B の内容は同じ bundle に入れた。レビュー・判定・監査の記録と削除前のこの票は、案内 `vr-0-close-1`
 - 引継ぎ票:
-  - 次の担当: 証拠の監査。実装にも判定にも関わっていない新しい session。
-  - 読む範囲: この票も PR も読まない。取得案内 `vr-0-judgement-c-1` の bundle と、implementation head の規則だけで始める。
-  - 次の作業: 証拠が AC1〜AC3 を満たすかを、原本から自分で確かめる。
-  - 出口: PASS なら、進行役が判定 C と突き合わせて Phase D へ。阻害の指摘が在れば判定 C か B へ戻す。
-  - 必要な権限: `fetch` と読むだけ。検査・Unity の起動は要らない。
-  - 停止規則: 採る条件・保留の条件・費用の区分・凍結した結論を変える必要が出たら Phase A へ戻す。
-  - 引き渡さないもの: §0・§5.3・§7 以降、判定 C と 2 つのレビューの所見。
+  - 次の担当: Phase D の harvest（新しい session）と、進行役によるマージ・後始末。
+  - 読む範囲: 全節。
+  - 次の作業: §9 の「harvest」の物を公開の文書へ写し、この票を削除する。進行役が最終 head の CI と PR を確かめてマージする。
+  - 出口: `docs-audit`・`contract-audit` のエラー 0、PR の本文と状態ブロックが最終 head と一致、CI の成功。
+  - 必要な権限: 文書の編集と commit。マージは、owner が 2026-12-29 の依頼で条件付きに承認済み（条件は、阻害の指摘なし・AC1〜AC3 の成立と GO・監査 PASS・CI の成功・凍結した条件の不変）。
+  - 停止規則: 凍結した条件・結論を変える必要、道具・CI・Unity に触る必要が出たら止めて owner に聞く。
+  - 引き渡さないもの: なし（所見の突き合わせは済んだ）。
 
 ## 1. 目的と対象外
 
@@ -413,7 +413,7 @@
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー `完了`、証拠の監査 `未実施`
+- 状態: 独立レビュー `完了`、証拠の監査 `完了`
 
 ### 独立レビュー
 
@@ -425,6 +425,15 @@
 
 ### 証拠の監査
 
-- 状態: 未実施
+- 判定: PASS（1 巡目、`c205ae75`）。阻害の指摘は無し。
+- 確かめた事: AC1 の 2 つの答えと凍結した結論の 40 件ずつの照合、渡した入力の同一性。AC2 は、案内だけから `fetch` し、条件 1〜6・同じ入力の run の並べ方・負例 4 つを自分で原本に当て直した。AC3 は、差分の作り直し、重複と緩和の読み、`docs-audit` の再実行。
+- 後続へ送る物: SceneKernel の README の `--only` の用途（独立レビューと同じ）。適用の時期の書き方が 2 通り在る。SDK の指定の版が手元に無い時の扱いが規則に無い。
+- 残存リスク: AC1 の 2 人は同じモデルなので、同じ読み方の癖が一致に寄与した可能性が在る。実物で通したのは成功した 1 群だけで、失敗・再実行・待機中の扱いは事例の判定でだけ確かめた。
+- 監査できなかった範囲: AC1 の 2 人が渡した物の外を読まなかった事（判定 C が session の記録で確かめた）、`--list` の流し直し。
+- 独立性: 実装にも判定にも関わっていない新しい session。票の §0・§5.3・§7 以降、PR、レビューと判定の所見は渡していない。Claude（Anthropic）で実装と同じ系列なので、共通の盲点がありうる。
 
 ## 9. Phase D
+
+- C / C' の突合（進行役、2026-12-29）: 判定 C の GO と監査の PASS は、AC1〜AC3 の全部で一致した。C34 の条件付きの答えと、近い文 2 組の読みも、別々に同じ結論になった。食い違いは無い。
+- マージ判断: owner が 2026-12-29 の依頼で、条件を全部満たせば確認なしでマージしてよいと決めた。
+- harvest: (1) `docs/README.md` の索引から VR-0 の票への link を外し、完了に合わせる。(2) プログラムの §0（未承認・次は VR-0 の Phase A）と、§2.1・§2.3 の「記入欄 1 行」「`flow.md` と票だけ」の古い記述。(3) §7・§8 の「後続へ送る物」をプログラムへ短く写す。
