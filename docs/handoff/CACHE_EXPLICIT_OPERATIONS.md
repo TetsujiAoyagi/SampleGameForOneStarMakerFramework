@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C・証拠監査・外部レビュー完了。全回帰ゲート実行中）
+- status: `C`（全回帰の失敗は既存の Scene ロードテストに限定。待機の修正差分レビューへ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
-- implementation head commit: `b5a4e0aa370d0bdc68a9ef1948f319a286833214`
+- implementation head commit: `70c315cf9d65ca873b6649ea5be2b43a501e13c4`
 - develop 取り込み前の revision 3 実装 base / head は `30d5984b4049654313d1a292d3381a183ff7b422` / `8ec814f54ea47c310557a13a90367f42e9dd7c6d`。凍結 snapshot の対象版と取り込み前の証拠はこの組を保持する。
 - revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
@@ -39,10 +39,11 @@
 - 固定 `b5a4e0aa` の実 Editor E1 原本は `phase-c-e1-b5a4e0aa-originals.json`。ローカル固定済み（未昇格）。
 - 判定 C の限定 run と負の対照の原本は `phase-c-test-raw-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - M6 の再取得原本は `phase-c-m6-retry-b5a4e0aa.json`。初回の反証は経緯として元の bundle に残し、判定と監査は同じ実装 head の再取得原本を使う。独立監査と再監査の所見は `phase-c-prime-r3-b5a4e0aa.json`。いずれもローカル固定済み（未昇格）。
+- 全回帰 `8be49d9c` の XML・終了記録・計時原本は `phase-c-regression-8be49d9c.json`。S5-c2 と develop の絞った診断の原本は `phase-c-regression-diagnostics-8be49d9c.json`。Scene 幅テストの固定修正差分と契約検査の取得案内は `phase-b-scene-width-70c315cf.json`。
 - 引継ぎ票:
-  - 次の担当: 全回帰ゲートの実行担当。
-  - 次の作業: 判定と証拠監査の突き合わせ、外部レビュー対応済みの head `8be49d9c` で開始した描画ありの全回帰を監視し、step・XML・Unity 終了を照合する。
-  - 必要な権限と停止規則: Harness の終了 stall の規則に従う。ゲート通過後は Phase D の証拠保存・引渡しを確認する。
+  - 次の担当: 発見 C と C′ 独立実装レビュー。
+  - 次の作業: 全回帰の失敗 4 件の待機修正をレビューし、固定 head の判定用限定 run、E1・負の対照の再利用と再監査を行う。後に全回帰と失敗クラスの再検証を合わせてゲートを判定する。
+  - 必要な権限と停止規則: 変更範囲と再利用の条件を §7 と工程の規則で照合する。C′ に所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -315,6 +316,10 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 6. Phase B 実装結果と動作確認
 
+### 全回帰で見つかった Scene 幅テストの待機修正
+
+- 別実装 session（Codex / GPT-6 系）が `ContentSceneLoadWidthTests` の失敗した 4 メソッドと、その失敗ケースだけが使う helper を修正した。Task の完了を待ち、終了しない場合は 5 秒で失敗とする。既存 assertion、テスト名と case、共有 helper、合格した `AdoptionAndCloseDuringTwoLoads_BothEnd(True)` の経路を維持する。固定 `70c315cf` の差分はテスト 1 ファイルのみ。契約検査 0 errors / 0 warnings。
+
 ### E1 時刻照合の修正
 
 - Phase B `/root/phase_b_fix`（`gpt-6.1-terra`）。固定 `b5a4e0aa370d0bdc68a9ef1948f319a286833214`。driver の `Capture-CacheWindow` の JSON 変換 2 箇所に `-DateKind String` を指定して ISO の原本文字列を保持する。描画行の比較条件は同じ。2 回目の E1 原本を用いた offline 照合で文字列型、root・時刻・世代と両描画行の一致を確認した。PowerShell 構文と T0 は通過。凍結条件は維持した。
@@ -432,7 +437,13 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 対象は `b5a4e0aa370d0bdc68a9ef1948f319a286833214`。Unity 6000.6.9f1、描画あり EditMode、§5 と §6 の追加を合わせた 45 クラスで 903 Passed、failed・skipped・Inconclusive 0。XML で凍結必須 49 と修正対照 2 の実行を確認。step は passed / exit 0、Unity と runner は自然終了した。初回の 44 クラスの採取には既存の追加 `ContentStagingReservationTests` 4 件が含まれていなかったため、判定には 45 クラスを一括実行した原本を使った。
 - 誤実装 patch 10 種の指定 leaf 13 件が意図した assertion で失敗した。M3b は同じ呼出の read lease 解放後に行われる 2 箇所の世代照合を外し、取消確認、stamp の返却、再 hash を保った。M8 は staging と tombstone の実ファイル保持で判定した。各 run は自然終了し、隔離 checkout の差分を戻した。実行と patch の原本は §0 の案内に固定した。
 - 初回の M6 は、閉じた旧窓側の assertion で先に失敗した。C′ の指摘を受け、同じ root に開いた新窓を配送先に選ぶ対照に修正し、固定 head を保って M6 だけを再取得した。XML は 13 件中 12 Passed、指定の新窓側の assertion で 1 Failed。Unity はテスト失敗による exit 2 で自然終了し、元の checkout を復元した。他の 9 対照、限定 run、E1 は同じ head の元の原本を使う。
-- 再取得した M6 を含めて判定 C は GO。C′ の再監査と突き合わせて未解決の阻害は 0 件。全回帰ゲートは `8be49d9c` で実行中。
+- `b5a4e0aa` は再取得した M6 を含めて判定 C が GO、C′ の再監査に未解決の阻害なし。全回帰ゲートとテスト修正後の判定は下記。
+
+### 全回帰ゲートの初回
+
+- 不成立（`8be49d9c9411330816fe46ca1400e5dddd1a5754`）。`pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <証拠出力先>`。描画あり、空 filter、Unity 6000.6.9f1。XML は 5,584 total / 5,512 Passed / 4 Failed / 68 skipped / Inconclusive 0、root は `Failed(Child)`。step は failed / exit 1、`REGRESSION_WATCH_EXIT=0`。実行は約 40 分 47 秒。attempt `dfbb51e0-cbc4-4019-8f6c-6767d67f883c`。
+- XML 完成後の終了停滞で、見張りが実行対象を確認して停止した。`stopConfirmed` と `runnerExitedAfterStop` は true。failure は「失敗したテストがあります」と「XML root result が Passed ではありません」の 2 行。終了の原記録と計時を §0 に固定した。
+- 失敗は全件 `ContentSceneLoadWidthTests` の `MeasuredSceneLoadGateTests.Ends`（600 yield）にあり、各テストは 0.05〜0.08 秒で失敗した。絞った描画あり EditMode は、同じ head と `develop/823dcc0a` のいずれでも 19 件中 3 Failed。該当 3 leaf の完全名、message、stack は一致した。実行範囲の狭い比較では残る 1 leaf は両 head で Passed。Scene ロードの製品経路に手を入れず、失敗した test が継続の到着を待つよう B で修正した。
 
 ### Revision 3 の外部実装レビュー
 
