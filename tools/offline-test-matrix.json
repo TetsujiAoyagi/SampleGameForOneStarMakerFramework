@@ -2,10 +2,14 @@
   "schemaVersion": 2,
   "projects": {
     "ContentResolutionOfflineTests": {
-      "runtimeInputs": ["unity/Assets/OneStarMaker/Scripts/Runtime/ContentResolution/Core/**/*.cs"]
+      "runtimeInputs": [
+        "unity/Assets/OneStarMaker/Scripts/Runtime/ContentResolution/Core/**/*.cs"
+      ]
     },
     "DebugCommandOfflineTests": {
-      "runtimeInputs": ["unity/Assets/OneStarMaker/Scripts/Runtime/DebugCommands/*.cs"]
+      "runtimeInputs": [
+        "unity/Assets/OneStarMaker/Scripts/Runtime/DebugCommands/*.cs"
+      ]
     },
     "InputSystemOfflineTests": {
       "runtimeInputs": [
@@ -33,7 +37,9 @@
       "runtimeInputs": []
     },
     "SoundSystemOfflineTests": {
-      "runtimeInputs": ["unity/Assets/OneStarMaker/Scripts/Runtime/SoundSystem/*.cs"]
+      "runtimeInputs": [
+        "unity/Assets/OneStarMaker/Scripts/Runtime/SoundSystem/*.cs"
+      ]
     }
   },
   "harness": {
@@ -50,6 +56,6 @@
       ".lfsconfig",
       ".gitmodules"
     ],
-    "reviewedDigest": "9a8b5fabce9fb087c4ba96a4c450b6b05edaa83e08bd23493c83acc07259a640"
+    "reviewedDigest": "b346551a919b8463aaf217b1f29bb428aeb2986168998daddae5b79087a0541f"
   }
 }

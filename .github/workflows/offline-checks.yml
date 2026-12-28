@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - develop
+      - verify/offline-scope-369-1228165926-push
   # 既定の opened / synchronize / reopened だけで起動する。edited は PR の本文・タイトルの
   # 編集でも発火して重い job を再実行するので加えない。base の検査は pr-base.yml が持つ。
   pull_request:
@@ -138,6 +139,33 @@ jobs:
           RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
           RUN_HARNESS: ${{ steps.scope.outputs.harness }}
         run: pwsh -NoProfile -File ./tools/offline-test-scope.ps1 -CheckOutputs
+      - name: Mask validated false flags for routing fixture
+        if: github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask false flags'
+        env:
+          OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
+          RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
+          RUN_HARNESS: ${{ steps.scope.outputs.harness }}
+        run: |
+          $data = ConvertFrom-Json -AsHashtable $env:OFFLINE_MATRIX
+          if ($data.Keys.Count -ne 2 -or $data['count'] -ne 0 -or $data.matrix.Count -ne 0 -or
+              $env:OFFLINE_MATRIX.Contains('false', 'Ordinal') -or $env:RUN_ANALYZER -cne 'false' -or $env:RUN_HARNESS -cne 'false') {
+            throw 'Unexpected output for the false flag fixture'
+          }
+          Write-Host '::add-mask::false'
+      - name: Mask validated Input matrix for routing fixture
+        if: github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask Input matrix'
+        env:
+          OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
+          RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
+          RUN_HARNESS: ${{ steps.scope.outputs.harness }}
+        run: |
+          $data = ConvertFrom-Json -AsHashtable $env:OFFLINE_MATRIX
+          if ($data.Keys.Count -ne 2 -or $data['count'] -ne 1 -or $data.matrix.Count -ne 1 -or
+              $data.matrix[0].project -cne 'InputSystemOfflineTests' -or
+              $env:RUN_ANALYZER -cne 'false' -or $env:RUN_HARNESS -cne 'false') {
+            throw 'Unexpected output for the matrix fixture'
+          }
+          Write-Host "::add-mask::$env:OFFLINE_MATRIX"
 
   dotnet-offline-tests:
     needs: offline-test-scope
