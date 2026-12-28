@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO。§7。次は証拠の監査）
+- status: `D`（判定 C は GO、証拠の監査は PASS、全回帰ゲートは通過）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `e96658dfcb686146292ab37b47088c18a431bb5d`
@@ -961,6 +961,16 @@ run を取った head は、全部 `e96658df`。扱いは全部 `新規`（前�
 - 流していない物: 全回帰（証拠の監査の後の全回帰ゲートで流す）。
 - 担当・モデル: Claude Opus 5.6。実行と判断を同じ担当が行った。実装・発見 C・独立レビューには関わっていない。B と同じ系列なので、共通の盲点がありうる。
 
+### 全回帰ゲート
+
+- 結論: **通過**。head `0d2b78db6bbe90dd4dbab01969f2f361b559656a`（`e96658df` との差は `.md` だけ）を、固定 checkout で 1 回流した。描画あり・空 filter の全 EditMode。
+- 件数: 5,535 件中 5,467 件が `Passed`、failed 0、Inconclusive 0。流れなかった 68 件は、全部が明示の指定でだけ動く test（`Explicit`）。XML の root は `Passed`。
+- `REGRESSION_WATCH_EXIT` 0、step は `passed`・`exitCode` 0・`failure` なし。
+- 終わり方: **既知の終了 stall で、見張りが止めた。** XML の完成（14:29:54Z）の後に Unity が終わらず、約 2 分半後に、この run の Unity だけを止めた。止める前の thread は 1 本。`stopConfirmed` と `runnerExitedAfterStop` は真。`flow.md` の「既知の終了 stall で止めた run は通過にできる」を当てた。
+- 所要: Unity の process で 42 分。計時の attempt ID は `0df0e8ff-9b31-4600-8360-853d492dc2a8`（`measured`、履歴へ保存済み）。
+- 流した担当: 進行役（製品の実装にも、レビューと判定にも関わっていない）。前後で checkout の HEAD は同じで、clean だった。
+- 証拠: 取得案内 `scene-kernel-k2c-close-1.md`（独立レビューと証拠の監査の全文も同じ包みに在る）。
+
 ### 外部実装レビュー
 
 - 1 回目: 読んだ head `041c928565066d0a3b1ee547de077e80f4874934`、届いた時刻 2026-12-28T09:17Z。静的な読みで、test は流していない。
@@ -976,7 +986,7 @@ X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒�
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 完了（1 巡目。阻害 1 件は下の F7）、証拠の監査 1 巡目 完了（阻害 2 件。扱いは下の「証拠の監査」）。
+- 状態: 独立レビュー 完了（1 巡目。阻害 1 件は下の F7）、証拠の監査 完了（2 巡で PASS）。
 
 ### 独立レビュー（1 巡目）
 
@@ -1015,6 +1025,15 @@ X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒�
 | A1（AC14） | 比べの base の飛行の記録の `commit` が head を指すので、base の Player だと示せない。build の step は 2 つとも `failed` | 解消できる。`commit` の欄は測定の道具の checkout で（`reference-flight.ps1:178`）、Player の出所ではない。飛行の記録の `content.revision` は base の build の id と一致し、飛ばした Player の `GameAssembly.dll` はその build の物と同じ bytes。その build の `OneStarMaker.Runtime.dll` には、head で消した `SceneDemandPolicy` が在り、head で足した `SceneKernelHost` が無い（head の build は逆）。build の間の checkout は `30d5984b`（reflog の 20:42:38〜20:58:13）。step の `failed` は、両側に同じく在る CS8773 の行だけを拾う物で、log は 2 つとも `Build Finished, Result: Success.` |
 | A2（AC1） | 共通 214 件のうち 54 件ずつが実装の担当の記録で、独立した証拠でなく、方式の変更を owner が承認していない | 規則の上で正しい。変更の前の側は、CI の log が 290 件とも記録と差 0 なので、独立した証拠になった。残るのは段 1（`77a4b2a8`）の側の 54 件だけで、流し直すか（約 25 分）、owner の例外承認を得るかのどちらかだった。**owner が、流し直さずに記録で代える例外を承認した（2026-12-28T13:43Z）。** 値と条件（214 件の出力が同じ）は変えていない |
 
+### 証拠の監査（2 巡目）
+
+- 結論: **PASS**。A1 と A2 は、どちらも解消した。担当は 1 巡目と同じ `gpt-5.6-luna` の新しい session。渡した物は、1 巡目の答え、2 件の決定記録、base の Player の出所の記録。
+- 自分で確かめた値: base の飛行 5 本の build の id・`content.revision`・manifest の digest の一致、CI の 290 件と記録の差 0、共通 214 件の差 0。
+- 残る危険: 段 1 の側の 54 件の記録そのものが誤っている場合。owner の承認の範囲の内と読んだ。
+- 判定 C と監査の所見の突き合わせ: 食い違う結論は無い。未解決の阻害は無い。
+
 ## 9. Phase D
 
-未着手。
+- 保存と引渡し: 判定 C の入力の包みと、全回帰・レビュー・監査の包みを、どちらも Artifact Storage に固定し、別 process の fetch で hash を照合した。Evidence の日次清掃 job の `schedule status` は `passed`。
+- 残す知見の移し先: Architecture §05・§12・§21、`STREAMING_CURRENT_SPEC.md`、program §9 の「K2c の結果と残る判断」、`STREAMING_S9_PROGRAM.md`、2 つの README。
+- この版の後の commit で、この HANDOFF を削除する。
