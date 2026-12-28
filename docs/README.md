@@ -59,6 +59,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
 
+**検証の再利用と実行制御:** [検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は、SceneKernel の検査ごとの再開を起点に、実行する範囲、原証拠を使える条件、重い処理の予算を定める独立した計画。owner、期限、harvest 先、凍結範囲は本文 §0 にある。実装の着手と現行規則の変更は含まない。
+
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
 **Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner が 2026-12-14 に program として採用した（PR #289。O-1 は採用、O-2 は強い寿命の保証という方向を採用し、詳細な契約は各スライスの A3 で凍結する、O-3 の着手の時期は別途判断）。採用は着手の指示ではない。2 巡目の計画レビューの指摘は、本文 §9 に SS-0〜SS-4 の設計入力・受け入れ条件として記録した。状態・owner・期限・harvest 先は本文 §0 を正とする。 SS-1〜SS-4・SS-4a は完了。旧い入口（`AddScene` ほか）の削除も完了した（PR #357）。製品の契約は Architecture §05 と §21 にある。寿命の中核（K1a）と現行の SceneDirector との比較（K1b）は完了し、中核は製品からまだ呼ばれていない。移行の判断材料と SS-5 との関係は [program §9](handoff/SCENE_SYSTEM_PROGRAM.md#9-スライス列) にある。中核の費用と規模の上限、退場の規則 2 つの直しも完了した（PR #326）。候補の中核の Player の frame 時間は、今の SceneDirector の揺れの内だった（PR #365。HANDOFF `SCENE_KERNEL_CANDIDATE_FLIGHT.md` は harvest の後に削除した）。次の作業も program §9 にある。
