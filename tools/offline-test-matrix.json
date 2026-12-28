@@ -1,1 +1,61 @@
-{ invalid fixture JSON
+{
+  "schemaVersion": 2,
+  "projects": {
+    "ContentResolutionOfflineTests": {
+      "runtimeInputs": [
+        "unity/Assets/OneStarMaker/Scripts/Runtime/ContentResolution/Core/**/*.cs"
+      ]
+    },
+    "DebugCommandOfflineTests": {
+      "runtimeInputs": [
+        "unity/Assets/OneStarMaker/Scripts/Runtime/DebugCommands/*.cs"
+      ]
+    },
+    "InputSystemOfflineTests": {
+      "runtimeInputs": [
+        "unity/Assets/InputSystem_Actions.inputactions",
+        "unity/Assets/OneStarMaker/Scripts/Runtime/InputSystem/*.cs"
+      ]
+    },
+    "SceneKernelOfflineTests": {
+      "runtimeInputs": [],
+      "groups": [
+        "k1a",
+        "k1a-incremental",
+        "k1a-chain",
+        "k1a-grid",
+        "k1b",
+        "k1b-grid-abandon",
+        "k1b-siblings",
+        "k2a",
+        "k2a-late",
+        "k2a-never",
+        "k2a-never-grid"
+      ]
+    },
+    "ScriptCommandOfflineTests": {
+      "runtimeInputs": []
+    },
+    "SoundSystemOfflineTests": {
+      "runtimeInputs": [
+        "unity/Assets/OneStarMaker/Scripts/Runtime/SoundSystem/*.cs"
+      ]
+    }
+  },
+  "harness": {
+    "inputs": [
+      "tools/Harness/**",
+      "tools/Workflow/**",
+      "tools/*.ps1",
+      "tools/*.psm1",
+      "tools/path-budget.json",
+      ".gitignore",
+      "unity/ProjectSettings/ProjectVersion.txt",
+      ".github/workflows/offline-checks.yml",
+      "**/.gitattributes",
+      ".lfsconfig",
+      ".gitmodules"
+    ],
+    "reviewedDigest": "df5885e8e7baf8f89be58e88fed86817e89933d2c13f1eaa383e09b9ba1433f9"
+  }
+}
