@@ -77,13 +77,13 @@ Initializer.ReleaseAll()
   └── AppTelemetry.Shutdown()
 ```
 
-ゲーム中の正式アンロードは `IScenes.Remove`（画面の切替なら `Transitions`）→ Phase 2 `UnloadSceneAsync` → Phase 3 `ReleaseScene` が担う。
+ゲーム中の正式アンロードは `IScenes.Remove`（画面の切替なら `Transitions`）→ `UnloadSceneAsync` → `ReleaseScene`（[§5.8](05-scene.md#撤去の順)）が担う。
 
 ### 起動処理が出す Scene の要求
 
 起動処理は、internal の `StartupSceneRequests` を通して `IScenes` へ要求を出し、結果を起動の成否へ写す。
 
-- **Add は、祖先も含めて Ready に達するまで待つ。** 既にある個体へ合流した時も待つ。失敗した時は、元の例外を包まずに投げ、祖先と群の片付けが終わった後に戻る（直後に directory を閉じられる）。別の要求が出した祖先が失敗した時は、その祖先の元の例外を投げる。失敗した祖先が無いまま祖先が外されて出せなかった時は `InvalidOperationException`、定義に無い名前は `ArgumentException` である。要求した Scene 自身が途中で外された時と、hook が自分で取消の例外を投げた時は、起動の失敗にしない。
+- **Add は、祖先も含めて Ready に達するまで待つ。** 既にある個体へ合流した時も待つ。失敗した時は、元の例外を包まずに投げ、その個体と、一緒に閉じた祖先の片付けが全部終わった後に戻る（直後に directory を閉じられる。Ready のまま残る祖先は待たない）。別の要求が出した祖先が失敗した時は、その祖先の元の例外を投げる。失敗した祖先が無いまま祖先が外されて出せなかった時は `InvalidOperationException`、定義に無い名前は `ArgumentException` である。要求した Scene 自身が途中で外された時と、hook が自分で取消の例外を投げた時は、起動の失敗にしない。
 - **元の例外は 2 か所に出る。** `SceneDirector` が個体の失敗として 1 回、起動処理が段の名前つき（`AfterSceneLoad failed at stage`）で 1 回、log に出す。
 - **Remove の相手は名前でなく個体である。** Player が初回 Scene を外す時（動作確認の段と、起動の失敗の後始末）は、起動が自分で出した個体を外し、部分木の撤去の結果が決まるまで待つ。別の撤去が先に始まっていても待つ。解放の失敗は元の例外で返る（動作確認の段では起動の失敗、後始末では log に出して残りへ進む）。
 - **起動の途中の終了は失敗として扱わない。** 起動の token が取消済みなら、構成・段・例外の型に依らず終了とみなし、段の名前と例外の型を情報の log に 1 行出して抜ける。失敗の後始末（初回 Scene の撤去 → directory の close → 派生への通知 → `ReleaseAll`）も、段が終わるたびに token を見て、取消済みなら残りをしない。
