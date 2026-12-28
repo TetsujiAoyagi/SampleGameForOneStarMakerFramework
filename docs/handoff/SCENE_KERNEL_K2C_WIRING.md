@@ -975,7 +975,7 @@ X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒�
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 完了（1 巡目。阻害 1 件は下の F7）、証拠の監査 未実施。
+- 状態: 独立レビュー 完了（1 巡目。阻害 1 件は下の F7）、証拠の監査 1 巡目 完了（阻害 2 件。扱いは下の「証拠の監査」）。
 
 ### 独立レビュー（1 巡目）
 
@@ -1001,6 +1001,18 @@ X1 と同じ形を探し、`SearchUIView` の中の閉鎖を見つけて一緒�
 | F7 | 独立レビューの阻害、発見 C の §6.2 の 1 | owner が承認（2026-12-28T09:53Z） | 凍結した「期待を変えない」からのずれなので、凍結の後の例外承認が要る。進行役の推奨は承認（元の場面の 0 回は、承認済みの Δ5 の帰結）。記録は §2.6 の「A3 後の例外承認」 |
 
 採らない物: `ReasonOf` の例外は、到達しない値を黙って別の理由に写すより良いので残す。
+
+### 証拠の監査（1 巡目）
+
+- 対象: head `e96658df`。結論は「阻害あり」（AC14・AC1 の 2 件）。ほかの 15 の AC は、生の値から数え直して成り立つと読んだ。値の食い違いの指摘は無い。
+- 担当・モデル: Codex CLI の `gpt-5.6-luna`（effort high）、OpenAI。新しい session で、Phase A〜C に関わっていない。
+- blind の充足: 監査用の包みを展開した写し、head の tree、工程の規則、`5cbe85b3` 以降の差分だけを渡した。所見の混入が無い事を、起動の前に検索で確かめた。包みを固定した後に進行役が足した物は 1 つ: base と中核の検査の入力が同じ commit（`fe403178`）を CI が流した log 11 件。
+- 見られなかった範囲: 限定 run の raw の出力に head の SHA が無い、AC15 の Play の content の出所が raw の記録に無い、`ac16.txt` の 1 行の文字化け。
+
+| # | 指摘 | 進行役の確認と扱い |
+|---|---|---|
+| A1（AC14） | 比べの base の飛行の記録の `commit` が head を指すので、base の Player だと示せない。build の step は 2 つとも `failed` | 解消できる。`commit` の欄は測定の道具の checkout で（`reference-flight.ps1:178`）、Player の出所ではない。飛行の記録の `content.revision` は base の build の id と一致し、飛ばした Player の `GameAssembly.dll` はその build の物と同じ bytes。その build の `OneStarMaker.Runtime.dll` には、head で消した `SceneDemandPolicy` が在り、head で足した `SceneKernelHost` が無い（head の build は逆）。build の間の checkout は `30d5984b`（reflog の 20:42:38〜20:58:13）。step の `failed` は、両側に同じく在る CS8773 の行だけを拾う物で、log は 2 つとも `Build Finished, Result: Success.` |
+| A2（AC1） | 共通 214 件のうち 54 件ずつが実装の担当の記録で、独立した証拠でなく、方式の変更を owner が承認していない | 規則の上で正しい。変更の前の側は、CI の log が 290 件とも記録と差 0 なので、独立した証拠になった。残るのは段 1（`77a4b2a8`）の側の 54 件だけで、流し直すか（約 25 分）、owner の例外承認を得るかのどちらか |
 
 ## 9. Phase D
 
