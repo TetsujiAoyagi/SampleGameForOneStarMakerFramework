@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の 1 回目と独立レビューが終わり、突き合わせの結果を B へ差し戻した。§8 の「所見の突き合わせ」）
+- status: `C`（B の差し戻しの修正の 1 巡目が終わった。§6.12。次は、発見 C の担当が修正差分だけを確かめる）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
-- implementation head commit: `5cbe85b3f30054319dfb63ea3cad83063654a23e`
+- implementation head commit: `c26790add4e8ae4834dbe4e730eff6af7b5b8d2e`
 - A3 凍結記録（revision 1）: 承認者 owner（root）、2026-12-28、対象 `bfb8a8b4f35635eb3a33e04e73a0bcc07d2062bf`。根拠: 主担当の会話で、外部計画レビュー 2 巡の反映の後に凍結するかを問い、owner が「新しいコメント来たので確認して そのあとで凍結しよ」と指示した。3 巡目の指摘は 1 件（X-6）で、対象の commit に反映した。決めた動きは変えず、I4 の例外の範囲を書いただけである。`c57f2fca` からの差はその反映だけで、反映の後の文は外部レビューに見せていない。凍結の commit が足すのは、この記録と §0 の欄だけである
 - 凍結の後の追加（承認者 owner、2026-12-28）: program §9 の「旧い入口の削除から移送した入力」の 1（取り残される祖先）に当たる行が無かったので、§2.2 に「直る不具合」、AC2・AC3・AC8・AC11 にこの順の確認、§5 の patch の表に P25、§5.2 に 1 行を足した。B が「足してよいか」を問い、owner が「承認します」と答えた。目的・所有者・公開 API・決めた動きは変えていない
 - risk: `high`（公開 API の振る舞い、所有者・寿命、並行処理を変える）
@@ -17,12 +17,12 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻しの修正、1 巡目）。直す物は §8 の「所見の突き合わせ」の F1〜F6 だけ。修正の後、発見 C の担当が修正差分だけを確かめ、判定 C へ進む。
-  - 読む範囲: §0〜§5（§5.1 は任意）、§6、§7 の「発見 C（1 回目）」、§8。
-  - 触らない所: 中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。触ると `k2a-wide`（約 3 時間）を流し直す事になる。F1〜F6 はどれも触らずに直せる見込みで、触らないと直せないと分かったら、直さずに理由を §6 に書いて返す。N7 の test（F7）は owner の返答待ちなので変えない。
-  - 出口: 実装の commit と、記録の commit（§6.12 に、直した物・足した test・直す前に赤だった事・流し直した範囲と理由。§0 の implementation head 欄）を分ける。確かめは T1 の範囲を自分で選ぶ（少なくとも、変えた test の class と、進捗・閉鎖・asset の寿命の test、`contract-audit`、`docs-audit`）。全回帰、patch の run、Player は流さない。
+  - 次の Phase・役割: Phase C（発見 C の 2 回目）。修正差分（`git diff 5cbe85b3 c26790ad`）だけを読み、C1〜C4 の解消と、修正が新しい阻害を作っていない事を確かめる。解消していれば、F7 の owner の返答の後に判定 C へ進む。
+  - 読む範囲: §0〜§5（§5.1 は任意）、§6.12、§7 の「発見 C（1 回目）」、§8 の「所見の突き合わせ」。
+  - 触らない所: 中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。触ると `k2a-wide`（約 3 時間）を流し直す事になる。F1〜F6 の修正は、どれも触っていない。N7 の test（F7）は owner の返答待ちなので変えていない。
+  - 出口: §7 に「発見 C（2 回目）」を書き、票を次の担当へ更新して commit する。所見が残れば B へ戻す。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 必要な権限: B は Unity の限定 run。発見 C は読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
+  - 必要な権限: 発見 C は読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
   - 停止規則: §2 の停止規則。
   - 引き渡さないもの: 独立レビューに、発見 C の所見を渡さない。B は誤った実装の patch と照合 script を書いていない。
 - 進行役の票（発見 C からマージの後始末まで）:
@@ -629,7 +629,7 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 **未実行:** 全 EditMode 回帰（全回帰ゲート）、Player の build と AC14 の飛行（判定 C）、誤った実装の patch（判定 C が書いて流す。上の 8 種は段 1 の中で B が中核に入れた物で、判定の代わりにならない）。
 
-- implementation head commit: `5cbe85b3f30054319dfb63ea3cad83063654a23e`
+- implementation head commit: `c26790add4e8ae4834dbe4e730eff6af7b5b8d2e`
 
 - Phase B 担当・モデル・ベンダー: 主担当、Claude Opus 5.6、Anthropic
 
@@ -652,6 +652,47 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 | .NET: `k2a-wide` 33 件、引数なし 114 件、CI の群、AC13 の費用 | 流さない。`5875e792` の結果を使う | 検査が読む file（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）に差分が無い。AC2 の再利用の条件を満たす |
 | Editor の Play（AC15） | 流さない | 直した分岐は、普段の経路では通らない。判定 C が判定の head で 1 回行う |
 | `contract-audit` | 流した。errors 0、warnings 0 | — |
+
+### 6.12 差し戻しの修正（1 巡目、`5cbe85b3` → `c26790ad`）
+
+| # | した事 |
+|---|---|
+| F1 | `05-scene.md` の §5.3 の表と §5.14 の「閉鎖」を、事実（閉鎖は PreLoad の `ct` を取り消さない。閉鎖で待ちをやめる hook は `Scenes.Closed` も見る）に合わせた。`SceneKernelHost.Close` の comment と引数の名前（`cancelClosedToken`）も合わせた。`SceneKernel.BeginDispose` は触っていない |
+| F2 | 2 つの通知を `SceneStageRunner` の実体のロードの段の始めへ移した。この段は、中核の規則で、必須と逐次の子孫の PreLoad が全部終わってから始まる。通知の中で個体か Director が閉じたら、次の通知も実体のロードも始めない（段は `Canceled` で戻る。何も確保していないので unload も無い）。`SceneLoadProgress.cs` の comment と `05-scene.md` の「進捗」を合わせた |
+| F3 | `SceneLoadingRemovalTests.ThreeLevelRemoval_RunsFromTheLeaf` で、中間と根が Scene 所有の asset を 1 つずつ借り、葉の `OnAfterUnLoaded` の中（止めた組は再開の後も）で両方の貸し出しが 1 である事と、撤去の後に 0 である事を言明した |
+| F4 | `11-scene-graph-editor.md` §11.9.3 の図（消えた締切と、消えた method の名前）、`21-scene-streaming.md` の R-1、`IAssetManagement.cs`、`AssetManagement.cs`、`SeasonScene.cs`。同じ語を検索し、`04-app-startup.md` の「通常の撤去の 3 フェーズ」も直した。`21-scene-streaming.md` の過去の記録（H-4、チケットの記録）と、Phase D が書き換える A-5 は残した |
+| F5 | `KernelComparison/README.md` の本数を、手書き 71 本（21・15・35）、生成 330 本に合わせた |
+| F6 (a) | **今の台本では隠せない。** 閉鎖の歩か Arm を持つ台本は 3 本（手書き 1、生成 2）で、どれも閉鎖の前に失敗も取消もさせない。期待を減らす行は、1 度も値を変えていなかった。後で台本を足した時に欠落を隠せる形なので、その行を消した。閉鎖の前の失敗をまだログしていない台本を足すと、隠れずに赤になる |
+| F6 (b) | **隠せる形だったので直した。** `LiveSceneOf` は、2 つの世代の `SceneBase` が重なると、黙って一方を選んでいた。次の世代の `SceneBase` が作られた時に旧い世代の物が破棄されていなければ、道具の不成立として落とす。正しい配線では重ならない（名前の枠は破棄の後に空く。401 本で当たらない） |
+
+**base と違う所（F2）。** 通知の順、`IsCancelable` の値、全部の PreLoad の後で対象の実体のロードの前に届く事は、base と同じである。次の 3 つが違う。どれも今の文書（「対象の Unity の Scene のロードの直前」）には合う。
+
+- 通知が届く時の対象の `SceneState` は、base では `PreLoaded`、今は `Loading`（段の始めなので、`Loading` の `StateChanged` が先に出る）。
+- 祖先も一緒に作る時、base の 2 つの通知は祖先の実体のロードより前に出た。今は後に出る（対象の実体の段は、親が必須の子を待つ段まで進むのを待つ。`KernelGuards.CanStartPhysicalLoad`）。code を読んで確かめた事で、これを言明する test は無い。
+- `PreLoadCompleted` の中で閉じた時、base は `UnitySceneLoading` も出した。今は出さない。
+
+足した test（どれも `OneStarMaker.Tests.SceneSystem.`）:
+
+- `SceneDirectorMiscTests.Progress_WithOwnedChild_WaitsForItsPreLoad`（2 件）、`Progress_ClosedInsideTheReport_StartsNoLoad`（4 件）
+- `SceneDirectorCloseOrderTests.CloseInsideAStage_CallsNothingMoreInIt` の `UnitySceneLoadingReport`（1 件）と、閉鎖の後に実体のロードが始まらない言明
+
+直す前の製品の code で流した結果: `Progress_WithOwnedChild_…` の 2 件と、`Progress_ClosedInsideTheReport_…` の `PreLoadCompleted` の 2 件が赤（子の PreLoad の前に 2 つの通知が出る、閉じた後に次の通知が出る）。ほかの 35 件は緑で、足した中の `UnitySceneLoading` の 3 件は、直す前から成り立っていた動きを保つ物である。F3 の言明も直す前から緑（code の誤りではなく、test の穴だった）。
+
+言明が誤りを見つける事は、製品の code に誤りを 2 つ入れて確かめ、戻した: 実体の unload の直後に asset を返すと、`ThreeLevelRemoval_…` の 2 件が `Mid:0` で赤。撤去の最後で `SceneBase` を破棄しないと、出し直しの台本 2 本が F6 (b) の検査で赤。
+
+何を流し直し、何を流し直さなかったか:
+
+| 検査 | 扱い | 理由 |
+|---|---|---|
+| Unity: `AssetManagement`・`SceneSystem`（台本 401 件を含む）・`Bootstrap`・`Streaming`（`Benchmark` を除く） | 流した。1511 件全部 `Passed`、step は `passed`・exit 0（自然終了。`-WithGraphics`。`c26790ad` と同じ中身の、commit の直前の木）。filter は `OneStarMaker\.Tests\.(AssetManagement\|SceneSystem\|Bootstrap)\.\|\.Tests\.Streaming\.(?!Benchmark)`。§6.11 の 1503 件との差 8 のうち 7 は足した test。残る 1 は、前の run の XML が手元に無く、理由を確かめていない | 直した段の実行と test の側を通る test の全部 |
+| Unity: `Rendering.Vfx`・`UpdateSystem`・`SampleGame`・`Streaming.Benchmark` | 流さない。`5875e792` の結果を使う | 動きが変わるのは `Progress` を渡した `Add` だけで、この test 群と製品の code に、渡す所は無い（`SceneLoadProgress` の検索）。全体は全回帰ゲートが見る |
+| .NET の全部（`k2a-wide`、引数なし、CI の群、費用） | 流さない。`5875e792` の結果を使う | 検査が読む file に、`5875e792` から `c26790ad` まで差分が無い（`git diff --name-only` が 0 件） |
+| Editor の Play（AC15）、Player | 流さない | 判定 C が判定の head で行う |
+| `contract-audit`・`docs-audit` | 流した。errors 0・warnings 0／検査 1・2 に違反なし（警告 8 件は、前と同じ片付けの警告） | — |
+
+次に中核の検査へ触るスライスへ送る物（§6.2 の 4 と一緒に）: `SceneKernel.BeginDispose` の comment、`Core/ScriptAgreement.cs` の「足した 31 本」の comment（正しくは 35 本。数を見る定数 71 は正しい）。
+
+残る疑い: `05-scene.md` の「進捗」の「`Report` の例外は 1 回ログし、個体と要求の結果を変えない」は、`Completed` だけの話である（`SceneAddOptions.Progress` の comment はそう書いている）。ほかの 3 つの通知で投げると、その段の失敗になる。base の文も同じで、base の code でもこの 3 つの例外は生成の失敗になる（`SceneDirector.Loading.cs`）ので、今回は変えていない。
 
 ### 動作確認
 
