@@ -190,6 +190,34 @@ namespace OneStarMaker.Tests.AssetManagement
             Assert.That(_assets.LoadedAssetCountForTests, Is.Zero);
         }
 
+        /// <summary>backend が、呼び出しの中で先頭の要求を取り消してから、読み終えて返す。取消が先なので、先頭は取得しない。</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CancelingInsideTheBackendCall_PrecedesItsSynchronousCompletion(bool joined)
+        {
+            using var source = new CancellationTokenSource();
+            var token = NewToken("completed in the call");
+            UniTask<IAssetHandle<TextAsset>>? other = null;
+            _backend.OnAssetLoad = load =>
+            {
+                if (joined) other = Load(AssetOwner.App);
+                source.Cancel();
+                load.TrySetResult(token);
+            };
+
+            AssertCanceledBy(Load(AssetOwner.Manual, source.Token), source.Token);
+
+            Assert.That(_backend.AssetLoads, Has.Count.EqualTo(1));
+            Assert.That(_assets.GetOwners(Key), Is.EqualTo(joined ? new[] { AssetOwner.App } : Array.Empty<AssetOwner>()));
+            if (joined)
+            {
+                Assert.That(_backend.Released, Is.Empty);
+                _assets.Release(Result(other!.Value));
+            }
+
+            Assert.That(_backend.Released, Is.EqualTo(new[] { token }));
+        }
+
         [Test]
         public void CancelingAfterTheAcquisition_StillDeliversTheHandle()
         {

@@ -231,6 +231,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     add.PreLoadReported = true;
                     add.Progress.Report(new SceneLoadProgress(SceneLoadPhase.PreLoadStarted, true, add.Identity));
+                    if (IsClosed)
+                    {
+                        return; // 通知の中で Director が閉じた。scene はもう破棄されている。
+                    }
                 }
 
                 node.PreLoadHookStarted = true;
@@ -245,7 +249,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
 
                     own.Progress?.Report(new SceneLoadProgress(SceneLoadPhase.PreLoadCompleted, true, own.Identity));
-                    own.Progress?.Report(new SceneLoadProgress(SceneLoadPhase.UnitySceneLoading, false, own.Identity));
+                    if (!IsClosed)
+                    {
+                        own.Progress?.Report(new SceneLoadProgress(SceneLoadPhase.UnitySceneLoading, false, own.Identity));
+                    }
                 }
             }
             finally

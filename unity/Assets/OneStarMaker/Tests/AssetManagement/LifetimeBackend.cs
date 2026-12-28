@@ -19,6 +19,9 @@ namespace OneStarMaker.Tests.AssetManagement
         internal Func<IBackendAsset>? SyncLoad;
         internal Func<IBackendScene, UniTask>? Unload;
         internal Action<IBackendAsset>? OnRelease;
+
+        /// <summary>LoadAssetAsync の呼び出しの中で、task を返す前に実行する。</summary>
+        internal Action<UniTaskCompletionSource<IBackendAsset>>? OnAssetLoad;
         internal IBackendScene? ImmediateScene;
 
         public UniTask<IBackendAsset> LoadAssetAsync<T>(string address, CancellationToken ct) where T : UnityEngine.Object
@@ -27,6 +30,7 @@ namespace OneStarMaker.Tests.AssetManagement
             AssetLoads.Add(load);
             // 実物と同じく、受けた token の取消でロードごと失敗する。
             if (ct.CanBeCanceled) ct.Register(() => load.TrySetCanceled(ct));
+            OnAssetLoad?.Invoke(load);
             return load.Task;
         }
 

@@ -317,6 +317,10 @@ namespace OneStarMaker.Runtime.SceneSystem
             _rootObjects.AddRange(roots);
 
             _uiView = SearchUIView();
+            if (_released)
+            {
+                return; // 検索の中で Director が閉じ、この Scene は破棄された。
+            }
 
             OnInitialize();
         }

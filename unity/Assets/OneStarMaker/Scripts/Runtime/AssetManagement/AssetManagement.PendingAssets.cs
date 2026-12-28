@@ -17,19 +17,18 @@ namespace OneStarMaker.Runtime.AssetManagement
             where T : UnityEngine.Object
         {
             var request = new PendingAssetRequest<T>(owner, ct);
-            if (_inFlight.TryGetValue(key.Canonical, out var requests))
+            var joins = _inFlight.TryGetValue(key.Canonical, out var requests);
+            if (!joins)
             {
-                requests.Add(request);
-            }
-            else
-            {
-                requests = new List<PendingAssetRequest> { request };
+                requests = new List<PendingAssetRequest>();
                 // Joiners may arrive inside the backend call, including for synchronous completion.
                 _inFlight.Add(key.Canonical, requests);
-                CompletePendingAssetLoad<T>(key, _backend, requests).Forget();
             }
-            // backend が呼び出しの中で終わっていれば、もう決まっていて登録しない。
+
+            requests!.Add(request);
+            // backend は呼び出しの中で取消も完了もしうる。先に来た方で決まるように、呼ぶ前に登録する。
             request.WatchCancellation();
+            if (!joins) CompletePendingAssetLoad<T>(key, _backend, requests).Forget();
             return request.Completion.Task;
         }
 

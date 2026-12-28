@@ -305,7 +305,63 @@ namespace OneStarMaker.Tests.SceneSystem
             LogAssert.NoUnexpectedReceived();
         });
 
+        public enum CloseDuring
+        {
+            PreLoadStartedReport,
+            PreLoadCompletedReport,
+            SearchUIView,
+        }
+
+        /// <summary>段の途中で同期に呼ぶ利用者の code（進捗の通知、View の検索）の中から閉じる。その段の残りの hook も通知も来ない。</summary>
+        [UnityTest]
+        public IEnumerator CloseInsideAStage_CallsNothingMoreInIt([Values] CloseDuring during) => UniTask.ToCoroutine(async () =>
+        {
+            BuildTracked(("A", null, LoadType.OnDemand));
+            OnScene("A", scene =>
+            {
+                scene.PreLoadAction = _ => Mark("OnPreLoaded");
+                scene.InitializeAction = () => Started("OnInitialize");
+                if (during == CloseDuring.SearchUIView)
+                {
+                    scene.SearchUIViewAction = Close;
+                }
+            });
+            var progress = new CallbackProgress(phase =>
+            {
+                Started("Report:" + phase);
+                if ((during == CloseDuring.PreLoadStartedReport && phase == SceneLoadPhase.PreLoadStarted)
+                    || (during == CloseDuring.PreLoadCompletedReport && phase == SceneLoadPhase.PreLoadCompleted))
+                {
+                    Close();
+                }
+            });
+
+            var settled = 0;
+            var add = Scenes.Add("A", options: new SceneAddOptions { Progress = progress });
+            async UniTaskVoid CountSettlement()
+            {
+                await add.Outcome;
+                settled++;
+            }
+
+            CountSettlement().Forget();
+            await WaitAsync("closed", () => _closed && Director.OpenStageCount == 0);
+            AssertAllClosed();
+            Assert.That(await CaptureAsync(add.AsUniTask()), Is.InstanceOf<ObjectDisposedException>());
+            Assert.That(Factory.GetCreated("A").PreLoadCalled, Is.EqualTo(during != CloseDuring.PreLoadStartedReport));
+            await HoldAsync("nothing starts later", () => _startedAfterClose.Count == 0 && settled == 1);
+        });
+
         // ─── 組み立て ───
+
+        private sealed class CallbackProgress : IProgress<SceneLoadProgress>
+        {
+            private readonly Action<SceneLoadPhase> _report;
+
+            internal CallbackProgress(Action<SceneLoadPhase> report) => _report = report;
+
+            public void Report(SceneLoadProgress value) => _report(value.Phase);
+        }
 
         /// <summary>作った SceneBase の破棄の回数と、閉鎖の後に始まった hook・I/O を記録する木。A の撤去は _hold を開けるまで最後の hook で待つ。</summary>
         private void BuildTracked(params (string Id, string? Parent, LoadType LoadType)[] nodes)
