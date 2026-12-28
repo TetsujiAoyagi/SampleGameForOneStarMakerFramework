@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（B の差し戻しの修正の 2 巡目が終わった。§6.13。次は、発見 C の担当が修正差分だけを確かめる）
+- status: `C`（発見 C が 3 回目で収束した。§7。未解決の阻害は無い。次は判定 C）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `e96658dfcb686146292ab37b47088c18a431bb5d`
@@ -17,25 +17,17 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（発見 C の 3 回目）。修正差分（`git diff c26790ad e96658df` のうち `docs/handoff/` を除いた物。文書 4 file）だけを読み、C5 の解消と、修正が新しい阻害を作っていない事を確かめる。
-  - 読む範囲: §0、§2.2 の Δ7、§6.13、§7 の「発見 C（2 回目）」、`05-scene.md` の §5.6 の子の種類の表と §5.7 の「祖先のロード」。
-  - 触らない所: 製品の code、test、中核の検査の入力（`SceneSystem/Kernel/`、`SceneState.cs`、`SceneLifecycleManager.cs`、`Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`）。
-  - 流す検査: `pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` だけ。
-  - 出口: §7 に「発見 C（3 回目）」を書き、票を次の担当へ更新して commit する。解消していれば、下の「判定 C の票」で判定 C を始める。阻害が残れば B へ戻す（3 巡目。上限は 4 巡）。
+  - 次の Phase・役割: Phase C（判定 C）。発見 C と独立レビューは終わり、未解決の阻害は無い（F7 は owner が承認済み。§2.6）。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 必要な権限: 読む事と、この HANDOFF への記録と commit。
-  - 停止規則: §2 の停止規則。
-  - 引き渡さないもの: 独立レビューと証拠の監査に、発見 C の所見を渡さない。
-- 判定 C の票（発見 C が C5 の解消を確かめた後に使う。それまで始めない）:
-  - 役割: 実行担当（新しい session。B の session は代行しない）が下の run を固定 checkout で流し、判断担当が照合する。patch と飛行の計算の script は、判定 C が言明と規則から書く。対象は §0 の implementation head 欄の commit。
-  - 読む範囲: §0〜§5（§5.1 は任意）、§6.3〜§6.12 と「動作確認」、§7。
+  - 担当の分け方: 実行担当（新しい session。B の session は代行しない）が下の run を固定 checkout で流し、判断担当が照合する。patch と飛行の計算の script は、判定 C が言明と規則から書く。対象は §0 の implementation head 欄の commit。
+  - 読む範囲: §0〜§5（§5.1 は任意）、§6.3〜§6.13 と「動作確認」、§7。
   - **判定必須の一覧**（条件の全文は §2.4）:
 
     | 条件 | 取る物 |
     |---|---|
     | AC1 | .NET。`30d5984b` と `77a4b2a8` の `--list` の差が §6.3 の 76 件と一致し、残る 214 件の出力が所要を除いて同じ。`k1a-copy` 36 件が CI の群に在る |
-    | AC2・AC13 | .NET。判定の head で引数なしの全部。`5875e792` の build の `--list` は **244 件**（`k2a-wide` を含まない）なので、件数はこれと照らす。§6.4・§6.11 の「引数なし 114 件」は全部ではなく、`case`・`abandon-case`・`k1a-copy`・`gen-*` だけの run だった（`artifacts/k2c/s7.txt`）。`recheck:looks`・`cost:*` もこの中に在る。`k1a` は 845 秒、`k1a-chain` は 1,004 秒掛かった記録が在るので、background で流す |
-    | AC2 の `k2a-wide` 33 件 | 流し直さず、`5875e792` の結果を使う。`git diff --name-only 5875e792 <判定の head> -- unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core tools/SceneKernelOfflineTests` が 0 件である事を先に示す（`c26790ad` までは 0 件） |
+    | AC2・AC13 | .NET。判定の head で引数なしの全部。`5875e792` の build の `--list` は **244 件**（`k2a-wide` を含まない）なので、件数はこれと照らす。§6.4 の 114 件はその一部だけの run なので、代わりにならない。`recheck:looks`・`cost:*` もこの中に在る。`k1a` は 845 秒、`k1a-chain` は 1,004 秒掛かった記録が在るので、background で流す |
+    | AC2 の `k2a-wide` 33 件 | 流し直さず、`5875e792` の結果を使う。`git diff --name-only 5875e792 <判定の head> -- unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core tools/SceneKernelOfflineTests` が 0 件である事を先に示す（発見 C の 3 回目に、今の implementation head で 0 件だった） |
     | AC3〜AC12・AC16・AC17 の test | Unity の限定 run 1 本（下の filter）。§2.4 の表と §6.5 の完全名、§5.2・§6.7 の書き直した test が、全部 XML に在って `Passed` |
     | AC16 | 検索と、§6.9 の一覧との照合 |
     | AC17 | `pwsh tools/docs-audit.ps1`。文書の読みは発見 C の記録（§7） |
@@ -49,7 +41,7 @@
     OneStarMaker\.Tests\.(AssetManagement|SceneSystem|Bootstrap|SampleGame|Rendering\.Vfx|UpdateSystem)\.|\.Tests\.Streaming\.(?!Benchmark)|SampleGame\.Tests\.Rendering\.Vfx\.
     ```
 
-    外す理由: `Streaming.Benchmark` の `StreamingPolicyByteTests.S92ByteExperiment` は専用の起動でだけ動き、この filter では必ず落ちる（§6.10）。この namespace に、受け入れ条件と §5.2 の test は無い。`c26790ad` の見込みは 1,856 件（§6.12 の run の 1,511 件と、§6.10 の run のうち残る namespace の 345 件の和）。
+    外す理由: `Streaming.Benchmark` の `StreamingPolicyByteTests.S92ByteExperiment` は専用の起動でだけ動き、この filter では必ず落ちる（§6.10）。この namespace に、受け入れ条件と §5.2 の test は無い。見込みは 1,856 件（§6.12 の run の 1,511 件と、§6.10 の run のうち残る namespace の 345 件の和。どちらの run の後も、test の増減は無い）。
   - 名前の読み替え: §5.2・§6.7 の `ScenesDebugCommandTests` は file の名前で、XML の class は `ScenesDebugCommandFormatTests` と `ScenesDebugCommandHandlerTests` である。
   - P15 は、入れる規則の形で探索に届くかが変わる。届かない形なら、赤にならない理由を調べてから判定する。
   - 生の記録（main checkout の中。git 管理外）: `k2a-wide` = `artifacts/k2c/full-s8-wide/`（33 件と `summary.txt`。33 行とも `OK`）と、流した binary `artifacts/k2c/bin-s8/`。AC1 の B の出力 = `artifacts/k2c/ac1-*.txt`。費用 = `artifacts/k2c/cost/`。出口の T1（1,949 件）= `artifacts/k2c/unity/s2-07/`、§6.11 の run（1,503 件）= `artifacts/k2c/unity/r1-green/`、§6.12 の run（1,511 件）= `TestResults/k2c-fix1-t1/`。B の Play = `artifacts/k2c/ac15/`。飛行の入力 `cell-centers.json` は §5 の path に在り、sha256 も一致した。`k2a-wide` のほかは、参考であって判定の証拠ではない。
@@ -879,6 +871,28 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 - 判定必須のうち未実行: 全部。
 - 未確認事項: C5 と F2 の判定は読みで確定した物で、実行していない。
 - 担当・モデル: Claude Opus 5.6（1 回目と同じ session）。B と同じ系列なので、共通の盲点がありうる。
+
+### 発見 C（3 回目）
+
+- 種別: 発見。GO 判定はしていない。
+- 読んだ head: 引き継ぐ commit `3bbb498f90d2c9f4d2c8385cbbdf7a157725510f`（implementation head `e96658df` との差はこの HANDOFF だけ）。作業 tree は clean、起動指示の SHA と PR の状態ブロックに一致。読んだ差分は `git diff c26790ad e96658df` のうち `docs/handoff/` を除いた文書 4 file の全部。code と test の差分は無い。
+- **結論: 発見 C は収束した。判定 C へ進む。** 阻害の指摘は無い。B との往復は 2 巡で終わった。
+
+| 対象 | 状態 | 確かめた事 |
+|---|---|---|
+| C5 | 解消 | `11-…` §11.9.3 の図は、[3]〜[5] を 1 つの Scene の段として書き、子の [3] の時点を LoadType ごとに書いている。`KernelGuards.CanTakeSlot`（`OnDemand` は親の Active、定義の持ち物の子は親の PreLoad の後）、`CanStartPhysicalLoad`（子孫の PreLoad と親の実体を待つ）、`05-scene.md` §5.6 の表と一致する |
+| 進捗の文 | 直った | `Completed` は `ReportCompletedAsync` が捕まえて 1 回ログする。ほかの 3 つは段の中で投げるので、段の失敗になる |
+| `05-scene.md` §5.7 の「祖先のロード」 | 正しい | §5.6 の表と同じ規則になった |
+| `11-…` の IK-3 と §11.9.1 | 正しい | `SceneKernelHost.ReadDefinitions` は、名前を登録する前に親へ再帰するので、循環が在れば止まらない |
+| `06-ui.md` の IK-8、`README.md` | 正しい | 一緒に作る子は、親の PreLoad の後に互いを待たずに PreLoad を始める。`README.md` の文は `OnDemand` の子に限っている |
+| この HANDOFF の §6.4・§6.11・§6.12 の直し | 正しい | 2 回目に確かめた記録と一致する |
+
+- 実行した検査: `pwsh tools/contract-audit.ps1` は違反なし、`pwsh tools/docs-audit.ps1` は errors 0・warnings 8（前と同じ片付けの警告）。`5875e792` から `e96658df` までの中核の検査の入力の差分は 0 件。
+- テスト結果: `なし`（文書だけの差分なので流していない）。
+- 後続へ移送する findings: 2 回目のまま。
+- 判定必須のうち未実行: 全部（§0 の票の一覧）。
+- 未確認事項: `なし`。
+- 担当・モデル: Claude Opus 5.6（1・2 回目と同じ session）。B と同じ系列なので、共通の盲点がありうる。
 
 ### 判定 C
 
