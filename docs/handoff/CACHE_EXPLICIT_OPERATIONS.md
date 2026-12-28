@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（外部実装レビュー 1 巡目の修正・限定 T1・Editor Smoke 完了。修正差分の再確認、発見 C、独立実装レビュー待ち）
+- status: `B`（外部実装レビュー完了。Phase C 開始用の実装 head を固定。発見 C と独立実装レビュー待ち）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
@@ -18,7 +18,7 @@
 - Phase B result: 外部実装レビュー対応後の実装差分と検証原本は、ローカル固定済み（未昇格）。この PC の S5-c2 取得案内 `phase-b-review-r1.json` に従う。送信側の別プロセス読み戻しと全 payload 17 点の照合済み。受取側の取得・閲覧確認待ち。初回の原本は `phase-b-result.json` で取得できる。
 - 判定 evidence、C' blind bundle: 未生成。
 - 引継ぎ票:
-  - 次の担当: 発見 C と独立実装レビュー（別 session）。外部レビュー担当には 1 巡目の修正差分を渡せる。判定 C は発見 C と独立実装レビューが収束し、届いた外部所見の阻害に対応した後に始める。
+  - 次の担当: Phase C の進行役。発見 C と独立実装レビューを別 session で進め、収束後に別 session の判定 C へ引き継ぐ。証拠の監査と全回帰ゲートの後、owner のマージ判断を待つ。
   - 次の作業: 引き継ぐ SHA、clean HEAD、§0 と PR #368 の状態ブロックを照合し、固定実装差分と限定 T1・Smoke の原本を読む。独立担当にはレビュー所見を含まない入力だけを渡す。
   - 必要な権限と停止規則: Windows の描画可能な Unity Editor、分離した NTFS cache、ローカルの取得案内を使う。実機 E1 と誤実装 patch は判定 C、全回帰ゲートは証拠監査と該当する外部レビューの後に行う。
 
@@ -223,7 +223,7 @@ R2-1 は既存の通知契約を保つ。R2-2 は試験 seam と旧 worker の�
 
 ### 外部実装レビュー 1 巡目の対応
 
-- 2026-12-28 11:34 UTC 受領。Claude Code が PR head `5a1a068b5ae2891ac82bc48b7146441675540527`（修正前の実装 head `05567f67708a5d8bfd3f2c6627268809ffcd8088`）を読んだ所見。阻害 4 件と非阻害 5 件を凍結 revision 2 の範囲で採用した。修正差分のレビュー待ち。発見 C と独立実装レビューは未実施。[外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#pullrequestreview-6529790292)
+- 2026-12-28 11:34 UTC 受領。Claude Code が PR head `5a1a068b5ae2891ac82bc48b7146441675540527`（修正前の実装 head `05567f67708a5d8bfd3f2c6627268809ffcd8088`）を読んだ所見。阻害 4 件と非阻害 5 件を凍結 revision 2 の範囲で採用した。修正差分の再確認は下記の 2 巡目。発見 C と独立実装レビューは未実施。[外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#pullrequestreview-6529790292)
 
 | 指摘 | 対応 | PR コメント |
 |---|---|---|
@@ -244,6 +244,13 @@ R2-1 は既存の通知契約を保つ。R2-2 は試験 seam と旧 worker の�
 - Editor Smoke は同じ head の `-Only Smoke`、run ID `b-review-r1-smoke-1228`。分離した NTFS root と表示 root が一致した。初回表示は `Available`、使用量 0、`Shared budget: Missing`、checkout fallback `16777216 bytes`。Refresh で観測時刻が `2026-12-28T11:58:40.6927731Z` から `2026-12-28T11:58:50.9845045Z` に進んだ。
 - 予算更新後の操作欄は `Operation result: Shared budget · Written`、観測欄は `Available` と `Shared budget: 1048576 bytes`。`budget.json` は `version=1`、`bytes=1048576`。反映世代と描画世代は open、refresh、budget の順に 1、2、4 で一致。Editor は `signaled=true`、`exitCode=0`、`forced=false`、driver は設定復元と checkout の in-use 解除を記録した。期待との差は観測されなかった。
 - 誤実装 patch、E1 と全回帰ゲートは後続担当に引き継ぐ。再検証の raw evidence は §0 の `phase-b-review-r1.json` から取得する。
+
+### 外部実装レビュー 2 巡目と Phase C への固定
+
+- 2026-12-28 12:35 UTC 受領。Claude Code が PR head `aed6042a4b333e016f6fe05ba5621515584ae5c7` の修正差分を再確認した。1 巡目の阻害 4 件は解消し、新規阻害は 0 件。[外部実装レビュー 2 巡目](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#pullrequestreview-6530410964)
+- R2-1 は後続の表示改善へ送る。最終観測の `set/revision` と操作行の `staging/<guid>` が同じ live 予約を別のキーで表すと、操作の保持者に 2 行出る。観測の予約 bytes と回収の判断は、それぞれの測定値から得る。[R2-1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#discussion_r5073924593)
+- R2-2 は後続の表示改善へ送る。列挙後に消えた entry は `Undetermined` で削除を見送り、理由が `The entry cannot be identified.` になりうる。そこから作る `Unknown` の保持者行は操作時の未確定を表し、使用量への加算はない。改善時は実体の欠落と読取失敗を区別できる観測が要る。[R2-2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#discussion_r5073924604)
+- owner の指示で、実装 head `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8` を Phase C の開始入力として固定する。2 巡目は記録のみの更新で、同じ実装 head の限定 T1 と Editor Smoke の原本を §0 の案内から取得できる。Phase C の必須検証と証拠の監査は後続担当が行う。
 
 ## 7. Phase C
 
