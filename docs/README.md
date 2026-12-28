@@ -127,4 +127,4 @@ pwsh tools/docs-audit.ps1
 
 リンク切れ・層をまたぐ参照・harvest 忘れを検出する。
 
-<!-- Hosted draft PR fixture 1. -->
+<!-- Hosted draft PR fixture 2. -->
