@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C が 3 回目で収束した。§7。未解決の阻害は無い。次は判定 C）
+- status: `C`（判定 C は GO。§7。次は証拠の監査）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
 - implementation head commit: `e96658dfcb686146292ab37b47088c18a431bb5d`
@@ -15,39 +15,18 @@
 - expires: 2027-03-31
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`、`21-scene-streaming.md`、`28-telemetry-contract-v3.md`、`tools/SceneKernelOfflineTests/README.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
-- Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
+- Phase B result snapshot: 単独では作っていない（出口の版 `2f00b496` の §6 を、下の 2 つの bundle に入れた）
+- evidence bundle: ローカル固定済み（未昇格）。作成した session の読戻しは済み。取得案内の file 名は `scene-kernel-k2c-judgement-c-1.md`（git 管理外。所在は起動指示で渡す）
+- C' blind bundle（証拠の監査）: ローカル固定済み（未昇格）。引渡し未完了（監査の担当の取得と閲覧がまだ）。取得案内の file 名は `scene-kernel-k2c-audit-blind-1.md`（git 管理外。所在は起動指示で渡す）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（判定 C）。発見 C と独立レビューは終わり、未解決の阻害は無い（F7 は owner が承認済み。§2.6）。
-  - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 担当の分け方: 実行担当（新しい session。B の session は代行しない）が下の run を固定 checkout で流し、判断担当が照合する。patch と飛行の計算の script は、判定 C が言明と規則から書く。対象は §0 の implementation head 欄の commit。
-  - 読む範囲: §0〜§5（§5.1 は任意）、§6.3〜§6.13 と「動作確認」、§7。
-  - **判定必須の一覧**（条件の全文は §2.4）:
-
-    | 条件 | 取る物 |
-    |---|---|
-    | AC1 | .NET。`30d5984b` と `77a4b2a8` の `--list` の差が §6.3 の 76 件と一致し、残る 214 件の出力が所要を除いて同じ。`k1a-copy` 36 件が CI の群に在る |
-    | AC2・AC13 | .NET。判定の head で引数なしの全部。`5875e792` の build の `--list` は **244 件**（`k2a-wide` を含まない）なので、件数はこれと照らす。§6.4 の 114 件はその一部だけの run なので、代わりにならない。`recheck:looks`・`cost:*` もこの中に在る。`k1a` は 845 秒、`k1a-chain` は 1,004 秒掛かった記録が在るので、background で流す |
-    | AC2 の `k2a-wide` 33 件 | 流し直さず、`5875e792` の結果を使う。`git diff --name-only 5875e792 <判定の head> -- unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core tools/SceneKernelOfflineTests` が 0 件である事を先に示す（発見 C の 3 回目に、今の implementation head で 0 件だった） |
-    | AC3〜AC12・AC16・AC17 の test | Unity の限定 run 1 本（下の filter）。§2.4 の表と §6.5 の完全名、§5.2・§6.7 の書き直した test が、全部 XML に在って `Passed` |
-    | AC16 | 検索と、§6.9 の一覧との照合 |
-    | AC17 | `pwsh tools/docs-audit.ps1`。文書の読みは発見 C の記録（§7） |
-    | P1〜P25 | §5 の patch の表。1 つずつ当て、名指しの test が赤になる事を見る。P1・P2・P3・P15・P23・P25 は .NET（P23 は Unity も）、ほかは Unity |
-    | AC14 | 飛行。§5 の「検証経路」の command と、§2.4 の「飛行の読み方」 |
-    | AC15 | Editor の Play。§5 の「検証経路」。B の「動作確認」の観測は、判定の入力にしない |
-
-  - 限定 run の filter（`-WithGraphics`）。§5 の起点 filter から `Streaming.Benchmark` だけを外した物:
-
-    ```text
-    OneStarMaker\.Tests\.(AssetManagement|SceneSystem|Bootstrap|SampleGame|Rendering\.Vfx|UpdateSystem)\.|\.Tests\.Streaming\.(?!Benchmark)|SampleGame\.Tests\.Rendering\.Vfx\.
-    ```
-
-    外す理由: `Streaming.Benchmark` の `StreamingPolicyByteTests.S92ByteExperiment` は専用の起動でだけ動き、この filter では必ず落ちる（§6.10）。この namespace に、受け入れ条件と §5.2 の test は無い。見込みは 1,856 件（§6.12 の run の 1,511 件と、§6.10 の run のうち残る namespace の 345 件の和。どちらの run の後も、test の増減は無い）。
-  - 名前の読み替え: §5.2・§6.7 の `ScenesDebugCommandTests` は file の名前で、XML の class は `ScenesDebugCommandFormatTests` と `ScenesDebugCommandHandlerTests` である。
-  - P15 は、入れる規則の形で探索に届くかが変わる。届かない形なら、赤にならない理由を調べてから判定する。
-  - 生の記録（main checkout の中。git 管理外）: `k2a-wide` = `artifacts/k2c/full-s8-wide/`（33 件と `summary.txt`。33 行とも `OK`）と、流した binary `artifacts/k2c/bin-s8/`。AC1 の B の出力 = `artifacts/k2c/ac1-*.txt`。費用 = `artifacts/k2c/cost/`。出口の T1（1,949 件）= `artifacts/k2c/unity/s2-07/`、§6.11 の run（1,503 件）= `artifacts/k2c/unity/r1-green/`、§6.12 の run（1,511 件）= `TestResults/k2c-fix1-t1/`。B の Play = `artifacts/k2c/ac15/`。飛行の入力 `cell-centers.json` は §5 の path に在り、sha256 も一致した。`k2a-wide` のほかは、参考であって判定の証拠ではない。
-  - 必要な権限: Unity の batch（sandbox の外）、Editor の Play、Player の build、窓の開く飛行（暖機 1 本と 4 本、約 25 分。時間帯と本数を、始める前に進行役から owner へ伝える）。
-  - 停止規則: §2.4 の「飛行の読み方」と §2.6。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う。
-  - 出口: §7 の「判定 C」に書き、evidence bundle（`k2a-wide` の生の記録を含む）を作り、票を証拠の監査へ更新して commit する。証拠の監査に §7 の所見と判定を渡さない。
+  - 次の Phase・役割: Phase C' の証拠の監査。判定 C は GO で終わった（§7）。
+  - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。監査の対象は §0 の implementation head 欄の commit。
+  - 監査の担当に渡す物: 監査用の取得案内（上の欄）と [phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) だけ。この HANDOFF、PR の本文とコメント、判定用の取得案内は渡さない。
+  - 担当の条件: 新しい session。これまでの担当と、判定 C に関わっていない者。
+  - 進行役が先に見る所: §7 の判定 C の「判断の要る事実」（AC1 の証拠の出所、飛行の本数、1 本目の F5）。
+  - 必要な権限: Artifact Storage の fetch（非仮想化の pwsh）。Unity と .NET の検査は流し直さない。
+  - 停止規則: §2.6。
+  - 監査の後: 判定 C と監査の所見の突き合わせ → 最終の head で全回帰ゲート → Phase D（下の進行役の票）。
 - 進行役の票（発見 C からマージの後始末まで）:
   - 範囲: [工程](../../.agents/skills/osm-workflow/references/flow.md#工程) の順に、発見 C と独立レビュー → 所見の突き合わせ → 判定 C → 証拠の監査 → 突き合わせ → 全回帰ゲート → Phase D → マージ → 後始末。進行役は担当を別々の session で起こし、出口を確かめ、次へ渡す。レビューと判定を自分でしない。差し戻しの修正は B の担当（新しい session でよい）が行う。
   - 承認: owner が 2026-12-28（指示の時刻 `20261228T0911Z`）に、問題が無ければ Phase D・マージ・後始末まで進めるよう指示した。「問題が無い」は、§2.6 の判定定義で GO、証拠の監査が PASS、全回帰ゲートが通過、マージする head の CI が全部通過、届いた外部の所見に未解決の阻害が無い、の全部が成り立つ事とする。成り立てば、改めて聞かずに `develop` へマージする。
@@ -896,7 +875,90 @@ filter は §5 の起点 filter（`-WithGraphics`）。
 
 ### 判定 C
 
-未着手。
+- **判定: GO。** AC1〜AC17 は全部成り立つ。対象は `e96658df`（base `30d5984b`）。受容した失敗は無い。日時は 2026-12-28 19:18〜22:20 頃（JST）。
+- 場所: run は、`e96658df` に固定した別の checkout で流した（base の Player の build の間だけ `30d5984b` へ切り替え、戻した）。
+
+| AC | 結果 | 根拠 |
+|---|---|---|
+| AC1 | 成立 | `--list` で消えたのは §6.3 の 76 件だけ、足された物は 0。残る 214 件の出力は、所要を除いて差 0（証拠の出所は下の 1）。`k1a-copy` 36 件は群 `k1a` に在る |
+| AC2 | 成立 | head の引数なしの全部で 244 件 `PASS`、exit 0、`--list` と過不足なし。`k2a-wide` 33 件は、入力の差分が 0 件なので `5875e792` の `PASS` を使う。P1・P2・P3・P15・P23・P25 は赤 |
+| AC3〜AC12 | 成立 | 限定 run は 1,856 件全部 `Passed`、step は `passed`・exit 0（自然終了）。§6.5 の名前と、書き直した test が XML に在る。台本は 401 件。AC12 の公開の名前と `stage` の文字列は base と同じ。patch は下の表 |
+| AC13 | 成立 | `recheck:looks` は 121,336（上限 142,000。base から上げていない）、`cost:*` は 11 件とも `PASS`。`--measure-cost` は下 |
+| AC14 | 成立 | base と比べて `線の内`。契約の破れは 0（下） |
+| AC15 | 成立 | Title → Home → InGame → Result → Title → Home → InGame。Title に戻った時に残っていたのは `OutGameScene` と `Title`（どちらも Stable）だけ。2 周目も使える。Error・例外・Assert は 0 |
+| AC16 | 成立 | 消す名前 30 個は 0 件、残る member は §6.9 と過不足なし、`TransitionTo` の呼び手は 1 か所、変種と環境変数の切替は 0 件。P20 は赤 |
+| AC17 | 成立 | `Switch_TargetRemovedOnTheWay_FailsAtAddToWithoutException` が `Passed`、`docs-audit` は errors 0。文書の読みは発見 C の記録による |
+
+**判断の要る事実**
+
+1. **AC1 の証拠の出所を、途中で変えた。** 条件（共通 214 件の出力が同じ）は変えていない。
+   - 判定 C が自分で流したのは、base（`30d5984b`）と段 1（`77a4b2a8`）の同じ 160 件ずつで、差 0。残る 54 件ずつは流していない。214 件の全部は、B の記録（base の 290 件と、段 1 の 159 件 + 55 件）どうしを自分の script で比べて差 0。自分で流した分と B の記録も差 0。
+   - B の記録は、前の票で「参考であって判定の証拠ではない」とされていた。owner が 2026-12-28 22:05 頃に「今の判定Cもクソ長くてやって欲しくないんだが」と述べたのを受け、進行役が、残りの run を止めて B の記録を使うと決めた。**owner が、この扱いを例外として個別に承認したのではない。**
+   - 段 1 の記録の binary は残っていて、PDB に入った source の hash は 32 file とも `77a4b2a8` と一致した（build はその commit の 4 分前なので、DLL の版の文字列は 1 つ前の commit を指す）。
+   - base の記録の binary は残っていない。`30d5984b` に固定した worktree で build し、直接流した事は、B の session の実行の記録で確かめた。binary の中身は確かめられない。
+2. **飛行は計 14 本で、owner に伝えていた最大 13 本より 1 本多い。** 比べの前に、base の Player の暖機 1 本を判定 C の判断で足した。初めて起動する Player の遅さが base の値に入ると、head に甘い比べになるためである。
+3. **1 回目の head の 1 本目で、F5 が 17 回だった。原因は示せていない。** 2 周目の「止まる」区間の約 1.2 秒の間に、60〜109 ms の frame が続けて出た。セルのロードが終わった約 2 秒後で、その間に Scene の出し入れの記録は無い。無効にはせず、規則どおり `未判定` として比べへ進んだ。その後の head の 7 本では 0 回だった。数えない決まりの暖機 1 本にも 7 回在った（50 ms 以上の frame は 0。どこで出たかは調べていない）。
+
+**飛行（AC14）**
+
+| 値 | 線 | 1 回目の head（4 本） | base（4 本） | head（取り直しの 4 本） | base + 許した差 |
+|---|---|---|---|---|---|
+| F1（ms） | 0.672 | 0.610 | 0.613 | 0.616 | 0.663 |
+| F2（ms） | 3.249 | 2.784 | 2.854 | 2.831 | 3.354 |
+| F3（ms） | 11.378 | 3.012 | 3.201 | 3.234 | 11.501 |
+| F4（ms） | 14.067 | 4.420 | 4.324 | 4.607 | 14.036 |
+| F5（回、合計） | 2 | **17** | 0 | 0 | 2 |
+
+- 1 回目は F5 だけが線を超えて `未判定`。base も同じ機械で build し、base の暖機の後に「base・head・head・base・base・head・head・base」の順で流した。5 つとも線の内。
+- 契約の点検（暖機を含む head の 9 本）: 全部完走、終了の code 0、Error・例外 0、失敗の行 0、記録の欠け 0。作ったセル（88 個。暖機は 90 個）は全部 Stable に届き、最後の残りの仕事と、範囲の外に残ったセルは 0。
+- ロード中に外れたセルは 0 件で、Player ではこの経路は未確認のまま（§2.4 の決定）。
+- 2 つの Player の build は、run の step が `failed`（製品の code の CS8773 の行だけを拾う、前から在る読み）。build は `Success` で、受領書の幅の define は空。どちらも XML の完成の後に Unity が終わらず、見張りが止めた。test の成功の証拠には使っていない。
+
+**費用（`--measure-cost`、中央値 ms、base → head を交互に 3 回。合否に使わない）**
+
+| 形 | base | head |
+|---|---|---|
+| `limit_fan` | 4.61・4.39・4.42 | 2.97・4.68・4.68 |
+| `limit_fan_env` | 5.87・2.28・5.87 | 3.02・6.23・6.23 |
+| `limit_chain` | 4.39・2.66・1.31 | 2.51・4.62・4.50 |
+| `limit_required_fan` | 0.61・0.62・0.61 | 0.64・0.66・0.66 |
+| `limit_required_chain` | 1.16・1.18・1.15 | 1.19・1.17・1.16 |
+
+**誤った実装の patch（25 種とも赤）**
+
+run を取った head は、全部 `e96658df`。扱いは全部 `新規`（前に取った run は無いので `D` も無い）。名前は、断りの無い物は `OneStarMaker.Tests.SceneSystem.` の下。patch なしの対照は、Unity は限定 run、.NET は head の全部の run で、どれも緑。
+
+| patch | 受け入れ条件 | 名指しの test | 結果 |
+|---|---|---|---|
+| P1 | AC2 | `case:port_exception_does_not_restart` | 赤（同じ段が 2 回始まった） |
+| P2 | AC2 | `case:over_limit_continues` | 赤（上限の例外で process ごと終わる） |
+| P3 | AC2 | `case:cleanup_waits_for_children`、`abandon-case:intermediate_waits_for_child_end` | 赤 2／2（子が終わる前の後始末） |
+| P4 | AC9 | `SceneDirectorCloseOrderTests.HooksReturningOnClosure_StartNothing` | 赤 2／2 |
+| P5 | AC6 | `SceneEffectReentryTests.TwoAddsInOneNotice_KeepTheirOwnValues` | 赤 1／1 |
+| P6 | AC5 | `SceneGenerationAssetTests.LateReturnOfTheOldCell_DoesNotTouchTheNext(ViewInReturns)` | 赤（同じ test のほかの 3 組は、この誤りに触れず緑） |
+| P7 | AC8 | `SceneDirectorContentLoaderTests.FailureAfterTheSceneWasRead_UnloadsItOnce_AndTheNextAddIsReady` | 赤 2／2 |
+| P8 | AC8 | `SceneFailureStageTests.FailureThenReleaseFailure_RequestKeepsTheFirst` | 赤 1／1（要求へ渡した後の例外が、期待しないログになる。値の言明へ届く前に落ちる） |
+| P9 | AC4 | `SceneLoadingRemovalTests.CellRemovedBeforeReady_SettlesOnceAfterTheStartedStage`、`KernelComparison.KernelComparisonTests.Script` | 赤 3／3、台本は 401 本のうち 42 本が赤 |
+| P10 | AC5 | `SceneGenerationAssetTests.ParentRemoval_WaitsForTheLoadingCell_AndNothingStaysBorrowed`、`OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell` | 赤 2／2 |
+| P11 | AC12 | `SceneLoadPeriodTests` | 11 件のうち 8 件が赤（失敗が `RemovedStopped` になる物を含む） |
+| P12 | AC12 | `SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes` | 赤 1／1 |
+| P13 | AC11 | `StartupSceneRequestsTests.Add_ScenePreLoadFails_WaitsForTheAncestorItCreated`、`Add_JoinedAncestorPreLoadFails_WaitsAncestorCleanup` | 赤 1／1、4／4 |
+| P14 | AC3 | `KernelComparison.KernelComparisonSelfTests.UnfinishedScriptIsNotAnAgreement` | 赤 1／1 |
+| P15 | AC2 | `explore:chain_fault`、`explore:chain_plain` | 赤 2／2（`L2` 1 回の pump の規則の適用が 10000 回に達した）。2 段の木の `explore:ondemand_exit_plain`・`explore:single_plain` は、入れた規則に届かず緑（状態数も patch なしと同じ）。この規則が働く「実体を返した後に子の終わりを待つ祖先」は、閉鎖の根でない中間の個体だけで、3 段の木にしか現れない |
+| P16 | AC5 | `SceneGenerationAssetTests.LoadStartedAfterTheEnd_NeverReachesTheBackend` | 赤 1／1 |
+| P17 | AC6 | `SceneEffectReentryTests.SynchronousReentry_AnswersAtOnceAndSettlesOnce` | 赤 8／8 |
+| P18 | AC9 | `SceneDirectorCloseOrderTests.CloseFromInside_FinishesBeforeItReturns` | 赤 3／3 |
+| P19 | AC6 | `SceneEffectReentryTests.CancelFromAnotherThread_WithdrawsOnceOnTheMainThread` | 赤 1／1 |
+| P20 | AC16 | `OneStarMaker.Tests.Streaming.MajorEventDriverTests.RemovedWhileLoading_IsANormalEnd` | 赤 2／2 |
+| P21 | AC5 | `OneStarMaker.Tests.AssetManagement.AssetLoadLifetimeTests.CancelingOneRequest_LeavesTheSharedLoadToTheOther(True)`、`SceneGenerationAssetTests.SharedLoad_OldCellsCancellation_LeavesTheNextCellLoading` | 赤 2／2（前者の `False` の組は、この誤りに触れず緑） |
+| P22 | AC5 | `OneStarMaker.Tests.AssetManagement.AssetLoadLifetimeTests.CancelingAfterTheAcquisition_StillDeliversTheHandle` | 赤 1／1 |
+| P23 | AC2・AC9 | `case:dispose_with_undelivered_removal`、`case:dispose_in_ready_notice_keeps_ready`、`SceneDirectorCloseOrderTests.CloseInReadyNotice_DisposesBeforeTheWaitersContinue` | 赤 2／2、2／2 |
+| P24 | AC5 | `OneStarMaker.Tests.AssetManagement.AssetLoadLifetimeTests.CanceledToken_IsRefusedWhetherOrNotTheAssetIsLoaded`、`AssetManagementCacheTests.Cache_CanceledToken_LeavesTheCachedAssetInPlace` | 赤 2／2、1／1 |
+| P25 | AC2 | `case:own_cancel_after_creator_withdrawn`、`case:own_cancel_after_creator_removed`、`case:own_cancel_reaches_joined_child` | 赤 3／3。対照の `case:requested_cancel_is_not_a_failure` は緑 |
+
+- 残った疑い: 上の 3 の原因。AC15 の Play は、この PC に入っていた 2026-11-19 の content で流した（head で build した content ではない）。head で build した content は、飛行が通った。
+- 流していない物: 全回帰（証拠の監査の後の全回帰ゲートで流す）。
+- 担当・モデル: Claude Opus 5.6。実行と判断を同じ担当が行った。実装・発見 C・独立レビューには関わっていない。B と同じ系列なので、共通の盲点がありうる。
 
 ### 外部実装レビュー
 
