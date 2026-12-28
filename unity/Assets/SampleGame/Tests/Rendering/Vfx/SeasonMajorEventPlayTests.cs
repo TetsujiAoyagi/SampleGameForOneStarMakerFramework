@@ -229,11 +229,10 @@ namespace SampleGame.Tests.Rendering.Vfx
                 });
             });
 
-        // ═══ AC9: Event の窓の外のロード中に Session を unload しても、Event は保留の後に終端し、VFX と source が残らない ═══
-        // SS-2（§4.2・§4.6 の 1 行目）: Session の旧い Unload は、ロード中の Event の決着と部分木の drain の後に Season を外す。
-        // SS-3: major Event の受理は季節の個体の利用可能（IsAvailable）で読む。Session の撤去は呼び出しの中で部分木を閉じる（季節も
-        // 閉じ始める）ので、Session の unload の直後の要求は、季節が利用可能でない（SeasonNotStable）として拒否され、Add しない。
-        // SS-2 では名前の Stable で読んでいたので、drain の間はロード中の同じ identity として AlreadyActive だった（Add しない点は同じ）。
+        // ═══ AC9: Event の Unity ロード中に Session を unload すると、Event は今のロードの戻りの後に終端し、VFX と source が残らない ═══
+        // Session の撤去は呼び出しの中で部分木を閉じる。Season は自分の hook を先に進めてよいが、Unity の unload の後始末
+        // （AfterUnloading）と終わりは、ロード中だった Event の終わりの後である。major Event の受理は季節の個体の利用可能
+        // （IsAvailable）で読むので、Session の unload の直後の要求は拒否され、Add しない。
 
         [UnityTest]
         public IEnumerator SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected()
@@ -248,11 +247,11 @@ namespace SampleGame.Tests.Rendering.Vfx
                     var session = scenes.Session;
                     Assert.That(scenes.RequestEvent(), Is.EqualTo(MajorEventRequestResult.Accepted));
 
-                    // キャンセル窓（PreLoading）を出て、Stable より前（Unity Scene のロード中）に Session を unload する。
+                    // Unity Scene のロード中（Stable より前）に Session を unload する。
                     // 本番の退出と同じく controller の待ちを通さない。
                     await WaitFramesUntilAsync(
                         () => scenes.EventState is SceneState.Loading or SceneState.Loaded or SceneState.WaitLoadChildScene,
-                        "Event が窓の外のロードに入らない");
+                        "Event が Unity Scene のロードに入らない");
                     var stateAtUnload = scenes.EventState;
                     Assert.That(scenes.Director.IsSceneStable(EventIdentity), Is.False, "前提: Session の unload の時点で Event は Stable でない");
 
@@ -262,20 +261,20 @@ namespace SampleGame.Tests.Rendering.Vfx
 
                     var unload = scenes.Director.Remove(SessionIdentity);
 
-                    // 同じフレームの中（frame を進めない）: Event はまだロード中で、Season の unload は drain の後なので始まっていない。
+                    // 同じフレームの中（frame を進めない）: Event はまだロード中で、Season も終わっていない。
                     Assert.That(scenes.EventRemovedCount, Is.Zero, "前提: 要求の前に Event が終端した");
-                    Assert.That(scenes.Director.GetLoadedScene(SeasonIdentity) != null, Is.True, "Session の unload の開始の直後に Season の unload が始まった（drain の前）");
+                    Assert.That(scenes.Director.ContainsScene(SeasonIdentity), Is.True, "ロード中の Event より先に Season が終わった");
                     Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.Rejected), "Session の unload の開始の後の要求は Add しない");
                     await unload;
 
-                    // Remove は部分木の撤去の後に決着する: Event は戻る前に終端する。Season の unload（3 相の最初の PreUnloading）は、
-                    // ロード中の Event が Active に着くか終端した後（drain の後）に始まり、Event は同じ 3 相の cohort で外れる。
+                    // Remove は部分木の撤去の後に決着する: Event は戻る前に終端し、Season の後始末と終わりは Event の終端の後である。
                     Assert.That(scenes.EventRemovedCount, Is.EqualTo(1), "Session の unload が Event の終端の前に戻った");
-                    Assert.That(scenes.SeasonUnloadObserved, Is.True, "Season の PreUnloading を観測しない");
-                    Assert.That(
-                        scenes.EventStateAtSeasonUnload,
-                        Is.Not.EqualTo(SceneState.Loading).And.Not.EqualTo(SceneState.Loaded).And.Not.EqualTo(SceneState.WaitLoadChildScene),
-                        "Event のロード中に Season の unload が始まった（drain の前）");
+                    var eventEnd = scenes.Timeline.FindIndex(line => line.StartsWith("event Removed", StringComparison.Ordinal));
+                    var seasonCleanup = scenes.Timeline.IndexOf("season " + SceneState.AfterUnloading);
+                    Assert.That(eventEnd, Is.GreaterThanOrEqualTo(0));
+                    Assert.That(seasonCleanup, Is.GreaterThan(eventEnd), "Event の終端の前に Season の後始末が始まった");
+                    Assert.That(scenes.Timeline.IndexOf("season Removed"), Is.GreaterThan(seasonCleanup));
+                    Assert.That(scenes.Timeline, Has.No.Member("event " + SceneState.Stable), "外した後に Event が Stable へ進んだ");
                     Assert.That(scenes.SeasonRemovedCount, Is.EqualTo(1), "Session の unload の後に Season が残る");
                     await UniTask.NextFrame();
                     TestContext.Out.WriteLine($"stateAtUnload={stateAtUnload}\n" + string.Join("\n", scenes.Timeline));

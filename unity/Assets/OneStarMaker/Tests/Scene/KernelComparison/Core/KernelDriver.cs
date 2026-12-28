@@ -10,8 +10,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 {
     /// <summary>
     /// 中核の adapter。台本を SceneKernel に流し、観測を TraceRecorder に書く。中核の静まりは API の呼び出しが戻った時点。
-    /// 作りの規則（HANDOFF §2.3）: StartStage を受けたら段を処理待ちにし、台本の Complete で SceneKernel.Complete を呼ぶ。
-    /// StartStage の中で Complete を呼ぶのは、Arm の「同期に終える」と「段ではない物」（ScopeRelease、UI の無い台本の
+    /// 作りの規則: StartStage を受けたら段を処理待ちにし、台本の Complete で SceneKernel.Complete を呼ぶ。
+    /// StartStage の中で Complete を呼ぶのは、Arm の「同期に終える」と「段ではない物」（ScopeCreate・ScopeRelease、UI の無い台本の
     /// ViewIn・ViewOut）と、論理の段の入口の中断（Initialize の時点の後に IsClosed を問い、閉じていれば Interrupted）だけ。
     /// </summary>
     internal sealed class KernelDriver : IKernelPort
@@ -24,7 +24,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private readonly Dictionary<KernelInstance, SceneState> _state = new Dictionary<KernelInstance, SceneState>();
         private readonly List<PendingEntry> _pending = new List<PendingEntry>();
         private readonly List<ArmSpec> _arms = new List<ArmSpec>();
-        private readonly List<(string Key, KernelRequest? Request)> _requests = new List<(string, KernelRequest?)>();
+        private readonly List<(string Key, KernelRequest? Request, string Rejected)> _requests = new List<(string, KernelRequest?, string)>();
         /// <summary>Remove の結果。Removal が null なのは DoRemove の呼び出しの途中だけ（key を呼ぶ前に振るための席）。</summary>
         private readonly List<(string Key, KernelRemoval? Removal)> _removals = new List<(string, KernelRemoval?)>();
         private readonly SortedSet<string> _quarantined = new SortedSet<string>(StringComparer.Ordinal);
@@ -51,12 +51,11 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             internal bool Completable => HeldOn == null || HeldOn.IsSettled;
         }
 
-        /// <param name="variant">外す契約の変更の組。null なら既定（K1a と同じ。生成引数を渡さずに作る）。</param>
-        internal KernelDriver(ComparisonScript script, KernelContractVariant? variant = null)
+        internal KernelDriver(ComparisonScript script)
         {
             _script = script;
             _defs = script.KernelDefinitions();
-            _kernel = variant.HasValue ? new SceneKernel(_defs, this, false, variant.Value) : new SceneKernel(_defs, this);
+            _kernel = new SceneKernel(_defs, this);
         }
 
         internal SceneKernel Kernel => _kernel;
@@ -65,9 +64,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         internal IEnumerable<KernelInstance> EndedInstances => _traceOf.Keys.Where(x => x.IsEnded);
 
         /// <summary>台本を全部流して写しを返す。</summary>
-        internal static ComparisonTrace Run(ComparisonScript script, KernelContractVariant? variant = null)
+        internal static ComparisonTrace Run(ComparisonScript script)
         {
-            var d = new KernelDriver(script, variant);
+            var d = new KernelDriver(script);
             d.RunAll();
             return d._trace.Render();
         }
@@ -181,9 +180,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         {
             string key = "r" + _requests.Count;
             int at = _requests.Count;
-            _requests.Add((key, null));
+            _requests.Add((key, null, ""));
             KernelAddResult a = parent != null ? _kernel.AddChild(parent, name) : _kernel.Add(name);
-            _requests[at] = (key, a.Request);
+            _requests[at] = (key, a.Request, a.Accepted ? "" : RejectedText(PublicName(a.Rejection), a.RejectedBy < 0 ? null : _defs.NameOf(a.RejectedBy)));
         }
 
         /// <summary>
@@ -232,9 +231,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
             var pending = _pending.Select(p => (_traceOf[p.Instance], p.Stage.ToString())).ToList();
             var outcomes = new List<(string, int, string)>();
-            foreach ((string key, KernelRequest? r) in _requests)
+            foreach ((string key, KernelRequest? r, string rejected) in _requests)
             {
-                outcomes.Add(r == null ? (key, -1, "Rejected") : (key, _traceOf[r.Instance], OutcomeText(r.Outcome)));
+                outcomes.Add(r == null ? (key, -1, rejected) : (key, _traceOf[r.Instance], OutcomeText(r.Outcome)));
             }
 
             foreach ((string key, KernelRemoval? x) in _removals)
@@ -245,6 +244,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
             _trace.EndStep(pending, outcomes, _quarantined.ToList(), issued);
         }
+
+        /// <summary>拒否の結果の文字列（理由は公開の語彙）。相手の名前が無いのは閉鎖の時だけ。</summary>
+        internal static string RejectedText(string reason, string? by) => "Rejected(" + reason + (by == null ? "" : " by " + by) + ")";
+
+        private static string PublicName(KernelRejectReason reason)
+            => reason == KernelRejectReason.Disposed ? "DirectorClosed" : reason.ToString();
 
         internal static string OutcomeText(KernelRequestOutcome o)
         {
@@ -265,6 +270,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         public void StartStage(KernelInstance instance, KernelStage stage)
         {
             int t = _traceOf[instance];
+            if (stage == KernelStage.ScopeCreate)
+            {
+                // 台本は factory の失敗を持たないので、開始の中で成功する。
+                _trace.Event(TraceKind.Lifecycle, t, "scope");
+                _kernel.Complete(instance, stage, KernelStageResult.Succeeded);
+                return;
+            }
+
             bool syncView = !_script.WithUi && (stage == KernelStage.ViewIn || stage == KernelStage.ViewOut);
             if (syncView)
             {
@@ -336,6 +349,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _trace.Event(TraceKind.Cancel, _traceOf[instance], stage.ToString());
         }
 
+        /// <summary>台本の規模では、1 回の呼び出しの上限に達しない（達したら、規則の組が回り続けている）。</summary>
+        public void ContinueLater() => throw new InvalidOperationException("台本の途中で、中核が続きを頼んだ");
+
         public void Receive(in KernelEffect e)
         {
             switch (e.Kind)
@@ -343,9 +359,6 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 case KernelEffectKind.InstanceCreated:
                     _traceOf[e.Instance] = _trace.Register(_defs.NameOf(e.NameIndex), e.InstanceId);
                     _state[e.Instance] = SceneState.None;
-                    break;
-                case KernelEffectKind.ScopeCreated:
-                    _trace.Event(TraceKind.Lifecycle, _traceOf[e.Instance], "scope");
                     break;
                 case KernelEffectKind.StateChanged:
                 {
@@ -419,94 +432,6 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     _trace.ScriptMark("ArmActionNotAllowed(" + arm.Text + ")");
                     break;
             }
-        }
-    }
-}
-
-namespace OneStarMaker.Tests.SceneSystem.KernelComparison
-{
-    /// <summary>比べる組の 1 つ。左右の写しを、Director の写しから作る（中核の側はここで流す）。</summary>
-    internal sealed class ComparisonPair
-    {
-        internal readonly string Name;
-        internal readonly System.Func<ComparisonTrace, ComparisonTrace> Left;
-        internal readonly System.Func<ComparisonTrace, ComparisonTrace> Right;
-
-        internal ComparisonPair(string name, System.Func<ComparisonTrace, ComparisonTrace> left, System.Func<ComparisonTrace, ComparisonTrace> right)
-        {
-            Name = name;
-            Left = left;
-            Right = right;
-        }
-    }
-
-    /// <summary>変種が使った表の行の記号を集める（K1B-ROW）。</summary>
-    internal sealed class RowRecorder : IKernelRowRecorder
-    {
-        internal readonly System.Collections.Generic.SortedSet<string> Rows =
-            new System.Collections.Generic.SortedSet<string>(System.StringComparer.Ordinal);
-
-        public void Used(string row) => Rows.Add(row);
-    }
-
-    /// <summary>変種の組（HANDOFF §2.3 の比べる組）。D2 で切れなかった Δ は Kept に入れ、today はその Δ を入れたままにする。</summary>
-    internal static class Variants
-    {
-        /// <summary>切った Δ（D2 の順）。</summary>
-        internal static readonly string[] Deltas = { "Δ6", "Δ7", "Δ1", "Δ4", "Δ5" };
-
-        /// <summary>D2 で今の形で切れなかった Δ（HANDOFF §6.2）。無ければ空。</summary>
-        internal static readonly string[] Kept = System.Array.Empty<string>();
-
-        /// <summary>変種の表の行の記号（K1B-ROW）。</summary>
-        internal static readonly string[] Rows =
-        {
-            "Δ1.i", "Δ1.ii", "Δ1.a", "Δ1.b", "Δ1.c", "Δ1.d", "Δ4", "Δ5", "Δ6.a", "Δ6.b", "Δ6.c", "Δ6.d", "Δ7.i", "Δ7.iii",
-        };
-
-        internal static string TodayName => Kept.Length == 0 ? "today" : "today-keeping-" + string.Join("-", Kept);
-
-        private static bool Without(string delta, string? included) => delta != included && System.Array.IndexOf(Kept, delta) < 0;
-
-        /// <summary>Δ を全部外した変種（today）。included を渡すと、その Δ だけを入れた変種（delta-&lt;Δ&gt;）。</summary>
-        internal static KernelContractVariant Today(string? included = null, IKernelRowRecorder? recorder = null)
-            => new KernelContractVariant(Without("Δ1", included), Without("Δ4", included), Without("Δ5", included),
-                Without("Δ6", included), Without("Δ7", included), recorder);
-
-        internal static string DeltaOfRow(string row) => row.Contains(".") ? row.Substring(0, row.IndexOf('.')) : row;
-    }
-
-    /// <summary>
-    /// 比べる組（HANDOFF §2.3）: default（既定の中核 対 Director。記録だけ）、today（Δ を全部外した変種 対 Director。主の比較）、
-    /// delta-&lt;Δ&gt;（today にその Δ だけを入れた変種 対 today）。
-    /// </summary>
-    internal static class ComparisonPairs
-    {
-        internal static System.Collections.Generic.List<ComparisonPair> For(ComparisonScript script)
-        {
-            ComparisonTrace def = KernelDriver.Run(script);
-            ComparisonTrace today = KernelDriver.Run(script, Variants.Today());
-            var pairs = new System.Collections.Generic.List<ComparisonPair>
-            {
-                new ComparisonPair(Variants.TodayName, _ => today, d => d),
-                new ComparisonPair("default", _ => def, d => d),
-            };
-            foreach (string delta in Variants.Deltas)
-            {
-                if (System.Array.IndexOf(Variants.Kept, delta) >= 0) continue;
-                ComparisonTrace with = KernelDriver.Run(script, Variants.Today(delta));
-                pairs.Add(new ComparisonPair("delta-" + delta, _ => with, _ => today));
-            }
-
-            return pairs;
-        }
-
-        /// <summary>today の変種が、この台本で使った表の行の記号。</summary>
-        internal static System.Collections.Generic.SortedSet<string> RowsUsed(ComparisonScript script)
-        {
-            var recorder = new RowRecorder();
-            KernelDriver.Run(script, Variants.Today(null, recorder));
-            return recorder.Rows;
         }
     }
 }

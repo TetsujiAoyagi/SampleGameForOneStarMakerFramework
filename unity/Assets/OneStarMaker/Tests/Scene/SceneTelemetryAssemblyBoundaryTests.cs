@@ -53,11 +53,11 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             // 初期化: 観測の ID の採番と、memory の取得の既定の参照（呼び出しではない）。
             ("SceneDirector..ctor/9", GenerateId, 1),
-            ("SceneDirector..ctor/9", CaptureReference, 1),
+            ("SceneLifetimeTelemetry..ctor/1", CaptureReference, 1),
             ("SceneTransitions..ctor/3", CaptureReference, 1),
 
             // 新たに走査する primitive が既存の Scene 観測で使われる位置と回数。
-            ("SceneDirector.WriteRemoveOutcome/3", IsEnabled, 1),
+            ("SceneLifetimeTelemetry.WriteRemoveOutcome/3", IsEnabled, 1),
             ("SceneTelemetry.BuildRecord/6", SessionId, 1),
             ("SceneTelemetry.BuildRecord/6", NextProducerSequence, 1),
             ("SceneTelemetry.CanBuildSpan/3", IsEnabled, 1),
@@ -105,8 +105,8 @@ namespace OneStarMaker.Tests.SceneSystem
             ("ActivationGateProbe.Complete/2", LoadProbeWrite, 1),
             ("SceneLoadPeriodProbe.Complete/2", LoadProbeFieldsCtor, 1),
             ("SceneLoadPeriodProbe.Complete/2", LoadProbeWrite, 1),
-            ("SceneDirector+ScenePair..ctor/3", "call | SceneLifecycleManager.set_PhaseObserver(IScenePhaseObserver)", 1),
-            ("SceneDirector.RunCleanupSync/3", "call | SceneLifecycleManager.CloseCurrentPhase()", 1),
+            ("SceneProjection.ScopeOpened/1", "call | SceneLifecycleManager.set_PhaseObserver(IScenePhaseObserver)", 1),
+            ("SceneStageRunner+<RunBody>d__.MoveNext/0", "call | SceneLifecycleManager.CloseCurrentPhase()", 1),
             ("SceneRequest.Publish/0", "call | SceneTelemetry.WriteRequest(String,SceneInstance,SceneAddOutcome,SceneTelemetry+RequestStart)", 1),
             ("SceneTelemetry.BuildRequest/5", "call | SceneTelemetry.ObservationMicroseconds()", 1),
             ("SceneTelemetry.BuildRequest/5", UtcNow, 1),
@@ -158,6 +158,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var errors = new List<string>();
             var found = SceneTelemetryAssemblyScanner.Scan(
                 new[] { typeof(SceneDirector), typeof(SceneBase), typeof(SceneRequest), typeof(SceneTelemetry), typeof(SceneTransitions),
+                    typeof(SceneLifetimeTelemetry), typeof(SceneKernelHost), typeof(SceneProjection), typeof(SceneStageRunner), typeof(SceneNode),
+                    typeof(SceneInstance),
                     typeof(LoadProbeTelemetry), typeof(ContentSceneLoadProbe), typeof(ActivationGateProbe), typeof(SceneLoadPeriodProbe) }, errors);
             foreach (var pair in found)
             {

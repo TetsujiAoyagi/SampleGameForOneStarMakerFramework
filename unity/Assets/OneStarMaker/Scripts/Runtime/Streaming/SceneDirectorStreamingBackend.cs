@@ -112,7 +112,7 @@ namespace OneStarMaker.Runtime.Streaming
         /// <remarks>
         /// 名前の最新の世代が、この backend の親の下に在る時だけ、その個体の <see cref="IScenes.Remove(ISceneInstance, System.Threading.CancellationToken, SceneRemoveOptions)"/> を出す。
         /// 別の親の個体（次の枝の同じ名前のセル）には何もせず完了する。完了はその個体の寿命の終わり
-        /// （ロード中の個体は Ready の後に外れてから）。
+        /// （ロード中の個体は、走っている段の戻りの後に外れてから）。
         /// </remarks>
         public UniTask RequestRemove(string cellId)
         {
@@ -128,7 +128,7 @@ namespace OneStarMaker.Runtime.Streaming
 
         /// <inheritdoc />
         /// <remarks>
-        /// 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（<see cref="ISceneInstance.IsAvailable"/>）時だけ true。
+        /// 名前の最新の世代が Ready に達していて撤去が受理されていない（<see cref="ISceneInstance.IsAvailable"/>）時だけ true。
         /// 親があれば、その個体の <see cref="ISceneInstance.Parent"/> が親と同じ参照である事も求める。
         /// </remarks>
         public bool IsLoaded(string cellId)

@@ -119,21 +119,32 @@ Summary では `ContentSceneLoad`、`UpdateActivationGate`、`SceneLoadPeriod` �
 
 ### Scene の phase と要求の結末
 
-`ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は個体の同期片付けが戻る時に閉じる。`Release()` による一括解放では最後の phase は欠測する。ViewOut は `PreUnloading` より前なので phase のどれにも含まれない。
+`ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は個体の同期片付けが戻る時に閉じる。`Release()` による一括解放では最後の phase は欠測する。`PreUnloading` は ViewOut と `OnPreUnLoaded` の両方と、その間の待ち（子孫の退場、一緒に外れる個体の退場）を含む。
 
 `SceneLoad`・`SceneUnload`・`ScenePhase`・`SceneRequest` の payload には、作用した Scene の個体の連番 `TelemetryPayload.InstanceSequence`（[§05 §5.14](05-scene.md) の `ISceneInstance.Sequence`）が入る。DebugSocket の wire では `DebugTelemetryPayloadV1` の Key 21（optional i64）、JSON の file sink では `payloadInstanceSequence` である。連番は SceneDirector の中で受理の順に 1 から振る観測用の値で、run ごとに変わる。比較の key にしない。個体が決まらない行（受理の前に拒否された要求など）では欠測する（wire では省略、file sink では 0）。span の名前・stage・`targetIdentity` は変えていない。同じ identity の行を個体に結ぶには、traceId や行順ではなくこの連番を使う。DebugStudio は取得した個体の連番を export の `payload.instanceSequence` に出す。
 
 `SceneLoad` の stage は `Completed`、`AlreadyActive`、`Joined`、`Canceled`、`Failed`。`SceneUnload` は `Completed`、`Joined`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`、`CancelRequested`、`Deferred`、`Failed`。`Completed` は API が正常に戻った事で、unload が実際に対象を除去した事は保証しない。`CancelRequested` は取消の依頼であり、取消が効いた事は保証しない。
 
-今の Framework は、`SceneLoad` の `AlreadyActive`・`Joined` と `SceneUnload` の `NotManaged`・`Joined` を書かない。値と読み手は、過去の記録を読むために残している（過去の記録で合流した load の成否は、先発が `Completed` の場合だけ成功である）。今の Add の合流は `SceneRequest` の行で読む。合流した要求も自分の行を持ち、`instanceSequence` が同じ個体を指す。撤去中の個体への `Remove` は `AlreadyUnloading` になる。Ready の前の個体への `Remove` は、締切（群の根の Unity のロードの開始）の前の群の根なら `CancelRequested`、それ以外なら、繰り返しても毎回 `Deferred` になる。`AlreadyDeferred` は、Ready に達した後で撤去の開始を遅らせている個体への 2 回目からの `Remove` である。
+今の Framework は、`SceneLoad` の `AlreadyActive`・`Joined` と `SceneUnload` の `NotManaged`・`Joined` を書かない。値と読み手は、過去の記録を読むために残している（過去の記録で合流した load の成否は、先発が `Completed` の場合だけ成功である）。今の Add の合流は `SceneRequest` の行で読む。合流した要求も自分の行を持ち、`instanceSequence` が同じ個体を指す。撤去中の個体への `Remove` は `AlreadyUnloading` になる。`Remove` が個体を閉じた時の行は、その時に走っている段と、必須の子かで決まる。
+
+| その `Remove` がした事 | `SceneUnload` の行 |
+|---|---|
+| 個体を閉じた（Ready の後と、Unity の Scene のロードから後のロード中） | 個体の終わりで `Completed` か `Failed` の span を 1 本 |
+| PreLoad の間に閉じた | `CancelRequested` の点の行を 1 本。span は無い |
+| `NecessaryAlways` の子なので遅らせた（[§05 §5.8](05-scene.md#58-キャンセルと撤去)） | `Deferred` の点の行を 1 本。効いた時から個体の終わりまでの span を 1 本 |
+| 既に遅らせてある個体への `Remove` | `AlreadyDeferred` の点の行 |
+| 既に閉じている個体への `Remove` | `AlreadyUnloading` の点の行 |
+| `SceneBase` を作る前の個体を閉じた・終わった個体への `Remove` | 行は無い |
+
+`SceneLoad` は、要求が作った個体ごとに 1 本で、受理から Ready か個体の終わりまで。Ready なら `Completed`、失敗なら `Failed`、ほかの終わりは `Canceled`。
 
 同じ session と identity の `ScenePhase` を producerSequence の順に読むと `PreLoading` から `AfterUnloading` までが一つの寿命で、同じ identity の寿命は重ならない。要求の完了行は phase に対して前後しうるため、要求を行順や traceId で特定の寿命に結び付けない。再帰で作られた Scene と親によって落ちた子には、その Scene 自身の要求行が無い場合もある。
 
-phase の時計は Stopwatch、既存の `SceneLoad`・`SceneUnload` の span は従来の時計を使う。`SceneLoad` は個体の生成の手順の全体の時間であり、受付から Stable までの厳密な計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、Stable の到達を確定する場合は、次節の個体キーと観測時刻を持つ `Initializing` 行を使う。
+phase の時計は Stopwatch、既存の `SceneLoad`・`SceneUnload` の span は従来の時計を使う。`SceneLoad` は受理から Ready（か個体の終わり）までで、親や同じ名前の旧い世代を待つ時間を含む。受付から Stable までの計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、Stable の到達を確定する場合は、次節の個体キーと観測時刻を持つ `Initializing` 行を使う。
 
 既存の `SceneLoad`・`SceneUnload` の記録は全件を保証しない。ロードのメモリ警告通知の例外では、span の終了に到達せず `SceneLoad` の行が出ない。撤去の span はメモリの差分を payload に載せるが、メモリの警告は通知しない。記録だけでは欠測した要求やその結果を識別できず、行がないことを未要求や成功と解釈できない。警告の受け手が投げた例外は、`Add` の呼び手へ届かず、例外として log に 1 回出る。要求の結果（Ready、または hook の元の例外）は変わらない。
 
-Summary では `ScenePhase`、`SceneRequest`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。保留 unload の実行は phase で読むため Summary では分からない。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
+Summary では `ScenePhase`、`SceneRequest`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
 
 ---
 

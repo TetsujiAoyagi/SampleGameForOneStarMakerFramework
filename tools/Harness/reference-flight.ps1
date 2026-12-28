@@ -275,6 +275,8 @@ function Invoke-ReferenceFlight($context, $run) {
     $editor = $null
     $savedSettings = $null
     $application = $null
+    # 既定の Player.log は次の起動で上書きされるので、run ごとの場所へ書かせる。
+    $playerLog = Join-Path $context.Attempt.BaseDirectory 'player.log'
     $helper = Start-ScenarioHelper $context -Executable $hostExe -Arguments @('--listen') -WorkingDirectory (Split-Path $hostExe) -TimeoutMs 10000
     $studioProcess = Get-Process -Id $helper.Pid
     $null = $studioProcess.Handle
@@ -283,7 +285,7 @@ function Invoke-ReferenceFlight($context, $run) {
         if ($null -ne $player) {
             $started = Invoke-WithFlightEnvironment $values {
                 Start-ScenarioHelper $context -Executable $player.executable -WorkingDirectory (Split-Path $player.executable) -TimeoutMs 30000 -KillOnTimeout `
-                    -Arguments @('-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720')
+                    -Arguments @('-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720', '-logFile', $playerLog)
             }
             $application = Get-Process -Id $started.Pid
             $ownUnity = 0
@@ -325,6 +327,9 @@ return "restored";
             $outcome.applicationExit = $application.ExitCode
             if ($application.ExitCode -ne 0) { throw "The Player exited with $($application.ExitCode)." }
         }
+    } catch { $errors.Add($_) }
+    try {
+        if ($null -ne $player -and $application) { [void](Save-ScenarioArtifact $context -Name 'player.log' -Path $playerLog) }
     } catch { $errors.Add($_) }
     Close-StatsHelper $context $studioProcess
     try {

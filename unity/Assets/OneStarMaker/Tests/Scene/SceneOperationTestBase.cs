@@ -201,7 +201,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         protected string Describe()
             => "lastEvent: " + (_events.Count > 0 ? _events[_events.Count - 1] : "(none)")
-               + " ops/claims: " + Director.InFlightOperationCount + "/" + Director.UnloadClaimCount;
+               + " stages/removals: " + Director.OpenStageCount + "/" + Director.OpenRemovalCount;
 
         private void Record(SceneEvent sceneEvent)
         {

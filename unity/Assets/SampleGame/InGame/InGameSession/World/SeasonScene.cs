@@ -41,7 +41,7 @@ namespace SampleGame.InGame.World
 
         protected override async UniTask OnPreLoadedImpl(CancellationToken ct)
         {
-            // キャンセル窓内の Scene スコープ PreLoad。owner は AssetOwner.Scene(Season_*).
+            // Scene スコープの PreLoad。季節が閉じると ct が取り消される。owner は AssetOwner.Scene(Season_*).
             _sharedLitHandle = await LoadAttachedAssetAsync<Material>(SharedLitOwner, SharedLitName, ct);
             _logger.ZLogInformation(
                 $"OnPreLoadedImpl SeasonScene: shared lit preloaded ({SharedLitOwner}:{SharedLitName})");

@@ -1,7 +1,7 @@
 # Streaming の計測と観測（S-9）の program（`STREAMING_S9_PROGRAM`）
 
 > type: program
-> ステータス: **S-9-7 の owner 決定を反映し、S-9 は追加計測なしで完了（2026-12-28）。** 判断は [Architecture §21 §9〜§11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)、ロード中のセル撤去の確認は [Scene System program §9 の K2c への入力](SCENE_SYSTEM_PROGRAM.md#9-スライス列) に移した。
+> ステータス: **S-9-7 の owner 決定を反映し、S-9 は追加計測なしで完了（2026-12-28）。** 判断は [Architecture §21 §9〜§11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)、ロード中のセル撤去は、K2c（PR #367）が EditMode の統合テストで確認した（同 §9 の A-5。Player の実経路では未確認）。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9 の全体。完了済みの純政策の測定器の定義は [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) が持つ。
 > owner: root（依頼者）。created: 2026-12-01。期限: 2027-01-31、または各スライスへの取り込み。参照 base: `7392331a`（2026-12-01 の `origin/develop`）。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/12-telemetry.md` と `28-telemetry-contract-v3.md`（記録の契約）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`21-scene-streaming.md` §9〜§11（受け入れ条件の読み替えと判断記録）、`05-scene.md` §5.12（要求の結末）、`SEASON_WORLD_DESIGN.md` §4・§6・§10。全スライスの harvest の後に本書を `git rm` する。
@@ -194,7 +194,7 @@ S-9 に入れる物と送る物:
 | **S-9-4d** asset の保持数の写し（検証済み、PR #328） | L3 の保持数を Editor Play の保存行から読める | S-9-4b | 1 スライス |
 | **S-9-5** 参照フライトと実経路での利用（Editor。検証済み、PR #363） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | S-9-6 と 1 スライス。SampleGame の runtime に経路の再生と、Title の自動開始を足す |
 | **S-9-6** Player での参照フライト（検証済み、PR #363） | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | S-9-5 と 1 スライス |
-| **S-9-7** 判断と harvest（完了） | Full ティアは共通の Scene System で寿命を管理し、K2c で SceneKernel へ移す | S-9-2、S-9-4a〜4d、S-9-5/6 と PR #365 の既存証拠 | 追加計測なし。A-1/A-2 の予算判定は W-8、ロード中のセル撤去の確認は K2c |
+| **S-9-7** 判断と harvest（完了） | Full ティアは共通の Scene System で寿命を管理し、K2c で SceneKernel へ移す | S-9-2、S-9-4a〜4d、S-9-5/6 と PR #365 の既存証拠 | 追加計測なし。A-1/A-2 の予算判定は W-8、ロード中のセル撤去の確認は K2c（PR #367 で済み。Player の実経路では未確認） |
 | **S-9-3** SceneDirector 層の対照（保留） | Scene 1 枚あたりの Framework の費用と、需要が供給を超えた時の振る舞いは | 契機: S-9-4a・S-9-5 の値で、SceneDirector の層への費用の帰属が要ると分かった時 | 1 スライス。test だけ |
 
 S-9-1 は欠番（取り下げ。§1 の改稿）。

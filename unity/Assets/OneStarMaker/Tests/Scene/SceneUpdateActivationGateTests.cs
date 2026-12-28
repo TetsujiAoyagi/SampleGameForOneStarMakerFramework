@@ -85,7 +85,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC1b: 締切の前（PreLoad の間）に Remove して取消の掃除へ入り、その中で A の Unity の unload が投げる。
+        /// AC1b: 実体のロードの間に Remove して取消の掃除へ入り、その中で A の Unity の unload が投げる。
         /// A は ReleaseFailed で終わり、他の Scene の新しい Element は動き始める。
         /// </summary>
         [UnityTest]
@@ -102,24 +102,16 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(UpdateSystemRuntime.RegisterElement(Layer, running), Is.True);
             Assert.That(RunDriverFrame(host), Is.True, "AC1b: the gate is open while B is stable");
 
-            var preLoading = false;
-            Factory.OnCreated = created =>
-            {
-                if (created.SceneResource.Identity == "A")
-                {
-                    created.PreLoadAction = ct =>
-                    {
-                        preLoading = true;
-                        return UniTask.Never(ct);
-                    };
-                }
-            };
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["A"] = loadGate;
             var addA = Scenes.Add("A");
-            await WaitAsync("AC1b A in PreLoad", () => preLoading);
+            await WaitAsync("AC1b A loading", () => StateIs("A", SceneState.Loading));
             var a = addA.Instance!;
 
             LogAssert.Expect(LogType.Exception, new Regex("gate test: A cancel cleanup unload fault"));
-            await CaptureAsync(Scenes.Remove(a).AsUniTask().AsUniTask());
+            var removalA = Scenes.Remove(a);
+            loadGate.TrySetResult();
+            await CaptureAsync(removalA.AsUniTask().AsUniTask());
             await CaptureAsync(addA.AsUniTask().AsUniTask());
             Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ReleaseFailed), "AC1b: A ends ReleaseFailed");
             Assert.That(Director.Closed.IsCancellationRequested, Is.False, "AC1b: the director is not closed");
@@ -183,8 +175,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC3: ViewOut を止めた撤去の間も閉じる。PreUnloading の通知の後、ViewOut の間は lifecycle の状態が Stable のままなので、
-        /// 読み口は撤去の所有で閉じる。
+        /// AC3: ViewOut を止めた撤去の間も閉じる。lifecycle の状態は ViewOut の前に PreUnloading になる。
         /// </summary>
         [UnityTest]
         public IEnumerator Removal_ViewOutInProgress_KeepsGateClosed() => UniTask.ToCoroutine(async () =>
@@ -200,7 +191,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var removal = Scenes.Remove(a);
             await WaitAsync("AC3 A in ViewOut", () => view.Entered);
             Assert.That(CountEvents("PreUnloading:A"), Is.EqualTo(1), "AC3: the PreUnloading notification is out");
-            Assert.That(StateIs("A", SceneState.Stable), Is.True, "AC3: the lifecycle state is still Stable during ViewOut");
+            Assert.That(StateIs("A", SceneState.PreUnloading), Is.True, "AC3: the lifecycle state is PreUnloading during ViewOut");
             AssertGateClosed(host, "AC3 while ViewOut of A runs");
 
             view.Release.TrySetResult();

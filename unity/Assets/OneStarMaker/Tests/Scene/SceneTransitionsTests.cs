@@ -1049,6 +1049,37 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Display.HideCallCount, Is.EqualTo(1));
         });
 
+        /// <summary>
+        /// 遷移の途中で行き先を外す。遷移は Failed・段 AddTo で終わる。誰かの失敗ではないので例外は無い。行き先に着いていないので、
+        /// 履歴も CanGoBack も変わらない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Switch_TargetRemovedOnTheWay_FailsAtAddToWithoutException() => UniTask.ToCoroutine(async () =>
+        {
+            BuildSiblings();
+            var a = await Within(Scenes.Add("A"));
+            var load = new UniTaskCompletionSource();
+            Director.SceneLoadGates["B"] = load;
+
+            var transition = Transitions.Switch(a, "B");
+            await WaitAsync("B loads", () => StateIs("B", SceneState.Loading));
+            var removal = Scenes.Remove("B");
+            Assert.That(transition.Result.Status, Is.EqualTo(UniTaskStatus.Pending), "the started load is waited for");
+            load.TrySetResult();
+            var result = await Within(transition.Result);
+            await Within(removal);
+
+            Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Failed));
+            Assert.That(result.FailedStage, Is.EqualTo(SceneTransitionStage.AddTo));
+            Assert.That(result.Failure, Is.Null);
+            Assert.That(result.ToOutcome?.End?.Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(result.HistoryChange, Is.EqualTo(SceneHistoryChange.None));
+            Assert.That(History(), Is.Empty);
+            Assert.That(Transitions.CanGoBack, Is.False);
+            Assert.That(Display.HideCallCount, Is.EqualTo(1));
+            Assert.That(Transitions.IsBusy, Is.False);
+        });
+
         // ─── 遷移の連鎖は Game が持つ（AC22） ───
 
         /// <summary>
@@ -1127,7 +1158,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             var request = Scenes.Add("Result");
             var result = request.Instance!;
-            var inScene = Scenes.Find("In")!;
+            var inScene = result.Parent!; // 遷移と In の撤去まで Add の呼び出しの中で終わりうるので、名前では引かない。
             await WaitAsync("the exit issued", () => procedureDone);
             Assert.That(exit, Is.Not.Null);
             var exitResult = await Within(exit!.Result);
@@ -1287,6 +1318,7 @@ namespace OneStarMaker.Tests.SceneSystem
             BuildHeldTree(display);
             var gate = new UniTaskCompletionSource();
             SceneTransition? transition = null;
+            (ISceneInstance N, ISceneInstance M)? children = null; // P の撤去は遷移の受理の中で終わりうるので、その前に控える。
             Factory.OnCreated = created =>
             {
                 if (created.SceneResource.Identity != "P")
@@ -1297,6 +1329,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 created.StabledAction = async () =>
                 {
                     // fake の load は待ちが無いと Add の中で同期に OnStabled まで進むので、外の変数でなく hook の中で個体を引く。
+                    children = (Scenes.Find("N")!, Scenes.Find("M")!);
                     transition = Transitions.Switch(Scenes.Find("P"), "Y");
                     await gate.Task;
                     throw new InvalidOperationException("AC25: P OnStabled fault");
@@ -1306,12 +1339,13 @@ namespace OneStarMaker.Tests.SceneSystem
             await Within(Scenes.Add("R"));
             var request = Scenes.Add("P");
             var p = request.Instance!;
-            await WaitAsync("AC25a: transition issued and P closing", () => transition != null && p.IsClosing);
-            Assert.That(Scenes.Find("Y"), Is.Null, "AC25a: the Add of Y has not started");
+            await WaitAsync("AC25a: transition issued and P closing", () => transition != null && (p.IsClosing || p.WhenEnded.Status == UniTaskStatus.Succeeded));
             var issued = transition!;
-            Assert.That(issued.Status, Is.EqualTo(SceneTransitionStatus.Pending), "AC25a: accepted");
-            var n = Director.GetCurrentInstance("N")!;
-            var m = Director.GetCurrentInstance("M")!;
+            Assert.That(issued.Status, Is.Not.EqualTo(SceneTransitionStatus.Rejected), "AC25a: accepted");
+            var n = children!.Value.N;
+            var m = children.Value.M;
+            await WaitAsync("AC25a: P leaves without waiting for its OnStabled", () => p.WhenEnded.Status == UniTaskStatus.Succeeded);
+            Assert.That(p.HasReachedReady, Is.False);
 
             gate.TrySetResult();
 

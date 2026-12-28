@@ -127,6 +127,7 @@ namespace SampleGame.Tests.Rendering.Vfx
 
             internal int EventPreLoadingCount { get; private set; }
 
+            /// <summary>Event の終わりの通知の数。Ready の前に終わった時は CancelCleanedUp が来る。</summary>
             internal int EventRemovedCount { get; private set; }
 
             internal int SeasonRemovedCount { get; private set; }
@@ -137,11 +138,6 @@ namespace SampleGame.Tests.Rendering.Vfx
 
             /// <summary>Event の Removed の時点の、Event の VFX source の所有者の数（-1 は未観測）。</summary>
             internal int EventOwnersAtRemoved { get; private set; } = -1;
-
-            /// <summary>Season の PreUnloading の時点の Event の段（Event が居なければ null。未観測なら SeasonUnloadObserved が false）。</summary>
-            internal SceneState? EventStateAtSeasonUnload { get; private set; }
-
-            internal bool SeasonUnloadObserved { get; private set; }
 
             /// <summary>Event の Ready の通知の時点で、Event の Scene が完了の通知先を持っていたか（未観測なら null）。</summary>
             internal bool? EventCompletionTargetAtReady { get; private set; }
@@ -279,12 +275,9 @@ namespace SampleGame.Tests.Rendering.Vfx
                     return;
                 }
 
-                if (e.SceneIdentify == SeasonIdentity && e.Type == SceneEventType.StateChanged
-                    && e.State == SceneState.PreUnloading && !SeasonUnloadObserved)
+                if (e.SceneIdentify == SeasonIdentity && e.Type == SceneEventType.StateChanged && e.State >= SceneState.PreUnloading)
                 {
-                    SeasonUnloadObserved = true;
-                    EventStateAtSeasonUnload = EventState;
-                    Log($"season PreUnloading eventState={EventState}");
+                    Log($"season {e.State}");
                     return;
                 }
 
@@ -316,7 +309,7 @@ namespace SampleGame.Tests.Rendering.Vfx
 
                     Log($"event {e.State}");
                 }
-                else if (e.Type == SceneEventType.Removed)
+                else if (e.Type is SceneEventType.Removed or SceneEventType.CancelCleanedUp)
                 {
                     EventRemovedCount++;
                     EventState = null;

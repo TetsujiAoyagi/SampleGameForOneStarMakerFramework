@@ -189,8 +189,8 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC9: 名前の最新でなくなった未登録の世代も閉鎖で終わる。X₀ の撤去を unload の gate で止め、通過待ちの X₁ を Add → Remove(X₁)、
-        /// 次の X₂ を Add してから閉鎖する。X₁ の WhenReady・WhenEnded・Remove が決着する（最新だけを閉じる実装では X₁ が残る）。
+        /// AC9: X₀ の撤去を unload の gate で止め、順番を待つ X₁ を Add → Remove(X₁)、次の X₂ を Add してから閉鎖する。何も始めていない X₁ は
+        /// Remove の中で終わり、待ち手が全部決着する。閉鎖は、撤去の途中の X₀ と待っている X₂ の両方を終わらせる（最新だけを閉じる実装では X₀ が残る）。
         /// </summary>
         [UnityTest]
         public IEnumerator Dispose_ClosesSupersededUnregisteredGeneration()
@@ -210,17 +210,19 @@ namespace OneStarMaker.Tests.SceneSystem
             var x2Request = Scenes.Add("Solo");
             Assert.That(x2Request.Instance, Is.Not.SameAs(x1), "AC9: X2 supersedes the closing X1");
             Assert.That(Scenes.Find("Solo"), Is.SameAs(x2Request.Instance), "AC9: the name points at X2");
-            Assert.That(Director.LiveGenerationCount, Is.EqualTo(3), "AC9: X0, X1 and X2 are alive");
+            Assert.That(await Within(x1.WhenReady), Is.False, "AC9: X1 never Ready");
+            Assert.That((await Within(x1.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), "AC9: X1 started nothing and ends at once");
+            Assert.That((await Within(x1Removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "AC9: Remove(X1) settles");
+            Assert.That(((SceneNotReadyException)(await CaptureAsync(x1Request.AsUniTask()))!).End.Reason, Is.EqualTo(SceneEndReason.Removed),
+                "AC9: the X1 request settles");
+            Assert.That(Director.LiveGenerationCount, Is.EqualTo(2), "AC9: X0 and X2 are alive");
 
             Director.Dispose();
 
-            Assert.That(await Within(x1.WhenReady), Is.False, "AC9: X1 never Ready");
-            Assert.That((await Within(x1.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "AC9: X1 ends DirectorClosed");
-            Assert.That(await CaptureAsync(x1Removal.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "AC9: Remove(X1) settles");
-            Assert.That(await CaptureAsync(x1Request.AsUniTask()), Is.InstanceOf<SceneNotReadyException>().Or.InstanceOf<ObjectDisposedException>(),
-                "AC9: the X1 request settles");
             Assert.That(await CaptureAsync(x2Request.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "AC9: the X2 request is closed");
             Assert.That(await CaptureAsync(x0Removal.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "AC9: Remove(X0) is closed");
+            Assert.That(x0.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded), "AC9: X0 ends too");
+            Assert.That(x2Request.Instance!.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded), "AC9: X2 ends too");
             Assert.That(Director.LiveGenerationCount, Is.EqualTo(0), "AC9: no generation left");
         });
 
@@ -342,7 +344,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// AC17: Home の形。子の OnStabled の中で祖先を撤去し、その撤去が子を外した後に OnStabled が戻る。
-        /// 子は Ready に達せず、要求は SceneNotReadyException。閉じ始めの後に出した名前だけの Add は Rejected(ParentLeaving)（T13）。
+        /// 子は Ready に達せず、要求は SceneNotReadyException。閉じ始めの後、祖先が片付く間に出した名前だけの Add は Rejected(ParentLeaving)（T13）。
         /// 祖先が先に載っている形と、自動生成の形。
         /// </summary>
         [UnityTest]
@@ -360,10 +362,19 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 var childReady = 0;
                 var stabledRan = false;
+                var rootExit = new UniTaskCompletionSource(); // 片付けを止めないと、最初の Add の呼び出しの中で Root まで終わる。
+                if (preloaded)
+                {
+                    Factory.GetCreated("Root").PreUnLoadAction = () => rootExit.Task;
+                }
                 OnEvent = sceneEvent => childReady += sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "Child" ? 1 : 0;
                 Factory.OnCreated = created =>
                 {
-                    if (created.SceneResource.Identity == "Child")
+                    if (created.SceneResource.Identity == "Root")
+                    {
+                        created.PreUnLoadAction = () => rootExit.Task;
+                    }
+                    else if (created.SceneResource.Identity == "Child")
                     {
                         created.StabledAction = () =>
                         {
@@ -376,6 +387,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var request = Scenes.Add("Child");
                 var closingStartedBeforeLate = stabledRan;
                 var late = Scenes.Add("Child");
+                rootExit.TrySetResult();
                 var failure = await CaptureAsync(request.AsUniTask());
                 Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), label + ": the request is not ready");
                 var reason = ((SceneNotReadyException)failure!).End.Reason;
@@ -393,7 +405,8 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC20: Ready の公開の中の同期の再入。(a) 要求の token の取消は何もしない、(b) 需要 0 で撤去を決めた個体の名前の Add は次の世代、
+        /// AC20: 公開の中の同期の再入。(a) Ready の通知の中の要求の token の取消は何もしない、(b) ロード中に取り下げた個体は Ready を通知せず、
+        /// その終わりの通知の中の名前の Add は次の世代、
         /// (c) Remove で要求は Ready・Remove は Ended まで、(d) 閉鎖で固定済みの要求は Ready の個体。
         /// </summary>
         [UnityTest]
@@ -430,7 +443,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 SceneRequest? reissued = null;
                 OnEvent = sceneEvent =>
                 {
-                    if (sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "B" && reissued == null)
+                    if (sceneEvent.Type == SceneEventType.CancelCleanedUp && sceneEvent.SceneIdentify == "B" && reissued == null)
                     {
                         reissued = Scenes.Add("B");
                     }
@@ -442,6 +455,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Director.SceneLoadGates.Remove("B");
                 gate.TrySetResult();
                 await WaitAsync("AC20 (b) reissued", () => reissued != null);
+                Assert.That(withdrawn.Instance!.HasReachedReady, Is.False, "AC20 (b): the withdrawn one does not go on to Ready");
                 Assert.That(reissued!.Instance, Is.Not.SameAs(withdrawn.Instance), "AC20 (b): the next generation");
                 var next = await Within(reissued);
                 var oldEnd = await Within(withdrawn.Instance!.WhenEnded);

@@ -9,7 +9,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// <summary>
     /// 状態の検査（HANDOFF §5 の S1〜S23、L1 と、見限りの S24〜S27、L3）。偽の port の記録（port が受けた効果と、port が行った段の結果）
     /// だけから判定する。中核の内部は読まない（中核の自己申告で判定すると、規則と一緒に壊れた値が通る）。
-    /// C1 は KernelExplorer、L2 は中核の pump の歩の上限（例外）で見る。
+    /// C1 は KernelExplorer、L2 は偽の port が続きを頼まれた事（FakeKernelPort.ContinueLater）で見る。
     /// </summary>
     internal static class KernelInvariants
     {
@@ -29,15 +29,32 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal readonly int Parent;
             /// <summary>Parent の下に作るはずの祖先の数。</summary>
             internal readonly int MissingAncestors;
+            /// <summary>拒否するはずの時の、理由と相手の名前（Reject が偽なら使わない）。</summary>
+            internal readonly KernelRejectReason Reason;
+            internal readonly int By;
+
+            internal ExpectedJoin(KernelRejectReason reason, int by)
+            {
+                Reject = true;
+                Join = -1;
+                Parent = -1;
+                MissingAncestors = 0;
+                Reason = reason;
+                By = by;
+            }
 
             internal ExpectedJoin(bool reject, int join, int parent, int missingAncestors)
             {
+                Reason = KernelRejectReason.None;
+                By = -1;
                 Reject = reject;
                 Join = join;
                 Parent = parent;
                 MissingAncestors = missingAncestors;
             }
         }
+
+        private static bool FailedRelease(PortInstance x) => x.ReleaseFailed || x.Ended == KernelEndReason.ReleaseFailed;
 
         private static bool Leaving(PortInstance x) => x.IsClosed || x.RemoveRequested;
 
@@ -56,43 +73,52 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static ExpectedJoin ExpectJoin(FakeKernelPort port, int name, int explicitParent)
         {
             KernelDefinitions defs = port.Defs;
-            var reject = new ExpectedJoin(true, -1, -1, 0);
-            if (port.Disposed) return reject;
+            if (port.Disposed) return new ExpectedJoin(KernelRejectReason.Disposed, -1);
             var chain = new List<int>();
             for (int k = defs.ParentOf(name); k >= 0; k = defs.ParentOf(k)) chain.Insert(0, k);
-            if (Unavailable(port, name)) return reject;
-            foreach (int k in chain)
-            {
-                if (Unavailable(port, k)) return reject;
-            }
-
-            int parent = -1;
-            int missing = 0;
             if (explicitParent >= 0)
             {
+                // 指した親の解放の失敗 → 親の終わり → 近い祖先から順に、解放の失敗・離脱 → 名前の枠。
                 PortInstance p = port.Instances[explicitParent];
-                if (defs.ParentOf(name) != p.Name) return reject;
+                if (defs.ParentOf(name) != p.Name) return new ExpectedJoin(KernelRejectReason.NotChildOfParent, p.Name);
+                if (FailedRelease(p)) return new ExpectedJoin(KernelRejectReason.ReleaseFailed, p.Name);
+                if (p.IsEnded) return new ExpectedJoin(KernelRejectReason.ParentEnded, p.Name);
                 for (int a = explicitParent; a >= 0; a = port.Instances[a].ParentId)
                 {
-                    if (port.Instances[a].IsEnded || Leaving(port.Instances[a])) return reject;
+                    PortInstance x = port.Instances[a];
+                    if (FailedRelease(x)) return new ExpectedJoin(KernelRejectReason.ReleaseFailed, x.Name);
+                    if (Leaving(x)) return new ExpectedJoin(KernelRejectReason.ParentLeaving, x.Name);
                 }
-
-                parent = explicitParent;
             }
-            else
-            {
-                for (int i = 0; i < chain.Count; i++)
-                {
-                    int j = LatestOpen(port, chain[i], parent);
-                    if (j < 0)
-                    {
-                        missing = chain.Count - i;
-                        break;
-                    }
 
-                    if (Leaving(port.Instances[j])) return reject;
-                    parent = j;
+            KernelRejectReason own = NameReason(port, name);
+            if (own != KernelRejectReason.None) return new ExpectedJoin(own, name);
+
+            // 根から、解決した親の下の最新の個体を辿る（途切れた所から下は居ない）。
+            var found = new int[chain.Count];
+            int parent = -1;
+            int missing = 0;
+            for (int i = 0; i < chain.Count; i++)
+            {
+                found[i] = missing > 0 ? -1 : LatestOpen(port, chain[i], parent);
+                if (found[i] < 0) missing++;
+                else parent = found[i];
+            }
+
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                KernelRejectReason r = NameReason(port, chain[i]);
+                if (r != KernelRejectReason.None) return new ExpectedJoin(r, chain[i]);
+                if (explicitParent < 0 && found[i] >= 0 && Leaving(port.Instances[found[i]]))
+                {
+                    return new ExpectedJoin(KernelRejectReason.ParentLeaving, chain[i]);
                 }
+            }
+
+            if (explicitParent >= 0)
+            {
+                parent = explicitParent;
+                missing = 0;
             }
 
             if (missing == 0)
@@ -104,16 +130,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return new ExpectedJoin(false, -1, parent, missing);
         }
 
-        /// <summary>隔離された名前か、終わっていない見限られた個体を持つ名前。</summary>
-        private static bool Unavailable(FakeKernelPort port, int name)
+        /// <summary>名前の枠の側の拒否の理由: 隔離された名前か、終わっていない見限られた個体を持つ名前。</summary>
+        private static KernelRejectReason NameReason(FakeKernelPort port, int name)
         {
-            if (port.Quarantined[name]) return true;
+            if (port.Quarantined[name]) return KernelRejectReason.ReleaseFailed;
             foreach (PortInstance x in port.Instances)
             {
-                if (x.Name == name && x.Abandoned && !x.IsEnded) return true;
+                if (x.Name == name && x.Abandoned && !x.IsEnded) return KernelRejectReason.Abandoned;
             }
 
-            return false;
+            return KernelRejectReason.None;
         }
 
         /// <summary>受理と拒否を、両方の向きで期待と比べる（S27）。受理なら、合流の相手も見る（S20）。</summary>
@@ -121,6 +147,52 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             if (result.Accepted) CheckJoin(port, expected, result.Request!, before);
             else if (!expected.Reject) port.Violate("S27 受理するはずの要求を拒否した: " + port.Defs.NameOf(name));
+            else if (result.Rejection != expected.Reason || result.RejectedBy != expected.By)
+            {
+                port.Violate("S27 拒否の理由か相手の名前が違う: " + port.Defs.NameOf(name) + "（" + result.Rejection + "/" + result.RejectedBy
+                             + " 期待 " + expected.Reason + "/" + expected.By + "）");
+            }
+        }
+
+        /// <summary>
+        /// S32: 失敗で閉じた個体には失敗の元が在り、元の個体も失敗で閉じる（同じ組の中では、後に知らせが来る）。失敗でなければ元は無い。
+        /// 元は自分か子孫で、この歩で段の失敗を返した個体の閉じなら、自分とその段を指す。
+        /// </summary>
+        internal static void OnClosed(FakeKernelPort port, PortInstance x, in KernelEffect e)
+        {
+            string lbl = port.Label(x);
+            if (e.CloseReason != KernelCloseReason.Failed)
+            {
+                if (e.FailureOrigin != null || e.Stage != KernelStage.None) port.Violate("S32 失敗でない閉じに、失敗の元が付いた: " + lbl);
+                return;
+            }
+
+            if (e.FailureOrigin == null)
+            {
+                port.Violate("S32 失敗で閉じた個体に、失敗の元が無い: " + lbl);
+                return;
+            }
+
+            int a = e.FailureOrigin.Id;
+            if (x.Id == port.FailingId && (a != x.Id || e.Stage != port.FailingStage))
+            {
+                port.Violate("S32 失敗の元が、失敗を返した個体と段でない: " + lbl);
+            }
+
+            while (a >= 0 && a != x.Id) a = port.Instances[a].ParentId;
+            if (a < 0) port.Violate("S32 失敗の元が、自分でも子孫でもない: " + lbl);
+        }
+
+        /// <summary>S34: 閉鎖では、scope を残した個体の知らせが、ほかのどの効果よりも先に全部届く。</summary>
+        internal static void CheckScopesLeftFirst(FakeKernelPort port, KernelEffectKind kind)
+        {
+            foreach (PortInstance x in port.Instances)
+            {
+                if (!x.IsEnded && !x.ScopeLeft && (x.ExitRequired & (1 << KernelStageTable.Scope)) != 0)
+                {
+                    port.Violate("S34 閉鎖で、残った scope の知らせより先に効果が届いた: " + kind + "（" + port.Label(x) + "）");
+                }
+            }
         }
 
         // ── 見限り（S24〜S27） ─────────────────────────────────────────
@@ -227,7 +299,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         private static bool IsEntry(KernelStage s)
-            => s == KernelStage.PreLoad || s == KernelStage.PhysicalLoad || s == KernelStage.Logic || s == KernelStage.ViewIn
+            => s == KernelStage.ScopeCreate || s == KernelStage.PreLoad || s == KernelStage.PhysicalLoad || s == KernelStage.Logic || s == KernelStage.ViewIn
                || s == KernelStage.Stabled;
 
         private static int ExitBit(KernelStage s)
@@ -310,6 +382,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
+            if (stage == KernelStage.PreLoadExit)
+            {
+                foreach (int child in x.Children)
+                {
+                    if (!port.Instances[child].IsEnded)
+                    {
+                        port.Violate("S35 子が全部終わる前に後始末を始めた: " + lbl + "（子 " + port.Label(child) + "）");
+                    }
+                }
+            }
+
             if (stage == KernelStage.PreLoadExit && !isRoot)
             {
                 foreach (PortInstance y in port.Instances)
@@ -388,67 +471,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return false;
         }
 
-        // ── 変種の除外（K1b の HANDOFF §5「変種の除外」。explore-today だけ。偽の port の記録から読み、中核の印を読まない） ──
-
-        /// <summary>個体の群の根（親の無い個体か、必須の子でない個体）。</summary>
-        private static PortInstance GroupRoot(FakeKernelPort port, PortInstance x)
-        {
-            PortInstance g = x;
-            while (g.ParentId >= 0 && port.Defs.KindOf(g.Name) == KernelChildKind.Required) g = port.Instances[g.ParentId];
-            return g;
-        }
-
-        /// <summary>群の根が実体のロードを始めた（port が段の開始を受けた記録）。</summary>
-        private static bool PastDeadline(FakeKernelPort port, PortInstance x) => GroupRoot(port, x).StartedStages.Contains(KernelStage.PhysicalLoad);
-
-        private static bool ActiveLikeDirector(PortInstance x)
-            => x.Lifecycle.State == SceneState.Initializing || x.Lifecycle.State == SceneState.Stable;
-
-        /// <summary>
-        /// S13 の除外: 群の根が実体のロードを始めた後に需要が 0 になり、その後に Ready に達した個体（Δ1 を外した変種だけ）。
-        /// 「Ready の時に締切を越えている」では読まない。S13 が当たる個体（定義の持ち物でない個体）は自分が群の根で、Ready の時は
-        /// 必ず実体のロードを始めているので、その読みは S13 を全部外す事になり、締切の前に需要を誤って残す中核を見逃す。
-        /// </summary>
-        private static bool DemandLostAfterDeadline(FakeKernelPort port, PortInstance x) => port.Spec.Today && x.DemandLostPastDeadline;
-
-        /// <summary>
-        /// 中核から port への呼び出し（段の開始・効果）のたびと歩の後に（FakeKernelPort）、port の記録から数えた需要が在から無へ
-        /// 変わった個体に、その時点で群の根が実体のロードを始めていたかを記録する（S13 の除外の条件）。同じ呼び出しの中で締切を越えてから
-        /// 需要が消えたのか、消えてから締切を越えたのかは分けない（どちらも締切を越えた側に数える）。2 つの欄は探索の鍵に入る（KernelExplorer の除く欄に足さない）:
-        /// 検査の答えを変える欄を鍵から外すと、同じ鍵に後から着いた経路の S13 の答えが、先に着いた経路の記録で決まるため。
-        /// </summary>
-        internal static void TrackDemandLoss(FakeKernelPort port)
-        {
-            if (!port.Spec.Today) return;
-            foreach (PortInstance x in port.Instances)
-            {
-                if (x.IsEnded) continue;
-                bool now = HasDemand(port, x);
-                if (x.HadDemand && !now && PastDeadline(port, x)) x.DemandLostPastDeadline = true;
-                x.HadDemand = now;
-            }
-        }
-
-        /// <summary>
-        /// S5 の後半の除外（drain。Δ5 を外した変種だけ）: 閉じた個体 x の下の閉じていない子 y が、締切を越えた群に居て、x の部分木に
-        /// 閉じていない・締切を越えた群に居る・Active の前の個体がまだ居る間の、前進と滞在。
-        /// </summary>
-        private static bool Draining(FakeKernelPort port, PortInstance x, PortInstance y)
-            => port.Spec.Today && PastDeadline(port, y) && SubtreeLoading(port, x);
-
-        private static bool SubtreeLoading(FakeKernelPort port, PortInstance x)
-        {
-            foreach (int c in x.Children)
-            {
-                PortInstance y = port.Instances[c];
-                if (y.IsEnded) continue;
-                if (!y.IsClosed && PastDeadline(port, y) && !ActiveLikeDirector(y)) return true;
-                if (SubtreeLoading(port, y)) return true;
-            }
-
-            return false;
-        }
-
         internal static void OnReady(FakeKernelPort port, PortInstance x)
         {
             string lbl = port.Label(x);
@@ -466,7 +488,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 if (!ok) port.Violate("S8 必須の子が Ready でないのに Ready に達した: " + lbl);
             }
 
-            if (!port.Defs.IsOwnedByDefinition(x.Name) && !HasDemand(port, x) && !DemandLostAfterDeadline(port, x))
+            if (!port.Defs.IsOwnedByDefinition(x.Name) && !HasDemand(port, x))
             {
                 port.Violate("S13 需要の無い要求の持ち物が Ready に達した: " + lbl);
             }
@@ -476,6 +498,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             string lbl = port.Label(x);
             if (x.IsEnded) port.Violate("個体が二度終わった: " + lbl);
+            if ((x.ExitRequired & (1 << KernelStageTable.Scope)) != 0 != x.ScopeLeft)
+            {
+                port.Violate("S31 scope を残した終わりと、残した知らせが合わない: " + lbl);
+            }
+
             foreach (PortInstance y in Descendants(port, x))
             {
                 if (!y.IsEnded && reason != KernelEndReason.Disposed)
@@ -642,7 +669,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     foreach (int c in x.Children)
                     {
                         PortInstance y = port.Instances[c];
-                        if (!y.IsEnded && !y.IsClosed && !Draining(port, x, y))
+                        if (!y.IsEnded && !y.IsClosed)
                         {
                             port.Violate("S5 閉じた個体の下に、閉じていない個体が居る: " + port.Label(y));
                         }

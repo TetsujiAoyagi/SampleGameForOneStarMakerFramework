@@ -41,7 +41,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
+**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -59,15 +59,17 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
 
+**検証の再利用と実行制御**　[検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は第 3 版を A3 で凍結済み。次は VR-0 の Phase A（2026-12-29 に着手指示あり）。判定 C の初回に条件を満たす CI と重なる検査を省き、追加実行の必要性を費用の申請前に確認する方針。Unity の起動記録とレビュー修正後の照合は効果を見て判断する。SceneKernel の広い探索の専用実装は保留。owner、期限、harvest 先は本文 §0。実装は未着手で、現行の規則は変わらない。
+
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
-**Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner が 2026-12-14 に program として採用した（PR #289。O-1 は採用、O-2 は強い寿命の保証という方向を採用し、詳細な契約は各スライスの A3 で凍結する、O-3 の着手の時期は別途判断）。採用は着手の指示ではない。2 巡目の計画レビューの指摘は、本文 §9 に SS-0〜SS-4 の設計入力・受け入れ条件として記録した。状態・owner・期限・harvest 先は本文 §0 を正とする。 SS-1〜SS-4・SS-4a は完了。旧い入口（`AddScene` ほか）の削除も完了した（PR #357）。製品の契約は Architecture §05 と §21 にある。寿命の中核（K1a）と現行の SceneDirector との比較（K1b）は完了し、中核は製品からまだ呼ばれていない。移行の判断材料と SS-5 との関係は [program §9](handoff/SCENE_SYSTEM_PROGRAM.md#9-スライス列) にある。中核の費用と規模の上限、退場の規則 2 つの直しも完了した（PR #326）。候補の中核の Player の frame 時間は、今の SceneDirector の揺れの内だった（PR #365。HANDOFF `SCENE_KERNEL_CANDIDATE_FLIGHT.md` は harvest の後に削除した）。次の作業も program §9 にある。
+**Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner が 2026-12-14 に program として採用した（PR #289。O-1 は採用、O-2 は強い寿命の保証という方向を採用し、詳細な契約は各スライスの A3 で凍結する、O-3 の着手の時期は別途判断）。採用は着手の指示ではない。2 巡目の計画レビューの指摘は、本文 §9 に SS-0〜SS-4 の設計入力・受け入れ条件として記録した。状態・owner・期限・harvest 先は本文 §0 を正とする。 SS-1〜SS-4・SS-4a は完了。旧い入口（`AddScene` ほか）の削除も完了した（PR #357）。製品の契約は Architecture §05 と §21 にある。Scene の寿命の判断は、中核 `SceneKernel` の 1 か所に移した（K2c、PR #367。HANDOFF `SCENE_KERNEL_K2C_WIRING.md` は harvest の後に削除した）。中核の検査は [tools/SceneKernelOfflineTests](../tools/SceneKernelOfflineTests/README.md)、結果・残る入力・この後に owner が決める物は [program §9](handoff/SCENE_SYSTEM_PROGRAM.md#k2c-の結果と残る判断) にある。
 
 **Content の disk cache の戦略:** `CONTENT_CACHE_STRATEGY.md` は content の disk cache の戦略（保持・片付けと修理・先読みの保証・検証の費用）の A0 planning packet で、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行を 3 行に置き換える案である。実装キューではない。計画（A0 revision 2、外部の計画レビュー 1 巡目を反映）は `program` として owner が 2026-12-09 に採用し（PR #254。文書 §10 の D-1〜D-3 を推奨どおり採用）、S4-3c-2 の着手を指示した。S4-3c-2 は 2026-12-09、S4-3c-3 と S4-3c-4 は 2026-12-10、S4-3c-5 は 2026-12-11 に完了し、§6.1 の 4 行は全て済んだ（下の段落。文書の終了の作業は文書の §0 の引継ぎ票）。Architecture 13 章の契約は、各スライスの実装と一緒に変える。owner は root、期限は 2027-01-31 または各スライスの HANDOFF への取り込み、harvest 先は Architecture §13・§35 と `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`。上記 program とは別に保持する。
 
 **未承認の Runtime リファクタ候補（program 1 件 + 4 スライス。うち ASSET_CYCLE と BOOTSTRAP は完了）:** `ASSET_BUILDSYSTEM_INDEPENDENCE.md`（AssetManagement 単独・BuildSystem 単独・OSM での併用を可能にする program の A0。構成案と順序は owner 決定済み）、`RUNTIME_REFACTOR_ASSET_CYCLE.md`（その最初の段: 共有 3 型を共通契約 `Runtime/AssetBuildContracts/` へ移す。PR #165 で完了し、本書は削除済み）、`RUNTIME_REFACTOR_BOOTSTRAP.md`（`AbstractApplicationInitializer` から旧リモートカタログ・UICommon 取得・常駐サービスを分ける。PR #166 で完了し、本書は削除済み）、`RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md`（BOOTSTRAP から切り出した Content Directory 起動の facade。A0 入力だけで、program の順序の 3 番目。A1 未着手）、`BUILDSYSTEM_STANDALONE_ENTRY.md`（program の順序の 2 番目。BuildSystem を SceneResourceMap 無しで使うための public な入口 2 つ: build の入力と、生成物の root の検査・解決の読み口。**延期中**: A1 改稿までで止め、A2 未実施・A3 未凍結。owner が 2026-11-27 に決め、再開は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` の S4-4 の Phase D の後。順序の 3 番目以降も同じく進まない。出力先の固定（X7）は別の小スライスに分ける案）。owner は root、期限は 3 文書とも 2027-02-28 または置換 revision。harvest 先は各文書の §0。**未裁定（owner）:** program の列の後ろの順序（S4-4・S4-5 との関係）は未裁定（`BUILDSYSTEM_STANDALONE_ENTRY.md` §0「延期と再開」）。
 
-**Streaming の S-9（計測と観測、完了）:** 2026-12-28 に S-9-7 の判断で完了。基準値と観測の範囲は [Streaming 現状仕様 §6](streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測)、構造と撤退の判定は [Architecture §21 §9〜§11](../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)。SampleGame の性能予算は W-8、ロード中のセル撤去の製品配線での確認は K2c が持つ。[S-9 program](handoff/STREAMING_S9_PROGRAM.md) と付属の測定器の定義は、証拠と取得案内の保存状態を確認するまで作業台に保持する。
+**Streaming の S-9（計測と観測、完了）:** 2026-12-28 に S-9-7 の判断で完了。基準値と観測の範囲は [Streaming 現状仕様 §6](streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測)、構造と撤退の判定は [Architecture §21 §9〜§11](../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)。SampleGame の性能予算は W-8、ロード中のセル撤去は PR #367 が EditMode の統合テストで確認した（Player の実経路では未確認）。[S-9 program](handoff/STREAMING_S9_PROGRAM.md) と付属の測定器の定義は、証拠と取得案内の保存状態を確認するまで作業台に保持する。
 
 **S-9-2（完了）:** `STREAMING_S9_PROGRAM.md` §9 の S-9-2（政策の基準値と構造の guard）は PR #239 で完了し、HANDOFF `STREAMING_S9_2_POLICY_BASELINE.md` は harvest の後に削除した。guard と測定の中身と参考値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、結果の要約と後続の入力は program §9 の「S-9-2 の結果」にある。byte の測定は S-9-2-byte が持つ。
 
@@ -99,7 +101,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
-**S-9-5・S-9-6（完了）:** 参照フライトの Editor での検証、今の SceneDirector の Player の基準値、ロードの幅の対照は [PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363) で終え、HANDOFF `STREAMING_REFERENCE_FLIGHT_BASELINE.md` は harvest の後に削除した。値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、後続の入力は `STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 3。
+**S-9-5・S-9-6（完了）:** 参照フライトの Editor での検証、寿命の判断を中核へ移す前の Player の基準値、ロードの幅の対照は [PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363) で終え、HANDOFF `STREAMING_REFERENCE_FLIGHT_BASELINE.md` は harvest の後に削除した。値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、後続の入力は `STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 3。
 
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。
 

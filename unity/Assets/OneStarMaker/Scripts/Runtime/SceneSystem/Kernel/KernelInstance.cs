@@ -14,16 +14,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         Returned,
     }
 
-    /// <summary>名前だけの Add で、要求の子がどう祖先に結んだか（契約の変更 Δ7 を外した変種だけが書く事実）。</summary>
-    internal enum KernelAncestorJoin
-    {
-        None = 0,
-        /// <summary>同じ Add が作った祖先の子（Δ7 の (i)）。祖先の PreLoad の後に枠を取り、祖先の実体のロードはこの子の PreLoad を待つ。</summary>
-        CreatedWithAncestor,
-        /// <summary>既に在るロード中（Active の前）の祖先に合流した（Δ7 の (iii)）。祖先の PreLoad の後に枠を取り、祖先の実体のロードは待たない。</summary>
-        JoinedLoadingAncestor,
-    }
-
     /// <summary>親から見た、定義の持ち物の子の事実。作り直さない事と、PreLoad を待たない事を、終わった子の object を持たずに答える。</summary>
     internal enum KernelOwnedChild
     {
@@ -54,6 +44,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal readonly int Generation;
         internal readonly KernelInstance? Parent;
         internal readonly bool OwnedByDefinition;
+        /// <summary>この個体を作った Add の値（KernelAddInput.Tag）。定義の持ち物の子は、Add が作った物でないので null。中核は読まない。</summary>
+        internal readonly object? Tag;
+        /// <summary>Tag の Add が求めた個体そのもの（偽なら、その Add が作った祖先）。Tag が無ければ偽。</summary>
+        internal readonly bool TagIsForThis;
+        /// <summary>呼び手の物を付ける欄。中核は読みも書きもしない（終わっても消さない。遅れて戻る段が使う）。</summary>
+        internal object? External { get; set; }
         /// <summary>終わっていない子（作った順）。</summary>
         internal readonly List<KernelInstance> Children = new List<KernelInstance>();
         /// <summary>定義の持ち物の子ごとの事実（KernelDefinitions.OwnedChildren と同じ並び。長さは変わらない）。</summary>
@@ -96,19 +92,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>この個体について最後に出した SceneState（書き手は port の向こう。中核は写しを出すだけ）。</summary>
         internal SceneState EmittedState;
 
-        // ── 契約の変更を外した変種（K1b の検査）だけが書く事実。既定の中核では既定値のまま（KernelContractVariant）。──
-        /// <summary>受理の時に書く: 親の Ready の後に枠を取る（Δ6 の (b)(d)）。</summary>
-        internal bool WaitsForParentReady;
-        /// <summary>受理の時に書く: 祖先への結び方（Δ7 の (i)(iii)）。</summary>
-        internal KernelAncestorJoin AncestorJoin;
-        /// <summary>実体のロードを始めた（群の根なら、群の全部が締切を越えた）。Δ1・Δ4・Δ5 の締切の判定に使う。</summary>
-        internal bool PhysicalStarted;
-        /// <summary>遅らせた Remove を、自分の Ready の後に効かせる（Δ1 の (ii)）。</summary>
-        internal bool RemoveUntilReady;
-        /// <summary>閉じた部分木の drain を待つ遅らせた閉じ（Δ5）。DrainRoot はその部分木の閉じた個体。</summary>
-        internal bool DrainDeferred;
-        internal KernelInstance? DrainRoot;
-
         // ── 1 回の pump の間だけの欄。書くのは KernelRecheck だけで、pump の外では既定値（探索の鍵と、出入りの費用の検査がこれに依る）。──
         /// <summary>閉じる側の見直しの候補に入っている。</summary>
         internal bool RecheckClosing;
@@ -122,7 +105,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal KernelInstance? RecheckNextWaiter;
 
         internal KernelInstance(KernelIdentity owner, int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition,
-            int ownedChildCount)
+            int ownedChildCount, object? tag, bool tagIsForThis)
         {
             Owner = owner;
             Id = id;
@@ -130,6 +113,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Generation = generation;
             Parent = parent;
             OwnedByDefinition = ownedByDefinition;
+            Tag = tag;
+            TagIsForThis = tag != null && tagIsForThis;
             OwnedChildren = NewOwnedChildren(ownedChildCount);
         }
 
@@ -164,12 +149,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             HoldsReadyRequest = false;
             PendingRemovals.Clear();
             EmittedState = SceneState.None;
-            WaitsForParentReady = false;
-            AncestorJoin = KernelAncestorJoin.None;
-            PhysicalStarted = false;
-            RemoveUntilReady = false;
-            DrainDeferred = false;
-            DrainRoot = null;
         }
     }
 }

@@ -13,21 +13,8 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>
-    /// T-01: 並行 AddScene の親共有競合の再現テスト（21-scene-streaming.md §5 H-1）。
-    ///
-    /// SceneStreaming では WorldStreamingController が複数セルの AddScene を
-    /// await せず並行に発行する。現行実装は「一度に1遷移」しか想定しておらず、
-    /// 以下の競合経路が存在する:
-    ///
-    ///   (a) 親(World)が Loading 中に後発 AddScene が LoadUnityScene(World) へ突入し、
-    ///       Loading → Loading の二重状態遷移で InvalidOperationException
-    ///   (b) 親が PreLoading 中の場合、LoadSceneBase の既存シーン分岐（IsNone のみ判定）が
-    ///       PreLoad 完了を待たずに素通りし、(a) と同じ二重遷移へ到達する
-    ///   (c) 同一 identity の並行 AddScene は先頭ガードで即 return するため、
-    ///       後発の awaiter は Stable 到達前に完了してしまう
-    ///
-    /// 本フィクスチャは「修正後にあるべき挙動」を主張する。
-    /// T-02（識別子ごとの in-flight タスク共有）が入るまで全テストはレッドである。
+    /// 親を共有する並行の Add（Streaming が複数のセルを await せずに出す形）。親は 1 度だけロードされ、
+    /// どの要求も、自分の個体が Ready になるか終わるまで決着しない。
     /// </summary>
     [TestFixture]
     public class SceneDirectorConcurrentAddSceneTests : SceneDirectorTestBase
@@ -95,7 +82,7 @@ namespace OneStarMaker.Tests.SceneSystem
             director.SceneLoadGates[World] = worldGate;
 
             var taskA = director.Add(CellA);
-            // この時点で taskA は LoadUnityScene(World) のゲートで停止している（World = Loading）
+            // この時点で World の実体のロードはゲートで停止している（World = Loading）
             var taskB = director.Add(CellB);
 
             worldGate.TrySetResult();
@@ -226,7 +213,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var taskA = director.Add(CellA);
             var taskB = director.Add(CellB);
 
-            // CellB は自分の群の締切（CellB の Unity ロードの開始）の前なので、窓の中の Remove として取り消される（SS-1 の D2 b）
+            // CellB は World のロードを待っていてまだ始まっていないので、始まらずに終わる
             var removal = director.Remove(CellB);
 
             worldGate.TrySetResult();
@@ -237,9 +224,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(CellA),
                 "アンロード対象でない CellA は Stable へ到達すべき");
             Assert.IsFalse(director.ContainsScene(CellB),
-                "ロード中に要求された CellB のアンロードは Stable 到達後に収束すべき");
-            Assert.IsFalse(director.HasPendingUnload(CellB),
-                "保留アンロードは実行後にクリアされるべき");
+                "外した CellB が残ってはならない");
+            Assert.IsFalse(director.Find(CellB) is { IsClosing: true },
+                "外した CellB の撤去が残ってはならない");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(World),
                 "子セルのアンロードで共有親 World は消えてはならない");
         });

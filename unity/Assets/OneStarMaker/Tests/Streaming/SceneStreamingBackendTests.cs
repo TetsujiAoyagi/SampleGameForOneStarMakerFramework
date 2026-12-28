@@ -272,9 +272,9 @@ namespace OneStarMaker.Tests.Streaming
 
         /// <summary>
         /// AC17: backend の RequestRemove は撤去の span（SceneUnload）を全部の stage で Verbose で書く。
-        /// (a) Ready → Completed、(b) 締切の前のロード中 → CancelRequested、(c) 締切の後・Ready の前 → Deferred と Ready の後の Completed、
-        /// (d) Ready の公開の観測の最中 → Deferred と Completed、(e) (c) の後の options なしの Remove でも Completed は Verbose、
-        /// (f) options なしの Remove は全部の stage で Summary、(g) 合流の AlreadyUnloading / AlreadyDeferred は Verbose。
+        /// (a) Ready → Completed、(b) PreLoad の間 → CancelRequested、(c) 実体のロードの間 → 段の戻りの後の Completed、
+        /// (d) Ready の公開の観測の最中 → Completed、(e) (c) の後の options なしの Remove は合流で、Completed は Verbose のまま、
+        /// (f) options なしの Remove は全部の stage で Summary、(g) 合流の AlreadyUnloading は Verbose。
         /// </summary>
         [UnityTest]
         public IEnumerator RequestRemove_WritesVerboseUnloadSpan()
@@ -306,7 +306,7 @@ namespace OneStarMaker.Tests.Streaming
                 await Within(backend.RequestRemove("Cell_0_0"));
                 await AssertStagesAsync(sink, "Cell_0_0", "(a)", ("Completed", TelemetryLevel.Verbose));
 
-                // (b) 締切の前（PreLoad の窓）のロード中のセル。
+                // (b) PreLoad の途中のセル。
                 var preLoad = Gate();
                 Factory.OnCreated = created =>
                 {
@@ -324,7 +324,7 @@ namespace OneStarMaker.Tests.Streaming
                 Factory.OnCreated = null;
                 await AssertStagesAsync(sink, "Cell_1_0", "(b)", ("CancelRequested", TelemetryLevel.Verbose));
 
-                // (c)・(e) 締切の後・Ready の前のセル。Deferred の後に options なしの Remove が来る。
+                // (c)・(e) 実体のロードの間のセル。Remove の後に options なしの Remove が来る。
                 var loadC = Gate();
                 director.SceneLoadGates["Cell_2_0"] = loadC;
                 var addC = backend.RequestAdd("Cell_2_0", 0).Preserve();
@@ -336,9 +336,9 @@ namespace OneStarMaker.Tests.Streaming
                 await Within(plainC.AsUniTask().AsUniTask());
                 await CaptureAsync(addC);
                 await AssertStagesAsync(sink, "Cell_2_0", "(c)(e)",
-                    ("Deferred", TelemetryLevel.Verbose), ("Deferred", TelemetryLevel.Verbose), ("Completed", TelemetryLevel.Verbose));
+                    ("AlreadyUnloading", TelemetryLevel.Verbose), ("Completed", TelemetryLevel.Verbose));
 
-                // (d)・(g) Ready の公開の観測の最中の Remove と、その後の合流（AlreadyDeferred）。
+                // (d)・(g) Ready の公開の観測の最中の Remove と、その後の合流。
                 subscription = scenes.Events.Subscribe(sceneEvent =>
                 {
                     if (sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "Cell_0_1")
@@ -352,7 +352,7 @@ namespace OneStarMaker.Tests.Streaming
                 subscription.Dispose();
                 subscription = null;
                 await AssertStagesAsync(sink, "Cell_0_1", "(d)(g)",
-                    ("Deferred", TelemetryLevel.Verbose), ("AlreadyDeferred", TelemetryLevel.Verbose), ("Completed", TelemetryLevel.Verbose));
+                    ("AlreadyUnloading", TelemetryLevel.Verbose), ("Completed", TelemetryLevel.Verbose));
 
                 // (f)・(g) options なしの Remove は Summary。撤去中への合流（AlreadyUnloading）は Verbose。
                 await Within(backend.RequestAdd("Cell_1_1", 0));

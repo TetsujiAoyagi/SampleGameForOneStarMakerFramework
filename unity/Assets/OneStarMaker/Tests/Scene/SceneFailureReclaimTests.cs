@@ -260,8 +260,8 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC16（相手が祖先自身）: Cell_A の Add が Season を自動生成し、Cell_A の PreLoad の間に Season を直接 Add する（合流するだけ）。
-        /// Cell_A の PreLoad が投げても、追加の発行なしで Season は Ready に達する（祖先を進める実行者が Cell_A の手順だけではない）。
+        /// AC16（相手が祖先自身）: Cell_A の Add が Season を自動生成し、Season の実体のロードの間に Season を直接 Add する（合流するだけ）。
+        /// Season は Cell_A を待たずに Ready に達し、その後に始まった Cell_A の PreLoad が投げても残る。
         /// </summary>
         [UnityTest]
         public IEnumerator AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady()
@@ -280,12 +280,17 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
             LogAssert.Expect(LogType.Exception, new Regex("ss1 cell a preload fault \\(ancestor joiner\\)"));
+            var seasonGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Season"] = seasonGate;
 
             var a = Scenes.Add("Cell_A");
-            await WaitAsync("AC16 cell preloading", () => StateIs("Cell_A", SceneState.PreLoading));
+            await WaitAsync("AC16 season loading", () => StateIs("Season", SceneState.Loading));
             var seasonRequest = Scenes.Add("Season");
-            Assert.That(seasonRequest.Instance, Is.SameAs(Scenes.Find("Season")), "AC16: the direct Add joins the auto-created Season");
-            Assert.That(StateIs("Season", SceneState.PreLoaded), Is.True, "AC16: Season waits for Cell_A's flow");
+            Assert.That(seasonRequest.Instance, Is.SameAs(a.Instance!.Parent), "AC16: the direct Add joins the auto-created Season");
+            seasonGate.TrySetResult();
+            await WaitAsync("AC16 cell preloading", () => StateIs("Cell_A", SceneState.PreLoading));
+            Assert.That((await Within(seasonRequest)).HasReachedReady, Is.True, "AC16: Season does not wait for Cell_A");
+            Assert.That(a.Status, Is.EqualTo(SceneRequestStatus.Pending));
 
             cellGate.TrySetException(fault);
             var failure = NotReady(await CaptureAsync(a.AsUniTask()), "AC16: Cell_A");
@@ -327,7 +332,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// AC7・N3: Ready の P の NecessaryAlways の子 N を外して作り直し、作り直した N の OnStabled が投げても、生成を終えた P は残る。
-        /// 往復で P の群の member が増えない（終わった子を群に持たない）。
+        /// 往復で個体の数が増えない（終わった子を持ち続けない）。
         /// </summary>
         [UnityTest]
         public IEnumerator RecreatedNecessaryChildFault_KeepsReadyParent()
@@ -345,17 +350,17 @@ namespace OneStarMaker.Tests.SceneSystem
             };
 
             var parent = await Within(Scenes.Add("P"));
-            Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(2), "P's group is {P, N}");
+            Assert.That(Director.LiveGenerationCount, Is.EqualTo(2), "P and N");
 
-            // 成功する往復を 2 回。P の群は育たない。
+            // 成功する往復を 2 回。終わった子は残らず、P は変わらない。
             for (var round = 0; round < 2; round++)
             {
                 var n = Scenes.Find("N")!;
                 Assert.That((await Within(Scenes.Remove(n))).Reason, Is.EqualTo(SceneEndReason.Removed));
-                Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(1), "the ended N leaves P's group (round " + round + ")");
+                Assert.That(Director.LiveGenerationCount, Is.EqualTo(1), "the ended N is not kept (round " + round + ")");
                 var renewed = await Within(Scenes.Add("N"));
                 Assert.That(renewed.Parent, Is.SameAs(parent), "the recreated N is under the same P");
-                Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(1), "the recreated N does not join the finished P's group");
+                Assert.That(parent.IsAvailable, Is.True, "P stays ready");
             }
 
             // 作り直した N の失敗は N だけを回収する。
@@ -366,17 +371,17 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failed.End.Reason, Is.EqualTo(SceneEndReason.Failed));
             await HoldAsync("P stays after the recreated N failed",
                 () => parent.IsAvailable && parent.WhenEnded.Status == UniTaskStatus.Pending && !Director.ContainsScene("N"));
-            Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(1));
+            Assert.That(Director.LiveGenerationCount, Is.EqualTo(1), "only P is left");
         });
 
         // ─── Remove の失敗の決着（AC10・AC15 を Solo の直接の撤去の外へ） ───
 
         /// <summary>
-        /// AC15・T9: Unity ロードの間（締切の後）に Remove した個体が Ready の後の撤去で解放に失敗する。最初の Remove もその例外で決着し、
-        /// 個体は Ended を出さない。
+        /// AC15・T9: Unity ロードの間に Remove した個体が、段の戻りの後の撤去で解放に失敗する。最初の Remove もその例外で決着し、
+        /// 要求は NotReady（Removed）で解放の例外を添える。個体は Removed を通知しない。
         /// </summary>
         [UnityTest]
-        public IEnumerator DeferredRemoveReleaseFailure_FirstRemoveFails()
+        public IEnumerator RemoveWhileLoading_ReleaseFailure_FirstRemoveFails()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -391,8 +396,11 @@ namespace OneStarMaker.Tests.SceneSystem
             LogAssert.Expect(LogType.Exception, new Regex("ss1 deferred removal release fault"));
             loadGate.TrySetResult();
 
-            var instance = await Within(request);
-            Assert.That(instance.HasReachedReady, Is.True, "T9: the request is Ready");
+            var instance = request.Instance!;
+            var notReady = NotReady(await CaptureAsync(request.AsUniTask()), "T9: the request");
+            Assert.That(notReady.End.Reason, Is.EqualTo(SceneEndReason.Removed), "T9: the request ends with the removal");
+            Assert.That(notReady.CleanupFailure, Is.SameAs(releaseFailure), "T9: the request carries the release exception");
+            Assert.That(instance.HasReachedReady, Is.False);
             Assert.That(ReleaseFailedInner(await CaptureAsync(removal.AsUniTask())), Is.SameAs(releaseFailure), "AC15: the first Remove fails with the release exception");
             Assert.That((await Within(instance.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ReleaseFailed), "SS-2 AC6: ends ReleaseFailed");
             Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(0));
@@ -439,7 +447,8 @@ namespace OneStarMaker.Tests.SceneSystem
         /// <summary>
         /// N5・AC7・§4.4: 根 P の OnLoaded が投げる（P は WaitLoadChildScene で Active でない）。回収の取消の掃除が NA の子 A・B の撤去を始め、
         /// A の PreUnload が投げても（revision 13: 例外はログし、hook は呼び直さない）、回収は A・B を外して P の掃除まで進む。
-        /// 要求は元の例外、P は Failed、A は Removed（先に遅らせた Remove の決定）、B は ParentRemoved で終わり、同じ名前の再発行は上限の frame の中で Ready になる。
+        /// 要求は元の例外、P は Failed、A と B は ParentRemoved（A への遅らせた Remove は効く前で、A は親に連れられて終わる）で終わり、
+        /// 同じ名前の再発行は上限の frame の中で Ready になる。
         /// </summary>
         [UnityTest]
         public IEnumerator RootLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes()
@@ -482,8 +491,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.That(NotReady(await CaptureAsync(request.AsUniTask()), "request to P").End.Failure, Is.SameAs(loadedFault), "the request fails with the original exception");
             Assert.That((await Within(root.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
-            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), "A ends (the deferred Remove decided Removed first)");
-            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "the deferred Remove settles");
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "A ends with P");
+            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "the deferred Remove settles with the same end");
             Assert.That((await Within(b.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends");
             Assert.That(childPreUnloads, Is.EqualTo(1), "A's PreUnload is called once and not called again (revision 13)");
             Assert.That(Director.ContainsScene("P") || Director.ContainsScene("A") || Director.ContainsScene("B"), Is.False, "nothing is left");
@@ -494,7 +503,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// N5・AC7・§4.4: 3 階層（P → M → A・B、全部 NecessaryAlways の群）。M の OnLoaded が投げ、取消の掃除が P から M へ再帰した先で
-        /// A の PreUnload が投げる。回収は止まらず（revision 13）、A・B・M・P を外す。
+        /// A の PreUnload が投げる。回収は止まらず（revision 13）、A・B・M・P を外す。失敗した M と、M を必須とする P は Failed で終わる。
         /// </summary>
         [UnityTest]
         public IEnumerator NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes()
@@ -551,7 +560,9 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.That(NotReady(await CaptureAsync(request.AsUniTask()), "request to P").End.Failure, Is.SameAs(loadedFault), "the request fails with the original exception");
             Assert.That((await Within(root.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
-            Assert.That((await Within(m.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "M ends");
+            var middleEnd = await Within(m.WhenEnded);
+            Assert.That(middleEnd.Reason, Is.EqualTo(SceneEndReason.Failed), "M ends with its own failure");
+            Assert.That(middleEnd.Failure, Is.SameAs(loadedFault));
             Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "A ends");
             Assert.That((await Within(b.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends");
             Assert.That(childPreUnloads, Is.EqualTo(1), "A's PreUnload is called once and not called again (revision 13)");
@@ -632,7 +643,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That((await Within(instances[0].WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
             for (var i = 1; i < instances.Length; i++)
             {
-                Assert.That((await Within(instances[i].WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "every child ends");
+                Assert.That((await Within(instances[i].WhenEnded)).Reason,
+                    Is.EqualTo(i == 2 ? SceneEndReason.Failed : SceneEndReason.ParentRemoved), "M ends with its own failure and every other child follows");
             }
 
             Assert.That(xPreUnloads, Is.EqualTo(1), "X's PreUnload is called once (revision 13)");
@@ -704,12 +716,13 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// revision 13（設計レビューの境界 2）: 根 P の OnLoaded が投げた時、Unity ロード中の IncrementalAlways の子 I は、ロードの後に自分の
-        /// Ready の後の撤去（回収の予約）で外れる。その撤去も親の失敗に由来するので、I の PreUnload が毎回投げても呼び出しは 1 回で、
-        /// 実体の解放 1 回・ParentRemoved まで進む。要求は元の例外を持つ。
+        /// revision 13（設計レビューの境界 2）: 根 P の OnLoaded が投げた時、ロード中の IncrementalAlways の子 I は、今の段の戻りの後で外れる。
+        /// I が OnInitialize を済ませていれば、OnLoaded の途中でも OnPreUnLoaded が 1 回だけ呼ばれ、それが投げても片付けは進む。
+        /// 実体のロードの途中（Game の hook がまだ始まっていない）なら OnPreUnLoaded は呼ばれない。どちらも、実体の解放 1 回・ParentRemoved まで進み、
+        /// 要求は元の例外を持つ。
         /// </summary>
         [UnityTest]
-        public IEnumerator RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce()
+        public IEnumerator RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce([Values(false, true)] bool hooksStarted)
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("I", "P", LoadType.IncrementalAlways));
@@ -717,7 +730,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var loadedGate = new UniTaskCompletionSource();
             var loadedEntered = false;
             var childGate = new UniTaskCompletionSource();
-            Director.SceneLoadGates["I"] = childGate;
+            var childLoadedEntered = false;
+            if (!hooksStarted)
+            {
+                Director.SceneLoadGates["I"] = childGate;
+            }
+
             var childPreUnloads = 0;
             var childUnloads = 0;
             Factory.OnCreated = created =>
@@ -733,6 +751,15 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
                 else if (IsScene(created, "I"))
                 {
+                    if (hooksStarted)
+                    {
+                        created.LoadedAction = _ =>
+                        {
+                            childLoadedEntered = true;
+                            return childGate.Task;
+                        };
+                    }
+
                     created.PreUnLoadAction = () =>
                     {
                         childPreUnloads++;
@@ -749,18 +776,22 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of I .*ss1 IA child PreUnload always fails"));
+            if (hooksStarted)
+            {
+                LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of I .*ss1 IA child PreUnload always fails"));
+            }
+
             LogAssert.Expect(LogType.Exception, new Regex(Regex.Escape(loadedFault.Message)));
 
             var request = Scenes.Add("P");
-            await WaitAsync("P OnLoaded entered and I loading", () => loadedEntered && StateIs("I", SceneState.Loading));
+            await WaitAsync("P OnLoaded entered and I loading", () => loadedEntered && (hooksStarted ? childLoadedEntered : StateIs("I", SceneState.Loading)));
             var child = Director.GetCurrentInstance("I")!;
             loadedGate.TrySetResult();
             childGate.TrySetResult();
 
             Assert.That(NotReady(await CaptureAsync(request.AsUniTask()), "request to P").End.Failure, Is.SameAs(loadedFault), "the request fails with the original exception");
             Assert.That((await Within(child.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "I ends ParentRemoved");
-            Assert.That(childPreUnloads, Is.EqualTo(1), "I's PreUnload is called once");
+            Assert.That(childPreUnloads, Is.EqualTo(hooksStarted ? 1 : 0), "I's PreUnload is called once if its hooks had started");
             Assert.That(childUnloads, Is.EqualTo(1), "I's Unity scene is released once");
             await WaitAsync("nothing left", () => !Director.ContainsScene("P") && !Director.ContainsScene("I"));
         });
@@ -969,18 +1000,21 @@ namespace OneStarMaker.Tests.SceneSystem
                 await WaitAsync(childId + " PreUnloading", () => StateIs(childId, SceneState.PreUnloading));
 
                 loadedGate.TrySetResult();
-                var result = await CaptureAsync(request.AsUniTask());
                 if (failParent)
                 {
+                    // 失敗した親は、先に外し始めた子の終わりを待つ。
+                    await HoldAsync(parentId + " waits for " + childId, () => request.Status == SceneRequestStatus.Pending && Director.ContainsScene(parentId));
+                    preUnloadGate.TrySetResult();
+                    var result = await CaptureAsync(request.AsUniTask());
                     Assert.That(NotReady(result, "request to " + parentId).End.Failure, Is.SameAs(parentFault), "the request fails with the parent's exception");
                     await WaitAsync(parentId + " reclaimed", () => !Director.ContainsScene(parentId));
                 }
                 else
                 {
-                    Assert.That(result, Is.Null, "the request reaches Ready");
+                    Assert.That(await CaptureAsync(request.AsUniTask()), Is.Null, "the request reaches Ready");
+                    preUnloadGate.TrySetResult();
                 }
 
-                preUnloadGate.TrySetResult();
                 var removeResult = await CaptureAsync(removal);
                 var outcome = removeResult == null
                     ? "succeeded"
@@ -1108,7 +1142,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// N6・S3・T8: 締切の前（PreLoad の間）に Remove して群を取り消し、取消の掃除で AfterUnload の hook が投げる（生成の失敗の回収の外）。
+        /// N6・S3・T8: PreLoad の間に Remove して必須の子ごと取り消し、取消の掃除で AfterUnload の hook が投げる（生成の失敗の回収の外）。
         /// 合流した 2 つの要求と Remove は待ち続けずに決着し、片付けの例外を解放の失敗として運ばない。同じ名前は隔離されない。
         /// </summary>
         [UnityTest]
@@ -1146,7 +1180,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// T7・N5・S1: 親の無い R の OnPreLoaded が、群の取消によらない OperationCanceledException を締切の前に投げる。
+        /// T7・N5・S1: 親の無い R の OnPreLoaded が、頼まれていない OperationCanceledException を投げる。
         /// 取消の token は立っていないので取消として扱わず、要求は Failed（その例外）で決着し、1 回ログされる。
         /// </summary>
         [UnityTest]
@@ -1170,6 +1204,47 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failure.End.Failure, Is.InstanceOf<OperationCanceledException>(), "T7: Failure is the hook's exception");
             Assert.That(failure.End.Failure!.Message, Does.Contain("ss1 hook's own timeout"));
             await WaitAsync("R reclaimed", () => !Director.ContainsScene("R"));
+        });
+
+        /// <summary>
+        /// 祖先 P を作った要求 D を取り下げた後、P の hook が、頼まれていない取消の例外を自分で投げる。P を求めている要求は、その例外で
+        /// 決着し、P は残らず、同じ名前をまた出せる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AncestorOwnCancellation_AfterItsCreatorWithdrew_FailsTheRemainingRequest()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("D", "P", LoadType.OnDemand));
+            var gate = new UniTaskCompletionSource();
+            var fault = new OperationCanceledException("the ancestor's own timeout");
+            Factory.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity == "P")
+                {
+                    created.PreLoadAction = async _ =>
+                    {
+                        await gate.Task;
+                        throw fault;
+                    };
+                }
+            };
+            LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+            using var withdraw = new CancellationTokenSource();
+            var creator = Scenes.Add("D", withdraw.Token);
+            await WaitAsync("P preloads", () => StateIs("P", SceneState.PreLoading));
+            var remaining = Scenes.Add("P");
+            withdraw.Cancel();
+            Assert.That((await creator.Outcome).Status, Is.EqualTo(SceneRequestStatus.Withdrawn));
+            Assert.That(remaining.Status, Is.EqualTo(SceneRequestStatus.Pending));
+            gate.TrySetResult();
+
+            var failure = await NotReadyAsync(remaining);
+            Assert.That(failure.End.Reason, Is.EqualTo(SceneEndReason.Failed));
+            Assert.That(failure.End.Failure, Is.SameAs(fault), "the exception the hook threw");
+            await Within(remaining.Instance!.WhenEnded);
+            Assert.That(Director.ContainsScene("P") || Director.ContainsScene("D"), Is.False);
+            Factory.OnCreated = null;
+            Assert.That((await Within(Scenes.Add("P"))).IsAvailable, Is.True, "the same name works again");
         });
 
         // ─── 合流した子・名前で求めた NecessaryAlways の子・取消の掃除の途中の停止 ───
@@ -1349,7 +1424,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC15: 名前で出した Remove が撤去の所有を取った後に、個体を指した Remove が合流し、撤去が解放で失敗する。どちらも同じ例外で決着する。
+        /// AC15: 名前で出した Remove が撤去を始めた後に、個体を指した Remove が合流し、撤去が解放で失敗する。どちらも同じ例外で決着する。
         /// </summary>
         [UnityTest]
         public IEnumerator RemoveReleaseFailure_JoinedRemoveFails()

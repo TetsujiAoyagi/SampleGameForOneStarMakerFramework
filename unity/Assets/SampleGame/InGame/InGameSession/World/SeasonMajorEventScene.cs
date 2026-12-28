@@ -28,7 +28,7 @@ namespace SampleGame.InGame.World
     /// <para>
     /// 回収は Framework の <c>Scene(id)</c> 所有の経路に任せ、ここでは <c>Stop</c> しない: unload の開始（PreUnloading）で
     /// instance が壊れ、その後で Unity Scene の unload と source の解放（ReleaseScene）が進む。
-    /// 親の生存は確かめない。Season の unload 中に Stable に達して起動しても、保留された unload の同じ経路が壊す。
+    /// 親の生存は確かめない。閉じた Season の下では Stable に達しないので起動せず、起動した後に Season が外れれば同じ経路が壊す。
     /// </para>
     /// <para>
     /// Stable の時点で既に完了の体積の中にいる物体は、出て入り直すまで完了にしない（受付の前の進入は捨てる）。
@@ -95,8 +95,8 @@ namespace SampleGame.InGame.World
 
         protected override async UniTask OnLoadedImpl(CancellationToken ct)
         {
-            // OnLoadedImpl はキャンセル窓の外なので、この Scene の unload はロードの完了まで保留され、
-            // ReleaseScene がロードの完了より前に起きない。handle は個別に Release せず、Scene の ReleaseScene に任せる。
+            // 途中で外されても、この Scene の片付けは OnLoadedImpl の戻りを待ってから始まるので、
+            // ReleaseScene が下の読み込みの完了より前に起きない。handle は個別に Release せず、Scene の ReleaseScene に任せる。
             foreach (var (_, _, assetName) in _anchors)
             {
                 if (_sources.ContainsKey(assetName))
