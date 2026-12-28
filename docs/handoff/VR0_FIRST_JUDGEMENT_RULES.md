@@ -6,7 +6,7 @@
 - status: `B`（revision 1 の実装を完了。発見 C と独立レビューの前）
 - branch: `claude/vr-0-first-judgement-rules` → `develop`
 - implementation base commit: 18cc6e61f7605396b421d89926e206c9dbe8f3e0
-- implementation head commit: この票を含む commit
+- implementation head commit: 6c5017b7e6eb1332adad800285ebca2991601c5d
 - A3 凍結記録: owner（root）が 2026-12-29 にチャットで、外部計画レビューの確認の後の凍結を指示した。2 巡目の結論は阻害 0 件で、直す指摘も無い。レビュー済みの計画 `be77e7bc020119c49ce134732f05a8a061a24782` の §1〜§5 を revision 1 として凍結する
 - risk: `high`（プログラム §0 と同じ。誤った成功を判定へ持ち込む規則は、以後の全スライスに効く）
 - owner: root（依頼者）
@@ -15,7 +15,7 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: すべて未生成
 - 引継ぎ票:
   - 次の担当: 発見 C と独立レビュー。別々の新しい session が、同じ head を互いの所見なしで読む。動作確認は対象なし。
-  - 読む範囲: 発見 C は既定（§0〜§8）。独立レビューはこの票も PR も読まず、進行役が implementation base / head から作る blind の packet（凍結した §1〜§5、完全 diff、機械検査の結果）だけで始める。§5.3 と §6 は packet に入れない。
+  - 読む範囲: 発見 C は既定（§0〜§8）。独立レビューはこの票も PR も読まず、進行役が implementation base / head から作る blind の packet（凍結した §1〜§5.2、完全 diff、機械検査の結果を含む §6）だけで始める。A2 の疑念候補が在る §5.3 は packet に入れない。
   - 次の作業: 発見 C は、渡された SHA・clean な HEAD・PR #373 の状態ブロックを照合し、§4 の文案と規則の 4 file、§3 の責務マップ、AC3 を突き合わせる。§6 の「文案との差」の 3 点が、採る条件・保留の条件・費用の区分を変えていないかも見る。
   - 出口: 阻害の指摘が無ければ判定 C へ、在れば B へ戻す。判定 C は AC1〜AC3 を取る。AC1・AC2 は未実行。
   - 必要な権限: 読むだけ。Unity・Player・探索の起動は要らない。判定 C の AC2 は `evidence stage` を使う。task は `vr-0-first-judgement-rules` の名前で照会して `unregistered` だったので、保存の前に `workflow-task.ps1` の `start` が要る。
