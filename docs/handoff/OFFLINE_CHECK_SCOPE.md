@@ -3,15 +3,15 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A3` 凍結済み（revision 6）
+- status: `B` 実装完了。hosted Actions 動作確認待ち
 - branch: `codex/offline-check-scope`。PR の base は `develop`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
-- implementation head commit: 未固定
+- implementation head commit: `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169`
 - risk: `normal`（製品・公開 API の変更なし。CI の検査漏れは不変条件として重点レビューする）
 - owner: root。created: 2026-12-28。expires: 2027-02-28
 - harvest 先: workflow のコメント、[SceneKernel の README](../../tools/SceneKernelOfflineTests/README.md)、[Harness README](../../tools/Harness/README.md) の既存 CI 説明、[flow.md](../../.agents/skills/osm-workflow/references/flow.md) の T0 行
-- Phase A snapshot: この票を含む凍結 commit の HANDOFF が正本。commit SHA は Draft PR #369 の状態欄で渡す。Git 管理外の取得案内は同一 PC の進行役へ渡し、受取側の確認は次担当が行う。Phase B result・検証証拠・blind bundle は未生成。A2 は固定 base と checkout 外の初稿を使用
-- 引継ぎ票: 次担当は Phase B 実装担当。別 session で凍結 commit と §0 の base を照合し、§4、§5 に従って実装・検証入口を整える。この票を含む commit が引継ぎ版。Harness の復旧運用と統合後測定は revision 6 に含む。
+- Phase A snapshot: revision 6。凍結 commit `158c8a4d54a29fd70aa0165dac240366888ae360` の HANDOFF §0〜§5 を Git blob で確認し、この PC の固定コピーも同一 blob と照合済み。Phase B result は implementation head と §6。hosted 動作確認の証拠と blind bundle は未生成。
+- 引継ぎ票: 次担当は hosted Actions 動作確認担当（別 session）。§0、§5、§6 を読み、PR の引継ぎ commit と checkout を照合してから §5 を実行する。GitHub Actions の run/job を読む権限、隔離ブランチへの push、検証用 Draft PR の作成・終了権限を使う。隔離の seed と fixture は使い捨てとし、検証 run が成立しない場合は §5 に従い Phase A へ戻す。
 
 - 凍結記録: owner は 2026-12-28 に「そのあとで凍結頼む」と指示。Harness 復旧の担当・きっかけ・発見方法と統合後の省略率測定を反映した revision 6 を凍結する。直前に提示した検証専用 Draft PR 1件に限り `develop` 以外の base を認める。既存の pr-base 検査を適用し、検証用 PR はマージせず証拠取得後に閉じる。製品・実装 PR の base は `develop`。
 
@@ -184,7 +184,22 @@ B はまず #362 既存ケースを保ち、Git と inventory、限定 csproj �
 
 ## 6. Phase B 実装結果
 
-未着手
+- 固定対象は §0 の implementation head。凍結版 §0〜§5 に従い、追跡された OfflineTests の自動発見、SceneKernel の既存11群、PR merge の第1親・push の `before` に対する差分、csproj と実行時入力の選別を実装した。
+- Harness の初回監査は workflow から suite、module、fixture、scenario driver の呼び出しをたどって実 checkout の読み先を確認した。監査済み値は実装 head の入力 tree と一致。比較状態と選択結果、対象 SHA を scope summary に表示し、既存 README に復旧と14日間の集計を記載した。
+- 必須の検証 step は選別 step の JSON、件数、行、厳密な boolean 文字列を確認する。ジョブへの転送後に Analyzer/Harness のフラグが欠けた場合は実行し、matrix JSON が欠けた場合は評価が失敗する。audit 内の scope suite は checkout 成功かつ取消なしで実行する。
+- Windows で Git の特殊パスを検証する fixture は Git tree だけで作った。Git fixture と出力契約を別の区画に置き、共有 fixture と単一の suite 入口は維持した。
+
+| ローカル検証 | 結果 |
+| --- | --- |
+| `pwsh -NoProfile -File tools/offline-test-scope.tests.ps1` | 7カテゴリ、407アサーション通過。実装 head の clean checkout で通過。並行 SceneKernel の優先度を下げた再計測は Windows で30.8秒 |
+| `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef origin/develop` | エラー0、警告0。検査8は対象外 |
+| `pwsh -NoProfile -File tools/docs-audit.ps1` | エラー0、既存 HANDOFF の警告7 |
+| 実 Git 差分の再生と出力検証 | #362 は .NET 16枠・Analyzer/Harness を選択。#365 の2パス、#366 の8パスは監査済み値と一致し追加0件。実装 head 自体は .NET 16枠・Analyzer/Harness を選択し、step 出力検証も通過 |
+| 既存 .NET offline / Analyzer | 5プロジェクト計118件通過。Analyzer の配布 DLL・importer 照合、locked restore、Release build、compile probes 通過（SDK 8.0.302） |
+| SceneKernel | 既存11群290件通過。`--list` で既定290件を重複なく覆い、`k2a-wide` 専用33件を含まないことを照合した。一部の群は `DOTNET_PROCESSOR_COUNT=4` で実行し、重複起動は後発分を取り消した。 ローカル同時実行の最長は k1b-grid-abandon の 2284.4 秒。hosted での30分の枠は §5 の動作確認で照合する。 |
+| CI の既存 Harness / contract-audit offline suites | 11本、計266件通過。Unity 系の fixture は fake runner を使用 |
+
+未実施は §5 の hosted Actions 動作確認、Unity Editor コンパイル確認・Unity バッチテスト・Unity Build、判定 C、C′、マージ。全回帰ゲートは §5 の適用除外。hosted 動作確認担当は、本 PR の全選択 run と、隔離 push・隔離 Draft PR の run を取得する。隔離 push では専用 seed 上だけで Harness 比較値を再計算し、0件、部分選択、選別失敗、検証後のフラグと matrix の欠落を確認する。隔離 Draft PR では本 PR と共通の選別器・workflow で、第1親の前進と第2親の一致を確認する。検証用差分は #369 から外し、検証専用 Draft PR 1件は証拠取得後にマージせず閉じる。
 
 ## 7. Phase C
 
