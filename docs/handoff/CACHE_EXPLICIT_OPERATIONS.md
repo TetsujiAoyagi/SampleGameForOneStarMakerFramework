@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C の E1 が不成立。原本を保存し検証経路を差し戻し）
+- status: `B`（E1 検証経路の修正と限定 T1 が完了。動作確認へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
-- implementation head commit: `f268597bd73cde9b65eb5e96a721af9c715523c5`
+- implementation head commit: `2ba96be4da43cf74379623efb8ad96481477e13f`
 - develop 取り込み前の revision 3 実装 base / head は `30d5984b4049654313d1a292d3381a183ff7b422` / `8ec814f54ea47c310557a13a90367f42e9dd7c6d`。凍結 snapshot の対象版と取り込み前の証拠はこの組を保持する。
 - revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
@@ -30,10 +30,11 @@
 - 差し戻し修正後の Smoke 原本: `smoke-r3-f268597b.json`。ローカル固定済み（未昇格）。
 - revision 3 修正差分の所見原本: `phase-c-findings-r3-f268597b.json`。別々に確定した発見 C と C′ の所見をローカル固定済み（未昇格）。
 - 初回 E1 試行の原本は `phase-c-e1-f268597b-originals.json`、所見と全原本 inventory は `phase-c-e1-f268597b-findings.json`。ローカル固定済み（未昇格）。
+- E1 検証経路修正後の Phase B 証拠は `phase-b-r3-2ba96be4.json`。完全差分、修正差分、T0・限定 T1 をローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: Phase B の検証経路修正担当（判定とは別 session）。
-  - 次の作業: 凍結契約と E1 試行原本から、Play 入場後に Refresh を実行して描画を採る順序と、終了の観測・失敗時の復元を修正する。前回の専用 checkout の Play route は原本に従って復元状態を確認する。
-  - 必要な権限と停止規則: 凍結済みの操作、表示、終了、復元の条件を維持する。検証経路の修正は B 適応。条件自体を満たす方法が成立しない場合は Phase A へ返す。判定用の E1、限定 run、patch、全回帰は修正差分のレビュー後。
+  - 次の担当: Phase B 後の動作確認（修正担当と別の新規 session）。
+  - 次の作業: 修正後の固定版、凍結契約と原本を取得して、新規 RunId と新しい分離 checkout で Smoke を行う。E1 検証経路の修正差分はその後に発見 C と C′ が別々に確認する。
+  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1 と NTFS を使う。初回 E1 の checkout は原本保全のため再利用しない。判定の限定 run、誤実装 patch と E1 の再取得はレビュー収束後。
 
 ## 1. 目的と対象外
 
@@ -305,6 +306,12 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 2 件は既存の C1 検証と後続入力の受け渡しを具体化する。分割、目的、責務、公開面、受け入れ境界は変わらず、独立 A2 と外部計画レビューの取り直しは不要と判断した。
 
 ## 6. Phase B 実装結果と動作確認
+
+### Revision 3 の E1 検証経路修正
+
+- Phase B `/root/phase_b_fix`（`gpt-6.1-terra`）が driver と既存の Editor probe を修正した。Play 入場後の初回 Busy を観測し、transaction の空きを確認した後に製品 Refresh で新しい実描画を得る。終了の到達は probe が log に書く Editor の `EnteredEditMode` で確認する。
+- raw 設定と有効な経路を別に読み、すでに Source を使う場合は route を書き換えない。終了観測に失敗しても復元・読戻しを試み、主処理と片付けの失敗をそれぞれ保存する。初回の専用 checkout は保全中。Unity API への null 書込は空値を残し、開始前の未設定と一致しなかった。保全した checkout を次の実測では使わない。
+- 固定実装 `2ba96be4da43cf74379623efb8ad96481477e13f`。PowerShell 構文と両監査のエラー 0 を確認。描画あり限定 T1 は 903 Passed、failed / skipped / inconclusive 0、凍結必須 49 と追加 2 leaf を含み、Unity・runner は自然終了した。修正後の E1 は判定 C で取得する。
 
 ### Revision 3 統合後の差し戻し修正
 
