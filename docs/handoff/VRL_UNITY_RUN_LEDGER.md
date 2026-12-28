@@ -6,7 +6,7 @@
 - status: `B`（実装済み。発見 C と独立レビュー待ち）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
-- implementation head commit: a84cf14147723715b1f306f99d39fe91e4bcf7b9
+- implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
 - A3 凍結記録: **凍結済み**。承認者は owner（依頼者）、2026-12-29、対象は revision 4（レビュー済みの版は `9a1afd4ea878ed230c254c7838690451253bcc8a`）。根拠: [外部計画の再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374#issuecomment-8166953739) が前回の 2 件の解消と阻害指摘なしを確認し、owner が「コメントを確認し、必要なら対応した後に凍結」と指示した。追加の対応は無かった。凍結の commit は、この記録・票・状態の表記だけを変え、§1〜§5 の設計・条件を変えていない（A3 統合案は revision 3。revision 1・2 は A2 の入力版で、commit していない）
 - risk: `high`（PC 上の全 Unity test run が通る runner の変更で、記録の誤りは誤った採用の元になる）
 - owner: root（依頼者）
@@ -309,9 +309,10 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 - 確認（offline だけ。どれも終了コード 0・失敗 0）: `UnityRunLedger` 8 件、`UnityTestRunner` 47 件（既存 36 件を含む）、`UnityObservation` 16、`UnityRunSlot` 16、`WatchUnityRun` 22、`ScenarioUnity` 31、`UnityGate` 21、`RegressionGateTiming` 9。既存の 7 本は変更前にも流し、全部通っていた。`contract-audit` errors 0、`docs-audit` errors 0（warnings 7 は既存）、`offline-test-scope.tests.ps1` 451 件。後の 6 本は commit の直前の作業ツリーで流し、その後の変更は `reviewedDigest` の 1 行だけ。
 - 差分 0 の確認: `UnityRunSlot.psm1`、`UnityRunSlotPolicy.psm1`、`UnityChecks.psm1`、`Scenario*.psm1`、`watch-unity-run.ps1`。`step.json`・`run-slot.json` の形と入口の引数も変えていない。test の後に、本物の置き場は作られていなかった。
 - HANDOFF との差: 契約・条件・outcome の意味に差は無い。行数だけが §3 の見積りを超えた。`run-tests.ps1` は +71（456 行。記録の失敗の扱いを 4 つの小さい関数に分けた）、`UnityRunLedger.Tests.ps1` は 416 行、`UnityTestRunner.Tests.ps1` は +311 行（見積りは +約 50、約 220、+約 170）。
-- 範囲外で見つけた事（直していない）: `UnityTestRunner.Tests.ps1` の `-Filter` は効かず、常に全件が流れる（`run-tests.ps1` を読み込む時に、同名の引数の既定値で空に戻る）。新しい `UnityRunLedger.Tests.ps1` は、読み込みの前に値を写して避けた。
+- 範囲外で見つけた事（直していない。[issue 375](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/375)）: `UnityTestRunner.Tests.ps1` と `UnityObservation.Tests.ps1` の `-Filter` は効かず、常に全件が流れる（`run-tests.ps1` を読み込む時に、同名の引数の既定値で空に戻る）。新しい `UnityRunLedger.Tests.ps1` は、読み込みの前に値を写して避けた。
+- 外部実装レビュー: [所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374#issuecomment-8167816873)（読んだ head は `a84cf14147723715b1f306f99d39fe91e4bcf7b9`）は阻害なし、軽微 1 件。採用した。Git の読み取りと終了が済んだ後に期限を過ぎると、残り 0 の待ちが成功を返し、`observed` になりえた（§2.4 の「合計 30 秒を超えたら」とのずれ）。返す直前に経過時間を確かめ、`ledger-source-has-a-time-limit` に、済んだ後に過ぎた場合を足した（直す前の code で赤、直した後で緑）。修正の後に `UnityRunLedger` 8 件と `UnityTestRunner` 47 件を流し、失敗 0。他の 6 本は流し直していない。
 - 未実行: Unity の test・Build、本物の既定の置き場への書込み、実の console の Ctrl+C、誤った実装の patch（P1〜P9）。
-- implementation head commit: a84cf14147723715b1f306f99d39fe91e4bcf7b9
+- implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
 - Phase B 担当・モデル・ベンダー: Opus 5.6・Anthropic
 
 ### 動作確認
