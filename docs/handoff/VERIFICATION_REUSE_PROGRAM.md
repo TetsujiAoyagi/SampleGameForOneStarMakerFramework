@@ -2,7 +2,7 @@
 
 ## 0. 引継ぎ票
 
-- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。revision 2、A3 統合・凍結済み。A3 凍結記録: 2026-12-28、owner の当初の「A3 統合・凍結まで、実装はまだ開始しない」と、探索の初回を前提にしない revision 2 への改訂指示に基づき、§10 の計画レビュー後にプログラムの revision 2 を凍結。個別の実装着手、B の観測を判定に使う例外、実行費、マージは未承認。
+- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。revision 2、A3 統合・凍結済み。A3 凍結記録: 2026-12-28、承認者は owner（依頼者）。[外部レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6530667676) で `9a107f75` の前回指摘 4 件の解消と新たな阻害なしを確認。owner の「コメント確認・必要な対応後に凍結」の指示により、revision 2 の凍結を確定した。対象は計画のみ。実装着手、B の観測を判定に使う例外、実行費、マージは未承認。
 - branch: `codex/verification-reuse-program` → `develop`。task: `verification-reuse-program`。
 - implementation base commit: fd587b2241f690a921208ea0eb4d42c669424a43
 - implementation head commit: 未固定
@@ -10,7 +10,10 @@
 - expires: 2027-03-31 または全項目の移管・置換時。期限に owner が継続・終了を判断する。harvest to: 工程の `flow.md` と `review-evidence.md`、各実装の `tools/SceneKernelOfflineTests/README.md`、`tools/Harness/README.md` と CI の注釈。実装した契約だけを移す。
 - A の固定入力はこの tracked 文書と上記 base、§1 の参照版。Git 外の補助入力なし。Phase A snapshot の別配布、B result、判定 Evidence、C' blind bundle は未生成。Linux での `workflow-task.ps1 start` は `store-root-unavailable`。Windows の台帳を代造せず、実ストアの操作・移行・終了はしない。利用時は対応する Windows 担当が各 task を開始する。
 - [revision 1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/f2c9580c858d484bb73cd224862097934a934bfb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) の凍結後、owner が 2026-12-28 に今後の探索頻度と初回の要否を再検討し、revision 2 を依頼した。対象はこの program の順序、保証、判定表と最初のスライスの受け入れ境界。既存スライスの凍結、工程規則、CI、他の PR に遡及しない。実装、実行予算、マージを含まない。
-- [凍結版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) と、凍結後の決定記録 `VR-r2-D1`（第 1 版、採用済み）を区別する。記録は本変更の commit 本文と [PR #372](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372) にある。§4〜6・§9 の補足は次の Phase A への入力。凍結した合否、承認の閾値、現行規則は変えない。
+- [凍結版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)の合否と時間区分を維持する。[決定記録 VR-r2-D1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/commit/9a107f750418de95faa604b66695a85161d3bded)（第 1 版、採用済み）の補足は §4〜6・§9 にある。現行の工程規則は変更しない。
+- 決定記録 `VR-r2-D2`（第 1 版、本 commit 本文と [PR #372](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372)）。[追加提案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#discussion_r5074129952) は次の VR-1 の Phase A への入力として採用。未決事項なし。
+  - §9.1 で個別承認が必要と表示された件数のうち、同じ正常版の条件群で B の T1 を除くと 60 分未満となり、他の承認理由もなくなる件数を別に数える。同じ申請の再表示は 1 件、実際の owner の介入は別集計。大きいスライスでの負担を規則化の前に確かめる。
+  - U7 の確認例に、同じ差し戻しで 30 本の patch を各 2 分取り直す一巡を加える。合計 60 分で承認表示は 1 件、T1 による分は 0 件、起動は 0 回。
 - 本プログラムの Phase A はここで停止。読む範囲は本書全体。着手順は §9 に従う。次は別途の着手指示を受けて、VR-1 専用の branch と slice HANDOFF で Phase A から始める。ここから直接 B には進まない。境界を変える場合は新 revision で A を再開する。
 
 **最初に使うのは Unity の差し戻し時。** 例えば同じ条件でまとめて流せる 1 群にテストを 1 件追加したら、判定 C の正常版は指名集合をまとめて 1 回確認する。既存の 20 本の誤実装 patch すべてが再利用条件を満たし、新しい指名に 1 本必要なら、新たに取るのは正常版 1 回と新規 patch 1 本。各行に元の実行と理由を出す。これは手順の例で、追加の短縮実績には数えない。
