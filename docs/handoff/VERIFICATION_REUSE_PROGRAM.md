@@ -2,7 +2,7 @@
 
 ## 0. 引継ぎ票
 
-- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。実装着手、現行の規則変更、実行費、B の観測を採用する例外、マージは未承認。
+- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。この文書のマージと VR-0 の Phase A の着手は、2026-12-29 に owner が「#369 のマージ後に #372 をマージし、その後 VR-0」の順で指示した。#369 は `4f3a61bb1b3070b8887939860a4c2c685b492054` で `develop` に入った（§1 と §9 の「未統合」は固定版の時点の記述）。VR-0 の凍結と実装、現行の規則変更、実行費、B の観測を採用する例外は未承認。
 - branch: `codex/verification-reuse-program` → `develop`。task: `verification-reuse-program`。
 - implementation base commit: fd587b2241f690a921208ea0eb4d42c669424a43
 - implementation head commit: 未固定
@@ -10,7 +10,7 @@
 - expires: 2027-03-31 または全項目の移管・置換時。期限に owner が継続・終了を判断する。harvest to: 工程の `flow.md` と `review-evidence.md`、各実装の `tools/SceneKernelOfflineTests/README.md`、`tools/Harness/README.md` と CI の注釈。実装した契約だけを移す。
 - A の固定入力はこの tracked 文書と上記 base、§1 の参照版。Git 外の補助入力なし。Phase A snapshot の別配布、B result、判定 Evidence、C' blind bundle は未生成。Linux での `workflow-task.ps1 start` は `store-root-unavailable`。Windows の台帳を代造せず、実ストアの操作・移行・終了はしない。利用時は対応する Windows 担当が各 task を開始する。
 - [第 2 版の凍結条件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) と [引継ぎ票・決定記録 D1、D2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3a5bf5a02bf72ff8910a2d50a478f5fa345b0ee8/docs/handoff/VERIFICATION_REUSE_PROGRAM.md#L3-L17) はそのまま保存。[K2c 進行役の報告](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#issuecomment-8151445662) を受け、今後の着手順と試行の記録方法は第 3 版に更新した。既存のスライス・他の PR に遡及しない。
-- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。次は別途の着手指示を受けて `VR-0` の計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
+- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。次は `VR-0` の計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
 
 **最初に減らすのは、判定 C の初回に繰り返す検査。** 例えば CI が既に実行した通常の .NET の検査が当該条件を満たせば、判定担当が原本を照合し、その検査本体のローカル起動は 0。測定が別に必要なら測定だけ残す。追加の比較が要る時は、どの保証を確認するかを費用の申請前に確かめる。
 
