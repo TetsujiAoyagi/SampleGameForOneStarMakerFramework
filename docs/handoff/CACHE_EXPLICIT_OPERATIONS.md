@@ -3,28 +3,28 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 3 計画案、未凍結。revision 2 が最後の凍結版）
+- status: `A`（A3 凍結済み、revision 3。別 session の Phase B へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
 - implementation head commit: `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`
-- revision 3 の A3 凍結判断: 未決。外部計画レビュー 1 巡目の所見は §5.1 に反映済みで、修正差分の外部再確認待ち。現行の計画案は §2・§4・§5 の revision 3 追記と §5.1 の A2 採否を読む。凍結済みの §1〜§5 の正本は下記の revision 2 の契約の写しを使う。
+- revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
 - risk: `high`（共有 cache の lock・lease と明示的な削除、既存の Runtime 公開入口）
 - owner: root
 - created: 2026-12-28
 - expires: 2027-02-28 または置換 revision
 - harvest to: [Architecture 13](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Architecture 35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[S5 program](EDITOR_WORKFLOW_PROGRAM.md) §5・§8、README「試す」
-- Phase A snapshot の取得案内・状態: 元 PC の `phase-a-r2.json` と未昇格 package はこの PC から未取得。凍結 commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` の §1〜§5（§5.1 のレビュー記録を除く）を、§0 が名指しする計画 commit と照合した。同一内容の契約の写しを Phase B result に同梱した。
+- revision 2 の Phase A snapshot の取得案内・状態: 元 PC の `phase-a-r2.json` と未昇格 package はこの PC から未取得。凍結 commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` の §1〜§5（§5.1 のレビュー記録を除く）を、§0 が名指しする計画 commit と照合した。同一内容の契約の写しを Phase B result に同梱した。
 - Phase B result: `phase-b-review-r1.json` で受取側が別プロセスから取得し、payload 全17点と T0・限定 T1・Smoke の生成元13点を照合した。ローカル固定済み（未昇格）。初回の原本は `phase-b-result.json` で取得できる。
 - Phase C の記録: 固定レビュー入力は `phase-c-review-input-r1.json`。所見と初回の差し戻し決定は `phase-c-findings-r1.json`、Phase A への差し戻しは `phase-a-return-r1.json`。同じ PC の S5-c2 取得案内でローカル固定・読み戻し済み（未昇格）。
 - Phase A 受取照合: 4 件の案内を別 PowerShell プロセスで取得し、期待 package SHA-256、固定 base/head、発見 C と独立 C′ の原本・差し戻し判断、固定レビュー入力の manifest 記載 23 点、Phase B の manifest 記載 16 点（manifest 本体を含めて 17 点）を確認した。Phase B と C の製品差分は Git と一致。Phase B 差分には当時の HANDOFF が加わり、C では契約の写しと事実記録を別に収録する。凍結契約は両 bundle および §0 が指す凍結・計画 commit と同じ内容。T1 XML 881 Passed、失敗・スキップ・Inconclusive 0、Smoke の `Written` と 1,048,576 bytes の保存、双方の原本コピーが一致した。
-- revision 3 の凍結済み Phase A snapshot: 未生成。A2 は同一 PC の固定 A1 copy を使用。
+- revision 3 の Phase A snapshot: `phase-a-r3.json` でローカル固定済み（未昇格）。凍結対象の計画 commit の §1〜§5 を別 PowerShell プロセスで取得し、契約と manifest の SHA-256 を照合した。同一 PC・同一 Windows ユーザーの Phase B、Phase C、独立レビュー・証拠監査の担当に渡す。受取側は開始時に別プロセスで取得・照合する。
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - 引継ぎ票:
-  - 次の担当: Phase A3 の owner。Draft PR で外部計画レビューの修正差分が確認された後、revision 3 の凍結可否を明示する。
-  - 次の作業: §2・§4・§5 の revision 3 と §5.1 の A2 採否を照合する。合意する境界は、2 つの Runtime overload の追加、書込開始前までの取消と開始済み処理の終結、`Usage` の観測、C1〜C5 と既存の判定範囲。
-  - 必要な権限と停止規則: owner の明示判断まで Phase A の未凍結案。凍結の後も、新しい Phase B の指示を受けて実装を開始する。判定 C はレビュー収束後に描画可能な Windows Unity Editor・分離した NTFS cache で行う。独立担当の固定入力と所見の分離を保つ。
+  - 次の担当: Phase B 実装（別 session、凍結済み revision 3）。
+  - 次の作業: 通知された引継ぎ SHA、clean HEAD、Draft PR #368 の状態と §0 の実装 base / head を照合し、`phase-a-r3.json` の凍結契約を取得する。現在の実装を出発点に §2〜§5 の明示書込と C1〜C5 を実装し、T0・描画あり限定 T1 を記録する。固定した新しい実装 head と、動作確認担当が使う Smoke の経路を引き渡す。
+  - 必要な権限と停止規則: Git・PR、Windows の描画可能な Unity Editor、分離した NTFS cache を使う。計画外の公開 API・依存・所有・保存形式・lease 順序または保証の変更が必要なら Phase A に戻す。E1 と誤実装 patch は判定 C の担当が実行する。判定 C、全回帰、Phase D と task 終了は別の指示を待つ。
 
 ## 1. 目的と対象外
 
