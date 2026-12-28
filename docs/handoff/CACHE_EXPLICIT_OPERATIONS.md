@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C 完了。C′ 証拠監査へ）
+- status: `C`（判定 C・証拠監査・外部レビュー完了。全回帰ゲート実行中）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -38,10 +38,11 @@
 - 時刻照合修正に対する発見 C と独立実装レビューの別々の記録は `phase-c-findings-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - 固定 `b5a4e0aa` の実 Editor E1 原本は `phase-c-e1-b5a4e0aa-originals.json`。ローカル固定済み（未昇格）。
 - 判定 C の限定 run と負の対照の原本は `phase-c-test-raw-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
+- M6 の再取得原本は `phase-c-m6-retry-b5a4e0aa.json`。初回の反証は経緯として元の bundle に残し、判定と監査は同じ実装 head の再取得原本を使う。独立監査と再監査の所見は `phase-c-prime-r3-b5a4e0aa.json`。いずれもローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: C′ 証拠監査。
-  - 次の作業: revision 3 の凍結契約、完全差分、E1・限定 run・対照の原本を、所見を含まない固定の取得案内から独立に照合する。
-  - 必要な権限と停止規則: C′ へ PR・可変 HANDOFF・他担当の所見を渡さない。証拠監査と外部実装レビューを突き合わせてから全回帰を実行する。
+  - 次の担当: 全回帰ゲートの実行担当。
+  - 次の作業: 判定と証拠監査の突き合わせ、外部レビュー対応済みの head `8be49d9c` で開始した描画ありの全回帰を監視し、step・XML・Unity 終了を照合する。
+  - 必要な権限と停止規則: Harness の終了 stall の規則に従う。ゲート通過後は Phase D の証拠保存・引渡しを確認する。
 
 ## 1. 目的と対象外
 
@@ -430,7 +431,8 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 - 対象は `b5a4e0aa370d0bdc68a9ef1948f319a286833214`。Unity 6000.6.9f1、描画あり EditMode、§5 と §6 の追加を合わせた 45 クラスで 903 Passed、failed・skipped・Inconclusive 0。XML で凍結必須 49 と修正対照 2 の実行を確認。step は passed / exit 0、Unity と runner は自然終了した。初回の 44 クラスの採取には既存の追加 `ContentStagingReservationTests` 4 件が含まれていなかったため、判定には 45 クラスを一括実行した原本を使った。
 - 誤実装 patch 10 種の指定 leaf 13 件が意図した assertion で失敗した。M3b は同じ呼出の read lease 解放後に行われる 2 箇所の世代照合を外し、取消確認、stamp の返却、再 hash を保った。M8 は staging と tombstone の実ファイル保持で判定した。各 run は自然終了し、隔離 checkout の差分を戻した。実行と patch の原本は §0 の案内に固定した。
-- E1 と限定 run、全対照を照合し、判定 C は GO。証拠の監査と全回帰は未実施。
+- 初回の M6 は、閉じた旧窓側の assertion で先に失敗した。C′ の指摘を受け、同じ root に開いた新窓を配送先に選ぶ対照に修正し、固定 head を保って M6 だけを再取得した。XML は 13 件中 12 Passed、指定の新窓側の assertion で 1 Failed。Unity はテスト失敗による exit 2 で自然終了し、元の checkout を復元した。他の 9 対照、限定 run、E1 は同じ head の元の原本を使う。
+- 再取得した M6 を含めて判定 C は GO。C′ の再監査と突き合わせて未解決の阻害は 0 件。全回帰ゲートは `8be49d9c` で実行中。
 
 ### Revision 3 の外部実装レビュー
 
@@ -483,6 +485,11 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
 
 ## 8. Phase C'
+
+### Revision 3 の独立証拠監査
+
+- 完了・PASS。実装・判定から隔離した Codex / GPT-6 系の新規 session が凍結契約、固定差分、限定 run・対照・E1 の原本を別 PowerShell で取得し照合した。判定、発見、外部レビューの所見は共有せず、再監査は同じ監査担当が自身の前巡所見と M6 の原本だけから確認した。初回の AC6/M6 の阻害は解消した。同系列の共通の盲点は残りうる。
+- 通常 Verify 直後の専用ディスク一覧は収録されていない。操作前の実体、直後の型付き結果と描画、Runtime 確定行、後続の実ファイル一覧を突き合わせて判断した。監査の初回・再確認の所見は §0 の案内に固定した。
 
 ### E1 時刻照合修正の独立実装レビュー
 
