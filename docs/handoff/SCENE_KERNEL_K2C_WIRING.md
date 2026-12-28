@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（完了。A3 で revision 1 を凍結。次は `B`）
+- status: `B`（完了。動作確認も済み。次は発見 C と独立レビュー）
 - branch: `claude/scene-kernel-k2c`（PR の base は `develop`）
 - implementation base commit: `30d5984b`（`develop`。A2 が読んだ `a8091777` との差は文書だけ。B の開始までに `develop` が進んだら、B の担当が取り込んで書き直す）
-- implementation head commit: `未固定`
+- implementation head commit: `5875e79245b326ab069beff140bf2471508e9b5a`
 - A3 凍結記録（revision 1）: 承認者 owner（root）、2026-12-28、対象 `bfb8a8b4f35635eb3a33e04e73a0bcc07d2062bf`。根拠: 主担当の会話で、外部計画レビュー 2 巡の反映の後に凍結するかを問い、owner が「新しいコメント来たので確認して そのあとで凍結しよ」と指示した。3 巡目の指摘は 1 件（X-6）で、対象の commit に反映した。決めた動きは変えず、I4 の例外の範囲を書いただけである。`c57f2fca` からの差はその反映だけで、反映の後の文は外部レビューに見せていない。凍結の commit が足すのは、この記録と §0 の欄だけである
 - 凍結の後の追加（承認者 owner、2026-12-28）: program §9 の「旧い入口の削除から移送した入力」の 1（取り残される祖先）に当たる行が無かったので、§2.2 に「直る不具合」、AC2・AC3・AC8・AC11 にこの順の確認、§5 の patch の表に P25、§5.2 に 1 行を足した。B が「足してよいか」を問い、owner が「承認します」と答えた。目的・所有者・公開 API・決めた動きは変えていない
 - risk: `high`（公開 API の振る舞い、所有者・寿命、並行処理を変える）
@@ -17,12 +17,13 @@
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない。AC14 の飛行の入力 `cell-centers.json` は、§5 に path と sha256 を固定した）
 - Phase B result snapshot・evidence bundle・C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。凍結済みなので始めてよい。作業は §4 の段 1 から。
-  - 読む範囲: 既定（§0〜§5）。§5.1 は経緯なので読まなくてよい。
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー。同じ head を別々に読む。判定 C はその後。
+  - 読む範囲: 発見 C は §0〜§6（§5.1 は経緯なので任意）。独立レビューは [phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) の前半に従い、§7・§8 と、発見 C の所見を読まない。
+  - 発見 C に特に見てほしい所: §6.2（計画との差。1 は「期待を変えない」と決めた test を 2 組に分けた）、§6.7（残した保証の言明が弱まっていないか）、`KernelHost/` の 4 file。
   - 引き継ぐ commit: この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す。
-  - 必要な権限: Unity の限定 run（起点 filter）、.NET の検査。Player の build と飛行は判定 C の実行担当が行う。
-  - 停止規則: §2 の停止規則と、§4 の「Phase A へ戻す条件」。
-  - 引き渡さないもの: 独立レビューに、発見 C の所見を渡さない。
+  - 必要な権限: 読むだけ。判定 C の実行担当は、Unity の限定 run、Player の build と飛行（窓が開く。時間帯を先に owner へ伝える）。
+  - 停止規則: §2 の停止規則。
+  - 引き渡さないもの: 独立レビューに、発見 C の所見を渡さない。B は誤った実装の patch と照合 script を書いていない。
 
 ## 1. 目的と対象外
 
@@ -428,9 +429,216 @@ base に同じ名前で在り、実験の配線で落ちた物は 68 本。原�
 | 読み口（2） | `SceneFailureReclaimTests`: `RecreatedNecessaryChildFault_KeepsReadyParent`<br>`SceneInstanceContractTests`: `Dispose_ClosesSupersededUnregisteredGeneration` |
 | §2.2 の「直る不具合」（1） | `StartupSceneRequestsTests`: `Add_JoinedAncestorOfWithdrawnRequestFails_WaitsOnlyForRunningCleanup`（親が自分で取消を投げる組の期待を、`returns` から `held returns []` へ替える。名前は `…_WaitsAncestorCleanup` へ替える） |
 
+**B の T1 で落ちた物（足した行）。** 下の test は候補での結果が無かったか、表に無かった。期待を変えた物は、どれも §2.2 の記号で書ける。
+
+| 原因 | test |
+|---|---|
+| Δ1（10） | `SceneRequestLifetimeTests`: `Remove_RepeatedWhileLoading_RemovesOnceAfterReady`、`ReentrantRemoval_KeepsSuccessorPendingUnload`、`AddAfterDeferredUnload_GetsNextGeneration`<br>`SceneRequestTelemetryTests`: `EveryOutcomeWritesOneRow`<br>`SceneDirectorTelemetryTests`: `DeferredUnloadAndRepeat_AreSeparateRequests`<br>`SceneDirectorDebugSnapshotTests`: `Capture_DeferredRemove_ShowsPendingUntilRemovalStarts`<br>`ScenesDebugCommandTests`: `Handler_PendingUnloadAfterPointOfNoReturn_IsMarkedOnlyOnThatRow`<br>`SceneDirectorFailedLoadCleanupTests`: `Remove_DuringInitializing_RemovesAfterReady_AndAllowsReAdd`、`UnloadScene_DuringFailedAdd_DoesNotLeavePending`<br>`StartupSceneRequestsTests`: `Add_ReleaseFails_ReturnsOriginalReleaseException` |
+| Δ1・N3（1） | `SceneTreeClosureTests`: `ParentRemove_ConsumesChildDeferredRemoveOnce` |
+| Δ1・Δ7（1） | `SceneRequestLifetimeTests`: `UnloadDuringAncestorLoad_CancelsInWindow` |
+| Δ5（1） | `StartupSceneRequestsTests`: `Remove_AlreadyLeaving_WaitsUntilRemoved`（(c) だけ） |
+| Δ6・Δ7（2） | `SceneRequestLifetimeTests`: `NameOnlyAdd_ChildStartsAfterAncestorStabled`<br>`StartupSceneRequestsTests`: `Add_AncestorOfOtherRequestFails_ReturnsAncestorException` |
+| Δ7・N3（1） | `StartupSceneRequestsTests`: `Add_ScenePreLoadFails_WaitsForTheAncestorItCreated` |
+| N8（2） | `SceneRemovalFailureTests`: `SubtreeReleaseResult_CrossPhaseFailure_SettledBeforeReturn`<br>`StartupSceneRequestsTests`: `Remove_Quarantined_ReturnsReleaseFailureWhenSettled`（(e) の未確定の場面だけ） |
+| N9（1） | `SceneDirectorCloseTests`: `DisposeDuringHooks_BlocksFurtherTransitions` |
+| N12（1） | `StartupSceneRequestsTests`: `Remove_OwnedByAncestorRemoval_WaitsForTheWholeSubtreeResult`（途中の状態の 1 か所だけ） |
+| ログの回数（1） | `StartupSceneRequestsTests`: `Add_JoinedAncestorPreLoadFails_WaitsAncestorCleanup`（親が自分で取消を投げる組。合流した側へ作り直した例外が渡らなくなり、同じ失敗のログが 2 行から 1 行になる。I6 の「1 つの失敗のログは 1 回」） |
+
+**N7 の 1 本は、表の「期待を変えない」どおりにならなかった。** `RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce` の場面では、子 I は実体のロードの途中で、`OnInitialize` を始めていない。N7 の規則（`OnInitialize` が済んだ個体には `OnPreUnLoaded` が来る）はこの I に当たらず、Δ5 で hook が来ないので、注入した失敗が起きない。表の「今は通るはず」がこの場面では誤りだった（`SCENE_KERNEL_UNVERIFIED_TESTS.md` も同じ理由を書いている）。直しは 2 組に分けた: `hooksStarted=true`（I を `OnLoaded` の途中で止める。期待は元のまま: `OnPreUnLoaded` 1 回、unload 1 回、`ParentRemoved`）と、`hooksStarted=false`（元の場面。`OnPreUnLoaded` 0 回、ほかの言明は元のまま）。
+
 ## 6. Phase B 実装結果
 
-未着手。
+### 6.1 実装
+
+段 1（中核。.NET）と段 2（配線と削除）を行った。commit は段ごとに分けた。`develop` は B の終わりに文書だけ進んだ（PR #370。`tools/Artifacts/README.md` と Artifact Storage の計画の 2 file）。この branch の file と重ならないので取り込んでおらず、base は `30d5984b` のままである。
+
+- 寿命の判断は `SceneKernel` だけが行う。`KernelHost/` の 4 file が、公開の要求を中核の入力へ、中核の効果を公開の事実へ写す。
+- `SceneDirector.Loading.cs`・`.Unloading.cs`・`.TreeClosure.cs`・`.FailedLoadCleanup.cs`・`SceneDemandPolicy.cs` を消した。`SceneDirector*.cs` は 5,337 行から 735 行になった。
+- 切替は作っていない。
+
+### 6.2 HANDOFF との差
+
+1. **N7 の 1 本**の期待を、上の §5.2 の説明のとおり 2 組に分けた。**計画の「期待を変えない」からのずれなので、発見 C と owner に見てほしい。**
+2. **個体が閉じた後に戻った失敗は、Error でなく Warning（`Late failure: …`）で 1 回ログする。** 計画はログの有無だけを決めていて、水準を書いていなかった。その失敗はどの結果も変えない。N13 の 3 本（期待しない Error を許さない）がこの水準を要する。取消の例外（`OperationCanceledException`）で戻った物は、正しい終わり方なのでログしない。
+3. **D18 に 1 つ足した。** `StartupSceneRequests.Remove` も、閉じている祖先の終わりを待つ。待たないと、祖先の撤去と重なった時、同じ部分木のほかの Scene の片付けの途中で起動が戻る（`Remove_OwnedByAncestorRemoval_…` の保証）。待ちは Add と同じ `WaitCleanup` で、新しい規則は無い。Add の途中で外された個体の解放の失敗は、撤去の結果から読む。
+4. `KernelContractCases.cs` の 1 か所に、消した file（`SceneDirector.Loading.cs`）を出典として書いた文が残る。規則の由来の説明で、検査の動きには関わらない。直すと `k2a-wide` を取り直す事になるので残した。
+5. 生成した台本は 330 本（計画の見込みは約 430）。最後の歩まで出せない台本は手書きの `remove_deferred_closes_staged_child` の 1 本で、`ScriptAgreement` に理由つきで載せた。
+6. 台本の検査で、hook が自分で投げた取消のログは、例外の文でなく行の数で照らす（async の hook を通ると取消の例外の文が失われる）。
+
+### 6.3 AC1: 消えた検査と、残った検査
+
+変種を消した commit（`77a4b2a8`）で、base の 290 件から次の 76 件だけが消え、残る 214 件の出力は所要を除いて同じだった（差 0）。
+
+<details><summary>消えた 76 件</summary>
+
+`abandon-today-case:stabled_exit_starts_early`、`abandon-today-hazard:afterunload_awaits_self_removal`、`abandon-today-hazard:incremental_stabled_awaits_parent_removal`、`abandon-today-hazard:loaded_awaits_parent_removal`、`abandon-today-hazard:loaded_awaits_self_removal`、`abandon-today-hazard:nested_required_awaits_direct_parent_removal`、`abandon-today-hazard:nested_required_awaits_root_removal`、`abandon-today-hazard:ondemand_under_required_awaits_parent_removal`、`abandon-today-hazard:preloaded_awaits_self_removal`、`abandon-today-hazard:preunload_awaits_parent_removal`、`abandon-today-hazard:preunload_awaits_sibling_removal`、`abandon-today-hazard:required_stabled_awaits_own_removal`、`abandon-today-hazard:required_stabled_awaits_root_removal`、`abandon-today-hazard:stabled_awaits_parent_removal`、`abandon-today-hazard:stabled_awaits_self_removal`、`abandon-today-hazard:stabled_awaits_sibling_removal`、`explore-today:addchild`、`explore-today:chain`、`explore-today:chain_fault`、`explore-today:chain_plain`、`explore-today:fork`、`explore-today:grid_fan_dem_dem_a3`、`explore-today:grid_fan_dem_dem_r2`、`explore-today:grid_fan_dem_inc_a3`、`explore-today:grid_fan_dem_inc_r2`、`explore-today:grid_fan_dem_req_a3`、`explore-today:grid_fan_dem_req_r2`、`explore-today:grid_fan_inc_dem_a3`、`explore-today:grid_fan_inc_dem_r2`、`explore-today:grid_fan_inc_inc_a3`、`explore-today:grid_fan_inc_inc_r2`、`explore-today:grid_fan_inc_req_a3`、`explore-today:grid_fan_inc_req_r2`、`explore-today:grid_fan_req_dem_a3`、`explore-today:grid_fan_req_dem_r2`、`explore-today:grid_fan_req_inc_a3`、`explore-today:grid_fan_req_inc_r2`、`explore-today:grid_fan_req_req_a3`、`explore-today:grid_fan_req_req_r2`、`explore-today:grid_line_dem_dem_a3`、`explore-today:grid_line_dem_dem_r2`、`explore-today:grid_line_dem_inc_a3`、`explore-today:grid_line_dem_inc_r2`、`explore-today:grid_line_dem_req_a3`、`explore-today:grid_line_dem_req_r2`、`explore-today:grid_line_inc_dem_a3`、`explore-today:grid_line_inc_dem_r2`、`explore-today:grid_line_inc_inc_a3`、`explore-today:grid_line_inc_inc_r2`、`explore-today:grid_line_inc_req_a3`、`explore-today:grid_line_inc_req_r2`、`explore-today:grid_line_req_dem_a3`、`explore-today:grid_line_req_dem_r2`、`explore-today:grid_line_req_inc_a3`、`explore-today:grid_line_req_inc_r2`、`explore-today:grid_line_req_req_a3`、`explore-today:grid_line_req_req_r2`、`explore-today:incremental`、`explore-today:mixed_inc_req`、`explore-today:mixed_req_inc`、`explore-today:ondemand_exit`、`explore-today:ondemand_exit_plain`、`explore-today:ondemand_fault`、`explore-today:ondemand_race`、`explore-today:poison`、`explore-today:rejoin`、`explore-today:required`、`explore-today:required_exit`、`explore-today:required_plain`、`explore-today:siblings`、`explore-today:single`、`explore-today:single_plain`、`explore-today:two_roots`、`gen-reach`、`gen-sync`、`row-delta1c`
+
+</details>
+
+- 次の commit（`9906fd94`）で変種だけが使っていた残骸を消し、`cost:roundtrip_root_with_required` の調べた数が 969 から 967 に減った。ほかの差は無い。この数は、規則を足した後の head では 983 になる（§6.10）。
+- 規則を足した commit で状態数が変わった物: `explore:ondemand_exit` は 152,668 状態・423,841 遷移から 132,166・402,595（D9 の待ち）、`explore:chain_fault` は 60,886・206,139 から 45,958・147,185（子の終わりの待ち）。
+- 書き直した契約の例: `abandon-case:intermediate_scope_returns_first` → `intermediate_waits_for_child_end`（逆の順を期待していた。D9）、`case:dispose_in_state_notice_starts_nothing`（閉鎖の 2 段。D8）。
+
+### 6.4 段 1 で足した検査（AC2）
+
+| 条件 | 検査 |
+|---|---|
+| 頼まれていない取消（4 本） | `case:own_cancel_after_creator_withdrawn`・`own_cancel_after_creator_removed`・`own_cancel_reaches_joined_child`・`requested_cancel_is_not_a_failure` |
+| 取り消し済みの Add、`Tag` | `case:add_already_withdrawn`・`tag_marks_what_the_add_created` |
+| 拒否の理由の優先 | `case:reject_parent_release_failed_first`・`reject_parent_ended_before_ancestors`・`reject_nearest_ancestor_first`・`reject_deferred_ancestor`・`reject_own_name_before_ancestors`・`reject_outside_the_tree` |
+| `ScopeCreate` | `case:scope_create_fails`・`scope_create_fails_and_release_fails`・`dispose_during_scope_create`・`dispose_inside_scope_create` |
+| `FailedAfterAcquire` | `case:physical_failed_after_acquire`・`…_closed`・`…_unload_fails` |
+| port の例外、上限 | `case:port_exception_does_not_restart`・`over_limit_continues` |
+| 閉鎖 | `case:closed_facts_stop_everything`・`dispose_with_undelivered_removal`・`dispose_in_ready_notice_keeps_ready` |
+| 子の終わりの待ち | `case:cleanup_waits_for_children`・`abandon-case:intermediate_waits_for_child_end` |
+| 失敗の元 | `case:failure_origin_is_the_first_failure`・`failure_origin_without_stage` |
+| 台本 | `gen-sync`・`gen-reach`・`gen-unfinished` |
+
+結果（どれも PASS。`Kernel/` と `tools/SceneKernelOfflineTests/` は、下の行の後に変えていない）:
+
+- 引数なしの全部 114 件。CI の群: `k1a` 142、`k1a-incremental` 1、`k1a-chain` 3、`k1a-grid` 36、`k2a` 33、`k2a-late` 14、`k2a-never` 7、`k2a-never-grid` 4。CI の群は、契約の例 4 本（`own_cancel_*`・`requested_cancel_*`）を足す前の commit で流した。その 4 本は引数なしの全部で流した。
+- `k2a-wide` 33 件: 全部 `PASS`（1 件 1 process。implementation head の build で流した。約 3 時間、最長は `abandon-never:grid_line_inc_inc_r2` の 11,293 秒）。
+- 自分で入れた誤り（8 種）は、どれも検査が赤になった。P25 の patch では `own_cancel_*` の 3 本が赤になり、対照の 1 本は緑のまま。
+
+### 6.5 足した test（完全名は `OneStarMaker.Tests.SceneSystem.<class>.<method>`。断りの在る物を除く）
+
+| AC | test |
+|---|---|
+| AC3 | `KernelComparisonTests.Script`（台本ごとに 1 件、全部で 401 件）、`KernelComparisonSelfTests` の `ScriptsAreAllAccountedFor`・`UnfinishedScriptIsNotAnAgreement`・`FinishedScriptMustNotStayListed` |
+| AC4 | `SceneLoadingRemovalTests.CellRemovedBeforeReady_SettlesOnceAfterTheStartedStage`、`SceneRemovalObservationTests` の `RemovedWhilePreLoading_WritesOnlyTheRequestedRow`・`RemovedWhileLoading_WritesOneSpan` |
+| AC5 | `SceneGenerationAssetTests` の全部、`OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell`（借りる形を足した）、`AssetLoadLifetimeTests` の `CancelingOneRequest_LeavesTheSharedLoadToTheOther`・`CancelingEveryRequest_ReturnsTheLoadedTokenOnce`・`CancelingAfterTheAcquisition_StillDeliversTheHandle`・`LoadFailure_ReachesEveryRequestThatIsStillWaiting`・`CancelingFromAnotherThread_ResumesOnTheMainThread`・`CanceledToken_IsRefusedWhetherOrNotTheAssetIsLoaded`、`AssetManagementCacheTests.Cache_CanceledToken_LeavesTheCachedAssetInPlace` |
+| AC6 | `SceneEffectReentryTests` の `SynchronousReentry_AnswersAtOnceAndSettlesOnce`・`RemoveInStableNotice_ServiceIsNeverPublished`・`TwoAddsInOneNotice_KeepTheirOwnValues`・`InsideANotice_EveryReaderShowsTheSameState`・`CancelFromAnotherThread_WithdrawsOnceOnTheMainThread` |
+| AC7 | `SceneEffectReentryTests` の `RemovingAVeryWideTree_ContinuesInLaterFrames`・`Removing256Instances_EndsInsideTheCall` |
+| AC8 | `SceneFailureStageTests` の全部、`SceneDirectorContentLoaderTests.FailureAfterTheSceneWasRead_UnloadsItOnce_AndTheNextAddIsReady`、`SceneFailureReclaimTests.AncestorOwnCancellation_AfterItsCreatorWithdrew_FailsTheRemainingRequest` |
+| AC9 | `SceneDirectorCloseOrderTests` の全部 |
+| AC10 | `SceneLoadingRemovalTests` の `ThreeLevelRemoval_RunsFromTheLeaf`・`HeldMiddlePreUnload_BlocksEveryPhysicalUnload` |
+| AC11 | `StartupSceneRequestsTests` の `Add_ScenePreLoadFails_WaitsForTheAncestorItCreated`・`Add_JoinedAncestorOfWithdrawnRequestFails_WaitsAncestorCleanup` |
+| AC12 | `SceneRemovalObservationTests` の `RequiredChildRemovedBeforeParentReady_WritesDeferredThenOneSpan`・`OutcomeNames_KeepWhatReadersMatch`、`SceneLoadPeriodTests` の `Classifies_*` 8 本（9 経路を 1 本で流していた `ClassifiesEveryClosingRoute` を分けた） |
+| AC16 | `OneStarMaker.Tests.Streaming.MajorEventDriverTests` の `RemovedWhileLoading_IsANormalEnd`・`FailedLoad_LogsErrorOnce`、`SessionCellCompanionLoadDriverTests.Reconcile_CompanionEndsWhileLoading_WarnsOnlyForAFailure` |
+| AC17 | `SceneTransitionsTests.Switch_TargetRemovedOnTheWay_FailsAtAddToWithoutException` |
+| 最初の 1 本 | `SceneLoadingRemovalTests.RemoveWhileLoading_ThenAddAgain_ThenClose` |
+
+filter は §5 の起点 filter（`-WithGraphics`）。
+
+### 6.6 付け替えた読み口（D21）
+
+| 消えた物 | 替えた物 |
+|---|---|
+| `InFlightOperationCount == 0` | `OpenStageCount == 0 && OpenRequestCount == 0`（ほかの使い方は `OpenStageCount`） |
+| `UnloadClaimCount` | `OpenRemovalCount` |
+| `TrackedRequestCount` | `OpenRequestCount` |
+| `LatestGenerationCount` | `LiveGenerationCount` |
+| `HasPendingUnload(x)` | `Find(x) is { IsClosing: true }` |
+| `request.IsSettled` | `request.Status` |
+| `GroupMemberCount` | `LiveGenerationCount` と `parent.IsAvailable` |
+| 個体の `Drain`・`Drains` | `IsEnded` と、中核の個体への参照が切れている事 |
+| `LoadFlowFinished` の中身 | `WhenReady`・`WhenEnded` |
+| `_currentScenes` の reflection（`SceneDirectorDebugSnapshotTests`） | 購読した `Events` から作った集合と、`ContainsScene`・`GetSceneState` |
+| `SceneTelemetryAssemblyBoundaryTests` の表の method 名 | `SceneLifetimeTelemetry..ctor/1`・`WriteRemoveOutcome/3`、`SceneProjection.ScopeOpened/1`、`SceneStageRunner` の `RunBody` |
+
+### 6.7 書き直した test
+
+「残した保証」に書いた言明は、値を assert したまま残っている。改名した物は「旧 → 新」。
+
+| test | 変えた言明 | 原因 | 残した保証 |
+|---|---|---|---|
+| `SceneDemandTests`: `SoleWithdraw_AfterPoNR_ReadyThenRemoved` → `SoleWithdraw_WhileLoading_EndsWithoutReady` | Ready に達してから外れる → 達しない。`OnStabled` 1 回 → 0 回 | Δ1 | 終わりは `Withdrawn`、読んだ実体の unload 1 回（足した） |
+| 同 `PendingUnload_ConsumedAtReady_IncrementalChild`・`…_AutoCreatedAncestor` → `RemoveWhileLoading_IncrementalChild_…`・`RemoveWhileLoading_AutoCreatedAncestor_EndsAfterTheRunningStage`、`RemoveLoading_AfterPoNR_WaitsEnded` → `RemoveWhileLoading_WaitsForTheEnd` | `ReachedReady` 真 → 偽。要求は `NotReady(Removed)` | Δ1 | 撤去は個体の終わりまで決着しない、残りが無い |
+| 同 `NecessaryGroup_WithdrawDuringParentUnityLoad_ReadyThenWithdrawn` → `…_EndsWithoutReady` | 同上。子の理由は `Withdrawn` → `ParentRemoved` | Δ1・N2 | 親は `Withdrawn`、両方が 1 回で終わり、残らない |
+| 同 `WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance` → `WithdrawWhileLoading_NewAdd_GetsNextGeneration` | 同じ個体 → 次の世代。unload 0 → 1（旧い個体の分） | Δ4 | 求め直した要求は Ready になり、残り続ける |
+| 同 `ReservedAncestor_NameOnlyChildAdd_LiftsReservation` → `WithdrawnAncestor_NameOnlyChildAdd_IsRejectedUntilItEnds` | 旧い P の下で Ready → 離れる途中は `Rejected(ParentLeaving)`、終わった後の Add は次の P の下で Ready | Δ1・Δ4 | 子が Ready になった後、P も子も外れない |
+| 同 `SharedAncestor_WithdrawOneCell_…`・`SharedAncestorLoadStartedByOther_NotCanceled` | 子は祖先のロード中に PreLoad を始める → 始めない | Δ7 | 他の要求が残る祖先は取り消されない |
+| 同 `MutualDemand_BothWithdrawnBeforePoNR_BothCleaned` | 子の理由 `Withdrawn` → `ParentRemoved` | N2 | 両方が掃除され、残りが無い |
+| 同 `NecessaryChildRequestSucceeds_ParentCompletes` | 失敗のログを期待に足した | N1 | 要求の結果、親の完了 |
+| `SceneRequestLifetimeTests`: `Remove_RepeatedWhileLoading_…AfterReady` → `…AfterTheRunningStage`、`AddAfterDeferredUnload_…` → `AddAfterRemoveWhileLoading_…` | Add は Ready → `NotReady(Removed)` | Δ1 | 終わりは 1 回、次の世代が Ready |
+| 同 `ReentrantRemoval_KeepsSuccessorPendingUnload` → `ReentrantRemoval_EndsTheSuccessor` | 後の個体は Ready の後に外れる → 始まらずに外れる | Δ1 | 後の個体は別の個体で、残らない |
+| 同 `NameOnlyAdd_ChildStartsAfterAncestorStabled` → `NameOnlyAdd_ChildStartsWhenAncestorIsActive` | 祖先の `OnStabled` の戻りを待つ → 待たない。祖先のロード中は始まらない | Δ6・Δ7 | 子と祖先が Ready になる |
+| 同 `UnloadDuringAncestorLoad_CancelsInWindow` → `UnloadDuringAncestorLoad_EndsTheWaitingTarget` | 対象は掃除の通知を出す → 始まっていないので出さない。祖先は Ready に達しない | Δ1・Δ7 | 対象は `Removed`、求める者の居ない祖先は `Withdrawn` で外れる |
+| `SceneTreeClosureTests`: `ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild` → `ParentRemove_ClosedChildFailsLater_EndsWithoutChangingResults` | 子は `Failed` → `ParentRemoved`。ログは警告 | Δ1・Δ5 | 親の撤去は子の終わりを待つ、残りが無い |
+| 同 `ParentRemove_WaitsChild_LineageOnlyAdmission` → `…_AcceptedBeforeParentIsActive` | 受理の時に親が無い → 在る | N11 | 親の撤去は子の終わりを待つ |
+| 同 `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` → `WithdrawnParent_RejectsGrandchildUnderUnfinishedChild` | C の Ready の通知の中から出す → 取り下げの直後と、片付けの通知の中から出す（N は片付けで止める） | Δ1 | 孫は `Rejected(ParentLeaving)` で作られない |
+| 同 `LateActiveChild_StabledAwaitsParentRemoval_Converges` → `ClosedChild_…`、`StuckDrain_SnapshotShowsSubtreeAndReservations` → `StuckRemoval_SnapshotShowsSubtreeAndStage` | hook に入ってから外す。写しは予約でなく `closing` と残りの数 | Δ5 | 待ち合いが解ける、止まった所が写しに見える |
+| 同 `ParentRemove_ConsumesChildDeferredRemoveOnce` → `ParentRemove_WhileChildRemovalWaits_RemovesChildOnce` | 通知 `Removed` → `CancelCleanedUp` | Δ1・N3 | 子の終わりは 1 回 |
+| `SceneFailureReclaimTests`: `DeferredRemoveReleaseFailure_FirstRemoveFails` → `RemoveWhileLoading_ReleaseFailure_FirstRemoveFails` | 要求は Ready → `NotReady(Removed)` で、解放の例外を持つ | Δ1 | 最初の撤去が解放の失敗で終わる |
+| 同 `RootLoadedFault_ChildPreUnloadFaultOnce_…` / `NestedLoadedFault_…` 2 本 | 子の理由 `Removed` → `ParentRemoved` / `ParentRemoved` → 自分の失敗の `Failed` | N6 / N5 | 失敗の例外が元の物、回収が終わる |
+| 同 `UserRemoveOfIncrementalChild_ParentFailsMidway_…` | 要求の決着を、子の hook を離した後に見る | N8 | hook の回数、撤去の決着 |
+| 同 `AutoCreatedAncestorJoiner_…`・`RecreatedNecessaryChildFault_…`・`RootLoadedFault_LoadingIncrementalChildPreUnloadFails_…` | §5.2 のとおり（Δ7・読み口・N7） | Δ7・N7 | 祖先が Ready、親が残る、失敗の hook の後も片付く |
+| `SceneRemovalFailureTests`: `CleanupFaults_CancelCleanup_…` / `SubtreeReleaseResult_CrossPhaseFailure_…` | ログの順 / 2 つの失敗の順と、P の終わりの時に結果が未確定 → 確定 | N4 / N8 | ログは 1 回ずつ、結果に失敗した個体の全部 |
+| `SceneRemovedLoadFailureTests`: `Remove_DuringLoad_NoFault_ReachesReadyThenRemoved` → `…_EndsWithoutReady`、`…_ThenOwnOnStabledThrows_Converges` | Ready・`Failed` → `Removed`。解放の回数は「1 回」→「読んだ分だけちょうど」 | Δ1・N3 | 読んだ実体は 1 回だけ返る、次の世代が Ready |
+| `SceneDirectorFailedLoadCleanupTests`: `Remove_DuringInitializing_…` → `…_DoesNotWaitForViewIn_AndAllowsReAdd`、`UnloadScene_DuringFailedAdd_…`、`Recover_*PreUnloadHookFails_*` 2 本 | Ready に達する → 達しない。外した後の失敗は `Removed`（警告） | Δ1 | 残らない、同じ名前がまた使える、hook の失敗のログは 1 回 |
+| `SceneDirectorCancellationTests`: `UnloadScene_AfterPNR_RegistersPendingUnload` → `Remove_WhileUnitySceneLoads_EndsAfterTheRunningStage`、`SceneDirectorSceneScopedAssetLoadTests` 2 本 `…AfterStable…` → `…AfterTheHook…` | 同上 | Δ1・Δ5 | 今の段が戻るまで終わらない、unload 1 回、持ち主が残らない |
+| `SceneDirectorConcurrentAddSceneTests`・`DistanceBranchClosureTests` 3 本・`DistanceSeasonIntegrationTests` 3 本・`StreamingIntegrationTests` 2 本 | 通知の種類と時点。`DistanceBranchClosureTests` は、兄弟の unload を離した後に子の終わりを見る | Δ1・Δ5・Δ7・N3・N8 | 終わりは 1 回、季節の撤去はセルの終わりを待つ、次の季節は 1 回だけ始まる、貸し出し 0 |
+| `MajorEventDriverTests`: `CompletionDuringLoading_…`・`TerminalDuringLoading_…` | 途中の状態（Ready → 片付け中） | Δ1 | 撤去は 1 回、終わるまで Idle にならない |
+| `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_…` | 季節の `PreUnloading` は Event のロードの後 → 季節の `AfterUnloading` と `Removed` が Event の終わりの後 | Δ5 | 要求の拒否、Session の撤去は Event の終わりを待つ、VFX と source が残らない |
+| `SceneInstanceContractTests`: `StabledRemovesOwnAncestor_NotReady`、`SceneTransitionsTests` の `TransitionChain_…`・`Switch_FromOwnOnStabled_…` | 途中を待つ言明 → 終わりも許す | N1 | 結果の値 |
+| `SceneDirectorCloseTests.DisposeDuringHooks_BlocksFurtherTransitions` | 通知の時の状態 `None` → `PreLoading` | N9 | 閉鎖の後に遷移も通知も無い |
+| `SceneUpdateActivationGateTests`: `Removal_ViewOutInProgress_…` / `ReleaseFailed_OnCancelCleanup_…` | ViewOut の間の状態 `Stable` → `PreUnloading` / 取り消す時点を実体のロードの間へ | N12 / N3 | 門が閉じたまま / 他の Scene が動き出す |
+| `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_…ThroughTheRegistryOnly` → `…WithoutUnload`、`VfxSystemSceneDirectorTests.CancelDuringPreLoad_…` | 読んでいない実体の unload を呼ぶ → 呼ばない | N3 | 複製を離さない、effect を 1 回壊す |
+| `SceneDirectorDebugSnapshotTests`: `Capture_DuringCancelCleanup_…` / `Capture_DeferredRemove_…` | 取り消す時点を実体のロードの間へ / 遅れる場面を必須の子へ | N3 / Δ1 | 途中の状態がそのまま写る / 遅れた撤去が写しに見える |
+| `ScenesDebugCommandTests.Handler_PendingUnloadAfterPointOfNoReturn_…` → `Handler_DeferredRemove_…`、`SceneTelemetryOffTests`、`SceneDirectorTelemetryTests.DeferredUnloadAndRepeat_…` → `RepeatedUnloadWhileLoading_IsOneRemovalAndOneJoin`、`SceneRequestTelemetryTests`、`SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan` | `Deferred` の行は必須の子だけ。繰り返しは `AlreadyUnloading` と `Completed` の 2 行 | Δ1 | 行の数と水準、Off の時に値を作らない |
+| `SceneLoadPeriodTests` | `RemovedStable` → `RemovedStopped`（2 経路）。外した後の失敗は `Removed` | Δ1・Δ5 | 区間の長さ、ほかの経路の分類 |
+| `StartupSceneRequestsTests` | §5.2 の行のとおり。片付けを止める所を `OnAfterUnLoaded` へ移した | N3 ほか | 片付けが済むまで戻らない、元の例外、残らない |
+
+### 6.8 消した test の言明の行き先
+
+| 消した test | 今それを見る検査 |
+|---|---|
+| `SubtreeDrainTests`（10 件。部分木の残りを数え、0 になった時だけ完了する） | 数える型が無くなった。撤去の決着が部分木の終わりの後で 1 回だけである事は、.NET の探索の不変条件（全部の `explore:*`）と `case:release_failed_waits_children`・`cleanup_waits_for_children`、重なる撤去は `SceneTreeClosureTests.OverlappingDrains_ChildAndParent_BothCompleteInOrder`、閉鎖は `SceneTreeClosureTests.DisposeDuringDrain_DirectorClosed` |
+| `SceneDemandPolicyTests`（`Table_AllRows` の 23 行。需要の有無から、残す・取り消す・外すを引く表） | 表が無くなった。需要の規則は `case:third_request_keeps_demand`・`ancestor_with_own_demand_survives`・`demand_lost_together_withdraws_all`・`demand_lost_in_two_branches`・`deferred_removes_close_from_top` と、`SceneDemandTests` |
+
+### 6.9 AC16: `SceneDirector*.cs` に残る member
+
+- 公開の口: `Add`・`AddChild`・`Remove`（2 つ）・`Find`・`OnSceneEvent`・`Transitions`・`Closed`・`GetLoadedScene`・`IsSceneLoaded`・`IsSceneStable`・`GetContentLoadRecord`・`TryGetSceneVolume`・`Dispose`
+- 組み立て: constructor 3 つ（6・7・9 引数）と、欄 `_closedCts`・`_closedToken`・`_closed`・`_uiCommon`・`_sceneResourceMap`・`_sceneVariant`・`_useContentDirectory`・`_contentLoader`・`_contentFallbackRepresentation`・`_assetManagement`・`_sceneEventSubject`・`_transitions`・`_telemetry`・`_projection`・`_kernelHost`、`CancelClosedToken`
+- 内部の照会: `HasSceneInTransition`・`LiveGenerationCount`・`OpenRequestCount`・`OpenRemovalCount`・`OpenStageCount`・`ContainsScene`・`GetSceneState`・`GetCurrentInstance`・`SceneHistoryCount`・`IsUnloadedOrCanceled`・`OwnInstance`・`CaptureDebugSnapshot`・`CountLive`、観測の差し替え口 `DirectorObservationId`・`CaptureTelemetryMemory`・`TelemetryBuilders`・`FinishRemoveTelemetry`
+- 実体の I/O: `PerformUnitySceneLoad`・`LoadThroughContentLoaderAsync`・`RootsOf`・`PerformUnitySceneUnload`
+
+`async` の method は、実体の I/O の 3 つだけである。個体・要求・撤去の集合を持つ field は無い。
+
+### 6.10 検査の結果
+
+| 検査 | 結果 |
+|---|---|
+| 出口の T1（起点 filter、`-WithGraphics`、commit 済みの木） | 1949 件中 1948 件 `Passed`、1 件 `Failed`。落ちたのは `StreamingPolicyByteTests.S92ByteExperiment` で、`The Profiler capture is owned by the exact dedicated EditMode test invocation`。専用の起動でだけ動く test で、この file はこの branch で変えていない。base で同じ filter は流していない |
+| 台本の比較（`KernelComparisonTests.Script`） | 401 件 `Passed` |
+| `contract-audit` | errors 0、warnings 0 |
+| `docs-audit` | 検査 1・2 に違反なし |
+| `offline-test-scope.tests.ps1` | 75 passed |
+
+**AC13（費用）。** `recheck:looks` は base と head で同じ 121,336（上限 142,000。上げていない）。`cost:roundtrip_*`・`cost:limit_*` は全部 PASS。`roundtrip` の 1 往復で調べる数は少し増えた（上限を持たない値で、判定は「往復を重ねても増えない」）: child 232 → 236、root 208 → 212、root_with_required 969 → 983、logic_failed 162 → 166、stabled_never_returns 229 → 233、viewin_never_returns 207 → 211。object と要素の数は同じ。
+
+`--measure-cost` を base・head の順に交互に 3 回（中央値、ms。個体 256）:
+
+| 形 | base 1 | head 1 | base 2 | head 2 | base 3 | head 3 |
+|---|---|---|---|---|---|---|
+| fan | 4.37 | 4.62 | 4.73 | 4.67 | 4.33 | 4.63 |
+| fan_env | 5.65 | 5.90 | 5.56 | 6.37 | 5.60 | 5.98 |
+| chain | 4.19 | 4.42 | 4.32 | 4.31 | 1.93 | 4.60 |
+| required_fan | 0.59 | 0.62 | 0.58 | 0.62 | 0.59 | 0.62 |
+| required_chain | 1.16 | 1.14 | 1.20 | 1.18 | 1.14 | 1.16 |
+
+**未実行:** 全 EditMode 回帰（全回帰ゲート）、Player の build と AC14 の飛行（判定 C）、誤った実装の patch（判定 C が書いて流す。上の 8 種は段 1 の中で B が中核に入れた物で、判定の代わりにならない）。
+
+- implementation head commit: `5875e79245b326ab069beff140bf2471508e9b5a`
+
+- Phase B 担当・モデル・ベンダー: 主担当、Claude Opus 5.6、Anthropic
+
+### 動作確認
+
+- 対象 head: `5875e79245b326ab069beff140bf2471508e9b5a`
+- 条件: AC15。実行担当は B。環境は Windows の Unity Editor 6000.6.9f1、Play Entry の Route は `Built`（installed の検証済みの revision）。操作は `eval` から 1 つずつ送った（Title の Start、InGameSession への `AddChild("Result")`）。
+
+| 観測 | base（`30d5984b`） | head |
+|---|---|---|
+| 1 周目: InGame が使えるようになる | なる（個体 19） | なる（同じ 19。名前と状態が一致） |
+| Result → Title の後の `osm.scenes` | `OutGameScene` と `Title` だけ。どちらも `Stable` | 同じ |
+| 2 周目: InGame が使えるようになる | なる | なる（個体 19、base と一致） |
+| 窓の間（Play に入り終えてから Stop の前）の Error・例外・Assert | 0 | 0 |
+| Play 全体の Warning | 2（検証済みの revision が複数在る、DebugStudio に繋がらない） | 同じ 2 |
+
+- 生の記録: 担当の PC の作業 folder に在る。証拠の置き場へは保存していない（判定の証拠ではない）。
+- 期待と違う観測と B への差し戻し: `なし`
+- `未実施` の条件: AC14（Player の飛行）。判定 C の実行担当が、固定 checkout の Player で行う。
 
 ## 7. Phase C
 
