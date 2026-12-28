@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C の 2 回目の E1 が不成立。時刻照合を検証経路修正へ差し戻し）
+- status: `C`（E1 時刻照合の修正完了。影響範囲を照合して修正差分レビューへ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
-- implementation head commit: `2ba96be4da43cf74379623efb8ad96481477e13f`
+- implementation head commit: `b5a4e0aa370d0bdc68a9ef1948f319a286833214`
 - develop 取り込み前の revision 3 実装 base / head は `30d5984b4049654313d1a292d3381a183ff7b422` / `8ec814f54ea47c310557a13a90367f42e9dd7c6d`。凍結 snapshot の対象版と取り込み前の証拠はこの組を保持する。
 - revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
@@ -34,10 +34,11 @@
 - E1 検証経路修正後の Smoke 原本は `smoke-r3-2ba96be4.json`。ローカル固定済み（未昇格）。
 - E1 検証経路の修正差分に対する所見は `phase-c-findings-r3-2ba96be4.json`。別々に確定した原本をローカル固定済み（未昇格）。
 - 2 回目の E1 は `phase-c-e1-2ba96be4-originals.json` に原本、`phase-c-e1-2ba96be4-findings.json` に所見と全原本 inventory をローカル固定済み（未昇格）。
+- E1 時刻照合修正の固定全差分、差分確認、T0 と offline 原本は `phase-b-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: Phase B の検証経路修正担当。
-  - 次の作業: 2 回目の E1 原本から PowerShell の ISO 時刻変換を確認し、時刻の raw 文字列を保持する。凍結条件の描画比較を維持し、PowerShell で原本を使って確認する。
-  - 必要な権限と停止規則: 判定 C の Unity 実行は修正の固定と差分レビュー後。修正範囲は driver に留める。
+  - 次の担当: 発見 C と C′ 独立実装レビュー（E1 の時刻照合修正差分）。
+  - 次の作業: revision 3 の凍結契約と固定差分を確認し、実描画照合の条件が同じことと、限定 T1・Smoke 原本の再利用範囲を確認する。C′ には所見を除いた固定入力のみを渡す。
+  - 必要な権限と停止規則: 修正差分レビューを収束させてから判定 C を再開する。
 
 ## 1. 目的と対象外
 
@@ -309,6 +310,11 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 2 件は既存の C1 検証と後続入力の受け渡しを具体化する。分割、目的、責務、公開面、受け入れ境界は変わらず、独立 A2 と外部計画レビューの取り直しは不要と判断した。
 
 ## 6. Phase B 実装結果と動作確認
+
+### E1 時刻照合の修正
+
+- Phase B `/root/phase_b_fix`（`gpt-6.1-terra`）。固定 `b5a4e0aa370d0bdc68a9ef1948f319a286833214`。driver の `Capture-CacheWindow` の JSON 変換 2 箇所に `-DateKind String` を指定して ISO の原本文字列を保持する。描画行の比較条件は同じ。2 回目の E1 原本を用いた offline 照合で文字列型、root・時刻・世代と両描画行の一致を確認した。PowerShell 構文と T0 は通過。凍結条件は維持した。
+- 差分は fixture driver だけで Unity 入力や test を変えず、Smoke は時刻 JSON の型を判定に使わない。よって限定 T1 と Smoke は実行時 head `2ba96be4da43cf74379623efb8ad96481477e13f` の原本を再利用する。次の判定 C の限定 run と E1 は新しい固定 head で実行する。
 
 ### Revision 3 の E1 検証経路修正
 
