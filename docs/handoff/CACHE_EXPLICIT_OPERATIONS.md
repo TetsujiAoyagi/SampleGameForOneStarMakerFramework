@@ -3,12 +3,13 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（Phase C から差し戻し。revision 2 が最後の凍結版）
+- status: `A`（revision 3 計画案、未凍結。revision 2 が最後の凍結版）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
 - implementation head commit: `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`
-- A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
+- revision 3 の A3 凍結判断: 未決。現行の計画案は §2・§4・§5 の revision 3 追記と §5.1 の A2 採否を読む。凍結済みの §1〜§5 の正本は下記の revision 2 の契約の写しを使う。
+- revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
 - risk: `high`（共有 cache の lock・lease と明示的な削除、既存の Runtime 公開入口）
 - owner: root
 - created: 2026-12-28
@@ -17,11 +18,13 @@
 - Phase A snapshot の取得案内・状態: 元 PC の `phase-a-r2.json` と未昇格 package はこの PC から未取得。凍結 commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` の §1〜§5（§5.1 のレビュー記録を除く）を、§0 が名指しする計画 commit と照合した。同一内容の契約の写しを Phase B result に同梱した。
 - Phase B result: `phase-b-review-r1.json` で受取側が別プロセスから取得し、payload 全17点と T0・限定 T1・Smoke の生成元13点を照合した。ローカル固定済み（未昇格）。初回の原本は `phase-b-result.json` で取得できる。
 - Phase C の記録: 固定レビュー入力は `phase-c-review-input-r1.json`。所見と初回の差し戻し決定は `phase-c-findings-r1.json`、Phase A への差し戻しは `phase-a-return-r1.json`。同じ PC の S5-c2 取得案内でローカル固定・読み戻し済み（未昇格）。
+- Phase A 受取照合: 4 件の案内を別 PowerShell プロセスで取得し、期待 package SHA-256、固定 base/head、発見 C と独立 C′ の原本・差し戻し判断、固定レビュー入力の manifest 記載 23 点、Phase B の manifest 記載 16 点（manifest 本体を含めて 17 点）を確認した。Phase B と C の製品差分は Git と一致。Phase B 差分には当時の HANDOFF が加わり、C では契約の写しと事実記録を別に収録する。凍結契約は両 bundle および §0 が指す凍結・計画 commit と同じ内容。T1 XML 881 Passed、失敗・スキップ・Inconclusive 0、Smoke の `Written` と 1,048,576 bytes の保存、双方の原本コピーが一致した。
+- revision 3 の凍結済み Phase A snapshot: 未生成。A2 は同一 PC の固定 A1 copy を使用。
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - 引継ぎ票:
-  - 次の担当: Phase A。共有予算更新と根の解除の取消境界を新しい revision として計画し、A2 と owner の A3 へ進める。
-  - 次の作業: 引き継ぐ SHA、clean HEAD、§0 と PR #368 の状態ブロックを照合する。凍結済みの §1〜§5、§7・§8 と `phase-a-return-r1.json` を読み、既存呼出元の互換を保つ Runtime/Editor の受け渡しと、その反例を判別できる検証を決める。
-  - 必要な権限と停止規則: 新 revision の A3 後に Phase B で実装する。収束後の判定 C には描画可能な Windows Unity Editor と分離した NTFS cache を使う。独立担当への引継ぎは固定した入力を所見から分離する。
+  - 次の担当: Phase A3 の owner。Draft PR で外部計画レビューを経て、revision 3 の凍結可否を明示する。
+  - 次の作業: §2・§4・§5 の revision 3 と §5.1 の A2 採否を照合する。合意する境界は、2 つの Runtime overload の追加、書込開始前までの取消と開始済み処理の終結、`Usage` の観測、C1〜C5 と既存の判定範囲。
+  - 必要な権限と停止規則: owner の明示判断まで Phase A の未凍結案。凍結の後も、新しい Phase B の指示を受けて実装を開始する。判定 C はレビュー収束後に描画可能な Windows Unity Editor・分離した NTFS cache で行う。独立担当の固定入力と所見の分離を保つ。
 
 ## 1. 目的と対象外
 
@@ -81,6 +84,13 @@ GO は AC1–6 の判定必須 leaf、patch の赤、実 Editor の経路が揃�
 - A3 後の例外承認・決定記録・個別の未決事項: なし。
 - 実装制約: Game → Framework、既存 asmdef と path budget、Unity C# の `#nullable enable`・`record` 禁止、UnityEngine.Object の偽 null、Editor API の Runtime 依存禁止。取得、install、登録の lease と cache transaction の既存順を変えない。新規テストは signal で調停する。
 
+### Revision 3 の受け入れ条件案
+
+- I3 / AC4 / AC6 の明示書込を具体化する。閉窓・reload・既存の取消操作は、受理した操作の token を store へ渡す。別 handle が同じ transaction を保持している間に取消した旧 worker は、保持側の解放を待つ必要なく終了でき、予算・根の既存 record の内容を変えない。取得競合が解けた後、別の通常取得が従来の transaction を使って進める。
+- 取消を確認する範囲は transaction 待機と、取得後に既存 record を再読・判定した後の書込開始直前まで。既存の同一 transaction 内で最終確認してから `ReplaceControlFile` に入る。ここを処理開始点とし、以後の一時ファイル作成・置換・後始末は既存の手順で閉じる。開始後の取消は確定済みの書込を巻き戻さない。閉窓・reload 後の結果配送と、実際に成立した書込は別に判定する。
+- 同じ root に再度開いても旧操作の結果を表示しない。既存の 5 秒は reload callback の待機上限。開始済みの処理や native I/O の終了時刻には別の保証を加えない。
+- AC1〜AC6、GO / NO-GO、各保護・観測・ログ・描画経路は従来の条件を引き継ぎ、今回の書込境界と下記の未解決指摘を判定に加える。範囲は同じ利用者と操作のまま。共有予算と根が同じ記録書込の境界を使うため、スライスを分けない。
+
 ## 3. 責務マップ
 
 Runtime は `OneStarMaker.Runtime` asmdef の `OneStarMaker.Runtime.BuildContent.Distribution` namespace、Editor は `SampleGame.DependOnAll.Editor` asmdef の `SampleGame.DependOnAll.Editor.Build` namespace。実データの所有は store（cache root の寿命）と OS lease。Editor は host 登録から解決した対象と一操作の寿命だけを持つ。行数は固定 base の物理行数と見積もり。
@@ -116,11 +126,43 @@ Runtime は `OneStarMaker.Runtime` asmdef の `OneStarMaker.Runtime.BuildContent
 3. 既存配送窓の cache 欄と Play Entry の開く操作を接続する。保存済みの root の表示とクリック時の一致を確かめ、予算・根・回収・Verify を一操作ずつ受理する。取消時も実行結果と記録を閉じる。設定や host が変更された古い完了を新しい画面へ配らない。
 4. UI の製品入口を実 editor probe に通し、テスト seam・ログ及び退行 filter を揃える。既存試験を仕様変更扱いで書き換える必要が出たら差し戻す。必要な新しい asmdef edge、予約/lease の互換変更、新しい保存記録、既存 policy の変更、保持対象の拡張も A へ戻す。
 
-公開面は Runtime の管理用観測 `Observe` と `Trim` / `EvictDetailed` / `ClearDetailed` / `VerifyDetailed` の値型を追加し、共有予算は既存 `SetBudget` を使い、根の明示解除は `ReleaseOwnerOnly` を使う。`ReleaseOwnerOnly` は確定して読めた根の記録から対象 owner の行だけを除き、他 owner の時刻や期限切れ行を保存する。対象行が無い場合は idempotent に成功を返し、読めない記録は書き換えない。予算 seed が必要な場合だけ既存の Runtime/Editor 境界に atomic な専用口を追加する。既存メソッドと既存 DTO の互換性を維持し、S5-d の host 公開面とは独立した store の境界に留める。
+revision 2 では `Observe` と `Trim` / `EvictDetailed` / `ClearDetailed` / `VerifyDetailed` の値型を Runtime の公開面に追加し、共有予算に `SetBudget`、根の明示解除に `ReleaseOwnerOnly` を使った。revision 3 の呼出境界は本節の追加案を適用する。`ReleaseOwnerOnly` は確定して読めた根の記録から対象 owner の行だけを除き、他 owner の時刻や期限切れ行を保存する。対象行が無い場合は idempotent に成功を返し、読めない記録は書き換えない。予算 seed が必要な場合だけ既存の Runtime/Editor 境界に atomic な専用口を追加する。既存メソッドと既存 DTO の互換性を維持し、S5-d の host 公開面とは独立した store の境界に留める。
 
 ### S4-4b-10 と共有する cache transaction
 
 `Observe` は lock の競合時に待たずに `Busy` を返す。取得できた場合は、その区間の走査中に並行取得の予約・公開が待つ可能性がある。明示回収では、削除直前の使用量・根・予約・対象の再確認を保った上で、候補ごとに `InspectCore` 相当の全 entry の走査を繰り返す構成を避ける。先読みの取消から予約が解放されて要求が進むまでの確認は、[S4-4b-10 の計画入力](PLAY_CONTENT_RESOLUTION_PROGRAM.md#s4-4b-10-への補足)に渡す。
+
+### Revision 3 の実装計画案
+
+**選定。** `ContentCacheStore` の既存 `SetBudget(long)`・`ReleaseOwnerOnly(string)` を実在するメソッドとして維持し、それぞれ必須の `CancellationToken` を最後に取る public overload を追加する。従来の入口は `CancellationToken.None` を渡して同じ実装を共有する。任意引数への置換は既存のバイナリ呼出を壊す。`SampleGame.DependOnAll.Editor.asmdef` は既に `OneStarMaker.Runtime` を参照する。Runtime の `AssemblyInfo.cs` には本番の SampleGame Editor は含まれず、`OneStarMaker.Editor` から SampleGame Editor への一時の開示はログ定数のために置かれている。Runtime friend の追加や Editor facade は開示・経由の責務と後の移設を増やす。Editor 側の外部 lock は store が同じ lock を再取得し、事前 token 確認や結果の破棄だけでは待機後の書込を止められない。
+
+**責務と互換性。** この差し戻しでは、既存 store の予算・roots 記録と既存 controller の操作寿命に取消を通す。500 行警報が既に該当する store や test は、同じ fixture と scenario の対照を足すため既存の配置を維持し、実装時に追加行数と責務を再確認する。
+
+| 配置 | 変更理由・依存・検証 |
+|---|---|
+| Runtime `BuildContent/Distribution/ContentCacheStore.Retention.cs`（目安 +25〜50 行） | 既存の budget / roots 記録の所有者として、引数検証、transaction、読取・判定、書込を 1 か所に保持する。Store の private `WriteRecord` から既存の `ContentCacheLock.Acquire` に `WaitingOrDefault` と操作 token を渡し、`using` 下で transaction 取得直後と、既存 record の再読・判定と変更内容を確定した後に操作 token を確認する。最後の確認後は、書込みが必要な場合に直ちに既存の `ReplaceControlFile` へ入る。対応する token が取消された `OperationCanceledException` だけを既存の catch-all より前で伝え、旧入口では従来の例外写像を保つ。`Busy`（timeout・既存の lock 不成立の写し）、`RecordUnreadable`、`Written`、引数例外、存在しない owner の成功、予算記録の既存判定、他 owner の時刻・期限切れ行と全項目を保存する挙動、JSON と atomic replace は維持する。新規の書込ポリシーや writer 型を設ける理由はない。取消検証は Runtime test の waiter と実ファイルで行う |
+| Editor `DependOnAll/Editor/Build/CacheWindowController.cs`（取消対応 +2〜5 行） | 閉窓・reload・取消が共有する worker CTS と main thread への配送を所有する。`Work` の明示書込 2 分岐に同じ token を渡し、既存の取消メッセージへ写す。閉窓・reload は配送を閉じる。API には窓、OS lock、Unity の型を渡さない。既存の fake ports と Windows の分離した cache fixture で接続を確認する |
+| 既存の Runtime/Editor test、`CacheOperationProbe.cs` と E1 driver | fixture が一時 root・別 handle・signal・期限を所有し、コード本来の待機と書込の停止点を制御する。実 Editor では製品の handler と描画を使い、Harness が起動と終了を担当する。追加 seam は既存の内部テスト／検証層に置く。最終取消確認の手前と、開始後の一時ファイル作成直後をこの 2 操作に限って観測可能にする。既存の writer が保持する区間を境にし、永続状態や新しい asmdef edge を作らない。C1 cleanup と C2〜C5 の変更理由・配置は下表に限る |
+
+`ContentRetentionHost.SaveBudget` の既存 port と実装、予算 seed、`ReleaseOwner`、選択・起動の記録、通常の取得 reservation / 公開 / 登録 lease は従来の入口と順序を使う。`SampleGameUnitPlayProbe` の既存呼出もそのまま通る。`ContentRetentionTypes.cs` の enum 共通説明と既存 `see cref` は、必要箇所で旧シグネチャ／新 overload に結び、取消例外を二つの新 overload の XML コメントに明記する。オーバーロードの戻り値は既存の `ContentRootWriteStatus`、取消は例外として区別する。既存 enum、DTO の既存メンバー、保存 schema は維持する。C4 の観測 DTO に追加する利用記録状態は下表に限定する。固定実装の code / tools に名前だけで旧メソッドを選ぶ reflection は確認できなかった。Phase B では 1 引数の公開シグネチャを型リストで照合し、既存呼出を含むコンパイルと既存の挙動を検証する。
+
+S5-d では移設後の呼出側から同じ Runtime store の overload を利用可能。S5-d の host 登録面、fixture の公開面、asmdef と一時 friend の撤去は S5-d の判断に残す。窓が所有する取消は host の登録や storage policy の設定に広げない。
+
+| 未解決指摘 | Revision 3 の扱いと再確認 |
+|---|---|
+| C1 cleanup | 予算・根とは別の既存 AC6 の反例として B へ。`ContentCacheStore.Reclaim.cs` / `Cleanup.cs` / `Sweep.cs` の既存 item と transaction の区間を使う。liveness・同一性・`DeleteLeftover` 内の安全検査まで終え、最初の物理変更の直前に確認する。staging group は 1 item として、最初の変更開始後は既存手順で各構成要素を閉じる。自動 sweep は従来の手順で通し、明示 cleanup の再判定中に取消を挟んで dead staging の全構成要素と tombstone・index/control の代表経路を検証する。直前までの確定結果と tombstone の記録も照合する |
+| C2 | AC4/AC6 の B 適応。`ContentDeliverySettings` が既存同期区間で保存済み root / 予算 / 世代を組にして返す。`CacheWindowController` は表示・確認した host、owner とこの対象の組を受理時に照合し、固定して worker へ渡す。`PlayHostAccess.Read` は main thread で呼ぶ。worker は cache I/O 前に設定の組を再取得して世代まで比較する。A→B→A の値一致で世代を復活させない。対象が有効なまま worker の照合を終えた操作は固定した root を実行対象とし、以後の設定変更は完了時に検出して旧結果をすべて外す。無効化時は `Write` と `OperationMessage` も外し、同一世代 Busy 時の前回表示は保持する。明示取消・閉窓・reload は Runtime 待機と書込開始点まで届く |
+| C3 | AC1/AC6 の B 適応。`CacheWindowController` の既存共有要約に、同じ host・設定 path・root・予算・世代の再オープンで初回 Refresh が Busy の場合の前回観測時刻と stale を反映する。新窓の観測可否と共有要約は同じ前回時点を示し、操作結果と分ける。取得し直せたときに新しい時点と鮮度に戻る |
+| C4 | AC1 の B 適応。Runtime の `Retention.cs` / `Observation.cs` が既存の `ReadUsageFile` の判定を再利用する。`ContentCacheSnapshot.cs` の管理用 `ContentCacheObservation` に既存 enum 型の読み取り専用 `ContentCacheRecordState? Usage` を 1 件追加する。`Available` では `Missing` / `Corrupt` / `Unreadable` / `Foreign` / `Recorded`、`Busy` / `Unavailable` では null。`CacheWindowPanel` が記録全体の状態と個々の entry の利用時刻を区別する。保存形式・既存 `Inspect()`・利用順を維持する |
+| C5 | 既存 E1 の欠落として B から検証支援へ。`CacheOperationProbe.cs` / `tools/s5c2-cache-operations.ps1` は Clear と根の解除の製品確認を経由する。拒否時には store を呼ばず、承認時だけ該当操作が始まることを観測する。同一 domain の対照で、旧 `Task` の終端と旧 `EditorApplication.update` の完了 callback を実際に消費したことを別 signal にする。その後の新窓の repaint と旧 action の結果不在を固有の窓・action ID で照合する。`resumed` や前の描画の再読だけでは成立しない。reload の対照は旧 domain 終了と新 domain 初回描画を分けて観測する。 |
+
+配置の目安（既存ファイルへの追加行）は C1 が Runtime の明示 cleanup と sweep の境界で +15〜40、C2・C3 が Editor の設定・controller と確認・表示で +40〜90、C4 が Runtime の既存観測と Editor 表示で +15〜35、C5 が既存 probe・driver と描画観測点で +35〜90。必要な検証 leaf は既存 Runtime/Editor fixture に計 +160〜300 行を見込む。既存の namespace と asmdef に置き、サイズだけを理由に処理を分けない。
+
+- 固定実装の行数と変更理由。`Retention.cs` は 498 行で 500 行を越える見込み。予算と根は同じ制御記録・読取・置換・transaction・試験境界を持つため非分割。`ContentCacheStore.cs` は 512 行で既存の原子的置換とテスト用の停止点に限る。`Sweep.cs`（766 行）と `Reclaim.cs`（252 行）／`Cleanup.cs`（249 行）は共有削除責務にある安全確認の直後を明示操作へ渡すだけで、明示・自動の削除ロジックを複製しない。
+- Editor の `ContentDeliverySettings.cs`（107 行、実装 base では 58 行）は保存済み設定と世代の所有者、`CacheWindowController.cs`（266 行）は固定対象・操作・配送の所有者、`CacheWindowPanel.cs`（125 行）は確認と表示。`PlayEntryWindow.cs`（295 行）と `PlayStateGameView.cs`（216 行）で必要な計測は描画の窓内の観測に限る。`ContentCacheSnapshot.cs`（233 行）の C4 は記録判定を受ける読み取り専用の値のみ。`Observation.cs`（165 行）は同じ transaction で観測を組み立てる。
+- `ContentCacheOperationTests.cs`（557 行）と `CacheWindowTests.cs`（306 行）は既存 fixture と同じテスト境界を使う。`CacheOperationProbe.cs`（241 行）と driver（341 行）は E1 の寿命・ログ・signal の観測に限る。増分が大きくなる場合も、新しい変更理由が生じるかで分割の要否を再確認する。
+
+C1〜C5 は各指摘の反例を添えて差し戻す。計画に挙げた overload と観測プロパティを越える公開 API、依存 edge、永続状態、lock 順、または受け入れ条件の変更が必要になった場合は Phase A へ再び返す。この表は既存 AC への適合範囲での B 適応を指定する。
 
 ## 5. テストとレビュー計画
 
@@ -154,6 +196,16 @@ Runtime は `OneStarMaker.Runtime` asmdef の `OneStarMaker.Runtime.BuildContent
 - 高コスト証拠: なし。E1 は再現可能な使い捨て cache の 1 run。判定 C の独立照合 script: なし。fixture の実ファイルと signal / log / XML を直接照合し、controller や probe 自身の期待表示を合否の正本にしない。
 - T0 は `pwsh tools/docs-audit.ps1`、B/CI は `pwsh tools/contract-audit.ps1`。T2 は適用除外なし。判定・証拠監査・該当外部レビューの後に固定した最終 head で `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <空の証拠出力先>` を 1 回流す。この入口は `-WithGraphics` と空 filter を設定する。`REGRESSION_WATCH_EXIT=0`、当該 step/XML、終了、`Inconclusive=0` を照合する。別の `-nographics` run で観測した既知 VFX 25 件は Inconclusive として記録する。
 - A0/A1: Codex / GPT-6 / OpenAI。C' は実装・判定やレビュー所見と隔離した新 session を確保し、利用可能な未関与の系列を優先する。
+
+### Revision 3 の判定追加案
+
+- 描画あり Windows NTFS、専用 root。T1 起点は既存 filter に `ContentCacheOperationTests` / `ContentCacheConcurrencyTests` / `ContentCacheBudgetTests` / `ContentCacheRetentionTests` / `CacheWindowTests` / `ContentRetentionHostTests` が既に含まれる。従来の判定必須 leaf と M1〜M6 および E1 を保つ。Phase B の 881 件と Smoke は起点確認の原本として使う。revision 3 の成立は修正後の固定 head で判定する。
+- **待機中の取消。** `ContentCacheOperationTests.CancelRecordWriteWhileWaitingForTransaction` を budget と roots の 2 case にする。`control/budget.json` と `control/roots.json` を、それぞれ正常な操作で必ず bytes が変わる値で seed し、先に別 `FileStream` が run 固有の `control/transaction.lock` を排他保持する。worker は新 overload を呼ぶ。実 OS 共有違反後に `ContentCacheWaiting` が作る `ContentCacheWaiter` の `Pause(token)` 到達を signal し、排他を保持したまま CTS を cancel する。保持中に旧 worker 自身が終了して同じ token の取消を返したかを確定記録する。保持中の終了を確認できた場合も、その後に handle を返す。競合を作る waiter の期限は進めず、fixture の外側の期限を異常時の回収にだけ使う。期限時は保持中未終了を記録し、`finally` で OS handle を解放してから waiter を救済・回収する。解放後の終了で保持中の記録を書き換えない。`Task.Delay` / `Thread.Sleep` は使わない。旧 worker の終了後、次の取得の sweep より先に対象 record の実 bytes と一時ファイルの不存在を照合し、別 store から通常取得の新 identity を reservation / 公開まで進める。
+- **取得後の取消。** `ContentCacheOperationTests.CancelRecordWriteBeforeReplacement` で budget / roots の record 再読と変更内容の確定後、最後の token 確認の直前に、呼出単位の internal test seam で signal 待ちを置く。区間保持の確認 → 取消 → worker 再開 → 区間返却 → 新たな通常取得までを観測する。worker の結果または例外をいったん捕捉し、対象 record の bytes 同一を先に、同じ token の取消を次に照合する。既存の temp 用意・置換・解放を使う。取消なしの対照で同じ操作が対象 record を変更し、roots の別 owner の全項目が同じことを示す。既存の token なし入口と新入口の `CancellationToken.None` で通常成功・競合 timeout・読めない／別版の記録・引数誤り・対象 owner 不在の契約を比較する。確定破損の budget は従来どおり置換でき、確定破損の roots は保全することも確認する。
+- **書込開始後の取消。** `ContentCacheOperationTests.RecordWriteFinishesAfterStartDespiteCancellation` を budget / roots の必須 leaf にする。必要なら 2 つの明示操作だけに渡す内部 seam で、一時ファイル作成が終わった後、置換前に止める。一時ファイルが存在し、対象 record は旧 bytes の状態を確認してから取消す。取消して再開し、`Written`、意図した新 bytes、他 owner の全項目、残存 temp 無し、別 handle による transaction の再取得・返却を確認する。これらの停止点があるのは fixture 内だけ。稼働時も書込開始点の直後に再待機や取消確認を加えない。
+- **Editor 接続。** `CacheWindowTests.ClosingOrReloadingCancelsWaitingRecordWrite` で budget / roots × 閉窓 / `RetireWorkers` を製品 controller と実 store で試す。既存 fixture に保持・待機到達・取消・解放の signal を接続する。新しい窓の同 root に旧 `Written` が現れず、bytes が変わらないことを確認する。実 Editor E1 は C5 の修正版で、製品ボタンと同じ handler に確認の応答だけ注入し、拒否で store 呼出 0、承認で実操作と描画を採る。Play Entry / GameView は reader の再計算値だけで代用せず、要求した root と観測時点・世代に対応する実描画を照合する。旧 worker と配送時点を観測し、既存 reload の tombstone 回復対照も維持する。Play 経路の変更は既存 Harness の書込入口を 1 度だけ呼ぶ。変更前に保存値の生値（未設定を含む）を読み、`finally` での復元・読戻しを記録する。Play 移行は log で到達を確認してから eval を再開する。実 Editor の新規観測経路の初回は C。必要な信号を既存 Harness と内部 seam で採れない場合は Phase A に戻る。
+- **追加の負の対照。** M7a は新 overload で transaction 待機に渡す token だけを外す。上記の待機 leaf の保持中終了の観測が赤になり、fixture の解放・回収は成立する。M7b は取得後の書込開始直前の確認だけを外す。書込開始前 leaf の record bytes の同一性が赤になる。いずれも budget / roots の該当 case を指名し、コンパイルや fixture 初期化の失敗を期待した赤とは数えない。
+- 必須 leaf に `ContentCacheOperationTests.CleanupCancellationDuringRevalidationLeavesItem`、`CacheWindowTests.StaleConfirmationAndInvalidatedResultCannotCrossCacheGenerations`、`CacheWindowTests.ReopenedBusyRefreshMarksSharedObservationStale`、`ContentCacheOperationTests.ObserveDistinguishesUsageRecordStates` と `CacheWindowTests.UsageRecordStatesAreShownSeparately` を加える。C2 は製品の `ContentDeliverySettings.Save` で root 変更時の世代を進める。A を表示して B に保存してから A の旧確認で実行を押す対照（worker 入口の前に A に復帰）、正しく受理した直後から worker の cache I/O 前までに A→B→A を挟む対照、旧 `Write` / `OperationMessage` を用意して世代無効時の描画を確認する対照を分ける。拒否時は store 呼出 0 と record の bytes を照合する。C3 は fresh の `Available` から書込を挟まず閉窓し、保持中の同 root 初回 Refresh の前回時刻と stale、解放後の fresh を照合する。C4 は保存形式を共有する記録無し、破損、排他保持による読取不能、別版、正常の fixture で判別する。C5 は上記 E1 の成立に含める。E1 は前回の Smoke で確認した起動・描画・書込の基盤を使う。確認応答の注入、旧 callback 通過、現在世代の両画面の描画の接続は未確認。B が観測 seam を用意し、初回実 Editor 照合は判定 C の実行担当が行う。判定は XML、fixture が seed した bytes、別 handle と worker の signal、実描画 raw、終了を直接照合する。高コスト証拠・独立照合 script は追加しない。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -192,6 +244,29 @@ Claude Code（Anthropic）が `a4b9f45de94f56c6b36034c09d968190e3abd5de` の修�
 - **R2-2 採用。** 既存の隔離区間内に試験専用の停止・障害注入を計画した。旧 worker の待ちが unload で中断した場合と、解放後に物理削除の試験障害を通った場合を識別し、次の取得による回復をどちらにも求める。 [レビューコメント](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#discussion_r5068867575)
 
 R2-1 は既存の通知契約を保つ。R2-2 は試験 seam と旧 worker の停止経路を明記する。製品の責務と判定する保証を変えないため、A2 の再実施は不要。
+
+#### Revision 3 の A2 と統合案
+
+A0/A1 と統合は Codex / GPT-6 / OpenAI。A2 はすべて起草・統合の履歴を継承しない新規セッションの Codex / GPT-6 / OpenAI。担当間の所見と Draft PR は分離した。同系列のため共通の盲点があり得る。Phase C′ には実装・判定と分離した未関与セッションを割り当てる。
+
+| A2 の担当・観点 | 固定入力 |
+|---|---|
+| 目的 | §1 の目的・利用者の原文のみ。SHA-256 `14041496bb8aa17826ae07b9aa81bc18ca2ad8d2c3d4207585a75ce64fe4d990` |
+| 高リスクの代替構成 | A0 の事実・制約・未決事項のみ。SHA-256 `0bec00897fd031230abf1ec546f286bbfba2d09549611a030f9a3625c501be76`。A1 初稿と目的レビューの所見は入力から分離 |
+| アーキテクチャゲート | clean detached の審査起点 `ed88b778e5ebf1e84d36f085d91ebfefc2f34de8`（実装差分の base は §0）と A1 の §1〜§5 固定 copy。読取前に照合した SHA-256 `8ca71d035670baf16365c04446085dd72f1f995ec7649a1883bd311b2065358d` |
+| 検証経路 | 同じ clean detached 起点と同じ A1 copy を検証担当が別に照合。A1 のレビュー記録・他担当の所見は入力から分離 |
+
+| A2 所見 | 採否と反映 |
+|---|---|
+| 目的。取得・利用の保護、観測の不明と使用量、操作の範囲・理由、予算額と結果の区別。追加の入力、確認の強制、常駐機構の不要性 | 採用。既存 AC1〜AC6、UC と scope に含まれる。表示の走査が取得を一切待たせない保証と Verify を常に読取専用にする提案は不採用。前者は既存の短い観測 transaction の契約を広げ、後者は明示した確定破損の隔離を変える。目的・利用者の文言を維持 |
+| 代替構成。Runtime が待機・書込・解放を持ち、既存署名を保つ。Editor 経由の二操作専用 bridge を第一候補にする | 責務分離、開始前の token 付き取消、終了結果と配送の区別、signal による反証を採用。bridge は不採用。SampleGame 側から内部の橋を渡るにはログ定数に限った一時開示の転用が要り、公開の橋なら Editor 側にも二操作の API を持たせる。Runtime overload で既存依存と S5-d の移設の関心を分けられる |
+| アーキテクチャ／検証。C1 cleanup の `DeleteLeftover` 内の再帰安全判定が上流の取消点をすり抜ける | 採用。明示 cleanup の既存最終変更点で確認し、staging group の開始済み処理を閉じる。既存の item 間取消に再判定中の対照を追加 |
+| アーキテクチャ／検証。C2 の表示世代・受理・worker 入口と完了配送、C3 の再オープンの共有要約、C4 の DTO | 採用。C2 の保存経路と完了値の対照、C3 の fresh から Busy への対照を指定。C4 は既存観測型への `Usage` のみを計画に加えた。設定変更による失効と閉窓・reload による取消の境界を明記 |
+| アーキテクチャ。責務マップ、固定実装での閾値、既存例外仕様の XML | 採用。記録・transaction・観測・Editor の所有者を明記し、既存配置の理由と変更規模を記録。旧入口と新入口の例外説明を分ける |
+| 検証。待機中終了の確定、M7a/b の assertion 順、書込開始後の取消の必須 leaf、既存の破損記録に対する非退行 | 採用。保持中の worker 終了と最終確認前後を区別し、bytes と temp、型付き結果、通常取得を別々に観測する |
+| アーキテクチャ／検証。C5 の確認分岐、旧 worker 終端と完了 callback、両画面の実描画、route の復元 | 採用。製品の確認経路を通る、旧 callback の消費後に再描画する、実描画を時点と照合する、変更前の保存値を回復する E1 とした。初回の実 Editor での成立は判定 C に残る |
+
+統合で変えた C1〜C5 の配置・テストはいずれも A2 が確認した既存反例を閉じるための具体化。書込開始後の leaf は A1 で定義した開始点を判別する。C4 で追加する公開読み取りメンバーはアーキテクチャ所見と同じ既存 DTO・型に限定し、設定世代の案は当該担当と確認した既存保証の解釈を採った。初稿と異なる目的・利用者の文言や新規依存は生じないため、目的の再レビューや独立 A2 の取り直しは不要と判断した。Draft PR の外部計画レビューと owner の凍結判断を引き継ぐ。
 
 ## 6. Phase B 実装結果と動作確認
 
@@ -256,7 +331,7 @@ R2-1 は既存の通知契約を保つ。R2-2 は試験 seam と旧 worker の�
 ## 7. Phase C
 
 - 発見 C: 初回完了。対象は §0 の実装 head。構造は概ね責務マップに沿い、asmdef の参照追加はない。T0 の `contract-audit` はエラー・警告 0。発見 C と独立レビューの全所見を確定後に突き合わせた。
-- 阻害（未解決）:
+- 阻害（未解決。revision 3 の処置は §4・§5 の追加案）:
   - C1（AC6/I3）: 明示 cleanup が再判定中の取消後に削除を開始できる。共有予算更新と根の解除も、transaction 待機中に取消されてから保持 handle が解放されると記録を書き換えうる。`ContentCacheStore.Reclaim.cs:176–197`、`ContentCacheStore.Cleanup.cs:158–239`、`ContentCacheStore.Retention.cs:124–155,232–243`、`CacheWindowController.cs:171–185`。
   - C2（AC4/AC6/I3）: 表示時の対象と設定世代が受理時に結び付かず、保存先 A → B → A の間に旧確認で操作できる。無効化後にも旧 root の書込結果が残る。`CacheWindowController.cs:89–137,171–185`。
   - C3（AC1/AC6）: 同じ root を開き直して初回 Refresh が Busy の時、共有要約が以前の観測を stale 表示なしで返す。`CacheWindowController.cs:147–158,225–238`。
