@@ -101,6 +101,8 @@ function Get-UnityRunSource {
         $digest = if ($diff.Length -gt 0) { [Convert]::ToHexString($hash.GetHashAndReset()).ToLowerInvariant() } else { $null }
         $untracked = Invoke-UnityRunSourceGit @common -Arguments @('ls-files', '--others', '--exclude-standard', '-z')
         $count = [Text.Encoding]::Latin1.GetString($untracked.Bytes).Split([char]0).Length - 1
+        # 残り 0 の待ちも、済んだ読み取りと終了には成功を返す。期限を過ぎて揃った値は、ここで捨てる。
+        if ($common.Clock.ElapsedMilliseconds -gt $TimeoutMilliseconds) { throw "git の採取が期限（合計 $TimeoutMilliseconds ms）を過ぎました" }
         return [ordered]@{ status='observed'; head=$head; trackedDiffSha256=$digest; untrackedCount=$count; failure=$null }
     } catch {
         return [ordered]@{ status='unavailable'; head=$null; trackedDiffSha256=$null; untrackedCount=$null; failure=$_.Exception.Message }

@@ -367,6 +367,25 @@ param([string]$PidPath, [string]$EventName)
             $left = @(Get-MarkedProcesses "hang-$($case.name)")
             Assert ($left.Count -eq 0) "$($case.name): left $(@($left | ForEach-Object { "$($_.Name)/$($_.ProcessId)" }) -join ', ')"
         }
+        # 読み取りと終了が済んだ後に期限を過ぎた場合。残り 0 の待ちは、済んだ物には成功を返すので、待ちだけでは見つからない。
+        # 3 つの呼び出しが済んだ状態を偽の Git の口で作り、期限 -1（必ず過ぎている）と、過ぎていない期限を比べる。
+        $module = Get-Module UnityRunLedger
+        $original = & $module { ${function:Invoke-UnityRunSourceGit} }
+        $script:gitCalls = 0
+        $completed = {
+            param([string]$GitExecutable, [string]$CheckoutRoot, [string[]]$Arguments, $Clock, [int]$TimeoutMilliseconds, $Hash)
+            $script:gitCalls++
+            $bytes = [Text.Encoding]::UTF8.GetBytes($(if ($Arguments[0] -ceq 'rev-parse') { "`n$('a' * 40)`n" } else { '' }))
+            return [pscustomobject]@{ Length=[long]$bytes.Length; Bytes=$bytes }
+        }
+        try {
+            & $module { param($body) ${function:script:Invoke-UnityRunSourceGit} = $body } $completed
+            $inTime = Get-UnityRunSource -CheckoutRoot $fixture -TimeoutMilliseconds 60000
+            $late = Get-UnityRunSource -CheckoutRoot $fixture -TimeoutMilliseconds -1
+        } finally { & $module { param($body) ${function:script:Invoke-UnityRunSourceGit} = $body } $original }
+        Assert ($script:gitCalls -eq 6 -and $inTime.status -ceq 'observed') "completed git: calls $($script:gitCalls), status $($inTime.status) $($inTime.failure)"
+        Assert-Unavailable ([pscustomobject]$late) 'completed after the limit'
+        Assert ($late.failure -cmatch '期限') "completed after the limit: failure $($late.failure)"
     }
 
     # AC9: 一巡の ID は、入口の引数を変えずに、環境変数で子の runner に届く。無ければ null で、起動は続く。
