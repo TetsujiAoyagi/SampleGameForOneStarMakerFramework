@@ -140,13 +140,13 @@ jobs:
           RUN_HARNESS: ${{ steps.scope.outputs.harness }}
         run: pwsh -NoProfile -File ./tools/offline-test-scope.ps1 -CheckOutputs
       - name: Mask validated false flags for routing fixture
-        if: >-
-          github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask false flags'
         env:
           OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
           RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
           RUN_HARNESS: ${{ steps.scope.outputs.harness }}
         run: |
+          $event = Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -cne 'push' -or $event.head_commit.message -cne 'fixture: mask false flags') { return }
           $data = ConvertFrom-Json -AsHashtable $env:OFFLINE_MATRIX
           if ($data.Keys.Count -ne 2 -or $data['count'] -ne 0 -or $data.matrix.Count -ne 0 -or
               $env:OFFLINE_MATRIX.Contains('false', 'Ordinal') -or $env:RUN_ANALYZER -cne 'false' -or $env:RUN_HARNESS -cne 'false') {
@@ -154,13 +154,13 @@ jobs:
           }
           Write-Host '::add-mask::false'
       - name: Mask validated Input matrix for routing fixture
-        if: >-
-          github.event_name == 'push' && github.event.head_commit.message == 'fixture: mask Input matrix'
         env:
           OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
           RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
           RUN_HARNESS: ${{ steps.scope.outputs.harness }}
         run: |
+          $event = Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -cne 'push' -or $event.head_commit.message -cne 'fixture: mask Input matrix') { return }
           $data = ConvertFrom-Json -AsHashtable $env:OFFLINE_MATRIX
           if ($data.Keys.Count -ne 2 -or $data['count'] -ne 1 -or $data.matrix.Count -ne 1 -or
               $data.matrix[0].project -cne 'InputSystemOfflineTests' -or
