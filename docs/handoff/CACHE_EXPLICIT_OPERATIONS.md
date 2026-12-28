@@ -3,11 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 3 実装完了。別 session の動作確認へ引継ぎ）
+- status: `B`（revision 3 実装と develop 取り込み後の T0・限定 T1 完了。別 session の動作確認へ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
-- implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
-- implementation head commit: `8ec814f54ea47c310557a13a90367f42e9dd7c6d`
+- implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
+- implementation head commit: `996bc9260baaba1715ed42c718edbf8c4d861c74`
+- develop 取り込み前の revision 3 実装 base / head は `30d5984b4049654313d1a292d3381a183ff7b422` / `8ec814f54ea47c310557a13a90367f42e9dd7c6d`。凍結 snapshot の対象版と取り込み前の証拠はこの組を保持する。
 - revision 3 の A3 凍結記録: owner（root）が 2026-12-28 のチャットで、第2巡のコメントを確認・反映した後に凍結するよう指示した。外部計画レビュー第2巡は前巡の阻害解消・新規阻害 0 件。非阻害 2 件を反映した計画 commit `d7ba3fe956b0ec92d83e7beb47e40dc7190e9645` の §1〜§5（§5.1 のレビュー記録を除く）を revision 3 として凍結した。
 - revision 2 の A3 凍結記録: owner（root）が 2026-12-28 にチャットで凍結を指示した。外部計画レビュー 2 巡目の結論は阻害 0 件。非阻害 2 件を反映した計画 `4e8a455a0607e5b2bedacda343f2eac62af80d6f` の §1〜§5 を revision 2 として凍結する。
 - risk: `high`（共有 cache の lock・lease と明示的な削除、既存の Runtime 公開入口）
@@ -20,11 +21,12 @@
 - Phase C の記録: 固定レビュー入力は `phase-c-review-input-r1.json`。所見と初回の差し戻し決定は `phase-c-findings-r1.json`、Phase A への差し戻しは `phase-a-return-r1.json`。同じ PC の S5-c2 取得案内でローカル固定・読み戻し済み（未昇格）。
 - Phase A 受取照合: 4 件の案内を別 PowerShell プロセスで取得し、期待 package SHA-256、固定 base/head、発見 C と独立 C′ の原本・差し戻し判断、固定レビュー入力の manifest 記載 23 点、Phase B の manifest 記載 16 点（manifest 本体を含めて 17 点）を確認した。Phase B と C の製品差分は Git と一致。Phase B 差分には当時の HANDOFF が加わり、C では契約の写しと事実記録を別に収録する。凍結契約は両 bundle および §0 が指す凍結・計画 commit と同じ内容。T1 XML 881 Passed、失敗・スキップ・Inconclusive 0、Smoke の `Written` と 1,048,576 bytes の保存、双方の原本コピーが一致した。
 - revision 3 の Phase A snapshot: `phase-a-r3.json` でローカル固定済み（未昇格）。凍結対象の計画 commit の §1〜§5 を別 PowerShell プロセスで取得し、契約と manifest の SHA-256 を照合した。同一 PC・同一 Windows ユーザーの Phase B、Phase C、独立レビュー・証拠監査の担当に渡す。受取側は開始時に別プロセスで取得・照合する。
-- revision 3 の Phase B result: 既存の S5-c2 取得案内の `phase-b-r3.json`。固定実装の完全な製品差分、T0・限定 T1 のコマンド、結果、XML・ログ・終了記録をローカル固定し、送信側が別プロセスで読戻し照合済み（未昇格）。動作確認担当と、後続のレビュー用固定入力を作る担当に渡す。次の担当は別 session で取得する。
+- develop 取り込み後の Phase B result: 既存の S5-c2 取得案内の `phase-b-r3-develop-18cc6e61.json`。統合後の実装差分と T0・限定 T1 の原本をローカル固定し、送信側が別プロセスで全15点を読戻し照合済み（未昇格）。次の担当は別 session で取得する。
+- develop 取り込み前の revision 3 Phase B result: 既存の S5-c2 取得案内の `phase-b-r3.json`。固定実装の完全な製品差分、T0・限定 T1 のコマンド、結果、XML・ログ・終了記録をローカル固定し、送信側が別プロセスで読戻し照合済み（未昇格）。動作確認担当と、後続のレビュー用固定入力を作る担当に渡す。次の担当は別 session で取得する。
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - 引継ぎ票:
   - 次の担当: Phase B 後の動作確認（別 session）。
-  - 次の作業: 通知された引継ぎ SHA、clean HEAD、Draft PR #368 の状態と §0 の実装 base / head を照合し、凍結契約と revision 3 の Phase B result を取得する。§5 の `-Only Smoke` を固定実装 SHA と新しい run ID で実行する。分離 root、Refresh 後の観測時刻、独立した予算書込結果欄、予算記録 bytes、Editor の終了と設定復元を原本で残す。
+  - 次の作業: 通知された引継ぎ SHA、clean HEAD、Draft PR #368 の状態と §0 の実装 base / head を照合し、凍結契約と develop 取り込み後の Phase B result を取得する。§5 の `-Only Smoke` を固定実装 SHA と新しい run ID で実行する。分離 root、Refresh 後の観測時刻、独立した予算書込結果欄、予算記録 bytes、Editor の終了と設定復元を原本で残す。
   - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、Harness の検証用 checkout、分離した NTFS cache を使う。Smoke の期待との差は Phase B に返す。E1、誤実装 patch、判定 C、全回帰、Phase D、マージ、削除、task 終了は後続指示を待つ。
 
 ## 1. 目的と対象外
@@ -298,7 +300,14 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 6. Phase B 実装結果と動作確認
 
-### Revision 3 の実装と検証
+### Develop 取り込み後の再確認
+
+- owner の指示で `develop` の `18cc6e61f7605396b421d89926e206c9dbe8f3e0` を取り込んだ。統合前後で、それぞれの実装 base からの S5-c2 差分（この HANDOFF を除く完全な diff）を照合し、バイト単位で一致した。統合後の実装 head は `996bc9260baaba1715ed42c718edbf8c4d861c74`。A3 の凍結本文と判定条件は同じ。
+- 取り込みでは Scene の起動・寿命まわりの Unity 実装が変わった。統合した head で T0 と、revision 3 の描画あり限定 T1 を同じ filter で実行した。T0 は両監査ともエラー 0、contract-audit の警告 0、docs-audit の既存警告 8 件。
+- Unity 6000.6.9f1 の EditMode は 901 件 Passed、失敗・スキップ・Inconclusive 0。取り込み前の 901 件と凍結必須 49 leaf を XML で照合した。step は passed / exit 0、Unity と runner は自然終了した。
+- 次の動作確認は統合後の固定実装 head で `pwsh -NoProfile -File tools/s5c2-cache-operations.ps1 -Head 996bc9260baaba1715ed42c718edbf8c4d861c74 -RunId <新規 ID> -Only Smoke` を使う。分離 root、再観測、共有予算結果、記録 bytes、Editor の終了と復元を残す。
+
+### Revision 3 の実装と検証（develop 取り込み前）
 
 - 担当は Codex（GPT-6 / OpenAI）の新規 session。clean HEAD、Draft PR #368、§0 の実装 base / head を照合した。revision 3 の凍結契約を別 PowerShell プロセスで取得し、bundle、manifest の契約ハッシュ、計画 commit と引継ぎ commit の §1〜§5（§5.1 を除く）を照合した。差し戻しと所見の原本も同じ経路で確認した。
 - 共有予算更新・checkout の根の解除に token 必須の overload を追加した。別 handle と競合する待機、取得直後、record を再読して書込内容を確定した後に取消を受ける。書込開始後は既存の一時ファイル・原子的置換で確定する。1 引数 API、以前の例外・typed 結果、保存形式、取得・公開・lease の順を維持した。
@@ -308,7 +317,7 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - T0 は contract-audit のエラー・警告 0 件、docs-audit のエラー 0 件・既存警告 8 件。差分検査と PowerShell driver の構文検査は通過した。
 - T1 は Unity 6000.6.9f1 の EditMode、描画あり。§5 の起点と下記 revision 2 の追加 12 クラスに `ContentStagingReservationTests` を追加した。明示 cleanup が既存の staging census と生存判定を使うため。実行前後で固定実装 HEAD を確認した。XML は 901 件 Passed、失敗・スキップ・Inconclusive 0。既存 881 件と凍結必須 49 leaf の実行結果を照合した。Unity・runner は自然終了し、step は passed / exit 0、強制停止なし。
 - 初回の限定 T1 は 899 件 Passed・2 件 Failed。対象確定前の host 拒否で観測欄を消す挙動と、別版の予算 fixture に必須項目が無かった点を修正して同じ filter で取り直した。初回の XML・ログと最終の実行を別々に収録した。
-- 動作確認 Smoke は次の担当へ引き継ぐ。固定実装に対して `pwsh -NoProfile -File tools/s5c2-cache-operations.ps1 -Head 8ec814f54ea47c310557a13a90367f42e9dd7c6d -RunId <新規 ID> -Only Smoke` を使う。取得案内と生の T0・T1 は §0。未決の設計判断はなし。
+- 取り込み前の T0・T1 の取得案内は §0。未決の設計判断はなし。
 
 ### Revision 2 の記録
 
@@ -381,7 +390,7 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
   - C5（凍結 §5 E1、AC3/AC6）: E1 が Clear の確認分岐を通らない。再オープンも旧 worker の完了が配送され得る時点より後に新窓を観測したことを保証できない。`tools/s5c2-cache-operations.ps1:226–231,252–264`、`CacheOperationProbe.cs:116–128,181–187`。
 - 差し戻し: 初回は B 適応として割り振った。C1 の予算と根の書込で、既存の公開入口とアセンブリ契約では取消を Runtime の書込に渡せず、Phase A に切り替えた。同じ実装 head を保持。B が保全した途中の差分は未適用。決定根拠と次の計画への入力は §0 の取得案内に記録した。
 - 後続入力: 大規模 cache の明示回収における transaction 保持時間、構造整理、外部レビュー第2巡の表示改善2件。
-- 判定 C: 未実施。判定用の描画あり限定 T1、誤実装 patch M1〜M6（M3 は a/b）、実 Editor E1 は未実行。Phase B の限定 T1 881件成功と Smoke は §6 に記録。
+- 判定 C: 未実施。判定用の描画あり限定 T1、誤実装 patch M1〜M8（M3 と M7 は a/b）、実 Editor E1 は後続担当が実行する。Phase B の限定 T1 と revision 2 の Smoke は §6 に記録。
 - 全回帰ゲート: 未実施。
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
 
