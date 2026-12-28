@@ -335,7 +335,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
             }
         });
 
-        /// <summary>cache root の予算の記録を書く（<see cref="ContentCacheStore.SetBudget"/>）。書いた状態を返す。</summary>
+        /// <summary>cache root の予算の記録を書く（<see cref="ContentCacheStore.SetBudget(long)"/>）。書いた状態を返す。</summary>
         public static string SetBudget(long bytes) => Guard(() => Json(new BudgetWrite
         {
             time = Now(), bytes = bytes, status = new ContentCacheStore(ContentAcquireLauncher.LoadSettings().CacheRoot).SetBudget(bytes).ToString(),

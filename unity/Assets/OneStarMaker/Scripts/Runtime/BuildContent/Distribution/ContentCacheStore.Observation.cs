@@ -93,7 +93,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 {
                     return new ContentCacheObservation(UtcNow(), false,
                         new ContentCacheSnapshot(Array.Empty<ContentCacheEntry>(), Array.Empty<string>()),
-                        ContentCacheRecordState.Missing, ContentCacheRecordState.Missing, ContentCacheRecordState.Missing,
+                        ContentCacheRecordState.Missing, ContentCacheRecordState.Missing, ContentCacheRecordState.Missing, ContentCacheRecordState.Missing,
                         Array.Empty<ContentCacheObservedEntry>(), Array.Empty<ContentCacheHolder>());
                 }
                 if ((attributes & FileAttributes.Directory) == 0)
@@ -118,6 +118,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 return new ContentCacheObservation(retention.Now, true, snapshot,
                     RecordState(retention.BudgetVerdict, retention.BudgetBytes.HasValue),
                     RecordState(retention.RootsVerdict, retention.Roots != null),
+                    RecordState(retention.UsageVerdict, retention.Usage != null),
                     RecordState(sweep.Verdict, sweep.Value != null), entries, DescribeHolders(snapshot, retention, entries));
             }
             catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException or ArgumentException or OverflowException)

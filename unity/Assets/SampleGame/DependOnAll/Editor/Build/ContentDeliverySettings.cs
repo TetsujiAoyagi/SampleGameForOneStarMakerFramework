@@ -20,22 +20,25 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return CacheVersions.TryGetValue(Path.GetFullPath(path), out var version) ? version : 0;
         }
 
-        internal static (string Root, long Budget) ReadCacheSelection(string path)
+        internal static (string Root, long Budget, long Version) ReadCacheSelection(string path)
         {
             string? json;
-            // Avoid interpreting the partial bytes of an in-process Prepare/Receive save as a new cache selection.
+            long version;
+            var fullPath = Path.GetFullPath(path);
+            // Associate the saved bytes with the same generation used by Save.
             lock (CacheSelectionSync)
             {
-                try { json = File.ReadAllText(path); }
+                try { json = File.ReadAllText(fullPath); }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { json = null; }
+                CacheVersions.TryGetValue(fullPath, out version);
             }
             var defaults = new ContentDeliveryWindow.Settings();
-            if (json == null) return (defaults.cacheRoot, defaults.budget);
+            if (json == null) return (defaults.cacheRoot, defaults.budget, version);
             using var fields = JsonDocument.Parse(json);
             if (fields.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Delivery settings must be a JSON object.");
             var root = fields.RootElement.TryGetProperty(nameof(defaults.cacheRoot), out var rootField) ? rootField.GetString() ?? "" : defaults.cacheRoot;
             var budget = fields.RootElement.TryGetProperty(nameof(defaults.budget), out var budgetField) ? budgetField.GetInt64() : defaults.budget;
-            return (root, budget);
+            return (root, budget, version);
         }
 
         internal static ContentDeliveryWindow.Settings Read(string path, PlayEntryHost? host)

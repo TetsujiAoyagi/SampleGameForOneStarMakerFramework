@@ -8,11 +8,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
     /// <summary>
     /// 根の口（<see cref="ContentCacheStore.DeclareSelection"/>・<see cref="ContentCacheStore.MarkLaunched"/>・<see cref="ContentCacheStore.ReleaseOwner"/>）と
-    /// <see cref="ContentCacheStore.SetBudget"/> の結果。引数の誤り以外では投げない（保持の記録の失敗で取得と Play を止めない）。
+    /// <see cref="ContentCacheStore.SetBudget(long)"/> 等の記録操作の結果。取消を受ける入口の例外は各メソッドを参照。
     /// </summary>
     public enum ContentRootWriteStatus
     {
-        /// <summary>記録を置き換えた。</summary>
+        /// <summary>記録を置き換えたか、対象 owner の行が既に無かった。</summary>
         Written,
         /// <summary>記録が判定できない・別の版の OSM の物で、上書きしなかった（または書き込みそのものが失敗した）。記録は前のまま。</summary>
         RecordUnreadable,

@@ -205,7 +205,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             => (Status, Reason) = (status, reason);
 
         internal ContentCacheObservation(DateTime utc, bool rootExists, ContentCacheSnapshot snapshot,
-            ContentCacheRecordState budget, ContentCacheRecordState roots, ContentCacheRecordState sweep,
+            ContentCacheRecordState budget, ContentCacheRecordState roots, ContentCacheRecordState usage, ContentCacheRecordState sweep,
             IReadOnlyList<ContentCacheObservedEntry> entries, IReadOnlyList<ContentCacheHolder> holders)
             : this(ContentCacheObservationStatus.Available)
         {
@@ -214,6 +214,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             Snapshot = snapshot;
             Budget = budget;
             Roots = roots;
+            Usage = usage;
             Sweep = sweep;
             Entries = entries;
             Holders = holders;
@@ -226,6 +227,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public ContentCacheSnapshot? Snapshot { get; }
         public ContentCacheRecordState? Budget { get; }
         public ContentCacheRecordState? Roots { get; }
+        /// <summary>利用記録全体の状態。観測できなかった時は null。</summary>
+        public ContentCacheRecordState? Usage { get; }
         public ContentCacheRecordState? Sweep { get; }
         public IReadOnlyList<ContentCacheObservedEntry> Entries { get; } = Array.Empty<ContentCacheObservedEntry>();
         public IReadOnlyList<ContentCacheHolder> Holders { get; } = Array.Empty<ContentCacheHolder>();

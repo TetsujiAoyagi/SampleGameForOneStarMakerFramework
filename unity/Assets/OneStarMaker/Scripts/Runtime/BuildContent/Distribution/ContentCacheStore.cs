@@ -245,7 +245,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         /// <summary>
         /// 片付け（sweep の全ての段）の後に、<paramref name="budgetBytes"/> に入るまで通常の追い出しを行う。<c>long.MaxValue</c> なら片付けだけ。
-        /// 有効な根が守る entry と使用中の entry は消さない。目標は明示の値で、予算の記録（<see cref="SetBudget"/>）に依らない。
+        /// 有効な根が守る entry と使用中の entry は消さない。目標は明示の値で、予算の記録（<see cref="SetBudget(long)"/>）に依らない。
         /// 目標に届かなくても候補を順に回収し、届かなければ回収の後に <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/> を投げる
         /// （「できるだけ返す」操作なので、入るかの事前の確認は掛けない）。削除の結果の <c>Reason</c> は消した entry の分類を含む。
         /// </summary>
@@ -464,13 +464,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         // control/ の記録を一時 file から置き換える（途中で落ちた一時 file は sweep の (5) が消す）。
-        private void ReplaceControlFile<T>(string name, T value)
+        private void ReplaceControlFile<T>(string name, T value, Action<string>? temporaryWritten = null)
         {
             var path = System.IO.Path.Combine(_root, "control", name);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 ContentDeliveryFiles.WriteJson(temporary, value);
+                temporaryWritten?.Invoke(temporary);
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }

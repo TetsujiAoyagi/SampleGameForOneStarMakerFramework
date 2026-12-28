@@ -20,6 +20,12 @@ namespace SampleGame.DependOnAll.Editor.Verification
     public static class CacheOperationProbe
     {
         private static ContentDeliveryWindow? _window;
+        private static PlayEntryWindow? _playEntry;
+        private static string _windowId = "";
+        private static string _actionId = "";
+        private static string? _retirementSignals;
+        private static int _storeStarts;
+        private static Confirmation? _confirmation;
         private static readonly string Domain = Guid.NewGuid().ToString("N");
         private const string Target = "StandaloneWindows64-Player";
 
@@ -28,14 +34,19 @@ namespace SampleGame.DependOnAll.Editor.Verification
 
         public static string DomainId() => Domain;
 
-        public static string SetSourceRoute()
+        public static string ReadRoute()
         {
-            var previous = PlayEntrySettings.Route.ToString();
-            PlayEntrySettings.Route = PlayEntryRoute.Source;
-            return previous;
+            var raw = PlayEntrySettings.StoredRoute;
+            return JsonUtility.ToJson(new RouteRecord { isSet = raw != null, value = raw ?? "" });
         }
 
-        public static string RestoreRoute(string route) => (PlayEntrySettings.Route = Enum.Parse<PlayEntryRoute>(route)).ToString();
+        public static string SetSourceRoute() => RestoreRoute(nameof(PlayEntryRoute.Source));
+
+        public static string RestoreRoute(string? route)
+        {
+            EditorUserSettings.SetConfigValue(PlayEntrySettings.RouteKey, route);
+            return ReadRoute();
+        }
 
         public static string Install(string root, string origin, string set, string revision, bool hold)
         {
@@ -104,6 +115,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         public static string StopBeforePhysicalRemoval(string signals)
         {
             var controller = RequireWindow().Cache!;
+            _retirementSignals = signals;
             controller.ConfigureStoreForVerification = store =>
             {
                 var hook = typeof(ContentCacheStore).GetProperty("BeforePhysicalRemoval", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -167,8 +179,15 @@ namespace SampleGame.DependOnAll.Editor.Verification
         public static string Open()
         {
             ContentDeliveryWindow.Open();
-            _window = EditorWindow.GetWindow<ContentDeliveryWindow>();
-            _window.Focus();
+            var window = EditorWindow.GetWindow<ContentDeliveryWindow>();
+            if (_window != window)
+            {
+                _windowId = Guid.NewGuid().ToString("N");
+                _actionId = "";
+                _confirmation = null;
+            }
+            _window = window;
+            window.Focus();
             return Domain;
         }
 
@@ -180,11 +199,52 @@ namespace SampleGame.DependOnAll.Editor.Verification
         }
 
         public static string Begin(string action, long bytes)
+            => BeginAction(controller => controller.Start(Enum.Parse<CacheWindowAction>(action), bytes));
+
+        public static string BeginConfirmed(string action, bool accept, string attempt)
+        {
+            var confirmation = new Confirmation { attempt = attempt, action = action, accepted = accept };
+            _confirmation = confirmation;
+            return BeginAction(controller => CacheWindowPanel.RunConfirmed(controller, Enum.Parse<CacheWindowAction>(action),
+                (title, message, acceptLabel, cancelLabel) =>
+                {
+                    confirmation.title = title;
+                    confirmation.message = message;
+                    confirmation.acceptLabel = acceptLabel;
+                    confirmation.cancelLabel = cancelLabel;
+                    return accept;
+                }));
+        }
+
+        private static string BeginAction(Action<CacheWindowController> start)
         {
             var controller = RequireWindow().Cache ?? throw new InvalidOperationException("Cache window is not enabled.");
             if (controller.Busy) throw new InvalidOperationException("A cache action is already running.");
-            controller.Start(Enum.Parse<CacheWindowAction>(action), bytes);
-            return action;
+            var actionId = Guid.NewGuid().ToString("N");
+            var signalValue = Domain + "|" + _windowId + "|" + actionId;
+            var signals = _retirementSignals;
+            _retirementSignals = null;
+            var configure = controller.ConfigureStoreForVerification;
+            controller.ConfigureStoreForVerification = store =>
+            {
+                Interlocked.Increment(ref _storeStarts);
+                configure?.Invoke(store);
+            };
+            if (signals != null)
+                controller.CompletionConsumedForVerification = () => File.WriteAllText(Path.Combine(signals, "callback-consumed"), signalValue);
+            try { start(controller); }
+            finally
+            {
+                controller.ConfigureStoreForVerification = signals == null ? configure : null;
+                controller.CompletionConsumedForVerification = null;
+            }
+            var worker = controller.WorkerForVerification;
+            if (worker == null) return "";
+            _actionId = actionId;
+            if (signals != null)
+                _ = worker.ContinueWith(task => File.WriteAllText(Path.Combine(signals, "worker-terminal"),
+                        signalValue + "|" + task.Status), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return actionId;
         }
 
         public static string Read()
@@ -192,11 +252,19 @@ namespace SampleGame.DependOnAll.Editor.Verification
             var window = RequireWindow();
             var controller = window.Cache ?? throw new InvalidOperationException("Cache window is not enabled.");
             window.Repaint();
+            if (_playEntry != null) _playEntry.Repaint();
             var root = controller.Root;
             return JsonUtility.ToJson(new Raw
             {
                 domain = Domain,
+                window = _windowId,
+                action = _actionId,
+                confirmation = _confirmation,
+                storeStarts = Volatile.Read(ref _storeStarts),
                 root = root ?? "",
+                observationUtc = controller.Snapshot?.Utc?.ToString("O") ?? "",
+                selectionVersion = controller.SelectionVersion ?? -1,
+                paintCount = window.CachePanel.PaintCount,
                 busy = controller.Busy,
                 presentationVersion = controller.PresentationVersion,
                 paintedVersion = window.CachePanel.LastDrawnVersion,
@@ -205,14 +273,17 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 operation = controller.Operation?.Status.ToString() ?? controller.Write?.Status.ToString() ?? "",
                 observationRows = window.CachePanel.LastObservationRows,
                 operationRows = window.CachePanel.LastOperationRows,
-                playCacheRows = PlayStateRows.Build(PlayStateReader.Read()).Where(row => row.Key == "Policy.CacheObservation")
-                    .Select(row => row.Text).ToArray(),
+                playPaint = new Paint(_playEntry != null ? _playEntry.LastDrawnCacheStamp : null),
+                playCacheRows = _playEntry != null ? _playEntry.LastDrawnCacheRows : Array.Empty<string>(),
+                gamePaint = new Paint(PlayStateGameView.LastDrawnCacheStamp),
                 gameCacheRows = PlayStateGameView.LastDrawn.Where(row => row.Key == "Policy.CacheObservation").Select(row => row.Text).ToArray(),
             });
         }
 
         public static string FocusGameView()
         {
+            _playEntry = EditorWindow.GetWindow<PlayEntryWindow>(utility: true, "OSM Play Entry", focus: false);
+            _playEntry.Repaint();
             var gameView = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", throwOnError: true)!;
             EditorWindow.GetWindow(gameView).Focus();
             return EditorWindow.focusedWindow.GetType().FullName ?? "";
@@ -222,10 +293,47 @@ namespace SampleGame.DependOnAll.Editor.Verification
             ? _window : throw new InvalidOperationException("Cache Operation Probe has not opened the window.");
 
         [Serializable]
+        private sealed class RouteRecord
+        {
+            public bool isSet;
+            public string value = "";
+        }
+
+        [Serializable]
+        private sealed class Confirmation
+        {
+            public string attempt = "";
+            public string action = "";
+            public bool accepted;
+            public string title = "";
+            public string message = "";
+            public string acceptLabel = "";
+            public string cancelLabel = "";
+        }
+
+        [Serializable]
+        private sealed class Paint
+        {
+            public string root;
+            public string utc;
+            public long selectionVersion;
+
+            internal Paint((string Root, string Utc, long Version)? value)
+                => (root, utc, selectionVersion) = value ?? ("", "", -1L);
+        }
+
+        [Serializable]
         private sealed class Raw
         {
             public string domain = "";
+            public string window = "";
+            public string action = "";
+            public Confirmation? confirmation;
+            public int storeStarts;
             public string root = "";
+            public string observationUtc = "";
+            public long selectionVersion;
+            public long paintCount;
             public bool busy;
             public long presentationVersion;
             public long paintedVersion;
@@ -234,7 +342,9 @@ namespace SampleGame.DependOnAll.Editor.Verification
             public string operation = "";
             public string[] observationRows = Array.Empty<string>();
             public string[] operationRows = Array.Empty<string>();
+            public Paint playPaint = new(null);
             public string[] playCacheRows = Array.Empty<string>();
+            public Paint gamePaint = new(null);
             public string[] gameCacheRows = Array.Empty<string>();
         }
     }

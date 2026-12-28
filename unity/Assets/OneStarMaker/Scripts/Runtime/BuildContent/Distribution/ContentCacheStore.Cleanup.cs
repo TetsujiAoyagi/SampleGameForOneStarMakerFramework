@@ -155,12 +155,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
-        private ContentDeleteResult? CleanupUnsafe(CleanupItem item, List<ContentDeleteResult> results, bool keepOccupiedIndex)
+        internal Action<string>? BeforeExplicitCleanupChange { get; set; }
+
+        private ContentDeleteResult? CleanupUnsafe(CleanupItem item, List<ContentDeleteResult> results, bool keepOccupiedIndex,
+            CancellationToken token)
         {
             var path = item.Path;
+
+            void BeforeFirstChange(string changedPath)
+            {
+                BeforeExplicitCleanupChange?.Invoke(changedPath);
+                token.ThrowIfCancellationRequested();
+            }
             if (item.Reservation is ContentStagingGroup group)
             {
-                CleanupReservationUnsafe(item, group, results);
+                CleanupReservationUnsafe(item, group, results, BeforeFirstChange);
                 return null;
             }
 
@@ -180,7 +189,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 using var current = ContentCacheEntryStamp.TryOpen(path);
                 if (!IsUnitTemporary(path) || current == null || current.Identity != originalId) return CleanupChanged(item);
                 current.Dispose();
-                return DeleteLeftover(path, item.Area, item.Key, item.Set, null);
+                return DeleteLeftover(path, item.Area, item.Key, item.Set, null, BeforeFirstChange);
             }
             if (item.Children != null)
             {
@@ -192,10 +201,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             else if (item.IndexRevision != null && Directory.Exists(path)) return CleanupChanged(item);
 
             if (item.Area == ContentCacheArea.Tombstone)
-                return SweepTombstoneItem(path, () => CloseMatchingStamp(item));
+                return SweepTombstoneItem(path, () => CloseMatchingStamp(item), BeforeFirstChange);
 
             if (!CloseMatchingStamp(item)) return CleanupChanged(item);
-            return DeleteLeftover(path, item.Area, item.Key, item.Set, null);
+            return DeleteLeftover(path, item.Area, item.Key, item.Set, null, BeforeFirstChange);
         }
 
         private static bool CloseMatchingStamp(CleanupItem item)
@@ -205,7 +214,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return true;
         }
 
-        private void CleanupReservationUnsafe(CleanupItem item, ContentStagingGroup original, List<ContentDeleteResult> results)
+        private void CleanupReservationUnsafe(CleanupItem item, ContentStagingGroup original, List<ContentDeleteResult> results,
+            Action<string> beforeFirstChange)
         {
             item.Processed = true;
             var census = StagingCensusUnsafe();
@@ -235,8 +245,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 results.Add(CleanupChanged(item));
                 return;
             }
+            // Each reservation is one item. Once its first change starts, finish the remaining files together.
+            Action<string>? beforeChange = null;
+            beforeChange = path =>
+            {
+                beforeFirstChange(path);
+                beforeChange = null;
+            };
             foreach (var path in StagingPaths(current))
-                results.Add(DeleteLeftover(path, ContentCacheArea.Staging, original.Guid, item.Set, null));
+                results.Add(DeleteLeftover(path, ContentCacheArea.Staging, original.Guid, item.Set, null, beforeChange));
         }
 
         private ContentDeleteResult CleanupChanged(CleanupItem item)

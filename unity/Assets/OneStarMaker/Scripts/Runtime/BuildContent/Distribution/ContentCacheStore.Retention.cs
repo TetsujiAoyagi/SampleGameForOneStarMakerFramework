@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
@@ -122,19 +123,29 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         /// <summary>明示操作で対象 owner の行だけを外す。他 owner の記録の整理は通常の書き込みに任せる。</summary>
         public ContentRootWriteStatus ReleaseOwnerOnly(string owner)
+            => ReleaseOwnerOnly(owner, CancellationToken.None);
+
+        /// <summary>明示操作で対象 owner の行だけを外す。他 owner の行は保持する。</summary>
+        /// <exception cref="OperationCanceledException">transaction の待機中または書込開始前に操作が取り消された。</exception>
+        public ContentRootWriteStatus ReleaseOwnerOnly(string owner, CancellationToken cancellationToken)
         {
             RequireOwner(owner);
             return WriteRecord(() =>
             {
                 var read = ReadRootsFile();
-                if (read.Verdict != ContentCacheVerdict.Valid) return ContentRootWriteStatus.RecordUnreadable;
-                if (read.Value == null) return ContentRootWriteStatus.Written;
-                var previous = read.Value.owners;
+                if (read.Verdict != ContentCacheVerdict.Valid)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return ContentRootWriteStatus.RecordUnreadable;
+                }
+                var previous = read.Value?.owners ?? Array.Empty<ContentRootOwnerRecord>();
                 var remaining = previous.Where(x => x.owner != owner).ToArray();
                 if (remaining.Length != previous.Length)
-                    ReplaceControlFile(ContentRetentionRecords.RootsName, new ContentRootsFile { owners = remaining });
+                    ReplaceExplicitRecord(ContentRetentionRecords.RootsName, new ContentRootsFile { owners = remaining }, cancellationToken);
+                else
+                    cancellationToken.ThrowIfCancellationRequested();
                 return ContentRootWriteStatus.Written;
-            });
+            }, cancellationToken);
         }
 
         /// <summary>
@@ -142,15 +153,24 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// （<see cref="Evict"/> の目標は除く）。Framework は自分では書かない（最初に書くのは host）。読めない記録は上書きしない。
         /// </summary>
         public ContentRootWriteStatus SetBudget(long bytes)
+            => SetBudget(bytes, CancellationToken.None);
+
+        /// <summary>共有予算の記録を書き換える。回収は別の操作で行う。</summary>
+        /// <exception cref="OperationCanceledException">transaction の待機中または書込開始前に操作が取り消された。</exception>
+        public ContentRootWriteStatus SetBudget(long bytes, CancellationToken cancellationToken)
         {
             if (bytes <= 0) throw new ArgumentOutOfRangeException(nameof(bytes));
             return WriteRecord(() =>
             {
                 var read = ReadBudgetFile();
-                if (read.Verdict is ContentCacheVerdict.Undetermined or ContentCacheVerdict.Foreign) return ContentRootWriteStatus.RecordUnreadable;
-                ReplaceControlFile(ContentRetentionRecords.BudgetName, new ContentBudgetFile { bytes = bytes });
+                if (read.Verdict is ContentCacheVerdict.Undetermined or ContentCacheVerdict.Foreign)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return ContentRootWriteStatus.RecordUnreadable;
+                }
+                ReplaceExplicitRecord(ContentRetentionRecords.BudgetName, new ContentBudgetFile { bytes = bytes }, cancellationToken);
                 return ContentRootWriteStatus.Written;
-            });
+            }, cancellationToken);
         }
 
         /// <summary>通常の選択評価で予算の初期値を記録し、適用される共有予算を返す。</summary>
@@ -228,12 +248,28 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return ContentRootWriteStatus.Written;
         });
 
-        // 引数の誤り以外では投げない（I4）。lock が取れない時は Busy、それ以外の失敗（書き込みの IO 等）は記録を変えられなかったとして返す。
-        private ContentRootWriteStatus WriteRecord(Func<ContentRootWriteStatus> write)
+        // Once replacement starts, it owns the temporary file through cleanup.
+        private void ReplaceExplicitRecord<T>(string name, T value, CancellationToken cancellationToken)
+        {
+            BeforeExplicitRecordWrite?.Invoke(name);
+            cancellationToken.ThrowIfCancellationRequested();
+            ReplaceControlFile(name, value, ExplicitRecordTemporaryWritten);
+        }
+
+        internal Action<string>? BeforeExplicitRecordWrite { get; set; }
+        internal Action<string>? ExplicitRecordTemporaryWritten { get; set; }
+
+        private ContentRootWriteStatus WriteRecord(Func<ContentRootWriteStatus> write, CancellationToken cancellationToken = default)
         {
             try
             {
-                using (AcquireTransaction()) return write();
+                using var section = ContentCacheLock.Acquire(_root, WaitingOrDefault, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                return write();
+            }
+            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested && ex.CancellationToken == cancellationToken)
+            {
+                throw;
             }
             catch (ContentDeliveryException ex) when (ex.Code is ContentDeliveryFailureCode.Busy or ContentDeliveryFailureCode.LockUnavailable)
             {
@@ -354,6 +390,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             internal ContentCacheVerdict RootsVerdict { get; set; }
             internal ContentRootsFile? Roots { get; set; }
             internal ContentUsageFile? Usage { get; set; }
+            internal ContentCacheVerdict UsageVerdict { get; set; }
             internal long? BudgetBytes { get; set; }
             internal ContentCacheVerdict BudgetVerdict { get; set; }
             internal DateTime Now { get; set; }
@@ -371,6 +408,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 RootsVerdict = roots.Verdict,
                 Roots = roots.Value,
                 Usage = usage.Value,
+                UsageVerdict = usage.Verdict,
                 BudgetBytes = budget.Value?.bytes,
                 BudgetVerdict = budget.Verdict,
                 Now = UtcNow(),

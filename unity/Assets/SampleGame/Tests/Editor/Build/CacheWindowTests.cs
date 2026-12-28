@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
@@ -276,6 +277,323 @@ namespace SampleGame.Tests.Editor.Build
                 Assert.That(window.Busy, Is.False);
             }
             finally { release.Set(); }
+        }
+
+        [UnityTest]
+        public IEnumerator WindowCancellationCancelsWaitingRecordWrite()
+        {
+            var store = new ContentCacheStore(_cache);
+            foreach (var action in new[] { CacheWindowAction.SetBudget, CacheWindowAction.ReleaseOwner })
+            foreach (var retire in new[] { "cancel", "close", "reload" })
+            {
+                Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+                Assert.That(store.DeclareSelection("mine", "set", new ContentRetentionRoot("set", "rev", new string('a', 64))),
+                    Is.EqualTo(ContentRootWriteStatus.Written));
+                var records = new[] { "budget.json", "roots.json" }.Select(Control).ToDictionary(path => path, File.ReadAllBytes);
+                using var old = Create();
+                old.Start(CacheWindowAction.Refresh);
+                yield return AwaitSignal(() => !old.Busy);
+                Assert.That(old.Snapshot?.Status, Is.EqualTo(ContentCacheObservationStatus.Available));
+
+                using var waiting = new TransactionSignal();
+                old.ConfigureStoreForVerification = cache => cache.Waiting = waiting;
+                var blocker = HoldTransaction();
+                try
+                {
+                    old.Start(action, 750);
+                    yield return AwaitSignal(() => waiting.Paused.IsSet);
+                    Assert.That(old.WorkerForVerification?.IsCompleted, Is.False);
+                    switch (retire)
+                    {
+                        case "cancel": old.Cancel(); break;
+                        case "close": old.Dispose(); break;
+                        case "reload":
+                            Assert.That(CacheWindowController.RetireWorkers(new[] { old }, (task, limit) =>
+                            {
+                                Assert.That(task.IsCompleted, Is.False);
+                                Assert.That(limit, Is.EqualTo(TimeSpan.FromSeconds(5)));
+                                return false;
+                            }), Is.False);
+                            break;
+                    }
+                }
+                finally
+                {
+                    blocker.Dispose();
+                    waiting.Resume.Set();
+                }
+                yield return AwaitSignal(() => !old.Busy);
+                foreach (var (path, bytes) in records) Assert.That(File.ReadAllBytes(path), Is.EqualTo(bytes), retire + ": " + path);
+                Assert.That(old.Write, Is.Null, retire);
+                Assert.That(old.Stale, Is.True, retire);
+                if (retire == "cancel")
+                {
+                    Assert.That(old.OperationMessage, Is.EqualTo("Operation canceled."));
+                }
+                else
+                {
+                    Assert.That(old.OperationMessage, Is.Empty, retire);
+                    using var next = Create();
+                    next.Start(CacheWindowAction.Refresh);
+                    yield return AwaitSignal(() => !next.Busy);
+                    Assert.That(next.Root, Is.EqualTo(_cache));
+                    Assert.That(CacheWindowPanel.OperationRows(next), Is.Empty);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StaleConfirmationAndInvalidatedResultCannotCrossCacheGenerations()
+        {
+            var store = new ContentCacheStore(_cache);
+            Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.DeclareSelection("mine", "set", new ContentRetentionRoot("set", "rev", new string('a', 64))),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+            var roots = File.ReadAllBytes(Control("roots.json"));
+            var budget = File.ReadAllBytes(Control("budget.json"));
+            var other = Path.Combine(_root, "other");
+            var storeCalls = 0;
+            using var window = Create(root =>
+            {
+                Interlocked.Increment(ref storeCalls);
+                return new ContentCacheStore(root);
+            });
+            window.Start(CacheWindowAction.Refresh);
+            yield return AwaitSignal(() => !window.Busy);
+            var callsBefore = storeCalls;
+
+            CacheWindowPanel.RunConfirmed(window, CacheWindowAction.ReleaseOwner, (_, message, _, _) =>
+            {
+                Assert.That(message, Does.Contain(_cache));
+                SaveSelection(other);
+                return true;
+            });
+            SaveSelection(_cache);
+            Assert.That(window.Busy, Is.False);
+            Assert.That(storeCalls, Is.EqualTo(callsBefore));
+            Assert.That(File.ReadAllBytes(Control("roots.json")), Is.EqualTo(roots));
+            Assert.That(window.OperationMessage, Does.Contain("did not start"));
+
+            window.Start(CacheWindowAction.Refresh);
+            yield return AwaitSignal(() => !window.Busy);
+            callsBefore = storeCalls;
+            using var entered = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            window.BeforeTargetCheckForVerification = () => Pause(entered, resume);
+            window.Start(CacheWindowAction.SetBudget, 700);
+            try
+            {
+                yield return AwaitSignal(() => entered.IsSet);
+                SaveSelection(other);
+                SaveSelection(_cache);
+            }
+            finally { resume.Set(); }
+            yield return AwaitSignal(() => !window.Busy);
+            window.BeforeTargetCheckForVerification = null;
+            Assert.That(storeCalls, Is.EqualTo(callsBefore));
+            Assert.That(File.ReadAllBytes(Control("budget.json")), Is.EqualTo(budget));
+            Assert.That(window.Write, Is.Null);
+            Assert.That(window.OperationMessage, Does.Contain("did not start"));
+
+            window.Start(CacheWindowAction.Refresh);
+            yield return AwaitSignal(() => !window.Busy);
+            window.Start(CacheWindowAction.SetBudget, 650);
+            yield return AwaitSignal(() => !window.Busy);
+            Assert.That(window.Write?.Status, Is.EqualTo(ContentRootWriteStatus.Written));
+            entered.Reset();
+            resume.Reset();
+            window.BeforeTargetCheckForVerification = () => Pause(entered, resume);
+            window.Start(CacheWindowAction.Refresh);
+            try
+            {
+                yield return AwaitSignal(() => entered.IsSet);
+                SaveSelection(other);
+            }
+            finally { resume.Set(); }
+            yield return AwaitSignal(() => !window.Busy);
+            window.BeforeTargetCheckForVerification = null;
+            Assert.That(window.Write, Is.Null);
+            Assert.That(CacheWindowPanel.OperationRows(window), Is.Empty);
+            Assert.That(window.ObservationMessage, Does.Contain("changed"));
+
+            window.Start(CacheWindowAction.Refresh);
+            yield return AwaitSignal(() => !window.Busy);
+            window.Start(CacheWindowAction.Evict, -1);
+            Assert.That(window.OperationMessage, Does.Contain("Enter a limit"));
+            entered.Reset();
+            resume.Reset();
+            window.BeforeTargetCheckForVerification = () => Pause(entered, resume);
+            window.Start(CacheWindowAction.Refresh);
+            try
+            {
+                yield return AwaitSignal(() => entered.IsSet);
+                SaveSelection(_cache);
+            }
+            finally { resume.Set(); }
+            yield return AwaitSignal(() => !window.Busy);
+            window.BeforeTargetCheckForVerification = null;
+            Assert.That(CacheWindowPanel.OperationRows(window), Is.Empty);
+
+            window.Start(CacheWindowAction.Refresh);
+            yield return AwaitSignal(() => !window.Busy);
+            entered.Reset();
+            resume.Reset();
+            window.ConfigureStoreForVerification = cache => cache.BeforeExplicitRecordWrite = _ => Pause(entered, resume);
+            var beforeStarted = File.ReadAllBytes(Control("budget.json"));
+            window.Start(CacheWindowAction.SetBudget, 720);
+            try
+            {
+                yield return AwaitSignal(() => entered.IsSet);
+                SaveSelection(other);
+            }
+            finally { resume.Set(); }
+            yield return AwaitSignal(() => !window.Busy);
+            Assert.That(File.ReadAllBytes(Control("budget.json")), Is.Not.EqualTo(beforeStarted));
+            Assert.That(store.ReadBudget(), Is.EqualTo(720));
+            Assert.That(Directory.Exists(other), Is.False);
+            Assert.That(window.Write, Is.Null);
+            Assert.That(window.OperationMessage, Does.Contain("started at the previous cache root").And.Contain(_cache));
+            Assert.That(CacheWindowPanel.OperationRows(window).Single(), Does.Not.Contain("Written"));
+        }
+
+        [UnityTest]
+        public IEnumerator ReopenedFailedRefreshMarksSharedObservationStale()
+        {
+            var store = new ContentCacheStore(_cache);
+            Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            var firstTime = new DateTime(2026, 12, 28, 10, 0, 0, DateTimeKind.Utc);
+            var time = firstTime;
+            var transaction = Control("transaction.lock");
+            foreach (var fault in new[] { "busy", "unavailable", "known exception", "unknown target" })
+            {
+                using (var old = Create())
+                {
+                    old.ConfigureStoreForVerification = cache => cache.UtcNow = () => time;
+                    old.Start(CacheWindowAction.Refresh);
+                    yield return AwaitSignal(() => !old.Busy);
+                    Assert.That(old.Snapshot?.Utc, Is.EqualTo(time));
+                    Assert.That(old.Stale, Is.False);
+                }
+
+                var saved = File.ReadAllBytes(_settings);
+                IDisposable? blocked = null;
+                try
+                {
+                    if (fault == "busy") blocked = HoldTransaction();
+                    if (fault == "unavailable")
+                    {
+                        File.Delete(transaction);
+                        Directory.CreateDirectory(transaction);
+                    }
+                    if (fault == "unknown target") File.WriteAllText(_settings, "{ broken");
+                    using var next = Create(fault == "known exception" ? _ => throw new IOException("Refresh fixture.") : null);
+                    next.Start(CacheWindowAction.Refresh);
+                    yield return AwaitSignal(() => !next.Busy);
+                    Assert.That(CacheWindowPanel.OperationRows(next), Is.Empty);
+                    if (fault == "unknown target")
+                    {
+                        Assert.That(next.Snapshot, Is.Null);
+                        Assert.That(Summary().Kind, Is.EqualTo(PlayStateKind.Unconfirmed));
+                    }
+                    else
+                    {
+                        Assert.That(next.Snapshot?.Utc, Is.EqualTo(time), fault);
+                        Assert.That(next.Stale, Is.True, fault);
+                        Assert.That(CacheWindowPanel.ObservationRows(next), Does.Contain(Summary().Text));
+                        Assert.That(Summary().Text, Does.Contain("Stale").And.Contain(time.ToString("O")));
+                        if (fault == "busy") Assert.That(next.ReadResult?.Status, Is.EqualTo(ContentCacheObservationStatus.Busy));
+                        if (fault == "unavailable") Assert.That(next.ReadResult?.Status, Is.EqualTo(ContentCacheObservationStatus.Unavailable));
+                        if (fault == "known exception") Assert.That(next.ObservationMessage, Does.Contain("Refresh fixture."));
+                    }
+                }
+                finally
+                {
+                    blocked?.Dispose();
+                    if (Directory.Exists(transaction)) Directory.Delete(transaction);
+                    if (fault == "unknown target") File.WriteAllBytes(_settings, saved);
+                    if (!File.Exists(transaction)) Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+                }
+                time = time.AddMinutes(1);
+                using var fresh = Create();
+                fresh.ConfigureStoreForVerification = cache => cache.UtcNow = () => time;
+                fresh.Start(CacheWindowAction.Refresh);
+                yield return AwaitSignal(() => !fresh.Busy);
+                Assert.That(fresh.Stale, Is.False);
+                Assert.That(fresh.Snapshot?.Utc, Is.EqualTo(time));
+                Assert.That(Summary().Text, Does.Contain(time.ToString("O")).And.Not.Contain("Stale"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator UsageRecordStatesAreShownSeparately()
+        {
+            Assert.That(new ContentCacheStore(_cache).SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            var path = Control("usage.json");
+            using var window = Create();
+            foreach (var (state, json) in new[]
+            {
+                (ContentCacheRecordState.Missing, (string?)null),
+                (ContentCacheRecordState.Corrupt, "{ broken"),
+                (ContentCacheRecordState.Foreign, "{\"version\":2,\"next\":1,\"rows\":[]}"),
+                (ContentCacheRecordState.Recorded, "{\"version\":1,\"next\":1,\"rows\":[]}"),
+                (ContentCacheRecordState.Unreadable, "{\"version\":1,\"next\":1,\"rows\":[]}"),
+            })
+            {
+                if (json == null) File.Delete(path);
+                else File.WriteAllText(path, json);
+                using var block = state == ContentCacheRecordState.Unreadable
+                    ? File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
+                window.Start(CacheWindowAction.Refresh);
+                yield return AwaitSignal(() => !window.Busy);
+                Assert.That(CacheWindowPanel.ObservationRows(window), Does.Contain("Usage record: " + state));
+            }
+        }
+
+        private string Control(string name) => Path.Combine(_cache, "control", name);
+
+        private void SaveSelection(string root) => ContentDeliverySettings.Save(_settings,
+            new ContentDeliveryWindow.Settings { cacheRoot = root, budget = 500 }, new ContentRetentionPorts());
+
+        private static readonly TimeSpan SignalDeadline = TimeSpan.FromSeconds(10);
+
+        private static IEnumerator AwaitSignal(Func<bool> ready)
+        {
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            yield return new WaitUntil(() => ready() || deadline.Elapsed >= SignalDeadline);
+            Assert.That(ready(), Is.True, "The cache operation did not reach the expected signal.");
+        }
+
+        private static void Pause(ManualResetEventSlim entered, ManualResetEventSlim resume)
+        {
+            entered.Set();
+            Assert.That(resume.Wait(SignalDeadline), Is.True);
+        }
+
+        private sealed class TransactionSignal : ContentCacheWaiting, IDisposable
+        {
+            internal readonly ManualResetEventSlim Paused = new();
+            internal readonly ManualResetEventSlim Resume = new();
+
+            internal override ContentCacheWaiter Begin(ContentCacheWaitKind kind, bool bounded) => new Waiter(this);
+
+            public void Dispose()
+            {
+                Paused.Dispose();
+                Resume.Dispose();
+            }
+
+            private sealed class Waiter : ContentCacheWaiter
+            {
+                private readonly TransactionSignal _signal;
+                internal Waiter(TransactionSignal signal) => _signal = signal;
+                internal override bool Expired => false;
+                internal override void Pause(CancellationToken token)
+                {
+                    CacheWindowTests.Pause(_signal.Paused, _signal.Resume);
+                    token.ThrowIfCancellationRequested();
+                }
+                internal override Task PauseAsync(CancellationToken token) => throw new InvalidOperationException("Expected a synchronous transaction.");
+            }
         }
 
         private PlayStateValue Summary() => CacheWindowController.Summary(_host, _cache, 500, _settings);

@@ -183,7 +183,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 token.ThrowIfCancellationRequested();
                 var result = Execute(() =>
                 {
-                    try { return CleanupUnsafe(item, batch.Deletions, keepOccupiedIndex); }
+                    try { return CleanupUnsafe(item, batch.Deletions, keepOccupiedIndex, token); }
                     catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
                     {
                         item.Processed = true;

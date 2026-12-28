@@ -17,6 +17,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static bool _exiting;
         private static readonly string DomainId = Guid.NewGuid().ToString("N");
         private static int _failures;
+        private static (string Root, string Utc, long Version)? _cacheStamp;
 
         internal static int Attempts { get; private set; }
         internal static int Completed { get; private set; }
@@ -25,6 +26,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static double FirstCompletedTime { get; private set; }
         internal static IReadOnlyList<PlayStateRow> LastDrawn { get; private set; } = Array.Empty<PlayStateRow>();
         internal static int Count => Drawers().Length;
+        internal static (string Root, string Utc, long Version)? LastDrawnCacheStamp { get; private set; }
 
         internal sealed class Inputs
         {
@@ -81,7 +83,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var view = inputs.Read();
                 if (view.Record.Membership.Text == "現 Play" && view.Record.PlanRule.Text == nameof(PlayEntryRule.TestRunnerScene)) return;
                 Attach(type => inputs.Draw(type, _rows), persistent: EditorApplication.isPlaying);
-                _rows = PlayStateRows.GameView(view);
+                SetRows(view);
                 _nextRead = inputs.Now() + 0.5;
                 inputs.UpdateSubscription(true);
             }
@@ -163,10 +165,16 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (_exiting || !inputs.Playing() || inputs.Now() < _nextRead) return;
             try
             {
-                _rows = PlayStateRows.GameView(inputs.Read());
+                SetRows(inputs.Read());
                 _nextRead = inputs.Now() + 0.5;
             }
             catch (Exception) { _failures++; }
+        }
+
+        private static void SetRows(PlayStateView view)
+        {
+            _rows = PlayStateRows.GameView(view);
+            _cacheStamp = CacheWindowController.StampFor(view);
         }
 
         private static void Disconnect(Inputs inputs)
@@ -179,6 +187,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             Attempts = Completed = 0;
             FirstAttemptTime = FirstCompletedTime = 0;
             LastDrawn = _rows = Array.Empty<PlayStateRow>();
+            LastDrawnCacheStamp = _cacheStamp = null;
         }
 
         private static void DrawGui(EventType type, IReadOnlyList<PlayStateRow> rows)
@@ -186,11 +195,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             const float x = 12, y = 12, lineHeight = 19;
             var width = Mathf.Min(Screen.width - 2 * x, 720);
             var position = y + 5;
+            var before = Completed;
             DrawRows(type, rows, () => GUI.Box(new Rect(x, y, width, rows.Count * lineHeight + 10), GUIContent.none), row =>
             {
                 GUI.Label(new Rect(x + 8, position, width - 16, lineHeight), row.Label + ": " + row.Text);
                 position += lineHeight;
             });
+            if (Completed != before) LastDrawnCacheStamp = _cacheStamp;
         }
 
         internal static void DrawRows(EventType type, IReadOnlyList<PlayStateRow> rows, Action? drawBackground, Action<PlayStateRow> draw)

@@ -34,11 +34,32 @@ function Capture-CacheWindow([object]$Context, [object]$Session, [string]$Name, 
         param($value)
         if ([string]::IsNullOrWhiteSpace($value)) { return $false }
         $state = ConvertFrom-Json -InputObject $value
-        return (!$state.busy -and $state.presentationVersion -eq $state.paintedVersion -and (& $Until $state))
+        return (!$state.busy -and $state.paintCount -gt 0 -and $state.presentationVersion -eq $state.paintedVersion -and (& $Until $state))
     }.GetNewClosure()
     $text = Wait-ScenarioEditor $Context $Session -Code $readCache -TimeoutMs 60000 -Until $predicate
     [void](Save-ScenarioArtifact $Context -Name ($Name + '.json') -Content $text)
     return (ConvertFrom-Json -InputObject $text)
+}
+
+function Invoke-ConfirmedCacheAction([object]$Context, [object]$Session, [string]$Root, [string]$Action, [scriptblock]$Until) {
+    $name = $Action.ToLowerInvariant()
+    $before = Capture-CacheWindow $Context $Session "before-${name}-confirmation" { param($value) $value.observation -eq 'Available' }
+    foreach ($accept in @($false, $true)) {
+        $attempt = [Guid]::NewGuid().ToString('N')
+        $argsLiteral = 'new object[] {{ {0}, {1}, {2} }}' -f
+            (Quote-CSharp $Action), $accept.ToString().ToLowerInvariant(), (Quote-CSharp $attempt)
+        [void](Send-ScenarioEditor $Context $Session -Code (Cache-Code 'BeginConfirmed' $argsLiteral))
+        $confirmed = {
+            param($value)
+            if ($null -eq $value.confirmation -or $value.confirmation.attempt -cne $attempt -or $value.confirmation.action -cne $Action -or
+                !$value.confirmation.message.Contains($Root) -or $value.confirmation.accepted -ne $accept) { return $false }
+            if (!$accept) { return $value.storeStarts -eq $before.storeStarts -and $value.action -ceq $before.action }
+            return ($value.storeStarts -eq ($before.storeStarts + 1) -and $value.action -and $value.action -cne $before.action -and (& $Until $value))
+        }.GetNewClosure()
+        $answer = if ($accept) { 'accepted' } else { 'declined' }
+        [void](Capture-CacheWindow $Context $Session "$name-$answer" $confirmed)
+        Save-CacheFiles $Context $Root "$name-$answer-files"
+    }
 }
 
 function Set-CacheSettings([object]$Context, [string]$Cache) {
@@ -114,9 +135,10 @@ function Wait-Signal([string]$Path, [int]$Seconds = 90) {
     finally { $watcher.Dispose() }
 }
 
-function Wait-ReloadStop([string]$Log, [long]$Offset) {
-    $watcher = [IO.FileSystemWatcher]::new([IO.Path]::GetDirectoryName($Log), [IO.Path]::GetFileName($Log))
-    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+function Wait-EditorLog([object]$Session, [long]$Offset, [string]$Pattern, [int]$Seconds = 90) {
+    $log = $Session.LogPath
+    $watcher = [IO.FileSystemWatcher]::new([IO.Path]::GetDirectoryName($log), [IO.Path]::GetFileName($log))
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     try {
         while ([DateTime]::UtcNow -lt $deadline) {
             $stream = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite')
@@ -126,12 +148,23 @@ function Wait-ReloadStop([string]$Log, [long]$Offset) {
                 $text = $reader.ReadToEnd()
             }
             finally { $stream.Dispose() }
-            if ($text -match '\[ContentCache\] Cache operation interrupted by assembly reload') { return $text }
+            $line = [regex]::Match($text, $Pattern, [Text.RegularExpressions.RegexOptions]::Multiline)
+            if ($line.Success) { return $line.Value.TrimEnd([char]13) }
+            if ($Session.Handle.WaitForExit(0)) { throw "Editor exited before the log matched $Pattern." }
             [void]$watcher.WaitForChanged([IO.WatcherChangeTypes]::Changed, 500)
         }
-        throw 'The reload timeout was not observed.'
+        throw "Editor log did not match $Pattern."
     }
     finally { $watcher.Dispose() }
+}
+
+function Exit-CachePlay([object]$Context, [object]$Session) {
+    $offset = (Get-Item -LiteralPath $Session.LogPath).Length
+    [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
+    [void](Save-ScenarioArtifact $Context -Name 'exiting-play.log' -Content (Wait-EditorLog $Session $offset '^Exiting Playmode.*$' 120))
+    [void](Wait-ScenarioEditor $Context $Session -Code 'return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode.ToString();' -TimeoutMs 120000 -Until {
+        param($value) $value -ceq 'False'
+    })
 }
 
 function Read-TransactionGate([string]$Root) {
@@ -167,7 +200,8 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
     $damage = $id + '-damage'
     $reload = $id + '-reload'
     $reopen = $id + '-reopen'
-    $previousRoute = ''
+    $previousRoute = $null
+    $enteredPlay = $false
     Set-CacheSettings $context $cache
     $session = Start-ScenarioEditor $context
     if ($session.DryRun) { return @{ dryRun = $true } }
@@ -223,12 +257,10 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         [void](Capture-CacheWindow $context $session 'trim' { param($value) $value.operationRows -match 'Requested limit' })
         [IO.File]::WriteAllText((Join-Path $staging 'before-release'), 'eligible staging item')
         Save-CacheFiles $context $cache 'before-release-owner'
-        Send-CacheAction $context $session 'ReleaseOwner'
-        [void](Capture-CacheWindow $context $session 'release-owner' { param($value) $value.operationRows -match 'Checkout roots.*Written' })
+        Invoke-ConfirmedCacheAction $context $session $cache 'ReleaseOwner' { param($value) $value.operationRows -match 'Checkout roots.*Written' }
         [void](Save-ScenarioArtifact $context -Name 'roots-after-release.json' -Path (Join-Path $cache 'control/roots.json'))
         Save-CacheFiles $context $cache 'after-release-owner'
-        Send-CacheAction $context $session 'Clear'
-        [void](Capture-CacheWindow $context $session 'clear' { param($value) $value.operationRows -match 'Deleted' })
+        Invoke-ConfirmedCacheAction $context $session $cache 'Clear' { param($value) $value.operationRows -match 'Deleted' }
         Save-CacheFiles $context $cache 'after-clear'
         Send-CacheAction $context $session 'SetBudget' 16777216
         [void](Capture-CacheWindow $context $session 'raise-budget' { param($value) $value.operationRows -match 'Shared budget.*Written' })
@@ -255,33 +287,72 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         Send-CacheAction $context $session 'Verify'
         try {
             [void](Save-ScenarioArtifact $context -Name 'reopen-old-worker.txt' -Content (Wait-Signal (Join-Path $reopenSignals 'renamed')))
+            $old = ConvertFrom-Json (Read-ScenarioEditor $context $session -Code $readCache)
+            if (!$old.busy -or !$old.action) { throw 'The old Verify action was not waiting at the rename stop.' }
+            $oldAction = "$($old.domain)|$($old.window)|$($old.action)"
+            [void](Save-ScenarioArtifact $context -Name 'reopen-old-action.json' -Content ($old | ConvertTo-Json -Depth 5))
             [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'Close'))
             [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'Open'))
-            [void](Capture-CacheWindow $context $session 'reopened-while-worker-active' { param($value) $value.observation -eq 'Busy' })
+            $reopened = Capture-CacheWindow $context $session 'reopened-while-worker-active' {
+                param($value) $value.observation -eq 'Busy' -and $value.operationRows.Count -eq 0
+            }
+            if ($reopened.domain -cne $old.domain -or $reopened.window -ceq $old.window -or $reopened.root -cne $old.root) {
+                throw 'The reopen control did not open a new window for the same root in the old domain.'
+            }
         }
         finally { [IO.File]::WriteAllText((Join-Path $reopenSignals 'release'), '') }
         [void](Save-ScenarioArtifact $context -Name 'reopen-old-worker-resumed.txt' -Content (Wait-Signal (Join-Path $reopenSignals 'resumed')))
-        [void](Capture-CacheWindow $context $session 'reopened-after-release' { param($value) $value.observationRows.Count -gt 0 })
+        $terminal = Wait-Signal (Join-Path $reopenSignals 'worker-terminal')
+        $consumed = Wait-Signal (Join-Path $reopenSignals 'callback-consumed')
+        [void](Save-ScenarioArtifact $context -Name 'reopen-worker-terminal.txt' -Content $terminal)
+        [void](Save-ScenarioArtifact $context -Name 'reopen-callback-consumed.txt' -Content $consumed)
+        if ($terminal -cne "$oldAction|RanToCompletion" -or $consumed -cne $oldAction) {
+            throw 'The terminal Task and consumed update must both match the retired window and action.'
+        }
+        $baseline = ConvertFrom-Json (Read-ScenarioEditor $context $session -Code $readCache)
+        [void](Save-ScenarioArtifact $context -Name 'reopen-paint-baseline.json' -Content ($baseline | ConvertTo-Json -Depth 5))
+        $paintedAfterConsumption = {
+            param($value)
+            $value.domain -ceq $reopened.domain -and $value.window -ceq $reopened.window -and
+                $value.root -ceq $reopened.root -and $value.paintCount -gt $baseline.paintCount -and
+                !$value.action -and !$value.operation -and $value.operationRows.Count -eq 0
+        }.GetNewClosure()
+        [void](Capture-CacheWindow $context $session 'reopened-after-release' $paintedAfterConsumption)
 
-        $previousRoute = Read-ScenarioEditor $context $session -Code (Cache-Code 'SetSourceRoute')
+        $rawRoute = Read-ScenarioEditor $context $session -Code (Cache-Code 'ReadRoute')
+        $previousRoute = ConvertFrom-Json $rawRoute
+        [void](Save-ScenarioArtifact $context -Name 'route-before.json' -Content $rawRoute)
+        [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'SetSourceRoute'))
+        $sourceRoute = ConvertFrom-Json (Read-ScenarioEditor $context $session -Code (Cache-Code 'ReadRoute'))
+        if (!$sourceRoute.isSet -or $sourceRoute.value -cne 'Source') { throw 'Source route was not saved.' }
+        $playOffset = (Get-Item -LiteralPath $session.LogPath).Length
+        $enteredPlay = $true
         [void](Send-ScenarioEditor $context $session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";')
-        [void](Wait-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();' -TimeoutMs 120000 -Until {
-            param($value) $value -ceq 'True'
-        })
+        $entered = Wait-EditorLog $session $playOffset '^\[PlayEntry\] policy: .*\| record: state=(EnteredPlay|Blocked|StartupFailed)\b.*$' 120
+        [void](Save-ScenarioArtifact $context -Name 'entered-play.log' -Content $entered)
+        if ($entered -notmatch 'state=EnteredPlay\b') { throw "Source Play did not enter: $entered" }
         [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'Open'))
-        [void](Capture-CacheWindow $context $session 'play-window-open' { param($value) $value.observation -eq 'Available' })
+        $playOpen = Capture-CacheWindow $context $session 'play-window-open' { param($value) $value.observation -eq 'Available' }
         Send-CacheAction $context $session 'Refresh'
-        [void](Capture-CacheWindow $context $session 'play-window' { param($value) $value.observation -eq 'Available' })
+        $refreshed = { param($value) $value.observation -eq 'Available' -and $value.presentationVersion -gt $playOpen.presentationVersion }.GetNewClosure()
+        $playWindow = Capture-CacheWindow $context $session 'play-window' $refreshed
         [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'FocusGameView'))
-        [void](Capture-CacheWindow $context $session 'game-view-drawn' { param($value) $value.gameCacheRows -match 'bytes including reservations' })
-        [void](Send-ScenarioEditor $context $session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
-        [void](Wait-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode.ToString();' -TimeoutMs 120000 -Until {
-            param($value) $value -ceq 'False'
-        })
+        $sameObservation = {
+            param($value)
+            foreach ($paint in @($value.playPaint, $value.gamePaint)) {
+                if ($paint.root -cne $cache -or $paint.utc -cne $playWindow.observationUtc -or
+                    $paint.selectionVersion -ne $playWindow.selectionVersion) { return $false }
+            }
+            return ($value.playCacheRows.Count -eq 1 -and $value.gameCacheRows.Count -eq 1 -and
+                $value.playCacheRows[0] -ceq $value.gameCacheRows[0] -and $value.gameCacheRows[0].Contains($playWindow.observationUtc))
+        }.GetNewClosure()
+        [void](Capture-CacheWindow $context $session 'play-and-game-view-drawn' $sameObservation)
+        Exit-CachePlay $context $session
+        $enteredPlay = $false
 
         [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'Open'))
-        [void](Capture-CacheWindow $context $session 'before-reload-window' { param($value) $value.observation -eq 'Available' })
-        $oldDomain = Read-ScenarioEditor $context $session -Code (Cache-Code 'DomainId')
+        $oldWindow = Capture-CacheWindow $context $session 'before-reload-window' { param($value) $value.observation -eq 'Available' }
+        $oldDomain = $oldWindow.domain
         Send-Install $context $session $cache $origin $id $reload $false
         [void](Wait-Installed $context $session)
         $reloadContent = Join-Path $cache "installed/$id/$reload/content"
@@ -290,25 +361,37 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         Send-CacheAction $context $session 'Verify'
         $renamed = Wait-Signal (Join-Path $signals 'renamed')
         [void](Save-ScenarioArtifact $context -Name 'rename-signal.txt' -Content $renamed)
+        $oldVerify = ConvertFrom-Json (Read-ScenarioEditor $context $session -Code $readCache)
+        [void](Save-ScenarioArtifact $context -Name 'before-reload-action.json' -Content ($oldVerify | ConvertTo-Json -Depth 5))
+        if ($oldVerify.domain -cne $oldDomain -or $oldVerify.window -cne $oldWindow.window -or !$oldVerify.busy -or !$oldVerify.action) {
+            throw 'The Verify action was not held in the old reload window.'
+        }
         $offset = (Get-Item -LiteralPath $session.LogPath).Length
         [void](Send-ScenarioEditor $context $session -Code 'UnityEditor.EditorUtility.RequestScriptReload(); return "requested";')
         try {
-            [void](Save-ScenarioArtifact $context -Name 'reload-wait.log' -Content (Wait-ReloadStop $session.LogPath $offset))
+            [void](Save-ScenarioArtifact $context -Name 'reload-wait.log' -Content (Wait-EditorLog $session $offset '^\[ContentCache\] Cache operation interrupted by assembly reload.*$'))
             [void](Save-ScenarioArtifact $context -Name 'gate-during-reload.json' -Content ((Read-TransactionGate $cache) | ConvertTo-Json))
             Save-CacheFiles $context $cache 'at-reload-timeout'
         }
         finally { [IO.File]::WriteAllText((Join-Path $signals 'release'), $oldDomain) }
-        $newDomain = Wait-ScenarioEditor $context $session -Code (Cache-Code 'DomainId') -TimeoutMs 120000 -Until {
-            param($value) $value -and $value -ne $oldDomain
-        }
-        foreach ($signal in @('resumed','interrupted','release')) {
+        [void](Save-ScenarioArtifact $context -Name 'unity-reloading.log' -Content (Wait-EditorLog $session $offset '^Reloading assemblies.*$' 120))
+        $initialized = Wait-EditorLog $session $offset '^\[ContentAcquire\] domain initialized.*$' 120
+        [void](Save-ScenarioArtifact $context -Name 'new-domain-initialized.log' -Content $initialized)
+        $newDomain = Read-ScenarioEditor $context $session -Code (Cache-Code 'DomainId')
+        if (!$newDomain -or $newDomain -ceq $oldDomain) { throw 'The old domain still answers after reload.' }
+        foreach ($signal in @('resumed','interrupted','release','worker-terminal','callback-consumed')) {
             $path = Join-Path $signals $signal
             if (Test-Path -LiteralPath $path -PathType Leaf) {
                 [void](Save-ScenarioArtifact $context -Name ($signal + '.txt') -Path $path)
             }
         }
         [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'Open'))
-        [void](Capture-CacheWindow $context $session 'after-reload-window' { param($value) $value.observationRows.Count -gt 0 })
+        $newWindowPainted = {
+            param($value)
+            $value.domain -ceq $newDomain -and $value.window -cne $oldWindow.window -and $value.root -ceq $cache -and
+                $value.observation -eq 'Available' -and !$value.action -and !$value.operation -and $value.operationRows.Count -eq 0
+        }.GetNewClosure()
+        [void](Capture-CacheWindow $context $session 'after-reload-window' $newWindowPainted)
         $argsLiteral = 'new object[] {{ {0}, {1} }}' -f (Quote-CSharp $reload), (Quote-CSharp $reloadContent)
         $gates = @{ previous = $oldDomain; current = $newDomain; tx = (Read-TransactionGate $cache)
             revision = (Read-ScenarioEditor $context $session -Code (Cache-Code 'TryDeleteLease' $argsLiteral)) }
@@ -325,13 +408,25 @@ Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
         [IO.File]::WriteAllText((Join-Path $signals 'lease-release'), '')
         [IO.File]::WriteAllText((Join-Path $signals 'release'), '')
         [IO.File]::WriteAllText((Join-Path $reopenSignals 'release'), '')
-        if ($previousRoute) {
-            [void](Send-ScenarioEditor $context $session -Code 'if (UnityEditor.EditorApplication.isPlaying) UnityEditor.EditorApplication.ExitPlaymode(); return "restoring";')
-            [void](Wait-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode.ToString();' -TimeoutMs 60000 -Until { param($value) $value -ceq 'False' })
-            [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'RestoreRoute' ('new object[] {{ {0} }}' -f (Quote-CSharp $previousRoute))))
+        try {
+            if ($enteredPlay -and (Read-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();') -ceq 'True') {
+                Exit-CachePlay $context $session
+            }
+            if ($null -ne $previousRoute) {
+                $routeArg = if ($previousRoute.isSet) { Quote-CSharp $previousRoute.value } else { 'null' }
+                [void](Send-ScenarioEditor $context $session -Code (Cache-Code 'RestoreRoute' ('new object[] {{ {0} }}' -f $routeArg)))
+                $readBack = Read-ScenarioEditor $context $session -Code (Cache-Code 'ReadRoute')
+                [void](Save-ScenarioArtifact $context -Name 'route-restored.json' -Content $readBack)
+                $route = ConvertFrom-Json $readBack
+                if ($route.isSet -ne $previousRoute.isSet -or $route.value -cne $previousRoute.value) {
+                    throw 'The original Play route was not restored.'
+                }
+            }
         }
-        [void](Stop-ScenarioEditor $context $session)
-        [void](Reset-ScenarioFiles $context -Checkout 'E')
+        finally {
+            try { [void](Stop-ScenarioEditor $context $session) }
+            finally { [void](Reset-ScenarioFiles $context -Checkout 'E') }
+        }
     }
 }
 

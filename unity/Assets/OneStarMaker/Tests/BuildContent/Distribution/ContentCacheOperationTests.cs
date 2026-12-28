@@ -293,6 +293,324 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             finally { ContentCacheLog.Sink = sink; }
         }
 
+        [TestCase(ContentCacheArea.Staging)]
+        [TestCase(ContentCacheArea.Tombstone)]
+        [TestCase(ContentCacheArea.Control)]
+        public async Task CleanupCancellationDuringRevalidationLeavesItem(ContentCacheArea area)
+        {
+            await _fixture.InstallAsync("ra");
+            var staging = Path.Combine(_fixture.CacheRoot, "staging", Guid.NewGuid().ToString("N"));
+            var record = staging + ContentStagingReservation.RecordSuffix;
+            var paths = area switch
+            {
+                ContentCacheArea.Staging => new[] { Path.Combine(staging, "payload"), record, record + ".0123.tmp",
+                    staging + ContentStagingReservation.LockSuffix },
+                ContentCacheArea.Tombstone => Directory.GetFiles(_fixture.Tombstone(readableMarker: true), "*", SearchOption.AllDirectories),
+                _ => new[] { Control("roots.json.0123.tmp") },
+            };
+            if (area != ContentCacheArea.Tombstone)
+                foreach (var path in paths) F.Write(path, "leftover");
+
+            var original = paths.ToDictionary(path => path, File.ReadAllBytes);
+            using var reached = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            using var cancel = new CancellationTokenSource();
+            var store = _fixture.Store();
+            store.BeforeExplicitCleanupChange = _ =>
+            {
+                reached.Set();
+                Assert.That(resume.Wait(SignalLimit), Is.True);
+            };
+            var worker = Task.Run(() => store.ClearDetailed(cancel.Token));
+            try
+            {
+                Assert.That(reached.Wait(SignalLimit), Is.True, "Cleanup did not reach the first physical change.");
+                using var section = ContentCacheLock.AcquireImmediate(_fixture.CacheRoot);
+                Assert.That(section, Is.Null, "Cleanup is revalidating inside its transaction.");
+                cancel.Cancel();
+            }
+            finally { resume.Set(); }
+            var stopped = await worker;
+            foreach (var path in paths)
+            {
+                Assert.That(File.Exists(path), Is.True, path);
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(original[path]), path);
+            }
+            Assert.That(stopped.Status, Is.EqualTo(ContentCacheOperationStatus.Canceled));
+            Assert.That(stopped.Deletions.Select(x => (x.Key, x.Status)), Is.EqualTo(new[] { ("ra", ContentDeleteStatus.Deleted) }));
+            Assert.That(stopped.Record, Is.EqualTo(ContentCacheSweepWriteStatus.Written));
+            var snapshot = store.Observe().Snapshot!;
+            Assert.That(snapshot.LastSweep!.Results.Select(x => x.Key), Is.EqualTo(new[] { "ra" }));
+            if (area == ContentCacheArea.Tombstone)
+                Assert.That(snapshot.UsedBytes, Is.EqualTo(F.Bytes(Path.Combine(_fixture.CacheRoot, "tombstone"))));
+        }
+
+        [Test]
+        public async Task ObserveDistinguishesUsageRecordStates()
+        {
+            await _fixture.InstallAsync("ra");
+            var store = _fixture.Store();
+            var path = Control("usage.json");
+            var recorded = File.ReadAllBytes(path);
+
+            AssertUsage(ContentCacheRecordState.Recorded, hasTimestamp: true);
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                AssertUsage(ContentCacheRecordState.Unreadable, hasTimestamp: false);
+            using (HoldTransaction())
+                Assert.That(store.Observe().Usage, Is.Null);
+            File.Delete(path);
+            AssertUsage(ContentCacheRecordState.Missing, hasTimestamp: false);
+            File.WriteAllText(path, "{ broken");
+            AssertUsage(ContentCacheRecordState.Corrupt, hasTimestamp: false);
+            File.WriteAllText(path, "{\"version\":2,\"next\":1,\"rows\":[]}");
+            AssertUsage(ContentCacheRecordState.Foreign, hasTimestamp: false);
+            File.WriteAllBytes(path, recorded);
+            AssertUsage(ContentCacheRecordState.Recorded, hasTimestamp: true);
+
+            void AssertUsage(ContentCacheRecordState state, bool hasTimestamp)
+            {
+                var observation = store.Observe();
+                Assert.That(observation.Status, Is.EqualTo(ContentCacheObservationStatus.Available), observation.Reason);
+                Assert.That(observation.Usage, Is.EqualTo(state));
+                Assert.That(observation.Entries.Single().Entry.LastUsedUtc.HasValue, Is.EqualTo(hasTimestamp));
+            }
+        }
+
+        private static readonly TimeSpan SignalLimit = TimeSpan.FromSeconds(10);
+        private const long OldBudget = 1024 * 1024;
+        private const long NewBudget = OldBudget * 2;
+
+        [TestCase("budget.json")]
+        [TestCase("roots.json")]
+        public async Task CancelRecordWriteWhileWaitingForTransaction(string record)
+        {
+            var store = await SeedRecordWrite();
+            var before = File.ReadAllBytes(Control(record));
+            using var cancel = new CancellationTokenSource();
+            using var waiting = new SignaledWaiting();
+            store.Waiting = waiting;
+            Task<CancellationToken?> worker;
+            bool endedWhileHeld;
+            bool waitingReached;
+            using (HoldTransaction())
+            {
+                worker = Task.Run(() => RunCanceledWrite(store, record, cancel.Token));
+                waitingReached = waiting.Reached.Wait(SignalLimit);
+                cancel.Cancel();
+                endedWhileHeld = worker.Wait(SignalLimit);
+            }
+            waiting.Release.Set();
+            Assert.That(worker.Wait(SignalLimit), Is.True, "The worker did not stop after releasing the competing handle.");
+            Assert.That(waitingReached, Is.True, "No pause after the OS sharing violation.");
+            Assert.That(File.ReadAllBytes(Control(record)), Is.EqualTo(before));
+            Assert.That(_fixture.TemporaryFiles(), Is.Empty);
+            Assert.That(endedWhileHeld, Is.True, "The worker still needed the competing handle to be released.");
+            Assert.That(await worker, Is.EqualTo(cancel.Token));
+            await AcquireAfterRecordWrite();
+        }
+
+        [TestCase("budget.json")]
+        [TestCase("roots.json")]
+        public async Task CancelRecordWriteBeforeReplacement(string record)
+        {
+            var store = await SeedRecordWrite();
+            var before = File.ReadAllBytes(Control(record));
+            using var reached = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            using var cancel = new CancellationTokenSource();
+            store.BeforeExplicitRecordWrite = name =>
+            {
+                Assert.That(name, Is.EqualTo(record));
+                reached.Set();
+                Assert.That(resume.Wait(SignalLimit), Is.True);
+            };
+            var worker = Task.Run(() => RunCanceledWrite(store, record, cancel.Token));
+            try
+            {
+                Assert.That(reached.Wait(SignalLimit), Is.True, "The record was not re-read before replacement.");
+                using var section = ContentCacheLock.AcquireImmediate(_fixture.CacheRoot);
+                Assert.That(section, Is.Null, "The write must retain its transaction.");
+                cancel.Cancel();
+            }
+            finally { resume.Set(); }
+            var caught = await worker;
+            Assert.That(File.ReadAllBytes(Control(record)), Is.EqualTo(before));
+            Assert.That(_fixture.TemporaryFiles(), Is.Empty);
+            Assert.That(caught, Is.EqualTo(cancel.Token));
+            await AcquireAfterRecordWrite();
+            store.BeforeExplicitRecordWrite = null;
+            Assert.That(WriteRecord(store, record, CancellationToken.None), Is.EqualTo(ContentRootWriteStatus.Written));
+            AssertRecordChanged(record, before);
+        }
+
+        [TestCase("budget.json")]
+        [TestCase("roots.json")]
+        public async Task RecordWriteFinishesAfterStartDespiteCancellation(string record)
+        {
+            var store = await SeedRecordWrite();
+            var before = File.ReadAllBytes(Control(record));
+            using var reached = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            using var cancel = new CancellationTokenSource();
+            string? temporary = null;
+            store.ExplicitRecordTemporaryWritten = path =>
+            {
+                temporary = path;
+                reached.Set();
+                Assert.That(resume.Wait(SignalLimit), Is.True);
+            };
+            var worker = Task.Run(() => WriteRecord(store, record, cancel.Token));
+            try
+            {
+                Assert.That(reached.Wait(SignalLimit), Is.True, "The atomic replacement did not prepare its temporary file.");
+                Assert.That(File.Exists(temporary), Is.True);
+                Assert.That(File.ReadAllBytes(Control(record)), Is.EqualTo(before));
+                cancel.Cancel();
+            }
+            finally { resume.Set(); }
+            Assert.That(await worker, Is.EqualTo(ContentRootWriteStatus.Written));
+            AssertRecordChanged(record, before);
+            Assert.That(_fixture.TemporaryFiles(), Is.Empty);
+            using (var reopened = ContentCacheLock.AcquireImmediate(_fixture.CacheRoot))
+                Assert.That(reopened, Is.Not.Null);
+            await AcquireAfterRecordWrite();
+        }
+
+        [TestCase("budget.json")]
+        [TestCase("roots.json")]
+        public async Task RecordWriteOverloadsPreserveTheOneArgumentContract(string record)
+        {
+            var store = await SeedRecordWrite();
+            var budget = record == "budget.json";
+            var path = Control(record);
+            var original = File.ReadAllBytes(path);
+            Func<ContentRootWriteStatus> legacy = budget ? () => store.SetBudget(NewBudget) : () => store.ReleaseOwnerOnly("mine");
+            Func<ContentRootWriteStatus> cancellable = () => WriteRecord(store, record, CancellationToken.None);
+            var member = budget ? nameof(ContentCacheStore.SetBudget) : nameof(ContentCacheStore.ReleaseOwnerOnly);
+            var parameter = budget ? typeof(long) : typeof(string);
+            Assert.That(typeof(ContentCacheStore).GetMethod(member, new[] { parameter }), Is.Not.Null);
+            Assert.That(typeof(ContentCacheStore).GetMethod(member, new[] { parameter, typeof(CancellationToken) })!
+                .GetParameters()[1].IsOptional, Is.False);
+            Assert.That(legacy(), Is.EqualTo(ContentRootWriteStatus.Written));
+            var written = File.ReadAllBytes(path);
+            File.WriteAllBytes(path, original);
+            Assert.That(cancellable(), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(written));
+            if (!budget)
+            {
+                Assert.That(legacy(), Is.EqualTo(ContentRootWriteStatus.Written));
+                Assert.That(cancellable(), Is.EqualTo(ContentRootWriteStatus.Written));
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(written));
+            }
+            store.Waiting = new CountingWaiter();
+            using (HoldTransaction())
+            {
+                Assert.That(legacy(), Is.EqualTo(ContentRootWriteStatus.Busy));
+                Assert.That(cancellable(), Is.EqualTo(ContentRootWriteStatus.Busy));
+            }
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(legacy(), Is.EqualTo(ContentRootWriteStatus.RecordUnreadable));
+                Assert.That(cancellable(), Is.EqualTo(ContentRootWriteStatus.RecordUnreadable));
+            }
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(written));
+            foreach (var (json, expected) in new[]
+            {
+                (budget ? "{\"version\":2,\"bytes\":1}" : "{\"version\":2,\"owners\":[]}", ContentRootWriteStatus.RecordUnreadable),
+                ("{ broken", budget ? ContentRootWriteStatus.Written : ContentRootWriteStatus.RecordUnreadable),
+            })
+            {
+                foreach (var call in new[] { legacy, cancellable })
+                {
+                    File.WriteAllText(path, json);
+                    Assert.That(call(), Is.EqualTo(expected));
+                    if (expected == ContentRootWriteStatus.RecordUnreadable) Assert.That(File.ReadAllText(path), Is.EqualTo(json));
+                    else Assert.That(File.ReadAllBytes(path), Is.EqualTo(written));
+                }
+            }
+            if (budget)
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => store.SetBudget(0));
+                Assert.Throws<ArgumentOutOfRangeException>(() => store.SetBudget(0, CancellationToken.None));
+            }
+            else
+            {
+                Assert.Throws<ArgumentException>(() => store.ReleaseOwnerOnly(""));
+                Assert.Throws<ArgumentException>(() => store.ReleaseOwnerOnly("", CancellationToken.None));
+            }
+        }
+
+        private async Task<ContentCacheStore> SeedRecordWrite()
+        {
+            await _fixture.InstallAsync("ra");
+            var store = _fixture.Store();
+            Assert.That(store.SetBudget(OldBudget), Is.EqualTo(ContentRootWriteStatus.Written));
+            Declare(store, "mine", "ra");
+            Declare(store, "other", "ra");
+            return store;
+        }
+
+        private static ContentRootWriteStatus WriteRecord(ContentCacheStore store, string record, CancellationToken token)
+            => record == "budget.json" ? store.SetBudget(NewBudget, token) : store.ReleaseOwnerOnly("mine", token);
+
+        private static CancellationToken? RunCanceledWrite(ContentCacheStore store, string record, CancellationToken token)
+        {
+            try { WriteRecord(store, record, token); }
+            catch (OperationCanceledException ex) { return ex.CancellationToken; }
+            return null;
+        }
+
+        private void AssertRecordChanged(string record, byte[] before)
+        {
+            var bytes = File.ReadAllBytes(Control(record));
+            Assert.That(bytes, Is.Not.EqualTo(before));
+            if (record == "budget.json")
+            {
+                Assert.That(ContentDeliveryFiles.ReadJson<ContentBudgetFile>(Control(record)).bytes, Is.EqualTo(NewBudget));
+                return;
+            }
+            var oldRows = UnityEngine.JsonUtility.FromJson<ContentRootsFile>(System.Text.Encoding.UTF8.GetString(before)).owners;
+            var newRows = ContentDeliveryFiles.ReadJson<ContentRootsFile>(Control(record)).owners;
+            Assert.That(newRows.Select(row => UnityEngine.JsonUtility.ToJson(row)),
+                Is.EqualTo(oldRows.Where(row => row.owner != "mine").Select(row => UnityEngine.JsonUtility.ToJson(row))));
+        }
+
+        private async Task AcquireAfterRecordWrite()
+        {
+            _fixture.Publish("after", "new acquisition");
+            var result = await _fixture.AcquireAsync("after", store: _fixture.Store());
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            Assert.That(File.ReadAllText(_fixture.Payload("after")), Is.EqualTo("new acquisition"));
+        }
+
+        private sealed class SignaledWaiting : ContentCacheWaiting, IDisposable
+        {
+            internal readonly ManualResetEventSlim Reached = new();
+            internal readonly ManualResetEventSlim Release = new();
+
+            internal override ContentCacheWaiter Begin(ContentCacheWaitKind kind, bool bounded) => new Waiter(this);
+
+            public void Dispose()
+            {
+                Reached.Dispose();
+                Release.Dispose();
+            }
+
+            private sealed class Waiter : ContentCacheWaiter
+            {
+                private readonly SignaledWaiting _owner;
+                internal Waiter(SignaledWaiting owner) => _owner = owner;
+                internal override bool Expired => _owner.Release.IsSet;
+                internal override void Pause(CancellationToken token)
+                {
+                    _owner.Reached.Set();
+                    WaitHandle.WaitAny(new[] { token.WaitHandle, _owner.Release.WaitHandle });
+                    token.ThrowIfCancellationRequested();
+                }
+                internal override Task PauseAsync(CancellationToken token) => throw new InvalidOperationException("Expected a synchronous transaction.");
+            }
+        }
+
         [Test]
         public async Task WritingBudgetDoesNotEvictAndSeedDoesNotOverwrite()
         {

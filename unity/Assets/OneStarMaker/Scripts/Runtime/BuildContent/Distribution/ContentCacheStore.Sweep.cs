@@ -136,7 +136,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 results.Add(SweepTombstoneItem(item));
         }
 
-        private ContentDeleteResult SweepTombstoneItem(string item, Func<bool>? checkGeneration = null)
+        private ContentDeleteResult SweepTombstoneItem(string item, Func<bool>? checkGeneration = null, Action<string>? beforeChange = null)
         {
             var marker = Directory.Exists(item) ? ReadTombstoneMarker(item) : null;
             ContentDeletionLease? lease = null;
@@ -150,7 +150,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (checkGeneration != null && !checkGeneration())
                     return new ContentDeleteResult(ContentDeleteStatus.Undetermined, key, "The tombstone changed after enumeration.",
                         ContentCacheArea.Tombstone, set, Relative(item));
-                return DeleteLeftover(item, ContentCacheArea.Tombstone, key, set, marker == null ? null : DeleteTombstone);
+                return DeleteLeftover(item, ContentCacheArea.Tombstone, key, set, marker == null ? null : DeleteTombstone, beforeChange);
             }
         }
 
@@ -168,14 +168,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         // staging・tombstone・写しの物理の削除。削除の前の安全の確認（reparse point を含まない、root の包含）が成り立たなければ消さない。
-        private ContentDeleteResult DeleteLeftover(string item, ContentCacheArea area, string key, string contentSet, Action<string>? deleteDirectory)
+        private ContentDeleteResult DeleteLeftover(string item, ContentCacheArea area, string key, string contentSet,
+            Action<string>? deleteDirectory, Action<string>? beforeChange = null)
         {
             var relative = Relative(item);
             try
             {
                 if (!SafeToDelete(item, out var reason))
                     return new ContentDeleteResult(ContentDeleteStatus.Undetermined, key, reason, area, contentSet, relative);
-                if (Directory.Exists(item))
+                var directory = Directory.Exists(item);
+                beforeChange?.Invoke(item);
+                if (directory)
                 {
                     if (deleteDirectory != null) deleteDirectory(item);
                     else Directory.Delete(item, true);

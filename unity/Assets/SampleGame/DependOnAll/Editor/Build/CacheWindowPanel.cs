@@ -17,6 +17,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string[] LastObservationRows { get; private set; } = Array.Empty<string>();
         internal string[] LastOperationRows { get; private set; } = Array.Empty<string>();
         internal long LastDrawnVersion { get; private set; }
+        internal long PaintCount { get; private set; }
 
         internal void Draw(CacheWindowController controller)
         {
@@ -35,18 +36,14 @@ namespace SampleGame.DependOnAll.Editor.Build
                     _evict = EditorGUILayout.LongField("Remaining bytes", _evict);
                     if (GUILayout.Button("Evict")) controller.Start(CacheWindowAction.Evict, _evict);
                 }
-                if (GUILayout.Button("Clear unused cache") && EditorUtility.DisplayDialog("Clear content cache",
-                    "Remove cache data at " + controller.Root + " including roots retained by other checkouts. Active leases and reservations are kept.",
-                    "Clear", "Cancel")) controller.Start(CacheWindowAction.Clear);
+                if (GUILayout.Button("Clear unused cache")) RunConfirmed(controller, CacheWindowAction.Clear);
                 if (GUILayout.Button("Verify and quarantine confirmed damage")) controller.Start(CacheWindowAction.Verify);
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     _budget = EditorGUILayout.LongField("Shared budget bytes", _budget);
                     if (GUILayout.Button("Update budget")) controller.Start(CacheWindowAction.SetBudget, _budget);
                 }
-                if (GUILayout.Button("Release this checkout's roots") && EditorUtility.DisplayDialog("Release roots",
-                    "Release this checkout's retention at " + controller.Root + ". A later selection or launch can declare the roots again.",
-                    "Release", "Cancel")) controller.Start(CacheWindowAction.ReleaseOwner);
+                if (GUILayout.Button("Release this checkout's roots")) RunConfirmed(controller, CacheWindowAction.ReleaseOwner);
             }
 
             if (controller.Busy && GUILayout.Button("Cancel cache operation")) controller.Cancel();
@@ -58,6 +55,23 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             foreach (var row in operationRows)
                 EditorGUILayout.LabelField(row, EditorStyles.wordWrappedMiniLabel);
+            if (Event.current.type == EventType.Repaint) PaintCount++;
+        }
+
+        internal static void RunConfirmed(CacheWindowController controller, CacheWindowAction action,
+            Func<string, string, string, string, bool>? respond = null)
+        {
+            respond ??= EditorUtility.DisplayDialog;
+            controller.StartWithConfirmation(action, () => action switch
+            {
+                CacheWindowAction.Clear => respond("Clear content cache",
+                    "Remove cache data at " + controller.Root + " including roots retained by other checkouts. Active leases and reservations are kept.",
+                    "Clear", "Cancel"),
+                CacheWindowAction.ReleaseOwner => respond("Release roots",
+                    "Release this checkout's retention at " + controller.Root + ". A later selection or launch can declare the roots again.",
+                    "Release", "Cancel"),
+                _ => throw new ArgumentOutOfRangeException(nameof(action)),
+            });
         }
 
         internal static IEnumerable<string> ObservationRows(CacheWindowController controller)
@@ -70,6 +84,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             yield return "Shared budget: " + (cache.BudgetBytes.HasValue ? cache.BudgetBytes.Value + " bytes" : observation.Budget.ToString());
             yield return "Physical bytes counted: " + (cache.UsedBytes - cache.ReservedBytes) + "; reserved: " + cache.ReservedBytes + "; garbage: " + cache.GarbageBytes;
             if (observation.Roots != ContentCacheRecordState.Recorded) yield return "Retention record: " + observation.Roots;
+            yield return "Usage record: " + observation.Usage;
             yield return "Policy candidates: " + cache.ReclaimableBytes + " bytes; other process usage may prevent return.";
             foreach (var row in observation.Entries)
             {

@@ -53,41 +53,59 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string ObservationMessage { get; private set; } = "";
         internal bool Busy => _worker != null;
         internal long PresentationVersion { get; private set; }
+        internal long? SelectionVersion => _target?.Version;
         internal bool Stale => Snapshot != null && (!ReferenceEquals(Snapshot, ReadResult) || ObservationMessage.Length != 0);
 
         // Verification binds existing Runtime test hooks to this operation's store only.
         internal Action<ContentCacheStore>? ConfigureStoreForVerification { get; set; }
+        internal Action? BeforeTargetCheckForVerification { get; set; }
+        internal Action? CompletionConsumedForVerification { get; set; }
+        internal Task? WorkerForVerification => _worker;
 
         private sealed class Target
         {
-            internal Target(string root, long budget) => (Root, Budget) = (root, budget);
+            internal Target(PlayHostRead host, string root, long budget, long version)
+                => (Host, Root, Budget, Version) = (host, root, budget, version);
+            internal PlayHostRead Host { get; }
             internal string Root { get; }
             internal long Budget { get; }
-            internal bool Same(Target other) => string.Equals(Root, other.Root, StringComparison.OrdinalIgnoreCase) && Budget == other.Budget;
+            internal long Version { get; }
+            internal bool Same(Target other) => ReferenceEquals(Host, other.Host) && Version == other.Version
+                && Budget == other.Budget && string.Equals(Root, other.Root, StringComparison.OrdinalIgnoreCase);
         }
 
         private sealed class Completion
         {
-            internal Target? Target;
             internal ContentCacheObservation? Read;
             internal ContentCacheOperationResult? Operation;
             internal (CacheWindowAction Action, ContentRootWriteStatus Status)? Write;
             internal string? Message;
             internal bool Superseded;
+            internal bool Started;
         }
 
-        internal void Start(CacheWindowAction action, long bytes = 0)
+        internal void Start(CacheWindowAction action, long bytes = 0) => Start(action, bytes, _target);
+
+        internal void StartWithConfirmation(CacheWindowAction action, Func<bool> confirm)
+        {
+            var displayed = _target;
+            if (_closed || _reloading || Busy || displayed == null) return;
+            if (confirm()) Start(action, 0, displayed);
+        }
+
+        private void Start(CacheWindowAction action, long bytes, Target? displayed)
         {
             if (_closed || _reloading || Busy) return;
             var host = _readHost();
             var observation = action == CacheWindowAction.Refresh;
             if (!host.IsReady)
             {
-                Refuse(observation, host.Refusal?.ForDisplay() ?? "The Play host is unavailable. Verify its registration.");
+                var reason = host.Refusal?.ForDisplay() ?? "The Play host is unavailable. Verify its registration.";
+                if (_target == null) Refuse(observation, reason);
+                else Invalidate(observation, reason);
                 return;
             }
-            var expected = _target;
-            if (!observation && expected == null)
+            if (!observation && displayed == null)
             {
                 Refuse(false, "Refresh the saved cache settings before running an operation.");
                 return;
@@ -98,21 +116,33 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return;
             }
 
-            var version = ContentDeliverySettings.CacheVersion(_settingsPath);
+            var accepted = TryReadTarget(host, out var error);
+            if (accepted == null)
+            {
+                ForgetObservation(host);
+                Invalidate(observation, error!);
+                return;
+            }
+            if (!observation && displayed?.Same(accepted) != true)
+            {
+                Invalidate(false, TargetChanged(null));
+                return;
+            }
+
             if (!observation)
             {
-                // The worker can change the cache before a refresh succeeds, even if the window closes or the user cancels.
+                // A write can start before the next successful refresh, even if delivery to the window closes.
                 ReadResult = null;
-                if (_latest is { } latest && expected != null && ReferenceEquals(host, latest.Host)
-                    && version == latest.Version && string.Equals(_settingsPath, latest.SettingsPath, StringComparison.OrdinalIgnoreCase)
-                    && expected.Same(new Target(latest.Root, latest.Budget)))
-                    _latest = (latest.Host, latest.SettingsPath, latest.Root, latest.Budget, latest.Version, latest.Observation, true);
+                if (PreviousObservation(accepted) is { } previous)
+                    PublishObservation(accepted, previous, stale: true);
                 PresentationVersion++;
             }
             var configure = ConfigureStoreForVerification;
+            var beforeCheck = BeforeTargetCheckForVerification;
+            var completionConsumed = CompletionConsumedForVerification;
             var cancel = new CancellationTokenSource();
             _cancel = cancel;
-            _worker = Task.Run(() => Work(action, expected, bytes, configure, cancel.Token));
+            _worker = Task.Run(() => Work(action, accepted, bytes, beforeCheck, configure, cancel.Token));
             Pending.Add(this);
             EditorApplication.update += Complete;
 
@@ -125,74 +155,75 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _worker = null;
                 _cancel = null;
                 cancel.Dispose();
-                if (_closed || _reloading) return;
-                var result = worker.GetAwaiter().GetResult();
-                if (!ReferenceEquals(host, _readHost()) || version != ContentDeliverySettings.CacheVersion(_settingsPath) || result.Superseded)
+                try
                 {
-                    _target = null;
-                    Snapshot = ReadResult = null;
-                    Operation = null;
-                    Refuse(observation, "Saved cache settings changed. Refresh before running another operation.");
-                    return;
+                    if (_closed || _reloading) return;
+                    ApplyCompletion(accepted, worker.GetAwaiter().GetResult(), observation);
                 }
-                if (result.Target is Target selected)
-                {
-                    if (expected == null || !expected.Same(selected))
-                    {
-                        Snapshot = ReadResult = null;
-                        Operation = null;
-                        Write = null;
-                        OperationMessage = "";
-                    }
-                    _target = selected;
-                    if (result.Read != null)
-                    {
-                        ReadResult = result.Read;
-                        if (result.Read.Status == ContentCacheObservationStatus.Available) Snapshot = result.Read;
-                        ObservationMessage = result.Read.Reason ?? "";
-                    }
-                }
-                if (!observation) { Operation = result.Operation; Write = result.Write; OperationMessage = result.Message ?? ""; }
-                else if (result.Message != null) ObservationMessage = result.Message;
-                if (_target != null && Snapshot != null)
-                    _latest = (host, _settingsPath, _target.Root, _target.Budget, version, Snapshot, Stale);
-                PresentationVersion++;
-                _changed();
+                finally { completionConsumed?.Invoke(); }
             }
 
             _changed();
         }
 
-        private Completion Work(CacheWindowAction action, Target? expected, long bytes, Action<ContentCacheStore>? configure, CancellationToken token)
+        private void ApplyCompletion(Target accepted, Completion result, bool observation)
+        {
+            var host = _readHost();
+            var current = ReferenceEquals(accepted.Host, host) ? TryReadTarget(host, out _) : null;
+            if (current == null || !accepted.Same(current) || result.Superseded)
+            {
+                if (current == null || (result.Superseded && accepted.Same(current))) ForgetObservation(accepted.Host);
+                Invalidate(observation, TargetChanged(result.Started ? accepted.Root : null, observation));
+                return;
+            }
+
+            if (_target?.Same(accepted) != true) ClearResults();
+            _target = accepted;
+            if (result.Read != null)
+            {
+                ReadResult = result.Read;
+                Snapshot = result.Read.Status == ContentCacheObservationStatus.Available
+                    ? result.Read
+                    : Snapshot ?? PreviousObservation(accepted);
+                ObservationMessage = result.Read.Reason ?? "";
+            }
+            else if (observation && result.Message != null)
+            {
+                ReadResult = null;
+                Snapshot ??= PreviousObservation(accepted);
+                ObservationMessage = result.Message;
+            }
+            if (!observation) { Operation = result.Operation; Write = result.Write; OperationMessage = result.Message ?? ""; }
+            if (Snapshot != null) PublishObservation(accepted, Snapshot, Stale);
+            PresentationVersion++;
+            _changed();
+        }
+
+        private Completion Work(CacheWindowAction action, Target target, long bytes, Action? beforeCheck,
+            Action<ContentCacheStore>? configure, CancellationToken token)
         {
             var result = new Completion();
             try
             {
-                var target = ReadTarget();
-                if (action != CacheWindowAction.Refresh && expected?.Same(target) != true)
+                beforeCheck?.Invoke();
+                var current = TryReadTarget(target.Host, out _);
+                if (current == null || !target.Same(current))
                     return new Completion { Superseded = true };
-                result.Target = target;
+                token.ThrowIfCancellationRequested();
                 var store = _openStore(target.Root);
                 configure?.Invoke(store);
                 token.ThrowIfCancellationRequested();
+                result.Started = action != CacheWindowAction.Refresh;
                 switch (action)
                 {
                     case CacheWindowAction.Trim: result.Operation = store.Trim(target.Budget, token); break;
                     case CacheWindowAction.Evict: result.Operation = store.EvictDetailed(bytes, token); break;
                     case CacheWindowAction.Clear: result.Operation = store.ClearDetailed(token); break;
                     case CacheWindowAction.Verify: result.Operation = store.VerifyDetailed(token); break;
-                    case CacheWindowAction.SetBudget: result.Write = (action, store.SetBudget(bytes)); break;
-                    case CacheWindowAction.ReleaseOwner: result.Write = (action, store.ReleaseOwnerOnly(_owner)); break;
+                    case CacheWindowAction.SetBudget: result.Write = (action, store.SetBudget(bytes, token)); break;
+                    case CacheWindowAction.ReleaseOwner: result.Write = (action, store.ReleaseOwnerOnly(_owner, token)); break;
                 }
                 if (!token.IsCancellationRequested) result.Read = store.Observe();
-                try
-                {
-                    if (!target.Same(ReadTarget())) return new Completion { Superseded = true };
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    return new Completion { Superseded = true };
-                }
                 return result;
             }
             catch (OperationCanceledException) { result.Message = "Operation canceled."; }
@@ -203,15 +234,62 @@ namespace SampleGame.DependOnAll.Editor.Build
             return result;
         }
 
-        private Target ReadTarget()
+        private Target? TryReadTarget(PlayHostRead host, out string? error)
         {
-            var saved = ContentDeliverySettings.ReadCacheSelection(_settingsPath);
-            var root = string.IsNullOrWhiteSpace(saved.Root) ? _defaultRoot : saved.Root;
-            if (!Path.IsPathRooted(root)) throw new InvalidDataException("The saved cache root must be absolute.");
-            if (saved.Budget <= 0) throw new InvalidDataException("The saved checkout budget must be positive.");
-            var absolute = Path.GetFullPath(root);
-            if (absolute.Length > Path.GetPathRoot(absolute)!.Length) absolute = absolute.TrimEnd(Path.DirectorySeparatorChar);
-            return new Target(absolute, saved.Budget);
+            try
+            {
+                var saved = ContentDeliverySettings.ReadCacheSelection(_settingsPath);
+                var root = string.IsNullOrWhiteSpace(saved.Root) ? _defaultRoot : saved.Root;
+                if (!Path.IsPathRooted(root)) throw new InvalidDataException("The saved cache root must be absolute.");
+                if (saved.Budget <= 0) throw new InvalidDataException("The saved checkout budget must be positive.");
+                var absolute = Path.GetFullPath(root);
+                if (absolute.Length > Path.GetPathRoot(absolute)!.Length) absolute = absolute.TrimEnd(Path.DirectorySeparatorChar);
+                error = null;
+                return new Target(host, absolute, saved.Budget, saved.Version);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = "Cache unavailable. Check the saved delivery settings and retry. " + ex.Message;
+                return null;
+            }
+        }
+
+        private ContentCacheObservation? PreviousObservation(Target target)
+            => _latest is { } latest && SameSelectionPath(latest.SettingsPath)
+                && target.Same(new Target(latest.Host, latest.Root, latest.Budget, latest.Version))
+                ? latest.Observation : null;
+
+        private void PublishObservation(Target target, ContentCacheObservation snapshot, bool stale)
+            => _latest = (target.Host, _settingsPath, target.Root, target.Budget, target.Version, snapshot, stale);
+
+        private void ForgetObservation(PlayHostRead host)
+        {
+            if (_latest is { } latest && SameSelectionPath(latest.SettingsPath) && ReferenceEquals(host, latest.Host))
+                _latest = null;
+        }
+
+        private bool SameSelectionPath(string path) => string.Equals(_settingsPath, path, StringComparison.OrdinalIgnoreCase);
+
+        private static string TargetChanged(string? startedRoot, bool observation = false)
+            => "Saved cache settings changed. " +
+                (startedRoot != null ? "The operation started at the previous cache root: " + startedRoot + ". "
+                    : observation ? "" : "The operation did not start. ") +
+                "Refresh before running another operation.";
+
+        private void ClearResults()
+        {
+            Snapshot = ReadResult = null;
+            ObservationMessage = "";
+            Operation = null;
+            Write = null;
+            OperationMessage = "";
+        }
+
+        private void Invalidate(bool observation, string reason)
+        {
+            _target = null;
+            ClearResults();
+            Refuse(observation, reason);
         }
 
         private void Refuse(bool observation, string reason)
@@ -238,6 +316,18 @@ namespace SampleGame.DependOnAll.Editor.Build
                 catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { }
             }
             return PlayStateValue.Unknown(PlayStateKind.Unconfirmed, "Open Content Delivery to observe the cache.");
+        }
+
+        // Capture metadata with the rows, so a later repaint cannot label rows with a newer observation.
+        internal static (string Root, string Utc, long Version)? StampFor(PlayStateView view)
+        {
+            if (_latest is not { } latest || view.Policy.CacheRoot.Kind != PlayStateKind.Known
+                || view.Policy.CacheObservation.Kind != PlayStateKind.Known
+                || view.Policy.CacheObservation.Text != CacheWindowPanel.Summary(latest.Observation, latest.Stale))
+                return null;
+            var root = Path.GetFullPath(view.Policy.CacheRoot.Text).TrimEnd(Path.DirectorySeparatorChar);
+            return string.Equals(root, latest.Root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
+                ? (latest.Root, latest.Observation.Utc?.ToString("O") ?? "", latest.Version) : null;
         }
 
         internal void Cancel() => _cancel?.Cancel();
