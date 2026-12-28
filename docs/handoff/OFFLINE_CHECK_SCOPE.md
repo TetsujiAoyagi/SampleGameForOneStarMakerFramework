@@ -3,15 +3,15 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` 実装完了。hosted Actions 動作確認待ち
+- status: `B` hosted Actions 動作確認から差し戻し（matrix 出力欠落時）
 - branch: `codex/offline-check-scope`。PR の base は `develop`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
 - implementation head commit: `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169`
 - risk: `normal`（製品・公開 API の変更なし。CI の検査漏れは不変条件として重点レビューする）
 - owner: root。created: 2026-12-28。expires: 2027-02-28
 - harvest 先: workflow のコメント、[SceneKernel の README](../../tools/SceneKernelOfflineTests/README.md)、[Harness README](../../tools/Harness/README.md) の既存 CI 説明、[flow.md](../../.agents/skills/osm-workflow/references/flow.md) の T0 行
-- Phase A snapshot: revision 6。凍結 commit `158c8a4d54a29fd70aa0165dac240366888ae360` の HANDOFF §0〜§5 を Git blob で確認し、この PC の固定コピーも同一 blob と照合済み。Phase B result は implementation head と §6。hosted 動作確認の証拠と blind bundle は未生成。
-- 引継ぎ票: 次担当は hosted Actions 動作確認担当（別 session）。§0、§5、§6 を読み、PR の引継ぎ commit と checkout を照合してから §5 を実行する。GitHub Actions の run/job を読む権限、隔離ブランチへの push、検証用 Draft PR の作成・終了権限を使う。隔離の seed と fixture は使い捨てとし、検証 run が成立しない場合は §5 に従い Phase A へ戻す。
+- Phase A snapshot: revision 6。凍結 commit `158c8a4d54a29fd70aa0165dac240366888ae360` の HANDOFF §0〜§5 を Git blob で確認し、この PC の固定コピーも同一 blob と照合済み。Phase B result は implementation head と §6。hosted 動作確認の観測先は §6。判定 C の証拠と blind bundle は未生成。
+- 引継ぎ票: 次担当は Phase B 修正担当（別 session）。§0、§2、§5、§6 を読む。§6 の matrix 欠落 run を基点に、凍結した条件を守って異常時の workflow を失敗させる。凍結条件または責務配置の変更が必要なら Phase A に戻す。修正後の hosted 再確認は §5 に従う。
 
 - 凍結記録: owner は 2026-12-28 に「そのあとで凍結頼む」と指示。Harness 復旧の担当・きっかけ・発見方法と統合後の省略率測定を反映した revision 6 を凍結する。直前に提示した検証専用 Draft PR 1件に限り `develop` 以外の base を認める。既存の pr-base 検査を適用し、検証用 PR はマージせず証拠取得後に閉じる。製品・実装 PR の base は `develop`。
 
@@ -199,7 +199,31 @@ B はまず #362 既存ケースを保ち、Git と inventory、限定 csproj �
 | SceneKernel | 既存11群290件通過。`--list` で既定290件を重複なく覆い、`k2a-wide` 専用33件を含まないことを照合した。一部の群は `DOTNET_PROCESSOR_COUNT=4` で実行し、重複起動は後発分を取り消した。 ローカル同時実行の最長は k1b-grid-abandon の 2284.4 秒。hosted での30分の枠は §5 の動作確認で照合する。 |
 | CI の既存 Harness / contract-audit offline suites | 11本、計266件通過。Unity 系の fixture は fake runner を使用 |
 
-未実施は §5 の hosted Actions 動作確認、Unity Editor コンパイル確認・Unity バッチテスト・Unity Build、判定 C、C′、マージ。全回帰ゲートは §5 の適用除外。hosted 動作確認担当は、本 PR の全選択 run と、隔離 push・隔離 Draft PR の run を取得する。隔離 push では専用 seed 上だけで Harness 比較値を再計算し、0件、部分選択、選別失敗、検証後のフラグと matrix の欠落を確認する。隔離 Draft PR では本 PR と共通の選別器・workflow で、第1親の前進と第2親の一致を確認する。検証用差分は #369 から外し、検証専用 Draft PR 1件は証拠取得後にマージせず閉じる。
+### Hosted Actions の選別動作確認
+
+2026-12-28。実装 head は §0。本 PR の観測時 head は `3f8f072955106e91e3ac80b5834e6d855d20a660`。owner の指示により、全選択 run とフラグ欠落 run の長時間 job は起動までを観測した。0件と失敗を求める経路は workflow の結論を記録した。
+
+| 条件 | 観測 | Actions |
+| --- | --- | --- |
+| 本 PR の全選択 | scope/audit 成功。.NET 16枠の実行 step、Analyzer、Harness の起動を確認。audit 内の Windows scope suite は 14秒 | [run 52252076094](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52252076094) |
+| push・文書のみ | Harness の比較値は一致。追加0件、scope/audit と workflow は成功。Windows scope suite は 19秒 | [run 52253697882](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253697882) |
+| push・Input のテストだけ | Input 1枠が起動。意図した assertion が失敗し、scope/audit は成功、workflow は失敗 | [run 52253725175](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253725175) |
+| push・不正 manifest | scope が JSON の読解エラーで失敗。依存 job は省略、workflow は失敗 | [run 52253764599](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253764599) |
+| push・検証後のフラグ2つの欠落 | scope/audit 成功。両フラグの除外ログ、.NET の0件での省略、Analyzer/Harness の起動を確認。観測時の run は進行中 | [run 52253799995](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253799995) |
+| push・検証後の matrix JSON の欠落 | scope は Input 1枠を選択し、必須の出力検証と audit は成功。GitHub が matrix を除外し、.NET は省略、workflow は成功。§2・§5 が求める workflow 失敗と異なる | [run 52253825501](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253825501) |
+| Draft PR・文書のみ、base 前進後の文書追記、head の Input 変更 | 順に0件、0件、Input 1枠。Offline checks は各 run で成功 | [run 52252638819](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52252638819)、[run 52253108750](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253108750)、[run 52253148702](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253148702) |
+
+Draft PR の比較基点は各 run の第1親と一致し、第2親は同期した head SHA と一致した。Draft を閉じる前に run API から取得した base SHA を下記に示す。
+
+| run | checkout merge SHA | 第1親（比較基点） | 第2親 | run API の base SHA |
+| --- | --- | --- | --- | --- |
+| [run 52252638819](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52252638819) | `535ffe1e78ab484b5d8aaaecea99ad1150d2027b` | `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169` | `f8908f47207ea0baa8c21752e2c0b032fc45b70f` | `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169` |
+| [run 52253108750](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253108750) | `57ac8cc0199aa16c00906c612538782ef15298ef` | `c5512e1b60ecd7bdb77f29a5cd160ea2e4a00b9a` | `7ce46bc6b28ca0cbbf2032d5d0cdd3ab213b3c16` | `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169` |
+| [run 52253148702](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/52253148702) | `70a73e35c7fe1643c0d406f7d0be5d288510feec` | `c5512e1b60ecd7bdb77f29a5cd160ea2e4a00b9a` | `69015e03ea512acf00a329b264b91352f77257f6` | `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169` |
+
+検証専用 Draft PR は `pr-base` の想定どおりの失敗を確認し、証拠取得後にマージせず閉じた。初期の隔離 push では診断用 YAML の構文と scope suite の静的検査により audit を確定できなかったため、隔離 seed の診断条件を修正して再実行した。[検証専用 Draft PR #371](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/371)
+
+未解決は matrix JSON 欠落時の workflow 結論。Phase B に差し戻す。修正には欠落と正常な0件の区別を保つことが必要。凍結条件や責務配置の変更が必要になった場合は Phase A に戻す。Unity Editor コンパイル確認・Unity バッチテスト・Unity Build、判定 C・C′、マージ、長時間 job の完了確認は未実施。全回帰ゲートは §5 の適用除外。
 
 ## 7. Phase C
 
