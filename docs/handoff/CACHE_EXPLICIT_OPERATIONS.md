@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 3 実装と develop 取り込み後の T0・限定 T1 完了。別 session の動作確認へ引継ぎ）
+- status: `C`（revision 3 の統合後 Smoke 完了。発見 C・C′ 独立実装レビューへ引継ぎ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -24,10 +24,11 @@
 - develop 取り込み後の Phase B result: 既存の S5-c2 取得案内の `phase-b-r3-develop-18cc6e61.json`。統合後の実装差分と T0・限定 T1 の原本をローカル固定し、送信側が別プロセスで全15点を読戻し照合済み（未昇格）。次の担当は別 session で取得する。
 - develop 取り込み前の revision 3 Phase B result: 既存の S5-c2 取得案内の `phase-b-r3.json`。固定実装の完全な製品差分、T0・限定 T1 のコマンド、結果、XML・ログ・終了記録をローカル固定し、送信側が別プロセスで読戻し照合済み（未昇格）。動作確認担当と、後続のレビュー用固定入力を作る担当に渡す。次の担当は別 session で取得する。
 - 判定 evidence、C' の証拠監査用 bundle: 未生成。
+- develop 取り込み後の Smoke 原本: S5-c2 取得案内の `smoke-r3-develop-18cc6e61.json`。ローカル固定済み（未昇格）。発見 C・C′ 独立実装レビューへ引き渡し、受取側で取得・閲覧する。
 - 引継ぎ票:
-  - 次の担当: Phase B 後の動作確認（別 session）。
-  - 次の作業: 通知された引継ぎ SHA、clean HEAD、Draft PR #368 の状態と §0 の実装 base / head を照合し、凍結契約と develop 取り込み後の Phase B result を取得する。§5 の `-Only Smoke` を固定実装 SHA と新しい run ID で実行する。分離 root、Refresh 後の観測時刻、独立した予算書込結果欄、予算記録 bytes、Editor の終了と設定復元を原本で残す。
-  - 必要な権限と停止規則: Windows の描画可能な Unity 6000.6.9f1、Harness の検証用 checkout、分離した NTFS cache を使う。Smoke の期待との差は Phase B に返す。E1、誤実装 patch、判定 C、全回帰、Phase D、マージ、削除、task 終了は後続指示を待つ。
+  - 次の担当: 発見 C（構造・契約）と C′ 独立実装レビュー（別々の新規 session）。
+  - 次の作業: 統合後の固定実装をそれぞれレビューして、所見を別々に確定する。発見 C は clean HEAD と PR 状態を照合する。C′ 独立レビューには revision 3 凍結契約、完全実装差分、所見を含まない T0・T1 と Smoke の原本の取得案内だけを渡す。
+  - 必要な権限と停止規則: 同一 Windows ユーザーの Artifact Storage から別プロセスで取得する。読みに専念し、Unity の限定 run、誤実装 patch、E1 はレビュー収束後の判定 C に渡す。
 
 ## 1. 目的と対象外
 
@@ -306,6 +307,12 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 取り込みでは Scene の起動・寿命まわりの Unity 実装が変わった。統合した head で T0 と、revision 3 の描画あり限定 T1 を同じ filter で実行した。T0 は両監査ともエラー 0、contract-audit の警告 0、docs-audit の既存警告 8 件。
 - Unity 6000.6.9f1 の EditMode は 901 件 Passed、失敗・スキップ・Inconclusive 0。取り込み前の 901 件と凍結必須 49 leaf を XML で照合した。step は passed / exit 0、Unity と runner は自然終了した。
 - 次の動作確認は統合後の固定実装 head で `pwsh -NoProfile -File tools/s5c2-cache-operations.ps1 -Head 996bc9260baaba1715ed42c718edbf8c4d861c74 -RunId <新規 ID> -Only Smoke` を使う。分離 root、再観測、共有予算結果、記録 bytes、Editor の終了と復元を残す。
+
+### Develop 取り込み後の動作確認
+
+- 担当は新規 Codex session `/root/smoke`（`gpt-6.1-terra`）。固定実装は `996bc9260baaba1715ed42c718edbf8c4d861c74`。 `-Only Smoke`、run ID `s5c2-smoke-r3-int-20261229`、exit 0。最初の RunId は 32 字の上限を超え、起動前に拒否された。
+- 専用 NTFS cache と表示 root が一致した。Refresh で観測は `Available`、時刻は `2026-12-28T16:22:02.7481488Z` から `2026-12-28T16:22:13.8551646Z` に進んだ。独立した操作結果欄は `Shared budget · Written`、実ファイル `budget.json` の `bytes` は 1,048,576。
+- Editor の保持 handle は signal 済み、exit 0、強制終了なし。設定ファイルの元の不在と固定 checkout の HEAD・index・作業状態が復元された。期待との差・未実施項目はなし。原本の取得案内は §0。
 
 ### Revision 3 の実装と検証（develop 取り込み前）
 
