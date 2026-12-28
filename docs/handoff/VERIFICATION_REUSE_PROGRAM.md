@@ -2,7 +2,7 @@
 
 ## 0. 引継ぎ票
 
-- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。この文書のマージと VR-0 の Phase A の着手は、2026-12-29 に owner が「#369 のマージ後に #372 をマージし、その後 VR-0」の順で指示した。#369 は `4f3a61bb1b3070b8887939860a4c2c685b492054` で `develop` に入った（§1 と §9 の「未統合」は固定版の時点の記述）。VR-0 の凍結と実装、現行の規則変更、実行費、B の観測を採用する例外は未承認。
+- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。この文書のマージと VR-0 の Phase A の着手は、2026-12-29 に owner が「#369 のマージ後に #372 をマージし、その後 VR-0」の順で指示した。#369 は `4f3a61bb1b3070b8887939860a4c2c685b492054` で `develop` に入った（§1 と §9 の「未統合」は固定版の時点の記述）。VR-0 は、owner が専用の A3 を 2026-12-29 に凍結し、規則を [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で入れて完了した。VR-0 のほかのスライスの着手、実行費、B の観測を採用する例外は未承認。
 - branch: `codex/verification-reuse-program` → `develop`。task: `verification-reuse-program`。
 - implementation base commit: fd587b2241f690a921208ea0eb4d42c669424a43
 - implementation head commit: 未固定
@@ -10,7 +10,7 @@
 - expires: 2027-03-31 または全項目の移管・置換時。期限に owner が継続・終了を判断する。harvest to: 工程の `flow.md` と `review-evidence.md`、各実装の `tools/SceneKernelOfflineTests/README.md`、`tools/Harness/README.md` と CI の注釈。実装した契約だけを移す。
 - A の固定入力はこの tracked 文書と上記 base、§1 の参照版。Git 外の補助入力なし。Phase A snapshot の別配布、B result、判定 Evidence、C' blind bundle は未生成。Linux での `workflow-task.ps1 start` は `store-root-unavailable`。Windows の台帳を代造せず、実ストアの操作・移行・終了はしない。利用時は対応する Windows 担当が各 task を開始する。
 - [第 2 版の凍結条件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) と [引継ぎ票・決定記録 D1、D2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3a5bf5a02bf72ff8910a2d50a478f5fa345b0ee8/docs/handoff/VERIFICATION_REUSE_PROGRAM.md#L3-L17) はそのまま保存。[K2c 進行役の報告](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#issuecomment-8151445662) を受け、今後の着手順と試行の記録方法は第 3 版に更新した。既存のスライス・他の PR に遡及しない。
-- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。次は `VR-0` の計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
+- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。`VR-0` は完了し、後続へ送る物は §9.4 にまとめた。次のスライスはまだ始めない。規則の導入の後に判定 C に達する次の 3 スライスを §9.1 のとおり集計し、次に進むかを決める。進む時は、そのスライスの計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
 
 **最初に減らすのは、判定 C の初回に繰り返す検査。** 例えば CI が既に実行した通常の .NET の検査が当該条件を満たせば、判定担当が原本を照合し、その検査本体のローカル起動は 0。測定が別に必要なら測定だけ残す。追加の比較が要る時は、どの保証を確認するかを費用の申請前に確かめる。
 
@@ -96,7 +96,7 @@
 
 ### 2.1 VR-0　判定 C が最初の 1 回を依頼する前に
 
-**将来の規則案。** 現行の [T0](../../.agents/skills/osm-workflow/references/flow.md#テストの段) は、その head で実際に動いた CI を証拠にできる。新しいのは、許された独立 CI が保証を満たす時は**手元で同じ検査を重ねない**という既定と、証明できない部分だけを残す手順。CI の実行は従来どおり。VR-0 は `flow.md` の規則と引継ぎ票の記入欄 1 行で完結させる。runner、台帳、自動判定、CI の変更は要らない。
+**凍結した規則案。** この案は [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で規則になった。いま従う文は §9.2 の置き場に在り、この節は案の考え方を残す。VR-0 の前からの [T0](../../.agents/skills/osm-workflow/references/flow.md#テストの段) は、その head で実際に動いた CI を証拠にできる。VR-0 で加えたのは、許された独立 CI が保証を満たす時は**手元で同じ検査を重ねない**という既定と、証明できない部分だけを残す手順。CI の実行は従来どおり。VR-0 は、規則の文書 3 つ（`flow.md`・`review-evidence.md`・`phase-c.md`）と、HANDOFF のテンプレートの記入欄 2 行で完結させた。runner、台帳、自動判定、CI の変更は要らない。
 
 1. 各スライスの A3 で合否に必要な観測と手順自体が必須のものを分ける。たとえば「通常の全 ID を検証する」と「引数なしで通し実行する」は違う。前者で分割を認めるなら同居必須の組・独立性・実行条件・許す出所を先に決める。後から速かった方を採らない。
 2. 判断担当は一巡の依頼をまとめて、「この実行がないと、どの AC・常時契約・工程ゲートの何が未確認か」を既存の実行計画に一行で示す。必須の記録・測定も含める。根拠なしと確認できれば起動 0、申請 0。要否不明なら保留し、条件と影響先を確認。必須のものを「説明できないから省略」にしない。
@@ -138,7 +138,7 @@ B が残した出力しかない時は、commit が固定でも自動採用し�
 
 ### 2.3 VR-0 の受け入れ条件
 
-将来の VR-0 で、`flow.md` の T0・判定 C・効果測定（約 20〜40 行）と、[handoff-template.md](../../.agents/skills/osm-workflow/references/handoff-template.md) の「判定必須テスト」（1 行）を改訂する。既存の取得・保存規則を参照し、専用ツールの導入を条件にしない。判断担当と独立の確認担当が、同じ小さな事例から次の結論と理由に到達すること。
+VR-0 では、`flow.md` の T0・判定 C の依頼の前・効果の測定、`review-evidence.md` の CI の結果を採る条件、[handoff-template.md](../../.agents/skills/osm-workflow/references/handoff-template.md) の記入欄 2 行（offline .NET の証拠の出所と、15 分以上の実行）、`phase-c.md` の参照 1 文を改訂した。既存の取得・保存規則を参照し、専用ツールの導入を条件にしない。判断担当と独立の確認担当が、同じ小さな事例から次の結論と理由に到達すること。次の引用は凍結した時の記入例で、いまの欄の形はテンプレートに従う。
 
 > offline .NET の証拠の出所を AC ごとに指定する。CI の群で可（§2.2 の workflow・群・同居条件・環境・必要な出力・保存と代替経路）／手元の通し実行が必須（理由）。比較は各版の出所を別記する。
 
@@ -404,6 +404,33 @@ commit 単位のキャッシュは無関係な修正で消える。path の差�
 最初から wide 専用の予約・相互参照・個別 stage を作る案と、探索の計測を全作業の前提にする案は、使う時期と回収の見込みが立たないため見送る。Unity 起動そのものの改善は R1 の範囲。失敗・予算まで消せるキャッシュ、短い数件の再現だけで長い全件を認定する案も採らない。
 
 Unity の差し戻しから始める案は再判定なしのスライスに対する効果がない。runner を無条件で先行する案は、頻度が分からない時点から起動経路の保守と全 patch の失効を生む。CI の成功だけでローカルの計測まで消す案、B の記録を一般に許す案、外れ値だけで飛行の判定を緩める案も採らない。
+
+### 9.4 VR-0 から後続へ送る物
+
+VR-0 のレビュー・判定・監査で出た、阻害ではない指摘。どれも未着手で、規則か道具の文書を次に直す時に合わせる。置き場どうしが食い違う間は `flow.md` が優先する。
+
+**規則の文書**
+
+- `phase-c-prime.md` に、`review-evidence.md` の「CI の結果を判定 C に使う」への参照が無い。
+- `review-evidence.md` の「判定後の head 変更」が、CI の結果の扱いに触れていない（使い続けるかは `flow.md` の「取り直しの範囲」で決まる）。
+- 適用の始まりが、`flow.md` の冒頭では日付、「判定 C が最初の実行を頼む前」では「導入後」と書かれている。その間に凍結した計画の扱いが読み分かれうる。
+- 費用の表で、A3 の総額に入れていない条件付きの比較は、15 分未満の短い物にも承認が要ると読める。
+- 終わりを待っている CI の run と、それを見る担当を書く専用の欄が無い。
+- 必須 ID の一覧に、それを出すために build した commit を一緒に記録する決まりが無い。
+- run の一覧の出し方と、手元に無い commit の取り方のコマンドが無い。VR-0 では、branch 名での絞り込みと、SHA を指定した `git fetch` で足りた。
+- 計画が条件にした版の SDK が手元に無い時の扱いが無い。
+- 選別の道具（`tools/offline-test-scope.ps1`）が無い旧版の checkout では、入力の差を見る例のコマンドが動かない。
+
+**道具の文書と注釈**
+
+- `tools/SceneKernelOfflineTests/README.md` は `--only` の用途を、原因を絞る時と誤った実装の patch の run に限っている。同居の組を手元の 1 つの process で流す規則と合わない。
+- `offline-checks.yml` の注釈は、`k2a-wide` を判定 C が必ず 1 回流すと読める。流すかどうかは、そのスライスの計画で決める。
+
+**VR-0 で確かめていない事と、残る危険**
+
+- 実際に減る時間。§9.1 の集計で見る。
+- 失敗・再実行・待機中の CI の run の扱い。紙上の事例でだけ確かめ、実物で通したのは成功した 1 群（`k1a-chain`）だけである。
+- 事例を判定した 2 人は同じモデルで、同じ読み方の癖が一致に寄与した可能性が在る。
 
 ## 第10節　第 3 版のレビューと判断
 
