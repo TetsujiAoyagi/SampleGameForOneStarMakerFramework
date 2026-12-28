@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) 第 3 版の §9.1 の 1 番目）
-- status: `A`（revision 1、A3 凍結済み。別 session の Phase B 着手可）
+- status: `B`（revision 1 の実装を完了。発見 C と独立レビューの前）
 - branch: `claude/vr-0-first-judgement-rules` → `develop`
 - implementation base commit: 18cc6e61f7605396b421d89926e206c9dbe8f3e0
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-29 にチャットで、外部計画レビューの確認の後の凍結を指示した。2 巡目の結論は阻害 0 件で、直す指摘も無い。レビュー済みの計画 `be77e7bc020119c49ce134732f05a8a061a24782` の §1〜§5 を revision 1 として凍結する
 - risk: `high`（プログラム §0 と同じ。誤った成功を判定へ持ち込む規則は、以後の全スライスに効く）
 - owner: root（依頼者）
@@ -14,13 +14,13 @@
 - harvest to: `.agents/skills/osm-workflow/references/` の `flow.md`、`review-evidence.md`、`handoff-template.md`、`phase-c.md`。残す知見が無ければ、この票はマージ時に削除する
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: すべて未生成
 - 引継ぎ票:
-  - 次の担当: Phase B 実装（新しい session）。
-  - 読む範囲: §0〜§5。§4 の文案が実装の内容で、§5.1 の「結論」の列は、文案を直した時に壊していない事の確かめに使う。
-  - 次の作業: 渡された SHA と clean な HEAD、PR #373 の状態ブロックを照合する。§4.4 の順に、規則の 4 file へ文案を入れ、文案の中の link を置き場からの相対 path に直し、プログラム §9.1・§9.2 の VR-0 の行と `docs/README.md` の索引を合わせる。文案は凍結した文なので、言い換えや要約をしない。「既存の項」を置き換える所は、残すと書いた文を消さない。
-  - 出口: `pwsh tools/docs-audit.ps1` と `pwsh tools/contract-audit.ps1` のエラー 0。変更が §3 の file とこの票だけである事と、文案と入れた文の差が link だけである事を §6 に記録する。commit し、implementation head 欄と票を更新し、PR #373 へ push して状態ブロックを更新する。Draft のままにする。
-  - 必要な権限: Git の commit と push、PR 本文の更新。Unity・Player・探索の起動は要らない。
-  - 停止規則: 採る条件・保留の条件・費用の区分を変える必要が出たら、直さずに Phase A へ戻す。道具・CI・Unity に触る必要が出た時も同じ。AC1・AC2 は判定 C が取るので、B は流さない。
-  - B の次の担当: 発見 C と独立レビュー（`risk: high`。同じ head を別々に読む）。動作確認の対象は無い。
+  - 次の担当: 発見 C と独立レビュー。別々の新しい session が、同じ head を互いの所見なしで読む。動作確認は対象なし。
+  - 読む範囲: 発見 C は既定（§0〜§8）。独立レビューはこの票も PR も読まず、進行役が implementation base / head から作る blind の packet（凍結した §1〜§5、完全 diff、機械検査の結果）だけで始める。§5.3 と §6 は packet に入れない。
+  - 次の作業: 発見 C は、渡された SHA・clean な HEAD・PR #373 の状態ブロックを照合し、§4 の文案と規則の 4 file、§3 の責務マップ、AC3 を突き合わせる。§6 の「文案との差」の 3 点が、採る条件・保留の条件・費用の区分を変えていないかも見る。
+  - 出口: 阻害の指摘が無ければ判定 C へ、在れば B へ戻す。判定 C は AC1〜AC3 を取る。AC1・AC2 は未実行。
+  - 必要な権限: 読むだけ。Unity・Player・探索の起動は要らない。判定 C の AC2 は `evidence stage` を使う。task は `vr-0-first-judgement-rules` の名前で照会して `unregistered` だったので、保存の前に `workflow-task.ps1` の `start` が要る。
+  - 停止規則: 採る条件・保留の条件・費用の区分を変える指摘は、B で直さず Phase A へ戻す。道具・CI・Unity に触る必要が出た時も同じ。
+  - 引き渡さないもの: 発見 C の所見を独立レビューへ渡さない。AC1 の担当 2 人に、§5.1 の「結論」「元」の列、この票の他の節、互いの答えを渡さない。
 
 ## 1. 目的と対象外
 
@@ -359,6 +359,19 @@
 **外部計画レビュー、2 巡目**（[PR #373 のコメント](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373#issuecomment-8156014499)。読んだ head は `be77e7bc`、修正差分だけ）。P1・P2 とも解消、新しい阻害の指摘は無し。直す指摘も無い。AC2 の保存から別 session の取得までの実証は、計画どおり判定 C に残る。
 
 ## 6. Phase B 実装結果
+
+- 実装: §4 の文案を規則の 4 file に入れ、プログラム §9.1・§9.2 の VR-0 の行と `docs/README.md` の索引を合わせた。文案は、この票の引用から機械で取り出し、link だけを直した patch にして当てた。code・道具・CI・Unity は変えていない。
+- 置いた所: 凍結の文が細かい位置まで決めていない 3 つは、次に置いた。`phase-c.md` の 1 文は「判定 C」の項の末尾。`flow.md` の「判定 C が最初の実行を頼む前」は、表の後の最初の項。同じ節で残した「重ねても全体は速くならず…」以降の文は、広げた項の最後の子の項。
+- 文案との差: 入れた 8 つの塊を、link の宛先を除いて文案と比べ、全部一致した。差は次の 3 点。
+  1. link を、置き場からの相対 path に直した（計画どおり）。
+  2. `flow.md` の効果の測定の「検証の再利用プログラム」は、link の宛先をプログラムの file でなく `docs/README.md` の作業台の索引にした。公開面から個別の HANDOFF を指すと `docs-audit` の検査 2 がエラーにする。link の文字と文は変えていない。
+  3. T0 の行は、元の文が句点なしで終わるので、足す文の前に「。」を 1 つ置いた。
+- 機械検査: `docs-audit` エラー 0（警告 7 件は、どれも変更していない別の HANDOFF の harvest の催促）、`contract-audit` エラー 0・警告 0。足した link の宛先の file と見出しは在る。
+- 変更した file: §3 の 6 file とこの票だけ。大きさは `flow.md` 37.8 → 45.6 KB、`review-evidence.md` 29.7 → 38.9 KB、`handoff-template.md` 16.8 → 17.5 KB、`phase-c.md` 10.5 → 10.7 KB。50% 増には当たらない。
+- 未実行: AC1・AC2（判定 C が取る）。`evidence stage` と別 session の `fetch`。Unity・Player・.NET の検査は起動していない。
+- 後の工程への申し送り: プログラム §0 の「VR-0 の凍結と実装、現行の規則変更…は未承認」と「次は VR-0 の計画担当が…」は、第 3 版の凍結の時点の記述で、§3 の範囲の外なので直していない。マージの時の harvest で合わせる。
+- implementation head commit: §0 の欄を正とする。
+- Phase B 担当・モデル・ベンダー: 計画とは別の新しい session。Claude（Anthropic）。計画の主担当と同じ系列。
 
 ## 7. Phase C
 
