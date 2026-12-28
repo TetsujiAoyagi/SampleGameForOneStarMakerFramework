@@ -3,15 +3,15 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` hosted Actions 動作確認から差し戻し（matrix 出力欠落時）
+- status: `B` 差し戻し修正済み、hosted Actions の再確認待ち
 - branch: `codex/offline-check-scope`。PR の base は `develop`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`（#366 merge）
-- implementation head commit: `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169`
+- implementation head commit: この票を含む commit
 - risk: `normal`（製品・公開 API の変更なし。CI の検査漏れは不変条件として重点レビューする）
 - owner: root。created: 2026-12-28。expires: 2027-02-28
 - harvest 先: workflow のコメント、[SceneKernel の README](../../tools/SceneKernelOfflineTests/README.md)、[Harness README](../../tools/Harness/README.md) の既存 CI 説明、[flow.md](../../.agents/skills/osm-workflow/references/flow.md) の T0 行
 - Phase A snapshot: revision 6。凍結 commit `158c8a4d54a29fd70aa0165dac240366888ae360` の HANDOFF §0〜§5 を Git blob で確認し、この PC の固定コピーも同一 blob と照合済み。Phase B result は implementation head と §6。hosted 動作確認の観測先は §6。判定 C の証拠と blind bundle は未生成。
-- 引継ぎ票: 次担当は Phase B 修正担当（別 session）。§0、§2、§5、§6 を読む。§6 の matrix 欠落 run を基点に、凍結した条件を守って異常時の workflow を失敗させる。凍結条件または責務配置の変更が必要なら Phase A に戻す。修正後の hosted 再確認は §5 に従う。
+- 引継ぎ票: 次担当は動作確認。§0、§2、§5、§6 を読む。修正 head から §5 の隔離 push で正常な0件と matrix 出力欠落を再確認する。凍結元は revision 6。ローカルの結果は §6、判定 C の証拠は未生成。
 
 - 凍結記録: owner は 2026-12-28 に「そのあとで凍結頼む」と指示。Harness 復旧の担当・きっかけ・発見方法と統合後の省略率測定を反映した revision 6 を凍結する。直前に提示した検証専用 Draft PR 1件に限り `develop` 以外の base を認める。既存の pr-base 検査を適用し、検証用 PR はマージせず証拠取得後に閉じる。製品・実装 PR の base は `develop`。
 
@@ -184,7 +184,7 @@ B はまず #362 既存ケースを保ち、Git と inventory、限定 csproj �
 
 ## 6. Phase B 実装結果
 
-- 固定対象は §0 の implementation head。凍結版 §0〜§5 に従い、追跡された OfflineTests の自動発見、SceneKernel の既存11群、PR merge の第1親・push の `before` に対する差分、csproj と実行時入力の選別を実装した。
+- 初回実装は `ebb831b3f7649c7a2f4bbe6a12d674504b4c7169`。凍結版 §0〜§5 に従い、追跡された OfflineTests の自動発見、SceneKernel の既存11群、PR merge の第1親・push の `before` に対する差分、csproj と実行時入力の選別を実装した。
 - Harness の初回監査は workflow から suite、module、fixture、scenario driver の呼び出しをたどって実 checkout の読み先を確認した。監査済み値は実装 head の入力 tree と一致。比較状態と選択結果、対象 SHA を scope summary に表示し、既存 README に復旧と14日間の集計を記載した。
 - 必須の検証 step は選別 step の JSON、件数、行、厳密な boolean 文字列を確認する。ジョブへの転送後に Analyzer/Harness のフラグが欠けた場合は実行し、matrix JSON が欠けた場合は評価が失敗する。audit 内の scope suite は checkout 成功かつ取消なしで実行する。
 - Windows で Git の特殊パスを検証する fixture は Git tree だけで作った。Git fixture と出力契約を別の区画に置き、共有 fixture と単一の suite 入口は維持した。
@@ -201,7 +201,7 @@ B はまず #362 既存ケースを保ち、Git と inventory、限定 csproj �
 
 ### Hosted Actions の選別動作確認
 
-2026-12-28。実装 head は §0。本 PR の観測時 head は `3f8f072955106e91e3ac80b5834e6d855d20a660`。owner の指示により、全選択 run とフラグ欠落 run の長時間 job は起動までを観測した。0件と失敗を求める経路は workflow の結論を記録した。
+2026-12-28。初回実装の観測。本 PR の観測時 head は `3f8f072955106e91e3ac80b5834e6d855d20a660`。owner の指示により、全選択 run とフラグ欠落 run の長時間 job は起動までを観測した。0件と失敗を求める経路は workflow の結論を記録した。
 
 | 条件 | 観測 | Actions |
 | --- | --- | --- |
@@ -225,7 +225,13 @@ Draft PR の比較基点は各 run の第1親と一致し、第2親は同期し�
 
 未解決は matrix JSON 欠落時の workflow 結論。Phase B に差し戻す。修正には欠落と正常な0件の区別を保つことが必要。凍結条件や責務配置の変更が必要になった場合は Phase A に戻す。Unity Editor コンパイル確認・Unity バッチテスト・Unity Build、判定 C・C′、マージ、長時間 job の完了確認は未実施。全回帰ゲートは §5 の適用除外。
 
+### matrix 出力欠落の差し戻し修正
+
+- B 適応。空の job output は既存 .NET job の `strategy.matrix.include` まで進め、JSON の評価で失敗させる。正常な JSON は引き続き job-if で件数を評価し、0件なら省略する。選別、step 出力検証、ジョブの責務配置、凍結条件は維持する。契約テストは job-if の欠落分岐と strategy の JSON 評価を照合する。
+- workflow と scope suite の変更から Harness の新しい実 checkout 入力は生じないため、既存の宣言で監査済み比較値を再計算した。
+
 ## 7. Phase C
+- 修正のローカル検査は scope suite 7カテゴリ407アサーション、contract-audit（`-BaseRef origin/develop`）エラー0・警告0、docs-audit エラー0・既存警告7。Unity Editor 確認・Unity バッチテスト・Unity Build は対象外。
 
 未実施
 

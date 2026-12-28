@@ -535,8 +535,11 @@ $category = 'Scope.HarnessReviewedInputs'
     Assert-Equal 'scope uses event fields separately' ($scope.Contains('EXPECTED_SHA: ${{ github.sha }}') -and
         $scope.Contains('PR_HEAD: ${{ github.event.pull_request.head.sha }}') -and $scope.Contains('PUSH_BEFORE: ${{ github.event.before }}')) $true
     Assert-Equal 'scope validation must succeed' ($scope -cnotmatch '(?m)continue-on-error|^\s*if:') $true
-    Assert-Equal 'matrix missing cannot act like empty' $dotnet.Contains('if: fromJSON(needs.offline-test-scope.outputs.matrix).count > 0') $true
-    Assert-Equal 'matrix expands the validated rows' $dotnet.Contains('include: ${{ fromJSON(needs.offline-test-scope.outputs.matrix).matrix }}') $true
+    Assert-Equal 'matrix condition reaches strategy for missing output or positive count' @(
+        $dotnet -csplit "`n" -cmatch '^    if:'
+    ) @("    if: needs.offline-test-scope.outputs.matrix == '' || fromJSON(needs.offline-test-scope.outputs.matrix).count > 0")
+    Assert-Equal 'matrix strategy parses the output without an empty fallback' (
+        $dotnet -csplit "`n" -ccontains '        include: ${{ fromJSON(needs.offline-test-scope.outputs.matrix).matrix }}') $true
     foreach ($pair in @(@('unity-null-analyzer','analyzer'), @('harness-tests','harness'))) {
         Assert-Equal "only explicit false skips $($pair[1])" ($job[$pair[0]] -csplit "`n" -ccontains "    if: needs.offline-test-scope.outputs.$($pair[1]) != 'false'") $true
     }

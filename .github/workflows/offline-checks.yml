@@ -141,8 +141,9 @@ jobs:
 
   dotnet-offline-tests:
     needs: offline-test-scope
-    # The job condition runs before expansion. An absent job output must fail JSON evaluation.
-    if: fromJSON(needs.offline-test-scope.outputs.matrix).count > 0
+    # GitHub can skip a job when JSON evaluation fails in its condition.
+    # Route a missing output to strategy evaluation, where invalid JSON fails the workflow.
+    if: needs.offline-test-scope.outputs.matrix == '' || fromJSON(needs.offline-test-scope.outputs.matrix).count > 0
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
