@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（外部実装レビュー完了。Phase C 開始用の実装 head を固定。発見 C と独立実装レビュー待ち）
+- status: `A`（Phase C から差し戻し。revision 2 が最後の凍結版）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `30d5984b4049654313d1a292d3381a183ff7b422`
@@ -15,12 +15,13 @@
 - expires: 2027-02-28 または置換 revision
 - harvest to: [Architecture 13](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Architecture 35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[S5 program](EDITOR_WORKFLOW_PROGRAM.md) §5・§8、README「試す」
 - Phase A snapshot の取得案内・状態: 元 PC の `phase-a-r2.json` と未昇格 package はこの PC から未取得。凍結 commit `d24a3cbc20c9f4f4c58c300603e987d20d133d52` の §1〜§5（§5.1 のレビュー記録を除く）を、§0 が名指しする計画 commit と照合した。同一内容の契約の写しを Phase B result に同梱した。
-- Phase B result: 外部実装レビュー対応後の実装差分と検証原本は、ローカル固定済み（未昇格）。この PC の S5-c2 取得案内 `phase-b-review-r1.json` に従う。送信側の別プロセス読み戻しと全 payload 17 点の照合済み。受取側の取得・閲覧確認待ち。初回の原本は `phase-b-result.json` で取得できる。
-- 判定 evidence、C' blind bundle: 未生成。
+- Phase B result: `phase-b-review-r1.json` で受取側が別プロセスから取得し、payload 全17点と T0・限定 T1・Smoke の生成元13点を照合した。ローカル固定済み（未昇格）。初回の原本は `phase-b-result.json` で取得できる。
+- Phase C の記録: 固定レビュー入力は `phase-c-review-input-r1.json`。所見と初回の差し戻し決定は `phase-c-findings-r1.json`、Phase A への差し戻しは `phase-a-return-r1.json`。同じ PC の S5-c2 取得案内でローカル固定・読み戻し済み（未昇格）。
+- 判定 evidence、C' の証拠監査用 bundle: 未生成。
 - 引継ぎ票:
-  - 次の担当: Phase C の進行役。発見 C と独立実装レビューを別 session で進め、収束後に別 session の判定 C へ引き継ぐ。証拠の監査と全回帰ゲートの後、owner のマージ判断を待つ。
-  - 次の作業: 引き継ぐ SHA、clean HEAD、§0 と PR #368 の状態ブロックを照合し、固定実装差分と限定 T1・Smoke の原本を読む。独立担当にはレビュー所見を含まない入力だけを渡す。
-  - 必要な権限と停止規則: Windows の描画可能な Unity Editor、分離した NTFS cache、ローカルの取得案内を使う。実機 E1 と誤実装 patch は判定 C、全回帰ゲートは証拠監査と該当する外部レビューの後に行う。
+  - 次の担当: Phase A。共有予算更新と根の解除の取消境界を新しい revision として計画し、A2 と owner の A3 へ進める。
+  - 次の作業: 引き継ぐ SHA、clean HEAD、§0 と PR #368 の状態ブロックを照合する。凍結済みの §1〜§5、§7・§8 と `phase-a-return-r1.json` を読み、既存呼出元の互換を保つ Runtime/Editor の受け渡しと、その反例を判別できる検証を決める。
+  - 必要な権限と停止規則: 新 revision の A3 後に Phase B で実装する。収束後の判定 C には描画可能な Windows Unity Editor と分離した NTFS cache を使う。独立担当への引継ぎは固定した入力を所見から分離する。
 
 ## 1. 目的と対象外
 
@@ -254,14 +255,24 @@ R2-1 は既存の通知契約を保つ。R2-2 は試験 seam と旧 worker の�
 
 ## 7. Phase C
 
-- 発見 C: 未実施
-- 判定 C: 未実施
-- 全回帰ゲート: 未実施
+- 発見 C: 初回完了。対象は §0 の実装 head。構造は概ね責務マップに沿い、asmdef の参照追加はない。T0 の `contract-audit` はエラー・警告 0。発見 C と独立レビューの全所見を確定後に突き合わせた。
+- 阻害（未解決）:
+  - C1（AC6/I3）: 明示 cleanup が再判定中の取消後に削除を開始できる。共有予算更新と根の解除も、transaction 待機中に取消されてから保持 handle が解放されると記録を書き換えうる。`ContentCacheStore.Reclaim.cs:176–197`、`ContentCacheStore.Cleanup.cs:158–239`、`ContentCacheStore.Retention.cs:124–155,232–243`、`CacheWindowController.cs:171–185`。
+  - C2（AC4/AC6/I3）: 表示時の対象と設定世代が受理時に結び付かず、保存先 A → B → A の間に旧確認で操作できる。無効化後にも旧 root の書込結果が残る。`CacheWindowController.cs:89–137,171–185`。
+  - C3（AC1/AC6）: 同じ root を開き直して初回 Refresh が Busy の時、共有要約が以前の観測を stale 表示なしで返す。`CacheWindowController.cs:147–158,225–238`。
+  - C4（AC1/I2）: 利用記録の未記録・破損・読取不能・別版が同じ表示になる。`ContentCacheStore.Retention.cs:372–379`、`ContentCacheStore.Observation.cs:117–121`。
+  - C5（凍結 §5 E1、AC3/AC6）: E1 が Clear の確認分岐を通らない。再オープンも旧 worker の完了が配送され得る時点より後に新窓を観測したことを保証できない。`tools/s5c2-cache-operations.ps1:226–231,252–264`、`CacheOperationProbe.cs:116–128,181–187`。
+- 差し戻し: 初回は B 適応として割り振った。C1 の予算と根の書込で、既存の公開入口とアセンブリ契約では取消を Runtime の書込に渡せず、Phase A に切り替えた。同じ実装 head を保持。B が保全した途中の差分は未適用。決定根拠と次の計画への入力は §0 の取得案内に記録した。
+- 後続入力: 大規模 cache の明示回収における transaction 保持時間、構造整理、外部レビュー第2巡の表示改善2件。
+- 判定 C: 未実施。判定用の描画あり限定 T1、誤実装 patch M1〜M6（M3 は a/b）、実 Editor E1 は未実行。Phase B の限定 T1 881件成功と Smoke は §6 に記録。
+- 全回帰ゲート: 未実施。
+- 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
-- 証拠の監査: 未実施
+- 独立レビュー: 完了（初回、§0 の固定実装差分）。23点の manifest と固定入力を照合。残る所見は §7 に統合し、単独の所見は `phase-c-findings-r1.json` に保存した。
+- 証拠の監査: 未実施。
+- 独立性: Codex / GPT-6 / OpenAI の新規 session。PR、可変 HANDOFF、外部レビューと発見 C の所見を渡さず、凍結契約、全実装差分と所見を除いた結果・原本から確認した。Phase A/B/C と同系列で、共通の盲点があり得る。
 
 ## 9. Phase D
 
