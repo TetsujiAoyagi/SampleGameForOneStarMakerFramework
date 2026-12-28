@@ -3,19 +3,24 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `A`
+- status: `A`（revision 4、A3 凍結済み。別 session の Phase B 着手可）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結（対象は revision 4 = 外部計画レビューの反映後。A3 統合案は revision 3。revision 1・2 は A2 の入力版で、commit していない）
+- A3 凍結記録: **凍結済み**。承認者は owner（依頼者）、2026-12-29、対象は revision 4（レビュー済みの版は `9a1afd4ea878ed230c254c7838690451253bcc8a`）。根拠: [外部計画の再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374#issuecomment-8166953739) が前回の 2 件の解消と阻害指摘なしを確認し、owner が「コメントを確認し、必要なら対応した後に凍結」と指示した。追加の対応は無かった。凍結の commit は、この記録・票・状態の表記だけを変え、§1〜§5 の設計・条件を変えていない（A3 統合案は revision 3。revision 1・2 は A2 の入力版で、commit していない）
 - risk: `high`（PC 上の全 Unity test run が通る runner の変更で、記録の誤りは誤った採用の元になる）
 - owner: root（依頼者）
 - created: 2026-12-29
 - expires: 2027-03-31 または置換 revision
 - harvest to: `tools/Harness/README.md`、プログラム §4・§9
-- Phase A snapshot の取得案内・状態: 未生成（A の固定入力はこの文書と上の base だけ。Git 外の補助入力なし）
+- Phase A snapshot の取得案内・状態: 別の配布はしない。凍結の commit のこの文書と、上の base がその代わりになる（Git 外の補助入力なし）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次は外部計画レビューと owner の凍結の判断。読む範囲はこの文書の全体。凍結の前に Phase B を始めない。
+- 引継ぎ票:
+  - 次の担当: Phase B（実装）。次の作業: §4 の順に実装し、§2.5 の test を書く。読む範囲は §0〜§5（§5.1 は、決定の経緯を確かめる時だけ）。
+  - 開始の照合: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事、上の凍結記録、対象 revision 4。
+  - 権限: offline の PowerShell の test（§5 の 8 本）と機械検査は流してよい。Unity の test・Build は流さない。test は本物の置き場（`UnityRunAttempts`）へ書かない。
+  - 停止して Phase A へ戻す条件: §4 の「Phase A へ差し戻す条件」。
+  - 出口: 実装を commit して PR へ push し、implementation head 欄、§6、この票、PR の状態ブロックを更新して終える。次は発見 C と独立レビュー（操作・実行時・目視の条件が無いので、動作確認は対象なし）。判定 C の patch（P1〜P9）は B では作らない。
 
 着手の根拠: プログラムは VR-L を「手動の往復や未報告の試行が問題になった時」とし、判定 C に達する 3 スライスの集計の後に決めるとしていた。owner が 2026-12-29 に着手（Phase A の A3 統合まで）を指示した。集計を待たない。
 
@@ -175,7 +180,7 @@ AC1〜AC10 が全部成立すれば GO。1 つでも不成立なら NO-GO。新�
 - A3 後の例外承認: なし
 - 決定記録: なし
 - 本文へ転記した実装制約: 自分が起こした Git とその子孫のほかは process を止めない。handle を継承させない。test で `Task.Delay` / `Thread.Sleep` を使わない。path 予算の対象は repo と出力先で、置き場の path は Unity が開かないので対象外。
-- 未決事項: §5.1 の H2（目的の文言。主担当の推奨は現行のまま）。owner が凍結の時に裁定する。設計と受け入れ条件は変わらない。
+- 未決事項: なし
 
 ## 3. 責務マップ
 
@@ -283,11 +288,11 @@ AC1〜AC10 が全部成立すれば GO。1 つでも不成立なら NO-GO。新�
 | 上位の repo の HEAD を、対象の版として `observed` と書ける（阻害、N5・AC7） | 採用。一時の repo で再現した。通常の経路では起動前の path 予算の検査が先に止めるが、順番待ちの間に `.git` が消えた時は止まらず、採取の契約を別の検査に頼らせない。`--show-prefix` は path の表記の違いに左右されない | N5、`source`、AC7 |
 | step の保存の後に hash だけ取れない場合の扱い（非阻害、AC8） | 採用。end を残さず、marker と終了コードを変えない | §2.4 の失敗の扱い、AC8 |
 
-H2 は「現行のままで支障ない」との所見だった。A2 の再レビューはしない。どちらも読めない・分からない側へ倒す条件を 1 つ足しただけで、書き手・番号・outcome・順序を変えていない。
+H2 は「現行のままで支障ない」との所見だった。A2 の再レビューはしない。どちらも読めない・分からない側へ倒す条件を 1 つ足しただけで、書き手・番号・outcome・順序を変えていない。[再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374#issuecomment-8166953739)（revision 4 = `9a1afd4e`）は、2 件の解消と、追加の阻害指摘が無い事を確認した。
 
 **H1（owner の裁定）。** 目的の文言は「1 回ごとに」が全経路の約束に、「防ぐ」が過大な約束に読める、という指摘。owner が 2026-12-29 に、主担当の推奨した文言への変更を承認した（§1）。
 
-**H2（owner の裁定。推奨は現行のまま）。** 改訂後の文言への指摘 4 件は、どれも本文の契約で既に決まっている。目的の欄にもう一度書くと、同じ事実が 2 か所になる。
+**H2（owner の裁定。現行のまま）。** 主担当は現行のままを推奨し、owner が 2026-12-29 の凍結で、文言を変えずに承認した。改訂後の文言への指摘 4 件は、どれも本文の契約で既に決まっている。目的の欄にもう一度書くと、同じ事実が 2 か所になる。
 
 | 指摘 | 決めてある所 |
 |---|---|
