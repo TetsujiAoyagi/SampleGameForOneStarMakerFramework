@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) 第 3 版の §9.1 の 1 番目）
-- status: `C`（発見 C と独立レビューを完了。判定 C の前）
+- status: `C`（判定 C を完了。証拠の監査の前）
 - branch: `claude/vr-0-first-judgement-rules` → `develop`
 - implementation base commit: 18cc6e61f7605396b421d89926e206c9dbe8f3e0
 - implementation head commit: c205ae75f47dc91e14e05cecd2731bf37ef6dba3
@@ -12,15 +12,15 @@
 - owner: root（依頼者）
 - created: 2026-12-29。expires: 2027-03-28（§5 の実物の CI ログの保持期限）
 - harvest to: `.agents/skills/osm-workflow/references/` の `flow.md`、`review-evidence.md`、`handoff-template.md`、`phase-c.md`。残す知見が無ければ、この票はマージ時に削除する
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: すべて未生成
+- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 判定の evidence bundle（監査と共通）は案内 `vr-0-judgement-c-1`、ローカル固定済み（未昇格）、別 session の取得と閲覧を確認済み。Phase A・B の内容は同じ bundle に入れた
 - 引継ぎ票:
-  - 次の担当: 判定 C。実装・発見 C・独立レビューに関わっていない新しい session。AC1 の担当 2 人、`fetch` と読み取りの担当は、それぞれ別の session を進行役が起こす。
-  - 読む範囲: 既定（§0〜§8）。
-  - 次の作業: 渡された SHA・clean な HEAD・PR #373 の状態ブロックを照合し、implementation head で AC1〜AC3 を取る。生の証拠を 1 つの bundle に固定し、別の session の `fetch` と読み取りの後に GO / NO-GO を決める。
-  - 出口: GO なら証拠の監査へ。監査へは所見を除いた同じ bundle だけを渡す。NO-GO なら、文の直しは B、凍結した条件・結論の変更は Phase A へ戻す。
-  - 必要な権限: `evidence stage` と `fetch`、題材の head の checkout と build。Unity・Player・探索の起動は要らない。task は start 済み（version 1）。
-  - 停止規則: 採る条件・保留の条件・費用の区分・凍結した結論を変える必要、または道具・CI・Unity に触る必要が出たら止めて Phase A へ戻す。
-  - 引き渡さないもの: AC1 の担当 2 人に、§5.1 の「結論」「元」の列、この票の他の節、互いの答えを渡さない。証拠の監査に、§7・§8 と判定 C の所見を渡さない。
+  - 次の担当: 証拠の監査。実装にも判定にも関わっていない新しい session。
+  - 読む範囲: この票も PR も読まない。取得案内 `vr-0-judgement-c-1` の bundle と、implementation head の規則だけで始める。
+  - 次の作業: 証拠が AC1〜AC3 を満たすかを、原本から自分で確かめる。
+  - 出口: PASS なら、進行役が判定 C と突き合わせて Phase D へ。阻害の指摘が在れば判定 C か B へ戻す。
+  - 必要な権限: `fetch` と読むだけ。検査・Unity の起動は要らない。
+  - 停止規則: 採る条件・保留の条件・費用の区分・凍結した結論を変える必要が出たら Phase A へ戻す。
+  - 引き渡さないもの: §0・§5.3・§7 以降、判定 C と 2 つのレビューの所見。
 
 ## 1. 目的と対象外
 
@@ -398,7 +398,18 @@
 
 ### 判定 C
 
-- 状態: 未実施
+- 判定: GO（implementation head `c205ae75`。AC1〜AC3 が全部成立）。
+- AC1: 互いの答えを見ない新しい 2 session の答えを 40 件ずつ読み、凍結した結論との不一致は 0 件。渡した 4 file は head と同じ bytes で、渡さないと決めた物は入っていない。C34 の答えは「`--no-renames` で取り直し、選ばれれば 8 群を手元で」という条件付きだが、選別の結果が「状況」に無いためで、AC2 の負例で必ず選ばれる事を確かめたので一致とした。
+- AC2: PR #369 の run 52323524940（job 161824265242）は条件 1〜3・5・6 を満たす。4 は、要る出力が無いので該当なし。必須 3 件が一致し、負例 4 つは全部退けた。探索の起動は 0 回。同じ入力の run は 2 つで、先に終わった方を採る。別の session が案内だけから `fetch` し（101 file、不一致 0）、原本から同じ結論を出した。
+- AC3: 変更は §3 の 6 file とこの票だけ。緩める文は無い。近い文が 2 組在るが、凍結した文案そのものか、日付で定まる物で、食い違わない。`docs-audit` はエラー 0（警告 7）、`contract-audit` はエラー 0・警告 0。
+- 条件 6 の arch: ログに明記は無い。文言が求めるのは計画が指した workflow の定義と同じ事で、定義の指定は `runs-on: windows-latest` だけ、job の label も同じなので満たすとした。
+- 後続へ送る物: 必須 ID の一覧に、build した commit を一緒に記録する。run の一覧と、手元に無い commit の取り方のコマンドが規則に無い（今回は branch 名での絞り込みと、SHA 指定の `git fetch` で足りた）。
+- 未確認: 実際に減る時間。担当は全員が同じモデルなので、共通の盲点がありうる。
+- 担当・モデル: 判定、AC1 の 2 人、`fetch` と読み取りは、それぞれ別の新しい session。Claude（Anthropic）。
+
+### 全回帰ゲート
+
+- 状態: 適用除外（§5。変更は `.md` だけで、代替証拠は AC1〜AC3）
 
 ## 8. Phase C'
 
