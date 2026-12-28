@@ -116,12 +116,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
-        /// <summary>4 シナリオを探索して集める。探索が PASS でなければ、その理由を返す。</summary>
-        internal static (List<Collector> Collectors, string? Error) Collect(Func<string, ExploreResult?>? alreadyRun = null)
+        /// <summary>4 シナリオの候補を集める。同じ run の探索で集めた物（alreadyRun）が在れば使う。探索が PASS でなければ、その理由を返す。</summary>
+        internal static (List<Collector> Collectors, string? Error) Collect(IReadOnlyDictionary<string, Collector>? alreadyRun = null)
         {
             var list = new List<Collector>();
             foreach (string id in Scenarios)
             {
+                if (alreadyRun != null && alreadyRun.TryGetValue(id, out Collector? done))
+                {
+                    list.Add(done);
+                    continue;
+                }
+
                 ScenarioSpec spec = KernelScenarios.All().First(s => s.Id == id);
                 var c = new Collector(spec);
                 ExploreResult r = KernelExplorer.Explore(spec, c);
@@ -394,10 +400,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return errors;
         }
 
-        /// <summary>
-        /// 削った Complete（探索の経路の、最後の歩の後の同期の段の完了）が、最後の歩の中で adapter が終えた同期の段に、
-        /// 同じ個体・段・結果で同じ順に在るか（adapter はそれ以外の同期の段も終えうるので、部分列で照らす）。
-        /// </summary>
         /// <summary>探索の入力の相手（台本の歩の写しとは別に、Ev から作る）。</summary>
         private static string ObjectOf(KernelDefinitions defs, in Ev e) => e.Kind switch
         {
@@ -416,6 +418,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
             _ => step.Label,
         };
 
+        /// <summary>
+        /// 削った Complete（探索の経路の、最後の歩の後の同期の段の完了）が、最後の歩の中で adapter が終えた同期の段に、
+        /// 同じ個体・段・結果で同じ順に在るか（adapter はそれ以外の同期の段も終えうるので、部分列で照らす）。
+        /// </summary>
         private static string? SyncMismatch(string[] wanted, List<string> done)
         {
             int j = 0;

@@ -10,7 +10,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 {
     /// <summary>
     /// 中核の adapter。台本を SceneKernel に流し、観測を TraceRecorder に書く。中核の静まりは API の呼び出しが戻った時点。
-    /// 作りの規則（HANDOFF §2.3）: StartStage を受けたら段を処理待ちにし、台本の Complete で SceneKernel.Complete を呼ぶ。
+    /// 作りの規則: StartStage を受けたら段を処理待ちにし、台本の Complete で SceneKernel.Complete を呼ぶ。
     /// StartStage の中で Complete を呼ぶのは、Arm の「同期に終える」と「段ではない物」（ScopeCreate・ScopeRelease、UI の無い台本の
     /// ViewIn・ViewOut）と、論理の段の入口の中断（Initialize の時点の後に IsClosed を問い、閉じていれば Interrupted）だけ。
     /// </summary>
@@ -24,7 +24,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private readonly Dictionary<KernelInstance, SceneState> _state = new Dictionary<KernelInstance, SceneState>();
         private readonly List<PendingEntry> _pending = new List<PendingEntry>();
         private readonly List<ArmSpec> _arms = new List<ArmSpec>();
-        private readonly List<(string Key, KernelRequest? Request)> _requests = new List<(string, KernelRequest?)>();
+        private readonly List<(string Key, KernelRequest? Request, string Rejected)> _requests = new List<(string, KernelRequest?, string)>();
         /// <summary>Remove の結果。Removal が null なのは DoRemove の呼び出しの途中だけ（key を呼ぶ前に振るための席）。</summary>
         private readonly List<(string Key, KernelRemoval? Removal)> _removals = new List<(string, KernelRemoval?)>();
         private readonly SortedSet<string> _quarantined = new SortedSet<string>(StringComparer.Ordinal);
@@ -180,9 +180,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         {
             string key = "r" + _requests.Count;
             int at = _requests.Count;
-            _requests.Add((key, null));
+            _requests.Add((key, null, ""));
             KernelAddResult a = parent != null ? _kernel.AddChild(parent, name) : _kernel.Add(name);
-            _requests[at] = (key, a.Request);
+            _requests[at] = (key, a.Request, a.Accepted ? "" : RejectedText(PublicName(a.Rejection), a.RejectedBy < 0 ? null : _defs.NameOf(a.RejectedBy)));
         }
 
         /// <summary>
@@ -231,9 +231,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
             var pending = _pending.Select(p => (_traceOf[p.Instance], p.Stage.ToString())).ToList();
             var outcomes = new List<(string, int, string)>();
-            foreach ((string key, KernelRequest? r) in _requests)
+            foreach ((string key, KernelRequest? r, string rejected) in _requests)
             {
-                outcomes.Add(r == null ? (key, -1, "Rejected") : (key, _traceOf[r.Instance], OutcomeText(r.Outcome)));
+                outcomes.Add(r == null ? (key, -1, rejected) : (key, _traceOf[r.Instance], OutcomeText(r.Outcome)));
             }
 
             foreach ((string key, KernelRemoval? x) in _removals)
@@ -244,6 +244,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
             _trace.EndStep(pending, outcomes, _quarantined.ToList(), issued);
         }
+
+        /// <summary>拒否の結果の文字列（理由は公開の語彙）。相手の名前が無いのは閉鎖の時だけ。</summary>
+        internal static string RejectedText(string reason, string? by) => "Rejected(" + reason + (by == null ? "" : " by " + by) + ")";
+
+        private static string PublicName(KernelRejectReason reason)
+            => reason == KernelRejectReason.Disposed ? "DirectorClosed" : reason.ToString();
 
         internal static string OutcomeText(KernelRequestOutcome o)
         {

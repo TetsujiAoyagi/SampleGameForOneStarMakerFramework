@@ -165,11 +165,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
+            // 台本の元になるシナリオでは、同じ探索で台本の候補も集める（gen-sync が使う）。
+            var collectors = new Dictionary<string, KernelScriptGenerator.Collector>();
             foreach (ScenarioSpec s in KernelScenarios.All())
             {
                 string id = "explore:" + s.Id;
                 if (!Want(id)) continue;
-                ExploreResult r = KernelExplorer.Explore(s);
+                KernelScriptGenerator.Collector? collector = Array.IndexOf(KernelScriptGenerator.Scenarios, s.Id) >= 0
+                    ? new KernelScriptGenerator.Collector(s) : null;
+                ExploreResult r = KernelExplorer.Explore(s, collector);
+                if (collector != null && r.Status == "PASS") collectors[s.Id] = collector;
                 string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
                 string stats = Stats(r) + " " + goals;
                 if (r.Status == "PASS")
@@ -185,6 +190,23 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     Fail(id, stats + "\n    " + r.Violation, r.Trace);
                 }
+            }
+
+            if (Want("gen-sync"))
+            {
+                var sw = Stopwatch.StartNew();
+                (List<KernelScriptGenerator.Collector> list, string? err) = KernelScriptGenerator.Collect(collectors);
+                err ??= KernelScriptGenerator.Sync(list);
+                string stats = "scripts=" + list.Sum(c => c.BestOf.Count) + " kinds=" + list.Sum(c => c.Seen.Count)
+                               + " seconds=" + sw.Elapsed.TotalSeconds.ToString("F1");
+                if (err == null) Pass("gen-sync", stats);
+                else Fail("gen-sync", stats + "\n    " + err, null);
+            }
+
+            if (Want("gen-reach")) ReportScripts("gen-reach", KernelScriptGenerator.Reach());
+            if (Want("gen-unfinished"))
+            {
+                ReportScripts("gen-unfinished", OneStarMaker.Tests.SceneSystem.KernelComparison.ScriptAgreement.CheckKernelAlone());
             }
 
             // 写した契約の例と await の地図を、既定の中核の adapter で流し、写した期待を当てる（台本の写しと adapter の照合）。
@@ -240,8 +262,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         };
 
         /// <summary>
-        /// 検査の群。中核の規則の検査（key・case・hazard・explore）と、出入りの費用の検査（cost）と、台本の写しの検査（k1a-copy）と、
+        /// 検査の群。中核の規則の検査（key・case・hazard・explore）と、出入りの費用の検査（cost）と、台本の検査（k1a-copy・gen-）と、
         /// 見限りの検査（CI に収まらない形は k2a-wide）。CI の job の所要を上限の内に収めるために job を分ける単位である。
+        /// gen-sync は、同じ run の explore:chain_plain の探索の結果を使うので、それと同じ群に置く。
         /// 知らない名前は例外にする（どの群にも入らない検査が、CI から黙って落ちるのを防ぐ）。
         /// </summary>
         private static string GroupOf(string id)
@@ -249,15 +272,24 @@ namespace OneStarMaker.SceneKernelOfflineTests
             bool Is(string prefix) => id.StartsWith(prefix, StringComparison.Ordinal);
 
             if (id == "explore:incremental") return GroupK1aIncremental;
-            if (id == "explore:chain" || id == "explore:chain_plain") return GroupK1aChain;
+            if (id == "explore:chain" || id == "explore:chain_plain" || id == "gen-sync") return GroupK1aChain;
             if (Is("explore:grid_")) return GroupK1aGrid;
-            if (Is("key:") || Is("case:") || Is("cost:") || Is("recheck:") || Is("hazard:") || Is("explore:") || Is("k1a-copy:")) return GroupK1a;
+            if (Is("key:") || Is("case:") || Is("cost:") || Is("recheck:") || Is("hazard:") || Is("explore:") || Is("k1a-copy:")
+                || id == "gen-reach" || id == "gen-unfinished") return GroupK1a;
             if (KernelAbandonCases.IsWide(id)) return GroupK2aWide;
             if (Is("abandon-never:grid_")) return GroupK2aNeverGrid;
             if (Is("abandon-never:")) return GroupK2aNever;
             if (Is("abandon-late:")) return GroupK2aLate;
             if (Is("abandon-")) return GroupK2a;
             throw new InvalidOperationException("群の決まっていない検査: " + id);
+        }
+
+        private static void ReportScripts(string id, List<string> errors)
+        {
+            string stats = "scripts=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.All().Length
+                           + " not_compared=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.NotCompared.Length;
+            if (errors.Count == 0) Pass(id, stats);
+            else Fail(id, stats + "\n    " + string.Join("\n    ", errors.Take(20)), null);
         }
 
         private static void ReportCase(string id, ContractCase c)
