@@ -40,6 +40,13 @@ function Assert-Selection {
     Assert-Equal "$Name / Harness" ([bool]$Result.Harness) $Harness
 }
 
+function Assert-CheckoutSelection {
+    param([string]$Name, [string[]]$Paths, [string[]]$Rows = @(), [bool]$Analyzer = $false, [bool]$Harness = $false)
+    $expectedRows = @(($Rows + $checkoutAlwaysRows) | Sort-Object -Unique)
+    Assert-Selection $Name (Select-Paths $repo $matching $Paths) $expectedRows `
+        ($Analyzer -or $checkoutAlwaysAnalyzer) ($Harness -or $checkoutAlwaysHarness)
+}
+
 function Write-Fixture {
     param([string]$Root, [string]$Path, [string]$Content)
     $file = Join-Path $Root $Path
@@ -159,6 +166,22 @@ try {
     foreach ($name in ($light + 'SceneKernelOfflineTests')) { $matching.Projects.Add($name, $real.Projects[$name]) }
     $matching.Entries = @($real.Entries | Where-Object { $matching.Projects.Contains($_.project) })
 
+    # A live checkout can legitimately require extra jobs. Account for these inputs before
+    # checking path routing; the fixed Git fixture below checks exact selections in each state.
+    $checkoutAlwaysProjects = @(foreach ($name in $matching.Projects.Keys) {
+        $project = $matching.Projects[$name]
+        if ($matching.UnsupportedMode -or -not $matching.Runtime.ContainsKey($name) -or
+            (Read-ProjectInputs $repo $project $matching.Runtime[$name]).Always -or
+            (Get-BuildInputs @($project) $matching.Tracked @())) { $name }
+    })
+    $checkoutAlwaysRows = @($all | Where-Object { ($_ -split '/', 2)[0] -cin $checkoutAlwaysProjects })
+    $analyzerPath = 'tools/UnityNullAnalyzer/Tests/Probe.csproj'
+    $analyzerProjects = @('tools/UnityNullAnalyzer/UnityNullAnalyzer.csproj', $analyzerPath)
+    $unsupportedAnalyzer = @($analyzerProjects | Where-Object { (Read-ProjectInputs $repo $_ @() $analyzerProjects).Always })
+    $checkoutAlwaysAnalyzer = $matching.UnsupportedMode -or $unsupportedAnalyzer.Count -gt 0 -or
+        [bool](Get-BuildInputs $analyzerProjects $matching.Tracked @())
+    $checkoutAlwaysHarness = $matching.UnsupportedMode -or -not $matching.HarnessDigest
+
     $category = 'Scope.DocumentAndEmpty / RealPullRequests'
     $counts[$category] = 0
     $pr365 = @('docs/README.md', 'docs/handoff/SCENE_SYSTEM_PROGRAM.md')
@@ -168,11 +191,11 @@ try {
     $pr362 = @('.agents/skills/osm-workflow/references/flow.md', '.github/workflows/offline-checks.yml',
         'docs/handoff/OFFLINE_TEST_SCOPE.md', 'tools/SceneKernelOfflineTests/KernelScriptGenerator.cs', 'tools/SceneKernelOfflineTests/README.md',
         'tools/offline-test-matrix.json', 'tools/offline-test-scope.ps1', 'tools/offline-test-scope.tests.ps1')
-    Assert-Selection '#365 (previously five light rows)' (Select-Paths $repo $matching $pr365)
-    Assert-Selection '#366 (previously five light rows)' (Select-Paths $repo $matching $pr366)
-    Assert-Selection '#362' (Select-Paths $repo $matching $pr362) $all $true $true
-    Assert-Selection 'empty' (Select-Paths $repo $matching @())
-    Assert-Selection 'project README' (Select-Paths $repo $matching @('tools/SceneKernelOfflineTests/README.md'))
+    Assert-CheckoutSelection '#365 (previously five light rows)' $pr365
+    Assert-CheckoutSelection '#366 (previously five light rows)' $pr366
+    Assert-CheckoutSelection '#362' $pr362 $all $true $true
+    Assert-CheckoutSelection 'empty' @()
+    Assert-CheckoutSelection 'project README' @('tools/SceneKernelOfflineTests/README.md')
 
     $category = 'Scope.SingleMultipleShared'
     $counts[$category] = 0
@@ -195,19 +218,18 @@ try {
         "$runtime/SceneSystem/SceneState.cs" = ($kernel + 'InputSystemOfflineTests')
     }
     foreach ($case in $singles.GetEnumerator()) {
-        Assert-Selection $case.Key (Select-Paths $repo $matching @($case.Key)) $case.Value
+        Assert-CheckoutSelection $case.Key @($case.Key) $case.Value
     }
-    Assert-Selection 'Input and Sound' (Select-Paths $repo $matching @("$runtime/InputSystem/InputManager.cs", "$runtime/SoundSystem/UnitySoundBackend.cs")) @('InputSystemOfflineTests', 'SoundSystemOfflineTests')
-    Assert-Selection 'unlinked lower path, meta and unrelated' (Select-Paths $repo $matching @(
+    Assert-CheckoutSelection 'Input and Sound' @("$runtime/InputSystem/InputManager.cs", "$runtime/SoundSystem/UnitySoundBackend.cs") @('InputSystemOfflineTests', 'SoundSystemOfflineTests')
+    Assert-CheckoutSelection 'unlinked lower path, meta and unrelated' @(
         "$runtime/SceneSystem/Kernel/SceneKernel.cs.meta", "$runtime/SceneSystem/Kernel/Sub/New.cs", "$runtime/VfxSystem/Any.cs",
-        "$runtime/SceneSystem/SceneDirector.cs", "$runtime/CameraSystem/Hosting/CameraSystemHost.cs"))
+        "$runtime/SceneSystem/SceneDirector.cs", "$runtime/CameraSystem/Hosting/CameraSystemHost.cs")
 
     $category = 'Scope.GlobAndProjectInputs'
     $counts[$category] = 0
     $root = Join-Path $fixture 'paths'
     $alpha = 'tools/ScriptCommandOfflineTests/ScriptCommandOfflineTests.csproj'
     $beta = 'tools/BetaOfflineTests/BetaOfflineTests.csproj'
-    $analyzerPath = 'tools/UnityNullAnalyzer/Tests/Probe.csproj'
     $baseXml = '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../unity/Core/*.cs;..\..\unity\Shared.cs" Link="Logical.cs" /><Compile Include="../../unity/Source.cs" Update="../../unity/Updated.cs" Exclude="../../unity/Source.cs" /><Compile Remove="../../unity/Source.cs" /><None Update="Data/*.md" /><Compile Include="../../unity/Deep/**/*.cs" /></ItemGroup></Project>'
     $fixtureManifest = [ordered]@{ schemaVersion = 2; projects = [ordered]@{
         ScriptCommandOfflineTests = @{ runtimeInputs = @() }; BetaOfflineTests = @{ runtimeInputs = @() }
@@ -216,9 +238,8 @@ try {
     Write-Fixture $root $manifestPath (ConvertTo-Json -Depth 8 $fixtureManifest)
     Write-Fixture $root $alpha $baseXml
     Write-Fixture $root $beta '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../unity/Shared.cs" /></ItemGroup></Project>'
-    foreach ($analyzerProject in @('tools/UnityNullAnalyzer/UnityNullAnalyzer.csproj', $analyzerPath)) {
-        Write-Fixture $root $analyzerProject ([IO.File]::ReadAllText((Join-Path $repo $analyzerProject)))
-    }
+    Write-Fixture $root $analyzerProjects[0] '<Project Sdk="Microsoft.NET.Sdk" />'
+    Write-Fixture $root $analyzerPath '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../UnityNullAnalyzer.csproj" /></ItemGroup></Project>'
     Write-Fixture $root 'tools/Harness/ScenarioUnity.psm1' '# reviewed'
     Invoke-Git $root init -q -b develop
     Invoke-Git $root config user.name 'Offline Scope Tests'
@@ -230,6 +251,9 @@ try {
     Write-Fixture $root $manifestPath (ConvertTo-Json -Depth 8 $fixtureManifest)
     $base = Save-Fixture $root 'reviewed'
     $inventory = Get-OfflineInventory $root $base
+    Assert-Selection 'reviewed fixture #365' (Select-Paths $root $inventory $pr365)
+    Assert-Selection 'reviewed fixture #366' (Select-Paths $root $inventory $pr366)
+    Assert-Selection 'reviewed fixture empty difference' (Select-Paths $root $inventory @())
     foreach ($path in @('unity/Core/New.cs', 'UNITY/Core/NEW.CS', 'unity/Source.cs', 'unity/Updated.cs', 'unity/Deep/A.cs', 'unity/Deep/a/b/A.cs', 'tools/ScriptCommandOfflineTests/Data/Expected.md')) {
         Assert-Selection $path (Select-Paths $root $inventory @($path)) @('ScriptCommandOfflineTests')
     }
@@ -265,7 +289,7 @@ try {
     Assert-Selection 'later external input from .csproj.user' (Select-Paths $root (Get-OfflineInventory $root $userHead) @('unity/External.cs')) @('ScriptCommandOfflineTests')
     Invoke-Git $root reset --hard -q $base
     foreach ($change in @('added', 'edited', 'deleted')) {
-        Assert-Selection "physical .editorconfig $change" (Select-Paths $repo $matching @("$runtime/SceneSystem/.editorconfig")) $all $true
+        Assert-CheckoutSelection "physical .editorconfig $change" @("$runtime/SceneSystem/.editorconfig") $all $true
     }
     $originalProbe = [IO.File]::ReadAllText((Join-Path $root $analyzerPath))
     Write-Fixture $root $analyzerPath ($originalProbe.Replace('../UnityNullAnalyzer.csproj', '../../ScriptCommandOfflineTests/ScriptCommandOfflineTests.csproj'))
@@ -274,7 +298,7 @@ try {
 
 $category = 'Scope.InventoryAndRuntimeReads'
     $counts[$category] = 0
-    Assert-Selection 'all fixed rows and groups' (Select-Paths $repo $matching @('tools/offline-test-matrix.json')) $all $true $true
+    Assert-CheckoutSelection 'all fixed rows and groups' @('tools/offline-test-matrix.json') $all $true $true
     $newProj = 'tools/NewOfflineTests/NewOfflineTests.csproj'
     Write-Fixture $root $newProj '<Project Sdk="Microsoft.NET.Sdk" />'
     $newHead = Save-Fixture $root 'unregistered project'
@@ -319,12 +343,12 @@ $category = 'Scope.InventoryAndRuntimeReads'
         if ($digest -cne $reviewedReads[$project]) { throw "Review runtime declarations for $project (I/O signature $digest)`n$($signature -join "`n")" }
         $counts[$category]++
     }
-    $missingInput = $matching.Clone()
-    $missingInput.Runtime = $real.Runtime.Clone()
-    $missingInput.Runtime.InputSystemOfflineTests = [string[]]@()
-    Assert-Rejected 'missing Input runtime declaration' {
-        Assert-Selection 'inputactions alone' (Select-Paths $repo $missingInput @('unity/Assets/InputSystem_Actions.inputactions')) @('InputSystemOfflineTests')
-    } 'expected'
+    $inputActions = @('unity/Assets/InputSystem_Actions.inputactions')
+    Assert-Selection 'standalone fixture data is outside compile inputs' (Select-Paths $root $inventory $inputActions)
+    $registeredInput = $inventory.Clone()
+    $registeredInput.Runtime = $inventory.Runtime.Clone()
+    $registeredInput.Runtime.ScriptCommandOfflineTests = [string[]]$inputActions
+    Assert-Selection 'runtime declaration covers standalone fixture data' (Select-Paths $root $registeredInput $inputActions) @('ScriptCommandOfflineTests')
     foreach ($source in @('tools/ScriptCommandOfflineTests/New.cs', 'unity/Core/Linked.cs')) {
         Write-Fixture $root $source 'var value = new System.IO.FileInfo("unity/external.json").Length;'
         $codeHead = Save-Fixture $root 'first ScriptCommand runtime read'
@@ -394,6 +418,13 @@ $category = 'Scope.InventoryAndRuntimeReads'
     Assert-Selection 'move in' (Get-OfflineSelection $root $inventory (Get-OfflineChanges $root $old push '' $moved)) @('ScriptCommandOfflineTests')
 
     $blob = Invoke-Git $root rev-parse "$moved`:unity/Moved/Old.cs"
+    Add-GitIndexRecord $root '120000' $blob ([Text.Encoding]::UTF8.GetBytes('docs/link.md'))
+    $linkTree = Invoke-Git $root write-tree
+    $withLink = Invoke-Git $root commit-tree $linkTree -p $moved -m 'synthetic symlink'
+    Invoke-Git $root read-tree $moved
+    Assert-Selection 'tracked symlink fails safe' (Select-Paths $root (Get-OfflineInventory $root $withLink) $pr365) @('ScriptCommandOfflineTests', 'BetaOfflineTests') $true $true
+    Assert-Selection 'removing a symlink fails safe' (Get-OfflineSelection $root $inventory (Get-OfflineChanges $root $moved push '' $withLink)) @('ScriptCommandOfflineTests', 'BetaOfflineTests') $true $true
+
     $odd = "Odd`nName.cs"
     $oddCommit = New-NameFixtureCommit $root $moved $blob ([Text.Encoding]::UTF8.GetBytes($odd))
     Assert-Equal 'NUL-delimited newline path' (Get-OfflineChanges $root $oddCommit push '' $moved).Paths @("tools/ScriptCommandOfflineTests/$odd")
@@ -409,20 +440,20 @@ $category = 'Scope.HarnessReviewedInputs'
     $counts[$category] = 0
     Assert-Equal 'registered fixture digest' $inventory.HarnessDigest $inventory.ReviewedDigest
     foreach ($case in @(
-        @{ State='match'; Value=$real.HarnessDigest; Digest=$real.HarnessDigest },
-        @{ State='unregistered'; Value=$null; Digest=$real.HarnessDigest },
-        @{ State='mismatch'; Value=('0' * 64); Digest=$real.HarnessDigest },
-        @{ State='uncomputable'; Value=$real.HarnessDigest; Digest=$null }
+        @{ State='match'; Value=$inventory.HarnessDigest; Digest=$inventory.HarnessDigest },
+        @{ State='unregistered'; Value=$null; Digest=$inventory.HarnessDigest },
+        @{ State='mismatch'; Value=('0' * 64); Digest=$inventory.HarnessDigest },
+        @{ State='uncomputable'; Value=$inventory.HarnessDigest; Digest=$null }
     )) {
-        $view = $real.Clone()
+        $view = $inventory.Clone()
         $view.ReviewedDigest = $case.Value
         $view.HarnessDigest = $case.Digest
-        $change = @{ Paths=$pr365; Base=$head; Parents=@(); Reason='' }
-        $selection = Get-OfflineSelection $repo $view $change
+        $change = @{ Paths=$pr365; Base=$base; Parents=@(); Reason='' }
+        $selection = Get-OfflineSelection $root $view $change
         Assert-Equal 'comparison state' $selection.HarnessState $case.State
         Assert-Selection $case.State $selection @() $false ($case.State -cne 'match')
-        $summary = @(Format-OfflineSummary push $head $change $view $selection)
-        Assert-Equal 'summary exposes comparison and checkout' ((("Harness reviewed inputs: $($case.State)" -cin $summary)) -and ("Checkout: $head" -cin $summary)) $true
+        $summary = @(Format-OfflineSummary push $base $change $view $selection)
+        Assert-Equal 'summary exposes comparison and checkout' ((("Harness reviewed inputs: $($case.State)" -cin $summary)) -and ("Checkout: $base" -cin $summary)) $true
         $disposition = if ($case.State -ceq 'match') { 'skipped' } else { 'selected' }
         Assert-Equal 'summary exposes disposition' ([bool]($summary -cmatch "^Harness $disposition ")) $true
     }
@@ -483,14 +514,14 @@ $category = 'Scope.HarnessReviewedInputs'
     $counts[$category] = 0
     foreach ($path in @('tools/UnityNullAnalyzer/Tests/Probe.cs', 'tools/UnityNullAnalyzer/global.json',
         'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.meta')) {
-        Assert-Selection $path (Select-Paths $repo $matching @($path)) @() $true
+        Assert-CheckoutSelection $path @($path) @() $true
     }
     foreach ($path in @('tools/Harness/tests/Harness.Tests.ps1', 'tools/Workflow/WindowsStoreRoot.psm1', 'tools/s43d-base-selection.ps1', 'tools/path-budget.json')) {
-        Assert-Selection $path (Select-Paths $repo $matching @($path)) @() $false $true
+        Assert-CheckoutSelection $path @($path) @() $false $true
     }
-    Assert-Selection 'similar paths do not match' (Select-Paths $repo $matching @('tools/HarnessElse/new.psm1', 'tools/path-budget.json.md', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.example'))
+    Assert-CheckoutSelection 'similar paths do not match' @('tools/HarnessElse/new.psm1', 'tools/path-budget.json.md', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.example')
     foreach ($path in @('.lfsconfig', '.gitmodules', 'unity/.gitattributes', '.github/workflows/offline-checks.yml', 'tools/offline-test-inputs.ps1', 'tools/offline-test-scope.tests.ps1', 'tools/offline-test-scope.ps1')) {
-        Assert-Selection $path (Select-Paths $repo $matching @($path)) $all $true $true
+        Assert-CheckoutSelection $path @($path) $all $true $true
     }
 
     $env:GITHUB_OUTPUT = Join-Path $fixture 'outputs'
@@ -540,6 +571,12 @@ $category = 'Scope.HarnessReviewedInputs'
     ) @("    if: needs.offline-test-scope.outputs.matrix == '' || fromJSON(needs.offline-test-scope.outputs.matrix).count > 0")
     Assert-Equal 'matrix strategy parses the output without an empty fallback' (
         $dotnet -csplit "`n" -ccontains '        include: ${{ fromJSON(needs.offline-test-scope.outputs.matrix).matrix }}') $true
+    foreach ($line in @(
+        '          OFFLINE_PROJECT: ${{ matrix.project }}', '          OFFLINE_GROUP: ${{ matrix.group }}',
+        '          $arguments = @(''run'', ''-c'', ''Release'', ''--project'', "tools/$env:OFFLINE_PROJECT/$env:OFFLINE_PROJECT.csproj")',
+        '          if ($env:OFFLINE_GROUP) { $arguments += @(''--'', ''--group'', $env:OFFLINE_GROUP) }',
+        '          dotnet @arguments'
+    )) { Assert-Equal "workflow .NET argument contract $line" ($line -cin ($dotnet -split "`n")) $true }
     foreach ($pair in @(@('unity-null-analyzer','analyzer'), @('harness-tests','harness'))) {
         Assert-Equal "only explicit false skips $($pair[1])" ($job[$pair[0]] -csplit "`n" -ccontains "    if: needs.offline-test-scope.outputs.$($pair[1]) != 'false'") $true
     }
