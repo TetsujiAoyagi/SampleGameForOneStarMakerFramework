@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（時刻照合修正のレビュー収束。E1 採取完了、限定 run と負の対照の判定へ）
+- status: `C`（判定 C 完了。C′ 証拠監査へ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -23,7 +23,7 @@
 - revision 3 の Phase A snapshot: `phase-a-r3.json` でローカル固定済み（未昇格）。凍結対象の計画 commit の §1〜§5 を別 PowerShell プロセスで取得し、契約と manifest の SHA-256 を照合した。同一 PC・同一 Windows ユーザーの Phase B、Phase C、独立レビュー・証拠監査の担当に渡す。受取側は開始時に別プロセスで取得・照合する。
 - develop 取り込み後の Phase B result: 既存の S5-c2 取得案内の `phase-b-r3-develop-18cc6e61.json`。統合後の実装差分と T0・限定 T1 の原本をローカル固定し、送信側が別プロセスで全15点を読戻し照合済み（未昇格）。次の担当は別 session で取得する。
 - develop 取り込み前の revision 3 Phase B result: 既存の S5-c2 取得案内の `phase-b-r3.json`。固定実装の完全な製品差分、T0・限定 T1 のコマンド、結果、XML・ログ・終了記録をローカル固定し、送信側が別プロセスで読戻し照合済み（未昇格）。動作確認担当と、後続のレビュー用固定入力を作る担当に渡す。次の担当は別 session で取得する。
-- 判定 evidence、C' の証拠監査用 bundle: 未生成。
+- 判定 C と C′ 証拠監査の固定入力は `phase-a-r3.json`、`phase-b-r3-b5a4e0aa.json`、`phase-c-e1-b5a4e0aa-originals.json`、`phase-c-test-raw-r3-b5a4e0aa.json`。所見を除いた案内を監査担当へ渡す。
 - develop 取り込み後の Smoke 原本: S5-c2 取得案内の `smoke-r3-develop-18cc6e61.json`。ローカル固定済み（未昇格）。発見 C・C′ 独立実装レビューへ引き渡し、受取側で取得・閲覧する。
 - revision 3 統合後レビューの所見原本: `phase-c-findings-r3-integrated.json`。別々に確定した発見 C と C′ 独立実装レビューをローカル固定済み（未昇格）。Phase B と Phase D 向け。
 - revision 3 の差し戻し修正結果: `phase-b-r3-f268597b.json`。固定全差分、修正差分、T0・限定 T1 の原本をローカル固定済み（未昇格）。
@@ -37,10 +37,11 @@
 - E1 時刻照合修正の固定全差分、差分確認、T0 と offline 原本は `phase-b-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - 時刻照合修正に対する発見 C と独立実装レビューの別々の記録は `phase-c-findings-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - 固定 `b5a4e0aa` の実 Editor E1 原本は `phase-c-e1-b5a4e0aa-originals.json`。ローカル固定済み（未昇格）。
+- 判定 C の限定 run と負の対照の原本は `phase-c-test-raw-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 判定 C。
-  - 次の作業: 実 Editor E1 の原本を固定 head と照合し、凍結 filter の描画あり限定 run と各負の対照を完了する。証拠監査には所見を除いた固定入力を渡す。
-  - 必要な権限と停止規則: 隔離した checkout で同じ Unity 版を使用する。証拠監査と該当する外部実装レビューの後に全回帰を実行する。
+  - 次の担当: C′ 証拠監査。
+  - 次の作業: revision 3 の凍結契約、完全差分、E1・限定 run・対照の原本を、所見を含まない固定の取得案内から独立に照合する。
+  - 必要な権限と停止規則: C′ へ PR・可変 HANDOFF・他担当の所見を渡さない。証拠監査と外部実装レビューを突き合わせてから全回帰を実行する。
 
 ## 1. 目的と対象外
 
@@ -425,7 +426,17 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 - 発見 C `/root/discovery`（`gpt-6.1-terra`）と C′ `/root/implementation_review`（`gpt-6-luna`）は固定 `b5a4e0aa370d0bdc68a9ef1948f319a286833214` をそれぞれ確認し、修正差分の阻害指摘は 0 件。時刻の JSON 解析 2 箇所だけが変わり、Unity の入力と Smoke の判定条件は同じ。Phase B の限定 T1 と Smoke は実行時 head `2ba96be4` の原本を使う。
 - 判定 C（別 Codex session）の `s5c2-e1-r3-b5a4e0aa` は exit 0。Play Entry と GameView の実描画で、最新観測の root・時刻・世代と行が一致した。リロード時の待機上限、旧結果の非配送、transaction と revision の lease の再取得・返却、通常取得による tombstone の回復を採取した。Editor と helper は保持 handle が signal、exit 0、強制終了なし。Play route の読戻しは開始前と一致し、配送設定と checkout の復元を確認した。原本は §0。
-- 判定用の限定 run と負の対照は進行中。証拠の監査、全回帰、Phase D は未実施。
+### Revision 3 の判定 C
+
+- 対象は `b5a4e0aa370d0bdc68a9ef1948f319a286833214`。Unity 6000.6.9f1、描画あり EditMode、§5 と §6 の追加を合わせた 45 クラスで 903 Passed、failed・skipped・Inconclusive 0。XML で凍結必須 49 と修正対照 2 の実行を確認。step は passed / exit 0、Unity と runner は自然終了した。初回の 44 クラスの採取には既存の追加 `ContentStagingReservationTests` 4 件が含まれていなかったため、判定には 45 クラスを一括実行した原本を使った。
+- 誤実装 patch 10 種の指定 leaf 13 件が意図した assertion で失敗した。M3b は同じ呼出の read lease 解放後に行われる 2 箇所の世代照合を外し、取消確認、stamp の返却、再 hash を保った。M8 は staging と tombstone の実ファイル保持で判定した。各 run は自然終了し、隔離 checkout の差分を戻した。実行と patch の原本は §0 の案内に固定した。
+- E1 と限定 run、全対照を照合し、判定 C は GO。証拠の監査と全回帰は未実施。
+
+### Revision 3 の外部実装レビュー
+
+- 2026-12-28 22:44 UTC 受領。Claude Code が PR head `496235d5b3cd8ab274bb7c319bec82ef2cbca7ae`（実装 head `b5a4e0aa370d0bdc68a9ef1948f319a286833214`）を確認した。阻害 0 件、非阻害 3 件。[外部レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368#pullrequestreview-6537474101)
+- R4-1 は受理時の A→B→A の追加対照を後続入力にする。製品の受理は `Target.Same` で世代を比較し、凍結した受理側・worker 側の対照は成立した。追加対照では確認 callback 内で A に戻し、store 呼出 0、根の bytes、開始しなかった旨の表示を確かめる。
+- R4-2 は上記の M3b の patch と XML で確認済み。R4-3 は表示改善の後続入力にする。同一性を判定できない対象を `Undetermined` として保全する契約は成立した。表示では receipt の再読失敗の理由と、読めた receipt の差異を区別できるようにする。
 
 ### Revision 3 判定 C の 2 回目の E1（不成立）
 
