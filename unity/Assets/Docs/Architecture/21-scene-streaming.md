@@ -1,6 +1,6 @@
 # 21. SceneStreaming — セルストリーミング設計（現状）
 
-> ステータス: **現状の設計記録。** コア実装、参照フライト、テレメトリの実証、S-9 の撤退判断まで完了。SampleGame の性能予算の判定と、SceneKernel 本配線でのロード中のセル撤去の確認は後続。HLOD / Proxy ティアは未着手。
+> ステータス: **現状の設計記録。** コア実装、参照フライト、テレメトリの実証、S-9 の撤退判断まで完了。ロード中のセルの撤去は EditMode の統合テストで確認し、Player の実経路では未確認。SampleGame の性能予算の判定は後続。HLOD / Proxy ティアは未着手。
 > 到着契約: [§34 OnDemand の空間政策](34-ondemand-spatial-policy.md)
 > 実装値の正本: [STREAMING_CURRENT_SPEC.md](../../../../docs/streaming/STREAMING_CURRENT_SPEC.md)
 > 対照: [STREAMING_CURRENT_VS_IDEAL.md](../../../../docs/streaming/STREAMING_CURRENT_VS_IDEAL.md)
@@ -332,7 +332,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | A-1・A-2 | 幅 1 の Player 基準値を W-8 に渡す。予算による判定は未実施。 |
 | A-3 | EditMode の統合テストで往復後の resident と desired の一致を確認済み。参照フライトでは載るべきセルが載り、詳細を取った飛行の静止区間の終わりに retain 外の resident は 0。 |
 | A-4 | S-9-2 の模型 backend が確認したのは、往復後に retain 外の resident が残らないという政策上の性質。Player の参照フライトでは、Title 復帰後の `AssetRetention` の保持数が 2 周で増えなかった。Player の全 Addressables ハンドル数・managed/native メモリのベースライン復帰は未確認。 |
-| A-5 | 現行の SceneDirector の EditMode 統合テストで、キャンセル窓内と PoNR 後の撤去・収束を確認済み。現行と SceneKernel 候補の Player フライトはいずれもロード中の撤去が 0 件。K2c の本配線では信号で順序を固定した EditMode 検証に引き継ぐ。Player 実経路でのロード中の撤去は未確認。 |
+| A-5 | S-9-7 の後に、寿命の判断を `SceneKernel` へ移した配線（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）の EditMode の統合テストで、信号で順を固定して確認済み（`SceneLoadingRemovalTests`・`SceneGenerationAssetTests`・`DistanceSeasonIntegrationTests`）。ロード中に外れたセルは、ロードの完了の後に外れ、`Add` は途中で Ready に達せず `NotReady`（`Removed`）で 1 回だけ終わる。季節の撤去は、止めたロードの完了と、そのセルの実体の unload・asset の返却を待って終わる。同じ名前の次のセルに、旧いセルの遅れた戻りや取消は作用しない。Player の参照フライトでは、移す前も後もロード中に外れたセルが 0 件で、Player の実経路でのこの撤去は未確認。 |
 
 ---
 
@@ -349,7 +349,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | T-06.5 | ✅ Controller × 本物 SceneDirector 統合テスト（`SceneDirectorStreamingBackend`） | 施行表 T-06.5 の 5 テストが全グリーン（A-3 / A-5 の EditMode 版） |
 | T-07 | ✅ 参照フライトの実証（S-9-5/6） | `spring-full` の同じ経路を Editor と Player で完走（PR #363）。 |
 | T-08 | ✅ テレメトリ計測 + DebugStudio での観測（S-9-4a〜4d、S-9-5/6） | 政策・Scene・資産・フレームを観測し、範囲を定めた 9 問に保存記録と CLI で回答（PR #363）。 |
-| T-09 | ✅ S-9 の判定（S-9-7） | §9 に構造と測定範囲、§11 に撤退判断を記録。SampleGame の予算判定は W-8、本配線でのロード中撤去の確認は K2c。 |
+| T-09 | ✅ S-9 の判定（S-9-7） | §9 に構造と測定範囲、§11 に撤退判断を記録。SampleGame の予算判定は W-8。ロード中の撤去の確認は §9 の A-5。 |
 
 T-01〜T-03 はストリーミングと独立にフレームワークの価値がある（先行着手可・別コミット推奨）。
 
@@ -474,9 +474,9 @@ R-3 を「将来」から本チケットへ繰り上げ、`SwitchSceneCore` 冒�
 
 判定時期は T-09。差し替えの場合も D-1（セル=シーン）と D-3（Controller 集約）は変更しない。
 
-**S-9-7 の決定（2026-12-28）:** Full ティアのセルは `ISceneStreamingBackend` から `IScenes` を使い、画面・季節と同じ Scene System で寿命を管理する。K2c ではその寿命判断を SceneKernel へ移す。親の閉鎖中の受付、旧い親の遅延要求と次の世代の分離、子孫の撤去順を共通の機構が担う。
+**S-9-7 の決定（2026-12-28）:** Full ティアのセルは `ISceneStreamingBackend` から `IScenes` を使い、画面・季節と同じ Scene System で寿命を管理する。その寿命の判断は `SceneKernel` が 1 か所で持つ（[§05 §5.1](05-scene.md#51-設計方針)）。親の閉鎖中の受付、旧い親の遅延要求と次の世代の分離、子孫の撤去順を共通の機構が担う。
 
-- H-1 の並行要求のガードと既存の統合テスト（T-01〜T-06.5）が成立している。S-9-5/6 の描画あり全回帰は失敗 0。SceneKernel 候補の参照フライトでも候補側だけ届かなかったセルは 0、フレーム時間は比較の許容範囲内だった。本配線は K2c で検証する。
+- H-1 の並行要求のガードと既存の統合テスト（T-01〜T-06.5）が成立している。S-9-5/6 の描画あり全回帰は失敗 0。SceneKernel 候補の参照フライトでも候補側だけ届かなかったセルは 0、フレーム時間は比較の許容範囲内だった。製品へ配線した後の同じ飛行も、配線の前との比較で許容範囲内だった（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）。
 - 参照負荷では、セルあたりの Scene System の費用が予算超過の原因だと示す証拠は得ていない。AssetManagement 直結の比較や S-9-3 の層別測定は、より重い負荷で実際に予算を超え、費用の帰属が判断に必要になった時に検討する。基準値は [Streaming 現状仕様](../../../../docs/streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) にある。
 
 ---

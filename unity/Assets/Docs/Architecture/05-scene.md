@@ -746,6 +746,8 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 - 要求と撤去の結果は値で持ち、faulted の UniTask を作らない（例外は利用者が await した時に作る）。だから await しなくても未観測例外は出ない。Director のログは、生成の失敗・実体の解放の失敗・片付けの code の例外・閉じた後に戻った失敗のどれも、例外ごとに 1 回で、要求や Remove ごとの追加のログは出さない。閉鎖の後は出さない。どちらの型も何度でも await できる。
 - `IScenes` の操作と `SceneDirector.Dispose` は main thread で呼ぶ。`ct` の取消は別の thread からでもよく、main thread へ送ってから取り下げる。
+- hook は別の thread で戻ってもよい。次の段は main thread で始まる。
+- 終わった個体（`ISceneInstance`）の参照を持ち続けても、寿命の中核の個体は残らない。残るのは、終わりの値、部分木で解放に失敗した個体の一覧、`Parent` の参照だけである。
 - 定義の木（`SceneResourceMap`）は、最初の要求の時に 1 回読む。その後に作り直しても読み直さない。
 - 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は、失敗した要求ではなく同期の `ArgumentException` になる。
 - `SceneBase` には `Scenes`（`IScenes`）、`Self`、`ParentScene`、`Transitions`（`ISceneTransitions`。§5.5）が注入される。`SceneVolumes`（`ISceneVolumeQuery`）も注入される。空間政策の体積は寿命の操作と変わる理由が違うので `IScenes` に入れていない。表示（`ILoadingDisplay`）の引数は `IScenes` には無く、表示つきで出す時は `Transitions` を使う（§5.4）。Ready の後に続ける処理は、呼び手が要求の await の後に書く。
@@ -772,7 +774,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 ### 失敗と撤去
 
-- **Ready の前の失敗。** 個体の段が例外を投げたら、その個体は `Failed` で閉じ、その個体を求める要求の全員が `SceneNotReadyException`（`Failed`、元の例外）を受ける。`NecessaryAlways` の子の失敗は、Ready の前の親の失敗でもあり、同じ例外が必須の鎖を上へ伝わる。閉じた個体の子孫は `ParentRemoved` で外れる。その失敗で需要が無くなった Ready の前の祖先は `Withdrawn` で外れ、他の要求の需要が残る祖先と、Ready に達した祖先は残る。`IncrementalAlways` / `OnDemand` の子の失敗は親に作用しない。
+- **Ready の前の失敗。** 個体の段が例外を投げたら、その個体は `Failed` で閉じ、その個体を求める要求の全員が `SceneNotReadyException`（`Failed`、元の例外）を受ける。`NecessaryAlways` の子の失敗は、Ready の前の親の失敗でもあり、同じ例外が必須の鎖を上へ伝わる。閉じた個体の子孫は `ParentRemoved` で外れる。その失敗で需要が無くなった Ready の前の祖先は `Withdrawn` で外れ、他の要求の需要が残る祖先と、Ready に達した祖先は残る。`IncrementalAlways` / `OnDemand` の子の失敗は親に作用しない。取消を頼まれていない個体の hook が自分で投げた `OperationCanceledException` も、同じ失敗として扱う（その個体を作った要求が先に取り下げられていても、残る要求の全員が元の例外を受ける）。
 - **閉じた後に戻った失敗。** 撤去が待たない `OnStabled`・`ViewIn` や、閉じた後に戻った段の例外は、結果を変えず、ログに 1 回出す（`OperationCanceledException` は出さない。閉じた個体の hook の正しい終わり方である）。
 - **失敗の 3 分類。** 撤去の中の失敗は次の 3 つに分け、閉じた理由に依らず同じ規則で扱う。
   - **片付けの code の例外（Game の code）。** `OnPreUnLoaded`・`OnAfterUnLoaded`、UIView の ViewOut、取消の callback（`CancellationTokenSource.Cancel` の中で投げる Game の callback）、Game が override する `SceneBase.Dispose(bool)` の例外は、Director のログに例外ごとに 1 回（identity・`Sequence`・どの片付けか）出し、撤去を止めない。投げた個体も兄弟・祖先・子孫も、Framework の資源の解放と終端まで進み、終わりの理由は変えない。`Remove` は正常に戻る。投げた片付けの残りは実行されないので、その Scene が自前で確保した物は漏れうる。終わりは利用者の独自の資源が全部解放された証明ではない。
@@ -787,6 +789,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - **service の公開、個体の Ready、Game の準備を分ける。** `OnDemand` の子は、親が Active になってから始まるので、hook の中で親の service をそのまま引ける。`NecessaryAlways` の子は親の `OnLoaded` より前に Ready になるので、`NecessaryAlways` の子の hook の中で親の公開や Ready を待つと止まる。hook から戻った後の継続で待つ（`PlayerScene` の形）。
 - **`AddChild`。** 受理の時に、親が解放に失敗していれば `Rejected(ReleaseFailed)`、親が終わっていれば `Rejected(ParentEnded)`、親か祖先（祖先の鎖の全部）が閉じていれば `Rejected(ParentLeaving)`、祖先か対象の名前が隔離されていれば `Rejected(ReleaseFailed)`。親が Active でない時に受理した子は、親が Active になるまで始まらず、その前に親が閉じれば hook を 1 つも呼ばずに `SceneNotReadyException(ParentRemoved)` で終わる。親の名前で引き直さないので、同じ名前の次の世代の親へは届かない。
 - **名前だけの `Add`。** 定義の祖先の各名前を今の世代で解決し、その中に閉じていて終わっていない世代があれば `Rejected(ParentLeaving)`、隔離された名前があれば `Rejected(ReleaseFailed)`。祖先が終わった後なら、祖先を作り直す。対象の名前そのものの世代だけが閉じている時は、次の世代を作る。旧い枝と新しい枝の発行元は区別しないので、旧い発行元の完全な遮断は、親の個体を指す `AddChild` で行う。
+- **拒否の理由が重なる時。** 次の順で最初に当たった物を返す。`AddChild` は、指した親の解放の失敗 → 指した親の終わり → 親から根へ近い順に、その個体の解放の失敗か離脱 → 対象の名前の隔離。名前だけの `Add` は、対象の名前の隔離を先に見て、次に祖先を近い順に見る。
 - **hook の中からの要求。** 出してよい。その完了を hook の中で待てるかは、hook と相手で決まる。止まる待ちを Framework は検出しない。
 
   | 待つ hook | 待つ完了 | 結果と理由 |
@@ -812,12 +815,13 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - **合流。** 個体の片付けは 1 本で、同じ個体や閉じている部分木の子への `Remove` は、その終わりを待つだけである。
 - **`Remove` の待ちの取消。** `ct` を取り消すと待ち手は `OperationCanceledException` を受け、撤去は続く。
 - **有限性。** 外部の処理（Game の hook、Unity と Content の I/O）が有限の時間で戻るか投げ、hook が上の表の止まる待ちをしなければ、`Remove` は有限の時間で戻る。前提が破れて止まった撤去は、`osm.scenes` の `closing`・`subtreeRemaining` と各個体の `state` で、どの個体が残っているかを読める。打ち切りの timeout は持たない（止まった hook の Scene を正常に終えたと偽るか、閉じたまま残すかのどちらかになるため）。
-- **1 回の呼び出しで進む量には上限がある。** 1 回の撤去で閉じる個体 256 までは、片付けの hook が同期に戻る限り、1 回の呼び出しの中で終わる。上限を越えた続きは次の frame で進み、ログに Error を 1 回出す。結果は変わらない。通知の受け手の中から出した `Add` / `Remove` も、同じ量に数える。
+- **1 回の呼び出しで進む量には上限がある。** 1 回の撤去で閉じる個体 256 までは、片付けの hook が同期に戻る限り、1 回の呼び出しの中で終わる。上限を越えた続きは次の frame で進み、ログに Error を 1 回出す。結果は変わらない。通知の受け手の中から出した `Add` / `Remove` も、同じ量に数える。続きは `UpdateSystemRuntime` に登録しない: 途中の Scene が在る間は新しい Element の活性化が止まるので（`HasSceneInTransition`）、撤去の続きをそこへ置くと互いに待って止まる。
 
 ### 閉鎖
 
 - Dispose は最初に一度だけ、次の順で閉じる: (1) 閉鎖の事実を固定する。以後の Add / Remove は拒否し（Add は `Rejected(DirectorClosed)`。どちらも await は `ObjectDisposedException`）、走っている hook が戻っても何も始めない。(2) `Closed` を取り消して知らせる。(3) 残っている `SceneBase` を破棄する。(4) 未決着の要求と撤去を決着させる。(4) までを `Dispose` の中で行い、hook の戻りは待たない。二度目の Dispose は何もしない。
 - 閉鎖は、走っている `OnPreLoadedImpl` の `ct` を取り消さない（`ct` が取り消されるのは、`Remove`・親の撤去・取り下げ・失敗で個体が閉じた時だけ）。閉鎖で待ちをやめたい hook は、`Scenes.Closed` も見る。`ct` だけを待つ hook は、閉鎖の後も戻らない。
+- **(3) が終わりを待たない `SceneBase` が 1 つだけ在る。** 閉鎖が撤去の `Dispose(bool)` の中から（直接か、そこで起こした継続を通って）呼ばれた時の、その途中の `SceneBase` である。もう一度は破棄せず、外側の 1 回が `SceneDirector.Dispose` の戻りの後に終わる。その個体の決着は、その破棄が終わる前に届く。
 - `Closed` の購読者と `Dispose(bool)` の例外は記録して隔離し、解体を最後まで行う。
 - 未決着の要求と `Remove` の await は `ObjectDisposedException`、終わっていない個体は `DirectorClosed` で終わり、`Removed` の通知は出さない。閉鎖の前に固定した結果（Ready、`ReleaseFailed` の終わり、決着した撤去）は変えない。閉鎖の前に固定してまだ届いていなかった結果は、その値のまま (3) の後に届く。
 - `DirectorClosed` は資源の解放でも次の切替の許可でもない。実資源の解放は解体の後の `ReleaseAll`（§5.8）が持つ。始まった利用者コードの内部・物理 I/O の強制中断は保証しない。
