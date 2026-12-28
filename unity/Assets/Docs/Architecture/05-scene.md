@@ -434,7 +434,7 @@ LoadType は**親に対する引っ張り**専用である。距離で載せる�
 
 深いシーンを `Add` すると、定義の祖先（ルート→…→直接の親）のうち今居ない物も作る。祖先にも、対象と同じ LoadType の規則が当たる（`NecessaryAlways` / `IncrementalAlways` の子は一緒に作り、`OnDemand` の子は作らない）。
 
-各段は親が Active になってから始まる。対象が `OnDemand` なら、対象の PreLoad は直接の親が Active になった後に始まる。
+始まる時点は、祖先も対象も自分の LoadType で決まる（§5.6 の表）。`OnDemand` なら、直接の親が Active になった後に PreLoad を始める。`NecessaryAlways` / `IncrementalAlways` なら、親が PreLoad を終えた後に始める。
 
 例: `Session` 配下に `Always` [NecessaryAlways] と `Demand` / `OtherDemand` [OnDemand] があるとき、
 `Add("Demand")` は `Session` と `Always` を Stable までロードし、その後で `Demand` をロードするが、`OtherDemand` はロードしない。
@@ -749,7 +749,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - 定義の木（`SceneResourceMap`）は、最初の要求の時に 1 回読む。その後に作り直しても読み直さない。
 - 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は、失敗した要求ではなく同期の `ArgumentException` になる。
 - `SceneBase` には `Scenes`（`IScenes`）、`Self`、`ParentScene`、`Transitions`（`ISceneTransitions`。§5.5）が注入される。`SceneVolumes`（`ISceneVolumeQuery`）も注入される。空間政策の体積は寿命の操作と変わる理由が違うので `IScenes` に入れていない。表示（`ILoadingDisplay`）の引数は `IScenes` には無く、表示つきで出す時は `Transitions` を使う（§5.4）。Ready の後に続ける処理は、呼び手が要求の await の後に書く。
-- **進捗。** `SceneAddOptions.Progress` は、個体を作った要求の値だけが使われる。`SceneLoadPhase.Completed` は「この要求が Ready で決着した」の意味で、Ready の公開の後に 1 回だけ届く。`PreLoadCompleted` と `UnitySceneLoading` は、対象と、一緒に作る子孫（`NecessaryAlways` / `IncrementalAlways`）の PreLoad が全部終わった後、対象の Unity の Scene のロードの直前に続けて届く。その中で個体を閉じれば、ロードは始まらない。その要求が先に取り下げられた・Ready に達しなかった時は届かず、合流した要求の `Progress` にはどの段も届かない。`Report` の例外は 1 回ログし、個体と要求の結果を変えない。
+- **進捗。** `SceneAddOptions.Progress` は、個体を作った要求の値だけが使われる。`SceneLoadPhase.Completed` は「この要求が Ready で決着した」の意味で、Ready の公開の後に 1 回だけ届く。`PreLoadCompleted` と `UnitySceneLoading` は、対象と、一緒に作る子孫（`NecessaryAlways` / `IncrementalAlways`）の PreLoad が全部終わった後、対象の Unity の Scene のロードの直前に続けて届く。その中で個体を閉じれば、ロードは始まらない。その要求が先に取り下げられた・Ready に達しなかった時は届かず、合流した要求の `Progress` にはどの段も届かない。`Completed` の `Report` が投げた例外は 1 回ログし、個体と要求の結果を変えない。ほかの 3 つの通知の `Report` が投げると、その通知を出した段の失敗になる。
 
 ### 個体の節目と Ready
 
