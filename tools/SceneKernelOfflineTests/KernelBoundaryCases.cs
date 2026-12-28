@@ -62,6 +62,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static CaseStep Origin(string label, string expected)
             => Expect(label + " の失敗の元は " + expected, r => r.I(label).FailureOrigin == expected);
 
+        private static bool OwnCancelFailed(CaseRun r, string label, int request)
+            => r.I(label).Ended == KernelEndReason.Failed
+                && Is(r.Outcomes(label)[request], KernelRequestOutcomeKind.NotReady, KernelCloseReason.Failed, false);
+
         internal static List<ContractCase> All()
         {
             KernelDefinitions dem = KernelScenarios.Dem;
@@ -79,6 +83,32 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         && Is(r.Outcomes("P#1")[1], KernelRequestOutcomeKind.Withdrawn)),
                     ToReady("P#1"), AddWithdrawn("P"),
                     Expect("Ready の個体への合流は Ready", r => Is(r.Outcomes("P#1")[2], KernelRequestOutcomeKind.Ready) && r.Port.Instances.Count == 3)),
+
+                // ── 取消を頼まれていない個体の hook が、自分で取消の例外を投げる（祖先を作った要求は、もう居ない） ──
+                Case("own_cancel_after_creator_withdrawn", dem, "SCENE_SYSTEM_PROGRAM.md §9 の取り残される祖先",
+                    Add("D"), Add("P"), Withdraw("D#0"), Done("P#0", Pre, KernelStageResult.Canceled),
+                    Expect("P は失敗で閉じ、片付けに入る", r => r.I("P#0").Closed == KernelCloseReason.Failed
+                        && r.Running("P#0", KernelStage.PreLoadExit)),
+                    Drain,
+                    Expect("P への要求は失敗で決着し、何も残らない", r => OwnCancelFailed(r, "P#0", 0) && r.AllEnded && r.SlotFree("P")),
+                    Add("P"), ToReady("P#1"),
+                    Expect("次の Add は Ready", r => Is(r.Outcomes("P#1")[0], KernelRequestOutcomeKind.Ready))),
+
+                Case("own_cancel_after_creator_removed", dem, "同上（作った要求の個体を Remove で外す）",
+                    Add("D"), Add("P"), Remove("D#0"), Done("P#0", Pre, KernelStageResult.Canceled), Drain,
+                    Expect("P への要求は失敗で決着し、何も残らない", r => OwnCancelFailed(r, "P#0", 0) && r.AllEnded && r.SlotFree("P")),
+                    Add("P"), ToReady("P#1"),
+                    Expect("次の Add は Ready", r => Is(r.Outcomes("P#1")[0], KernelRequestOutcomeKind.Ready))),
+
+                Case("own_cancel_reaches_joined_child", Defs.Of("P", "C:P:dem", "D:P:dem"), "StartupSceneRequestsTests の、作った要求が取り下げられた祖先",
+                    Add("D"), Add("P"), Add("C"), Withdraw("D#0"), Done("P#0", Pre, KernelStageResult.Canceled), Drain,
+                    Expect("P への要求も、P の下で待つ C への要求も決着し、何も残らない", r => OwnCancelFailed(r, "P#0", 0)
+                        && Is(r.Outcomes("C#0")[0], KernelRequestOutcomeKind.NotReady, KernelCloseReason.ParentClosed) && r.AllEnded && r.SlotFree("P"))),
+
+                // 対照: P を求める者が居なければ、P は取り下げで閉じていて、同じ例外は頼まれた取消である。
+                Case("requested_cancel_is_not_a_failure", dem, "同上（P への要求が無い）",
+                    Add("D"), Withdraw("D#0"), Done("P#0", Pre, KernelStageResult.Canceled), Drain,
+                    Expect("P は取り下げで終わる", r => r.I("P#0").Ended == KernelEndReason.Withdrawn && r.AllEnded && r.SlotFree("P"))),
 
                 // ── 拒否の理由が重なる時の順（指した親の解放の失敗 → 指した親の終わり → 近い祖先から順に、解放の失敗・離脱） ──
                 Case("reject_parent_release_failed_first", tree, "SceneDirector.TreeClosure.cs の CanAttachUnder",
