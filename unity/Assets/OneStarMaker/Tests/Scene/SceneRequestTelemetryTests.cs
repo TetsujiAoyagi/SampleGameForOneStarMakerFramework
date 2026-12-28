@@ -240,7 +240,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     var removal = director.Remove(requested.Instance!);
                     physical.TrySetResult();
                     await removal;
-                    await AssertOutcome(director, requested, "Ready", emitted);
+                    await AssertOutcome(director, requested, "NotReady.Removed", emitted);
                 }
                 finally { physical.TrySetResult(); }
             }

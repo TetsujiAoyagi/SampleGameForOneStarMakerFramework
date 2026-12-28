@@ -44,7 +44,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync("old unloading", () => StateIs("Detail", SceneState.Unloading));
             var successor = Scenes.Add("Detail");
             var joiner = Scenes.Add("Detail");
-            await HoldAsync("waiting for the old instance", () => !successor.IsSettled && !joiner.IsSettled);
+            await HoldAsync("waiting for the old instance", () => successor.Status == SceneRequestStatus.Pending && joiner.Status == SceneRequestStatus.Pending);
 
             Director.Dispose();
             Assert.That(Scenes.Closed.IsCancellationRequested, Is.True, "closed immediately");
@@ -55,7 +55,7 @@ namespace OneStarMaker.Tests.SceneSystem
             gate.TrySetResult();
             Assert.That(await CaptureAsync(removal.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "the old removal ends with closure");
             Assert.That((await Within(old.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "the old instance closed, not removed");
-            await HoldAsync("nothing created", () => created == 1 && Director.InFlightOperationCount == 0);
+            await HoldAsync("nothing created", () => created == 1 && Director.OpenStageCount == 0 && Director.OpenRequestCount == 0);
 
             var afterClose = Scenes.Add("Detail");
             Assert.That(afterClose.Status, Is.EqualTo(SceneRequestStatus.Rejected));
@@ -103,7 +103,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(stabled, Is.EqualTo(0), scene + ": no stabled hook after closure");
                 Assert.That(instance.Lifecycle.State, Is.EqualTo(trigger), scene + ": no further transition");
                 Assert.That(CountEvents("Added:Solo"), Is.EqualTo(0), scene + ": no Added after closure");
-                await HoldAsync(scene + " settled", () => Director.InFlightOperationCount == 0);
+                await HoldAsync(scene + " settled", () => Director.OpenStageCount == 0 && Director.OpenRequestCount == 0);
             }
 
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -119,7 +119,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(Scenes.Remove(stable).AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "Dispose from Unloading: request");
             Assert.That((await Within(stable.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "Dispose from Unloading: ended by closure");
             Assert.That(UnloadCount("Solo"), Is.EqualTo(0), "Dispose from Unloading: no Unity unload after closure");
-            await HoldAsync("Dispose from Unloading settled", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
+            await HoldAsync("Dispose from Unloading settled", () => Director.OpenStageCount == 0 && Director.OpenRequestCount == 0 && Director.OpenRemovalCount == 0);
         });
 
         /// <summary>
@@ -141,7 +141,7 @@ namespace OneStarMaker.Tests.SceneSystem
             afterUnloadGate.TrySetResult();
             Assert.That(await CaptureAsync(removal.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "the removal fails with closure");
             Assert.That((await Within(instance.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "ended by closure");
-            await HoldAsync("settled", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
+            await HoldAsync("settled", () => Director.OpenStageCount == 0 && Director.OpenRequestCount == 0 && Director.OpenRemovalCount == 0);
             Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(0), "no Removed after closure");
         });
 
@@ -191,7 +191,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(Scenes.Add("Solo").AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "Add disposed from PreLoading");
             var notified = Factory.GetCreated("Solo");
             Assert.That(notified.PreLoadCalled, Is.False, "no hook after disposal");
-            Assert.That(notified.Lifecycle.State, Is.EqualTo(SceneState.None), "no transition after disposal");
+            Assert.That(notified.Lifecycle.State, Is.EqualTo(SceneState.PreLoading), "no transition after disposal (the notice comes after its own transition)");
+            Assert.That(CountEvents("PreLoaded:Solo"), Is.Zero, "no notification after disposal");
             Assert.That(Director.ContainsScene("Solo"), Is.False, "dictionary cleared");
 
             // Closed の購読者の失敗を隔離する。

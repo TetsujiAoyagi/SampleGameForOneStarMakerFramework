@@ -90,9 +90,17 @@ namespace OneStarMaker.Tests.SceneSystem
         }
 
         /// <summary>
-        /// 要求の個体の生成の手順の終わりを待つ。要求は手順の最後（SceneLoad の行を書く所）より先に決着しうるので、行を読む前に待つ。
+        /// 要求の個体の生成の観測（SceneLoad の行）が書かれるまで待つ。Ready に達したか、達せずに終わった時に書かれる。取り下げた要求は
+        /// 個体の終わりより先に決着するので、行を読む前に待つ。
         /// </summary>
-        protected static UniTask LoadFlowFinished(SceneRequest request) => ((SceneInstance)request.Instance!).Build!.Task;
+        protected static async UniTask LoadFlowFinished(SceneRequest request)
+        {
+            var instance = request.Instance!;
+            if (!await instance.WhenReady)
+            {
+                await instance.WhenEnded;
+            }
+        }
 
         // ─── Setup helpers ───
 

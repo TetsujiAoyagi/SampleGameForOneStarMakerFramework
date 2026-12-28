@@ -5,6 +5,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.UISystem;
 
 namespace OneStarMaker.Tests.SceneSystem.TestDoubles
 {
@@ -37,12 +38,29 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>Dispose(bool) の中で実行するカスタムアクション（片付けの例外の test 用）。</summary>
         public Action? DisposeAction { get; set; }
 
+        /// <summary>OnInitialize の中で実行するカスタムアクション。</summary>
+        public Action? InitializeAction { get; set; }
+
+        /// <summary>SearchUIView の中で、探す前に実行するカスタムアクション。</summary>
+        public Action? SearchUIViewAction { get; set; }
+
         public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery) : base(sceneResource, sceneQuery) { }
+
+        /// <summary>この個体へ渡された要求の context。</summary>
+        public SceneContext? ContextForTest => Context;
 
         /// <summary>この Scene 所有（<c>Scene(identity)</c>）のロード。lifecycle の action からテストが呼ぶ。</summary>
         public UniTask<IAssetHandle<T>> LoadSceneScopedAssetForTest<T>(AssetKey key, CancellationToken ct = default)
             where T : UnityEngine.Object
             => LoadSceneScopedAssetAsync<T>(key, ct);
+
+        protected override UIView? SearchUIView()
+        {
+            SearchUIViewAction?.Invoke();
+            return base.SearchUIView();
+        }
+
+        protected override void OnInitialize() => InitializeAction?.Invoke();
 
         protected override async UniTask OnPreLoadedImpl(CancellationToken ct)
         {

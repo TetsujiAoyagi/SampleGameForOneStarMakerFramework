@@ -54,6 +54,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             public void Receive(in KernelEffect effect)
             {
             }
+
+            /// <summary>上限の規模の内では、1 回の呼び出しの中で終わる。</summary>
+            public void ContinueLater() => throw new InvalidOperationException("L2 上限の規模の内で、続きを頼まれた");
         }
 
         private static SceneKernel NewKernel(KernelDefinitions defs, SyncPort port)

@@ -324,4 +324,113 @@ namespace OneStarMaker.Runtime.SceneSystem
             return new SpanObservation(metadata, tags, payload.WithInstanceSequence(instanceSequence));
         }
     }
+
+    /// <summary>始めた寿命の span（SceneLoad・SceneUnload）と、始めた時の memory。水準が Off の間に始めれば Value は null。</summary>
+    internal readonly struct SceneSpan
+    {
+        internal readonly TelemetrySpan? Value;
+        internal readonly RuntimeTelemetryMemorySnapshot Before;
+
+        internal SceneSpan(TelemetrySpan? value, in RuntimeTelemetryMemorySnapshot before)
+        {
+            Value = value;
+            Before = before;
+        }
+    }
+
+    internal delegate void RemoveSpanFinisher(
+        TelemetrySpan? span, RuntimeTelemetryMemorySnapshot memBefore, SceneInstance instance, bool success);
+
+    /// <summary>
+    /// Director 1 つの、個体の寿命の観測（SceneLoad・SceneUnload の span と、撤去を始めなかった Remove の点の行）。寿命は Director と同じ。
+    /// 観測の失敗は、個体の遷移と結果を変えない（記録だけする）。
+    /// </summary>
+    internal sealed class SceneLifetimeTelemetry
+    {
+        internal SceneLifetimeTelemetry(long directorObservationId)
+        {
+            DirectorObservationId = directorObservationId;
+            FinishRemove = FinishRemoveSpan;
+        }
+
+        internal long DirectorObservationId { get; }
+
+        /// <summary>この Director が作る全部の Scene の観測が使う組立と span の終端。</summary>
+        internal SceneTelemetry.Builders Builders { get; } = new();
+
+        /// <summary>span の前後の memory の取得。</summary>
+        internal Func<RuntimeTelemetryMemorySnapshot> CaptureMemory { get; set; }
+            = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot;
+
+        /// <summary>撤去の観測の終端。span が無い時も、撤去ごとに 1 回呼ぶ。既定は <see cref="FinishRemoveSpan"/>。</summary>
+        internal RemoveSpanFinisher FinishRemove { get; set; }
+
+        internal SceneTelemetry ObserverFor(SceneInstance instance)
+            => new(Builders, instance.Identity, instance.Sequence, DirectorObservationId);
+
+        internal SceneSpan Start(TelemetryStartType name)
+        {
+            var span = AppTelemetry.StartSpan(name, null);
+            return new SceneSpan(span, span.HasValue ? CaptureMemory() : default);
+        }
+
+        /// <summary>撤去の観測を終える。</summary>
+        internal void EndRemove(in SceneSpan span, SceneInstance instance, bool success)
+        {
+            try
+            {
+                FinishRemove(span.Value, span.Before, instance, success);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
+        }
+
+        internal void FinishLoad(in SceneSpan span, SceneInstance instance, SceneLoadOutcome outcome, TelemetryLevel level)
+        {
+            try
+            {
+                var success = outcome == SceneLoadOutcome.Completed;
+                if (!SceneTelemetry.CanBuildSpan(Builders, span.Value, success))
+                    return;
+
+                var built = Builders.LoadSpan(span.Before, CaptureMemory(), instance.Identity, outcome, instance.Sequence);
+                Builders.FinishSpan(span.Value, built.Metadata, success, level, built.Tags, built.Payload);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
+        }
+
+        /// <summary>撤去の span を閉じる。水準は、撤去の権限を最初に取った Remove の値。</summary>
+        private void FinishRemoveSpan(TelemetrySpan? span, RuntimeTelemetryMemorySnapshot memBefore, SceneInstance instance, bool success)
+        {
+            try
+            {
+                if (!SceneTelemetry.CanBuildSpan(Builders, span, success))
+                    return;
+
+                var built = Builders.UnloadSpan(memBefore, CaptureMemory(), instance.Identity,
+                    success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed, instance.Sequence);
+                Builders.FinishSpan(span, built.Metadata, success, instance.RemoveTelemetryLevel ?? TelemetryLevel.Summary,
+                    built.Tags, built.Payload);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
+        }
+
+        /// <summary>撤去を始めなかった Remove の結果を記録する（elapsed は呼び出しの中なので 0）。</summary>
+        internal void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
+        {
+            if (!AppTelemetry.IsEnabled)
+                return;
+
+            SceneTelemetry.Write(Builders, TelemetryStartType.SceneUnload, instance.Identity,
+                Builders.UnloadRequest(outcome), true, level, instance.Sequence);
+        }
+    }
 }

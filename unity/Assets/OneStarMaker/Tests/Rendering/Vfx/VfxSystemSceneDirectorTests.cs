@@ -233,7 +233,7 @@ namespace OneStarMaker.Tests.Rendering.Vfx
             Assert.That(handle, Is.Not.Null);
             Assert.That(_backend.CreateCount, Is.EqualTo(1), "PreLoading 中の自 Scene 所有は受理する");
             Assert.That(destroyAtLoadCanceled, Is.EqualTo(1));
-            Assert.That(_destroyCountAtUnitySceneUnload["TestScene"], Is.EqualTo(1));
+            Assert.That(_destroyCountAtUnitySceneUnload.ContainsKey("TestScene"), Is.False, "読んでいない Unity Scene の unload は呼ばれない");
             Assert.That(destroyAtCancelCleanedUp, Is.EqualTo(1));
             Assert.That(_backend.DestroyCount, Is.EqualTo(1));
             Assert.That(handle!.IsActive, Is.False);

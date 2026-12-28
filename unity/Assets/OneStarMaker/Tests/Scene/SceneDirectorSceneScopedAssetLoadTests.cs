@@ -24,7 +24,7 @@ namespace OneStarMaker.Tests.SceneSystem
     /// <para>
     /// <c>AssetManagement.LoadAssetAsync</c> は backend のロードを await した後に所有者の Scene の終端を確かめずに登録するので、
     /// 所有者の Scene が先に解放されるとその asset は誰にも解放されない。このテストは、<c>OnLoadedImpl</c> の実行中は
-    /// キャンセル窓の外で、unload が Stable の後まで保留される（直接の unload も親の再帰 unload も）ために、
+    /// unload が今の hook の戻りを待つ（直接の unload も親からの unload も）ために、
     /// その欠落に当たらないことを確かめる。Scene の中で動的に asset をロードする呼び出し側（Events Scene の trigger）の前提。
     /// </para>
     /// </summary>
@@ -44,7 +44,7 @@ namespace OneStarMaker.Tests.SceneSystem
         }
 
         [UnityTest]
-        public IEnumerator DirectUnloadDuringOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner()
+        public IEnumerator DirectUnloadDuringOnLoadedAssetLoad_RunsOnceAfterTheHook_AndLeavesNoOwner()
             => UniTask.ToCoroutine(async () =>
             {
                 SetupSingleScene("Events");
@@ -58,14 +58,14 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(events.States, Has.No.Member(SceneState.PreUnloading), "ロードの完了より前に unload が始まった");
 
                 _backend.CompletePending();
-                await add;
+                Assert.That((await NotReadyAsync(add)).End.Reason, Is.EqualTo(SceneEndReason.Removed));
                 await removal;
 
-                AssertUnloadedOnceAfterStableWithoutOwner(events);
+                AssertUnloadedOnceAfterOnLoadedWithoutOwner(events);
             });
 
         [UnityTest]
-        public IEnumerator ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner()
+        public IEnumerator ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterTheHook_AndLeavesNoOwner()
             => UniTask.ToCoroutine(async () =>
             {
                 SetupParentChild("Cell", "Events", LoadType.OnDemand);
@@ -83,7 +83,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That((await NotReadyAsync(add)).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
                 await parentUnload;
 
-                AssertUnloadedOnceAfterStableWithoutOwner(events);
+                AssertUnloadedOnceAfterOnLoadedWithoutOwner(events);
                 Assert.That(Director.ContainsScene("Cell"), Is.False);
             });
 
@@ -207,15 +207,16 @@ namespace OneStarMaker.Tests.SceneSystem
             return record;
         }
 
-        private void AssertUnloadedOnceAfterStableWithoutOwner(SceneRecord events)
+        private void AssertUnloadedOnceAfterOnLoadedWithoutOwner(SceneRecord events)
         {
             events.Subscription?.Dispose();
             TestContext.Out.WriteLine($"[SceneScopedAssetLoad] states={string.Join(",", events.States)} removed={events.RemovedCount}");
             Assert.That(_backend.LoadAssetCallCount, Is.EqualTo(1), "前提: Scene 所有のロードが 1 回走った");
-            var stable = events.States.IndexOf(SceneState.Stable);
+            var onLoaded = events.States.IndexOf(SceneState.WaitLoadChildScene);
             var preUnloading = events.States.IndexOf(SceneState.PreUnloading);
-            Assert.That(stable, Is.GreaterThanOrEqualTo(0), "Stable に到達していない");
-            Assert.That(preUnloading, Is.GreaterThan(stable), "unload が Stable の後に走っていない");
+            Assert.That(onLoaded, Is.GreaterThanOrEqualTo(0), "前提: OnLoaded の段に入った");
+            Assert.That(events.States, Has.No.Member(SceneState.Stable), "外した後に Stable へ進んだ");
+            Assert.That(preUnloading, Is.GreaterThan(onLoaded), "unload が OnLoaded の後に走っていない");
             Assert.That(events.States.FindAll(state => state == SceneState.PreUnloading), Has.Count.EqualTo(1), "unload が 1 回でない");
             Assert.That(events.RemovedCount, Is.EqualTo(1));
             Assert.That(events.OwnersAtRemoved, Is.Zero, "Removed の時点で Scene 所有の asset が残る");

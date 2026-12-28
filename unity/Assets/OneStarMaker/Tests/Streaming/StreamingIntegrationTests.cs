@@ -20,7 +20,7 @@ namespace OneStarMaker.Tests.Streaming
 {
     /// <summary>
     /// T-06.5: WorldStreamingController × SceneDirectorStreamingBackend 統合テスト。
-    /// FakeBackend では再現できない SceneDirector 実挙動（キャンセル収束・保留アンロード・合流意味論）と
+    /// FakeBackend では再現できない SceneDirector 実挙動（取消の収束・ロード中の撤去・合流）と
     /// Controller の相互作用を検証する。スケルトン段階では全テストが NotImplementedException でレッド。
     /// </summary>
     [TestFixture]
@@ -272,7 +272,7 @@ namespace OneStarMaker.Tests.Streaming
             }
             catch (OperationCanceledException)
             {
-                // キャンセル窓内の OCE は観測済み（施行表 §5: 未観測例外禁止）。
+                // 取り下げの OCE は観測済み（未観測の例外を残さない）。
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -331,7 +331,7 @@ namespace OneStarMaker.Tests.Streaming
             var nearFocus = CellCenter(0, 0);
             var farFocus = CellCenter(1, 0) + new Vector3(200f, 0f, 0f);
 
-            // ── 経路 A: PoNR 通過後（SceneLoadGates）の保留アンロード ──
+            // ── 経路 A: Unity ロードの途中（SceneLoadGates）の撤去 ──
             var unityLoadGate = new UniTaskCompletionSource();
             director.SceneLoadGates[targetCell] = unityLoadGate;
 
@@ -347,12 +347,12 @@ namespace OneStarMaker.Tests.Streaming
 
             Assert.IsFalse(
                 director.ContainsScene(targetCell),
-                "unloadRadius 外へ focus 移動後、保留アンロード経路でセルは消えるべき。");
+                "unloadRadius 外へ focus 移動後、ロードの戻りの後でセルは消えるべき。");
             Assert.IsFalse(
-                director.HasPendingUnload(targetCell),
-                "保留アンロードは実行後にクリアされるべき。");
+                director.Find(targetCell) is { IsClosing: true },
+                "外れた後に撤去が残ってはならない。");
 
-            // ── 経路 B: PreLoad キャンセル窓内（LoadCts.Cancel）──
+            // ── 経路 B: PreLoad の途中の撤去──
             var preLoadStarted = new UniTaskCompletionSource();
             Factory.OnCreated = scene =>
             {
@@ -515,8 +515,8 @@ namespace OneStarMaker.Tests.Streaming
             await PumpAsync(controller, farFocus, ticks: 2);
 
             Assert.IsTrue(
-                director.HasPendingUnload(targetCell),
-                "PoNR 通過後に desired から外れたセルは保留アンロードへ登録されるべき。");
+                director.Find(targetCell) is { IsClosing: true },
+                "ロード中に desired から外れたセルは、すぐ閉じるべき。");
 
             loadGate.TrySetResult();
             await WaitForConvergenceAsync(controller, backend, candidates, settings, farFocus);
@@ -525,10 +525,10 @@ namespace OneStarMaker.Tests.Streaming
 
             Assert.IsFalse(
                 director.ContainsScene(targetCell),
-                "Stable 到達後、保留アンロードは自動実行されるべき。");
+                "ロードの戻りの後、セルは外れるべき。");
             Assert.IsFalse(
-                director.HasPendingUnload(targetCell),
-                "保留アンロード実行後、ペンディングはクリアされるべき。");
+                director.Find(targetCell) is { IsClosing: true },
+                "外れた後に撤去が残ってはならない。");
             Assert.IsFalse(
                 backend.IsLoaded(targetCell),
                 "アンロード完了後、IsLoaded は false であるべき。");

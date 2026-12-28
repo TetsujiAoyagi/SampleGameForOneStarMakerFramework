@@ -258,6 +258,10 @@ namespace SampleGame.InGame.Streaming
                              || outcome.Rejection == SceneRejectReason.ParentEnded:
                         // セルが外れた（閉じ始めた・終わった）時の正常な結果。
                         return;
+                    case SceneRequestStatus.NotReady
+                        when outcome.End is { Reason: SceneEndReason.Removed or SceneEndReason.ParentRemoved }:
+                        // ロードの途中で、自分かセルが外れた時の正常な結果。
+                        return;
                     default:
                         _logger.ZLogWarning($"Cell companion AddChild failed: {childIdentity} ({outcome.Status}, {outcome.Rejection})");
                         return;

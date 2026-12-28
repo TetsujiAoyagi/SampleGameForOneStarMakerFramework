@@ -822,6 +822,16 @@ public interface IAssetManagement
 ### アセットの取得と返却
 
 Bind 先の GameObject は、ロードの受付と取得の確定に必要になる。待機中に破棄された場合は `OperationCanceledException` で終わる。
+`LoadAssetAsync` は、同じキーのロードが走っていれば合流する。渡した `ct` が止めるのは、その要求の待ちだけである。
+
+- 合流したほかの要求は続く。backend のロードには、どの要求の token も渡さない。
+- 要求ごとに、取得の確定と取消の先に来た方で 1 回だけ決まる。取得が確定した後の取消は効かず、handle が返る。
+- 取り消し済みの token を渡した要求は、アセットが読み込み済みでも、キャッシュに在っても、取消で終わる。
+- 全員が取り消した後に読めた物は、発行元へ 1 回返す。
+- 読み込みの失敗は、まだ待っている全員に届く。
+
+`LoadContentAssetAsync` は合流しない（下の Content Directory の規則）。
+
 Addressables の共有ロードは、有効な待ち手の取得を全て台帳に載せてから呼び手を再開する。共有結果に持ち手がいない時と、同期・非同期の別の token が既存の台帳項目と競合した時は、未採用の token だけを発行元へ一度返す。
 Content Directory で先頭の取得が失効した場合は、その取得の token を発行元へ返す。後続は gate を通って自身のロードを行う。
 
@@ -833,8 +843,8 @@ Content Directory で先頭の取得が失効した場合は、その取得の t
 
 | API | 用途 | Scene backend Unload | 同期性 |
 |---|---|---|---|
-| `UnloadSceneAsync` | 通常 gameplay（SceneDirector Phase 2） | する | await 可能 |
-| `ReleaseScene` | 所有アセット解放（Phase 3）。未 Unload Scene 本体が残っていると例外 | しない | 同期 |
+| `UnloadSceneAsync` | 通常 gameplay（個体の片付けの実体の段） | する | await 可能 |
+| `ReleaseScene` | 所有アセット解放（個体の片付けの最後）。未 Unload Scene 本体が残っていると例外 | しない | 同期 |
 | `ReleaseAll` | quitting / SubsystemRegistration の Shutdown。Unity 解体済み前提 | **しない**（directory は `ReleaseSceneTokenAfterPlayStop`。Addressables Unload は呼ばない） | **同期**。続けて `CompletePlayStop`（`StopAndDrain` は待たない） |
 
 #### Shutdown をまたぐロード

@@ -25,7 +25,30 @@ namespace OneStarMaker.Tests.SceneSystem
     public sealed class SceneLoadPeriodTests : SceneDirectorTestBase
     {
         [UnityTest]
-        public IEnumerator ClassifiesEveryClosingRoute() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Classifies_StableAndStopped() => Observe(ObserveStableAndStoppedRoutes);
+
+        [UnityTest]
+        public IEnumerator Classifies_RemovedWhileLoading() => Observe(ObserveRootRemovedStable);
+
+        [UnityTest]
+        public IEnumerator Classifies_ParentRemovedWhileChildPreLoads() => Observe(ObserveParentRemovalBeforeDeadline);
+
+        [UnityTest]
+        public IEnumerator Classifies_ParentRemovedWhileChildLoads() => Observe(ObserveParentRemovalAfterDeadlineWithoutView);
+
+        [UnityTest]
+        public IEnumerator Classifies_ParentRemovedWhileChildViewIsPending() => Observe(ObserveParentRemovalWithViewPending);
+
+        [UnityTest]
+        public IEnumerator Classifies_Failures() => Observe(ObserveFailures);
+
+        [UnityTest]
+        public IEnumerator Classifies_RemovedThenFailed() => Observe(ObserveRemovalThenFailure);
+
+        [UnityTest]
+        public IEnumerator Classifies_DirectorClosed() => Observe(ObserveDirectorShutdown);
+
+        private IEnumerator Observe(Func<FakeTelemetrySink, UniTask> route) => UniTask.ToCoroutine(async () =>
         {
             var sink = new FakeTelemetrySink();
             var previous = AppTelemetry.Level;
@@ -33,15 +56,7 @@ namespace OneStarMaker.Tests.SceneSystem
             AppTelemetry.Level = TelemetryLevel.Summary;
             try
             {
-                await ObserveStableAndStoppedRoutes(sink);
-                await ObserveRootRemovedStable(sink);
-                await ObserveParentRemovalBeforeDeadline(sink);
-                await ObserveParentRemovalAfterDeadlineWithoutView(sink);
-                await ObserveParentRemovalWithViewPending(sink);
-                await ObserveFailures(sink);
-                await ObserveSiblingFailure(sink);
-                await ObserveRemovalThenFailure(sink);
-                await ObserveDirectorShutdown(sink);
+                await route(sink);
             }
             finally
             {
@@ -203,7 +218,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await removal;
             await request.Outcome;
             var row = FindPeriod(sink, "LateRoot");
-            Assert.That(row.Payload.Stage, Is.EqualTo("RemovedStable"), "AC4 c");
+            Assert.That(row.Payload.Stage, Is.EqualTo("RemovedStopped"), "the removal takes effect after the started load; Ready is not reached");
             Assert.That(row.ElapsedMs, Is.EqualTo(2));
             Assert.That(row.Payload.LoadProbe.LoadingAfterRemovalMicroseconds, Is.EqualTo(1_000));
         }
@@ -264,7 +279,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await removal;
             await child.Outcome;
             var row = FindPeriod(sink, "DeadlineChild");
-            Assert.That(row.Payload.Stage, Is.EqualTo("RemovedStable"), "AC4 d2 / P6");
+            Assert.That(row.Payload.Stage, Is.EqualTo("RemovedStopped"), "the parent's removal takes effect after the child's started load");
             Assert.That(row.ElapsedMs, Is.EqualTo(2));
             Assert.That(row.Payload.LoadProbe.LoadingAfterRemovalMicroseconds, Is.EqualTo(1_000));
         }
@@ -373,7 +388,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(siblingRequest.Status, Is.EqualTo(SceneRequestStatus.Pending));
                 Assert.That(targetRequest.Instance!.Parent, Is.SameAs(rootRequest.Instance));
                 Assert.That(siblingRequest.Instance!.Parent, Is.SameAs(rootRequest.Instance));
-                Assert.That(targetRequest.InstanceCore!.Group, Is.Not.SameAs(siblingRequest.InstanceCore!.Group));
+                Assert.That(targetRequest.Instance, Is.Not.SameAs(siblingRequest.Instance));
 
                 now = 5_000;
                 LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
@@ -432,7 +447,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(request.Instance!.IsClosing, Is.True);
 
                 now = 4_000;
-                LogAssert.Expect(LogType.Exception, new Regex(fault.Message));
+                LogAssert.Expect(LogType.Warning, new Regex("Late failure: OnLoadedImpl of " + identity + " .*" + fault.Message, RegexOptions.Singleline));
                 loadedRelease.TrySetResult();
                 await cleanupEntered.Task;
                 // The native release is still blocked when the load period has already ended.
@@ -444,8 +459,9 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 now = 20_000;
                 cleanupRelease.TrySetResult();
-                Assert.That((await removal).Reason, Is.EqualTo(SceneEndReason.Failed));
-                Assert.That((await request.Outcome).End?.Failure, Is.SameAs(fault));
+                // 外した後の失敗は結果を変えない（警告に 1 回出る）。
+                Assert.That((await removal).Reason, Is.EqualTo(SceneEndReason.Removed));
+                Assert.That((await request.Outcome).End?.Reason, Is.EqualTo(SceneEndReason.Removed));
                 Assert.That(FindPeriod(sink, identity).ElapsedMs, Is.EqualTo(3));
             }
             finally

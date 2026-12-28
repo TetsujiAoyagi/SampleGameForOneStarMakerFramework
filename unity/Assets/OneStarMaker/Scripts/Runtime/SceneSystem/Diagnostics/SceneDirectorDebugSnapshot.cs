@@ -30,7 +30,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly ReadOnlyCollection<HistoryEntry> _history;
 
         /// <param name="scenes">管理集合の Scene。順は問わない（出力側が並べる）。</param>
-        /// <param name="pendingUnloads">unload の待ちの id の全集合。管理集合に無い id も含めてそのまま渡す。</param>
+        /// <param name="pendingUnloads">受理したがまだ効いていない Remove を持つ個体の id の全集合。</param>
         /// <param name="history">遷移の層の履歴。新しい順。</param>
         /// <param name="canGoBack">遷移の層の CanGoBack の値。</param>
         public SceneDirectorDebugSnapshot(
@@ -72,13 +72,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// SceneDirector の管理集合にある Scene。PreLoad の前に管理集合へ入った時から unload の完了で外れるまでが載り、
+        /// SceneDirector の管理集合にある Scene。SceneBase を作った時（PreLoad の前）から片付けの完了で外れるまでが載り、
         /// <see cref="SceneEventType.Added"/>（Stable に達した時）より前の Scene も含む。Unity のロード済みの全 Scene ではない。
         /// </summary>
         public IReadOnlyList<SceneEntry> Scenes => _scenes;
 
         /// <summary>
-        /// unload の待ちの id の全集合。管理集合の部分集合とは限らない（取消の後始末は先に管理集合から外し、後でまとめて待ちを外す）。
+        /// 受理したがまだ効いていない Remove を持つ個体の id の全集合（NecessaryAlways の子で、親が Ready の前の物）。
         /// </summary>
         public IReadOnlyList<string> PendingUnloads => _pendingUnloads;
 
@@ -101,16 +101,16 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             /// <param name="instanceSequence">個体（世代）の連番（観測用。run ごとに変わる）。</param>
             /// <param name="admittedRequests">この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数（停止の診断用）。</param>
-            /// <param name="parentReclaim">親の撤去による回収の予約があるか。</param>
+            /// <param name="parentReclaim">常に false（予約という状態は無い。項目は消さない）。</param>
             public SceneEntry(string id, SceneState state, long instanceSequence, int admittedRequests, bool parentReclaim)
                 : this(id, state, instanceSequence, admittedRequests, parentReclaim, false, 0, false, false)
             {
             }
 
-            /// <param name="closing">個体が閉じ始めている（合流を閉じた。IsClosing）。</param>
-            /// <param name="subtreeRemaining">個体が閉じ始めた時の部分木で、まだ終端していない世代の数（drain の残り）。</param>
-            /// <param name="reserved">締切の後に需要が 0 になった世代の回収の予約（需要 0 の Reserved）。</param>
-            /// <param name="releaseFailed">実体の解放の失敗で終わり、名前が隔離されている。</param>
+            /// <param name="closing">個体が閉じている（合流を閉じた。IsClosing）。</param>
+            /// <param name="subtreeRemaining">閉じた個体の部分木（自分を含む）で、まだ終わっていない世代の数。</param>
+            /// <param name="reserved">常に false（予約という状態は無い。項目は消さない）。</param>
+            /// <param name="releaseFailed">実体の解放に失敗し、名前が隔離されている。</param>
             public SceneEntry(
                 string id,
                 SceneState state,
@@ -143,19 +143,19 @@ namespace OneStarMaker.Runtime.SceneSystem
             /// <summary>この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数。</summary>
             public int AdmittedRequests { get; }
 
-            /// <summary>親の撤去による回収の予約があるか。</summary>
+            /// <summary>常に false（予約という状態は無い。項目は消さない）。</summary>
             public bool ParentReclaim { get; }
 
-            /// <summary>個体が閉じ始めている（IsClosing）。</summary>
+            /// <summary>個体が閉じている（IsClosing）。</summary>
             public bool Closing { get; }
 
-            /// <summary>閉じ始めた時の部分木で、まだ終端していない世代の数（drain の残り。閉じていなければ 0）。</summary>
+            /// <summary>閉じた個体の部分木（自分を含む）で、まだ終わっていない世代の数（閉じていなければ 0）。</summary>
             public int SubtreeRemaining { get; }
 
-            /// <summary>締切の後に需要が 0 になった世代の回収の予約。</summary>
+            /// <summary>常に false（予約という状態は無い。項目は消さない）。</summary>
             public bool Reserved { get; }
 
-            /// <summary>実体の解放の失敗で終わり、名前が隔離されている。</summary>
+            /// <summary>実体の解放に失敗し、名前が隔離されている。</summary>
             public bool ReleaseFailed { get; }
         }
 
