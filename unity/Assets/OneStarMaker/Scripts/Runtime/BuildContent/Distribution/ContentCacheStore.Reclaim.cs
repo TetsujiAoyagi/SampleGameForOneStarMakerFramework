@@ -228,8 +228,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (candidate == null) return null;
             token.ThrowIfCancellationRequested();
             var item = remaining[candidate.RevisionRoot];
+            var current = ClassifyInstalledUnsafe(item.Set, item.Name, null, verifyContent: false, takeReadLease: false);
+            var matchesReceipt = current.Verdict == ContentCacheVerdict.Valid
+                && string.Equals(current.Receipt!.installedUtc, candidate.InstalledMark, StringComparison.Ordinal)
+                && string.Equals(current.Receipt.target, candidate.Target, StringComparison.Ordinal)
+                && string.Equals(current.Receipt.manifestSha256, candidate.ManifestSha256, StringComparison.Ordinal);
+            if (matchesReceipt)
+                candidate = AnnotateUnsafe(new[] { new ContentCacheEntry(item.Path, current.Receipt!, 0) }, retention)[0];
             if (item.Stamp?.Matches(item.Path) != true)
                 batch.Deletions.Add(EntryRefusal(item, "The entry changed after enumeration."));
+            else if (!matchesReceipt)
+                batch.Deletions.Add(EntryRefusal(item, "The receipt changed after enumeration."));
             else if (retention.RootsUnreadable)
                 batch.Deletions.Add(EntryRefusal(item, "Retention roots cannot be read."));
             else if (!overLimit)

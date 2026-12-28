@@ -421,7 +421,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     return new ContentDeleteResult(ContentDeleteStatus.Undetermined, entry.Revision, unsafeReason, ContentCacheArea.Installed, entry.ContentSet, relative);
                 var receipt = ContentDeliveryFiles.ReadJson<ContentInstallReceipt>(System.IO.Path.Combine(entry.RevisionRoot, "receipt.json"));
                 ValidateReceipt(receipt, entry.ContentSet, entry.Revision);
-                if (receipt.target != entry.Target || receipt.manifestSha256 != entry.ManifestSha256)
+                if (receipt.target != entry.Target || receipt.manifestSha256 != entry.ManifestSha256
+                    || (checkGeneration != null && !string.Equals(receipt.installedUtc, entry.InstalledMark, StringComparison.Ordinal)))
                     throw new ContentDeliveryException(ContentDeliveryFailureCode.InstallConflict, "Receipt changed after candidate selection.");
                 if (checkGeneration != null && !checkGeneration())
                     return new ContentDeleteResult(ContentDeleteStatus.Undetermined, entry.Revision, "The entry changed after enumeration.",

@@ -77,6 +77,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             try
             {
                 var result = store.EvictDetailed(0);
+                Assert.That(File.Exists(_fixture.Payload("ra")), Is.True, "The newly rooted file must remain.");
                 Assert.That(result.Status, Is.EqualTo(ContentCacheOperationStatus.LimitNotReached));
                 Assert.That(result.Deletions.Where(x => x.Area == ContentCacheArea.Installed).Select(x => (x.Key, x.Status)),
                     Is.EquivalentTo(new[]
@@ -87,6 +88,30 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 Assert.That(_fixture.InstalledNames(), Is.EquivalentTo(new[] { "ra", "rb", "rc" }));
             }
             finally { read?.Dispose(); }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task ReclaimUsesCurrentReceiptForRootClassification(bool trim)
+        {
+            await _fixture.InstallAsync("ra");
+            var store = _fixture.Store();
+            var usagePath = Control("usage.json");
+            var usage = ContentDeliveryFiles.ReadJson<ContentUsageFile>(usagePath);
+            usage.rows.Single(x => x.name == "ra").speculative = true;
+            ContentDeliveryFiles.WriteJson(usagePath, usage);
+            Declare(store, "keeper", "ra");
+            var receiptPath = Path.Combine(_fixture.Entry("ra"), "receipt.json");
+            store.OperationItemsCaptured = () =>
+            {
+                var receipt = ContentDeliveryFiles.ReadJson<ContentInstallReceipt>(receiptPath);
+                receipt.installedUtc = DateTime.Parse(receipt.installedUtc).AddDays(1).ToString("O");
+                ContentDeliveryFiles.WriteJson(receiptPath, receipt);
+            };
+
+            var result = trim ? store.Trim(1) : store.EvictDetailed(0);
+            Assert.That(File.Exists(_fixture.Payload("ra")), Is.True);
+            Assert.That(result.Deletions.Single(x => x.Key == "ra").Status, Is.EqualTo(ContentDeleteStatus.Undetermined));
         }
 
         [Test]
@@ -185,8 +210,9 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var store = _fixture.Store();
             store.OperationItemsCaptured = () => ReplaceEntry("ra");
             var result = store.ClearDetailed();
-            Assert.That(result.Deletions.Single(x => x.Key == "ra").Status, Is.EqualTo(ContentDeleteStatus.Undetermined));
+            Assert.That(File.Exists(_fixture.Payload("ra")), Is.True, "The replacement payload must remain.");
             Assert.That(_fixture.Snapshot("ra"), Is.EquivalentTo(before));
+            Assert.That(result.Deletions.Single(x => x.Key == "ra").Status, Is.EqualTo(ContentDeleteStatus.Undetermined));
         }
 
         [Test]
@@ -198,8 +224,9 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var store = _fixture.Store();
             store.VerifyReadLeaseReleased = _ => ReplaceEntry("ra");
             var result = store.VerifyDetailed();
-            Assert.That(result.Verification.Single().Status, Is.EqualTo(ContentVerifyStatus.Undetermined));
+            Assert.That(File.Exists(_fixture.Payload("ra")), Is.True, "The replacement payload must remain.");
             Assert.That(_fixture.Snapshot("ra"), Is.EquivalentTo(before));
+            Assert.That(result.Verification.Single().Status, Is.EqualTo(ContentVerifyStatus.Undetermined));
         }
 
         [Test]
