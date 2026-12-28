@@ -2,15 +2,15 @@
 
 ## 0. 引継ぎ票
 
-- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合案、未凍結**。2026-12-28、owner が凍結後に届いた [K2c 進行役の報告](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#issuecomment-8151445662) の確認と対応を依頼。最初に着手する対象と試行の記録方法を再検討する。実装、現行の規則変更、実行費、B の観測を採用する例外、マージは未承認。
+- type: `program`（独立した複数スライス計画。略号 VR）。status: `A`。**revision 3、A3 統合・凍結済み**。2026-12-28、承認者は owner（依頼者）。[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) で前回 5 件の解消と阻害指摘なしを確認し、owner の「コメント確認・必要な対応後に凍結」の指示で [レビュー済みの第 3 版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6/docs/handoff/VERIFICATION_REUSE_PROGRAM.md)（`8b10e7a7696f7e6a5b5c349aa26b4f8719d662f6`）を凍結した。対象は計画のみ。実装着手、現行の規則変更、実行費、B の観測を採用する例外、マージは未承認。
 - branch: `codex/verification-reuse-program` → `develop`。task: `verification-reuse-program`。
 - implementation base commit: fd587b2241f690a921208ea0eb4d42c669424a43
 - implementation head commit: 未固定
 - risk: `high`。誤った成功を後の判定へ持ち越す危険と PC 内の競合がある。owner: root（依頼者）。作成日 2026-12-28。
 - expires: 2027-03-31 または全項目の移管・置換時。期限に owner が継続・終了を判断する。harvest to: 工程の `flow.md` と `review-evidence.md`、各実装の `tools/SceneKernelOfflineTests/README.md`、`tools/Harness/README.md` と CI の注釈。実装した契約だけを移す。
 - A の固定入力はこの tracked 文書と上記 base、§1 の参照版。Git 外の補助入力なし。Phase A snapshot の別配布、B result、判定 Evidence、C' blind bundle は未生成。Linux での `workflow-task.ps1 start` は `store-root-unavailable`。Windows の台帳を代造せず、実ストアの操作・移行・終了はしない。利用時は対応する Windows 担当が各 task を開始する。
-- [第 2 版の凍結条件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) と [引継ぎ票・決定記録 D1、D2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3a5bf5a02bf72ff8910a2d50a478f5fa345b0ee8/docs/handoff/VERIFICATION_REUSE_PROGRAM.md#L3-L17) はそのまま保存。第 3 版の承認前に置き換えない。既存のスライス・他の PR に遡及しない。
-- 外部計画レビューは阻害指摘なし。追加の 5 件への対応は §10.3。次は owner が、規則を先に導入して道具は実績を見て判断する順序を含め、第 3 版の凍結を判断する。凍結後も別途の着手指示があった時に `VR-0` の独立した branch・HANDOFF で Phase A から始める。本書から B には進まない。読む範囲は本書全体。
+- [第 2 版の凍結条件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3f8226e84e6dfffd86b1ae662a12cb2c2baf2cdb/docs/handoff/VERIFICATION_REUSE_PROGRAM.md) と [引継ぎ票・決定記録 D1、D2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3a5bf5a02bf72ff8910a2d50a478f5fa345b0ee8/docs/handoff/VERIFICATION_REUSE_PROGRAM.md#L3-L17) はそのまま保存。[K2c 進行役の報告](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#issuecomment-8151445662) を受け、今後の着手順と試行の記録方法は第 3 版に更新した。既存のスライス・他の PR に遡及しない。
+- 本プログラムの Phase A はここで停止。読む範囲は本書全体。追加提案 3 件は §10.4 の決定記録 `VR-r3-D1` にまとめた。凍結に関する未決事項なし。次は別途の着手指示を受けて `VR-0` の計画担当が専用の branch・slice HANDOFF で Phase A から始める。本書から直接 B には進まない。凍結した境界を変える場合は新 revision で A を再開する。
 
 **最初に減らすのは、判定 C の初回に繰り返す検査。** 例えば CI が既に実行した通常の .NET の検査が当該条件を満たせば、判定担当が原本を照合し、その検査本体のローカル起動は 0。測定が別に必要なら測定だけ残す。追加の比較が要る時は、どの保証を確認するかを費用の申請前に確かめる。
 
@@ -446,3 +446,15 @@ Unity の差し戻しから始める案は再判定なしのスライスに対�
 | [引継ぎ票](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#discussion_r5074527890) | 採用。選択の記載漏れと手元必須を区別するため、将来の VR-0 に 1 行を含める。§2.3、§9.1〜2 |
 
 目的・利用者と規則を先行する構成は変えず、目的・代替構成の再レビューは不要。証拠の採否と競合の条件が変わるため、同じ固定 base と修正案（SHA-256 `39cb1e1f5dbeccab956c26df21f536e761cb7fc458f9637d3cf94f361dee6f95`）で、構造・反例を同系列の別々の新規 session が再確認した。環境未確認なら保留し、後発で根拠が変われば判定・監査の入力を再固定する。旧 run の失敗がマージ後に判明する順序と、枠外の残存子に Unity が重なる順序を受け、§2.2・P2 と §6・P5 に終了確認を加えた。
+
+### 10.4 第 3 版の凍結と VR-0 への引継ぎ
+
+[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#pullrequestreview-6531339756) の追加 3 件は、いずれも **VR-0 の Phase A への入力**として採用した（決定記録 `VR-r3-D1`、第 1 版、計画主担当）。VR-0 の計画担当は次の例を専用の A3 で具体化し、採否と理由を残す。
+
+| 提案 | VR-0 で確かめること |
+|---|---|
+| [専用時間を知らない session](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#discussion_r5074661430) | 既存 FIFO には枠外の検査が見えない。§6・P5 の「Unity の新規投入 0」を守れる指示済みの担当と、指示が届かず途中で投入した別 session の例を分け、案 (a) と Unity 側の事前確認を比較する。推奨する (a) では重なった区間の所要・性能値を比較に採らない。必須の測定は未充足のまま残す。決定的な合否は、非競合が要件でなく、干渉がなく終了・出力を含む全条件を満たすと示せる場合に限り別に判断する。案 (a) なら Unity 側の手作業を増やさずに済む。機械的な排他は VR-2 で扱う。 |
+| [runner image の更新](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#discussion_r5074661436) | §2.2 の環境を許す決定的な検査で、§2.3 の記入例に「image 名を固定、版は当該 A3 の凍結時に記録した版以降」を試す。定期更新だけで失効させない一方、実版は毎回照合し、image 名、OS・arch、setup の指定、効く `global.json` の有無・内容等が変わる例は退ける。実選択版の証明を要する AC には代用しない。 |
+| [規則の置き場](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/372#discussion_r5074661448) | §2.3・§9.2 の見積もりに対し、全担当が読む `flow.md` は既定・必要性・競合回避と参照先に絞る案を比較する。§2.2 の採用条件・環境・複数 run の追跡・旧版比較は `review-evidence.md` に集め、`handoff-template.md` は出所 1 行に留める。重複記載を避け、読む量と保守費を見て VR-0 の変更先を確定する。 |
+
+今回の更新は凍結の記録、後続への申し送りと索引に限る。レビュー済みの目的・利用者・設計・受け入れ条件を変えないため、A2 の再実施は不要。現行の規則や個別スライスの検証義務は変わらない。
