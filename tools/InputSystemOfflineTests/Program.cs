@@ -17,6 +17,7 @@ namespace OneStarMaker.InputSystemOfflineTests
 
         private static int Main()
         {
+            Run("HostedRoutingFixture", () => True(false, "Intentional hosted routing fixture"));
             Run(nameof(SceneState_OnlyStableAccepts_AndTheFourteenValuesStayInOrder), SceneState_OnlyStableAccepts_AndTheFourteenValuesStayInOrder);
             Run(nameof(LayerOrder_IsBeforeGameplayDefaultAndCamera), LayerOrder_IsBeforeGameplayDefaultAndCamera);
             Run(nameof(KindMap_PublishesButtonAndVector2Only), KindMap_PublishesButtonAndVector2Only);
