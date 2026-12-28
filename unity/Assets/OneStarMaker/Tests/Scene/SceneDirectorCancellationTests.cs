@@ -159,7 +159,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         // ═══════════════════════════════════════════
-        //  ロード中の Remove（締切の前の取消と、締切の後の保留）
+        //  ロード中の Remove（PreLoad の取消と、今の段の戻りを待つ物）
         // ═══════════════════════════════════════════
 
         [UnityTest]
@@ -189,7 +189,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator UnloadScene_AfterPNR_RegistersPendingUnload()
+        public IEnumerator Remove_WhileUnitySceneLoads_EndsAfterTheRunningStage()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -204,17 +204,15 @@ namespace OneStarMaker.Tests.SceneSystem
 
             var removal = director.Remove("TestScene");
 
-            Assert.IsTrue(director.HasPendingUnload("TestScene"),
-                "PNR 通過後の Remove はペンディングに登録されるべき");
+            Assert.IsTrue(director.Find("TestScene") is { IsClosing: true }, "Remove した個体はその時に閉じる");
+            Assert.IsFalse(removal.IsSettled, "今の段が戻るまで終わらない");
 
             gate.TrySetResult();
-            await addTask;
-            await removal;
+            Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(addTask)).End.Reason);
+            Assert.IsFalse((await removal).ReachedReady, "Ready へは進めない");
 
-            Assert.IsFalse(director.ContainsScene("TestScene"),
-                "ペンディングアンロードは Stable 到達後に自動実行されるべき");
-            Assert.IsFalse(director.HasPendingUnload("TestScene"),
-                "ペンディングは実行後にクリアされるべき");
+            Assert.IsFalse(director.ContainsScene("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
         });
 
         [UnityTest]
@@ -255,7 +253,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             await addTask.Instance!.WhenEnded;
 
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
             Assert.IsFalse(director.ContainsScene("TestScene"));
             cts.Dispose();
         });
@@ -280,8 +278,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.IsFalse(director.ContainsScene("TestScene"),
                 "通常例外後の失敗回収で Scene は辞書から除かれるべき");
-            Assert.IsFalse(director.HasPendingUnload("TestScene"),
-                "失敗回収後に保留アンロードが残ってはならない");
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true },
+                "失敗の回収の後に撤去が残ってはならない");
 
             Factory.OnCreated = null;
             await director.Add("TestScene");
@@ -289,7 +287,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         // ═══════════════════════════════════════════
-        //  CleanupCanceledScene が AfterUnLoad を呼ぶことの検証
+        //  取り消した PreLoad の片付けが AfterUnLoad を呼ぶことの検証
         // ═══════════════════════════════════════════
 
         [UnityTest]
@@ -325,7 +323,7 @@ namespace OneStarMaker.Tests.SceneSystem
             // PreLoad で確保したリソースを解放するため、AfterUnLoad が呼ばれることを検証
             var scene = Factory.GetCreated("TestScene");
             Assert.IsTrue(scene.AfterUnLoadCalled,
-                "CleanupCanceledScene は PreLoad で確保したリソースを解放するため AfterUnLoad を呼ぶべき");
+                "取り消した個体の片付けは、PreLoad で確保したリソースを解放するため AfterUnLoad を呼ぶべき");
             Assert.IsFalse(director.ContainsScene("TestScene"));
             cts.Dispose();
         });

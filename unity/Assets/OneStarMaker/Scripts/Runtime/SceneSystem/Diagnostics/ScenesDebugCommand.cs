@@ -50,7 +50,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return DebugCommandResult.Fail(SceneDirectorNotCreatedMessage);
             }
 
-            // pendingUnload は管理集合と交差した射影。待ちの集合にあって管理集合に無い id は行として出さない。
+            // pendingUnload は、待ちの集合を管理集合の行へ写した物。
             var pending = new HashSet<string>(snapshot.PendingUnloads, StringComparer.Ordinal);
 
             var sorted = new SceneDirectorDebugSnapshot.SceneEntry[snapshot.Scenes.Count];
@@ -120,12 +120,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             public string state = string.Empty;
             public bool pendingUnload;
 
-            // SS-1 で足した項目（後ろに足すだけ）。停止の診断に、個体の連番・その個体を閉包に持つ受理済みの要求の数・回収の予約を出す。
+            // SS-1 で足した項目（後ろに足すだけ）。停止の診断に、個体の連番・その個体を対象か祖先の列に持つ受理済みの要求の数を出す。parentReclaim は常に false（消さない）。
             public long instanceSeq;
             public int admittedRequests;
             public bool parentReclaim;
 
-            // SS-2 で足した項目（後ろに足すだけ）。止まった drain の診断に、閉じ始め・部分木の残り・需要 0 の予約・解放の失敗の隔離を出す。
+            // SS-2 で足した項目（後ろに足すだけ）。止まった撤去の診断に、閉じた印・部分木の残り・解放の失敗の隔離を出す。reserved は常に false（消さない）。
             public bool closing;
             public int subtreeRemaining;
             public bool reserved;

@@ -338,7 +338,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
         internal static string Line(string script, string pair, KindAnswer a)
         {
-            string head = "K1B " + script + " " + pair + " " + TraceKinds.Name(a.Kind) + " ";
+            string head = script + " " + pair + " " + TraceKinds.Name(a.Kind) + " ";
             switch (a.Verdict)
             {
                 case ComparisonVerdict.Match:

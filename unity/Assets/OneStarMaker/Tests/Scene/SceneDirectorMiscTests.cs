@@ -120,18 +120,23 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupParentChild("Parent", "Child", LoadType.IncrementalAlways);
             var gate = new UniTaskCompletionSource();
+            var stabledEntered = new UniTaskCompletionSource();
             Factory.OnCreated = scene =>
             {
                 if (scene.SceneResource.Identity == "Child")
                 {
-                    scene.StabledAction = () => gate.Task;
+                    scene.StabledAction = () =>
+                    {
+                        stabledEntered.TrySetResult();
+                        return gate.Task;
+                    };
                 }
             };
             var reports = new List<SceneLoadProgress>();
 
             var request = director.Add("Child", options: new SceneAddOptions { Progress = new InlineProgress<SceneLoadProgress>(reports.Add) });
-            await LoadFlowFinished(request);
-            Assert.AreEqual(SceneRequestStatus.Pending, request.Status, "the request's own flow ends before the child is Ready");
+            await stabledEntered.Task;
+            Assert.AreEqual(SceneRequestStatus.Pending, request.Status, "the child is loaded but not Ready yet");
             Assert.AreEqual(0, CompletedCount(reports));
 
             gate.TrySetResult();

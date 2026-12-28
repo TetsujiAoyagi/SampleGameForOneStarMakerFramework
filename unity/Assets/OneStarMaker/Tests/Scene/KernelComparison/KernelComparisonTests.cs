@@ -1,39 +1,46 @@
 #nullable enable
 
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
+using NUnit.Framework;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 {
-    /// <summary>台本の id の一覧と、台本を Director に流す test が共に使う log の扱い。</summary>
-    internal static class KernelComparisonTests
+    /// <summary>
+    /// 台本ごとに、配線した SceneDirector と、中核だけの駆動を同じ台本で流し、全部の観測が一致する事を見る。
+    /// 中核を正解にするので、中核の規則の誤りはここでは見えない（契約の例と探索、公開の結果を見る test が見る）。
+    /// </summary>
+    public sealed class KernelComparisonTests
     {
+        private bool _ignoredBefore;
+
         internal static IEnumerable<string> ScriptIds() => ComparisonCases.All().Select(s => s.Id);
 
         /// <summary>
-        /// Director は hook の例外を error log に出す。台本は失敗を入れるので、想定外の log で test を落とさない（log は観測に入れない）。
-        /// test の中で真にする（test の開始で元に戻されるので SetUp では立てない）。片付けの後に遅れて出る log も拾うため、
-        /// 本体の最後に数 frame 待ってから TearDown で戻す。
+        /// 台本は段を失敗させるので、その Error で test を落とさない。ログは DirectorDriver が集めて照らす。
+        /// ignoreFailingMessages は test の開始で元に戻されるので、SetUp でなく test の本体から呼ぶ。
         /// </summary>
-        internal static void IgnoreLogs(ref bool changed, ref bool before)
-        {
-            if (!changed)
-            {
-                before = LogAssert.ignoreFailingMessages;
-                changed = true;
-            }
+        internal static void IgnoreLogs() => LogAssert.ignoreFailingMessages = true;
 
-            LogAssert.ignoreFailingMessages = true;
-        }
+        [SetUp]
+        public void SetUp() => _ignoredBefore = LogAssert.ignoreFailingMessages;
 
-        internal static async UniTask DrainLogs()
+        [TearDown]
+        public void TearDown() => LogAssert.ignoreFailingMessages = _ignoredBefore;
+
+        [UnityTest]
+        public IEnumerator Script([ValueSource(nameof(ScriptIds))] string id) => UniTask.ToCoroutine(async () =>
         {
-            for (int i = 0; i < 5; i++)
-            {
-                await UniTask.Yield(PlayerLoopTiming.Update);
-            }
-        }
+            IgnoreLogs();
+            ComparisonScript script = ComparisonCases.ById(id);
+            ComparisonTrace kernel = KernelDriver.Run(script);
+            (ComparisonTrace director, string? logs) = await DirectorDriver.Run(script);
+            string? why = ScriptAgreement.Check(script, kernel, director);
+            Assert.That(why, Is.Null, () => why + "\nkernel\n" + kernel.Dump() + "director\n" + director.Dump());
+            Assert.That(logs, Is.Null, () => logs + "\ndirector\n" + director.Dump());
+        });
     }
 }

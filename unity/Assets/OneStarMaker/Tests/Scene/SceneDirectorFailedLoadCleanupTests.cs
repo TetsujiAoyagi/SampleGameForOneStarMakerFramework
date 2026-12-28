@@ -36,7 +36,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.AreEqual("OnLoaded failure", (await NotReadyAsync(director.Add("TestScene"))).End.Failure?.Message);
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
 
             Factory.OnCreated = null;
             await director.Add("TestScene");
@@ -58,7 +58,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             // SS-1（N5・AC7）: OnStabled の例外は個体の失敗。要求は失敗し、個体は回収される。
             Assert.IsFalse(director.ContainsScene("TestScene"), "OnStabled が投げた個体は回収する");
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
 
             Factory.OnCreated = null;
             await director.Add("TestScene");
@@ -103,8 +103,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsFalse(director.ContainsScene("Parent"));
             Assert.IsFalse(director.ContainsScene("ChildA"));
             Assert.IsFalse(director.ContainsScene("ChildB"));
-            Assert.IsFalse(director.HasPendingUnload("ChildA"));
-            Assert.IsFalse(director.HasPendingUnload("ChildB"));
+            Assert.IsFalse(director.Find("ChildA") is { IsClosing: true });
+            Assert.IsFalse(director.Find("ChildB") is { IsClosing: true });
         });
 
         [UnityTest]
@@ -131,7 +131,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState("Parent"));
             Assert.IsFalse(director.ContainsScene("Child"));
-            Assert.IsFalse(director.HasPendingUnload("Child"));
+            Assert.IsFalse(director.Find("Child") is { IsClosing: true });
 
             Factory.OnCreated = null;
             await director.Add("Child");
@@ -145,27 +145,33 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupSingleScene();
             var gate = new UniTaskCompletionSource();
-            director.UnitySceneLoadGate = gate;
+            var entered = false;
 
             Factory.OnCreated = scene =>
             {
-                scene.LoadedAction = _ => throw new InvalidOperationException("OnLoaded failure");
+                scene.LoadedAction = async _ =>
+                {
+                    entered = true;
+                    await gate.Task;
+                    throw new InvalidOperationException("OnLoaded failure");
+                };
             };
 
             var addTask = director.Add("TestScene");
-            await UniTask.WaitUntil(() =>
-                director.ContainsScene("TestScene")
-                && director.GetSceneState("TestScene") == SceneState.Loading);
+            await UniTask.WaitUntil(() => entered);
             var unloadTask = director.Remove("TestScene");
+            LogAssert.Expect(LogType.Warning, new Regex("Late failure: OnLoadedImpl of TestScene .*OnLoaded failure", RegexOptions.Singleline));
             gate.TrySetResult();
 
-            LogAssert.Expect(LogType.Exception, new Regex("OnLoaded failure"));
-            Assert.AreEqual("OnLoaded failure", (await NotReadyAsync(addTask)).End.Failure?.Message);
+            // 先に外したので、後から戻った失敗は結果を変えない。
+            var end = (await NotReadyAsync(addTask)).End;
+            Assert.AreEqual(SceneEndReason.Removed, end.Reason);
+            Assert.IsNull(end.Failure);
 
-            await unloadTask;
+            Assert.AreEqual(SceneEndReason.Removed, (await unloadTask).Reason);
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
         });
 
         [UnityTest]
@@ -187,7 +193,7 @@ namespace OneStarMaker.Tests.SceneSystem
             }
 
             Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
 
             director.RootObjectsFactory = null;
             await director.Add("TestScene");
@@ -249,7 +255,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator Remove_DuringInitializing_RemovesAfterReady_AndAllowsReAdd()
+        public IEnumerator Remove_DuringInitializing_DoesNotWaitForViewIn_AndAllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -266,17 +272,14 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.AreEqual(SceneState.Initializing, director.GetSceneState("TestScene"));
 
             var removal = director.Remove("TestScene");
-            Assert.IsTrue(director.HasPendingUnload("TestScene"), "初期化の途中の撤去は Ready の後へ遅れる");
-            Assert.AreEqual(SceneState.Initializing, director.GetSceneState("TestScene"));
+            var end = await removal; // ViewIn は止めたまま。入場の演出の終わりを待たない。
+            Assert.AreEqual(SceneEndReason.Removed, end.Reason);
+            Assert.IsFalse(end.ReachedReady);
+            Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(addTask)).End.Reason);
             viewInRelease.TrySetResult();
 
-            await addTask;
-            var end = await removal;
-            Assert.AreEqual(SceneEndReason.Removed, end.Reason);
-            Assert.IsTrue(end.ReachedReady);
-
             Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
             DestroyRoots(roots);
 
             director.RootObjectsFactory = null;
@@ -331,7 +334,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsFalse(director.ContainsScene("Parent"));
 
             Assert.IsFalse(director.ContainsScene("Child"));
-            Assert.IsFalse(director.HasPendingUnload("Child"));
+            Assert.IsFalse(director.Find("Child") is { IsClosing: true });
             DestroyRoots(roots);
 
             Factory.OnCreated = null;
@@ -450,7 +453,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsFalse(director.ContainsScene("Parent"));
 
             Assert.IsFalse(director.ContainsScene("Child"));
-            Assert.IsFalse(director.HasPendingUnload("Child"));
+            Assert.IsFalse(director.Find("Child") is { IsClosing: true });
             DestroyRoots(roots);
 
             Factory.OnCreated = null;
@@ -464,35 +467,38 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
-            var gate = new UniTaskCompletionSource();
             var roots = new List<GameObject>();
-            director.UnitySceneLoadGate = gate;
             director.RootObjectsFactory = _ => new[] { CreateRootWithViewInError(roots, "ViewIn failure") };
 
+            var preUnloads = 0;
+            var afterUnload = new UniTaskCompletionSource();
             Factory.OnCreated = scene =>
             {
                 scene.PreUnLoadAction = () =>
+                {
+                    preUnloads++;
                     throw new InvalidOperationException("PreUnload always fails");
+                };
+                scene.AfterUnLoadAction = () => afterUnload.Task;
             };
-
-            var addTask = director.Add("TestScene");
-            await UniTask.WaitUntil(() =>
-                director.ContainsScene("TestScene")
-                && director.GetSceneState("TestScene") == SceneState.Loading);
-            var unloadTask = director.Remove("TestScene");
-            Assert.IsTrue(director.HasPendingUnload("TestScene"));
 
             // revision 13: 生成の失敗の回収の中の片付けの hook の例外は 1 回ログし、hook を呼び直さずに最後まで外す。
             LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of TestScene .*PreUnload always fails"));
             LogAssert.Expect(LogType.Exception, new Regex("ViewIn failure"));
 
-            gate.TrySetResult();
+            // 失敗の回収の途中で Remove が来ても、同じ片付けに合流するだけ。
+            var addTask = director.Add("TestScene");
+            await UniTask.WaitUntil(() => preUnloads > 0);
+            var unloadTask = director.Remove("TestScene");
+            Assert.IsTrue(director.Find("TestScene") is { IsClosing: true });
+            afterUnload.TrySetResult();
 
             Assert.AreEqual("ViewIn failure", (await NotReadyAsync(addTask)).End.Failure?.Message);
 
             await unloadTask;
 
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.AreEqual(1, preUnloads);
+            Assert.IsFalse(director.Find("TestScene") is { IsClosing: true });
             Assert.IsFalse(director.ContainsScene("TestScene"), "the scene whose PreUnload threw is removed too");
             DestroyRoots(roots);
         });
@@ -528,7 +534,7 @@ namespace OneStarMaker.Tests.SceneSystem
             // SS-1（N3・T26）: 群の根の Ready の前の NecessaryAlways の子への Remove は保留され、撤去を始めない。
             // 根の失敗の回収が子の撤去を始める。子の PreUnload が投げても、その子・兄弟・根の回収は止めない（revision 13。hook は呼び直さない）。
             var childRemoval = director.Remove("ChildA");
-            Assert.IsTrue(director.HasPendingUnload("ChildA"));
+            Assert.IsTrue(director.Find("ChildA") is { IsClosing: true });
             Assert.AreNotEqual(SceneState.PreUnloading, director.GetSceneState("ChildA"));
 
             LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of ChildA .*ChildA PreUnload always fails"));
@@ -542,9 +548,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsFalse(director.ContainsScene("Parent"));
             Assert.IsFalse(director.ContainsScene("ChildB"));
             Assert.IsFalse(director.ContainsScene("ChildA"), "the child whose PreUnload threw is removed too");
-            Assert.IsFalse(director.HasPendingUnload("Parent"));
-            Assert.IsFalse(director.HasPendingUnload("ChildA"));
-            Assert.IsFalse(director.HasPendingUnload("ChildB"));
+            Assert.IsFalse(director.Find("Parent") is { IsClosing: true });
+            Assert.IsFalse(director.Find("ChildA") is { IsClosing: true });
+            Assert.IsFalse(director.Find("ChildB") is { IsClosing: true });
             DestroyRoots(roots);
         });
 

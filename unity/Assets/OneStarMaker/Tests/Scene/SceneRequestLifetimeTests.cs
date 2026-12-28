@@ -64,9 +64,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(2));
         });
 
-        /// <summary>ロードの途中の Remove を繰り返しても、取り消しや撤去と扱わない。Ready の後に 1 回だけ外れ、全部が同じ終わりを受ける。</summary>
+        /// <summary>ロードの途中の Remove を繰り返しても、今の段の戻りの後に 1 回だけ外れ、全部が同じ終わりを受ける。</summary>
         [UnityTest]
-        public IEnumerator Remove_RepeatedWhileLoading_RemovesOnceAfterReady()
+        public IEnumerator Remove_RepeatedWhileLoading_RemovesOnceAfterTheRunningStage()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -77,20 +77,20 @@ namespace OneStarMaker.Tests.SceneSystem
             var instance = add.Instance!;
             var removals = new[] { Scenes.Remove(instance), Scenes.Remove(instance), Scenes.Remove(instance) };
             await HoldAsync(
-                "a deferred removal is not a removal",
+                "the removal waits for the running stage",
                 () => removals.All(r => !r.IsSettled) && Director.ContainsScene("Solo") && instance.WhenEnded.Status == UniTaskStatus.Pending);
 
             gate.TrySetResult();
-            Assert.That(await Within(add), Is.SameAs(instance), "the Add reaches Ready first");
+            Assert.That((await Within(add.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.Removed), "the Add does not go on to Ready");
             foreach (var removal in removals)
             {
                 var end = await Within(removal);
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
-                Assert.That(end.ReachedReady, Is.True);
+                Assert.That(end.ReachedReady, Is.False);
             }
 
             Assert.That(UnloadCount("Solo"), Is.EqualTo(1), "released once");
-            Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(1), "removed once");
+            Assert.That(CountEvents("CancelCleanedUp:Solo") + CountEvents("Removed:Solo"), Is.EqualTo(1), "ended once");
         });
 
         /// <summary>
@@ -132,7 +132,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             ReenterFromEnded().Forget();
             Assert.That((await Within(Scenes.Remove(second))).Reason, Is.EqualTo(SceneEndReason.Removed));
-            await WaitAsync("reentry from WhenEnded", () => removeFromEnded is { IsSettled: true } && addFromEnded!.IsSettled);
+            await WaitAsync("reentry from WhenEnded", () => removeFromEnded is { IsSettled: true } && addFromEnded!.Status != SceneRequestStatus.Pending);
             var third = addFromEnded!.Instance;
             Assert.That(third, Is.Not.Null.And.Not.SameAs(second), "Add from WhenEnded gets a new instance");
             Assert.That(removeFromEnded!.Scene, Is.SameAs(third), "Remove from WhenEnded targets the new instance");
@@ -141,13 +141,14 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// 古い世代の終わりの通知（取消・失敗・保留の撤去）の中で出した次の世代の Remove が、古い世代の片付けに消されず、Ready の後に効く。
+        /// 古い世代の終わりの通知（PreLoad の取消・失敗・実体のロードの間の撤去）の中で出した次の世代の Remove が、古い世代の片付けに消されずに
+        /// 効く。何も始めていない次の世代は、始まらずに終わる。
         /// </summary>
         [UnityTest]
-        public IEnumerator ReentrantRemoval_KeepsSuccessorPendingUnload()
+        public IEnumerator ReentrantRemoval_EndsTheSuccessor()
             => UniTask.ToCoroutine(async () =>
         {
-            foreach (var path in new[] { "cancel", "failure", "pending" })
+            foreach (var path in new[] { "cancel", "failure", "loading" })
             {
                 BuildTree(("Solo", null, LoadType.OnDemand));
                 var failGate = new UniTaskCompletionSource();
@@ -176,23 +177,21 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
 
                 var oldGate = new UniTaskCompletionSource();
-                var successorGate = new UniTaskCompletionSource();
-                if (path == "pending")
+                if (path == "loading")
                 {
                     Director.SceneLoadGates["Solo"] = oldGate;
                 }
 
-                var terminal = path == "pending" ? "Removed:Solo" : "CancelCleanedUp:Solo";
                 SceneRequest? successor = null;
                 SceneRemoval? successorRemove = null;
                 OnEvent = sceneEvent =>
                 {
-                    if (successor != null || EventName(sceneEvent) != terminal)
+                    if (successor != null || EventName(sceneEvent) != "CancelCleanedUp:Solo")
                     {
                         return;
                     }
 
-                    Director.SceneLoadGates["Solo"] = successorGate;
+                    Director.SceneLoadGates.Remove("Solo");
                     successor = Scenes.Add("Solo");
                     successorRemove = Scenes.Remove("Solo");
                 };
@@ -200,10 +199,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 var old = Scenes.Add("Solo");
                 switch (path)
                 {
-                    case "pending":
+                    case "loading":
                         await WaitAsync(path + " old loading", () => StateIs("Solo", SceneState.Loading));
                         Scenes.Remove("Solo");
-                        Assert.That(Director.HasPendingUnload("Solo"), Is.True, path + ": old deferred");
+                        Assert.That(Director.Find("Solo") is { IsClosing: true }, Is.True, path + ": old closed");
                         oldGate.TrySetResult();
                         break;
                     case "cancel":
@@ -218,24 +217,15 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
 
                 var outcome = await Within(old.Outcome);
-                Assert.That(outcome.End?.Reason, path switch
-                {
-                    "pending" => Is.Null,
-                    "cancel" => Is.EqualTo(SceneEndReason.Removed),
-                    _ => Is.EqualTo(SceneEndReason.Failed),
-                }, path + ": old result");
+                Assert.That(outcome.End?.Reason, Is.EqualTo(path == "failure" ? SceneEndReason.Failed : SceneEndReason.Removed), path + ": old result");
                 await WaitAsync(path + " successor issued", () => successor != null);
-                await HoldAsync(
-                    path + " the successor keeps its pending removal",
-                    () => StateIs("Solo", SceneState.Loading) && Director.HasPendingUnload("Solo") && !successorRemove!.IsSettled);
-
-                successorGate.TrySetResult();
-                var instance = await Within(successor!);
-                Assert.That(instance, Is.Not.SameAs(old.Instance), path);
+                Assert.That(successor!.Instance, Is.Not.SameAs(old.Instance), path);
+                Assert.That((await Within(successor.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.Removed), path + ": successor result");
                 var end = await Within(successorRemove!);
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), path + ": successor removed");
-                Assert.That(end.ReachedReady, Is.True, path);
-                Assert.That(Director.ContainsScene("Solo"), Is.False, path);
+                Assert.That(end.ReachedReady, Is.False, path);
+                await HoldAsync(path + " the successor never starts", () => !Director.ContainsScene("Solo")
+                    && (Director.UnitySceneLoadCallCounts.TryGetValue("Solo", out var loads) ? loads : 0) == (path == "loading" ? 1 : 0));
                 OnEvent = null;
                 Director.Dispose();
             }
@@ -285,7 +275,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(UnloadCount("C"), Is.EqualTo(1), "Unity unload once");
             Assert.That(CountEvents("Removed:C"), Is.EqualTo(1), "Removed once");
             Assert.That(child.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
-            Assert.That(Director.UnloadClaimCount, Is.EqualTo(0), "no claim left");
+            Assert.That(Director.OpenRemovalCount, Is.EqualTo(0), "no removal left");
         });
 
         /// <summary>
@@ -382,9 +372,11 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Director.ContainsScene("Q") || Director.ContainsScene("S1") || Director.ContainsScene("S2"), Is.False);
         });
 
-        /// <summary>名前だけの Add が祖先を自動で作る時、祖先の OnStabled が戻るまで、子の Unity のロードを始めない。</summary>
+        /// <summary>
+        /// 名前だけの Add が祖先を自動で作る時、祖先が Active になるまで子を始めない。Active になれば、祖先の OnStabled の戻りは待たない。
+        /// </summary>
         [UnityTest]
-        public IEnumerator NameOnlyAdd_ChildStartsAfterAncestorStabled()
+        public IEnumerator NameOnlyAdd_ChildStartsWhenAncestorIsActive()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
@@ -397,19 +389,23 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
+            var ancestorLoad = new UniTaskCompletionSource();
+            Director.SceneLoadGates["P"] = ancestorLoad;
             var add = Scenes.Add("C");
-            await WaitAsync("ancestor stable", () => CountEvents("Added:P") == 1);
-            await HoldAsync(
-                "child unity load not started",
-                () => !Director.UnitySceneLoadCallCounts.ContainsKey("C") && !StateIs("C", SceneState.Loading));
+            await WaitAsync("ancestor loading", () => StateIs("P", SceneState.Loading));
+            await HoldAsync("the child has not started", () => !Factory.WasCreated("C") && !Director.UnitySceneLoadCallCounts.ContainsKey("C"));
+            ancestorLoad.TrySetResult();
+            var child = await Within(add);
+            Assert.That(child.Parent!.HasReachedReady, Is.False, "the ancestor's OnStabled is still held");
+            Assert.That(CountEvents("Added:P"), Is.EqualTo(1));
             stabledGate.TrySetResult();
-            await Within(add);
+            await WaitAsync("the ancestor is ready", () => child.Parent!.HasReachedReady);
             Assert.That(Director.IsSceneStable("C"), Is.True);
             Assert.That(Director.UnitySceneLoadCallCounts["C"], Is.EqualTo(1));
         });
 
         /// <summary>
-        /// 群の締切の前（必須の子 N の PreLoad の間）に N を Remove しても、群は止めない。
+        /// 必須の子 N の PreLoad の間に N を Remove しても、群は止めない。
         /// P と N が Ready になり、N だけが P の Ready の後に外れ、P は残る。
         /// </summary>
         [UnityTest]
@@ -443,11 +439,11 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// 自動で作られた祖先のロード中に対象を Remove すると、窓の中の取消になる（CancelRequested、Added 0）。
-        /// 祖先は締切を越えているので Ready の後に、需要が無いので外れる（Withdrawn）。
+        /// 自動で作られた祖先のロード中に対象を Remove すると、始まっていない対象はその場で終わる（Added 0、撤去の行も無い）。
+        /// 祖先は求める者が無くなるので、今の段の戻りの後に外れる（Withdrawn）。
         /// </summary>
         [UnityTest]
-        public IEnumerator UnloadDuringAncestorLoad_CancelsInWindow()
+        public IEnumerator UnloadDuringAncestorLoad_EndsTheWaitingTarget()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("World", null, LoadType.OnDemand), ("Cell", "World", LoadType.OnDemand));
@@ -460,23 +456,25 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
                 var add = Scenes.Add("Cell");
-                await WaitAsync("ancestor loading", () => StateIs("World", SceneState.Loading) && Director.ContainsScene("Cell"));
-                // 祖先は需要が無くなると Ready の後に外れるので、外れる前に個体を捕まえておく。
+                await WaitAsync("ancestor loading", () => StateIs("World", SceneState.Loading));
+                Assert.That(add.Instance != null && add.Status == SceneRequestStatus.Pending, Is.True, "the target is accepted and waits");
+                // 祖先は求める者が無くなると外れるので、外れる前に個体を捕まえておく。
                 var world = Scenes.Find("World");
                 var removal = Scenes.Remove("Cell");
                 gate.TrySetResult();
-                Assert.That((await Within(add.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.Removed), "canceled in the window");
+                Assert.That((await Within(add.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.Removed), "ends without starting");
                 Assert.That((await Within(removal)).ReachedReady, Is.False);
                 Assert.That(
-                    sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "CancelRequested"),
-                    Is.True,
-                    "the Remove records CancelRequested");
+                    sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.TargetIdentity == "Cell"),
+                    Is.False,
+                    "nothing was started, so there is no removal row");
+                Assert.That(Factory.WasCreated("Cell"), Is.False);
                 Assert.That(CountEvents("Added:Cell"), Is.EqualTo(0), "the target does not reach Stable");
-                Assert.That(CountEvents("CancelCleanedUp:Cell"), Is.EqualTo(1));
+                Assert.That(CountEvents("CancelCleanedUp:Cell"), Is.Zero, "a target without a scene object has no cleanup to announce");
                 Assert.That(world, Is.Not.Null);
                 var worldEnd = await Within(world!.WhenEnded);
-                Assert.That(worldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "the ancestor without demand is removed after Ready");
-                Assert.That(worldEnd.ReachedReady, Is.True);
+                Assert.That(worldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "the ancestor without demand is removed");
+                Assert.That(worldEnd.ReachedReady, Is.False);
                 Assert.That(Director.ContainsScene("World"), Is.False);
             }
             finally
@@ -486,9 +484,9 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         });
 
-        /// <summary>ロード中の Remove の後、Ready の前の Add は次の世代の要求になり、その世代は残る。</summary>
+        /// <summary>ロード中の Remove の後、その個体が終わる前の Add は次の世代の要求になり、その世代は残る。</summary>
         [UnityTest]
-        public IEnumerator AddAfterDeferredUnload_GetsNextGeneration()
+        public IEnumerator AddAfterRemoveWhileLoading_GetsNextGeneration()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -501,8 +499,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(next.Instance, Is.Not.SameAs(first.Instance), "the second Add is for the next generation");
             Director.SceneLoadGates.Remove("Solo");
             gate.TrySetResult();
-            await Within(first);
-            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "the deferred instance is removed");
+            Assert.That((await Within(first.Outcome)).End?.Reason, Is.EqualTo(SceneEndReason.Removed), "the first request ends with its instance");
+            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "the loading instance is removed");
             var current = await Within(next);
             await HoldAsync("the next generation stays", () => current.IsAvailable && ReferenceEquals(Scenes.Find("Solo"), current));
             Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(2));

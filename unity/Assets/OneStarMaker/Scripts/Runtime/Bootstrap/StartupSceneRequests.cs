@@ -12,7 +12,7 @@ namespace OneStarMaker.Runtime
     /// <summary>
     /// 起動処理が出す Scene の要求の結果を、起動の成否と元の失敗へ写す。状態を持たず、Unity の API を呼ばない。
     /// <para>
-    /// <see cref="IScenes"/> の要求は個体の終わりで決着し、祖先と群の片付けはその後に続く。起動処理は失敗の直後に content directory を
+    /// <see cref="IScenes"/> の要求は個体の終わりで決着し、祖先の片付けはその後に続く。起動処理は失敗の直後に content directory を
     /// 閉じるので、ここで片付けの終わりまで待つ。失敗は包まず、元の例外の object をそのまま投げる（起動の失敗の log と receipt が読む）。
     /// </para>
     /// <para>
@@ -44,7 +44,7 @@ namespace OneStarMaker.Runtime
 
             if (outcome.Status == SceneRequestStatus.Ready && await WaitAncestorsReady(instance))
             {
-                // Ready の前に Remove の印が付いた個体は、Ready の後に外れる。外れ終わるまで待つ。
+                // Ready の通知の中で外された個体は、外れ終わるまで待つ。
                 if (instance.IsClosing)
                 {
                     await Remove(director, instance, startupToken);
@@ -54,30 +54,18 @@ namespace OneStarMaker.Runtime
                 return instance;
             }
 
-            await director.WhenGenerationSettled(instance);
+            await WaitCleanup(instance);
+            ThrowIfClosed(director, startupToken);
             if (outcome.End is { Reason: SceneEndReason.Removed })
             {
-                ThrowIfClosed(director, startupToken);
+                await Remove(director, instance, startupToken); // もう終わった撤去の結果を読む。解放の失敗は起動の失敗にする。
                 return instance;
             }
 
             var failure = FindOriginalFailure(instance);
-            if (failure != null)
-            {
-                // 別の要求が出した祖先は群が違い、自分の側の待ちだけでは祖先の解放が続いている。祖先の PreLoad に合流していた時は、
-                // 祖先の失敗が自分の Failure として届くので、失敗を持つ個体が自分でも祖先を見る。
-                await director.WhenFailedAncestorsSettled(instance);
-            }
-
-            ThrowIfClosed(director, startupToken);
             if (failure is OperationCanceledException)
             {
                 return instance;
-            }
-
-            if (failure == null && outcome.End is { Reason: SceneEndReason.Failed })
-            {
-                failure = outcome.CleanupFailure;
             }
 
             throw Rethrow(failure
@@ -86,26 +74,31 @@ namespace OneStarMaker.Runtime
         }
 
         /// <summary>
-        /// 個体を外し、部分木の撤去の結果が決まるまで待つ。既に外され始めた個体・終わった個体でも同じ。
+        /// 個体を外し、部分木の撤去の結果が決まるまで待つ。祖先も外れている途中なら、祖先と、その下のほかの Scene の片付けの終わりまで待つ。既に外され始めた個体・終わった個体でも同じ。
         /// 実体の解放の失敗は、包まれた元の例外を投げる。
         /// </summary>
         internal static async UniTask Remove(SceneDirector director, ISceneInstance scene, CancellationToken startupToken)
         {
+            Exception? failure = null;
             try
             {
                 await director.Remove(scene);
             }
             catch (SceneReleaseFailedException releaseFailure)
             {
-                ThrowIfClosed(director, startupToken);
-                throw Rethrow(releaseFailure.InnerException ?? releaseFailure);
+                failure = releaseFailure.InnerException ?? releaseFailure;
             }
             catch (ObjectDisposedException) when (director.Closed.IsCancellationRequested)
             {
                 // 閉鎖で打ち切られた。型は下で決める。
             }
 
+            await WaitCleanup((SceneInstance)scene);
             ThrowIfClosed(director, startupToken);
+            if (failure != null)
+            {
+                throw Rethrow(failure);
+            }
         }
 
         /// <summary>祖先の Ready を根に近い方から待つ。Ready に達せずに終わった祖先が在れば false。</summary>
@@ -129,35 +122,38 @@ namespace OneStarMaker.Runtime
         }
 
         /// <summary>
-        /// 元の失敗を、自分 → 自分の群 → 祖先（近い方から）の順に探す。必須の子が親や兄弟の失敗で閉じた時、自分の
-        /// <see cref="SceneInstance.Failure"/> は空である。群の根の Failure も、先に撤去が決まっていると空なので、群を先に見る。
+        /// 個体の終わりと、それに伴って閉じた祖先の全部の終わりを待つ。失敗した祖先のほかに、求める者が居なくなって閉じた祖先も在る。
+        /// Ready のまま残る祖先（ほかの要求が求めている）は待たない。
         /// </summary>
-        private static Exception? FindOriginalFailure(SceneInstance instance)
+        private static async UniTask WaitCleanup(SceneInstance instance)
         {
-            if (instance.Failure != null)
-            {
-                return instance.Failure;
-            }
-
-            if (instance.Group is { Failure: { } groupFailure })
-            {
-                return groupFailure;
-            }
-
+            await instance.WhenEnded;
+            var closing = new List<SceneInstance>(4);
             for (var ancestor = instance.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
             {
-                if (ancestor.Failure != null)
+                if (ancestor.IsClosing)
                 {
-                    return ancestor.Failure;
+                    closing.Add(ancestor);
                 }
             }
 
-            // 親が結ばれる前に閉じた個体は、生成の手順が選んだ祖先（根から順）だけを持つ。
-            for (var i = (instance.Lineage?.Count ?? 0) - 1; i >= 0; i--)
+            foreach (var ancestor in closing)
             {
-                if (instance.Lineage![i].Failure is { } lineageFailure)
+                await ancestor.WhenEnded;
+            }
+        }
+
+        /// <summary>
+        /// 元の失敗を、自分 → 祖先（近い方から）の順に探す。必須の子の失敗で閉じた親は、その子の例外を持つ。祖先の失敗で閉じた子は、
+        /// 失敗を持たない。隔離された名前の後ろで待っていた個体は、解放の例外を持つ。
+        /// </summary>
+        private static Exception? FindOriginalFailure(SceneInstance instance)
+        {
+            for (var at = instance; at != null; at = at.ParentCore)
+            {
+                if ((at.Failure ?? at.BlockedBy) is { } failure)
                 {
-                    return lineageFailure;
+                    return failure;
                 }
             }
 

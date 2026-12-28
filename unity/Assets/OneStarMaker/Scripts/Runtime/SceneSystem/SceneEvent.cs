@@ -16,10 +16,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>シーンが Stable に到達した（ロード完了）。</summary>
         Added,
 
-        /// <summary>シーンがアンロード完了した（辞書から除去済み）。</summary>
+        /// <summary>OnLoaded を終えていた個体が、片付けを全部終えた（名前の枠を空けた後）。</summary>
         Removed,
 
-        /// <summary>キャンセルによるクリーンアップが完了した。</summary>
+        /// <summary>OnLoaded を終える前に閉じた個体が、片付けを全部終えた（名前の枠を空けた後）。</summary>
         CancelCleanedUp,
 
         /// <summary>

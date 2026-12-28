@@ -29,8 +29,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
     }
 
     /// <summary>
-    /// HANDOFF（K1b）§5 の台本の全部と golden の表。台本は宣言の表で、期待（答え）は書かない（比べるだけ）。
-    /// K1a の契約の例と await の地図を写した台本の期待は KernelCopyCases（.NET で既定の中核に当てる）。
+    /// 台本の全部と golden の表。台本は宣言の表で、期待（答え）は書かない（比べるだけ）。
+    /// 契約の例と await の地図を写した台本の期待は KernelCopyExpectations（.NET で中核に当てる）。
     /// </summary>
     internal static class ComparisonCases
     {
@@ -54,14 +54,11 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             int reach = -1, bool awaitMap = false)
             => new ComparisonScript(id, defs, steps, reach < 0 ? steps.Length - 1 : reach, ui, delta, null, awaitMap);
 
-        /// <summary>D1（HANDOFF §2.5）の 3 本。</summary>
-        internal static readonly string[] D1 = { "single_lifecycle", "child_end_restarts_parent", "required_child_failure_fails_parent" };
-
         internal static List<ComparisonScript> All()
         {
             var list = new List<ComparisonScript>();
             list.AddRange(K1aCopies());
-            list.AddRange(K1b());
+            list.AddRange(Added());
             list.AddRange(GeneratedCases.All());
             return list;
         }
@@ -166,8 +163,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             params ScriptStep[] before)
             => S(id, defs, Steps(OnStage(hookLabel, hook, ArmActionKind.RemoveAndHold, target), before, ScriptStep.Flow), awaitMap: true);
 
-        /// <summary>(b) K1b の台本（新しい物）。</summary>
-        internal static List<ComparisonScript> K1b()
+        /// <summary>(b) Director との比べのために足した台本。</summary>
+        internal static List<ComparisonScript> Added()
         {
             ScriptDefinition[] one = Defs("A");
             ScriptDefinition[] dem = Defs("P", "D:P:dem");
@@ -210,9 +207,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 S("addchild_before_parent_active", dem, Steps(Add("P"), Done("P#0", Pre), AddChild("P#0", "D"), Done("P#0", Phys),
                     Done("P#0", Logic), Done("P#0", Stab), flow), "Δ6"),
                 S("addchild_waiting_parent_removed", dem, Steps(Add("P"), Done("P#0", Pre), AddChild("P#0", "D"), Remove("P#0"), flow), "Δ6"),
-                // 親が Active の後・Ready の前（OnStabled の保持中）に閉じる形。受理の時は親が Active の前なので、Δ6 の (b) で D は
-                // 親の Ready を待ち、待っている間の閉じで (c) を通る。Δ6 を入れた変種（K1a の枠）では D は親の Active で PreLoad を
-                // 始めているので、同じ閉じで PreLoad の取消になり、(c) の違いが観測に出る（HANDOFF §7.1 の F2）。
+                // 親が Active の後・Ready の前（OnStabled の保持中）に閉じる形。D は親の Active で PreLoad を始めているので、PreLoad の取消になる。
                 S("addchild_waiting_parent_removed_in_stabled", dem, Steps(Add("P"), Done("P#0", Pre), AddChild("P#0", "D"),
                     Done("P#0", Phys), Done("P#0", Logic), Remove("P#0"), flow), "Δ6"),
                 S("addchild_after_parent_active", dem, Steps(Add("P"), flow, AddChild("P#0", "D"), flow), "Δ6"),
@@ -233,6 +228,15 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 S("two_requests_withdraw_second", one, Steps(Add("A"), Add("A"), Done("A#0", Pre), ScriptStep.Withdraw("A#0", 1), flow)),
                 S("remove_twice_while_unloading", one, Steps(Add("A"), flow, Remove("A#0"), Remove("A#0"), flow)),
                 S("state_notice_vs_transition", req, Steps(Add("P"), flow, Remove("P#0"), flow), ui: true),
+                // 祖先を作った要求が居なくなった後に、その祖先の hook が、頼まれていない取消の例外を自分で投げる。最後の 1 本は対照（頼まれた取消）。
+                S("own_cancel_after_creator_withdrawn", dem, Steps(Add("D"), Add("P"), ScriptStep.Withdraw("D#0", 0),
+                    Done("P#0", Pre, KernelStageResult.Canceled), flow, Add("P"), flow)),
+                S("own_cancel_after_creator_removed", dem, Steps(Add("D"), Add("P"), Remove("D#0"),
+                    Done("P#0", Pre, KernelStageResult.Canceled), flow, Add("P"), flow)),
+                S("own_cancel_reaches_joined_child", Defs("P", "C:P:dem", "D:P:dem"), Steps(Add("D"), Add("P"), Add("C"),
+                    ScriptStep.Withdraw("D#0", 0), Done("P#0", Pre, KernelStageResult.Canceled), flow)),
+                S("requested_cancel_is_not_a_failure", dem, Steps(Add("D"), ScriptStep.Withdraw("D#0", 0),
+                    Done("P#0", Pre, KernelStageResult.Canceled), flow)),
             };
         }
 
@@ -244,7 +248,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             "PreUnloading", "PreUnloaded", "Unloading", "Unloaded", "AfterUnloading",
         };
 
-        /// <summary>golden の表（AC-4 の (5)）。期待は既存の Director の test の言明と契約の行から起こした物。</summary>
+        /// <summary>golden の表。期待は、契約の行から起こした物。</summary>
         internal static List<GoldenCase> Golden()
         {
             return new List<GoldenCase>
@@ -253,36 +257,20 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     "SceneLifecycleManager の許可表の順（PreLoading → … → AfterUnloading）",
                     t => SameSequence(t.Flatten(TraceKind.Transition), LifecycleOrder.Select(s => "A#0:" + s))),
                 new GoldenCase("golden_notice", "single_lifecycle", TraceKind.Notice,
-                    "SceneDirector.Loading.cs:1320 の PreLoading の通知は遷移の前に出る（その場の状態は None）。他の通知の値は許可表の順に並ぶ",
-                    t =>
-                    {
-                        List<string> n = t.Flatten(TraceKind.Notice);
-                        if (n.Count == 0 || n[0] != "A#0:PreLoading@None") return "最初の通知が A#0:PreLoading@None でない: " + string.Join(", ", n);
-                        List<string> values = n.Select(x => x.Substring(0, x.IndexOf('@'))).ToList();
-                        List<string> order = LifecycleOrder.Select(s => "A#0:" + s).ToList();
-                        int at = -1;
-                        foreach (string v in values)
-                        {
-                            int i = order.IndexOf(v);
-                            if (i <= at) return "通知の値が許可表の順に並ばない: " + string.Join(", ", values);
-                            at = i;
-                        }
-
-                        return null;
-                    }),
+                    "状態を書いてから通知を出す（通知の時点の状態は、通知の値と同じ）。通知は許可表の順に、全部の状態で 1 回ずつ出る",
+                    t => SameSequence(t.Flatten(TraceKind.Notice), LifecycleOrder.Select(s => "A#0:" + s + "@" + s))),
                 // 歩: 0 Add(D)（P を自動生成）、1 P の PreLoad を成功、2 Flow。
                 new GoldenCase("golden_stage", "auto_ancestor_child_preload_order", TraceKind.Stage,
-                    "SceneFailureReclaimTests.cs:270-291（子の PreLoad の間、親は PreLoaded のまま。親の実体のロードは子の PreLoad の後）",
+                    "需要で作る子の PreLoad は、親が Active（親の OnLoaded の後）になってから始まる",
                     t => At(t, 0, "最初の歩で始まる段は P の PreLoad だけ", v => v.StagesOf("P#0").SequenceEqual(new[] { "PreLoad" })
                              && v.NoStageStarted("D#0"))
-                         ?? At(t, 1, "P の PreLoad の後に D の PreLoad が始まり、P の実体のロードはまだ始まらない",
-                             v => v.StagesOf("D#0").SequenceEqual(new[] { "PreLoad" }) && !v.Started("P#0", "PhysicalLoad"))
-                         ?? At(t, 2, "P の実体のロードは D の PreLoad の後（Flow の中）で始まる", v => v.Started("P#0", "PhysicalLoad"))),
+                         ?? At(t, 1, "P の PreLoad の後に P の実体のロードが始まり、D の段はまだ始まらない",
+                             v => v.Started("P#0", "PhysicalLoad") && v.NoStageStarted("D#0"))
+                         ?? At(t, 2, "D の PreLoad は P の OnLoaded の後（Flow の中）で始まる", v => v.Started("D#0", "PreLoad"))),
                 new GoldenCase("golden_pending", "auto_ancestor_child_preload_order", TraceKind.Pending,
-                    "SceneFailureReclaimTests.cs:270-291（同上。子の PreLoad の保持中に、親の段は走っていない）",
+                    "同上（P が Active になる前に、D の段は走っていない）",
                     t => At(t, 0, "P の PreLoad だけが走っている", v => v.PendingAll().SequenceEqual(new[] { "P#0.PreLoad" }))
-                         ?? At(t, 1, "D の PreLoad だけが走っている（P の実体のロードは走っていない）",
-                             v => v.PendingAll().SequenceEqual(new[] { "D#0.PreLoad" }))
+                         ?? At(t, 1, "P の実体のロードだけが走っている", v => v.PendingAll().SequenceEqual(new[] { "P#0.PhysicalLoad" }))
                          ?? At(t, 2, "Flow の後は走っている段が無い", v => v.PendingAll().Count == 0)),
                 // 歩: 0 Add(A)、1 PreLoad、2 実体のロード、3 論理の段を失敗、4 実体の解放を失敗、5 Add(A)。
                 new GoldenCase("golden_lifecycle", "load_failure_then_release_failure", TraceKind.Lifecycle,
@@ -296,7 +284,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 new GoldenCase("golden_outcome", "load_failure_then_release_failure", TraceKind.Outcome,
                     "同上（要求は Failed と CleanupFailure の両方で決着し、次の Add はすぐ拒否される）",
                     t => At(t, 4, "要求は「失敗」と解放の失敗の印で決着する", v => v.Outcome("r0") == "NotReady(Failed)+RF")
-                         ?? At(t, 5, "次の Add は拒否される", v => v.Outcome("r1") == "Rejected" && v.OutcomeTarget("r1") == "-")),
+                         ?? At(t, 5, "次の Add は拒否される", v => v.Outcome("r1") == "Rejected(ReleaseFailed by A)" && v.OutcomeTarget("r1") == "-")),
                 new GoldenCase("golden_quarantine", "load_failure_then_release_failure", TraceKind.Quarantine,
                     "同上（SceneRejectReason.ReleaseFailed。解放の失敗の前は隔離されない）",
                     t => At(t, 3, "解放の失敗の前は隔離が無い", v => !v.Quarantined("A"))
@@ -310,7 +298,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                          ?? At(t, 3, "A#0 は終わる", v => v.Ended("A#0"))),
                 // 歩: 0 Arm（C の OnStabled の開始で C の Remove を出して決着まで保持）、1 Add(P)、2 Flow。
                 new GoldenCase("golden_script", "required_stabled_awaits_own_removal", TraceKind.Script,
-                    "05-scene.md:815-818（hook の中から、自分の個体の Ready に依存する完了を await すると止まる。必須の子の Remove は親の "
+                    "05-scene.md の「OnStabled で待つ操作」（自分の個体の Ready に依存する完了を await すると止まる。必須の子の Remove は親の "
                     + "Ready まで遅れ、親の Ready は子の OnStabled の戻りを待つ）",
                     t => SameSequence(t.Flatten(TraceKind.Script), new[] { "Stopped" })
                          ?? At(t, 2, "最後の歩の静まりで止まる", v => v.Stopped)),

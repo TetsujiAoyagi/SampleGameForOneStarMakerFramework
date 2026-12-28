@@ -112,9 +112,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         private SceneContext? _context;
         private bool _disposed;
 
-        // 生成した Director の閉鎖。フックの復帰後に状態を進める前に確かめ、解体済みの個体を遷移させない。
-        // 遷移の所有者（SceneLifecycleManager を持つこの型と Director）は変えない。ISceneQuery 以外の Director への依存は持たない。
-        private CancellationToken _directorClosed;
+        /// <summary>破棄が始まった（Game が Dispose(bool) で base を呼ばなくても立つ）。以後に読めた asset は、受け取らずに返す。</summary>
+        private bool _released;
 
         // 生成した Director が登録の直後に注入する個体の入口（BindAssets と同じ時点）。偽の Director が作る個体には入らない。
         private IScenes? _scenes;
@@ -177,10 +176,13 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// このシーンスコープでアセットをロードする。手動で AssetOwner.Scene を渡す必要をなくしリーク誤りを防ぐ。
+        /// この SceneBase が破棄された後は、始めずに <see cref="OperationCanceledException"/> で終わる。待っている間に破棄されれば、
+        /// 読めた handle を返してから <see cref="OperationCanceledException"/> で終わる（個体が終わった後に asset を残さない）。
+        /// <see cref="Assets"/> と <see cref="SceneAssetOwner"/> を直接使うロードには、この約束は無い。
         /// </summary>
         protected UniTask<IAssetHandle<T>> LoadSceneScopedAssetAsync<T>(AssetKey key, CancellationToken ct = default)
             where T : UnityEngine.Object
-            => Assets.LoadAssetAsync<T>(key, SceneAssetOwner, ct);
+            => _released ? AbandonedLoad<T>() : KeepWhileAlive(Assets.LoadAssetAsync<T>(key, SceneAssetOwner, ct));
 
         /// <summary>
         /// この Scene の SceneResource が宣言した付随 asset を、名前でこの Scene 所有（<c>Scene(自分の identity)</c>）でロードする。
@@ -196,6 +198,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 所有者は宣言した node ではなく常に読む Scene なので、共有 asset は AssetManagement の canonical key の共有と
         /// 所有者ごとの参照で従来どおり数えられる（1 つの Scene を unload しても他の Scene の handle は有効）。
         /// 祖先でない node や未宣言の名前は、設定の誤りとして <see cref="ArgumentException"/> にする。
+        /// 破棄の後の扱いは <see cref="LoadSceneScopedAssetAsync{T}"/> と同じ。
         /// </summary>
         protected UniTask<IAssetHandle<T>> LoadAttachedAssetAsync<T>(string ownerIdentity, string name, CancellationToken ct = default)
             where T : UnityEngine.Object
@@ -215,16 +218,51 @@ namespace OneStarMaker.Runtime.SceneSystem
                     $"Attached asset '{AttachedAssetDescription.LogicalKey(ownerIdentity, name)}' is not declared by scene '{SceneResource.Identity}' or one of its ancestors.",
                     nameof(name));
 
+            if (_released)
+            {
+                return AbandonedLoad<T>();
+            }
+
             // directory では logical key と起動時の Variant で引く（Full fallback は index の側）。
             // Addressables では宣言の参照から AssetKey を作る。どちらも所有者は読む Scene。
-            return _content.UseContentDirectory
+            return KeepWhileAlive(_content.UseContentDirectory
                 ? Assets.LoadContentAssetAsync<T>(AttachedAssetDescription.LogicalKey(ownerIdentity, name), _content.SceneVariant, SceneAssetOwner, ct)
-                : Assets.LoadAssetAsync<T>(AssetKey.FromDescription(description, _content.SceneVariant), SceneAssetOwner, ct);
+                : Assets.LoadAssetAsync<T>(AssetKey.FromDescription(description, _content.SceneVariant), SceneAssetOwner, ct));
+        }
+
+        private UniTask<IAssetHandle<T>> AbandonedLoad<T>() where T : UnityEngine.Object
+            => UniTask.FromException<IAssetHandle<T>>(ReleasedBeforeLoaded());
+
+        private OperationCanceledException ReleasedBeforeLoaded()
+            => new($"Scene '{_sceneResource.Identity}' was released before the asset was loaded.");
+
+        /// <summary>
+        /// 待っている間に破棄されていれば、読めた handle を返す。Scene 所有の asset の一括の返却は破棄の前に済んでいて、ここで返さなければ
+        /// 次に同じ名前で作った個体が終わるまで残る。
+        /// </summary>
+        private async UniTask<IAssetHandle<T>> KeepWhileAlive<T>(UniTask<IAssetHandle<T>> load) where T : UnityEngine.Object
+        {
+            IAssetHandle<T> handle = await load;
+            if (!_released)
+            {
+                return handle;
+            }
+
+            try
+            {
+                Assets.Release(handle);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+
+            throw ReleasedBeforeLoaded();
         }
 
         /// <summary>
         /// SceneDirector から AssetManagement を注入する。
-        /// LoadSceneBase 内で SceneBase 生成直後に 1 回だけ呼ばれる。
+        /// SceneBase 生成直後に 1 回だけ呼ばれる。
         /// 注入前に Assets へアクセスすると NullReferenceException になる。
         /// この overload は Addressables の読み口（Variant 無し）として binding を作る。テストの偽 Director が使う。
         /// </summary>
@@ -240,12 +278,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             _assets = assets ?? throw new ArgumentNullException(nameof(assets));
             _content = content;
         }
-
-        /// <summary>
-        /// 生成した Director の閉鎖の読取専用トークンを受け取る。BindAssets と同じく生成直後に 1 回だけ呼ばれる。
-        /// 渡されない個体（テストの偽 Director が作る個体）は閉鎖を見ない。
-        /// </summary>
-        internal void BindDirectorClosed(CancellationToken directorClosed) => _directorClosed = directorClosed;
 
         /// <summary>個体の入口を注入する。生成した Director が登録の直後に 1 回だけ呼ぶ（BindAssets と同じ時点）。</summary>
         internal void BindInstance(
@@ -307,72 +339,25 @@ namespace OneStarMaker.Runtime.SceneSystem
             return null;
         }
 
-        /// <summary>PreLoading → PreLoaded。Unity Scene ロード前の事前準備。</summary>
-        internal async UniTask ExecutePreLoad(CancellationToken ct)
-        {
-            _lifecycle.TransitionTo(SceneState.PreLoading);
-            await OnPreLoadedImpl(ct);
-            ThrowIfDirectorClosed();
-            _lifecycle.TransitionTo(SceneState.PreLoaded);
-        }
+        // hook を呼ぶだけの口。SceneState は中核の写し（SceneProjection）が進め、例外は段の実行（SceneStageRunner）が受ける。
 
-        /// <summary>Unity Scene ロード完了後のコールバック。状態遷移は SceneDirector が管理する。</summary>
-        internal async UniTask ExecuteLoaded(CancellationToken ct)
-        {
-            await OnLoadedImpl(ct);
-        }
-        
-        internal async UniTask ExecuteStabled()
-        {
-            await OnStabledImpl();
-        }
+        /// <summary>Unity Scene ロード前の事前準備。</summary>
+        internal UniTask ExecutePreLoad(CancellationToken ct) => OnPreLoadedImpl(ct);
 
-        /// <summary>PreUnloading → PreUnloaded。リソース解放の準備。キャンセル不可。</summary>
-        /// <param name="onHookFailure">
-        /// フック本体（の呼び出しと await）の例外を受ける。Director は全部の撤去（通常の撤去・取消の掃除・生成の失敗の回収）で渡し、
-        /// 例外を記録して握る。閉鎖の確認と正規の遷移（PreUnloaded）は通す。Director の閉鎖の後の例外は握らない（型ではなく閉鎖の状態で見る）。
-        /// </param>
-        internal async UniTask ExecutePreUnLoad(Action<string, Exception> onHookFailure)
+        /// <summary>Unity Scene ロード完了後のコールバック。</summary>
+        internal UniTask ExecuteLoaded(CancellationToken ct) => OnLoadedImpl(ct);
+
+        internal UniTask ExecuteStabled() => OnStabledImpl();
+
+        /// <summary>リソース解放の準備。キャンセル不可。</summary>
+        internal UniTask ExecutePreUnLoad()
         {
-            _lifecycle.TransitionTo(SceneState.PreUnloading);
             _rootObjects.Clear();
-            await InvokeUnloadHook(nameof(OnPreUnLoadedImpl), OnPreUnLoadedImpl, onHookFailure);
-            ThrowIfDirectorClosed();
-            _lifecycle.TransitionTo(SceneState.PreUnloaded);
+            return OnPreUnLoadedImpl();
         }
 
-        /// <summary>Unloaded（または LoadCanceled）→ AfterUnloading。最終クリーンアップ。キャンセル不可。</summary>
-        /// <param name="onHookFailure"><see cref="ExecutePreUnLoad"/> と同じ。</param>
-        internal async UniTask ExecuteAfterUnLoad(Action<string, Exception> onHookFailure)
-        {
-            _lifecycle.TransitionTo(SceneState.AfterUnloading);
-            await InvokeUnloadHook(nameof(OnAfterUnLoadedImpl), OnAfterUnLoadedImpl, onHookFailure);
-        }
-
-        /// <summary>
-        /// 片付けのフックを呼ぶ。フックの例外は handler へ渡して握る（投げたフックの残りは実行されない）。片付けの code の失敗は
-        /// 撤去を止めない（Framework の資源の解放と終端は続く。Game の独自の資源の漏れは Game の誤りとしてログで知らせる）。
-        /// </summary>
-        private async UniTask InvokeUnloadHook(string hookName, Func<UniTask> hook, Action<string, Exception> onHookFailure)
-        {
-            try
-            {
-                await hook();
-            }
-            catch (Exception ex) when (!_directorClosed.IsCancellationRequested)
-            {
-                onHookFailure(hookName, ex);
-            }
-        }
-
-        /// <summary>フックの待ちの間に Director が解体されていたら、状態を進めずに抜ける。</summary>
-        private void ThrowIfDirectorClosed()
-        {
-            if (_directorClosed.IsCancellationRequested)
-            {
-                throw new ObjectDisposedException(nameof(SceneDirector));
-            }
-        }
+        /// <summary>最終クリーンアップ。キャンセル不可。</summary>
+        internal UniTask ExecuteAfterUnLoad() => OnAfterUnLoadedImpl();
 
         // ─── Protected virtual hooks（サブクラスでオーバーライド） ───
 
@@ -430,6 +415,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         public void Dispose()
         {
+            _released = true;
             Dispose(disposing: true);
             GC.SuppressFinalize(this);
         }

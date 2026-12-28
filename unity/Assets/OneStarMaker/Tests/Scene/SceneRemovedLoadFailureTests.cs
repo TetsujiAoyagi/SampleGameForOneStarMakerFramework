@@ -27,7 +27,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private const string Fault = "PStabled";
 
-        // 手順が通る順。PLoad・NLoad は締切の後の Unity のロード、他は hook の中で止める。
+        // 手順が通る順。PLoad・NLoad はUnity ロードの開始の後の Unity のロード、他は hook の中で止める。
         private static readonly string[] Points = { "PLoad", "NLoad", "NLoaded", "NStabled", "PLoaded", "PStabled" };
 
         private IScenes Scenes => Director;
@@ -197,6 +197,20 @@ namespace OneStarMaker.Tests.SceneSystem
             return run;
         }
 
+        /// <summary>
+        /// 読んだ世代はちょうど 1 回返し、読み始めていない世代は返さない。AssertOnce の「高々 1 回」だけでは、解放を飛ばして終端を公開する
+        /// 誤り（解放の記録が無いと AssertOrder も順を見ない）を見逃す。
+        /// </summary>
+        private void AssertReleasedWhatWasLoaded(Run run, string point)
+        {
+            foreach (var id in new[] { "P", "N", "M" })
+            {
+                var loaded = Director.UnitySceneLoadCallCounts.TryGetValue(id, out var loads) ? loads : 0;
+                Assert.That(loaded, Is.EqualTo(point == "PLoad" && id != "P" ? 0 : 1), Snapshot(run.Scenario + " loads of " + id));
+                Assert.That(Count("release:" + id), Is.EqualTo(loaded), Snapshot(run.Scenario + " released exactly what was loaded: " + id));
+            }
+        }
+
         /// <summary>一回性: OnLoaded を正常に終えた世代は OnPreUnLoaded がちょうど 1 回、PreUnload と解放は高々 1 回。</summary>
         private void AssertOnce(Run run)
         {
@@ -244,7 +258,7 @@ namespace OneStarMaker.Tests.SceneSystem
         /// <summary>残りが 0: 進行中の操作と撤去の所有が 0、生きている世代の数。</summary>
         private async UniTask AssertNothingLeftAsync(Run run, int liveGenerations)
         {
-            await WaitAsync(run.Scenario + " nothing in flight", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
+            await WaitAsync(run.Scenario + " nothing in flight", () => Director.OpenStageCount == 0 && Director.OpenRequestCount == 0 && Director.OpenRemovalCount == 0);
             Assert.That(Director.LiveGenerationCount, Is.EqualTo(liveGenerations), Snapshot(run.Scenario + " live generations"));
         }
 
@@ -259,9 +273,9 @@ namespace OneStarMaker.Tests.SceneSystem
         }
 
         /// <summary>
-        /// AC1: ロード中に Remove(P) し、P の OnStabled が投げる。P・N・M が終わり、要求と Remove が決着する。
-        /// P は Failed（投げた例外）で Ready に達せず、N・M は ParentRemoved、要求は SceneNotReadyException（Failed）、
-        /// Remove の await は例外なく Failed の SceneEnd を返す。
+        /// AC1: ロード中に Remove(P) し、P の OnStabled が（始まっていれば）投げる。P・N・M が終わり、要求と Remove が決着する。
+        /// 外した後に OnStabled は始まらない。始まっていた OnStabled の例外は、先に決まった終わりを変えない。
+        /// P は Removed で Ready に達せず、N・M は ParentRemoved、要求は SceneNotReadyException（Removed）、Remove の await は例外なく Removed を返す。
         /// </summary>
         [UnityTest]
         public IEnumerator Remove_DuringLoad_ThenOwnOnStabledThrows_Converges([ValueSource(nameof(Points))] string point)
@@ -272,18 +286,12 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertOrder(run, withRoot: false);
             await AssertNothingLeftAsync(run, liveGenerations: 1);
 
-            // この木では外す時点のどれでも P・N・M の Unity のロードは終わり、解放の失敗も入れないので、
-            // 何も残さずに終えた実装は各世代をちょうど 1 回解放する。AssertOnce の「高々 1 回」だけでは、
-            // 解放を飛ばして終端を公開する誤り（解放の記録が無いと AssertOrder も順を見ない）を見逃す。
-            foreach (var id in new[] { "P", "N", "M" })
-            {
-                Assert.That(Count("release:" + id), Is.EqualTo(1), Snapshot(run.Scenario + " released exactly once: " + id));
-            }
+            AssertReleasedWhatWasLoaded(run, point);
 
-            Assert.That(_thrown, Is.Not.Null, run.Scenario + ": OnStabled of P threw");
+            Assert.That(_thrown != null, Is.EqualTo(point == Fault), run.Scenario + ": OnStabled of P runs only if it had started before the removal");
             var pEnd = await run.P.WhenEnded;
-            Assert.That(pEnd.Reason, Is.EqualTo(SceneEndReason.Failed), Snapshot(run.Scenario + " P reason"));
-            Assert.That(pEnd.Failure, Is.SameAs(_thrown), Snapshot(run.Scenario + " P failure"));
+            Assert.That(pEnd.Reason, Is.EqualTo(SceneEndReason.Removed), Snapshot(run.Scenario + " P reason"));
+            Assert.That(pEnd.Failure, Is.Null, Snapshot(run.Scenario + " P failure"));
             Assert.That(run.P.HasReachedReady, Is.False, Snapshot(run.Scenario + " P reached Ready"));
             Assert.That((await run.N.WhenEnded).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), Snapshot(run.Scenario + " N reason"));
             Assert.That((await run.M.WhenEnded).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), Snapshot(run.Scenario + " M reason"));
@@ -300,21 +308,21 @@ namespace OneStarMaker.Tests.SceneSystem
             }
 
             Assert.That(notReady, Is.Not.Null, Snapshot(run.Scenario + " request throws SceneNotReadyException"));
-            Assert.That(notReady!.End.Reason, Is.EqualTo(SceneEndReason.Failed), Snapshot(run.Scenario + " request end"));
+            Assert.That(notReady!.End.Reason, Is.EqualTo(SceneEndReason.Removed), Snapshot(run.Scenario + " request end"));
 
             // 決着済みなので例外なく戻る（例外ならここで test が落ちる）。
             var removed = await run.Removal!;
-            Assert.That(removed.Reason, Is.EqualTo(SceneEndReason.Failed), Snapshot(run.Scenario + " removal end"));
+            Assert.That(removed.Reason, Is.EqualTo(SceneEndReason.Removed), Snapshot(run.Scenario + " removal end"));
 
             await AssertNextGenerationReadyAsync(run);
         });
 
         /// <summary>
-        /// AC2: ロード中に Remove(P) し、何も投げない。P は Ready に達してから外れる（保留の消費は個体の Ready）。
-        /// 要求は P を返し、Remove は Removed・ReachedReady の SceneEnd を返す。
+        /// AC2: ロード中に Remove(P) し、何も投げない。P は Ready に達せず、今の段の戻りの後で外れる。
+        /// 要求は NotReady（Removed）、Remove は Removed の SceneEnd を返し、N・M は ParentRemoved で終わる。
         /// </summary>
         [UnityTest]
-        public IEnumerator Remove_DuringLoad_NoFault_ReachesReadyThenRemoved([ValueSource(nameof(Points))] string point)
+        public IEnumerator Remove_DuringLoad_NoFault_EndsWithoutReady([ValueSource(nameof(Points))] string point)
             => UniTask.ToCoroutine(async () =>
         {
             var run = await RunAsync("Remove", point, null);
@@ -322,11 +330,16 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertOrder(run, withRoot: false);
             await AssertNothingLeftAsync(run, liveGenerations: 1);
 
-            Assert.That(run.P.HasReachedReady, Is.True, Snapshot(run.Scenario + " P reached Ready"));
-            Assert.That(await run.Request, Is.SameAs(run.P), Snapshot(run.Scenario + " request returns P"));
+            AssertReleasedWhatWasLoaded(run, point);
+            Assert.That(run.P.HasReachedReady, Is.False, Snapshot(run.Scenario + " P reached Ready"));
+            var outcome = await run.Request.Outcome;
+            Assert.That(outcome.End?.Reason, Is.EqualTo(SceneEndReason.Removed), Snapshot(run.Scenario + " request end"));
+            Assert.That(outcome.End?.Failure, Is.Null, Snapshot(run.Scenario + " request failure"));
+            Assert.That((await run.N.WhenEnded).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), Snapshot(run.Scenario + " N reason"));
+            Assert.That((await run.M.WhenEnded).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), Snapshot(run.Scenario + " M reason"));
             var removed = await run.Removal!;
             Assert.That(removed.Reason, Is.EqualTo(SceneEndReason.Removed), Snapshot(run.Scenario + " removal end"));
-            Assert.That(removed.ReachedReady, Is.True, Snapshot(run.Scenario + " removal reached Ready"));
+            Assert.That(removed.ReachedReady, Is.False, Snapshot(run.Scenario + " removal reached Ready"));
 
             await AssertNextGenerationReadyAsync(run);
         });

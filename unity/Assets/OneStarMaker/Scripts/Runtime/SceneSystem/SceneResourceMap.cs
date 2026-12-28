@@ -42,6 +42,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             return resource;
         }
 
+        /// <summary>
+        /// <see cref="GetSceneResource"/> が返しうる物の全部（同じ identity は先の 1 つ）。寿命の中核が、定義の木を 1 回読むために使う。
+        /// </summary>
+        internal IReadOnlyCollection<SceneResource> RegisteredResources
+        {
+            get
+            {
+                EnsureDictionary();
+                return _dictionary!.Values;
+            }
+        }
+
         private void OnEnable()
         {
             BuildDictionary();
