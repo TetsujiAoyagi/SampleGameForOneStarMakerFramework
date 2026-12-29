@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Scene ロードテスト修正の差分レビュー完了。新 head の限定判定へ）
+- status: `D`（判定 C・証拠再監査・全回帰ゲート通過。保存と引渡し確認へ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -41,10 +41,11 @@
 - M6 の再取得原本は `phase-c-m6-retry-b5a4e0aa.json`。初回の反証は経緯として元の bundle に残し、判定と監査は同じ実装 head の再取得原本を使う。独立監査と再監査の所見は `phase-c-prime-r3-b5a4e0aa.json`。いずれもローカル固定済み（未昇格）。
 - 全回帰 `8be49d9c` の XML・終了記録・計時原本は `phase-c-regression-8be49d9c.json`。S5-c2 と develop の絞った診断の原本は `phase-c-regression-diagnostics-8be49d9c.json`。Scene 幅テストの固定修正差分と契約検査の取得案内は `phase-b-scene-width-70c315cf.json`。
 - テスト修正に対する発見 C と独立実装レビューの記録は `phase-c-scene-width-review-70c315cf.json`。ローカル固定済み（未昇格）。
+- 新 head の判定用限定 run は `phase-c-t1-70c315cf.json`。絞った全回帰ゲートの原本は `phase-c-scoped-regression-70c315cf.json`。これらと本票、最終再監査の所見を Phase D から取得確認する。
 - 引継ぎ票:
-  - 次の担当: 判定 C。
-  - 次の作業: 新実装 head の判定用 45 クラスを照合し、前 head の E1・負の対照を固定原本とともに C′ 再監査へ渡す。監査後、元の全回帰と失敗クラスの再検証を合わせてゲートを判定する。
-  - 必要な権限と停止規則: 取り直し範囲は §7。C′ に所見や全回帰の結果を渡さない。
+  - 次の担当: Phase D。
+  - 次の作業: 保存・取得と引渡しを確かめ、§9 の後続入力と恒久知見を移してから本票を削除する。PR #368 の最終 CI、head とゲートの対応を確認する。
+  - 必要な権限と停止規則: owner のマージ条件と合致した時に develop へマージし、S5-c2 の専用領域と Workflow task を閉じる。
 
 ## 1. 目的と対象外
 
@@ -515,7 +516,17 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 | M7b | AC4 / AC6 | `b5a4e0aa` | 再利用 |
 | M8 | AC3 / AC6 | `b5a4e0aa` | 再利用 |
 
+### 修正後の判定と全回帰ゲート
+
+- `70c315cf` の描画あり限定 45 クラスは 903 Passed、failed / skipped / Inconclusive 0。凍結必須 49 と追加対照 2 は前 head の原本と同じ完全名で全件通過した。step passed / exit 0、Unity と runner は自然終了。修正差分の再監査を突き合わせ、旧 head の E1 と 10 対照を再利用した。判定 C は GO。
+- 全回帰ゲートは通過（全件 `8be49d9c9411330816fe46ca1400e5dddd1a5754` + 絞った run `70c315cf9d65ca873b6649ea5be2b43a501e13c4`）。描画あり EditMode、同じ Unity 6000.6.9f1。絞った `OneStarMaker.Tests.AssetManagement.ContentSceneLoadWidthTests` は 19 Passed、failed / skipped / Inconclusive 0。watcher 0、step passed / exit 0、Unity exit 0 の自然終了。runner の実行は約 26 秒。
+- 全件からの差分は文書と失敗したテストクラスの待機だけ。元の全件で当該クラスの Passed はすべて同名で Passed のまま、Failed 4 件も同名で Passed。旧全件の終了確認と計時、絞った run の原本は §0 の案内に置く。owner の指示に従い、全件の採取 1 回と、失敗クラスの再検証 1 回を採用した。
+
 ## 8. Phase C'
+
+### Scene 幅テスト修正後の再監査
+
+- `70c315cf` の再監査は PASS、阻害なし。前巡の独立した監査担当が自身の旧監査、固定修正差分と新しい限定 run の原本から確認した。903 完全名の一致、凍結 leaf、自然終了を確認し、旧 head の E1 と 10 対照の再利用を認めた。所見は Phase D で本票と固定する。
 
 ### Revision 3 の独立証拠監査
 
@@ -541,7 +552,7 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 
 ## 9. Phase D
 
-未着手。証拠の保存・取得・引渡しを確認してから harvest、削除、task 終了を行う。
+全回帰ゲート通過。証拠の保存・取得・引渡しを確認してから harvest、削除、task 終了を行う。
 
 - HANDOFF を削除する前に、現在の Trim / Evict が候補ごとに `MeasureManagedUsage()` で使用量を再計測する事実と、大規模 cache での transaction 保持時間の計測・短縮の課題を [Play Content Resolution program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の (bn) に移す。
 - R4-1 は [S5 program §8](EDITOR_WORKFLOW_PROGRAM.md#8-未確認) の S5-d の追加テスト入力に移す。確認 callback 内で A→B→A と保存し、旧確認の承認で store を呼ばず、根の bytes を保ち、開始しなかった旨を表示することを確かめる。
