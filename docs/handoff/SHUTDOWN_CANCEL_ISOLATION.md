@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B（revision 1、実装完了）
+- status: revision 1、develop 統合後の差分レビュー済み
 - branch: claude/shutdown-cancel-isolation
-- implementation base commit: 5249e79ec44a696f792715bf833c4345dd6f2bb2
-- implementation head commit: この票を含む commit
+- implementation base commit: 194fe7873fe549f0e4b81c8222961e34cbbf3a54
+- implementation head commit: 59e29c3b89b6fe775806e0c01216448c782c8a6c
 - A3 凍結記録: 2026-12-25、owner の各計画の Phase A・B 実施指示により revision 1（計画 ff2503d4ad48bb725b55d5a71fa56ca68702f163）を凍結。§5 の限定経路・対象集合を含む。
 - risk: high
 - owner: root
 - created: 2026-12-25
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §04 の終了処理とサービスの解放契約
-- 取得案内: 凍結原本と実装結果、T0・T1 の原本は専用ツリー内で進行役が保持。store-not-migrated のため正式な保存・引渡しは未了。判定証拠と監査用入力は未生成。
-- 引継ぎ票: 次は固定した同一 head で発見 C と独立レビュー。C′ には PR と所見を渡さず、§0〜§5 の凍結条件と実装結果、実装差分と検査原本だけを使う。レビュー後は実装者と分けて判定 C。
+- 取得案内: 凍結原本は commit `c29584017c72882060599d3a079a7284caed1c4f`（当時の base `5249e79ec44a696f792715bf833c4345dd6f2bb2`）。統合後の T1 原本は同一 PC 向けにローカル固定済み。取得案内は同一 PC の進行役へ引き継ぎ、受け手による取得確認は未了。統合前の判定記録・原本は未取得。
+- 引継ぎ票: 次は統合後の固定 head で独立レビュー。凍結原本、統合後 base からの完全差分、所見を除いた実装結果と検査原本を使う。レビュー収束後に別セッションで判定 C の限定 run と P1/P2 を取り直し、証拠の監査、凍結済みの全 EditMode 回帰へ進む。Unity は graphics 有効、承認済みの sandbox 外実行を使う。
 
 ## 1. 目的と対象外
 
@@ -91,12 +91,15 @@
 - 実装担当は OpenAI GPT-6（Codex）。凍結 c2958401 の revision 1 を照合。起動トークンの Cancel だけを例外処理の対象にしました。失敗した各通知を個別に記録し、サービス、Director、資産とテレメトリの解放を初回の終了処理で続けます。
 - Unity 6000.6.9f1 EditMode（Windows、描画あり）。修正前は通知失敗の2件で、初回終了後にトークン源が残り、通知ごとの例外記録も不足。通知なしと正常通知の両ケースを含む159件が成功。修正後は Bootstrap と AssetManagementTests の161件が成功し失敗・不確定0件。自然終了、step passed、exitCode 0。
 - B 適応。正常通知それぞれの識別子と失敗・Flush の順を記録し、Flush 内でもサービスの解放・Director の閉鎖・資産の返却を観測。すべての検査は終了後に行う。製品差分なし。同じ Unity の161件を再実行し全件成功、自然終了、step passed、exitCode 0。
-- git diff --check、契約・文書監査はエラーなし。動作確認は対象なし。判定 C、証拠監査、全回帰は未実施。
+- B 出口の git diff --check、契約・文書監査はエラーなし。動作確認は対象なし。
+- 2026-12-29、公開 head `3e3be6406e27b454471996df2ff3c88b904c86d1` へ `develop` をマージ。`BeforeSceneLoadServiceStagingTests` の競合では、取消通知のテストと develop 側の UICommon 起動寿命のテストを保持した。
+- 統合後の T0 は契約・文書監査と差分検査が成功。T1 は §5 の filter、Unity 6000.6.9f1、Direct3D 11 で 173 Passed、失敗・スキップ・不確定 0。XML に AC1・AC2 の4ケース、既存の部分起動2件、競合解消で保持した UICommon テスト3件を確認。Unity は自然終了、watch・runner・step は exit 0、step は `passed`。
 
 ## 7. Phase C
 
-- 発見: 未実施
-- 判定: 未実施
+- 発見: Codex（OpenAI GPT-6）が統合後の差分を静的レビュー。`ReleaseAll` 内の `Cancel()` だけが例外隔離され、通知後のサービス、Director、資産、UI、Telemetry の順を維持する。公開 API・依存・所有境界の追加はなく、既存の起動 fixture がログ、初回の解放と二度目の呼び出しを観測する。Phase A revision 1 で進められる。差し戻しを要する指摘なし。
+- P1 は無保護の取消で `ReleaseAll` が中断し、外側の起動処理が例外を記録しても `CancelFailure_FirstCleanupReleasesResources` の初回終了後に CTS が残る。P2 は集約例外1件だけを記録すると、`CancelFailure_ReportsEachAndContinues` が要求する各例外のログと件数を満たさない。実行による反証確認は判定 C で行う。
+- 判定: 統合後は未実施。旧 PR 本文が参照した記録 commit `18fd967a001b4e332cd73341c2efcc69af03ace9` はこの環境と GitHub で取得できなかった。統合で Director、資産解放、対象 fixture と runner が変わったため、限定 run と P1/P2 を統合後の head で取得する。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
