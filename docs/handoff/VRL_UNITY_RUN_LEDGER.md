@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `C`（発見 C・独立レビュー・判定 C は済み。証拠の監査待ち）
+- status: `C`（発見 C・独立レビュー・判定 C・証拠の監査は済み。全回帰ゲート待ち）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
@@ -15,15 +15,16 @@
 - harvest to: `tools/Harness/README.md`、プログラム §4・§9
 - Phase A snapshot の取得案内・状態: 別の配布はしない。凍結の commit のこの文書と、上の base がその代わりになる（Git 外の補助入力なし）
 - Phase B result snapshot: 別の包みは作らない（判定 C の包みに、implementation head の版の §6 が入っている）
-- evidence bundle / C' blind bundle: ローカル固定済み（未昇格）。判定 C と証拠の監査で同じ包みを使う。取得案内は、主 checkout の Git 管理外の置き場の `vr-l-run-ledger-judgement-c-1.md`。別 process の fetch で読み戻した。次の担当の取得は未確認
+- evidence bundle / C' blind bundle: ローカル固定済み（未昇格）。判定 C と証拠の監査で同じ包みを使う。取得案内は、主 checkout の Git 管理外の置き場の `vr-l-run-ledger-judgement-c-1.md`。証拠の監査の担当が別の session で取得し、閲覧できた（確認済み）
 - 引継ぎ票:
-  - 次の担当: 証拠の監査。計画・実装・発見 C・独立レビュー・判定 C に関わっていない新しい session が行う。次の作業: 判定 C の包みが、凍結した AC1〜AC10 と P1〜P9 を満たすかを見る。
-  - 入力: 上の取得案内だけを渡す。この文書（所見と判定を含む）、PR、Git の履歴は読ませない。監査の担当は §8 へ直接書かず、結果を進行役へ返す。
-  - 権限: 包みの fetch と閲覧。test の再実行は必須にしない（流すなら offline だけ。`UnityRunLedger` は同じ PC で重ねない）。Unity は起動しない。
-  - その後: 監査が PASS なら、進行役が判定 C の所見と突き合わせ、最終の head で全回帰ゲートを 1 回流す。その run の 3 つの記録が本物の置き場に揃うかを確かめる（§5）。
+  - 次の担当: 全回帰ゲートの実行担当（実装に関わっていない新しい session）。次の作業: この checkout の HEAD で全回帰ゲートを 1 回流し、合否と試行の記録を §7 の「全回帰ゲート」に書く。読む範囲は §0、§2.4、§5、§7 の「全回帰ゲート」と、`flow.md` の「全回帰ゲート」、`tools/Harness/README.md` の全回帰・終了 stall・試行の記録の節。
+  - 起動の前: この PC に batch の `Unity.exe`、他の `run-tests.ps1`、重い検査が無い事を CIM で見る。居れば止めずに終わりを待つ。`UnityRunAttempts` の有無と中身の一覧を控える（まだ無いはずである）。
+  - 起動: `OSM_UNITY_ROUND=vr-l-gate-1` を設定した pwsh で `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <checkout の外の空の directory>` を 1 回。一巡の目的はこのゲートの 1 起動、上限は 1 回。終わるまで HEAD と作業ツリーを変えない。流し直しは進行役へ返してから決める。
+  - 終わった後: `flow.md` の合否の条件を全部照合する。別に、本物の置き場の start・launched・end の 3 file が同じ番号で揃い、§2.4 のとおりに読める事（`invocationId`・`head`・`round`・`argv`・`unityPid`・`outcome`・`step.path` と `step.sha256`）を見る。揃わなければ、ゲートの合否と別に B へ戻す。
+  - 出口: 証拠と、3 file の写しを `evidence stage` で保存して読み戻し、取得案内を README の定める所に置く。§7 を書き、この文書だけの記録 commit を切る。push・PR の状態ブロック・次の担当の起動は進行役がする。
   - 開始の照合（この文書を引き継ぐ担当）: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
   - 停止規則: §2.8 の停止規則と、§4 の「Phase A へ差し戻す条件」。
-  - 引き渡さないもの: 証拠の監査へ、発見 C・独立レビュー・外部実装レビュー・判定 C の所見と判定を渡さない。
+  - 引き渡さないもの: なし（監査は済んだ）。
 
 着手の根拠: プログラムは VR-L を「手動の往復や未報告の試行が問題になった時」とし、判定 C に達する 3 スライスの集計の後に決めるとしていた。owner が 2026-12-29 に着手（Phase A の A3 統合まで）を指示した。集計を待たない。
 
@@ -422,7 +423,7 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 
 | # | 内容 | 送り先 |
 |---|---|---|
-| R1 | `core.longpaths` の無い repo で、260 文字を超える未追跡 file は、`ls-files` が標準エラーに出して終了コード 0 で返り、`untrackedCount=0` の `observed` になる（再現済み） | 既知の限界を README に足す（Phase D の harvest）。扱いは VR-1 |
+| R1 | `core.longpaths` の無い repo で、260 文字を超える未追跡 file は、`ls-files` が標準エラーに出して終了コード 0 で返り、`untrackedCount=0` の `observed` になる（再現済み） | プログラムの「VR-L から後続へ送る物」（Phase D の harvest）。README の既知の限界には、次に Harness を直す時に足す。扱いは VR-1 |
 | R2 | 同じ変更でも、利用者の diff の設定や省略の長さで `trackedDiffSha256` が変わりうる（再現済み）。違う変更が同じ値になる方向ではない | 同上（digest の不一致を、中身の違いと読まない） |
 | R3 | `ledger-source-has-a-time-limit` は、残った process を固定の印で探すので、同じ PC で重なると偽の赤になりうる。期限の無い実装では、赤にならず止まり続ける | test の改善（発見 C の F3 と一緒に扱う） |
 | R4 | 元の版の採取 → project lock の確認、の順序を守る test が無い（逆にしても全部通る）。今の実装の順序は正しい | test の改善 |
@@ -432,7 +433,13 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
   - 見られなかった範囲: Unity の test・Build、本物の置き場への書込み、実の console の Ctrl+C、電源断、disk の満杯、機械検査（Git の履歴が入力に無い）。
   - 担当・モデル: 計画・実装・発見 C に関わっていない新しい session、Opus 5.6・Anthropic。計画・実装と同じ系列なので、共通の盲点がありうる。
 - 発見 C と独立レビューの突き合わせ: 食い違いは無い。両方が挙げたのは状態の文書の古さと、期限の test が環境に左右される事の 2 点で、どちらも阻害ではない。
-- 証拠の監査: 未実施
+- 証拠の監査: **PASS（1 巡目、阻害 0 件）**。対象は判定 C と同じ base / head と包み。監査の担当が取得案内だけで包みを取得した（検証付きの fetch が `passed`）。
+  - 確かめた事: 19 run の head・file・終了コード・件数が凍結条件と合う。名指しの test 19 本が全部 `PASS`。P1〜P9 は言明の誤りだけを入れ、赤はその誤りによる。別に誤りの変種 18 本を head の写しで流し、17 本が対応する test で赤になった。
+  - 後続へ送る物（凍結条件への違反ではない）: 既定の provider の test は既定値と同じ `EditMode` を渡すので、`platform` を固定で書く実装を見分けない（今の code は正しい。test の改善へ）。判定の `run.json` に pwsh・Git・OS の版が無い。
+  - 見られなかった範囲: 包みの計画が凍結の commit と同じか（下の突き合わせで確かめた）、`reviewedDigest` と CI。
+  - 担当・モデル: 計画・実装・レビュー・判定に関わっていない新しい session、Opus 5.6・Anthropic。同じ系列なので、共通の盲点がありうる。blind は充足。
+- 判定 C と証拠の監査の突き合わせ（進行役）: 食い違いは無い。AC1〜AC10 の成立と P1〜P9 の赤は一致し、どちらも阻害 0 件。包みの計画の §1〜§5 は凍結の commit `08907100a681e958747e5f7a9a0b898fc09bbfb5` と同じである事を git で確かめた。`reviewedDigest` は発見 C が head で一致を確かめている。検証の後に code は変わっていない。未解決の阻害の指摘は無い。
+- README を今は直さない理由: `tools/Harness/` は README も runner の入力と選別の digest に入り、直すと判定 C の限定 run と patch の全部が取り直しになる。節そのもの（置き場・形・読み方・既知の限界）は実装の commit で入っている。
 
 ## 9. Phase D
 
