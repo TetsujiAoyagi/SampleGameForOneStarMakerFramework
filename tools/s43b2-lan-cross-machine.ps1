@@ -566,7 +566,7 @@ function Read-State([psobject]$Context, [psobject]$Session) {
 
 function Start-Acquire([psobject]$Context, [psobject]$Session, [string]$Name) {
     $before = Read-State $Context $Session
-    $sent = Send-ScenarioEditor $Context $Session -Code "return $script:launcher.Start().ToString();"
+    $sent = Send-ScenarioEditor $Context $Session -Code "return $($acquire.Start).ToString();"
     if ($Context.DryRun) { return 0 }
     $operation = if ($sent.Answered -and "$($sent.Value)" -match '^\d+$') { [int]$sent.Value } else { $before.Last + 1 }
     Save-Json $Context "$Name-start.json" ([ordered]@{ before=$before.Raw; answered=[bool]$sent.Answered; value="$($sent.Value)"; operation=$operation; utc=[DateTime]::UtcNow.ToString('o') })
@@ -1010,7 +1010,7 @@ function Invoke-StallObservation([psobject]$Context, [psobject]$Session, [string
         if ($row.connections.establishedUnity -gt 0) { $seenEstablished = $true }
         if ($row.operation -eq $operation -and $row.delivered -gt $lastDelivered) { $lastDelivered = $row.delivered; $lastIncreaseMs = $row.ms }
         if ($Cancel -and -not $cancelSent -and $seenEstablished -and $lastDelivered -gt 0) {
-            $sent = Send-ScenarioEditor $Context $Session -Code "var sent = System.DateTime.UtcNow.ToString(`"o`"); $script:launcher.Cancel(); return sent;"
+            $sent = Send-ScenarioEditor $Context $Session -Code "var sent = System.DateTime.UtcNow.ToString(`"o`"); $($acquire.Cancel); return sent;"
             $obs.cancel = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; ms=$clock.ElapsedMilliseconds }
             $cancelSent = $true
         }

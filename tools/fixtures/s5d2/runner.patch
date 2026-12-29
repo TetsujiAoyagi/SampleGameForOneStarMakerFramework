@@ -59,7 +59,7 @@ diff --git a/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs b/u
 new file mode 100644
 --- /dev/null
 +++ b/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,96 @@
 +#nullable enable
 +
 +using System.Collections.Generic;
@@ -101,18 +101,33 @@ new file mode 100644
 +
 +        private static void Observe(PlayModeStateChange change)
 +        {
-+            var scene = SceneManager.GetActiveScene();
++            if (change != PlayModeStateChange.ExitingEditMode && change != PlayModeStateChange.EnteredPlayMode) return;
++            const string controllerName = "UnityEngine.TestTools.TestRunner.PlaymodeTestsController";
++            var scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt)
++                .Where(scene => scene.isLoaded && scene.name.StartsWith("InitTestScene", System.StringComparison.Ordinal)).ToArray();
++            var controllers = scenes.SelectMany(scene => scene.GetRootGameObjects())
++                .SelectMany(root => root.GetComponentsInChildren<Component>(true))
++                .Where(component => component != null && component.GetType().FullName == controllerName).ToArray();
 +            var framework = typeof(PlayEntry).Assembly;
 +            var flags = BindingFlags.NonPublic | BindingFlags.Static;
-+            var testRunner = framework.GetType("OneStarMaker.Editor.Play.PlayTestRunner", true)!;
++            var entry = framework.GetType("OneStarMaker.Editor.Play.PlayEntryInterceptor", true)!;
++            var hostAccess = framework.GetType("OneStarMaker.Editor.Play.PlayHostAccess", true)!;
++            var pinned = framework.GetType("OneStarMaker.Editor.Play.PlayEntrySelection", true)!;
++            var collect = entry.GetMethod("CollectFacts", flags, null, new[] { hostAccess, typeof(bool), pinned }, null)!;
++            var facts = collect.Invoke(null, new object?[] { hostAccess.GetProperty("Default", flags)!.GetValue(null), false, null })!;
++            var entryExcluded = (bool)facts.GetType().GetProperty("IsTestRunnerScene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(facts)!;
 +            var gameView = framework.GetType("OneStarMaker.Editor.Play.PlayStateGameView", true)!;
-+            var components = scene.isLoaded ? scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Component>(true))
-+                .Where(component => component != null).Select(component => component.GetType().AssemblyQualifiedName).ToArray()
-+                : System.Array.Empty<string>();
++            var inputs = gameView.GetField("EditorInputs", flags)!.GetValue(null)!;
++            var gameViewTestRunner = (System.Func<bool>)inputs.GetType().GetProperty("TestRunner",
++                BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inputs)!;
 +            Events.Add(new
 +            {
-+                change = change.ToString(), scene = scene.name, components,
-+                excluded = (bool)testRunner.GetMethod("IsActive", flags)!.Invoke(null, null),
++                change = change.ToString(),
++                scene = controllers.Select(component => component.gameObject.scene.name).FirstOrDefault() ?? SceneManager.GetActiveScene().name,
++                controllerType = controllers.Select(component => component.GetType().FullName).ToArray(),
++                controllerAssembly = controllers.Select(component => component.GetType().Assembly.GetName().Name).ToArray(),
++                entryExcluded,
++                gameViewExcluded = gameViewTestRunner(),
 +                gameViewCount = (int)gameView.GetProperty("Count", flags)!.GetValue(null),
 +            });
 +        }

@@ -299,6 +299,11 @@ namespace OneStarMaker.Editor.Play
             _pressFacts = null;
 
             var facts = TryCollectPinned(validateCandidate: true, out var failure);
+            if (facts?.PendingHost is { } pending)
+            {
+                _ports.ShowPendingHost(pending);
+                return;
+            }
             // 押した後に選択・宣言が変わった: 候補の有無より先に、押下の時点の facts で止める。
             var changed = PlayEntrySelection.Compare(_pinned, facts?.Selection);
             if (changed != null)

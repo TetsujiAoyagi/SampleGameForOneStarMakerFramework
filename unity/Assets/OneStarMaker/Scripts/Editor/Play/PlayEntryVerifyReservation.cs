@@ -35,13 +35,28 @@ namespace OneStarMaker.Editor.Play
 
         internal const string RefusalKey = "OSM.PlayEntry.VerifyRefusal.v1";
         private bool _reserved;
+        private bool _closedForReload;
+        private Action? _pending;
+
+        static PlayEntryVerifyReservation() => AssemblyReloadEvents.beforeAssemblyReload += () => Shared.CloseBeforeReload();
 
         internal bool IsReserved => _reserved;
+
+        // A reservation queued in this domain cannot begin once reload starts. A Verify already handed off owns its own completion.
+        internal bool CloseBeforeReload()
+        {
+            _closedForReload = true;
+            if (_pending == null) return false;
+            _pending = null;
+            _reserved = false;
+            return true;
+        }
 
         /// <summary>予約する。予約しなかった時は理由（予約済み、登録が使えない、表示した宣言が今の選択でない）。</summary>
         internal PlayRefusal? Reserve(string shownDeclaration, PlayEntryVerifyPorts ports, string? shownPressId = null, string legacyJson = "")
         {
             if (ports == null) throw new ArgumentNullException(nameof(ports));
+            if (_closedForReload) return PlayRefusal.Create(PlayRefusalCode.ReloadInProgress, "Scripts are being reloaded; verify after the reload.");
             if (_reserved) return PlayRefusal.VerifyReserved();
             PlayEntryHost? host;
             try { host = ports.Host(); }
@@ -58,13 +73,22 @@ namespace OneStarMaker.Editor.Play
             if (shownPressId != null && recoveryId == null)
                 return PlayRefusal.Create(PlayRefusalCode.RecoveryUnavailable, "This Play record no longer offers Build with Verify Play.");
             _reserved = true;
-            try { ports.Schedule(() => _ = RunAsync(shownDeclaration, ports, recoveryId)); }
+            _pending = StartReserved;
+            try { ports.Schedule(StartReserved); }
             catch
             {
+                _pending = null;
                 _reserved = false;
                 throw;
             }
             return null;
+
+            void StartReserved()
+            {
+                if (_pending != StartReserved) return;
+                _pending = null;
+                _ = RunAsync(shownDeclaration, ports, recoveryId);
+            }
         }
 
         private async Task RunAsync(string declarationName, PlayEntryVerifyPorts ports, string? recoveryId)

@@ -249,7 +249,7 @@ namespace OneStarMaker.Editor.Play
         internal static void OnPlayModeStateChanged(PlayModeStateChange change) => OnPlayModeStateChanged(change, Transaction);
 
         internal static void OnPlayModeStateChanged(PlayModeStateChange change, PlayEntryTransaction transaction,
-            Func<PlayHostRead>? readHost = null)
+            Func<PlayHostRead>? readHost = null, Action? openWindow = null)
         {
             switch (change)
             {
@@ -263,9 +263,9 @@ namespace OneStarMaker.Editor.Play
                     PlayEntryRecord.ClearActiveAdmission();
                     PlayEntryRecord.MarkEnteredPlay(EditorApplication.timeSinceStartup, true);
                     // 窓は登録が Ready で、この Play が入口の計画を書いた押下の Play の時だけ（古い record の存在を押下とみなさない）。
-                    if ((readHost ?? Access.Read)().IsReady && !Application.isBatchMode
+                    if ((readHost ?? Access.Read)().IsReady && (openWindow != null || !Application.isBatchMode)
                         && PlayEntryRecord.Load()?.policy.rule != nameof(PlayEntryRule.TestRunnerScene))
-                        PlayEntryWindow.OpenOncePerSession();
+                        (openWindow ?? PlayEntryWindow.OpenOncePerSession)();
                     break;
                 }
                 case PlayModeStateChange.EnteredEditMode:
@@ -362,7 +362,7 @@ namespace OneStarMaker.Editor.Play
             var facts = new PlayEntryFacts { IsTestRunnerScene = isTestRunner };
             if (facts.IsTestRunnerScene) return facts;
 
-            var registration = pinned == null ? access.Read() : PlayHostRead.Ready(pinned.Host);
+            var registration = pinned == null ? access.Read() : access.ReadPinned(pinned.Host);
             if (registration.IsUnadopted)
             {
                 facts.HostUnadopted = true;

@@ -169,14 +169,36 @@ namespace OneStarMaker.Editor.Play
             var beforeCheck = BeforeTargetCheckForVerification;
             var completionConsumed = CompletionConsumedForVerification;
             var cancel = new CancellationTokenSource();
+            var token = cancel.Token;
+            var admission = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var admissionRequested = false;
             _cancel = cancel;
-            _worker = Task.Run(() => Work(action, accepted, bytes, beforeCheck, configure, cancel.Token));
+            _worker = Task.Run(() => Work(action, accepted, bytes, beforeCheck, RequestAdmission, configure, token));
             _status = new PlayEntryCommandResult(PlayEntryCommandStatus.Started);
             Pending.Add(this);
             EditorApplication.update += Complete;
 
+            async Task<bool> RequestAdmission()
+            {
+                // Reload can wait for the worker on the main thread, so cancellation must also release its admission wait.
+                using var registration = token.Register(() => admission.TrySetCanceled(token));
+                Volatile.Write(ref admissionRequested, true);
+                return await admission.Task.ConfigureAwait(false);
+            }
+
             void Complete()
             {
+                if (Volatile.Read(ref admissionRequested) && !admission.Task.IsCompleted)
+                {
+                    try
+                    {
+                        // The Editor reads the current host and saved selection together before granting the worker access.
+                        admission.TrySetResult(ContentDeliverySettings.AdmitCacheOperation(() =>
+                            !token.IsCancellationRequested && _readHost() is { IsReady: true } currentHost
+                            && TryReadTarget(currentHost, out _) is { } current && accepted.Same(current)));
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { admission.TrySetException(ex); }
+                }
                 var worker = _worker;
                 if (worker == null || !worker.IsCompleted) return;
                 EditorApplication.update -= Complete;
@@ -223,31 +245,35 @@ namespace OneStarMaker.Editor.Play
                 ObservationMessage = result.Message;
             }
             if (!observation) { Operation = result.Operation; Write = result.Write; OperationMessage = result.Message ?? ""; }
-            _status = new PlayEntryCommandResult(result.Operation?.Status switch
+            _status = result.Write?.Status switch
             {
-                ContentCacheOperationStatus.Busy => PlayEntryCommandStatus.Busy,
-                ContentCacheOperationStatus.Canceled => PlayEntryCommandStatus.Cancelled,
-                ContentCacheOperationStatus.Unavailable => PlayEntryCommandStatus.Unavailable,
-                _ when result.Read?.Status == ContentCacheObservationStatus.Busy => PlayEntryCommandStatus.Busy,
-                _ when result.Read?.Status == ContentCacheObservationStatus.Unavailable => PlayEntryCommandStatus.Unavailable,
-                _ when result.Cancelled => PlayEntryCommandStatus.Cancelled,
-                _ when result.Message != null => PlayEntryCommandStatus.Unavailable,
-                _ => PlayEntryCommandStatus.Completed,
-            }, result.Message ?? result.Read?.Reason ?? "");
+                ContentRootWriteStatus.Busy => new(PlayEntryCommandStatus.Busy, "Wait for the current cache operation and retry."),
+                ContentRootWriteStatus.RecordUnreadable => new(PlayEntryCommandStatus.Refused, "Check the shared record and cache permissions before retrying."),
+                _ => new PlayEntryCommandResult(result.Operation?.Status switch
+                {
+                    ContentCacheOperationStatus.Busy => PlayEntryCommandStatus.Busy,
+                    ContentCacheOperationStatus.Canceled => PlayEntryCommandStatus.Cancelled,
+                    ContentCacheOperationStatus.Unavailable => PlayEntryCommandStatus.Unavailable,
+                    _ when result.Read?.Status == ContentCacheObservationStatus.Busy => PlayEntryCommandStatus.Busy,
+                    _ when result.Read?.Status == ContentCacheObservationStatus.Unavailable => PlayEntryCommandStatus.Unavailable,
+                    _ when result.Cancelled => PlayEntryCommandStatus.Cancelled,
+                    _ when result.Message != null => PlayEntryCommandStatus.Unavailable,
+                    _ => PlayEntryCommandStatus.Completed,
+                }, result.Message ?? result.Read?.Reason ?? ""),
+            };
             if (Snapshot != null) PublishObservation(accepted, Snapshot, Stale);
             PresentationVersion++;
             _changed();
         }
 
-        private Completion Work(CacheWindowAction action, Target target, long bytes, Action? beforeCheck,
-            Action<ContentCacheStore>? configure, CancellationToken token)
+        private async Task<Completion> Work(CacheWindowAction action, Target target, long bytes, Action? beforeCheck,
+            Func<Task<bool>> admit, Action<ContentCacheStore>? configure, CancellationToken token)
         {
             var result = new Completion();
             try
             {
                 beforeCheck?.Invoke();
-                if (!ContentDeliverySettings.AdmitCacheOperation(() =>
-                    !token.IsCancellationRequested && TryReadTarget(target.Host, out _) is { } current && target.Same(current)))
+                if (!await admit().ConfigureAwait(false))
                 {
                     token.ThrowIfCancellationRequested();
                     return new Completion { Superseded = true };

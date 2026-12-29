@@ -107,7 +107,7 @@ return System.Text.Json.JsonSerializer.Serialize(definitions);
 '@)
 }
 
-function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [string]$Marker = '') {
+function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [string]$Marker = '', [switch]$PassThru) {
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "enter";')
     $observed = Wait-ScenarioEditor $Context $Session -Code $describe -TimeoutMs 120000 -Until {
         param($value)
@@ -116,6 +116,7 @@ function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [st
         return $state.playing -and (!$Marker -or $state.marker -eq $Marker)
     }.GetNewClosure()
     [void](Save-ScenarioArtifact $Context -Name "$Name-play.json" -Content $observed)
+    if ($PassThru) { return $observed }
 }
 
 function Invoke-PlayExit([object]$Context, [object]$Session, [string]$Name) {
@@ -142,15 +143,38 @@ return System.Text.Json.JsonSerializer.Serialize(new {
     record = OneStarMaker.Editor.Play.PlayEntry.ReadLastRecord().Json,
     declaration = UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.RunPurpose"),
     route = UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.Route"),
-    wait = UnityEditor.SessionState.GetString("OSM.ContentAcquire.RequestWait.v1", "")
+    wait = UnityEditor.SessionState.GetString("OSM.ContentAcquire.RequestWait.v1", ""),
+    bridge = UnityEditor.SessionState.GetString("OSM.ContentDelivery.PlayBridge.v1", ""),
+    windowOpened = UnityEditor.SessionState.GetBool("OSM.PlayEntry.WindowOpened", false),
+    playWindows = UnityEngine.Resources.FindObjectsOfTypeAll(typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly
+        .GetType("OneStarMaker.Editor.Play.PlayEntryWindow", true)).Length,
+    deliveryWindows = UnityEngine.Resources.FindObjectsOfTypeAll(typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly
+        .GetType("OneStarMaker.Editor.Play.ContentDeliveryWindow", true)).Length
 });
 '@
-    [void](Write-EditorResponse $Context $Session $Name $code)
+    $state = Write-EditorResponse $Context $Session $Name $code
     $cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)" -PathOnly
     $files = @(Get-ChildItem -LiteralPath $cacheRoot -File -Recurse -Force | Sort-Object FullName | ForEach-Object {
         @{ path = [IO.Path]::GetRelativePath($cacheRoot, $_.FullName); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
     })
-    [void](Save-ScenarioArtifact $Context -Name "$Name-cache.json" -Content (ConvertTo-Json -InputObject $files -Compress))
+    $cache = ConvertTo-Json -InputObject $files -Compress
+    [void](Save-ScenarioArtifact $Context -Name "$Name-cache.json" -Content $cache)
+    return @{ state=$state; cache=$cache }
+}
+
+function Assert-FixtureEditorExit($Exit) {
+    if (!$Exit.Signaled -or $Exit.ExitCode -ne 0 -or $Exit.Forced) { throw 'The fixture Editor did not exit normally.' }
+}
+
+function Assert-F0F1Prerequisites($Context) {
+    $records = Get-Content -LiteralPath (Join-Path $Context.RunRoot 'driver.jsonl') | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }
+    foreach ($case in 'F0','F1') {
+        $end = $records | Where-Object { $_['event'] -ceq 'case-end' -and $_['case'] -ceq $case } | Select-Object -Last 1
+        if (!$end -or $end['base'] -cne 'ok' -or $end['head'] -cne $Context.State.Commit -or
+            !$end['body'] -or !$end['body']['prerequisiteVerified']) {
+            throw "F2 requires a verified $case result for this commit in the same run."
+        }
+    }
 }
 
 $restoreCaseSettings = {
@@ -188,19 +212,41 @@ Add-ScenarioCase $scenario -Name F0 -Checkout E -Patches $project -After $restor
     if ($session.DryRun) { return @{ DryRun=$true } }
     try {
         Initialize-Fixture $context $session Unadopted
-        Read-PassiveArtifacts $context $session 'f0-before'
-        [void](Send-ScenarioEditor $context $session -Code @'
+        $before = Read-PassiveArtifacts $context $session 'f0-before'
+        $windows = $before.state | ConvertFrom-Json
+        if ($windows.windowOpened -or $windows.playWindows -ne 0 -or $windows.deliveryWindows -ne 0) {
+            throw 'F0 requires the unadopted Editor to start without either Play window.'
+        }
+        $commands = Write-EditorResponse $context $session 'f0-explicit-operations' @'
 var assembly = typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly;
 var methods = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
-assembly.GetType("OneStarMaker.Editor.Play.PlayEntryWindow", true).GetMethod("OpenFromMenu", methods).Invoke(null, null);
-assembly.GetType("OneStarMaker.Editor.Play.ContentDeliveryWindow", true).GetMethod("Open", methods).Invoke(null, null);
-return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.Play.PlayEntryRoute.Source).Status.ToString();
-'@)
+var play = assembly.GetType("OneStarMaker.Editor.Play.PlayEntryWindow", true);
+var delivery = assembly.GetType("OneStarMaker.Editor.Play.ContentDeliveryWindow", true);
+play.GetMethod("OpenFromMenu", methods).Invoke(null, null);
+delivery.GetMethod("Open", methods).Invoke(null, null);
+var select = OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.Play.PlayEntryRoute.Source);
+return System.Text.Json.JsonSerializer.Serialize(new {
+    select = select.Status.ToString(), reason = select.Reason,
+    playWindows = UnityEngine.Resources.FindObjectsOfTypeAll(play).Length,
+    deliveryWindows = UnityEngine.Resources.FindObjectsOfTypeAll(delivery).Length
+});
+'@
+        $commands = $commands | ConvertFrom-Json
+        if ($commands.select -cne 'Refused' -or !$commands.reason -or $commands.playWindows -ne 0 -or $commands.deliveryWindows -ne 0) {
+            throw 'F0 did not observe the selection refusal and both windows staying closed.'
+        }
         Invoke-PlayPress $context $session 'f0'
+        $during = Read-PassiveArtifacts $context $session 'f0-during'
         Invoke-PlayExit $context $session 'f0'
-        Read-PassiveArtifacts $context $session 'f0-after'
+        $after = Read-PassiveArtifacts $context $session 'f0-after'
+        if ($before.state -cne $during.state -or $before.state -cne $after.state -or
+            $before.cache -cne $during.cache -or $before.cache -cne $after.cache) {
+            throw 'F0 observed a change to settings, record, ledger, acquisition, cache, or windows.'
+        }
     }
-    finally { [void](Stop-ScenarioEditor $context $session) }
+    finally { $editorExit = Stop-ScenarioEditor $context $session }
+    Assert-FixtureEditorExit $editorExit
+    return @{ prerequisiteVerified=$true }
 }
 
 Add-ScenarioCase $scenario -Name F1 -Checkout E -Patches ($registered + 'tools/fixtures/s5d2/runner.patch') -After $restoreCaseSettings -Body {
@@ -218,20 +264,48 @@ UnityEditor.EditorApplication.EnterPlaymode();
 return "entry-requested";
 '@)
         $conflict = Wait-ScenarioEditor $context $session -Code $describe -TimeoutMs 60000 -Until {
-            param($value) $value -match 'DirectoryWithReusableScenes'
+            param($value)
+            if ($value -notmatch '^\{') { return $false }
+            $state = $value | ConvertFrom-Json
+            return !$state.playing -and !$state.transitioning -and $state.scene -ceq 'InitTestSceneHarbor' -and
+                $state.record -match 'DirectoryWithReusableScenes'
         }
         [void](Save-ScenarioArtifact $context -Name 'f1-ordinary-prefixed-scene.json' -Content $conflict)
         [void](Send-ScenarioEditor $context $session -Code @'
 System.Environment.SetEnvironmentVariable("HARBOR_CONTENT__RUNTIMEMODE", null);
 return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.Play.PlayEntryRoute.Source).Status.ToString();
 '@)
+        $game = Write-EditorResponse $context $session 'f1-game-window' @'
+return UnityEditor.EditorApplication.ExecuteMenuItem("Window/General/Game") ? "opened" : "menu unavailable";
+'@
+        if ($game -cne 'opened') { throw 'F1 could not open GameView to observe the drawn state.' }
+        $previousPress = ''
+        $domain = ''
         foreach ($press in 1,2) {
-            Invoke-PlayPress $context $session "f1-$press" 'source-marker'
-            [void](Write-EditorResponse $context $session "f1-$press-game-view" @'
+            $played = Invoke-PlayPress $context $session "f1-$press" 'source-marker' -PassThru | ConvertFrom-Json
+            $record = $played.record | ConvertFrom-Json
+            if (!$record.record.pressId -or $record.record.pressId -ceq $previousPress -or
+                $record.record.state -cne 'EnteredPlay' -or $played.scene -cne 'InitTestSceneHarbor') {
+                throw 'F1 did not observe a distinct ordinary Scene entry for each Play press.'
+            }
+            $previousPress = $record.record.pressId
+            $drawing = Wait-ScenarioEditor $context $session -TimeoutMs 30000 -Code @'
 var t = typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.PlayStateGameView", true);
-var count = (int)t.GetProperty("Count", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-return System.Text.Json.JsonSerializer.Serialize(new { count, state = OneStarMaker.Editor.Play.PlayEntry.ReadState() });
-'@)
+return (string)t.GetMethod("ReadObservationJson", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
+'@ -Until {
+                param($value)
+                if ($value -notmatch '^\{') { return $false }
+                $draw = $value | ConvertFrom-Json
+                return $draw.playing -and $draw.count -eq 1 -and $draw.completed -gt 0 -and $draw.failures -eq 0 -and
+                    @($draw.drawn).Count -gt 0 -and
+                    (ConvertTo-Json -InputObject $draw.drawn -Compress) -ceq (ConvertTo-Json -InputObject $draw.expected -Compress)
+            }
+            [void](Save-ScenarioArtifact $context -Name "f1-$press-game-view.json" -Content $drawing)
+            $observedDomain = ($drawing | ConvertFrom-Json).domainId
+            if (!$observedDomain -or ($domain -and $domain -cne $observedDomain)) {
+                throw 'F1 requires both ordinary Play presses in the same managed domain.'
+            }
+            $domain = $observedDomain
             Invoke-PlayExit $context $session "f1-$press"
         }
         [void](Send-ScenarioEditor $context $session -Code 'return PlayEntryFixture.HarborRunnerProbe.Start();')
@@ -239,6 +313,25 @@ return System.Text.Json.JsonSerializer.Serialize(new { count, state = OneStarMak
             param($value) $value -match '"finished":true'
         }
         [void](Save-ScenarioArtifact $context -Name 'f1-runner.json' -Content $outcome)
+        $runner = $outcome | ConvertFrom-Json -AsHashtable
+        $checks = @($runner.events | Where-Object { $_['change'] -cin 'ExitingEditMode','EnteredPlayMode' })
+        if (($checks | ForEach-Object { $_['change'] }) -join ',' -cne 'ExitingEditMode,EnteredPlayMode') {
+            throw 'F1 did not observe both Test Runner Play Mode callbacks in order.'
+        }
+        foreach ($check in $checks) {
+            if ($check.scene -cnotlike 'InitTestScene*' -or
+                'UnityEngine.TestTools.TestRunner.PlaymodeTestsController' -cnotin @($check.controllerType) -or
+                'UnityEngine.TestRunner' -cnotin @($check.controllerAssembly) -or
+                !$check.entryExcluded -or !$check.gameViewExcluded -or $check.gameViewCount -ne 0) {
+                throw "F1 Test Runner exclusion was not established at $($check.change)."
+            }
+        }
+        $leaves = @($runner.events | Where-Object { $_.Contains('leaf') })
+        $suites = @($runner.events | Where-Object { $_.Contains('suite') })
+        if ($leaves.Count -ne 1 -or $leaves[0].leaf -cne 'PlayEntryFixture.Runner.HarborRunnerLeaf.EnteredPlayMode' -or
+            $leaves[0].result -cne 'Passed' -or $suites.Count -ne 1 -or $suites[0].result -cne 'Passed') {
+            throw 'F1 did not observe the specified Test Runner leaf and suite passing.'
+        }
         $runnerExit = Wait-ScenarioEditor $context $session -Code $describe -TimeoutMs 60000 -Until {
             param($value)
             if ($value -notmatch '^\{') { return $false }
@@ -247,11 +340,14 @@ return System.Text.Json.JsonSerializer.Serialize(new { count, state = OneStarMak
         }
         [void](Save-ScenarioArtifact $context -Name 'f1-runner-exit.json' -Content $runnerExit)
     }
-    finally { [void](Stop-ScenarioEditor $context $session) }
+    finally { $editorExit = Stop-ScenarioEditor $context $session }
+    Assert-FixtureEditorExit $editorExit
+    return @{ prerequisiteVerified=$true }
 }
 
 Add-ScenarioCase $scenario -Name F2 -Checkout E -Patches $registered -After $restoreCaseSettings -Body {
     param($context)
+    if (!$context.DryRun) { Assert-F0F1Prerequisites $context }
     Remove-SampleGame $context
     Set-IsolatedCache $context
     $session = Start-ScenarioEditor $context

@@ -6,6 +6,7 @@ using System.Reflection;
 using NUnit.Framework;
 using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Play;
+using UnityEditor;
 
 namespace OneStarMaker.Tests.Editor.Play
 {
@@ -110,12 +111,49 @@ namespace OneStarMaker.Tests.Editor.Play
         [TestCase("importing")]
         public void ConfirmedUnadoptedRemainsPassiveWhileEditorIsBusy(string operation)
         {
-            var busy = false;
-            var access = new PlayHostAccess(() => Array.Empty<IList<CustomAttributeData>>(), () => busy);
+            var compiling = false;
+            var importing = false;
+            var access = new PlayHostAccess(() => Array.Empty<IList<CustomAttributeData>>(),
+                () => PlayHostAccess.IsEditorBusy(compiling, importing));
             Assert.That(access.Read().State, Is.EqualTo(PlayHostState.Unadopted));
-            busy = true;
+            compiling = operation == "compiling";
+            importing = operation == "importing";
             var calls = Press(access);
             Assert.That(calls, Is.Empty, operation);
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void AcceptedPressDoesNotApplyWhileEditorIsBusy(bool compiling, bool importing)
+        {
+            var busy = false;
+            var access = new PlayHostAccess(() => new[] { new CustomAttributeData[] { new Marker(typeof(Provider)) } },
+                () => busy && PlayHostAccess.IsEditorBusy(compiling, importing));
+            var host = access.Read().Require();
+            var selected = PlayEntrySelection.Resolve(host, "harbor", PlayEntryRoute.Source, "harbor", PlayEntryRoute.Source, "", "");
+            var calls = new List<string>();
+            var transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = _ => new PlayEntryFacts { Host = host, Selection = selected, RunPurpose = "harbor", Route = PlayEntryRoute.Source },
+                CollectPinnedFacts = (validate, pinned) => PlayEntryInterceptor.CollectFacts(access, validate, pinned,
+                    Array.Empty<string>(), Array.Empty<(string, string)>()),
+                CancelPlay = () => calls.Add("cancel"),
+                ShowPendingHost = refusal => { Assert.That(refusal.Code, Is.EqualTo(PlayRefusalCode.HostNotReady)); calls.Add("reason"); },
+                PublishPlanned = (_, _) => calls.Add("planned"),
+                PublishBlocked = (_, _) => calls.Add("blocked"),
+                ApplyForOnePlay = _ => calls.Add("ledger"),
+                AlignFastMode = () => calls.Add("settings"),
+                EnterPlaymode = () => calls.Add("enter"),
+                StartAcquisition = () => throw new AssertionException("The busy press started an acquisition."),
+            });
+            PlayEntryInterceptor.OnPlayModeStateChanged(PlayModeStateChange.ExitingEditMode, transaction);
+            Assert.That(transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
+            busy = true;
+            transaction.OnTick();
+            PlayEntryInterceptor.OnPlayModeStateChanged(PlayModeStateChange.EnteredPlayMode, transaction,
+                access.Read, () => calls.Add("window"));
+            Assert.That(calls, Is.EqualTo(new[] { "cancel", "reason" }));
+            Assert.That(transaction.IsEntryIdle, Is.True);
         }
 
         [Test]
@@ -140,9 +178,10 @@ namespace OneStarMaker.Tests.Editor.Play
                 ReleaseOnePlayLedger = _ => calls.Add("ledger"),
                 ReleaseSnapshot = () => calls.Add("snapshot"),
             });
-            transaction.OnExitingEditMode();
+            PlayEntryInterceptor.OnPlayModeStateChanged(PlayModeStateChange.ExitingEditMode, transaction);
             transaction.OnTick();
-            Assert.That(transaction.OnEnteredPlayMode(), Is.False);
+            PlayEntryInterceptor.OnPlayModeStateChanged(PlayModeStateChange.EnteredPlayMode, transaction,
+                () => PlayHostRead.Ready(new PlayEntryHost(Definition())), () => calls.Add("window"));
             return calls;
         }
     }

@@ -84,7 +84,11 @@ namespace OneStarMaker.Editor.Play
 
         internal static PlayHostAccess Default { get; } = new(ReadAttributes, EditorBusy, ValidateAssets);
 
-        private static bool EditorBusy() => EditorApplication.isCompiling || EditorApplication.isUpdating;
+        private static bool EditorBusy() => IsEditorBusy(EditorApplication.isCompiling, EditorApplication.isUpdating);
+
+        internal static bool IsEditorBusy(bool compiling, bool importing) => compiling || importing;
+
+        internal PlayHostRead ReadPinned(PlayEntryHost host) => _busy() ? ImportPending() : PlayHostRead.Ready(host);
 
         internal PlayHostRead Read()
         {
