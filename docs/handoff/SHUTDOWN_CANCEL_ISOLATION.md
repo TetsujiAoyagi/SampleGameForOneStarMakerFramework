@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: revision 1、develop 統合後の差分レビュー済み
+- status: revision 1、判定 C・証拠監査・全回帰ゲート完了、owner のマージ判断待ち
 - branch: claude/shutdown-cancel-isolation
 - implementation base commit: 194fe7873fe549f0e4b81c8222961e34cbbf3a54
 - implementation head commit: 59e29c3b89b6fe775806e0c01216448c782c8a6c
@@ -13,8 +13,8 @@
 - created: 2026-12-25
 - expires: 2027-02-28 または当該スライスの終了時
 - harvest to: Architecture §04 の終了処理とサービスの解放契約
-- 取得案内: 凍結原本は commit `c29584017c72882060599d3a079a7284caed1c4f`（当時の base `5249e79ec44a696f792715bf833c4345dd6f2bb2`）。統合後の T1 原本は同一 PC 向けにローカル固定済み。取得案内は同一 PC の進行役へ引き継ぎ、受け手による取得確認は未了。統合前の判定記録・原本は未取得。
-- 引継ぎ票: 次は統合後の固定 head で独立レビュー。凍結原本、統合後 base からの完全差分、所見を除いた実装結果と検査原本を使う。レビュー収束後に別セッションで判定 C の限定 run と P1/P2 を取り直し、証拠の監査、凍結済みの全 EditMode 回帰へ進む。Unity は graphics 有効、承認済みの sandbox 外実行を使う。
+- 取得案内: 凍結原本は commit `c29584017c72882060599d3a079a7284caed1c4f`（当時の base `5249e79ec44a696f792715bf833c4345dd6f2bb2`）。統合後の固定レビュー入力、T1、判定 C、全回帰の原本を同一 PC 向けにローカル固定し、各取得案内から別セッションで取得・照合済み。
+- 引継ぎ票: 次は owner のマージ判断。対象実装は §0 の固定 head、全回帰を実行した checkout は §7。採用する証拠と取得案内を Phase D で確認してから、harvest、task 終了、後始末へ進む。
 
 ## 1. 目的と対象外
 
@@ -98,15 +98,24 @@
 ## 7. Phase C
 
 - 発見: Codex（OpenAI GPT-6）が統合後の差分を静的レビュー。`ReleaseAll` 内の `Cancel()` だけが例外隔離され、通知後のサービス、Director、資産、UI、Telemetry の順を維持する。公開 API・依存・所有境界の追加はなく、既存の起動 fixture がログ、初回の解放と二度目の呼び出しを観測する。Phase A revision 1 で進められる。差し戻しを要する指摘なし。
-- P1 は無保護の取消で `ReleaseAll` が中断し、外側の起動処理が例外を記録しても `CancelFailure_FirstCleanupReleasesResources` の初回終了後に CTS が残る。P2 は集約例外1件だけを記録すると、`CancelFailure_ReportsEachAndContinues` が要求する各例外のログと件数を満たさない。実行による反証確認は判定 C で行う。
-- 判定: 統合後は未実施。旧 PR 本文が参照した記録 commit `18fd967a001b4e332cd73341c2efcc69af03ace9` はこの環境と GitHub で取得できなかった。統合で Director、資産解放、対象 fixture と runner が変わったため、限定 run と P1/P2 を統合後の head で取得する。
-- 全回帰ゲート: 未実施
+- 判定: GO。2026-12-29、OpenAI GPT-6（Codex）の別実行セッションで、統合後の実装 `59e29c3b89b6fe775806e0c01216448c782c8a6c` と HANDOFF だけが異なる checkout `8a7f0c165a0e1702a1e6ed10b154b49b7847b0dd` を使用。統合前の判定原本は取得できなかったため、統合後に通常版と P1/P2 を実行して証拠を取得した。3本とも §5 の filter、Unity 6000.6.9f1、Direct3D 11、同じ173ケースで自然終了。コンパイル失敗・不確定・スキップは0件。
+
+| 実行 | Passed | Failed | 観測 |
+|---|---:|---:|---|
+| 通常版 | 173 | 0 | AC1・AC2 の4ケースと既存の部分起動2ケースが Passed。watch・runner・step・Unity の exit は0。 |
+| P1 | 171 | 2 | `CancelFailure_FirstCleanupReleasesResources` が初回終了後の `_cts` 残存で失敗し、AC2 も個別例外ログの欠落で失敗。 |
+| P2 | 172 | 1 | `CancelFailure_ReportsEachAndContinues` のみ、集約例外が1件のログにまとまり、名指しの個別例外ログが揃わず失敗。 |
+
+- P1・P2 は watch exit 0、runner・step exit 1、Unity exit 2。生ログのテスト失敗による終了を照合した。2本とも対象の製品ファイルだけを変更し、各実行後の復元と元のバイト列の一致を確認した。
+- 全回帰ゲート: 通過（checkout `8a7f0c165a0e1702a1e6ed10b154b49b7847b0dd`）。凍結済みの `watch-unity-run.ps1 -WithGraphics` を空 filter で1回実行。Unity 6000.6.9f1、Direct3D 11、XML `Passed`、全5,640件のうち5,572 Passed、68 Skipped（`Explicit`）、Failed・Inconclusive は0。描画 VFX の対象名前空間にある222件はすべて Passed。所要46分20秒（XML の test duration 42分28秒）。
+- 全回帰の終了: XML 完成後に既知の終了停滞が発生。watcher が project/XML 引数、親 runner、作成時刻で今回の Unity を照合し、XML 完成の約150秒後に対象プロセスを停止した。`forcedStop`、`stopConfirmed`、`runnerExitedAfterStop` を確認し、watch・runner・step は exit 0、step は `passed`。停止記録を含む原本9ファイルを別セッションで取得して元のバイト列と照合し、[全回帰ゲートの既知 stall 例外](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)を適用した。
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
-- 証拠の監査: 未実施
+- 独立レビュー: 完了。統合後の固定 head で、凍結計画、完全差分、検査原本から終了順と AC1・AC2 の失敗経路を照合。阻害指摘なし。T1 の原本は同一 PC の取得経路で検証した。
+- 証拠の監査: 完了（PASS）。固定入力、T1、判定 C の3パッケージを別セッションで取得し、固定 Git 入力、実行対象、パッチの差分と復元、指定の失敗理由、XML・ログ・step・終了を照合。通常版 watcher の配布用複製は無関係なプロセスの引数4件を伏せた。原本のハッシュ、複製の時刻値と終了判定が一致することを監査側で確認した。
+- 独立レビューと証拠監査は、所見を受け取らない個別の新規セッション（OpenAI GPT-6、Codex）で実施。同系列の共通の見落としはあり得る。
 
 ## 9. Phase D
 
-所見の突合、owner の判断、保存・引渡し、harvest、task 終了と後始末は未実施。
+実装・判定・監査の所見を突き合わせ、全回帰を通過した。owner のマージ判断待ち。ローカル Evidence の取得照合は済み、日次清掃ジョブの現況（直近 `partial`）の確認、harvest、task 終了と後始末は Phase D に残る。
