@@ -205,6 +205,22 @@ function Assert-F0F1Prerequisites($Context) {
     }
 }
 
+function Save-F2Receipts([object]$Context, [object[]]$Rows) {
+    # Revision identities can exceed Harness's artifact name limit. The index ties each copy to its observed row.
+    $copies = [Collections.Generic.List[object]]::new()
+    foreach ($row in $Rows) {
+        $source = Join-Path (Split-Path $row.path) 'receipt.json'
+        $name = "f2-receipt-$($copies.Count + 1).json"
+        [void](Save-ScenarioArtifact $Context -Name $name -Path $source)
+        $copies.Add([ordered]@{
+            evidence=$name; revision=$row.Revision; manifestSha256=$row.ManifestSha256; sourcePath=$source
+        })
+    }
+    if ($copies.Count -gt 0) {
+        [void](Save-ScenarioArtifact $Context -Name 'f2-receipts.json' -Content (ConvertTo-Json -InputObject $copies.ToArray()))
+    }
+}
+
 $restoreCaseSettings = {
     param($context, $result)
     if ($result.Restored) { [void](Reset-ScenarioFiles $context -Checkout E) }
@@ -395,10 +411,7 @@ return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.P
             param($value) $value -match '"status":"Available"'
         }
         [void](Save-ScenarioArtifact $context -Name 'f2-runtime-cache.json' -Content $registeredContent)
-        $registeredRows = ($registeredContent | ConvertFrom-Json).entries
-        foreach ($row in $registeredRows) {
-            [void](Save-ScenarioArtifact $context -Name "f2-receipt-$($row.Revision).json" -Path (Join-Path (Split-Path $row.path) 'receipt.json'))
-        }
+        Save-F2Receipts $context ($registeredContent | ConvertFrom-Json).entries
         $publishPath = $manifest['path']
         [void](Save-ScenarioArtifact $context -Name 'f2-transport.json' -Path (Join-Path $publishPath 'transport.json'))
         Invoke-PlayExit $context $session 'f2'
