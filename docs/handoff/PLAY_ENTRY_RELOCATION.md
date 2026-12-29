@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合と外部計画レビュー完了、凍結承認待ち）
+- status: `A`（revision 2、追加の外部計画レビュー反映、未凍結）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `194fe7873fe549f0e4b81c8222961e34cbbf3a54`
@@ -16,7 +16,7 @@
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
 - Phase B result snapshot / evidence bundle / C′ blind bundle: 未生成
-- 引継ぎ票: owner が revision 1 の凍結を判断する。承認後は、その記録を含む凍結版を Phase B に引き渡す。B 開始前に #354 の Phase D と implementation base を再確認する。
+- 引継ぎ票: 追加の外部計画レビューに対する revision 2 の修正差分を確認し、owner がこの版の凍結を判断する。承認後は、その記録を含む凍結版を Phase B に引き渡す。B 開始前に #354 の Phase D と implementation base を再確認する。
 
 ## 1. 目的と対象外
 
@@ -37,10 +37,10 @@
 
 - 問い: SampleGame を含まない host に Framework の Play 入口を提供しながら、未採用 project の Unity Play と、SampleGame の経路・寿命を保てるか。
 - 不変条件:
-  - I1/I2。通常の Play 押下は宣言が無い場合だけ Unity Play に素通しし、新規の取得・回収・設定/record/ledger 書込をしない。宣言の重複、発見失敗、provider の例外・欠落・不正は理由付き拒否。再入やコンパイル中などの一時状態は NotReady。batch と実際の PlayMode Test Runner は既存の除外。Scene 名の前方一致だけを除外理由にせず、host の普通の Scene は default guard を通す。調査起点は `PlayHostAccess.Read`、`PlayEntryInterceptor`、`ContentAcquireLauncher`、`ContentRetentionHost`、両窓の open/save/command、GameView の自動読取。未確認は Unity の実ロード順、実 Test Runner の開始時点、fixture の除外時。
+  - I1/I2。通常の Play 押下はこの domain に宣言が無いと確認できた時だけ Unity Play に素通しし、compile/import 中でも取得・回収・設定/record/ledger 書込・自動開窓を始めない。宣言の重複、発見失敗、provider の例外・欠落・不正は理由付き拒否。採用済みの再入や compile/import と、判断前の一時状態は NotReady。判断前に一時停止する場合の理由表示と書込の境界は §4。batch と実際の PlayMode Test Runner は既存の除外。Scene 名の前方一致だけを除外理由にせず、host の普通の Scene は default guard を通す。調査起点は `PlayHostAccess.Read`、`PlayEntryInterceptor`、`ContentAcquireLauncher`、`ContentRetentionHost`、両窓の open/save/command、GameView の自動読取。未確認は Unity の実ロード順、実 Test Runner の開始時点、fixture の除外時。
   - I3/I4。受理済みの取引・record・予約・lease の終了は現在の登録の状態で捨てない。購読は各 domain 一度、idle 回収は Ready で Editor session 一回、Domain Reload 無効の連続 Play でも二重処理しない。調査起点は `beforeAssemblyReload`、`CloseInterruptedWait`、PlayMode state、startup log 観測、cache completion。未確認は移設後の実 reload。
   - I5。公開 API と窓が同じ host・保存済み cache 設定・対象選択を検査する。確認中に保存された A→B→A は古い確認を無効にし、その操作の store 開始はゼロ。調査起点は `ContentDeliverySettings.CacheVersions`、`CacheWindowController.StartWithConfirmation` と worker 側の再確認。既存設定の保存経由について保証する。
-  - I6。Framework → Game の参照、SampleGame 製品用の Build/Editor friend、fixture friend を導入しない。内部ポート・store・setter を公開しない。通常・単位の経路と承認済み出力 root の検査を維持。調査起点は 4 asmdef、三つの AssemblyInfo、実 assembly 属性と `contract-audit` 検査10。
+  - I6。Framework → Game の assembly 参照、SampleGame 製品用の Build/Editor friend、fixture friend を導入しない。Editor の friend は §3 の既存 Editor テスト assembly 二つに限定。内部ポート・store・setter を公開しない。通常・単位の経路と承認済み出力 root の検査を維持。調査起点は製品・テストの asmdef、三つの AssemblyInfo、実 assembly 属性と `contract-audit` 検査10。
 - 成立条件:
   - S1。SampleGame を読み込まない fixture が public の登録のみで Source / Built に実入場し、異なる host の値と実際に読んだ asset の出所を公開状態と record で照合できる。
   - S2。fixture の同じ登録から、通常 base と単位 base の Built + local edits で接続と上書き計画に到達する。
@@ -48,13 +48,13 @@
 
 | AC | 最低条件 | 観測と失敗例 |
 |---|---|---|
-| AC1 | I1/I2 | 未登録の fixture が Unity Play へ入り、その押下と窓操作で設定/record/ledger/cache/依頼の前後が同じ。所有証拠のない既存 `.processing` も戻したり削除したりしない。重複、例外、空・重複宣言、初期化再入、発見時の loader failure を別々に試し、新規の操作をせず理由が出る。発見例外をゼロ件で処理したり、`InitTestSceneHarbor` のような通常 Scene だから明示 directory-only の安全検査を飛ばすのは不合格。異常登録は限定テスト、実 Test Runner の除外は F1 の Editor で観測する。 |
+| AC1 | I1/I2 | 未登録の fixture が Unity Play へ入り、その押下と窓操作で設定/record/ledger/cache/依頼の前後が同じ。所有証拠のない既存 `.processing` も戻したり削除したりしない。確定済み未採用 → compile/import 中 → `ExitingEditMode` の順でも、OSM の取消・record・自動開窓が全てゼロ。未確定の一時停止は理由だけを出して永続化しない。重複、例外、空・重複宣言、初期化再入、発見時の loader failure を別々に試す。発見例外をゼロ件で処理したり、通常 Scene の `InitTestSceneHarbor` で明示 directory-only の検査を飛ばしたりすれば不合格。実 Test Runner の除外は F1 で観測する。 |
 | AC2 | I3/I4 | 受理済みの待ち/予約/lease・record は reload/停止で一度閉じる。新 domain が未採用/未準備/不正でも、旧押下が実際に入場した時はその取得済みの所有情報で entry を記録し、終了まで閉じる。依頼の file と `OSM.ContentAcquire.RequestWait.v1` の対応（request ID と operation ID）があるものは結果を回収する。Play の一回分の bridge ledger は別に扱う。限定テストでは待ち・予約・lease の受理と解除をそれぞれ数える。Source を Domain Reload 有効で一度、無効で連続二押下。押下ごとに別の結果と一回の介入・終了を読み、NotReady から Ready へ移った場合にも idle 回収が一回。 |
 | AC3 | I5 | 窓と公開 action の適用前確認で A→B→A を行い、古い確認の store 呼出ゼロ、根の bytes 同一、開始なしの理由を観測。新しい確認は A に作用する。確認後から worker 開始前の保存も再確認で拒否する。閉窓・reload から旧 completion を新しい表示に渡さない。予算や根を store の生の呼出しで変更する公開口は不合格。 |
 | AC4 | I6 | ソース検査10、GUID/名前の asmdef graph、実 assembly の参照と friend、公開型と公開メンバーの許容リスト、fixture の通常 compile を照合。条件付き属性、`.asmref` 所属、単に namespace を改名しただけの依存を検出する。d1 の二 assembly、OneStarMaker.Editor の順に全て検査。Verify の許可外 root、隣接 prefix、相対移動、root 自身または `transport` に置いた外向き junction と、正規化後の許可内対照を試す。Build 前に分かる宛先の拒否は、provider の Build、既存成果物の再使用、publish、install の呼出しと出力がゼロ。Build の返却値で初めて決まる宛先でも publish・install 前に拒否する。 |
 | AC5 | S1 | fixture の宣言 `harbor`、非 SampleGame の config path、接頭辞 `HARBOR_`、二 Scene と Map、独自の表現変換、`artifacts/bs2b/s5d2-fixture` を使う。Source は source の marker、Built は publish 前の異なる marker と検証した identity/revision/path を実ロード後に読む。Play フラグのみ、同一 asset の別名、Source fallback、未確認を match としたものは不合格。 |
 | AC6 | S2 | public provider を製品 discovery で読み、実押下と同じ製品の port factory から d1 の許容準備と `ContentOverlayPlanner.Plan` の二 overload に届く。各 fixture の編集済み root・要求・Scene key・固有 base identity、単位版の base unit set を計画出力で照合。偽 planner や直接別に呼んだ Build API の成功は証拠にしない。計画後の overlay build/入場は対象外。 |
-| AC7 | S3 | 既存の四経路の決定と取引の assert を保持。隔離 SampleGame で単位 Built + open scenes と Built + local edits、開始→季節→Result→退出の streaming を代表で観測する。既存 Source と通常 Built の決定・取引、Player の指紋・記録・起動前の拒否と受領は限定テストで照合する。条件の削除、明示 `[Explicit]` への移行、既存結果 schema の変更は不合格。 |
+| AC7 | S3 | 既存の四経路の決定と取引の assert を保持。隔離 SampleGame で単位 Built + open scenes と Built + local edits、開始→季節→Result→退出の streaming を代表で観測する。通常の既存 Build/Play テストは §5 の62クラスで照合。Built 三経路で受理した host の環境変数接頭辞を使い、Verify/受領は install 後に同じ host が Ready の時だけ bridge する。条件の削除、明示 `[Explicit]` への移行、既存結果 schema の変更は不合格。 |
 
 - 分割: d1 は Build 準備を独立に完了した。d2 では移設と登録/公開の境界を同時に変えなければ friend 撤去と public-only 消費側を同じ出荷物で確認できない。C の fixture コンパイル、実 Play、overlay 計画、SampleGame の非退行は個別に判定する。未知経路が不成立で共通 Harness の大幅改修が必要なら経路を先行スライスへ分離し、Phase A revision を改める。
 - 後続: S5-e は独立。表示の保留、X6、X7、Player 一般公開は S5 program §3・§8、上位 program へ。
@@ -64,6 +64,8 @@
 ## 3. 責務マップ
 
 Framework の配置は `unity/Assets/OneStarMaker/Scripts/Editor/Play`（namespace `OneStarMaker.Editor.Play`、既存 OneStarMaker.Editor）。Player の内部機構は同 assembly の `Play/Player`。SampleGame の結線、Build、batch は既存 `DependOnAll/Editor/Build`。Framework の内向き参照は program で合意した Selection / Materialization / Content / Foundation と既存 Runtime・Unity の範囲。Selection は leaf、Materialization は Selection / Runtime、Content はそれらを参照し、逆 edge はない。Foundation を参照する実 caller は `PlayAsLauncher` と `PlayEntryInterceptor` の Config。
+
+混合テストは `SampleGame.Tests.Editor` に残すため、`PlayEntryUnitTransactionTests` が `AppConfig` に使う Foundation 参照も同 assembly の既存 edge を使う。新規の Framework テストは `OneStarMaker.Tests.Editor` の既存参照内で構成し、Foundation を含む参照を既存のテスト asmdef に追加しない。Framework テストで使う独立 fixture の素材と provider は非 friend の fixture を対象にし、型を直接参照せず製品 discovery で見つける。
 
 | file / 変更理由 | 責務・依存・所有と寿命 | 規模・テスト境界 |
 |---|---|---|
@@ -75,20 +77,20 @@ Framework の配置は `unity/Assets/OneStarMaker/Scripts/Editor/Play`（namespa
 | `PlayStateReader.cs`・`PlayStateView.cs`・`PlayStateRows.cs`・`PlayStateGameView.cs` | policy、record、拒否、cache 設定、任意 Player の観測を既存表示へ射影。状態の取得失敗を 0 と置かない。ready な Play だけに既存の描画オブジェクトを一つ付けて、終了/reload で解除する。 | 358/150/153/227 行。公開 DTO 化による重複読取を置かない。 |
 | Runtime `PlayStateGameViewGui.cs` | 既存 AddComponent 対象を Framework Runtime に移す。型全体を `#if UNITY_EDITOR` 内に保ち、`UnityEditor` 依存を入れない。既存 friend で Editor が callback の寿命と GameObject を所有する。 | 約 16 行の移動。R1/R2 で GameView の再接続、描画、解除を確認。 |
 | `PlayEntryPlayerDefinition.cs`・`PlayerInputFiles.cs`・`PlayerCompatibility.cs`・`PlayerOverlayLaunch.cs` 等の Player adapter | Player 設定を optional とし、未設定時の read は従来の欠如表現。SampleGame は引き続き供給。Player build mutation の path/marker の単一所有者は SampleGame。build coordinator には既存の指紋の採取/シリアライズを行う狭い書出口だけを公開し、検索・比較・起動プロセスは internal。Player の menu を採用済みかつ設定ありでのみ有効にする。 | 181/166/541 行の機構を移す。指紋の shared codec と schema を維持、file 集合と既存拒否をテスト。 |
-| `ContentBatchResult.cs`・`ContentOriginSettings.cs`・`VerifyPlayLauncher.cs` | batch と受領が共有する固定結果 file の writer と取得元の read/resolve を狭い公開口にする。結果 DTO の可変内部表現、process exit、Verify 取引は internal/host 側。host の batch は宣言と root を登録を組む同じ SampleGame の定義から読み直せる。 | 47/134/642 行。保存済み file の読取・受領のテストを保つ。Verify は orchestration を維持し、公開 API は facade に置く。 |
+| `ContentBatchResult.cs`・`ContentOriginSettings.cs`・`VerifyPlayLauncher.cs` | batch と受領が共有する固定結果 file の writer と取得元の read/resolve を狭い公開口にする。結果 DTO の可変内部表現、process exit、Verify 取引は internal/host 側。host の batch は宣言と root を登録を組む同じ SampleGame の定義から読み直せる。Verify/受領の段が押下で確保した host と宣言を所有し、同じ read gate で bridge 適用直前を確認する。 | 47/134/642 行。保存済み file の読取・受領のテストを保つ。Verify は orchestration を維持し、公開 API は facade に置く。 |
 | `BuildContentCoordinator.cs` | 既存の正規化済み出力境界の判定を、Build と Editor Play の Verify/overlay の入口で使う狭い場所へ抽出。Build.Content から Editor への依存や friend は追加しない。Player の既存出力境界も移設後の optional な登録に適用する。 | 約 15 行の抽出。許可 root/子と隣接 prefix/親を表で照合。Build を起こさずに先行拒否をテスト。 |
 | `SampleGamePlayHost.cs`・`SampleGameContentBuild.cs`・二つの batch・`SampleGamePlayerBuildCoordinator.cs`・`PlayerBuildProjectMutation.cs` | ゲーム固有の値と bootstrap、build mutation と既存 batch/menu の所有者。公開 OSM のみ。Runtime に対する既存のゲームの起動規則に従う。 | 84/231/240/240/320/170 行。overlay closure 移設で減る。既存公開 Build 準備テストを残す。 |
 | `SampleGameUnitPlayProbe.cs`・`PlayerInputFingerprintProbe.cs`・`CacheOperationProbe.cs`・関連 driver | unit probe は SampleGame の Scene/asset を観測し、Play の record、選んだ取得と cache 設定は公開 snapshot で読む。指紋 probe は build と同じ公開の互換 record から digest と file の値を読み、生 bytes の対照は probe で採る。cache probe の故障注入と描画観測は既存 verification driver が当てる固定 patch に移し、隔離 checkout の OSM Editor に probe を追加する。 | 既存 probe の置換。製品の public API は観測と通常操作まで。patch 適用時だけ既存の検証フックを使い、終了後は Harness が復元する。 |
 | Runtime の startup ログ定数・`AbstractApplicationInitializer.cs`・`ContentRevisionGate.cs`・`PlayEntryOverlayCheck.cs`・Editor `AssemblyInfo.cs` | Runtime のログ発行側に sealed の定義を置く。正規化は既存 `TryNormalize` から path 部分だけを Runtime internal の `TryNormalizePath` に分け、Runtime は従来の identity/target 検査に続いて呼ぶ。移設後の Editor も同じ純粋関数とログ定数を既存 friend で使う。転送型を削除。ログ本文・比較の意味を維持。 | 数行の置換、構造テストと既存 record/比較テスト。 |
-| `tools/contract-audit.ps1`・`tools/contract-audit.tests.ps1` | 検査10を Editor の `.asmref`/条件付き属性まで拡張。SampleGame production friend を拒否し既存 Framework test friend を許す。Editor subtree の Build asmdef は元所属で判定。 | 実装約 40 行。既存 offline fixture に Editor の許可/拒否、GUID/名前、nested ownership の回帰を足す。 |
-| Framework / SampleGame の EditMode テスト、fixture assets、`tools/s5d2-play-entry.ps1` | Framework 内部のテストは既存 `OneStarMaker.Tests.Editor`、ゲーム/混合のテストはゲームの公開入口で確認。fixture には専用の non-friend の Runtime / Editor / test asmdef、二 Scene と Map、独自値、公開型だけのコンパイル参照。driver が Harness にケースと観測を登録。 | 新規・修正テスト約 600 行、fixture/driver 約 450 行。Unity project の生成/終了/復元は Harness。 |
+| `tools/contract-audit.ps1`・`tools/contract-audit.tests.ps1` | 検査10を Editor の `.asmref`/条件付き属性まで拡張。Editor の friend の集合は `OneStarMaker.Tests.Editor` と `SampleGame.Tests.Editor`。製品用または fixture への追加・重複を拒否する。Editor subtree の Build asmdef は元所属で判定し、既存の許容集合を維持。 | 実装約 40 行。既存 offline fixture に Editor の許可/拒否、GUID/名前、nested ownership の回帰を足す。Unity の実属性も同じ集合と照合。 |
+| Framework / SampleGame の EditMode テスト、fixture assets、`tools/s5d2-play-entry.ps1` | 新規の契約・公開操作の検査は既存 `OneStarMaker.Tests.Editor`。既存の62通常クラスと4 Explicit 専用クラスは namespace と所属を維持する。`OneStarMaker.Editor/AssemblyInfo.cs` の旧製品用 friend の代わりに、既存 `UNITY_INCLUDE_TESTS` 制約のある `SampleGame.Tests.Editor` だけを追加で許可し、既存統合テストが移設先を参照する。fixture の Runtime / Editor / test asmdef は公開参照のみで独立。 | 既存テストは参照・構造検査の修正約 250–400 行。状態、公開取消、出力境界、両 overlay 計画など新規約 550–750 行。fixture/driver 約 450 行。Unity project の生成/終了/復元は Harness。 |
 
 ## 4. 実装計画
 
 1. B 開始時に open PR、base、path 予算、依存と使用箇所を再照合。現地棚卸しの入口は `PlayHostBoundaryTests` の file リスト、全 `Build` file の production caller、test ごとの内部/host 混合判定、`rg 'SampleGame\.DependOnAll\.Editor\.Build\.' tools unity/Assets` と menu/serialized 名。Framework へ移した名前を使う既存 driver も更新し、SampleGame 固有の `-executeMethod` 名と menu は保持する。
-2. 同期 discovery と immutable 登録に移行。Unity が compile/update 中かは discovery と既に構築済みの登録の双方に対して新規操作ごとに先に見る。初期 import 中の path 不在で Invalid を永続化しない。最初の安定した観測で provider を一度生成し、値の矛盾と必須 asset の存在は操作を開始する前に確認。複数・反射/構築失敗を fail closed、compile/update の一時状態を cache しない。Main thread の最初の idle で NotReady なら回収の予約を一つだけ残し、Ready/未採用/Invalid/終了で解除。Ready の回収試行でのみ session の印を立てる。購読は採用と独立に最初から張り、受理済みの cleanup は新規 guard を通さない。
+2. 同期 discovery と immutable 登録に移行。現在の domain で確定した Unadopted を、新規操作の compile/import guard より先に返す。新しい provider が有効になるのは reload 後。未確定なら最初に候補 assembly の metadata を読む。現在の domain の対象集合を全件確認して宣言ゼロなら compile/import 中でも Unadopted。対象集合が未確定なら一時的な NotReady とし、通常 Play の開始は保留または取り消して一時的な理由だけを返す。record、設定、ledger、取得、回収、自動開窓は行わない。完全な探索の失敗をゼロとみなさない。採用を確認済みの compile/import、または provider の再入は NotReady。安定した観測で provider を一度生成し、初期 import 中の asset 不在を Invalid として固定しない。値の矛盾と必須 asset の存在は操作前に確認する。Main thread の最初の idle で NotReady なら回収の予約を一つだけ残し、Ready/未採用/Invalid/終了で解除。Ready の回収試行でのみ session の印を立てる。受理済みの cleanup は新規 guard を通さない。
 3. 機構と `.meta` を移す。Play decision、overlay、candidate、transaction、record、read/view、selection、acquire/pin/bridge/retention、Player overlay/observations、cache を Framework に置く。ゲームのビルド・build mutation、report verifier/publisher、smoke scope、季節 policy と登録は game 側。Editor 用 public facade、overlay 準備、狭い batch writer / Player 指紋書出口を接続し、旧 partial・一時 friend・転送と無引数の内部互換 fallback を撤去する。互換読みが必要な既存永続データは読み続ける。
-4. 同一正本の generation/対象再確認を窓と公開側に接続し、既存 assertion の移設と fixture を実装。混合テストは provider/宣言を Framework 独自入力へ置き換えて同じ内部条件を検査し、SampleGame の定義やメニューに対する assertion はゲーム側に残して公開入口の固定接続で示す（`PlayEntryDecisionTests`、`PlayEntryUnitTransactionTests`、menu/host binding の各参照を起点）。旧 namespace/assembly の tool 参照を正し、資料に登録と依存図を反映する。Phase B ではコンパイルまで。
+4. 同一正本の generation/対象再確認を窓と公開側に接続し、既存 assertion を保持して fixture を実装。下記の混合テストの file、型の完全名、シナリオの assertion はそのまま、移設した製品型への参照だけを更新する。`PlayerOverlayEndToEndTests` は `tools/s42-player-overlay.ps1` の完全名を保持。旧製品 namespace/assembly を直接使う tool 参照だけを正す。資料に登録と依存図を反映する。Phase B ではコンパイルまで。
 - B 停止: 許可外の edge/friend/公開責務、SceneState/AssetOwner を変える必要、既存データの読み互換を破る必要、fixture を成立させる目的で SampleGame asset や test friend が必要、経路が既存 Harness 上に載らない場合は事実と再現位置を A に返す。受け入れ条件を緩めない。
 
 公開する境界:
@@ -98,9 +100,18 @@ Framework の配置は `unity/Assets/OneStarMaker/Scripts/Editor/Play`（namespa
 - cache の公開口は既存 controller に結ぶ。観測で得た write-capability を持たない不透明な確認対象を action に渡し、明示確認が要る操作はその対象に結び付いた確認結果を使う。内部で現 host と保存済み generation/対象を同じ境界で再チェックし、store を開く権利の確定と保存を順序づける。保存のロックを長い store I/O の間に保持しない。取消・拒否・Busy・操作完了・観測失敗を区別する。任意 root、store、lease、設定 setter、test injector は公開しない。
 - batch の狭い入口は現行の結果 schema の書き込みと取得元の解決。Player の狭い入口は optional な登録と、build と launch が共有する互換 record の生成のみ。永続 file の欄・値と既存の batch の終了コードを変えない。
 - 承認済み出力 root の照合は Build.Content の既存規則に一本化し、Verify の provider 呼出し前と、成果物の再使用/publish の前、上書き計画着手前に当てる。Build の出力制限を通った結果でも、別 root への publish の許可と見なさない。Player は既存の coordinator 側と同じ境界を使う。
-- 旧押下の後始末は取引・record・ledger の所有で開始する。snapshot の所有証拠無しに `PlaySnapshotSession.Release` で掃除を始めず、standalone の snapshot 利用側が持つ既存の解除は維持する。対応なしの `.processing` の PutBack は Ready の新規依頼処理に残し、対応ありの終了は host 状態から独立する。未採用の Play は観測を新規に作らず、所有済みの旧観測だけを完了させる。
+- 旧押下の後始末は取引・record・ledger の所有で開始する。所有証拠無しで `ClearActiveAdmission` による SessionState の erase や `PlaySnapshotSession.Release` による掃除を行わない。standalone の snapshot 利用側が持つ既存の解除は維持する。対応なしの `.processing` の PutBack は Ready の新規依頼処理に残し、対応ありの終了は host 状態から独立する。未採用の Play は観測を新規に作らず、所有済みの旧観測だけを完了させる。
 - Test Runner の判定は Editor adapter に限定する。既存の `InitTestScene` に加え、その Scene に実 Test Framework の controller 型の component があることを、assembly と型名を指定した runtime 型照合で確認する。Test Framework への新しい asmdef 参照は置かない。型または component が確認できない名前だけの一致は通常の押下。実際の版で Test Runner の起動前に取得できない場合は C の F1 で記録して Phase A に戻し、名前だけの除外には戻さない。これはユーザーの通常 Scene を同じ入口で守るための既存除外の修正。
 - 出力境界は正規化した子の検査に続き、承認 root と宛先までの各既存 segment で reparse point を拒否する。Verify では登録 root から既知の publish 親 `transport` までを、provider の Build と再使用の前に検査する。返却 identity を含む正確な宛先は publish の直前に再検査する。既存 Build の workspace 削除側の検査は維持する。
+- S5-b からの (5) を採用する。Built、Built + open scenes、Built + local edits の競合検査に押下で固定した host を渡す。構成された runtime key に `HARBOR_` で値を置くと拒否し、同じ key の `SAMPLEGAME_` だけならその理由で拒否しない対照を取る。Scene/候補の他の条件は揃え、製品の facts 収集を通す。
+- S5-b からの (6) を採用する。Verify と受領は、受理した宣言・host を使い続ける。install の await 後、bridge 直前に同じ host access を読み直し、Ready かつ同じ登録だけを許可する。compile/import で NotReady、または別の登録なら理由付きで終了し、環境、ledger、Play は変更しない。既に完了した install は既存の cache 契約で保持する。発行済み ledger の復元と受理済み操作の終了は従来どおり、その操作の世代を使う。
+
+混合参照の棚卸し（固定 base の `unity/Assets/SampleGame/Tests/Editor/Build`、以下は `.cs` の basename）。次の19本は移設する型と残るゲーム/Player build 型の両方に触れる候補で、途中で一方を断つためのテスト用 public API は追加しない。全て既存 `SampleGame.Tests.Editor` でコンパイルする。
+
+- `ContentDeliveryPlayBridgeTests`、`PlayEntryAcquisitionTransactionTests`、`PlayEntryCandidatesTests`、`PlayEntryDecisionTests`、`PlayEntryLocalEditsDecisionTests`、`PlayEntryLocalEditsTransactionTests`、`PlayEntryTransactionTests`、`PlayEntryUnitCandidatesTests`、`PlayEntryUnitTransactionTests`。
+- `PlayerBaseInstallTests`、`PlayerOverlayEndToEndTests`、`PlayHostBindingTests`、`PlayHostBoundaryTests`、`PublishedDirectoryReceiveTests`、`PublishedOriginAcquireIntegrationTests`、`PurposeLaunchSettingsTests`、`SampleGameContentBatchTests`、`SampleGameUnitReleaseBatchTests`、`VerifyPlaySequenceTests`。
+
+`PlayHostBoundaryTests` の文字列参照も構造検査の更新対象。共有 fixture と partial の所属も維持する。範囲外の `WorldAuthoring/VfxSceneStructureTests.cs` の直接参照は残る `SampleGameContentBuild` と `SampleGameBuildPurposes` のみ。受け入れ検査では `SampleGame.DependOnAll.Editor` と fixture に内部 API のアクセスが無いこと、テスト assembly が実際にビルドできることを両方見る。
 
 AC4 の公開差分は以下の型とメンバー群で照合する。追加する DTO は constructor を公開せず、読み取り専用 collection の要素も独立の値にする。入口と provider・確認 callback は Editor main thread、cache worker は確定した対象と取消だけを受け取る。
 
@@ -115,17 +126,41 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 ## 5. テストとレビュー計画
 
 - 差し戻し用の起点 filter: `(PlayHostAccessTests|PlayHostBindingTests|CacheWindowTests|PlayEntryLocalEditsTransactionTests|PlayEntryUnitTransactionTests)`。GO には以下を使い、leaf 名・件数・結果を XML と照合。
-- 判定必須の限定 EditMode は C が `pwsh tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filter <下表の選択をまとめた式>` を短い隔離 checkout で実行する。Parameterized の表示名に依存せず class とメソッドの境界で選ぶ。既存 test class の namespace は移設時に下表へ揃え、既存の `Explicit` scenario class を含めない。
+- 判定必須の限定 EditMode は C が短い Windows の SampleGame 共存 checkout で Harness の `-Only GT` を一回実行する。GT は下表の filter で `Invoke-ScenarioTests -WithGraphics` を呼び、既存 `tools/run-tests.ps1 -Platform EditMode` を使う。選択するのは既存62クラスの通常 leaf と追加4クラス。各 class の namespace を付け、正規表現の名前の点をエスケープし、`^(?:候補を | で連結)(?:\.|$)` の境界で選ぶ。各新規 case は下表の完全名の method（parameterized の表示名を除いた名前）を XML で照合し、既存の通常 leaf は base のソースを正本に全件 Passed を確認する。assertion の削除、Explicit 化、前提不成立による Ignore は欠落。fixture 専用 FT は別 filter。
 
 | AC | GO 候補 head の NUnit fixture（完全名）と実機 |
 |---|---|
-| AC1/2 | `OneStarMaker.Tests.Editor.Play.PlayHostAccessTests`、`OneStarMaker.Tests.Editor.Play.PlayHostBindingTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryAcquisitionTransactionTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryRecordTests`、`OneStarMaker.Tests.Editor.Play.ContentAcquireRequestsTests`。新規 `OneStarMaker.Tests.Editor.Play.PlayHostDiscoveryTests` は零件・重複・壊れ・再入を明示。新規 `OneStarMaker.Tests.Editor.Play.PlayEntryOwnershipTests.OwnedEntryContinuesWhenHostIsUnavailable` で、受理済みの旧状態から再接続した時の実製品 callback を非 Ready の各状態で確認。実機 F0/F1 と R1/R2。 |
-| AC3 | `OneStarMaker.Tests.Editor.Play.CacheWindowTests`（新規 `ConfirmationRejectsSavedSelectionRoundTrip` を窓と公開経路で実施）、`OneStarMaker.Tests.Editor.Play.ContentRetentionHostTests`。 |
-| AC4 | `OneStarMaker.Tests.Editor.Play.PlayHostBoundaryTests`、`PlayEntryFixture.Tests.PublicPlayEntryTests`。検査10の offline テスト、docs audit。 |
+| AC1 | `OneStarMaker.Tests.Editor.Play.PlayHostDiscoveryTests` の零件・重複・壊れ・再入に加え、`ConfirmedUnadoptedRemainsPassiveWhileEditorIsBusy` と `PendingDiscoveryDoesNotPassThroughOrPersistState` を必須とする。前者は compile/import を各々指定し、実製品の押下経路で取消・record・自動開窓なし。後者は未確定での一時拒否、理由、書込なしを確認する。実機 F0/F1。 |
+| AC2 | `OneStarMaker.Tests.Editor.Play.PlayEntryOwnershipTests.OwnedEntryContinuesWhenHostIsUnavailable`、`OneStarMaker.Tests.Editor.Play.PlayEntryPublicAcquireTests.CancelRejectsStaleIdAndCancelsCurrentIdOnce`。旧状態からの callback と公開取消の対照、既存の取得・停止テスト、実機 F1 と R1/R2。 |
+| AC3 | `SampleGame.Tests.Editor.Build.CacheWindowTests.ConfirmationRejectsSavedSelectionRoundTrip` を窓と公開経路で実施。既存の取得・保持・cache の群も併せて確認。 |
+| AC4 | `OneStarMaker.Tests.Editor.Play.VerifyPlayOutputBoundaryTests.RejectsInvalidPublishParentBeforeBuildOrReuse`、`AcceptsNormalizedApprovedDestination`、`RejectsResolvedDestinationBeforePublishOrInstall`（後二つも同クラス）。`SampleGame.Tests.Editor.Build.PlayHostBoundaryTests`、FT の `PlayEntryFixture.Tests.PublicPlayEntryTests`、検査10と実属性を照合する。 |
 | AC5/6 | 実機 F1/F2。FT で `PlayEntryFixture.Tests.PublicPlayEntryTests` は public-only の登録と Ready の読取、`OneStarMaker.Tests.Editor.Play.PlayFixtureOverlayConnectionTests` は `WholeBasePlansLocalEdits` / `UnitBasePlansLocalEdits` を実行。fixture 自身の二 assembly と test assembly に friend は不要。 |
-| AC7 | `OneStarMaker.Tests.Editor.Play.PlayEntryDecisionTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryTransactionTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryLocalEditsDecisionTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryLocalEditsTransactionTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryUnitTransactionTests`、`OneStarMaker.Tests.Editor.Play.PlayEntryBuildRecoveryTests`、`OneStarMaker.Tests.Editor.Play.VerifyPlaySequenceTests`、`OneStarMaker.Tests.Editor.Play.VerifyPlayOriginHeadTests`、`OneStarMaker.Tests.Editor.Play.PlayerCompatibilityTests`、`OneStarMaker.Tests.Editor.Play.PlayerInputFilesTests`、`OneStarMaker.Tests.Editor.Play.PlayerOverlayLaunchTests`、`SampleGame.Tests.Editor.Build.SampleGameContentBatchTests`、`SampleGame.Tests.Editor.Build.SampleGameUnitReleaseBatchTests`。実機 R1/R2、SG。 |
+| AC7 | 下記既存62クラス、`SampleGame.Tests.Editor.Build.PlayHostBindingTests.BuiltConflictsUseCapturedHostPrefix`（Built 三経路）、`SampleGame.Tests.Editor.Build.VerifyPlaySequenceTests.StopsBeforeBridgeIfAcceptedHostIsUnavailableOrChanged`（Verify と受領の両方）。Editor は idle のまま、install 後の host read を NotReady または別の Ready に変更し、bridge・Play を一度も呼ばない。同じ Ready が残る対照は各一回。Editor の compile/import flag だけを変えたテストで代えない。実機 R1/R2、SG。 |
 
-- 実行系は C の独立実行担当。短い Harness checkout で `pwsh tools/s5d2-play-entry.ps1 -RunId <id> -Commit <GO SHA> [-Only <case>]`。新規 driver は F0/F1/F2、非 SampleGame の限定 EditMode を走らせる FT、短い compile smoke を持つ。FT では `Invoke-ScenarioTests -WithGraphics` に AC4/AC6 の fixture 集合を渡し、SampleGame coexistence の限定 run と分ける。既存 `tools/s5a-play-record.ps1 -CheckHostEntry -CheckStateView` は R1/R2、`tools/s44b8-samplegame-overlay-play.ps1` の Prepare→E1→E5E6→E2E4→Cleanup は SG。各 driver は該当版の原出力を保存し、exit 0 単独は合格にしない。
+### 固定 base から維持するテスト集合
+
+`unity/Assets/SampleGame/Tests/Editor/Build` の fixture を、partial をまとめて66クラスと確認した。通常 leaf を持つ62クラスは全件必須。旧 namespace が `OneStarMaker.Tests.Editor.Build` のクラスもこのフォルダでは `SampleGame.Tests.Editor` assembly に属する。名前空間だけを根拠に移動しない。
+
+次の51クラスの完全名は `SampleGame.Tests.Editor.Build.` と表中のクラス名を結合する。
+
+| 系統 | クラス |
+|---|---|
+| 取得・保持・pin・cache | `CacheWindowTests`、`ContentAcquireLauncherTests`、`ContentAcquireOutcomesTests`、`ContentAcquireRequestsTests`、`ContentBaseSelectionTests`、`ContentDeliveryPlayBridgeTests`、`ContentDeliverySettingsTests`、`ContentPinFileTests`、`ContentRetentionHostTests`、`ContentUnitAcquireStepTests`、`MainThreadInstallTrackerTests` |
+| Play の押下・状態・ホスト | `PlayEntryAcquisitionTransactionTests`、`PlayEntryBuildRecoveryTests`、`PlayEntryCandidatesTests`、`PlayEntryDecisionTests`、`PlayEntryLocalEditsDecisionTests`、`PlayEntryLocalEditsTransactionTests`、`PlayEntryMenuRootTests`、`PlayEntryOverlayRecordTests`、`PlayEntryOverlayTests`、`PlayEntryRecordTests`、`PlayEntryTransactionTests`、`PlayEntryUnitCandidatesTests`、`PlayEntryUnitTransactionTests`、`PlayHostAccessTests`、`PlayHostBindingTests`、`PlayHostBoundaryTests`、`PlayHostMenuTests`、`PlayRefusalCatalogTests`、`PlayStateGameViewTests`、`PlayStateRowsTests`、`PlayStateViewTests`、`PurposeLaunchSettingsTests` |
+| Player | `PlayablePlayerLocatorTests`、`PlayerBaseInstallTests`、`PlayerBuildKindDefinesTests`、`PlayerCompatibilityTests`、`PlayerInputFilesTests`、`PlayerOverlayLaunchTests`、`PlayerOverlayStartupObserverTests` |
+| 受領・公開・ゲーム Build | `AttachedAssetDeclarationTests`、`PlayPreparationTests`、`PublishedDirectoryReceiveTests`、`PublishedOriginAcquireIntegrationTests`、`SampleGameBuildPurposesTests`、`SampleGameContentBatchTests`、`SampleGameUnitLayoutTests`、`SampleGameUnitReleaseBatchTests`、`SeasonSceneTagPolicyTests`、`VerifyPlayOriginHeadTests`、`VerifyPlaySequenceTests` |
+
+次の11クラスの完全名は `OneStarMaker.Tests.Editor.Build.` とクラス名を結合する。共通 Build の出力境界と SampleGame の接続が影響を受けるため、通常の統合テストも含む。
+
+`AttachedAssetDirectoryIntegrationTests`、`Bs4FixtureComposerTests`、`BuildContentDirectoryIntegrationTests`、`ContentInstallTestOperationTests`、`EditorSnapshotCandidateIntegrationTests`、`OverlayFromLocalEditsIntegrationTests`、`OverlayRegistrationIntegrationTests`、`PlayerBuildIntegrationPolicyTests`、`PurposeBuildIndexIntegrationTests`、`RegisteredDirectoryRouteIntegrationTests`、`SampleGameBootstrapContentComposerTests`。
+
+除外する4クラスは全 leaf が既存の `Explicit`。全件コンパイルし、名前と driver を保持する。
+
+- `SampleGame.Tests.Editor.Build.PlayerOverlayEndToEndTests`、`SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests`、`OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests`。実 Player は D-1 の追加検証の対象外。Player の指紋、候補、観測、拒否、起動前連携は通常クラスで検証する。
+- `OneStarMaker.Tests.Editor.Build.OverlayFromLocalEditsR8Tests`。専用の import 条件を作る既存 scenario。今回は二種類の base の計画を FT、既存 SampleGame の上書き入場を SG、Build 組の出力と登録を通常の overlay 統合で検査する。
+
+- 実行系は C の独立実行担当。短い Harness checkout で `pwsh tools/s5d2-play-entry.ps1 -RunId <id> -Commit <GO SHA> [-Only <case>]`。新規 driver は F0/F1/F2、非 SampleGame の限定 EditMode を走らせる FT、SampleGame 共存の GT、短い compile smoke を持つ。FT では `Invoke-ScenarioTests -WithGraphics` に AC4/AC6 の fixture 集合を渡し、GT と分ける。既存 `tools/s5a-play-record.ps1 -CheckHostEntry -CheckStateView` は R1/R2、`tools/s44b8-samplegame-overlay-play.ps1` の Prepare→E1→E5E6→E2E4→Cleanup は SG。各 driver は該当版の原出力を保存し、exit 0 単独は合格にしない。
+  - GT は同じ隔離 checkout で Editor を起動して先に `EditorUserBuildSettings.activeBuildTarget` を `StandaloneWindows64` に揃え、切替後の import/compile 完了を待つ。初期 Scene は clean で、`EditorSceneManager.playModeStartScene` は未設定に揃える。必要なら隔離 checkout の clean な Scene を開き、Start Scene を解除する。これら三条件の値を Editor の応答として保存し、通常終了を確かめてから同じ checkout の batch テストを開始する。異なる初期状態や Unity の起動間で変化した前提による Ignore は停止して切り分ける。FT の Windows target も同じ方法で確認する。
   - F0/F1/FT: 隔離した同じ fixture の asset と起動 Scene を使い、F0 は登録 attribute がない状態、F1 と FT はある状態で開く。Harness の lease 下で process 起動前に `Invoke-ScenarioCommand` で固定 target の `unity/Assets/SampleGame` と folder meta の tracked 除外を適用し、fixture asset と project settings の差だけを固定 patch で切り替える。対象が登録済み checkout 内で、起動前に SampleGame の file が完全に存在しないことを観測し、残っていれば止める。終了確認・tracked 復元は Harness。compile 成功後に load された assembly 名と fixture の asmdef を採取する。Open Scene → 窓/状態保存の試行 → EnterPlaymode → domain/record/標識の観測 → ExitPlaymode。F0 の新規書込なしは設定・ledger・record・選択・要求・cache の前後で確認。F1 は Domain Reload 無効で二回押し、実 Scene と登録値・record・終了を確認。R1/R2 は reload で旧待ちを閉じ、Domain Reload 有効の実 Play を取る。
   - fixture の固定入力: `AbstractApplicationInitializer` を実装する fixture Runtime、起動用 config、二つのゲーム Scene と SceneResourceMap、Map の Addressables address と Built の logical key、Framework の UICommon Scene とその logical key。観測 marker は既存 `IAssetManagement` と適切な `AssetOwner` で読む。Scene/Map は Editor 操作で作り、fixture 用 EditorBuildSettings、Source 用 Addressables group/profile、Scene GUID と選択対象を適用する。SampleGame の group/Scene 参照が残れば fixture の preflight を失敗とし、F2 は F0/F1 に続ける。通常 checkout は fixture を登録しない。
   - F1 は通常 Scene の接頭辞一致の負例に続き、窓のある Editor の Test Runner API から小さな PlayMode smoke を一件流す。テスト開始・生成 Scene/controller の観測、記録の既存除外理由、テスト結果と退出を保存する。A 時点で現在の Test Framework による開始タイミングは未確認。C の F1 が初回の実確認。失敗時は型の取得、生成順、entry guard を切り分け、実 Runner の識別方法を Phase A へ返す。
@@ -136,7 +171,7 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
   - 依頼の対照は `ContentAcquireRequestsTests` の製品 processor の同じ tick で取る。`requestId` と `operationId` が一致する待ちは非 Ready でも結果を一回回収し、待ちの無い `.processing` は非 Ready で rename/delete/claim が全てゼロ。同じ孤立 file を Ready にして初めて従来どおり戻して再処理する。F0 に対応記録の無い既存 `.processing` を置き、前後の名前と bytes も保存する。
   - 公開取消の限定ケースは、取得 A が終了して B が開始した後に A の ID で取消し、B の取消がゼロ。次に B の ID で取消し、その同じ ID の二度目の呼出しも含めて B の実取消は一回。受理済みの B は状態を非 Ready にした対照でも終了できる。
   - F2 と B の短い `Smoke` でも、case ごとの復元を前提に同じ SampleGame 除外、fixture patch、compile 後の assembly 観測を毎回適用する。B の動作確認は `-Only Smoke` で通常の Unity Play 押下と窓の状態読みを一回。実 Test Runner は C の F1 で初回。Build を要する F2、SG、Unity Test は C。未知は SampleGame を外した project の compile/初回ロード/fixture build。A 時点で Harness の同型の Windows 既存運用を静的確認し、現在開いている接続は確認できなかった。新規 fixture の初回 Build/採取は C が F0/F1 → F2 の順で確認。不成立時は配線不備と未対応の検証基盤を分け、fixture 配線を直すか §2 の分割とする。
-- 高コスト証拠: F0/F1/F2 の fixture scenario は同一 head の 1 run、上限 50 分（Build/publish/install は F2 の一回、25 分まで）。R1/R2 は 1 run、上限 20 分。FT は 1 run、上限 25 分。SampleGame 共存の限定 Unity Test は 1 run、上限 25 分。SG の単位 publish と 2 Play は 1 run、上限 180 分（既存単位 release の上限は 120 分、残りは二度の Editor 起動と観測）。判定初回合計の上限は 300 分。SG は freeze 承認の対象としてこの集合と上限を記録する。過去の同条件の実績が上限を超える場合は起動前に扱いを決める。取り直しは入力に届く条件だけ。期待は provider 宣言、固定 marker、独立した publish receipt/manifest と Scene/asset の観測から導き、同じ表示の二重読取を証拠にしない。
+- 高コスト証拠: F0/F1/F2 の fixture scenario は同一 head の 1 run、上限 50 分（Build/publish/install は F2 の一回、25 分まで）。R1/R2 は 1 run、上限 20 分。FT は 1 run、上限 25 分。GT は既存62クラスと追加4クラスを描画ありで 1 run、Editor の前処理を含め上限 55 分。旧 [S5-b #301](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301) の全 EditMode 48分47秒、[S5-c2 #368](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368) の限定45クラス903 Passed、[S5-d1 #379](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379) の限定10クラス122 Passed を規模の対照とした計画値で、今回の集合の実測ではない。SG の単位 publish と 2 Play は 1 run、上限 180 分（既存単位 release は120分、残りは二度の Editor 起動と観測）。判定初回合計の上限は 330 分。SG は freeze 承認の対象としてこの集合と上限を記録する。起動前に同条件の実績と累積を現行 flow で照合する。取り直しは入力に届く条件だけ。期待は provider 宣言、固定 marker、独立した publish receipt/manifest と Scene/asset の観測から導く。
 - 保存: driver の `driver.jsonl`、`base/` と `evidence/`、終了ログと Unity XML、固定入力、offline の実行出力を対象 SHA に結び、既存 Artifact Storage で C/C′ へ取得案内。blind 側は所見を入れない。未保存は未保存と記録する。判定 C の照合 script は無し。AC 表の有限事例を原出力で照合する。
 - 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/contract-audit.tests.ps1`、`pwsh tools/docs-audit.ps1`、必要な scenario の dry-run。offline .NET の証拠は該当なし。全回帰ゲートは流さない（[flow.md の現行既定](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。誤った実装の別 patch run は無し。人間の目視・美観判定は無し。
 - A0/A1 主担当: Codex / OpenAI。高リスクなので C′ のレビューと証拠監査には Phase A / B / C 未関与の担当を予約し、実行担当の割付時に系列・所在と取得可能性を記録する。
@@ -171,6 +206,19 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 1 巡目の反映は、A2 で採った所有・出力境界の判定時点を明確にし、それを観測する事例を追加する。目的、依存、公開責務の配置は同じため、影響する確認は外部の差分レビューで行う。
 
 - 外部計画レビュー 2 巡目: head `af1d9baef01a26e20d57378fbd1201d744149f1b` の修正差分を同じ担当が確認。前巡の阻害 4 件は解消。取得取消の公開契約を確認し、修正差分に新しい阻害は見つからなかった。凍結判断は owner に引き渡す。
+
+- 追加の外部計画レビュー（Claude Code、head `c630032320138457db7b5bfd152de6ba23060751`）の6件を revision 2 に反映。目的・利用者の文言は維持した。変わるアーキテクチャ観点（test friend、discovery 状態、Verify の適用前再確認）と、判定の集合を修正差分の確認対象とする。
+
+| 追加指摘 | 採否と反映 |
+|---|---|
+| [P1 既存テストの判定漏れ](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5085327524) | 採用。指摘の22クラスを含む通常62クラスを固定 base から全件列挙。既存 Explicit のみ4クラスはコンパイルを保持し、実行対象から外す理由を記録した。限定 run の上限を25分から55分、初回合計を300分から330分へ改めた。 |
+| [P1 未採用と compile/import の優先順](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5085327533) | 採用。確定した未採用を先に返す。現在の domain を全件確認する前の一時停止は設定・record・自動開窓を伴わない。確定済みと未確定の対照を AC1 の必須テストにした。 |
+| [P1 混合統合テストの配置](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5085327541) | 採用。19本の候補と依存の行き先を §4 に固定した。Build 各 assembly の既存例にならい、既存のゲームテスト assembly 一つにだけ Editor の test friend を追加。製品と fixture は公開境界を使う。 |
+| [P2 テスト asmdef の Foundation 参照](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5085327549) | 依存の懸念を採用。実装の配置を改め、`PlayEntryUnitTransactionTests` を Foundation 参照がある既存 SampleGame test assembly に残す。追加 edge は不要。 |
+| [P2 公開取消と出力境界のテスト名](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5085327557) | 採用。AC2/4 で class と method を固定。古い取得 ID、外向き junction、許可内対照、動的宛先を判定する。 |
+| [P2 S5-b からの移送2件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5085327567) | 両方採用。Built 三経路の接頭辞と、Verify/受領の bridge 直前の Ready 再確認を §4 と AC7 に反映した。 |
+
+アーキテクチャの差分確認では、固定 base の66クラスと照合し、test friend の限定と実際の asmdef 参照を確認した。判定で既存テストを Ignore にしうる Windows target、初期 Scene、Start Scene の前提を GT に追加した。Verify の否定例は Editor 自体が idle のまま host 状態だけを変え、既存の Editor 状態確認だけでは通過できないようにした。
 
 ## 6. Phase B 実装結果
 
