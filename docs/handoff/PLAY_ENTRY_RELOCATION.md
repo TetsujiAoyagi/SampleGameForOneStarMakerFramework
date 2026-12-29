@@ -3,21 +3,22 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 第5巡の修正完了、差分レビュー待ち`
+- status: `Phase B 第5巡の公開後追補完了、差分レビュー待ち`
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `44ee935f4a2f2e6afe05f8a4b32475348693ecc5`
+- implementation head commit: `e5e73b407c221f56a7efa942ac9b97ca131b7b53`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
+- A3 後の例外承認（revision 5）: 2026-12-30、owner が第5巡の判定で、製品・テストの要件が成立し終了 stall だけが残る場合の受容を承認した。適用先と証拠の条件は [§5 の終了 stall 例外](#第5巡-判定-c-の終了-stall-例外revision-5)。revision 4 の他の境界と時間枠を引き継ぐ。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
 - created: 2026-12-29
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。第5巡は35ファイルをローカル固定し、送信側で期待 SHA-256 による取得・全件の照合を確認。発見 C と独立レビューに別々の取得案内を渡し、受取側の取得確認は次のセッションで行う。
+- Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。第5巡の初回入力35ファイルは送信側で取得・照合済み。公開後追補は revision 5 と新実装 SHA の固定入力を作り、発見 C と独立レビューへ別の取得案内を渡す。
 - 判定 C evidence bundle / C′ blind bundle: 受け入れ判定が成立する証拠一式と C′ 用の bundle は未生成。再開用に第4巡の選択原本を同一 PC でローカル固定し、別セッションで取得と閲覧を確認済み。
-- 引継ぎ票: 次は発見 C と独立レビュー。それぞれ固定入力から第5巡の修正差分を確認する。両レビューの収束後に、実装から独立した判定 C セッションへ渡す。第5巡の実行承認と起動前手順は §6、前回の原本と判定は §7。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
+- 引継ぎ票: 次は発見 C と独立レビュー。それぞれ追補を含む固定差分と revision 5 を確認する。両レビューの収束後に、実装から独立した判定 C セッションへ渡す。終了 stall の例外は §5、実行承認と起動前手順は §6、前回の原本と判定は §7。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
 
 ## 1. 目的と対象外
 
@@ -210,12 +211,21 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 | AC6 | FT の public provider の実発見と製品 port factory の通常/単位両方の計画。fixture の編集入力・独立した base receipt または index と比較し、root・要求・Scene key・identity・単位集合を照合する。 | 片方で違う base の計画を作る、編集済みの必須 root が欠ける。 | 片方の overload を通った計画の原本が無い。公開 provider を通さず代替入力でだけ成功した。 |
 | AC7 | GT の固定母集団、R1/R2、SG の E5/E6 と E2/E3/E4 で、SampleGame の四経路と退出、開始→季節→Result、既存の取得・Verify・Player の条件を照合する。期待は固定 base のテストと置換表、SG が組む既定要求と patch。 | 必須の経路や運用の assertion が落ち、今回の変更で破れたことを確認できる。SG で期待と異なる Scene/終了を観測。 | XML の対象 leaf が欠ける、SG が退出や Result より前に中断する、既知に似た失敗の原因・影響を区別できない。 |
 
-実行記録に `Failed` があれば、その実行は失敗として残す。原本で受け入れ条件の反例を確認できれば条件も失敗。原本が不足する、入力に到達していない、矛盾を切り分けられない場合は条件を未確認とする。対象 leaf の消失がフィルタ漏れなら未確認、凍結した検査の無断削除を差分で確認できれば失敗。必須条件に失敗があれば NO-GO の理由に記録し、ほかの条件の未確認もそのまま残す。反例が無くても必須条件が未確認の間は GO を出さない。採否には AC ごとの結果、欠けた証拠、解消する担当を記録する。GT の終了停滞で強制終了した実行は、XML が完成していても判定 C の成功証拠にしない。
+実行記録に `Failed` があれば、その実行は失敗として残す。原本で受け入れ条件の反例を確認できれば条件も失敗。原本が不足する、入力に到達していない、矛盾を切り分けられない場合は条件を未確認とする。対象 leaf の消失がフィルタ漏れなら未確認、凍結した検査の無断削除を差分で確認できれば失敗。必須条件に失敗があれば NO-GO の理由に記録し、ほかの条件の未確認もそのまま残す。反例が無くても必須条件が未確認の間は GO を出さない。採否には AC ごとの結果、欠けた証拠、解消する担当を記録する。終了停滞で強制終了した実行から判定 C の証拠を採れるのは、下記の revision 5 の例外を満たす場合に限る。
 
 **GT の既知失敗の切り分け。** [上位 program の BuildSystem 側の入力](PLAY_CONTENT_RESOLUTION_PROGRAM.md#s4-5-の残りの進め方) に記載の `Directory.Move` の Access denied、360秒 Timeout、`bee_backend.exe` の `0xC0000005` は別の事例として扱う。GT の前処理から終了まで専用時間を取り、他の Unity・Player・Build と待ち行列を照会して先行処理の終了を待つ。人間所有の Editor は停止しない。判定は、実行基盤が成立し該当する失敗 leaf と原ログが得られてから行う。
 
 - 過去の事例のいずれかに合う失敗で、AC を直接破ったと分かるものを除き、失敗したクラスの集合だけを base と GO 候補 head で同じ設定・同じ filter にして各1回比較する。GT の原結果は保存したまま。単独で緑になっただけの場合は順序・共有状態・並行処理への影響を判定できないので未確認とし、成功へ変更しない。
 - [既知の失敗の受容](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) の四条件をすべて満たし、各 AC の必須観測を独立に満たした場合だけ、非退行の扱いに理由付きで「既知失敗を受容」と記録する。該当実行の Failed は保持する。signature・起動条件・悪化有無を説明できない時は未確認。今回の欠陥を確認した時は失敗として B へ戻す。
+
+### 第5巡 判定 C の終了 stall 例外（revision 5）
+
+このスライスの第5巡の新規判定 C で、F2 の最終 Editor と GT の batch Unity に適用する owner 承認例外。revision 4 §5 の自然終了条件と [Harness README の証拠採否規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の判定 C への適用を、この範囲で置き換える。通常は自然終了を確認する。Play やテストが完了した後に終了処理だけが停滞した場合、次の全条件を原本で確認して判定 C が GO を出せる。
+
+- **F2** は固定 fixture、SampleGame を除いた compile、同じ Editor・同じ押下での Built marker と実ロード済みの Scene、公開状態と record、Runtime wiring、manifest・receipt・実登録 path の対応をすべて照合する。同じ押下の観測終了と Play 退出を確認してから Editor に終了を要求し、その後の Editor 終了だけの停滞を対象にする。
+- **GT** は前処理 Editor の自然終了、固定 head と同一の描画あり EditMode 条件、69クラスの完全名・入力ケース・必須 leaf 全件 Passed を確認する。停止の前に閉じた XML の root が Passed で、failed・skipped・inconclusive は各0。停止後に runner 自体が終わり、stdout の marker が指す今回の step が `passed`・exit 0 で、compile error や failure が無く、設定・XML・原ログが一致する。GT の既知テスト失敗の限定比較は上記の従来条件で判断する。
+- RunId、case、試行、SHA、対象 PID・親・作成時刻・project・原ログを結び、処理完了から終了要求、通常の待機期限、停滞、停止確認までを保存する。Harness の所有確認・CIM 停止・隔離復旧の手順は引き続き適用する。強制停止、元の case 結果、隔離は原本と別記録で明示し、自然終了と記録しない。停止と関連 process の終了・project lock 解放を確認し、隔離の解除と checkout の復元を確認してから承認済みの残りを実行する。
+- Play 中や XML 完成前の停止、製品・テストの反例、別原因の異常、必須観測や停止の来歴の不足には適用しない。従来の失敗・未確認の区分で扱い、その時点で GO が成立せず続行判断が必要なら、後続の高コスト実行を開始せず owner に返す。停滞だけを理由とした再実行や dump の追加は行わない。Harness の結果、過去の第4巡判定、他のケース、回数・予算、全回帰ゲート、証拠監査は従来どおり。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -359,12 +369,21 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 最終実装の `b5-finalsmoke` は93.874秒、driver exit 0。SampleGame assembly 0、`harbor` の Source、`InitTestSceneHarbor`、実ロード `source-marker`、Play Entry の窓1件を確認。同じ press の Edit Mode 復帰と Editor の handle signal・実 exit 0・forced=false、checkout の復元を確認した。正式な判定 C の証拠には B の Smoke を流用しない。
 - 契約監査は C# 1,213 件、エラー・警告各0。監査の fixture 48件、文書監査エラー0・警告8件、Harness の Scenario Unity offline 31件。Unity 6000.6.9f1 の Roslyn 設定で製品とテストの4 assembly をコンパイルした。4つの fixture patch と SG patch を独立 index でチェックし、5構成の10適用を確認。固定最終実装の dry-run は F 側6、R1/R2 側1、SG 側5、全て `base=ok` で Unity の起動なし。F2 は保存連番、登録0件、digest・path・receipt・実ロード・Runtime wiring の不一致、元の例外と終了エラーの保持を offline で点検した。Unity での必須 leaf と正式な実機証拠は判定 C に残る。
 
+#### 第5巡の公開後レビュー
+
+- [実装レビュー #6550752877](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#pullrequestreview-6550752877) は公開 `a7bac7fad4b4423324a569866c52f1b1c592efa4`、実装 `44ee935f4a2f2e6afe05f8a4b32475348693ecc5` を確認。前回指摘の解消と製品修正4か所を確認し、新たに F2 の観測、終了 stall の扱い、GT の Scene 前提の3件を指摘した。
+- [F2 の Scene 観測](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090591823) を採用。第4巡の `f2-play.json` は `built-marker` かつ active Scene 名が空。無題 Scene からの Built の Additive ロードに合わせ、待機と最終照合はロード済み Scene 一覧で `InitTestSceneHarbor` を確認する。active Scene は原観測に残す。
+- [終了 stall](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090591835) を採用。第4巡 F2 は Play 退出と Quit 後、GT は XML 完成と終了要求後に残留し、どちらも1 thread のまま CPU が進んだ。既往の終了 stall と症状は整合し、native 停止位置の一致は未確認。第4巡 GT の失敗17件と第3巡 F2 の Play 退出欠測には、終了だけの例外を適用しない。
+- [owner の承認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090626490) は「Stall起きたら受容が私の立場で 製品とテストに問題ないならOKでGOです」。対象範囲は前段の F2 / GT。revision 5 の終了条件案を、所見を相互共有しない2つの別 Codex / GPT-6 文脈で A2 にかけた。両者から適用範囲、固定入力と終了の来歴、復旧の明確化を採用し、§5 の例外へ反映した。目的・責務・製品境界に変更がないため、既存の目的・代替構成レビューを引き継ぐ。
+- [GT の Scene 前提](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090591847) の Scene 状態の干渉を採用。先行する `BadProbePrefab(true)` の prefab 生成と variant の実体化を test 所有の Preview Scene に閉じ、既存 assertion を保持する。提案された追加の短い Unity テストは Phase B の許可された起点と実行経路に該当しないため見送り、凍結済みの GT で現実の順序を確認する。
+- 追補実装 `e5e73b407c221f56a7efa942ac9b97ca131b7b53` で、active Scene が空の第4巡原本にロード済み一覧を補う offline 対照を確認した。正しい名の Additive ロードは通り、別名のロードは拒否する。変更した SampleGame test fixture と非 SampleGame の fixture Editor を Unity 6000.6.9f1 の Roslyn で限定コンパイルし、driver dry-run 12ケース、契約監査のエラー・警告0、文書監査のエラー0・警告8件を確認した。今回の実 Unity F2・GT は判定 C に残る。
+
 #### 次の判定 C の起動前
 
 1. 発見 C と独立レビューの収束後、固定実装 head で実装とは別のセッションを始める。owner の新規承認は F 系50分（F2 Build/publish/install は一回・25分以内）、R1/R2 20分、FT 25分、描画あり69クラスの GT 55分、SG 180分、計330分。凍結 §5 の発動条件を満たす場合だけ GT base/head 各一回・各15分を追加し、合計360分まで。第4巡までの原本・回数・実費を累積として残す。自然終了条件と全回帰ゲートの扱いは §5 のとおり。
 2. Editor skill と Harness の native 終了 stall 停止規則を読む。短い登録済みの隔離 checkout を固定 SHA に揃え、clean・予約なし・lock なしを確認。直前に CIM で他の Unity・Build・Player・runner の順番待ちと残存子を確認する。Unity Hub の `6000.6.9f1/Editor/Unity.exe` のファイル版 `6000.6.9.9192743` と SHA-256 を、同一 PC の第4巡の取得原本と照合する。確認した絶対 path を3 driver の `-UnityExe` に渡す。R1/R2 と SG はそれぞれ `-ERoot` / `-XRoot` で確認した短い checkout を指定する。旧 D: の一時割当ては不要。
 3. F0 前に専用 checkout の `unity/UserSettings/Layouts/default-6000.dwlt` の有無を記録し、存在する場合は元 bytes と SHA-256 を run の証拠側へ保全する。親を作成し、確認した Unity.exe と同じ Editor ディレクトリの `Data/Resources/Layouts/Default.wlt` をその path にコピーして hash を照合する。F0 の driver も起動前に照合する。F 系の最後に当該 Editor と lock の消滅を確認してから元 bytes を戻して hash を確認する。元が無かった場合は今回作った layout file だけを除く。終了未確認時は backup を保持し、Harness の復旧手順で対象の終了を確認してから戻す。
-4. F0/F1/F2 は新しい同一 RunId と固定 head で実行する。F0/F1 の生の観測・実 Play 退出・Editor の自然終了・復元を照合してから、同じ RunId の F2 と SG に進む。F2 と GT も自然終了を独立に確認し、SG は Prepare → E1 → E5E6 → E2E4 → Cleanup の原本を確保する。R1/R2、FT、GT と必要な機械検査も現 head で取り直す。
+4. F0/F1/F2 は新しい同一 RunId と固定 head で実行する。F0/F1 の生の観測・実 Play 退出・Editor の自然終了・復元を照合してから、同じ RunId の F2 と SG に進む。F2 と GT の終了は §5 revision 5 に従って独立に確認する。SG は Prepare → E1 → E5E6 → E2E4 → Cleanup の原本を確保する。R1/R2、FT、GT と必要な機械検査も現 head で取り直す。
 
 ## 7. Phase C
 
