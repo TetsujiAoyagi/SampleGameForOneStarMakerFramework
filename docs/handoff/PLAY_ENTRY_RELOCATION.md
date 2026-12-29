@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 第5巡の公開後追補完了、差分レビュー待ち`
+- status: `Phase B 第5巡の先行 GT 差し戻し修正、差分レビュー待ち`
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `e5e73b407c221f56a7efa942ac9b97ca131b7b53`
+- implementation head commit: `44b3b6ab49bf19cc28fa2ea03efb3b4608528bec`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - A3 後の例外承認（revision 5）: 2026-12-30、owner が第5巡の判定で、製品・テストの要件が成立し終了 stall だけが残る場合の受容を承認した。適用先と証拠の条件は [§5 の終了 stall 例外](#第5巡-判定-c-の終了-stall-例外revision-5)。revision 4 の他の境界と時間枠を引き継ぐ。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
@@ -16,9 +16,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。第5巡の初回入力35ファイルは送信側で取得・照合済み。公開後追補は revision 5 と新実装 SHA の固定入力を作り、発見 C と独立レビューへ別の取得案内を渡す。
+- Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。第5巡の初回入力と公開後追補は送信側で取得・照合済み。先行 GT 後の修正は revision 5 と新実装 SHA の固定入力を作り、発見 C と独立レビューへ別の取得案内を渡す。
 - 判定 C evidence bundle / C′ blind bundle: 受け入れ判定が成立する証拠一式と C′ 用の bundle は未生成。再開用に第4巡の選択原本を同一 PC でローカル固定し、別セッションで取得と閲覧を確認済み。
-- 引継ぎ票: 次は発見 C と独立レビュー。それぞれ追補を含む固定差分と revision 5 を確認する。両レビューの収束後に、実装から独立した判定 C セッションへ渡す。終了 stall の例外は §5、実行承認と起動前手順は §6、前回の原本と判定は §7。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
+- 引継ぎ票: 次は発見 C と独立レビュー。それぞれ先行 GT の差し戻し修正を含む固定差分と revision 5 を確認する。両レビューの収束後に、実装から独立した判定 C セッションへ渡す。終了 stall の例外は §5、実行承認と起動前手順は §6、第4巡の判定と先行 GT の実績は §7。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
 
 ## 1. 目的と対象外
 
@@ -378,6 +378,14 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - [GT の Scene 前提](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090591847) の Scene 状態の干渉を採用。先行する `BadProbePrefab(true)` の prefab 生成と variant の実体化を test 所有の Preview Scene に閉じ、既存 assertion を保持する。提案された追加の短い Unity テストは Phase B の許可された起点と実行経路に該当しないため見送り、凍結済みの GT で現実の順序を確認する。
 - 追補実装 `e5e73b407c221f56a7efa942ac9b97ca131b7b53` で、active Scene が空の第4巡原本にロード済み一覧を補う offline 対照を確認した。正しい名の Additive ロードは通り、別名のロードは拒否する。変更した SampleGame test fixture と非 SampleGame の fixture Editor を Unity 6000.6.9f1 の Roslyn で限定コンパイルし、driver dry-run 12ケース、契約監査のエラー・警告0、文書監査のエラー0・警告8件を確認した。今回の実 Unity F2・GT は判定 C に残る。
 
+#### 先行 GT の差し戻し修正
+
+- owner の承認で §7 の3クラスを一回実行し、前のテストが残し得る dirty Scene を、対照側が clean と仮定していたため失敗した。dirty になった箇所は原本から特定していない。owner は正式な Phase C の前に、この干渉を解消するよう指示した。
+- 共有 helper は既存の空の Scene asset をテスト専用の名前に複製し、保存済みの一時 Scene だけを Additive で開閉する。controller は該当する Scene に直接作り、終了時に一時 asset を削除する。既存の active Scene とその保存状態を維持し、実 Scene 名・controller・入口の拒否と素通り・GameView 表示の assertion とテスト名を保持した。
+- Preview Scene の試行では Unity 6000.6.9f1 の ObjectFactory が GameObject を指定した Preview Scene に置かなかった。実体の空 Scene を複製して Additive で開いた対照では、配置先と製品の controller 検出が一致した。既存 Scene に controller を置いてから移す操作を避け、実 Scene の方式を採用した。
+- 固定修正 `44b3b6ab49bf19cc28fa2ea03efb3b4608528bec` の限定 Editor 確認では、一時の2 Scene がロード済みで名前が合い、通常対照では controller が検出されず、実 controller を持つ対照では検出された。Additive で開いている間と片付けの後で、元の active Scene、dirty 状態、既存 object を保持し、一時 Scene とフォルダーが消えた。Editor の自然終了と checkout の復元を確認した。Unity Test Runner の再実行は次の判定 C に残す。
+- Unity 6000.6.9f1 の最終限定確認は40.065秒。Preview Scene の確認、起動引数長で eval が届かなかった試行、保存済み Scene の対照を含め、限定 Editor 4回の原本と約179.225秒の実績を保全した。契約監査は1,213 C# ファイルでエラー・警告各0、文書監査はエラー0・警告8。
+
 #### 次の判定 C の起動前
 
 1. 発見 C と独立レビューの収束後、固定実装 head で実装とは別のセッションを始める。owner の新規承認は F 系50分（F2 Build/publish/install は一回・25分以内）、R1/R2 20分、FT 25分、描画あり69クラスの GT 55分、SG 180分、計330分。凍結 §5 の発動条件を満たす場合だけ GT base/head 各一回・各15分を追加し、合計360分まで。第4巡までの原本・回数・実費を累積として残す。自然終了条件と全回帰ゲートの扱いは §5 のとおり。
@@ -437,6 +445,7 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - PR 公開 head `9b57ecbeaf3c18de6b9b4a1101a65d32cdb424e0` の CI は、入力選別で対象外になった .NET と Analyzer を除く必要な検査が成功。`develop` は判定時点で実装 base `1197963cf4e50f25a984ff1d942b68f289c7aef0` と一致。第4巡が差し戻しの上限であり、GT の必須失敗と F2/GT の自然終了不成立が残る。継続には owner の判断が必要。
 
 - 第5巡: §6 の owner 承認で再開。第4巡の結果は上記の対象 SHA で保持する。第5巡の発見 C と判定 C は未実施。
+- 先行 GT の限定確認: owner 承認により、実装 `e5e73b407c221f56a7efa942ac9b97ca131b7b53` の描画あり EditMode で実装と別の担当が一回実行した。第4巡の同じ3クラスの82 leaf と完全名が一致。順に PlayEntryDecisionTests 50/50、PlayPreparationTests 29/29、PlayStateGameViewTests 2/3 が Passed。唯一の失敗は `TestRunnerAdapterDoesNotHideOrdinaryPrefixedScene` の fixture 初期化時の dirty Scene。watcher 91.456秒、Unity 自然終了 exit 2、runner exit 1。原 XML・step・ログ・終了・復元記録を保全した。正式69クラスの GT は未実行で、次の判定 C にこの回を流用しない。
 
 ## 8. Phase C′
 
