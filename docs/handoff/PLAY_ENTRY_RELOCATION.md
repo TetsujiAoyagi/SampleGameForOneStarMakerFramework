@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 1、A3 統合案・外部計画レビュー1巡目反映）
+- status: A（revision 1、A3 統合案・外部計画レビュー2巡完了）
 - branch: codex/s5-d-play-entry
 - implementation base commit: 1d328ce9b348d16d484a6c37a99cca474efcac26
 - implementation head commit: 未固定
@@ -14,7 +14,7 @@
 - expires: 2027-02-28 または Phase D
 - harvest to: Architecture 18 章、unity/Assets/README.md、EDITOR_WORKFLOW_PROGRAM §5
 - task: s5-d（d1）。tracked。Phase A snapshot は統合担当→B/C/C′、B result は B→C、evidence は判定 C→監査、blind bundle は進行役→C′。取得案内はローカル担当、全て未生成。所見は blind に渡さない。
-- 引継ぎ票: Phase A 主担当。次は Draft PR #379 で前巡の指摘と修正差分を確認する。凍結・B 開始は未承認。
+- 引継ぎ票: Phase A 主担当。Draft PR #379 の外部計画レビューは完了。次は owner の revision 1 凍結判断。承認まで凍結・B 開始はしない。
 
 ## 1. 目的と対象外
 
@@ -76,8 +76,8 @@ M = OneStarMaker/Scripts/Editor/Build/Materialization（namespace OneStarMaker.E
 | tools/contract-audit.tests.ps1 258→330 | 既存の一時 repo に両 asmdef と AssemblyInfo.cs を置き、検査10と機械出力を実コマンド経由で検査。fixture の寿命は既存の一試行 |
 | G/SampleGameBootstrapContentComposer 37→25、Bs4FixtureComposer 57→20 | host の値から入力を作るだけ。旧 pure 呼出は test 側に移す。ゲーム固有の key と token を M に埋め込まない |
 | G/SampleGameContentBuild 246→220、SampleGameUnitReleaseBatch 252→242、SampleGamePlayerBuildCoordinator 356→320 | 既存の各呼出先。準備の共通呼出と失敗変換、単位の結果、smoke の生成・finally をそれぞれ所有。汎用の compose callback は probe 指定に置換。既存の公開 Resolve は選択だけを維持 |
-| G/SmokeProbeScope 0→85 | probe の作成と回収を coordinator から移す。Editor I/O は smoke 一回の寿命に閉じる。所有判定と生成途中の例外を独立に検査 |
-| OneStarMaker/Tests/Editor/Build/BootstrapPreparationTests 0→230、SampleGame/Tests/Editor/Build/PlayPreparationTests 0→180 | 前者は pure 衝突と失敗行列、後者は実 asset と host 配線。test ごとの一時資源は finally で自分だけ回収 |
+| G/SmokeProbeScope 0→180 | probe の作成と回収を coordinator から移す。Editor I/O は smoke 一回の寿命に閉じる。位置・リンクと内容の検査、直接除去、disk と AssetDatabase の不在確認を含む。同じ所有期間の取得と解放なので一つに保つ |
+| OneStarMaker/Tests/Editor/Build/BootstrapPreparationTests 0→230、SampleGame/Tests/Editor/Build/PlayPreparationTests 0→320 | 前者は pure 衝突と失敗行列、後者は実 asset と host 配線、同じ隔離先を用いる回収失敗と再試行の対照を含む。test ごとの一時資源は finally で自分だけ回収 |
 | 同 SampleGame tests の SampleGameBootstrapContentComposerTests 113、Bs4FixtureComposerTests 172、PlayHostBindingTests 671、BuildContentDirectoryIntegrationTests 506、PlayHostBoundaryTests 110、SampleGameUnitReleaseBatchTests 234（各±20）、BootstrapTestInputs 0→45 | 旧 synthetic Compose 呼出を test 内だけの adapter に寄せ M internal を既存 test friend で呼ぶ。assert は維持。機構一覧から移動済み一件を外し52件に、SmokeProbeScope.cs は Host に加え、移設先も禁止値検査。batch は件数観測を追加。大きな既存 fixture は呼出置換のみ、独立の検査は新規へ |
 
 新規 file は上記の依存・test 境界で分ける。データ型同士と同一の衝突判定はさらに分けない。asmdef 変更なし。
@@ -91,7 +91,7 @@ M = OneStarMaker/Scripts/Editor/Build/Materialization（namespace OneStarMaker.E
 5. SmokeProbeScope は作成前の前回分と finally の今回分を同じ手順で回収する。製品の対象は Assets/OneStarMakerGenerated/BS4 に固定。テストは一意の隔離先だけを渡す。marker 設置から Configure、Save（null も失敗）、準備、build までを例外時も回収し、一時 GameObject も必ず破棄する。
    - 作成前（前回分の処理前と処理後）にも、固定の基点から対象までの位置・親のリンク・単独の .meta を確認する。root がなくても親や対象がリンク、または所有不明の .meta があれば一切書き込まず停止する。
    - 削除前に対象の正規化済み位置、親から対象までのリンクなし、専用 marker（.bs4-fixture-owner の値が BS4-FIXTURE-V1）、内容が marker と Bs4Probe.prefab および各 .meta だけであることを確認する。他の項目・子 directory・リンク・所有不明の単独 .meta は触らず停止する。
-   - AssetDatabase.DeleteAsset の戻り値と残存を別々に見る。未 import 等で false かつ root が残る場合は所有を再確認し、許した file のみを個別に消す。marker は最後、空 directory だけを非再帰で除去する。削除前に所有を確認した root の付随 .meta も残れば除去する。再帰削除はしない。
+   - AssetDatabase.DeleteAsset の戻り値と残存を別々に見る。未 import 等で false かつ root が残る場合は所有を再確認し、存在するものを prefab とその .meta → marker の .meta → root の .meta → marker 本体 → 空の root（非再帰）の順で直接除去する。途中で失敗したら後続を消さない。root の .meta が消せなければ marker を残し、次回は所有を再確認して回収を再試行する。marker 除去後に空の root を消せなかった場合は、次回も所有を推測せず停止する。
    - 直接除去後は AssetDatabase.Refresh で同期し、全経路で disk（root と .meta）と AssetDatabase（IsValidFolder と prefab の読取）の両方で不在を確認する。削除失敗・残存は元の例外とともに報告し、次の生成へ進まない。
 6. Game→Framework の一方向、Editor 依存隔離、#nullable enable、record 禁止、Unity Object は == null、Task.Delay / Thread.Sleep 禁止、path-budget 遵守。SceneState、Update、ILogger、資産寿命、既存 asset は変えない。テスト用資源は Editor API で隔離して作る。設計外の public・friend・依存・寿命・失敗契約が要る場合は A へ。単なる配線・診断文の適応は B で記録。
 
@@ -114,7 +114,7 @@ T0 は pwsh tools/contract-audit.ps1、pwsh tools/contract-audit.tests.ps1、pws
 - G.PublicPreparation は production の SampleGame.DependOnAll.Editor に置く通常の準備関数を共用し、別 key・出所を渡す。test assembly 自体には既存 friend があるため、これだけで公開性の証明にしない。両 friend 撤去後の製品 compile と公開シグネチャの照合を合わせる。F.FriendBoundary は両 assembly の全 InternalsVisibleToAttribute を取得し simple name を ordinal で AC1 と照合。d2 の無 friend fixture は別ゲート。
 - G.Routes は spring-full と spring-planner-whitebox を使い、既存 Resolve と map から元の選択・要求、DirectoryBootstrapKeys から追加の期待を独立に出す。同じ設定を一度組み立て全経路に渡す。通常は BuildUnchecked の coordinator.Build、単位は Stages.Release への BuildContentRequest、両 overlay は Prepare 後 Plan を呼び、ContentOverlayPlanner.Plan の二つの overload と同じ引数を取る delegate で受ける。production は当該 method group、test は記録後専用例外で止める。差し替えは internal overload の呼出単位に限る。PlayHostBindingTests の install 例と public ContentUnitOverlayBase の異なる revision を使い、base、供給 Scene、contentSet、root、宣言、要求、plan と snapshot、該当時は mode、layout を比較。通常は宣言名、単位は Full と実 layout、編集は既存 suffix を確認。選択失敗は存在しない root の宣言で各後段 0 回、batch は ExitSelectionFailed (3)。unit は Stages.Prepare から同じ失敗を返す。経路を通さず引数の期待だけを組む test は不可。
 - F.StrictAndAbsent は MaterializeAllowingAbsentSourcesTests と同じ偽 gateway で選択対象一件の file を欠けさせ、M 内部の同じ処理へ注入する。実 asset は消さない。前者は合成前停止、後者だけ同じ欠けを保持。G.Routes で両 overload が欠け許容へ接続することを呼出記録と差分で確認。F.CommonCount は重複 GUID の graph、G の既存 batch test は結果 file、SampleGameUnitLayoutTests は実 map で照合。
-- G.ProbeOnlyForSmoke は上記の build 呼出直前まで同じ処理を通し、smoke と playable の差を読む。G.ProbeCleanup は一時 root で marker 設置直後・保存失敗・準備失敗を注入し、各回収直後に AC5 の不在と同じ場所での再作成を確認する。実 Editor の未 import と保存済みの両方に加え、削除が false で root を残す場合を呼出単位の内部 delegate で強制し、直接除去と前回分の回収を確認する。親リンクと root 不在の組（属性読取を注入）、単独 .meta、marker 不一致、未知 file、削除不能では未所有の内容が不変で生成 0 回と確認する。F.BadClosure は非 null + issue、F.CollisionMatrix は別 root の子同士の対照も含む。実 build の起動や人の目視は不要。
+- G.ProbeOnlyForSmoke は上記の build 呼出直前まで同じ処理を通し、smoke と playable の差を読む。G.ProbeCleanup は一時 root で marker 設置直後・保存失敗・準備失敗を注入し、各回収直後に AC5 の不在と同じ場所での再作成を確認する。実 Editor の未 import と保存済みの両方に加え、削除が false で root を残す場合を呼出単位の内部 delegate で強制し、直接除去と前回分の回収を確認する。root の .meta の削除だけを一度失敗させ、marker の値が保たれ、新規生成が止まり、失敗を解除した次の呼出で回収と再作成が成功することも確認する。親リンクと root 不在の組（属性読取を注入）、単独 .meta、marker 不一致、未知 file、削除不能では未所有の内容が不変で生成 0 回と確認する。F.BadClosure は非 null + issue、F.CollisionMatrix は別 root の子同士の対照も含む。実 build の起動や人の目視は不要。
 
 BuildContentDirectoryIntegrationTests は Content build と PlayMode の往復を含む。変更を test adapter への同じ引数の転送だけに限り、コンパイルと差分で照合し、合成結果は AC2〜4 で直接確認するため限定 run から外す。入力や assert、実行順に差が出る場合はこの除外を使わず A で範囲と費用を見直す。
 
@@ -150,6 +150,14 @@ A2 base は 0540d3daee7d1d0191efa6a9659d93aa5b871b86 。公開前に #374 を含
 - N1・N2 は既存の検査番号の固定と別名の friend の見落としを防ぐため、自己検査を T0 に加え、実属性とソースに同じ許可一覧を適用する。
 - N3 は I1 に検証用の一件と用途管理の責任を明記。N4 は選択と Player 設定の二組を加え、重い統合検査の除外根拠を §5 に記した。N5 は親 §2.2・§2.3・§3・§7・§8 を §5 の分割と揃えた。
 - 所有資源の回収と検査経路が変わるため構造担当が A2 base と修正案 SHA-256 84E26C32031D94B059501FC7C60789E006F5EA4AD67386DEF9774345D3E692C3 を照合し §2〜5 を再確認した。検査10と filter に阻害なし。親リンク先への生成を防ぐ指摘を採用し、作成前の拒否と対照を追記した。目的・利用者の原文と代替案の責務配置は変わらず、両観点の再実施は不要。
+
+### 外部計画レビュー 2 巡目
+
+[PR #379 のレビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379#pullrequestreview-6538923485) は同じ Claude Code 担当が 14a3f82277698abe7944c89a67cd9ce2fb3d6376 で前巡の指摘と修正差分を静的に確認した。P1 と N1〜N5 は解消、新規の阻害なし。外部計画レビューは完了。以下は主担当が採用した非阻害の指摘で、Unity での確認は未実施。
+
+- R2-1　直接除去の途中で root の .meta だけが残ると、次回は所有を証明できない。§4 で marker 本体を .meta より後まで残し、§5 に削除失敗と再試行の対照を追加した。
+- R2-2　§3 で所有確認・回収とその失敗対照を見込み、SmokeProbeScope は約180行、PlayPreparationTests は約320行に更新した。実装前の概算である。
+- AC5 の所有確認・残存時の停止を具体化した。公開面、責務配置、所有期間、合否の境界は変わらず、A2 の再実施は不要。
 
 ## 6. Phase B と動作確認
 
