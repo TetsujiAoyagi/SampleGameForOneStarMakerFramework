@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C 再開へ引継ぎ`（第4巡の差分レビュー収束）
+- status: `判定 C 停止`（第4巡の固定 head で必須条件が不成立、差し戻し上限に到達）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
@@ -16,8 +16,8 @@
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
 - Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。
-- 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は独立した判定 C 担当。第4巡の固定 head で F0/F1/F2 を新しい同一 run で取得する。旧 run は診断用に保全し、同一 head・同一 run の成立を確認して F2/SG の開始を決める。F 系の累積費用と残り枠を照合し、R1/R2、FT、GT、SG を凍結経路で確認する。
+- 判定 C evidence bundle / C′ blind bundle: 受け入れ判定が成立する証拠一式と C′ 用の bundle は未生成。再開用に第4巡の選択原本を同一 PC でローカル固定し、別セッションで取得と閲覧を確認済み。
+- 引継ぎ票: 次は owner による継続判断。§7 の第4巡判定と同一 PC の取得案内にある原本を使う。再開する場合は阻害した限定テストと検証配線の修正範囲を確定し、凍結条件に従って再レビューと影響する証拠の取得を行う。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
 
 ## 1. 目的と対象外
 
@@ -355,10 +355,31 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 差分レビュー第2巡: `e5e6253a46b6816c76c8de8f1731d58a552d01f6` で両担当が C-02 / C′-2 の対応を確認して所見を記録し、照合後に解消とした。固定 bundle の hash 付き取得と原本閲覧を両担当で確認。未解決の阻害指摘はなし。追加した検査ケースの実行結果は判定 C の限定 GT で確認する。
 - 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
 
+### 第4巡の判定 C
+
+- **NO-GO。** 対象 `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`、ローカル tag `evidence/s5-d2/3`。実装と独立した Codex / GPT-6 セッションで、F0/F1/F2 は同一 run `c-20261230-judgment-r4`。R1/R2、FT、GT は同じ head で凍結経路を使用した。R1/R2、FT、GT の Unity 解決には、同一実行ファイルの hash を照合した task 専用の一時 D: 割当てを各 invocation 中だけ使った。
+- F0/F1 は対象の未採用・通常 Scene・実 Runner、連続押下、実描画と Play 退出を観測し、当該 Editor の自然終了を確認。F2 は Built marker、Runtime wiring、登録 path、receipt/manifest と同じ press ID の Play 退出を観測。Editor は退出後の通常終了を確認できず、当該 PID だけを停止した。
+- R1/R2 は実 reload 後の待ち終了、Source の実入場・退出、表示と Verify 一回、Editor の自然終了を観測。FT は指定3 leaf が Passed、runner と Unity の実 exit 0、自然終了。契約検査はエラー・警告各0、offline fixture は48件成功。docs-audit はエラー0、警告8件。
+- GT の `results.xml` は固定 head の69クラス、740 method、1,028 leaf。Passed 1,011、Failed 17、Skip/Inconclusive 各0、root `Failed(Child)`。今回の `step.json` は `status=failed`、exit 1。Unity は XML 完成後に当該 PID だけを強制停止しており、Unity の exit 欄 0 や driver の exit 0 とは別に記録した。指定8置換中の普通 Scene との対照は setup で失敗し、他7 method の10 leaf は XML 上 Passed。§5 の既知失敗と一致する leaf はなく、条件付き比較は未実施。
+
+| 条件 | 判定 | 固定 head の根拠 |
+|---|---|---|
+| AC1 | 不合格 | F0/F1 実機は成立。GT XML 4827、4828、4833 で重複・provider 例外の理由と再入の期待が不成立。busy 2入力と普通 Scene の限定対照2件は assertion 前に停止。 |
+| AC2 | 未確認 | F1 と R1/R2 の実機は成立。旧押下、解除、取消、依頼の GT 必須 leaf は XML 上 Passed だが、GT は自然終了を確認できていない。 |
+| AC3 | 不合格 | GT XML 6598 で公開状態が `Refused` の期待に対し `Completed`。書込競合と bytes の後続対照は未到達。 |
+| AC4 | 未確認 | 検査10、4本の追加参照、FT の public-only compile を確認。GT の出力境界と実 assembly 検査は XML 上 Passed。GT の自然終了が不成立。 |
+| AC5 | 未確認 | 実ロード、登録、receipt、manifest、Play 退出の原本は揃った。F2 の Editor 自然終了が不成立。 |
+| AC6 | 合格 | FT/1 の公開登録、`WholeBasePlansLocalEdits`、`UnitBasePlansLocalEdits` の3 leaf と runner/Unity の自然終了を照合。 |
+| AC7 | 不合格 | GT XML 6634 の取得中の非メインスレッド Unity API 呼出し、7356・7387 の Play 経路、7623〜7626 の Verify / Receive 拒否の検査が不成立。SG 実機は未実行。 |
+
+- SG は GT の反例と差し戻し上限で着手を止めた。SG の dry-run では E2E4 で空の patch path により `git apply --check` が失敗した。実機の成否は未観測。Unity/scenario の累積実費は3,407.611秒、初回総枠の残りは16,392.389秒。F 系累計は1,717.326秒。追加 Unity は実行しない。
+- 対象プロセスの終了、短い checkout の復元、隔離・予約と臨時 D: 割当ての解除を確認。第4巡の元の実行原本663ファイルを hash 付き目録で再照合し、選択した原本449ファイルをローカル固定した。別セッションで期待 hash を指定して取得し、全選択ファイルの hash と F2、GT、R1/R2、FT の指定原本の閲覧を確認した。判定所見と全17 leaf の照合記録は選択原本から分けて保持した。
+- PR 公開 head `9b57ecbeaf3c18de6b9b4a1101a65d32cdb424e0` の CI は、入力選別で対象外になった .NET と Analyzer を除く必要な検査が成功。`develop` は判定時点で実装 base `1197963cf4e50f25a984ff1d942b68f289c7aef0` と一致。第4巡が差し戻しの上限であり、GT の必須失敗と F2/GT の自然終了不成立が残る。継続には owner の判断が必要。
+
 ## 8. Phase C′
 
 - 独立レビュー: 完了。初回から第4巡の固定入力を hash 付きで取得し、別セッションでレビューした。最終確認対象は `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。未解決の阻害指摘はなし。
-- 証拠の監査: 未実施。判定 C の必須証拠を取得後に開始する。
+- 証拠の監査: 未実施。第4巡の判定 C は必須の受け入れ証拠が揃っていないため開始条件が不成立。
 
 ## 9. Phase D
 
