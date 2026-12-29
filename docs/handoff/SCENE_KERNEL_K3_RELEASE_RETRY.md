@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C'`（判定 C は GO。独立レビューは済み。証拠の監査は未着手）
+- status: `C`（判定 C は GO。証拠の監査の 1 巡目は未達で、阻害の指摘が 3 件未解決）
 - branch: `claude/scene-kernel-k3`（PR の base は `develop`）
 - implementation base commit: `b2ab09f2`（`develop`。B の開始の時点で `develop` と同じ。着手の後の `develop` は取り込んでいない。§6）
 - implementation head commit: `0d02478a3c018230d0bb055e4fac157952d1af62`
@@ -18,8 +18,8 @@
 - evidence bundle: ローカル固定済み（未昇格。判定 C が stage し、別の process で取得して照合した。取得案内は git の外）
 - C' blind bundle: ローカル固定済み（未昇格。同じ確かめ方。所見と判定、この HANDOFF を含まない）
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（Phase A〜C に関与していない新しい session）。
-  - 次の作業: 監査用の包みだけを読み、§2.4 の AC1〜AC10 に、記録された証拠が合格の答えを出しているかを独立に確かめる。所見は §8 に書く。特に見る所は、AC2 の telemetry の欠けの照合と、終了 stall で止めた P2 の run（§7 の判定 C）。
+  - 次の Phase・役割: 判定 C（証拠の監査の指摘への対応）。その後に、監査の担当が決定と足した証拠を確かめる。
+  - 次の作業: §8「証拠の監査（1 巡目）」の EA1〜EA3 に、証拠を足すか、凍結した文を引いた決定記録で答えるか、足りないと認めて取り直すかを、判定 C の担当が指摘ごとに決める。
   - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックで渡す。
   - 読む範囲: 証拠の監査の担当には、この HANDOFF と PR の本文を渡さない。監査用の包みの取得案内だけを渡す（包みの中に、凍結した計画と、所見を除いた B の結果が在る）。
   - 必要な権限: 証拠の監査は読むだけ（包みの取得に、同じ PC の Artifact Storage を使う）。
@@ -573,7 +573,7 @@ AC1 と AC3〜AC9 は、patch なしの 1 回の限定 run（56 件、全部 `Pa
 
 ## 8. Phase C'
 
-- 状態: 独立レビューは完了（2 巡）。未解決の阻害の指摘は 0 件。証拠の監査は未実施。
+- 状態: 独立レビューは完了（2 巡。未解決の阻害の指摘は 0 件）。証拠の監査は 1 巡目が未達（阻害 3 件が未解決）。
 
 ### 独立レビュー（1 巡目）
 
@@ -593,6 +593,17 @@ AC1 と AC3〜AC9 は、patch なしの 1 回の限定 run（56 件、全部 `Pa
 - 担当・モデル: 1 巡目と同じ担当（同じ session の再開。Codex CLI の `gpt-5.6-luna`、effort high）。
 - **IR1 は撤回。** 凍結した I5・§2.2・§5.1・AC5・AC6 と code を読み直し、C が既に終わっている時に P のやり直しが並んで進む事は、I5 の「終わる前」に当たらず、§5.1 の採否とも一致する、と判断した。P の返却が C の取得を二重に返す経路も見つからなかった。
 - **未解決の阻害の指摘: 0 件。** 新しい指摘も無い。
+
+### 証拠の監査（1 巡目）
+
+- 対象と入力: 監査用の包み（生の証拠、凍結した計画、B の結果、完全な差分、patch の言明）と、head の source、フライトの head から implementation head までの差分、規則の写し。発見 C・判定 C・外部実装レビュー・独立レビューの所見と結論は渡していない。包みは別の process で取得し、中の 362 file の hash は一致した。
+- 担当・モデル: Codex CLI の `gpt-5.6-luna`（effort high）の新しい session。計画・実装・判定 C と別の系列。独立レビューと同じモデルの、別の session である。
+- **判定: 未達。** P1〜P23 の赤の理由は 23 本とも言明と合い、AC1・AC3〜AC10 は内容を満たすと確かめた。阻害の指摘は 3 件。
+  - **EA1（AC2）:** telemetry の欠け（1,466 行、記録の無い 7 個体、`AddIssued` 69・`AddBound` 68・`AddEnded` 67）と Editor の異常終了が在り、「全部 Ready」「失敗 0 件」に答えられない。失敗が無かったのか、観測から落ちたのかを分けられない。フライトの head から implementation head までの差分が、解放と asset の code に届いている。
+  - **EA2（AC1・AC3〜AC9 と patch の run）:** run の head は `43e8c7db` で、implementation head との差が HANDOFF だけである事の一次の記録が、包みに無い。
+  - **EA3（§2.4「code を見て確かめる事」）:** `SceneKernel._leftBehind` が残っている。計画の本文が消すと書くのは `SceneKernelHost._leftBehind` で、検索の範囲に曖昧さは在るが、文の字面を満たす証拠が無い。
+- 後続スライスへ移送する findings: CI の run の一覧が、同じ run を `in_progress` と記録している（job の log は成功の終了を示す）。
+- 監査できなかった範囲: 包みの外の file、git の履歴。test は流していない。
 
 ## 9. Phase D
 
