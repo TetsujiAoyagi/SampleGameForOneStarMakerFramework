@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 3 で凍結済み。次は B）
+- status: `B`（実装済み。次は発見 C と独立レビュー）
 - branch: `claude/scene-system-ss5`（PR の base は `develop`）
 - implementation base commit: `1197963c`
-- implementation head commit: 未固定
+- implementation head commit: `84bd3f0d2f741f97cefe209b5a91dd1ae2278d6a`
 - A3 凍結記録（revision 3）: 承認者 owner（root）、2026-12-29、対象 revision 3（この行を含む commit）。根拠: 主担当の会話で、owner が「レビューきて指摘無し。念のためコメント確認して、そのあとで凍結しよ」と指示した。レビューが読んだ版（`5b6d61d8`）との差は、§5.1 の「凍結の直前」の 2 点だけ
 - risk: `high`（公開 class の `protected virtual` を消す。実体の返却の経路を移す）
 - workflow task: `scene-system-ss5`
@@ -17,12 +17,13 @@
 - Phase A snapshot: 不要（Git の外の補助 file・期待値 file を使わない）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。作業は §4 の順。計画は凍結済み
+  - 次の Phase・役割: 発見 C と独立レビュー（互いの所見を見ない別の session）。動作確認は対象なし（§5）。作業は、発見 C が起点 `-Filter` での確認と §5 の「構造レビューで必ず見る物」、独立レビューが凍結した条件に対する実装差分の反証
   - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックと起動の指示で渡す
-  - B の担当が読む範囲: この HANDOFF の §0〜§5。§5.1 は、決定の理由が要る時だけ
-  - 必要な権限: Unity Editor の起動（compile の確認だけ）
-  - 停止規則: §4 の「Phase A へ差し戻す条件」に当たったら止めて戻す。Unity の test・patch の run・AC11 は流さない（Phase C が行う）
-  - 引き渡さないもの: なし
+  - 読む範囲: 発見 C は §0〜§6（§5.1 は決定の理由が要る時だけ）。独立レビューは §0〜§5 と実装差分
+  - 必要な権限: 発見 C は Unity の test の実行（`run-tests.ps1`）。独立レビューは読むだけ
+  - 停止規則: 阻害にできるのは、凍結した条件か常時契約に違反する物だけ。§4 の「Phase A へ差し戻す条件」に当たれば Phase A へ戻す
+  - 引き渡さないもの: 発見 C と独立レビューの互いの所見
+  - B が動かしていない物: Unity の test、誤った実装の patch の run、AC11（Player の構成の compile）
 
 ## 1. 目的と対象外
 
@@ -266,7 +267,24 @@ internal interface ISceneBody
 
 ## 6. Phase B 実装結果
 
-- 未実施
+- 実装: §4 の 1〜5 を、計画の設計のまま入れた。差し戻し条件に当たる事は無かった。
+  - 循環の検査は `SceneKernelHost.ThrowIfParentsFormCycle`、例外の保持は `SceneNode.StoreFailure`。
+  - 根の取得は `SceneStageRunner.TakeRoots` が load の直後に呼び、例外をその場で個体に控える。
+  - VFX の Play の test の共通 helper は `SampleGame/Tests/Rendering/Vfx/AppSceneSetup.cs`。
+- HANDOFF との差（どれも B 適応。条件と設計は変えていない）:
+  - 行数が予想を超えた file: `SceneKernelHost.cs` は 486 行（予想 約 460。検査とその理由の comment の分。500 行の警報の手前）、`SceneDirector.cs` は 246 行（予想 約 235）。ほかは予想との差が 2 行以内か、予想より少ない。
+  - 旧い入口の名前が残る test の comment は、3 か所のうち 2 か所（`SessionSeasonControllerTests`・`SceneDirectorSceneScopedAssetLoadTests`）を直した。残りの `SeasonMajorEventPlayTests` は、base より前に `e1f1d1f1` で直っていた。
+  - `docs/README.md` の SS-5 の行から Phase の記述を外し、状態は本文 §0 だけが持つ形にした。
+- 確認した事:
+  - Unity Editor 6000.6.9f1 で開き、compile の失敗が無い事（`error CS` 0 件、`EditorUtility.scriptCompilationFailed` が偽、新しい型が test の assembly から引ける）。
+  - contract-audit は違反 0、docs-audit は error 0。AC10 の 2 つの検索は 0 件。`Kernel/`、asmdef、`AssemblyInfo.cs` の base との差分は空。
+- 未実行（Phase C が行う）: Unity の test（新しい test を含め、1 件も動かしていない）、P1〜P14 の run、AC11。
+- implementation head commit: §0 の欄のとおり
+- Phase B 担当・モデル・ベンダー: Claude Opus 5.6（Anthropic）
+
+### 動作確認
+
+対象なし（§5 の「操作・実行時・目視条件の検証経路」が `なし`）。
 
 ## 7. Phase C
 
