@@ -136,7 +136,7 @@ S4-3c-5 の patch 39 本を、変える行から名指しの test の assert ま
 | 識別力（誤った実装の patch で赤になる） | .NET | Unity |
 | Platform の前提 | 適合検査を .NET・Editor・Player で | — |
 | 統合（製品としての動き） | T3（今のまま） | T3（今のまま） |
-| 無回帰 | .NET の全件。Unity の回帰は既定では流さず、計画が理由と範囲を書いた時だけ流す（[全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)） | 同左の Unity の回帰 |
+| 無回帰 | .NET の全件。Unity の回帰は既定では流さず、計画が理由と範囲を書いた時だけ流す（[全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)） | Unity の回帰（既定と、流す時の決め方は左と同じ） |
 
 費用の形は、「どの変更も Unity の固定費を払う」から「Engine と統合に触る変更だけが払う」へ変わる。
 
