@@ -15,12 +15,13 @@
 Kernel/                         … 寿命の中核。Unity・UniTask に依存せず、1 thread で動く（.NET だけで総当たりに検査する）
 KernelHost/SceneKernelHost.cs   … 中核の入口と出口。公開の要求を中核の入力に直し、中核が出した効果を下の 3 つへ配る
 KernelHost/SceneStageRunner.cs  … 段の実行（factory・hook・Unity の Scene の I/O・UI・asset の返却）。寿命の判断を持たない
+KernelHost/ISceneBodySource.cs  … Scene の実体を読む口 ISceneBodySource と、読めた実体 ISceneBody（§5.9）
+KernelHost/UnitySceneBodySource.cs … 供給元を選んで Unity の Scene を読み、読んだ所へ返す（Addressables・Content Directory・Editor の複製・既に開いている Scene）
 KernelHost/SceneProjection.cs   … 効果を公開の事実へ写す（個体・要求・撤去の結果、通知、SceneState、途中の数）
-KernelHost/SceneNode.cs         … 個体 1 つに付く Unity の側の物（SceneBase・root の一覧・段ごとの例外）
+KernelHost/SceneNode.cs         … 個体 1 つに付く Unity の側の物（SceneBase・読めた実体・root の一覧・段ごとの最初の例外と最後の例外）
 SceneDirector.cs                … 組み立て, Dispose, ISceneQuery, ISceneVolumeQuery
 SceneDirector.Instances.cs      … IScenes（Add / AddChild / Remove / Find）と、個体を運ぶ通知（§5.14）
 SceneDirector.Operations.cs     … 内部の数の読み口（終わっていない個体、決着していない要求と撤去、戻っていない段）
-SceneDirector.UnityScenes.cs    … Unity の Scene のロードと unload の 2 つの method（§5.9）
 SceneDirector.DebugSnapshot.cs  … 診断の写し（§5.12）
 Transitions/SceneTransitions.cs … 遷移の層（Switch / GoBack / 履歴 / 表示。§5.5）
 ```
@@ -234,7 +235,7 @@ public SceneDirector(
     string sceneVariant = "")
 ```
 
-`sceneVariant` は起動時に一度解決した Scene payload Variant。null は `ArgumentNullException`、空文字は正当な Production 値。公開 setter/getter は持たない。`PerformUnitySceneLoad` は常にこの値を `IAssetManagement.LoadSceneAsync` へ渡す。`FindPayload` と AssetManagement の「要求 Variant が無ければ空 Variant」fallback は変えない。実行中の切替口は無い。解決手順は [§4.8](04-app-startup.md#48-起動時-scene-variant-と職種-companion-set)。
+`sceneVariant` は起動時に一度解決した Scene payload Variant。null は `ArgumentNullException`、空文字は正当な Production 値。公開 setter/getter は持たない。`UnitySceneBodySource` は常にこの値を `IAssetManagement.LoadSceneAsync` へ渡す。`FindPayload` と AssetManagement の「要求 Variant が無ければ空 Variant」fallback は変えない。実行中の切替口は無い。解決手順は [§4.8](04-app-startup.md#48-起動時-scene-variant-と職種-companion-set)。
 
 ## 5.5 遷移（Switch・GoBack・履歴・表示）
 
@@ -499,23 +500,28 @@ Scene の phase と記録されたロード / アンロード要求の結末は 
 
 ## 5.9 テスタビリティ
 
-SceneDirector の Unity Scene I/O (Addressables / SceneManager) を `protected virtual` にし、テスト時にオーバーライドする。
+Unity の Scene の実体を読み・返す処理は、internal の 2 つの口に分かれている。供給元を足す・替える時に、Director・段の実行・`SceneNode` を変えない。test（`TestableSceneDirector`）は load・unload の method を override せず、偽の供給元を internal の constructor へ渡す。
 
 ```csharp
-// SceneDirector 内:
-protected virtual async UniTask<(bool BackendSceneLoaded, GameObject[] RootObjects)>
-    PerformUnitySceneLoad(string sceneIdentify, SceneResource sceneResource, int priority) { ... }
-
-protected virtual async UniTask PerformUnitySceneUnload(
-    string sceneIdentify, bool backendSceneLoaded) { ... }
-
-// テストダブル:
-class TestableSceneDirector : SceneDirector
+internal interface ISceneBodySource      // 読む所。個体も Director も知らず、状態を持たない
 {
-    protected override UniTask<(...) > PerformUnitySceneLoad(...) => /* fake */;
-    protected override UniTask PerformUnitySceneUnload(...) => UniTask.CompletedTask;
+    UniTask<ISceneBody> Load(string identity, SceneResource resource, int priority);
 }
 
+internal interface ISceneBody            // 読めた実体 1 つ。返し方は自分が知る
+{
+    ContentLoadRecord? Record { get; }   // loader で読んだ時だけ
+    GameObject[] GetRoots();
+    UniTask Unload();
+}
+```
+
+- **個体は、自分の load が返した実体だけを返す。** 解放のやり直しも同じ実体に対して行い、名前で引き直さない。既に開いていて引き取った Scene は、その Scene だけを外す（外で閉じられた後に同じ名前で開いた別の Scene には触れない）。
+- **`Load` が例外で抜けたら、段の実行は `Unload` を呼ばない。** 取得の途中の失敗の後始末は、取得した側（loader と `AssetManagement`）が持つ。Scene を取得した後に失敗しうる処理は `Load` に書かず、実体を返してから `GetRoots` で行う。`GetRoots` の失敗（取消の例外を含む）は「読めた後の失敗」で、同じ実体が 1 回返され、要求は元の例外を受ける。供給元の中に unload を足すと、兄弟の片付けの順と、閉鎖の後に何も始めない約束を中核が守れなくなる。
+- **閉鎖の後は `Unload` を始めない。** 直後の `AssetManagement.ReleaseAll` が台帳の印と token を片付け、Scene は Play の終了で Unity が解体する。台帳の外に返す物を持つ供給元を足す時は、閉鎖の時の返し方を自分で決める。
+- **`Load` と `GetRoots` の間に `await` を足さない。** 供給元の load が同期に終わる時、次の段（`OnLoaded`）は frame を待たずに始まる。
+
+```csharp
 // ローディング表示のテストダブル:
 class FakeLoadingDisplay : ILoadingDisplay
 {
@@ -527,7 +533,7 @@ class FakeLoadingDisplay : ILoadingDisplay
 }
 ```
 
-実体のロードと unload をいつ呼ぶかは中核が決める。読めなかった Scene の unload は呼ばない（読めた後の失敗では 1 回呼ぶ）。
+実体のロードと unload をいつ呼ぶかは中核が決める。個体が控える例外は、段ごとの最初の 1 件と最後の 1 件だけで、解放のやり直しが何度失敗しても増えない。読めなかった Scene の unload は呼ばない（読めた後の失敗では 1 回呼ぶ）。
 
 内部の読み口（`internal` + `InternalsVisibleTo("OneStarMaker.Tests")`）は、配線が実際に持つ数を返す: 終わっていない個体（`LiveGenerationCount`）、決着していない要求（`OpenRequestCount`）、決着していない撤去（`OpenRemovalCount`）、戻っていない段（`OpenStageCount`）。個体の状態は `GetSceneState(string)`・`ContainsScene(string)`・`CaptureDebugSnapshot()`（§5.12）で読む。
 
@@ -750,6 +756,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - hook は別の thread で戻ってもよい。次の段は main thread で始まる。
 - 終わった個体（`ISceneInstance`）の参照を持ち続けても、寿命の中核の個体は残らない。残るのは、終わりの値、部分木で解放に失敗した個体の一覧、`Parent` の参照だけである。
 - 定義の木（`SceneResourceMap`）は、最初の要求の時に 1 回読む。その後に作り直しても読み直さない。
+- **親の定義が循環していれば、`Add` は `InvalidOperationException` を同期に投げる。** message に、循環した identity が `A → B → A` の形で並ぶ。1 つの親の鎖に同じ identity が 2 度出る事を循環とし、object でなく identity で比べる。循環が 1 つでも在る間は、循環に入っていない名前への `Add` も拒む（壊れた定義の一部だけで動き出さない）。失敗は覚えないので、定義を直した後の `Add` は読み直して通る。
 - 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は、失敗した要求ではなく同期の `ArgumentException` になる。
 - `SceneBase` には `Scenes`（`IScenes`）、`Self`、`ParentScene`、`Transitions`（`ISceneTransitions`。§5.5）が注入される。`SceneVolumes`（`ISceneVolumeQuery`）も注入される。空間政策の体積は寿命の操作と変わる理由が違うので `IScenes` に入れていない。表示（`ILoadingDisplay`）の引数は `IScenes` には無く、表示つきで出す時は `Transitions` を使う（§5.4）。Ready の後に続ける処理は、呼び手が要求の await の後に書く。
 - **進捗。** `SceneAddOptions.Progress` は、個体を作った要求の値だけが使われる。`SceneLoadPhase.Completed` は「この要求が Ready で決着した」の意味で、Ready の公開の後に 1 回だけ届く。`PreLoadCompleted` と `UnitySceneLoading` は、対象と、一緒に作る子孫（`NecessaryAlways` / `IncrementalAlways`）の PreLoad が全部終わった後、対象の Unity の Scene のロードの直前に続けて届く。その中で個体を閉じれば、ロードは始まらない。その要求が先に取り下げられた・Ready に達しなかった時は届かず、合流した要求の `Progress` にはどの段も届かない。`Completed` の `Report` が投げた例外は 1 回ログし、個体と要求の結果を変えない。ほかの 3 つの通知の `Report` が投げると、その通知を出した段の失敗になる。

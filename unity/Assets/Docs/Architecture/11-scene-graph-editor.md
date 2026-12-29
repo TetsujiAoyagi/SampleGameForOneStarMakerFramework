@@ -15,7 +15,7 @@ UIToolkit（GraphView）+ MVVM アーキテクチャで構築する。
 |---|---|---|
 | IK-1 | SceneResource はランタイム資産。エディタ専用データ（ノード位置等）を持たせない | ビルドサイズ増加 + 責務混在の防止 |
 | IK-2 | SceneResourceMap は導出データ。手編集ではなく Generate で生成する | 手編集は SceneResource との不整合を招く |
-| IK-3 | 親子関係 = ツリー。DAG / サイクル不可 | SceneDirector は定義の木を、親へ再帰して読む。循環があるとスタックオーバーフローする |
+| IK-3 | 親子関係 = ツリー。DAG / サイクル不可 | 循環があると、最初の `Add` が、循環した identity を並べた `InvalidOperationException` を投げ、直すまで全部の `Add` を拒む（[§05 §5.14](05-scene.md)） |
 | IK-4 | ノードドラッグ（位置変更）は最頻変更だが意味的価値はゼロ | Git diff/blame 汚染の防止 |
 | IK-5 | Unity Undo は SerializedObject 前提 | 自前 Undo は ROI が合わない |
 | IK-6 | YAML SerializedObject のリスト型はマージ困難 | ファイル分割が合理的 |
