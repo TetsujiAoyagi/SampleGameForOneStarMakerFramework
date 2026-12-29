@@ -1,0 +1,298 @@
+# 職種と場所を選ぶと、取得する元アセットが決まるようにする
+
+作業者は `-Role lighting -Profile Spring/4_2` のように、職種と場所を選ぶ。チームは「職種ごとに、場所の中のどのフォルダが要るか」を 1 回だけ定義する。場所が増えても、定義は直さない。
+
+元アセット取得ツール（[tools/SourceAssets](../../tools/SourceAssets/README.md)）の 2 本目。1 本目（取得の仕組み、[PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384)）の上に、選択の形を足す。
+
+## 0. メタデータ
+
+- type: `slice`
+- status: A（A3 の統合案。owner の凍結待ち）
+- branch: `claude/source-asset-selection`
+- implementation base commit: `40c5cca914d7b882d4f692a6ba763ae1ed992fdd`（`develop`）
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: `normal`。新規の作業コピーを作る外部ツールの、選択の形だけを足す。既存の作業コピーの変更・削除は持たない。
+- owner: root（依頼者）
+- created: 2026-12-30
+- expires: 2027-02-28 または Phase D
+- harvest to: `tools/SourceAssets/README.md`（使い方、設計の理由、後続）。[Editor program §7 の D-2 の段落](EDITOR_WORKFLOW_PROGRAM.md#7-owner-の判断) の状態を更新する。
+- Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使い、同一 PC の各担当へ引き継ぐ。
+- 引継ぎ票: 次は owner の凍結の判断。凍結の後は Phase B の担当が、task `source-asset-selection` の worktree で §4 を実装する。凍結までは実装しない。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
+
+## 1. 目的と対象外
+
+- 目的: OSM のフォルダ構成のプロジェクトで、作業者が職種と場所を選ぶだけで、作業に必要なビルド前のアセットが決まり、それだけを取得して仕事を始められるようにする。チームはその対応を少ない設定で定義でき、場所が増えても設定を直さずに済む。
+- 利用者: 素材を使う制作担当者と、職種や場所ごとに必要な素材を定義するチームの担当者。
+- 対象外: 自動の依存解析、既存の作業コピーの切替・同期（`update`。§2 の owner の判断 1）、堅牢化（3 本目）、World Workspace と Framework の code の変更、SampleGame のフォルダ構成の変更、配布物の取得。
+- 現況:
+  - 設定（`version` 1）はパスを文字どおり列挙する。SampleGame の 1 か所（Lighting、Spring の 4_2）だけで 145 行になり、場所は 216 か所（4 季節 × 54 Cell）在る。
+  - 選べるのは「フォルダの配下の全部」か「ファイル 1 個」だけで、祖先の直下に在る共有の物を、下の場所を巻き込まずに選べない。
+  - 取得元に無いパスは失敗になる。ところが職種別のフォルダは、作業を始めるまで無いのが普通である（SampleGame の Cell 別の Lighting は 216 か所中 214 か所に無い）。
+  - 職種・季節・座標から開く Scene の組は、SampleGame の Editor の World Workspace が code で持つ。プロジェクトを取得する前には読めない。
+
+### 利用例と入力
+
+SampleGame を例にした定義の、場所に関わる部分の全部（`S` は `unity/Assets/SampleGame/InGame/InGameSession/Seasons`、`C` は `S/{season}/Cells/{season}_Cell_{cell}` の略記。実際の file には略さずに書く）。
+
+```json
+{
+  "version": 2,
+  "source": { "vcs": "git", "url": "https://example.org/game.git", "branch": "main" },
+  "roles": {
+    "level":       { "{season}/{cell}": ["project", "cell", "whitebox"] },
+    "environment": { "{season}/{cell}": ["project", "cell"] },
+    "lighting":    { "{season}/{cell}": ["project", "cell", "season-light", "cell-light"] },
+    "vfx":         { "{season}/{cell}": ["project", "cell", "season-light", "cell-vfx"] },
+    "planner":     { "{season}/{cell}": ["project", "cell", "whitebox", "cell-events"] }
+  },
+  "together": { "lighting": [["Spring/4_2", "Spring/5_2"]] },
+  "groups": {
+    "project":      { "paths": ["unity/Packages/", "unity/ProjectSettings/", "unity/Assets/*", "…（code と設定。計 30 行）"] },
+    "cell":         { "paths": ["S/*", "S/Materials/", "S/{season}/*", "C.meta", "C/*", "C/{season}_Environment_{cell}/"] },
+    "whitebox":     { "paths": ["C/Variants/"] },
+    "season-light": { "paths": ["S/{season}/{season}_Lighting/"] },
+    "cell-light":   { "optional": ["C/{season}_Lighting_{cell}/"] },
+    "cell-vfx":     { "optional": ["C/{season}_VFX_{cell}/"] },
+    "cell-events":  { "optional": ["C/{season}_Events_{cell}/"] }
+  }
+}
+```
+
+```powershell
+pwsh tools/SourceAssets/source-assets.ps1 checkout -Config sample-game.json -Role lighting -Profile Spring/4_2 -Destination work-4_2
+```
+
+| UC | 人が決める入力と、要る理由 | ツールが決めるもの |
+|---|---|---|
+| 定義する（チーム、開発時に 1 回） | 場所の名前の形（`{season}/{cell}`）と、職種ごとのパス。フォルダの役割はチームだけが知る | 選ばれた場所の値を入れた、実際のパス |
+| 任意の物を宣言する（チーム、開発時） | 在れば取る物（`optional`）。まだ無い事が正常か、綴りの誤りかは、取得元の一覧からは区別できない | 在るかどうか。無ければ結果に名指しで出す |
+| 一緒に取る場所を宣言する（チーム、出力を共有した時） | 出力を共有する場所の組（`together`）。共有は制作の判断で、フォルダの親子からは決まらない | どちらを選んでも両方を取る |
+| 取得する（作業者、実行時） | 職種、場所、新しい保存先。引数は 1 本目と同じ | 取るパスと理由、版、件数 |
+
+**選択の規則（`version` 2 で足す物）。** `version` 1 の規則はそのまま使え、`version` 1 の設定の意味は変わらない。
+
+- **場所の雛形。** 設定名のキーは `/` で区切った要素の並びで、各要素は文字どおりの名前か `{変数}` 1 個。`-Profile` の値と要素の数が同じで、文字どおりの要素が一致すれば、残りが変数の値になる。固定の名前が雛形より優先する。2 つ以上の雛形に合えば、両方を名指しして失敗する。変数の名前は英数字と `_` で、1 つのキーに同じ変数は 1 回だけ書ける。値は空にできず、`*`、`{`、`}` を含められない。値を入れた後のパスにも、1 本目のパスの検査を通す。
+- **変数の検証。** 読み込みの時に、パスの変数が全部キーで決まる事と、キーの変数の全部が、`paths`（必須）の同じ 1 つのパスに現れる事を確かめる（例では `C.meta`）。後者が無いと、場所の綴りを誤っても、共通の物だけを取って成功する。別々のパスに分かれて現れるだけでは、季節と Cell がそれぞれ在っても、その組み合わせが在るとは言えない。
+- **直下だけ。** 末尾が `/*` なら、そのフォルダの直下のファイルだけ。`*` はここ以外では使えない（設定の誤りとして拒む）。
+- **任意。** `optional` のパスは、取得元に無くても失敗にしない。種類が違う時（フォルダの指定でファイルが在る）は失敗にする。同じパスが `paths` にも在れば、必須として扱う。グループには `paths` か `optional` の少なくとも一方が要る。
+- **ファイルが 0 件の時。** フォルダは在るが、選ばれるファイルが 0 件なら、必須は失敗、任意は「無い」と同じに扱う（直下だけの指定も同じ）。選択の全体で 0 件なら、任意だけの選択でも、無いパスを名指しして失敗する。
+- **一緒に取る。** `together` は、職種 → 場所の組の一覧。組の 1 つを選ぶと、組の全部の場所の選択の和集合を取る。組は 2 か所以上で、同じ場所は職種の中で 1 つの組にだけ書ける。書いた場所が、その職種の固定名か、ただ 1 つの雛形に合う事を、読み込みの時に確かめる。
+- **`version` 1。** `optional` と `together` は、今と同じく未知の項目として拒む。
+
+## 2. 意思決定と受け入れ境界
+
+**問い**　OSM のフォルダ構成のプロジェクトで、職種と場所を選ぶと、取得する物が決まるか。チームが少ない設定で定義でき、作業者がその選択だけで仕事を始められるか。
+
+**成立条件**
+
+- G1　SampleGame の 5 職種 × 216 か所が、1 つの定義から決まる。場所を足した時に直す所は 0。
+- G2　その選択だけで取得したプロジェクトを Unity Editor で開き、その職種の Scene を開いて、編集し、保存できる。
+- G3　同じ定義の形で、Git と SVN が同じファイルの集合を取る。
+
+**不変条件**
+
+- I1　選択の規則に合わない素材を取得しない。取得の時も、取得後の通常の更新でも守る（1 本目の I1 の範囲を、新しい形にも当てる）。
+  - 破り得る既存の経路: `ConvertTo-SparseRule` は `*` を文字として逃がす。`/dir/*` だけでは下のフォルダも選ばれる。`Get-MinimalSelection` は、フォルダの選択だけを親と見なす。`Get-SvnListing` は `-R` で配下を全部読む。`Assert-SvnCheckout` は、選択の外の深さが `empty` である事しか知らない。
+- I2　無い物を、取れたと言わない。必須のパスが無い時は失敗し、任意のパスが無い時は結果に名指しで出す。
+  - 破り得る経路: `Get-ExpectedFile` は無い物を全部失敗にするので、任意を足す時に、必須まで通す変更をしやすい。SVN は、無いパスへの更新を終了 0 で返す。
+- I3　`version` 1 の設定の結果を変えない。
+  - 破り得る経路: `version` 1 では `*`、`{`、`}` は文字である。
+- I4　場所の片方だけを取った作業者が、共有の出力を黙って壊す取得結果を、組を宣言した職種に渡さない（実測は §5 の E）。
+- 探索した境界: `tools/SourceAssets/` の全 file、World Workspace の開く組と検査の code、Git 2.56.1、SVN 1.15.0、Unity 6000.6.9f1。未確認: 実運用の取得元、SVN の作業コピーを Editor で開く事。
+
+**受け入れ条件**
+
+| ID | 条件 | 検証する物 | 不合格の例 |
+|---|---|---|---|
+| AC1 | 雛形・固定名・`together` から決まるパスの集合が、手で書いた期待と一致する。§1 の規則に反する設定と、合わない場所の名前は、VCS を呼ぶ前に失敗する | I2・I4 | 2 つの雛形の片方を黙って使う。`optional` にしか現れない変数を通す。季節と Cell が別々のパスにだけ現れるキーを通す。値の `*` が `/*` として働く。組の片方からだけ両方が選ばれる |
+| AC2 | Git で、取得したファイルの集合が期待と一致し、選択外の固有の本体を取らない。取得元が進んだ後の `git pull` で、直下に足されたファイルと、後から出来た任意のフォルダは入り、直下に足された別のフォルダは入らない | G3・I1 | `S/*` が下のフォルダを取る。深い選択が、浅い `!/S/*/` に消される |
+| AC3 | SVN で、同じ素材から Git と同じ集合を取り、各フォルダの深さが選択の形と一致する。`svn update --ignore-externals` で、直下のファイルは入り、直下の別のフォルダは入らない。連続する 100 個以内のパスで、起動の引数の合計が 32,767 文字を超える選択でも取得できる | G3・I1 | 浅い指定を後に打ち、深い選択を消す。長いパスが多いと起動に失敗する |
+| AC4 | 無い必須のパスと、在るはずの場所の綴りの誤りは、名指しで失敗し、保存先を作らない。無い任意のパスは、成功の結果に「取得元に無い（任意）」と出る。種類の違う任意は失敗する。任意だけの選択が全部無ければ、名指しで失敗する | I2 | 場所を誤っても共通の物だけで成功する。季節も Cell も在るが、その組み合わせが無い場所で成功する。任意が無い事を表示しない |
+| AC5 | `version` 1 の既存のテストが、期待を変えずに通る。例外は「未知の版」を拒むケースの 1 件だけで、未知の版の値を 2 から 3 に変える。`version` 1 の設定に書いた `*` と `{season}` は、文字として扱われる | I3 | 既存の設定の `*` がパターンになる |
+| AC6 | SampleGame の定義の選択が、World Workspace の `BuildOpenPlan` が返す Scene を、5 職種（Level は Full と Whitebox）× 216 か所で全部含む。必須は欠け 0、任意は取得元に在る物の欠け 0。開く組は Workspace の code から取り、定義から導かない | G1 | 1 か所だけで確かめる。定義を写した表と比べる |
+| AC7 | 5 職種それぞれの Spring/4_2 を新しく取得し、Editor で開く。compile error 0、必須の Scene の欠け 0。その職種の Scene を開き、object を 1 つ動かして保存した後、VCS の差分は、編集した Scene とその場所の定義の asset（体積の更新）だけで、`.meta` の変更と削除が無い | G2 | 選ばなかった職種への参照が保存で消える。隣の `.meta` の GUID が変わる |
+| AC8 | `lighting` の Spring/4_2 と Spring/5_2 が、同じ集合を取る。その作業コピーで季節の Lighting を active にして 7 つの Scene を bake した後、4_2 と 5_2 の renderer が全部 lightmap を持つ | I4 | 片方しか取らず、bake が成功して、もう片方の lightmap が外れる |
+
+**ここでは答えない問い**
+
+- 定義を変えた時と、SVN で任意のフォルダが後から出来た時の、既存の作業コピーの更新（`update`）。後続として README に残す。
+- 堅牢化（3 本目）。
+- 複数の場所を 1 回で選ぶ事（目的レビューの問い）。今回は 1 回に 1 か所で、いつも一緒に要る場所は `together` に書く。隣り合う場所を自由に組み合わせる作業が出たら、入力の形を決める。
+- World Workspace が、取得していない場所を開こうとした時の案内。今は「Required scenes are missing」と出る。
+
+**決めた事**
+
+| 決める事 | 決定 | 理由（実測は §5） | 採らなかった形 |
+|---|---|---|---|
+| 選択の形 | 場所は変数の雛形で受ける。`*` は末尾の「直下だけ」に限る | 変数で場所の列挙が消える。作業者は場所を 1 つ選ぶので、場所をまたぐ `*` は 5 職種のどれにも要らない | 途中の `*`（例: 全 Cell の VFX）。Git では更新で新しい場所が入り、SVN では入らない差も出る。要る職種が出たら足せる |
+| 無いかもしれない物 | `optional` で宣言する | 無いのが普通のフォルダが、216 か所中 214〜215 か所に在る | 無い物を全部黙って飛ばす（綴りの誤りが成功になる） |
+| 引数 | 今の `-Profile` に `Spring/4_2` と書く | 作業者の操作が増えない | `-Season`・`-Cell` のような引数（特定のゲームの語が入る） |
+| 定義の置き場 | ツールの設定 JSON を、取得の定義の正本にする。SampleGame の定義は、例として `tools/SourceAssets/examples/sample-game.json` に置く | 取得の前に読め、ツールと一緒に配れる | World Workspace の定義を data に出して共用する。Workspace が持つのは「開く Scene」で、取得には code・material・`.meta` も要る。共用しても定義の大半は残り、Editor の code の変更だけが増える |
+| 二重持ちのずれ | AC6 で 1 回照合する。その後にずれても、取得の失敗か、Workspace の「Required scenes are missing」で見える | 黙って違う結果にはならない | 常設の照合テスト（ツールのテストに SampleGame の知識が入る） |
+| bake を共有する組 | `together` に 1 行書き、Lighting では自動で両方を取る | 片方だけの bake は「成功」と表示され、もう片方を壊す。取る量の増分は 16 ファイル、38 KB | 焼く時だけ別の設定を選ばせる（選び忘れると壊れる）。組のパスを文字どおり書く（季節の共通の行も二重になる） |
+| Level と Planner に Environment を含めるか | 含める | Cell の Scene を保存すると、体積を子から計算し直す。取っていない子は黙って飛ばされるので、体積が縮み得る。今は、ほかの子（Lighting・VFX・Events）の体積が全部 0 なので、Environment だけでよい。0 でなくなれば、その子も含める（README の後続に書く） | 含めない（1 フォルダ減るが、保存で定義の asset が変わり得る） |
+| 除外の形（`!path`） | 作らない | 「場所以外の全部」と書ければ、code の 30 行は数行になる。ただし、新しい種類の場所が増えた時に、黙って余分に取る。列挙なら、足りない時に compile error で見える | — |
+| SVN の引数の分け方 | 件数の 100 をやめ、文字数だけで分ける。実行ファイルのパス、固定の option、引用符を含めて、1 回の合計を 30,000 文字以下にする | 上限は文字数（実測で 32,766 文字）だけで、件数の上限は無い | 件数と文字数の両方（件数の値に根拠が無い） |
+| SampleGame の構成 | 変えない | 共有の物と別の職種のフォルダが同じ階層に在るが、名前で 1 行ずつ書けば足りた | 共有の物を専用のフォルダへ集める（移す GUID とパスに対して、減る行は 0〜1） |
+
+**スライス分割の判断。** 分けない。雛形・直下だけ・任意・組は、どれか 1 つが欠けても §1 の定義が書けず、問いに答えられない。変更は 4 つの module に収まる。`update` は、これが無くても問いに答えられるので外に置く。
+
+**判定定義。** AC1〜AC8 が全部 PASS なら GO。1 件でも FAIL なら NO-GO。FAIL が無く UNKNOWN が残れば保留し、足りない観測だけを取り直す。語の意味は §5。
+
+**停止規則。** 最低条件（G・I）を満たし、問いに致命的な反証が無ければ GO で終える。未達のまま終えない。
+
+**A3 後の例外承認:** なし。**決定記録:** なし。
+
+**未決事項（owner の判断）**
+
+| | 決める事 | この計画の扱い | 理由 | 採らない時 |
+|---|---|---|---|---|
+| 1 | 既存の作業コピーを、変わった定義に合わせる `update` を、今回作るか | 作らない。定義が変わった時は、手元の編集を commit し、新しい保存先へ取り直す。1 本目は「2 本目で計画する」としていた | 場所の追加では定義が変わらず、通常の更新で足りる。範囲を狭める更新は、開いている Editor が共有の Addressables の設定から登録を消した（§5 の F）。広げるだけの更新が要るのは、定義の行を足した時と、SVN で任意のフォルダが後から出来た時に限られる | 広げるだけの `update` を足す。両 VCS の手順、手元の編集が在る時の扱い、途中の失敗の戻し方が要り、保証の範囲が「新しい保存先だけ」から既存の作業コピーへ広がる。別のスライスにする |
+| 2 | 計画の凍結 | 待つ | — | — |
+
+`update` を作る条件: 作業コピーを持つ人がいる間に定義の行を足し、取り直しが作業の妨げになった最初の例が出た時。
+
+## 3. 責務マップ
+
+寿命は全部 1 呼び出し。公開面は CLI の引数（変えない）と、設定の JSON だけ。
+
+| ファイル | 責務・変更理由・依存 | 検査 | 現在 → 見込み行数 |
+|---|---|---|---|
+| `Config.psm1`（新規） | JSON の形と、その中の名前・パス・雛形・組の検証。パスの文字列を、種類（ファイル・フォルダ・直下）と変数を持つ値へ 1 回だけ変える。変数へ値を入れて検査する関数も公開する。変わる理由は設定の書式。VCS・ディスクに依存しない | `Selection.Tests.ps1` | 0 → 230 |
+| `Selection.psm1` | 職種と場所から、選択の集合と理由を決める。固定した版の一覧から、期待するファイルを導く。変わる理由は選択の意味。パスの文字列の書式を解釈せず、値の展開は `Config.psm1` の関数を呼ぶ（依存は `Selection → Config` の一方向） | `Selection.Tests.ps1` | 212 → 170 |
+| `GitCheckout.psm1` | 選択の種類を sparse の規則へ変える（直下は `/dir/*` と `!/dir/*/`。浅い順に、深い選択より先に書く）。無い任意のパスの規則も書く | `Git.Tests.ps1` | 198 → 210 |
+| `SvnCheckout.psm1` | 選択の種類を深さへ変える（直下は `files`、配下全部は `infinity`。浅い直下を先に打つ）。引数を文字数で分ける。種類ごとの深さを照合する。無い任意のパスは打たない | `Svn.Tests.ps1` | 143 → 170 |
+| `source-assets.ps1` | module の読み込みと、無い任意のパスの表示 | 4 本のテスト | 70 → 75 |
+| `Workspace.psm1`、`ClientProcess.psm1` | 変更なし | 既存 | 132、70 |
+| `examples/sample-game.json`（新規） | SampleGame の定義の例。ツールの code は読まない | AC6〜AC8 | 0 → 90 |
+| `tests/Selection.Tests.ps1`、`Git.Tests.ps1`、`Svn.Tests.ps1`、`TestSupport.ps1` | 新しい形の正例と失敗。素材は架空の名前（`areas/north/cells/…`）で作り、SampleGame と Unity の語を入れない | — | 133 → 230、405 → 470、212 → 290、212 → 240 |
+| `README.md` | 設定の書き方（`version` 2）、場所を選ぶ取得、更新で入る物・入らない物（SVN で、任意のパスの大小文字の誤りが「無い」に見える事を含む。Git は規則の照合で止まる）、設計の理由、後続 | docs-audit | 163 → 200 |
+
+`Selection.psm1` は、分けないと約 320 行（50% 以上の増加）になる。設定の書式と選択の意味は別の理由で変わり、分ければ選択の側が文字列を解釈しなくなるので、分ける。`Git.Tests.ps1` は 500 行に近いが、取得元の fixture を共有するので分けない。asmdef、CI、Harness、Unity 側の file は変えない。
+
+## 4. 実装計画
+
+1. `Config.psm1` を切り出し、`version` 1 の既存のテストを期待を変えずに通す（AC5 の例外の 1 件は 2 で変える）。
+2. `version` 2 の雛形・直下・任意・組を `Config.psm1` と `Selection.psm1` に足す（AC1、AC4、AC5）。
+3. Git の規則（AC2）。展開の前の `check-rules` の照合は、今のまま新しい規則にも効かせる。
+4. SVN の深さと、引数の分け方（AC3）。
+5. `examples/sample-game.json` を置き、AC6 の照合を取る。
+6. README を直し、例を両 VCS の fixture で 1 回ずつ流す。
+7. §5 の動作確認（AC7、AC8）を取る。
+
+- Phase A へ差し戻す条件: §1 の選択の規則では AC6 か AC7 を満たせない。`version` 1 の意味を変えないと実装できない。既存の作業コピーの変更か、Unity 側の code・構成の変更が要る。
+- 対象外を維持する方法: `Workspace.psm1` と CLI の引数を変えない。ツールの code とテストに、Unity・SampleGame の語を書かない（例の JSON と README の例だけに書く）。
+
+## 5. テストとレビュー計画
+
+### 実装前の実測（2026-12-30）
+
+Unity 6000.6.9f1、Git 2.56.1、Git LFS、SVN 1.15.0。取得元は `develop` の `40c5cca9` の repository の使い捨ての写し。完成した CLI の合否ではなく、計画の根拠である。
+
+- **A. 部分的な取得で Editor が開く。** §1 の `lighting` に当たる選択を 145 個の文字どおりのパスへ展開し、1 本目のツールで取得した（4,899 ファイル、13 秒）。Library の無い状態から、compile error 0 で開いた（約 8.5 分）。
+- **B. 定義の行数。** §1 の定義は 41 行（code と設定 30、場所 11）。取得元の一覧で計算すると、5 職種 × 216 か所で、必須のパスの欠けは 0 だった。任意の Lighting は 214 か所、VFX と Events は 215 か所で無かった。場所の中の選択は、職種ごとに最大 50〜187 KB（`Seasons` 全体は 8.7 MB、3,125 ファイル）。
+- **C. 選んでいないフォルダの `.meta` だけが在る時。** Unity は警告を出し、同じ名前の空のフォルダを作り、`.meta` は残した。Git の status は clean のまま。全部を取った checkout にも、同じ形の `.meta` が元から在る。SVN では空のフォルダが未管理（`?`）に見える。`svn update` は妨げないが、`svn add --force .` はそれを足し、取得元が後から同じ名前のフォルダを足すと、深さが infinity の親の中では tree conflict になる。
+- **C'. 逆に、選んだフォルダの隣の `.meta` を取り忘れた時。** Unity が別の GUID で `.meta` を作り、Git には追跡ファイルの変更に見えた。commit すると GUID が変わる。だから §1 の `cell` に `C.meta` が要る。
+- **D. Lighting の「開く・調整・保存」は、5_2 が無くても成り立つ。** World Workspace の必須の欠けは 0。4_2 の Cell は renderer 7 個、Environment は 3 個の全部が lightmap を持ち、script と material の欠けは無かった。光の強さと object の位置を変えて保存した差分は、触った 2 つの Scene と `Spring_Cell_4_2.asset`（体積と、空の `_attachedAssets`）だけ。取っていない Cell や VFX への参照は消えなかった。
+- **E. Lighting の bake は、5_2 が無いと、もう片方を壊すか、出力の場所が割れる。** どの条件でも、bake は成功と表示された。
+
+  | 条件 | 結果 |
+  |---|---|
+  | 4_2 だけ、季節の Lighting が active | 共有の `LightingData.asset` が書き換わり、後で開いた 5_2 の Cell と Environment の lightmap が全部外れた（2 回とも同じ） |
+  | 4_2 だけ、Cell が active（World Workspace の開き方） | 出力が `Spring_Cell_4_2/` の下の新しいフォルダへ移り、共有の lightmap 2 枚が消えた。5_2 の lightmap は残った |
+  | 4_2 と 5_2 の 7 つの Scene、季節の Lighting が active | Scene の差分 0。全部の renderer が lightmap を持ち、画素は commit 済みの物と同じ |
+
+  焼く時は季節の Lighting を active にする必要が在る。これは SampleGame の作業の手順で、ツールは扱わない。README の例に 1 行書く。
+- **F. 範囲を狭めると、共有の設定が壊れる。** Editor を開いたまま 5_2 をディスクから外すと、共有の Addressables の group から 5_2 の登録 4 件が消え、保存で書き込まれた。最初から無い Cell の登録は残った。別の選択で作った Library を写して開いた時も、その Library が覚えている 6 件（照明の Scene 2 件と 5_2 の Scene 4 件）が消えた。だから、範囲を狭める時は、Library も含めて新しい保存先から始める。README の例に書く。
+- **G. 照明を取らない職種。** 季節と Cell の Lighting を外して 4_2 を開くと、焼き込みの無い見た目で開き、dirty にならず、保存しても照明の参照は残った。
+- **H. Git の形。** `/dir/*` と `!/dir/*/` に深い選択を重ねる規則は、`git pull` の後も保たれ、直下の新しいファイルだけが入った。取得元に無いフォルダの規則を入れておくと、手元で作った物を `git add` でき、後から取得元に足された物も pull で入った。規則に無い新しいフォルダは `git add` が拒んだ。
+- **I. SVN の形。** 直下を深さ `files`、選択を `infinity` で、浅い順に打つと同じ結果になった。後から浅い親に `files` を打つと、深い選択が消えた。無い任意のフォルダが後から取得元に出来ても、`svn update` では入らなかった（`svn update --set-depth infinity <パス>` で入る）。
+- **J. SVN の引数の長さ。** 起動の合計が 32,766 文字なら通り、32,767 で起動に失敗した。一覧を file で渡す `--targets` は `info` に在り、`update`・`list`・`checkout` に無い。§1 の `lighting` の組の選択は 42 個で、合計は約 4,800 文字だった。
+- **K. Planner。** §1 の `planner` に当たる選択（146 個のパスに展開、4,880 ファイル）を新しく取得して開いた。compile error 0、必須の欠け 0。Whitebox の Cell と Events の Scene が開き、object を 1 つ動かして保存できた。Scene の差分は動かした 1 行だけで、`.meta` の変更は無かった（Addressables の差分は、写した Library による F の物）。
+
+確かめていない事: Level・Environment・VFX での Editor の起動（AC7 で取る）、World Workspace が無い任意の Scene を作る操作、SVN の作業コピーを Editor で開く事。
+
+### テストと判定
+
+- 単体テスト: 4 本を並列に流せる（一時フォルダは別々）。
+
+  ```powershell
+  pwsh -NoProfile -File tools/SourceAssets/tests/Selection.Tests.ps1 -Record <新しいフォルダ>
+  pwsh -NoProfile -File tools/SourceAssets/tests/Workspace.Tests.ps1 -Record <新しいフォルダ>
+  pwsh -NoProfile -File tools/SourceAssets/tests/Git.Tests.ps1 -Record <新しいフォルダ>
+  pwsh -NoProfile -File tools/SourceAssets/tests/Svn.Tests.ps1 -Record <新しいフォルダ>
+  ```
+
+- 差し戻し中の起点: 変えた module に当たるテスト 1 本（`-Case` で絞ってよい）。Unity の `-Filter` は無い（Unity のテストに変更が無い）。
+- 判定必須テスト（GO 候補の head で、上の 4 本を各 1 回。足すケースの名前は B で付け、下の対応を保つ）:
+
+  | AC | テスト | 期待の出し方 |
+  |---|---|---|
+  | AC1 | Selection: 雛形と固定名の優先、2 つの雛形に合う名前、値の検査、変数の検証（組み合わせが 1 つのパスに現れる事を含む）、直下だけの書式、組の和集合と検証。拒む例では VCS を起動していない事 | 手で書いた集合 |
+  | AC2 | Git: 祖先の直下・深い選択・任意（在る／無い）を重ねた取得と、取得元を進めた後の pull。選択外の blob と LFS の実体が無い事 | fixture を作る時のパスと内容から |
+  | AC3 | Svn: 同じ素材で同じ集合、深さ、更新。連続する 100 個以内で引数の合計が 32,767 文字を超える選択の取得（URL で長くなる文字を名前に使い、ローカルのパスは短く保つ）。分ける関数へ直接、長い名前の一覧を渡すケースも置く | AC2 と同じ期待。長さは fixture の側で計算し、記録に残す |
+  | AC4 | Git と Svn: 無い必須、綴りを誤った場所、無い任意、種類の違う任意 | 終了コード、名指し、保存先が無い事 |
+  | AC5 | 既存のケース（期待を変えない）と、`version` 1 の `*` と `{…}` | 既存の期待。base との差分で、既存のケースの期待が、AC5 の例外の 1 件のほかに変わっていない事を読む |
+
+- 操作の検証経路（AC6〜AC8。B の担当が動作確認として取り、判定 C の担当が原記録と照合する）:
+  1. **準備。** 判定する head の `tools/SourceAssets/examples/sample-game.json` の `source` だけを、`file:///` の使い捨ての写しに差し替える。5 職種の Spring/4_2 と、`lighting` の Spring/5_2 を、別々の新しい保存先へ取得する。`lighting` の 2 つのファイルの一覧を比べる（AC8 の前半）。
+  2. **AC6。** `lighting` の作業コピーを Editor で開き、eval で `BuildOpenPlan` を 5 職種（Level は Full と Whitebox）× 216 か所について呼び、Scene の名前・variant・必須かどうかを書き出す。場所の一覧は取得元の Cell のフォルダから作る。各 Scene の `.unity` を取得元の一覧で探し、`plan` が示す選択に含まれるかを照合する。Full と Whitebox はファイル名が同じなので、variant が `Whitebox` なら `Variants/Whitebox/` の下、空なら `Variants/` の外だけを探す。必須の Scene は、0 件でも 2 件以上でも欠けと数える。216 か所 × 6 の件数と、欠けの一覧を残す。
+  3. **AC7。** 職種ごとに Editor を開き（Level は、Full と Whitebox の両方を調べ、Full を編集する）、compile error の数、`WorldWorkspaceSceneOpener.Resolve` の必須の欠け、開いた Scene、保存の後の `git status` と差分を記録する。最初に `environment` を Library なしで開く。残りの 4 つは、Editor を閉じた後に、その Library を写してから開く。`environment` の選択は他の 4 つの部分集合なので、写した Library が「前は在った」と覚えている物が無い（§5 の F）。差分の観測は、写す前の Library に編集を混ぜないよう、写した後に行う。
+  4. **AC8 の後半。** `lighting` の作業コピーで、季節の Lighting を active にして 7 つの Scene を bake し、4_2 と 5_2 の renderer と lightmap の数を記録する。
+- 未知の操作経路の疎通: 1 と 4、`lighting` と `planner` の 2 と 3 の手順は、上の実測で通した。Library を写して開く手順も通った（起動から操作の完了まで 2 分弱）。
+- 15 分以上の実行: Editor の動作確認が 1 単位。5 回の起動と bake 1 回で、上限 55 分、1 回。判定 C は取り直さず、原記録を照合する。テストの 4 本は並列で計 10 分以内の見込み。
+- 判定の語: PASS は有効な観測が期待と一致。FAIL は有効な観測で違反を確かめた。UNKNOWN はどちらとも決められない（準備の失敗、必須のケースの欠落、記録の不足）。終了コードだけで決めない。記録の `head` が対象の head で、`changed` が空である事も確かめる。原記録にはこの PC のパスが入るので、commit も PR への添付もしない。
+- 誤った実装の patch: なし。AC1〜AC4 は集合の完全一致と、名指しの失敗で確かめるので、§2 の不合格の例はどれも赤になる。
+- 統合・Unity テスト、offline .NET の証拠、人間の目視、高コスト証拠、照合 script: なし。
+- 全回帰ゲート: `流さない`。
+- 機械検査: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`。
+- 独立レビュー・証拠の監査: `省略`（risk: normal）。判定 C は B と別の担当が行う。
+- A0/A1 主担当・モデル・ベンダー: 本 HANDOFF の起草の session、Claude Opus 5.6、Anthropic。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+**入力版。** 固定 base `40c5cca914d7b882d4f692a6ba763ae1ed992fdd`（clean な detached checkout）。
+
+| 観点 | 担当 | 入力 |
+|---|---|---|
+| アーキテクチャゲートと反証 | 起草と別の session、Claude Opus 5.6、Anthropic | HANDOFF copy の sha256 `4c72cd1753c03e0a8e361a2d5ae9c99af1f52e2fa0714fd490a2a35fe0604948` |
+| 目的レビュー | 上とも別の session、Claude Opus 5.6、Anthropic | 目的と利用者の原文だけ。sha256 `e7b19cff04d9f8724641eb2113fff45c93dcd530cb48b025ea94207a3cece357` |
+
+起草と同じモデルなので、共通の盲点が残り得る。
+
+**A3 の採否（統合の担当は起草と同じ session）。**
+
+| 指摘 | 採否 |
+|---|---|
+| 1. 既存のテストの 1 件が「version 2 は拒む」を期待していて、AC5 と両立しない（阻害） | 採用。AC5 に例外を 1 件書いた |
+| 2. 任意だけの選択が全部無いと、名指しの無い内部のエラーになる（阻害） | 採用。0 件の選択は名指しで失敗にする。止めるのは期待を導く側で、`Workspace.psm1` は変えない |
+| 3. 変数が別々のパスに現れるだけでは、無い組み合わせの場所が成功する（阻害） | 採用。全部の変数が、必須の同じ 1 つのパスに現れる事を求める |
+| 4. AC6 の照合が、同じ名前の Full の Scene に当たり、Whitebox の欠けを見落とす（阻害） | 採用。variant ごとに探す場所を分けた |
+| 5. AC3 の長さのテストが、今の 100 件ずつの code でも通り得る | 採用。100 個以内で上限を超える条件にした |
+| 6. 0 件のフォルダ、10. キー・変数名・組・`version` 1 の細かい未定義 | 採用。§1 に規則を足した |
+| 7. 任意のパスの大小文字の誤りが、SVN では「無い」に見える | 採用。README に書く。検査は足さない |
+| 8. 体積の縮みは、ほかの子にも当たる | 採用。前提と、広げる条件を §2 に書いた |
+| 9. 値を入れた後の検査の持ち主と、依存の向きが無い | 採用。§3 に書いた |
+| 事実の誤り（README の行数、status） | 直した |
+| 目的レビュー: 欠けず・余分なく揃う、入力は職種と場所だけ、不足は名指し、場所を足しても直さない、手元の変更を失わない、取得の前に選択を見られる | 計画に在る（G1〜G3、I1・I2、新しい保存先だけ、`plan`）。文は変えない |
+| 目的レビュー: 場所の一覧、職種 × 場所の表、素材ごとのタグ、条件分岐を書ける設定言語、権限、自動の推定を作らない | 計画に無い。`{変数}`・`/*`・`optional`・`together` より先の書式は足さない |
+| 目的レビュー: 複数の場所を同時に選べるか | 「ここでは答えない問い」に足した |
+
+A2 の後に、実測の K と、F の Library の観測を足し、AC7 の順序を「いちばん小さい選択から」に直した。4 件の阻害の直しは、レビューの提案どおりの文の修正で、責務の分け方と選択の形は変わらないので、アーキテクチャのレビューはやり直さない。目的と利用者の文は変えていない。
+
+## 6. Phase B 実装結果
+
+未着手。
+
+## 7. Phase C
+
+未着手。全回帰ゲート: `流さない`。
+
+## 8. Phase C'
+
+- 状態（工程ごと）: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）
+
+## 9. Phase D
+
+未着手。
