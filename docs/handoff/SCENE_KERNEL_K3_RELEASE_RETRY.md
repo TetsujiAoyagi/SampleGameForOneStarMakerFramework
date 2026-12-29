@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B 完了`
+- status: `C`（発見 C は済み。独立レビューと判定 C は未了）
 - branch: `claude/scene-kernel-k3`（PR の base は `develop`）
 - implementation base commit: `b2ab09f2`（`develop`。B の開始の時点で `develop` と同じ。着手の後の `develop` は取り込んでいない。§6）
 - implementation head commit: `0d02478a3c018230d0bb055e4fac157952d1af62`
@@ -18,10 +18,10 @@
 - evidence bundle: 未生成
 - C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー（`risk: high`）。その後に判定 C。
-  - 次の作業: implementation base から implementation head までの差分を、§2 の契約・不変条件と照らして読む。
+  - 次の Phase・役割: 独立レビュー（`risk: high`。発見 C と並行）が終わり、未解決の阻害の指摘が無ければ、判定 C。発見 C は済み（§7）。
+  - 次の作業: 判定 C は、§2.4 の AC の限定 run と、§5 の patch の run（P15 の書き方は §7）を取り、AC2 の記録を読む。
   - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックで渡す。
-  - 読む範囲: この HANDOFF の §0〜§6。独立レビューの担当は §6 を読まずに始める（B の説明に引かれないため）。
+  - 読む範囲: 判定 C は §0〜§7。独立レビューの担当は、§6 を読まずに始め（B の説明に引かれないため）、§7 は自分の所見を記録するまで読まない。
   - 必要な権限: 発見 C と独立レビューは読むだけ。判定 C は、Unity Editor の batch の起動と CI。
   - 記録: AC2 のフライトは B が 1 回流した（§5 のとおり、判定 C はその記録を読む。取り直さない）。記録はこの worktree の `TestResults/scenario/reference-flight/k3-ev1` に在り、まだ保存・昇格していない。判定 C が入力にする時に stage する。
   - 外部実装レビュー: 済み。`fb78a1829e270afa6c842508747d6f2dc3c2a667` を読んだ 3 回目で、未解決の指摘は無い（§6）。owner が 2026-12-29 に「Blockerなし」と確認した。
@@ -419,7 +419,65 @@ AC4 の 2 件は、初めの run では test の誤り（Play に入れていな
 
 ## 7. Phase C
 
+### 発見 C
+
+- 種別: 発見。GO 判定はしていない。C' は起動していない。
+- 対象: implementation base `b2ab09f2` から implementation head `0d02478a3c018230d0bb055e4fac157952d1af62` までの差分。引き継いだ commit は `eabc6a950e1449f49bb20459fab9504c00084cc2`。開始時に、HEAD の一致、clean な作業ツリー、implementation head の後の差分がこの HANDOFF だけである事を確かめた。
+- 使用した evidence bundle: なし（worktree の code を直接読んだ）。
+- **現在の問いを阻害する findings: 0 件。**
+- 担当・モデル: Claude Opus 5.6。Phase A・B に関与していない新しい session。計画・実装と同じ系列なので、共通の盲点がありうる。独立レビューの所見は読んでいない。
+
+#### 構造適合
+
+- 責務は §2 の表と一致する。何が残り、どの段から続けるかは `SceneReleaseHolds` だけが持ち、中核は「この名前は隔離中」の印だけを持つ。旧い控え（写しの `_quarantined`、Host の `_leftBehind`）は残っていない。計画外の責務は無い。
+- asmdef、`IAssetManagement` の形、`SceneState`、`RetryRelease` 以外の公開 API は変わっていない。製品の code で `SceneManager.UnloadSceneAsync` を直接呼ぶのは、`UnitySceneUnload` と、差分の外の `AbstractApplicationInitializer` だけである。
+- 行数（実際 / 見込み）: `SceneReleaseHolds.cs` 285 / 180、`AssetManagement.cs` 598 / 550、`SceneDirectorStreamingBackend.cs` 225 / 205。**非分割妥当。** `SceneReleaseHolds` が見込みを超えた分は、合流・閉鎖・部分木の対象選びと comment で、どれも同じ控えを読み書きする。分けると、控えの所有者が 2 つになる。`AssetManagement.cs` の 500 行超えは既存（517 行）で、この差分が足したのは、返せなかった物の控えと、返却の途中の失敗・再入の扱いである。
+- 中核の規則（`Reopen`）は、Unity なしの群 `k3` で単独に検査できる。Host の側は `TestableSceneDirector` で検査できる。
+
+#### 契約と失敗経路の読み
+
+| 対象 | 読んだ結果 |
+|---|---|
+| I1（消えた事を確かめてから成功と言う） | 4 経路とも `IsValid()` で決める。null と、完了した後の残存は、どちらも例外になる |
+| I2（返せなかった asset を失わない） | `ReleaseScene` は途中で失敗しても残りを返し、失敗した物を控える。`ReleaseAll` は投げずに最後まで進む |
+| I3・I5・I7（名前を空ける時、1 本に合流、始める時） | 名前が空くのは `ScopeRelease` の成功の後だけ。控えを消してから名前を空けるまでに、利用者の code は挟まらない。個体の終わりを待ってから始めるので、`Reopen` を呼ぶ時に持ち主は居ない |
+| I4（終わった個体の結果を変えない） | 失敗の一覧から外すのは、生きている祖先だけ |
+| I6（閉鎖） | 閉鎖の印は token の取消より先に立つ。待ち手は `Dispose` が戻る前に決着し、`SceneBase` の破棄は 1 回だけ |
+| D10・D12・D13 | 計画のとおり。backend が控えないまま、セルの名前だけが隔離される経路は見つからなかった。D13 は下の N1 の隙間を除く |
+
+#### 誤った実装の patch の言明（P1〜P23）
+
+全部の言明で、名指しの test が赤になる経路を code で確かめた。赤にならない理由を示せた言明は無い。実際に赤になる事は、判定 C の patch の run が確かめる。
+
+**P15 だけは、patch の書き方に注意が要る。** 段の後の閉鎖の確認は、`SceneReleaseHolds.Release` の 2 か所（`while (!_closed)` と、`_runStage` の直後の `if (_closed) break;`）に在る。後者だけを外しても、次の周の前に前者が止めるので、`ClosingDuringTheUnload_SettlesTheWaiters_AndStartsNothingLater` は緑のままになる。**2 か所とも外す**と、閉鎖の後に返却の段が走って赤になる。
+
+P10 は、個体の終わりの後も `CloseCurrentPhase` が観測の行を書く事（`SceneTelemetry.OnPhaseEnded` は個体の終わりを見ない）まで読んだ。誤りを入れると `AfterUnloading` の行が 1 つ増える。
+
+#### 後続スライスへ移送する findings
+
+どれも、凍結した条件にも常時契約にも違反しない。B が開く事が在れば、N1〜N3 と N5 はついでに直せる。
+
+- **N1: 自分で外した読み込みも「失敗」に数える。** `WorldStreamingController.ObserveAddCompletionAsync` は、`OperationCanceledException` だけを取消として除く。読み込み中のセルが圏外へ出て、方針が自分で `Remove` すると、その Add は `SceneNotReadyException`（終わりの理由は Removed）で終わり、失敗の番号が付く。圏内へ戻った時、何も失敗していないのに、そのセルが一度だけ後ろへ回る。D13 の「取消は失敗に数えない」、§2.2 の「失敗が無ければ今と同じ」の文言との隙間である。影響は並びの 1 回だけで、成功すれば消え、穴は残らない。破れる AC と不変条件は無い。直すなら、Removed で終わった Add を数えない。
+- **N2: やり直しが失敗し続けると、例外が溜まる。** `SceneNode._failures` は、段が失敗するたびに 1 件足す。圏内のセルは約 0.2 秒ごとに試すので、直らない失敗では増え続ける。やり直しが読むのは `LastFailure` だけなので、置き換えで足りる。
+- **N3: `ReleaseScene` で返せなかった物を、`ReleaseAll` が最後に返す道（D8）を通る test が無い。** `ReleaseAll_GoesOnPastAssetsThatCannotBeReturned` の summary は「前に返せなかった物も返しに行く」と書くが、先に `ReleaseScene` を失敗させていない。code はその道を持ち、AC7 の文言は満たす。
+- **N4: 部分木のやり直しの中で 1 つの unload が戻らないと、まだ始めていない個体も待つ。** 対象の全部に先に印を付け、1 つずつ進めるためである。「1 つずつ」の契約のとおりで、戻らない unload は対象外（§1）。
+- **N5: `tools/SceneKernelOfflineTests/README.md` の検査の表で、`reopen:` の行の前に空行が在り、表から外れて表示される。**
+
+#### 検証と未確認
+
+- 実行した検査: `pwsh tools/contract-audit.ps1`（errors 0・warnings 0）。この節を書いた後の `pwsh tools/docs-audit.ps1`。
+- 実行したテスト: なし（この工程は読むだけ）。
+- 判定必須のうち未実行: AC1〜AC10 の限定 run、群 `k3` の CI の確認、patch の run（P1〜P23）。全部を判定 C が取る。
+- AC2 のフライトの記録が問いに足りるかは、見ていない。§6 のとおり判定 C が決める。
+- Player での振る舞いは確かめていない（計画に無い）。
+
+### 判定 C
+
 未着手。
+
+### 全回帰ゲート
+
+- 状態: 流さない（§5、D11）
 
 ## 8. Phase C'
 
