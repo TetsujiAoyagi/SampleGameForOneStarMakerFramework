@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合案）
+- status: `A`（revision 1、A3 統合と外部計画レビュー完了、凍結承認待ち）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `194fe7873fe549f0e4b81c8222961e34cbbf3a54`
@@ -16,7 +16,7 @@
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
 - Phase B result snapshot / evidence bundle / C′ blind bundle: 未生成
-- 引継ぎ票: A3 の Draft PR で外部計画レビュー、次に owner が対象 revision の凍結を判断。B 開始前に重複 PR の状態と base を再確認する。
+- 引継ぎ票: owner が revision 1 の凍結を判断する。承認後は、その記録を含む凍結版を Phase B に引き渡す。B 開始前に #354 の Phase D と implementation base を再確認する。
 
 ## 1. 目的と対象外
 
@@ -169,6 +169,8 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 | 全回帰ゲートの指定 | 固定 base の現行規則を照合し、レビュー担当が撤回。計画どおり流さない。 |
 
 1 巡目の反映は、A2 で採った所有・出力境界の判定時点を明確にし、それを観測する事例を追加する。目的、依存、公開責務の配置は同じため、影響する確認は外部の差分レビューで行う。
+
+- 外部計画レビュー 2 巡目: head `af1d9baef01a26e20d57378fbd1201d744149f1b` の修正差分を同じ担当が確認。前巡の阻害 4 件は解消。取得取消の公開契約を確認し、修正差分に新しい阻害は見つからなかった。凍結判断は owner に引き渡す。
 
 ## 6. Phase B 実装結果
 
