@@ -27,7 +27,7 @@ namespace OneStarMaker.Editor.Play
         [MenuItem("OneStarMaker/Content/Delivery")]
         internal static void Open()
         {
-            var host = PlayHostAccess.Default.Read();
+            var host = PlayHostAccess.Default.ReadForOperation();
             if (!host.IsReady) { Debug.LogWarning(host.Reason); return; }
             GetWindow<ContentDeliveryWindow>("OSM Content Delivery");
         }
@@ -74,10 +74,10 @@ namespace OneStarMaker.Editor.Play
                 _settings.budget = EditorGUILayout.LongField("Disk budget", _settings.budget);
                 // install の操作は継続が main thread で走るので、本体の寿命を数え手に渡す（窓を閉じて取り消しても、本体が終わるまで数える）。
                 if (GUILayout.Button("Prepare"))
-                    _ = MainThreadInstallTracker.Track(() => PrepareFromWindow(PlayHostAccess.Default.Read(), _settings,
+                    _ = MainThreadInstallTracker.Track(() => PrepareFromWindow(PlayHostAccess.Default.ReadForOperation(), _settings,
                         EditorApplication.isPlayingOrWillChangePlaymode, SettingsPath));
                 if (GUILayout.Button("Use For Next Play"))
-                    _ = UsePreparedFromWindow(PlayHostAccess.Default.Read(), _settings, EditorApplication.isPlayingOrWillChangePlaymode);
+                    _ = UsePreparedFromWindow(PlayHostAccess.Default.ReadForOperation(), _settings, EditorApplication.isPlayingOrWillChangePlaymode);
                 if (GUILayout.Button("Reset")) ContentDeliveryPlayBridge.Reset();
                 if (_settings.sourceMode == 0)
                 {
@@ -174,12 +174,18 @@ namespace OneStarMaker.Editor.Play
         {
             var resultFile = chooseResultFile();
             if (string.IsNullOrEmpty(resultFile)) return;
+            var registration = PlayHostAccess.Default.ReadForOperation();
+            if (!registration.IsReady)
+            {
+                Report(registration.Refusal!);
+                return;
+            }
             _cts?.Cancel();
             var operation = new CancellationTokenSource();
             _cts = operation;
             try
             {
-                Save();
+                Save(SettingsPath, _settings, new ContentRetentionPorts());
                 // 窓が閉じたら（OnDisable）取り消し、Play を要求しない。publishPath が手元に無い時だけ folder を選ばせる。
                 var outcome = await VerifyPlayLauncher.ReceiveAsync(resultFile, () =>
                 {
@@ -220,13 +226,6 @@ namespace OneStarMaker.Editor.Play
                 settings.preparedRevision, settings.preparedSet, settings.representation);
         }
 
-        private void Save()
-        {
-            var registration = PlayHostAccess.Default.Read();
-            if (registration.IsReady) Save(SettingsPath, _settings, new ContentRetentionPorts());
-            else if (registration.Refusal != null) Report(registration.Refusal);
-        }
-
         /// <summary>窓の保存（test は設定の file と store の口を差し替える）。</summary>
         internal static void Save(string settingsPath, Settings settings, ContentRetentionPorts ports) =>
             ContentDeliverySettings.Save(settingsPath, settings, ports);
@@ -241,7 +240,7 @@ namespace OneStarMaker.Editor.Play
         internal enum Operation { Prepare, UsePrepared, Receive }
 
         private Task RunWindowOperation(Operation operation, Func<Task> execute) =>
-            RunWindowOperation(operation, PlayHostAccess.Default.Read(), _settings, EditorApplication.isPlayingOrWillChangePlaymode, execute);
+            RunWindowOperation(operation, PlayHostAccess.Default.ReadForOperation(), _settings, EditorApplication.isPlayingOrWillChangePlaymode, execute);
 
         internal Task<PlayRefusal?> RunWindowOperation(Operation operation, PlayHostRead host, Settings settings,
             bool playingOrEntering, Func<Task> execute) => RunWindowOperation(operation, host, settings, playingOrEntering, execute, Report);

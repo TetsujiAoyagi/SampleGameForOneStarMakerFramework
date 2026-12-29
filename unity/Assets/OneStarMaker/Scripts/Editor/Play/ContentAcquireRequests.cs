@@ -354,7 +354,7 @@ namespace OneStarMaker.Editor.Play
         /// <summary>依頼を取ってよいかの判定（未採用は黙って取らない、未準備・不正は理由つきで取らない）。</summary>
         internal static (bool Claim, PlayRefusal? Refusal) CanClaim(PlayHostAccess access)
         {
-            var read = access.Read();
+            var read = access.ReadForOperation();
             return (read.IsReady, read.IsUnadopted ? null : read.Refusal);
         }
 

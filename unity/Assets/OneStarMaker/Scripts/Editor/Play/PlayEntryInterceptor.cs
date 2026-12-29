@@ -243,7 +243,13 @@ namespace OneStarMaker.Editor.Play
         }
 
         /// <summary>回復操作「空 Scene で Play」。保存を拒まれたら偽。</summary>
-        internal static bool RecoverInEmptyScene() => Transaction.RecoverInEmptyScene();
+        internal static bool RecoverInEmptyScene()
+        {
+            var read = Access.ReadForOperation();
+            if (read.IsReady) return Transaction.RecoverInEmptyScene();
+            Debug.LogWarning(PlayEntryRecord.LogPrefix + read.Reason);
+            return false;
+        }
 
         /// <summary>Play mode の通知の分配（製品の購読と test が同じ経路を通る）。</summary>
         internal static void OnPlayModeStateChanged(PlayModeStateChange change) => OnPlayModeStateChanged(change, Transaction);
@@ -371,7 +377,7 @@ namespace OneStarMaker.Editor.Play
             var facts = new PlayEntryFacts { IsTestRunnerScene = isTestRunner };
             if (facts.IsTestRunnerScene) return facts;
 
-            var registration = pinned == null ? access.Read() : access.ReadPinned(pinned.Host);
+            var registration = pinned == null ? access.ReadForOperation() : access.ReadPinned(pinned.Host);
             if (registration.IsUnadopted)
             {
                 facts.HostUnadopted = true;

@@ -44,23 +44,28 @@ namespace OneStarMaker.Editor.Play
         /// <summary>Editor セッションの最初の Play で 1 回だけ、focus を奪わずに開く。</summary>
         internal static void OpenOncePerSession()
         {
-            if (!PlayHostAccess.Default.Read().IsReady) return;
             if (SessionState.GetBool(OpenedThisSessionKey, false)) return;
+            if (!PlayHostAccess.Default.ReadForOperation().IsReady) return;
             SessionState.SetBool(OpenedThisSessionKey, true);
-            Open(focus: false);
+            OpenWindow(focus: false);
         }
 
         internal static void ShowBlocked()
         {
-            if (!PlayHostAccess.Default.Read().IsReady) return;
+            if (!PlayHostAccess.Default.ReadForOperation().IsReady) return;
             SessionState.SetBool(OpenedThisSessionKey, true);
-            Open(focus: true);
+            OpenWindow(focus: true);
         }
 
         private static void Open(bool focus)
         {
-            var host = PlayHostAccess.Default.Read();
+            var host = PlayHostAccess.Default.ReadForOperation();
             if (!host.IsReady) { Debug.LogWarning(host.Reason); return; }
+            OpenWindow(focus);
+        }
+
+        private static void OpenWindow(bool focus)
+        {
             // 既に開いていれば GetWindow はその窓を返す。focus が偽なら前面に出さない。
             var window = GetWindow<PlayEntryWindow>(utility: true, Title, focus);
             window.minSize = new Vector2(360, 220);
@@ -201,13 +206,17 @@ namespace OneStarMaker.Editor.Play
         /// <summary>窓の Run Purpose の選択（窓の popup と、実 Editor の検証の eval が同じ口を使う）。未登録の名前は拒否する。</summary>
         internal static void SelectRunPurpose(string name)
         {
-            PlayEntrySettings.SetRunPurpose(PlayHostAccess.Default.Read().Require(), name);
+            var read = PlayHostAccess.Default.ReadForOperation();
+            if (!read.IsReady) { Debug.LogWarning(read.Reason); return; }
+            PlayEntrySettings.SetRunPurpose(read.Host!, name);
             RefreshSelection();
         }
 
         /// <summary>窓の経路の選択（窓の popup と、実 Editor の検証の eval が同じ口を使う）。</summary>
         internal static void SelectRoute(PlayEntryRoute route)
         {
+            var read = PlayHostAccess.Default.ReadForOperation();
+            if (!read.IsReady) { Debug.LogWarning(read.Reason); return; }
             PlayEntrySettings.Route = route;
             RefreshSelection();
         }

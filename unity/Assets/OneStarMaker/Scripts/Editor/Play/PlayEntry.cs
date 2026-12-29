@@ -12,9 +12,12 @@ namespace OneStarMaker.Editor.Play
 
         public static PlayEntryRecordSnapshot ReadLastRecord() => new(PlayStateReader.Read(), PlayEntryRecord.LoadJson());
 
-        public static PlayEntryCommandResult Select(string declaration, PlayEntryRoute route)
+        public static PlayEntryCommandResult Select(string declaration, PlayEntryRoute route) =>
+            SelectWithAccess(PlayHostAccess.Default, declaration, route);
+
+        internal static PlayEntryCommandResult SelectWithAccess(PlayHostAccess access, string declaration, PlayEntryRoute route)
         {
-            var read = PlayHostAccess.Default.Read();
+            var read = access.ReadForOperation();
             if (!read.IsReady) return PlayEntryCommandResult.Refused(read.Refusal);
             if (!Enum.IsDefined(typeof(PlayEntryRoute), route) || !read.Host!.TryFind(declaration, out _))
                 return new(PlayEntryCommandStatus.Refused, "Select a registered declaration and a known Play route.");
@@ -27,7 +30,7 @@ namespace OneStarMaker.Editor.Play
 
         public static PlayEntryCommandResult StartAcquire()
         {
-            var read = PlayHostAccess.Default.Read();
+            var read = PlayHostAccess.Default.ReadForOperation();
             if (!read.IsReady) return PlayEntryCommandResult.Refused(read.Refusal);
             var start = ContentAcquireLauncher.Start(ContentAcquireLauncher.DefaultPorts(read.Host!, null), ContentAcquireTriggers.Manual);
             return new(start.Kind switch

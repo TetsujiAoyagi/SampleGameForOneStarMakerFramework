@@ -20,6 +20,7 @@ namespace OneStarMaker.Editor.Play
         private static bool _reloading;
         private static (PlayHostRead Host, string SettingsPath, string Root, long Budget, long Version, ContentCacheObservation Observation, bool Stale)? _latest;
         private readonly Func<PlayHostRead> _readHost;
+        private readonly Func<PlayHostRead> _readHostForOperation;
         private readonly string _settingsPath;
         private readonly string _defaultRoot;
         private readonly string _owner;
@@ -38,6 +39,7 @@ namespace OneStarMaker.Editor.Play
         {
             _changed = changed;
             _readHost = host ?? PlayHostAccess.Default.Read;
+            _readHostForOperation = host ?? PlayHostAccess.Default.ReadForOperation;
             _settingsPath = Path.GetFullPath(settingsPath ?? ContentDeliverySettings.SettingsPath);
             _defaultRoot = defaultRoot ?? VerifyPlayLauncher.ResolveCacheRoot(null);
             _owner = owner ?? ContentRetentionHost.Owner();
@@ -107,7 +109,7 @@ namespace OneStarMaker.Editor.Play
             if (Busy) return new(PlayEntryCommandStatus.Busy, "A cache operation is running.");
             if (!Enum.IsDefined(typeof(CacheWindowAction), action))
                 return new(PlayEntryCommandStatus.Refused, "Unknown cache action.");
-            var host = _readHost();
+            var host = _readHostForOperation();
             if (!host.IsReady) return PlayEntryCommandResult.Refused(host.Refusal);
             if (action != CacheWindowAction.Refresh && (displayed == null || !ReferenceEquals(displayed.Session, this)))
                 return new(PlayEntryCommandStatus.Refused, "Observe the saved cache selection in this session first.");
@@ -125,7 +127,7 @@ namespace OneStarMaker.Editor.Play
         private void Start(CacheWindowAction action, long bytes, Target? displayed)
         {
             if (_closed || _reloading || Busy) return;
-            var host = _readHost();
+            var host = _readHostForOperation();
             var observation = action == CacheWindowAction.Refresh;
             if (!host.IsReady)
             {
@@ -174,6 +176,7 @@ namespace OneStarMaker.Editor.Play
             var token = cancel.Token;
             var admission = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var admissionRequested = false;
+            PlayRefusal? admissionRefusal = null;
             _cancel = cancel;
             _worker = Task.Run(() => Work(action, accepted, bytes, beforeCheck, RequestAdmission, configure, beforeObservation, token));
             _status = new PlayEntryCommandResult(PlayEntryCommandStatus.Started);
@@ -196,8 +199,12 @@ namespace OneStarMaker.Editor.Play
                     {
                         // The Editor reads the current host and saved selection together before granting the worker access.
                         admission.TrySetResult(ContentDeliverySettings.AdmitCacheOperation(() =>
-                            !token.IsCancellationRequested && _readHost() is { IsReady: true } currentHost
-                            && TryReadTarget(currentHost, out _) is { } current && accepted.Same(current)));
+                        {
+                            if (token.IsCancellationRequested) return false;
+                            var currentHost = _readHostForOperation();
+                            admissionRefusal = currentHost.Refusal;
+                            return currentHost.IsReady && TryReadTarget(currentHost, out _) is { } current && accepted.Same(current);
+                        }));
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { admission.TrySetException(ex); }
                 }
@@ -211,7 +218,13 @@ namespace OneStarMaker.Editor.Play
                 try
                 {
                     if (_closed || _reloading) return;
-                    ApplyCompletion(accepted, worker.GetAwaiter().GetResult(), observation);
+                    var result = worker.GetAwaiter().GetResult();
+                    if (admissionRefusal != null && result.Superseded)
+                    {
+                        ForgetObservation(accepted.Host);
+                        Invalidate(observation, admissionRefusal.ForDisplay());
+                    }
+                    else ApplyCompletion(accepted, result, observation);
                 }
                 finally { completionConsumed?.Invoke(); }
             }

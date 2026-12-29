@@ -1005,7 +1005,7 @@ namespace OneStarMaker.Editor.Play
         /// <summary>読取器 <paramref name="access"/> の新しい操作の判定を通した設定（test は独立した読取器を渡す）。</summary>
         internal static ContentAcquireSettings LoadSettings(PlayHostAccess access, string? runPurpose)
         {
-            var host = access.Read().Require();
+            var host = access.ReadForOperation().Require();
             return LoadSettings(host, runPurpose);
         }
 

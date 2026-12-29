@@ -212,7 +212,7 @@ namespace OneStarMaker.Editor.Play
             {
                 outcome = await VerifyPlaySequence.Shared.RunAsync(
                     new PurposeStages(declaration, interactive, host!.FirstSceneOf,
-                        ContentDeliverySettings.Read(ContentDeliverySettings.SettingsPath, host), host, effects, access.Read),
+                        ContentDeliverySettings.Read(ContentDeliverySettings.SettingsPath, host), host, effects, access.ReadForOperation),
                     CancellationToken.None, ClearPreviousRefusal);
             }
             catch (Exception ex)
@@ -226,7 +226,7 @@ namespace OneStarMaker.Editor.Play
 
         private static bool TryHost(PlayHostAccess access, out PlayEntryHost? host, out VerifyPlayOutcome? rejected)
         {
-            var read = access.Read();
+            var read = access.ReadForOperation();
             host = read.Host;
             rejected = read.Refusal == null ? null : VerifyPlayOutcome.Rejected(VerifyPlayStage.Start, read.Refusal);
             return read.IsReady;
@@ -251,7 +251,7 @@ namespace OneStarMaker.Editor.Play
                 return rejected!;
             }
             var stages = new ReceivedStages(resultFilePath, chooseFolder, interactive, host!.FirstSceneOf,
-                ContentDeliverySettings.Read(ContentDeliverySettings.SettingsPath, host), host, effects, access.Read);
+                ContentDeliverySettings.Read(ContentDeliverySettings.SettingsPath, host), host, effects, access.ReadForOperation);
             var outcome = await VerifyPlaySequence.Shared.RunAsync(stages, token, ClearPreviousRefusal);
             SaveAndReport(operation, stages.AcceptedDeclaration, outcome);
             return outcome;

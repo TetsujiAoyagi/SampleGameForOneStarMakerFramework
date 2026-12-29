@@ -61,9 +61,18 @@ namespace OneStarMaker.Tests.Editor.Play
         {
             var calls = 0;
             Provider.Create = () => { calls++; return Definition(); };
-            var read = Discover(new Marker(typeof(Provider)), new Marker(typeof(Provider))).Read();
-            Assert.That(read.State, Is.EqualTo(PlayHostState.Invalid));
-            Assert.That(read.Reason, Does.Contain("Multiple"));
+            var markers = new CustomAttributeData[] { new Marker(typeof(Provider)), new Marker(typeof(Provider)) };
+            foreach (var compiling in new[] { true, false })
+            {
+                var busy = PlayHostAccess.IsEditorBusy(compiling, !compiling);
+                var access = new PlayHostAccess(() => new[] { markers }, () => busy);
+                Assert.That(Press(access), Is.EqualTo(new[] { "cancel", "reason" }));
+
+                busy = false;
+                var read = access.Read();
+                Assert.That(read.State, Is.EqualTo(PlayHostState.Invalid));
+                Assert.That(read.Reason, Does.Contain("Multiple"));
+            }
             Assert.That(Provider.Constructions, Is.Zero);
             Assert.That(calls, Is.Zero);
         }
@@ -74,8 +83,24 @@ namespace OneStarMaker.Tests.Editor.Play
             foreach (var provider in new[] { null, typeof(object) })
                 Assert.That(Discover(new Marker(provider)).Read().State, Is.EqualTo(PlayHostState.Invalid));
             Assert.That(new PlayHostAccess(null).Read().State, Is.EqualTo(PlayHostState.Invalid));
+            var marker = new CustomAttributeData[] { new Marker(typeof(Provider)) };
+            var compiling = false;
+            var importing = false;
+            var access = new PlayHostAccess(() => new[] { marker }, () => PlayHostAccess.IsEditorBusy(compiling, importing));
             Provider.Create = () => throw new InvalidOperationException("provider failure");
-            Assert.That(Discover(new Marker(typeof(Provider))).Read().Reason, Does.Contain("provider failure"));
+            var invalid = access.Read();
+            Assert.That(invalid.State, Is.EqualTo(PlayHostState.Invalid));
+            Assert.That(invalid.Reason, Does.Contain("provider failure"));
+
+            compiling = true;
+            Assert.That(Press(access), Is.EqualTo(new[] { "cancel", "reason" }));
+            compiling = false;
+            importing = true;
+            Assert.That(Press(access), Is.EqualTo(new[] { "cancel", "reason" }));
+            importing = false;
+
+            Assert.That(access.Read(), Is.SameAs(invalid));
+            Assert.That(Provider.Constructions, Is.EqualTo(1));
         }
 
         [TestCase(false)]
@@ -95,7 +120,11 @@ namespace OneStarMaker.Tests.Editor.Play
         [Test]
         public void LoaderFailureIsInvalidAndNeverUnadopted()
         {
-            var read = new PlayHostAccess(() => throw new TypeLoadException("loader failure"), () => false).Read();
+            var busy = true;
+            var access = new PlayHostAccess(() => throw new TypeLoadException("loader failure"), () => busy);
+            Assert.That(Press(access), Is.EqualTo(new[] { "cancel", "reason" }));
+            busy = false;
+            var read = access.Read();
             Assert.That(read.State, Is.EqualTo(PlayHostState.Invalid));
             Assert.That(read.Reason, Does.Contain("loader failure"));
         }
@@ -171,6 +200,40 @@ namespace OneStarMaker.Tests.Editor.Play
             Assert.That(access.Read().State, Is.EqualTo(PlayHostState.NotReady));
         }
 
+        [TestCase("SceneResourceMap")]
+        [TestCase("UI scene")]
+        public void MissingRequiredAssetRefusesSelectionAndPinnedPlayUntilRestored(string asset)
+        {
+            var missing = false;
+            var checks = 0;
+            var access = new PlayHostAccess(
+                () => new[] { new CustomAttributeData[] { new Marker(typeof(Provider)) } }, () => false, _ =>
+                {
+                    checks++;
+                    if (missing) throw new InvalidOperationException("Missing " + asset);
+                });
+            var ready = access.Read();
+            var host = ready.Require();
+            var pinned = PlayEntrySelection.Resolve(host, "harbor", PlayEntryRoute.Source, "harbor", PlayEntryRoute.Source, "", "");
+            var original = (PlayEntrySettings.StoredRunPurpose, PlayEntrySettings.StoredRoute);
+            missing = true;
+
+            Assert.That(access.Read(), Is.SameAs(ready));
+            Assert.That(checks, Is.EqualTo(1), "An observation rechecked the registered assets.");
+            var result = PlayEntry.SelectWithAccess(access, "harbor", PlayEntryRoute.Built);
+            Assert.That(result.Status, Is.EqualTo(PlayEntryCommandStatus.Refused));
+            Assert.That(result.Code, Is.EqualTo(PlayRefusalCode.HostInvalid));
+            Assert.That(result.Reason, Does.Contain(asset));
+            Assert.That((PlayEntrySettings.StoredRunPurpose, PlayEntrySettings.StoredRoute), Is.EqualTo(original));
+            var playRefusal = Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.CollectFacts(access, true, pinned,
+                Array.Empty<string>(), Array.Empty<(string, string)>()));
+            Assert.That(playRefusal!.Message, Does.Contain(asset));
+
+            missing = false;
+            Assert.That(access.ReadForOperation(), Is.SameAs(ready));
+            Assert.That(Provider.Constructions, Is.EqualTo(1));
+        }
+
         private static IReadOnlyList<string> Press(PlayHostAccess access)
         {
             var calls = new List<string>();
@@ -179,7 +242,11 @@ namespace OneStarMaker.Tests.Editor.Play
                 CollectFacts = validate => PlayEntryInterceptor.CollectFacts(access, validate, null,
                     Array.Empty<string>(), Array.Empty<(string, string)>()),
                 CancelPlay = () => calls.Add("cancel"),
-                ShowPendingHost = _ => calls.Add("reason"),
+                ShowPendingHost = refusal =>
+                {
+                    Assert.That(refusal.Code, Is.EqualTo(PlayRefusalCode.HostNotReady));
+                    calls.Add("reason");
+                },
                 PublishPlanned = (_, _) => calls.Add("planned"),
                 PublishBlocked = (_, _) => calls.Add("blocked"),
                 ReleaseOnePlayLedger = _ => calls.Add("ledger"),

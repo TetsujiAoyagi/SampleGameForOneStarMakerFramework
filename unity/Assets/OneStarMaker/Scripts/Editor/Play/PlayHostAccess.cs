@@ -65,6 +65,7 @@ namespace OneStarMaker.Editor.Play
         private readonly Func<IReadOnlyList<IList<CustomAttributeData>>?>? _discover;
         private readonly Func<bool> _busy;
         private readonly Action<PlayEntryHost>? _validateAssets;
+        private readonly Action<PlayEntryHost>? _validatePlayerOutput;
         private PlayHostRead? _built;
         private bool _building;
 
@@ -75,24 +76,34 @@ namespace OneStarMaker.Editor.Play
         }
 
         internal PlayHostAccess(Func<IReadOnlyList<IList<CustomAttributeData>>?> discover, Func<bool> busy,
-            Action<PlayEntryHost>? validateAssets = null)
+            Action<PlayEntryHost>? validateAssets = null, Action<PlayEntryHost>? validatePlayerOutput = null)
         {
             _discover = discover;
             _busy = busy;
             _validateAssets = validateAssets;
+            _validatePlayerOutput = validatePlayerOutput;
         }
 
-        internal static PlayHostAccess Default { get; } = new(ReadAttributes, EditorBusy, ValidateAssets);
+        internal static PlayHostAccess Default { get; } = new(ReadAttributes, EditorBusy, ValidateAssets, ValidatePlayerOutput);
 
         private static bool EditorBusy() => IsEditorBusy(EditorApplication.isCompiling, EditorApplication.isUpdating);
 
         internal static bool IsEditorBusy(bool compiling, bool importing) => compiling || importing;
 
-        internal PlayHostRead ReadPinned(PlayEntryHost host) => _busy() ? ImportPending() : PlayHostRead.Ready(host);
+        internal PlayHostRead ReadPinned(PlayEntryHost host) => _busy() ? ImportPending() : CheckCurrentAssets(PlayHostRead.Ready(host));
 
-        internal PlayHostRead Read()
+        internal PlayHostRead Read() => ReadCore(validateCurrentAssets: false);
+
+        internal PlayHostRead ReadForOperation() => ReadCore(validateCurrentAssets: true);
+
+        private PlayHostRead ReadCore(bool validateCurrentAssets)
         {
-            if (_built != null) return _built.IsReady && _busy() ? ImportPending() : _built;
+            if (_built is { } built)
+            {
+                if (built.IsUnadopted) return built;
+                if (_busy()) return ImportPending();
+                return validateCurrentAssets && built.IsReady ? CheckCurrentAssets(built) : built;
+            }
             if (_building) return PlayHostRead.NotReady("The Play entry host is still being registered; try again after it finishes.");
             _building = true;
             try
@@ -110,8 +121,17 @@ namespace OneStarMaker.Editor.Play
         /// </summary>
         internal PlayEntryHost? ForNewOperation()
         {
-            var read = Read();
+            var read = ReadForOperation();
             return read.IsUnadopted ? null : read.Require();
+        }
+
+        private PlayHostRead CheckCurrentAssets(PlayHostRead ready)
+        {
+            // Asset edits can invalidate this operation. Keep the domain registration so a restored asset
+            // can be used again with the same host and accepted operations can finish with their existing ownership.
+            try { _validateAssets?.Invoke(ready.Host!); }
+            catch (Exception ex) { return PlayHostRead.Invalid("Validating the Play entry host assets failed: " + ex.GetBaseException().Message); }
+            return ready;
         }
 
         private PlayHostRead Build()
@@ -121,14 +141,18 @@ namespace OneStarMaker.Editor.Play
                 var factory = _factory;
                 if (_discover != null)
                 {
-                    var attributes = _discover();
-                    if (attributes == null) return ImportPending();
-                    // Unity Mono の AttributeType は Constructor の override を経由しない。
-                    var markers = attributes.SelectMany(list => list)
-                        .Where(attribute => attribute.Constructor.DeclaringType == typeof(PlayEntryHostAttribute)).ToArray();
+                    CustomAttributeData[]? markers;
+                    try
+                    {
+                        // Unity Mono の AttributeType は Constructor の override を経由しない。
+                        markers = _discover()?.SelectMany(list => list)
+                            .Where(attribute => attribute.Constructor.DeclaringType == typeof(PlayEntryHostAttribute)).ToArray();
+                    }
+                    catch (Exception) when (_busy()) { return ImportPending(); }
+                    if (markers == null) return ImportPending();
                     if (markers.Length == 0) return PlayHostRead.Unadopted();
-                    if (markers.Length != 1) return PlayHostRead.Invalid("Multiple Play entry providers are registered.");
                     if (_busy()) return ImportPending();
+                    if (markers.Length != 1) return PlayHostRead.Invalid("Multiple Play entry providers are registered.");
 
                     var arguments = markers[0].ConstructorArguments;
                     if (arguments.Count != 1 || arguments[0].Value is not Type providerType ||
@@ -146,6 +170,7 @@ namespace OneStarMaker.Editor.Play
                 if (registration.Definition == null) return PlayHostRead.Unadopted();
                 var host = new PlayEntryHost(registration.Definition);
                 _validateAssets?.Invoke(host);
+                _validatePlayerOutput?.Invoke(host);
                 return PlayHostRead.Ready(host);
             }
             catch (Exception ex)
@@ -185,6 +210,10 @@ namespace OneStarMaker.Editor.Play
                 throw new InvalidOperationException("The Play entry SceneResourceMap is missing: " + host.SceneResourceMapPath);
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(host.UiCommonPath) == null)
                 throw new InvalidOperationException("The Play entry UI scene is missing: " + host.UiCommonPath);
+        }
+
+        private static void ValidatePlayerOutput(PlayEntryHost host)
+        {
             if (host.Player is { } player)
             {
                 var artifacts = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "artifacts"));

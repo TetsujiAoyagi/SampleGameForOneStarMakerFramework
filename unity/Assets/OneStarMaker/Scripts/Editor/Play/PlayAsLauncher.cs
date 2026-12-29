@@ -62,7 +62,7 @@ namespace OneStarMaker.Editor.Play
             var reason = CheckEditorState();
             if (reason != null) return reason;
             PlayEntryHost host;
-            var read = PlayHostAccess.Default.Read();
+            var read = PlayHostAccess.Default.ReadForOperation();
             if (!read.IsReady) return read.Refusal;
             host = read.Host!;
             try { settings = PurposeLaunchSettings.PlayAs(declaration, host); }

@@ -98,7 +98,7 @@ namespace OneStarMaker.Editor.Play
             var ports = new ContentRetentionPorts();
             if (ports.IdleReclaimTried()) { StopIdleReclaim(); return; }
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            var registration = PlayHostAccess.Default.Read();
+            var registration = PlayHostAccess.Default.ReadForOperation();
             if (registration.State == PlayHostState.NotReady) return;
             StopIdleReclaim();
             if (registration.Host is { } host) RunIdleReclaim(ports, Owner(), () => ProductInputs(host));
