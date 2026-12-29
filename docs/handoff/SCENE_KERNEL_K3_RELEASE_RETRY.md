@@ -12,7 +12,7 @@
 - owner: root（依頼者）
 - created: 2026-12-29
 - expires: 2027-03-31
-- harvest to: `unity/Assets/Docs/Architecture/05-scene.md`、`13-resource-system.md`、`tools/SceneKernelOfflineTests/README.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9
+- harvest to: `unity/Assets/Docs/Architecture/05-scene.md`、`13-resource-system.md`、`21-scene-streaming.md`、`tools/SceneKernelOfflineTests/README.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない）
 - Phase B result snapshot: 未生成
 - evidence bundle: 未生成
@@ -22,14 +22,14 @@
   - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックで渡す。
   - B の担当が読む範囲: この HANDOFF の §0〜§5。経緯が要る時だけ [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9。
   - 必要な権限: Unity Editor の batch の起動、CI。
-  - 停止規則: §2.6 と §4 の「Phase A へ戻す条件」。重い検査は流さない（D11）。
+  - 停止規則: §2.6 と §4 の「Phase A へ戻す条件」。何を確かめるかは §2.4、決め方は D11。
 
 ## 1. 目的と対象外
 
 - 目的: Unity の Scene か、Scene が持つ asset の解放に失敗すると、今はその名前が Director を閉じるまで使えない。これを無くす。失敗した解放をやり直せるようにし、実体が本当に消えた時にだけ、同じ名前をもう一度使えるようにする。実体が残っているかどうかは、実体を持つ側が答える。
-- 利用者: Scene を出し入れするゲームの code（例: 季節の切替）。解放の失敗を受けた後にやり直しを頼み、成功すれば同じ名前の Scene をまた出せる。画面を操作する人は、解放の失敗が 1 回起きただけで、季節の切替が最後まで止まったままにならない。
+- 利用者: 遊んでいる人と、Scene を出し入れする code。今の SampleGame で Scene を何度も外して出し直すのは、**距離で出入りするセル**である。セルの解放が 1 回失敗しても、近づき直せばそのセルがまた出て、世界に穴が残らない。季節の切替も、解放の失敗が 1 回起きただけで最後まで止まったままにならない。ほかの Game の code は、解放の失敗を受けた後にやり直しを頼み、成功すれば同じ名前の Scene をまた出せる。
 - 対象外:
-  - 自動のやり直し、回数・間隔・timer、隔離の一覧を出す画面や command。
+  - `IScenes` が自分から始めるやり直し（始めるのは、いつも利用者の要求）、回数・間隔・timer、隔離の一覧を出す画面や command。
   - 一様な入れ子の撤去の順、論理の終わりだけを待つ Remove、遅らせた解放、予算で持つ形（K4）。
   - 画面の遷移（`Transitions`）の中のやり直し。遷移は今と同じく `RemoveFrom` の失敗で終わる。Game は `RetryRelease(外した個体)` の後に、`Switch(null, 行き先)` で進める。
   - 戻らない unload・hook（打ち切りの timeout を持たない、今の契約のまま）。
@@ -39,17 +39,20 @@
   - 解放の失敗は、中核の枠（`KernelNameSlots` の `Quarantined`）、写しの `_quarantined`（例外の控え）、`SceneKernelHost._leftBehind`（破棄していない `SceneBase`）、`AssetRegistry` の `IsUnloaded` の 4 か所に分かれて残る。隔離を解く code は無い。
   - **成功と偽る経路が在る。** Unity の `SceneManager.UnloadSceneAsync` は、始められない時に例外でなく null を返す。`SceneDirector.UnityScenes.cs` の直接の経路は null を成功として扱う。Addressables（2.11.2）の `UnloadSceneOp` も、null を成功として完了し、ロードの handle を返してしまう。どちらも、Scene が残ったまま名前が空く。ほかに、`isLoaded` が偽なら「もう消えた」と見なして何もせず成功する早期の戻りが、Addressables・Content Directory・直接・Editor の複製の 4 経路に在る。
   - **やり直せない経路が 1 つ在る。** `AssetManagement.ReleaseScene` は、台帳から全部外した後で 1 つずつ返す。途中で投げると、残りの asset は台帳から消え、返す手段が無い。もう一度呼ぶと、何もせず成功する。
+  - **距離のセルは、解放が 1 回失敗すると、セッションの終わりまで穴になる。** `WorldStreamingController` は 0.2 秒ごとに Add を出し直すが、名前が隔離されているので毎回 `Rejected(ReleaseFailed)` になる。例外は controller が受けて捨てるので、画面の外には出ない。`21-scene-streaming.md` は「失敗したセルは次の再照合で回収する」と書いているが、解放の失敗だけはこれが成り立たない。
+  - 遊べる Player の Scene は Content Directory から読む（`BootstrapSourcePolicy` は、directory の無い `Playable` を失敗にする）。Addressables は、明示した時の互換の経路である。
   - 季節の切替（`SessionSeasonController.TearDownActiveBranchAsync`）は、失敗の後の要求のたびに、終わった個体の `Remove` を待ち直す。同じ個体の `Remove` は同じ失敗を返し続けるので、セッションの終わりまで切り替わらない。**ただし、今の製品で季節を切り替える操作は無い。** `RequestSeasonAsync` を呼ぶ製品の code は、初回の Spring だけである（ほかは test）。画面を操作する人への効果は、切替の操作が付いた時に出る。
 - 始める前の測定（研究 §11.4 の K3 の条件。2026-12-29、Unity 6000.6.9f1、Editor の batch の Play、使い捨ての project、各 1 回）:
   - 残っている Scene が 1 つだけの時、`UnloadSceneAsync` は null を返し、Scene は 2 frame 後も load されたままだった。別の Scene を読んだ後にもう一度呼ぶと、始まって消えた。つまり **null は実際に起き、後のやり直しで直る。**
   - ロードの途中の Scene と、unload が走っている Scene への 2 回目も null だった。どちらも `isLoaded` は偽で、`IsValid()` は真だった。消えた後は `IsValid()` も偽。つまり **`isLoaded` が偽でも、消えたとは言えない。**
   - 同じ名前の 3 世代を順に読んで外すと、`OnDestroy` → 完了の順で、世代ごとに別の handle になり、完了の時点で旧い handle は無効だった。
-  - 測っていない物: Addressables と Content Directory を通した同じ事、Player、Scene 所有の asset を実際の backend で返す順。Addressables は AC3、Content Directory は、このスライスでは測らない。設計は、これらの結果で変わらない（どの経路でも、消えた事を確かめてから名前を空ける）。
+  - 測っていない物: Addressables と Content Directory を通した同じ事、Player、Scene 所有の asset を実際の backend で返す順。Content Directory は AC1、Addressables は AC4、SampleGame の実際のセルは AC2 が確かめる。設計は、これらの結果で変わらない（どの経路でも、消えた事を確かめてから名前を空ける）。
 - UC ごとの利用者の入力:
 
   | UC | 利用者が渡す物（いつ） | 機械が決める物 |
   |---|---|---|
   | 失敗した解放をやり直す | 個体（`Remove` した個体。実行時）、待ちの取消（任意） | やり直す個体（部分木で失敗した全部）、始める段、順、名前を空ける時 |
+  | セルが近づき直す | 今と同じ（候補と位置） | 前の世代の解放が失敗していれば、Add の要求 1 回につき 1 回やり直してから出す |
   | 季節を切り替える | 今と同じ（季節の名前） | 旧い季節の解放が失敗していれば、切替の要求 1 回につき 1 回やり直す |
 
   入力の正当化: 個体は、失敗の結果（`SceneReleaseFailedException.Failed`）が既に渡している。段・回数・強制の指定は渡させない（正しい値を利用者が知りえない）。
@@ -58,7 +61,7 @@
 
 ### 2.1 答える問いと最低条件
 
-- **このスライスが答える問い:** 失敗した解放をやり直して名前を空けても、「同じ名前の実体は 1 つ」と「決着した結果は変わらない」が保たれるか。
+- **このスライスが答える問い:** 解放に失敗した Scene を、本物の Unity の上で取り戻せるか。取り戻す途中で、生きている物を壊さないか。どちらも、答えは Unity が実際に持っている物（`Scene.IsValid()`、load 済みの Scene、directory を閉じられるか）で測る。「前の版と同じ」は、どちらの答えにもならない。
 
 **不変条件（起きてはいけない事）**
 
@@ -78,9 +81,10 @@
 **成立条件（起きなければならない事）**
 
 - E1: Scene の unload の失敗の原因が消えた後にやり直すと、実体が消え、同じ名前の Add が Ready になる。必須の子の失敗で作れなくなっていた親の名前も、作れるようになる。生きている祖先を後で外すと、正常に外れる。
+- E0: セルの解放が失敗した後、近づき直すとそのセルが出る。失敗が続く間も、ほかのセルは出入りする。
 - E2: 季節の切替が、解放の失敗の後の要求で先へ進む。
 - E3: 失敗の控えと、残った `SceneBase` の持ち主が 1 つになる。やり直しが成功した個体は、内部の一覧と診断のどこにも残らない。
-- E4: `05-scene.md` と `13-resource-system.md` が、新しい契約を書いている。
+- E4: `05-scene.md`・`13-resource-system.md`・`21-scene-streaming.md` が、新しい契約を書いている。
 
 ### 2.2 変わる契約
 
@@ -91,6 +95,7 @@
 | `OnAfterUnLoaded` | 解放に失敗した個体では呼ばれない | 変えない。やり直しでも呼ばない（D4） |
 | 失敗した個体の祖先の `Remove` | 部分木に失敗が在れば、いつ外しても失敗 | 外す前に、やり直しが成功していれば正常に終わる。終わった祖先の結果は変わらない |
 | 始められなかった unload（null） | 直接の経路と Addressables では成功 | 失敗（隔離される） |
+| 距離のセル（`SceneDirectorStreamingBackend`） | 解放に失敗したセルは二度と出ない | 次の Add の要求が、先にやり直す。成功すれば出し、失敗ならその要求が失敗し、次の要求がまた試す |
 | `ReleaseScene` | 途中で投げると残りが失われる | 残りも全部返そうとし、返せなかった物だけを持ち続けて投げる。次の呼び出しは、その残りだけを返す |
 
 **`RetryRelease` の約束**
@@ -98,7 +103,7 @@
 - 対象は、**呼んだ時点で**、渡した個体とその子孫のうち解放に失敗して残っている全部。深い個体から順に、1 つずつ行う。途中の失敗で止めず、残りも試す。渡した個体が生きていてもよい（季節を残したまま、失敗したセルだけをやり直せる）。
 - 実体が後から自然に消えても、名前は自動では空かない。やり直しを呼べば、済んだ物として真になる。ほかの Scene も使っている asset は、この Scene の取得を返せば済みで、名前を塞がない。
 - 失敗した段から続ける。unload の失敗なら unload から、asset の返却の失敗なら返却から。前に済んだ段は行わない。呼んだ中では始めず、次の frame から始める。
-- 真 = 対象が全部片付いた（対象が初めから無い時も真で、待たない。撤去の途中でまだ失敗していない物は対象でない。`Remove` の失敗を受けてから呼ぶ）。偽 = まだ残っている、または Director が閉じた。失敗の例外は Director が試みごとに 1 回ログし、以後の同じ名前の Add の `CleanupFailure` は最後の例外になる。例外を結果で投げない（待たない呼び手に未観測例外を出さない、という `IScenes` の約束を守る）。
+- 真 = 対象が全部片付いた（対象が初めから無い時も真で、待たない。撤去の途中でまだ失敗していない物は対象でない。`Remove` の失敗を受けてから呼ぶ）。偽 = まだ残っている、または Director が閉じた。失敗の例外は Director がログする。同じ段で同じ型と文の失敗が続く間は、初めの 1 回だけ（セルは 0.2 秒ごとに試しうる）。以後の同じ名前の Add の `CleanupFailure` は最後の例外になる。例外を結果で投げない（待たない呼び手に未観測例外を出さない、という `IScenes` の約束を守る）。
 - 失敗した個体がまだ終わっていなければ（子の終わりを待っている）、終わるのを待ってから始める。走っているやり直しが在る個体は、その結果を受ける。
 - `ct` は待ちをやめるだけで（`OperationCanceledException`）、始めたやり直しは続く。戻り値は 1 回だけ待つ。
 - 引数の誤り（null、この Director が作っていない個体）は同期の `ArgumentException`。main thread で呼ぶ。
@@ -114,13 +119,14 @@
 | D2 | 新しい内部の型 `SceneReleaseHolds`（`KernelHost/`）を、失敗した解放の唯一の持ち主にする。1 件 = 個体（`SceneNode`）・次に行う段・最後の例外・走っているやり直し。`SceneProjection._quarantined` と `SceneKernelHost._leftBehind` を消し、ここへ移す。成功したら、名前を空けるのと同じ区間で、`SceneProjection._scopes` から（同じ node なら）外し、**まだ終わっていない祖先**の `ReleaseFailures` からその個体を外す | 同じ事実を 2 か所に置かない。閉鎖を除けば、`_leftBehind` に入るのは解放に失敗した個体だけである（`SceneKernel.End`。A2 の 2 人が確かめた）。`_scopes` は解放の失敗では外れないので、外さないと診断と `GetContentLoadRecord` が消えた Scene を答え続ける。祖先の一覧を直さないと、回復した後の画面の切替が失敗する |
 | D3 | やり直しは、`SceneStageRunner.Run` を `PhysicalUnload`（要る時だけ）→ `ScopeRelease` の順に呼ぶ。別の片付けの手順を書かない。各段の後に main thread へ戻し、閉鎖を見る（今は `SceneKernelHost.RunStage` がしている）。`ScopeRelease` の「最後の段の観測を閉じる」は、個体が終わっていれば行わない | 普通の撤去と同じ code が動く。最後の行を抑えないと、返却の失敗のやり直しで、隔離の間の時間を含む `ScenePhase` の行が、個体の終わりの後に出る |
 | D4 | やり直しでは `OnAfterUnLoaded` を呼ばない。今の契約（解放に失敗した個体は、残りの片付けの hook を行わない）のまま。`SceneBase.Dispose` は呼ぶ | 失敗した個体を残して、親は最後まで片付く。後から子の hook を呼ぶと、破棄済みの親の参照と asset に触れ、`05-scene.md` §5.8 の約束（子の片付けの hook は親の物を使ってよい）を破る。代価: Game が `OnAfterUnLoaded` でだけ返す物（例: `PlayerScene` の追従 camera）は、今と同じく返らない。必ず返したい物は `Dispose(bool)` に置く、と文書に書く |
-| D5 | 中核へ入力を 1 つ足す: `SceneKernel.Reopen(int name)`。隔離中で、持ち主が居ない時だけ、空きに戻して真を返す。閉鎖の後と、それ以外の状態では何もしない。field を足さない | 隔離された時に、列で待っていた個体は全部閉じるので、戻した時に起こす相手は居ない。field が増えないので、既存の探索の状態は変わらない |
+| D5 | 中核へ入力を 1 つ足す: `SceneKernel.Reopen(int name)`。隔離中で、持ち主が居ない時だけ、空きに戻して真を返す。閉鎖の後と、それ以外の状態では何もしない。field を足さない | 隔離された時に、列で待っていた個体は全部閉じるので、戻した時に起こす相手は居ない。field が増えないので、状態の種類も増えない |
 | D6 | Unity の Scene の unload と「消えたか」の判定を、内部の 1 つの関数 `UnitySceneUnload.RunAsync(Scene)`（`AssetManagement/Internal/`）に置く。`IsValid()` が偽なら済み。`UnloadSceneAsync` が null なら例外。完了の後も `IsValid()` が真なら例外。直接の経路・Content Directory・Editor の複製はこれを呼び、`isLoaded` による早期の戻りを消す。直接の経路は、今と同じく名前で引いた `Scene` を渡す | 判定が経路ごとにずれていたのが、成功と偽る原因である。測定のとおり `isLoaded` でなく `IsValid()` で見る |
 | D7 | Addressables は、ロードの時に `Scene` を控え、下の表で決める。どの道でも、最後に控えた `Scene` の `IsValid()` が真なら失敗 | 普通の経路（handle と依存の参照数）を変えない。Addressables は null でも handle を返すので、やり直しでは handle を使えない |
 | D8 | `ReleaseScene` は、返せなかった backend の asset を、その名前の下の一覧に残す。失敗は、`AssetManagement` の返却の関数（cache の追い出しもこれを通す）の中で捕らえて控える。`Store` の外で捕らえない（どの asset が投げたか分からず、cache に入った物を一覧にも持ってしまう）。返却中の物は、呼ぶ前に一覧から外し、失敗したら戻す。戻す前に `ReleaseAll` が走っていたら戻さない。残った物のやり直しは、cache へ入れず backend へ直接返す。`ReleaseAll` は、残りを最後に 1 件ずつ捕らえてログし、一覧を空にして、投げない | I2。`IAssetManagement` の形を変えない（実装している test の偽物が在る） |
 | D9 | `RetryRelease` は個体で受ける。名前では受けない | 旧い個体を持つ呼び手が、同じ名前の後の世代の失敗に触れない |
 | D10 | 季節の切替は、`Remove` が `SceneReleaseFailedException` なら `RetryRelease(旧い季節)` を 1 回呼び、真なら外れた物として進み、偽なら元の例外を投げる。待ちには、`Remove` と同じ token（呼び手・停止・閉鎖を束ねた物）と、同じ閉鎖の変換を使う | 要求 1 回につき 1 回なので、回数や間隔の設定が要らない。もう一度切り替えれば、もう一度試す。token を束ねないと、停止の後に `_branchBusy` が残る |
-| D11 | **実装で何が変わっても、重い検査を流す理由にしない**（owner、2026-12-29）。`k2a-wide`、全回帰、飛行、content の build を含む test は、中核の規則が変わっても、指摘で直しても、流さない・流し直さない。今の版と同じ状態数・hash・振る舞いである事も求めない | 守るのは §2.1 の不変条件と §2.2 の約束で、今の内部の形ではない。中核は、CI が push のたびに流す群と、小さい群 `k3` で見る |
+| D11 | **検証は、答えを知りたい問いから決める**（owner、2026-12-29）。(1) 1 つの検査は、1 つの問いに答える。間違っていたら SampleGame で何が起きるかを書けない検査は、置かない。(2) 「前の版と結果が同じ」は、合格の証拠にしない。前の版が正しい保証が無く、今の SampleGame で困る事も示さない。(3) 新しい test は、今の code で赤になるか、名指しの誤り（§5 の表）で赤になる。(4) 重さは、足す理由にも外す理由にもしない。(5) 一度答えの出た検査は、後で何が変わっても、やり直しを義務にしない。やり直すのは、その問いの答えが疑わしくなった時に、その検査だけ | `k2a-wide` と全回帰は、K3 の問いのどれにも答えないので流さない（長いからではない）。反対に、Content Directory の本物の unload は、遊べる Player が通る経路そのものなので入れる |
+| D12 | セルのやり直しは `SceneDirectorStreamingBackend` に置く。撤去か生成が解放の失敗で終わったら、その個体をセルの名前で控える。次の `RequestAdd` は、控えが在れば先に `RetryRelease(控えた個体)` を待ち、真なら控えを消して Add を出し、偽なら失敗で終わる。Add を止める gate は、やり直しの後にもう一度見る | 方針（`WorldStreamingController`）は、失敗したセルを次の再照合で出し直す作りを既に持つ。足りないのは、出し直す前に名前を空ける事だけ。個体で控えるのは、セル自身でなく子（companion）の解放だけが失敗する事もあり、`Find` は終わった個体を返さないため。控えは失敗したセルの分だけで、backend（季節の枝）と一緒に消える。枝ごとの残りは、季節の `RetryRelease` が部分木として扱う |
 
 **D7 の表（Addressables）**
 
@@ -136,40 +142,37 @@
 - 未決事項: `なし`。
 - **決まった事（owner、2026-12-29）:** 公開の `RetryRelease` と、季節の切替の変更を、このスライスに入れる。[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の「`NecessaryAlways` の子の解放の失敗が、親の名前の再 Add を止める」の項は、回復を「使う利用者が現れた時の後続」としていた。今の製品に季節を切り替える操作は無いが、null を失敗に直すと、見逃している失敗が隔離に変わるので、直す手段も同時に出す。
 
-### 2.4 受け入れ条件
+### 2.4 受け入れ条件（確かめたい問い）
 
-test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests/Scene/`。新しい test の完全名は B が §6 に表で残し、判定 C は、その全部が XML に在って `Passed` である事を見る。
+「今」は、`b2ab09f2` の code を読んだ見込みである。B は、AC1・AC3・AC4 の test を製品の変更の前に 1 回流し、赤になる事を §6 に書く。赤にならない test は、問いに答えていないので直す。
 
-| # | 条件 | 守る物 | 確かめ方 |
-|---|---|---|---|
-| AC1 | 中核の CI の群（今の 8 群）が `PASS`。base との数の比較はしない。規則を変えたために期待が変わった件は、直して §6 に書く | I3・I4 | .NET（CI） |
-| AC2 | 新しい群 `k3` が、`Reopen` を任意の時に入れた総当たりで `PASS`。入れる点には、効果を渡している途中（`InstanceEnded`・`RemovalSettled`・`RequestSettled`）を含む。木は、1 個体、親と必須の子、親と必要時の子、同じ名前の次の世代が待つ形の 4 つ以上。見る事: (a) 隔離から `Reopen` までの間、枠を取る個体が無い。(b) `Reopen` の後の Add は Ready に達しうる。必須の子なら親の名前も。(c) 持ち主が残る間・隔離でない時・閉鎖の後の `Reopen` は偽で、状態を変えない。(d) 決着済みの結果が変わらない | I1・I3・I4、E1 | .NET |
-| AC3 | **本物の Unity の Scene で確かめる。** (a) 直接の経路: 残りが 1 つだけの Scene を外すと `Remove` が失敗し、Scene は残り、同じ名前の Add は `Rejected(ReleaseFailed)`。別の Scene を読んでから `RetryRelease` すると真で、Scene は無効になる。(b) Addressables の経路: `AssetManagement` で (a) と同じ事。1 回目の失敗の後の 2 回目の `UnloadSceneAsync` で消える。(c) Addressables の**普通の**出し入れ（Scene が 2 つ以上）を、同じ名前で 3 世代。どれも失敗にならない。(d) 直接の経路で、(a) の後に同じ名前を 3 世代。(c)・(d) は、各世代の Ready の時に同名の Scene が有効で前の世代と別の handle であり、完了の時に旧い `Scene` が無効である | I1、E1 | `EnterPlayMode` を使う Editor の test（`OneStarMaker.Tests.Editor`）。Play の開始の時に、残っている Scene の数を言明する（SampleGame の起動を止める。前例は `ContentUnitCases`） |
-| AC4 | asset 3 つの Scene で 2 つ目の返却だけが 1 回投げる。`ReleaseScene` は投げ、1 つ目と 3 つ目は 1 回ずつ返っている。もう一度呼ぶと 2 つ目だけを返して成功し、3 回目は何も返さない。cache の追い出しで別の asset が投げる形と、同じ key の古い物の返却が投げる形でも、渡した物は cache か一覧のどちらか 1 か所にだけ在る。どの形でも、`ReleaseAll` の後まで数えて、成功した返却は取得ごとに 1 回。残りがまた投げても、`ReleaseAll` は投げず、ほかは全部返り、一覧は空。返却の中から `ReleaseAll` に再入しても同じ | I2 | `AssetReleaseTests`・`AssetManagementCacheTests` に足す |
-| AC5 | unload が 1 回だけ失敗した個体のやり直しで、記録の順が unload → 返却 → 破棄 → Add の受理で、それぞれ 1 回、`OnAfterUnLoaded` は 0 回。各段を止めている間の同じ名前の Add は `Rejected(ReleaseFailed)`。返却が失敗した個体のやり直しは、unload を呼ばない。親が正常に終わり、親の次の世代が Ready の時に子をやり直しても同じで、次の世代の親の asset と `SceneBase` に触れない | I3・I5 | 新しい class `SceneReleaseRetryTests` |
-| AC6 | 1 回目は unload の失敗、やり直しでは unload が済んで返却が失敗、その次で成功する列で、unload は合計 2 回、返却は 2 回、破棄は 1 回。失敗の間は偽で、Add の `CleanupFailure` は最後の例外。ログは試みごとに 1 回 | I1・I5 | 同上 |
-| AC7 | unload を止めて同じ個体で 2 か所から呼ぶと、unload は 1 回で、2 つとも同じ値を受ける。親と、その失敗した子を別々に渡しても同じ。片方の `ct` を取り消すと、その待ちだけが終わる。`Remove` の失敗の継続の中から呼んでも同じ | I7 | 同上 |
-| AC8 | やり直しの unload の途中、失敗した個体の終わりを待っている間、返却・破棄の中のそれぞれで Director を閉じる。**止めた unload を開けないまま**、`Dispose` が戻る前に結果は偽で決着している。その後に unload を開けても、`ReleaseScene` は 0 回、`SceneBase` の破棄は合計 1 回。閉鎖の後の呼び出しは、I/O を始めず偽。やり直しをしない失敗の個体も、閉鎖で 1 回破棄される | I6 | 同上 |
-| AC9 | やり直しが成功した後も、旧い個体と、終わっていた祖先の `Remove` は同じ `SceneReleaseFailedException`、`WhenEnded` は `ReleaseFailed`、要求の結果も同じ。`Removed` の通知と、新しい観測の行・span が出ない（unload の失敗と返却の失敗の両方、水準は Verbose） | I4 | 同上 |
-| AC10 | 親・子・孫のうち子と孫が失敗した木で、親を渡すと、孫 → 子の順に試す。孫がまた失敗しても子を試し、偽。次の呼び出しは孫だけを試して真。失敗した個体の子が hook で止まっている間に渡すと、その子が終わるまで段の開始が 0 回。**生きている親の下の子**が失敗して回復した後、親の `Remove` は正常に終わり、祖先を外す `Switch` は `Completed` になる | I5、E1 | 同上 |
-| AC11 | 季節の切替: 解放が 1 回だけ失敗する時、その要求の中でやり直して次の季節が Ready になる。失敗が続く時は、unload が最初の要求で 2 回（撤去とやり直し）、以後の要求で 1 回ずつ増え、次の季節を出さず、元の例外で終わる。失敗が止まった後の要求は成功する。やり直しを止めたまま、呼び手の取消・停止・閉鎖をすると、要求はそこで終わり、`_branchBusy` が残らない | E2 | `DistanceSeasonIntegrationTests` |
-| AC12 | やり直しが成功した直後、次の Add の前に、`SceneReleaseHolds` の件数、`SceneProjection.Scopes`、`osm.scenes` の写し、`GetContentLoadRecord` に、その個体が無い。失敗 → やり直し → 同じ名前の Add → Remove を 50 回繰り返した後、台帳の Scene と asset、返せなかった asset の一覧も 0 | I2、E3 | `SceneReleaseRetryTests` |
-| AC13 | `_quarantined` と `_leftBehind` が無い。`UnloadSceneAsync` の Unity の API を直接呼ぶ製品の code が、`UnitySceneUnload.cs` と、`AbstractApplicationInitializer.cs`（起動の失敗の後始末で、名前の枠を持たない）の 2 file だけ。公開面の追加が `IScenes.RetryRelease` だけ。`05-scene.md`・`13-resource-system.md` が §2.2 のとおり | E3・E4 | 検索、`contract-audit`、`docs-audit`、目視 |
+| # | 問いと、間違っていた時に起きる事 | 合格 | 今 | 確かめ方 |
+|---|---|---|---|---|
+| AC1 | **遊べる Player と同じ経路で、解放に失敗したセルが戻るか。** 戻らなければ、世界に穴が残る | 本物の Content Directory を build・install・登録し、Director・標準の streaming backend・方針を組んで、2 つのセルを位置で出し入れする。(a) セルだけが残る状態で離れると、Unity が unload を始めず、解放が失敗する。近づき直しても、Unity に旧い Scene が在る間は出ない。別の Scene を読むと、次の要求で旧い `Scene` が無効になり、セルが Ready になる。(b) test が同じ Scene の unload を先に始めておくと、Director の unload は null を受ける。新しいセルの Add が受理された時、旧い `Scene` は必ず無効である。どちらも最後に、同じ名前の Scene は Unity に 1 つだけで、全部外した後に directory を閉じられる（返し忘れが在れば閉じられない） | (a) 二度と出ない。(b) 旧い Scene が消える前に名前が空く | `SampleGame.Tests.Editor.Build` の新しい test。`RegisteredDirectoryRouteIntegrationTests`（実測 23〜39 秒）と同じ作り方。失敗は Unity 自身に起こさせ、偽の I/O を使わない |
+| AC2 | **SampleGame の本物のセルを飛び回って、穴が出ないか。** 新しい判定（完了の後に `IsValid()` を見る）が普通の unload を失敗と誤れば、セルが順に消えていく。逆に、今まで黙って見逃していた失敗が在れば、ここで初めて見える | 参照フライトの 1 本で、外れたセルが次に要求された時、全部 Ready になる。解放の失敗が 0 件なら合格。1 件でも出たら、原因を分ける: 判定の誤りなら不合格。Unity が本当に残していたなら、その件が次の要求で戻っていれば合格で、件数と原因を §6 に書く | 失敗が見えない | `tools/Harness/reference-flight.ps1 -Group E -Only E-V`（約 4 分半、1 本だけ）。telemetry の `AddEnded`・`RemoveEnded` と log を読む |
+| AC3 | **セルの失敗が続く時、世界のほかの所まで止まらないか。** 失敗したセルが同時ロードの枠を塞げば、穴が広がる。log を 0.2 秒ごとに出せば、ほかの記録が読めない | 1 つのセルの解放が失敗し続ける間も、ほかのセルは出入りする。その失敗の log は 1 回。失敗が止まると、次の要求で出る。セルの必須の子だけ・必要時の子だけが失敗した形でも戻る。やり直しの途中で枝を止めると、Add を出さない | 失敗したセルが戻らない | `SceneStreamingBackendTests`（偽の I/O、本物の Director と方針） |
+| AC4 | **ほかの 2 つの経路でも、残っている Scene を「消えた」と言わないか。** 言えば、同じ Scene が 2 つ重なって出る | 直接の経路と Addressables で、残り 1 つの Scene を外すと失敗し、Scene は残り、Add は拒否される。別の Scene を読んでからやり直すと、`Scene` が無効になり、また出せる。Scene が 2 つ以上在る普通の出し入れは、失敗にならない | どちらも成功と答え、名前が空く | `EnterPlayMode` を使う Editor の test。SampleGame の起動を止める（前例は `ContentUnitCases`） |
+| AC5 | **やり直しが、生きている物を壊さないか。** 名前で引く返却が次の世代に当たれば、出ているセルの asset が消える | やり直しの各段を止めている間、同じ名前の Add は拒否される。親が終わり、親の次の世代が Ready の時に、旧い子をやり直しても、次の世代の asset・`SceneBase` に触れず、`OnAfterUnLoaded` は呼ばれない。順は unload → 返却 → 破棄 → 名前が空く。空いた直後、次の Add の前に、診断（`osm.scenes`・`GetContentLoadRecord`）にその個体が無い。生きている親を後で外すと、正常に終わる。旧い個体を待っていた人の結果は変わらず、隔離の間の時間を段の所要として記録しない | やり直す手段が無い | 新しい class `SceneReleaseRetryTests`（偽の I/O） |
+| AC6 | **失敗が重なったり進んだりしても、同じ物を 2 回片付けないか。** 2 回返せば、ほかの Scene と共有する asset が消える | unload の失敗 → やり直しで返却の失敗 → 次で成功、の列で、済んだ段を繰り返さない。同じ個体を 2 か所から、または親と子から同時に頼んでも、片付けは 1 本で、結果は同じ。失敗した個体の子がまだ終わっていなければ、終わるまで始めない。片方の待ちの取消は、もう片方に響かない | 同上 | 同上 |
+| AC7 | **返却の途中の失敗で、asset が行方不明にならないか。** なれば memory が減らないまま、終了の処理も途中で飛ぶ | asset 3 つのうち 2 つ目の返却が 1 回投げても、残りは返る。もう一度呼ぶと、2 つ目だけを返す。cache の追い出しと、同じ key の入れ替えで投げる形でも、1 つの取得の成功した返却は 1 回。`ReleaseAll` は、返せない物が在っても最後まで進む。返却の中からの再入でも同じ | 2 つ目と 3 つ目が台帳から消える | `AssetReleaseTests`・`AssetManagementCacheTests` に足す |
+| AC8 | **やり直しの途中でゲームを終えても、固まったり二重に壊したりしないか** | unload の途中・子の終わりの待ち・返却と破棄の中のそれぞれで Director を閉じる。止めた unload が戻らないままでも、待ち手は `Dispose` が戻る前に決着する。後から戻っても、新しい段を始めない。`SceneBase` の破棄は 1 回 | やり直す手段が無い | `SceneReleaseRetryTests` |
+| AC9 | **季節の切替が、旧い季節の解放の失敗から抜け出せるか。** 今は切り替える操作が無いので、操作が付いた時に困る事への備えである | 失敗が 1 回なら、その要求で次の季節が Ready になる。続くなら次の季節を出さず、失敗で終わり、次の要求がまた試す。やり直しの途中の停止・取消で、切替の受付が塞がったままにならない | 二度と切り替わらない | `DistanceSeasonIntegrationTests` |
+| AC10 | **名前を空ける時が、どんな順序に当たっても、持ち主が 2 人にならないか。** 上の test は、人が思いついた順しか見ない | 群 `k3`: 小さい木（1 個体、親と必須の子、親と必要時の子、次の世代が待つ形）で、`Reopen` を、効果を渡している途中も含む全部の時点に入れた総当たり。持ち主が残る間は空かず、空いた後の Add は Ready に達しうる。隔離でない時と閉鎖の後は、何も変えない | 入力が無い | .NET（CI） |
 
-合格・不合格の境目:
+- **合格に数えない物:** 既存の test と、CI の既存の群が緑である事。push のたびに流れ、赤なら直すが、K3 の問いには答えない。base との数の比較もしない。
+- **code を見て確かめる事（test にしない）:** `_quarantined` と `_leftBehind` が無い。Unity の `UnloadSceneAsync` を直接呼ぶ製品の code が、`UnitySceneUnload.cs` と `AbstractApplicationInitializer.cs`（起動の失敗の後始末で、名前の枠を持たない）だけ。公開面の追加が `IScenes.RetryRelease` だけ。文書が §2.2 のとおり。
 
-- AC3 の「失敗」は、`Remove` が `SceneReleaseFailedException` で終わる事。ログに警告が出ただけで `Remove` が正常に戻れば不合格。
-- AC5 の「Add の受理」は、`SceneBase` の破棄が戻った後。破棄の中から出した Add が拒否されれば合格、受理されれば不合格。
+test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests/Scene/`。完全名は B が §6 に表で残す。
 
 ### 2.5 答えない問いと持ち主
 
 - K4、見限りの公開面、O12f: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9。
-- 距離のセルの解放の失敗: 今と同じ（セルの Add は `Rejected` になる）。季節を切り替えれば、部分木としてやり直される。セル単独のやり直しは、要る場面が出てから program §9 で扱う。
+- 季節の大きな出来事（`MajorEventDriver`）の Scene の解放の失敗: 今と同じ（log を出し、その季節の間は次が出ない）。季節の切替が部分木としてやり直す。単独のやり直しは、要る場面が出てから program §9 で扱う。
 
 ### 2.6 分割の判断・判定・停止規則
 
 - **分割:** しない。契機は「独立した変更理由の混在」（`AssetManagement` の直しと、やり直し）。`AssetManagement` の直し（D6〜D8）だけを先に出すと、null が隔離になって、直す手段の無い失敗が増える。commit で分ける。
-- **判定定義:** GO = AC1〜AC13 の全部が成り立つ。NO-GO = 1 つでも成り立たない。表の test が XML に無い時は証拠不足で、GO にしない。
+- **判定定義:** GO = AC1〜AC10 の問いの全部に、合格の答えが出ている。NO-GO = 1 つでも不合格。test が XML に無い、またはフライトの記録が読めない時は「答えが出ていない」で、GO にしない。
 - **停止規則:** 最低条件を満たし、致命的な反証が無ければ GO で終える。
 - A3 後の例外承認: `なし`
 - 決定記録: `なし`
@@ -195,6 +198,7 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 | `R/SceneSystem/SceneDirector.UnityScenes.cs`・`KernelHost/SceneStageRunner.cs` | 直接の経路を `UnitySceneUnload` へ（`SceneSystem` から `AssetManagement.Internal` を使う初めての所。向きは今の依存と同じ）。D3 の観測の条件 | 176 → 175、334 → 337 |
 | `R/AssetManagement/Internal/UnitySceneUnload.cs`（新） | Unity の Scene を外し、消えた事を確かめる。状態を持たない | 0 → 45 |
 | `R/AssetManagement/Internal/AddressableBackend.cs`、`R/BuildContent/UnityContentDirectoryBackend.cs`、`R/AssetManagement/AssetManagement.AdoptedScene.cs`、`R/ContentResolution/EditorSnapshot/EditorSnapshotSceneSource.cs` | D6・D7 | 176 → 195、ほかは増減なし |
+| `R/Streaming/SceneDirectorStreamingBackend.cs` | D12。失敗したセルの個体を控え、出し直す前にやり直す | 143 → 190 |
 | `R/AssetManagement/AssetManagement.cs`・`Internal/AssetRegistry.cs` | D8 | 517 → 550、242 → 265 |
 | `unity/Assets/SampleGame/.../Season/SessionSeasonController.cs` | D10 | 457 → 465 |
 | `tools/SceneKernelOfflineTests/`、`tools/offline-test-matrix.json` | 入力 `Reopen`、群 `k3` | +200 |
@@ -204,16 +208,19 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 
 ## 4. 実装計画
 
-1. 中核: `Reopen` と群 `k3`、comment の直し 3 件。AC1・AC2。
-2. `AssetManagement`: `UnitySceneUnload` と 4 経路、`ReleaseScene`。**AC3 の (c)（普通の出し入れを誤って失敗にしない事）を、最初に通す。** 通らなければ、全部の撤去が隔離になるので、先へ進まず Phase A へ戻す。続けて (b) と AC4。
-3. Host: `SceneReleaseHolds` へ移す（振る舞いは変えない）。既存の `SceneRemovalFailureTests`・`SceneDirectorCloseTests` が通る事を見る。
-4. `RetryRelease` をつなぐ。AC3・AC5〜AC10・AC12。
-5. 季節の切替。AC11。期待を書き直す既存の test: `SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext` と `OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason`（失敗が続くので結果は同じ。やり直しの失敗のログが 1 つ増える）。
-6. 文書（§2.2）と、`ISceneInstance.cs`・`SceneRequest.cs` の「Director の閉鎖まで隔離」の comment。
+1. AC1・AC3・AC4 の test を先に書き（`RetryRelease` を直接呼ぶ所は除く）、今の code で赤になる事を見る。赤の理由が §2.4 の「今」と違えば、前提が違うので、先へ進まず Phase A へ戻す。
+2. `AssetManagement`: `UnitySceneUnload` と 4 経路、`ReleaseScene`。AC4 の普通の出し入れを、最初に通す（通らなければ、全部の撤去が隔離になる）。AC7。
+3. 中核: `Reopen` と群 `k3`、comment の直し 3 件。AC10。
+4. Host: `SceneReleaseHolds` へ移し、`RetryRelease` をつなぐ。AC5・AC6・AC8。AC4 の残り。
+5. セル: `SceneDirectorStreamingBackend`。AC1・AC3。
+6. 季節の切替。AC9。期待を書き直す既存の test: `SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext` と `OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason`。
+7. AC2 のフライト。Editor の window が開き、マウスが固定されるので、始める前に owner に時間帯と本数（1 本、約 4 分半）を伝える。
+8. 文書（§2.2）と、`ISceneInstance.cs`・`SceneRequest.cs` の「Director の閉鎖まで隔離」の comment。
 
 実装で踏みやすい所:
 
 - `SceneNode.FailureOf(stage)` は、その段の **最初の** 例外を返す。やり直しの例外には使えない（AC6）。
+- `RequestAdd` がやり直しを待つと、Add の発行が同期でなくなる。`StreamingObservations.Bound` は同期の戻りで個体の番号を読むので、やり直した Add では `AddBound` の行が出ない。やり直しの後に結ぶ。
 - 中核の `SubtreeReleaseFailed` は、回復の後も真のまま残る。公開の結果と観測は、写しの `ReleaseFailures` だけを読む（今も `CompleteRemoval` と `EndRemove` はそうしている）。
 - `IScenes` を実装する test の偽物が 4 つ在る（`StreamingObservationTests`、`DistanceSeasonIntegrationTests.World`、`MajorEventDriverTests`、`SessionCellCompanionLoadDriverTests`）。
 
@@ -227,34 +234,35 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 
 ## 5. テストとレビュー計画
 
-- **単体テスト:** 中核は .NET（AC1・AC2）。やり直しは、偽の I/O の上の EditMode。
-- **起点 filter:** 触った class の test だけを選ぶ。目安は `OneStarMaker.Tests.AssetManagement`、`OneStarMaker.Tests.SceneSystem` のうち解放・閉鎖・遷移の class、`DistanceSeasonIntegrationTests`、AC3 の class、`EditorSnapshotLoaderTests`。Content Directory の本物の unload（`BuildContentDirectoryIntegrationTests`。content の build を含む）は流さない。外す関数は AC3 の (a) と同じ `UnitySceneUnload` で、呼んでいる事は AC13 が見る。
-- **判定必須テスト:** AC3〜AC12 の test（§6 の完全名の表）と、§4 の 5 の 2 つ。1 回流す。指摘で直した後は、直した所の test だけを流し、ほかは前の結果を使う。
-- **offline .NET の証拠の出所:** AC1・AC2 とも `CI の群で可`。workflow は `.github/workflows/offline-checks.yml`（`b2ab09f2` の定義に、群 `k3` を足した物）。群は独立で、同居の条件は無い。image は `windows-2025-vs2026`（A3 の時点の版 `20261213.340.1`）。合否のほかに要る出力は無い。CI が使えない時は、手元で群 `k3` だけを流す。
-- **15 分以上の実行:** `なし`。Unity の run は 1 回 15 分以内に収まる filter に絞り、`k3` の群は 5 分以内に収める。越えるなら、範囲を狭める（回数や時間を足さない）。
+- **流す物:** §2.4 の AC1〜AC10 の test と、フライト 1 本。それだけを証拠にする。B が触った class の既存の test は、壊した所を早く見つけるために B が使い、証拠には数えない。
+- **やり直し:** 指摘で直した後は、答えが疑わしくなった問いの test だけを流す。ほかは前の答えを使う。AC2 のフライトは取り直さない（記録が読めなかった時を除く）。
+- **offline .NET の証拠の出所:** AC10 は `CI の群で可`。workflow は `.github/workflows/offline-checks.yml`（`b2ab09f2` の定義に、群 `k3` を足した物）。群は独立で、同居の条件は無い。image は `windows-2025-vs2026`（A3 の時点の版 `20261213.340.1`）。合否のほかに要る出力は無い。CI が使えない時は、手元で群 `k3` だけを流す。
+- **15 分以上の実行:** `なし`（AC1 は 1 分以内、AC2 は約 4 分半の見込み）。
 - **誤った実装の patch:**
 
-  | # | 入れる誤り | 条件 | 赤になる test |
-  |---|---|---|---|
-  | P1 | `UnitySceneUnload` が、null なら確認せずに戻る | AC3 | (a) の test |
-  | P2 | Addressables の完了の後の確認を外す | AC3 | (b) の test（1 回目が失敗しない） |
-  | P12 | handle が無効なら、何もせず成功する | AC3 | (b) の test（2 回目の後に Scene が残る） |
-  | P3 | やり直しの前に名前を空ける | AC5 | 段を止めている間の Add の test |
-  | P4 | `ReleaseScene` が、返せなかった物を一覧に残さない | AC4 | 2 つ目だけ投げる test |
-  | P5 | やり直しが、いつも初めに失敗した段から始める（段を進めない） | AC6 | unload → 返却と失敗が進む test |
-  | P6 | やり直しの例外を `FailureOf` で読む | AC6 | 最後の例外の test |
-  | P7 | 走っているやり直しを見ずに、もう 1 本始める | AC7 | 2 か所から呼ぶ test、親と子を渡す test |
-  | P8 | 段の後の閉鎖の確認を外す | AC8 | unload の途中の閉鎖の test（`ReleaseScene` が 1 回になる） |
-  | P13 | 閉鎖で待ち手を決着させない | AC8 | 同じ test（`Dispose` の後も未決着） |
-  | P9 | 失敗した個体の終わりを待たずに始める | AC10 | 子が止まっている test（段の開始の数） |
-  | P14 | 生きている祖先の `ReleaseFailures` から外さない | AC10 | 回復の後の親の `Remove` と `Switch` の test |
-  | P15 | 終わった個体でも最後の段の観測を閉じる | AC9 | 返却の失敗・Verbose の test |
-  | P16 | `_scopes` から外さない | AC12 | 次の Add の前に見る test |
-  | P10 | `Reopen` が、持ち主が居ても空きにする | AC2 | `k3` の (c) |
-  | P11 | 季節の切替が、偽でも次へ進む | AC11 | 失敗が続く test |
+  | # | 入れる誤り | 赤になる test |
+  |---|---|---|
+  | P1 | `UnitySceneUnload` が、null なら確認せずに戻る | AC1 (a)、AC4 の直接の経路 |
+  | P2 | `isLoaded` が偽なら「消えた」と答える | AC1 (b) |
+  | P3 | Addressables の完了の後の確認を外す | AC4 の Addressables（1 回目が失敗しない） |
+  | P4 | Addressables の handle が無効なら、何もせず成功する | AC4 の Addressables（やり直しの後に Scene が残る） |
+  | P5 | backend が、セル自身の失敗だけを控え、子の失敗を見ない | AC3 の子だけが失敗した形 |
+  | P6 | backend が、偽でも Add を出す | AC3 の失敗が続く形 |
+  | P7 | やり直しの前に名前を空ける | AC5 の段を止めている間の Add |
+  | P8 | 生きている祖先の `ReleaseFailures` から外さない | AC5 の親の `Remove` |
+  | P9 | `_scopes` から外さない | AC5 の診断 |
+  | P10 | 終わった個体でも最後の段の観測を閉じる | AC5 の所要の記録 |
+  | P11 | やり直しが、いつも初めに失敗した段から始める | AC6 の失敗が進む列 |
+  | P12 | 走っているやり直しを見ずに、もう 1 本始める | AC6 の 2 か所から頼む形 |
+  | P13 | 失敗した個体の終わりを待たずに始める | AC6 の子が止まっている形 |
+  | P14 | `ReleaseScene` が、返せなかった物を一覧に残さない | AC7 |
+  | P15 | 段の後の閉鎖の確認を外す | AC8 の後から戻る unload |
+  | P16 | 閉鎖で待ち手を決着させない | AC8 の戻らない unload |
+  | P17 | 季節の切替が、偽でも次へ進む | AC9 の失敗が続く形 |
+  | P18 | `Reopen` が、持ち主が居ても空きにする | AC10 |
 
-- **全回帰ゲート:** `流さない`（D11）。
-- **検証経路（操作・実行時）:** AC3 だけ。担当は B（初回）と判定 C。test が使い捨ての Scene を作り、`EnterPlayMode` で Play に入り、終わったら消す。同じ形の test は `AttachedAssetDirectoryIntegrationTests` に在る。Addressables を通した「残り 1 つの Scene」は `未確認。初回確認は B`。(b) が作れない時は、その経路だけ §6 に理由を書いて Phase A へ戻す。
+- **全回帰ゲート:** `流さない`（K3 の問いに答えない。D11）。
+- **検証経路（操作・実行時）:** AC1・AC4 は test が Play に入り、終わったら片付ける。担当は B と判定 C。AC2 は B が 1 回流し、判定 C はその記録を読む。`未確認。初回確認は B`: (1) Addressables を通した「残り 1 つの Scene」、(2) AC1 の組み立て（Director と本物の directory と方針を、1 つの test で組む前例は無い）、(3) フライトに使える content の revision が手元に在るか。無ければ build が要り、その所要は測っていない。作れない時は、その問いを §6 に「答えが出ていない」と書いて Phase A へ戻す。
 - 人間の判断が要る条件、高コスト証拠、照合 script: `なし`。
 - **機械検査:** `contract-audit`、`pwsh tools/docs-audit.ps1`、`pwsh tools/offline-test-scope.tests.ps1`。
 - A0・A1・A3: Claude Opus 5.6。
@@ -266,15 +274,18 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 
 | 観点 | 指摘 | 結果 |
 |---|---|---|
-| 目的レビュー（§1 の目的・利用者の原文だけ。sha256 `3504e66d…ce90`） | 保証 14、作らない物 10、決まらない事 13 | 目的・利用者の文言は変えない。「作らない物」は、対象外と一致した。決まらない事は、§2.2 の約束と §1 の対象外（戻らない unload、共有の asset、自然に消えた物）で答えた |
+| 目的レビュー（§1 の目的・利用者の原文だけ。sha256 `3504e66d…ce90`） | 保証 14、作らない物 10、決まらない事 13 | A3 では目的・利用者の文言を変えなかった（利用者は、その後に下の revision 3 で書き直した）。「作らない物」は、対象外と一致した。決まらない事は、§2.2 の約束と §1 の対象外（戻らない unload、共有の asset、自然に消えた物）で答えた |
 | 代替構成（A0 だけから。目的レビューと同じ担当が、答えを記録した後に続けた） | 3 案。推す案は、この計画と同じ形（終わった個体を指してやり直し、中核の入力は 1 つ） | 採用: `isLoaded` の早期の戻りも成功と偽る経路である事、季節を切り替える操作が製品に無い事、遷移での進め方。不採用: 下 |
-| アーキテクチャゲート（M1〜M7、m1〜m7） | blocker 0、major 7、minor 7 | M7 のほかは全部採用（D2・D3・D6〜D8、§2.2、AC3・AC4・AC9・AC10・AC12）。M7（Content Directory の統合 test を必須に足す）は、D11 で外した |
+| アーキテクチャゲート（M1〜M7、m1〜m7） | blocker 0、major 7、minor 7 | 全部採用（D2・D3・D6〜D8、§2.2）。M7（Content Directory の統合 test）は、revision 2 で一度外し、revision 3 で AC1 として、既存の test を流すのでなく、失敗からの回復を見る形で入れた |
 | 不変条件を破る順序と、証明の力（1〜18） | blocker 1、major 11、minor 6 | 下の 2 件のほかは、全部採用 |
 
 - **blocker（親が消えた後に、子の `OnAfterUnLoaded` が走る）:** A1 は、やり直しで hook を呼ぶ形だった。呼ばない形へ変えて解いた（D4）。契約の例外を書いて呼ぶ案は採らない。親の破棄の後に走る hook は、親の service を触った所で例外になりえ、その先の片付けは結局行われない。
-- **不採用: やり直しを Director で 1 列にする（重なる部分木の並走）。** hook を呼ばなくなったので、違う個体の unload と返却が並んでも、互いの物に触れない（普通の撤去でも、子の解放の失敗は祖先の片付けを止めない）。1 列にすると、戻らない unload が 1 つ在るだけで、ほかの名前のやり直しも止まる。同じ個体の合流（I7・AC7）で足りる。
+- **不採用: やり直しを Director で 1 列にする（重なる部分木の並走）。** hook を呼ばなくなったので、違う個体の unload と返却が並んでも、互いの物に触れない（普通の撤去でも、子の解放の失敗は祖先の片付けを止めない）。1 列にすると、戻らない unload が 1 つ在るだけで、ほかの名前のやり直しも止まる。同じ個体の合流（I7・AC6）で足りる。
 - **不採用: `BlockedBy` の例外が空になりうる（minor）への専用の処置。** やり直しを次の frame から始めるので（§2.2）、同じ配布の中で名前が空く事が無い。
-- **統合の後の変更（owner、2026-12-29。D11）:** 外部レビューの前に、base との数の一致（元の AC1）、「今と同じ」という不変条件（元の I8）、中核を変えたら Phase A へ戻す条件、広い Unity の run の 2 回を外した。
+- **統合の後の変更（どちらも外部レビューの前）:**
+  - revision 2: owner「重いテストのやり直しを強要しない」。base との数の一致、「今と同じ」という不変条件、中核を変えたら Phase A へ戻す条件を外した。この時、Content Directory の test を「重い」という理由で外したのは誤りだった（保存されていた結果では、既存の 1 件は 82〜280 秒）。
+  - revision 3: owner「何を確かめたいかを決める。前と同じだった、は今の SampleGame で意味が無い」。§2.4 と §5 を問いから書き直した。その過程で、今の SampleGame で本当に困るのは季節でなくセルだと分かり、セルのやり直し（D12）を足した。元の計画は、セルを対象外にしていた。
+  - 3 つの独立レビューは、D12 と新しい §2.4 を見ていない。外部計画レビューが受け持つ。
 - **不採用の構成:** (1) 解放が済むまで個体を終わらせない形。祖先の終わりが止まり、「同じ世代の `Remove` は同じ結果」を破る。(2) 隔離を持たず、Add の時に実体の持ち主へ聞く形。中核が外の値を読むので、総当たりの検査が成り立たない。
 - **A3 の統合担当:** A1 と同じ（Claude Opus 5.6）。A2 の後に変えた契約は、`OnAfterUnLoaded` を呼ばない事と、祖先の `Remove` が回復の後に正常に終わる事の 2 つで、どちらも指摘への対処である。再レビューは、PR の外部計画レビューが受け持つ。
 
