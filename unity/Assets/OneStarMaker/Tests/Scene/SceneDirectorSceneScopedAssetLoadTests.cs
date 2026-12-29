@@ -89,7 +89,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// revision 13（設計レビューが優先した 2 件の 1）: Active でない根（OnLoaded が投げて WaitLoadChildScene）の取消の掃除で AfterUnload が
-        /// 投げても、hook は 1 回でログに出し、Framework の asset の解放・終端・同じ名前の再発行まで進む。旧い Add は元の例外。
+        /// 投げても、hook は 1 回でログに出し、Framework の asset の解放・終端・同じ名前の再発行まで進む。要求は元の例外を受ける。
         /// </summary>
         [UnityTest]
         public IEnumerator RootLoadedFault_AfterUnloadHookFails_ReleasesAssetsAndEnds()

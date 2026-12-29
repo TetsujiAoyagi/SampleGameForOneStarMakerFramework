@@ -8,7 +8,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.Rendering.Environments;
@@ -156,14 +155,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var clones = new List<SceneResource> { session, season, origin, cell, environment, events, majorEvent, summer, summerOrigin };
                 var map = SceneTestHelper.CreateSceneResourceMap(clones.ToArray());
 
-                var initializer = Type.GetType("SampleGame.DependOnAll.AppInitializer, SampleGame.DependOnAll")
-                    ?.GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
-                Assert.That(initializer, Is.Not.Null, "実アプリの起動 instance が無い");
-                var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
-                Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
-                object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
-                var transitions = Field("_transitions");
-                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
+                var app = AppSceneSetup.Read();
 
                 // Planner の companion set: Cell の companion は Events だけを載せる（Environment を載せない）。
                 var factory = new GameSceneFactory(
@@ -173,21 +165,14 @@ namespace SampleGame.Tests.Rendering.Vfx
                     CellCompanionSet.Planner,
                     new UnusedRenderEnvironment(),
                     host.System);
-                var ctor = typeof(SceneDirector).GetConstructors(Instance).Single(c => c.GetParameters().Length == 7);
-                var assets = Field("_assetManagement");
-                var sceneVariant = (string)Field("_sceneVariant");
-                var director = (SceneDirector)ctor.Invoke(new[]
-                {
-                    factory, Field("_uiCommon"), map, loadingDisplay, assets,
-                    sceneVariant, Field("_useContentDirectory"),
-                });
+                var director = app.CreateDirector(factory, map);
 
                 host.BindSceneLifecycle(director.OnSceneEvent, director);
                 Assert.That(host.IsSceneLifecycleBound, Is.True, "前提: テストの VfxSystem が director に接続した");
                 // Event の VFX source の key は、Event の SceneResource の付随 asset の宣言とアプリの Variant から導く。
                 var declaration = majorEvent.FindAttachedAsset(EventVfxAssetName);
                 Assert.That(declaration, Is.Not.Null, $"前提: {EventIdentity} の SceneResource が付随 asset '{EventVfxAssetName}' を宣言する");
-                return new SessionScenes(director, map, clones, (IAssetDiagnostics)assets, AssetKey.FromDescription(declaration!, sceneVariant));
+                return new SessionScenes(director, map, clones, app.AssetDiagnostics, AssetKey.FromDescription(declaration!, app.SceneVariant));
             }
 
             /// <summary>

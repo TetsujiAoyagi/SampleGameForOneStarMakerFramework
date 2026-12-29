@@ -27,7 +27,7 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>
-    /// 要求時解決の loader を渡した SceneDirector。PerformUnitySceneLoad を差し替えず、実物の AssetManagement と fake の directory の port、
+    /// 要求時解決の loader を渡した SceneDirector。製品の供給元（UnitySceneBodySource）を差し替えず、実物の AssetManagement と fake の directory の port、
     /// 照合を答える fake の供給元で、Add・Remove を通して記録の寿命と要求の組み立て、失敗の後始末を見る。
     /// </summary>
     [TestFixture]
@@ -174,7 +174,26 @@ namespace OneStarMaker.Tests.SceneSystem
 
         [UnityTest]
         public IEnumerator SceneAlreadyInSceneManager_IsReused_WithoutTheLoader()
-            => UniTask.ToCoroutine(async () =>
+            => UniTask.ToCoroutine(() => WithOpenSceneAsync("S31Reused", async ui =>
+            {
+                var provider = new Provider();
+                provider.Representations["S31Reused"] = new[] { "Full" };
+                var resource = Resource("S31Reused");
+                Map = SceneTestHelper.CreateSceneResourceMap(resource);
+                CreatedSOs.Add(Map);
+                _director = new SceneDirector(Factory, ui, Map, new NoLoadingDisplay(), _assets, "Whitebox", true, Loader(provider), "Full");
+
+                await _director.Add("S31Reused");
+
+                Assert.That(provider.Calls, Is.Zero, "SceneManager にある Scene は読まずに再利用する");
+                Assert.That(_port.SceneLoads, Is.Zero);
+                Assert.That(_director.GetContentLoadRecord("S31Reused"), Is.Null);
+            }));
+
+        /// <summary>
+        /// その名前の Scene を開いた状態で body を行い、開いていた Scene の構成を戻す。body へ渡すのは、その Scene に作り直した UICommon。
+        /// </summary>
+        private async UniTask WithOpenSceneAsync(string name, Func<Runtime.UISystem.UICommon, UniTask> body)
         {
             for (var i = 0; i < SceneManager.sceneCount; i++)
                 if (SceneManager.GetSceneAt(i).isDirty)
@@ -189,22 +208,10 @@ namespace OneStarMaker.Tests.SceneSystem
             try
             {
                 var opened = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                Assert.That(EditorSceneManager.SaveScene(opened, folder + "/S31Reused.unity"), Is.True);
-                Assert.That(SceneManager.GetSceneByName("S31Reused").isLoaded, Is.True);
+                Assert.That(EditorSceneManager.SaveScene(opened, folder + "/" + name + ".unity"), Is.True);
+                Assert.That(SceneManager.GetSceneByName(name).isLoaded, Is.True);
                 uiObject = new GameObject("UICommon_S31");
-                var ui = uiObject.AddComponent<Runtime.UISystem.UICommon>();
-                var provider = new Provider();
-                provider.Representations["S31Reused"] = new[] { "Full" };
-                var resource = Resource("S31Reused");
-                Map = SceneTestHelper.CreateSceneResourceMap(resource);
-                CreatedSOs.Add(Map);
-                _director = new SceneDirector(Factory, ui, Map, new NoLoadingDisplay(), _assets, "Whitebox", true, Loader(provider), "Full");
-
-                await _director.Add("S31Reused");
-
-                Assert.That(provider.Calls, Is.Zero, "SceneManager にある Scene は読まずに再利用する");
-                Assert.That(_port.SceneLoads, Is.Zero);
-                Assert.That(_director.GetContentLoadRecord("S31Reused"), Is.Null);
+                await body(uiObject.AddComponent<Runtime.UISystem.UICommon>());
             }
             finally
             {
@@ -217,7 +224,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 AssetDatabase.DeleteAsset(folder);
             }
-        });
+        }
 
         // ─── 失敗経路 ───
 
@@ -342,6 +349,27 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(snapshot.Io.Unloads, Is.EqualTo(1));
         });
 
+        /// <summary>同じ名前の Scene が既に開いていても、宣言が在れば loader で複製を読む。開いていた Scene は引き取らず、外しもしない。</summary>
+        [UnityTest]
+        public IEnumerator DeclaredSnapshotScene_WithTheSameNameOpen_IsReadThroughTheLoader()
+            => UniTask.ToCoroutine(() => WithOpenSceneAsync("Snap", async ui =>
+            {
+                var snapshot = Snapshot();
+                snapshot.Io.AddLoaded("Snap", SnapCopy);
+                var director = CreateRecordingDirector(ui, snapshot, Resource("Snap"));
+
+                await director.Add("Snap");
+
+                var record = director.GetContentLoadRecord("Snap");
+                Assert.That(record, Is.Not.Null, "開いている同名の Scene を、記録なしで引き取らない");
+                Assert.That(record!.Candidate.SourceKind, Is.EqualTo(ContentSourceKind.EditorSnapshot));
+
+                await director.Remove("Snap");
+                Assert.That(director.Unloads, Is.EqualTo(new[] { ("Snap", true) }), "台帳経由で unload する");
+                Assert.That(snapshot.Io.Unloads, Is.EqualTo(1));
+                Assert.That(SceneManager.GetSceneByName("Snap").isLoaded, Is.True, "開いていた Scene は残る");
+            }));
+
         [UnityTest]
         public IEnumerator DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpWithoutUnload()
             => UniTask.ToCoroutine(async () =>
@@ -386,14 +414,14 @@ namespace OneStarMaker.Tests.SceneSystem
 
             LogAssert.Expect(LogType.Exception, new Regex("PreLoad failure"));
             Assert.That((await NotReadyAsync(director.Add("Snap"))).End.Failure?.Message, Is.EqualTo("PreLoad failure"));
-            Assert.That(director.Unloads.All(x => x.Item1 == "Snap" && x.Item2), Is.True, "宣言にある identity は台帳経由だけ");
+            Assert.That(director.Unloads, Is.Empty, "読む前に失敗したので、返す実体が無い");
             Assert.That(unrequested.IsLoaded, Is.True);
             Assert.That(snapshot.Io.Unloads, Is.Zero);
             Assert.That(director.ContainsScene("Snap"), Is.False);
         });
 
         [UnityTest]
-        public IEnumerator UndeclaredScene_KeepsTheExistingCleanupFlag()
+        public IEnumerator UndeclaredScene_FailedInPreLoad_IsCleanedUpWithoutUnload()
             => UniTask.ToCoroutine(async () =>
         {
             var snapshot = Snapshot();
@@ -403,7 +431,7 @@ namespace OneStarMaker.Tests.SceneSystem
             LogAssert.Expect(LogType.Exception, new Regex("PreLoad failure"));
             Assert.That((await NotReadyAsync(director.Add("Other"))).End.Failure?.Message, Is.EqualTo("PreLoad failure"));
 
-            Assert.That(director.Unloads.All(x => x.Item1 == "Other" && !x.Item2), Is.True, "宣言に無い identity の後始末は今と同じ");
+            Assert.That(director.Unloads, Is.Empty, "宣言に無い identity でも、読む前に失敗したので、返す実体が無い");
         });
 
         [Test]
@@ -429,29 +457,68 @@ namespace OneStarMaker.Tests.SceneSystem
         }
 
         private RecordingDirector CreateRecordingDirector((EditorSnapshotProvider Provider, FakeSceneIo Io) snapshot, params SceneResource[] resources)
+            => CreateRecordingDirector(UICommon, snapshot, resources);
+
+        private RecordingDirector CreateRecordingDirector(
+            Runtime.UISystem.UICommon ui, (EditorSnapshotProvider Provider, FakeSceneIo Io) snapshot, params SceneResource[] resources)
         {
             Map = SceneTestHelper.CreateSceneResourceMap(resources);
             CreatedSOs.Add(Map);
             var loader = new ContentRequestLoader(_assets, new ResolutionPolicy(new IContentProvider[] { snapshot.Provider, new Provider() }, new AcceptAllRule()));
-            var director = new RecordingDirector(Factory, UICommon, Map, _assets, loader);
+            var director = new RecordingDirector(Factory, ui, Map, _assets, loader);
             _director = director;
             return director;
         }
 
-        /// <summary>Unity の Scene の unload の判断（台帳経由か、名前か）を記録する SceneDirector。</summary>
+        /// <summary>製品の供給元を包み、実体の返し方（台帳経由か、ほかか）を記録する SceneDirector。</summary>
         private sealed class RecordingDirector : SceneDirector
         {
             internal RecordingDirector(ISceneFactory factory, Runtime.UISystem.UICommon ui, SceneResourceMap map, IAssetManagement assets, ContentRequestLoader loader)
-                : base(factory, ui, map, new NoLoadingDisplay(), assets, "Full", true, loader, "Full")
+                : this(factory, ui, map, assets, new RecordingSource(new UnitySceneBodySource(assets, "Full", true, loader, "Full")))
             {
             }
 
+            private RecordingDirector(ISceneFactory factory, Runtime.UISystem.UICommon ui, SceneResourceMap map, IAssetManagement assets, RecordingSource bodies)
+                : base(factory, ui, map, new NoLoadingDisplay(), assets, "Full", true, bodies)
+                => Unloads = bodies.Unloads;
+
+            internal List<(string, bool)> Unloads { get; }
+        }
+
+        private sealed class RecordingSource : ISceneBodySource
+        {
+            private readonly ISceneBodySource _inner;
+
+            internal RecordingSource(ISceneBodySource inner) => _inner = inner;
+
+            /// <summary>返した実体の identity と、台帳経由か。</summary>
             internal List<(string, bool)> Unloads { get; } = new();
 
-            protected override UniTask PerformUnitySceneUnload(string sceneIdentify, bool backendSceneLoaded)
+            public async UniTask<ISceneBody> Load(string identity, SceneResource resource, int priority)
+                => new RecordingBody(Unloads, identity, await _inner.Load(identity, resource, priority));
+        }
+
+        private sealed class RecordingBody : ISceneBody
+        {
+            private readonly List<(string, bool)> _unloads;
+            private readonly string _identity;
+            private readonly ISceneBody _inner;
+
+            internal RecordingBody(List<(string, bool)> unloads, string identity, ISceneBody inner)
             {
-                Unloads.Add((sceneIdentify, backendSceneLoaded));
-                return base.PerformUnitySceneUnload(sceneIdentify, backendSceneLoaded);
+                _unloads = unloads;
+                _identity = identity;
+                _inner = inner;
+            }
+
+            public ContentLoadRecord? Record => _inner.Record;
+
+            public GameObject[] GetRoots() => _inner.GetRoots();
+
+            public UniTask Unload()
+            {
+                _unloads.Add((_identity, _inner is UnitySceneBodySource.RegistryBody));
+                return _inner.Unload();
             }
         }
 

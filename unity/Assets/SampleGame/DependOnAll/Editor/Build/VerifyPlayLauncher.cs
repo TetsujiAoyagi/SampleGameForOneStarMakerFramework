@@ -285,7 +285,7 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         /// <summary>
         /// 起動が再利用しうる source の Scene: 名前が SceneResourceMap にある（RegisterAlreadyLoadedScenes が登録し、
-        /// PerformUnitySceneLoad が名前で再利用する。宣言の選択の内外を問わない）、名前が UICommon（LoadUICommonAsync が再利用する）、
+        /// UnitySceneBodySource が名前で再利用する。宣言の選択の内外を問わない）、名前が UICommon（LoadUICommonAsync が再利用する）、
         /// path が UiCommonPath。Variant の Scene は元と同じ名前なので名前の判定で両表現を覆う。untitled の空 Scene と map に無い Scene は通す。
         /// </summary>
         internal static IReadOnlyList<string> FindReusableScenes(IEnumerable<(string Name, string Path)> loadedScenes, ICollection<string> mapSceneNames) =>

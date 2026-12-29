@@ -290,7 +290,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var load = Director.SceneLoadGates["A"] = new UniTaskCompletionSource();
             if (failsAfterLoading)
             {
-                Director.RootObjectsFactory = _ => throw new SceneFailedAfterLoadException(true, new InvalidOperationException("late root failure"));
+                Director.RootsFailure = _ => new InvalidOperationException("late root failure");
             }
 
             var add = Scenes.Add("A");

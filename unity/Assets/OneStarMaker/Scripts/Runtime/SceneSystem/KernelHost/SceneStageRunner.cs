@@ -11,26 +11,6 @@ using UnityEngine;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
-    internal delegate UniTask<(bool BackendSceneLoaded, GameObject[] RootObjects)> SceneLoadBody(
-        string identity, SceneResource resource, int priority);
-
-    internal delegate UniTask SceneUnloadBody(string identity, bool backendSceneLoaded);
-
-    /// <summary>
-    /// 実体は読めたが、その後で失敗した。段の実行がこれを「確保した後の失敗」に直し、普通の片付けが実体を 1 回返す。
-    /// 利用者へは出ない（要求へは <see cref="Exception.InnerException"/> を渡す）。
-    /// </summary>
-    internal sealed class SceneFailedAfterLoadException : Exception
-    {
-        internal SceneFailedAfterLoadException(bool backendSceneLoaded, Exception failure)
-            : base("The scene was loaded, but preparing it failed.", failure)
-        {
-            BackendSceneLoaded = backendSceneLoaded;
-        }
-
-        internal bool BackendSceneLoaded { get; }
-    }
-
     /// <summary>
     /// 段の実行。factory・hook・実体の I/O・UI・asset の返却を呼び、結果に直して返す。例外は個体に控えて、外へ投げない。
     /// どの段をいつ始めるか、失敗した後にどうするかは中核が決め、ここは寿命の判断を持たない。
@@ -64,19 +44,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly UICommon _uiCommon;
         private readonly IAssetManagement _assets;
         private readonly CancellationToken _closed;
-        private readonly SceneLoadBody _load;
-        private readonly SceneUnloadBody _unload;
+        private readonly ISceneBodySource _bodies;
 
         internal SceneStageRunner(ISceneFactory factory, in Injection injection, UICommon uiCommon, IAssetManagement assets,
-            CancellationToken closed, SceneLoadBody load, SceneUnloadBody unload)
+            CancellationToken closed, ISceneBodySource bodies)
         {
             _factory = factory;
             _injection = injection;
             _uiCommon = uiCommon;
             _assets = assets;
             _closed = closed;
-            _load = load;
-            _unload = unload;
+            _bodies = bodies;
         }
 
         private bool IsClosed => _closed.IsCancellationRequested;
@@ -87,12 +65,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             try
             {
                 return await RunBody(kernel, node, stage);
-            }
-            catch (SceneFailedAfterLoadException ex)
-            {
-                node.BackendSceneLoaded = ex.BackendSceneLoaded;
-                node.StoreFailure(stage, ex.InnerException!);
-                return KernelStageResult.FailedAfterAcquire;
             }
             catch (Exception ex)
             {
@@ -155,9 +127,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                         return KernelStageResult.Canceled; // 実体はまだ何も確保していないので、返す物も無い。
                     }
 
-                    (node.BackendSceneLoaded, node.Roots) = await _load(
-                        identity, node.Resource, node.Add?.Priority ?? SceneAddCall.DefaultPriority);
-                    return KernelStageResult.Succeeded;
+                    node.Body = await _bodies.Load(identity, node.Resource, node.Add?.Priority ?? SceneAddCall.DefaultPriority);
+                    return TakeRoots(node, node.Body);
 
                 case KernelStage.Logic:
                     scene.Initialize(node.Roots);
@@ -191,7 +162,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 case KernelStage.PhysicalUnload:
                     node.Roots = Array.Empty<GameObject>();
-                    await _unload(identity, node.BackendSceneLoaded);
+                    await node.Body!.Unload(); // この段は、実体を確保した個体にだけ来る。
                     return KernelStageResult.Succeeded;
 
                 case KernelStage.PreLoadExit:
@@ -225,6 +196,24 @@ namespace OneStarMaker.Runtime.SceneSystem
             scene.BindAssets(_assets, SceneContentBinding.FromResource(
                 node.Resource, _injection.UseContentDirectory, _injection.SceneVariant));
             scene.BindInstance(_injection.Scenes, node.Instance, _injection.Volumes, _injection.Transitions);
+        }
+
+        /// <summary>
+        /// 読めた実体の根を個体に置く。ここでの失敗は、取消の例外も含めて全部「確保した後の失敗」で、普通の片付けが実体を 1 回返す。
+        /// 例外はこの場で控える。async method の外へ出すと、UniTask が取消の例外を作り直し、要求が元の例外を受けない。
+        /// </summary>
+        private static KernelStageResult TakeRoots(SceneNode node, ISceneBody body)
+        {
+            try
+            {
+                node.Roots = body.GetRoots();
+                return KernelStageResult.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                node.StoreFailure(KernelStage.PhysicalLoad, ex);
+                return KernelStageResult.FailedAfterAcquire;
+            }
         }
 
         private async UniTask PreLoad(SceneNode node, SceneBase scene)

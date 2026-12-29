@@ -28,8 +28,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly SceneProjection _projection;
 
         // 定義の木は、最初の要求の時に 1 回読む。以後に SceneResourceMap を作り直しても読み直さない。
-        private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);
-        private readonly List<SceneResource> _resources = new();
+        // 3 つは EnsureKernel が揃えて置く（_names の番号は、_resources の位置と中核の定義の番号である）。
+        private Dictionary<string, int> _names = new(StringComparer.Ordinal);
+        private List<SceneResource> _resources = new();
         private SceneKernel? _kernel;
 
         private readonly SceneReleaseHolds _holds;
@@ -377,9 +378,57 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         // ── 定義の木 ──
 
-        private SceneKernel EnsureKernel() => _kernel ??= new SceneKernel(ReadDefinitions(), this);
+        /// <summary>
+        /// 中核を返す。まだ無ければ定義を読んで作る。読めなければ例外を投げ、失敗は覚えない（次の要求が読み直す）。
+        /// 表は local に作り、中核の生成まで済んだ時だけ欄へ置く。途中まで作った表が残ると、定義を直した後の中核の番号が表とずれる。
+        /// </summary>
+        private SceneKernel EnsureKernel()
+        {
+            if (_kernel != null)
+            {
+                return _kernel;
+            }
 
-        private KernelDefinitions ReadDefinitions()
+            ThrowIfParentsFormCycle();
+            var names = new Dictionary<string, int>(StringComparer.Ordinal);
+            var resources = new List<SceneResource>();
+            var kernel = new SceneKernel(ReadDefinitions(names, resources), this);
+            _names = names;
+            _resources = resources;
+            _kernel = kernel;
+            return kernel;
+        }
+
+        /// <summary>
+        /// 親の定義が循環していれば投げる。循環は Unity ごと落とすので、表を作る前に、登録された全部について済ませる。
+        /// 登録済みの名前を飛ばす表作りの中で行うと、同じ identity の別の SceneResource を挟む循環を、登録の順によって見落とす。
+        /// 比べるのも object でなく identity である。1 つでも在れば全部の要求を拒む（壊れた定義の一部だけで動き出さない）。
+        /// </summary>
+        /// <exception cref="InvalidOperationException">循環が在る。message に、循環した identity が親の向きに並ぶ。</exception>
+        private void ThrowIfParentsFormCycle()
+        {
+            var chain = new List<string>();
+            foreach (SceneResource registered in _map.RegisteredResources)
+            {
+                chain.Clear();
+                for (SceneResource? current = registered; current != null; current = current.Parent)
+                {
+                    string identity = current.Identity;
+                    int first = chain.FindIndex(known => string.Equals(known, identity, StringComparison.Ordinal));
+                    chain.Add(identity);
+                    if (first >= 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The parents of the scene definitions form a cycle: "
+                            + string.Join(" → ", chain.GetRange(first, chain.Count - first))
+                            + ". No scene can be added until the parents are fixed.");
+                    }
+                }
+            }
+        }
+
+        /// <summary>定義の表を作る。親の鎖に循環が無い事を、先に確かめておく事（ここは親へ再帰する）。</summary>
+        private KernelDefinitions ReadDefinitions(Dictionary<string, int> names, List<SceneResource> resources)
         {
             var definitions = new List<KernelDefinition>();
             foreach (SceneResource resource in _map.RegisteredResources)
@@ -392,7 +441,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 親を先に並べる。SceneResource は UnityEngine.Object なので、破棄済みを通さない。
             void Visit(SceneResource resource)
             {
-                if (resource == null || _names.ContainsKey(resource.Identity))
+                if (resource == null || names.ContainsKey(resource.Identity))
                 {
                     return;
                 }
@@ -403,8 +452,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     Visit(parent);
                 }
 
-                _names.Add(resource.Identity, definitions.Count);
-                _resources.Add(resource);
+                names.Add(resource.Identity, definitions.Count);
+                resources.Add(resource);
                 definitions.Add(new KernelDefinition(
                     resource.Identity, parent != null ? parent.Identity : null, KindOf(resource, parent)));
             }

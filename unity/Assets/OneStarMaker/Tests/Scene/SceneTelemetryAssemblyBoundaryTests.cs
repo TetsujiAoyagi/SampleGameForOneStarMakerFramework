@@ -52,7 +52,7 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.Capture()", 1),
             ("SceneTelemetry+Builders..ctor/0", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
             // 初期化: 観測の ID の採番と、memory の取得の既定の参照（呼び出しではない）。
-            ("SceneDirector..ctor/9", GenerateId, 1),
+            ("SceneDirector..ctor/8", GenerateId, 1),
             ("SceneLifetimeTelemetry..ctor/1", CaptureReference, 1),
             ("SceneTransitions..ctor/3", CaptureReference, 1),
 
@@ -159,7 +159,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var found = SceneTelemetryAssemblyScanner.Scan(
                 new[] { typeof(SceneDirector), typeof(SceneBase), typeof(SceneRequest), typeof(SceneTelemetry), typeof(SceneTransitions),
                     typeof(SceneLifetimeTelemetry), typeof(SceneKernelHost), typeof(SceneProjection), typeof(SceneStageRunner), typeof(SceneNode),
-                    typeof(SceneInstance),
+                    typeof(SceneInstance), typeof(UnitySceneBodySource), // 実体の型は UnitySceneBodySource の入れ子なので、一緒に走査される。
                     typeof(LoadProbeTelemetry), typeof(ContentSceneLoadProbe), typeof(ActivationGateProbe), typeof(SceneLoadPeriodProbe) }, errors);
             foreach (var pair in found)
             {
