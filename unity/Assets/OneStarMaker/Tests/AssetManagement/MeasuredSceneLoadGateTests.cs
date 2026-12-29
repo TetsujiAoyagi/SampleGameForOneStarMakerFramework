@@ -176,12 +176,21 @@ namespace OneStarMaker.Tests.AssetManagement
             await entry;
         }
 
-        // 待ちの継続は main thread の後の tick で走る。終わらない時に runner の時間切れまで待たず、ここで失敗にする。
         internal static async Task Ends(Task task)
         {
-            for (var frame = 0; !task.IsCompleted && frame < 600; frame++) await UniTask.Yield();
-            Assert.That(task.IsCompleted, Is.True, "待ちが終わらない");
+            await WaitForCompletion(task);
             await task;
+        }
+
+        internal static async Task WaitForCompletion(Task task)
+        {
+            if (task.IsCompleted) return;
+
+            // SemaphoreSlim の継続が届くまで待つ。失敗時の上限は Editor の tick 数に依存させない。
+            var timedOut = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var timer = new Timer(_ => timedOut.TrySetResult(true), null, TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
+            var completed = await Task.WhenAny(task, timedOut.Task);
+            Assert.That(completed, Is.SameAs(task), "待ちが終わらない");
         }
 
         internal static async Task Cancels(Task task)
