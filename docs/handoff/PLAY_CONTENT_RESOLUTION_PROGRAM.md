@@ -563,7 +563,7 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 
 **順序。** §8 の表の gate 欄には開始条件と次へ渡す結果を示す（枝番だけの表記は S4-5）。着手時期は owner が決める。Windows の製品変更は c からを推奨する。端末の事前測定、k、f1、d の識別調査は互いに独立に計画できる。k の採否は他の行を止めない。
 
-**入口の移設との順序。** [Editor workflow §0](EDITOR_WORKFLOW_PROGRAM.md) に従い、各 A1 で最新の develop と開いている PR の変更 file を照合する。c はマージ済みの S5-c2 の根の解除・予算・回収を前提にする。入口の `PlayerCompatibility`・`PlayerOverlayLaunch` は現配置で d → e → S5-d（Framework への移設）の順を提案する。移設が既に着手済みなら S5-d を先に完了し、移設先で d・e の未着手分を進める。同じ file を変更する先行作業の Phase D まで後続の Phase B を始めない。c と d が起動処理で重なれば c を先にする。
+**入口の移設との順序。** [Editor workflow §0](EDITOR_WORKFLOW_PROGRAM.md) に従い、各 A1 で最新の develop と開いている PR の変更 file を照合する。c はマージ済みの S5-c2 の根の解除・予算・回収を前提にする。[S5-d1（PR #379）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379) の公開準備 API を前提に、入口の `PlayerCompatibility`・`PlayerOverlayLaunch` は現配置で d → e → S5-d2（Framework への移設）の順を提案する。移設が既に着手済みなら S5-d2 を先に完了し、移設先で d・e の未着手分を進める。同じ file を変更する先行作業の Phase D まで後続の Phase B を始めない。c と d が起動処理で重なれば c を先にする。
 
 #### 最初に測れる端末の制約
 
@@ -599,8 +599,10 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 
 **S4-5e　単位の base への overlay。** 現在の `PlayerOverlayLaunch` は Player 自身の build を base にし、単位起動は上書き用の key を拒む。Editor の起動口から、指定した単位の索引とそれに対する上書き 1 層を一組で渡す。従来の key の混在を一律に許さない。
 
+手元の編集は、選んだ base の記録と保存済みの手元のファイルから検出した差分として扱う。上書きの影響範囲は依存を含めて判定する。古い checkout に残った既存ファイルの版の差も上書き候補になりうる。起動前に上書き対象と作り直せない root を理由付きで示し、作り直せない root は編集の反映を確認できた件数に含めない。
+
 1. [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md) の `ContentOverlayPlan.RequiredBaseUnits`（bootstrap、編集の写しを持つ単位等と祖先）を先に登録し、最初の load 前に上書きを重ねる。閉包の記録が足りない時は全単位を先に置く。base の取り違え、必要な単位の欠落、上書き登録の失敗では入場させず、解除と lease の返却を確認する。
-2. 残りが 1 単位以上ある編集を選び、初回 Scene 後の先読みでは登録せず、スタートで残りを各 1 回登録してから入場する。追加前後で編集が隠れず、未編集の root は base の値を保つことを確認する。全単位が起動時に揃う例だけではこの確認を満たさない。
+2. 残りが 1 単位以上ある編集を選び、初回 Scene 後の先読みでは登録せず、スタートで残りを各 1 回登録してから入場する。追加前後で編集が隠れず、上書きの影響範囲外の root は選んだ base の値を保つことを確認する。全単位が起動時に揃う例だけではこの確認を満たさない。
 3. IL2CPP・Managed Stripping High の実データで、上書きだけが使う script の動作、複数単位に写る material の直接参照と root 経由、必要な shader variant の描画を同じ編集を含む分割しない build と比べる。型欠落・色違いを検出できる対照を置き、GPU と graphics API を記録する。
 
 #### 別 PC と実回線で確かめること
@@ -621,8 +623,8 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 **S4-5m　上書き付きの結合確認。** e と g の完了後、独立した HANDOFF で次の構成を固定する。
 
 1. 配信側 X は単位の base を publish し、HTTP で配信する。開発側 Y は別の checkout で互換な Windows Player を build してから、Y だけで資産を編集する。Y の Editor で e の起動口から X の索引を指定し、手元の編集を反映した上書きを作る。f1 の「Y では build しない」は初回取得を単独で測るための条件で、m には適用しない。
-2. Y の exe、X の base、Y の上書きの由来を記録し、d の互換判定が通ることを必須とする。Y の Player の試行用 cache には X の索引と e の起動の組だけを準備し、残りが 1 単位以上あることを確認する。Y の編集は上書きだけに含め、上書きなしの同じ base では編集が見えないことも確かめる。
-3. Y の Player で上書きを載せ、初回の正常取得と g の入場要求中の切断・復帰・再試行を別々の cache で通す。X の GET と Y の登録を照合し、復帰後も e の編集と描画を保ち、二重登録・二重入場が無いことを確認する。X が上書きも作る構成は切り分け用に限る。
+2. Y の exe、X の base、Y の上書きの由来を記録し、d の互換判定が通ることを必須とする。Y の Player の試行用 cache には X の索引と e の起動の組だけを準備し、残りが 1 単位以上あることを確認する。Y の編集は上書きだけに含める。X の base には X だけが更新した root を用意し、Y の編集やその依存がその root を上書きしない組を選ぶ。Y の古いファイルがその root の上書き候補になる対照では、起動前に候補と理由が示されることを確かめる。
+3. Y の Player で上書きを載せ、初回の正常取得と g の入場要求中の切断・復帰・再試行を別々の cache で通す。両方の試行で **Y の編集値と X の更新値が同時に見えること**を合格条件とする。上書きなしで同じ base を起動する対照では X の更新値だけが見えることを確かめる。X の GET と Y の登録を照合し、復帰後も e の描画を保ち、二重登録・二重入場が無いことを確認する。X が上書きも作る構成は切り分け用に限る。
 
 #### 端末への展開と独立した最適化
 
