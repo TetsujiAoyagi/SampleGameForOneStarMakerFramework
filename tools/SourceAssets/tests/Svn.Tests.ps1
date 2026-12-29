@@ -54,6 +54,13 @@ function Get-Example {
 # 更新の後も、全 node が取得元の HEAD に在る事を確かめる。URL と深さは記録に残る。
 function Assert-Updated { param($Case, [string]$Root) $nodes = ([xml](Svn $Root @('info', '--xml', '-R', '.'))).info.entry; Assert-Set @((Svn $Case.Folder @('info', '--show-item', 'revision', $Case.Url)).Trim()) @($nodes.revision | Sort-Object -Unique) '更新後の版' }
 
+# 外部参照の定義の行を、字下げも含めて比べる。場所は、公開の後にも在る、作業コピーの根からの相対パスである。
+function Assert-ExternalNotice {
+    param($Result, [string[]]$Folders, [string]$Message)
+    Assert-Set @($Folders | ForEach-Object { "  $_ : ^/vendor/kit kit" }) @($Result.Out -split "`r?`n" | Where-Object { $_.Contains('^/vendor/kit') }) $Message
+    Assert (-not $Result.Out.Contains('.sa-')) "結果に一時領域が出た: $($Result.Out)"
+}
+
 Invoke-Case '例の 3 組' {
     $case = New-SvnCase
     $head = (Svn $case.Folder @('info', '--show-item', 'revision', $case.Url)).Trim()
@@ -71,7 +78,7 @@ Invoke-Case '例の 3 組' {
         }
         Assert-Set @() (Get-StatusLine $out @('--ignore-externals')) "$pair が clean でない"
         # 外部参照の定義は、選択の中に在る時だけ知らせる。
-        Assert (($result.Out -match 'town/models : \^/vendor/kit kit') -eq ($pair -eq 'background/town')) "$pair の外部参照の表示: $($result.Out)"
+        Assert-ExternalNotice $result @(if ($pair -eq 'background/town') { 'town/models' }) "$pair の外部参照の表示"
         [IO.File]::AppendAllText((Join-Path $out $files[0]), 'x')
         Assert-Set @("M $($files[0].Replace('/', '\'))") (Get-StatusLine $out @('--ignore-externals')) "$pair の編集を検出しない"
     }
@@ -88,9 +95,16 @@ Invoke-Case '存在しないパスと種類の違い' {
 
 Invoke-Case '空白・日本語・@ を含む名前' {
     $names = 'odd 1/素材 甲.bin', 'odd 1/深い 所/a@2.bin', 'at@x/b.bin', 'solo@1.bin'
-    $case = New-SvnCase { param($wc) foreach ($path in $names + 'at/x.bin' + '素材/c.bin') { Write-Content $wc $path (New-Content $path) } }
+    $case = New-SvnCase {
+        param($wc)
+        foreach ($path in $names + 'at/x.bin' + '素材/c.bin') { Write-Content $wc $path (New-Content $path) }
+        $null = Svn $wc @('add', '-q', '--force', '.')
+        foreach ($folder in '.', 'odd 1/深い 所') { $null = Svn (Join-Path $wc $folder) @('propset', 'svn:externals', '^/vendor/kit kit', '.') }
+    }
     foreach ($path in $names + '素材/c.bin') { $case.Material[$path] = New-Content $path }
-    Assert-Success (Invoke-Checkout (Save-Config $case.Folder (Get-PathConfig (Get-SvnSource $case) @('odd 1/', 'at@x/', 'solo@1.bin'))) r p $case.Out)
+    $result = Invoke-Checkout (Save-Config $case.Folder (Get-PathConfig (Get-SvnSource $case) @('odd 1/', 'at@x/', 'solo@1.bin'))) r p $case.Out
+    Assert-Success $result
+    Assert-ExternalNotice $result @('.', 'odd 1/深い 所') '根と、空白・日本語を含むフォルダの外部参照の表示'
     Assert-WorkingFile $case.Out $case.Material $names
     # 引数の文字は、実行環境の code page によって化ける。どの環境でも、正しく取るか失敗するかのどちらかである。
     $other = Join-Path $case.Folder 'other'

@@ -99,8 +99,11 @@ function Assert-NoOutsideBody {
     $origin = Get-OriginBlob $Case $Selected
     Assert ($origin.Outside.Count -gt 0) '選択の外の blob が取得元に無く、対照にならない'
     Assert-Set @() @(Get-LocalBlob $Root | Where-Object { $origin.Outside.Contains($_) }) '選択の外のファイル本体が入った'
-    $outsideLfs = @($Case.Material.Keys | Where-Object { $_ -like 'forest*.psd' } | ForEach-Object { Get-Sha256 $Case.Material[$_] })
-    Assert-Set @() @(Get-LfsObject $Root | Where-Object { $_ -in $outsideLfs }) '選択の外の LFS 実体が入った'
+    # 取得元を変えたテストでは、変える前の版の OID も探す。
+    $outsideLfs = @(foreach ($path in $Case.Material.Keys -like 'forest*.psd') { Get-Sha256 $material[$path]; Get-Sha256 $Case.Material[$path] }) | Sort-Object -Unique
+    $localLfs = @(Get-LfsObject $Root)
+    Write-Record 'lfs' ([ordered]@{ outside = @($outsideLfs); local = $localLfs })
+    Assert-Set @() @($localLfs | Where-Object { $_ -in $outsideLfs }) '選択の外の LFS 実体が入った'
 }
 
 $townFiles = $ExpectedSelection['background/town']

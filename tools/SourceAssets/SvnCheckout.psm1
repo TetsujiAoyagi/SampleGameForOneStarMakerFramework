@@ -104,7 +104,8 @@ function Invoke-SvnCheckout {
     }
 
     $definitions = foreach ($target in Get-XmlNode (Invoke-Svn $Area @('propget', 'svn:externals', '-R', '--xml', '.')).Text '/properties/target') {
-        $where = $target.GetAttribute('path').Replace('\', '/')
+        # svn は一時領域の絶対パスを返す。公開の後には無い場所なので、根からの相対パスにする。
+        $where = [IO.Path]::GetRelativePath($Area, [IO.Path]::GetFullPath($target.GetAttribute('path'), $Area)).Replace('\', '/')
         foreach ($line in (Get-NodeText $target 'property') -split "`r?`n") { if ($line.Trim()) { "$where : $($line.Trim())" } }
     }
     $notices = @()
