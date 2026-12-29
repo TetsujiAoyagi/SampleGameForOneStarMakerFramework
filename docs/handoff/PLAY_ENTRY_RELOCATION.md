@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 差し戻し第3巡`（判定 C は初回の fixture 準備と compile で中断）
+- status: `Phase B 第3巡の修正完了`（検証配線の修正差分を再レビュー待ち）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `e5e6253a46b6816c76c8de8f1731d58a552d01f6`
+- implementation head commit: `192a49eb8935d3da07bd6b8146fbaa30956d83c5`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版、第1巡、第2巡は同一 PC でローカル固定・受取確認済み。
+- Phase B result snapshot: 初回版、第1巡、第2巡は同一 PC でローカル固定・受取確認済み。第3巡の固定入力は同一 PC の差分レビュー担当へ渡す。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の Phase B 修正担当。§7 の F0/F1 の原本に基づき、既存の fixture 準備と Runner patch の配線を修正する。凍結した入口、必須観測、費用上限は維持し、第3巡の修正差分を両レビュー担当に引き渡す。
+- 引継ぎ票: 次は同一 PC の発見 C と C′ の差分レビュー担当。第3巡に固定した検証配線の修正差分と影響経路を確認して所見を記録する。C′ の入力は凍結計画、固定実装差分、所見を含まない Phase B の原本。両レビューの阻害指摘が解消した後に判定 C を再開する。
 
 ## 1. 目的と対象外
 
@@ -315,6 +315,11 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 対象 head: `e5e6253a46b6816c76c8de8f1731d58a552d01f6`。公開 cache 操作は確定した書込を `Completed` で返し、その後の観測結果を別に読めるようにした。書込競合と観測だけの失敗を検査する対照を既存 fixture に加えた。
 - 対象 head の `git diff --check`、契約検査（C# 1,213 件、エラー・警告各 0）、Roslyn コンパイル 3 件が成功。Unity の実行、追加した EditMode leaf と Build の合否は判定 C で確認する。
 
+### 差し戻し第3巡
+
+- 対象 head: `192a49eb8935d3da07bd6b8146fbaa30956d83c5`。fixture 準備と F2 publish は一度だけ Editor の main thread に送り、その呼出しの開始と終端を保存する。publish は今回の呼出しが返した結果を採る。Runner の PlayMode fixture asmdef は組み込みの TestAssemblies の参照を使う。凍結した必須観測と順序は維持した。
+- fixture 操作のオフライン対照、4つの固定 patch の適用と Runner asmdef の照合、契約検査（C# 1,213 件、エラー・警告各 0）を確認した。短い固定 checkout の Smoke/F0/F1/F2/FT/GT の dry-run は6件成功し、Unity 起動は0件。Unity 上の観測と判定は再開後に行う。
+
 ## 7. Phase C
 
 - 発見 C 初回: `2654e1738b892b7f68964e331b6aa2d20524fbc0` を Codex / GPT-6 の別セッションでレビュー。担当による固定入力の hash 付き取得と原本閲覧を確認済み。責務配置、凍結済みの asmdef 参照 4 本と test friend 2 本を静的に照合。固定 checkout で `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef 1197963cf4e50f25a984ff1d942b68f289c7aef0` が exit 0、C# 1,213 件、エラー・警告各 0。
@@ -333,7 +338,7 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 
 - 判定 C: 未完了。実装と別の Codex / GPT-6 セッションが `e5e6253a46b6816c76c8de8f1731d58a552d01f6` の `c-20261230-judgment` で F0/F1 を各1回試行した。対象 SHA はローカル tag `evidence/s5-d2/1` に保持。F0 は Play 押下前の準備観測、F1 は Editor の ready 前の compile で不成立。製品反例や受け入れ条件の合格は観測しておらず、AC1〜AC7 は未確認。F2、SG、R1/R2、FT、GT は未実行。
 - F0/1（216.263 秒）: `base/F0/1` の eval 006 が準備の登録を応答した後、同一 Editor の eval 007〜039 は準備完了を返さなかった。`editor-1.log` に fixture 準備の実行と Scene 作成の痕跡がない。Editor は自然終了し checkout を復元した。
-- F1/1（365.131 秒）: `base/F1/1/editor-1.log` が Runner fixture asmdef の `UnityEngine.TestRunner` 重複を報告した。Safe Mode の Quit で当該 Editor が自然終了し、保持 handle、実 exit 0、復元と対象プロセスの終了を確認した。両試行の driver は exit 1。合計実行時間は9分41.394秒。原本は初回 run に保全した。
+- F1/1（365.131 秒）: `base/F1/1/editor-1.log` が Runner fixture asmdef の `UnityEngine.TestRunner` 重複を報告した。Safe Mode の Quit で当該 Editor が自然終了し、保持 handle、実 exit 0、復元と対象プロセスの終了を確認した。両試行の driver は exit 1。合計実行時間は9分41.394秒。初回 run に原本を保持し、診断用の記録と選択した原本を同一 PC の Artifact Storage に固定した。
 - 差し戻し第3巡: F 系の準備呼出しが待機中の `delayCall` に依存する配線と、F1 の Runner fixture の重複参照を修正する。§5 の F1 の必須観測と、F0/F1 成立を F2/SG の開始条件とする順序を維持する。
 - 差分レビュー第1巡: `1d7753612ceba309ba02278a5cdced05d97ec5a7` で両所見を記録してから再照合。固定 bundle の取得・閲覧を両担当で確認。初回の阻害8件のうち7件は静的に解消し、C-02 / C′-2（AC3）の一部が両レビューで残った。`CacheWindowController` では `Written` 後の観測が Busy または Unavailable の場合、確定した書込の結果を公開側へ返せない。書込が完了した試行と書込が競合で拒まれた試行を区別できるよう、第2巡で書込結果と後段の観測を照合する。
 - 差分レビュー第2巡: `e5e6253a46b6816c76c8de8f1731d58a552d01f6` で両担当が C-02 / C′-2 の対応を確認して所見を記録し、照合後に解消とした。固定 bundle の hash 付き取得と原本閲覧を両担当で確認。未解決の阻害指摘はなし。追加した検査ケースの実行結果は判定 C の限定 GT で確認する。
