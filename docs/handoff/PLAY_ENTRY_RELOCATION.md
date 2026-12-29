@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 第1巡の修正完了`（発見 C / 独立レビューの修正差分確認待ち）
+- status: `Phase B 差し戻し第2巡`（第1巡の差分レビューで AC3 の残件を確認）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版はローカル固定・受取確認済み。第1巡の修正差分と原本の取得案内は同一 PC の発見 C と C′ の担当に渡す。
+- Phase B result snapshot: 初回版と第1巡は同一 PC でローカル固定・受取確認済み。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の発見 C と C′ の差分レビュー担当。固定された第1巡の修正差分を確認し、各自の所見を記録する。発見 C は §0〜§8、C′ は所見を含まない固定入力と自身の前巡指摘への決定記録を読む。両者の指摘が解消した後、実装と独立した担当が §5 の判定 C を開始する。
+- 引継ぎ票: 次は同一 PC の Phase B 修正担当。対象実装 head と §7 の AC3 残件を確認し、書込結果と観測結果を既存の公開入口から個別に読めるように修正する。次の固定 head で両レビュー担当が修正差分を確認する。
 
 ## 1. 目的と対象外
 
@@ -327,12 +327,12 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 | C′-3、AC1 | F1 の実 Test Runner の callback・leaf と通常 Scene の GameView 描画を観測し、F0/F1 の成立確認後に F2 と SG に進む。 |
 
 - 判定 C: 未着手。AC1〜AC7 は判定未確認。§5 の限定検証、実機の原観測と終了記録を修正差分のレビュー後に取得する。
-- 差分レビュー: 修正 head `1d7753612ceba309ba02278a5cdced05d97ec5a7` の確認待ち。
+- 差分レビュー第1巡: `1d7753612ceba309ba02278a5cdced05d97ec5a7` で両所見を記録してから再照合。固定 bundle の取得・閲覧を両担当で確認。初回の阻害8件のうち7件は静的に解消し、C-02 / C′-2（AC3）の一部が両レビューで残った。`CacheWindowController` では `Written` 後の観測が Busy または Unavailable の場合、確定した書込の結果を公開側へ返せない。書込が完了した試行と書込が競合で拒まれた試行を区別できるよう、第2巡で書込結果と後段の観測を照合する。
 - 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
 
 ## 8. Phase C′
 
-- 独立レビュー: 初回完了、修正差分レビュー待ち。`2654e1738b892b7f68964e331b6aa2d20524fbc0` の固定計画・完全差分・T0・B の原本を hash 付きで取得し、別セッションでレビューした。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。6件の指摘を記録し、発見 C と重複する4件を含め §7 の差し戻しに統合した。
+- 独立レビュー: 初回と第1巡の修正差分レビューを完了。`2654e1738b892b7f68964e331b6aa2d20524fbc0` と `1d7753612ceba309ba02278a5cdced05d97ec5a7` の固定入力を hash 付きで取得し、別セッションでレビューした。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。C′-2 の残件を発見 C と照合し、§7 の第2巡に統合した。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
