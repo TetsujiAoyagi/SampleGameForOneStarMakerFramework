@@ -169,7 +169,7 @@ SampleGame/InGame/InGameSession/Seasons/
 
 | # | 問題 | 対策 |
 |---|---|---|
-| H-1 | **並行 AddScene の親共有競合**: 2つの `AddScene` が同じ親（World）を共有するとき、親が `Loading` 中だと後発も突入し、状態遷移の二重実行と `PerformUnitySceneLoad` の二重 Addressables ロードが起き得る | ✅ 対応済み (2026-07-06)。今は、要求の受理が同じ親の個体に結び、個体の段は中核が 1 回だけ始める（[§05 §5.14](05-scene.md)） |
+| H-1 | **並行 AddScene の親共有競合**: 2つの `AddScene` が同じ親（World）を共有するとき、親が `Loading` 中だと後発も突入し、状態遷移の二重実行と、Unity の Scene の二重 Addressables ロードが起き得る | ✅ 対応済み (2026-07-06)。今は、要求の受理が同じ親の個体に結び、個体の段は中核が 1 回だけ始める（[§05 §5.14](05-scene.md)） |
 | H-2 | `SceneLoadOptions` の priority が 100 固定 | `AddScene` 引数へ公開し、Controller が距離順の優先度を渡せるようにする ✅ 対応済み (2026-07-06) |
 | H-3 | `AddScene` 毎の `CaptureMemorySnapshot` + Summary span がセル大量出入りで過剰になる可能性 | テレメトリレベルを呼び出し側で指定可能にする（セルは Verbose、画面遷移は Summary 維持）。実測で問題なければ据え置き可 ✅ 対応済み (2026-07-06) |
 | H-4 | **PreLoad 中のキャンセル窓が機能しない**（2026-07-06 ベースラインテスト復活で発見）: `LoadCts` の代入が `LoadSceneBase` 完了**後**のため、PreLoad 実行中に `UnloadScene` を呼ぶと `LoadCts.Cancel()` ではなく `_pendingUnloads` 登録に落ちる。PreLoad がキャンセル待ちで永久にブロックしている場合デッドロックする | ✅ 対応済み (2026-07-06): `LoadCts` を SceneBase 生成時（PreLoad 開始前）に代入し、PoNR 通過時とキャンセル/例外経路で従来どおりクリアする |
@@ -381,7 +381,7 @@ T-02 の受入条件はこの5本のグリーン化（`Sequential_AddTwoCells_Sh
 事後修正 (2026-07-06): 非 OCE 例外（factory 失敗・PreLoad 内例外）経路で `LoadCts` が破棄済み CTS を指したまま残り、後続 `UnloadScene` が `ObjectDisposedException` を投げる潜在バグを修正。`AddSceneCore` の `finally` で `linkedCts` を Dispose する前に、当該 CTS を参照する pair の `LoadCts` を null クリアする。再発防止テスト `UnloadScene_AfterPreLoadNonCancellationException_DoesNotThrow` を追加。
 
 **T-03 完了記録 (2026-07-06):**
-`AddScene` の `priority` を `AddSceneCore` → `LoadUnityScene` → `PerformUnitySceneLoad` へ引数で伝搬し、対象シーンと親ロードの両方に同一値を適用した。`AddScene` / `UnloadScene` の `telemetryLevel` を `FinishSpan` の引数へ接続し、呼び出し側から Verbose / Summary を選択できるようにした。
+`AddScene` の `priority` を Unity の Scene の load まで引数で伝搬し（今は `ISceneBodySource.Load` の `priority`）、対象シーンと親ロードの両方に同一値を適用した。`AddScene` / `UnloadScene` の `telemetryLevel` を `FinishSpan` の引数へ接続し、呼び出し側から Verbose / Summary を選択できるようにした。
 検証結果:
 
 - `OneStarMaker.Tests.SceneSystem`: 60 / 60 passed

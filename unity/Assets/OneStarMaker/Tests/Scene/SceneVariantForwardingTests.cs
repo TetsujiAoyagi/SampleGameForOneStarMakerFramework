@@ -27,7 +27,7 @@ namespace OneStarMaker.Tests.SceneSystem
             CreatedSOs.Add(map);
 
             Assert.Throws<ArgumentNullException>(
-                () => new ExposedDirector(Factory, UICommon, map, AssetManagement, null!));
+                () => new SceneDirector(Factory, UICommon, map, new NoLoadingDisplay(), AssetManagement, null!));
         }
 
         [TestCase("", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
@@ -41,14 +41,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 "Variant_" + (string.IsNullOrEmpty(variant) ? "Default" : variant),
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-            var map = SceneTestHelper.CreateSceneResourceMap(resource);
-            CreatedSOs.Add(map);
-            var director = new ExposedDirector(Factory, UICommon, map, assets, variant);
 
-            await director.Load(resource);
+            await new UnitySceneBodySource(assets, variant).Load(resource.Identity, resource, 100);
 
             Assert.That(backend.SceneLoadAddresses, Is.EqualTo(new[] { expectedAddress }));
-            director.Dispose();
         }
 
         [Test]
@@ -60,14 +56,10 @@ namespace OneStarMaker.Tests.SceneSystem
             var description = new SceneAssetDescription("LogicalNode", LoadType.OnDemand, new List<AssetPayload>());
             SetDescription(resource, description);
             CreatedSOs.Add(resource);
-            var map = SceneTestHelper.CreateSceneResourceMap(resource);
-            CreatedSOs.Add(map);
-            var director = new ExposedDirector(Factory, UICommon, map, assets, "Whitebox");
 
-            await director.Load(resource);
+            await new UnitySceneBodySource(assets, "Whitebox").Load(resource.Identity, resource, 100);
 
             Assert.That(backend.LoadSceneCallCount, Is.Zero);
-            director.Dispose();
         }
 
         [Test]
@@ -78,16 +70,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var directory = new DirectoryScenePort();
             assets.InstallContentDirectory(directory);
             var resource = CreateResource("DirectoryScene", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-            var map = SceneTestHelper.CreateSceneResourceMap(resource);
-            CreatedSOs.Add(map);
-            var director = new ExposedDirector(Factory, UICommon, map, assets, "Whitebox", true);
 
-            await director.Load(resource);
+            await new UnitySceneBodySource(assets, "Whitebox", true).Load(resource.Identity, resource, 100);
 
             Assert.That(directory.SceneIdentity, Is.EqualTo("DirectoryScene"));
             Assert.That(directory.Representation, Is.EqualTo("Whitebox"));
             Assert.That(backend.LoadSceneCallCount, Is.Zero);
-            director.Dispose();
             await assets.CloseContentDirectoryAsync();
         }
 
@@ -108,15 +96,6 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var field = typeof(SceneResource).GetField("_sceneAssetDescription", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             field!.SetValue(resource, description);
-        }
-
-        private sealed class ExposedDirector : SceneDirector
-        {
-            internal ExposedDirector(ISceneFactory factory, Runtime.UISystem.UICommon ui, SceneResourceMap map, IAssetManagement assets, string variant, bool useContentDirectory = false)
-                : base(factory, ui, map, new NoLoadingDisplay(), assets, variant, useContentDirectory) { }
-
-            internal UniTask<(bool BackendSceneLoaded, GameObject[] RootObjects)> Load(SceneResource resource)
-                => PerformUnitySceneLoad(resource.Identity, resource, 100);
         }
 
         private sealed class DirectoryScenePort : IContentDirectoryBackend

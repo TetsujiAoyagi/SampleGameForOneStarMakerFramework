@@ -18,7 +18,7 @@ namespace OneStarMaker.Tests.Streaming
     /// <summary>
     /// 季節の枝の controller: 枝操作の直列化、Ensure と WorldReady、停止の後の新規発行 0、切替の順（発行元を止めてから
     /// 季節の個体を 1 回 Remove し、その完了の後に次の季節を出す）。実 Director の木（DistanceWorld）で組み、
-    /// 待ちはロード・撤去のゲートとフレームの上限で行う。具象 SceneDirector の旧い入口は使わない。
+    /// 待ちはロード・撤去のゲートとフレームの上限で行う。
     /// </summary>
     [TestFixture]
     public sealed class SessionSeasonControllerTests : DistanceSeasonTestHost

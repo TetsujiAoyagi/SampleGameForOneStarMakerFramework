@@ -128,11 +128,11 @@ namespace OneStarMaker.Tests.SceneSystem
                 return at switch
                 {
                     FailAt.SceneLoad => throw fault,
-                    FailAt.AfterSceneLoad => throw new SceneFailedAfterLoadException(true, fault),
                     FailAt.ViewIn => new[] { CreateFailingView(fault) },
                     _ => Array.Empty<GameObject>(),
                 };
             };
+            Director.RootsFailure = id => id == "T" && fail && at == FailAt.AfterSceneLoad ? fault : null;
 
             var parent = await Within(Scenes.Add("P"));
             var sibling = await Within(Scenes.Add("Sibling"));

@@ -525,8 +525,8 @@ namespace OneStarMaker.Runtime
                 {
 #endif
                     // Editor のプレイモードで開いていたシーンを SceneDirector に登録する。
-                    // PerformUnitySceneLoad が SceneManager.GetSceneByName でロード済みシーンを検出し、
-                    // 再ロードせず RootGameObjects を返すため二重ロードは発生しない。
+                    // 実体の供給元（UnitySceneBodySource）が SceneManager.GetSceneByName でロード済みシーンを検出し、
+                    // 再ロードせず引き取るため二重ロードは発生しない。
                     progress.Stage = "register-loaded-scenes";
                     await RegisterAlreadyLoadedScenes(ct);
 #if UNITY_EDITOR

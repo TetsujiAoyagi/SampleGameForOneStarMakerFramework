@@ -10,7 +10,6 @@ using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.Rendering.Environments;
@@ -204,14 +203,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var clones = new List<SceneResource> { session, season, cell, events };
                 var map = SceneTestHelper.CreateSceneResourceMap(clones.ToArray());
 
-                var initializer = Type.GetType("SampleGame.DependOnAll.AppInitializer, SampleGame.DependOnAll")
-                    ?.GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
-                Assert.That(initializer, Is.Not.Null, "実アプリの起動 instance が無い");
-                var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
-                Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
-                object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
-                var transitions = Field("_transitions");
-                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
+                var app = AppSceneSetup.Read();
 
                 var factory = new InertSessionFactory(new GameSceneFactory(
                     NullLoggerFactory.Instance,
@@ -220,18 +212,11 @@ namespace SampleGame.Tests.Rendering.Vfx
                     CellCompanionSet.Planner,
                     new UnusedRenderEnvironment(),
                     host.System));
-                var ctor = typeof(SceneDirector).GetConstructors(Instance).Single(c => c.GetParameters().Length == 7);
-                var assets = Field("_assetManagement");
-                var sceneVariant = (string)Field("_sceneVariant");
-                var director = (SceneDirector)ctor.Invoke(new[]
-                {
-                    factory, Field("_uiCommon"), map, loadingDisplay, assets,
-                    sceneVariant, Field("_useContentDirectory"),
-                });
+                var director = app.CreateDirector(factory, map);
 
                 host.BindSceneLifecycle(director.OnSceneEvent, director);
                 Assert.That(host.IsSceneLifecycleBound, Is.True, "前提: テストの VfxSystem が director に接続した");
-                return new EventsScenes(director, map, clones, (IAssetDiagnostics)assets, backend, sceneVariant);
+                return new EventsScenes(director, map, clones, app.AssetDiagnostics, backend, app.SceneVariant);
             }
 
             internal async UniTask AddCellAndEventsAsync()

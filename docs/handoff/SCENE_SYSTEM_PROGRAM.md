@@ -15,7 +15,7 @@
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。2026-12-20 に未マージで閉じた）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
   - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）、SS-4（PR #308、2026-12-20）は済んだ。SS-1〜SS-4 の契約は `05-scene.md` §5.5・§5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。K1a（PR #316）で寿命の中核を作り、K1b（PR #318・#320）で現行と比較した。この時点では、製品の寿命判断は `SceneDirector` が持っていた。K2a（PR #321）で見限りを中核へ足した。K2b（仮配線の測定、PR #325）は 2026-12-23 に `部分` で終えた（中核で公開面を動かせる所まで確かめた。Q1 は `未判定`）。owner は同じ日に、中核への置き換えを条件つきで続けると決めた（§9 の「K2b の結果と、その後の進め方」）。K2c（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）で、製品の寿命の判断は `SceneKernel` の 1 か所になり、`SceneDirector` の旧い寿命の手順は消えた（§9 の「K2c の結果と残る判断」）。
-  - 次の作業: **中核への置き換え（§9 の「次の作業」の 1〜8 と K2c）は終わった。K3（失敗した解放のやり直し）も終わった（PR #382）。次に何へ着手するかは owner が決める。** 候補は K4、見限りの公開面、SS-5 の残りで、入力は §9 の「K2c の結果と残る判断」の「owner が決める物」と「K3 の結果と残る判断」に在る。置き換えの経緯と根拠は §9 の「K2b の結果と、その後の進め方」に在る。寿命の契約を変える候補の検討と、振る舞いを保つ SS-5 の分割を区別する。SS-5 を始める時は、§9 の SS-5 の「K2c の後の残り」と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md`（K2c の前の code を読んだ記録。行番号と、`Loading`・`Unloading`・`TreeClosure`・`FailedLoadCleanup` の記述は今の code に当たらない）を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。着手は owner が決める（O-3）。
+  - 次の作業: **中核への置き換え（§9 の「次の作業」の 1〜8 と K2c）は終わった。K3（失敗した解放のやり直し）も終わった（PR #382）。SS-5 の残りも終わった（PR #385）。** 次の候補は K4、見限りの公開面で、入力は §9 の「K2c の結果と残る判断」の「owner が決める物」と「K3 の結果と残る判断」に在る。置き換えの経緯と根拠は §9 の「K2b の結果と、その後の進め方」に在る。着手は owner が決める（O-3）。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: この文書の採用は、どのスライスの着手の指示でも、§4 の保証の変更の凍結でもない。§4.2 は向きであり、詳細な契約は各スライスの A3 が凍結する（O-2）。型名・引数・file の割りは各スライスの A1 が決める。
@@ -295,7 +295,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 |---|---|---|---|---|
 | **A. 寿命の調停** | 管理中の個体の表、個体ごとの印（撤去の所有・保留・回収予約）、合流の記録、閉鎖（`_currentScenes`・`ScenePair`・`_inFlight*`・`_closed`） | 契約（誰が何をいつ待つか、木の規則）の変更 | B を呼ぶ。Unity の型は `SceneResource` と `SceneBase` だけ | 個体の手順を差し替えた合成の木 |
 | **B. 個体の手順** | 1 個体の `SceneState`、進めた段、取消の token | 段の追加・順序（content の解決、UIView、将来の「見せる前で止める」） | C とフックを呼ぶ。他の個体を知らない | 1 個体を段ごとに進めて巻き戻す |
-| **C. 実体の出し入れ** | 実体をどの台帳から返すか、content の記録（`BackendSceneLoaded`・`ContentRecord`） | 供給元の追加（Addressables・Content Directory・Editor の複製・既に在る Scene） | `IAssetManagement`、content の loader、`SceneManager` | 今は派生で差し替えている 2 method を、ここへ置き換える |
+| **C. 実体の出し入れ** | 実体をどの台帳から返すか、content の記録（`ISceneBody` が持つ） | 供給元の追加（Addressables・Content Directory・Editor の複製・既に在る Scene） | `IAssetManagement`、content の loader、`SceneManager` | **済み（SS-5）。** `ISceneBodySource`（読む）と `ISceneBody`（返す） |
 | **D. 遷移** | 履歴、表示中か、遷移の直列化（`_sceneHistory`・`_loadingDisplay`） | 手順と演出の追加 | A の公開の契約だけ | 公開の契約の fake |
 | **E. 観測** | 観測の写し（`SceneEvent`・span・`osm.scenes`） | 観測の項目の追加 | A・B の通知を読む。状態を変えない | 通知の列 |
 | **F. 定義の照会** | なし（`SceneResourceMap` を読む） | Scene Graph の属性の追加 | `SceneResource` | — |
@@ -329,13 +329,13 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 
 | 相手 | 関係 | この program での扱い |
 |---|---|---|
-| 起動（`AbstractApplicationInitializer`） | Director の組み立ては 1 か所。7 引数の constructor に reflection の依存 | 公開の constructor と起動の順は SS-5 まで変えない。reflection に依る test の扱いは §11 |
+| 起動（`AbstractApplicationInitializer`） | Director の組み立ては 1 か所 | 公開の constructor と起動の順は変えていない。VFX の Play の test の組み立ては `AppSceneSetup` 1 つにまとめた（SS-5） |
 | Scene Graph・`SceneResource` | 親子と LoadType はここで決まり、Runtime が従う。表示の種類は持たない | 変えない。`IncrementalAlways` は 0 件だが消さない。C6 が LoadType に依らず効けば、既知の不具合は同じ修正で閉じる（SS-2） |
 | AssetManagement | 持ち主は名前。撤去は「Scene の unload → 持ち主の解放」の順を AM が強制する | 変えない（C10）。B の段の順はこの順を保つ |
-| Content の要求時解決 | loader の呼び出しは締切の後に取消なしで走る。記録は個体の組が持つ | C の中に閉じる。記録の読み口を interface へ出す（SS-1 の A3 で SS-5 へ移した。寿命の操作と変わる理由が違うため）。S4-4b-11（追加の待ちの短縮）は実体のロードの時期を変えるので、SS-5 と同じ場所を触る |
+| Content の要求時解決 | loader の呼び出しは締切の後に取消なしで走る。記録は個体の組が持つ | C の中に閉じた（SS-5）。記録の読み口は interface へ出さない（読むのは Editor の検証 probe 1 つで、具象を既に持っている）。S4-4b-11（追加の待ちの短縮）は実体のロードの時期を変えるので、`ISceneBodySource` と同じ場所を触る |
 | Streaming | 政策（`WorldStreamingController`）は名前と照合だけを見る。backend が 2 本（追跡なし・あり）ある | 政策は変えない。backend は新しい入口の上の 1 本にする（SS-3） |
 | UpdateSystem | `OnSceneEvent` を購読する全体の gate | 購読の形は保つ（event は足すだけ）。gate の実測は SS-R1 |
-| UISystem | UIView の出し入れが `Initializing` と撤去の第 1 相に入っている。`UICommon` は具象 | 具象への依存を B の port に替える（SS-5）。ViewIn / ViewOut の位置は変えない |
+| UISystem | UIView の出し入れが `Initializing` と撤去の第 1 相に入っている。`UICommon` は具象 | 具象のままにする（SS-5 で決めた。実装が 1 つで、差し替える test も無い。UI の側に 2 つ目の実装が出た時に、段の実行が呼ぶ `AddUIView`・`RemoveUIView` を切り出す）。ViewIn / ViewOut の位置は変えない |
 | Telemetry・DebugStudio | span の名前・stage・`osm.scenes`。S-9-4b（PR #234）が Scene の phase と要求の結末を DebugStudio まで通した | 足すだけ。個体を区別する項目は追加で出す（SS-1）。E へ寄せる時に名前と stage を変えない |
 | SampleGame | §2.3・§2.4 | 各スライスの実証の場（§10） |
 | 検証の基盤 | Scene の test は全部 Unity の EditMode。合否の正本は Unity（検証の層の program の V4 まで） | 従う。各スライスは受け入れ条件ごとに、誤った実装の patch と名指しの test を A3 で凍結する。PR #285 の 22 件の言明は、契約を変えない限り再利用の対象になる |
@@ -461,13 +461,28 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **変える所:** `SceneDirector` の内部を §6 の境界へ。終端処理・回収・合流の型の重複を畳む。状態遷移の所有を 1 か所にする。`UICommon` の具象への依存を port に替える。Unity の I/O の差し替えを、派生の override から C の差し替えへ移す。
 - **受け入れの向き:** 公開の契約と観測の出力が変わらない事（既存の test と patch の再利用の点検で示す）。個体の印の書き手が境界ごとに 1 つである事。`AddSceneCore` に当たる所が、1 つの変わる理由だけを持つ事（構造レビューで見る）。
 - **分割の検討:** 広いので、A1 で B・C（個体の手順と実体）と A・E（調停と観測）に分けるかを決める。
-- **K2c の後の残り（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）。** 個体の印と終端処理の書き手、回収・合流の型の重複、`SceneState` を書く所は、中核への置き換えで 1 か所になった。残るのは次の物である。下の移送した入力は、ここに無い物は済んだか、対象の code が無くなった。
-  - 実体の I/O の差し替え口（今も `SceneDirector` の派生の override。`SceneDirector.UnityScenes.cs`）を、差し替えの型へ移す。
-  - `UICommon` の具象への依存を port に替える（今は `KernelHost/SceneStageRunner.cs` が直接呼ぶ）。
-  - 遷移の層の組み立てを `SceneDirector` の外へ出す（「SS-4 から移送した入力」の 2）。同じ項の 3・4 も残る。
-  - content の記録の読み口（「SS-3 から移送した入力」の 1）。
-  - `SceneResource` の親の定義の循環の検査（「SS-2 から移送した入力」の 1。`GroupRootOf` は無くなり、今は `SceneKernelHost.ReadDefinitions` が親へ再帰するので、循環が在ると止まらない）。同じ項の 5（`NecessaryAlways` の子の解放の失敗が親の名前の再 Add を止める）と、6 のうち、`WaitService` の token で取り消した待ち手が公開か終わりまで残る件。
-  - 遷移のメモリの警告の文 `after SwitchScene` と、test の comment に残る旧い入口の名前（「旧い入口の削除から移送した入力」の 5）。
+- **完了（2026-12-30、[PR #385](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/385)）。** 個体の印と終端処理の書き手、回収・合流の型の重複、`SceneState` を書く所は、K2c（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）で 1 か所になった。その後の残りは、次のとおり決めた。下の移送した入力のうち、ここに無い物は済んだか、対象の code が無くなった。契約は [Architecture §05](../../unity/Assets/Docs/Architecture/05-scene.md) の §5.9・§5.14 に在る。計画・採否・patch の一覧は、[削除する前の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/2733bac754e3a207ffa9e4a5a120810d6e07feb9/docs/handoff/SCENE_SYSTEM_SS5_SCENE_BODIES.md) に在る。
+
+  | 残り | 決定 |
+  |---|---|
+  | 実体の I/O の差し替え口 | **した。** `SceneDirector` の `protected virtual` 2 つを消し、internal の `ISceneBodySource`・`ISceneBody` へ移した |
+  | 親の定義の循環 | **した。** 最初の `Add` が、循環した identity を並べた例外を投げる |
+  | 解放のやり直しが失敗し続けると、控える例外が増える（K3 の「残る入力」の 1） | **した。** 段ごとの最初の 1 件と、最後の 1 件だけを持つ |
+  | test の comment に残る旧い入口の名前 | **した** |
+  | `NecessaryAlways` の子の解放の失敗が、親の再 Add を止める | 済み（K3 の `RetryRelease` が回復の口になった） |
+  | `UICommon` を port に替える | しない。実装が 1 つで、差し替える test も無い |
+  | 遷移の層の組み立てを Director の外へ出す | しない。寿命の調停は K2c で `SceneKernelHost` へ移り、Director は入口と組み立てになった。外へ出すと、2 段の結線と「未結線」の状態が増える |
+  | content の記録の読み口を interface へ出す | しない。読むのは Editor の検証 probe 1 つである |
+  | `WaitService` の token で取り消した待ち手が残る | しない。残るのは個体が公開か終わりに着くまでで、上限が在る |
+  | 遷移の memory の警告の文 `after SwitchScene` | しない。観測の出力なので変えない |
+  | 遷移の span と memory の警告の発行を観測へ寄せる | しない。観測の項目を変えるスライスが、変える時に寄せる |
+  | IL の検査器が `Type.InvokeMember` を拾わない | しない。製品の code に使う所が無い |
+
+  検証: 判定 C は GO、証拠の監査は PASS。受け入れ条件の Unity の test が全部通り、誤った実装の patch 14 種は全部、名指しの test を赤にした。Player の構成で Runtime の script が compile できる事も確かめた。全回帰は、計画のとおり流していない。Player の build と起動では確かめていない。
+  後続の入力:
+  - 登録された `A1` の親が表に無い `B'`、登録された `B2` の親が表に無い `A'` のように、同じ identity の別 object が表の外に在る定義は、1 つの鎖の中では循環しないので拒まない（SS-5 の前と同じ。process は落ちない）。同じ identity の別 object を拒むかは、Generate の時の検査（[PR #264](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/264)）の問いである。
+  - `SceneKernelHost.cs` は 486 行で、500 行の警報に近い。次に触るスライスが、定義を読む処理を分けるかを決める。
+  - `RegistryBody.Unload` は分岐なしに台帳の unload を呼ぶ 1 行なので、宣言の在る論理 node で台帳が呼ばれた事を直接に見る test は無い。ここに分岐を足すスライスが test も足す。
 - **SS-4 から移送した入力（2026-12-20。SS-4 の Phase D。どれも SS-4 の凍結条件の合否を変えない。SS-4 の HANDOFF の §2.5 の D-6、§2.6、§7 の発見 C）:**
   1. **`ISceneOperations`（`BeginAdd` / `BeginUnload`）と `SceneBase.SceneOperations` を削除する**（SS-4 で廃止に決めた。§10 の 4）。**「次の作業」の 7（[PR #357](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357)）で消した。** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` の 5f はこれで済み、SS-5 には残らない。
   2. **遷移の層の組み立てを Director の外へ出す**（今は `SceneDirector` の constructor が作る）。test の組み立て（`TestableSceneDirector`、SampleGame の test の reflection の組み立て 3 か所）が全部変わるので、A の境界を出す時に一緒に動かす。
@@ -791,7 +806,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 
 - **見限りの公開面。** 戻らない hook の個体を、利用者が指して待ち手を先に解放する口を出すか。入力: (1) 祖先の後始末は子の終わりを待つので、見限った個体の子孫か、見限った個体自身が残る間、祖先の `OnAfterUnLoaded` は来ず、Scene 所有の asset も返らない。(2) 見限りの後の遷移は、今の公開の code のままでは止まる（「K2b で分かった事」の 7 と「見限った後に利用者が進めるか」）。(3) 止まっている個体を値で読む口が要る。(4) 見限りの結果の解放の失敗は、偽が「まだ分からない」なので、最終の失敗は個体の終わりと名前の隔離から拾う。
 - **K4。** 一様な入れ子の撤去の順、遅らせた解放、予算で持つ形（「K1a の結果」の 7）。隔離の解除は K3 で済んだ（下の「K3 の結果と残る判断」）。
-- **SS-5 の残り。** 上の SS-5 の「K2c の後の残り」。寿命の規則は変えない。
+- **SS-5 の残り。** 済み（[PR #385](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/385)）。項目ごとの決定は、上の SS-5 に在る。
 - **実体のロードの幅を 1 から上げるか。** 「owner に返す事」の 1。
 
 ### K3 の結果と残る判断
@@ -810,7 +825,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 
 **残る入力。** どれも、凍結した条件を破らない。
 
-1. やり直しが失敗し続けると、`SceneNode._failures` に例外が増え続ける。読むのは最後の 1 件だけなので、置き換えで足りる。次に `SceneNode` を開く時に先に直す。
+1. やり直しが失敗し続けると、`SceneNode._failures` に例外が増え続ける。**済み（SS-5、PR #385）。** 段ごとの最初の 1 件と、最後の 1 件だけを持つ。
 2. `WorldStreamingController` は、ロード中に圏外へ出て自分で外したセルも「失敗」に数える。圏内へ戻った時、そのセルの順が 1 回だけ後ろへ回る。
 3. `ReleaseScene` で返せなかった asset を `ReleaseAll` が最後に返す道を、通る test が無い。
 4. `tools/SceneKernelOfflineTests/README.md` の検査の表で、`reopen:` の行が、前の空行のせいで表から外れて表示される。
@@ -830,7 +845,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 
 | 相手 | 重なり | 順序 |
 |---|---|---|
-| PR #281（VFX の test が Director の複製を型付きの入口で作る） | constructor と internal の member | 2026-12-20 に未マージで閉じた。7 引数の constructor を reflection で探す test は残っているので、constructor を変えるスライス（SS-5）の A1 で扱う（K2c は変えていない） |
+| PR #281（VFX の test が Director の複製を型付きの入口で作る） | constructor と internal の member | 2026-12-20 に未マージで閉じた。7 引数の constructor を reflection で探していた test は、SS-5（PR #385）で `AppSceneSetup` にまとめ、constructor を型付きで呼ぶ |
 | S-9（[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)）の S-9-4a・4c・4d | 政策と frame の観測。Director の観測（S-9-4b）は完了 | 独立。E へ寄せる時（SS-5）に S-9 の name・payload を変えない |
 | S-9-5（参照フライト）・S-9-6 | 「出入りを繰り返しても寿命の契約は保たれるか」を実経路で問う | **済み（2026-12-27、PR #363）。寿命の契約の破れは 0 件。** SS-3 の後に取ったので、台帳の撤去の後の実経路の確認を兼ねる。以下は計画の時の記述。SS-3 の後に取ると、台帳の撤去の後の実経路の確認を兼ねる。SS-R1 の値をここで取れるかを S-9-5 の A1 で見る。§9 の次の作業の 3 の口は、飛行の前に入れる |
 | S-9-7（完了） | Full ティアのセルは `IScenes` を使い、共通の Scene System で寿命を管理する | [Architecture §21 §11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#11-撤退ライン)。K2c（PR #367）が寿命判断を `SceneKernel` に移し、「S-9-7 から K2c への確認項目」を EditMode で確かめた |
@@ -869,7 +884,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 2. SampleGame に、Framework の具象への downcast、Stable の polling、Game 独自の「発行済みの要求の台帳」と「終端の追跡」が無い。残る待ちは Game の判断として理由が書かれている。
 3. §2.4 の 12 件が全部分類されている（SS-3。済んだ）。
 4. 遷移が公開の契約だけで書かれ、別の手順を調停と個体の手順を変えずに足せる事が test で示されている（SS-4。済んだ: 遷移の層の IL の参照の検査 `SceneTransitionsBoundaryTests` と、「先に Ready、後で Remove」の手順の `ReadyFirstTransitionTests`）。
-5. Director の内部が §6 の境界で分かれ、個体の印と終端処理の書き手が 1 か所である（SS-5。書き手は K2c で 1 か所になった。境界の残りは §9 の SS-5 の「K2c の後の残り」）。
+5. Director の内部が §6 の境界で分かれ、個体の印と終端処理の書き手が 1 か所である（SS-5。済んだ: 書き手は K2c で 1 か所になり、実体の出し入れは `ISceneBodySource`・`ISceneBody` へ分かれた。分けないと決めた物は §9 の SS-5 の表）。
 6. 既存の観測の出力（span・stage・`osm.scenes`）が、項目の追加だけで保たれている。
 7. 残す物（下）が `05-scene.md` か後続の候補に書かれている。
 
