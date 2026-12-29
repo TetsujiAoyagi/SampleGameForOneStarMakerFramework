@@ -23,7 +23,8 @@
         "k2a",
         "k2a-late",
         "k2a-never",
-        "k2a-never-grid"
+        "k2a-never-grid",
+        "k3"
       ]
     },
     "ScriptCommandOfflineTests": {

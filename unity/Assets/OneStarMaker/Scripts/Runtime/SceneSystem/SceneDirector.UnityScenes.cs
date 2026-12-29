@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement;
+using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.ContentResolution;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -24,7 +25,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <para>戻り値の BackendSceneLoaded:</para>
         /// <list type="bullet">
         ///   <item>true — 本メソッド内で LoadSceneAsync した。AssetManagement 経由の unload が必要。</item>
-        ///   <item>false — Editor 等で既に SceneManager にロード済み。SceneManager.UnloadSceneAsync でアンロード。</item>
+        ///   <item>false — Editor 等で既に SceneManager にロード済み。個体に控えたその Scene を直接アンロード。</item>
         /// </list>
         ///
         /// <para>読めた後の失敗は <see cref="SceneFailedAfterLoadException"/> で包んで投げる。個体の片付けが、読めた実体を 1 回 unload する。
@@ -80,6 +81,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                     ? await _assetManagement.LoadContentSceneAsync(sceneIdentify, _sceneVariant, options, CancellationToken.None)
                     : await _assetManagement.LoadSceneAsync(sceneIdentify, sceneAssetDescription, _sceneVariant, options, CancellationToken.None);
                 return (true, RootsOf(sceneHandle));
+            }
+
+            // 根を読む前に控える（読む所で失敗しても、片付けが相手を知っているように）。
+            if (_projection.FindScope(sceneIdentify) is { } adopting)
+            {
+                adopting.AdoptedScene = unityScene;
             }
 
             try
@@ -142,8 +149,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         ///
         /// <para>AssetManagement 経由でロードしたシーン（backendSceneLoaded=true）は
         /// AssetManagement.UnloadSceneAsync を呼ぶ。
-        /// Editor 既存シーン等（false）は SceneManager.UnloadSceneAsync にフォールバックする。
-        /// Payload 空の論理ノードは Unity Scene 実体を持たないため、UnloadSceneAsync を呼ばない。</para>
+        /// Editor 既存シーン等（false）は、ロードの時に個体に控えた Scene だけを外す。
+        /// Payload 空の論理ノードは控えた Scene が無いので、何もしない。Scene が残れば例外を投げる。</para>
         /// </summary>
         /// <param name="sceneIdentify">対象シーンの Identity。</param>
         /// <param name="backendSceneLoaded">PerformUnitySceneLoad の戻り値。backend 経由でロード済みなら true。</param>
@@ -157,19 +164,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            // 空 Payload の論理ノード（InGameScene / InGameSession 等）は
-            // PerformUnitySceneLoad が BackendSceneLoaded=false・RootObjects 空で返す。
-            // 実体の無い名前で UnloadSceneAsync すると "Scene to unload is invalid" になるためスキップする。
-            var unityScene = SceneManager.GetSceneByName(sceneIdentify);
-            if (!unityScene.IsValid() || !unityScene.isLoaded)
+            if (_projection.FindScope(sceneIdentify)?.AdoptedScene is { } adopted)
             {
-                return;
-            }
-
-            var asyncOp = SceneManager.UnloadSceneAsync(sceneIdentify);
-            if (asyncOp != null)
-            {
-                await asyncOp;
+                await UnitySceneUnload.RunAsync(adopted);
             }
         }
     }

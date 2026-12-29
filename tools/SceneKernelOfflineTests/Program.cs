@@ -15,7 +15,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
     /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
     /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
-    /// `--group k1a|k1a-incremental|k1a-chain|k1a-grid|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
+    /// `--group k1a|k1a-incremental|k1a-chain|k1a-grid|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide|k3` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
     /// k2a-wide は所要が長いので、この群を選んだ時だけ流す（引数なしの run と CI には入らない）。
     /// `--list` は選ばれる検査の id だけを出して、検査を流さない。
     /// </summary>
@@ -66,7 +66,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k2a|k2a-wide] [--list] | --dump-kernel <台本の id> | --write-generated | --measure-cost");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k2a|k2a-wide|k3] [--list] | --dump-kernel <台本の id> | --write-generated | --measure-cost");
                     return 2;
                 }
             }
@@ -238,6 +238,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 if (Want(id)) ReportExploration(id, KernelExplorer.Explore(spec), spec);
             }
 
+            foreach (ScenarioSpec spec in KernelReopenCases.Explorations())
+            {
+                string id = "reopen:" + spec.Id;
+                if (Want(id)) ReportExploration(id, KernelExplorer.Explore(spec), spec);
+            }
+
             if (listOnly) return 0;
 
             int executed = _pass + _fail + _incomplete;
@@ -255,10 +261,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private const string GroupK2aNever = "k2a-never";
         private const string GroupK2aNeverGrid = "k2a-never-grid";
         private const string GroupK2aWide = "k2a-wide";
+        private const string GroupK3 = "k3";
         private static readonly string[] Groups =
         {
             GroupK1a, GroupK1aIncremental, GroupK1aChain, GroupK1aGrid,
-            GroupK2a, GroupK2aLate, GroupK2aNever, GroupK2aNeverGrid, GroupK2aWide,
+            GroupK2a, GroupK2aLate, GroupK2aNever, GroupK2aNeverGrid, GroupK2aWide, GroupK3,
         };
 
         /// <summary>
@@ -281,6 +288,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (Is("abandon-never:")) return GroupK2aNever;
             if (Is("abandon-late:")) return GroupK2aLate;
             if (Is("abandon-")) return GroupK2a;
+            if (Is("reopen:")) return GroupK3;
             throw new InvalidOperationException("群の決まっていない検査: " + id);
         }
 

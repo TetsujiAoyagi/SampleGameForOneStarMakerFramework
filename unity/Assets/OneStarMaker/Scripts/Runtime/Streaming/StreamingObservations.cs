@@ -145,7 +145,7 @@ namespace OneStarMaker.Runtime.Streaming
             try
             {
                 if (!CurrentInterval()) return null;
-                var attempt = new StreamingAttempt(_session!, _verboseTrace, _tick, identity, add);
+                var attempt = new StreamingAttempt(this, _session!, _verboseTrace, _tick, identity, add);
                 Emit(add ? "AddIssued" : "RemoveIssued", identity,
                     new StreamingStatsFields(observationMicroseconds: _clock(), detailSequence: NextSequence(),
                         tick: _tick, priority: priority), span: attempt.Span);

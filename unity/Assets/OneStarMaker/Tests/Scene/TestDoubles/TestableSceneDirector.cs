@@ -57,7 +57,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         public int UnloadCallCount { get; private set; }
 
         /// <summary>Update の活性化の gate の今の規則の写しが持つ、遷移の途中の Scene の名前（<see cref="UpdateActivationGateOracle"/>）。</summary>
-        private readonly HashSet<string> _notifiedUnstableSceneIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, SceneInstance?> _notifiedUnstableSceneIds = new(StringComparer.Ordinal);
 
         /// <summary>
         /// テスト用 SceneDirector を生成する。
@@ -95,7 +95,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                         }
                         else
                         {
-                            _notifiedUnstableSceneIds.Add(sceneEvent.SceneIdentify);
+                            _notifiedUnstableSceneIds[sceneEvent.SceneIdentify] = sceneEvent.InstanceCore;
                         }
 
                         break;
@@ -114,11 +114,17 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
 
                 UpdateActivationGateOracle.RecordComparison();
                 var anyLive = false;
-                foreach (var identity in _notifiedUnstableSceneIds)
+                foreach (var (identity, notified) in _notifiedUnstableSceneIds)
                 {
                     var instance = GetCurrentInstance(identity);
                     if (instance == null)
                     {
+                        // 解放に失敗して終わった個体は、Removed を出さない。やり直しが成功すると、通知なしに組が消える。
+                        if (notified?.End?.Reason == SceneEndReason.ReleaseFailed)
+                        {
+                            continue;
+                        }
+
                         // 名前が写しに在るのに組が無い。今の規則の別の漏れである。
                         UpdateActivationGateOracle.RecordViolation(
                             "the notified set holds '" + identity + "' but the director has no pair (at " + Describe(sceneEvent) + ")");
@@ -135,7 +141,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                 if (anyLive && !HasSceneInTransition)
                 {
                     UpdateActivationGateOracle.RecordViolation(
-                        "the notified gate is closed by [" + string.Join(", ", _notifiedUnstableSceneIds)
+                        "the notified gate is closed by [" + string.Join(", ", _notifiedUnstableSceneIds.Keys)
                         + "] but HasSceneInTransition is false (at " + Describe(sceneEvent) + ")");
                 }
             }

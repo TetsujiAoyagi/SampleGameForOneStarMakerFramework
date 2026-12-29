@@ -89,6 +89,34 @@ namespace OneStarMaker.Tests.Streaming
         // ═══════════════════════════════════════════
 
         [Test]
+        public void Tick_ExactRadiusBoundaries_KeepLoadedCell()
+        {
+            var (candidates, settings) = CreateConfig(1, 1, loadRadius: 100f, unloadRadius: 200f);
+            var backend = new FakeStreamingBackend();
+            var controller = new WorldStreamingController(candidates, settings, backend);
+            var center = CellCenter(0, 0);
+
+            controller.Tick(center + Vector3.right * 101f);
+            Assert.IsEmpty(backend.CallHistory);
+            controller.Tick(center + Vector3.right * 100f);
+            Assert.AreEqual(1, backend.CallHistory.Count);
+            Assert.AreEqual("Cell_0_0", backend.AddCalls.Single().CellId);
+            MarkAllAddsAsLoaded(backend);
+            backend.ClearHistory();
+
+            foreach (int distance in new[] { 99, 100, 101, 199, 200 })
+            {
+                controller.Tick(center + Vector3.right * distance);
+                Assert.IsEmpty(backend.CallHistory, $"distance={distance}");
+                Assert.IsTrue(backend.IsLoaded("Cell_0_0"));
+            }
+
+            controller.Tick(center + Vector3.right * 201f);
+            Assert.AreEqual(1, backend.CallHistory.Count);
+            Assert.AreEqual("Cell_0_0", backend.RemoveCalls.Single().CellId);
+        }
+
+        [Test]
         public void Tick_CellBetweenRadii_IsRetained()
         {
             var (candidates, settings) = CreateConfig(loadRadius: 40f, unloadRadius: 240f);

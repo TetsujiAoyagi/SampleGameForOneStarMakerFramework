@@ -53,6 +53,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal bool AbandonDeclinedInCallback;
         /// <summary>この個体の解放の失敗による隔離の効果を受けた（見限りの結果に載る「確定した失敗」。終わった後も残す）。</summary>
         internal bool QuarantineReceived;
+        /// <summary>この個体の解放の失敗で隔離された名前が、もう空けられた（終わった後も残す）。</summary>
+        internal bool Reopened;
         internal bool Retired;
         /// <summary>実体の unload の前に要る SceneState（PreUnloading か LoadCanceled）を書いた。</summary>
         internal bool WroteUnloadPrecondition;
@@ -155,6 +157,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         Initialize = 4,
         /// <summary>Ready の通知。契約の例だけが選択を置く（探索の選択の点にはしない）。</summary>
         Ready = 5,
+        /// <summary>枠と終わりに関わる効果（段の欄は KernelEffectKind）。名前を空ける選択だけを置く。</summary>
+        Slot = 6,
     }
 
     internal enum Choice : byte
@@ -170,6 +174,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         RemoveInstance,
         /// <summary>Arg の個体（名前 × 1000 + 世代）を見限る。契約の例だけが使う。</summary>
         AbandonInstance,
+        /// <summary>Arg の名前を空ける。</summary>
+        ReopenName,
     }
 
     /// <summary>
@@ -423,6 +429,54 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
             if (written && hung) Goals |= Goal.HungAbandoned;
             return written;
+        }
+
+        /// <summary>
+        /// 隔離された名前を空ける。空くのは、その名前の解放に失敗した個体が居て、もう終わっていて、閉鎖の前の時だけ。
+        /// 断られた呼び出しが、中核にも port にも何も起こさない事も見る。
+        /// </summary>
+        internal bool DoReopen(int name)
+        {
+            PortInstance? failed = null;
+            foreach (PortInstance x in Instances)
+            {
+                if (x.Name == name && x.ReleaseFailed && !x.Reopened) failed = x;
+            }
+
+            // 効果を渡している途中では port の記録が遅れているので、終わりは個体の object で見る。
+            bool expected = !Disposed && failed != null && failed.Core.IsEnded;
+            bool check = !KernelInvariants.Suspended;
+            int effects = EffectCount;
+            (ulong, ulong) before = check ? KernelExplorer.KeyOf(Kernel) : default;
+            bool reopened = Kernel.Reopen(name);
+            if (reopened != expected)
+            {
+                Violate("R1 名前を空けた結果が期待と違う: " + Defs.NameOf(name) + "（" + reopened + " / 期待 " + expected + "）");
+            }
+
+            if (EffectCount != effects) Violate("R2 名前を空ける呼び出しが効果を出した: " + Defs.NameOf(name));
+            if (!reopened)
+            {
+                if (check && KernelExplorer.KeyOf(Kernel) != before) Violate("R2 断られた呼び出しが状態を変えた: " + Defs.NameOf(name));
+                if (failed != null && !failed.Core.IsEnded && !Disposed) Goals |= Goal.ReopenRefusedWhileHeld;
+                return false;
+            }
+
+            Budget[B.Reopen]--;
+            Hash(9, name, 1);
+            Goals |= Goal.Reopened;
+            if (CallbackDepth > 0) Goals |= Goal.ReopenedInsideNotice;
+            Quarantined[name] = false;
+            if (failed == null) return true;
+            failed.Reopened = true;
+            // 空けるのは、実体が消えたと確かめた後である。
+            if (failed.PhysicalHeld)
+            {
+                failed.PhysicalHeld = false;
+                PhysicalCount[name]--;
+            }
+
+            return true;
         }
 
         /// <summary>走っている段を、もう完了しない事にする。中核には何も知らせない（中核からは、ただ戻らない）。</summary>
@@ -837,6 +891,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     x.SlotTakenAt = ++Sequence;
                     x.ExitRequired |= 1 << KernelStageTable.Slot;
                     Record(x, 3, 0, 0);
+                    ReactToSlot(x, e.Kind);
                     break;
                 case KernelEffectKind.StateChanged:
                     try
@@ -874,6 +929,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         if (x.Generation >= 1) Goals |= Goal.SecondGenerationChildReady;
                     }
 
+                    foreach (PortInstance y in Instances)
+                    {
+                        if (y.Name == x.Name && y.Reopened) Goals |= Goal.ReadyAfterReopen;
+                    }
+
                     React(x, PointKind.Ready, 0, false);
                     break;
                 case KernelEffectKind.InstanceClosed:
@@ -891,12 +951,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         }
                     }
 
+                    ReactToSlot(x, e.Kind);
+
                     break;
                 case KernelEffectKind.NameQuarantined:
-                    Quarantined[x.Name] = true;
+                    // 隔離の効果が届く前に、もう空けられている事が在る。
+                    if (!x.Reopened) Quarantined[x.Name] = true;
                     x.QuarantineReceived = true;
                     Goals |= Goal.NameQuarantined;
                     Record(x, 9, 0, 0);
+                    ReactToSlot(x, e.Kind);
                     break;
                 case KernelEffectKind.SlotReleased:
                     if ((x.ExitRequired & (1 << KernelStageTable.Slot)) == 0)
@@ -907,6 +971,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     x.SlotHeld = false;
                     x.ExitRequired &= ~(1 << KernelStageTable.Slot);
                     Record(x, 10, 0, 0);
+                    ReactToSlot(x, e.Kind);
                     break;
                 case KernelEffectKind.InstanceEnded:
                     if (!KernelInvariants.Suspended) KernelInvariants.OnEnded(this, x, e.EndReason);
@@ -917,6 +982,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     if (e.EndReason == KernelEndReason.Removed) Goals |= Goal.EndedRemoved;
                     if (e.EndReason == KernelEndReason.Failed) Goals |= Goal.EndedFailed;
                     if (e.EndReason == KernelEndReason.ReleaseFailed) Goals |= Goal.EndedReleaseFailed;
+                    ReactToSlot(x, e.Kind);
                     break;
                 case KernelEffectKind.InstanceAbandoned:
                     if (!KernelInvariants.Suspended) KernelInvariants.OnAbandoned(this, x);
@@ -1039,6 +1105,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Record(x, 13, (int)removal.Outcome.End, (removal.Outcome.SubtreeReleaseFailed ? 1 : 0) + (removal.Outcome.Abandoned ? 2 : 0));
         }
 
+        /// <summary>枠と終わりに関わる効果を受けた所で、名前を空ける選択を置く。</summary>
+        private void ReactToSlot(PortInstance x, KernelEffectKind kind)
+        {
+            if (Budget[B.Reopen] > 0 || Decisions.Count > 0) React(x, PointKind.Slot, (int)kind, true);
+        }
+
         /// <summary>効果の受け手から同期に API を呼ぶ（再入の探索・契約の例の選択）。</summary>
         private void React(PortInstance x, PointKind point, int sub, bool explored)
         {
@@ -1073,6 +1145,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 case Choice.Dispose:
                     DoDispose(budgeted);
                     break;
+                case Choice.ReopenName:
+                    DoReopen(d.Value.Arg);
+                    break;
                 case Choice.RemoveInstance:
                     PortInstance? target = FindCanon(d.Value.Arg);
                     if (target == null) Violate("受け手の Remove が指す個体が居ない");
@@ -1096,7 +1171,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             foreach (Decision d in Decisions)
             {
                 if (d.Choice == Choice.RemoveSelf || d.Choice == Choice.RemoveParent || d.Choice == Choice.AddName
-                    || d.Choice == Choice.Dispose || d.Choice == Choice.RemoveInstance || d.Choice == Choice.AbandonInstance)
+                    || d.Choice == Choice.Dispose || d.Choice == Choice.RemoveInstance || d.Choice == Choice.AbandonInstance
+                    || d.Choice == Choice.ReopenName)
                 {
                     return true;
                 }
@@ -1108,6 +1184,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private Decision[] ReactionAlternatives(PortInstance x, PointKind point, int sub)
         {
             var alts = new List<Decision>();
+            if (Budget[B.Reopen] > 0)
+            {
+                for (int n = 0; n < Defs.Count; n++)
+                {
+                    // 解放に失敗した事の無い名前は、効果の外の呼び出し（Enumerate）で見る。
+                    if (Instances.Exists(y => y.Name == n && y.ReleaseFailed && !y.Reopened)) alts.Add(new Decision(x.Canon, point, sub, Choice.ReopenName, n));
+                }
+            }
+
+            if (point == PointKind.Slot) return alts.ToArray();
             if (Budget[B.Remove] > 0)
             {
                 if (Spec.Removable[x.Name]) alts.Add(new Decision(x.Canon, point, sub, Choice.RemoveSelf, 0));

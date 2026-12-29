@@ -138,7 +138,7 @@ namespace OneStarMaker.Tests.ContentResolution
             public IReadOnlyList<EditorSnapshotLoadedScene> CaptureLoadedScenes() => Array.Empty<EditorSnapshotLoadedScene>();
             public Runtime.AssetManagement.Internal.IBackendScene? FindLoaded(string copyPath) => null;
             public Cysharp.Threading.Tasks.UniTask<bool> LoadAsync(string copyPath) => throw new NotSupportedException();
-            public Cysharp.Threading.Tasks.UniTask<bool> UnloadAsync(Runtime.AssetManagement.Internal.IBackendScene scene) => throw new NotSupportedException();
+            public Cysharp.Threading.Tasks.UniTask UnloadAsync(Runtime.AssetManagement.Internal.IBackendScene scene) => throw new NotSupportedException();
         }
 
         /// <summary>規則を通る directory の候補を、どの要求にも返す fake。probe の回数を数える。</summary>

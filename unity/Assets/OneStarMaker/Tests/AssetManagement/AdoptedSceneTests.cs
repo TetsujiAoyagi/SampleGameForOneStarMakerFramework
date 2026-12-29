@@ -200,14 +200,14 @@ namespace OneStarMaker.Tests.AssetManagement
         });
 
         [Test]
-        public void AlreadyInvalidScene_IsTreatedAsUnloaded()
+        public void AlreadyInvalidScene_IsLeftToTheSource()
         {
             _assets.AdoptSceneAsync("SnapA").GetAwaiter().GetResult();
             _source.Last!.IsLoaded = false;
 
             _assets.UnloadSceneAsync("SnapA").GetAwaiter().GetResult();
 
-            Assert.That(_source.Unloads, Is.Zero);
+            Assert.That(_source.Unloads, Is.EqualTo(1), "もう無いかどうかは預け元が見る（load 済みでないだけの Scene は、まだ残っている）");
             Assert.DoesNotThrow(() => _assets.ReleaseScene("SnapA"), "台帳の印が倒れている");
         }
 

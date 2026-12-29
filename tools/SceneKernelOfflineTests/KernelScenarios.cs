@@ -6,7 +6,7 @@ using OneStarMaker.Runtime.SceneSystem.Kernel;
 
 namespace OneStarMaker.SceneKernelOfflineTests
 {
-    /// <summary>予算の欄。(Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose, 見限り, 戻らない段) の回数の上限。AddChild は Add から数える。</summary>
+    /// <summary>予算の欄。(Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose, 見限り, 戻らない段, 名前を空ける) の回数の上限。AddChild は Add から数える。</summary>
     internal static class B
     {
         internal const int Add = 0;
@@ -18,7 +18,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal const int Abandon = 6;
         /// <summary>走っている段を、もう完了しない事にする回数（OnStabled を含む）。</summary>
         internal const int Hang = 7;
-        internal const int Count = 8;
+        /// <summary>隔離された名前を空ける回数（空いた時だけ減る。断られた呼び出しは状態を変えないので数えない）。</summary>
+        internal const int Reopen = 8;
+        internal const int Count = 9;
     }
 
     /// <summary>到達の目標（AC-10）。探索のどこかで観測されなければ FAIL。</summary>
@@ -46,6 +48,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
         AwaitedHookReturnedAfterAbandon = 1 << 14,
         /// <summary>直接見限っていない個体に、伝播で印が付いた。</summary>
         AbandonPropagated = 1 << 15,
+        /// <summary>隔離された名前が空いた。</summary>
+        Reopened = 1 << 16,
+        /// <summary>隔離されたが持ち主がまだ終わっていない名前は、空かなかった。</summary>
+        ReopenRefusedWhileHeld = 1 << 17,
+        /// <summary>効果を渡している途中に、名前が空いた。</summary>
+        ReopenedInsideNotice = 1 << 18,
+        /// <summary>空いた後の名前で作った個体が、Ready になった。</summary>
+        ReadyAfterReopen = 1 << 19,
     }
 
     /// <summary>見限りの探索の種類。静止の時の合否（KernelInvariants.CheckQuiescent）を選ぶ。</summary>
@@ -128,6 +138,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static ScenarioSpec WithGoals(this ScenarioSpec s, Goal goals)
             => new ScenarioSpec(s.Id, s.Definitions, (int[])s.Budget.Clone(), s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
                 s.Reentry, s.Hazard, goals, s.Note, s.Abandon);
+
+        /// <summary>元の予算のまま、名前を空ける回数と、その到達の目標を足した写し。</summary>
+        internal static ScenarioSpec WithReopen(this ScenarioSpec s, int count, Goal goals)
+        {
+            var budget = (int[])s.Budget.Clone();
+            budget[B.Reopen] = count;
+            return new ScenarioSpec(s.Id, s.Definitions, budget, s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
+                s.Reentry, s.Hazard, s.Goals | goals, s.Note, s.Abandon);
+        }
 
         /// <summary>元の予算のまま、見限り 1 回（Never は戻らない段 1 回も）と、その種類の到達の目標を足した写し。</summary>
         internal static ScenarioSpec WithAbandon(this ScenarioSpec s, AbandonMode mode)

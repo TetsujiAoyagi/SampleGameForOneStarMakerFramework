@@ -55,7 +55,7 @@ R-3 は候補フラグで検出する。セル型は SampleGame にあり、FW �
 |---|---|---|
 | `StreamingCandidate` | FW Runtime | identity ＋ `Bounds` の値型。空 identity / 空体積は例外 |
 | `StreamingCandidateSet` | FW Runtime | 候補列。**差し替えるときは丸ごと作り直す側。** 空集合と identity 重複は例外。防御的コピー |
-| `StreamingPolicySettings` | FW Runtime | 半径 2 つ ＋ `maxInFlight`。**ずっと不変な側。** 半径の順序と正値を検証 |
+| `StreamingPolicySettings` | FW Runtime | 生成後は不変。生成時に両半径が有限で `0 < loadRadius < unloadRadius`、かつ `maxInFlight > 0` であることを検証する。不正値は `ArgumentOutOfRangeException` で拒否する |
 | `WorldStreamingController` | FW Runtime | 毎 Tick 候補列を走査し、体積中心と注視点の距離で切る。desired / retain / ヒステリシス / in-flight / 距離順 priority。current は持たず `IsLoaded` で再照合（G-6）。**格子も名前文法も知らない**。`Candidates` 差し替え口は無い（集合は丸ごと作り直す。in-flightを保持する新しい交換口は未採用。現行Season切替はdriverと集合を作り直す） |
 | `ISceneStreamingBackend` | FW Runtime | `RequestAdd` / `RequestRemove` / `IsLoaded`。本実装の `SceneDirectorStreamingBackend` は `IScenes` の上で動き、親の個体を持てばその親の下のセルだけを出し・外し・読む（Architecture §21 §8） |
 | `ISceneVolumeQuery` | FW Runtime | `TryGetSceneVolume(identity, out Bounds)`。**未ロード**候補の体積を引く口。`ISceneQuery`（ロード済み専用）とは別。未登録 / フラグ off / 空体積を 1 つの `false` に畳む。失敗理由 enum は **開かない**（R-3 は query を使わない） |

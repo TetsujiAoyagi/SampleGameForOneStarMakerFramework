@@ -275,12 +275,12 @@ namespace OneStarMaker.Tests.ContentResolution
             return UniTask.FromResult(true);
         }
 
-        public UniTask<bool> UnloadAsync(IBackendScene scene)
+        public UniTask UnloadAsync(IBackendScene scene)
         {
             Unloads++;
-            if (!AcceptUnload) return UniTask.FromResult(false);
+            if (!AcceptUnload) return UniTask.FromException(new InvalidOperationException("The scene is still in Unity."));
             ((FakeSnapshotScene)scene).IsLoaded = false;
-            return UniTask.FromResult(true);
+            return UniTask.CompletedTask;
         }
     }
 

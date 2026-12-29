@@ -854,8 +854,8 @@ Content Directory で先頭の取得が失効した場合は、その取得の t
 | API | 用途 | Scene backend Unload | 同期性 |
 |---|---|---|---|
 | `UnloadSceneAsync` | 通常 gameplay（個体の片付けの実体の段） | する | await 可能 |
-| `ReleaseScene` | 所有アセット解放（個体の片付けの最後）。未 Unload Scene 本体が残っていると例外 | しない | 同期 |
-| `ReleaseAll` | quitting / SubsystemRegistration の Shutdown。Unity 解体済み前提 | **しない**（directory は `ReleaseSceneTokenAfterPlayStop`。Addressables Unload は呼ばない） | **同期**。続けて `CompletePlayStop`（`StopAndDrain` は待たない） |
+| `ReleaseScene` | 所有アセット解放（個体の片付けの最後）。未 Unload Scene 本体が残っていると例外。1 つの返却が投げても残りを返し、最後に例外（1 件なら元の例外、複数なら `AggregateException`）。返せなかった asset は、次の `ReleaseScene` が返す | しない | 同期 |
+| `ReleaseAll` | quitting / SubsystemRegistration の Shutdown。Unity 解体済み前提。返せない asset が在っても、ログして最後まで進む | **しない**（directory は `ReleaseSceneTokenAfterPlayStop`。Addressables Unload は呼ばない） | **同期**。続けて `CompletePlayStop`（`StopAndDrain` は待たない） |
 
 #### Shutdown をまたぐロード
 

@@ -843,6 +843,9 @@ namespace OneStarMaker.Tests.Streaming
                 return _inner.Remove(identity, ct, options);
             }
 
+            public UniTask<bool> RetryRelease(ISceneInstance scene, CancellationToken ct = default)
+                => _inner.RetryRelease(scene, ct);
+
             public ISceneInstance? Find(string identity) => _inner.Find(identity);
 
             public CancellationToken Closed => _inner.Closed;

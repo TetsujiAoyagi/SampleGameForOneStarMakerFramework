@@ -25,6 +25,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         Abandon,
         /// <summary>走っている段を、もう完了しない事にする（中核は呼ばない。port だけが知る）。</summary>
         Hang,
+        /// <summary>隔離された名前を空ける（Name）。</summary>
+        Reopen,
     }
 
     /// <summary>探索の 1 歩（外からの入力）。個体は（名前, 世代）で指す（見る順を変えた中核でも同じ個体を指すため）。</summary>
@@ -59,6 +61,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 EvKind.Remove => "Remove(" + Inst(Instance) + ")",
                 EvKind.Withdraw => "Withdraw(" + Inst(Instance) + ")",
                 EvKind.Dispose => "Dispose",
+                EvKind.Reopen => "Reopen(" + defs.NameOf(Name) + ")",
                 EvKind.Abandon => "Abandon(" + Inst(Instance) + ")",
                 EvKind.Hang => Inst(Instance) + ":" + Stage + " が戻らなくなる",
                 _ => Inst(Instance) + ":" + Stage + "." + Result,
@@ -69,7 +72,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     if (d.Choice == Choice.Default) continue;
                     s += " [" + Inst(d.Instance) + " " + d.Point + "/" + d.Sub + " → " + d.Choice
-                         + (d.Choice == Choice.AddName ? "(" + defs.NameOf(d.Arg) + ")" : "") + "]";
+                         + (d.Choice == Choice.AddName || d.Choice == Choice.ReopenName ? "(" + defs.NameOf(d.Arg) + ")" : "") + "]";
                 }
             }
 
@@ -479,7 +482,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             port.Encountered.Clear();
             port.ReactionFired = false;
             KernelStage stage = ev.Stage;
-            PortInstance? x = ev.Kind == EvKind.Add || ev.Kind == EvKind.Dispose ? null : port.FindCanon(ev.Instance);
+            PortInstance? x = ev.Kind == EvKind.Add || ev.Kind == EvKind.Dispose || ev.Kind == EvKind.Reopen ? null : port.FindCanon(ev.Instance);
             try
             {
                 switch (ev.Kind)
@@ -501,6 +504,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         break;
                     case EvKind.Dispose:
                         port.DoDispose();
+                        break;
+                    case EvKind.Reopen:
+                        port.DoReopen(ev.Name);
                         break;
                     case EvKind.Abandon:
                         if (x == null) return false;
@@ -623,6 +629,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
 
                 if (b[B.Dispose] > 0) outList.Add(new Ev(EvKind.Dispose, 0, 0, KernelStage.None, 0, null));
+            }
+
+            if (b[B.Reopen] > 0)
+            {
+                // 隔離でない名前にも、閉鎖の後にも出す（何も変えない事を見る）。
+                for (int n = 0; n < port.Defs.Count; n++) outList.Add(new Ev(EvKind.Reopen, 0, n, KernelStage.None, 0, null));
             }
 
             foreach (PendingStage ps in port.Pending)

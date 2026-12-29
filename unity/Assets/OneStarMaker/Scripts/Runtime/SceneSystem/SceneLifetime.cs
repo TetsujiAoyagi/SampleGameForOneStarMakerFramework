@@ -115,8 +115,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal Exception? BlockedBy { get; set; }
 
         /// <summary>
-        /// 実体の解放（Unity の Scene の unload、<c>IAssetManagement.ReleaseScene</c>）が投げた時の例外。名前は閉鎖まで隔離され、
-        /// 同じ名前の新しい要求は拒まれる。再試行はしない。
+        /// 実体の解放（Unity の Scene の unload、<c>IAssetManagement.ReleaseScene</c>）が投げた時の、最初の例外。名前は隔離され、
+        /// 同じ名前の新しい要求は、<see cref="IScenes.RetryRelease"/> が成功するまで拒まれる。成功した後も、この個体の結果は変わらない。
         /// </summary>
         internal Exception? ReleaseFailure { get; set; }
 
@@ -130,6 +130,17 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal void AddReleaseFailure(SceneInstance failed)
             => (_releaseFailures ??= new List<ISceneInstance>(1)).Add(failed);
+
+        /// <summary>
+        /// やり直しで片付いた子孫を外す。まだ終わっていない個体だけ（この後の撤去は正常に終わる）。終わった個体の結果は変えない。
+        /// </summary>
+        internal void ForgetReleaseFailure(SceneInstance released)
+        {
+            if (!IsEnded)
+            {
+                _releaseFailures?.Remove(released);
+            }
+        }
 
         /// <summary>Ready を固定する。観測はまだ。</summary>
         internal void FixReady() => HasReachedReady = true;

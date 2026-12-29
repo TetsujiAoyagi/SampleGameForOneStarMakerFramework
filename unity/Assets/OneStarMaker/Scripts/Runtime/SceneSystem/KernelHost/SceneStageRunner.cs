@@ -119,7 +119,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 // factory が失敗した個体でも、途中で Scene 所有に取った asset を返す。
                 // 返却や破棄の中で Director が閉じても、始めた撤去の最後の段は観測に残す（閉じた後の例外で抜けた時を除く）。
-                SceneLifecycleManager? leaving = node.Lifecycle?.State == SceneState.AfterUnloading ? node.Lifecycle : null;
+                // 終わった個体のやり直しでは残さない（隔離の間の時間を、段の所要に数えない）。
+                SceneLifecycleManager? leaving = !node.Instance.IsEnded && node.Lifecycle?.State == SceneState.AfterUnloading
+                    ? node.Lifecycle : null;
                 _assets.ReleaseScene(identity);
                 if (DisposeScene(node))
                 {

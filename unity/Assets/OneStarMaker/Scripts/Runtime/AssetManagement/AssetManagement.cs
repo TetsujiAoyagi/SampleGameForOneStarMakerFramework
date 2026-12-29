@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetDescriptions;
@@ -25,6 +26,9 @@ namespace OneStarMaker.Runtime.AssetManagement
         private long _sceneLoadGeneration;
         private int _releaseAllDepth;
 
+        /// <summary>走っている <see cref="ReleaseScene"/> か <see cref="ReleaseAll"/> が、返却の失敗を集める先。無ければ失敗はそのまま投げる。</summary>
+        private ReturnFailures? _returnFailures;
+
         /// <summary>
         /// key の共有をしない backend 呼び出し（Scene ロードと Instantiate）のうち、await 中のものの数。
         /// これらは <see cref="_inFlight"/> に載らないが、封じる前の backend で完了して registry に入りうるので、
@@ -45,10 +49,9 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         public AssetManagement(MemoryBudgetConfig? budgetConfig)
         {
-            var backend = new AddressableBackend();
-            _backend = backend;
+            _backend = new AddressableBackend();
             _cache = budgetConfig != null
-                ? new AssetResidentCache(budgetConfig, budgetConfig.HalfLifeSeconds, backend.Release)
+                ? new AssetResidentCache(budgetConfig, budgetConfig.HalfLifeSeconds, ReleaseBackend)
                 : null;
         }
 
@@ -301,7 +304,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             }
 
             var last = _registry.Release(acquisition);
-            if (last != null) ReleaseOrStore(last);
+            if (last != null) ReleaseOrStore(last, _sceneLoadGeneration);
         }
 
         /// <inheritdoc/>
@@ -317,10 +320,28 @@ namespace OneStarMaker.Runtime.AssetManagement
                     " 先に UnloadSceneAsync するか、teardown なら ReleaseAll を使ってください。");
             }
 
-            foreach (var loaded in _registry.ReleaseSceneOwned(sceneIdentity))
+            var unreturned = _registry.TakeUnreturned(sceneIdentity);
+            var outer = _returnFailures;
+            var failures = _returnFailures = new ReturnFailures(sceneIdentity, _sceneLoadGeneration);
+            try
             {
-                ReleaseOrStore(loaded);
+                // 前に返せなかった物は、もう誰の取得でもないので cache へ入れず、backend へ直接返す。
+                foreach (var asset in unreturned)
+                {
+                    ReleaseBackend(asset);
+                }
+
+                foreach (var loaded in _registry.ReleaseSceneOwned(sceneIdentity))
+                {
+                    ReleaseOrStore(loaded, failures.Generation);
+                }
             }
+            finally
+            {
+                _returnFailures = outer;
+            }
+
+            failures.Throw();
         }
 
         /// <inheritdoc/>
@@ -373,21 +394,36 @@ namespace OneStarMaker.Runtime.AssetManagement
             ReleaseAllAssetsNow();
         }
 
+        /// <summary>全部返す。返せない物が在っても最後まで進み、失敗は 1 件ずつログする（もう誰も返しに来ない）。</summary>
         private void ReleaseAllAssetsNow()
         {
-            foreach (var loaded in _registry.ReleaseAllAssets())
+            var outer = _returnFailures;
+            _returnFailures = new ReturnFailures(null, _sceneLoadGeneration);
+            try
             {
-                ReleaseBackend(loaded.Backend);
-            }
+                foreach (var loaded in _registry.ReleaseAllAssets())
+                {
+                    ReleaseBackend(loaded.Backend);
+                }
 
-            _cache?.Clear();
+                _cache?.Clear();
+                foreach (var asset in _registry.TakeAllUnreturned())
+                {
+                    ReleaseBackend(asset);
+                }
+            }
+            finally
+            {
+                _returnFailures = outer;
+            }
         }
 
         internal void NotifyGameObjectDestroyed(ulong gameObjectInstanceId)
         {
+            var generation = _sceneLoadGeneration;
             foreach (var loaded in _registry.ReleaseGameObjectOwned(gameObjectInstanceId))
             {
-                ReleaseOrStore(loaded);
+                ReleaseOrStore(loaded, generation);
             }
         }
 
@@ -445,12 +481,13 @@ namespace OneStarMaker.Runtime.AssetManagement
             return false;
         }
 
-        private void ReleaseOrStore(AssetRegistry.LoadedAsset loaded)
+        /// <param name="generation">返却を始めた時の世代。途中で <see cref="ReleaseAll"/> が走っていたら、cache に残さず返す（もう誰も空けない）。</param>
+        private void ReleaseOrStore(AssetRegistry.LoadedAsset loaded, long generation)
         {
-            if (_cache != null && !loaded.IsInstance)
+            if (_cache != null && !loaded.IsInstance && IsSceneLoadCurrent(generation))
             {
-                _cache.Store(loaded.Key, loaded.Type, loaded.Backend,
-                    loaded.Backend is IContentDirectoryToken ? ReleaseBackend : null);
+                // cache が後で追い出す時も、入れ替える時も、返却は ReleaseBackend を通す（失敗した asset がどれかを、そこで捕らえる）。
+                _cache.Store(loaded.Key, loaded.Type, loaded.Backend, ReleaseBackend);
             }
             else
             {
@@ -460,13 +497,57 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         private void ReleaseBackend(IBackendAsset asset)
         {
-            if (_contentDirectory != null && asset is IContentDirectoryToken)
+            var failures = _returnFailures;
+            try
             {
-                _contentDirectory.Release(asset);
-                return;
+                if (_contentDirectory != null && asset is IContentDirectoryToken)
+                {
+                    _contentDirectory.Release(asset);
+                }
+                else
+                {
+                    _backend.Release(asset);
+                }
+            }
+            catch (Exception ex) when (failures != null)
+            {
+                failures.Add(ex);
+                // 返却の中で ReleaseAll が走っていたら、もう次の ReleaseScene は来ないので控えない。
+                if (failures.Scene != null && IsSceneLoadCurrent(failures.Generation))
+                {
+                    _registry.KeepUnreturned(failures.Scene, asset);
+                }
+            }
+        }
+
+        /// <summary>1 回の返却の間に起きた失敗。1 つの失敗で、残りの返却を止めないために集める。</summary>
+        private sealed class ReturnFailures
+        {
+            private List<Exception>? _failures;
+
+            /// <param name="scene">返せなかった asset を控える Scene。null なら控えず、失敗をその場でログする。</param>
+            internal ReturnFailures(string? scene, long generation)
+            {
+                Scene = scene;
+                Generation = generation;
             }
 
-            _backend.Release(asset);
+            internal string? Scene { get; }
+
+            internal long Generation { get; }
+
+            internal void Add(Exception failure)
+            {
+                if (Scene == null) Debug.LogException(failure);
+                else (_failures ??= new List<Exception>(1)).Add(failure);
+            }
+
+            internal void Throw()
+            {
+                if (_failures == null) return;
+                if (_failures.Count == 1) ExceptionDispatchInfo.Capture(_failures[0]).Throw();
+                throw new AggregateException("Returning the assets of scene '" + Scene + "' failed.", _failures);
+            }
         }
 
         private void AttachDestroyReleaseIfNeeded(AssetOwner owner)

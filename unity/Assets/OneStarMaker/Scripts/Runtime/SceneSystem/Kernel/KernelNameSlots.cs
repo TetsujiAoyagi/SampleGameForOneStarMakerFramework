@@ -8,7 +8,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     {
         Free = 0,
         Held,
-        /// <summary>解放に失敗した名前。この名前への Add は拒否し、枠を待つ個体は失敗する。</summary>
+        /// <summary>解放に失敗した名前。この名前への Add は拒否し、枠を待つ個体は失敗する。実体が消えたら Reopen で空きに戻る。</summary>
         Quarantined,
     }
 
@@ -177,6 +177,18 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         internal void Quarantine(int name) => _states[name] = KernelSlotState.Quarantined;
+
+        /// <summary>隔離を解いて空きに戻す。隔離でないか、解放に失敗した個体がまだ枠を持っていれば、何もせず偽。</summary>
+        internal bool Reopen(int name)
+        {
+            if (!IsQuarantined(name) || _holders[name] != null)
+            {
+                return false;
+            }
+
+            _states[name] = KernelSlotState.Free;
+            return true;
+        }
 
         /// <summary>個体が終わった。待ちの列から外し、まだ持っていれば持ち主を外す（隔離はそのまま）。</summary>
         internal void Leave(KernelInstance instance)

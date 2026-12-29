@@ -54,13 +54,17 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
 
         public async UniTask UnloadSceneAsync(IBackendScene scene, CancellationToken ct)
         {
-            // 通常 gameplay Unload の防衛:
-            // Scene.IsValid だけ見ると、Play Mode 終了直後などで
-            // Unity Scene はまだ Valid に見えても Addressables の handle マップが消えていることがある。
-            // その状態で UnloadSceneAsync(SceneInstance) すると「Cannot find handle for scene」になる。
-            // ロード時に保持した AsyncOperationHandle の IsValid と isLoaded を見てから Unload する。
-            if (scene is not AddressableScene addressableScene || !addressableScene.CanUnloadViaAddressables)
+            if (scene is not AddressableScene addressableScene || !addressableScene.Scene.IsValid())
             {
+                return;
+            }
+
+            // handle を使えるのは、handle が有効で、Scene が load 済みの時だけ。Unity が unload を始めなくても Addressables は handle を返し、
+            // ロードの handle を手放すので、やり直しではここを通れない（無効な handle の unload は「Cannot find handle for scene」になる）。
+            // その時は、控えた Scene を直接外す。
+            if (!addressableScene.CanUnloadViaAddressables)
+            {
+                await UnitySceneUnload.RunAsync(addressableScene.Scene);
                 return;
             }
 
@@ -69,6 +73,7 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
                 addressableScene.Handle,
                 UnloadSceneOptions.None);
             await AwaitHandle(unloadHandle, ct);
+            UnitySceneUnload.ThrowIfRemains(addressableScene.Scene);
         }
 
         public async UniTask<IBackendInstance> InstantiateAsync(
@@ -142,7 +147,11 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             public AddressableScene(AsyncOperationHandle<SceneInstance> handle)
             {
                 _handle = handle;
+                Scene = handle.Result.Scene;
             }
+
+            /// <summary>ロードした Unity の Scene。handle が無効になった後も、消えたかをこれで見る。</summary>
+            public Scene Scene { get; }
 
             /// <summary>ロード時の Addressables ハンドル。Unload はこれを正とする。</summary>
             public AsyncOperationHandle<SceneInstance> Handle => _handle;
@@ -153,7 +162,7 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
 
             /// <summary>
             /// Addressables.UnloadSceneAsync を安全に呼べるか。
-            /// handle が無効、または Unity Scene が既に unloaded なら false。
+            /// handle が無効か、Unity の Scene が load 済みでない（無い、ロードか unload の途中）なら false。
             /// </summary>
             public bool CanUnloadViaAddressables =>
                 _handle.IsValid()

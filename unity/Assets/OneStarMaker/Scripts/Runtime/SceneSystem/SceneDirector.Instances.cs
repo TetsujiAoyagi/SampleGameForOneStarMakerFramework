@@ -2,6 +2,7 @@
 
 using System;
 using System.Threading;
+using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using R3;
 
@@ -103,6 +104,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             return _kernelHost.Remove(found, ct, options?.TelemetryLevel ?? TelemetryLevel.Summary);
+        }
+
+        /// <inheritdoc />
+        public UniTask<bool> RetryRelease(ISceneInstance scene, CancellationToken ct = default)
+        {
+            if (scene == null)
+            {
+                throw new ArgumentNullException(nameof(scene));
+            }
+
+            return _kernelHost.RetryRelease(OwnInstance(scene, nameof(scene)), ct);
         }
 
         /// <inheritdoc />
