@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B の差し戻し修正完了、発見 C・独立レビュー C′ の修正差分確認待ち`
+- status: `GT 指摘の Phase B 修正完了、修正差分レビューと再検証待ち`
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `68036e1b6b04536572f92820528214ef5bb6fc8f`
-- implementation head commit: `4529cf1a8dc54c99dadbc17d822b576b308e964c`
+- implementation head commit: `4b7e95f2d8a92abb76032f756f7cfea733a7a5f8`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - A3 後の例外承認（revision 6）: 2026-12-30、owner が判定 C の全工程で、必須の確認が済んだ後の終了 stall の受容を承認した。SG E1 の publish 完了後の期限前停止も承認済み。適用条件は [§5 の終了 stall 例外](#第5巡-判定-c-の終了-stall-例外revision-6)、承認の原文は §6。revision 4 の他の判定条件と時間枠を引き継ぐ。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
@@ -17,7 +17,7 @@
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
 - Phase B result snapshot: 差し戻し前の固定入力は両担当で取得・閲覧済み。差し戻し修正のオフライン実行原本を同一 PC に保持。修正差分と原本の固定入力は発見 C と独立レビューへ別案内で渡し、受取時に照合する。
-- 判定 C evidence bundle / C′ blind bundle: 受け入れ判定が成立する証拠一式と C′ 用の bundle は未生成。再開用に第4巡の選択原本を同一 PC でローカル固定し、別セッションで取得と閲覧を確認済み。
+- 判定 C evidence bundle / C′ blind bundle: 第5巡の先行判定原本は同一 PC にローカル固定済み。取得案内を別に保持。最終判定一式と C′ 証拠監査用の bundle は再検証後に作る。第4巡の原本と取得確認を保持する。
 - 引継ぎ票: 次は発見 C と独立レビューの修正差分確認。両担当へ固定入力を別々に渡す。独立レビューには自身の指摘への決定記録と固定資料を渡す。修正差分の収束と現公開 head の CI 成功を確認してから、実装から独立した判定 C セッションへ渡す。終了 stall の例外は §5、実行承認と起動前手順は §6、第4巡の判定と先行 GT の実績は §7。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
 
 ## 1. 目的と対象外
@@ -410,6 +410,11 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - Play、選択、取得、cache、Verify/受領などの新規操作で必須 asset の存在を main thread 上で確認する。同じ登録の下で asset が復旧すれば次の操作が成立する。受理済みの所有で動く後始末と公開境界を維持する。S4-3d の barrier は既存の引数なし `DefaultPorts` を指定する。
 - 固定実装で契約監査は C# 1,219 件、エラー・警告各0。監査 fixture 48件成功、文書監査はエラー0・既存警告8、S4-3d dry-run は全11 case が順序どおり成功。初回の dry-run は実行環境の一時 path の予算超過で起動前に停止し、標準一時領域で成功した。Unity Editor、NUnit、Build の実行は判定 C に残す。
 
+#### 判定 C の GT 指摘の差し戻し修正
+
+- `4b7e95f2d8a92abb76032f756f7cfea733a7a5f8`。cache の worker admission で host を再確認して操作を断ったとき、既存の操作未開始の説明と型付きの拒否を維持し、host の理由と次の操作を併記する。変更は `CacheWindowController` の完了表示1行。store の開始条件と既存テストの条件を維持する。
+- 契約監査は C# 1,219 件でエラー・警告各0、監査 fixture 48件成功、文書監査はエラー0・既存警告8、`git diff --check` 成功。Unity、NUnit、Build は未実行。
+
 #### 次の判定 C の起動前
 
 1. develop を取り込んだ implementation base/head を §0 と PR で照合する。発見 C と独立レビューの収束、および現公開 head の Offline checks・PR base を含む CI の成功を確認してから別セッションで判定 C を始める。owner 承認は F 系50分（F2 Build/publish/install は一回・25分以内）、R1/R2 20分、FT 25分、描画あり69クラスの GT 55分、SG 180分、計330分。凍結 §5 の発動条件を満たす場合だけ GT base/head 各一回・各15分を追加し、合計360分まで。以前の原本・回数・実費を累積として残す。
@@ -476,9 +481,15 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 
 - develop 取り込み後の実装 `d8329f595722d00dfa260a530dff9c93facd6d49` で、発見 C と独立レビューが別の新規セッションで所見を記録し、取得・原本の閲覧後に照合した。compile/import 中の拒否経路、操作前の asset 検査、S4-3d barrier の反射参照を Phase B 適応へ差し戻した。公開 `44141a1dae33da98caa7d27bd463b046144eb136` の PR checks 24/24 成功。修正差分のレビューと新公開 head の CI が残る。判定 C の新規実行0回。
 
+- 実装 `4529cf1a8dc54c99dadbc17d822b576b308e964c` への修正差分レビューは収束。公開 `c47d645f195eb2a5826e6f5e0d36b5f015c91610` の PR checks 25/25 成功後に正式判定 C を実行した。`develop` の #384 は独立した外部ツールと文書であり、固定した Unity・設定・検証手順への変更は無い。
+- **NO-GO。** F0/F1/F2（同一 RunId `c-20261230-r5-judgment-f`）、R1/R2、FT の必須観測が成立。F2 の Editor は必須の Built 観測と Play 退出後に終了停滞し、revision 6 の停止証明・復元を確認。F 系703.20秒、R1/R2 178.88秒、FT 110.95秒。原記録は当該の実装 SHA で保持する。
+- GT は描画あり69クラス、1,030 leaf のうち1,029件 Passed、`CacheWindowTests.WorkerRechecksHostBeforeOpeningStore` の1件 Failed。拒否結果の `did not start` の期待が満たされず（AC3）、後続の store 呼出数と bytes の対照は未到達。884.09秒。閉じた XML の後に残留した当該 PID を停止し、元結果の step `failed`・exit 1 と停止・復元の原本を保持。凍結済み既知失敗の条件付き比較、SG、全回帰ゲートの実行は0回。
+- 修正適用後は、両担当の差分確認と現公開 head の CI の成功を照合する。F 系と R1/R2 は変更範囲と原本の照合で再利用を判断する。FT・GT は必須限定 EditMode のため、新 head で各1回の再実行を owner に確認する。SG は GT の確認後に初回枠で実行する。
+
 ## 8. Phase C′
 
 - 独立レビュー: 第5巡の develop 取り込み後の固定実装 `d8329f595722d00dfa260a530dff9c93facd6d49` は、PR や他担当の所見を継承しない新規 Codex セッションが確認した。発見 C も OpenAI のモデル系列を使ったため、共通の盲点がありうる。修正差分の再レビューは未実施。本人の決定記録と所見を含まない Phase B 結果、固定差分、検査原本、F0 起動前の固定手順を専用案内で渡す。
+- 独立レビューの修正差分確認は `4529cf1a8dc54c99dadbc17d822b576b308e964c` で収束した。GT 指摘の修正差分を新しい固定 head で再確認する。
 - 証拠の監査: 未実施。第5巡の判定 C の必須証拠が揃ってから開始する。
 
 ## 9. Phase D
