@@ -305,16 +305,19 @@ function New-OuterGit {
 }
 function Get-OuterState {
     param([string]$Outer)
-    $config = @('.git/config', '.git/config.worktree', '.git/info/sparse-checkout' | ForEach-Object { $path = Join-Path $Outer $_; [IO.File]::Exists($path) ? [IO.File]::ReadAllText($path) : '-' })
-    (@(Git $Outer @('status', '--porcelain', '-z')) + $config + @((Get-WorkingFile (Join-Path $Outer 'Assets')).GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join "`n"
+    Get-NulList (Git $Outer @('status', '--porcelain', '-z')) | ForEach-Object { "status: $_" }
+    Get-OuterGitContent $Outer
+    (Get-WorkingFile (Join-Path $Outer 'Assets')).GetEnumerator() | ForEach-Object { "実ファイル: Assets/$($_.Name) = $($_.Value)" }
 }
 
 Invoke-Case '外側の Git 作業コピーの中へ置く' {
-    $case = New-GitCase; $outer = New-OuterGit $case
+    $case = New-GitCase; $outer = New-OuterGit $case; $before = Get-OuterGitContent $outer
     $null = Get-Town $case (Join-Path $outer 'Assets/new')
     Assert-Set @('?? Assets/new/') (Get-NulList (Git $outer @('status', '--porcelain', '-z'))) '外側の status'
+    Assert-Set $before (Get-OuterGitContent $outer) '外側の設定と追跡ファイル'
     $null = Get-Town $case (Join-Path $outer 'Assets/ignored')
     Assert-Set @('?? Assets/new/') (Get-NulList (Git $outer @('status', '--porcelain', '-z'))) '外側が無視している保存先'
+    Assert-Set $before (Get-OuterGitContent $outer) '無視している保存先へ置いた後の、外側の設定と追跡ファイル'
     Assert-WorkingFile (Join-Path $outer 'Assets/ignored') $case.Material $townFiles
 }
 
@@ -325,7 +328,7 @@ Invoke-Case '外側の Git が管理している名前を拒む' {
     [IO.Directory]::Delete((Join-Path $outer 'Assets/Art'), $true)
     $before = Get-OuterState $outer
     Assert-Failure (Invoke-Checkout $config background town (Join-Path $outer 'Assets/Art')) '管理しています' (Join-Path $outer 'Assets/Art')
-    Assert ((Get-OuterState $outer) -ceq $before) '削除の作業中の外側が変わった'
+    Assert-Set $before (Get-OuterState $outer) '削除の作業中の外側が変わった'
     # sparse でディスクに無い。
     $null = Git $outer @('checkout', '-q', '--', '.')
     $null = Git $outer @('sparse-checkout', 'set', '--no-cone', '/*', '!/Assets/Art/', '!/Assets/Ärt2/')
@@ -334,7 +337,7 @@ Invoke-Case '外側の Git が管理している名前を拒む' {
         $destination = Join-Path $outer "Assets/$name"
         Assert (-not [IO.Path]::Exists($destination)) "$name がディスクに在り、対照にならない"
         Assert-Failure (Invoke-Checkout $config background town $destination) '管理しています' $destination
-        Assert ((Get-OuterState $outer) -ceq $before) "$name で外側が変わった"
+        Assert-Set $before (Get-OuterState $outer) "$name で外側が変わった"
     }
 }
 
@@ -348,7 +351,7 @@ Invoke-Case '入れ子の Git の、外側だけが管理している名前を�
     $before = Get-OuterState $outer; $trace = Join-Path $case.Folder 'trace.json'
     foreach ($name in 'Art', 'art') {
         Assert-Failure (Invoke-Checkout $config background town (Join-Path $inner $name) @{ GIT_TRACE2_EVENT = $trace }) '管理しています: Assets/Art/' (Join-Path $inner $name)
-        Assert ((Get-OuterState $outer) -ceq $before) "$name で外側が変わった"
+        Assert-Set $before (Get-OuterState $outer) "$name で外側が変わった"
     }
     $names = Get-TraceName $trace
     Assert ('ls-files' -in $names -and 'ls-remote' -notin $names) '取得元へ接続した'
@@ -382,7 +385,7 @@ Invoke-Case 'clone の後の失敗でも外側は変わらない' {
     $case = New-GitCase; $outer = New-OuterGit $case; $before = Get-OuterState $outer
     $config = Save-Config $case.Folder (Get-PathConfig (Get-GitSource $case) @('town/none/'))
     Assert-Failure (Invoke-Checkout $config r p (Join-Path $outer 'Assets/new')) '取得元に無い' (Join-Path $outer 'Assets/new')
-    Assert ((Get-OuterState $outer) -ceq $before) '外側が変わった'
+    Assert-Set $before (Get-OuterState $outer) '外側が変わった'
 }
 
 Invoke-Case 'Git の起動関数は外側を見つけない' {
@@ -391,7 +394,7 @@ Invoke-Case 'Git の起動関数は外側を見つけない' {
     $before = Get-OuterState $outer
     $message = try { $null = Invoke-Git $plain @('sparse-checkout', 'set', '--no-cone', '--stdin') -SearchLimit (Split-Path $plain) -InputBytes ([Text.Encoding]::UTF8.GetBytes("/none/`n")); $null } catch { $_.Exception.Message }
     Assert ($message -match 'not a git repository') "外側を見つけた: $message"
-    Assert ((Get-OuterState $outer) -ceq $before) '外側が変わった'
+    Assert-Set $before (Get-OuterState $outer) '外側が変わった'
     # 上限の無い読み取りは外側を見つける。上の失敗が、上限の効果である事の確認である。
     Assert ((Invoke-Git $plain @('rev-parse', '--show-prefix') -ReadOuter).Text.Trim() -ceq 'Assets/plain/') '対照で外側が見つからない'
 }

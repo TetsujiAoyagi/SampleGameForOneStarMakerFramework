@@ -195,6 +195,16 @@ function Get-WorkingFile {
     $files
 }
 
+# 外側の追跡ファイルの内容。値は SHA-256。ディスクに無い事も値として比べる。
+function Get-TrackedFile { param([string]$Outer, [string[]]$Paths) foreach ($path in $Paths) { $file = Join-Path $Outer $path; "$path = $([IO.File]::Exists($file) ? (Get-Sha256 ([IO.File]::ReadAllBytes($file))) : '無し')" } }
+
+# 外側の Git の設定と追跡ファイル。公開に成功しても変わらない物だけで、未追跡の 1 項目が増える status は含めない。
+function Get-OuterGitContent {
+    param([string]$Outer)
+    foreach ($name in '.git/config', '.git/config.worktree', '.git/info/sparse-checkout') { $path = Join-Path $Outer $name; "$name = $([IO.File]::Exists($path) ? [IO.File]::ReadAllText($path) : '無し')" }
+    Get-TrackedFile $Outer (Invoke-Process 'git' @('ls-files', '-z') $Outer).Out.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+}
+
 function Assert-WorkingFile {
     param([string]$Root, $Material, [string[]]$Paths)
     $actual = Get-WorkingFile $Root

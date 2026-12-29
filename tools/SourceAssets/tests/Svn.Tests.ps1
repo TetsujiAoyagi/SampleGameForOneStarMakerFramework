@@ -125,9 +125,10 @@ Invoke-Case '外側の Git 作業コピーの中へ置く' {
     $null = Invoke-Process 'git' @('init', '-q', $outer)
     Write-Content $outer 'Assets/keep.bin' (New-Content 'keep')
     $null = Invoke-Process 'git' @('add', '-A') $outer
-    $before = (Invoke-Process 'git' @('status', '--porcelain') $outer).Out
+    $before = (Invoke-Process 'git' @('status', '--porcelain') $outer).Out; $content = Get-OuterGitContent $outer
     $null = Get-Example $case 'background/town' (Join-Path $outer 'Assets/new')
     Assert ((Invoke-Process 'git' @('status', '--porcelain') $outer).Out -ceq "${before}?? Assets/new/`n") '外側の status'
+    Assert-Set $content (Get-OuterGitContent $outer) '外側の設定と追跡ファイル'
 }
 
 function New-OuterSvn {
@@ -140,18 +141,31 @@ function New-OuterSvn {
     $outer
 }
 
+# 外側の SVN の、全 node の URL・版・深さ・予約と、追跡ファイル。公開に成功しても変わらない物だけである。
+# 除外した名前は比べない。そこへ公開すると、svn info は外側の登録の代わりに、公開した作業コピーを答える。
+function Get-OuterSvnContent {
+    param([string]$Outer)
+    $nodes = @(([xml](Svn $Outer @('info', '--xml', '-R', '.'))).info.entry)
+    $nodes = @($nodes | Where-Object { $_.'wc-info'.'wcroot-abspath' -ceq $nodes[0].'wc-info'.'wcroot-abspath' -and $_.'wc-info'.depth -cne 'exclude' })
+    foreach ($node in $nodes) { "$($node.path): $($node.url) 版 $($node.revision) 深さ $($node.'wc-info'.depth) 予約 $($node.'wc-info'.schedule)" }
+    Get-TrackedFile $Outer @($nodes | Where-Object kind -eq 'file' | ForEach-Object path)
+}
+
 Invoke-Case '外側の SVN 作業コピーの中へ置く' {
-    $case = New-SvnCase; $outer = New-OuterSvn $case
+    $case = New-SvnCase; $outer = New-OuterSvn $case; $before = Get-OuterSvnContent $outer
     $null = Get-Example $case 'background/town' (Join-Path $outer 'Assets/new')
     Assert-Set @('? Assets\new') (Get-StatusLine $outer) '外側の status'
+    Assert-Set $before (Get-OuterSvnContent $outer) '外側の node と追跡ファイル'
     # 深さで除外した名前は、外側が管理していない物として通す。
-    $null = Svn $outer @('update', '-q', '--set-depth', 'exclude', 'Assets/Far')
+    $null = Svn $outer @('update', '-q', '--set-depth', 'exclude', 'Assets/Far'); $before = Get-OuterSvnContent $outer
     $null = Get-Example $case 'sound/town' (Join-Path $outer 'Assets/Far')
     Assert-Set @('? Assets\new', '? Assets\Far') (Get-StatusLine $outer) '除外した場所へ置いた後の外側の status'
+    Assert-Set $before (Get-OuterSvnContent $outer) '除外した場所へ置いた後の、外側の node と追跡ファイル'
     # 外側が管理していないフォルダの下も通す。
     [void][IO.Directory]::CreateDirectory((Join-Path $outer 'Assets/loose'))
     $null = Get-Example $case 'sound/town' (Join-Path $outer 'Assets/loose/in')
     Assert-Set @('? Assets\new', '? Assets\Far', '? Assets\loose') (Get-StatusLine $outer) '管理外のフォルダの下'
+    Assert-Set $before (Get-OuterSvnContent $outer) '管理外のフォルダの下へ置いた後の、外側の node と追跡ファイル'
 }
 
 Invoke-Case '入れ子の SVN では、内側の作業コピーが管理を受け持つ' {
