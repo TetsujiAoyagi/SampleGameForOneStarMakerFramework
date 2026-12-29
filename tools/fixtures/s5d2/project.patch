@@ -186,7 +186,7 @@ diff --git a/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs b/unity
 new file mode 100644
 --- /dev/null
 +++ b/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,152 @@
 +#nullable enable
 +
 +using System;
@@ -323,7 +323,7 @@ new file mode 100644
 +            });
 +        }
 +
-+        public static void Publish()
++        public static string Publish()
 +        {
 +            WriteMarker("built-marker");
 +            try
@@ -331,7 +331,9 @@ new file mode 100644
 +                var result = HarborPlayProvider.Build(HarborPlayProvider.Declaration);
 +                var path = ContentTransportPublisher.Publish(result, Path.Combine(HarborPlayProvider.OutputRoot, "transport", result.Identity));
 +                var head = ContentOriginHeadWriter.Write(path);
-+                File.WriteAllText("UserSettings/HarborPublish.json", JsonSerializer.Serialize(new { identity = result.Identity, path, head }));
++                var published = JsonSerializer.Serialize(new { identity = result.Identity, path, head });
++                File.WriteAllText("UserSettings/HarborPublish.json", published);
++                return published;
 +            }
 +            finally { WriteMarker("source-marker"); }
 +        }

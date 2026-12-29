@@ -67,22 +67,50 @@ return System.Text.Json.JsonSerializer.Serialize(new {
     }
 }
 
+function Invoke-FixtureOperation([object]$Context, [object]$Session, [string]$Name, [string]$Code, [int]$TimeoutMs) {
+    $key = "OSM.S5d2.$([Guid]::NewGuid().ToString('N'))"
+    $send = @"
+const string key = "$key";
+var startedUtc = System.DateTime.UtcNow.ToString("O");
+UnityEditor.SessionState.SetString(key, "started");
+string RunFixtureOperation() {
+$Code
+}
+void SaveResult(string status, string value) {
+    UnityEditor.SessionState.SetString(key, System.Text.Json.JsonSerializer.Serialize(new {
+        status, value, startedUtc, finishedUtc = System.DateTime.UtcNow.ToString("O")
+    }));
+}
+try
+{
+    if (UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ||
+        UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+        throw new System.InvalidOperationException("The fixture Editor is no longer idle.");
+    SaveResult("completed", RunFixtureOperation());
+}
+catch (System.Exception ex) { SaveResult("failed", ex.ToString()); }
+return "fixture operation returned";
+"@
+    # A response can time out while the Editor still runs the operation. Only the unique receipt is polled.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $sent = Send-ScenarioEditor $Context $Session -Code $send
+    Write-ScenarioRecord $Context @{ step='fixture-operation-sent'; operation=$Name; callId=$sent.CallId; answered=$sent.Answered }
+    $remaining = $TimeoutMs - [int]$clock.ElapsedMilliseconds
+    if ($remaining -le 0) { throw "Fixture operation $Name exhausted its observation window." }
+    $read = "return UnityEditor.SessionState.GetString(`"$key`", `"`");"
+    $result = Wait-ScenarioEditor $Context $Session -TimeoutMs $remaining -Code $read -Until {
+        param($value) $value -match '^\{'
+    }
+    $receipt = $result | ConvertFrom-Json -AsHashtable
+    Write-ScenarioRecord $Context @{ step='fixture-operation-ended'; operation=$Name; status=$receipt['status']
+        startedUtc=$receipt['startedUtc']; finishedUtc=$receipt['finishedUtc'] }
+    if ($receipt['status'] -cne 'completed') { throw "Fixture operation $Name failed. $($receipt['value'])" }
+    return [string]$receipt['value']
+}
+
 function Initialize-Fixture([object]$Context, [object]$Session, [string]$ExpectedHost) {
     Initialize-EditorState $Context $Session
-    [void](Send-ScenarioEditor $Context $Session -Code @'
-const string key = "OSM.S5d2.FixturePreparation";
-UnityEditor.SessionState.EraseString(key);
-UnityEditor.EditorApplication.delayCall += () =>
-{
-    try { UnityEditor.SessionState.SetString(key, PlayEntryFixture.HarborFixtureEditor.Prepare()); }
-    catch (System.Exception ex) { UnityEditor.SessionState.SetString(key, "error: " + ex.Message); }
-};
-return "fixture preparation scheduled";
-'@)
-    $prepared = Wait-ScenarioEditor $Context $Session -TimeoutMs 120000 -Code @'
-return UnityEditor.SessionState.GetString("OSM.S5d2.FixturePreparation", "");
-'@ -Until { param($value) ![string]::IsNullOrWhiteSpace($value) }
-    if ($prepared -like 'error:*') { throw $prepared }
+    $prepared = Invoke-FixtureOperation $Context $Session 'prepare' 'return PlayEntryFixture.HarborFixtureEditor.Prepare();' 120000
     [void](Save-ScenarioArtifact $Context -Name 'fixture-prepared.json' -Content $prepared)
     if ($ExpectedHost -eq 'Ready') {
         [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorUtility.RequestScriptReload(); return "reload";')
@@ -354,24 +382,9 @@ Add-ScenarioCase $scenario -Name F2 -Checkout E -Patches $registered -After $res
     if ($session.DryRun) { return @{ DryRun=$true } }
     try {
         Initialize-Fixture $context $session Ready
-        [void](Send-ScenarioEditor $context $session -Code @'
-const string key = "OSM.S5d2.FixturePublish";
-UnityEditor.SessionState.EraseString(key);
-UnityEditor.EditorApplication.delayCall += () =>
-{
-    try
-    {
-        PlayEntryFixture.HarborFixtureEditor.Publish();
-        UnityEditor.SessionState.SetString(key, System.IO.File.ReadAllText("UserSettings/HarborPublish.json"));
-    }
-    catch (System.Exception ex) { UnityEditor.SessionState.SetString(key, "error: " + ex.Message); }
-};
-return "publish scheduled";
-'@)
-        $published = Wait-ScenarioEditor $context $session -Code @'
-return UnityEditor.SessionState.GetString("OSM.S5d2.FixturePublish", "");
-'@ -TimeoutMs 1500000 -Until { param($value) $value -match '"identity":' -or $value -like 'error:*' }
-        if ($published -like 'error:*') { throw $published }
+        $published = Invoke-FixtureOperation $context $session 'publish' 'return PlayEntryFixture.HarborFixtureEditor.Publish();' 1500000
+        $manifest = $published | ConvertFrom-Json -AsHashtable
+        if (!$manifest['identity'] -or !$manifest['path']) { throw 'The fixture publish result has no identity or path.' }
         [void](Save-ScenarioArtifact $context -Name 'f2-publish.json' -Content $published)
         [void](Send-ScenarioEditor $context $session -Code @'
 UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
@@ -386,7 +399,7 @@ return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.P
         foreach ($row in $registeredRows) {
             [void](Save-ScenarioArtifact $context -Name "f2-receipt-$($row.Revision).json" -Path (Join-Path (Split-Path $row.path) 'receipt.json'))
         }
-        $publishPath = ($published | ConvertFrom-Json).path
+        $publishPath = $manifest['path']
         [void](Save-ScenarioArtifact $context -Name 'f2-transport.json' -Path (Join-Path $publishPath 'transport.json'))
         Invoke-PlayExit $context $session 'f2'
     }

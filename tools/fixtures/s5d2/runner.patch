@@ -2,12 +2,9 @@ diff --git a/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef
 new file mode 100644
 --- /dev/null
 +++ b/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,10 @@
 +{
 +  "name": "PlayEntryFixture.Runner",
-+  "references": [
-+    "UnityEngine.TestRunner"
-+  ],
 +  "optionalUnityReferences": [
 +    "TestAssemblies"
 +  ],
