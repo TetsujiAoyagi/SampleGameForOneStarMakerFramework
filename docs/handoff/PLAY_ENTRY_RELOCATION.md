@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A3 凍結済み（revision 1）。次は Phase B。
+- status: Phase B の実装固定、T0 と限定の修正確認を完了。次は発見 C と独立レビュー。
 - branch: codex/s5-d-play-entry
 - implementation base commit: 1d328ce9b348d16d484a6c37a99cca474efcac26
-- implementation head commit: 未固定
+- implementation head commit: acf9a17c1e5ea2351156b2bf818325810a46d169
 - A3 凍結記録: 2026-12-29、owner がこの作業の引継ぎ指示で `0c025a917a9636130992956adb73d1f12ac9e401` の S5-d1 revision 1 と §5 の検証計画・実行予算を承認。外部計画レビュー2巡の反映済み版。凍結に伴う設計・受け入れ条件の変更なし。
 - risk: high（公開 API と assembly 境界）
 - owner: root
 - created: 2026-12-29
 - expires: 2027-02-28 または Phase D
 - harvest to: Architecture 18 章、unity/Assets/README.md、EDITOR_WORKFLOW_PROGRAM §5
-- task: s5-d（d1）。tracked。Phase A snapshot の取得案内は進行役から B/C/C′ のローカル担当へ渡し、受取側で照合する。B result は B→C、evidence は判定 C→監査、blind bundle は進行役→C′。後続の証拠は未生成。所見は blind に渡さない。
-- 引継ぎ票: Phase B の新規担当。起動指示の凍結 commit、PR #379、clean な専用 worktree、§0 を照合し、§0〜§5 と固定仕様で d1 を実装する。Windows・指定 Unity・描画ありの限定 EditMode・ローカル Evidence 取得が必要。§5 の回数と予算を守り、凍結条件に影響する新事実は Phase A へ返す。
+- task: s5-d（d1）。tracked。Phase A snapshot はローカル固定済み（未昇格）、B が新規セッションで取得・照合済み。B result の原記録は進行役に引き渡し、snapshot と取得案内は進行役が発見 C 用に固定する。判定 evidence は判定 C から監査へ、blind bundle は進行役から C′ へ渡す。後続の evidence と取得案内は未生成。
+- 引継ぎ票: 発見 C と独立レビューの新規担当。発見 C は起動指示の引継ぎ commit、clean な専用 worktree、PR #379、§0 の implementation head と取得案内を照合してから完全差分を読む。独立レビューは進行役から所見を含まない固定入力を受け取る。該当するローカル Evidence の取得権限が必要。レビューが収束した後の判定 C は §5 の全10クラスと描画ありの実行条件で別担当が行う。固定版と取得案内が食い違えば引き継がない。
 
 ## 1. 目的と対象外
 
@@ -167,7 +167,21 @@ owner が既知の `-nographics` による VFX 25 件の Inconclusive を受容�
 
 ## 6. Phase B と動作確認
 
-未着手。
+2026-12-29。実装は新規の OpenAI Codex（GPT-6 系）セッション。検査10と smoke の生成・回収は同系列の実装補助が担当した。着手時に凍結 commit、clean な専用 worktree、Draft PR #379 とその base `develop` を照合した。Phase A の固定仕様を取得し、task、revision、base/head、manifest と同梱2文書の SHA-256 を照合した。固定仕様の取得から実装結果の記入まで約24分。
+
+- Framework の Materialization に、宣言の選択から型付きの実資産を使って plan と snapshot を準備する公開口を置いた。選択の元の要求と、追加資源の ExactlyOne はそれぞれの結果に保持する。合成は該当する全候補と依存閉包の衝突を調べてから一括で行う。
+- SampleGame の通常・単位・両 overlay・Player 経路を新しい準備口に接続した。両 overlay の Plan は base 型付きの呼出単位の delegate で実引数を検査する。単位の定義アセット数は公開の集計を使う。smoke の prefab は所有が確認できた専用 root だけで作成・回収し、build と回収が両方失敗した場合は両方の理由を保持する。
+- Selection と Materialization の製品 friend を削除し、source の検査10と実属性のテストを追加した。旧合成を使うテストはテスト用 adapter へ付け替えた。凍結条件を変える新事実はなかった。
+
+| 確認 | 実測と結果 |
+|---|---|
+| T0、実装 head `acf9a17c` | §5 の三本とも exit 0。contract-audit は検査1〜10、error 0・warning 0、15.44 秒。自己検査は39件成功、57.28 秒。docs-audit は既存の警告8件、4.66 秒。 |
+| T1 初回、修正前 `c53a34cb` | §5 の10クラス・122 leaf を起動前に記録し、Unity 6000.6.9f1、EditMode、描画ありで起動した。Unity の原ログで統合テストの名前空間参照に CS0234 を確認。XML は生成されず、runner・step は exit 1、watch は exit 0、強制停止なし。step は Unity log の共有違反を記録したため compiler error の詳細は原ログを正とする。監視179.01 秒、Unity process 174.04 秒。 |
+| T1 修正確認、実装 head `acf9a17c` | テストの adapter 呼出を完全修飾し、単位 batch fixture の定義 GUID を実際に単位所有が割り当てられる入力へ修正した。起点4クラスと変更先の `SampleGameUnitReleaseBatchTests` の計5クラスで、同じ Unity・EditMode・描画あり、watch 上限15分で実行した。事前一覧と XML の全78 leaf が一致し、78 Passed、failed・skipped・inconclusive 0。watch・runner・step・Unity は exit 0、自然終了で終了後の残存 process 0。監視151.71 秒、Unity process 146.77 秒、NUnit 45.31 秒。初回と合わせた監視実費は330.72 秒。 |
+
+修正後の B 実行で未観測の44 leaf は `Bs4FixtureComposerTests`、`SampleGameBootstrapContentComposerTests`、`PlayHostBoundaryTests`、`PlayHostBindingTests`、`SampleGameUnitLayoutTests`。判定 C は §5 の実行対象を用いる。`BuildContentDirectoryIntegrationTests` は元の引数を adapter に渡す変更で、修正確認の Unity 起動時にコンパイルした。Explicit の build/scenario と全回帰は対象外。動作確認は対象なし。
+
+T0 の標準出力・標準エラー・終了コード・所要と、両 T1 の起動記録・事前 leaf 一覧・watch/runner 記録・step・Unity log、および修正確認の XML と照合記録を別保管した。B result snapshot の保存と取得案内は進行役へ引き渡した。判定 C の結果は §7 に記録する。
 
 ## 7. Phase C
 
