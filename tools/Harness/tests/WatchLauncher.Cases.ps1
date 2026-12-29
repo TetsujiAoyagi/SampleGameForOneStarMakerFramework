@@ -41,7 +41,11 @@ function New-RunnerSignal {
 function Open-StatusReader($path) {
     [IO.File]::Open($path, 'Open', 'Read', [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
 }
-function Read-JsonFile($path) { [IO.File]::ReadAllText($path) | ConvertFrom-Json }
+# File.Move は名前を変えた後も DELETE 権限の handle を短い間持つ。Delete を共有しない ReadAllText は、その間に共有違反になる。
+function Read-JsonFile($path) {
+    $reader = [IO.StreamReader]::new((Open-StatusReader $path))
+    try { $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+}
 
 # 修正前の誤完了を再現するケースは、旧版に無い module に依存させない。
 if ($Filter -ne 'watch-status-held-exit') { Import-Module (Join-Path $repo 'tools/Harness/WatchLauncher.psm1') -Force }
