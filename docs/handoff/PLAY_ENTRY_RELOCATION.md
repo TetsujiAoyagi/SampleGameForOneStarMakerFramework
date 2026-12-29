@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C 停止`（第4巡の固定 head で必須条件が不成立、差し戻し上限に到達）
+- status: `Phase B 第5巡の修正完了、差分レビュー待ち`
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`
+- implementation head commit: `44ee935f4a2f2e6afe05f8a4b32475348693ecc5`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。
+- Phase B result snapshot: 初回版から第4巡まで同一 PC でローカル固定・受取確認済み。第5巡は35ファイルをローカル固定し、送信側で期待 SHA-256 による取得・全件の照合を確認。発見 C と独立レビューに別々の取得案内を渡し、受取側の取得確認は次のセッションで行う。
 - 判定 C evidence bundle / C′ blind bundle: 受け入れ判定が成立する証拠一式と C′ 用の bundle は未生成。再開用に第4巡の選択原本を同一 PC でローカル固定し、別セッションで取得と閲覧を確認済み。
-- 引継ぎ票: 次は owner による継続判断。§7 の第4巡判定と同一 PC の取得案内にある原本を使う。再開する場合は阻害した限定テストと検証配線の修正範囲を確定し、凍結条件に従って再レビューと影響する証拠の取得を行う。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
+- 引継ぎ票: 次は発見 C と独立レビュー。それぞれ固定入力から第5巡の修正差分を確認する。両レビューの収束後に、実装から独立した判定 C セッションへ渡す。第5巡の実行承認と起動前手順は §6、前回の原本と判定は §7。必須証拠が揃った後に別セッションの C′ 証拠監査へ進む。
 
 ## 1. 目的と対象外
 
@@ -325,6 +325,47 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 対象 head: `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`。F2 の全取得 receipt を短い連番名で保存し、各 revision・manifest digest・登録 path・原本との対応を同じ試行に記録する。修正は検証 driver の1ファイルのみで、実機の受け入れ条件を維持した。
 - Harness の実保存関数を通す長い revision と複数行の対照を含む3件、契約検査（C# 1,213 件、エラー・警告各 0）、固定 head の dry-run 6件が成功。Unity の実測は判定 C に残る。
 
+### 差し戻し第5巡
+
+- owner は 2026-12-30 に4巡の上限を超える本巡の修正を承認した。範囲は第4巡の GT / F2 / SG の阻害と、PR #383 の追加実装レビュー。設計、依存、公開 API、所有者、寿命、凍結した §5 の受け入れ条件を維持する。S4-5d・e は対象外。
+- 入力は引継ぎ `89c16e31271c16d9a3f9f97b71f165ff308853e4`、第4巡実装 `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`、公開先端 `9b57ecbeaf3c18de6b9b4a1101a65d32cdb424e0`。第5巡の実装は `44ee935f4a2f2e6afe05f8a4b32475348693ecc5`。第4巡の期待 SHA-256 を指定して fetch し、選択原本449件の hash、GT の XML と step の1,028 leaf、失敗17 leaf の ID、完全名、メッセージ、原ログを照合した。
+
+| 第4巡 GT XML ID | 分類と修正 |
+|---|---|
+| 4827、4828、4833、4837、4838 | 登録・再入の合成属性が Unity Mono の非 virtual な `AttributeType` で落ちた。属性を構築せず constructor の宣言型を照合し、重複では provider の構築数も検査する。 |
+| 6598 | cache の対照。必須欄の欠けた JSON は破損と判定され、budget の修復書込が Completed になった。正しい形の異版を使い、Refused、後続の観測、bytes を引き続き検査する。 |
+| 6634 | 取得の test worker が登録を介して `EditorApplication.isUpdating` を読んだ。製品の取得設定と同様に、main thread で取得元 ID を確定して渡す。進捗と次の操作でのリセットを照合する。 |
+| 7014、7373 | Scene 対照。未保存 Scene が残る EditMode で Additive 作成が失敗した。Single で作り一時資産に名前を付けて保存し、通常名・controller・判定と表示を検査する。終了時に元の Scene 構成を復元して一時資産を削除する。 |
+| 7356 | 製品 overlay 準備。選択が失敗したときに準備結果が残っていたため、検証を通った値だけを後段へ渡す。 |
+| 7369 | 再入の対照。凍結した入口は未準備を `PendingHost` として保持する。型付き理由と host・選択が未確定であることを検査する。 |
+| 7387 | 製品の表示。観測中の record と一致する active admission を `ExitingPlayMode` で解除し、観測の完了は既存の `EnteredEditMode` で行う。 |
+| 7573 | batch の失敗結果。例外詳細に含まれる引数名と JSON の成功用キーを区別し、成功用キーの不在を検査する。 |
+| 7623〜7626 | 製品の明示 Verify／受領。未準備・不正の拒否理由を既存の拒否欄にも保存し、後続処理へ進まない。未採用では保存しない。 |
+
+追加実装レビュー [#6550087970](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#pullrequestreview-6550087970) の対象は公開 `9b57ecbeaf3c18de6b9b4a1101a65d32cdb424e0` と実装 `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`。本文と行コメント6件の採否は第5巡実装 SHA に対応する。
+
+| 指摘 | 採否と根拠 |
+|---|---|
+| [5090046556](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090046556)、[5090046563](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090046563) | 採用。GT 7014 と 7373 で実際に失敗した Scene 作成を上表の手順に変更した。 |
+| [5090046575](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090046575) | 採用。F0 前の専用 checkout のレイアウト保全と既定への設定を下記で固定し、driver も起動前に同梱ファイルとの SHA-256 一致を検査する。窓0の前後比較を維持する。 |
+| [5090046593](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090046593) | 採用。Smoke/F0/F1/F2 の失敗時は元の例外を記録する経路を維持し、Play の退出観測を試みた後で Editor の自然終了を別途確認する。第4巡 F2 の停滞は Play 退出後に発生した。 |
+| [5090046604](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090046604) | 採用。Available かつ実 Registered 行ありを待ち、publish manifest、receipt、登録 path、Runtime wiring、実ロード、同じ press の退出を照合する。全 receipt の短い連番保存と Editor 終了検査を含む。 |
+| [5090046615](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383#discussion_r5090046615) | 採用。第5巡と新しい時間枠を記録。第4巡の双方の再レビュー原本は `192a49eb` から `7d3783ed` の修正差分を対象とし、§7・§8 と一致した。追加レビューの到着前の PR 状態を更新する。 |
+| 本文の Search 起動時索引 | 不採用。任意指摘。第4巡の F 系原本は索引の例外で停止しておらず、既存の比較条件を維持する。 |
+
+- SG は dry-run 側の空配列が PowerShell の出力列挙で null になり、E2E4 に空の patch path が1件渡った。明示的な空配列を維持し、本実行時に Prepare が用意した LF の patch を渡す。F 系、FT、GT、R1/R2、SG の Editor／batch／子 runner へ同じ `-UnityExe` を指定できる。
+- Harness の変更は既存の入力宣言内の module、driver、offline test。子 runner の既存引数を配線し、入力宣言はそのままに比較 digest を更新した。
+- 最初の限定 Smoke は `163ee61b688e76c0d8737211937c57f66b188057` の `b5-smoke`。専用 checkout に第4巡 F2 の Built 選択が保存されており、Source の実入場前に Built の通常 Scene 拒否を観測した。driver exit 1、259.754秒。失敗時の退出確認、Editor の自然終了、checkout の復元を確認し、原本と対象 SHA を保全した。最終実装では Smoke の押下前に公開 API で Source を選択して結果を採る。
+- 最終実装の `b5-finalsmoke` は93.874秒、driver exit 0。SampleGame assembly 0、`harbor` の Source、`InitTestSceneHarbor`、実ロード `source-marker`、Play Entry の窓1件を確認。同じ press の Edit Mode 復帰と Editor の handle signal・実 exit 0・forced=false、checkout の復元を確認した。正式な判定 C の証拠には B の Smoke を流用しない。
+- 契約監査は C# 1,213 件、エラー・警告各0。監査の fixture 48件、文書監査エラー0・警告8件、Harness の Scenario Unity offline 31件。Unity 6000.6.9f1 の Roslyn 設定で製品とテストの4 assembly をコンパイルした。4つの fixture patch と SG patch を独立 index でチェックし、5構成の10適用を確認。固定最終実装の dry-run は F 側6、R1/R2 側1、SG 側5、全て `base=ok` で Unity の起動なし。F2 は保存連番、登録0件、digest・path・receipt・実ロード・Runtime wiring の不一致、元の例外と終了エラーの保持を offline で点検した。Unity での必須 leaf と正式な実機証拠は判定 C に残る。
+
+#### 次の判定 C の起動前
+
+1. 発見 C と独立レビューの収束後、固定実装 head で実装とは別のセッションを始める。owner の新規承認は F 系50分（F2 Build/publish/install は一回・25分以内）、R1/R2 20分、FT 25分、描画あり69クラスの GT 55分、SG 180分、計330分。凍結 §5 の発動条件を満たす場合だけ GT base/head 各一回・各15分を追加し、合計360分まで。第4巡までの原本・回数・実費を累積として残す。自然終了条件と全回帰ゲートの扱いは §5 のとおり。
+2. Editor skill と Harness の native 終了 stall 停止規則を読む。短い登録済みの隔離 checkout を固定 SHA に揃え、clean・予約なし・lock なしを確認。直前に CIM で他の Unity・Build・Player・runner の順番待ちと残存子を確認する。Unity Hub の `6000.6.9f1/Editor/Unity.exe` のファイル版 `6000.6.9.9192743` と SHA-256 を、同一 PC の第4巡の取得原本と照合する。確認した絶対 path を3 driver の `-UnityExe` に渡す。R1/R2 と SG はそれぞれ `-ERoot` / `-XRoot` で確認した短い checkout を指定する。旧 D: の一時割当ては不要。
+3. F0 前に専用 checkout の `unity/UserSettings/Layouts/default-6000.dwlt` の有無を記録し、存在する場合は元 bytes と SHA-256 を run の証拠側へ保全する。親を作成し、確認した Unity.exe と同じ Editor ディレクトリの `Data/Resources/Layouts/Default.wlt` をその path にコピーして hash を照合する。F0 の driver も起動前に照合する。F 系の最後に当該 Editor と lock の消滅を確認してから元 bytes を戻して hash を確認する。元が無かった場合は今回作った layout file だけを除く。終了未確認時は backup を保持し、Harness の復旧手順で対象の終了を確認してから戻す。
+4. F0/F1/F2 は新しい同一 RunId と固定 head で実行する。F0/F1 の生の観測・実 Play 退出・Editor の自然終了・復元を照合してから、同じ RunId の F2 と SG に進む。F2 と GT も自然終了を独立に確認し、SG は Prepare → E1 → E5E6 → E2E4 → Cleanup の原本を確保する。R1/R2、FT、GT と必要な機械検査も現 head で取り直す。
+
 ## 7. Phase C
 
 - 発見 C 初回: `2654e1738b892b7f68964e331b6aa2d20524fbc0` を Codex / GPT-6 の別セッションでレビュー。担当による固定入力の hash 付き取得と原本閲覧を確認済み。責務配置、凍結済みの asmdef 参照 4 本と test friend 2 本を静的に照合。固定 checkout で `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef 1197963cf4e50f25a984ff1d942b68f289c7aef0` が exit 0、C# 1,213 件、エラー・警告各 0。
@@ -376,9 +417,11 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 対象プロセスの終了、短い checkout の復元、隔離・予約と臨時 D: 割当ての解除を確認。第4巡の元の実行原本663ファイルを hash 付き目録で再照合し、選択した原本449ファイルをローカル固定した。別セッションで期待 hash を指定して取得し、全選択ファイルの hash と F2、GT、R1/R2、FT の指定原本の閲覧を確認した。判定所見と全17 leaf の照合記録は選択原本から分けて保持した。
 - PR 公開 head `9b57ecbeaf3c18de6b9b4a1101a65d32cdb424e0` の CI は、入力選別で対象外になった .NET と Analyzer を除く必要な検査が成功。`develop` は判定時点で実装 base `1197963cf4e50f25a984ff1d942b68f289c7aef0` と一致。第4巡が差し戻しの上限であり、GT の必須失敗と F2/GT の自然終了不成立が残る。継続には owner の判断が必要。
 
+- 第5巡: §6 の owner 承認で再開。第4巡の結果は上記の対象 SHA で保持する。第5巡の発見 C と判定 C は未実施。
+
 ## 8. Phase C′
 
-- 独立レビュー: 完了。初回から第4巡の固定入力を hash 付きで取得し、別セッションでレビューした。最終確認対象は `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。未解決の阻害指摘はなし。
+- 独立レビュー: 第5巡は未実施。第4巡までは完了。最終確認済みは `192a49eb8935d3da07bd6b8146fbaa30956d83c5` から `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248` の差分で、第4巡の独立所見に阻害指摘はなかった。第5巡は凍結入力、所見を含まない Phase B 実装結果、固定差分と検査原本の別案内を渡す。
 - 証拠の監査: 未実施。第4巡の判定 C は必須の受け入れ証拠が揃っていないため開始条件が不成立。
 
 ## 9. Phase D
