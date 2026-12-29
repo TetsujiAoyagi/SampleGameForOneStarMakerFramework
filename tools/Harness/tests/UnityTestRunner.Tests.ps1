@@ -61,6 +61,14 @@ function Starter([scriptblock]$invoker) {
         & $make -Id $id -StartedAt $observed.StartedAt -ExitCode $observed.ExitCode -WaitFailure ([string]$observed.Failure)
     }.GetNewClosure()
 }
+# 試行の記録の口。書き手は実の module で、置き場だけを呼び出しごとの一時 directory にする（実の置き場に触れない）。
+# 元の版の採取は固定値にする。Git を流す採取は、それを見る test だけが既定の口へ戻す。
+function New-FixtureLedger {
+    $ledger = (New-UnityRunSlotProvider).Ledger
+    $ledger.Root = Join-Path $root ('ledger-' + [guid]::NewGuid().ToString('N'))
+    $ledger.Source = { param($CheckoutRoot) [ordered]@{ status='observed'; head=('a' * 40); trackedDiffSha256=$null; untrackedCount=0; failure=$null } }
+    return $ledger
+}
 # 偽の slot。Enter の結果を選べ、返した理由・Unity の PID の更新を残す。OnExit は返した瞬間の確認に使う。
 function New-FakeRunSlot([string]$Outcome = 'permitted', [string[]]$Failure = @(), [switch]$ThrowOnEnter) {
     $state = [pscustomobject]@{ Outcome=$Outcome; Failure=$Failure; ThrowOnEnter=[bool]$ThrowOnEnter; Enters=0; Exits=[Collections.Generic.List[string]]::new(); Updates=[Collections.Generic.List[object]]::new(); OnExit=$null }
@@ -70,6 +78,7 @@ function New-FakeRunSlot([string]$Outcome = 'permitted', [string[]]$Failure = @(
             [pscustomobject]@{ Outcome=$state.Outcome; Failure=$state.Failure; Slot=$(if ($state.Outcome -ceq 'permitted') { $state } else { $null }) } }.GetNewClosure()
         Exit = { param($Slot, $Reason) $state.Exits.Add($Reason); if ($null -ne $state.OnExit) { & $state.OnExit $Reason } }.GetNewClosure()
         Update = { param($Slot, $UnityPid) $state.Updates.Add($UnityPid) }.GetNewClosure()
+        Ledger = New-FixtureLedger
     }
 }
 function Capture-UnityTestRun([hashtable]$parameters) {
@@ -593,6 +602,7 @@ try {
             Enter = { param($RecordPath, $Identity) $Identity.ancestors = @(); Enter-UnityRunSlot -RecordPath $RecordPath -Identity $Identity -Root $script:slotRoot -QueryProcesses { @() } }
             Exit = { param($Slot, $Reason) Exit-UnityRunSlot -Slot $Slot -Reason $Reason }
             Update = { param($Slot, $UnityPid) Update-UnityRunSlot -Slot $Slot -UnityPid $UnityPid }
+            Ledger = New-FixtureLedger
         }
         $script:t0 = [DateTimeOffset]::Parse('2026-01-01T00:00:00Z')
         $script:fakeNow = $script:t0
@@ -631,12 +641,313 @@ try {
         Assert ($errors.ToString().Contains('run-slot の記録を書けません')) "record failure not reported: $($errors.ToString())"
         Assert ($captured.Stdout -match '(?m)^UNITY_RUN_SLOT \{.*"event":"released".*"releaseReason":"xml-grace"') 'release line missing'
     }
+    # --- 試行の記録（UnityRunLedger.psm1）との接続 -----------------------------------
+    # 置き場は偽の slot ごとの一時 directory。書き手は実の module なので、file の有無と中身をそのまま見る。
+    function Get-LedgerNames([string]$LedgerRoot) {
+        if (-not [IO.Directory]::Exists($LedgerRoot)) { return '' }
+        return (@([IO.Directory]::GetFiles($LedgerRoot) | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object) -join ',')
+    }
+    function Read-LedgerRecord([string]$LedgerRoot, [string]$Name) { return [IO.File]::ReadAllText((Join-Path $LedgerRoot $Name)) | ConvertFrom-Json -DateKind String }
+    function Invoke-LedgerRun([hashtable]$Slot, [scriptblock]$Start, [hashtable]$Extra = @{}) {
+        # 標準出力（marker）と標準エラーを捕まえて 1 回流す。
+        $parameters = @{ ProjectPath=$project; UnityExe=$exe; OutputRoot=$outputRoot; ProcessStarter=$Start; RunSlot=$Slot }
+        foreach ($key in $Extra.Keys) { $parameters[$key] = $Extra[$key] }
+        $original = [Console]::Error
+        $errors = [IO.StringWriter]::new()
+        try { [Console]::SetError($errors); $captured = Capture-UnityTestRun $parameters } finally { [Console]::SetError($original) }
+        $step = if ($captured.Result.StepPath) { [IO.File]::ReadAllText($captured.Result.StepPath) | ConvertFrom-Json -DateKind String } else { $null }
+        return [pscustomobject]@{ Result=$captured.Result; Stdout=$captured.Stdout; Errors=$errors.ToString(); Step=$step }
+    }
+    function Write-FakeResults($argv) {
+        [IO.File]::WriteAllText($argv[[array]::IndexOf($argv, '-testResults') + 1], $passedXml)
+        [IO.File]::WriteAllText($argv[[array]::IndexOf($argv, '-logFile') + 1], 'log')
+    }
+    function Set-EnvironmentValue([string]$Name, [AllowNull()] $Value) {
+        # SetEnvironmentVariable に $null を渡すと PowerShell が空文字へ変え、「無い」に戻らない。
+        if ($null -eq $Value) { Remove-Item "Env:$Name" -ErrorAction Ignore } else { [Environment]::SetEnvironmentVariable($Name, $Value) }
+    }
+    function Use-Round([AllowNull()] $Value, [scriptblock]$Body) {
+        $before = [Environment]::GetEnvironmentVariable('OSM_UNITY_ROUND')
+        try { Set-EnvironmentValue 'OSM_UNITY_ROUND' $Value; & $Body } finally { Set-EnvironmentValue 'OSM_UNITY_ROUND' $before }
+    }
+    # commit を 1 つ持つ fixture の repo。元の版の採取を実の Git で通す test だけが使う。
+    # path 予算は $fixtureRepo と同じ値なので、名前は $fixtureRepo の directory 名より長くしない。
+    function Invoke-FixtureGit([string]$Repo, [string[]]$Arguments) {
+        $text = & git -C $Repo -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false @Arguments
+        if ($LASTEXITCODE -ne 0) { throw "fixture の git $($Arguments[0]) に失敗した" }
+        return ($text -join "`n")
+    }
+    function New-CommittedProject([string]$Name) {
+        $fixture = Join-Path $root $Name
+        [void][IO.Directory]::CreateDirectory((Join-Path $fixture 'unity/ProjectSettings'))
+        [void][IO.Directory]::CreateDirectory((Join-Path $fixture 'tools'))
+        [IO.File]::Copy((Join-Path $project 'ProjectSettings/ProjectVersion.txt'), (Join-Path $fixture 'unity/ProjectSettings/ProjectVersion.txt'))
+        [IO.File]::Copy($budgetPath, (Join-Path $fixture 'tools/path-budget.json'))
+        [IO.File]::WriteAllText((Join-Path $fixture 'tracked.txt'), "one`n")
+        & git init --quiet $fixture
+        [void](Invoke-FixtureGit $fixture @('config', 'core.autocrlf', 'false'))
+        [void](Invoke-FixtureGit $fixture @('add', '-A'))
+        [void](Invoke-FixtureGit $fixture @('commit', '--quiet', '-m', 'first'))
+        return $fixture
+    }
+
+    # AC1: 起動の呼び出しの時点で、開始の記録が disk に在って読める。実起動と終端はまだ無い。
+    Run 'ledger-start-precedes-launch' {
+        $script:ledgerSlot = New-FakeRunSlot
+        $script:atLaunch = $null
+        $run = Invoke-LedgerRun $script:ledgerSlot {
+            param($binary, $argv, $cwd)
+            $names = Get-LedgerNames $script:ledgerSlot.Ledger.Root
+            $script:atLaunch = [pscustomobject]@{ Names=$names; Start=$(if ($names) { Read-LedgerRecord $script:ledgerSlot.Ledger.Root '00000001.start.json' } else { $null }) }
+            Write-FakeResults $argv
+            & $script:newHandle -Id 11
+        }
+        Assert ($null -ne $script:atLaunch -and $script:atLaunch.Names -ceq '00000001.start.json') "records at launch: $($script:atLaunch.Names)"
+        $start = $script:atLaunch.Start
+        Assert ($start.schemaVersion -eq 1 -and $start.recordKind -ceq 'unity-run-attempt' -and $start.event -ceq 'start' -and $start.attempt -eq 1 -and $start.at) 'common fields'
+        Assert ($start.invocationId -ceq $run.Step.invocationId -and $run.Result.ExitCode -eq 0) 'start belongs to another invocation'
+    }
+    # AC1: 開始を書けなければ起動しない。置き場を作れない時、file だけを書けない時、口の無い provider のどれも同じ。
+    Run 'ledger-start-failure-refuses-launch' {
+        $noRoot = New-FakeRunSlot
+        $blocker = Join-Path $root 'ledger-blocker'; [IO.File]::WriteAllText($blocker, 'x')
+        $noRoot.Ledger.Root = Join-Path $blocker 'v1'
+        $noFile = New-FakeRunSlot
+        [void][IO.Directory]::CreateDirectory((Join-Path $noFile.Ledger.Root '00000001.start.json'))
+        $noPath = New-FakeRunSlot; $noPath.Ledger.Root = ''
+        $noLedger = New-FakeRunSlot; $noLedger.Remove('Ledger')
+        $noEnd = New-FakeRunSlot; $noEnd.Ledger.Remove('End')
+        foreach ($case in @(@{ name='root'; slot=$noRoot }, @{ name='file'; slot=$noFile }, @{ name='empty root'; slot=$noPath }, @{ name='no ledger'; slot=$noLedger }, @{ name='no end'; slot=$noEnd })) {
+            $script:seamCalls = 0
+            $run = Invoke-LedgerRun $case.slot (Starter $counting)
+            Assert ($script:seamCalls -eq 0) "$($case.name): Unity was started"
+            Assert ($run.Result.ExitCode -eq 1 -and $run.Step.name -ceq 'unity-tests' -and $run.Step.status -ceq 'failed' -and $null -eq $run.Step.process.startedAt) "$($case.name): step"
+            Assert (@($run.Step.failure | Where-Object { $_ -cmatch '^run-ledger-unavailable: .+' }).Count -eq 1) "$($case.name): failure $(@($run.Step.failure) -join ' / ')"
+            Assert (($case.slot.State.Exits -join ',') -ceq 'not-launched') "$($case.name): release $($case.slot.State.Exits -join ',')"
+            Assert ($run.Stdout -ceq "UNITY_TEST_RESULT $($run.Result.StepPath)$([Environment]::NewLine)") "$($case.name): marker"
+        }
+    }
+    # AC3: XML の完成の後に slot を返しても、Unity は生きているので終端は無い。実起動はその前から在る。終端は step の保存の後、marker の前。
+    Run 'ledger-end-follows-exit-not-slot-release' {
+        $script:t0 = [DateTimeOffset]::Parse('2026-01-01T00:00:00Z'); $script:fakeNow = $script:t0
+        $script:ledgerSlot = New-FakeRunSlot
+        $script:atRelease = $null; $script:atEnd = $null
+        $script:ledgerSlot.State.OnExit = { param($reason) $script:atRelease = [pscustomobject]@{ Reason=$reason; Names=(Get-LedgerNames $script:ledgerSlot.Ledger.Root) } }
+        $script:realEnd = $script:ledgerSlot.Ledger.End
+        $script:ledgerSlot.Ledger.End = { param($Attempt, $Fields)
+            $script:atEnd = [pscustomobject]@{ StepExists=[IO.File]::Exists($Fields.StepPath); Marker=$script:endWriter.ToString().Contains('UNITY_TEST_RESULT') }
+            & $script:realEnd $Attempt $Fields }
+        $starter = { param($binary, $argv, $cwd)
+            $script:probeArgv = $argv
+            & $script:newHandle -Id 4321 -StartedAt '2026-01-01T00:00:00Z' -ExitAfter 4 -OnWait { param($h)
+                switch ($h.Waits) { 1 { Write-FakeResults $script:probeArgv } 2 { $script:fakeNow = $script:t0.AddSeconds(121) } } } }
+        $original = [Console]::Out; $script:endWriter = [IO.StringWriter]::new()
+        try { [Console]::SetOut($script:endWriter); $result = Invoke-UnityTestRun -ProjectPath $project -UnityExe $exe -OutputRoot $outputRoot -ProcessStarter $starter -RunSlot $script:ledgerSlot -Now { $script:fakeNow } }
+        finally { [Console]::SetOut($original) }
+        Assert ($script:atRelease.Reason -ceq 'xml-grace' -and $script:atRelease.Names -ceq '00000001.launched.json,00000001.start.json') "at release: $($script:atRelease.Reason) $($script:atRelease.Names)"
+        $launched = Read-LedgerRecord $script:ledgerSlot.Ledger.Root '00000001.launched.json'
+        Assert ($launched.event -ceq 'launched' -and $launched.attempt -eq 1 -and $launched.unityPid -eq 4321 -and $launched.startedAt -ceq '2026-01-01T00:00:00Z') "launched $($launched | ConvertTo-Json -Compress)"
+        Assert ($script:atEnd.StepExists -and -not $script:atEnd.Marker) 'end was not written between the step and the marker'
+        $end = Read-LedgerRecord $script:ledgerSlot.Ledger.Root '00000001.end.json'
+        Assert ($result.ExitCode -eq 0 -and $end.outcome -ceq 'exited' -and $end.process.id -eq 4321 -and $end.invocationId -ceq $launched.invocationId) 'end after exit'
+    }
+    # AC4: 終わり方は確かめた事実だけで決まる。値が失われた起動を、起動しなかったとも終わったとも書かない。
+    Run 'ledger-end-records-outcome' {
+        $normal = { param($binary, $argv, $cwd) Write-FakeResults $argv; & $script:newHandle -Id 21 -StartedAt 'started' -ExitCode 0 }
+        $crash = { param($binary, $argv, $cwd) Write-FakeResults $argv; & $script:newHandle -Id 22 -StartedAt 'started' -ExitCode 3 }
+        $waitFails = { param($binary, $argv, $cwd) Write-FakeResults $argv; & $script:newHandle -Id 23 -StartedAt 'started' -WaitFailure 'fixture wait failure' }
+        $closeFails = { param($binary, $argv, $cwd) Write-FakeResults $argv
+            $h = & $script:newHandle -Id 24 -StartedAt 'started' -ExitCode 0
+            $h | Add-Member -Force -MemberType ScriptMethod -Name Close -Value { throw 'fixture close failure' }; $h }
+        $stepBlocked = { param($binary, $argv, $cwd) Write-FakeResults $argv
+            [IO.File]::WriteAllText((Join-Path (Split-Path $argv[[array]::IndexOf($argv, '-logFile') + 1]) 'step.json'), 'occupied')
+            & $script:newHandle -Id 25 -StartedAt 'started' -ExitCode 0 }
+        foreach ($case in @(
+            @{ name='normal'; start=$normal; outcome='exited'; exit=0; failure=''; id=21; saved=$true; status='passed' },
+            @{ name='crash'; start=$crash; outcome='exited'; exit=3; failure=''; id=22; saved=$true; status='failed' },
+            @{ name='wait'; start=$waitFails; outcome='exit-unconfirmed'; exit=$null; failure='fixture wait failure'; id=23; saved=$true; status='failed' },
+            @{ name='close'; start=$closeFails; outcome='exit-unconfirmed'; exit=$null; failure='fixture close failure'; id=$null; saved=$true; status='failed' },
+            @{ name='step'; start=$stepBlocked; outcome='exited'; exit=0; failure=''; id=25; saved=$false; status=$null })) {
+            $slot = New-FakeRunSlot
+            $run = Invoke-LedgerRun $slot $case.start
+            Assert ((Get-LedgerNames $slot.Ledger.Root) -ceq '00000001.end.json,00000001.launched.json,00000001.start.json') "$($case.name): $(Get-LedgerNames $slot.Ledger.Root)"
+            $end = Read-LedgerRecord $slot.Ledger.Root '00000001.end.json'
+            Assert ($end.outcome -ceq $case.outcome -and $end.process.exitCode -eq $case.exit -and ($null -eq $end.process.exitCode) -eq ($null -eq $case.exit)) "$($case.name): $($end.outcome) exit $($end.process.exitCode)"
+            Assert ($end.process.id -eq $case.id -and ([string]$end.failure).Contains($case.failure) -and ($null -eq $end.failure) -eq ($case.failure -eq '')) "$($case.name): id $($end.process.id) failure $($end.failure)"
+            Assert ($end.step.saved -eq $case.saved) "$($case.name): saved $($end.step.saved)"
+            if ($case.saved) {
+                $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($run.Result.StepPath))).ToLowerInvariant()
+                Assert ($end.step.path -ceq $run.Result.StepPath -and $end.step.sha256 -ceq $sha -and $end.step.status -ceq $case.status -and $end.step.exitCode -eq $run.Step.exitCode) "$($case.name): step $($end.step | ConvertTo-Json -Compress)"
+            } else {
+                Assert ($null -eq $run.Result.StepPath -and $null -eq $end.step.path -and $null -eq $end.step.sha256 -and $null -eq $end.step.status -and $null -eq $end.step.exitCode) "$($case.name): unsaved step has values"
+            }
+        }
+    }
+    # AC4: Ctrl+C と同じ pipeline の停止では、finally だけが走る。slot は返るが、終わりを見ていないので終端は無い。
+    Run 'ledger-stopped-runner-writes-no-end' {
+        $ledgerRoot = Join-Path $root 'ledger-stopped'
+        $waiting = [Threading.ManualResetEvent]::new($false)
+        $exits = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+        $ps = [powershell]::Create()
+        try {
+            [void]$ps.AddScript({
+                param($runTests, $projectPath, $unity, $out, $ledgerRoot, $waiting, $exits)
+                . $runTests
+                $provider = New-UnityRunSlotProvider
+                $provider.Enter = { param($r, $i) [pscustomobject]@{ Outcome='permitted'; Failure=@(); Slot=[pscustomobject]@{} } }
+                $provider.Exit = { param($s, $reason) $exits.Enqueue($reason) }
+                $provider.Update = { param($s, $id) }
+                $provider.Ledger.Root = $ledgerRoot
+                $provider.Ledger.Source = { param($c) @{ status='unavailable' } }
+                $starter = { param($binary, $argv, $cwd)
+                    $h = [pscustomobject]@{ Id=31; StartedAt='started' }
+                    $h | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param([int]$ms) [void]$waiting.Set(); return $false }
+                    $h | Add-Member -MemberType ScriptMethod -Name Close -Value { }
+                    $h }
+                Invoke-UnityTestRun -ProjectPath $projectPath -UnityExe $unity -OutputRoot $out -ProcessStarter $starter -RunSlot $provider
+            }.ToString())
+            foreach ($value in @((Join-Path $repo 'tools/run-tests.ps1'), $project, $exe, $outputRoot, $ledgerRoot, $waiting, $exits)) { [void]$ps.AddArgument($value) }
+            $async = $ps.BeginInvoke()
+            $index = [Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@($waiting, $async.AsyncWaitHandle), 60000)
+            # 実行中の Streams.Error を列挙すると、閉じるまで待ち続けるので、失敗の表示にも使わない。
+            Assert ($index -eq 0) "runner did not reach the wait (index $index)"
+            $ps.Stop()
+            Assert ($ps.InvocationStateInfo.State -eq 'Stopped' -and ($exits.ToArray() -join ',') -ceq 'runner-finished') "state $($ps.InvocationStateInfo.State) exits $($exits.ToArray() -join ',')"
+            Assert ((Get-LedgerNames $ledgerRoot) -ceq '00000001.launched.json,00000001.start.json') "records after stop: $(Get-LedgerNames $ledgerRoot)"
+        } finally { $ps.Dispose(); $waiting.Dispose() }
+    }
+    # AC5: 起動の呼び出しそのものの失敗だけが not-launched になる。
+    Run 'ledger-start-call-failure-is-not-launched' {
+        $slot = New-FakeRunSlot
+        $run = Invoke-LedgerRun $slot { param($binary, $argv, $cwd) throw 'fixture start failure' }
+        Assert ((Get-LedgerNames $slot.Ledger.Root) -ceq '00000001.end.json,00000001.start.json') "records $(Get-LedgerNames $slot.Ledger.Root)"
+        $end = Read-LedgerRecord $slot.Ledger.Root '00000001.end.json'
+        Assert ($end.outcome -ceq 'not-launched' -and $end.failure -cmatch 'fixture start failure' -and $null -eq $end.process.id -and $null -eq $end.process.exitCode) "end $($end | ConvertTo-Json -Compress)"
+        Assert ($end.step.saved -and $end.step.path -ceq $run.Result.StepPath -and $end.step.status -ceq 'failed') 'failed step is not referenced'
+    }
+    # AC5: Unity.exe の欠落と project lock の保持は試行に数えない。今と同じ failed step だけが残る。
+    Run 'ledger-preflight-failure-is-not-an-attempt' {
+        $missing = New-FakeRunSlot
+        $script:seamCalls = 0
+        $run = Invoke-LedgerRun $missing (Starter $counting) @{ UnityExe=(Join-Path $root 'no such/Unity.exe') }
+        Assert ($script:seamCalls -eq 0 -and (Get-LedgerNames $missing.Ledger.Root) -ceq '') 'missing Unity.exe was recorded as an attempt'
+        Assert ($run.Step.name -ceq 'unity-tests' -and $run.Step.status -ceq 'failed' -and @($run.Step.failure | Where-Object { $_ -match 'Unity\.exe が見つかりません' }).Count -eq 1) "missing exe step $(@($run.Step.failure) -join ' / ')"
+        $temp = Join-Path $project 'Temp'; [void][IO.Directory]::CreateDirectory($temp)
+        $lock = Join-Path $temp 'UnityLockfile'
+        $stream = [IO.File]::Open($lock, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            $locked = New-FakeRunSlot
+            $run = Invoke-LedgerRun $locked (Starter $counting)
+            Assert ($script:seamCalls -eq 0 -and (Get-LedgerNames $locked.Ledger.Root) -ceq '') 'held project lock was recorded as an attempt'
+            Assert ($run.Step.status -ceq 'failed' -and @($run.Step.failure | Where-Object { $_ -match 'project lock を保持' }).Count -eq 1) "lock step $(@($run.Step.failure) -join ' / ')"
+        } finally { $stream.Dispose(); [IO.File]::Delete($lock) }
+    }
+    # AC6: 元の版は許可の後の物。待つ間（偽の Enter の中）の commit と変更が、開始の記録に出る。
+    Run 'ledger-source-is-taken-after-permit' {
+        $script:sourceRepo = New-CommittedProject 'after-permit'
+        $before = Invoke-FixtureGit $script:sourceRepo @('rev-parse', 'HEAD')
+        $slot = New-FakeRunSlot
+        $slot.Ledger.Source = (New-UnityRunSlotProvider).Ledger.Source
+        $slot.Enter = { param($RecordPath, $Identity)
+            [IO.File]::WriteAllText((Join-Path $script:sourceRepo 'tracked.txt'), "two`n")
+            [void](Invoke-FixtureGit $script:sourceRepo @('commit', '--quiet', '-am', 'while waiting'))
+            [IO.File]::WriteAllText((Join-Path $script:sourceRepo 'tracked.txt'), "three`n")
+            [IO.File]::WriteAllText((Join-Path $script:sourceRepo 'untracked.txt'), 'x')
+            [pscustomobject]@{ Outcome='permitted'; Failure=@(); Slot=[pscustomobject]@{} } }
+        $run = Invoke-LedgerRun $slot (Starter $fake) @{ ProjectPath=(Join-Path $script:sourceRepo 'unity') }
+        $source = (Read-LedgerRecord $slot.Ledger.Root '00000001.start.json').source
+        $after = Invoke-FixtureGit $script:sourceRepo @('rev-parse', 'HEAD')
+        Assert ($run.Result.ExitCode -eq 0 -and $before -cne $after) 'fixture did not move'
+        Assert ($source.status -ceq 'observed' -and $source.head -ceq $after -and $source.trackedDiffSha256 -cmatch '^[0-9a-f]{64}$' -and $source.untrackedCount -eq 1) "source $($source | ConvertTo-Json -Compress)"
+    }
+    # AC8: 起動の後の記録の失敗は、合否・終了コード・step・marker・slot の返却を変えない。失敗した記録は残らない。
+    Run 'ledger-late-write-failure-is-not-fatal' {
+        function Get-Comparable($Run, $Slot) {
+            # 呼び出しごとに違う値（GUID・時刻・所要）だけを揃える。
+            $step = [IO.File]::ReadAllText($Run.Result.StepPath) | ConvertFrom-Json -AsHashtable -DateKind String
+            $step.process.endedAt = 'T'; $step.durationMs = 0; $step.timing.processDurationMs = 0
+            return ((ConvertTo-Json -InputObject ([ordered]@{ exit=$Run.Result.ExitCode; status=$Run.Result.Status; stdout=$Run.Stdout; release=($Slot.State.Exits -join ','); updates=(@($Slot.State.Updates) -join ','); step=$step }) -Depth 16)).Replace($step.invocationId, 'ID')
+        }
+        $start = { param($binary, $argv, $cwd) Write-FakeResults $argv; & $script:newHandle -Id 41 -StartedAt 'started' }
+        $baseSlot = New-FakeRunSlot
+        $baseRun = Invoke-LedgerRun $baseSlot $start
+        $expected = Get-Comparable $baseRun $baseSlot
+        Assert ($baseRun.Result.ExitCode -eq 0 -and $baseRun.Errors -ceq '' -and (Get-LedgerNames $baseSlot.Ledger.Root) -ceq '00000001.end.json,00000001.launched.json,00000001.start.json') "baseline $($baseRun.Errors)"
+
+        $launchedFails = New-FakeRunSlot; [void][IO.Directory]::CreateDirectory((Join-Path $launchedFails.Ledger.Root '00000001.launched.json'))
+        $endFails = New-FakeRunSlot; [void][IO.Directory]::CreateDirectory((Join-Path $endFails.Ledger.Root '00000001.end.json'))
+        # step は保存できていて、終端の口が読み直す時だけ開けない。「保存できなかった」と書く実装を見分ける。
+        $rereadFails = New-FakeRunSlot
+        $script:realEnd = $rereadFails.Ledger.End
+        $rereadFails.Ledger.End = { param($Attempt, $Fields)
+            $held = [IO.File]::Open($Fields.StepPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+            try { & $script:realEnd $Attempt $Fields } finally { $held.Dispose() } }
+        foreach ($case in @(
+            @{ name='launched'; slot=$launchedFails; names='00000001.end.json,00000001.start.json'; word='実起動' },
+            @{ name='end'; slot=$endFails; names='00000001.launched.json,00000001.start.json'; word='終端' },
+            @{ name='reread'; slot=$rereadFails; names='00000001.launched.json,00000001.start.json'; word='終端' })) {
+            $run = Invoke-LedgerRun $case.slot $start
+            Assert ($run.Result.StepPath) "$($case.name): the step was lost"
+            $actual = Get-Comparable $run $case.slot
+            Assert ($actual -ceq $expected) "$($case.name): result changed`n$actual`n--- expected`n$expected"
+            Assert ((Get-LedgerNames $case.slot.Ledger.Root) -ceq $case.names) "$($case.name): records $(Get-LedgerNames $case.slot.Ledger.Root)"
+            Assert ([regex]::Matches($run.Errors, '(?m)^run-ledger の').Count -eq 1 -and $run.Errors.Contains($case.word)) "$($case.name): stderr $($run.Errors)"
+        }
+    }
+    # AC9: 形の不正な一巡の ID は、順番に並ぶ前に止める。
+    Run 'ledger-invalid-round-stops-before-queue' {
+        foreach ($value in @("round-1`n", ' round', '-round', 'a/b', '一巡', ('a' * 65))) {
+            Use-Round $value {
+                $slot = New-FakeRunSlot
+                $script:seamCalls = 0
+                $run = Invoke-LedgerRun $slot (Starter $counting)
+                $label = $value.Replace("`n", '\n')
+                Assert ($slot.State.Enters -eq 0 -and $script:seamCalls -eq 0 -and (Get-LedgerNames $slot.Ledger.Root) -ceq '') "$label : entered the queue"
+                Assert ($run.Result.ExitCode -eq 1 -and $run.Step.name -ceq 'run-slot' -and $run.Step.kind -ceq 'preflight' -and $run.Step.status -ceq 'failed' -and @($run.Step.failure)[0] -ceq 'run-ledger-round-invalid') "$label : step $($run.Step.name) $(@($run.Step.failure) -join ' / ')"
+                Assert ($run.Stdout -ceq "UNITY_TEST_RESULT $($run.Result.StepPath)$([Environment]::NewLine)") "$label : marker"
+            }
+        }
+        Use-Round ('a' * 64) {
+            $slot = New-FakeRunSlot
+            $run = Invoke-LedgerRun $slot (Starter $fake)
+            Assert ($run.Result.ExitCode -eq 0 -and (Read-LedgerRecord $slot.Ledger.Root '00000001.start.json').round -ceq ('a' * 64)) '64 characters were refused'
+        }
+    }
+    # AC10: 偽物でなく既定の provider の口で、同じ番号の 3 つの記録が揃い、欄が runner の値と一致する。
+    Run 'ledger-default-provider-writes-three-records' {
+        $fixture = New-CommittedProject 'default-provider'
+        $provider = New-UnityRunSlotProvider
+        $script:slotRoot = Join-Path $root 'default-provider-slots'
+        $provider.Enter = { param($RecordPath, $Identity) $Identity.ancestors = @(); Enter-UnityRunSlot -RecordPath $RecordPath -Identity $Identity -Root $script:slotRoot -QueryProcesses { @() } }
+        $provider.Ledger.Root = Join-Path $root 'default-provider-ledger'
+        $script:launchArgv = $null
+        Use-Round 'round-10.a' {
+            $run = Invoke-LedgerRun $provider { param($binary, $argv, $cwd) $script:launchArgv = $argv; Write-FakeResults $argv; & $script:newHandle -Id 51 -StartedAt 'started' } @{ ProjectPath=(Join-Path $fixture 'unity'); Filter='A B'; Platform='EditMode'; WithGraphics=$true }
+            Assert ($run.Result.ExitCode -eq 0 -and $run.Errors -ceq '') "run $($run.Errors)"
+            Assert ((Get-LedgerNames $provider.Ledger.Root) -ceq '00000001.end.json,00000001.launched.json,00000001.start.json') "records $(Get-LedgerNames $provider.Ledger.Root)"
+            $start = Read-LedgerRecord $provider.Ledger.Root '00000001.start.json'
+            $launched = Read-LedgerRecord $provider.Ledger.Root '00000001.launched.json'
+            $end = Read-LedgerRecord $provider.Ledger.Root '00000001.end.json'
+            foreach ($record in @($start, $launched, $end)) { Assert ($record.attempt -eq 1 -and $record.invocationId -ceq $run.Step.invocationId) "$($record.event): identity" }
+            Assert ($start.round -ceq 'round-10.a' -and $start.filter -ceq 'A B' -and $start.platform -ceq 'EditMode' -and $start.withGraphics -eq $true -and $start.executable -ceq $exe) "start $($start | ConvertTo-Json -Compress -Depth 5)"
+            Assert ((ConvertTo-Json @($start.argv) -Compress) -ceq (ConvertTo-Json @($script:launchArgv) -Compress) -and $start.argv.Count -gt 8) "argv $($start.argv -join ' ')"
+            Assert ($start.checkoutRoot -ceq $fixture -and $start.outputDirectory -ceq (Split-Path $run.Result.StepPath)) "paths $($start.checkoutRoot) $($start.outputDirectory)"
+            $created = ([DateTimeOffset][Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime()).ToString('o')
+            Assert ($start.runner.pid -eq $PID -and $start.runner.createdAt -ceq $created) "runner $($start.runner | ConvertTo-Json -Compress)"
+            Assert ($start.source.status -ceq 'observed' -and $start.source.head -ceq (Invoke-FixtureGit $fixture @('rev-parse', 'HEAD')) -and $null -eq $start.source.trackedDiffSha256) "source $($start.source | ConvertTo-Json -Compress)"
+            Assert ($launched.unityPid -eq 51 -and $end.outcome -ceq 'exited' -and $end.step.saved -and $end.step.path -ceq $run.Result.StepPath) "end $($end | ConvertTo-Json -Compress -Depth 5)"
+        }
+    }
 } finally {
     # fixture 自身の temp ディレクトリだけを消す。失敗時も user の出力を巻き込まない。
     $resolved = [IO.Path]::GetFullPath($root)
     $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
     if (-not $resolved.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notlike 'osm-h2a-test-*') { throw 'unsafe cleanup path' }
-    if ([IO.Directory]::Exists($resolved)) { [IO.Directory]::Delete($resolved, $true) }
+    if ([IO.Directory]::Exists($resolved)) {
+        # Git の object は読取り専用で、そのままでは消せない。
+        foreach ($file in [IO.Directory]::EnumerateFiles($resolved, '*', [IO.SearchOption]::AllDirectories)) { [IO.File]::SetAttributes($file, [IO.FileAttributes]::Normal) }
+        [IO.Directory]::Delete($resolved, $true)
+    }
 }
 [Console]::WriteLine("Unity runner offline: $executed executed, $($failed.Count) failed")
 if ($ResultPath) { [IO.File]::WriteAllText([IO.Path]::GetFullPath($ResultPath), (ConvertTo-Json -InputObject ([ordered]@{registered=@($registered);selected=@($selected);executed=@($executedNames);failed=@($failed)}) -Depth 6)) }
