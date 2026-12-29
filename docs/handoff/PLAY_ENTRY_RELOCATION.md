@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: 発見 C・独立レビューと差し戻し確認を完了。次は判定 C。
+- status: 判定 C GO、証拠監査 PASS、所見の突き合わせ完了。次は owner のマージ判断。
 - branch: codex/s5-d-play-entry
 - implementation base commit: 1d328ce9b348d16d484a6c37a99cca474efcac26
 - implementation head commit: 01c52704d8669670ba6ebb8242adb6dd2cbae06c
@@ -13,8 +13,8 @@
 - created: 2026-12-29
 - expires: 2027-02-28 または Phase D
 - harvest to: Architecture 18 章、unity/Assets/README.md、EDITOR_WORKFLOW_PROGRAM §5
-- task: s5-d（d1）。tracked。Phase A snapshot と初回 B result は後続担当が取得・閲覧・照合済み。修正後の完全実装差分と B result・原記録はローカル固定（未昇格）。取得案内は進行役から判定 C と監査担当に渡す。判定 C の原記録は監査への盲検入力として別に固定する。判定と監査の evidence は未生成。
-- 引継ぎ票: 判定 C の新規担当。起動指示の引継ぎ commit、clean な専用 worktree、PR #379、§0 の implementation head と取得案内を照合し、§5 通り全10クラスの描画あり限定 EditMode を固定 head で実行する。Windows の指定 Unity と承認済みの sandbox 外実行、ローカル Evidence の取得が必要。固定版と取得案内が食い違えば引き継がない。監査担当に判定所見を渡さない。
+- task: s5-d（d1）。tracked。Phase A snapshot と初回 B result は後続担当が取得・閲覧・照合済み。修正後の完全実装差分と B result、判定 C の原記録はローカル固定（未昇格）し、別の監査担当が両方を取得して全 entry の hash と閲覧を確認済み。判定・監査の所見は盲検入力とは別に保管。取得案内はこの PC の進行役から引き渡す。
+- 引継ぎ票: owner のマージ判断。実装 head `01c52704` の検証対象はローカルの `evidence/s5-d/1` からも到達可能。次の担当は起動指示の引継ぎ commit、clean な専用 worktree、PR #379、§0 の implementation head とローカル Evidence 取得案内を照合する。Phase D、task 終了と S5-d2 は未着手。
 
 ## 1. 目的と対象外
 
@@ -193,8 +193,14 @@ T0 の標準出力・標準エラー・終了コード・所要と、両 T1 の�
 
 外部実装レビューは `acf9a17c` を対象とした Claude Code の所見。I-1 は採用。I-2 は回収停止後にディスクを手動で片付けた際の AssetDatabase の自動同期であり、凍結した所有確認と回収経路の範囲外の改善として保留。I-3 は §6 に配置理由を記録した。
 
-判定 C は未実施。全回帰ゲートは流さない。
+判定 C は実装と別の OpenAI Codex セッション。固定 `01c52704` で §5 の T0 三本は exit 0。契約監査 error 0・warning 0、自己検査47件、文書監査は既存警告8件。`watch-unity-run.ps1` を §5 の固定 filter、描画あり、Unity 6000.6.9f1、EditMode、上限20分で1回実行した。実行前に C# から確定した10クラス・122 leaf と XML が完全一致し、122 Passed、failed/skipped/inconclusive 0。watch・runner・step・Unity は exit 0、台帳と CIM で自然終了を確認。試行 ID `2c4d7fc4-e3a1-46c6-80fb-8f7eb8f989e2`、watch 129.32秒、Unity 124.17秒。B を含む watch の実費は460.04秒。
+
+判定 C は GO。実 assembly の friend 許可一覧と公開口、追加資源と依存の衝突拒否、通常・単位の request と両 overlay の実引数、probe の所有確認・回収・再試行を凍結した範囲で確認した。判定必須の未実施なし。全回帰ゲートは流さない。
 
 ## 8. Phase C′ と Phase D
 
-独立レビューは新規 OpenAI Codex セッションが、PR と他担当の所見を含まない固定入力で実施。この PC で別系列の認証が成立せず、実装と同系列の共通の盲点は残る。`acf9a17c` で AC1 の条件分岐・属性別名と `.asmref` 経由の所属に阻害を指摘。修正経過で Editor 限定構成の必須属性欠落も併せて確認し、`01c52704` の固定差分で全件解消、新規阻害なし。証拠の監査、Phase D、task 終了は未実施。
+独立レビューは新規 OpenAI Codex セッションが、PR と他担当の所見を含まない固定入力で実施。この PC で別系列の認証が成立せず、実装と同系列の共通の盲点は残る。`acf9a17c` で AC1 の条件分岐・属性別名と `.asmref` 経由の所属に阻害を指摘。修正経過で Editor 限定構成の必須属性欠落も併せて確認し、`01c52704` の固定差分で全件解消、新規阻害なし。
+
+証拠の監査は、実装・判定・事前独立レビューに未関与の新規 OpenAI Codex セッションで実施。PR・他所見・判定結論は入力に含めず、ローカルの実装・B bundle と判定原記録 bundle を別担当が取得。固定 head `01c52704` の完全実装差分、各 bundle の全 entry、C# から独立に導いた122 leaf、XML と試行・終了記録を照合し、AC1〜5 に証拠の欠落なし。監査 PASS。進行役が判定 C と監査所見を突き合わせ、対象 head・件数・合否が一致し、未解決の阻害なし。実装後に変えたのはこの HANDOFF の記録のみ。
+
+残存事項は §7 の I-2 の手動片付け後の同期。実 Player・配信と Editor Play の確認は凍結対象外。Phase D、task 終了と S5-d2 は未着手。
