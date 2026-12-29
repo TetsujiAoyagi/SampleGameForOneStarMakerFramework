@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OneStarMaker.Editor.Build.Content;
+using OneStarMaker.Editor.Build.Materialization;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
@@ -12,9 +13,6 @@ namespace SampleGame.DependOnAll.Editor.Build
 {
     internal static class SampleGamePlayerBuildCoordinator
     {
-        private const string ProbePath = "Assets/OneStarMakerGenerated/BS4/Bs4Probe.prefab";
-        private const string ProbeRoot = "Assets/OneStarMakerGenerated/BS4";
-        private const string ProbeMarker = "Assets/OneStarMakerGenerated/BS4/.bs4-fixture-owner";
         // map と bootstrap の Scene は content の合成と同じ値（再定義しない）。
         private const string MapPath = SampleGameBootstrapContentComposer.SceneResourceMapPath;
         internal const string BootstrapScene = SampleGameBootstrapContentComposer.UiCommonPath;
@@ -48,41 +46,29 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static string ArtifactsRootOf(string projectRoot, PlayerBuildKind kind) =>
             Path.GetFullPath(Path.Combine(projectRoot, "..", "artifacts", SettingsOf(kind).ArtifactsDirectoryName));
 
-        internal static PlayerBuildResult Build(PlayerBuildKind kind)
+        internal static PlayerBuildResult Build(PlayerBuildKind kind) =>
+            Build(kind, SmokeProbeScope.ProductionRoot, new BuildContentCoordinator().Build);
+
+        internal static PlayerBuildResult Build(PlayerBuildKind kind, string smokeRoot,
+            Func<BuildContentRequest, BuildContentResult> build)
         {
             var settings = SettingsOf(kind);
             if (!settings.UsesProbe)
-                return BuildPlayer(kind, settings, string.Empty, null);
+                return BuildPlayer(kind, settings, string.Empty, null, build);
 
             var token = Guid.NewGuid().ToString("N");
-            var representation = settings.Declaration.Representation.Primary;
-            CreateProbe(token);
-            try
-            {
-                var guid = AssetDatabase.AssetPathToGUID(ProbePath);
-                return BuildPlayer(kind, settings, token,
-                    (plan, snapshot) =>
-                    {
-                        var value = Bs4FixtureComposer.Compose(plan, snapshot, guid, ProbePath, representation, token);
-                        return (value.Plan, value.Snapshot);
-                    });
-            }
-            finally
-            {
-                if (File.Exists(ProbeMarker) && File.ReadAllText(ProbeMarker) == "BS4-FIXTURE-V1")
-                    AssetDatabase.DeleteAsset(ProbeRoot);
-            }
+            return SmokeProbeScope.Run(smokeRoot, token,
+                prefabPath => BuildPlayer(kind, settings, token, Bs4FixtureComposer.Create(prefabPath, token), build));
         }
 
         /// <summary>content の build → publish → Player の build → 重複検査 → publish の共通部分。probe の生成と後始末は呼び出し側が持つ。</summary>
         private static PlayerBuildResult BuildPlayer(PlayerBuildKind kind, PlayerBuildKindSettings settings, string probeToken,
-            Func<OneStarMaker.Build.Selection.BuildPlan, OneStarMaker.Editor.Build.Materialization.BuildMaterializationSnapshot,
-                (OneStarMaker.Build.Selection.BuildPlan Plan, OneStarMaker.Editor.Build.Materialization.BuildMaterializationSnapshot Snapshot)>? compose)
+            BuildProbePrefab? probe, Func<BuildContentRequest, BuildContentResult> build)
         {
             // Player の選択・表現・runtime 既定値は宣言から取る。手書きの定数を 2 箇所に持たない。
             var declaration = settings.Declaration;
             // transport へ publish するので Full（workspace に前回の選択の file を残さない）。
-            var result = SampleGameContentBuild.BuildResult(declaration, BuildContentMode.Full, compose);
+            var result = SampleGameContentBuild.BuildResult(declaration, BuildContentMode.Full, probe, build);
             var input = PlayerBuildInputValidator.Validate(result, File.ReadAllText(result.PreflightPath), File.ReadAllText(result.OutcomePath));
             var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             var artifactsRoot = ArtifactsRootOf(projectRoot, kind);
@@ -213,28 +199,6 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (physicalGuid.Length != 32 || physicalGuid.Any(c => !Uri.IsHexDigit(c)))
                 throw new InvalidOperationException("Selected content report entry has no canonical physical GUID: " + value);
             return physicalGuid;
-        }
-
-        private static void CreateProbe(string token)
-        {
-            if (Directory.Exists(ProbeRoot))
-            {
-                if (!File.Exists(ProbeMarker) || File.ReadAllText(ProbeMarker) != "BS4-FIXTURE-V1")
-                    throw new InvalidOperationException("BS4 fixture directory is not self-owned.");
-                AssetDatabase.DeleteAsset(ProbeRoot);
-            }
-            Directory.CreateDirectory(ProbeRoot);
-            File.WriteAllText(ProbeMarker, "BS4-FIXTURE-V1");
-            var go = new GameObject("Bs4ContentOnlyProbe");
-            try
-            {
-                var type = Type.GetType("SampleGame.DependOnAll.Bs4ContentOnlyProbe, SampleGame.DependOnAll")
-                    ?? throw new InvalidOperationException("Bs4ContentOnlyProbe type is missing.");
-                var component = go.AddComponent(type);
-                type.GetMethod("Configure")!.Invoke(component, new object[] { token });
-                PrefabUtility.SaveAsPrefabAsset(go, ProbePath);
-            }
-            finally { UnityEngine.Object.DestroyImmediate(go); }
         }
 
         // baked config の contentSet・representation・cellCompanionSet は宣言から写す。Runtime はこの config を読み、

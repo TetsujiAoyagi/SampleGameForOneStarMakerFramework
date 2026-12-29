@@ -103,6 +103,7 @@ SampleGame.Common      ──→ Foundation, Runtime
 ```
 
 - **依存は上→下の一方向のみ**
+- `SampleGame.DependOnAll.Editor` は Build の準備に Materialization の公開 API を使う。Selection と Materialization の内部可視性は許可済みの Framework・テスト assembly に限り、friend の一覧を `contract-audit` の検査10で確認する。
 - Foundation はフレームワーク内最下層（Config / Logging / Telemetry / UpdateSystem コア）
 - Debug は TMP 等の重い依存を隔離。Game 層からは DependOnAll のみ参照
 - **DI コンテナは不採用（手動 DI 正式採用、2026-07-06 決定）**。依存配線は DependOnAll に集約

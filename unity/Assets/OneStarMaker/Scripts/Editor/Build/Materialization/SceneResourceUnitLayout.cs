@@ -111,6 +111,15 @@ namespace OneStarMaker.Editor.Build.Materialization
     /// </remarks>
     public static class SceneResourceUnitLayout
     {
+        /// <summary>scene graph の定義アセットのうち、単位の割当で common が所有するアセットの数。</summary>
+        public static int CountCommonDefinitionAssets(BuildMaterializationSnapshot snapshot, BuildUnitLayout layout)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
+            return snapshot.Graph.Select(x => x.DefinitionAssetGuid).OfType<string>().Distinct(StringComparer.Ordinal)
+                .Count(x => layout.AssetOwners.TryGetValue(x, out var owner) && owner == BuildUnitLayout.CommonUnit);
+        }
+
         public static SceneResourceUnitLayoutResult Create(BuildPlan plan, BuildMaterializationSnapshot snapshot, SceneResourceUnitLayoutInput input)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
