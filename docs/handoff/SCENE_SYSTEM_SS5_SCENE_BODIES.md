@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。未凍結）
+- status: `A`（A3 統合案 revision 3。未凍結）
 - branch: `claude/scene-system-ss5`（PR の base は `develop`）
 - implementation base commit: `1197963c`
 - implementation head commit: 未固定
@@ -40,9 +40,9 @@
 - このスライスが答える問い: 寿命の契約と観測の出力を変えずに、実体の出し入れを Director から独立した部品にできるか。
 - 進める最低条件:
   - 不変条件:
-    - **I1. 閉鎖の前に片付く個体では、読めた実体がちょうど 1 回返される（失敗した返却のやり直しを除く）。閉鎖の後は `Unload` を始めない（今の契約のまま。直後の `AssetManagement.ReleaseAll` は台帳の印と token だけを片付け、Scene は Play の終了で Unity が解体する。引き取った Scene には誰も触れない）。自分が読んでいない Scene は外さない。** 崩しうる経路: 閉鎖（load の途中と、Ready の後）。読めた後で根の取得が失敗する。引き取った Scene が外で閉じられ、同じ名前の別の Scene が開く。unload が失敗して、やり直す。複製の宣言が在る identity と、payload の無い論理 node（後始末の印が経路で違う）。
+    - **I1. 閉鎖の前に片付く個体では、`Load` が返した実体がちょうど 1 回返される（失敗した返却のやり直しを除く）。閉鎖の後は `Unload` を始めない（今の契約のまま。直後の `AssetManagement.ReleaseAll` は台帳の印と token だけを片付け、Scene は Play の終了で Unity が解体する。引き取った Scene には誰も触れない）。自分が読んでいない Scene は外さない。** 崩しうる経路: 閉鎖（load の途中と、Ready の後）。読めた後で根の取得が失敗する。引き取った Scene が外で閉じられ、同じ名前の別の Scene が開く。unload が失敗して、やり直す。複製の宣言が在る identity と、payload の無い論理 node（後始末の印が経路で違う）。
     - **I2. 寿命の契約と観測の出力が変わらない。** 崩しうる経路: 段の完了が 1 frame 遅れる（`await` を足す）。content の記録が、Loaded の通知の時点で読めない。例外の型・`SameAs` の同一性が変わる。
-    - **I3. 定義に循環が在っても、process は落ちず、壊れた定義の表で動き出さない。** 崩しうる経路: 同じ identity を持つ別の `SceneResource` を挟む循環（object の比較では見つからない）。循環した定義だけを飛ばし、残りで動き出す。1 回目の `Add` が途中まで作った表が残り、定義を直した後の `Add` が、番号のずれた中核を作る。
+    - **I3. 定義に循環が在っても、process は落ちず、壊れた定義の表で動き出さない。** 崩しうる経路: 同じ identity を持つ別の `SceneResource` を挟む循環（object の比較では見つからない。**登録の順によっては、登録済みの名前を飛ばす処理に隠れ、親を辿らないまま動き出す**）。循環した定義だけを飛ばし、残りで動き出す。1 回目の `Add` が途中まで作った表が残り、定義を直した後の `Add` が、番号のずれた中核を作る。
     - 探索した境界: `SceneSystem/` の Director と `KernelHost/` の全部、`AbstractApplicationInitializer` の組み立て、`SceneDirector` を作る・派生する・reflection する全部の test。未確認: 循環の在る実 asset での起動の表示（起動の失敗の経路は、既存の「`Add` が同期に投げる」と同じ）。
   - 成立条件:
     - **S1.** 供給元ごとの読み方と返し方は、`ISceneBodySource` と `ISceneBody` の実装だけに在る。Director・段の実行・`SceneNode` は、供給元の種類で分岐しない（Scene に付く asset の読み口 `SceneContentBinding` に渡す mode と variant は対象外。段の実行が持ち続ける）。`SceneDirector` に `PerformUnitySceneLoad`・`PerformUnitySceneUnload` が無い。
@@ -62,7 +62,7 @@
 | AC5b（I2） | 供給元の load が同期に終わる時、次の段（`OnLoaded`）は frame を待たずに始まる。frame の番号でなく、`Add` が戻った時に `OnLoaded` が済んでいる事で見る | 新規 `SceneBodySourceTests.SynchronousLoad_StartsTheNextStageWithoutWaiting`。B は先に、置き換え前の code で同じ時点である事を確かめる。違えば、置き換え前の時点を言明にする |
 | AC5（I2） | `Assembly` の境界、通知、span、診断の写し、段の順の既存の test が、言明を変えずに通る | namespace `OneStarMaker.Tests.SceneSystem` の全部。言明を変えてよいのは下の一覧だけ |
 | AC6（I2） | content の記録は、Ready の後に読め、終わりの後に null。表現・variant の渡し方が同じ | 既存 `SceneDirectorContentLoaderTests` の `Record_*`・`WhiteboxVariant_*`・`FullOrEmptyVariant_*`、`SceneVariantForwardingTests` |
-| AC7（I3・S2） | 循環（自分が親、2 つ、3 つ、同じ identity の別 object を挟む）で、`Add` が `InvalidOperationException` を投げ、message に循環した identity が全部入る。**2 回目の `Add` も、循環に入っていない名前への `Add` も、同じ型で、message に同じ循環を持つ例外を投げる**（読み直すので、例外の object は別でよい）。定義を直した後の、循環に居た名前への `Add` は Ready になり、**その個体の `Identity` は求めた名前と同じ** | 新規 `SceneDefinitionCycleTests`。定義の表の先頭に、循環に入らない `Solo` を置く。別 object の case は、object としては閉じない鎖にする（`A1 → B → A2`、A2 は A1 と同じ identity で親が無い） |
+| AC7（I3・S2） | 循環（自分が親、2 つ、3 つ、同じ identity の別 object を挟む）で、`Add` が `InvalidOperationException` を投げ、message に循環した identity が全部入る。**2 回目の `Add` も、循環に入っていない名前への `Add` も、同じ型で、message に同じ循環を持つ例外を投げる**（読み直すので、例外の object は別でよい）。定義を直した後の、循環に居た名前への `Add` は Ready になり、**その個体の `Identity` は求めた名前と同じ** | 新規 `SceneDefinitionCycleTests`。定義の表の先頭に、循環に入らない `Solo` を置く。別 object の case は、object としては閉じない鎖にし（`A1 → B → A2`、A2 は A1 と同じ identity で親が無く、表に載せない）、**表の順を `Solo, A1, B` と `Solo, B, A1` の 2 通り**で見る。循環しない同じ identity の別 object（表の `A1` と、`B` の親の A2。どちらも親が無い）は、今と同じく拒まない |
 | AC8（S3） | 同じ段で 3 回失敗すると、`FailureOf(段)` は 1 回目、`LastFailure` は 3 回目。違う段を挟んでも同じ | 新規 `SceneNodeFailureTests`。件数の上限は構造レビューで見る |
 | AC9（S1） | `SceneDirector` の複製を作る VFX の Play の test が、共通の helper を通り、今と同じ言明で通る | `VfxScenePlayTests`・`LocalVfxEventPlayTests`・`SeasonMajorEventPlayTests`。Ignore は合格に数えない |
 | AC10（S1） | `git grep PerformUnityScene -- 'unity/**/*.cs'` が 0 件（comment の言及も新しい名前へ直す）。`SceneSystem/` の中で、`UnitySceneBodySource.cs` の外に、Scene を読み・外す呼び出しが無い | 静的な検査。後半は、表の下の command が 0 件（base では、消す file の 6 行だけが当たる）。`SceneSystem/` の外の呼び出し（起動の UI の Scene、loader の中）は範囲に入れない |
@@ -107,9 +107,10 @@
 /// Scene の実体を読む所。個体も Director も知らず、状態を持たない。
 internal interface ISceneBodySource
 {
-    /// 例外で抜けたら、Unity に載った Scene は残っていない（Unload は呼ばれない）。閉鎖の後に戻った load だけは例外で、
-    /// AssetManagement.ReleaseAll の後なら ObjectDisposedException で抜け、Scene は Unity が解体する。
-    /// Scene が載った後に失敗しうる処理は、ここに書かず、実体を返してから GetRoots で行う。ここで unload を始めない
+    /// 例外で抜けたら、実体は段の実行へ渡っていない。段の実行は Unload を呼ばない。取得の途中の失敗の後始末は、
+    /// 取得した側（loader と AssetManagement）が今のまま持つ（その unload も失敗すれば、Scene は残り、log に出る）。
+    /// 閉鎖の後に戻った load の例外の型は約束しない（誰も受け取らない。Add の待ち手は、閉鎖の時に決着している）。
+    /// Scene を取得した後に失敗しうる処理は、ここに書かず、実体を返してから GetRoots で行う。供給元の中に unload を足さない
     /// （兄弟の片付けの順と、閉鎖の後に何も始めない約束を、中核が守るため）。
     UniTask<ISceneBody> Load(string identity, SceneResource resource, int priority);
 }
@@ -131,7 +132,7 @@ internal interface ISceneBody
 - **`SceneNode` は `Body` を 1 つ持つ**（`BackendSceneLoaded`・`AdoptedScene`・`ContentRecord` の 3 欄を置き換える）。書くのは `SceneStageRunner` だけ。unload が終わっても失敗しても消さない（やり直しと、記録の照会が使う）。`GetContentLoadRecord` の振る舞いは変わらない。
 - **constructor。** 公開の 6 引数は変えない。internal は、起動の配線が使う 9 引数（最後の 2 つに既定値。7 引数の形を兼ねる）と、`ISceneBodySource` を直接受ける 8 引数の 2 つにする。loader と mode の組の検査は `UnitySceneBodySource` へ移す（例外の型は同じ `ArgumentException`）。Director の欄 `_uiCommon`・`_assetManagement`・`_sceneVariant`・`_useContentDirectory`・`_contentLoader`・`_contentFallbackRepresentation` は消す。
 - **口は `internal` にする。** ゲームが供給元を差し替える使い方は無い。`protected virtual` 2 つは公開面から消える（互換の口は残さない。製品に派生が無い）。
-- **循環。** `ReadDefinitions` は local の表に作り、中核の生成まで成功した時だけ欄へ置く。失敗は覚えず、次の `Add` が読み直す。読んでいる途中の identity の列を持ち、同じ identity に戻ったら投げる。比較は identity（ordinal）で行う。循環が 1 つでも在れば、全部の `Add` を拒む（一部だけで動かすと、「定義が壊れていて使えない名前」という新しい状態と拒否の理由が要る。今は process が落ちるので、狭まる使い方は無い）。message は `A → B → A` の形で、循環の部分だけを書く。
+- **循環。** `ReadDefinitions` は local の表に作り、中核の生成まで成功した時だけ欄へ置く。失敗は覚えず、次の `Add` が読み直す。**循環の検査は、表を作る処理から分け、先に全部済ませる。** 登録された `SceneResource` の 1 つずつから親の鎖を最後まで辿り、鎖の中に同じ identity（ordinal）がもう一度出たら投げる。登録済みの名前かどうかでは飛ばさない（飛ばすと、`B` を先に読んだ時に `A1 → B → A2` を見落とす）。親へは再帰せず、loop で辿る。循環が 1 つでも在れば、全部の `Add` を拒む（一部だけで動かすと、「定義が壊れていて使えない名前」という新しい状態と拒否の理由が要る。今は、process が落ちるか、同じ identity の別 object の片方の親が黙って捨てられるかで、どちらも定義の誤りである）。message は `A → B → A` の形で、循環の部分だけを書く。
 - **例外の保持。** 段ごとの最初の 1 件と、最後の 1 件だけを持つ。
 
 ## 3. 責務マップ
@@ -178,15 +179,16 @@ internal interface ISceneBody
 | P4 | 複製の宣言を、開いている Scene の再利用より後に見る | AC3 | `DeclaredSnapshotScene_WithTheSameNameOpen_IsReadThroughTheLoader` |
 | P5 | 台帳経由の実体に、loader の記録を入れない | AC6 | `Record_IsReadableAfterAdd_AndNotAfterUnload_WithTheSameUnloadCalls` |
 | P6 | `UnitySceneBodySource` の Addressables の分岐で、variant を空文字にする | AC6 | `SceneVariantForwardingTests.Load_ForwardsExactVariantAndPreservesDefaultFallback` の `Whitebox` |
-| P7 | 名前と `SceneResource` の表を、local でなく欄へ直接作る。番号は、今の code と同じく local の定義の件数で振る（循環の検出は残す） | AC7 | `SceneDefinitionCycleTests` の、定義を直した後の個体の `Identity`（番号がずれ、別の名前の個体が Ready になる） |
+| P7 | 循環の検査を先に全部済ませず、登録の 1 つごとに、その直前で行う。名前と `SceneResource` の表は、local でなく欄へ直接作る。番号は、今の code と同じく local の定義の件数で振る（循環の検出は残す） | AC7 | `SceneDefinitionCycleTests` の、定義を直した後の個体の `Identity`（番号がずれ、別の名前の個体が Ready になる） |
 | P8 | 循環を、identity でなく object の同一性で比べる | AC7 | `SceneDefinitionCycleTests` の、同じ identity の別 object の case |
 | P9 | `FailureOf` が最後の例外を返す | AC8 | `SceneNodeFailureTests` |
 | P10 | `LastFailure` が最初の例外を返す | AC8 | `SceneNodeFailureTests` |
 | P11 | 循環した定義だけを飛ばし、残りで中核を作る | AC7 | `SceneDefinitionCycleTests` の `Solo` への `Add` |
+| P14 | 循環の検査を表を作る処理の中で行い、登録済みの名前は親を辿らずに飛ばす | AC7 | `SceneDefinitionCycleTests` の、`Solo, B, A1` の順の case |
 | P12 | load と `GetRoots` の間に 1 frame 待つ | AC5b | `SynchronousLoad_StartsTheNextStageWithoutWaiting` |
 | P13 | 複製の宣言が在る論理 node を、何もしない実体にする | AC3b | `LogicalNode_ReturnsTheSameWayAsBefore` |
 
-  循環の検出を丸ごと外す patch は作らない。Unity が stack overflow で落ち、赤の記録が取れない。P7・P8・P11 は、検出を残したまま守りの 1 つずつを外す。
+  循環の検出を丸ごと外す patch は作らない。Unity が stack overflow で落ち、赤の記録が取れない。P7・P8・P11・P14 は、検出を残したまま守りの 1 つずつを外す。
 - AC3 の新しい test は、同名の Scene を Single で開く既存の型を使うので、基底の `UICommon` を作り直す。保存していない Scene が開いていると Ignore になり、それは合格に数えない。
 - 構造レビューで必ず見る物: S3 の件数の上限。引き取った Scene を、根を読む前に実体へ入れている事（引き取った Scene の根の失敗を起こす口は無い）。供給元の種類の分岐が、`UnitySceneBodySource` の外に無い事。製品の組み立てが、同じ mode と variant を供給元と `SceneContentBinding` の両方へ渡している事（供給元を直接受ける constructor は test 用で、組の検査を持たない）。`#if UNITY_EDITOR` の分岐の外の順が base と同じ事。
 - 全回帰ゲート: `流さない`
@@ -240,6 +242,18 @@ internal interface ISceneBody
 #### 反映の後の確認（revision 2 の copy `fbae69543d6f13e777254be4b51d8c442830b56c6887e0a9a3df91eda180d39b`。Anthropic の別の文脈）
 
 設計を変えた後に見ていなかったアーキテクチャゲートと、上の 11 件の反映を見た。ゲートは適合、阻害 0。非阻害 5 件は全部採用した: 判定定義に AC11 が入っていなかった、閉鎖の後に残る物の記述が `ReleaseAll` の code と違った、load の約束の例外、AC11 の手順の不足、AC10 の pattern の漏れ。
+
+#### 外部計画レビュー 2 巡目（head `f56532fd`。OpenAI Codex の別 session）
+
+1 巡目の要修正 2 件は解消と確認された。新しい指摘 3 件は code と合い、全部採用した。
+
+| 指摘 | 反映 |
+|---|---|
+| I3: 表の順が `B` 先だと、同じ identity の別 object を挟む循環が、登録済みの判定に隠れる | §2.1 の循環の検査を、表を作る処理から分けた。AC7 に 2 つの順、P14 を追加。P7 は、検査が先に済むと赤にならないので、言明を改めた |
+| `Load` が例外で抜けた時に、Scene が残らない事までは保証できない（複製の照合の失敗の後の unload も失敗する経路） | 約束を「実体は段の実行へ渡っていない」に改め、I1 も `Load` が返した実体に限った |
+| 閉鎖の後に戻った load の例外の型は 1 つでない（directory の受付の停止など） | 型を約束しないと書いた。提案（世代の検査の時だけ型を書く）より弱いが、受け取る者が居ないので要らない |
+
+影響する観点は AC7 の答えだけなので、レビューを重ねず、定義を読む処理の小さな model で確かめた（Unity は使っていない）。循環の 5 つの形（自分が親、2 つ、3 つ、別 object の 2 つの順）で、計画の実装は全部の言明を満たし、P7・P8・P11・P14 はそれぞれ 1 つ以上の形で言明に反した。P14 が反するのは `Solo, B, A1` の順だけである。循環しない別 object は拒まなかった。
 
 ## 6. Phase B 実装結果
 
