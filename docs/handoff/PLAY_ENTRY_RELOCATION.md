@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 第3巡の修正完了`（検証配線の修正差分を再レビュー待ち）
+- status: `判定 C 再開へ引継ぎ`（第3巡の差分レビュー収束）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版、第1巡、第2巡は同一 PC でローカル固定・受取確認済み。第3巡の固定入力は同一 PC の差分レビュー担当へ渡す。
+- Phase B result snapshot: 初回版から第3巡まで同一 PC でローカル固定・受取確認済み。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の発見 C と C′ の差分レビュー担当。第3巡に固定した検証配線の修正差分と影響経路を確認して所見を記録する。C′ の入力は凍結計画、固定実装差分、所見を含まない Phase B の原本。両レビューの阻害指摘が解消した後に判定 C を再開する。
+- 引継ぎ票: 次は独立した判定 C 担当。新しい固定 head で F0/F1/F2 を同じ run で取得し、F0/F1 成立前に F2/SG を始めない。初回試行は診断用として保存する。§5 の費用上限との照合と既消費分の計上を実行前に記録し、R1/R2、FT、GT、SG を凍結経路で確認する。
 
 ## 1. 目的と対象外
 
@@ -340,13 +340,14 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - F0/1（216.263 秒）: `base/F0/1` の eval 006 が準備の登録を応答した後、同一 Editor の eval 007〜039 は準備完了を返さなかった。`editor-1.log` に fixture 準備の実行と Scene 作成の痕跡がない。Editor は自然終了し checkout を復元した。
 - F1/1（365.131 秒）: `base/F1/1/editor-1.log` が Runner fixture asmdef の `UnityEngine.TestRunner` 重複を報告した。Safe Mode の Quit で当該 Editor が自然終了し、保持 handle、実 exit 0、復元と対象プロセスの終了を確認した。両試行の driver は exit 1。合計実行時間は9分41.394秒。初回 run に原本を保持し、診断用の記録と選択した原本を同一 PC の Artifact Storage に固定した。
 - 差し戻し第3巡: F 系の準備呼出しが待機中の `delayCall` に依存する配線と、F1 の Runner fixture の重複参照を修正する。§5 の F1 の必須観測と、F0/F1 成立を F2/SG の開始条件とする順序を維持する。
+- 差分レビュー第3巡: `192a49eb8935d3da07bd6b8146fbaa30956d83c5` の固定修正差分を両担当が受け取り、別々に所見を記録してから照合した。未解決の阻害指摘はなし。旧 head の F0/F1 は診断に使用し、受け入れ証拠は新 head の同じ run で取得する。再開前の F 系の実消費は9分41.394秒で、凍結枠内の残りは40分18.606秒、初回全体枠内の残りは320分18.606秒。
 - 差分レビュー第1巡: `1d7753612ceba309ba02278a5cdced05d97ec5a7` で両所見を記録してから再照合。固定 bundle の取得・閲覧を両担当で確認。初回の阻害8件のうち7件は静的に解消し、C-02 / C′-2（AC3）の一部が両レビューで残った。`CacheWindowController` では `Written` 後の観測が Busy または Unavailable の場合、確定した書込の結果を公開側へ返せない。書込が完了した試行と書込が競合で拒まれた試行を区別できるよう、第2巡で書込結果と後段の観測を照合する。
 - 差分レビュー第2巡: `e5e6253a46b6816c76c8de8f1731d58a552d01f6` で両担当が C-02 / C′-2 の対応を確認して所見を記録し、照合後に解消とした。固定 bundle の hash 付き取得と原本閲覧を両担当で確認。未解決の阻害指摘はなし。追加した検査ケースの実行結果は判定 C の限定 GT で確認する。
 - 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
 
 ## 8. Phase C′
 
-- 独立レビュー: 完了。初回と第1巡、第2巡の固定入力を hash 付きで取得し、別セッションでレビューした。最終確認対象は `e5e6253a46b6816c76c8de8f1731d58a552d01f6`。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。C′-2 の残件は第2巡で解消し、未解決の阻害指摘はなし。
+- 独立レビュー: 完了。初回から第3巡の固定入力を hash 付きで取得し、別セッションでレビューした。最終確認対象は `192a49eb8935d3da07bd6b8146fbaa30956d83c5`。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。C′-2 の残件は第2巡で解消し、第3巡の差分にも未解決の阻害指摘はなし。
 - 証拠の監査: 未実施。判定 C の必須証拠を取得後に開始する。
 
 ## 9. Phase D
