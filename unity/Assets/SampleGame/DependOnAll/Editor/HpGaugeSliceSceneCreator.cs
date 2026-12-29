@@ -250,7 +250,7 @@ namespace SampleGame.DependOnAll.Editor
                 "2. Scene Graph Generate を実行し、SceneResourceMap の GenerateHash 整合性を取る（本スクリプト単体登録後は Generate 忘れ警告が出る場合あり）。\n" +
                 "3. app-config.json の assetCheckout:firstSceneIdentify を \"HpGauge\" に設定するか、Title から HpGauge へ遷移する UI を追加する。\n" +
                 "4. Play Mode で Damage 連打 → HP 表示の FromCurrent 追従、Flash/Shake 残留なしを確認する。\n" +
-                "5. Open Dialog → 背面入力ブロック、Opening 途中 Close（UnloadScene）で Rewind 逆再生を確認する。\n" +
+                "5. Open Dialog → 背面入力ブロック、Opening 途中 Close（ダイアログの撤去）で Rewind 逆再生を確認する。\n" +
                 "6. Addressables Build（必要な場合）を実行し、実機/CI ビルドでシーンロードを確認する。");
         }
     }

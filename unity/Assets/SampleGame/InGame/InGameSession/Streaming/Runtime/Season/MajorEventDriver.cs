@@ -330,9 +330,14 @@ namespace SampleGame.InGame.Streaming
             }
             else
             {
-                // 失敗した Add の個体は Framework が回収して終わる。ここでは記録して閉じるだけ。
+                // Ready に達しなかった個体は Framework が回収して終わる。ここでは閉じるだけ。
                 _state = MajorEventDriverState.Ending;
-                _logger.ZLogError($"Major event add failed: '{_eventIdentity}' ({outcome.Status})");
+                if (outcome.End is not { Reason: SceneEndReason.Removed or SceneEndReason.ParentRemoved })
+                {
+                    _logger.ZLogError($"Major event add failed: '{_eventIdentity}' ({outcome.Status})");
+                }
+
+                // ロードの途中で、完了の撤去か季節の撤去が個体を外した時は、正常な終わりである。
             }
 
             TryReturnToIdle();

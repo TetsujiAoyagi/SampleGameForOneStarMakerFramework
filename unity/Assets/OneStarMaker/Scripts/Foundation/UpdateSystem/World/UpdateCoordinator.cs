@@ -319,7 +319,9 @@ namespace OneStarMaker.Foundation.UpdateSystem.World
             var activatedCount = 0;
             for (var i = 0; i < _orderedLayers.Count; i++)
             {
-                activatedCount += _orderedLayers[i].ActivatePendingRegistrations();
+                var layer = _orderedLayers[i];
+                activatedCount += layer.ActivatePendingRegistrations();
+                i = FindCurrentLayerIndex(i, layer);
             }
 
             return activatedCount;
@@ -338,6 +340,7 @@ namespace OneStarMaker.Foundation.UpdateSystem.World
 
                 RunNativePhase(layer.LayerId, UpdateExecutionPhase.Update, in context);
                 layer.RunManagedPhase(UpdateExecutionPhase.Update, in context);
+                i = FindCurrentLayerIndex(i, layer);
             }
         }
 
@@ -353,7 +356,23 @@ namespace OneStarMaker.Foundation.UpdateSystem.World
 
                 RunNativePhase(layer.LayerId, UpdateExecutionPhase.LateUpdate, in context);
                 layer.RunManagedPhase(UpdateExecutionPhase.LateUpdate, in context);
+                i = FindCurrentLayerIndex(i, layer);
             }
+        }
+
+        // コールバックから層が新設されると、処理中の層より前に挿入される場合がある。
+        // 既存層の順序は不変で削除もないため、元の位置から後ろだけをたどればよい。
+        private int FindCurrentLayerIndex(int index, UpdateLayer layer)
+        {
+            for (; index < _orderedLayers.Count; index++)
+            {
+                if (ReferenceEquals(_orderedLayers[index], layer))
+                {
+                    return index;
+                }
+            }
+
+            throw new InvalidOperationException($"Layer '{layer.LayerId}' disappeared during traversal.");
         }
 
         public int ApplyMainThreadCommands()

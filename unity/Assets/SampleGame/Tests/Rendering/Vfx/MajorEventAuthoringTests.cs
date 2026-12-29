@@ -158,7 +158,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 CellCompanionSet.Full,
                 new UnusedRenderEnvironment(),
                 new RecordingVfxSystem());
-            Assert.That(factory.CreateSceneClass(target!, new StubQuery(), new StubController()), Is.TypeOf<SeasonMajorEventScene>());
+            Assert.That(factory.CreateSceneClass(target!, new StubQuery()), Is.TypeOf<SeasonMajorEventScene>());
         }
 
         private static void AssertVfxAddress(string name, string address)
@@ -241,25 +241,6 @@ namespace SampleGame.Tests.Rendering.Vfx
             public SceneBase? GetLoadedScene(string identity) => null;
             public bool IsSceneLoaded(string identity) => false;
             public bool IsSceneStable(string identity) => false;
-        }
-
-        private sealed class StubController : ISceneController
-        {
-            public Cysharp.Threading.Tasks.UniTask AddScene(string sceneIdentify, Func<Cysharp.Threading.Tasks.UniTask>? afterOnLoadedTask, System.Threading.CancellationToken ct, SceneContext? context = null, IProgress<SceneLoadProgress>? progress = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, System.Collections.Generic.IReadOnlyDictionary<string, string>? telemetryTags = null, int priority = 100, OneStarMaker.Foundation.Telemetry.TelemetryLevel telemetryLevel = OneStarMaker.Foundation.Telemetry.TelemetryLevel.Summary)
-                => Cysharp.Threading.Tasks.UniTask.CompletedTask;
-
-            public Cysharp.Threading.Tasks.UniTask UnloadScene(string sceneIdentify, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, System.Collections.Generic.IReadOnlyDictionary<string, string>? telemetryTags = null, OneStarMaker.Foundation.Telemetry.TelemetryLevel telemetryLevel = OneStarMaker.Foundation.Telemetry.TelemetryLevel.Summary)
-                => Cysharp.Threading.Tasks.UniTask.CompletedTask;
-
-            public Cysharp.Threading.Tasks.UniTask SwitchScene(string? fromSceneIdentify, string toSceneIdentify, System.Threading.CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, System.Collections.Generic.IReadOnlyDictionary<string, string>? telemetryTags = null)
-                => Cysharp.Threading.Tasks.UniTask.CompletedTask;
-
-            public Cysharp.Threading.Tasks.UniTask GoBack(System.Threading.CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, System.Collections.Generic.IReadOnlyDictionary<string, string>? telemetryTags = null)
-                => Cysharp.Threading.Tasks.UniTask.CompletedTask;
-
-            public void ClearHistory()
-            {
-            }
         }
     }
 }

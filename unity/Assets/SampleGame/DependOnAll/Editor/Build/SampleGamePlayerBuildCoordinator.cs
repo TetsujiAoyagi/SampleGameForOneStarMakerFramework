@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OneStarMaker.Editor.Build.Content;
+using OneStarMaker.Editor.Build.Materialization;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
@@ -12,9 +13,6 @@ namespace SampleGame.DependOnAll.Editor.Build
 {
     internal static class SampleGamePlayerBuildCoordinator
     {
-        private const string ProbePath = "Assets/OneStarMakerGenerated/BS4/Bs4Probe.prefab";
-        private const string ProbeRoot = "Assets/OneStarMakerGenerated/BS4";
-        private const string ProbeMarker = "Assets/OneStarMakerGenerated/BS4/.bs4-fixture-owner";
         // map と bootstrap の Scene は content の合成と同じ値（再定義しない）。
         private const string MapPath = SampleGameBootstrapContentComposer.SceneResourceMapPath;
         internal const string BootstrapScene = SampleGameBootstrapContentComposer.UiCommonPath;
@@ -33,11 +31,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 種類ごとの値（宣言、probe の有無、出力先の folder 名、baked の playerKind）を 1 か所で選ぶ。
         /// 動作確認の Player の値（bs4-spring-full、probe、artifacts/bs4）は変えない。遊べる Player は probe なしの spring-full を
         /// artifacts/playable に出し、動作確認の Player の出力と混ぜない。
+        /// 幅の測定用の Player は、define と出力先の他は遊べる Player と同じにする（他が違うと、幅の差に混ざる）。
         /// </summary>
         internal static PlayerBuildKindSettings SettingsOf(PlayerBuildKind kind) => kind switch
         {
             PlayerBuildKind.Smoke => new PlayerBuildKindSettings(SampleGameBuildPurposes.Bs4SpringFull, usesProbe: true, "bs4", "smoke", copiesBootstrap: true),
             PlayerBuildKind.Playable => new PlayerBuildKindSettings(SampleGameBuildPurposes.SpringFull, usesProbe: false, "playable", "playable", copiesBootstrap: false),
+            PlayerBuildKind.SceneLoadWidth => new PlayerBuildKindSettings(SampleGameBuildPurposes.SpringFull, usesProbe: false, "width", "playable", copiesBootstrap: false,
+                measurementDefine: "OSM_SCENE_LOAD_WIDTH_MEASUREMENT"),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Player build kind."),
         };
 
@@ -45,41 +46,29 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static string ArtifactsRootOf(string projectRoot, PlayerBuildKind kind) =>
             Path.GetFullPath(Path.Combine(projectRoot, "..", "artifacts", SettingsOf(kind).ArtifactsDirectoryName));
 
-        internal static PlayerBuildResult Build(PlayerBuildKind kind)
+        internal static PlayerBuildResult Build(PlayerBuildKind kind) =>
+            Build(kind, SmokeProbeScope.ProductionRoot, new BuildContentCoordinator().Build);
+
+        internal static PlayerBuildResult Build(PlayerBuildKind kind, string smokeRoot,
+            Func<BuildContentRequest, BuildContentResult> build)
         {
             var settings = SettingsOf(kind);
             if (!settings.UsesProbe)
-                return BuildPlayer(kind, settings, string.Empty, null);
+                return BuildPlayer(kind, settings, string.Empty, null, build);
 
             var token = Guid.NewGuid().ToString("N");
-            var representation = settings.Declaration.Representation.Primary;
-            CreateProbe(token);
-            try
-            {
-                var guid = AssetDatabase.AssetPathToGUID(ProbePath);
-                return BuildPlayer(kind, settings, token,
-                    (plan, snapshot) =>
-                    {
-                        var value = Bs4FixtureComposer.Compose(plan, snapshot, guid, ProbePath, representation, token);
-                        return (value.Plan, value.Snapshot);
-                    });
-            }
-            finally
-            {
-                if (File.Exists(ProbeMarker) && File.ReadAllText(ProbeMarker) == "BS4-FIXTURE-V1")
-                    AssetDatabase.DeleteAsset(ProbeRoot);
-            }
+            return SmokeProbeScope.Run(smokeRoot, token,
+                prefabPath => BuildPlayer(kind, settings, token, Bs4FixtureComposer.Create(prefabPath, token), build));
         }
 
         /// <summary>content の build → publish → Player の build → 重複検査 → publish の共通部分。probe の生成と後始末は呼び出し側が持つ。</summary>
         private static PlayerBuildResult BuildPlayer(PlayerBuildKind kind, PlayerBuildKindSettings settings, string probeToken,
-            Func<OneStarMaker.Build.Selection.BuildPlan, OneStarMaker.Editor.Build.Materialization.BuildMaterializationSnapshot,
-                (OneStarMaker.Build.Selection.BuildPlan Plan, OneStarMaker.Editor.Build.Materialization.BuildMaterializationSnapshot Snapshot)>? compose)
+            BuildProbePrefab? probe, Func<BuildContentRequest, BuildContentResult> build)
         {
             // Player の選択・表現・runtime 既定値は宣言から取る。手書きの定数を 2 箇所に持たない。
             var declaration = settings.Declaration;
             // transport へ publish するので Full（workspace に前回の選択の file を残さない）。
-            var result = SampleGameContentBuild.BuildResult(declaration, BuildContentMode.Full, compose);
+            var result = SampleGameContentBuild.BuildResult(declaration, BuildContentMode.Full, probe, build);
             var input = PlayerBuildInputValidator.Validate(result, File.ReadAllText(result.PreflightPath), File.ReadAllText(result.OutcomePath));
             var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             var artifactsRoot = ArtifactsRootOf(projectRoot, kind);
@@ -105,7 +94,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 構成の観測（BuildReceipt の backend・stripping は定数なので観測にならない）。mutation が設定した後、build の直前に読む。
                 var backendDuringBuild = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone).ToString();
                 var strippingDuringBuild = PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Standalone).ToString();
-                var report = new UnityPlayerBuildAdapter().Build(bootstrap.Path, exe, result.MetadataPath!);
+                var report = new UnityPlayerBuildAdapter().Build(settings, bootstrap.Path, exe, result.MetadataPath!, out var passedDefines);
                 // preflight.selected は stable|logical|physicalGuid。roots は path を含むため
                 // BuildReport の sourceAssetGUID と比較できず、重複検査が常に空振りになる。
                 var selectedRootGuids = input.Preflight.selected.Select(ParseSelectedPhysicalGuid).ToArray();
@@ -118,6 +107,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     target = "StandaloneWindows64-Player",
                     playerBuildGuid = verification.BuildGuid, backend = "IL2CPP", stripping = "High",
                     scenes = new[] { bootstrap.Path }, bootstrapSceneName = "UICommon", checkedRootGuids = verification.CheckedGuids,
+                    extraScriptingDefines = passedDefines,
                 }, true);
                 var playerDirectory = new PlayerBuildPublisher().Publish(artifactsRoot, result.Identity, playerWork, result.ContentPath!, receipt);
                 return new PlayerBuildResult(kind, result.Identity, playerDirectory, transportPath,
@@ -151,7 +141,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 .OrderBy(x => x, StringComparer.Ordinal).ToArray();
             var backendDuringBuild = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone).ToString();
             var strippingDuringBuild = PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Standalone).ToString();
-            var report = new UnityPlayerBuildAdapter().Build(PlayableStartScene, exe, result.MetadataPath!);
+            var report = new UnityPlayerBuildAdapter().Build(SettingsOf(kind), PlayableStartScene, exe, result.MetadataPath!, out var passedDefines);
             var selectedRootGuids = input.Preflight.selected.Select(ParseSelectedPhysicalGuid).ToArray();
             var verification = PlayerBuildReportVerifier.VerifyPlayable(report, selectedRootGuids, sourceBootstrapGuid,
                 new PlayablePackChecks(forbiddenGuids, mutation.AssetRoot, startSceneGuid));
@@ -163,7 +153,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 target = "StandaloneWindows64-Player",
                 playerBuildGuid = verification.BuildGuid, backend = "IL2CPP", stripping = "High",
                 scenes = new[] { PlayableStartScene }, bootstrapSceneName = DirectoryBootstrapKeys.PlayableStartSceneName,
-                checkedRootGuids = verification.CheckedGuids,
+                checkedRootGuids = verification.CheckedGuids, extraScriptingDefines = passedDefines,
             }, true);
             // compat は Unity の Player の build が返った後・publish の前に playerWork へ書く。publish が Player の file と一緒に
             // staging から players/<identity> へ原子的に置くので、compat の無い遊べる Player の folder が見える時間が無い。
@@ -211,28 +201,6 @@ namespace SampleGame.DependOnAll.Editor.Build
             return physicalGuid;
         }
 
-        private static void CreateProbe(string token)
-        {
-            if (Directory.Exists(ProbeRoot))
-            {
-                if (!File.Exists(ProbeMarker) || File.ReadAllText(ProbeMarker) != "BS4-FIXTURE-V1")
-                    throw new InvalidOperationException("BS4 fixture directory is not self-owned.");
-                AssetDatabase.DeleteAsset(ProbeRoot);
-            }
-            Directory.CreateDirectory(ProbeRoot);
-            File.WriteAllText(ProbeMarker, "BS4-FIXTURE-V1");
-            var go = new GameObject("Bs4ContentOnlyProbe");
-            try
-            {
-                var type = Type.GetType("SampleGame.DependOnAll.Bs4ContentOnlyProbe, SampleGame.DependOnAll")
-                    ?? throw new InvalidOperationException("Bs4ContentOnlyProbe type is missing.");
-                var component = go.AddComponent(type);
-                type.GetMethod("Configure")!.Invoke(component, new object[] { token });
-                PrefabUtility.SaveAsPrefabAsset(go, ProbePath);
-            }
-            finally { UnityEngine.Object.DestroyImmediate(go); }
-        }
-
         // baked config の contentSet・representation・cellCompanionSet は宣言から写す。Runtime はこの config を読み、
         // directory の root の宣言と突き合わせて不一致を Warning にする。
         // playerKind は Player の種類（smoke / playable）で、Runtime は protected key として baked の生の値と重ねた後の値を比べる。
@@ -273,6 +241,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string[] scenes = Array.Empty<string>();
             public string bootstrapSceneName = "";
             public string[] checkedRootGuids = Array.Empty<string>();
+            public string[] extraScriptingDefines = Array.Empty<string>();
         }
     }
 
@@ -280,15 +249,15 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// build する Player の種類。build の手順（宣言・probe・出力先）を選ぶ。Runtime の起動の分岐は baked の文字列
     /// （<see cref="PlayerBuildKindSettings.PlayerKindValue"/>）だけを読み、この enum を知らない（Editor から Runtime の internal は見えない）。
     /// </summary>
-    internal enum PlayerBuildKind { Smoke, Playable }
+    internal enum PlayerBuildKind { Smoke, Playable, SceneLoadWidth }
 
     internal readonly struct PlayerBuildKindSettings
     {
         internal PlayerBuildKindSettings(OneStarMaker.Build.Selection.BuildPurposeDeclaration declaration, bool usesProbe,
-            string artifactsDirectoryName, string playerKindValue, bool copiesBootstrap)
+            string artifactsDirectoryName, string playerKindValue, bool copiesBootstrap, string? measurementDefine = null)
         {
             Declaration = declaration; UsesProbe = usesProbe; ArtifactsDirectoryName = artifactsDirectoryName; PlayerKindValue = playerKindValue;
-            CopiesBootstrap = copiesBootstrap;
+            CopiesBootstrap = copiesBootstrap; MeasurementDefine = measurementDefine;
         }
         /// <summary>
         /// UICommon の Scene と SceneResourceMap・SceneResource を Player に写し、生成した UICommon の Scene から始めるか（動作確認の Player）。
@@ -301,6 +270,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string ArtifactsDirectoryName { get; }
         /// <summary>baked config の <c>content:playerKind</c> に書く値。</summary>
         internal string PlayerKindValue { get; }
+        /// <summary>Unity に渡す追加の define。測定用の種類だけが持ち、製品の Player では null。</summary>
+        internal string? MeasurementDefine { get; }
     }
 
     /// <summary>build の結果と構成の観測（判定の record 用）。BuildReceipt とは別で、publish する file には書かない。</summary>

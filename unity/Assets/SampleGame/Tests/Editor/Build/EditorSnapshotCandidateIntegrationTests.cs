@@ -197,7 +197,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 director = new SceneDirector(factory, ui, map, new NoLoadingDisplay(), assets, "Full", true, loader, route.FallbackRepresentation);
 
                 // (1) 起動時に要求する Scene: 複製から 1 つだけ、編集の印があり、record は snapshot。
-                await director.AddScene("SnapA", null, CancellationToken.None);
+                await director.Add("SnapA");
                 AssertRunsTheCopy("SnapA", copies["SnapA"]);
                 Assert.That(director.GetContentLoadRecord("SnapA")!.Candidate.SourceKind, Is.EqualTo(ContentSourceKind.EditorSnapshot));
 
@@ -206,26 +206,26 @@ namespace OneStarMaker.Tests.Editor.Build
                 var rootD = AssertUnrequested(director, assets, "SnapD", copies["SnapD"]);
 
                 // (3) 開いていない Scene は directory から載る（混成）。
-                await director.AddScene("DirC", null, CancellationToken.None);
+                await director.Add("DirC");
                 var dirRecord = director.GetContentLoadRecord("DirC")!;
                 Assert.That(dirRecord.Candidate.SourceKind, Is.EqualTo(ContentSourceKind.ContentDirectory));
                 Assert.That(dirRecord.Candidate.Identity, Is.EqualTo(expected), "identity は install した manifest の値");
                 ObserveSharedMaterial();
 
                 // (4) unload の後の再要求は、同じ複製の path から読み直す。
-                await director.UnloadScene("SnapA");
+                await director.Remove("SnapA");
                 Assert.That(CountLoaded("SnapA"), Is.Zero, "unload の後に SnapA は無い");
-                await director.AddScene("SnapA", null, CancellationToken.None);
+                await director.Add("SnapA");
                 AssertRunsTheCopy("SnapA", copies["SnapA"]);
                 Assert.That(director.GetContentLoadRecord("SnapA")!.Candidate.SourceKind, Is.EqualTo(ContentSourceKind.EditorSnapshot));
 
                 // (5) 未要求だった複製の要求は、読み直さずに採る。
-                await director.AddScene("SnapB", null, CancellationToken.None);
+                await director.Add("SnapB");
                 Assert.That(Root("SnapB", copies["SnapB"]), Is.SameAs(rootB), "load 済みの複製を採った（root の instance が同じ）");
                 Assert.That(director.GetContentLoadRecord("SnapB")!.Candidate.SourceKind, Is.EqualTo(ContentSourceKind.EditorSnapshot));
 
                 // (6) loader の直接の経路でも読み、既存の API で離せる。
-                await director.UnloadScene("SnapB");
+                await director.Remove("SnapB");
                 var direct = await loader.LoadSceneAsync(new ContentRequest("SnapB", ContentKind.Scene, string.Empty));
                 Assert.That(direct.Record.Candidate.SourceKind, Is.EqualTo(ContentSourceKind.EditorSnapshot));
                 Assert.That(direct.Handle.IsLoaded, Is.True);
@@ -245,8 +245,10 @@ namespace OneStarMaker.Tests.Editor.Build
                         ct.ThrowIfCancellationRequested();
                     };
                     var canceled = false;
-                    try { await director.AddScene("SnapD", null, cts.Token); }
+                    var add = director.Add("SnapD", cts.Token);
+                    try { await add; }
                     catch (OperationCanceledException) { canceled = true; }
+                    await add.Instance!.WhenEnded;
                     Assert.That(canceled, Is.True);
                 }
                 factory.PreLoad.Remove("SnapD");
@@ -255,14 +257,14 @@ namespace OneStarMaker.Tests.Editor.Build
                 AssertUnrequested(director, assets, "SnapD", copies["SnapD"]);
 
                 // (8) 複製の file が無い時は失敗し、directory の版へ進まない。
-                await director.UnloadScene("SnapA");
+                await director.Remove("SnapA");
                 File.Delete(copies["SnapA"]);
                 _expectingFailure = true;
                 Exception? failure = null;
-                try { await director.AddScene("SnapA", null, CancellationToken.None); }
-                catch (Exception exception) { failure = exception; }
+                try { await director.Add("SnapA"); }
+                catch (SceneNotReadyException exception) { failure = exception.End.Failure; }
                 _expectingFailure = false;
-                Assert.That(failure, Is.Not.Null, "AddScene は失敗する");
+                Assert.That(failure, Is.Not.Null, "Add は読み込みの元の例外で失敗する");
                 Assert.That(failure!.Message, Does.Contain("SnapA"));
                 Assert.That(CountLoaded("SnapA"), Is.Zero, "SnapA という名前の Scene は load 済みに無い");
                 Assert.That(Root("SnapD", copies["SnapD"]), Is.SameAs(rootD), "未要求の SnapD は load 済みのまま");
@@ -278,7 +280,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 Assert.That(CountLoaded("SnapD"), Is.EqualTo(1));
 
                 // 全てを離して directory を close する。未要求の SnapD は SceneDirector も台帳も持たないので、ここで Unity から外す。
-                await director.UnloadScene("DirC");
+                await director.Remove("DirC");
                 director.Dispose();
                 director = null;
                 await SceneManager.UnloadSceneAsync(SceneManager.GetSceneByPath(copies["SnapD"])).ToUniTask();
@@ -484,8 +486,8 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             private readonly Func<CancellationToken, UniTask>? _preLoad;
 
-            internal FixtureScene(SceneResource resource, ISceneQuery query, ISceneController controller, Func<CancellationToken, UniTask>? preLoad)
-                : base(resource, query, controller)
+            internal FixtureScene(SceneResource resource, ISceneQuery query, Func<CancellationToken, UniTask>? preLoad)
+                : base(resource, query)
             {
                 _preLoad = preLoad;
             }
@@ -497,10 +499,10 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             internal Dictionary<string, Func<CancellationToken, UniTask>> PreLoad { get; } = new(StringComparer.Ordinal);
 
-            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
             {
                 PreLoad.TryGetValue(sceneResource.Identity, out var preLoad);
-                return new FixtureScene(sceneResource, sceneQuery, sceneController, preLoad);
+                return new FixtureScene(sceneResource, sceneQuery, preLoad);
             }
         }
 

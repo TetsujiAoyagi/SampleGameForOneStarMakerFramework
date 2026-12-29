@@ -145,7 +145,7 @@ flowchart TB
 | P-1 | Timeline / CinemachineTrack との共存（Brain 制御の委譲と復帰） | カットシーンの実装方式が未確定 |
 | P-2 | フラスタムベースのストリーミング優先度（方向重み付け） | まず注視点（位置）供給で成立させる（§9） |
 | P-3 | View 毎の入力ルーティング（分割画面のプレイヤー対応付け） | InputManager 自体が Phase 2 未着手 |
-| P-4 | 画面遷移（SceneDirector）とのライフサイクル自動連動 | まず Game 層の明示 Push/Pop で運用し、パターンが見えてから抽象化する |
+| P-4 | 画面遷移（`ISceneTransitions`）とのライフサイクル自動連動 | まず Game 層の明示 Push/Pop で運用し、パターンが見えてから抽象化する |
 
 ---
 

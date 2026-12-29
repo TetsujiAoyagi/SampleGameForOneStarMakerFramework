@@ -27,6 +27,7 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           # contract-audit の検査1 は基点からの差分を見るので履歴が要る。
           fetch-depth: 0
@@ -40,7 +41,14 @@ jobs:
       - name: Docs audit
         run: pwsh -NoProfile -File ./tools/docs-audit.ps1
 
+      - name: Offline test scope tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 5
+        run: pwsh -NoProfile -File ./tools/offline-test-scope.tests.ps1
+
   unity-null-analyzer:
+    needs: offline-test-scope
+    if: needs.offline-test-scope.outputs.analyzer != 'false'
     runs-on: windows-latest
     timeout-minutes: 10
     defaults:
@@ -57,6 +65,8 @@ jobs:
         run: pwsh -NoProfile -File ./tools/UnityNullAnalyzer/verify.ps1
 
   harness-tests:
+    needs: offline-test-scope
+    if: needs.offline-test-scope.outputs.harness != 'false'
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -93,46 +103,59 @@ jobs:
         run: pwsh -NoProfile -File ./tools/Harness/tests/WatchUnityRun.Tests.ps1
       - name: Unity run slot offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunSlot.Tests.ps1
+      - name: Unity run ledger offline tests
+        run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunLedger.Tests.ps1
+      - name: Regression gate timing offline tests
+        run: pwsh -NoProfile -File ./tools/Harness/tests/RegressionGateTiming.Tests.ps1
+
+  # Tracked OfflineTests projects are discovered on each checkout. The manifest records reviewed
+  # runtime inputs, SceneKernel groups, and the Harness digest. A diff that cannot be read selects all jobs.
+  offline-test-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+      analyzer: ${{ steps.scope.outputs.analyzer }}
+      harness: ${{ steps.scope.outputs.harness }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # pull_request の HEAD は merge commit で、第 1 親が base。その 1 つ前までで足りる。
+          # push の前の head が浅い履歴に無い時は、script がその commit だけを取りに行く。
+          fetch-depth: 2
+      - name: Select offline test jobs
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EXPECTED_SHA: ${{ github.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: pwsh -NoProfile -File ./tools/offline-test-scope.ps1
+      - name: Validate offline test scope outputs
+        env:
+          OFFLINE_MATRIX: ${{ steps.scope.outputs.matrix }}
+          RUN_ANALYZER: ${{ steps.scope.outputs.analyzer }}
+          RUN_HARNESS: ${{ steps.scope.outputs.harness }}
+        run: pwsh -NoProfile -File ./tools/offline-test-scope.ps1 -CheckOutputs
 
   dotnet-offline-tests:
+    needs: offline-test-scope
+    # GitHub can skip a job when JSON evaluation fails in its condition.
+    # Route a missing output to strategy evaluation, where invalid JSON fails the workflow.
+    if: needs.offline-test-scope.outputs.matrix == '' || fromJSON(needs.offline-test-scope.outputs.matrix).count > 0
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        project:
-          - ContentResolutionOfflineTests
-          - DebugCommandOfflineTests
-          - InputSystemOfflineTests
-          - ScriptCommandOfflineTests
-          - SoundSystemOfflineTests
         # SceneKernelOfflineTests は全部を 1 つの job で流すと、遅い runner で上限の 30 分を越える
-        # （探索の予算は減らさない）。検査の群（--group）で 11 の job に分け、どの検査も
+        # （探索の予算は減らさない）。検査の群（--group）で 8 の job に分け、どの検査も
         # どれか 1 つの job でちょうど 1 回流れる。群の定めは tools/SceneKernelOfflineTests/Program.cs の GroupOf。
-        # 群 k2a-wide はここに入れない（所要が長い。判定 C が最終の head で 1 回流す）。
-        include:
-          - project: SceneKernelOfflineTests
-            group: k1a
-          - project: SceneKernelOfflineTests
-            group: k1a-incremental
-          - project: SceneKernelOfflineTests
-            group: k1a-chain
-          - project: SceneKernelOfflineTests
-            group: k1a-grid
-          - project: SceneKernelOfflineTests
-            group: k1b
-          - project: SceneKernelOfflineTests
-            group: k1b-grid-abandon
-          - project: SceneKernelOfflineTests
-            group: k1b-siblings
-          - project: SceneKernelOfflineTests
-            group: k2a
-          - project: SceneKernelOfflineTests
-            group: k2a-late
-          - project: SceneKernelOfflineTests
-            group: k2a-never
-          - project: SceneKernelOfflineTests
-            group: k2a-never-grid
+        # 群 k2a-wide は一覧に入れない（所要が長い。判定 C が最終の head で 1 回流す）。
+        include: ${{ fromJSON(needs.offline-test-scope.outputs.matrix).matrix }}
     defaults:
       run:
         shell: pwsh
@@ -142,4 +165,10 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Run ${{ matrix.project }}
-        run: dotnet run -c Release --project tools/${{ matrix.project }}/${{ matrix.project }}.csproj ${{ matrix.group && format('-- --group {0}', matrix.group) || '' }}
+        env:
+          OFFLINE_PROJECT: ${{ matrix.project }}
+          OFFLINE_GROUP: ${{ matrix.group }}
+        run: |
+          $arguments = @('run', '-c', 'Release', '--project', "tools/$env:OFFLINE_PROJECT/$env:OFFLINE_PROJECT.csproj")
+          if ($env:OFFLINE_GROUP) { $arguments += @('--', '--group', $env:OFFLINE_GROUP) }
+          dotnet @arguments

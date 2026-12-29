@@ -448,7 +448,7 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.That(bootstrapIssues, Is.Empty);
             Assert.That(uiClosure, Is.Not.Null);
             Assert.That(mapClosure, Is.Not.Null);
-            var bootstrap = SampleGameBootstrapContentComposer.Compose(
+            var bootstrap = global::SampleGame.Tests.Editor.Build.BootstrapTestInputs.Compose(
                 selection.Plan!, snapshot, uiGuid, uiClosure!, mapGuid, mapClosure!);
             return (bootstrap.Plan, bootstrap.Snapshot, matPath);
         }

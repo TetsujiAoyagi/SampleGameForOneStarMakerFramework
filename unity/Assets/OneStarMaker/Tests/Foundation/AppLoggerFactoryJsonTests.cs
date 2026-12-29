@@ -253,6 +253,46 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void LoadProbeFixedColumnsPreserveNullAndZero()
+        {
+            using (var factory = new AppLoggerFactory(_root))
+            using (var telemetry = new JsonFileTelemetrySink(factory))
+            {
+                Write("Observed", new LoadProbeFields(probeSequence: 0, queueMicroseconds: 0,
+                    nativeStartMicroseconds: 0, nativeMicroseconds: 0, gateClosedUpdates: 0,
+                    activatedCount: 0, loadingAfterRemovalMicroseconds: 0));
+                Write("Unavailable", new LoadProbeFields());
+
+                void Write(string stage, LoadProbeFields fields)
+                {
+                    telemetry.Write(new TelemetryRecord(100, 200, -1, TelemetryStartType.ContentSceneLoad,
+                        1000, 1000, 0, true, null, TelemetryLevel.Verbose, default,
+                        payload: TelemetryPayload.ForLoadProbe("Cell", stage, fields, observationMicroseconds: 0)));
+                }
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                var samples = rows.Select(r => r.RootElement).Where(row =>
+                    row.GetProperty("Category").GetString() == "Telemetry").ToArray();
+                var observed = samples.Single(r => r.GetProperty("PayloadStage").GetString() == "Observed");
+                var unavailable = samples.Single(r => r.GetProperty("PayloadStage").GetString() == "Unavailable");
+                foreach (string field in new[]
+                {
+                    "PayloadProbeSequence", "PayloadQueueMicroseconds", "PayloadNativeStartMicroseconds",
+                    "PayloadNativeMicroseconds", "PayloadGateClosedUpdates", "PayloadActivatedCount",
+                    "PayloadLoadingAfterRemovalMicroseconds"
+                })
+                {
+                    Assert.AreEqual(0, observed.GetProperty(field).GetInt64());
+                    Assert.AreEqual(JsonValueKind.Null, unavailable.GetProperty(field).ValueKind);
+                }
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
         public void AssetRetentionFixedColumnsPreserveNullAndZero()
         {
             using (var factory = new AppLoggerFactory(_root))

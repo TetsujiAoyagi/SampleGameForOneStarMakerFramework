@@ -30,10 +30,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             // activation は必ず Update 先頭の単一地点に寄せる。
             // ここで runtime request と scene stable 通知を合流させることで、
             // 「Start 相当 -> Update -> LateUpdate」の順序をフレーム境界で固定する。
-            if (_runtimeHost.TryConsumeActivationRequest())
-            {
-                _runtimeHost.Coordinator.ActivatePendingRegistrations();
-            }
+            _runtimeHost.ActivatePendingRegistrations();
 
             _runtimeHost.Coordinator.RunUpdate(Time.deltaTime, Time.unscaledDeltaTime);
         }

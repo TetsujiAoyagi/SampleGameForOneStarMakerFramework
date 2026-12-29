@@ -55,6 +55,22 @@ namespace OneStarMaker.Tests.AssetManagement
         }
 
         [Test]
+        public void ReleaseAllRejectsLateAdoption()
+        {
+            _source.Gate = new UniTaskCompletionSource();
+            var load = _assets.AdoptSceneAsync("SnapA");
+            Assert.That(_source.Acquires, Is.EqualTo(1));
+            Assert.That(load.Status, Is.EqualTo(UniTaskStatus.Pending));
+            _assets.ReleaseAll();
+            Assert.That(_assets.FindLoadedSceneForTests("SnapA"), Is.Null);
+            _source.Gate.TrySetResult();
+
+            Assert.Throws<ObjectDisposedException>(() => load.GetAwaiter().GetResult());
+            Assert.That(_assets.FindLoadedSceneForTests("SnapA"), Is.Null);
+            Assert.That(_source.Unloads, Is.Zero);
+        }
+
+        [Test]
         public void ReleaseAll_EmptiesTheRegistry_WithoutCallingTheSourceUnload()
         {
             _assets.AdoptSceneAsync("SnapA").GetAwaiter().GetResult();

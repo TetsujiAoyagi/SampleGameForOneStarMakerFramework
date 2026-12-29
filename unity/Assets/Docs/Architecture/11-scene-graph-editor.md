@@ -15,7 +15,7 @@ UIToolkit（GraphView）+ MVVM アーキテクチャで構築する。
 |---|---|---|
 | IK-1 | SceneResource はランタイム資産。エディタ専用データ（ノード位置等）を持たせない | ビルドサイズ増加 + 責務混在の防止 |
 | IK-2 | SceneResourceMap は導出データ。手編集ではなく Generate で生成する | 手編集は SceneResource との不整合を招く |
-| IK-3 | 親子関係 = ツリー。DAG / サイクル不可 | SceneDirector の再帰 PreLoad がスタックオーバーフローする |
+| IK-3 | 親子関係 = ツリー。DAG / サイクル不可 | SceneDirector は定義の木を、親へ再帰して読む。循環があるとスタックオーバーフローする |
 | IK-4 | ノードドラッグ（位置変更）は最頻変更だが意味的価値はゼロ | Git diff/blame 汚染の防止 |
 | IK-5 | Unity Undo は SerializedObject 前提 | 自前 Undo は ROI が合わない |
 | IK-6 | YAML SerializedObject のリスト型はマージ困難 | ファイル分割が合理的 |
@@ -302,11 +302,11 @@ Generate は冪等。同じ中間データから同一の出力を保証する�
          │  SceneResourceMap.GetSceneResource(identity)
          ▼
 [Runtime 時]
-  SceneDirector.AddScene(identity)
+  IScenes.Add(identity)
          │
          ├─ SceneResourceMap → SceneResource 検索
-         ├─ SceneResource.Parent で親シーンを再帰収集
-         ├─ 親シーンを先にロード（依存解決）
+         ├─ SceneResource.Parent をたどり、まだ居ない祖先も作る
+         ├─ 祖先から順に進める（子が始まる時点は LoadType で決まる。§11.9.3）
          └─ SceneResource.Load(variant)
               → SceneAssetDescription.Load()
                 → ScenePayload.FindPayload(variant)
@@ -332,30 +332,39 @@ SceneNodeData                   SceneResource
 ### 11.9.3 ランタイムシーン遷移パイプライン
 
 ```
-SceneDirector.AddScene("InGame")
+IScenes.Add("InGame")
   │
   ├─ [1] SceneResourceMap.GetSceneResource("InGame")
   │       → SceneResource (Identity="InGame", Parent="Main", Children=[])
   │
-  ├─ [2] 親シーンの再帰収集
-  │       CollectNecessaryScenes(Parent)
-  │       → ["Main"] がまだ未ロードなら追加対象
+  ├─ [2] 定義の祖先の確認
+  │       → "Main" がまだ出ていなければ、一緒に受理し、祖先から順に進める
   │
-  ├─ [3] キャンセル可能窓: SceneBase PreLoad
-  │       親 → 子の順で SceneBase を生成（ISceneFactory 経由）
-  │       この段階では Unity Scene はロードされていない
-  │       外部 CancellationToken でキャンセル可能
+  │     [3]〜[5] は、1 つの Scene が通る段である。
+  │     全部の Scene の [3] を済ませてから [4] へ進むのではない。
+  │     子の [3] が始まる時点は、子の LoadType で決まる（05-scene §5.6・§5.7）
+  │       OnDemand: 親が [5] の Active になった後
+  │         （例: InGame が OnDemand なら、Main の Unity の Scene のロードと
+  │           OnLoaded が済むまで、InGame の SceneBase も作らない）
+  │       NecessaryAlways / IncrementalAlways: 親が [3] を終えた後
+  │         （親は、一緒に作る子孫の [3] が終わるのを待ってから [4] へ進む）
   │
-  ├─ [4] ★ ポイント・オブ・ノーリターン
-  │       群の根の Unity ロードの開始で群の締切を越える → 以降キャンセル不可（05-scene §5.8）
+  │     どの段の途中でも、Remove・親の撤去・取り下げで止められる。
+  │     今の段の戻りを待って片付ける（05-scene §5.8）
   │
-  ├─ [5] Unity Scene ロード
+  ├─ [3] SceneBase の生成と PreLoad
+  │       ISceneFactory で SceneBase を作り、OnPreLoaded を呼ぶ
+  │       この Scene 自身の Unity の Scene は、まだロードされていない
+  │       閉じると ct が取り消されるのは、この段だけ
+  │
+  ├─ [4] Unity Scene ロード
   │       SceneResource.Load(variant)
   │         → SceneAssetDescription.Load(variant)
   │           → Addressables.LoadSceneAsync(AssetReference, Additive)
-  │       親 → 子の順で Additive ロード
+  │       親の Unity の Scene が読めた後に、子の物を Additive でロードする
   │
-  └─ [6] afterOnLoadedTask → Completed
+  └─ [5] 必須の子の Ready → OnLoaded → ViewIn → Active → OnStabled → Ready
+          （Ready で要求が個体を返す。05-scene §5.14）
 ```
 
 ## 11.10 マージ戦略

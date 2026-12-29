@@ -398,6 +398,141 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
+        public async Task ReplayKeepsWaitingCallerAndCache()
+        {
+            // 返却先を区別する。最後の列では、cache から取り出した token の型が合わない。
+            foreach (var (cached, mismatch) in new[] { (false, false), (true, false), (true, true) })
+            {
+                var directory = new FakeDirectoryPort();
+                var cache = cached ? new AssetResidentCache(new FixedBudget(), 300f,
+                    _ => Assert.Fail("Unexpected Addressables release"), _ => 1L, () => 0d) : null;
+                var assets = new AssetManagement(new AddressableBackend(), cache);
+                assets.InstallContentDirectory(directory);
+                var texture = new Texture2D(1, 1);
+                var scene = AssetOwner.Scene("Title");
+                var key = directory.GetObjectKey("object", "Full");
+
+                void Check(params AssetOwner[] owners)
+                {
+                    Assert.That(assets.GetOwners(key), Is.EquivalentTo(owners));
+                    var registry = assets.CaptureRetention().Registry;
+                    Assert.That(registry.RefCountMismatches, Is.Zero);
+                    Assert.That(registry.Entries, Is.EqualTo(owners.Length == 0 ? 0 : 1));
+                    Assert.That(directory.AssetLoads, Is.EqualTo(1));
+                    Assert.That(directory.AssetReleases, Is.Zero);
+                }
+
+                void RejectWrongType()
+                {
+                    var error = Assert.ThrowsAsync<ContentDirectoryException>(async () =>
+                        await assets.LoadContentAssetAsync<GameObject>("object", "Full", AssetOwner.App));
+                    Assert.That(error!.Code, Is.EqualTo(ContentDirectoryFailureCode.TypeMismatch));
+                }
+
+                try
+                {
+                    var first = assets.LoadContentAssetAsync<Texture2D>("object", "Full", scene).AsTask();
+                    var waiting = assets.LoadContentAssetAsync<Texture2D>("object", "Full", AssetOwner.Manual).AsTask();
+                    Check();
+                    Assert.That(waiting.IsCompleted, Is.False);
+                    directory.AssetResult.TrySetResult(new FakeAsset(texture));
+                    var a = await first;
+                    var b = await waiting;
+                    Check(scene, AssetOwner.Manual);
+                    Assert.That(a.Value, Is.SameAs(texture));
+                    RejectWrongType();
+                    Check(scene, AssetOwner.Manual);
+                    assets.Release(a);
+                    Check(AssetOwner.Manual);
+                    assets.Release(a);
+                    Check(AssetOwner.Manual);
+                    assets.ReleaseScene("Title");
+                    Check(AssetOwner.Manual);
+                    Assert.That(b.IsValid, Is.True);
+                    Assert.That(b.Value, Is.SameAs(texture));
+                    assets.Release(b);
+                    Assert.That(assets.GetOwners(key), Is.Empty);
+                    Assert.That(directory.AssetReleases, Is.EqualTo(cached ? 0 : 1));
+                    if (cached)
+                    {
+                        Assert.That(assets.CaptureRetention().CacheEntries, Is.EqualTo(1));
+                        var again = await assets.LoadContentAssetAsync<Texture2D>("object", "Full", scene);
+                        assets.Release(a);
+                        Check(scene);
+                        Assert.That(b.IsValid, Is.False);
+                        Assert.That(again.Value, Is.SameAs(texture));
+                        assets.Release(again);
+                        Check();
+                        if (mismatch)
+                        {
+                            RejectWrongType();
+                            Assert.That(assets.CaptureRetention().CacheEntries, Is.Zero);
+                            Assert.That(directory.AssetReleases, Is.EqualTo(1));
+                        }
+                    }
+                    await assets.CloseContentDirectoryAsync();
+                    Assert.That(directory.AssetReleases, Is.EqualTo(1));
+                    Assert.That(directory.AssetLoads, Is.EqualTo(1));
+                }
+                finally
+                {
+                    directory.AssetResult.TrySetResult(new FakeAsset(texture));
+                    assets.ReleaseAll();
+                    UnityEngine.Object.DestroyImmediate(texture);
+                }
+            }
+        }
+
+        [Test]
+        public async Task FailedLoadDoesNotAcquire()
+        {
+            var directory = new FakeDirectoryPort();
+            var assets = new AssetManagement();
+            assets.InstallContentDirectory(directory);
+            try
+            {
+                var load = assets.LoadContentAssetAsync<Texture2D>("object", "Full", AssetOwner.Manual).AsTask();
+                Assert.That(assets.LoadedAssetCountForTests, Is.Zero);
+                var failure = new InvalidOperationException("failed native load");
+                directory.AssetResult.TrySetException(failure);
+                Assert.That(Assert.ThrowsAsync<InvalidOperationException>(async () => await load), Is.SameAs(failure));
+                Assert.That(assets.LoadedAssetCountForTests, Is.Zero);
+                Assert.That((directory.AssetLoads, directory.AssetReleases), Is.EqualTo((1, 0)));
+            }
+            finally { assets.ReleaseAll(); }
+
+            directory = new FakeDirectoryPort();
+            assets = new AssetManagement();
+            assets.InstallContentDirectory(directory);
+            var texture = new Texture2D(1, 1);
+            try
+            {
+                using var cts = new CancellationTokenSource();
+                var first = assets.LoadContentAssetAsync<Texture2D>("object", "Full", AssetOwner.Scene("Title")).AsTask();
+                var waiting = assets.LoadContentAssetAsync<Texture2D>("object", "Full", AssetOwner.Manual, cts.Token).AsTask();
+                Assert.That(waiting.IsCompleted, Is.False);
+                Assert.That((assets.LoadedAssetCountForTests, directory.AssetLoads), Is.EqualTo((0, 1)));
+                cts.Cancel();
+                try { await waiting; Assert.Fail("The waiting load was not cancelled."); }
+                catch (OperationCanceledException) { }
+                Assert.That(assets.LoadedAssetCountForTests, Is.Zero);
+                directory.AssetResult.TrySetResult(new FakeAsset(texture));
+                var handle = await first;
+                Assert.That(handle.Value, Is.SameAs(texture));
+                Assert.That(assets.GetOwners(directory.GetObjectKey("object", "Full")), Is.EqualTo(new[] { AssetOwner.Scene("Title") }));
+                Assert.That((directory.AssetLoads, directory.AssetReleases), Is.EqualTo((1, 0)));
+                assets.ReleaseScene("Title");
+                Assert.That((assets.LoadedAssetCountForTests, directory.AssetReleases), Is.EqualTo((0, 1)));
+            }
+            finally
+            {
+                directory.AssetResult.TrySetResult(new FakeAsset(texture));
+                assets.ReleaseAll();
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
+        [Test]
         public async Task ConcurrentCallers_ShareOneAssetAndOneSceneToken()
         {
             var directory = new FakeDirectoryPort();

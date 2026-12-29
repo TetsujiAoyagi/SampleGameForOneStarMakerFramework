@@ -29,10 +29,9 @@ namespace SampleGame.InGame.World
         public CellCompanionScene(
             SceneResource sceneResource,
             ISceneQuery sceneQuery,
-            ISceneController sceneController,
             ILoggerFactory loggerFactory,
             IVfxSystem vfx)
-            : base(sceneResource, sceneQuery, sceneController)
+            : base(sceneResource, sceneQuery)
         {
             if (sceneResource.Parent == null || !sceneResource.Parent.StreamByDistance)
             {
@@ -67,8 +66,8 @@ namespace SampleGame.InGame.World
                 return;
             }
 
-            // OnLoadedImpl はキャンセル窓の外なので、この Scene の unload はロードの完了（Stable）まで保留され、
-            // ReleaseScene がロードの完了より前に起きない（Scene 所有の asset が誰にも解放されずに残る経路を通らない）。
+            // 途中で外されても、この Scene の片付けは OnLoadedImpl の戻りを待ってから始まるので、ReleaseScene が下の読み込みの
+            // 完了より前に起きない（Scene 所有の asset が誰にも解放されずに残る経路を通らない）。
             // handle は個別に Release しない。解放は Scene の ReleaseScene に任せ、instance の回収（下の EndAll）より後になる。
             // source は trigger の address ではなく、この Scene の SceneResource が宣言した付随 asset の名前で読む。
             // Content Directory の Play では directory の entry から読み、Addressables には抜けない。

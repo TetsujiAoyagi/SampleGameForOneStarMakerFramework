@@ -7,7 +7,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// <summary>Add / AddChild の解決の結果。作る物は SceneKernel が作る（ここは規則だけ）。</summary>
     internal readonly struct KernelAddPlan
     {
-        internal readonly bool Rejected;
+        internal readonly KernelRejectReason Rejection;
+        /// <summary>拒否の理由になった名前（無ければ -1）。</summary>
+        internal readonly int RejectedBy;
         /// <summary>合流する個体。null なら新しく作る。</summary>
         internal readonly KernelInstance? Join;
         /// <summary>作る個体の、既に在る一番深い祖先（null なら根から作る）。</summary>
@@ -15,15 +17,27 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>Parent の下に作る祖先の名前（上から）。</summary>
         internal readonly int[] MissingAncestors;
 
-        internal KernelAddPlan(bool rejected, KernelInstance? join, KernelInstance? parent, int[] missingAncestors)
+        internal KernelAddPlan(KernelInstance? join, KernelInstance? parent, int[] missingAncestors)
         {
-            Rejected = rejected;
+            Rejection = KernelRejectReason.None;
+            RejectedBy = -1;
             Join = join;
             Parent = parent;
             MissingAncestors = missingAncestors;
         }
 
-        internal static readonly KernelAddPlan Reject = new KernelAddPlan(true, null, null, System.Array.Empty<int>());
+        private KernelAddPlan(KernelRejectReason rejection, int rejectedBy)
+        {
+            Rejection = rejection;
+            RejectedBy = rejectedBy;
+            Join = null;
+            Parent = null;
+            MissingAncestors = System.Array.Empty<int>();
+        }
+
+        internal bool Rejected => Rejection != KernelRejectReason.None;
+
+        internal static KernelAddPlan Reject(KernelRejectReason reason, int by) => new KernelAddPlan(reason, by);
     }
 
     /// <summary>
@@ -36,107 +50,158 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 名前だけの Add（explicitParent == null）か、親の個体を指す AddChild を解決する。
         /// 拒否: 名前か祖先の名前が隔離か、終わっていない見限られた個体を持つ、祖先が閉じている（か Remove を遅らせている）、定義が無い。
         /// 合流: 親の個体の下の、その名前の最新の個体が閉じておらず Remove を遅らせていない。
+        ///
+        /// 拒否の理由が重なる時の順: 指した親の解放の失敗、指した親の終わり、近い祖先から順に（解放の失敗、離脱）、対象の名前。
+        /// 名前だけの Add では、対象の名前を祖先より先に見る。
         /// </summary>
         internal static KernelAddPlan Resolve(KernelDefinitions definitions, List<KernelInstance> instances,
-            KernelNameSlots slots, int name, KernelInstance? explicitParent, KernelContractVariant variant = default)
+            KernelNameSlots slots, int name, KernelInstance? explicitParent)
         {
             if (name < 0 || name >= definitions.Count)
             {
-                return KernelAddPlan.Reject;
+                return KernelAddPlan.Reject(KernelRejectReason.NotDefined, -1);
             }
 
+            // 祖先の名前（近い方から）と、その名前の今の個体。個体は、解決した親の下の最新の物を、根の側から辿る。途切れた所から下は居ない。
             var chain = new List<int>();
             for (int k = definitions.ParentOf(name); k >= 0; k = definitions.ParentOf(k))
             {
                 KernelScanProbe.Look(1);
-                chain.Insert(0, k);
+                chain.Add(k);
+            }
+
+            var path = new KernelInstance?[chain.Count];
+            if (explicitParent == null)
+            {
+                KernelInstance? above = null;
+                for (int i = chain.Count - 1; i >= 0; i--)
+                {
+                    KernelScanProbe.Look(1);
+                    above = LatestOpenUnder(instances, chain[i], above);
+                    path[i] = above;
+                    if (above == null)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            KernelRejectReason blocked;
+            int by;
+            if (explicitParent != null)
+            {
+                blocked = ParentRejection(definitions, name, explicitParent, out by);
+                if (blocked == KernelRejectReason.None)
+                {
+                    blocked = NameRejection(slots, name, out by);
+                }
+            }
+            else
+            {
+                blocked = NameRejection(slots, name, out by);
+            }
+
+            for (int i = 0; i < chain.Count && blocked == KernelRejectReason.None; i++)
+            {
+                KernelScanProbe.Look(1);
+                blocked = NameRejection(slots, chain[i], out by);
+                KernelInstance? x = path[i];
+                if (blocked == KernelRejectReason.None && x != null && IsLeaving(x))
+                {
+                    blocked = KernelRejectReason.ParentLeaving;
+                    by = chain[i];
+                }
+            }
+
+            if (blocked != KernelRejectReason.None)
+            {
+                return KernelAddPlan.Reject(blocked, by);
+            }
+
+            KernelInstance? parent = explicitParent;
+            if (explicitParent == null && chain.Count > 0)
+            {
+                int existing = 0; // 既に在る一番近い祖先の位置
+                while (existing < chain.Count && path[existing] == null)
+                {
+                    existing++;
+                }
+
+                parent = existing < chain.Count ? path[existing] : null;
+                if (existing > 0)
+                {
+                    var missing = new int[existing];
+                    for (int i = 0; i < existing; i++)
+                    {
+                        KernelScanProbe.Look(1);
+                        missing[i] = chain[existing - 1 - i];
+                    }
+
+                    return new KernelAddPlan(null, parent, missing);
+                }
+            }
+
+            KernelInstance? target = LatestOpenUnder(instances, name, parent);
+            return new KernelAddPlan(target != null && !IsLeaving(target) ? target : null, parent, System.Array.Empty<int>());
+        }
+
+        /// <summary>指した親の側の拒否の理由。親を近い方から根まで見る。</summary>
+        private static KernelRejectReason ParentRejection(KernelDefinitions definitions, int name, KernelInstance parent, out int by)
+        {
+            by = parent.Name;
+            if (definitions.ParentOf(name) != parent.Name)
+            {
+                return KernelRejectReason.NotChildOfParent;
+            }
+
+            if (HasFailedToRelease(parent))
+            {
+                return KernelRejectReason.ReleaseFailed;
+            }
+
+            if (parent.IsEnded)
+            {
+                return KernelRejectReason.ParentEnded;
+            }
+
+            for (KernelInstance? a = parent; a != null; a = a.Parent)
+            {
+                KernelScanProbe.Look(1);
+                by = a.Name;
+                if (HasFailedToRelease(a))
+                {
+                    return KernelRejectReason.ReleaseFailed;
+                }
+
+                if (a.IsEnded || IsLeaving(a))
+                {
+                    return KernelRejectReason.ParentLeaving;
+                }
+            }
+
+            by = -1;
+            return KernelRejectReason.None;
+        }
+
+        /// <summary>名前の枠の側の拒否の理由（隔離か、見限られた個体が居る）。</summary>
+        private static KernelRejectReason NameRejection(KernelNameSlots slots, int name, out int by)
+        {
+            by = name;
+            if (slots.IsQuarantined(name))
+            {
+                return KernelRejectReason.ReleaseFailed;
             }
 
             if (slots.IsUnavailable(name))
             {
-                return KernelAddPlan.Reject;
+                return KernelRejectReason.Abandoned;
             }
 
-            foreach (int k in chain)
-            {
-                KernelScanProbe.Look(1);
-                if (slots.IsUnavailable(k))
-                {
-                    return KernelAddPlan.Reject;
-                }
-            }
-
-            KernelInstance? parent;
-            int firstMissing;
-            if (explicitParent != null)
-            {
-                if (definitions.ParentOf(name) != explicitParent.Name || explicitParent.IsEnded
-                    || IsLeaving(explicitParent))
-                {
-                    return KernelAddPlan.Reject;
-                }
-
-                for (KernelInstance? a = explicitParent.Parent; a != null; a = a.Parent)
-                {
-                    KernelScanProbe.Look(1);
-                    if (a.IsEnded || IsLeaving(a))
-                    {
-                        return KernelAddPlan.Reject;
-                    }
-                }
-
-                parent = explicitParent;
-                firstMissing = chain.Count;
-            }
-            else
-            {
-                parent = null;
-                firstMissing = chain.Count;
-                for (int i = 0; i < chain.Count; i++)
-                {
-                    KernelScanProbe.Look(1);
-                    KernelInstance? j = LatestOpenUnder(instances, chain[i], parent);
-                    if (j == null)
-                    {
-                        firstMissing = i;
-                        break;
-                    }
-
-                    if (IsLeaving(j))
-                    {
-                        RecordDeferredRefusal(j, variant);
-                        return KernelAddPlan.Reject;
-                    }
-
-                    if (!Joinable(j, definitions, variant))
-                    {
-                        firstMissing = i;
-                        break;
-                    }
-
-                    parent = j;
-                }
-            }
-
-            if (firstMissing < chain.Count)
-            {
-                KernelScanProbe.Look(chain.Count - firstMissing);
-                return new KernelAddPlan(false, null, parent, chain.GetRange(firstMissing, chain.Count - firstMissing).ToArray());
-            }
-
-            KernelInstance? target = LatestOpenUnder(instances, name, parent);
-            if (target != null && IsLeaving(target))
-            {
-                RecordDeferredRefusal(target, variant);
-            }
-
-            if (target != null && !IsLeaving(target) && Joinable(target, definitions, variant))
-            {
-                return new KernelAddPlan(false, target, parent, System.Array.Empty<int>());
-            }
-
-            return new KernelAddPlan(false, null, parent, System.Array.Empty<int>());
+            by = -1;
+            return KernelRejectReason.None;
         }
+
+        private static bool HasFailedToRelease(KernelInstance x) => x.ReleaseFailed || x.Ended == KernelEndReason.ReleaseFailed;
 
         /// <summary>親の個体の下の、その名前の最新の終わっていない個体。</summary>
         internal static KernelInstance? LatestOpenUnder(List<KernelInstance> instances, int name, KernelInstance? parent)
@@ -152,32 +217,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             return null;
-        }
-
-        /// <summary>
-        /// 合流してよいか（契約の変更の変種だけが偽を返しうる）。Δ1 を外した変種では、締切を越えて Ready の前で需要が 0 の個体は
-        /// 閉じずに残る。その個体への合流（同じ名前の求め直しと、子孫の名前だけの Add で祖先に足される物）は、Δ4 を外していれば
-        /// 普通の合流として認め、Δ4 を入れていれば認めずに次の世代を作る。
-        /// </summary>
-        private static bool Joinable(KernelInstance j, KernelDefinitions definitions, KernelContractVariant variant)
-        {
-            if (!variant.WithoutDelta1 || j.IsClosed || j.Ready || j.OwnedByDefinition || HasDemand(j)
-                || !KernelGuards.PastDeadline(j, definitions))
-            {
-                return true;
-            }
-
-            variant.Row("Δ4");
-            return variant.WithoutDelta4;
-        }
-
-        /// <summary>遅らせた Remove を持つ個体への合流と、それを親にする受理を拒んだ（Δ1 を外した変種の行の記録）。</summary>
-        private static void RecordDeferredRefusal(KernelInstance j, KernelContractVariant variant)
-        {
-            if (variant.WithoutDelta1 && j.RemoveDeferred && !j.IsClosed)
-            {
-                variant.Row("Δ1.a");
-            }
         }
 
         /// <summary>閉じたか、Remove を遅らせている（外れる途中）。</summary>
@@ -208,26 +247,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>Ready の前の要求の持ち物で、需要が 0 になった（取り下げで閉じる）。</summary>
         internal static bool NeedsWithdrawClose(KernelInstance m)
             => !m.OwnedByDefinition && !m.Ready && !m.IsClosed && !m.IsEnded && !HasDemand(m);
-
-        /// <summary>
-        /// 変種の需要の見直し: Δ1 を外した変種では、締切を越えた群の Ready の前の個体は、需要が 0 でも閉じない
-        /// （Ready を固定する歩で需要を数える。SceneKernel.ApplyCompletion）。
-        /// </summary>
-        internal static bool NeedsWithdrawClose(KernelInstance m, KernelDefinitions definitions, KernelContractVariant variant)
-        {
-            if (!NeedsWithdrawClose(m))
-            {
-                return false;
-            }
-
-            if (variant.WithoutDelta1 && KernelGuards.PastDeadline(m, definitions))
-            {
-                variant.Row("Δ1.d");
-                return false;
-            }
-
-            return true;
-        }
 
         internal static KernelRequestOutcome ReadyOutcome()
             => new KernelRequestOutcome(KernelRequestOutcomeKind.Ready, KernelCloseReason.None, false);

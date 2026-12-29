@@ -143,7 +143,39 @@ namespace OneStarMaker.Tests.Streaming
 
                 Assert.That(companion.WhenEnded.Status, Is.Not.EqualTo(UniTaskStatus.Pending), "セルの撤去が companion を閉じる");
                 Assert.That(fixture.Scenes.Removed, Is.Empty, "companion を名前で外さない");
-                Assert.That(fixture.Logger.WarningCount, Is.EqualTo(1), "Ready の前に閉じた companion の要求は今と同じく Warning 1 回");
+                Assert.That(fixture.Logger.ErrorCount + fixture.Logger.WarningCount, Is.Zero, "ロードの途中でセルが外れたのは正常な終わり");
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
+        });
+
+        // companion だけがロードの途中で外れた時も、正常な終わりである。生成の失敗は Warning を 1 回出す。
+        [UnityTest]
+        public IEnumerator Reconcile_CompanionEndsWhileLoading_WarnsOnlyForAFailure([Values(false, true)] bool fails)
+            => UniTask.ToCoroutine(async () =>
+        {
+            var fixture = await CreateFixtureAsync(CellCompanionSet.Full, null, "Spring_Environment_0_0");
+            var gate = new UniTaskCompletionSource();
+            fixture.Director.SceneLoadGates["Spring_Environment_0_0"] = gate;
+            try
+            {
+                var reconcile = fixture.Driver.ReconcileOnceAsync(CancellationToken.None);
+                if (fails)
+                {
+                    LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("companion load fault"));
+                    gate.TrySetException(new InvalidOperationException("companion load fault"));
+                }
+                else
+                {
+                    ((IScenes)fixture.Director).Remove("Spring_Environment_0_0");
+                    gate.TrySetResult();
+                }
+
+                await Within(reconcile);
+                Assert.That(fixture.Logger.WarningCount, Is.EqualTo(fails ? 1 : 0));
+                Assert.That(fixture.Logger.ErrorCount, Is.Zero);
             }
             finally
             {

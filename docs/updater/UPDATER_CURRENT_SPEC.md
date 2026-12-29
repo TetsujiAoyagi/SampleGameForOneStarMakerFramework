@@ -133,6 +133,14 @@ layer は managed element の順序付き集合を持ち、activation 時に pen
 - 登録直後は pending 状態
 - `ActivatePendingRegistrations()` 後に active 実行列へ入る
 
+直接登録で層が増えても、活性化・Update・LateUpdate の各走査は処理中の層の次から続けます。
+処理中の層より後に追加した層は同じ走査の対象です。前に追加した層には次の走査で到達します。
+並びは layerOrder、同順位なら ID の序数順です。
+
+- managed の Start は層ごとの活性化開始時に pending だった要素だけに届きます。Start 中に未処理の層へ直接登録すると同じ活性化で開始できます。
+- Update または LateUpdate 中に直接登録した managed 要素は、登録先の層を次に活性化するときに Start します。native はその段で未処理の層に直接登録すると同じ段で実行され得ます。
+- キューを介した要求の取り出し時点は変わりません。活性化を入れ子で呼んだ場合も、外側の走査の位置は独立です。
+
 ### native pipeline 登録
 
 2 段階で扱います。
@@ -177,11 +185,11 @@ native 側は直接 Unity オブジェクトへ触れず、apply 要求を publi
 
 - `UpdateCoordinator` を生成、保持、破棄する
 - `UpdaterDriver` を常駐 GameObject に接続する
-- activation を解禁するかを、判定のたびに接続した `SceneDirector` の今の事実（internal の `HasSceneInTransition`: 終わっていない個体のうち、撤去の所有が在るか、状態が `Stable` でない物が在るか）から決める。Scene の通知を積み上げた写しは持たない。未接続の間と、接続した Director の閉鎖の後は解禁しない。解放の失敗で終わった Scene（`ReleaseFailed`）は解禁を止めない
-  - gate は全体で 1 つである。どれか 1 つの Scene が遷移の途中なら、全部の新しい Element の活性化を止める（Scene ごとの gate は無い）。撤去の所有を取ってから終わるまで（ViewOut の間の、状態が `Stable` のままの区間を含む）と、取消で `LoadCanceled` に居る間も途中と数える
+- activation を解禁するかを、判定のたびに接続した `SceneDirector` の今の事実（internal の `HasSceneInTransition`: `SceneBase` を持ち、終わっていない個体のうち、閉じているか、状態が `Stable` でない物が在るか）から決める。Scene の通知を積み上げた写しは持たない。未接続の間と、接続した Director の閉鎖の後は解禁しない。解放の失敗で終わった Scene（`ReleaseFailed`）は解禁を止めない
+  - gate は全体で 1 つである。どれか 1 つの Scene が遷移の途中なら、全部の新しい Element の活性化を止める（Scene ごとの gate は無い）。個体が閉じてから終わるまで（子孫の終わりを待つ、状態が `Stable` のままの区間を含む）と、ロードの途中で閉じて `LoadCanceled` に居る間も途中と数える。受理しただけで親や同じ名前の旧い世代を待つ個体は数えない
   - 解禁の要求の印は、`UpdateSystemRuntime.RegisterElement` の成功、`BindSceneDirector`、`SceneEvent.Added` の通知で立ち、解禁した読み取りで下りる。閉じた gate の読み取りは印を消さない。`Coordinator` へ直接登録した Element は、次の `Added` か次の `RegisterElement` で活性化される
   - test の `TestableSceneDirector` が持つ「通知を積み上げた旧い規則の写し」と `SceneDirectorTestBase` の `TearDown` の突き合わせは、この判定へ移した時の移行の証拠で、恒久の契約ではない。恒久の契約は `SceneUpdateActivationGateTests` が持つ。Director の出口か通知を変える後続の変更は、写しと突き合わせを消して良い
-  - `SceneEvent` の状態の通知への依存は、gate からは無くなった。`VfxSystem` は `StateChanged(PreUnloading)`・`StateChanged(LoadCanceled)` を Unity の unload の前に受ける事に依って Scene 所有の instance を壊すので、通知を出さない終わり方を足す時はこちらを確かめる（`SceneDirector.TransitionSceneState` の comment）
+  - `SceneEvent` の状態の通知への依存は、gate からは無くなった。`VfxSystem` は `StateChanged(PreUnloading)`・`StateChanged(LoadCanceled)` を Unity の unload の前に受ける事に依って Scene 所有の instance を壊すので、通知を出さない終わり方を足す時はこちらを確かめる（[05 章 §5.12](../../unity/Assets/Docs/Architecture/05-scene.md#512-scenedirector-observableイベント監視) の発火ポイント）
 - `UpdateSystemRuntime` を install / uninstall する
 
 ### `UpdateSystemRuntime`

@@ -43,7 +43,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     await CheckAlreadyActive(current, sink);
                     await CheckJoined(current, sink);
                     await CheckNotManaged(current, sink);
-                    await CheckDeferredUnload(current, sink);
+                    await CheckRemoveWhileLoading(current, sink);
                     await CheckImmediateRemove(current, sink);
                     await CheckDeferredRemove(current, sink);
                 }
@@ -75,9 +75,13 @@ namespace OneStarMaker.Tests.SceneSystem
             spy.Reset();
             try
             {
-                await director.AddScene(Identity, null, CancellationToken.None);
+                // 要求と撤去は観測の終端より先に決着しうるので、手順の終わりと終端の委譲が戻った合図の後に採る。
+                var add = director.Add(Identity);
+                await add;
+                await LoadFlowFinished(add);
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
-                await director.UnloadScene(Identity);
+                await director.Remove(Identity);
+                await spy.RemoveFinished;
                 Assert.That(director.ContainsScene(Identity), Is.False);
                 spy.Check(level, "normal", memory: 4, loadSpans: 1, unloadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed");
@@ -90,11 +94,13 @@ namespace OneStarMaker.Tests.SceneSystem
                     await gate.Task;
                     ct.ThrowIfCancellationRequested();
                 };
-                var canceled = director.AddScene(Identity, null, CancellationToken.None);
+                var canceled = director.Add(Identity);
                 await entered.Task;
-                await director.UnloadScene(Identity);
+                var removal = director.Remove(Identity);
                 gate.TrySetResult();
-                await canceled;
+                Assert.That((await NotReadyAsync(canceled)).End.Reason, Is.EqualTo(SceneEndReason.Removed));
+                await removal;
+                await LoadFlowFinished(canceled);
                 Assert.That(director.ContainsScene(Identity), Is.False);
                 spy.Check(level, "cancel", memory: 2, loadSpans: 1, unloadRequests: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneLoad, "Canceled");
@@ -102,10 +108,10 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 spy.Reset();
                 Factory.OnCreated = scene => scene.LoadedAction = _ => UniTask.FromException(failure);
-                Exception? actual = null;
-                try { await director.AddScene(Identity, null, CancellationToken.None); }
-                catch (Exception ex) { actual = ex; }
-                Assert.That(actual, Is.SameAs(failure));
+                LogAssert.Expect(LogType.Exception, new Regex("fake scene body failed"));
+                var failed = director.Add(Identity);
+                Assert.That((await NotReadyAsync(failed)).End.Failure, Is.SameAs(failure));
+                await LoadFlowFinished(failed);
                 Assert.That(director.ContainsScene(Identity), Is.False);
                 spy.Check(level, "exception", memory: 2, loadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneLoad, "Failed");
@@ -125,16 +131,17 @@ namespace OneStarMaker.Tests.SceneSystem
             AppTelemetry.Level = level;
             try
             {
-                await director.AddScene(Identity, null, CancellationToken.None);
+                var first = director.Add(Identity);
+                await first;
+                await LoadFlowFinished(first);
                 spy.Reset();
 
-                var again = director.AddScene(Identity, null, CancellationToken.None);
-                Assert.That(again.Status, Is.EqualTo(UniTaskStatus.Succeeded), "an active scene is not awaited");
+                var again = director.Add(Identity);
+                Assert.That(again.Status, Is.EqualTo(SceneRequestStatus.Ready), "an active scene is not awaited");
                 await again;
 
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
-                spy.Check(level, "already active", memory: 1, loadSpans: 1);
-                spy.CheckRow(level, TelemetryStartType.SceneLoad, "AlreadyActive");
+                spy.Check(level, "already active");
             }
             finally { director.Dispose(); }
         }
@@ -149,18 +156,18 @@ namespace OneStarMaker.Tests.SceneSystem
             spy.Reset();
             try
             {
-                var first = director.AddScene(Identity, null, CancellationToken.None);
+                var first = director.Add(Identity);
                 Assert.That(director.UnitySceneLoadCallCounts[Identity], Is.EqualTo(1));
-                var joined = director.AddScene(Identity, null, CancellationToken.None);
+                var joined = director.Add(Identity);
                 gate.TrySetResult();
                 await first;
                 await joined;
+                await LoadFlowFinished(first);
 
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
                 Assert.That(director.UnitySceneLoadCallCounts[Identity], Is.EqualTo(1));
-                spy.Check(level, "joined", memory: 2, loadSpans: 1, loadRequests: 1, phases: true);
+                spy.Check(level, "joined", memory: 2, loadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed");
-                spy.CheckRow(level, TelemetryStartType.SceneLoad, "Joined");
             }
             finally
             {
@@ -177,15 +184,14 @@ namespace OneStarMaker.Tests.SceneSystem
             spy.Reset();
             try
             {
-                await director.UnloadScene("Unregistered");
+                await director.Remove("Unregistered");
 
-                spy.Check(level, "not managed", unloadRequests: 1);
-                spy.CheckRow(level, TelemetryStartType.SceneUnload, "NotManaged");
+                spy.Check(level, "not managed");
             }
             finally { director.Dispose(); }
         }
 
-        private async UniTask CheckDeferredUnload(TelemetryLevel level, FakeTelemetrySink sink)
+        private async UniTask CheckRemoveWhileLoading(TelemetryLevel level, FakeTelemetrySink sink)
         {
             var director = SetupSingleScene();
             var spy = new Spy(director, sink);
@@ -194,22 +200,26 @@ namespace OneStarMaker.Tests.SceneSystem
             AppTelemetry.Level = level;
             try
             {
-                var add = director.AddScene(Identity, null, CancellationToken.None);
+                var add = director.Add(Identity);
                 Assert.That(director.UnitySceneLoadCallCounts[Identity], Is.EqualTo(1));
 
                 spy.Reset();
-                await director.UnloadScene(Identity);
-                Assert.That(director.HasPendingUnload(Identity), Is.True);
-                spy.Check(level, "deferred", unloadRequests: 1);
-                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred");
+                var first = director.Remove(Identity);
+                Assert.That(director.Find(Identity) is { IsClosing: true }, Is.True);
+                spy.Check(level, "remove while loading", memory: 1); // 撤去の span の始まり。行は終わりに書く。
 
                 spy.Reset();
-                await director.UnloadScene(Identity);
-                spy.Check(level, "already deferred", unloadRequests: 1);
-                spy.CheckRow(level, TelemetryStartType.SceneUnload, "AlreadyDeferred");
+                var second = director.Remove(Identity);
+                spy.Check(level, "joined", unloadRequests: 1);
+                spy.CheckRow(level, TelemetryStartType.SceneUnload, "AlreadyUnloading");
 
                 gate.TrySetResult();
-                await add;
+                await NotReadyAsync(add);
+                await first;
+                await second;
+                await LoadFlowFinished(add);
+                await spy.RemoveFinished;
+                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed");
                 Assert.That(director.ContainsScene(Identity), Is.False);
             }
             finally
@@ -230,8 +240,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 var instance = await scenes.Add(Identity);
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
-                // 要求は生成の手順の finally より先に決着しうる。手順の終わりの合図は Off でも出るので、それを待って Add の分を採る。
-                await ((SceneInstance)instance).Build!.Task;
+                // SceneLoad の span は、要求の決着より先に終わる。
                 spy.Check(level, "new entry add", memory: 2, loadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed", instance.Sequence);
 
@@ -257,30 +266,36 @@ namespace OneStarMaker.Tests.SceneSystem
         /// </summary>
         private async UniTask CheckDeferredRemove(TelemetryLevel level, FakeTelemetrySink sink)
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild(); // 遅れるのは、親の Ready を待つ必須の子への Remove だけ。
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
-            Factory.OnCreated = scene => scene.StabledAction = () =>
+            Factory.OnCreated = scene =>
             {
-                entered.TrySetResult();
-                return release.Task;
+                if (scene.SceneResource.Identity == "Parent")
+                {
+                    scene.StabledAction = () =>
+                    {
+                        entered.TrySetResult();
+                        return release.Task;
+                    };
+                }
             };
             try
             {
                 // Add は常に Off で始める。ロードの span が無いので、撤去と重なって終わるロードの観測が数に混ざらない。
                 AppTelemetry.Level = TelemetryLevel.Off;
-                var add = scenes.Add(Identity);
+                scenes.Add("Parent");
                 await entered.Task;
-                var instance = add.Instance!;
-                Assert.That(instance.HasReachedReady, Is.False);
+                var instance = scenes.Find("Child")!;
+                Assert.That(instance.HasReachedReady, Is.True);
 
                 AppTelemetry.Level = level;
                 spy.Reset();
                 var removal = scenes.Remove(instance, options: new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });
                 Assert.That(((SceneInstance)instance).RemoveTelemetryLevel, Is.EqualTo(TelemetryLevel.Verbose));
-                Assert.That(spy.RemoveCalls, Is.Zero, "the removal waits for Ready");
+                Assert.That(spy.RemoveCalls, Is.Zero, "the removal waits for the parent's Ready");
                 spy.Check(level, "deferred remove accepted", unloadRequests: 1);
                 spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred", instance.Sequence);
 
@@ -292,7 +307,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(finished, Is.SameAs(instance));
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
                 Assert.That(end.ReachedReady, Is.True);
-                Assert.That(director.ContainsScene(Identity), Is.False);
+                Assert.That(director.ContainsScene("Child"), Is.False);
                 Assert.That(spy.RemoveCalls, Is.EqualTo(1));
                 spy.Check(level, "deferred remove", memory: 2, unloadSpans: 1, phases: true);
                 spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed", instance.Sequence);
@@ -307,23 +322,29 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private async UniTask PreserveDeferredRemoveLevel(FakeTelemetrySink sink)
         {
-            var director = SetupSingleScene();
+            var director = SetupParentChild(); // 遅れるのは、親の Ready を待つ必須の子への Remove だけ。
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
-            Factory.OnCreated = scene => scene.StabledAction = () =>
+            Factory.OnCreated = scene =>
             {
-                entered.TrySetResult();
-                return release.Task;
+                if (scene.SceneResource.Identity == "Parent")
+                {
+                    scene.StabledAction = () =>
+                    {
+                        entered.TrySetResult();
+                        return release.Task;
+                    };
+                }
             };
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
-                var add = scenes.Add(Identity);
+                scenes.Add("Parent");
                 await entered.Task;
-                var instance = add.Instance!;
-                Assert.That(instance.HasReachedReady, Is.False);
+                var instance = scenes.Find("Child")!;
+                Assert.That(instance.HasReachedReady, Is.True);
 
                 spy.Reset();
                 AppTelemetry.Level = TelemetryLevel.Off;
@@ -339,7 +360,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(finished, Is.SameAs(instance));
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
                 Assert.That(end.ReachedReady, Is.True);
-                Assert.That(director.ContainsScene(Identity), Is.False);
+                Assert.That(director.ContainsScene("Child"), Is.False);
                 Assert.That(spy.RemoveCalls, Is.EqualTo(1));
                 Assert.That(spy.UnloadSpans, Is.EqualTo(1));
                 var row = sink.Records.Single(record => record.Name == TelemetryStartType.SceneUnload &&
@@ -372,13 +393,14 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 spy.Reset();
-                var add = director.AddScene(Identity, null, CancellationToken.None);
+                var add = director.Add(Identity);
                 await entered.Task;
                 var started = spy.TakeStarted("normal");
 
                 AppTelemetry.Level = TelemetryLevel.Off;
                 release.TrySetResult();
                 await add;
+                await LoadFlowFinished(add);
 
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
                 spy.CheckReleased("normal", started, success: true);
@@ -407,14 +429,16 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 spy.Reset();
-                var add = director.AddScene(Identity, null, CancellationToken.None);
+                var add = director.Add(Identity);
                 await entered.Task;
                 var started = spy.TakeStarted("cancel");
 
                 AppTelemetry.Level = TelemetryLevel.Off;
-                await director.UnloadScene(Identity);
+                var removal = director.Remove(Identity);
                 release.TrySetResult();
-                await add;
+                Assert.That((await NotReadyAsync(add)).End.Reason, Is.EqualTo(SceneEndReason.Removed));
+                await removal;
+                await LoadFlowFinished(add);
 
                 Assert.That(director.ContainsScene(Identity), Is.False);
                 spy.CheckReleased("cancel", started, success: false);
@@ -487,7 +511,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 spy.Reset();
-                var add = director.AddScene(Identity, null, CancellationToken.None);
+                var add = director.Add(Identity);
                 await entered.Task;
                 var started = spy.TakeStarted("other current");
                 other = AppTelemetry.StartSpan(TelemetryStartType.AppStartup, null);
@@ -495,6 +519,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Off;
                 release.TrySetResult();
                 await add;
+                await LoadFlowFinished(add);
 
                 var closing = spy.Closings.Single();
                 Assert.That(closing.Target, Is.EqualTo(started));
@@ -572,8 +597,8 @@ namespace OneStarMaker.Tests.SceneSystem
             private readonly List<long?> _memoryCurrents = new();
             private int _memory;
             private int _phases;
-            private int _loadRequests;
             private int _unloadRequests;
+            private int _sceneRequests;
             private int _records;
             private int _loadSpans;
             private UniTaskCompletionSource<ISceneInstance> _removeFinished = new();
@@ -596,17 +621,17 @@ namespace OneStarMaker.Tests.SceneSystem
                     _phases++;
                     return phase(identity, sequence, directorId, state, ticks, next);
                 };
-                var loadRequest = builders.LoadRequest;
-                builders.LoadRequest = (outcome, start, timer) =>
-                {
-                    _loadRequests++;
-                    return loadRequest(outcome, start, timer);
-                };
                 var unloadRequest = builders.UnloadRequest;
-                builders.UnloadRequest = (outcome, start, timer) =>
+                builders.UnloadRequest = outcome =>
                 {
                     _unloadRequests++;
-                    return unloadRequest(outcome, start, timer);
+                    return unloadRequest(outcome);
+                };
+                var request = builders.Request;
+                builders.Request = (identity, sequence, directorId, outcome, start) =>
+                {
+                    _sceneRequests++;
+                    return request(identity, sequence, directorId, outcome, start);
                 };
                 var record = builders.Record;
                 builders.Record = (TelemetryStartType name, string identity, in SceneTelemetry.Observation observation,
@@ -624,10 +649,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
                 var unloadSpan = builders.UnloadSpan;
                 builders.UnloadSpan = (in Runtime.RuntimeTelemetryMemorySnapshot before, in Runtime.RuntimeTelemetryMemorySnapshot after,
-                    string identity, SceneUnloadOutcome outcome, long sequence, bool notify) =>
+                    string identity, SceneUnloadOutcome outcome, long sequence) =>
                 {
                     UnloadSpans++;
-                    return unloadSpan(before, after, identity, outcome, sequence, notify);
+                    return unloadSpan(before, after, identity, outcome, sequence);
                 };
                 var finish = builders.FinishSpan;
                 builders.FinishSpan = (in TelemetrySpan? span, in Metadata metadata, bool success, TelemetryLevel level,
@@ -660,7 +685,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             public void Reset()
             {
-                _memory = _phases = _loadRequests = _unloadRequests = _records = _loadSpans = 0;
+                _memory = _phases = _unloadRequests = _sceneRequests = _records = _loadSpans = 0;
                 UnloadSpans = RemoveCalls = 0;
                 _memoryCurrents.Clear();
                 Closings.Clear();
@@ -671,7 +696,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             /// <summary>Off なら観測の処理が全部 0、Verbose なら経路の回数どおりで、数えた組立と送出が一致する。</summary>
             public void Check(TelemetryLevel level, string path, int memory = 0, int loadSpans = 0, int unloadSpans = 0,
-                int loadRequests = 0, int unloadRequests = 0, bool phases = false)
+                int unloadRequests = 0, bool phases = false)
             {
                 if (level == TelemetryLevel.Off)
                 {
@@ -683,12 +708,14 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(_memory, Is.EqualTo(memory), path + ": memory");
                 Assert.That(_loadSpans, Is.EqualTo(loadSpans), path + ": load span values");
                 Assert.That(UnloadSpans, Is.EqualTo(unloadSpans), path + ": unload span values");
-                Assert.That(_loadRequests, Is.EqualTo(loadRequests), path + ": load request values");
                 Assert.That(_unloadRequests, Is.EqualTo(unloadRequests), path + ": unload request values");
                 Assert.That(_phases, phases ? Is.GreaterThan(0) : (NUnit.Framework.Constraints.IResolveConstraint)Is.Zero, path + ": phases");
-                Assert.That(_records, Is.EqualTo(_phases + loadRequests + unloadRequests), path + ": records");
+                Assert.That(_records, Is.EqualTo(_phases + unloadRequests + _sceneRequests), path + ": records");
+                Assert.That(_sink.Records.Count(row => row.Name == TelemetryStartType.SceneRequest),
+                    Is.EqualTo(_sceneRequests), path + ": scene request rows");
                 Assert.That(Closings, Has.Count.EqualTo(loadSpans + unloadSpans), path + ": finished spans");
-                Assert.That(_sink.Records.Count, Is.EqualTo(_records + Closings.Count), path + ": sent rows");
+                var loadPeriods = _sink.Records.Count(row => row.Name == TelemetryStartType.SceneLoadPeriod);
+                Assert.That(_sink.Records.Count, Is.EqualTo(_records + Closings.Count + loadPeriods), path + ": sent rows including SceneLoadPeriod");
                 Assert.That(_sink.Records.Count(row => row.Name == TelemetryStartType.ScenePhase), Is.EqualTo(_phases), path + ": phase rows");
             }
 
@@ -696,7 +723,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 Assert.That(_memory, Is.Zero, path + ": memory");
                 Assert.That(_phases, Is.Zero, path + ": phases");
-                Assert.That(_loadRequests + _unloadRequests, Is.Zero, path + ": request values");
+                Assert.That(_unloadRequests + _sceneRequests, Is.Zero, path + ": request values");
                 Assert.That(_records, Is.Zero, path + ": records");
                 Assert.That(_loadSpans + UnloadSpans, Is.Zero, path + ": span values");
                 Assert.That(_sink.Records, Is.Empty, path + ": sent rows");

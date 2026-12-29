@@ -96,7 +96,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(created.Rotation, Is.EqualTo(trigger.transform.rotation));
                     scenes.Log($"create id={created.Id.Value} position={created.Position:R}");
 
-                    await scenes.Director.UnloadScene(Cell);
+                    await scenes.Director.Remove(Cell);
                     await scenes.WaitRemovedAsync(Events);
 
                     var destroyed = backend.Destroyed.Single();
@@ -148,7 +148,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(effects[0].enabled, Is.True);
                     Assert.That(effects[0].transform.position, Is.EqualTo(scenes.Trigger.transform.position));
 
-                    await scenes.Director.UnloadScene(Cell);
+                    await scenes.Director.Remove(Cell);
                     await scenes.WaitRemovedAsync(Events);
                     await UniTask.NextFrame();
 
@@ -179,7 +179,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(destroyed.Id, Is.EqualTo(created.Id));
                     Assert.That(destroyed.Frame, Is.EqualTo(frame), "回収が次のフレームの Tick まで遅れた");
 
-                    await scenes.Director.UnloadScene(Cell);
+                    await scenes.Director.Remove(Cell);
                     await scenes.WaitRemovedAsync(Events);
                     Assert.That(backend.Inner.DestroyCountOf(created.Id), Is.EqualTo(1));
                 });
@@ -197,7 +197,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 {
                     await EnterAsync(scenes.Trigger);
                     var first = backend.Created.Single();
-                    await scenes.Director.UnloadScene(Cell);
+                    await scenes.Director.Remove(Cell);
                     await scenes.WaitRemovedAsync(Events);
 
                     // 載せ直した trigger がロードの時点で物体と重なって進入を受けないよう、先に外へ出しておく。
@@ -232,7 +232,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(occupants, Is.EqualTo(1), "進入が session に届いていない");
                     Assert.That(handle, Is.SameAs(NullVfxHandle.Instance), "起動されていない（非対応の Spawn は no-op の handle を返す）");
 
-                    await scenes.Director.UnloadScene(Cell);
+                    await scenes.Director.Remove(Cell);
                     await scenes.WaitRemovedAsync(Events);
 
                     TestContext.Out.WriteLine($"backendCalls={string.Join(",", backend.Inner.Calls.Select(call => call.Op))} logs={loggers.Count}");

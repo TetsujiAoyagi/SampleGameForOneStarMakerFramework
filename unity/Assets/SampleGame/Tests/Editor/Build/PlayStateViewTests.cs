@@ -25,6 +25,7 @@ namespace SampleGame.Tests.Editor.Build
             internal bool BadOrigin;
             internal bool BadBase;
             internal bool ExplicitEmpty;
+            internal PlayStateValue CacheSummary = PlayStateValue.Unset;
             internal ContentAcquireOutcome? Result;
             internal ContentAcquireProgressView? Progress;
             internal PlayHostRead? HostOverride;
@@ -40,6 +41,7 @@ namespace SampleGame.Tests.Editor.Build
                 ? throw new IOException("bad origin JSON") : new("origin", "", Array.Empty<string>());
             public ContentDeliveryWindow.Settings Delivery(PlayEntryHost? host) =>
                 new() { contentSet = ExplicitEmpty ? "" : "set", contentSetExplicit = true, representation = "Full" };
+            public PlayStateValue CacheObservation(PlayHostRead? host, string root, long budget) => CacheSummary;
             public ContentPinRead Pin(string declaration) => new("pin.json", declaration, VerifyPlayLauncher.Target, null, "");
             public ContentBaseSelectionRead SelectedBase(string cacheRoot, string declaration) =>
                 BadBase ? new(null, "bad base JSON") : new(new ContentBaseSelectionEntry { revision = "new-base", manifestSha256 = "digest" }, "");
@@ -59,6 +61,17 @@ namespace SampleGame.Tests.Editor.Build
 
             public PlayerOverlayAttemptRead LastPlayerAttempt(string path) => Attempt(path);
             public PlayerLaunchRefusalNotice.Entry? PlayerLaunchRefusal() => Notice?.Read();
+        }
+
+        [Test]
+        public void BothPlaySurfacesUseTheSameCacheObservation()
+        {
+            var summary = PlayStateValue.Known("Stale · 300 bytes including reservations");
+            var view = PlayStateReader.Read(new Sources { CacheSummary = summary });
+
+            Assert.That(view.Policy.CacheObservation, Is.SameAs(summary));
+            Assert.That(PlayStateRows.Build(view).Single(row => row.Key == "Policy.CacheObservation").Text, Is.EqualTo(summary.Text));
+            Assert.That(PlayStateRows.GameView(view).Single(row => row.Key == "Policy.CacheObservation").Text, Is.EqualTo(summary.Text));
         }
 
         [Test]

@@ -27,7 +27,7 @@ namespace OneStarMaker.Tests.Editor.Build
         [TearDown]
         public void TearDown()
         {
-            DeveloperVariantSettings.instance.SetActiveProfileGuid(_originalGuid);
+            SetActiveProfileGuidInMemory(_originalGuid);
             // null を書くと SceneVariantResolver が「editor override 無し」と解釈し、開いたままの
             // Editor では次の domain reload まで Play Mode が active profile を読まなくなる。
             SceneVariantRuntimeBridge.EditorSceneVariantResolver = _originalResolver;
@@ -68,12 +68,12 @@ namespace OneStarMaker.Tests.Editor.Build
         [Test]
         public void Injector_DistinguishesNoProfileAndExplicitEmptyProfile()
         {
-            DeveloperVariantSettings.instance.SetActiveProfileGuid(string.Empty);
+            SetActiveProfileGuidInMemory(string.Empty);
             SceneVariantEditorInjector.Install();
             Assert.That(SceneVariantRuntimeBridge.EditorSceneVariantResolver!(), Is.Null);
 
             var path = "Assets/OneStarMaker/Editor/BuildProfiles/Production.asset";
-            DeveloperVariantSettings.instance.SetActiveProfileGuid(AssetDatabase.AssetPathToGUID(path));
+            SetActiveProfileGuidInMemory(AssetDatabase.AssetPathToGUID(path));
             Assert.That(SceneVariantRuntimeBridge.EditorSceneVariantResolver!(), Is.EqualTo(string.Empty));
         }
 
@@ -83,6 +83,13 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.That(profile, Is.Not.Null, path);
             return profile!;
         }
+
+        /// <summary>
+        /// 選択をメモリ上だけで差し替える。SetActiveProfileGuid は UserSettings の file へ保存するので、
+        /// TearDown の前に run が止まると test の値が開発者の選択として残る。
+        /// </summary>
+        private static void SetActiveProfileGuidInMemory(string guid)
+            => SetField(DeveloperVariantSettings.instance, "_activeProfileGuid", guid);
 
         private static void SetField(object target, string name, object value)
             => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);

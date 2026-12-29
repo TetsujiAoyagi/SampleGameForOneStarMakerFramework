@@ -472,7 +472,7 @@ namespace OneStarMaker.Tests.Streaming
             await world.HoldAsync("EX-2: Summer is not created", () => world.CreatedCount(DistanceWorld.SummerSeason) == 0);
             await world.WaitAsync(
                 "EX-2 flows settled",
-                () => world.Director.InFlightOperationCount == 0 && world.Director.UnloadClaimCount == 0);
+                () => world.Director.OpenStageCount == 0 && world.Director.OpenRequestCount == 0 && world.Director.OpenRemovalCount == 0);
         });
 
         /// <summary>整形したメッセージを同期に渡す logger（driver の処理の中の決まった時点から再入する test 用）。</summary>

@@ -8,8 +8,8 @@
 
 | 種別 | 規則 | 例 |
 |---|---|---|
-| public メソッド | PascalCase | `AddScene`, `ViewIn` |
-| private メソッド | **PascalCase** | `LoadUnityScene`, `RemoveScene` |
+| public メソッド | PascalCase | `AddChild`, `ViewIn` |
+| private メソッド | **PascalCase** | `CreateScope`, `RunStage` |
 | フィールド | `_camelCase`（private）、プロパティ経由で公開 | `_sceneDirector` |
 | const / static readonly | PascalCase | `SceneResourceMapAddress` |
 | enum | PascalCase | `SceneState.PreLoading` |

@@ -1,228 +1,81 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Threading.Tasks;
-using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.Telemetry;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── Operations ───
-    // ISceneOperations の実装と、要求・合流・撤去の所有を表す private な保持型。
-    //
-    // 寿命の分担:
-    //   ScenePair.Lifetime … 個体（世代）。受理か登録の時に作り、辞書から外す時（Removed / CancelCleanedUp）か
-    //                        Director の解体（DirectorClosed）で一度だけ終える。
-    //   SceneRequest       … 1 つの Add の要求。結果は個体の Ready・Ended から写す。合流者も自分の要求を持つ。
-    //   UnloadClaim        … 1 つの組の撤去を誰が進めるか。通知・ViewOut より前に取り、取った組だけを処理する。
-    //   LoadFlight         … PreLoad / Unity ロードの合流。作業を始めた組と照合してから合流する。
+    // Director の閉鎖の口と、framework の内側・test が読む口。
 
-    public partial class SceneDirector : ISceneOperations
+    public partial class SceneDirector
     {
         /// <inheritdoc />
         public CancellationToken Closed => _closedToken;
 
-        /// <inheritdoc />
-        public SceneOperation BeginAdd(
-            string identity,
-            int priority = 100,
-            TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-        {
-            // 同期で投げるのは発行前の引数の誤りだけ。閉鎖は失敗した Request で返す。
-            if (identity == null)
-            {
-                throw new ArgumentNullException(nameof(identity));
-            }
-
-            var target = new UniTaskCompletionSource<ISceneLifetime?>();
-            var request = AddSceneRequest(
-                identity,
-                afterOnLoadedTask: null,
-                CancellationToken.None,
-                context: null,
-                progress: null,
-                LoadingDisplayType.None,
-                telemetryTags: null,
-                priority,
-                telemetryLevel,
-                target);
-            return new SceneOperation(identity, Shareable(request), target.Task);
-        }
-
-        /// <inheritdoc />
-        public SceneOperation BeginUnload(
-            string identity,
-            LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-            TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-        {
-            if (identity == null)
-            {
-                throw new ArgumentNullException(nameof(identity));
-            }
-
-            var target = new UniTaskCompletionSource<ISceneLifetime?>();
-            var request = UnloadSceneRequest(identity, loadingDisplay, telemetryLevel, expected: null, target);
-            return new SceneOperation(identity, Shareable(request), target.Task);
-        }
-
-        /// <summary>
-        /// Request を何度でも、同時にも待てる形にする（完了だけを source で配る）。
-        /// 待たれない失敗が GC の時に未観測の例外として出ないよう、配った source をここで観測しておく。
-        /// </summary>
-        private static UniTask Shareable(UniTask request)
-        {
-            var shared = new UniTaskCompletionSource();
-            Forward(request, shared).Forget();
-            ObserveInFlightException(shared.Task);
-            return shared.Task;
-
-            static async UniTaskVoid Forward(UniTask source, UniTaskCompletionSource destination)
-            {
-                try
-                {
-                    await source;
-                    destination.TrySetResult();
-                }
-                catch (Exception ex)
-                {
-                    // 同じ例外の object を返す（OperationCanceledException も取消として配られる）。
-                    destination.TrySetException(ex);
-                }
-            }
-        }
-
         // ─── Internal: Update の活性化の gate が読む口 ───
 
         /// <summary>
-        /// 遷移の途中の個体が 1 つでも在るか。辞書の組のうち、個体が終わっておらず、撤去の所有が在るか、
-        /// lifecycle の状態が Stable でない物を数える。UpdateSystemHost の活性化の gate が判定のたびに読む。
+        /// 遷移の途中の個体が 1 つでも在るか。scope の生成を終え、終わっておらず、閉じているか Stable でない個体を数える。
+        /// UpdateSystemHost の活性化の gate が判定のたびに読む。
         /// </summary>
         /// <remarks>
-        /// 終わった個体（解放の失敗で辞書に残る隔離の組）は数えない。終わり方によらず個体は終端に固定されるので、
-        /// 終わりの通知を出さない出口を足しても gate は閉じ続けない。
-        /// 所有も見るのは、撤去の ViewOut の間（PreUnloading の通知の後）も lifecycle の状態が Stable のままだから。
-        /// 状態を足さず読むたびに数える。通知から写しを組み立てると、Director の出口が増えるたびに写しも直す事になる。
+        /// 終わった個体（解放に失敗して名前が隔離された個体を含む）は数えないので、gate が閉じ続ける事は無い。
+        /// 数は、公開の事実を写す所（SceneProjection）が、状態・閉じた事・終わりを写す時に増減する。
         /// </remarks>
-        internal bool HasSceneInTransition
+        internal bool HasSceneInTransition => _projection.InTransitionCount > 0;
+
+        // ─── Internal: 残数を読む口（配線が実際に持つ数。片付いた往復の後は 0 に戻る） ───
+
+        /// <summary>終わっていない個体の数（名前の順番を待つ世代と、祖先を含む）。</summary>
+        internal int LiveGenerationCount => _projection.LiveInstanceCount;
+
+        /// <summary>決着していない要求の数。</summary>
+        internal int OpenRequestCount => _projection.OpenRequestCount;
+
+        /// <summary>決着していない撤去の数。</summary>
+        internal int OpenRemovalCount => _projection.OpenRemovalCount;
+
+        /// <summary>始めて、まだ戻っていない段の数（factory・hook・Unity の Scene の I/O・UI）。閉鎖の後も、戻るまで数える。</summary>
+        internal int OpenStageCount => _kernelHost.OpenStageCount;
+
+        // ─── Internal: テストアクセサ ───
+
+        /// <summary>テスト用: 指定シーンが管理下にあるか。</summary>
+        internal bool ContainsScene(string sceneIdentify) => _projection.FindScope(sceneIdentify) != null;
+
+        /// <summary>テスト用: 指定シーンの状態を取得する。</summary>
+        internal SceneState GetSceneState(string sceneIdentify)
+            => _projection.FindScope(sceneIdentify)?.Lifecycle?.State
+                ?? throw new KeyNotFoundException($"Scene not found: {sceneIdentify}");
+
+        /// <summary>テスト用: 今その名前で SceneBase を持つ個体。無ければ null。</summary>
+        internal ISceneInstance? GetCurrentInstance(string sceneIdentify) => _projection.FindScope(sceneIdentify)?.Instance;
+
+        /// <summary>テスト用: シーン遷移履歴のエントリ数。</summary>
+        internal int SceneHistoryCount => _transitions.History.Count;
+
+        // ─── Internal: 観測の口（寿命はこの Director と同じ。差し替えなければ実処理） ───
+
+        internal long DirectorObservationId => _telemetry.DirectorObservationId;
+
+        /// <summary>span の前後の memory の取得。</summary>
+        internal Func<RuntimeTelemetryMemorySnapshot> CaptureTelemetryMemory
         {
-            get
-            {
-                foreach (var pair in _currentScenes.Values)
-                {
-                    if (pair.Lifetime.IsEnded)
-                    {
-                        continue;
-                    }
-
-                    if (pair.Claim != null || pair.SceneBase.Lifecycle.State != SceneState.Stable)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
+            get => _telemetry.CaptureMemory;
+            set => _telemetry.CaptureMemory = value;
         }
 
-        // ─── Internal: テストが残数を読む口 ───
+        /// <summary>この Director が作る全部の Scene の観測が使う組立と span の終端。</summary>
+        internal SceneTelemetry.Builders TelemetryBuilders => _telemetry.Builders;
 
-        /// <summary>
-        /// 合流と実行のために保持している操作の数（世代の生成の手順・需要を数える要求・PreLoad・Unity ロード・撤去の先発）。
-        /// 現役の Scene 自体は数えない。片付いた往復の後は 0 に戻る。
-        /// </summary>
-        internal int InFlightOperationCount
-            => _runningBuilds + _requests.Count + _inFlightSceneBaseLoads.Count + _inFlightUnitySceneLoads.Count + _inFlightUnloads.Count;
-
-        /// <summary>撤去の所有記録の数。</summary>
-        internal int UnloadClaimCount
+        /// <summary>撤去の観測の終端。</summary>
+        internal RemoveSpanFinisher FinishRemoveTelemetry
         {
-            get
-            {
-                var count = 0;
-                foreach (var pair in _currentScenes.Values)
-                {
-                    if (pair.Claim != null)
-                    {
-                        count++;
-                    }
-                }
-
-                return count;
-            }
-        }
-
-        /// <summary>テスト用: 今その名前の組に撤去の所有記録があるか。</summary>
-        internal bool HasUnloadClaim(string identity)
-            => _currentScenes.TryGetValue(identity, out var pair) && pair.Claim != null;
-
-        /// <summary>テスト用: 今その名前で辞書にある個体の寿命。無ければ null。</summary>
-        internal ISceneLifetime? GetCurrentLifetime(string identity)
-            => _currentScenes.TryGetValue(identity, out var pair) ? pair.Lifetime : null;
-
-        // ─── Private: 照合の helper ───
-
-        /// <summary>この組が今もその名前の現役の組か。名前だけで照合すると、同じ名前の次の個体を取り違える。</summary>
-        private bool IsCurrent(ScenePair pair)
-            => _currentScenes.TryGetValue(pair.Identity, out var current) && ReferenceEquals(current, pair);
-
-        /// <summary>
-        /// await の後の再開点での照合。解体は辞書を空にするので、先に閉鎖を確かめる。
-        /// 照合の後に閉鎖を見ると、解体された個体を「既に無い」と読んで要求を正常に戻してしまう。
-        /// </summary>
-        private bool IsCurrentOrThrowIfClosed(ScenePair pair)
-        {
-            ThrowIfClosed();
-            return IsCurrent(pair);
-        }
-
-        /// <summary>
-        /// 撤去や取消へ進んだ組か。実状態は通知（PreUnloading・ViewOut）より後に変わるので、撤去の所有記録も見る。
-        /// </summary>
-        private static bool IsLeaving(ScenePair pair)
-            => pair.Claim != null
-               || pair.SceneBase.Lifecycle.IsUnloadStarted
-               || pair.SceneBase.Lifecycle.IsLoadCanceled;
-
-        private void ThrowIfClosed()
-        {
-            if (_closed)
-            {
-                throw new ObjectDisposedException(nameof(SceneDirector));
-            }
-        }
-
-        // ─── Private: 保持型 ───
-
-        /// <summary>
-        /// 1 つの組の撤去の所有。同じ組への後発の Unload はこの完了源に合流し、別の先発は処理を重ねない。
-        /// Leader は所有を取った撤去（親の撤去が子を取った時は親の所有）。
-        /// </summary>
-        private sealed class UnloadClaim
-        {
-            public UnloadClaim(ScenePair pair, UnloadClaim? leader)
-            {
-                Pair = pair;
-                Leader = leader ?? this;
-            }
-
-            public ScenePair Pair { get; }
-
-            public UnloadClaim Leader { get; }
-
-            public UniTaskCompletionSource Completion { get; } = new();
-        }
-
-        /// <summary>PreLoad / Unity ロードの合流。作業を始めた個体を持ち、別の個体の作業には合流させない。</summary>
-        private sealed class LoadFlight
-        {
-            public LoadFlight(SceneBase? owner)
-            {
-                Owner = owner;
-            }
-
-            public SceneBase? Owner { get; set; }
-
-            public UniTaskCompletionSource Completion { get; } = new();
+            get => _telemetry.FinishRemove;
+            set => _telemetry.FinishRemove = value;
         }
     }
 }

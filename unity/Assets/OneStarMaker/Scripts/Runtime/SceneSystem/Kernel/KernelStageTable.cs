@@ -6,14 +6,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     internal readonly struct KernelStageRow
     {
         internal readonly string Name;
-        /// <summary>入口で port が行う段。None なら入口は中核の中で終わる（枠・scope・必須の子の待ち）。</summary>
+        /// <summary>入口で port が行う段。None なら入口は中核の中で終わる（枠・必須の子の待ち）。</summary>
         internal readonly KernelStage Enter;
         /// <summary>出口で port が行う段。None なら出口は中核の中で終わる。</summary>
         internal readonly KernelStage Exit;
         internal readonly bool Cancelable;
         /// <summary>
         /// 出口が要るのは、始めた時から（true）か、成功した時から（false）か。論理の段は、Initialize の後の中断でも要る
-        ///（SceneKernel.ApplyCompletion。失敗では要らない）。
+        ///（SceneKernel.ApplyCompletion。失敗では要らない）。どの段でも、確保した後の失敗（FailedAfterAcquire）には出口が要る。
         /// </summary>
         internal readonly bool ExitRequiredFromStart;
         internal readonly SceneState EnterStartState;
@@ -58,7 +58,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             new KernelStageRow("名前の枠", KernelStage.None, KernelStage.None, false, false,
                 SceneState.None, SceneState.None, SceneState.None, SceneState.None),
-            new KernelStageRow("scope", KernelStage.None, KernelStage.ScopeRelease, false, false,
+            new KernelStageRow("scope", KernelStage.ScopeCreate, KernelStage.ScopeRelease, false, true,
                 SceneState.None, SceneState.None, SceneState.None, SceneState.None),
             new KernelStageRow("PreLoad", KernelStage.PreLoad, KernelStage.PreLoadExit, true, true,
                 SceneState.PreLoading, SceneState.PreLoaded, SceneState.AfterUnloading, SceneState.None),

@@ -2,13 +2,15 @@ param([string]$ResultPath = '', [string]$Filter = '')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+# dot-source は run-tests.ps1 の引数の既定値でこの script の $Filter を上書きするので、先に写す。
+$nameFilter = $Filter
 . (Join-Path $repo 'tools/run-tests.ps1')
 $failed = [Collections.Generic.List[string]]::new(); $executed = 0
 $registered = [Collections.Generic.List[string]]::new(); $selected = [Collections.Generic.List[string]]::new(); $executedNames = [Collections.Generic.List[string]]::new()
 function Assert($condition,[string]$message) { if (-not $condition) { throw $message } }
 function Run([string]$name,[scriptblock]$body) {
     $script:registered.Add($name)
-    if ($Filter -and $name -notlike "*$Filter*") { return }
+    if ($nameFilter -and $name -notlike "*$nameFilter*") { return }
     $script:selected.Add($name)
     $script:executed++
     $script:executedNames.Add($name)
@@ -173,7 +175,12 @@ function Starter([scriptblock]$invoker) {
     $make=$script:newObservedHandle
     return { param($binary,$argv,$cwd) $o=& $invoker $binary $argv $cwd; & $make $o.Id $o.StartedAt $o.ExitCode ([string]$o.Failure) }.GetNewClosure()
 }
-function New-FakeRunSlot { return @{ Enter={ param($RecordPath,$Identity) [pscustomobject]@{Outcome='permitted';Failure=@();Slot=[pscustomobject]@{}} }; Exit={ param($Slot,$Reason) }; Update={ param($Slot,$UnityPid) } } }
+# 試行の記録は一時 directory へ書く（実の置き場に触れない）。記録の中身は UnityTestRunner.Tests.ps1 と UnityRunLedger.Tests.ps1 が見る。
+function New-FakeRunSlot {
+    $ledger=(New-UnityRunSlotProvider).Ledger; $ledger.Root=Join-Path $root 'ledger'
+    $ledger.Source={ param($CheckoutRoot) [ordered]@{status='unavailable';head=$null;trackedDiffSha256=$null;untrackedCount=$null;failure='fixture'} }
+    return @{ Enter={ param($RecordPath,$Identity) [pscustomobject]@{Outcome='permitted';Failure=@();Slot=[pscustomobject]@{}} }; Exit={ param($Slot,$Reason) }; Update={ param($Slot,$UnityPid) }; Ledger=$ledger }
+}
 $root=Join-Path ([IO.Path]::GetTempPath()) ('osm-h2b-test-'+[guid]::NewGuid())
 try {
     [void][IO.Directory]::CreateDirectory($root)

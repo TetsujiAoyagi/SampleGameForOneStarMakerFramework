@@ -1,7 +1,9 @@
 #nullable enable
 
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -121,8 +123,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>transaction を取る（取れるまで上限まで待つ）。呼び手は区間を <c>using</c> で閉じる。</summary>
         internal static Section Acquire(string cacheRoot, ContentCacheWaiting? waiting = null, CancellationToken cancellationToken = default)
         {
-            var directory = Path.Combine(cacheRoot, "control");
-            var path = Path.Combine(directory, "transaction.lock");
             ContentCacheWaiter? waiter = null;
             try
             {
@@ -131,10 +131,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
-                        ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(cacheRoot)!, path);
-                        Directory.CreateDirectory(directory);
-                        var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                        return new Section(stream, Interlocked.Increment(ref _sections));
+                        return OpenSection(cacheRoot);
                     }
                     catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
                     {
@@ -153,6 +150,37 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
             finally { waiter?.Dispose(); }
         }
+
+        /// <summary>観測用の 1 回試行。共有違反だけを Busy にし、waiter を使わない。</summary>
+        internal static Section? AcquireImmediate(string cacheRoot)
+        {
+            try { return OpenSection(cacheRoot, createParents: false); }
+            catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33) { return null; }
+        }
+
+        private static Section OpenSection(string cacheRoot, bool createParents = true)
+        {
+            var directory = Path.Combine(cacheRoot, "control");
+            var path = Path.Combine(directory, "transaction.lock");
+            var drive = Path.GetPathRoot(cacheRoot)!;
+            ContentDeliveryFiles.RejectReparseAncestors(drive, path);
+            if (createParents) Directory.CreateDirectory(directory);
+            else
+            {
+                // The observation must never create a missing root, including if the root disappears after its initial check.
+                if (!CreateDirectoryW(directory, IntPtr.Zero))
+                {
+                    var error = Marshal.GetLastWin32Error();
+                    if (error != 183) throw new IOException(new Win32Exception(error).Message, unchecked((int)0x80070000) | error);
+                }
+                ContentDeliveryFiles.RejectReparseAncestors(drive, path);
+            }
+            var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            return new Section(stream, Interlocked.Increment(ref _sections));
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateDirectoryW(string path, IntPtr security);
 
         /// <summary>区間の中で <paramref name="body"/> を同期に走らせる。async の delegate は区間を始めずに拒む。</summary>
         internal static T Run<T>(string cacheRoot, Func<T> body, ContentCacheWaiting? waiting = null, CancellationToken cancellationToken = default)
