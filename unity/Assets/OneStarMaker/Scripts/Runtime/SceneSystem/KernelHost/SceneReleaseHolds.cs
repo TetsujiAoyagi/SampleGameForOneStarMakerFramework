@@ -246,10 +246,14 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         // ── 閉鎖 ──
 
-        /// <summary>残った SceneBase を破棄する。以後、新しい段を始めない。実体と asset は返さない（AssetManagement.ReleaseAll が返す）。</summary>
+        /// <summary>
+        /// 以後、新しい段を始めない。閉鎖の token を取り消す前に呼ぶ（取消の中で unload が同期に戻ると、やり直しがその場で次の段へ進む）。
+        /// </summary>
+        internal void BeginClose() => _closed = true;
+
+        /// <summary>残った SceneBase を破棄する。実体と asset は返さない（AssetManagement.ReleaseAll が返す）。</summary>
         internal void DisposeScopes()
         {
-            _closed = true;
             foreach (Hold hold in _holds.Values)
             {
                 if (hold.KeepsScope)

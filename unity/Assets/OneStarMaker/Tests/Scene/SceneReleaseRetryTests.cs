@@ -271,6 +271,33 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
+        public IEnumerator UnloadFinishingInsideTheClosedNotice_StartsNothing() => UniTask.ToCoroutine(async () =>
+        {
+            Build(("A", null, LoadType.OnDemand));
+            var a = await Within(Scenes.Add("A"));
+            var disposals = CountDisposals("A");
+            await FailRemove(a, "A");
+            _unloadFaults.Clear();
+            var gate = UnloadGates["A"] = new UniTaskCompletionSource();
+            _steps.Clear();
+            var retry = Scenes.RetryRelease(a).Preserve();
+            await WaitAsync("unload が始まる", () => _steps.Count == 1);
+            UniTask<bool>? asked = null;
+            using var notice = Scenes.Closed.Register(() =>
+            {
+                gate.TrySetResult();
+                asked = Scenes.RetryRelease(a).Preserve();
+            });
+
+            Director.Dispose();
+            Assert.That(_steps, Is.EqualTo(new[] { "unload:A" }), "閉鎖の通知の中で unload が戻っても、返却へ進まない");
+            Assert.That(retry.Status, Is.EqualTo(UniTaskStatus.Succeeded), "待ち手は Dispose が戻る前に決着する");
+            Assert.That(await retry, Is.False);
+            Assert.That(await asked!.Value, Is.False, "通知の中から頼んでも偽");
+            await HoldAsync("後からも始めない", () => _steps.Count == 1 && disposals() == 1);
+        });
+
+        [UnityTest]
         public IEnumerator ClosingWhileWaitingForTheChildren_SettlesTheWaiters() => UniTask.ToCoroutine(async () =>
         {
             Build(("G", null, LoadType.OnDemand), ("P", "G", LoadType.OnDemand), ("C", "P", LoadType.OnDemand));

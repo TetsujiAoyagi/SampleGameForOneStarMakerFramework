@@ -197,6 +197,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             _closed = true;
             _projection.BeginClose();
+            _holds.BeginClose();
             _onScenesDisposed = onScenesDisposed;
             _kernel?.BeginDispose();
             cancelClosedToken();
