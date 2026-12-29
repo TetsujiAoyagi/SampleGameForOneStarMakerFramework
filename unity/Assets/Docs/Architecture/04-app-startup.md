@@ -60,6 +60,8 @@ AssetRetention sampler は SceneDirector を UpdateSystemHost に接続した後
 
 `ReleaseAll()` は複数回呼び出しても安全。null チェック + null 代入パターン。
 
+起動トークンの取消はサービスを解放する前に通知する。通知先が例外を投げても残りの通知を実行し、`Cancel()` が返した集約例外の直接の内部例外を Unity のログに1件ずつ記録する。集約されていない例外はそのまま記録する。取消通知の失敗後も、初回の `ReleaseAll()` の中で解放を続ける。
+
 **Shutdown 契約（通常の[撤去の順](05-scene.md#撤去の順)とは別）:**
 
 Play Mode 終了時は Unity が先に Scene を解体する。そのあとで `Addressables.UnloadSceneAsync` を呼ぶと
@@ -70,6 +72,7 @@ Initializer.ReleaseAll()
   ├── cancel CTS
   ├── FrameworkServiceSet.Dispose() … 保持観測の停止 → VFX（Tick 解除 → VfxSystem.Dispose → backend Dispose）→ DebugSocket → UpdateSystemHost → logger factory。
   │                                    VFX は logger・SceneDirector・AM より前（§24 §16.5）。テスト用の ActiveVfxRuntimeHost はその前に外す
+  ├── CTS.Dispose()                 … 起動トークンの発行元を破棄し、参照を外す
   ├── SceneDirector.Dispose()       … 論理 Scene 台帳と SceneBase のみ破棄（AM Unload は呼ばない）
   ├── AssetManagement.ReleaseAll()  … directory Scene は token だけ返す。Addressables Scene Unload も native UnloadSceneAsync も呼ばない
   ├── CompleteContentDirectoryPlayStop() … 受付停止、cache 退避、unregister、OS read lease 解放。UniTask.GetResult は使わない
@@ -178,15 +181,7 @@ host.StartServicesAsync(token).Forget();
 
 ### CancellationTokenSource は適切に管理する
 
-```csharp
-// SubsystemRegistration で前回の CTS を解放してから新しいものを作る
-private void ReleaseAll()
-{
-    _cts?.Cancel();
-    _cts?.Dispose();
-    _cts = null;
-}
-```
+`SubsystemRegistration` から呼ぶ `ReleaseAll()` で前回の CTS を回収する。取消通知、サービスの解放、CTS の破棄と参照のクリアの順は [リソース解放の保証](#43-リソース解放の保証) に従う。
 
 ### 起動シーケンスにはエラーハンドリングを入れる
 
