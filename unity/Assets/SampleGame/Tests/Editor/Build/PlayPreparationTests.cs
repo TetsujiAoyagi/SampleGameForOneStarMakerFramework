@@ -14,8 +14,8 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.SceneSystem;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace SampleGame.Tests.Editor.Build
@@ -271,10 +271,11 @@ namespace SampleGame.Tests.Editor.Build
         {
             var name = "BadProbe-" + Guid.NewGuid().ToString("N");
             var folder = "Assets/" + name;
-            string Save(GameObject source, string path)
+            string Save(GameObject source, Scene scene, string path)
             {
                 try
                 {
+                    Assert.That(source.scene, Is.EqualTo(scene));
                     Assert.That(PrefabUtility.SaveAsPrefabAsset(source, path) != null, Is.True);
                     return path;
                 }
@@ -287,18 +288,14 @@ namespace SampleGame.Tests.Editor.Build
                 if (hasDependency)
                 {
                     Assert.That(AssetDatabase.CreateFolder("Assets", name), Is.Not.Empty);
-                    // Prefab construction can dirty its Scene even after the objects are destroyed.
-                    var preview = EditorSceneManager.NewPreviewScene();
-                    try
-                    {
-                        var baseObject = ObjectFactory.CreateGameObject(preview, HideFlags.None, "Base");
-                        var basePath = Save(baseObject, folder + "/Base.prefab");
-                        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
-                        var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, preview);
-                        path = Save(instance, folder + "/Variant.prefab");
-                        Assert.That(AssetDatabase.GetDependencies(path), Does.Contain(basePath));
-                    }
-                    finally { EditorSceneManager.ClosePreviewScene(preview); }
+                    using var scenes = new PlayRunnerTestScenes();
+                    var scene = scenes.Create("BadProbePrefab");
+                    var baseObject = ObjectFactory.CreateGameObject(scene, HideFlags.None, "Base");
+                    var basePath = Save(baseObject, scene, folder + "/Base.prefab");
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
+                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                    path = Save(instance, scene, folder + "/Variant.prefab");
+                    Assert.That(AssetDatabase.GetDependencies(path), Does.Contain(basePath));
                 }
                 var probe = new BuildProbePrefab(path, "probe", "test", "token words");
                 var error = Assert.Throws<InvalidOperationException>(() =>

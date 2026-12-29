@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$RunId,
     [Parameter(Mandatory)][string]$Commit,
     [ValidateSet('Smoke','F0','F1','F2','FT','GT')][string[]]$Only = @('F0','F1','F2'),
+    [ValidateSet('F0','F1')][string[]]$RecoveredPrerequisiteStall = @(),
     [string]$UnityExe = '',
     [switch]$DryRun
 )
@@ -217,6 +218,12 @@ function Assert-FixtureEditorExit($Exit) {
     if (!$Exit.Signaled -or $Exit.ExitCode -ne 0 -or $Exit.Forced) { throw 'The fixture Editor did not exit normally.' }
 }
 
+function Assert-FixtureEditorReleased($Context, $Exit) {
+    Assert-FixtureEditorExit $Exit
+    $project = Join-Path $Context.CheckoutRoot 'unity'
+    if ((Get-UnityProjectLockState $project).Held) { throw 'The fixture Editor project is still locked.' }
+}
+
 function Complete-FixtureEditor([object]$Context, [object]$Session, [object]$BodyError) {
     if ($BodyError) {
         try { Invoke-PlayExit $Context $Session 'failure-cleanup' -TimeoutMs 30000 }
@@ -233,10 +240,39 @@ function Assert-F0F1Prerequisites($Context) {
     $records = Get-Content -LiteralPath (Join-Path $Context.RunRoot 'driver.jsonl') | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }
     foreach ($case in 'F0','F1') {
         $end = $records | Where-Object { $_['event'] -ceq 'case-end' -and $_['case'] -ceq $case } | Select-Object -Last 1
-        if (!$end -or $end['base'] -cne 'ok' -or $end['head'] -cne $Context.State.Commit -or
-            !$end['body'] -or !$end['body']['prerequisiteVerified']) {
+        if (!$end -or $end['head'] -cne $Context.State.Commit) {
             throw "F2 requires a verified $case result for this commit in the same run."
         }
+        if ($end['base'] -ceq 'ok' -and $end['body'] -and $end['body']['prerequisiteVerified']) { continue }
+        if ($case -cnotin $RecoveredPrerequisiteStall -or $end['base'] -cne 'body' -or
+            $end['failure'] -cnotcontains 'body: The fixture Editor did not exit normally.' -or
+            @($end['failure'] | Where-Object { $_ -cne 'body: The fixture Editor did not exit normally.' -and $_ -cnotlike 'termination: *' }).Count -ne 0) {
+            throw "F2 requires a verified $case result for this commit in the same run."
+        }
+        # The new Harness invocation has already checked that the checkout is clean and released.
+        # Bind the judgment operator's recovery note to the raw, otherwise failed prerequisite attempt.
+        $attemptRecords = @($records | Where-Object { $_['case'] -ceq $case -and $_['attempt'] -eq $end['attempt'] })
+        $observed = $attemptRecords | Where-Object { $_['step'] -ceq 'fixture-observation-complete' -and $_['head'] -ceq $end['head'] } | Select-Object -Last 1
+        if (!$observed) { throw "F2 requires the $case observations to be complete before Editor shutdown." }
+        $quarantined = $attemptRecords | Where-Object { $_['event'] -ceq 'quarantine' -and $_['kind'] -ceq 'editor' -and $_['pid'] -eq $observed['pid'] }
+        $notePath = Join-Path $Context.RunRoot "evidence/$case/$($end['attempt'])/editor-stall-stop.json"
+        if (!$quarantined -or !(Test-Path -LiteralPath $notePath -PathType Leaf)) {
+            throw "F2 requires the $case Editor quarantine and matching recovery note."
+        }
+        $note = Get-Content -LiteralPath $notePath -Raw | ConvertFrom-Json -AsHashtable
+        if ($note['runId'] -cne $Context.RunId -or $note['head'] -cne $end['head'] -or $note['case'] -cne $case -or
+            $note['attempt'] -ne $end['attempt'] -or $note['pid'] -ne $observed['pid'] -or
+            $note['forced'] -isnot [bool] -or !$note['forced'] -or $note['checkoutRestored'] -isnot [bool] -or !$note['checkoutRestored']) {
+            throw "F2 found a mismatched $case Editor stall recovery note."
+        }
+        Write-ScenarioRecord $Context @{ step='prerequisite-stall-recovery'; prerequisite=$case; prerequisiteAttempt=$end['attempt']; pid=$note['pid'] }
+    }
+}
+
+function Write-FixtureObservationComplete($Context, $Session) {
+    Write-ScenarioRecord $Context @{
+        step='fixture-observation-complete'; case=$Context.Case; attempt=$Context.Attempt.Number
+        head=$Context.State.Commit; pid=$Session.Pid
     }
 }
 
@@ -369,6 +405,7 @@ return System.Text.Json.JsonSerializer.Serialize(new {
             $before.cache -cne $during.cache -or $before.cache -cne $after.cache) {
             throw 'F0 observed a change to settings, record, ledger, acquisition, cache, or windows.'
         }
+        Write-FixtureObservationComplete $context $session
     }
     catch { $bodyError = $_; throw }
     finally { Complete-FixtureEditor $context $session $bodyError }
@@ -466,6 +503,7 @@ return (string)t.GetMethod("ReadObservationJson", System.Reflection.BindingFlags
             return !$state.playing -and !$state.transitioning
         }
         [void](Save-ScenarioArtifact $context -Name 'f1-runner-exit.json' -Content $runnerExit)
+        Write-FixtureObservationComplete $context $session
     }
     catch { $bodyError = $_; throw }
     finally { Complete-FixtureEditor $context $session $bodyError }
@@ -526,7 +564,8 @@ Add-ScenarioCase $scenario -Name FT -Checkout E -Patches ($registered + 'tools/f
     $session = Start-ScenarioEditor $context
     if (!$session.DryRun) {
         try { Initialize-Fixture $context $session Ready }
-        finally { [void](Stop-ScenarioEditor $context $session) }
+        finally { $exit = Stop-ScenarioEditor $context $session }
+        Assert-FixtureEditorReleased $context $exit
     }
     Invoke-ScenarioTests $context -WithGraphics -Filter '^(?:PlayEntryFixture\.Tests\.PublicPlayEntryTests|OneStarMaker\.Tests\.Editor\.Play\.PlayFixtureOverlayConnectionTests)(?:\.|$)'
 }
@@ -536,7 +575,8 @@ Add-ScenarioCase $scenario -Name GT -Checkout E -Body {
     $session = Start-ScenarioEditor $context
     if (!$session.DryRun) {
         try { Initialize-EditorState $context $session }
-        finally { [void](Stop-ScenarioEditor $context $session) }
+        finally { $exit = Stop-ScenarioEditor $context $session }
+        Assert-FixtureEditorReleased $context $exit
     }
     $sample = @(
         'CacheWindowTests','ContentAcquireLauncherTests','ContentAcquireOutcomesTests','ContentAcquireRequestsTests',
