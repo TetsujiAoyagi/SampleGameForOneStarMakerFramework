@@ -513,6 +513,16 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
   別の Editor・Player の実 process との競り、8.3 の名前で開いた cache root（上の「cache root の path」の同じ process の中の確かめを除く）、rename の途中の
   電源断、Player での修理は測っていない。
 
+#### cache の観測と明示操作
+
+管理用の `Observe()` は、時点付きの `Available`、transaction 競合の `Busy`、読めない状態の `Unavailable` を返す。競合は最初の試行で返る。転送中も transaction が空いていれば予約・使用量・保持の根・利用状態を観測できる。確認できた使用中の状態は同じ process の記録に基づく。候補量は観測時点の policy 上の見積もりである。
+
+`Trim` は cache の共有予算、未記録時は checkout が渡した予算を使う。`EvictDetailed` はその操作の上限を使う。最初に対象の集合を固定し、各 entry の transaction で現在の根・使用量・receipt と実体を確かめ、削除 lease を非待機で試す。結果は回収、保護、使用中による見送り、判定不能、失敗を項目ごとに返す。記録の書き込み結果と、その後の観測結果もそれぞれ読める。
+
+`ClearDetailed` は根による保護を越えて片付け、使用中の lease と生きている予約を保つ。`VerifyDetailed` は全 hash と再判定で確定破損を隔離する。実体が入れ替わった項目は残す。回収・隔離の Runtime の行には rename と物理削除の成否が出る。lease と transaction を返してから log sink に渡す。
+
+共有予算と checkout の根は `SetBudget` と `ReleaseOwnerOnly` で書く。根の解除は対象 owner の行だけに作用する。token を取る入口は transaction の待機から書き込み開始直前まで取消を受け付け、置換を始めた記録は既存の原子的な置換手順で閉じる。回収は独立した操作で始める。
+
 #### 目的 build の索引と選択
 
 publish は manifest に、その目的 build が含む root の一覧を任意の欄 `index` として書く（生成は
@@ -981,7 +991,7 @@ loader が成功として返す record の候補の identity は、その handle
 保証を変えずに実装の定数を下げた（Windows の Editor の native の SHA-256 と、列挙の値の走査。S4-3c-4）ので、同じ cache ではこれらの区間は前より短い。
 それでも区間の長さは cache と content の大きさに比例し、上限は無い。上限として測ってはおらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
 - Play に入った直後（初回 Scene の統合の間）の domain reload で、Content Directory の登録の解除が Unity の native で crash する（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）」）。Framework の登録の解除の順は直しておらず、この窓に reload が来ない保証は無い。
-- cache の明示の操作の製品の呼び手（`Evict`・`Clear`・`Verify`・予算・根の解除の menu）と、entry が使用中かの表示は無い。根を書く製品の呼び手は SampleGame の host（35 章）だけで、Player の根の持ち主と回収の時点は無い。
+- cache の明示操作と使用状態の表示は SampleGame の Editor 配信窓にある（35 章）。根の宣言は SampleGame の Editor host が所有する。
 - cache の lock（S4-3c-5）で保証しないこと: 区間の長さは片付けと追い出し・1 つの entry の隔離の削除の長さで、上限は無い（待つ側は上限の
   既定 10 秒の後に `Busy`）。同じ identity の合流の待ちは上限を置かず、先の取得の取得元が遅ければ呼び手の取消まで待つ。別の process の
   強制終了で残った予約は、生存の file を OS が外した後の片付けが消すまで staging に残る。生存の file の読みが拒まれる（access denied）間は

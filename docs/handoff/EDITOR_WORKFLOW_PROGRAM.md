@@ -194,7 +194,14 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 
 ## 8. 未確認
 
-S5-c1 では、Play Entry・MainToolbar・GameView の表示、型付きの拒否と次の操作、Build の回復、壊れた Player 観測先の回復、メニューの統一を確認した。表示は現在の cache 設定と記録済みの保持の結果までを読む。S5-c2 には、使用中の取得や lease を保ちながら行う cache の観測と明示操作、観測と操作の結果の区別を引き継ぐ。
+S5-c1 では、Play Entry・MainToolbar・GameView の表示、型付きの拒否と次の操作、Build の回復、壊れた Player 観測先の回復、メニューの統一を確認した。表示は現在の cache 設定と記録済みの保持の結果までを読む。S5-c2（[PR #368](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368)）では、使用中の取得や lease を保ちながら cache を観測し、明示操作を実行して項目ごとの結果を確認する経路を閉じた。Source Play 中の実描画と、閉窓・再オープン・reload 後に旧結果を届けない経路を確認した。G1・G2 の成果を S5-d の Framework への移設・公開面に引き継ぐ。
+
+S5-c2 から移す後続入力は次の 4 件。S5-d の追加テストと配信窓の表示改善で拾う。
+
+- S5-d の追加テスト候補（R4-1）。確認の callback 内で cache 設定を A→B→A と保存し、古い確認を承認しても store 呼出が 0 回で、根の記録の bytes が同じまま、操作を始めなかった旨が出ることを確かめる。
+- 配信窓の表示（R4-3）。receipt の再読失敗の理由と、読めた receipt が列挙時から変わった場合を区別する。
+- 配信窓の表示（R2-1）。確認済みの予約保持者が一覧で重複して見える場合の表示を整理する。
+- 配信窓の表示（R2-2）。列挙後に消えた entry の見送り理由を、同じ場所に別の実体が入った場合と区別する。
 
 - §2.1 の 40 行は型の名前の grep で数えた。compile して確かめていない。`using static`、反射、文字列による参照は拾えない。型の名前に現れない host の知識の表は、レビューが挙げた所と、その周りを読んで見つけた所で、全件の棚卸しではない（S5-b の A1）。
 - bootstrap の合成を Framework へ移した時に、Framework の中で `Materialization`・`Selection` の internal をどう使うか（Framework の中の `InternalsVisibleTo` か、合成の public の口か）は決めていない。S5-b と S5-d の A1。
