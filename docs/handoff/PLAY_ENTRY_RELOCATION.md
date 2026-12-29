@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `動作確認`（Phase B 実装と §5 Smoke の観測済み、発見 C / 独立レビュー待ち）
+- status: `Phase B 差し戻し`（発見 C と独立レビューの初回所見を照合済み、判定 C は未着手）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
@@ -17,7 +17,7 @@
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
 - Phase B result snapshot: ローカル固定済み（未昇格）。取得案内は依頼者の Codex 作業フォルダの `s5-d2-phase-b-evidence.json`。受取担当による引渡し確認は未完了。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の Phase C 発見レビュー担当と、Phase A / B / C に未関与の Phase C′ 独立レビュー担当。発見 C は §0〜§6 と固定差分から責務・依存・所有者・寿命を照合する。判定 C の実行担当は §5 を使い、F0/F1 の観測を確認してから同じ run の F2 と SG を進める。R1/R2・FT・GT と各生証拠の取得、判定 C の合否は C に属する。必要な権限は固定 commit の読取、同一 PC のローカル Evidence の取得、判定 C での隔離 checkout / Unity 操作。設計判断や受け入れ条件の変更が必要なら Phase A へ戻す。C′ には所見の入っていない固定入力の取得案内を別途渡す。
+- 引継ぎ票: 次は同一 PC の Phase B 修正担当。§0〜§8 と対象 SHA を照合し、§7 の阻害指摘を修正する。凍結済みの依存・公開 API・所有者・寿命・受け入れ条件に変更が必要なら Phase A に戻す。修正後の固定 head で発見 C と C′ が修正差分をレビューする。C′ には固定入力と自身の前巡指摘への決定記録を別途渡す。
 
 ## 1. 目的と対象外
 
@@ -306,11 +306,26 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 
 ## 7. Phase C
 
-- 判定: 未着手
+- 発見 C 初回: `2654e1738b892b7f68964e331b6aa2d20524fbc0` を Codex / GPT-6 の別セッションでレビュー。担当による固定入力の hash 付き取得と原本閲覧を確認済み。責務配置、凍結済みの asmdef 参照 4 本と test friend 2 本を静的に照合。固定 checkout で `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef 1197963cf4e50f25a984ff1d942b68f289c7aef0` が exit 0、C# 1,213 件、エラー・警告各 0。
+- 差し戻し第1巡: 両セッションの所見の記録後に照合し、下表の8件を Phase B に渡した。判定 C の実機証拠は未取得。
+
+| 根拠 | 修正する阻害指摘 |
+|---|---|
+| §4、PR #383 の Offline checks | S4-3b-2 driver が移設前の変数を使い、Fetch dry-run の W1 で失敗する。run `52540583861`、job `162557277825`。 |
+| C-01、AC3 | cache worker の適用前確認で、現在の host と保存済み generation を照合する。 |
+| C-02 / C′-2、AC3 | budget / owner の書込拒否や Busy を公開 status に反映する。 |
+| C-03 / C′-4、AC2 | 停止と reload の各対照で、待ち・Verify 予約・lease の受理と解除を別々に数える。 |
+| C-04 / C′-5、AC4 | Verify の root / `transport` の外向き junction、許可内の対照と副作用、Build adapter の `ValidateTarget` と `Build` の各呼出数を確認する。 |
+| C-05 / C′-6、AC1 | F0 の bridge ledger と開窓の前後、compile / import の各入力での製品入口の副作用を観測する。 |
+| C′-1、AC1 | 固定済みの押下は compile / import 中の新規適用を止め、受理済みの終了経路を維持する。 |
+| C′-3、AC1 | F1 の実 Test Runner の callback・leaf と通常 Scene の GameView 描画を観測し、F0/F1 の成立確認後に F2 と SG に進む。 |
+
+- 判定 C: 未着手。AC1〜AC7 は判定未確認。§5 の限定検証、実機の原観測と終了記録を修正差分のレビュー後に取得する。
+- 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
 
 ## 8. Phase C′
 
-- 独立レビュー: 未実施
+- 独立レビュー: 初回完了、修正差分レビュー待ち。`2654e1738b892b7f68964e331b6aa2d20524fbc0` の固定計画・完全差分・T0・B の原本を hash 付きで取得し、別セッションでレビューした。PR、可変の HANDOFF、他担当の所見は入力から除外。担当は Codex / GPT-6。同系列で共通する見落としの可能性がある。6件の指摘を記録し、発見 C と重複する4件を含め §7 の差し戻しに統合した。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
