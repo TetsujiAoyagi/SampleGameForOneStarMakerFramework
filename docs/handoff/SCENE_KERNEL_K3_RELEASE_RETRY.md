@@ -24,6 +24,10 @@
   - 読む範囲: この HANDOFF の §0〜§6。独立レビューの担当は §6 を読まずに始める（B の説明に引かれないため）。
   - 必要な権限: 発見 C と独立レビューは読むだけ。判定 C は、Unity Editor の batch の起動と CI。
   - 記録: AC2 のフライトは B が 1 回流した（§5 のとおり、判定 C はその記録を読む。取り直さない）。記録はこの worktree の `TestResults/scenario/reference-flight/k3-ev1` に在り、まだ保存・昇格していない。判定 C が入力にする時に stage する。
+  - 外部実装レビュー: 済み。`fb78a1829e270afa6c842508747d6f2dc3c2a667` を読んだ 3 回目で、未解決の指摘は無い（§6）。owner が 2026-12-29 に「Blockerなし」と確認した。
+  - 判定 C の後: 証拠の監査（PASS）→ CI の緑の確認 → Phase D。全回帰ゲートは流さない。
+  - Phase D で直す文: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の「次は Phase B」と、残る K4 の行。Architecture の文書は B で済んでいる。
+  - 後始末: K3 の worktree を消す前に、使った証拠が保存・昇格されている事を確かめる（`TestResults` は git の外で、worktree と一緒に消える）。フライトの検証専用の checkout（`reference-flight-E`）は基盤の物なので残す。task の ID は `scene-kernel-k3`（マージの後に end する）。
   - 停止規則: §2.6。阻害の指摘が在れば B へ差し戻す。引き渡さない物: レビューの所見を、判定 C の後の証拠の監査へ渡さない。
 
 ## 1. 目的と対象外
@@ -346,6 +350,8 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 - **P2 返却の中で `ReleaseAll` が走ると、cache に asset が残る（I2、AC7）。** 同じ key の入れ替えで旧い asset を返す間に `ReleaseAll` が走ると、まだ登録していない新しい asset が、その後で cache に入った。同じ `ReleaseScene` の残りも同じ。cache（`AssetResidentCache.Store`）は、新しい項目を入れてから旧い項目を返す。`AssetManagement` は、返却を始めた後に `ReleaseAll` が走っていれば、残りを cache へ入れずに返す（`NotifyGameObjectDestroyed` も同じ）。test `ReleaseAllInsideTheReplacement_LeavesNothingInTheCache` を足し、旧い asset の返却が投げる形と投げない形の両方が、直す前の code で赤（cache に 2 件残る）になる事を確かめてから直した。
 - **AC2 の `Spring_Cell_2_3` の照合。** 下の「動作確認」に書いた。
 
+3 回目に読んだ head は `fb78a1829e270afa6c842508747d6f2dc3c2a667`。P1・P2・P3 は解消で、追加の修正の指摘は無い。AC2 は、telemetry に 1 行も無い 7 個体の照合を判定 C に求めた。B でも照合し、下の「動作確認」に書いた。
+
 ### 赤の記録（製品の code を変える前。HEAD は `e7712b8a`）
 
 AC1・AC3・AC4 の test を先に流し、全部が §2.4 の「今」と同じ理由で赤になった。
@@ -394,7 +400,10 @@ AC4 の 2 件は、初めの run では test の誤り（Play に入れていな
 - **欠けた行の照合（外部実装レビューの依頼）。** 保存済みの telemetry と log を、個体の番号で突き合わせた。
   - `Spring_Cell_2_3` の個体 29 は、このセルの**初めての要求**で、再要求ではない（番号 1〜28 は全部ほかの Scene）。Ready の行は無いが、companion（個体 31）が Ready になっている。companion は、親のセルが `IsAvailable` の時にだけ作る（`SessionCellCompanionLoadDriver.FindOwnCell`）。2〜4 回目の要求（個体 77・136・184）は、全部 Ready の証拠が在る。
   - telemetry に現れた再要求の個体は、全部に Ready の証拠が在る。`SceneRequest` の Ready の行が無い物は、companion の個体、`reportedResident`、log の `OnStabledImpl` のどれかで分かる。直接の行が一番少ない `Spring_Cell_5_3` の個体 61 は、log の `OnStabledImpl` と companion の生成が在る。
-  - 言えない事: 個体の番号 1〜216 のうち 7 つ（38〜41・54・60・64）は、telemetry に 1 行も無い。どの Scene かは直接には分からない。log にも欠けが在る（個体 29 の `OnStabledImpl` が無い）ので、log に無い事は証拠にしない。
+  - 個体の番号 1〜216 のうち 7 つ（38〜41・54・60・64）は、telemetry に 1 行も無い。番号は作った順に付き、同じ 2 つのセルとその companion を作る順は、行が揃っている後の世代で毎回同じなので、当てはめると 1 通りに決まる。
+    - 38〜41 は `4_2` の companion の `Environment`・`Lighting`・`VFX`・`Events`（揃っている 67〜70、145〜148、174〜177 と同じ並び）。54 は `Environment_7_2`（161 と同じ）。64 は `Environment_5_3`（47・154・171 と同じ）。どれもセルではない。
+    - 60 は `Spring_Cell_5_2` の 2 つ目の世代で、**7 つのうちセルの再要求はこれだけ**である。companion の個体 62・63 が作られているので、Ready だった（上の `FindOwnCell`）。
+  - これは並びからの推定で、7 個体の直接の行ではない。log にも欠けが在る（個体 29 の `OnStabledImpl` が無い）ので、log に無い事は証拠にしない。足りるかは判定 C が決める。
 - **script は exit 1 で終わった。** 飛行と記録の保存の後、Editor が終了コード -536870911 で終わり、`Editor exit was not confirmed` になった。強制終了はしていない。log の最後は、mono の後始末と、`com.unity.pipeline` の server の thread を止められない行である。原因は調べていない。検証の checkout は clean に戻り、隔離は残っていない。
 - 計画（§5）のとおり取り直していない。記録がこの問いに足りるかは、判定 C が決める。
 
