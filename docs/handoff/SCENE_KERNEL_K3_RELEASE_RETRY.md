@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューは済み。未解決の阻害の指摘は無い。判定 C は未着手）
+- status: `C'`（判定 C は GO。独立レビューは済み。証拠の監査は未着手）
 - branch: `claude/scene-kernel-k3`（PR の base は `develop`）
 - implementation base commit: `b2ab09f2`（`develop`。B の開始の時点で `develop` と同じ。着手の後の `develop` は取り込んでいない。§6）
 - implementation head commit: `0d02478a3c018230d0bb055e4fac157952d1af62`
@@ -15,17 +15,17 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`、`13-resource-system.md`、`21-scene-streaming.md`、`tools/SceneKernelOfflineTests/README.md`、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9
 - Phase A snapshot: 不要（git の外の補助 file・期待値 file・script を使わない）
 - Phase B result snapshot: 未生成
-- evidence bundle: 未生成
-- C' blind bundle: 未生成
+- evidence bundle: ローカル固定済み（未昇格。判定 C が stage し、別の process で取得して照合した。取得案内は git の外）
+- C' blind bundle: ローカル固定済み（未昇格。同じ確かめ方。所見と判定、この HANDOFF を含まない）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C。
-  - 次の作業: §2.4 の AC の限定 run と、§5 の patch の run（P1〜P23。P15 の書き方は §7）を取り、AC10 は §5 のとおり CI の群 `k3` で確かめ、AC2 は記録を読む。判定を §7 に書き、判定用の evidence bundle と、所見を含まない証拠の監査用の bundle を作って stage する。名指しの test が赤にならない patch は、読みで済ませず、言明を変えずに patch の形を変えて取れるかを先に試す。
+  - 次の Phase・役割: 証拠の監査（Phase A〜C に関与していない新しい session）。
+  - 次の作業: 監査用の包みだけを読み、§2.4 の AC1〜AC10 に、記録された証拠が合格の答えを出しているかを独立に確かめる。所見は §8 に書く。特に見る所は、AC2 の telemetry の欠けの照合と、終了 stall で止めた P2 の run（§7 の判定 C）。
   - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックで渡す。
-  - 読む範囲: 判定 C は §0〜§7。証拠の監査の担当には、この HANDOFF を渡さない（bundle の中の、所見を除いた写しだけを渡す）。§6 には外部実装レビューと独立レビューの指摘への対応が在るので、監査用の写しから除く。
-  - 必要な権限: 発見 C と独立レビューは読むだけ。判定 C は、Unity Editor の batch の起動と CI。
-  - 記録: AC2 のフライトは B が 1 回流した（§5 のとおり、判定 C はその記録を読む。取り直さない）。記録はこの worktree の `TestResults/scenario/reference-flight/k3-ev1` に在り、まだ保存・昇格していない。判定 C が入力にする時に stage する。
+  - 読む範囲: 証拠の監査の担当には、この HANDOFF と PR の本文を渡さない。監査用の包みの取得案内だけを渡す（包みの中に、凍結した計画と、所見を除いた B の結果が在る）。
+  - 必要な権限: 証拠の監査は読むだけ（包みの取得に、同じ PC の Artifact Storage を使う）。
+  - 記録: AC2 のフライトは B が 1 回流した（§5 のとおり、判定 C はその記録を読む。取り直さない）。記録の全部を、判定用と監査用の両方の包みに入れて stage した。まだ昇格していない。
   - 外部実装レビュー: 済み。`fb78a1829e270afa6c842508747d6f2dc3c2a667` を読んだ 3 回目で、未解決の指摘は無い（§6）。owner が 2026-12-29 に「Blockerなし」と確認した。
-  - 判定 C の後: 証拠の監査（PASS）→ CI の緑の確認 → Phase D。全回帰ゲートは流さない。
+  - 証拠の監査の後: PASS なら、CI の緑の確認 → Phase D。全回帰ゲートは流さない。
   - Phase D で直す文: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の「次は Phase B」と、残る K4 の行。Architecture の文書は B で済んでいる。
   - 後始末: K3 の worktree を消す前に、使った証拠が保存・昇格されている事を確かめる（`TestResults` は git の外で、worktree と一緒に消える）。フライトの検証専用の checkout（`reference-flight-E`）は基盤の物なので残す。task の ID は `scene-kernel-k3`（マージの後に end する）。
   - 停止規則: §2.6。阻害の指摘が在れば B へ差し戻す。引き渡さない物: レビューの所見を、判定 C の後の証拠の監査へ渡さない。
@@ -486,7 +486,86 @@ P10 は、個体の終わりの後も `CloseCurrentPhase` が観測の行を書�
 
 ### 判定 C
 
-未着手。
+- 種別: 判定。
+- **結論: GO。** §2.6 の判定定義のとおり、AC1〜AC10 の全部に合格の答えが出た。現在の問いを阻害する指摘は 0 件。凍結した条件と判定定義は変えていない。
+- 対象: base `b2ab09f2` から implementation head `0d02478a3c018230d0bb055e4fac157952d1af62` まで。run の checkout は引き継いだ commit `43e8c7db45a0a2f0ddcac789c205099b4bf239b2` で、implementation head との差はこの HANDOFF だけ。
+- 使用した evidence bundle: 判定 C が集めた生の証拠を、判定用の包みに固定した（ローカル固定済み、未昇格）。監査用の包みは、同じ生の証拠からこの HANDOFF を除いた物。
+- 担当・モデル: Claude Opus 5.6。計画・実装・レビューに関与していない新しい session。計画・実装と同じ系列なので、共通の盲点がありうる。
+
+#### AC ごとの結果
+
+AC1 と AC3〜AC9 は、patch なしの 1 回の限定 run（56 件、全部 `Passed`、失敗・skip 0、`step` は passed・exit 0、自然に終了、163 秒）で答えた。§6 の表の test は全部 XML に在る。
+
+| # | 結果 | 根拠 |
+|---|---|---|
+| AC1 | 合格 | `DirectoryCellReleaseRetryTests` の (a)・(b)。Unity 自身が起こした失敗で、旧い `Scene` が残る間は出ず、消えた後に戻る。最後に directory を閉じられる |
+| AC2 | 合格 | B のフライトの記録を、別の script で原記録から読んだ（下） |
+| AC3 | 合格 | `StreamingReleaseRetryTests` の全部。失敗し続けるセルが枠を塞がず、直したセルに番が回り、離れれば出さない |
+| AC4 | 合格 | `SceneReleasePathTests` の 3 件（直接の経路、Addressables、同じ名前の差し替え） |
+| AC5・AC6・AC8 | 合格 | `SceneReleaseRetryTests` の全部 |
+| AC7 | 合格 | `AssetReleaseTests` と `AssetManagementCacheTests` の、返却の失敗の test |
+| AC9 | 合格 | `DistanceSeasonIntegrationTests` の、§6 の表の 4 つの method |
+| AC10 | 合格 | CI の群 `k3`（下） |
+
+**AC2 の読み。** 走らせた head は `850e666a`。implementation head との製品の差は、返却の世代の確認、cache の入れ替えの順、閉鎖の印を立てる時、説明の文だけである。普通の unload の判定と、セルを出し直す道は変わっていないので、答えは implementation head にも当たる。
+
+- **解放の失敗は 0 件。** 失敗は `SceneReleaseHolds.Add` が、閉鎖の前なら必ず `Debug.LogException` で出す。出る先の Editor の log は、欠けた telemetry の queue を通らない。同じ log に起動の行は出ていて、`[SceneDirector]` の行と、製品の例外は 1 件も無い（例外は、終了の時の `com.unity.pipeline` の server の 1 件だけ）。残った telemetry にも失敗の行は無く、`RemoveEnded` 62 件は全部 `Completed`。
+- **出し直したセルは、全部 Ready になった。** telemetry に残った出し直しは 61 回で、55 回は、その個体の Ready か Stable の行が在る。残る 6 回の内訳は、5 回が、その世代の間に作られた companion（親のセルが `IsAvailable` の時だけ作る）、1 回（`Spring_Cell_5_3` の個体 61）が、log の `OnStabledImpl` である。
+- **1 行も無い 7 個体。** 番号の並びから、セルは個体 60（`Spring_Cell_5_2` の 2 つ目の世代）だけで、companion の個体 62・63 が作られているので Ready だった。個体 29 は初めての要求なので、この問いの外である（companion も作られている）。
+- 記録はこの問いに足りる。欠けは「直接の行が無い」所を作るが、失敗を隠さない: 解放に失敗すれば、別の経路の log に必ず出る。script の exit 1 は、飛行の完了と記録の保存の後の、Editor の終了の異常で、答えに届かない。
+
+**AC10 の証拠。** workflow run `52511597546`（attempt 1）の job `162458623937`。head は `43e8c7db`、checkout は merge commit `fdd3532f`（`develop` の `b9190e40` と合わせた物）。
+
+- 入力: checkout と implementation head の差は、`tools/offline-test-scope.ps1` の判定で `SceneKernelOfflineTests` を選ばない（中核と検査の入力は同じ）。
+- 集合: `--list` の 8 つの ID と、log の `PASS` の行が一致する。失敗 0、`TOTAL pass=8 fail=0 incomplete=0`。
+- image は `windows-2025-vs2026` の `20261213.340.1`。手元の同じ群も 8 件 PASS で、状態の数は CI と同じ。
+
+#### code を見て確かめた事（§2.4）
+
+- 写しの `_quarantined` と Host の `_leftBehind` は無い。中核の `SceneKernel._leftBehind` は別の物で残る。
+- `SceneManager.UnloadSceneAsync` を直接呼ぶ製品の code は、`UnitySceneUnload.cs` と `AbstractApplicationInitializer.cs` だけ。
+- 公開面の追加は `IScenes.RetryRelease`（と `SceneDirector` の実装）だけ。ほかに増えた `public` の行は、全部 internal か private の型の中に在る。asmdef と `IAssetManagement` は変わっていない。
+- `05-scene.md`・`13-resource-system.md`・`21-scene-streaming.md`・`tools/SceneKernelOfflineTests/README.md` は §2.2 と一致する。
+
+#### 誤った実装の patch（P1〜P23）
+
+**23 本とも赤。** 1 本ずつ当て、名指しの test を含む限定 filter で流し、run の後に戻した。落ちた言明は、どれも §5 の誤りが壊す所だった。形を変えて取り直した patch は無い。
+
+| patch | 赤 / 流した件数 | 落ちた所 |
+|---|---|---|
+| P1 | 2 / 2 | AC1 (a) と AC4 の直接の経路の両方 |
+| P2 | 1 / 1 | Add の受理の時に旧い `Scene` が有効（2 回流し、2 回とも同じ。下） |
+| P3・P4・P22 | 各 1 / 1 | 1 回目が失敗しない・残り 1 つでもやり直しが真になる・同じ名前の別の `Scene` が外れる |
+| P5 | 2 / 2 | 必須の子と必要時の子の両方 |
+| P6 | 2 / 2 | やり直しが続かない |
+| P7・P9 | 各 1 / 1 | 同じ test の別の言明（unload の間の拒否、空いた直後の診断） |
+| P8・P10 | 各 1 / 1 | 親の `Remove` が失敗する・最後の段の行が 1 つ増える |
+| P11・P12・P13 | 各 1 / 1 | unload の繰り返し・unload が 2 回・子の終わりの前に始まる |
+| P14 | 5 / 9 | 控えを後で読む 5 件の全部。残る 4 件は、全部の返却の後で控えない形なので、この誤りでは変わらない |
+| P15 | 2 / 2 | 閉鎖の確認を 2 か所とも外した。後から戻る unload で次の段へ進む |
+| P16 | 2 / 2 | 待ち手が決着しない |
+| P17 | 2 / 2 | 失敗が続いても次の季節へ進む |
+| P18 | 4 / 8 | 手元の群 `k3`。再入の在る 4 検査が R1 の違反。`*_plain` の 4 検査は、持ち主が居る間に呼ばないので変わらない |
+| P19 / P20・P23 / P21 | 各 1 / 1 | B が出ない / 直した B に番が回らない / 枠が空かない |
+
+#### run の記録
+
+- 基準の run が 163 秒、Unity の patch の run が 1 本 47〜93 秒（P2 を除く）。全部で約 40 分（2026-12-29 20:35〜21:16）。
+- **P2 の run は、2 回とも終了処理が止まった。** 2 回とも XML が完成し、1 件が同じ言明で `Failed` になった後に、Unity が終わらなかった。見張りが 120 秒待ち、規則のとおり自分の run の Unity だけを止めた（223 秒と 237 秒。それぞれに note が在る）。2 回目は、強制終了でない終わりを取るために流した物で、3 回目は流していない。強制終了した取得なので、成功の証拠には数えない。使ったのは「誤りを入れると赤になる」という失敗の答えで、これは止める前に完成した XML に在る。AC1 (b) の合格の答えは、自然に終わった基準の run が出している。
+- **捨てた run が 2 本在る。** P1 と P2 の初めの試みで、見張りの CIM の問い合わせが一時的な「一般的なエラー」になった。P1 は、Unity の起動の途中で patch が戻ったので、どの code で走ったか言えない（結果は 2 件とも `Passed`）。P2 は Unity が起動していない。P1 の Unity は、XML の完成の後に終了処理で止まったので、自分の run の物と確かめて止めた。どちらも証拠に使わず、記録だけを包みに入れた。その後は、Unity の終わりを確かめてから patch を戻すようにした。
+- 作業の後、作業ツリーは clean で、製品の code は implementation head と同じ。
+
+#### 後続スライスへ移送する findings
+
+- K3 の code への新しい指摘は無い。発見 C の N1〜N5 は、そのまま移送する。
+- 見張り（`tools/Harness/watch-unity-run.ps1`）は、CIM の問い合わせが 1 回失敗すると、起こした Unity を残したまま終わる。K3 の対象外で、検証の基盤への入力にする。
+
+#### 機械検査と未確認
+
+- `contract-audit` errors 0、`offline-test-scope.tests.ps1` 453 件成功、この節を書いた後の `docs-audit` 違反なし。
+- 全回帰ゲートと `k2a-wide` は、計画（D11）のとおり流していない。
+- Player での振る舞い、Addressables と Content Directory の実際の backend で asset の返却が失敗する形は、確かめていない（計画に無い）。
+- `develop` は `b9190e40` まで進んでいる。取り込んでいない。AC10 だけは、合わせた checkout で答えた。
 
 ### 全回帰ゲート
 
