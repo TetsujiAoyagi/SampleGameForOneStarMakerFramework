@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3。未凍結）
+- status: `A`（revision 3 で凍結済み。次は B）
 - branch: `claude/scene-system-ss5`（PR の base は `develop`）
 - implementation base commit: `1197963c`
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`
+- A3 凍結記録（revision 3）: 承認者 owner（root）、2026-12-29、対象 revision 3（この行を含む commit）。根拠: 主担当の会話で、owner が「レビューきて指摘無し。念のためコメント確認して、そのあとで凍結しよ」と指示した。レビューが読んだ版（`5b6d61d8`）との差は、§5.1 の「凍結の直前」の 2 点だけ
 - risk: `high`（公開 class の `protected virtual` を消す。実体の返却の経路を移す）
 - workflow task: `scene-system-ss5`
 - owner: root（依頼者）
@@ -17,9 +17,11 @@
 - Phase A snapshot: 不要（Git の外の補助 file・期待値 file を使わない）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー（A3 統合案。§5.1 の採否を含む）と、owner の凍結
-  - 必要な権限: なし（文書だけ）
-  - 停止規則: 凍結まで実装を始めない
+  - 次の Phase・役割: Phase B（実装）。作業は §4 の順。計画は凍結済み
+  - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックと起動の指示で渡す
+  - B の担当が読む範囲: この HANDOFF の §0〜§5。§5.1 は、決定の理由が要る時だけ
+  - 必要な権限: Unity Editor の起動（compile の確認だけ）
+  - 停止規則: §4 の「Phase A へ差し戻す条件」に当たったら止めて戻す。Unity の test・patch の run・AC11 は流さない（Phase C が行う）
   - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
@@ -59,7 +61,7 @@
 | AC4（I1・S1） | 個体は、自分の load が返した実体だけを返す。解放のやり直しも同じ実体に対して行う。**test の中で書いた新しい供給元が、Director・段の実行・`SceneNode` を変えずに通る** | 新規 `SceneBodySourceTests.Unload_GoesToTheBodyOfItsOwnLoad_AlsoOnRetry`（load ごとに別の実体を返す供給元） |
 | AC4c（I1） | load の途中で閉じても、Ready の後に閉じても、`Unload` は 0 回 | load の途中: 既存 `SceneDirectorCloseOrderTests.LoadReturningAfterClosure_StartsNoUnload`。Ready の後: 新規 `SceneBodySourceTests.ClosingAfterReady_DoesNotUnloadTheBody` |
 | AC4b（I1・I2） | 根の取得の失敗（取消の例外を含む）で、要求は元の例外を受け、同じ実体が 1 回返り、返している間も content の記録が読める | 新規 `SceneBodySourceTests.RootsFailure_ReturnsTheBodyOnce_WithItsRecord`（普通の例外と取消の例外。どちらも `SameAs` で見る） |
-| AC5b（I2） | 供給元の load が同期に終わる時、次の段（`OnLoaded`）は frame を待たずに始まる。frame の番号でなく、`Add` が戻った時に `OnLoaded` が済んでいる事で見る | 新規 `SceneBodySourceTests.SynchronousLoad_StartsTheNextStageWithoutWaiting`。B は先に、置き換え前の code で同じ時点である事を確かめる。違えば、置き換え前の時点を言明にする |
+| AC5b（I2） | 供給元の load が同期に終わる時、次の段（`OnLoaded`）は frame を待たずに始まる。frame の番号でなく、`Add` が戻った時に `OnLoaded` が済んでいる事で見る | 新規 `SceneBodySourceTests.SynchronousLoad_StartsTheNextStageWithoutWaiting`。base の code の読みでは、`Add` から `OnLoaded` までに frame を待つ所が無い。run での確認は Phase C が初めて行う |
 | AC5（I2） | `Assembly` の境界、通知、span、診断の写し、段の順の既存の test が、言明を変えずに通る | namespace `OneStarMaker.Tests.SceneSystem` の全部。言明を変えてよいのは下の一覧だけ |
 | AC6（I2） | content の記録は、Ready の後に読め、終わりの後に null。表現・variant の渡し方が同じ | 既存 `SceneDirectorContentLoaderTests` の `Record_*`・`WhiteboxVariant_*`・`FullOrEmptyVariant_*`、`SceneVariantForwardingTests` |
 | AC7（I3・S2） | 循環（自分が親、2 つ、3 つ、同じ identity の別 object を挟む）で、`Add` が `InvalidOperationException` を投げ、message に循環した identity が全部入る。**2 回目の `Add` も、循環に入っていない名前への `Add` も、同じ型で、message に同じ循環を持つ例外を投げる**（読み直すので、例外の object は別でよい）。定義を直した後の、循環に居た名前への `Add` は Ready になり、**その個体の `Identity` は求めた名前と同じ** | 新規 `SceneDefinitionCycleTests`。定義の表の先頭に、循環に入らない `Solo` を置く。別 object の case は、object としては閉じない鎖にし（`A1 → B → A2`、A2 は A1 と同じ identity で親が無く、表に載せない）、**表の順を `Solo, A1, B` と `Solo, B, A1` の 2 通り**で見る。循環しない同じ identity の別 object（表の `A1` と、`B` の親の A2。どちらも親が無い）は、今と同じく拒まない |
@@ -179,7 +181,7 @@ internal interface ISceneBody
 | P4 | 複製の宣言を、開いている Scene の再利用より後に見る | AC3 | `DeclaredSnapshotScene_WithTheSameNameOpen_IsReadThroughTheLoader` |
 | P5 | 台帳経由の実体に、loader の記録を入れない | AC6 | `Record_IsReadableAfterAdd_AndNotAfterUnload_WithTheSameUnloadCalls` |
 | P6 | `UnitySceneBodySource` の Addressables の分岐で、variant を空文字にする | AC6 | `SceneVariantForwardingTests.Load_ForwardsExactVariantAndPreservesDefaultFallback` の `Whitebox` |
-| P7 | 循環の検査を先に全部済ませず、登録の 1 つごとに、その直前で行う。名前と `SceneResource` の表は、local でなく欄へ直接作る。番号は、今の code と同じく local の定義の件数で振る（循環の検出は残す） | AC7 | `SceneDefinitionCycleTests` の、定義を直した後の個体の `Identity`（番号がずれ、別の名前の個体が Ready になる） |
+| P7 | 循環の検査を先に全部済ませず、登録の 1 つごとに、その直前で行う。名前と `SceneResource` の表は、local でなく欄へ直接作る。番号は、今の code と同じく local の定義の件数で振る（循環の検出は残す） | AC7 | `SceneDefinitionCycleTests` の、自分が親の case（`Solo, A`）で、定義を直した後の個体の `Identity`（番号がずれ、`Solo` の個体が Ready になる） |
 | P8 | 循環を、identity でなく object の同一性で比べる | AC7 | `SceneDefinitionCycleTests` の、同じ identity の別 object の case |
 | P9 | `FailureOf` が最後の例外を返す | AC8 | `SceneNodeFailureTests` |
 | P10 | `LastFailure` が最初の例外を返す | AC8 | `SceneNodeFailureTests` |
@@ -216,7 +218,7 @@ internal interface ISceneBody
 | 契約 N2・N3 | 後始末の種類と、読めた後の失敗で運ぶ値を見る test が無い | 採用。AC3b・AC4b・P13。引き取った Scene の根の失敗は構造レビュー |
 | 契約 N4・N5・N7・N9 | filter の漏れ、P6 の場所、文書と message の漏れ、Ignore | 採用 |
 | 契約 N6 | SS-4 の入力の 3・4 の扱いが無い | 採用（§2 の表に「しない」と理由） |
-| 契約 N8 | 1 frame の遅れを見る test が無い | 採用。AC5b・P12。今の時点は B が先に確かめる |
+| 契約 N8 | 1 frame の遅れを見る test が無い | 採用。AC5b・P12 |
 | 契約の再確認（設計を変えた後の統合案） | I1・I2 を破る順序は見つからない。阻害 1: P7 は「Ready になる」だけでは緑（番号がずれ、別の名前の個体が Ready になる）。ほかに、取消の例外の作り直し、AC5b の測り方、`RecordingDirector` の真偽の作り方 | 全部採用。AC7・AC4b・AC5b・P7・§2.1・§4 |
 | 代替構成 1 | 読めた実体が返し方を持ち、根の取得を load から分ける | **採用（設計を変えた）。** 初稿の値 `SceneBody` は、返し方が増えるたびに共通の値と段の実行を開く。目的の「供給元の追加で開かない」に反する |
 | 代替構成 2 | 起動の値を `SceneDirectorSetup` にまとめ、Director が持つ | 不採用。後から読むのは test だけで、製品に使い手の無い型と欄が増える |
@@ -254,6 +256,13 @@ internal interface ISceneBody
 | 閉鎖の後に戻った load の例外の型は 1 つでない（directory の受付の停止など） | 型を約束しないと書いた。提案（世代の検査の時だけ型を書く）より弱いが、受け取る者が居ないので要らない |
 
 影響する観点は AC7 の答えだけなので、レビューを重ねず、定義を読む処理の小さな model で確かめた（Unity は使っていない）。循環の 5 つの形（自分が親、2 つ、3 つ、別 object の 2 つの順）で、計画の実装は全部の言明を満たし、P7・P8・P11・P14 はそれぞれ 1 つ以上の形で言明に反した。P14 が反するのは `Solo, B, A1` の順だけである。循環しない別 object は拒まなかった。
+
+#### 外部計画レビュー 3 巡目（head `5b6d61d8`。2 巡目と同じ session）と、凍結の直前
+
+前回の 3 件は解消し、凍結を妨げる指摘は無かった。凍結の直前に、設計と合否を変えない 2 点を直した。
+
+- 3 巡目の非阻害の提案: P7 を赤にする case を「自分が親」と名指しした（`B` が先の順では、個体の `Identity` を見る前に失敗する）。P14 の case は、名指し済みだった。
+- 主担当の点検: AC5b が、Phase B で流せない Unity の test の run を B に求めていた。base の code を読み、今の時点を確かめて本文に書いた。
 
 ## 6. Phase B 実装結果
 
