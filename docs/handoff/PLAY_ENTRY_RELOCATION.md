@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 差し戻し第4巡`（F2 の証拠採取経路で停止）
+- status: `Phase B 第4巡の修正完了`（F2 の証拠採取の修正差分を再レビュー待ち）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `192a49eb8935d3da07bd6b8146fbaa30956d83c5`
+- implementation head commit: `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版から第3巡まで同一 PC でローカル固定・受取確認済み。
+- Phase B result snapshot: 初回版から第3巡まで同一 PC でローカル固定・受取確認済み。第4巡の固定入力は同一 PC の差分レビュー担当へ渡す。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の Phase B 修正担当。§7 の F2 停止原本を参照し、登録済みの全 receipt を Harness の保存名制限内で revision・digest・取得 path と結び付けて保存する。退出と終了確認を含む凍結経路は維持する。短い検証 checkout と対象 Editor は判定担当が所有し、修正は共有ブランチの検証 driver のみに行う。
+- 引継ぎ票: 次は発見 C と C′ の差分レビュー担当。第4巡の固定差分とオフライン原本から、F2 の全 receipt の保存と対応表、凍結した観測と退出経路を確認する。C′ は所見を含まない固定入力を読む。両担当が所見を記録した後に照合する。
 
 ## 1. 目的と対象外
 
@@ -320,6 +320,11 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 対象 head: `192a49eb8935d3da07bd6b8146fbaa30956d83c5`。fixture 準備と F2 publish は一度だけ Editor の main thread に送り、その呼出しの開始と終端を保存する。publish は今回の呼出しが返した結果を採る。Runner の PlayMode fixture asmdef は組み込みの TestAssemblies の参照を使う。凍結した必須観測と順序は維持した。
 - fixture 操作のオフライン対照、4つの固定 patch の適用と Runner asmdef の照合、契約検査（C# 1,213 件、エラー・警告各 0）を確認した。短い固定 checkout の Smoke/F0/F1/F2/FT/GT の dry-run は6件成功し、Unity 起動は0件。Unity 上の観測と判定は再開後に行う。
 
+### 差し戻し第4巡
+
+- 対象 head: `7d3783ed75e3acd9c03d86d7552bf32ba5cd9248`。F2 の全取得 receipt を短い連番名で保存し、各 revision・manifest digest・登録 path・原本との対応を同じ試行に記録する。修正は検証 driver の1ファイルのみで、実機の受け入れ条件を維持した。
+- Harness の実保存関数を通す長い revision と複数行の対照を含む3件、契約検査（C# 1,213 件、エラー・警告各 0）、固定 head の dry-run 6件が成功。Unity の実測は判定 C に残る。
+
 ## 7. Phase C
 
 - 発見 C 初回: `2654e1738b892b7f68964e331b6aa2d20524fbc0` を Codex / GPT-6 の別セッションでレビュー。担当による固定入力の hash 付き取得と原本閲覧を確認済み。責務配置、凍結済みの asmdef 参照 4 本と test friend 2 本を静的に照合。固定 checkout で `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef 1197963cf4e50f25a984ff1d942b68f289c7aef0` が exit 0、C# 1,213 件、エラー・警告各 0。
@@ -344,6 +349,7 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 判定 C の再開: `192a49eb8935d3da07bd6b8146fbaa30956d83c5`、`c-20261230-judgment-r3`。対象 SHA をローカル tag `evidence/s5-d2/2` に保持。F0/1 の保存済みプロジェクトレイアウトを別に保全し、隔離 checkout に同梱の既定レイアウトを適用。F0/2 で未採用の入場・復帰と副作用なし、F1/1 で通常 Scene の拒否と Source 2回・描画・退出、実 Runner の二つの callback、指定 leaf の成功、両 Editor の自然終了を観測した。
 - F2/1: Built 実入場、`built-marker`、Runtime `wired=true` と `Registered` の revision/path、公開と取得の manifest の一致までを原本で確認した。既存 driver が68文字の receipt 証拠名を要求し、Harness の上限64に該当して退出前に停止。`ExitPlaymode` の送信と Edit Mode 復帰は未観測。Editor の通常終了要求後も保持 handle が未 signal で、Harness が checkout を隔離した。判定 C は未完了。R1/R2、FT、GT、SG は未実行。
 - 差し戻し第4巡: F2 の証拠名と原本との対応を修正する。取得済み receipt と publish manifest、F0/F1/F2 の raw evidence は保全する。F2 の退出条件を未確認のまま通過にしない。
+- 旧 F2 の終了: 判定担当は対象 PID と project・log・親・作成時刻を照合し、通常終了を確認できなかった Editor だけを CIM で停止した。原本の終了未確認・隔離の記録を保持し、対象 checkout は原本保全後に Harness の `release` と `unreserve` で復旧した。停止確認まで計上した F 系累計は1,234.211秒で、凍結枠内の残りは29分25.789秒。
 - 差分レビュー第1巡: `1d7753612ceba309ba02278a5cdced05d97ec5a7` で両所見を記録してから再照合。固定 bundle の取得・閲覧を両担当で確認。初回の阻害8件のうち7件は静的に解消し、C-02 / C′-2（AC3）の一部が両レビューで残った。`CacheWindowController` では `Written` 後の観測が Busy または Unavailable の場合、確定した書込の結果を公開側へ返せない。書込が完了した試行と書込が競合で拒まれた試行を区別できるよう、第2巡で書込結果と後段の観測を照合する。
 - 差分レビュー第2巡: `e5e6253a46b6816c76c8de8f1731d58a552d01f6` で両担当が C-02 / C′-2 の対応を確認して所見を記録し、照合後に解消とした。固定 bundle の hash 付き取得と原本閲覧を両担当で確認。未解決の阻害指摘はなし。追加した検査ケースの実行結果は判定 C の限定 GT で確認する。
 - 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
