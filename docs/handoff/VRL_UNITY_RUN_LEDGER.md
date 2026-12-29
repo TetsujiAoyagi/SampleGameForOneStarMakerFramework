@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `C`（発見 C と独立レビューは済み、どちらも阻害 0 件。判定 C 待ち）
+- status: `C`（発見 C・独立レビュー・判定 C は済み。証拠の監査待ち）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
@@ -14,15 +14,16 @@
 - expires: 2027-03-31 または置換 revision
 - harvest to: `tools/Harness/README.md`、プログラム §4・§9
 - Phase A snapshot の取得案内・状態: 別の配布はしない。凍結の commit のこの文書と、上の base がその代わりになる（Git 外の補助入力なし）
-- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
+- Phase B result snapshot: 別の包みは作らない（判定 C の包みに、implementation head の版の §6 が入っている）
+- evidence bundle / C' blind bundle: ローカル固定済み（未昇格）。判定 C と証拠の監査で同じ包みを使う。取得案内は、主 checkout の Git 管理外の置き場の `vr-l-run-ledger-judgement-c-1.md`。別 process の fetch で読み戻した。次の担当の取得は未確認
 - 引継ぎ票:
-  - 次の担当: 判定 C（発見 C と独立レビューは収束した。どちらも阻害 0 件）。次の作業: §5 の test 8 本を implementation head の code で流し、P1〜P9 の patch を言明から書いて、1 本ずつ当てて名指しの test が赤になる事を見て、AC1〜AC10 を判定する。読む範囲は §0〜§8（§5.1 は、決定の経緯を確かめる時だけ）。patch を書く時の注意は §7 の表に在る。
-  - 判定 C の流し方: 判定用の detached worktree を implementation head から作り、そこで流す（この checkout の code を変えない）。test と patch の run は 1 本ずつ流す（`UnityRunLedger` は、同じ PC で重なると偽の赤になりうる。§8）。起動の前に `OSM_UNITY_ROUND` が環境に無い事を見る。patch ごとに、当てた後の `git diff`、名指しの test の出力、終了コード、戻した後の clean を残す。
-  - 判定 C の出口: 生の証拠を `evidence stage` で保存し、取得案内を既存の置き場（主 checkout の Git 管理外の案内の置き場。`vr-0-judgement-c-1.md` と同じ所と形）に置き、別 process の fetch で読み戻す。同じ包みを証拠の監査の入力にも使うので、発見 C・独立レビュー・外部実装レビュー・判定の所見と結論を入れない。計画と実装結果は、implementation head の tree のこの文書（所見を含まない版）を使い、完全な差分からはこの文書を除く。implementation head に軽量 tag `evidence/vr-l-run-ledger/1` を付ける。§7 に判定を書き、この文書だけの記録 commit を切る。push・PR の状態ブロック・次の担当の起動は進行役がする。
-  - 開始の照合: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
-  - 権限: §5 の offline の test 8 本と機械検査は流してよい。Unity の test・Build は流さない（Unity の起動は全回帰ゲートの 1 回だけ）。test は本物の置き場（`UnityRunAttempts`）へ書かない。
+  - 次の担当: 証拠の監査。計画・実装・発見 C・独立レビュー・判定 C に関わっていない新しい session が行う。次の作業: 判定 C の包みが、凍結した AC1〜AC10 と P1〜P9 を満たすかを見る。
+  - 入力: 上の取得案内だけを渡す。この文書（所見と判定を含む）、PR、Git の履歴は読ませない。監査の担当は §8 へ直接書かず、結果を進行役へ返す。
+  - 権限: 包みの fetch と閲覧。test の再実行は必須にしない（流すなら offline だけ。`UnityRunLedger` は同じ PC で重ねない）。Unity は起動しない。
+  - その後: 監査が PASS なら、進行役が判定 C の所見と突き合わせ、最終の head で全回帰ゲートを 1 回流す。その run の 3 つの記録が本物の置き場に揃うかを確かめる（§5）。
+  - 開始の照合（この文書を引き継ぐ担当）: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
   - 停止規則: §2.8 の停止規則と、§4 の「Phase A へ差し戻す条件」。
-  - 引き渡さないもの: Phase B と発見 C の作業の log（判定の根拠にしない）。誤った実装の patch（P1〜P9）は作っていない。判定 C の担当が §5 の言明から書く。
+  - 引き渡さないもの: 証拠の監査へ、発見 C・独立レビュー・外部実装レビュー・判定 C の所見と判定を渡さない。
 
 着手の根拠: プログラムは VR-L を「手動の往復や未報告の試行が問題になった時」とし、判定 C に達する 3 スライスの集計の後に決めるとしていた。owner が 2026-12-29 に着手（Phase A の A3 統合まで）を指示した。集計を待たない。
 
@@ -370,7 +371,44 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 
 ### 判定 C
 
-未実施
+- 種別: 判定。**GO**（AC1〜AC10 が全部成立。P1〜P9 は全部、名指しの test が赤）。対象は implementation base から implementation head（`42474e7d0d9485d89a83a2f1edd18ab60a274256`）まで。開始の照合は一致した（引き継ぐ commit は `2a7935daa668af3d7a5e2d0588099d99ba3df2a6`、作業ツリーは clean、implementation head からの差分はこの文書だけ）。
+- 使用した evidence bundle: §0 の取得案内の包み（90 file）。implementation head の軽量 tag は `evidence/vr-l-run-ledger/1`。
+- patch を当てない run（head の detached worktree。`pwsh -NoProfile -File tools/Harness/tests/<名前>.Tests.ps1`、Filter なし。どれも終了コード 0・失敗 0）: `UnityRunLedger` 8、`UnityTestRunner` 47、`UnityObservation` 16、`UnityRunSlot` 16、`WatchUnityRun` 22、`ScenarioUnity` 31、`UnityGate` 21、`RegressionGateTiming` 9。
+
+| AC | 結果 | 根拠（名指しの test は全部 PASS） |
+|---|---|---|
+| AC1 | 成立 | `ledger-start-precedes-launch`、`ledger-start-failure-refuses-launch`。P1・P2 が赤 |
+| AC2 | 成立 | `ledger-numbers-are-unique-and-monotonic`、`ledger-records-are-write-once`。P3 が赤 |
+| AC3 | 成立 | `ledger-end-follows-exit-not-slot-release`、`ledger-killed-runner-stays-unresolved`。P4・P5 が赤 |
+| AC4 | 成立 | `ledger-end-records-outcome`、`ledger-stopped-runner-writes-no-end`。P6 が赤 |
+| AC5 | 成立 | `ledger-start-call-failure-is-not-launched`、`ledger-preflight-failure-is-not-an-attempt` |
+| AC6 | 成立 | `ledger-source-describes-tracked-changes`、`ledger-source-is-taken-after-permit`。P7 が赤 |
+| AC7 | 成立 | `ledger-source-failure-is-not-clean`、`ledger-source-has-a-time-limit`。P8 が赤 |
+| AC8 | 成立 | `ledger-late-write-failure-is-not-fatal`、既存の 7 本。`UnityRunSlot.psm1`・`UnityRunSlotPolicy.psm1` は base と head の blob が同じ。P9 が赤 |
+| AC9 | 成立 | `ledger-round-comes-from-environment`、`ledger-invalid-round-stops-before-queue` |
+| AC10 | 成立 | `ledger-default-provider-writes-three-records`、`ledger-defaults-match-contract` |
+
+- patch の run（§5 の言明から判定 C が書いた。どれも終了コード 1。当てた後の差分と、戻した後の clean を確かめた）:
+
+| patch | 名指しの test が落ちた所 | 同じ run で他に赤になった test |
+|---|---|---|
+| P1 | 起動の時点の記録が空 | `ledger-start-failure-refuses-launch`、`ledger-start-call-failure-is-not-launched`（開始が起動の後に移った結果） |
+| P2 | `file` の場合に Unity が起動された（`root` の場合は止まった） | なし |
+| P3 | `number after a gap` | なし |
+| P4 | slot を返した時点に launched が無い | `ledger-stopped-runner-writes-no-end`（同じ理由） |
+| P5 | slot を返した時点に end が在る | `ledger-end-records-outcome`、`ledger-stopped-runner-writes-no-end`、`ledger-start-call-failure-is-not-launched`、`ledger-default-provider-writes-three-records`（end が step の保存より前になった結果） |
+| P6 | `close` の場合が `not-launched` | なし |
+| P7 | `source` が、待つ間の commit より前の head | なし |
+| P8 | 破損した index で `observed`・差分なし | なし |
+| P9 | `end` の場合に、書込みの例外が test まで届いた | なし |
+
+- 流し方の、引継ぎ票との差: 票は test と patch の run を 1 本ずつとしていた。所要を縮めるため、重なると偽の赤になりうる `UnityRunLedger`（head、P3、P8）だけを単独で流し、残りは同時に流した。patch は 1 本ごとに別の checkout（head の sparse な clone）に当てた。凍結した条件（§2.5・§5）は流し方を決めていない。head の側は全部通り、patch の側の赤は、どれも patch の誤りで説明できる。
+- 機械検査（head）: `contract-audit` 違反なし、`docs-audit` 違反なし・警告 7。
+- 構造適合: 発見 C の結果から変わる事は無い。判定では、runner・記録の module・名指しの test を読み、test が §2.5 の条件の観測になっている事を確かめた。
+- 現在の問いを阻害する findings: **0 件**。後続スライスへ送る新しい findings: なし。
+- 判定必須のうち未実行: なし。Unity は起動していない。本物の置き場 `UnityRunAttempts` は、run の前にも後にも無い。
+- 未確認事項: §2.2 と同じ（実の console の Ctrl+C、電源断、disk の満杯、LFS の filter の失敗）。本物の既定の置き場への書込みは、全回帰ゲートの run で見る。
+- 担当・モデル: 計画・実装・発見 C・独立レビューに関わっていない新しい session、Opus 5.6・Anthropic（実装と同じ系列なので、共通の盲点がありうる）。
 
 ### 全回帰ゲート
 
