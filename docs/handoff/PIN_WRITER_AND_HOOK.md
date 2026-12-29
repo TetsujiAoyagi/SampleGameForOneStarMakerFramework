@@ -24,7 +24,7 @@
 - 対象外: Workset の列挙・選択・管理、既存 Git 履歴や Unity project の SVN への移行、remote SVN サーバーの構築、hook の自動登録、配布物の VCS 保存、新規 R2 adapter・配信経路・選択順位の変更。S5-D2 の移設と公開は別 PC の担当が所有する。
 - 現況: 上位 [S5 program](EDITOR_WORKFLOW_PROGRAM.md) §5・§7 と [Content 解決 program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8・U7 が入力。用語と置き場は次のとおり。
   - **元アセット**はビルド入力として Unity が読む Scene、Prefab、素材等と対応する `.meta`。Git はプロジェクト内の既存の管理方法を使う。SVN リポジトリ本体はこの PC の別フォルダ、working copy は対象の Unity プロジェクトの `Assets/` 内に専用サブフォルダを一つ選ぶ。担当するファイルを二つの VCS に重ねない。SVN の checkout/update の単位は、このアセット用 working copy。
-  - **配布 Content** は既存 BuildSystem が生成する bundle、manifest、索引等。クラウドは [既存の R2 取得手順](../../tools/Artifacts/README.md#開発content-1件の保存と取得content-collect--inspect--fetch) で既存の取得元に配置でき、LAN は既存供給元の設定で利用する。配布経路は元アセットの checkout と独立している。
+  - **配布 Content** は既存 BuildSystem が生成する bundle、manifest、索引等。R2 は [既存の `content fetch`](../../tools/Artifacts/README.md#開発content-1件の保存と取得content-collect--inspect--fetch) で検証済みの `payload/` に取得する。その配布物を pin 経路で使う場合は、利用者が通常配布物の `transport.json` と `content/` を既存の供給 root の `<revision>/` に配置し、同じ revision と期待 digest を指定する。LAN は既存供給元の設定で利用する。配布経路は元アセットの checkout と独立している。
   - **pin** は配布 Content の revision と期待 digest を指す。ローカル pin と通知は `UserSettings/` に置く。checkout だけで配布物の版を選び直す操作は発生せず、明示設定した場合だけ pin writer と取得の依頼へつなぐ。
 - 現行経路: `tools/content-acquire-request.ps1` は v1 の依頼を replace する。依頼は作成時の pin を保持せず、`ContentAcquireRequestProcessor` が処理時の設定と pin を `ContentAcquireLauncher` へ渡す。batch では `ContentAcquireRequests` の通常購読が動かない。Play 側にも同じ launcher と選択契約の呼出がある。
 
@@ -75,7 +75,7 @@
 | `tools/contract-audit.ps1` / `tools/contract-audit.tests.ps1` | 既存の scope と assembly 解決を再利用した VCS 境界検査と正負の fixture。tracked Framework ソース・asmdef の SDK 参照と具象 client 実行を対象にし、既存範囲で Runtime と Editor を確認 | 559 / 437 → 45 / 65。登録と実行経路を二重に持たず、走査を独立した関数にする |
 | `tools/Harness/Scenario.psm1`・`ScenarioUnity.psm1`・`tools/Harness/tests/ScenarioUnity.Tests.ps1` | 既存 `Invoke-ScenarioBatch` の `-quit` を明示 opt-in 時だけ外す引数と argv の正負テスト。process timeout/終了確認は既存 owner | 897 / 101 / 817 → 計約 45。同じ batch 起動責務の一引数。別 runner を作らない |
 | `tools/content-pin.tests.ps1`、移設先の `ContentAcquireBatchTests.cs` と既存 request/pin tests、`tools/s5e-content-acquire.ps1` | offline の外部境界、Editor 内部の start/finish と v1 の相互運用、実機 driver を別に置く。driver は既存 Scenario の API を使用し、実行ごとに専用 cache/checkout を扱う | 新規約 230 / 160 / 220。既存 request test 613 行には既存 processor の終端観測、pin test 326 行には reader の互換性確認を計約 55 行。一件ずつ既存 fixture の責務内 |
-| Architecture 18 章・35 章 | 検証済みの CLI 文書と手順。実フォルダ名は運用者が設定する | 既存大規模 → 計約 55。既存の pin・依頼の節へ追記 |
+| Architecture 18 章・35 章 | 検証済みの CLI 文書と手順。R2 fetch 後の `payload/` から既存供給 root の `<revision>/` への手動配置と、pin の revision/digest 入力を説明する。実フォルダ名は運用者が設定する | 既存大規模 → 計約 55。既存の pin・依頼の節へ追記 |
 
 ## 4. 実装計画
 
@@ -120,7 +120,8 @@
 - revision 1 の外部差分レビュー: head `f4226cdac10ad0ea5f5ebbe928e28c4d55496552`。別 Codex / GPT-6 / OpenAI が前巡の3件の解消と新規の阻害なしを確認。owner は凍結せず §1 の修正方針を示した。
 - revision 2 の目的レビュー: 新しい原文 SHA-256 `a1089c1df350cf7fc6c68f855a237af3709f436aa121418b82fb90849eabf5cd`。別 Codex / GPT-6 / OpenAI、目的・利用者のみを入力。元アセットと `.meta` の直接配置、R2／LAN の配布経路、任意の取得依頼、別々の入力や自動強制の回避を採用。
 - revision 2 のアーキテクチャ差分レビュー: 同じ base、copy SHA-256 `6517b83320c40fdadd9284c138e3fccb5a6328edb11f052e1c9f8a00b626e20d`。別 Codex / GPT-6 / OpenAI。通常の install receipt と bytes origin の証拠を分け、Git の除外範囲・既存の追跡範囲、G/V の GUID と元アセットの読込、V の三段階の checkout/update を具体化する指摘を採用した。
-- revision 2 の外部計画レビューと owner 凍結: 未完了。
+- revision 2 の外部計画レビュー 1 巡目: head `c6c49f5a5d56242581e588e856d5c885d544dd36`。別 Codex / GPT-6 / OpenAI。VCS と配布の分離、SVN 本体と Unity 配下 working copy、任意通知と G/V の検証の整合を確認。R2 fetch が private `payload/` に展開する時点で終わる指摘を採用し、既存供給 root への手動配置の責務を §1・§3 に明記した。
+- revision 2 の外部計画差分確認と owner 凍結: 未完了。
 
 ## 6. Phase B 実装結果
 
