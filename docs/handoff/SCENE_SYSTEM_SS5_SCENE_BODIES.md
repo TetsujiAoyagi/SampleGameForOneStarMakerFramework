@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C・独立レビュー・判定 C は完了。次は証拠の監査）
+- status: `D`（判定 C は GO、証拠の監査は PASS。harvest と削除の前）
 - branch: `claude/scene-system-ss5`（PR の base は `develop`）
 - implementation base commit: `1197963c`
 - implementation head commit: `84bd3f0d2f741f97cefe209b5a91dd1ae2278d6a`
@@ -17,10 +17,8 @@
 - Phase A snapshot: 不要（Git の外の補助 file・期待値 file を使わない）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 判定用と監査用の 2 つを、ローカル固定済み（未昇格）。取得案内は、ローカルの取得案内の置き場に在る
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（実装にもレビューにも判定にも関わっていない session）。監査の担当は、この HANDOFF と PR を読まず、所見を含まない監査用の取得案内だけで始める
-  - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックで渡す。証拠を取った head は、この票の 1 つ前の記録 commit（ローカルの tag `evidence/scene-system-ss5/1`。implementation head との差は HANDOFF だけ）
-  - 停止規則: 阻害にできるのは、凍結した条件か常時契約の違反と、必須の証拠の欠落だけ
-  - 引き渡さないもの: 発見 C・独立レビュー・判定 C の結論と所見
+  - 次の Phase・役割: Phase D（保存・引渡しの確認、harvest、この HANDOFF の削除、マージ、後始末）。進行役が続けて行う
+  - 引き継ぐ commit: この票を含む commit
 
 ## 1. 目的と対象外
 
@@ -323,6 +321,7 @@ internal interface ISceneBody
 - 機械検査: contract-audit は 0 件、docs-audit は error 0。AC10 の 2 つの検索は 0 件。`Kernel/`・asmdef・`AssemblyInfo.cs` の差分は空。
 - 検証の後の head の変更と再利用: `なし`
 - 後続の入力: 描画なしの run の filter が `Streaming` を含むと、上の `S92ByteExperiment` で step が必ず `failed` になる。次に filter を凍結する計画は、これを避ける。
+- 監査の後の追加の run（非阻害の指摘 1 件への対応。凍結した条件と合否は変えない）: 判定必須テスト 1 の filter の `GameSceneLoggingTests` は file の名前で、中の class（`GameSceneFactoryTests`・`GameSceneCommandTests`）が流れていなかった。`GameSceneCommandTests` は作り直した `TestableSceneDirector` を使うので、判定の担当が head `89385f1d` で 2 class を 1 回流した（描画なし）。step は `passed`・exit 0、29 件が全部 Passed、自然終了、約 1 分。test の double・共通の基底・`SceneDirector` の constructor を使う class を検索して 2 本の XML と突き合わせ、ほかの漏れは無い。Unity の test の run は、これを含めて 18 回
 - 見ていない範囲: Player の build・起動。引き取った Scene の根の取得の失敗（計画どおり、code の読みだけ）。
 - Unity の test の run は 17 回（必須 2、patch 14、base の追加 1）、合計約 25 分。ほかに AC11 の Editor の起動が 1 回。強制終了は 0 回。
 - 担当・モデル: Claude Opus 5.6（Anthropic）。実装・発見 C と同じ系列の別の文脈で、共通の盲点がありうる。
@@ -339,8 +338,17 @@ internal interface ISceneBody
   - 採らなかった記述: 描画なしの run の Inconclusive を許容するという記述が在ったが、凍結した条件に無い。AC9 は §5 のとおり `-WithGraphics` で取り、Ignore も Inconclusive も合格に数えない。
   - 独立性: 実装・計画の起草と別の系列（OpenAI Codex）の新しい session。発見 C と外部実装レビューの所見は渡していない。同じ系列の別 session が、計画の外部レビューの 2・3 巡目を担当している。
 - 発見 C との突き合わせ: 両方とも阻害 0 で、食い違いは無い。
-- 証拠の監査: 未実施
+- 証拠の監査: `完了`。**PASS**、阻害 0。
+  - 入力: 所見を含まない監査用の包み（生の証拠、凍結した計画、§6 の写し、完全 diff、patch と言明の対応）と、規則・source の写し。取得した file は全件、hash が一致した。
+  - 確かめた事: AC1〜AC11、判定必須テスト 2 本、P1〜P14、AC11、S3 を、生の XML・log・code から自分で集計・照合して、全部成立。落ちた 1 件（`S92ByteExperiment`）は、既知の失敗の受容の条件を満たすと、独立に判断した。
+  - 非阻害の指摘 3 件: (1) 判定必須テスト 1 の filter の `GameSceneLoggingTests` は file の名前で、中の class を 0 件しか選んでいない → §7 の「監査の後の追加の run」で塞いだ。(2) 受容した失敗を既知の課題へ結ぶ → §7 に記録済み。(3) Player の構成の compile の手順に、呼び出しの時の commit と `git status` の記録を足す → 次に同じ手順を凍結する計画への入力。
+  - 残存リスク: 引き取った Scene の根の取得の失敗には test が無い（構造レビューで確かめた）。循環の在る実 asset での起動の表示は未確認。
+  - 独立性: 実装・レビュー・判定に関わっていない別の文脈。発見 C・独立レビュー・判定 C の所見は渡していない。モデルは Claude Opus 5.6（Anthropic）で、計画・実装と同じ系列なので、共通の盲点がありうる。
 
 ## 9. Phase D
 
-未実施
+- C / C' の突合: 発見 C・独立レビュー・外部実装レビュー・判定 C・証拠の監査のどれにも、未解決の阻害は無い。食い違いは S3 の上限の数（発見 C は 10 + 1、判定 C と監査は 11 + 1）だけで、段は 11 種なので後者が正しい。条件の成否は同じである。
+- マージ判断: owner が、判定 C の GO、監査の PASS、阻害の指摘 0、最終 head の CI の緑、状態ブロックと本文の一致を条件に、事前に承認した（2026-12-30、進行役の session）。
+- 必要な Evidence の保存・取得・閲覧: 判定用と監査用の包みは保存済み。監査用は、別の担当が取得して全 file を照合し、閲覧した。レビューと監査の所見の全文、追加の run、削除する前のこの HANDOFF は、最後の包みに入れる。
+- 取得案内の引渡し: ローカルの取得案内の置き場に在る（削除する worktree の外）。
+- harvest: §0 の一覧のとおり。
