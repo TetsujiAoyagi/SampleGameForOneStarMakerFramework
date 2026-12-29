@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（全回帰の失敗は既存の Scene ロードテストに限定。待機の修正差分レビューへ）
+- status: `C`（Scene ロードテスト修正の差分レビュー完了。新 head の限定判定へ）
 - task: `s5-c2`、tracked HANDOFF
 - branch: `codex/s5-c2-cache-operations`
 - implementation base commit: `18cc6e61f7605396b421d89926e206c9dbe8f3e0`
@@ -40,10 +40,11 @@
 - 判定 C の限定 run と負の対照の原本は `phase-c-test-raw-r3-b5a4e0aa.json`。ローカル固定済み（未昇格）。
 - M6 の再取得原本は `phase-c-m6-retry-b5a4e0aa.json`。初回の反証は経緯として元の bundle に残し、判定と監査は同じ実装 head の再取得原本を使う。独立監査と再監査の所見は `phase-c-prime-r3-b5a4e0aa.json`。いずれもローカル固定済み（未昇格）。
 - 全回帰 `8be49d9c` の XML・終了記録・計時原本は `phase-c-regression-8be49d9c.json`。S5-c2 と develop の絞った診断の原本は `phase-c-regression-diagnostics-8be49d9c.json`。Scene 幅テストの固定修正差分と契約検査の取得案内は `phase-b-scene-width-70c315cf.json`。
+- テスト修正に対する発見 C と独立実装レビューの記録は `phase-c-scene-width-review-70c315cf.json`。ローカル固定済み（未昇格）。
 - 引継ぎ票:
-  - 次の担当: 発見 C と C′ 独立実装レビュー。
-  - 次の作業: 全回帰の失敗 4 件の待機修正をレビューし、固定 head の判定用限定 run、E1・負の対照の再利用と再監査を行う。後に全回帰と失敗クラスの再検証を合わせてゲートを判定する。
-  - 必要な権限と停止規則: 変更範囲と再利用の条件を §7 と工程の規則で照合する。C′ に所見を渡さない。
+  - 次の担当: 判定 C。
+  - 次の作業: 新実装 head の判定用 45 クラスを照合し、前 head の E1・負の対照を固定原本とともに C′ 再監査へ渡す。監査後、元の全回帰と失敗クラスの再検証を合わせてゲートを判定する。
+  - 必要な権限と停止規則: 取り直し範囲は §7。C′ に所見や全回帰の結果を渡さない。
 
 ## 1. 目的と対象外
 
@@ -494,6 +495,25 @@ Claude Code（Anthropic）の同じ外部レビューセッションが `c529cb5
 - 判定 C: 未実施。判定用の描画あり限定 T1、誤実装 patch M1〜M8（M3 と M7 は a/b）、実 Editor E1 は後続担当が実行する。Phase B の限定 T1 と revision 2 の Smoke は §6 に記録。
 - 全回帰ゲート: 未実施。
 - 担当: 進行・発見 C は Codex / GPT-6 / OpenAI の別 session。差し戻し調査は別の Phase B session。
+
+### Scene 幅テスト修正のレビューと判定入力
+
+- `70c315cf` の修正差分を発見 C と独立実装レビューが別々に確認した。固定差分に阻害の指摘はない。変更は `ContentSceneLoadWidthTests.cs` の失敗テストと、そのテスト内だけの完了待機 helper。19 case の名前・assertion と共有 fixture を維持した。元の全回帰の失敗集合はこのクラスだけで、同条件の絞ったゲートで XML を照合する範囲に収まる。
+- 旧 head `b5a4e0aa` から新 head `70c315cf` の `D` は `unity/Assets/OneStarMaker/Tests/AssetManagement/ContentSceneLoadWidthTests.cs` のみ。判定用限定 run は新 head で取得する。E1 は製品と driver、設定・fixture の入力に差分が無いので旧 head の原本を使う。
+- 次のすべての patch は旧 head で取った原本を再利用する。patch が触る製品 file、名指しの test と入力、runner の差分は無く、修正理由は AssetManagement の別クラスの待機だけ。各 patch の受け入れ条件には届かない。
+
+| patch | 条件 | 実行 head | 扱い |
+|---|---|---|---|
+| M1 | AC1 | `b5a4e0aa` | 再利用 |
+| M2 | AC2 | `b5a4e0aa` | 再利用 |
+| M3a | AC3 | `b5a4e0aa` | 再利用 |
+| M3b | AC3 | `b5a4e0aa` | 再利用 |
+| M4 | AC4 | `b5a4e0aa` | 再利用 |
+| M5 | AC5 | `b5a4e0aa` | 再利用 |
+| M6（再取得） | AC6 | `b5a4e0aa` | 再利用 |
+| M7a | AC4 / AC6 | `b5a4e0aa` | 再利用 |
+| M7b | AC4 / AC6 | `b5a4e0aa` | 再利用 |
+| M8 | AC3 / AC6 | `b5a4e0aa` | 再利用 |
 
 ## 8. Phase C'
 
