@@ -22,9 +22,9 @@
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（延期中）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
-  - 次の Phase・役割: S5-d1 の Phase A 主担当（§5 の分割案）。S5-e は独立。
-  - 次の作業: S5-d1 の統合案の確認。上位の program §8 の S5 の行は 2026-12-12 にこの文書への pointer にした（D-2 の要求の変更と片付けの項の拾う条件はその行に書いた）。`docs/README.md` の一覧にも足した。
-  - 引き継ぐ commit: この文書を含む計画 PR の最終 commit。
+  - 次の Phase・役割: S5-d2 に着手する時の Phase A 主担当（§5）。S5-e は独立。
+  - 次の作業: S5-d1 の公開 API と内部可視性の境界を入力として、Play 入口の移設と fixture の検証計画を作る。
+  - 引き継ぐ commit: 着手時の `develop`。S5-d1 の実装と確認は PR #379。
   - 必要な権限: なし（文書だけを変える）。
   - 停止規則: 各スライスの A1 は、開始の時に最新の `develop` と開いている PR を見て、同じ file を触る作業中のスライスを列挙し、その Phase D の前に自分の Phase B を始めない。revision 3 の時点で当たるのは PR #260（S4-3c-5）の `ContentAcquireLauncher.cs`・`ContentUnitAcquireStep.cs` で、S5-b に掛かる。これを固定の一覧にしない。
   - 引き渡さないもの: なし。
@@ -75,13 +75,13 @@ G1 と G2 で閉じるのは、上位の program の問いのうち **Editor Pla
 
 加えて、宣言の名前を compile 時に持つ固定の `[MenuItem]` が `Play As` 6 個、`Verify Play` 6 個、`Content/Build` 5 個ある。
 
-### 2.2 bootstrap の合成とゲームの値（S5-d1 の調査で訂正）
+### 2.2 bootstrap の合成とゲームの値
 
-S5-c2 完了後の製品コードで、Selection と Materialization の内部参照を使う経路は次の三つ。§5 の S5-d1 でまとめて扱う。
+S5-d1 で Selection と Materialization の内部参照を使っていた経路を公開 API に移した。
 
-- BootstrapComposer が UICommon の Scene と SceneResourceMap の依存を読み、plan と snapshot に加える。合成の規則は Framework へ移す。両 asset の path、論理 key、表現、出所は host が渡す。DirectoryBootstrapKeys は SampleGame.DependOnAll にあり、Runtime とゲーム側の登録で共有する。
-- Bs4FixtureComposer は smoke 用 prefab を追加する。host が生成と回収を持ち、Framework は検証用の一件を厳格な準備でのみ受ける。
-- SampleGameUnitReleaseBatch は DefinitionAssetGuid から common 所有の件数を集計する。Materialization に件数を返す公開の口を置く。
+- `SceneResourceBuildPreparation` が UICommon の Scene と SceneResourceMap を選択結果に加える。両 asset の path、論理 key、表現、出所は host が渡す。DirectoryBootstrapKeys は SampleGame.DependOnAll にあり、Runtime とゲーム側の登録で共有する。
+- smoke 用 prefab の生成と回収を host が持ち、Framework は検証用の一件を厳格な準備でのみ受ける。
+- SampleGameUnitReleaseBatch は `SceneResourceUnitLayout.CountCommonDefinitionAssets` から common 所有の件数を得る。
 
 ### 2.3 置き場の事実
 
@@ -94,7 +94,7 @@ S5-c2 完了後の製品コードで、Selection と Materialization の内部�
 
 **S5 は X6 を前提にしない。** revision 2 と PR #261 のレビューは「SampleGame の無い host が経路 Built で Play するには X6 が要る」としたが、§2.2 のとおり誤りだった。
 
-- §2.2 の三経路は SceneResourceMap を使う host のために S5-d1 で扱う。X6 の公開の入口を待たない。
+- §2.2 の三経路は SceneResourceMap を使う host のために S5-d1 で実装した。
 - 延期中の X6 の計画（`BUILDSYSTEM_STANDALONE_ENTRY.md` §1 の対象外）は、「SampleGame の合成を新しい入口へ移すこと」「`InternalsVisibleTo` の削除」「欠けを許す materialize の一般の入口」を対象外にしている。X6 を再開しても、S5 が要る事は X6 の中に無い。
 - X6 の利用者は SceneResourceMap を持たない人（U-B）で、S5 の利用者は OSM の起動の規約に乗る host（U-C）。別の利用者である。
 
@@ -159,7 +159,7 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 
 | 順 | 問いと出口 | 前提 |
 |---|---|---|
-| S5-d1（[合成と内部参照](PLAY_ENTRY_RELOCATION.md)） | 公開の準備だけで通常・単位・手元編集・smoke の入力を組めるか。Selection と Materialization の製品用 SampleGame friend を両方撤去し再導入を検出する | S5-c2 完了 |
+| S5-d1（完了、[PR #379](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379)） | 公開の準備で通常・単位・手元編集・smoke の入力を組み、Selection と Materialization の製品用 SampleGame friend を両方撤去した。ソースは検査10、実属性と準備経路は描画ありの限定 EditMode で確認（122件通過）。契約は [Architecture 18章](../../unity/Assets/Docs/Architecture/18-asset-description.md) | S5-c2 完了 |
 | S5-d2（Play の登録・移設と公開） | d1 の結果を用い、§4.1、§5 の元の S5-d 行、D-1 の残りを全て満たす。OneStarMaker.Editor の一時の friend・転送型を撤去し、同じ再導入検査に加える | d1 の Phase D と、対象 file に重なる作業の Phase D |
 
 **分ける根拠。** 0540d3da の調査で §2.2 を訂正する。二つの起動資源を要求する仕組みは共通だが、DirectoryBootstrapKeys は SampleGame/DependOnAll 側で、logical key も samplegame: から始まる。ゲームの値と Runtime の読取を揃え、機構だけを共通化する。さらに BS4 の一時 prefab と単位配信の定義 asset 数の集計も内部参照を使う。ここを公開の入力と集計で閉じる検査は、reload 後の購読・実 Play の検査と独立に成立する。d1 が API を外へ出す範囲はこの準備に限る。
@@ -220,8 +220,8 @@ S5-c2 からの 4 件の扱いは §5 の分割案に記載。R4-1 を d2 に割
 - 配信窓の表示（R2-2）。列挙後に消えた entry の見送り理由を、同じ場所に別の実体が入った場合と区別する。
 
 - §2.1 の 40 行は型の名前の grep で数えた。compile して確かめていない。`using static`、反射、文字列による参照は拾えない。型の名前に現れない host の知識の表は、レビューが挙げた所と、その周りを読んで見つけた所で、全件の棚卸しではない（S5-b の A1）。
-- S5-d1 の統合案は Materialization に公開の準備を置き、Selection から同 assembly への既存の内部可視性を使う（§2.2・§5）。ゲーム側の両 friend 撤去とコンパイルの確認は未実施。
-- 上書きの build の port（`OverlayPorts`）が Framework の public だけで組めるか。revision 4 で中身を読んだ: 欠けを許す materialize（`SceneResourceContentMaterializer.MaterializeAllowingAbsentSources`）と計画（`ContentOverlayPlanner.Plan` の通常の base と単位の base の 2 つ）は public。public でないのは、host の file の internal な `Resolve(declaration, snapshot)`（public の `BuildPurposeResolver` に host の `SeasonSceneTagPolicy` を渡す）と、bootstrap の合成（§2.2。Framework へ移す）。compile して確かめてはいない。組めなかった時は S5-d の gate（§5）を満たさず、local edits を SampleGame 専用に残すなら owner の裁定を要する。
+- S5-d1 で SampleGame の両 overlay の準備と計画への引数を確認した。d2 では SampleGame を参照しない fixture の登録から、公開 API だけで通常・単位の両 base の上書き計画に到達することを確かめる（§5・D-1）。
+- **S5-d1 の外部レビューからの引継ぎ。** 検査10は `.asmref` で所属するソースの friend 宣言も検査する。将来、別フォルダを参照で同じ assembly に入れ、friend 宣言を加えずに内部 API を呼ぶ経路は、依存境界の追加検査の候補。d1 の最終 head に tracked `.asmref` はない。smoke の回収を停止した後にディスクを手作業で片付け、AssetDatabase にだけ旧記録が残る場合の自動同期も保留した。 [外部実装レビュー2巡目](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379#pullrequestreview-6541642980)
 - 機構の型名と一致する test の候補数は §5 に記録した。進行中の S4 との file の重なりは、各スライスの A1 の開始の時に最新の `develop` で確かめる（§0 の停止規則）。
 - program の初稿での調査は静的読解だった。S5-c1 の描画と再接続は実 Editor の Source 経路で確認した。実 Player は S5-c1 の動作確認の対象外だった。
 - **S5-a から移送した未確認（2026-12-16）:** (1) Play に入った Play の移行の間（`ExitingEditMode` から BeforeSceneLoad まで）に Editor が出した Error（例: 移行の間の `eval` の timeout）を、record は起動の失敗に数える。アプリの起動の中の Error と区別するには Unity の状態（`Application.isPlaying` など）の時点の意味の実測が要る。S5-c の A1 が読み口の「起動の失敗の出所」の欄を決める時に拾うかを決める。(2) 照合の欄が空の時の「対象外」と「未確定」の見分け、`NotEntered`・`unconfirmed`・観測した base の revision と path の表示は S5-c。(3) reload を挟んだ時の `PlaySnapshotSession` の解除が複製を消すか、record の `copiesRemoved` を書くかは見ていない（S5-c）。(4) 照合は「要求時解決の行は install の後」に依る。S4-4b-11 が単位の登録の順を変えるなら、その A1 が record の照合を一緒に直す。(5) path の規則の写しの撤去は S5-b か S5-d。

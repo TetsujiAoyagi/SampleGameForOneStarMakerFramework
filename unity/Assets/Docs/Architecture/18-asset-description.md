@@ -150,12 +150,27 @@ Selection core は引き続き Unity / AssetDatabase / Addressables を参照し
   tag provider は snapshot 所有で、未知 candidate には空のタグ集合を返す。
 
 既存の `VariantWhitelistBuilder` と Addressables build 経路は通常入口から切断した。メニューと CLI は
-置換案内のみで group mutation を実行しない。SampleGame の Editor 入口は本番の `SceneResourceMap` を
-materialize し、後述の project policy で選択して Content Directory build へ渡す。季節 policy のあと
-bootstrap Scene と SceneResourceMap を compose する。Runtime の directory 管理は BS3、Player build と
+置換案内のみで group mutation を実行しない。SampleGame の Editor 入口は本番の `SceneResourceMap` と
+後述の project policy を公開の Build 準備 API に渡し、選択と起動資源の合成を行う。Runtime の directory 管理は BS3、Player build と
 Player bootstrap は BS4、配信は DIST で実装済みである。
 materialization や Editor build の成功だけをこれらの成立と同一視しない。
 `FindDependency` の lookup key は canonical lowercase GUID を渡す契約である。
+
+### SceneResource を使うゲームの Build 準備
+
+`OneStarMaker.Build.Materialization` の `SceneResourceBuildPreparation` は、ゲームの宣言と
+node tag provider を使って選択し、`BootstrapAssets` で指定された起動用 Scene と
+`SceneResourceMap` を plan と snapshot に加える。両資源の asset path・logical key・表現・出所は
+ゲームが持つ。選択失敗時は issue を持つ `Resolution` を返し、`Plan` と `Snapshot` は空になる。
+追加資源の型・GUID・依存閉包を検証し、元の候補や依存との衝突があれば合成を拒む。
+宣言が要求した `Resolution.Requirements` と追加分の snapshot の `ExactlyOne` は別に保持する。
+
+- `Prepare` は選択元の資産が揃っていることを要求する。ゲームの smoke ビルドでは、依存が
+  自身だけの検証用 prefab を `BuildProbePrefab` で最大1件追加できる。生成、回収と用途はゲームが管理する。
+- `PrepareAllowingAbsentSources` は上書き用で、選択元の欠けを `Snapshot.Absences` に残す。
+  追加の起動資源は実体が必要で、検証用 prefab は受け取らない。
+- 単位の common 所有の定義 asset 数は `SceneResourceUnitLayout.CountCommonDefinitionAssets` で求める。
+  所有が common の定義 GUID を ordinal で重複を除いて数える。
 
 ### 選択済み content の Content Directory build（現況）
 
@@ -555,12 +570,12 @@ Scene payload ではない asset（`.vfx`、共有 material 等）は、所有�
 
 ### SampleGame の宣言と Editor build（現況）
 
-`SampleGame/DependOnAll/Editor/Build/` の `SampleGameBuildPurposes` が 6 つの宣言（`all-full`、`spring-full`、`spring-whitebox`、`spring-full-whitebox`、`bs4-spring-full`、`spring-planner-whitebox`）を持ち、`SeasonSceneTagPolicy` が node 水準の tag を導く。`SampleGameContentBuild` は宣言を受けて本番 `SceneResourceMap` の複製、materialization、resolver、Content Directory build を接続する。Framework の selection core と成果物 schema に季節名を持ち込まない。
+`SampleGame/DependOnAll/Editor/Build/` の `SampleGameBuildPurposes` が 6 つの宣言（`all-full`、`spring-full`、`spring-whitebox`、`spring-full-whitebox`、`bs4-spring-full`、`spring-planner-whitebox`）を持ち、`SeasonSceneTagPolicy` が node 水準の tag を導く。`SampleGameContentBuild` はこの宣言と本番 `SceneResourceMap` から公開 API で plan と snapshot を準備し、Content Directory build または上書きの計画へ渡す。季節の選択規則は SampleGame が所有する。
 
 - root は全宣言で `InGameScene` / `OutGameScene`。filter は `Season` と `Role` で、tag の無い dimension は中立。`Season` は祖先の `Season_*` から、`Role` は SampleGame.InGame の `CellCompanionRoleClassifier` から導き、規則を複製しない。
 - 各宣言の Role の filter は `RuntimeDefaults` の `world:cellCompanionSet` から `SeasonSceneTagPolicy.RolesIncludedBy`（SampleGame.InGame の `CellCompanionPolicy` から導出）で作る。`spring-planner-whitebox` は Planner（Role = Events のみ）、表現 `First [Whitebox, Full]` で、Environment・Cell Lighting・Cell VFX を含まない 70 件になる。
 - 表現の対応: Full = `First [Full]`、Whitebox = `First [Whitebox, Full]`、Full と Whitebox の同梱 = `All [Full, Whitebox]`。
-- Editor メニュー `OneStarMaker/Content/Build <contentSet>` が宣言ごとにある。BS4 coordinator は `bs4-spring-full` 宣言を引数に呼び、Player の baked config（`cellCompanionSet`・representation）を宣言から写す。bootstrap composer と BS4 の fixture composer は resolver の後に合成する。
+- Editor メニュー `OneStarMaker/Content/Build <contentSet>` が宣言ごとにある。BS4 coordinator は `bs4-spring-full` 宣言を引数に呼び、Player の baked config（`cellCompanionSet`・representation）を宣言から写す。検証用 prefab を準備に渡すのは smoke だけで、SampleGame は所有が確認できる生成先から回収する。
 - 付随 asset の実例は `Spring_Events_4_2:Burst`・`Spring_Event_MultiCellProof:Burst`（`.vfx`）と `InGameSession:Lit`（`DemoCellLit.mat`）。
 - menu の `Build <contentSet>` は `Incremental` で build し、publish しない。BS4 coordinator と batch 入口は `Full` で build して publish する。
 - batch 入口 `SampleGameContentBatch.BuildAndPublish` は `-batchmode -executeMethod … -osmPurpose <宣言名>` で呼び、宣言を `SampleGameBuildPurposes.Find` で引いて `Full` build と publish（`artifacts/bs2b/transport/<identity>`）を行う。結果 file `artifacts/bs2b/batch/last-result.json`（identity・publishPath・manifestSha256・declaration・buildMode・exitCode）は開始時に消し、一時 file から move で確定する。終了コードは 0 成功、2 引数の誤り、3 選択の issue、4 Unity build の失敗、5 publish の失敗、1 その他で、全ての分岐で `EditorApplication.Exit(code)` を呼ぶ。0 以外では結果 file に `exitCode` と理由だけを書き、その実行が作った published directory だけを消す（結果 file の確定の失敗を含む）。
