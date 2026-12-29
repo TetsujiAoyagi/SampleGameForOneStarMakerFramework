@@ -15,7 +15,7 @@
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。2026-12-20 に未マージで閉じた）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
   - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）、SS-4（PR #308、2026-12-20）は済んだ。SS-1〜SS-4 の契約は `05-scene.md` §5.5・§5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。K1a（PR #316）で寿命の中核を作り、K1b（PR #318・#320）で現行と比較した。この時点では、製品の寿命判断は `SceneDirector` が持っていた。K2a（PR #321）で見限りを中核へ足した。K2b（仮配線の測定、PR #325）は 2026-12-23 に `部分` で終えた（中核で公開面を動かせる所まで確かめた。Q1 は `未判定`）。owner は同じ日に、中核への置き換えを条件つきで続けると決めた（§9 の「K2b の結果と、その後の進め方」）。K2c（[PR #367](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/367)）で、製品の寿命の判断は `SceneKernel` の 1 か所になり、`SceneDirector` の旧い寿命の手順は消えた（§9 の「K2c の結果と残る判断」）。
-  - 次の作業: **中核への置き換え（§9 の「次の作業」の 1〜8 と K2c）は終わった。次に何へ着手するかは owner が決める。** 候補は K3・K4、見限りの公開面、SS-5 の残りで、入力は §9 の「K2c の結果と残る判断」の「owner が決める物」に在る。置き換えの経緯と根拠は §9 の「K2b の結果と、その後の進め方」に在る。寿命の契約を変える候補の検討と、振る舞いを保つ SS-5 の分割を区別する。SS-5 を始める時は、§9 の SS-5 の「K2c の後の残り」と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md`（K2c の前の code を読んだ記録。行番号と、`Loading`・`Unloading`・`TreeClosure`・`FailedLoadCleanup` の記述は今の code に当たらない）を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。着手は owner が決める（O-3）。
+  - 次の作業: **中核への置き換え（§9 の「次の作業」の 1〜8 と K2c）は終わった。K3（失敗した解放のやり直し）も終わった（PR #382）。次に何へ着手するかは owner が決める。** 候補は K4、見限りの公開面、SS-5 の残りで、入力は §9 の「K2c の結果と残る判断」の「owner が決める物」と「K3 の結果と残る判断」に在る。置き換えの経緯と根拠は §9 の「K2b の結果と、その後の進め方」に在る。寿命の契約を変える候補の検討と、振る舞いを保つ SS-5 の分割を区別する。SS-5 を始める時は、§9 の SS-5 の「K2c の後の残り」と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md`（K2c の前の code を読んだ記録。行番号と、`Loading`・`Unloading`・`TreeClosure`・`FailedLoadCleanup` の記述は今の code に当たらない）を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。着手は owner が決める（O-3）。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: この文書の採用は、どのスライスの着手の指示でも、§4 の保証の変更の凍結でもない。§4.2 は向きであり、詳細な契約は各スライスの A3 が凍結する（O-2）。型名・引数・file の割りは各スライスの A1 が決める。
@@ -516,7 +516,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   2. **`SceneDirector.TreeClosure.cs` の分割。** 977 行（計画の見積もり +250）。計画の 3 責務（結ぶ判定・drain・片付けの記録）に、失敗の分類の側（`Quarantine`・部分木の結果の確定）が同じ file に入っている。変更の理由が違うので、調停の切り出し（§6 の A）で割る。`SubtreeDrain` はその種になる。
   3. **Ready の手順で撤去を決めた個体の順。** `SceneDirector.Instances.cs` の Ready の手順は、需要 0 の予約で撤去を決めた個体に `IsClosing` を立てた後、部分木の印と drain の登録の前に外部の code（Ready の通知・継続）を走らせる。05-scene §5.14 の「閉じ始めの区間で外部の code の前に部分木を確定する」と字面が違う。祖先の鎖の判定と結ぶ時点の検査が閉じている部分木への受理を拒むので、凍結条件の違反を示す順序は見つかっていない。調停の整理で閉じ始めの区間の形に揃える。
   4. **名前で解決した親の受理の時点の判定。** 名前だけの Add で解決した親には受理の時点で `CanAttachUnder` を当てず、結ぶ時点の検査で落ちる。受け入れ条件の違反は無い。受理の判定の置き場所を整理する時に揃える。
-  5. **`NecessaryAlways` の子の解放の失敗が、親の名前の再 Add を止める。** 子の名前の隔離で、親の次の世代の生成が隔離した子の名前に当たって `Failed` になる（親の名前を作り直せるのは、失敗した子が `OnDemand` の時だけ）。隔離と回復の範囲を決める時に扱う。解放の失敗からの回復（再試行、隔離した名前を解く手段）は、使う利用者が現れた時の後続とする。
+  5. **`NecessaryAlways` の子の解放の失敗が、親の名前の再 Add を止める。** 子の名前の隔離で、親の次の世代の生成が隔離した子の名前に当たって `Failed` になる（親の名前を作り直せるのは、失敗した子が `OnDemand` の時だけ）。隔離と回復の範囲を決める時に扱う。解放の失敗からの回復（再試行、隔離した名前を解く手段）は、K3 で `IScenes.RetryRelease` として入れた（「K3 の結果と残る判断」）。
   6. **撤去の policy を 1 か所の部品へ寄せる構造の整理。** SS-2 は片付けの例外の規則を 1 つにし、記録して続ける関数を `RunCleanup` 1 つにしたが、file の割りは変えていない。上の「SS-1 から移送した入力」の teardown policy の案はこの形で読む。`WaitService` の token で取り消した待ち手が公開か終わりまで残る件（SS-1 から移送した 7）もここ。
   7. **締切の後でも Unity のロードの直後で取消の掃除へ入る案。** 閉じている部分木の子に `OnStabled` を呼ばずに済むが、`SceneState` の遷移の意味を変えるので B の切り出しと一緒に決める。
 
@@ -645,7 +645,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
      - 中核の API と port は、番号でなく個体の参照で相手を指す。実験の branch（`6be7b089`）の配線は番号で引いているので、載せる時に書き換える。
      - 費用は個体の数の二次のまま残る（1 歩ごとに 1 周見直す）。この見直しは 2026-12-26 に「変わった個体だけを見直す形」へ替えた（下の「owner に返す事」の 4 の「結果」）。歩の上限 10,000 は 1 回の pump 全体で数えるので、通知の受け手から出入りを続けると、閉じる個体が 1 つでも上限の例外になる。
      - N13 で残すと決めた「入場の演出の途中でも撤去は始まる」は、今の製品では旧い入口（`UnloadScene`）の振る舞いで、新しい入口（`Scenes.Remove`）は Ready まで保留する。Δ1 を採らない時は、新しい入口での N13 の扱いを決め直す。
-     - 中核の規則を変えるスライスは、CI に入らない `k2a-wide` を手元で流す（1 件ずつの process で約 3〜3.5 時間。最大の 1 件は、空きメモリ 12 GB 以上で単独に流す）。
+     - CI に入らない `k2a-wide` は、中核の規則を変えても、流す義務は無い。流すかどうかは、そのスライスの計画で決める（流す時は手元で、1 件ずつの process で約 3〜3.5 時間。最大の 1 件は、空きメモリ 12 GB 以上で単独に流す）。
    - 中核の口の追加（K2b の記録の §6.2 の Q1 の表の判断・足りない口の 14 行のうち、旧い入口のためだけの 12・13・20 と、O9 の 7 を除いた 10 行）は、4 の後、K2c の計画の前でよい。
 2. **中核だけの費用を Unity で測る（スパイク。code は採らない。配線は要らない）**（完了。2026-12-24、[PR #341](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/341)。場面・測り方・全部の数は、最後の版の [`d66ac4ab` の SCENE_KERNEL_UNITY_COST.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d66ac4aba2c45d98aa350f71c4e124d58fe6b6e0/docs/handoff/SCENE_KERNEL_UNITY_COST.md)。測った code は `9eb4421e` で、マージしない）。
    - **答え: `線の内`。** IL2CPP の Player で、判定する 7 場面の全部が p95 で線以下だった。評価の直しは要らず、4 へ進む。中核の所要は、この段では置き換えを止める理由にならない。
@@ -785,18 +785,37 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 | 次の作業の 6: `SceneLoadPeriodTests` の 2 件の書き直し | 済み。撤去の後に戻った失敗は、Error でなく Warning で 1 回出す |
 | 取り残される祖先（SS-5 の「旧い入口の削除から移送した入力」の 1） | 済み |
 
-**次に中核の検査の入力（`Kernel/`・`tools/SceneKernelOfflineTests/`・`KernelComparison/Core/`）へ触るスライスへ渡す小さい直し。** どれも comment か出典の文で、検査の動きは変わらない。単独で直すと `k2a-wide` の流し直しに見合わないので残した。
-
-1. **消えた file を出典に書いた文。** `KernelContractCases.cs` の 6 例（`preload_failure_runs_cleanup`、`LoadSceneBase` の再帰を出典に持つ例、`addchild_starts_at_parent_active`、`initialize_self_remove_skips_loaded`、`parent_removed_in_child_initialize`、`loaded_fails_after_close_no_exit`）と、`KernelBoundaryCases.cs` の 4 例（`reject_parent_release_failed_first`、`reject_parent_ended_before_ancestors`、`reject_nearest_ancestor_first`、`scope_create_fails`）が、`SceneDirector.Loading.cs`・`.Unloading.cs`・`.FailedLoadCleanup.cs`・`.TreeClosure.cs` を指す。`KernelBoundaryCases.cs` の `add_already_withdrawn`・`reject_own_name_before_ancestors`（と上の `reject_nearest_ancestor_first`）は、残っている `SceneDirector.Instances.cs` の、消えた method（`Admit`・`ResolveNameOnlyParent`）を指す。`ondemand_child_starts_at_parent_active` と `addchild_starts_at_parent_active` の「今の製品と違う事を意図した例」も、今は製品と同じなので合わない。
-2. **`SceneKernel.BeginDispose` の comment。** 「呼び手はこの後で、走っている hook の取消を頼む」と書くが、呼び手（`SceneKernelHost.Close`）がこの後に取り消すのは閉鎖の token（`IScenes.Closed`）で、走っている PreLoad へ渡した `ct` は取り消さない。「事実を書く → 取り消す → 残った `SceneBase` の破棄 → 決着を渡す」の順は合っている。取り消す物の名前を書く。
-3. **`KernelComparison/Core/ScriptAgreement.cs` の「足した 31 本」は 35 本が正しい**（写した 36 本と合わせて 71 本。数を見る定数 71 は正しい）。
+中核の検査の入力に残っていた comment と出典の文 3 件（消えた file への参照、`BeginDispose` の「hook の取消」、`ScriptAgreement` の本数）は、K3（PR #382）で直した。
 
 **owner が決める物。** どれも、着手するかと順は未定である。
 
 - **見限りの公開面。** 戻らない hook の個体を、利用者が指して待ち手を先に解放する口を出すか。入力: (1) 祖先の後始末は子の終わりを待つので、見限った個体の子孫か、見限った個体自身が残る間、祖先の `OnAfterUnLoaded` は来ず、Scene 所有の asset も返らない。(2) 見限りの後の遷移は、今の公開の code のままでは止まる（「K2b で分かった事」の 7 と「見限った後に利用者が進めるか」）。(3) 止まっている個体を値で読む口が要る。(4) 見限りの結果の解放の失敗は、偽が「まだ分からない」なので、最終の失敗は個体の終わりと名前の隔離から拾う。
-- **K3・K4。** 一様な入れ子の撤去の順、遅らせた解放、予算で持つ形、隔離の解除（「K1a の結果」の 7）。
+- **K4。** 一様な入れ子の撤去の順、遅らせた解放、予算で持つ形（「K1a の結果」の 7）。隔離の解除は K3 で済んだ（下の「K3 の結果と残る判断」）。
 - **SS-5 の残り。** 上の SS-5 の「K2c の後の残り」。寿命の規則は変えない。
 - **実体のロードの幅を 1 から上げるか。** 「owner に返す事」の 1。
+
+### K3 の結果と残る判断
+
+2026-12-29、[PR #382](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/382)。解放に失敗した Scene をやり直し、同じ名前をもう一度使えるようにした。契約は [Architecture §05](../../unity/Assets/Docs/Architecture/05-scene.md)・[§13](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) に在る。
+
+**検証。** 判定 C は GO、証拠の監査は PASS（2 巡）。受け入れ条件の Unity の test 56 件と、CI の群 `k3` の 8 検査が通り、誤った実装の patch 23 種は全部、名指しの検査を赤にした。SampleGame の参照フライト 1 本で、解放の失敗は 0 件、出し直した 62 回は全部 Ready になった。全回帰は、計画のとおり流していない。Player では確かめていない。
+
+- フライトの telemetry は、前半（frame 1006 まで）に queue のあふれで 1,466 行の欠けが在る。前半に失敗が無かった事は、queue を通らない Editor の log で確かめた。飛行の後、Editor は終了コード -536870911 で終わった。原因は調べていない。
+- 計画、採否、run ごとの値は、[削除する前の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/05caf83c51d13dfb7a15be4631b18d1489015bbc/docs/handoff/SCENE_KERNEL_K3_RELEASE_RETRY.md) に在る。
+
+**決めた事のうち、後で効く物**
+
+- やり直しを Director で 1 列にしない。違う個体の片付けは、並んでも互いの物に触れない。1 列にすると、戻らない unload 1 つで、ほかの名前のやり直しも止まる。
+- 名前の待ちの列と排他は、中核に残した。実体の側へ移す理由になる使い方（遅らせた解放、予算）は K4 に在る。
+
+**残る入力。** どれも、凍結した条件を破らない。
+
+1. やり直しが失敗し続けると、`SceneNode._failures` に例外が増え続ける。読むのは最後の 1 件だけなので、置き換えで足りる。次に `SceneNode` を開く時に先に直す。
+2. `WorldStreamingController` は、ロード中に圏外へ出て自分で外したセルも「失敗」に数える。圏内へ戻った時、そのセルの順が 1 回だけ後ろへ回る。
+3. `ReleaseScene` で返せなかった asset を `ReleaseAll` が最後に返す道を、通る test が無い。
+4. `tools/SceneKernelOfflineTests/README.md` の検査の表で、`reopen:` の行が、前の空行のせいで表から外れて表示される。
+5. 1 つの Scene の unload が戻らないと、同じ `RetryRelease` が片付ける部分木の残りも、それを待つ。
+6. 検証の基盤: `tools/Harness/watch-unity-run.ps1` は、CIM の問い合わせが 1 回失敗すると、起こした Unity を残したまま終わる。
 
 ## 10. 移行の方針
 

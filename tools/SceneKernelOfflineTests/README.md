@@ -10,9 +10,9 @@ Scene の寿命の中核（`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSyste
 dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOfflineTests.csproj
 ```
 
-引数なしで、群 `k2a-wide` の外の全部を流す。`k2a-wide`（33 件）は所要が長いので、`--group k2a-wide` を付けた時だけ流れ、CI にも入らない（`--only` と合わせれば、複数の process に分けて流せる）。流すかどうかは、そのスライスの計画で決める。流す時は 1 件ずつ別の process で、並列にしない（1 件で 3 時間を超えた形が在り、最大の形は空きメモリ 12 GB 以上を要する）。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。`--group k1a|k1a-incremental|k1a-chain|k1a-grid|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ。`k1a` は `key:`・`case:`・`cost:`・`recheck:`・`hazard:`・`explore:`・`k1a-copy:`・`gen-` の検査で、そのうち `explore:incremental` は `k1a-incremental`、`explore:chain`・`explore:chain_plain` と `gen-sync` は `k1a-chain`、`explore:grid_*` は `k1a-grid` に分ける。`k2a` は見限りの検査（`abandon-case:`・`abandon-hazard:`）、`k2a-late` は `abandon-late:` のうち CI に収まる形、`k2a-never` は `abandon-never:` のうち CI に収まる形（`abandon-never:grid_*` は `k2a-never-grid`）、`k2a-wide` は `abandon-late:`・`abandon-never:` の残りの広い形である。どの検査もちょうど 1 つの群に入り、群の決まっていない id は例外になる（`Program.cs` の `GroupOf`）。`--list` は選ばれる検査の id だけを出し、検査を流さない（`--group` と合わせて、群の和が引数なしの run と同じかを確かめる時に使う）。
+引数なしで、群 `k2a-wide` の外の全部を流す。`k2a-wide`（33 件）は所要が長いので、`--group k2a-wide` を付けた時だけ流れ、CI にも入らない（`--only` と合わせれば、複数の process に分けて流せる）。流すかどうかは、そのスライスの計画で決める。流す時は 1 件ずつ別の process で、並列にしない（1 件で 3 時間を超えた形が在り、最大の形は空きメモリ 12 GB 以上を要する）。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。`--group k1a|k1a-incremental|k1a-chain|k1a-grid|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide|k3` で検査の群を選ぶ。`k1a` は `key:`・`case:`・`cost:`・`recheck:`・`hazard:`・`explore:`・`k1a-copy:`・`gen-` の検査で、そのうち `explore:incremental` は `k1a-incremental`、`explore:chain`・`explore:chain_plain` と `gen-sync` は `k1a-chain`、`explore:grid_*` は `k1a-grid` に分ける。`k2a` は見限りの検査（`abandon-case:`・`abandon-hazard:`）、`k2a-late` は `abandon-late:` のうち CI に収まる形、`k2a-never` は `abandon-never:` のうち CI に収まる形（`abandon-never:grid_*` は `k2a-never-grid`）、`k2a-wide` は `abandon-late:`・`abandon-never:` の残りの広い形である。`k3` は隔離を解く検査（`reopen:`）である。どの検査もちょうど 1 つの群に入り、群の決まっていない id は例外になる（`Program.cs` の `GroupOf`）。`--list` は選ばれる検査の id だけを出し、検査を流さない（`--group` と合わせて、群の和が引数なしの run と同じかを確かめる時に使う）。
 
-CI は tracked の `tools/<Name>OfflineTests/<Name>OfflineTests.csproj` を自動発見する。SceneKernel は `tools/offline-test-matrix.json` の8群に分けて流す。全部を1つの job にすると遅い runner で30分の上限を越えるため、探索の予算を維持して分割している。`gen-sync` は `k1a-chain` に含まれる。検査を足す時は、その id が入る群を確認する。
+CI は tracked の `tools/<Name>OfflineTests/<Name>OfflineTests.csproj` を自動発見する。SceneKernel は `tools/offline-test-matrix.json` の9群に分けて流す。全部を1つの job にすると遅い runner で30分の上限を越えるため、探索の予算を維持して分割している。`gen-sync` は `k1a-chain` に含まれる。検査を足す時は、その id が入る群を確認する。
 
 実行範囲は PR では merge commit の第1親からの差分、統合先への push では `before` からの差分で決める。SceneKernel の入力はプロジェクト配下のコードとデータ、csproj が指定するリンク先（`Kernel/*.cs`、`SceneState.cs`、`SceneLifecycleManager.cs`、`KernelComparison/Core/*.cs`）、manifest の実行時入力。README などの Markdown は csproj または manifest が明示した場合に入力になる。`Kernel/` 直下の `.meta` や、リンクしない下位の C# だけの変更では SceneKernel を省略する。共通設定や選別器が変わった時と、差分を確認できない時は広く実行する。証拠には対象 SHA で該当 job が実際に流れた結果を使う。
 
@@ -61,6 +61,8 @@ CI は tracked の `tools/<Name>OfflineTests/<Name>OfflineTests.csproj` を自�
 | `abandon-late:<id>`（CI 14 件、広い形 15 件） | `explore:<id>` と同じ予算に、見限り 1 回を足す。段は必ず戻るので、最後は見限りの無い時と同じ条件（L1）を全部満たす | `KernelAbandonCases.cs` |
 | `abandon-never:<id>`（CI 11 件、広い形 18 件） | さらに、1 つの段（`OnStabled` を含む）が永久に戻らない。その個体を見限れば待ち手が 1 つも残らず、残る個体は見限られた個体か Ready の個体だけになる | `KernelAbandonCases.cs` |
 
+| `reopen:<id>`（4 件と、再入の無い `*_plain` の 4 件） | 小さい木（1 個体、親と必須の子、親と必要時の子、次の世代が待つ形）で、`SceneKernel.Reopen` を、効果を渡している途中も含む全部の時点に入れる | `KernelReopenCases.cs` |
+
 状態の検査（どの到達状態・遷移でも見る）は `KernelInvariants.cs` の S1〜S35 と L1・L3、`KernelExplorer.cs` の C1（個体を見る順を前からと後ろからにした 2 つの中核の比較）と E7（同じ入力列を 2 回再生して、同じ鍵と同じ効果の列に着く）、L2（中核が `ContinueLater` を呼ばない。探索と契約の例の規模で 1 回の上限の 10,000 回に達するのは、規則の組が回り続けている時だけである。上限を越える事を名指しで見る例だけが、これを許す）である。判定は偽の port の記録（port が受けた効果と、port が行った段の結果）から行い、中核の内部の値で判定しない（C1 は `KernelSnapshot` で中核の状態を比べ、S29 は中核の一覧を、S30 は個体の object の結果を見る）。失敗の元の個体と段は、port が自分で返した失敗の記録と照らす（S32）。S28 は「退場してよい個体が `ViewIn` の戻りを待っていない」、S29 は「中核の一覧が、終わっていない個体を作った順に並べた物と同じ」、S30 は「個体が終わって決着した `Remove` の結果が、個体に残る結果と同じ（何回 `Remove` しても変わらない。閉鎖で終わった個体も）」、S31 は「scope を残して終わった個体（隔離・閉鎖）にだけ、残した知らせ `ScopeLeftBehind` が 1 回届く」、S32 は「失敗で閉じた効果に、最初に失敗を返した個体と段が付き、ほかの閉じに付かない」、S33 は「閉鎖の呼び出しが、残る個体の終わりと、要求・撤去の決着を全部渡してから戻る」、S34 は「閉鎖では、残った scope の知らせが全部、ほかの効果より先に届く」、S35 は「子が全部終わるまで、個体の後始末（`PreLoadExit`）を始めない」。偽の port は終わった個体の参照も持ち、写しと鍵にはそこから入れる。
 
 ## 見限り
@@ -74,6 +76,14 @@ CI は tracked の `tools/<Name>OfflineTests/<Name>OfflineTests.csproj` を自�
 - 足した状態の検査: S24（見限られた個体は閉じている）、S25（見限られた個体に未決着の待ち手は居ない）、S26（印が付くのは、直接見限った個体と、伝播の条件が指す個体だけで、その全部）、S27（受理と拒否の食い違いを両方向で見る。中核からの呼び出しの中で出した要求には当てない）、L3（見限った後も hook の待ちが解けない）。見限りの結果だけは、個体の終わりより前に渡ってよい（S11・S17 の例外）。S25 と、直接見限った個体の S26 は、見限った歩の中で終わる個体を逃さないよう、終わる直前にも見る。
 - 静止の時の合否: `abandon-never`・`abandon-hazard` は、止まっている個体（戻らない段か、決着していない待ちを持つ）をまだ見限っていない状態だけを除く。見限ったかどうかは、偽の port が呼び出しの時に記録する（中核の効果で数えると、何もしない `Abandon` が除外に入って通る）。
 - hook の待ちは、`abandon-*` では「その hook が出した `Remove` の決着を受けた時」、他の探索では「相手の個体が終わった時」に解ける。前者は待ち手への参照が鍵に入り、状態を細かく分けるので、見限りの探索だけが持つ。
+
+## 隔離を解く
+
+`SceneKernel.Reopen(名前)` は、残った実体が消えたと外が確かめた時に、隔離した名前を空きに戻す。偽の port は、実体が消えたかを見ずに、どの時点でも呼ぶ（中核は実体を知らないので、消えたかを確かめるのは呼び手の仕事である）。
+
+- R1: 空いたかどうかが、port の記録から求めた期待と同じ。空くのは、隔離中で、解放に失敗した個体が終わっていて、閉鎖の前の時だけ。
+- R2: 断った呼び出しは、中核の状態も効果も変えない。
+- 空いた後の Add が Ready に達しうる事は、到達の目標（`ReadyAfterReopen`）で見る。空けた時に起こす相手が居ない事は、静止の検査 L1（止まったままの個体が無い）が見る。
 
 ## 探索器の作り
 

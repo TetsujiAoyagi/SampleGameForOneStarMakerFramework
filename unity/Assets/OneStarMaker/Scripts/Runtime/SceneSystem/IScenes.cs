@@ -2,6 +2,7 @@
 
 using System;
 using System.Threading;
+using Cysharp.Threading.Tasks;
 using R3;
 
 namespace OneStarMaker.Runtime.SceneSystem
@@ -49,6 +50,20 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>名前の糖衣。呼び出しの時点の <see cref="Find"/> を外す。無ければ Scene が null で、await が Reason = None を返す。</summary>
         SceneRemoval Remove(string identity, CancellationToken ct = default, SceneRemoveOptions? options = null);
+
+        /// <summary>
+        /// 解放に失敗して残った実体（Unity の Scene と、Scene 所有の asset）の片付けをやり直す。対象は、呼んだ時点で、渡した個体とその子孫のうち
+        /// 解放に失敗して残っている全部で、失敗した段から行う（途中の失敗で止めず、残りも試す）。この呼び出しで始める分は、深い個体から順に 1 つずつ
+        /// 行う。前の呼び出しで既に走っている分は、その終わりを待たずに並んで進み、結果だけを合わせて待つ。渡した個体は、終わっていても
+        /// 生きていてもよい。片付いた個体の名前は空き、また <see cref="Add"/> できる。やり直しは次の frame から始まる。
+        /// 結果は、真 = 全部片付いた（対象が初めから無い時も真）、偽 = まだ残っているか、Director が閉じた。片付けの失敗は例外にせず、
+        /// Director がログする（同じ失敗が続く間は初めの 1 回）。撤去の途中でまだ失敗していない物は対象でないので、
+        /// <see cref="Remove(ISceneInstance, CancellationToken, SceneRemoveOptions)"/> の <see cref="SceneReleaseFailedException"/> を受けてから呼ぶ。
+        /// 走っているやり直しが在る個体は、その結果を受ける。ct は待ちをやめるだけで、始めたやり直しは続く。戻り値は 1 回だけ await する。
+        /// 終わった個体の結果（<see cref="ISceneInstance.WhenEnded"/>、Remove の失敗）は変わらず、OnAfterUnLoaded は呼ばない
+        /// （<see cref="SceneBase"/> の Dispose は呼ぶ）。hook の中で待てる所は、同じ個体の Remove と同じ。
+        /// </summary>
+        UniTask<bool> RetryRelease(ISceneInstance scene, CancellationToken ct = default);
 
         /// <summary>
         /// その名前の最新の世代で、終わっていない物（IsClosing でもありうる）。無ければ null。

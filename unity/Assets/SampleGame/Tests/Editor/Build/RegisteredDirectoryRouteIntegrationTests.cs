@@ -216,7 +216,7 @@ namespace OneStarMaker.Tests.Editor.Build
             return path;
         }
 
-        private static BuildContentRequest Request(string contentSet, string artifacts,
+        internal static BuildContentRequest Request(string contentSet, string artifacts,
             params (string stableKey, string logicalKey, string path, string? representation)[] roots)
         {
             var candidates = roots.Select(x => new BuildContentCandidate(x.stableKey, x.logicalKey,
@@ -231,7 +231,7 @@ namespace OneStarMaker.Tests.Editor.Build
             return new BuildContentRequest(plan, snapshot, contentSet, artifacts, null, null, BuildContentMode.Full);
         }
 
-        private static void EnsureFolder(string path)
+        internal static void EnsureFolder(string path)
         {
             var parent = "Assets";
             foreach (var segment in path.Substring("Assets/".Length).Split('/'))
@@ -242,7 +242,7 @@ namespace OneStarMaker.Tests.Editor.Build
             }
         }
 
-        private static void DeleteIfEmpty(string assetFolder)
+        internal static void DeleteIfEmpty(string assetFolder)
         {
             if (!AssetDatabase.IsValidFolder(assetFolder)) return;
             var absolute = Path.Combine(Application.dataPath, assetFolder.Substring("Assets/".Length));

@@ -85,11 +85,6 @@ namespace OneStarMaker.Runtime.AssetManagement.Cache
                 return;
             }
 
-            if (_entries.TryGetValue(key, out var existing))
-            {
-                RemoveEntry(existing);
-            }
-
             var now = _clock();
             var estimatedBytes = _estimateBytes(asset.Asset);
             var accessCount = 1;
@@ -100,8 +95,19 @@ namespace OneStarMaker.Runtime.AssetManagement.Cache
             }
 
             var newEntry = new CacheEntry(key, type, asset, estimatedBytes, accessCount, now, release ?? _releaseAsset);
+            bool replaces = _entries.TryGetValue(key, out var existing);
+            if (replaces)
+            {
+                SubtractResidentBytes(existing.Type, existing.EstimatedBytes);
+            }
+
             _entries[key] = newEntry;
             AddResidentBytes(type, estimatedBytes);
+            if (replaces)
+            {
+                // 新しい項目を入れてから返す。返却先から Clear に再入しても、新しい項目も一緒に返り、後に残らない。
+                existing.Release(existing.Backend);
+            }
 
             EvictWhileOverBudget(type);
         }
@@ -216,13 +222,6 @@ namespace OneStarMaker.Runtime.AssetManagement.Cache
             }
 
             return accessCount * Math.Exp(-Ln2 * elapsed / halfLife);
-        }
-
-        private void RemoveEntry(CacheEntry entry)
-        {
-            _entries.Remove(entry.Key);
-            SubtractResidentBytes(entry.Type, entry.EstimatedBytes);
-            entry.Release(entry.Backend);
         }
 
         private void AddResidentBytes(AssetType type, long bytes)

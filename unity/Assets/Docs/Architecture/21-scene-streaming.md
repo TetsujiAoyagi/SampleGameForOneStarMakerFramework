@@ -428,7 +428,7 @@ R-3 を「将来」から本チケットへ繰り上げ、`SwitchSceneCore` 冒�
 **T-06 完了記録 (2026-07-06):**
 `Runtime/Streaming/` に `ISceneStreamingBackend`（施行表で固定した API）、`StreamingConfig`（グリッド + loadRadius / unloadRadius / maxInFlight。引数検証つき）、`WorldStreamingController` を新設。純 C#・MonoBehaviour / SceneDirector 非依存で、`Tick(Vector3)` を外部から手動駆動する。
 > 後日: `StreamingConfig` は寿命の違う `StreamingCandidateSet`（候補列）と `StreamingPolicySettings`（半径 + maxInFlight）へ割って削除した。走査対象はグリッドではなく候補列である。
-ポリシー: 毎 Tick 全セルの XZ 距離を計算し、loadRadius 内 = desired（距離昇順ソート）、unloadRadius 内 = retain。ロード済み or Add in-flight で retain 外のセルへ RequestRemove、desired かつ未ロード・非 in-flight のセルへ距離順ランク（0 始まり）を priority として RequestAdd。current 集合は保持せず毎 Tick `IsLoaded` で再照合（G-6 自己修復）。
+ポリシー: 毎 Tick 全セルの XZ 距離を計算し、loadRadius 内 = desired（距離昇順ソート）、unloadRadius 内 = retain。ロード済み or Add in-flight で retain 外のセルへ RequestRemove、desired かつ未ロード・非 in-flight のセルへ距離順ランク（0 始まり）を priority として RequestAdd。直近の Add が失敗したセルは、失敗していないセルの後ろに、失敗の古い順で並ぶ（失敗し続けるセルが枠を毎回先に取って、ほかのセルを止めないように。成功した時と、retain の外へ出た時に忘れる。取消は失敗に数えない）。current 集合は保持せず毎 Tick `IsLoaded` で再照合（G-6 自己修復）。
 テスト: `Tests/Streaming/WorldStreamingControllerTests.cs` に 10 本（desired set、アンロード半径、ヒステリシス、差分発火、距離順 priority、in-flight 上限、キュー取り消し、G-6 再発行、focus 移動収束、Add/Remove 競合）。`FakeStreamingBackend` は即時/手動完了の切替・履歴記録・二重 RequestAdd 検出（例外）を持つ。TDD サイクル: スケルトン + レッド 9 本を確認後に実装。
 検証結果:
 
@@ -438,7 +438,7 @@ R-3 を「将来」から本チケットへ繰り上げ、`SwitchSceneCore` 冒�
 
 - in-flight の Add は完了観測（`ObserveAddCompletionAsync` の finally）まで解放しない。desired 外へ出たセルは Add 未完了でも RequestRemove を発行するが、Add 枠は完了まで占有し続けることで desired 復帰時の二重 RequestAdd を防ぐ
 - Remove in-flight 中のセルへは再 Add しない（Remove 完了後の次 Tick の G-6 再照合に委ねる）
-- UniTask の消費は Observe ヘルパー内の 1 箇所の await のみ（二重消費禁止）。例外・キャンセルもそこで観測し、失敗セルは次 Tick の再照合で回収
+- UniTask の消費は Observe ヘルパー内の 1 箇所の await のみ（二重消費禁止）。例外・キャンセルもそこで観測し、失敗セルは次 Tick の再照合で回収。前の個体の解放が失敗していたセルは、`SceneDirectorStreamingBackend` が次の RequestAdd の中で先に `IScenes.RetryRelease`（[§05](05-scene.md)）を行い、片付いた時だけ Add を出す（片付かなければ、その要求は失敗で終わる）。やり直しの間に RequestRemove が来れば、その要求は取消で終わって枠を返し、後から Add を出さない
 - maxInFlight の空き枠は発行ごとに再評価（即時完了バックエンドでは 1 Tick で maxInFlight 超の件数を順次発行可。未完了同時数は常に上限以下）
 - Add 保留中に retain 外へ出たセルには Tick ごとに RequestRemove が再発行され得る（バックエンド側 Remove の冪等性で吸収する前提。レビュー Nit として許容）
 - UpdateSystem への接続アダプタ・Tick 間引き（5Hz / 1/4 セル移動）はアダプタ側の責務で T-07 にて実装

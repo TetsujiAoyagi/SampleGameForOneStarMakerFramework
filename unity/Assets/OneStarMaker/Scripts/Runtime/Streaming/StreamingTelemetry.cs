@@ -23,8 +23,9 @@ namespace OneStarMaker.Runtime.Streaming
     // the typed outcome callback never publishes a row before the controller frees its slot.
     internal sealed class StreamingAttempt
     {
-        internal StreamingAttempt(string session, long trace, long tick, string identity, bool add)
+        internal StreamingAttempt(StreamingObservations owner, string session, long trace, long tick, string identity, bool add)
         {
+            Owner = owner;
             Session = session;
             Trace = trace;
             Tick = tick;
@@ -33,6 +34,8 @@ namespace OneStarMaker.Runtime.Streaming
             Span = AppTelemetry.GenerateId();
         }
 
+        /// <summary>この要求の行を書く者。要求が個体に結ばれた時（やり直しを待った後の事も在る）に、backend が知らせる。</summary>
+        internal StreamingObservations Owner { get; }
         internal string Session { get; }
         internal long Trace { get; }
         internal long Tick { get; }

@@ -501,6 +501,9 @@ namespace OneStarMaker.Tests.Streaming
             public SceneRemoval Remove(string identity, CancellationToken ct = default, SceneRemoveOptions? options = null)
                 => _inner.Remove(identity, ct, options);
 
+            public UniTask<bool> RetryRelease(ISceneInstance scene, CancellationToken ct = default)
+                => _inner.RetryRelease(scene, ct);
+
             public ISceneInstance? Find(string identity) => _inner.Find(identity);
 
             public CancellationToken Closed => _inner.Closed;

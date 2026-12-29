@@ -86,18 +86,9 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public async UniTask UnloadSceneAsync(IBackendScene scene)
         {
-            if (scene is not DirectoryScene directoryScene || !directoryScene.Scene.IsValid() || !directoryScene.Scene.isLoaded) return;
-            var operation = SceneManager.UnloadSceneAsync(directoryScene.Scene);
-            if (operation == null)
-            {
-                // 開始失敗を完了として扱うと session が scene token と登録予約を返してしまう。
-                if (directoryScene.Scene.IsValid() && directoryScene.Scene.isLoaded)
-                    throw new ContentDirectoryException(ContentDirectoryFailureCode.OperationFailed,
-                        "Content scene unload did not start.");
-                directoryScene.MarkUnloaded();
-                return;
-            }
-            await operation;
+            if (scene is not DirectoryScene directoryScene) return;
+            // 残っている Scene を完了として扱うと、session が scene token と登録予約を返してしまう。
+            await UnitySceneUnload.RunAsync(directoryScene.Scene);
             directoryScene.MarkUnloaded();
         }
 

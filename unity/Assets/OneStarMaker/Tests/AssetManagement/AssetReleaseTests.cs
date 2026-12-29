@@ -10,6 +10,7 @@ using OneStarMaker.Runtime.AssetManagement.Cache;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using UnityEngine.TestTools;
 using Manager = OneStarMaker.Runtime.AssetManagement.AssetManagement;
 using Object = UnityEngine.Object;
 
@@ -220,6 +221,102 @@ namespace OneStarMaker.Tests.AssetManagement
             finally { Object.DestroyImmediate(go); }
         }
 
+        private async Task<IBackendAsset> LoadForTitle(string address)
+            => ((AssetAcquisition)await _assets.LoadAssetAsync<TextAsset>(AssetKey.FromAddress(address), Title)).Asset!.Backend;
+
+        /// <summary>Scene の asset の 1 つが返せなくても、残りは返る。もう一度呼ぶと、返せなかった物だけを返す。</summary>
+        [Test]
+        public async Task SceneReturnFailure_ReturnsTheRest_AndLaterOnlyTheFailedAsset()
+        {
+            var a = await LoadForTitle("A.txt");
+            var b = await LoadForTitle("B.txt");
+            var c = await LoadForTitle("C.txt");
+            var fault = new InvalidOperationException("return fault");
+            _backend.BeforeRelease = asset => { if (asset == b) throw fault; };
+
+            Assert.That(Assert.Throws<InvalidOperationException>(() => _assets.ReleaseScene("Title")), Is.SameAs(fault), "1 件なら元の例外");
+            Assert.That(_backend.ReleasedAssets, Is.EquivalentTo(new[] { a, c }));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => _assets.ReleaseScene("Title")), Is.SameAs(fault), "まだ返せない");
+            Assert.That(_backend.ReleasedAssets.Count, Is.EqualTo(2));
+
+            _backend.BeforeRelease = null;
+            _assets.ReleaseScene("Title");
+            Assert.That(_backend.ReleasedAssets, Is.EqualTo(new[] { _backend.ReleasedAssets[0], _backend.ReleasedAssets[1], b }));
+            _assets.ReleaseScene("Title");
+            _assets.ReleaseAll();
+            Assert.That(_backend.ReleasedAssets.Count, Is.EqualTo(3), "返した物を 2 回返さない");
+        }
+
+        [Test]
+        public async Task SeveralReturnFailures_AreReportedTogether()
+        {
+            await LoadForTitle("A.txt");
+            await LoadForTitle("B.txt");
+            _backend.BeforeRelease = _ => throw new InvalidOperationException("return fault");
+            Assert.That(Assert.Throws<AggregateException>(() => _assets.ReleaseScene("Title"))!.InnerExceptions.Count, Is.EqualTo(2));
+            _backend.BeforeRelease = null;
+            _assets.ReleaseScene("Title");
+            Assert.That(_backend.ReleasedAssets.Count, Is.EqualTo(2));
+        }
+
+        /// <summary>返却の中から、同じ Scene の返却か全部の返却がもう一度始まっても、1 つの取得の成功した返却は 1 回。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task ReentrantReturnThatFails_ReturnsEachAssetOnce(bool releaseAll)
+        {
+            var a = await LoadForTitle("A.txt");
+            var b = await LoadForTitle("B.txt");
+            var c = await LoadForTitle("C.txt");
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                var entered = false;
+                _backend.BeforeRelease = asset =>
+                {
+                    if (asset != b || entered) return;
+                    entered = true;
+                    if (releaseAll) _assets.ReleaseAll();
+                    else _assets.ReleaseScene("Title");
+                    throw new InvalidOperationException("return fault");
+                };
+                Assert.Throws<InvalidOperationException>(() => _assets.ReleaseScene("Title"));
+                _backend.BeforeRelease = null;
+                _assets.ReleaseScene("Title");
+                Assert.That(_backend.ReleasedAssets, Is.EquivalentTo(releaseAll ? new[] { a, c } : new[] { a, b, c }));
+            }
+            finally { LogAssert.ignoreFailingMessages = false; }
+        }
+
+        /// <summary>返せない物が在っても、全部の返却は最後まで進み、投げない。前に返せなかった物も返しに行く。</summary>
+        [Test]
+        public async Task ReleaseAll_GoesOnPastAssetsThatCannotBeReturned()
+        {
+            var cache = new AssetResidentCache(new Budget(), 300f, _backend.Release, _ => 1L, () => 0d);
+            _assets = new Manager(_backend, cache);
+            var stuck = await LoadForTitle("Stuck.txt");
+            var cached = await LoadForTitle("Cached.txt");
+            _assets.ReleaseScene("Title");
+            Assert.That(_assets.CaptureRetention().CacheEntries, Is.EqualTo(2));
+            var live = await LoadForTitle("Live.txt");
+            var after = await LoadForTitle("After.txt");
+            var attempts = 0;
+            _backend.BeforeRelease = asset =>
+            {
+                if (asset != stuck && asset != live) return;
+                attempts++;
+                throw new InvalidOperationException("return fault");
+            };
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("return fault"));
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("return fault"));
+
+            _assets.ReleaseAll();
+            Assert.That(attempts, Is.EqualTo(2));
+            Assert.That(_backend.ReleasedAssets, Is.EquivalentTo(new[] { cached, after }));
+            Assert.That(_assets.CaptureRetention().CacheEntries, Is.Zero);
+            _assets.ReleaseAll();
+            Assert.That(attempts, Is.EqualTo(2), "終わった後は、もう控えない");
+        }
+
         [Test]
         public async Task ReleaseAllAndCacheReuse()
         {
@@ -276,7 +373,8 @@ namespace OneStarMaker.Tests.AssetManagement
         {
             bool reentered = false;
             long? entriesAtRelease = null;
-            var cache = new AssetResidentCache(new Budget(), 300f, asset =>
+            var cache = new AssetResidentCache(new Budget(), 300f, asset => _backend.Release(asset), _ => 1L, () => 0d);
+            _backend.BeforeRelease = _ =>
             {
                 if (!reentered)
                 {
@@ -284,8 +382,7 @@ namespace OneStarMaker.Tests.AssetManagement
                     entriesAtRelease = _assets.CaptureRetention().CacheEntries;
                     _assets.ReleaseAll();
                 }
-                _backend.Release(asset);
-            }, _ => 1L, () => 0d);
+            };
             _assets = new Manager(_backend, cache);
             var first = _assets.LoadAppAssetSync<TextAsset>(Key);
             var second = _assets.LoadAppAssetSync<TextAsset>(AssetKey.FromAddress("Other.txt"));

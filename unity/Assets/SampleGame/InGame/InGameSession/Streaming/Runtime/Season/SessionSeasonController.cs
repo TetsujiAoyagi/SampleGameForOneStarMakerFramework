@@ -330,11 +330,21 @@ namespace SampleGame.InGame.Streaming
             StopBranchIssuers();
 
             // 待ちは呼び手の取消・セッション停止・Director の閉鎖のどれでも抜ける。閉鎖は失敗として扱う（下の ThrowIfDirectorClosed）。
-            // SceneReleaseFailedException はそのまま上へ（切替は失敗。隔離された名前は Director の閉鎖まで残る）。
+            // 解放の失敗は、この要求で 1 回だけやり直す。まだ残っていれば元の失敗をそのまま上へ（次の要求がまた試す）。
             using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopCts.Token, _scenes.Closed);
             try
             {
-                await _scenes.Remove(old, waitCts.Token);
+                try
+                {
+                    await _scenes.Remove(old, waitCts.Token);
+                }
+                catch (SceneReleaseFailedException)
+                {
+                    if (!await _scenes.RetryRelease(old, waitCts.Token))
+                    {
+                        throw;
+                    }
+                }
             }
             catch (ObjectDisposedException)
             {
@@ -383,7 +393,7 @@ namespace SampleGame.InGame.Streaming
         /// <remarks>
         /// Remove が戻らずに抜けた時（解放の失敗、停止・閉鎖で待ちをやめた時）は、季節を外し終えていない物として残す。
         /// 次の要求の TearDown が同じ個体の Remove をもう一度 await する（同じ世代は同じ部分木の結果を返すので、
-        /// 解放の失敗なら次の要求も失敗し、次の季節を発行しない）。
+        /// 解放の失敗なら次の要求が片付けをやり直し、片付かなければ次の季節を発行しない）。
         /// </remarks>
         private async UniTask RemoveSeasonOnFailureAsync(ISceneInstance acceptedSeason, string season)
         {

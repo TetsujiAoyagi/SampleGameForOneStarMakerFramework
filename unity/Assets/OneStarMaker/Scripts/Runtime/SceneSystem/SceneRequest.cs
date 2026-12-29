@@ -415,7 +415,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     }
 
     /// <summary>
-    /// Remove の部分木の中で実体の解放が失敗した。失敗した個体は ReleaseFailed で終わり、名前は隔離された。
+    /// Remove の部分木の中で実体の解放が失敗した。失敗した個体は ReleaseFailed で終わり、名前は隔離された（<see cref="IScenes.RetryRelease"/> で片付ければ、また使える）。
     /// 同じ世代への 2 回目以降の Remove も、部分木の結果の確定の後に同じ値でこの型を投げる（隔離した個体への Remove も同じ）。
     /// </summary>
     public sealed class SceneReleaseFailedException : Exception

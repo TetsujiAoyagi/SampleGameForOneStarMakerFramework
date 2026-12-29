@@ -505,6 +505,9 @@ namespace OneStarMaker.Tests.Streaming
                 => throw new NotSupportedException();
             public SceneRemoval Remove(string identity, CancellationToken ct = default, SceneRemoveOptions? options = null)
                 => throw new NotSupportedException();
+            public UniTask<bool> RetryRelease(ISceneInstance scene, CancellationToken ct = default)
+                => throw new NotSupportedException();
+
             public ISceneInstance? Find(string identity)
             {
                 FindCalls++;

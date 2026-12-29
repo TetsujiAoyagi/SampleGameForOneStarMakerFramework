@@ -32,8 +32,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly List<SceneResource> _resources = new();
         private SceneKernel? _kernel;
 
-        /// <summary>解放に失敗して終わり、SceneBase を閉鎖まで持っておく個体。</summary>
-        private readonly List<SceneNode> _leftBehind = new();
+        private readonly SceneReleaseHolds _holds;
 
         private bool _closed;
         private Action? _onScenesDisposed;
@@ -47,6 +46,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             _map = map;
             _stages = stages;
             _projection = projection;
+            _holds = new SceneReleaseHolds(RunCounted, node => stages.DisposeScene(node), OpenName);
+            projection.Bind(_holds);
         }
 
         /// <summary>始めて、まだ戻っていない段の数（撤去が待たない OnStabled と、切り離した ViewIn を含む）。</summary>
@@ -82,7 +83,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 SceneRejectReason reason = ReasonOf(result.Rejection);
                 return Rejected(call, reason, result.RejectedBy < 0 ? null : kernel.Definitions.NameOf(result.RejectedBy),
-                    reason == SceneRejectReason.ReleaseFailed ? _projection.QuarantineOf(result.RejectedBy) : null);
+                    reason == SceneRejectReason.ReleaseFailed ? _holds.FailureOf(result.RejectedBy) : null);
             }
 
             SceneRequest request = RequestOf(result.Request!);
@@ -116,6 +117,16 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             return removal;
+        }
+
+        /// <summary>部分木に残っている、解放に失敗した個体をやり直す。</summary>
+        internal UniTask<bool> RetryRelease(SceneInstance instance, CancellationToken wait) => _holds.Retry(instance, wait);
+
+        /// <summary>解放に失敗した個体が片付いた。その個体の記録を消すのと、名前を空けるのを、続けて行う。</summary>
+        private void OpenName(SceneNode node)
+        {
+            _projection.ForgetScope(node);
+            _kernel!.Reopen(node.Facts.Name);
         }
 
         /// <summary>その名前の、終わっていない一番新しい個体。</summary>
@@ -186,17 +197,14 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             _closed = true;
             _projection.BeginClose();
+            _holds.BeginClose();
             _onScenesDisposed = onScenesDisposed;
             _kernel?.BeginDispose();
             cancelClosedToken();
-            foreach (SceneNode node in _leftBehind)
-            {
-                _stages.DisposeScene(node);
-            }
-
-            _leftBehind.Clear();
+            _holds.DisposeScopes();
             _kernel?.FinishDispose();
             FinishScenes();
+            _holds.SettleClosed();
         }
 
         private void FinishScenes()
@@ -261,12 +269,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        private async UniTaskVoid RunStage(SceneNode node, KernelStage stage)
+        private async UniTask<KernelStageResult> RunCounted(SceneNode node, KernelStage stage)
         {
             OpenStageCount++;
             KernelStageResult result = await _stages.Run(_kernel!, node, stage);
             await UniTask.SwitchToMainThread();
             OpenStageCount--;
+            return result;
+        }
+
+        private async UniTaskVoid RunStage(SceneNode node, KernelStage stage)
+        {
+            KernelStageResult result = await RunCounted(node, stage);
             if (stage == KernelStage.ScopeCreate)
             {
                 _projection.ScopeOpened(node);
@@ -300,7 +314,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                     else
                     {
-                        _leftBehind.Add(node);
+                        _holds.KeepScope(node);
                     }
 
                     break;

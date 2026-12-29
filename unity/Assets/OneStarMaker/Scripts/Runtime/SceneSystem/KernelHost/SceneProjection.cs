@@ -26,17 +26,19 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly SceneLifetimeTelemetry _telemetry;
 
         /// <summary>
-        /// SceneBase を持つ個体（名前ごとに 1 つ）。scope の生成で入り、名前の枠を空けた時に外れる。解放に失敗した個体は、閉鎖まで残る。
+        /// SceneBase を持つ個体（名前ごとに 1 つ）。scope の生成で入り、名前の枠を空けた時に外れる。解放に失敗した個体は、やり直しが
+        /// 成功して名前が空くか、閉鎖まで残る。
         /// </summary>
         private readonly Dictionary<string, SceneNode> _scopes = new(StringComparer.Ordinal);
-
-        /// <summary>隔離した名前の、解放の例外。</summary>
-        private readonly Dictionary<int, Exception> _quarantined = new();
 
         /// <summary>ログした生成の失敗（例外ごとに 1 回）。例外を保持しない。</summary>
         private readonly ConditionalWeakTable<Exception, string> _loggedFailures = new();
 
+        private SceneReleaseHolds _holds = null!;
         private bool _closed;
+
+        /// <summary>解放に失敗した個体の持ち主を結ぶ（Host が構築の時に 1 回呼ぶ）。</summary>
+        internal void Bind(SceneReleaseHolds holds) => _holds = holds;
 
         internal SceneProjection(Subject<SceneEvent> events, SceneLifetimeTelemetry telemetry)
         {
@@ -60,16 +62,19 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal SceneNode? FindScope(string identity) => _scopes.TryGetValue(identity, out SceneNode? node) ? node : null;
 
-        internal Exception? QuarantineOf(int name) => _quarantined.TryGetValue(name, out Exception? failure) ? failure : null;
-
         /// <summary>以後、通知と失敗のログを出さない。決着は渡し切る。</summary>
         internal void BeginClose() => _closed = true;
 
         /// <summary>閉鎖で SceneBase を全部破棄した後に、名前の写しを空にする（決着の継続が、破棄した個体を見つけないように）。</summary>
-        internal void ForgetScopes()
+        internal void ForgetScopes() => _scopes.Clear();
+
+        /// <summary>名前の枠が空いた個体を、名前の写しから外す（次の世代がもう入っていれば触らない）。</summary>
+        internal void ForgetScope(SceneNode node)
         {
-            _scopes.Clear();
-            _quarantined.Clear();
+            if (ReferenceEquals(FindScope(node.Instance.Identity), node))
+            {
+                _scopes.Remove(node.Instance.Identity);
+            }
         }
 
         internal void InstanceCreated() => LiveInstanceCount++;
@@ -117,11 +122,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     ApplyQuarantined(node);
                     break;
                 case KernelEffectKind.SlotReleased:
-                    if (ReferenceEquals(FindScope(node.Instance.Identity), node))
-                    {
-                        _scopes.Remove(node.Instance.Identity);
-                    }
-
+                    ForgetScope(node);
                     break;
                 case KernelEffectKind.InstanceEnded:
                     ApplyEnded(node, e.EndReason);
@@ -169,7 +170,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (e.Stage == KernelStage.None)
                 {
                     // 段の失敗でない: 隔離された名前の後ろで待っていた。失敗でなく、解放の例外を持つ。
-                    instance.BlockedBy = QuarantineOf(e.FailureOrigin.Name);
+                    instance.BlockedBy = _holds.FailureOf(e.FailureOrigin.Name);
                 }
                 else
                 {
@@ -206,19 +207,16 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private void ApplyQuarantined(SceneNode node)
         {
-            Exception failure = node.FailureOf(KernelStage.PhysicalUnload) ?? node.FailureOf(KernelStage.ScopeRelease)
-                ?? new InvalidOperationException("Releasing scene '" + node.Instance.Identity + "' failed.");
-            _quarantined.TryAdd(node.Facts.Name, failure);
+            // unload に失敗した個体は、返却の段へ進まない。
+            KernelStage stage = node.FailureOf(KernelStage.PhysicalUnload) != null ? KernelStage.PhysicalUnload : KernelStage.ScopeRelease;
+            Exception failure = node.FailureOf(stage)!;
             node.Instance.ReleaseFailure = failure;
             for (SceneInstance? above = node.Instance; above != null; above = above.ParentCore)
             {
                 above.AddReleaseFailure(node.Instance);
             }
 
-            if (!_closed)
-            {
-                Debug.LogException(failure);
-            }
+            _holds.Add(node, stage, failure);
         }
 
         private void ApplyEnded(SceneNode node, KernelEndReason reason)

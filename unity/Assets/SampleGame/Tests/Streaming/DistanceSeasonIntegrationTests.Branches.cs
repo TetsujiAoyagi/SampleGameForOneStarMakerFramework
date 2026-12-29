@@ -442,7 +442,8 @@ namespace OneStarMaker.Tests.Streaming
 
         /// <summary>
         /// AC8・AC9（EX-2）: 源流の Add が失敗し、回収の季節の Remove が部分木の解放の失敗で終わると、その季節は外し終えていない物として残る。
-        /// 次の別の季節の要求は、その季節の Remove をもう一度 await して <see cref="SceneReleaseFailedException"/> で失敗し、次の季節を発行しない。
+        /// 次の別の季節の要求は、片付けを 1 回やり直し、まだ残っていれば <see cref="SceneReleaseFailedException"/> で失敗して次の季節を発行しない。
+        /// 片付くようになった後の要求は、次の季節へ進む。
         /// </summary>
         [UnityTest]
         public IEnumerator OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason()
@@ -473,6 +474,8 @@ namespace OneStarMaker.Tests.Streaming
             await world.WaitAsync(
                 "EX-2 flows settled",
                 () => world.Director.OpenStageCount == 0 && world.Director.OpenRequestCount == 0 && world.Director.OpenRemovalCount == 0);
+            world.UnloadFaults.Clear();
+            await SwitchToSummerAsync(world);
         });
 
         /// <summary>整形したメッセージを同期に渡す logger（driver の処理の中の決まった時点から再入する test 用）。</summary>
