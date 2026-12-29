@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 4 凍結済み、Phase B 待ち）
+- status: `動作確認`（Phase B 実装と §5 Smoke の観測済み、発見 C / 独立レビュー待ち）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: 未固定
+- implementation head commit: `2654e1738b892b7f68964e331b6aa2d20524fbc0`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
@@ -15,8 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot / evidence bundle / C′ blind bundle: 未生成
-- 引継ぎ票: 次は Phase B の実装担当。凍結済み revision 4 の tracked HANDOFF を入力に、§0〜§5 の範囲を実装する。開始時に引き継ぐ commit と作業ツリー、凍結記録、implementation base、作業中 PR の重複を照合する。必要な権限は専用 worktree の編集・Git 操作と、コンパイル確認に必要な対象 Editor の操作。§5 の動作確認は実装後、Unity テスト・Build と判定は Phase C へ渡す。新しい設計判断や凍結条件の変更が必要なら Phase A に返す。
+- Phase B result snapshot: ローカル固定済み（未昇格）。取得案内は依頼者の Codex 作業フォルダの `s5-d2-phase-b-evidence.json`。受取担当による引渡し確認は未完了。
+- 判定 C evidence bundle / C′ blind bundle: 未生成。
+- 引継ぎ票: 次は同一 PC の Phase C 発見レビュー担当と、Phase A / B / C に未関与の Phase C′ 独立レビュー担当。発見 C は §0〜§6 と固定差分から責務・依存・所有者・寿命を照合する。判定 C の実行担当は §5 を使い、F0/F1 の観測を確認してから同じ run の F2 と SG を進める。R1/R2・FT・GT と各生証拠の取得、判定 C の合否は C に属する。必要な権限は固定 commit の読取、同一 PC のローカル Evidence の取得、判定 C での隔離 checkout / Unity 操作。設計判断や受け入れ条件の変更が必要なら Phase A へ戻す。C′ には所見の入っていない固定入力の取得案内を別途渡す。
 
 ## 1. 目的と対象外
 
@@ -286,7 +287,22 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は未実施。
+- 実装: Play、取得、cache、Verify、Player 観測の Editor 機構を `OneStarMaker.Editor` の Play 配下へ移設した。GameView 用 MonoBehaviour は Runtime に置き、`UNITY_EDITOR` で限定した。SampleGame は公開 provider に宣言、起動設定、build 関数と Player 互換パラメータを渡す。登録の discovery、押下時の host の固定、受理済み処理の再接続と終了、cache 確認の世代検証、Build 出力境界の事前確認を実装した。既存の Batch 入口と記録を接続し、製品用 friend と Runtime log の転送を整理した。
+- 検証配線: audit 検査10に Editor の friend 検査と offline fixture を追加した。既存テストの移設に伴う参照を調整し、Framework の追加テストと、SampleGame を除外する Harness の Smoke / F0 / F1 / F2 / FT、共存の GT を実装した。公開 provider と実 overlay port を使う専用テストのソースは FT patch に置いた。
+- HANDOFF との差: なし。B 適応として、fixture の設定 JSON を宣言が読む Addressables アドレスに登録し、case 終了後に Harness 管理の設定を復元するようにした。既存テストの拒否の型参照は、移設した overlay の拒否型へ合わせた。設計、受け入れ条件、§5 の判定順序は凍結版を維持した。
+- `contract-audit.ps1`: exit 0、対象 C# 1,213、エラー 0、警告 0。検査8は `applicable=False`。検査10を含む。audit の offline fixture は48件。docs-audit は exit 0、エラー 0、他の HANDOFF に既存の警告7件。F0 / F1 / F2 / FT / GT の dry-run は exit 0。
+- コンパイル: Unity 6000.6.9f1 の Bee 応答ファイルと同梱 Roslyn を使い、最終 C# の Runtime、Build.Content、Framework Editor、SampleGame 製品 Editor、Framework と SampleGame の Editor テスト assembly 計6件をコンパイルし、各 exit 0 を確認した。指定 worktree での通常 Editor 起動はベンダー同梱 DLL の長いパスで import エラーになった。短い Harness checkout では SampleGame を除外した fixture を Unity がコンパイル・ロードし、下記の実 Play に進んだ。SampleGame 共存の通常 Editor import は未確認。
+- 未実行: Unity テスト、Unity Build、Phase C の判定。F0 の前後比較、F1 の実 Test Runner と二回押下、F2 の Built 実ロードと cache 登録、FT、GT、R1/R2、SG の観測は Phase C に引き渡す。
+- implementation head commit: `2654e1738b892b7f68964e331b6aa2d20524fbc0`
+- Phase B 担当: Codex / OpenAI。
+
+### 動作確認
+
+- 対象 head: `2654e1738b892b7f68964e331b6aa2d20524fbc0`。Unity 6000.6.9f1、Windows、Harness の短い隔離 checkout で Phase B 担当が `pwsh tools/s5d2-play-entry.ps1 -RunId b-smoke-20261229-final -Commit <implementation head> -Only Smoke` を実行した。
+- 生の観測: `fixture-initial-state.json` で SampleGame assembly 0 件、host `Ready`、経路 `Source`、開始 Scene `InitTestSceneHarbor`。`smoke-play.json` と Editor log で通常 Play の入場と `source-marker` の実ロード、record の errors / exceptions が各 0。`smoke-window.json` で Play Entry ウィンドウ1件と同じ状態。`smoke-exit.json` で Edit Mode 復帰。`driver.jsonl` で対象 Editor の通常終了、作業ツリーと管理設定の復元を確認した。
+- 初回は fixture 設定 JSON の Addressables 登録が欠け、Source 入場後の marker を観測できなかった。fixture を修正し、最終 head で上記を取得した。
+- 保存: Phase B result snapshot をローカル固定し、別プロセスで hash を照合して fetch した。取得案内は依頼者の Codex 作業フォルダにある `s5-d2-phase-b-evidence.json`。最終 Smoke の原出力は専用 worktree の `TestResults/scenario/s5d2-play-entry/b-smoke-20261229-final`。次担当自身の取得確認は未実施。
+- §5 の B Smoke の未実施条件: なし。
 
 ## 7. Phase C
 
