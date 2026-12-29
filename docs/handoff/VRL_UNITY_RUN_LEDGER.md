@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `C`（発見 C・独立レビュー・判定 C・証拠の監査は済み。全回帰ゲート待ち）
+- status: `C`（発見 C・独立レビュー・判定 C・証拠の監査は済み。全回帰ゲートは 1 回目が不成立で、扱いを進行役が決める）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
@@ -17,14 +17,11 @@
 - Phase B result snapshot: 別の包みは作らない（判定 C の包みに、implementation head の版の §6 が入っている）
 - evidence bundle / C' blind bundle: ローカル固定済み（未昇格）。判定 C と証拠の監査で同じ包みを使う。取得案内は、主 checkout の Git 管理外の置き場の `vr-l-run-ledger-judgement-c-1.md`。証拠の監査の担当が別の session で取得し、閲覧できた（確認済み）
 - 引継ぎ票:
-  - 次の担当: 全回帰ゲートの実行担当（実装に関わっていない新しい session）。次の作業: この checkout の HEAD で全回帰ゲートを 1 回流し、合否と試行の記録を §7 の「全回帰ゲート」に書く。読む範囲は §0、§2.4、§5、§7 の「全回帰ゲート」と、`flow.md` の「全回帰ゲート」、`tools/Harness/README.md` の全回帰・終了 stall・試行の記録の節。
-  - 起動の前: この PC に batch の `Unity.exe`、他の `run-tests.ps1`、重い検査が無い事を CIM で見る。居れば止めずに終わりを待つ。`UnityRunAttempts` の有無と中身の一覧を控える（まだ無いはずである）。
-  - 起動: `OSM_UNITY_ROUND=vr-l-gate-1` を設定した pwsh で `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <checkout の外の空の directory>` を 1 回。一巡の目的はこのゲートの 1 起動、上限は 1 回。終わるまで HEAD と作業ツリーを変えない。流し直しは進行役へ返してから決める。
-  - 終わった後: `flow.md` の合否の条件を全部照合する。別に、本物の置き場の start・launched・end の 3 file が同じ番号で揃い、§2.4 のとおりに読める事（`invocationId`・`head`・`round`・`argv`・`unityPid`・`outcome`・`step.path` と `step.sha256`）を見る。揃わなければ、ゲートの合否と別に B へ戻す。
-  - 出口: 証拠と、3 file の写しを `evidence stage` で保存して読み戻し、取得案内を README の定める所に置く。§7 を書き、この文書だけの記録 commit を切る。push・PR の状態ブロック・次の担当の起動は進行役がする。
-  - 開始の照合（この文書を引き継ぐ担当）: HEAD が起動の指示か PR の状態ブロックの「引き継ぐ commit」と一致し、作業ツリーが clean である事。implementation head から HEAD までの差分が、この文書だけである事。
+  - 次の担当: 進行役。次の作業: 全回帰ゲートの不成立（§7）の扱いを決める。落ちた test は 1 件で、試行の記録の 3 file は揃っているので、記録の側に B へ戻す事は無い。読む範囲は §0、§7 の「全回帰ゲート」、`flow.md` の「全回帰ゲート」の「落ちた時」と「既知の失敗の受容」。
+  - 決める事: 落ちた test の原因の調査と修正を B のどの session に頼むかと、その後の流し直しの形（落ちた class だけか、全件か）。票の上限（1 起動）は使い切ったので、次の run は新しい一巡として目的と上限を決める。
+  - 開始の照合: 引き継ぐ commit は、この記録の commit（SHA は起動の指示か PR の状態ブロック）。implementation head から HEAD までの差分が、この文書だけである事。
   - 停止規則: §2.8 の停止規則と、§4 の「Phase A へ差し戻す条件」。
-  - 引き渡さないもの: なし（監査は済んだ）。
+  - 引き渡さないもの: 落ちた test の原因の確定（下の §7 は code の読みからの推測まで）。
 
 着手の根拠: プログラムは VR-L を「手動の往復や未報告の試行が問題になった時」とし、判定 C に達する 3 スライスの集計の後に決めるとしていた。owner が 2026-12-29 に着手（Phase A の A3 統合まで）を指示した。集計を待たない。
 
@@ -413,7 +410,44 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: **不成立（`3f9b81258be1b3a6a8cf35a0d98ebc9557d9b818`）**。test が 1 件落ち、既知の失敗として受容できない。流し直していない。
+- 開始の照合: 一致した（HEAD は引き継ぐ commit と同じ、作業ツリーは clean、implementation head からの差分はこの文書だけ）。起動の前に、batch の `Unity.exe`・他の `run-tests.ps1`・重い検査は無く、`UnityRunAttempts` も無かった。run の間、HEAD と作業ツリーは変わっていない。
+- コマンド: `OSM_UNITY_ROUND=vr-l-gate-1` を設定した pwsh で `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <checkout の外の空の directory>` を 1 回。
+- 結果:
+
+| 見た物 | 値 |
+|---|---|
+| `REGRESSION_WATCH_EXIT` | 0（`runner-exited`） |
+| step | `status=failed`、`exitCode=1`、空 filter、`withGraphics=true`、compile error 0 |
+| step の `failure` | 「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行だけ |
+| XML | total 5535 / passed 5466 / failed 1 / skipped 68 / inconclusive 0。root の result は `Failed` |
+| 終了の仕方 | 自然終了（`forcedStop=false`、slot の返却は `unity-exited`）。終了コード 2 で、`unity.log` に `Exiting with code 2 (Failed). One or more tests failed.` が在り、crash の記録は無い。終了 stall は起きていない |
+| 所要 | 見張り 2,564 秒（約 43 分）、Unity 2,559 秒、XML 2,327 秒、順番待ち 0.3 秒 |
+| 計時 | attempt ID `e88c2084-d747-4c7b-bd67-457cdc9d3fee`。保存は成功（`measured`） |
+
+- 落ちた test: `OneStarMaker.Tests.AssetManagement.ContentSceneLoadWidthTests.AdoptionAndCloseDuringTwoLoads_BothEnd(False)`。message は「待ちが終わらない」（Expected True / But was False）、位置は `MeasuredSceneLoadGateTests.cs:183`（`Ends`）← `ContentSceneLoadWidthTests.cs:327`（`Rejects`）← 同 214 行。0.094 秒で落ちた。同じ class の他の 18 件は、`(True)` を含めて通った。
+- 受容できない理由（`flow.md` の「既知の失敗の受容」）:
+  - 1 は満たす: このスライスの受け入れ条件・常時契約の不成立ではない。
+  - 2 は満たさない: 前の run に同じ signature の失敗が無い。前のゲート（`0d2b78db`、この test を含む 5535 件）は failed 0 だった。
+  - 4 は満たさない: 結べる既知の課題が、文書にも Issue・PR の検索にも見つからなかった。
+- 分かっている事: `unity/` の差分は、前のゲートの `0d2b78db` からも、このスライスの base からも 0 件。同じ code で通った run と落ちた run が在るので、この test の結果は毎回同じではない。
+- 推測（確かめていない）: `Ends` は最大 600 回の yield で待つ。同じ file の `HeldWait` の説明は、継続が届く時は thread の都合で変わり、決めた回数の yield では見終えてしまうと書いている。同じ理由で、預かりが拒まれるより先に 600 回を使い切った可能性が在る。製品の側の待ちが本当に終わらない場合も、同じ message になるので、まだ除外できない。
+- 流し直しの形への注意: `Ends` は `MeasuredSceneLoadGateTests` と共有の helper なので、ここを直すと `flow.md` の「落ちた class だけを流し直す」の条件に当たらず、全件になる。原因を説明できないまま単独で通っただけの時も、全件になる。
+- 試行の記録（本物の置き場の試行 1 番）: **3 file が揃い、§2.4 のとおりに読めた**。ゲートの不成立とは別の結果で、記録の側に B へ戻す事は無い。
+
+| 照合 | 結果 |
+|---|---|
+| file | `00000001` の start・launched・end だけ。共通の欄と `invocationId`（run の directory 名）が 3 つで一致 |
+| `source` | `observed`、`head` は流した head、`trackedDiffSha256=null`、`untrackedCount=0` |
+| `round` | `vr-l-gate-1` |
+| `argv` と条件 | `argv` 10 個が step と実際の path に一致。`filter` は空、`EditMode`、`withGraphics=true`、`checkoutRoot`・`outputDirectory` も一致 |
+| process | `runner.pid` は見張りの記録と一致。`unityPid` と `startedAt` は launched と end で一致し、起動の後に CIM で見た Unity（親は runner）とも一致 |
+| `outcome` | `exited`、終了コード 2（step の値と同じ） |
+| `step` | `saved=true`、`path` は今回の `step.json`、`sha256` は file の実の値と一致、`status=failed`・`exitCode=1` も一致 |
+| 書いた時 | start と launched は Unity の実行中に既に在り、end は無かった。end は slot の返却の 1.3 秒後 |
+
+- 証拠: 原本と 3 file の写しの 20 file を `evidence stage` で保存し、取得して全件の一致を確かめた。取得した copy からの計時の再集計も通った。取得案内は `<UserProfile>/OneStarMaker/handoff-guides/regression-timing/e88c2084-d747-4c7b-bd67-457cdc9d3fee.md`（local、未昇格。別の session からの取得は未確認）。
+- 担当・モデル: 実装に関わっていない新しい session、Opus 5.6・Anthropic。
 
 ## 8. Phase C'
 
