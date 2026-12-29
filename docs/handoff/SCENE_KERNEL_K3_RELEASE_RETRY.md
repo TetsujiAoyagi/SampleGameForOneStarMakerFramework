@@ -6,7 +6,7 @@
 - status: `B 完了`
 - branch: `claude/scene-kernel-k3`（PR の base は `develop`）
 - implementation base commit: `b2ab09f2`（`develop`。B の開始の時点で `develop` と同じ。着手の後の `develop` は取り込んでいない。§6）
-- implementation head commit: `850e666afe05210c4b94f0e2ef5a66a09952fb25`
+- implementation head commit: `18f0b7e5ff7a5ff879013bb59a0af13c48e46770`
 - A3 凍結記録（revision 5）: 承認者 owner（root）、2026-12-29、対象 revision 5（この行を含む commit）。根拠: 主担当の会話で、owner が「外部レビューきて指摘無し。念のため内容確認して対応が必要ならして。そのあと凍結しよ」と指示した。revision 4（`7ae5d6c7`）との差は、再レビューの補足 3 点と、目的レビューのやり直しで明文化した 2 点（§5.1）
 - risk: `high`（公開 API、所有者・寿命、`AssetManagement` との境目を変える）
 - owner: root（依頼者）
@@ -316,8 +316,8 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 
 ## 6. Phase B 実装結果
 
-- implementation head commit: `850e666afe05210c4b94f0e2ef5a66a09952fb25`（製品の code・test・Architecture。後の記録 commit は、この HANDOFF だけを変える）。
-- 実装: `9c3193b1` が `AssetManagement` の直し（D6〜D8）、`850e666a` が `RetryRelease`・中核の `Reopen`・セル・季節の切替・検査の群 `k3`・文書。§2.2 の契約は全部入れた。
+- implementation head commit: `18f0b7e5ff7a5ff879013bb59a0af13c48e46770`（製品の code・test・Architecture。後の記録 commit は、この HANDOFF だけを変える）。
+- 実装: `9c3193b1` が `AssetManagement` の直し（D6〜D8）、`850e666a` が `RetryRelease`・中核の `Reopen`・セル・季節の切替・検査の群 `k3`・文書、`18f0b7e5` が外部実装レビューの指摘の直し（下の節）。§2.2 の契約は全部入れた。
 - `develop` は、着手の後（2026-12-29 17:12）に `194fe787` へ進んだ。触る file は重ならず、`git merge-tree` で衝突は無い。取り込んでいない。
 - Phase B の担当: Claude Opus 5.6（Phase A と同じ系列）。
 
@@ -333,6 +333,13 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
   - test だけの突き合わせ `UpdateActivationGateOracle`: やり直しが成功した個体は通知なしに写しから消えるので、`ReleaseFailed` で終わった個体を漏れと数えない。
 - **`AddBound` の観測。** やり直しを待つと Add の発行が同期でなくなるので、個体の番号は、Add を出した所で結ぶ（`StreamingAttempt.Owner`）。
 - **`offline-test-scope.tests.ps1`** の期待の一覧に、群 `k3` を足した。
+
+### 外部実装レビューの指摘と対応
+
+読んだ head は `52df00d334b500fd98fd0966e9098edc43a86486`（製品の code は `850e666a` と同じ）。静的な確認で、指摘は 2 件。どちらも採用した。
+
+- **P1 閉鎖の通知の中で unload が戻ると、閉鎖の後に asset の返却が走る（I6、AC8）。** `Closed` の取消から `DisposeScopes` までの間、`SceneReleaseHolds` に閉鎖の印が無かった。印だけを取消の前に立てる（`BeginClose`）。破棄と決着の位置は変えない。test `UnloadFinishingInsideTheClosedNotice_StartsNothing` を足し、直す前の code で `return:A` が出て赤になる事を確かめてから直した。
+- **P3 やり直しが並ぶ時の順。** §2.2 の「深い個体から順に、1 つずつ」は、その呼び出しで始める分だけの約束で、前の呼び出しで走っている分とは並んで進む。動きは変えず、`IScenes.RetryRelease` の説明と `05-scene.md` に書いた。
 
 ### 赤の記録（製品の code を変える前。HEAD は `e7712b8a`）
 
@@ -360,11 +367,11 @@ AC4 の 2 件は、初めの run では test の誤り（Play に入れていな
 | AC5 | `Scene.SceneReleaseRetryTests`: `Retry_HoldsTheNameUntilEverythingIsReleased`、`Retry_OfAnOldChild_DoesNotTouchTheNextGenerationOfItsParent`、`LivingParent_EndsNormallyAfterTheRetry`、`QuarantineTime_IsNotRecordedAsAStage` | 緑 |
 | AC6 | 同じ class: `Retry_ResumesFromTheStageThatFailedLast`、`ConcurrentRetries_ShareOneRun`、`FailuresInOneSubtree_AreAllTried`、`Retry_WaitsForTheChildrenOfTheFailedScene` | 緑 |
 | AC7 | `Assets.AssetReleaseTests`: `SceneReturnFailure_ReturnsTheRest_AndLaterOnlyTheFailedAsset`、`SeveralReturnFailures_AreReportedTogether`、`ReentrantReturnThatFails_ReturnsEachAssetOnce`、`ReleaseAll_GoesOnPastAssetsThatCannotBeReturned`。`Assets.AssetManagementCacheTests`: `EvictionThatCannotReturn_IsReturnedByTheNextSceneRelease`、`ReplacementThatCannotReturn_IsReturnedByTheNextSceneRelease` | 緑 |
-| AC8 | `Scene.SceneReleaseRetryTests`: `ClosingDuringTheUnload_SettlesTheWaiters_AndStartsNothingLater`、`ClosingWhileWaitingForTheChildren_SettlesTheWaiters`、`ClosingInsideTheReturn_DisposesTheSceneOnce`、`ClosingInsideTheDisposal_DisposesTheSceneOnce` | 緑 |
+| AC8 | `Scene.SceneReleaseRetryTests`: `ClosingDuringTheUnload_SettlesTheWaiters_AndStartsNothingLater`、`ClosingWhileWaitingForTheChildren_SettlesTheWaiters`、`ClosingInsideTheReturn_DisposesTheSceneOnce`、`ClosingInsideTheDisposal_DisposesTheSceneOnce`、`UnloadFinishingInsideTheClosedNotice_StartsNothing` | 緑 |
 | AC9 | `Streaming.DistanceSeasonIntegrationTests`: `SeasonSwitch_ReleaseFailsOnce_TheSameRequestReachesTheNextSeason`、`SeasonSwitch_LeavingDuringTheRetry_DoesNotBlockLaterRequests`、`SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext`、`OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason` | 緑 |
 | AC10 | 群 `k3` の 8 検査 | 手元で 8 件とも PASS（約 4 秒）。証拠は CI の群で取る |
 
-上の Unity の test は、触った範囲の既存の test と一緒に 1 回で流した: 905 件、全部 `Passed`（失敗・skip は 0）。この前の run では、test の側の誤り（log の扱い、待ち手の居ない例外、木の形）で 24 件が落ち、直して流し直した。製品の code は、この間に comment 1 か所のほかは変えていない。
+上の Unity の test は、触った範囲の既存の test と一緒に 1 回で流した: `18f0b7e5` と同じ内容で 906 件、全部 `Passed`（失敗・skip は 0）。指摘の直しの前の `850e666a` では 905 件が全部 `Passed`。その前の run では、test の側の誤り（log の扱い、待ち手の居ない例外、木の形）で 24 件が落ち、直して流し直した。製品の code は、この間に comment 1 か所のほかは変えていない。
 
 ### code を見て確かめた事（§2.4）
 
@@ -374,7 +381,7 @@ AC4 の 2 件は、初めの run では test の誤り（Play に入れていな
 
 ### 動作確認（AC2）
 
-- 対象 head: `850e666a`。`tools/Harness/reference-flight.ps1 -Group E -Only E-V -RunId k3-ev1` を 1 本。content は手元に導入済みの `spring-full`（2026-11-20 の revision）。checkout は、script の既定の検証専用の物（`osm-v/reference-flight-E`）。
+- 対象 head: `850e666a`。今の implementation head は、この後に Director の閉鎖の順と説明の文だけを変えた。`tools/Harness/reference-flight.ps1 -Group E -Only E-V -RunId k3-ev1` を 1 本。content は手元に導入済みの `spring-full`（2026-11-20 の revision）。checkout は、script の既定の検証専用の物（`osm-v/reference-flight-E`）。
 - 飛行は `rf-1` を 2 周して完了した（`event=complete`）。
 - **解放の失敗は 0 件。** 失敗は `SceneReleaseHolds` が必ず `Debug.LogException` で出す。Editor の log の全体に、unload の失敗の 2 つの文、`SceneReleaseFailed`、`[SceneDirector]` の行は 1 件も無い。
 - **外れたセルは、また Ready になっている。** telemetry に残った範囲で、距離のセル 26 個の全部に 2 つ以上の世代が在り（出し直しは 61 回）、`AddEnded` は 67 件が全部 `Completed`、失敗の行（`isSuccess=false`）は 0 件。
