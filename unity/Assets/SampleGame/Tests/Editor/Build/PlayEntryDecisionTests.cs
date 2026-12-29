@@ -114,7 +114,7 @@ namespace SampleGame.Tests.Editor.Build
                 scene = scenes.Create("InitTestScene6389");
                 Assert.That(scene.name, Is.EqualTo("InitTestScene6389"));
                 var type = Type.GetType("UnityEngine.TestTools.TestRunner.PlaymodeTestsController, UnityEngine.TestRunner", true)!;
-                var root = new GameObject("PlayMode Controller");
+                var root = ObjectFactory.CreateGameObject(scene, HideFlags.None, "PlayMode Controller");
                 Assert.That(root.scene, Is.EqualTo(scene));
                 root.AddComponent(type);
                 facts.IsTestRunnerScene = PlayTestRunner.IsRunnerScene(scene);

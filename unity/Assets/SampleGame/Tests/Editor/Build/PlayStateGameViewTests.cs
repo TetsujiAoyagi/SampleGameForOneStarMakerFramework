@@ -2,6 +2,7 @@
 
 using OneStarMaker.Editor.Play;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -138,17 +139,11 @@ namespace SampleGame.Tests.Editor.Build
 
     internal sealed class PlayRunnerTestScenes : IDisposable
     {
-        private readonly SceneSetup[] _previous = EditorSceneManager.GetSceneManagerSetup();
-        private readonly NewSceneSetup _untitledSetup;
+        private readonly List<Scene> _scenes = new();
         private readonly string _folder;
 
         internal PlayRunnerTestScenes()
         {
-            for (var i = 0; i < SceneManager.sceneCount; i++)
-                Assert.That(SceneManager.GetSceneAt(i).isDirty, Is.False, "The test needs a clean Scene setup.");
-            var active = SceneManager.GetActiveScene();
-            _untitledSetup = active.IsValid() && active.rootCount != 0
-                ? NewSceneSetup.DefaultGameObjects : NewSceneSetup.EmptyScene;
             var guid = AssetDatabase.CreateFolder("Assets", "OsmRunner-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             _folder = AssetDatabase.GUIDToAssetPath(guid);
             Assert.That(_folder, Is.Not.Empty);
@@ -156,25 +151,22 @@ namespace SampleGame.Tests.Editor.Build
 
         internal Scene Create(string name)
         {
-            // EditMode can start in an untitled Scene, which Unity cannot keep open when creating additively.
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            Assert.That(EditorSceneManager.SaveScene(scene, $"{_folder}/{name}.unity"), Is.True);
+            // Opening a saved Scene additively preserves the current Scene setup, including a dirty untitled Scene.
+            var path = $"{_folder}/{name}.unity";
+            Assert.That(AssetDatabase.CopyAsset(SampleGamePlayerBuildCoordinator.PlayableStartScene, path), Is.True);
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            _scenes.Add(scene);
+            Assert.That(scene.isLoaded, Is.True);
             return scene;
         }
 
         public void Dispose()
         {
-            try
-            {
-                if (_previous.Any(scene => scene.isActive) && _previous.All(scene => !string.IsNullOrEmpty(scene.path)))
-                    EditorSceneManager.RestoreSceneManagerSetup(_previous);
-                else
-                    EditorSceneManager.NewScene(_untitledSetup, NewSceneMode.Single);
-            }
-            finally
-            {
-                Assert.That(AssetDatabase.DeleteAsset(_folder), Is.True, "The temporary Scene folder must be removed.");
-            }
+            var closed = true;
+            for (var i = _scenes.Count - 1; i >= 0; i--)
+                closed &= EditorSceneManager.CloseScene(_scenes[i], removeScene: true);
+            Assert.That(closed, Is.True, "The test Scenes must be closed before removing their assets.");
+            Assert.That(AssetDatabase.DeleteAsset(_folder), Is.True, "The temporary Scene folder must be removed.");
         }
     }
 }
