@@ -108,7 +108,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (layout.Layout == null)
                     return Finish(SampleGameContentBatch.ExitSelectionFailed, "The unit layout has issues: " + string.Join("; ", file.layoutIssues));
                 file.unitOwners = OwnerCounts(layout.Layout);
-                file.commonDefinitionAssets = CommonDefinitionAssets(prepared.Snapshot, layout.Layout);
+                file.commonDefinitionAssets = SceneResourceUnitLayout.CountCommonDefinitionAssets(prepared.Snapshot, layout.Layout);
 
                 var request = new BuildContentRequest(prepared.Plan, prepared.Snapshot, declaration.Name, artifactsRoot, declaration,
                     prepared.Requirements, BuildContentMode.Full, layout.Layout);
@@ -165,11 +165,6 @@ namespace SampleGame.DependOnAll.Editor.Build
             => layout.AssetOwners.GroupBy(x => x.Value, StringComparer.Ordinal).OrderBy(x => x.Key, StringComparer.Ordinal)
                 .Select(x => new OwnerCount { unit = x.Key, count = x.Count() }).ToArray();
 
-        // 定義の asset（graph の node の DefinitionAssetGuid）のうち、持ち主が common の物の件数。
-        private static int CommonDefinitionAssets(BuildMaterializationSnapshot snapshot, BuildUnitLayout layout)
-            => snapshot.Graph.Select(x => x.DefinitionAssetGuid).OfType<string>().Distinct(StringComparer.Ordinal)
-                .Count(x => layout.AssetOwners.TryGetValue(x, out var owner) && owner == BuildUnitLayout.CommonUnit);
-
         /// <summary>準備の段の結果: bootstrap を合成した plan と snapshot、宣言の requirements。</summary>
         internal sealed class Prepared
         {
@@ -202,17 +197,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             internal Func<BuildPurposeDeclaration, Prepared> Prepare { get; }
             internal Func<BuildContentRequest, string, ContentUnitReleaseResult> Release { get; }
 
-            // 版 1 の BuildUnchecked の前半と同じ 3 つの関数（materialize・宣言の解決・bootstrap の合成）。版 1 の file を変えないために
-            // 選択の失敗の例外の組み立ては重複させている。版 1 の bs4-spring-full が重ねる fixture の合成はしない。
             private static Prepared PrepareFromAssets(BuildPurposeDeclaration declaration)
             {
-                var snapshot = SampleGameContentBuild.Materialize().Snapshot!;
-                var resolution = SampleGameContentBuild.Resolve(declaration, snapshot);
-                if (resolution.Selection.Plan == null)
-                    throw new PurposeSelectionException("Selection failed: " +
-                        string.Join("; ", resolution.Selection.Issues.Select(x => x.Code + ":" + x.Subject + ":" + x.SubjectKey)));
-                var composed = SampleGameContentBuild.ComposeBootstrap(snapshot, resolution.Selection.Plan);
-                return new Prepared(composed.Plan, composed.Snapshot, resolution.Requirements);
+                var prepared = SampleGameContentBuild.Prepare(declaration, SampleGameBootstrapContentComposer.Assets);
+                return new Prepared(prepared.Plan!, prepared.Snapshot!, prepared.Resolution.Requirements);
             }
         }
 

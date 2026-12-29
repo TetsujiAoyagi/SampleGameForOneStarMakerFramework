@@ -27,7 +27,7 @@ namespace OneStarMaker.Foundation.Core
         /// <summary>アプリ起動処理全体。</summary>
         AppStartup = 1,
 
-        /// <summary>シーン切り替え（SwitchScene / GoBack）。</summary>
+        /// <summary>シーン切り替え（ISceneTransitions の Switch / GoBack）。</summary>
         SceneTransition = 2,
 
         /// <summary>シーンロード処理。</summary>
@@ -60,6 +60,12 @@ namespace OneStarMaker.Foundation.Core
         FrameIntervalSummary = 12,
         FrameIntervalCapture = 13,
         AssetRetention = 14,
+
+        /// <summary>Add 要求の受理から結果の公開まで。</summary>
+        SceneRequest = 15,
+        ContentSceneLoad = 16,
+        UpdateActivationGate = 17,
+        SceneLoadPeriod = 18,
     }
 
     /// <summary>

@@ -7,6 +7,7 @@ using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Build.Materialization;
 using OneStarMaker.Foundation.Config;
 using SampleGame.DependOnAll.Editor.Build;
+using SampleGame.Tests.Editor.Build;
 using UnityEditor;
 
 namespace OneStarMaker.Tests.Editor.Build
@@ -23,7 +24,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 new[] { new BuildContentRequirement("Title", BuildContentCardinality.ExactlyOne) },
                 new[] { Dependency(source.PhysicalKey, "Assets/Title.unity") });
 
-            var result = Bs4FixtureComposer.Compose(plan, snapshot, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Assets/Probe.prefab", "Full", "token");
+            var result = BootstrapTestInputs.ComposeProbe(plan, snapshot, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Assets/Probe.prefab", "Full", "token");
 
             Assert.That(result.Plan.SelectedContent.Select(x => x.LogicalKey), Is.EquivalentTo(new[] { "Title", Bs4FixtureComposer.LogicalKey }));
             Assert.That(result.Snapshot.Candidates.Count, Is.EqualTo(2));
@@ -38,7 +39,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var plan = new BuildPlan(new BuildRequest(Array.Empty<BuildTag>()), new[] { source }, Array.Empty<BuildContentExclusion>());
             var snapshot = new BuildMaterializationSnapshot(new[] { source }, new Dictionary<string, IReadOnlyList<BuildTag>>(),
                 Array.Empty<BuildContentRequirement>(), new[] { Dependency(source.PhysicalKey, "Assets/Title.unity") });
-            Assert.Throws<InvalidOperationException>(() => Bs4FixtureComposer.Compose(plan, snapshot, source.PhysicalKey, "Assets/Probe.prefab", "Full", "token"));
+            Assert.Throws<InvalidOperationException>(() => BootstrapTestInputs.ComposeProbe(plan, snapshot, source.PhysicalKey, "Assets/Probe.prefab", "Full", "token"));
         }
 
         [Test]

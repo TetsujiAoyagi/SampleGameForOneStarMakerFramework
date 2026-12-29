@@ -16,6 +16,7 @@ namespace OneStarMaker.Debug
         private long _previousTimestamp;
         private long _windowStart;
         private int _under25000, _under41667, _under58333, _atLeast58333;
+        private int _atLeast16667, _atLeast33334;
         private long? _maximum;
         private long? _captureFirst;
         private long _captureLast;
@@ -68,7 +69,7 @@ namespace OneStarMaker.Debug
                 StartWindow(frame);
             else if (frame >= _windowStart + WindowSlots)
             {
-                closed = CloseWindow();
+                closed = CloseWindow(timestamp);
                 StartWindow(_windowStart + WindowSlots);
             }
 
@@ -88,7 +89,7 @@ namespace OneStarMaker.Debug
             _previousTimestamp = timestamp;
             if (frame == _windowStart + WindowSlots - 1)
             {
-                closed = CloseWindow();
+                closed = CloseWindow(timestamp);
                 StartWindow(_windowStart + WindowSlots);
             }
             return closed;
@@ -140,11 +141,14 @@ namespace OneStarMaker.Debug
         {
             _windowStart = firstFrame;
             _under25000 = _under41667 = _under58333 = _atLeast58333 = 0;
+            _atLeast16667 = _atLeast33334 = 0;
             _maximum = null;
         }
 
         private void AddToWindow(long value)
         {
+            if (value >= 16667) _atLeast16667++;
+            if (value >= 33334) _atLeast33334++;
             if (value < 25000) _under25000++;
             else if (value < 41667) _under41667++;
             else if (value < 58333) _under58333++;
@@ -153,13 +157,15 @@ namespace OneStarMaker.Debug
             _maximum = Math.Max(_maximum.GetValueOrDefault(), value);
         }
 
-        private FrameIntervalFields CloseWindow()
+        private FrameIntervalFields CloseWindow(long timestamp)
         {
             int valid = _under25000 + _under41667 + _under58333 + _atLeast58333;
-            return new FrameIntervalFields(firstFrame: _windowStart, lastFrame: _windowStart + WindowSlots - 1,
+            var fields = new FrameIntervalFields(firstFrame: _windowStart, lastFrame: _windowStart + WindowSlots - 1,
                 expectedSlots: WindowSlots, validSlots: valid, missingSlots: WindowSlots - valid,
                 maxIntervalMicroseconds: _maximum, framesUnder25000: _under25000, framesUnder41667: _under41667,
                 framesUnder58333: _under58333, framesAtLeast58333: _atLeast58333);
+            long observation = (timestamp / _frequency) * 1000000 + (timestamp % _frequency) * 1000000 / _frequency;
+            return new FrameIntervalFields(fields, _atLeast16667, _atLeast33334, observation);
         }
 
         private void FreezeCapture()

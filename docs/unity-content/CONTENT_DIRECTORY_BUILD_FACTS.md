@@ -275,7 +275,20 @@ SampleGame の遊べる Player に、Editor の menu `OneStarMaker/Content/Play 
 
 限定 EditMode（AC1〜AC4）は自然終了し、183 件成功、失敗・skip・Inconclusive は 0 件。M1・M3〜M6 は名指しのテストで誤った実装を検出した。AC11 は差分に禁止 path が無く、Windows target の 3 定数が一致することを照合した。同じ実装 SHA の全 EditMode 回帰は、描画あり・空 filter で 1 回実行した。5,944 件中 5,880 件成功、明示実行専用のスキップ 64 件、失敗・Inconclusive は 0 件。Unity と runner は自然終了し、約 50 分で全回帰ゲートを通過した。
 
-測定範囲は同一 PC・同一 checkout・上記 1 種の Player と宣言である。別 PC からの取得、端末、単位の上書き、起動後の先読み、失敗時の画面や待ちの上限は後続の検証対象である。
+測定範囲は同一 PC・同一 checkout・上記 1 種の Player と宣言である。AC5・AC6・AC9 の要求と到達は S4-5a 時点の観測であり、初回 Scene 後の先読みとスタート時の全単位登録待ちを導入した後の観測は次節に記す。
+
+## 遊べる Windows Player の先読みと入場待ち（6000.6.9f1）
+
+2026-12-26、S4-5b（PR #343、実装 `a4640833`）の `c26c` で、1 台の Windows PC 上の SampleGame `spring-full` を観測した。同じ checkout から Windows Player（`StandaloneWindows64-Player`、IL2CPP、Managed Stripping High、非 development）と単位 revision を別々に作成した。単位起動は同梱 `content` が空の Player を使い、run ごとの cache に索引と bootstrap の 2 単位を事前取得した。残る 2 単位の取得元は loopback HTTP の模擬 server を使った。
+
+| ケース | 観測 |
+|---|---|
+| 初回 Scene の後に先読み、スタートで入場 | 初回 Scene の観測から 1.57 秒で索引の 4 単位が cache に揃った。スタート 1 回で cache から残りを登録し、押下後の取得対象の HTTP 要求は 0 件だった。InGame へ到達し、閉窓後は exit 0。 |
+| 取得元が応答を止める | 応答ヘッダー前と body 1 byte 後の停止・切断を別の接続で確認した。最初の押下から約 33 秒で失敗字幕を観測した。規則解除後に同じ Title で再び押すと取得・登録して InGame へ到達し、終了後の cache に 4 単位が揃った。 |
+| 取得中の閉窓 | body 1 byte 後の停止中に閉窓し、要求から 1.08 秒で exit 0。cache には bootstrap と索引で停止対象より前にあった単位だけが残った。 |
+| 単位 key のない起動 | 通常 Player は初回 Scene 後 60 秒以上動作してから閉窓で exit 0。smoke は完了の receipt（schema 2）を残し、3.62 秒で exit 0。 |
+
+単位を取得・登録できない経路は停止した loopback HTTP で測った。Title の 120 秒の期限、取消、退場時の結果破棄は EditMode で確認した。別 PC からの取得、端末、単位の上書きと実データでの残り全単位の追加は後続の入力に残した。
 
 ## 別の `Library` の base と手元の上書き（Editor、6000.6.9f1）
 
@@ -431,6 +444,8 @@ Build と E1〜E4 を別の Unity process で 1 回ずつ走らせた。native �
 
 ## SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）
 
+Title の押下後に観測した要求の組・時刻・到達・失敗は、この測定時点の結果である。S4-5b 後の Title は遷移前に全単位の登録を待つ。
+
 SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「SampleGame の宣言と Editor build」）で単位に分けて Unity の実 build・publish・版 2 の head まで出し（E1）、窓のある Editor で空の cache から実際の Play ボタン（`EnterPlaymode`）を押して製品の Play の入口・製品の initializer の単位の分岐から起動し（E2）、Title の開始の操作を 1 回送って game の流れで季節に入り（E3）、Play を止めた（E4）（2026-12-07、S4-4b-5、PR #249、判定の run は commit `21d2f12e`、Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効、batch の Unity と窓のある Editor を 1 つずつ、1 台の PC、取得元は手元の directory）。driver は実機の検証の基盤で検証用の checkout を使い、Editor を開く前に取得元の root・cache root・Search の起動時の索引を止める設定（`UserSettings/Search.settings` の `indexOnEditorStartup = false`）を書いた。game の操作と観測は SampleGame の Editor の型つきの probe（`SampleGameUnitPlayProbe`）が行った。下の値は判定の run の record で、動作確認の 2 回（`50abf0eb`・`f970eb17`）の値も同じ形だった（revision と digest は run ごとに違う）。判定の後の 2 つの修正は起動の失敗の後始末の catch だけで、この経路を通らない。
 
 - **E1（出す）:** 終了コード 0・`Released`、layout の issue 0。単位は `common`・`OutGameScene`・`InGameScene`・`Season_Spring` の 4 つで、bootstrap の単位は `OutGameScene`、親は `common` ← `OutGameScene` と `common` ← `InGameScene` ← `Season_Spring`。root は `common` が 2（SceneResourceMap と UICommon）、`OutGameScene` が 4（`Title`・`HpGauge`・`ConfirmDialog`・`OutGameScene`）、`InGameScene` が 4（`PlayerScene`・`InGameUI`・`Result`・`InGameSession:Lit`）、`Season_Spring` が 117。layout の持ち主の件数は `common` 446・`OutGameScene` 11・`InGameScene` 494・`Season_Spring` 184 で、`common` の 446 件は全て SceneResource の定義の asset（18 章の規則 (vi)）。head の `manifestSha256` は結果 file の索引の digest と `revision.json` の bytes の SHA-256 に等しかった。
@@ -444,6 +459,8 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 
 ## 起動の後に単位を先読みする（Editor、6000.6.9f1）
 
+Title の押下後に観測した要求の組・時刻・到達・失敗は、この測定時点の結果である。S4-5b 後の Title は遷移前に全単位の登録を待つ。
+
 上の「SampleGame を単位に分けて出し、Play ボタンで遊ぶ」と同じ宣言 `spring-full`・同じ製品の入口と initializer で、起動の後の先読み（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「単位の追加」の「先読み」）を入れた head を測った（2026-12-07、S4-4b-6、PR #250、driver `tools/s44b6-samplegame-prefetch.ps1`、判定の run は `r20261207-jc1`・head `289d2c99`、動作確認の run `r20261207-oc1` も同じ head で同じ形の観測だった。Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効、batch の Unity と窓のある Editor を 1 つずつ、1 台の PC、取得元は手元の directory、配信の設定の disk の予算は 10 GiB）。単位を出し（E1）、空の cache から実際の Play ボタンで起動し（E2）、先読みが済むのを待ってから Title の開始の操作を 1 回送り（E3）、Play を止めた（E4）。観測は製品の log の行（main thread の `Application.logMessageReceived` の記録器）と型つきの probe。その後の head（`5da6ded9`）が変えたのは、要求の組の後の先読みの記録と論理の取得順、要求の組の容量の確保の候補の順、`failure=` の改行の書き方で、どれもこの case（追い出しに入らない、失敗の行が無い）の観測に届かないので、取り直していない。
 
 - **先読みの行:** 初回 Scene（Title）の `[AppInit] Editor content directory first scene: … stable=True` の行の後に、`[ContentUnits] supply batch=… kind=Prefetch` の行が 2 つだけあった。`units=InGameScene`・`deliveredBytes=1245188` と `units=Season_Spring`・`deliveredBytes=5393110` で、どちらも `state=Succeeded`・`alreadyInstalled=0`・`registerCalls=0`、要求の組の段（`queueMs`・`handoffMs`・`appendWaitMs`・`sectionMs`）は `-` だった。`deliveredBytes` は E1 の各単位の `transport.json` の file の大きさの和に等しかった。初回 Scene の行から 2 つ目の先読みの行までは約 2.86 秒（動作確認の run は 2.92 秒）。E2 の前の cache は空で、先読みの後は 4 単位とも installed だった。
@@ -456,6 +473,8 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 測っていないもの（結果を変えうる）: 先読みの途中の要求、予算に収まらない先読みと要求の確保の回収（offline の test だけ）、HTTP の取得元、Player、Domain Reload 有効の Play、描画、別の PC・`Library`、同じ cache root を使う別の process、繰り返し（判定と動作確認の 2 run）。
 
 ## SampleGame の単位の base に重ねる Play（Editor、6000.6.9f1）
+
+Title の押下後に観測した要求の組・時刻・到達・失敗は、この測定時点の結果である。S4-5b 後の Title は遷移前に全単位の登録を待つ。
 
 上の「SampleGame を単位に分けて出し、Play ボタンで遊ぶ」と同じ宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch` で出し（E1）、窓のある Editor で空の cache から実際の Play ボタンを押して、単位に分けた revision を base に 2 つの重ねる経路を通した（[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」）。
 経路 Built + open scenes は `Season_Spring` の単位の `Spring_Event_MultiCellProof` だけを開いた Play（E5）と停止（E6）、経路 Built + local edits は固定 patch（`SampleGame.Common` に新しい `MonoBehaviour` の型 `OverlayScriptMarker` を足し、`Awake` で 1 行を出す GameObject を `Title`（`OutGameScene` の単位）と `Result`（`InGameScene` の単位）に置く）を当てて `OutGameScene` を開いた Play（E2）、季節に入った後の `Result` の要求（E3）、停止（E4）である
@@ -516,6 +535,8 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 
 ## 保持の根が Play に使った単位を残す（Editor、6000.6.9f1）
 
+Title の押下後に観測した要求の組・時刻・到達・失敗は、この測定時点の結果である。S4-5b 後の Title は遷移前に全単位の登録を待つ。
+
 上の「壊れた単位を要求の取得が直す」と同じ宣言 `spring-full`・同じ製品の入口で、cache の保持の根と利用の順（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「DIST transport と disk cache の境界」の「保持の根と利用の順」。host が根を書く時点は [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「cache の保持の根」）を入れた head を測った（2026-12-10、S4-3c-3、PR #257、driver `tools/s43c3-cache-retention.ps1`、判定の run は `c-f1`・製品の tree は `94313b33`。Unity 6000.6.9f1、Enter Play Mode は Domain Reload 無効、batch の Unity と窓のある Editor を 1 つずつ、1 台の PC、取得元は手元の directory、空の cache から始め、pin の file は置かず、設定の予算は既定の 10 GiB）。単位の revision `R` を出し（F1）、空の cache から Play ボタンで季節に入って Play を止め（F2）、Editor の probe が別の contentSet `probe-filler` の詰め物の revision `X` を Framework の installer で入れ、予算の記録を `X` の後の使用量 + 詰め物の半分に置いて同じ大きさの `Y` を入れ（F3）、取得元の directory を退避し（F4）、同じ Editor でもう一度 Play ボタンを押して季節に入った（F5）。期待の集合は製品の分類でなく、Play record・Editor log の supply の行・file system から作った。
 
 - **根:** F2 の後の `control/roots.json` に、checkout の path を正規化した持ち主の名前で、revision `R`・digest が取得元の索引の SHA-256 の選択の根と起動の根が在った。起動の根の名指しは `common`・`OutGameScene`（Play record の bootstrap の単位と同じ）。予算の記録の種は設定の既定の 10737418240 だった。
@@ -558,6 +579,8 @@ content の disk cache の transaction（`control/transaction.lock` を共有な
 測っていないもの（結果を変えうる）: 狭めた後の区間の長さ、cold、実の Play の押下の区間（Play 1 回の transaction の数は code を読んで数えただけ）、HTTP の取得元、実 project の規模と大きい cache（片付けと走査は cache の file の数に比例する。前の節の `Evict(long.MaxValue)`）、同じ checkout の 2 つの process、別名で開いた別の process、窓のある Editor・Player の間、別の PC。
 
 ## 別の PC から LAN で取る（Editor、6000.6.9f1）
+
+Title の押下後に観測した要求の組・時刻・到達・失敗は、この測定時点の結果である。S4-5b 後の Title は遷移前に全単位の登録を待つ。
 
 2 台の PC（配る PC X は有線、取得する PC Y は Wifi、同じ LAN）で、X が同じ commit から `spring-full` を目的 build（版 1 の head）と単位に分けた revision（版 2 の head）の 2 つに batch で publish し（publish の root を分けた）、X の server が配り、Y の検証用の checkout の窓のある Editor が `lanBaseUrl` だけを取得元にして取得と Play をした（2026-12-13〜14、S4-3b-2、PR #286、driver `tools/s43b2-lan-cross-machine.ps1`。動作確認の run と判定の run、Unity 6000.6.9f1、各 case 1 回）。server は `python -m http.server` と、test の道具の模擬の server（`tools/s43b-lan-server.ps1`。遅い転送・止まり・切断・1 回だけの失敗を注入する）の 2 つ。単位の revision は 4 単位、file 279 個、9,664,808 bytes。契約の答えは [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「取得元と取得」の「実の 2 台の LAN での確認」、Play の入口の答えは [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「宣言からの Play 経路」の S4-3b-2 の実測。
 

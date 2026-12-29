@@ -111,7 +111,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
         /// <summary>表示の種類。None なら Show も Hide も呼ばない。</summary>
         public LoadingDisplayType LoadingDisplay { get; set; } = LoadingDisplayType.BlackScreen;
 
-        /// <summary>呼び手が付ける tag。今の遷移の span には載せない（旧い SwitchScene と同じ）。</summary>
+        /// <summary>呼び手が付ける tag。今の遷移の span には載せない。</summary>
         public IReadOnlyDictionary<string, string>? TelemetryTags { get; set; }
     }
 

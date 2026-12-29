@@ -147,7 +147,7 @@ Contentの件数保持の運用接続は[PR #123](https://github.com/TetsujiAoya
 
 **昇格の回復と送信済み `staged` の寿命は完了（PR #131、2026-10-17）。** 昇格由来（`origin: stage`）の `put-pending` と、旧runtimeが作った回復できる `failed` は、回復GETの404で `staged`（putIntent保持）に戻る。その後はlocal fetchと、同じbytes・同じkeyへの再昇格ができる。回復できる `failed` を回復するのは、そのartifact自身のpromote・fetchと日次清掃だけ。putIntentを持つ `staged` は、remote DELETEとGET 404を経てだけ `deleted` になる。保持判定と削除経路の振り分け（`Get-EvidenceDeletionRoute`）は分けた。publish由来の挙動は変えていない。操作・回復の規則・残存リスク・導入手順は `tools/Artifacts/README.md` の「R2への昇格（evidence promote）」「終了・再開・利用中と清掃」「自動清掃」、配布の規則は `review-evidence.md` の「保存先とリモートへの配布」を正とする。共有storeで新しいshapeが生じる前に、README の導入手順（`schedule status` → 新headで `schedule install`）を行う。経緯の全文は削除前のHANDOFF（`docs/handoff/ARTIFACT_EVIDENCE_PROMOTE_RECOVERY.md`、commit `749c238d`）。
 
-Cloud・別PCがR2から取得する経路とtokenの受け渡しは未着手で、§6の保留listにある。
+Cloudと、別PCが保存したEvidenceをR2から取得する経路は未着手で、§6の保留listにある。2台目のPCは2026-12-28にownerの決定で使い始め、そのPCが保存したEvidenceの昇格と取得、日次清掃jobの登録までを確かめた（手順は `tools/Artifacts/README.md` の「新しいPCの準備」）。
 
 ### E. 仮想化 host の判定と分裂したストアの合流機能（完了）
 
@@ -198,7 +198,7 @@ ownerは2026-10-17に、Artifact Storageの開発はここで完了と決めた�
 
 ### 取得経路と配布
 
-- **Cloud・別PCからの取得** — Cloud Agent・別PCがR2からEvidenceを閲覧する経路（Evidenceは公開しない。2026-10-11 owner）と、Build・Contentの取得。論点はtokenの受け渡しで、第一候補は受け取る側の環境に読み取り専用・bucket限定のtoken（R2 Object Read only）を登録する方式。署名付きURLは発行主体（誰が親鍵を持って発行するか）とURLを届ける経路が未解決。必要な環境ごとに到達性、限定grant、無人保存/取得、ログ/画像閲覧を確認し、未成立は当該環境の未対応として残してローカル利用を止めない。親鍵を通常file/promptへ複写しない。入力: 別PC・Cloudと共有する利用中保護（R2上の保護記録）、Evidenceが参照するBuildの保護、Cloudに削除権を渡さないこと、`ready` のローカルcopyからのnetwork無しfetch、R2 lifecycleの採用、別PCのpublishを数えることとR2一覧の要否、旧rootの無い新しいhostで移行済みの印を発行する手段（PR #140の移行programはmerge前に削除したため、別PCでstoreを使うには印の発行手段が要る）。再開: RC3。判断: owner。
+- **Cloud・別PCからの取得** — Cloud Agent・別PCがR2からEvidenceを閲覧する経路（Evidenceは公開しない。2026-10-11 owner）と、Build・Contentの取得。論点はtokenの受け渡しで、第一候補は受け取る側の環境に読み取り専用・bucket限定のtoken（R2 Object Read only）を登録する方式。署名付きURLは発行主体（誰が親鍵を持って発行するか）とURLを届ける経路が未解決。必要な環境ごとに到達性、限定grant、無人保存/取得、ログ/画像閲覧を確認し、未成立は当該環境の未対応として残してローカル利用を止めない。親鍵を通常file/promptへ複写しない。入力: 別PC・Cloudと共有する利用中保護（R2上の保護記録）、Evidenceが参照するBuildの保護、Cloudに削除権を渡さないこと、`ready` のローカルcopyからのnetwork無しfetch、R2 lifecycleの採用、別PCのpublishを数えることとR2一覧の要否、旧rootの無い新しいhostで移行済みの印を発行するコマンドの要否（PR #140の移行programはmerge前に削除した。今はREADMEの手順で手で作る）。**2026-12-28の現況:** ownerが2台目のPCでの保存と取得の利用を決め、そのPC専用の読み書きtoken（bucket限定）を登録した。確かめたのは、そのPCが保存したEvidenceの昇格・取得と日次清掃jobまでで、機能は足していない。残りは、別PCが保存したEvidenceの取得（`fetch` が保存した側のcatalogを要求する）、別PCが保存したBuild・Contentの取得の確認、Cloud。再開: RC3。判断: owner。
 - **Virtualized Host Route（2026-10-18 に再開、問いを置換。2026-10-19に完了、§4 F）** — 旧い問いは「仮想化されたhost（Codex等）からStorageを使う新しい実行経路・保存先」で、資格情報の保存先・ACL・DPAPIの前提を変えうるものだった。ownerはCodexデスクトップをPhase担当として割り当てる決定を再開理由とし、問いを「store rootをAppData書込み仮想化の対象外へ移す」に置き換え、PR #139・#140で完了した。資格情報・ACL・DPAPIの前提は変えない。旧い入力のうち、`LocalCache\Local` が無い初回状態での判定とLocalAppData自体がjunctionのhostでの誤判定は、rootをLocalAppDataの外へ出すことで対象外になる見込みで、残るならそのスライスのA1が後続へ送る。Codex内の仮想化の仕組みの解析は行わない。
 
 - **遊べる Player の保存系列（2026-11-23、S4-1 から）** — S4-1 が足した遊べる Player（`content:playerKind` = `playable`、出力は `artifacts/playable/`）は `build collect` の保存系列に入れていない。今の系列は target と `build-receipt.json` の `backend`・`stripping` の組だけで決まり、Player の種類を区別しないので、そのまま collect すると動作確認の Player（`artifacts/bs4/`）と同じ `il2cpp-high` の系列に混ざる。`build-receipt.json` は 2 つの種類で同じ形のまま（[Architecture §04 §4.7](../../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)「Player の種類」）。再開: RC1（遊べる Player を保存・別 PC へ渡す必要でエンジン側のスライスが止まった）。判断: owner。

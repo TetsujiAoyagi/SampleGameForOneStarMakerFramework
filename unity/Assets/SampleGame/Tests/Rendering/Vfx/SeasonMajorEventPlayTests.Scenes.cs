@@ -127,6 +127,7 @@ namespace SampleGame.Tests.Rendering.Vfx
 
             internal int EventPreLoadingCount { get; private set; }
 
+            /// <summary>Event の終わりの通知の数。Ready の前に終わった時は CancelCleanedUp が来る。</summary>
             internal int EventRemovedCount { get; private set; }
 
             internal int SeasonRemovedCount { get; private set; }
@@ -137,11 +138,6 @@ namespace SampleGame.Tests.Rendering.Vfx
 
             /// <summary>Event の Removed の時点の、Event の VFX source の所有者の数（-1 は未観測）。</summary>
             internal int EventOwnersAtRemoved { get; private set; } = -1;
-
-            /// <summary>Season の PreUnloading の時点の Event の段（Event が居なければ null。未観測なら SeasonUnloadObserved が false）。</summary>
-            internal SceneState? EventStateAtSeasonUnload { get; private set; }
-
-            internal bool SeasonUnloadObserved { get; private set; }
 
             /// <summary>Event の Ready の通知の時点で、Event の Scene が完了の通知先を持っていたか（未観測なら null）。</summary>
             internal bool? EventCompletionTargetAtReady { get; private set; }
@@ -166,6 +162,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
                 Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
                 object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
+                var transitions = Field("_transitions");
+                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
 
                 // Planner の companion set: Cell の companion は Events だけを載せる（Environment を載せない）。
                 var factory = new GameSceneFactory(
@@ -180,7 +178,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var sceneVariant = (string)Field("_sceneVariant");
                 var director = (SceneDirector)ctor.Invoke(new[]
                 {
-                    factory, Field("_uiCommon"), map, Field("_loadingDisplay"), assets,
+                    factory, Field("_uiCommon"), map, loadingDisplay, assets,
                     sceneVariant, Field("_useContentDirectory"),
                 });
 
@@ -198,7 +196,7 @@ namespace SampleGame.Tests.Rendering.Vfx
             /// </summary>
             internal async UniTask StartSessionAsync()
             {
-                await Director.AddScene(SessionIdentity, null, CancellationToken.None);
+                await Director.Add(SessionIdentity);
                 Session = (InGameSession)Director.GetLoadedScene(SessionIdentity)!;
                 await WaitFramesUntilAsync(() => Session.IsWorldReady, "初期 Ensure が完了しない");
 
@@ -250,7 +248,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                 {
                     if (Director.IsSceneLoaded(SessionIdentity))
                     {
-                        await Director.UnloadScene(SessionIdentity);
+                        await Director.Remove(SessionIdentity);
                     }
                 }
                 finally
@@ -277,12 +275,9 @@ namespace SampleGame.Tests.Rendering.Vfx
                     return;
                 }
 
-                if (e.SceneIdentify == SeasonIdentity && e.Type == SceneEventType.StateChanged
-                    && e.State == SceneState.PreUnloading && !SeasonUnloadObserved)
+                if (e.SceneIdentify == SeasonIdentity && e.Type == SceneEventType.StateChanged && e.State >= SceneState.PreUnloading)
                 {
-                    SeasonUnloadObserved = true;
-                    EventStateAtSeasonUnload = EventState;
-                    Log($"season PreUnloading eventState={EventState}");
+                    Log($"season {e.State}");
                     return;
                 }
 
@@ -314,7 +309,7 @@ namespace SampleGame.Tests.Rendering.Vfx
 
                     Log($"event {e.State}");
                 }
-                else if (e.Type == SceneEventType.Removed)
+                else if (e.Type is SceneEventType.Removed or SceneEventType.CancelCleanedUp)
                 {
                     EventRemovedCount++;
                     EventState = null;

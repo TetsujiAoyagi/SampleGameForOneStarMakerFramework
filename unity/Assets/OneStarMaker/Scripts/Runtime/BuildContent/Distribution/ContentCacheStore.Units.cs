@@ -166,10 +166,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             // 写しの削除も片付けの (4) と同じ削除の前の安全の確認（root の包含、reparse point を含まない）を通す。成り立たない写しは消さずに残し、
             // 次の片付けの (4) が Undetermined で報告する（reparse point を自動では消さない）。
             var path = RevisionIndexPath(set, revision);
-            if (File.Exists(path) && SafeToDelete(path, out _)) File.Delete(path);
+            if (File.Exists(path) && SafeToDelete(path, out _))
+            {
+                File.Delete(path);
+                ContentCacheLog.Add(Relative(path), "Last unit index copy", renamed: false, removed: true);
+            }
             // 単位の記録の写しも同じ時点で消す（写しは installed の単位を 1 つ以上持つ revision にだけ置く）。
             var records = UnitRecordsDirectory(set, revision);
-            if (Directory.Exists(records) && SafeToDelete(records, out _)) Directory.Delete(records, true);
+            if (Directory.Exists(records) && SafeToDelete(records, out _))
+            {
+                Directory.Delete(records, true);
+                ContentCacheLog.Add(Relative(records), "Last unit record copies", renamed: false, removed: true);
+            }
         }
     }
 }

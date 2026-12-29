@@ -13,21 +13,8 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>
-    /// T-01: 並行 AddScene の親共有競合の再現テスト（21-scene-streaming.md §5 H-1）。
-    ///
-    /// SceneStreaming では WorldStreamingController が複数セルの AddScene を
-    /// await せず並行に発行する。現行実装は「一度に1遷移」しか想定しておらず、
-    /// 以下の競合経路が存在する:
-    ///
-    ///   (a) 親(World)が Loading 中に後発 AddScene が LoadUnityScene(World) へ突入し、
-    ///       Loading → Loading の二重状態遷移で InvalidOperationException
-    ///   (b) 親が PreLoading 中の場合、LoadSceneBase の既存シーン分岐（IsNone のみ判定）が
-    ///       PreLoad 完了を待たずに素通りし、(a) と同じ二重遷移へ到達する
-    ///   (c) 同一 identity の並行 AddScene は先頭ガードで即 return するため、
-    ///       後発の awaiter は Stable 到達前に完了してしまう
-    ///
-    /// 本フィクスチャは「修正後にあるべき挙動」を主張する。
-    /// T-02（識別子ごとの in-flight タスク共有）が入るまで全テストはレッドである。
+    /// 親を共有する並行の Add（Streaming が複数のセルを await せずに出す形）。親は 1 度だけロードされ、
+    /// どの要求も、自分の個体が Ready になるか終わるまで決着しない。
     /// </summary>
     [TestFixture]
     public class SceneDirectorConcurrentAddSceneTests : SceneDirectorTestBase
@@ -40,7 +27,7 @@ namespace OneStarMaker.Tests.SceneSystem
         /// ストリーミング相当のツリーを構築する:
         /// World（親）＋ OnDemand の子セル2つ。
         /// セルは OnDemand なので World ロード時に自動ロードされず、
-        /// AddScene(cell) が親 World を暗黙にロードする経路を通る。
+        /// Add(cell) が親 World を暗黙にロードする経路を通る。
         /// </summary>
         private TestableSceneDirector SetupWorldWithTwoCells()
         {
@@ -70,8 +57,8 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             var director = SetupWorldWithTwoCells();
 
-            await director.AddScene(CellA, null, CancellationToken.None);
-            await director.AddScene(CellB, null, CancellationToken.None);
+            await director.Add(CellA);
+            await director.Add(CellB);
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(World));
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(CellA));
@@ -94,15 +81,16 @@ namespace OneStarMaker.Tests.SceneSystem
             var worldGate = new UniTaskCompletionSource();
             director.SceneLoadGates[World] = worldGate;
 
-            var taskA = director.AddScene(CellA, null, CancellationToken.None);
-            // この時点で taskA は LoadUnityScene(World) のゲートで停止している（World = Loading）
-            var taskB = director.AddScene(CellB, null, CancellationToken.None);
+            var taskA = director.Add(CellA);
+            // この時点で World の実体のロードはゲートで停止している（World = Loading）
+            var taskB = director.Add(CellB);
 
             worldGate.TrySetResult();
 
             // 現行実装: taskB が Loading → Loading の二重遷移で
             // InvalidOperationException を投げ、ここで失敗する
-            await UniTask.WhenAll(taskA, taskB);
+            await taskA;
+            await taskB;
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(World));
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(CellA));
@@ -118,11 +106,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var worldGate = new UniTaskCompletionSource();
             director.SceneLoadGates[World] = worldGate;
 
-            var taskA = director.AddScene(CellA, null, CancellationToken.None);
-            var taskB = director.AddScene(CellB, null, CancellationToken.None);
+            var taskA = director.Add(CellA);
+            var taskB = director.Add(CellB);
 
             worldGate.TrySetResult();
-            await UniTask.WhenAll(taskA, taskB);
+            await taskA;
+            await taskB;
 
             Assert.AreEqual(1, director.UnitySceneLoadCallCounts[World],
                 "共有親の PerformUnitySceneLoad は並行 AddScene でも1回であるべき" +
@@ -156,15 +145,16 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
-            var taskA = director.AddScene(CellA, null, CancellationToken.None);
+            var taskA = director.Add(CellA);
             // この時点で taskA は World の PreLoad ゲートで停止している（World = PreLoading）
-            var taskB = director.AddScene(CellB, null, CancellationToken.None);
+            var taskB = director.Add(CellB);
 
             worldPreLoadGate.TrySetResult();
 
             // 現行実装: taskB は World の PreLoad 完了を待たずに素通りし、
             // PreLoading → Loading の無効遷移で InvalidOperationException を投げる
-            await UniTask.WhenAll(taskA, taskB);
+            await taskA;
+            await taskB;
 
             Assert.AreEqual(1, worldPreLoadCount,
                 "共有親の OnPreLoadedImpl は並行 AddScene でも1回であるべき");
@@ -186,8 +176,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var worldGate = new UniTaskCompletionSource();
             director.SceneLoadGates[World] = worldGate;
 
-            var taskA = director.AddScene(CellA, null, CancellationToken.None);
-            var taskB = director.AddScene(CellA, null, CancellationToken.None);
+            var taskA = director.Add(CellA);
+            var taskB = director.Add(CellA);
 
             // 現行実装: 先頭ガードが「ロード中ならスキップ」で即 return するため、
             // taskB は CellA が Stable に到達する前に完了してしまう。
@@ -196,9 +186,10 @@ namespace OneStarMaker.Tests.SceneSystem
             var statusBeforeGateOpen = taskB.Status;
 
             worldGate.TrySetResult();
-            await UniTask.WhenAll(taskA, taskB);
+            await taskA;
+            await taskB;
 
-            Assert.AreEqual(UniTaskStatus.Pending, statusBeforeGateOpen,
+            Assert.AreEqual(SceneRequestStatus.Pending, statusBeforeGateOpen,
                 "同一 identity の後発 AddScene は in-flight ロードの完了を待つべき");
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(CellA));
@@ -219,21 +210,23 @@ namespace OneStarMaker.Tests.SceneSystem
             var worldGate = new UniTaskCompletionSource();
             director.SceneLoadGates[World] = worldGate;
 
-            var taskA = director.AddScene(CellA, null, CancellationToken.None);
-            var taskB = director.AddScene(CellB, null, CancellationToken.None);
+            var taskA = director.Add(CellA);
+            var taskB = director.Add(CellB);
 
-            // CellB は自分の群の締切（CellB の Unity ロードの開始）の前なので、窓の中の Unload として取り消される（SS-1 の D2 b）
-            await director.UnloadScene(CellB);
+            // CellB は World のロードを待っていてまだ始まっていないので、始まらずに終わる
+            var removal = director.Remove(CellB);
 
             worldGate.TrySetResult();
-            await UniTask.WhenAll(taskA, taskB);
+            await taskA;
+            Assert.AreEqual(SceneEndReason.Removed, (await NotReadyAsync(taskB)).End.Reason);
+            await removal;
 
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(CellA),
                 "アンロード対象でない CellA は Stable へ到達すべき");
             Assert.IsFalse(director.ContainsScene(CellB),
-                "ロード中に要求された CellB のアンロードは Stable 到達後に収束すべき");
-            Assert.IsFalse(director.HasPendingUnload(CellB),
-                "保留アンロードは実行後にクリアされるべき");
+                "外した CellB が残ってはならない");
+            Assert.IsFalse(director.Find(CellB) is { IsClosing: true },
+                "外した CellB の撤去が残ってはならない");
             Assert.AreEqual(SceneState.Stable, director.GetSceneState(World),
                 "子セルのアンロードで共有親 World は消えてはならない");
         });

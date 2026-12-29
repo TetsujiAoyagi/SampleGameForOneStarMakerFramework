@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
@@ -68,7 +69,37 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(
                 UpdateActivationGateOracle.Violations,
                 Is.Empty,
-                "legacy activation gate oracle: " + string.Join(" | ", UpdateActivationGateOracle.Violations));
+                "activation gate oracle: " + string.Join(" | ", UpdateActivationGateOracle.Violations));
+        }
+
+        // ─── Request helpers ───
+
+        /// <summary>Ready に達しない要求を待ち、要求が受けた例外を返す。元の失敗は End.Failure、解放の失敗は CleanupFailure に在る。</summary>
+        protected static async UniTask<SceneNotReadyException> NotReadyAsync(SceneRequest request)
+        {
+            try
+            {
+                await request;
+            }
+            catch (SceneNotReadyException ex)
+            {
+                return ex;
+            }
+
+            throw new AssertionException(request.Identity + " reached Ready");
+        }
+
+        /// <summary>
+        /// 要求の個体の生成の観測（SceneLoad の行）が書かれるまで待つ。Ready に達したか、達せずに終わった時に書かれる。取り下げた要求は
+        /// 個体の終わりより先に決着するので、行を読む前に待つ。
+        /// </summary>
+        protected static async UniTask LoadFlowFinished(SceneRequest request)
+        {
+            var instance = request.Instance!;
+            if (!await instance.WhenReady)
+            {
+                await instance.WhenEnded;
+            }
         }
 
         // ─── Setup helpers ───

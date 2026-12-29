@@ -429,13 +429,14 @@ namespace OneStarMaker.Tests.Streaming
                 f.Driver.Request(EventId, false);
                 await WaitAsync(() => f.Director.ContainsScene(EventId) && f.Director.GetSceneState(EventId) == SceneState.Loading);
                 var instance = f.Scenes.Find(EventId)!;
-                // ロード中の個体を外から外す（Ready の後に外れる）。
+                // ロード中の個体を外から外す（今の段の戻りの後に外れる）。
                 f.Scenes.Remove(instance);
                 Assert.That(f.Driver.State, Is.Not.EqualTo(MajorEventDriverState.Idle));
                 Assert.That(f.Driver.Request(EventId, false), Is.Not.EqualTo(MajorEventRequestResult.Accepted));
 
                 load.TrySetResult();
-                await WaitAsync(() => instance.HasReachedReady);
+                await WaitAsync(() => f.Director.GetSceneState(EventId) == SceneState.LoadCanceled);
+                Assert.That(instance.HasReachedReady, Is.False);
                 await HoldAsync(() => f.Driver.State != MajorEventDriverState.Idle && instance.WhenEnded.Status == UniTaskStatus.Pending);
                 Assert.That(f.Driver.Request(EventId, false), Is.Not.EqualTo(MajorEventRequestResult.Accepted));
 
@@ -473,8 +474,8 @@ namespace OneStarMaker.Tests.Streaming
                 Assert.That(f.Scenes.RemovedInstances, Is.EqualTo(new[] { instance }));
 
                 load.TrySetResult();
-                await WaitAsync(() => instance.HasReachedReady);
-                await HoldAsync(() => f.Driver.State == MajorEventDriverState.Ending);
+                await WaitAsync(() => f.Director.GetSceneState(EventId) == SceneState.LoadCanceled);
+                await HoldAsync(() => f.Driver.State == MajorEventDriverState.Ending && !instance.HasReachedReady);
 
                 unload.TrySetResult();
                 await WaitAsync(() => f.Driver.State == MajorEventDriverState.Idle);
@@ -625,6 +626,55 @@ namespace OneStarMaker.Tests.Streaming
             {
                 seasonGate.TrySetResult();
             }
+        });
+
+        // ロードの途中で、完了の撤去か季節の撤去が Event を外した時は、正常な終わりである。Error も Warning も出さない。
+        [UnityTest]
+        public IEnumerator RemovedWhileLoading_IsANormalEnd([Values(false, true)] bool bySeason)
+            => UniTask.ToCoroutine(async () =>
+        {
+            var f = await CreateFixtureAsync();
+            var load = new UniTaskCompletionSource();
+            f.Director.SceneLoadGates[EventId] = load;
+            try
+            {
+                f.Driver.Request(EventId, false);
+                await WaitAsync(() => f.Director.ContainsScene(EventId) && f.Director.GetSceneState(EventId) == SceneState.Loading);
+                if (bySeason)
+                {
+                    f.Director.Remove(f.Season);
+                }
+                else
+                {
+                    Notify(f, EventId);
+                }
+
+                load.TrySetResult();
+                await WaitAsync(() => f.Driver.State == MajorEventDriverState.Idle);
+                var outcome = await Within(f.Scenes.LastRequest!.Outcome);
+                Assert.That(outcome.Status, Is.EqualTo(SceneRequestStatus.NotReady), "前提: Ready の前に外れた");
+                Assert.That(outcome.End!.Value.Reason, Is.EqualTo(bySeason ? SceneEndReason.ParentRemoved : SceneEndReason.Removed));
+                Assert.That(f.Logger.ErrorCount + f.Logger.WarningCount, Is.Zero);
+            }
+            finally
+            {
+                load.TrySetResult();
+            }
+        });
+
+        // 生成の失敗は、これまで通り Error を 1 回ログする。
+        [UnityTest]
+        public IEnumerator FailedLoad_LogsErrorOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var f = await CreateFixtureAsync();
+            var load = new UniTaskCompletionSource();
+            f.Director.SceneLoadGates[EventId] = load;
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("major event load fault"));
+            f.Driver.Request(EventId, false);
+            load.TrySetException(new InvalidOperationException("major event load fault"));
+            await WaitAsync(() => f.Driver.State == MajorEventDriverState.Idle);
+            Assert.That(f.Logger.ErrorCount, Is.EqualTo(1));
         });
 
         // ─── 組み立て ───

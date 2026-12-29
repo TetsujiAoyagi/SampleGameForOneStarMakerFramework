@@ -17,6 +17,7 @@ $fixturePrefix = 'osm-contract-audit-tests-'
 $fixtureBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $fixtures = [System.Collections.Generic.List[string]]::new()
 $passed = 0
+$buildDir = 'unity/Assets/OneStarMaker/Scripts/Editor/Build'
 
 function Write-FixtureFile {
     param(
@@ -83,6 +84,25 @@ public enum SceneState
     AfterUnloading = 13,
 }
 '@
+
+    foreach ($part in @('Selection', 'Materialization')) {
+        $name = "OneStarMaker.Build.$part"
+        Write-FixtureFile $root "$buildDir/$part/$name.asmdef" "{`"name`":`"$name`",`"includePlatforms`":[`"Editor`"]}"
+        $friends = @'
+#nullable enable
+using System.Runtime.CompilerServices;
+// [assembly: InternalsVisibleTo("Commented.Production")]
+/* [assembly: InternalsVisibleTo("AlsoCommented.Production")] */
+[assembly:
+    global::System.Runtime.CompilerServices.InternalsVisibleToAttribute(
+        "SampleGame.Tests.Editor"), /* comment between attributes */
+    InternalsVisibleTo("OneStarMaker.Tests.Editor")]
+'@
+        if ($part -ceq 'Selection') {
+            $friends += "`n" + '[assembly: InternalsVisibleTo("OneStarMaker.Build.Materialization")]'
+        }
+        Write-FixtureFile $root "$buildDir/$part/AssemblyInfo.cs" $friends
+    }
 
     & git -C $root add -A
     if ($LASTEXITCODE -ne 0) { throw "fixture の git add に失敗した: $root" }
@@ -188,7 +208,7 @@ public sealed class RenamedRuntimeMarker { }
     # --- 検査9: path 予算 ---------------------------------------------------
     $root = New-AuditFixture
     Write-FixtureFile $root (Get-LengthPath 'unity/Assets/Game/Long/' $budgetR) 'x'
-    Assert-AuditResult 'path budget accepts exactly R' 0 (Invoke-FixtureAudit $root) 'AUDIT_RESULT .*checks=1,2,3,4,5,6,7,8,9 '
+    Assert-AuditResult 'path budget accepts exactly R' 0 (Invoke-FixtureAudit $root) 'AUDIT_RESULT .*checks=1,2,3,4,5,6,7,8,9,10 '
 
     $root = New-AuditFixture
     $over = Get-LengthPath 'unity/Assets/Game/Long/' ($budgetR + 1)
@@ -241,6 +261,165 @@ public sealed class RenamedRuntimeMarker { }
         Set-Content -LiteralPath $budgetFile -Value $case.Value -Encoding utf8 -NoNewline
         Assert-AuditResult "path budget $($case.Key) fails closed" 1 (Invoke-FixtureAudit $root) '\[検査9\] path 予算を判定できない'
     }
+
+    # --- 検査10: Build の friend assembly ----------------------------------
+    $root = New-AuditFixture
+    Write-FixtureFile $root "$buildDir/Selection/Child/Child.asmdef" '{"name":"Child.Editor"}'
+    Write-FixtureFile $root "$buildDir/Selection/Child/AssemblyInfo.cs" @'
+#nullable enable
+using System.Runtime.CompilerServices;
+[assembly: InternalsVisibleTo("Other.Production.Editor")]
+'@
+    Write-FixtureFile $root "$buildDir/Selection/Example.cs" @'
+#nullable enable
+public static class Example
+{
+    public const string Text = """[assembly: InternalsVisibleTo("Other.Production.Editor")]""";
+}
+'@
+    Assert-AuditResult 'Build friends accept exact lists and respect source and assembly boundaries' 0 (Invoke-FixtureAudit $root)
+
+    foreach ($part in @('Selection', 'Materialization')) {
+        $root = New-AuditFixture
+        Add-Content -LiteralPath (Join-Path $root "$buildDir/$part/AssemblyInfo.cs") -Value @'
+
+[assembly: InternalsVisibleTo("SampleGame.DependOnAll.Editor")]
+'@
+        Assert-AuditResult "Build friends reject the old production friend in $part alone" 1 `
+            (Invoke-FixtureAudit $root) "\[検査10\].*AssemblyInfo\.cs:\d+ OneStarMaker\.Build\.$part .*SampleGame\.DependOnAll\.Editor"
+    }
+
+    $materializationGuid = 'b35a183f6a6c482ba02c7c4aae162c93'
+    $references = [ordered]@{
+        Selection = 'OneStarMaker.Build.Selection'
+        Materialization = 'GUID:B35a183F6a6c482Ba02c7C4aae162C93'
+    }
+    $externalDir = 'unity/Assets/Game/ExtraBuildSources'
+    $additionalFriend = @'
+#nullable enable
+using System.Runtime.CompilerServices;
+[assembly: InternalsVisibleTo("AnotherGame.Build.Editor")]
+'@
+    foreach ($part in $references.Keys) {
+        $root = New-AuditFixture
+        Write-FixtureFile $root "$buildDir/Materialization/OneStarMaker.Build.Materialization.asmdef.meta" `
+            "fileFormatVersion: 2`nguid: $materializationGuid`nAssemblyDefinitionImporter: {}"
+        $reference = $references[$part]
+        Write-FixtureFile $root "$externalDir/Build.asmref" "{`"reference`":`"$reference`"}"
+        Write-FixtureFile $root "$externalDir/Nested/Extra.cs" $additionalFriend
+        Assert-AuditResult "Build friends reject external $part sources via $reference" 1 `
+            (Invoke-FixtureAudit $root) "\[検査10\].*ExtraBuildSources/Nested/Extra\.cs:\d+ OneStarMaker\.Build\.$part .*AnotherGame\.Build\.Editor"
+    }
+
+    $root = New-AuditFixture
+    Write-FixtureFile $root "$externalDir/Build.asmref" '{"reference":"OneStarMaker.Build.Selection"}'
+    Write-FixtureFile $root "$externalDir/Nested/Local.asmdef" '{"name":"ExtraBuild.Local","includePlatforms":["Editor"]}'
+    Write-FixtureFile $root "$externalDir/Nested/Extra.cs" $additionalFriend
+    Write-FixtureFile $root "$buildDir/Selection/Other/Local.asmref" '{"reference":"ExtraBuild.Local"}'
+    Write-FixtureFile $root "$buildDir/Selection/Other/Extra.cs" $additionalFriend
+    Write-FixtureFile $root "$buildDir/Selection/UnrelatedConditionals.cs" @'
+#nullable enable
+#if A || B || C || D || E || F || G || H || I
+namespace ConditionalDeclaration { }
+#endif
+'@
+    Add-Content -LiteralPath (Join-Path $root "$buildDir/Selection/AssemblyInfo.cs") -Value @'
+
+#if UNITY_EDITOR
+namespace ConditionalDeclaration { }
+#endif
+'@
+    Assert-AuditResult 'Build friends respect nearer asmdef and asmref boundaries' 0 (Invoke-FixtureAudit $root)
+
+    $sourceCases = @(
+        @{ Name = 'another production friend in a different source'; Source = @'
+#if DIFFERENT_EDITOR_MODE
+using Friend = System.Runtime.CompilerServices.InternalsVisibleToAttribute;
+[assembly: Friend("AnotherGame.Build.Editor")]
+#endif
+'@; Pattern = '許可されていない friend: AnotherGame\.Build\.Editor' }
+        @{ Name = 'a friend in an alternative to an earlier namespace'; Source = @'
+#if !UNITY_EDITOR
+namespace ConditionalDeclaration { }
+#else
+[assembly: global::System.Runtime.CompilerServices.InternalsVisibleToAttribute("ConditionalGame.Build.Editor")]
+#endif
+'@; Pattern = '許可されていない friend: ConditionalGame\.Build\.Editor' }
+        @{ Name = 'the short form of a suffixed friend alias'; Source = @'
+using ReviewFixtureAttribute = System.Runtime.CompilerServices.InternalsVisibleToAttribute;
+[assembly: ReviewFixture("AliasGame.Build.Editor")]
+'@; Pattern = '許可されていない friend: AliasGame\.Build\.Editor' }
+        @{ Name = 'an attribute whose combinations exceed the analysis limit'; Source = @'
+#if A || B || C || D || E || F || G || H || I
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("ConditionalGame.Build.Editor")]
+#endif
+'@; Pattern = 'assembly 属性または global using の条件分岐を判定できない'; Diagnostic = 'Nested/追加\.cs の' }
+        @{ Name = 'a duplicate allowed friend'; Source = '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("SampleGame.Tests.Editor")]'; Pattern = 'friend が重複: SampleGame\.Tests\.Editor' }
+        @{ Name = 'an uninterpreted friend expression'; Source = '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("SampleGame." + "Tests.Editor")]'; Pattern = 'InternalsVisibleTo を解釈できない' }
+    )
+    foreach ($case in $sourceCases) {
+        $root = New-AuditFixture
+        Write-FixtureFile $root "$buildDir/Materialization/Nested/追加.cs" ("#nullable enable`n" + $case.Source)
+        $diagnostic = if ($case.Diagnostic) { $case.Diagnostic } else { 'Nested/追加\.cs:\d+ OneStarMaker\.Build\.Materialization' }
+        Assert-AuditResult "Build friends reject $($case.Name)" 1 `
+            (Invoke-FixtureAudit $root) "\[検査10\].*$diagnostic .*($($case.Pattern))"
+    }
+
+    $root = New-AuditFixture
+    Write-FixtureFile $root "$buildDir/Materialization/AssemblyInfo.cs" @'
+#nullable enable
+using System.Runtime.CompilerServices;
+[assembly: InternalsVisibleTo("SampleGame.Tests.Editor")]
+#if !UNITY_EDITOR
+[assembly: InternalsVisibleTo("OneStarMaker.Tests.Editor")]
+#endif
+'@
+    Assert-AuditResult 'Build friends require each friend in Editor' 1 (Invoke-FixtureAudit $root) `
+        '\[検査10\] OneStarMaker\.Build\.Materialization の必須 friend が無い: OneStarMaker\.Tests\.Editor'
+
+    Write-FixtureFile $root "$buildDir/Materialization/AssemblyInfo.cs" @'
+#nullable enable
+using System.Runtime.CompilerServices;
+[assembly: InternalsVisibleTo("SampleGame.Tests.Editor")]
+#if FRIEND_STYLE
+[assembly: InternalsVisibleTo("OneStarMaker.Tests.Editor")]
+#endif
+'@
+    Write-FixtureFile $root "$buildDir/Materialization/Alternative.cs" @'
+#nullable enable
+#if !FRIEND_STYLE
+[assembly: TestFriend("OneStarMaker.Tests.Editor")]
+#endif
+'@
+    Write-FixtureFile $root "$buildDir/Materialization/GlobalAliases.cs" @'
+#nullable enable
+#if !FRIEND_STYLE
+global using TestFriendAttribute = System.Runtime.CompilerServices.InternalsVisibleToAttribute;
+#endif
+'@
+    Assert-AuditResult 'Build friends accept one matching friend per Editor configuration across files' 0 (Invoke-FixtureAudit $root)
+
+    $root = New-AuditFixture
+    $info = Join-Path $root "$buildDir/Selection/AssemblyInfo.cs"
+    $text = (Get-Content -LiteralPath $info -Raw).Replace('"SampleGame.Tests.Editor"', '"sampleGame.Tests.Editor"')
+    Set-Content -LiteralPath $info -Value $text -NoNewline
+    Assert-AuditResult 'Build friends reject a missing ordinal name' 1 (Invoke-FixtureAudit $root) `
+        '\[検査10\] OneStarMaker\.Build\.Selection の必須 friend が無い: SampleGame\.Tests\.Editor'
+
+    $root = New-AuditFixture
+    Remove-Item -LiteralPath (Join-Path $root "$buildDir/Materialization/AssemblyInfo.cs")
+    Assert-AuditResult 'Build friends require AssemblyInfo' 1 (Invoke-FixtureAudit $root) `
+        '\[検査10\] OneStarMaker\.Build\.Materialization の .*AssemblyInfo\.cs が無い'
+
+    $root = New-AuditFixture
+    Remove-Item -LiteralPath (Join-Path $root "$buildDir/Selection/OneStarMaker.Build.Selection.asmdef")
+    Assert-AuditResult 'Build friends require the expected asmdef' 1 (Invoke-FixtureAudit $root) `
+        '\[検査10\] OneStarMaker\.Build\.Selection の asmdef は .*Selection\.asmdef に一意に必要'
+
+    $root = New-AuditFixture
+    Write-FixtureFile $root 'unity/Assets/Unexpected/Other.asmdef' '{"name":"OneStarMaker.Build.Materialization"}'
+    Assert-AuditResult 'Build friends reject the same assembly at a second location' 1 (Invoke-FixtureAudit $root) `
+        '\[検査10\] OneStarMaker\.Build\.Materialization の asmdef は .*Other\.asmdef'
 
     Write-Host "contract-audit fixtures: $passed passed"
 }

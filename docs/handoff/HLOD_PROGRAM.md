@@ -13,7 +13,7 @@
 
 **複数の detail 群を一つの遠景表現で覆う必要性は、どの観測で示せるか。その前に、既存のより小さな方法で問題を解決できるか。** HLOD を作ること自体を完了条件にしない。問題が再現しない、または最小の代替策で解決すれば、pilot を実施せず program を閉じられる。
 
-現在の `LoadRadius = 375` / `UnloadRadius = 550` と Player camera の far clip `2000` は遠景欠落を調べるきっかけであり、実画像で欠落を観測した証拠ではない。`docs/streaming/STREAMING_CURRENT_SPEC.md` の T-07〜T-09（Play 実証・telemetry・受入判定）は未了である。Architecture §21 / §24 の HLOD / Proxy / RenderWorld の将来予約を、現在の実装や pilot 採用判断として読まない。
+現在の `LoadRadius = 375` / `UnloadRadius = 550` と Player camera の far clip `2000` は遠景欠落を調べるきっかけであり、実画像で欠落を観測した証拠ではない。[Architecture §21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#10-実装チケット) の T-07〜T-09 は S-9 の範囲で完了した。基準値と観測の範囲は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) にある。HLOD / Proxy / RenderWorld の実証と pilot の採否はこの program の各 Gate で判断する。
 
 確認済みの責務境界:
 

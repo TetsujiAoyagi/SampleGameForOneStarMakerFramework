@@ -7,6 +7,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
+using OneStarMaker.Runtime.Telemetry;
 using Unity.Loading;
 using UnityEngine;
 using OneStarMaker.Runtime.BuildContent.Distribution;
@@ -471,7 +472,12 @@ namespace OneStarMaker.Runtime.BuildContent
             finally { CompleteOperation(); }
         }
 
-        public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
+        private bool _playStopping;
+
+        public UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
+            => LoadSceneAsync(sceneIdentity, representation, options, ct, null);
+
+        public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct, ContentSceneLoadProbe? probe)
         {
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
@@ -485,12 +491,24 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(sceneIdentity, BuildContentKind.Scene, representation);
                 selected = layer;
                 var native = layer.Native;
-                var operation = native.LoadSceneAsync(entry, options);
-                var scene = await AwaitThroughObserver(operation, ct, abandoned => native.UnloadSceneAsync(abandoned));
+                probe?.NativeStarted();
+                IBackendScene scene;
+                try
+                {
+                    var operation = native.LoadSceneAsync(entry, options);
+                    scene = await AwaitThroughObserver(operation, ct, abandoned => CleanupAbandonedScene(native, abandoned));
+                    probe?.NativeEnded();
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch
+                {
+                    probe?.NativeEnded();
+                    throw;
+                }
                 if (ct.IsCancellationRequested)
                 {
-                    try { await native.UnloadSceneAsync(scene); }
-                    catch (Exception) { _failedCleanups.Add(() => native.UnloadSceneAsync(scene)); }
+                    try { await CleanupAbandonedScene(native, scene); }
+                    catch (Exception) { _failedCleanups.Add(() => CleanupAbandonedScene(native, scene)); }
                     Interlocked.Decrement(ref _liveTokens);
                     ct.ThrowIfCancellationRequested();
                 }
@@ -505,6 +523,10 @@ namespace OneStarMaker.Runtime.BuildContent
             }
             finally { CompleteOperation(); }
         }
+
+        // Both first cleanup and a queued retry use the current Play stop boundary.
+        private UniTask CleanupAbandonedScene(IContentNativeDirectory native, IBackendScene scene)
+            => _playStopping ? UniTask.CompletedTask : native.UnloadSceneAsync(scene);
 
         public async UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
         {
@@ -695,8 +717,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 try
                 {
                     await _backend.UnloadSceneAsync(_inner!);
-                    _inner = null;
-                    _release();
+                    ReleaseAfterShutdown();
                     _unloadCompletion = null;
                     completion.TrySetResult();
                 }
@@ -753,6 +774,7 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public void CompletePlayStop()
         {
+            _playStopping = true;
             // 供給の worker は待たない（取得の途中の worker は取消を見て自分の thread で lease を返す）。
             StopSupply();
             _evictCache?.Invoke();

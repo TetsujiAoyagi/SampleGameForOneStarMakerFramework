@@ -137,6 +137,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(file.originRoot, Is.EqualTo(_origin));
             Assert.That(file.units.Select(x => x.name + "=" + x.identity), Does.Contain("Season_Spring=" + Revision + ".u.Season_Spring"));
             Assert.That(file.unitOwners.Select(x => x.unit), Does.Contain("Season_Spring"));
+            Assert.That(file.commonDefinitionAssets, Is.EqualTo(1));
             Assert.That(file.layoutIssues, Is.Empty);
 
             Assert.That(File.ReadAllBytes(versionOne), Is.EqualTo(before), "版 1 の結果 file の bytes は変わらない");
@@ -181,14 +182,18 @@ namespace SampleGame.Tests.Editor.Build
                 var dependencies = new List<BuildDependencySnapshot>();
                 var tags = new Dictionary<string, IReadOnlyList<BuildTag>>();
                 var n = 0;
-                void Add(BuildContentCandidate candidate, string path)
+                void Add(BuildContentCandidate candidate, string path, params BuildDependencyEntry[] dependenciesOfRoot)
                 {
                     candidates.Add(candidate);
                     tags[candidate.StableKey] = new[] { ScenePayloadMappingPolicy.Tag("Full") };
-                    dependencies.Add(new BuildDependencySnapshot(candidate.PhysicalKey, path, new[] { new BuildDependencyEntry(candidate.PhysicalKey, path) }));
+                    dependencies.Add(new BuildDependencySnapshot(candidate.PhysicalKey, path,
+                        new[] { new BuildDependencyEntry(candidate.PhysicalKey, path) }.Concat(dependenciesOfRoot)));
                 }
                 string G() => (++n).ToString("x32");
-                Add(ScenePayloadMappingPolicy.Candidate("OutGameScene", "Full", G(), "Assets/SampleGame/OutGame/OutGameScene.unity"), "Assets/SampleGame/OutGame/OutGameScene.unity");
+                var outGameDefinition = G();
+                const string outGameScene = "Assets/SampleGame/OutGame/OutGameScene.unity";
+                Add(ScenePayloadMappingPolicy.Candidate("OutGameScene", "Full", G(), outGameScene), outGameScene,
+                    new BuildDependencyEntry(outGameDefinition, "Assets/SampleGame/OutGame/OutGameScene.asset"));
                 if (_withInGameRoot)
                     Add(ScenePayloadMappingPolicy.Candidate("PlayerScene", "Full", G(), "Assets/SampleGame/InGame/InGameSession/PlayerScene/PlayerScene.unity"),
                         "Assets/SampleGame/InGame/InGameSession/PlayerScene/PlayerScene.unity");
@@ -201,7 +206,7 @@ namespace SampleGame.Tests.Editor.Build
                 var full = new[] { "Full" };
                 var nodes = new[]
                 {
-                    new BuildGraphNode("OutGameScene", null, none, BuildGraphLoad.Always, full),
+                    new BuildGraphNode("OutGameScene", null, none, BuildGraphLoad.Always, full, Array.Empty<BuildGraphAttachedAsset>(), outGameDefinition),
                     new BuildGraphNode("InGameScene", null, new[] { "PlayerScene", "Season_Spring" }, BuildGraphLoad.OnDemand, none),
                     new BuildGraphNode("PlayerScene", "InGameScene", none, BuildGraphLoad.Always, full),
                     new BuildGraphNode("Season_Spring", "InGameScene", new[] { "Spring_A" }, BuildGraphLoad.OnDemand, none),

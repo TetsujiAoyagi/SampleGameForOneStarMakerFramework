@@ -153,8 +153,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
     }
 
     /// <summary>
-    /// 写した K1a の契約の例 21 件と await の地図 15 件の期待（HANDOFF §5 の (a)）。期待は K1a §5 の表の期待の文の全部の項を、
-    /// 比べる語彙の述語に写した物で、.NET の k1a-copy:&lt;id&gt; が既定の中核の adapter の写しに当てる（AC-2 の (3)）。
+    /// 写した契約の例 21 件と await の地図 15 件の期待。元の例の期待の文の全部の項を、
+    /// 比べる語彙の述語に写した物で、.NET の k1a-copy:&lt;id&gt; が中核の adapter の写しに当てる。
     /// 歩の番号は ComparisonCases.K1aCopies の歩の列の番号（0 から）。
     /// </summary>
     internal static class KernelCopyExpectations
@@ -184,7 +184,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 E(4, "A は ReleaseFailed で終わり、要求は「失敗」と解放の例外の両方で決着する", v => v.EndedWith("A#0", "ReleaseFailed")
                     && v.Outcome("r0") == "NotReady(Failed)+RF"),
                 E(4, "名前 A は隔離になる", v => v.Quarantined("A")),
-                E(5, "次の Add(A) は拒否され、個体は増えない", v => v.Outcome("r1") == "Rejected" && v.Labels().SequenceEqual(new[] { "A#0" })),
+                E(5, "次の Add(A) は拒否され、個体は増えない", v => v.Outcome("r1") == "Rejected(ReleaseFailed by A)" && v.Labels().SequenceEqual(new[] { "A#0" })),
             },
             ["required_child_failure_fails_parent"] = new[]
             {

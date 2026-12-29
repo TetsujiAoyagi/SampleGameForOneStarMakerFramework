@@ -123,6 +123,7 @@ public static class TelemetryRecordExportMapper
             6 => "StreamingStats",
             7 => "FrameInterval",
             8 => "AssetRetention",
+            9 => "LoadProbe",
             _ => "Unknown",
         };
 
@@ -162,6 +163,15 @@ public static class TelemetryRecordExportMapper
             FramesUnder41667 = payload.FramesUnder41667,
             FramesUnder58333 = payload.FramesUnder58333,
             FramesAtLeast58333 = payload.FramesAtLeast58333,
+            FramesAtLeast16667 = payload.FramesAtLeast16667,
+            FramesAtLeast33334 = payload.FramesAtLeast33334,
+            ProbeSequence = payload.ProbeSequence,
+            QueueMicroseconds = payload.QueueMicroseconds,
+            NativeStartMicroseconds = payload.NativeStartMicroseconds,
+            NativeMicroseconds = payload.NativeMicroseconds,
+            GateClosedUpdates = payload.GateClosedUpdates,
+            ActivatedCount = payload.ActivatedCount,
+            LoadingAfterRemovalMicroseconds = payload.LoadingAfterRemovalMicroseconds,
             TriggerProducerSequence = payload.TriggerProducerSequence,
             SnapshotSequence = payload.SnapshotSequence,
             ObservationRestarted = payload.ObservationRestarted,

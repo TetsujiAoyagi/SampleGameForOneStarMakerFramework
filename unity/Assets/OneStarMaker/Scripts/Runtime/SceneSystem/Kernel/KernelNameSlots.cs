@@ -43,6 +43,22 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal IReadOnlyList<KernelInstance> Generations(int name) => _generations[name];
 
+        /// <summary>その名前の、終わっていない個体のうち一番後に作った物（無ければ null）。列は 1 つの名前の個体だけを持つので短い。</summary>
+        internal KernelInstance? LatestOf(int name)
+        {
+            KernelInstance? latest = null;
+            foreach (KernelInstance x in _generations[name])
+            {
+                KernelScanProbe.Look(1);
+                if (latest == null || x.Id > latest.Id)
+                {
+                    latest = x;
+                }
+            }
+
+            return latest;
+        }
+
         internal bool IsFree(int name) => _states[name] == KernelSlotState.Free;
 
         internal bool IsQuarantined(int name) => _states[name] == KernelSlotState.Quarantined;
@@ -103,6 +119,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             List<KernelInstance> line = _generations[instance.Name];
             return line.Count > 0 && line[0] == instance;
+        }
+
+        /// <summary>列の先頭の個体（列が空なら null）。枠を待つ個体が、待つ相手として読む。</summary>
+        internal KernelInstance? FirstInLine(int name)
+        {
+            List<KernelInstance> line = _generations[name];
+            return line.Count > 0 ? line[0] : null;
         }
 
         internal void Enqueue(KernelInstance instance)

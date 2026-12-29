@@ -33,6 +33,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         private IReadOnlyList<PlayStateRow> _shownRows = Array.Empty<PlayStateRow>();
         private double _viewExpires;
         private bool _viewInvalidated = true;
+        private (string Root, string Utc, long Version)? _shownCacheStamp;
+        internal (string Root, string Utc, long Version)? LastDrawnCacheStamp { get; private set; }
+        internal string[] LastDrawnCacheRows { get; private set; } = Array.Empty<string>();
 
         [MenuItem("OneStarMaker/Play Entry")]
         private static void OpenFromMenu() => Open(focus: true);
@@ -117,6 +120,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 _shownView = PlayStateReader.Read();
                 _shownRows = PlayStateRows.Build(_shownView);
+                _shownCacheStamp = CacheWindowController.StampFor(_shownView);
                 _viewExpires = EditorApplication.timeSinceStartup + 0.5;
                 _viewInvalidated = false;
             }
@@ -136,6 +140,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     "Discard Player observation location?", "The unreadable observation location will be removed.", "Discard", "Cancel"),
                     PlayerObservationLocation.Session.EraseUnreadable);
 
+            if (read.IsReady && GUILayout.Button("Open Content Delivery")) ContentDeliveryWindow.Open();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             foreach (var section in _shownRows.GroupBy(row => row.Section))
             {
@@ -149,6 +154,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 EditorGUILayout.Space();
             }
             EditorGUILayout.EndScrollView();
+            if (Event.current.type == EventType.Repaint)
+            {
+                LastDrawnCacheStamp = _shownCacheStamp;
+                LastDrawnCacheRows = _shownRows.Where(row => row.Key == "Policy.CacheObservation").Select(row => row.Text).ToArray();
+            }
         }
 
         internal static void DiscardObservation(PlayerObservationLocation location, Func<bool> confirm, Action eraseUnreadable)

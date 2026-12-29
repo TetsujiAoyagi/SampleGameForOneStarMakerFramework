@@ -205,19 +205,8 @@ namespace OneStarMaker.Tests.SceneSystem
             await AssertCleanupFaultTreeEnded(p, children, "AC5(a)");
         });
 
-        /// <summary>AC5 (d): 旧い UnloadScene("P") でも同じ形。旧い Unload は正常に戻る。</summary>
-        [UnityTest]
-        public IEnumerator CleanupFaults_LegacyUnload_ReturnsNormally() => UniTask.ToCoroutine(async () =>
-        {
-            var (p, children) = await BuildCleanupFaultTree();
-            ExpectCleanupFaultLogs();
-
-            Assert.That(await CaptureAsync(Director.UnloadScene("P")), Is.Null, "AC5(d): the legacy unload returns normally");
-            await AssertCleanupFaultTreeEnded(p, children, "AC5(d)");
-        });
-
         /// <summary>
-        /// AC5 (b): 締切の前の子 D の取消の callback（PreLoad に渡った token の登録）と D の AfterUnLoad が投げる。
+        /// AC5 (b): Unity ロードの前の子 D の取消の callback（PreLoad に渡った token の登録）と D の AfterUnLoad が投げる。
         /// D は終わり、Remove(P) は正常に戻り、ログは例外ごとに 1 回。
         /// </summary>
         [UnityTest]
@@ -243,9 +232,9 @@ namespace OneStarMaker.Tests.SceneSystem
             var addD = Scenes.AddChild(p, "D");
             var d = addD.Instance!;
             await WaitAsync("AC5(b) D in PreLoad", () => entered);
-            // 取消の継続（PreLoad の待ちの終わり → 取消の掃除）は Cancel の中で同期に走るので、AfterUnload の記録が先になる。
-            LogAssert.Expect(LogType.Error, CleanupLog("OnAfterUnLoadedImpl", "D", "d AfterUnload fault"));
+            // 取消で PreLoad が同期に戻っても、片付けは取消の callback が全部済んだ後に始まる。
             LogAssert.Expect(LogType.Error, CleanupLog("cancel callback", "D", "d cancel callback fault"));
+            LogAssert.Expect(LogType.Error, CleanupLog("OnAfterUnLoadedImpl", "D", "d AfterUnload fault"));
 
             var end = await Within(Scenes.Remove(p));
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), "AC5(b): Remove(P) returns normally");
@@ -488,8 +477,8 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC6 (e) 相をまたぐ失敗: X &gt; P &gt; C で、C の Unity の unload は成功し、P の Unity の unload が失敗し（P は ReleaseFailed で終端）、
-        /// 次の相で C の ReleaseScene が失敗する。P の WhenEnded の継続から出した Remove(P) は結果の確定まで Pending で、Failed が {P, C}。
+        /// AC6 (e) 段をまたぐ失敗: X &gt; P &gt; C で、C の Unity の unload は成功して C の ReleaseScene が失敗し、P の Unity の
+        /// unload も失敗する。P が終わる時は部分木の結果が決まっているので、P の WhenEnded の継続から出した Remove(P) はその場で決着し、Failed が {P, C}。
         /// Remove(X) の Failed も {P, C}。
         /// </summary>
         [UnityTest]
@@ -501,11 +490,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var c = await StableChild(p, "C");
             _unloadFaults["P"] = new InvalidOperationException("p unity unload fault across phases");
             _assets.Faults["C"] = new InvalidOperationException("c ReleaseScene fault across phases");
+            // P の unload は C の実体が降りた後に始まり、C の ReleaseScene より先に失敗する。P が終わるのは C が終わった後である。
             LogAssert.Expect(LogType.Exception, new Regex("p unity unload fault across phases"));
             LogAssert.Expect(LogType.Exception, new Regex("c ReleaseScene fault across phases"));
 
             SceneRemoval? fromTerminal = null;
-            var settledAtIssue = true;
+            var settledAtIssue = false;
             ObserveTerminal(p, () =>
             {
                 fromTerminal = Scenes.Remove(p);
@@ -515,7 +505,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var ancestor = ReleaseFailed(await CaptureAsync(Scenes.Remove(x).AsUniTask()), "AC6(e') Remove(X)");
             AssertFailedSet(ancestor, "AC6(e') Remove(X)", p, c);
             Assert.That(fromTerminal, Is.Not.Null, "AC6(e'): Remove(P) issued from P's terminal continuation");
-            Assert.That(settledAtIssue, Is.False, "AC6(e'): Remove(P) from P's terminal is pending until the result settles");
+            Assert.That(settledAtIssue, Is.True, "AC6(e'): the whole subtree has ended when P ends, so the result is already settled");
             AssertFailedSet(ReleaseFailed(await CaptureAsync(fromTerminal!.AsUniTask()), "AC6(e') from terminal"), "AC6(e') from terminal", p, c);
             AssertFailedSet(ReleaseFailed(await CaptureAsync(Scenes.Remove(p).AsUniTask()), "AC6(e') later"), "AC6(e') later", p, c);
             LogAssert.NoUnexpectedReceived();

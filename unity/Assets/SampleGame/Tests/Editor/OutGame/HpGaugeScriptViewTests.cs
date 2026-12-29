@@ -193,7 +193,7 @@ namespace SampleGame.Tests.Editor.OutGame
             var resource = ScriptableObject.CreateInstance<SceneResource>();
             try
             {
-                var scene = new HpGaugeScene(resource, new EmptySceneQuery(), null!, NullLoggerFactory.Instance);
+                var scene = new HpGaugeScene(resource, new EmptySceneQuery(), NullLoggerFactory.Instance);
                 typeof(SceneBase).GetField("_uiView", Hidden)!.SetValue(scene, _view);
                 typeof(HpGaugeScene).GetMethod("OnPreUnLoadedImpl", Hidden)!.Invoke(scene, null);
                 Assert.That(runner.State, Is.EqualTo(ScriptCommandRunState.Stopped));

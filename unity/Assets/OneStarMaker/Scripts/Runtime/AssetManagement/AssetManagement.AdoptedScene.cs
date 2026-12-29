@@ -80,6 +80,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         /// <exception cref="InvalidOperationException">預け元が据えられていない。</exception>
         internal async UniTask<ISceneHandle> AdoptSceneAsync(string sceneIdentity, SceneLoadOptions options = default, CancellationToken ct = default)
         {
+            var generation = CaptureSceneLoadGeneration();
             if (string.IsNullOrWhiteSpace(sceneIdentity))
                 throw new ArgumentException("Scene identity is required.", nameof(sceneIdentity));
             var directory = RequireContentDirectory();
@@ -93,9 +94,14 @@ namespace OneStarMaker.Runtime.AssetManagement
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
                     "Scene identity is not reserved by the adopted scene source.", directory.BuildIdentity, directory.Target, sceneIdentity, string.Empty);
 
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+            if (_measuredSceneLoadGate != null) await _measuredSceneLoadGate.EnterExclusiveAsync(ct);
+            else
+#endif
             await _contentSceneLoadGate.WaitAsync(ct);
             try
             {
+                ThrowIfSceneLoadExpired(generation);
                 directory.EnsureAccepting();
                 if (_registry.TryGetScene(sceneIdentity, out var existing) && !existing.IsUnloaded)
                 {
@@ -109,6 +115,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 
                 ct.ThrowIfCancellationRequested();
                 var scene = await source.AcquireAsync(sceneIdentity);
+                ThrowIfSceneLoadExpired(generation);
                 if (ct.IsCancellationRequested)
                 {
                     await source.UnloadAsync(scene);
@@ -119,7 +126,11 @@ namespace OneStarMaker.Runtime.AssetManagement
                 _registry.AddScene(sceneIdentity, entry);
                 return new SceneHandle(sceneIdentity, entry);
             }
+#if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
+            finally { if (_measuredSceneLoadGate != null) _measuredSceneLoadGate.ExitExclusive(); else _contentSceneLoadGate.Release(); }
+#else
             finally { _contentSceneLoadGate.Release(); }
+#endif
         }
 
         /// <summary>

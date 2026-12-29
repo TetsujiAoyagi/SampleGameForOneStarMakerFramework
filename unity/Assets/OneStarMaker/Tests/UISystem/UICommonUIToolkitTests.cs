@@ -234,13 +234,415 @@ namespace OneStarMaker.Tests.UISystem
             return (uiCommon, view, button, documentRoot);
         }
 
+        private GatedFocusToolkitView Open(UICommon ui, string id = "target")
+        {
+            var view = _viewGo!.AddComponent<GatedFocusToolkitView>();
+            view.SetTestRoot(new VisualElement());
+            view.SetLayer(UIView.UILayer.Dialog);
+            ui.AddUIView(id, view, default).GetAwaiter().GetResult();
+            return view;
+        }
+
+        private static void AssertDialog(UICommon ui, VisualElement layer, GatedFocusToolkitView view, int index = 0, string id = "target")
+        {
+            Assert.That(ui.GetUIView(id), Is.SameAs(view));
+            Assert.That(layer[index].name, Is.EqualTo("Blocker_" + id));
+            Assert.That(layer[index].pickingMode, Is.EqualTo(PickingMode.Position));
+            Assert.That(layer[index + 1], Is.SameAs(view.Root));
+        }
+
+        [TestCase("throw")]
+        [TestCase("fault")]
+        [TestCase("cancel")]
+        [TestCase("success")]
+        public void Remove_OutcomeDetachesOwnedObjects(string outcome)
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var before = Open(ui, "before");
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            var after = Open(ui, "after");
+            var blocker = layer[2];
+            void AssertStack()
+            {
+                Assert.That(layer.childCount, Is.EqualTo(6));
+                AssertDialog(ui, layer, before, 0, "before");
+                AssertDialog(ui, layer, view, 2);
+                AssertDialog(ui, layer, after, 4, "after");
+            }
+            AssertStack();
+            ExitProbe.CheckOutcome(outcome, view.Exit, () => ui.RemoveUIView("target"), AssertStack);
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(blocker.parent, Is.Null);
+            Assert.That(view.Root.parent, Is.Null);
+            Assert.That(layer.childCount, Is.EqualTo(4));
+            AssertDialog(ui, layer, before, 0, "before");
+            AssertDialog(ui, layer, after, 2, "after");
+        }
+
+        [Test]
+        public void Remove_FailureThenReopenTargetsNewView()
+        {
+            var (ui, old, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            ui.AddUIView("target", old, default).GetAwaiter().GetResult();
+            AssertDialog(ui, layer, old);
+            old.Exit.ThrowOnCall = true;
+            old.Exit.AssertFailure(ui.RemoveUIView("target"));
+            var next = Open(ui);
+            AssertDialog(ui, layer, next);
+            Assert.That(layer.childCount, Is.EqualTo(2));
+            ui.RemoveUIView("missing").GetAwaiter().GetResult();
+            AssertDialog(ui, layer, next);
+            ui.RemoveUIView("target").GetAwaiter().GetResult();
+            Assert.That(old.Exit.Calls, Is.EqualTo(1));
+            Assert.That(next.Exit.Calls, Is.EqualTo(1));
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Remove_OverlapsFailedAdd(bool addFailsFirst)
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var addError = new System.InvalidOperationException("ViewIn");
+            var enter = view.ViewInCompletionForTest = new UniTaskCompletionSource();
+            var exit = view.Exit.Gate = new UniTaskCompletionSource();
+            var add = ui.AddUIView("target", view, default);
+            var remove = ui.RemoveUIView("target");
+            Assert.That(add.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(remove.Status, Is.EqualTo(UniTaskStatus.Pending));
+            AssertDialog(ui, layer, view);
+            var blocker = layer[0];
+
+            void FailAdd()
+            {
+                enter.TrySetException(addError);
+                Assert.That(Assert.Throws<System.InvalidOperationException>(() => add.GetAwaiter().GetResult()), Is.SameAs(addError));
+            }
+            void FailExit()
+            {
+                exit.TrySetException(view.Exit.Failure);
+                view.Exit.AssertFailure(remove);
+            }
+
+            if (addFailsFirst) FailAdd();
+            else FailExit();
+            Assert.That((addFailsFirst ? remove : add).Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
+            Assert.That(view.Root.parent, Is.Null);
+            Assert.That(blocker.parent, Is.Null);
+            var next = Open(ui);
+            if (addFailsFirst) FailExit();
+            else FailAdd();
+            AssertDialog(ui, layer, next);
+            Assert.That(layer.childCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void Remove_DestroyedDuringExitPreservesFailure()
+            => CheckDestroyedDuringExit(reload: false);
+
+        [Test]
+        public void Reattach_DestroyedDialogKeepsBlockerUntilExit()
+            => CheckDestroyedDuringExit(reload: true);
+
+        private void CheckDestroyedDuringExit(bool reload)
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            var root = view.Root;
+            var probe = view.Exit;
+            probe.Gate = new UniTaskCompletionSource();
+            var pending = ui.RemoveUIView("target");
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            AssertDialog(ui, layer, view);
+
+            bool destroyed = false;
+            view.ViewDestroyed = () => destroyed = true;
+            DestroyView(view);
+            Assert.That(destroyed && view == null, Is.True);
+            Assert.That(root.parent, Is.Null);
+            var blocker = layer[0];
+            if (reload)
+            {
+                var newLayer = ReloadDialogLayer(ui);
+                Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+                Assert.That(blocker.parent, Is.SameAs(newLayer));
+                Assert.That(blocker.pickingMode, Is.EqualTo(PickingMode.Position));
+                Assert.That(newLayer.childCount, Is.EqualTo(1));
+                Assert.That(root.parent, Is.Null);
+                Assert.That(layer.childCount, Is.Zero);
+                layer = newLayer;
+            }
+            probe.Gate.TrySetException(probe.Failure);
+            probe.AssertFailure(pending);
+            Assert.That(blocker.parent, Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
+            AssertDialog(ui, layer, Open(ui));
+        }
+
+        private static void DestroyView(UIToolkitView view)
+        {
+            // EditMode ではライフサイクル試験と同じ方法で基底の OnDestroy を通す。
+            typeof(UIToolkitView).GetMethod("OnDestroy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(view, null);
+            Object.DestroyImmediate(view);
+        }
+
+        [Test]
+        public void Reattach_DestroyedDuringLayerQueryKeepsBlockerLayer()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            var root = view.Root;
+            var blocker = panel.Q("Layer-Dialog")[0];
+            var probe = view.Exit;
+            probe.Gate = new UniTaskCompletionSource();
+            var pending = ui.RemoveUIView("target");
+            view.OnLayer = () =>
+            {
+                view.OnLayer = null;
+                view.SetLayer(UIView.UILayer.Background);
+                DestroyView(view);
+            };
+
+            var layer = ReloadDialogLayer(ui);
+            Assert.That(view == null, Is.True);
+            Assert.That(pending.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(blocker.parent, Is.SameAs(layer));
+            Assert.That(layer.childCount, Is.EqualTo(1));
+            Assert.That(root.parent, Is.Null);
+
+            probe.Gate.TrySetException(probe.Failure);
+            probe.AssertFailure(pending);
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(blocker.parent, Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
+        }
+
+        [Test]
+        public void Add_ReentrantRemovalLeavesNoOrphans()
+        {
+            var (ui, _, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var view = _viewGo!.AddComponent<GatedFocusToolkitView>();
+            var tree = ScriptableObject.CreateInstance<VisualTreeAsset>();
+            try
+            {
+                view.AssignVisualTreeAssetForEditor(tree);
+                view.SetLayer(UIView.UILayer.Dialog);
+                view.Exit.ThrowOnCall = true;
+                GatedFocusToolkitView? next = null;
+                view.OnCreated = () =>
+                {
+                    Assert.That(ui.GetUIView("target"), Is.SameAs(view));
+                    view.Exit.AssertFailure(ui.RemoveUIView("target"));
+                    next = Open(ui);
+                };
+                ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+                Assert.That(view.Exit.Calls, Is.EqualTo(1));
+                Assert.That(view.Root.parent, Is.Null);
+                Assert.That(layer.childCount, Is.EqualTo(2));
+                Assert.That(view.Entries, Is.Zero);
+                Assert.That(view.FocusRequests, Is.Zero);
+                AssertDialog(ui, layer, next!);
+            }
+            finally
+            {
+                Object.DestroyImmediate(tree);
+            }
+        }
+
+        [Test]
+        public void Add_FailureBeforeEntryLeavesNoEntry()
+        {
+            var (ui, _, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var view = _viewGo!.AddComponent<GatedFocusToolkitView>();
+            var tree = ScriptableObject.CreateInstance<VisualTreeAsset>();
+            try
+            {
+                view.AssignVisualTreeAssetForEditor(tree);
+                view.SetLayer(UIView.UILayer.Dialog);
+                var failure = new System.InvalidOperationException("OnRootCreated");
+                view.OnCreated = () =>
+                {
+                    Assert.That(ui.GetUIView("target"), Is.SameAs(view));
+                    throw failure;
+                };
+                var add = ui.AddUIView("target", view, default);
+                Assert.That(Assert.Throws<System.InvalidOperationException>(() => add.GetAwaiter().GetResult()), Is.SameAs(failure));
+
+                Assert.That(view.Entries, Is.Zero);
+                Assert.That(view.Exit.Calls, Is.Zero);
+                Assert.That(ui.GetUIView("target"), Is.Null);
+                Assert.That(view.Root.parent, Is.Null);
+                Assert.That(layer.childCount, Is.Zero);
+                var next = Open(ui);
+                AssertDialog(ui, layer, next);
+                Assert.That(layer.childCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                Object.DestroyImmediate(tree);
+            }
+        }
+
+        [Test]
+        public void Remove_ReopenedDuringDetachKeepsRoot()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            AssertDialog(ui, layer, view);
+            var blocker = layer[0];
+            var reopened = 0;
+            blocker.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                reopened++;
+                ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            });
+            ui.RemoveUIView("target").GetAwaiter().GetResult();
+
+            Assert.That(reopened, Is.EqualTo(1));
+            Assert.That(blocker.parent, Is.Null);
+            AssertReopened(ui, layer, view);
+        }
+
+        [Test]
+        public void Add_ReopenedDuringAttachKeepsRoot()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            var reopened = false;
+            view.Root.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                // 開き直しでも同じ Root が付くので、最初の通知だけで再入する。
+                if (reopened) return;
+                reopened = true;
+                ui.RemoveUIView("target").GetAwaiter().GetResult();
+                ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            });
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+
+            Assert.That(reopened, Is.True);
+            // 通知が接続の途中に届けば、入場まで進むのは開き直した登録だけになる。
+            Assert.That(view.Entries, Is.EqualTo(1));
+            AssertReopened(ui, layer, view);
+        }
+
+        private static void AssertReopened(UICommon ui, VisualElement layer, GatedFocusToolkitView view)
+        {
+            Assert.That(layer.childCount, Is.EqualTo(2));
+            AssertDialog(ui, layer, view);
+            // 親が正しくても、通知の後の処理が panel の接続だけを失わせることがある。
+            Assert.That(layer.panel, Is.Not.Null);
+            Assert.That(view.Root.panel, Is.SameAs(layer.panel));
+            Assert.That(layer[0].panel, Is.SameAs(layer.panel));
+
+            ui.RemoveUIView("target").GetAwaiter().GetResult();
+            Assert.That(ui.GetUIView("target"), Is.Null);
+            Assert.That(view.Root.parent, Is.Null);
+            Assert.That(layer.childCount, Is.Zero);
+        }
+
+        [Test]
+        public void Reattach_RemovalKeepsFollowingEntries()
+            => CheckReattach(reopen: false);
+
+        [Test]
+        public void Reattach_ReopenedDialogStaysAboveFollowingEntries()
+            => CheckReattach(reopen: true);
+
+        private void CheckReattach(bool reopen)
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            var oldLayer = panel.Q("Layer-Dialog");
+            var blocker = oldLayer[0];
+            var first = Open(ui, "first");
+            var second = Open(ui, "second");
+            GatedFocusToolkitView? next = null;
+            view.Exit.ThrowOnCall = true;
+            view.OnLayer = () =>
+            {
+                view.OnLayer = null;
+                view.Exit.AssertFailure(ui.RemoveUIView("target"));
+                Assert.That(ui.GetUIView("target"), Is.Null);
+                if (reopen) next = Open(ui);
+            };
+            var layer = ReloadDialogLayer(ui);
+
+            Assert.That(view.Exit.Calls, Is.EqualTo(1));
+            Assert.That(blocker.parent, Is.Null);
+            Assert.That(view.Root.parent, Is.Null);
+            Assert.That(oldLayer.childCount, Is.Zero);
+            Assert.That(layer.childCount, Is.EqualTo(reopen ? 6 : 4));
+            AssertDialog(ui, layer, first, 0, "first");
+            AssertDialog(ui, layer, second, 2, "second");
+            if (reopen) AssertDialog(ui, layer, next!, 4);
+            else Assert.That(ui.GetUIView("target"), Is.Null);
+        }
+
+        private VisualElement ReloadDialogLayer(UICommon ui)
+        {
+            var replacement = new VisualElement();
+            typeof(UICommon).GetMethod("OnPanelReload", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(ui, new object[] { _uiCommonGo.GetComponent<PanelRenderer>(), replacement, 1 });
+            return replacement.Q("Layer-Dialog");
+        }
+
+        [Test]
+        public void Remove_SecondFinishesFirst()
+        {
+            var (ui, view, _, panel) = CreatePanelFocusView();
+            var layer = panel.Q("Layer-Dialog");
+            ui.AddUIView("target", view, default).GetAwaiter().GetResult();
+            var first = view.Exit.Overlap(() => ui.RemoveUIView("target"));
+            Assert.That(layer.childCount, Is.Zero);
+            var next = Open(ui);
+            view.Exit.FinishFirst(first);
+            AssertDialog(ui, layer, next);
+            Assert.That(layer.childCount, Is.EqualTo(2));
+        }
+
         // UniTask remains in the Editor test assembly; shared TestSupport stays dependency-free.
         private sealed class GatedFocusToolkitView : TestToolkitView
         {
             public UniTaskCompletionSource? ViewInCompletionForTest { get; set; }
+            public readonly ExitProbe Exit = new();
+            public System.Action? OnCreated;
+            public System.Action? OnLayer;
+            public int Entries;
+            public int FocusRequests;
+
+            protected override void OnRootCreated(VisualElement root) => OnCreated?.Invoke();
+
+            public override UILayer GetUILayer()
+            {
+                OnLayer?.Invoke();
+                return base.GetUILayer();
+            }
+
+            protected override string? InitialFocusElementName
+            {
+                get
+                {
+                    FocusRequests++;
+                    return base.InitialFocusElementName;
+                }
+            }
+
+            public override UniTask ViewOut() => Exit.Invoke();
 
             public override async UniTask ViewIn(CancellationToken ct)
             {
+                Entries++;
                 if (ViewInCompletionForTest != null)
                 {
                     await ViewInCompletionForTest.Task.AttachExternalCancellation(ct);

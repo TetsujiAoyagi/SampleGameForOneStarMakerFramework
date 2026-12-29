@@ -2,6 +2,7 @@
 
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.AssetManagement;
@@ -41,6 +42,26 @@ namespace OneStarMaker.Tests.AssetManagement
             };
             _assetManagement = CreateAssetManagementWithCache();
         }
+
+        [UnityTest]
+        public IEnumerator Cache_CanceledToken_LeavesTheCachedAssetInPlace() => UniTask.ToCoroutine(async () =>
+        {
+            var key = AssetKey.FromAddress("Assets/Prefabs/CanceledHit.prefab");
+            _assetManagement.Release(await _assetManagement.LoadAssetAsync<GameObject>(key, AssetOwner.Manual));
+            using var source = new CancellationTokenSource();
+            source.Cancel();
+
+            System.OperationCanceledException? canceled = null;
+            try { await _assetManagement.LoadAssetAsync<GameObject>(key, AssetOwner.Manual, source.Token); }
+            catch (System.OperationCanceledException ex) { canceled = ex; }
+
+            Assert.That(canceled, Is.Not.Null);
+            Assert.That(canceled!.CancellationToken, Is.EqualTo(source.Token));
+            Assert.That(_assetManagement.GetOwners(key), Is.Empty);
+            Assert.That(_backend.ReleaseCallCount, Is.EqualTo(0));
+            await _assetManagement.LoadAssetAsync<GameObject>(key, AssetOwner.Manual);
+            Assert.That(_backend.LoadAssetCallCount, Is.EqualTo(1), "cache から取れる");
+        });
 
         [UnityTest]
         public IEnumerator Cache_LoadReleaseLoad_ReusesBackendWithoutRelease() => UniTask.ToCoroutine(async () =>

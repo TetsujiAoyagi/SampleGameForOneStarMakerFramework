@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
@@ -110,11 +111,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 var set = group.Record?.contentSet ?? string.Empty;
                 if (group.Kept)
                 {
-                    results.Add(new ContentDeleteResult(group.Liveness == ContentReservationLiveness.Live ? ContentDeleteStatus.DeferredBusy : ContentDeleteStatus.Undetermined,
-                        group.Guid, group.Liveness == ContentReservationLiveness.Live
-                            ? "A live install owns this reservation (" + group.RecordState + " record)."
-                            : "The liveness of this reservation cannot be judged; it is kept.",
-                        ContentCacheArea.Staging, set, Relative(group.DirectoryPath ?? group.LockPath ?? group.RecordPath!)));
+                    results.Add(StagingKept(group));
                     continue;
                 }
                 // 死んだ予約: staging → 記録の一時 file → 記録 → 生存の file の残り（持ち主が落ちれば DeleteOnClose で普通は無い）。
@@ -123,25 +120,37 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
+        private ContentDeleteResult StagingKept(ContentStagingGroup group)
+            => new(group.Liveness == ContentReservationLiveness.Live ? ContentDeleteStatus.DeferredBusy : ContentDeleteStatus.Undetermined,
+                group.Guid, group.Liveness == ContentReservationLiveness.Live
+                    ? "A live install owns this reservation (" + group.RecordState + " record)."
+                    : "The liveness of this reservation cannot be judged; it is kept.",
+                ContentCacheArea.Staging, group.Record?.contentSet ?? "",
+                Relative(group.DirectoryPath ?? group.LockPath ?? group.RecordPath ?? group.TemporaryPaths[0]));
+
         // (2) 印の読める tombstone は元の path の削除の lease を取ってから消す（元の identity を取り直して登録中なら待つ）。
         // 印の読めない tombstone は lease 無しで消す（tombstone の path は登録できないので、登録・読みの lease の対象にならない）。
         private void SweepTombstones(List<ContentDeleteResult> results)
         {
             foreach (var item in ListOrThrow(Path.Combine(_root, "tombstone")))
+                results.Add(SweepTombstoneItem(item));
+        }
+
+        private ContentDeleteResult SweepTombstoneItem(string item, Func<bool>? checkGeneration = null, Action<string>? beforeChange = null)
+        {
+            var marker = Directory.Exists(item) ? ReadTombstoneMarker(item) : null;
+            ContentDeletionLease? lease = null;
+            if (marker != null && !ContentRevisionGate.TryAcquireDelete(marker.revision, marker.target, marker.contentPath, out lease, out var rejection))
+                return Rejected(marker.revision, rejection, ContentCacheArea.Tombstone, marker.contentSet, Relative(item));
+
+            using (lease)
             {
-                var marker = Directory.Exists(item) ? ReadTombstoneMarker(item) : null;
-                if (marker == null)
-                {
-                    results.Add(DeleteLeftover(item, ContentCacheArea.Tombstone, Path.GetFileName(item), string.Empty, null));
-                    continue;
-                }
-                if (!ContentRevisionGate.TryAcquireDelete(marker.revision, marker.target, marker.contentPath, out var lease, out var rejection))
-                {
-                    results.Add(Rejected(marker.revision, rejection, ContentCacheArea.Tombstone, marker.contentSet, Relative(item)));
-                    continue;
-                }
-                try { results.Add(DeleteLeftover(item, ContentCacheArea.Tombstone, marker.revision, marker.contentSet, DeleteTombstone)); }
-                finally { lease!.Dispose(); }
+                var key = marker?.revision ?? Path.GetFileName(item);
+                var set = marker?.contentSet ?? "";
+                if (checkGeneration != null && !checkGeneration())
+                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, key, "The tombstone changed after enumeration.",
+                        ContentCacheArea.Tombstone, set, Relative(item));
+                return DeleteLeftover(item, ContentCacheArea.Tombstone, key, set, marker == null ? null : DeleteTombstone, beforeChange);
             }
         }
 
@@ -159,19 +168,23 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         // staging・tombstone・写しの物理の削除。削除の前の安全の確認（reparse point を含まない、root の包含）が成り立たなければ消さない。
-        private ContentDeleteResult DeleteLeftover(string item, ContentCacheArea area, string key, string contentSet, Action<string>? deleteDirectory)
+        private ContentDeleteResult DeleteLeftover(string item, ContentCacheArea area, string key, string contentSet,
+            Action<string>? deleteDirectory, Action<string>? beforeChange = null)
         {
             var relative = Relative(item);
             try
             {
                 if (!SafeToDelete(item, out var reason))
                     return new ContentDeleteResult(ContentDeleteStatus.Undetermined, key, reason, area, contentSet, relative);
-                if (Directory.Exists(item))
+                var directory = Directory.Exists(item);
+                beforeChange?.Invoke(item);
+                if (directory)
                 {
                     if (deleteDirectory != null) deleteDirectory(item);
                     else Directory.Delete(item, true);
                 }
                 else File.Delete(item);
+                ContentCacheLog.Add(relative, area + " cleanup", renamed: false, removed: true);
                 return new ContentDeleteResult(ContentDeleteStatus.Deleted, key, area + " cleanup completed.", area, contentSet, relative);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException)
@@ -241,23 +254,23 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var directory = Path.Combine(_root, "control");
             if (!Directory.Exists(directory)) return;
             foreach (var item in ListOrThrow(directory))
+                if (CanSweepControl(item)) results.Add(DeleteLeftover(item, ContentCacheArea.Control, Path.GetFileName(item), string.Empty, null));
+        }
+
+        private bool CanSweepControl(string item)
+        {
+            if (Directory.Exists(item)) return false;
+            return ContentCacheDamage.ClassifyControlName(Path.GetFileName(item)) switch
             {
-                if (Directory.Exists(item)) continue;
-                var name = Path.GetFileName(item);
-                var kind = ContentCacheDamage.ClassifyControlName(name);
-                var remove = kind switch
-                {
-                    ContentControlFile.Temporary => true,
-                    // この版が退役させた保護の記録（前の版の known-good.json）。製品の書き手が無かったので、失う保護の意思は無い。
-                    ContentControlFile.Retired => true,
-                    ContentControlFile.Roots => ReadRootsFile().Verdict == ContentCacheVerdict.Confirmed,
-                    ContentControlFile.Usage => ReadUsageFile().Verdict == ContentCacheVerdict.Confirmed,
-                    ContentControlFile.Budget => ReadBudgetFile().Verdict == ContentCacheVerdict.Confirmed,
-                    ContentControlFile.LastSweep => ReadLastSweepFile().Verdict == ContentCacheVerdict.Confirmed,
-                    _ => false,
-                };
-                if (remove) results.Add(DeleteLeftover(item, ContentCacheArea.Control, name, string.Empty, null));
-            }
+                ContentControlFile.Temporary => true,
+                // known-good.json は製品の書き手を持たず、この版で退役した。
+                ContentControlFile.Retired => true,
+                ContentControlFile.Roots => ReadRootsFile().Verdict == ContentCacheVerdict.Confirmed,
+                ContentControlFile.Usage => ReadUsageFile().Verdict == ContentCacheVerdict.Confirmed,
+                ContentControlFile.Budget => ReadBudgetFile().Verdict == ContentCacheVerdict.Confirmed,
+                ContentControlFile.LastSweep => ReadLastSweepFile().Verdict == ContentCacheVerdict.Confirmed,
+                _ => false,
+            };
         }
 
         /// <summary>
@@ -327,7 +340,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 呼び手は同じ process の読みの lease を、これを呼ぶ前に返しておく（読みの台帳が自分の削除を拒むため）。
         /// installed の path が空いたが tombstone が残った時は <see cref="ContentDeleteStatus.DeleteFailed"/>（残りは次の sweep の (2) が消す）。
         /// </summary>
-        internal ContentDeleteResult QuarantineUnsafe(string set, string revision, ContentQuarantineMode mode, string? expectedDigest)
+        internal ContentDeleteResult QuarantineUnsafe(string set, string revision, ContentQuarantineMode mode, string? expectedDigest,
+            Func<bool>? checkGeneration = null)
         {
             var root = Path.Combine(_root, "installed", set, revision);
             var relative = Relative(root);
@@ -341,14 +355,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (mode == ContentQuarantineMode.Verified)
                     throw new InvalidOperationException("The verified quarantine hashes outside the cache lock; use QuarantineVerified.");
                 string digest = string.Empty;
+                var auditReason = "Explicit clear under the deletion lease.";
                 if (mode != ContentQuarantineMode.Explicit)
                 {
                     // 古い判定の結果や reason の文字列を削除の許可にしない。lease の下でやり直した判定（構造だけ。hash しない）が確定した破損の時だけ消す。
                     var again = ClassifyInstalledUnsafe(set, revision, expectedDigest, verifyContent: false, takeReadLease: false);
                     if (again.Verdict != ContentCacheVerdict.Confirmed) return NotQuarantined(set, revision, again, relative);
                     digest = again.Receipt?.manifestSha256 ?? string.Empty;
+                    auditReason = again.Reason;
                 }
-                return QuarantineHeldUnsafe(set, revision, digest, mode == ContentQuarantineMode.Explicit ? "Cleared." : "Quarantined.");
+                return QuarantineHeldUnsafe(set, revision, digest, mode == ContentQuarantineMode.Explicit ? "Cleared." : "Quarantined.",
+                    checkGeneration: checkGeneration, auditReason: auditReason);
             }
             finally { lease!.Dispose(); }
         }
@@ -371,16 +388,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 隔離の区間の中身（呼び手が削除の lease と transaction を持つ）: 削除の前の安全の確認、tombstone への rename、利用の行の削除、物理の削除を
         /// 1 つの区間で行う（区間の長さは 1 つの entry の物理の削除の長さ）。投げない。
         /// </summary>
-        internal ContentDeleteResult QuarantineHeldUnsafe(string set, string revision, string digest, string deletedReason, long section = 0)
+        internal ContentDeleteResult QuarantineHeldUnsafe(string set, string revision, string digest, string deletedReason, long section = 0,
+            Func<bool>? checkGeneration = null, string? auditReason = null)
         {
             var root = Path.Combine(_root, "installed", set, revision);
             var relative = Relative(root);
+            var renamed = false;
             try
             {
                 QuarantineSectionEntered?.Invoke(section);
                 if (!SafeToDelete(root, out var unsafeReason))
                     return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, unsafeReason, ContentCacheArea.Installed, set, relative);
-                DeleteEntry(root, set, revision, digest);
+                if (checkGeneration != null && !checkGeneration())
+                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, "The entry changed after enumeration.",
+                        ContentCacheArea.Installed, set, relative);
+                DeleteEntry(root, set, revision, digest, auditReason ?? deletedReason, out renamed);
                 // 隔離・明示の削除も、同じ transaction で利用の行を消す（取り直した entry に古い分類を渡さない）。
                 ForgetUsageRowUnsafe(set, revision);
                 QuarantineSectionLeaving?.Invoke(section);
@@ -388,9 +410,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException or ArgumentException)
             {
-                var freed = !Directory.Exists(root);
                 return new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, revision,
-                    (freed ? "The entry was moved to a tombstone that could not be removed: " : "") + ex.Message, ContentCacheArea.Installed, set, relative);
+                    (renamed ? "The entry was moved to a tombstone that could not be removed: " : "") + ex.Message, ContentCacheArea.Installed, set, relative);
             }
         }
 
@@ -398,8 +419,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 全 hash を含む隔離（<see cref="Verify"/>）: 削除の lease を取り（待たない。拒まれたら <see cref="ContentDeleteStatus.DeferredBusy"/>）、
         /// lease の中・cache の lock の外で判定をやり直し、確定した破損の時だけ 1 つの短い区間で隔離する。呼び手は lock を持たない。
         /// </summary>
-        internal ContentDeleteResult QuarantineVerified(string set, string revision, string? expectedDigest)
+        internal ContentDeleteResult QuarantineVerified(string set, string revision, string? expectedDigest,
+            Func<bool>? sameGeneration = null, Func<bool>? checkGeneration = null, CancellationToken token = default)
         {
+            using var events = ContentCacheLog.Begin("Verify");
             var root = Path.Combine(_root, "installed", set, revision);
             var relative = Relative(root);
             if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision))
@@ -409,11 +432,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             try
             {
                 QuarantineLeaseAcquired?.Invoke(root);
+                if (sameGeneration != null && !sameGeneration())
+                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, "The entry changed after the read lease was released.",
+                        ContentCacheArea.Installed, set, relative);
+                token.ThrowIfCancellationRequested();
                 var again = ClassifyInstalledUnsafe(set, revision, expectedDigest, verifyContent: true, takeReadLease: false);
                 if (again.Verdict != ContentCacheVerdict.Confirmed) return NotQuarantined(set, revision, again, relative);
                 var digest = again.Receipt?.manifestSha256 ?? string.Empty;
-                try { return Execute(section => QuarantineHeldUnsafe(set, revision, digest, "Quarantined.", section)); }
-                catch (ContentDeliveryException ex)
+                try { return Execute(section => QuarantineHeldUnsafe(set, revision, digest, "Quarantined.", section, checkGeneration, again.Reason), token); }
+                catch (ContentDeliveryException ex) when (checkGeneration == null)
                 {
                     return new ContentDeleteResult(ex.Code == ContentDeliveryFailureCode.Busy ? ContentDeleteStatus.DeferredBusy : ContentDeleteStatus.DeleteFailed,
                         revision, ex.Message, ContentCacheArea.Installed, set, relative);
@@ -423,8 +450,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         // tombstone へ rename してから物理に消す。rename は 1 点なので、途中で落ちても installed には完成した entry か無いかのどちらかが残る。
-        private void DeleteEntry(string root, string set, string revision, string digest)
+        // Verification can stop after rename and inject a physical failure without changing the recovery path.
+        internal Action<string>? BeforePhysicalRemoval { get; set; }
+
+        private void DeleteEntry(string root, string set, string revision, string digest, string reason, out bool renamed)
         {
+            renamed = false;
             var tombRoot = Path.Combine(_root, "tombstone", Guid.NewGuid().ToString("N"));
             // 移し先の置き場（tombstone/）そのものが junction なら、installed の entry を cache の外へ移してしまう（source の側の SafeToDelete は移し先を見ない）。
             RequireWritablePlace(tombRoot);
@@ -436,7 +467,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             };
             ContentDeliveryFiles.WriteJson(Path.Combine(tombRoot, "marker.json"), marker);
             MoveDirectory(root, Path.Combine(tombRoot, "revision"));
-            DeleteTombstone(tombRoot);
+            renamed = true;
+            var removed = false;
+            try
+            {
+                BeforePhysicalRemoval?.Invoke(tombRoot);
+                DeleteTombstone(tombRoot);
+                removed = true;
+            }
+            finally { ContentCacheLog.Add(Relative(root), reason, renamed: true, removed); }
         }
 
         private static void DeleteTombstone(string directory)
@@ -668,20 +707,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         private void WriteLastSweep(IReadOnlyList<ContentDeleteResult> results)
         {
-            try
-            {
-                ReplaceControlFile(ContentCacheDamage.LastSweepName, new SweepFile
-                {
-                    version = 1,
-                    utc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-                    results = results.Select(x => new SweepItem
-                    {
-                        status = x.Status.ToString(), area = x.Area.ToString(), contentSet = x.ContentSet, key = x.Key, path = x.Path, reason = x.Reason,
-                    }).ToArray(),
-                });
-            }
+            try { WriteLastSweepUnsafe(results); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException) { /* 記録は写しで、失敗を取得へ伝えない */ }
         }
+
+        private void WriteLastSweepUnsafe(IReadOnlyList<ContentDeleteResult> results)
+            => ReplaceControlFile(ContentCacheDamage.LastSweepName, new SweepFile
+            {
+                version = 1,
+                utc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                results = results.Select(x => new SweepItem
+                {
+                    status = x.Status.ToString(), area = x.Area.ToString(), contentSet = x.ContentSet, key = x.Key, path = x.Path, reason = x.Reason,
+                }).ToArray(),
+            });
 
         private ContentCacheSweepRecord? ReadLastSweep()
         {

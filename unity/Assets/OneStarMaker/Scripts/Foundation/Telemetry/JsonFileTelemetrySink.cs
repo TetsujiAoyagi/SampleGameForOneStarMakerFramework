@@ -110,7 +110,8 @@ namespace OneStarMaker.Foundation.Telemetry
                 " payloadSceneOwnerRows={PayloadSceneOwnerRows} payloadBindOwnerRows={PayloadBindOwnerRows} payloadSceneOwnerOmissionReason={PayloadSceneOwnerOmissionReason} payloadBindOwnerOmissionReason={PayloadBindOwnerOmissionReason}" +
                 " payloadOwnerRefs={PayloadOwnerRefs} payloadCacheState={PayloadCacheState} payloadCacheEntries={PayloadCacheEntries} payloadDirectoryState={PayloadDirectoryState}" +
                 " payloadDirectorySessionState={PayloadDirectorySessionState} payloadAttachedSessions={PayloadAttachedSessions} payloadRegisteredSessions={PayloadRegisteredSessions} payloadLiveTokens={PayloadLiveTokens}" +
-                " payloadUnreleasedLayers={PayloadUnreleasedLayers} payloadPendingOperations={PayloadPendingOperations} payloadFailedCleanups={PayloadFailedCleanups} payloadReservationReturnConfirmed={PayloadReservationReturnConfirmed}",
+                " payloadUnreleasedLayers={PayloadUnreleasedLayers} payloadPendingOperations={PayloadPendingOperations} payloadFailedCleanups={PayloadFailedCleanups} payloadReservationReturnConfirmed={PayloadReservationReturnConfirmed}" +
+                " payloadFramesAtLeast16667={PayloadFramesAtLeast16667} payloadFramesAtLeast33334={PayloadFramesAtLeast33334} payloadProbeSequence={PayloadProbeSequence} payloadQueueMicroseconds={PayloadQueueMicroseconds} payloadNativeStartMicroseconds={PayloadNativeStartMicroseconds} payloadNativeMicroseconds={PayloadNativeMicroseconds} payloadGateClosedUpdates={PayloadGateClosedUpdates} payloadActivatedCount={PayloadActivatedCount} payloadLoadingAfterRemovalMicroseconds={PayloadLoadingAfterRemovalMicroseconds}",
                 name,
                 kind,
                 schemaVersion,
@@ -150,7 +151,9 @@ namespace OneStarMaker.Foundation.Telemetry
                 producerSequence,
                 unityFrameAtStart,
                 unityFrameAtEnd,
-                record.Payload.StreamingStats.ObservationMicroseconds,
+                record.Payload.Shape == TelemetryPayloadShape.FrameInterval
+                    ? record.Payload.FrameInterval.ObservationMicroseconds
+                    : record.Payload.StreamingStats.ObservationMicroseconds,
                 record.Payload.StreamingStats.DetailSequence,
                 record.Payload.StreamingStats.Tick,
                 record.Payload.StreamingStats.DirectorObservationId,
@@ -205,7 +208,16 @@ namespace OneStarMaker.Foundation.Telemetry
                 record.Payload.AssetRetention.UnreleasedLayers,
                 record.Payload.AssetRetention.PendingOperations,
                 record.Payload.AssetRetention.FailedCleanups,
-                record.Payload.AssetRetention.ReservationReturnConfirmed);
+                record.Payload.AssetRetention.ReservationReturnConfirmed,
+                record.Payload.FrameInterval.FramesAtLeast16667,
+                record.Payload.FrameInterval.FramesAtLeast33334,
+                record.Payload.LoadProbe.ProbeSequence,
+                record.Payload.LoadProbe.QueueMicroseconds,
+                record.Payload.LoadProbe.NativeStartMicroseconds,
+                record.Payload.LoadProbe.NativeMicroseconds,
+                record.Payload.LoadProbe.GateClosedUpdates,
+                record.Payload.LoadProbe.ActivatedCount,
+                record.Payload.LoadProbe.LoadingAfterRemovalMicroseconds);
         }
 
         /// <inheritdoc />

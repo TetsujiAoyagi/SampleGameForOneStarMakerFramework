@@ -43,6 +43,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             rows.Add(new(nameof(view.Policy), nameof(view.Policy.Pin), "Pin", view.Policy.Pin, summary: false));
             rows.Add(new(nameof(view.Policy), nameof(view.Policy.Base), "Base", view.Policy.Base, summary: false));
             rows.Add(new(nameof(view.Policy), nameof(view.Policy.CacheRoot), "Cache Root", view.Policy.CacheRoot, summary: false));
+            rows.Add(new(nameof(view.Policy), nameof(view.Policy.CacheObservation), "Cache Observation", view.Policy.CacheObservation, summary: true));
             rows.Add(new(nameof(view.Policy), nameof(view.Policy.Budget), "Budget", view.Policy.Budget, summary: false));
             rows.Add(new(nameof(view.Policy), nameof(view.Policy.ContentSet), "Content Set", view.Policy.ContentSet, summary: false));
             rows.Add(new(nameof(view.Policy), nameof(view.Policy.Representation), "Representation", view.Policy.Representation, summary: false));

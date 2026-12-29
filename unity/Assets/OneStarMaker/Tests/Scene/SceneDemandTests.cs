@@ -2,18 +2,20 @@
 
 using System;
 using System.Collections;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>
     /// 生成の需要と取り下げ（AC3〜AC5・AC18）、保留の消費（AC6）、Remove の待ち（AC10）を、実 Director の合成の木で見る。
-    /// 需要は外部の要求から数え、締切は NecessaryAlways の群ごと（群の根の Unity ロードの開始）に決まる。
+    /// 需要は外部の要求から数え、最後の要求が居なくなった個体は、どの段に在っても今の段の戻りの後で終わる。
     /// </summary>
     [TestFixture]
     public sealed class SceneDemandTests : SceneOperationTestBase
@@ -36,7 +38,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         // ─── AC3 ───
 
-        /// <summary>AC3-a: 同じ個体に合流した A・B のうち A を締切の前に取り下げる。A は取り下げの時点で OCE、B は Ready。生成 1・掃除 0。</summary>
+        /// <summary>AC3-a: 同じ個体に合流した A・B のうち A をUnity ロードの前に取り下げる。A は取り下げの時点で OCE、B は Ready。生成 1・掃除 0。</summary>
         [UnityTest]
         public IEnumerator WithdrawOneOfTwo_OtherGetsReady()
             => UniTask.ToCoroutine(async () => await WithdrawOneOfTwo(withdrawFirst: true));
@@ -96,7 +98,8 @@ namespace OneStarMaker.Tests.SceneSystem
             using var ctsA = new CancellationTokenSource();
             var a = Scenes.Add("Cell_A", ctsA.Token);
             var b = Scenes.Add("Cell_B");
-            await WaitAsync("AC4 season loading", () => StateIs("Season", SceneState.Loading) && StateIs("Cell_B", SceneState.PreLoaded));
+            await WaitAsync("AC4 season loading", () => StateIs("Season", SceneState.Loading));
+            Assert.That(b.Instance != null && b.Status == SceneRequestStatus.Pending, Is.True, "Cell_B is accepted and waits for the season");
             ctsA.Cancel();
             Assert.That(await CaptureAsync(a.AsUniTask()), Is.InstanceOf<OperationCanceledException>());
 
@@ -157,7 +160,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         // ─── AC5 ───
 
-        /// <summary>AC5-a: 唯一の要求を締切の前に取り下げると、取消の掃除で終わる（Withdrawn、Ready に達していない）。</summary>
+        /// <summary>AC5-a: 唯一の要求をUnity ロードの前に取り下げると、取消の掃除で終わる（Withdrawn、Ready に達していない）。</summary>
         [UnityTest]
         public IEnumerator SoleWithdraw_BeforePoNR_CancelCleanup()
             => UniTask.ToCoroutine(async () =>
@@ -172,16 +175,15 @@ namespace OneStarMaker.Tests.SceneSystem
             var end = await Within(request.Instance!.WhenEnded);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
             Assert.That(end.ReachedReady, Is.False);
-            Assert.That(await Within(request.Instance.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC5-a: legacy CancelCleanedUp");
             Assert.That(Director.ContainsScene("Solo"), Is.False);
         });
 
         /// <summary>
-        /// AC5-b: 締切の後に唯一の要求を取り下げると、Ready まで進め、Ready の後に Framework が撤去する（Withdrawn、ReachedReady）。
+        /// AC5-b: 実体のロードの間に唯一の要求を取り下げると、今の段の戻りの後で Framework が外す（Withdrawn、Ready には達しない）。
         /// 不合格例: 載ったまま（SS-0 の B6）。
         /// </summary>
         [UnityTest]
-        public IEnumerator SoleWithdraw_AfterPoNR_ReadyThenRemoved()
+        public IEnumerator SoleWithdraw_WhileLoading_EndsWithoutReady()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -200,18 +202,21 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(request.AsUniTask()), Is.InstanceOf<OperationCanceledException>());
 
             gate.TrySetResult();
-            await WaitAsync("AC5-b removed after Ready", () => request.Instance!.WhenEnded.Status == UniTaskStatus.Succeeded);
+            await WaitAsync("AC5-b removed after the running stage", () => request.Instance!.WhenEnded.Status == UniTaskStatus.Succeeded);
             var end = await Within(request.Instance!.WhenEnded);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
-            Assert.That(end.ReachedReady, Is.True);
-            Assert.That(stabled, Is.EqualTo(1), "AC5-b: OnStabled once");
-            Assert.That(await Within(request.Instance.Ended), Is.EqualTo(SceneLifetimeEnd.Removed), "AC5-b: legacy Removed");
+            Assert.That(end.ReachedReady, Is.False);
+            Assert.That(stabled, Is.EqualTo(0), "AC5-b: no entry hook after the withdrawal");
+            Assert.That(UnloadCount("Solo"), Is.EqualTo(1), "AC5-b: what was loaded is returned once");
             Assert.That(Director.ContainsScene("Solo"), Is.False);
         });
 
-        /// <summary>AC5-c: 締切の後に取り下げた後、Ready の前に新しい Add が来ると、撤去されず新しい要求が同じ個体の Ready を受ける。</summary>
+        /// <summary>
+        /// AC5-c: 実体のロードの間に取り下げた後の新しい Add は、閉じた個体に合流せず次の世代になる。前の個体は Withdrawn で終わって実体を
+        /// 1 回返し、次の世代は Ready になって残る。
+        /// </summary>
         [UnityTest]
-        public IEnumerator WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance()
+        public IEnumerator WithdrawWhileLoading_NewAdd_GetsNextGeneration()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -222,15 +227,17 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync("AC5-c loading", () => StateIs("Solo", SceneState.Loading));
             cts.Cancel();
             var renewed = Scenes.Add("Solo");
-            Assert.That(renewed.Instance, Is.SameAs(withdrawn.Instance), "AC5-c: the reservation is undone (same instance)");
+            Assert.That(renewed.Instance, Is.Not.SameAs(withdrawn.Instance), "AC5-c: a closed instance is not joined");
 
             gate.TrySetResult();
             var instance = await Within(renewed);
-            await HoldAsync("AC5-c kept", () => instance.IsAvailable && Director.IsSceneStable("Solo") && UnloadCount("Solo") == 0);
+            Assert.That(instance, Is.SameAs(renewed.Instance));
+            Assert.That((await Within(withdrawn.Instance!.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Withdrawn));
+            await HoldAsync("AC5-c kept", () => instance.IsAvailable && Director.IsSceneStable("Solo") && UnloadCount("Solo") == 1);
         });
 
         /// <summary>
-        /// AC5-d: 共有の祖先 S を A が作り、B が先に S の Unity ロードを始めた後に A が取り下げても、S は取り消されない（締切は群ごと）。
+        /// AC5-d: 共有の祖先 S を A が作り、S の Unity ロードの間に A が取り下げても、B が求めているので S は取り消されない。
         /// </summary>
         [UnityTest]
         public IEnumerator SharedAncestorLoadStartedByOther_NotCanceled()
@@ -240,25 +247,18 @@ namespace OneStarMaker.Tests.SceneSystem
                 ("S", null, LoadType.OnDemand),
                 ("CellA", "S", LoadType.OnDemand),
                 ("CellB", "S", LoadType.OnDemand));
-            var cellAGate = new UniTaskCompletionSource();
-            Factory.OnCreated = created =>
-            {
-                if (IsScene(created, "CellA"))
-                {
-                    created.PreLoadAction = _ => cellAGate.Task;
-                }
-            };
             var ancestorGate = new UniTaskCompletionSource();
             Director.SceneLoadGates["S"] = ancestorGate;
 
             using var ctsA = new CancellationTokenSource();
             var a = Scenes.Add("CellA", ctsA.Token);
-            await WaitAsync("AC5-d CellA preloading", () => StateIs("CellA", SceneState.PreLoading));
             var b = Scenes.Add("CellB");
-            await WaitAsync("AC5-d S loading by B", () => StateIs("S", SceneState.Loading));
+            await WaitAsync("AC5-d S loading", () => StateIs("S", SceneState.Loading));
+            Assert.That(b.Instance!.Parent, Is.SameAs(a.Instance!.Parent), "AC5-d: both are under the S that A created");
+            Assert.That(StateIs("CellA", SceneState.PreLoading) || StateIs("CellB", SceneState.PreLoading), Is.False,
+                "the cells start after S is active");
 
             ctsA.Cancel();
-            cellAGate.TrySetResult();
             ancestorGate.TrySetResult();
             await Within(b);
             Assert.That(CountEvents("CancelCleanedUp:S"), Is.EqualTo(0), "AC5-d: S is not canceled");
@@ -269,10 +269,10 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// AC5-e: NecessaryAlways の子 N を持つ P への唯一の要求を、P の Unity ロードの gate の間に取り下げる。
-        /// 群 {P, N} が締切の後なので、P と N は Ready に達してから Withdrawn で終わる。N を先に取り消さない（D1）。
+        /// P と N は Ready を待たずに、P の段の戻りの後で一緒に終わる（P は Withdrawn、N は ParentRemoved）。P が読んだ実体は 1 回返る。
         /// </summary>
         [UnityTest]
-        public IEnumerator NecessaryGroup_WithdrawDuringParentUnityLoad_ReadyThenWithdrawn()
+        public IEnumerator NecessaryGroup_WithdrawDuringParentUnityLoad_EndsWithoutReady()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
@@ -285,18 +285,22 @@ namespace OneStarMaker.Tests.SceneSystem
             cts.Cancel();
             Assert.That(await CaptureAsync(request.AsUniTask()), Is.InstanceOf<OperationCanceledException>());
 
+            await HoldAsync("AC5-e: P waits for its running stage", () => request.Instance!.WhenEnded.Status == UniTaskStatus.Pending);
             gate.TrySetResult();
             var parentEnd = await Within(request.Instance!.WhenEnded);
             var childEnd = await Within(child.WhenEnded);
             Assert.That(parentEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
-            Assert.That(parentEnd.ReachedReady, Is.True, "AC5-e: P reached Ready");
-            Assert.That(childEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
-            Assert.That(childEnd.ReachedReady, Is.True, "AC5-e: N reached Ready");
-            Assert.That(CountEvents("CancelCleanedUp:N"), Is.EqualTo(0), "AC5-e: N is not canceled first");
+            Assert.That(parentEnd.ReachedReady, Is.False, "AC5-e: P does not go on to Ready");
+            Assert.That(childEnd.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
+            Assert.That(childEnd.ReachedReady, Is.False, "AC5-e: N does not go on to Ready");
+            Assert.That(CountEvents("Ready:P") + CountEvents("Ready:N"), Is.EqualTo(0));
+            Assert.That(UnloadCount("P"), Is.EqualTo(1), "AC5-e: what P loaded is returned once");
+            Assert.That(UnloadCount("N"), Is.EqualTo(0), "AC5-e: N had loaded nothing");
+            Assert.That(Director.ContainsScene("P") || Director.ContainsScene("N"), Is.False);
         });
 
         /// <summary>
-        /// AC5-f: 締切の前に取り下げた要求の OCE の継続から同期に同じ名前を Add すると、次の世代（別の参照）になり、
+        /// AC5-f: Unity ロードの前に取り下げた要求の OCE の継続から同期に同じ名前を Add すると、次の世代（別の参照）になり、
         /// 出し直した要求は Withdrawn を受けない（P1・T5）。
         /// </summary>
         [UnityTest]
@@ -332,14 +336,14 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(instance.HasReachedReady, Is.True, "AC5-f: the reissued request is Ready");
             var oldEnd = await Within(first.Instance!.WhenEnded);
             Assert.That(oldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
-            Assert.That(await Within(first.Instance.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp));
+            Assert.That(oldEnd.ReachedReady, Is.False);
         });
 
         // ─── AC6 ───
 
-        /// <summary>AC6-a: IncrementalAlways の子に締切の後の Remove を出すと、子の Ready で消費されて撤去される（Removed）。保留 0。</summary>
+        /// <summary>AC6-a: IncrementalAlways の子を実体のロードの間に Remove すると、今の段の後で外れる（Removed）。親は残る。</summary>
         [UnityTest]
-        public IEnumerator PendingUnload_ConsumedAtReady_IncrementalChild()
+        public IEnumerator RemoveWhileLoading_IncrementalChild_EndsAfterTheRunningStage()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("I", "P", LoadType.IncrementalAlways));
@@ -349,12 +353,14 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync("AC6-a I loading", () => StateIs("I", SceneState.Loading));
             var child = Director.GetCurrentInstance("I")!;
             var removal = Scenes.Remove(child);
+            await HoldAsync("AC6-a waits for the running stage", () => !removal.IsSettled);
             gate.TrySetResult();
             var end = await Within(removal);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
-            Assert.That(end.ReachedReady, Is.True, "AC6-a: removed at its Ready");
+            Assert.That(end.ReachedReady, Is.False, "AC6-a: removed without reaching Ready");
+            Assert.That(UnloadCount("I"), Is.EqualTo(1), "AC6-a: what I loaded is returned once");
             Assert.That(Director.ContainsScene("I"), Is.False);
-            Assert.That(Director.HasPendingUnload("I"), Is.False);
+            Assert.That(Director.Find("I") is { IsClosing: true }, Is.False);
             Assert.That(Director.IsSceneStable("P"), Is.True);
         });
 
@@ -388,12 +394,12 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(childAtParentLoaded, Is.True, "AC6-b: the child is there at the parent's OnLoaded");
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
             Assert.That(Director.IsSceneStable("P"), Is.True, "AC6-b: the parent stays");
-            Assert.That(Director.HasPendingUnload("N"), Is.False);
+            Assert.That(Director.Find("N") is { IsClosing: true }, Is.False);
         });
 
-        /// <summary>AC6-c: 祖先として作られた親に締切の後の Remove を出すと、祖先の Ready で消費される。子孫は ParentRemoved。</summary>
+        /// <summary>AC6-c: 祖先として作られた親を実体のロードの間に Remove すると、今の段の後で外れる。子孫は ParentRemoved。</summary>
         [UnityTest]
-        public IEnumerator PendingUnload_ConsumedAtReady_AutoCreatedAncestor()
+        public IEnumerator RemoveWhileLoading_AutoCreatedAncestor_EndsAfterTheRunningStage()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("S", null, LoadType.OnDemand), ("C", "S", LoadType.OnDemand));
@@ -403,10 +409,12 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync("AC6-c S loading", () => StateIs("S", SceneState.Loading));
             var ancestor = Director.GetCurrentInstance("S")!;
             var removal = Scenes.Remove(ancestor);
+            await HoldAsync("AC6-c waits for the running stage", () => !removal.IsSettled);
             gate.TrySetResult();
             var end = await Within(removal);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
-            Assert.That(end.ReachedReady, Is.True, "AC6-c: removed at its Ready");
+            Assert.That(end.ReachedReady, Is.False, "AC6-c: removed without reaching Ready");
+            Assert.That(UnloadCount("S"), Is.EqualTo(1), "AC6-c: what S loaded is returned once");
             var failure = await CaptureAsync(request.AsUniTask());
             Assert.That(failure, Is.InstanceOf<SceneNotReadyException>());
             Assert.That(((SceneNotReadyException)failure!).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "AC6-c: the descendant is ParentRemoved");
@@ -415,7 +423,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         // ─── AC10 ───
 
-        /// <summary>AC10-a: 締切の前のロード中の相手への Remove は、gate の解放と取消の掃除の後に Removed で戻る。</summary>
+        /// <summary>AC10-a: Unity ロードの前のロード中の相手への Remove は、gate の解放と取消の掃除の後に Removed で戻る。</summary>
         [UnityTest]
         public IEnumerator RemoveLoading_BeforePoNR_WaitsEnded()
             => UniTask.ToCoroutine(async () =>
@@ -437,9 +445,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Director.ContainsScene("Solo"), Is.False);
         });
 
-        /// <summary>AC10-b: 締切の後のロード中の相手への Remove は、Ready の後の撤去の Ended まで Pending。</summary>
+        /// <summary>AC10-b: 実体のロード中の相手への Remove は、今の段が戻って個体が終わるまで Pending。要求は NotReady（Removed）。</summary>
         [UnityTest]
-        public IEnumerator RemoveLoading_AfterPoNR_WaitsEnded()
+        public IEnumerator RemoveWhileLoading_WaitsForTheEnd()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
@@ -449,12 +457,15 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync("AC10-b loading", () => StateIs("Solo", SceneState.Loading));
             var removal = Scenes.Remove(request.Instance!);
             var waiting = removal.AsUniTask();
-            await HoldAsync("AC10-b waits Ready and removal", () => waiting.Status == UniTaskStatus.Pending);
+            await HoldAsync("AC10-b waits for the running stage", () => waiting.Status == UniTaskStatus.Pending);
             gate.TrySetResult();
             var end = await Within(removal);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
-            Assert.That(end.ReachedReady, Is.True);
-            Assert.That(await CaptureAsync(request.AsUniTask()), Is.Null, "AC10-b: the request is Ready (T9)");
+            Assert.That(end.ReachedReady, Is.False);
+            var failure = await NotReadyAsync(request);
+            Assert.That(failure.End.Reason, Is.EqualTo(SceneEndReason.Removed), "AC10-b: the request ends with the removal");
+            Assert.That(failure.End.Failure, Is.Null);
+            Assert.That(UnloadCount("Solo"), Is.EqualTo(1), "AC10-b: what was loaded is returned once");
             Assert.That(Director.ContainsScene("Solo"), Is.False);
         });
 
@@ -480,11 +491,11 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// T4・表の 7: P の Unity ロードの間に唯一の要求を取り下げ（P は撤去の予約）、その後に P の子 C を名前で Add する。
-        /// 受理の時 P はまだ Active でないが、閉包が P へ広がった時に需要を評価し直して予約を解く。P と C は Ready に達して残る。
+        /// T4・表の 7: P の Unity ロードの間に唯一の要求を取り下げ、その後に P の子 C を名前で Add する。
+        /// 取り下げで閉じた P は残らないので、C は親の離脱で拒否される。P が終わった後の Add は、新しい P の下で Ready になって残る。
         /// </summary>
         [UnityTest]
-        public IEnumerator ReservedAncestor_NameOnlyChildAdd_LiftsReservation()
+        public IEnumerator WithdrawnAncestor_NameOnlyChildAdd_IsRejectedUntilItEnds()
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
@@ -496,19 +507,29 @@ namespace OneStarMaker.Tests.SceneSystem
             cts.Cancel();
             Assert.That(await CaptureAsync(parent.AsUniTask()), Is.InstanceOf<OperationCanceledException>());
 
-            var child = Scenes.Add("C");
+            var early = Scenes.Add("C");
+            Assert.That(early.Status, Is.EqualTo(SceneRequestStatus.Rejected));
+            Assert.That(early.Rejection, Is.EqualTo(SceneRejectReason.ParentLeaving), "T4: the withdrawn P takes no child");
             gate.TrySetResult();
-            var c = await Within(child);
+            var withdrawnEnd = await Within(parent.Instance!.WhenEnded);
+            Assert.That(withdrawnEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn));
+            Assert.That(withdrawnEnd.ReachedReady, Is.False);
+            Assert.That(UnloadCount("P"), Is.EqualTo(1), "T4: what P loaded is returned once");
+
+            var c = await Within(Scenes.Add("C"));
             var p = c.Parent!;
-            Assert.That(p, Is.SameAs(parent.Instance), "T4: C is under the reserved P");
+            Assert.That(p, Is.Not.SameAs(parent.Instance), "T4: C is under the next P");
             Assert.That(p.HasReachedReady, Is.True);
             await HoldAsync("T4 P and C stay", () => p.IsAvailable && c.IsAvailable && p.WhenEnded.Status == UniTaskStatus.Pending);
-            Assert.That(CountEvents("Removed:P") + CountEvents("Removed:C"), Is.EqualTo(0), "T4: the new child's demand lifts P's reservation");
+            Assert.That(CountEvents("Removed:P") + CountEvents("Removed:C"), Is.EqualTo(0));
         });
 
         // ─── AC18 ───
 
-        /// <summary>AC18-a: 親 P への要求と、P の NA の子 N への要求が、どちらも締切の前に取り下げる。P と N は取消の掃除で終わる（残数 0）。</summary>
+        /// <summary>
+        /// AC18-a: 親 P への要求と、P の NA の子 N への要求を、P から順に取り下げる。P は N を求める要求で残り、N の取り下げで P が閉じ、
+        /// N は P に連れられて終わる（残数 0）。
+        /// </summary>
         [UnityTest]
         public IEnumerator MutualDemand_BothWithdrawnBeforePoNR_BothCleaned()
             => UniTask.ToCoroutine(async () =>
@@ -537,11 +558,9 @@ namespace OneStarMaker.Tests.SceneSystem
             var parentEnd = await Within(p.WhenEnded);
             var childEnd = await Within(n.WhenEnded);
             Assert.That(parentEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "AC18-a: P ends Withdrawn");
-            Assert.That(childEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "AC18-a: N ends Withdrawn");
+            Assert.That(childEnd.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "AC18-a: N leaves with P");
             Assert.That(parentEnd.ReachedReady || childEnd.ReachedReady, Is.False, "AC18-a: neither reached Ready");
-            Assert.That(await Within(p.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC18-a: P was cancel-cleaned");
-            Assert.That(await Within(n.Ended), Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC18-a: N was cancel-cleaned");
-            await WaitAsync("AC18-a nothing left", () => Director.InFlightOperationCount == 0 && Director.LatestGenerationCount == 0);
+            await WaitAsync("AC18-a nothing left", () => Director.OpenStageCount == 0 && Director.OpenRequestCount == 0 && Director.LiveGenerationCount == 0);
         });
 
         /// <summary>AC18-b: IncrementalAlways の子は、親が Ready に達した後も、親が生きている間は回収されない。</summary>
@@ -596,6 +615,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 await HoldAsync(label + " P keeps loading", () => !parent.IsClosing && Director.ContainsScene("P"));
                 if (mode == "fail")
                 {
+                    // P の失敗を待つ要求は無いので、片付けの終わりにログだけが出る。
+                    LogAssert.Expect(LogType.Exception, new Regex(Regex.Escape(fault.Message)));
                     loadedGate.TrySetResult();
                     var parentEnd = await Within(parent.WhenEnded);
                     Assert.That(parentEnd.Reason, Is.EqualTo(SceneEndReason.Failed), label);

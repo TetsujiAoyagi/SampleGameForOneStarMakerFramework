@@ -66,6 +66,15 @@ public sealed class TelemetryExportPayload
     public int? FramesUnder41667 { get; init; }
     public int? FramesUnder58333 { get; init; }
     public int? FramesAtLeast58333 { get; init; }
+    public int? FramesAtLeast16667 { get; init; }
+    public int? FramesAtLeast33334 { get; init; }
+    public long? ProbeSequence { get; init; }
+    public long? QueueMicroseconds { get; init; }
+    public long? NativeStartMicroseconds { get; init; }
+    public long? NativeMicroseconds { get; init; }
+    public int? GateClosedUpdates { get; init; }
+    public int? ActivatedCount { get; init; }
+    public long? LoadingAfterRemovalMicroseconds { get; init; }
     public long? TriggerProducerSequence { get; init; }
 
     public long? SnapshotSequence { get; init; }

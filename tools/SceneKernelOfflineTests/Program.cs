@@ -15,7 +15,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
     /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
     /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
-    /// `--group k1a|k1a-incremental|k1a-chain|k1a-grid|k1b|k1b-grid-abandon|k1b-siblings|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
+    /// `--group k1a|k1a-incremental|k1a-chain|k1a-grid|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
     /// k2a-wide は所要が長いので、この群を選んだ時だけ流す（引数なしの run と CI には入らない）。
     /// `--list` は選ばれる検査の id だけを出して、検査を流さない。
     /// </summary>
@@ -39,21 +39,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 else if (args[i] == "--list") listOnly = true;
                 else if (args[i] == "--dump-kernel" && i + 1 < args.Length)
                 {
-                    // K1b の台本を中核の adapter で流し、写しを出す（原因を絞る時だけ使う。検査ではない）。
-                    // 2 つ目の引数は default（既定）・today・delta-<Δ>。省けば default。
+                    // 台本を中核の adapter で流し、写しを出す（原因を絞る時だけ使う。検査ではない）。
                     string script = args[++i];
-                    string which = i + 1 < args.Length ? args[++i] : "default";
-                    var rows = new OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder();
-                    KernelContractVariant? v = which == "default" ? (KernelContractVariant?)null
-                        : OneStarMaker.Tests.SceneSystem.KernelComparison.Variants.Today(which == "today" ? null : which.Substring(6), rows);
                     Console.Write(OneStarMaker.Tests.SceneSystem.KernelComparison.KernelDriver
-                        .Run(OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.ById(script), v).Dump());
-                    Console.WriteLine("rows: " + string.Join(" ", rows.Rows));
+                        .Run(OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.ById(script)).Dump());
                     return 0;
                 }
                 else if (args[i] == "--write-generated")
                 {
-                    // 生成した台本の file を作り直す（HANDOFF K1b §2.3 の「台本の生成」）。
+                    // 生成した台本の file を作り直す。
                     (List<KernelScriptGenerator.Collector> cs, string? err) = KernelScriptGenerator.Collect();
                     if (err != null)
                     {
@@ -70,18 +64,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     return KernelCostChecks.MeasureCost();
                 }
-                else if (args[i] == "--rows")
-                {
-                    foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
-                    {
-                        Console.WriteLine(c.Id + ": " + string.Join(" ", OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonPairs.RowsUsed(c)));
-                    }
-
-                    return 0;
-                }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b|k2a|k2a-wide] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated | --measure-cost");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k2a|k2a-wide] [--list] | --dump-kernel <台本の id> | --write-generated | --measure-cost");
                     return 2;
                 }
             }
@@ -110,7 +95,24 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Report("case:foreign_instance_rejected", KernelContractCases.ForeignInstancesRejected());
             }
 
-            foreach (ContractCase c in KernelContractCases.All())
+            if (Want("case:tag_marks_what_the_add_created"))
+            {
+                Report("case:tag_marks_what_the_add_created", KernelBoundaryCases.TagMarksWhatTheAddCreated());
+            }
+
+            if (Want("case:closed_facts_stop_everything"))
+            {
+                Report("case:closed_facts_stop_everything", KernelBoundaryCases.ClosedFactsStopEverything());
+            }
+
+            if (Want("case:over_limit_continues")) Report("case:over_limit_continues", KernelBoundaryCases.OverLimitContinues());
+            if (Want("case:port_exception_does_not_restart"))
+            {
+                Report("case:port_exception_does_not_restart", KernelBoundaryCases.PortExceptionDoesNotRestart());
+            }
+
+            if (Want("case:dispose_inside_scope_create")) Report("case:dispose_inside_scope_create", KernelBoundaryCases.DisposeInsideScopeCreate());
+            foreach (ContractCase c in KernelContractCases.All().Concat(KernelBoundaryCases.All()))
             {
                 string id = "case:" + c.Id;
                 if (!Want(id)) continue;
@@ -126,6 +128,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             foreach ((string id, Func<(string? Error, string Stats)> run) in KernelCostChecks.All())
+            {
+                if (!Want(id)) continue;
+                (string? err, string stats) = run();
+                if (err == null) Pass(id, stats);
+                else Fail(id, stats + "\n    " + err, null);
+            }
+
+            foreach ((string id, Func<(string? Error, string Stats)> run) in KernelRecheckChecks.All())
             {
                 if (!Want(id)) continue;
                 (string? err, string stats) = run();
@@ -155,11 +165,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
+            // 台本の元になるシナリオでは、同じ探索で台本の候補も集める（gen-sync が使う）。
+            var collectors = new Dictionary<string, KernelScriptGenerator.Collector>();
             foreach (ScenarioSpec s in KernelScenarios.All())
             {
                 string id = "explore:" + s.Id;
                 if (!Want(id)) continue;
-                ExploreResult r = KernelExplorer.Explore(s);
+                KernelScriptGenerator.Collector? collector = Array.IndexOf(KernelScriptGenerator.Scenarios, s.Id) >= 0
+                    ? new KernelScriptGenerator.Collector(s) : null;
+                ExploreResult r = KernelExplorer.Explore(s, collector);
+                if (collector != null && r.Status == "PASS") collectors[s.Id] = collector;
                 string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
                 string stats = Stats(r) + " " + goals;
                 if (r.Status == "PASS")
@@ -177,7 +192,24 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
-            // K1b: 写した K1a の契約の例と await の地図を、既定の中核の adapter で流し、写した期待を当てる（台本の写しと adapter の照合）。
+            if (Want("gen-sync"))
+            {
+                var sw = Stopwatch.StartNew();
+                (List<KernelScriptGenerator.Collector> list, string? err) = KernelScriptGenerator.Collect(collectors);
+                err ??= KernelScriptGenerator.Sync(list);
+                string stats = "scripts=" + list.Sum(c => c.BestOf.Count) + " kinds=" + list.Sum(c => c.Seen.Count)
+                               + " seconds=" + sw.Elapsed.TotalSeconds.ToString("F1");
+                if (err == null) Pass("gen-sync", stats);
+                else Fail("gen-sync", stats + "\n    " + err, null);
+            }
+
+            if (Want("gen-reach")) ReportScripts("gen-reach", KernelScriptGenerator.Reach());
+            if (Want("gen-unfinished"))
+            {
+                ReportScripts("gen-unfinished", OneStarMaker.Tests.SceneSystem.KernelComparison.ScriptAgreement.CheckKernelAlone());
+            }
+
+            // 写した契約の例と await の地図を、既定の中核の adapter で流し、写した期待を当てる（台本の写しと adapter の照合）。
             var copies = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelCopyExpectations.All();
             foreach (var script in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.K1aCopies())
             {
@@ -195,79 +227,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 else Fail(id, err + "\n" + trace.Dump(), null);
             }
 
-            // K1b: 同じシナリオを、Δ を全部外した変種（today）で探索する（HANDOFF §5 の変種の除外だけを外す）。
-            // 生成の 4 シナリオでは、同じ探索で台本の生成の候補も集める（gen-sync）。
-            var collectors = new Dictionary<string, KernelScriptGenerator.Collector>();
-            foreach (ScenarioSpec s0 in KernelScenarios.All())
-            {
-                string id = "explore-today:" + s0.Id;
-                if (!Want(id)) continue;
-                ScenarioSpec s = s0.AsToday();
-                KernelScriptGenerator.Collector? collector = Array.IndexOf(KernelScriptGenerator.Scenarios, s0.Id) >= 0
-                    ? new KernelScriptGenerator.Collector(s) : null;
-                ExploreResult r = KernelExplorer.Explore(s, collector);
-                if (collector != null && r.Status == "PASS") collectors[s0.Id] = collector;
-                string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
-                string stats = Stats(r) + " " + goals;
-                if (r.Status == "PASS") Pass(id, stats);
-                else if (r.Status == "INCOMPLETE")
-                {
-                    _incomplete++;
-                    Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
-                }
-                else Fail(id, stats + "\n    " + r.Violation, r.Trace);
-            }
-
-            // K1b: 生成した台本（HANDOFF §2.3 の「台本の生成」、AC-2 の (4)）。
-            if (Want("gen-sync"))
-            {
-                var sw = Stopwatch.StartNew();
-                string? err = null;
-                var list = new List<KernelScriptGenerator.Collector>();
-                foreach (string sid in KernelScriptGenerator.Scenarios)
-                {
-                    if (collectors.TryGetValue(sid, out var c))
-                    {
-                        list.Add(c);
-                        continue;
-                    }
-
-                    ScenarioSpec spec = KernelScenarios.All().First(x => x.Id == sid).AsToday();
-                    var nc = new KernelScriptGenerator.Collector(spec);
-                    ExploreResult r = KernelExplorer.Explore(spec, nc);
-                    if (r.Status != "PASS")
-                    {
-                        err = sid + " の探索が " + r.Status + ": " + r.Violation;
-                        break;
-                    }
-
-                    list.Add(nc);
-                }
-
-                err ??= KernelScriptGenerator.Sync(list);
-                string stats = "scripts=" + list.Sum(c => c.BestOf.Count) + " kinds=" + list.Sum(c => c.Seen.Count)
-                               + " seconds=" + sw.Elapsed.TotalSeconds.ToString("F1");
-                if (err == null) Pass("gen-sync", stats);
-                else Fail("gen-sync", stats + "\n    " + err, null);
-            }
-
-            if (Want("gen-reach"))
-            {
-                List<string> errors = KernelScriptGenerator.Reach();
-                string stats = "scripts=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.All().Length
-                               + " not_compared=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.NotCompared.Length;
-                if (errors.Count == 0) Pass("gen-reach", stats);
-                else Fail("gen-reach", stats + "\n    " + string.Join("\n    ", errors.Take(20)), null);
-            }
-
-            // K1b: 行の記号 Δ1.c の記録の条件（Unity の自己検査と同じ関数）。
-            if (Want("row-delta1c"))
-            {
-                string? why = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelSelfChecks.RowDelta1cOnlyForParentWait();
-                if (why == null) Pass("row-delta1c", "");
-                else Fail("row-delta1c", why, null);
-            }
-
             foreach (ContractCase c in KernelAbandonCases.Cases())
             {
                 string id = "abandon-case:" + c.Id;
@@ -278,16 +237,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 if (Want(id)) ReportExploration(id, KernelExplorer.Explore(spec), spec);
             }
-
-            // 今の契約の組（Δ を全部外した変種）での見限り。
-            foreach (HazardCase h in KernelHazards.All())
-            {
-                string id = "abandon-today-hazard:" + h.Spec.Id;
-                if (Want(id)) ReportTodayHazard(id, h);
-            }
-
-            ContractCase today = KernelAbandonCases.TodayCase();
-            if (Want("abandon-today-case:" + today.Id)) ReportCase("abandon-today-case:" + today.Id, today);
 
             if (listOnly) return 0;
 
@@ -301,9 +250,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private const string GroupK1aIncremental = "k1a-incremental";
         private const string GroupK1aChain = "k1a-chain";
         private const string GroupK1aGrid = "k1a-grid";
-        private const string GroupK1b = "k1b";
-        private const string GroupK1bGridAbandon = "k1b-grid-abandon";
-        private const string GroupK1bSiblings = "k1b-siblings";
         private const string GroupK2a = "k2a";
         private const string GroupK2aLate = "k2a-late";
         private const string GroupK2aNever = "k2a-never";
@@ -311,31 +257,39 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private const string GroupK2aWide = "k2a-wide";
         private static readonly string[] Groups =
         {
-            GroupK1a, GroupK1aIncremental, GroupK1aChain, GroupK1aGrid, GroupK1b, GroupK1bGridAbandon, GroupK1bSiblings,
+            GroupK1a, GroupK1aIncremental, GroupK1aChain, GroupK1aGrid,
             GroupK2a, GroupK2aLate, GroupK2aNever, GroupK2aNeverGrid, GroupK2aWide,
         };
 
         /// <summary>
-        /// 検査の群。K1a の検査（key・case・hazard・explore）と出入りの費用の検査（cost）と、K2a の検査（既定の中核の見限り。CI に収まらない形は
-        /// k2a-wide）と、K1b の検査（それ以外: k1a-copy・explore-today・gen-sync・gen-reach・row-delta1c と、今の契約の変種を流す
-        /// abandon-today-*）。CI の job の所要を上限の内に収めるために job を分ける単位である。
-        /// gen-sync は同じ run の explore-today の 4 形（single_plain・ondemand_exit_plain・required_plain・chain_plain）の探索の結果を使うので、それと同じ群に置く。
+        /// 検査の群。中核の規則の検査（key・case・hazard・explore）と、出入りの費用の検査（cost）と、台本の検査（k1a-copy・gen-）と、
+        /// 見限りの検査（CI に収まらない形は k2a-wide）。CI の job の所要を上限の内に収めるために job を分ける単位である。
+        /// gen-sync は、同じ run の explore:chain_plain の探索の結果を使うので、それと同じ群に置く。
+        /// 知らない名前は例外にする（どの群にも入らない検査が、CI から黙って落ちるのを防ぐ）。
         /// </summary>
         private static string GroupOf(string id)
         {
             bool Is(string prefix) => id.StartsWith(prefix, StringComparison.Ordinal);
 
             if (id == "explore:incremental") return GroupK1aIncremental;
-            if (id == "explore:chain" || id == "explore:chain_plain") return GroupK1aChain;
+            if (id == "explore:chain" || id == "explore:chain_plain" || id == "gen-sync") return GroupK1aChain;
             if (Is("explore:grid_")) return GroupK1aGrid;
-            if (Is("key:") || Is("case:") || Is("cost:") || Is("hazard:") || Is("explore:")) return GroupK1a;
+            if (Is("key:") || Is("case:") || Is("cost:") || Is("recheck:") || Is("hazard:") || Is("explore:") || Is("k1a-copy:")
+                || id == "gen-reach" || id == "gen-unfinished") return GroupK1a;
             if (KernelAbandonCases.IsWide(id)) return GroupK2aWide;
             if (Is("abandon-never:grid_")) return GroupK2aNeverGrid;
             if (Is("abandon-never:")) return GroupK2aNever;
-            if (Is("abandon-today-") || Is("explore-today:grid_")) return GroupK1bGridAbandon;
-            if (id == "explore-today:siblings") return GroupK1bSiblings;
             if (Is("abandon-late:")) return GroupK2aLate;
-            return Is("abandon-") ? GroupK2a : GroupK1b;
+            if (Is("abandon-")) return GroupK2a;
+            throw new InvalidOperationException("群の決まっていない検査: " + id);
+        }
+
+        private static void ReportScripts(string id, List<string> errors)
+        {
+            string stats = "scripts=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.All().Length
+                           + " not_compared=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.NotCompared.Length;
+            if (errors.Count == 0) Pass(id, stats);
+            else Fail(id, stats + "\n    " + string.Join("\n    ", errors.Take(20)), null);
         }
 
         private static void ReportCase(string id, ContractCase c)
@@ -355,29 +309,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
             }
             else Fail(id, stats + "\n    " + r.Violation, r.Trace);
-        }
-
-        /// <summary>
-        /// 今の契約の組で 2 回流す。見限りが無ければ、期待した形だけが止まる（今の契約で止まる形の記録）。見限り 1 回を足せば、
-        /// どの形も流れる。
-        /// </summary>
-        private static void ReportTodayHazard(string id, HazardCase h)
-        {
-            bool expectStuck = h.ExpectStuck || KernelAbandonCases.StuckOnlyToday.Contains(h.Spec.Id);
-            Goal goals = Goal.HookAwaitIssued | (expectStuck ? Goal.None : Goal.AwaitedHookReturned);
-            ExploreResult plain = KernelExplorer.Explore(h.Spec.AsToday().WithGoals(goals));
-            bool stuck = plain.Status == "FAIL" && plain.Violation != null && plain.Violation.StartsWith("L1", StringComparison.Ordinal);
-            string first = "expected=" + (expectStuck ? "止まる" : "止まらない") + " " + Stats(plain);
-            if ((expectStuck ? !stuck : plain.Status != "PASS") || (plain.Reached & goals) != goals)
-            {
-                Fail(id, "見限り無し: " + first + "\n    " + (plain.Violation ?? "止まるはずの形が止まらなかった"), plain.Trace);
-                return;
-            }
-
-            ScenarioSpec spec = h.Spec.WithAbandon(AbandonMode.Hazard).AsToday();
-            ExploreResult r = KernelExplorer.Explore(spec);
-            if (r.Status == "PASS") Pass(id, first + " | 見限り 1 回: " + Stats(r));
-            else Fail(id, "見限り 1 回: " + Stats(r) + "\n    " + r.Violation, r.Trace);
         }
 
         private static int Count(Goal g)

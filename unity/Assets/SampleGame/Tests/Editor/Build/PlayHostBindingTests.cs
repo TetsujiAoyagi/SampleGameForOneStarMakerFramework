@@ -650,16 +650,16 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void WireCompatibility_BootstrapComposition_RejectsCollisionsWithTheGivenKeys()
         {
-            var keys = new BootstrapKeys("alt:ui", "alt:map", "Full", "alt-bootstrap");
+            var keys = new BootstrapAssets("Assets/Alt/AltUi.unity", "alt:ui", "Assets/Alt/AltMap.asset", "alt:map", "Full", "alt-bootstrap");
             var source = new BuildContentCandidate("scene/full", "Title", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", new BuildProvenance("test", "Title"));
             var plan = new BuildPlan(new BuildRequest(Array.Empty<BuildTag>()), new[] { source }, Array.Empty<BuildContentExclusion>());
             var snapshot = new BuildMaterializationSnapshot(new[] { source }, new Dictionary<string, IReadOnlyList<BuildTag>>(),
                 Array.Empty<BuildContentRequirement>(), new[] { Dependency(source.PhysicalKey, "Assets/Title.unity") });
             // 別の key でも、物理 key の衝突は拒む（機構の合成は key を受け取るだけで検査は同じ）。
-            Assert.Throws<InvalidOperationException>(() => BootstrapComposer.Compose(plan, snapshot, source.PhysicalKey,
+            Assert.Throws<InvalidOperationException>(() => BootstrapTestInputs.Compose(plan, snapshot, source.PhysicalKey,
                 Dependency(source.PhysicalKey, "Assets/Alt/AltUi.unity"), "cccccccccccccccccccccccccccccccc",
                 Dependency("cccccccccccccccccccccccccccccccc", "Assets/Alt/AltMap.asset"), keys));
-            var composed = BootstrapComposer.Compose(plan, snapshot, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            var composed = BootstrapTestInputs.Compose(plan, snapshot, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 Dependency("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Assets/Alt/AltUi.unity"), "cccccccccccccccccccccccccccccccc",
                 Dependency("cccccccccccccccccccccccccccccccc", "Assets/Alt/AltMap.asset"), keys);
             Assert.That(composed.Plan.SelectedContent.Select(x => x.LogicalKey), Is.SupersetOf(new[] { "alt:ui", "alt:map" }));

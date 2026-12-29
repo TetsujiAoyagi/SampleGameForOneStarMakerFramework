@@ -10,7 +10,7 @@ using static OneStarMaker.SceneKernelOfflineTests.KernelContractCases;
 namespace OneStarMaker.SceneKernelOfflineTests
 {
     /// <summary>
-    /// 見限り（SceneKernel.Abandon）の検査の対象: 探索の id と予算、入力列を固定した契約の例、今の契約の組での例。
+    /// 見限り（SceneKernel.Abandon）の検査の対象: 探索の id と予算、入力列を固定した契約の例。
     /// 期待は中核の code からではなく、HANDOFF（K2a）§5 の表から書いた。
     /// </summary>
     internal static class KernelAbandonCases
@@ -24,12 +24,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
         };
 
         private static readonly string[] LateOnlyInCi = { "two_roots", "grid_line_req_inc_r2", "grid_line_inc_req_r2" };
-
-        /// <summary>await の地図のうち、既定の中核では流れ、今の契約の組でだけ止まる形（Ready の前の Remove の保留による）。</summary>
-        internal static readonly string[] StuckOnlyToday =
-        {
-            "stabled_awaits_self_removal", "required_stabled_awaits_root_removal", "nested_required_awaits_root_removal",
-        };
 
         private static readonly HashSet<string> WideIds = new HashSet<string>(Wide().Select(x => x.Id));
 
@@ -261,12 +255,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Expect("Y の Remove は Y の終わりで「外された」", r => !r.I("X#0").IsEnded
                         && NormalRemoval(r.RemovalOutcomes("Y#0").Single(), KernelEndReason.Removed))),
 
-                Case("intermediate_scope_returns_first", Defs.Of("P", "M:P:dem", "L:M:dem"), "",
-                    ScopeReturnsFirst(true),
+                Case("intermediate_waits_for_child_end", Defs.Of("P", "M:P:dem", "L:M:dem"), "",
+                    IntermediateWaits(true),
                     new CaseStep("（Abandon を抜いた同じ列を、同じ向きの別の中核で流す）", r =>
                     {
                         var plain = new CaseRun(r.Port.Spec, r.Backward);
-                        foreach (CaseStep s in ScopeReturnsFirst(false))
+                        foreach (CaseStep s in IntermediateWaits(false))
                         {
                             string? error = s.Act(plain);
                             if (error != null) return "Abandon を抜いた列: " + s.Text + ": " + error;
@@ -340,34 +334,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// 子の PreLoad の出口が走っていても、閉鎖の根でない祖先の枠は先に返る。見限りの有無で同じ（見限りがこの順を作るの
         /// でも、守るのでもない）。
         /// </summary>
-        private static CaseStep[] ScopeReturnsFirst(bool abandon)
+        private static CaseStep[] IntermediateWaits(bool abandon)
             => Concat(Add("L"), ToReady("P#0"), ToReady("M#0"), ToReady("L#0"), Remove("P#0"), Retire("L#0"), Retire("M#0"),
                 Done("L#0", Unload), Done("M#0", Unload),
                 abandon ? new[] { Abandon("L#0"), Written } : Array.Empty<CaseStep>(),
-                Clean("M#0"),
-                Expect("M の枠は返り、M は終わらず、P の退場は始まらない", r => r.SlotFree("M") && !r.I("M#0").SlotHeld && !r.I("M#0").IsEnded
-                    && r.Running("L#0", PreLoadExit) && !r.Started("P#0", ViewOut)),
+                Expect("L の後始末の間、M の後始末は始まらず、M の枠も返らず、P の退場も始まらない", r => r.Running("L#0", PreLoadExit)
+                    && !r.Started("M#0", PreLoadExit) && r.I("M#0").SlotHeld && !r.Started("P#0", ViewOut)),
                 Clean("L#0"),
-                Expect("L が戻れば L・M が終わり、P の退場が始まる", r => Ended(r, "L#0", KernelEndReason.ParentClosed)
-                    && Ended(r, "M#0", KernelEndReason.ParentClosed) && r.Running("P#0", ViewOut)),
+                Expect("L が終われば、M の後始末が始まる", r => Ended(r, "L#0", KernelEndReason.ParentClosed) && r.Running("M#0", PreLoadExit)
+                    && !r.Started("P#0", ViewOut)),
+                Clean("M#0"),
+                Expect("M が終われば、P の退場が始まる", r => Ended(r, "M#0", KernelEndReason.ParentClosed) && r.Running("P#0", ViewOut)),
                 Drain,
                 Expect("全部が終わる", r => r.AllEnded && Ended(r, "P#0", KernelEndReason.Removed)));
-
-        /// <summary>
-        /// 今の契約の組では、保留された Remove の退場が、見限りで OnStabled の戻りより先に始まる。望む振る舞いではなく、この組では
-        /// 「片付けの待ちを飛ばさない」が成り立たない事の記録。Δ1 を採らないと決まれば、見限りの規則と一緒に期待を逆にし、
-        /// 採れば変種と一緒に消す（K2c）。
-        /// </summary>
-        internal static ContractCase TodayCase()
-        {
-            ContractCase c = Case("stabled_exit_starts_early", KernelScenarios.One, "",
-                Add("A"), ToActive("A#0"), Remove("A#0"),
-                Expect("Remove は保留で、閉じない", r => !r.I("A#0").IsClosed && r.I("A#0").PendingRemovals.Count == 1),
-                Abandon("A#0"),
-                Expect("Remove は見限りで決着する", r => AbandonedRemovals(r, "A#0", false)),
-                Expect("OnStabled が戻る前に ViewOut が始まる", r => r.Running("A#0", Stab) && r.Running("A#0", ViewOut)),
-                Drain, Expect("A は終わる", r => r.AllEnded));
-            return new ContractCase(c.Id, c.Spec.AsToday(), c.Source, c.Steps);
-        }
     }
 }
