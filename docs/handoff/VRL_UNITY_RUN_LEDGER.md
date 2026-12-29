@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[検証の再利用プログラム](VERIFICATION_REUSE_PROGRAM.md) の条件付き VR-L。§4・§9.1・§9.2）
-- status: `C`（発見 C・独立レビュー・判定 C・証拠の監査は済み。全回帰ゲートは 1 回目が不成立で、扱いを進行役が決める）
+- status: `C`（発見 C・独立レビュー・判定 C・証拠の監査は済み。全回帰ゲートは不成立（owner 受容）。Phase D）
 - branch: `claude/vr-l-run-ledger` → `develop`。task: `vr-l-run-ledger`
 - implementation base commit: 823dcc0a36f94ddad55a4e5385c880db33c10998
 - implementation head commit: 42474e7d0d9485d89a83a2f1edd18ab60a274256
@@ -410,7 +410,13 @@ H2 は「現行のままで支障ない」との所見だった。A2 の再レ�
 
 ### 全回帰ゲート
 
-- 状態: **不成立（`3f9b81258be1b3a6a8cf35a0d98ebc9557d9b818`）**。test が 1 件落ち、既知の失敗として受容できない。流し直していない。
+- 状態: **不成立（owner 受容、`3f9b81258be1b3a6a8cf35a0d98ebc9557d9b818`）**。落ちた 1 件は、run の後に `develop` へ入った [PR #368](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368) が原因を調べて直した失敗と同じだった。流し直していない。
+- **owner の受容（2026-12-29）:** 進行役が PR #368 との照合を始めた所で、owner が「同じだったら受容で」と指示した。照合の結果は次のとおりで、同じと判断した。
+  - PR #368 の全回帰（`8be49d9c9411330816fe46ca1400e5dddd1a5754`）で落ちた 4 件は、全部 `ContentSceneLoadWidthTests` の `MeasuredSceneLoadGateTests.Ends`（600 回の yield で打ち切る待ち）だった。今回と class・待ちの helper が同じである。
+  - 修正の `70c315cf9d65ca873b6649ea5be2b43a501e13c4` は 4 つの test の待ちを直し、`AdoptionAndCloseDuringTwoLoads_BothEnd` は `(False)` の経路だけを変えている（`(True)` は合格していた）。今回落ちた所（預かりが拒まれるのを待つ `Rejects` の呼び出し）の直前に、完了を待つ処理を足している。修正の後、この class の 19 件は全部通った。
+  - この PR の base（`823dcc0a36f94ddad55a4e5385c880db33c10998`）でも、同じ class の 3 件が同じ message と stack で落ちる事を PR #368 が確かめている。この PR は `unity/` を変えていない。
+  - 限界: PR #368 の落ちた 4 件の名前は、修正の差分と記録の文から読んだ。元の XML は、この PC の手の届く所に見つからず、開いていない。
+  - 下の「受容できない理由」と「推測」は、照合の前の実行担当の記録である。製品の待ちが終わらない可能性は、PR #368 の調査（製品の経路を変えずに test の待ちだけで直った）で小さくなった。
 - 開始の照合: 一致した（HEAD は引き継ぐ commit と同じ、作業ツリーは clean、implementation head からの差分はこの文書だけ）。起動の前に、batch の `Unity.exe`・他の `run-tests.ps1`・重い検査は無く、`UnityRunAttempts` も無かった。run の間、HEAD と作業ツリーは変わっていない。
 - コマンド: `OSM_UNITY_ROUND=vr-l-gate-1` を設定した pwsh で `pwsh -NoProfile -File tools/Harness/run-regression-gate.ps1 -OutputRoot <checkout の外の空の directory>` を 1 回。
 - 結果:
