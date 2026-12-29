@@ -52,7 +52,7 @@ pwsh tools/SourceAssets/source-assets.ps1 checkout -Config art.json -Role backgr
 
 `plan` は、選ばれるパスと理由を表示する。接続も書き込みもしない。`checkout` は、終了 0 の時だけ保存先が在り、版・件数・保存先を表示する。
 
-- 保存先は、まだ無いフォルダにする。親は在るフォルダで、ローカルディスクに限る。既存の作業コピーの中でもよい。外側の作業コピーが管理している名前は、ディスクに無くても、大小文字だけが違っても拒む。Git の submodule の中へ置くと、親の repository の status に、その submodule が変更ありと出る（未追跡のファイルが在る印で、commit される内容は変わらない）。
+- 保存先は、まだ無いフォルダにする。親は在るフォルダで、ローカルディスクに限る。既存の作業コピーの中でもよい。外側の作業コピーが管理している名前は、ディスクに無くても、大小文字だけが違っても拒む。Git の submodule の中は、その submodule の `.gitignore` などが保存先を無視している時だけ置ける。無視していないと、親の repository の status に submodule の変更として出るので拒む。
 - 途中の内容は、保存先と同じ親の `.sa-` で始まるフォルダに在る。取得できたら保存先へ移し、失敗したら消す。
 - 取得の最後に、固定した版の一覧と実際のファイルを照合する。不足、余分、LFS の実体の欠けは失敗にする。
 
@@ -105,5 +105,7 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Workspace.Tests.ps1
 pwsh -NoProfile -File tools/SourceAssets/tests/Git.Tests.ps1
 pwsh -NoProfile -File tools/SourceAssets/tests/Svn.Tests.ps1
 ```
+
+`-Record <フォルダ>` を足すと、確かめる元になった記録を `<名前>.jsonl` に残す（`Git` は分けた process ごと）。実行した版、起動したコマンドと出力、期待と実際のファイルの一覧と SHA-256 が入る。素材の本体は入らない。この PC のパスが入るので、commit しない。
 
 `-Case '<名前の一部>*'` で絞れる。

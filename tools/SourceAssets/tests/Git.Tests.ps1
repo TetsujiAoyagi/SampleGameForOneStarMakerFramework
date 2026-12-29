@@ -1,11 +1,12 @@
 #requires -Version 7.4
-param([string]$Case = '*', [int]$Shard = -1)
+param([string]$Case = '*', [string]$Record, [int]$Shard = -1)
 # 件数が多いので、独立した 6 つの process に分けて流す。取得元も一時領域も process ごとに作る。
 $shards = 6
 if ($Shard -lt 0) {
     $path = $PSCommandPath
+    $options = @('-Case', $Case) + $(if ($Record) { '-Record', $Record } else { @() })
     $runs = @(0..($shards - 1) | ForEach-Object -ThrottleLimit $shards -Parallel {
-            $lines = @(& ([Environment]::ProcessPath) -NoProfile -File $using:path -Case $using:Case -Shard $_ 2>&1 | ForEach-Object { "$_" })
+            $lines = @(& ([Environment]::ProcessPath) -NoProfile -File $using:path @using:options -Shard $_ 2>&1 | ForEach-Object { "$_" })
             [pscustomobject]@{ ExitCode = $LASTEXITCODE; Lines = $lines }
         })
     $runs.Lines | Where-Object { $_ -notmatch '^実行 \d+ 件' }
@@ -22,6 +23,7 @@ if ($Shard -lt 0) {
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
 $script:ShardCount = $shards; $script:ShardIndex = $Shard
+Start-Record $Record "Git-$Shard"
 Import-Module (Join-Path $ToolRoot 'GitCheckout.psm1') -Force
 
 # 利用者の設定を、このテスト用の file に差し替える。system の設定はこの PC の物のまま使う。
@@ -124,6 +126,7 @@ function Step-Origin {
 
 function Assert-Pulled {
     param($Case, [string]$Root)
+    $null = Git $Root @('merge-base', '--is-ancestor', (Git $Case.Origin @('rev-parse', 'main')).Trim(), 'HEAD')
     Assert-WorkingFile $Root $Case.Material ($townFiles + 'town/models/added.bin')
     Assert-NoOutsideBody $Case $Root
 }
@@ -141,18 +144,21 @@ function Edit-Local {
     $null = Git $Root @('commit', '-q', '-am', 'local')
 }
 
+# ツールが起動した Git の副コマンドを、trace から読む。
+function Get-TraceName { param([string]$Path) $names = @([regex]::Matches([IO.File]::ReadAllText($Path), '"event":"cmd_name".*?"name":"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }); Write-Record 'trace' ([ordered]@{ names = $names }); $names }
+
 Invoke-Case 'filter 非対応なら clone に進まない' {
     $case = New-GitCase
     $null = Git $case.Origin @('config', 'uploadpack.allowFilter', 'false')
     $trace = Join-Path $case.Folder 'trace.json'
     $config = Save-Config $case.Folder (Get-ExampleConfig (Get-GitSource $case))
     Assert-Failure (Invoke-Checkout $config background town $case.Out @{ GIT_TRACE2_EVENT = $trace }) 'filter' $case.Out
-    $isClone = '"event":"cmd_name".*"name":"clone"'
-    Assert ([IO.File]::ReadAllText($trace) -match '"name":"ls-remote"' -and [IO.File]::ReadAllText($trace) -notmatch $isClone) 'clone を起動した'
+    $names = Get-TraceName $trace
+    Assert ('ls-remote' -in $names -and 'clone' -notin $names) 'clone を起動した'
     # 対応に変えれば、同じ記録に clone が残る。上の「無い」が、記録の失敗でない事の確認である。
     $null = Git $case.Origin @('config', 'uploadpack.allowFilter', 'true')
     Assert-Success (Invoke-Checkout $config background town $case.Out @{ GIT_TRACE2_EVENT = $trace })
-    Assert ([IO.File]::ReadAllText($trace) -match $isClone) '記録に clone が残らない'
+    Assert ('clone' -in (Get-TraceName $trace)) '記録に clone が残らない'
 }
 
 Invoke-Case '例の 3 組' {
@@ -198,7 +204,7 @@ Invoke-Case '大小文字だけが違うパスが在れば、展開の前に止�
     $trace = Join-Path $case.Folder 'trace.json'
     $config = Save-Config $case.Folder (Get-ExampleConfig (Get-GitSource $case))
     Assert-Failure (Invoke-Checkout $config background town $case.Out @{ GIT_TRACE2_EVENT = $trace }) 'town/Models/other\.bin' $case.Out
-    $names = [regex]::Matches([IO.File]::ReadAllText($trace), '"event":"cmd_name".*?"name":"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+    $names = Get-TraceName $trace
     Assert ('sparse-checkout' -in $names -and 'checkout' -notin $names) "展開へ進んだ: $($names -join ',')"
 }
 
@@ -221,8 +227,10 @@ Invoke-Case '編集を commit して push できる' {
 }
 
 Invoke-Case '取得元が進んだ後の git pull（fast-forward）' {
+    # README と同じ、素の git pull で確かめる。-q は差分の表示を止めるので、ツールの設定が無くても選択の外が入らない。
     $case = New-GitCase; $null = Get-Town $case; Step-Origin $case
-    $null = Git $case.Out @('pull', '-q')
+    $null = Git $case.Out @('pull')
+    Assert ((Git $case.Out @('rev-parse', 'HEAD')) -ceq (Git $case.Origin @('rev-parse', 'main'))) 'fast-forward になっていない'
     Assert-Pulled $case $case.Out
 }
 
@@ -236,7 +244,7 @@ Invoke-Case '手元の commit の後の git pull --no-rebase' {
 Invoke-Case '選択したファイルが同名のフォルダに変わっても配下が入らない' {
     $case = New-GitCase; $null = Get-Town $case
     Push-Change $case { param($wc) [IO.File]::Delete((Join-Path $wc 'shared/colors.ase')); foreach ($name in 'a', 'b') { Set-Material $case $wc "shared/colors.ase/$name.bin" "inner $name" }; $null = Git $wc @('add', '-A') }
-    $null = Git $case.Out @('pull', '-q')
+    $null = Git $case.Out @('pull')
     Assert-WorkingFile $case.Out $case.Material @($townFiles | Where-Object { $_ -ne 'shared/colors.ase' })
     Assert-NoOutsideBody $case $case.Out
 }
@@ -342,10 +350,32 @@ Invoke-Case '入れ子の Git の、外側だけが管理している名前を�
         Assert-Failure (Invoke-Checkout $config background town (Join-Path $inner $name) @{ GIT_TRACE2_EVENT = $trace }) '管理しています: Assets/Art/' (Join-Path $inner $name)
         Assert ((Get-OuterState $outer) -ceq $before) "$name で外側が変わった"
     }
-    Assert ([IO.File]::ReadAllText($trace) -match '"name":"ls-files"' -and [IO.File]::ReadAllText($trace) -notmatch '"name":"ls-remote"') '取得元へ接続した'
+    $names = Get-TraceName $trace
+    Assert ('ls-files' -in $names -and 'ls-remote' -notin $names) '取得元へ接続した'
     # どちらも管理していない名前は通す。
     $null = Get-Town $case (Join-Path $inner 'new')
     Assert-Set @(' D Assets/Art/models/a.bin', '?? Assets/new/') (Get-NulList (Git $outer @('status', '--porcelain', '-z'))) '外側の status'
+}
+
+Invoke-Case 'submodule の中は、無視されている名前だけを通す' {
+    $case = New-GitCase; $config = Save-Config $case.Folder (Get-ExampleConfig (Get-GitSource $case))
+    $library = New-OuterGit $case
+    $super = Join-Path $case.Folder 'super'; $null = Git $case.Folder @('init', '-q', $super)
+    $null = Git $super @('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', (Get-FileUrl $library), 'Lib'); $null = Git $super @('commit', '-q', '-m', 'super')
+    $inner = Join-Path $super 'Lib/Assets'; $trace = Join-Path $case.Folder 'trace.json'
+    $link = Git $super @('ls-files', '-s', 'Lib')
+    Assert ($link.StartsWith('160000 ')) 'submodule になっていない'
+    Assert-Failure (Invoke-Checkout $config background town (Join-Path $inner 'new') @{ GIT_TRACE2_EVENT = $trace }) '管理しています: Lib（submodule' (Join-Path $inner 'new')
+    $names = Get-TraceName $trace
+    Assert ('ls-files' -in $names -and 'ls-remote' -notin $names) '取得元へ接続した'
+    Assert-Set @() (Get-NulList (Git $super @('status', '--porcelain', '-z'))) '拒んだ後の親の status'
+    # submodule の .gitignore が無視している名前は通す。
+    $null = Get-Town $case (Join-Path $inner 'ignored')
+    Assert-Set @() (Get-NulList (Git $super @('status', '--porcelain', '-z'))) '無視された名前へ置いた後の親の status'
+    Assert ((Git $super @('ls-files', '-s', 'Lib')) -ceq $link) 'gitlink が変わった'
+    # 対照: 無視されていない名前に未追跡のファイルが増えると、親の status が変わる。拒む理由の確認である。
+    Write-Content $inner 'new/a.bin' (New-Content 'a')
+    Assert-Set @(' M Lib') (Get-NulList (Git $super @('status', '--porcelain', '-z'))) '対照の親の status'
 }
 
 Invoke-Case 'clone の後の失敗でも外側は変わらない' {

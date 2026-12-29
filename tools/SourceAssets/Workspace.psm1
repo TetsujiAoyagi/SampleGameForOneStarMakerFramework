@@ -50,7 +50,7 @@ function Assert-NotManagedOutside {
         catch {
             throw "保存先の外側の作業コピー（$folder）を調べられないので、取得の前に止めました。$vcs のクライアントを導入するか、作業コピーの外の保存先を指定してください。原因: $($_.Exception.Message)"
         }
-        if ($managed) { throw "保存先と同じ名前を、外側の作業コピー（$folder）が管理しています: $managed。別の名前を指定してください。" }
+        if ($managed) { throw "保存先と同じ名前を、外側の作業コピー（$folder）が管理しています: $managed。別の保存先を指定してください。" }
     }
 }
 

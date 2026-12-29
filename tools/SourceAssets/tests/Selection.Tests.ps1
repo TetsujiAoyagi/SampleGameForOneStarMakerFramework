@@ -1,7 +1,8 @@
 #requires -Version 7.4
-param([string]$Case = '*')
+param([string]$Case = '*', [string]$Record)
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
+Start-Record $Record 'Selection'
 Import-Module (Join-Path $ToolRoot 'Selection.psm1') -Force
 
 $source = @{ vcs = 'git'; url = 'https://example.org/art.git'; branch = 'main' }

@@ -1,7 +1,8 @@
 #requires -Version 7.4
-param([string]$Case = '*')
+param([string]$Case = '*', [string]$Record)
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
+Start-Record $Record 'Svn'
 
 function Svn { param([string]$Folder, [string[]]$Arguments) (Invoke-Process 'svn' (@($Arguments[0], '--non-interactive') + @($Arguments | Select-Object -Skip 1)) $Folder).Out }
 function Get-StatusLine { param([string]$Folder, [string[]]$Options = @()) @((Svn $Folder (@('status') + $Options)) -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ -replace '\s+', ' ' }) }
@@ -49,6 +50,9 @@ function Get-Example {
     Assert-Success $result
     $result
 }
+
+# 更新の後も、全 node が取得元の HEAD に在る事を確かめる。URL と深さは記録に残る。
+function Assert-Updated { param($Case, [string]$Root) $nodes = ([xml](Svn $Root @('info', '--xml', '-R', '.'))).info.entry; Assert-Set @((Svn $Case.Folder @('info', '--show-item', 'revision', $Case.Url)).Trim()) @($nodes.revision | Sort-Object -Unique) '更新後の版' }
 
 Invoke-Case '例の 3 組' {
     $case = New-SvnCase
@@ -110,9 +114,9 @@ Invoke-Case '取得元が進んだ後の svn update' {
         param($wc)
         foreach ($path in 'town/models/house.fbx', 'town/models/added/a.bin', 'town/audio/bell.wav', 'town/audio/added.wav', 'root.bin', 'town/readme.bin', 'town/new.bin', 'town/sibling/s.bin', 'forest/models/tree.fbx') { Set-Material $case $wc $path "$path v2" }
     }
-    $null = Svn $sound @('update', '-q')
+    $null = Svn $sound @('update'); Assert-Updated $case $sound
     Assert-WorkingFile $sound $case.Material @('town/audio/bell.wav', 'town/audio/added.wav')
-    $null = Svn $town @('update', '-q', '--ignore-externals')
+    $null = Svn $town @('update', '--ignore-externals'); Assert-Updated $case $town
     Assert-WorkingFile $town $case.Material ($ExpectedSelection['background/town'] + 'town/models/added/a.bin')
 }
 

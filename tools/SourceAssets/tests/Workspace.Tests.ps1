@@ -1,7 +1,8 @@
 #requires -Version 7.4
-param([string]$Case = '*')
+param([string]$Case = '*', [string]$Record)
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
+Start-Record $Record 'Workspace'
 Import-Module (Join-Path $ToolRoot 'Workspace.psm1') -Force
 
 # 保存先の扱いは VCS に依らない。準備の軽い SVN を取得元に使う。
