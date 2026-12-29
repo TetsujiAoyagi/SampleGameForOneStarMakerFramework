@@ -13,10 +13,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A3 凍結済み（revision 7。Draft PR #384）。次は Phase B。
+- status: Phase B 完了（計画は revision 7 で凍結済み。PR #384）。次は発見 C。
 - branch: `codex/s5-e-pin-writer`（既存 PR を継続）。Phase A は task `s5-e` の下で進めた。B からは task `source-assets` を start して使い、`s5-e` は S5-e 本体（pin・hook・batch）の作業のために終了させない。
 - implementation base commit: `bc767eddf96177868c8837597b5373277e96b2a6`
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録（revision 7）: 承認者 owner（root）、2026-12-30（JST）、対象 revision 7（この行を含む commit）。根拠: 統合の担当の会話で、owner が「コメント来たので確認して対応してみて」「きみから見て凍結していい、と思えたら凍結しよか」「残りはスライス担当者でいい気もするし」と指示した。外部計画レビューの最後の巡は、revision 6（`e224d969cb388afefb3bdafed3e593f42581efa4`）で前巡の 3 件の反映を確認し、阻害の指摘なしで、凍結判断に進んでよいとした。統合の担当は、§5 の Git の事実を計画と同じ引数の clone で取り直した上で、凍結してよいと判断した（§5.1）。revision 6 との差は、最後の巡が勧めた文言の明確化と、履歴の実測の訂正である
 - risk: `normal`。外部 CLI で新規の作業コピーだけを作る。既存コピーの変更・削除や常駐処理は持たない。
 - owner: root（依頼者）
@@ -24,7 +24,7 @@
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（実装と検証を終えた使い方と、§2 の「ここでは答えない問い」）。関連 program から本書へのリンクを差し替える。
 - Phase A snapshot / B result / evidence bundle / C' blind bundle の取得案内: 未生成。tracked HANDOFF を使い、同一 PC の各担当へ引き継ぐ。
-- 引継ぎ票: 次は Phase B（実装）の新規担当。起動指示の凍結 commit、PR #384、clean な専用 worktree、§0 を照合し、task `source-assets` を start してから、§3 の外部ツールを §4 の手順で実装し、§5 のテストを書く。読む範囲は本書の全体（§5.1 は経緯）。stage は使わない。必要な権限は、ローカルの Git・Git LFS・SVN（`svnadmin` を含む）の実行だけで、Unity は使わない。疎通にはローカルの使い捨てリポジトリだけを使う。実素材・実運用先・資格情報は渡さない。凍結条件の意味と合否を変えない細部（引数と出力の書式、内部の関数の分け方、fixture の作り方）は、B の担当が決めて決定記録に残す。全件取得、既存領域の書き換え、新たな依存、保証の変更が要る時は、Phase A へ返す（§4 の末尾）。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）の新規担当。計画どおり独立レビューと証拠の監査は省く（`risk: normal`）。作業は、base `bc767eddf96177868c8837597b5373277e96b2a6` から implementation head までの差分を、§2 の AC1〜4・I1〜I3 と §3・§4 に照合する事。読む範囲は §0〜§6（§5.1 は経緯で、読まなくてよい）。起動指示の SHA と HEAD、PR #384 の状態ブロックを照合してから始める。発見 C が収束したら、別の新規担当が判定 C として、§5 の表の 4 本を同じ head で各 1 回流す。必要な権限は、ローカルの Git・Git LFS・SVN（`svnadmin` を含む）の実行だけで、Unity・資格情報・実運用の取得元は使わない。B の実行結果（§6）は判定の証拠にしない。全件取得、既存領域の書き換え、新たな依存、保証の変更が要る指摘は Phase A へ返す。
 
 ## 1. 目的と対象外
 
@@ -338,7 +338,39 @@ SVN では `source` を `{ "vcs": "svn", "url": "file:///.../art/trunk" }` に�
 
 ## 6. Phase B 実装結果
 
-- 未着手。動作確認は未実施。
+- 実装: §3 の外部ツールとテスト、README を `tools/SourceAssets/` に置いた。計画の 4 つの検査（filter の広告、clone 直後の blob 0、ファイル集合の照合、LFS の実体の照合）と、外側の作業コピーの検査を含む。既存の file は変えていない（この文書を除く）。
+- 未実行: 実運用の取得元、HTTPS、認証、Ctrl+C での中断。Unity は対象外。
+- implementation head commit: §0 の欄。
+- Phase B 担当・モデル・ベンダー: Claude Opus 5.6 / Anthropic（計画の起草とレビューに関わっていない session）。
+
+### HANDOFF との差と、B が決めた細部
+
+どれも凍結した条件の意味と合否を変えない（B 適応）。
+
+| 決めた事 | 理由 |
+|---|---|
+| file を 2 個足した。`ClientProcess.psm1`（子 process の起動だけ）と `tests/TestSupport.ps1`（テストの枠と、両 VCS に置く同じ素材） | 起動は `GitCheckout.psm1` と `SvnCheckout.psm1` の両方が使う。どちらかに置くと、もう一方が無関係の VCS に依存する。Git の起動が 1 つの関数を通る事は変えていない（`Invoke-Git`） |
+| Git に `core.fsmonitor=false`、`maintenance.auto=false`、`gc.auto=0` を、起動ごとの引数で渡す | 利用者の設定で常駐・切り離しの process が一時領域を開いたまま残ると、公開の移動が失敗し得る。作業コピーの設定には書かない |
+| 外側を読む時は、利用者の `GIT_CEILING_DIRECTORIES` も外す。保存先の親の綴りは、ディスクに在る名前へ揃える | 前者は、外側を見つけられずに止まるのを避ける。後者は、上限と作業ディレクトリの綴りの違いで、上限が効かなくなる事を避ける |
+| 公開の移動と一時領域の削除は、使用中の失敗の時だけ 0.2 秒おきに 10 回まで試す | 直前まで動いたクライアントや、フォルダを見張る常駐 process が handle を持つ事が在る。保存先が現れていれば試さず失敗する |
+| SVN の一覧は、選択したフォルダごとに読む | 取得元の全体を列挙しない。各パスの種類は `svn info` でまとめて読む |
+| 設定のパスに `:` とバックスラッシュを許さない。URL の `?` と `#` を許さない | 前者は Windows でドライブや代替ストリームを指す。後者は、結果に表示する URL に秘密が入り得る |
+| 結果は人が読む行で出す。標準出力を渡す時は UTF-8 | 使う人は制作担当者である。機械で読む形式は、使う側が現れてから決める |
+| `Git` のテストは、6 個の process に分けて流す。呼び方は計画のまま | 18 件を 1 列に流すと約 105 秒だった。分けて約 45 秒。同じケースを 2 回流した時は失敗にする |
+| README の「`git lfs pull` を使わない」の理由を、観測に合わせた | Git LFS 3.8.1 では、選択の外の実体を取らずに `missing object` で止まった |
+
+### 実装の担当の確認（判定の証拠ではない）
+
+- Windows、PowerShell 7.7.1、Git 2.56.1.windows.2、Git LFS 3.8.1、Subversion 1.15.0。`Selection` 10 件、`Workspace` 8 件、`Git` 18 件、`Svn` 8 件で、失敗 0 件。4 本を並列に流して 48 秒。
+- 実装を 1 か所ずつ壊した写し 14 種で、対応するテストが全部赤になった（探索の上限、同名フォルダの除外、LFS の照合、差分の表示の設定 2 つ、filter の確認、規則の特殊文字、`check-rules`、外側の名前の大小文字 2 つ、SVN の除外の深さ、固定する版、外部参照の表示、親の深さ）。このうち merge オプションの 1 種は、壊した写しが取得の途中で失敗して赤になった。`--stat` の効果を見分ける事は、テストの中の対照（local の設定を外すと選択の外が入る）が示す。
+- 機械検査: `docs-audit` エラー 0 件・警告 8 件（7 件は既存。1 件は本書で、§8 に `省略` と書くと「harvest の頃合い」と数えられる。削除は Phase D で行う）、`contract-audit` エラー・警告 0 件。
+
+### 動作確認
+
+- 対象: implementation head と同じ内容のツール（README は、この後に `git lfs pull` の説明だけを直した）。
+- 担当・手順: B の session が、README の JSON（取得元だけを差し替え）とコマンド（`plan`、`checkout`）を、同じ素材のローカルの取得元に対し、両 VCS で各 1 回流した。
+- 観測: 4 回とも終了 0。`background/town` の実ファイル 4 個の集合と SHA-256 が、両 VCS で元データと一致した。
+- 検証経路の期待と違う観測: なし。未実施の条件: なし。
 
 ## 7. Phase C
 
@@ -348,8 +380,8 @@ SVN では `source` を `{ "vcs": "svn", "url": "file:///.../art/trunk" }` に�
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
-- 証拠の監査: 未実施
+- 独立レビュー: 省略（risk: normal）
+- 証拠の監査: 省略（risk: normal）
 
 ## 9. Phase D
 
