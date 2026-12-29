@@ -111,8 +111,8 @@ namespace OneStarMaker.Runtime.ContentResolution
         /// </summary>
         UniTask<bool> LoadAsync(string copyPath);
 
-        /// <summary>Scene を unload して完了を待つ。Unity が受け付けなかった時は false を返す。</summary>
-        UniTask<bool> UnloadAsync(IBackendScene scene);
+        /// <summary>Scene を unload し、消えた事を確かめて戻る。もう無ければ何もしない。残った時は例外。</summary>
+        UniTask UnloadAsync(IBackendScene scene);
     }
 
     /// <summary>
@@ -215,13 +215,10 @@ namespace OneStarMaker.Runtime.ContentResolution
             return loaded;
         }
 
-        public async UniTask UnloadAsync(IBackendScene scene)
+        public UniTask UnloadAsync(IBackendScene scene)
         {
             if (scene == null) throw new ArgumentNullException(nameof(scene));
-            // 既に無効・load 済みでない Scene は unload 済みとして扱う（Unity が先に解体した等）。
-            if (!scene.IsLoaded) return;
-            if (!await _io.UnloadAsync(scene) && scene.IsLoaded)
-                throw new InvalidOperationException("Unity did not unload the play snapshot scene '" + scene.Name + "'.");
+            return _io.UnloadAsync(scene);
         }
 
         private async UniTask UnloadAfterFailureAsync(IBackendScene scene, EditorSnapshotDeclaredScene declared)
@@ -278,14 +275,11 @@ namespace OneStarMaker.Runtime.ContentResolution
             return true;
         }
 
-        public async UniTask<bool> UnloadAsync(IBackendScene scene)
+        public UniTask UnloadAsync(IBackendScene scene)
         {
             if (!(scene is LoadedScene unity))
                 throw new ArgumentException("The scene was not returned by this I/O.", nameof(scene));
-            var operation = SceneManager.UnloadSceneAsync(unity.Scene);
-            if (operation == null) return false;
-            await operation.ToUniTask();
-            return true;
+            return UnitySceneUnload.RunAsync(unity.Scene);
         }
 
         /// <summary>Unity の Scene（struct の handle）。無効になった Scene は load 済みでないと答える。</summary>

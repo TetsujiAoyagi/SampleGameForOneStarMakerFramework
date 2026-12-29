@@ -57,6 +57,11 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         private readonly Dictionary<string, AssetAcquisitionScope> _sceneOwned = new(StringComparer.Ordinal);
         private readonly Dictionary<ulong, AssetAcquisitionScope> _goOwned = new();
 
+        /// <summary>
+        /// 取得は全部終わったが、backend への返却が失敗した asset（返そうとしていた Scene の名前ごと）。次の <c>ReleaseScene</c> が返す。
+        /// </summary>
+        private readonly Dictionary<string, List<IBackendAsset>> _unreturned = new(StringComparer.Ordinal);
+
         public int AssetCount => _assets.Count;
 
         // Count the acquisition ledger directly. Source keys and the release indexes have different semantics.
@@ -148,6 +153,29 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             _sceneOwned.Remove(owner.Id, out var scope);
             _scenes.Remove(owner.Id);
             return ReleaseScope(scope);
+        }
+
+        internal void KeepUnreturned(string sceneIdentity, IBackendAsset asset)
+        {
+            if (!_unreturned.TryGetValue(sceneIdentity, out var assets))
+            {
+                assets = new List<IBackendAsset>();
+                _unreturned.Add(sceneIdentity, assets);
+            }
+
+            assets.Add(asset);
+        }
+
+        /// <summary>その Scene の、返せなかった asset を一覧から外して渡す（返却の中から再入しても、2 回返さない）。</summary>
+        internal IReadOnlyList<IBackendAsset> TakeUnreturned(string sceneIdentity)
+            => _unreturned.Remove(sceneIdentity, out var assets) ? assets : Array.Empty<IBackendAsset>();
+
+        internal IReadOnlyList<IBackendAsset> TakeAllUnreturned()
+        {
+            var all = new List<IBackendAsset>();
+            foreach (var assets in _unreturned.Values) all.AddRange(assets);
+            _unreturned.Clear();
+            return all;
         }
 
         public IReadOnlyList<LoadedAsset> ReleaseGameObjectOwned(ulong gameObjectId)

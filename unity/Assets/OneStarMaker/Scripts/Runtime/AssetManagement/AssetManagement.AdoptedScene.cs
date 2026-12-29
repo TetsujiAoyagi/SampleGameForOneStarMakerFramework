@@ -146,11 +146,11 @@ namespace OneStarMaker.Runtime.AssetManagement
         }
 
         /// <summary>
-        /// 預かった Scene を預け元の unload で離す。既に load 済みでない（Unity が先に解体した、無効になった）Scene は unload 済みとして扱う。
+        /// 預かった Scene を預け元の unload で離す。Scene がもう無いかどうかは預け元が見る。
         /// 失敗の例外はそのまま出し、呼び手（<see cref="UnloadSceneAsync"/>）は台帳の印を倒さない。
         /// </summary>
         private static UniTask UnloadAdoptedSceneAsync(AdoptedScene scene)
-            => scene.Inner.IsLoaded ? scene.Source.UnloadAsync(scene.Inner) : UniTask.CompletedTask;
+            => scene.Source.UnloadAsync(scene.Inner);
 
         /// <summary>Play 停止・起動の失敗の後始末。預け元を外し、予約を解く。Scene の unload はしない（Unity が解体する）。</summary>
         private void DetachAdoptedSceneSource()

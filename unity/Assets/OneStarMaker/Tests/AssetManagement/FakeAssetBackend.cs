@@ -29,7 +29,14 @@ namespace OneStarMaker.Tests.AssetManagement
 
         public IReadOnlyList<SceneLoadOptions> SceneLoadOptionsHistory => _sceneLoadOptionsHistory;
 
+        /// <summary>返せた asset（<see cref="BeforeRelease"/> が投げた返却は入らない）。</summary>
         public IReadOnlyList<IBackendAsset> ReleasedAssets => _releasedAssets;
+
+        /// <summary>asset を返す直前に呼ぶ。投げれば返却は失敗する。</summary>
+        public Action<IBackendAsset>? BeforeRelease { get; set; }
+
+        /// <summary>null でなければ、非同期の asset のロードをここで止める。</summary>
+        public UniTaskCompletionSource? AssetLoadGate { get; set; }
 
         private readonly List<IBackendAsset> _releasedAssets = new();
         private readonly List<string> _sceneLoadAddresses = new();
@@ -40,10 +47,11 @@ namespace OneStarMaker.Tests.AssetManagement
             _sceneRoots[address] = roots;
         }
 
-        public UniTask<IBackendAsset> LoadAssetAsync<T>(string address, CancellationToken ct) where T : UnityEngine.Object
+        public async UniTask<IBackendAsset> LoadAssetAsync<T>(string address, CancellationToken ct) where T : UnityEngine.Object
         {
             LoadAssetCallCount++;
-            return UniTask.FromResult<IBackendAsset>(new FakeAsset(CreateObject(address, typeof(T))));
+            if (AssetLoadGate != null) await AssetLoadGate.Task;
+            return new FakeAsset(CreateObject(address, typeof(T)));
         }
 
         public IBackendAsset LoadAssetSync<T>(string address) where T : UnityEngine.Object
@@ -90,6 +98,7 @@ namespace OneStarMaker.Tests.AssetManagement
 
         public void Release(IBackendAsset asset)
         {
+            BeforeRelease?.Invoke(asset);
             ReleaseCallCount++;
             _releasedAssets.Add(asset);
             if (asset is IReleasableFake releasable)

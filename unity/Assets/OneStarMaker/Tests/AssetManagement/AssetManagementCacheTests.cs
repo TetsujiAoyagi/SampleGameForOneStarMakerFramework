@@ -157,6 +157,47 @@ namespace OneStarMaker.Tests.AssetManagement
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
         });
 
+        /// <summary>Scene の返却で cache があふれ、追い出した asset が返せなくても、その asset は次の返却で 1 回だけ返る。</summary>
+        [UnityTest]
+        public IEnumerator EvictionThatCannotReturn_IsReturnedByTheNextSceneRelease() => UniTask.ToCoroutine(async () =>
+        {
+            _budgets[AssetType.Prefab] = 60; // 1 件（50）だけ入る。
+            var first = await _assetManagement.LoadAssetAsync<GameObject>(AssetKey.FromAddress("Assets/Prefabs/First.prefab"), AssetOwner.Scene("Title"));
+            var firstBackend = ((AssetAcquisition)first).Asset!.Backend;
+            _assetManagement.ReleaseScene("Title");
+            await _assetManagement.LoadAssetAsync<GameObject>(AssetKey.FromAddress("Assets/Prefabs/Second.prefab"), AssetOwner.Scene("Title"));
+            await FailOnceAndReturn(firstBackend);
+        });
+
+        /// <summary>同じ key の asset が後から cache に入り、入れ替えた旧い asset が返せない時も同じ。</summary>
+        [UnityTest]
+        public IEnumerator ReplacementThatCannotReturn_IsReturnedByTheNextSceneRelease() => UniTask.ToCoroutine(async () =>
+        {
+            var key = AssetKey.FromAddress("Assets/Prefabs/Same.prefab");
+            var gate = _backend.AssetLoadGate = new UniTaskCompletionSource();
+            var pending = _assetManagement.LoadAssetAsync<GameObject>(key, AssetOwner.Scene("Title"));
+            var early = _assetManagement.LoadAppAssetSync<GameObject>(key);
+            var earlyBackend = ((AssetAcquisition)early).Asset!.Backend;
+            _assetManagement.Release(early);
+            gate.TrySetResult();
+            await pending;
+            await FailOnceAndReturn(earlyBackend);
+        });
+
+        private UniTask FailOnceAndReturn(IBackendAsset stuck)
+        {
+            _backend.BeforeRelease = asset => { if (asset == stuck) throw new System.InvalidOperationException("return fault"); };
+            Assert.Throws<System.InvalidOperationException>(() => _assetManagement.ReleaseScene("Title"));
+            Assert.That(_backend.ReleasedAssets, Is.Empty);
+            Assert.That(_assetManagement.CaptureRetention().CacheEntries, Is.EqualTo(1), "新しい asset は cache に入っている");
+            _backend.BeforeRelease = null;
+            _assetManagement.ReleaseScene("Title");
+            Assert.That(_backend.ReleasedAssets, Is.EqualTo(new[] { stuck }));
+            _assetManagement.ReleaseAll();
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(2));
+            return UniTask.CompletedTask;
+        }
+
         private Runtime.AssetManagement.AssetManagement CreateAssetManagementWithCache(long fixedBytes = 50)
         {
             var cache = new AssetResidentCache(
