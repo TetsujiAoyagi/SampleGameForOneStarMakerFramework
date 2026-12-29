@@ -31,11 +31,12 @@
 - 目的: 職種と設定に応じて、作業に必要なビルド前のアセットだけを SVN または Git から取得できるようにする。
 - 利用者: 素材を使う制作担当者と、職種や作業ごとに必要な素材を定義するチームの担当者。
 - 改訂の根拠: [revision 2 の目的と利用者の原文](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/c37480e1e1c32e47708deb5ff3500d03862f5f2f/docs/handoff/PIN_WRITER_AND_HOOK.md#1-目的と対象外) はプロジェクトへの直接配置と配布物の取得までを一つにしていた。2026-12-29、owner が上記の目的と、特定のエンジンやゲームの前提を外す方針を明示した。これを今回の入力とする。
-- revision 4 の入力（2026-12-29）: 外部計画レビューが §4 の手順を両 VCS で実測し、取得後の更新、編集の戻し、保存先の置き場所、規模を指摘した（§5.1）。owner は反映を指示した。同じ日に owner は次の 4 点を述べた。
+- revision 4 の入力（2026-12-29）: 外部計画レビューが §4 の手順を両 VCS で実測し、取得後の更新、編集の戻し、保存先の置き場所、規模を指摘した（§5.1）。owner は反映を指示した。同じ日に owner は次の 5 点を述べた。
   - この計画は、OSM が前提にするフォルダ構成を基にするつもりだった。上の「特定のエンジンやゲームの前提を外す」とは矛盾しない。OSM は Unity を前提にしていない（BackEnd が漏れ出している所は在る）。
   - 何を取るかを定義しなければ、取得の基盤を作っても意味が無い。それが計画から漏れているのが良くない。
   - その定義を、取得の基盤（本書）の後に作る順でよい。
   - SampleGame はサンプルなので、フォルダ構成を変えてよく、提案してよい。
+  - 場所ごとにパスを列挙する問題は、正規表現の類を入れれば解決するのではないか。どうするかは後で決めてよい。
 - この入力の扱い: revision 3 までは、何を取るかを「チームが手で書くパスの一覧」に任せ、フォルダ構成から導く事を計画に入れていなかった。revision 4 は、それを 2 本目として切り出す（§2）。本書の取得だけでは、OSM のフォルダ構成のプロジェクトで目的を満たさない。
 - 現況: [既存の checkout の案内](../../unity/Assets/Docs/Architecture/20-variant-checkout-workflow.md#1-概要) では取得は手動。[既存の通知](../../tools/content-acquire-request.ps1) は取得後に配布物を要求するもので、元ファイルを選べない。[この repo の属性](../../.gitattributes) には画像・音声等の LFS 指定がある。旧案はどの職種でも全素材を取得して通り得た。
 - 現況（何を取るかの定義）: OSM のフォルダ構成（[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) の軸 B）は、Scene のフォルダにその Scene が要る物を閉じ、共有する物を最寄りの共通の親へ上げる。同章は部分 checkout との相性を狙いに挙げている。SampleGame の実データでも、Scene の参照先は自分のフォルダと祖先の側に閉じ、兄弟の Cell を参照しなかった（§5）。職種ごとに開く Scene の組は、SampleGame の Editor の World Workspace が code で持つ。この構成は目的に合う。無いのは、構成から取得の選択を導く定義である。
@@ -124,8 +125,9 @@ SVN では `source` を `{ "vcs": "svn", "url": "file:///.../art/trunk" }` に�
 - **何を取るかの定義（2 本目）。** 計画レビューで確かめた入力は次のとおり。
   - **構成は目的に合う。** SampleGame の Spring の Cell 1 個（4_2）の Scene 6 個と、季節の Scene 2 個で、参照を GUID で辿った（§5）。参照先は、自分のフォルダ、祖先の直下のファイル（`Spring/Spring_Representative.lighting`）、祖先の下の別のフォルダ（`Seasons/Materials/`、`Spring/Spring_Lighting/`）、code に閉じた。兄弟の Cell と、祖先の外の素材は参照しなかった。サンプルなので量は小さく（Scene 1 個で 0.1 MB 以下）、確かめたのは形である。
   - **定義の元は既に在る。** 職種 × 季節 × 座標から開く Scene の組は、SampleGame の Editor の World Workspace が code で持つ（例: VFX は、Environment と季節の Lighting を参照用に開く）。Framework は職種を知らない。取得の選択は、開く Scene の組と同じ定義から導くのが筋である。ただし定義が Editor の code に在ると、取得の前（プロジェクトが手元に無い時）に読めない。定義を data に出すかを 2 本目で決める。
-  - **1 本目の規則との距離。** 職種別の Scene は、Cell ごとのフォルダの下に在る（例: `Seasons/Spring/Cells/Spring_Cell_4_2/Spring_VFX_4_2/`。Spring の Cell は 54 個）。本書の規則はパスを文字どおり列挙するので、2 本目が固定した版の一覧から展開して渡す。共有する物は祖先の直下に在る。本書の規則は「フォルダ配下の全部」か「ファイル 1 個」で、直下だけを選べない。ファイルを 1 個ずつ渡すと、取得の後に足された共有のファイルは更新で入らない。
+  - **1 本目の規則との距離。** 職種別の Scene は、Cell ごとのフォルダの下に在る（例: `Seasons/Spring/Cells/Spring_Cell_4_2/Spring_VFX_4_2/`。Spring の Cell は 54 個）。本書の規則はパスを文字どおり列挙するので、場所の数だけ行が要る。共有する物は祖先の直下に在る。本書の規則は「フォルダ配下の全部」か「ファイル 1 個」で、直下だけを選べない。ファイルを 1 個ずつ渡すと、取得の後に足された共有のファイルは更新で入らない。
   - **直下だけを選ぶ形は、両 VCS に在る（実測）。** Git の sparse の規則（`/dir/*` と `!/dir/*/`）と SVN の深さ `files` は、フォルダの直下のファイルだけを選べ、取得後の更新でも保たれる。本書の選択の形に足すかは、2 本目の Phase A で決める。設定に `version` が在るので、形の追加は既存の設定を壊さない。
+  - **パターンを選択の形に足せば、場所ごとの列挙は要らない**（owner の指摘。Git は実測）。Git の sparse の規則は glob なので、`/…/Cells/*/VFX_*/` の 1 行で全 Cell の VFX を選べ、取得後に足された Cell も `git pull` で入った。文字の範囲（`Cell_[3-4]_[1-2]`）で、座標の範囲も選べた。SVN にはパターンが無いので、ツールが固定した版の一覧で展開して渡す事になる。その場合、取得後に足された Cell は `svn update` で入らず、取り直しになる。revision 3 がワイルドカードを置かなかった理由は、パターンへの誤変換（I1）である。固定した版の一覧での展開と、§4 の 5 の照合を通せば、今の検査で確かめられる。パターンで足りるなら、2 本目は選択の形を足すだけに近づく。それでも残るのは、下の `.meta` の扱いと、World Workspace の定義との二重持ちである。
   - **Unity の `.meta` は未確認。** 直下のファイルを取ると、選んでいない兄弟のフォルダの `.meta` も付く。相手の無い `.meta` を Editor がどう扱うかは実測していない。2 本目の Phase A で、実 Editor で確かめる。
   - **SampleGame のフォルダ構成は変えてよい**（owner、2026-12-29）。今の構成で参照は閉じていて、変える必要は見つかっていない。候補は 1 つ在る。祖先の下に「下の全部が共有する物」（`Seasons/Materials/`）と「別の職種の Scene のフォルダ」（`Spring/Spring_Lighting/`、`Spring/Spring_AtmosphereVFX/`）が同じ階層に並び、置き場所では見分けられない。Cell の Scene は、後者の中の `LightingData.asset` を参照している。名前で見分ける規則を定義に書くか、共有する物の置き場を決めるかを、2 本目で比べる。
 - **堅牢化（3 本目）。** 選択内のリンク・`svn:special`・submodule を拒むか、親の reparse point、Windows で表せない名前と大小文字の衝突の事前の検出、文字コードを戻せない引数の事前の検出、同じ宛先への同時取得、取得元と保存先の重なり、取得元が広告を守らない場合、余分な LFS 実体の実行時の検出、テストを CI に載せる事。更新での保証の外側の 3 つ（I1）も、ここの入力にする。
@@ -203,6 +205,8 @@ SVN では `source` を `{ "vcs": "svn", "url": "file:///.../art/trunk" }` に�
 - 保存先の外側。外側が SVN の作業コピーの時、その中の作業コピーでないフォルダで `svn update --set-depth` を呼ぶと `Skipped`（終了 0）で、外側の status と深さは変わらなかった。外側が Git・SVN の作業コピーの中へ SVN で取得すると、外側の status には未追跡の項目が見えるだけだった。
 
 **何を取るかの定義の入力（2026-12-29、checkout `7fd2012b`）。** `unity/Assets` の `.meta` 4,615 個から GUID とパスの対応を作り、Scene から text の asset を推移的に辿った。対象は `Seasons/Spring/Cells/Spring_Cell_4_2` の Scene 6 個（Whitebox の variant を含む）と、季節の Scene 2 個（`Spring_Lighting`、`Spring_AtmosphereVFX`）。参照先は、どの Scene も自分を含めて 4 個以下だった。自分のフォルダの外は、`Seasons/Spring/Spring_Representative.lighting`、`Seasons/Materials/DemoCellLit.mat`、`Seasons/Spring/Spring_Lighting/Spring_Lighting/LightingData.asset`、`.cs` だけである。package と組み込みの GUID は辿っていない。
+
+同じ日に、使い捨てのリポジトリで、Git の sparse の規則へパターンを書いて確かめた。`/S/Cells/*/VFX_*/` は 4 個の Cell の VFX だけを展開し、local の blob は 14 個中 4 個だった。取得元が Cell を 2 個足した後の `git pull` で、足された Cell の VFX が入り、同じ Cell の別の職種は入らなかった。`/S/Cells/Cell_[3-4]_[1-2]/VFX_*/` は範囲内の Cell だけを選び、後から足された範囲内の Cell は入り、範囲外は入らなかった。祖先の直下の規則（`/S/*` と `!/S/*/`）は、後から足された共有のファイルを入れた。
 
 **B と判定 C の入口。** Windows、PowerShell 7、上のクライアントと `svnadmin` を用意する。`svn` と `svnadmin` は TortoiseSVN の command line client tools で入る（インストーラの既定では入らない。導入の前に開いた shell の PATH には無い）。差し戻しの起点は変更した行のテスト。判定 C はレビュー済みの同一 head で以下を全て実行する。各行を `pwsh -NoProfile -File tools/SourceAssets/tests/<名前>.Tests.ps1` で呼び、実行件数・各ケースの結果を確認する。実クライアント不足、対象 0 件、skip は未充足。
 
