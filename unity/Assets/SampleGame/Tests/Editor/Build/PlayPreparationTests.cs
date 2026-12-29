@@ -14,6 +14,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.SceneSystem;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -286,11 +287,18 @@ namespace SampleGame.Tests.Editor.Build
                 if (hasDependency)
                 {
                     Assert.That(AssetDatabase.CreateFolder("Assets", name), Is.Not.Empty);
-                    var basePath = Save(new GameObject("Base"), folder + "/Base.prefab");
-                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
-                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                    path = Save(instance, folder + "/Variant.prefab");
-                    Assert.That(AssetDatabase.GetDependencies(path), Does.Contain(basePath));
+                    // Prefab construction can dirty its Scene even after the objects are destroyed.
+                    var preview = EditorSceneManager.NewPreviewScene();
+                    try
+                    {
+                        var baseObject = ObjectFactory.CreateGameObject(preview, HideFlags.None, "Base");
+                        var basePath = Save(baseObject, folder + "/Base.prefab");
+                        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
+                        var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, preview);
+                        path = Save(instance, folder + "/Variant.prefab");
+                        Assert.That(AssetDatabase.GetDependencies(path), Does.Contain(basePath));
+                    }
+                    finally { EditorSceneManager.ClosePreviewScene(preview); }
                 }
                 var probe = new BuildProbePrefab(path, "probe", "test", "token words");
                 var error = Assert.Throws<InvalidOperationException>(() =>

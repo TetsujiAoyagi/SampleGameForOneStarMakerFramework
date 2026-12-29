@@ -151,14 +151,15 @@ return System.Text.Json.JsonSerializer.Serialize(definitions);
 '@)
 }
 
-function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [string]$Marker = '', [string]$Scene = '',
+function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [string]$Marker = '', [string]$LoadedScene = '',
     [int]$TimeoutMs = 120000, [switch]$PassThru) {
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "enter";')
     $observed = Wait-ScenarioEditor $Context $Session -Code $describe -TimeoutMs $TimeoutMs -Until {
         param($value)
         if ($value -notmatch '^\{') { return $false }
         $state = $value | ConvertFrom-Json
-        return $state.playing -and (!$Marker -or $state.marker -ceq $Marker) -and (!$Scene -or $state.scene -ceq $Scene)
+        return $state.playing -and (!$Marker -or $state.marker -ceq $Marker) -and
+            (!$LoadedScene -or $state.loadedScenes -ccontains $LoadedScene)
     }.GetNewClosure()
     [void](Save-ScenarioArtifact $Context -Name "$Name-play.json" -Content $observed)
     if ($PassThru) { return $observed }
@@ -281,7 +282,7 @@ function Assert-F2BuiltEvidence($Context, $Published, $Played, $Registered) {
 
     $document = $Played.record | ConvertFrom-Json -AsHashtable
     $record = $document.record
-    if (!$Played.playing -or $Played.marker -cne 'built-marker' -or $Played.scene -cne 'InitTestSceneHarbor' -or
+    if (!$Played.playing -or $Played.marker -cne 'built-marker' -or $Played.loadedScenes -cnotcontains 'InitTestSceneHarbor' -or
         $Played.play.Declaration -cne $manifest.contentSet -or $document.policy.route -cne 'Built' -or
         $record.state -cne 'EnteredPlay' -or !$record.pressId -or !$record.admissionId -or $record.effectiveMode -cne 'directory' -or
         $record.revision -cne $manifest.revision -or $record.candidateDigest -ine $digest -or
@@ -493,7 +494,8 @@ return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.P
         if ($selection -cne 'Completed') { throw 'F2 could not select the fixture Built route.' }
         $remaining = 1500000 - [int]$buildAndInstall.ElapsedMilliseconds
         if ($remaining -le 0) { throw 'F2 Build, publish and install exceeded their observation window.' }
-        $played = Invoke-PlayPress $context $session 'f2' 'built-marker' -Scene 'InitTestSceneHarbor' -TimeoutMs ([Math]::Min($remaining, 120000)) -PassThru |
+        # Built enters from an empty active Scene and loads the fixture additively.
+        $played = Invoke-PlayPress $context $session 'f2' 'built-marker' -LoadedScene 'InitTestSceneHarbor' -TimeoutMs ([Math]::Min($remaining, 120000)) -PassThru |
             ConvertFrom-Json -AsHashtable
         if ($buildAndInstall.ElapsedMilliseconds -gt 1500000) { throw 'F2 install was not observed within the Build, publish and install window.' }
         $registeredContent = Wait-ScenarioEditor $context $session -Code 'return PlayEntryFixture.HarborFixtureEditor.Registered();' -TimeoutMs 60000 -Until {
