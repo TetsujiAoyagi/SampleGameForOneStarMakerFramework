@@ -222,7 +222,7 @@ namespace OneStarMaker.Editor.Play
                     if (admissionRefusal != null && result.Superseded)
                     {
                         ForgetObservation(accepted.Host);
-                        Invalidate(observation, admissionRefusal.ForDisplay());
+                        Invalidate(observation, (observation ? "" : "The operation did not start. ") + admissionRefusal.ForDisplay());
                     }
                     else ApplyCompletion(accepted, result, observation);
                 }
