@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 差し戻し第2巡`（第1巡の差分レビューで AC3 の残件を確認）
+- status: `Phase B 第2巡の修正完了`（AC3 の修正差分を再レビュー待ち）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `1d7753612ceba309ba02278a5cdced05d97ec5a7`
+- implementation head commit: `e5e6253a46b6816c76c8de8f1731d58a552d01f6`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: 初回版と第1巡は同一 PC でローカル固定・受取確認済み。
+- Phase B result snapshot: 初回版と第1巡は同一 PC でローカル固定・受取確認済み。第2巡は同一 PC のレビュー担当に取得案内を渡す。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の Phase B 修正担当。対象実装 head と §7 の AC3 残件を確認し、書込結果と観測結果を既存の公開入口から個別に読めるように修正する。次の固定 head で両レビュー担当が修正差分を確認する。
+- 引継ぎ票: 次は同一 PC の発見 C と C′ の差分レビュー担当。第2巡に固定した AC3 の修正差分と影響経路を確認して所見を記録する。C′ は所見を含まない固定入力と自身の前巡指摘への決定記録を読む。両者の阻害指摘が解消した後に独立した判定 C を開始する。
 
 ## 1. 目的と対象外
 
@@ -309,6 +309,11 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 対象 head: `1d7753612ceba309ba02278a5cdced05d97ec5a7`。取得ドライバーの移設先接続、固定押下の適用前確認、cache worker の開始境界と公開結果、待ち・予約・lease と Verify 出力のテスト、F0/F1 の観測と F2 の開始条件を修正した。凍結条件と公開境界は維持した。
 - 契約検査 exit 0、C# 1,213 件、エラー・警告各 0。audit fixture 48 件成功、docs-audit はエラー 0・警告 8 件（既存 7 件、対象 HANDOFF の harvest 時期の警告 1 件）。Roslyn のオフラインコンパイル 5 件成功。対象 SHA の短い隔離 checkout で Smoke/F0/F1/F2/FT/GT の dry-run が 6 件成功し、Unity 起動 0、隔離 checkout の復元を確認。F2 の開始条件のオフライン対照 6 件成功。
 - CI の事象は隔離コピーで再現し、修正後の Scenario driver offline suite 23 件を確認した。Unity 実測は第1巡の差分レビュー後に判定 C で行う。
+
+### 差し戻し第2巡
+
+- 対象 head: `e5e6253a46b6816c76c8de8f1731d58a552d01f6`。公開 cache 操作は確定した書込を `Completed` で返し、その後の観測結果を別に読めるようにした。書込競合と観測だけの失敗を検査する対照を既存 fixture に加えた。
+- 対象 head の `git diff --check`、契約検査（C# 1,213 件、エラー・警告各 0）、Roslyn コンパイル 3 件が成功。Unity の実行、追加した EditMode leaf と Build の合否は判定 C で確認する。
 
 ## 7. Phase C
 
