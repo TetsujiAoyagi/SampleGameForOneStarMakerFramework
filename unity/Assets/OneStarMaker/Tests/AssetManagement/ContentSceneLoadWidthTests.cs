@@ -63,12 +63,12 @@ namespace OneStarMaker.Tests.AssetManagement
             Assert.That(directory.Started, Is.EqualTo(new[] { "A", "B" }));
 
             directory.Finish("A");
-            await MeasuredSceneLoadGateTests.Ends(Task.WhenAll(first, second));
+            await AwaitResult(Task.WhenAll(first, second));
             directory.Finish("B");
-            await MeasuredSceneLoadGateTests.Ends(other);
+            await AwaitResult(other);
 
             Assert.That(directory.Started, Is.EqualTo(new[] { "A", "B" }));
-            await MeasuredSceneLoadGateTests.Ends(assets.CloseContentDirectoryAsync().AsTask());
+            await AwaitResult(assets.CloseContentDirectoryAsync().AsTask());
             Assert.That(directory.Unloaded, Is.EquivalentTo(new[] { "A", "B" }));
         }
 
@@ -123,15 +123,16 @@ namespace OneStarMaker.Tests.AssetManagement
             var late = Load(assets, "C");
 
             directory.Finish("A");
-            await MeasuredSceneLoadGateTests.Ends(a);
+            await AwaitResult(a);
             // close が A の permit を受け取り、次に待つ所まで進んだ後に見る。1 つで足りると見る実装は、ここで drain へ進む。
             await closeWait.Resume();
             Assert.That(directory.Drains, Is.Zero, "B がロード中のまま close が進んだ");
             Assert.That(close.IsCompleted, Is.False);
 
             directory.Finish("B");
-            await MeasuredSceneLoadGateTests.Ends(b);
-            await MeasuredSceneLoadGateTests.Ends(close);
+            await AwaitResult(b);
+            await AwaitResult(close);
+            await WaitForCompletion(late);
             await Rejects(late);
 
             Assert.That(directory.Started, Is.EqualTo(new[] { "A", "B" }));
@@ -190,6 +191,7 @@ namespace OneStarMaker.Tests.AssetManagement
         [TestCase(false)]
         public async Task AdoptionAndCloseDuringTwoLoads_BothEnd(bool adoptionFirst)
         {
+            Func<Task, Task> awaitResult = adoptionFirst ? MeasuredSceneLoadGateTests.Ends : AwaitResult;
             var (assets, directory) = Create(2);
             var source = new WidthSource("SnapA");
             assets.InstallAdoptedSceneSource(source);
@@ -202,17 +204,18 @@ namespace OneStarMaker.Tests.AssetManagement
             var (adoption, close) = adoptionFirst ? (first, second) : (second, first);
 
             directory.Finish("A");
-            await MeasuredSceneLoadGateTests.Ends(a);
+            await awaitResult(a);
             await firstWait.Resume();
             // close が受付を止めた後の預かりは、早く進んでも取得せずに拒まれる。取得の数では分からないので、終わっていない事を見る。
             Assert.That(first.IsCompleted, Is.False, "B がロード中のまま、先に待った側が進んだ");
             Assert.That(second.IsCompleted, Is.False);
             Assert.That(directory.Drains, Is.Zero);
             directory.Finish("B");
-            await MeasuredSceneLoadGateTests.Ends(b);
+            await awaitResult(b);
             // close は順番を待つ前に受付を止めるので、どちらが先でも預かりは拒まれて終わる。
+            if (!adoptionFirst) await WaitForCompletion(adoption);
             await Rejects(adoption);
-            await MeasuredSceneLoadGateTests.Ends(close);
+            await awaitResult(close);
 
             Assert.That(source.Acquires, Is.Zero);
             Assert.That(directory.Unloaded, Is.EquivalentTo(new[] { "A", "B" }));
@@ -231,15 +234,15 @@ namespace OneStarMaker.Tests.AssetManagement
             var second = assets.AdoptSceneAsync("SnapB").AsTask();
 
             directory.Finish("A");
-            await MeasuredSceneLoadGateTests.Ends(a);
+            await AwaitResult(a);
             await firstWait.Resume();
             Assert.That(source.Acquires, Is.Zero, "B がロード中のまま預かった");
             directory.Finish("B");
-            await MeasuredSceneLoadGateTests.Ends(b);
-            await MeasuredSceneLoadGateTests.Ends(Task.WhenAll(first, second));
+            await AwaitResult(b);
+            await AwaitResult(Task.WhenAll(first, second));
 
             Assert.That(assets.MeasuredSceneLoadGate!.AvailablePermits, Is.EqualTo(2));
-            await MeasuredSceneLoadGateTests.Ends(assets.CloseContentDirectoryAsync().AsTask());
+            await AwaitResult(assets.CloseContentDirectoryAsync().AsTask());
             Assert.That(directory.Unloaded, Is.EquivalentTo(new[] { "A", "B" }), "預かった Scene は close の対象外");
             Assert.That(assets.FindLoadedSceneForTests("SnapA"), Is.Not.Null);
             Assert.That(assets.FindLoadedSceneForTests("SnapB"), Is.Not.Null);
@@ -320,6 +323,23 @@ namespace OneStarMaker.Tests.AssetManagement
         {
             for (var frame = 0; !condition() && frame < 600; frame++) await UniTask.Yield();
             Assert.That(condition(), Is.True, "条件が成り立たないまま終わった");
+        }
+
+        private static async Task AwaitResult(Task task)
+        {
+            await WaitForCompletion(task);
+            await task;
+        }
+
+        private static async Task WaitForCompletion(Task task)
+        {
+            if (task.IsCompleted) return;
+
+            // SemaphoreSlim の継続が届くまで待つ。失敗時の上限は Editor の tick 数に依存させない。
+            var timedOut = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var timer = new Timer(_ => timedOut.TrySetResult(true), null, TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
+            var completed = await Task.WhenAny(task, timedOut.Task);
+            Assert.That(completed, Is.SameAs(task), "待ちが終わらない");
         }
 
         private static async Task Rejects(Task task)

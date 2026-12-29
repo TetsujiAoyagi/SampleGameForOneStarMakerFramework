@@ -30,7 +30,7 @@ namespace SampleGame.Tests.Editor.Build
         private static readonly string[] Mechanism =
         {
             "ContentAcquireContract.cs", "ContentAcquireLauncher.cs", "ContentAcquireOutcomes.cs", "ContentAcquireRequests.cs",
-            "ContentBaseSelection.cs", "ContentDeliveryPlayBridge.cs", "ContentDeliveryWindow.cs", "ContentOriginSettings.cs", "ContentPinFile.cs",
+            "CacheWindowController.cs", "CacheWindowPanel.cs", "ContentBaseSelection.cs", "ContentDeliveryPlayBridge.cs", "ContentDeliveryWindow.cs", "ContentOriginSettings.cs", "ContentPinFile.cs",
             "ContentRetentionHost.cs", "ContentUnitAcquireStep.cs", "MainThreadInstallTracker.cs", "PlayAsLauncher.cs", "PlayEntryCandidates.cs",
             "PlayEntryDecision.cs", "PlayEntryInterceptor.cs", "PlayEntryOverlay.cs", "PlayEntryOverlayCheck.cs", "PlayEntryRecord.cs",
             "PlayEntrySettings.cs", "PlayEntryTransaction.cs", "PlayEntryWindow.cs", "PlayablePlayerLocator.cs", "PlayerBaseInstall.cs",
@@ -60,7 +60,7 @@ namespace SampleGame.Tests.Editor.Build
         public void EveryFileIsClassified_AndTheMechanismHasNoHostValues()
         {
             var files = Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(Mechanism, Has.Length.EqualTo(51));
+            Assert.That(Mechanism, Has.Length.EqualTo(53));
             Assert.That(files, Is.EquivalentTo(Mechanism.Concat(Host)), "新しい file は機構か host に分類する");
 
             var product = PlayHostAccess.RequireDefault();

@@ -346,6 +346,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 finally { waiter?.Dispose(); }
 
                 ContentEntryJudgement? again;
+                var events = ContentCacheLog.Begin("Repair");
                 try
                 {
                     _store.QuarantineLeaseAcquired?.Invoke(plan.Final);
@@ -359,7 +360,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         if (again.Verdict == ContentCacheVerdict.Valid) return new Reuse();
                         if (again.Verdict != ContentCacheVerdict.Confirmed) throw again.ToException(ContentDeliveryFailureCode.InstallConflict);
                         var damagedDigest = again.Receipt?.manifestSha256 ?? string.Empty;
-                        var quarantine = _store.Execute(section => _store.QuarantineHeldUnsafe(set, revision, damagedDigest, "Quarantined.", section));
+                        var quarantine = _store.Execute(section => _store.QuarantineHeldUnsafe(set, revision, damagedDigest, "Quarantined.", section,
+                            auditReason: again.Reason));
                         if (Directory.Exists(plan.Final))
                             throw new ContentDeliveryException(quarantine.Status == ContentDeleteStatus.DeferredBusy
                                     ? ContentDeliveryFailureCode.Busy : ContentDeliveryFailureCode.InstallConflict,
@@ -367,7 +369,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         plan.RepairReason = first.Reason + " (" + quarantine.Status + ": " + quarantine.Reason + ")";
                     }
                 }
-                finally { deletion!.Dispose(); }
+                finally
+                {
+                    deletion!.Dispose();
+                    events?.Dispose();
+                }
 
                 // 隔離した（または別の操作が消した）後、同じ所有のまま容量を実の使用量で確保し、記録を転送の予約に置き換えて転送へ進む。
                 try

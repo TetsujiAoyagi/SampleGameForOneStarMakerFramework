@@ -87,6 +87,11 @@ namespace SampleGame.Tests.Editor.Build
                 return ContentRootWriteStatus.Written;
             }
 
+            public long? SeedBudgetIfAbsent(long bytes)
+            {
+                if (Budget == null) SetBudget(bytes);
+                return Budget;
+            }
             public long? RecordedBudget() => Budget;
 
             public IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes)
@@ -108,6 +113,7 @@ namespace SampleGame.Tests.Editor.Build
                 _status ?? throw new IOException("fixture store failure");
             public ContentRootWriteStatus MarkLaunched(string owner, ContentRetentionRoot root, IReadOnlyList<string> units) => _store.MarkLaunched(owner, root, units);
             public ContentRootWriteStatus SetBudget(long bytes) => _store.SetBudget(bytes);
+            public long? SeedBudgetIfAbsent(long bytes) => _store.SeedBudgetIfAbsent(bytes);
             public long? RecordedBudget() => _store.Inspect().BudgetBytes;
             public IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes) { Evicts++; return _store.Evict(budgetBytes); }
         }
@@ -463,6 +469,7 @@ namespace SampleGame.Tests.Editor.Build
             public ContentRootWriteStatus DeclareSelection(string owner, string contentSet, ContentRetentionRoot? root) => _inner.DeclareSelection(owner, contentSet, root);
             public ContentRootWriteStatus MarkLaunched(string owner, ContentRetentionRoot root, IReadOnlyList<string> units) => _inner.MarkLaunched(owner, root, units);
             public ContentRootWriteStatus SetBudget(long bytes) => ContentRootWriteStatus.RecordUnreadable;
+            public long? SeedBudgetIfAbsent(long bytes) => null;
             public long? RecordedBudget() => null;
             public IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes) => _inner.Evict(budgetBytes);
         }

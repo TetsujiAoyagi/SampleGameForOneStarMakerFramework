@@ -19,14 +19,20 @@ namespace SampleGame.DependOnAll.Editor.Build
         private string _status = "";
         internal string StatusLine => _status;
         private Vector2 _scroll;
+        private CacheWindowController? _cache;
+        private readonly CacheWindowPanel _cachePanel = new();
+        internal CacheWindowController? Cache => _cache;
+        internal CacheWindowPanel CachePanel => _cachePanel;
 
         [MenuItem("OneStarMaker/Content/Delivery")]
-        private static void Open() => GetWindow<ContentDeliveryWindow>("OSM Content Delivery");
+        internal static void Open() => GetWindow<ContentDeliveryWindow>("OSM Content Delivery");
 
         private void OnEnable()
         {
             try { _settings = LoadSettings(); }
             catch (Exception ex) { Report(PlayRefusal.Create(PlayRefusalCode.DeliveryPrepareFailed, ex.Message)); }
+            _cache = new CacheWindowController(Repaint);
+            _cache.Start(CacheWindowAction.Refresh);
         }
 
         /// <summary>窓の設定（cache root・disk budget）。検証 Play と From published directory も同じ設定を読む。</summary>
@@ -36,6 +42,8 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private void OnDisable()
         {
+            _cache?.Dispose();
+            _cache = null;
             var operation = _cts;
             _cts = null;
             operation?.Cancel();
@@ -81,6 +89,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             _scroll = EditorGUILayout.BeginScrollView(_scroll, GUILayout.MinHeight(120));
             EditorGUILayout.SelectableLabel(StatusLine, EditorStyles.wordWrappedLabel,
                 GUILayout.MinHeight(Math.Max(120, _status.Count(c => c == '\n') * 18)));
+            if (_cache != null) _cachePanel.Draw(_cache);
             EditorGUILayout.EndScrollView();
         }
 
