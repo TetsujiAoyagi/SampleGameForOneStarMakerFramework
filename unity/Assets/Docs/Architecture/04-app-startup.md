@@ -226,7 +226,7 @@ Editorでは開いているSceneを初期登録の入力にする。通常direct
 GameView の Play 状態表示は、登録が Ready な通常の Editor Play に付く。Scene に保存しない表示用の部品を Play 中に一つ作り、同じ Play の domain reload 後に再接続する。退場時に部品を片付ける。表示は押下記録と設定を読むだけで、起動の段・Scene の登録・失敗の観測を変えない。表示の条件と状態の意味は [§35](35-declared-play-path.md) に記載する。
 
 - 既に登録済みの Scene への `Add` は、その個体へ合流し、Ready まで待つ（二重にロードしない）。
-- `PerformUnitySceneLoad` が `SceneManager.GetSceneByName` でロード済みシーンを検出し、再ロードしない。
+- 実体の供給元（`UnitySceneBodySource`）が `SceneManager.GetSceneByName` でロード済みシーンを検出し、再ロードしない。
 - `SceneResourceMap` に未登録のシーン（テストシーン等）はスキップしてログ出力する。
 - Editor の Play ボタンで始める Play は、§4.7 の key がどの層にも無い時、入口が `content:runtimeMode` などを 1 回の Play の間だけ補う（[§35](35-declared-play-path.md)「宣言からの Play 経路」）。経路 Built で再利用しうる Scene が開いていれば Play に入らない。
 - **上書きの Play（経路 `Built + local edits`、S3-4b）。** 入口は経路 `Built + open scenes` と同じ複製と key に、手元の編集から作った上書きの key 2 つを足す（上書きが要らない Play では足さない）。起動の段の列は snapshot の Play と同じで、directory を登録する段（`register-content-directory`）だけが base → 上書きの 2 層で登録する（§4.7「上書きの起動の設定」）。登録に成功すると `[AppInit] Content overlay registered: identity=… baseRevision=… path=…` の 1 行を出し、要求時解決の配線は 2 層の session からそのまま作られる（上書きの供給元が base より前に並ぶ。[§13](13-resource-system.md)「登録した directory の供給元」）。上書きの登録の失敗は起動の失敗で、base だけの Play として続けない。

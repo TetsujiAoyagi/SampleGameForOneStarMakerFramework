@@ -268,7 +268,7 @@ namespace OneStarMaker.Tests.Streaming
             /// <summary>その名前で最後に作られた Scene。</summary>
             internal SceneBase LatestCreated(string identity) => _latestCreated[identity];
 
-            /// <summary>Unity Scene の実撤去（PerformUnitySceneUnload）の回数。</summary>
+            /// <summary>Unity Scene の実撤去（実体の unload）の回数。</summary>
             internal int UnloadCount(string identity) => _unloads.TryGetValue(identity, out var count) ? count : 0;
 
             /// <summary>名前ごとの実撤去のゲート。登録した名前の Unity Scene 撤去だけを止める。</summary>

@@ -20,7 +20,7 @@ namespace OneStarMaker.Tests.Rendering.Vfx
     /// <summary>
     /// 実 SceneDirector（Unity Scene I/O だけを差し替えた TestableSceneDirector）の通知で、
     /// Scene 所有の instance が Unity Scene の unload より前に回収されることを見る。
-    /// 観測点は UnitySceneUnloadAction（PerformUnitySceneUnload の中）で、その時点の Destroy 回数を捕捉する。
+    /// 観測点は UnitySceneUnloadAction（偽の実体の unload の中）で、その時点の Destroy 回数を捕捉する。
     /// </summary>
     [TestFixture]
     public sealed class VfxSystemSceneDirectorTests : SceneDirectorTestBase

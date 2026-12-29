@@ -114,7 +114,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await taskB;
 
             Assert.AreEqual(1, director.UnitySceneLoadCallCounts[World],
-                "共有親の PerformUnitySceneLoad は並行 AddScene でも1回であるべき" +
+                "共有親の実体の load は並行 AddScene でも1回であるべき" +
                 "（後発は in-flight タスクを await して合流する）");
             Assert.AreEqual(1, director.UnitySceneLoadCallCounts[CellA]);
             Assert.AreEqual(1, director.UnitySceneLoadCallCounts[CellB]);

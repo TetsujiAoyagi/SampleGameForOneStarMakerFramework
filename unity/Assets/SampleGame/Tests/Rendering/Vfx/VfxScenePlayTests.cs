@@ -9,7 +9,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.Rendering.Environments;
 using OneStarMaker.Runtime.Rendering.Vfx;
@@ -368,15 +367,8 @@ namespace SampleGame.Tests.Rendering.Vfx
                 var clones = new List<SceneResource> { session, season, atmosphere, cell, cellVfx };
                 var map = SceneTestHelper.CreateSceneResourceMap(clones.ToArray());
 
-                // アプリの起動が作った依存を同じ設定で使う（BuildContentDirectoryIntegrationTests と同じ、検証時だけの観測）。
-                var initializer = Type.GetType("SampleGame.DependOnAll.AppInitializer, SampleGame.DependOnAll")
-                    ?.GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
-                Assert.That(initializer, Is.Not.Null, "実アプリの起動 instance が無い");
-                var appDirector = typeof(AbstractApplicationInitializer).GetField("_sceneDirector", Instance)?.GetValue(initializer);
-                Assert.That(appDirector, Is.Not.Null, "起動の失敗: アプリの SceneDirector が無い");
-                object Field(string name) => typeof(SceneDirector).GetField(name, Instance)!.GetValue(appDirector)!;
-                var transitions = Field("_transitions");
-                var loadingDisplay = transitions.GetType().GetField("_loadingDisplay", Instance)!.GetValue(transitions)!;
+                // アプリの起動が作った依存を同じ設定で使う。
+                var app = AppSceneSetup.Read();
 
                 var cameraSystem = new RuntimeCameraSystem(new FakeCameraBackend());
                 var factory = new InertSessionFactory(new GameSceneFactory(
@@ -386,12 +378,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     CellCompanionSet.Full,
                     new UnusedRenderEnvironment(),
                     host.System));
-                var ctor = typeof(SceneDirector).GetConstructors(Instance).Single(c => c.GetParameters().Length == 7);
-                var director = (SceneDirector)ctor.Invoke(new[]
-                {
-                    factory, Field("_uiCommon"), map, loadingDisplay, Field("_assetManagement"),
-                    Field("_sceneVariant"), Field("_useContentDirectory"),
-                });
+                var director = app.CreateDirector(factory, map);
 
                 // Scene 所有の登録を受理させるため、最初の Scene を載せる前に接続する（本番の initializer と同じ順序）。
                 host.BindSceneLifecycle(director.OnSceneEvent, director);

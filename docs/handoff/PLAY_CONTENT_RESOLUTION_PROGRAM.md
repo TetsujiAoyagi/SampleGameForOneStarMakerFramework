@@ -72,7 +72,7 @@
 | `LocalContentArtifactSource` / `HttpContentArtifactSource` | 同 | — | local / LAN と HTTP の file stream 取得口。「どの Scene がどの package にあるか」の索引は持たない |
 | `BuildPurposeDeclaration` / `BuildPurposeResolver` | `Editor/Build/Selection/`（asmdef `OneStarMaker.Build.Selection`、Engine 参照なし） | 278 | 宣言から実行に必要な到達集合を解く。build 時にだけ呼ばれる |
 | `BuildContentCoordinator` / `ContentTransportPublisher` | `Editor/Build/Content/` | 188 / 143 | Content Directory build と publish。publish は `Full` build だけ受け付ける |
-| `RegisterAlreadyLoadedScenes` | `AbstractApplicationInitializer.cs` 640 行目 | — | Editor で開いていた Scene を起動時に SceneDirector へ登録。`PerformUnitySceneLoad` は名前で再利用する。**由来（Editor か directory か）の区別は無い** |
+| `RegisterAlreadyLoadedScenes` | `AbstractApplicationInitializer.cs` 640 行目 | — | Editor で開いていた Scene を起動時に SceneDirector へ登録。`UnitySceneBodySource`（旧 `PerformUnitySceneLoad`）は名前で再利用する。**由来（Editor か directory か）の区別は無い** |
 
 ### 2.3 SampleGame にある知識（host application 側に残す物）
 

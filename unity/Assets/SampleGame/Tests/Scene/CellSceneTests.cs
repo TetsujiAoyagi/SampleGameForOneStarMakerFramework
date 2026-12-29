@@ -149,14 +149,14 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(UICommon.GetUIView("Plain"), Is.Not.Null);
         });
 
-        private (RootObjectsSceneDirector Director, StructuralSceneFactory Factory) SetupDirector(string identity, bool isCell)
+        private (TestableSceneDirector Director,StructuralSceneFactory Factory) SetupDirector(string identity, bool isCell)
         {
             var resource = SceneTestHelper.CreateSceneResource(identity, streamByDistance: isCell);
             CreatedSOs.Add(resource);
             Map = SceneTestHelper.CreateSceneResourceMap(resource);
             CreatedSOs.Add(Map);
             var factory = new StructuralSceneFactory();
-            var director = new RootObjectsSceneDirector(factory, UICommon, Map, AssetManagement);
+            var director = new TestableSceneDirector(factory, UICommon, Map, AssetManagement);
             Director = director;
             return (director, factory);
         }
@@ -182,23 +182,6 @@ namespace OneStarMaker.Tests.SceneSystem
                     : new SceneBase(resource, query);
                 Created.Add(resource.Identity, scene);
                 return scene;
-            }
-        }
-
-        private sealed class RootObjectsSceneDirector : TestableSceneDirector
-        {
-            public Func<string, GameObject[]>? RootObjectsFactory { get; set; }
-
-            public RootObjectsSceneDirector(ISceneFactory factory, UICommon ui, SceneResourceMap map, IAssetManagement assets)
-                : base(factory, ui, map, assets) { }
-
-            protected override async UniTask<(bool BackendSceneLoaded, GameObject[] RootObjects)> PerformUnitySceneLoad(
-                string identity,
-                SceneResource resource,
-                int priority)
-            {
-                await base.PerformUnitySceneLoad(identity, resource, priority);
-                return (false, RootObjectsFactory?.Invoke(identity) ?? Array.Empty<GameObject>());
             }
         }
 
