@@ -22,8 +22,8 @@
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（延期中）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
-  - 次の Phase・役割: S5-a の A1（主担当）。S5-e の A1 も始めてよい。
-  - 次の作業: S5-a と S5-e の A1。上位の program §8 の S5 の行は 2026-12-12 にこの文書への pointer にした（D-2 の要求の変更と片付けの項の拾う条件はその行に書いた）。`docs/README.md` の一覧にも足した。
+  - 次の Phase・役割: S5-d1 の Phase A 主担当（§5 の分割案）。S5-e は独立。
+  - 次の作業: S5-d1 の統合案の確認。上位の program §8 の S5 の行は 2026-12-12 にこの文書への pointer にした（D-2 の要求の変更と片付けの項の拾う条件はその行に書いた）。`docs/README.md` の一覧にも足した。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit。
   - 必要な権限: なし（文書だけを変える）。
   - 停止規則: 各スライスの A1 は、開始の時に最新の `develop` と開いている PR を見て、同じ file を触る作業中のスライスを列挙し、その Phase D の前に自分の Phase B を始めない。revision 3 の時点で当たるのは PR #260（S4-3c-5）の `ContentAcquireLauncher.cs`・`ContentUnitAcquireStep.cs` で、S5-b に掛かる。これを固定の一覧にしない。
@@ -155,6 +155,24 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 | S5-d | Framework への移設と公開面（候補 `PLAY_ENTRY_RELOCATION`） | 入口が Framework にあり、SampleGame を参照しない host が登録 1 つで Play に入れ、SampleGame の挙動が変わらないか（G3） | high | S5-c2 の Phase D | SampleGame を参照しない fixture の host（宣言 1 つ、Scene 2 つ、SceneResourceMap）が、public の型だけで登録し、出口（§7 D-1）の経路で Play に入り、同じ読み口で由来を読む。fixture は SampleGame と**違う値**を使う: config の path、環境変数の接頭辞、宣言と Scene の名前、表現の policy、S5-d が host に渡させると決めた成果物の root。SampleGame の値を複製しただけの fixture は一般化の誤りを検出しないので、gate を満たさない。**public だけで組める事**: fixture の host は SampleGame を参照せず、Framework の `InternalsVisibleTo` を production でも test assembly でも使わない。この条件で Built + local edits（通常の base と単位の base のうち、S5-d が公開すると決めた物）が、public の登録だけで上書きの接続と計画まで到達する事を test で確かめる。実 Play は D-1 のとおり Source と Built に限り、4 経路に広げない。Built + open scenes は既存の実証と非退行、必要なら fixture の側の接続の test でよい。local edits が SampleGame 専用のまま残るなら、G3 の「OSM の利用者の入口」を縮めるので、owner の別の裁定を要する。未採用から使えるへの対照（§4.1）を実 Editor で 1 回取る。`Materialization` と `Selection` の `InternalsVisibleTo` から `SampleGame.DependOnAll.Editor` が消え、contract-audit が戻りを検出する。S5-b でログ定数を共有するために置く `OneStarMaker.Editor` の `InternalsVisibleTo("SampleGame.DependOnAll.Editor")` と一時転送型も撤去し、移設した機構が Runtime の定数を直接参照できることを確認する。SampleGame の 4 経路と streaming の case が非退行。public にするのは host が触る型（登録、読み口、record の読み、取得・pin・cache の明示の操作の呼び手）だけで、機構は internal のまま移す。asmdef の置き方、test の置き場、X7 の出力先を A1 が決める |
 | S5-e | pin を書く道具と hook の例（候補 `PIN_WRITER_AND_HOOK`） | VCS を使う人と使わない人が同じ policy で動き、core が VCS を知らないままか（U7、D8） | normal | いつでも（C# の入口の置き場に依らない。依頼の file と pin の file の形と `tools/content-acquire-request.ps1` だけに依る）。Editor を閉じた batch の入口が S5-b・S5-d の API の形に依るなら、並行してよいかを A1 で確かめ直す | pin の file を、他の entry を失わずに書く道具。未知の key の扱いを決める。pin を書いてから依頼を書く順を道具が守る。Editor を閉じたまま取得を済ませる batch の入口。hook から呼ぶ例 1 本（どの VCS かは §7 D-2）。Runtime と Framework の core が VCS を参照しない事を contract-audit の検査にする。**手動と自動が同じ policy である事:** hook と batch の取得が、手動の取得（Play の入口と `tools/content-acquire-request.ps1`）と同じ取得と選択の契約を通る事を、接続の証拠（同じ入口を呼ぶ）と代表の対照（同じ pin と依頼から、手動と hook・batch が同じ base を選ぶ）で示す。具体は A1 |
 
+### S5-d の分割（2026-12-29、A3 統合案）
+
+§5 の S5-d 行を **d1 → d2** で満たす。G3 と D-1 の出口は d2 の Phase D。どちらも high。S5-e の独立性は変えない。
+
+| 順 | 問いと出口 | 前提 |
+|---|---|---|
+| S5-d1（[合成と内部参照](PLAY_ENTRY_RELOCATION.md)） | 公開の準備だけで通常・単位・手元編集・smoke の入力を組めるか。Selection と Materialization の製品用 SampleGame friend を両方撤去し再導入を検出する | S5-c2 完了 |
+| S5-d2（Play の登録・移設と公開） | d1 の結果を用い、§4.1、§5 の元の S5-d 行、D-1 の残りを全て満たす。OneStarMaker.Editor の一時の friend・転送型を撤去し、同じ再導入検査に加える | d1 の Phase D と、対象 file に重なる作業の Phase D |
+
+**分ける根拠。** 0540d3da の調査で §2.2 を訂正する。二つの起動資源を要求する仕組みは共通だが、DirectoryBootstrapKeys は SampleGame/DependOnAll 側で、logical key も samplegame: から始まる。ゲームの値と Runtime の読取を揃え、機構だけを共通化する。さらに BS4 の一時 prefab と単位配信の定義 asset 数の集計も内部参照を使う。ここを公開の入力と集計で閉じる検査は、reload 後の購読・実 Play の検査と独立に成立する。d1 が API を外へ出す範囲はこの準備に限る。
+
+**d2 の設計入力（d1 の実装範囲外）。** 2026-12-29、owner が §7 の配置を既存 OneStarMaker.Editor に決めた。Build.Selection / Materialization / Content と Foundation への参照を加える案。Runtime の既存 friend でログを読める。d2 A1 で d1 後の依存図を再照合し、次を閉じる。
+
+1. PlayHostBoundaryTests の機構 53 本（d1 前）のうちトップレベル型名 148 個の単語検索で SampleGame/Tests/Editor/Build の 71 本中 48 本が一致した（コメントを含む候補。menu 文字列、partial、ツール内の完全名は別に調べる）。PlayHostAccess の partial は assembly を跨げない。採用を assembly 属性一つで宣言して同期に provider を解決する案を第一候補とする。宣言ゼロだけ未採用、複数・壊れ・構築失敗は Invalid、再入は NotReady。属性発見の失敗をゼロと混ぜない。新規操作だけに適用し、受理済みの ledger・観測・lease の回収を止めない。未採用の窓からの保存も調べる。
+2. 登録に Editor Play と無関係の Player build の mutation 情報を必須にしない案を検証する。SampleGamePlayerBuildCoordinator が使う指紋・mutation、batch が使う終了コード・結果 file・取得元の読みは、製品側に内部参照を戻さず解く。状態・record は読み取り専用、取得・pin・cache は窓と同じ再確認を経る口とし、内部 transaction や store を公開しない。通常と単位の両 base の上書き計画を維持する。X7 全般は分離し、fixture は既に許される artifacts/bs2b 配下の別 root で通す。出力制限の緩和を前提にしない。
+3. Harness の隔離 checkout で SampleGame を含めない fixture と SampleGame の対照を別に取る。fixture の未採用時に Unity 既定の Play と書込なし、採用時に Source / Built の実入場・由来を別の値で確認し、public だけの local edits は二種の base で計画まで。SampleGame は 4 経路と streaming を残す。s5a-play-record の R1/R2 と CheckHostEntry は既存 host の証拠であり、fixture の代用にしない。d2 A1 で固定 base の再調査・独立 A2・操作経路の確認を行う。
+4. §8 の R4-1 は d2 の公開操作と窓で確認を共有する際に採る。CacheWindowTests の現行テストは callback 内で B にして戻った後に A を保存する。callback 内で A→B→A に戻る場合は値比較だけでは防げない。R4-3・R2-1・R2-2 は表示上の区別で、今回の権限撤去にも移設にも要らない。配信窓の表示改善まで保留し、§8 に残す。公開結果型が元情報を失う設計なら d2 の公開前に再評価する。
+
 **上位の S5 の行の完了（revision 4 で足した。外部計画レビュー P2-1）。** S5-c2 の Phase D で G1・G2 が揃う。S5-c1 は読み口と表示を完了し、G2 の cache 操作は S5-c2 が持つ。上位の S5 の行の gate と §4.3 の必須条件を、次のスライスで満たす。上位の S5 の行の完了は、全部が揃った時に判定する。
 
 | 上位の program の条件 | 満たすスライス |
@@ -196,7 +214,7 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 
 S5-c1 では、Play Entry・MainToolbar・GameView の表示、型付きの拒否と次の操作、Build の回復、壊れた Player 観測先の回復、メニューの統一を確認した。表示は現在の cache 設定と記録済みの保持の結果までを読む。S5-c2（[PR #368](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/368)）では、使用中の取得や lease を保ちながら cache を観測し、明示操作を実行して項目ごとの結果を確認する経路を閉じた。Source Play 中の実描画と、閉窓・再オープン・reload 後に旧結果を届けない経路を確認した。G1・G2 の成果を S5-d の Framework への移設・公開面に引き継ぐ。
 
-S5-c2 から移す後続入力は次の 4 件。S5-d の追加テストと配信窓の表示改善で拾う。
+S5-c2 からの 4 件の扱いは §5 の分割案に記載。R4-1 を d2 に割り当て、表示の 3 件は保留。
 
 - S5-d の追加テスト候補（R4-1）。確認の callback 内で cache 設定を A→B→A と保存し、古い確認を承認しても store 呼出が 0 回で、根の記録の bytes が同じまま、操作を始めなかった旨が出ることを確かめる。
 - 配信窓の表示（R4-3）。receipt の再読失敗の理由と、読めた receipt が列挙時から変わった場合を区別する。
