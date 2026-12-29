@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューは完了。次は判定 C）
+- status: `C`（発見 C・独立レビュー・判定 C は完了。次は証拠の監査）
 - branch: `claude/scene-system-ss5`（PR の base は `develop`）
 - implementation base commit: `1197963c`
 - implementation head commit: `84bd3f0d2f741f97cefe209b5a91dd1ae2278d6a`
@@ -15,14 +15,12 @@
 - expires: 2027-02-28
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（§5.1 の file の一覧・§5.4・§5.9）、`06-ui.md` §6.10、`04-app-startup.md`、`11-scene-graph-editor.md` の IK-3、`21-scene-streaming.md`（旧い method 名の 2 か所）、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-5・§8 の表の UISystem と Content の行（§2 の「しない」に合わせる）・§13 の 5、`SCENE_KERNEL_UNVERIFIED_TESTS.md` の測る区間の終わり、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` の `RegisterAlreadyLoadedScenes` の行（どちらも旧い method 名）
 - Phase A snapshot: 不要（Git の外の補助 file・期待値 file を使わない）
-- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
+- Phase B result snapshot / evidence bundle / C' blind bundle: 判定用と監査用の 2 つを、ローカル固定済み（未昇格）。取得案内は、ローカルの取得案内の置き場に在る
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（実装にもレビューにも関わっていない session）。作業は、§5 の判定必須テスト 2 本、P1〜P14 の run、AC11、機械検査を取り、判定定義と照合して、証拠の bundle を固定する
-  - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックと起動の指示で渡す
-  - 読む範囲: §0〜§8（§5.1 は決定の理由が要る時だけ）
-  - 必要な権限: Unity の test の実行（`run-tests.ps1` と見張り）、AC11 のための Editor の起動
-  - 停止規則: 判定定義に無い条件を足さない・緩めない。NO-GO なら欠けた条件を示して止まる。AC11 の口が使えなければ、別の手段へ替えずに Phase A へ戻す
-  - 引き渡さないもの: 証拠の監査へ、発見 C・判定 C の結論と所見
+  - 次の Phase・役割: 証拠の監査（実装にもレビューにも判定にも関わっていない session）。監査の担当は、この HANDOFF と PR を読まず、所見を含まない監査用の取得案内だけで始める
+  - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックで渡す。証拠を取った head は、この票の 1 つ前の記録 commit（ローカルの tag `evidence/scene-system-ss5/1`。implementation head との差は HANDOFF だけ）
+  - 停止規則: 阻害にできるのは、凍結した条件か常時契約の違反と、必須の証拠の欠落だけ
+  - 引き渡さないもの: 発見 C・独立レビュー・判定 C の結論と所見
 
 ## 1. 目的と対象外
 
@@ -292,7 +290,7 @@ internal interface ISceneBody
 - 結果: 阻害 0。読んだ head は `8e4aabad`（implementation head は `84bd3f0d`）。GO 判定はしていない。
 - 起点 filter `OneStarMaker\.Tests\.SceneSystem` を 1 回: step は `passed`・exit 0、1023 件が全部 Passed（skip・Inconclusive は 0）、自然終了、約 2 分。新しい 4 class は全部在って Passed。
 - 構造レビュー: §5 の「必ず見る物」は全部適合。
-  - **S3**: 例外を持つ欄は `SceneNode._firstFailures` と `LastFailure` だけで、書くのは `StoreFailure` だけ。同じ段の 2 件目は `FailureOf(stage) == null` の検査で入らず、`LastFailure` は代入なので、件数は「段の種類の数 + 1」（10 + 1）を超えない。
+  - **S3**: 例外を持つ欄は `SceneNode._firstFailures` と `LastFailure` だけで、書くのは `StoreFailure` だけ。同じ段の 2 件目は `FailureOf(stage) == null` の検査で入らず、`LastFailure` は代入なので、件数は「段の種類の数 + 1」（11 + 1）を超えない。
   - 引き取った Scene は、根を読む前に実体へ入る。供給元の種類の分岐は `UnitySceneBodySource.cs` の外に無い。同じ mode と variant が、供給元と `SceneContentBinding` の両方へ渡る。`#if UNITY_EDITOR` の外の順、`await` の段数、例外の扱いは base と同じ。
   - AC5 の一覧の外で変わった test の言明は無い。
 - patch の言明の読み: P1〜P14 の全部で、名指しの test が赤になる経路を読めた。P11 は、循環した名前への `Add` が循環の例外を投げたままの形で書くと、言明どおり `Solo` への `Add` で赤になる。
@@ -310,7 +308,24 @@ internal interface ISceneBody
 
 ### 判定 C
 
-未実施
+- 結果: **GO**。AC1〜AC11（枝番を含む）が全部成立し、P1〜P14 が全部、名指しの test を赤にし、S3 の件数の上限を code で確かめた。
+- 証拠を取った head: `28e4c655`（implementation head `84bd3f0d` との差は HANDOFF だけ）。
+- 判定必須テスト（各 1 回、どちらも自然終了）:
+  - 1 本目（描画なし）: step は `failed`・exit 1。1565 件のうち Passed 1564、Failed 1、skip・Inconclusive 0。約 2.7 分。
+  - 2 本目（`-WithGraphics`）: step は `passed`・exit 0。20 件が全部 Passed、skip・Inconclusive 0。約 3.9 分。
+- 受容した失敗 1 件: `StreamingPolicyByteTests.S92ByteExperiment`。`[Explicit]` の測定で、凍結した filter の `Streaming` に当たって走り、描画が無いので最初の前提の検査で落ちた。`flow.md` の「既知の失敗の受容」の 4 条件を満たす。
+  1. 受け入れ条件の test でなく、製品の code に着く前に落ちる。
+  2. base の checkout で、同じ描画なしの条件で 1 回流し、message と stack が一致した（計画に無い追加の run）。
+  3. 単独でも同じ所で落ちるので、順序や共有状態の影響ではない。
+  4. 既知の課題は `SCENE_KERNEL_UNVERIFIED_TESTS.md` の §5 で名指し済み。
+- 誤った実装の patch: 14 本とも、名指しの test が全部赤。compile error は 0、run ごとに tree が戻った事を記録した。作り直した patch は無い。P12 は、名指しでない `Unload_GoesToTheBodyOfItsOwnLoad_AlsoOnRetry` も patch の下で timeout になった。
+- AC11: 凍結した引数で 1 回。返った assembly 88 個と出力の folder が一致し、両方に `OneStarMaker.Runtime.dll` が在り、`error CS` は 0 件。compile は 33.6 秒。
+- 機械検査: contract-audit は 0 件、docs-audit は error 0。AC10 の 2 つの検索は 0 件。`Kernel/`・asmdef・`AssemblyInfo.cs` の差分は空。
+- 検証の後の head の変更と再利用: `なし`
+- 後続の入力: 描画なしの run の filter が `Streaming` を含むと、上の `S92ByteExperiment` で step が必ず `failed` になる。次に filter を凍結する計画は、これを避ける。
+- 見ていない範囲: Player の build・起動。引き取った Scene の根の取得の失敗（計画どおり、code の読みだけ）。
+- Unity の test の run は 17 回（必須 2、patch 14、base の追加 1）、合計約 25 分。ほかに AC11 の Editor の起動が 1 回。強制終了は 0 回。
+- 担当・モデル: Claude Opus 5.6（Anthropic）。実装・発見 C と同じ系列の別の文脈で、共通の盲点がありうる。
 
 ### 全回帰ゲート
 
