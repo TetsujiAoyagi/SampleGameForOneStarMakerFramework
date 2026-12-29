@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase B の実装固定、T0 と限定の修正確認を完了。次は発見 C と独立レビュー。
+- status: Phase B と動作確認の照合を完了。次は発見 C と独立レビュー。
 - branch: codex/s5-d-play-entry
 - implementation base commit: 1d328ce9b348d16d484a6c37a99cca474efcac26
 - implementation head commit: acf9a17c1e5ea2351156b2bf818325810a46d169
@@ -13,7 +13,7 @@
 - created: 2026-12-29
 - expires: 2027-02-28 または Phase D
 - harvest to: Architecture 18 章、unity/Assets/README.md、EDITOR_WORKFLOW_PROGRAM §5
-- task: s5-d（d1）。tracked。Phase A snapshot はローカル固定済み（未昇格）、B が新規セッションで取得・照合済み。B result の原記録は進行役に引き渡し、snapshot と取得案内は進行役が発見 C 用に固定する。判定 evidence は判定 C から監査へ、blind bundle は進行役から C′ へ渡す。後続の evidence と取得案内は未生成。
+- task: s5-d（d1）。tracked。Phase A snapshot は B が新規セッションで取得・照合済み。B result と実装レビューの入力をローカル固定（未昇格）し、動作確認担当が取得・閲覧・照合済み。取得案内は進行役から発見 C と独立レビューへ渡す。判定 evidence は判定 C から監査へ、blind bundle は進行役から C′ へ渡す。判定と監査の evidence は未生成。
 - 引継ぎ票: 発見 C と独立レビューの新規担当。発見 C は起動指示の引継ぎ commit、clean な専用 worktree、PR #379、§0 の implementation head と取得案内を照合してから完全差分を読む。独立レビューは進行役から所見を含まない固定入力を受け取る。該当するローカル Evidence の取得権限が必要。レビューが収束した後の判定 C は §5 の全10クラスと描画ありの実行条件で別担当が行う。固定版と取得案内が食い違えば引き継がない。
 
 ## 1. 目的と対象外
@@ -182,6 +182,8 @@ owner が既知の `-nographics` による VFX 25 件の Inconclusive を受容�
 修正後の B 実行で未観測の44 leaf は `Bs4FixtureComposerTests`、`SampleGameBootstrapContentComposerTests`、`PlayHostBoundaryTests`、`PlayHostBindingTests`、`SampleGameUnitLayoutTests`。判定 C は §5 の実行対象を用いる。`BuildContentDirectoryIntegrationTests` は元の引数を adapter に渡す変更で、修正確認の Unity 起動時にコンパイルした。Explicit の build/scenario と全回帰は対象外。動作確認は対象なし。
 
 T0 の標準出力・標準エラー・終了コード・所要と、両 T1 の起動記録・事前 leaf 一覧・watch/runner 記録・step・Unity log、および修正確認の XML と照合記録を別保管した。B result snapshot の保存と取得案内は進行役へ引き渡した。判定 C の結果は §7 に記録する。
+
+**動作確認（別の OpenAI Codex セッション）。** 対象 `acf9a17c`。凍結仕様と実装の照合結果は `対象なし`。AC1〜5 はソース・監査と限定 EditMode で観測し、batch 外の操作・実行時・目視に該当する条件がない。固定した B result、差分、原記録を取得して対象版と hash を照合した。次は発見 C と独立レビュー。
 
 ## 7. Phase C
 
