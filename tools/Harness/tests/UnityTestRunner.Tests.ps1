@@ -2,6 +2,8 @@ param([string]$ResultPath = '', [string]$Filter = '')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+# dot-source は run-tests.ps1 の引数の既定値でこの script の $Filter を上書きするので、先に写す。
+$nameFilter = $Filter
 . (Join-Path $repo 'tools/run-tests.ps1')
 
 # policy は文字列だけで、runner は内部 process seam から返す観測値で検証する。
@@ -14,7 +16,7 @@ $executedNames = [Collections.Generic.List[string]]::new()
 function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
 function Run([string]$name, [scriptblock]$body) {
     $script:registered.Add($name)
-    if ($Filter -and $name -notlike "*$Filter*") { return }
+    if ($nameFilter -and $name -notlike "*$nameFilter*") { return }
     $script:selected.Add($name)
     $script:executed++
     $script:executedNames.Add($name)
