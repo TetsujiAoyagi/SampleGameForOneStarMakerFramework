@@ -268,12 +268,21 @@ namespace OneStarMaker.Editor.Play
                         (openWindow ?? PlayEntryWindow.OpenOncePerSession)();
                     break;
                 }
+                case PlayModeStateChange.ExitingPlayMode:
+                {
+                    // 退出中は現 Play の表示を閉じる。観測と複製の終了は EnteredEditMode が引き取る。
+                    var admission = PlayEntryRecord.ActiveAdmissionId;
+                    if (admission.Length != 0 &&
+                        PlayEntryRecord.Load() is { record: { observing: true } record } && record.admissionId == admission)
+                        PlayEntryRecord.ClearActiveAdmission();
+                    break;
+                }
                 case PlayModeStateChange.EnteredEditMode:
                 {
                     // record の後始末は、入口が今観測している Play（受理済みの押下の所有）だけに行う。登録の状態は見ない（非 Ready でも
                     // 受理済みの観測は閉じる）。観測を閉じた古い record は、未採用の通常の Play の終わりでも書き換えない。
                     if (PlayEntryRecord.Load() is not { record: { observing: true } }) break;
-                    PlayEntryRecord.ClearActiveAdmission();
+                    if (PlayEntryRecord.ActiveAdmissionId.Length != 0) PlayEntryRecord.ClearActiveAdmission();
                     // 旧押下の観測が持つ複製を、現在の登録状態から独立して閉じる。
                     PlaySnapshotSession.Release();
                     PlayEntryRecord.MarkCopiesRemoved(PlaySnapshotSession.HasNoCopiesOnDisk);

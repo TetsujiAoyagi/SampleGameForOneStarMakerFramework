@@ -44,6 +44,7 @@ param(
     [string]$RunId = '',
     [string[]]$Only = @(),
     [switch]$DryRun,
+    [string]$UnityExe = '',
     [Alias('Commit')][string]$Head = '',
     [Alias('XRoot')][string]$Checkout = ''
 )
@@ -503,8 +504,9 @@ $writeCaseLine = {
 }
 
 # -DryRun では Prepare が管理する file を書かないので、E2E4 は patch を当てない。
-$localEditsPatches = if ($DryRun) { @() } else { @($patchCopy) }
-$scenario = New-Scenario -Name 's44b8' -Checkout 'X'
+$localEditsPatches = @()
+if (!$DryRun) { $localEditsPatches = @($patchCopy) }
+$scenario = New-Scenario -Name 's44b8' -Checkout 'X' -UnityExe $UnityExe
 Add-ScenarioCase $scenario -Name 'Prepare' -Checkout 'X' -Body $runPrepare -After $writeCaseLine
 Add-ScenarioCase $scenario -Name 'E1' -Checkout 'X' -Body $runRelease -After $writeCaseLine
 Add-ScenarioCase $scenario -Name 'E5E6' -Checkout 'X' -Body $runOpenScene -After $writeCaseLine

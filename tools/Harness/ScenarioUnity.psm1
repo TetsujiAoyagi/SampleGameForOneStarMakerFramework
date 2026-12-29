@@ -32,6 +32,8 @@ function Invoke-ScenarioTestRunner {
         [string]$Filter = '',
         [hashtable]$Environment = @{},
         [switch]$WithGraphics,
+        [string]$UnityRoot = '',
+        [string]$UnityExe = '',
         [string]$PwshPath = ([Environment]::ProcessPath)
     )
     $root = [IO.Path]::GetFullPath($CheckoutRoot).TrimEnd('\', '/')
@@ -39,6 +41,8 @@ function Invoke-ScenarioTestRunner {
     $arguments = @('-NoLogo', '-NoProfile', '-File', (Join-Path $root 'tools/run-tests.ps1'), '-OutputRoot', $OutputRoot)
     if ($Filter) { $arguments += @('-Filter', $Filter) }
     if ($WithGraphics) { $arguments += @('-WithGraphics') }
+    if ($UnityRoot) { $arguments += @('-UnityRoot', $UnityRoot) }
+    if ($UnityExe) { $arguments += @('-UnityExe', $UnityExe) }
     $handle = & $Start $PwshPath ([string[]]$arguments) $root @{ Environment=$Environment; RedirectOutput=$true }
     $wait = Wait-UnityProcess -Handle $handle
     $output = [string]$handle.ReadOutput()

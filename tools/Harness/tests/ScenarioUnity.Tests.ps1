@@ -316,6 +316,17 @@ try {
         Assert ($global:OsmFake_starts[0].Executable -ceq $rootExe) "UnityRoot: $($global:OsmFake_starts[0].Executable)"
         Assert ($global:OsmFake_starts[1].Executable -ceq $explicitExe) "UnityExe with spaces: $($global:OsmFake_starts[1].Executable)"
         Assert ($global:OsmFake_starts[2].Executable -ceq $defaultExe) "omitted keeps the default (shared seams unchanged): $($global:OsmFake_starts[2].Executable)"
+        $global:OsmFake_onStart = New-RunnerStart
+        $runner = { param($c) (Invoke-ScenarioTests $c -WithGraphics).Status }
+        Add-ScenarioCase $byRoot -Name 'tests' -Checkout 'X' -Body $runner
+        Add-ScenarioCase $byExe -Name 'tests' -Checkout 'X' -Body $runner
+        $r1 = Invoke-Scenario $byRoot -RunId 'r' -Only 'tests' -CheckoutRoots @{ X=$x }
+        $r2 = Invoke-Scenario $byExe -RunId 'r' -Only 'tests' -CheckoutRoots @{ X=$x }
+        $rootArgs = $global:OsmFake_starts[3].Argv
+        $exeArgs = $global:OsmFake_starts[4].Argv
+        Assert ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0) 'test runner exit codes'
+        Assert ($rootArgs -ccontains '-UnityRoot' -and $rootArgs[[array]::IndexOf($rootArgs, '-UnityRoot') + 1] -ceq $otherRoot) 'UnityRoot reaches child runner'
+        Assert ($exeArgs -ccontains '-UnityExe' -and $exeArgs[[array]::IndexOf($exeArgs, '-UnityExe') + 1] -ceq $explicitExe) 'UnityExe reaches child runner intact'
     }
 
     Run 'Op10 batch start passes -executeMethod, keeps the log in the attempt and records the exit code' {

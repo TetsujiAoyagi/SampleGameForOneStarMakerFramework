@@ -7,8 +7,10 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
@@ -35,16 +37,14 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void TestRunnerAdapterDoesNotHideOrdinaryPrefixedScene()
         {
-            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
-                UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
-            try
+            using (var scenes = new PlayRunnerTestScenes())
             {
-                scene.name = "InitTestSceneHarbor";
+                var scene = scenes.Create("InitTestSceneHarbor");
+                Assert.That(scene.name, Is.EqualTo("InitTestSceneHarbor"));
                 Assert.That(PlayTestRunner.IsRunnerScene(scene), Is.False);
                 Assert.That(PlayStateGameView.ShouldCreate(true, false, false, PlayTestRunner.IsRunnerScene(scene),
                     () => PlayHostState.Ready), Is.True);
             }
-            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true); }
         }
 
         [Test]
@@ -133,6 +133,48 @@ namespace SampleGame.Tests.Editor.Build
                 Assert.That(PlayStateGameView.Count, Is.Zero);
             }
             finally { Notify(PlayModeStateChange.EnteredEditMode); }
+        }
+    }
+
+    internal sealed class PlayRunnerTestScenes : IDisposable
+    {
+        private readonly SceneSetup[] _previous = EditorSceneManager.GetSceneManagerSetup();
+        private readonly NewSceneSetup _untitledSetup;
+        private readonly string _folder;
+
+        internal PlayRunnerTestScenes()
+        {
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+                Assert.That(SceneManager.GetSceneAt(i).isDirty, Is.False, "The test needs a clean Scene setup.");
+            var active = SceneManager.GetActiveScene();
+            _untitledSetup = active.IsValid() && active.rootCount != 0
+                ? NewSceneSetup.DefaultGameObjects : NewSceneSetup.EmptyScene;
+            var guid = AssetDatabase.CreateFolder("Assets", "OsmRunner-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            _folder = AssetDatabase.GUIDToAssetPath(guid);
+            Assert.That(_folder, Is.Not.Empty);
+        }
+
+        internal Scene Create(string name)
+        {
+            // EditMode can start in an untitled Scene, which Unity cannot keep open when creating additively.
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Assert.That(EditorSceneManager.SaveScene(scene, $"{_folder}/{name}.unity"), Is.True);
+            return scene;
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (_previous.Any(scene => scene.isActive) && _previous.All(scene => !string.IsNullOrEmpty(scene.path)))
+                    EditorSceneManager.RestoreSceneManagerSetup(_previous);
+                else
+                    EditorSceneManager.NewScene(_untitledSetup, NewSceneMode.Single);
+            }
+            finally
+            {
+                Assert.That(AssetDatabase.DeleteAsset(_folder), Is.True, "The temporary Scene folder must be removed.");
+            }
         }
     }
 }

@@ -24,11 +24,17 @@ namespace OneStarMaker.Tests.Editor.Play
         public sealed class Provider : IPlayEntryHostProvider
         {
             internal static Func<PlayEntryHostDefinition> Create = Definition;
+            internal static int Constructions;
+            public Provider() => Constructions++;
             public PlayEntryHostDefinition CreateDefinition() => Create();
         }
 
         [TearDown]
-        public void ResetProvider() => Provider.Create = Definition;
+        public void ResetProvider()
+        {
+            Provider.Create = Definition;
+            Provider.Constructions = 0;
+        }
 
         internal static PlayEntryHostDefinition Definition() => new()
         {
@@ -58,6 +64,7 @@ namespace OneStarMaker.Tests.Editor.Play
             var read = Discover(new Marker(typeof(Provider)), new Marker(typeof(Provider))).Read();
             Assert.That(read.State, Is.EqualTo(PlayHostState.Invalid));
             Assert.That(read.Reason, Does.Contain("Multiple"));
+            Assert.That(Provider.Constructions, Is.Zero);
             Assert.That(calls, Is.Zero);
         }
 

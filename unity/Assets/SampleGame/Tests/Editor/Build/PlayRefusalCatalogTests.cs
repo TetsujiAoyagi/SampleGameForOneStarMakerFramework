@@ -166,9 +166,12 @@ namespace SampleGame.Tests.Editor.Build
                     Assert.That(message, Does.Contain(PlayRefusal.NextActionFor(PlayRefusalCode.HostNotReady)));
                 });
                 Assert.That(reports, Is.EqualTo(1));
-                var error = Assert.Throws<InvalidOperationException>(() => PlayEntryInterceptor.CollectFacts(host, false, null,
-                    Array.Empty<string>(), Array.Empty<(string, string)>()));
-                Check(PlayRefusal.FromException(error!), PlayRefusalCode.HostNotReady);
+                var facts = PlayEntryInterceptor.CollectFacts(host, false, null,
+                    Array.Empty<string>(), Array.Empty<(string, string)>());
+                Check(facts.PendingHost, PlayRefusalCode.HostNotReady);
+                Assert.That(facts.Host, Is.Null);
+                Assert.That(facts.Selection, Is.Null);
+                Assert.That(facts.HostUnadopted, Is.False);
                 return PlayHostRegistration.NotAdopted;
             });
             // Build catches factory exceptions, so the returned state proves that the nested checks finished.

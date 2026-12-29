@@ -197,14 +197,14 @@ namespace OneStarMaker.Editor.Play
         internal static Task<VerifyPlayOutcome> VerifyAsync(BuildPurposeDeclaration declaration, bool interactive) =>
             VerifyAsync(PlayHostAccess.Default, declaration, interactive);
 
-        /// <summary>登録 <paramref name="access"/> で検証 Play する。未採用・未準備・不正なら副作用より前に理由つきで拒否する。</summary>
+        /// <summary>登録 <paramref name="access"/> で検証 Play する。未採用・未準備・不正なら検証・入場の処理へ進む前に拒否する。</summary>
         internal static async Task<VerifyPlayOutcome> VerifyAsync(PlayHostAccess access, BuildPurposeDeclaration declaration, bool interactive,
             DirectoryPlayEffects? effects = null)
         {
             var operation = "verify " + declaration.Name;
             if (!TryHost(access, out var host, out var rejected))
             {
-                Report(operation, rejected!);
+                SaveHostRefusal(operation, declaration.Name, rejected!);
                 return rejected!;
             }
             VerifyPlayOutcome outcome;
@@ -247,7 +247,7 @@ namespace OneStarMaker.Editor.Play
             var operation = "receive " + resultFilePath;
             if (!TryHost(access, out var host, out var rejected))
             {
-                Report(operation, rejected!);
+                SaveHostRefusal(operation, "", rejected!);
                 return rejected!;
             }
             var stages = new ReceivedStages(resultFilePath, chooseFolder, interactive, host!.FirstSceneOf,
@@ -258,6 +258,13 @@ namespace OneStarMaker.Editor.Play
         }
 
         private static void ClearPreviousRefusal() => PlayEntryVerifyReservation.StoreRefusal("", null);
+
+        private static void SaveHostRefusal(string operation, string declaration, VerifyPlayOutcome outcome)
+        {
+            // 未採用では保存せず、明示操作に対する不正・未準備の診断は状態欄からも読めるようにする。
+            if (outcome.Refusal?.Code == PlayRefusalCode.HostUnadopted) Report(operation, outcome);
+            else SaveAndReport(operation, declaration, outcome);
+        }
 
         private static void SaveAndReport(string operation, string declaration, VerifyPlayOutcome outcome)
         {

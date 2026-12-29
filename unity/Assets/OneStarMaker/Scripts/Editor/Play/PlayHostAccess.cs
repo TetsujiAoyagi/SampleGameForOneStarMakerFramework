@@ -123,8 +123,9 @@ namespace OneStarMaker.Editor.Play
                 {
                     var attributes = _discover();
                     if (attributes == null) return ImportPending();
+                    // Unity Mono の AttributeType は Constructor の override を経由しない。
                     var markers = attributes.SelectMany(list => list)
-                        .Where(attribute => attribute.AttributeType == typeof(PlayEntryHostAttribute)).ToArray();
+                        .Where(attribute => attribute.Constructor.DeclaringType == typeof(PlayEntryHostAttribute)).ToArray();
                     if (markers.Length == 0) return PlayHostRead.Unadopted();
                     if (markers.Length != 1) return PlayHostRead.Invalid("Multiple Play entry providers are registered.");
                     if (_busy()) return ImportPending();

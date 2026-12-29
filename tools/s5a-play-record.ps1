@@ -48,6 +48,7 @@ param(
     [Parameter(Mandatory)][string]$RunId,
     [string[]]$Only = @(),
     [switch]$DryRun,
+    [string]$UnityExe = '',
     [string]$Commit = '',
     [string]$ERoot = '',
     [switch]$CheckHostEntry,
@@ -356,7 +357,7 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
     return $r2
 }
 
-$scenario = New-Scenario -Name 's5a' -Checkout 'E'
+$scenario = New-Scenario -Name 's5a' -Checkout 'E' -UnityExe $UnityExe
 
 # R2 は R1 と同じ Editor の process で行う（§5.3）。case の終わりに基盤が Editor の終了を確かめてから checkout を戻すので、1 つの case にする。
 Add-ScenarioCase $scenario -Name 'R1-R2' -Checkout 'E' -Body {

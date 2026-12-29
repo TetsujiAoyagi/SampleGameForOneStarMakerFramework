@@ -10,6 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Harness/Scenario.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Harness/UnityProcess.psm1')
 
 $editorRoot = if (Test-Path -LiteralPath 'D:/UnityEditor') { 'D:/UnityEditor' } else { Join-Path $env:ProgramFiles 'Unity/Hub/Editor' }
 $scenario = New-Scenario -Name 's5d2-play-entry' -Checkout 'E' -UnityRoot $editorRoot -UnityExe $UnityExe
@@ -33,6 +34,21 @@ function Set-IsolatedCache([object]$Context) {
     $cache = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)"
     $settings = @{ cacheRoot=$cache; budget=67108864 } | ConvertTo-Json
     [void](Set-ScenarioFile $Context -Checkout 'E' -Path 'unity/UserSettings/OSMContentDelivery.json' -Content $settings)
+}
+
+function Assert-F0Layout([object]$Context) {
+    if ($Context.DryRun) { return }
+    $projectPath = Join-Path $Context.State.Checkouts[$Context.Checkout].Root 'unity'
+    $version = Get-UnityRequestedVersion -ProjectPath $projectPath
+    $editor = Resolve-UnityExecutablePath -RequestedVersion $version -UnityRoot $editorRoot -UnityExe $UnityExe
+    $default = Join-Path (Split-Path $editor) 'Data/Resources/Layouts/Default.wlt'
+    $layout = Join-Path $projectPath 'UserSettings/Layouts/default-6000.dwlt'
+    $expectedHash = (Get-FileHash -LiteralPath $default -Algorithm SHA256).Hash
+    if (!(Test-Path -LiteralPath $layout -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $layout -Algorithm SHA256).Hash -cne $expectedHash) {
+        throw 'F0 needs the bundled Default.wlt in the dedicated checkout. Back up and install it as described in the HANDOFF before launching F0.'
+    }
+    Write-ScenarioRecord $Context @{ step='f0-default-layout'; sha256=$expectedHash }
 }
 
 function Write-EditorResponse([object]$Context, [object]$Session, [string]$Name, [string]$Code) {
@@ -135,27 +151,33 @@ return System.Text.Json.JsonSerializer.Serialize(definitions);
 '@)
 }
 
-function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [string]$Marker = '', [switch]$PassThru) {
+function Invoke-PlayPress([object]$Context, [object]$Session, [string]$Name, [string]$Marker = '', [string]$Scene = '',
+    [int]$TimeoutMs = 120000, [switch]$PassThru) {
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "enter";')
-    $observed = Wait-ScenarioEditor $Context $Session -Code $describe -TimeoutMs 120000 -Until {
+    $observed = Wait-ScenarioEditor $Context $Session -Code $describe -TimeoutMs $TimeoutMs -Until {
         param($value)
         if ($value -notmatch '^\{') { return $false }
         $state = $value | ConvertFrom-Json
-        return $state.playing -and (!$Marker -or $state.marker -eq $Marker)
+        return $state.playing -and (!$Marker -or $state.marker -ceq $Marker) -and (!$Scene -or $state.scene -ceq $Scene)
     }.GetNewClosure()
     [void](Save-ScenarioArtifact $Context -Name "$Name-play.json" -Content $observed)
     if ($PassThru) { return $observed }
 }
 
-function Invoke-PlayExit([object]$Context, [object]$Session, [string]$Name) {
-    [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exit";')
-    $observed = Wait-ScenarioEditor $Context $Session -Code $describe -TimeoutMs 120000 -Until {
+function Invoke-PlayExit([object]$Context, [object]$Session, [string]$Name, [int]$TimeoutMs = 120000, [switch]$PassThru) {
+    [void](Send-ScenarioEditor $Context $Session -Code @'
+if (UnityEditor.EditorApplication.isPlaying || UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+    UnityEditor.EditorApplication.ExitPlaymode();
+return "exit";
+'@)
+    $observed = Wait-ScenarioEditor $Context $Session -Code $describe -TimeoutMs $TimeoutMs -Until {
         param($value)
         if ($value -notmatch '^\{') { return $false }
         $state = $value | ConvertFrom-Json
         return !$state.playing -and !$state.transitioning
     }
     [void](Save-ScenarioArtifact $Context -Name "$Name-exit.json" -Content $observed)
+    if ($PassThru) { return $observed }
 }
 
 function Read-PassiveArtifacts([object]$Context, [object]$Session, [string]$Name) {
@@ -194,6 +216,18 @@ function Assert-FixtureEditorExit($Exit) {
     if (!$Exit.Signaled -or $Exit.ExitCode -ne 0 -or $Exit.Forced) { throw 'The fixture Editor did not exit normally.' }
 }
 
+function Complete-FixtureEditor([object]$Context, [object]$Session, [object]$BodyError) {
+    if ($BodyError) {
+        try { Invoke-PlayExit $Context $Session 'failure-cleanup' -TimeoutMs 30000 }
+        catch { Write-Warning "Play exit after case failure could not be verified: $($_.Exception.Message)" -WarningAction Continue }
+    }
+    try { Assert-FixtureEditorExit (Stop-ScenarioEditor $Context $Session) }
+    catch {
+        if (!$BodyError) { throw }
+        Write-Warning "Editor exit after case failure could not be verified: $($_.Exception.Message)" -WarningAction Continue
+    }
+}
+
 function Assert-F0F1Prerequisites($Context) {
     $records = Get-Content -LiteralPath (Join-Path $Context.RunRoot 'driver.jsonl') | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }
     foreach ($case in 'F0','F1') {
@@ -221,6 +255,45 @@ function Save-F2Receipts([object]$Context, [object[]]$Rows) {
     }
 }
 
+function Assert-F2BuiltEvidence($Context, $Published, $Played, $Registered) {
+    $manifestPath = Join-Path $Published.path 'transport.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+    $digest = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
+    if ($manifest.revision -cne $Published.identity -or $manifest.contentSet -cne 'harbor' -or
+        $manifest.target -cne 'StandaloneWindows64-Player') {
+        throw 'F2 publish output does not identify the expected fixture revision.'
+    }
+
+    $rows = @($Registered.entries | Where-Object { $_.Revision -ceq $manifest.revision -and $_.ManifestSha256 -ieq $digest })
+    if ($Registered.status -cne 'Available' -or $rows.Count -ne 1) {
+        throw 'F2 did not observe a unique Registered row for the published manifest.'
+    }
+    $root = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)" -PathOnly
+    $revisionRoot = Join-Path $root "installed/$($manifest.contentSet)/$($manifest.revision)"
+    if ([IO.Path]::GetFullPath($rows[0].path) -ine [IO.Path]::GetFullPath((Join-Path $revisionRoot 'content'))) {
+        throw 'F2 Registered path differs from the published revision in the isolated cache.'
+    }
+    $receipt = Get-Content -LiteralPath (Join-Path $revisionRoot 'receipt.json') -Raw | ConvertFrom-Json -AsHashtable
+    if ($receipt.contentSet -cne $manifest.contentSet -or $receipt.target -cne $manifest.target -or
+        $receipt.revision -cne $manifest.revision -or $receipt.manifestSha256 -ine $digest) {
+        throw 'F2 acquisition receipt differs from the published manifest.'
+    }
+
+    $document = $Played.record | ConvertFrom-Json -AsHashtable
+    $record = $document.record
+    if (!$Played.playing -or $Played.marker -cne 'built-marker' -or $Played.scene -cne 'InitTestSceneHarbor' -or
+        $Played.play.Declaration -cne $manifest.contentSet -or $document.policy.route -cne 'Built' -or
+        $record.state -cne 'EnteredPlay' -or !$record.pressId -or !$record.admissionId -or $record.effectiveMode -cne 'directory' -or
+        $record.revision -cne $manifest.revision -or $record.candidateDigest -ine $digest -or
+        $record.wired.state -cne 'wired' -or $record.wired.provider -cne 'registered-content-directory' -or
+        $record.wired.contentSet -cne $manifest.contentSet -or $record.wired.revision -cne $manifest.revision -or
+        $record.wired.manifestSha256 -ine $digest -or $record.acquisition.state -cne 'Acquired' -or
+        $record.acquisition.revision -cne $manifest.revision -or $record.acquisition.manifestSha256 -ine $digest) {
+        throw 'F2 Built Play and Runtime wiring did not agree with the published and registered revision.'
+    }
+    return $record.pressId
+}
+
 $restoreCaseSettings = {
     param($context, $result)
     if ($result.Restored) { [void](Reset-ScenarioFiles $context -Checkout E) }
@@ -232,8 +305,13 @@ Add-ScenarioCase $scenario -Name Smoke -Checkout E -Patches $registered -After $
     Set-IsolatedCache $context
     $session = Start-ScenarioEditor $context
     if ($session.DryRun) { return @{ DryRun=$true } }
+    $bodyError = $null
     try {
         Initialize-Fixture $context $session Ready
+        $selection = Write-EditorResponse $context $session 'smoke-source-selection' @'
+return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.Play.PlayEntryRoute.Source).Status.ToString();
+'@
+        if ($selection -cne 'Completed') { throw 'Smoke could not select the fixture Source route.' }
         Invoke-PlayPress $context $session 'smoke' 'source-marker'
         [void](Write-EditorResponse $context $session 'smoke-window' @'
 var t = typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.PlayEntryWindow", true);
@@ -243,17 +321,20 @@ return System.Text.Json.JsonSerializer.Serialize(new { windows = windows.Length,
 '@)
         Invoke-PlayExit $context $session 'smoke'
     }
-    finally { [void](Stop-ScenarioEditor $context $session) }
+    catch { $bodyError = $_; throw }
+    finally { Complete-FixtureEditor $context $session $bodyError }
 }
 
 Add-ScenarioCase $scenario -Name F0 -Checkout E -Patches $project -After $restoreCaseSettings -Body {
     param($context)
+    Assert-F0Layout $context
     Remove-SampleGame $context
     Set-IsolatedCache $context
     $orphan = '{"version":1,"requestId":"unowned","requestedUtc":"2026-12-29T00:00:00Z","source":"fixture"}'
     [void](Set-ScenarioFile $context -Checkout 'E' -Path 'unity/UserSettings/OSMContentAcquireRequest.processing.json' -Content $orphan)
     $session = Start-ScenarioEditor $context
     if ($session.DryRun) { return @{ DryRun=$true } }
+    $bodyError = $null
     try {
         Initialize-Fixture $context $session Unadopted
         $before = Read-PassiveArtifacts $context $session 'f0-before'
@@ -288,8 +369,8 @@ return System.Text.Json.JsonSerializer.Serialize(new {
             throw 'F0 observed a change to settings, record, ledger, acquisition, cache, or windows.'
         }
     }
-    finally { $editorExit = Stop-ScenarioEditor $context $session }
-    Assert-FixtureEditorExit $editorExit
+    catch { $bodyError = $_; throw }
+    finally { Complete-FixtureEditor $context $session $bodyError }
     return @{ prerequisiteVerified=$true }
 }
 
@@ -299,6 +380,7 @@ Add-ScenarioCase $scenario -Name F1 -Checkout E -Patches ($registered + 'tools/f
     Set-IsolatedCache $context
     $session = Start-ScenarioEditor $context
     if ($session.DryRun) { return @{ DryRun=$true } }
+    $bodyError = $null
     try {
         Initialize-Fixture $context $session Ready
         [void](Send-ScenarioEditor $context $session -Code @'
@@ -384,8 +466,8 @@ return (string)t.GetMethod("ReadObservationJson", System.Reflection.BindingFlags
         }
         [void](Save-ScenarioArtifact $context -Name 'f1-runner-exit.json' -Content $runnerExit)
     }
-    finally { $editorExit = Stop-ScenarioEditor $context $session }
-    Assert-FixtureEditorExit $editorExit
+    catch { $bodyError = $_; throw }
+    finally { Complete-FixtureEditor $context $session $bodyError }
     return @{ prerequisiteVerified=$true }
 }
 
@@ -396,27 +478,43 @@ Add-ScenarioCase $scenario -Name F2 -Checkout E -Patches $registered -After $res
     Set-IsolatedCache $context
     $session = Start-ScenarioEditor $context
     if ($session.DryRun) { return @{ DryRun=$true } }
+    $bodyError = $null
     try {
         Initialize-Fixture $context $session Ready
+        $buildAndInstall = [Diagnostics.Stopwatch]::StartNew()
         $published = Invoke-FixtureOperation $context $session 'publish' 'return PlayEntryFixture.HarborFixtureEditor.Publish();' 1500000
         $manifest = $published | ConvertFrom-Json -AsHashtable
         if (!$manifest['identity'] -or !$manifest['path']) { throw 'The fixture publish result has no identity or path.' }
         [void](Save-ScenarioArtifact $context -Name 'f2-publish.json' -Content $published)
-        [void](Send-ScenarioEditor $context $session -Code @'
+        $selection = Write-EditorResponse $context $session 'f2-built-selection' @'
 UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
 return OneStarMaker.Editor.Play.PlayEntry.Select("harbor", OneStarMaker.Editor.Play.PlayEntryRoute.Built).Status.ToString();
-'@)
-        Invoke-PlayPress $context $session 'f2' 'built-marker'
+'@
+        if ($selection -cne 'Completed') { throw 'F2 could not select the fixture Built route.' }
+        $remaining = 1500000 - [int]$buildAndInstall.ElapsedMilliseconds
+        if ($remaining -le 0) { throw 'F2 Build, publish and install exceeded their observation window.' }
+        $played = Invoke-PlayPress $context $session 'f2' 'built-marker' -Scene 'InitTestSceneHarbor' -TimeoutMs ([Math]::Min($remaining, 120000)) -PassThru |
+            ConvertFrom-Json -AsHashtable
+        if ($buildAndInstall.ElapsedMilliseconds -gt 1500000) { throw 'F2 install was not observed within the Build, publish and install window.' }
         $registeredContent = Wait-ScenarioEditor $context $session -Code 'return PlayEntryFixture.HarborFixtureEditor.Registered();' -TimeoutMs 60000 -Until {
-            param($value) $value -match '"status":"Available"'
+            param($value)
+            if ($value -notmatch '^\{') { return $false }
+            $observation = $value | ConvertFrom-Json -AsHashtable
+            return $observation.status -ceq 'Available' -and $observation.entries.Count -gt 0
         }
         [void](Save-ScenarioArtifact $context -Name 'f2-runtime-cache.json' -Content $registeredContent)
-        Save-F2Receipts $context ($registeredContent | ConvertFrom-Json).entries
-        $publishPath = $manifest['path']
-        [void](Save-ScenarioArtifact $context -Name 'f2-transport.json' -Path (Join-Path $publishPath 'transport.json'))
-        Invoke-PlayExit $context $session 'f2'
+        $registered = $registeredContent | ConvertFrom-Json -AsHashtable
+        Save-F2Receipts $context $registered.entries
+        [void](Save-ScenarioArtifact $context -Name 'f2-transport.json' -Path (Join-Path $manifest.path 'transport.json'))
+        $pressId = Assert-F2BuiltEvidence $context $manifest $played $registered
+        $exited = Invoke-PlayExit $context $session 'f2' -PassThru | ConvertFrom-Json -AsHashtable
+        $exitedRecord = ($exited.record | ConvertFrom-Json -AsHashtable).record
+        if ($exitedRecord.pressId -cne $pressId -or $exitedRecord.observing) {
+            throw 'F2 did not close the observed Built Play press on exit.'
+        }
     }
-    finally { [void](Stop-ScenarioEditor $context $session) }
+    catch { $bodyError = $_; throw }
+    finally { Complete-FixtureEditor $context $session $bodyError }
 }
 
 Add-ScenarioCase $scenario -Name FT -Checkout E -Patches ($registered + 'tools/fixtures/s5d2/editmode.patch') -After $restoreCaseSettings -Body {

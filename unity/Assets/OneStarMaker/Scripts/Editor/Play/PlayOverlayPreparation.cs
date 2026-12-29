@@ -46,10 +46,11 @@ namespace OneStarMaker.Editor.Play
                 {
                     prepared = null;
                     overlay = null;
-                    prepared = SceneResourceBuildPreparation.PrepareAllowingAbsentSources(declaration, nodeTags, bootstrap);
-                    if (prepared.Plan == null)
+                    var selection = SceneResourceBuildPreparation.PrepareAllowingAbsentSources(declaration, nodeTags, bootstrap);
+                    if (selection.Plan == null)
                         throw new SelectionException("Selection failed: " +
-                            string.Join("; ", prepared.Resolution.Selection.Issues.Select(x => x.Code + ":" + x.Subject + ":" + x.SubjectKey)));
+                            string.Join("; ", selection.Resolution.Selection.Issues.Select(x => x.Code + ":" + x.Subject + ":" + x.SubjectKey)));
+                    prepared = selection;
                 },
                 Plan = () =>
                 {

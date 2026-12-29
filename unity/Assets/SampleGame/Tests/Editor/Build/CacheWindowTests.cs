@@ -648,11 +648,15 @@ namespace SampleGame.Tests.Editor.Build
             using var session = new PlayEntryCacheSession(controller);
             session.Refresh();
             yield return AwaitSignal(() => !controller.Busy);
-            foreach (var (action, record) in new[] { (CacheWindowAction.SetBudget, "budget.json"), (CacheWindowAction.ReleaseOwner, "roots.json") })
+            foreach (var (action, record, foreign) in new[]
+            {
+                (CacheWindowAction.SetBudget, "budget.json", "{\"version\":999,\"bytes\":500}"),
+                (CacheWindowAction.ReleaseOwner, "roots.json", "{\"version\":999,\"owners\":[]}"),
+            })
             {
                 var path = Control(record);
                 var saved = File.ReadAllBytes(path);
-                File.WriteAllText(path, "{\"version\":999}");
+                File.WriteAllText(path, foreign);
                 var unreadable = File.ReadAllBytes(path);
                 session.Start(action, session.ReadTarget()!, 800, _ => true);
                 yield return AwaitSignal(() => !controller.Busy);
