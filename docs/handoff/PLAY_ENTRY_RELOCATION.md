@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C 再開へ引継ぎ`（第3巡の差分レビュー収束）
+- status: `Phase B 差し戻し第4巡`（F2 の証拠採取経路で停止）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
@@ -17,7 +17,7 @@
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
 - Phase B result snapshot: 初回版から第3巡まで同一 PC でローカル固定・受取確認済み。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は独立した判定 C 担当。新しい固定 head で F0/F1/F2 を同じ run で取得し、F0/F1 成立前に F2/SG を始めない。初回試行は診断用として保存する。§5 の費用上限との照合と既消費分の計上を実行前に記録し、R1/R2、FT、GT、SG を凍結経路で確認する。
+- 引継ぎ票: 次は同一 PC の Phase B 修正担当。§7 の F2 停止原本を参照し、登録済みの全 receipt を Harness の保存名制限内で revision・digest・取得 path と結び付けて保存する。退出と終了確認を含む凍結経路は維持する。短い検証 checkout と対象 Editor は判定担当が所有し、修正は共有ブランチの検証 driver のみに行う。
 
 ## 1. 目的と対象外
 
@@ -341,6 +341,9 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - F1/1（365.131 秒）: `base/F1/1/editor-1.log` が Runner fixture asmdef の `UnityEngine.TestRunner` 重複を報告した。Safe Mode の Quit で当該 Editor が自然終了し、保持 handle、実 exit 0、復元と対象プロセスの終了を確認した。両試行の driver は exit 1。合計実行時間は9分41.394秒。初回 run に原本を保持し、診断用の記録と選択した原本を同一 PC の Artifact Storage に固定した。
 - 差し戻し第3巡: F 系の準備呼出しが待機中の `delayCall` に依存する配線と、F1 の Runner fixture の重複参照を修正する。§5 の F1 の必須観測と、F0/F1 成立を F2/SG の開始条件とする順序を維持する。
 - 差分レビュー第3巡: `192a49eb8935d3da07bd6b8146fbaa30956d83c5` の固定修正差分を両担当が受け取り、別々に所見を記録してから照合した。未解決の阻害指摘はなし。旧 head の F0/F1 は診断に使用し、受け入れ証拠は新 head の同じ run で取得する。再開前の F 系の実消費は9分41.394秒で、凍結枠内の残りは40分18.606秒、初回全体枠内の残りは320分18.606秒。
+- 判定 C の再開: `192a49eb8935d3da07bd6b8146fbaa30956d83c5`、`c-20261230-judgment-r3`。対象 SHA をローカル tag `evidence/s5-d2/2` に保持。F0/1 の保存済みプロジェクトレイアウトを別に保全し、隔離 checkout に同梱の既定レイアウトを適用。F0/2 で未採用の入場・復帰と副作用なし、F1/1 で通常 Scene の拒否と Source 2回・描画・退出、実 Runner の二つの callback、指定 leaf の成功、両 Editor の自然終了を観測した。
+- F2/1: Built 実入場、`built-marker`、Runtime `wired=true` と `Registered` の revision/path、公開と取得の manifest の一致までを原本で確認した。既存 driver が68文字の receipt 証拠名を要求し、Harness の上限64に該当して退出前に停止。`ExitPlaymode` の送信と Edit Mode 復帰は未観測。Editor の通常終了要求後も保持 handle が未 signal で、Harness が checkout を隔離した。判定 C は未完了。R1/R2、FT、GT、SG は未実行。
+- 差し戻し第4巡: F2 の証拠名と原本との対応を修正する。取得済み receipt と publish manifest、F0/F1/F2 の raw evidence は保全する。F2 の退出条件を未確認のまま通過にしない。
 - 差分レビュー第1巡: `1d7753612ceba309ba02278a5cdced05d97ec5a7` で両所見を記録してから再照合。固定 bundle の取得・閲覧を両担当で確認。初回の阻害8件のうち7件は静的に解消し、C-02 / C′-2（AC3）の一部が両レビューで残った。`CacheWindowController` では `Written` 後の観測が Busy または Unavailable の場合、確定した書込の結果を公開側へ返せない。書込が完了した試行と書込が競合で拒まれた試行を区別できるよう、第2巡で書込結果と後段の観測を照合する。
 - 差分レビュー第2巡: `e5e6253a46b6816c76c8de8f1731d58a552d01f6` で両担当が C-02 / C′-2 の対応を確認して所見を記録し、照合後に解消とした。固定 bundle の hash 付き取得と原本閲覧を両担当で確認。未解決の阻害指摘はなし。追加した検査ケースの実行結果は判定 C の限定 GT で確認する。
 - 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
