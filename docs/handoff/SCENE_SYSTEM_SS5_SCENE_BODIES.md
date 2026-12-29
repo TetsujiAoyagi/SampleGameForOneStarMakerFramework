@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。次は発見 C と独立レビュー）
+- status: `C`（発見 C と独立レビューは完了。次は判定 C）
 - branch: `claude/scene-system-ss5`（PR の base は `develop`）
 - implementation base commit: `1197963c`
 - implementation head commit: `84bd3f0d2f741f97cefe209b5a91dd1ae2278d6a`
@@ -17,13 +17,12 @@
 - Phase A snapshot: 不要（Git の外の補助 file・期待値 file を使わない）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー（互いの所見を見ない別の session）。動作確認は対象なし（§5）。作業は、発見 C が起点 `-Filter` での確認と §5 の「構造レビューで必ず見る物」、独立レビューが凍結した条件に対する実装差分の反証
+  - 次の Phase・役割: 判定 C（実装にもレビューにも関わっていない session）。作業は、§5 の判定必須テスト 2 本、P1〜P14 の run、AC11、機械検査を取り、判定定義と照合して、証拠の bundle を固定する
   - 引き継ぐ commit: この票を含む commit。SHA は PR の状態ブロックと起動の指示で渡す
-  - 読む範囲: 発見 C は §0〜§6（§5.1 は決定の理由が要る時だけ）。独立レビューは §0〜§5 と実装差分
-  - 必要な権限: 発見 C は Unity の test の実行（`run-tests.ps1`）。独立レビューは読むだけ
-  - 停止規則: 阻害にできるのは、凍結した条件か常時契約に違反する物だけ。§4 の「Phase A へ差し戻す条件」に当たれば Phase A へ戻す
-  - 引き渡さないもの: 発見 C と独立レビューの互いの所見
-  - B が動かしていない物: Unity の test、誤った実装の patch の run、AC11（Player の構成の compile）
+  - 読む範囲: §0〜§8（§5.1 は決定の理由が要る時だけ）
+  - 必要な権限: Unity の test の実行（`run-tests.ps1` と見張り）、AC11 のための Editor の起動
+  - 停止規則: 判定定義に無い条件を足さない・緩めない。NO-GO なら欠けた条件を示して止まる。AC11 の口が使えなければ、別の手段へ替えずに Phase A へ戻す
+  - 引き渡さないもの: 証拠の監査へ、発見 C・判定 C の結論と所見
 
 ## 1. 目的と対象外
 
@@ -288,11 +287,43 @@ internal interface ISceneBody
 
 ## 7. Phase C
 
+### 発見 C
+
+- 結果: 阻害 0。読んだ head は `8e4aabad`（implementation head は `84bd3f0d`）。GO 判定はしていない。
+- 起点 filter `OneStarMaker\.Tests\.SceneSystem` を 1 回: step は `passed`・exit 0、1023 件が全部 Passed（skip・Inconclusive は 0）、自然終了、約 2 分。新しい 4 class は全部在って Passed。
+- 構造レビュー: §5 の「必ず見る物」は全部適合。
+  - **S3**: 例外を持つ欄は `SceneNode._firstFailures` と `LastFailure` だけで、書くのは `StoreFailure` だけ。同じ段の 2 件目は `FailureOf(stage) == null` の検査で入らず、`LastFailure` は代入なので、件数は「段の種類の数 + 1」（10 + 1）を超えない。
+  - 引き取った Scene は、根を読む前に実体へ入る。供給元の種類の分岐は `UnitySceneBodySource.cs` の外に無い。同じ mode と variant が、供給元と `SceneContentBinding` の両方へ渡る。`#if UNITY_EDITOR` の外の順、`await` の段数、例外の扱いは base と同じ。
+  - AC5 の一覧の外で変わった test の言明は無い。
+- patch の言明の読み: P1〜P14 の全部で、名指しの test が赤になる経路を読めた。P11 は、循環した名前への `Add` が循環の例外を投げたままの形で書くと、言明どおり `Solo` への `Add` で赤になる。
+- 機械検査: contract-audit は 0 件、docs-audit は error 0。AC10 の 2 つの検索は 0 件。`Kernel/`・asmdef・`AssemblyInfo.cs` の差分は空。
+- 後続の入力（阻害ではない）:
+  - 登録された `A1` の親が表に無い `B'`、登録された `B2` の親が表に無い `A'` で、`B'` と `A'` に親が無い定義は、検査を通る。1 つの鎖の中に同じ identity は 2 度出ないので、§2.1 の循環に当たらず、process も落ちない（base も同じ）。同じ identity の別 object を拒むかは、Generate の検査（PR #264）の問いとする。
+  - `SceneKernelHost.cs` は 486 行で、500 行の警報に近い。次に触るスライスが、定義を読む処理を分けるかを決める。
+  - test の名前 `DeclaredSnapshotScene_FailedInPreLoad_IsCleanedUpThroughTheRegistryOnly` は、強めた言明（unload が 0 回）と合わない。次に触る時に直す。
+- 担当・モデル: Claude Opus 5.6（Anthropic）。実装と同じ系列の別の文脈で、共通の盲点がありうる。
+
+### 外部実装レビュー
+
+- 読んだ head `8e4aabad`。阻害 0、提案 1: AC3b の test が、宣言の在る論理 node で台帳の unload が呼ばれた事まで直接には見ていない。
+- 採否: 今は足さない。凍結した AC3b の検証は「返った実体の種類」で、`RegistryBody.Unload` は分岐なしに `UnloadSceneAsync` を呼ぶ 1 行である事を code で確かめた。この method に分岐を足すスライスが、呼び出しを見る test も足す。
+
+### 判定 C
+
 未実施
+
+### 全回帰ゲート
+
+- 状態: `流さない`
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: `完了`。阻害 0。
+  - 入力: 所見を含まない固定入力（凍結した計画 `fbc8a632`、§6 の写し、`1197963c`〜`84bd3f0d` の完全 diff、head の source）。Unity の test は未実行の時点で、読むだけ。
+  - 確かめた経路: load の分岐と順、根の取得の失敗と unload、個体ごとの実体とやり直し、閉鎖との競合、content の記録、循環の検出と直した後の `Add`、例外の上限、S1・AC10。
+  - 採らなかった記述: 描画なしの run の Inconclusive を許容するという記述が在ったが、凍結した条件に無い。AC9 は §5 のとおり `-WithGraphics` で取り、Ignore も Inconclusive も合格に数えない。
+  - 独立性: 実装・計画の起草と別の系列（OpenAI Codex）の新しい session。発見 C と外部実装レビューの所見は渡していない。同じ系列の別 session が、計画の外部レビューの 2・3 巡目を担当している。
+- 発見 C との突き合わせ: 両方とも阻害 0 で、食い違いは無い。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
