@@ -304,7 +304,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             }
 
             var last = _registry.Release(acquisition);
-            if (last != null) ReleaseOrStore(last);
+            if (last != null) ReleaseOrStore(last, _sceneLoadGeneration);
         }
 
         /// <inheritdoc/>
@@ -333,7 +333,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 
                 foreach (var loaded in _registry.ReleaseSceneOwned(sceneIdentity))
                 {
-                    ReleaseOrStore(loaded);
+                    ReleaseOrStore(loaded, failures.Generation);
                 }
             }
             finally
@@ -420,9 +420,10 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         internal void NotifyGameObjectDestroyed(ulong gameObjectInstanceId)
         {
+            var generation = _sceneLoadGeneration;
             foreach (var loaded in _registry.ReleaseGameObjectOwned(gameObjectInstanceId))
             {
-                ReleaseOrStore(loaded);
+                ReleaseOrStore(loaded, generation);
             }
         }
 
@@ -480,9 +481,10 @@ namespace OneStarMaker.Runtime.AssetManagement
             return false;
         }
 
-        private void ReleaseOrStore(AssetRegistry.LoadedAsset loaded)
+        /// <param name="generation">返却を始めた時の世代。途中で <see cref="ReleaseAll"/> が走っていたら、cache に残さず返す（もう誰も空けない）。</param>
+        private void ReleaseOrStore(AssetRegistry.LoadedAsset loaded, long generation)
         {
-            if (_cache != null && !loaded.IsInstance)
+            if (_cache != null && !loaded.IsInstance && IsSceneLoadCurrent(generation))
             {
                 // cache が後で追い出す時も、入れ替える時も、返却は ReleaseBackend を通す（失敗した asset がどれかを、そこで捕らえる）。
                 _cache.Store(loaded.Key, loaded.Type, loaded.Backend, ReleaseBackend);

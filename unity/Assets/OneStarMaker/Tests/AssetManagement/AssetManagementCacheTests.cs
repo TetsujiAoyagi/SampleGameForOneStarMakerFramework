@@ -184,6 +184,37 @@ namespace OneStarMaker.Tests.AssetManagement
             await FailOnceAndReturn(earlyBackend);
         });
 
+        /// <summary>入れ替えた旧い asset の返却の中で全部の返却が走ったら、新しい asset も、同じ Scene の残りも、cache に残さず返す。</summary>
+        [UnityTest]
+        public IEnumerator ReleaseAllInsideTheReplacement_LeavesNothingInTheCache([Values] bool fails) => UniTask.ToCoroutine(async () =>
+        {
+            var key = AssetKey.FromAddress("Assets/Prefabs/Same.prefab");
+            var gate = _backend.AssetLoadGate = new UniTaskCompletionSource();
+            var pending = _assetManagement.LoadAssetAsync<GameObject>(key, AssetOwner.Scene("Title"));
+            var early = _assetManagement.LoadAppAssetSync<GameObject>(key);
+            var earlyBackend = ((AssetAcquisition)early).Asset!.Backend;
+            _assetManagement.Release(early);
+            gate.TrySetResult();
+            var same = ((AssetAcquisition)await pending).Asset!.Backend;
+            var other = ((AssetAcquisition)await _assetManagement.LoadAssetAsync<GameObject>(
+                AssetKey.FromAddress("Assets/Prefabs/Other.prefab"), AssetOwner.Scene("Title"))).Asset!.Backend;
+            var entered = false;
+            _backend.BeforeRelease = asset =>
+            {
+                if (asset != earlyBackend || entered) return;
+                entered = true;
+                _assetManagement.ReleaseAll();
+                if (fails) throw new System.InvalidOperationException("return fault");
+            };
+
+            if (fails) Assert.Throws<System.InvalidOperationException>(() => _assetManagement.ReleaseScene("Title"));
+            else _assetManagement.ReleaseScene("Title");
+
+            Assert.That(entered, Is.True);
+            Assert.That(_assetManagement.CaptureRetention().CacheEntries, Is.Zero, "終わった後の cache に何も残らない");
+            Assert.That(_backend.ReleasedAssets, Is.EquivalentTo(fails ? new[] { same, other } : new[] { earlyBackend, same, other }), "1 回ずつ返る");
+        });
+
         private UniTask FailOnceAndReturn(IBackendAsset stuck)
         {
             _backend.BeforeRelease = asset => { if (asset == stuck) throw new System.InvalidOperationException("return fault"); };
