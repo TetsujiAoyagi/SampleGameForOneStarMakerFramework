@@ -6,7 +6,7 @@
 - status: `B 完了`
 - branch: `claude/scene-kernel-k3`（PR の base は `develop`）
 - implementation base commit: `b2ab09f2`（`develop`。B の開始の時点で `develop` と同じ。着手の後の `develop` は取り込んでいない。§6）
-- implementation head commit: `18f0b7e5ff7a5ff879013bb59a0af13c48e46770`
+- implementation head commit: `0d02478a3c018230d0bb055e4fac157952d1af62`
 - A3 凍結記録（revision 5）: 承認者 owner（root）、2026-12-29、対象 revision 5（この行を含む commit）。根拠: 主担当の会話で、owner が「外部レビューきて指摘無し。念のため内容確認して対応が必要ならして。そのあと凍結しよ」と指示した。revision 4（`7ae5d6c7`）との差は、再レビューの補足 3 点と、目的レビューのやり直しで明文化した 2 点（§5.1）
 - risk: `high`（公開 API、所有者・寿命、`AssetManagement` との境目を変える）
 - owner: root（依頼者）
@@ -316,8 +316,8 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 
 ## 6. Phase B 実装結果
 
-- implementation head commit: `18f0b7e5ff7a5ff879013bb59a0af13c48e46770`（製品の code・test・Architecture。後の記録 commit は、この HANDOFF だけを変える）。
-- 実装: `9c3193b1` が `AssetManagement` の直し（D6〜D8）、`850e666a` が `RetryRelease`・中核の `Reopen`・セル・季節の切替・検査の群 `k3`・文書、`18f0b7e5` が外部実装レビューの指摘の直し（下の節）。§2.2 の契約は全部入れた。
+- implementation head commit: `0d02478a3c018230d0bb055e4fac157952d1af62`（製品の code・test・Architecture。後の記録 commit は、この HANDOFF だけを変える）。
+- 実装: `9c3193b1` が `AssetManagement` の直し（D6〜D8）、`850e666a` が `RetryRelease`・中核の `Reopen`・セル・季節の切替・検査の群 `k3`・文書、`18f0b7e5` と `0d02478a` が外部実装レビューの指摘の直し（下の節）。§2.2 の契約は全部入れた。
 - `develop` は、着手の後（2026-12-29 17:12）に `194fe787` へ進んだ。触る file は重ならず、`git merge-tree` で衝突は無い。取り込んでいない。
 - Phase B の担当: Claude Opus 5.6（Phase A と同じ系列）。
 
@@ -340,6 +340,11 @@ test の置き場所は、断りが無ければ `unity/Assets/OneStarMaker/Tests
 
 - **P1 閉鎖の通知の中で unload が戻ると、閉鎖の後に asset の返却が走る（I6、AC8）。** `Closed` の取消から `DisposeScopes` までの間、`SceneReleaseHolds` に閉鎖の印が無かった。印だけを取消の前に立てる（`BeginClose`）。破棄と決着の位置は変えない。test `UnloadFinishingInsideTheClosedNotice_StartsNothing` を足し、直す前の code で `return:A` が出て赤になる事を確かめてから直した。
 - **P3 やり直しが並ぶ時の順。** §2.2 の「深い個体から順に、1 つずつ」は、その呼び出しで始める分だけの約束で、前の呼び出しで走っている分とは並んで進む。動きは変えず、`IScenes.RetryRelease` の説明と `05-scene.md` に書いた。
+
+2 回目に読んだ head は `e3849fde50892b5feb0b5ebd60d42bc45bd0ab66`。P1・P3 は解消と確認された。新しい指摘は 1 件で、採用した。
+
+- **P2 返却の中で `ReleaseAll` が走ると、cache に asset が残る（I2、AC7）。** 同じ key の入れ替えで旧い asset を返す間に `ReleaseAll` が走ると、まだ登録していない新しい asset が、その後で cache に入った。同じ `ReleaseScene` の残りも同じ。cache（`AssetResidentCache.Store`）は、新しい項目を入れてから旧い項目を返す。`AssetManagement` は、返却を始めた後に `ReleaseAll` が走っていれば、残りを cache へ入れずに返す（`NotifyGameObjectDestroyed` も同じ）。test `ReleaseAllInsideTheReplacement_LeavesNothingInTheCache` を足し、旧い asset の返却が投げる形と投げない形の両方が、直す前の code で赤（cache に 2 件残る）になる事を確かめてから直した。
+- **AC2 の `Spring_Cell_2_3` の照合。** 下の「動作確認」に書いた。
 
 ### 赤の記録（製品の code を変える前。HEAD は `e7712b8a`）
 
@@ -366,12 +371,12 @@ AC4 の 2 件は、初めの run では test の誤り（Play に入れていな
 | AC4 | `Scene.SceneReleasePathTests`: `SceneManagerScene_LeavesTheNameOnlyWhenTheSceneIsGone`、`AddressablesScene_LeavesTheNameOnlyWhenTheSceneIsGone`、`SceneManagerScene_ReplacedOutside_IsNotUnloadedByTheRetry` | 緑 |
 | AC5 | `Scene.SceneReleaseRetryTests`: `Retry_HoldsTheNameUntilEverythingIsReleased`、`Retry_OfAnOldChild_DoesNotTouchTheNextGenerationOfItsParent`、`LivingParent_EndsNormallyAfterTheRetry`、`QuarantineTime_IsNotRecordedAsAStage` | 緑 |
 | AC6 | 同じ class: `Retry_ResumesFromTheStageThatFailedLast`、`ConcurrentRetries_ShareOneRun`、`FailuresInOneSubtree_AreAllTried`、`Retry_WaitsForTheChildrenOfTheFailedScene` | 緑 |
-| AC7 | `Assets.AssetReleaseTests`: `SceneReturnFailure_ReturnsTheRest_AndLaterOnlyTheFailedAsset`、`SeveralReturnFailures_AreReportedTogether`、`ReentrantReturnThatFails_ReturnsEachAssetOnce`、`ReleaseAll_GoesOnPastAssetsThatCannotBeReturned`。`Assets.AssetManagementCacheTests`: `EvictionThatCannotReturn_IsReturnedByTheNextSceneRelease`、`ReplacementThatCannotReturn_IsReturnedByTheNextSceneRelease` | 緑 |
+| AC7 | `Assets.AssetReleaseTests`: `SceneReturnFailure_ReturnsTheRest_AndLaterOnlyTheFailedAsset`、`SeveralReturnFailures_AreReportedTogether`、`ReentrantReturnThatFails_ReturnsEachAssetOnce`、`ReleaseAll_GoesOnPastAssetsThatCannotBeReturned`。`Assets.AssetManagementCacheTests`: `EvictionThatCannotReturn_IsReturnedByTheNextSceneRelease`、`ReplacementThatCannotReturn_IsReturnedByTheNextSceneRelease`、`ReleaseAllInsideTheReplacement_LeavesNothingInTheCache` | 緑 |
 | AC8 | `Scene.SceneReleaseRetryTests`: `ClosingDuringTheUnload_SettlesTheWaiters_AndStartsNothingLater`、`ClosingWhileWaitingForTheChildren_SettlesTheWaiters`、`ClosingInsideTheReturn_DisposesTheSceneOnce`、`ClosingInsideTheDisposal_DisposesTheSceneOnce`、`UnloadFinishingInsideTheClosedNotice_StartsNothing` | 緑 |
 | AC9 | `Streaming.DistanceSeasonIntegrationTests`: `SeasonSwitch_ReleaseFailsOnce_TheSameRequestReachesTheNextSeason`、`SeasonSwitch_LeavingDuringTheRetry_DoesNotBlockLaterRequests`、`SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext`、`OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason` | 緑 |
 | AC10 | 群 `k3` の 8 検査 | 手元で 8 件とも PASS（約 4 秒）。証拠は CI の群で取る |
 
-上の Unity の test は、触った範囲の既存の test と一緒に 1 回で流した: `18f0b7e5` と同じ内容で 906 件、全部 `Passed`（失敗・skip は 0）。指摘の直しの前の `850e666a` では 905 件が全部 `Passed`。その前の run では、test の側の誤り（log の扱い、待ち手の居ない例外、木の形）で 24 件が落ち、直して流し直した。製品の code は、この間に comment 1 か所のほかは変えていない。
+上の Unity の test は、触った範囲の既存の test と一緒に 1 回で流した: `0d02478a` と同じ内容で 1,056 件（cache を変えたので、`AssetManagement` と Content Directory の test を足した）、全部 `Passed`（失敗・skip は 0）。`18f0b7e5` では 906 件が全部 `Passed`。指摘の直しの前の `850e666a` では 905 件が全部 `Passed`。その前の run では、test の側の誤り（log の扱い、待ち手の居ない例外、木の形）で 24 件が落ち、直して流し直した。製品の code は、この間に comment 1 か所のほかは変えていない。
 
 ### code を見て確かめた事（§2.4）
 
@@ -381,11 +386,15 @@ AC4 の 2 件は、初めの run では test の誤り（Play に入れていな
 
 ### 動作確認（AC2）
 
-- 対象 head: `850e666a`。今の implementation head は、この後に Director の閉鎖の順と説明の文だけを変えた。`tools/Harness/reference-flight.ps1 -Group E -Only E-V -RunId k3-ev1` を 1 本。content は手元に導入済みの `spring-full`（2026-11-20 の revision）。checkout は、script の既定の検証専用の物（`osm-v/reference-flight-E`）。
+- 対象 head: `850e666a`。今の implementation head は、この後に、Director の閉鎖の順、返却の中で `ReleaseAll` が走る時の cache の扱い、説明の文だけを変えた。`tools/Harness/reference-flight.ps1 -Group E -Only E-V -RunId k3-ev1` を 1 本。content は手元に導入済みの `spring-full`（2026-11-20 の revision）。checkout は、script の既定の検証専用の物（`osm-v/reference-flight-E`）。
 - 飛行は `rf-1` を 2 周して完了した（`event=complete`）。
 - **解放の失敗は 0 件。** 失敗は `SceneReleaseHolds` が必ず `Debug.LogException` で出す。Editor の log の全体に、unload の失敗の 2 つの文、`SceneReleaseFailed`、`[SceneDirector]` の行は 1 件も無い。
 - **外れたセルは、また Ready になっている。** telemetry に残った範囲で、距離のセル 26 個の全部に 2 つ以上の世代が在り（出し直しは 61 回）、`AddEnded` は 67 件が全部 `Completed`、失敗の行（`isSuccess=false`）は 0 件。
-- **telemetry には欠けが在る。** 送信の queue があふれて 1,466 行が落ちた（Runtime diagnostics の `droppedQueueOverflowCount`。上限 1,024）。`AddIssued` 69 件に対して `AddEnded` は 67 件である。終わりの行が無い 4 件のうち、`Spring_Cell_2_2`・`4_3`・`7_3` は同じ個体の `Stable` か `Ready` の行が在る。`Spring_Cell_2_3` は `Unloading` の行と次の世代の行だけが在り、Ready の行は残っていない。要求の行が丸ごと落ちたセルが在るかは、telemetry からは言えない。
+- **telemetry には欠けが在る。** 送信の queue があふれて 1,466 行が落ちた（Runtime diagnostics の `droppedQueueOverflowCount`。上限 1,024）。`AddIssued` 69 件に対して `AddEnded` は 67 件である。終わりの行が無い 4 件のうち、`Spring_Cell_2_2`・`4_3`・`7_3` は同じ個体の `Stable` か `Ready` の行が在る。`Spring_Cell_2_3` は個体 29 で、下のとおり。
+- **欠けた行の照合（外部実装レビューの依頼）。** 保存済みの telemetry と log を、個体の番号で突き合わせた。
+  - `Spring_Cell_2_3` の個体 29 は、このセルの**初めての要求**で、再要求ではない（番号 1〜28 は全部ほかの Scene）。Ready の行は無いが、companion（個体 31）が Ready になっている。companion は、親のセルが `IsAvailable` の時にだけ作る（`SessionCellCompanionLoadDriver.FindOwnCell`）。2〜4 回目の要求（個体 77・136・184）は、全部 Ready の証拠が在る。
+  - telemetry に現れた再要求の個体は、全部に Ready の証拠が在る。`SceneRequest` の Ready の行が無い物は、companion の個体、`reportedResident`、log の `OnStabledImpl` のどれかで分かる。直接の行が一番少ない `Spring_Cell_5_3` の個体 61 は、log の `OnStabledImpl` と companion の生成が在る。
+  - 言えない事: 個体の番号 1〜216 のうち 7 つ（38〜41・54・60・64）は、telemetry に 1 行も無い。どの Scene かは直接には分からない。log にも欠けが在る（個体 29 の `OnStabledImpl` が無い）ので、log に無い事は証拠にしない。
 - **script は exit 1 で終わった。** 飛行と記録の保存の後、Editor が終了コード -536870911 で終わり、`Editor exit was not confirmed` になった。強制終了はしていない。log の最後は、mono の後始末と、`com.unity.pipeline` の server の thread を止められない行である。原因は調べていない。検証の checkout は clean に戻り、隔離は残っていない。
 - 計画（§5）のとおり取り直していない。記録がこの問いに足りるかは、判定 C が決める。
 
