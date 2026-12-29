@@ -288,7 +288,7 @@ namespace OneStarMaker.Runtime
                     // Player の required JSON の経路は Addressables を使わないので、封じても失うものは無い。
                     // この 1 行は検証 Play の起動ログで「封じた」ことを確かめる目印でもある。
                     sealable.SealAddressables();
-                    Debug.Log("[AppInit] Content directory mode: Addressables backend sealed after reading the configuration. " +
+                    Debug.Log("[AppInit] Content directory mode: " + SealedLogMarker + " after reading the configuration. " +
                               "Only Content Directory loads are accepted from here on.");
                 }
 
@@ -1063,6 +1063,7 @@ namespace OneStarMaker.Runtime
 
         /// <summary>content の解決の log の接頭辞（Editor の Play 入口の record がこの接頭辞で起動の結果を拾う）。</summary>
         internal const string ContentResolutionLogPrefix = "[AppInit] Content resolution: ";
+        internal const string SealedLogMarker = "Addressables backend sealed";
 
         /// <summary>
         /// 配線に成功した時の 1 行。単位の session の route は base の層の供給元を持たない（<see cref="RegisteredDirectoryRoute.Provider"/> は投げる）ので、

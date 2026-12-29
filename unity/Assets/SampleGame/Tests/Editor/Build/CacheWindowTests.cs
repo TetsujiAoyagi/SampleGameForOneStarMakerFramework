@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -340,6 +341,47 @@ namespace SampleGame.Tests.Editor.Build
                     Assert.That(CacheWindowPanel.OperationRows(next), Is.Empty);
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator ConfirmationRejectsSavedSelectionRoundTrip()
+        {
+            var store = new ContentCacheStore(_cache);
+            Assert.That(store.DeclareSelection("mine", "set", new ContentRetentionRoot("set", "rev", new string('a', 64))),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+            var bytes = File.ReadAllBytes(Control("roots.json"));
+            var other = Path.Combine(_root, "other");
+            var calls = 0;
+            using var controller = Create(root => { Interlocked.Increment(ref calls); return new ContentCacheStore(root); });
+            using var session = new PlayEntryCacheSession(controller);
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            var before = calls;
+            bool RoundTrip()
+            {
+                SaveSelection(other);
+                SaveSelection(_cache);
+                return true;
+            }
+            CacheWindowPanel.RunConfirmed(controller, CacheWindowAction.ReleaseOwner, (_, _, _, _) => RoundTrip());
+            Assert.That(controller.OperationMessage, Does.Contain("did not start"));
+            Assert.That(calls, Is.EqualTo(before));
+            Assert.That(File.ReadAllBytes(Control("roots.json")), Is.EqualTo(bytes));
+
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            before = calls;
+            Assert.That(session.Start(CacheWindowAction.ReleaseOwner, session.ReadTarget()!, confirm: _ => RoundTrip()).Status,
+                Is.EqualTo(PlayEntryCommandStatus.Refused));
+            Assert.That(calls, Is.EqualTo(before));
+            Assert.That(File.ReadAllBytes(Control("roots.json")), Is.EqualTo(bytes));
+
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            Assert.That(session.Start(CacheWindowAction.ReleaseOwner, session.ReadTarget()!, confirm: _ => true).Status,
+                Is.EqualTo(PlayEntryCommandStatus.Started));
+            yield return AwaitSignal(() => !controller.Busy);
+            Assert.That(controller.Write?.Status, Is.EqualTo(ContentRootWriteStatus.Written));
         }
 
         [UnityTest]

@@ -243,7 +243,14 @@ namespace OneStarMaker.Runtime.BuildContent
         internal static bool TryNormalize(string identity, string target, string path, out string normalized)
         {
             normalized = string.Empty;
-            if (string.IsNullOrWhiteSpace(identity) || string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(path)) return false;
+            return !string.IsNullOrWhiteSpace(identity) && !string.IsNullOrWhiteSpace(target) &&
+                TryNormalizePath(path, out normalized);
+        }
+
+        internal static bool TryNormalizePath(string path, out string normalized)
+        {
+            normalized = string.Empty;
+            if (string.IsNullOrWhiteSpace(path)) return false;
             try
             {
                 if (!Path.IsPathRooted(path)) return false;

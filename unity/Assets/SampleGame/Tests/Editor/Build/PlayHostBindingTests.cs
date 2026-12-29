@@ -1,5 +1,7 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -285,6 +287,45 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         // ═══ AC3: 製品の入口を別の登録で通す（判定の入力・子 process の要求・複製の map・上書きの環境） ═══
+
+        [Test]
+        public void BuiltConflictsUseCapturedHostPrefix()
+        {
+            var definition = PlayHostFixture.Definition(_root);
+            definition.SceneResourceMapPath = SampleGameBootstrapContentComposer.SceneResourceMapPath;
+            definition.EnvironmentPrefix = "HARBOR_";
+            var access = PlayHostFixture.Access(definition);
+            var host = access.Read().Require();
+            const string harbor = "HARBOR_ALT__FLAG";
+            const string sample = "SAMPLEGAME_ALT__FLAG";
+            var savedHarbor = Environment.GetEnvironmentVariable(harbor);
+            var savedSample = Environment.GetEnvironmentVariable(sample);
+            var savedPurpose = PlayEntrySettings.StoredRunPurpose;
+            var savedRoute = PlayEntrySettings.StoredRoute;
+            try
+            {
+                PlayEntrySettings.SetRunPurpose(host, PlayHostFixture.Extra);
+                foreach (var route in new[] { PlayEntryRoute.Built, PlayEntryRoute.BuiltWithOpenScenes, PlayEntryRoute.BuiltWithLocalEdits })
+                {
+                    PlayEntrySettings.Route = route;
+                    Environment.SetEnvironmentVariable(sample, null);
+                    Environment.SetEnvironmentVariable(harbor, "blocked");
+                    PlayEntryFacts Read() => PlayEntryInterceptor.CollectFacts(access, false, null, Array.Empty<string>(),
+                        Array.Empty<(string, string)>());
+                    Assert.That(Read().ConflictReason?.Reason, Does.Contain(harbor), route.ToString());
+                    Environment.SetEnvironmentVariable(harbor, null);
+                    Environment.SetEnvironmentVariable(sample, "unrelated");
+                    Assert.That(Read().ConflictReason?.Reason ?? "", Does.Not.Contain(sample), route.ToString());
+                }
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(harbor, savedHarbor);
+                Environment.SetEnvironmentVariable(sample, savedSample);
+                EditorUserSettings.SetConfigValue(PlayEntrySettings.RunPurposeKey, savedPurpose);
+                EditorUserSettings.SetConfigValue(PlayEntrySettings.RouteKey, savedRoute);
+            }
+        }
 
         [Test]
         public void AlternateHost_PressFacts_AreCollectedWithItsRegistration()
@@ -607,7 +648,7 @@ namespace SampleGame.Tests.Editor.Build
         public void WireCompatibility_DeliverySettings_KeepSavedValues_AndFillOnlyMissingFields()
         {
             var path = Path.Combine(_root, "delivery.json");
-            var host = PlayHostAccess.RequireDefault();
+            var host = PlayHostAccess.Default.Read().Require();
             // 旧 JSON は印が無い。空の content set は既定で埋め、空でない値は保つ。
             File.WriteAllText(path, "{\"sourceMode\":0,\"contentSet\":\"\",\"representation\":\"Whitebox\",\"cacheRoot\":\"C:/c\",\"budget\":5}");
             var saved = ContentDeliveryWindow.LoadSettings(path);

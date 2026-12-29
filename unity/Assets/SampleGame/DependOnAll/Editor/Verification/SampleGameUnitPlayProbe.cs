@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -115,8 +116,8 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// <summary>Play の入口の record（SessionState の Document をそのまま）。無ければ空の object。</summary>
         public static string ReadEntryRecord() => Guard(() =>
         {
-            var document = PlayEntryRecord.Load();
-            return document == null ? Json(new Empty { time = Now() }) : JsonUtility.ToJson(document);
+            var snapshot = PlayEntry.ReadLastRecord();
+            return snapshot.Json.Length == 0 ? Json(new Empty { time = Now() }) : snapshot.Json;
         });
 
         /// <summary>Scene 1 つの Stable と、要求時解決の load の記録の候補（無ければ hasRecord=false）。</summary>
@@ -148,25 +149,41 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// </summary>
         public static string ReadInstalledUnits() => Guard(() =>
         {
-            var record = PlayEntryRecord.Load() ?? throw new InvalidOperationException("The Play entry record is missing.");
-            var acquisition = record.record.acquisition;
+            var snapshot = PlayEntry.ReadLastRecord();
+            if (snapshot.Json.Length == 0) throw new InvalidOperationException("The Play entry record is missing.");
+            var acquisition = JsonUtility.FromJson<EntryRecord>(snapshot.Json).record.acquisition;
             if (acquisition.revision.Length == 0 || acquisition.manifestSha256.Length == 0)
                 throw new InvalidOperationException("The Play entry record has no acquired revision.");
-            var settings = ContentAcquireLauncher.LoadSettings();
-            var contentSet = settings.RunPurpose;
+            var settings = PlayEntry.ReadState();
+            var contentSet = settings.Declaration;
+            var cacheRoot = settings.CacheRoot ?? throw new InvalidOperationException("The saved cache root is unavailable.");
             // 索引の写しの置き場は入口の候補の判定（PlayEntryCandidates）と同じ規則。
-            var indexPath = Path.Combine(settings.CacheRoot, "indexes", contentSet, acquisition.revision + ".json");
+            var indexPath = Path.Combine(cacheRoot, "indexes", contentSet, acquisition.revision + ".json");
             if (!File.Exists(indexPath)) throw new FileNotFoundException("The revision index copy is not in the cache.", indexPath);
             var index = ContentRevisionIndex.Read(File.ReadAllBytes(indexPath), acquisition.manifestSha256);
             if (!index.IsValid) throw new InvalidOperationException("The revision index copy does not match the acquired digest: " + indexPath);
-            var state = ContentUnitAcquisition.Inspect(new ContentCacheStore(settings.CacheRoot), index);
+            var state = ContentUnitAcquisition.Inspect(new ContentCacheStore(cacheRoot), index);
             return Json(new InstalledUnits
             {
-                time = Now(), cacheRoot = settings.CacheRoot, contentSet = contentSet, revision = acquisition.revision,
+                time = Now(), cacheRoot = cacheRoot, contentSet = contentSet, revision = acquisition.revision,
                 indexSha256 = acquisition.manifestSha256, presence = state.Presence.ToString(),
                 units = state.Units.Select(x => new UnitState { name = x.Key, installed = x.Value }).ToArray(),
             });
         });
+
+        [Serializable]
+        private sealed class EntryRecord { public EntryObservation record = new(); }
+        [Serializable]
+        private sealed class EntryObservation { public EntryAcquisition acquisition = new(); }
+        [Serializable]
+        private sealed class EntryAcquisition
+        {
+            public string revision = "";
+            public string manifestSha256 = "";
+        }
+
+        private static string RequireCacheRoot() =>
+            PlayEntry.ReadState().CacheRoot ?? throw new InvalidOperationException("The saved cache root is unavailable.");
 
         // ─── 故障の注入（S4-3c-2 の case E） ───
 
@@ -176,8 +193,9 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// </summary>
         public static string DeleteFirstUnitFile(string revision, string unit) => Guard(() =>
         {
-            var settings = ContentAcquireLauncher.LoadSettings();
-            var content = Path.Combine(settings.CacheRoot, "installed", settings.RunPurpose, revision + ContentRevisionIndex.UnitSeparator + unit, "content");
+            var settings = PlayEntry.ReadState();
+            var cacheRoot = settings.CacheRoot ?? throw new InvalidOperationException("The saved cache root is unavailable.");
+            var content = Path.Combine(cacheRoot, "installed", settings.Declaration, revision + ContentRevisionIndex.UnitSeparator + unit, "content");
             var path = Directory.GetFiles(content, "*", SearchOption.AllDirectories)
                 .OrderBy(x => Path.GetRelativePath(content, x).Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)
                 .FirstOrDefault() ?? throw new FileNotFoundException("The unit has no content file in the cache.", content);
@@ -254,7 +272,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// </summary>
         public static string ReadRetention() => Guard(() =>
         {
-            var cacheRoot = ContentAcquireLauncher.LoadSettings().CacheRoot;
+            var cacheRoot = RequireCacheRoot();
             var snapshot = new ContentCacheStore(cacheRoot).Inspect();
             var control = Path.Combine(cacheRoot, "control");
             return Json(new RetentionObservation
@@ -289,7 +307,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// </summary>
         public static string InstallFiller(string revision, long contentBytes, long budgetBytes) => Guard(() =>
         {
-            var cacheRoot = ContentAcquireLauncher.LoadSettings().CacheRoot;
+            var cacheRoot = RequireCacheRoot();
             var store = new ContentCacheStore(cacheRoot);
             var published = Path.Combine(Path.GetTempPath(), "osm-s43c3-filler", revision);
             if (Directory.Exists(published)) Directory.Delete(published, true);
@@ -301,7 +319,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 using (var stream = new FileStream(payload, FileMode.CreateNew, FileAccess.Write)) stream.SetLength(contentBytes);
                 var manifest = new ContentTransportManifest
                 {
-                    version = 1, product = "OneStarMaker", contentSet = FillerSet, revision = revision, target = VerifyPlayLauncher.Target,
+                    version = 1, product = "OneStarMaker", contentSet = FillerSet, revision = revision, target = "StandaloneWindows64-Player",
                     unityVersion = Application.unityVersion, rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
                     files = new[] { new ContentTransportFile { path = "filler.bin", size = contentBytes, sha256 = ReadFile(payload).sha256 } },
                 };
@@ -309,7 +327,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 File.WriteAllBytes(Path.Combine(published, "transport.json"), bytes);
                 observation.manifestSha256 = ReadFile(Path.Combine(published, "transport.json")).sha256;
                 observation.usedBefore = store.Inspect().UsedBytes;
-                var request = new ContentInstallRequest(observation.manifestSha256, FillerSet, revision, VerifyPlayLauncher.Target, 2,
+                var request = new ContentInstallRequest(observation.manifestSha256, FillerSet, revision, "StandaloneWindows64-Player", 2,
                     budgetBytes);
                 using var source = new LocalContentArtifactSource(published);
                 try
@@ -338,7 +356,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// <summary>cache root の予算の記録を書く（<see cref="ContentCacheStore.SetBudget(long)"/>）。書いた状態を返す。</summary>
         public static string SetBudget(long bytes) => Guard(() => Json(new BudgetWrite
         {
-            time = Now(), bytes = bytes, status = new ContentCacheStore(ContentAcquireLauncher.LoadSettings().CacheRoot).SetBudget(bytes).ToString(),
+            time = Now(), bytes = bytes, status = new ContentCacheStore(RequireCacheRoot()).SetBudget(bytes).ToString(),
         }));
 
         /// <summary>directory を別の名前へ移す（取得元を止める・戻す）。移した後の両方の在否を返す。</summary>

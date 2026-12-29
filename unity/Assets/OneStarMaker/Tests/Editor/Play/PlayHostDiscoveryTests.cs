@@ -1,0 +1,149 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using OneStarMaker.Build.Selection;
+using OneStarMaker.Editor.Play;
+
+namespace OneStarMaker.Tests.Editor.Play
+{
+    public sealed class PlayHostDiscoveryTests
+    {
+        private sealed class Marker : CustomAttributeData
+        {
+            private readonly Type? _provider;
+            internal Marker(Type? provider) => _provider = provider;
+            public override ConstructorInfo Constructor => typeof(PlayEntryHostAttribute).GetConstructor(new[] { typeof(Type) })!;
+            public override IList<CustomAttributeTypedArgument> ConstructorArguments =>
+                new[] { new CustomAttributeTypedArgument(typeof(Type), _provider) };
+        }
+
+        public sealed class Provider : IPlayEntryHostProvider
+        {
+            internal static Func<PlayEntryHostDefinition> Create = Definition;
+            public PlayEntryHostDefinition CreateDefinition() => Create();
+        }
+
+        [TearDown]
+        public void ResetProvider() => Provider.Create = Definition;
+
+        internal static PlayEntryHostDefinition Definition() => new()
+        {
+            Declarations = new[] { new BuildPurposeDeclaration("harbor", new[] { "Harbor" },
+                new BuildRequest(Array.Empty<BuildTag>()), new BuildRepresentationSelection(new[] { "Full" }, BuildRepresentationMode.First)) },
+            DefaultDeclaration = "harbor",
+            FirstSceneOf = _ => "Harbor",
+            SceneVariantOf = _ => "",
+            EnvironmentPrefix = "HARBOR_",
+            AppConfigPath = "harbor-config.json",
+            SceneResourceMapPath = "Assets/Harbor/SceneResourceMap.asset",
+            UiCommonPath = "Assets/Harbor/UI.unity",
+        };
+
+        private static PlayHostAccess Discover(params CustomAttributeData[] attributes) =>
+            new(() => new[] { attributes }, () => false);
+
+        [Test]
+        public void CompleteDiscoveryWithoutDeclarationsIsUnadopted() =>
+            Assert.That(Discover().Read().State, Is.EqualTo(PlayHostState.Unadopted));
+
+        [Test]
+        public void DuplicateAttributesRejectBeforeProviderConstruction()
+        {
+            var calls = 0;
+            Provider.Create = () => { calls++; return Definition(); };
+            var read = Discover(new Marker(typeof(Provider)), new Marker(typeof(Provider))).Read();
+            Assert.That(read.State, Is.EqualTo(PlayHostState.Invalid));
+            Assert.That(read.Reason, Does.Contain("Multiple"));
+            Assert.That(calls, Is.Zero);
+        }
+
+        [Test]
+        public void MalformedAttributeOrMissingOrThrowingProviderIsInvalid()
+        {
+            foreach (var provider in new[] { null, typeof(object) })
+                Assert.That(Discover(new Marker(provider)).Read().State, Is.EqualTo(PlayHostState.Invalid));
+            Assert.That(new PlayHostAccess(null).Read().State, Is.EqualTo(PlayHostState.Invalid));
+            Provider.Create = () => throw new InvalidOperationException("provider failure");
+            Assert.That(Discover(new Marker(typeof(Provider))).Read().Reason, Does.Contain("provider failure"));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EmptyOrDuplicatePurposesAreInvalid(bool duplicate)
+        {
+            Provider.Create = () =>
+            {
+                var definition = Definition();
+                var purpose = definition.Declarations![0];
+                definition.Declarations = duplicate ? new[] { purpose, purpose } : Array.Empty<BuildPurposeDeclaration>();
+                return definition;
+            };
+            Assert.That(Discover(new Marker(typeof(Provider))).Read().State, Is.EqualTo(PlayHostState.Invalid));
+        }
+
+        [Test]
+        public void LoaderFailureIsInvalidAndNeverUnadopted()
+        {
+            var read = new PlayHostAccess(() => throw new TypeLoadException("loader failure"), () => false).Read();
+            Assert.That(read.State, Is.EqualTo(PlayHostState.Invalid));
+            Assert.That(read.Reason, Does.Contain("loader failure"));
+        }
+
+        [Test]
+        public void ReentrantReadIsNotReadyAndDoesNotCacheTheResult()
+        {
+            var access = Discover(new Marker(typeof(Provider)));
+            PlayHostRead? reentrant = null;
+            var calls = 0;
+            Provider.Create = () => { calls++; reentrant = access.Read(); return Definition(); };
+            var ready = access.Read();
+            Assert.That(ready.State, Is.EqualTo(PlayHostState.Ready));
+            Assert.That(reentrant!.State, Is.EqualTo(PlayHostState.NotReady));
+            Assert.That(access.Read(), Is.SameAs(ready));
+            Assert.That(calls, Is.EqualTo(1));
+        }
+
+        [TestCase("compiling")]
+        [TestCase("importing")]
+        public void ConfirmedUnadoptedRemainsPassiveWhileEditorIsBusy(string operation)
+        {
+            var busy = false;
+            var access = new PlayHostAccess(() => Array.Empty<IList<CustomAttributeData>>(), () => busy);
+            Assert.That(access.Read().State, Is.EqualTo(PlayHostState.Unadopted));
+            busy = true;
+            var calls = Press(access);
+            Assert.That(calls, Is.Empty, operation);
+        }
+
+        [Test]
+        public void PendingDiscoveryDoesNotPassThroughOrPersistState()
+        {
+            var access = new PlayHostAccess(() => null, () => true);
+            Assert.That(Press(access), Is.EqualTo(new[] { "cancel", "reason" }));
+            Assert.That(access.Read().State, Is.EqualTo(PlayHostState.NotReady));
+        }
+
+        private static IReadOnlyList<string> Press(PlayHostAccess access)
+        {
+            var calls = new List<string>();
+            var transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = validate => PlayEntryInterceptor.CollectFacts(access, validate, null,
+                    Array.Empty<string>(), Array.Empty<(string, string)>()),
+                CancelPlay = () => calls.Add("cancel"),
+                ShowPendingHost = _ => calls.Add("reason"),
+                PublishPlanned = (_, _) => calls.Add("planned"),
+                PublishBlocked = (_, _) => calls.Add("blocked"),
+                ReleaseOnePlayLedger = _ => calls.Add("ledger"),
+                ReleaseSnapshot = () => calls.Add("snapshot"),
+            });
+            transaction.OnExitingEditMode();
+            transaction.OnTick();
+            Assert.That(transaction.OnEnteredPlayMode(), Is.False);
+            return calls;
+        }
+    }
+}

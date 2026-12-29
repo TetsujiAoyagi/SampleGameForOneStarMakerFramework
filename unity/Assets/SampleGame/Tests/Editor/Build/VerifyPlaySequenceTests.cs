@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -44,7 +45,7 @@ namespace SampleGame.Tests.Editor.Build
         public async Task DirectEntryReportsAndSavesHostRefusal(bool receive, bool registering)
         {
             using var savedRefusal = new PlayHostFixture.VerifyRefusalScope();
-            var purpose = PlayHostAccess.RequireDefault().Default;
+            var purpose = PlayHostAccess.Default.Read().Require().Default;
             const string resultPath = "fixture-last-result.json";
             var effects = new VerifyPlayLauncher.DirectoryPlayEffects
             {
@@ -238,6 +239,53 @@ namespace SampleGame.Tests.Editor.Build
                 else SessionState.SetString(key, prior);
                 Directory.Delete(root, true);
             }
+        }
+
+        [Test]
+        public async Task StopsBeforeBridgeIfAcceptedHostIsUnavailableOrChanged()
+        {
+            var original = PlayHostAccess.Default.Read().Require();
+            var other = new PlayEntryHost(SampleGamePlayHost.Definition());
+            var declaration = original.Default;
+            var root = Path.Combine(Path.GetTempPath(), "osm-verify-host", Guid.NewGuid().ToString("N"));
+            var publish = Path.Combine(root, "published");
+            var resultFile = Path.Combine(root, "last-result.json");
+            var digest = PublishedDirectoryReceiveTests.WritePublished(publish, "verify-host", declaration.Name,
+                declaration.Representation.Primary, "Full");
+            File.WriteAllText(resultFile, JsonUtility.ToJson(new SampleGameContentBatch.SuccessFile
+            {
+                identity = "verify-host", publishPath = publish, manifestSha256 = digest, declaration = declaration.Name,
+                buildMode = "Full", exitCode = SampleGameContentBatch.ExitSuccess,
+            }));
+            try
+            {
+                foreach (var received in new[] { false, true })
+                foreach (var current in new[] { PlayHostRead.NotReady("import pending"), PlayHostRead.Ready(other), PlayHostRead.Ready(original) })
+                {
+                    var read = PlayHostRead.Ready(original);
+                    var bridges = 0;
+                    var plays = 0;
+                    var effects = new VerifyPlayLauncher.DirectoryPlayEffects
+                    {
+                        ReadMapSceneNames = _ => Array.Empty<string>(),
+                        BuildAndPublish = () => new PublishedContent(publish, digest, "verify-host", declaration.Name,
+                            declaration.Name, declaration.Representation.Primary, declaration.RuntimeDefaults),
+                        Install = (_, _) => { read = current; return Task.FromResult(new InstalledContent(root, digest, "verify-host")); },
+                        Bridge = (_, _) => bridges++,
+                        EnterPlaymode = () => plays++,
+                    };
+                    VerifyPlayLauncher.DirectoryPlayStages stages = received
+                        ? new VerifyPlayLauncher.ReceivedStages(resultFile, () => null, false, original.FirstSceneOf,
+                            new ContentDeliveryWindow.Settings(), original, effects, () => read)
+                        : new VerifyPlayLauncher.PurposeStages(declaration, false, original.FirstSceneOf,
+                            new ContentDeliveryWindow.Settings(), original, effects, () => read);
+                    var outcome = await new VerifyPlaySequence().RunAsync(stages, CancellationToken.None);
+                    var same = ReferenceEquals(current.Host, original);
+                    Assert.That((bridges, plays), Is.EqualTo(same ? (1, 1) : (0, 0)));
+                    Assert.That(outcome.Stage, Is.EqualTo(same ? VerifyPlayStage.EnterPlaymode : VerifyPlayStage.BeforePlay));
+                }
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }
 
         [Test]

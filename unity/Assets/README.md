@@ -56,6 +56,7 @@ Assets/
 │       │   ├── Selection/       … OneStarMaker.Build.Selection (Editor-only pure leaf)
 │       │   ├── Materialization/ … OneStarMaker.Build.Materialization (Editor-only adapter)
 │       │   └── その他           … OneStarMaker.Editor。Content build / Delivery / 旧 Addressables 案内
+│       ├── Play/                … OneStarMaker.Editor（Play 登録・状態・取得）
 │       └── TestObservation/     … OneStarMaker.Editor.TestObservation（Unity Test Framework callback の観測）
 ├── OneStarMaker/Tests/          ← OneStarMaker.Tests / Tests.Editor（Game を参照しない）
 │   ├── Scene, AssetManagement, UpdateSystem, Build のフレームワークテスト
@@ -89,6 +90,8 @@ OneStarMaker.Build.Selection  (Editor-only pure leaf — assembly参照なし)
 OneStarMaker.Build.Materialization ──► Selection + Runtime + Unity.Addressables (Editor-only)
        ▲
 OneStarMaker.Tests.Editor ────┘ (Selection も直接参照。SampleGame は参照しない)
+
+OneStarMaker.Editor ──► Runtime + Foundation + Build.Selection + Build.Materialization + Build.Content + Addressables
 
 OneStarMaker.Editor.TestObservation ──► UnityEditor.TestRunner + UnityEngine.TestRunner
        ▲

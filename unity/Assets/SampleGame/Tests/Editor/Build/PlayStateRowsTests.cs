@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.IO;
 using System.Linq;
@@ -38,8 +39,8 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void DisplaysDrawOnlyFromRows()
         {
-            var root = Path.Combine(Application.dataPath, "SampleGame", "DependOnAll");
-            string Read(string file) => File.ReadAllText(Path.Combine(root, "Editor", "Build", file));
+            var root = Path.Combine(Application.dataPath, "OneStarMaker", "Scripts");
+            string Read(string file) => File.ReadAllText(Path.Combine(root, "Editor", "Play", file));
             var window = Read("PlayEntryWindow.cs");
             Assert.That(window, Does.Contain("PlayStateRows.Build(_shownView)"));
             Assert.That(window, Does.Contain("PlayStateRows.Toolbar("));
@@ -50,7 +51,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(drawer, Does.Contain("PlayStateRows.GameView(PlayStateReader.Read())"));
             Assert.That(drawer, Does.Not.Contain("PlayEntryRecord.").And.Not.Contain("PlayEntrySettings."));
             Assert.That(drawer, Does.Contain("row.Label + \": \" + row.Text"));
-            var component = File.ReadAllText(Path.Combine(root, "PlayStateGameViewGui.cs"));
+            var component = File.ReadAllText(Path.Combine(root, "Runtime", "Bootstrap", "PlayStateGameViewGui.cs"));
             Assert.That(component, Does.Contain("#if UNITY_EDITOR").And.Not.Contain("UnityEditor").And.Not.Contain("PlayStateReader"));
             Assert.That(Read("PlayStateReader.cs"), Does.Not.Contain("ContentCacheStore").And.Not.Contain("ContentRetentionHost"));
         }
@@ -80,7 +81,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var oldPurpose = PlayEntrySettings.StoredRunPurpose;
             var oldRoute = PlayEntrySettings.StoredRoute;
-            var host = PlayHostAccess.RequireDefault();
+            var host = PlayHostAccess.Default.Read().Require();
             try
             {
                 var initial = host.Default.Name;

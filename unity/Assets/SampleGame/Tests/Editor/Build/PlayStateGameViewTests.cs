@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.IO;
 using System.Linq;
@@ -32,11 +33,26 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void TestRunnerAdapterDoesNotHideOrdinaryPrefixedScene()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+            try
+            {
+                scene.name = "InitTestSceneHarbor";
+                Assert.That(PlayTestRunner.IsRunnerScene(scene), Is.False);
+                Assert.That(PlayStateGameView.ShouldCreate(true, false, false, PlayTestRunner.IsRunnerScene(scene),
+                    () => PlayHostState.Ready), Is.True);
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
         public void OneDrawerAndNoStartupFailure()
         {
-            var root = Path.Combine(Application.dataPath, "SampleGame", "DependOnAll");
-            var source = File.ReadAllText(Path.Combine(root, "Editor", "Build", "PlayStateGameView.cs")) +
-                File.ReadAllText(Path.Combine(root, "PlayStateGameViewGui.cs"));
+            var root = Path.Combine(Application.dataPath, "OneStarMaker", "Scripts");
+            var source = File.ReadAllText(Path.Combine(root, "Editor", "Play", "PlayStateGameView.cs")) +
+                File.ReadAllText(Path.Combine(root, "Runtime", "Bootstrap", "PlayStateGameViewGui.cs"));
             foreach (var begin in new[] { "GUILayout.", "BeginArea(", "BeginVertical(", "BeginHorizontal(", "BeginGroup(", "BeginScrollView(" })
                 Assert.That(source, Does.Not.Contain(begin));
 

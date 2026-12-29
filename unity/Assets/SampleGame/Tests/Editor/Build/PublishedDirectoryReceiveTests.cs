@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -55,15 +56,15 @@ namespace SampleGame.Tests.Editor.Build
             if (Directory.Exists(_root)) Directory.Delete(_root, true);
         }
 
-        private SampleGameContentBatch.SuccessFile Success(string? digest = null, string? identity = null, string declaration = "spring-full",
+        private ContentBatchResult.Success Success(string? digest = null, string? identity = null, string declaration = "spring-full",
             string? publishPath = null) => new()
         {
             identity = identity ?? _revision, publishPath = publishPath ?? _published, manifestSha256 = digest ?? _digest,
             declaration = declaration, buildMode = "Full", exitCode = SampleGameContentBatch.ExitSuccess,
         };
 
-        private static SampleGameContentBatch.SuccessFile Roundtrip(object written) =>
-            JsonUtility.FromJson<SampleGameContentBatch.SuccessFile>(JsonUtility.ToJson(written, true));
+        private static ContentBatchResult.Success Roundtrip(object written) =>
+            JsonUtility.FromJson<ContentBatchResult.Success>(JsonUtility.ToJson(written, true));
 
         [TestCase("missing", "PublishedResultMissing")]
         [TestCase("malformed", "PublishedResultUnreadable")]
@@ -232,7 +233,7 @@ namespace SampleGame.Tests.Editor.Build
             var path = Path.Combine(_root, "last-result.json");
             File.WriteAllText(path, "{ \"exitCode\":");
             var stages = new VerifyPlayLauncher.ReceivedStages(path, () => throw new AssertionException("Before folder selection."),
-                false, PlayHostAccess.RequireDefault().FirstSceneOf, new ContentDeliveryWindow.Settings());
+                false, PlayHostAccess.Default.Read().Require().FirstSceneOf, new ContentDeliveryWindow.Settings());
             var refusal = stages.CheckBeforeStart();
             Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.PublishedResultUnreadable));
             Assert.That(refusal?.NextAction, Is.Not.Empty);
@@ -243,7 +244,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var path = Path.Combine(_root, "last-result.json");
             VerifyPlayLauncher.ReceivedStages Receive() => new(path, () => null, false,
-                PlayHostAccess.RequireDefault().FirstSceneOf, new ContentDeliveryWindow.Settings());
+                PlayHostAccess.Default.Read().Require().FirstSceneOf, new ContentDeliveryWindow.Settings());
             File.WriteAllText(path, JsonUtility.ToJson(Success(publishPath: Path.Combine(_root, "absent"))));
             var noFolder = Receive().CheckBeforeStart();
             Assert.That(noFolder?.Code, Is.EqualTo(PlayRefusalCode.PublishedDirectoryNotSelected));

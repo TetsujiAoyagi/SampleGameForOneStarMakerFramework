@@ -1,5 +1,7 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.IO;
 using System.Linq;
@@ -87,7 +89,7 @@ namespace SampleGame.Tests.Editor.Build
                 (new PlayHostAccess(null), PlayRefusalCode.HostInvalid),
                 (new PlayHostAccess(() => PlayHostRegistration.NotAdopted), PlayRefusalCode.HostUnadopted),
             };
-            var purpose = PlayHostAccess.RequireDefault().Default;
+            var purpose = PlayHostAccess.Default.Read().Require().Default;
             foreach (var (host, code) in unavailable)
             {
                 PlayHostFixture.ExpectVerifyHostRefusal("verify " + purpose.Name, host.Read().Refusal!);
@@ -129,7 +131,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(player.Attempt.nextAction, Does.Contain("OneStarMaker/Play Entry"));
             var missingResult = await new VerifyPlaySequence().RunAsync(
                 new VerifyPlayLauncher.ReceivedStages(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), () => null,
-                    false, PlayHostAccess.RequireDefault().FirstSceneOf, new ContentDeliveryWindow.Settings()), CancellationToken.None);
+                    false, PlayHostAccess.Default.Read().Require().FirstSceneOf, new ContentDeliveryWindow.Settings()), CancellationToken.None);
             Check(missingResult.Refusal, PlayRefusalCode.PublishedResultMissing);
         }
 
@@ -145,7 +147,7 @@ namespace SampleGame.Tests.Editor.Build
             reentrant = new PlayHostAccess(() =>
             {
                 var host = reentrant!;
-                var purpose = PlayHostAccess.RequireDefault().Default;
+                var purpose = PlayHostAccess.Default.Read().Require().Default;
                 var op = ContentAcquireLauncher.Start(new ContentAcquirePorts(() => null,
                     () => ContentAcquireLauncher.LoadSettings(host, null), () => DateTime.UtcNow,
                     _ => throw new AssertionException("Unexpected selection write."),
@@ -173,7 +175,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(reentrant.Read().State, Is.EqualTo(PlayHostState.Unadopted), reentrant.Read().Reason);
             Assert.That(access.Read().State, Is.EqualTo(PlayHostState.Invalid));
             Assert.That(entered, Is.True);
-            var declaration = PlayHostAccess.RequireDefault().Default;
+            var declaration = PlayHostAccess.Default.Read().Require().Default;
             PlayHostFixture.ExpectVerifyHostRefusal("verify " + declaration.Name, access.Read().Refusal!);
             var refusal = await VerifyPlayLauncher.VerifyAsync(access, declaration, interactive: false);
             Check(refusal.Refusal, PlayRefusalCode.HostInvalid);
@@ -253,8 +255,13 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(typeof(IVerifyPlayStages).GetMethods().Where(m => m.Name.StartsWith("Check", StringComparison.Ordinal))
                 .Select(method => method.ReturnType), Is.All.EqualTo(typeof(PlayRefusal)));
 
-            var directory = Path.Combine(Application.dataPath, "SampleGame", "DependOnAll", "Editor", "Build");
-            var captures = Directory.GetFiles(directory, "*.cs").Where(path => Path.GetFileName(path) != "PlayRefusal.cs")
+            var game = Path.Combine(Application.dataPath, "SampleGame", "DependOnAll", "Editor", "Build");
+            var framework = Path.Combine(Application.dataPath, "OneStarMaker", "Scripts", "Editor", "Play");
+            var mechanism = Directory.GetFiles(framework, "*.cs", SearchOption.AllDirectories);
+            var host = Directory.GetFiles(game, "*.cs", SearchOption.AllDirectories);
+            Assert.That(mechanism.Any(path => Path.GetFileName(path) == "PlayEntryInterceptor.cs"), Is.True);
+            Assert.That(host.Any(path => Path.GetFileName(path) == "SampleGamePlayHost.cs"), Is.True);
+            var captures = mechanism.Concat(host).Where(path => Path.GetFileName(path) != "PlayRefusal.cs")
                 .SelectMany(path => UnexpectedOutsideCatch(File.ReadAllText(path)).Select(line => Path.GetFileName(path) + ":" + line));
             Assert.That(captures, Is.Empty);
         }

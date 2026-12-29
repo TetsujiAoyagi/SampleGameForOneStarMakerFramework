@@ -242,7 +242,7 @@ function Get-InstalledBuiltCandidate($context, $editor) {
     $code = @'
 string SelectInstalled()
 {
-    const string ns = "SampleGame.DependOnAll.Editor.Build.";
+    const string ns = "OneStarMaker.Editor.Play.";
     const System.Reflection.BindingFlags stat = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
     const System.Reflection.BindingFlags inst = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
     var assembly = System.Linq.Enumerable.First(System.AppDomain.CurrentDomain.GetAssemblies(), a => a.GetType(ns + "PlayEntryInterceptor") != null);
@@ -563,7 +563,7 @@ if (UnityEngine.SceneManagement.SceneManager.sceneCount != 1 || scene.path.Lengt
         UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
 }
 var t = System.Linq.Enumerable.First(System.Linq.Enumerable.Select(System.AppDomain.CurrentDomain.GetAssemblies(),
-    a => a.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryWindow")), x => x != null);
+    a => a.GetType("OneStarMaker.Editor.Play.PlayEntryWindow")), x => x != null);
 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
 t.GetMethod("SelectRunPurpose", flags).Invoke(null, new object[] { "spring-planner-whitebox" });
 var route = t.GetMethod("SelectRoute", flags);

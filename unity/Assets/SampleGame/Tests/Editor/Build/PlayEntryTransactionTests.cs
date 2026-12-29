@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -418,7 +419,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void LedgerReplacedDuringSynchronousReentryIsRefused()
         {
-            var host = PlayHostAccess.RequireDefault();
+            var host = PlayHostAccess.Default.Read().Require();
             var facts = SourceFacts();
             var generation = "accepted";
             PlayEntrySelection Selection(string value) => PlayEntrySelection.Resolve(host, host.Default.Name,

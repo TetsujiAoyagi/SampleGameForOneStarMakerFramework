@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,8 +40,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             try
             {
                 // 宣言と root は Play 入口の登録と同じ供給元から読む。
-                var artifactsRoot = PlayHostAccess.RequireDefault().ContentArtifactsRoot;
-                var outcome = Run(Environment.GetCommandLineArgs(), Stages.Default, ContentOriginSettings.SettingsPath, artifactsRoot,
+                var artifactsRoot = SampleGamePlayHost.Definition().ContentArtifactsRoot;
+                var outcome = Run(Environment.GetCommandLineArgs(), Stages.Default, null, artifactsRoot,
                     Path.Combine(artifactsRoot, "batch"));
                 code = outcome.ExitCode;
                 // core は error の log を出さない（Unity Test Framework は期待していない error の log を test の失敗にし、
@@ -68,7 +69,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 1 回の batch の core。宣言の解決・単位の分け方・request の組み立て・取得元の root の解決・終了コード・結果 file はここにあり、
         /// 差し替えるのは <see cref="Stages"/> の 2 つ（AssetDatabase の要る準備と、Unity の build を含む release）だけ。
         /// </summary>
-        /// <param name="settingsPath">取得元の設定 file の path（製品は <see cref="ContentOriginSettings.SettingsPath"/>）。</param>
+        /// <param name="settingsPath">取得元の設定 file の path。null のとき、Framework の既定の設定を読む。</param>
         /// <param name="artifactsRoot">build の出力の root（製品は <see cref="SampleGameContentBuild.ArtifactsRoot"/>）。既定の取得元の root もこの下。</param>
         /// <param name="resultDirectory">結果 file を書く directory（製品は <c>artifacts/bs2b/batch</c>）。</param>
         internal static Outcome Run(IReadOnlyList<string> args, Stages stages, string settingsPath, string artifactsRoot, string resultDirectory)
@@ -95,7 +96,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var name = ReadPurpose(args);
                 if (name == null) return Finish(SampleGameContentBatch.ExitInvalidArguments, "Missing " + SampleGameContentBatch.PurposeArgument + " <declaration name>.");
                 BuildPurposeDeclaration declaration;
-                try { declaration = PlayHostAccess.RequireDefault().Find(name); }
+                try { declaration = SampleGamePlayHost.Find(name); }
                 catch (ArgumentException ex) { return Finish(SampleGameContentBatch.ExitInvalidArguments, ex.Message); }
                 file.declaration = declaration.Name;
 
@@ -113,7 +114,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var request = new BuildContentRequest(prepared.Plan, prepared.Snapshot, declaration.Name, artifactsRoot, declaration,
                     prepared.Requirements, BuildContentMode.Full, layout.Layout);
                 var defaultRoot = Path.GetFullPath(Path.Combine(artifactsRoot, "transport"));
-                var (originRoot, note) = ContentOriginSettings.ResolveRoot(settingsPath, defaultRoot);
+                var (originRoot, note) = settingsPath == null ? PlayEntryBatchResult.ResolveOriginRoot(defaultRoot)
+                    : PlayEntryBatchResult.ResolveOriginRoot(settingsPath, defaultRoot);
                 if (note.Length != 0) Debug.LogWarning(LogPrefix + note);
                 file.originRoot = originRoot;
                 Debug.Log(LogPrefix + "declaration=" + declaration.Name + " units=" + string.Join(",", layout.Layout.Units.Select(x => x.Name)) +

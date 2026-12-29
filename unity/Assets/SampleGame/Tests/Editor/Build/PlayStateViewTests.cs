@@ -1,5 +1,7 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -32,7 +34,7 @@ namespace SampleGame.Tests.Editor.Build
             internal PlayerObservationLocation? Location;
             internal PlayerLaunchRefusalNotice? Notice;
             internal Func<string, PlayerOverlayAttemptRead> Attempt = _ => new(PlayerOverlayAttemptReadKind.Absent, null, "");
-            internal PlayEntryHost Registration = PlayHostAccess.RequireDefault();
+            internal PlayEntryHost Registration = PlayHostAccess.Default.Read().Require();
 
             public PlayHostRead Host() => HostOverride ?? PlayHostRead.Ready(Registration);
             public string? StoredRoute() => Route;
@@ -304,7 +306,7 @@ namespace SampleGame.Tests.Editor.Build
                 sources.IsPlaying = true;
                 Notify(PlayModeStateChange.EnteredPlayMode);
                 var admitted = PlayEntryRecord.Load()!.record;
-                Assert.That(admitted.state, Is.EqualTo(nameof(PlayEntryState.StartupFailed)));
+                Assert.That(admitted.state, Is.EqualTo(nameof(PlayEntryRecordState.StartupFailed)));
                 Assert.That(admitted.admissionId, Is.Not.Empty.And.EqualTo(PlayEntryRecord.ActiveAdmissionId));
                 Assert.That(Read().Text, Is.EqualTo("現 Play"));
 

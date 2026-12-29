@@ -1,0 +1,221 @@
+diff --git a/unity/Assets/PlayEntryFixture/Tests/PlayEntryFixture.Tests.asmdef b/unity/Assets/PlayEntryFixture/Tests/PlayEntryFixture.Tests.asmdef
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Tests/PlayEntryFixture.Tests.asmdef
+@@ -0,0 +1,18 @@
++{
++  "name": "PlayEntryFixture.Tests",
++  "references": [
++    "PlayEntryFixture.Runtime",
++    "PlayEntryFixture.Editor",
++    "OneStarMaker.Editor"
++  ],
++  "includePlatforms": [
++    "Editor"
++  ],
++  "optionalUnityReferences": [
++    "TestAssemblies"
++  ],
++  "defineConstraints": [
++    "UNITY_INCLUDE_TESTS"
++  ],
++  "autoReferenced": false
++}
+diff --git a/unity/Assets/PlayEntryFixture/Tests/PublicPlayEntryTests.cs b/unity/Assets/PlayEntryFixture/Tests/PublicPlayEntryTests.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Tests/PublicPlayEntryTests.cs
+@@ -0,0 +1,24 @@
++#nullable enable
++
++using System;
++using System.Linq;
++using NUnit.Framework;
++using OneStarMaker.Editor.Play;
++
++namespace PlayEntryFixture.Tests
++{
++    public sealed class PublicPlayEntryTests
++    {
++        [Test]
++        public void IsDiscoveredThroughOnlyThePublicRegistration()
++        {
++            var state = PlayEntry.ReadState();
++            Assert.That(state.Host, Is.EqualTo(PlayHostState.Ready));
++            Assert.That(state.Declaration, Is.EqualTo("harbor"));
++            Assert.That(AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name),
++                Has.None.StartsWith("SampleGame."));
++            Assert.That(typeof(HarborPlayProvider).Assembly,
++                Is.Not.EqualTo(typeof(PlayEntry).Assembly));
++        }
++    }
++}
+diff --git a/unity/Assets/OneStarMaker/Tests/Editor/Play/PlayFixtureOverlayConnectionTests.cs b/unity/Assets/OneStarMaker/Tests/Editor/Play/PlayFixtureOverlayConnectionTests.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/OneStarMaker/Tests/Editor/Play/PlayFixtureOverlayConnectionTests.cs
+@@ -0,0 +1,143 @@
++#nullable enable
++
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Text;
++using System.Threading.Tasks;
++using NUnit.Framework;
++using OneStarMaker.Editor.Build.Content;
++using OneStarMaker.Editor.Build.Materialization;
++using OneStarMaker.Editor.Play;
++using OneStarMaker.Runtime.BuildContent.Distribution;
++using UnityEditor;
++using UnityEngine;
++
++namespace OneStarMaker.Tests.Editor.Play
++{
++    public sealed class PlayFixtureOverlayConnectionTests
++    {
++        private const string Target = "StandaloneWindows64-Player";
++        private const string MarkerPath = "Assets/PlayEntryFixture/Marker.txt";
++        private const string Marker = "InitTestSceneHarbor:marker";
++        private const string Supplied = "HarborWarehouse";
++
++        [Test]
++        public Task WholeBasePlansLocalEdits() => Plan(false);
++
++        [Test]
++        public Task UnitBasePlansLocalEdits() => Plan(true);
++
++        private static async Task Plan(bool units)
++        {
++            var host = PlayHostAccess.Default.Read().Require();
++            Assert.That(host.Default.Name, Is.EqualTo("harbor"));
++            Assert.That(host.EnvironmentPrefix, Is.EqualTo("HARBOR_"));
++            var prepared = SceneResourceBuildPreparation.Prepare(host.Default, host.NodeTags!, host.Bootstrap!);
++            var projection = BuildContentProjection.Create(prepared.Plan!, prepared.Snapshot!);
++            Assert.That(projection.IsValid, Is.True);
++            var root = Path.Combine(Path.GetTempPath(), "osm-harbor", Guid.NewGuid().ToString("N"));
++            var store = new ContentCacheStore(Path.Combine(root, "cache"));
++            var oldMarker = File.ReadAllBytes(MarkerPath);
++            var revision = units ? "harbor-unit-base" : "harbor-whole-base";
++            try
++            {
++                PlayEntryOverlayPorts ports;
++                string digest;
++                if (units)
++                {
++                    var entries = new List<ContentRevisionIndexUnitFile>();
++                    foreach (var group in new[]
++                    {
++                        (Name: "common", Parent: "", Roots: projection.Roots.Where(x => x.Candidate.LogicalKey.StartsWith("harbor-bootstrap-", StringComparison.Ordinal))),
++                        (Name: "boot", Parent: "common", Roots: projection.Roots.Where(x => x.Candidate.LogicalKey == "InitTestSceneHarbor")),
++                        (Name: "edit", Parent: "boot", Roots: projection.Roots.Where(x => x.Candidate.LogicalKey == Marker)),
++                        (Name: "spare", Parent: "boot", Roots: projection.Roots.Where(x => x.Candidate.LogicalKey == Supplied)),
++                    })
++                    {
++                        var identity = ContentRevisionIndex.UnitIdentity(revision, group.Name);
++                        var manifest = Manifest(host.Default.Name, identity, group.Roots);
++                        var cached = await Install(store, root, manifest);
++                        entries.Add(new ContentRevisionIndexUnitFile
++                        {
++                            name = group.Name, parent = group.Parent, identity = identity, manifestSha256 = cached.ManifestSha256,
++                            contentBytes = 1, buildMilliseconds = 1, roots = manifest.index.entries,
++                        });
++                    }
++                    var index = new ContentRevisionIndexFile
++                    {
++                        version = 1, contentSet = "harbor", revision = revision, target = Target, unityVersion = Application.unityVersion,
++                        rootSchemaVersion = 2, bootstrapUnit = "boot", units = entries.ToArray(), planDigest = new string('a', 64),
++                    };
++                    var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(index));
++                    digest = ContentDeliveryFiles.Sha256(bytes);
++                    Assert.That(store.WriteRevisionIndex("harbor", revision, bytes, 16777216, entries.Select(entry => entry.identity)), Is.True);
++                    ports = host.UnitOverlayPorts(host.Default, new ContentUnitOverlayBase(Path.Combine(root, "cache"), "harbor", Target, revision, digest),
++                        new[] { Supplied }, host.OverlayContentSetOf(host.Default), () => 0);
++                }
++                else
++                {
++                    var cached = await Install(store, root, Manifest("harbor", revision, projection.Roots));
++                    digest = cached.ManifestSha256;
++                    ports = host.OverlayPorts(host.Default, cached, new[] { Supplied }, host.OverlayContentSetOf(host.Default), () => 0);
++                }
++
++                File.WriteAllText(MarkerPath, "harbor-edited");
++                AssetDatabase.ImportAsset(MarkerPath, ImportAssetOptions.ForceSynchronousImport);
++                ports.Prepare();
++                var plan = ports.Plan().PlannerResult!;
++                Assert.That(plan.State, Is.EqualTo(ContentOverlayPlanState.BuildRequired));
++                Assert.That(plan.OverlayRoots.Select(x => x.Root.LogicalKey), Is.EquivalentTo(new[] { Marker }));
++                Assert.That(plan.Input.SuppliedSceneKeys, Is.EquivalentTo(new[] { Supplied }));
++                Assert.That(plan.Requirements!.Select(x => x.LogicalKey),
++                    Is.SupersetOf(new[] { Marker, Supplied, "InitTestSceneHarbor" }));
++                Assert.That((plan.BaseIdentity.ContentSet, plan.BaseIdentity.Revision, plan.BaseIdentity.Target, plan.BaseIdentity.ManifestDigest),
++                    Is.EqualTo(("harbor", revision, Target, digest)));
++                if (units) Assert.That(plan.RequiredBaseUnits, Is.EqualTo(new[] { "common", "boot", "edit" }));
++                else Assert.That(plan.RequiredBaseUnits, Is.Null);
++            }
++            finally
++            {
++                File.WriteAllBytes(MarkerPath, oldMarker);
++                AssetDatabase.ImportAsset(MarkerPath, ImportAssetOptions.ForceSynchronousImport);
++                if (Directory.Exists(root)) Directory.Delete(root, true);
++            }
++        }
++
++        private static ContentTransportManifest Manifest(string set, string identity, IEnumerable<ProjectedContent> candidates)
++        {
++            var roots = candidates.Select(root =>
++            {
++                var key = BuildContentRootKeys.Describe(root);
++                return new ContentSourceClosureRootRecord(key.LogicalKey, key.Kind.ToString(), key.Representation,
++                    root.Candidate.PhysicalKey, root.Closure.Where(asset => asset.Path.StartsWith("Assets/", StringComparison.Ordinal)));
++            }).ToArray();
++            return new ContentTransportManifest
++            {
++                version = 1, product = "OneStarMaker", contentSet = set, revision = identity, target = Target,
++                unityVersion = Application.unityVersion, rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
++                files = new[] { new ContentTransportFile { path = "payload.bin", size = 1, sha256 = ContentDeliveryFiles.Sha256(new byte[] { 1 }) } },
++                declaration = new ContentManifestDeclaration { name = "harbor", representation = "Full" },
++                index = new ContentTransportIndex { version = 1, entries = roots.Select(root => new ContentTransportIndexEntry
++                    { logicalKey = root.LogicalKey, kind = root.Kind, representation = root.Representation }).ToArray() },
++                sourceClosure = ContentSourceClosureRecord.Create(roots),
++                sourceFiles = roots.SelectMany(root => root.Assets).SelectMany(entry => new[] { entry.Path, entry.Path + ".meta" })
++                    .Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal)
++                    .Select(path => new ContentSourceFile { path = path, sha256 = ContentDeliveryFiles.Sha256(File.ReadAllBytes(path)) }).ToArray(),
++            };
++        }
++
++        private static async Task<ContentInstallResult> Install(ContentCacheStore store, string root, ContentTransportManifest manifest)
++        {
++            var origin = Path.Combine(root, "origin", manifest.revision);
++            Directory.CreateDirectory(Path.Combine(origin, "content"));
++            File.WriteAllBytes(Path.Combine(origin, "content", "payload.bin"), new byte[] { 1 });
++            var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(manifest));
++            File.WriteAllBytes(Path.Combine(origin, "transport.json"), bytes);
++            using var source = new LocalContentArtifactSource(origin);
++            var request = new ContentInstallRequest(ContentDeliveryFiles.Sha256(bytes), manifest.contentSet, manifest.revision, Target, 2, 16777216);
++            return await new ContentInstaller(store).InstallAsync(request, source, default);
++        }
++    }
++}
+diff --git a/unity/Assets/PlayEntryFixture/Tests/PlayEntryFixture.Tests.asmdef.meta b/unity/Assets/PlayEntryFixture/Tests/PlayEntryFixture.Tests.asmdef.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Tests/PlayEntryFixture.Tests.asmdef.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000020000001
+diff --git a/unity/Assets/PlayEntryFixture/Tests/PublicPlayEntryTests.cs.meta b/unity/Assets/PlayEntryFixture/Tests/PublicPlayEntryTests.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Tests/PublicPlayEntryTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000020000002
+diff --git a/unity/Assets/OneStarMaker/Tests/Editor/Play/PlayFixtureOverlayConnectionTests.cs.meta b/unity/Assets/OneStarMaker/Tests/Editor/Play/PlayFixtureOverlayConnectionTests.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/OneStarMaker/Tests/Editor/Play/PlayFixtureOverlayConnectionTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000020000003

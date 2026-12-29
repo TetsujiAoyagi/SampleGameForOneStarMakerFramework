@@ -102,7 +102,16 @@ $unitResultFile = 'artifacts/bs2b/batch/last-unit-result.json'
 $headRelative = ".origin/$purpose/$target.json"
 $wholeBatch = 'SampleGame.DependOnAll.Editor.Build.SampleGameContentBatch.BuildAndPublish'
 $unitBatch = 'SampleGame.DependOnAll.Editor.Build.SampleGameUnitReleaseBatch.Run'
-$launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
+$acquireType = 'typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher", true)'
+$acquireFlags = '(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)'
+$acquire = @{
+    Start = "$acquireType.GetMethod(`"Start`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    Cancel = "$acquireType.GetMethod(`"Cancel`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    IsRunning = "((bool)$acquireType.GetProperty(`"IsRunning`", $acquireFlags).GetValue(null))"
+    LastOperation = "$acquireType.GetProperty(`"LastOperation`", $acquireFlags).GetValue(null)"
+    LastResultJson = "((string)$acquireType.GetProperty(`"LastResultJson`", $acquireFlags).GetValue(null))"
+    ProgressJson = "((string)$acquireType.GetProperty(`"ProgressJson`", $acquireFlags).GetValue(null))"
+}
 $probe = 'SampleGame.DependOnAll.Editor.Verification.SampleGameUnitPlayProbe'
 $recordKey = 'OSM.PlayEntry.Record.v1'
 $saveAssetsResponseKey = 'OSM.PlayEntry.SaveAssetsResponse.v1'
@@ -460,15 +469,15 @@ function Save-Cache([psobject]$Context, [string]$CacheRoot, [string]$Point) {
 }
 
 $entrySettingsTemplate = @'
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "__PURPOSE__");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "__ROUTE__"));
 return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Route", f).GetValue(null) + "|" + UnityEngine.Application.unityVersion;
 '@
-$readState = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation + `"|`" + $launcher.ProgressJson.Replace(`"\n`", `"`").Replace(`"\r`", `"`");"
-$readResult = "return $launcher.LastResultJson;"
+$readState = "return $($acquire.IsRunning) + `"|`" + $($acquire.LastOperation) + `"|`" + $($acquire.ProgressJson).Replace(`"\n`", `"`").Replace(`"\r`", `"`");"
+$readResult = "return $($acquire.LastResultJson);"
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
 $readPlaying = 'return UnityEditor.EditorApplication.isPlaying.ToString();'
 $readLaunchKeys = 'return System.Environment.GetEnvironmentVariable("SAMPLEGAME_CONTENT__UNITORIGINHTTP") + "|" + System.Environment.GetEnvironmentVariable("SAMPLEGAME_CONTENT__UNITORIGINDIRECTORY");'

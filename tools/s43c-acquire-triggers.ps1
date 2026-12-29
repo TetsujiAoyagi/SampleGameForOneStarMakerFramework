@@ -46,7 +46,16 @@ $selectionRecord = 'unity/UserSettings/OSMContentBaseSelection.json'
 $variantSettings = 'unity/UserSettings/OneStarMaker/DeveloperVariantSettings.asset'
 $transportRelative = 'artifacts/bs2b/transport'
 $headRelative = ".origin/$purpose/$target.json"
-$launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
+$acquireType = 'typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher", true)'
+$acquireFlags = '(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)'
+$acquire = @{
+    Start = "$acquireType.GetMethod(`"Start`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    Cancel = "$acquireType.GetMethod(`"Cancel`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    IsRunning = "((bool)$acquireType.GetProperty(`"IsRunning`", $acquireFlags).GetValue(null))"
+    LastOperation = "$acquireType.GetProperty(`"LastOperation`", $acquireFlags).GetValue(null)"
+    LastResultJson = "((string)$acquireType.GetProperty(`"LastResultJson`", $acquireFlags).GetValue(null))"
+    ProgressJson = "((string)$acquireType.GetProperty(`"ProgressJson`", $acquireFlags).GetValue(null))"
+}
 $outcomesKey = 'OSM.ContentAcquire.Outcomes.v1'
 $recordKey = 'OSM.PlayEntry.Record.v1'
 $ledgerKey = 'OSM.ContentDelivery.PlayBridge.v1'
@@ -73,8 +82,8 @@ return "removed|" + removedRoot + "|" + UnityEditor.EditorApplication.isCompilin
 
 function Get-EntrySettingsCode([string]$Route) {
     return @"
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "$purpose");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "$Route"));
@@ -82,21 +91,21 @@ return "set";
 "@
 }
 $readEntrySettings = @'
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Route", f).GetValue(null);
 '@
-$readOutcomes = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation + `"\n@@`" + UnityEditor.SessionState.GetString(`"$outcomesKey`", `"`") + `"\n@@`" + $launcher.LastResultJson;"
+$readOutcomes = "return $($acquire.IsRunning) + `"|`" + $($acquire.LastOperation) + `"\n@@`" + UnityEditor.SessionState.GetString(`"$outcomesKey`", `"`") + `"\n@@`" + $($acquire.LastResultJson);"
 
 $D = 'OneStarMaker.Runtime.BuildContent.Distribution'
 $acquireFunc = "System.Func<$D.ContentAcquisitionRequest, System.Collections.Generic.IReadOnlyList<$D.ContentAcquisitionOrigin>, $D.ContentCacheStore, System.IProgress<$D.ContentAcquisitionProgress>, System.Threading.CancellationToken, System.Threading.Tasks.Task<$D.ContentAcquisitionResult>>"
 
 # 共通の前置き: reflection の flag、launcher の型、cache の lock の読み（control/transaction.lock を FileShare.None で開けるか）。
 $evalPrelude = @'
-var fs = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+var fs = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
 var fi = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
 var domain = System.AppDomain.CurrentDomain;
-var launcher = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher, SampleGame.DependOnAll.Editor");
+var launcher = System.Type.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher, OneStarMaker.Editor");
 var cacheRoot = @"__CACHE__";
 System.Func<string> lockState = () =>
 {
@@ -151,13 +160,13 @@ return operation + "|" + operationId + "|" + wasEntered + "|" + launcher.GetProp
 $requestScriptReload = 'UnityEditor.EditorUtility.RequestScriptReload();'
 # 製品の口（public の Start()）で取得を始め、番号と id を返す（E-C6L と次の取得）。
 $startProduct = $evalPrelude + @'
-var operation = SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.Start();
-return operation + "|" + launcher.GetProperty("RunningOperationId", fs).GetValue(null) + "|" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.IsRunning;
+var operation = launcher.GetMethod("Start", fs, null, System.Type.EmptyTypes, null).Invoke(null, null);
+return operation + "|" + launcher.GetProperty("RunningOperationId", fs).GetValue(null) + "|" + launcher.GetProperty("IsRunning", fs).GetValue(null);
 '@
 # reload の後の読み: 走っているか、直近の番号、cache の lock、id ごとの結果、直近の結果。
 $readAcquireState = $evalPrelude + @'
-return SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.IsRunning + "|" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.LastOperation + "|" + lockState()
-    + "\n@@" + UnityEditor.SessionState.GetString("__OUTCOMES__", "") + "\n@@" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.LastResultJson;
+return launcher.GetProperty("IsRunning", fs).GetValue(null) + "|" + launcher.GetProperty("LastOperation", fs).GetValue(null) + "|" + lockState()
+    + "\n@@" + UnityEditor.SessionState.GetString("__OUTCOMES__", "") + "\n@@" + launcher.GetProperty("LastResultJson", fs).GetValue(null);
 '@
 # 入ったの印の読み（"" を二重引用の文字列の中に置かない。PowerShell が 1 つに畳む）。
 $readBarrierEntered = 'return System.AppDomain.CurrentDomain.GetData("OSM.S43c.BarrierEntered") as string ?? "";'
@@ -190,9 +199,9 @@ return identity.GetType().GetProperty("Revision").GetValue(identity) + "|" + ide
 '@
 # E-C7: 取得の待ちの相と IsRunning を読んでから、同じ eval で script の reload を求める。
 $readWaitThenReload = @"
-var waiting = (bool)System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryInterceptor, SampleGame.DependOnAll.Editor")
+var waiting = (bool)System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryInterceptor, OneStarMaker.Editor")
     .GetProperty("IsWaitingForAcquisition", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-var running = $launcher.IsRunning;
+var running = $($acquire.IsRunning);
 UnityEditor.EditorUtility.RequestScriptReload();
 return running + "|" + (waiting ? "Acquiring" : "other");
 "@
@@ -202,7 +211,7 @@ return running + "|" + (waiting ? "Acquiring" : "other");
 $reloadThenPlay = @"
 UnityEditor.EditorUtility.RequestScriptReload();
 UnityEditor.EditorApplication.EnterPlaymode();
-var interceptor = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryInterceptor, SampleGame.DependOnAll.Editor");
+var interceptor = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryInterceptor, OneStarMaker.Editor");
 var transaction = interceptor.GetField("Transaction", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
 var phase = transaction.GetType().GetProperty("CurrentPhase", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(transaction);
 return "requested|" + phase;
@@ -757,7 +766,7 @@ Add-ScenarioCase $scenario -Name 'E-C3' -Checkout 'Y' -Body {
         param($session, $summary)
         Save-YState $context 'before'
         Open-EmptyScene $context $session
-        $summary.play = Invoke-Play $context $session -Code "var operation = $launcher.Start(); UnityEditor.EditorApplication.EnterPlaymode(); return operation + `"|`" + $launcher.IsRunning;"
+        $summary.play = Invoke-Play $context $session -Code "var operation = $($acquire.Start); UnityEditor.EditorApplication.EnterPlaymode(); return operation + `"|`" + $($acquire.IsRunning);"
         Save-YState $context 'after'
     }
 }

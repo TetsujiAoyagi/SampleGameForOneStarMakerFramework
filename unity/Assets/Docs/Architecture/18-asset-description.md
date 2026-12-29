@@ -591,6 +591,8 @@ Scene payload ではない asset（`.vfx`、共有 material 等）は、所有�
 
 同じ宣言を日常 Play・検証 Play・published directory の受け取りに接続する経路（Play ボタンの入口、候補の選び方、pin の file、選んだ base の記録、Play を押した時の取得、検証 Play の bridge、観測の注意）は [§35 宣言からの Play 経路](35-declared-play-path.md) に移した。本章は asset の記述を主題とし、入口の手順はそちらを正とする。
 
+宣言と build の組み立てはゲームが所有する。Play に接続するゲームは Editor assembly から `IPlayEntryHostProvider` を登録する。Verify Play の出力先の事前確認は `OneStarMaker.Build.Content` が担い、`OneStarMaker.Editor` が結果を Play の拒否理由に反映してから build の関数へ進む。
+
 ### BuildSystem の後続（BS5a・BS5b-1 から送った事項）
 
 - **S-4d5b から（Planner 実証未達、2026-11-03）:** Content Directory の上の Planner Play（検証 Play `spring-planner-whitebox`: `content:representation=Whitebox`・`world:cellCompanionSet=Planner`）の実証は NO-GO で閉じた。S-4 の目的を達成した完了ではない。

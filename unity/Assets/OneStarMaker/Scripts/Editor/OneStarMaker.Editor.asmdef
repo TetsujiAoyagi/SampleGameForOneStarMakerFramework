@@ -5,7 +5,11 @@
         "OneStarMaker.Runtime",
         "Unity.Addressables",
         "Unity.Addressables.Editor",
-        "Unity.ResourceManager"
+        "Unity.ResourceManager",
+        "OneStarMaker.Build.Selection",
+        "OneStarMaker.Build.Materialization",
+        "OneStarMaker.Build.Content",
+        "OneStarMaker.Foundation"
     ],
     "includePlatforms": [
         "Editor"

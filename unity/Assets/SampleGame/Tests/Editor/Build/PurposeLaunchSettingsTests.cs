@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,7 +118,8 @@ namespace SampleGame.Tests.Editor.Build
         [TestCase("OneStarMaker/Content/Verify Play/")]
         public void Menus_PerDeclaration_AreReplacedByThePlayEntryWindow(string root)
         {
-            var paths = typeof(PlayAsLauncher).Assembly.GetTypes()
+            var paths = new[] { typeof(PlayAsLauncher).Assembly, typeof(SampleGameContentBuild).Assembly }
+                .SelectMany(assembly => assembly.GetTypes())
                 .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
                 .SelectMany(m => m.GetCustomAttributes<MenuItem>())
                 .Select(a => a.menuItem)

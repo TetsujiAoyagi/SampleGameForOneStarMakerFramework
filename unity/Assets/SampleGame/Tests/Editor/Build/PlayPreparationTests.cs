@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -136,7 +137,7 @@ namespace SampleGame.Tests.Editor.Build
             void CheckOverlay<TBase>(TBase overlayBase) where TBase : class
             {
                 var calls = 0;
-                var ports = SampleGameContentBuild.OverlayPorts(declaration, overlayBase, supplied, overlaySet, clock,
+                var ports = PlayOverlayPreparation.Create(PlayHostAccess.Default.Read().Require(), declaration, overlayBase, supplied, overlaySet, clock,
                     (actualBase, plan, snapshot, scenes, contentSet, root, purpose, requirements) =>
                     {
                         calls++;
@@ -194,13 +195,13 @@ namespace SampleGame.Tests.Editor.Build
 
             void CheckStoppedOverlay<TBase>(TBase overlayBase) where TBase : class
             {
-                var ports = SampleGameContentBuild.OverlayPorts(missing, overlayBase, Array.Empty<string>(),
+                var ports = PlayOverlayPreparation.Create(PlayHostAccess.Default.Read().Require(), missing, overlayBase, Array.Empty<string>(),
                     missing.Name + "-local-edits", () => 0, (_, _, _, _, _, _, _, _) =>
                     {
                         calls++;
                         throw new BeforeBuild();
                     });
-                Assert.Throws<PurposeSelectionException>(() => ports.Prepare());
+                Assert.Throws<PlayOverlayPreparation.SelectionException>(() => ports.Prepare());
                 Assert.Throws<InvalidOperationException>(() => ports.Plan());
             }
         }

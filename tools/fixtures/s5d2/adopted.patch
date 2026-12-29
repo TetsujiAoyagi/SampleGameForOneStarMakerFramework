@@ -1,0 +1,17 @@
+diff --git a/unity/Assets/PlayEntryFixture/Editor/Registration.cs b/unity/Assets/PlayEntryFixture/Editor/Registration.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/Registration.cs
+@@ -0,0 +1,5 @@
++#nullable enable
++
++using OneStarMaker.Editor.Play;
++
++[assembly: PlayEntryHostAttribute(typeof(PlayEntryFixture.HarborPlayProvider))]
+diff --git a/unity/Assets/PlayEntryFixture/Editor/Registration.cs.meta b/unity/Assets/PlayEntryFixture/Editor/Registration.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/Registration.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000006

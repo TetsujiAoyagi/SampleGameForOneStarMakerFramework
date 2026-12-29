@@ -189,7 +189,7 @@ function Start-FlightEditor($context, $session) {
     [void](Send-ScenarioEditor $context $session -Code (@'
 const System.Reflection.BindingFlags stat = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
 const System.Reflection.BindingFlags inst = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
-const string ns = "SampleGame.DependOnAll.Editor.Build.";
+const string ns = "OneStarMaker.Editor.Play.";
 string Select()
 {
     UnityEditor.SceneManagement.EditorSceneManager.NewScene(

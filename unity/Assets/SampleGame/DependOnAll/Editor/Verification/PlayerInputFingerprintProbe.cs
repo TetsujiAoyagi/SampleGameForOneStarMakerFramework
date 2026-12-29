@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.IO;
 using System.Linq;
@@ -46,15 +47,15 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 if (at < 0 || at + 1 >= args.Length) throw new ArgumentException(OutputArgument + " <path> is required.");
                 var output = Path.GetFullPath(args[at + 1]);
                 var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-                var entries = PlayerInputFiles.Collect();
+                var compatibility = PlayEntryPlayerCompatibility.CreateRecord("probe", SampleGamePlayHost.Definition());
                 var record = new Record
                 {
-                    digest = PlayerCompatibility.Fingerprint(entries),
-                    files = entries.Select(x => new FileRecord
+                    digest = compatibility.Digest,
+                    files = compatibility.Files.Select(x => new FileRecord
                     {
-                        path = x.path,
-                        rawSha256 = RawSha256(Path.Combine(projectRoot, x.path.Replace('/', Path.DirectorySeparatorChar))),
-                        sha256 = x.sha256,
+                        path = x.Path,
+                        rawSha256 = RawSha256(Path.Combine(projectRoot, x.Path.Replace('/', Path.DirectorySeparatorChar))),
+                        sha256 = x.Sha256,
                     }).ToArray(),
                 };
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
