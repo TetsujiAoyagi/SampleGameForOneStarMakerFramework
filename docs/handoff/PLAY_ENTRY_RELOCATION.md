@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 1、A3 統合案・外部計画レビュー2巡完了）
+- status: A3 凍結済み（revision 1）。次は Phase B。
 - branch: codex/s5-d-play-entry
 - implementation base commit: 1d328ce9b348d16d484a6c37a99cca474efcac26
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-29、owner がこの作業の引継ぎ指示で `0c025a917a9636130992956adb73d1f12ac9e401` の S5-d1 revision 1 と §5 の検証計画・実行予算を承認。外部計画レビュー2巡の反映済み版。凍結に伴う設計・受け入れ条件の変更なし。
 - risk: high（公開 API と assembly 境界）
 - owner: root
 - created: 2026-12-29
 - expires: 2027-02-28 または Phase D
 - harvest to: Architecture 18 章、unity/Assets/README.md、EDITOR_WORKFLOW_PROGRAM §5
-- task: s5-d（d1）。tracked。Phase A snapshot は統合担当→B/C/C′、B result は B→C、evidence は判定 C→監査、blind bundle は進行役→C′。取得案内はローカル担当、全て未生成。所見は blind に渡さない。
-- 引継ぎ票: Phase A 主担当。Draft PR #379 の外部計画レビューは完了。次は owner の revision 1 凍結判断。承認まで凍結・B 開始はしない。
+- task: s5-d（d1）。tracked。Phase A snapshot の取得案内は進行役から B/C/C′ のローカル担当へ渡し、受取側で照合する。B result は B→C、evidence は判定 C→監査、blind bundle は進行役→C′。後続の証拠は未生成。所見は blind に渡さない。
+- 引継ぎ票: Phase B の新規担当。起動指示の凍結 commit、PR #379、clean な専用 worktree、§0 を照合し、§0〜§5 と固定仕様で d1 を実装する。Windows・指定 Unity・描画ありの限定 EditMode・ローカル Evidence 取得が必要。§5 の回数と予算を守り、凍結条件に影響する新事実は Phase A へ返す。
 
 ## 1. 目的と対象外
 
@@ -158,6 +158,12 @@ A2 base は 0540d3daee7d1d0191efa6a9659d93aa5b871b86 。公開前に #374 を含
 - R2-1　直接除去の途中で root の .meta だけが残ると、次回は所有を証明できない。§4 で marker 本体を .meta より後まで残し、§5 に削除失敗と再試行の対照を追加した。
 - R2-2　§3 で所有確認・回収とその失敗対照を見込み、SmokeProbeScope は約180行、PlayPreparationTests は約320行に更新した。実装前の概算である。
 - AC5 の所有確認・残存時の停止を具体化した。公開面、責務配置、所有期間、合否の境界は変わらず、A2 の再実施は不要。
+
+### 凍結時の照合
+
+2026-12-29、PR head・origin・専用 worktree が承認対象 `0c025a91` に一致。`develop` の `b2ab09f2` までの差分は Harness 自己検査3本と offline matrix の digest 更新で、d1 の製品範囲・限定 run の入口と条件に影響なし。open PR 14 件の変更ファイル（#379 を除く）に実装対象との重複なし。implementation base は §0 の値を維持する。
+
+owner が既知の `-nographics` による VFX 25 件の Inconclusive を受容したことを記録する。§5 は描画ありの限定 run を要求し、この受容を今回の合否に適用しない。
 
 ## 6. Phase B と動作確認
 
