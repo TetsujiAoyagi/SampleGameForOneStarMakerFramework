@@ -3,18 +3,18 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase B と動作確認の照合を完了。次は発見 C と独立レビュー。
+- status: 発見 C・独立レビューと差し戻し確認を完了。次は判定 C。
 - branch: codex/s5-d-play-entry
 - implementation base commit: 1d328ce9b348d16d484a6c37a99cca474efcac26
-- implementation head commit: acf9a17c1e5ea2351156b2bf818325810a46d169
+- implementation head commit: 01c52704d8669670ba6ebb8242adb6dd2cbae06c
 - A3 凍結記録: 2026-12-29、owner がこの作業の引継ぎ指示で `0c025a917a9636130992956adb73d1f12ac9e401` の S5-d1 revision 1 と §5 の検証計画・実行予算を承認。外部計画レビュー2巡の反映済み版。凍結に伴う設計・受け入れ条件の変更なし。
 - risk: high（公開 API と assembly 境界）
 - owner: root
 - created: 2026-12-29
 - expires: 2027-02-28 または Phase D
 - harvest to: Architecture 18 章、unity/Assets/README.md、EDITOR_WORKFLOW_PROGRAM §5
-- task: s5-d（d1）。tracked。Phase A snapshot は B が新規セッションで取得・照合済み。B result と実装レビューの入力をローカル固定（未昇格）し、動作確認担当が取得・閲覧・照合済み。取得案内は進行役から発見 C と独立レビューへ渡す。判定 evidence は判定 C から監査へ、blind bundle は進行役から C′ へ渡す。判定と監査の evidence は未生成。
-- 引継ぎ票: 発見 C と独立レビューの新規担当。発見 C は起動指示の引継ぎ commit、clean な専用 worktree、PR #379、§0 の implementation head と取得案内を照合してから完全差分を読む。独立レビューは進行役から所見を含まない固定入力を受け取る。該当するローカル Evidence の取得権限が必要。レビューが収束した後の判定 C は §5 の全10クラスと描画ありの実行条件で別担当が行う。固定版と取得案内が食い違えば引き継がない。
+- task: s5-d（d1）。tracked。Phase A snapshot と初回 B result は後続担当が取得・閲覧・照合済み。修正後の完全実装差分と B result・原記録はローカル固定（未昇格）。取得案内は進行役から判定 C と監査担当に渡す。判定 C の原記録は監査への盲検入力として別に固定する。判定と監査の evidence は未生成。
+- 引継ぎ票: 判定 C の新規担当。起動指示の引継ぎ commit、clean な専用 worktree、PR #379、§0 の implementation head と取得案内を照合し、§5 通り全10クラスの描画あり限定 EditMode を固定 head で実行する。Windows の指定 Unity と承認済みの sandbox 外実行、ローカル Evidence の取得が必要。固定版と取得案内が食い違えば引き継がない。監査担当に判定所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -185,10 +185,16 @@ T0 の標準出力・標準エラー・終了コード・所要と、両 T1 の�
 
 **動作確認（別の OpenAI Codex セッション）。** 対象 `acf9a17c`。凍結仕様と実装の照合結果は `対象なし`。AC1〜5 はソース・監査と限定 EditMode で観測し、batch 外の操作・実行時・目視に該当する条件がない。固定した B result、差分、原記録を取得して対象版と hash を照合した。次は発見 C と独立レビュー。
 
+**B 差し戻し（別の OpenAI Codex セッション）。** `01c52704` の修正は監査と自己検査の2本。検査10が `.asmref` の名前・GUID と最寄りの所属境界を解決し、Editor の条件構成ごとに属性別名と許可名の過不足・重複を照合する。候補ファイルで追加の条件シンボルがアセンブリあたり8個を超える場合は、対象を報告して非零にする。T0 は3本とも exit 0。契約監査 error 0・warning 0（17.10秒）、自己検査47件成功（75.36秒）、文書監査は既存警告8件（4.43秒）。Unity 側に差分が無いため、差し戻し中は Unity を再実行せず、判定 C に凍結済みの限定 run を引き継ぐ。`PlayPreparationTests` は host 経路と所有資源の回収ケースを同じ fixture の別 partial ファイルに置いた。回収の入力・後始末を独立して読めるようにした構造上の適応で、テスト対象クラスは同じ。
+
 ## 7. Phase C
 
-発見・判定未実施。全回帰ゲートは流さない。
+発見 C は別の OpenAI Codex セッション。`acf9a17c` の AC1 に、`.asmref` 経由の属性を見落とす阻害1件。外部実装レビューの I-1 と同一。`01c52704` の修正差分を当該担当が確認し解消。未解決の阻害なし。初回の発見側契約監査は exit 0。修正後の T0 と再レビュー所見は別保管。
+
+外部実装レビューは `acf9a17c` を対象とした Claude Code の所見。I-1 は採用。I-2 は回収停止後にディスクを手動で片付けた際の AssetDatabase の自動同期であり、凍結した所有確認と回収経路の範囲外の改善として保留。I-3 は §6 に配置理由を記録した。
+
+判定 C は未実施。全回帰ゲートは流さない。
 
 ## 8. Phase C′ と Phase D
 
-独立レビュー・証拠の監査・保存引渡し・task 終了は未実施。
+独立レビューは新規 OpenAI Codex セッションが、PR と他担当の所見を含まない固定入力で実施。この PC で別系列の認証が成立せず、実装と同系列の共通の盲点は残る。`acf9a17c` で AC1 の条件分岐・属性別名と `.asmref` 経由の所属に阻害を指摘。修正経過で Editor 限定構成の必須属性欠落も併せて確認し、`01c52704` の固定差分で全件解消、新規阻害なし。証拠の監査、Phase D、task 終了は未実施。
