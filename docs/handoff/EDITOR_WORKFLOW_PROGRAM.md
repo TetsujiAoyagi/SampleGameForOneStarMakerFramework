@@ -199,7 +199,7 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | D-2 | 上位の program の S5 の行の目的語「Workset checkout」をどうするか | Workset と SVN は S5 で作らない（code に無い。D8 のとおり VCS は任意の adapter で、手動の checkout と同じ policy で済む）。hook の例は、この repo で test できる git で 1 本作る | SVN の例を求めるなら、S5-e に SVN の環境と、何を checkout の単位にするかの定義が要る |
 | D-3 | この文書の期限 | 2027-02-28。計画の期限で、実装の納期ではない。上位の program の期限（2026-12-31）は、S5 をこの文書へ分けた残り（S4 の未完の行）で判断する | — |
 
-**D-2 と元アセットの取得（2026-12-29。1 本目は 2026-12-30 に完了、[PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384)）。** 職種と設定で元アセットだけを取る [SourceAssets](../../tools/SourceAssets/README.md) は、Git・SVN の作業コピーを作る独立の外部ツールである。職種とパスの対応は制作チームの設定に置く。Play の Workset、配布 Content の pin、hook、batch を入力にも完了条件にもしない。S5-e が受け持つ配布物の取得依頼と手動・自動の同一性は §5 のまま残り、このツールの完成を S5-e の完了には数えない。このツールは 3 本に分けた（取得の仕組み、何を取るかの定義、堅牢化）。完了したのは 1 本目で、OSM のフォルダ構成のプロジェクトでは、2 本目までで目的を満たす。2 本目は計画中で、凍結を待っている（[計画と実測](SOURCE_ASSET_SELECTION.md)。順序は owner が 2026-12-29 に承認した）。3 本目は未着手。2 本の入力は [README の「後続」](../../tools/SourceAssets/README.md#後続) に在る。
+**D-2 と元アセットの取得（2026-12-29。1 本目は 2026-12-30 に完了、[PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384)）。** 職種と設定で元アセットだけを取る [SourceAssets](../../tools/SourceAssets/README.md) は、Git・SVN の作業コピーを作る独立の外部ツールである。職種とパスの対応は制作チームの設定に置く。Play の Workset、配布 Content の pin、hook、batch を入力にも完了条件にもしない。S5-e が受け持つ配布物の取得依頼と手動・自動の同一性は §5 のまま残り、このツールの完成を S5-e の完了には数えない。このツールは分けて作る（取得の仕組み、何を取るかの定義、`update`、堅牢化）。完了したのは 1 本目で、OSM のフォルダ構成のプロジェクトでは、2 本目までで目的を満たす。2 本目は計画を凍結した（[計画と実測](SOURCE_ASSET_SELECTION.md)）。その次は、既存の作業コピーを新しい定義に合わせて広げる `update` で、堅牢化はその後にする（順序は owner が 2026-12-30 に決めた）。堅牢化の入力は [README の「後続」](../../tools/SourceAssets/README.md#後続) に在る。
 
 担当が決めた事（異議があればその項目だけ指してほしい）:
 
