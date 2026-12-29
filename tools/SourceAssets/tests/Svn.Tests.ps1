@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 param([string]$Case = '*')
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
@@ -148,6 +148,19 @@ Invoke-Case '外側の SVN 作業コピーの中へ置く' {
     [void][IO.Directory]::CreateDirectory((Join-Path $outer 'Assets/loose'))
     $null = Get-Example $case 'sound/town' (Join-Path $outer 'Assets/loose/in')
     Assert-Set @('? Assets\new', '? Assets\Far', '? Assets\loose') (Get-StatusLine $outer) '管理外のフォルダの下'
+}
+
+Invoke-Case '入れ子の SVN では、内側の作業コピーが管理を受け持つ' {
+    $case = New-SvnCase; $outer = New-OuterSvn $case; $inner = Join-Path $outer 'Assets'
+    # 外側が管理する Assets を、別の作業コピーに置き換える。外側は Assets/Art を管理したままである。
+    [IO.Directory]::Move($inner, (Join-Path $case.Folder 'moved-assets'))
+    $repository = Join-Path $case.Folder 'inner-repo'; $null = Invoke-Process 'svnadmin' @('create', $repository)
+    $made = Join-Path $case.Folder 'inner-work'; $null = Svn $case.Folder @('checkout', '-q', (Get-FileUrl $repository), $made)
+    [IO.Directory]::Move($made, $inner)
+    $before = Get-StatusLine $outer
+    $null = Get-Example $case 'sound/town' (Join-Path $inner 'Art')
+    Assert-Set (@($before) + '? Assets\Art') (Get-StatusLine $outer) '外側の status'
+    Assert-Set @('? Art') (Get-StatusLine $inner) '内側の status'
 }
 
 Invoke-Case '外側の SVN が管理している名前を拒む' {

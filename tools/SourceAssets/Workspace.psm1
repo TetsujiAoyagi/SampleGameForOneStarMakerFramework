@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'GitCheckout.psm1')
@@ -37,16 +37,20 @@ function Resolve-NewDestination {
 # 外側が管理していれば、公開した内容は外側の追跡ファイルの変更に見える。
 function Assert-NotManagedOutside {
     param([string]$Parent, [string]$Name)
-    $markers = @{}
+    $outers = [Collections.Generic.List[object]]::new()
     for ($folder = $Parent; $folder; $folder = [IO.Path]::GetDirectoryName($folder)) {
-        foreach ($vcs in 'git', 'svn') { if ([IO.Path]::Exists([IO.Path]::Combine($folder, ".$vcs"))) { $markers[$vcs] ??= $folder } }
+        # 入れ子の Git は、それぞれが自分の index で同じ場所を管理し得るので、全部を調べる。
+        if ([IO.Path]::Exists([IO.Path]::Combine($folder, '.git'))) { $outers.Add(@('git', $folder)) }
+        # SVN は、入れ子の内側の作業コピーが配下を受け持ち、外側の status もそれに従う。最寄りだけでよい。
+        if ([IO.Path]::Exists([IO.Path]::Combine($folder, '.svn')) -and 'svn' -notin @($outers | ForEach-Object { $_[0] })) { $outers.Add(@('svn', $folder)) }
     }
-    foreach ($vcs in $markers.Keys) {
-        try { $managed = $vcs -eq 'git' ? (Find-GitManagedPath $Parent $Name) : (Find-SvnManagedPath $Parent $Name) }
+    foreach ($outer in $outers) {
+        $vcs, $folder = $outer
+        try { $managed = $vcs -eq 'git' ? (Find-GitManagedPath $folder ([IO.Path]::Combine($Parent, $Name))) : (Find-SvnManagedPath $Parent $Name) }
         catch {
-            throw "保存先の外側の作業コピー（$($markers[$vcs])）を調べられないので、取得の前に止めました。$vcs のクライアントを導入するか、作業コピーの外の保存先を指定してください。原因: $($_.Exception.Message)"
+            throw "保存先の外側の作業コピー（$folder）を調べられないので、取得の前に止めました。$vcs のクライアントを導入するか、作業コピーの外の保存先を指定してください。原因: $($_.Exception.Message)"
         }
-        if ($managed) { throw "保存先と同じ名前を、外側の作業コピー（$($markers[$vcs])）が管理しています: $managed。別の名前を指定してください。" }
+        if ($managed) { throw "保存先と同じ名前を、外側の作業コピー（$folder）が管理しています: $managed。別の名前を指定してください。" }
     }
 }
 

@@ -13,7 +13,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: Phase B 完了（計画は revision 7 で凍結済み。PR #384）。次は発見 C。
+- status: Phase B 完了、外部実装レビュー 1 回目の 3 件を反映済み（計画は revision 7 で凍結済み。PR #384）。次は発見 C。
 - branch: `codex/s5-e-pin-writer`（既存 PR を継続）。Phase A は task `s5-e` の下で進めた。B からは task `source-assets` を start して使い、`s5-e` は S5-e 本体（pin・hook・batch）の作業のために終了させない。
 - implementation base commit: `bc767eddf96177868c8837597b5373277e96b2a6`
 - implementation head commit: この票を含む commit
@@ -24,7 +24,7 @@
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（実装と検証を終えた使い方と、§2 の「ここでは答えない問い」）。関連 program から本書へのリンクを差し替える。
 - Phase A snapshot / B result / evidence bundle / C' blind bundle の取得案内: 未生成。tracked HANDOFF を使い、同一 PC の各担当へ引き継ぐ。
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）の新規担当。計画どおり独立レビューと証拠の監査は省く（`risk: normal`）。作業は、base `bc767eddf96177868c8837597b5373277e96b2a6` から implementation head までの差分を、§2 の AC1〜4・I1〜I3 と §3・§4 に照合する事。読む範囲は §0〜§6（§5.1 は経緯で、読まなくてよい）。起動指示の SHA と HEAD、PR #384 の状態ブロックを照合してから始める。発見 C が収束したら、別の新規担当が判定 C として、§5 の表の 4 本を同じ head で各 1 回流す。必要な権限は、ローカルの Git・Git LFS・SVN（`svnadmin` を含む）の実行だけで、Unity・資格情報・実運用の取得元は使わない。B の実行結果（§6）は判定の証拠にしない。全件取得、既存領域の書き換え、新たな依存、保証の変更が要る指摘は Phase A へ返す。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）の新規担当。計画どおり独立レビューと証拠の監査は省く（`risk: normal`）。作業は、base `bc767eddf96177868c8837597b5373277e96b2a6` から implementation head までの差分を、§2 の AC1〜4・I1〜I3 と §3・§4 に照合する事。読む範囲は §0〜§6（§5.1 は経緯で、読まなくてよい）。起動指示の SHA と HEAD、PR #384 の状態ブロックを照合してから始める。発見 C が収束したら、別の新規担当が判定 C として、§5 の表の 4 本を同じ head で各 1 回流す。必要な権限は、ローカルの Git・Git LFS・SVN（`svnadmin` を含む）の実行だけで、Unity・資格情報・実運用の取得元は使わない。§6「外部実装レビューへの対応」の、AC4 の読み方 2 件（SVN の入れ子、Git の submodule）が条件を緩めていないかも確かめる。B の実行結果（§6）は判定の証拠にしない。全件取得、既存領域の書き換え、新たな依存、保証の変更が要る指摘は Phase A へ返す。
 
 ## 1. 目的と対象外
 
@@ -357,17 +357,33 @@ SVN では `source` を `{ "vcs": "svn", "url": "file:///.../art/trunk" }` に�
 | 設定のパスに `:` とバックスラッシュを許さない。URL の `?` と `#` を許さない | 前者は Windows でドライブや代替ストリームを指す。後者は、結果に表示する URL に秘密が入り得る |
 | 結果は人が読む行で出す。標準出力を渡す時は UTF-8 | 使う人は制作担当者である。機械で読む形式は、使う側が現れてから決める |
 | `Git` のテストは、6 個の process に分けて流す。呼び方は計画のまま | 18 件を 1 列に流すと約 105 秒だった。分けて約 45 秒。同じケースを 2 回流した時は失敗にする |
+| 最低版を PowerShell 7.4 にする（計画は「PowerShell 7」） | 使っている `[IO.Path]::Exists` は 7.2（.NET 6）に無い。確かめたのは 7.7.1 だけなので、古い版のための代わりの処理は足さない |
 | README の「`git lfs pull` を使わない」の理由を、観測に合わせた | Git LFS 3.8.1 では、選択の外の実体を取らずに `missing object` で止まった |
+
+### 外部実装レビューへの対応
+
+1 回目。読んだ head は `440a439c91e67bc4033b22070a1a7eaee4166f52`、所見は 2026-12-29T20:50:47Z（判定 C の前）、担当は別 session の Codex（GPT-6）。[所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384#pullrequestreview-6551228076) の 3 件を全部採用した。
+
+| 指摘 | 対応 |
+|---|---|
+| Git の作業コピーが入れ子の時、最寄りの 1 つしか調べず、その外側が追跡する名前へ公開できる（AC4・I3 の違反） | 再現した。祖先に在る Git の作業コピーを全部、それぞれの index と照合する。取得元へ接続する前に拒み、外側の status が変わらない事をテストに足した。直す前の実装では赤になる |
+| `[IO.Path]::Exists` が PowerShell 7.2 に無い | 最低版を 7.4 に上げた（上の表） |
+| ブランチ名 `HEAD` が `plan` を通る（AC1 の違反） | 大小文字を区別して拒む。Git が受け付ける `head` や `a.LOCK` は通す。両方をテストに足した。直す前の実装では赤になる |
+
+同じ穴を SVN と submodule でも調べ、AC4 の読み方を次に決めた。どちらも、外側が追跡するファイルは変わらない。
+
+- **SVN の入れ子は、最寄りの 1 つだけを調べる。** 外側の SVN が登録したフォルダを別の SVN の作業コピーで置き換えると、`svn info` も `svn status` も、配下を内側の物として答える。外側の登録はクライアントから読めず、公開の後に外側の status へ増えるのは未追跡の 1 項目である。
+- **submodule の中への保存は通す。** superproject の status には、保存先でなく submodule が変更あり（未追跡のファイルが在る印）と出る。submodule の中に未追跡のファイルを置いた時の Git の通常の表示で、記録される commit は変わらない。README に書いた。
 
 ### 実装の担当の確認（判定の証拠ではない）
 
-- Windows、PowerShell 7.7.1、Git 2.56.1.windows.2、Git LFS 3.8.1、Subversion 1.15.0。`Selection` 10 件、`Workspace` 8 件、`Git` 18 件、`Svn` 8 件で、失敗 0 件。4 本を並列に流して 48 秒。
-- 実装を 1 か所ずつ壊した写し 14 種で、対応するテストが全部赤になった（探索の上限、同名フォルダの除外、LFS の照合、差分の表示の設定 2 つ、filter の確認、規則の特殊文字、`check-rules`、外側の名前の大小文字 2 つ、SVN の除外の深さ、固定する版、外部参照の表示、親の深さ）。このうち merge オプションの 1 種は、壊した写しが取得の途中で失敗して赤になった。`--stat` の効果を見分ける事は、テストの中の対照（local の設定を外すと選択の外が入る）が示す。
+- Windows、PowerShell 7.7.1、Git 2.56.1.windows.2、Git LFS 3.8.1、Subversion 1.15.0。`Selection` 10 件、`Workspace` 8 件、`Git` 19 件、`Svn` 9 件で、失敗 0 件。
+- 最初の実装（`440a439c`）を 1 か所ずつ壊した写し 14 種で、対応するテストが全部赤になった（探索の上限、同名フォルダの除外、LFS の照合、差分の表示の設定 2 つ、filter の確認、規則の特殊文字、`check-rules`、外側の名前の大小文字 2 つ、SVN の除外の深さ、固定する版、外部参照の表示、親の深さ）。このうち merge オプションの 1 種は、壊した写しが取得の途中で失敗して赤になった。`--stat` の効果を見分ける事は、テストの中の対照（local の設定を外すと選択の外が入る）が示す。
 - 機械検査: `docs-audit` エラー 0 件・警告 8 件（7 件は既存。1 件は本書で、§8 に `省略` と書くと「harvest の頃合い」と数えられる。削除は Phase D で行う）、`contract-audit` エラー・警告 0 件。
 
 ### 動作確認
 
-- 対象: implementation head と同じ内容のツール（README は、この後に `git lfs pull` の説明だけを直した）。
+- 対象: implementation head と同じ内容のツール（外部実装レビューの反映の後に、もう一度流した）。
 - 担当・手順: B の session が、README の JSON（取得元だけを差し替え）とコマンド（`plan`、`checkout`）を、同じ素材のローカルの取得元に対し、両 VCS で各 1 回流した。
 - 観測: 4 回とも終了 0。`background/town` の実ファイル 4 個の集合と SHA-256 が、両 VCS で元データと一致した。
 - 検証経路の期待と違う観測: なし。未実施の条件: なし。

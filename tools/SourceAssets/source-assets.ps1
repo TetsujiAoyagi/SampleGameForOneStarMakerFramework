@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 <#
 .SYNOPSIS
     職種と設定に応じて、Git か SVN から必要な元アセットだけを取得する。

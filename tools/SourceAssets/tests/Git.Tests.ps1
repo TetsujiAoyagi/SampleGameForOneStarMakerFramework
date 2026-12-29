@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 param([string]$Case = '*', [int]$Shard = -1)
 # 件数が多いので、独立した 6 つの process に分けて流す。取得元も一時領域も process ごとに作る。
 $shards = 6
@@ -328,6 +328,24 @@ Invoke-Case '外側の Git が管理している名前を拒む' {
         Assert-Failure (Invoke-Checkout $config background town $destination) '管理しています' $destination
         Assert ((Get-OuterState $outer) -ceq $before) "$name で外側が変わった"
     }
+}
+
+Invoke-Case '入れ子の Git の、外側だけが管理している名前を拒む' {
+    $case = New-GitCase; $config = Save-Config $case.Folder (Get-ExampleConfig (Get-GitSource $case))
+    $outer = New-OuterGit $case; $inner = Join-Path $outer 'Assets'
+    # Assets も独立した作業コピーで、Art は追跡していない。外側では Art を削除して未 commit。
+    $null = Git $case.Folder @('init', '-q', $inner)
+    [IO.Directory]::Delete((Join-Path $inner 'Art'), $true)
+    Assert ((Git $inner @('ls-files')) -ceq '') '内側が追跡していて、対照にならない'
+    $before = Get-OuterState $outer; $trace = Join-Path $case.Folder 'trace.json'
+    foreach ($name in 'Art', 'art') {
+        Assert-Failure (Invoke-Checkout $config background town (Join-Path $inner $name) @{ GIT_TRACE2_EVENT = $trace }) '管理しています: Assets/Art/' (Join-Path $inner $name)
+        Assert ((Get-OuterState $outer) -ceq $before) "$name で外側が変わった"
+    }
+    Assert ([IO.File]::ReadAllText($trace) -match '"name":"ls-files"' -and [IO.File]::ReadAllText($trace) -notmatch '"name":"ls-remote"') '取得元へ接続した'
+    # どちらも管理していない名前は通す。
+    $null = Get-Town $case (Join-Path $inner 'new')
+    Assert-Set @(' D Assets/Art/models/a.bin', '?? Assets/new/') (Get-NulList (Git $outer @('status', '--porcelain', '-z'))) '外側の status'
 }
 
 Invoke-Case 'clone の後の失敗でも外側は変わらない' {

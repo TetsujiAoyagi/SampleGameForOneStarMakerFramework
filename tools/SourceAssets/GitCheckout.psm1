@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'ClientProcess.psm1')
@@ -49,10 +49,11 @@ function ConvertTo-NulInput {
 # 外側の作業コピーの index が、保存先と同じ名前か、その配下を管理していれば、そのパスを返す。
 # ディスクに無くても（sparse、削除の作業中）index には在る。pathspec の icase は ASCII しか
 # 畳まないので使わず、全パスを Windows のファイルシステムと同じく大小文字を区別せずに比べる。
+# Folder は .git が在るフォルダ。保存先の親から探させると、入れ子の時に最寄りの 1 つしか見つからない。
 function Find-GitManagedPath {
-    param([Parameter(Mandatory)][string]$Parent, [Parameter(Mandatory)][string]$Name)
-    $location = (Invoke-Git $Parent @('rev-parse', '--show-toplevel', '--show-prefix') -ReadOuter).Text -split "`n"
-    $target = $location[1] + $Name
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Destination)
+    $location = (Invoke-Git $Folder @('rev-parse', '--show-toplevel', '--show-prefix') -ReadOuter).Text -split "`n"
+    $target = $location[1] + [IO.Path]::GetRelativePath($Folder, $Destination).Replace('\', '/')
     $index = (Invoke-Git $location[0] @('ls-files', '-z') -ReadOuter).Text
     foreach ($path in $index.Split([char]0)) {
         if ($path.Equals($target, [StringComparison]::OrdinalIgnoreCase) -or

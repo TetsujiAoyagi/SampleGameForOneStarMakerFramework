@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 param([string]$Case = '*')
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
@@ -99,9 +99,11 @@ Invoke-Case '取得元の誤りを拒む' {
     foreach ($bad in 'http://example.org/a', 'ssh://example.org/a', 'C:/art', 'https://user:pw@example.org/a', 'https://example.org/a?token=x', '--upload-pack=x') {
         Assert-Rejected (Get-PathConfig @{ vcs = 'git'; url = $bad; branch = 'main' } @('a')) 'source\.url' $bad
     }
-    foreach ($bad in '--all', 'a..b', 'a b', 'x*', 'a/', '/a', 'a.lock', 'a@{1}', '.a', '@') {
+    foreach ($bad in '--all', 'a..b', 'a b', 'x*', 'a/', '/a', 'a.lock', 'a@{1}', '.a', '@', 'HEAD') {
         Assert-Rejected (Get-PathConfig @{ vcs = 'git'; url = $source.url; branch = $bad } @('a')) 'branch' "branch $bad"
     }
+    # Git は大小文字を区別して判定する。似た名前の、使えるブランチまで拒まない。
+    foreach ($good in 'main', 'feature/a.b', 'head', 'a.LOCK', 'HEAD2') { $null = Read-SourceAssetConfig (Save-Config $TestRoot (Get-PathConfig @{ vcs = 'git'; url = $source.url; branch = $good } @('a'))) }
     Assert-Rejected (Get-PathConfig @{ vcs = 'git'; url = $source.url } @('a')) 'branch' 'branch の無い Git'
     Assert-Rejected (Get-PathConfig @{ vcs = 'svn'; url = $source.url; branch = 'main' } @('a')) 'branch' 'branch の在る SVN'
     Assert-Rejected (Get-PathConfig @{ vcs = 'hg'; url = $source.url } @('a')) 'git か svn' '未知の VCS'

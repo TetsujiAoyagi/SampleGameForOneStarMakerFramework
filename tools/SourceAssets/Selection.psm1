@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -75,7 +75,7 @@ function Get-SourceDefinition {
         if (-not $members.ContainsKey('branch')) { throw 'Git の source には branch が要ります。' }
         $branch = Get-JsonString $members['branch'] 'source.branch'
         # git check-ref-format の規則。VCS を呼ぶ前に、引数や glob として読まれる名前も含めて拒む。
-        if ($branch -match '[\x00-\x20\x7f~^:?*\[\\]|\.\.|@\{|//|^[-/]|[/.]$|(^|/)\.|\.lock(/|$)|^@$') {
+        if ($branch -cmatch '[\x00-\x20\x7f~^:?*\[\\]|\.\.|@\{|//|^[-/]|[/.]$|(^|/)\.|\.lock(/|$)|^@$|^HEAD$') {
             throw "source.branch の名前を使えません: '$branch'"
         }
     }
