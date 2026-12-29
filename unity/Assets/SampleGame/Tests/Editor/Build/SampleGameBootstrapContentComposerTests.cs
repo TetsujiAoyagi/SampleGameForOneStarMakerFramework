@@ -7,6 +7,7 @@ using NUnit.Framework;
 using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Build.Materialization;
 using SampleGame.DependOnAll.Editor.Build;
+using SampleGame.Tests.Editor.Build;
 using UnityEditor;
 
 namespace OneStarMaker.Tests.Editor.Build
@@ -23,7 +24,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 new[] { new BuildContentRequirement("Title", BuildContentCardinality.ExactlyOne) },
                 new[] { Dependency(source.PhysicalKey, "Assets/Title.unity") });
 
-            var result = SampleGameBootstrapContentComposer.Compose(
+            var result = BootstrapTestInputs.Compose(
                 plan, snapshot,
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 Dependency("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", SampleGameBootstrapContentComposer.UiCommonPath),
@@ -56,7 +57,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 Array.Empty<BuildContentRequirement>(), new[] { Dependency(present.PhysicalKey, "Assets/Title.unity") },
                 Array.Empty<BuildGraphNode>(), new[] { absence });
 
-            var result = SampleGameBootstrapContentComposer.Compose(
+            var result = BootstrapTestInputs.Compose(
                 plan, snapshot,
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 Dependency("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", SampleGameBootstrapContentComposer.UiCommonPath),
@@ -74,7 +75,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var plan = new BuildPlan(new BuildRequest(Array.Empty<BuildTag>()), new[] { source }, Array.Empty<BuildContentExclusion>());
             var snapshot = new BuildMaterializationSnapshot(new[] { source }, new Dictionary<string, IReadOnlyList<BuildTag>>(),
                 Array.Empty<BuildContentRequirement>(), new[] { Dependency(source.PhysicalKey, "Assets/Title.unity") });
-            var result = SampleGameBootstrapContentComposer.Compose(
+            var result = BootstrapTestInputs.Compose(
                 plan, snapshot,
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 Dependency("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", SampleGameBootstrapContentComposer.UiCommonPath),
@@ -90,7 +91,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var plan = new BuildPlan(new BuildRequest(Array.Empty<BuildTag>()), new[] { source }, Array.Empty<BuildContentExclusion>());
             var snapshot = new BuildMaterializationSnapshot(new[] { source }, new Dictionary<string, IReadOnlyList<BuildTag>>(),
                 Array.Empty<BuildContentRequirement>(), new[] { Dependency(source.PhysicalKey, "Assets/Title.unity") });
-            Assert.Throws<InvalidOperationException>(() => SampleGameBootstrapContentComposer.Compose(
+            Assert.Throws<InvalidOperationException>(() => BootstrapTestInputs.Compose(
                 plan, snapshot,
                 source.PhysicalKey,
                 Dependency(source.PhysicalKey, SampleGameBootstrapContentComposer.UiCommonPath),

@@ -56,10 +56,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             new BuildPurposeResolver().Resolve(declaration, snapshot.Graph, snapshot.Candidates, snapshot.TagProviders, new SeasonSceneTagPolicy());
 
         /// <summary>宣言から build する。選択・build のどちらの失敗も例外にする（menu と BS4 Player build の入口）。</summary>
+        internal static BuildContentResult BuildResult(BuildPurposeDeclaration declaration, BuildContentMode mode) =>
+            BuildResult(declaration, mode, null, new BuildContentCoordinator().Build);
+
         internal static BuildContentResult BuildResult(BuildPurposeDeclaration declaration, BuildContentMode mode,
-            Func<BuildPlan, BuildMaterializationSnapshot, (BuildPlan Plan, BuildMaterializationSnapshot Snapshot)>? compose = null)
+            BuildProbePrefab? probe, Func<BuildContentRequest, BuildContentResult> build)
         {
-            var result = BuildUnchecked(declaration, mode, compose);
+            var result = BuildUnchecked(declaration, mode, probe, build);
             if (!result.IsSuccess)
                 throw new InvalidOperationException("Content Directory build failed: " + result.OutcomePath + " / " + result.Summary);
             return result;
@@ -69,27 +72,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 宣言から build し、coordinator の失敗（preflight の issue、Unity build の失敗）は result のまま返す。
         /// 宣言による選択の失敗は <see cref="PurposeSelectionException"/>。batch が終了コードを分けるための入口。
         /// </summary>
+        internal static BuildContentResult BuildUnchecked(BuildPurposeDeclaration declaration, BuildContentMode mode) =>
+            BuildUnchecked(declaration, mode, null, new BuildContentCoordinator().Build);
+
         internal static BuildContentResult BuildUnchecked(BuildPurposeDeclaration declaration, BuildContentMode mode,
-            Func<BuildPlan, BuildMaterializationSnapshot, (BuildPlan Plan, BuildMaterializationSnapshot Snapshot)>? compose = null)
+            BuildProbePrefab? probe, Func<BuildContentRequest, BuildContentResult> build)
         {
-            if (declaration == null) throw new ArgumentNullException(nameof(declaration));
-            // 実アセットから候補と graph を作り、宣言から到達と選択を導いてから build する。途中で失敗した計画はビルド処理へ渡さない。
-            var materialized = Materialize();
-            var snapshot = materialized.Snapshot!;
-            var resolution = Resolve(declaration, snapshot);
-            if (resolution.Selection.Plan == null)
-                throw new PurposeSelectionException("Selection failed: " +
-                    string.Join("; ", resolution.Selection.Issues.Select(x => x.Code + ":" + x.Subject + ":" + x.SubjectKey)));
-            var plan = resolution.Selection.Plan;
-            var bootstrap = ComposeBootstrap(snapshot, plan);
-            plan = bootstrap.Plan;
-            snapshot = bootstrap.Snapshot;
-            if (compose != null)
-            {
-                var composed = compose(plan, snapshot);
-                plan = composed.Plan;
-                snapshot = composed.Snapshot;
-            }
+            var prepared = Prepare(declaration, SampleGameBootstrapContentComposer.Assets, probe);
+            var plan = prepared.Plan!;
+            var resolution = prepared.Resolution;
             // 必須群と除外理由を残し、ビルドログから選択根拠を追えるようにする。到達経路は preflight の requirements[] に残る。
             Debug.Log(LogPrefix + "declaration=" + declaration.Name +
                 " request=" + string.Join(",", plan.Request.Selections.Select(x => x.Dimension + "=" + x.Value)) +
@@ -99,10 +90,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 Debug.Log(LogPrefix + "excluded " + exclusion.Candidate.LogicalKey + " / " +
                     exclusion.Dimension + "=" + exclusion.Value + " / " + exclusion.ReasonCode);
 
-            var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            var artifactsRoot = Path.GetFullPath(Path.Combine(projectRoot, "..", "artifacts", "bs2b"));
-            var result = new BuildContentCoordinator().Build(
-                new BuildContentRequest(plan, snapshot, declaration.Name, artifactsRoot, declaration, resolution.Requirements, mode));
+            var result = build(new BuildContentRequest(plan, prepared.Snapshot!, declaration.Name, ArtifactsRoot,
+                declaration, resolution.Requirements, mode));
             if (result.IsSuccess)
                 Debug.Log(LogPrefix + "Content Directory (" + mode + "): " + result.ContentPath + " / outcome: " + result.OutcomePath);
             return result;
@@ -128,33 +117,29 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <param name="overlayContentSet">上書きの contentSet（Editor の Play は <see cref="OverlayContentSetOf"/>、遊べる Player は
         /// <see cref="PlayerOverlayContentSetOf"/>）。</param>
         internal static PlayEntryOverlayPorts OverlayPorts(BuildPurposeDeclaration declaration, ContentInstallResult baseInstall,
-            IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now)
-        {
-            if (baseInstall == null) throw new ArgumentNullException(nameof(baseInstall));
-            return OverlayPorts(declaration, (plan, snapshot, resolution) => ContentOverlayPlanner.Plan(baseInstall, plan, snapshot, suppliedSceneKeys,
-                overlayContentSet, ArtifactsRoot, declaration, resolution.Requirements), overlayContentSet, now);
-        }
+            IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now) =>
+            OverlayPorts(declaration, baseInstall ?? throw new ArgumentNullException(nameof(baseInstall)), suppliedSceneKeys,
+                overlayContentSet, now, ContentOverlayPlanner.Plan);
 
         /// <summary>
         /// 単位に分けた revision を base にした入口の上書きの段の port（Editor の Play だけ。遊べる Player は単位の base を受けない）。
         /// 計画は単位の base の overload で、要約に計画の起動の組の key の値（<c>ContentOverlayPlan.UnitOverlayBaseUnitsValue</c>）を写す。
         /// </summary>
         internal static PlayEntryOverlayPorts OverlayPorts(BuildPurposeDeclaration declaration, ContentUnitOverlayBase unitBase,
-            IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now)
-        {
-            if (unitBase == null) throw new ArgumentNullException(nameof(unitBase));
-            return OverlayPorts(declaration, (plan, snapshot, resolution) => ContentOverlayPlanner.Plan(unitBase, plan, snapshot, suppliedSceneKeys,
-                overlayContentSet, ArtifactsRoot, declaration, resolution.Requirements), overlayContentSet, now);
-        }
+            IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now) =>
+            OverlayPorts(declaration, unitBase ?? throw new ArgumentNullException(nameof(unitBase)), suppliedSceneKeys,
+                overlayContentSet, now, ContentOverlayPlanner.Plan);
 
-        private static PlayEntryOverlayPorts OverlayPorts(BuildPurposeDeclaration declaration,
-            Func<BuildPlan, BuildMaterializationSnapshot, BuildPurposeResolution, ContentOverlayPlan> planOverlay, string overlayContentSet, Func<double> now)
+        internal static PlayEntryOverlayPorts OverlayPorts<TBase>(BuildPurposeDeclaration declaration, TBase overlayBase,
+            IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now,
+            Func<TBase, BuildPlan, BuildMaterializationSnapshot, IEnumerable<string>, string, string,
+                BuildPurposeDeclaration?, IReadOnlyList<BuildPurposeRequirement>?, ContentOverlayPlan> planOverlay)
+            where TBase : class
         {
+            if (overlayBase == null) throw new ArgumentNullException(nameof(overlayBase));
             if (string.IsNullOrWhiteSpace(overlayContentSet)) throw new ArgumentException("The overlay content set is empty.", nameof(overlayContentSet));
             if (declaration == null) throw new ArgumentNullException(nameof(declaration));
-            BuildPlan? plan = null;
-            BuildMaterializationSnapshot? snapshot = null;
-            BuildPurposeResolution? resolution = null;
+            PreparedSceneContent? prepared = null;
             ContentOverlayPlan? overlay = null;
 
             // 作り直せない root は止めずに、今回の計画の集合をそのまま認める（owner の裁定。示すのは入口）。
@@ -169,24 +154,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                 Now = now,
                 Prepare = () =>
                 {
-                    var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(MapPath);
-                    if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + MapPath);
-                    var materialized = new SceneResourceContentMaterializer().MaterializeAllowingAbsentSources(map);
-                    if (materialized.Snapshot == null)
-                        throw new InvalidOperationException("Materialization failed: " +
-                            string.Join("; ", materialized.Issues.Select(x => x.Code + ":" + x.SubjectKey)));
-                    resolution = Resolve(declaration, materialized.Snapshot);
-                    if (resolution.Selection.Plan == null)
-                        throw new PurposeSelectionException("Selection failed: " +
-                            string.Join("; ", resolution.Selection.Issues.Select(x => x.Code + ":" + x.Subject + ":" + x.SubjectKey)));
-                    var composed = ComposeBootstrap(materialized.Snapshot, resolution.Selection.Plan);
-                    plan = composed.Plan;
-                    snapshot = composed.Snapshot;
+                    prepared = null;
+                    overlay = null;
+                    prepared = RequireSelection(SceneResourceBuildPreparation.PrepareAllowingAbsentSources(declaration,
+                        new SeasonSceneTagPolicy(), SampleGameBootstrapContentComposer.Assets));
                 },
                 Plan = () =>
                 {
-                    if (plan == null || snapshot == null || resolution == null) throw new InvalidOperationException("The selection has not been prepared.");
-                    overlay = planOverlay(plan, snapshot, resolution);
+                    var current = prepared ?? throw new InvalidOperationException("The selection has not been prepared.");
+                    overlay = planOverlay(overlayBase, current.Plan!, current.Snapshot!, suppliedSceneKeys,
+                        overlayContentSet, ArtifactsRoot, declaration, current.Resolution.Requirements);
                     return new PlayEntryOverlayPlanSummary(
                         overlay.State switch
                         {
@@ -233,9 +210,17 @@ namespace SampleGame.DependOnAll.Editor.Build
             return materialized;
         }
 
-        internal static BootstrapComposition ComposeBootstrap(BuildMaterializationSnapshot snapshot, BuildPlan plan) =>
-            BootstrapComposer.ComposeFromAssets(snapshot, plan, SampleGameBootstrapContentComposer.UiCommonPath,
-                SampleGameBootstrapContentComposer.SceneResourceMapPath, SampleGameBootstrapContentComposer.Keys);
+        internal static PreparedSceneContent Prepare(BuildPurposeDeclaration declaration, BootstrapAssets bootstrap,
+            BuildProbePrefab? probe = null) =>
+            RequireSelection(SceneResourceBuildPreparation.Prepare(declaration, new SeasonSceneTagPolicy(), bootstrap, probe));
+
+        private static PreparedSceneContent RequireSelection(PreparedSceneContent prepared)
+        {
+            if (prepared.Plan == null)
+                throw new PurposeSelectionException("Selection failed: " +
+                    string.Join("; ", prepared.Resolution.Selection.Issues.Select(x => x.Code + ":" + x.Subject + ":" + x.SubjectKey)));
+            return prepared;
+        }
     }
 
     /// <summary>宣言による選択が plan を作れなかった失敗。従来どおり <see cref="InvalidOperationException"/> として扱える。</summary>

@@ -23,7 +23,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             "Bs4FixtureComposer.cs", "SampleGameBootstrapContentComposer.cs", "SampleGameBuildPurposes.cs", "SampleGameContentBatch.cs",
             "SampleGameContentBuild.cs", "SampleGamePlayHost.cs", "SampleGamePlayerBuildCoordinator.cs", "SampleGameUnitLayout.cs",
-            "SampleGameUnitReleaseBatch.cs", "SeasonSceneTagPolicy.cs",
+            "SampleGameUnitReleaseBatch.cs", "SeasonSceneTagPolicy.cs", "SmokeProbeScope.cs",
         };
 
         /// <summary>機構: base の 36 本と S5-b の追加 8 本。</summary>
@@ -38,7 +38,7 @@ namespace SampleGame.Tests.Editor.Build
             "PlayerCompatibility.cs", "PlayerInputFiles.cs", "PlayerLaunchRefusalNotice.cs", "PlayerOverlayAttemptRecord.cs", "PlayerOverlayLaunch.cs",
             "PlayerOverlayStartupObserver.cs", "PurposeLaunchSettings.cs", "UnityPlayerBuildAdapter.cs", "VerifyPlayLauncher.cs",
             // S5-b の追加
-            "BootstrapComposer.cs", "ContentBatchResult.cs", "LaunchKeys.cs", "PlayEntryHost.cs", "PlayEntrySelection.cs", "PlayHostAccess.cs",
+            "ContentBatchResult.cs", "LaunchKeys.cs", "PlayEntryHost.cs", "PlayEntrySelection.cs", "PlayHostAccess.cs",
             "PlayerObservationLocation.cs", "PlayEntryVerifyReservation.cs",
             "ContentDeliverySettings.cs", "PlayRefusal.cs", "PlayStateGameView.cs", "PlayStateReader.cs", "PlayStateRows.cs", "PlayStateView.cs",
         };
@@ -47,7 +47,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             "SampleGameBuildPurposes", "SampleGameContentBuild", "SampleGameBootstrapContentComposer", "SampleGameContentBatch",
             "SampleGamePlayerBuildCoordinator", "SampleGameUnitLayout", "SampleGameUnitReleaseBatch", "SampleGamePlayHost", "SeasonSceneTagPolicy",
-            "Bs4FixtureComposer", "PlayerBuildProjectMutationLayout", "LaunchDefaults", "AppInitializer",
+            "Bs4FixtureComposer", "SmokeProbeScope", "PlayerBuildProjectMutationLayout", "LaunchDefaults", "AppInitializer",
         };
 
         private static readonly string[] OtherForbidden =
@@ -60,7 +60,7 @@ namespace SampleGame.Tests.Editor.Build
         public void EveryFileIsClassified_AndTheMechanismHasNoHostValues()
         {
             var files = Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(Mechanism, Has.Length.EqualTo(53));
+            Assert.That(Mechanism, Has.Length.EqualTo(52));
             Assert.That(files, Is.EquivalentTo(Mechanism.Concat(Host)), "新しい file は機構か host に分類する");
 
             var product = PlayHostAccess.RequireDefault();
@@ -78,9 +78,10 @@ namespace SampleGame.Tests.Editor.Build
             var patterns = HostTypes.Concat(OtherForbidden).Concat(values).Distinct().ToArray();
 
             var hits = new List<string>();
-            foreach (var file in Mechanism)
+            var composer = Path.Combine(Application.dataPath, "OneStarMaker", "Scripts", "Editor", "Build", "Materialization", "BootstrapComposer.cs");
+            foreach (var path in Mechanism.Select(file => Path.Combine(Folder, file)).Append(composer))
             {
-                var lines = File.ReadAllLines(Path.Combine(Folder, file));
+                var lines = File.ReadAllLines(path);
                 for (var i = 0; i < lines.Length; i++)
                 {
                     var line = lines[i].TrimStart();
@@ -88,7 +89,7 @@ namespace SampleGame.Tests.Editor.Build
                         continue;
                     foreach (var pattern in patterns)
                         if (lines[i].IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0)
-                            hits.Add(file + ":" + (i + 1) + " " + pattern);
+                            hits.Add(Path.GetFileName(path) + ":" + (i + 1) + " " + pattern);
                 }
             }
             Assert.That(hits, Is.Empty);

@@ -23,6 +23,7 @@
       検査7  公開面への ZLogger 型漏れ        判断が要るので              → 警告
       検査8  生成証拠の Git 追加            適用 task の base..HEAD と index → エラー
       検査9  repo 相対 path の予算超過        tracked + 未追跡の非 ignore → エラー
+      検査10 Build の friend assembly         Selection / Materialization → エラー
 
     検査8 は -HarnessTask を渡した適用作業だけが対象。途中 commit で足して後から
     消した証拠も、commit ごとの追加として残る。未指定の通常検査は not-applicable
@@ -134,16 +135,17 @@ function Test-InScope {
     return $true
 }
 
-$tracked = @(git -C $Root ls-files)
+# C# の非 ASCII パスも末尾の拡張子と祖先ディレクトリで判定できるよう、Git の引用を外す。
+$tracked = @(git -C $Root -c core.quotepath=false ls-files)
 if ($LASTEXITCODE -ne 0) { Write-Error "git ls-files に失敗した: $Root" }
 
-$untracked = @(git -C $Root ls-files --others --exclude-standard)
+$untracked = @(git -C $Root -c core.quotepath=false ls-files --others --exclude-standard)
 if ($LASTEXITCODE -ne 0) { Write-Error "git ls-files --others に失敗した: $Root" }
 
 # index ではなく、現在の作業ツリーを検査する。これにより、stage 前の新規ファイルを
 # 検査2〜7へ含め、削除・rename 済みの旧パスを部分 checkout 失敗と誤認しない。
 # リポジトリ全体への Test-Path は遅いので、HEAD との差分から削除済みパスを除外する。
-$deleted = @(git -C $Root diff --name-only --diff-filter=D HEAD --)
+$deleted = @(git -C $Root -c core.quotepath=false diff --name-only --diff-filter=D HEAD --)
 if ($LASTEXITCODE -ne 0) { Write-Error "git diff による削除一覧の取得に失敗した: $Root" }
 $deletedSet = [System.Collections.Generic.HashSet[string]]::new(
     [string[]]$deleted, [System.StringComparer]::OrdinalIgnoreCase)
@@ -163,14 +165,19 @@ if ($csFiles.Count -eq 0) {
 # （実測: パス名に Editor が含まれるかで判定すると、Editor 専用 asmdef を
 #   持つ SampleGame.DependOnAll.Editor/ が丸ごと誤検知になる）。
 $asmdefByDir = @{}
+$asmdefs = [System.Collections.Generic.List[object]]::new()
 foreach ($rel in @($worktreeFiles | Where-Object { $_.EndsWith('.asmdef', 'OrdinalIgnoreCase') })) {
     $full = Join-Path $Root $rel
     $json = Get-Content -LiteralPath $full -Encoding utf8 -Raw | ConvertFrom-Json
     $dir = ($rel -replace '/[^/]+$', '')
-    $asmdefByDir[$dir] = [pscustomobject]@{
+    $definition = [pscustomobject]@{
         Name       = [string]$json.name
         EditorOnly = (@($json.includePlatforms) -contains 'Editor')
+        Path       = $rel
+        Directory  = $dir
     }
+    $asmdefs.Add($definition)
+    $asmdefByDir[$dir] = $definition
 }
 
 function Get-Assembly {
@@ -226,7 +233,7 @@ if (-not $baseCommit) {
     $errors += "[検査1] 差分の基点を解決できなかった（試した: $($baseCandidates -join ', ')）。-BaseRef を指定する"
 } else {
     # git diff <commit> は作業ツリーまで含む。コミット前の Phase B でも効かせるため。
-    $diff = @(git -C $Root diff --name-only --diff-filter=ACMR $baseCommit --)
+    $diff = @(git -C $Root -c core.quotepath=false diff --name-only --diff-filter=ACMR $baseCommit --)
     if ($LASTEXITCODE -ne 0) { Write-Error "git diff に失敗した: $baseCommit" }
     $changed = @(($diff + $untracked) | Sort-Object -Unique | Where-Object { Test-InScope $_ })
 
@@ -350,6 +357,107 @@ try {
     $errors += "[検査9] path 予算を判定できない: $($_.Exception.Message)"
 }
 
+# --- 検査10: Build の friend assembly ---------------------------------------
+function Get-FriendSyntaxRoot {
+    param([string]$Source)
+
+    # pwsh 同梱の Roslyn で、コメント・リテラルと属性の C# 構文を区別する。
+    $root = [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($Source).GetRoot()
+    $conditionals = @($root.DescendantTrivia() | Where-Object {
+        $_.HasStructure -and $_.GetStructure().DirectiveNameToken.Text -cin @('if', 'elif', 'else', 'endif')
+    })
+    if ($conditionals.Count -eq 0) { return $root }
+
+    # Unity の define の有無で未検査の枝を作らない。行番号を保ったまま条件指令だけを外す。
+    $buffer = [System.Text.StringBuilder]::new($Source)
+    foreach ($trivia in $conditionals) {
+        $start = $trivia.FullSpan.Start
+        $length = $trivia.FullSpan.Length
+        $blank = $Source.Substring($start, $length) -replace '[^\r\n]', ' '
+        [void]$buffer.Remove($start, $length).Insert($start, $blank)
+    }
+    return [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($buffer.ToString()).GetRoot()
+}
+
+function Find-BuildFriendViolations {
+    $buildDir = 'unity/Assets/OneStarMaker/Scripts/Editor/Build'
+    $testFriends = @('OneStarMaker.Tests.Editor', 'SampleGame.Tests.Editor')
+    $friendTypes = @('InternalsVisibleTo', 'InternalsVisibleToAttribute')
+    foreach ($part in @('Selection', 'Materialization')) {
+        $name = "OneStarMaker.Build.$part"
+        $dir = "$buildDir/$part"
+        $asmdef = "$dir/$name.asmdef"
+        $definitions = @($asmdefs | Where-Object { $_.Name -eq $name -or $_.Directory -eq $dir })
+        if ($definitions.Count -ne 1 -or $definitions[0].Name -cne $name -or $definitions[0].Path -cne $asmdef) {
+            "[検査10] $name の asmdef は $asmdef に一意に必要。検出: $($definitions.Path -join ', ')"
+            continue
+        }
+
+        $assemblyInfo = "$dir/AssemblyInfo.cs"
+        if ($assemblyInfo -cnotin $csFiles) {
+            "[検査10] $name の $assemblyInfo が無い"
+        }
+
+        $sources = $csFiles | Where-Object {
+            $_.StartsWith("$dir/", [StringComparison]::OrdinalIgnoreCase) -and
+            (Get-Assembly $_).Path -ceq $asmdef
+        } | ForEach-Object {
+            $text = Get-Content -LiteralPath (Join-Path $Root $_) -Encoding utf8 -Raw
+            [pscustomobject]@{ Path = $_; Syntax = Get-FriendSyntaxRoot $text }
+        }
+        $globalAliases = @($sources.Syntax.Usings | Where-Object {
+            $_.GlobalKeyword.ValueText -ceq 'global' -and $_.Alias -and
+            $_.Name.GetLastToken().ValueText -cin $friendTypes
+        } | ForEach-Object { $_.Alias.Name.Identifier.ValueText })
+
+        $expected = $testFriends
+        if ($part -ceq 'Selection') { $expected = $expected + 'OneStarMaker.Build.Materialization' }
+        $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($source in $sources) {
+            $aliases = $globalAliases + @($source.Syntax.Usings | Where-Object {
+                $_.Alias -and $_.Name.GetLastToken().ValueText -cin $friendTypes
+            } | ForEach-Object { $_.Alias.Name.Identifier.ValueText })
+            $attributeLists = $source.Syntax.DescendantNodes() | Where-Object {
+                $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.AttributeListSyntax] -and
+                $_.Target.Identifier.ValueText -ceq 'assembly'
+            }
+            foreach ($attribute in $attributeLists.Attributes) {
+                if ($attribute.Name.GetLastToken().ValueText -cnotin ($friendTypes + $aliases)) { continue }
+                $line = $attribute.GetLocation().GetLineSpan().StartLinePosition.Line + 1
+                $location = "$($source.Path):${line}"
+                $arguments = $attribute.ArgumentList.Arguments
+                if ($attribute.ContainsDiagnostics -or $arguments.Count -ne 1 -or
+                    $arguments[0].NameEquals -or
+                    $arguments[0].Expression.Token.Value -isnot [string]) {
+                    "[検査10] $location $name の InternalsVisibleTo を解釈できない。単一の文字列リテラルが必要"
+                    continue
+                }
+                $identity = $arguments[0].Expression.Token.Value
+                try {
+                    $friend = [System.Reflection.AssemblyName]::new($identity).Name
+                } catch {
+                    "[検査10] $location $name の InternalsVisibleTo を解釈できない: $identity"
+                    continue
+                }
+                if ($friend -cnotin $expected) {
+                    "[検査10] $location $name に許可されていない friend: $friend"
+                } elseif (-not $seen.Add($friend)) {
+                    "[検査10] $location $name の friend が重複: $friend"
+                }
+            }
+        }
+        foreach ($friend in $expected) {
+            if (-not $seen.Contains($friend)) { "[検査10] $name の必須 friend が無い: $friend" }
+        }
+    }
+}
+
+try {
+    $errors += @(Find-BuildFriendViolations)
+} catch {
+    $errors += "[検査10] Build の friend を判定できない: $($_.Exception.Message)"
+}
+
 # --- 報告 -------------------------------------------------------------------
 Write-Host ''
 Write-Host "対象: $Root"
@@ -357,7 +465,7 @@ Write-Host ("Unity側 .cs（ベンダー同梱を除く）: {0} ファイル" -f
 Write-Host ("検査9 の対象: {0} ファイル（tracked + 未追跡の非 ignore）" -f $pathBudgetFiles)
 Write-Host ("検査8: applicable={0} commits={1} indexAdds={2} rejected={3}" -f $harnessAudit.Applicable, $harnessAudit.CheckedCommits, $harnessAudit.CheckedIndex, $harnessAudit.Rejected)
 # Harness はこの1行だけを成否の機械入力にする。トークンの形を変えると、exit 0 でも失敗になる。
-Write-Host ("AUDIT_RESULT kind=contract files={0} errors={1} warnings={2} checks=1,2,3,4,5,6,7,8,9 applicable8={3}" -f $csFiles.Count, $errors.Count, $warnings.Count, $harnessAudit.Applicable)
+Write-Host ("AUDIT_RESULT kind=contract files={0} errors={1} warnings={2} checks=1,2,3,4,5,6,7,8,9,10 applicable8={3}" -f $csFiles.Count, $errors.Count, $warnings.Count, $harnessAudit.Applicable)
 if ($baseCommit) {
     Write-Host ("検査1 の差分: {0} ファイル（基点 {1} = {2}）" -f $changed.Count, $baseName, $baseCommit.Substring(0, 7))
 }
