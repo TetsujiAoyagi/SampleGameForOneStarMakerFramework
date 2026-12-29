@@ -57,9 +57,10 @@ namespace OneStarMaker.Editor.Play
         internal long? SelectionVersion => _target?.Version;
         internal bool Stale => Snapshot != null && (!ReferenceEquals(Snapshot, ReadResult) || ObservationMessage.Length != 0);
 
-        // Verification binds existing Runtime test hooks to this operation's store only.
+        // Verification hooks are captured for this operation only.
         internal Action<ContentCacheStore>? ConfigureStoreForVerification { get; set; }
         internal Action? BeforeTargetCheckForVerification { get; set; }
+        internal Action? BeforeObservationForVerification { get; set; }
         internal Action? CompletionConsumedForVerification { get; set; }
         internal Task? WorkerForVerification => _worker;
 
@@ -167,13 +168,14 @@ namespace OneStarMaker.Editor.Play
             }
             var configure = ConfigureStoreForVerification;
             var beforeCheck = BeforeTargetCheckForVerification;
+            var beforeObservation = BeforeObservationForVerification;
             var completionConsumed = CompletionConsumedForVerification;
             var cancel = new CancellationTokenSource();
             var token = cancel.Token;
             var admission = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var admissionRequested = false;
             _cancel = cancel;
-            _worker = Task.Run(() => Work(action, accepted, bytes, beforeCheck, RequestAdmission, configure, token));
+            _worker = Task.Run(() => Work(action, accepted, bytes, beforeCheck, RequestAdmission, configure, beforeObservation, token));
             _status = new PlayEntryCommandResult(PlayEntryCommandStatus.Started);
             Pending.Add(this);
             EditorApplication.update += Complete;
@@ -247,6 +249,7 @@ namespace OneStarMaker.Editor.Play
             if (!observation) { Operation = result.Operation; Write = result.Write; OperationMessage = result.Message ?? ""; }
             _status = result.Write?.Status switch
             {
+                ContentRootWriteStatus.Written => new(PlayEntryCommandStatus.Completed),
                 ContentRootWriteStatus.Busy => new(PlayEntryCommandStatus.Busy, "Wait for the current cache operation and retry."),
                 ContentRootWriteStatus.RecordUnreadable => new(PlayEntryCommandStatus.Refused, "Check the shared record and cache permissions before retrying."),
                 _ => new PlayEntryCommandResult(result.Operation?.Status switch
@@ -267,7 +270,7 @@ namespace OneStarMaker.Editor.Play
         }
 
         private async Task<Completion> Work(CacheWindowAction action, Target target, long bytes, Action? beforeCheck,
-            Func<Task<bool>> admit, Action<ContentCacheStore>? configure, CancellationToken token)
+            Func<Task<bool>> admit, Action<ContentCacheStore>? configure, Action? beforeObservation, CancellationToken token)
         {
             var result = new Completion();
             try
@@ -292,7 +295,11 @@ namespace OneStarMaker.Editor.Play
                     case CacheWindowAction.SetBudget: result.Write = (action, store.SetBudget(bytes, token)); break;
                     case CacheWindowAction.ReleaseOwner: result.Write = (action, store.ReleaseOwnerOnly(_owner, token)); break;
                 }
-                if (!token.IsCancellationRequested) result.Read = store.Observe();
+                if (!token.IsCancellationRequested)
+                {
+                    beforeObservation?.Invoke();
+                    result.Read = store.Observe();
+                }
                 return result;
             }
             catch (OperationCanceledException) { result.Cancelled = true; result.Message = "Operation canceled."; }

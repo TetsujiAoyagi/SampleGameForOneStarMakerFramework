@@ -671,20 +671,85 @@ namespace SampleGame.Tests.Editor.Build
             }
         }
 
+        [UnityTest]
+        public IEnumerator PublicCacheStatusPreservesCompletedWriteWhenObservationFails()
+        {
+            var store = new ContentCacheStore(_cache);
+            var root = new ContentRetentionRoot("set", "rev", new string('a', 64));
+            Assert.That(store.DeclareSelection("mine", "set", root), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.DeclareSelection("other", "set", root), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            using var controller = Create();
+            using var session = new PlayEntryCacheSession(controller);
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+
+            var transaction = Control("transaction.lock");
+            foreach (var (action, record) in new[] { (CacheWindowAction.SetBudget, "budget.json"), (CacheWindowAction.ReleaseOwner, "roots.json") })
+            {
+                var path = Control(record);
+                var saved = File.ReadAllBytes(path);
+                using (HoldTransaction())
+                {
+                    controller.ConfigureStoreForVerification = target => target.Waiting = new ExpiredWriteWait();
+                    Assert.That(session.Start(action, session.ReadTarget()!, 800, _ => true).Status,
+                        Is.EqualTo(PlayEntryCommandStatus.Started));
+                    yield return AwaitSignal(() => !controller.Busy);
+                    Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Busy));
+                    Assert.That(session.ReadObservation()?.Status, Is.EqualTo(ContentCacheObservationStatus.Busy));
+                    Assert.That(File.ReadAllBytes(path), Is.EqualTo(saved));
+                }
+                controller.ConfigureStoreForVerification = null;
+
+                foreach (var fault in new[] { ContentCacheObservationStatus.Busy, ContentCacheObservationStatus.Unavailable })
+                {
+                    File.WriteAllBytes(path, saved);
+                    IDisposable? lockHolder = null;
+                    controller.BeforeObservationForVerification = () =>
+                    {
+                        if (fault == ContentCacheObservationStatus.Busy) lockHolder = HoldTransaction();
+                        else
+                        {
+                            File.Delete(transaction);
+                            Directory.CreateDirectory(transaction);
+                        }
+                    };
+                    try
+                    {
+                        Assert.That(session.Start(action, session.ReadTarget()!, 800, _ => true).Status,
+                            Is.EqualTo(PlayEntryCommandStatus.Started));
+                        yield return AwaitSignal(() => !controller.Busy);
+                        Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Completed));
+                        Assert.That(session.ReadObservation()?.Status, Is.EqualTo(fault));
+                        Assert.That(File.ReadAllBytes(path), Is.Not.EqualTo(saved));
+                    }
+                    finally
+                    {
+                        controller.BeforeObservationForVerification = null;
+                        lockHolder?.Dispose();
+                        if (Directory.Exists(transaction)) Directory.Delete(transaction);
+                    }
+
+                    if (action == CacheWindowAction.SetBudget) Assert.That(store.ReadBudget(), Is.EqualTo(800L));
+                    else Assert.That(store.Inspect().Roots.Select(x => x.Owner), Is.EqualTo(new[] { "other" }));
+                }
+            }
+        }
+
         private sealed class ExpiredWriteWait : ContentCacheWaiting
         {
-            private readonly IDisposable _held;
-            internal ExpiredWriteWait(IDisposable held) => _held = held;
-            internal override ContentCacheWaiter Begin(ContentCacheWaitKind kind, bool bounded) => new Waiter(_held);
+            private readonly IDisposable? _releaseOnTimeout;
+            internal ExpiredWriteWait(IDisposable? releaseOnTimeout = null) => _releaseOnTimeout = releaseOnTimeout;
+            internal override ContentCacheWaiter Begin(ContentCacheWaitKind kind, bool bounded) => new Waiter(_releaseOnTimeout);
 
             private sealed class Waiter : ContentCacheWaiter
             {
-                private readonly IDisposable _held;
-                internal Waiter(IDisposable held) => _held = held;
+                private readonly IDisposable? _releaseOnTimeout;
+                internal Waiter(IDisposable? releaseOnTimeout) => _releaseOnTimeout = releaseOnTimeout;
                 internal override bool Expired => true;
                 internal override void Pause(CancellationToken token) => throw new AssertionException("The wait already expired.");
                 internal override Task PauseAsync(CancellationToken token) => throw new AssertionException("The wait already expired.");
-                public override void Dispose() => _held.Dispose();
+                public override void Dispose() => _releaseOnTimeout?.Dispose();
             }
         }
 
