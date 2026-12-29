@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B 差し戻し`（発見 C と独立レビューの初回所見を照合済み、判定 C は未着手）
+- status: `Phase B 第1巡の修正完了`（発見 C / 独立レビューの修正差分確認待ち）
 - branch: `codex/s5-d2-play-entry`
 - task: `s5-d2`（active）
 - implementation base commit: `1197963cf4e50f25a984ff1d942b68f289c7aef0`
-- implementation head commit: `2654e1738b892b7f68964e331b6aa2d20524fbc0`
+- implementation head commit: `1d7753612ceba309ba02278a5cdced05d97ec5a7`
 - A3 凍結記録: 2026-12-29、owner の「凍結しよ、その前にdevelop取り込んだ方がいいかは確認して」を受け、最新の develop を取り込んで revision 4 を凍結した。§5 の初回330分の検証計画を適用する。GT の条件付き比較を含む場合は GT 系85分、全体360分まで。これらは計画上限であり、今回の実測は未取得。
 - risk: `high`（公開 API、asmdef、Editor の初期化と reload、cache の書込）
 - owner: root（依頼者）
@@ -15,9 +15,9 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)、[§18](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[依存図](../../unity/Assets/README.md)、[README「試す」](../../README.md)
 - Phase A snapshot: 未生成。tracked HANDOFF 方式。B には凍結 commit、C / C′ には固定入力と取得案内を渡す。
-- Phase B result snapshot: ローカル固定済み（未昇格）。取得案内は依頼者の Codex 作業フォルダの `s5-d2-phase-b-evidence.json`。受取担当による引渡し確認は未完了。
+- Phase B result snapshot: 初回版はローカル固定・受取確認済み。第1巡の修正差分と原本の取得案内は同一 PC の発見 C と C′ の担当に渡す。
 - 判定 C evidence bundle / C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の Phase B 修正担当。§0〜§8 と対象 SHA を照合し、§7 の阻害指摘を修正する。凍結済みの依存・公開 API・所有者・寿命・受け入れ条件に変更が必要なら Phase A に戻す。修正後の固定 head で発見 C と C′ が修正差分をレビューする。C′ には固定入力と自身の前巡指摘への決定記録を別途渡す。
+- 引継ぎ票: 次は同一 PC の発見 C と C′ の差分レビュー担当。固定された第1巡の修正差分を確認し、各自の所見を記録する。発見 C は §0〜§8、C′ は所見を含まない固定入力と自身の前巡指摘への決定記録を読む。両者の指摘が解消した後、実装と独立した担当が §5 の判定 C を開始する。
 
 ## 1. 目的と対象外
 
@@ -304,6 +304,12 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 - 保存: Phase B result snapshot をローカル固定し、別プロセスで hash を照合して fetch した。取得案内は依頼者の Codex 作業フォルダにある `s5-d2-phase-b-evidence.json`。最終 Smoke の原出力は専用 worktree の `TestResults/scenario/s5d2-play-entry/b-smoke-20261229-final`。次担当自身の取得確認は未実施。
 - §5 の B Smoke の未実施条件: なし。
 
+### 差し戻し第1巡
+
+- 対象 head: `1d7753612ceba309ba02278a5cdced05d97ec5a7`。取得ドライバーの移設先接続、固定押下の適用前確認、cache worker の開始境界と公開結果、待ち・予約・lease と Verify 出力のテスト、F0/F1 の観測と F2 の開始条件を修正した。凍結条件と公開境界は維持した。
+- 契約検査 exit 0、C# 1,213 件、エラー・警告各 0。audit fixture 48 件成功、docs-audit はエラー 0・警告 8 件（既存 7 件、対象 HANDOFF の harvest 時期の警告 1 件）。Roslyn のオフラインコンパイル 5 件成功。対象 SHA の短い隔離 checkout で Smoke/F0/F1/F2/FT/GT の dry-run が 6 件成功し、Unity 起動 0、隔離 checkout の復元を確認。F2 の開始条件のオフライン対照 6 件成功。
+- CI の事象は隔離コピーで再現し、修正後の Scenario driver offline suite 23 件を確認した。Unity 実測は第1巡の差分レビュー後に判定 C で行う。
+
 ## 7. Phase C
 
 - 発見 C 初回: `2654e1738b892b7f68964e331b6aa2d20524fbc0` を Codex / GPT-6 の別セッションでレビュー。担当による固定入力の hash 付き取得と原本閲覧を確認済み。責務配置、凍結済みの asmdef 参照 4 本と test friend 2 本を静的に照合。固定 checkout で `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef 1197963cf4e50f25a984ff1d942b68f289c7aef0` が exit 0、C# 1,213 件、エラー・警告各 0。
@@ -321,6 +327,7 @@ AC4 の公開差分は以下の型とメンバー群で照合する。追加す�
 | C′-3、AC1 | F1 の実 Test Runner の callback・leaf と通常 Scene の GameView 描画を観測し、F0/F1 の成立確認後に F2 と SG に進む。 |
 
 - 判定 C: 未着手。AC1〜AC7 は判定未確認。§5 の限定検証、実機の原観測と終了記録を修正差分のレビュー後に取得する。
+- 差分レビュー: 修正 head `1d7753612ceba309ba02278a5cdced05d97ec5a7` の確認待ち。
 - 全回帰ゲート: `流さない`。既定を変更した #376 のマージ `96fa2444` は revision 4 凍結 commit の祖先であり、固定 base の `flow.md` と §5 が一致する。全回帰に追加実行時間は生じない。Phase D 前に判定 C の GO、証拠監査の PASS、最終 PR head の CI の成功と所見の突き合わせを確認する。
 
 ## 8. Phase C′
