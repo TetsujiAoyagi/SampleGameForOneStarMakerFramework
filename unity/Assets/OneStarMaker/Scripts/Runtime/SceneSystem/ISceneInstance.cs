@@ -91,7 +91,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 実体の解放（Unity の Scene の unload、Scene が所有する asset の解放）が投げた。正常な終わりではない。
-        /// 名前は Director の閉鎖まで隔離され、同じ名前の Add は <see cref="SceneRejectReason.ReleaseFailed"/> で拒まれる。
+        /// 名前は隔離され、同じ名前の Add は、<see cref="IScenes.RetryRelease"/> が成功するまで <see cref="SceneRejectReason.ReleaseFailed"/> で拒まれる。
         /// </summary>
         ReleaseFailed,
     }

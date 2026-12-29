@@ -152,7 +152,7 @@ function Get-ReadDigest {
 try {
     $head = Invoke-Git $repo rev-parse HEAD
     $real = Get-OfflineInventory $repo $head
-    $groups = @('k1a', 'k1a-incremental', 'k1a-chain', 'k1a-grid', 'k2a', 'k2a-late', 'k2a-never', 'k2a-never-grid')
+    $groups = @('k1a', 'k1a-incremental', 'k1a-chain', 'k1a-grid', 'k2a', 'k2a-late', 'k2a-never', 'k2a-never-grid', 'k3')
     $kernel = @($groups | ForEach-Object { "SceneKernelOfflineTests/$_" })
     $light = @('ContentResolutionOfflineTests', 'DebugCommandOfflineTests', 'InputSystemOfflineTests', 'ScriptCommandOfflineTests', 'SoundSystemOfflineTests')
     $all = $light + $kernel

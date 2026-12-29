@@ -462,10 +462,89 @@ namespace OneStarMaker.Tests.Streaming
                 await world.WaitAsync(
                     "AC11(c) flows settled",
                     () => world.Director.OpenStageCount == 0 && world.Director.OpenRequestCount == 0 && world.Director.OpenRemovalCount == 0);
+
+                // 直った後の要求は、片付けをやり直して次の季節へ進む。
+                world.UnloadFaults.Clear();
+                await SwitchToSummerAsync(world);
             }
             finally
             {
                 gate.TrySetResult();
+            }
+        });
+
+        private static async UniTask SwitchToSummerAsync(DistanceWorld world)
+        {
+            var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+            await world.WaitAsync("Summer", () => switching.Status != UniTaskStatus.Pending);
+            await switching;
+            Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("Summer once"));
+            Assert.That(world.Director.IsSceneStable(DistanceWorld.SummerOrigin), Is.True, world.Describe("Summer origin stable"));
+        }
+
+        /// <summary>旧い季節の解放の失敗が 1 回なら、その要求の中のやり直しで片付き、次の季節へ進む。</summary>
+        [UnityTest]
+        public IEnumerator SeasonSwitch_ReleaseFailsOnce_TheSameRequestReachesTheNextSeason()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var gate = world.UnloadGates[DistanceWorld.SpringLighting] = new UniTaskCompletionSource();
+            var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+            await world.WaitAsync("release started", () => world.UnloadCount(DistanceWorld.SpringLighting) == 1);
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("k3 lighting release fault"));
+            world.UnloadGates.Remove(DistanceWorld.SpringLighting);
+            gate.TrySetException(new InvalidOperationException("k3 lighting release fault"));
+
+            await world.WaitAsync("Summer", () => switching.Status != UniTaskStatus.Pending);
+            await switching;
+            Assert.That(world.RemoveCalls, Is.EqualTo(1), world.Describe("one season Remove"));
+            Assert.That(world.UnloadCount(DistanceWorld.SpringLighting), Is.EqualTo(2), world.Describe("released by one retry"));
+            Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("Summer once"));
+        });
+
+        /// <summary>やり直しの途中で待ちを取り消しても、セッションを止めても、要求は抜けて、切替の受付は塞がらない。</summary>
+        [UnityTest]
+        public IEnumerator SeasonSwitch_LeavingDuringTheRetry_DoesNotBlockLaterRequests([Values(false, true)] bool stop)
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var first = world.UnloadGates[DistanceWorld.SpringLighting] = new UniTaskCompletionSource();
+            var retry = new UniTaskCompletionSource();
+            try
+            {
+                using var cts = new CancellationTokenSource();
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, cts.Token);
+                await world.WaitAsync("release started", () => world.UnloadCount(DistanceWorld.SpringLighting) == 1);
+                LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("k3 lighting release fault"));
+                world.UnloadGates[DistanceWorld.SpringLighting] = retry;
+                first.TrySetException(new InvalidOperationException("k3 lighting release fault"));
+                await world.WaitAsync("retry started", () => world.UnloadCount(DistanceWorld.SpringLighting) == 2);
+
+                if (stop) world.Season.StopWorldOperations();
+                else cts.Cancel();
+                await world.WaitAsync("the request leaves", () => switching.Status != UniTaskStatus.Pending);
+                Assert.That(switching.Status, Is.EqualTo(UniTaskStatus.Canceled), world.Describe("left by the wait"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.Zero, world.Describe("Summer is not issued"));
+
+                retry.TrySetResult();
+                if (stop)
+                {
+                    var refused = await CaptureAsync(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+                    Assert.That(refused, Is.InstanceOf<InvalidOperationException>());
+                    Assert.That(refused!.Message, Does.Contain("Session 終了後"), "停止の拒否で、操作中の拒否ではない");
+                    await world.HoldAsync("no Summer after the stop", () => world.CreatedCount(DistanceWorld.SummerSeason) == 0);
+                }
+                else
+                {
+                    await SwitchToSummerAsync(world);
+                }
+            }
+            finally
+            {
+                first.TrySetResult();
+                retry.TrySetResult();
             }
         });
 

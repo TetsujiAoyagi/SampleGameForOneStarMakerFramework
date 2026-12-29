@@ -785,11 +785,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 | 次の作業の 6: `SceneLoadPeriodTests` の 2 件の書き直し | 済み。撤去の後に戻った失敗は、Error でなく Warning で 1 回出す |
 | 取り残される祖先（SS-5 の「旧い入口の削除から移送した入力」の 1） | 済み |
 
-**次に中核の検査の入力（`Kernel/`・`tools/SceneKernelOfflineTests/`・`KernelComparison/Core/`）へ触るスライスへ渡す小さい直し。** どれも comment か出典の文で、検査の動きは変わらない。単独で直すと `k2a-wide` の流し直しに見合わないので残した。
-
-1. **消えた file を出典に書いた文。** `KernelContractCases.cs` の 6 例（`preload_failure_runs_cleanup`、`LoadSceneBase` の再帰を出典に持つ例、`addchild_starts_at_parent_active`、`initialize_self_remove_skips_loaded`、`parent_removed_in_child_initialize`、`loaded_fails_after_close_no_exit`）と、`KernelBoundaryCases.cs` の 4 例（`reject_parent_release_failed_first`、`reject_parent_ended_before_ancestors`、`reject_nearest_ancestor_first`、`scope_create_fails`）が、`SceneDirector.Loading.cs`・`.Unloading.cs`・`.FailedLoadCleanup.cs`・`.TreeClosure.cs` を指す。`KernelBoundaryCases.cs` の `add_already_withdrawn`・`reject_own_name_before_ancestors`（と上の `reject_nearest_ancestor_first`）は、残っている `SceneDirector.Instances.cs` の、消えた method（`Admit`・`ResolveNameOnlyParent`）を指す。`ondemand_child_starts_at_parent_active` と `addchild_starts_at_parent_active` の「今の製品と違う事を意図した例」も、今は製品と同じなので合わない。
-2. **`SceneKernel.BeginDispose` の comment。** 「呼び手はこの後で、走っている hook の取消を頼む」と書くが、呼び手（`SceneKernelHost.Close`）がこの後に取り消すのは閉鎖の token（`IScenes.Closed`）で、走っている PreLoad へ渡した `ct` は取り消さない。「事実を書く → 取り消す → 残った `SceneBase` の破棄 → 決着を渡す」の順は合っている。取り消す物の名前を書く。
-3. **`KernelComparison/Core/ScriptAgreement.cs` の「足した 31 本」は 35 本が正しい**（写した 36 本と合わせて 71 本。数を見る定数 71 は正しい）。
+中核の検査の入力に残っていた comment と出典の文 3 件（消えた file への参照、`BeginDispose` の「hook の取消」、`ScriptAgreement` の本数）は、K3（PR #382）で直した。
 
 **owner が決める物。** どれも、着手するかと順は未定である。
 

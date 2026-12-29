@@ -11,7 +11,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
     /// </summary>
     internal static class ScriptAgreement
     {
-        /// <summary>手で書いた台本（写した 36 本と、足した 31 本）の数。</summary>
+        /// <summary>手で書いた台本（写した 36 本と、足した 35 本）の数。</summary>
         internal const int HandWrittenCount = 71;
 
         /// <summary>生成した台本の数。作り直して変わったら、ここも直す（黙って減るのを防ぐ）。</summary>

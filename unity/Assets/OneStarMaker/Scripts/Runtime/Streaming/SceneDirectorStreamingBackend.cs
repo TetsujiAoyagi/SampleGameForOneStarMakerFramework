@@ -1,6 +1,8 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
@@ -22,6 +24,15 @@ namespace OneStarMaker.Runtime.Streaming
         private readonly IScenes _scenes;
         private readonly ISceneInstance? _parent;
         private readonly Func<string, Exception?>? _rejectAdd;
+
+        /// <summary>
+        /// 解放に失敗して残っている物を部分木に持つ、セルの個体（セルの名前ごと）。終わった個体は Find では見つからず、失敗したのがセル自身でなく
+        /// 子だけの事もあるので、個体で控える。次の要求が、出す前に片付けをやり直す。
+        /// </summary>
+        private readonly Dictionary<string, ISceneInstance> _unreleased = new(StringComparer.Ordinal);
+
+        /// <summary>やり直しを待っている要求の、待ちの取消（セルの名前ごと）。</summary>
+        private readonly Dictionary<string, CancellationTokenSource> _retryWaits = new(StringComparer.Ordinal);
 
         /// <summary>
         /// 親を持たない backend を構築する（セルを名前の最新の世代として扱う）。
@@ -57,24 +68,92 @@ namespace OneStarMaker.Runtime.Streaming
         /// <remarks>
         /// 親があれば <see cref="IScenes.AddChild"/>、無ければ <see cref="IScenes.Add"/> を出す。
         /// 完了は要求の Ready で、拒否・NotReady・取り下げは例外（呼び出し側が観測する。G-6 の再照合が拾う）。
+        /// そのセルの前の個体に、解放に失敗して残っている物が在れば、先に <see cref="IScenes.RetryRelease"/> で片付け、片付いた時だけ出す。
+        /// 片付かなければ失敗で終わる（旧い Scene と同じ名前の Scene を重ねない）。
         /// </remarks>
         public UniTask RequestAdd(string cellId, int priority) => RequestAdd(cellId, priority, null);
 
         internal UniTask RequestAdd(string cellId, int priority, StreamingAttempt? observation)
         {
+            var rejection = RejectionOf(cellId, observation);
+            if (rejection != null) return UniTask.FromException(rejection);
+            return _unreleased.TryGetValue(cellId, out var previous)
+                ? AddAfterRetry(cellId, priority, previous, observation)
+                : IssueAdd(cellId, priority, observation);
+        }
+
+        private Exception? RejectionOf(string cellId, StreamingAttempt? observation)
+        {
             var rejection = _rejectAdd?.Invoke(cellId);
-            if (rejection != null)
+            if (rejection != null && observation != null) observation.Outcome = StreamingAddEnd.GateRejected;
+            return rejection;
+        }
+
+        private async UniTask AddAfterRetry(string cellId, int priority, ISceneInstance previous, StreamingAttempt? observation)
+        {
+            if (!_retryWaits.TryGetValue(cellId, out var wait))
             {
-                if (observation != null) observation.Outcome = StreamingAddEnd.GateRejected;
-                return UniTask.FromException(rejection);
+                wait = new CancellationTokenSource();
+                _retryWaits.Add(cellId, wait);
             }
 
+            bool released;
+            try
+            {
+                released = await _scenes.RetryRelease(previous, wait.Token);
+                // 片付いたのと同時に離れた時も、出さない。
+                wait.Token.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException)
+            {
+                if (observation != null) observation.Outcome = StreamingAddEnd.Canceled;
+                throw;
+            }
+            finally
+            {
+                if (_retryWaits.TryGetValue(cellId, out var current) && ReferenceEquals(current, wait)) _retryWaits.Remove(cellId);
+            }
+
+            if (!released)
+            {
+                if (observation != null) observation.Outcome = StreamingAddEnd.Rejected;
+                throw new InvalidOperationException("The previous scene of cell '" + cellId + "' is still not released.");
+            }
+
+            if (_unreleased.TryGetValue(cellId, out var held) && ReferenceEquals(held, previous)) _unreleased.Remove(cellId);
+            // 待っている間に、枝が止まったかもしれない。
+            var rejection = RejectionOf(cellId, observation);
+            if (rejection != null) throw rejection;
+            await IssueAdd(cellId, priority, observation);
+        }
+
+        private UniTask IssueAdd(string cellId, int priority, StreamingAttempt? observation)
+        {
             var options = new SceneAddOptions { Priority = priority, TelemetryLevel = TelemetryLevel.Verbose };
             var request = _parent != null
                 ? _scenes.AddChild(_parent, cellId, default, options)
                 : _scenes.Add(cellId, default, options);
-            return observation == null ? request.AsUniTask().AsUniTask() : ObserveAdd(request, observation);
+            return HoldIfUnreleased(cellId, request.Instance,
+                observation == null ? request.AsUniTask().AsUniTask() : ObserveAdd(request, observation));
         }
+
+        /// <summary>出すか外すかが失敗した時、その個体の部分木に解放に失敗した物が残っていれば、次の要求のために控える。</summary>
+        private async UniTask HoldIfUnreleased(string cellId, ISceneInstance? instance, UniTask operation)
+        {
+            try
+            {
+                await operation;
+            }
+            catch (Exception ex) when (instance != null && LeavesUnreleased(instance, ex))
+            {
+                _unreleased[cellId] = instance;
+                throw;
+            }
+        }
+
+        private static bool LeavesUnreleased(ISceneInstance instance, Exception failure)
+            => failure is SceneReleaseFailedException
+               || (failure is SceneNotReadyException && instance is SceneInstance { ReleaseFailures: { Count: > 0 } });
 
         // Keep the outcome callback and its capture off the plain Add path.
         private static UniTask ObserveAdd(SceneRequest request, StreamingAttempt observation)
@@ -84,6 +163,7 @@ namespace OneStarMaker.Runtime.Streaming
             {
                 observation.DirectorObservationId = director.DirectorObservationId;
                 observation.InstanceSequence = instance.Sequence;
+                observation.Owner.Bound(observation);
             }
             observation.Outcome = StreamingAddEnd.Unknown;
             return request.AsUniTask(outcome => observation.Outcome = Classify(outcome)).AsUniTask();
@@ -113,9 +193,11 @@ namespace OneStarMaker.Runtime.Streaming
         /// 名前の最新の世代が、この backend の親の下に在る時だけ、その個体の <see cref="IScenes.Remove(ISceneInstance, System.Threading.CancellationToken, SceneRemoveOptions)"/> を出す。
         /// 別の親の個体（次の枝の同じ名前のセル）には何もせず完了する。完了はその個体の寿命の終わり
         /// （ロード中の個体は、走っている段の戻りの後に外れてから）。
+        /// 前の個体の片付けのやり直しを待っている要求が在れば、その待ちを取り消す（要求は取消で終わり、後から出ない。始めた片付けは続く）。
         /// </remarks>
         public UniTask RequestRemove(string cellId)
         {
+            if (_retryWaits.Remove(cellId, out var wait)) wait.Cancel();
             var instance = _scenes.Find(cellId);
             if (instance == null || !IsUnderOwnParent(instance))
             {
@@ -123,7 +205,7 @@ namespace OneStarMaker.Runtime.Streaming
             }
 
             var removal = _scenes.Remove(instance, default, new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });
-            return removal.AsUniTask().AsUniTask();
+            return HoldIfUnreleased(cellId, instance, removal.AsUniTask().AsUniTask());
         }
 
         /// <inheritdoc />

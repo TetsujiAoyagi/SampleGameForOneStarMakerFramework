@@ -73,7 +73,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             CaseStep[] treeReady = Concat(Add("P"), ToReady("R#0"), ToReady("M#0"), ToReady("P#0"));
             return new List<ContractCase>
             {
-                Case("add_already_withdrawn", dem, "SceneDirector.Instances.cs の Admit（取り消し済みの token）",
+                Case("add_already_withdrawn", dem, "05-scene.md §5.14 の受理（取り消し済みの token）",
                     AddWithdrawn("D"),
                     Expect("受理し、その場で取り下げで決着する", r => r.LastAddAccepted && Is(r.Outcomes("D#0")[0], KernelRequestOutcomeKind.Withdrawn)),
                     Expect("作った P と D は、段を 1 つも始めずに取り下げで終わる", r => r.AllEnded && r.Port.Instances.Count == 2
@@ -111,7 +111,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Expect("P は取り下げで終わる", r => r.I("P#0").Ended == KernelEndReason.Withdrawn && r.AllEnded && r.SlotFree("P"))),
 
                 // ── 拒否の理由が重なる時の順（指した親の解放の失敗 → 指した親の終わり → 近い祖先から順に、解放の失敗・離脱） ──
-                Case("reject_parent_release_failed_first", tree, "SceneDirector.TreeClosure.cs の CanAttachUnder",
+                Case("reject_parent_release_failed_first", tree, "05-scene.md §5.14 の「拒否の理由が重なる時」",
                     treeReady, Add("C"), ToReady("C#0"), Remove("R#0"), Retire("C#0"), Retire("P#0"), Retire("M#0"),
                     Done("P#0", Unload, ReleaseFailed),
                     Expect("P は解放に失敗したが、まだ終わっていない", r => !r.I("P#0").IsEnded && r.I("M#0").IsClosed),
@@ -120,14 +120,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Expect("P は ReleaseFailed で終わった", r => r.I("P#0").Ended == KernelEndReason.ReleaseFailed),
                     AddChildRejects("P#0", "C", KernelRejectReason.ReleaseFailed, "P")),
 
-                Case("reject_parent_ended_before_ancestors", tree, "SceneDirector.TreeClosure.cs の CanAttachUnder",
+                Case("reject_parent_ended_before_ancestors", tree, "05-scene.md §5.14 の「拒否の理由が重なる時」",
                     treeReady, Remove("R#0"), Retire("P#0"), Retire("M#0"), Done("M#0", Unload, ReleaseFailed), Done("P#0", Unload),
                     Done("P#0", KernelStage.PreLoadExit), Done("P#0", KernelStage.ScopeRelease),
                     Expect("P は普通に終わり、祖先の M は解放に失敗し、R は離脱の途中", r => r.I("P#0").Ended == KernelEndReason.ParentClosed
                         && r.Quarantined("M") && r.I("R#0").IsClosed && !r.I("R#0").IsEnded),
                     AddChildRejects("P#0", "C", KernelRejectReason.ParentEnded, "P")),
 
-                Case("reject_nearest_ancestor_first", tree, "SceneDirector.TreeClosure.cs の CanAttachUnder、SceneDirector.Instances.cs の ResolveNameOnlyParent",
+                Case("reject_nearest_ancestor_first", tree, "05-scene.md §5.14 の「拒否の理由が重なる時」と「名前だけの Add」",
                     treeReady, Remove("R#0"), Retire("P#0"), Retire("M#0"), Done("M#0", Unload, ReleaseFailed),
                     Expect("P は離脱の途中、M は解放に失敗、R は離脱の途中", r => !r.I("P#0").IsEnded && !r.I("M#0").IsEnded && !r.I("R#0").IsEnded),
                     AddChildRejects("P#0", "C", KernelRejectReason.ParentLeaving, "P"),
@@ -143,7 +143,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     AddChildRejects("P#0", "C", KernelRejectReason.ParentLeaving, "M"),
                     AddRejects("C", KernelRejectReason.ParentLeaving, "M")),
 
-                Case("reject_own_name_before_ancestors", tree, "SceneDirector.Instances.cs の Admit（名前だけの Add は、対象の名前の隔離を先に見る）",
+                Case("reject_own_name_before_ancestors", tree, "05-scene.md §5.14 の「拒否の理由が重なる時」（名前だけの Add は、対象の名前の隔離を先に見る）",
                     treeReady, Remove("P#0"), Retire("P#0"), Done("P#0", Unload, ReleaseFailed), Remove("R#0"),
                     Expect("P の名前は隔離され、M は離脱の途中", r => r.I("P#0").IsEnded && r.Quarantined("P") && r.I("M#0").IsClosed),
                     AddRejects("P", KernelRejectReason.ReleaseFailed, "P"),
@@ -174,7 +174,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Drain, Expect("全部が終わる", r => r.AllEnded)),
 
                 // ── scope の生成と、確保した後の失敗 ──
-                Case("scope_create_fails", dem, "SceneDirector.Loading.cs の scope の生成の catch",
+                Case("scope_create_fails", dem, "scope の生成の失敗。元は消えた旧 Director の Loading",
                     HoldCreate("D"), Add("D"), ToReady("P#0"), Done("D#0", Create, KernelStageResult.Failed),
                     Origin("D#0", "D#0/ScopeCreate"),
                     Done("D#0", KernelStage.ScopeRelease),

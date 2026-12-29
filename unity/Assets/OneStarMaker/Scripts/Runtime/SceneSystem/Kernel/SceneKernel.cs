@@ -328,6 +328,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Pump();
         }
 
+        /// <summary>
+        /// 隔離した名前の実体が消えたと、外が確かめた。空きに戻して真。隔離でない、解放に失敗した個体がまだ終わっていない、閉鎖の後なら、
+        /// 何もせず偽。隔離の時に、枠を待っていた個体は全部閉じているので、起こす相手は居ない（pump を回さない）。
+        /// </summary>
+        internal bool Reopen(int name) => !_disposed && _slots.Reopen(name);
+
         /// <summary>port が段の完了を返す。同期に返した時も処理待ちの列を通す。閉鎖の後は入口で捨てる。</summary>
         internal void Complete(KernelInstance m, KernelStage stage, KernelStageResult result)
         {
@@ -361,7 +367,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         /// <summary>
         /// 閉鎖の前半: 事実を書く。全部の個体が終わり、未決着の待ち手は閉鎖で決着し、以後の完了と入力は何も進めない。効果はまだ
-        /// 渡さない（呼び手はこの後で、走っている hook の取消を頼む。同期に戻った hook が中核を呼んでも、何も始まらない）。
+        /// 渡さない（呼び手はこの後で、閉鎖の token（<c>IScenes.Closed</c>）を取り消す。その中で同期に戻った hook が中核を呼んでも、何も始まらない）。
         /// 既に閉鎖されていれば偽で、何もしない。真なら、呼び手は必ず FinishDispose を呼ぶ。
         /// </summary>
         internal bool BeginDispose()

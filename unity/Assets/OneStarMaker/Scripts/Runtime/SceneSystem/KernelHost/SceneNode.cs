@@ -7,6 +7,7 @@ using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.ContentResolution;
 using OneStarMaker.Runtime.SceneSystem.Kernel;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
@@ -87,6 +88,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal bool BackendSceneLoaded;
 
         /// <summary>
+        /// SceneManager に既に在って、この個体が引き取った Scene（<see cref="BackendSceneLoaded"/> が false の時）。片付けはこれだけを外し、
+        /// 名前で引き直さない（同じ名前の別の Scene を外さない）。引き取っていなければ null で、外す物が無い。
+        /// </summary>
+        internal Scene? AdoptedScene;
+
+        /// <summary>
         /// 要求時解決の loader で読んだ時の記録。loader で読んだ時だけ入る。個体と同じ寿命なので、次に同じ名前で作った個体に
         /// 古い記録が付かない。
         /// </summary>
@@ -111,6 +118,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal void StoreFailure(KernelStage stage, Exception exception)
             => (_failures ??= new List<KeyValuePair<KernelStage, Exception>>(1)).Add(new KeyValuePair<KernelStage, Exception>(stage, exception));
 
+        /// <summary>最後に控えた例外（やり直した段は、同じ段の例外を複数持つ）。</summary>
+        internal Exception? LastFailure => _failures?[_failures.Count - 1].Value;
+
+        /// <summary>その段の、最初の例外。</summary>
         internal Exception? FailureOf(KernelStage stage)
         {
             if (_failures != null)

@@ -258,7 +258,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Done("A#0", KernelStage.PreLoadExit), Done("A#0", KernelStage.ScopeRelease),
                     Expect("A は取り下げで終わり、枠は空く", r => r.I("A#0").Ended == KernelEndReason.Withdrawn && r.SlotFree("A"))),
 
-                Case("preload_failure_runs_cleanup", one, "SceneDirector.Unloading.cs の取消の掃除（AfterUnload → ReleaseScene → Dispose）",
+                Case("preload_failure_runs_cleanup", one, "取消の掃除（AfterUnload → ReleaseScene → Dispose）。元は消えた旧 Director の Unloading",
                     Add("A"), Done("A#0", Pre, KernelStageResult.Failed),
                     Expect("次は PreLoad の出口", r => r.LastStarted("A#0") == KernelStage.PreLoadExit && r.Running("A#0", KernelStage.PreLoadExit)),
                     Expect("要求はまだ決着していない", r => r.Unsettled("A#0") == 1 && Is(r.Outcomes("A#0")[0], KernelRequestOutcomeKind.Pending)),
@@ -301,7 +301,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         && r.I("M#1").SlotTakenAt > r.I("M#0").EndedAt && r.I("L#1").SlotTakenAt > r.I("L#0").EndedAt)),
 
                 Case("tree_preload_before_physical_load", Defs.Of("P", "M:P:req", "N:P:req", "L:N:req"),
-                    "SceneDirector.Loading.cs の LoadSceneBase の再帰",
+                    "LoadSceneBase の再帰。元は消えた旧 Director の Loading",
                     Add("P"), Done("P#0", Pre), Done("M#0", Pre), Done("N#0", Pre),
                     Expect("P は実体のロードを始めていない（L の PreLoad は走っている）", r => !r.Started("P#0", Phys) && r.Running("L#0", Pre)),
                     Done("L#0", Pre, KernelStageResult.Failed),
@@ -342,21 +342,21 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         Expect("D は失敗で終わり、D の要求は失敗で決着する", r => r.I("D#0").Ended == KernelEndReason.Failed
                             && Is(r.Outcomes("D#0")[0], KernelRequestOutcomeKind.NotReady, KernelCloseReason.Failed)))),
 
-                Case("ondemand_child_starts_at_parent_active", dem, "研究 §8.3 の Δ6・Δ7（今の製品と違う事を意図した例）",
+                Case("ondemand_child_starts_at_parent_active", dem, "研究 §8.3 の Δ6・Δ7",
                     Add("D"), Done("P#0", Pre),
                     Expect("Δ7: D はどの段も始めていない", r => r.NoStageStarted("D#0")),
                     Done("P#0", Phys), Done("P#0", Logic), Done("P#0", View),
                     Expect("Δ6: P の OnStabled は始まって戻っておらず、D の PreLoad は始まっている",
                         r => r.Running("P#0", Stab) && r.Started("D#0", Pre))),
 
-                Case("addchild_starts_at_parent_active", dem, "研究 §8.3 の Δ6、SceneDirector.Loading.cs:665-671（今の製品と違う事を意図した例）",
+                Case("addchild_starts_at_parent_active", dem, "研究 §8.3 の Δ6",
                     Add("P"), Done("P#0", Pre), AddChild("P#0", "D"),
                     Expect("受理され、D の個体は P の個体の下に在り、どの段も始めていない", r => r.LastAddAccepted && r.ParentOf("D#0") == "P#0"
                         && r.NoStageStarted("D#0")),
                     Done("P#0", Phys), Done("P#0", Logic), Done("P#0", View),
                     Expect("Δ6: P の OnStabled が戻る前に D の PreLoad が始まる", r => r.Running("P#0", Stab) && r.Started("D#0", Pre))),
 
-                Case("initialize_self_remove_skips_loaded", one, "SceneDirector.Loading.cs:1554-1557、研究 §10.3（PR #309 の反例）",
+                Case("initialize_self_remove_skips_loaded", one, "研究 §10.3（PR #309 の反例）",
                     Add("A"), Done("A#0", Pre), React("A#0", PointKind.Initialize, Choice.RemoveSelf), Done("A#0", Phys),
                     Expect("OnLoaded は始まらず、OnPreUnLoaded は走る", r => !r.I("A#0").OnLoadedStarted
                         && r.Running("A#0", KernelStage.LogicExit)),
@@ -478,7 +478,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Expect("終わった P への 2 回目の Remove も、同じ結果で決着する", r => DisposedWithReleaseFailure(r, "P#0", 2)),
                     Expect("C への Remove も、部分木の解放の失敗を返す", r => DisposedWithReleaseFailure(r, "C#0", 1))),
 
-                Case("parent_removed_in_child_initialize", Defs.Of("P", "D:P:dem"), "SceneDirector.Unloading.cs:101-105（ロード中の撤去は Ready まで保留し、OnPreUnLoaded は来る）",
+                Case("parent_removed_in_child_initialize", Defs.Of("P", "D:P:dem"), "ロード中の撤去は Ready まで保留し、OnPreUnLoaded は来る。元は消えた旧 Director の Unloading",
                     Add("D"), ToActive("P#0"), Done("P#0", Stab), Done("D#0", Pre),
                     React("D#0", PointKind.Initialize, Choice.RemoveParent), Done("D#0", Phys),
                     Expect("OnLoaded は始まらず、OnPreUnLoaded が走る", r => !r.I("D#0").OnLoadedStarted && r.Running("D#0", KernelStage.LogicExit)),
@@ -492,7 +492,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Expect("D の SceneState は LoadCanceled の次が AfterUnloading", r => CanceledPath(r, "D#0")),
                     Expect("全部が終わる", r => r.AllEnded)),
 
-                Case("loaded_fails_after_close_no_exit", Defs.Of("P", "D:P:dem"), "SceneDirector.FailedLoadCleanup.cs:141-163（自分で例外を投げた Scene に OnPreUnLoaded は来ない）",
+                Case("loaded_fails_after_close_no_exit", Defs.Of("P", "D:P:dem"), "自分で例外を投げた Scene に OnPreUnLoaded は来ない。元は消えた旧 Director の FailedLoadCleanup",
                     Add("D"), ToActive("P#0"), Done("P#0", Stab), Done("D#0", Pre), Done("D#0", Phys),
                     Expect("D の OnLoaded が走っている", r => r.I("D#0").OnLoadedStarted && r.Running("D#0", Logic)),
                     Remove("P#0"), Done("D#0", Logic, KernelStageResult.Failed),

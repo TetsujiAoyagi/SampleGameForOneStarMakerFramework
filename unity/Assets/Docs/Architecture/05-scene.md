@@ -648,7 +648,7 @@ sceneDirector.OnSceneEvent
 
 - **写す物:** 管理集合の Scene の id と各 `SceneState`、個体の連番（`instanceSeq`）、その個体を対象か祖先の列に持つ受理済みで未決着の要求の数（`admittedRequests`）、閉じ始め（`closing`。自分か祖先が閉じているか、遅らせた `Remove` を持つ）、閉じている個体の部分木の残り（`subtreeRemaining`。自分を含む）、解放の失敗による隔離（`releaseFailed`）、遅らせた `Remove` が効くのを待つ id の全集合（行の `pendingUnload`）、遷移の履歴（新しい順の `{from, to}`）、`CanGoBack`。閉じ始めと部分木の残りは、戻らない hook の診断に使う（§5.14）。`parentReclaim` と `reserved` は常に `false` である（親の撤去や需要の消失を「予約」して後で外す、という状態は無くなった。項目は足すだけで消さない約束なので残す）。語彙は `SceneEvent` と同じ（id は `SceneIdentify` と同じ文字列、状態は `SceneState`）。
 - **観測は状態と寿命を変えない:** `SceneBase` を持つ個体の field を読むだけで、field に書かない、event を出さない、`SceneBase` の method・`GetLoadedScene`・`SceneResource` を呼ばない、履歴は列挙だけ。main thread で await を挟まずに読むので、1 回の写しは一つの時点の値で、操作の途中の状態（`PreLoading`、`LoadCanceled` など）はそのまま写る。要求された時だけ作り、継続して作らない（pull）。`OnSceneEvent` も購読しない。
-- **存在の意味:** 写しに載るのは `SceneBase` を持つ個体で、factory が戻った時（PreLoad の前）から、名前の枠を空けた時（`Removed` / `CancelCleanedUp` の直前）まで。受理しただけで親や旧い世代を待つ個体は載らない。解放に失敗した個体は、閉鎖まで残る。通知は状態を書いた後に出るので、通知の中で読んだ写しは、その通知の状態と同じか、それより先の状態である。`AfterUnloading` は単独の `StateChanged` を持たず `Removed` に載る。`CancelCleanedUp` は `LoadCanceled` の状態を載せて出る。event だけで写しの状態や所属を正確に再構成できることは確かめていない。Unity のロード済みの全 Scene とは別の集合である。
+- **存在の意味:** 写しに載るのは `SceneBase` を持つ個体で、factory が戻った時（PreLoad の前）から、名前の枠を空けた時（`Removed` / `CancelCleanedUp` の直前）まで。受理しただけで親や旧い世代を待つ個体は載らない。解放に失敗した個体は、やり直しが成功して名前が空くか、閉鎖まで残る。通知は状態を書いた後に出るので、通知の中で読んだ写しは、その通知の状態と同じか、それより先の状態である。`AfterUnloading` は単独の `StateChanged` を持たず `Removed` に載る。`CancelCleanedUp` は `LoadCanceled` の状態を載せて出る。event だけで写しの状態や所属を正確に再構成できることは確かめていない。Unity のロード済みの全 Scene とは別の集合である。
 - **履歴:** 遷移の層の `History`（§5.5）。寿命の段（旧い個体の終わりと新しい個体の Ready）が両方成立した遷移だけが積む（`from` が無い遷移は積まない）ので、遷移の途中や、寿命の段が失敗した遷移の後には entry が増えない（Hide だけが失敗した遷移の entry は確定している）。`GoBack` の成功で減り、`ClearHistory` と Director の閉鎖で空になる。最大 8 件で、超えると最古の entry が黙って捨てられる。項目と形は SS-4 の前と同じで、entry が載る時点だけが変わった。
 - **Dispose 済みの SceneDirector は扱わない。** initializer の `ReleaseAll` が SceneDirector の参照を null に戻すことに依存する。
 
@@ -736,6 +736,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 | `IScenes.Add(identity, ct, options)` | 名前で Scene を出し `SceneRequest` を返す。祖先と `NecessaryAlways` / `IncrementalAlways` の子は木の定義から Framework が作る。同じ名前の個体が生きていて合流を閉じていなければ合流する。`ct` はこの要求の取り下げで、他の要求や木の需要が残れば生成は続く |
 | `IScenes.AddChild(parent, identity, ct, options)` | 親の個体の下に直接の子を出す。親か祖先が閉じた後・親が終わった後は受理しない（`Rejected`） |
 | `IScenes.Remove(scene, ct, options)` / `Remove(identity, ct, options)` | 個体を外し `SceneRemoval` を返す。撤去の権限は呼び出しの中で行使され、その時点の部分木（受理済みの要求とロード中の子孫を含む）が閉じる。await は部分木の全部とその個体が終わるまで待つ（下の「木を閉じる」）。`ct` は待ちをやめるだけで撤去を止めない。名前の形は呼び出しの時点の `Find` を外し、無ければ `Reason = None` を返す。`options`（`SceneRemoveOptions`）は撤去の span の水準（`TelemetryLevel`、既定は `Summary`）だけを持ち、その世代への最初の `Remove` の値が、その撤去の行と span に効く。後から来た別の値は効かない |
+| `IScenes.RetryRelease(scene, ct)` | 解放に失敗して残った個体の片付けをやり直す。渡した個体とその子孫が対象で、終わった個体も渡せる。全部片付いて名前が空けば真、まだ残るか閉鎖なら偽（下の「解放の失敗のやり直し」）。この Director が作っていない個体は `ArgumentException` |
 | `IScenes.Find(identity)` | その名前の最新の世代で終わっていない物（撤去中でもありうる）。無ければ null |
 | `IScenes.Closed` / `Events` | Director の閉鎖（閉鎖の後も取消済みとして読める）と、個体を運ぶ通知（§5.12） |
 | `ISceneInstance` | 1 つの個体。`Identity`、`Parent`、`Sequence`（観測用の連番。照合には参照を使う）、`HasReachedReady`、`IsClosing`、`IsAvailable`、`IsServicePublished`、`WhenReady`（bool、例外を投げない）、`WhenEnded`（`SceneEnd`、例外を投げない）、`TryGetService<T>` / `WaitService<T>`。撤去の権限・所有権・参照カウントは持たない |
@@ -778,9 +779,15 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - **閉じた後に戻った失敗。** 撤去が待たない `OnStabled`・`ViewIn` や、閉じた後に戻った段の例外は、結果を変えず、ログに 1 回出す（`OperationCanceledException` は出さない。閉じた個体の hook の正しい終わり方である）。
 - **失敗の 3 分類。** 撤去の中の失敗は次の 3 つに分け、閉じた理由に依らず同じ規則で扱う。
   - **片付けの code の例外（Game の code）。** `OnPreUnLoaded`・`OnAfterUnLoaded`、UIView の ViewOut、取消の callback（`CancellationTokenSource.Cancel` の中で投げる Game の callback）、Game が override する `SceneBase.Dispose(bool)` の例外は、Director のログに例外ごとに 1 回（identity・`Sequence`・どの片付けか）出し、撤去を止めない。投げた個体も兄弟・祖先・子孫も、Framework の資源の解放と終端まで進み、終わりの理由は変えない。`Remove` は正常に戻る。投げた片付けの残りは実行されないので、その Scene が自前で確保した物は漏れうる。終わりは利用者の独自の資源が全部解放された証明ではない。
-  - **実体の解放の失敗（Framework の資源）。** Unity の Scene の unload か `IAssetManagement.ReleaseScene` が投げた個体は、残りの片付けを行わず、子の全部が終わった後に `ReleaseFailed` で終わる（`HasReachedReady` は保ち、`Failure` に元の例外）。`Removed` の通知は出さない。名前は、失敗した時点で隔離される: 同じ名前の Add は世代を作らず `Rejected(ReleaseFailed)`、旧い世代の終わりを待っていた世代は `CleanupFailure` 付きの `SceneNotReadyException` で終わる。兄弟と祖先は終わりまで進む。自動の再試行と、隔離を解く手段は無い。隔離した名前は Director の閉鎖と、その後の `ReleaseAll`（§5.8）で片付く。
+  - **実体の解放の失敗（Framework の資源）。** Unity の Scene の unload か `IAssetManagement.ReleaseScene` が投げた個体は、残りの片付けを行わず、子の全部が終わった後に `ReleaseFailed` で終わる（`HasReachedReady` は保ち、`Failure` に元の例外）。`Removed` の通知は出さない。名前は、失敗した時点で隔離される: 同じ名前の Add は世代を作らず `Rejected(ReleaseFailed)`、旧い世代の終わりを待っていた世代は `CleanupFailure` 付きの `SceneNotReadyException` で終わる。兄弟と祖先は終わりまで進む。隔離は、下の「解放の失敗のやり直し」が成功した時に解ける。やり直さなければ、Director の閉鎖と、その後の `ReleaseAll`（§5.8）で片付く。Unity の Scene が消えたかは、どのロードの経路でも `Scene.IsValid()` で決める（`UnitySceneUnload`）。Unity は、残り 1 つの Scene や、別の unload が走っている Scene では unload を始めず、その間も Scene は残るので、失敗になる。
   - **Director の閉鎖。** 下の「閉鎖」。
 - **部分木の結果。** 部分木の中に `ReleaseFailed` で終わった個体（先に隔離されていた個体を含む）が 1 つでもあれば、`Remove` は `SceneReleaseFailedException` で失敗し、`Failed` に全部を持つ。同じ世代への `Remove` は、何度・いつ await しても（終わりの後でも）同じ結果を返す。作り直した次の世代には伝わらない。
+- **解放の失敗のやり直し（`IScenes.RetryRelease`）。** 渡した個体とその子孫のうち、解放に失敗して残っている全部の片付けを、深い個体から順にやり直す。渡す個体は、終わっていても、生きている祖先でもよい（`SceneReleaseFailedException` を受けた `Remove` の相手をそのまま渡せる）。
+  - 失敗した段から始め、済んだ段は繰り返さない（unload → asset の返却 → `SceneBase` の破棄 → 名前が空く）。`OnAfterUnLoaded` は呼ばない。次の frame から始まり、失敗した個体がまだ子の終わりを待っていれば、終わってから始める。
+  - 真は、対象が全部片付いて名前が空いた事（対象が初めから無い時も真）。偽は、まだ残っているか、Director が閉じた事。失敗は例外にせずログする（同じ失敗が続く間は初めの 1 回）。途中の 1 つの失敗で、残りの対象を止めない。
+  - 1 つの個体の片付けは同時に 1 本で、後から頼んだ者も同じ結果を受ける。`ct` は待ちだけをやめる。やり直しの間、名前は隔離のままである。
+  - 終わった個体の `WhenEnded` と、決着した `Remove` の結果は変わらない。まだ終わっていない祖先の、後の `Remove` は正常に終わる。
+  - いつ・何回やり直すかは呼び手が決める。自動のやり直しは無い。標準の streaming backend は、次にそのセルを要求した時にやり直す（[§21](21-scene-streaming.md)）。
 - **`Remove` の正常な戻りは、その個体と部分木の全部が正常に終わった事を表す。** 正常な撤去では、終わりの時に Scene が所有する資源の解放は済んでいる。
 
 ### 親子と service
@@ -836,6 +843,6 @@ SceneDirector の閉鎖後に AssetManagement まで戻ってきたロードに�
 
 - SampleGame の Scene の発行元: 季節の枝（季節・源流・距離のセル・companion・major Event。親の個体を指す `AddChild` と個体の `Remove`。[§21](21-scene-streaming.md) の「シーンツリー構成」）、ダイアログの開閉（`HpGaugeScene` の `AddChild`、`ConfirmDialogScene` の `Remove(Self)`）、`PlayerScene` の `WaitService`。画面の切替（`SceneFlow`・`TitleScene`・`HomeScene`・`ResultScene`）は遷移の層（§5.5）を使い、外す Scene を自分か自分の祖先の個体で指す。起動処理は internal の `StartupSceneRequests` を通して出す（[04 章](04-app-startup.md#起動処理が出す-scene-の要求)）。`InGameUI`・`ResultScene`・`MajorEventStartBinder` は親の service を `GetLoadedScene` で引く（発行元ではない）。
 - 遷移の結果は遷移の層の `SceneTransitionResult` で読む（§5.5）。重なった遷移の待ち合わせ（拒否でなく待つ）は無い。個体の Ready は Update の活性化・入力・描画の開始を意味しない。
-- 解放の失敗からの回復（再試行、隔離した名前を解く手段）は無い。`NecessaryAlways` の子の解放が失敗すると、その名前の隔離で親の名前の次の世代の生成も `Failed` になる（親の名前を作り直せるのは、失敗した子が `OnDemand` の時だけ）。
+- 解放の失敗は、呼び手が `RetryRelease` を呼ぶまで残る。`NecessaryAlways` の子の解放が失敗すると、その名前の隔離が解けるまで、親の名前の次の世代の生成も `Failed` になる（失敗した子が `OnDemand` なら、親の名前は作り直せる）。戻らない unload は、やり直しでは解けない。
 - 戻らない hook を持つ個体を見限る口は公開していない（中核は規則を持つ）。
 - 外部の独自 backend と全プラットフォームは確かめていない。
