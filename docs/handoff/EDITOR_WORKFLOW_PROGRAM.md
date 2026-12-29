@@ -22,7 +22,7 @@
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（延期中）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
-  - 次の Phase・役割: S5-d2 に着手する時の Phase A 主担当（§5）。S5-e は独立。
+  - 次の Phase・役割: S5-d2 に着手する時の Phase A 主担当（§5）。S5-e の Phase A は独立。実装の重複は S5-e の HANDOFF で判断する。
   - 次の作業: S5-d1 の公開 API と内部可視性の境界を入力として、Play 入口の移設と fixture の検証計画を作る。
   - 引き継ぐ commit: 着手時の `develop`。S5-d1 の実装と確認は PR #379。
   - 必要な権限: なし（文書だけを変える）。
@@ -142,7 +142,7 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 
 ## 5. スライス列
 
-順序: S5-a → S5-b → S5-c（S5-c1 → S5-c2。2026-12-17 に S5-c1 の A1 が分けた。理由は S5-c1 の HANDOFF §2 のスライス分割の判断）→ S5-d。S5-e は独立で、いつでも。HANDOFF 名は着手の時に決める（下は候補）。名前を `S5-1` からにしないのは、上位の program に「S5-0」（完了）と「S5-1（owner の仮の置き場）」が既にあるため。
+順序: S5-a → S5-b → S5-c（S5-c1 → S5-c2。2026-12-17 に S5-c1 の A1 が分けた。理由は S5-c1 の HANDOFF §2 のスライス分割の判断）→ S5-d。S5-e の Phase A は独立。実装順は S5-e の HANDOFF で決める。HANDOFF 名は着手の時に決める（下は候補）。名前を `S5-1` からにしないのは、上位の program に「S5-0」（完了）と「S5-1（owner の仮の置き場）」が既にあるため。
 
 | 順 | スライス | 答える問い | risk | 開始の条件 | gate（次へ進む最低条件） |
 |---|---|---|---|---|---|
@@ -151,11 +151,11 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 | S5-c1 | 状態の読み口・表示・拒む時の次の操作（`PLAY_STATE_VIEWS`、A1 で S5-c から分けた。2026-12-17） | 経路・宣言・content の版・取得の出所・pin・選んだ base・cache の設定を 1 つの読み口が policy と record を分けて返し、窓と GameView が同じ物を表示し、確かめていない事を確かめた値として見せず、拒む全ての理由が次の操作を言うか（G2 のうち cache の明示の操作を除く部分） | normal | S5-b の Phase D | 元の S5-c の行の gate のうち、読み口の全ての欄が少なくとも 1 つの表示に出る事の機械の確認、policy と record の区別、GameView の中で版を読める事、進捗・失敗・未確認を正常の値や 0 として表示しない事、拒む全ての理由に次の操作の文がある事、互換な候補が無い時だけ Build を 1 回促す事（D3・D7・M-04。挙動を変える部分の差分と test）、menu の root を 1 つにする事。実装と判定は PR #307 に記録。製品契約は [Architecture §35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md#play-の状態を読む) |
 | S5-c2 | cache の観測と明示の操作（候補 `CACHE_EXPLICIT_OPERATIONS`、A1 で S5-c から分けた） | cache の中身を取得の途中でも観測でき、`Trim`・`Clear`・`Verify`・`Evict`・予算・根の解除を表示から既存の lease・policy・実行前の再確認を経由して呼べ、操作の結果と観測の結果を分けて返し表示するか（G2 の残り） | A1 が決める（Framework の `ContentCacheStore` の API と lock の契約を変えるなら `high` を検討する） | S5-c1 の Phase D | 元の S5-c の行の gate のうち、cache の `Trim`・`Clear`・`Verify` と `Evict`・予算・根の解除を表示から呼べる事（CONTENT_CACHE_STRATEGY §9.3）、表示が直接 store を消さない事、**操作の結果**（entry ごとの消した・`DeferredBusy`・守った・判定できなかった・失敗した）と**観測の結果**（読みが `Busy` で取れなかった）を分けて返し分けて表示する事、取得の途中でも観測でき `Busy` を許す事、観測値は削除の許可ではない事、回収と隔離を 1 件ごとに log の 1 行に出す事。S5-c1 の A1 の調査で分かった Framework の欠け（観測の `Busy` が例外、`Protected` が一度も出ない、`CapacityHolders` に公開の読みが無い、`Trim` が API に無い、entry の使用中の印が無い、entry ごとの log が無い、`Evict` が lock を全区間握る、戦略の文書 §2.4 (3) の「待たずに Busy」は今の 10 秒の待ちと食い違う）を A1 の入力にする。読み口の cache の欄（S5-c1 は設定と保持の宣言の結果だけ）を広げる |
 | S5-d | Framework への移設と公開面（候補 `PLAY_ENTRY_RELOCATION`） | 入口が Framework にあり、SampleGame を参照しない host が登録 1 つで Play に入れ、SampleGame の挙動が変わらないか（G3） | high | S5-c2 の Phase D | SampleGame を参照しない fixture の host（宣言 1 つ、Scene 2 つ、SceneResourceMap）が、public の型だけで登録し、出口（§7 D-1）の経路で Play に入り、同じ読み口で由来を読む。fixture は SampleGame と**違う値**を使う: config の path、環境変数の接頭辞、宣言と Scene の名前、表現の policy、S5-d が host に渡させると決めた成果物の root。SampleGame の値を複製しただけの fixture は一般化の誤りを検出しないので、gate を満たさない。**public だけで組める事**: fixture の host は SampleGame を参照せず、Framework の `InternalsVisibleTo` を production でも test assembly でも使わない。この条件で Built + local edits（通常の base と単位の base のうち、S5-d が公開すると決めた物）が、public の登録だけで上書きの接続と計画まで到達する事を test で確かめる。実 Play は D-1 のとおり Source と Built に限り、4 経路に広げない。Built + open scenes は既存の実証と非退行、必要なら fixture の側の接続の test でよい。local edits が SampleGame 専用のまま残るなら、G3 の「OSM の利用者の入口」を縮めるので、owner の別の裁定を要する。未採用から使えるへの対照（§4.1）を実 Editor で 1 回取る。`Materialization` と `Selection` の `InternalsVisibleTo` から `SampleGame.DependOnAll.Editor` が消え、contract-audit が戻りを検出する。S5-b でログ定数を共有するために置く `OneStarMaker.Editor` の `InternalsVisibleTo("SampleGame.DependOnAll.Editor")` と一時転送型も撤去し、移設した機構が Runtime の定数を直接参照できることを確認する。SampleGame の 4 経路と streaming の case が非退行。public にするのは host が触る型（登録、読み口、record の読み、取得・pin・cache の明示の操作の呼び手）だけで、機構は internal のまま移す。asmdef の配置は §7、X7 は §3 のとおり。test の置き場は d2 の A1 で決める |
-| S5-e | pin を書く道具と hook の例（候補 `PIN_WRITER_AND_HOOK`） | VCS を使う人と使わない人が同じ policy で動き、core が VCS を知らないままか（U7、D8） | normal | いつでも（C# の入口の置き場に依らない。依頼の file と pin の file の形と `tools/content-acquire-request.ps1` だけに依る）。Editor を閉じた batch の入口が S5-b・S5-d の API の形に依るなら、並行してよいかを A1 で確かめ直す | pin の file を、他の entry を失わずに書く道具。未知の key の扱いを決める。pin を書いてから依頼を書く順を道具が守る。Editor を閉じたまま取得を済ませる batch の入口。hook から呼ぶ例 1 本（どの VCS かは §7 D-2）。Runtime と Framework の core が VCS を参照しない事を contract-audit の検査にする。**手動と自動が同じ policy である事:** hook と batch の取得が、手動の取得（Play の入口と `tools/content-acquire-request.ps1`）と同じ取得と選択の契約を通る事を、接続の証拠（同じ入口を呼ぶ）と代表の対照（同じ pin と依頼から、手動と hook・batch が同じ base を選ぶ）で示す。具体は A1 |
+| S5-e | [pin を書く道具と hook の例](PIN_WRITER_AND_HOOK.md) | VCS を使う人と使わない人が同じ policy で動き、core が VCS を知らないままか（U7、D8） | normal | Phase A は随時。batch の依頼処理と契約検査が S5-d2 と重なるため、Phase B は S5-d2 の Phase D 後。 | pin の file を、他の entry を失わずに書く道具。未知の key の扱いを決める。pin を書いてから依頼を書く順を道具が守る。Editor を閉じたまま取得を済ませる batch の入口。Git と SVN の更新後に呼ぶ例（§7 D-2 の追記）。Runtime と Framework の core が VCS を参照しない事を contract-audit の検査にする。**手動と自動が同じ policy である事:** hook と batch の取得が、手動の取得（Play の入口と `tools/content-acquire-request.ps1`）と同じ取得と選択の契約を通る事を、接続の証拠（同じ入口を呼ぶ）と代表の対照（同じ pin と依頼から、手動と hook・batch が同じ base を選ぶ）で示す。具体は A1 |
 
 ### S5-d の分割（2026-12-29、A3 統合案）
 
-§5 の S5-d 行を **d1 → d2** で満たす。G3 と D-1 の出口は d2 の Phase D。どちらも high。S5-e の独立性は変えない。
+§5 の S5-d 行を **d1 → d2** で満たす。G3 と D-1 の出口は d2 の Phase D。どちらも high。S5-e の計画は並行できる。共通ファイルの実装順は S5-e の HANDOFF を参照。
 
 | 順 | 問いと出口 | 前提 |
 |---|---|---|
@@ -187,7 +187,7 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 
 ## 6. 対象外
 
-Android・iOS の Player と target の固定（S4-5）、検証済み content の CI の publish（U9）、X6（§3）、Workset と SVN の実装（§7 D-2）、Player の中の観測、Play の前の検査を軽くする事（owner の裁定を経る別の話）、別の機械での onboarding（§5 の README の段落）。
+Android・iOS の Player と target の固定（S4-5）、検証済み content の CI の publish（U9）、X6（§3）、Workset と SVN サーバーの構築（§7 D-2）、Player の中の観測、Play の前の検査を軽くする事（owner の裁定を経る別の話）、別の機械での onboarding（§5 の README の段落）。
 
 ## 7. owner の判断
 
@@ -198,6 +198,8 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | D-1 | S5-d の出口で何を保証するか | fixture の host が、実 Editor の Play で経路 Source と Built に入り由来を読める事。Built + local edits は、fixture の host が public の登録だけで（SampleGame も `InternalsVisibleTo` も使わずに）上書きの接続と計画まで到達する事を test で示す。Built + open scenes は既存の実証と SampleGame の非退行で示す（機構は同じ code なので、fixture での実 Play を 4 経路に広げない） | 4 経路とも fixture の実 Play を求めるなら、fixture に上書きの build と編集の手順が要り、S5-d の検証が約 2 倍になる。出口を置かないなら、「入口は Framework」が SampleGame でしか確かめられない |
 | D-2 | 上位の program の S5 の行の目的語「Workset checkout」をどうするか | Workset と SVN は S5 で作らない（code に無い。D8 のとおり VCS は任意の adapter で、手動の checkout と同じ policy で済む）。hook の例は、この repo で test できる git で 1 本作る | SVN の例を求めるなら、S5-e に SVN の環境と、何を checkout の単位にするかの定義が要る |
 | D-3 | この文書の期限 | 2027-02-28。計画の期限で、実装の納期ではない。上位の program の期限（2026-12-31）は、S5 をこの文書へ分けた残り（S4 の未完の行）で判断する | — |
+
+**D-2 の追記（2026-12-29、owner の S5-E 着手指示）。** Git の例に加え、SVN の checkout/update 後に同じ入口を呼ぶクライアント側の例を S5-E に含める。当面の SVN リポジトリは同じ PC の別フォルダへ置く。リポジトリと working copy を分け、検証も同じ構成で行う。Workset は対象外。更新単位・検証・S5-D2 との実装順は [S5-E HANDOFF](PIN_WRITER_AND_HOOK.md) に置く。
 
 担当が決めた事（異議があればその項目だけ指してほしい）:
 
