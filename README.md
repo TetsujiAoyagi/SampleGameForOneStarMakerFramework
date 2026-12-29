@@ -134,6 +134,7 @@ pwsh tools/run-tests.ps1 -UnityExe "C:\Program Files\Unity\Hub\Editor\6000.6.9f1
 │       └── Docs/Architecture/   設計ドキュメント
 ├── tools/
 │   ├── DebugStudio/             .NET 8 デスクトップデバッグツール
+│   ├── SourceAssets/            職種と設定で、Git・SVN から元アセットだけを取得するツール
 │   └── Artifacts/, Harness/     開発用の成果物保存と作業の記録
 └── docs/                        目標・現況仕様・進行中の作業台（handoff）
 ```
