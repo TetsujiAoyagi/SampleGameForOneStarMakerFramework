@@ -372,8 +372,8 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 | S4-5 | Player で単位に分けた revision を使い、Android・iOS の Player に上書きを載せる（後続の HANDOFF 名は A1 で決める） | Windows の明示起動と要求時供給は S4-5a、初回 Scene 後の先読みと入場待ちは S4-5b。残作業の出所と実測範囲は「S4-5a から移送した入力」「S4-5b から移送した入力」、分担・開始条件は直下の各行、完了条件は [S4-5 の残りの進め方](#s4-5-の残りの進め方) を正とする | Q2 | high | S4-2 の後で、着手の時期は owner が決める |
 | S4-5a | 遊べる Windows Player で単位に分けた revision を起動する（PR #305、2026-12-24、A3 revision 5） | 同一 PC の Player（IL2CPP、Managed Stripping High、非 development）で bootstrap の組を登録し、要求時に loopback HTTP から単位を取得・検証・登録する。owner は別途 publish した revision の明示起動を開発・検証に限って承認した | Q2 | high | ローカル実機では bootstrap の登録、2 単位の HTTP 取得・登録、破損単位の拒否を観測した。owner が承認したローカル相当の判定と独立証拠監査で AC1〜AC11 の条件と M1〜M6 の検出を確認し、同じ実装 SHA で全回帰ゲートを通過した。契約は [04 章 §4.7](../../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、観測と取得条件は [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-で単位に分けた-revision-を起動取得する600069f1)。後続は「S4-5a から移送した入力」 |
 | S4-5b | 遊べる Windows Player の先読みと入場待ち（PR #343、A3 revision 4） | 初回 Scene 後に単位を先読みし、SampleGame は Title で全単位の登録を待つ。取得失敗・時間切れは Title から再試行できる | Q2 | high | 限定 EditMode、M1〜M8、同一 PC の Windows Player 実機、独立証拠監査、グラフィックス有効の全回帰を確認。契約は [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)、ローカル実測は [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1)。残りは「S4-5b から移送した入力」 |
-| S4-5P-A | Android の事前測定 | 製品を変えずに端末で起動・書き込み・通信・観測ができるか | Q2 | normal | Android の機材と権限が揃い次第。制約と未測定点を h・s へ渡す |
-| S4-5P-I | iOS の事前測定 | 同じ操作を署名済みの実機で観測できるか | Q2 | normal | iOS の機材と資格が揃い次第。制約と未測定点を h・s へ渡す |
+| S4-5P-A | Android の事前測定 | 製品を変えずに端末で起動・書き込み・通信・観測ができるか | Q2 | normal | Android の機材と権限が揃い次第。制約と障害の再現手順を h・s、h-A・s-A、i へ渡す |
+| S4-5P-I | iOS の事前測定 | 同じ操作を署名済みの実機で観測できるか | Q2 | normal | iOS の機材と資格が揃い次第。制約と障害の再現手順を h・s、h-I・s-I、j へ渡す |
 | S4-5k | Windows の native SHA-256 | IL2CPP で検証結果と失敗時の扱いを保ち、所要を減らせるか | Q2 | normal | a の後。採否を独立に決める |
 | S4-5f1 | 別 PC からの初回取得 | X で作った Player を Y で動かし、不足分だけを X から取得できるか | Q2 | normal | a・b の後、2 台と LAN が揃えば開始。c・d は待たない |
 | S4-5c | cache の保持と回収 | 渡された置き場で最後の起動成功を守り、終了途中の残骸を安全に回収できるか | Q2 | high | b・S5-c2（PR #368）の後。起動・回収・再起動の表を満たす |
@@ -381,11 +381,15 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 | S4-5e | 単位の base への上書き | 残りの単位を追加しても編集と描画が保たれるか | Q2 | high | d の後。S5-d と入口の変更を重ねない |
 | S4-5f2 | 再起動時の利用 | 先に取得した単位を再起動で再利用できるか | Q2 | normal | c・f1 の後。保持された本体の再取得が 0 件 |
 | S4-5g | 実回線の切断と復帰 | 切断後に同じ Title から一度だけ入場できるか | Q2 | normal | c・f1 の後。Y が単独で回線を復元できること |
-| S4-5m | 上書き付きの結合確認 | 通信が復帰しても編集を保って入場できるか | Q2 | normal | e・g の後。上書き付きで f1 と g の入場再試行を通す |
-| S4-5h | target と起動設定 | build 対象を照合し、端末へ起動設定を渡せるか | Q2 | high | a と対象 OS の事前測定の後。d の完了は不要 |
-| S4-5s | 置き場と排他の実装 | Windows の保護条件を保ったまま OS ごとに置き場・lock・lease を差し替えられるか | Q2 | high | c と対象 OS の事前測定の後。既存の Windows 試験と対象 OS の実装を確認 |
-| S4-5i | Android の実機検証 | Android で回収と上書き付きの復帰が成立するか | Q2 | high | P-A・Android 分の h・s・共通の m の後。実機で c・m を確認 |
-| S4-5j | iOS の実機検証 | iOS で回収と上書き付きの復帰が成立するか | Q2 | high | P-I・iOS 分の h・s・共通の m の後。実機で c・m を確認 |
+| S4-5m | 上書き付きの結合確認 | X の base に Y の編集を重ね、切断を経ても Y の Player で遊べるか | Q2 | normal | e・g の後。d の互換判定、初回取得と復帰後の描画を確認 |
+| S4-5h | target と起動設定の共通部分 | build 対象と実行対象を照合し、Windows の起動を保てるか | Q2 | high | a 完了、かつ P-A・P-I の少なくとも一方を測定済み。Windows と合成入力で確認 |
+| S4-5s | 置き場と排他の共通部分 | Windows の保護条件を保ったまま置き場・lock・lease を差し替えられるか | Q2 | high | c 完了、かつ P-A・P-I の少なくとも一方を測定済み。Windows の既存試験と c を通す |
+| S4-5h-A | Android の設定 | Android 向けの target・予算・設定を渡せるか | Q2 | high | h・P-A の後。Android で照合と拒否を確認 |
+| S4-5s-A | Android の cache | app 専用領域で所有と排他を保てるか | Q2 | high | s・P-A の後。Android で生存判定と保護を確認 |
+| S4-5h-I | iOS の設定 | iOS 向けの target・予算・設定を渡せるか | Q2 | high | h・P-I の後。iOS で照合と拒否を確認 |
+| S4-5s-I | iOS の cache | 書き込み先で所有と排他を保てるか | Q2 | high | s・P-I の後。iOS で生存判定と保護を確認 |
+| S4-5i | Android の実機検証 | Android で回収と上書き付きの復帰が成立するか | Q2 | high | h-A・s-A・m の後。P-A で操作と観測が成立した上で c・m を確認 |
+| S4-5j | iOS の実機検証 | iOS で回収と上書き付きの復帰が成立するか | Q2 | high | h-I・s-I・m の後。P-I で操作と観測が成立した上で c・m を確認 |
 | S5-0 | 完了（2026-11-23、Phase D。判定 C は GO（Unity Hub が動いたままの全 EditMode 回帰が 1 run で failed 0。再試行は 3 回効き、どれも 2 回目で通った）、C' は 1 巡目で阻害する指摘なし。PR #210）。staging の移動の再試行の条件と上限は [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) の coordinator の公開と「配信用 transport の公開境界」、後片付けの失敗と `PlayerBuildPublisher` は同じ章の「BuildSystem の後続」、原因の観察は [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の「別に観察したこと」。Runtime の `ContentInstaller`・`ContentCacheStore` の移動は下の「S5-0 から移送した入力」 | 全 EditMode 回帰を 1 回の run で failed 0 にできるか（coordinator の staging → final の `Directory.Move` の access denied の原因を特定して直す）。再利用の記録の別名の file を、削除の失敗でも残さないか | — | normal | **J1（S3-4b の判定 C）:** 全 EditMode 回帰 3 回で毎回 2〜4 件、`BuildContentCoordinator.Build` の staging → final の `Directory.Move`（`TestResults\bs3-fixture\…\staging\<identity>`）が `IOException: Access to the path … is denied` になった。落ちる test は毎回違い（`ContentOverlayBuildAndReuseTests`・`OverlayRegistrationIntegrationTests`・`SourceClosurePublishTests`）、どれも他の回では通った。build を伴う test が増えた今の全 EditMode では、1 回の run で failed 0 を得にくい（S0-a・S3-1・S3-2 の同じ形の記録は下の「BuildSystem 側の入力」）。**J1 の調査（2026-11-23）:** 掴んでいた相手は、変更の通知を受けて新しい file を開く user mode の監視である。Unity Hub（登録した project `D:\repositories\unity\unitySample` の親として `D:\repositories\unity` を再帰で監視する。Hub の `projects-v1.json` の `containingFolderPath`）と、repo の root を監視する ChatGPT（Codex の desktop app）が、staging に作られた file・directory を 1 つずつ属性の読み取りと列挙のために開いては閉じる。Process Monitor の記録では、失敗 47 回の全てで移動の直前 0.2〜4 ms に両者のこの open があり、4 回は移動の時点で中の file を開いたままだった。残る 43 回は直前に閉じた後の失敗で、閉じた後に何が参照を持っていたかは見ていない（close の完了を出す詳細の記録を取っていない）。仮説の (1) 同じ Unity process・(2) asset pipeline・(3) 子 process には当たらない（Unity を起動しない pwsh の再現で同じ失敗が出る）。Defender でもない。除外は repo ではなく `D:\repositories\unity`（2026-11-15 に追加。Defender の操作 log の 5007）で、失敗する範囲と一致したのは Unity Hub の監視の範囲と同じだからである。除外の前の run（11-13）にも同じ失敗があり、除外されていない場所では Defender（MsMpEng）が file を開くが失敗は 0 だった。Windows Search の索引は repo を含まない。**再現の条件:** Unity は要らない。pwsh で小さい file 7 個の directory を複写し、すぐに `MoveFileEx` で同じ volume の別名へ移すと、`D:\repositories\unity\` の下では 1,000 回あたり 35〜100 回が ERROR_ACCESS_DENIED になり、ほぼ全てが直後の移し直しで通る。監視の無い `D:\repositories\` の直下・C: の temp・別の git repo では 0。監視の外でも、変更の通知ごとに file を開いて閉じる監視を自作して置くと同じ失敗が出る（通知を受けるだけで開かない監視では 0）。中の file か subdirectory を開いた handle があると、FILE_SHARE_DELETE 付きでも directory の移動は ERROR_ACCESS_DENIED になる。移す directory そのものと親の handle は妨げない。落ちる test が毎回違うのは、どの build の移動が監視の open と重なるかが偶然だからである。**まだ分からないこと:** 直前に閉じた 43 回で参照を持っていたもの。Unity Hub と ChatGPT を止めた時に失敗が消えるか（確かめていない）。CI と他の開発者の PC の監視の構成。**直し方の候補:** (a) 監視は開発者の PC に普通にある（IDE・Unity Hub・同期の tool）ので、staging → final の移動を ERROR_ACCESS_DENIED と共有違反に限り、短い上限で再試行する（`TestObservationWriter.AtomicWrite` の再試行の方針に近い）。同じ形の `Directory.Move` は `ContentTransportPublisher`・Runtime の `ContentInstaller`・`ContentCacheStore` にもあり、Player の cache の置き場が監視される時も起きうる。(b) 移動をやめ、final の名前へ直接書いて完了の印を最後に置く。(c) test の出力先を監視の外へ出す（環境に依存し、製品の経路は直らない）。**CP2（S3-4b の C'）:** `ContentOverlayReuse` は別名の `*.tmp` の削除が `IOException`・`UnauthorizedAccessException` を投げると握って元の失敗だけを返すので、別名が残りうる（S3-4b の受け入れ条件「別名の file は成功でも失敗でも残さない」と食い違う。共有違反の通常の失敗の test は通っている）。削除の失敗を結果に出すか次の書き込みで片付けるかを決め、削除を失敗させた test を足す |
 | S5 | **別の program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) が正**（2026-12-12、owner が採用。この行は pointer） | Play ボタンだけで説明可能な Editor Play を、SampleGame の作者ではなく OSM の利用者に対して始められるか。スライスは S5-a〜S5-e | Q5、§4.3 | スライスごと（S5-d だけ `high`） | この行の元の gate（GameView からも観測可、手動 checkout と自動 checkout が同じ policy、SampleGame の streaming case を最後に接続し共通 core を書き換えずに済む）と §4.3 の必須条件は、S5 の program の §5「上位の S5 の行の完了」の表でスライスへ対応付けた。全部が揃った時に、この行の完了を判定する。**要求の変更（owner の決定 D-2、2026-12-12）:** 元の目的語「任意の Workset checkout」は S5 で作らない。Workset と SVN の実装は対象外とし、VCS は任意の adapter として hook の例を git で 1 本作る（S5-e）。手動と自動の checkout が同じ policy で動く事、pin を書いてから依頼を書く順、core が VCS を知らない事は残す。**元の入力の行き先:** この行に積まれた S3-4b・S4-3c・cache の戦略からの入力と、「移送した入力」の各節の S5 の項は、S5 の program の付録「上位の program から S5 へ送られた入力の行き先」で S5-a〜S5-e と §7 D-2 へ振り分けた。中身は元の箇所を正とする。**S5 の program に入れない入力（片付け）:** (1) 未保存の asset の検出の境界の実 Editor の test（S3-4b からの入力 (3)、§9.1 の該当の行）は、所有するスライスを持たない。拾う条件: Play の入口の保存の段（未保存の asset の検出と確認）を触るスライスの A1 が、開始の時に取り込むかを決める。(2) 判定の単体の欠けた場合（S0-d）、PlayMode テストの record が `StartupFailed` になる事（S0-c）、`EditorSnapshotSceneSource.cs` の I/O の分け方（S3-3）、利用の順を Play の外で進める事（S4-3c-3 (2)）、SampleGame の実データでの索引の大きさ（S2-3）、経路 Built が `CheckEmptyLowerLayer` を呼ばない事（S0-c）は、元の箇所に書いた条件のまま残す（条件付きの項は条件が来た時に、その条件の領域を触るスライスの A1 が拾う） |
 | R-1 | Runtime の content directory の読み口（HANDOFF 名は A1 で決める。2026-11-22 に owner が S3-4b の後続として足した。他の行との順序は決めていない） | directory の Play で、同じ object の entry を 2 回目に load すると失敗する事例の再現の条件と原因を特定し、直せるか | Q4 | normal | **CP4（S3-4b の Phase B の観測、C' が後続の入力とした）:** 検証 Play（1 回の Play の ledger、`Title` から起動）の中で、`AddScene("Result")`・`AddScene("HomeScene")` の後に `AddScene("Spring_Cell_0_0")` と `AddScene("Season_Spring")` が `ContentDirectoryException: Content object load failed.` で失敗した。内側は Unity の `ObjectLoadOperation<Object> … is being awaited multiple times`、対象は `InGameSession` の付随 asset `DemoCellLit.mat`、場所は `UnityContentDirectoryBackend.LoadObjectAsync` の `loadable.LoadAsync()`。新しい Play（経路 Built）で `InGameSession` → `Season_Spring` → `Spring_Cell_0_0` の順に要求した時は全て成功した。再現の条件と原因は確かめていない。場所は `Runtime/BuildContent` で、上書きの有無に依らない。最初の作業は最小の再現 |
@@ -553,9 +557,11 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 
 **目的と範囲。** 開発者が遊べる Player で単位に分けた base を指定し、手元の編集を上書き（overlay）として載せ、別の PC にある残りの単位を取得して遊べるようにする。切断後は同じ Title から、取得中に終了した時は次の起動からやり直せることを目指す。Windows で経路を分けて確かめ、Android と iOS ではそれぞれの実機で一続きの操作を確かめる。
 
-**承認の範囲。** §10 U10 の拡張案は未承認。開発・検証の明示起動に限り、単位の上書き、別 PC からの取得と復帰、Android・iOS への展開をまとめて owner に提案する。承認までは [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md) の現行契約（単位の上書きは Editor の Play に限る）を維持し、拡張に当たる行の受け入れ条件を凍結しない。通常起動と smoke は同梱のまま、protected 設定を守り、指定に失敗しても別の revision や同梱版へ黙って切り替えない。配布元の認証・署名、一般配信、Cloud、U11 (n) の観測全体の統一は含めない。
+**承認の範囲。** §10 U10 の拡張案は未承認。開発・検証の明示起動に限り、単位の上書き、別 PC からの取得と復帰、Android・iOS への展開をまとめて owner に提案する。承認までは [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md) の現行契約（単位の上書きは Editor の Play に限る）を維持する。通常起動と smoke は同梱のまま、protected 設定を守り、指定に失敗しても別の revision や同梱版へ黙って切り替えない。配布元の認証・署名、一般配信、Cloud、U11 (n) の観測全体の統一は含めない。
 
-**順序。** §8 の表の gate 欄には開始条件と次へ渡す結果を示す（枝番だけの表記は S4-5）。着手時期は owner が決める。Windows の製品変更は c からを推奨する。端末の事前測定、k、f1、d の識別調査はそれぞれ独立に始められる。k の採否は他の行を止めない。
+**U10 の承認と各行の凍結。** §8 の開始条件を満たせば、拡張の承認前でも f1 を含む各行の A1（計画）に着手できる。**e・f1・f2・g・m・h-A・s-A・h-I・s-I・i・j** は拡張の承認後にのみ A3 で凍結できる。**P-A・P-I・c・d・k・h・s** は現行範囲での測定、互換判定、共通部分と Windows に限り、この拡張承認を待たない。d は上書きの互換を fixture で判定し、実際の Player への適用は e で行う。どの行も個別の凍結判断は残る。
+
+**順序。** §8 の表の gate 欄には開始条件と次へ渡す結果を示す（枝番だけの表記は S4-5）。着手時期は owner が決める。Windows の製品変更は c からを推奨する。端末の事前測定、k、f1、d の識別調査は互いに独立に計画できる。k の採否は他の行を止めない。
 
 **入口の移設との順序。** [Editor workflow §0](EDITOR_WORKFLOW_PROGRAM.md) に従い、各 A1 で最新の develop と開いている PR の変更 file を照合する。c はマージ済みの S5-c2 の根の解除・予算・回収を前提にする。入口の `PlayerCompatibility`・`PlayerOverlayLaunch` は現配置で d → e → S5-d（Framework への移設）の順を提案する。移設が既に着手済みなら S5-d を先に完了し、移設先で d・e の未着手分を進める。同じ file を変更する先行作業の Phase D まで後続の Phase B を始めない。c と d が起動処理で重なれば c を先にする。
 
@@ -568,11 +574,15 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 | P-A → i | Android 実機、対応する Unity module・SDK・NDK・JDK と端末のデバッグ許可。APK 内の読み出しと cleartext 制限を確認する |
 | P-I → j | Mac、Xcode、Unity iOS module、iOS 実機、利用可能な Apple 開発者資格と署名・プロビジョニング。bundle と書き込み先の分離、ATS・ローカルネットワークの許可と拒否を確認する |
 
-機材や資格の利用可否と追加費用は owner が判断する。測れた OS から h・s に渡し、共通部分は両 OS の要件と未測定点を明記する。後から測った OS では h・s の不足分を同じ責務の下で補ってから実機検証へ進む。i・j は独立に完了を記録する。期限（2027-02-28）に片方が未検証なら S4-5 全体は未完了とし、残る行の期限更新か範囲変更を owner に返す。
+**障害を起こす操作と観測。** P-A・P-I ともに、取得中の回線切断と復元、suspend と復帰、取得中の kill と再起動を実機で試す。Android は USB 経由の adb、iOS は独立した制御経路を持つ試験用アクセスポイントや端末の操作を候補とし、操作ごとに担当、権限、開始の合図、復元手段と上限を記録する。Windows の g の手段が端末でも使えるとは仮定しない。
+
+受信開始後に通信を断ち、端末の通信状態・取得結果を回線側の記録と時系列で照合する。server の停止だけで回線切断の確認を済ませない。suspend は同じ process の休止と再開、kill は旧 process の終了と新しい起動を端末のログで区別し、cache の前後も回収する。操作または観測が成立しない時は不足する支援を先に整える。人の操作が要る場合は担当・手順・反復の範囲・証拠の扱いを明示して合意する。[検証経路の成立](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#検証経路の成立) を確認するまで該当する i・j は凍結しない。
+
+機材や資格の利用可否と追加費用は owner が判断する。先に測定した OS の制約と他方の未測定点を h・s に渡す。OS 固有の作業はそれぞれ別の HANDOFF で閉じる。i・j は独立に完了を記録する。期限（2027-02-28）に片方が未検証なら S4-5 全体は未完了とし、残る行の期限更新か範囲変更を owner に返す。
 
 #### 同一 PC で確かめること
 
-**S4-5c　Player の cache の所有と回収。** [cache 戦略 §9.2](CONTENT_CACHE_STRATEGY.md#92-editor-と-player) の起動時回収を、既存の `content:unitCacheRoot` と `content:unitDiskBudgetBytes` を渡した Windows Player で扱う。置き場の path と保持の根を区別する。Player の起動側は試行間で同じ持ち主を明示し、初回 Scene が Stable に達した時だけ起動成功として保持の根を更新する。Editor の checkout の根を借りない。store が transaction、予約、lease、予算と削除を扱う。Windows の build 出力に install の仕組みを仮定しない。端末の識別・更新・撤去と置き場は s、予算の出所と設定の受け渡しは h が持つ。
+**S4-5c　Player の cache の所有と回収。** [cache 戦略 §9.2](CONTENT_CACHE_STRATEGY.md#92-editor-と-player) の起動時回収を、既存の `content:unitCacheRoot` と `content:unitDiskBudgetBytes` を渡した Windows Player で扱う。置き場の path と保持の根を区別する。Player の起動側は試行間で同じ持ち主を明示し、初回 Scene が Stable に達した時だけ起動成功として保持の根を更新する。Editor の checkout の根を借りない。store が transaction、予約、lease、予算と削除を扱う。Windows の build 出力に install の仕組みを仮定しない。端末の識別・更新・撤去と置き場は s-A・s-I、予算の出所と設定の受け渡しは h-A・h-I が持つ。
 
 | 試す順序 | 次へ進める条件 |
 |---|---|
@@ -608,15 +618,24 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 - 切断中は不完全な単位を登録しない。入場要求が失敗または期限に達したら Title に留まり、失敗表示の後、復帰して同じ画面で再試行すると不足分を検証して一度だけ入場できる。古い試行の遅い完了で二重登録・二重遷移しない。
 - 切断中に終了する例は c の再起動条件で判定する。自動再接続や途中 byte からの再開は前提にしない。
 
-**S4-5m　上書き付きの結合確認。** e と g の完了後、独立した HANDOFF にこの確認を固定する。X で同じ base に対する上書きも作り、Y に起動の組と上書きを渡す。残りが 1 単位以上ある構成で f1 の初回正常系と g の入場要求の中断・復帰・再試行を別々に通す。復帰後も e の編集と描画を保ち、二重登録・二重入場が無いことを確認する。
+**S4-5m　上書き付きの結合確認。** e と g の完了後、独立した HANDOFF で次の構成を固定する。
+
+1. 配信側 X は単位の base を publish し、HTTP で配信する。開発側 Y は別の checkout で互換な Windows Player を build してから、Y だけで資産を編集する。Y の Editor で e の起動口から X の索引を指定し、手元の編集を反映した上書きを作る。f1 の「Y では build しない」は初回取得を単独で測るための条件で、m には適用しない。
+2. Y の exe、X の base、Y の上書きの由来を記録し、d の互換判定が通ることを必須とする。Y の Player の試行用 cache には X の索引と e の起動の組だけを準備し、残りが 1 単位以上あることを確認する。Y の編集は上書きだけに含め、上書きなしの同じ base では編集が見えないことも確かめる。
+3. Y の Player で上書きを載せ、初回の正常取得と g の入場要求中の切断・復帰・再試行を別々の cache で通す。X の GET と Y の登録を照合し、復帰後も e の編集と描画を保ち、二重登録・二重入場が無いことを確認する。X が上書きも作る構成は切り分け用に限る。
 
 #### 端末への展開と独立した最適化
 
-**S4-5h　target と起動設定。** `BuildContentCoordinator.TargetName`、`ContentCacheDamage.SupportedTarget`、initializer の `ContentDirectoryTarget` の Windows 固定を解く。build 対象から manifest・索引・baked 設定を作り、Player は実行中の target と照合する。単位・上書き・cache の異なる target を混ぜた組は登録前に拒む。事前測定から OS ごとに予算の出所と環境変数に頼らない設定の受け渡しを定め、指定なし、欠損、矛盾、protected 値の変更、Windows の既存起動を試す。d の資産の判定とは独立に target を照合する。
+**S4-5h　target と起動設定。** `BuildContentCoordinator.TargetName`、`ContentCacheDamage.SupportedTarget`、initializer の `ContentDirectoryTarget` の Windows 固定を解く。build 対象から manifest・索引・baked 設定を作り、Player は実行中の target と照合する。単位・上書き・cache の異なる target を混ぜた組は登録前に拒む。共通の設定の読み口を作り、Windows の既存起動と合成入力で指定なし、欠損、矛盾、protected 値の変更を試す。d の資産の判定とは独立に target を照合する。
 
-**S4-5s　cache の置き場・lock・lease。** 共通の store に保持と回収の規則を残し、Windows の NTFS・kernel32・`FileShare.None` に依存する処理を OS ごとに差し替えられるようにする。まず既存の Windows 実装をこの境界から呼び、既存の store の試験と c の保護条件を通す。次に事前測定を基に、対象 OS の書き込み先、持ち主の識別と更新・撤去、排他・生存判定を実装する。判定不能時は回収しない。i・j は共通の境界を作り直さない。
+**S4-5s　cache の置き場・lock・lease。** 共通の store に保持と回収の規則を残し、Windows の NTFS・kernel32・`FileShare.None` に依存する処理を差し替えられるようにする。既存の Windows 実装をこの境界から呼び、既存の store の試験と c の保護条件を通す。
 
-**S4-5i・S4-5j　実機検証。** 事前測定とは別の HANDOFF を OS ごとに切る。対象の content と ARM64 IL2CPP Player を build し、設定・索引・起動の組・上書きを転送して実機に install する。大文字小文字の違い、容量不足、suspend と復帰、取得中の kill と再起動を c の保護条件で確認する。同梱起動、h の異なる target の拒否、m の取得・切断・再試行・入場と e の描画を実機で通す。OS・機種・GPU・driver と観測範囲を残す。content の build、シミュレータ、片方の OS の成功だけで他方を完了にしない。
+**OS 別の実装。** h・s は共通部分と Windows で一度だけ閉じる。次の各行は、その OS の開始条件が揃えばもう一方の機材を待たずに個別に凍結・完了できる。後から分かった制約で共通契約の変更が必要なら別途計画し、完了済みの条件を遡って広げない。
+
+- **h-A・h-I** は各 OS の build 対象を接続し、予算の出所と環境変数に頼らない設定の受け渡しを定める。対象 OS で正しい組の受理と異なる target の拒否を確認する。
+- **s-A・s-I** は各 OS の書き込み先、持ち主の識別と更新・撤去、排他・生存判定を実装する。使用中の lease と staging を守り、生存を判定できない時は回収しない。
+
+**S4-5i・S4-5j　実機検証。** 事前測定とは別の HANDOFF を OS ごとに切る。X が対象 OS の base を publish する。開発者の PC（iOS は Mac）で ARM64 IL2CPP Player を build し、その後に手元で編集して X の base に重ねる上書きを作る。m と同じ由来と互換判定を確認し、実機に Player を install して設定・索引・起動の組・上書きを渡す。残りの単位は実機から X に要求する。大文字小文字の違い、容量不足、suspend と復帰、取得中の kill と再起動を c の保護条件で確認する。同梱起動、h の異なる target の拒否、m の取得・切断・再試行・入場と e の描画を実機で通す。OS・機種・GPU・driver と観測範囲を残す。content の build、シミュレータ、片方の OS の成功だけで他方を完了にしない。
 
 **S4-5k　Windows Player の native SHA-256。** `ContentSha256` が Windows Editor で使う CNG（`bcrypt.dll`）を IL2CPP Player から呼べるかを独立に測る。選ばれた実装を記録し、bytes・file・増分受信について空、chunk 境界の前後、実際の配信 file で既知の答えまたは managed と digest を照合する。初回の DLL・入口欠落だけは managed を選び、native 選択後の計算失敗は判定不能として正常な cache を隔離しない。破損応答の拒否も維持する。同じ入力で初回・反復の所要と取得全体への効果を比べて採否を記録する。Editor の速度差をそのまま採用理由にせず、他 OS の実装は変えない。
 
@@ -687,9 +706,10 @@ G01 / G02 は SampleGame の Scene graph の名前を変えた物であっては
 | S4-5a | 単位起動の遊べる Windows Player（S4-5a の AC5〜AC10、別 build と publish による M2 の検出） | S4-2 の Player build・起動・窓の操作と run ごとの cache、S4-4b-5 の batch の Unity による manifest と索引の publish、S4-3b の補助 process（loopback server、ready・停止、破損応答）の組み合わせ | `tools/s45a-player-units.ps1` の実行順と case、bootstrap の準備、前後の cache 一覧と Player・game・server の log の照合 |
 | S4-5b | Windows Player の先読み、入場待ち、通信停止後の再試行、取得中の閉窓 | S4-5a の build・publish・Player 起動と loopback の停止規則、Title と InGame の観測 | `tools/s45b-player-readiness.ps1`。操作境界、前後の cache と Player・game・server の照合。[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) |
 | S4-5c〜e・k（案） | 同一 PC の Windows Player | S4-5a・b の起動と cache、上書きは `tools/s44b4-content-unit-overlay.ps1` の fixture を起点にする | 終了前後と再起動、互換判定、追加登録前後の描画、hash の実装と所要を各行で観測する |
-| S4-5f1・f2・g・m（案） | 2 台の Windows PC | `tools/s43b2-lan-cross-machine.ps1` の ready・stop は接続中だけ使う。S4-5a の写しと S4-5b の操作を使う | 事前転送、Y 単独での切断・復元、OS・server・Player の記録の照合、上書き付きの再試行 |
-| S4-5P-A・P-I（案） | OS ごとの事前測定 | 端末の転送・起動・観測は未整備。§8 の機材・資格と疎通を先に確認 | 製品を変えずに制約と観測の可否を記録する |
-| S4-5h・s（案） | Windows と対象 OS | Windows で既存の起動と store の試験、対象 OS で設定の転送と排他の確認 | target 不一致の拒否、設定と置き場・lease の実装を確認する |
+| S4-5f1・f2・g・m（案） | 2 台の Windows PC | `tools/s43b2-lan-cross-machine.ps1` の ready・stop は接続中だけ使う。f1・f2・g は S4-5a の写し、m は Y で作った Player と上書きを使う | 事前転送、Y 単独での切断・復元、OS・server・Player の記録の照合、上書き付きの再試行 |
+| S4-5P-A・P-I（案） | OS ごとの事前測定 | 端末の転送・起動・疎通、切断と復元、suspend・kill と復帰を試す | 製品を変えずに操作の担当、権限、端末での観測と復元の可否を記録する |
+| S4-5h・s（案） | 共通部分と Windows | 既存の起動と store の試験、合成入力 | target 不一致の拒否、設定と置き場・lease の境界を確認する |
+| S4-5h-A・s-A・h-I・s-I（案） | OS 別の実装 | 各 OS で設定の転送と排他を確認 | 対象 OS の試験で各行を閉じる |
 | S4-5i・j（案） | Android・iOS の Player | 事前測定で確かめた操作と観測を対象 OS の製品で行う | §8 の実機条件を OS ごとに判定する |
 
 **基盤の受け入れの決め方:** S4-V の A1 は、表の「基盤に要る操作」の 1 つ 1 つを次のどれかに分け、分類を受け入れ条件にする。(a) 実装し、今ある利用者で示す（S4-2 の driver の移し替えと、窓のある Editor の疎通で示せる物に限る）。(b) 拡張点だけを置き、それが後続を塞がないことを offline test で示す（実装は使う行が行う）。(c) 対象外（owner の理由を付ける）。(a) を今ある利用者で示せない物に広げない（作り込みすぎの防止）。(b) と (c) に入らない項目を残さない（作らなさすぎの防止）。
