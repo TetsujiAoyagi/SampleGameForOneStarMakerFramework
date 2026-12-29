@@ -103,6 +103,8 @@ jobs:
         run: pwsh -NoProfile -File ./tools/Harness/tests/WatchUnityRun.Tests.ps1
       - name: Unity run slot offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunSlot.Tests.ps1
+      - name: Unity run ledger offline tests
+        run: pwsh -NoProfile -File ./tools/Harness/tests/UnityRunLedger.Tests.ps1
       - name: Regression gate timing offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/RegressionGateTiming.Tests.ps1
 

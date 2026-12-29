@@ -173,7 +173,12 @@ function Starter([scriptblock]$invoker) {
     $make=$script:newObservedHandle
     return { param($binary,$argv,$cwd) $o=& $invoker $binary $argv $cwd; & $make $o.Id $o.StartedAt $o.ExitCode ([string]$o.Failure) }.GetNewClosure()
 }
-function New-FakeRunSlot { return @{ Enter={ param($RecordPath,$Identity) [pscustomobject]@{Outcome='permitted';Failure=@();Slot=[pscustomobject]@{}} }; Exit={ param($Slot,$Reason) }; Update={ param($Slot,$UnityPid) } } }
+# 試行の記録は一時 directory へ書く（実の置き場に触れない）。記録の中身は UnityTestRunner.Tests.ps1 と UnityRunLedger.Tests.ps1 が見る。
+function New-FakeRunSlot {
+    $ledger=(New-UnityRunSlotProvider).Ledger; $ledger.Root=Join-Path $root 'ledger'
+    $ledger.Source={ param($CheckoutRoot) [ordered]@{status='unavailable';head=$null;trackedDiffSha256=$null;untrackedCount=$null;failure='fixture'} }
+    return @{ Enter={ param($RecordPath,$Identity) [pscustomobject]@{Outcome='permitted';Failure=@();Slot=[pscustomobject]@{}} }; Exit={ param($Slot,$Reason) }; Update={ param($Slot,$UnityPid) }; Ledger=$ledger }
+}
 $root=Join-Path ([IO.Path]::GetTempPath()) ('osm-h2b-test-'+[guid]::NewGuid())
 try {
     [void][IO.Directory]::CreateDirectory($root)
