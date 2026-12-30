@@ -209,26 +209,34 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Svn.Tests.ps1
 
 通常の更新で新しくなるのは定義だけで、定義に足されたフォルダは作業コピーに入らない。今は取り直すしか無い。
 
-**先に確かめる問い:** 手元の編集を失わずに、`git pull` か `svn update` の後の 1 回のコマンドで、新しい定義で足された物だけが、選んだ範囲へ入るか。最初は、範囲を広げるだけにする。
+**先に確かめる問い:** 手元の編集を失わずに、`git pull` か `svn update` の後の 1 回のコマンドで、新しい定義で足された物だけが、選んだ範囲へ入るか。最初は、範囲を広げるだけにする（狭める事は含めない）。場所を足しただけなら定義は変わらず、通常の更新で足りる。
 
 - ツールは、取得した時の職種・場所と定義の版を作業コピーに残さない。もう一度選ばせるか、残すかを決める。
 - Git は、`git sparse-checkout add` で足した規則の物だけが展開された。SVN は、`svn update --set-depth infinity <パス>` で入った。
+- SVN で、取得済みの深い選択の親に `--set-depth files` を打つと、深い選択が作業コピーから外れる（手元で変えたファイルと未管理のファイルはディスクに残った）。直下だけの指定が後から足される定義を、別に扱う必要が在る。
 - 更新をツールが受け持てば、上の表の「更新で選択からずれる場合」も外せる。SVN は、親を `svn update --depth empty` で進めてから、選択を `--set-depth infinity` で新しい版へ進めると、作り替えの後も選択どおりになった。Git は、進める先の版で取得の時と同じ照合を流せば、大小文字だけが違うパスを入る前に止められる。
 
 ### 堅牢化（実際に使った後に、起きた物だけを作る）
 
-- 選択の中のリンク、`svn:special`、submodule を拒むか。今は辿らないだけである。親の reparse point の扱い。
+- 選択の中のリンク、`svn:special`、submodule を拒むか。今は辿らないだけである。任意のパスが submodule を指すと、「取得元に無い（任意）」と出る。親の reparse point の扱い。
 - Windows で表せない名前、大小文字の衝突、文字コードを戻せない引数の、事前の検出。
 - 同じ保存先への同時の取得、取得元と保存先の重なり、広告を守らない取得元、余分な LFS の実体の検出。
 - 保存先の親のパスに `;` が在ると、`GIT_CEILING_DIRECTORIES` の区切りと重なり、探索の上限が効かない。取得で外側が変わる順序は見つかっていない。
+- 職種・場所・グループの名前が `Keys` だと、設定の読み込みが内部のエラーで止まる（PowerShell が辞書の `.Keys` を同名のキーの値と読む）。
+- SVN で、読む権限の無いパスが選択に混ざると、`svn info` の XML が途中で切れる。XML の解析の失敗で止まる見込みで、原因の文が分かりにくい。ツールの通しでは確かめていない。
 - 中断が、動いているクライアントの終了まで待つ。
 - 親の status が変わらない submodule の中でも、保存先を拒む場合が在る。
 - SVN のエラー文が、日本語の Windows で文字化けする。`E` で始まる番号は読める。
 - `svn:externals` の中の `#` で始まる注釈の行も、外部参照の定義として表示する。
 - テストを CI に載せる事。runner に SVN のクライアントと、対象を選ぶ仕組み（`tools/offline-test-inputs.ps1`）の変更が要る。
 
+### まだ答えていない問い
+
+- 複数の場所を 1 回で選ぶか。今は 1 回に 1 か所で、いつも一緒に要る場所は `together` に書く。隣り合う場所を自由に組み合わせる作業が出たら、入力の形を決める。
+- World Workspace で、取得していない場所を選んだ時の案内。今は「Required scenes are missing」と出る。
+
 ### 確かめていない事
 
-実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。SVN の作業コピーを Unity Editor で開く事。
+実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。SVN の作業コピーを Unity Editor で開く事。SampleGame の例で、4_2 と 5_2 のほかの場所を Editor で開く事（216 か所の全部は、取得元の一覧との照合だけ）と、World Workspace を使わずに新しい Scene を作る操作。
 
-計画、実測、判定の経緯は [PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384) に在る。
+計画、実測、判定の経緯は、取得の仕組みが [PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384)、職種と場所の選択が [PR #386](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/386) に在る。
