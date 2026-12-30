@@ -159,7 +159,7 @@
 | AC8 | 書き手が出した file を `ContentPinFile` が読み、4 つの値が一致する（道具の test と EditMode の test が同じ見本の file を使う） | I1、G1 |
 | AC9 | hook は、file だけの checkout で何もせず、同期が失敗しても 0 で終わり、既にある hook の中身と並べて動く。道具の無い版へ切り替えても動く | I4 |
 | AC10 | contract-audit の検査 11 は、`Runtime/`・`Editor/Play/`・`Editor/Build/`（`Variants/` を除く）で VCS の実行 file の起動と SDK の参照を違反にする。違反の見本で落ち、注釈の語では落ちない | I4 |
-| AC11 | batch の入口は `ContentAcquireLauncher.Start` を製品の口で呼び、終わりを待って終了コードを返す。0 は、結果が `Acquired` か `AlreadyInstalled` で、かつ Play が使う revision が取得した revision と同じ時だけ。始められない・取得の失敗・別の revision を使う・`-quit` が付いている時は、理由つきで非 0。Editor が忙しい間は最大 10 分待つ。domain reload が来たら、その前に非 0 で終える | G3、I5 |
+| AC11 | batch の入口は `ContentAcquireLauncher.Start` を製品の口で呼び、終わりを待って終了コードを返す。0 は、結果が `Acquired` か `AlreadyInstalled` で、かつ Play が使う revision が取得した revision と同じ時だけ。始められない・取得の失敗・別の revision を使う時は、理由つきで非 0。`-quit` が付いている時は、取得を始めずに理由つきで非 0。Editor が忙しい間は最大 10 分待つ。domain reload が来たら、その前に非 0 で終える | G3、I5 |
 | AC12 | 実機: 2 つの commit の Content を publish して対応を書き、hook を付けた checkout で `git switch` すると、開いている Editor が切り替えた先の revision を取り、経路 Built の Play の記録がその revision と digest と `candidateSource` = `pin` を示す。対応の無い子の commit では親の revision になる。head はどちらの case でも同じ物を指すので、`pin` である事まで見る | G1、G2 |
 | AC13 | 実機: 同じ pin について、batch の取得、依頼の取得、手動の `PlayEntry.StartAcquire` が、同じ Play の revision を、`candidateSource` = `pin` で示す。batch は Editor を閉じて動かす | I5、G3 |
 
@@ -225,7 +225,6 @@
   5. batch の入口（AC11）。
   6. 実機の scenario の script（AC12・AC13）と、文書。
 - Phase B から Phase A へ差し戻す条件:
-  - batch の Editor で、`-quit` なしの update の待ちが進まない（§5 の未確認の経路）。
   - 版 2 を足すと、pin を使わない利用者の挙動が変わる。
   - 入口の file だけでは target が決まらない配信の形が見つかる。
 - 対象外を維持する方法: `Runtime/`・`Editor/Build/`・`tools/SourceAssets/` を変えない。CI の workflow は test の step だけを足す。
@@ -279,7 +278,16 @@
 - 未知の操作経路の疎通結果:
   - hook の動き、共通の directory の script、JSON の未知の key の保持と重複の拒否、読まれている file への置き換えの失敗（`UnauthorizedAccessException`。書き手は短い再試行を持つ）は、使い捨ての repo と script で確かめた。
   - 対応の照会 200 件は、loopback の HTTP で 0.38 秒、`git rev-list` は 0.2 秒、`pwsh` の起動は 0.36 秒だった。接続を拒む port は 2 秒かかった。最初の接続の失敗で止めるので、待ちは 1 回分である。実の LAN では測っていない。
-  - **未確認。初回確認は Phase C:** batch の Editor（`-batchmode`、`-quit` なし）で、`executeMethod` が返った後も update が進み、取得の続きが終わる事。Unity の起動が要るので計画では確かめていない。担当は動作確認の実行担当、地点は H2。成り立たなければ §4 の条件で Phase A へ戻す。`Invoke-ScenarioBatch` は `-quit` を付けるので、付けない引数を足す。
+  - **確かめた（2026-12-31、6000.6.9f1、1 台の PC、各 1 回）:** batch の Editor（`-batchmode -nographics`、`-quit` なし）は、`executeMethod` が返った後も update が進み、取得が最後まで終わる。使い捨ての入口から製品の `ContentAcquireLauncher.Start` を製品の取得の口で呼び、cache・pin・選んだ base の記録だけを一時の場所にした。使い捨ての入口は commit していない。
+
+    | case | 結果 | 入口に入ってから取得の終わりまで | process |
+    |---|---|---|---|
+    | `-quit` なし、手元の取得元 | `Acquired`、digest の出所 `Pinned`、Play の revision が pin と同じ | 2.4 秒（update 333 回） | 自然に終わり、終了コード 0 |
+    | `-quit` なし、loopback の HTTP の取得元 | 同上 | 2.8 秒（update 7,128 回） | 同上 |
+    | `-quit` あり | 結果なし。update が 1 回も来ないまま、取得の途中で終了が始まった | — | 終了コード -1073741819（access violation） |
+
+    対象は 7.5 MB の revision 1 つ。`-quit` を付けた時の失敗は後からは拾えないので、AC11 は取得を始める前に拒む。取得の途中の script の reload と、既知の終了 stall は、この確認では起きていない。
+  - 実機の scenario では、`-quit` を付ける `Invoke-ScenarioBatch` に、付けない引数を足す。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
 - 判定 C の照合 script の方式: なし
