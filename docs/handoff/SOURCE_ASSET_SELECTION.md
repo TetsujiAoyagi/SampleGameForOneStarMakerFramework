@@ -7,7 +7,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: C（発見 C まで完了。次は判定 C）
+- status: D（判定 C は GO。harvest と削除へ）
 - branch: `claude/source-asset-selection`
 - implementation base commit: `40c5cca914d7b882d4f692a6ba763ae1ed992fdd`（`develop`）
 - implementation head commit: `93baa1e64975d516c19d6b4fffa0ae0693d47a70`
@@ -18,7 +18,7 @@
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（使い方、設計の理由、後続）。[Editor program §7 の D-2 の段落](EDITOR_WORKFLOW_PROGRAM.md#7-owner-の判断) の状態を更新する。
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使い、同一 PC の各担当へ引き継ぐ。
-- 引継ぎ票: 次は判定 C の担当（B と別の担当）。implementation head は、発見 C の差し戻しで `436318f9` から上の値へ変わった（差は `436318f9..93baa1e6` のうち、この file を除いた 3 file）。§5 の判定必須テスト 4 本を、この head に対して各 1 回流す。AC6〜AC8 は取り直さず、§6 の原記録と照合する（計画の §5 のとおり）。原記録の対象 head は `436318f9` なので、変更がその証拠に届かないかを判定 C の担当が決め、理由を §7 に書く。原記録は B と同じ PC に在り、この PC のパスを含むので commit も PR への添付もしない（場所は owner と進行役が知っている）。Unity は起動しない。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
+- 引継ぎ票: 次は Phase D の担当。判定した head は上の値で、この票を含む commit との差はこの file だけである。知見を README と program へ移し、この file を削除してマージする。owner は 2026-12-30 の開始の指示で、判定 C が GO で最終 head の CI が緑ならマージしてよいとした。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
 
 ## 1. 目的と対象外
 
@@ -392,7 +392,27 @@ A2 の後に、実測の K と、F の Library の観測を足し、AC7 の順�
 
 ### 判定 C
 
-未着手。
+- 結論: **GO**。AC1〜AC8 は全部 PASS、FAIL 0、UNKNOWN 0、阻害の指摘 0。対象 head は `93baa1e64975d516c19d6b4fffa0ae0693d47a70`。
+- 担当: 計画・実装・差し戻し・発見 C と別の session、Claude Opus 5.6、Anthropic。同じモデルなので、共通の盲点が残り得る。
+- テスト 4 本（同時に各 1 回、98 秒）: Selection 18、Workspace 8、Git 23、Svn 14。失敗 0、終了コード 0。記録の `head` は対象 head、`changed` は空。
+
+  | AC | 決め手 |
+  |---|---|
+  | AC1 | 選択と拒否の 7 ケース。VCS を起動していない事は、正しい設定なら「git が見つかりません」になる対照で確かめた |
+  | AC2 | pull の後の 13 ファイルが期待と一致し、選択外の blob と LFS の実体が 0 |
+  | AC3 | 取得 3 通りと組 2 通りで、パスと SHA-256 の集合が Git と一致。長い引数は 95 パス、39,140 文字で、分割後の最大は 29,990 文字 |
+  | AC4 | 無い組み合わせ、綴りの誤り、組の相手だけの欠け、任意だけで全部無い選択が、両 VCS で終了 1 と名指しになる |
+  | AC5 | base の 47 ケースが全部残り、期待の変更は未知の版の 1 件だけ |
+  | AC6 | 1,296 組の Scene と、必須のパスの全部で、欠け・重複・種類の違い・0 件が 0。6 つの作業コピーにツールと定義が在る |
+  | AC7 | 5 職種とも compile error 0、必須の Scene の欠け 0。差分は編集した Scene とその場所の定義の asset だけ |
+  | AC8 | 4_2 と 5_2 の一覧（4,837 件）が一致。焼く直前は 7 つの Scene、active は `Spring_Lighting`。焼いた後の lightmap は 4_2 が 10/10、5_2 が 7/7 |
+
+- AC6〜AC8 の証拠（対象 head `436318f9`）を使う理由: `Config.psm1` の変更は場所の値の列挙の書き方だけで、両方の head で 5 職種 × 216 か所を展開した 41,480 行が一致した。README の bake の手順は同文。`Selection.Tests.ps1` は取得にも Editor にも使わない。`unity/` と `examples/sample-game.json` は同一。
+- §6 の要約と原記録の違い（合否に影響しない）:
+  - 保存の直後に「未保存」と出た記録は、`planner` の Events の Scene にも在る。保存は成功し、差分は動かした 1 行だけだった。原因は確かめていない。
+  - `level` の 2 度目の「未保存」と、別名で書き出した中身が同じだった事は、原記録に残っていない。
+  - `level` と `environment` の log には、Pipeline の `ObjectDisposedException` と、`environment` の終了時の abort も在る。compile と Scene の error ではない。
+- 未実行: なし。確かめていない範囲: 4_2 以外の場所の Editor の観測（計画の範囲外）、SVN の作業コピーを Editor で開く事。
 
 全回帰ゲート: `流さない`。
 
@@ -402,4 +422,5 @@ A2 の後に、実測の K と、F の Library の観測を足し、AC7 の順�
 
 ## 9. Phase D
 
-未着手。
+- harvest: README の「後続」（`update` の入力、堅牢化の N-3〜N-5、まだ答えていない問い）と、Editor program の D-2 の段落。この commit の次の commit で行い、この file を削除する。
+- 証拠: 判定の原記録は、同じ PC の Artifact Storage に固定する。取得は task `source-asset-selection` の `evidence inspect`。
