@@ -138,7 +138,7 @@ pwsh tools/run-tests.ps1 -UnityExe "C:\Program Files\Unity\Hub\Editor\6000.6.9f1
 │   ├── DebugStudio/             .NET 8 デスクトップデバッグツール
 │   ├── SourceAssets/            職種と設定で、Git・SVN から元アセットだけを取得するツール
 │   └── Artifacts/, Harness/     開発用の成果物保存と作業の記録
-└── docs/                        目標・現況仕様・進行中の作業台（handoff）
+└── docs/                        目標・現況仕様・作業台（handoff）・研究記録（research）
 ```
 
 ## ドキュメント
@@ -152,7 +152,7 @@ pwsh tools/run-tests.ps1 -UnityExe "C:\Program Files\Unity\Hub\Editor\6000.6.9f1
 - Streaming の現状仕様: [`docs/streaming/STREAMING_CURRENT_SPEC.md`](docs/streaming/STREAMING_CURRENT_SPEC.md)（到着契約は [§34](unity/Assets/Docs/Architecture/34-ondemand-spatial-policy.md)）
 - 文書の置き方の方針: [`docs/README.md`](docs/README.md)
 
-コミットされているドキュメントは**現況を説明するものだけ**です。`docs/handoff/` だけは例外で、進行中のスライスの作業指示と複数スライスに跨る計画を置き、マージ時に恒久的な内容を `Docs/Architecture/` へ移してから削除します。
+現行の仕様と案内は公開文書、進行中の作業指示と計画は `docs/handoff/` に置きます。作業台を閉じる時は、恒久的な契約を `Docs/Architecture/` などの現況文書へ、再利用する価値のある調査の要点を [研究記録](docs/research/README.md) へ移します。研究記録には対象版と採否を添えて、過去の評価を読める形で残します。
 
 ## DebugStudio
 

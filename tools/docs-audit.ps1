@@ -1,7 +1,7 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-    ドキュメント3層（公開面 / 作業台 / 手元）の境界が破れていないか検査する。
+    公開面・作業台・手元・研究記録の参照先を検査する。
 
 .DESCRIPTION
     方針は docs/README.md。実際に起きた3つの失敗だけを検査する。
@@ -14,9 +14,9 @@
              手元層（git 管理外）は**ディレクトリ名の言及だけでアウト**。clone に
              存在しない先を指すため。
              作業台 docs/handoff/ は tracked なのでリンクは切れない。問題は一時
-             文書への依存なので、**個別 HANDOFF ファイルの参照だけアウト**とし、
-             方針としてのディレクトリ言及は許す（ルート README は3層を説明する
-             必要がある）。
+             文書への依存なので、個別 HANDOFF ファイルへの参照を検出する。方針としての
+             ディレクトリ言及と、研究記録から同じリポジトリの固定 commit を指す
+             ファイルリンクは許す。
              slice / program HANDOFF も worktree へ渡すので、手元層へ依存させない。
              research HANDOFF はローカル運用自体を調査対象にできるため例外とする。
              （実例: elastic/queries/README.md が HANDOFF §7 を指していた）
@@ -142,6 +142,7 @@ $localTiers = @(
 )
 # docs/README.md は方針そのものを説明する文書なので、層名の言及を許可する
 $tierMentionAllowed = @('docs/README.md')
+$fixedResearchHandoffLink = '\]\(https://github\.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/[0-9A-Fa-f]{40}/docs/handoff/[^/\\\s)\]`"#?]+\.md(?:#[^\s)\]`"]*)?\)'
 
 foreach ($rel in $ownMd) {
     $isHandoff = $rel.StartsWith('docs/handoff/', 'OrdinalIgnoreCase')
@@ -178,8 +179,10 @@ foreach ($rel in $ownMd) {
         if ($isHandoff) { continue }
 
         # 作業台: tracked なのでリンク切れにはならない。問題は「一時文書に依存すること」。
-        # したがって個別の HANDOFF ファイルを指すのはアウト、方針としてディレクトリに
-        # 言及するのはセーフ（ルート README は3層を説明する必要がある）。
+        # 研究記録の固定リンクは、作業台から文書が消えた後も参照する当時の資料。
+        if ($rel.StartsWith('docs/research/', 'OrdinalIgnoreCase')) {
+            $line = $line -creplace $fixedResearchHandoffLink, '](#)'
+        }
         if ($line -match 'docs/handoff/[^/\s)\]`"]+\.md') {
             $errors += "[検査2] ${rel}:${lineNo} 公開面が個別の HANDOFF に依存している → $($Matches[0])"
         }
