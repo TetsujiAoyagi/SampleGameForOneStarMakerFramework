@@ -591,7 +591,7 @@ Scene payload ではない asset（`.vfx`、共有 material 等）は、所有�
 
 同じ宣言を日常 Play・検証 Play・published directory の受け取りに接続する経路（Play ボタンの入口、候補の選び方、pin の file、選んだ base の記録、Play を押した時の取得、検証 Play の bridge、観測の注意）は [§35 宣言からの Play 経路](35-declared-play-path.md) に移した。本章は asset の記述を主題とし、入口の手順はそちらを正とする。
 
-宣言と build の組み立てはゲームが所有する。Play に接続するゲームは Editor assembly から `IPlayEntryHostProvider` を登録する。Verify Play の出力先の事前確認は `OneStarMaker.Build.Content` が担い、`OneStarMaker.Editor` が結果を Play の拒否理由に反映してから build の関数へ進む。
+宣言と build の組み立てはゲームが所有する。Play に接続するゲームは [host 登録](35-declared-play-path.md#play-の入口の-host-登録) で `BootstrapAssets` と tag policy、承認済みの出力 root を渡す。上書きの準備と計画は Framework の公開 Build API に接続する。Verify Play は `OneStarMaker.Build.Content` が出力先を事前に確認し、`OneStarMaker.Editor` がその結果に応じて build 関数を呼ぶか理由を示して拒否する。
 
 ### BuildSystem の後続（BS5a・BS5b-1 から送った事項）
 

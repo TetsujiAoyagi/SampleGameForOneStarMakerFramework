@@ -563,7 +563,7 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 
 **順序。** §8 の表の gate 欄には開始条件と次へ渡す結果を示す（枝番だけの表記は S4-5）。着手時期は owner が決める。Windows の製品変更は c からを推奨する。端末の事前測定、k、f1、d の識別調査は互いに独立に計画できる。k の採否は他の行を止めない。
 
-**入口の移設との順序。** owner は 2026-12-29 に [S5-d2（PR #383）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383) を先に完了する順を決めた。[S5-d1（PR #379）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379) の公開準備 API を前提に、S5-d2 で `PlayerCompatibility`・`PlayerOverlayLaunch` を Framework に移し、S5-d2 の Phase D 後に移設先で d → e の実装を進める。[Editor workflow §0](EDITOR_WORKFLOW_PROGRAM.md) に従い、各 A1 で最新の develop と開いている PR の変更 file を照合する。c はマージ済みの S5-c2 の根の解除・予算・回収を前提にし、c と d が起動処理で重なれば c を先にする。d・e の着手と凍結には、それぞれの開始条件と U10 の承認範囲を適用する。
+**入口の移設との順序。** owner は 2026-12-29 に [S5-d2（PR #383）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383) を先に完了する順を決めた。[S5-d1（PR #379）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/379) の公開準備 API を前提に、S5-d2 で `PlayerCompatibility`・`PlayerOverlayLaunch` を Framework に移した。S5-d2 の Phase D が完了したので、移設先で d → e の順に進める。[Editor workflow §0](EDITOR_WORKFLOW_PROGRAM.md) に従い、各 A1 で最新の develop と開いている PR の変更 file を照合する。c はマージ済みの S5-c2 の根の解除・予算・回収を前提にし、c と d が起動処理で重なれば c を先にする。d・e の着手と凍結には、それぞれの開始条件と U10 の承認範囲を適用する。
 
 #### 最初に測れる端末の制約
 
