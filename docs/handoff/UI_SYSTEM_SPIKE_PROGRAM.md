@@ -309,7 +309,7 @@ flowchart TD
 | 単位 | 寿命 | 所有者の候補 | Setup / Teardown の置き場 | 親の終了で終わる事を保証する物 |
 |---|---|---|---|---|
 | InGame（`InGameSession` の部分木） | アプリの遷移 | Scene System | 既存 | 既存 |
-| InGameMenu の根 | 開く〜閉じる | Scene System。開く要求を出すのは InGame の側（`InGameSession` か `PlayerScene`。どちらかは UI-SP-1 が決める。HUD の `InGameUI` には置かない。§7.7） | Scene の hook | Scene の木 |
+| InGameMenu の根 | 開く〜閉じる | Scene System。計画 1 では `PlayerScene` が親の `InGameSession` を指定して開く（計画 1 §3.4） | Scene の hook | Scene の木 |
 | 子メニュー（Scene の形） | 進む〜戻る | 親の Scene が `AddChild(Self, …)` で開く | Scene の hook | Scene の木 |
 | 子メニュー（panel の形） | 根の View と同じ。表示だけを切り替える | 根の View と ViewModel | View | View の破棄 |
 | ItemDetail | 決定〜戻る | ItemMenu の Scene | Scene の hook | Scene の木 |
@@ -322,7 +322,7 @@ flowchart TD
 | ダミーデータ | 根が開いている間（code の固定の表から、開くたびに作る） | メニューの根（`IInGameSessionServices` には足さない。§7.7） | 根の Scene の hook | 根の終了 |
 | UI の asset（UXML、USS、item の template） | Scene の実体と同じ | Scene の実体（View の `[SerializeField]`） | Scene のロードとアンロード | Scene の解放 |
 
-入力の停止を「開いた側」に置く理由は、Scene System の規則に在る。片付けの hook は、対になる入口に入った個体にだけ呼ばれる（05 `:171`）。子が `OnStabledImpl` で入力を切り、`OnPreUnLoadedImpl` で戻す形にすると、入場の途中で閉じた時や失敗した時に、切る・戻すの対が崩れうる。開いた側が、要求を出す時に切り、子の終わり（理由を問わない）で戻せば、対は 1 か所に閉じる〔推論〕。H-3 がこれを確かめる。
+入力の停止を「開いた側」に置く理由は、Scene System の規則に在る。片付けの hook は、対になる入口に入った個体にだけ呼ばれる（05 `:171`）。子が `OnStabledImpl` で入力を切り、`OnPreUnLoadedImpl` で戻す形にすると、入場の途中で閉じた時や失敗した時に、切る・戻すの対が崩れうる。開いた側が、要求を出す時に切り、子の終わり（理由を問わない）で戻せば、対は 1 か所に閉じる〔推論〕。H-3 がこれを確かめる。計画 1 では、同じ子個体の `WhenEnded` に Action Map の復帰も結びつけ、親ごと閉じる経路では終了中の飛行入力を再有効化せずに解放する（計画 1 §3.4、Q5）。
 
 ### 5.5 寿命の関係
 
