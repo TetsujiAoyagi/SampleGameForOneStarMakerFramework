@@ -101,11 +101,11 @@ managed element の `OnElementUpdate` / `OnElementLateUpdate` が投げた例外
   - 記録の失敗（logger が投げる、例外の情報を読めない、handle を取れない）でも、後続の element は止まりません。handle を取れない時は `handle=unknown index=<batch 内の位置>` と出します。
   - `ILogger` の先の formatter は例外を logger の worker で読み、そこで投げると行が丸ごと消えます。元の例外の object を渡すのは、`InnerException` の連なりのどれも `Message`・`StackTrace`・`ToString()` を override していない時（連なりは 32 段まで）だけです。他の例外（`ArgumentException` など、override を持つ BCL の例外を含む）は、element を実行した thread で読んだ文字列だけを持つ代わりの例外にして渡します。
     - JSON の `Exception.Name` は代わりの例外の型になり、元の型名は `Exception.Message` の先頭に入ります。33 段目からは省き、省いた印を `Message` に付けます。
-    - Unity のログと、代わりの例外の `ToString()` は、元の `ToString()` の全文です。それを読めない時だけ、読めた部分（型名、`Message`、`StackTrace`）をつなげた文字列になります。
+    - Unity のログと、代わりの例外の `ToString()` は、元の `ToString()` の全文です。それを読めない時だけ、読めた部分（型名、`Message`、`StackTrace`）をつなげた文字列になります。内側の例外が合わせて 256 件を超える時は、全文を作ると stack が溢れうるので元の `ToString()` を呼ばず、どちらの記録も 32 段で切った写しから作ります。
 - 投げた element は止めず、登録も外しません。同じフレームの LateUpdate も次のフレームも呼びます。
 - 続ける事は、状態の整合の保証ではありません。投げた element は、途中までの変更を持ったまま次に呼ばれます。失敗の後に続けてはいけない element は、自分で例外を捕まえて止まってください。
 
-次の例外は留めず、呼び出し元へ伝播します: `OnElementStart`、native pipeline の実行、main-thread apply、構造変更の適用、backend へ渡した不正な phase。
+次の例外は留めず、呼び出し元へ伝播します: `OnElementStart`、native pipeline の実行、main-thread apply、構造変更の適用、backend へ渡した batch の誤り（不正な phase、null の要素、要素のリストが投げる例外）。
 `OnElementStart` が投げると、同じ回の残りの活性化と、そのフレームの `RunUpdate(...)` は走りません。
 
 既知の限界として、例外の `ToString()` が空の文字列を返すと、Unity のログは識別の行だけになり、例外の型名は出ません。

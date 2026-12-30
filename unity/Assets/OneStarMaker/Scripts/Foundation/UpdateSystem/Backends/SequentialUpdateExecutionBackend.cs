@@ -21,7 +21,7 @@ namespace OneStarMaker.Foundation.UpdateSystem
         {
             // try は callback 1 件だけを囲む。loop や switch ごと囲むと、残りの Element が飛び、
             // 不正な phase という配線の誤りまで飲み込む。Element の取得も囲まない。
-            // 取得の失敗は batch を渡した側の誤りで、どの Element の失敗でもない。
+            // 取得の失敗と null の要素は batch を渡した側の誤りで、どの Element の失敗でもない。
             // 例外の種類は分けない。同期の callback から抜けた例外は、OperationCanceledException でも
             // 他の Element を止める理由にならない。
             var context = batch.Context;
@@ -31,7 +31,7 @@ namespace OneStarMaker.Foundation.UpdateSystem
                 {
                     case UpdateExecutionPhase.Update:
                     {
-                        var element = batch.Elements[i];
+                        var element = GetElement(in batch, i);
                         try
                         {
                             element.OnElementUpdate(in context);
@@ -46,7 +46,7 @@ namespace OneStarMaker.Foundation.UpdateSystem
 
                     case UpdateExecutionPhase.LateUpdate:
                     {
-                        var element = batch.Elements[i];
+                        var element = GetElement(in batch, i);
                         try
                         {
                             element.OnElementLateUpdate(in context);
@@ -63,6 +63,15 @@ namespace OneStarMaker.Foundation.UpdateSystem
                         throw new ArgumentOutOfRangeException(nameof(batch.Phase), batch.Phase, null);
                 }
             }
+        }
+
+        private static IUpdateElement GetElement(in ManagedExecutionBatch batch, int index)
+        {
+            var element = batch.Elements[index];
+            // interface の == は参照の比較なので、破棄済みの Unity object が実装する Element は null にならず、呼ばれる。
+            if (element == null)
+                throw new NullReferenceException($"ManagedExecutionBatch.Elements[{index}] が null です。");
+            return element;
         }
 
         public void ExecuteNative<TState>(NativeExecutionBatch<TState> batch)

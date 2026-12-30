@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 
 namespace OneStarMaker.Foundation.UpdateSystem
@@ -24,6 +25,11 @@ namespace OneStarMaker.Foundation.UpdateSystem
         // 読む側の JsonDocument の既定の上限は 64 段なので、それより十分に浅くする。
         private const int MaxExceptionDepth = 32;
 
+        // 例外の全文は内側を再帰で読むので、極端に深いと stack が溢れ、process ごと落ちる（catch できない）。
+        // Unity 同梱の Mono の単体・1 MiB の stack では、12,000 段は 6 秒以上掛かり、24,000 段で落ちた。
+        // 1,500 段でも 0.1 秒を超えうるので、stack にも 1 フレームの時間にも余裕の在る値にする。
+        private const int MaxExceptionsInFullText = 256;
+
         private ILogger? _logger;
 
         public void SetLogger(ILogger logger)
@@ -42,10 +48,11 @@ namespace OneStarMaker.Foundation.UpdateSystem
             // formatter は例外を logger の worker で読む。そこで投げると、下の try では守れず、行が丸ごと消える。
             // 今の thread で読めても worker で読めるとは限らないので、どの thread でも読めると言える例外の他は、
             // ここで読んだ文字列だけを渡す。
-            var originalText = ReadOrNull(exception, static source => source.ToString());
+            var isBounded = IsBounded(exception);
+            var originalText = isBounded ? ReadOrNull(exception, static source => source.ToString()) : null;
             var loggedException = originalText != null && UsesOnlyBaseMembers(exception)
                 ? exception
-                : CopyReadableParts(exception, originalText, MaxExceptionDepth);
+                : CopyReadableParts(exception, originalText, isBounded, MaxExceptionDepth);
             var exceptionText = originalText ?? loggedException.ToString();
 
             // 2 つの出力先は別々に守る。片方の失敗で、もう片方の記録まで失わないため。
@@ -104,27 +111,56 @@ namespace OneStarMaker.Foundation.UpdateSystem
             }
         }
 
+        // 内側の例外を再帰なしで数える。AggregateException の 2 件目以降も、全文と Message が再帰で読む。
+        private static bool IsBounded(Exception exception)
+        {
+            var pending = new Stack<Exception>();
+            pending.Push(exception);
+            for (var count = 1; pending.Count > 0; count++)
+            {
+                if (count > MaxExceptionsInFullText)
+                    return false;
+                var current = pending.Pop();
+                if (current is AggregateException aggregate)
+                {
+                    foreach (var inner in aggregate.InnerExceptions)
+                        pending.Push(inner);
+                }
+                else if (current.InnerException != null)
+                {
+                    pending.Push(current.InnerException);
+                }
+            }
+
+            return true;
+        }
+
         // formatter が読む物を、InnerException の連なりのどれも override していないか。
         // BCL の例外も、Message の中で利用者の code を呼ぶ物が在る（ArgumentOutOfRangeException、AggregateException）ので、
         // 型の出所では分けない。調べられない時は、していると扱う。
         private static bool UsesOnlyBaseMembers(Exception exception)
         {
+            var depth = 0;
+            for (var current = exception; current != null; current = current.InnerException)
+            {
+                var type = current.GetType();
+                if (++depth > MaxExceptionDepth ||
+                    !IsDeclaredByException(type, "get_Message") ||
+                    !IsDeclaredByException(type, "get_StackTrace") ||
+                    !IsDeclaredByException(type, nameof(ToString)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsDeclaredByException(Type type, string methodName)
+        {
             try
             {
-                var depth = 0;
-                for (var current = exception; current != null; current = current.InnerException)
-                {
-                    var type = current.GetType();
-                    if (++depth > MaxExceptionDepth ||
-                        !IsDeclaredByException(type, "get_Message") ||
-                        !IsDeclaredByException(type, "get_StackTrace") ||
-                        !IsDeclaredByException(type, nameof(ToString)))
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
+                return type.GetMethod(methodName, Type.EmptyTypes)?.DeclaringType == typeof(Exception);
             }
             catch
             {
@@ -132,27 +168,32 @@ namespace OneStarMaker.Foundation.UpdateSystem
             }
         }
 
-        private static bool IsDeclaredByException(Type type, string methodName)
-            => type.GetMethod(methodName, Type.EmptyTypes)?.DeclaringType == typeof(Exception);
-
-        private static Exception CopyReadableParts(Exception source, string? text, int remainingDepth)
+        // isBounded が偽なら、内側を再帰で読みうる物（ToString と、override された Message・StackTrace）を呼ばない。
+        private static Exception CopyReadableParts(Exception source, string? text, bool isBounded, int remainingDepth)
         {
-            var message = ReadOrNull(source, static exception => exception.Message) ?? "（Message を読めません）";
-            var stackTrace = ReadOrNull(source, static exception => exception.StackTrace);
+            var type = source.GetType();
+            var message = isBounded || IsDeclaredByException(type, "get_Message")
+                ? ReadOrNull(source, static exception => exception.Message) ?? "（Message を読めません）"
+                : "（内側の例外が多すぎるので Message は省略）";
+            var stackTrace = isBounded || IsDeclaredByException(type, "get_StackTrace")
+                ? ReadOrNull(source, static exception => exception.StackTrace)
+                : null;
             var inner = source.InnerException;
             Exception? innerCopy = null;
             if (inner != null && remainingDepth > 1)
             {
                 // 外側の全文は内側も含むので、内側の全文が要るのは外側を読めない時だけ。
-                var innerText = text == null ? ReadOrNull(inner, static exception => exception.ToString()) : null;
-                innerCopy = CopyReadableParts(inner, innerText, remainingDepth - 1);
+                var innerText = isBounded && text == null
+                    ? ReadOrNull(inner, static exception => exception.ToString())
+                    : null;
+                innerCopy = CopyReadableParts(inner, innerText, isBounded, remainingDepth - 1);
             }
             else if (inner != null)
             {
                 message += "（これより内側の InnerException は省略）";
             }
 
-            return new ReadableExceptionCopy($"{source.GetType().FullName}: {message}", stackTrace, text, innerCopy);
+            return new ReadableExceptionCopy($"{type.FullName}: {message}", stackTrace, text, innerCopy);
         }
 
         private static string? ReadOrNull(Exception exception, Func<Exception, string?> read)

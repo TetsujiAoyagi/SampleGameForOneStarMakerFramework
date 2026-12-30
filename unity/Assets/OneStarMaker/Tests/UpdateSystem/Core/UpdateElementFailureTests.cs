@@ -179,7 +179,7 @@ namespace OneStarMaker.Tests.UpdateSystem
             _coordinator.ActivatePendingRegistrations();
 
             LogAssert.Expect(LogType.Error, new Regex(nameof(UnprintableException)));
-            _coordinator.RunUpdate(1f, 1f);
+            RunUpdateWithoutLeakingException();
 
             Assert.That(following.UpdateCount, Is.EqualTo(1));
             Assert.That(_unityErrors, Has.Count.EqualTo(1));
@@ -237,6 +237,9 @@ namespace OneStarMaker.Tests.UpdateSystem
         [TestCase("InnerException の Message が投げる")]
         [TestCase("AggregateException の 2 件目の Message が投げる")]
         [TestCase("InnerException が深すぎる")]
+        [TestCase("InnerException が 30000 段ある")]
+        [TestCase("AggregateException が 30000 段ある")]
+        [TestCase("AggregateException の 2 件目が 30000 段ある")]
         [TestCase("Message が別の thread で投げる")]
         [TestCase("InnerException の Message が別の thread で投げる")]
         [TestCase("ActualValue の ToString が別の thread で投げる")]
@@ -256,7 +259,7 @@ namespace OneStarMaker.Tests.UpdateSystem
                 {
                     _coordinator.SetLogger(factory.CreateLogger<UpdateCoordinator>());
                     LogAssert.Expect(LogType.Error, new Regex(Regex.Escape(thrown.GetType().FullName!)));
-                    _coordinator.RunUpdate(1f, 1f);
+                    RunUpdateWithoutLeakingException();
                 }
 
                 Assert.That(following.UpdateCount, Is.EqualTo(1));
@@ -300,9 +303,7 @@ namespace OneStarMaker.Tests.UpdateSystem
             Exception thrown = new MessageOnlyUnreadableException();
             if (deep)
             {
-                thrown = new InvalidOperationException("innermost");
-                for (var i = 0; i < 40; i++)
-                    thrown = new InvalidOperationException("level " + i, thrown);
+                thrown = CreateNested(40);
             }
 
             var logger = new RecordingLogger();
@@ -310,7 +311,7 @@ namespace OneStarMaker.Tests.UpdateSystem
             _coordinator.RegisterElement("Gameplay", new ActionElement { OnUpdate = () => throw thrown });
             _coordinator.ActivatePendingRegistrations();
             LogAssert.Expect(LogType.Error, new Regex("Element の例外を捕まえました"));
-            _coordinator.RunUpdate(1f, 1f);
+            RunUpdateWithoutLeakingException();
 
             var fullText = thrown.ToString();
             Assert.That(fullText, Does.Contain(deep ? "innermost" : "readable text"));
@@ -346,6 +347,27 @@ namespace OneStarMaker.Tests.UpdateSystem
             });
 
             Assert.That(thrown!.Message, Is.EqualTo("indexer failed"));
+            Assert.That(_unityErrors, Is.Empty);
+        }
+
+        [TestCase(UpdateExecutionPhase.Update)]
+        [TestCase(UpdateExecutionPhase.LateUpdate)]
+        public void ExecuteManaged_nullの要素の例外は記録せずに伝播する(UpdateExecutionPhase phase)
+        {
+            var following = new ActionElement();
+            var context = new UpdateFrameContext(1, 1f, 1f, 1f, isPaused: false);
+
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                var batch = new ManagedExecutionBatch(
+                    phase,
+                    new[] { new UpdateHandle(0, 1), new UpdateHandle(1, 1) },
+                    new IUpdateElement[] { null!, following },
+                    in context);
+                SequentialUpdateExecutionBackend.Instance.ExecuteManaged(in batch);
+            });
+
+            Assert.That(following.UpdateCount + following.LateUpdateCount, Is.Zero);
             Assert.That(_unityErrors, Is.Empty);
         }
 
@@ -462,6 +484,24 @@ namespace OneStarMaker.Tests.UpdateSystem
             _coordinator.RunLateUpdate(1f, 1f);
         }
 
+        // 隔離が壊れると、例外は test まで抜ける。NUnit は記録のために例外の Message や InnerException を読むので、
+        // 読むと投げる・溢れる例外を渡すと、test の失敗にならずに Editor ごと落ちる。型名だけで失敗させる。
+        private void RunUpdateWithoutLeakingException()
+        {
+            string? escapedType = null;
+            try
+            {
+                _coordinator.RunUpdate(1f, 1f);
+            }
+            catch (Exception exception)
+            {
+                escapedType = exception.GetType().FullName;
+            }
+
+            if (escapedType != null)
+                Assert.Fail("Element の例外が RunUpdate から抜けました: " + escapedType);
+        }
+
         private string HandleText(IUpdateElement element)
         {
             Assert.That(_coordinator.TryGetHandle(element, out var handle), Is.True);
@@ -492,10 +532,21 @@ namespace OneStarMaker.Tests.UpdateSystem
                         new[] { "first message" });
                 case "InnerException が深すぎる":
                     // Utf8JsonWriter の既定の上限は 1000 段。
-                    Exception deep = new InvalidOperationException("innermost");
-                    for (var i = 0; i < 1500; i++)
-                        deep = new InvalidOperationException("level " + i, deep);
-                    return (deep, new[] { "level 1499" });
+                    return (CreateNested(1500), new[] { "level 1499", "省略" });
+                case "InnerException が 30000 段ある":
+                    // 再帰で全文を作ると stack が溢れ、process ごと落ちる深さ。
+                    return (CreateNested(30000), new[] { "level 29999", "省略" });
+                case "AggregateException が 30000 段ある":
+                    // こちらは Message も子を再帰で読む。
+                    Exception aggregate = new InvalidOperationException("innermost");
+                    for (var i = 0; i < 30000; i++)
+                        aggregate = new AggregateException(aggregate);
+                    return (aggregate, new[] { "省略" });
+                case "AggregateException の 2 件目が 30000 段ある":
+                    // InnerException の連なりだけを数えると 2 段に見える。
+                    return (
+                        new AggregateException(new InvalidOperationException("first message"), CreateNested(30000)),
+                        new[] { "first message", "省略" });
                 case "Message が別の thread で投げる":
                     return (new ThreadBoundException("bound message"), new[] { "bound message" });
                 case "InnerException の Message が別の thread で投げる":
@@ -510,6 +561,14 @@ namespace OneStarMaker.Tests.UpdateSystem
                 default:
                     throw new ArgumentOutOfRangeException(nameof(condition), condition, null);
             }
+        }
+
+        private static Exception CreateNested(int depth)
+        {
+            Exception nested = new InvalidOperationException("innermost");
+            for (var i = 0; i < depth; i++)
+                nested = new InvalidOperationException("level " + i, nested);
+            return nested;
         }
 
         private static string ExceptionText(JsonElement exception)
