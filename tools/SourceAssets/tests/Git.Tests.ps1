@@ -80,7 +80,8 @@ function Get-OriginBlob {
         foreach ($entry in Get-NulList (Git $Case.Origin @('ls-tree', '-rz', $commit))) {
             $header, $path = $entry.Split("`t", 2)
             $match = $path -cmatch '(^|/)\.(gitattributes|gitignore|gitmodules|lfsconfig)$' -or
-                @($Selected | Where-Object { $path -ceq $_ -or ($_.EndsWith('/') -and $path.StartsWith($_, [StringComparison]::Ordinal)) }).Count
+                @($Selected | Where-Object { $path -ceq $_ -or ($_.EndsWith('/') -and $path.StartsWith($_, [StringComparison]::Ordinal)) -or
+                    ($_.EndsWith('/*') -and $path.LastIndexOf('/') -eq $_.Length - 2 -and $path.StartsWith($_.TrimEnd('*'), [StringComparison]::Ordinal)) }).Count
             [void]$(if ($match) { $inside.Add($header.Split(' ')[2]) } else { $outside.Add($header.Split(' ')[2]) })
         }
     }
@@ -400,6 +401,52 @@ Invoke-Case 'Git の起動関数は外側を見つけない' {
     Assert-Set $before (Get-OuterState $outer) '外側が変わった'
     # 上限の無い読み取りは外側を見つける。上の失敗が、上限の効果である事の確認である。
     Assert ((Invoke-Git $plain @('rev-parse', '--show-prefix') -ReadOuter).Text.Trim() -ceq 'Assets/plain/') '対照で外側が見つからない'
+}
+
+function New-PlaceCase { New-GitCase { param($wc) $place = Get-PlaceMaterial; foreach ($path in $place.Keys) { $case.Material[$path] = $place[$path]; Write-Content $wc $path $place[$path] }; $null = Git $wc @('add', '-A') } }
+
+Invoke-Case '場所の雛形で取得し、更新で直下と任意だけが入る' {
+    $case = New-PlaceCase; $config = Save-Config $case.Folder (Get-PlaceConfig (Get-GitSource $case))
+    # 任意が在る場所と、任意を選ばない職種。
+    foreach ($run in @('lamp', ($PlaceShared + $PlaceCell['1_2'] + $PlaceLight)), @('builder', ($PlaceShared + $PlaceCell['1_2']))) {
+        $out = Join-Path $case.Folder $run[0]; $result = Invoke-Checkout $config $run[0] 'north/1_2' $out; Assert-Success $result
+        Assert-WorkingFile $out $case.Material $run[1]; Assert-NoOutsideBody $case $out $run[1]
+        Assert-Set @($run[1] | Where-Object { $_ -like '*.psd' } | ForEach-Object { Get-Sha256 $case.Material[$_] }) (Get-LfsObject $out) "$($run[0]) の LFS 実体"
+        Assert-AbsentNotice $result @()
+    }
+    # 任意が無い場所。
+    $cell = 'areas/north/cells/north_1_3'
+    $result = Invoke-Checkout $config lamp 'north/1_3' $case.Out; Assert-Success $result
+    Assert-AbsentNotice $result @("$cell/north_light_1_3/")
+    Assert-WorkingFile $case.Out $case.Material ($PlaceShared + $PlaceCell['1_3'])
+    Assert ((Git $case.Out @('status', '--porcelain')) -ceq '') '取得の直後が clean でない'
+
+    $inside = 'areas/new.bin', 'areas/north/new.bin', "$cell/new.bin", "$cell/north_base_1_3/new/n.bin", "$cell/north_light_1_3/l.psd"
+    Push-Change $case {
+        param($wc)
+        foreach ($path in $inside + 'areas/kit/a.bin' + 'areas/extra/e.bin' + 'areas/north/extra/e.bin' + "$cell/extra/e.psd" + 'areas/north/cells/new.bin' + 'areas/spare/s.bin') { Set-Material $case $wc $path "$path v2" }
+        $null = Git $wc @('add', '-A')
+    }
+    $null = Git $case.Out @('pull')
+    Assert-WorkingFile $case.Out $case.Material ($PlaceShared + $PlaceCell['1_3'] + $inside)
+    Assert-NoOutsideBody $case $case.Out @('areas/*', 'areas/kit/', 'areas/north/*', "$cell.bin", "$cell/*", "$cell/north_base_1_3/", "$cell/north_light_1_3/")
+    Assert-Set @(Get-Sha256 $case.Material["$cell/north_light_1_3/l.psd"]) (Get-LfsObject $case.Out) '更新の後の LFS 実体'
+}
+
+Invoke-Case '一緒に取る場所は、どちらを選んでも同じ集合になる' {
+    $case = New-PlaceCase; $config = Save-Config $case.Folder (Get-PlaceConfig (Get-GitSource $case))
+    foreach ($place in 'north/1_2', 'north/1_3') {
+        $out = Join-Path $case.Folder $place.Replace('/', '-'); $result = Invoke-Checkout $config painter $place $out; Assert-Success $result
+        Assert-WorkingFile $out $case.Material ($PlaceShared + $PlaceCell['1_2'] + $PlaceCell['1_3'] + $PlaceLight)
+        Assert-AbsentNotice $result @('areas/north/cells/north_1_3/north_light_1_3/')
+    }
+}
+
+Invoke-Case '無い必須・綴りの誤り・種類の違う任意を名指しする' {
+    $case = New-PlaceCase
+    Assert-PlaceFailure (Get-GitSource $case) $case.Folder $case.Out
+    # 任意のパスの大小文字の誤りは、「無い」と答えずに止まる。
+    Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig (Get-GitSource $case) @('areas/*') @('areas/Kit/'))) r p $case.Out) '選択の規則.*areas/kit/' $case.Out
 }
 
 Complete-Test
