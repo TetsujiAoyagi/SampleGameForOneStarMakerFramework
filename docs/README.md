@@ -51,7 +51,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
+**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -74,6 +74,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
 **Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner が 2026-12-14 に program として採用した（PR #289。O-1 は採用、O-2 は強い寿命の保証という方向を採用し、詳細な契約は各スライスの A3 で凍結する、O-3 の着手の時期は別途判断）。採用は着手の指示ではない。2 巡目の計画レビューの指摘は、本文 §9 に SS-0〜SS-4 の設計入力・受け入れ条件として記録した。状態・owner・期限・harvest 先は本文 §0 を正とする。 SS-1〜SS-4・SS-4a は完了。旧い入口（`AddScene` ほか）の削除も完了した（PR #357）。製品の契約は Architecture §05 と §21 にある。Scene の寿命の判断は、中核 `SceneKernel` の 1 か所に移した（K2c、PR #367。HANDOFF `SCENE_KERNEL_K2C_WIRING.md` は harvest の後に削除した）。解放に失敗した Scene のやり直しも入れた（K3、PR #382。HANDOFF `SCENE_KERNEL_K3_RELEASE_RETRY.md` は harvest の後に削除した）。中核の検査は [tools/SceneKernelOfflineTests](../tools/SceneKernelOfflineTests/README.md)、結果・残る入力・この後に owner が決める物は [program §9](handoff/SCENE_SYSTEM_PROGRAM.md#k2c-の結果と残る判断)（K3 は[その次の節](handoff/SCENE_SYSTEM_PROGRAM.md#k3-の結果と残る判断)）にある。
+
+**UI System の実証スパイク（計画の組。着手の指示を待つ）:** `UI_SYSTEM_SPIKE_PROGRAM.md` は、SampleGame の InGameMenu を題材に、現行の UI System（構造・寿命・Navigation・動的な要素・Behaviour・入力・制作の手数）を実装で確かめるスパイクの地図である。program の採用の判断は置かず、判断の単位で分けた 4 つの計画を、owner の着手の指示で 1 つずつ始める。計画は `UI_SYSTEM_SPIKE_1_ENTRY.md`（入口。着手の指示を待つ）、`UI_SYSTEM_SPIKE_2_NAVIGATION.md`（階層）、`UI_SYSTEM_SPIKE_3_ITEMS.md`（一覧）、`UI_SYSTEM_SPIKE_4_REVIEW.md`（結合と総合評価）で、後ろの 3 つは下書きである（前の計画の結果で改稿してから着手する）。調査の事実は `UI_SYSTEM_SPIKE_INVENTORY.md` に在る。実装キューではない。スパイクの code は `develop` に入れない。状態・owner・期限・harvest 先は各文書の §0 を正とする。
 
 **Content の disk cache の戦略:** `CONTENT_CACHE_STRATEGY.md` は content の disk cache の戦略（保持・片付けと修理・先読みの保証・検証の費用）の A0 planning packet で、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行を 3 行に置き換える案である。実装キューではない。計画（A0 revision 2、外部の計画レビュー 1 巡目を反映）は `program` として owner が 2026-12-09 に採用し（PR #254。文書 §10 の D-1〜D-3 を推奨どおり採用）、S4-3c-2 の着手を指示した。S4-3c-2 は 2026-12-09、S4-3c-3 と S4-3c-4 は 2026-12-10、S4-3c-5 は 2026-12-11 に完了し、§6.1 の 4 行は全て済んだ（下の段落。文書の終了の作業は文書の §0 の引継ぎ票）。Architecture 13 章の契約は、各スライスの実装と一緒に変える。owner は root、期限は 2027-01-31 または各スライスの HANDOFF への取り込み、harvest 先は Architecture §13・§35 と `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`。上記 program とは別に保持する。
 
