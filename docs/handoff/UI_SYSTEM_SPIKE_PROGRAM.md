@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `program`（複数の計画の地図。実装キューではない。**program の採用の判断は置かない。** 計画ごとに、owner の着手の指示 1 つで始める）
-- status: `A0`（第 3 稿。計画 1 は着手の指示を待つ。計画 2〜4 は下書きで、前の計画の結果で改稿してから着手する）
+- status: `A0`（第 3 稿。計画 1 は run の前の固定済み、実行待ち。計画 2〜4 は下書きで、前の計画の結果で改稿してから着手する）
 - 版の経緯: 初稿（2026-12-30）は、7 つのスライスを 1 本の列にまとめ、列の全体の採用を owner に求めた。owner の指摘（採用の判断が要る大きさは、スライスの分割で扱う大きさではない）を受け、同じ日の第 2 稿で、判断の単位ごとに 4 つの計画へ分けた。分け方と理由は §2。起草者の自己レビューは §7.9。第 3 稿（同じ日）で、PR #390 のレビュー 2 巡（1 巡目が 2 件、2 巡目が 1 件）を反映した。採否と理由は §7.10。
 - 文書の組（本文では、左の呼び名で指す）:
 
@@ -11,12 +11,12 @@
 |---|---|---|---|
 | 地図 | 本書 | 目的、分け方と順、題材と仮説、全体の構成の候補、共通の規則、成功条件 | 第 3 稿 |
 | 調査記録 | [UI_SYSTEM_SPIKE_INVENTORY.md](UI_SYSTEM_SPIKE_INVENTORY.md) | 現行の実装と文書の調査結果、既存機能と不足の一覧、未確認（UI-SP-0 の成果） | 完了 |
-| 計画 1 | [UI_SYSTEM_SPIKE_1_ENTRY.md](UI_SYSTEM_SPIKE_1_ENTRY.md) | 入口: メニューを 1 枚、出して戻す。入力と時間（UI-SP-1） | 着手の指示を待つ |
+| 計画 1 | [UI_SYSTEM_SPIKE_1_ENTRY.md](UI_SYSTEM_SPIKE_1_ENTRY.md) | 入口: メニューを 1 枚、出して戻す。入力と時間（UI-SP-1） | run の前の固定済み、実行待ち |
 | 計画 2 | [UI_SYSTEM_SPIKE_2_NAVIGATION.md](UI_SYSTEM_SPIKE_2_NAVIGATION.md) | 階層: 画面から画面へ進む、戻る、まとめて閉じる（UI-SP-2） | 下書き |
 | 計画 3 | [UI_SYSTEM_SPIKE_3_ITEMS.md](UI_SYSTEM_SPIKE_3_ITEMS.md) | 一覧: 動的な要素と、要素ごとの Behaviour（UI-SP-3a、UI-SP-3b） | 下書き |
 | 計画 4 | [UI_SYSTEM_SPIKE_4_REVIEW.md](UI_SYSTEM_SPIKE_4_REVIEW.md) | 結合と総合評価（UI-SP-4、UI-SP-5、UI-SP-6） | 下書き |
 
-- branch: `claude/trusting-dirac-rlxouq`（計画ブランチ。PR は #390 で、draft、base は `develop`。状態ブロックは PR の本文の先頭に在る）
+- branch: 計画の原版は PR #390（develop にマージ済み）。計画 1 の実行は spike/ui-sp-1-run-plan。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）。code と文書の事実は全てこの base で読んだ。
 - implementation head commit: 該当なし（program）
 - risk: 計画 1〜4 は全て `research`（スパイク）。実証の後に `develop` へ入れる変更が出たら、その `slice` の HANDOFF が risk を決める。
@@ -26,14 +26,13 @@
 - harvest to: 実証で確定した規約と契約は Architecture [06 章](../../unity/Assets/Docs/Architecture/06-ui.md)（UI）と [05 章](../../unity/Assets/Docs/Architecture/05-scene.md)（Scene）。Framework の変更の候補は、実証の後に切る各 `slice` の HANDOFF。この文書の組は harvest の後に `git rm` する。
 - 関連: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（Scene の寿命の契約と、作らなかった物）、[UI_ACCESSIBILITY_BUTTON_PILOT.md](UI_ACCESSIBILITY_BUTTON_PILOT.md)（保留中。`UICommon` の同じ file に触る）、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) と PR #387（InGame の同じ file に触る）。順序と重なりは §7.7。
 - 略記: path の略記（`SG/`、`T/`、`UIS/`、`SS/`、`06`、`05` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
-- 読み方: **今決める事は 1 つ（計画 1 に着手するか）で、§2.5 に在る。** 判断に要るのは §2（分け方）と計画 1 である。§3〜§7 と調査記録は、その根拠と、後ろの計画の材料である。
+- 読み方: 計画 1 の次の担当は計画 1 §0 の引継ぎ票から始める。§2 に分け方、§3〜§7 と調査記録にその根拠と後ろの計画の材料が在る。
 - この文書の組が決めない事: API の形、class の名前、Scene と UI 要素の最終的な分け方、Navigation を Framework に置くかどうか、Framework の変更の採否。どれも実証の結果と、その後の `slice` が決める。§5 と各計画の「論点と代替案」は候補と比較の軸で、決定ではない。
 - この文書の組が変えていない物: Runtime・Editor・SampleGame の code と asset。足したのは文書 6 つと、`docs/README.md` の作業台の案内（表に載せていない program の一覧への 1 語と、1 段落）だけである。
 - 文書にモデル・製品の担当割当を書かない。
 - 引継ぎ票:
-  - 次の Phase・役割: owner の、計画 1 の着手の指示（§2.5）。その後は実行の担当。
-  - 次の作業: 計画 1 §6。
-  - 引き継ぐ commit: この文書の組を足した commit（この branch の head）。
+  - 次の Phase・役割: 計画 1 の実行担当（Phase B と動作確認）。
+  - 次の作業と引き継ぐ commit: 計画 1 §0 の引継ぎ票と §6。
   - 必要な権限: 計画 1 以降は Unity Editor に届く環境（Scene と asset の作成、Play、限定の test run）。Editor の無い環境の担当は、C# と記録だけを書ける（`.agents/skills/osm-unity-editor/SKILL.md`）。
   - 停止規則: §6.3 の G-1〜G-9 と、各計画の停止条件、各スライスの「計画を変える条件」。
   - 引き渡さないもの: 計画 2 以降の着手。スパイクの code を `develop` に入れる許可。Framework を変える許可。
@@ -92,7 +91,7 @@ Framework を使ってゲームの UI を作る実装者と、UXML・USS・Inspe
 | 計画 | 題 | 答える判断 | スライス | 仮説（§4） | 終わりの確認 | 相対の規模 | 状態 |
 |---|---|---|---|---|---|---|---|
 | 調査 | 現行の事実の棚卸し | — | UI-SP-0 | — | — | 済み | 完了（調査記録） |
-| 計画 1 | 入口: InGame の上にメニューを 1 枚、出して戻す | Scene つきの画面を足す道は、制作の単位として実用か。ゲームの入力は、メニューとどう切り替わり、閉じた時に必ず戻るか | UI-SP-1 | H-1（手数）、H-3、H-10（場面 1、2）。H-4 は読みで答えた | HC-1 | 中（基準） | 着手の指示を待つ |
+| 計画 1 | 入口: InGame の上にメニューを 1 枚、出して戻す | Scene つきの画面を足す道は、制作の単位として実用か。ゲームの入力は、メニューとどう切り替わり、閉じた時に必ず戻るか | UI-SP-1 | H-1（手数）、H-3、H-10（場面 1、2）。H-4 は読みで答えた | HC-1 | 中（基準） | run の前の固定済み、実行待ち |
 | 計画 2 | 階層: 画面から画面へ進む、戻る、まとめて閉じる | 画面の遷移は、Scene の親子と規約で足りるか。Navigation の概念が Framework に要るか。どの単位を Scene にするか | UI-SP-2 | H-1、H-2、H-5、H-10（場面 3、4、5）、H-11 | HC-2 | 中〜大 | 下書き |
 | 計画 3 | 一覧: 画面の中の動的な要素と、要素ごとの Behaviour | 要素ごとの寿命を安全に管理できるか。MVVM は制作に効いているか。Behaviour は要素の粒度で使え、制作者が変えられるか | UI-SP-3a、UI-SP-3b | H-6、H-7、H-8、H-10（場面 6、7）、H-11 | HC-3 | 中、中 | 下書き |
 | 計画 4 | 結合と総合評価: 詳細の画面、状態の復元、横断の異常系、まとめ | 依頼の 11 の問い（§7.1）の答えと、今後の改善の順 | UI-SP-4、UI-SP-5、UI-SP-6 | H-2、H-3、H-9、H-10（場面 4、8、9、10、11）、H-12 | HC-4 | 小〜中、中、小 | 下書き |
@@ -140,7 +139,7 @@ flowchart LR
 
 ### 2.5 owner が決める事と、人間の確認
 
-**今決める事は 1 つである: 計画 1 に着手するか。** 着手の指示は計画 1 だけへの指示で、計画 2 以降を約束しない。
+owner の着手指示を計画 1 について受領した。計画 2 以降の着手は HC-1 以降に決める。
 
 次の 3 つは、既定にした。工程の既存の規則と前例に沿う物である。変えたい時だけ、着手の指示と一緒に言えばよい。
 
@@ -602,7 +601,7 @@ flowchart LR
 | [UI_ACCESSIBILITY_BUTTON_PILOT.md](UI_ACCESSIBILITY_BUTTON_PILOT.md)（保留。A3 未承認） | 再開すると `UICommon.cs`、`UIToolkitView.cs`、Title に触る。focus の扱いが近い | スパイクは Framework を変えないので、衝突しない。N-4 の証拠は、再開の時の入力になる |
 | [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)、[EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) | Play の入口と登録。新しい Scene を開くまでの手順に効く | 独立。計画 1 の Q1 が、今の入口での手順を記録する |
 | [VERIFICATION_REUSE_PROGRAM.md](VERIFICATION_REUSE_PROGRAM.md)（判定 C に達する次の 3 スライスの集計） | スパイクは判定 C を持たない | 集計に入らない |
-| PR #265（Update の例外の隔離。スライス外の提案） | Update の backend | 独立。UI の要素を Update に載せる時は、例外の扱いが今の実装（伝播）である事を前提にする |
+| Update の例外の隔離 | Update の backend | 実行の base では同期の managed callback の例外を要素ごとに隔離する。計画 1 §6 の読み直しを参照 |
 | [OFFLINE_TEST_SCOPE.md](OFFLINE_TEST_SCOPE.md) | `.inputactions` と `IN/*.cs` は、offline の test の入力である | I-B の試用で `.inputactions` を変えたら、統合 branch の上で該当の offline の test を流す |
 | [DEBUG_COMMAND_VISION.md](DEBUG_COMMAND_VISION.md) | Game の command の名前は `osm.` と `debugsocket.` で始めない | 確認用の command を足す時に守る |
 | PR #390 のレビューで出た、時間の持ち方の提案（時計は Game が作って渡す。Framework は既定の時計を持たない。owner の判断の前で、未実装） | H-4、N-7 | スパイクは決めない。スパイクが返すのは、読みの結論（計画 1 §3.5）と、要求の一覧である。提案の採否は、owner が別に決める |
