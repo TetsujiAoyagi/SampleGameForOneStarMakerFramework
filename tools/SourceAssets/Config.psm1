@@ -206,7 +206,8 @@ function Find-SourceProfile {
         })
     if (-not $found.Count) { throw "$Where に設定 '$Name' は在りません。在るのは: $($Profiles.Keys -join ', ')" }
     if ($found.Count -gt 1) { throw "$Where の設定 '$Name' は、2 つ以上の雛形に合います: $($found.Key -join ', ')" }
-    foreach ($value in $found[0].Values.Values) {
+    # .Values と書かない。PowerShell は、辞書に同じ名前のキー（変数 {Values}）が在ると、一覧ではなくそのキーの値を返す。
+    foreach ($value in $found[0].Values.get_Values()) {
         if (-not $value -or $value -match '[*{}]') { throw "$Where の設定 '$Name' を使えません（雛形 '$($found[0].Key)' の変数の値は、空にできず、* { } を含められません）。" }
     }
     $found[0]

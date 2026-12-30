@@ -163,13 +163,17 @@ Invoke-Case '雛形・固定名・組から決まるパス' {
 Invoke-Case '合わない場所の名前を拒む' {
     $config = Get-KeyConfig '{area}/{cell}' @('{area}/{cell}/')
     $config.roles.two = @{ 'a/{x}' = @('one'); '{y}/b' = @('other') }; $config.groups.one = @{ paths = @('{x}/') }; $config.groups.other = @{ paths = @('{y}/') }
+    # 辞書のプロパティと同じ名前の変数。パスは、値の検査が無ければどの値でも通る形にする。
+    $config.roles.named = @{ '{Values}/{cell}' = @('named') }; $config.groups.named = @{ paths = @('{Values}/x_{cell}/') }
     $settings = Read-SourceAssetConfig (Save-Config $TestRoot $config)
     foreach ($bad in @('r', 'north', '在りません'), @('r', 'a/b/c', '在りません'), @('r', '/1', '空にできず'), @('r', 'north/', '空にできず'), @('r', 'north/*', '含められません'), @('r', '{area}/{cell}', '含められません'), @('r', 'a/x{', '含められません'),
+        @('named', 'north/', '空にできず'), @('named', 'north/*', '含められません'), @('named', 'north/{x}', '含められません'), @('named', '*/1', '含められません'),
         @('r', 'a/..', '\. と \.\.'), @('r', '.git/x', '管理領域'), @('r', 'a/b:c', '相対パス'), @('r', 'a/b\c', '相対パス'), @('two', 'a/b', '2 つ以上の雛形.*a/\{x\}, \{y\}/b'), @('two', 'A/c', '在りません')) {
         $message = Get-Message { Resolve-SourceSelection $settings $bad[0] $bad[1] }
         Assert ($message -match $bad[2]) "'$($bad[1])' の理由が '$($bad[2])' でない: $message"
     }
     Assert-Set @('c/') @(Resolve-SourceSelection $settings two 'a/c').Path '1 つの雛形にだけ合う名前'
+    Assert-Set @('north/x_1/') @(Resolve-SourceSelection $settings named 'north/1').Path '辞書のプロパティと同じ名前の変数'
 }
 
 Invoke-Case '雛形と変数の誤りを拒む' {
@@ -246,6 +250,8 @@ Invoke-Case '場所と規則の誤りは VCS を呼ぶ前に止まる' {
     $place = Get-PlaceConfig $source
     Assert-Failure (& $run $place lamp 'north') "設定 'north' は在りません" $out
     Assert-Failure (& $run $place lamp 'north/*') '含められません' $out
+    $named = Get-KeyConfig '{Values}/{cell}' @('{Values}/x_{cell}/')
+    foreach ($bad in 'north/', 'north/*', 'north/{x}') { Assert-Failure (& $run $named r $bad) '空にできず、\* \{ \} を含められません' $out }
     Assert-Failure (& $run (Get-KeyConfig '{area}/{cell}' @('cells/{area}{cell}/')) r 'A/12') '場所を見分ける' $out
     $twice = Get-PlaceConfig $source; $twice.roles.lamp['{other}/1_2'] = @('other'); $twice.groups.other = @{ paths = @('{other}/') }
     Assert-Failure (& $run $twice lamp 'north/1_2') '2 つ以上の雛形' $out

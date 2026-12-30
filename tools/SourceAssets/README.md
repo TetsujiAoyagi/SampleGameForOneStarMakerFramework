@@ -115,7 +115,17 @@ pwsh tools/SourceAssets/source-assets.ps1 checkout -Config art.json -Role backgr
 |---|---|---|
 | `/*` の直下のファイル | 入る | 入る |
 | `/*` の直下の、選んでいないフォルダ | 入らない | 入らない |
-| 取得の時に無かった任意のパス | 入る | 入らない。取り直すか、`svn update --parents --set-depth infinity --ignore-externals <パス>` を 1 回実行する |
+| 取得の時に無かった任意のパス | 入る | 入らない。取り直すか、下のコマンドを 1 回実行する |
+
+SVN で、取得の時に無かった任意のパスを後から取るコマンドは、定義の書き方で違う。作業コピーのフォルダで実行する。
+
+| 定義の書き方の例 | コマンド |
+|---|---|
+| `castle/light/`（配下の全部）、`castle/light.bin`（ファイル） | `svn update --parents --set-depth infinity --ignore-externals castle/light`（ファイルなら `castle/light.bin`） |
+| `castle/light/*`（直下だけ） | `svn update --parents --set-depth files --ignore-externals castle/light` |
+
+- 直下だけの時は、末尾の `/*` を外したフォルダの名前を渡し、深さを `files` にする。`infinity` では、選んでいない下のフォルダまで入る。
+- そのフォルダの下も選んでいる定義（`castle/light/*` と `castle/light/lamps/` など）では、`files` のコマンドを使わず、取り直す。取得済みの下のフォルダが、作業コピーから外れる。
 
 取得するのは最新の 1 版だけで、それより前の履歴は作業コピーに無い。
 
@@ -142,7 +152,7 @@ pwsh tools/SourceAssets/source-assets.ps1 checkout -Config art.json -Role backgr
 
 ## 例: SampleGame
 
-[examples/sample-game.json](examples/sample-game.json) は、このリポジトリの SampleGame を、5 職種（`level`、`environment`、`lighting`、`vfx`、`planner`）と 216 か所（4 季節 × 54 Cell）で選ぶ定義である。`source.url` を自分の取得元に変えて使う。
+[examples/sample-game.json](examples/sample-game.json) は、このリポジトリの SampleGame を、5 職種（`level`、`environment`、`lighting`、`vfx`、`planner`）と 216 か所（4 季節 × 54 Cell）で選ぶ定義である。`source.url` と `source.branch` の両方を、自分の取得元と、そこで SampleGame が在るブランチに変えて使う。
 
 ```powershell
 pwsh tools/SourceAssets/source-assets.ps1 checkout -Config tools/SourceAssets/examples/sample-game.json -Role lighting -Profile Spring/4_2 -Destination D:/work/spring-4_2
