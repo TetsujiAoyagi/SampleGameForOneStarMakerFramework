@@ -5,7 +5,7 @@ OSM の調査で再利用する価値がある評価、反例、実験結果、�
 | 主題 | 種類と時期 | 元の調査 | 何をたどれるか |
 | --- | --- | --- | --- |
 | [OSM のアーキテクチャ評価と台帳の検証](osm-assessments.md) | Assessment・Spike、2026年12月 | #282、#327、#329 | Scene の要求と個体の寿命、資産と Update の再現、評価者間の優先順位の違い、修正と未解決事項の行き先 |
-| [Scene の寿命研究と SceneKernel への継承](scene-lifetime.md) | Research・Spike・Decision、2026年12月 | #309、#310、#315 | 保留を外す試作の反証、一つの後始末への設計の変遷、Python から製品の C# 中核への継承 |
+| [Scene の寿命研究と SceneKernel への継承](scene-lifetime.md) | Research・Spike・Decision、2026-12-17〜22 | #309、#310、#315 | 保留を外す試作の反証、一つの後始末への設計の変遷、Python から製品の C# 中核への継承 |
 
 ## 探し方
 

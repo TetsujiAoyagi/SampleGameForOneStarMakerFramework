@@ -75,8 +75,8 @@ tools/Artifacts/Probe/artifacts/
 *.mdb
 
 # 手元にのみ置くドキュメント（方針は docs/README.md）
-# 計画書・外部フレームワーク比較・発表資料。公開面は「現況の説明」だけに保つ。
-# docs/handoff/ は例外的に tracked — git worktree 経由で実装エージェントへ渡すため。
+# 計画書・第三者リポジトリの分析・発表資料の手元の置き場。
+# docs/handoff/ は進行中の作業、docs/research/ は公開可能な OSM の研究記録として tracked。
 docs/reference/**
 docs/slides/**
 docs/planning/**
