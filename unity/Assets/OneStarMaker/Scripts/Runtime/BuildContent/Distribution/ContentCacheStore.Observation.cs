@@ -155,11 +155,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     reservation.IsLive ? "Live reservation" : "Reservation liveness is undetermined"));
 
             if (retention.RootsUnreadable)
-                holders.Add(new ContentCacheHolder(ContentCacheHolderKind.Unknown, "control/roots.json", null, "Retention roots cannot be read."));
+                holders.Add(new ContentCacheHolder(ContentCacheHolderKind.Unknown, "control/roots.json", null,
+                    "Retention roots cannot be read.", ContentCacheHolderDetail.RootsUnreadable));
             if (!snapshot.UsageComplete)
-                holders.Add(new ContentCacheHolder(ContentCacheHolderKind.Unknown, "", null, "Some cache usage could not be measured."));
+                holders.Add(new ContentCacheHolder(ContentCacheHolderKind.Unknown, "", null,
+                    "Some cache usage could not be measured.", ContentCacheHolderDetail.UsageUnknown));
             if (entries.Any(row => row.Use == ContentCacheUse.Unknown))
-                holders.Add(new ContentCacheHolder(ContentCacheHolderKind.Unknown, "installed", null, "Usage by other processes has not been probed."));
+                holders.Add(new ContentCacheHolder(ContentCacheHolderKind.Unknown, "installed", null,
+                    "Usage by other processes has not been probed.", ContentCacheHolderDetail.NotProbed));
             return holders.ToArray();
         }
     }

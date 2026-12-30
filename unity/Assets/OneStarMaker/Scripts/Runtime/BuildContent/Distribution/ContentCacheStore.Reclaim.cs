@@ -167,10 +167,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     _ => null,
                 };
                 if (kind is { } holderKind && reported.Add((holderKind, deletion.Path)))
-                    holders.Add(new ContentCacheHolder(holderKind, deletion.Path, null, deletion.Reason));
+                {
+                    var detail = deletion.Status switch
+                    {
+                        ContentDeleteStatus.Undetermined => ContentCacheHolderDetail.ItemUndetermined,
+                        ContentDeleteStatus.DeleteFailed => ContentCacheHolderDetail.ItemDeleteFailed,
+                        _ => ContentCacheHolderDetail.None,
+                    };
+                    holders.Add(new ContentCacheHolder(holderKind, deletion.Path, null, deletion.Reason, detail));
+                }
             }
             return new ContentCacheOperationResult(batch.Status, batch.Reason, batch.Deletions.ToArray(), batch.Verification.ToArray(),
-                record, recordReason, batch.Limit, batch.Used, holders.ToArray());
+                record, recordReason, batch.Limit, batch.Used, holders.ToArray(), observation?.Status);
         }
 
         private void RunCleanup(CacheCommand command, CacheBatch batch, CancellationToken token, bool leftoversOnly, bool keepOccupiedIndex,

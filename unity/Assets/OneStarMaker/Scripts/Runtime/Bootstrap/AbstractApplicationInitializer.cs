@@ -550,7 +550,17 @@ namespace OneStarMaker.Runtime
                             break;
                         case PlayerFirstSceneRoute.Playable:
                             await LoadPlayerFirstSceneAsync(progress, ct);
-                            if (_contentDirectorySession?.VerifiedUnits != null)
+                            if (Application.platform == RuntimePlatform.WindowsPlayer)
+                            {
+                                await PlayerUnitCacheStartup.ContinueAsync(progress.PlayerFirstScene, _contentDirectorySession,
+                                    _contentDirectoryConfiguration.Units, Application.dataPath, ct, line => Debug.Log(line),
+                                    session =>
+                                    {
+                                        if (ReferenceEquals(session, _contentDirectorySession))
+                                            ContentUnitStartup.StartPrefetch(session);
+                                    });
+                            }
+                            else if (_contentDirectorySession?.VerifiedUnits != null)
                                 ContentUnitStartup.StartPrefetch(_contentDirectorySession);
                             break;
                         default:
@@ -599,7 +609,7 @@ namespace OneStarMaker.Runtime
 
         /// <summary>
         /// 遊べる Player の初回 Scene。load して Stable を 1 行の log に出し、load したまま起動を終える。
-        /// 動作確認の尾（fixture・unload・close・receipt・Quit）は走らせず、成功の hook も無い（遊べる Player は成功を receipt に書かない）。
+        /// 動作確認の尾（fixture・unload・close・receipt・Quit）は走らせない。
         /// load の失敗は起動の失敗で、例外は握らず <see cref="InitializeAfterSceneLoad"/> の catch へ出す。
         /// </summary>
         private async UniTask LoadPlayerFirstSceneAsync(StartupProgress progress, CancellationToken ct)
@@ -607,6 +617,7 @@ namespace OneStarMaker.Runtime
             var firstScene = _contentDirectoryConfiguration!.FirstScene;
             progress.Stage = "load-player-first-scene:" + firstScene;
             progress.PlayerFirstScene = await StartupSceneRequests.Add(_sceneDirector!, firstScene, ct);
+            await UniTask.SwitchToMainThread();
             // 起動の到達を外から読む印（Player の log）。文言は判定の照合が探すので変えない。
             Debug.Log($"{ContentOverlayStartup.PlayerFirstSceneLogMarker}scene={firstScene} " +
                       $"identity={_contentDirectoryConfiguration!.BuildIdentity} kind=playable stable={_sceneDirector!.IsSceneStable(firstScene)}");

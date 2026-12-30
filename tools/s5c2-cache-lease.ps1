@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$IdentityLock,
     [Parameter(Mandatory)][string]$PathLock,
     [Parameter(Mandatory)][string]$Signals,
-    [Parameter(Mandatory)][string]$Revision
+    [Parameter(Mandatory)][string]$Revision,
+    [ValidateRange(1, 720)][int]$HoldSeconds = 300
 )
 
 Set-StrictMode -Version Latest
@@ -24,7 +25,7 @@ try {
     $temporary = Join-Path $Signals 'lease-ready.tmp'
     [IO.File]::WriteAllText($temporary, $ready)
     [IO.File]::Move($temporary, (Join-Path $Signals 'lease-ready.json'))
-    $deadline = [DateTime]::UtcNow.AddMinutes(5)
+    $deadline = [DateTime]::UtcNow.AddSeconds($HoldSeconds)
     $release = Join-Path $Signals 'lease-release'
     while (!(Test-Path -LiteralPath $release -PathType Leaf)) {
         if ([DateTime]::UtcNow -ge $deadline) { throw 'Lease release signal timed out.' }
