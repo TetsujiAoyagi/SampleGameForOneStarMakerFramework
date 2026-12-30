@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`
+- status: `D`
 - branch: `claude/update-element-exception-isolation`
 - implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
 - implementation head commit: `84556d8d7d8f0686563358b5ccb799cfe1cdabee`
@@ -14,11 +14,7 @@
 - expires: 2027-01-31
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票:
-  - 次は、差し戻し 3 巡目の修正差分のレビュー。見る差分は `git diff ec5c9313a49fc06a95b5fd9978c7d9820775ea0f <implementation head> -- unity docs/updater`、変えた内容は §6 の「差し戻し 3 巡目」。読む範囲は §0〜§8（§5.1 は除く）。
-  - その後: 判定 C の取り直し（限定 run と P1・P2。P1・P2 が触る file を変えたので、前の run は使えない）→ 証拠の監査 → Phase D。
-  - 必要な権限: 修正差分のレビューには無し。判定 C は Unity テスト（sandbox 外の `tools/Harness/watch-unity-run.ps1`）。
-  - 停止規則: 公開 API の追加、凍結した条件の変更、`UpdaterDriver` の変更が要ると分かったら止めて返す。独立の担当へ、この HANDOFF の §6・§7 の所見を渡さない。
+- 引継ぎ票: Phase D の完了。次は進行役がマージと後始末をする。
 
 ## 1. 目的と対象外
 
@@ -297,6 +293,30 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 | P3: null の要素で、callback の前の `NullReferenceException` を Element の失敗として記録する（§2 の決定 1） | 外部 | 採用。3 巡目で修正 |
 | P1 の patch の run で、足した test の読めない例外が NUnit へ抜けて Unity が終了コード 3 で落ち、XML が残らない | 判定 C の担当（`ec5c9313` で始めて、head が変わるので確定せずに切り上げた run） | 採用。3 巡目で test だけを修正 |
 
+- 3 巡目の修正（`84556d8d7d8f0686563358b5ccb799cfe1cdabee`）: 発見 C・独立レビューとも阻害なし。外部実装レビュー（2026-12-30 22:42 JST、同じ head を読んだ）は 2 件の解消を確認した。追加で挙げた `ArgumentOutOfRangeException.ActualValue` 経由の stack overflow は、レビューが自分で取り下げ、この PR での修正は求めないとした。
+
+| 後続の入力（凍結条件の違反ではない） | 出した担当 | 扱い |
+|---|---|---|
+| 入れ子の `AggregateException` は、256 件の内側でも全文を作るのに長く掛かる（Unity 同梱の Mono 単体で 128 段が約 1 秒、200 段が 5 秒以上） | 発見 C | 直さない。有限で終わり、後続の Element は同じフレームで走る。仕様書の既知の限界に書いた |
+| `ActualValue` や、自分で深く再帰する override は数えられない | 発見 C、独立レビュー、外部（取り下げ） | 直さない。仕様書の既知の限界に書いた |
+| 件数の境目の書き方が、仕様書と code で 1 件ずれる | 発見 C、独立レビュー | 仕様書を直した |
+
+### 判定 C の取り直し（`84556d8d7d8f0686563358b5ccb799cfe1cdabee`）
+
+- 判定: **GO**。担当は前と同じ（実装にもレビューにも関わっていない subagent、Claude Opus 5.6）。前の head の run は証拠にしていない。
+
+| run | total / passed / failed / skipped / inconclusive | step | 所要 |
+|---|---|---|---|
+| 限定 run（§5 の起点 filter、patch なし） | 218 / 218 / 0 / 0 / 0 | passed・exit 0 | 90 秒 |
+| P1 | 71 / 50 / 21 / 0 / 0 | failed（test の失敗） | 45 秒 |
+| P2 | 71 / 70 / 1 / 0 / 0 | failed（test の失敗） | 45 秒 |
+
+- 3 本とも自然終了、compile error 0。§2 の表の test と、修正で足した 17 case は全部 `Passed`。
+- 再利用の点検: P1・P2 が触る `SequentialUpdateExecutionBackend.cs` が変わったので、両方とも取り直し。P1 は同じ bytes が当たらず、言明を変えずに当て直した（Update / LateUpdate の `try/catch` を外して callback を直接呼ぶ。Element の取得の位置は変えない）。P2 は元の bytes のまま。
+- P1: 名指しの 3 件が全部赤。名指し以外の 18 件も、Element の例外が backend を抜けた事が理由。P2: 名指しの 1 件だけが赤（期待 0 件に対して 6000 件）。
+- `contract-audit` は errors 0・warnings 0、`docs-audit` は errors 0・warnings 8。
+- 未確認: Player の実機と全回帰（計画の対象外）。破棄済みの Unity object が実装する Element が呼ばれる事は code の読みだけ。
+
 ### 全回帰ゲート
 
 - 状態: 流さない
@@ -318,8 +338,15 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 - 後続の入力: 記録だけを壊す patch と、AC6・AC7 を赤にする patch は計画に無い（AC3・AC4 群は P1 の巻き添えで赤になる）。
 - 見られなかった範囲: Player の実機。限定 run の `unity.log` は起動・compile・終了の行だけを見た。
 
+### 修正後の head の取り直し（`84556d8d7d8f0686563358b5ccb799cfe1cdabee`）
+
+- 独立レビュー: 修正差分を巡ごとに同じ担当が盲検で読み、4 巡目まで阻害の指摘なし。
+- 証拠の監査: **PASS**。阻害の指摘なし。担当は前と同じ。固定した bundle を自分で取得し、run の素性、AC ごとの成立、P1・P2 の赤の理由、再利用の表、P1 の当て直し、修正差分を原本から見直した。
+- 後続の入力: 上限の境目（32/33 段、256/257 件）ちょうどの test は無い。記録だけを壊す patch と、AC6・AC7 を赤にする patch は計画に無い。
+- 見られなかった範囲: Player（IL2CPP）での override の判定と AC5。判定に失敗すると、文字列の写しを渡す側に倒れる。
+
 ## 9. Phase D
 
-- 突き合わせ: 発見 C・独立レビュー・判定 C・証拠の監査の間に矛盾は無い。外部実装レビューは頼んでいない（所見は未着）。
-- Evidence: 独立レビューの入力、判定と監査の入力をローカル固定済み（未昇格）。監査の担当が別の文脈で取得と閲覧を確かめた。日次清掃 job の状態確認は `passed`。
+- 突き合わせ: 発見 C・独立レビュー・外部実装レビュー・判定 C・証拠の監査の間に、未解決の指摘と矛盾は無い。
+- Evidence: 独立レビューの入力、判定と監査の入力、最終の記録をローカル固定（未昇格）。監査の担当が別の文脈で取得と閲覧を確かめた。
 - 恒久の知見は `UPDATER_CURRENT_SPEC.md` へ移した。
