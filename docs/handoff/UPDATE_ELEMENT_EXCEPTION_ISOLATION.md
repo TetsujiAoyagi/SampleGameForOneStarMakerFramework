@@ -6,7 +6,7 @@
 - status: `C`
 - branch: `claude/update-element-exception-isolation`
 - implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
-- implementation head commit: `ec5c9313a49fc06a95b5fd9978c7d9820775ea0f`
+- implementation head commit: `84556d8d7d8f0686563358b5ccb799cfe1cdabee`
 - A3 凍結記録: owner（TetsujiAoyagi）が 2026-12-30 に revision 1 を凍結。対象は commit `4d6d74580dbc171e6acda9c6aeeed5a413a36c85` の本文。根拠は進行役の session での明示の承認と、PR #396 の再レビュー（同じ head を読み、追加の指摘なし）
 - risk: `high`（全 Element が通る更新基盤の挙動を変え、公開 API を 1 つ足すため）
 - owner: TetsujiAoyagi
@@ -15,7 +15,7 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次は、差し戻し 2 巡目の修正差分のレビュー。見る差分は `git diff 56d8ad6a0fe700834b1ab7bbdb49753957a3b1be <implementation head> -- unity docs/updater`（1 巡目からの全体は `f517702d067a9eb07400d77467907da34a31b660` から）、変えた内容は §6 の「差し戻し 2 巡目」。読む範囲は §0〜§8（§5.1 は除く）。
+  - 次は、差し戻し 3 巡目の修正差分のレビュー。見る差分は `git diff ec5c9313a49fc06a95b5fd9978c7d9820775ea0f <implementation head> -- unity docs/updater`、変えた内容は §6 の「差し戻し 3 巡目」。読む範囲は §0〜§8（§5.1 は除く）。
   - その後: 判定 C の取り直し（限定 run と P1・P2。P1・P2 が触る file を変えたので、前の run は使えない）→ 証拠の監査 → Phase D。
   - 必要な権限: 修正差分のレビューには無し。判定 C は Unity テスト（sandbox 外の `tools/Harness/watch-unity-run.ps1`）。
   - 停止規則: 公開 API の追加、凍結した条件の変更、`UpdaterDriver` の変更が要ると分かったら止めて返す。独立の担当へ、この HANDOFF の §6・§7 の所見を渡さない。
@@ -212,6 +212,22 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 - T1（§5 の起点 filter で 1 本）: total 213 / passed 213 / failed 0 / skipped 0 / inconclusive 0、step は `passed`・exit 0、compile error 0、自然終了、103 秒。AC5 は陽性対照 1 件に対して 0 件。流した作業ツリーと同じ内容を implementation head に commit した。
 - 機械検査: `contract-audit` は errors 0・warnings 0。`docs-audit` は errors 0・warnings 8（前と同じ警告）。
 - 担当・モデル: 1 巡目と同じ session、Claude Opus 5.6。
+
+### 差し戻し 3 巡目（外部実装レビューの再レビューの 2 件と、P1 の run で落ちた test）
+
+- 分類: どれも B 適応。公開 API・asmdef・凍結した条件は変えていない。
+- 深い例外（I1・AC4）: 全文を読む前に、内側の例外を再帰なしで数える。256 件を超えたら、元の例外と内側の例外の `ToString()` を呼ばず、32 段で切った写しから Unity と `ILogger` の両方の記録を作る。
+  - 256 の理由: 1,500 段で 0.1 秒を超えうるという実測に対して時間に余裕が在り、stack が溢れる 24,000 段の約 1/100 で、2 巡目の全文の test（41 段）より十分に大きい。
+  - `AggregateException` の 2 件目以降も数える。全文と `Message` がそこも再帰で読むので、`InnerException` の連なりだけを数えると同じ形で溢れる。同じ理由で、256 件を超えた時は override された `Message`・`StackTrace` も読まず、省いた事を書く。
+- null の要素（§2 の決定 1）: 要素の取得と null の検査を `try` の外の 1 つの method にまとめ、`NullReferenceException` を呼び出し元へ伝播させる。interface の参照の比較なので、破棄済みの Unity object が実装する Element は今までどおり呼ばれる（code の読み。test は無い）。
+- P1 の run で Editor が落ちた件: 読むと投げる・溢れる例外を使う test は、`RunUpdate` から抜けた例外を test の中で捕まえ、型名だけで失敗させる helper を通す。計画の表の test では `RunUpdate_例外のToStringが投げても後続が走り識別行は残る` の呼び出し 1 行だけが変わり、検査は変えていない。
+- 行数: `ManagedElementFailureLog.cs` 193 → 234、`SequentialUpdateExecutionBackend.cs` 75 → 84、`UpdateElementFailureTests.cs` 667 → 726。
+- 足した test: `RunUpdate_読めない例外でも記録が実物のrollingJSONに残る` に 3 case（`InnerException` が 30,000 段、`AggregateException` が 30,000 段、`AggregateException` の 2 件目が 30,000 段）、`ExecuteManaged_nullの要素の例外は記録せずに伝播する`（2 case）。1,500 段の case は、省いた印も見る。
+- 修正前（`ec5c9313` の製品 code に null の test だけを足した状態）の run（filter `UpdateElementFailureTests`）: total 22 / passed 20 / failed 2。赤は null の 2 case だけで、`NullReferenceException` の期待に対して null。30,000 段の case は、Editor ごと落ちるので修正前には流していない。
+- P1 と同じ誤りを一時的に入れた run（filter `UpdateCoordinatorTests|UpdateElementFailureTests`。判定の証拠ではない）: `results.xml` が完成し、total 71 / passed 50 / failed 21。AC1 の 2 件と AC2 の 1 件は赤。読めない・深い例外の case も、型名だけの message で赤。誤りは戻し、file の hash の一致を確かめた。
+- T1（§5 の起点 filter で 1 本）: total 218 / passed 218 / failed 0 / skipped 0 / inconclusive 0、step は `passed`・exit 0、compile error 0、自然終了、83 秒。30,000 段の 3 case は各 0.06 秒未満。AC5 は陽性対照 1 件に対して 0 件。流した作業ツリーと同じ内容を implementation head に commit した。
+- 機械検査: `contract-audit` は errors 0・warnings 0。`docs-audit` は errors 0・warnings 8（前と同じ警告）。
+- 担当・モデル: 1・2 巡目と同じ session、Claude Opus 5.6。
 
 ### 動作確認
 
