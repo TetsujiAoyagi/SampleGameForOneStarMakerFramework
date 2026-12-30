@@ -156,13 +156,13 @@
 | AC4 | 書き手は §2.2 の規則を守る。手で書いた entry と未知の key は、版 1 と版 2 の間の書き換えでも残る。壊れた file では bytes を変えず非 0。置き換えの途中で失敗しても、前の file か新しい file の全体が残る | I2 |
 | AC5 | 照会の前に「同期中」の版 2 を書く。照会の途中で process を止めても、最後の書き込みに失敗しても、前の版の pin は残らない。依頼は最後の置き換えの後にだけ書く | I1 |
 | AC6 | 同期が重なっても、後に終わった方が古い HEAD の結果で上書きしない。checkout ごとの lock を、HEAD を読む前に取る。上限までに取れなければ、理由を出して非 0。照会の間に HEAD が変わった同期は、版 1 の pin も依頼も書かず、版 2 のまま非 0 で終わる。最後の結果だけでなく、途中の pin と依頼も検査する | I1、I2 |
-| AC7 | `ContentPinFile` は版 2 を §2.2 のとおり読む。その時、取得は `Refused`、候補は無しで、理由に `unresolved` の文が入る。head の取得が始まらない。base の読み手も、書き手が出した版 2 の見本を読めない pin にする | I1 |
+| AC7 | `ContentPinFile` は版 2 を §2.2 のとおり読む。その時、取得は `Refused`、候補は無しで、理由に `unresolved` の文が入る。使える旧い install が cache に在っても候補にせず、経路 Built の Play は `Blocked` になる。head の取得が始まらない。base の読み手も、書き手が出した版 2 の見本を読めない pin にする | I1 |
 | AC8 | 書き手が出した file を `ContentPinFile` が読み、4 つの値が一致する（道具の test と EditMode の test が同じ見本の file を使う） | I1、G1 |
 | AC9 | hook は、file だけの checkout で何もせず、同期が失敗しても 0 で終わり、既にある hook の中身と並べて動く。道具の無い版へ切り替えても動く | I4 |
 | AC10 | contract-audit の検査 11 は、`Runtime/`・`Editor/Play/`・`Editor/Build/`（`Variants/` を除く）で VCS の実行 file の起動と SDK の参照を違反にする。違反の見本で落ち、注釈の語では落ちない | I4 |
-| AC11 | batch の入口は `ContentAcquireLauncher.Start` を製品の口で呼び、終わりを待って終了コードを返す。0 は、結果が `Acquired` か `AlreadyInstalled` で、かつ Play が使う revision が取得した revision と同じ時だけ。始められない・取得の失敗・別の revision を使う時は、理由つきで非 0。`-quit` が付いている時は、取得を始めずに理由つきで非 0。Editor が忙しい間は最大 10 分待つ。domain reload が来たら、その前に非 0 で終える | G3、I5 |
-| AC12 | 実機: 2 つの commit の Content を publish して対応を書き、hook を付けた checkout で `git switch` すると、開いている Editor が切り替えた先の revision を取り、経路 Built の Play の記録がその revision と digest と `candidateSource` = `pin` を示す。対応の無い子の commit では親の revision になる。head はどちらの case でも同じ物を指すので、`pin` である事まで見る | G1、G2 |
-| AC13 | 実機: 同じ pin について、batch の取得、依頼の取得、手動の `PlayEntry.StartAcquire` が、同じ Play の revision を、`candidateSource` = `pin` で示す。batch は Editor を閉じて動かす | I5、G3 |
+| AC11 | batch の入口は `ContentAcquireLauncher.Start` を製品の口で呼び、終わりを待って終了コードを返す。0 は、結果が `Acquired` か `AlreadyInstalled` で、かつ Play が使う revision が取得した revision と同じ時だけ。始められない・取得の失敗・別の revision を使う時は、理由つきで非 0。`-quit` が付いている時は、取得を始めずに理由つきで非 0。Editor が忙しい間は最大 10 分待つ。domain reload が来たら、その前に非 0 で終える。終了の要求は 1 回だけで、後から来た完了や reload の通知で 2 回目を出さない。終わりに、operation の id・きっかけ・状態・revision・digest・Play の revision・要求した終了コードを log の 1 行に出す | G3、I5 |
+| AC12 | 実機: 2 つの commit の Content を publish して対応を書き、hook を付けた checkout で `git switch` すると、開いている Editor が切り替えた先の revision を取り、経路 Built の Play の記録がその revision・`candidateDigest`・`candidateSource` = `pin` を示す。digest は、その commit の対応の file の値と同じ。対応の無い子の commit では親の revision と digest になり、pin の `source` が親の commit を指す。head はどちらの case でも同じ物を指すので、`pin` である事まで見る | G1、G2 |
+| AC13 | 実機: 同じ pin について、依頼の取得、batch の取得、手動の `PlayEntry.StartAcquire` が、**それぞれ自分の operation で成功し**、同じ revision と digest を示す。経路ごとに、開始の結果・きっかけ・operation の id・終わりの状態・revision・digest を記録する。手動は、開始が `Started` で、その id の結果が `Acquired` か `AlreadyInstalled` である事が要る。batch と手動の間に未処理の依頼が無い。最後の経路 Built の Play も同じ revision と digest を `candidateSource` = `pin` で示す。batch は Editor を閉じて動かし、process の実際の終了コード 0 と取得の結果の両方を、同じ 1 回の起動で得る | I5、G3 |
 
 曖昧になりやすい条件の例:
 
@@ -174,6 +174,9 @@
 - AC6 の合格: 同期 A の HTTP の応答を server の側で止め、HEAD を B に切り替え、B の同期が lock を取る前に A の応答を返して A を終わらせる。この時点の pin は版 2 で、依頼は無く、A は非 0。その後の B の同期で B の pin と依頼が書かれる。止めるのも進めるのも合図で行い、時間を待たない。
 - AC6 の不合格: 最後は B の pin になるが、途中で A の版 1 の pin か依頼が在った。
 - AC4 の合格: 手書きの entry の値が誤っている file を、その値のまま残す。読み手が読めない pin にするので、利用者に見える。
+- AC13 の不合格: 手動の開始が `Refused`・`Busy`・`Joined` だが、batch が入れた R1 が在るので最後の Play は R1 と `pin` を示す。
+- AC13 の不合格: log には成功の行が在るが、process が終わらず script が止めた、または終了コードが 0 でない。取得は確かめられても、CI が正常終了を受け取れる事は示していない。
+- AC7 の不合格: 取得は `Refused` になるが、候補の段が読めない pin の理由を見ず、旧い install で Play に入る。
 - AC12 の不合格: Play の前に、人が窓の Acquire を押したか、script が依頼を別に書いた。
 
 ### 2.6 ここでは答えない問い
@@ -184,7 +187,7 @@
 | CI が後から終わった時に、開発者の pin を新しい対応へ進める仕組み。今は次の切り替えか、道具の手動の実行で進む | 同上。現場で困った時に起こす |
 | LAN に届かない時に、前に使った対応を手元から引く | 同上 |
 | 取得元の古い revision と対応の掃除 | 同上。revision を消す時は対応も消す事を説明書に書く |
-| 成功した batch の後に Unity の process が終わらない既知の停止 | 18 章の既知の制限。終了コードを得られない時は、build の前に消した結果の file が新しく出来た事で読む。説明書に書く |
+| 成功した batch の後に Unity の process が終わらない既知の停止 | 18 章の既知の制限。終了コードを得られない時、publish の batch は、build の前に消した結果の file が新しく出来た事で読む。取得の batch は、CI の timeout を失敗として扱い、log の成功の行で成功に読み替えない。説明書に書く |
 | 対応と Content を同じ server が揃えて偽る事 | 13 章の既存の境界。LAN の取得元は head でも同じ申告を認めている。結果の表示は `Pinned` になるが、保証は head より強くならない事を説明書に書く |
 
 - スライス分割の判断: 分けない。対応を書く、pin を書く、hook から呼ぶの 3 つは、どれか 1 つでは目的に届かない。batch の入口（C#）だけは切り離せるが、約 100 行で、AC13 の対照は同じ実機の準備を使う。別に分けると、その準備を 2 度行う。
@@ -209,7 +212,8 @@
 | `unity/Assets/OneStarMaker/Scripts/Editor/Play/ContentAcquireBatch.cs`（新） | batch の入口。開始・待ち・終了コード | `ContentAcquireLauncher` の internal の口。public は入口の method 1 つ | 0 → 約 130 |
 | `unity/Assets/OneStarMaker/Scripts/Editor/Play/ContentAcquireContract.cs` | きっかけの名前 `Batch` | internal | 166 → +2 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/ContentPinFileTests.cs` | AC7・AC8 | | 327 → +70 |
-| `unity/Assets/SampleGame/Tests/Editor/Build/ContentAcquireBatchTests.cs`（新） | AC11 | 偽の口 | 0 → 約 170 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayEntryCandidatesTests.cs` | AC7 の候補の段 | 既存の `PlayEntryDecision` を呼ぶ | +40 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/ContentAcquireBatchTests.cs`（新） | AC11 | 偽の口 | 0 → 約 190 |
 | `tools/contract-audit.ps1`・`contract-audit.tests.ps1` | 検査 11 | 報告の行の `checks=` に 11 を足す。これを固定の列で見る `contract-audit.tests.ps1` を直す（Harness は任意の番号の列を受ける） | 563 → +35、457 → +35 |
 | `.github/workflows/offline-checks.yml` | 道具の test の step | | 174 → +2 |
 | `tools/offline-test-matrix.json` | 上の変更に伴う `reviewedDigest` の更新 | 中身を確かめてから更新する | 1 値 |
@@ -235,17 +239,27 @@
 
 ## 5. テストとレビュー計画
 
-- 単体テスト: `tools/ContentPin/tests/ContentPin.Tests.ps1`（Unity なし）、`tools/contract-audit.tests.ps1`、EditMode の 2 class。
-- 差し戻し中の起点 `-Filter`: `SampleGame.Tests.Editor.Build.ContentPinFileTests|SampleGame.Tests.Editor.Build.ContentAcquireBatchTests`
+- 単体テスト: `tools/ContentPin/tests/ContentPin.Tests.ps1`（Unity なし）、`tools/contract-audit.tests.ps1`、EditMode の 3 class。
+- 差し戻し中の起点 `-Filter`: `SampleGame.Tests.Editor.Build.ContentPinFileTests|SampleGame.Tests.Editor.Build.ContentAcquireBatchTests|SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests`
 - 判定必須テスト:
 
 | AC | 証拠 |
 |---|---|
 | AC1〜AC6・AC9 | `ContentPin.Tests.ps1` の、AC の番号で始まる名前の case |
 | AC7・AC8 | `SampleGame.Tests.Editor.Build.ContentPinFileTests` の全件。新しい test の名前は `Unresolved_WithoutEntry_IsUnreadableWithReason`、`Unresolved_WithEntry_UsesEntry`、`Unresolved_Malformed_IsUnreadable`、`Unresolved_StartIsRefusedWithoutHead`、`WriterSample_IsReadAsPin`。base の読み手については、`ContentPin.Tests.ps1` の AC7 の case が版 2 の見本の `version` が 1 でない事を確かめ、base の `ContentPinFileTests` に在る `Version2` の caseと合わせて示す |
+| AC7（候補の段） | `SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests` の全件。新しい test は `UnresolvedPin_HasNoCandidate_AndBuiltIsBlocked_ThoughAnOlderInstallIsUsable`。旧い install を入れ、それを指す版 1 の pin で候補になる事を先に確かめる（対照）。次に、その宣言の entry の無い版 2 に替え、候補が無い、理由に `unresolved` の文が入る、その理由を `PlayEntryDecision.Decide` に渡すと経路 Built が拒まれる、を見る。既存の `UnreadablePin_HasNoCandidate_WithTheReasonAndThePath_AndDoesNotThrow` は壊れた JSON だけを見るので、代わりにならない |
 | AC10 | `contract-audit.tests.ps1` の検査 11 の case と、head での `contract-audit.ps1` |
-| AC11 | `SampleGame.Tests.Editor.Build.ContentAcquireBatchTests` の全件 |
-| AC12・AC13 | 実機の scenario の record、Editor の log、pin の file の写し、Play の記録 |
+| AC11 | `SampleGame.Tests.Editor.Build.ContentAcquireBatchTests` の全件。偽の口で、終了の要求の回数と値を見る: 成功・失敗・別の revision・`-quit`・忙しいまま 10 分、取得の途中の reload の通知で非 0 を 1 回、その後に遅れて来た完了で 2 回目を出さない、完了の後の reload の通知でも出さない。偽の口は、実際の Unity の通知が届く事を見ない。その範囲は下の「AC11 の範囲」 |
+| AC12・AC13 | 実機の scenario の record、Editor の log、pin の file の写し、Play の記録、batch の process の終了コードと取得の結果（別々の欄） |
+
+  AC11 の範囲:
+
+  | 見る事 | 何で見るか |
+  |---|---|
+  | 通知を受けた後の判断（値、1 回だけ） | 偽の口の test |
+  | 実際の Unity で、reload の直前の通知の中から `EditorApplication.Exit` で非 0 で終えられる事。その時点で取得の取消の結果が既に読める事 | 使い捨ての入口での実測（下の「疎通結果」） |
+  | 製品の入口が、開始より前に `AssemblyReloadEvents.beforeAssemblyReload` を購読する事 | 判定 C が code を読む。製品の入口で実際に reload を起こす run はしない。購読が抜けた時の症状は、CI の job が timeout で失敗する事で、成功には見えないため |
+
 
   限定 run の filter は起点と同じに、既存の `ContentAcquireRequestsTests`・`ContentAcquireLauncherTests` を足す（pin の読みと開始を共有するため）。
 - offline .NET の証拠の出所: AC1〜AC6・AC9・AC10 は `CI の群で可`。workflow は `offline-checks.yml`、対象は判定する head。合否の他に、case の名前の一覧の出力が要る。CI が使えない時は手元で同じ script を流す。
@@ -254,7 +268,7 @@
 | 単位 | 上限 | 回数 |
 |---|---|---|
 | 実機 P1: 新しい checkout での 1 回目の publish（既存の実測は約 23〜29 分） | 45 分 | 1 |
-| 実機 P2・H1・H2: 2 回目の publish、hook の切り替え、batch と手動の対照 | 合わせて 45 分 | 1 |
+| 実機 P2・H1〜H3: 2 回目の publish、hook の切り替え、batch と手動の対照 | 合わせて 45 分 | 1 |
 
   合計の上限は 90 分。条件付きの比較は無い。60 分以上の単位は無い。
 - 誤った実装の patch:
@@ -269,6 +283,8 @@
 | M6 | 同期が、照会の前に「同期中」を書かない | AC5 | 同 AC5 の case |
 | M7 | 同期が、置き換えの直前に HEAD を読み直さない | AC6 | 同 AC6 の、照会の間に切り替える case |
 | M8 | 同期が、HEAD からの辺の数が最も少ない commit を選ぶ | AC2 | 同 AC2 の、期待値を固定した merge の case |
+| M9 | `PlayEntryCandidates.Select` が、読めない pin の理由を見ずに pin なしとして選ぶ | AC7 | `UnresolvedPin_HasNoCandidate_AndBuiltIsBlocked_ThoughAnOlderInstallIsUsable` |
+| M10 | batch の入口が、終了を要求した後の完了で、もう一度終了を要求する | AC11 | `ContentAcquireBatchTests` の、reload の後に遅れて完了する case |
 
 - 全回帰ゲート: `流さない`。変える C# は pin の読みと新しい入口だけで、共有する class は限定 run に入る。
 - 統合・Unity テスト: 上の限定 run。
@@ -277,10 +293,13 @@
 | case | 初期状態 | 操作 | 観測と合否 |
 |---|---|---|---|
 | P1・P2 | checkout X。固定の patch を当てた commit c1 と、当てない commit c2 | それぞれで batch の publish と `record-git-content.ps1` | 対応の file 2 つ。中の digest が入口の file と一致 |
-| H1（AC12） | checkout Y は c2。空の cache、取得元は X の root。Editor を開く。hook は `git -c core.hooksPath=<run の directory>` で付け、`.git/hooks` に触れない | c1 へ `git switch`。取得の終わりを待って経路 Built の Play。次に c2 の空の子 commit c3 へ切り替えて同じ事 | c1 で R1、c3 で R2 を Play の記録が示し、どちらも `candidateSource` が `pin`。依頼のきっかけは `Request` |
-| H2（AC13） | Editor を閉じ、別の空の cache | c1 へ切り替え、batch の入口を `-quit` なしで起動。次に Editor を開き、`PlayEntry.StartAcquire`、Play | batch の終了コード 0 と log の revision、手動の結果、Play の記録が全て R1 で、`candidateSource` が `pin`。Unity が終わらない既知の停止では、log の最後の行で読む |
+| H1（AC12・AC13 の依頼） | checkout Y は c2。空の cache A、取得元は X の root。Editor を開く。hook は `git -c core.hooksPath=<run の directory>` で付け、`.git/hooks` に触れない | c1 へ `git switch`。取得の終わりを待って経路 Built の Play | 取得のきっかけが `Request` で成功し、その revision と digest が c1 の対応の file と同じ（R1・D1）。Play の記録も R1・D1 で、`candidateSource` が `pin` |
+| H2（AC13 の batch と手動） | H1 の後、Editor を閉じる。**版は c1 のまま切り替えず、pin の file も変えない**（bytes を H1 の後の写しと比べる）。cache だけを空の B に替える。未処理・処理中の依頼の file が無い事を確かめる | batch の入口を `-quit` なしで起動。終わったら、依頼の file が無い事をもう一度確かめて Editor を開き、`PlayEntry.StartAcquire`、経路 Built の Play | batch: 終了コード 0（script が止めていない）と、同じ起動の結果がきっかけ `Batch`・`Acquired`・R1・D1。手動: 開始が `Started`、その id の結果がきっかけ `Manual`・`Acquired` か `AlreadyInstalled`・R1・D1。Editor の log にきっかけ `Request` の取得が無い。Play の記録が R1・D1・`pin` |
+| H3（AC12 の祖先） | H2 の Editor を開いたまま | c2 の空の子 commit c3 へ `git switch`。取得の終わりを待って経路 Built の Play | pin の `source` が c2 を指す。取得のきっかけが `Request` で成功し、Play の記録が c2 の対応の file と同じ R2・D2・`pin`。head も R2 なので、revision だけでは合格にしない |
 
-  保存する証拠は、対応の file、pin の file、依頼、cache の一覧、Editor の log、Play の記録。`tools/s43d-base-selection.ps1` の publish・取得元・cache の準備と同じ組み立てを使う。
+  H2 の batch の終了コードと取得の結果は別々の欄に保存し、一方から他方を推さない。終わらずに script が止めた時は「取得の結果は確認、終了コードは未確認」と記録し、合格にしない。その時は、空の cache で batch だけをやり直す（1 回は約 1 分、やり直しは 2 回まで）。3 回とも終了コードを得られなければ AC13 は未達とする。
+
+  保存する証拠は、対応の file、pin の file（段ごとの写し）、依頼の有無、cache の一覧、経路ごとの取得の結果、batch の終了コード、Editor の log、Play の記録。`tools/s43d-base-selection.ps1` の publish・取得元・cache の準備と同じ組み立てを使う。
 - 未知の操作経路の疎通結果:
   - hook の動き、共通の directory の script、JSON の未知の key の保持と重複の拒否、読まれている file への置き換えの失敗（`UnauthorizedAccessException`。書き手は短い再試行を持つ）は、使い捨ての repo と script で確かめた。
   - 対応の照会 200 件は、loopback の HTTP で 0.38 秒、`git rev-list` は 0.2 秒、`pwsh` の起動は 0.36 秒だった。接続を拒む port は 2 秒かかった。最初の接続の失敗で止めるので、待ちは 1 回分である。実の LAN では測っていない。
@@ -292,7 +311,15 @@
     | `-quit` なし、loopback の HTTP の取得元 | 同上 | 2.8 秒（update 7,128 回） | 同上 |
     | `-quit` あり | 結果なし。update が 1 回も来ないまま、取得の途中で終了が始まった | — | 終了コード -1073741819（access violation） |
 
-    対象は 7.5 MB の revision 1 つ。`-quit` を付けた時の失敗は後からは拾えないので、AC11 は取得を始める前に拒む。取得の途中の script の reload と、既知の終了 stall は、この確認では起きていない。
+    対象は 7.5 MB の revision 1 つ。`-quit` を付けた時の失敗は後からは拾えないので、AC11 は取得を始める前に拒む。既知の終了 stall は、この確認では起きていない。
+  - **確かめた（同じ日・同じ PC、各 1 回）:** batch の取得の途中で script の reload を起こした。使い捨ての入口で、取消にだけ応じる取得を走らせ、`EditorUtility.RequestScriptReload` を呼んだ。
+
+    | case | reload の直前の通知の時点 | その後 |
+    |---|---|---|
+    | 通知の中で `EditorApplication.Exit(5)` | 取得は `Canceled`・`CodeUnload` で終わり、結果を読めた | 次の domain に入らず、終了コード 5 で自然に終わった |
+    | 何もしない | 同上 | 次の domain に入り、process は動き続けた。待っていた側の状態は失われるので、誰も終わらせない |
+
+    AC11 の「その前に非 0 で終える」は、この通知の中の `Exit` で実現できる。
   - 実機の scenario では、`-quit` を付ける `Invoke-ScenarioBatch` に、付けない引数を足す。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
@@ -337,6 +364,14 @@ PR #401 の計画レビュー（1 巡目、head `eae0d1d39f43ad82414ff556aa5f168
 |---|---|---|
 | P1 照会の間に HEAD が変わると、旧い版の pin が一時的に有効になる | 採用 | §2.2 の HEAD の読み直し、I1 の守れない範囲、AC6 と例、M7。lock の間も `git switch` が通る事を再現した |
 | P2 「一番近い」と探索の順、表示の距離が一致しない | 採用（小さい方の修正） | §2.1 の 3 を date-order の順に統一し、表示を探した件数にした。G2、AC2 と期待値を固定した例、M8。同じ形の repo で順を再現した |
+
+PR #401 の計画レビュー（2 巡目、head `704fae2768fabfaabbf3dff795642dbda99fc433`）の採否。目的と利用者の文言は変えていない。1 巡目の 2 件は解消と判断された。
+
+| 指摘 | 採否 | 反映・理由 |
+|---|---|---|
+| P1 依頼・batch・手動の結果を分ける | 採用 | AC12・AC13 と不合格の例、H1〜H3。batch の Editor が依頼を拾わない事を code で確かめた。切り替え直すと依頼がまた残るので、消すのではなく、H1 の c1 のまま batch と手動へ進む順にした |
+| P1 版 2 で経路 Built も止まる事を直接見る | 採用 | AC7、`PlayEntryCandidatesTests` の新しい test、M9、限定 run。既存の case は壊れた JSON だけで、版 2 を担保していなかった |
+| P2 batch の終了コードを log で代えない | 採用 | AC11・AC13、H2 の記録とやり直しの規則、§2.6、「AC11 の範囲」、M10。reload の配線の仕組みは、使い捨ての入口で実測した |
 
 ## 6. Phase B 実装結果
 
