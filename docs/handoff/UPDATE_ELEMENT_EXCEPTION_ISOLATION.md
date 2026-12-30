@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`
+- status: `C`
 - branch: `claude/update-element-exception-isolation`
 - implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
-- implementation head commit: 未固定
+- implementation head commit: `f517702d067a9eb07400d77467907da34a31b660`
 - A3 凍結記録: owner（TetsujiAoyagi）が 2026-12-30 に revision 1 を凍結。対象は commit `4d6d74580dbc171e6acda9c6aeeed5a413a36c85` の本文。根拠は進行役の session での明示の承認と、PR #396 の再レビュー（同じ head を読み、追加の指摘なし）
 - risk: `high`（全 Element が通る更新基盤の挙動を変え、公開 API を 1 つ足すため）
 - owner: TetsujiAoyagi
@@ -15,12 +15,12 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次は Phase B（実装）。作業は §3・§4 の実装、§2 の表の test、文書、機械検査、§5 の起点 filter の Unity テスト（T1）、PR #396 への push、状態ブロックと本文の要約の更新まで。
-  - 作業場所は、この branch を checkout 済みの worktree（場所は起動指示で渡す）。branch を別の worktree で二重に checkout しない。
-  - 読む範囲は既定のとおり（§0〜§5。§5.1 は除く）。
-  - 必要な権限: Unity テスト（sandbox 外の `tools/run-tests.ps1`。見張りは `tools/Harness/watch-unity-run.ps1`）、この branch への push、PR 本文の更新。
-  - 停止規則: §4 の差し戻し条件に当たったら実装を止め、進行役へ返す。それ以外は止まらずに B の出口まで進める。
-  - B の出口の次は、動作確認の対象が無いので、発見 C と独立レビュー（どちらも新しい session）。B の session はレビュー・patch の run・判定を行わず、先行案の PR #265 も操作しない。
+  - 次は発見 C と独立レビュー。どちらも新しい session で、同じ implementation head を読む。動作確認は対象が無い（§5）ので置かない。
+  - 発見 C の作業: base から implementation head までの差分を、§2 の不変条件・受け入れ条件と §3 の責務マップに照らして読む。読む範囲は既定のとおり（§0〜§8。§5.1 は除く）。
+  - 独立レビューの入力: 固定した完全 diff と凍結した計画の blind 入力だけ。§6、発見 C の所見、PR は渡さない。
+  - 作業場所: implementation head か引き継ぐ commit の detached worktree でよい。この branch を別の worktree で二重に checkout しない。
+  - 必要な権限: 読むだけなら無し。判定 C は Unity テスト（sandbox 外の `tools/run-tests.ps1`。見張りは `tools/Harness/watch-unity-run.ps1`）。
+  - 停止規則: 阻害の指摘は B へ差し戻す。どちらのレビューにも未解決の阻害の指摘が無くなってから、判定 C（限定 run と P1・P2 の patch の run）へ進む。§6 の T1 は実装の担当の run なので、判定の証拠にしない。先行案の PR #265 は操作しない。
 
 ## 1. 目的と対象外
 
@@ -172,7 +172,20 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装: §3 の責務マップの file を全部変えた。§4 の差し戻し条件（asmdef の参照、`SetLogger` 以外の公開 API、`UpdaterDriver`、既存の start・native・apply の test）には当たらなかった。
+- HANDOFF との差: 挙動・公開面・責務配置の差は無い。
+  - 行数が予想を超えた: `ManagedElementFailureLog.cs` は 107 行（予想 約 75）、`UpdateElementFailureTests.cs` は 437 行（予想 約 260）、`BeforeSceneLoadServiceStagingTests.cs` は +78 行（予想 +45）。前の 1 つは識別情報ごとの保護、後の 2 つは記録を集める偽の logger・provider と Element の分で、責務は増えていない。
+  - 計画に名前の無い内部の実装: logger を持たない共有の記録先 `ManagedElementFailureLog.UnityOnly`（公開 ctor の batch と Layer が使う）。handle を取れない時、`ILogger` 側の `Handle` にも `unknown index=<i>` を 1 つの文字列で渡す。
+- 機械検査: `contract-audit` は errors 0・warnings 0。`docs-audit` は errors 0・warnings 8（検査 3 の、作業台の文書の §7・§8 についての警告。この HANDOFF を含む）。
+- T1: §5 の起点 filter で 1 本。total 201 / passed 201 / failed 0 / skipped 0 / inconclusive 0、step は `passed`・exit 0、compile error 0、自然終了。§2 の表の test は全部 XML に在って `Passed`。AC5 は陽性対照 1 件に対して 1000 フレームで 0 件。
+  - 実装 commit の直前の作業ツリーで流した。その後に変えた file は無く、同じ内容を implementation head に commit した。
+- 未実行: 誤った実装の patch の run（P1・P2）と判定必須の限定 run（判定 C）。全回帰は計画どおり流さない。
+- implementation head commit: §0 の欄。
+- Phase B 担当・モデル・ベンダー: Claude Opus 5.6（Anthropic）。Phase A の主担当と同じ系列。
+
+### 動作確認
+
+- 対象なし（§5）
 
 ## 7. Phase C
 
