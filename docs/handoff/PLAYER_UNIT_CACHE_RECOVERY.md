@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 1、外部計画レビュー・owner の凍結待ち）
+- status: `A`（A3 統合案 revision 2、外部計画レビュー第1巡反映、差分確認と owner の凍結待ち）
 - task: `s4-5c`
 - branch: `codex/s4-5c-player-cache`
 - implementation base commit: `c5bed5600d58bd177303e154fa95c8738988e0f1`
@@ -16,7 +16,7 @@
 - harvest to: [起動契約 §4.7](../../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[cache 契約](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)、親 program §8
 - Phase A snapshot: 未生成。A2 は固定 base と HANDOFF copy（目的レビューは目的・利用者の原文）。凍結時は tracked HANDOFF を固定し、Git 外の補助入力の有無を記録する。
 - Phase B result snapshot / 判定 evidence bundle / C' blind bundle: 未生成。C/C' 用の受け渡しは §5。
-- 引継ぎ票: 外部計画レビューと owner の凍結判断。対象は A3 統合案 revision 1。高コスト証拠の実行上限も §5 で確認する。B 開始の入力は owner の凍結を記録した HANDOFF の固定 SHA。
+- 引継ぎ票: 外部計画レビュー第1巡の指摘解消と差分の確認、owner の凍結判断。対象は A3 統合案 revision 2。前の revision の回収範囲は §2、高コスト証拠の実行上限は §5 で確認する。B 開始の入力は owner の凍結を記録した HANDOFF の固定 SHA。
 
 ## 1. 目的と対象外
 
@@ -30,7 +30,7 @@
 | 遊べる Player の明示起動 | 起動時に現行の revision・索引 digest・取得元と、ローカル NTFS の cache root・正の予算を渡す。対象の選択と開発用 disk の利用上限の指定に使う | 起動側が同じ Windows Player 配置から持ち主を導出して store へ明示。起動成功に対応する根と使用単位、共有予算の実効値、回収候補を既存の規則で決める |
 | 終了・再起動・容量不足後の再試行 | 同じ置き場と Player の配置で、検証したい revision を指定して起動し直す | 残骸の判定、再取得、根の更新、回収は自動。取得する revision はその起動の明示指定で決まる |
 
-Windows の持ち主は `Application.dataPath` の `Path.GetFullPath` を基に、区切りを `/` に揃えて末尾の区切りを除いた配置名へ `player-windows:` を付けた値。配置名の実際の大文字小文字を保持する。同じ綴りの配置での再起動を結び、異なる `_Data` 配置を区別する。別綴り・別名経由・移設をまたぐ同一性や install ID の発行は s 系の仕事。設定入力は現行 key を使う。新しい起動ログには持ち主の full path を含めない。
+Windows の持ち主は `Application.dataPath` を `Path.GetFullPath` で絶対 path にした後、区切りを `/` に揃え、末尾の区切りを除き、`ToLowerInvariant()` で小文字に揃えた配置名へ `player-windows:` を付けた値。Windows の通常の大小文字非区別の NTFS 配置では、同じ配置の綴り違いを結び、異なる `_Data` 配置を区別する。大小文字の区別を明示的に有効にした directory、別名経由・移設をまたぐ同一性、install ID の発行は今回の配置契約の外に置く。設定入力は現行 key を使う。新しい起動ログで使う配置の識別は固定ラベル `cache=unitCache` とし、持ち主はローカルの store に記録する。
 
 ## 2. 意思決定と受け入れ境界
 
@@ -44,9 +44,10 @@ Windows の持ち主は `Application.dataPath` の `Path.GetFullPath` を基に�
 | I2 | 回収は起動の組、有効な保持根が保護する正常な単位、使用中の lease、生きた取得予約と staging を守る。生存や同一性が不明な対象も保持する。確定した破損は、lease と同一性の再確認を経て既存の隔離契約を適用する。調査境界は `RegisterVerifiedUnits` の再検証と layer lease、`Trim` の分割 transaction、`CheckDemandFits` と sweep の所有判定。登録前の trim と、判定結果を保存して後から直接削除する順序を避ける。 |
 | I3 | 未検証の単位が installed に公開・登録されない。調査境界は `ContentUnitSupply` → `ContentUnitAcquisition` → lease 付き公開と再検証。body の受信と installed の公開を同義にしない。 |
 | I4 | 通常の同梱起動、smoke、Editor Play は Player 用の根と起動時回収を起動しない。調査境界は baked の種類・明示の単位決定と初回 Scene の分岐。Player 判定だけ、または cache の path だけの条件では他経路へ漏れる。 |
+| I5 | 根の保存・回収の失敗で、成立済みの初回 Scene の撤去、session の close、Player の失敗終了が起きない。起動時 `Trim` の前提は今回の根の `Written`。調査境界は Playable 分岐から `CleanupAfterStartupFailureAsync` への catch、`MarkLaunched` の戻りと引数検査、`Trim` の worker からの例外と復帰。 |
 
 - S1: 同じ Player 配置・contentSet で初回 Scene の個体が Stable に達して使える起動だけが、検証済み索引とその時点で同じ session に登録済みの単位を成功根へ記録する。
-- S2: 起動時の回収と要求側の予算判定が store の実効予算・保護規則を使い、容量を満たせない時は保持要因と使用量・上限が分かる。解放して同じ要求を再試行できる。
+- S2: 起動時の回収と要求側の予算判定が store の実効予算・保護規則を使う。起動時の回収では、上限未達と使用量・実効上限・保護種別が分かる。要求側では、既存の failure report で `BudgetUnsatisfied` を特定でき、保持を解放して同じ要求を再試行できる。要求側の保護主体や byte 数の詳細化は親 program §10 U11 (n) の観測の入力に送る。
 - S3: 閉窓・強制終了それぞれで、残骸のある場合は次の回収で片付き、同じ cache で再取得し、さらに 1 回再起動して有効な単位を失わない。
 - 未観測: Player の新しい起動時回収の到達と、強制終了時の staging の実際の残り方。§5 の T3 で確認する。
 
@@ -54,29 +55,31 @@ Windows の持ち主は `Application.dataPath` の `Path.GetFullPath` を基に�
 
 | AC | 判定例と失敗対照 | 条件・証拠 |
 |---|---|---|
-| AC1 | 同じ exe と置き場で A を起動し、成功根を確認。明示した B の bootstrap を試行用 cache で不足させて起動を失敗させる。A の根の revision/digest/単位と活動時刻を保ち、B の失敗が記録される。A や同梱への切替えは 0 件。取得元を止めた状態で A を明示して初回 Scene へ再到達できることを確認する。B の組を正規の取得で揃えて再起動し、B の初回 Scene の個体で Stable/Ready に達した時だけ B に置換。別の持ち主・別 contentSet の有効な根を保つ。同名の別世代が利用可能でも、返された初回個体が閉じていれば根の更新は 0 件。起動 token が取消済みの対照も 0 件。 | I1・S1。T1 と T3 LaunchRoots。 |
-| AC2 | 起動済みの bootstrap と初回 Scene までに登録した追加単位を session が保持した状態で回収。他の持ち主の根、別 process の read lease、body 停止中の予約/staging、判定不能な残骸を候補と区別する。圧力の対照で候補のみ回収される。保護された量で予算に届かない場合は startup trim の状態・cache の論理上の指定先・処理段、使用量、実効上限、保護の種別と理由を得る。既存の要求で不足する時は既存の failure report を照合し、その単位の登録を 0 件とする。使用量や上限を測れない時は測定不能として扱う。試験側が保持していた lease と予約を終了して再試行し、同じ revision の要求が成立する。共有の記録済み予算がある場合はそれを使い、Player の入力値で書き換えない。 | I2・S2。T1 と T3 Pressure。 |
-| AC3 | 有効な取得が body 1 byte を送り、予約と staging の実在を確認してから、取得中の Player に閉窓を送る系と自分の process だけを強制終了する系をそれぞれ実行。閉窓系は `WM_CLOSE` の送信成功と自然終了を、強制終了系は body 停止を確認して行う意図した kill と終了を必須にする。timeout 後の後片付けの kill はどちらの証拠にも使えない。終了を確認し、停止対象の installed/登録は 0。強制終了系では終了直後に残った予約/staging の少なくとも 1 組を識別し、次の起動の回収前後で消失を確認。閉窓系は終了時に消えていてもよい。両系で一度目の再起動後は同じ単位の取得と登録に成功し、二度目は同じ cache に検証済み単位を残し、GET 本体を繰り返さない。 | I2・I3・S3。T3 RecoverClose と RecoverKill、T1 の既存 sweep 対照。 |
+| AC1 | 同じ exe と置き場で A を起動し、成功根を確認。明示した B の bootstrap を試行用 cache で不足させて起動を失敗させる。A の根の revision/digest/単位と活動時刻を保ち、B の失敗が記録される。A や同梱への切替えは 0 件。取得元を止めた状態で A を明示して初回 Scene へ再到達できることを確認する。B の組を正規の取得で揃えて再起動し、B の初回 Scene の個体で Stable/Ready に達した時だけ B に置換。別の持ち主・別 contentSet の有効な根を保つ。配置名の大文字小文字、区切り、末尾区切りの違いは同じ持ち主として扱い、別配置は別の持ち主とする。同名の別世代が利用可能でも、返された初回個体が閉じていれば根の更新は 0 件。起動 token が取消済みの対照も 0 件。 | I1・S1。T1 と T3 LaunchRoots。 |
+| AC2 | 起動済みの bootstrap と初回 Scene までに登録した追加単位を session が保持した状態で回収。他の持ち主の根、別 process の read lease、body 停止中の予約/staging、判定不能な残骸を候補と区別する。圧力の対照で候補のみ回収される。保護された量で予算に届かない場合は起動時 `Trim` の状態、処理段、使用量、実効上限、保護の種別と各対象の型付き結果を照合する。測定不能の値はその状態を示す。記録済み共有予算を適用し、入力値での上書きは 0 件。要求側は既存の failure report の `BudgetUnsatisfied` と対象の登録 0 件を確認し、lease・予約を解放して同じ revision の要求が成功することを確かめる。 | I2・S2。T1 と T3 Pressure。初回 Scene までに登録した追加単位の保護と判定不能の対照は T1。`spring-full` で T3 が観測する起動の組は bootstrap。 |
+| AC3 | 有効な取得が body 1 byte を送り、予約と staging の実在を確認してから、取得中の Player に閉窓を送る系と自分の process だけを強制終了する系をそれぞれ実行。閉窓系は `WM_CLOSE` の送信成功と自然終了を、強制終了系は body 停止を確認して行う意図した kill と終了を必須にする。timeout 後の後片付けの kill はどちらの証拠にも使えない。終了を確認し、停止対象の installed/登録は 0。強制終了系では終了直後に残った予約/staging の少なくとも 1 組を識別し、次の起動の回収前後で消失を確認。閉窓系は終了時に消えていてもよい。両系で一度目の再起動後は同じ単位の取得と登録に成功し、二度目は、直前の起動で取得・検証済みの単位を同じ cache に残し、その単位の本体 GET は 0 件。未取得単位の先読み GET はこの件数から外す。 | I2・I3・S3。T3 RecoverClose と RecoverKill、T1 の既存 sweep 対照。 |
 | AC4 | Player の保持処理は単位の Playable に限る。既存起動の経路選択、明示 key の拒否、同梱・smoke の到達判定、Editor Play の根と overlay の扱いを契約どおりに保つ。単位 session が無い場合に Player の持ち主名や記録が作られると失敗。 | I4。既存 T1 と同一 Playable の通常起動・smoke の既存入口を使う T3 対照。 |
+| AC5 | A の根がある cache で B の初回 Scene が成立した後、根の書き込みが `Busy`、`RecordUnreadable` または例外なら、A の成功記録を B の成功と報告せず、起動時 `Trim` の呼び出しとその削除は 0 件。回収側だけが例外になる場合は `Written` を維持し、回収失敗を別に報告。いずれも playable の本番継続が正常に戻り、Scene と session を保持し、受付中かつ未取消なら先読みへ 1 回進む。起動失敗の cleanup と失敗通知は 0 件。 | I5・S1。T1 の故障注入。 |
+| AC6 | 起動時の新規診断は固定ラベル、型付き状態、計数、安全性を確認した相対識別子で結果を示す。store の自由文や例外に絶対 path と持ち主を含む対照でも、新規ログの照合結果は同じ状態・理由区分を示し、これらの値を転記しない。 | I2・I5・S2。T1 のログ対照。 |
 
-成功時点は、初回 Scene の `StartupSceneRequests.Add` で受けた同一個体の `IsAvailable` と `IsServicePublished` が真で、同じ session が `IsAccepting`、起動の token が未取消の時点とする。名前だけの `IsSceneStable`、native 登録成功、先読み成功、Title の入場成功は代用しない。根の正本は store の transaction での成功書き込みで、同じ持ち主の並行した更新は transaction の確定順に決まる。失敗した試行には永続 Selection 根を作らない。根は store 既定の活動期限内で記録が読める時の保証。記録の書き込み失敗は状態付きで知らせ、既存の起動結果を変更せず、今回の根が保存されたとは記録しない。終了時に成功根を解除しない。
+成功時点は、初回 Scene の `StartupSceneRequests.Add` で受けた同一個体の `IsAvailable` と `IsServicePublished` が真で、同じ session が `IsAccepting`、起動の token が未取消の時点とする。名前だけの `IsSceneStable`、native 登録成功、先読み成功、Title の入場成功は代用しない。根の正本は store の transaction での成功書き込みで、同じ持ち主の並行した更新は transaction の確定順に決まる。失敗した試行には永続 Selection 根を作らない。根は store 既定の活動期限内で記録が読める時の保証。記録の書き込み失敗は未保存と状態を報告する。終了時にも成功根は既存の有効期限に従って残る。A は B の成功根の `Written` まで保持根で保護される。書き込み後は、A に他の根・lease などの保護が無ければ、同じ B 起動の `Trim` から回収候補になりうる。Title 操作や InGame で後から B の問題に気付いた場合、A を取得元なしで再起動できる保証はない。
 
-回収は最初の Scene が上の条件を満たした後、取得中に使う session の lease が有効な間に実施する。要求で初回 Scene に追加単位が要れば既存の要求・予算処理で揃える。回収で予算に到達しない時に、既に成立した初回 Scene は維持する。追加取得が必要な時は既存の予算不足と再試行に従う。通常の回収結果と書き込み結果を個別に記録し、`Busy`・`Unavailable`・`LimitNotReached`・取消を完了扱いにしない。
+回収は最初の Scene が上の条件を満たし、今回の根を `Written` にできた後、session の lease が有効な間に試みる。要求で初回 Scene に追加単位が要れば既存の要求・予算処理で揃える。書き込みが非 `Written` の場合は起動時回収を見送り、書き込みと回収の結果を別々に記録する。回収が予算に届かない時や、根の保存または回収が失敗した時も、既に成立した初回 Scene は維持する。追加取得は既存の予算判定と再試行に従う。
 
 - 分割判断: 永続の成功根と回収は起動の同じ所有者・lease 境界を通す一スライス。Scene/Content の互換性、設定の搬送、配信・端末の独立した未知は上記の所有スライスに置く。
 - 判定: 全 AC の指定証拠が現行 head から揃い、反証が無ければ GO。最低条件違反または証拠未成立は NO-GO／未完了。C' は独立して監査する。
 - 停止規則: 選択や根の意味、許可する回収対象、公開 API・依存・所有者・寿命を変更する必要が生じた場合は Phase A へ戻す。別の問いの証拠を追加取得しない。
 - A3 後の例外承認・決定記録: なし。
-- 未決事項: なし。統合案と T3 の実行上限は凍結時に owner の承認を受ける。
+- 未決事項: なし。旧版が回収候補に移る時点は上記の契約。統合案と §5 の実行上限は owner が凍結時に確認する。
 
 ## 3. 責務マップ
 
 | ファイル（base 行数 → 増分見込み） | 責務・所有者・配置とテスト境界 |
 |---|---|
 | `Runtime/Bootstrap/AbstractApplicationInitializer.cs`（1695 → +12〜25） | App の起動順。Playable 分岐だけで、初回の結果と検証済み単位を cache 配線へ渡す。Unity の path と main thread の判断はここで得る。既に 500 行を超えるため本体は呼び出し順に限定し、保持 policy と store I/O を移す名目の既存クラス再編は別の BOOTSTRAP 作業に属する。 |
-| `Runtime/Bootstrap/PlayerUnitCacheStartup.cs`（0 → +65〜110） | Runtime 内部の起動用 adapter。持ち主の導出、起動成功時点の入力から根を渡すことと、既存 store の結果を起動報告へ写すこと。同じ App 起動に閉じ、永続記録の所有は store、lease は session。Unity/Editor 型や asset の API に依存しない。実際の起動判定を合成 Scene 個体と session の入力で通し、記録と回収は実 store fixture で検証。 |
-| `Runtime/Bootstrap/ContentUnitStartup.cs`（472 → 0）、`Runtime/BuildContent/ContentDirectorySession.cs`（805 → 0）、`Distribution/ContentCacheStore.Reclaim.cs`（261 → 0） | 既存の索引照合・登録の lease、取得・取消・公開、保持記録、予算と回収。正常系で得た `VerifiedUnits` から根を導出し、回収には `Trim` を使用。新しい policy や transaction を分散させず、API と永続形式を再利用。 |
-| `Tests/Editor/Build/Units/PlayerUnitCacheStartupTests.cs`（0 → +130〜200） | Framework 層の App 起動 adapter と store の結果を専用 cache・試験 clock で照合。既存の単位 fixture を再利用し、fake は Scene 結果と必要な故障注入の境界に限る。 |
+| `Runtime/Bootstrap/PlayerUnitCacheStartup.cs`（0 → +90〜140） | Runtime 内部の起動用 adapter。持ち主を導出し、起動成功を記録し、`Written` の時だけ回収を試みる。処理段の結果を起動報告へ写す。この配線の通常の例外は説明可能な状態へ写し、起動本体の catch へ伝播させない。同じ App 起動に閉じ、永続記録の所有は store、lease は session。Unity/Editor 型や asset の API に依存しない。実際の起動判定を合成 Scene 個体と session の入力で通し、記録と回収は実 store fixture で検証。 |
+| `Runtime/Bootstrap/ContentUnitStartup.cs`（472 → 0）、`Runtime/BuildContent/ContentDirectorySession.cs`（805 → 0）、`Runtime/BuildContent/Distribution/ContentCacheStore.Reclaim.cs`（261 → 0） | 既存の索引照合・登録の lease、取得・取消・公開、保持記録、予算と回収。正常系で得た `VerifiedUnits` から根を導出し、回収には `Trim` を使用。新しい policy や transaction を分散させず、API と永続形式を再利用。 |
+| `Tests/Editor/Build/Units/PlayerUnitCacheStartupTests.cs`（0 → +190〜280） | Framework 層の App 起動 adapter と store の結果を専用 cache・試験 clock で照合。既存の単位 fixture を再利用し、fake は Scene 結果と必要な故障注入の境界に限る。 |
 | `SampleGame/Tests/Editor/Build/PlayerUnitEndToEndTests.Cache.cs`（0 → +180〜280）、`tools/s45c-player-cache.ps1`（0 → +110〜180） | 既存 `PlayerUnitEndToEndTests`、`PlayerProcessRun`、Scenario、loopback HTTP を使って Player 実経路を駆動し生の観測を残す。Title 操作の Win32 入力と PID 照合は test assembly 内に置く。事前取得・事前検査は S4-5c 専用 fixture で試行ごとの想定 installed 集合を扱い、既存の空 cache 制約を他の case から外す修正は要らない。Player は配布用の通常コードで起動する。ケースが肥大化する時は fixture の準備と Player の観測を独立した変更理由に従って分ける。 |
 
 パス接頭辞は Framework が `unity/Assets/OneStarMaker/Scripts`（テストは同階層の `Tests`）、SampleGame のテストは `unity/Assets/SampleGame/Tests`。asmdef edge、公開 API、serialized data の追加なし。同時進行の open PR の差分と照合した。#276 は親 program にも変更があるため、この計画の tracked 差分は独立した HANDOFF に置く。
@@ -85,8 +88,9 @@ Windows の持ち主は `Application.dataPath` の `Path.GetFullPath` を基に�
 
 1. 現行の単位起動が検証済み bootstrap を登録して取得元を接続する順を使用する。起動用の adapter は最初の Scene の個体の生存と session の受入可否を同じ main-thread 継続上で確認する。起動の cancel/close と非単位の分岐はここで抜ける。
 2. Stable/Ready の log を既存の形式で出し、同じ main-thread 継続で `ISceneInstance`・起動 token・session の条件を照合する。最新の `VerifiedUnits` の contentSet・revision・index digest・登録済みの単位名を取り、`MarkLaunched` を同期で 1 回呼ぶ。現行 API に取消境界を足さず、終了開始と成功記録の離れた継続を作らない。根の一度の transaction 待ち（現行の既定上限 10 秒）と記録 I/O は main thread に載る。回収の走査や再試行はこの継続に置かない。先読みは待機する。
-3. 今回の cache 設定の予算を `Trim` の fallback として渡し、store の記録済み予算、残骸の生存判定と削除結果を尊重する。根・選択・予算の規則は現在の store と起動入力に従い、削除は store が行う。回収の file I/O は main thread の外で行い、起動 token を渡す。main thread に戻ってまだ同じ session が受付中かつ起動 token が未取消なら既存の先読みへ進む。回収の cancel 後の未処理分は次回の通常回収に委ねる。終了・取消は既存の session と取得の停止経路に預ける。
-4. 同じ起動の根の書き込み状態と `Trim` の戻り値（回収状態・使用量・実効上限・record の書き込み状態・保護種別、各対象の管理領域・相対キー・結果・件数）を、回収完了行と関連付ける。識別子と既存の型付きの値を使い、`Holders.Reason` の全文や例外に含まれうる owner 名・絶対 path は新しいログへ転記しない。共有 `last-sweep.json` は別操作で置換されるため補助観測に使う。契約の変更と実測は harvest 先の既存文書へ反映する。
+3. `MarkLaunched` が `Written` の時だけ今回の cache 設定の予算を `Trim` の fallback として渡し、store の記録済み予算、残骸の生存判定と削除結果を尊重する。根・選択・予算の規則は現在の store と起動入力に従い、削除は store が行う。回収の file I/O は main thread の外で行い、起動 token を渡す。main thread に戻ってまだ同じ session が受付中かつ起動 token が未取消なら既存の先読みへ進む。回収の cancel 後の未処理分は次回の通常回収に委ねる。終了・取消は既存の session と取得の停止経路に預ける。
+4. 保存側の path 正規化から store 呼び出しまでと、回収 worker の呼び出しを、段別の非致命的な例外境界に置く。無効な入力や I/O 等の例外は stage と例外の型で報告する。根の段で例外なら回収は未実施、回収の段で例外なら保存済みの根を維持して回収失敗とする。取消済みでは先読みせず、通常の書き込み失敗・回収失敗と合わせて終了の既存経路へ例外を流さない。初回 Scene の load 本体などの失敗は既存の起動エラー処理に従う。worker の結果と例外は main thread に復帰して扱う。
+5. 同じ起動の保存・回収の状態（見送りも含む）と `Trim` の戻り値から得た使用量・実効上限・record の書き込み状態・保護種別・管理領域・結果・件数を、その処理の終端行に関連付ける。相対キーは管理領域内の安全な形式を確認して記録し、未確認の値は省く。診断は固定語彙と型付きの値を使用する。`Reason`（回収全体、`RecordReason`、`Holders[].Reason`、`Deletions[].Reason` を含む）や例外の `Message`・全文は新規ログへ転記しない。共有 `last-sweep.json` は別操作で置換されるため補助観測に使う。契約の変更と実測は harvest 先の既存文書へ反映する。
 
 実装制約: Game → Framework、Editor 依存と新しい公開面を増やさない。asset は既存の `IAssetManagement` と `AssetOwner` の寿命に従う。SceneState を増減・並べ替えず、SceneLifecycleManager の状態を直接変更しない。Unity C# は先頭 `#nullable enable`、`record` 禁止、UnityEngine.Object は `== null` / `!= null`、ログの公開抽象は `ILogger<T>`。Unity の tests は `Task.Delay` / `Thread.Sleep` を使わず、通知・同期境界・注入時間で進める。新しい Update は要らない。追跡可能な I/O を、既存 store の transaction と検証を経ずに実装しない。
 
@@ -98,10 +102,12 @@ Windows の持ち主は `Application.dataPath` の `Path.GetFullPath` を基に�
 
 | AC | 判定必須の test（test 名は新規分の予定） |
 |---|---|
-| AC1 | `OneStarMaker.Tests.Editor.Build.Units.PlayerUnitCacheStartupTests.StablePlayer_RecordsRegisteredUnitsForTheSameOwner`、`FailedClosingOrCanceledScene_KeepsPriorLaunch`、`UnreadableRoot_ReportsFailureWithoutReplacingTheRecord`（後 2 行は同じ class）。 |
-| AC2 | 同 class `StartupTrim_KeepsEffectiveBudgetAndReportsProtectedCapacity` と `StartupTrim_KeepsUndeterminedStagingAndReportsIt`。後者は生存判定不能な staging を専用 cache に置き、本番 adapter から実 `Trim` を通し、同一予約と実体が残り、判定不能として報告されることを照合する。既存の `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheBudgetTests.RecordedBudget_OverridesTheCallValue` と `OneStarMaker.Tests.BuildContent.Distribution.ContentStagingReservationTests.LiveReservationWithoutReadableRecord_MakesUsageUnknown` も対象。 |
+| AC1 | `OneStarMaker.Tests.Editor.Build.Units.PlayerUnitCacheStartupTests.StablePlayer_RecordsRegisteredUnitsForTheSameOwner`、`FailedClosingOrCanceledScene_KeepsPriorLaunch`、`UnreadableRoot_ReportsFailureWithoutReplacingTheRecord`（後 2 件は同じ class）。`PlayerOwner_NormalizesWindowsPathWithinItsNamespace` で綴り違いと別配置を照合する。 |
+| AC2 | 同 class `StartupTrim_KeepsEffectiveBudgetAndReportsProtectedCapacity` は bootstrap と初回 Scene までに登録した追加単位を保持したまま実 `Trim` を通す。`StartupTrim_KeepsUndeterminedStagingAndReportsIt` は生存判定不能な staging を専用 cache に置き、本番 adapter から実 `Trim` を通し、同一予約と実体が残り、判定不能として報告されることを照合する。既存の `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheBudgetTests.RecordedBudget_OverridesTheCallValue` と `OneStarMaker.Tests.BuildContent.Distribution.ContentStagingReservationTests.LiveReservationWithoutReadableRecord_MakesUsageUnknown` も対象。 |
 | AC3 | `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheSweepTests.CrashCut_IsConvergedByNextSweep`、`HeldByAnotherProcess_IsReportedAndCountedThenSwept`（同じ class）。強制終了・再起動の判定は T3。 |
 | AC4 | 同新規 class `NonUnitOrNonPlayable_DoesNotRunPlayerCacheMaintenance`、既存 `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests`、`OneStarMaker.Tests.BuildContent.PlayerContentConfigurationTests` と `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests` の非 Explicit leaf。 |
+| AC5 | 同新規 class `RootNotWritten_SkipsTrimAndContinuesPrefetch`（既存 A の根・過剰予算・解放されうる entry を準備し `Busy`／`RecordUnreadable` を注入）、`CacheMaintenanceException_LeavesPlayableStartupRunning`（保存と回収の両段に独立に例外注入）。後者はテスト専用の判定を書かずに Playable の本番 post-Stable 継続を通し、初回個体を維持した正常完了、session と先読み、失敗処理に渡す例外が出ないことを照合する。保存側の例外では回収呼び出し 0、回収側の例外では保存済みの根が残る。 |
+| AC6 | 同新規 class `StartupCacheReport_UsesOnlySafeStructuredValues`。owner の path、絶対 path の入った各 `Reason`・例外、絶対または領域外を指すキーを対照として入れ、報告側にそれらの値が出ず型付きの結果が残ることを照合する。 |
 
 - 誤実装 patch: P1 は「初回 Scene の要求が正常 return しただけで成功根を置換する」を入れて `FailedClosingOrCanceledScene_KeepsPriorLaunch` が失敗する（AC1）。P2 は「記録済み予算を無視して Player の指定で Evict する」を入れ、`StartupTrim_KeepsEffectiveBudgetAndReportsProtectedCapacity` が失敗する（AC2）。各 patch の filter は名指しの 1 メソッドとその引数展開に限る。判定 C が別 checkout で作る。
 - offline .NET の判定必須証拠: なし。T0 は docs-audit、contract-audit、CI の変更対象選択。全回帰ゲートは流さない。変更範囲の影響確認は上記の T1 と T3 に置く。
@@ -113,15 +119,30 @@ Windows の持ち主は `Application.dataPath` の `Path.GetFullPath` を基に�
 | Case | 初期状態・操作・合否の観測 |
 |---|---|
 | LaunchRoots | 同じ Playable path と cache で A 成功 → B bootstrap が欠ける失敗 → 取得元を止めて A を明示起動 → B の組を取得して B の明示起動に成功。初期配置は既存の取得の口を使い、A が残る cache へ B の索引・bootstrap を段階的に準備する。S4-5c fixture は B の欠けを期待値として起動できること。A を再起動する前に、B が A の根を変えなかったことを照合する。A/B は同じ contentSet。毎回 Player の実 PID・起動時刻・選択と初回 Scene/登録ログ、`MarkLaunched` 結果、終了後の根と installed を採る。B 失敗中に別 revision の登録や Stable 行があれば不合格。 |
-| Pressure | 試行専用 cache に A/B、内容が特定できる回収候補と別所有者の根を準備。別 process の read lease は [S5-c2 の probe](../../tools/s5c2-cache-lease.ps1) の保持・解放方式、予約は Player の要求と別の identity の取得を body 途中で止めて作る。大きい予算で準備し、lease と予約の ready 後に既存の予算操作で実効上限 L を設定してから Player を起動する。Player に渡す fallback は別値とし、L が効くことを立証する。候補を除いた保持・予約・管理データの使用量が L を超え、lease／予約を解放して回収した後の使用量と要求の追加分の合計が L 以下になる fixture を見積もり、原本で不等式を照合する。索引・manifest・receipt・marker の実際の管理量と当該要求の予約量も数える。生存不明の対照は予算測定を不成立にしうるため T1 の専用 case で観測する。回収の limit/used/holder、削除結果、lease と staging の前後、Title の開始要求が不足で失敗し、解放後の同じ画面の再試行で登録・入場する順を採る。 |
+| Pressure | 試行専用 cache に A/B、内容が特定できる回収候補と別所有者の根を準備。別 process の read lease は [S5-c2 の probe](../../tools/s5c2-cache-lease.ps1) の保持・解放方式、予約は Player の要求と別の identity の取得を body 途中で止めて作る。大きい予算で準備し、lease と予約の ready 後に既存の予算操作で実効上限 L を設定してから Player を起動する。Player に渡す fallback は別値とし、L が効くことを立証する。要求側の組の事前判定が他 process の read lease の entry を回収可能に数えても、有効な根・実予約・残る管理データの量で L を超える構成を作る。lease／予約を解放して回収した後は、保護を継続する分と要求の追加分の合計が L 以下になることを原本で照合する。索引・manifest・receipt・marker の実際の管理量と当該要求の予約量も数える。生存不明の対照は予算測定を不成立にしうるため T1 の専用 case で観測する。起動時の回収の limit/used/holder、削除結果、lease と staging の前後を採る。Title の開始要求は既存の `BudgetUnsatisfied` の分類と対象の登録が無い状態を記録し、解放後の同じ画面の再試行で登録・入場することを照合する。 |
 | RecoverClose / RecoverKill | 取得中の body 停止と残骸の記録を待ち、自分の Player の保持済み handle で閉窓／強制終了。各試行で終了を確認してから cache を観測。正常応答へ戻して同じ cache/Player のまま再起動 → 正規の要求で登録 → 終了 → 2 度目の再起動と要求で warm 再利用。比較は起動直前、起動時 `Trim` の完了を観測してから試験側が追加の応答を許す前、取得・登録後、最後の終了後。旧 process の予約・staging の識別子を同じ起動の `Trim` の削除結果行と照合し、新しい予約を旧残骸と取り違えない。 |
 | 通常起動・smoke | S4-5b の LaunchPlayable / LaunchSmoke の起動口で、最初の Scene/receipt と、Player 用の cache 回収・根更新が出ないことを確認。既存の Editor Play は T1 で分岐の対照を取る。 |
 
 Title の開始は C の実行担当が同じ Windows desktop の当該 Player だけを対象に自動操作する。試験用に固定した窓サイズで Title と Start の位置を確認し、保持した process の PID・主窓と foreground、クリック位置のウィンドウの所有 PID を照合して Win32 入力を 1 回送る。`Start requested.` の新規行と、その後の失敗／到達を操作の成否に使う。再押下は前の `Start blocked` と lease／予約の解放確認後に行う。対象を照合できない時は入力を送らず停止する。
 
-既存実績は [S4-5b の Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) と S5-c2。既存 `PlayerProcessRun.RequestClose` は PID に対応する主窓へ `WM_CLOSE` を post する。正常閉窓に Mono の `Process.CloseMainWindow` は使わない。強制終了は `PlayerUnitEndToEndTests` の既存の保持 process の `Kill` と終了待ちを、故障を入れる操作として使う。未確認。初回確認は Phase C。対象版の Player build 後、正式ケース前に同じ窓で 1 回だけ Title 入力と新規の start 行を確認する。同じ cache の複数 process、body 停止の staging 観測、旧 process の終了と回収結果の採取を実機 case で照合する。B は driver の DryRun と compile まで。ルート・実行権限・観測の疎通が成立しなければ、該当 AC は未実施または不成立とし、消費した実行時間と原記録を残して B の検証支援または Phase A に戻す。人間の操作・目視を受け入れ条件にしない。
+既存実績は [S4-5b の Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) と S5-c2。既存 `PlayerProcessRun.RequestClose` は PID に対応する主窓へ `WM_CLOSE` を post する。正常閉窓に Mono の `Process.CloseMainWindow` は使わない。強制終了は `PlayerUnitEndToEndTests` の既存の保持 process の `Kill` と終了待ちを、故障を入れる操作として使う。未確認。初回確認は Phase C。対象版の Player build 後、Pressure の最初の押下を疎通点にし、同じ窓で新規の start 行を確認してから後続操作に進む。疎通用に Player・Unity を別に起動しない。同じ cache の複数 process、body 停止の staging 観測、旧 process の終了と回収結果の採取を実機 case で照合する。B は driver の DryRun と compile まで。ルート・実行権限・観測の疎通が成立しなければ、該当 AC は未実施または不成立とし、消費した実行時間と原記録を残して B の検証支援または Phase A に戻す。人間の操作・目視を受け入れ条件にしない。
 
-実行上限の提案。T1 は限定集合を 1 回 15 分、patch は 2 件各 10 分、T3 は 1 巡 90 分（Playable と smoke の build に計 55 分、publish 2 回に計 15 分、起動・疎通・回復ケースの集合に計 20 分）。合計 125 分。これらは上限の提案で、新経路の実測値ではない。起動前に最新の同条件実行と比較して長い方を適用する。S4-5b の c26c の build 終了 stall は当該 run 限定の判断で、今回の build は保持 process handle の signal と自然終了を確認する。60 分以上の単位は owner が凍結時に一巡の範囲と上限を承認する。直前に `Win32_Process` を確認し、他の Unity・Player・build、順番待ちや重い process と重ねず終了を確認して枠を解放。詳細は [Harness の scenario](../../tools/Harness/README.md#実機の検証の-scenario) と [既知の Unity 終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。
+実行上限案。既存の S4-5b は単位起動の準備と launch を別々の Unity batch で実行した。今回の driver は各 case の fixture 準備と起動を 1 つの `Invoke-ScenarioTests` にまとめる。case 内の Player は順番に起動・終了し、複数回の launch を 1 leaf で記録する。CopyUnitPlayer はファイルの写しだけなので batch を起動せず、BuildPlayable の上限に含める。
+
+| 判定 C の集合 | Unity batch | Player 起動 | 上限（分） | 直近の参照実績と上限の範囲 |
+|---|---:|---:|---:|---|
+| BuildPlayable と単位用の写し | 1 | 0 | 30 | S4-5b は build 出力を得た。c26c の Unity 終了は個別受容。コンパイル・build・写し・今回の自然終了確認を含む。 |
+| BuildSmoke | 1 | 0 | 25 | S4-5b と同じ入口。今回の batch の終端まで含む。 |
+| Publish A / B | 2 | 0 | 20 | c26c の Publish は 1 batch で自然終了。今回は各 10 分を見込む。 |
+| LaunchRoots | 1 | 4 | 12 | A・B 切替えと失敗の一系列は未計時。cache 準備、4 回の起動・終了と証拠確認を含む。 |
+| Pressure と Title 入力の疎通 | 1 | 1 | 10 | S4-5b の停止応答では最初の押下から失敗まで 33.21 秒。今回の容量拒否は別経路。lease と予約の準備・解放、2 回の押下、終了を含む。 |
+| RecoverClose | 1 | 3 | 12 | S4-5b の閉窓要求から exit 0 は 1.08 秒。今回追加する 2 回の再起動、回収の観測と再取得を含む。 |
+| RecoverKill | 1 | 3 | 12 | 強制終了からの 2 回の再起動は未計時。残骸の前後と同じ単位の再取得を含む。 |
+| LaunchPlayable（同梱） | 1 | 1 | 5 | S4-5b の初回 Scene 後 60 秒以上の生存を同じように照合し、自然終了まで取る。 |
+| LaunchSmoke | 1 | 1 | 4 | S4-5b の Player 自然終了は 3.62 秒。Unity batch 立ち上げ・receipt 照合・終端を含む。 |
+| **T3 1 巡** | **10** | **13** | **130** | 起動・疎通・回復の 6 case は 55 分。成功分と失敗・中断分を同じ巡に計上する。 |
+
+S4-5b（c26c）の秒数は Player 内の区間で、今回の batch 全体の計時は未取得。T1 は限定集合 1 回 15 分、patch は 2 件各 10 分。判定 C の合計案は 165 分。起動前には直近 5 回までの同条件の実行記録と比較し、計画または実測の長い方で一巡を見積もる。承認上限を超える見込みなら着手前に更新を得る。60 分以上の T3 は owner の凍結時の承認を得た一巡だけを対象とする。S4-5b の c26c の build 終了 stall は当該 run 限定の判断。今回の build は保持 process handle の signal と自然終了を確認する。直前に `Win32_Process` を確認し、他の Unity・Player・build、順番待ちや重い process と重ねず、終了を確認して枠を解放する。詳細は [Harness の scenario](../../tools/Harness/README.md#実機の検証の-scenario) と [既知の Unity 終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。
 
 ### 判定と引渡し
 
@@ -143,8 +164,25 @@ A2 は互いの所見を渡さず、新規 Codex session 3 件（GPT-6 系、Ope
 | 同上 | 同一 identity の取得に合流すれば容量拒否にならず、予算の大小関係だけでは試験結果を決められない。 | 採用。別 identity の実予約と fixture の実効予算 L、解放前後の不等式を AC2 の証拠手順に入れた。 |
 | 同上 | `last-sweep.json` は並行操作で上書きされる。根の更新は個体を照合できる継続に置く必要がある。 | 採用。実行した `Trim` の戻り値に結ぶ起動側の記録を一次証拠にした。root の同期確定と回収の worker を分け、P1 に同名別個体の対照を含める。 |
 | アーキテクチャ再確認。統合案 copy SHA-256 `3b5840c4c1e5d211ddea24181874d19380ff94f8d300f15c538540eee0d2eed0` | 既存 T1 は staging census の測定不能を示すが、起動時の回収を通る残存と診断を示さない。 | 採用。AC2 に本番 adapter と実 `Trim` を使った T1 の対照を追加した。 |
-| 高リスク代替構成。A0 と同じ固定 base を提示、A1 は未提示 | Scene 個体、lease、成功書き込みの境界を分け、Selection は作らない案。保持不能と容量拒否を診断する。 | 採用。AC1・AC2 と寿命に反映。将来、既存の要求側レポートで他段の容量主体を落とす経路があれば、今回の AC を阻害する時だけ A へ戻す。 |
+| 高リスク代替構成。A0 と同じ固定 base を提示、A1 は未提示 | Scene 個体、lease、成功書き込みの境界を分け、Selection は作らない案。保持不能と容量拒否を診断する。 | 採用。AC1・AC2 と寿命に反映。要求側レポートの容量の詳細は、外部レビュー第1巡で範囲を明記した。 |
 | 同上 | Player が未準備の bootstrap を自分で初回取得する案。閉窓と kill を同じ回復系列に連ねる案。 | 不採用。既存の明示起動は検証済み bootstrap の事前配置を契約として持つ。両方を個別の新規 cache で観測し、それぞれ終了後に同じ cache で 2 回再起動する方が、終了方式ごとの回収と冪等性を判定できる。 |
+
+### 5.2 外部計画レビュー第1巡の採否
+
+[外部レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#pullrequestreview-6554074970) の対象 head は `787a8343a582e1a010239dac0e948796aedd2bd7`。Claude Code による静的レビュー。主担当が以下を revision 2 に反映した。
+
+| # | 採否と根拠 |
+|---|---|
+| [1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306230) | 採用。既存レポートには保持主体が伝播せず、byte 数も経路による。起動時 `Trim` の診断と要求側の `BudgetUnsatisfied`・再試行を S2 / AC2 で分けた。供給全体への詳細項目の追加は §10 U11 (n) の観測の入力とする。 |
+| [2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306235) | 採用。起動本体の catch が Scene と session を片付けるため、後続の cache 保持処理の例外境界を分けた。AC5 の本番継続に保存側・回収側で例外を注入する。 |
+| [3](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306240) | 採用。今回の成功根が `Written` の時だけ起動時 `Trim` に進む。旧根は読めても今回の根が書けない対照を AC5 に追加した。 |
+| [4](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306246) | 採用。新規診断は自由文を転記せず、既知の型と安全な相対キーを使う。AC6 で各 `Reason` と例外文、領域外のキーを対照にする。 |
+| [5](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306251) | 採用。大小文字を区別しない Windows 配置の持ち主判定を Editor の正規化と揃えた。Player 専用の名前空間は保持する。 |
+| [6](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306252) | 採用。起動 case は準備込みで各 1 batch、T3 の計 10 batch・13 起動と各上限を表にした。既知の Player 内区間と batch 全体の未計時を分けて記載した。 |
+| [7](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306256) | 採用。取得済み単位の本体 GET に限定し、初回の追加登録の保護を T1 に割り当て、責務マップの path を直した。 |
+| [8](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093306260) | 明記。B の成功根の書き込み後で、他の保護がない A は同じ起動の回収候補になる。親 program の成功境界の範囲を §2 に記載し、凍結時の確認に含める。 |
+
+目的・利用者の原文は第1版と同じ。アーキテクチャ担当は、失敗時の境界と観測が変わる #1〜#5・#8、実行計画と証拠の割当てを明記した #6〜#7 を含む差分を独立に再確認し、新規の阻害は見つからなかった。固定 base は §0、旧版はレビュー対象 head、新版は §0〜§5 の固定 copy（SHA-256 `e7ce1b091aeb18eb5e6b6ca000bdceb900adbc02a318335eee649690d508f855`）。
 
 ## 6. Phase B 実装結果・動作確認
 
