@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`
+- status: `D`
 - branch: `claude/update-element-exception-isolation`
 - implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
 - implementation head commit: `f517702d067a9eb07400d77467907da34a31b660`
@@ -15,11 +15,7 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次は判定 C。実装に関わっていない新しい session が、implementation head の clean な detached worktree で流す。
-  - 作業: §5 の起点 filter の限定 run 1 本と、P1・P2 の patch の run。patch は判定の担当が言明から書き、branch に残さない。読む範囲は既定のとおり（§0〜§8。§5.1 は除く）。
-  - 判定の証拠にしない物: §6 の T1（実装の担当の run）。
-  - 必要な権限: Unity テスト（sandbox 外の `tools/Harness/watch-unity-run.ps1`）。
-  - 停止規則: 名指しの test が 1 件でも赤にならない patch、XML に無い表の test、`Passed` でない表の test が在れば NO-GO。GO なら、実装にも判定にも関わっていない担当が証拠を監査する。監査には §6〜§8 と PR を渡さない。
+  - 次は Phase D（保存の確認、恒久の知見の移動、この HANDOFF の削除、マージ、後始末）。owner は、条件を満たせば確認せずにマージしてよいと 2026-12-30 に指示した。
 
 ## 1. 目的と対象外
 
@@ -210,7 +206,19 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 
 ### 判定 C
 
-未着手
+- 判定: **GO**。担当は実装にもレビューにも関わっていない subagent、Claude Opus 5.6（同じ系列なので、共通の盲点がありうる）。implementation head の clean な detached worktree で流した。T1 は証拠にしていない。
+
+| run | total / passed / failed / skipped / inconclusive | step | 所要 |
+|---|---|---|---|
+| 限定 run（§5 の起点 filter、patch なし） | 201 / 201 / 0 / 0 / 0 | passed・exit 0 | 341 秒（初回 import を含む） |
+| P1 | 54 / 46 / 8 / 0 / 0 | failed（test の失敗） | 47 秒 |
+| P2 | 54 / 53 / 1 / 0 / 0 | failed（test の失敗） | 45 秒 |
+
+- 3 本とも自然終了、compile error 0。filter に並ぶ名前で 0 件の物は無い。§2 の表の test は「既存」を含めて全部、限定 run の XML に在って `Passed`。
+- P1: 名指しの 3 件が全部赤。test の例外が backend を抜けた事が理由。名指し以外の 5 件（AC3、AC4 の 2 件、AC4b、AC4c）も同じ伝播で赤。
+- P2: 名指しの 1 件だけが赤。期待 0 件に対して 6000 件（3 Element × 2 phase × 1000 フレーム）。発見 C が残した「2 回目の計測でも数えるか」は、数えると確かめた。
+- AC8・AC9 は差分で確かめた。`contract-audit` は errors 0・warnings 0、`docs-audit` は errors 0・warnings 8。
+- 未確認: Player の実機と全回帰（計画の対象外）。
 
 ### 全回帰ゲート
 
@@ -218,7 +226,7 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 完了、証拠の監査 未実施
+- 状態: 独立レビュー 完了、証拠の監査 完了（PASS）
 
 ### 独立レビュー
 
@@ -227,6 +235,14 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 - 阻害の指摘: なし。後続の入力は §7 の表。
 - 見られなかった範囲: Unity の実行、Player の実機、ZLogger 本体。
 
+### 証拠の監査
+
+- 判定: **PASS**。阻害の指摘なし。担当は計画・実装・レビュー・判定のどれにも関わっていない subagent、Claude Opus 5.6（同じ系列）。固定した bundle を自分で取得し、hash と完全 diff の一致、run の素性、AC ごとの成立、patch の run を原本から計算し直した。
+- 後続の入力: 記録だけを壊す patch と、AC6・AC7 を赤にする patch は計画に無い（AC3・AC4 群は P1 の巻き添えで赤になる）。
+- 見られなかった範囲: Player の実機。限定 run の `unity.log` は起動・compile・終了の行だけを見た。
+
 ## 9. Phase D
 
-未着手
+- 突き合わせ: 発見 C・独立レビュー・判定 C・証拠の監査の間に矛盾は無い。外部実装レビューは頼んでいない（所見は未着）。
+- Evidence: 独立レビューの入力、判定と監査の入力をローカル固定済み（未昇格）。監査の担当が別の文脈で取得と閲覧を確かめた。日次清掃 job の状態確認は `passed`。
+- 恒久の知見は `UPDATER_CURRENT_SPEC.md` へ移した。
