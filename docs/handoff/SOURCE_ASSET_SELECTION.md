@@ -7,10 +7,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: B（実装と動作確認まで完了。次は発見 C）
+- status: C（発見 C まで完了。次は判定 C）
 - branch: `claude/source-asset-selection`
 - implementation base commit: `40c5cca914d7b882d4f692a6ba763ae1ed992fdd`（`develop`）
-- implementation head commit: `436318f9b2d5633b6b2931887aee646d443ab7f4`
+- implementation head commit: `93baa1e64975d516c19d6b4fffa0ae0693d47a70`
 - A3 凍結記録: 承認者 owner（root）、2026-12-30（JST）、対象 revision 3（この行を含む commit）。根拠: 起草の会話で、owner が「作るものはそれでいい気がする」とし、定義を VCS で管理する事と `update` を次のスライスにする順番の提案に「その順番でいいので revision 3 にして それで凍結しよ」と答えた。外部計画レビューの 2 巡目は、revision 2（`7d3aef2d`）に凍結を妨げる指摘は無いとした。revision 2 との差は §5.1 の最後に在る
 - risk: `normal`。新規の作業コピーを作る外部ツールの、選択の形だけを足す。既存の作業コピーの変更・削除は持たない。
 - owner: root（依頼者）
@@ -18,7 +18,7 @@
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（使い方、設計の理由、後続）。[Editor program §7 の D-2 の段落](EDITOR_WORKFLOW_PROGRAM.md#7-owner-の判断) の状態を更新する。
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使い、同一 PC の各担当へ引き継ぐ。
-- 引継ぎ票: 次は発見 C の担当（B と別の担当）。読む差分は `40c5cca9..436318f9`（この票を含む commit は、この file だけを変えた）。§5 の判定必須テストは、判定 C で GO 候補の head に対して流す。AC6〜AC8 は取り直さず、§6 の原記録と照合する。原記録は B と同じ PC に在り、この PC のパスを含むので commit も PR への添付もしない（場所は owner が知っている）。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
+- 引継ぎ票: 次は判定 C の担当（B と別の担当）。implementation head は、発見 C の差し戻しで `436318f9` から上の値へ変わった（差は `436318f9..93baa1e6` のうち、この file を除いた 3 file）。§5 の判定必須テスト 4 本を、この head に対して各 1 回流す。AC6〜AC8 は取り直さず、§6 の原記録と照合する（計画の §5 のとおり）。原記録の対象 head は `436318f9` なので、変更がその証拠に届かないかを判定 C の担当が決め、理由を §7 に書く。原記録は B と同じ PC に在り、この PC のパスを含むので commit も PR への添付もしない（場所は owner と進行役が知っている）。Unity は起動しない。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
 
 ## 1. 目的と対象外
 
@@ -330,6 +330,7 @@ A2 の後に、実測の K と、F の Library の観測を足し、AC7 の順�
 - 未実行: 判定必須テストの判定 C での実行。Unity のバッチテストと Build（計画で「なし」）。
 - implementation head commit: `436318f9b2d5633b6b2931887aee646d443ab7f4`
 - Phase B 担当・モデル・ベンダー: 起草とは別の session、Claude Opus 5.6、Anthropic
+- 発見 C の差し戻し（1 巡目、`93baa1e6`。上の B とも別の session、Claude Opus 5.6、Anthropic）: 変数の名前に依らず、場所の値を全部検査する形に直し、拒むケースを足した。README は、無かった任意のパスを SVN で後から取るコマンドを定義の書き方で分け（直下だけの指定では深さ `files`、下のフォルダも選んでいる定義では取り直す）、例の設定は `url` と `branch` の両方を変えると書いた。`Selection.Tests.ps1` は 18 件で失敗 0（直す前の code では 2 件が赤）。契約・責務・例の JSON は変えていない。
 
 ### 動作確認
 
@@ -376,7 +377,24 @@ A2 の後に、実測の K と、F の Library の観測を足し、AC7 の順�
 
 ## 7. Phase C
 
-未着手。全回帰ゲート: `流さない`。
+### 発見 C
+
+- 担当: B と別の session、Claude Opus 5.6、Anthropic。計画・実装と同じモデルなので、共通の盲点が残り得る。対象は 1 回目 `40c5cca9..436318f9`、2 回目は修正差分 `ac04057c..93baa1e6`。
+- 構造: 責務・依存の向き・配置は §3 のとおり。見込みを超えた `Config.psm1`・`tests/Selection.Tests.ps1`・`tests/TestSupport.ps1` は非分割妥当、`Selection.psm1` は分割済み。
+- 阻害の指摘 1 件（解消）: C-1。変数の名前が `Values` の雛形では、ほかの変数の値の検査が働かず、`a/*` のような場所が成功した（§1 の値の規則、AC1、I2）。`93baa1e6` で直り、修正を外すと足したケースが赤になる。
+- 阻害しない指摘: N-1（SVN で後から取るコマンドが、直下だけの指定で選択の外まで取る）と N-2（例は `branch` も変える）は、README で直した。次の 3 件は後続（README の「堅牢化」）へ送る。
+  - N-3: 職種・場所・グループの名前が `Keys` だと、読み込みが内部のエラーで止まる（1 本目から在る）。
+  - N-4: 任意のパスが Git の submodule を指すと、「取得元に無い（任意）」と出て成功する。選択の外は入らない。
+  - N-5: SVN で読む権限の無いパスが混ざると、XML の解析の失敗で止まる見込みで、原因の文が分かりにくい（ツールの通しでは未確認）。
+- 確かめた範囲: `version` 1 の設定 1,500 件（乱数）で base と結果・エラー文が一致。乱数の木と選択 35 組を両 VCS で取得し、別に作った正解と一致。§2 の不合格の例に当たる誤り 13 通りで、対応するケースが赤。
+- 機械検査: `contract-audit` errors 0、`docs-audit` errors 0。
+- 差し戻し: 1 巡で収束。
+
+### 判定 C
+
+未着手。
+
+全回帰ゲート: `流さない`。
 
 ## 8. Phase C'
 
