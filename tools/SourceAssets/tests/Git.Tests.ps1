@@ -220,6 +220,19 @@ Invoke-Case 'LFS の実体が無ければ失敗する' {
     Assert-Failure (Invoke-Checkout $config background town $case.Out) 'checkout|LFS' $case.Out
 }
 
+# 辞書のプロパティと同じ名前。PowerShell は、その名前の物 1 個だけを、一覧の代わりに返し得る。
+foreach ($word in 'Keys', 'Values', 'Count') {
+    Invoke-Case "根に $word という名前のファイルが在っても、正しく取得し、LFS の実体の欠けを見つける" {
+        $case = New-GitCase { param($wc) Set-Material $case $wc $word $word; $null = Git $wc @('add', '-A') }
+        foreach ($chosen in @($word, 'town/models/'), @('town/models/')) {
+            $config = Save-Config $case.Folder (Get-PathConfig (Get-GitSource $case) $chosen)
+            Assert-Failure (Invoke-Checkout $config r p $case.Out @{ GIT_LFS_SKIP_SMUDGE = '1' }) 'LFS の実体が入っていません: town/models/house\.psd' $case.Out
+        }
+        $config = Save-Config $case.Folder (Get-PathConfig (Get-GitSource $case) @($word, 'town/models/')); Assert-Success (Invoke-Checkout $config r p $case.Out)
+        Assert-WorkingFile $case.Out $case.Material (@($word) + @($case.Material.get_Keys() | Where-Object { $_.StartsWith('town/models/') }))
+    }
+}
+
 # LFS を入れていない人が push した物。中身が同じでも git status は変更と出し、いつ出るかは時刻で揺れるので、何個か置く。
 Invoke-Case 'LFS の対象なのに実体のまま commit された物も取得でき、壊れて入れば失敗する' {
     $raw = @(1..5 | ForEach-Object { "town/models/raw$_.psd" }); $text = 'town/models/note.txt'

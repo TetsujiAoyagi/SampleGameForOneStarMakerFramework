@@ -177,19 +177,26 @@ Invoke-Case '読む権限の無いパスを名指しする' {
         }
     }
     # https:// では番号が違う。HTTP の 403 と 401 に svn 1.15.0 が返した文を、クライアントの代わりに返して確かめる。
-    foreach ($reason in "svn: E175013: Access to '/repo/!svn/rvr/5/trunk/forest' forbidden", "svn: E215004: Authentication failed and interactive prompting is disabled; see the --force-interactive option`nsvn: E215004: No more credentials or we tried too many times.`nAuthentication failed") {
-        $message = Get-Message {
-            & (Get-Module SvnCheckout) {
-                param($Items, $Reason, $Area)
-                function Invoke-ClientProcess {
-                    param($Name, $Arguments)
-                    $denied = [bool]($Arguments -match '/(forest|shared/other\.ase)@5$')
-                    [pscustomobject]@{ ExitCode = [int]$denied; Text = $denied ? '<?xml version="1.0"?><info>' : '<?xml version="1.0"?><info></info>'; Error = $denied ? $Reason : '' }
-                }
-                Get-SvnListing 'https://example.invalid/repo/trunk' 5 $Items $Area
-            } @((& $item 'town/audio/' $false), (& $item 'forest/' $false), (& $item 'shared/other.ase' $true)) $reason $case.Folder
+    # 401 は、資格情報が無いか合わない時にも出る。読めるパスまで全部失敗し得るので、権限が無いとは言わない。
+    $forbidden = "svn: E175013: Access to '/repo/!svn/rvr/5/trunk/x' forbidden"
+    $login = "svn: E215004: Authentication failed and interactive prompting is disabled; see the --force-interactive option`nsvn: E215004: No more credentials or we tried too many times.`nAuthentication failed"
+    $answer = {
+        param($Items, $Reasons, $Area)
+        function Invoke-ClientProcess {
+            param($Name, $Arguments)
+            # 実物と同じに、失敗した最初のパスで止まる。
+            $reason = foreach ($argument in $Arguments) { if ($argument -match '/trunk/(.+)@5$' -and $Reasons[$Matches[1]]) { $Reasons[$Matches[1]]; break } }
+            [pscustomobject]@{ ExitCode = [int][bool]$reason; Text = $reason ? '<?xml version="1.0"?><info>' : '<?xml version="1.0"?><info></info>'; Error = "$reason" }
         }
-        Assert ($message.Contains($reason.Substring(0, 12)) -and $message.EndsWith('読む権限の無いパス: forest/、shared/other.ase')) "https の番号で名指ししない: $message"
+        Get-SvnListing 'https://example.invalid/repo/trunk' 5 $Items $Area
+    }
+    $items = (& $item 'town/audio/' $false), (& $item 'forest/' $false), (& $item 'shared/other.ase' $true); $denied = '読む権限の無いパス: '; $failed = '認証に失敗したパス: '
+    foreach ($shape in @{ Reasons = @{ forest = $forbidden; 'shared/other.ase' = $forbidden }; Has = "$($denied)forest/、shared/other.ase"; Not = $failed },
+        @{ Reasons = @{ 'town/audio' = $login; forest = $login; 'shared/other.ase' = $login }; Has = "$($failed)town/audio/、forest/、shared/other.ase"; Not = $denied },
+        @{ Reasons = @{ forest = $login; 'shared/other.ase' = $forbidden }; Has = "$($failed)forest/。$($denied)shared/other.ase"; Not = 'town/audio/' }) {
+        $message = Get-Message { & (Get-Module SvnCheckout) $answer $items $shape.Reasons $case.Folder }
+        Assert ($message.EndsWith($shape.Has) -and -not $message.Contains($shape.Not)) "https の答えの読み分け: $message"
+        Assert ($message.Contains('先に認証を確かめてください') -eq $shape.Has.Contains($failed)) "認証の案内: $message"
     }
 }
 

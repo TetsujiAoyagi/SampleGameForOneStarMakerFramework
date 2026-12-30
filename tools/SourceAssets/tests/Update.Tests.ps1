@@ -591,6 +591,37 @@ Invoke-Case 'AC3 svn 広げるフォルダ自身か親が、削除・改名の�
     }
 }
 
+# 根に在る物の名前が、辞書のプロパティと同じ時。PowerShell は、その名前の物 1 個だけを、一覧の代わりに返し得る。
+foreach ($vcs in 'git', 'svn') {
+    foreach ($word in 'Keys', 'Values', 'Count') {
+        Invoke-Case "AC3 $vcs 根に $word という名前のファイルが足される" -Judged {
+            Enter-Setup '取得する'; $case = New-UpdateCase $vcs ($basic + $word) $old; $out = $case.Out; Publish-Origin $case $null ($old + $word + 'forest/models/'); Sync-Work $case
+            $second = Join-Path $case.Folder 'second'; Copy-Item -LiteralPath $out -Destination $second -Recurse; [IO.File]::WriteAllText((Join-Path $second $word), 'mine')
+            $null = Assert-Refused $case "(?m)^  $word : .*手元のファイルが在る" -Root $second
+            Enter-Check '足す物が在る回と、無い回'; $before = Get-WorkState $out $vcs
+            foreach ($added in @($word, 'forest/models/tree.fbx', 'forest/models/tree.psd', 'forest/models/sub/leaf.bin'), @()) { $null = Assert-Updated $case $before $added; $before = Get-WorkState $out $vcs }
+        }
+    }
+}
+foreach ($file in 'Values', 'Values/x.bin') {
+    $root = $file.Split('/')[0] + ($file.Contains('/') ? '/' : '')
+    Invoke-Case "AC2 svn 根に $root が在っても、手元の削除と改名の予定が残る" -Judged {
+        Enter-Setup '取得する'; $case = New-UpdateCase svn ($basic + $file) ($old + $root); $out = $case.Out; Publish-Origin $case $null ($old + $root + 'town/*'); Sync-Work $case
+        $null = Svn $out @('mv', '-q', 'town/models/old.bin', 'town/models/renamed.bin'); $null = Svn $out @('rm', '-q', 'town/models/gone.bin'); Write-Content $out 'town/models/house.fbx' ([byte[]](1, 2, 3)); $before = Get-WorkState $out svn
+        # moved-to と moved-from は、削除と追加が 1 つの改名のままである印。
+        $plan = { ([xml](Svn $out @('status', '--xml'))).SelectNodes('/status/target/entry') | ForEach-Object { $state = $_.SelectSingleNode('wc-status'); "$($_.path) $($state.GetAttribute('item')) $($state.GetAttribute('moved-to')) $($state.GetAttribute('moved-from'))" } }
+        $planned = @(& $plan); Assert (@($planned -match ' deleted ').Count -eq 2 -and @($planned -match 'deleted \S+renamed\.bin').Count -eq 1) "準備: 予定が無い: $($planned -join ' / ')"
+        Enter-Check '予定が残る'; $result = Assert-Updated $case $before @('town/readme.bin', 'town/extra.bin')
+        Assert-Set $planned @(& $plan) '予定と改名の関係'; Assert ($result.Out.Contains('town/   （下のフォルダ town/models/ の取得を保つため')) "広げなかった事の表示: $($result.Out)"
+    }
+    Invoke-Case "AC4 svn 根に $root が在っても、登録せずに消した物と、版の混在を見落とさない" -Judged {
+        Enter-Setup '取得する'; $case = New-UpdateCase svn ($basic + $file) ($old + $root); $out = $case.Out; Publish-Origin $case $null ($old + $root + 'forest/models/'); Sync-Work $case
+        $gone = Join-Path $out 'town/models/gone.bin'; [IO.File]::Delete($gone); $null = Assert-Refused $case 'SVN に登録せずに消したか[\s\S]*  town/models/gone\.bin'
+        Enter-Setup '戻して、1 個だけ古い版にする'; $null = Svn $out @('revert', '-q', $gone); $null = Svn $out @('update', '-q', '-r', '1', $gone)
+        $null = Assert-Refused $case '違う版の物が混ざっています'
+    }
+}
+
 # 直した後にもう一度実行すると、最後まで入る。増分は、追加予定の部分集合に収まる。
 function Assert-Partial {
     param($Case, $Before, $After, [string[]]$Planned, [string[]]$Damaged = @())

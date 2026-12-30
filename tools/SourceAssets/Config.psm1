@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 # 設定の JSON を読み、名前・パス・場所の雛形・組を確かめる。VCS もディスク上の素材も見ない。
 # パスの書式（末尾の / と /*、{変数}）を解釈するのはここだけで、外へは種類と名前に分けた値を渡す。
 # 名前とパスは大文字小文字を区別するので、PowerShell の既定の比較（区別しない）を使わない。
-# 名前をキーにした辞書は、.Keys や .Values でなく get_Keys() と get_Values() で読む。PowerShell は、同じ名前のキー
-# （職種 'Keys'、変数 {Values} など）が在ると、一覧ではなくそのキーの値を返す。
+# 名前やパスをキーにした辞書は、.Keys・.Values・.Count でなく get_Keys()・get_Values()・get_Count() で読む。PowerShell は、
+# 同じ名前のキー（職種 'Keys'、取得元の根のファイル 'Values' など）が在ると、一覧ではなくそのキーの値を返す。ほかの module も同じ。
 
 function Get-JsonMember {
     param([Text.Json.JsonElement]$Element, [string]$Where, [string[]]$Required = @(), [string[]]$Optional = @())
