@@ -103,6 +103,15 @@ managed element の `OnElementUpdate` / `OnElementLateUpdate` が投げた例外
 - 続ける事は、状態の整合の保証ではありません。投げた element は、途中までの変更を持ったまま次に呼ばれます。失敗の後に続けてはいけない element は、自分で例外を捕まえて止まってください。
 
 次の例外は留めず、呼び出し元へ伝播します: `OnElementStart`、native pipeline の実行、main-thread apply、構造変更の適用、backend へ渡した不正な phase。
+`OnElementStart` が投げると、同じ回の残りの活性化と、そのフレームの `RunUpdate(...)` は走りません。
+
+既知の限界です。
+
+- 例外の `ToString()` が投げずに null か空を返すと、Unity のログは識別の行だけになり、例外の型名は出ません。
+- 例外の `ToString()` が投げると、`MessagePackZLoggerFormatter` にはその保護が無いので、DebugStudio には届かない見込みです（code の読みで、実測はしていません）。Unity のログには、識別の行と例外の型名が残ります。
+
+例外が無いフレームは managed heap を確保しません。
+これを見る test は `ProfilerRecorder` の `GC.Alloc` で数え、先に陽性対照で確保を検出できる事を確かめます。`GC.GetAllocatedBytesForCurrentThread` は、Unity 同梱の Mono（6000.6.9f1）で 4 MB を確保しても差が 0 だったので（2026-12-30）、確保が無い事の確認に使いません。
 
 ## データモデル
 
