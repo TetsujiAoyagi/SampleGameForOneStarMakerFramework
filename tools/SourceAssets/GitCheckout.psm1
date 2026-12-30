@@ -207,48 +207,54 @@ function Set-QuietUpdate {
     }
 }
 
-# LFS の pointer を持つファイルの、今の中身を返す。Body は実体、Pointer は実体の無い pointer の文、Other はそのほか。
-# Pointer は、commit 済みの文か、同じ実体を指す標準の形の文（git-lfs は標準の形に直して置く）と、全部同じ物だけである。
-# 改行の変換だけは許す。一部だけを比べると、手元で文を編集した物まで当たる。
-# status では見分けられない。標準の形なら実体が無くても clean で、標準の形でなければ実体が在っても変更に見える。
-function Get-LfsState {
-    param([Collections.Generic.Dictionary[string, string]]$Blobs, [string]$Root)
-    $objects = [string[]]@($Blobs.Values | Sort-Object -Unique)
+# LFS の pointer の文を持つ object。object → Oid、Size、Text。Form は、pointer と読む文の形。
+function Get-LfsPointer {
+    param([string[]]$Objects, [string]$Root, [string]$Form)
+    $pointers = @{}
     $request = { param($Items) , [Text.Encoding]::ASCII.GetBytes((-join ($Items | ForEach-Object { "$_`n" }))) }
-    $sizes = (Read-Git $Root @('--no-lazy-fetch', 'cat-file', '--batch-check=%(objectname) %(objectsize)') -InputBytes (& $request $objects)).Text
+    $sizes = (Read-Git $Root @('--no-lazy-fetch', 'cat-file', '--batch-check=%(objectname) %(objectsize)') -InputBytes (& $request @($Objects | Sort-Object -Unique))).Text
     # pointer は 1024 byte 未満と LFS の仕様が定める。大きい本体は読まない。
     $small = [string[]]@($sizes -split "`n" | Where-Object { $_ -cmatch '^[0-9a-f]+ (\d+)$' -and [long]$Matches[1] -lt 1024 } | ForEach-Object { $_.Split(' ')[0] })
-    if (-not $small.Count) { return }
+    if (-not $small.Count) { return $pointers }
 
     $bytes = (Read-Git $Root @('--no-lazy-fetch', 'cat-file', '--batch') -InputBytes (& $request $small)).Bytes
-    $pointers = @{}
     $offset = 0
     while ($offset -lt $bytes.Length) {
         $lineEnd = [Array]::IndexOf($bytes, [byte]10, $offset)
         $object, $null, $length = [Text.Encoding]::ASCII.GetString($bytes, $offset, $lineEnd - $offset).Split(' ')
         $body = [Text.Encoding]::UTF8.GetString($bytes, $lineEnd + 1, [int]$length)
         $offset = $lineEnd + 1 + [int]$length + 1
-        if ($body -cmatch '^version (https://(git-lfs\.github\.com|hawser\.github\.com)/spec/|http://git-media\.io/v/)' -and
-            $body -cmatch '(?m)^oid sha256:([0-9a-f]{64})\r?$') {
-            $oid = $Matches[1]
-            if ($body -cmatch '(?m)^size (\d+)\r?$') { $pointers[$object] = @{ Oid = $oid; Size = [long]$Matches[1]; Text = $body.Replace("`r`n", "`n"); Media = $body.StartsWith('version http:', [StringComparison]::Ordinal) } }
-        }
+        if ($body -cmatch $Form) { $pointers[$object] = [pscustomobject]@{ Oid = $Matches.oid; Size = [long]$Matches.size; Text = $body.Replace("`r`n", "`n") } }
     }
-    foreach ($path in $Blobs.Keys) {
-        $pointer = $pointers[$Blobs[$path]]
-        if (-not $pointer) { continue }
-        $file = [IO.FileInfo]::new([IO.Path]::Combine($Root, $path))
-        $state = 'Other'
-        if ($file.Length -eq $pointer.Size -and (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq $pointer.Oid) { $state = 'Body' }
-        elseif ($file.Length -lt 2048) {
-            $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file.FullName)).Replace("`r`n", "`n")
-            # -ceq は、先頭の BOM などの見えない文字を無視する。
-            foreach ($form in $pointer.Text, "version https://git-lfs.github.com/spec/v1`noid sha256:$($pointer.Oid)`nsize $($pointer.Size)`n") {
-                if ([string]::Equals($text, $form, [StringComparison]::Ordinal)) { $state = 'Pointer' }
-            }
-        }
-        [pscustomobject]@{ Path = $path; State = $state; Media = $pointer.Media }
-    }
+    $pointers
+}
+
+# ほかの道具が書き込みで開いているファイルも読む。排他で開いている物は読めない。
+function Open-SharedFile {
+    param([string]$Path)
+    try { [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite, Delete') }
+    catch [IO.IOException] { throw "ほかの道具が開いているので、中身を確かめられません: $Path。閉じてから、同じコマンドをもう一度実行してください。" }
+}
+
+function Test-LfsBody {
+    param([string]$Path, $Pointer)
+    if ([IO.FileInfo]::new($Path).Length -ne $Pointer.Size) { return $false }
+    $stream = Open-SharedFile $Path
+    try { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) -eq $Pointer.Oid } finally { $stream.Dispose() }
+}
+
+# 中身が、実体の代わりに置かれる文と全部同じか。git-lfs は標準の形に直して置き、LFS を入れていない Git は元の文を置く。
+# 改行の変換だけは許す。一部だけを比べると、手元で文を編集した物まで当たる。長さの合わない物は、開かずに違うと決める。
+function Test-LfsPointer {
+    param([string]$Path, $Pointer)
+    $lines = @($Pointer.Text.Trim() -split '\n' | Where-Object { $_ -clike 'ext-*' }) + "oid sha256:$($Pointer.Oid)" + "size $($Pointer.Size)"
+    $forms = $Pointer.Text, "version https://git-lfs.github.com/spec/v1`n$($lines -join "`n")`n"
+    $length = [IO.FileInfo]::new($Path).Length
+    if (-not @($forms | Where-Object { $length -ge $_.Length -and $length -le $_.Length + $_.Split("`n").Count }).Count) { return $false }
+    $reader = [IO.StreamReader]::new((Open-SharedFile $Path), [Text.UTF8Encoding]::new($false), $false)
+    try { $text = $reader.ReadToEnd().Replace("`r`n", "`n") } finally { $reader.Dispose() }
+    # -ceq は、先頭の BOM などの見えない文字を無視する。
+    @($forms | Where-Object { [string]::Equals($text, $_, [StringComparison]::Ordinal) }).Count -gt 0
 }
 
 function Get-LfsGapText {
@@ -258,8 +264,9 @@ function Get-LfsGapText {
 
 function Assert-GitCheckout {
     param([Parameter(Mandatory)]$Checkout, [Parameter(Mandatory)][string]$Area, [Parameter(Mandatory)][string]$SearchLimit)
-    # git-media の頃の pointer は、ここでは実体の欠けと呼ばない。
-    $broken = @(Get-LfsState $Checkout.Blobs $Area | Where-Object { $_.State -cne 'Body' -and -not $_.Media } | ForEach-Object Path)
+    $form = '(?m)\Aversion https://(?:git-lfs\.github\.com|hawser\.github\.com)/spec/(?=[\s\S]*?^oid sha256:(?<oid>[0-9a-f]{64})\r?$)(?=[\s\S]*?^size (?<size>\d+)\r?$)'
+    $pointers = Get-LfsPointer $Checkout.Blobs.Values $Area $form
+    $broken = @($Checkout.Blobs.Keys | Where-Object { $pointer = $pointers[$Checkout.Blobs[$_]]; $pointer -and -not (Test-LfsBody ([IO.Path]::Combine($Area, $_)) $pointer) })
     if ($broken.Count) { throw (Get-LfsGapText $broken) }
     $status = (Invoke-Git $Area @('status', '--porcelain', '-z', '--untracked-files=all') -SearchLimit $SearchLimit).Text
     if ($status) { throw "取得の直後の作業コピーに変更が在ります: $(@($status.Split([char]0) | Select-Object -First 10) -join '、')" }
@@ -375,7 +382,7 @@ function Get-GitUpdate {
     }
     [pscustomobject]@{
         Root = $Root; Admin = $Admin; Version = $commit; Needed = $needed; Current = $current; First = $first; Next = $next
-        Added = [string[]]$add; Absent = $absent; Index = $index; Blobs = $tree.Blobs; Covered = $wider
+        Added = [string[]]$add; Absent = $absent; Index = $index; Covered = $wider
         # 足す範囲に在って、commit 済みなのに skip-worktree が無い物。手で置いた物か、手元で消した物である。
         Placed = [string[]]@($shown | Where-Object { $wider.Contains($_) -and -not $before.Contains($_) -and $tree.Files.Contains($_) })
         Changes = Get-GitChange $Root
@@ -384,17 +391,31 @@ function Get-GitUpdate {
     }
 }
 
-# 渡したパスのうち、commit に在ってディスクにも在る LFS のファイルの状態。パス → Get-LfsState の State。
-# 基準は index でなく commit の pointer にする。手元で git add した別の中身は Other になり、手元の編集として残る。
-function Get-GitLfsState {
-    param([Parameter(Mandatory)]$Update, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths)
-    $blobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
-    foreach ($path in $Paths) {
-        if ($Update.Blobs.ContainsKey($path) -and -not $Update.Index[$path].Submodule -and [IO.File]::Exists([IO.Path]::Combine($Update.Root, $path))) { $blobs[$path] = $Update.Blobs[$path] }
-    }
+# 渡したパスのうち、LFS の実体がディスクに在るはずの物。パス → State。Body は実体、Pointer は実体の代わりの文、Other はそのほか。
+# Certain に無いパスは、Pointer の時だけ返す。そのほかは、属性を調べるまでもなく手元の物である。属性の file の本体は、
+# 手元に無くて取り寄せる事が在り、要らない時に調べると、取得元に届かないだけで失敗する。
+# 決めるのは、Git が checkout の時に見る物と同じ 2 つ。index の属性が LFS の対象とする事と、index の中身を git-lfs が
+# pointer と読む事である。commit の側は見ない（手元で git add した物は、そちらが置かれる）。status も見ない
+# （標準の形の pointer なら実体が無くても clean で、標準の形でなければ実体が在っても変更に見える）。
+function Get-LfsTarget {
+    param([Parameter(Mandatory)]$Update, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.HashSet[string]]$Certain)
+    $targets = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    $present = @($Paths | Where-Object { -not $Update.Index[$_].Submodule -and [IO.File]::Exists([IO.Path]::Combine($Update.Root, $_)) })
+    if (-not $present.Count) { return , $targets }
+    $form = '\A\s*version (?:https://git-lfs\.github\.com/spec/v1|https://hawser\.github\.com/spec/v1|http://git-media\.io/v/2)\r?\n\s*(?:ext-\d-\S+ sha256:[0-9a-f]{64}\r?\n\s*)*oid sha256:(?<oid>[0-9a-f]{64})\r?\n\s*size \+?(?<size>\d+)\s*\z'
+    $pointers = Get-LfsPointer @($present | ForEach-Object { $Update.Index[$_].Object }) $Update.Root $form
     $states = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
-    if ($blobs.Count) { foreach ($item in Get-LfsState $blobs $Update.Root) { $states.Add($item.Path, $item.State) } }
-    , $states
+    foreach ($path in $present) {
+        $pointer = $pointers[$Update.Index[$path].Object]
+        if (-not $pointer) { continue }
+        $file = [IO.Path]::Combine($Update.Root, $path)
+        if (Test-LfsPointer $file $pointer) { $states[$path] = 'Pointer' }
+        elseif ($Certain.Contains($path)) { $states[$path] = (Test-LfsBody $file $pointer) ? 'Body' : 'Other' }
+    }
+    if (-not $states.Count) { return , $targets }
+    $fields = (Read-Git $Update.Root @('check-attr', '-z', '--stdin', '--cached', 'filter') -InputBytes (ConvertTo-NulInput $states.Keys)).Text.Split([char]0)
+    for ($i = 0; $i + 2 -lt $fields.Count; $i += 3) { if ($fields[$i + 2] -ceq 'lfs') { $targets[$fields[$i]] = $states[$fields[$i]] } }
+    , $targets
 }
 
 # 足す位置に、失うか、入ったと見誤る物が無い事を確かめる。Entries は、Added と Placed の位置に今在る物。
@@ -406,7 +427,8 @@ function Assert-GitUpdate {
     $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $blocked = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
     $changed = { param($Path) $Update.Changes.ContainsKey($Path) -and $Update.Changes[$Path][1] -cne ' ' }
-    $lfs = Get-GitLfsState $Update @($Update.Placed | Where-Object { & $changed $_ })
+    $odd = [Collections.Generic.HashSet[string]]::new([string[]]@($Update.Placed | Where-Object { & $changed $_ }), [StringComparer]::Ordinal)
+    $lfs = Get-LfsTarget $Update @($odd) $odd
     $moveAway = '別の場所へ移すか消してから、もう一度 update を実行してください。'
     foreach ($entry in $Entries) {
         [void]$found.Add($entry.Target)
@@ -462,15 +484,19 @@ function Invoke-GitUpdate {
         Set-SparseRule $root $Update.Admin $Update.Next
         $changes = Get-GitChange $root
     }
+    # 実体が在るはずの所に、実体の代わりの文が在れば、実体の欠けである。それ以外の中身は、手元の編集として残す。
     # 足した分だけでなく、範囲の中の全部を毎回見る。足した分だけだと、実体の無いまま終わった次の回に、
     # 足す物が無くなって成功に見える。
     $added = [Collections.Generic.HashSet[string]]::new([string[]]$Update.Added, [StringComparer]::Ordinal)
-    $lfs = Get-GitLfsState $Update @($Update.Covered | Where-Object { -not $Update.Index[$_].Hidden -or $added.Contains($_) })
-    $wrong = @($Update.Added | Where-Object { -not [IO.File]::Exists([IO.Path]::Combine($root, $_)) -or ($changes.ContainsKey($_) -and $changes[$_][1] -cne ' ' -and $lfs[$_] -cnotin 'Body', 'Pointer') })
+    $lfs = Get-LfsTarget $Update @($Update.Covered | Where-Object { -not $Update.Index[$_].Hidden -or $added.Contains($_) }) $added
+    $broken = @($lfs.Keys | Where-Object { $lfs[$_] -ceq 'Pointer' })
+    # 今回足した物は、まだ編集されていない。LFS なら実体と同じ事、ほかは status が変更と言わない事を確かめる。
+    $wrong = @($Update.Added | Where-Object {
+            if (-not [IO.File]::Exists([IO.Path]::Combine($root, $_))) { $true }
+            elseif ($lfs.ContainsKey($_)) { $lfs[$_] -ceq 'Other' }
+            else { $changes.ContainsKey($_) -and $changes[$_][1] -cne ' ' }
+        })
     if ($wrong.Count) { throw "足したファイルが、取得元の中身で入っていません: $(@($wrong | Select-Object -First 10) -join '、')" }
-    # 今回足した物のほかは、中身が pointer の文の時だけ実体の欠けとする。そうしないと、下の消すコマンドが、手元の編集を消す。
-    # assume-unchanged の付いた物は、編集していても status に出ない。
-    $broken = @($lfs.Keys | Where-Object { $lfs[$_] -ceq 'Pointer' -or ($lfs[$_] -ceq 'Other' -and $added.Contains($_) -and -not $changes.ContainsKey($_)) })
     if ($broken.Count) {
         throw (@((Get-LfsGapText $broken) + '直した後、ファイルごとに次の 2 つを順に実行し、もう一度 update を実行してください。') +
             @($broken | Select-Object -First 10 | ForEach-Object { "    $(Get-PathCommand Delete $root $_)"; "    $(Get-PathCommand Restore $root $_)" }) -join "`n")

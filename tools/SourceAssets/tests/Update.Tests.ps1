@@ -678,6 +678,40 @@ Invoke-Case 'AC1 git 標準の形でない pointer でも、LFS の実体が入�
     $case.Out = $placed; $result = Invoke-Update $case; Assert-Success $result; Assert-PointerState $before $all '置きかけを直した後'
 }
 
+Invoke-Case 'AC1 git LFS の対象でないファイルに在る pointer の文を、実体の欠けと言わない' -Judged {
+    $case = New-UpdateCase git $basic $old -NoCheckout; $oid = (Get-Sha256 $case.Material['town/models/house.psd']).ToLowerInvariant()
+    $text = { param($Version) [Text.Encoding]::UTF8.GetBytes("version $Version`noid sha256:$oid`nsize 700`n") }
+    # 対象を外した .psd も見る。属性の file は、範囲の外なのでディスクに無い。
+    Publish-Origin $case { param($Seed) Write-Content $Seed 'town/models/media.txt' (& $text 'http://git-media.io/v/2'); Write-Content $Seed 'raw/.gitattributes' ([Text.Encoding]::UTF8.GetBytes("*.psd -filter`n")); Write-Content $Seed 'raw/a.psd' (& $text 'https://git-lfs.github.com/spec/v1'); Write-Content $Seed 'raw/b.txt' (& $text 'https://hawser.github.com/spec/v1') }
+    Assert-Success (Invoke-Checkout (Join-Path $case.Seed 'def/art.json') r p $case.Out); $out = $case.Out; $before = Get-WorkState $out git; Assert ($before.Paths.ContainsKey('town/models/media.txt') -and -not @($before.Status -match 'media')) '準備: checkout が通していない'
+    Enter-Check '足す物が無い回'; Assert-Success (Invoke-Update $case); Assert-WorkState $before (Get-WorkState $out git)
+    Enter-Setup '範囲を足す'; Publish-Origin $case $null ($old + 'raw/a.psd' + 'raw/b.txt'); Sync-Work $case; $before = Get-WorkState $out git
+    Enter-Check '足す回'; foreach ($path in 'raw/a.psd', 'raw/b.txt') { $case.Material[$path] = [IO.File]::ReadAllBytes((Join-Path $case.Seed $path)) }
+    $null = Assert-Updated $case $before @('raw/a.psd', 'raw/b.txt'); Assert-Success (Invoke-Update $case)
+}
+
+Invoke-Case 'AC5 git 範囲の外で登録した LFS のファイルも、実体の欠けを毎回見つける' -Judged {
+    $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case; $edited = 'forest/models/tree.psd'; $mine = 'forest/models/mine.psd'
+    $material = @{ $edited = New-Content 'edited' 900; $mine = New-Content 'mine' 800 }
+    foreach ($path in $edited, $mine) { Write-Content $out $path $material[$path]; $null = Git $out @('add', '--sparse', $path) }
+    $null = Git $out @('sparse-checkout', 'reapply'); $before = Get-WorkState $out git
+    foreach ($path in $edited, $mine) { Assert (-not $before.Paths.ContainsKey($path) -and (Get-Tag $out $path) -ceq 'S') "準備: Git が外していない $path" }
+    Enter-Check '実体が無い'; $result = Invoke-Update $case -Environment @{ GIT_LFS_SKIP_SMUDGE = '1' }
+    foreach ($try in 1, 2) {
+        foreach ($path in $edited, $mine) { Assert ($result.ExitCode -ne 0 -and $result.Err -match "LFS の実体が入っていません: .*$path") "$try 回目 $path : $($result.ExitCode) $($result.Err)" }
+        if ($try -eq 1) { $result = Invoke-Update $case }
+    }
+    foreach ($command in Get-ShownCommand $result) { Invoke-Shown $command }; $hashes = Get-Hash $case $newFiles; foreach ($path in $edited, $mine) { $hashes[$path] = Get-Sha256 $material[$path] }
+    foreach ($try in 1, 2) { Assert-Success (Invoke-Update $case); Assert-WorkState $before (Get-WorkState $out git) $hashes "直した後 $try" }
+}
+
+Invoke-Case 'AC2 git 編集した LFS のファイルを、ほかの道具が排他で開いていても広がる' -Judged {
+    $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case; $path = 'town/models/house.psd'
+    Write-Content $out $path (New-Content 'mine' 700); $before = Get-WorkState $out git; Assert ($before.Status -ccontains " M $path") '準備: 変更に出ない'
+    Enter-Check '開いたまま広げる'; $stream = [IO.File]::Open((Join-Path $out $path), 'Open', 'Read', 'None'); try { $result = Invoke-Update $case } finally { $stream.Dispose() }
+    Assert-Success $result; Assert-WorkState $before (Get-WorkState $out git) (Get-Hash $case $newFiles)
+}
+
 Invoke-Case 'AC5 git 取得元に届かない・LFS の実体が無い・1 個が書けない' -Judged {
     $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case
     # 範囲の外の、失敗の時に Git が消し得る物。commit 済み、staged だけ、改名の先、足す位置の同じ中身の物。
