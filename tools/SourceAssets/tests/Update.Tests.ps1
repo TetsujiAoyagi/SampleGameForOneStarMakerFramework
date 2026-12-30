@@ -93,9 +93,10 @@ function Get-CoveredPath {
         return (Invoke-Process 'cmd' @('/d', '/c', "git sparse-checkout check-rules < $rules") $Root).Out.Split("`n", [StringSplitOptions]'RemoveEmptyEntries, TrimEntries')
     }
     $depth = @{}; foreach ($entry in ([xml](Svn $Root @('info', '--xml', '-R', '.'))).info.entry | Where-Object kind -EQ 'dir') { $depth[$entry.path.Replace('\', '/')] = $entry.'wc-info'.depth }
+    $parent = { param($Name) $Name.Contains('/') ? $Name.Substring(0, $Name.LastIndexOf('/')) : '.' }
     foreach ($path in $Paths) {
-        $folder = $path; do { $folder = $folder.Contains('/') ? $folder.Substring(0, $folder.LastIndexOf('/')) : '.' } until ($depth.ContainsKey($folder))
-        if ($depth[$folder] -ceq 'infinity' -or ($depth[$folder] -in 'files', 'immediates' -and $path.LastIndexOf('/') -eq $folder.Length)) { $path }
+        $folder = & $parent $path; while (-not $depth.ContainsKey($folder)) { $folder = & $parent $folder }
+        if ($depth[$folder] -ceq 'infinity' -or ($depth[$folder] -in 'files', 'immediates' -and $folder -ceq (& $parent $path))) { $path }
     }
 }
 function Get-Tag { param([string]$Root, [string]$Path) (Git $Root @('--no-optional-locks', '--literal-pathspecs', 'ls-files', '-t', '--', $Path)).Split(' ')[0] }

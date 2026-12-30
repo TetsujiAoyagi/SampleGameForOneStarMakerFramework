@@ -178,7 +178,7 @@ pwsh tools/SourceAssets/source-assets.ps1 update -Config tools/SourceAssets/art.
 | 設定 '…' は在りません、2 つ以上の雛形に合います | `-Profile` の値を、表示された設定名の形と比べる |
 | 選択したパスを取得できません | `-Profile` の場所の綴りを確かめる。正しければ、設定のパスの綴り、大小文字、末尾の `/` を、取得元と比べる |
 | 選択の規則が、選んだパスと一致しません | 取得元に、大小文字だけが違うパスが在る。取得元で名前を直す |
-| `git pull` が、編集していない LFS のファイルを名指しして `Your local changes ... would be overwritten` で止まる | Git LFS を入れていない人が、実体のまま commit した物である。中身が同じでも `git status` に変更と出て、取得元が LFS で入れ直した後の更新が止まる。`git checkout -- <パス>` と `git stash` では直らない。**本当に編集していない事を確かめてから**、そのファイルを消して、もう一度 `git pull` を実行する。編集した物なら、先に別の場所へ写す |
+| `git pull` が、編集していない LFS のファイルを名指しして `Your local changes ... would be overwritten` で止まる | Git LFS を入れていない人が、実体のまま commit した物である。中身が同じでも `git status` に変更と出て、取得元が LFS で入れ直した後の更新が止まる。`git checkout -- <パス>` と `git stash` では直らない。先に、名指しされたパスごとに `git -c filter.lfs.process= -c filter.lfs.clean= -c filter.lfs.required=false status --porcelain -- '<パス>'` を実行する。**何も出なければ編集していない**ので、そのファイルを消して、もう一度 `git pull` を実行する。何か出たら編集が在るので、先に別の場所へ写す |
 | LFS の実体が入っていません | `git lfs install` を済ませ、`GIT_LFS_SKIP_SMUDGE` を外す。取得元に実体が無ければ、置いた人に push してもらう |
 | 取得したファイルが選択と一致しません（SVN）、svn update が失敗しました（`E721113` を含む） | 選んだパスの文字が、この PC の code page で表せない時に起こる。英数字の親フォルダを選ぶ |
 | 外側の作業コピーを調べられない | 表示された VCS のクライアントを入れるか、作業コピーの外へ保存する |
@@ -264,7 +264,7 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 どれも、手元の編集が消える物ではない。
 
 - 足す物が無い回に LFS の欠けで止まっても、「範囲を広げる途中で止まりました」と出る。
-- Git LFS の pointer の文が標準の形でない時（古い `version` の行、CRLF など）、`checkout` は、取得の直後の変更として失敗するか、`git-media` の形では実体の欠けを見逃す。逆に、LFS の対象でないファイルに標準の形の文が在ると、`checkout` は失敗し、`update` は通す。
+- Git LFS の pointer の文が標準の形でない時（古い `version` の行、CRLF など）、`checkout` は、取得の直後の変更として失敗するか、`git-media` の形では実体の欠けを見逃す。先頭の BOM などで壊れていて git-lfs も pointer と読まない文は、実体のまま commit された物と区別できないので、文のまま入って成功する。逆に、LFS の対象でないファイルに標準の形の文が在ると、`checkout` は失敗し、`update` は通す。
 - 標準の形でない pointer の位置に、正しい実体を先に置いておくと、1 回目だけ「中身の違う手元のファイル」で止まる。
 - 実体がどこにも無い pointer の文を自分で `git add` すると、実体の欠けとして止まる。`git checkout HEAD -- <パス>` で元の物に戻る。
 - pointer の文とほぼ同じ長さ（約 130 byte）の LFS のファイルを、ほかの道具が排他で開いていると、閉じるよう案内して止まる。
