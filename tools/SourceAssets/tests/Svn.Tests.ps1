@@ -3,6 +3,7 @@ param([string]$Case = '*', [string]$Record)
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
 Start-Record $Record 'Svn'
+Import-Module (Join-Path $ToolRoot 'SvnCheckout.psm1') -Force
 
 function Svn { param([string]$Folder, [string[]]$Arguments) (Invoke-Process 'svn' (@($Arguments[0], '--non-interactive') + @($Arguments | Select-Object -Skip 1)) $Folder).Out }
 function Get-StatusLine { param([string]$Folder, [string[]]$Options = @()) @((Svn $Folder (@('status') + $Options)) -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ -replace '\s+', ' ' }) }
@@ -206,6 +207,76 @@ Invoke-Case '外側の SVN が管理している名前を拒む' {
         $destination = Join-Path $outer "Assets/$name"
         Assert-Failure (Invoke-Checkout $config background town $destination) '管理しています' $destination
         Assert-Set $before (Get-StatusLine $outer) "$name で外側が変わった"
+    }
+}
+
+function New-PlaceCase { New-SvnCase { param($wc) $place = Get-PlaceMaterial; foreach ($path in $place.Keys) { $case.Material[$path] = $place[$path]; Write-Content $wc $path $place[$path] } } }
+function Assert-Depth {
+    param([string]$Root, [string[]]$Expected)
+    $nodes = @(([xml](Svn $Root @('info', '--xml', '-R', '.'))).info.entry | Where-Object kind -eq 'dir')
+    Assert-Set $Expected @($nodes | ForEach-Object { "$($_.path.Replace('\', '/')) $($_.'wc-info'.depth)" }) 'フォルダの深さ'
+}
+
+Invoke-Case '場所の雛形で取得し、更新で直下だけが入る' {
+    $case = New-PlaceCase; $config = Save-Config $case.Folder (Get-PlaceConfig (Get-SvnSource $case))
+    foreach ($run in @('lamp', ($PlaceShared + $PlaceCell['1_2'] + $PlaceLight)), @('builder', ($PlaceShared + $PlaceCell['1_2']))) {
+        $out = Join-Path $case.Folder $run[0]; $result = Invoke-Checkout $config $run[0] 'north/1_2' $out; Assert-Success $result
+        Assert-WorkingFile $out $case.Material $run[1]; Assert-AbsentNotice $result @()
+    }
+    $cell = 'areas/north/cells/north_1_3'
+    $result = Invoke-Checkout $config lamp 'north/1_3' $case.Out; Assert-Success $result
+    Assert-AbsentNotice $result @("$cell/north_light_1_3/")
+    Assert-WorkingFile $case.Out $case.Material ($PlaceShared + $PlaceCell['1_3'])
+    $depths = '. empty', 'areas files', 'areas/kit infinity', 'areas/kit/deep infinity', 'areas/north files', 'areas/north/cells empty', "$cell files", "$cell/north_base_1_3 infinity", "$cell/north_base_1_3/deep infinity"
+    Assert-Depth $case.Out $depths
+
+    $inside = 'areas/new.bin', 'areas/north/new.bin', "$cell/new.bin", "$cell/north_base_1_3/new/n.bin"
+    Push-Change $case {
+        param($wc)
+        foreach ($path in $inside + 'areas/kit/a.bin' + 'areas/extra/e.bin' + 'areas/north/extra/e.bin' + "$cell/north_light_1_3/l.psd" + 'areas/north/cells/new.bin' + 'areas/spare/s.bin') { Set-Material $case $wc $path "$path v2" }
+    }
+    $null = Svn $case.Out @('update', '--ignore-externals'); Assert-Updated $case $case.Out
+    # 後から出来た任意のフォルダは、SVN の更新では入らない（README に書いた差）。
+    Assert-WorkingFile $case.Out $case.Material ($PlaceShared + $PlaceCell['1_3'] + $inside)
+    Assert-Depth $case.Out ($depths + "$cell/north_base_1_3/new infinity")
+}
+
+Invoke-Case '一緒に取る場所は、どちらを選んでも同じ集合になる' {
+    $case = New-PlaceCase; $config = Save-Config $case.Folder (Get-PlaceConfig (Get-SvnSource $case))
+    foreach ($place in 'north/1_2', 'north/1_3') {
+        $out = Join-Path $case.Folder $place.Replace('/', '-'); $result = Invoke-Checkout $config painter $place $out; Assert-Success $result
+        Assert-WorkingFile $out $case.Material ($PlaceShared + $PlaceCell['1_2'] + $PlaceCell['1_3'] + $PlaceLight)
+        Assert-AbsentNotice $result @('areas/north/cells/north_1_3/north_light_1_3/')
+    }
+}
+
+Invoke-Case '無い必須・綴りの誤り・種類の違う任意を名指しする' {
+    $case = New-PlaceCase
+    Assert-PlaceFailure (Get-SvnSource $case) $case.Folder $case.Out
+}
+
+Invoke-Case '引数の合計が起動の上限を超える選択' {
+    # URL では # が 3 文字になる。ローカルのパスは短いまま、100 個以内で上限を超えさせる。
+    $folder = 'n' + '#' * 110; $names = @(1..95 | ForEach-Object { '{0}/{1:d2}.bin' -f $folder, $_ })
+    $case = New-SvnCase { param($wc) foreach ($path in $names + "$folder/other.bin") { Set-Material $case $wc $path $path } }
+    $length = 0; foreach ($path in $names) { $length += "$($case.Url)/$($path.Replace('#', '%23'))".Length + 1 }
+    Write-Record 'length' ([ordered]@{ paths = $names.Count; characters = $length })
+    Assert ($names.Count -le 100 -and $length -gt 32767) "上限を超えず、対照にならない: $length"
+    Assert-Success (Invoke-Checkout (Save-Config $case.Folder (Get-PathConfig (Get-SvnSource $case) $names)) r p $case.Out)
+    Assert-WorkingFile $case.Out $case.Material $names
+}
+
+Invoke-Case '引数は文字数だけで分ける' {
+    $fixed = 'C:\Program Files\svn.exe', 'update', '--'; $overhead = 0; foreach ($value in $fixed) { $overhead += $value.Length + 3 }
+    foreach ($shape in @(300, 400), @(3000, 5), @(20, 29000)) {
+        $items = @(1..$shape[0] | ForEach-Object { ('n' * $shape[1]) + $_ })
+        $chunks = @(Split-Argument $fixed $items)
+        Assert (($chunks | ForEach-Object { $_ }) -join '|' -ceq ($items -join '|')) '順序か中身が変わった'
+        $sizes = @($chunks | ForEach-Object { $sum = $overhead; foreach ($item in $_) { $sum += $item.Length + 3 }; $sum })
+        Write-Record 'chunks' ([ordered]@{ items = $items.Count; sizes = $sizes })
+        Assert (-not @($sizes | Where-Object { $_ -gt 30000 }).Count) "上限を超えた: $($sizes -join ', ')"
+        # 件数では分けない。最後の 1 つを除き、次の 1 個が入らない所まで詰まる。
+        Assert (-not @($sizes | Select-Object -SkipLast 1 | Where-Object { $_ + $shape[1] + 7 -le 30000 }).Count) "余りを残して分けた: $($sizes -join ', ')"
     }
 }
 

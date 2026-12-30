@@ -20,7 +20,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 # 出力を file や別の process へ渡す時、既定の code page ではパスの文字が欠ける。
 if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
-foreach ($module in 'Selection', 'GitCheckout', 'SvnCheckout', 'Workspace') { Import-Module (Join-Path $PSScriptRoot "$module.psm1") }
+foreach ($module in 'Config', 'Selection', 'GitCheckout', 'SvnCheckout', 'Workspace') { Import-Module (Join-Path $PSScriptRoot "$module.psm1") }
 
 $area = $null
 $leftover = $null
@@ -32,7 +32,7 @@ try {
         $source = $settings.Source
         $selection = @(Resolve-SourceSelection $settings $Role $ProfileName)
         $lines = @("取得元: $($source.Vcs) $($source.Url)$(if ($source.Branch) { " ($($source.Branch))" })")
-        $chosen = @('選択:') + @($selection | ForEach-Object { "  $($_.Path)  <- $($_.Reasons -join ' | ')" })
+        $chosen = @('選択:') + @($selection | ForEach-Object { "  $($_.Path)$($_.Optional ? '（任意）' : '')  <- $($_.Reasons -join ' | ')" })
 
         if ($Command -eq 'plan') {
             $lines + $chosen + '取得元には接続していません。パスの実在と件数は未確認です。'
@@ -65,6 +65,7 @@ catch {
     if ($leftover) { [Console]::Error.WriteLine("一時領域を消せませんでした。不要なら手で消してください: $leftover") }
     exit 1
 }
+$absent = @(if ($checkout.Absent.Count) { '取得元に無い（任意）:'; $checkout.Absent | ForEach-Object { "  $_" } })
 '取得しました。'
-$lines + "版: $($checkout.Version)" + "ファイル: $($checkout.Files.Count) 件" + "保存先: $($target.FullName)" + $chosen + $checkout.Notices
+$lines + "版: $($checkout.Version)" + "ファイル: $($checkout.Files.Count) 件" + "保存先: $($target.FullName)" + $chosen + $absent + $checkout.Notices
 exit 0

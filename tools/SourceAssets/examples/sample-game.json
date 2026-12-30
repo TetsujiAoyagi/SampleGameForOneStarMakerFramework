@@ -1,0 +1,84 @@
+{
+  "version": 2,
+  "source": { "vcs": "git", "url": "https://example.org/game.git", "branch": "main" },
+  "roles": {
+    "level": { "{season}/{cell}": ["project", "cell", "whitebox"] },
+    "environment": { "{season}/{cell}": ["project", "cell"] },
+    "lighting": { "{season}/{cell}": ["project", "cell", "season-light", "cell-light"] },
+    "vfx": { "{season}/{cell}": ["project", "cell", "season-light", "cell-vfx"] },
+    "planner": { "{season}/{cell}": ["project", "cell", "whitebox", "cell-events"] }
+  },
+  "together": { "lighting": [["Spring/4_2", "Spring/5_2"]] },
+  "groups": {
+    "project": {
+      "paths": [
+        ".gitattributes",
+        ".gitignore",
+        "tools/SourceAssets/",
+        "unity/LangVersion.props",
+        "unity/Packages/",
+        "unity/ProjectSettings/",
+        "unity/Assets/*",
+        "unity/Assets/AddressableAssetsData/",
+        "unity/Assets/MobileDependencyResolver/",
+        "unity/Assets/OSMAnalyzers/",
+        "unity/Assets/OneStarMaker/",
+        "unity/Assets/OneStarMakerCommon/",
+        "unity/Assets/Packages/",
+        "unity/Assets/Resources/",
+        "unity/Assets/SceneGraphData/",
+        "unity/Assets/Settings/",
+        "unity/Assets/UI Toolkit/",
+        "unity/Assets/SampleGame/*",
+        "unity/Assets/SampleGame/Common/",
+        "unity/Assets/SampleGame/Config/",
+        "unity/Assets/SampleGame/DependOnAll/",
+        "unity/Assets/SampleGame/OutGame/",
+        "unity/Assets/SampleGame/Tests/",
+        "unity/Assets/SampleGame/InGame/*",
+        "unity/Assets/SampleGame/InGame/Properties/",
+        "unity/Assets/SampleGame/InGame/InGameSession/*",
+        "unity/Assets/SampleGame/InGame/InGameSession/InGameUI/",
+        "unity/Assets/SampleGame/InGame/InGameSession/PlayerScene/",
+        "unity/Assets/SampleGame/InGame/InGameSession/Result/",
+        "unity/Assets/SampleGame/InGame/InGameSession/Streaming/",
+        "unity/Assets/SampleGame/InGame/InGameSession/World/"
+      ]
+    },
+    "cell": {
+      "paths": [
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/*",
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/Materials/",
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/*",
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}.meta",
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}/*",
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}/{season}_Environment_{cell}/"
+      ]
+    },
+    "whitebox": {
+      "paths": [
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}/Variants/"
+      ]
+    },
+    "season-light": {
+      "paths": [
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/{season}_Lighting/"
+      ]
+    },
+    "cell-light": {
+      "optional": [
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}/{season}_Lighting_{cell}/"
+      ]
+    },
+    "cell-vfx": {
+      "optional": [
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}/{season}_VFX_{cell}/"
+      ]
+    },
+    "cell-events": {
+      "optional": [
+        "unity/Assets/SampleGame/InGame/InGameSession/Seasons/{season}/Cells/{season}_Cell_{cell}/{season}_Events_{cell}/"
+      ]
+    }
+  }
+}

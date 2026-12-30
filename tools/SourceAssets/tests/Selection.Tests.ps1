@@ -3,7 +3,7 @@ param([string]$Case = '*', [string]$Record)
 $script:CaseFilter = $Case
 . (Join-Path $PSScriptRoot 'TestSupport.ps1')
 Start-Record $Record 'Selection'
-Import-Module (Join-Path $ToolRoot 'Selection.psm1') -Force
+foreach ($module in 'Config', 'Selection') { Import-Module (Join-Path $ToolRoot "$module.psm1") -Force }
 
 $source = @{ vcs = 'git'; url = 'https://example.org/art.git'; branch = 'main' }
 
@@ -79,7 +79,7 @@ Invoke-Case '一覧からの期待の導出' {
 
 Invoke-Case '形式の誤りを拒む' {
     $edit = { param([scriptblock]$Change) $config = Get-ExampleConfig $source.Clone(); & $Change $config; $config }
-    Assert-Rejected (& $edit { param($c) $c.version = 2 }) 'version' '未知の版'
+    Assert-Rejected (& $edit { param($c) $c.version = 3 }) 'version' '未知の版'
     Assert-Rejected (& $edit { param($c) $c.extra = 1 }) "未知の項目 'extra'" '未知の項目'
     Assert-Rejected (& $edit { param($c) $c.Remove('roles') }) "'roles' が在りません" '項目の不足'
     Assert-Rejected (& $edit { param($c) $c.roles.sound.town = @() }) '空' '空の組'
@@ -128,6 +128,132 @@ Invoke-Case 'plan は VCS も書き込みも使わない' {
     # checkout も、設定が不正なら VCS より前に止まる。
     $result = Invoke-Tool @('checkout', '-Config', $config, '-Role', 'sound', '-Profile', 'forest', '-Destination', (Join-Path $folder 'out')) $folder @{ PATH = $folder }
     Assert-Failure $result "設定 'forest' は在りません" (Join-Path $folder 'out')
+}
+
+function Get-Message { param([scriptblock]$Body) try { $null = & $Body; $null } catch { $_.Exception.Message } }
+
+# キー 1 つと、必須・任意のパスだけの version 2 の設定。
+function Get-KeyConfig {
+    param([string]$Key, [string[]]$Paths = @(), [string[]]$Optional = @())
+    $config = Get-OptionalConfig $source $Paths $Optional; $config.roles = @{ r = @{ $Key = @('g') } }; $config
+}
+
+Invoke-Case '雛形・固定名・組から決まるパス' {
+    $shared = 'areas/*', 'areas/kit/', 'areas/north/*'
+    $two = 'areas/north/cells/north_1_2.bin', 'areas/north/cells/north_1_2/*', 'areas/north/cells/north_1_2/north_base_1_2/'
+    $three = 'areas/north/cells/north_1_3.bin', 'areas/north/cells/north_1_3/*', 'areas/north/cells/north_1_3/north_base_1_3/'
+    $lights = 'areas/north/cells/north_1_2/north_light_1_2/', 'areas/north/cells/north_1_3/north_light_1_3/'
+    $config = Get-PlaceConfig $source
+    $config.roles.builder['north/1_2'] = @('fixed'); $config.groups.fixed = @{ paths = @('fixed.bin') }
+    foreach ($run in @('builder', 'north/1_3', ($shared + $three)), @('builder', 'north/1_2', @('fixed.bin')), @('lamp', 'north/1_2', ($shared + $two + $lights[0])),
+        @('painter', 'north/1_2', ($shared + $two + $three + $lights)), @('painter', 'north/1_3', ($shared + $two + $three + $lights)), @('painter', 'north/9_9', ($shared + 'areas/north/cells/north_9_9.bin' + 'areas/north/cells/north_9_9/*' + 'areas/north/cells/north_9_9/north_base_9_9/' + 'areas/north/cells/north_9_9/north_light_9_9/'))) {
+        $selection = Select-Path $config $run[0] $run[1]
+        Assert-Set $run[2] $selection.Path "$($run[0]) $($run[1])"
+        Assert-Set @($run[2] | Where-Object { $_ -like '*light*' }) @($selection | Where-Object Optional | ForEach-Object Path) "$($run[0]) $($run[1]) の任意"
+    }
+    $reasons = @((Select-Path $config painter 'north/1_2') | Where-Object Path -CEQ $three[0])[0].Reasons
+    Assert-Set @('painter/north/1_3 > cell') $reasons '組の相手から来た理由'
+    # 要素に文字どおりの名前を混ぜた雛形と、変数が複数の要素に散らばるパス。
+    Assert-Set @('m/7/x_7_a/') (Select-Path (Get-KeyConfig 'map/{n}/{k}' @('m/{n}/x_{n}_{k}/')) r 'map/7/a').Path '文字どおりの要素を持つ雛形'
+    # 大小文字だけが違う変数は、別の変数である。
+    Assert-Set @('1/2/') (Select-Path (Get-KeyConfig '{a}/{A}' @('{a}/{A}/')) r '1/2').Path '大小文字違いの変数'
+    Assert-Set @('p/q.bin') @(Get-MinimalSelection (Select-Path (Get-KeyConfig 'p' @('p/q.bin')) r p)).Path '固定名だけの version 2'
+}
+
+Invoke-Case '合わない場所の名前を拒む' {
+    $config = Get-KeyConfig '{area}/{cell}' @('{area}/{cell}/')
+    $config.roles.two = @{ 'a/{x}' = @('one'); '{y}/b' = @('other') }; $config.groups.one = @{ paths = @('{x}/') }; $config.groups.other = @{ paths = @('{y}/') }
+    $settings = Read-SourceAssetConfig (Save-Config $TestRoot $config)
+    foreach ($bad in @('r', 'north', '在りません'), @('r', 'a/b/c', '在りません'), @('r', '/1', '空にできず'), @('r', 'north/', '空にできず'), @('r', 'north/*', '含められません'), @('r', '{area}/{cell}', '含められません'), @('r', 'a/x{', '含められません'),
+        @('r', 'a/..', '\. と \.\.'), @('r', '.git/x', '管理領域'), @('r', 'a/b:c', '相対パス'), @('r', 'a/b\c', '相対パス'), @('two', 'a/b', '2 つ以上の雛形.*a/\{x\}, \{y\}/b'), @('two', 'A/c', '在りません')) {
+        $message = Get-Message { Resolve-SourceSelection $settings $bad[0] $bad[1] }
+        Assert ($message -match $bad[2]) "'$($bad[1])' の理由が '$($bad[2])' でない: $message"
+    }
+    Assert-Set @('c/') @(Resolve-SourceSelection $settings two 'a/c').Path '1 つの雛形にだけ合う名前'
+}
+
+Invoke-Case '雛形と変数の誤りを拒む' {
+    foreach ($bad in '{a}{b}', 'x{a}', '{a', 'a}', '{}', '{a-b}', '{あ}', '{a}/', '/{a}', '{a}//{b}', '{{a}}') { Assert-Rejected (Get-KeyConfig $bad @('x/{a}/{b}/')) '設定名' "キー $bad" }
+    Assert-Rejected (Get-KeyConfig '{a}/{a}' @('{a}/')) '同じ変数' '同じ変数のキー'
+    Assert-Rejected (Get-KeyConfig '{a}' @('{a}/', '{b}/')) '\{b\} が決まりません' 'キーに無い変数'
+    Assert-Rejected (Get-KeyConfig '{a}' @('{a}/') @('{b}/')) '\{b\} が決まりません' 'キーに無い変数の任意'
+    Assert-Rejected (Get-KeyConfig 'fixed' @('{a}/')) '\{a\} が決まりません' '固定名の変数'
+    $reason = '場所を見分ける必須のパス'
+    Assert-Rejected (Get-KeyConfig '{a}/{b}' @('x/') @('{a}/{b}/')) $reason '任意にしか無い変数'
+    Assert-Rejected (Get-KeyConfig '{a}/{b}' @('x/{a}/', 'y/{b}/')) $reason '別々のパスに分かれた変数'
+    Assert-Rejected (Get-KeyConfig '{a}/{b}' @('x/{a}/*')) $reason '1 つの変数しか無い'
+    # A/12 と A1/2 が、どちらも cells/A12/ になる。
+    foreach ($bad in 'cells/{area}{cell}/', 'cells/{area}_{cell}/', '{area}{cell}/{cell}{area}/') { Assert-Rejected (Get-KeyConfig '{area}/{cell}' @($bad)) $reason $bad }
+    foreach ($good in 'S/{area}/Cells/{area}_Cell_{cell}.meta', '{area}_{cell}/{cell}/*', '{area}{cell}{area}/{area}/') { $null = Read-SourceAssetConfig (Save-Config $TestRoot (Get-KeyConfig '{area}/{cell}' @('x/', $good))) }
+    # requires で届くグループの変数も調べる。
+    $config = Get-KeyConfig '{a}' @('x/'); $config.groups.g.requires = @('h'); $config.groups.h = @{ paths = @('{a}/') }
+    Assert-Set @('x/', '1/') (Select-Path $config r '1').Path 'requires の先で場所を見分ける'
+    $config.groups.h.paths = @('{a}/', '{c}/'); Assert-Rejected $config '\{c\} が決まりません' 'requires の先の変数'
+}
+
+Invoke-Case 'パスの書式と任意の誤りを拒む' {
+    foreach ($bad in '*', 'a*/', 'a/*/b', 'a/**', '*/a', 'a/*.bin', 'a/*/', 'a*b/*') { Assert-Rejected (Get-OptionalConfig $source @($bad)) '末尾の /\*' "パス $bad" }
+    foreach ($bad in 'x/{a', 'x/a}', 'x/{}/', 'x/{a b}/', 'x/{{a}}/') { Assert-Rejected (Get-OptionalConfig $source @($bad)) '\{名前\}' "パス $bad" }
+    foreach ($bad in @('/*', '相対パス'), @('a//*', '空の要素'), @('../*', '空の要素'), @('.git/*', '管理領域')) { Assert-Rejected (Get-OptionalConfig $source @() @($bad[0])) $bad[1] "パス $($bad[0])" }
+    $config = Get-OptionalConfig $source @('a'); $config.groups.h = @{ requires = @('g') }; Assert-Rejected $config 'paths か optional' 'パスの無いグループ'
+    $config = Get-OptionalConfig $source @('a'); $config.groups.g.optional = @(); Assert-Rejected $config '空' '空の optional'
+    $config = Get-OptionalConfig $source @('a'); $config.groups.g.Optional2 = @('x'); Assert-Rejected $config "未知の項目 'Optional2'" '未知の項目'
+}
+
+Invoke-Case '組の誤りを拒む' {
+    $edit = { param($Together) $config = Get-PlaceConfig $source; $config.together = $Together; $config }
+    foreach ($bad in @(@{ nobody = @(, @('north/1_2', 'north/1_3')) }, 'roles に在りません'), @(@{ painter = @(, @('north/1_2')) }, '2 か所以上'), @(@{ painter = @(, @('north/1_2', 'north/1_2')) }, '2 回'),
+        @(@{ painter = @(@('north/1_2', 'north/1_3'), @('north/1_3', 'north/9_9')) }, '2 回'), @(@{ painter = @(, @('north/1_2', 'north')) }, '在りません'), @(@{ painter = @(, @('north/1_2', 'north/*')) }, '含められません'),
+        @(@{ painter = @() }, '空'), @(@{}, '空'), @(@{ painter = @('north/1_2', 'north/1_3') }, '配列'), @(@{ painter = 'x' }, '配列')) { Assert-Rejected (& $edit $bad[0]) $bad[1] (ConvertTo-Json $bad[0] -Compress -Depth 4) }
+    $config = Get-PlaceConfig $source; $config.roles.painter['{other}/1_2'] = @('other'); $config.groups.other = @{ paths = @('{other}/') }
+    Assert-Rejected $config '2 つ以上の雛形' '2 つの雛形に合う組の場所'
+}
+
+Invoke-Case '直下・任意・必須の重なりと、一覧からの期待' {
+    $files = [Collections.Generic.HashSet[string]]::new([string[]]@('a/1', 'a/2', 'a/b/3', 'a/b/c/4', 'a/bb/5', 'solo'), [StringComparer]::Ordinal)
+    $folders = [Collections.Generic.HashSet[string]]::new([string[]]@('a', 'a/b', 'a/b/c', 'a/bb', 'hollow', 'hollow/in'), [StringComparer]::Ordinal)
+    $resolve = { param($Paths, $Optional, $Absent = [Collections.Generic.List[string]]::new()) Get-ExpectedFile (Select-Path (Get-OptionalConfig $source $Paths $Optional) r p) $files $folders $Absent }
+    Assert-Set @('a/1', 'a/2') (& $resolve @('a/*')) '直下だけ'
+    Assert-Set @('a/1', 'a/2', 'a/b/c/4') (& $resolve @('a/*', 'a/b/c/')) '直下と深い選択'
+    $absent = [Collections.Generic.List[string]]::new()
+    Assert-Set @('a/1', 'a/2', 'a/b/3') (& $resolve @('a/*') @('a/b/*', 'none/', 'none', 'hollow/', 'hollow/*', 'a/B/*') $absent) '在る任意と無い任意'
+    Assert-Set @('none/', 'none', 'hollow/', 'hollow/*', 'a/B/*') $absent '無い任意の名指し'
+    foreach ($bad in @(@('solo', 'none/'), @('none/'), 'none/（取得元に無い'), @(@('solo', 'hollow/*'), @(), '直下にファイルが 1 件も無い'), @(@('solo'), @('a'), 'ファイルの指定だが'), @(@('solo'), @('a/1/'), 'フォルダの指定だが'), @(@('a/*'), @('solo/*'), 'フォルダの指定だが'), @(@(), @('none', 'hollow/'), 'none')) {
+        $message = Get-Message { & $resolve $bad[0] $bad[1] }
+        Assert ($message -match $bad[2]) "$($bad[2]) を見逃した: $message"
+    }
+    $minimal = { param($Paths) @(Get-MinimalSelection (Select-Path (Get-OptionalConfig $source $Paths) r p)).Path }
+    Assert-Set @('a/*', 'a/b/') (& $minimal @('a/*', 'a/1', 'a/b/', 'a/b/*', 'a/b/3', 'a/b/c/*', 'a/b/c/')) '含まれる選択を除く'
+    Assert-Set @('a/*', 'a/b/3', 'a/bb/*') (& $minimal @('a/*', 'a/b/3', 'a/bb/*')) '直下の指定は、下のフォルダを含まない'
+}
+
+Invoke-Case 'version 1 では * と {} は文字である' {
+    $config = Get-PathConfig $source @('a/*', '{season}/', 'x{'); $config.roles = @{ r = @{ '{season}' = @('g') } }
+    $selection = Select-Path $config r '{season}'
+    Assert-Set @('a/*', '{season}/', 'x{') $selection.Path 'パスの文字'
+    Assert-Set @('File', 'Folder', 'File') $selection.Kind 'パスの種類'
+    Assert ((Get-Message { Select-Path $config r 'spring' }) -match '在りません') '雛形として働いた'
+    $files = [Collections.Generic.HashSet[string]]::new([string[]]@('a/1', 'a/*', '{season}/s', 'x{', 'spring/s'), [StringComparer]::Ordinal); $folders = [Collections.Generic.HashSet[string]]::new([string[]]@('a', '{season}', 'spring'), [StringComparer]::Ordinal)
+    Assert-Set @('a/*', '{season}/s', 'x{') (Get-ExpectedFile $selection $files $folders) '文字どおりのファイル'
+    $config = Get-PathConfig $source @('a'); $config.groups.g.optional = @('b'); Assert-Rejected $config "未知の項目 'optional'" 'version 1 の optional'
+    $config = Get-PathConfig $source @('a'); $config.together = @{ r = @(, @('p', 'q')) }; Assert-Rejected $config "未知の項目 'together'" 'version 1 の together'
+}
+
+Invoke-Case '場所と規則の誤りは VCS を呼ぶ前に止まる' {
+    $folder = Join-Path $TestRoot 'before'; [void][IO.Directory]::CreateDirectory($folder); $out = Join-Path $folder 'out'
+    # クライアントが見つからない環境では、VCS を呼べばその事が原因に出る。
+    $run = { param($Config, $Role, $Name) Invoke-Checkout (Save-Config $folder $Config) $Role $Name $out @{ PATH = $folder } }
+    $place = Get-PlaceConfig $source
+    Assert-Failure (& $run $place lamp 'north') "設定 'north' は在りません" $out
+    Assert-Failure (& $run $place lamp 'north/*') '含められません' $out
+    Assert-Failure (& $run (Get-KeyConfig '{area}/{cell}' @('cells/{area}{cell}/')) r 'A/12') '場所を見分ける' $out
+    $twice = Get-PlaceConfig $source; $twice.roles.lamp['{other}/1_2'] = @('other'); $twice.groups.other = @{ paths = @('{other}/') }
+    Assert-Failure (& $run $twice lamp 'north/1_2') '2 つ以上の雛形' $out
+    # 対照: 正しい設定と場所なら、クライアントを探して失敗する。
+    Assert-Failure (& $run $place lamp 'north/1_2') 'git が見つかりません' $out
+    $result = Invoke-Tool @('plan', '-Config', (Save-Config $folder $place), '-Role', 'painter', '-Profile', 'north/1_2') $folder @{ PATH = $folder }
+    Assert-Success $result
+    Assert ($result.Out -match 'north_light_1_3/（任意）  <- painter/north/1_3 > light' -and $result.Out -match 'areas/\*  <- ') "plan の表示: $($result.Out)"
 }
 
 Complete-Test

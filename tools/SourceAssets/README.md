@@ -1,6 +1,6 @@
-# 職種と設定で、必要な元アセットだけを取得する
+# 職種と場所を選んで、必要な元アセットだけを取得する
 
-作業者が職種と設定を選ぶと、チームが決めたファイルだけが入った、編集できる Git か SVN の作業コピーを作る。選ばなかったファイルの本体は転送しない。
+作業者が職種と設定（場所など）を選ぶと、チームが決めたファイルだけが入った、編集できる Git か SVN の作業コピーを作る。選ばなかったファイルの本体は転送しない。
 
 Unity、ゲームのプロジェクト、ビルド済みの Content は要らない。このフォルダと設定の JSON だけを配って使える。
 
@@ -43,6 +43,42 @@ Windows、PowerShell 7.4 以降（確認した版は 7.7.1）と、取得元に�
 - SVN では `source` を `{ "vcs": "svn", "url": "https://example.org/svn/art/trunk" }` にする。パスの基点は、この URL の直下。
 - URL は `https://` か `file:///`。資格情報は書けない。
 
+### 場所ごとに同じ構成を、1 回だけ定義する（`version` 2）
+
+場所の数だけ同じ並びのフォルダが在る時は、設定名を雛形にする。場所が増えても、定義は直さない。
+
+```json
+{
+  "version": 2,
+  "source": { "vcs": "git", "url": "https://example.org/art.git", "branch": "main" },
+  "roles": {
+    "modeling": { "{area}/{room}": ["common", "room"] },
+    "lighting": { "{area}/{room}": ["common", "room", "light"] }
+  },
+  "together": { "lighting": [["castle/hall", "castle/stairs"]] },
+  "groups": {
+    "common": { "paths": ["shared/*", "shared/materials/", "{area}/*"] },
+    "room":   { "paths": ["{area}/rooms/{room}/*", "{area}/rooms/{room}/props/"] },
+    "light":  { "optional": ["{area}/rooms/{room}/light/"] }
+  }
+}
+```
+
+`-Role lighting -Profile castle/hall` を選ぶと、`{area}` が `castle`、`{room}` が `hall` になる。`version` 1 の書き方はそのまま使え、`version` 1 の設定では下の 4 つは働かない。
+
+| 書き方 | 意味 |
+|---|---|
+| `{名前}` | 場所の値。設定名では `/` で区切った要素の全体に、`paths` と `optional` ではどこにでも書ける。名前は英数字と `_`。固定の設定名が雛形より優先し、2 つ以上の雛形に合う場所は失敗する |
+| 末尾の `/*` | そのフォルダの直下のファイルだけ。下のフォルダは入らない。`*` はほかの所には書けない |
+| `optional` | 在れば取る物。まだ無いのが普通のフォルダに使う。取得元に無ければ、結果に「取得元に無い（任意）」と出る |
+| `together` | 職種ごとの、一緒に取る場所の組。どれを選んでも全部の場所を取る。どれかの必須が欠ければ失敗する |
+
+- 雛形の変数の全部を含む**必須**のパスが 1 つ要る（上の例では `{area}/rooms/{room}/*`）。無いと、場所の綴りを誤っても共通の物だけを取って成功するので、設定の誤りとして拒む。
+- そのパスは、違う場所なら必ず違うパスになる形にする。`{area}{room}/` や `{area}_{room}/` だけでは、値の切れ目が分からないので拒む。`{area}/` のように 1 つの変数だけの要素が別に在り、残りが 1 つに決まればよい（`{area}/rooms/{area}_{room}/` は通る）。
+- `optional` に書いたパスの綴りの誤りは、「無い」と区別できない。最初に、在る場所で 1 回取得し、結果に名指しされない事を確かめる。大小文字だけの誤りは、Git では規則の照合で止まるが、SVN では「無い」と出る。
+
+**定義の管理と配り方。** 定義の JSON は、素材と同じ取得元で管理する。最初の取得では手元に何も無いので、このフォルダと定義だけを先に渡す。`paths` に定義の在るフォルダを書いておけば、取得した作業コピーにも入り、以後は通常の更新で定義が新しくなる。**定義が新しくなっても、取る範囲は変わらない。** 範囲は取得した時の定義で決まる。新しい定義の範囲が要る時は、手元の編集を commit し、新しい保存先へ取り直す。
+
 ## 取得する（作業者）
 
 ```powershell
@@ -73,6 +109,14 @@ pwsh tools/SourceAssets/source-assets.ps1 checkout -Config art.json -Role backgr
 
 ツールは作業コピーの設定に、`merge.stat=false`、`rebase.stat=false`、`branch.<ブランチ>.mergeOptions`（取得の時に効いていた値と `--no-stat`）を書く。差分の表示が、変わった全ファイルの本体を取り寄せるためである。merge オプションを変える時は、この作業コピーの設定を変え、`--no-stat` を残す。
 
+**直下（`/*`）と任意（`optional`）の、更新での違い**
+
+| 取得元で足された物 | Git | SVN |
+|---|---|---|
+| `/*` の直下のファイル | 入る | 入る |
+| `/*` の直下の、選んでいないフォルダ | 入らない | 入らない |
+| 取得の時に無かった任意のパス | 入る | 入らない。取り直すか、`svn update --parents --set-depth infinity --ignore-externals <パス>` を 1 回実行する |
+
 取得するのは最新の 1 版だけで、それより前の履歴は作業コピーに無い。
 
 **SVN の更新で選択からずれる場合**
@@ -87,13 +131,37 @@ pwsh tools/SourceAssets/source-assets.ps1 checkout -Config art.json -Role backgr
 | 表示 | する事 |
 |---|---|
 | 部分取得（filter）に対応していると確認できません | Git の取得元の管理者に、`uploadpack.allowFilter` を有効にしてもらう。ツールは全件の取得に切り替えない |
-| 選択したパスを取得できません | 設定のパスの綴り、大小文字、末尾の `/` を、取得元と比べる |
+| 設定 '…' は在りません、2 つ以上の雛形に合います | `-Profile` の値を、表示された設定名の形と比べる |
+| 選択したパスを取得できません | `-Profile` の場所の綴りを確かめる。正しければ、設定のパスの綴り、大小文字、末尾の `/` を、取得元と比べる |
 | 選択の規則が、選んだパスと一致しません | 取得元に、大小文字だけが違うパスが在る。取得元で名前を直す |
 | LFS の実体が入っていません | `git lfs install` を済ませ、`GIT_LFS_SKIP_SMUDGE` を外す。取得元に実体が無ければ、置いた人に push してもらう |
 | 取得したファイルが選択と一致しません（SVN）、svn update が失敗しました（`E721113` を含む） | 選んだパスの文字が、この PC の code page で表せない時に起こる。英数字の親フォルダを選ぶ |
 | 外側の作業コピーを調べられない | 表示された VCS のクライアントを入れるか、作業コピーの外へ保存する |
 
 どの失敗でも、原因を直した後に同じコマンドをもう一度実行できる。強制終了で残った `.sa-` のフォルダは、ツールは触らないので、手で消す。
+
+## 例: SampleGame
+
+[examples/sample-game.json](examples/sample-game.json) は、このリポジトリの SampleGame を、5 職種（`level`、`environment`、`lighting`、`vfx`、`planner`）と 216 か所（4 季節 × 54 Cell）で選ぶ定義である。`source.url` を自分の取得元に変えて使う。
+
+```powershell
+pwsh tools/SourceAssets/source-assets.ps1 checkout -Config tools/SourceAssets/examples/sample-game.json -Role lighting -Profile Spring/4_2 -Destination D:/work/spring-4_2
+```
+
+取得したフォルダの `unity/` を Unity Editor で開き、World Workspace で同じ職種・季節・座標を選ぶ。
+
+**Spring の 4_2 と 5_2 の Lighting を焼く手順。** この 2 か所は bake の出力を共有するので、`lighting` ではどちらを選んでも両方を取る。ただし、開いていない Scene は bake に入らない。片方だけを開いて焼くと、成功と表示されるのに、もう片方の lightmap が外れるか、出力の場所が割れる。ツールはこれを止めないので、次の 4 つを続けて行う。
+
+1. `Spring_Lighting` と、4_2・5_2 それぞれの Cell（`Spring_Cell_*`）・Environment（`Spring_Environment_*`）・Lighting（`Spring_Lighting_*`）の、計 7 つの Scene を同時に開く。World Workspace が開くのは選んだ 1 か所の分なので、もう片方の 3 つは追加で開く。
+2. Hierarchy に 7 つが揃っている事を確かめ、`Spring_Lighting` を active にする。
+3. 焼く。片方の場所だけでは焼かない。
+4. 4_2 と 5_2 の両方の renderer に lightmap が割り当たっている事を確かめてから commit する。
+
+**取得した範囲だけで開いた時に起きる事**
+
+- 選んでいないフォルダの `.meta` だけが在るので、Unity は警告を出して空のフォルダを作る。無視してよい。SVN では空のフォルダが未管理に見えるが、足さない。`svn add --force .` は足してしまうので使わない。後から取得元に同じ名前のフォルダが足されると、衝突する。
+- 逆に、選ぶフォルダの隣の `.meta` は必ず定義に書く。無いと、Unity が別の GUID で作り直す。
+- 共有の Addressables の group の file（`unity/Assets/AddressableAssetsData/AssetGroups/`）に、取っていない素材の登録の削除が差分として出る事が在る。Library を別の範囲の作業コピーから写した時などに起きる。commit しない。
 
 ## テスト
 
@@ -118,31 +186,24 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Svn.Tests.ps1
 - **外側の Git が管理しているかは、index に在るかで決める。** `git rm` した名前は index に無いので、保存先にできる。外側に増えるのは、未追跡の 1 項目だけである。
 - **入れ子の SVN は、最寄りの作業コピーだけを調べる。** 内側に置き換わった後の外側の登録は、`svn info` にも `svn status` にも出ない。
 
+- **場所の値は、変数の雛形だけで受ける。** 途中の `*`（全部の場所の、ある職種のフォルダなど）は作らない。作業者は場所を 1 つ選ぶので要らず、更新で新しい場所が入るかが Git と SVN で変わる。
+- **`!path` のような除外は作らない。** 「これ以外の全部」と書けると、新しい種類のフォルダが増えた時に黙って余分に取る。列挙なら、足りない時に失敗か compile error で見える。
+- **無い物を黙って飛ばさない。** まだ無い事が正常か、綴りの誤りかは、取得元の一覧からは区別できない。だから、チームが `optional` で宣言した物だけを飛ばし、結果に出す。
+- **SVN の引数は、文字数だけで分ける。** Windows の起動の上限は合計の文字数（実測で 32,766 文字）で、件数の上限は無い。
+- **SampleGame の定義と World Workspace の定義は、別に持つ。** Workspace が持つのは開く Scene で、取得には code・material・`.meta` も要る。ずれた時は、取得の失敗か、Workspace の「Required scenes are missing」で見える。
+- **SampleGame の `level` と `planner` は、Environment も取る。** Cell の Scene を保存すると、体積を子の Scene から計算し直し、取っていない子は黙って飛ばされる。今は Lighting・VFX・Events の体積が 0 なので、Environment だけで足りる。0 でなくなれば、その子も定義に足す。
+
 ## 後続
 
-今のツールは、パスを文字どおり列挙した設定から取得する。何を取るかをフォルダ構成から導く事と、敵対的な入力や競合への備えは、まだ無い。
+### 既存の作業コピーを、新しい定義に合わせる（`update`。次に作る）
 
-### 何を取るかの定義（次に作る）
+通常の更新で新しくなるのは定義だけで、定義に足されたフォルダは作業コピーに入らない。今は取り直すしか無い。
 
-職種別のフォルダが場所ごとに在る構成（OSM の [27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) の軸 B）では、手で書く設定が場所の数だけ要り、場所が増えるたびに古くなる。職種と場所から選択を導く定義を足して、初めて実用になる。
+**先に確かめる問い:** 手元の編集を失わずに、`git pull` か `svn update` の後の 1 回のコマンドで、新しい定義で足された物だけが、選んだ範囲へ入るか。最初は、範囲を広げるだけにする。
 
-**先に確かめる問い:** チームが少ない設定で必要な素材を定義でき、作業者がその選択だけで仕事を始められるか。例えば、bake の出力を共有する 2 つの Cell で、片方の担当が、もう片方の全素材を取らずに作業できるか。場所が増えた時に、設定を何か所直すか。
-
-確かめた事:
-
-- **フォルダの親子で決まる範囲は、目的に合う。** SampleGame の Cell 1 個（Spring の 4_2）の Scene 6 個と、季節の Scene 2 個で text の参照を辿ると、自分のフォルダ、祖先の直下のファイル、祖先の下の別のフォルダ、code に閉じた。
-- **親子で決まらない単位が在る。** bake の出力（`LightingData.asset`）はバイナリで、一緒に bake した別の Cell（5_2）の Scene も指す。5_2 を取らずに 4_2 の作業が成り立つかは、確かめていない。
-- **定義の元は、SampleGame の Editor の World Workspace に在る。** 職種・季節・座標から開く Scene の組を code で持つ。Editor の code のままでは、取得の前に読めない。
-- **パターンで場所の列挙を省ける。** Git の規則 `/S/Cells/*/VFX_*/` は、全部の Cell の職種フォルダだけを選び、後から足された Cell も `git pull` で入った。SVN は、取得と更新の時に展開する形になる。
-- **直下だけを選ぶ形は、両方に在る。** Git は `/dir/*` と `!/dir/*/`、SVN は深さ `files`。
-- **ツールが更新を受け持てば、上の表の「更新でずれる場合」を外せる。** SVN は、親を `svn update --depth empty` で進めてから、選択を `--set-depth infinity` で新しい版へ進めると、作り替えの後も選択どおりになった。Git は、進める先の版で取得の時と同じ照合を流せば、大小文字だけが違うパスを入る前に止められる。
-
-決める事と、確かめる事:
-
-- 選択の形（パターン、直下だけ）と、`update` を足すか。設定の `version` で、今の形と分けられる。
-- 定義を data に出すか。共有する物のフォルダと、別の職種の Scene のフォルダが同じ階層に並ぶ時に、名前で見分けるか、置き場を決めるか。SampleGame の構成は変えてよい。
-- 選んでいないフォルダの `.meta` だけが在る時の、Unity Editor の動き。
-- 選択が増えた時の、SVN の起動の引数の長さ。今は 100 件ずつに分けるだけで、長いパスを 100 件ほど選ぶと、Windows の上限を超えて失敗する（何も残らない）。件数と長さの両方で分ける。
+- ツールは、取得した時の職種・場所と定義の版を作業コピーに残さない。もう一度選ばせるか、残すかを決める。
+- Git は、`git sparse-checkout add` で足した規則の物だけが展開された。SVN は、`svn update --set-depth infinity <パス>` で入った。
+- 更新をツールが受け持てば、上の表の「更新で選択からずれる場合」も外せる。SVN は、親を `svn update --depth empty` で進めてから、選択を `--set-depth infinity` で新しい版へ進めると、作り替えの後も選択どおりになった。Git は、進める先の版で取得の時と同じ照合を流せば、大小文字だけが違うパスを入る前に止められる。
 
 ### 堅牢化（実際に使った後に、起きた物だけを作る）
 
@@ -158,6 +219,6 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Svn.Tests.ps1
 
 ### 確かめていない事
 
-実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。既存の作業コピーの設定の切替と同期は、手元の編集の扱いを自動で決めないために、作っていない。
+実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。SVN の作業コピーを Unity Editor で開く事。
 
 計画、実測、判定の経緯は [PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384) に在る。

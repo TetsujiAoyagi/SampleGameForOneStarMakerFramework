@@ -175,6 +175,83 @@ function Get-PathConfig {
     [ordered]@{ version = 1; source = $Source; roles = @{ r = @{ p = @('g') } }; groups = @{ g = @{ paths = $Paths } } }
 }
 
+# 場所の雛形（version 2）の素材。区画 north に 1_2・1_3・9_9、south に 5_5 が在る。light は 1_2 にだけ在り、9_9 には base が無い。
+function Get-PlaceMaterial {
+    $material = [ordered]@{}
+    foreach ($path in 'areas/common.bin', 'areas/kit/a.bin', 'areas/kit/deep/b.bin', 'areas/spare/s.bin', 'areas/deep/only/d.bin',
+        'areas/north/info.bin', 'areas/north/glow/g.psd', 'areas/north/spare/s.psd', 'areas/north/cells/list.bin', 'areas/south/info.bin', 'areas/south/glow/g.psd',
+        'areas/north/cells/north_1_2/north_light_1_2/l.psd', 'areas/north/cells/north_9_9.bin', 'areas/north/cells/north_9_9/cell.bin') { $material[$path] = New-Content $path 2000 }
+    foreach ($place in @('north', '1_2'), @('north', '1_3'), @('south', '5_5')) {
+        $area, $cell = $place; $root = "areas/$area/cells/${area}_$cell"
+        foreach ($path in "$root.bin", "$root/cell.bin", "$root/${area}_base_$cell/b.bin", "$root/${area}_base_$cell/deep/c.bin", "$root/notes/n.bin") { $material[$path] = New-Content $path 2000 }
+    }
+    $material
+}
+
+# 上の素材から人が書き写した期待。
+$script:PlaceShared = 'areas/common.bin', 'areas/kit/a.bin', 'areas/kit/deep/b.bin', 'areas/north/info.bin'
+$script:PlaceCell = @{
+    '1_2' = 'areas/north/cells/north_1_2.bin', 'areas/north/cells/north_1_2/cell.bin', 'areas/north/cells/north_1_2/north_base_1_2/b.bin', 'areas/north/cells/north_1_2/north_base_1_2/deep/c.bin'
+    '1_3' = 'areas/north/cells/north_1_3.bin', 'areas/north/cells/north_1_3/cell.bin', 'areas/north/cells/north_1_3/north_base_1_3/b.bin', 'areas/north/cells/north_1_3/north_base_1_3/deep/c.bin'
+}
+$script:PlaceLight = 'areas/north/cells/north_1_2/north_light_1_2/l.psd'
+
+# lamp と painter は同じ素材を選び、painter だけが場所の組を持つ。
+function Get-PlaceConfig {
+    param([hashtable]$Source)
+    $cell = 'areas/{area}/cells/{area}_{cell}'
+    [ordered]@{
+        version  = 2
+        source   = $Source
+        roles    = [ordered]@{
+            builder = [ordered]@{ '{area}/{cell}' = @('shared', 'cell') }
+            lamp    = [ordered]@{ '{area}/{cell}' = @('shared', 'cell', 'light') }
+            painter = [ordered]@{ '{area}/{cell}' = @('shared', 'cell', 'light') }
+        }
+        together = @{ painter = @(, @('north/1_2', 'north/1_3')) }
+        groups   = [ordered]@{
+            shared = @{ paths = @('areas/*', 'areas/kit/', 'areas/{area}/*') }
+            cell   = @{ paths = @("$cell.bin", "$cell/*", "$cell/{area}_base_{cell}/") }
+            light  = @{ optional = @("$cell/{area}_light_{cell}/") }
+        }
+    }
+}
+
+# 1 職種・1 設定で、必須と任意のパスをそのまま選ぶ version 2 の設定。
+function Get-OptionalConfig {
+    param([hashtable]$Source, [string[]]$Paths = @(), [string[]]$Optional = @())
+    $group = @{}; if ($Paths) { $group.paths = $Paths }; if ($Optional) { $group.optional = $Optional }
+    [ordered]@{ version = 2; source = $Source; roles = @{ r = @{ p = @('g') } }; groups = @{ g = $group } }
+}
+
+# 無い物の扱い。両方の VCS で、同じ期待を確かめる。
+function Assert-PlaceFailure {
+    param($Source, [string]$Folder, [string]$Destination)
+    $place = Save-Config $Folder (Get-PlaceConfig $Source)
+    # 区画も番地も在るが、その組み合わせが無い場所と、綴りの誤り。
+    foreach ($bad in 'north/5_5', 'north/1-2', 'North/1_2') {
+        $area, $cell = $bad.Split('/')
+        Assert-Failure (Invoke-Checkout $place lamp $bad $Destination) ([regex]::Escape("areas/$area/cells/${area}_$cell.bin（取得元に無い）")) $Destination
+    }
+    # 組のうち、指定していない側にだけ必須の欠けが在る。
+    $config = Get-PlaceConfig $Source; $config.together.painter = @(, @('north/1_2', 'north/9_9')); $pair = Save-Config $Folder $config
+    Assert-Failure (Invoke-Checkout $pair painter 'north/1_2' $Destination) 'areas/north/cells/north_9_9/north_base_9_9/（取得元に無い）' $Destination
+    # 種類の違う任意、直下が 0 件の必須、任意だけで全部無い選択。
+    foreach ($bad in @(@(), @('areas/kit', 'areas/common.bin'), 'areas/kit（ファイルの指定だが'), @(@(), @('areas/common.bin/', 'areas/kit/'), 'areas/common\.bin/（フォルダの指定だが'),
+        @(@(), @('areas/common.bin/*', 'areas/kit/'), 'areas/common\.bin/\*（フォルダの指定だが'), @(@('areas/north/cells/north_1_2/*', 'areas/north/cells/north_1_2/north_light_1_2/none/*'), @(), 'none/\*（取得元に無い'),
+        @(@('areas/kit/', 'town/*', 'forest/*', 'shared/*', 'areas/deep/*'), @(), 'areas/deep/\*（直下にファイルが 1 件も無い'), @(@(), @('areas/none/', 'areas/deep/*'), '任意の物も含めて.*areas/deep/\*、areas/none/')) {
+        Assert-Failure (Invoke-Checkout (Save-Config $Folder (Get-OptionalConfig $Source $bad[0] $bad[1])) r p $Destination) $bad[2] $Destination
+    }
+}
+
+# 結果の「取得元に無い（任意）」の下に並ぶパスを比べる。
+function Assert-AbsentNotice {
+    param($Result, [string[]]$Paths)
+    $lines = @($Result.Out -split "`r?`n"); $start = [Array]::IndexOf($lines, '取得元に無い（任意）:')
+    $shown = @(if ($start -ge 0) { for ($i = $start + 1; $i -lt $lines.Count -and $lines[$i].StartsWith('  '); $i++) { $lines[$i].Trim() } })
+    Assert-Set $Paths $shown '取得元に無い任意のパスの表示'
+}
+
 function Save-Config {
     param([string]$Folder, $Config)
     $path = Join-Path $Folder ('config-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) + '.json')

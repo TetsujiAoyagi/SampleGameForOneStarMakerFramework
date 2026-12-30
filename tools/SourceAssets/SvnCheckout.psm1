@@ -47,33 +47,48 @@ function Join-SvnUrl {
     $Root + '/' + (($Path.TrimEnd('/').Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/')
 }
 
-function Split-Chunk {
-    param([object[]]$Items, [int]$Size = 100)
-    for ($i = 0; $i -lt $Items.Count; $i += $Size) { , @($Items[$i..([Math]::Min($i + $Size, $Items.Count) - 1)]) }
+# 起動の引数を、1 回の合計が Limit 文字以下になるように分ける。Windows の上限は、実行ファイルのパスと
+# 引用符も含めて 32,766 文字で、件数の上限は無い。Fixed は、実行ファイルのパスと、毎回付ける引数。
+function Split-Argument {
+    param([Parameter(Mandatory)][string[]]$Fixed, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Items, [int]$Limit = 30000)
+    # 引用符 2 つと区切りの空白。中の " は、起動の時に \ が付く。
+    $measure = { param([string]$Value) $Value.Length + 3 + $Value.Split('"').Count - 1 }
+    $base = 0
+    foreach ($value in $Fixed) { $base += & $measure $value }
+    $chunk = [Collections.Generic.List[string]]::new(); $length = $base
+    foreach ($item in $Items) {
+        $size = & $measure $item
+        if ($chunk.Count -and $length + $size -gt $Limit) { , $chunk.ToArray(); $chunk.Clear(); $length = $base }
+        $chunk.Add($item); $length += $size
+    }
+    if ($chunk.Count) { , $chunk.ToArray() }
 }
+
+function Get-SvnProgram { (Get-Command 'svn.exe' -CommandType Application -TotalCount 1).Source }
 
 # 固定した版で、選択した各パスの種類と、フォルダの配下のファイルを読む。取得元の全体は列挙しない。
 function Get-SvnListing {
     param([string]$Root, [string]$Revision, [object[]]$Selection, [string]$Area)
     $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $folders = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $names = @{}
-    foreach ($item in $Selection) { $names[[Uri]::UnescapeDataString((Join-SvnUrl $Root $item.Path))] = $item.Path.TrimEnd('/') }
-    foreach ($chunk in Split-Chunk $Selection) {
-        $targets = @($chunk | ForEach-Object { "$(Join-SvnUrl $Root $_.Path)@$Revision" })
+    $names = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($item in $Selection) { $names[[Uri]::UnescapeDataString((Join-SvnUrl $Root $item.Name))] = $item.Name }
+    $options = 'info', '--non-interactive', '--xml', '-r', $Revision
+    foreach ($targets in Split-Argument (@(Get-SvnProgram) + $options) @($Selection | ForEach-Object { "$(Join-SvnUrl $Root $_.Name)@$Revision" })) {
         # 存在しないパスは W170000 か W160013。残りの答えは返るので、無い物は一覧の不足として後で名指しする。
-        $result = Invoke-ClientProcess svn (@('info', '--non-interactive', '--xml', '-r', $Revision) + $targets) $Area
+        $result = Invoke-ClientProcess svn ($options + $targets) $Area
         if ($result.ExitCode -ne 0 -and $result.Error -notmatch 'W170000|W160013') { throw "svn info が失敗しました（$(Get-ClientErrorSummary $result)）。" }
         foreach ($entry in Get-XmlNode $result.Text '/info/entry') {
-            $name = $names[[Uri]::UnescapeDataString((Get-NodeText $entry 'url'))]
-            if (-not $name) { throw "svn info が、指定していない場所を返しました: $(Get-NodeText $entry 'url')" }
+            $name = ''
+            if (-not $names.TryGetValue([Uri]::UnescapeDataString((Get-NodeText $entry 'url')), [ref]$name)) { throw "svn info が、指定していない場所を返しました: $(Get-NodeText $entry 'url')" }
             [void]$(if ($entry.GetAttribute('kind') -ceq 'dir') { $folders.Add($name) } else { $files.Add($name) })
         }
     }
     foreach ($item in Get-MinimalSelection $Selection) {
-        $name = $item.Path.TrimEnd('/')
-        if (-not $item.IsFolder -or -not $folders.Contains($name)) { continue }
-        $result = Invoke-Svn $Area @('list', '--xml', '-R', '-r', $Revision, "$(Join-SvnUrl $Root $item.Path)@$Revision")
+        $name = $item.Name
+        if ($item.Kind -ceq 'File' -or -not $folders.Contains($name)) { continue }
+        $depth = $item.Kind -ceq 'Folder' ? 'infinity' : 'files'
+        $result = Invoke-Svn $Area @('list', '--xml', '--depth', $depth, '-r', $Revision, "$(Join-SvnUrl $Root $name)@$Revision")
         foreach ($entry in Get-XmlNode $result.Text '/lists/list/entry') {
             $child = "$name/$(Get-NodeText $entry 'name')"
             [void]$(if ($entry.GetAttribute('kind') -ceq 'dir') { $folders.Add($child) } else { $files.Add($child) })
@@ -93,14 +108,21 @@ function Invoke-SvnCheckout {
     $root = Get-NodeText $entry 'url'
 
     $listing = Get-SvnListing $root $revision $Selection $Area
-    $expected = Get-ExpectedFile $Selection $listing.Files $listing.Folders
+    $absent = [Collections.Generic.List[string]]::new()
+    $expected = Get-ExpectedFile $Selection $listing.Files $listing.Folders $absent
 
     $null = Invoke-Svn $Area @('checkout', '--depth', 'empty', '--ignore-externals', '-r', $revision, "$root@$revision", '.')
-    # 末尾の @ は、名前の中の @ を版の指定と読ませないための物。
-    $paths = @(Get-MinimalSelection $Selection | ForEach-Object { $name = $_.Path.TrimEnd('/'); $name.Contains('@') ? "$name@" : $name })
-    foreach ($chunk in Split-Chunk $paths) {
-        # 存在しないパスも化けた引数も終了 0 で返る。成否は、後のファイル集合の照合が決める。
-        $null = Invoke-Svn $Area (@('update', '--parents', '--set-depth', 'infinity', '--ignore-externals', '-r', $revision, '--') + $chunk)
+    $minimal = @(Get-MinimalSelection @($Selection | Where-Object { -not $absent.Contains($_.Path) }))
+    # 直下だけの指定は、浅い順に、ほかの選択より先に打つ。後から打つと、下のフォルダの選択を作業コピーから外す。
+    $direct = @($minimal | Where-Object Kind -CEQ 'Direct' | Sort-Object { $_.Name.Split('/').Count } -Stable)
+    foreach ($step in @('files', $direct), @('infinity', @($minimal | Where-Object Kind -CNE 'Direct'))) {
+        $options = 'update', '--parents', '--set-depth', $step[0], '--ignore-externals', '-r', $revision, '--'
+        # 末尾の @ は、名前の中の @ を版の指定と読ませないための物。
+        $paths = @($step[1] | ForEach-Object { $_.Name.Contains('@') ? "$($_.Name)@" : $_.Name })
+        foreach ($chunk in Split-Argument (@((Get-SvnProgram), '--non-interactive') + $options) $paths) {
+            # 存在しないパスも化けた引数も終了 0 で返る。成否は、後のファイル集合の照合が決める。
+            $null = Invoke-Svn $Area ($options + $chunk)
+        }
     }
 
     $definitions = foreach ($target in Get-XmlNode (Invoke-Svn $Area @('propget', 'svn:externals', '-R', '--xml', '.')).Text '/properties/target') {
@@ -112,12 +134,14 @@ function Invoke-SvnCheckout {
     if ($definitions) {
         $notices = @('外部参照（svn:externals）の定義が在ります。取得はしていません。更新には svn update --ignore-externals を使ってください:') + @($definitions | ForEach-Object { "  $_" })
     }
-    [pscustomobject]@{ Version = $revision; Files = $expected; Root = $root; Notices = $notices }
+    [pscustomobject]@{ Version = $revision; Files = $expected; Root = $root; Absent = $absent; Notices = $notices }
 }
 
 function Assert-SvnCheckout {
     param([Parameter(Mandatory)]$Checkout, [Parameter(Mandatory)][object[]]$Selection, [Parameter(Mandatory)][string]$Area)
-    $folders = @(Get-MinimalSelection $Selection | Where-Object IsFolder | ForEach-Object Path)
+    $minimal = @(Get-MinimalSelection @($Selection | Where-Object { -not $Checkout.Absent.Contains($_.Path) }))
+    $folders = @($minimal | Where-Object Kind -CEQ 'Folder' | ForEach-Object { "$($_.Name)/" })
+    $directs = @($minimal | Where-Object Kind -CEQ 'Direct' | ForEach-Object Name)
     $rootText = [Uri]::UnescapeDataString($Checkout.Root)
     $problems = [Collections.Generic.List[string]]::new()
     $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -128,10 +152,11 @@ function Assert-SvnCheckout {
         if ($entry.GetAttribute('revision') -cne $Checkout.Version) { $problems.Add("$path の版が $($entry.GetAttribute('revision'))") }
         if ([Uri]::UnescapeDataString((Get-NodeText $entry 'url')) -cne ($relative ? "$rootText/$relative" : $rootText)) { $problems.Add("$path の URL が違う") }
         if ($entry.GetAttribute('kind') -cne 'dir') { [void]$files.Add($relative); continue }
-        # 選択の外のフォルダは、選択へ至る親だけで、深さは empty。広いと、次の更新で兄弟が入る。
+        # 選択へ至るだけの親は empty、直下だけの指定は files。広いと、次の更新で選択の外が入る。
         $inside = @($folders | Where-Object { "$relative/".StartsWith($_, [StringComparison]::Ordinal) }).Count -gt 0
+        $wanted = $inside ? 'infinity' : ($relative -cin $directs ? 'files' : 'empty')
         $depth = Get-NodeText $entry 'wc-info/depth'
-        if ($depth -cne ($inside ? 'infinity' : 'empty')) { $problems.Add("$path の深さが $depth") }
+        if ($depth -cne $wanted) { $problems.Add("$path の深さが $depth（予定は $wanted）") }
     }
     if (-not $files.SetEquals([string[]]$Checkout.Files)) { $problems.Add('SVN が管理するファイルが、選択と一致しない') }
     if ($problems.Count) { throw "取得した SVN の作業コピーが予定と違います: $(@($problems | Select-Object -First 10) -join '、')" }
@@ -140,4 +165,4 @@ function Assert-SvnCheckout {
     if ($status) { throw "取得の直後の作業コピーに変更が在ります: $(@($status -split "`r?`n" | Select-Object -First 10) -join '、')" }
 }
 
-Export-ModuleMember -Function Find-SvnManagedPath, Invoke-SvnCheckout, Assert-SvnCheckout
+Export-ModuleMember -Function Find-SvnManagedPath, Invoke-SvnCheckout, Assert-SvnCheckout, Split-Argument

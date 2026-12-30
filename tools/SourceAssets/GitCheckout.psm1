@@ -90,11 +90,19 @@ function Assert-FilterSupport {
 
 function ConvertTo-SparseRule {
     param([Parameter(Mandatory)][object[]]$Selection)
-    foreach ($item in $Selection) {
-        $rule = '/' + ($item.Path -creplace '([\\*?\[])', '\$1')
+    $escape = { param($Name) '/' + ($Name -creplace '([\\*?\[])', '\$1') }
+    # 後の規則が勝つ。直下だけの指定は下のフォルダを外すので、浅い順に、ほかの選択より先に書く。
+    # 逆にすると、下のフォルダの選択が消える。
+    foreach ($item in $Selection | Where-Object Kind -CEQ 'Direct' | Sort-Object { $_.Name.Split('/').Count } -Stable) {
+        $rule = & $escape $item.Name
+        "$rule/*"; "!$rule/*/"
+    }
+    foreach ($item in $Selection | Where-Object Kind -CNE 'Direct') {
+        $rule = & $escape $item.Name
+        if ($item.Kind -ceq 'Folder') { "$rule/"; continue }
         $rule
         # 取得の後に、取得元でこのファイルが同名のフォルダに変わっても、配下を展開させない。
-        if (-not $item.IsFolder) { "!$rule/" }
+        "!$rule/"
     }
 }
 
@@ -120,8 +128,10 @@ function Invoke-GitCheckout {
         elseif ($type -ceq 'tree') { [void]$folders.Add($path) }
     }
     $files = [Collections.Generic.HashSet[string]]::new($blobs.Keys, [StringComparer]::Ordinal)
-    $expected = Get-ExpectedFile $Selection $files $folders
+    $absent = [Collections.Generic.List[string]]::new()
+    $expected = Get-ExpectedFile $Selection $files $folders $absent
 
+    # 取得元に無い任意のパスの規則も書く。後から取得元に足された時に、通常の更新で入る。
     $rules = (@(ConvertTo-SparseRule @(Get-MinimalSelection $Selection)) -join "`n") + "`n"
     $null = Invoke-Git $Area @('sparse-checkout', 'set', '--no-cone', '--stdin') -SearchLimit $SearchLimit -InputBytes ([Text.Encoding]::UTF8.GetBytes($rules))
     $matched = (Invoke-Git $Area @('sparse-checkout', 'check-rules', '-z') -SearchLimit $SearchLimit -InputBytes (ConvertTo-NulInput @($files))).Text
@@ -136,7 +146,7 @@ function Invoke-GitCheckout {
 
     $expectedBlobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($path in $expected) { $expectedBlobs.Add($path, $blobs[$path]) }
-    [pscustomobject]@{ Version = $commit; Files = $expected; Blobs = $expectedBlobs; Notices = @() }
+    [pscustomobject]@{ Version = $commit; Files = $expected; Blobs = $expectedBlobs; Absent = $absent; Notices = @() }
 }
 
 # 更新の後の差分の表示は、変わった全ファイルの新旧の本体を読み、選択外まで取り寄せる。
