@@ -3,18 +3,24 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `B`
 - branch: `claude/update-element-exception-isolation`
 - implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（TetsujiAoyagi）が 2026-12-30 に revision 1 を凍結。対象は commit `4d6d74580dbc171e6acda9c6aeeed5a413a36c85` の本文。根拠は進行役の session での明示の承認と、PR #396 の再レビュー（同じ head を読み、追加の指摘なし）
 - risk: `high`（全 Element が通る更新基盤の挙動を変え、公開 API を 1 つ足すため）
 - owner: TetsujiAoyagi
 - created: 2026-12-30
 - expires: 2027-01-31
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B（実装）。読む範囲は既定のとおり。権限は Unity テスト（sandbox 外の `run-tests.ps1`）。停止規則は §4 の差し戻し条件。
+- 引継ぎ票:
+  - 次は Phase B（実装）。作業は §3・§4 の実装、§2 の表の test、文書、機械検査、§5 の起点 filter の Unity テスト（T1）、PR #396 への push、状態ブロックと本文の要約の更新まで。
+  - 作業場所は、この branch を checkout 済みの worktree（場所は起動指示で渡す）。branch を別の worktree で二重に checkout しない。
+  - 読む範囲は既定のとおり（§0〜§5。§5.1 は除く）。
+  - 必要な権限: Unity テスト（sandbox 外の `tools/run-tests.ps1`。見張りは `tools/Harness/watch-unity-run.ps1`）、この branch への push、PR 本文の更新。
+  - 停止規則: §4 の差し戻し条件に当たったら実装を止め、進行役へ返す。それ以外は止まらずに B の出口まで進める。
+  - B の出口の次は、動作確認の対象が無いので、発見 C と独立レビュー（どちらも新しい session）。B の session はレビュー・patch の run・判定を行わず、先行案の PR #265 も操作しない。
 
 ## 1. 目的と対象外
 
@@ -160,7 +166,9 @@
 | P2: 公開 ctor は handles と elements の件数を検査しないので、報告のための `Handles[index]` が範囲外例外になり、後続を止めうる | 採用。識別情報の取得まで保護に含め、AC4c を足した。件数の検査は足さない（公開 ctor の今の挙動を変えるため） |
 | P3: AC2 は解除だけを見るので、保留中の apply command が失われても緑になる | 採用。AC2 に、同じフレームで 1 回だけ反映される事を足した |
 
-再レビュー（A2・外部の両方の反映について）: 不要と判断した。直したのは test の測り方・記録の失敗時の出し方・コメントで、責務配置・公開面・目的は変えていない。
+外部の再レビュー（head `4d6d7458`、2026-12-30）: 2 件とも解消、追加の指摘なし。
+
+A2 の再レビュー（A2・外部の両方の反映について）: 不要と判断した。直したのは test の測り方・記録の失敗時の出し方・コメントで、責務配置・公開面・目的は変えていない。
 
 ## 6. Phase B 実装結果
 
