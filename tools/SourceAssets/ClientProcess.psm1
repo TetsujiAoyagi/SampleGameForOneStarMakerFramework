@@ -2,6 +2,14 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# 標準エラーの文字。Git は UTF-8 で書く。svn は、Windows が返す文と日本語の名前を、Windows の ANSI の code page で書く
+# （console の code page を変えても、同じ bytes だった）。番号の 0 は、その code page を指す。
+function ConvertFrom-ErrorByte {
+    param([byte[]]$Bytes)
+    try { [Text.UTF8Encoding]::new($false, $true).GetString($Bytes) }
+    catch [Text.DecoderFallbackException] { [Text.Encoding]::GetEncoding(0).GetString($Bytes) }
+}
+
 # Git と SVN のクライアントを、シェルを通さず非対話で起動する。
 # 引数は 1 個ずつ ArgumentList へ入れる。文字列に連結すると、空白・角括弧・日本語を含むパスが
 # 別の引数に割れ、SVN はそれを「Skipped、終了 0」で受け流すためである。
@@ -25,7 +33,6 @@ function Invoke-ClientProcess {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     foreach ($name in $Environment.Keys) {
         if ($null -eq $Environment[$name]) { [void]$start.Environment.Remove($name) }
@@ -37,7 +44,8 @@ function Invoke-ClientProcess {
         # 標準出力はバイト列で受ける。Git の blob とパスは、改行や文字コードの変換を受けると照合できない。
         $output = [IO.MemoryStream]::new()
         $copy = $process.StandardOutput.BaseStream.CopyToAsync($output)
-        $errorText = $process.StandardError.ReadToEndAsync()
+        $errorOutput = [IO.MemoryStream]::new()
+        $errorCopy = $process.StandardError.BaseStream.CopyToAsync($errorOutput)
         try {
             $process.StandardInput.BaseStream.Write($InputBytes, 0, $InputBytes.Length)
             $process.StandardInput.Close()
@@ -46,12 +54,12 @@ function Invoke-ClientProcess {
             # 入力を読み切らずに終わった子は、終了コードで失敗を伝える。
         }
         $process.WaitForExit()
-        [void]$copy.GetAwaiter().GetResult()
+        [void]$copy.GetAwaiter().GetResult(); [void]$errorCopy.GetAwaiter().GetResult()
         [pscustomobject]@{
             ExitCode = $process.ExitCode
             Bytes    = $output.ToArray()
             Text     = [Text.Encoding]::UTF8.GetString($output.GetBuffer(), 0, [int]$output.Length)
-            Error    = $errorText.GetAwaiter().GetResult()
+            Error    = ConvertFrom-ErrorByte $errorOutput.ToArray()
         }
     }
     finally {

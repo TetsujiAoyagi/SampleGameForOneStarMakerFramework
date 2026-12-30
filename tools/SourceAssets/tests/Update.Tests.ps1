@@ -591,6 +591,37 @@ Invoke-Case 'AC3 svn 広げるフォルダ自身か親が、削除・改名の�
     }
 }
 
+# 根に在る物の名前が、辞書のプロパティと同じ時。PowerShell は、その名前の物 1 個だけを、一覧の代わりに返し得る。
+foreach ($vcs in 'git', 'svn') {
+    foreach ($word in 'Keys', 'Values', 'Count') {
+        Invoke-Case "AC3 $vcs 根に $word という名前のファイルが足される" -Judged {
+            Enter-Setup '取得する'; $case = New-UpdateCase $vcs ($basic + $word) $old; $out = $case.Out; Publish-Origin $case $null ($old + $word + 'forest/models/'); Sync-Work $case
+            $second = Join-Path $case.Folder 'second'; Copy-Item -LiteralPath $out -Destination $second -Recurse; [IO.File]::WriteAllText((Join-Path $second $word), 'mine')
+            $null = Assert-Refused $case "(?m)^  $word : .*手元のファイルが在る" -Root $second
+            Enter-Check '足す物が在る回と、無い回'; $before = Get-WorkState $out $vcs
+            foreach ($added in @($word, 'forest/models/tree.fbx', 'forest/models/tree.psd', 'forest/models/sub/leaf.bin'), @()) { $null = Assert-Updated $case $before $added; $before = Get-WorkState $out $vcs }
+        }
+    }
+}
+foreach ($file in 'Values', 'Values/x.bin') {
+    $root = $file.Split('/')[0] + ($file.Contains('/') ? '/' : '')
+    Invoke-Case "AC2 svn 根に $root が在っても、手元の削除と改名の予定が残る" -Judged {
+        Enter-Setup '取得する'; $case = New-UpdateCase svn ($basic + $file) ($old + $root); $out = $case.Out; Publish-Origin $case $null ($old + $root + 'town/*'); Sync-Work $case
+        $null = Svn $out @('mv', '-q', 'town/models/old.bin', 'town/models/renamed.bin'); $null = Svn $out @('rm', '-q', 'town/models/gone.bin'); Write-Content $out 'town/models/house.fbx' ([byte[]](1, 2, 3)); $before = Get-WorkState $out svn
+        # moved-to と moved-from は、削除と追加が 1 つの改名のままである印。
+        $plan = { ([xml](Svn $out @('status', '--xml'))).SelectNodes('/status/target/entry') | ForEach-Object { $state = $_.SelectSingleNode('wc-status'); "$($_.path) $($state.GetAttribute('item')) $($state.GetAttribute('moved-to')) $($state.GetAttribute('moved-from'))" } }
+        $planned = @(& $plan); Assert (@($planned -match ' deleted ').Count -eq 2 -and @($planned -match 'deleted \S+renamed\.bin').Count -eq 1) "準備: 予定が無い: $($planned -join ' / ')"
+        Enter-Check '予定が残る'; $result = Assert-Updated $case $before @('town/readme.bin', 'town/extra.bin')
+        Assert-Set $planned @(& $plan) '予定と改名の関係'; Assert ($result.Out.Contains('town/   （下のフォルダ town/models/ の取得を保つため')) "広げなかった事の表示: $($result.Out)"
+    }
+    Invoke-Case "AC4 svn 根に $root が在っても、登録せずに消した物と、版の混在を見落とさない" -Judged {
+        Enter-Setup '取得する'; $case = New-UpdateCase svn ($basic + $file) ($old + $root); $out = $case.Out; Publish-Origin $case $null ($old + $root + 'forest/models/'); Sync-Work $case
+        $gone = Join-Path $out 'town/models/gone.bin'; [IO.File]::Delete($gone); $null = Assert-Refused $case 'SVN に登録せずに消したか[\s\S]*  town/models/gone\.bin'
+        Enter-Setup '戻して、1 個だけ古い版にする'; $null = Svn $out @('revert', '-q', $gone); $null = Svn $out @('update', '-q', '-r', '1', $gone)
+        $null = Assert-Refused $case '違う版の物が混ざっています'
+    }
+}
+
 # 直した後にもう一度実行すると、最後まで入る。増分は、追加予定の部分集合に収まる。
 function Assert-Partial {
     param($Case, $Before, $After, [string[]]$Planned, [string[]]$Damaged = @())
@@ -753,13 +784,28 @@ Invoke-Case 'AC5 git 取得元に届かない・LFS の実体が無い・1 個�
 Invoke-Case 'AC5 git 実体の無いまま置かれた LFS を、入ったと言わない' -Judged {
     $case = New-UpdateCase git ($basic + 'art/a1.psd' + 'art/a[1].psd') $old; $out = $case.Out; Publish-Origin $case $null ($old + 'art/'); Sync-Work $case; $before = Get-WorkState $out git
     Enter-Check '実体が無い'; $result = Invoke-Update $case -Environment @{ GIT_LFS_SKIP_SMUDGE = '1' }
-    foreach ($try in 1, 2) { Assert ($result.ExitCode -ne 0 -and $result.Err -match 'LFS の実体が入っていません: .*art/a\[1\]\.psd') "$try 回目: $($result.ExitCode) $($result.Err)"; if ($try -eq 1) { $result = Invoke-Update $case } }
+    foreach ($try in 1, 2) {
+        Assert ($result.ExitCode -ne 0 -and $result.Err -match 'LFS の実体が入っていません: .*art/a\[1\]\.psd') "$try 回目: $($result.ExitCode) $($result.Err)"
+        # 1 回目は範囲を書いた後に止まる。2 回目は足す物が無く、何も書いていない。
+        Assert ($result.Err.Contains('範囲を広げる途中で止まりました') -eq ($try -eq 1) -and $result.Err.Contains('作業コピーのファイルと範囲は変えていません') -eq ($try -eq 2)) "$try 回目の、止まった所の案内: $($result.Err)"
+        if ($try -eq 1) { $stopped = Get-WorkState $out git; $range = @(Get-RangeState $case); $result = Invoke-Update $case }
+    }
+    Assert-WorkState $stopped (Get-WorkState $out git) @{} '足す物が無い回'; Assert-Set $range @(Get-RangeState $case) '足す物が無い回の範囲'
     # 片方だけを直し、隣の似た名前が動かない事も見る。
     $neighbor = Get-Sha256 ([IO.File]::ReadAllBytes((Join-Path $out 'art/a1.psd')))
     foreach ($command in Get-ShownCommand $result '*a`[1`]*') { Invoke-Shown $command }
     Assert ((Get-Sha256 ([IO.File]::ReadAllBytes((Join-Path $out 'art/a1.psd')))) -ceq $neighbor) '隣の a1.psd が変わった'
     foreach ($command in Get-ShownCommand $result '*a1.psd*') { Invoke-Shown $command }
     $result = Invoke-Update $case; Assert-Success $result; Assert-WorkState $before (Get-WorkState $out git) (Get-Hash $case @('art/a1.psd', 'art/a[1].psd'))
+}
+
+Invoke-Case 'AC1 git submodule を指す任意のパスを、無い物と分けて表示する' -Judged {
+    $case = New-UpdateCase git $basic $old; $null = Git $case.Seed @('update-index', '--add', '--cacheinfo', "160000,$('1' * 40),ext/Lib"); $null = Git $case.Seed @('commit', '-q', '-m', 'link'); $null = Git $case.Seed @('push', '-q', 'origin', 'main')
+    # 定義だけを足す。git add -A は、ディスクに無い submodule を index から外す。
+    Write-Definition $case.Seed (Get-OptionalConfig (Get-CaseSource $case) (@('def/') + $old + 'shared/other.ase') @('ext/Lib/', 'ext/none/')); $null = Git $case.Seed @('commit', '-q', '-m', 'define', '--', 'def/art.json'); $null = Git $case.Seed @('push', '-q', 'origin', 'main'); Sync-Work $case
+    Assert ((Git $case.Out @('ls-tree', 'HEAD', 'ext/Lib')).StartsWith('160000 commit ')) '準備: 受け取った版に submodule が無い'; $before = Get-WorkState $case.Out git
+    Enter-Check '足す回と、足す物が無い回'
+    foreach ($added in @('shared/other.ase'), @()) { $result = Assert-Updated $case $before $added; Assert-AbsentNotice $result @('ext/Lib/') $SubmoduleHead; Assert-AbsentNotice $result @('ext/none/'); $before = Get-WorkState $case.Out git }
 }
 
 # LFS を入れていない人の push。属性は LFS の対象なのに、実体のまま commit される。

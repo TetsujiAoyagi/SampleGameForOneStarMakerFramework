@@ -50,7 +50,8 @@ function Update-SourceAsset {
         # 範囲を書く前に残す。後にすると、途中で失敗した時に、次の回が上の確認で止まり得る。
         Write-WorkspaceRecord $workspace.Admin $chosen.Role $chosen.ProfileName
     }
-    $script:writing = $true
+    # 足す物が無い回は何も書かない。その回に LFS の実体の欠けなどで止まっても、途中まで広げた事にはならない。
+    $script:writing = $update.Needed
     $result = $isGit ? (Invoke-GitUpdate $update) : (Invoke-SvnUpdate $update)
     $result.Widened ? '足された範囲を、今の作業コピーへ入れました。' : '今の版の定義では、足す物は無い。更新がまだなら先に更新する。'
     "職種と場所: $($chosen.Role) / $($chosen.ProfileName)"

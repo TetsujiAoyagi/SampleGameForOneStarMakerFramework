@@ -255,13 +255,14 @@ function Assert-PlaceFailure {
     }
 }
 
-# 結果の「取得元に無い（任意）」の下に並ぶパスを比べる。
+# 結果の「取得元に無い（任意）」の下に並ぶパスを比べる。Head を渡すと、その見出しの下を比べる。
 function Assert-AbsentNotice {
-    param($Result, [string[]]$Paths)
-    $lines = @($Result.Out -split "`r?`n"); $start = [Array]::IndexOf($lines, '取得元に無い（任意）:')
+    param($Result, [string[]]$Paths, [string]$Head = '取得元に無い（任意）:')
+    $lines = @($Result.Out -split "`r?`n"); $start = [Array]::IndexOf($lines, $Head)
     $shown = @(if ($start -ge 0) { for ($i = $start + 1; $i -lt $lines.Count -and $lines[$i].StartsWith('  '); $i++) { $lines[$i].Trim() } })
-    Assert-Set $Paths $shown '取得元に無い任意のパスの表示'
+    Assert-Set $Paths $shown "「$Head」の表示"
 }
+$script:SubmoduleHead = '取得元に在るが、submodule なので取得しない（任意）:'
 
 function Save-Config {
     param([string]$Folder, $Config)
@@ -305,7 +306,7 @@ function Get-WorkState {
     else {
         $status = @((Invoke-Process 'svn' @('status', '--non-interactive', '--no-ignore', '--ignore-externals') $Root).Out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object {
                 $line = $_.Replace('\', '/'); $path = $line.Length -gt 8 ? $line.Substring(8) : ''
-                if ($line -cmatch '^[?I]' -and $paths.ContainsKey("$path/")) { $paths.Keys | Where-Object { $_.StartsWith("$path/", [StringComparison]::Ordinal) -and -not $_.EndsWith('/') } | ForEach-Object { $line.Substring(0, 8) + $_ } } else { $line }
+                if ($line -cmatch '^[?I]' -and $paths.ContainsKey("$path/")) { $paths.get_Keys() | Where-Object { $_.StartsWith("$path/", [StringComparison]::Ordinal) -and -not $_.EndsWith('/') } | ForEach-Object { $line.Substring(0, 8) + $_ } } else { $line }
             })
     }
     [pscustomobject]@{ Paths = $paths; Status = $status }
@@ -314,10 +315,10 @@ function Get-WorkState {
 # 元の状態が全部同じで、増分が期待と一致する事を確かめる。Added は、足されるはずのパス → SHA-256。
 function Assert-WorkState {
     param($Before, $After, [Collections.IDictionary]$Added = @{}, [string]$Message = '作業コピー')
-    Assert-Set @($Before.Paths.Keys | ForEach-Object { "$_ $($Before.Paths[$_])" }) @($Before.Paths.Keys | ForEach-Object { "$_ $($After.Paths[$_] ?? '無し')" }) "${Message}: 元の状態のパスと SHA-256"
+    Assert-Set @($Before.Paths.get_Keys() | ForEach-Object { "$_ $($Before.Paths[$_])" }) @($Before.Paths.get_Keys() | ForEach-Object { "$_ $($After.Paths[$_] ?? '無し')" }) "${Message}: 元の状態のパスと SHA-256"
     Assert-Set $Before.Status $After.Status "${Message}: status と staged"
-    $wanted = @{}; foreach ($path in $Added.Keys) { $wanted[$path] = $Added[$path]; for ($i = $path.LastIndexOf('/', $path.Length - 2); $i -gt 0; $i = $path.LastIndexOf('/', $i - 1)) { $wanted[$path.Substring(0, $i + 1)] = 'フォルダ' } }
-    Assert-Set @($wanted.Keys | Where-Object { -not $Before.Paths.ContainsKey($_) } | ForEach-Object { "$_ $($wanted[$_])" }) @($After.Paths.Keys | Where-Object { -not $Before.Paths.ContainsKey($_) } | ForEach-Object { "$_ $($After.Paths[$_])" }) "${Message}: 増分のパスと SHA-256"
+    $wanted = @{}; foreach ($path in $Added.get_Keys()) { $wanted[$path] = $Added[$path]; for ($i = $path.LastIndexOf('/', $path.Length - 2); $i -gt 0; $i = $path.LastIndexOf('/', $i - 1)) { $wanted[$path.Substring(0, $i + 1)] = 'フォルダ' } }
+    Assert-Set @($wanted.get_Keys() | Where-Object { -not $Before.Paths.ContainsKey($_) } | ForEach-Object { "$_ $($wanted[$_])" }) @($After.Paths.get_Keys() | Where-Object { -not $Before.Paths.ContainsKey($_) } | ForEach-Object { "$_ $($After.Paths[$_])" }) "${Message}: 増分のパスと SHA-256"
 }
 
 # 外側の追跡ファイルの内容。値は SHA-256。ディスクに無い事も値として比べる。

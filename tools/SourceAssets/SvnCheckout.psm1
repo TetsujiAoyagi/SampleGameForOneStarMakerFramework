@@ -77,8 +77,17 @@ function Get-SvnListing {
     $options = 'info', '--non-interactive', '--xml', '-r', $Revision
     foreach ($targets in Split-Argument (@(Get-SvnProgram) + $options) @($Selection | ForEach-Object { "$(Join-SvnUrl $Root $_.Name)@$Revision" })) {
         # 存在しないパスは W170000 か W160013。残りの答えは返るので、無い物は一覧の不足として後で名指しする。
+        # ほかの失敗では、svn はそこで止まり、XML が閉じない。無いパスが先に在ると両方の番号が出るので、番号だけでは決めない。
         $result = Invoke-ClientProcess svn ($options + $targets) $Area
-        if ($result.ExitCode -ne 0 -and $result.Error -notmatch 'W170000|W160013') { throw "svn info が失敗しました（$(Get-ClientErrorSummary $result)）。" }
+        if ($result.ExitCode -ne 0 -and ($result.Error -notmatch 'W170000|W160013' -or -not $result.Text.TrimEnd().EndsWith('</info>'))) {
+            # svn は、どのパスかを言わないか、最初の 1 つしか言わないので、1 つずつ聞き直す。
+            $answers = @(if ($result.Error -match 'E175013|E170001|E215004') { foreach ($item in $Selection) { [pscustomobject]@{ Path = $item.Path; Error = (Invoke-ClientProcess svn ($options + "$(Join-SvnUrl $Root $item.Name)@$Revision") $Area).Error } } })
+            $list = { param($Head, $Code) $paths = @($answers | Where-Object Error -Match $Code | ForEach-Object Path); if ($paths.Count) { "${Head}: $(@($paths | Select-Object -First 10) -join '、')" } }
+            # E215004 は https:// の 401。資格情報が無いか合わない時にも出て、読めるパスまで失敗するので、権限が無いとは言わない。
+            # 権限が無い時の番号は、https:// の 403 が E175013、svn:// が E170001。
+            $told = @(& $list '先に認証を確かめてください。認証に失敗したパス' 'E215004') + @(& $list '読む権限の無いパス' 'E175013|E170001')
+            throw "svn info が失敗しました（$(Get-ClientErrorSummary $result)）。$($told -join '。')"
+        }
         foreach ($entry in Get-XmlNode $result.Text '/info/entry') {
             $name = ''
             if (-not $names.TryGetValue([Uri]::UnescapeDataString((Get-NodeText $entry 'url')), [ref]$name)) { throw "svn info が、指定していない場所を返しました: $(Get-NodeText $entry 'url')" }
@@ -156,7 +165,8 @@ function Invoke-SvnCheckout {
     $definitions = foreach ($target in Get-XmlNode (Invoke-Svn $Area @('propget', 'svn:externals', '-R', '--xml', '.')).Text '/properties/target') {
         # svn は一時領域の絶対パスを返す。公開の後には無い場所なので、根からの相対パスにする。
         $where = [IO.Path]::GetRelativePath($Area, [IO.Path]::GetFullPath($target.GetAttribute('path'), $Area)).Replace('\', '/')
-        foreach ($line in (Get-NodeText $target 'property') -split "`r?`n") { if ($line.Trim()) { "$where : $($line.Trim())" } }
+        # 空の行と、# で始まる注釈の行は、定義ではない。svn も、行の前の空白を除いてから見る。
+        foreach ($line in (Get-NodeText $target 'property') -split "`r?`n") { if ($line.Trim() -match '^[^#]') { "$where : $($line.Trim())" } }
     }
     $notices = @()
     if ($definitions) {
@@ -225,7 +235,7 @@ function Get-SvnNode {
         }
     }
     $conflicts = @($states.GetEnumerator() | Where-Object { $_.Value.GetAttribute('item') -ceq 'conflicted' -or $_.Value.GetAttribute('props') -ceq 'conflicted' -or $_.Value.GetAttribute('tree-conflicted') -ceq 'true' } | ForEach-Object Key)
-    [pscustomobject]@{ Nodes = $nodes; Conflicts = $conflicts; Locked = @($states.Values | Where-Object { $_.GetAttribute('wc-locked') -ceq 'true' }).Count -gt 0 }
+    [pscustomobject]@{ Nodes = $nodes; Conflicts = $conflicts; Locked = @($states.get_Values() | Where-Object { $_.GetAttribute('wc-locked') -ceq 'true' }).Count -gt 0 }
 }
 
 # 選択の範囲に、深さが足りないフォルダ。始める前と書いた後の両方で、同じ見方をする。
@@ -235,7 +245,7 @@ function Get-SvnNode {
 function Get-SvnRangeGap {
     param([object[]]$Selection, $Nodes, [switch]$Deleted)
     $folders = [Collections.Generic.HashSet[string]]::new([string[]]@($Selection | Where-Object Kind -CEQ 'Folder' | ForEach-Object Name), [StringComparer]::Ordinal)
-    $based = @($Nodes.Values | Where-Object { $_.IsFolder -and $_.Based })
+    $based = @($Nodes.get_Values() | Where-Object { $_.IsFolder -and $_.Based })
     if (-not $Deleted) { foreach ($name in $folders) { if (-not $Nodes.ContainsKey($name) -or -not $Nodes[$name].Based) { [pscustomobject]@{ Path = $name; Want = 'infinity'; Children = @() } } } }
     foreach ($node in $based) {
         if (($node.Schedule -ceq 'delete') -ne $Deleted -or ($node.Depth -ceq 'infinity' -and $node.Item -cne 'incomplete')) { continue }
@@ -257,7 +267,7 @@ function Get-SvnUpdate {
     $work = Get-SvnNode $Root; $nodes = $work.Nodes
     if ($work.Locked) { throw "SVN の作業コピーに、前の実行の lock が残っています。SVN を使う道具がほかに動いていない事を確かめてから、次で外し、もう一度 update を実行してください。`n    $(Get-SvnCommand cleanup $Root)" }
     if ($work.Conflicts.Count) { throw "競合が残っています: $(@($work.Conflicts | Select-Object -First 10) -join '、')。解決してから、もう一度実行してください。" }
-    $missing = @($nodes.Values | Where-Object { $_.Item -cin 'missing', 'obstructed' } | ForEach-Object Path)
+    $missing = @($nodes.get_Values() | Where-Object { $_.Item -cin 'missing', 'obstructed' } | ForEach-Object Path)
     $missing = @($missing | Where-Object { (Get-ParentName $_) -cnotin $missing })
     if ($missing.Count) {
         # その位置に物が在る時に revert を打つと、置いた物が、中の未管理のファイルごと消える。移すまで、コマンドは示さない。
@@ -268,13 +278,13 @@ function Get-SvnUpdate {
                     $path = $_
                     if ($nodes[$path].Item -ceq 'obstructed') { "  $path : 別の種類の物が置かれている。置いた物を別の場所へ移してから、もう一度 update を実行してください。戻すか消すかは、その時に選べます。"; return }
                     if ([IO.Path]::Exists([IO.Path]::Combine($Root, $path))) { "  $path : 名前の大小文字だけが違う物が在る。元の名前に戻すか、別の場所へ移してから、もう一度 update を実行してください。名前を変える時は、元の名前に戻した後で、svn mv を使ってください。"; return }
-                    $planned = @($nodes.Values | Where-Object { ($_.Path -ceq $path -or $_.Path.StartsWith("$path/", [StringComparison]::Ordinal)) -and ($_.Schedule -cne 'normal' -or $_.PropsEdited) } | ForEach-Object Path)
+                    $planned = @($nodes.get_Values() | Where-Object { ($_.Path -ceq $path -or $_.Path.StartsWith("$path/", [StringComparison]::Ordinal)) -and ($_.Schedule -cne 'normal' -or $_.PropsEdited) } | ForEach-Object Path)
                     "  $path$(if ($planned.Count) { " : 1 つ目は、登録した予定と property の変更も取り消します: $(@($planned | Select-Object -First 10) -join '、')$(if ($planned.Count -gt 10) { " ほか $($planned.Count - 10) 件" })。" })"
                     "    $(Get-SvnCommand ($nodes[$_].IsFolder ? 'revert -R' : 'revert') $Root $path)"; "    $(Get-SvnCommand 'rm' $Root $path)"
                 }) -join "`n")
     }
     # 古い版で広げると、commit した中身がその版へ戻る。置き換えの予定の物は、置き換えた物の版を答えるので見ない。
-    $revisions = @($nodes.Values | Where-Object { $_.Based -and $_.Item -cne 'replaced' } | ForEach-Object Revision | Sort-Object -Unique)
+    $revisions = @($nodes.get_Values() | Where-Object { $_.Based -and $_.Item -cne 'replaced' } | ForEach-Object Revision | Sort-Object -Unique)
     if ($revisions.Count -ne 1) { throw "作業コピーに、違う版の物が混ざっています（$(@($revisions | Select-Object -First 5) -join '、')）。commit の直後などに起きます。svn update --ignore-externals を実行してから、もう一度実行してください。" }
     $revision = $revisions[0]; $url = $nodes[''].Url
 
@@ -296,7 +306,7 @@ function Get-SvnUpdate {
     [pscustomobject]@{
         Root = $Root; Version = $revision; Needed = $gaps.Count -gt 0 -or $deleted.Count -gt 0 -or $added.Count -gt 0 -or $folders.Count -gt 0
         Added = $added; Folders = $folders; Absent = $absent; Minimal = $minimal; Gaps = $gaps; Deleted = $deleted; Exceptions = $exceptions; Nodes = $nodes
-        Leftover = [string[]]@($nodes.Values | Where-Object { -not $_.IsFolder -and $_.Based -and $_.Schedule -cne 'delete' -and -not $expected.Contains($_.Path) } | ForEach-Object Path)
+        Leftover = [string[]]@($nodes.get_Values() | Where-Object { -not $_.IsFolder -and $_.Based -and $_.Schedule -cne 'delete' -and -not $expected.Contains($_.Path) } | ForEach-Object Path)
     }
 }
 
@@ -322,9 +332,9 @@ function Assert-SvnUpdate {
             if (-not $path) { break }
         }
     }
-    if ($blocked.Count) {
-        throw (@("足す位置に、手元の物が在ります（$($blocked.Count) か所）。") + @($blocked.Keys | Select-Object -First 10 | ForEach-Object { "  $_ : $($blocked[$_])" }) +
-            @(if ($blocked.Count -gt 10) { "  ほか $($blocked.Count - 10) か所" }) -join "`n")
+    if ($blocked.get_Count()) {
+        throw (@("足す位置に、手元の物が在ります（$($blocked.get_Count()) か所）。") + @($blocked.get_Keys() | Select-Object -First 10 | ForEach-Object { "  $_ : $($blocked[$_])" }) +
+            @(if ($blocked.get_Count() -gt 10) { "  ほか $($blocked.get_Count() - 10) か所" }) -join "`n")
     }
 }
 
