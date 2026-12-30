@@ -37,7 +37,7 @@
 - このスライスが答える問い: managed Element の Tick の例外を、挙動の他の部分を変えずに Element の境界で止められるか。
 - 不変条件:
   - **I1** managed Element の Update / LateUpdate の例外で、同じフレームの他の managed Element、後の Layer、フレーム末尾の処理が飛ばない。
-    - 崩しうる経路: backend の loop、例外を記録する処理自身の失敗（`ILogger` の provider が投げる、例外の `ToString()` が投げる）、`RunManagedPhase` の後の buffer の片付け。
+    - 崩しうる経路: backend の loop、例外を記録する処理自身の失敗（`ILogger` の provider が投げる、例外の `ToString()` が投げる、識別のための handle の取得が範囲外になる）、`RunManagedPhase` の後の buffer の片付け。
   - **I2** 捕まえた例外が黙って消えない。
     - 崩しうる経路: logger が結ばれる前の例外、`ILogger` だけに出して Console と test から見えなくなる形。
   - **I3** start・native・apply・不正な phase の例外は今までどおり伝播する。
@@ -52,10 +52,11 @@
 | AC | 条件 | 対応 | test（`OneStarMaker.Tests.UpdateSystem`。別の namespace は明記） |
 |---|---|---|---|
 | AC1 | Update で 1 つが投げても、同じ Layer の後続と後の Layer が同じフレームで走り、`RunUpdate` は投げずに戻る。LateUpdate も同じ | I1 | `UpdateCoordinatorTests.RunUpdate_update例外でも同じlayerの後続と後のlayerが同じフレームで走る`、`UpdateCoordinatorTests.RunLateUpdate_lateUpdate例外でも同じlayerの後続と後のlayerが同じフレームで走る` |
-| AC2 | LateUpdate で登録解除を要求してから投げた Element が、同じフレームの `ApplyStructuralChanges` で外れ、次のフレームは呼ばれない | I1 | `UpdateElementFailureTests.RunLateUpdate_解除を要求してから投げたElementは同じフレームのApplyStructuralChangesで外れる` |
+| AC2 | 先行の Element が `EnqueueMainThreadApply` で command を積み、後続の Element が LateUpdate で登録解除を要求してから投げる。同じフレームの `ApplyMainThreadChanges` で command がちょうど 1 回反映され、`ApplyStructuralChanges` で投げた Element が外れ、次のフレームは呼ばれない | I1 | `UpdateElementFailureTests.RunLateUpdate_解除を要求してから投げても同じフレームで反映と解除が済む` |
 | AC3 | 投げた Element は同じフレームの LateUpdate も次のフレームも呼ばれる。例外 1 回につき Unity の Error ログ 1 件と `ILogger` の Error 1 件（logger が結ばれている時）が出る。どちらも型・handle・phase・layer・frame と例外を含み、同じ型の 2 つの Element を handle で見分けられる | I2、成立 | `UpdateElementFailureTests.投げ続けるElementは毎フレーム呼ばれ例外1回につき識別できる記録が1件ずつ出る` |
 | AC4 | 記録の処理が投げても、後続の Element は走り、記録は消えない。`ILogger` が投げた時は、Unity の Error 1 件が普段どおり出る。例外の `ToString()` が投げた時は、識別の行と例外の型名を持つ Unity の Error 1 件が出る | I1、I2 | `UpdateElementFailureTests.RunUpdate_loggerが投げても後続が走りUnityログは残る`、`UpdateElementFailureTests.RunUpdate_例外のToStringが投げても後続が走り識別行は残る` |
 | AC4b | 実物の `AppLoggerFactory` の rolling JSON に、型・handle・phase・layer・frame と例外を持つ行が 1 件出る（変換に失敗して行ごと捨てられない） | I2 | `UpdateElementFailureTests.RunUpdate_例外の記録が実物のrollingJSONに残る` |
+| AC4c | handle の列が Element の列より短い batch（公開 ctor から直接作る。handles が空、elements が [投げる A, 正常な B]）でも、B が 1 回走り、`handle=unknown` と index、元の例外を持つ Unity の Error が 1 件だけ残る | I1、I2 | `UpdateElementFailureTests.ExecuteManaged_handleを取れない例外でも後続が走りindexつきの記録が残る` |
 | AC5 | 例外が無いフレームの `RunUpdate` + `RunLateUpdate` の `GC.Alloc` は 0 件（`ProfilerRecorder`。同じ recorder が確保を検出できる事を、先に陽性対照で確かめる）。実行順の既存 test は変更なしで通る | I4 | `UpdateElementFailureTests.例外が無いフレームのUpdateとLateUpdateはGCAllocしない`、既存の順序の test |
 | AC6 | 不正な phase は今までどおり `ArgumentOutOfRangeException` を投げ、Element を呼ばず、記録も出さない。start・native・apply の例外の既存 test は変更なしで通る | I3 | `UpdateElementFailureTests.ExecuteManaged_不正なphaseは記録せずに投げる`、既存の `ActivatePendingRegistrations_start例外は…`、`RunUpdate_nativeBackendが例外を…`、`RunUpdate_pipeline例外時も…`、`ApplyMainThreadChanges_command例外が…` |
 | AC7 | 製品の起動経路（BeforeSceneLoad）で作られた Coordinator に、起動時の logger factory の logger が結ばれている | I2 | `OneStarMaker.Tests.Bootstrap.BeforeSceneLoadServiceStagingTests.UpdateElementFailure_IsWrittenToTheBootstrapLoggerFactory` |
@@ -91,7 +92,7 @@
 |---|---|---|---|
 | `F/Backends/SequentialUpdateExecutionBackend.cs` | Element ごとの隔離 | 公開面は不変 | 46 → 約 65 |
 | `F/Batches/ManagedElementFailureLog.cs`（新規） | 捕まえた例外を、識別できる形で Unity ログと `ILogger` へ 1 件ずつ出す。自分は決して投げない | `internal sealed`。Coordinator が 1 つ所有し、`ILogger` の参照だけを持つ（破棄しない） | 約 75 |
-| `F/Batches/ManagedExecutionBatch.cs` | layer と記録先を batch に載せ、`internal void ReportElementFailure(int index, Exception)` を足す | 公開 ctor は残す（layer は空、記録は Unity ログだけ）。`internal` ctor を足す | 35 → 約 70 |
+| `F/Batches/ManagedExecutionBatch.cs` | layer と記録先を batch に載せ、`internal void ReportElementFailure(int index, Exception)` を足す | 公開 ctor は残し、件数の一致も今までどおり検査しない（layer は `unknown`、記録は Unity ログだけ）。handle の取得は、報告の保護の内側でする。`internal` ctor を足す | 35 → 約 70 |
 | `F/Layers/UpdateLayer.cs` | batch に layer id と記録先を渡す | `internal` ctor を足し、公開 ctor はそこへつなぐ | 369 → 約 385 |
 | `F/World/UpdateCoordinator.cs` | 記録先を所有し、logger を結ぶ口を持つ | **公開 API の追加はここだけ:** `void SetLogger(ILogger<UpdateCoordinator> logger)` | 516 → 約 535 |
 | `F/Contracts/IUpdateExecutionBackend.cs` | 隔離の責任をコメントに書く | 署名は不変 | +5 |
@@ -112,6 +113,7 @@
 - 順序: 記録の型 → batch・Layer・Coordinator の受け渡し → backend → Bootstrap → test → 文書 → `contract-audit` / `docs-audit` → T1。
 - ログの文面（Unity 側）: 1 行目に `[UpdateSystem] Element の例外を捕まえました。type=<型の完全名> handle=<slot:generation> phase=<phase> layer=<id> frame=<n>`、2 行目以降に例外の全文。`ILogger` 側は同じ項目を構造化した property で渡し、例外は exception 引数で渡す。型名と handle は文字列にして渡す（`Type` のままだと JSON の変換が失敗し、行ごと捨てられうる）。
 - 記録の型は、Unity 側と `ILogger` 側を別々に守る（片方が投げても、もう片方は出る）。例外の全文を作れない時は、識別の行と例外の型名だけを出す。
+- 報告の入口（`ReportElementFailure`）は、handle・型名などの識別情報を集める所から保護する。handle を取れない時は `handle=unknown index=<i>` とし、元の例外は必ず残す。handle を取れる時は index を出さない。
 - GC の計測は `InputManagerTests.Sample_DoesNotAllocate_OnTheStableOrNeutralPath` と同じ書き方にする。`GC.GetAllocatedBytesForCurrentThread` は Unity 同梱の Mono で確保を検出しないので使わない。
 - 結線は `KeepServicesAttached` の後に置く。
 - Phase A へ差し戻す条件: asmdef の参照の追加、`SetLogger` 以外の公開 API、`UpdaterDriver` の変更、既存の start・native・apply の test の変更のどれかが要ると分かった時。
@@ -151,7 +153,14 @@
 | 目的 | 毎フレーム投げ続けても、他のログが埋もれない事 | 不採用。間引かない（§2 の決定 4） |
 | 目的 | ほかの保証と「作らない物」 | 初稿と一致。変更なし。担当は、自分の文脈に依頼文と `AGENTS.md` が入っていたので完全な blind ではないと申告した |
 
-再レビュー: 不要と判断した。直したのは test の測り方・記録の失敗時の出し方・コメントで、責務配置・公開面・目的は変えていない。
+外部計画レビュー（PR #396、head `37ee7ecf` を読んだ静的レビュー、2026-12-30）:
+
+| 指摘 | 採否 |
+|---|---|
+| P2: 公開 ctor は handles と elements の件数を検査しないので、報告のための `Handles[index]` が範囲外例外になり、後続を止めうる | 採用。識別情報の取得まで保護に含め、AC4c を足した。件数の検査は足さない（公開 ctor の今の挙動を変えるため） |
+| P3: AC2 は解除だけを見るので、保留中の apply command が失われても緑になる | 採用。AC2 に、同じフレームで 1 回だけ反映される事を足した |
+
+再レビュー（A2・外部の両方の反映について）: 不要と判断した。直したのは test の測り方・記録の失敗時の出し方・コメントで、責務配置・公開面・目的は変えていない。
 
 ## 6. Phase B 実装結果
 
