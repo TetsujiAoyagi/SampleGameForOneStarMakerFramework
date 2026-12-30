@@ -170,10 +170,12 @@ $runUnits = {
         $vars.S45A_SERVER_PID = $ready.pid.ToString()
         if ($context.Case -ceq 'Pressure') {
             $holdingState = [IO.Directory]::CreateDirectory((Join-Path $trial 'holding-server')).FullName
+            $holdingRoot = [IO.Directory]::CreateDirectory((Join-Path $trial 'holding-origin')).FullName
+            $vars.S45A_HOLD_ROOT = $holdingRoot
             $vars.S45A_HOLD_PROGRAM = Join-Path $holdingState 'program.json'
             $vars.S45A_HOLD_REQUESTS = Join-Path $holdingState 'requests.jsonl'
             [IO.File]::WriteAllText($vars.S45A_HOLD_PROGRAM, '{"rules":[]}')
-            $holdArgs = @('-NoProfile','-File',$server,'-Root',$b.originRoot,'-StateDirectory',$holdingState,'-RunId',$context.RunId,
+            $holdArgs = @('-NoProfile','-File',$server,'-Root',$holdingRoot,'-StateDirectory',$holdingState,'-RunId',$context.RunId,
                 '-MaxLifetimeSeconds','630')
             $holding = Start-ScenarioHelper $context -Executable 'pwsh' -Arguments $holdArgs -ReadyFile (Join-Path $holdingState 'ready.json') -ReadyTimeoutMs 30000 -TimeoutMs 10000 -KillOnTimeout
             if (!$holding.Ready) { throw 'Holding server did not report readiness.' }

@@ -73,18 +73,16 @@ namespace SampleGame.Tests.Editor.Build
             var a = await PrepareCacheCase(nameof(Pressure));
             var b = ReadCacheInput(a.caseName, a.cache, Required("ORIGIN_B"), Required("REVISION_B"), Required("DIGEST_B"), "-b");
             var bIndex = ReadIndex(b, "-b");
-            var choices = bIndex.Units.Where(u => !b.bootstrap.Contains(u.Name)).OrderByDescending(u => u.ContentBytes).ToArray();
-            Assert.That(choices.Length, Is.GreaterThanOrEqualTo(2), "Pressure requires separate reservation and lease entries.");
-            // The held unit must be absent from the prepared cache, including the ancestor closure.
-            var held = choices.First(u => choices.Any(x => x != u && !bIndex.WithAncestors(new[] { x.Name }).Contains(u.Name)));
-            var leaseUnit = choices.First(x => x != held && !bIndex.WithAncestors(new[] { x.Name }).Contains(held.Name));
-            var aIndex = ReadIndex(a);
-            var aDemand = aIndex.WithAncestors(new[] { a.unit });
-            var candidate = aIndex.Units.First(u => !a.bootstrap.Contains(u.Name) && !aDemand.Contains(u.Name) &&
-                !aIndex.WithAncestors(new[] { u.Name }).Contains(a.unit));
+            var leaseUnit = bIndex.FindUnit("InGameScene")!;
+            var candidate = bIndex.FindUnit("Season_Spring")!;
+            Assert.That(leaseUnit, Is.Not.Null);
+            Assert.That(candidate, Is.Not.Null);
+            Assert.That(b.bootstrap, Does.Not.Contain(candidate.Name));
+            Assert.That(bIndex.WithAncestors(new[] { candidate.Name }), Does.Contain(leaseUnit.Name));
             var store = new ContentCacheStore(a.cache);
-            await AcquireForCase(a, Required("ORIGIN"), new[] { candidate.Name });
-            await AcquireForCase(b, Required("ORIGIN_B"), new[] { leaseUnit.Name, bIndex.BootstrapUnit }, "-b");
+            await AcquireForCase(b, Required("ORIGIN_B"), new[] { candidate.Name, bIndex.BootstrapUnit }, "-b");
+            Assert.That(Directory.Exists(store.RevisionRoot(Set, candidate.Identity)), Is.True);
+            Assert.That(Directory.Exists(store.RevisionRoot(Set, leaseUnit.Identity)), Is.True);
             Assert.That(store.MarkLaunched(OtherOwner, new ContentRetentionRoot(Set, b.revision, b.digest), b.bootstrap),
                 Is.EqualTo(ContentRootWriteStatus.Written));
             SaveCacheState(a.cache, Required("CASE_DIR"), "pressure-prepared");
@@ -99,7 +97,7 @@ namespace SampleGame.Tests.Editor.Build
                 WaitForFileCondition(signals, () => File.Exists(ready) || helper.HasExited, TimeSpan.FromSeconds(15));
                 Assert.That(File.Exists(ready) && !helper.HasExited, Is.True, "Read lease helper did not become ready.");
                 Assert.That(JsonUtility.FromJson<LeaseReady>(File.ReadAllText(ready)).pid, Is.EqualTo(helper.Id));
-                acquisition = StartHeldTransfer(held, bIndex.RootSchemaVersion, store, cancel.Token, out var payload);
+                acquisition = StartHeldTransfer(bIndex, store, cancel.Token, out var heldIdentity, out var payload);
                 var requests = Required("HOLD_REQUESTS");
                 var started = DateTime.UtcNow;
                 WaitForFileCondition(Path.GetDirectoryName(requests)!,
@@ -108,14 +106,16 @@ namespace SampleGame.Tests.Editor.Build
                 var stall = FindStall(requests, payload, 200, 1, started.AddSeconds(-1), false);
                 Assert.That(stall, Is.Not.Null, "Holding transfer did not send its first byte.");
                 File.WriteAllText(Path.Combine(Required("CASE_DIR"), "holding-stall.json"), stall!.raw);
-                var reservation = FindReservation(a, held.Identity);
+                var reservation = FindReservation(a, heldIdentity);
                 Assert.That(reservation, Is.Not.Null);
-                SetPressureBudget(a, b, reservation!, store);
+                SetPressureBudget(a, b, leaseUnit, reservation!, store);
 
                 RunCachePlayer(a, "pressure", run =>
                 {
                     WaitForCacheTrim(run);
                     SaveReservation(run, "after-startup-trim", reservation!);
+                    SaveCacheState(a.cache, run.CaseDirectory, "after-startup-trim");
+                    SavePressureUsage(store, run, "after-startup-trim");
                     Assert.That(run.LogText, Does.Contain("stage=Trim status=LimitNotReached"));
                     Assert.That(Directory.Exists(store.RevisionRoot(Set, candidate.Identity)), Is.False);
                     Assert.That(Directory.Exists(store.RevisionRoot(Set, leaseUnit.Identity)), Is.True);
@@ -126,36 +126,58 @@ namespace SampleGame.Tests.Editor.Build
                     {
                         var batch = request.Match(run.LogText);
                         return batch.Success && Regex.IsMatch(run.LogText,
-                            @"\[ContentUnits\] Unit request failed \(batch " + batch.Groups[1].Value + @": [^\r\n]+BudgetUnsatisfied");
+                            @"\[ContentUnits\] Unit request failed \(batch " + batch.Groups[1].Value + @": [^\r\n]+BudgetUnsatisfied") &&
+                            Regex.IsMatch(run.LogText, @"\[ContentUnits\] supply batch=" + batch.Groups[1].Value +
+                                @" kind=Request [^\r\n]* state=Failed [^\r\n]* registerCalls=0(?:\s|$)");
                     }, TimeSpan.FromSeconds(50), "request-budget-refusal"), Is.True);
                     var log = Path.Combine(Required("PLAYER"), "OneStarMakerLocal", "Log");
                     Assert.That(WaitForGameLine(run, log, Blocked, click, 60, "title-retry-ready", out var blocked, out _), Is.True);
                     WriteReadinessRecord(run, "request-blocked", blocked!);
                     Assert.That(Directory.Exists(store.RevisionRoot(Set, a.identity)), Is.False);
                     Assert.That(!helper.HasExited && !acquisition.IsCompleted &&
-                        FindReservation(a, held.Identity)?.Id == reservation!.Id, Is.True, "Pressure fixture lost protection before refusal.");
+                        FindReservation(a, heldIdentity)?.Id == reservation!.Id, Is.True, "Pressure fixture lost protection before refusal.");
                     SaveReservation(run, "after-request-refusal", reservation!);
+                    SaveCacheState(a.cache, run.CaseDirectory, "after-request-refusal");
+                    SavePressureUsage(store, run, "after-request-refusal");
 
                     ReleasePressure(helper, signals, cancel, acquisition);
-                    Assert.That(FindReservation(a, held.Identity), Is.Null);
+                    Assert.That(FindReservation(a, heldIdentity), Is.Null);
                     SaveReservation(run, "after-release", reservation!);
                     var reclaim = store.Trim(a.budget);
                     File.WriteAllText(Path.Combine(run.CaseDirectory, "fixture-reclaim.txt"),
                         $"{Now()} {reclaim.Status} used={reclaim.UsedBytes} limit={reclaim.Limit}");
+                    SaveCacheState(a.cache, run.CaseDirectory, "after-release");
+                    SavePressureUsage(store, run, "after-release");
                     EnterAndClose(a, run);
                 });
             }
             finally { ReleasePressure(helper, signals, cancel, acquisition); }
         }
 
-        private static Task<ContentAcquisitionResult> StartHeldTransfer(ContentRevisionIndexUnit unit, int schema,
-            ContentCacheStore store, CancellationToken token, out string payload)
+        private static void SavePressureUsage(ContentCacheStore store, PlayerProcessRun run, string stage)
+        {
+            var snapshot = store.Inspect();
+            File.WriteAllText(Path.Combine(run.CaseDirectory, stage + "-usage.txt"),
+                $"{Now()} used={snapshot.UsedBytes} reserved={snapshot.ReservedBytes} budget={snapshot.BudgetBytes}");
+        }
+
+        private static Task<ContentAcquisitionResult> StartHeldTransfer(ContentRevisionIndex index,
+            ContentCacheStore store, CancellationToken token, out string identity, out string payload)
         {
             var manifest = JsonUtility.FromJson<ContentTransportManifest>(
-                File.ReadAllText(Path.Combine(Required("CASE_DIR"), "manifests-b", unit.Name + ".json")));
-            var large = manifest.files.OrderByDescending(file => file.size).First();
-            Assert.That(large.size, Is.GreaterThan(1));
-            payload = unit.Identity + "/content/" + large.path;
+                File.ReadAllText(Path.Combine(Required("CASE_DIR"), "manifests-b", index.BootstrapUnit + ".json")));
+            identity = "pressure-holding-" + Guid.NewGuid().ToString("N");
+            manifest.revision = identity;
+            manifest.sourceFiles = Array.Empty<ContentSourceFile>();
+            var root = Path.Combine(Required("HOLD_ROOT"), identity);
+            var content = Directory.CreateDirectory(Path.Combine(root, "content"));
+            var bytes = new byte[64 * 1024 * 1024];
+            var file = Path.Combine(content.FullName, "payload.bin");
+            File.WriteAllBytes(file, bytes);
+            manifest.files = new[] { new ContentTransportFile { path = "payload.bin", size = bytes.LongLength, sha256 = Hash(file) } };
+            var manifestPath = Path.Combine(root, "transport.json");
+            File.WriteAllText(manifestPath, JsonUtility.ToJson(manifest), new UTF8Encoding(false));
+            payload = identity + "/content/payload.bin";
             var program = Required("HOLD_PROGRAM");
             var json = JsonUtility.ToJson(new ServerProgram { rules = new[] { new ServerRule { path = payload, stallAfterBytes = 1 } } });
             File.WriteAllText(program + ".arm", json);
@@ -163,31 +185,32 @@ namespace SampleGame.Tests.Editor.Build
             File.WriteAllText(Path.Combine(Required("CASE_DIR"), "holding-program.json"), json);
             var origin = ContentOrigins.Http("holding", new Uri(Required("HOLD_HTTP")),
                 TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(720), null);
-            var request = new ContentAcquisitionRequest(Set, Target, schema, CacheBudget, new ContentPin(unit.Identity, unit.ManifestSha256));
+            var request = new ContentAcquisitionRequest(Set, Target, index.RootSchemaVersion, CacheBudget, new ContentPin(identity, Hash(manifestPath)));
             return Task.Run(() => ContentAcquisition.AcquireAsync(request,
                 new[] { new ContentAcquisitionOrigin(origin, ContentOriginTrust.AcceptDeclared) }, store, token));
         }
 
-        private static void SetPressureBudget(Preparation a, Preparation b, Reservation held, ContentCacheStore store)
+        private static void SetPressureBudget(Preparation a, Preparation b, ContentRevisionIndexUnit leaseUnit, Reservation held, ContentCacheStore store)
         {
             var indexA = ReadIndex(a);
             var indexB = ReadIndex(b, "-b");
             long Physical(string path) => Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
             long BootstrapBytes(Preparation input, ContentRevisionIndex index)
                 => input.bootstrap.Sum(name => Physical(store.RevisionRoot(Set, index.FindUnit(name)!.Identity)));
-            var indexBytes = new FileInfo(store.RevisionIndexPath(Set, a.revision)).Length +
-                             new FileInfo(store.RevisionIndexPath(Set, b.revision)).Length;
-            var protectedBytes = checked(BootstrapBytes(a, indexA) + BootstrapBytes(b, indexB) + indexBytes);
-            var requestBytes = indexA.WithAncestors(new[] { a.unit }).Where(name => !a.bootstrap.Contains(name)).Sum(name =>
+            var indexBytes = Physical(Path.Combine(a.cache, "indexes"));
+            var leaseBytes = Physical(store.RevisionRoot(Set, leaseUnit.Identity));
+            var protectedBytes = checked(BootstrapBytes(a, indexA) + BootstrapBytes(b, indexB) + leaseBytes + indexBytes);
+            var requestBytes = indexA.Units.Where(unit => !a.bootstrap.Contains(unit.Name)).Sum(unit =>
             {
-                var manifest = Path.Combine(Required("CASE_DIR"), "manifests", name + ".json");
-                return checked(indexA.FindUnit(name)!.ContentBytes + new FileInfo(manifest).Length + 4096);
+                var manifest = Path.Combine(Required("CASE_DIR"), "manifests", unit.Name + ".json");
+                // The installed manifest and the index's cached copy are independently accounted.
+                return checked(unit.ContentBytes + 2 * new FileInfo(manifest).Length + 4096);
             });
             var limit = checked(protectedBytes + requestBytes);
-            Assert.That(protectedBytes + held.Bytes, Is.GreaterThan(limit), "The live reservation must exceed the request's admission margin.");
+            Assert.That(held.Bytes, Is.GreaterThan(limit), "The reservation alone must exceed the limit even after every candidate is reclaimed.");
             Assert.That(store.SetBudget(limit), Is.EqualTo(ContentRootWriteStatus.Written));
             File.WriteAllText(Path.Combine(Required("CASE_DIR"), "pressure-budget.txt"),
-                $"{Now()} protected={protectedBytes} indexBytes={indexBytes} requestEstimate={requestBytes} " +
+                $"{Now()} protected={protectedBytes} leaseBytes={leaseBytes} indexBytes={indexBytes} allRemainingUnitsEstimate={requestBytes} " +
                 $"reserved={held.Bytes} limit={limit} fallback={a.budget} installed={Physical(Path.Combine(a.cache, "installed"))}");
         }
 

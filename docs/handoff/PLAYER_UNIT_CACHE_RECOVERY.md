@@ -7,7 +7,7 @@
 - task: `s4-5c`
 - branch: `codex/s4-5c-player-cache`
 - implementation base commit: `c5bed5600d58bd177303e154fa95c8738988e0f1`
-- implementation head commit: `e6b7ee31b46bbce2c4afd4de5358bcf2ca773cd4`
+- implementation head commit: `この票を含む commit`
 - A3 凍結記録: owner（依頼者）の 2026-12-30 の指示「それ終わったら凍結しよ」に基づき、§5.6 の5件を反映した revision 6 を凍結。B 出口に限り §5 の `BuildPlayable`・`CopyUnitPlayer`・`PublishA` と完全修飾名 `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.BExitSmoke` の Explicit leaf を許可する。B 出口 45 分、判定 C 175 分の合計上限 220 分を承認範囲に含める。実機観測は B/C で取得する。
 - risk: `high`（永続する保持の所有者、別 process と並行する回収、アプリ起動の寿命）
 - owner: root
@@ -16,7 +16,7 @@
 - harvest to: [起動契約 §4.7](../../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[cache 契約](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)、親 program §8。要求側の容量不足で保持主体と `required`／`available` の値を読めるようにする後続入力は、Phase D で [親 program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U11 (n) に追記する。
 - Phase A snapshot: 本 HANDOFF の A3 revision 6 凍結コミット。固定 SHA は PR #388 の状態ブロックと B への引継ぎで渡す。A3 の凍結入力に Git 外の補助ファイルはない。A2 の入力と結果は §5.1。
 - Phase B result snapshot: §6。観測成立回の取得案内は `s4-5c/phase-b-exit-screen.json`、試行1・2の取得案内は `s4-5c/phase-b-exit.json`。両方とも同一 Windows PC の私有引継ぎ先にローカル固定済み（未昇格）。判定 evidence bundle と C' blind bundle は未生成。
-- 引継ぎ票: 次の担当は発見 C と独立実装レビュー。発見 C は Draft PR #388 の状態ブロックで実装 head と票を含む commit を照合し、凍結時の §0–§5 と今回の §6 を読む。Windows 同一 PC の担当が §6 の取得案内で B 出口の原記録を確認する。独立担当には所定の blind 入力を渡す。正式な時間上限、再起動後の回収と全 AC の判定は §5 に従い判定 C で実施する。
+- 引継ぎ票: 次の担当は修正差分の再確認。進行役は Draft PR #388 の状態ブロックを新しい implementation head に更新する。凍結時の §0–§5 と今回の §6 を読み、正式な時間上限、再起動後の回収と全 AC の判定は §5 に従い判定 C で実施する。
 
 ## 1. 目的と対象外
 
@@ -280,6 +280,9 @@ owner の追加指示を revision 5 に反映した。Title 自動クリック�
 | [RunId の事前検査](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093542580) | Harness と server の共通形式と予約名を整理し、`-DryRun` および build・publish の前に検査。 |
 
 ## 6. Phase B 実装結果・動作確認
+
+- Pressure fixture の B 適応: B の `Season_Spring` を取得済みの回収候補、B の `InGameScene` を read lease の対象とし、別 identity の合成 payload を専用 loopback root から 1 byte で停止する。上限は A の全未取得単位と保護済みデータ・索引の管理量を含め、予約単独でも上限を超えることを検査する。同一 Request batch の容量拒否と登録 0、保持前後の reservation・cache・使用量を記録する。製品コードと A/B publish は変更しない。
+- 検証: contract-audit エラー 0、docs-audit エラー 0（既存警告 7）。Unity batch、BExitSmoke、T1/T3、ゲーム操作は未実施。Pressure の実行と合成配信・解除後の成立は未確認。
 
 - 担当: Codex（GPT-6 系、OpenAI）。開始時に Draft PR #388 の branch、凍結 SHA `5cae3dc986f25efc8b5035ee2d75852fa527fd85`、§0 の base、owner 承認、A3 revision 6 と次担当 B を照合した。
 - 実装: Windows の単位 Playable で初回 Scene の同一個体・受入中 session・取消を確認し、最新の登録単位で成功根を同期保存する。`Written` の時だけ store の `Trim` を worker で行い、main thread に戻って結果を記録し、受付中なら先読みへ進む。保持理由と末尾の観測状態を internal の型付き値で渡す。T1 fixture、`s45c-player-cache.ps1` と T3 の Explicit case を追加した。
