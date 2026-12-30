@@ -36,9 +36,9 @@ function Svn { param([string]$Folder, [string[]]$Arguments) (Invoke-Process 'svn
 
 # ---- 両 VCS に共通の操作。どちらでも同じ素材と同じ編集を置き、同じ期待で比べる。 ----
 
-# Files は最初の版のパス、Old は最初の定義の paths。Out は、それで取得した作業コピー。
+# Files は最初の版のパス、Old は最初の定義の paths。Out は、それで取得した作業コピー。Base は、SVN で素材を置く、repository の中のフォルダ。
 function New-UpdateCase {
-    param([string]$Vcs, [string[]]$Files, [string[]]$Old, [switch]$NoCheckout)
+    param([string]$Vcs, [string[]]$Files, [string[]]$Old, [switch]$NoCheckout, [string]$Base = '')
     $folder = Join-Path $TestRoot ('c' + [Guid]::NewGuid().ToString('N').Substring(0, 6)); [void][IO.Directory]::CreateDirectory($folder)
     $case = [pscustomobject]@{ Vcs = $Vcs; Folder = $folder; Origin = Join-Path $folder 'origin'; Url = ''; Seed = Join-Path $folder 'seed'; Out = Join-Path $folder 'out'; Material = @{} }
     $case.Url = Get-FileUrl $case.Origin
@@ -47,7 +47,11 @@ function New-UpdateCase {
         $null = Git $folder @('init', '-q', '-b', 'main', $case.Seed); $null = Git $case.Seed @('remote', 'add', 'origin', $case.Url)
         [IO.File]::WriteAllText((Join-Path $case.Seed '.gitattributes'), "*.psd filter=lfs diff=lfs merge=lfs -text`n")
     }
-    else { $null = Invoke-Process 'svnadmin' @('create', $case.Origin); $null = Svn $folder @('checkout', '-q', $case.Url, $case.Seed) }
+    else {
+        $null = Invoke-Process 'svnadmin' @('create', $case.Origin)
+        if ($Base) { $case.Url += '/' + (@($Base.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'); $null = Svn $folder @('mkdir', '-q', '--parents', '-m', 'base', $case.Url) }
+        $null = Svn $folder @('checkout', '-q', $case.Url, $case.Seed)
+    }
     Publish-Origin $case { param($wc) foreach ($path in $Files) { Set-Origin $case $path $path } } $Old
     if (-not $NoCheckout) { Assert-Success (Invoke-Checkout (Join-Path $case.Seed 'def/art.json') r p $case.Out) }
     $case
@@ -415,18 +419,159 @@ Invoke-Case 'AC4 svn 版の混在・消した物・競合' -Judged {
     Enter-Check '混在と数えない'; $null = Assert-Updated $case $before $newFiles
 }
 
+Invoke-Case 'AC4 svn 消した物の位置に、別の人がフォルダごと別の物を置いた' -Judged {
+    # コピーか改名で置かれたフォルダの中は、最後に変わった版が古いままで、一覧の版だけでは気付けない。
+    $odd = 'odd 1/素材 %41@2'; $spare = 'spare/deep/roof.bin', 'spare/gone.bin', 'spare/models/gone.bin', 'spare/models/house.fbx'
+    foreach ($shape in @{ Gone = 'town/models/deep'; Put = 'town/models/deep'; From = 'spare/deep'; Lack = @('town/models/deep/roof.bin') }, @{ Gone = 'town/models/gone.bin'; Put = 'town/models'; From = 'spare/models'; Lack = @('town/models/gone.bin') },
+        @{ Gone = 'town/models/gone.bin'; Put = 'town'; From = 'spare'; Lack = @('town/models/gone.bin') }, @{ Gone = "$odd/gone.bin"; Put = $odd; From = 'spare'; Lack = @("$odd/gone.bin") }) {
+        Enter-Setup "$($shape.Gone) を消した後の $($shape.Put)"; $case = New-UpdateCase svn ($basic + $spare + "$odd/gone.bin" + "$odd/keep.bin") ($old + 'odd 1/') -Base '本線 %20/art'; $out = $case.Out
+        $target = { param($Path) $Path.Contains('@') ? "$Path@" : $Path }
+        $null = Svn $out @('rm', '-q', (& $target $shape.Gone)); $null = Svn $out @('commit', '-q', '-m', 'gone'); $null = Svn $case.Seed @('update', '-q')
+        Publish-Origin $case { if ($shape.Put -cne $shape.Gone) { $null = Svn $case.Seed @('rm', '-q', (& $target $shape.Put)) }; $null = Svn $case.Seed @('mv', '-q', $shape.From, $shape.Put) }
+        $put = Get-WorkState $case.Seed svn; Assert-Set @() @($shape.Lack | Where-Object { -not $put.Paths.ContainsKey($_) -or $put.Paths[$_] -ceq (Get-Sha256 $case.Material[$_]) }) '準備: 同じパスに、違う中身の物が在る'
+        $null = Assert-Refused $case "取得元で消えたか変わっています: .*$([regex]::Escape($shape.Lack[0])).*svn update --ignore-externals を実行"
+        Enter-Setup '更新する'; Sync-Work $case; $before = Get-WorkState $out svn; $lack = @($put.Paths.Keys | Where-Object { -not $_.EndsWith('/') -and $_ -cmatch '^(town/models|odd 1)/' -and -not $before.Paths.ContainsKey($_) })
+        foreach ($path in $lack) { $case.Material[$path] = [IO.File]::ReadAllBytes((Join-Path $case.Seed $path)) }
+        Enter-Check '更新した後'; $null = Assert-Updated $case $before $lack
+        Assert-Set @($shape.Lack | ForEach-Object { "$_ $($put.Paths[$_])" }) @($shape.Lack | ForEach-Object { "$_ $((Get-WorkState $out svn).Paths[$_])" }) '今の取得元の中身'
+    }
+}
+
+Invoke-Case 'AC4 svn 取得元が進んでいても、足すパスが変わっていなければ広がる' -Judged {
+    $odd = 'odd 1/素材 %41@2'; $case = New-UpdateCase svn ($basic + 'forest/models-old/x.bin' + "$odd/a.bin" + "$odd/a.bin2" + 'odd 1/素材 A@2/a.bin') $old -Base '本線 %20/art'; $out = $case.Out
+    Publish-Origin $case $null ($new + "$odd/a.bin"); Sync-Work $case; $before = Get-WorkState $out svn
+    # 名前の似た隣、共通の親の property、手元に在る物の変更、選択の外の削除・改名。どれも、足すパスの中身を変えない。
+    Publish-Origin $case {
+        $null = Svn $case.Seed @('rm', '-q', 'forest/models-old', 'forest/readme.bin', "$odd/a.bin2@", 'odd 1/素材 A@2@'); $null = Svn $case.Seed @('mv', '-q', 'town/audio', 'town/models2')
+        $null = Svn $case.Seed @('propset', '-q', 'note', 'x', 'town', 'forest', 'forest/models', 'odd 1'); Set-Origin $case 'town/models/house.fbx' 'theirs'; Set-Origin $case 'far/away.bin' 'theirs'
+    }
+    Assert-Set $before.Status (Get-WorkState $out svn).Status '準備: 作業コピーは進めていない'
+    Enter-Check '広がる'; $null = Assert-Updated $case $before ($newFiles + "$odd/a.bin")
+    Enter-Setup '更新する'; Sync-Work $case; Enter-Check '更新の後'; $null = Assert-Updated $case (Get-WorkState $out svn) @()
+}
+
+# changelist の名前 → ファイル。status の行の並びだけでは、どの changelist に在るかが分からない。
+function Get-ChangeList { param([string]$Root) foreach ($list in ([xml](Svn $Root @('status', '--xml'))).SelectNodes('/status/changelist')) { foreach ($entry in $list.SelectNodes('entry')) { "$($list.GetAttribute('name')): $($entry.GetAttribute('path').Replace('\', '/'))" } } }
+
+Invoke-Case 'AC2 svn changelist に入れた編集が変わらない' -Judged {
+    $case = New-UpdateCase svn $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case
+    Write-Content $out 'town/models/house.fbx' (New-Content 'mine'); foreach ($path in 'town/models/added.bin', 'town/added.bin') { Write-Content $out $path (New-Content $path); $null = Svn $out @('add', '-q', $path) }
+    $null = Svn $out @('changelist', '-q', 'ignore-on-commit', 'town/models/house.fbx', 'town/models/added.bin', 'town/models/deep/roof.bin'); $null = Svn $out @('changelist', '-q', '後で', 'town/added.bin', 'town/models/gone.bin', 'town/models/old.bin')
+    $null = Svn $out @('rm', '-q', '--keep-local', 'town/models/gone.bin'); [IO.File]::Delete((Join-Path $out 'town/models/gone.bin')); $null = Svn $out @('mv', '-q', 'town/models/old.bin', 'town/models/renamed.bin')
+    $before = Get-WorkState $out svn; $lists = @(Get-ChangeList $out)
+    Assert-Set @() @(@('ignore-on-commit: town/models/house.fbx', 'ignore-on-commit: town/models/added.bin', '後で: town/added.bin') | Where-Object { $_ -cnotin $lists }) '準備: 編集が changelist に在る'
+    Enter-Check '広げる'; $null = Assert-Updated $case $before $newFiles; Assert-Set $lists @(Get-ChangeList $out) 'changelist の中身'
+    $null = Assert-Updated $case (Get-WorkState $out svn) @(); Assert-Set $lists @(Get-ChangeList $out) '2 回目の後の changelist の中身'
+}
+
+Invoke-Case 'AC4 svn changelist の中の欠け・版の混在・競合・残した物を見落とさない' -Judged {
+    $case = New-UpdateCase svn $basic $old; $out = $case.Out; Publish-Origin $case $null ('forest/models/', 'town/*', 'shared/colors.ase'); Sync-Work $case
+    $null = Svn $out @('changelist', '-q', 'mine', 'town/models/old.bin', 'town/models/gone.bin'); [IO.File]::Delete((Join-Path $out 'town/models/old.bin'))
+    $result = Assert-Refused $case '(?s)登録せずに消した.*town/models/old\.bin'; Invoke-Shown @(Get-ShownCommand $result 'svn revert*')[0]
+    Enter-Setup '版の混在'; Write-Content $out 'town/models/old.bin' (New-Content 'mine'); $null = Svn $out @('commit', '-q', '-m', 'mine', '--keep-changelists', 'town/models/old.bin'); $null = Assert-Refused $case '違う版の物が混ざっています'
+    Enter-Setup '競合'; Sync-Work $case; $null = Svn $case.Seed @('update', '-q'); Write-Content $out 'town/models/old.bin' (New-Content 'again'); Publish-Origin $case { Set-Origin $case 'town/models/old.bin' 'theirs' }; Sync-Work $case
+    Assert-Set @('mine: town/models/gone.bin', 'mine: town/models/old.bin') @(Get-ChangeList $out | Where-Object { $_ -cmatch '(gone|old)\.bin$' }) '準備: changelist の中で競合している'
+    $null = Assert-Refused $case '競合が残っています: town/models/old\.bin'
+    Enter-Setup '解決する'; $null = Svn $out @('resolve', '-q', '--accept', 'working', 'town/models/old.bin'); $before = Get-WorkState $out svn
+    Enter-Check '残した物'; $result = Assert-Updated $case $before $newFiles
+    Assert-Set ($oldFiles | Where-Object { $_.StartsWith('town/') }) (Get-Section $result '今の定義では選ばれないが') '残した物の表示'
+}
+
+Invoke-Case 'AC4 svn 別の種類の物に置き換えた時の案内で、中の物が消えない' -Judged {
+    $case = New-UpdateCase svn $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case; $clean = Get-WorkState $out svn
+    # ファイルの位置にフォルダ、フォルダの位置にファイル。changelist に入れた物も同じ。
+    $null = Svn $out @('changelist', '-q', 'mine', 'town/models/gone.bin'); foreach ($path in 'town/models/old.bin', 'town/models/gone.bin') { [IO.File]::Delete((Join-Path $out $path)); Write-Content $out "$path/work.bin" (New-Content "work $path") }
+    [IO.Directory]::Delete((Join-Path $out 'town/models/deep'), $true); Write-Content $out 'town/models/deep' (New-Content 'work deep')
+    $before = Get-WorkState $out svn; Assert-Set @('~       town/models/deep', '~       town/models/gone.bin', '~       town/models/old.bin') @($before.Status | Where-Object { $_[0] -ceq '~' }) '準備: 置き換わっている'
+    $result = Assert-Refused $case '別の種類の物'
+    foreach ($command in Get-ShownCommand $result) { $null = Invoke-Process ([Environment]::ProcessPath) @('-NoProfile', '-Command', $command) -AllowFailure }
+    Assert-WorkState $before (Get-WorkState $out svn) @{} '案内に出たコマンドを順に実行した後'
+    Assert-Set @('town/models/deep', 'town/models/gone.bin', 'town/models/old.bin') @([regex]::Matches($result.Err, '(?m)^  (\S+) : 別の種類の物が置かれている。.*別の場所へ移して') | ForEach-Object { $_.Groups[1].Value }) '名指しした物'
+    Enter-Setup '案内のとおりに移す'; $away = [IO.Directory]::CreateDirectory((Join-Path $case.Folder 'away')).FullName
+    foreach ($name in 'old.bin', 'gone.bin', 'deep') { [IO.Directory]::Move((Join-Path $out "town/models/$name"), (Join-Path $away $name)) }
+    $result = Assert-Refused $case '登録せずに消した'; $commands = @(Get-ShownCommand $result 'svn revert*'); Assert ($commands.Count -eq 3) "戻す案内: $commands"; foreach ($command in $commands) { Invoke-Shown $command }
+    Assert-Set @('deep', 'gone.bin/work.bin', 'old.bin/work.bin') (Get-WorkingFile $away).Keys '移した物が残っている'
+    $after = Get-WorkState $out svn; Assert-Set @($clean.Paths.Keys | ForEach-Object { "$_ $($clean.Paths[$_])" }) @($after.Paths.Keys | ForEach-Object { "$_ $($after.Paths[$_])" }) '戻した後'
+    $null = Assert-Updated $case $after $newFiles
+}
+
+Invoke-Case 'AC3 svn 広げるフォルダ自身か親が、削除・改名の予定に在る時に止まる' -Judged {
+    # どれも、足すファイルが 0 件の拡大。広げるフォルダより上の予定は止め、前の範囲の中だけの予定は止めない。
+    foreach ($shape in @{ Old = 'a/b/'; New = 'a/'; Do = @('rm', '-q', 'a'); Name = 'a' }, @{ Old = 'a/b/'; New = 'a/'; Do = @('mv', '-q', 'a', 'z'); Name = 'a' }, @{ Old = 'a/b/c/'; New = 'a/b/'; Do = @('rm', '-q', 'a'); Name = 'a' },
+        @{ Old = 'a/b/c/'; New = 'a/'; Do = @('rm', '-q', 'a/b'); Name = 'a/b' }, @{ Old = 'a/b/c/x.bin'; New = 'a/b/c/*'; Do = @('rm', '-q', 'a/b/c'); Name = 'a/b/c' },
+        @{ Old = 'a/b/c/'; New = 'a/'; Do = @('rm', '-q', 'a/b/c'); Name = '' }, @{ Old = 'a/b/c/'; New = 'a/'; Do = @('mv', '-q', 'a/b/c', 'a/b/moved'); Name = '' }) {
+        Enter-Setup "$($shape.Old) から $($shape.New)、$($shape.Do)"; $case = New-UpdateCase svn ($basic + 'a/b/c/x.bin') ($old + $shape.Old); $out = $case.Out; Publish-Origin $case $null ($old + $shape.New); Sync-Work $case
+        $start = Get-WorkState $out svn; $null = Svn $out $shape.Do; $before = Get-WorkState $out svn
+        if ($shape.Name) {
+            $null = Assert-Refused $case "(?m)^  $($shape.Name) : 手元で追加・削除・改名の予定に在る"
+            Enter-Setup '予定を戻す'; $null = Svn $out @('revert', '-q', '-R', '.'); if ([IO.Directory]::Exists((Join-Path $out 'z'))) { [IO.Directory]::Delete((Join-Path $out 'z'), $true) }
+            $before = Get-WorkState $out svn; Assert-WorkState $start $before @{} '予定を戻した後'
+        }
+        Enter-Check '広がる'; $result = Assert-Updated $case $before @(); Assert ($result.Out.Contains('足された範囲を、今の作業コピーへ入れました')) "表示: $($result.Out)"
+        Enter-Setup '取得元が進む'; $late = $shape.New.TrimEnd('*') + 'late.bin'; $before = Get-WorkState $out svn; Publish-Origin $case { Set-Origin $case $late 'late' }; Sync-Work $case
+        Enter-Check '通常の更新が効く'; Assert-WorkState $before (Get-WorkState $out svn) (Get-Hash $case @($late)) '通常の更新の後'
+    }
+}
+
 # 直した後にもう一度実行すると、最後まで入る。増分は、追加予定の部分集合に収まる。
 function Assert-Partial {
     param($Case, $Before, $After, [string[]]$Planned, [string[]]$Damaged = @())
-    $marks = @($Damaged | ForEach-Object { " M $_" })
-    # SVN は、置いた後で登録の前に止められると、足すファイルを未管理で残す。lock や incomplete と同じ、途中の印である。
-    if ($Case.Vcs -ceq 'svn') { $marks += @($After.Status | Where-Object { $_.StartsWith('?       ') } | Where-Object { $path = $_.Substring(8); $path -cin $Planned -or @($Planned | Where-Object { $_.StartsWith("$path/", [StringComparison]::Ordinal) }).Count }) }
-    $lines = @($After.Status | Where-Object { $_ -cnotin $marks -and $_ -cnotmatch '^(!  |..L)' })
+    $isSvn = $Case.Vcs -ceq 'svn'; $marks = @($Damaged | ForEach-Object { $isSvn ? "M       $_" : " M $_" })
+    # 足すパスへ至るフォルダ。途中で止められた時に、印が付き、新しく現れてよいのは、ここだけである。
+    $toward = [Collections.Generic.HashSet[string]]::new([string[]]@('.'), [StringComparer]::Ordinal)
+    foreach ($path in $Planned) { for ($i = $path.LastIndexOf('/', $path.Length - 2); $i -gt 0; $i = $path.LastIndexOf('/', $i - 1)) { [void]$toward.Add($path.Substring(0, $i)) } }
+    $lines = @(foreach ($line in $After.Status) {
+            if ($line -cin $marks) { continue }
+            if ($isSvn -and $line.Length -gt 8) {
+                $path = $line.Substring(8); $rest = $line
+                # lock は、作業コピーの管理下の全フォルダに L で出る。ほかの列は、元の状態と比べる。
+                if ($line[2] -ceq [char]'L') {
+                    $rest = $line.Remove(2, 1).Insert(2, ' ')
+                    if (-not $rest.Substring(0, 8).Trim()) { if ($toward.Contains($path) -or $Before.Paths.ContainsKey("$path/")) { continue }; $rest = $line }
+                }
+                # incomplete は、広げている最中のフォルダだけに出る。
+                if ($rest.StartsWith('!       ') -and $toward.Contains($path)) { continue }
+                # 置いた後で登録の前に止められた、取得元と同じ中身のファイル。未管理のフォルダは、写しの時に中のファイルへ開いてある。
+                if ($rest.StartsWith('?       ') -and $path -cin $Planned -and -not $Before.Paths.ContainsKey($path) -and $After.Paths[$path] -ceq (Get-Sha256 $Case.Material[$path])) { continue }
+                $line = $rest
+            }
+            $line
+        })
     Assert-Set @($Before.Paths.Keys | ForEach-Object { "$_ $($Before.Paths[$_])" }) @($Before.Paths.Keys | ForEach-Object { "$_ $($After.Paths[$_] ?? '無し')" }) '途中の失敗: 元の状態のパスと SHA-256'
     Assert-Set $Before.Status $lines '途中の失敗: status と staged'
-    $more = @($After.Paths.Keys | Where-Object { -not $Before.Paths.ContainsKey($_) -and -not $_.EndsWith('/') })
-    Assert-Set @() @($more | Where-Object { $_ -cnotin $Planned }) '途中の失敗: 予定に無い増分'
+    $more = @($After.Paths.Keys | Where-Object { -not $Before.Paths.ContainsKey($_) })
+    Assert-Set @() @($more | Where-Object { $_ -cnotin $Planned -and -not ($_.EndsWith('/') -and $toward.Contains($_.TrimEnd('/'))) }) '途中の失敗: 予定に無い増分'
+    $more = @($more | Where-Object { -not $_.EndsWith('/') })
     Assert-Set @() @($more | Where-Object { $_ -cnotin $Damaged -and $After.Paths[$_] -cne (Get-Sha256 $Case.Material[$_]) }) '途中の失敗: 破損と記録していない、中身の違う増分'
+}
+
+Invoke-Case 'AC5 途中の状態の比較は、予定に無い物を途中の印と読まない' -Judged {
+    # 比較そのものの検査。強制終了で実際に出た形を通し、それに 1 つ足した形を違反にする。
+    $good = New-Content 'good'; $case = [pscustomobject]@{ Vcs = 'svn'; Material = @{ 'top/many/a.bin' = $good; 'top/many/in/b.bin' = $good } }; $planned = 'top/many/a.bin', 'top/many/in/b.bin'
+    $state = { param($Paths, $Status) [pscustomobject]@{ Paths = $Paths; Status = @($Status) } }; $same = Get-Sha256 $good
+    $old1 = @{ 'top/' = 'フォルダ'; 'top/keep/' = 'フォルダ'; 'top/keep/k.bin' = 'k' }; $before = & $state $old1 @('M       top/keep/k.bin', ' M      top/keep')
+    $marks = '  L     .', '! L     top', ' ML     top/keep', '! L     top/many', 'M       top/keep/k.bin', '?       top/many/a.bin'; $grown = $old1 + @{ 'top/many/' = 'フォルダ'; 'top/many/a.bin' = $same }
+    Enter-Check '実際に出る形'; Assert-Partial $case $before (& $state $grown $marks) $planned
+    foreach ($bad in @{ Line = '!       top/keep' }, @{ Line = '!       top/keep/k.bin' }, @{ Line = '!       top/many/in/b.bin' }, @{ Line = '! L     else' }, @{ Line = '  L     else' }, @{ Line = '?       top/other.bin' }, @{ Line = 'D L     top/keep' },
+        @{ Paths = @{ 'else/' = 'フォルダ' } }, @{ Paths = @{ 'top/many/empty/' = 'フォルダ' } }, @{ Line = '?       top/many/in/b.bin'; Paths = @{ 'top/many/in/' = 'フォルダ'; 'top/many/in/b.bin' = 'broken' }; Damaged = @('top/many/in/b.bin') }) {
+        $paths = $grown + ($bad['Paths'] ?? @{}); $lines = $marks + @($bad['Line'] | Where-Object { $_ }); $message = Get-Message { Assert-Partial $case $before (& $state $paths $lines) $planned @($bad['Damaged'] | Where-Object { $_ }) }
+        $name = $bad['Line'] ?? @($bad['Paths'].Keys)[0]; Assert ($message -and $message.StartsWith('途中の失敗: ')) "違反にしない: $name"
+    }
+    $script:AssertFailed = $false
+}
+
+Invoke-Case 'AC5 git 手元で編集した LFS のファイルを、実体が無いと言わない' -Judged {
+    $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case; $path = 'town/models/house.psd'
+    # assume-unchanged を付けると、編集していても status に出ない。
+    $null = Git $out @('update-index', '--assume-unchanged', $path); Write-Content $out $path (New-Content 'mine' 900); $before = Get-WorkState $out git
+    Assert-Set @() @($before.Status | Where-Object { $_.Contains($path) }) '準備: 編集が status に出ない'
+    Enter-Check '編集を残したまま広げる'; $result = Invoke-Update $case; foreach ($command in Get-ShownCommand $result) { Invoke-Shown $command }
+    Assert ((Get-WorkState $out git).Paths[$path] -ceq $before.Paths[$path]) "案内に出たコマンドを順に実行した後に、編集が消えた: $($result.Err)"
+    Assert-Success $result; Assert-WorkState $before (Get-WorkState $out git) (Get-Hash $case $newFiles); $null = Assert-Updated $case (Get-WorkState $out git) @()
+    # 中身が pointer の文なら、印が在っても実体の欠けである。
+    Enter-Setup '実体の欠け'; Write-Content $out $path ([Text.Encoding]::UTF8.GetBytes((Git $out @('cat-file', 'blob', "HEAD:$path"))))
+    Enter-Check '実体の欠けを見つける'; $result = Invoke-Update $case; Assert ($result.ExitCode -ne 0 -and $result.Err -match "LFS の実体が入っていません: $path") "終了 $($result.ExitCode): $($result.Err)"
+    foreach ($command in Get-ShownCommand $result) { Invoke-Shown $command }; Assert ((Get-WorkState $out git).Paths[$path] -ceq (Get-Sha256 $case.Material[$path])) '実体が戻らない'
 }
 
 Invoke-Case 'AC5 git 取得元に届かない・LFS の実体が無い・1 個が書けない' -Judged {
@@ -499,7 +644,7 @@ foreach ($vcs in 'git', 'svn') {
         for ($i = 0; $i -lt $tree.Count; $i++) { foreach ($item in $all) { if ($item.ParentProcessId -eq $tree[$i] -and -not $tree.Contains($item.ProcessId)) { $tree.Add($item.ProcessId) } } }
         $alive = @(foreach ($id in $tree) { try { [Diagnostics.Process]::GetProcessById($id) } catch { } }); $process.Kill($true); foreach ($item in $alive) { $item.WaitForExit() }; $watcher.Dispose()
         $after = Get-WorkState $out $vcs; $placed = @($many | Where-Object { $after.Paths.ContainsKey($_) }); $damaged = @($placed | Where-Object { $after.Paths[$_] -cne (Get-Sha256 $case.Material[$_]) })
-        Write-Record 'kill' ([ordered]@{ notified = -not $seen.TimedOut; placed = $placed.Count; planned = $many.Count; stoppedMidway = $placed.Count -gt 0 -and $placed.Count -lt $many.Count; damaged = $damaged; damageOccurred = $damaged.Count -gt 0; marks = @($after.Status | Where-Object { $_ -cmatch '^(!  |..L)' -or $_ -clike '*many/*.bin' }) })
+        Write-Record 'kill' ([ordered]@{ notified = -not $seen.TimedOut; placed = $placed.Count; planned = $many.Count; stoppedMidway = $placed.Count -gt 0 -and $placed.Count -lt $many.Count; damaged = $damaged; damageOccurred = $damaged.Count -gt 0; marks = @($after.Status | Where-Object { $_ -cmatch '^(! [ L]|..L)' -or $_ -clike '*many/*.bin' }) })
         Assert ($placed.Count -gt 0 -and $placed.Count -lt $many.Count) "準備: 途中で止まっていない（$($placed.Count) 件）"
         Enter-Check '止めた直後'; Assert-Partial $case $before $after $many $damaged
         $result = Invoke-Update $case; Assert ($result.ExitCode -ne 0 -and $result.Err -match 'lock が残って') "lock の案内: $($result.ExitCode) $($result.Err)"

@@ -207,7 +207,7 @@ function Set-QuietUpdate {
     }
 }
 
-# LFS の pointer を持つファイルのうち、実体が入っていない物を返す。
+# LFS の pointer を持つファイルのうち、中身が実体と違う物を返す。PointerOnly は、中身が pointer の文のままである事。
 # 実体の無い pointer のままでも git status は clean なので、status とは別に要る。
 function Get-LfsGap {
     param([Collections.Generic.Dictionary[string, string]]$Blobs, [string]$Root)
@@ -236,7 +236,9 @@ function Get-LfsGap {
         $pointer = $pointers[$Blobs[$path]]
         if (-not $pointer) { continue }
         $file = [IO.FileInfo]::new([IO.Path]::Combine($Root, $path))
-        if ($file.Length -ne $pointer.Size -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne $pointer.Oid) { $path }
+        if ($file.Length -eq $pointer.Size -and (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq $pointer.Oid) { continue }
+        $text = $file.Length -lt 1024 ? [IO.File]::ReadAllText($file.FullName) : ''
+        [pscustomobject]@{ Path = $path; PointerOnly = $text -cmatch '^version https://' -and $text -cmatch "(?m)^oid sha256:$($pointer.Oid)\r?$" }
     }
 }
 
@@ -247,7 +249,7 @@ function Get-LfsGapText {
 
 function Assert-GitCheckout {
     param([Parameter(Mandatory)]$Checkout, [Parameter(Mandatory)][string]$Area, [Parameter(Mandatory)][string]$SearchLimit)
-    $broken = @(Get-LfsGap $Checkout.Blobs $Area)
+    $broken = @(Get-LfsGap $Checkout.Blobs $Area | ForEach-Object Path)
     if ($broken.Count) { throw (Get-LfsGapText $broken) }
     $status = (Invoke-Git $Area @('status', '--porcelain', '-z', '--untracked-files=all') -SearchLimit $SearchLimit).Text
     if ($status) { throw "取得の直後の作業コピーに変更が在ります: $(@($status.Split([char]0) | Select-Object -First 10) -join '、')" }
@@ -443,7 +445,9 @@ function Invoke-GitUpdate {
         $item = $Update.Index[$path]
         if (-not $item.Submodule -and (-not $item.Hidden -or $added.Contains($path)) -and -not $changes.ContainsKey($path) -and [IO.File]::Exists([IO.Path]::Combine($root, $path))) { $blobs.Add($path, $item.Object) }
     }
-    $broken = @(if ($blobs.Count) { Get-LfsGap $blobs $root })
+    # assume-unchanged の付いた物は、編集していても status に出ない。今回足した物のほかは、中身が pointer の文の時だけ
+    # 実体の欠けとする。そうしないと、下の消すコマンドが、手元の編集を消す。
+    $broken = @(if ($blobs.Count) { Get-LfsGap $blobs $root | Where-Object { $_.PointerOnly -or $added.Contains($_.Path) } | ForEach-Object Path })
     if ($broken.Count) {
         throw (@((Get-LfsGapText $broken) + '直した後、ファイルごとに次の 2 つを順に実行し、もう一度 update を実行してください。') +
             @($broken | Select-Object -First 10 | ForEach-Object { "    $(Get-PathCommand Delete $root $_)"; "    $(Get-PathCommand Restore $root $_)" }) -join "`n")
