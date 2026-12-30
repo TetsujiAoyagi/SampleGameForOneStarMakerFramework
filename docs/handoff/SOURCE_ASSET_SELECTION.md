@@ -7,10 +7,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: A（revision 3 で凍結済み。次は B）
+- status: B（実装と動作確認まで完了。次は発見 C）
 - branch: `claude/source-asset-selection`
 - implementation base commit: `40c5cca914d7b882d4f692a6ba763ae1ed992fdd`（`develop`）
-- implementation head commit: 未固定
+- implementation head commit: `436318f9b2d5633b6b2931887aee646d443ab7f4`
 - A3 凍結記録: 承認者 owner（root）、2026-12-30（JST）、対象 revision 3（この行を含む commit）。根拠: 起草の会話で、owner が「作るものはそれでいい気がする」とし、定義を VCS で管理する事と `update` を次のスライスにする順番の提案に「その順番でいいので revision 3 にして それで凍結しよ」と答えた。外部計画レビューの 2 巡目は、revision 2（`7d3aef2d`）に凍結を妨げる指摘は無いとした。revision 2 との差は §5.1 の最後に在る
 - risk: `normal`。新規の作業コピーを作る外部ツールの、選択の形だけを足す。既存の作業コピーの変更・削除は持たない。
 - owner: root（依頼者）
@@ -18,7 +18,7 @@
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（使い方、設計の理由、後続）。[Editor program §7 の D-2 の段落](EDITOR_WORKFLOW_PROGRAM.md#7-owner-の判断) の状態を更新する。
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使い、同一 PC の各担当へ引き継ぐ。
-- 引継ぎ票: 次は Phase B の担当。task `source-asset-selection` の worktree と branch で、§4 を順に実装し、§5 の動作確認（AC6〜AC8）まで取る。Editor の操作の前に osm-unity-editor の skill を読む。Phase A へ差し戻す条件は §4 に在る。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
+- 引継ぎ票: 次は発見 C の担当（B と別の担当）。読む差分は `40c5cca9..436318f9`（この票を含む commit は、この file だけを変えた）。§5 の判定必須テストは、判定 C で GO 候補の head に対して流す。AC6〜AC8 は取り直さず、§6 の原記録と照合する。原記録は B と同じ PC に在り、この PC のパスを含むので commit も PR への添付もしない（場所は owner が知っている）。task `s5-e`、remote branch `codex/s5-e-pin-writer`、S5-e 本体の worktree には触らない。
 
 ## 1. 目的と対象外
 
@@ -318,7 +318,61 @@ A2 の後に、実測の K と、F の Library の観測を足し、AC7 の順�
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 実装: §4 の 1〜7 を順に行った。
+  - 設定の `version` 2（場所の雛形 `{変数}`、直下だけの `/*`、`optional`、`together`）。検証と値の展開は `Config.psm1`、選択の決定と期待するファイルの導出は `Selection.psm1`。
+  - Git の直下と任意の規則、SVN の深さ（直下は `files`、配下は `infinity`、浅い順）、文字数による引数の分割（上限 30,000 文字）。無い任意のパスは、結果に名指しで出す。
+  - `examples/sample-game.json`（42 パス）、README（書き方、定義の管理と配り方、SampleGame の例と bake の手順、設計の理由、後続）、テストの追加。
+- HANDOFF との差:
+  - 行数の見込みとの差: `Config.psm1` 312（見込み 230）、`Selection.psm1` 87（170）、`TestSupport.ps1` 289（240）、README 224（200）。設定の検証が `Config.psm1` に寄った。責務の分け方と依存の向きは §3 のまま。ほかの file は見込みの ±15% 以内。
+  - `SvnCheckout.psm1` の、名前から版を引く表を、大小文字を区別する形に変えた。大小文字だけが違う 2 つのパスを、同じ物として扱わないため。
+  - 既存のケースの期待の変更は、AC5 の例外の 1 件（未知の版を 2 から 3 へ）だけ。
+  - 動作確認の手順の差は、下の「検証経路の期待と違う観測」に書いた。
+- 未実行: 判定必須テストの判定 C での実行。Unity のバッチテストと Build（計画で「なし」）。
+- implementation head commit: `436318f9b2d5633b6b2931887aee646d443ab7f4`
+- Phase B 担当・モデル・ベンダー: 起草とは別の session、Claude Opus 5.6、Anthropic
+
+### 動作確認
+
+- 対象 head: `436318f9b2d5633b6b2931887aee646d443ab7f4`
+- 条件ごとの実行担当・環境・実行したコマンド: B の担当。Windows 11、PowerShell 7、Unity 6000.6.9f1、Git 2.56.1、SVN 1.15.0。取得元は対象 head の使い捨ての写し（Git LFS の実体つき）で、`sample-game.json` は `source` だけを差し替えた。
+  - テスト: §5 の 4 本を `-Record` つきで並列に実行。
+  - 取得: `source-assets.ps1 checkout -Config <差し替えた定義> -Role <職種> -Profile Spring/4_2 -Destination <新しい保存先>` を 5 職種。`lighting` は `Spring/5_2` も。
+  - AC6: `lighting` の Editor で、eval から `BuildOpenPlan` を呼んで書き出し、取得元の一覧と `plan` の選択に照合。必須のパスは、`Config.psm1` と `Selection.psm1` の関数で展開し、`git ls-tree -r -t` の一覧と照合。
+  - AC7: `unity open` で開き、eval で `Resolve`・`Open`、object を x に 0.25 動かして保存、`git status` と `git diff`。
+  - AC8 の後半: 編集を戻した `lighting` で、README の手順のとおりに焼いた。
+- 生の観測:
+  - テスト: Selection 18 件、Workspace 8 件、Git 23 件、Svn 14 件。失敗 0、終了コード 0。SVN の長い引数のケースは 95 パス、合計 39,140 文字で、分割後はどれも 30,000 文字以下。
+  - 取得: 6 回とも終了コード 0、status は clean。ファイル数は `environment` 4,792、`level` 4,795、`planner` 4,801、`vfx` 4,823、`lighting` 4,837。`lighting` の 4_2 と 5_2 は、ファイルの一覧が一致した。6 つとも `tools/SourceAssets/` のツールと `sample-game.json` が入っていた。
+  - AC6（Scene）: 216 か所 × 6 = 1,296 組。場所の一覧は取得元の Cell のフォルダと一致した。
+
+    | 職種 | 必須の Scene | 必須の欠け・重複 | 任意の Scene | 取得元に在る任意 | その欠け |
+    |---|---|---|---|---|---|
+    | Level（Full） | 216 | 0 | 0 | 0 | 0 |
+    | Level（Whitebox） | 216 | 0 | 0 | 0 | 0 |
+    | Environment | 432 | 0 | 0 | 0 | 0 |
+    | Lighting | 648 | 0 | 216 | 2 | 0 |
+    | Vfx | 648 | 0 | 216 | 1 | 0 |
+    | Planner | 216 | 0 | 216 | 1 | 0 |
+
+  - AC6（必須のパス）: 216 か所の延べで `environment` 7,992、`level`・`planner`・`vfx` 8,208、`lighting` 8,214。無い 0、種類の違い 0、ファイル 0 件 0。
+  - AC7: どの職種も compile error 0、必須の Scene の欠け 0、missing script 0。最初の `environment` は Library なしで開いた（約 6 分）。保存の後の差分は次の file だけで、`.meta` と Addressables の差分は無かった。
+
+    | 職種 | 開いた Scene | 保存の後の差分 |
+    |---|---|---|
+    | Level（Whitebox と Full。編集は Full） | Cell | `Spring_Cell_4_2.unity`、`Spring_Cell_4_2.asset`（体積と空の `_attachedAssets`） |
+    | Environment | Cell、Environment | `Spring_Environment_4_2.unity`、`Spring_Environment_4_2.asset`（同上） |
+    | Lighting | Cell、Environment、季節の Lighting、Cell の Lighting | `Spring_Lighting_4_2.unity` |
+    | Vfx | Cell、Environment、季節の Lighting、VFX | `Spring_VFX_4_2.unity`（位置と、`_unscaledTime: 0` の 1 行） |
+    | Planner | Whitebox の Cell、Events | `Spring_Events_4_2.unity` |
+
+  - AC8 の後半: 焼く直前に 7 つの Scene が開き、active は `Spring_Lighting`。焼いた後、4_2 の renderer 10 個（Cell 7、Environment 3）と 5_2 の 7 個（Cell 5、Environment 2）の全部に lightmap が割り当たり、lightmap は 4 枚、出力の場所は `Spring_Lighting/` のまま。Scene の差分は無く、`LightingData.asset` と `.exr` 4 枚が変わった。
+  - 保存先・状態: 原記録は B と同じ PC の使い捨ての作業場所に在る（commit も PR への添付もしない）。テストの記録の `head` は対象 head。
+- 検証経路の期待と違う観測と、B への差し戻し: B への差し戻しは無い。
+  - Editor を 2 列で並べて起動した時、終わらない Editor が残って 4 つになり、メモリの不足で eval が失敗した。この回の `environment`・`lighting`・`planner` の観測は使わず、そのうち 2 つの Editor は途中で止めた。その後、同時に 1 つだけで起動し直した。`level` の観測は並べて起動した回の物、`vfx` はその Editor が落ち着いてから取り直した物。Editor の起動は、計画の 5 回に対して 9 回になった。
+  - console のエラーは、`level` 5 件、`vfx` 3 件、`planner` 4 件、`environment` 3 件、`lighting` 1 件。log では全部が、eval の応答が 5 秒を超えたという Pipeline の記録だった。
+  - `level` は保存の後に、Scene がもう一度「未保存」の表示になった。その時の中身を別名で書き出すと、保存済みの file と同じだった。
+  - `.exr` のバイト列は変わったが（§5 の E では画素が同じ）、画素の差は最大でも 0.000005 未満だった（値の最大は 2.5）。
+- `未実施` の条件と理由・担当: なし
 
 ## 7. Phase C
 
