@@ -15,12 +15,11 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次は発見 C と独立レビュー。どちらも新しい session で、同じ implementation head を読む。動作確認は対象が無い（§5）ので置かない。
-  - 発見 C の作業: base から implementation head までの差分を、§2 の不変条件・受け入れ条件と §3 の責務マップに照らして読む。読む範囲は既定のとおり（§0〜§8。§5.1 は除く）。
-  - 独立レビューの入力: 固定した完全 diff と凍結した計画の blind 入力だけ。§6、発見 C の所見、PR は渡さない。
-  - 作業場所: implementation head か引き継ぐ commit の detached worktree でよい。この branch を別の worktree で二重に checkout しない。
-  - 必要な権限: 読むだけなら無し。判定 C は Unity テスト（sandbox 外の `tools/run-tests.ps1`。見張りは `tools/Harness/watch-unity-run.ps1`）。
-  - 停止規則: 阻害の指摘は B へ差し戻す。どちらのレビューにも未解決の阻害の指摘が無くなってから、判定 C（限定 run と P1・P2 の patch の run）へ進む。§6 の T1 は実装の担当の run なので、判定の証拠にしない。先行案の PR #265 は操作しない。
+  - 次は判定 C。実装に関わっていない新しい session が、implementation head の clean な detached worktree で流す。
+  - 作業: §5 の起点 filter の限定 run 1 本と、P1・P2 の patch の run。patch は判定の担当が言明から書き、branch に残さない。読む範囲は既定のとおり（§0〜§8。§5.1 は除く）。
+  - 判定の証拠にしない物: §6 の T1（実装の担当の run）。
+  - 必要な権限: Unity テスト（sandbox 外の `tools/Harness/watch-unity-run.ps1`）。
+  - 停止規則: 名指しの test が 1 件でも赤にならない patch、XML に無い表の test、`Passed` でない表の test が在れば NO-GO。GO なら、実装にも判定にも関わっていない担当が証拠を監査する。監査には §6〜§8 と PR を渡さない。
 
 ## 1. 目的と対象外
 
@@ -189,6 +188,28 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 
 ## 7. Phase C
 
+### 発見 C
+
+- 対象: base から implementation head までの完全 diff。担当は新しい文脈の subagent、Claude Opus 5.6（実装と同じ系列なので、共通の盲点がありうる）。
+- 阻害の指摘: なし。責務マップ・公開面・差し戻し条件・失敗経路・test の観測の対象は、凍結した計画と一致する。
+- P1・P2 の言明: 赤にならない理由は見つからなかった。P2 では、`Reset()` の後の 2 回目の計測でも確保を数える事を code からは確かめられないので、判定 C の P2 の run で見る。
+- 機械検査: `contract-audit` は errors 0・warnings 0。`docs-audit` は errors 0・warnings 8（検査 3 の、作業台の文書についての警告）。
+
+### 後続の入力（発見 C と独立レビューの突き合わせの後。どれも凍結条件・常時契約の違反ではない）
+
+| 内容 | 出した担当 | 扱い |
+|---|---|---|
+| `VfxRuntimeHost.cs:232` のコメントの理由が古い（文は偽ではない） | 両方 | 直さない。AC9 が名指しする 2 か所の外 |
+| `ToString()` が投げずに null か空を返す例外では、Unity ログに例外の型名が出ない | 両方 | 直さない。AC4 は投げた時だけを定める。識別の行は残る |
+| `ToString()` が投げる例外は、`MessagePackZLoggerFormatter` の保護が無く DebugStudio に届かない見込み（code の読みだけ。未実測） | 独立レビュー | 直さない。formatter の既存の弱点で、Unity ログは残る |
+| Unity 側の出力が投げた時に `ILogger` 側が残る事の test が無い。`UnityOnly` は共有の値だが `SetLogger` を持つ（呼ぶ code は無い） | 独立レビュー | 直さない |
+| Architecture 10.7 から、`Debug.LogError` の例外へ辿る案内が無い | 発見 C | Phase D の公開文書の確認で見る |
+| start の例外は今もそのフレームの `RunUpdate` を飛ばす | 発見 C | §1・§2 で対象外と凍結済み |
+
+- `develop` は取り込まない。先行分は `tools/SourceAssets` の 4 file だけで、この変更の file にも Unity の入力にも重ならない。衝突が出たら決め直す。
+
+### 判定 C
+
 未着手
 
 ### 全回帰ゲート
@@ -197,7 +218,14 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 未実施、証拠の監査 未実施
+- 状態: 独立レビュー 完了、証拠の監査 未実施
+
+### 独立レビュー
+
+- 入力: 凍結した計画、完全 diff（計画の file を除く）、T0・T1 の生の結果。PR、§6、発見 C の所見は渡していない。取得案内は進行役が持つ（ローカル固定済み、未昇格）。
+- 担当: 新しい文脈の subagent、Claude Opus 5.6（同じ系列なので、共通の盲点がありうる）。起動時の文脈に、進行役への依頼文と memory の索引が自動で入っていたと申告した（実装への所見は含まれない）。
+- 阻害の指摘: なし。後続の入力は §7 の表。
+- 見られなかった範囲: Unity の実行、Player の実機、ZLogger 本体。
 
 ## 9. Phase D
 
