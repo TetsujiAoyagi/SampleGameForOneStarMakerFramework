@@ -255,13 +255,14 @@ function Assert-PlaceFailure {
     }
 }
 
-# 結果の「取得元に無い（任意）」の下に並ぶパスを比べる。
+# 結果の「取得元に無い（任意）」の下に並ぶパスを比べる。Head を渡すと、その見出しの下を比べる。
 function Assert-AbsentNotice {
-    param($Result, [string[]]$Paths)
-    $lines = @($Result.Out -split "`r?`n"); $start = [Array]::IndexOf($lines, '取得元に無い（任意）:')
+    param($Result, [string[]]$Paths, [string]$Head = '取得元に無い（任意）:')
+    $lines = @($Result.Out -split "`r?`n"); $start = [Array]::IndexOf($lines, $Head)
     $shown = @(if ($start -ge 0) { for ($i = $start + 1; $i -lt $lines.Count -and $lines[$i].StartsWith('  '); $i++) { $lines[$i].Trim() } })
-    Assert-Set $Paths $shown '取得元に無い任意のパスの表示'
+    Assert-Set $Paths $shown "「$Head」の表示"
 }
+$script:SubmoduleHead = '取得元に在るが、submodule なので取得しない（任意）:'
 
 function Save-Config {
     param([string]$Folder, $Config)

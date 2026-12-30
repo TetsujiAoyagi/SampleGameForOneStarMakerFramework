@@ -113,6 +113,86 @@ Invoke-Case '空白・日本語・@ を含む名前' {
     if ($result.ExitCode -eq 0) { Assert-WorkingFile $other $case.Material @('素材/c.bin') } else { Assert-Failure $result '不足|svn' $other }
 }
 
+Invoke-Case '外部参照の注釈の行は、定義として表示しない' {
+    $case = New-SvnCase; $file = Join-Path $case.Folder 'externals'
+    $write = { param($Folder, $Text) [IO.File]::WriteAllText($file, $Text); $null = Svn (Join-Path $case.Seed $Folder) @('propset', 'svn:externals', '--encoding', 'UTF-8', '-F', $file, '.') }
+    Push-Change $case { & $write 'town/audio' "# 注釈 ^/vendor/kit old`n^/vendor/kit kit`n  # ^/vendor/kit indented`n`n"; & $write 'shared' "# ^/vendor/kit only`n" }
+    # 対照: SVN 自身も、字下げした物を含めて注釈と読み、kit だけを取る。
+    $plain = Join-Path $case.Folder 'plain'; $null = Svn $case.Folder @('checkout', '-q', "$($case.Url)/town/audio", $plain)
+    Assert-Set @('kit') @([IO.Directory]::GetDirectories($plain) | ForEach-Object { [IO.Path]::GetFileName($_) } | Where-Object { $_ -cne '.svn' }) '準備: SVN が取る外部参照'
+    $result = Invoke-Checkout (Save-Config $case.Folder (Get-PathConfig (Get-SvnSource $case) @('town/audio/', 'shared/'))) r p $case.Out; Assert-Success $result
+    Assert-ExternalNotice $result @('town/audio') '注釈を除いた外部参照の表示'
+    # 注釈だけなら、定義が在るとは言わない。
+    $other = Join-Path $case.Folder 'other'; $result = Invoke-Checkout (Save-Config $case.Folder (Get-PathConfig (Get-SvnSource $case) @('shared/'))) r p $other; Assert-Success $result
+    Assert (-not $result.Out.Contains('svn:externals')) "注釈だけなのに、定義が在ると表示した: $($result.Out)"
+}
+
+Invoke-Case 'Windows が返すエラー文を、文字化けさせずに示す' {
+    # 取得元のファイルを排他で開き、Windows の文を含む失敗を作る。文が英語の Windows では、直す前の code でも通る。
+    $case = New-SvnCase; $reason = [ComponentModel.Win32Exception]::new(32).Message; Write-Record 'reason' ([ordered]@{ text = $reason })
+    $held = [IO.File]::Open((Join-Path $case.Folder 'repo/db/current'), 'Open', 'Read', 'None')
+    try { $result = Invoke-Checkout (Save-Config $case.Folder (Get-PathConfig (Get-SvnSource $case) @('town/audio/'))) r p $case.Out } finally { $held.Dispose() }
+    Assert-Failure $result 'E720032' $case.Out
+    Assert ($result.Err.Contains($reason.Trim())) "Windows の文が読めない: $($result.Err)"
+    # Git は UTF-8 で書く。SVN に合わせて、こちらを化けさせない。
+    $text = & (Get-Module SvnCheckout) { (Invoke-ClientProcess git @('-C', '無い 素材', 'status') $args[0]).Error } $case.Folder
+    Assert ($text.Contains("'無い 素材'")) "Git の文が読めない: $text"
+}
+
+# この PC の中だけで動く svnserve。読む権限は file:/// では効かないので、authz を効かせる時に使う。
+function Invoke-WithServer {
+    param([string]$Folder, [scriptblock]$Body)
+    for ($try = 1; ; $try++) {
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+        $start = [Diagnostics.ProcessStartInfo]::new('svnserve'); $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+        foreach ($argument in '-d', '--foreground', '--listen-host', '127.0.0.1', '--listen-port', "$port", '-r', $Folder) { $start.ArgumentList.Add($argument) }
+        $server = [Diagnostics.Process]::Start($start)
+        try {
+            # つながるまで試す。ほかの process にポートを取られた svnserve は終わるので、別のポートでやり直す。
+            $ready = $false
+            while (-not $ready -and -not $server.HasExited) { try { [Net.Sockets.TcpClient]::new('127.0.0.1', $port).Dispose(); $ready = $true } catch [Net.Sockets.SocketException] { Write-Verbose $_.Exception.Message } }
+            if ($ready -and -not $server.HasExited) { return & $Body "svn://127.0.0.1:$port" }
+            if ($try -ge 5) { throw 'svnserve を起動できません。' }
+        }
+        finally { if (-not $server.HasExited) { $server.Kill(); $server.WaitForExit() }; $server.Dispose() }
+    }
+}
+
+Invoke-Case '読む権限の無いパスを名指しする' {
+    $case = New-SvnCase; $conf = Join-Path $case.Folder 'repo/conf'
+    [IO.File]::WriteAllText((Join-Path $conf 'svnserve.conf'), "[general]`nanon-access = read`nauthz-db = authz`n")
+    [IO.File]::WriteAllText((Join-Path $conf 'authz'), "[/]`n* = r`n[/trunk/forest]`n* =`n[/trunk/shared/other.ase]`n* =`n")
+    # ツールの設定は svn:// を受け付けないので、取得の関数を直に呼ぶ。
+    $item = { param($Path, $Optional) [pscustomobject]@{ Path = $Path; Kind = $Path.EndsWith('/') ? 'Folder' : 'File'; Name = $Path.TrimEnd('/'); Optional = $Optional } }
+    Invoke-WithServer $case.Folder {
+        param($Server)
+        $take = { param($Items) $area = [IO.Directory]::CreateDirectory((Join-Path $case.Folder ('a' + [Guid]::NewGuid().ToString('N').Substring(0, 6)))).FullName; Invoke-SvnCheckout ([pscustomobject]@{ Url = "$Server/repo/trunk" }) $Items $area }
+        $open = & $item 'town/audio/' $false; $none = & $item 'none/' $true
+        # 対照: 権限の無いパスを選ばなければ、同じ取得元から取れる。
+        $checkout = & $take @($none, $open); Assert-Set @('town/audio/bell.wav') $checkout.Files '読めるパスだけの取得'; Assert-Set @('none/') $checkout.Absent '無い任意'
+        # 無いパスが先に在ると、svn は「無い」と「権限が無い」の両方を書いて、XML の途中で止まる。
+        foreach ($items in @($none, $open, (& $item 'forest/' $false), (& $item 'shared/other.ase' $true)), @($open, (& $item 'shared/other.ase' $true), (& $item 'forest/' $false))) {
+            $message = Get-Message { & $take $items }
+            Assert ($message -match 'E170001' -and $message -match '読む権限の無いパス: ' -and $message.Contains('forest/') -and $message.Contains('shared/other.ase') -and -not $message.Contains('none/') -and -not $message.Contains('town/audio/')) "権限の無いパスだけを名指ししない: $message"
+        }
+    }
+    # https:// では番号が違う。HTTP の 403 と 401 に svn 1.15.0 が返した文を、クライアントの代わりに返して確かめる。
+    foreach ($reason in "svn: E175013: Access to '/repo/!svn/rvr/5/trunk/forest' forbidden", "svn: E215004: Authentication failed and interactive prompting is disabled; see the --force-interactive option`nsvn: E215004: No more credentials or we tried too many times.`nAuthentication failed") {
+        $message = Get-Message {
+            & (Get-Module SvnCheckout) {
+                param($Items, $Reason, $Area)
+                function Invoke-ClientProcess {
+                    param($Name, $Arguments)
+                    $denied = [bool]($Arguments -match '/(forest|shared/other\.ase)@5$')
+                    [pscustomobject]@{ ExitCode = [int]$denied; Text = $denied ? '<?xml version="1.0"?><info>' : '<?xml version="1.0"?><info></info>'; Error = $denied ? $Reason : '' }
+                }
+                Get-SvnListing 'https://example.invalid/repo/trunk' 5 $Items $Area
+            } @((& $item 'town/audio/' $false), (& $item 'forest/' $false), (& $item 'shared/other.ase' $true)) $reason $case.Folder
+        }
+        Assert ($message.Contains($reason.Substring(0, 12)) -and $message.EndsWith('読む権限の無いパス: forest/、shared/other.ase')) "https の番号で名指ししない: $message"
+    }
+}
+
 Invoke-Case '編集を commit できる' {
     $case = New-SvnCase; $null = Get-Example $case 'background/town'
     Set-Material $case $case.Out 'town/models/house.fbx' 'edited'

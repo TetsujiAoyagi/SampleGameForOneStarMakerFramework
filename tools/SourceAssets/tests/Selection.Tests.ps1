@@ -175,6 +175,39 @@ Invoke-Case '合わない場所の名前を拒む' {
     Assert-Set @('north/x_1/') @(Resolve-SourceSelection $settings named 'north/1').Path '辞書のプロパティと同じ名前の変数'
 }
 
+Invoke-Case '辞書のプロパティと同じ名前の職種・場所・グループ・パス' {
+    # 置き換える前の名前。1 種類ずつ、プロパティと同じ名前に替える。ほかの名前も並べ、同名の 1 個だけを読んだ時に分かるようにする。
+    $config = [ordered]@{
+        version = 2; source = $source; together = @{ role1 = @(, @('x/1', 'x/2')) }
+        roles = [ordered]@{ role1 = [ordered]@{ place1 = @('group1'); place2 = @('group2'); '{area1}/{cell}' = @('group3') }; role2 = @{ place2 = @('group2') } }
+        groups = [ordered]@{ group1 = @{ paths = @('path1', 'side.bin'); requires = @('group2') }; group2 = @{ paths = @('more/') }; group3 = @{ paths = @('{area1}/{cell}/') } }
+    }
+    $text = ConvertTo-Json $config -Depth 9; $file = Join-Path $TestRoot 'names.json'
+    $wrong = [Collections.Generic.List[string]]::new()
+    foreach ($name in 'Keys', 'Values', 'Count', 'Item', 'Comparer', 'Length', 'IsReadOnly', 'SyncRoot') {
+        foreach ($token in 'role1', 'place1', 'group1', 'path1', 'area1') {
+            $put = { param($Value) $Value.Replace($token, $name) }; $role = & $put 'role1'
+            [IO.File]::WriteAllText($file, (& $put $text))
+            $message = Get-Message {
+                $settings = Read-SourceAssetConfig $file
+                Assert-Set @((& $put 'path1'), 'side.bin', 'more/') @(Resolve-SourceSelection $settings $role (& $put 'place1')).Path '固定の名前'
+                Assert-Set @('x/1/', 'x/2/') @(Resolve-SourceSelection $settings $role 'x/1').Path '雛形と組'
+                Assert ((Get-Message { Resolve-SourceSelection $settings none place2 }).EndsWith("在るのは: $role, role2")) '在る職種の一覧'
+                $listed = (Get-Message { Resolve-SourceSelection $settings $role none }) -creplace '^.*在るのは: '
+                Assert-Set @((& $put 'place1'), 'place2', (& $put '{area1}/{cell}')) ($listed -split ', ') '在る場所の一覧'
+            }
+            if ($message) { $wrong.Add("$token を $name に: $(($message -split "`n")[0])") }
+        }
+        $message = Get-Message { [IO.File]::WriteAllText($file, $text.Replace('"together"', "`"$name`"")); Read-SourceAssetConfig $file }
+        if ($message -cne "設定 に未知の項目 '$name' が在ります。") { $wrong.Add("未知の項目 ${name}: $message") }
+    }
+    Assert (-not $wrong.Count) "読み違えた名前 $($wrong.Count) 件:`n  $($wrong -join "`n  ")"
+    # 報告された入口。職種とグループの名前が Keys の設定で、plan が選択を表示する。
+    [IO.File]::WriteAllText($file, $text.Replace('role1', 'Keys').Replace('group1', 'Keys'))
+    $result = Invoke-Tool @('plan', '-Config', $file, '-Role', 'Keys', '-Profile', 'place1'); Assert-Success $result
+    Assert ($result.Out -match 'path1\s+<- Keys/place1 > Keys' -and $result.Out -match 'more/\s+<- Keys/place1 > Keys > group2') "plan の表示: $($result.Out)"
+}
+
 Invoke-Case '雛形と変数の誤りを拒む' {
     foreach ($bad in '{a}{b}', 'x{a}', '{a', 'a}', '{}', '{a-b}', '{あ}', '{a}/', '/{a}', '{a}//{b}', '{{a}}') { Assert-Rejected (Get-KeyConfig $bad @('x/{a}/{b}/')) '設定名' "キー $bad" }
     Assert-Rejected (Get-KeyConfig '{a}/{a}' @('{a}/')) '同じ変数' '同じ変数のキー'

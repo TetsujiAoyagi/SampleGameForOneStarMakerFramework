@@ -479,6 +479,19 @@ Invoke-Case '無い必須・綴りの誤り・種類の違う任意を名指し�
     Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig (Get-GitSource $case) @('areas/*') @('areas/Kit/'))) r p $case.Out) '選択の規則.*areas/kit/' $case.Out
 }
 
+Invoke-Case 'submodule を指すパスは、無い物と分けて表示する' {
+    $case = New-GitCase { param($wc) $null = Git $wc @('update-index', '--add', '--cacheinfo', "160000,$('1' * 40),ext/Lib") }
+    Assert ((Git $case.Origin @('ls-tree', 'main', 'ext/Lib')).StartsWith('160000 commit ')) '準備: 取得元に submodule が無い'
+    $source = Get-GitSource $case; $named = 'ext/Lib', 'ext/Lib/', 'ext/Lib/*'
+    $result = Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig $source @('town/audio/') ($named + 'ext/none/' + 'ext/Lib2/'))) r p $case.Out; Assert-Success $result
+    Assert-AbsentNotice $result $named $SubmoduleHead; Assert-AbsentNotice $result @('ext/none/', 'ext/Lib2/')
+    Assert-WorkingFile $case.Out $case.Material @('town/audio/bell.wav')
+    # 必須のパスと、取得できる物が 1 つも無い選択は、今までどおり失敗する。理由だけが分かれる。
+    $other = Join-Path $case.Folder 'other'
+    Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig $source @('town/audio/', 'ext/Lib/'))) r p $other) 'ext/Lib/（取得元に在るが、submodule なので取得しない）' $other
+    Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig $source @() @('ext/Lib/', 'ext/none/'))) r p $other) '任意の物も含めて.*ext/none/、ext/Lib/（submodule なので取得しない）' $other
+}
+
 Invoke-Case '規則を選択へ読み戻す' {
     $module = Get-Module GitCheckout; $write = { param($Items) & $module { Get-RuleText $args[0] } $Items }
     $names = 'a', 'b c/素材', 'x[1]/y', 'q?/s*r', 'back\slash', '!not', '#hash', 'end ', 'a*/b'

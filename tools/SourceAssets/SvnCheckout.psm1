@@ -77,8 +77,15 @@ function Get-SvnListing {
     $options = 'info', '--non-interactive', '--xml', '-r', $Revision
     foreach ($targets in Split-Argument (@(Get-SvnProgram) + $options) @($Selection | ForEach-Object { "$(Join-SvnUrl $Root $_.Name)@$Revision" })) {
         # 存在しないパスは W170000 か W160013。残りの答えは返るので、無い物は一覧の不足として後で名指しする。
+        # ほかの失敗では、svn はそこで止まり、XML が閉じない。無いパスが先に在ると両方の番号が出るので、番号だけでは決めない。
         $result = Invoke-ClientProcess svn ($options + $targets) $Area
-        if ($result.ExitCode -ne 0 -and $result.Error -notmatch 'W170000|W160013') { throw "svn info が失敗しました（$(Get-ClientErrorSummary $result)）。" }
+        if ($result.ExitCode -ne 0 -and ($result.Error -notmatch 'W170000|W160013' -or -not $result.Text.TrimEnd().EndsWith('</info>'))) {
+            # 読む権限が無い時の番号。https:// の 403 は E175013、401 は E215004、svn:// は E170001。
+            # svn は、どのパスかを言わないか、最初の 1 つしか言わないので、1 つずつ聞き直す。
+            $code = 'E175013|E215004|E170001'
+            $denied = @(if ($result.Error -match $code) { $Selection | Where-Object { (Invoke-ClientProcess svn ($options + "$(Join-SvnUrl $Root $_.Name)@$Revision") $Area).Error -match $code } | ForEach-Object Path })
+            throw "svn info が失敗しました（$(Get-ClientErrorSummary $result)）。$(if ($denied.Count) { "読む権限の無いパス: $(@($denied | Select-Object -First 10) -join '、')" })"
+        }
         foreach ($entry in Get-XmlNode $result.Text '/info/entry') {
             $name = ''
             if (-not $names.TryGetValue([Uri]::UnescapeDataString((Get-NodeText $entry 'url')), [ref]$name)) { throw "svn info が、指定していない場所を返しました: $(Get-NodeText $entry 'url')" }
@@ -156,7 +163,8 @@ function Invoke-SvnCheckout {
     $definitions = foreach ($target in Get-XmlNode (Invoke-Svn $Area @('propget', 'svn:externals', '-R', '--xml', '.')).Text '/properties/target') {
         # svn は一時領域の絶対パスを返す。公開の後には無い場所なので、根からの相対パスにする。
         $where = [IO.Path]::GetRelativePath($Area, [IO.Path]::GetFullPath($target.GetAttribute('path'), $Area)).Replace('\', '/')
-        foreach ($line in (Get-NodeText $target 'property') -split "`r?`n") { if ($line.Trim()) { "$where : $($line.Trim())" } }
+        # 空の行と、# で始まる注釈の行は、定義ではない。svn も、行の前の空白を除いてから見る。
+        foreach ($line in (Get-NodeText $target 'property') -split "`r?`n") { if ($line.Trim() -match '^[^#]') { "$where : $($line.Trim())" } }
     }
     $notices = @()
     if ($definitions) {

@@ -70,7 +70,7 @@ Windows、PowerShell 7.4 以降（確認した版は 7.7.1）と、取得元に�
 |---|---|
 | `{名前}` | 場所の値。設定名では `/` で区切った要素の全体に、`paths` と `optional` ではどこにでも書ける。名前は英数字と `_`。固定の設定名が雛形より優先し、2 つ以上の雛形に合う場所は失敗する |
 | 末尾の `/*` | そのフォルダの直下のファイルだけ。下のフォルダは入らない。`*` はほかの所には書けない |
-| `optional` | 在れば取る物。まだ無いのが普通のフォルダに使う。取得元に無ければ、結果に「取得元に無い（任意）」と出る |
+| `optional` | 在れば取る物。まだ無いのが普通のフォルダに使う。取得元に無ければ、結果に「取得元に無い（任意）」と出る。Git の submodule を指す時は、在っても取得せず、「submodule なので取得しない（任意）」と分けて出る |
 | `together` | 職種ごとの、一緒に取る場所の組。どれを選んでも全部の場所を取る。どれかの必須が欠ければ失敗する |
 
 - 雛形の変数の全部を含む**必須**のパスが 1 つ要る（上の例では `{area}/rooms/{room}/*`）。無いと、場所の綴りを誤っても共通の物だけを取って成功するので、設定の誤りとして拒む。
@@ -177,6 +177,8 @@ pwsh tools/SourceAssets/source-assets.ps1 update -Config tools/SourceAssets/art.
 | 部分取得（filter）に対応していると確認できません | Git の取得元の管理者に、`uploadpack.allowFilter` を有効にしてもらう。ツールは全件の取得に切り替えない |
 | 設定 '…' は在りません、2 つ以上の雛形に合います | `-Profile` の値を、表示された設定名の形と比べる |
 | 選択したパスを取得できません | `-Profile` の場所の綴りを確かめる。正しければ、設定のパスの綴り、大小文字、末尾の `/` を、取得元と比べる |
+| submodule なので取得しない（Git） | そのパスは、取得元の submodule である。このツールは submodule を取得しない。設定から外し、要るなら、submodule の取得元を別の設定で取得する |
+| 読む権限の無いパス（SVN） | 表示されたパスの読む権限を、取得元の管理者に付けてもらうか、設定から外す |
 | 選択の規則が、選んだパスと一致しません | 取得元に、大小文字だけが違うパスが在る。取得元で名前を直す |
 | `git pull` が、編集していない LFS のファイルを名指しして `Your local changes ... would be overwritten` で止まる | Git LFS を入れていない人が、実体のまま commit した物である。中身が同じでも `git status` に変更と出て、取得元が LFS で入れ直した後の更新が止まる。`git checkout -- <パス>` と `git stash` では直らない。**編集した覚えが無くても消さずに**、名指しされたファイルを作業コピーの外へ移してから、もう一度 `git pull` を実行する。その後、移した物と入った物を比べる（`Get-FileHash`）。同じなら、移した物は要らない。違えば、手元の編集か取得元の変更なので、中を見て、要る編集を戻す。編集が無い事は `git status` では決められない（`assume-unchanged` などの印が在ると、編集しても出ない） |
 | LFS の実体が入っていません | `git lfs install` を済ませ、`GIT_LFS_SKIP_SMUDGE` を外す。取得元に実体が無ければ、置いた人に push してもらう |
@@ -210,7 +212,7 @@ pwsh tools/SourceAssets/source-assets.ps1 checkout -Config tools/SourceAssets/ex
 
 ## テスト
 
-Git、Git LFS、SVN（`svnadmin` を含む）が要る。使い捨ての取得元を一時フォルダに作り、ネットワークは使わない。CI には載せていない（runner に SVN のクライアントが無い）。
+Git、Git LFS、SVN（`svnadmin` と `svnserve` を含む）が要る。使い捨ての取得元を一時フォルダに作り、外のネットワークは使わない。読む権限のケースだけ、この PC の中（127.0.0.1）で `svnserve` を動かす。CI には載せていない（runner に SVN のクライアントが無い）。
 
 ```powershell
 pwsh -NoProfile -File tools/SourceAssets/tests/Selection.Tests.ps1
@@ -247,6 +249,7 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 - **場所の値は、変数の雛形だけで受ける。** 途中の `*`（全部の場所の、ある職種のフォルダなど）は作らない。作業者は場所を 1 つ選ぶので要らず、更新で新しい場所が入るかが Git と SVN で変わる。
 - **`!path` のような除外は作らない。** 「これ以外の全部」と書けると、新しい種類のフォルダが増えた時に黙って余分に取る。列挙なら、足りない時に失敗か compile error で見える。
 - **無い物を黙って飛ばさない。** まだ無い事が正常か、綴りの誤りかは、取得元の一覧からは区別できない。だから、チームが `optional` で宣言した物だけを飛ばし、結果に出す。
+- **クライアントのエラー文は、UTF-8 として読めなければ、Windows の ANSI の code page で読む。** Git は UTF-8 で書く。SVN は、Windows が返す文（使用中、アクセス拒否など）と日本語の名前を ANSI で書き、console の code page を変えても同じだった（932・65001・437 で確認）。
 - **SVN の引数は、文字数だけで分ける。** Windows の起動の上限は合計の文字数（実測で 32,766 文字）で、件数の上限は無い。
 - **SampleGame の定義と World Workspace の定義は、別に持つ。** Workspace が持つのは開く Scene で、取得には code・material・`.meta` も要る。ずれた時は、取得の失敗か、Workspace の「Required scenes are missing」で見える。
 - **SampleGame の `level` と `planner` は、Environment も取る。** Cell の Scene を保存すると、体積を子の Scene から計算し直し、取っていない子は黙って飛ばされる。今は Lighting・VFX・Events の体積が 0 なので、Environment だけで足りる。0 でなくなれば、その子も定義に足す。
@@ -263,7 +266,6 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 
 どれも、手元の編集が消える物ではない。
 
-- 足す物が無い回に LFS の欠けで止まっても、「範囲を広げる途中で止まりました」と出る。
 - Git LFS の pointer の文が標準の形でない時（古い `version` の行、CRLF など）、`checkout` は、取得の直後の変更として失敗するか、`git-media` の形では実体の欠けを見逃す。先頭の BOM などで壊れていて git-lfs も pointer と読まない文は、実体のまま commit された物と区別できないので、文のまま入って成功する。逆に、LFS の対象でないファイルに標準の形の文が在ると、`checkout` は失敗し、`update` は通す。
 - 標準の形でない pointer の位置に、正しい実体を先に置いておくと、1 回目だけ「中身の違う手元のファイル」で止まる。
 - 実体がどこにも無い pointer の文を自分で `git add` すると、実体の欠けとして止まる。`git checkout HEAD -- <パス>` で元の物に戻る。
@@ -273,18 +275,21 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 
 ### 堅牢化（実際に使った後に、起きた物だけを作る）
 
-- 選択の中のリンク、`svn:special`、submodule を拒むか。今は辿らないだけである。任意のパスが submodule を指すと、「取得元に無い（任意）」と出る。親の reparse point の扱い。
+- 選択の中のリンク、`svn:special`、submodule を拒むか。今は辿らないだけである。任意のパスが、submodule の中（`ext/lib/x/` など）か、submodule しか入っていない親のフォルダ（`ext/`）を指すと、「取得元に無い（任意）」と出る。親の reparse point の扱い。
 - Windows で表せない名前、大小文字の衝突、文字コードを戻せない引数の、事前の検出。
 - 同じ保存先への同時の取得、取得元と保存先の重なり、広告を守らない取得元、余分な LFS の実体の検出。
 - 保存先の親のパスに `;` が在ると、`GIT_CEILING_DIRECTORIES` の区切りと重なり、探索の上限が効かない。取得で外側が変わる順序は見つかっていない。
-- 職種・場所・グループの名前が `Keys` だと、設定の読み込みが内部のエラーで止まる（PowerShell が辞書の `.Keys` を同名のキーの値と読む）。
-- SVN で、読む権限の無いパスが選択に混ざると、`svn info` の XML が途中で切れる。XML の解析の失敗で止まる見込みで、原因の文が分かりにくい。ツールの通しでは確かめていない。
+- 取得元の根に、`Keys`・`Values`・`Count` という名前の物が在る時の誤り（PowerShell が、パスをキーにした辞書の `.Keys` などを、同名のキーの値と読む）。同じ操作を別の名前でして、名前だけが原因だと確かめた。**1 つ目は、手元の予定が消える。** 直すまで、この名前の物を根に置かない。
+  - SVN で、`Values` が選択に在り、直下（`/*`）が後から定義に足されると、`update` は成功と表示したまま、そのフォルダの下の `svn rm` と `svn mv` の削除の予定を消す。そのまま commit すると、消した物が残り、改名は複製になる。登録せずに消したファイルが在っても、止まらずに進む。
+  - Git で、`Values` が選択に在ると、LFS の実体が欠けていても `checkout` が成功する。
+  - Git で、`Keys` が在ると、選んでいなくても `checkout` が内部のエラーで止まる。
+  - `update` で足す位置に手元の `Count` が在ると、Git も SVN も、案内でなく内部のエラーで止まる。何も書いていない。
+- SVN で、選んだフォルダの中の一部だけに読む権限が無いと、そこを飛ばしたまま成功する。`svn list` も取得も、その部分を黙って省く。
 - 中断が、動いているクライアントの終了まで待つ。
 - 一部だけを `svn switch` した作業コピーへの `update`。別の URL の物が混ざっているかは見ていない。
 - Git の `update` が途中で失敗すると、足す位置に手で作った空のフォルダが消える事が在る。中にファイルが在れば残る。
 - 親の status が変わらない submodule の中でも、保存先を拒む場合が在る。
-- SVN のエラー文が、日本語の Windows で文字化けする。`E` で始まる番号は読める。
-- `svn:externals` の中の `#` で始まる注釈の行も、外部参照の定義として表示する。
+- SVN の標準出力の文は、UTF-8 として読む。`svn status` は日本語の名前を ANSI で書くので、「取得の直後の作業コピーに変更が在ります」の中の名前は文字化けする見込み。ツールの通しでは確かめていない。
 - テストを CI に載せる事。runner に SVN のクライアントと、対象を選ぶ仕組み（`tools/offline-test-inputs.ps1`）の変更が要る。
 
 ### まだ答えていない問い
@@ -294,6 +299,6 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 
 ### 確かめていない事
 
-実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。`update` と同時に別の Git・SVN・TortoiseSVN が動く時と、電源断。Git LFS の拡張（pointer の `ext-` の行）を設定した環境と、登録していない `.gitattributes` だけが LFS の対象を決めている作業コピー。SVN の、実際の大きさの作業コピーでの `update`。SVN の作業コピーを Unity Editor で開く事。SampleGame の例で、4_2 と 5_2 のほかの場所を Editor で開く事（216 か所の全部は、取得元の一覧との照合だけ）と、World Workspace を使わずに新しい Scene を作る操作。
+実運用の取得元、HTTPS での取得、認証（SVN の読む権限の表示は、HTTP の 403 と 401 を返す代わりのサーバーで見ただけ）、Ctrl+C のキー入力での中断。`update` と同時に別の Git・SVN・TortoiseSVN が動く時と、電源断。Git LFS の拡張（pointer の `ext-` の行）を設定した環境と、登録していない `.gitattributes` だけが LFS の対象を決めている作業コピー。SVN の、実際の大きさの作業コピーでの `update`。SVN の作業コピーを Unity Editor で開く事。SampleGame の例で、4_2 と 5_2 のほかの場所を Editor で開く事（216 か所の全部は、取得元の一覧との照合だけ）と、World Workspace を使わずに新しい Scene を作る操作。
 
 計画、実測、判定の経緯は、取得の仕組みが [PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384)、職種と場所の選択が [PR #386](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/386)、`update` が [PR #389](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/389) に在る。

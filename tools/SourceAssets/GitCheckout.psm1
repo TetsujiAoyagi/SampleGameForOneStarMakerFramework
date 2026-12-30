@@ -144,18 +144,26 @@ function ConvertFrom-SparseRule {
     $selection
 }
 
-# git ls-tree -rz -t の出力を、本体の OID の表と、ファイル・フォルダの名前の集合にする。
+# git ls-tree -rz -t の出力を、本体の OID の表と、ファイル・フォルダ・submodule の名前の集合にする。
 function ConvertFrom-TreeList {
     param([AllowEmptyString()][string]$Text)
     $blobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $folders = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $submodules = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($entry in $Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
         $header, $path = $entry.Split("`t", 2)
         $null, $type, $object = $header.Split(' ')
         if ($type -ceq 'blob') { $blobs.Add($path, $object) }
         elseif ($type -ceq 'tree') { [void]$folders.Add($path) }
+        elseif ($type -ceq 'commit') { [void]$submodules.Add($path) }
     }
-    [pscustomobject]@{ Blobs = $blobs; Files = [Collections.Generic.HashSet[string]]::new($blobs.Keys, [StringComparer]::Ordinal); Folders = $folders }
+    [pscustomobject]@{ Blobs = $blobs; Files = [Collections.Generic.HashSet[string]]::new($blobs.Keys, [StringComparer]::Ordinal); Folders = $folders; Submodules = $submodules }
+}
+
+# 任意のパスが submodule を指す時の表示。無い物と同じ見出しに出すと、綴りの誤りか、まだ無い物に見える。
+function Get-SubmoduleNotice {
+    param([AllowEmptyCollection()][string[]]$Paths)
+    if ($Paths.Count) { '取得元に在るが、submodule なので取得しない（任意）:'; $Paths | ForEach-Object { "  $_" } }
 }
 
 # 一時領域へ取得し、固定した版と、展開されるはずのファイルを返す。
@@ -173,8 +181,8 @@ function Invoke-GitCheckout {
     $commit = (Invoke-Git $Area @('rev-parse', '--verify', "refs/heads/$($Source.Branch)^{commit}") -SearchLimit $SearchLimit).Text.Trim()
     $tree = ConvertFrom-TreeList (Invoke-Git $Area @('ls-tree', '-rz', '-t', $commit) -SearchLimit $SearchLimit).Text
     $blobs = $tree.Blobs; $files = $tree.Files
-    $absent = [Collections.Generic.List[string]]::new()
-    $expected = Get-ExpectedFile $Selection $files $tree.Folders $absent
+    $absent = [Collections.Generic.List[string]]::new(); $skipped = [Collections.Generic.List[string]]::new()
+    $expected = Get-ExpectedFile $Selection $files $tree.Folders $absent $tree.Submodules $skipped
 
     # 取得元に無い任意のパスの規則も書く。後から取得元に足された時に、通常の更新で入る。
     $rules = Get-RuleText $Selection
@@ -191,7 +199,7 @@ function Invoke-GitCheckout {
 
     $expectedBlobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($path in $expected) { $expectedBlobs.Add($path, $blobs[$path]) }
-    [pscustomobject]@{ Version = $commit; Files = $expected; Blobs = $expectedBlobs; Absent = $absent; Notices = @() }
+    [pscustomobject]@{ Version = $commit; Files = $expected; Blobs = $expectedBlobs; Absent = $absent; Notices = @(Get-SubmoduleNotice $skipped) }
 }
 
 # 更新の後の差分の表示は、変わった全ファイルの新旧の本体を読み、選択外まで取り寄せる。
@@ -375,8 +383,8 @@ function Get-GitUpdate {
     }
     $commit = (Read-Git $Root @('rev-parse', '--verify', 'HEAD^{commit}')).Text.Trim()
     $tree = ConvertFrom-TreeList (Read-Git $Root @('ls-tree', '-rz', '-t', $commit)).Text
-    $absent = [Collections.Generic.List[string]]::new()
-    $expected = [Collections.Generic.HashSet[string]]::new((Get-ExpectedFile $Selection $tree.Files $tree.Folders $absent), [StringComparer]::Ordinal)
+    $absent = [Collections.Generic.List[string]]::new(); $skipped = [Collections.Generic.List[string]]::new()
+    $expected = [Collections.Generic.HashSet[string]]::new((Get-ExpectedFile $Selection $tree.Files $tree.Folders $absent $tree.Submodules $skipped), [StringComparer]::Ordinal)
 
     $paths = [string[]]$index.Keys
     $shown = @($paths | Where-Object { -not $index[$_].Hidden })
@@ -409,7 +417,7 @@ function Get-GitUpdate {
     }
     [pscustomobject]@{
         Root = $Root; Admin = $Admin; Version = $commit; Needed = $needed; Current = $current; First = $first; Next = $next
-        Added = [string[]]$add; Absent = $absent; Index = $index; Covered = $wider
+        Added = [string[]]$add; Absent = $absent; Skipped = $skipped; Index = $index; Covered = $wider
         # 足す範囲に在って、commit 済みなのに skip-worktree が無い物。手で置いた物か、手元で消した物である。
         Placed = [string[]]@($shown | Where-Object { $wider.Contains($_) -and -not $before.Contains($_) -and $tree.Files.Contains($_) })
         Changes = Get-GitChange $Root
@@ -531,7 +539,7 @@ function Invoke-GitUpdate {
             @($broken | Select-Object -First 10 | ForEach-Object { "    $(Get-PathCommand Fill $root $_)" }) -join "`n")
     }
     [pscustomobject]@{
-        Version = $Update.Version; Widened = $Update.Needed; Added = $Update.Added; Absent = $Update.Absent; Notices = @()
+        Version = $Update.Version; Widened = $Update.Needed; Added = $Update.Added; Absent = $Update.Absent; Notices = @(Get-SubmoduleNotice $Update.Skipped)
         Leftover = @($Update.Leftover | Where-Object { [IO.File]::Exists([IO.Path]::Combine($root, $_)) })
     }
 }

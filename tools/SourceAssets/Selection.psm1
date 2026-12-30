@@ -9,7 +9,7 @@ Import-Module (Join-Path $PSScriptRoot 'Config.psm1')
 # plan と checkout が共に使う唯一の選択。パスごとに、どの場所の、どのグループを経て選ばれたかを残す。
 function Resolve-SourceSelection {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Role, [Parameter(Mandatory)][string]$ProfileName)
-    if (-not $Config.Roles.ContainsKey($Role)) { throw "職種 '$Role' は設定に在りません。在るのは: $($Config.Roles.Keys -join ', ')" }
+    if (-not $Config.Roles.ContainsKey($Role)) { throw "職種 '$Role' は設定に在りません。在るのは: $($Config.Roles.get_Keys() -join ', ')" }
     $places = @($ProfileName)
     if ($Config.Together -and $Config.Together.ContainsKey($Role)) {
         foreach ($set in $Config.Together[$Role]) { if ($ProfileName -cin $set) { $places += @($set | Where-Object { $_ -cne $ProfileName }) } }
@@ -31,7 +31,8 @@ function Resolve-SourceSelection {
             }
         }
     }
-    $selected.Values
+    # .Values と書くと、'Values' という名前のパスが在る時に、それだけを返す（Config.psm1 の先頭）。
+    $selected.get_Values()
 }
 
 # 前の選択に、新しい選択を足す。種類と名前が同じ物は重ねない。
@@ -64,18 +65,24 @@ function Get-ParentName { param([string]$Name) $Name.Substring(0, [Math]::Max(0,
 
 # 固定した版の一覧から、展開されるはずのファイルを導く。取得後の実ファイルとの照合の基準になる。
 # Folders は末尾の / を付けない名前。取得元に無い任意のパスは、失敗にせず Absent へ足す。
+# Submodules は、在っても取得しない Git の submodule の名前。それを指す任意のパスは、Absent と分けて Skipped へ足す。
 function Get-ExpectedFile {
     param(
         [Parameter(Mandatory)][object[]]$Selection,
         [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.HashSet[string]]$Files,
         [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.HashSet[string]]$Folders,
-        [AllowEmptyCollection()][Collections.Generic.List[string]]$Absent = [Collections.Generic.List[string]]::new()
+        [AllowEmptyCollection()][Collections.Generic.List[string]]$Absent = [Collections.Generic.List[string]]::new(),
+        [AllowEmptyCollection()][Collections.Generic.HashSet[string]]$Submodules = [Collections.Generic.HashSet[string]]::new(),
+        [AllowEmptyCollection()][Collections.Generic.List[string]]$Skipped = [Collections.Generic.List[string]]::new()
     )
     $problems = [Collections.Generic.List[string]]::new()
     $expected = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     foreach ($item in $Selection) {
         $missing = $null
-        if ($item.Kind -ceq 'File') {
+        if ($Submodules.Contains($item.Name)) {
+            if ($item.Optional) { $Skipped.Add($item.Path) } else { $problems.Add("$($item.Path)（取得元に在るが、submodule なので取得しない）") }
+        }
+        elseif ($item.Kind -ceq 'File') {
             if ($Files.Contains($item.Name)) { [void]$expected.Add($item.Name) }
             elseif ($Folders.Contains($item.Name)) { $problems.Add("$($item.Path)（ファイルの指定だが、取得元ではフォルダ。フォルダは末尾に / を付ける）") }
             else { $missing = '取得元に無い' }
@@ -92,7 +99,7 @@ function Get-ExpectedFile {
         if ($missing) { if ($item.Optional) { $Absent.Add($item.Path) } else { $problems.Add("$($item.Path)（$missing）") } }
     }
     if ($problems.Count) { throw "選択したパスを取得できません: $($problems -join '、')" }
-    if (-not $expected.Count) { throw "選択したパスが、任意の物も含めて取得元に 1 つも在りません: $($Absent -join '、')" }
+    if (-not $expected.Count) { throw "選択したパスに、取得できる物が、任意の物も含めて取得元に 1 つも在りません: $(@($Absent) + @($Skipped | ForEach-Object { "$_（submodule なので取得しない）" }) -join '、')" }
     , [string[]]$expected
 }
 
