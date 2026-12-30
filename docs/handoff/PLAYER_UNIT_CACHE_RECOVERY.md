@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: Phase B の限定動作確認で停止。A3 revision 6 の §5 に従い Phase A へ差し戻し。
+- status: Phase B。owner の指示で Phase A への差し戻しを取り消し、Title 入力 fixture の修正を固定。BExitSmoke の追加実行枠の承認待ち。
 - task: `s4-5c`
 - branch: `codex/s4-5c-player-cache`
 - implementation base commit: `c5bed5600d58bd177303e154fa95c8738988e0f1`
-- implementation head commit: `cfa8821b547d18d85bfc0b42024606ad2796ce5a`
+- implementation head commit: `e6b7ee31b46bbce2c4afd4de5358bcf2ca773cd4`
 - A3 凍結記録: owner（依頼者）の 2026-12-30 の指示「それ終わったら凍結しよ」に基づき、§5.6 の5件を反映した revision 6 を凍結。B 出口に限り §5 の `BuildPlayable`・`CopyUnitPlayer`・`PublishA` と完全修飾名 `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.BExitSmoke` の Explicit leaf を許可する。B 出口 45 分、判定 C 175 分の合計上限 220 分を承認範囲に含める。実機観測は B/C で取得する。
 - risk: `high`（永続する保持の所有者、別 process と並行する回収、アプリ起動の寿命）
 - owner: root
@@ -15,8 +15,8 @@
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [起動契約 §4.7](../../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[cache 契約](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)、親 program §8。要求側の容量不足で保持主体と `required`／`available` の値を読めるようにする後続入力は、Phase D で [親 program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U11 (n) に追記する。
 - Phase A snapshot: 本 HANDOFF の A3 revision 6 凍結コミット。固定 SHA は PR #388 の状態ブロックと B への引継ぎで渡す。A3 の凍結入力に Git 外の補助ファイルはない。A2 の入力と結果は §5.1。
-- Phase B result snapshot: §6。私有の取得案内 `s4-5c/phase-b-exit.json` にローカル固定済み（未昇格）。判定 evidence bundle と C' blind bundle は未生成。
-- 引継ぎ票: 次の担当は Phase A。凍結時の §0–§5 と今回の §6 を読み、Windows 実行担当が対象窓とクリック地点の PID を照合できる観測手順を見直す。実機の再実行には §5 の追加枠承認が必要。開始時は Draft PR #388 の状態ブロックで実装 head と票を含む commit を照合し、§6 の取得案内を使う。発見 C への引渡しは保留。
+- Phase B result snapshot: §6。試行1・2の原記録は私有の取得案内 `s4-5c/phase-b-exit.json` にローカル固定済み（未昇格）。判定 evidence bundle と C' blind bundle は未生成。
+- 引継ぎ票: 次の担当は Phase B の Windows 実行担当。凍結時の §0–§5 と §6 の観測・追記を読み、追加枠の承認後、既存の Player と PublishA に画面キャプチャ版の観測差分を当て、新規 cache で BExitSmoke だけを1回実行する。開始時は Draft PR #388 の状態ブロックで実装 head と票を含む commit を照合する。発見 C への引渡しは保留。
 
 ## 1. 目的と対象外
 
@@ -292,9 +292,16 @@ owner の追加指示を revision 5 に反映した。Title 自動クリック�
 | 試行1、PID 16612 | Title の `stable=True` と `Trim status=Completed` を記録。試験が先読み開始行を必須と誤認して、クリック前に停止。 | 03:13:49.514 UTC の `stall-start` で 1 byte。予約 `813b5f482f3642a4b273dd19090db0ec` の record・staging・lock の実在と `Live` を確認。後片付けの kill を記録した。 |
 | 試行2、PID 16800 | Title の `stable=True` と `Trim status=Completed` を記録。1280×720 の対象前面窓を確認した後、座標変換とクリック地点の PID 照合を組にした検査が失敗した。失敗行は `The Start location belongs to another window.`。どちらの検査が失敗したかの個別記録は無く、入力を送らず停止した。 | 03:17:24.232 UTC の `stall-start` で 1 byte。予約 `daf2f6bfd8a14e048c77de01061af87e` の record・staging・lock の実在と `Speculative`・`Live` を確認。後片付けの kill を記録した。 |
 
-- 期待との差: 両試行とも、押下に対応する `Start requested.` と `behindPrefetch` は未観測。意図した kill は未実施で、その終了 signal と直後の同一 record・staging の残存および lock 消失は未観測。後片付けの kill を代用しない。両 NUnit run は対象 leaf 1 件で停止し、Unity の実終了コードは 2。§5 の「対応する Title のログがない」に該当し、1回の追加観測後も入力先への到達を示せなかったため Phase A へ差し戻す。再起動後の回収、各検証の上限の適否、T1・正式 T3・全 AC の判定は未実施。
+- 期待との差: 両試行とも、押下に対応する `Start requested.` と `behindPrefetch` は未観測。意図した kill は未実施で、その終了 signal と直後の同一 record・staging の残存および lock 消失は未観測。後片付けの kill を代用しない。両 NUnit run は対象 leaf 1 件で停止し、Unity の実終了コードは 2。再起動後の回収、各検証の上限の適否、T1・正式 T3・全 AC の判定は未実施。
 - 実費: 本 run の BuildPlayable 開始から再試行終端まで 24分19秒。起動前の失敗を含む B 出口の経過は約26分。BuildPlayable と写しは約17分28秒、PublishA は約2分14秒、BExitSmoke の2試行は合計約2分7秒。追加の build・publish は行っていない。
 - 原記録: Harness run `s45c-b03` の scenario record、BuildPlayable と BExitSmoke 2試行の XML・step・Unity log、PublishA log、Player log、server の `requests.jsonl`、予約と staging と後片付け操作の各記録。起動前の失敗記録と再試行で当てた観測専用 patch も同じ証拠セットに含む。Artifact Storage のローカル固定と送信側の hash 指定による読み戻しを確認した。受け手の取得案内は既存の私有引継ぎ先の `s4-5c/phase-b-exit.json`。受け手の確認は次のセッションで行う。
+
+### owner 指示による Phase B の継続
+
+- クリック地点の特定は画面キャプチャを使う試験側の修正で扱えるため、owner の指示で Phase A への差し戻しを取り消した。受け入れ条件と製品ビルド入力は維持する。
+- .NET の Win32 呼び出しで対象 Player の前面窓を物理ピクセル座標のまま撮る。Title の上下に並んだ2つのボタンを画像から照合して上側の位置を決め、画面座標へ変換する。同じ窓の位置と座標の所有 PID を入力直前に再確認する。画像と hit-test の記録を試行の原記録に加える。
+- 既存の Unity 参照と C# コンパイラで Editor テスト assembly のコンパイルを確認した。1280×750 と 1920×1100 の合成画像で上側のボタンを特定し、ボタンなし・1つのみ・複数候補を拒否することを確認した。実機での修正後の押下は未観測。
+- 追加枠の見積もりは最大5分、既存 build の `s45c-b03` で BExitSmoke 1回。製品の再ビルドと PublishA の再実行は不要。既消費は約26分。他の B/C の検証は既存の §5 に従う。
 
 ## 7. Phase C
 
