@@ -162,6 +162,7 @@ pwsh tools/SourceAssets/source-assets.ps1 update -Config tools/SourceAssets/art.
 | 手元で追加・削除・改名の予定に在る（SVN） | commit するか、予定を取り消すか、別の名前にする。取り消すと、その位置に在る手元の物が元の中身で上書きされる事が在るので、先に移す。足す物が無くても、広げるフォルダ自身かその親が予定に在れば止まる |
 | 登録せずに消したか、別の種類の物に置き換えた（SVN） | 消した物は、戻すなら 1 つ目、消すなら 2 つ目のコマンドを実行する。1 つ目が一緒に取り消す予定と property の変更は、名前で表示する。ファイルとフォルダを置き換えた物は、先に別の場所へ移す。名前の大小文字だけを変えた物は、元の名前に戻す（名前を変えるには `svn mv` を使う）。どちらも、そのまま `svn revert` を打つと、置いた物が中のファイルごと消える |
 | 違う版の物が混ざっています、今の版より後に取得元で消えたか変わっています（SVN） | commit の後か、取得元で親のフォルダごと置き換わった時に起きる。`svn update --ignore-externals` を実行する |
+| Git LFS の実体が入っていません（Git） | 先に、`git lfs install`、`GIT_LFS_SKIP_SMUDGE`、取得元に実体が在るかを直す。その後で、表示された 2 つのコマンドを順に実行する。**2 つ目が失敗したら、そのファイルはディスクから消えている。** 原因を直して、2 つ目だけをもう一度実行する。そのまま commit すると、削除を取得元へ送る事が在る |
 | lock が残っています | 前の実行が途中で止まった跡。Git や SVN を使う道具がほかに動いていない事を確かめ、表示されたコマンドを実行する |
 | このツールの書いた形ではありません、範囲を絞っていません（Git） | 取得の範囲（sparse-checkout）が手で変えられている。元に戻すか、手元の編集を commit して取り直す |
 | 足すパスが長過ぎて、今の設定では置けません（Git） | `git config core.longpaths true` を実行する。global の設定が `false` だと、作業コピーの設定より強い |
@@ -255,6 +256,21 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 
 範囲を狭める事と、職種や場所を変える・足す事も、要ると分かった時に決める。
 
+### `update` で分かっている不足
+
+最初の 3 つから直すのを勧める。どれも、手元の編集が消える物ではない。
+
+- **LFS の実体の欠けの案内に、2 つ目のコマンドが失敗した時の直し方が無い。** 取得元に実体が無いまま打つと、ファイルが消え、次の `update` は「手元で消した物」と読んで終了 0 になる。後で実体が届いても入らない。今は上の「止まった時」の表だけに書いてある。
+- **LFS の対象なのに実体のまま commit された物を足すと、1 回目が「取得元の中身で入っていません」で失敗する事が在る。** 中身は正しく入っていて、もう一度実行すれば通る。`checkout` も同じように揺れる。Git LFS を入れていない人が push した時に起きる。
+- **テストの隙間。** 足すファイルが 0 件の時に、範囲を書かずに「入れました」とだけ表示する誤りは、「AC7 足した範囲に、通常の更新が効く」では見つからない（書き込みを飛ばす 4 件が `UNKNOWN` になるので、終了コードは 1）。0 件の拡大のすぐ後に、範囲を見れば塞がる。
+- 足す物が無い回に LFS の欠けで止まっても、「範囲を広げる途中で止まりました」と出る。
+- Git LFS の pointer の文が標準の形でない時（古い `version` の行、CRLF など）、`checkout` は、取得の直後の変更として失敗するか、`git-media` の形では実体の欠けを見逃す。逆に、LFS の対象でないファイルに標準の形の文が在ると、`checkout` は失敗し、`update` は通す。
+- 標準の形でない pointer の位置に、正しい実体を先に置いておくと、1 回目だけ「中身の違う手元のファイル」で止まる。
+- 実体がどこにも無い pointer の文を自分で `git add` すると、実体の欠けとして止まる。`git checkout HEAD -- <パス>` で元の物に戻る。
+- pointer の文とほぼ同じ長さ（約 130 byte）の LFS のファイルを、ほかの道具が排他で開いていると、閉じるよう案内して止まる。
+- SVN で、足す位置の親が未管理の入れ子の作業コピーだと、コマンドが内側に効いて失敗し、直し方の案内が無い。
+- 次は code を読んだだけで、通しでは確かめていない。SVN で、置き換えの予定に在るフォルダは範囲の不足を見分けられない。SVN で、大小文字だけが違う 2 つのファイルが両方とも範囲に入ると、合わない案内で止まる。記録の無い Git の作業コピーで、範囲の外に自分で足して commit した物が在ると、選ばれない物と数えて止まる。
+
 ### 堅牢化（実際に使った後に、起きた物だけを作る）
 
 - 選択の中のリンク、`svn:special`、submodule を拒むか。今は辿らないだけである。任意のパスが submodule を指すと、「取得元に無い（任意）」と出る。親の reparse point の扱い。
@@ -278,6 +294,6 @@ pwsh -NoProfile -File tools/SourceAssets/tests/Update.Tests.ps1
 
 ### 確かめていない事
 
-実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。`update` と同時に別の Git・SVN・TortoiseSVN が動く時と、電源断。SVN の作業コピーを Unity Editor で開く事。SampleGame の例で、4_2 と 5_2 のほかの場所を Editor で開く事（216 か所の全部は、取得元の一覧との照合だけ）と、World Workspace を使わずに新しい Scene を作る操作。
+実運用の取得元、HTTPS での取得、認証、Ctrl+C のキー入力での中断。`update` と同時に別の Git・SVN・TortoiseSVN が動く時と、電源断。Git LFS の拡張（pointer の `ext-` の行）を設定した環境と、登録していない `.gitattributes` だけが LFS の対象を決めている作業コピー。SVN の、実際の大きさの作業コピーでの `update`。SVN の作業コピーを Unity Editor で開く事。SampleGame の例で、4_2 と 5_2 のほかの場所を Editor で開く事（216 か所の全部は、取得元の一覧との照合だけ）と、World Workspace を使わずに新しい Scene を作る操作。
 
 計画、実測、判定の経緯は、取得の仕組みが [PR #384](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/384)、職種と場所の選択が [PR #386](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/386)、`update` が [PR #389](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/389) に在る。
