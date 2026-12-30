@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Logging;
@@ -236,6 +237,9 @@ namespace OneStarMaker.Tests.UpdateSystem
         [TestCase("InnerException の Message が投げる")]
         [TestCase("AggregateException の 2 件目の Message が投げる")]
         [TestCase("InnerException が深すぎる")]
+        [TestCase("Message が別の thread で投げる")]
+        [TestCase("InnerException の Message が別の thread で投げる")]
+        [TestCase("ActualValue の ToString が別の thread で投げる")]
         public void RunUpdate_読めない例外でも記録が実物のrollingJSONに残る(string condition)
         {
             var (thrown, expectedTexts) = CreateUnreadable(condition);
@@ -287,6 +291,42 @@ namespace OneStarMaker.Tests.UpdateSystem
             {
                 Directory.Delete(root, true);
             }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RunUpdate_代わりの例外を渡しても元の全文がUnityログとToStringに残る(bool deep)
+        {
+            Exception thrown = new MessageOnlyUnreadableException();
+            if (deep)
+            {
+                thrown = new InvalidOperationException("innermost");
+                for (var i = 0; i < 40; i++)
+                    thrown = new InvalidOperationException("level " + i, thrown);
+            }
+
+            var logger = new RecordingLogger();
+            _coordinator.SetLogger(logger);
+            _coordinator.RegisterElement("Gameplay", new ActionElement { OnUpdate = () => throw thrown });
+            _coordinator.ActivatePendingRegistrations();
+            LogAssert.Expect(LogType.Error, new Regex("Element の例外を捕まえました"));
+            _coordinator.RunUpdate(1f, 1f);
+
+            var fullText = thrown.ToString();
+            Assert.That(fullText, Does.Contain(deep ? "innermost" : "readable text"));
+            Assert.That(_unityErrors, Has.Count.EqualTo(1));
+            Assert.That(_unityErrors[0], Does.Contain(fullText));
+            Assert.That(logger.Records, Has.Count.EqualTo(1));
+            var logged = logger.Records[0].Exception!;
+            Assert.That(logged, Is.Not.SameAs(thrown));
+            Assert.That(logged.ToString(), Is.EqualTo(fullText));
+            Assert.That(logged.Message, Does.StartWith(thrown.GetType().FullName!));
+
+            var last = logged;
+            while (last.InnerException != null)
+                last = last.InnerException;
+            // 途中で切った事が、JSON だけを読む人にも分かる。
+            Assert.That(last.Message.Contains("省略"), Is.EqualTo(deep));
         }
 
         [TestCase(UpdateExecutionPhase.Update)]
@@ -456,6 +496,17 @@ namespace OneStarMaker.Tests.UpdateSystem
                     for (var i = 0; i < 1500; i++)
                         deep = new InvalidOperationException("level " + i, deep);
                     return (deep, new[] { "level 1499" });
+                case "Message が別の thread で投げる":
+                    return (new ThreadBoundException("bound message"), new[] { "bound message" });
+                case "InnerException の Message が別の thread で投げる":
+                    return (
+                        new InvalidOperationException("outer message", new ThreadBoundException("bound message")),
+                        new[] { "outer message", typeof(ThreadBoundException).FullName!, "bound message" });
+                case "ActualValue の ToString が別の thread で投げる":
+                    // BCL の例外でも、Message の中で利用者の code を呼ぶ物が在る。
+                    return (
+                        new ArgumentOutOfRangeException("speed", new ThreadBoundValue("bound value"), "out of range"),
+                        new[] { "out of range", "bound value" });
                 default:
                     throw new ArgumentOutOfRangeException(nameof(condition), condition, null);
             }
@@ -538,6 +589,36 @@ namespace OneStarMaker.Tests.UpdateSystem
         private sealed class UnreadableMessageException : Exception
         {
             public override string Message => throw new InvalidOperationException("Message failed");
+        }
+
+        private sealed class MessageOnlyUnreadableException : Exception
+        {
+            public override string Message => throw new InvalidOperationException("Message failed");
+
+            public override string ToString() => "readable text";
+        }
+
+        // Unity の API に触る getter の代わり。作られた thread でだけ読める。
+        private sealed class ThreadBoundException : Exception
+        {
+            private readonly ThreadBoundValue _message;
+
+            public ThreadBoundException(string message) => _message = new ThreadBoundValue(message);
+
+            public override string Message => _message.ToString();
+        }
+
+        private sealed class ThreadBoundValue
+        {
+            private readonly int _threadId = Thread.CurrentThread.ManagedThreadId;
+            private readonly string _text;
+
+            public ThreadBoundValue(string text) => _text = text;
+
+            public override string ToString()
+                => Thread.CurrentThread.ManagedThreadId == _threadId
+                    ? _text
+                    : throw new InvalidOperationException("read from another thread");
         }
 
         private sealed class UnreadableElementList : IReadOnlyList<IUpdateElement>

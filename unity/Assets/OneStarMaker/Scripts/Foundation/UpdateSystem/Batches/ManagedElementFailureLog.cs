@@ -38,11 +38,15 @@ namespace OneStarMaker.Foundation.UpdateSystem
             var phase = batch.Phase.ToString();
             var layer = batch.LayerId ?? Unknown;
             var frame = batch.Context.FrameIndex;
-            if (!TryReadAll(exception, out var exceptionText))
-            {
-                exception = CopyReadableParts(exception, MaxExceptionDepth);
-                exceptionText = exception.ToString();
-            }
+
+            // formatter は例外を logger の worker で読む。そこで投げると、下の try では守れず、行が丸ごと消える。
+            // 今の thread で読めても worker で読めるとは限らないので、どの thread でも読めると言える例外の他は、
+            // ここで読んだ文字列だけを渡す。
+            var originalText = ReadOrNull(exception, static source => source.ToString());
+            var loggedException = originalText != null && UsesOnlyBaseMembers(exception)
+                ? exception
+                : CopyReadableParts(exception, originalText, MaxExceptionDepth);
+            var exceptionText = originalText ?? loggedException.ToString();
 
             // 2 つの出力先は別々に守る。片方の失敗で、もう片方の記録まで失わないため。
             try
@@ -61,7 +65,7 @@ namespace OneStarMaker.Foundation.UpdateSystem
             {
                 // 値は文字列にして渡す。Type や独自の型のままだと JSON への変換が失敗し、行ごと捨てられうる。
                 _logger?.LogError(
-                    exception,
+                    loggedException,
                     "[UpdateSystem] Element の例外を捕まえました。type={ElementType} handle={Handle} phase={Phase} layer={Layer} frame={Frame}",
                     elementType,
                     handle,
@@ -100,25 +104,26 @@ namespace OneStarMaker.Foundation.UpdateSystem
             }
         }
 
-        // ILogger の先の formatter は、例外を logger の worker で読む。そこで投げると、下の try では守れず、
-        // 行が丸ごと消える。formatter が読む物（Message・StackTrace・InnerException・ToString）を、渡す前に読んでみる。
-        // InnerException の他は利用者の型が override できるので、投げる事がある。
-        private static bool TryReadAll(Exception exception, out string text)
+        // formatter が読む物を、InnerException の連なりのどれも override していないか。
+        // BCL の例外も、Message の中で利用者の code を呼ぶ物が在る（ArgumentOutOfRangeException、AggregateException）ので、
+        // 型の出所では分けない。調べられない時は、していると扱う。
+        private static bool UsesOnlyBaseMembers(Exception exception)
         {
-            text = string.Empty;
             try
             {
                 var depth = 0;
                 for (var current = exception; current != null; current = current.InnerException)
                 {
-                    // ToString も InnerException を再帰で読むので、深さを確かめてから呼ぶ。
-                    if (++depth > MaxExceptionDepth)
+                    var type = current.GetType();
+                    if (++depth > MaxExceptionDepth ||
+                        !IsDeclaredByException(type, "get_Message") ||
+                        !IsDeclaredByException(type, "get_StackTrace") ||
+                        !IsDeclaredByException(type, nameof(ToString)))
+                    {
                         return false;
-                    _ = current.Message;
-                    _ = current.StackTrace;
+                    }
                 }
 
-                text = exception.ToString();
                 return true;
             }
             catch
@@ -127,15 +132,27 @@ namespace OneStarMaker.Foundation.UpdateSystem
             }
         }
 
-        private static Exception CopyReadableParts(Exception source, int remainingDepth)
+        private static bool IsDeclaredByException(Type type, string methodName)
+            => type.GetMethod(methodName, Type.EmptyTypes)?.DeclaringType == typeof(Exception);
+
+        private static Exception CopyReadableParts(Exception source, string? text, int remainingDepth)
         {
             var message = ReadOrNull(source, static exception => exception.Message) ?? "（Message を読めません）";
             var stackTrace = ReadOrNull(source, static exception => exception.StackTrace);
             var inner = source.InnerException;
-            return new ReadableExceptionCopy(
-                $"{source.GetType().FullName}: {message}",
-                stackTrace,
-                inner == null || remainingDepth <= 1 ? null : CopyReadableParts(inner, remainingDepth - 1));
+            Exception? innerCopy = null;
+            if (inner != null && remainingDepth > 1)
+            {
+                // 外側の全文は内側も含むので、内側の全文が要るのは外側を読めない時だけ。
+                var innerText = text == null ? ReadOrNull(inner, static exception => exception.ToString()) : null;
+                innerCopy = CopyReadableParts(inner, innerText, remainingDepth - 1);
+            }
+            else if (inner != null)
+            {
+                message += "（これより内側の InnerException は省略）";
+            }
+
+            return new ReadableExceptionCopy($"{source.GetType().FullName}: {message}", stackTrace, text, innerCopy);
         }
 
         private static string? ReadOrNull(Exception exception, Func<Exception, string?> read)
@@ -150,19 +167,24 @@ namespace OneStarMaker.Foundation.UpdateSystem
             }
         }
 
-        /// <summary>そのままでは読めない例外の代わり。読めた文字列だけを持つので、どの thread で読んでも投げない。</summary>
+        /// <summary>元の例外の代わり。読めた文字列だけを持つので、どの thread で読んでも投げない。</summary>
         private sealed class ReadableExceptionCopy : Exception
         {
-            public ReadableExceptionCopy(string message, string? stackTrace, Exception? inner)
+            private readonly string? _text;
+
+            public ReadableExceptionCopy(string message, string? stackTrace, string? text, Exception? inner)
                 : base(message, inner)
             {
                 StackTrace = stackTrace;
+                _text = text;
             }
 
             public override string? StackTrace { get; }
 
             public override string ToString()
             {
+                if (_text != null)
+                    return _text;
                 var inner = InnerException == null ? string.Empty : $"\n ---> {InnerException}";
                 return $"{Message}{inner}\n{StackTrace}";
             }

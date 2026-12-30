@@ -99,17 +99,16 @@ managed element の `OnElementUpdate` / `OnElementLateUpdate` が投げた例外
   - Unity のログへ直接出すのは、[Architecture 10.7](../../unity/Assets/Docs/Architecture/10-coding-rules.md#107-ログ) の「`Debug.LogError` を直接使用しない」の例外です。`ILogger` の出力は Console と Player.log に出ないので、`ILogger` だけにすると失敗が開発者の手元と Unity の test から見えなくなります。
   - `ILogger` は `UpdateCoordinator.SetLogger(...)` で結びます。製品の起動では、logger factory を作った直後に結びます。結ぶ前と、logger factory の破棄の後の例外は、Unity のログだけを保証します。
   - 記録の失敗（logger が投げる、例外の情報を読めない、handle を取れない）でも、後続の element は止まりません。handle を取れない時は `handle=unknown index=<batch 内の位置>` と出します。
-  - `ILogger` の先の formatter は、例外の `Message`・`StackTrace`・`InnerException`・`ToString()` を logger の worker で読みます。そこで投げると行が丸ごと消えるので、`ILogger` へ渡す前に同じ物を読んでみます。どれかが投げる時と、`InnerException` の連なりが 32 段を超える時は、読める部分（例外の型名、`Message`、`StackTrace`）だけを写した代わりの例外を、両方の出力先に使います。この時、JSON の `Exception.Name` は代わりの例外の型になり、元の型名は `Exception.Message` の先頭に入ります。読める例外は、元の object をそのまま渡します。
+  - `ILogger` の先の formatter は例外を logger の worker で読み、そこで投げると行が丸ごと消えます。元の例外の object を渡すのは、`InnerException` の連なりのどれも `Message`・`StackTrace`・`ToString()` を override していない時（連なりは 32 段まで）だけです。他の例外（`ArgumentException` など、override を持つ BCL の例外を含む）は、element を実行した thread で読んだ文字列だけを持つ代わりの例外にして渡します。
+    - JSON の `Exception.Name` は代わりの例外の型になり、元の型名は `Exception.Message` の先頭に入ります。33 段目からは省き、省いた印を `Message` に付けます。
+    - Unity のログと、代わりの例外の `ToString()` は、元の `ToString()` の全文です。それを読めない時だけ、読めた部分（型名、`Message`、`StackTrace`）をつなげた文字列になります。
 - 投げた element は止めず、登録も外しません。同じフレームの LateUpdate も次のフレームも呼びます。
 - 続ける事は、状態の整合の保証ではありません。投げた element は、途中までの変更を持ったまま次に呼ばれます。失敗の後に続けてはいけない element は、自分で例外を捕まえて止まってください。
 
 次の例外は留めず、呼び出し元へ伝播します: `OnElementStart`、native pipeline の実行、main-thread apply、構造変更の適用、backend へ渡した不正な phase。
 `OnElementStart` が投げると、同じ回の残りの活性化と、そのフレームの `RunUpdate(...)` は走りません。
 
-既知の限界です。
-
-- 例外の `ToString()` が投げずに null か空を返すと、Unity のログは識別の行だけになり、例外の型名は出ません。
-- 例外を読んでみるのは、element を実行した thread です。main thread では読めて logger の worker では投げる例外（`Message` の getter が Unity の API に触る物など）は見分けられず、`ILogger` の側の行が消えます。Unity のログには全文が残ります。
+既知の限界として、例外の `ToString()` が空の文字列を返すと、Unity のログは識別の行だけになり、例外の型名は出ません。
 
 例外が無いフレームは managed heap を確保しません。
 これを見る test は `ProfilerRecorder` の `GC.Alloc` で数え、先に陽性対照で確保を検出できる事を確かめます。`GC.GetAllocatedBytesForCurrentThread` は、Unity 同梱の Mono（6000.6.9f1）で 4 MB を確保しても差が 0 だったので（2026-12-30）、確保が無い事の確認に使いません。
