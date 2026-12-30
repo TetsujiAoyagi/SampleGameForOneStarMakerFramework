@@ -280,4 +280,19 @@ Invoke-Case '引数は文字数だけで分ける' {
     }
 }
 
+Invoke-Case '範囲の不足の見方' {
+    $gap = { param($Wanted, $Rows)
+        $nodes = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
+        foreach ($row in $Rows) { $nodes[$row[0]] = [pscustomobject]@{ Path = $row[0]; IsFolder = $true; Based = $true; Depth = $row[1]; Schedule = $row.Count -gt 2 ? $row[2] : 'normal'; Item = $row.Count -gt 3 ? $row[3] : 'normal' } }
+        & (Get-Module SvnCheckout) { Get-SvnRangeGap $args[0] $args[1] } @($Wanted | ForEach-Object { [pscustomobject]@{ Kind = $_.EndsWith('/*') ? 'Direct' : 'Folder'; Name = $_ -creplace '/\*?$' } }) $nodes | ForEach-Object { "$($_.Path) $($_.Want) [$($_.Children -join ',')]" } }
+    $top = , @('', 'empty')
+    Assert-Set @('a infinity []', 'b files []') (& $gap @('a/', 'b/*') $top) '無いフォルダ'
+    Assert-Set @() (& $gap @('a/', 'b/*') ($top + @(, @('a', 'infinity')) + @(, @('b', 'files')))) '足りている'
+    Assert-Set @('a/in infinity []') (& $gap @('a/') ($top + @(, @('a', 'infinity')) + @(, @('a/in', 'files')))) '深い所だけが浅い'
+    Assert-Set @('b files [b/in]') (& $gap @('b/*') ($top + @(, @('b', 'empty')) + @(, @('b/in', 'infinity')))) '子を持つ直下の指定'
+    Assert-Set @('b files [b/in]') (& $gap @('b/*') ($top + @(, @('b', 'empty')) + @(, @('b/in', 'infinity', 'delete')))) '削除の予定の子も数える'
+    Assert-Set @() (& $gap @('a/', 'b/*') ($top + @(, @('a', 'files', 'delete')) + @(, @('b', 'empty', 'delete')))) '手元で消したフォルダは広げない'
+    Assert-Set @('a infinity []', 'b files []') (& $gap @('a/', 'b/*') ($top + @(, @('a', 'infinity', 'normal', 'incomplete')) + @(, @('b', 'files', 'normal', 'incomplete')))) '途中で止められたフォルダ'
+}
+
 Complete-Test

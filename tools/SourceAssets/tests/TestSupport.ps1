@@ -1,4 +1,4 @@
-# 4 つのテストが共に使う、実行の枠と素材。取得元と環境は、ツールを起動する前に作り終える。
+# 5 つのテストが共に使う、実行の枠と素材。取得元と環境は、ツールを起動する前に作り終える。
 # 期待値は、ここで作った元データから導く。ツールの出力を正解に使わない。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -8,6 +8,7 @@ $script:TestRoot = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'sat-' + [Guid]:
 $script:ShardCount = 0; $script:ShardIndex = 0; $script:CaseIndex = 0
 $script:Results = [Collections.Generic.List[object]]::new()
 $script:RecordFile = $null
+$script:Checking = $false; $script:AssertFailed = $false
 [void][IO.Directory]::CreateDirectory($TestRoot)
 
 # 判定の担当が後から期待と実際を照合できるように、原記録を 1 行 1 件の JSON で残す。-Record を渡した時だけ書く。
@@ -38,7 +39,7 @@ function Start-Record {
 }
 
 # failure は、成り立たない時に出す文。成り立った時も、何を見たかの印として残す。
-function Assert { param([bool]$Condition, [string]$Message) Write-Record 'assert' ([ordered]@{ holds = $Condition; failure = $Message }); if (-not $Condition) { throw $Message } }
+function Assert { param([bool]$Condition, [string]$Message) Write-Record 'assert' ([ordered]@{ holds = $Condition; failure = $Message }); if (-not $Condition) { $script:AssertFailed = $true; throw $Message } }
 
 function Assert-Set {
     param([AllowEmptyCollection()][AllowNull()][object[]]$Expected, [AllowEmptyCollection()][AllowNull()][object[]]$Actual, [string]$Message)
@@ -48,17 +49,26 @@ function Assert-Set {
     Assert (($left -join "`n") -ceq ($right -join "`n")) "$Message`n  期待: $($left -join ' | ')`n  実際: $($right -join ' | ')"
 }
 
+# -Judged のケースは、準備の失敗と製品の違反を分ける。Enter-Check は「前提が成り立った」印で、印の後の検査の
+# 不成立だけを FAIL とする。準備の失敗、検査でない例外、印の無いまま終わった回は、何も確かめていないので UNKNOWN。
+function Enter-Setup { param([string]$What) $script:Checking = $false; Write-Record 'stage' ([ordered]@{ stage = 'setup'; what = $What }) }
+function Enter-Check { param([string]$What) $script:Checking = $true; Write-Record 'stage' ([ordered]@{ stage = 'check'; what = $What }) }
+
 function Invoke-Case {
-    param([string]$Name, [scriptblock]$Body)
+    param([string]$Name, [scriptblock]$Body, [switch]$Judged)
     if ($Name -notlike $script:CaseFilter) { return }
     if ($script:ShardCount -and ($script:CaseIndex++ % $script:ShardCount) -ne $script:ShardIndex) { return }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $failure = $null
+    $script:Checking = $false; $script:AssertFailed = $false
     Write-Record 'case' ([ordered]@{ name = $Name })
     try { $null = & $Body } catch { $failure = "$($_.Exception.Message)`n  $(@($_.ScriptStackTrace -split "`n" | Select-Object -First 4) -join "`n  ")" }
+    $word = $failure ? 'FAIL' : 'PASS'
+    if ($Judged -and -not $failure -and -not $script:Checking) { $failure = '前提が成り立った印が無いまま終わった' }
+    if ($Judged -and $failure -and -not ($script:Checking -and $script:AssertFailed)) { $word = 'UNKNOWN' }
     $script:Results.Add([pscustomobject]@{ Name = $Name; Failure = $failure })
-    Write-Record 'result' ([ordered]@{ name = $Name; result = $(if ($failure) { 'FAIL' } else { 'PASS' }); failure = $failure })
-    Write-Host ('{0} {1} ({2:n1}s)' -f $(if ($failure) { 'FAIL' } else { 'PASS' }), $Name, $clock.Elapsed.TotalSeconds)
+    Write-Record 'result' ([ordered]@{ name = $Name; result = $word; failure = $failure })
+    Write-Host ('{0} {1} ({2:n1}s)' -f $word, $Name, $clock.Elapsed.TotalSeconds)
     if ($failure) { Write-Host "  $failure" }
 }
 
@@ -128,6 +138,7 @@ function New-Content {
     , $bytes
 }
 
+function Get-Message { param([scriptblock]$Body) try { $null = & $Body; $null } catch { $_.Exception.Message } }
 function Write-Content {
     param([string]$Root, [string]$Path, [byte[]]$Bytes)
     $file = [IO.Path]::Combine($Root, $Path)
@@ -270,6 +281,43 @@ function Get-WorkingFile {
         if ($path -notmatch '^\.(git|svn)(/|$)') { $files[$path] = Get-Sha256 ([IO.File]::ReadAllBytes($file)) }
     }
     $files
+}
+
+# 作業コピーの元の状態。管理領域の外の全パスの SHA-256（フォルダとリンクは種類だけ）と、status の全行と、staged の中身。
+# Git の status は、index を書くと試験の条件が変わるので、必ず --no-optional-locks で取る。
+# SVN の status は、未管理のフォルダを 1 行にまとめるので、中のファイルに開いて比べる。
+function Get-WorkState {
+    param([string]$Root, [string]$Vcs)
+    $paths = @{}; $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $pending.Push([IO.DirectoryInfo]::new($Root))
+    while ($pending.Count) {
+        foreach ($entry in $pending.Pop().EnumerateFileSystemInfos()) {
+            $path = [IO.Path]::GetRelativePath($Root, $entry.FullName).Replace('\', '/')
+            if ($path -in '.git', '.svn') { continue }
+            if ($entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { $paths[$path] = 'リンク' }
+            elseif ($entry -is [IO.DirectoryInfo]) { $paths["$path/"] = 'フォルダ'; $pending.Push($entry) }
+            else { $paths[$path] = Get-Sha256 ([IO.File]::ReadAllBytes($entry.FullName)) }
+        }
+    }
+    if ($Vcs -ceq 'git') {
+        $status = @((Invoke-Process 'git' @('--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall', '--ignored', '--no-renames') $Root).Out.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) +
+            @((Invoke-Process 'git' @('--no-optional-locks', 'diff-index', '--cached', '-z', '--no-renames', 'HEAD') $Root).Out.Replace("`0:", "`n:").Trim([char]0).Split("`n") | ForEach-Object { 'staged ' + $_.Replace([char]0, ' ') })
+    }
+    else {
+        $status = @((Invoke-Process 'svn' @('status', '--non-interactive', '--no-ignore', '--ignore-externals') $Root).Out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object {
+                $line = $_.Replace('\', '/'); $path = $line.Length -gt 8 ? $line.Substring(8) : ''
+                if ($line -cmatch '^[?I]' -and $paths.ContainsKey("$path/")) { $paths.Keys | Where-Object { $_.StartsWith("$path/", [StringComparison]::Ordinal) -and -not $_.EndsWith('/') } | ForEach-Object { $line.Substring(0, 8) + $_ } } else { $line }
+            })
+    }
+    [pscustomobject]@{ Paths = $paths; Status = $status }
+}
+
+# 元の状態が全部同じで、増分が期待と一致する事を確かめる。Added は、足されるはずのパス → SHA-256。
+function Assert-WorkState {
+    param($Before, $After, [Collections.IDictionary]$Added = @{}, [string]$Message = '作業コピー')
+    Assert-Set @($Before.Paths.Keys | ForEach-Object { "$_ $($Before.Paths[$_])" }) @($Before.Paths.Keys | ForEach-Object { "$_ $($After.Paths[$_] ?? '無し')" }) "${Message}: 元の状態のパスと SHA-256"
+    Assert-Set $Before.Status $After.Status "${Message}: status と staged"
+    $wanted = @{}; foreach ($path in $Added.Keys) { $wanted[$path] = $Added[$path]; for ($i = $path.LastIndexOf('/', $path.Length - 2); $i -gt 0; $i = $path.LastIndexOf('/', $i - 1)) { $wanted[$path.Substring(0, $i + 1)] = 'フォルダ' } }
+    Assert-Set @($wanted.Keys | Where-Object { -not $Before.Paths.ContainsKey($_) } | ForEach-Object { "$_ $($wanted[$_])" }) @($After.Paths.Keys | Where-Object { -not $Before.Paths.ContainsKey($_) } | ForEach-Object { "$_ $($After.Paths[$_])" }) "${Message}: 増分のパスと SHA-256"
 }
 
 # 外側の追跡ファイルの内容。値は SHA-256。ディスクに無い事も値として比べる。

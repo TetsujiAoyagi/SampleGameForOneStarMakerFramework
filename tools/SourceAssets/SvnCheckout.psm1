@@ -66,11 +66,13 @@ function Split-Argument {
 
 function Get-SvnProgram { (Get-Command 'svn.exe' -CommandType Application -TotalCount 1).Source }
 
-# 固定した版で、選択した各パスの種類と、フォルダの配下のファイルを読む。取得元の全体は列挙しない。
+# 固定した版で、選択した各パスの種類と、フォルダの配下のファイルと、最後に変わった版を読む。取得元の全体は列挙しない。
 function Get-SvnListing {
     param([string]$Root, [string]$Revision, [object[]]$Selection, [string]$Area)
     $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $folders = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $changed = [Collections.Generic.Dictionary[string, long]]::new([StringComparer]::Ordinal)
+    $add = { param($Entry, $Name) [void]$(if ($Entry.GetAttribute('kind') -ceq 'dir') { $folders.Add($Name) } else { $files.Add($Name) }); $changed[$Name] = [long]$Entry.SelectSingleNode('commit').GetAttribute('revision') }
     $names = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($item in $Selection) { $names[[Uri]::UnescapeDataString((Join-SvnUrl $Root $item.Name))] = $item.Name }
     $options = 'info', '--non-interactive', '--xml', '-r', $Revision
@@ -81,7 +83,7 @@ function Get-SvnListing {
         foreach ($entry in Get-XmlNode $result.Text '/info/entry') {
             $name = ''
             if (-not $names.TryGetValue([Uri]::UnescapeDataString((Get-NodeText $entry 'url')), [ref]$name)) { throw "svn info が、指定していない場所を返しました: $(Get-NodeText $entry 'url')" }
-            [void]$(if ($entry.GetAttribute('kind') -ceq 'dir') { $folders.Add($name) } else { $files.Add($name) })
+            & $add $entry $name
         }
     }
     foreach ($item in Get-MinimalSelection $Selection) {
@@ -89,13 +91,23 @@ function Get-SvnListing {
         if ($item.Kind -ceq 'File' -or -not $folders.Contains($name)) { continue }
         $depth = $item.Kind -ceq 'Folder' ? 'infinity' : 'files'
         $result = Invoke-Svn $Area @('list', '--xml', '--depth', $depth, '-r', $Revision, "$(Join-SvnUrl $Root $name)@$Revision")
-        foreach ($entry in Get-XmlNode $result.Text '/lists/list/entry') {
-            $child = "$name/$(Get-NodeText $entry 'name')"
-            [void]$(if ($entry.GetAttribute('kind') -ceq 'dir') { $folders.Add($child) } else { $files.Add($child) })
-        }
+        foreach ($entry in Get-XmlNode $result.Text '/lists/list/entry') { & $add $entry "$name/$(Get-NodeText $entry 'name')" }
     }
-    [pscustomobject]@{ Files = $files; Folders = $folders }
+    [pscustomobject]@{ Files = $files; Folders = $folders; Changed = $changed }
 }
+
+# 範囲を書く。Depth は、渡した全部のパスの深さになる。
+function Set-SvnDepth {
+    param([string]$Root, [string]$Revision, [string]$Depth, [AllowEmptyCollection()][string[]]$Paths, [string[]]$Options = @())
+    $arguments = @('update', '--parents', '--set-depth', $Depth, '--ignore-externals') + $Options + @('-r', $Revision, '--')
+    foreach ($chunk in Split-Argument (@((Get-SvnProgram), '--non-interactive') + $arguments) @($Paths | ForEach-Object { ConvertTo-SvnTarget $_ })) {
+        # 存在しないパスも化けた引数も終了 0 で返る。成否は、後の照合が決める。
+        $null = Invoke-Svn $Root ($arguments + $chunk)
+    }
+}
+
+# 末尾の @ は、名前の中の @ を版の指定と読ませないための物。
+function ConvertTo-SvnTarget { param([string]$Path) $Path.Contains('@') ? "$Path@" : $Path }
 
 # 一時領域へ取得し、固定した版と、展開されるはずのファイルを返す。
 function Invoke-SvnCheckout {
@@ -115,15 +127,8 @@ function Invoke-SvnCheckout {
     $minimal = @(Get-MinimalSelection @($Selection | Where-Object { -not $absent.Contains($_.Path) }))
     # 直下だけの指定は、浅い順に、ほかの選択より先に打つ。後から打つと、下のフォルダの選択を作業コピーから外す。
     $direct = @($minimal | Where-Object Kind -CEQ 'Direct' | Sort-Object { $_.Name.Split('/').Count } -Stable)
-    foreach ($step in @('files', $direct), @('infinity', @($minimal | Where-Object Kind -CNE 'Direct'))) {
-        $options = 'update', '--parents', '--set-depth', $step[0], '--ignore-externals', '-r', $revision, '--'
-        # 末尾の @ は、名前の中の @ を版の指定と読ませないための物。
-        $paths = @($step[1] | ForEach-Object { $_.Name.Contains('@') ? "$($_.Name)@" : $_.Name })
-        foreach ($chunk in Split-Argument (@((Get-SvnProgram), '--non-interactive') + $options) $paths) {
-            # 存在しないパスも化けた引数も終了 0 で返る。成否は、後のファイル集合の照合が決める。
-            $null = Invoke-Svn $Area ($options + $chunk)
-        }
-    }
+    Set-SvnDepth $Area $revision 'files' @($direct | ForEach-Object Name)
+    Set-SvnDepth $Area $revision 'infinity' @($minimal | Where-Object Kind -CNE 'Direct' | ForEach-Object Name)
 
     $definitions = foreach ($target in Get-XmlNode (Invoke-Svn $Area @('propget', 'svn:externals', '-R', '--xml', '.')).Text '/properties/target') {
         # svn は一時領域の絶対パスを返す。公開の後には無い場所なので、根からの相対パスにする。
@@ -165,4 +170,164 @@ function Assert-SvnCheckout {
     if ($status) { throw "取得の直後の作業コピーに変更が在ります: $(@($status -split "`r?`n" | Select-Object -First 10) -join '、')" }
 }
 
-Export-ModuleMember -Function Find-SvnManagedPath, Invoke-SvnCheckout, Assert-SvnCheckout, Split-Argument
+# 案内に出すコマンド。どこで打っても、その 1 個だけに効く形にする。Verb が無い時は、ファイルを消すコマンド。
+function Get-SvnCommand {
+    param([string]$Verb, [string]$Root, [string]$Path = '')
+    $full = [IO.Path]::GetFullPath($Path ? $Path : '.', $Root).TrimEnd('\')
+    $head = $Verb ? "svn $Verb" : 'Remove-Item -LiteralPath'
+    "$head '$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent(($Verb ? (ConvertTo-SvnTarget $full) : $full)))'"
+}
+
+# 管理下の全 node。Path は / 区切りで、根は空の文字。深さと予約は info に、欠けと競合とコピーは status にだけ出る。
+# Based は、取得元から取った物が在る事。手元で足した物・コピーした物とその配下、深さで除外した物、file external は当たらない。
+function Get-SvnNode {
+    param([string]$Root)
+    $name = { param($Entry) $path = $Entry.GetAttribute('path').Replace('\', '/'); $path -ceq '.' ? '' : $path }
+    $states = [Collections.Generic.Dictionary[string, Xml.XmlElement]]::new([StringComparer]::Ordinal)
+    foreach ($entry in Get-XmlNode (Invoke-Svn $Root @('status', '--xml', '-v', '--ignore-externals', '.')).Text '/status/target/entry') { $states[(& $name $entry)] = $entry.SelectSingleNode('wc-status') }
+    $nodes = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
+    foreach ($entry in Get-XmlNode (Invoke-Svn $Root @('info', '--xml', '-R', '.')).Text '/info/entry') {
+        $path = & $name $entry; $depth = Get-NodeText $entry 'wc-info/depth'; $state = $null
+        [void]$states.TryGetValue($path, [ref]$state)
+        $item = $state ? $state.GetAttribute('item') : ''
+        $local = -not $state -or $state.GetAttribute('file-external') -ceq 'true' -or ($item -cne 'replaced' -and ($item -ceq 'added' -or $state.GetAttribute('copied') -ceq 'true'))
+        $nodes[$path] = [pscustomobject]@{
+            Path = $path; IsFolder = $entry.GetAttribute('kind') -ceq 'dir'; Revision = $entry.GetAttribute('revision'); Url = Get-NodeText $entry 'url'
+            Depth = $depth; Schedule = Get-NodeText $entry 'wc-info/schedule'; Item = $item; Based = $depth -cne 'exclude' -and -not $local
+            Ordinary = $depth -ceq 'exclude' -or ((Get-NodeText $entry 'wc-info/schedule') -ceq 'normal' -and -not $local)
+        }
+    }
+    $conflicts = @($states.GetEnumerator() | Where-Object { $_.Value.GetAttribute('item') -ceq 'conflicted' -or $_.Value.GetAttribute('props') -ceq 'conflicted' -or $_.Value.GetAttribute('tree-conflicted') -ceq 'true' } | ForEach-Object Key)
+    [pscustomobject]@{ Nodes = $nodes; Conflicts = $conflicts; Locked = @($states.Values | Where-Object { $_.GetAttribute('wc-locked') -ceq 'true' }).Count -gt 0 }
+}
+
+# 選択の範囲に、深さが足りないフォルダ。始める前と書いた後の両方で、同じ見方をする。
+# Children は、/* のフォルダが既に持つ、管理下の子フォルダ（削除の予定も含む）。1 つでも在る時に --set-depth files を
+# 打つと、その子が作業コピーから外れ、手元の削除と改名の予定が消える。だから、その親の深さは変えない。
+function Get-SvnRangeGap {
+    param([object[]]$Selection, $Nodes)
+    $folders = [Collections.Generic.HashSet[string]]::new([string[]]@($Selection | Where-Object Kind -CEQ 'Folder' | ForEach-Object Name), [StringComparer]::Ordinal)
+    $based = @($Nodes.Values | Where-Object { $_.IsFolder -and $_.Based })
+    foreach ($name in $folders) { if (-not $Nodes.ContainsKey($name) -or -not $Nodes[$name].Based) { [pscustomobject]@{ Path = $name; Want = 'infinity'; Children = @() } } }
+    foreach ($node in $based) {
+        if ($node.Schedule -ceq 'delete' -or ($node.Depth -ceq 'infinity' -and $node.Item -cne 'incomplete')) { continue }
+        for ($name = $node.Path; $name -and -not $folders.Contains($name); $name = Get-ParentName $name) { }
+        if ($name) { [pscustomobject]@{ Path = $node.Path; Want = 'infinity'; Children = @() } }
+    }
+    foreach ($item in $Selection | Where-Object Kind -CEQ 'Direct') {
+        $node = $Nodes.ContainsKey($item.Name) -and $Nodes[$item.Name].Based ? $Nodes[$item.Name] : $null
+        $children = @(if ($node) { $based | Where-Object { $_.Path -and (Get-ParentName $_.Path) -ceq $item.Name } | ForEach-Object Path })
+        # 途中で止められたフォルダは、深さが files でも印（incomplete）が残り、続きが入っていない事が在る。
+        if ($node -and ($node.Schedule -ceq 'delete' -or ($node.Depth -cne 'empty' -and ($children.Count -or $node.Item -cne 'incomplete')))) { continue }
+        [pscustomobject]@{ Path = $item.Name; Want = 'files'; Children = $children }
+    }
+}
+
+# 広げる前の状態を読み、足す物と、広げるフォルダを決める。何も書かない。版は、今の版のまま変えない。
+function Get-SvnUpdate {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][object[]]$Selection)
+    $work = Get-SvnNode $Root; $nodes = $work.Nodes
+    if ($work.Locked) { throw "SVN の作業コピーに、前の実行の lock が残っています。SVN を使う道具がほかに動いていない事を確かめてから、次で外し、もう一度 update を実行してください。`n    $(Get-SvnCommand cleanup $Root)" }
+    if ($work.Conflicts.Count) { throw "競合が残っています: $(@($work.Conflicts | Select-Object -First 10) -join '、')。解決してから、もう一度実行してください。" }
+    $missing = @($nodes.Values | Where-Object { $_.Item -cin 'missing', 'obstructed' } | ForEach-Object Path)
+    $missing = @($missing | Where-Object { (Get-ParentName $_) -cnotin $missing })
+    if ($missing.Count) {
+        throw (@('SVN に登録せずに消したか、別の種類の物に置き換えたパスが在ります。範囲を広げると戻ってしまうので、始めずに止めました。戻すなら 1 つ目を、消すなら 2 つ目を実行してから、もう一度 update を実行してください。') +
+            @($missing | Select-Object -First 10 | ForEach-Object { "  $_"; "    $(Get-SvnCommand ($nodes[$_].IsFolder ? 'revert -R' : 'revert') $Root $_)"; "    $(Get-SvnCommand 'rm' $Root $_)" }) -join "`n")
+    }
+    # 古い版で広げると、commit した中身がその版へ戻る。置き換えの予定の物は、置き換えた物の版を答えるので見ない。
+    $revisions = @($nodes.Values | Where-Object { $_.Based -and $_.Item -cne 'replaced' } | ForEach-Object Revision | Sort-Object -Unique)
+    if ($revisions.Count -ne 1) { throw "作業コピーに、違う版の物が混ざっています（$(@($revisions | Select-Object -First 5) -join '、')）。commit の直後などに起きます。svn update --ignore-externals を実行してから、もう一度実行してください。" }
+    $revision = $revisions[0]; $url = $nodes[''].Url
+
+    $listing = Get-SvnListing $url $revision $Selection $Root
+    $absent = [Collections.Generic.List[string]]::new()
+    $expected = [Collections.Generic.HashSet[string]]::new((Get-ExpectedFile $Selection $listing.Files $listing.Folders $absent), [StringComparer]::Ordinal)
+    $lacks = { param($Path) -not $nodes.ContainsKey($Path) -or -not $nodes[$Path].Based }
+    $added = [string[]]@($expected | Where-Object { & $lacks $_ }); $folders = [string[]]@($listing.Folders | Where-Object { & $lacks $_ })
+    if ($added.Count -or $folders.Count) {
+        # 削除だけを commit した直後は、全 node が古い版のままで、混在には見えない。最新の一覧と比べないと、消した物が戻る。
+        $head = @(Get-XmlNode (Invoke-Svn $Root @('info', '--xml', '-r', 'HEAD', "$url@HEAD")).Text '/info/entry')[0].GetAttribute('revision')
+        $latest = $head -ceq $revision ? $listing : (Get-SvnListing $url $head $Selection $Root)
+        $stale = @($added | Where-Object { -not $latest.Files.Contains($_) -or $latest.Changed[$_] -gt [long]$revision }) + @($folders | Where-Object { -not $latest.Folders.Contains($_) })
+        if ($stale.Count) { throw "足すパスが、今の版（$revision）より後に、取得元で消えたか変わっています: $(@($stale | Select-Object -First 10) -join '、')。svn update --ignore-externals を実行してから、もう一度実行してください。" }
+    }
+    $minimal = @(Get-MinimalSelection @($Selection | Where-Object { -not $absent.Contains($_.Path) }))
+    $gaps = @(Get-SvnRangeGap $minimal $nodes)
+    $exceptions = @($gaps | Where-Object { $_.Children.Count }); $gaps = @($gaps | Where-Object { -not $_.Children.Count })
+    [pscustomobject]@{
+        Root = $Root; Version = $revision; Needed = $gaps.Count -gt 0 -or $added.Count -gt 0 -or $folders.Count -gt 0
+        Added = $added; Folders = $folders; Absent = $absent; Minimal = $minimal; Gaps = $gaps; Exceptions = $exceptions; Nodes = $nodes
+        Leftover = [string[]]@($nodes.Values | Where-Object { -not $_.IsFolder -and $_.Based -and $_.Schedule -cne 'delete' -and -not $expected.Contains($_.Path) } | ForEach-Object Path)
+    }
+}
+
+# 足す位置と、その親に、手元の物と手元の予定が無い事を確かめる。Entries は、Added と Folders の位置に今在る物。
+function Assert-SvnUpdate {
+    param([Parameter(Mandatory)]$Update, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Entries)
+    if (-not $Update.Needed) { return }
+    $folders = [Collections.Generic.HashSet[string]]::new([string[]]$Update.Folders, [StringComparer]::Ordinal)
+    $blocked = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+    $moveAway = '別の場所へ移すか消してから、もう一度 update を実行してください。'
+    foreach ($entry in $Entries) {
+        # 未管理のフォルダは引き継ぐ。ただし、大小文字だけが違う名前は、SVN が黙って飛ばす。
+        if ($entry.Kind -ceq 'Folder' -and $entry.SameName -and $folders.Contains($entry.Target)) { continue }
+        $blocked[$entry.Path] = "$(if ($entry.Kind -ceq 'Link') { 'リンク' } elseif ($entry.Kind -ceq 'File') { '手元のファイル' } elseif ($entry.SameName) { 'フォルダ' } else { '名前の大小文字だけが違うフォルダ' })が在る。$moveAway"
+        # 途中で止められると、置いた後で登録の前のファイルが残る。手で消すと、[ ] を含む名前で別のファイルを消し得る。
+        if ($entry.Kind -ceq 'File' -and $entry.IsTarget) { $blocked[$entry.Path] += "途中で止まった update の書きかけなら、次で消せます。`n    $(Get-SvnCommand '' $Update.Root $entry.Path)" }
+    }
+    # 予定の在る物の上や下へ足すと、置き換えの予定に変わり、commit で取得元の中身が消える。
+    foreach ($target in $Update.Added + $Update.Folders) {
+        for ($path = $target; ; $path = Get-ParentName $path) {
+            if ($Update.Nodes.ContainsKey($path) -and -not $Update.Nodes[$path].Ordinary) { $blocked[$path] = '手元で追加・削除・改名の予定に在る。commit するか、予定を取り消すか、別の名前にしてから、もう一度 update を実行してください。' }
+            if (-not $path) { break }
+        }
+    }
+    if ($blocked.Count) {
+        throw (@("足す位置に、手元の物が在ります（$($blocked.Count) か所）。") + @($blocked.Keys | Select-Object -First 10 | ForEach-Object { "  $_ : $($blocked[$_])" }) +
+            @(if ($blocked.Count -gt 10) { "  ほか $($blocked.Count - 10) か所" }) -join "`n")
+    }
+}
+
+function Invoke-SvnUpdate {
+    param([Parameter(Mandatory)]$Update)
+    $root = $Update.Root; $revision = $Update.Version
+    if ($Update.Needed) {
+        $order = { $_.Split('/').Count }
+        # --force は、空のフォルダを引き継ぎ、確認の後に増えた手元の物を上書きしないための物。
+        Set-SvnDepth $root $revision 'files' @($Update.Gaps | Where-Object Want -CEQ 'files' | ForEach-Object Path | Sort-Object $order -Stable) '--force'
+        Set-SvnDepth $root $revision 'infinity' @($Update.Gaps | Where-Object Want -CEQ 'infinity' | ForEach-Object Path | Sort-Object $order -Stable) '--force'
+        # 取得元で作り替えられたフォルダは、深さが infinity でも中が欠け、フォルダへの指定では埋まらない。
+        # フォルダを先に取る。ファイルから取ると、途中のフォルダが empty で作られ、以後の追加が入らない。
+        $nodes = (Get-SvnNode $root).Nodes
+        $lacking = @($Update.Folders | Where-Object { -not $nodes.ContainsKey($_) -or -not $nodes[$_].Based })
+        Set-SvnDepth $root $revision 'infinity' @($lacking | Where-Object { (Get-ParentName $_) -cnotin $lacking }) '--force'
+        if ($lacking.Count) { $nodes = (Get-SvnNode $root).Nodes }
+        Set-SvnDepth $root $revision 'infinity' @($Update.Added | Where-Object { -not $nodes.ContainsKey($_) -or -not $nodes[$_].Based }) '--force'
+        Assert-SvnWidened $Update
+    }
+    $notices = @(if ($Update.Exceptions.Count) {
+            '[注意] 次のフォルダの直下に後から足されたファイルは、svn update では入りません。'
+            '       svn update の後に、もう一度この update を実行してください。'
+            foreach ($item in $Update.Exceptions) { "  $($item.Path)/   （下のフォルダ $(@($item.Children | ForEach-Object { "$_/" }) -join '、') の取得を保つため、$($item.Path)/ の範囲は広げていません）" }
+        })
+    [pscustomobject]@{ Version = $revision; Widened = $Update.Needed; Added = $Update.Added; Absent = $Update.Absent; Leftover = $Update.Leftover; Notices = $notices }
+}
+
+# svn は、飛ばした時も競合の時も終了 0 で返る。終了コードでなく、書いた後の node で決める。
+# 範囲も読み直す。足すファイルが 0 件の時は、ファイルを見ても、書けなかった事に気付けない。
+function Assert-SvnWidened {
+    param($Update)
+    $work = Get-SvnNode $Update.Root; $nodes = $work.Nodes
+    if ($work.Conflicts.Count) { throw "範囲を広げた後に、競合が在ります: $(@($work.Conflicts | Select-Object -First 10) -join '、')" }
+    $wrong = @($Update.Added + $Update.Folders | Where-Object {
+            -not $nodes.ContainsKey($_) -or -not $nodes[$_].Based -or $nodes[$_].Schedule -cne 'normal' -or $nodes[$_].Item -cne 'normal' -or -not [IO.Path]::Exists([IO.Path]::Combine($Update.Root, $_)) })
+    if ($wrong.Count) { throw "足したパスが、取得元の中身で入っていません: $(@($wrong | Select-Object -First 10) -join '、')" }
+    # 例外は、書く前に決めた物だけを除く。書いた後の深さから求めると、書き込みの失敗と見分けられない。
+    $kept = @($Update.Exceptions | ForEach-Object Path)
+    $short = @(Get-SvnRangeGap $Update.Minimal $nodes | Where-Object { -not ($_.Want -ceq 'files' -and $_.Path -cin $kept) } | ForEach-Object { $_.Path + ($_.Want -ceq 'files' ? '/*' : '/') })
+    if ($short.Count) { throw "範囲を広げる書き込みが効いていません。足りない範囲: $(@($short | Select-Object -First 10) -join '、')" }
+}
+
+Export-ModuleMember -Function Find-SvnManagedPath, Invoke-SvnCheckout, Assert-SvnCheckout, Split-Argument,
+    Get-SvnUpdate, Assert-SvnUpdate, Invoke-SvnUpdate

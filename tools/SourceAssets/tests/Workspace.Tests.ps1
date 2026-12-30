@@ -111,4 +111,30 @@ Invoke-Case '取得の間に作られた保存先へは公開しない' {
     Assert ($message -match '取得の間に保存先が作られました' -and [IO.Directory]::GetFileSystemEntries($taken).Count -eq 0) "上書きした: $message"
 }
 
+Invoke-Case '職種と場所の記録' {
+    $admin = New-Folder 'record'; $file = Join-Path $admin 'source-assets.json'
+    Assert ($null -eq (Read-WorkspaceRecord $admin)) '無い記録を読んだ'
+    Write-WorkspaceRecord $admin '背景 1' 'north/1_2'; $record = Read-WorkspaceRecord $admin
+    Assert ($record.Role -ceq '背景 1' -and $record.ProfileName -ceq 'north/1_2') "読み戻した記録: $record"
+    foreach ($bad in '', '{', '[]', 'null', '{"version":2,"role":"r","profile":"p"}', '{"version":1,"role":"r"}', '{"version":1,"role":"","profile":"p"}', '{"version":1,"role":["r"],"profile":"p"}') {
+        [IO.File]::WriteAllText($file, $bad); Assert ($null -eq (Read-WorkspaceRecord $admin)) "壊れた記録を読んだ: $bad"
+    }
+}
+
+Invoke-Case '足す位置に今在る物' {
+    $root = New-Folder 'entry'; $outside = New-Folder 'entry-outside'; Write-Content $outside 'x.bin' (New-Content 'x'); Write-Content $root 'a/b/file.bin' (New-Content 'f'); Write-Content $root 'flat' (New-Content 'f')
+    $null = New-Item -ItemType Junction -Path (Join-Path $root 'link') -Target $outside
+    $look = { param($Path) @(Get-PathEntry $root @($Path) | ForEach-Object { "$($_.Path) $($_.Kind) $($_.IsTarget) $($_.SameName)" }) }
+    foreach ($pair in @('a/b/none.bin', @()), @('none/x.bin', @()), @('a/b/file.bin', @('a/b/file.bin File True True')), @('a/b', @('a/b Folder True True')), @('flat/x.bin', @('flat File False True')),
+        @('link/x.bin', @('link Link False True')), @('link', @('link Link True True')), @('A/b/none.bin', @('A Folder False False')), @('a/b/FILE.bin', @('a/b/FILE.bin File True False'))) { Assert-Set $pair[1] (& $look $pair[0]) $pair[0] }
+}
+
+Invoke-Case '定義が入っている作業コピーを見つける' {
+    $root = New-Folder 'find/outer'; $inner = New-Folder 'find/outer/in/inner'; $null = New-Folder 'find/outer/.svn'; $null = New-Folder 'find/outer/in/inner/.svn'; $null = New-Folder 'find/outer/in/inner/def'
+    Assert ((Find-Workspace (Join-Path $inner 'def/art.json') svn).Root -ceq $inner) '最も近い作業コピーでない'
+    $found = Find-Workspace (Join-Path $root 'in/art.json') svn; Assert ($found.Root -ceq $root -and $found.Admin -ceq (Join-Path $root '.svn')) "根と管理領域: $found"
+    Assert ((Get-Message { Find-Workspace (Join-Path $inner 'def/art.json') git }) -match 'source.vcs は git ですが.*svn') '種類の違いを見逃した'
+    Assert ((Get-Message { Find-Workspace (Join-Path $TestRoot 'art.json') svn }) -match '作業コピーの中に在りません') '外の定義を通した'
+}
+
 Complete-Test

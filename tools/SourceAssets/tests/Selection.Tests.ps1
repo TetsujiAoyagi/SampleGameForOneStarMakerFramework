@@ -130,7 +130,6 @@ Invoke-Case 'plan は VCS も書き込みも使わない' {
     Assert-Failure $result "設定 'forest' は在りません" (Join-Path $folder 'out')
 }
 
-function Get-Message { param([scriptblock]$Body) try { $null = & $Body; $null } catch { $_.Exception.Message } }
 
 # キー 1 つと、必須・任意のパスだけの version 2 の設定。
 function Get-KeyConfig {
@@ -260,6 +259,16 @@ Invoke-Case '場所と規則の誤りは VCS を呼ぶ前に止まる' {
     $result = Invoke-Tool @('plan', '-Config', (Save-Config $folder $place), '-Role', 'painter', '-Profile', 'north/1_2') $folder @{ PATH = $folder }
     Assert-Success $result
     Assert ($result.Out -match 'north_light_1_3/（任意）  <- painter/north/1_3 > light' -and $result.Out -match 'areas/\*  <- ') "plan の表示: $($result.Out)"
+}
+
+Invoke-Case '前の範囲と新しい選択の和' {
+    $item = { param($Path) $name = $Path -creplace '/\*?$'; [pscustomobject]@{ Name = $name; Kind = $Path.EndsWith('/*') ? 'Direct' : ($Path.EndsWith('/') ? 'Folder' : 'File') } }
+    $join = { param($Old, $New) Join-Selection @($Old | ForEach-Object { & $item $_ }) @($New | ForEach-Object { & $item $_ }) | ForEach-Object { $_.Name + @{ File = ''; Folder = '/'; Direct = '/*' }[$_.Kind] } }
+    Assert-Set @('a/', 'b', 'c/*', 'd/') (& $join @('a/', 'b') @('a/', 'c/*', 'd/')) '足す'
+    Assert-Set @('a/', 'b') (& $join @('a/', 'b') @('b')) '定義から減った物も残す'
+    # ファイルの規則は、同じ名前のフォルダを外す行を伴う。残すと、新しいフォルダの選択が消える。
+    Assert-Set @('a/', 'b/*', 'c') (& $join @('a', 'b', 'c') @('a/', 'b/*')) 'ファイルからフォルダへ'
+    Assert-Set @('a', 'A/') (& $join @('a') @('A/')) '大小文字だけが違う名前は別の物'
 }
 
 Complete-Test
