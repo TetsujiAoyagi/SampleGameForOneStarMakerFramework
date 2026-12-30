@@ -6,7 +6,7 @@
 - status: `C`
 - branch: `claude/update-element-exception-isolation`
 - implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
-- implementation head commit: `56d8ad6a0fe700834b1ab7bbdb49753957a3b1be`
+- implementation head commit: `ec5c9313a49fc06a95b5fd9978c7d9820775ea0f`
 - A3 凍結記録: owner（TetsujiAoyagi）が 2026-12-30 に revision 1 を凍結。対象は commit `4d6d74580dbc171e6acda9c6aeeed5a413a36c85` の本文。根拠は進行役の session での明示の承認と、PR #396 の再レビュー（同じ head を読み、追加の指摘なし）
 - risk: `high`（全 Element が通る更新基盤の挙動を変え、公開 API を 1 つ足すため）
 - owner: TetsujiAoyagi
@@ -15,7 +15,7 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次は修正差分のレビュー。差し戻し（1 巡目）で §7 の「外部実装レビュー」の 2 件を直した。見る差分は `git diff f517702d067a9eb07400d77467907da34a31b660 <implementation head> -- unity docs/updater`、変えた内容は §6 の「差し戻し 1 巡目」。読む範囲は §0〜§8（§5.1 は除く）。
+  - 次は、差し戻し 2 巡目の修正差分のレビュー。見る差分は `git diff 56d8ad6a0fe700834b1ab7bbdb49753957a3b1be <implementation head> -- unity docs/updater`（1 巡目からの全体は `f517702d067a9eb07400d77467907da34a31b660` から）、変えた内容は §6 の「差し戻し 2 巡目」。読む範囲は §0〜§8（§5.1 は除く）。
   - その後: 判定 C の取り直し（限定 run と P1・P2。P1・P2 が触る file を変えたので、前の run は使えない）→ 証拠の監査 → Phase D。
   - 必要な権限: 修正差分のレビューには無し。判定 C は Unity テスト（sandbox 外の `tools/Harness/watch-unity-run.ps1`）。
   - 停止規則: 公開 API の追加、凍結した条件の変更、`UpdaterDriver` の変更が要ると分かったら止めて返す。独立の担当へ、この HANDOFF の §6・§7 の所見を渡さない。
@@ -186,7 +186,7 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 - 分類: どちらも B 適応。公開 API・asmdef・`UpdaterDriver`・logger の formatter・凍結した条件は変えていない。
 - P2: `ManagedElementFailureLog` が、formatter の読む物（`InnerException` の連なりの `Message`・`StackTrace`、最後に `ToString()`）を渡す前に読んでみる。どれかが投げる時と、連なりが 32 段を超える時だけ、読める部分（型名・`Message`・`StackTrace`）を写した internal の代わりの例外を、Unity のログと `ILogger` の両方に使う。読める例外は元の object のまま渡す。
   - 根拠: ZLogger 2.5.10 の `SystemTextJsonZLoggerFormatter.WriteException`（package の DLL の IL）が読むのは `GetType().FullName`・`Message`・`StackTrace`・`InnerException`（再帰）だけ。`MessagePackZLoggerFormatter` は `ToString()` を読む。深さは `Utf8JsonWriter` の既定の上限 1000 段で失敗し、行が消える事を修正前の test で確かめた。
-  - 残る限界: 読んでみるのは Element を実行した thread なので、main thread では読めて worker では投げる例外は見分けられない（未実測。仕様書の「既知の限界」に書いた）。型だけで見分けて常に写すと、`Message` を override する普通の例外まで JSON の型名が代わりの例外に変わるので、採らなかった。
+  - main thread では読めて worker では投げる例外を見分けられない事を限界として残したが、修正差分のレビューが AC4b の違反と判断し、2 巡目で直した。
 - P3: `SequentialUpdateExecutionBackend` は `batch.Elements[i]` を `try` の外で取る。不正な phase の検査はその前のまま。
 - 仕様書: 「例外の扱い」に代わりの例外を足し、DebugStudio に届かない見込みの項目を消した（代わりの例外の `ToString()` は写した文字列だけを読む。DebugStudio への stream は code の読みで、実測していない）。
 - 行数: `ManagedElementFailureLog.cs` 107 → 171、`SequentialUpdateExecutionBackend.cs` 68 → 75、`UpdateElementFailureTests.cs` 437 → 586。
@@ -198,6 +198,20 @@ A2 の再レビュー（A2・外部の両方の反映について）: 不要と�
 - T1（§5 の起点 filter で 1 本）: total 208 / passed 208 / failed 0 / skipped 0 / inconclusive 0、step は `passed`・exit 0、compile error 0、自然終了、89 秒。AC5 は陽性対照 1 件に対して 0 件。流した作業ツリーと同じ内容を implementation head に commit した。
 - 機械検査: `contract-audit` は errors 0・warnings 0。`docs-audit` は errors 0・warnings 8（前と同じ検査 3 の警告）。
 - 担当・モデル: 新しい文脈の subagent、Claude Opus 5.6（前の実装と同じ系列）。
+
+### 差し戻し 2 巡目（修正差分のレビューの阻害 1 件）
+
+- 指摘: main thread では読めて logger の worker では投げる例外で、rolling JSON の行が消える（AC4b の違反）。分類は B 適応。製品の code は `ManagedElementFailureLog.cs` だけを変えた。
+- 元の例外の object を `ILogger` へ渡すのは、`InnerException` の連なりのどれも `Message`・`StackTrace`・`ToString` を override しておらず、32 段以内の時だけ。他と、調べられない時は、Element を実行した thread で読んだ文字列だけを持つ代わりの例外を渡す。型の出所（BCL か）では分けない。
+- Unity のログと代わりの例外の `ToString()` は、元の `ToString()` を読めればその全文にした（1 巡目で落ちた 33 段目以降と、`Message` だけが投げる例外の全文を戻した）。JSON の連なりを 32 段で切る時は、省いた印を `Message` に付ける。
+- 結果として、`Message` を override する普通の例外（`ArgumentException` など）も、JSON の `Exception.Name` は代わりの例外の型になる。元の型名は `Exception.Message` の先頭に在る。
+- `ToString()` が null を返す例外は、読めない時と同じ扱いになり、Unity のログに型名が出る。空の文字列を返す時の限界は残る（仕様書）。
+- 行数: `ManagedElementFailureLog.cs` 171 → 193、`UpdateElementFailureTests.cs` 586 → 667（追加だけ）。
+- 足した test: `RunUpdate_読めない例外でも記録が実物のrollingJSONに残る` に 3 case（`Message`、`InnerException` の `Message`、`ArgumentOutOfRangeException` の `ActualValue` が、別の thread で投げる）、`RunUpdate_代わりの例外を渡しても元の全文がUnityログとToStringに残る`（2 case。省いた印も見る）。override の無い例外が元の object のまま渡る事は、既存の AC3 の test が例外の型で見る。
+- 修正前（`56d8ad6a` の製品 code）の run（filter `UpdateElementFailureTests`）: total 20 / passed 15 / failed 5。赤は足した 5 case だけ。別の thread の 3 case は JSON の行が 1 件の期待に対して 0 件、全文の 2 case は Unity のログに元の全文が無い。
+- T1（§5 の起点 filter で 1 本）: total 213 / passed 213 / failed 0 / skipped 0 / inconclusive 0、step は `passed`・exit 0、compile error 0、自然終了、103 秒。AC5 は陽性対照 1 件に対して 0 件。流した作業ツリーと同じ内容を implementation head に commit した。
+- 機械検査: `contract-audit` は errors 0・warnings 0。`docs-audit` は errors 0・warnings 8（前と同じ警告）。
+- 担当・モデル: 1 巡目と同じ session、Claude Opus 5.6。
 
 ### 動作確認
 
