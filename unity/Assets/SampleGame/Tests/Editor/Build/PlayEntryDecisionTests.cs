@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,6 +8,7 @@ using NUnit.Framework;
 using OneStarMaker.Runtime.AssetManagement;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
+using UnityEngine;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -99,15 +101,27 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void Row1_TestRunnerScene_PassesThrough_EvenWhenADirectoryPlayWouldBeRejected()
         {
-            Assert.That(PlayEntryDecision.IsTestRunnerScene(new[] { "Title", "InitTestScene6389" }), Is.True);
-            Assert.That(PlayEntryDecision.IsTestRunnerScene(new[] { "Title", "MyInitTestScene" }), Is.False);
-            var facts = Facts();
-            facts.IsTestRunnerScene = true;
-            facts.ReusableScenes = new[] { "Title" };
-            facts.EnvironmentLayer = EnvironmentLayer((RuntimeModeEnvironment, "directory"));
-            var plan = PlayEntryDecision.Decide(facts);
-            AssertPassThrough(plan, PlayEntryRule.TestRunnerScene);
-            Assert.That(plan.Reason, Does.Contain("InitTestScene"), "誤除外を record で説明できる");
+            using (var scenes = new PlayRunnerTestScenes())
+            {
+                var scene = scenes.Create("InitTestSceneHarbor");
+                Assert.That(scene.name, Is.EqualTo("InitTestSceneHarbor"));
+                var facts = Facts();
+                facts.IsTestRunnerScene = PlayTestRunner.IsRunnerScene(scene);
+                facts.ReusableScenes = new[] { scene.name };
+                facts.EnvironmentLayer = EnvironmentLayer((RuntimeModeEnvironment, "directory"));
+                AssertRejected(PlayEntryDecision.Decide(facts), PlayEntryRule.DirectoryWithReusableScenes);
+
+                scene = scenes.Create("InitTestScene6389");
+                Assert.That(scene.name, Is.EqualTo("InitTestScene6389"));
+                var type = Type.GetType("UnityEngine.TestTools.TestRunner.PlaymodeTestsController, UnityEngine.TestRunner", true)!;
+                var root = ObjectFactory.CreateGameObject(scene, HideFlags.None, "PlayMode Controller");
+                Assert.That(root.scene, Is.EqualTo(scene));
+                root.AddComponent(type);
+                facts.IsTestRunnerScene = PlayTestRunner.IsRunnerScene(scene);
+                var plan = PlayEntryDecision.Decide(facts);
+                AssertPassThrough(plan, PlayEntryRule.TestRunnerScene);
+                Assert.That(plan.Reason, Does.Contain("InitTestScene"));
+            }
         }
 
         // ═══ 行 2: directory と再利用しうる Scene（G18）═══

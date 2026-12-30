@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -343,6 +344,47 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [UnityTest]
+        public IEnumerator ConfirmationRejectsSavedSelectionRoundTrip()
+        {
+            var store = new ContentCacheStore(_cache);
+            Assert.That(store.DeclareSelection("mine", "set", new ContentRetentionRoot("set", "rev", new string('a', 64))),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+            var bytes = File.ReadAllBytes(Control("roots.json"));
+            var other = Path.Combine(_root, "other");
+            var calls = 0;
+            using var controller = Create(root => { Interlocked.Increment(ref calls); return new ContentCacheStore(root); });
+            using var session = new PlayEntryCacheSession(controller);
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            var before = calls;
+            bool RoundTrip()
+            {
+                SaveSelection(other);
+                SaveSelection(_cache);
+                return true;
+            }
+            CacheWindowPanel.RunConfirmed(controller, CacheWindowAction.ReleaseOwner, (_, _, _, _) => RoundTrip());
+            Assert.That(controller.OperationMessage, Does.Contain("did not start"));
+            Assert.That(calls, Is.EqualTo(before));
+            Assert.That(File.ReadAllBytes(Control("roots.json")), Is.EqualTo(bytes));
+
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            before = calls;
+            Assert.That(session.Start(CacheWindowAction.ReleaseOwner, session.ReadTarget()!, confirm: _ => RoundTrip()).Status,
+                Is.EqualTo(PlayEntryCommandStatus.Refused));
+            Assert.That(calls, Is.EqualTo(before));
+            Assert.That(File.ReadAllBytes(Control("roots.json")), Is.EqualTo(bytes));
+
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            Assert.That(session.Start(CacheWindowAction.ReleaseOwner, session.ReadTarget()!, confirm: _ => true).Status,
+                Is.EqualTo(PlayEntryCommandStatus.Started));
+            yield return AwaitSignal(() => !controller.Busy);
+            Assert.That(controller.Write?.Status, Is.EqualTo(ContentRootWriteStatus.Written));
+        }
+
+        [UnityTest]
         public IEnumerator StaleConfirmationAndInvalidatedResultCannotCrossCacheGenerations()
         {
             var store = new ContentCacheStore(_cache);
@@ -550,6 +592,170 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         private string Control(string name) => Path.Combine(_cache, "control", name);
+
+        [UnityTest]
+        public IEnumerator WorkerRechecksHostBeforeOpeningStore()
+        {
+            Assert.That(new ContentCacheStore(_cache).SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            var before = File.ReadAllBytes(Control("budget.json"));
+            var host = _host;
+            var opens = 0;
+            var mainThread = Environment.CurrentManagedThreadId;
+            using var controller = Create(root =>
+            {
+                Interlocked.Increment(ref opens);
+                return new ContentCacheStore(root);
+            }, () =>
+            {
+                Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(mainThread));
+                return host;
+            });
+            using var session = new PlayEntryCacheSession(controller);
+            foreach (var changed in new[] { PlayHostRead.NotReady("importing"), PlayHostFixture.Access(PlayHostFixture.Definition(_root)).Read() })
+            {
+                host = _host;
+                Assert.That(session.Refresh().Status, Is.EqualTo(PlayEntryCommandStatus.Started));
+                yield return AwaitSignal(() => !controller.Busy);
+                var callsBefore = opens;
+                using var entered = new ManualResetEventSlim();
+                using var resume = new ManualResetEventSlim();
+                controller.BeforeTargetCheckForVerification = () => Pause(entered, resume);
+                Assert.That(session.Start(CacheWindowAction.SetBudget, session.ReadTarget()!, 800).Status,
+                    Is.EqualTo(PlayEntryCommandStatus.Started));
+                try
+                {
+                    yield return AwaitSignal(() => entered.IsSet);
+                    host = changed;
+                }
+                finally { resume.Set(); }
+                yield return AwaitSignal(() => !controller.Busy);
+                controller.BeforeTargetCheckForVerification = null;
+                Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Refused));
+                Assert.That(session.ReadStatus().Reason, Does.Contain("did not start"));
+                Assert.That(opens, Is.EqualTo(callsBefore));
+                Assert.That(File.ReadAllBytes(Control("budget.json")), Is.EqualTo(before));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PublicCacheStatusPreservesWriteFailureAfterAvailableObservation()
+        {
+            var store = new ContentCacheStore(_cache);
+            var root = new ContentRetentionRoot("set", "rev", new string('a', 64));
+            Assert.That(store.DeclareSelection("mine", "set", root), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            using var controller = Create();
+            using var session = new PlayEntryCacheSession(controller);
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+            foreach (var (action, record, foreign) in new[]
+            {
+                (CacheWindowAction.SetBudget, "budget.json", "{\"version\":999,\"bytes\":500}"),
+                (CacheWindowAction.ReleaseOwner, "roots.json", "{\"version\":999,\"owners\":[]}"),
+            })
+            {
+                var path = Control(record);
+                var saved = File.ReadAllBytes(path);
+                File.WriteAllText(path, foreign);
+                var unreadable = File.ReadAllBytes(path);
+                session.Start(action, session.ReadTarget()!, 800, _ => true);
+                yield return AwaitSignal(() => !controller.Busy);
+                Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Refused));
+                Assert.That(session.ReadObservation()?.Status, Is.EqualTo(ContentCacheObservationStatus.Available));
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(unreadable));
+
+                File.WriteAllBytes(path, saved);
+                using var held = HoldTransaction();
+                controller.ConfigureStoreForVerification = target => target.Waiting = new ExpiredWriteWait(held);
+                session.Start(action, session.ReadTarget()!, 800, _ => true);
+                yield return AwaitSignal(() => !controller.Busy);
+                Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Busy));
+                Assert.That(session.ReadObservation()?.Status, Is.EqualTo(ContentCacheObservationStatus.Available));
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(saved));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PublicCacheStatusPreservesCompletedWriteWhenObservationFails()
+        {
+            var store = new ContentCacheStore(_cache);
+            var root = new ContentRetentionRoot("set", "rev", new string('a', 64));
+            Assert.That(store.DeclareSelection("mine", "set", root), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.DeclareSelection("other", "set", root), Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.SetBudget(500), Is.EqualTo(ContentRootWriteStatus.Written));
+            using var controller = Create();
+            using var session = new PlayEntryCacheSession(controller);
+            session.Refresh();
+            yield return AwaitSignal(() => !controller.Busy);
+
+            var transaction = Control("transaction.lock");
+            foreach (var (action, record) in new[] { (CacheWindowAction.SetBudget, "budget.json"), (CacheWindowAction.ReleaseOwner, "roots.json") })
+            {
+                var path = Control(record);
+                var saved = File.ReadAllBytes(path);
+                using (HoldTransaction())
+                {
+                    controller.ConfigureStoreForVerification = target => target.Waiting = new ExpiredWriteWait();
+                    Assert.That(session.Start(action, session.ReadTarget()!, 800, _ => true).Status,
+                        Is.EqualTo(PlayEntryCommandStatus.Started));
+                    yield return AwaitSignal(() => !controller.Busy);
+                    Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Busy));
+                    Assert.That(session.ReadObservation()?.Status, Is.EqualTo(ContentCacheObservationStatus.Busy));
+                    Assert.That(File.ReadAllBytes(path), Is.EqualTo(saved));
+                }
+                controller.ConfigureStoreForVerification = null;
+
+                foreach (var fault in new[] { ContentCacheObservationStatus.Busy, ContentCacheObservationStatus.Unavailable })
+                {
+                    File.WriteAllBytes(path, saved);
+                    IDisposable? lockHolder = null;
+                    controller.BeforeObservationForVerification = () =>
+                    {
+                        if (fault == ContentCacheObservationStatus.Busy) lockHolder = HoldTransaction();
+                        else
+                        {
+                            File.Delete(transaction);
+                            Directory.CreateDirectory(transaction);
+                        }
+                    };
+                    try
+                    {
+                        Assert.That(session.Start(action, session.ReadTarget()!, 800, _ => true).Status,
+                            Is.EqualTo(PlayEntryCommandStatus.Started));
+                        yield return AwaitSignal(() => !controller.Busy);
+                        Assert.That(session.ReadStatus().Status, Is.EqualTo(PlayEntryCommandStatus.Completed));
+                        Assert.That(session.ReadObservation()?.Status, Is.EqualTo(fault));
+                        Assert.That(File.ReadAllBytes(path), Is.Not.EqualTo(saved));
+                    }
+                    finally
+                    {
+                        controller.BeforeObservationForVerification = null;
+                        lockHolder?.Dispose();
+                        if (Directory.Exists(transaction)) Directory.Delete(transaction);
+                    }
+
+                    if (action == CacheWindowAction.SetBudget) Assert.That(store.ReadBudget(), Is.EqualTo(800L));
+                    else Assert.That(store.Inspect().Roots.Select(x => x.Owner), Is.EqualTo(new[] { "other" }));
+                }
+            }
+        }
+
+        private sealed class ExpiredWriteWait : ContentCacheWaiting
+        {
+            private readonly IDisposable? _releaseOnTimeout;
+            internal ExpiredWriteWait(IDisposable? releaseOnTimeout = null) => _releaseOnTimeout = releaseOnTimeout;
+            internal override ContentCacheWaiter Begin(ContentCacheWaitKind kind, bool bounded) => new Waiter(_releaseOnTimeout);
+
+            private sealed class Waiter : ContentCacheWaiter
+            {
+                private readonly IDisposable? _releaseOnTimeout;
+                internal Waiter(IDisposable? releaseOnTimeout) => _releaseOnTimeout = releaseOnTimeout;
+                internal override bool Expired => true;
+                internal override void Pause(CancellationToken token) => throw new AssertionException("The wait already expired.");
+                internal override Task PauseAsync(CancellationToken token) => throw new AssertionException("The wait already expired.");
+                public override void Dispose() => _releaseOnTimeout?.Dispose();
+            }
+        }
 
         private void SaveSelection(string root) => ContentDeliverySettings.Save(_settings,
             new ContentDeliveryWindow.Settings { cacheRoot = root, budget = 500 }, new ContentRetentionPorts());

@@ -117,6 +117,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var adapter = new WritingAdapter();
             Assert.Throws<ArgumentException>(() =>
                 new BuildContentCoordinator(adapter).Build(Request(outside, "outside", BuildContentMode.Full)));
+            Assert.That(adapter.ValidateTargetCalls, Is.Zero);
             Assert.That(adapter.Calls, Is.Zero);
             Assert.That(File.Exists(Path.Combine(workspace, Sentinel)), Is.True);
         }
@@ -347,6 +348,12 @@ namespace OneStarMaker.Tests.Editor.Build
 
         private void Junction(string link, string target)
         {
+            CreateJunction(link, target);
+            _junctions.Add(link);
+        }
+
+        internal static void CreateJunction(string link, string target)
+        {
             // junction は管理者権限なしで作れる（symbolic link と違い開発者モードも要らない）。
             using var process = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + target + "\"")
             {
@@ -354,7 +361,6 @@ namespace OneStarMaker.Tests.Editor.Build
             })!;
             process.WaitForExit();
             Assert.That(process.ExitCode, Is.Zero, process.StandardError.ReadToEnd());
-            _junctions.Add(link);
         }
 
         private static BuildContentRequest Request(string root, string contentSet, BuildContentMode mode) =>
@@ -377,8 +383,9 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             public const string ManifestName = "manifest.txt";
             public int Calls { get; private set; }
+            public int ValidateTargetCalls { get; private set; }
             public bool SawSentinel { get; private set; }
-            public void ValidateTarget() { }
+            public void ValidateTarget() => ValidateTargetCalls++;
             public ContentDirectoryBuild Build(BuildContentProjectionResult projection, string identity, string workspace,
                 BuildPurposeDeclaration? declaration, ContentOverlayBaseIdentity? overlayBase, string contentSet)
             {

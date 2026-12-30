@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.IO;
 using System.Linq;
@@ -19,7 +20,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void UnsetAndEmptyAreDistinct()
         {
-            var host = PlayHostAccess.RequireDefault();
+            var host = PlayHostAccess.Default.Read().Require();
             var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             var path = Path.Combine(root, "settings.json");
@@ -166,7 +167,7 @@ namespace SampleGame.Tests.Editor.Build
                     Assert.That(SessionState.GetString(ledgerKey, ""), Is.EqualTo(ledgerBefore));
                 }
 
-                var host = PlayHostAccess.RequireDefault();
+                var host = PlayHostAccess.Default.Read().Require();
                 Task<VerifyPlayOutcome>? notReady = null;
                 PlayHostAccess? registering = null;
                 registering = new PlayHostAccess(() =>

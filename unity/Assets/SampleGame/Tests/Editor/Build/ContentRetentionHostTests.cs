@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -429,6 +430,25 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         // ─── AC14 合間の回収 ───
+
+        [Test]
+        public void IdleReclaimRetriesNotReadyAndRunsOnceWhenReady()
+        {
+            var ready = false;
+            var definition = PlayHostFixture.Definition(_root);
+            var host = new PlayHostAccess(() => ready ? PlayHostRegistration.Adopt(definition) : PlayHostRegistration.NotAdopted);
+            var tried = new[] { false };
+            var store = new FakeStore { Budget = 100 };
+            var ports = Ports(store, tried: tried);
+            var calls = 0;
+            ContentRetentionHost.RunIdleReclaim(ports, Owner, () => { calls++; return Inputs(); },
+                new PlayHostAccess(() => null, () => true));
+            Assert.That((tried[0], calls), Is.EqualTo((false, 0)));
+            ready = true;
+            ContentRetentionHost.RunIdleReclaim(ports, Owner, () => { calls++; return Inputs(); }, host);
+            ContentRetentionHost.RunIdleReclaim(ports, Owner, () => { calls++; return Inputs(); }, host);
+            Assert.That((tried[0], calls), Is.EqualTo((true, 1)));
+        }
 
         [Test]
         public void IdleReclaim_RunsOncePerEditorSession()

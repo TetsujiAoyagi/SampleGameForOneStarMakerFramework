@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -13,7 +14,7 @@ namespace SampleGame.Tests.Editor.Build
     {
         private static PlayEntryRecord.Document Blocked(string id = "press-a") => new()
         {
-            policy = { runPurpose = PlayHostAccess.RequireDefault().Default.Name, route = "Built", rule = "NoVerifiedCandidate",
+            policy = { runPurpose = PlayHostAccess.Default.Read().Require().Default.Name, route = "Built", rule = "NoVerifiedCandidate",
                 recoveries = new[] { "VerifyPlayBuild", "SwitchToSource" } },
             record = { pressId = id, state = "Blocked", refusalCode = "NoCompatibleCandidate" },
         };
@@ -58,7 +59,7 @@ namespace SampleGame.Tests.Editor.Build
             var changedDeclaration = false;
             var ports = new PlayEntryVerifyPorts
             {
-                Host = PlayHostAccess.RequireDefault, Schedule = action => scheduled = action,
+                Host = () => PlayHostAccess.Default.Read().Require(), Schedule = action => scheduled = action,
                 CurrentRunPurpose = _ => changedDeclaration ? "other" : declaration,
                 BusyReason = () => busy ? PlayRefusal.Create(PlayRefusalCode.VerifyBusy, "busy") : null,
                 Verify = _ =>

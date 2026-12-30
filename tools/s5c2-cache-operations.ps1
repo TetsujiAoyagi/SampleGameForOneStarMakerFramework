@@ -17,7 +17,7 @@ $hub = Join-Path $env:ProgramFiles 'Unity/Hub/Editor'
 $editorRoot = if (Test-Path -LiteralPath 'D:/UnityEditor') { 'D:/UnityEditor' } else { $hub }
 $scenario = New-Scenario -Name 's5c2-cache' -Checkout 'E' -UnityRoot $editorRoot -UnityExe $UnityExe
 function Cache-Code([string]$Method, [string]$ArgumentExpression = 'null') {
-    return 'return (string)System.Type.GetType("SampleGame.DependOnAll.Editor.Verification.CacheOperationProbe, SampleGame.DependOnAll.Editor", true).GetMethod("{0}").Invoke(null, {1});' -f $Method, $ArgumentExpression
+    return 'return (string)System.Type.GetType("OneStarMaker.Editor.Play.CacheOperationProbe, OneStarMaker.Editor", true).GetMethod("{0}").Invoke(null, {1});' -f $Method, $ArgumentExpression
 }
 $readCache = Cache-Code 'Read'
 
@@ -67,7 +67,7 @@ function Set-CacheSettings([object]$Context, [string]$Cache) {
     [void](Set-ScenarioFile $Context -Checkout 'E' -Path 'unity/UserSettings/OSMContentDelivery.json' -Content $settings)
 }
 
-Add-ScenarioCase $scenario -Name 'Smoke' -Checkout 'E' -Body {
+Add-ScenarioCase $scenario -Name 'Smoke' -Checkout 'E' -Patches 'tools/fixtures/s5c2/cache-operation-probe.patch' -Body {
     param($context)
     $cache = Get-ScenarioDirectory $context -Purpose 'cache'
     Set-CacheSettings $context $cache
@@ -189,7 +189,7 @@ function Save-CacheFiles([object]$Context, [string]$Root, [string]$Name) {
     [void](Save-ScenarioArtifact $Context -Name ($Name + '.json') -Content (ConvertTo-Json -InputObject $files -Depth 4))
 }
 
-Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Body {
+Add-ScenarioCase $scenario -Name 'E1' -Checkout 'E' -Patches 'tools/fixtures/s5c2/cache-operation-probe.patch' -Body {
     param($context)
     $cache = Get-ScenarioDirectory $context -Purpose 'cache'
     $origin = Get-ScenarioDirectory $context -Purpose 'origin'

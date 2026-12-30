@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -46,7 +47,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void SelectedPurpose_SourceSelection_IsSavedForEveryDeclaration()
         {
-            var host = PlayHostAccess.RequireDefault();
+            var host = PlayHostAccess.Default.Read().Require();
             Assert.That(host.Names.Count(), Is.EqualTo(6));
             foreach (var name in host.Names)
             {
@@ -100,7 +101,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void SelectedPurpose_Verify_PassesTheReservedDeclaration()
         {
-            var product = PlayHostAccess.RequireDefault();
+            var product = PlayHostAccess.Default.Read().Require();
             var alt = PlayHostFixture.Host(PlayHostFixture.Definition(_root));
             foreach (var (host, name) in product.Names.Select(n => (product, n)).Append((alt, PlayHostFixture.Extra)))
             {
@@ -189,17 +190,19 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void SelectedPurpose_BuildMenus_AreKept()
         {
-            var menus = typeof(PlayEntryWindow).Assembly.GetTypes()
+            static string[] MenuPaths(System.Reflection.Assembly assembly) => assembly.GetTypes()
                 .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                 .SelectMany(m => m.GetCustomAttributes<MenuItem>())
                 .Select(a => a.menuItem)
-                .ToList();
+                .ToArray();
+            var gameMenus = MenuPaths(typeof(SampleGameContentBuild).Assembly);
+            var playMenus = MenuPaths(typeof(PlayEntryWindow).Assembly);
             // base の Build の menu（宣言ごとの build と Player の build）は残す。
             foreach (var build in new[] { "all-full", "spring-full", "spring-whitebox", "spring-full-whitebox", "spring-planner-whitebox",
                          "BS4 Spring Player", "Spring Playable Player" })
-                Assert.That(menus, Has.Member("OneStarMaker/Content/Build " + build));
-            Assert.That(menus, Has.Member("OneStarMaker/Play Entry"));
-            Assert.That(menus.Where(m => m.StartsWith("OneStarMaker/Play As/", StringComparison.Ordinal) ||
+                Assert.That(gameMenus, Has.Member("OneStarMaker/Content/Build " + build));
+            Assert.That(playMenus, Has.Member("OneStarMaker/Play Entry"));
+            Assert.That(gameMenus.Concat(playMenus).Where(m => m.StartsWith("OneStarMaker/Play As/", StringComparison.Ordinal) ||
                                          m.StartsWith("OneStarMaker/Content/Verify Play/", StringComparison.Ordinal)), Is.Empty);
         }
     }

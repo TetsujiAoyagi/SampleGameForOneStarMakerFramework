@@ -103,6 +103,14 @@ using System.Runtime.CompilerServices;
         }
         Write-FixtureFile $root "$buildDir/$part/AssemblyInfo.cs" $friends
     }
+    $editorDir = Split-Path $buildDir
+    Write-FixtureFile $root "$editorDir/OneStarMaker.Editor.asmdef" '{"name":"OneStarMaker.Editor","includePlatforms":["Editor"]}'
+    Write-FixtureFile $root "$editorDir/AssemblyInfo.cs" @'
+#nullable enable
+using System.Runtime.CompilerServices;
+[assembly: InternalsVisibleTo("OneStarMaker.Tests.Editor")]
+[assembly: InternalsVisibleTo("SampleGame.Tests.Editor")]
+'@
 
     & git -C $root add -A
     if ($LASTEXITCODE -ne 0) { throw "fixture の git add に失敗した: $root" }
@@ -310,6 +318,18 @@ using System.Runtime.CompilerServices;
         Assert-AuditResult "Build friends reject external $part sources via $reference" 1 `
             (Invoke-FixtureAudit $root) "\[検査10\].*ExtraBuildSources/Nested/Extra\.cs:\d+ OneStarMaker\.Build\.$part .*AnotherGame\.Build\.Editor"
     }
+
+    $root = New-AuditFixture
+    Write-FixtureFile $root "$externalDir/Editor.asmref" '{"reference":"OneStarMaker.Editor"}'
+    Write-FixtureFile $root "$externalDir/Nested/Conditional.cs" @'
+#nullable enable
+using System.Runtime.CompilerServices;
+#if EXTRA_FIXTURE
+[assembly: InternalsVisibleTo("PlayEntryFixture.Tests")]
+#endif
+'@
+    Assert-AuditResult 'Editor friends reject conditional fixture grants outside the Editor folder' 1 `
+        (Invoke-FixtureAudit $root) '\[検査10\].*Conditional\.cs:\d+ OneStarMaker\.Editor .*PlayEntryFixture\.Tests'
 
     $root = New-AuditFixture
     Write-FixtureFile $root "$externalDir/Build.asmref" '{"reference":"OneStarMaker.Build.Selection"}'

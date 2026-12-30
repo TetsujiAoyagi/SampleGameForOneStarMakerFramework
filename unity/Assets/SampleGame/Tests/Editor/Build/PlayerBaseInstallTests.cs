@@ -1,5 +1,7 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.IO;
 using System.Security.Cryptography;

@@ -46,14 +46,8 @@ namespace OneStarMaker.Editor.Build.Content
             ValidateSegment(request.ContentSet);
             if (request.Overlay != null) ValidateOverlay(request);
             var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            var approvedRoot = Path.GetFullPath(Path.Combine(projectRoot, "..", "artifacts", "bs2b"));
-            var testRoot = Path.GetFullPath(Path.Combine(projectRoot, "..", "TestResults", "bs3-fixture"));
             var root = Path.GetFullPath(request.ArtifactsRoot);
-            // 実 directory の検証は build を伴うが、既存の検証ログを増減させない。
-            // テスト専用 root だけを追加で許し、任意の workspace path への出力は引き続き拒む。
-            var boundary = SamePath(approvedRoot, root) || Contained(approvedRoot, root) ? approvedRoot
-                : SamePath(testRoot, root) || Contained(testRoot, root) ? testRoot
-                : throw new ArgumentException("Output root must be inside artifacts/bs2b or TestResults/bs3-fixture.");
+            var boundary = OutputBoundary(projectRoot, root);
             var identity = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ") + "-" + Guid.NewGuid().ToString("N");
             var reportDirectory = Child(root, "reports", identity);
             var preflight = Path.Combine(reportDirectory, "preflight.json");
@@ -207,17 +201,42 @@ namespace OneStarMaker.Editor.Build.Content
         // junction・symbolic link の場合にリンク先（root の外でありうる）を消してしまう。そこで root から workspace までの
         // 各 segment と workspace の中の全 directory を先に調べ、reparse point が 1 つでもあれば何も消さずに失敗する。
         // リンクの中は辿らない。汎用の filesystem 防御ではなく、この削除経路のための検査に限る。
-        internal static void ClearWorkspace(string boundary, string workspace)
+        /// <summary>Validates a content output destination before preparing, building, reusing, or publishing content.</summary>
+        public static void PreflightOutput(string outputRoot, string destination)
         {
-            if (!SamePath(boundary, workspace) && !Contained(boundary, workspace))
-                throw new IOException("Workspace escapes the approved root.");
+            var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            var root = Path.GetFullPath(outputRoot);
+            var boundary = OutputBoundary(projectRoot, root);
+            if (!SamePath(root, destination) && !Contained(root, destination))
+                throw new IOException("Destination escapes the approved output root.");
+            CheckPathSegments(boundary, Path.GetFullPath(destination));
+        }
+
+        private static string OutputBoundary(string projectRoot, string root)
+        {
+            var approved = Path.GetFullPath(Path.Combine(projectRoot, "..", "artifacts", "bs2b"));
+            var test = Path.GetFullPath(Path.Combine(projectRoot, "..", "TestResults", "bs3-fixture"));
+            return SamePath(approved, root) || Contained(approved, root) ? approved
+                : SamePath(test, root) || Contained(test, root) ? test
+                : throw new ArgumentException("Output root must be inside artifacts/bs2b or TestResults/bs3-fixture.");
+        }
+
+        private static void CheckPathSegments(string boundary, string path)
+        {
+            if (!SamePath(boundary, path) && !Contained(boundary, path))
+                throw new IOException("Path escapes the approved root.");
             var segment = Path.GetFullPath(boundary).TrimEnd(Path.DirectorySeparatorChar);
             RejectReparsePoint(segment);
-            foreach (var part in Path.GetRelativePath(boundary, workspace).Split(Path.DirectorySeparatorChar))
+            foreach (var part in Path.GetRelativePath(boundary, path).Split(Path.DirectorySeparatorChar))
             {
                 segment = Path.Combine(segment, part);
                 RejectReparsePoint(segment);
             }
+        }
+
+        internal static void ClearWorkspace(string boundary, string workspace)
+        {
+            CheckPathSegments(boundary, workspace);
             if (!Directory.Exists(workspace)) return;
             var pending = new System.Collections.Generic.Stack<string>();
             pending.Push(workspace);

@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -222,7 +223,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(failure.reason, Is.Not.Empty);
             // 失敗の結果 file は exitCode と理由だけで、成功の欄を持たない。
             Assert.That(json, Does.Not.Contain("\"identity\""));
-            Assert.That(json, Does.Not.Contain("publishPath"));
+            Assert.That(json, Does.Not.Match("\"publishPath\"\\s*:"));
         }
 
         private static string[] Args(string purpose) =>

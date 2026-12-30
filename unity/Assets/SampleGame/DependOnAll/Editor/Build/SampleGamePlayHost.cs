@@ -1,31 +1,29 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.IO;
+using System.Linq;
 using OneStarMaker.Editor.Build.Content;
 using UnityEngine;
+
+[assembly: PlayEntryHostAttribute(typeof(SampleGame.DependOnAll.Editor.Build.SampleGamePlayHost))]
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
     /// <summary>
-    /// SampleGame の Play 入口の唯一の結線。機構（<see cref="PlayHostAccess"/>）が宣言した供給関数をここで実装し、機構はゲームの型を見ない。
-    /// </summary>
-    internal sealed partial class PlayHostAccess
-    {
-        static partial void SupplyDefaultFactory(ref Func<PlayHostRegistration>? factory) => factory = SampleGamePlayHost.Register;
-    }
-
-    /// <summary>
     /// SampleGame の登録。宣言・既定・初回 Scene・表現・成果物の配置・build と上書きの関数をゲームの表から渡す。
     /// 値を組むだけで、渡す関数は呼ばない（機構の読取の途中で機構へ戻らない）。
     /// </summary>
-    internal static class SampleGamePlayHost
+    internal sealed class SampleGamePlayHost : IPlayEntryHostProvider
     {
         internal const string LocalPublishOriginId = "samplegame-local-publish";
         internal const string LanOriginId = "samplegame-lan";
         internal const string PlayableBuildGuidance = "Build the playable Player with OneStarMaker/Content/Build Spring Playable Player.";
 
-        internal static PlayHostRegistration Register() => PlayHostRegistration.Adopt(Definition());
+        public SampleGamePlayHost() { }
+
+        public PlayEntryHostDefinition CreateDefinition() => Definition();
 
         internal static PlayEntryHostDefinition Definition()
         {
@@ -44,8 +42,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 BuildForVerify = declaration => SampleGameContentBuild.BuildResult(declaration, BuildContentMode.Full),
                 OverlayContentSetOf = SampleGameContentBuild.OverlayContentSetOf,
                 PlayerOverlayContentSetOf = SampleGameContentBuild.PlayerOverlayContentSetOf,
-                OverlayPorts = SampleGameContentBuild.OverlayPorts,
-                UnitOverlayPorts = SampleGameContentBuild.OverlayPorts,
+                Bootstrap = SampleGameBootstrapContentComposer.Assets,
+                NodeTags = new SeasonSceneTagPolicy(),
                 LocalPublishOriginId = LocalPublishOriginId,
                 LanOriginId = LanOriginId,
                 DefaultOriginRoot = Path.Combine(SampleGameContentBuild.ArtifactsRoot, "transport"),
@@ -64,6 +62,10 @@ namespace SampleGame.DependOnAll.Editor.Build
                 },
             };
         }
+
+        internal static OneStarMaker.Build.Selection.BuildPurposeDeclaration Find(string name) =>
+            SampleGameBuildPurposes.All.FirstOrDefault(purpose => string.Equals(purpose.Name, name, StringComparison.Ordinal))
+            ?? throw new ArgumentException("Unknown build purpose: " + name, nameof(name));
 
         /// <summary>表現の主値を source の Play の Variant へ写す。Full は空（Variant 無し）。</summary>
         internal static string SceneVariantOf(string primary) => primary switch

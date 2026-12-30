@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -582,16 +583,17 @@ namespace SampleGame.Tests.Editor.Build
         {
             var reported = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var lanOriginId = ContentOriginSettings.LanOriginId;
             var first = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, progress, _) =>
             {
-                progress.Report(new ContentAcquisitionProgress(ContentOriginSettings.LanOriginId, 40, 100));
+                progress.Report(new ContentAcquisitionProgress(lanOriginId, 40, 100));
                 reported.TrySetResult(true);
                 return gate.Task;
             }));
             await reported.Task;
             var view = JsonUtility.FromJson<ContentAcquireProgressView>(ContentAcquireLauncher.ProgressJson);
             Assert.That((view.operation, view.originId, view.deliveredBytes, view.totalBytes),
-                Is.EqualTo((first, ContentOriginSettings.LanOriginId, 40L, 100L)));
+                Is.EqualTo((first, lanOriginId, 40L, 100L)));
             StringAssert.Contains("40 of 100 bytes", ContentAcquireLauncher.DescribeProgress(ContentAcquireLauncher.Progress));
             gate.SetResult(Result(ContentAcquisitionState.NotFound));
             await ContentAcquireLauncher.Running;

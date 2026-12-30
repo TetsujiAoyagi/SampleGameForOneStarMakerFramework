@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,6 +38,33 @@ namespace SampleGame.Tests.Editor.Build
         private bool _failWaitRemove;
         private ContentAcquireRequestPorts _ports = null!;
         private ContentAcquireRequestProcessor _processor = null!;
+
+        [Test]
+        public void ReloadOrphanWaitsForReadyAndOwnedRequestSettlesOnce()
+        {
+            var ready = false;
+            _ports.CanClaim = () => (ready, null);
+            _files[Processing] = Valid;
+            _processor.Tick();
+            Assert.That(_files[Processing], Is.EqualTo(Valid));
+            Assert.That(_files.ContainsKey(Request), Is.False);
+            Assert.That(_startCalls, Is.Zero);
+
+            _wait = new ContentAcquireRequestWait { requestId = "r1", operationId = "owned" };
+            _outcomes.Add("owned", new ContentAcquireOutcome { operationId = "owned", state = "Acquired" });
+            _processor = new ContentAcquireRequestProcessor(_ports);
+            _processor.Tick();
+            Assert.That(_files.ContainsKey(Processing), Is.False);
+            Assert.That(_wait, Is.Null);
+            Assert.That(_startCalls, Is.Zero);
+
+            _files[Processing] = Valid;
+            ready = true;
+            _now += ContentAcquireRequestProcessor.PollInterval;
+            _processor.Tick();
+            Assert.That(_files[Request], Is.EqualTo(Valid));
+            Assert.That(_files.ContainsKey(Processing), Is.False);
+        }
 
         [SetUp]
         public void SetUp()

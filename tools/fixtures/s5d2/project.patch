@@ -1,0 +1,392 @@
+diff --git a/unity/Assets/PlayEntryFixture/Runtime/PlayEntryFixture.Runtime.asmdef b/unity/Assets/PlayEntryFixture/Runtime/PlayEntryFixture.Runtime.asmdef
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runtime/PlayEntryFixture.Runtime.asmdef
+@@ -0,0 +1,8 @@
++{
++  "name": "PlayEntryFixture.Runtime",
++  "references": [
++    "OneStarMaker.Runtime",
++    "UniTask"
++  ],
++  "autoReferenced": false
++}
+diff --git a/unity/Assets/PlayEntryFixture/Runtime/HarborInitializer.cs b/unity/Assets/PlayEntryFixture/Runtime/HarborInitializer.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runtime/HarborInitializer.cs
+@@ -0,0 +1,72 @@
++#nullable enable
++
++using System.Threading;
++using Cysharp.Threading.Tasks;
++using OneStarMaker.Runtime;
++using OneStarMaker.Runtime.SceneSystem;
++using UnityEngine;
++
++namespace PlayEntryFixture
++{
++    public sealed class HarborInitializer : AbstractApplicationInitializer
++    {
++        public const string FirstScene = "InitTestSceneHarbor";
++        public const string OtherScene = "HarborWarehouse";
++        public const string MapAddress = "Fixture/Harbor/SceneMap";
++        public const string UiAddress = "Fixture/Harbor/UI";
++        public const string MapKey = "harbor-bootstrap-map";
++        public const string UiKey = "harbor-bootstrap-ui";
++        public const string ConfigPath = "Assets/PlayEntryFixture/harbor-launch.json";
++        public const string Prefix = "HARBOR_";
++        private static readonly HarborInitializer Instance = new();
++        public static string LastMarker { get; private set; } = "";
++
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++        private static void Reset()
++        {
++            LastMarker = "";
++            BootstrapSubsystemRegistration(Instance);
++        }
++
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
++        private static void Before() => BootstrapBeforeSceneLoad(Instance);
++
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
++        private static void After() => BootstrapAfterSceneLoad(Instance);
++
++        protected override string GetSceneResourceMapAddress() => MapAddress;
++        protected override string GetUICommonPrefabAddress() => UiAddress;
++        protected override string GetDirectoryBootstrapMapLogicalKey() => MapKey;
++        protected override string GetDirectoryBootstrapSceneLogicalKey() => UiKey;
++        protected override string GetConfigFilePath() => ConfigPath;
++        protected override string GetEnvironmentVariablePrefix() => Prefix;
++        protected override ISceneFactory CreateSceneFactory() => new Factory();
++        protected override ILoadingDisplay CreateLoadingDisplay() => new Loading();
++
++        private sealed class Factory : ISceneFactory
++        {
++            public SceneBase CreateSceneClass(SceneResource resource, ISceneQuery query) => new HarborScene(resource, query);
++        }
++
++        private sealed class HarborScene : SceneBase
++        {
++            internal HarborScene(SceneResource resource, ISceneQuery query) : base(resource, query) { }
++
++            protected override async UniTask OnLoadedImpl(CancellationToken token)
++            {
++                if (SceneResource.Identity != FirstScene) return;
++                var handle = await LoadAttachedAssetAsync<TextAsset>("marker", token);
++                var value = handle.Value;
++                if (value == null) throw new System.InvalidOperationException("The Harbor marker could not be loaded.");
++                LastMarker = value.text.Trim();
++                Debug.Log("[Harbor] marker=" + LastMarker);
++            }
++        }
++
++        private sealed class Loading : ILoadingDisplay
++        {
++            public UniTask Show(LoadingDisplayType type, CancellationToken token) => UniTask.CompletedTask;
++            public UniTask Hide(CancellationToken token) => UniTask.CompletedTask;
++        }
++    }
++}
+diff --git a/unity/Assets/PlayEntryFixture/Editor/PlayEntryFixture.Editor.asmdef b/unity/Assets/PlayEntryFixture/Editor/PlayEntryFixture.Editor.asmdef
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/PlayEntryFixture.Editor.asmdef
+@@ -0,0 +1,18 @@
++{
++  "name": "PlayEntryFixture.Editor",
++  "references": [
++    "PlayEntryFixture.Runtime",
++    "OneStarMaker.Editor",
++    "OneStarMaker.Runtime",
++    "OneStarMaker.Build.Selection",
++    "OneStarMaker.Build.Materialization",
++    "OneStarMaker.Build.Content",
++    "Unity.Addressables",
++    "Unity.Addressables.Editor",
++    "Unity.ResourceManager"
++  ],
++  "includePlatforms": [
++    "Editor"
++  ],
++  "autoReferenced": false
++}
+diff --git a/unity/Assets/PlayEntryFixture/Editor/HarborPlayProvider.cs b/unity/Assets/PlayEntryFixture/Editor/HarborPlayProvider.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/HarborPlayProvider.cs
+@@ -0,0 +1,66 @@
++#nullable enable
++
++using System;
++using System.Collections.Generic;
++using System.IO;
++using OneStarMaker.Build.Selection;
++using OneStarMaker.Editor.Build.Content;
++using OneStarMaker.Editor.Build.Materialization;
++using OneStarMaker.Editor.Play;
++using UnityEngine;
++
++namespace PlayEntryFixture
++{
++    public sealed class HarborPlayProvider : IPlayEntryHostProvider
++    {
++        internal const string Root = "Assets/PlayEntryFixture";
++        internal const string Map = Root + "/HarborMap.asset";
++        internal const string Ui = "Assets/OneStarMaker/Scenes/UISystem/UIScene.unity";
++        internal const string ContentSet = "harbor";
++        internal static string OutputRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "artifacts", "bs2b", "s5d2-fixture"));
++        internal static BootstrapAssets Bootstrap { get; } =
++            new(Ui, HarborInitializer.UiKey, Map, HarborInitializer.MapKey, "Full", "harbor-fixture");
++        internal static BuildPurposeDeclaration Declaration { get; } = new(ContentSet,
++            new[] { HarborInitializer.FirstScene, HarborInitializer.OtherScene }, new BuildRequest(Array.Empty<BuildTag>()),
++            new BuildRepresentationSelection(new[] { "Full" }, BuildRepresentationMode.First));
++
++        public PlayEntryHostDefinition CreateDefinition() => new()
++        {
++            Declarations = new[] { Declaration },
++            DefaultDeclaration = ContentSet,
++            FirstSceneOf = _ => HarborInitializer.FirstScene,
++            SceneVariantOf = value => value == "Full" ? "HarborAuthoring" : throw new ArgumentException(value),
++            EnvironmentPrefix = HarborInitializer.Prefix,
++            AppConfigPath = HarborInitializer.ConfigPath,
++            SceneResourceMapPath = Map,
++            UiCommonPath = Ui,
++            ContentArtifactsRoot = OutputRoot,
++            Bootstrap = Bootstrap,
++            NodeTags = new Tags(),
++            BuildForVerify = Build,
++            LocalPublishOriginId = "harbor-local",
++            LanOriginId = "harbor-lan",
++            DefaultOriginRoot = Path.Combine(OutputRoot, "transport"),
++            DeliveryContentSet = ContentSet,
++            DeliveryRepresentation = "Full",
++        };
++
++        internal static PreparedSceneContent Baseline() => SceneResourceBuildPreparation.Prepare(Declaration, new Tags(), Bootstrap);
++
++        internal static BuildContentResult Build(BuildPurposeDeclaration declaration)
++        {
++            var prepared = SceneResourceBuildPreparation.Prepare(declaration, new Tags(), Bootstrap);
++            return new BuildContentCoordinator().Build(new BuildContentRequest(
++                prepared.Plan ?? throw new InvalidOperationException("Harbor selection failed."),
++                prepared.Snapshot ?? throw new InvalidOperationException("Harbor materialization failed."),
++                declaration.Name, OutputRoot, declaration, prepared.Resolution.Requirements, BuildContentMode.Full));
++        }
++
++        private sealed class Tags : IBuildNodeTagProvider
++        {
++            public string StableProviderKey => "harbor.fixture.v1";
++            public BuildTagSchema Schema { get; } = new(Array.Empty<KeyValuePair<string, IEnumerable<string>>>());
++            public IReadOnlyList<BuildTag> GetTags(BuildGraphNode node, IReadOnlyDictionary<string, BuildGraphNode> graph) => Array.Empty<BuildTag>();
++        }
++    }
++}
+diff --git a/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs b/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs
+@@ -0,0 +1,154 @@
++#nullable enable
++
++using System;
++using System.IO;
++using System.Linq;
++using System.Text.Json;
++using OneStarMaker.Editor.Build.Content;
++using OneStarMaker.Editor.Play;
++using OneStarMaker.Runtime.BuildContent.Distribution;
++using OneStarMaker.Runtime.SceneSystem;
++using UnityEditor;
++using UnityEditor.AddressableAssets;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++namespace PlayEntryFixture
++{
++    public static class HarborFixtureEditor
++    {
++        private const string MarkerPath = HarborPlayProvider.Root + "/Marker.txt";
++
++        public static string Prepare()
++        {
++            if (Directory.Exists("Assets/SampleGame") || File.Exists("Assets/SampleGame.meta"))
++                throw new InvalidOperationException("The fixture checkout still contains SampleGame.");
++            var settings = AddressableAssetSettingsDefaultObject.Settings;
++            if (settings == null) throw new InvalidOperationException("Addressables settings are unavailable.");
++            foreach (var group in settings.groups.Where(group => group != null))
++                foreach (var entry in group.entries.ToArray())
++                    if (string.IsNullOrEmpty(entry.AssetPath) ||
++                        entry.AssetPath.StartsWith("Assets/SampleGame/", StringComparison.Ordinal) ||
++                        entry.address.StartsWith("Assets/SampleGame/", StringComparison.Ordinal))
++                        settings.RemoveAssetEntry(entry.guid, postEvent: false);
++
++            if (AssetDatabase.LoadAssetAtPath<SceneResourceMap>(HarborPlayProvider.Map) == null)
++            {
++                WriteMarker("source-marker");
++                var first = CreateScene(HarborInitializer.FirstScene, marker: true);
++                var second = CreateScene(HarborInitializer.OtherScene, marker: false);
++                var map = ScriptableObject.CreateInstance<SceneResourceMap>();
++                AssetDatabase.CreateAsset(map, HarborPlayProvider.Map);
++                using var serialized = new SerializedObject(map);
++                var resources = serialized.FindProperty("_sceneResources");
++                resources.arraySize = 2;
++                resources.GetArrayElementAtIndex(0).objectReferenceValue = first;
++                resources.GetArrayElementAtIndex(1).objectReferenceValue = second;
++                serialized.ApplyModifiedPropertiesWithoutUndo();
++            }
++
++            void Address(string path, string address)
++            {
++                var guid = AssetDatabase.AssetPathToGUID(path);
++                if (guid.Length == 0) throw new InvalidOperationException("Missing Harbor input " + path);
++                var entry = settings.CreateOrMoveEntry(guid, settings.DefaultGroup);
++                entry.SetAddress(address);
++            }
++
++            var scenes = new[] { HarborInitializer.FirstScene, HarborInitializer.OtherScene }.Select(ScenePath).ToArray();
++            foreach (var scene in scenes) Address(scene, scene);
++            Address(HarborPlayProvider.Map, HarborInitializer.MapAddress);
++            Address(HarborPlayProvider.Ui, HarborInitializer.UiAddress);
++            Address(MarkerPath, MarkerPath);
++            Address(HarborInitializer.ConfigPath, HarborInitializer.ConfigPath);
++            EditorBuildSettings.scenes = scenes.Select(path => new EditorBuildSettingsScene(path, true)).ToArray();
++            EditorSceneManager.playModeStartScene = null;
++            EditorSettings.enterPlayModeOptionsEnabled = true;
++            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
++            AssetDatabase.SaveAssets();
++            EditorSceneManager.OpenScene(scenes[0], OpenSceneMode.Single);
++            return Describe();
++        }
++
++        private static SceneResource CreateScene(string name, bool marker)
++        {
++            var path = ScenePath(name);
++            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
++            if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("Could not save " + path);
++            var resource = ScriptableObject.CreateInstance<SceneResource>();
++            AssetDatabase.CreateAsset(resource, HarborPlayProvider.Root + "/" + name + ".asset");
++            using var data = new SerializedObject(resource);
++            data.FindProperty("_identity").stringValue = name;
++            var description = data.FindProperty("_sceneAssetDescription");
++            description.FindPropertyRelative("SceneIdentity").stringValue = name;
++            SetPayload(description.FindPropertyRelative("_payloads"), path);
++            if (marker)
++            {
++                var attached = data.FindProperty("_attachedAssets");
++                attached.arraySize = 1;
++                var asset = attached.GetArrayElementAtIndex(0);
++                asset.FindPropertyRelative("_name").stringValue = "marker";
++                SetPayload(asset.FindPropertyRelative("_payloads"), MarkerPath);
++            }
++            data.ApplyModifiedPropertiesWithoutUndo();
++            return resource;
++        }
++
++        private static void SetPayload(SerializedProperty payloads, string path)
++        {
++            payloads.arraySize = 1;
++            var payload = payloads.GetArrayElementAtIndex(0);
++            payload.FindPropertyRelative("Variant").stringValue = "";
++            payload.FindPropertyRelative("Reference").FindPropertyRelative("m_AssetGUID").stringValue = AssetDatabase.AssetPathToGUID(path);
++        }
++
++        private static string ScenePath(string name) => HarborPlayProvider.Root + "/" + name + ".unity";
++
++        private static void WriteMarker(string marker)
++        {
++            File.WriteAllText(MarkerPath, marker + Environment.NewLine);
++            AssetDatabase.ImportAsset(MarkerPath, ImportAssetOptions.ForceSynchronousImport);
++        }
++
++        public static string Describe() => JsonSerializer.Serialize(new
++        {
++            assemblies = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetName().Name).OrderBy(name => name).ToArray(),
++            scene = SceneManager.GetActiveScene().name,
++            loadedScenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt)
++                .Where(scene => scene.isLoaded).Select(scene => scene.name).ToArray(),
++            playing = EditorApplication.isPlaying,
++            transitioning = EditorApplication.isPlayingOrWillChangePlaymode,
++            marker = HarborInitializer.LastMarker,
++            play = PlayEntry.ReadState(),
++            record = PlayEntry.ReadLastRecord().Json,
++        });
++
++        public static string Registered()
++        {
++            var root = PlayEntry.ReadState().CacheRoot ?? throw new InvalidOperationException("No cache root.");
++            var observation = new ContentCacheStore(root).Observe();
++            return JsonSerializer.Serialize(new
++            {
++                status = observation.Status.ToString(),
++                entries = observation.Entries.Where(entry => entry.Use == ContentCacheUse.Registered)
++                    .Select(row => new { row.Entry.Revision, row.Entry.ManifestSha256, path = Path.Combine(row.Entry.RevisionRoot, "content") }).ToArray(),
++            });
++        }
++
++        public static string Publish()
++        {
++            WriteMarker("built-marker");
++            try
++            {
++                var result = HarborPlayProvider.Build(HarborPlayProvider.Declaration);
++                var path = ContentTransportPublisher.Publish(result, Path.Combine(HarborPlayProvider.OutputRoot, "transport", result.Identity));
++                var head = ContentOriginHeadWriter.Write(path);
++                var published = JsonSerializer.Serialize(new { identity = result.Identity, path, head });
++                File.WriteAllText("UserSettings/HarborPublish.json", published);
++                return published;
++            }
++            finally { WriteMarker("source-marker"); }
++        }
++    }
++}
+diff --git a/unity/Assets/PlayEntryFixture/Runtime/PlayEntryFixture.Runtime.asmdef.meta b/unity/Assets/PlayEntryFixture/Runtime/PlayEntryFixture.Runtime.asmdef.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runtime/PlayEntryFixture.Runtime.asmdef.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000001
+diff --git a/unity/Assets/PlayEntryFixture/Runtime/HarborInitializer.cs.meta b/unity/Assets/PlayEntryFixture/Runtime/HarborInitializer.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runtime/HarborInitializer.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000002
+diff --git a/unity/Assets/PlayEntryFixture/Editor/PlayEntryFixture.Editor.asmdef.meta b/unity/Assets/PlayEntryFixture/Editor/PlayEntryFixture.Editor.asmdef.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/PlayEntryFixture.Editor.asmdef.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000003
+diff --git a/unity/Assets/PlayEntryFixture/Editor/HarborPlayProvider.cs.meta b/unity/Assets/PlayEntryFixture/Editor/HarborPlayProvider.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/HarborPlayProvider.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000004
+diff --git a/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs.meta b/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Editor/HarborFixtureEditor.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000005
+diff --git a/unity/Assets/PlayEntryFixture/harbor-launch.json b/unity/Assets/PlayEntryFixture/harbor-launch.json
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/harbor-launch.json
+@@ -0,0 +1,1 @@
++{}
+
+diff --git a/unity/Assets/PlayEntryFixture/harbor-launch.json.meta b/unity/Assets/PlayEntryFixture/harbor-launch.json.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/harbor-launch.json.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000000000007

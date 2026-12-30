@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -249,7 +250,7 @@ namespace SampleGame.Tests.Editor.Build
                 else Tick();
 
                 var blocked = PlayEntryRecord.Load()!.record;
-                Assert.That(blocked.state, Is.EqualTo(nameof(PlayEntryState.Blocked)));
+                Assert.That(blocked.state, Is.EqualTo(nameof(PlayEntryRecordState.Blocked)));
                 Assert.That(blocked.pressId, Is.EqualTo(waiting.pressId));
                 Assert.That(blocked.pressedUtcTicks, Is.EqualTo(waiting.pressedUtcTicks));
                 Assert.That(blocked.acquisition.operationId, Is.EqualTo("op-a"));
@@ -612,21 +613,21 @@ namespace SampleGame.Tests.Editor.Build
         public void CloseInterruptedWait_ClosesOnlyAnAcquiringRecord_AndCopiesTheOutcome()
         {
             var waited = new PlayEntryRecord.Acquisition { trigger = "PlayEntry", operation = 3, operationId = "op-a", startKind = "Started" };
-            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Blocked), waited, null), Is.Null);
-            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.EnteredPlay), waited, null), Is.Null);
+            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryRecordState.Blocked), waited, null), Is.Null);
+            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryRecordState.EnteredPlay), waited, null), Is.Null);
 
-            var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, null)!;
+            var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryRecordState.Acquiring), waited, null)!;
             Assert.That((closed.Action, closed.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
             StringAssert.Contains("script reload", closed.Reason);
             Assert.That(closed.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ReloadInterruptedWait));
             Assert.That(closed.Acquisition!.state, Is.Empty);
 
             var outcome = new ContentAcquireOutcome { operation = 3, operationId = "op-a", trigger = "PlayEntry", state = "Acquired", revision = Revision, manifestSha256 = "d" };
-            var copied = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, outcome)!;
+            var copied = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryRecordState.Acquiring), waited, outcome)!;
             Assert.That((copied.Acquisition!.state, copied.Acquisition.revision, copied.Acquisition.operation), Is.EqualTo(("Acquired", Revision, 3)));
 
             var other = new ContentAcquireOutcome { operation = 4, operationId = "op-b", state = "Acquired", revision = "other" };
-            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, other)!.Acquisition!.revision, Is.Empty,
+            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryRecordState.Acquiring), waited, other)!.Acquisition!.revision, Is.Empty,
                 "別の id の結果は写さない");
         }
 
@@ -709,7 +710,7 @@ namespace SampleGame.Tests.Editor.Build
                 operation = 3, operationId = "op-a", trigger = "Manual", state = "Canceled", reason = ContentAcquireLauncher.ReloadCanceledReason,
                 interruption = ContentAcquireInterruptions.CodeUnload,
             };
-            var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, outcome)!;
+            var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryRecordState.Acquiring), waited, outcome)!;
             Assert.That((closed.Action, closed.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
             StringAssert.Contains("script reload", closed.Reason);
             Assert.That(closed.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ReloadInterruptedWait));

@@ -674,7 +674,8 @@ function Invoke-ScenarioTests {
     $outputRoot = Join-Path $Context.Attempt.BaseDirectory "runner-$index"
     [void][IO.Directory]::CreateDirectory($outputRoot)
     $request = Use-ScenarioStarter $Context 'test-runner' 0 $false
-    $r = Invoke-ScenarioTestRunner -Start $script:LedgerStarter -CheckoutRoot $checkout.Root -OutputRoot $outputRoot -Filter $Filter -Environment $Environment -WithGraphics:$WithGraphics
+    $seams = $Context.State.Seams
+    $r = Invoke-ScenarioTestRunner -Start $script:LedgerStarter -CheckoutRoot $checkout.Root -OutputRoot $outputRoot -Filter $Filter -Environment $Environment -WithGraphics:$WithGraphics -UnityRoot $seams.UnityRoot -UnityExe $seams.UnityExe
     $entry = $request.Entry
     $entry.Signaled = $r.Signaled
     $entry.ExitCode = $r.ChildExitCode

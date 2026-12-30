@@ -158,8 +158,8 @@ function Get-UnitPlan([psobject]$Context) {
 $readPlaying = 'return UnityEditor.EditorApplication.isPlaying.ToString();'
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
 $entrySettingsTemplate = @'
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "__PURPOSE__");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "Built"));

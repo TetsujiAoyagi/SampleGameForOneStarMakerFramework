@@ -58,7 +58,16 @@ $patch = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-tit
 # P1・E1・E2 が当てる編集（Get-TitleEditPatch）。固定 patch の Title.uxml の節だけを、S0 が X と Y の管理する file に書く。
 $titleEditTarget = 'unity/Assets/SampleGame/OutGame/Title/Title.uxml'
 $titleEditPatch = 'unity/UserSettings/OSMS43dTitleEdit.patch'
-$launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
+$acquireType = 'typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher", true)'
+$acquireFlags = '(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)'
+$acquire = @{
+    Start = "$acquireType.GetMethod(`"Start`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    Cancel = "$acquireType.GetMethod(`"Cancel`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    IsRunning = "((bool)$acquireType.GetProperty(`"IsRunning`", $acquireFlags).GetValue(null))"
+    LastOperation = "$acquireType.GetProperty(`"LastOperation`", $acquireFlags).GetValue(null)"
+    LastResultJson = "((string)$acquireType.GetProperty(`"LastResultJson`", $acquireFlags).GetValue(null))"
+    ProgressJson = "((string)$acquireType.GetProperty(`"ProgressJson`", $acquireFlags).GetValue(null))"
+}
 $outcomesKey = 'OSM.ContentAcquire.Outcomes.v1'
 $recordKey = 'OSM.PlayEntry.Record.v1'
 $saveAssetsResponseKey = 'OSM.PlayEntry.SaveAssetsResponse.v1'
@@ -72,8 +81,8 @@ $brokenPin = '{ not json'
 
 function Get-EntrySettingsCode([string]$Route) {
     return @"
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "$purpose");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "$Route"));
@@ -81,15 +90,15 @@ return "set";
 "@
 }
 $readEntrySettings = @'
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Route", f).GetValue(null);
 '@
-$readLastOperation = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation;"
-$readOutcomes = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation + `"\n@@`" + UnityEditor.SessionState.GetString(`"$outcomesKey`", `"`") + `"\n@@`" + $launcher.LastResultJson;"
-$readRunningAndLast = "return $launcher.IsRunning + `"\n@@`" + $launcher.LastResultJson;"
+$readLastOperation = "return $($acquire.IsRunning) + `"|`" + $($acquire.LastOperation);"
+$readOutcomes = "return $($acquire.IsRunning) + `"|`" + $($acquire.LastOperation) + `"\n@@`" + UnityEditor.SessionState.GetString(`"$outcomesKey`", `"`") + `"\n@@`" + $($acquire.LastResultJson);"
+$readRunningAndLast = "return $($acquire.IsRunning) + `"\n@@`" + $($acquire.LastResultJson);"
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
-$cancelAcquisition = "$launcher.Cancel(); return `"canceled`";"
+$cancelAcquisition = "$($acquire.Cancel); return `"canceled`";"
 
 # Play の中の SceneDirector へ reflection で届く（18 章「宣言からの Play 経路」の観測の注意。S4-3a の driver と同じ経路）。
 $directorPrelude = @'
@@ -131,8 +140,8 @@ $barrierStart = @'
 var fs = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 var fi = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
 var domain = System.AppDomain.CurrentDomain;
-var launcher = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher, SampleGame.DependOnAll.Editor");
-var defaults = launcher.GetMethod("DefaultPorts", fs).Invoke(null, null);
+var launcher = System.Type.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher, OneStarMaker.Editor");
+var defaults = launcher.GetMethod("DefaultPorts", fs, null, System.Type.EmptyTypes, null).Invoke(null, null);
 var portsType = defaults.GetType();
 var hooksType = typeof(__D__.ContentAcquisition).Assembly.GetType("__D__.ContentAcquisitionHooks");
 System.Reflection.MethodInfo acquireHooks = null;
@@ -352,7 +361,7 @@ function Invoke-Acquire([psobject]$Context, [psobject]$Session, [string]$Name) {
     # 読む eval で前の番号を読み、送る eval で public の Start() を 1 回だけ送る。応答が失われた時は送り直さず、前の番号の次を今回とする。
     $before = Read-ScenarioEditor $Context $Session -Code $readLastOperation
     Send-Marker $Context $Session "$Name-start"
-    $sent = Send-ScenarioEditor $Context $Session -Code "return $launcher.Start().ToString();"
+    $sent = Send-ScenarioEditor $Context $Session -Code "return $($acquire.Start).ToString();"
     if ($Context.DryRun) { return @{ name=$Name; dryRun=$true } }
     $previous = [int]("$before".Split('|')[1])
     $operation = if ($sent.Answered -and "$($sent.Value)" -match '^\d+$') { [int]$sent.Value } else { $previous + 1 }
@@ -362,7 +371,7 @@ function Invoke-Acquire([psobject]$Context, [psobject]$Session, [string]$Name) {
             param($value) $parts = "$value".Split('|'); $parts[0] -ceq 'False' -and [int]$parts[1] -eq $operation }.GetNewClosure())
     }
     catch { $finished = $false }
-    $result = Read-ScenarioEditor $Context $Session -Code "return $launcher.LastResultJson;"
+    $result = Read-ScenarioEditor $Context $Session -Code "return $($acquire.LastResultJson);"
     [void](Save-Evidence $Context -Name "$Name-result.json" -Content "$result")
     $summary = @{ name=$Name; before=$previous; startAnswered=[bool]$sent.Answered; operation=$operation; finished=$finished }
     [void](Save-Evidence $Context -Name "$Name-operation.json" -Content (ConvertTo-Json -InputObject $summary))

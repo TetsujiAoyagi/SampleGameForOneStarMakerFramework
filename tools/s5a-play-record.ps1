@@ -48,6 +48,7 @@ param(
     [Parameter(Mandatory)][string]$RunId,
     [string[]]$Only = @(),
     [switch]$DryRun,
+    [string]$UnityExe = '',
     [string]$Commit = '',
     [string]$ERoot = '',
     [switch]$CheckHostEntry,
@@ -79,8 +80,8 @@ function Get-PlaySettingsCode([bool]$Enabled, [int]$Options) {
 }
 function Get-EntrySettingsCode([string]$Route) {
     return @"
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "spring-full");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "$Route"));
@@ -97,8 +98,8 @@ function Get-WriteEntryKeysCode([string]$Purpose, [string]$Route) {
     return "UnityEditor.EditorUserSettings.SetConfigValue(`"OSM.PlayEntry.RunPurpose`", $($values[0])); UnityEditor.EditorUserSettings.SetConfigValue(`"OSM.PlayEntry.Route`", $($values[1])); $readEntryKeys"
 }
 $selectByWindow = @"
-var w = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryWindow, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var w = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryWindow, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 w.GetMethod("SelectRunPurpose", f).Invoke(null, new object[] { "spring-full" });
 w.GetMethod("SelectRoute", f).Invoke(null, new object[] { System.Enum.Parse(r, "Source") });
@@ -108,9 +109,9 @@ $readEntryKeys
 $reserveVerify = @"
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 var i = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-var res = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryVerifyReservation, SampleGame.DependOnAll.Editor");
-var win = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryWindow, SampleGame.DependOnAll.Editor");
-var outcome = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.VerifyPlayOutcome, SampleGame.DependOnAll.Editor");
+var res = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryVerifyReservation, OneStarMaker.Editor");
+var win = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryWindow, OneStarMaker.Editor");
+var outcome = System.Type.GetType("OneStarMaker.Editor.Play.VerifyPlayOutcome, OneStarMaker.Editor");
 var ports = res.GetMethod("ProductPorts", f).Invoke(null, null);
 var verify = ports.GetType().GetProperty("Verify", i);
 var declaration = verify.PropertyType.GetGenericArguments()[0];
@@ -134,7 +135,7 @@ typeof(UnityEditor.EditorApplication).GetMethod("Internal_CallDelayFunctions", S
 return "dispatched";
 "@
 $readVerifySpy = @"
-var res = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryVerifyReservation, SampleGame.DependOnAll.Editor");
+var res = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryVerifyReservation, OneStarMaker.Editor");
 var shared = res.GetProperty("Shared", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
 return "calls=" + UnityEditor.SessionState.GetString("$spyKey", "") + "|reserved=" + res.GetProperty("IsReserved", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(shared)
     + "|ledger=" + UnityEditor.SessionState.GetString("OSM.ContentDelivery.PlayBridge.v1", "");
@@ -236,7 +237,7 @@ var window = UnityEditor.EditorWindow.focusedWindow;
 return window == null ? "no focused window" : window.GetType().FullName;
 '@
 $readStateView = @'
-var type = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayStateGameView, SampleGame.DependOnAll.Editor", true);
+var type = System.Type.GetType("OneStarMaker.Editor.Play.PlayStateGameView, OneStarMaker.Editor", true);
 var rows = (string)type.GetMethod("ReadObservationJson", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
 var record = UnityEditor.SessionState.GetString("OSM.PlayEntry.Record.v1", "");
 return rows.Substring(0, rows.Length - 1) + ",\"recordInPlay\":" + (record.Length == 0 ? "null" : record) + "}";
@@ -356,7 +357,7 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
     return $r2
 }
 
-$scenario = New-Scenario -Name 's5a' -Checkout 'E'
+$scenario = New-Scenario -Name 's5a' -Checkout 'E' -UnityExe $UnityExe
 
 # R2 は R1 と同じ Editor の process で行う（§5.3）。case の終わりに基盤が Editor の終了を確かめてから checkout を戻すので、1 つの case にする。
 Add-ScenarioCase $scenario -Name 'R1-R2' -Checkout 'E' -Body {

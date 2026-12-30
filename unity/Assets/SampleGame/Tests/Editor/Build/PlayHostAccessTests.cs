@@ -1,5 +1,7 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -553,7 +555,7 @@ namespace SampleGame.Tests.Editor.Build
                 var closed = PlayEntryRecord.Load()!;
                 Assert.That(closed.record.observing, Is.False);
                 Assert.That(closed.record.copiesRemoved, Is.Not.Empty);
-                Assert.That(closed.record.state, Is.EqualTo(nameof(PlayEntryState.NotEntered)));
+                Assert.That(closed.record.state, Is.EqualTo(nameof(PlayEntryRecordState.NotEntered)));
             }
             finally
             {

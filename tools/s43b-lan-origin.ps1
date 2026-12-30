@@ -49,7 +49,16 @@ $selectionRecord = 'unity/UserSettings/OSMContentBaseSelection.json'
 $variantSettings = 'unity/UserSettings/OneStarMaker/DeveloperVariantSettings.asset'
 $transportRelative = 'artifacts/bs2b/transport'
 $headRelative = ".origin/$purpose/$target.json"
-$launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
+$acquireType = 'typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher", true)'
+$acquireFlags = '(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)'
+$acquire = @{
+    Start = "$acquireType.GetMethod(`"Start`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    Cancel = "$acquireType.GetMethod(`"Cancel`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    IsRunning = "((bool)$acquireType.GetProperty(`"IsRunning`", $acquireFlags).GetValue(null))"
+    LastOperation = "$acquireType.GetProperty(`"LastOperation`", $acquireFlags).GetValue(null)"
+    LastResultJson = "((string)$acquireType.GetProperty(`"LastResultJson`", $acquireFlags).GetValue(null))"
+    ProgressJson = "((string)$acquireType.GetProperty(`"ProgressJson`", $acquireFlags).GetValue(null))"
+}
 $recordKey = 'OSM.PlayEntry.Record.v1'
 # 止める位置（bytes）。止める content の file は、これより大きい物を P1 の transport.json から選ぶ。
 $stallBytes = 65536
@@ -57,22 +66,22 @@ $stallBytes = 65536
 # ─── eval の code（製品の public static の入口、EditorApplication、SessionState、入口の設定の setter の reflection だけ） ───
 
 $entrySettingsCode = @"
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "$purpose");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "Built"));
 return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Route", f).GetValue(null);
 "@
 # 走っているか・直近の番号・進捗の JSON を同じ応答で返す（観測の成立の前提を同じ応答で残す）。
-$readState = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation + `"|`" + $launcher.ProgressJson.Replace(`"\n`", `"`").Replace(`"\r`", `"`");"
-$readResult = "return $launcher.LastResultJson;"
+$readState = "return $($acquire.IsRunning) + `"|`" + $($acquire.LastOperation) + `"|`" + $($acquire.ProgressJson).Replace(`"\n`", `"`").Replace(`"\r`", `"`");"
+$readResult = "return $($acquire.LastResultJson);"
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
 $readPlaying = 'return UnityEditor.EditorApplication.isPlaying.ToString();'
 # 観測の eval は、同じ応答の先頭に「走っているか|進捗の JSON（operation を含む）」を返す（§5 の観測の成立 F5）。
 # 状態は観測の操作（Inspect・Play）の前に読む。
 $stateFirst = @"
-var state = $launcher.IsRunning + "|" + $launcher.ProgressJson.Replace("\n", "").Replace("\r", "");
+var state = $($acquire.IsRunning) + "|" + $($acquire.ProgressJson).Replace("\n", "").Replace("\r", "");
 "@
 # Inspect の失敗は失敗の code と message を残す（同じ message の Busy と LockUnavailable を区別する。AC5 (a)）。
 $inspectBody = @'
@@ -97,7 +106,7 @@ UnityEditor.SessionState.EraseString("$recordKey");
 UnityEditor.EditorApplication.EnterPlaymode();
 return state + "|" + System.DateTime.UtcNow.ToString("o");
 "@
-$cancelCode = "var sent = System.DateTime.UtcNow.ToString(`"o`"); $launcher.Cancel(); return sent;"
+$cancelCode = "var sent = System.DateTime.UtcNow.ToString(`"o`"); $($acquire.Cancel); return sent;"
 # server の requests.jsonl の読み。server が書いている間も開けるよう、読み・書きの共有を許して開く
 # （書きを拒んで開くと、その間の server の記録の行が欠ける。動作確認の D3）。
 $readFileTemplate = @'
@@ -248,7 +257,7 @@ function Read-State([psobject]$Context, [psobject]$Session) {
 function Start-Acquire([psobject]$Context, [psobject]$Session, [string]$Name) {
     # 送る eval で Start を 1 回だけ送る。応答が失われた時は送り直さず、前の番号の次を今回とする（合流を確かめる case は応答を要る）。
     $before = Read-State $Context $Session
-    $sent = Send-ScenarioEditor $Context $Session -Code "return $launcher.Start().ToString();"
+    $sent = Send-ScenarioEditor $Context $Session -Code "return $($acquire.Start).ToString();"
     if ($Context.DryRun) { return 0 }
     $operation = if ($sent.Answered -and "$($sent.Value)" -match '^\d+$') { [int]$sent.Value } else { $before.Last + 1 }
     [void](Save-Evidence $Context -Name "$Name-start.json" -Content (ConvertTo-Json -InputObject @{ before=$before.Raw; answered=[bool]$sent.Answered; value="$($sent.Value)"; operation=$operation; utc=[DateTime]::UtcNow.ToString('o') }))

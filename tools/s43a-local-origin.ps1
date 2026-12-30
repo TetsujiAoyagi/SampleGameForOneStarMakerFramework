@@ -46,7 +46,16 @@ $selectionRecord = 'unity/UserSettings/OSMContentBaseSelection.json'
 $variantSettings = 'unity/UserSettings/OneStarMaker/DeveloperVariantSettings.asset'
 $transportRelative = 'artifacts/bs2b/transport'
 $headRelative = ".origin/$purpose/$target.json"
-$launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
+$acquireType = 'typeof(OneStarMaker.Editor.Play.PlayEntry).Assembly.GetType("OneStarMaker.Editor.Play.ContentAcquireLauncher", true)'
+$acquireFlags = '(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)'
+$acquire = @{
+    Start = "$acquireType.GetMethod(`"Start`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    Cancel = "$acquireType.GetMethod(`"Cancel`", $acquireFlags, null, System.Type.EmptyTypes, null).Invoke(null, null)"
+    IsRunning = "((bool)$acquireType.GetProperty(`"IsRunning`", $acquireFlags).GetValue(null))"
+    LastOperation = "$acquireType.GetProperty(`"LastOperation`", $acquireFlags).GetValue(null)"
+    LastResultJson = "((string)$acquireType.GetProperty(`"LastResultJson`", $acquireFlags).GetValue(null))"
+    ProgressJson = "((string)$acquireType.GetProperty(`"ProgressJson`", $acquireFlags).GetValue(null))"
+}
 $recordKey = 'OSM.PlayEntry.Record.v1'
 $saveAssetsResponseKey = 'OSM.PlayEntry.SaveAssetsResponse.v1'
 # E6 で開く Scene。固定 patch が触らない保存済みの Scene にする（patch が変える Title.unity を開くと、編集が複製（snapshot）で
@@ -57,8 +66,8 @@ $e6OpenScene = 'Assets/SampleGame/OutGame/OutGameScene.unity'
 
 function Get-EntrySettingsCode([string]$Route) {
     return @"
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
-var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
+var r = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntryRoute, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 t.GetProperty("RunPurpose", f).SetValue(null, "$purpose");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "$Route"));
@@ -66,11 +75,11 @@ return "set";
 "@
 }
 $readEntrySettings = @'
-var t = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntrySettings, SampleGame.DependOnAll.Editor");
+var t = System.Type.GetType("OneStarMaker.Editor.Play.PlayEntrySettings, OneStarMaker.Editor");
 var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Route", f).GetValue(null);
 '@
-$readLastOperation = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation;"
+$readLastOperation = "return $($acquire.IsRunning) + `"|`" + $($acquire.LastOperation);"
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
 # Play の中の SceneDirector へ reflection で届く（18 章「宣言からの Play 経路」の観測の注意）。__SCENE__ を Scene の名前に置き換えて使う。
 # load の記録を持てるのは payload を持つ Scene だけで、payload の無い論理 node（HomeScene など）は公開の契約で常に null を返す
@@ -208,7 +217,7 @@ function Invoke-Acquire([psobject]$Context, [psobject]$Session, [string]$Name) {
     # 読む eval で前の番号を読み、送る eval で Start を 1 回だけ送る。応答が失われた時は送り直さず、前の番号の次を今回とする。
     $before = Read-ScenarioEditor $Context $Session -Code $readLastOperation
     Send-Marker $Context $Session 'acquire-start'
-    $sent = Send-ScenarioEditor $Context $Session -Code "return $launcher.Start().ToString();"
+    $sent = Send-ScenarioEditor $Context $Session -Code "return $($acquire.Start).ToString();"
     if ($Context.DryRun) { return @{ name=$Name; dryRun=$true } }
     $previous = [int]("$before".Split('|')[1])
     $operation = if ($sent.Answered -and "$($sent.Value)" -match '^\d+$') { [int]$sent.Value } else { $previous + 1 }
@@ -218,7 +227,7 @@ function Invoke-Acquire([psobject]$Context, [psobject]$Session, [string]$Name) {
             param($value) $parts = "$value".Split('|'); $parts[0] -ceq 'False' -and [int]$parts[1] -eq $operation }.GetNewClosure())
     }
     catch { $finished = $false }
-    $result = Read-ScenarioEditor $Context $Session -Code "return $launcher.LastResultJson;"
+    $result = Read-ScenarioEditor $Context $Session -Code "return $($acquire.LastResultJson);"
     [void](Save-Evidence $Context -Name "$Name-result.json" -Content "$result")
     $summary = @{ name=$Name; before=$previous; startAnswered=[bool]$sent.Answered; operation=$operation; finished=$finished }
     [void](Save-Evidence $Context -Name "$Name-operation.json" -Content (ConvertTo-Json -InputObject $summary))

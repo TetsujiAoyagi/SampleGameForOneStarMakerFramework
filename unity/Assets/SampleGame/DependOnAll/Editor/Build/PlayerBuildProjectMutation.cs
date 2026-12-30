@@ -29,13 +29,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         private readonly AddressableAssetSettings _addressableSettings;
         private bool _disposed;
 
-        internal PlayerBuildProjectMutation(string identity, string runtimeJson, PlayEntryPlayerSettings layout)
+        internal PlayerBuildProjectMutation(string identity, string runtimeJson)
         {
-            if (layout == null) throw new ArgumentNullException(nameof(layout));
             _identity = identity;
-            _marker = layout.MutationMarker;
-            _configPath = layout.MutationRuntimeConfig;
-            _assetRoot = layout.MutationAssetRoot.TrimEnd('/') + "/" + identity;
+            _marker = PlayerBuildProjectMutationLayout.Marker;
+            _configPath = PlayerBuildProjectMutationLayout.RuntimeConfig;
+            _assetRoot = PlayerBuildProjectMutationLayout.AssetRoot + "/" + identity;
             RejectOrCleanStale(_assetRoot, identity, _marker);
             if (File.Exists(_configPath)) throw new InvalidOperationException("The StreamingAssets Player build config is not self-owned: " + _configPath);
             _backend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone);

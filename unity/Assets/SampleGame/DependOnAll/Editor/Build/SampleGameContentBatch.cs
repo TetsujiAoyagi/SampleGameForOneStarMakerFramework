@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,18 +31,17 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </summary>
     public static class SampleGameContentBatch
     {
-        // 終了コードと結果 file の形は受領側と共有する（ContentBatchResult）。ここの公開定数は既存の呼び手のための別名。
-        public const int ExitSuccess = ContentBatchResult.ExitSuccess;
-        public const int ExitUnexpected = ContentBatchResult.ExitUnexpected;
-        public const int ExitInvalidArguments = ContentBatchResult.ExitInvalidArguments;
-        public const int ExitSelectionFailed = ContentBatchResult.ExitSelectionFailed;
-        public const int ExitBuildFailed = ContentBatchResult.ExitBuildFailed;
-        public const int ExitPublishFailed = ContentBatchResult.ExitPublishFailed;
+        public const int ExitSuccess = 0;
+        public const int ExitUnexpected = 1;
+        public const int ExitInvalidArguments = 2;
+        public const int ExitSelectionFailed = 3;
+        public const int ExitBuildFailed = 4;
+        public const int ExitPublishFailed = 5;
         /// <summary>publish と結果 file は残っているが、取得元の head を今回の publish に向けられなかった。</summary>
-        public const int ExitOriginHeadFailed = ContentBatchResult.ExitOriginHeadFailed;
+        public const int ExitOriginHeadFailed = 6;
 
         internal const string PurposeArgument = "-osmPurpose";
-        internal const string ResultFileName = ContentBatchResult.ResultFileName;
+        internal const string ResultFileName = "last-result.json";
         // publish する build は Full だけ（workspace に残った前回の選択の file を配布しない）。
         internal const BuildContentMode BuildMode = BuildContentMode.Full;
         private const string LogPrefix = "[SampleGameContentBatch] ";
@@ -52,7 +52,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             try
             {
                 // 宣言と publish の root は Play 入口の登録と同じ供給元から読む（検証 Play と batch で別の値を持たない）。
-                code = Run(Environment.GetCommandLineArgs(), Stages.Default, PlayHostAccess.RequireDefault().ContentArtifactsRoot);
+                code = Run(Environment.GetCommandLineArgs(), Stages.Default, SampleGamePlayHost.Definition().ContentArtifactsRoot);
             }
             catch (Exception ex)
             {
@@ -85,7 +85,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     catch (Exception ex) { stages.LogError(LogPrefix + ex); }
                 }
                 // 失敗の結果 file は exitCode と理由だけ。書けなくても終了コードが正なので、失敗の上塗りはしない。
-                try { stages.Commit(resultPath, JsonUtility.ToJson(new FailureFile { exitCode = code, reason = reason }, true)); }
+                try { PlayEntryBatchResult.WriteFailure(json => stages.Commit(resultPath, json), code, reason); }
                 catch (Exception ex) { stages.LogError(LogPrefix + ex); }
                 return code;
             }
@@ -95,7 +95,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var name = ReadPurpose(args);
                 if (name == null) return Fail(ExitInvalidArguments, "Missing " + PurposeArgument + " <declaration name>.");
                 BuildPurposeDeclaration declaration;
-                try { declaration = PlayHostAccess.RequireDefault().Find(name); }
+                try { declaration = SampleGamePlayHost.Find(name); }
                 catch (ArgumentException ex) { return Fail(ExitInvalidArguments, ex.Message); }
 
                 BuildContentResult result;
@@ -124,7 +124,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     buildMode = result.Mode.ToString(),
                     exitCode = ExitSuccess,
                 };
-                stages.Commit(resultPath, JsonUtility.ToJson(success, true));
+                WriteSuccess(stages, resultPath, success);
                 Debug.Log(LogPrefix + "published " + published);
                 return WriteOriginHead(stages, published, resultPath, success);
             }
@@ -150,7 +150,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 stages.LogError(LogPrefix + "exitCode=" + ExitOriginHeadFailed + " The origin head was not updated: " + ex);
                 success.exitCode = ExitOriginHeadFailed;
                 success.originHeadFailure = ex.Message;
-                try { stages.Commit(resultPath, JsonUtility.ToJson(success, true)); }
+                try { WriteSuccess(stages, resultPath, success); }
                 catch (Exception commit) { stages.LogError(LogPrefix + "The result file could not record the head failure: " + commit); }
                 return ExitOriginHeadFailed;
             }
@@ -229,12 +229,27 @@ namespace SampleGame.DependOnAll.Editor.Build
             public Func<string, ContentOriginHeadWriteResult> WriteHead { get; }
         }
 
-        /// <summary>成功の結果 file（欄は <see cref="ContentBatchResult.Success"/>。既存の呼び手のための継承だけの型）。</summary>
-        [Serializable]
-        internal sealed class SuccessFile : ContentBatchResult.Success { }
+        private static void WriteSuccess(Stages stages, string path, SuccessFile result) =>
+            PlayEntryBatchResult.WriteSuccess(json => stages.Commit(path, json), result.identity, result.publishPath,
+                result.manifestSha256, result.declaration, result.buildMode, result.exitCode, result.originHeadFailure);
 
-        /// <summary>失敗の結果 file（欄は <see cref="ContentBatchResult.Failure"/>）。</summary>
         [Serializable]
-        internal sealed class FailureFile : ContentBatchResult.Failure { }
+        internal sealed class SuccessFile
+        {
+            public string identity = "";
+            public string publishPath = "";
+            public string manifestSha256 = "";
+            public string declaration = "";
+            public string buildMode = "";
+            public int exitCode;
+            public string originHeadFailure = "";
+        }
+
+        [Serializable]
+        internal sealed class FailureFile
+        {
+            public int exitCode;
+            public string reason = "";
+        }
     }
 }

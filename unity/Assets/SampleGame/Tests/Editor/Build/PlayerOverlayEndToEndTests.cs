@@ -1,4 +1,6 @@
 #nullable enable
+using OneStarMaker.Editor.Play;
+using OneStarMaker.Editor.Play.Player;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -355,7 +357,7 @@ namespace SampleGame.Tests.Editor.Build
             record.Note("otherBaseIdentity", other.Identity);
 
             ApplyPatchInsideTheTest(record, "ac12-uicommon.patch");
-            var overlay = PlayEntryOverlay.Run(SampleGameContentBuild.OverlayPorts(declaration, otherBase.Install!, Array.Empty<string>(),
+            var overlay = PlayEntryOverlay.Run(PlayHostAccess.Default.Read().Require().OverlayPorts(declaration, otherBase.Install!, Array.Empty<string>(),
                 SampleGameContentBuild.PlayerOverlayContentSetOf(declaration), () => EditorApplication.timeSinceStartup));
             record.Note("overlayState", overlay.State.ToString());
             if (overlay.Artifact == null) Assert.Fail("No overlay was made against the other base: " + overlay.State);

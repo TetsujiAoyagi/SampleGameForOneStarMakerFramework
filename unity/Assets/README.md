@@ -56,6 +56,7 @@ Assets/
 │       │   ├── Selection/       … OneStarMaker.Build.Selection (Editor-only pure leaf)
 │       │   ├── Materialization/ … OneStarMaker.Build.Materialization (Editor-only adapter)
 │       │   └── その他           … OneStarMaker.Editor。Content build / Delivery / 旧 Addressables 案内
+│       ├── Play/                … OneStarMaker.Editor（Play 登録・状態・取得）
 │       └── TestObservation/     … OneStarMaker.Editor.TestObservation（Unity Test Framework callback の観測）
 ├── OneStarMaker/Tests/          ← OneStarMaker.Tests / Tests.Editor（Game を参照しない）
 │   ├── Scene, AssetManagement, UpdateSystem, Build のフレームワークテスト
@@ -90,6 +91,8 @@ OneStarMaker.Build.Materialization ──► Selection + Runtime + Unity.Address
        ▲
 OneStarMaker.Tests.Editor ────┘ (Selection も直接参照。SampleGame は参照しない)
 
+OneStarMaker.Editor ──► Runtime + Foundation + Build.Selection + Build.Materialization + Build.Content + Addressables
+
 OneStarMaker.Editor.TestObservation ──► UnityEditor.TestRunner + UnityEngine.TestRunner
        ▲
 OneStarMaker.Tests.TestObservation.Editor ──► 同じ TestRunner 2 assembly
@@ -103,7 +106,7 @@ SampleGame.Common      ──→ Foundation, Runtime
 ```
 
 - **依存は上→下の一方向のみ**
-- `SampleGame.DependOnAll.Editor` は Build の準備に Materialization の公開 API を使う。Selection と Materialization の内部可視性は許可済みの Framework・テスト assembly に限り、friend の一覧を `contract-audit` の検査10で確認する。
+- `SampleGame.DependOnAll.Editor` は Play の接続に [`OneStarMaker.Editor` の公開登録](Docs/Architecture/35-declared-play-path.md#play-の入口の-host-登録) を、Build の準備に Materialization の公開 API を使う。Selection と Materialization の内部可視性は許可済みの Framework・テスト assembly に限り、friend の一覧を `contract-audit` の検査10で確認する。
 - Foundation はフレームワーク内最下層（Config / Logging / Telemetry / UpdateSystem コア）
 - Debug は TMP 等の重い依存を隔離。Game 層からは DependOnAll のみ参照
 - **DI コンテナは不採用（手動 DI 正式採用、2026-07-06 決定）**。依存配線は DependOnAll に集約

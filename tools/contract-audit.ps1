@@ -389,7 +389,7 @@ try {
     $errors += "[検査9] path 予算を判定できない: $($_.Exception.Message)"
 }
 
-# --- 検査10: Build の friend assembly ---------------------------------------
+# --- 検査10: Build と Editor の friend assembly -----------------------------
 function Get-FriendConditionSymbols {
     param($Syntax)
 
@@ -458,8 +458,13 @@ function Find-FriendViolationsForConfiguration {
     }
 }
 
-function Find-BuildFriendViolations {
-    $buildDir = 'unity/Assets/OneStarMaker/Scripts/Editor/Build'
+function Find-EditorFriendViolations {
+    $editorDir = 'unity/Assets/OneStarMaker/Scripts/Editor'
+    $definitionsByName = [ordered]@{
+        'OneStarMaker.Build.Selection' = "$editorDir/Build/Selection"
+        'OneStarMaker.Build.Materialization' = "$editorDir/Build/Materialization"
+        'OneStarMaker.Editor' = $editorDir
+    }
     $testFriends = @('OneStarMaker.Tests.Editor', 'SampleGame.Tests.Editor')
     $editorDefines = [string[]]@('UNITY_EDITOR')
     $parseOptions = [Microsoft.CodeAnalysis.CSharp.CSharpParseOptions]::Default
@@ -469,9 +474,8 @@ function Find-BuildFriendViolations {
     $unitySources = $worktreeFiles | Where-Object {
         $_.StartsWith('unity/', 'OrdinalIgnoreCase') -and $_.EndsWith('.cs', 'OrdinalIgnoreCase')
     }
-    foreach ($part in @('Selection', 'Materialization')) {
-        $name = "OneStarMaker.Build.$part"
-        $dir = "$buildDir/$part"
+    foreach ($name in $definitionsByName.Keys) {
+        $dir = $definitionsByName[$name]
         $asmdef = "$dir/$name.asmdef"
         $definitions = @($asmdefs | Where-Object { $_.Name -eq $name -or $_.Directory -eq $dir })
         if ($definitions.Count -ne 1 -or $definitions[0].Name -cne $name -or $definitions[0].Path -cne $asmdef) {
@@ -499,7 +503,7 @@ function Find-BuildFriendViolations {
         }
 
         $expected = $testFriends
-        if ($part -ceq 'Selection') { $expected = $expected + 'OneStarMaker.Build.Materialization' }
+        if ($name -ceq 'OneStarMaker.Build.Selection') { $expected = $expected + 'OneStarMaker.Build.Materialization' }
         $reported = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $combinationCount = 1 -shl $symbols.Count
         # 条件を消すと別の枝の宣言が属性を隠す。Editor 構成ごとに assembly 全体へ同じ define を使う。
@@ -524,9 +528,9 @@ function Find-BuildFriendViolations {
 }
 
 try {
-    $errors += @(Find-BuildFriendViolations)
+    $errors += @(Find-EditorFriendViolations)
 } catch {
-    $errors += "[検査10] Build の friend を判定できない: $($_.Exception.Message)"
+    $errors += "[検査10] Build と Editor の friend を判定できない: $($_.Exception.Message)"
 }
 
 # --- 報告 -------------------------------------------------------------------

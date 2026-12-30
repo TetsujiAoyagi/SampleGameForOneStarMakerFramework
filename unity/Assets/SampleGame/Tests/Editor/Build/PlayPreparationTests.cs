@@ -1,5 +1,6 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,6 +15,7 @@ using OneStarMaker.Runtime.SceneSystem;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace SampleGame.Tests.Editor.Build
@@ -136,7 +138,7 @@ namespace SampleGame.Tests.Editor.Build
             void CheckOverlay<TBase>(TBase overlayBase) where TBase : class
             {
                 var calls = 0;
-                var ports = SampleGameContentBuild.OverlayPorts(declaration, overlayBase, supplied, overlaySet, clock,
+                var ports = PlayOverlayPreparation.Create(PlayHostAccess.Default.Read().Require(), declaration, overlayBase, supplied, overlaySet, clock,
                     (actualBase, plan, snapshot, scenes, contentSet, root, purpose, requirements) =>
                     {
                         calls++;
@@ -194,13 +196,13 @@ namespace SampleGame.Tests.Editor.Build
 
             void CheckStoppedOverlay<TBase>(TBase overlayBase) where TBase : class
             {
-                var ports = SampleGameContentBuild.OverlayPorts(missing, overlayBase, Array.Empty<string>(),
+                var ports = PlayOverlayPreparation.Create(PlayHostAccess.Default.Read().Require(), missing, overlayBase, Array.Empty<string>(),
                     missing.Name + "-local-edits", () => 0, (_, _, _, _, _, _, _, _) =>
                     {
                         calls++;
                         throw new BeforeBuild();
                     });
-                Assert.Throws<PurposeSelectionException>(() => ports.Prepare());
+                Assert.Throws<PlayOverlayPreparation.SelectionException>(() => ports.Prepare());
                 Assert.Throws<InvalidOperationException>(() => ports.Plan());
             }
         }
@@ -269,10 +271,11 @@ namespace SampleGame.Tests.Editor.Build
         {
             var name = "BadProbe-" + Guid.NewGuid().ToString("N");
             var folder = "Assets/" + name;
-            string Save(GameObject source, string path)
+            string Save(GameObject source, Scene scene, string path)
             {
                 try
                 {
+                    Assert.That(source.scene, Is.EqualTo(scene));
                     Assert.That(PrefabUtility.SaveAsPrefabAsset(source, path) != null, Is.True);
                     return path;
                 }
@@ -285,10 +288,13 @@ namespace SampleGame.Tests.Editor.Build
                 if (hasDependency)
                 {
                     Assert.That(AssetDatabase.CreateFolder("Assets", name), Is.Not.Empty);
-                    var basePath = Save(new GameObject("Base"), folder + "/Base.prefab");
+                    using var scenes = new PlayRunnerTestScenes();
+                    var scene = scenes.Create("BadProbePrefab");
+                    var baseObject = ObjectFactory.CreateGameObject(scene, HideFlags.None, "Base");
+                    var basePath = Save(baseObject, scene, folder + "/Base.prefab");
                     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
-                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                    path = Save(instance, folder + "/Variant.prefab");
+                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                    path = Save(instance, scene, folder + "/Variant.prefab");
                     Assert.That(AssetDatabase.GetDependencies(path), Does.Contain(basePath));
                 }
                 var probe = new BuildProbePrefab(path, "probe", "test", "token words");

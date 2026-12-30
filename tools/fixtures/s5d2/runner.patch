@@ -1,0 +1,183 @@
+diff --git a/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef b/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef
+@@ -0,0 +1,10 @@
++{
++  "name": "PlayEntryFixture.Runner",
++  "optionalUnityReferences": [
++    "TestAssemblies"
++  ],
++  "defineConstraints": [
++    "UNITY_INCLUDE_TESTS"
++  ],
++  "autoReferenced": false
++}
+diff --git a/unity/Assets/PlayEntryFixture/Runner/HarborRunnerLeaf.cs b/unity/Assets/PlayEntryFixture/Runner/HarborRunnerLeaf.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runner/HarborRunnerLeaf.cs
+@@ -0,0 +1,13 @@
++#nullable enable
++
++using NUnit.Framework;
++using UnityEngine;
++
++namespace PlayEntryFixture.Runner
++{
++    public sealed class HarborRunnerLeaf
++    {
++        [Test]
++        public void EnteredPlayMode() => Assert.That(Application.isPlaying, Is.True);
++    }
++}
+diff --git a/unity/Assets/PlayEntryFixture/RunnerEditor/PlayEntryFixture.Runner.Editor.asmdef b/unity/Assets/PlayEntryFixture/RunnerEditor/PlayEntryFixture.Runner.Editor.asmdef
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/RunnerEditor/PlayEntryFixture.Runner.Editor.asmdef
+@@ -0,0 +1,16 @@
++{
++  "name": "PlayEntryFixture.Runner.Editor",
++  "references": [
++    "OneStarMaker.Editor",
++    "UnityEditor.TestRunner",
++    "UnityEngine.TestRunner",
++    "PlayEntryFixture.Editor"
++  ],
++  "defineConstraints": [
++    "UNITY_INCLUDE_TESTS"
++  ],
++  "includePlatforms": [
++    "Editor"
++  ],
++  "autoReferenced": false
++}
+diff --git a/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs b/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs
+@@ -0,0 +1,96 @@
++#nullable enable
++
++using System.Collections.Generic;
++using System.Linq;
++using System.Reflection;
++using System.Text.Json;
++using OneStarMaker.Editor.Play;
++using UnityEditor;
++using UnityEditor.TestTools.TestRunner.Api;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++namespace PlayEntryFixture
++{
++    public static class HarborRunnerProbe
++    {
++        private static readonly List<object> Events = new();
++        private static TestRunnerApi? _runner;
++        private static ResultCallbacks? _callbacks;
++        private static bool _finished;
++
++        public static string Start()
++        {
++            Events.Clear();
++            _finished = false;
++            EditorApplication.playModeStateChanged += Observe;
++            _runner = ScriptableObject.CreateInstance<TestRunnerApi>();
++            _callbacks = new ResultCallbacks();
++            _runner.RegisterCallbacks(_callbacks);
++            _runner.Execute(new ExecutionSettings(new Filter
++            {
++                testMode = TestMode.PlayMode,
++                testNames = new[] { "PlayEntryFixture.Runner.HarborRunnerLeaf.EnteredPlayMode" },
++            }));
++            return "started";
++        }
++
++        public static string Read() => JsonSerializer.Serialize(new { finished = _finished, events = Events });
++
++        private static void Observe(PlayModeStateChange change)
++        {
++            if (change != PlayModeStateChange.ExitingEditMode && change != PlayModeStateChange.EnteredPlayMode) return;
++            const string controllerName = "UnityEngine.TestTools.TestRunner.PlaymodeTestsController";
++            var scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt)
++                .Where(scene => scene.isLoaded && scene.name.StartsWith("InitTestScene", System.StringComparison.Ordinal)).ToArray();
++            var controllers = scenes.SelectMany(scene => scene.GetRootGameObjects())
++                .SelectMany(root => root.GetComponentsInChildren<Component>(true))
++                .Where(component => component != null && component.GetType().FullName == controllerName).ToArray();
++            var framework = typeof(PlayEntry).Assembly;
++            var flags = BindingFlags.NonPublic | BindingFlags.Static;
++            var entry = framework.GetType("OneStarMaker.Editor.Play.PlayEntryInterceptor", true)!;
++            var hostAccess = framework.GetType("OneStarMaker.Editor.Play.PlayHostAccess", true)!;
++            var pinned = framework.GetType("OneStarMaker.Editor.Play.PlayEntrySelection", true)!;
++            var collect = entry.GetMethod("CollectFacts", flags, null, new[] { hostAccess, typeof(bool), pinned }, null)!;
++            var facts = collect.Invoke(null, new object?[] { hostAccess.GetProperty("Default", flags)!.GetValue(null), false, null })!;
++            var entryExcluded = (bool)facts.GetType().GetProperty("IsTestRunnerScene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(facts)!;
++            var gameView = framework.GetType("OneStarMaker.Editor.Play.PlayStateGameView", true)!;
++            var inputs = gameView.GetField("EditorInputs", flags)!.GetValue(null)!;
++            var gameViewTestRunner = (System.Func<bool>)inputs.GetType().GetProperty("TestRunner",
++                BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inputs)!;
++            Events.Add(new
++            {
++                change = change.ToString(),
++                scene = controllers.Select(component => component.gameObject.scene.name).FirstOrDefault() ?? SceneManager.GetActiveScene().name,
++                controllerType = controllers.Select(component => component.GetType().FullName).ToArray(),
++                controllerAssembly = controllers.Select(component => component.GetType().Assembly.GetName().Name).ToArray(),
++                entryExcluded,
++                gameViewExcluded = gameViewTestRunner(),
++                gameViewCount = (int)gameView.GetProperty("Count", flags)!.GetValue(null),
++            });
++        }
++
++        private sealed class ResultCallbacks : ICallbacks
++        {
++            public void RunStarted(ITestAdaptor tests) { }
++            public void TestStarted(ITestAdaptor test) { }
++            public void TestFinished(ITestResultAdaptor result)
++            {
++                if (!result.HasChildren) Events.Add(new { leaf = result.Test.FullName, result = result.ResultState });
++            }
++            public void RunFinished(ITestResultAdaptor result)
++            {
++                Events.Add(new { suite = result.Test.FullName, result = result.ResultState });
++                EditorApplication.playModeStateChanged -= Observe;
++                if (_runner != null)
++                {
++                    _runner.UnregisterCallbacks(this);
++                    Object.DestroyImmediate(_runner);
++                }
++                _runner = null;
++                _callbacks = null;
++                _finished = true;
++            }
++        }
++    }
++}
+diff --git a/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef.meta b/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runner/PlayEntryFixture.Runner.asmdef.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000010000001
+diff --git a/unity/Assets/PlayEntryFixture/Runner/HarborRunnerLeaf.cs.meta b/unity/Assets/PlayEntryFixture/Runner/HarborRunnerLeaf.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/Runner/HarborRunnerLeaf.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000010000002
+diff --git a/unity/Assets/PlayEntryFixture/RunnerEditor/PlayEntryFixture.Runner.Editor.asmdef.meta b/unity/Assets/PlayEntryFixture/RunnerEditor/PlayEntryFixture.Runner.Editor.asmdef.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/RunnerEditor/PlayEntryFixture.Runner.Editor.asmdef.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000010000003
+diff --git a/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs.meta b/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/unity/Assets/PlayEntryFixture/RunnerEditor/HarborRunnerProbe.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8cf111db293746c59f01000010000004

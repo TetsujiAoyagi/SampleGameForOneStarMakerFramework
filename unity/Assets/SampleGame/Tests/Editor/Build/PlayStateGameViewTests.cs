@@ -1,13 +1,17 @@
 #nullable enable
 
+using OneStarMaker.Editor.Play;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using SampleGame.DependOnAll.Editor.Build;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace SampleGame.Tests.Editor.Build
@@ -32,11 +36,24 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void TestRunnerAdapterDoesNotHideOrdinaryPrefixedScene()
+        {
+            using (var scenes = new PlayRunnerTestScenes())
+            {
+                var scene = scenes.Create("InitTestSceneHarbor");
+                Assert.That(scene.name, Is.EqualTo("InitTestSceneHarbor"));
+                Assert.That(PlayTestRunner.IsRunnerScene(scene), Is.False);
+                Assert.That(PlayStateGameView.ShouldCreate(true, false, false, PlayTestRunner.IsRunnerScene(scene),
+                    () => PlayHostState.Ready), Is.True);
+            }
+        }
+
+        [Test]
         public void OneDrawerAndNoStartupFailure()
         {
-            var root = Path.Combine(Application.dataPath, "SampleGame", "DependOnAll");
-            var source = File.ReadAllText(Path.Combine(root, "Editor", "Build", "PlayStateGameView.cs")) +
-                File.ReadAllText(Path.Combine(root, "PlayStateGameViewGui.cs"));
+            var root = Path.Combine(Application.dataPath, "OneStarMaker", "Scripts");
+            var source = File.ReadAllText(Path.Combine(root, "Editor", "Play", "PlayStateGameView.cs")) +
+                File.ReadAllText(Path.Combine(root, "Runtime", "Bootstrap", "PlayStateGameViewGui.cs"));
             foreach (var begin in new[] { "GUILayout.", "BeginArea(", "BeginVertical(", "BeginHorizontal(", "BeginGroup(", "BeginScrollView(" })
                 Assert.That(source, Does.Not.Contain(begin));
 
@@ -117,6 +134,39 @@ namespace SampleGame.Tests.Editor.Build
                 Assert.That(PlayStateGameView.Count, Is.Zero);
             }
             finally { Notify(PlayModeStateChange.EnteredEditMode); }
+        }
+    }
+
+    internal sealed class PlayRunnerTestScenes : IDisposable
+    {
+        private readonly List<Scene> _scenes = new();
+        private readonly string _folder;
+
+        internal PlayRunnerTestScenes()
+        {
+            var guid = AssetDatabase.CreateFolder("Assets", "OsmRunner-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            _folder = AssetDatabase.GUIDToAssetPath(guid);
+            Assert.That(_folder, Is.Not.Empty);
+        }
+
+        internal Scene Create(string name)
+        {
+            // Opening a saved Scene additively preserves the current Scene setup, including a dirty untitled Scene.
+            var path = $"{_folder}/{name}.unity";
+            Assert.That(AssetDatabase.CopyAsset(SampleGamePlayerBuildCoordinator.PlayableStartScene, path), Is.True);
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            _scenes.Add(scene);
+            Assert.That(scene.isLoaded, Is.True);
+            return scene;
+        }
+
+        public void Dispose()
+        {
+            var closed = true;
+            for (var i = _scenes.Count - 1; i >= 0; i--)
+                closed &= EditorSceneManager.CloseScene(_scenes[i], removeScene: true);
+            Assert.That(closed, Is.True, "The test Scenes must be closed before removing their assets.");
+            Assert.That(AssetDatabase.DeleteAsset(_folder), Is.True, "The temporary Scene folder must be removed.");
         }
     }
 }
