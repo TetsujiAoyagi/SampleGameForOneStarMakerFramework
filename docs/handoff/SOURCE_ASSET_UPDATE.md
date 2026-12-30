@@ -7,7 +7,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: C（発見 C と独立レビューは収束。次は判定 C）
+- status: C（判定 C は済み。次は証拠の監査）
 - branch: `claude/source-asset-update`
 - implementation base commit: `9f25bcfa20e37932b1aea258793a0838bed65ab0`（`develop`）
 - implementation head commit: `c7a37cd7e3f813787e02d5b9d639883e5b3ae53b`
@@ -17,8 +17,8 @@
 - created: 2026-12-30
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（使い方、失敗した時、設計の理由、後続）。[Editor program §7 の D-2 の段落](EDITOR_WORKFLOW_PROGRAM.md#7-owner-の判断) の状態を更新する。
-- Phase A snapshot / evidence bundle / C' blind bundle: 未生成。Phase B result は §6。同じ PC の担当へ、tracked HANDOFF と固定した commit で引き継ぐ。
-- 引継ぎ票: 次は判定 C。計画・実装・レビューに関わっていない新しい担当が、GO 候補の head で、5 本のテスト、P1〜P12、AC9 を §5 のとおりに自分で取る。読む範囲は §0〜§5、§7、§8（§5.1 は経緯、§6 は判定の入力にしない）。要る権限は、ローカルの Git・Git LFS・SVN の実行だけで、Unity は使わない。試すのは使い捨ての repository だけ。停止規則は §2。task `s5-e` の branch と作業場所には触らない（場所は起動の指示で渡す）。push と PR の状態ブロックは進行役が行う。
+- evidence bundle / 監査の blind bundle: 同じ 1 つの包み（所見と判定を含まない）。取得案内は、main の checkout の Git 管理外の `docs/agents/evidence-guides/` の `source-asset-update-judgement-c-1`。GO 候補には、手元の軽量 tag `evidence/source-asset-update/1` を付けた。Phase B result は §6。
+- 引継ぎ票: 次は証拠の監査。計画・実装・レビュー・判定に関わっていない新しい担当が、固定した証拠の包みと指示だけを読み、証拠が §2 の条件を満たすかを見る。この文書、PR、所見、判定は渡さない。その後は Phase D。push と PR の状態ブロックは進行役が行う。
 
 ## 1. 目的と対象外
 
@@ -589,7 +589,19 @@ R1・R2 は独立レビュー（§8）の指摘。両方を記録した後に突
 
 読んだ head は `c7a37cd7e3f813787e02d5b9d639883e5b3ae53b`。D7・D8 は発見 C の担当が解決と確かめ、発見 C の新しい阻害は無い。赤にならなくなった P も無い（code の読み）。`checkout` の結果は、10 種類の文 × LFS の対象か × SKIP の有無の 40 通りで base と同じだった。独立レビューの新しい阻害は R5 の 1 件で、不採用（DR-4）。未解決の阻害の指摘は無い。
 
+### 判定 C
+
+- 結論: **GO**。読んだ head は `c7a37cd7e3f813787e02d5b9d639883e5b3ae53b`。判定の原記録は、この head を checkout した clean な写しで取った。担当は、計画・実装・レビューに関わっていない新しい session（Anthropic。計画・実装と同じ系列）。
+- AC1〜AC9: 全部 PASS。5 本のテストは 117 件で、失敗 0、UNKNOWN 0。必須のケースは名前で照合した。
+- P1〜P12: 全部検出。P3・P8・P10 は両方の VCS。P1・P2・P3（SVN）・P7 は製品の別の確認も止めたが、赤の理由はその誤りが起こした事だった。P8 では、障害を起こす 4 件が UNKNOWN になるので、根拠は「足した範囲に、通常の更新が効く」だけ。
+- 強制終了: 「途中で止められた」は両方の VCS で在った。「破損が起きた」はどちらも無く、この項目だけ UNKNOWN。「破損から直せた」は、壊れた物を置く別のケースで満たした。
+- AC9: 1 回で終了 0、10.1 秒（同じ大きさの取得は 19〜26 秒）。元の状態の 5,350 パスと status は同じで、増分の 25 件は、`update` を使わずに求めた期待と一致。
+- SVN の書きかけ: 今回の回でも 1 件残った。テストの比較は revision 2 の文と合い、これ以上の条件の変更は要らない。
+- 機械検査: `contract-audit` は違反 0、`docs-audit` は違反 0。
+
 ### 後続の入力
+
+- AC7 のテストの隙間。足すファイルが 0 件の時に、範囲を書かずに「入れました」とだけ表示する誤りでは、「足した範囲に、通常の更新が効く」が通る（障害を起こす 4 件が UNKNOWN になるので、終了コードは 1）。製品が正しい事は判定 C が別に確かめた。直すなら、0 件の拡大のすぐ後に、範囲か通常の更新を見る。
 
 - **Git で、LFS の欠けの案内に「2 つ目が失敗したら、ファイルは消えている。原因を直して、2 つ目だけをもう一度」を足す（後続の中で最初に勧める）。** 取得元に実体が無いまま案内を打つと、ファイルがディスクから消えて ` D` になり、次の `update` は手元で消した物と読んで終了 0 になる。後で実体が届いても入らない。
 
