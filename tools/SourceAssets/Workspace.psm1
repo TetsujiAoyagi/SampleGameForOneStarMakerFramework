@@ -54,6 +54,66 @@ function Assert-NotManagedOutside {
     }
 }
 
+# 定義のファイルから親をたどり、最寄りの作業コピーと、その管理領域を返す。
+# Git の管理領域は Git に聞く。git worktree で作った作業コピーでは、.git はフォルダでなくファイルである。
+function Find-Workspace {
+    param([Parameter(Mandatory)][string]$ConfigPath, [Parameter(Mandatory)][string]$Vcs)
+    for ($folder = [IO.Path]::GetDirectoryName($ConfigPath); $folder; $folder = [IO.Path]::GetDirectoryName($folder)) {
+        $kinds = @('git', 'svn' | Where-Object { [IO.Path]::Exists([IO.Path]::Combine($folder, ".$_")) })
+        if (-not $kinds.Count) { continue }
+        if ($Vcs -cnotin $kinds) { throw "定義の source.vcs は $Vcs ですが、定義が入っている作業コピーは $($kinds -join '、') です: $folder" }
+        $root = Get-ActualPath $folder
+        return [pscustomobject]@{ Root = $root; Admin = $Vcs -ceq 'git' ? (Get-GitAdminFolder $root) : [IO.Path]::Combine($root, '.svn') }
+    }
+    throw "定義が、作業コピーの中に在りません。取得した作業コピーに入っている定義を -Config に渡してください: $ConfigPath"
+}
+
+# 取得した時の職種と場所。管理領域に置くので、status に出ず、commit もされない。
+# 範囲は書かない。範囲の正本は、Git では sparse-checkout の規則、SVN では各フォルダの深さで、写すとずれる。
+function Write-WorkspaceRecord {
+    param([Parameter(Mandatory)][string]$Admin, [Parameter(Mandatory)][string]$Role, [Parameter(Mandatory)][string]$ProfileName)
+    [IO.File]::WriteAllText([IO.Path]::Combine($Admin, 'source-assets.json'), (ConvertTo-Json ([ordered]@{ version = 1; role = $Role; profile = $ProfileName })) + "`n")
+}
+
+# 無い時と、壊れている時は、何も返さない。どちらも、職種と場所をもう一度渡してもらえば済む。
+function Read-WorkspaceRecord {
+    param([Parameter(Mandatory)][string]$Admin)
+    try { $record = ConvertFrom-Json ([IO.File]::ReadAllText([IO.Path]::Combine($Admin, 'source-assets.json'))) -AsHashtable } catch { return }
+    if ($record -is [Collections.IDictionary] -and $record['version'] -eq 1 -and $record['role'] -is [string] -and $record['role'] -and $record['profile'] -is [string] -and $record['profile']) {
+        [pscustomobject]@{ Role = $record['role']; ProfileName = $record['profile'] }
+    }
+}
+
+# 渡したパスと、その親の位置に今在る物を返す。普通に辿れる親のフォルダ（名前の綴りも同じ物）は返さない。
+# Path は物が在る位置、Target は渡したパス、Kind は File・Folder・Link。Link（junction など）の先は辿らない。
+# 在ってよい物かどうかは、VCS で違うので、ここでは決めない。
+function Get-PathEntry {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths)
+    $listed = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($target in $Paths) {
+        $elements = $target.Split('/'); $parent = ''
+        for ($i = 0; $i -lt $elements.Count; $i++) {
+            $names = $null
+            if (-not $listed.TryGetValue($parent, [ref]$names)) {
+                $names = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($entry in [IO.DirectoryInfo]::new([IO.Path]::Combine($Root, $parent)).EnumerateFileSystemInfos()) { $names[$entry.Name] = $entry }
+                $listed.Add($parent, $names)
+            }
+            $found = $null
+            if (-not $names.TryGetValue($elements[$i], [ref]$found)) { break }
+            $kind = $found.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) ? 'Link' : ($found -is [IO.DirectoryInfo] ? 'Folder' : 'File')
+            $path = $parent ? "$parent/$($elements[$i])" : $elements[$i]
+            $isTarget = $i -eq $elements.Count - 1
+            $sameName = $found.Name -ceq $elements[$i]
+            if ($isTarget -or $kind -cne 'Folder' -or -not $sameName) {
+                [pscustomobject]@{ Target = $target; Path = $path; Kind = $kind; IsTarget = $isTarget; SameName = $sameName }
+            }
+            if ($kind -cne 'Folder') { break }
+            $parent = $path
+        }
+    }
+}
+
 # 保存先と同じ親に作る。同じボリュームなら、公開は 1 回の移動で済む。
 # 名前を . で始めるのは、途中の内容を Editor に import させないためである（例: Unity）。
 function New-WorkArea {
@@ -129,4 +189,5 @@ function Remove-WorkArea {
     catch { $Area }
 }
 
-Export-ModuleMember -Function Resolve-NewDestination, New-WorkArea, Assert-ExpectedFile, Publish-WorkArea, Remove-WorkArea
+Export-ModuleMember -Function Resolve-NewDestination, New-WorkArea, Assert-ExpectedFile, Publish-WorkArea, Remove-WorkArea,
+    Find-Workspace, Write-WorkspaceRecord, Read-WorkspaceRecord, Get-PathEntry

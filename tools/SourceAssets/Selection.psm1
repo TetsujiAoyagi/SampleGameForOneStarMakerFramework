@@ -34,6 +34,18 @@ function Resolve-SourceSelection {
     $selected.Values
 }
 
+# 前の選択に、新しい選択を足す。種類と名前が同じ物は重ねない。
+# 前にファイルだった名前を、新しい選択がフォルダとして選ぶ時は、前の方を落とす。取得元ではもうフォルダなので
+# 何も選んでおらず、残すと、Git の規則の「同名のフォルダを外す」行が新しい選択を打ち消す。
+function Join-Selection {
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$First, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Second)
+    $folders = [Collections.Generic.HashSet[string]]::new([string[]]@($Second | Where-Object Kind -CNE 'File' | ForEach-Object Name), [StringComparer]::Ordinal)
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($item in @($First | Where-Object { $_.Kind -cne 'File' -or -not $folders.Contains($_.Name) }) + $Second) {
+        if ($seen.Add("$($item.Kind) $($item.Name)")) { $item }
+    }
+}
+
 # ほかの選択が必ず含む物を除く。フォルダは配下の全部を、直下の指定は直下のファイルを含む。
 function Get-MinimalSelection {
     param([Parameter(Mandatory)][object[]]$Selection)
@@ -84,4 +96,4 @@ function Get-ExpectedFile {
     , [string[]]$expected
 }
 
-Export-ModuleMember -Function Resolve-SourceSelection, Get-MinimalSelection, Get-ExpectedFile
+Export-ModuleMember -Function Resolve-SourceSelection, Join-Selection, Get-MinimalSelection, Get-ExpectedFile, Get-ParentName

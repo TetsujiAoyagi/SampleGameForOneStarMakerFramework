@@ -449,4 +449,14 @@ Invoke-Case '無い必須・綴りの誤り・種類の違う任意を名指し�
     Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig (Get-GitSource $case) @('areas/*') @('areas/Kit/'))) r p $case.Out) '選択の規則.*areas/kit/' $case.Out
 }
 
+Invoke-Case '規則を選択へ読み戻す' {
+    $module = Get-Module GitCheckout; $write = { param($Items) & $module { Get-RuleText $args[0] } $Items }
+    $names = 'a', 'b c/素材', 'x[1]/y', 'q?/s*r', 'back\slash', '!not', '#hash', 'end ', 'a*/b'
+    $items = @(foreach ($kind in 'Direct', 'File', 'Folder') { foreach ($name in $names) { [pscustomobject]@{ Kind = $kind; Name = "$kind/$name" } } })
+    $text = & $write $items; $read = @(ConvertFrom-SparseRule $text)
+    Assert-Set @($items | ForEach-Object { "$($_.Kind) $($_.Name)" }) @($read | ForEach-Object { "$($_.Kind) $($_.Name)" }) '読み戻した選択'
+    Assert ((& $write $read) -ceq $text) '書き直した文が違う'
+    foreach ($bad in '', "`n", "/a/`n/*`n", "/a`n", "/a`n!/b/`n", "a/`n", "/a/", "/a/`r`n", "/a/`n`n", "# note`n/a/`n", "/a/`n/b/*`n!/b/*/`n") { Assert ((Get-Message { ConvertFrom-SparseRule $bad }) -match 'このツールの書いた形ではありません') "通した: $(ConvertTo-Json $bad)" }
+}
+
 Complete-Test
