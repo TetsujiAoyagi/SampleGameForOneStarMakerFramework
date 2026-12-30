@@ -220,6 +220,36 @@ Invoke-Case 'LFS の実体が無ければ失敗する' {
     Assert-Failure (Invoke-Checkout $config background town $case.Out) 'checkout|LFS' $case.Out
 }
 
+# LFS を入れていない人が push した物。中身が同じでも git status は変更と出し、いつ出るかは時刻で揺れるので、何個か置く。
+Invoke-Case 'LFS の対象なのに実体のまま commit された物も取得でき、壊れて入れば失敗する' {
+    $raw = @(1..5 | ForEach-Object { "town/models/raw$_.psd" }); $text = 'town/models/note.txt'
+    $case = New-GitCase
+    Push-Change $case {
+        param($wc)
+        foreach ($path in $raw) { Set-Material $case $wc $path $path }
+        # 改行を変換して置く物。ディスクの中身は、commit された中身と違う。
+        Write-Content $wc $text ([Text.Encoding]::ASCII.GetBytes("one`ntwo`n")); $case.Material[$text] = [Text.Encoding]::ASCII.GetBytes("one`r`ntwo`r`n")
+        [IO.File]::AppendAllText((Join-Path $wc '.gitattributes'), "*.txt filter=lfs diff=lfs merge=lfs text eol=crlf`n")
+        $null = Git $wc (@('-c', 'filter.lfs.process=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.required=false', 'add', '--', '.gitattributes', $text) + $raw)
+    }
+    Assert ((Git $case.Seed @('cat-file', '-s', "HEAD:$($raw[0])")).Trim() -ceq '700' -and (Git $case.Seed @('cat-file', '-s', "HEAD:$text")).Trim() -ceq '8') '準備: 実体のまま commit されていない'
+    $null = Get-Town $case
+    Assert-WorkingFile $case.Out $case.Material (@($ExpectedSelection['background/town']) + $raw + $text)
+    # 1 個だけを、同じ長さの別の中身に替える。Git の時刻の比べ方は秒の単位なので、時刻もずらして必ず中身を読ませる。
+    $blobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $raw + $text) { $blobs.Add($path, (Git $case.Out @('rev-parse', "HEAD:$path")).Trim()) }
+    $judge = { Get-Message { Assert-GitCheckout ([pscustomobject]@{ Blobs = $blobs }) $case.Out $case.Folder } }
+    [IO.File]::Delete((Join-Path $case.Out '.git/source-assets.json'))
+    foreach ($path in $raw + $text) { [IO.File]::SetLastWriteTimeUtc((Join-Path $case.Out $path), [DateTime]::UtcNow.AddHours(-1)) }
+    $message = & $judge; Assert ($null -eq $message) "中身が同じなのに失敗した: $message"
+    foreach ($path in $raw[2], $text) {
+        $file = Join-Path $case.Out $path; $good = [IO.File]::ReadAllBytes($file)
+        [IO.File]::WriteAllBytes($file, (New-Content 'broken' $good.Length)); [IO.File]::SetLastWriteTimeUtc($file, [DateTime]::UtcNow.AddHours(-2))
+        $message = & $judge; Assert ($message -ceq "取得の直後の作業コピーに変更が在ります:  M $path") "壊れた物だけを名指ししない: $message"
+        [IO.File]::WriteAllBytes($file, $good); [IO.File]::SetLastWriteTimeUtc($file, [DateTime]::UtcNow.AddHours(-1))
+    }
+}
+
 Invoke-Case '編集を commit して push できる' {
     $case = New-GitCase; $null = Get-Town $case
     foreach ($path in 'town/models/house.fbx', 'town/models/house.psd') { Set-Material $case $case.Out $path "$path edited" }

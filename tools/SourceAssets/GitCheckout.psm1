@@ -207,6 +207,11 @@ function Set-QuietUpdate {
     }
 }
 
+# LFS の変換を切る設定。LFS の対象なのに実体のまま commit された物は、比べる時に git-lfs が pointer へ直すので、
+# 中身が同じでも status が変更と出す。時刻だけで同じと決まる時は出ないので、答えが揺れる。切れば、置いた中身と
+# commit された中身を、改行の変換も含めて Git が比べる。
+$script:WithoutLfs = '-c', 'filter.lfs.process=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.required=false'
+
 # LFS の pointer の文を持つ object。object → Oid、Size、Text。Form は、pointer と読む文の形。
 function Get-LfsPointer {
     param([string[]]$Objects, [string]$Root, [string]$Form)
@@ -268,8 +273,14 @@ function Assert-GitCheckout {
     $pointers = Get-LfsPointer $Checkout.Blobs.Values $Area $form
     $broken = @($Checkout.Blobs.Keys | Where-Object { $pointer = $pointers[$Checkout.Blobs[$_]]; $pointer -and -not (Test-LfsBody ([IO.Path]::Combine($Area, $_)) $pointer) })
     if ($broken.Count) { throw (Get-LfsGapText $broken) }
-    $status = (Invoke-Git $Area @('status', '--porcelain', '-z', '--untracked-files=all') -SearchLimit $SearchLimit).Text
-    if ($status) { throw "取得の直後の作業コピーに変更が在ります: $(@($status.Split([char]0) | Select-Object -First 10) -join '、')" }
+    $read = { param([string[]]$Options) (Invoke-Git $Area ($Options + @('status', '--porcelain', '-z', '--untracked-files=all')) -SearchLimit $SearchLimit).Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries) }
+    $changes = @(& $read @())
+    if ($changes.Count) {
+        # pointer の物は、変換を切ると必ず違って見えるので、元の答えのままにする。
+        $plain = [Collections.Generic.HashSet[string]]::new([string[]]@(& $read $script:WithoutLfs), [StringComparer]::Ordinal)
+        $changes = @($changes | Where-Object { $path = $_.Substring(3); $plain.Contains($_) -or ($Checkout.Blobs.ContainsKey($path) -and $pointers[$Checkout.Blobs[$path]]) })
+    }
+    if ($changes.Count) { throw "取得の直後の作業コピーに変更が在ります: $(@($changes | Select-Object -First 10) -join '、')" }
 }
 
 # 作業コピーの管理領域。git worktree で作った物では、.git のファイルが指す先になる。
@@ -310,12 +321,22 @@ function Get-RuleMatch {
 
 # 手元の変更。パス → status の 2 文字。未管理の物は含めない。
 function Get-GitChange {
-    param([string]$Root)
+    param([string]$Root, [string[]]$Options = @())
     $changes = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
-    foreach ($entry in (Read-Git $Root @('status', '--porcelain=v1', '-z', '--untracked-files=no', '--no-renames', '--ignore-submodules=all')).Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
+    foreach ($entry in (Read-Git $Root ($Options + @('status', '--porcelain=v1', '-z', '--untracked-files=no', '--no-renames', '--ignore-submodules=all'))).Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
         $changes[$entry.Substring(3)] = $entry.Substring(0, 2)
     }
     , $changes
+}
+
+# 渡したパスのうち、ディスクの中身が登録した物と本当に違う物。pointer の物は渡さない（変換を切ると必ず違って見える）。
+function Select-GitDifference {
+    param([string]$Root, $Changes, [AllowEmptyCollection()][string[]]$Paths)
+    $differs = { param($Map, $Path) $Map.ContainsKey($Path) -and $Map[$Path][1] -cne ' ' }
+    $candidates = @($Paths | Where-Object { & $differs $Changes $_ })
+    if (-not $candidates.Count) { return }
+    $plain = Get-GitChange $Root $script:WithoutLfs
+    $candidates | Where-Object { & $differs $plain $_ }
 }
 
 # 途中の版は、作業者が受け取り終えた版ではないので止める。手元の編集が在る事は止める理由にしない。
@@ -435,6 +456,7 @@ function Assert-GitUpdate {
     $changed = { param($Path) $Update.Changes.ContainsKey($Path) -and $Update.Changes[$Path][1] -cne ' ' }
     $odd = [Collections.Generic.HashSet[string]]::new([string[]]@($Update.Placed | Where-Object { & $changed $_ }), [StringComparer]::Ordinal)
     $lfs = Get-LfsTarget $Update @($odd) $odd
+    $different = [Collections.Generic.HashSet[string]]::new([string[]]@(Select-GitDifference $root $Update.Changes @($odd | Where-Object { -not $lfs.ContainsKey($_) })), [StringComparer]::Ordinal)
     $moveAway = '別の場所へ移すか消してから、もう一度 update を実行してください。'
     foreach ($entry in $Entries) {
         [void]$found.Add($entry.Target)
@@ -444,7 +466,7 @@ function Assert-GitUpdate {
             $blocked[$entry.Path] = "$($entry.Kind -ceq 'Link' ? 'リンク' : '手元のファイル')が、足すフォルダの位置に在る。$moveAway"
         }
         elseif ($entry.Kind -ceq 'File' -and $placed.Contains($entry.Target)) {
-            if (-not (& $changed $entry.Target) -or $lfs[$entry.Target] -ceq 'Body') { continue }
+            if ($lfs.ContainsKey($entry.Target) ? $lfs[$entry.Target] -ceq 'Body' : -not $different.Contains($entry.Target)) { continue }
             $blocked[$entry.Path] = "中身の違う手元のファイルが在る。要る物なら、先に別の場所へ移してから、もう一度 update を実行してください。要らない物か壊れた物なら、次で取得元の中身に戻してから実行してください。今の中身は消えます。`n    $(Get-PathCommand Restore $root $entry.Target)"
         }
         else { $blocked[$entry.Path] = "$($entry.Kind -ceq 'Link' ? 'リンク' : ($entry.Kind -ceq 'Folder' ? 'フォルダ' : '手元のファイル'))が、足すファイルの位置に在る。$moveAway" }
@@ -496,11 +518,12 @@ function Invoke-GitUpdate {
     $added = [Collections.Generic.HashSet[string]]::new([string[]]$Update.Added, [StringComparer]::Ordinal)
     $lfs = Get-LfsTarget $Update @($Update.Covered | Where-Object { -not $Update.Index[$_].Hidden -or $added.Contains($_) }) $added
     $broken = @($lfs.Keys | Where-Object { $lfs[$_] -ceq 'Pointer' })
-    # 今回足した物は、まだ編集されていない。LFS なら実体と同じ事、ほかは status が変更と言わない事を確かめる。
+    # 今回足した物は、まだ編集されていない。LFS の pointer なら実体と同じ事、ほかは登録した中身と同じ事を確かめる。
+    $different = [Collections.Generic.HashSet[string]]::new([string[]]@(Select-GitDifference $root $changes @($Update.Added | Where-Object { -not $lfs.ContainsKey($_) })), [StringComparer]::Ordinal)
     $wrong = @($Update.Added | Where-Object {
             if (-not [IO.File]::Exists([IO.Path]::Combine($root, $_))) { $true }
             elseif ($lfs.ContainsKey($_)) { $lfs[$_] -ceq 'Other' }
-            else { $changes.ContainsKey($_) -and $changes[$_][1] -cne ' ' }
+            else { $different.Contains($_) }
         })
     if ($wrong.Count) { throw "足したファイルが、取得元の中身で入っていません: $(@($wrong | Select-Object -First 10) -join '、')" }
     if ($broken.Count) {

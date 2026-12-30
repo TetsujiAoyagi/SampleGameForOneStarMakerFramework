@@ -85,6 +85,19 @@ function Get-ManagedFile {
     else { ([xml](Svn $Root @('info', '--xml', '-R', '.'))).info.entry | Where-Object kind -EQ 'file' | ForEach-Object { $_.path.Replace('\', '/') } }
     @($paths | Where-Object { [IO.File]::Exists([IO.Path]::Combine($Root, $_)) })
 }
+# 渡したパスのうち、後から取得元に足された時に、通常の更新で入る物。Git は規則、SVN は最寄りの管理下のフォルダの深さで決まる。
+function Get-CoveredPath {
+    param($Case, [string[]]$Paths, [string]$Root = $Case.Out)
+    if ($Case.Vcs -ceq 'git') {
+        $rules = Join-Path $Case.Folder 'probe'; [IO.File]::WriteAllText($rules, (-join ($Paths | ForEach-Object { "$_`n" })))
+        return (Invoke-Process 'cmd' @('/d', '/c', "git sparse-checkout check-rules < $rules") $Root).Out.Split("`n", [StringSplitOptions]'RemoveEmptyEntries, TrimEntries')
+    }
+    $depth = @{}; foreach ($entry in ([xml](Svn $Root @('info', '--xml', '-R', '.'))).info.entry | Where-Object kind -EQ 'dir') { $depth[$entry.path.Replace('\', '/')] = $entry.'wc-info'.depth }
+    foreach ($path in $Paths) {
+        $folder = $path; do { $folder = $folder.Contains('/') ? $folder.Substring(0, $folder.LastIndexOf('/')) : '.' } until ($depth.ContainsKey($folder))
+        if ($depth[$folder] -ceq 'infinity' -or ($depth[$folder] -in 'files', 'immediates' -and $path.LastIndexOf('/') -eq $folder.Length)) { $path }
+    }
+}
 function Get-Tag { param([string]$Root, [string]$Path) (Git $Root @('--no-optional-locks', '--literal-pathspecs', 'ls-files', '-t', '--', $Path)).Split(' ')[0] }
 
 function Assert-Updated {
@@ -285,6 +298,8 @@ foreach ($vcs in 'git', 'svn') {
         Publish-Origin $case $null ($old + 'a/' + 'c/*' + 'c2/sub/'); Sync-Work $case; $before = Get-WorkState $out $vcs; Enter-Check '0 件の拡大'
         $result = Assert-Updated $case $before @()
         Assert (-not $result.Out.Contains('[注意]') -and $result.Out.Contains('範囲を、今の作業コピーへ入れました')) "0 件の拡大の表示: $($result.Out)"
+        # 次の拡大は a/ と c/* も書くので、ここで見ないと、0 件の時に範囲を書かない誤りが隠れる。
+        Assert-Set @('a/n.bin', 'c/n.bin') @(Get-CoveredPath $case @('a/n.bin', 'c/n.bin', 'c/new/n.bin', 'c2/n.bin')) '0 件の拡大の後の範囲'
         Enter-Setup 'さらに足す'; Publish-Origin $case $null ($old + 'a/' + 'c/*' + 'c2/sub/' + 'forest/models/' + 'c2/*') @('late/'); Sync-Work $case; $before = Get-WorkState $out $vcs
         Enter-Check '足す'; $result = Assert-Updated $case $before @('forest/models/tree.fbx', 'forest/models/tree.psd', 'forest/models/sub/leaf.bin', 'c2/f.txt')
         Assert-AbsentNotice $result @('late/')
@@ -744,6 +759,45 @@ Invoke-Case 'AC5 git 実体の無いまま置かれた LFS を、入ったと言
     Assert ((Get-Sha256 ([IO.File]::ReadAllBytes((Join-Path $out 'art/a1.psd')))) -ceq $neighbor) '隣の a1.psd が変わった'
     foreach ($command in Get-ShownCommand $result '*a1.psd*') { Invoke-Shown $command }
     $result = Invoke-Update $case; Assert-Success $result; Assert-WorkState $before (Get-WorkState $out git) (Get-Hash $case @('art/a1.psd', 'art/a[1].psd'))
+}
+
+# LFS を入れていない人の push。属性は LFS の対象なのに、実体のまま commit される。
+# この後に Publish-Origin を使うと、add が pointer に直してしまう。
+function Publish-RawLfs {
+    param($Case, [string[]]$Paths)
+    foreach ($path in $Paths) { Set-Origin $Case $path "$path raw" }
+    $null = Git $Case.Seed (@('-c', 'filter.lfs.process=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.required=false', 'add', '--') + $Paths)
+    $null = Git $Case.Seed @('commit', '-q', '-m', 'raw'); $null = Git $Case.Seed @('push', '-q', 'origin', 'main')
+    foreach ($path in $Paths) { Assert ((Git $Case.Seed @('cat-file', '-s', "HEAD:$path")).Trim() -ceq '700') "準備: $path が実体のまま commit されていない" }
+}
+
+Invoke-Case 'AC5 git LFS の対象なのに実体のまま commit された物が、1 回で入る' -Judged {
+    $case = New-UpdateCase git $basic $old; $raw = @(1..5 | ForEach-Object { "art/raw$_.psd" })
+    Publish-Origin $case $null ($old + 'art/'); Publish-RawLfs $case $raw; Sync-Work $case
+    $roots = @{}; foreach ($name in 'plain', 'same', 'other', 'broken') { $roots[$name] = Join-Path $case.Folder $name; Copy-Item -LiteralPath $case.Out -Destination $roots[$name] -Recurse -Force }
+    # git status は、この物を中身が同じでも変更と出す。いつ出るかは時刻で揺れるので、比べる前に外す。
+    $state = { param($Root) $value = Get-WorkState $Root git; $value.Status = @($value.Status | Where-Object { $_ -notlike ' M art/*' }); $value }
+    $check = { param($Root, $Before, $Added)
+        $result = Invoke-Update $case @() $Root; Assert-Success $result
+        Assert-WorkState $Before (& $state $Root) (Get-Hash $case $Added); Assert-Set $Added (Get-Section $result '足したファイル: \d+ 件') '足したファイルの表示'
+    }
+    Enter-Check '1 回で入る'; & $check $roots.plain (& $state $roots.plain) $raw
+    Enter-Setup '同じ中身を先に置く'; Write-Content $roots.same $raw[0] $case.Material[$raw[0]]; $before = & $state $roots.same
+    Assert ((Git $roots.same @('--no-optional-locks', 'status', '--porcelain')).Contains(" M $($raw[0])")) '準備: 同じ中身の物が、変更と出ない'
+    Enter-Check '同じ中身の物で止まらない'; & $check $roots.same $before $raw[1..4]
+    # 中身が本当に違う物は、これまでどおり見つける。
+    Enter-Setup '違う中身を先に置く'; Write-Content $roots.other $raw[0] (New-Content 'mine' 700); $null = Assert-Refused $case "$($raw[0]) : 中身の違う" @() $roots.other
+    # 置かれた直後に 1 個だけを、同じ長さの別の中身に替える。Git の時刻の比べ方は秒の単位なので、時刻もずらして必ず中身を読ませる。
+    Enter-Setup '壊れて入る'; $module = Get-Module GitCheckout; $file = Join-Path $roots.broken $raw[2]
+    $selection = @(Resolve-SourceSelection (Read-SourceAssetConfig (Join-Path $roots.broken 'def/art.json')) r p)
+    $update = & $module { Get-GitUpdate $args[0] $args[1] $args[2] } $roots.broken (Join-Path $roots.broken '.git') $selection
+    & $module {
+        $script:Damage = $args[0]; $script:RealGit = ${function:Invoke-Git}
+        function script:Invoke-Git { & $script:RealGit @args; if (($args[1] -join ' ').StartsWith('sparse-checkout set') -and [IO.File]::Exists($script:Damage[0])) { [IO.File]::WriteAllBytes($script:Damage[0], $script:Damage[1]); [IO.File]::SetLastWriteTimeUtc($script:Damage[0], [DateTime]::UtcNow.AddHours(-1)) } }
+    } @($file, (New-Content 'broken' 700))
+    try { $failure = Get-Message { & $module { Invoke-GitUpdate $args[0] } $update } } finally { & $module { Set-Item function:script:Invoke-Git $script:RealGit } }
+    Assert ((Get-Sha256 ([IO.File]::ReadAllBytes($file))) -ceq (Get-Sha256 (New-Content 'broken' 700))) '準備: 中身を替えられていない'
+    Enter-Check '壊れて入った物だけを名指しする'; Assert ($failure -match "取得元の中身で入っていません: $([regex]::Escape($raw[2]))$") "壊れた物を見つけない: $failure"
 }
 
 Invoke-Case 'AC5 git LFS の実体が取得元に無い間は、案内のとおりに打ってもファイルが残り、届いた後に入る' -Judged {
