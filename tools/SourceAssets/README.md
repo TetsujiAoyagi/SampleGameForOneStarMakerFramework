@@ -178,7 +178,7 @@ pwsh tools/SourceAssets/source-assets.ps1 update -Config tools/SourceAssets/art.
 | 設定 '…' は在りません、2 つ以上の雛形に合います | `-Profile` の値を、表示された設定名の形と比べる |
 | 選択したパスを取得できません | `-Profile` の場所の綴りを確かめる。正しければ、設定のパスの綴り、大小文字、末尾の `/` を、取得元と比べる |
 | 選択の規則が、選んだパスと一致しません | 取得元に、大小文字だけが違うパスが在る。取得元で名前を直す |
-| `git pull` が、編集していない LFS のファイルを名指しして `Your local changes ... would be overwritten` で止まる | Git LFS を入れていない人が、実体のまま commit した物である。中身が同じでも `git status` に変更と出て、取得元が LFS で入れ直した後の更新が止まる。`git checkout -- <パス>` と `git stash` では直らない。先に、名指しされたパスごとに `git -c filter.lfs.process= -c filter.lfs.clean= -c filter.lfs.required=false status --porcelain -- '<パス>'` を実行する。**何も出なければ編集していない**ので、そのファイルを消して、もう一度 `git pull` を実行する。何か出たら編集が在るので、先に別の場所へ写す |
+| `git pull` が、編集していない LFS のファイルを名指しして `Your local changes ... would be overwritten` で止まる | Git LFS を入れていない人が、実体のまま commit した物である。中身が同じでも `git status` に変更と出て、取得元が LFS で入れ直した後の更新が止まる。`git checkout -- <パス>` と `git stash` では直らない。**編集した覚えが無くても消さずに**、名指しされたファイルを作業コピーの外へ移してから、もう一度 `git pull` を実行する。その後、移した物と入った物を比べる（`Get-FileHash`）。同じなら、移した物は要らない。違えば、手元の編集か取得元の変更なので、中を見て、要る編集を戻す。編集が無い事は `git status` では決められない（`assume-unchanged` などの印が在ると、編集しても出ない） |
 | LFS の実体が入っていません | `git lfs install` を済ませ、`GIT_LFS_SKIP_SMUDGE` を外す。取得元に実体が無ければ、置いた人に push してもらう |
 | 取得したファイルが選択と一致しません（SVN）、svn update が失敗しました（`E721113` を含む） | 選んだパスの文字が、この PC の code page で表せない時に起こる。英数字の親フォルダを選ぶ |
 | 外側の作業コピーを調べられない | 表示された VCS のクライアントを入れるか、作業コピーの外へ保存する |
