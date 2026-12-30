@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `B`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner が 2026-12-31 に revision 3 を凍結した。対象は commit `368415698622460aa0cbcbdde18ed3c1206d7ed9` の本文。根拠は、進行役の session での owner の明示の承認と、PR #401 の再レビュー（同じ head。追加の指摘なし、凍結を推奨）
 - risk: `normal`
 - owner: root
 - created: 2026-12-31
@@ -18,10 +18,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の凍結の判断（人間）。凍結の後は Phase B の実装担当。
-  - 次の作業: §2 の決定と受け入れ条件を読み、凍結するか、直す所を返す。
-  - 停止規則: 凍結の前に実装を始めない。Phase B の開始の時に、§3 の file を触る開いている PR を見直す。
-  - 必要な権限: なし。
+  - 次の Phase・役割: Phase B の実装担当。
+  - 次の作業: §4 の順に、§3 の実装・test・実機の scenario の script・文書を書く。機械検査（§5）と、§5 の起点 filter の Unity テスト（T1）を通す。§6 と、この票と、implementation head 欄を書いて commit し、PR #401 へ push する。PR の状態ブロックと本文の要約も更新する。
+  - 作業場所: この branch を checkout 済みの場所（起動指示で渡す）。同じ branch を別の worktree で二重に checkout しない。
+  - 読む範囲: 既定のとおり（§0〜§5。§5.1 は経緯なので除く）。
+  - 開始の時の確認: `develop` の進みと、§3 の file を触る開いている PR を見直す。凍結の時点では、`develop` は implementation base のままで、重なる PR は無い。
+  - 必要な権限: Unity テスト（sandbox 外の `tools/run-tests.ps1`）、対象 Editor のコンパイル確認、この branch への push、PR 本文の更新。
+  - 停止規則: §4 の差し戻し条件に当たるか、凍結した条件の意味・合否を変える必要が出たら、実装を止めて Phase A に返す。それ以外は B の出口まで進める。
+  - B で行わないもの: 実機の scenario（P1〜H3）の正式な実行、誤った実装の patch の run、判定。B の出口の次は動作確認（§5 の P1〜H3。新しい session）、その次は発見 C。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -372,6 +376,10 @@ PR #401 の計画レビュー（2 巡目、head `704fae2768fabfaabbf3dff795642db
 | P1 依頼・batch・手動の結果を分ける | 採用 | AC12・AC13 と不合格の例、H1〜H3。batch の Editor が依頼を拾わない事を code で確かめた。切り替え直すと依頼がまた残るので、消すのではなく、H1 の c1 のまま batch と手動へ進む順にした |
 | P1 版 2 で経路 Built も止まる事を直接見る | 採用 | AC7、`PlayEntryCandidatesTests` の新しい test、M9、限定 run。既存の case は壊れた JSON だけで、版 2 を担保していなかった |
 | P2 batch の終了コードを log で代えない | 採用 | AC11・AC13、H2 の記録とやり直しの規則、§2.6、「AC11 の範囲」、M10。reload の配線の仕組みは、使い捨ての入口で実測した |
+
+3 巡目（head `368415698622460aa0cbcbdde18ed3c1206d7ed9`、2026-12-31）: 2 巡目の 3 件は解消、追加の指摘なし、凍結を推奨。判定 C は、AC11 の証拠の区別（偽の口・使い捨ての入口での実測・code の読み。§5 の「AC11 の範囲」）を保つ。
+
+A2 の再レビュー（1・2 巡目の反映について）: 不要と判断した。変えたのは、同期の競合の時の捨て方、探索の順の言い方、判定の条件で、目的・責務配置・公開面は変えていない。変更の差分は、2・3 巡目の外部レビューが読んだ。
 
 ## 6. Phase B 実装結果
 

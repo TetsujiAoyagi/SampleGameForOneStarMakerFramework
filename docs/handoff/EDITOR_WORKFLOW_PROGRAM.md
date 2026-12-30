@@ -22,8 +22,8 @@
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（延期中）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
-  - 次の Phase・役割: S5-e の Phase A の凍結の判断（人間）。計画は [PIN_WRITER_AND_HOOK.md](PIN_WRITER_AND_HOOK.md)（A3 の統合案、未凍結）。
-  - 次の作業: S5-e の計画を読み、凍結するか、直す所を返す。Play 入口の S5-d2 は [PR #383](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383) で完了。
+  - 次の Phase・役割: S5-e の Phase B の実装担当。計画は [PIN_WRITER_AND_HOOK.md](PIN_WRITER_AND_HOOK.md)（2026-12-31 に revision 3 で凍結）。
+  - 次の作業: S5-e の HANDOFF の §0 の票に従う（引き継ぐ commit と権限もそちらが正）。Play 入口の S5-d2 は [PR #383](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/383) で完了。
   - 引き継ぐ commit: 着手時の `develop`。Play の登録と読み口は [§35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md#play-の入口の-host-登録)。
   - 必要な権限: なし（文書だけを変える）。
   - 停止規則: 各スライスの A1 は、開始の時に最新の `develop` と開いている PR を見て、同じ file を触る作業中のスライスを列挙し、その Phase D の前に自分の Phase B を始めない。revision 3 の時点で当たるのは PR #260（S4-3c-5）の `ContentAcquireLauncher.cs`・`ContentUnitAcquireStep.cs` で、S5-b に掛かる。これを固定の一覧にしない。
