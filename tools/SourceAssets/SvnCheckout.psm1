@@ -194,6 +194,8 @@ function Assert-SvnCheckout {
 }
 
 # 案内に出すコマンド。どこで打っても、その 1 個だけに効く形にする。Verb が無い時は、ファイルを消すコマンド。
+# 中身を消すか戻すコマンドは、その位置に手元の物が無い時だけ出すか、何が消えるかを添えて出す。
+# cleanup は、強制終了の後に手元で編集したファイルを変えなかったので、そのまま出す。
 function Get-SvnCommand {
     param([string]$Verb, [string]$Root, [string]$Path = '')
     $full = [IO.Path]::GetFullPath($Path ? $Path : '.', $Root).TrimEnd('\')
@@ -217,7 +219,8 @@ function Get-SvnNode {
         $local = -not $state -or $state.GetAttribute('file-external') -ceq 'true' -or ($item -cne 'replaced' -and ($item -ceq 'added' -or $state.GetAttribute('copied') -ceq 'true'))
         $nodes[$path] = [pscustomobject]@{
             Path = $path; IsFolder = $entry.GetAttribute('kind') -ceq 'dir'; Revision = $entry.GetAttribute('revision'); Url = Get-NodeText $entry 'url'
-            Depth = $depth; Schedule = Get-NodeText $entry 'wc-info/schedule'; Item = $item; Based = $depth -cne 'exclude' -and -not $local
+            Depth = $depth; Schedule = Get-NodeText $entry 'wc-info/schedule'; Item = $item
+            PropsEdited = $state -and $state.GetAttribute('props') -ceq 'modified'; Based = $depth -cne 'exclude' -and -not $local
             Ordinary = $depth -ceq 'exclude' -or ((Get-NodeText $entry 'wc-info/schedule') -ceq 'normal' -and -not $local)
         }
     }
@@ -257,11 +260,17 @@ function Get-SvnUpdate {
     $missing = @($nodes.Values | Where-Object { $_.Item -cin 'missing', 'obstructed' } | ForEach-Object Path)
     $missing = @($missing | Where-Object { (Get-ParentName $_) -cnotin $missing })
     if ($missing.Count) {
-        # 置き換えた物の位置で revert を打つと、置いた物が、中の未管理のファイルごと消える。移すまで、コマンドは示さない。
+        # その位置に物が在る時に revert を打つと、置いた物が、中の未管理のファイルごと消える。移すまで、コマンドは示さない。
+        # 名前の大小文字だけを変えた物も、SVN は「無い」と答えるが、同じ位置に在る。
+        # 何も無い時も、revert は、そこに登録した予定と property の変更を取り消すので、在れば名指しする。
         throw (@('SVN に登録せずに消したか、別の種類の物に置き換えたパスが在ります。範囲を広げると戻ってしまうので、始めずに止めました。コマンドの在る物は、戻すなら 1 つ目を、消すなら 2 つ目を実行してから、もう一度 update を実行してください。') +
             @($missing | Select-Object -First 10 | ForEach-Object {
-                    if ($nodes[$_].Item -ceq 'obstructed') { "  $_ : 別の種類の物が置かれている。置いた物を別の場所へ移してから、もう一度 update を実行してください。戻すか消すかは、その時に選べます。" }
-                    else { "  $_"; "    $(Get-SvnCommand ($nodes[$_].IsFolder ? 'revert -R' : 'revert') $Root $_)"; "    $(Get-SvnCommand 'rm' $Root $_)" }
+                    $path = $_
+                    if ($nodes[$path].Item -ceq 'obstructed') { "  $path : 別の種類の物が置かれている。置いた物を別の場所へ移してから、もう一度 update を実行してください。戻すか消すかは、その時に選べます。"; return }
+                    if ([IO.Path]::Exists([IO.Path]::Combine($Root, $path))) { "  $path : 名前の大小文字だけが違う物が在る。元の名前に戻すか、別の場所へ移してから、もう一度 update を実行してください。名前を変える時は、元の名前に戻した後で、svn mv を使ってください。"; return }
+                    $planned = @($nodes.Values | Where-Object { ($_.Path -ceq $path -or $_.Path.StartsWith("$path/", [StringComparison]::Ordinal)) -and ($_.Schedule -cne 'normal' -or $_.PropsEdited) } | ForEach-Object Path)
+                    "  $path$(if ($planned.Count) { " : 1 つ目は、登録した予定と property の変更も取り消します: $(@($planned | Select-Object -First 10) -join '、')$(if ($planned.Count -gt 10) { " ほか $($planned.Count - 10) 件" })。" })"
+                    "    $(Get-SvnCommand ($nodes[$_].IsFolder ? 'revert -R' : 'revert') $Root $path)"; "    $(Get-SvnCommand 'rm' $Root $path)"
                 }) -join "`n")
     }
     # 古い版で広げると、commit した中身がその版へ戻る。置き換えの予定の物は、置き換えた物の版を答えるので見ない。
@@ -303,13 +312,13 @@ function Assert-SvnUpdate {
         if ($entry.Kind -ceq 'Folder' -and $entry.SameName -and $folders.Contains($entry.Target)) { continue }
         $blocked[$entry.Path] = "$(if ($entry.Kind -ceq 'Link') { 'リンク' } elseif ($entry.Kind -ceq 'File') { '手元のファイル' } elseif ($entry.SameName) { 'フォルダ' } else { '名前の大小文字だけが違うフォルダ' })が在る。$moveAway"
         # 途中で止められると、置いた後で登録の前のファイルが残る。手で消すと、[ ] を含む名前で別のファイルを消し得る。
-        if ($entry.Kind -ceq 'File' -and $entry.IsTarget) { $blocked[$entry.Path] += "途中で止まった update の書きかけなら、次で消せます。`n    $(Get-SvnCommand '' $Update.Root $entry.Path)" }
+        if ($entry.Kind -ceq 'File' -and $entry.IsTarget) { $blocked[$entry.Path] = "手元のファイルが在る。要る物なら、先に別の場所へ移してから、もう一度 update を実行してください。要らない物か、途中で止まった update の書きかけなら、次で消せます。今の中身は消えます。`n    $(Get-SvnCommand '' $Update.Root $entry.Path)" }
     }
     # 予定の在る物の上や下へ足すと、置き換えの予定に変わり、commit で取得元の中身が消える。
     # 足す物が無くても、広げるフォルダ自身とその親は見る。削除の予定に在ると、広げられないか、競合になる。
     foreach ($target in $Update.Added + $Update.Folders + $Update.Deleted + @($Update.Gaps | ForEach-Object Path)) {
         for ($path = $target; ; $path = Get-ParentName $path) {
-            if ($Update.Nodes.ContainsKey($path) -and -not $Update.Nodes[$path].Ordinary) { $blocked[$path] = '手元で追加・削除・改名の予定に在る。commit するか、予定を取り消すか、別の名前にしてから、もう一度 update を実行してください。' }
+            if ($Update.Nodes.ContainsKey($path) -and -not $Update.Nodes[$path].Ordinary) { $blocked[$path] = '手元で追加・削除・改名の予定に在る。commit するか、予定を取り消すか、別の名前にしてから、もう一度 update を実行してください。取り消すと、その位置に在る手元の物が元の中身で上書きされる事が在るので、先に別の場所へ移してください。' }
             if (-not $path) { break }
         }
     }

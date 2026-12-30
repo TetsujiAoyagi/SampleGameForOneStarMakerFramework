@@ -495,6 +495,68 @@ Invoke-Case 'AC4 svn 別の種類の物に置き換えた時の案内で、中�
     $null = Assert-Updated $case $after $newFiles
 }
 
+# 案内に出たコマンドを、使えない物も含めて、出た順に全部打つ。手元の物が変わらない事を見るための物。
+function Invoke-AllShown { param($Result) foreach ($command in Get-ShownCommand $Result) { $null = Invoke-Process ([Environment]::ProcessPath) @('-NoProfile', '-Command', $command) -AllowFailure } }
+
+Invoke-Case 'AC4 svn 名前の大小文字だけを変えた物の編集が、案内で消えない' -Judged {
+    $case = New-UpdateCase svn $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case; $models = Join-Path $out 'town/models'
+    [IO.File]::Move("$models/old.bin", "$models/Old.bin"); [IO.Directory]::Move("$models/deep", "$models/Deep"); Write-Content $out 'town/models/Old.bin' (New-Content 'mine'); Write-Content $out 'town/models/Deep/roof.bin' (New-Content 'mine roof')
+    $before = Get-WorkState $out svn; Assert-Set @('!       town/models/deep', '!       town/models/old.bin', 'M       town/models/deep/roof.bin', '?       town/models/Deep/roof.bin', '?       town/models/Old.bin') $before.Status '準備: 綴りだけが違う'
+    $result = Assert-Refused $case '登録せずに消した'; Invoke-AllShown $result
+    Assert-WorkState $before (Get-WorkState $out svn) @{} '案内に出たコマンドを順に実行した後'
+    Assert-Set @('town/models/deep', 'town/models/old.bin') @([regex]::Matches($result.Err, '(?m)^  (\S+) : 名前の大小文字だけが違う物が在る。元の名前に戻すか、別の場所へ移して') | ForEach-Object { $_.Groups[1].Value }) '名指しした物'
+    Enter-Setup '案内のとおりに、元の名前に戻す'; [IO.File]::Move("$models/Old.bin", "$models/old.bin"); [IO.Directory]::Move("$models/Deep", "$models/deep")
+    $before = Get-WorkState $out svn; Assert-Set @('M       town/models/deep/roof.bin', 'M       town/models/old.bin') $before.Status '準備: 編集が残っている'
+    Enter-Check '戻した後'; $null = Assert-Updated $case $before $newFiles
+}
+
+Invoke-Case 'AC4 svn 消した物を戻す案内が、一緒に取り消される予定を名指しする' -Judged {
+    $deep = 'town/models/deep/a.bin', 'town/models/deep/b.bin', 'town/models/deep/c.bin'
+    $case = New-UpdateCase svn ($basic + $deep + 'town/models/plain/p.bin') $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case
+    $null = Svn $out @('rm', '-q', $deep[0]); $null = Svn $out @('mv', '-q', $deep[1], 'town/models/moved.bin'); $null = Svn $out @('propset', '-q', 'note', 'x', $deep[2]); $null = Svn $out @('propset', '-q', 'note', 'x', 'town/models/old.bin')
+    foreach ($name in 'deep', 'plain') { [IO.Directory]::Delete((Join-Path $out "town/models/$name"), $true) }; foreach ($name in 'old.bin', 'gone.bin') { [IO.File]::Delete((Join-Path $out "town/models/$name")) }
+    $result = Assert-Refused $case '登録せずに消した'
+    $shown = @([regex]::Matches($result.Err, '(?m)^  (\S+)(?: : (.*))?\r?$') | ForEach-Object { "$($_.Groups[1].Value) = $([regex]::Match($_.Groups[2].Value, '(?<=取り消します: )[^。]*').Value)" })
+    Assert-Set @("town/models/deep = $($deep -join '、')", 'town/models/gone.bin = ', 'town/models/old.bin = town/models/old.bin', 'town/models/plain = ') $shown '一緒に取り消される物'
+    foreach ($command in Get-ShownCommand $result 'svn revert*') { Invoke-Shown $command }
+    Assert-Set @('A  +    town/models/moved.bin') @((Get-WorkState $out svn).Status | Where-Object { -not $_.StartsWith('   ') }) '戻した後の予定'
+}
+
+Invoke-Case 'AC3 svn 手元の物を消す案内が、消える物を先に書く' -Judged {
+    $case = New-UpdateCase svn $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case
+    # 名前の大小文字だけが違っても、同じ位置の物である。
+    foreach ($name in 'readme.bin', 'Readme.bin') { Write-Content $out "town/$name" (New-Content 'mine'); $null = Assert-Refused $case '(?m)^  town/readme\.bin : 手元のファイルが在る。要る物なら、先に別の場所へ移して.*今の中身は消えます。\r?$'; Enter-Setup '次'; [IO.File]::Delete((Join-Path $out "town/$name")) }
+    # 削除の予定の位置に自分の物を置くと、status は D のままで、予定を取り消すと中身が消える。
+    $null = Svn $out @('rm', '-q', 'town'); Write-Content $out 'town/models/house.fbx' (New-Content 'mine')
+    $null = Assert-Refused $case '(?m)^  town : 手元で追加・削除・改名の予定に在る.*取り消すと、その位置に在る手元の物が元の中身で上書きされる事が在るので、先に別の場所へ移して'
+}
+
+Invoke-Case 'AC3 git 手元の物を消す案内が、消える物を先に書く' -Judged {
+    $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case
+    foreach ($name in 'own.bin', 'staged.bin') { Write-Content $out "town/$name" (New-Content $name); $null = Git $out @('add', '--sparse', "town/$name") }; $null = Git $out @('commit', '-q', '-m', 'mine')
+    # 名前の大小文字だけを変えて編集した物は、消した物ではない。登録した編集の後にディスクから消した物は、登録した中身が残っている。
+    [IO.File]::Move((Join-Path $out 'town/own.bin'), (Join-Path $out 'town/Own.bin')); Write-Content $out 'town/Own.bin' (New-Content 'edited')
+    Write-Content $out 'town/staged.bin' (New-Content 'staged'); $null = Git $out @('add', '--sparse', 'town/staged.bin'); [IO.File]::Delete((Join-Path $out 'town/staged.bin'))
+    $result = Assert-Refused $case '(?m)^  town/own\.bin : 中身の違う手元のファイルが在る。要る物なら、先に別の場所へ移して.*今の中身は消えます。\r?$'
+    Assert ($result.Err -match '(?m)^  town/staged\.bin : 手元で消した事になっている。.*git add した中身が残っています。2 つ目は、それも消します。\r?$') "登録した中身の案内: $($result.Err)"
+    Assert ($result.Err -notmatch 'own\.bin : 手元で消した') "改名を、消した物と読んだ: $($result.Err)"
+    Invoke-Shown @(Get-ShownCommand $result '*checkout*staged.bin*')[0]; Assert ((Get-WorkState $out git).Paths['town/staged.bin'] -ceq (Get-Sha256 (New-Content 'staged'))) '登録した中身が戻らない'
+}
+
+Invoke-Case 'AC5 git pointer の文を編集した LFS のファイルを、実体が無いと言わない' -Judged {
+    $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case; $path = 'town/models/house.psd'; $added = $newFiles
+    $null = Git $out @('update-index', '--assume-unchanged', $path); $text = Git $out @('cat-file', 'blob', "HEAD:$path"); Assert ($text -cmatch '(?m)^size 700$') "準備: pointer の文 $text"
+    foreach ($edit in $text.Replace('size 700', 'size 701'), "${text}note`n", $text.TrimEnd("`n"), "$([char]0xFEFF)$text") {
+        Enter-Setup '文の編集'; Write-Content $out $path ([Text.Encoding]::UTF8.GetBytes($edit)); $before = Get-WorkState $out git
+        Enter-Check '編集を実体の欠けと読まない'; $result = Invoke-Update $case; Invoke-AllShown $result
+        Assert ((Get-WorkState $out git).Paths[$path] -ceq $before.Paths[$path]) "案内に出たコマンドを順に実行した後に、編集が消えた: $($result.Err)"
+        Assert-Success $result; Assert-WorkState $before (Get-WorkState $out git) (Get-Hash $case $added); $added = @()
+    }
+    # 改行の変換だけの違いは、置かれた時に起き得るので、実体の欠けのまま。
+    Enter-Setup '改行だけの違い'; Write-Content $out $path ([Text.Encoding]::UTF8.GetBytes($text.Replace("`n", "`r`n")))
+    Enter-Check '実体の欠けを見つける'; $result = Invoke-Update $case; Assert ($result.ExitCode -ne 0 -and $result.Err -match "LFS の実体が入っていません: $path") "終了 $($result.ExitCode): $($result.Err)"
+}
+
 Invoke-Case 'AC3 svn 広げるフォルダ自身か親が、削除・改名の予定に在る時に止まる' -Judged {
     # どれも、足すファイルが 0 件の拡大。広げるフォルダより上の予定は止め、前の範囲の中だけの予定は止めない。
     foreach ($shape in @{ Old = 'a/b/'; New = 'a/'; Do = @('rm', '-q', 'a'); Name = 'a' }, @{ Old = 'a/b/'; New = 'a/'; Do = @('mv', '-q', 'a', 'z'); Name = 'a' }, @{ Old = 'a/b/c/'; New = 'a/b/'; Do = @('rm', '-q', 'a'); Name = 'a' },

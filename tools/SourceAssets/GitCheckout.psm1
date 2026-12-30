@@ -207,7 +207,8 @@ function Set-QuietUpdate {
     }
 }
 
-# LFS の pointer を持つファイルのうち、中身が実体と違う物を返す。PointerOnly は、中身が pointer の文のままである事。
+# LFS の pointer を持つファイルのうち、中身が実体と違う物を返す。PointerOnly は、中身が、commit 済みの
+# pointer の文と全部同じ事。改行の変換だけは許す。一部だけを比べると、手元で文を編集した物まで当たる。
 # 実体の無い pointer のままでも git status は clean なので、status とは別に要る。
 function Get-LfsGap {
     param([Collections.Generic.Dictionary[string, string]]$Blobs, [string]$Root)
@@ -229,7 +230,7 @@ function Get-LfsGap {
         if ($body -cmatch '^version https://(git-lfs\.github\.com|hawser\.github\.com)/spec/' -and
             $body -cmatch '(?m)^oid sha256:([0-9a-f]{64})\r?$') {
             $oid = $Matches[1]
-            if ($body -cmatch '(?m)^size (\d+)\r?$') { $pointers[$object] = @{ Oid = $oid; Size = [long]$Matches[1] } }
+            if ($body -cmatch '(?m)^size (\d+)\r?$') { $pointers[$object] = @{ Oid = $oid; Size = [long]$Matches[1]; Text = $body.Replace("`r`n", "`n") } }
         }
     }
     foreach ($path in $Blobs.Keys) {
@@ -237,8 +238,9 @@ function Get-LfsGap {
         if (-not $pointer) { continue }
         $file = [IO.FileInfo]::new([IO.Path]::Combine($Root, $path))
         if ($file.Length -eq $pointer.Size -and (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -eq $pointer.Oid) { continue }
-        $text = $file.Length -lt 1024 ? [IO.File]::ReadAllText($file.FullName) : ''
-        [pscustomobject]@{ Path = $path; PointerOnly = $text -cmatch '^version https://' -and $text -cmatch "(?m)^oid sha256:$($pointer.Oid)\r?$" }
+        $text = $file.Length -lt 2048 ? [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file.FullName)).Replace("`r`n", "`n") : ''
+        # -ceq は、先頭の BOM などの見えない文字を無視する。
+        [pscustomobject]@{ Path = $path; PointerOnly = [string]::Equals($text, $pointer.Text, [StringComparison]::Ordinal) }
     }
 }
 
@@ -263,7 +265,8 @@ function Get-GitAdminFolder {
     [IO.Path]::GetFullPath($admin)
 }
 
-# 案内に出すコマンド。どこで打っても、その 1 個だけに効く形にする。Git の pathspec と PowerShell の -Path は
+# 案内に出すコマンド。中身を消すか戻す物は、消えてよいと分かっている物にだけ出すか、何が消えるかを添えて出す。
+# どこで打っても、その 1 個だけに効く形にする。Git の pathspec と PowerShell の -Path は
 # [ ] を展開し、名前の似た別のファイルの編集まで消すので、どちらもリテラルで渡す。
 function Get-PathCommand {
     param([Parameter(Mandatory)][ValidateSet('Restore', 'Remove', 'Delete')][string]$Action, [Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Path)
@@ -391,13 +394,14 @@ function Assert-GitUpdate {
         }
         elseif ($entry.Kind -ceq 'File' -and $placed.Contains($entry.Target)) {
             if (-not $Update.Changes.ContainsKey($entry.Target) -or $Update.Changes[$entry.Target][1] -ceq ' ') { continue }
-            $blocked[$entry.Path] = "中身の違う手元のファイルが在る。要る物なら、別の場所へ移してから、もう一度 update を実行してください。要らない物か壊れた物なら、次で取得元の中身に戻してから実行してください。`n    $(Get-PathCommand Restore $root $entry.Target)"
+            $blocked[$entry.Path] = "中身の違う手元のファイルが在る。要る物なら、先に別の場所へ移してから、もう一度 update を実行してください。要らない物か壊れた物なら、次で取得元の中身に戻してから実行してください。今の中身は消えます。`n    $(Get-PathCommand Restore $root $entry.Target)"
         }
         else { $blocked[$entry.Path] = "$($entry.Kind -ceq 'Link' ? 'リンク' : ($entry.Kind -ceq 'Folder' ? 'フォルダ' : '手元のファイル'))が、足すファイルの位置に在る。$moveAway" }
     }
     foreach ($path in $Update.Placed) {
         if ($found.Contains($path)) { continue }
-        $blocked[$path] = "手元で消した事になっている。受け取るなら 1 つ目を、消すなら 2 つ目を実行してから、もう一度 update を実行してください。`n    $(Get-PathCommand Restore $root $path)`n    $(Get-PathCommand Remove $root $path)"
+        $staged = $Update.Changes.ContainsKey($path) -and $Update.Changes[$path][0] -cne ' '
+        $blocked[$path] = "手元で消した事になっている。受け取るなら 1 つ目を、消すなら 2 つ目を実行してから、もう一度 update を実行してください。$($staged ? 'git add した中身が残っています。2 つ目は、それも消します。' : '')`n    $(Get-PathCommand Restore $root $path)`n    $(Get-PathCommand Remove $root $path)"
     }
     if ($blocked.Count) {
         # 戻すコマンドは、本体をまだ持っていないと、取り寄せた直後に読めずに失敗し、ファイルだけを消す（Git 2.56.1）。
