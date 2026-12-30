@@ -1,0 +1,334 @@
+# S5-e: Git の版に合う Content を自動で揃える
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`
+- branch: `claude/s5e-pin-writer-and-hook`
+- implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
+- implementation head commit: `未固定`
+- A3 凍結記録: `未凍結`
+- risk: `normal`
+- owner: root
+- created: 2026-12-31
+- expires: 2027-02-28
+- harvest to: `unity/Assets/Docs/Architecture/35-declared-play-path.md`（pin の file、取得の依頼、batch の入口）、`13-resource-system.md`（取得元の root の配置）、`18-asset-description.md`（CI の batch の後の手順）、`README.md`「試す」
+- Phase A snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の凍結の判断（人間）。凍結の後は Phase B の実装担当。
+  - 次の作業: §2 の決定と受け入れ条件を読み、凍結するか、直す所を返す。
+  - 停止規則: 凍結の前に実装を始めない。Phase B の開始の時に、§3 の file を触る開いている PR を見直す。
+  - 必要な権限: なし。
+  - 引き渡さないもの: なし。
+
+上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
+
+## 1. 目的と対象外
+
+- 目的: CI が版ごとにビルド済み Content を配り、大勢が取る現場で、Git の版を切り替えたら、それに合う Content が手作業なしで揃う。
+- 利用者: (1) Git で版を切り替えて Unity Editor で Play する開発者。(2) CI で Content を build して配る担当。(3) Git を使わず、手か別の道具で版を選ぶ開発者。
+- 対象外:
+  - SVN など Git 以外の例、Workset（上位の D-2）。
+  - `tools/SourceAssets`。入力にも完了条件にもしない。
+  - Content を build する CI の workflow そのもの。この repo には無く、現場ごとに違う。CI が最後に呼ぶ道具と、その呼び方の説明までを作る。
+  - 取得元の古い revision と対応の file の掃除。
+  - この repo の開発者の `.git/hooks` を自動で変える事。
+- 現況（base の code で確かめた）:
+  - revision の名前は build の時刻と GUID から作る（`BuildContentCoordinator`）。commit から計算できず、同じ commit を build し直すと別の名前になる。だから対応を誰かが書く必要がある。
+  - CI の batch は 2 本で、結果の file の形が違う。`SampleGameContentBatch` は `identity`・`publishPath`・`manifestSha256`、`SampleGameUnitReleaseBatch` は `revision`・`indexSha256`・`originRoot` を書く。どちらにも commit と target が無い。
+  - revision の入口の file（`transport.json` か `revision.json`）は `contentSet`・`target`・`revision` を持ち、その SHA-256 が結果の file の digest と同じ物である。結果の file と入口の file を合わせれば、pin の 4 つの値が全て揃う。
+  - pin の file（`UserSettings/OSMContentPin.json`）を書く道具は無い。読み手（`ContentPinFile`）は、聞かれた宣言の entry が無ければ pin なしとし、取得元の head（最新の 1 件）へ進む。
+  - 窓のある Editor は依頼の file を約 1 秒ごとに拾って取得する。閉じていれば次の起動の後に拾う。batch の Editor は拾わない。
+- 開いている PR（2026-12-31）: #399・#387・#358・#296。変更 file は §3 と重ならない。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が入れるもの | 機械が決めるもの | 誰がいつ決めるか、入力の正当化 |
+|---|---|---|---|
+| UC1 CI が対応を書く | 結果の file の path（その commit で配る宣言の分を全部） | commit は HEAD。contentSet・target・revision・digest は入口の file。置き場は結果の file が指す取得元の root | CI の担当が、job を作る時に 1 回書く。どの宣言を配るかは CI しか知らない |
+| UC2 版を切り替える | なし（`git switch`・`git pull` だけ） | どの commit の Content を使うか、pin、依頼 | 切り替えのたびに hook が決める |
+| UC3 hook を入れる | 道具の写しを作る command と、自分の hook に足す 1 行 | hook が見る project と commit | 開発者が checkout ごとに 1 回。勝手に入れると、既にある Git LFS などの hook を壊す |
+| UC4 hook を使わない | `sync-git-content-pins.ps1` の実行か、`set-content-pins.ps1` に渡す 4 つの値 | 書く順、依頼 | 開発者か別の VCS の道具。Git を使わない人にも同じ口を渡すため |
+| UC5 Editor を閉じたまま取り終える | Unity の batch の起動 | 対象は pin と設定 | 夜間の job など、起動の前に取り終えたい人。手動の取得と同じ入力なので、対象の引数を足さない |
+
+取得元の場所は、今の `UserSettings/OSMContentOrigin.json` を読む。新しい設定を足さない。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: Git の版を切り替えた後の Content を、手作業なしで、合う物に揃えられるか。揃えられない時に、黙って合わない物で Play しないか。core は VCS を知らないままか。
+
+### 2.1 「この commit に合う Content の版」を誰が決め、どこに書くか
+
+**決めるのは CI。書く場所は、Content と同じ取得元の root の `.git-commits/<commit>.json`。** 上位の S5-e の行に無かった項目で、このスライスの範囲に足す。
+
+```json
+{"version":1,"commit":"<HEAD の全桁>","contents":[
+  {"contentSet":"spring-full","target":"StandaloneWindows64-Player","revision":"...","manifestSha256":"..."}]}
+```
+
+理由:
+
+- build した commit と、出来た revision の両方を知るのは CI だけである。
+- Content と同じ場所に置けば、置き場・配り方・読む権限を増やさずに済む。Content が届く人には対応も届く。
+- `.origin/`（head）と同じく、手元の directory と static な HTTP の server の両方でそのまま配れる。
+- Git の語は、この directory の名前と、それを読み書きする外の道具だけに現れる。
+
+比べた案:
+
+| 案 | 採らない理由 |
+|---|---|
+| repo に追跡する pin の file | build した commit 自身には、その結果を書けない。後追いの bot の commit が要り、branch ごとに衝突する |
+| git notes か専用の ref | CI に repo への push の権限が、利用者に fetch の設定が要る。Content と別の経路で届くので、片方だけ届く |
+| 取得元の head だけを使う（今の形） | 最新の 1 件しか指さない。古い版や別の branch へ切り替えた時に合わない |
+| 結果の file をそのまま配る | 形が 2 つあり、commit と target が無い |
+| revision の名前に commit を入れる | build の core が VCS を知る。build し直しと名前が衝突する |
+
+規則:
+
+1. **CI は、その commit で配る宣言を全部 publish した後に、1 回だけ書く。** 対応の file が在る事は、その commit の Content が揃っている事を示す。
+2. **同じ commit を build し直したら、後の物で置き換える。** 壊れた build を直した時に、直した方を使わせるため。
+3. **commit に対応が無ければ、一番近い祖先の対応を使う。** 手元の commit や、CI がまだ終わっていない commit では普通に起きる。順は `git rev-list --date-order`（子が必ず親より先に出る）で、上限は 200。最初に見つかった対応の commit は、対応を持つ別の祖先の祖先にはならない。手元の編集との差は、今の経路 Built + local edits が重ねる。道具は、使った commit と、そこまでに見た commit の数を表示する。
+4. **取得元が 2 つある時は、commit ごとに全部の取得元を見てから、次の祖先へ進む。** 順は core と同じく手元の root、LAN。同じ commit の対応が両方に在れば、先に見た方を使う。途中で確かめられない取得元に当たったら、そこで止めて不明とする。遠い祖先へは進まない。
+5. **対応が見つからない・確かめられない時は、合う版が不明だと pin の file に書く。** 前の版の pin を残すと、合わない Content で黙って Play に入る。entry を消すだけでも、head へ進むので同じである。詳細は §2.2。
+6. **CI は、build の前に結果の file を消す。** Unity が batch の method の前に終わると、前の commit の成功の結果がそのまま残る。道具は、同じ revision が別の commit の対応に在れば拒む。
+
+### 2.2 pin の file の扱い
+
+- **道具が書いた entry には、文字列の key `source`（例 `git:<対応の commit>`）を付ける。** 道具は `source` のある entry を全部入れ替え、`source` の無い entry（手で書いた物）には触れない。
+- **同じ宣言と target の手書きの entry が在れば、手書きを残す。** 切り替えのたびに、残した事を表示する。
+- **合う版が不明な時は、版 2 の形 `{"version":2,"unresolved":"<理由>","pins":[...]}` で書く。** `source` のある entry は消す。`ContentPinFile` は、聞かれた宣言の entry が在ればそれを使い、無ければ `unresolved` の理由つきの読めない pin にする。結果は今の読めない pin と同じ（Play の経路 Built は `Blocked`、取得は `Refused`、経路 Source は使える）。版 2 で `unresolved` が無い・空・文字列でない・重複する時は、file 全体を読めない pin にする。
+- **版を 2 にするのは、古い版の Editor も止めるため。** 今の読み手は 1 以外の版の file 全体を読めない pin にする。版 1 のまま key だけを足すと、古い読み手は未知の key として無視し、head へ進む。
+- **不明の時の案内は専用の文にする。** 今の「直すか消す」の文に従って file を消すと、head へ進むため。原因と、次にする事（取得元の設定、CI の確認、同期の道具の再実行）を書く。
+- **同期は、照会の前に「同期中」の不明状態を書き、選べたら版 1 の pin に置き換える。** 照会の間に Play を押した時も、同期が途中で止められた時も、前の版では Play に入らない。
+- **対応に載っていない宣言は、今までどおり pin なしである。** CI が版ごとに配っていない物とみなす。前の切り替えで pin が在った宣言が今回の対応に無い時は、その名前を表示する。
+- **他の未知の key は、読み手は今までどおり無視し、書き手は残す。** 必須の key の書き違いは、今でも読めない pin になる。
+- **書き手は、壊れた file を直さない。** JSON として読めない、key が重複する、`version` が 1 でも 2 でもない、`pins` が object の配列でない時は、bytes を変えず失敗する。その file は読み手も読めない pin にするので、合わない Content では Play に入らない。
+- **pin を置き換えた後に、依頼を書く。** 「同期中」では書かない。不明で終わった時は書く。Editor の Console に理由が出るので、Git の GUI を使う人にも見える。
+- **依頼の `source` に、使った commit と HEAD からの距離を入れる。** 今の依頼の処理が Console に出す欄なので、祖先の Content を使っている事が Editor の中でも見える。
+
+### 2.3 hook の置き方
+
+- 例は `tools/ContentPin/git-hook.sh` の 1 本。`post-checkout` と `post-merge` から同じ物を呼ぶ。
+- 道具一式は、checkout の中ではなく git の共通の directory（`$(git rev-parse --git-common-dir)/osm/`）に写して使う。道具がまだ無い古い版へ切り替えた時にも動かすため。写すのは `tools/ContentPin/` と `tools/content-acquire-request.ps1` で、`git archive` の 1 つの command で済む。更新も同じ command である。Unity project の場所は、script の位置からではなく、切り替えた checkout の root の `unity` とする（引数で変えられる）。
+- 照会の期限は、HTTP の 1 件が 5 秒、全体が 15 秒。lock の待ちの上限は 30 秒。応答しない取得元で `git switch` を長く待たせないため。
+- hook は常に 0 で終わる。`post-checkout` の失敗は `git switch` の終了コードを失敗にする（下の実測）。理由は標準エラーに出す。
+- file だけの checkout（第 3 引数が 0）では何もしない。
+
+小さな repo で測った事（git 2.56.1.windows.2）:
+
+| 操作 | 動いた hook |
+|---|---|
+| `git switch`、`git worktree add`、`git rebase` | `post-checkout`（第 3 引数 1） |
+| `git checkout -- <file>` | `post-checkout`（第 3 引数 0） |
+| `git merge`、`git pull --ff-only` | `post-merge` |
+| `git reset --hard` | どちらも動かない（`reference-transaction` は動く） |
+
+`post-checkout` が 3 を返すと、`git switch` の終了コードは 1 になった。共通の directory に置いた script は、本体・worktree・下位の directory のどこから切り替えても、正しい checkout の root を得た。`reference-transaction` は commit や branch の作成でも動き、`reset` と区別できないので、例には使わない。`git reset --hard` の後と、衝突を手で直した merge の後（衝突で止まった merge では `post-merge` が動かない）は、UC4 の道具を手で動かす。説明書に書く。
+
+### 2.4 進める最低条件
+
+不変条件（起きてはいけない事）:
+
+| ID | 守る主張 | 崩しうる既存の経路と、探した境界 |
+|---|---|---|
+| I1 | 同期が始まってから終わった後まで、`source` のある entry が、HEAD から選んだ対応以外を指したまま残らない。合う版が不明な時に、head や前の版で経路 Built の Play に入らない（対応に載っていない宣言は対象外） | `ContentPinFile` は entry が無ければ pin なしを返し、`ContentAcquireLauncher` と `PlayEntryCandidates` は head か新しい install へ進む。pin を読む 5 か所（launcher、候補の段、retention、状態の読み口、`PlayEntry.ReadPin`）は全て `ContentPinFile.Read` を通る事を grep で確かめた。守れない範囲: 道具が動かない時（hook を入れていない、`pwsh` が無い、hook の動かない操作）、最初の「同期中」の書き込みに失敗した時、lock を 30 秒で取れない時。後の 2 つは非 0 と理由の表示で知らせる |
+| I2 | 手で書いた entry と未知の key を失わない。壊れた file の bytes を変えない | 書き手は今は無い。同時に動く 2 つの書き手（Git の GUI と端末）が、古い HEAD の結果で上書きしうる |
+| I3 | 対応の file は、配り終えた Content だけを指す | 前の commit の結果の file が残りうる（`SampleGameContentBatch` は、batch の method の中で前回の file を消す）。publish の後に revision の directory を消す・書き換える人がいうる |
+| I4 | Runtime と Play の core が VCS を呼ばない。hook が Git の操作を失敗にしない | `Runtime/`・`Editor/Play/` に `git`・`svn`・`p4`・`hg` の起動と SDK の参照は無い（grep、0 件）。`Editor/Build/` では `Variants/` の 2 file だけが、build の表示名のために `git` を起動する。pin・取得・選択に関わらないので、`Variants/` だけを検査の範囲から外す |
+| I5 | hook・依頼・batch・手動が、別の取得や選択の規則を持たない | 全て `ContentAcquireLauncher.Start` を通す。batch が独自に設定や pin を読むと崩れる |
+
+成立条件（起きなければならない事）:
+
+- G1: 対応の在る 2 つの commit の間で `git switch` すると、開いている Editor が、他の操作なしに、切り替えた先の Content を取り、Play がそれを使う。
+- G2: 対応の無い子の commit では、一番近い祖先の Content を使う。
+- G3: Editor を閉じたまま batch で取り終え、終了コードで成否が分かる。
+
+### 2.5 受け入れ条件
+
+| AC | 条件 | 結ぶ物 |
+|---|---|---|
+| AC1 | `record-git-content.ps1` は、2 種の結果の file のどちらからも正しい対応を書く。次の時は書かず非 0 で終わり、前からある対応の bytes を変えない: 結果の `exitCode` が 0 でない、入口の file が無い、入口の file の SHA-256 が結果と違う、`-Commit` を渡して HEAD と違う、同じ宣言と target が 2 件、同じ revision が別の commit の対応に在る、結果どうしの取得元の root が違う | I3 |
+| AC2 | `sync-git-content-pins.ps1` は、HEAD の対応、無ければ一番近い祖先の対応を pin にする。merge の両側に対応がある時も、対応を持つ別の祖先の祖先を選ばない。取得元が 2 つの時は、どちらかに在る一番近い commit を選ぶ | G2、I1 |
+| AC3 | 次の時は、`source` のある entry を消して `unresolved` を書き、非 0 で終わる: 200 の中に対応が無い、取得元の設定が無い・読めない、HTTP が 200 と 404 以外か、接続できないか、期限を過ぎた、手元の対応の file を不存在以外の理由で読めない、対応の file が壊れているか中の commit が違う。遠い祖先へ進まない。理由の文は原因ごとに違い、次にする事を含む | I1 |
+| AC4 | 書き手は §2.2 の規則を守る。手で書いた entry と未知の key は、版 1 と版 2 の間の書き換えでも残る。壊れた file では bytes を変えず非 0。置き換えの途中で失敗しても、前の file か新しい file の全体が残る | I2 |
+| AC5 | 照会の前に「同期中」の版 2 を書く。照会の途中で process を止めても、最後の書き込みに失敗しても、前の版の pin は残らない。依頼は最後の置き換えの後にだけ書く | I1 |
+| AC6 | 同期が重なっても、後に終わった方が古い HEAD の結果で上書きしない。checkout ごとの lock を、HEAD を読む前に取る。上限までに取れなければ、理由を出して非 0 | I1、I2 |
+| AC7 | `ContentPinFile` は版 2 を §2.2 のとおり読む。その時、取得は `Refused`、候補は無しで、理由に `unresolved` の文が入る。head の取得が始まらない。base の読み手も、書き手が出した版 2 の見本を読めない pin にする | I1 |
+| AC8 | 書き手が出した file を `ContentPinFile` が読み、4 つの値が一致する（道具の test と EditMode の test が同じ見本の file を使う） | I1、G1 |
+| AC9 | hook は、file だけの checkout で何もせず、同期が失敗しても 0 で終わり、既にある hook の中身と並べて動く。道具の無い版へ切り替えても動く | I4 |
+| AC10 | contract-audit の検査 11 は、`Runtime/`・`Editor/Play/`・`Editor/Build/`（`Variants/` を除く）で VCS の実行 file の起動と SDK の参照を違反にする。違反の見本で落ち、注釈の語では落ちない | I4 |
+| AC11 | batch の入口は `ContentAcquireLauncher.Start` を製品の口で呼び、終わりを待って終了コードを返す。0 は、結果が `Acquired` か `AlreadyInstalled` で、かつ Play が使う revision が取得した revision と同じ時だけ。始められない・取得の失敗・別の revision を使う・`-quit` が付いている時は、理由つきで非 0。Editor が忙しい間は最大 10 分待つ。domain reload が来たら、その前に非 0 で終える | G3、I5 |
+| AC12 | 実機: 2 つの commit の Content を publish して対応を書き、hook を付けた checkout で `git switch` すると、開いている Editor が切り替えた先の revision を取り、経路 Built の Play の記録がその revision と digest と `candidateSource` = `pin` を示す。対応の無い子の commit では親の revision になる。head はどちらの case でも同じ物を指すので、`pin` である事まで見る | G1、G2 |
+| AC13 | 実機: 同じ pin について、batch の取得、依頼の取得、手動の `PlayEntry.StartAcquire` が、同じ Play の revision を、`candidateSource` = `pin` で示す。batch は Editor を閉じて動かす | I5、G3 |
+
+曖昧になりやすい条件の例:
+
+- AC2 の合格: `main` の D5 に対応があり、それを merge した topic の M（対応なし）で D5 を選ぶ。topic の古い祖先 D1 にも対応があっても D1 を選ばない。
+- AC3 の不合格: LAN が落ちている時に、前の branch の pin が残っていて Play に入れる。
+- AC2 の合格: 手元の root に祖先 D1 の対応、LAN に HEAD の対応がある時、HEAD の対応を選ぶ。
+- AC3 の合格: HEAD の対応が手元の root に在れば、LAN が落ちていても使う（LAN を見る前に決まる）。
+- AC4 の合格: 手書きの entry の値が誤っている file を、その値のまま残す。読み手が読めない pin にするので、利用者に見える。
+- AC12 の不合格: Play の前に、人が窓の Acquire を押したか、script が依頼を別に書いた。
+
+### 2.6 ここでは答えない問い
+
+| 問い | 送り先 |
+|---|---|
+| hook を入れていない人や、hook の動かない操作の後に、Play の直前で版の食い違いを見つける。core が VCS を知らないので（上位の D8）、今の形では比べられない | 上位の program §8 の S5-e の項 |
+| CI が後から終わった時に、開発者の pin を新しい対応へ進める仕組み。今は次の切り替えか、道具の手動の実行で進む | 同上。現場で困った時に起こす |
+| LAN に届かない時に、前に使った対応を手元から引く | 同上 |
+| 取得元の古い revision と対応の掃除 | 同上。revision を消す時は対応も消す事を説明書に書く |
+| 成功した batch の後に Unity の process が終わらない既知の停止 | 18 章の既知の制限。終了コードを得られない時は、build の前に消した結果の file が新しく出来た事で読む。説明書に書く |
+| 対応と Content を同じ server が揃えて偽る事 | 13 章の既存の境界。LAN の取得元は head でも同じ申告を認めている。結果の表示は `Pinned` になるが、保証は head より強くならない事を説明書に書く |
+
+- スライス分割の判断: 分けない。対応を書く、pin を書く、hook から呼ぶの 3 つは、どれか 1 つでは目的に届かない。batch の入口（C#）だけは切り離せるが、約 100 行で、AC13 の対照は同じ実機の準備を使う。別に分けると、その準備を 2 度行う。
+- 判定定義: AC1〜AC13 を全て満たせば GO。1 つでも満たさなければ NO-GO。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 本文へ転記した実装制約: Unity 側の C# は `record` を使わず、先頭に `#nullable enable`。test で `Task.Delay`・`Thread.Sleep` を使わない。asmdef の参照を足さない。`Assets/OneStarMaker` から Game を参照しない。
+- 未決事項: なし
+
+## 3. 責務マップ
+
+| file | 責務 | 依存・公開面 | 現在 → 増分（行） |
+|---|---|---|---|
+| `tools/ContentPin/set-content-pins.ps1`（新） | pin の file の書き換えと、その後の依頼。VCS を知らない | `tools/content-acquire-request.ps1` を呼ぶ。引数は project、`-Source`、`-Contents` か `-Unresolved` | 0 → 約 150 |
+| `tools/ContentPin/sync-git-content-pins.ps1`（新） | HEAD から対応を選び、書き手を呼ぶ。lock | git、取得元の設定、対応の file | 0 → 約 210 |
+| `tools/ContentPin/record-git-content.ps1`（新） | CI の結果から対応の file を書く | git、結果の file、入口の file | 0 → 約 120 |
+| `tools/ContentPin/git-hook.sh`（新） | Git の hook の例。引数を見て同期を呼び、0 で終わる | `pwsh` | 0 → 約 20 |
+| `tools/ContentPin/README.md`（新） | CI の手順（宣言ごとに、結果の file を消す → batch → 別の名前へ写す。最後に対応を 1 回書く）、hook の入れ方、手で動かす時、できない事 | | 0 → 約 90 |
+| `tools/ContentPin/tests/ContentPin.Tests.ps1`（新）と見本の pin の file | AC1〜AC6・AC9 と AC8 の片側 | 一時の git の repo、loopback の HTTP | 0 → 約 450 |
+| `unity/Assets/OneStarMaker/Scripts/Editor/Play/ContentPinFile.cs` | 版 2 を読む。書き手の注釈を直す | internal のまま | 210 → +40 |
+| `unity/Assets/OneStarMaker/Scripts/Editor/Play/ContentAcquireBatch.cs`（新） | batch の入口。開始・待ち・終了コード | `ContentAcquireLauncher` の internal の口。public は入口の method 1 つ | 0 → 約 130 |
+| `unity/Assets/OneStarMaker/Scripts/Editor/Play/ContentAcquireContract.cs` | きっかけの名前 `Batch` | internal | 166 → +2 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/ContentPinFileTests.cs` | AC7・AC8 | | 327 → +70 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/ContentAcquireBatchTests.cs`（新） | AC11 | 偽の口 | 0 → 約 170 |
+| `tools/contract-audit.ps1`・`contract-audit.tests.ps1` | 検査 11 | 報告の行の `checks=` に 11 を足す。これを固定の列で見る `contract-audit.tests.ps1` を直す（Harness は任意の番号の列を受ける） | 563 → +35、457 → +35 |
+| `.github/workflows/offline-checks.yml` | 道具の test の step | | 174 → +2 |
+| `tools/offline-test-matrix.json` | 上の変更に伴う `reviewedDigest` の更新 | 中身を確かめてから更新する | 1 値 |
+| `tools/s5e-git-content.ps1`（新） | 実機の scenario（AC12・AC13） | Harness の scenario の基盤 | 0 → 約 260 |
+| `.gitattributes` | `git-hook.sh` を LF に固定する。`git archive` は Windows の設定で CRLF を出す事を確かめた | | +1 |
+| 35・13・18 章、`README.md` | §0 の harvest 先。35 章の「hook の file は repo に置かない」を「自動で効く hook は置かず、例を置く」に直す | | 文だけ |
+
+500 行を超えるのは `contract-audit.ps1`（563 行）で、検査を 1 つ足すだけなので分けない。`ContentAcquireLauncher.cs` は変えない。新しい道具は VCS を知る物と知らない物で file を分け、別の VCS の人が `set-content-pins.ps1` だけを使えるようにする。C# の寿命: batch の入口は 1 回の process の間だけ動き、静的な状態を残さない。
+
+## 4. 実装計画
+
+- 順序:
+  1. 書き手と、`ContentPinFile` の版 2、見本の file（AC4・AC5・AC7・AC8）。
+  2. 対応を書く道具と、同期の道具（AC1〜AC3・AC6）。
+  3. hook の例と説明書（AC9）。
+  4. 検査 11 と CI の step（AC10）。
+  5. batch の入口（AC11）。
+  6. 実機の scenario の script（AC12・AC13）と、文書。
+- Phase B から Phase A へ差し戻す条件:
+  - batch の Editor で、`-quit` なしの update の待ちが進まない（§5 の未確認の経路）。
+  - 版 2 を足すと、pin を使わない利用者の挙動が変わる。
+  - 入口の file だけでは target が決まらない配信の形が見つかる。
+- 対象外を維持する方法: `Runtime/`・`Editor/Build/`・`tools/SourceAssets/` を変えない。CI の workflow は test の step だけを足す。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: `tools/ContentPin/tests/ContentPin.Tests.ps1`（Unity なし）、`tools/contract-audit.tests.ps1`、EditMode の 2 class。
+- 差し戻し中の起点 `-Filter`: `SampleGame.Tests.Editor.Build.ContentPinFileTests|SampleGame.Tests.Editor.Build.ContentAcquireBatchTests`
+- 判定必須テスト:
+
+| AC | 証拠 |
+|---|---|
+| AC1〜AC6・AC9 | `ContentPin.Tests.ps1` の、AC の番号で始まる名前の case |
+| AC7・AC8 | `SampleGame.Tests.Editor.Build.ContentPinFileTests` の全件。新しい test の名前は `Unresolved_WithoutEntry_IsUnreadableWithReason`、`Unresolved_WithEntry_UsesEntry`、`Unresolved_Malformed_IsUnreadable`、`Unresolved_StartIsRefusedWithoutHead`、`WriterSample_IsReadAsPin`。base の読み手については、`ContentPin.Tests.ps1` の AC7 の case が版 2 の見本の `version` が 1 でない事を確かめ、base の `ContentPinFileTests` に在る `Version2` の caseと合わせて示す |
+| AC10 | `contract-audit.tests.ps1` の検査 11 の case と、head での `contract-audit.ps1` |
+| AC11 | `SampleGame.Tests.Editor.Build.ContentAcquireBatchTests` の全件 |
+| AC12・AC13 | 実機の scenario の record、Editor の log、pin の file の写し、Play の記録 |
+
+  限定 run の filter は起点と同じに、既存の `ContentAcquireRequestsTests`・`ContentAcquireLauncherTests` を足す（pin の読みと開始を共有するため）。
+- offline .NET の証拠の出所: AC1〜AC6・AC9・AC10 は `CI の群で可`。workflow は `offline-checks.yml`、対象は判定する head。合否の他に、case の名前の一覧の出力が要る。CI が使えない時は手元で同じ script を流す。
+- 15 分以上の実行:
+
+| 単位 | 上限 | 回数 |
+|---|---|---|
+| 実機 P1: 新しい checkout での 1 回目の publish（既存の実測は約 23〜29 分） | 45 分 | 1 |
+| 実機 P2・H1・H2: 2 回目の publish、hook の切り替え、batch と手動の対照 | 合わせて 45 分 | 1 |
+
+  合計の上限は 90 分。条件付きの比較は無い。60 分以上の単位は無い。
+- 誤った実装の patch:
+
+| patch | 言明 | AC | 落ちる test |
+|---|---|---|---|
+| M1 | 対応が見つからない時、pin の file に触れずに終わる | AC3 | `ContentPin.Tests.ps1` の AC3 の case |
+| M2 | 書き手が、`source` の無い entry も入れ替える | AC4 | 同 AC4 の case |
+| M3 | 対応を書く道具が、入口の file の digest を比べない | AC1 | 同 AC1 の case |
+| M4 | `ContentPinFile` が版 2 を受け、`unresolved` を無視する | AC7 | `Unresolved_WithoutEntry_IsUnreadableWithReason`、`Unresolved_StartIsRefusedWithoutHead` |
+| M5 | 同期が、取得元ごとに最後の祖先まで見てから次の取得元へ進む | AC2 | `ContentPin.Tests.ps1` の AC2 の、取得元が 2 つの case |
+| M6 | 同期が、照会の前に「同期中」を書かない | AC5 | 同 AC5 の case |
+
+- 全回帰ゲート: `流さない`。変える C# は pin の読みと新しい入口だけで、共有する class は限定 run に入る。
+- 統合・Unity テスト: 上の限定 run。
+- 操作・実行時・目視条件の検証経路（担当は動作確認の実行担当、合否は判定 C）:
+
+| case | 初期状態 | 操作 | 観測と合否 |
+|---|---|---|---|
+| P1・P2 | checkout X。固定の patch を当てた commit c1 と、当てない commit c2 | それぞれで batch の publish と `record-git-content.ps1` | 対応の file 2 つ。中の digest が入口の file と一致 |
+| H1（AC12） | checkout Y は c2。空の cache、取得元は X の root。Editor を開く。hook は `git -c core.hooksPath=<run の directory>` で付け、`.git/hooks` に触れない | c1 へ `git switch`。取得の終わりを待って経路 Built の Play。次に c2 の空の子 commit c3 へ切り替えて同じ事 | c1 で R1、c3 で R2 を Play の記録が示し、どちらも `candidateSource` が `pin`。依頼のきっかけは `Request` |
+| H2（AC13） | Editor を閉じ、別の空の cache | c1 へ切り替え、batch の入口を `-quit` なしで起動。次に Editor を開き、`PlayEntry.StartAcquire`、Play | batch の終了コード 0 と log の revision、手動の結果、Play の記録が全て R1 で、`candidateSource` が `pin`。Unity が終わらない既知の停止では、log の最後の行で読む |
+
+  保存する証拠は、対応の file、pin の file、依頼、cache の一覧、Editor の log、Play の記録。`tools/s43d-base-selection.ps1` の publish・取得元・cache の準備と同じ組み立てを使う。
+- 未知の操作経路の疎通結果:
+  - hook の動き、共通の directory の script、JSON の未知の key の保持と重複の拒否、読まれている file への置き換えの失敗（`UnauthorizedAccessException`。書き手は短い再試行を持つ）は、使い捨ての repo と script で確かめた。
+  - 対応の照会 200 件は、loopback の HTTP で 0.38 秒、`git rev-list` は 0.2 秒、`pwsh` の起動は 0.36 秒だった。接続を拒む port は 2 秒かかった。最初の接続の失敗で止めるので、待ちは 1 回分である。実の LAN では測っていない。
+  - **未確認。初回確認は Phase C:** batch の Editor（`-batchmode`、`-quit` なし）で、`executeMethod` が返った後も update が進み、取得の続きが終わる事。Unity の起動が要るので計画では確かめていない。担当は動作確認の実行担当、地点は H2。成り立たなければ §4 の条件で Phase A へ戻す。`Invoke-ScenarioBatch` は `-quit` を付けるので、付けない引数を足す。
+- 人間の判断が必要な条件: なし
+- 高コスト証拠: なし
+- 判定 C の照合 script の方式: なし
+- 機械検査: `contract-audit.ps1`、`docs-audit.ps1`、`offline-test-scope.ps1`。
+- A0/A1 主担当・モデル・ベンダー: Claude Opus 5.6、Anthropic
+- 独立レビュー・証拠の監査の担当・モデル・ベンダー: `省略`（risk: normal）
+- 独立性の推奨（別系列）を満たせない場合の記録: A2 の 2 件は主担当と同じ系列である。共通の盲点がありうる。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+入力版は、base `8ff9a8fe105f24da636689591a10b290bef15d7d` と、HANDOFF copy の sha256 `527f8794de4b7e6323aadb80bca338a0d03a8fe13cb77c441fbda53d147fd453`。目的レビューの入力は、目的と利用者の原文だけで、sha256 は `32a2bc436c9ccac516bea63ef508c763710277081d4ed15e4d903acc5e73b171`。担当はどちらも主担当と別の context で、互いの指摘を見ていない。どちらも Claude Opus 5.6、Anthropic。A3 の統合は主担当。目的と利用者の文言は変えていない。
+
+アーキテクチャゲート（A）と目的レビュー（P）の採否:
+
+| 指摘 | 採否 | 反映・理由 |
+|---|---|---|
+| A1 古い版の Editor が `unresolved` を無視し、head で Play に入る | 採用 | §2.2 の版 2、AC7 |
+| A2 同期の失敗・中断で前の版の pin が残る | 採用 | §2.2 の「同期中」、I1 の守れない範囲、AC5・AC6 |
+| A3 前の commit の結果の file を、今の commit の対応に書ける | 採用 | §2.1 の 6、AC1 |
+| A4 取得元が 2 つの時と、設定の file が無い時の規則 | 採用 | §2.1 の 4、AC2・AC3。設定の file が無い時は、既定の root が C# の登録にしか無く道具から見えないので、core と違って不明とし、設定の書き方を表示する |
+| A5 実機の対照が pin と head を区別できない | 採用 | AC12・AC13 の `candidateSource` |
+| A6 対応に載っていない宣言は head へ進む | 採用（表示） | I1 の対象外と書き、無くなった名前を表示する。止めない理由: CI が配っていない宣言を手元で build して使う人の Play を壊す |
+| A7 結果の file が次の batch で消える | 採用 | 説明書の CI の手順 |
+| A8 衝突した merge の後は同期されない | 採用 | §2.3 |
+| A9 batch の途中の reload で終わらなくなりうる | 採用 | AC11 |
+| A10 HTTP の期限、A11 手元の読み取りの失敗、A12 写す範囲と project の場所、A13 理由の文 | 採用 | §2.2、§2.3、AC3 |
+| A14 検査 11 の範囲 | 採用 | `Editor/Build/` を足し、`Variants/` だけを外す |
+| A15 Harness を直す必要は無い | 採用 | §3 |
+| P1 正しさを hook に頼らず、Play の前に版を比べる | 不採用（送る） | core は VCS を知らないという上位の決定（D8）に反する。hook の動く範囲では「同期中」と「不明」で止め、動かない範囲は I1 と §2.6 に書いた |
+| P2 近い版で代用しない | 不採用 | 手元で commit するたびに、または CI の終わる前に pull するたびに、Built の Play が止まる。選ぶのは「最新」ではなく祖先で、差は経路 Built + local edits が重ねる。代用が見えないという懸念は採り、commit と距離を Console に出す |
+| P3 版と Content の対応は後から変わらない | 不採用 | 壊れた build のやり直しを届けられなくなる |
+| P4 無い理由を区別して、次にする事を示す | 採用 | AC3 |
+| P5 往復の切り替えを通信なしで済ませる | 一部採用 | Content の bytes は cache から使う。対応の照会は通信する（§2.6 に送った） |
+| P6 配り終えてから見えるようにする | 一致 | §2.1 の 1 |
+| P7 Git を使わない人も同じ経路 | 一致 | UC4、AC13 |
+| P8 版の番号の入力、確認の dialog、常駐の process、独自の server を作らない | 一致 | 作らない |
+
+## 6. Phase B 実装結果
+
+未着手
+
+## 7. Phase C
+
+未着手
+
+## 8. Phase C'
+
+未着手
+
+## 9. Phase D
+
+未着手
