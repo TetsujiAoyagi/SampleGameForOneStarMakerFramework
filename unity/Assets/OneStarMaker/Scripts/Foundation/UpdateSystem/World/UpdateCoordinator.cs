@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.Extensions.Logging;
 using OneStarMaker.Foundation.UpdateSystem.Apply;
 using OneStarMaker.Foundation.UpdateSystem.Configuration;
 using OneStarMaker.Foundation.UpdateSystem.Layers;
@@ -27,6 +28,7 @@ namespace OneStarMaker.Foundation.UpdateSystem.World
         private readonly ExecutionConfigurationDispatcher _executionConfigurationDispatcher;
         private readonly List<UpdateHandle> _removedHandlesBuffer = new();
         private readonly NativePipelineCatalog _nativePipelineCatalog;
+        private readonly ManagedElementFailureLog _elementFailureLog = new();
 
         // Actionのキャッシュ
         private readonly Action<UpdateHandle> _requestElementApply;
@@ -57,6 +59,17 @@ namespace OneStarMaker.Foundation.UpdateSystem.World
 
         public uint FrameIndex { get; private set; }
 
+        /// <summary>
+        /// managed Element の Update / LateUpdate の例外を、Unity のログに加えてこの logger へも出す。
+        /// Coordinator は Scene の Awake からの登録を受けるために logger factory より先に作られるので、後から結ぶ。
+        /// 結ぶ前と、logger の元の factory を破棄した後の例外は、Unity のログだけを保証する。
+        /// logger は借りるだけで、破棄しない。
+        /// </summary>
+        public void SetLogger(ILogger<UpdateCoordinator> logger)
+        {
+            _elementFailureLog.SetLogger(logger ?? throw new ArgumentNullException(nameof(logger)));
+        }
+
         public UpdateLayer GetOrCreateLayer(string layerId, int layerOrder = 0)
         {
             if (string.IsNullOrWhiteSpace(layerId))
@@ -76,7 +89,7 @@ namespace OneStarMaker.Foundation.UpdateSystem.World
                 return existing;
             }
 
-            var layer = new UpdateLayer(normalizedLayerId, layerOrder, _backend, _elementRegistry);
+            var layer = new UpdateLayer(normalizedLayerId, layerOrder, _backend, _elementRegistry, _elementFailureLog);
             _layersById.Add(normalizedLayerId, layer);
             _orderedLayers.Add(layer);
             _orderedLayers.Sort(LayerOrderComparer.Instance);

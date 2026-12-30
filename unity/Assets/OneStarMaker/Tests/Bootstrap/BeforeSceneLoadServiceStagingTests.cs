@@ -8,10 +8,13 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Logging;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Foundation.UpdateSystem;
+using OneStarMaker.Foundation.UpdateSystem.World;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
@@ -35,6 +38,7 @@ namespace OneStarMaker.Tests.Bootstrap
     /// <list type="bullet">
     /// <item><description>BeforeSceneLoad の途中の hook が投げたとき、作り済みの常駐サービスが破棄され、それまでの hook は作り済みのサービスを accessor で読めていたこと。</description></item>
     /// <item><description>サービスが揃った後（telemetry sink の登録）で投げたとき、VFX を含む全サービスとテスト用の static が戻ること。</description></item>
+    /// <item><description>起動で作った Coordinator に、起動の logger factory の logger が結ばれていること。</description></item>
     /// <item><description>UICommon の root に component が無いとき、load-ui-common で失敗し、ReleaseAll がロードした root を破棄しにいくこと。</description></item>
     /// </list>
     /// config file は使わず、環境変数で Addressables モードを指定する（Content Directory の判定を通さない）。
@@ -125,6 +129,26 @@ namespace OneStarMaker.Tests.Bootstrap
             Assert.That(_initializer.VfxHookSawUpdateCoordinator, Is.False);
             Assert.That(_initializer.CurrentLoggerFactory, Is.Null, "hook が ReleaseAll の後に返した LoggerFactory が破棄されていない");
             Assert.That(UpdateSystemRuntime.Coordinator, Is.Null);
+        }
+
+        [Test]
+        public void UpdateElementFailure_IsWrittenToTheBootstrapLoggerFactory()
+        {
+            var provider = new CapturingLoggerProvider(typeof(UpdateCoordinator).FullName!);
+            _initializer = new StagingInitializer { ExtraLoggerProvider = provider };
+            _initializer.RunBefore();
+            var coordinator = UpdateSystemRuntime.Coordinator!;
+            Assert.That(coordinator, Is.Not.Null);
+            coordinator.RegisterElement("StagingFailure", new FailingUpdateElement());
+            coordinator.ActivatePendingRegistrations();
+
+            LogAssert.Expect(LogType.Error, new Regex("staging: element update failed"));
+            coordinator.RunUpdate(0.1f, 0.1f);
+
+            Assert.That(provider.Records, Has.Count.EqualTo(1));
+            Assert.That(provider.Records[0].Level, Is.EqualTo(LogLevel.Error));
+            Assert.That(provider.Records[0].Exception!.Message, Is.EqualTo("staging: element update failed"));
+            Assert.That(provider.Records[0].Message, Does.Contain("type=" + typeof(FailingUpdateElement).FullName));
         }
 
         [Test]
@@ -403,6 +427,56 @@ namespace OneStarMaker.Tests.Bootstrap
             public void Release(IBackendAsset asset) => throw new NotSupportedException();
         }
 
+        private sealed class FailingUpdateElement : IUpdateElement
+        {
+            public void OnElementStart()
+            {
+            }
+
+            public void OnElementUpdate(in UpdateFrameContext context)
+                => throw new InvalidOperationException("staging: element update failed");
+
+            public void OnElementLateUpdate(in UpdateFrameContext context)
+            {
+            }
+        }
+
+        /// <summary>1 つの category の記録だけを集める。</summary>
+        private sealed class CapturingLoggerProvider : ILoggerProvider
+        {
+            private readonly string _category;
+
+            internal CapturingLoggerProvider(string category) => _category = category;
+
+            internal List<(LogLevel Level, Exception? Exception, string Message)> Records { get; } = new();
+
+            public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName)
+                => new CapturingLogger(categoryName == _category ? Records : null);
+
+            public void Dispose()
+            {
+            }
+
+            private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger
+            {
+                private readonly List<(LogLevel, Exception?, string)>? _records;
+
+                internal CapturingLogger(List<(LogLevel, Exception?, string)>? records) => _records = records;
+
+                public void Log<TState>(
+                    LogLevel logLevel,
+                    EventId eventId,
+                    TState state,
+                    Exception? exception,
+                    Func<TState, Exception?, string> formatter)
+                    => _records?.Add((logLevel, exception, formatter(state, exception)));
+
+                public bool IsEnabled(LogLevel logLevel) => true;
+
+                public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            }
+        }
+
         private sealed class StagingInitializer : AbstractApplicationInitializer
         {
             internal const string UiCommonAddress = "staging-ui";
@@ -411,6 +485,7 @@ namespace OneStarMaker.Tests.Bootstrap
             internal bool ThrowFromTelemetrySink { get; set; }
             internal bool ReleaseAllInsideUpdateSystemHostHook { get; set; }
             internal bool ReleaseAllInsideLoggerFactoryHook { get; set; }
+            internal ILoggerProvider? ExtraLoggerProvider { get; set; }
             internal bool UpdateSystemHostHookReturnedHost { get; private set; }
 
             internal bool VfxHookSawUpdateCoordinator { get; private set; }
@@ -460,7 +535,10 @@ namespace OneStarMaker.Tests.Bootstrap
             {
                 if (ReleaseAllInsideLoggerFactoryHook)
                     RunCleanup();
-                return base.CreateLoggerFactory(realtimeStream);
+                var factory = base.CreateLoggerFactory(realtimeStream);
+                if (ExtraLoggerProvider != null)
+                    factory.AddProvider(ExtraLoggerProvider);
+                return factory;
             }
 
             protected override IVfxBackend? CreateVfxBackend()

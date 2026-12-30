@@ -635,7 +635,8 @@ namespace OneStarMaker.Runtime.Rendering.Vfx
 
         private void LogTickFailure(Exception exception, ulong id)
         {
-            // logger 自身の例外まで外へ出すと、UpdateSystem の他の要素の Tick を止めうる。ここで握り潰す。
+            // logger 自身の例外まで外へ出すと、同じ Tick の残りの handle の処理が飛ぶ。
+            // UpdateSystem が例外を留めるのは要素の境界で、要素の中の残りは守らない。ここで握り潰す。
             try
             {
                 _logger.LogError(exception, "[VfxSystem] Tick failed. id={Id}", id);

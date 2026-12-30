@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -11,6 +13,7 @@ namespace OneStarMaker.Foundation.UpdateSystem.Layers
     {
         private readonly IUpdateExecutionBackend _backend;
         private readonly UpdateElementRegistry _elementRegistry;
+        private readonly ManagedElementFailureLog _failureLog;
         private readonly List<PendingElementRegistration> _pendingRegistrations = new();
         private readonly List<ActiveElementRegistration> _activeRegistrations = new();
         private readonly HashSet<UpdateHandle> _pendingRemovals = new();
@@ -19,6 +22,16 @@ namespace OneStarMaker.Foundation.UpdateSystem.Layers
         private long _nextSequenceNumber;
 
         public UpdateLayer(string layerId, int layerOrder, IUpdateExecutionBackend backend, UpdateElementRegistry elementRegistry)
+            : this(layerId, layerOrder, backend, elementRegistry, ManagedElementFailureLog.UnityOnly)
+        {
+        }
+
+        internal UpdateLayer(
+            string layerId,
+            int layerOrder,
+            IUpdateExecutionBackend backend,
+            UpdateElementRegistry elementRegistry,
+            ManagedElementFailureLog failureLog)
         {
             if (string.IsNullOrWhiteSpace(layerId))
             {
@@ -27,6 +40,7 @@ namespace OneStarMaker.Foundation.UpdateSystem.Layers
 
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
             _elementRegistry = elementRegistry ?? throw new ArgumentNullException(nameof(elementRegistry));
+            _failureLog = failureLog;
             LayerId = layerId.Trim();
             LayerOrder = layerOrder;
             TimeScale = 1f;
@@ -264,7 +278,8 @@ namespace OneStarMaker.Foundation.UpdateSystem.Layers
         internal void RunManagedPhase(UpdateExecutionPhase phase, in UpdateFrameContext context)
         {
             BuildExecutionBuffer();
-            var batch = new ManagedExecutionBatch(phase, _executionHandleBuffer, _executionElementBuffer, in context);
+            var batch = new ManagedExecutionBatch(
+                phase, _executionHandleBuffer, _executionElementBuffer, in context, LayerId, _failureLog);
             _backend.ExecuteManaged(in batch);
             _executionHandleBuffer.Clear();
             _executionElementBuffer.Clear();

@@ -1,15 +1,18 @@
 #nullable enable
 
 using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.Configuration;
 using OneStarMaker.Foundation.UpdateSystem.World;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.UpdateSystem
 {
     /// <summary>
-    /// UpdateCoordinator の実行順序・構造変更・例外伝播の契約を検証する。
+    /// UpdateCoordinator の実行順序・構造変更・例外の境界の契約を検証する。
     ///
     /// <para>
     /// 主張している軸は 4 つ:
@@ -24,7 +27,9 @@ namespace OneStarMaker.Tests.UpdateSystem
     /// ActivatePendingRegistrations / ApplyStructuralChanges を跨いで初めて反映される。
     /// </description></item>
     /// <item><description>
-    /// 例外伝播 — Element が投げた例外は握り潰さずフレームを中断して伝播し、
+    /// 例外の境界 — managed Element の Update / LateUpdate の例外はその Element の中に留まり、
+    /// 同じ layer の後続と後の layer は同じフレームで走る（記録の中身は <see cref="UpdateElementFailureTests"/>）。
+    /// start・native・mainThread apply の例外は握り潰さず伝播し、
     /// それでも registry と native state を壊れた状態で残さない。
     /// </description></item>
     /// <item><description>
@@ -357,47 +362,61 @@ namespace OneStarMaker.Tests.UpdateSystem
         }
 
         [Test]
-        public void RunUpdate_update例外はフレームを中断して伝播し次フレームで再開する()
+        public void RunUpdate_update例外でも同じlayerの後続と後のlayerが同じフレームで走る()
         {
-            var survivor = new RecordingElement();
-            var failing = new RecordingElement
+            var executionLog = new System.Collections.Generic.List<string>();
+            var failing = new RecordingElement("failing", executionLog)
             {
                 OnUpdateAction = _ => throw new InvalidOperationException("update failed")
             };
+            var following = new RecordingElement("following", executionLog);
+            var laterLayer = new RecordingElement("later-layer", executionLog);
 
-            _coordinator.RegisterElement("Gameplay", failing, executionOrder: 10);
-            _coordinator.RegisterElement("Gameplay", survivor, executionOrder: 20);
+            _coordinator.RegisterElement("Gameplay", failing, layerOrder: 10, executionOrder: 10);
+            _coordinator.RegisterElement("Gameplay", following, layerOrder: 10, executionOrder: 20);
+            _coordinator.RegisterElement("LateGameplay", laterLayer, layerOrder: 20);
             _coordinator.ActivatePendingRegistrations();
 
-            Assert.Throws<InvalidOperationException>(() => _coordinator.RunUpdate(1f, 1f));
-
-            failing.OnUpdateAction = null;
+            LogAssert.Expect(LogType.Error, new Regex("update failed"));
             _coordinator.RunUpdate(1f, 1f);
 
-            Assert.AreEqual(2, failing.Events.FindAll(e => e == "update").Count);
-            Assert.AreEqual(1, survivor.Events.FindAll(e => e == "update").Count);
+            var expectedFrame = new[] { "failing:update", "following:update", "later-layer:update" };
+            CollectionAssert.AreEqual(expectedFrame, executionLog);
+
+            failing.OnUpdateAction = null;
+            executionLog.Clear();
+            _coordinator.RunUpdate(1f, 1f);
+
+            CollectionAssert.AreEqual(expectedFrame, executionLog);
         }
 
         [Test]
-        public void RunLateUpdate_lateUpdate例外はフレームを中断して伝播し次フレームで再開する()
+        public void RunLateUpdate_lateUpdate例外でも同じlayerの後続と後のlayerが同じフレームで走る()
         {
-            var survivor = new RecordingElement();
-            var failing = new RecordingElement
+            var executionLog = new System.Collections.Generic.List<string>();
+            var failing = new RecordingElement("failing", executionLog)
             {
                 OnLateUpdateAction = _ => throw new InvalidOperationException("late update failed")
             };
+            var following = new RecordingElement("following", executionLog);
+            var laterLayer = new RecordingElement("later-layer", executionLog);
 
-            _coordinator.RegisterElement("Gameplay", failing, executionOrder: 10);
-            _coordinator.RegisterElement("Gameplay", survivor, executionOrder: 20);
+            _coordinator.RegisterElement("Gameplay", failing, layerOrder: 10, executionOrder: 10);
+            _coordinator.RegisterElement("Gameplay", following, layerOrder: 10, executionOrder: 20);
+            _coordinator.RegisterElement("LateGameplay", laterLayer, layerOrder: 20);
             _coordinator.ActivatePendingRegistrations();
 
-            Assert.Throws<InvalidOperationException>(() => _coordinator.RunLateUpdate(1f, 1f));
-
-            failing.OnLateUpdateAction = null;
+            LogAssert.Expect(LogType.Error, new Regex("late update failed"));
             _coordinator.RunLateUpdate(1f, 1f);
 
-            Assert.AreEqual(2, failing.Events.FindAll(e => e == "late-update").Count);
-            Assert.AreEqual(1, survivor.Events.FindAll(e => e == "late-update").Count);
+            var expectedFrame = new[] { "failing:late-update", "following:late-update", "later-layer:late-update" };
+            CollectionAssert.AreEqual(expectedFrame, executionLog);
+
+            failing.OnLateUpdateAction = null;
+            executionLog.Clear();
+            _coordinator.RunLateUpdate(1f, 1f);
+
+            CollectionAssert.AreEqual(expectedFrame, executionLog);
         }
 
         [Test]

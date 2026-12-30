@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace OneStarMaker.Foundation.UpdateSystem
 {
     /// <summary>
@@ -7,6 +9,11 @@ namespace OneStarMaker.Foundation.UpdateSystem
     /// </summary>
     public interface IUpdateExecutionBackend
     {
+        /// <summary>
+        /// batch の managed Element を順に実行する。
+        /// managed Element を実行する backend は、Element ごとに例外を隔離する責任を持つ。
+        /// Coordinator と Layer は捕まえないので、ここから出た例外はそのフレームの残りを止める。
+        /// </summary>
         void ExecuteManaged(in ManagedExecutionBatch batch);
 
         void ExecuteNative<TState>(NativeExecutionBatch<TState> batch)

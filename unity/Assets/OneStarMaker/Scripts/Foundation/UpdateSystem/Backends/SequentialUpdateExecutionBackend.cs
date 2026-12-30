@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 
 namespace OneStarMaker.Foundation.UpdateSystem
@@ -17,17 +19,37 @@ namespace OneStarMaker.Foundation.UpdateSystem
 
         public void ExecuteManaged(in ManagedExecutionBatch batch)
         {
+            // try は callback 1 件だけを囲む。loop や switch ごと囲むと、残りの Element が飛び、
+            // 不正な phase という配線の誤りまで飲み込む。
+            // 例外の種類は分けない。同期の callback から抜けた例外は、OperationCanceledException でも
+            // 他の Element を止める理由にならない。
             var context = batch.Context;
             for (var i = 0; i < batch.Elements.Count; i++)
             {
                 switch (batch.Phase)
                 {
                     case UpdateExecutionPhase.Update:
-                        batch.Elements[i].OnElementUpdate(in context);
+                        try
+                        {
+                            batch.Elements[i].OnElementUpdate(in context);
+                        }
+                        catch (Exception exception)
+                        {
+                            batch.ReportElementFailure(i, exception);
+                        }
+
                         break;
 
                     case UpdateExecutionPhase.LateUpdate:
-                        batch.Elements[i].OnElementLateUpdate(in context);
+                        try
+                        {
+                            batch.Elements[i].OnElementLateUpdate(in context);
+                        }
+                        catch (Exception exception)
+                        {
+                            batch.ReportElementFailure(i, exception);
+                        }
+
                         break;
 
                     default:

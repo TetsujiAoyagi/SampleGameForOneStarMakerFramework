@@ -16,7 +16,8 @@ namespace SampleGame.InGame.Player
     /// </summary>
     /// <remarks>
     /// App の寿命で 1 つ。Scene から借りる口（開始の要求、rig）は、返された <see cref="IDisposable"/> を Scene が
-    /// 閉じる時に手放した後は二度と触れない。Update の実行は要素の例外を捕まえないので、失敗は自分の中で閉じる。
+    /// 閉じる時に手放した後は二度と触れない。Update の実行は要素の例外を記録するだけで、次のフレームもこの要素を呼ぶ。
+    /// 失敗した飛行を続けないよう、失敗は自分の中で閉じる。
     /// </remarks>
     public sealed class ReferenceFlightDriver : IUpdateElement
     {
