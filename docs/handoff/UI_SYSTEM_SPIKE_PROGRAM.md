@@ -418,7 +418,7 @@ flowchart LR
 | 候補 | 作り方 | スライス |
 |---|---|---|
 | Navigation の状態の遷移 | Scene の木の test（`SceneDirectorTestBase`、実物の `UICommon`、代役の asset の backend）。`GameSceneCommandTests` が前例 | UI-SP-2、UI-SP-4 |
-| 入力の排他性 | 開いた側の単体（切る・戻すの対）。`InputManager` を使う時は、既存の `InputManagerTests` の形 | UI-SP-1 |
+| 入力の排他性 | 開いた側の単体（切る・戻すの対）。最初の開閉から `InputManager` を通し、既存の `InputManagerTests` も限定対象に含む | UI-SP-1 |
 | ViewModel の寿命 | 単体と、View だけを立てる test（破棄の後に購読が無い事） | UI-SP-3a、UI-SP-4 |
 | Binding の解除 | View だけを立てる test。Item の増減の後の購読の数 | UI-SP-3a |
 | Behaviour の完了・中断 | 手で完了させる代役（`ManualBehavior`） | UI-SP-3b |
@@ -602,7 +602,7 @@ flowchart LR
 | [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)、[EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) | Play の入口と登録。新しい Scene を開くまでの手順に効く | 独立。計画 1 の Q1 が、今の入口での手順を記録する |
 | [VERIFICATION_REUSE_PROGRAM.md](VERIFICATION_REUSE_PROGRAM.md)（判定 C に達する次の 3 スライスの集計） | スパイクは判定 C を持たない | 集計に入らない |
 | Update の例外の隔離 | Update の backend | 実行の base では同期の managed callback の例外を要素ごとに隔離する。計画 1 §6 の読み直しを参照 |
-| [OFFLINE_TEST_SCOPE.md](OFFLINE_TEST_SCOPE.md) | `.inputactions` と `IN/*.cs` は、offline の test の入力である | I-B の試用で `.inputactions` を変えたら、統合 branch の上で該当の offline の test を流す |
+| [OFFLINE_TEST_SCOPE.md](OFFLINE_TEST_SCOPE.md) | `.inputactions` と `IN/*.cs` は、offline の test の入力である | 計画 1 の Menu action を `.inputactions` に足し、統合 branch の上で該当の offline の test を流す |
 | [DEBUG_COMMAND_VISION.md](DEBUG_COMMAND_VISION.md) | Game の command の名前は `osm.` と `debugsocket.` で始めない | 確認用の command を足す時に守る |
 | PR #390 のレビューで出た、時間の持ち方の提案（時計は Game が作って渡す。Framework は既定の時計を持たない。owner の判断の前で、未実装） | H-4、N-7 | スパイクは決めない。スパイクが返すのは、読みの結論（計画 1 §3.5）と、要求の一覧である。提案の採否は、owner が別に決める |
 | 開いている PR（14 件、全部 draft） | `Runtime/UISystem`、`Runtime/InputSystem`、`SampleGame/InGame`、`SampleGame/OutGame` の file を変えている物は無い（#387 と #388 は計画の文書だけ）。`docs/README.md` は #329、#310、#309 が触る | この文書の組の `docs/README.md` への追記は、どれかと衝突しうる。衝突は、後から入る側が直す |

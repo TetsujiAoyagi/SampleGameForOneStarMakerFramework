@@ -36,17 +36,13 @@
 
 ## 2. 論点と代替案: 入力と時間
 
-**入力の切替の候補。**
+Q1 の最初の開閉から、OSM の `InputManager` を通す。Scene を足して開閉する手順と、閉じた時の入力復帰を実証するための前提とする。
 
-| | I-A: 今の形の延長（出発点） | I-B: `InputManager` を使う（範囲を切った試用） |
-|---|---|---|
-| ゲームの入力を切る | 開いた側が `FlyController.InputEnabled` を切る。開く側が `PlayerScene` なら直接書ける。`InGameSession` なら書く面が 1 つ要る（`IInGameSessionServices` には足さない。G-8） | Player / UI の map を `TrySetMap` で切り替える。ただし `FlyController` は device を直接読むので、map を切っても飛行の入力は止まらない。`InputEnabled` との併用になる |
-| メニューを開く入力 | Update System に登録した小さな要素が device を読む（`AGENTS.md` の Update の契約に沿う） | Player の map に action を足して `InputManager` から読む。値は level なので、押した瞬間は Game が検出する |
-| UI の中の操作 | UI Toolkit の navigation の event と `Button.clicked` | 同じ（UI の module は別の actions を使っている。調査記録 §2.5） |
-| 触る物 | `FlyController`、`PlayerScene` | 上に加えて、`InputManager` の生成と配線（`PlayerScene` の寿命に置く）、`.inputactions`（offline の test の入力） |
-| 確かめる事 | Escape の二重の処理、復帰の保証 | 何を Game が書く事になるか。重なった UI の戻り（最後の書き手が勝つ）を表せるか。誰が `SetInteractionState` を渡すか |
-
-I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input System でどこまで対応できるか」（依頼 5.5）に答えるための試用で、`FlyController` の飛行の入力を `InputManager` へ移す作業は含めない（要ると分かったら記録する）。
+| 操作 | 経路 |
+|---|---|
+| メニューを開く | Game の Player map の Menu action を `InputManager` から読む。公開値は level なので、押した瞬間は Game が検出する |
+| ゲームの入力を切る | `PlayerScene` が `TrySetMap` で UI map に切り替え、閉じた時に元の map へ戻す。device を直接読む既存の飛行操作は、同じ寿命に合わせて `FlyController.InputEnabled` で切って戻す |
+| UI の中の操作 | 既存の UI Toolkit の navigation event と `Button.clicked` を使う。UI module の actions は §3.4 |
 
 **ゲーム進行の停止の候補。**
 
@@ -61,7 +57,7 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 
 | 論点 | 扱う所 |
 |---|---|
-| InGame の操作とメニューの操作の切り替え | UI-SP-1（I-A、I-B） |
+| InGame の操作とメニューの操作の切り替え | UI-SP-1（`InputManager` を通す） |
 | 背面の UI への入力の抑止 | UI-SP-2（操作できる親メニューで判定する。H-5）。UI-SP-1 は、HUD で観測できた範囲だけを記録する |
 | 入力の二重の消費 | UI-SP-1（Escape。開く入力が、開いた直後の UI にも届くか） |
 | 決定とキャンセルの連打 | UI-SP-2、UI-SP-4 |
@@ -73,15 +69,15 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 
 ### 3.1 問い
 
-上から順に行う。前の問いが不成立なら、次へ進む前に owner に返す。
+Q1〜Q4 は順に行う。Q5 の入力経路は Q1 の準備で配線し、判定は Q3 と同じ証拠で行う。前の問いが不成立なら、次へ進む前に owner に返す。
 
 | # | 問い | 成立 | 不成立 | 記録する物（合否にしない） |
 |---|---|---|---|---|
 | Q1 | 空の `InGameMenu` の Scene を、`InGameSession` の `OnDemand` の子として足し、通常の Play の経路（Title から InGame へ入る道）で開いて閉じられるか。**開く** と **閉じる** を分けて判定する | **開く:** 開く操作で個体が Ready に達し、`osm.scenes` の木に `InGameSession` の子として現れる。**閉じる:** 閉じる要求の後、観測の上限（表の下）の内に個体が終わり、木から消える。両方が成立した時だけ、Q1 は成立 | **開く:** 通常の Play の経路では開けず、回避の手順（content の作り直し、登録の手作業など）を足しても開けない。**閉じる:** Ready に達した個体が、閉じる要求の後、観測の上限の内に終わらないか、木に残る。どちらか 1 つで、Q1 は不成立 | 触った場所と手順の全部（調査記録 §2.10 の表と同じ形）。動いた既存の test。2 回目以降の変更（UXML を直して見る）に要る手順と時間。通常の経路が通らず、回避の経路だけが通った時は、**両方の結果**（通常の経路の失敗の中身と、回避の手順） |
 | Q2 | 根の View を、Fade + Scale で開閉できるか | 入場の演出が終わって個体が Stable に達する。退場の後に、`UICommon` の登録と Blocker が残らない | 入場が終わらない。退場の後に View か Blocker が残る | 入場と退場の所要 |
-| Q3 | ゲームの入力の停止と復帰（I-A）は、正常に閉じた時に戻るか。Escape の二重の処理は起きるか。**4 通りの試行**で見る（開く前の cursor の lock が有・無 × 閉じ方がボタン・Escape。§3.4） | 4 通りの全部で、次が成り立つ。開いている間、移動の key と視点の操作を実際に与えても、player が動かず、向きも変わらない。閉じた後、入力の有効・無効と cursor の lock の両方が、開く前と同じ値に戻る。閉じた後に同じ操作を与えると、移動と視点のそれぞれの反応が、開く前と同じになる（期待は表の下）。開く key と Escape を、開いた直後の UI と `FlyController` が二重に処理しない | 4 通りのどれか 1 つで、入力か lock が開く前の値に戻らない。移動か視点の反応が、開く前と違う。開いている間に、player が動くか、向きが変わる。Escape を 2 つの側が処理した（log で判定する。最後の lock の値が偶然一致していても、不成立） | 試行ごとに、開く前・開いている間・閉じた後の、入力の有効・無効と lock の値、player の位置と向き。Escape を処理した側と、その frame（最後の setter が結果を隠すので、結果だけでなく処理の順を残す）。書き口を足した場所 |
+| Q3 | ゲームの入力を止め、正常に閉じた時に戻せるか。Escape の二重の処理は起きるか。**4 通りの試行**で見る（開く前の cursor の lock が有・無 × 閉じ方がボタン・Escape。§3.4） | 4 通りの全部で、次が成り立つ。開いている間、移動の key と視点の操作を実際に与えても、player が動かず、向きも変わらない。閉じた後、入力の有効・無効と cursor の lock の両方が、開く前と同じ値に戻る。閉じた後に同じ操作を与えると、移動と視点のそれぞれの反応が、開く前と同じになる（期待は表の下）。開く key と Escape を、開いた直後の UI と `FlyController` が二重に処理しない | 4 通りのどれか 1 つで、入力か lock が開く前の値に戻らない。移動か視点の反応が、開く前と違う。開いている間に、player が動くか、向きが変わる。Escape を 2 つの側が処理した（log で判定する。最後の lock の値が偶然一致していても、不成立） | 試行ごとに、開く前・開いている間・閉じた後の、入力の有効・無効と lock の値、player の位置と向き。Escape を処理した側と、その frame（最後の setter が結果を隠すので、結果だけでなく処理の順を残す）。書き口を足した場所 |
 | Q4 | 開閉の連打、開いている途中で閉じる、閉じている途中で開く、のそれぞれで、最終状態は期待どおりか | 3 つとも §3.2 の期待に収束する（test） | 1 つでも収束しない。残った物が在る | 閉じている途中の開く要求を落とさなかった時に、Scene System が何をするか（次の世代を作る、という読みの確認） |
-| Q5 | `InputManager` を使う形（I-B）で、開く入力の読み取りと、ゲームと UI の排他を、Framework を変えずに書けるか | 書けて、Q3 と同じ 4 通りの試行で、Q3 と同じ結果になる | Framework を変えないと書けない事が 1 つ以上在る。または 4 通りの試行で Q3 の不成立に当たる結果が出る | Game が書いた物（生成と配線、押した瞬間の検出、`SetInteractionState` の渡し手）。表せなかった事（重なった UI の戻り、など） |
+| Q5 | `InputManager` を通す前提で、開く入力の読み取りと map の切替・復帰を、Framework を変えずに書けるか | Menu action で開き、Q3 の 4 通り全部で Player → UI → Player の map 切替と Q3 の入力復帰が成り立つ | Framework の変更を要する。または Menu action、map の切替・復帰、Q3 の入力復帰のいずれかが成立しない | Game が書いた配線、押した瞬間の検出、`SetInteractionState` の渡し手 |
 
 - どの問いも、Editor の不調などで実行できなかった時は `判定不能` とし、理由と、答えを得るのに要る物を書く。観測そのものに失敗した時（木の出力が取れない、log が欠けた、など）も `判定不能` で、不成立とは分ける。
 - **観測の上限。** 各要求の発行から実時間 10 秒を上限とし、`Stopwatch` 等の単調な時計で測る。Q1 は開く要求から Ready と子の出現まで、閉じる要求から `WhenEnded` と木からの消失までを別々に測る。回避経路も同じ上限で別に記録する。Q2 は開く要求から Stable までと、閉じる要求から登録・Blocker の消失まで、Q4 は各試行の最後の操作から収束までを見る。開く要求が Ready に達しない場合は、Q1 の回避条件も照合して判定する。観測が欠けた場合は上の判定不能の規則を当てる。自動の test は既存のシグナル待ちと timeout に従う（`Task.Delay` と `Thread.Sleep` は使わない）。
@@ -93,7 +89,7 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
   | 開く前と、閉じた後（入力が有効、lock が無） | 在る | 無い |
   | メニューが開いている間（入力が無効） | 無い | 無い |
 
-- Q5 は、Q1〜Q4 が成立した後に行う。規模が見込みを大きく超えると分かった時は、Q5 を別のスライス（UI-SP-1b）に分けて、owner に知らせる。
+- Q3 と Q5 は同じ 4 試行を使う。Q3 は飛行の停止・復帰と Escape、Q5 は Menu action と map の切替・復帰を判定する。
 - 初稿の Q6（時間を止めても入場が終わり、HUD の更新が続くか）は、run の前の読みで答えが出たので、run から外した（§3.5）。
 - Q1 の「手数が重いか」は合否にしない。数を記録し、重さは HC-1 で owner が判断する。
 
@@ -111,20 +107,20 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 
 - Q1 が不成立。または、開くたびに content の作り直しが要るなど、手順が重い。→ 止めて owner に返す（Scene の数を減らす向きを含めて）。
 - Framework を変えないと先へ進めない。→ 止めて、台帳に理由と最小の範囲を書く（地図 §6.2）。
-- 規模が見込みの約 2 倍を超える。→ 止めて owner に返す（地図 §6.3 の G-7）。
+- `InputManager` の経路が成立しない、または規模が見込みの約 2 倍を超える。→ 止めて owner に返す（地図 §6.3 の G-7）。
 - 既存の不具合と確かめた物を見つけた。→ owner に知らせる。直すのは別の `slice` にする。
 - Unity の終了の stall に当たった。→ `tools/Harness/README.md` の停止規則に従う。
 
 ### 3.4 開閉の入力と観測点
 
-- 開く key は keyboard の `M`。I-A は `Keyboard.current.mKey.wasPressedThisFrame`、I-B は Game の Player map の Menu action の立ち上がりを使う。閉じる途中の再開要求は落とす。開き直すには解放後の新しい押下を要する。
-- `UIScene.unity:240-244` の参照先は、Input System 1.20.0 同梱の [DefaultInputActions.inputactions](https://github.com/Unity-Technologies/InputSystem/blob/1.20.0/Packages/com.unity.inputsystem/InputSystem/Runtime/Plugins/PlayerInput/DefaultInputActions.inputactions)（隣の meta の GUID は `ca9f5fa95ffab41fb9a615ab714db018`）。`BootstrapUiCommonLoader.cs:169-176` が module を新設する経路でも、同版の `InputSystemUIInputModule.OnEnable` → `AssignDefaultActions` が同じ既定 actions を割り当てる。Game の `InputSystem_Actions.inputactions` は I-B に使う。
+- 開く key は keyboard の `M`。Game の Player map の Menu action を `InputManager` 経由で読み、立ち上がりで要求を出す。閉じる途中の再開要求は落とす。開き直すには解放後の新しい押下を要する。
+- `UIScene.unity:240-244` の参照先は、Input System 1.20.0 同梱の [DefaultInputActions.inputactions](https://github.com/Unity-Technologies/InputSystem/blob/1.20.0/Packages/com.unity.inputsystem/InputSystem/Runtime/Plugins/PlayerInput/DefaultInputActions.inputactions)（隣の meta の GUID は `ca9f5fa95ffab41fb9a615ab714db018`）。`BootstrapUiCommonLoader.cs:169-176` が module を新設する経路でも、同版の `InputSystemUIInputModule.OnEnable` → `AssignDefaultActions` が同じ既定 actions を割り当てる。Game の `InputSystem_Actions.inputactions` に Menu action を置く。
 - 既定の UI map の `Navigate` は WASD・矢印・gamepad の左右 stick と d-pad・joystick の stick。`Submit` / `Cancel` は `*/{Submit}` / `*/{Cancel}` で、keyboard では Enter / Escape、gamepad では south / east button（同版の `Keyboard.cs` と `Gamepad.cs`）。`Tab` と Shift+Tab は UI Toolkit の順次フォーカス移動（UnityCsReference `6000.6.9f1` の `KeyboardEvents.cs:358-369` と `VisualElementFocusRing.cs:372-382`）。`M` はこの割り当てにも、`FlyController.cs:115-174,203-214` の Escape・WASD・矢印・Space・左 Ctrl・C・左 Shift・F1〜F4 にも含まれない。
 - 開く要求は `PlayerScene` が所有する。`SceneBase.ParentScene`（`SceneBase.cs:154`）で得た実個体 `InGameSession` を渡し、`Scenes.AddChild(parent, "InGameMenu")` とする。直接の子を要求する契約は `SceneDirector.Instances.cs:38-68`。先例は `HpGaugeScene.cs:48-53` の `AddChild` と `ConfirmDialogScene.cs:47-51` の `Remove(Self)`。閉じるボタンと UI Toolkit の `NavigationCancelEvent` は同じ個体の閉じる要求へ繋ぐ。hook の中で子の Ready を待たず、実行の継続側で個体の `WhenEnded` を読む。
-- 入力の切替は `PlayerScene`、View は Modal、時計は P-0、入力は I-A から始める。PR #387 の実装予定に `InGameSessionScene.cs` と HUD があるため、`InGameSession` 側に開く処理を置く比較は見送る。G-8 を守る。
+- 入力の切替は `PlayerScene`、View は Modal、時計は P-0。PR #387 の実装予定に `InGameSessionScene.cs` と HUD があるため、`InGameSession` 側に開く処理を置く比較は見送る。G-8 を守る。
 - 開く前の 2 状態は「入力が有効・lock が有」と「入力が有効・lock が無」（先に Escape を 1 回押す）。`FlyController.InputEnabled` の setter は active/enabled の間に lock も同じ値にする（`FlyController.cs:37-50`）。Escape は入力チェックより前に lock だけを反転する（`:115-127`）。入力と lock をそれぞれ保存し、setter の作用を踏まえた順で両方を復帰する。要求の拒否・例外で個体を得ない時も同じ対を閉じる。同じ Escape の frame 内に復帰が先に走る場合も、飛行側の toggle を抑止できるようにする。Q3/Q5 は準備完了後に、メニュー以外の入力切替（F1〜F4 の teleport 等）が進行していない状態から試す。
-- I-B の生成・登録・破棄は `PlayerScene` 側で行う。`EditorBuildSettings.asset:13` が Game の asset を project-wide actions に指定しているため、既存の Input System 参照を持つ InGame から `InputSystem.actions` の複製を取り、`InputManager` に渡す。`TryRegister` と `SetInteractionState` の渡し手をこの所有者に置き、終了時に manager を Dispose して複製を破棄する。既定の UI module は §3.4 の独立した actions を使う。飛行の実際の抑止は I-A と同じ入力の対で観測する。
-- **ログの仕込み先。** `FlyController.Update` の Escape 分岐で、lock を実際に反転する直前と、メニューによる抑止で分岐を抜ける時を区別して記録する。`InGameMenuView` の `NavigationCancelEvent` から閉じる要求を受理した所にも記録する。双方で `Time.frameCount`、処理側、入力、結果（処理・抑止）を残し、同一試行内の出力順を保持する。`PlayerScene` 側では M の要求、終了と入力・lock の復帰を記録する。開いた直後は M の押下で UI の閉じる要求が出ていないことも照合する。実行担当が試行番号と UI 個体を対応付ける。
+- `InputManager` の生成・登録・破棄は `PlayerScene` 側で行う。`EditorBuildSettings.asset:13` が Game の asset を project-wide actions に指定しているため、既存の Input System 参照を持つ InGame から `InputSystem.actions` の複製を取り、`InputManager` に渡す。`TryRegister` と `SetInteractionState` の渡し手をこの所有者に置き、終了時に manager を Dispose して複製を破棄する。既定の UI module は §3.4 の独立した actions を使う。map は開く前の値を保存し、入力と lock とともに復帰させる。
+- **ログの仕込み先。** `FlyController.Update` の Escape 分岐で、lock を実際に反転する直前と、メニューによる抑止で分岐を抜ける時を区別して記録する。`InGameMenuView` の `NavigationCancelEvent` から閉じる要求を受理した所にも記録する。双方で `Time.frameCount`、処理側、入力、結果（処理・抑止）を残し、同一試行内の出力順を保持する。`PlayerScene` 側では Menu action の立ち上がりによる要求、map の切替、終了と map・入力・lock の復帰を記録する。開いた直後は M の押下で UI の閉じる要求が出ていないことも照合する。実行担当が試行番号と UI 個体を対応付ける。
 
 ### 3.5 run の前に読みで閉じた問い: 時間（初稿の Q6、H-4）
 
@@ -161,7 +157,7 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 - **実装範囲:** 根の Scene・View・ViewModel・UXML。SceneGraph の node と生成。factory の 1 行。開く入力を読む小さな Update の要素。ゲームの入力を切る書き口。確認用の操作（開く、閉じる）。
 - **対象外:** 子メニュー、list、止める仕組み、飛行の入力を `InputManager` へ移す作業、gamepad の対応の完成。
 - **先行依存:** owner の着手指示は受領済み。実行には Unity Editor に届く環境が要る。
-- **変更対象候補:** 新規の `SG/InGame/InGameSession/InGameMenu/`。`unity/Assets/SceneGraphData/` と、生成物の `unity/Assets/OneStarMakerCommon/SceneMap/`。Addressables の group。`SG/DependOnAll/GameSceneFactory.cs`。開く側として `SG/InGame/InGameSession/PlayerScene/PlayerScene.cs` と `PlayerScene/FlyController.cs`（比べる時だけ `SG/InGame/InGameSession/InGameSessionScene.cs`）。test は `SG/Tests/`。Q5 の時だけ `unity/Assets/InputSystem_Actions.inputactions`。
+- **変更対象候補:** 新規の `SG/InGame/InGameSession/InGameMenu/`。`unity/Assets/SceneGraphData/` と、生成物の `unity/Assets/OneStarMakerCommon/SceneMap/`。Addressables の group。`SG/DependOnAll/GameSceneFactory.cs`。開く側として `SG/InGame/InGameSession/PlayerScene/PlayerScene.cs` と `PlayerScene/FlyController.cs`。test は `SG/Tests/`。Menu action は `unity/Assets/InputSystem_Actions.inputactions`。
 - **Framework 変更の必要性:** 無い見込み。時間の不足（N-7）は、§3.5 の読みを証拠にして台帳に書く。Library の補間に時計の指定を足す試作は、行わない（§3.5）。
 - **完了条件:** Q1〜Q5 のそれぞれに判定と証拠が在る。「メニューを 1 つ足す」の手数の表（1 回目。地図 §6.6）が埋まっている。場面 1 と 2 の最終状態が記録されている。時間の要求の一覧（§3.5）の、計画 1 の分が在る。入力を切る書き口について、台帳の「作用の形」（保持者、対象、寿命。地図 §6.2）が書いてある。
 - **自動テスト:** Scene の木の test（実物の `UICommon` の上で、根を開いて閉じる、途中で閉じる、閉じている途中で開く、連打）。開いた側の単体（入力を切る・戻すの対が、どの終わりの理由でも閉じる。開く前の lock が有と無の両方から）。根の ViewModel の単体。Scene を足した事で動く既存の test（期待表や hash を持つ物。調査記録 §2.10 の表の 10）の限定 run。
@@ -169,31 +165,30 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 - **人間による確認が必要な事項:** HC-1（§5）。
 - **想定リスク:** 通常の Play の経路で新しい Scene を開くまでに、content の build や登録の手順が要る。既存の期待表の test が動く。PR #387 が実装に入ると同じ InGame に変更が進む（§6、地図 §7.7）。
 - **相対的な作業規模:** 中（基準）。
-- **次の計画への引き継ぎ:** Scene を足す手順（2 つ目からそのまま使う）。開いた側の形（入力の対）。画面を起動して確かめる道。I-A と I-B のどちらで先へ進むか。時間の要求の一覧。
-- **計画を変える条件:** Q1 が不成立か、手順が重い時は、以降の計画で Scene の数を減らして S-B（地図 §5.1）に寄せるかを owner に返す。規模が見込みを大きく超えると分かった時は、Q5 を UI-SP-1b に分ける。
+- **次の計画への引き継ぎ:** Scene を足す手順（2 つ目からそのまま使う）。開いた側の形（入力の対）。画面を起動して確かめる道。`InputManager` の配線と map 復帰の結果。時間の要求の一覧。
+- **計画を変える条件:** Q1 が不成立か、手順が重い時は、以降の計画で Scene の数を減らして S-B（地図 §5.1）に寄せるかを owner に返す。入力経路と規模の停止条件は §3.3。
 
 ## 5. 実行条件と人間の確認
 
 - **環境:** Unity Editor に届く環境。Unity の版は `unity/ProjectSettings/ProjectVersion.txt`。Editor の操作は `.agents/skills/osm-unity-editor/SKILL.md` に従う。
-- **自動の test と置き場。** `SG/Tests/App/`（既存 asmdef `SampleGame.Tests`）に `OneStarMaker.Tests.SampleGame.InGameMenuSceneTests`（実物の `UICommon` と `SceneDirectorTestBase`、Q1 の開閉と Q4 の 3 場面）、`OneStarMaker.Tests.SampleGame.InGameMenuInputTests`（入力と lock の復帰、正常・途中終了・失敗・親の終了、同じ frame の Escape の扱い）、`OneStarMaker.Tests.SampleGame.InGameMenuViewModelTests`（閉じる要求と ViewModel の寿命）を足す。I-B の押下 edge と map 復帰も `InGameMenuInputTests` で見る。終了や遷移はシグナルと手動完了の代役で進める。
-- **既存の限定対象。** `SampleGame.Tests.Editor.Build.SampleGameUnitLayoutTests` は実 map から materialize した定義と配置の期待表を検査する。InGameMenu の payload が `InGameScene` 単位、定義が `common` に入る見込みを照合する。`SampleGame.Tests.Editor.Build.SampleGameBuildPurposesTests` は `spring-planner-whitebox` の 70 件を固定している。非季節の Full payload が 1 件加わる見込みを、選択結果の差で確認してから件数と対象の期待に反映する。`OneStarMaker.Tests.SampleGame.GameSceneFactoryTests` と `ReferenceFlightWiringTests` は変更する factory と Player の配線・撤去を参照する。`OneStarMaker.Tests.Streaming.PlayerWorldReadySequenceTests` で入力を有効にする既存の順を確認する。I-B の後は `OneStarMaker.Tests.InputSystem.InputManagerTests` と `InputSystemOfflineTests` も対象にする。
+- **自動の test と置き場。** `SG/Tests/App/`（既存 asmdef `SampleGame.Tests`）に `OneStarMaker.Tests.SampleGame.InGameMenuSceneTests`（実物の `UICommon` と `SceneDirectorTestBase`、Q1 の開閉と Q4 の 3 場面）、`OneStarMaker.Tests.SampleGame.InGameMenuInputTests`（入力と lock の復帰、正常・途中終了・失敗・親の終了、同じ frame の Escape の扱い）、`OneStarMaker.Tests.SampleGame.InGameMenuViewModelTests`（閉じる要求と ViewModel の寿命）を足す。Menu action の押下 edge と map 復帰も `InGameMenuInputTests` で見る。終了や遷移はシグナルと手動完了の代役で進める。
+- **既存の限定対象。** `SampleGame.Tests.Editor.Build.SampleGameUnitLayoutTests` は実 map から materialize した定義と配置の期待表を検査する。InGameMenu の payload が `InGameScene` 単位、定義が `common` に入る見込みを照合する。`SampleGame.Tests.Editor.Build.SampleGameBuildPurposesTests` は `spring-planner-whitebox` の 70 件を固定している。非季節の Full payload が 1 件加わる見込みを、選択結果の差で確認してから件数と対象の期待に反映する。`OneStarMaker.Tests.SampleGame.GameSceneFactoryTests` と `ReferenceFlightWiringTests` は変更する factory と Player の配線・撤去を参照する。`OneStarMaker.Tests.Streaming.PlayerWorldReadySequenceTests` で入力を有効にする既存の順を確認する。`OneStarMaker.Tests.InputSystem.InputManagerTests` と `InputSystemOfflineTests` も対象にする。
 - **hash の影響。** 新しい Scene と map を含む content の revision・manifest digest は、その build の成果物から取る。`BuildContentDirectoryIntegrationTests` は独自の fixture の manifest とファイルの hash を実行時に比較する。`PlayerInputFilesTests` と `SampleGameUnitReleaseBatchTests` も fixture が入力で、実 map の固定 digest の更新は発生しない。実 map を読む限定対象に固定 digest は見当たらない。
-- **限定 run。** [Harness README](../../tools/Harness/README.md) の停止規則と runner の成功契約に従う。I-A 完了後に次の EditMode 起点を使う。I-B の変更後は、下の filter の末尾の `)\.` の前に `|OneStarMaker\.Tests\.InputSystem\.InputManagerTests` を足し、別の空の `-OutputRoot`（`editmode-ib`）を使う。I-B で Game の actions を変えた場合は下記の offline 検査も行う。各 run の `step.json`、XML の対象 class と件数・合否、実終了を照合する。全回帰は流さない。
+- **限定 run。** [Harness README](../../tools/Harness/README.md) の停止規則と runner の成功契約に従う。下の EditMode と offline の限定 run を行う。各 run の `step.json`、XML の対象 class と件数・合否、実終了を照合する。全回帰は流さない。
 
   ```powershell
-  pwsh -NoProfile -File tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filter '^(OneStarMaker\.Tests\.SampleGame\.(InGameMenu(Scene|Input|ViewModel)Tests|GameSceneFactoryTests|ReferenceFlightWiringTests)|OneStarMaker\.Tests\.Streaming\.PlayerWorldReadySequenceTests|SampleGame\.Tests\.Editor\.Build\.SampleGame(UnitLayout|BuildPurposes)Tests)\.' -OutputRoot "$runRoot/editmode-ia"
+  pwsh -NoProfile -File tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filter '^(OneStarMaker\.Tests\.SampleGame\.(InGameMenu(Scene|Input|ViewModel)Tests|GameSceneFactoryTests|ReferenceFlightWiringTests)|OneStarMaker\.Tests\.Streaming\.PlayerWorldReadySequenceTests|SampleGame\.Tests\.Editor\.Build\.SampleGame(UnitLayout|BuildPurposes)Tests|OneStarMaker\.Tests\.InputSystem\.InputManagerTests)\.' -OutputRoot "$runRoot/editmode"
   dotnet run --project tools/InputSystemOfflineTests/InputSystemOfflineTests.csproj
   ```
 
 - **Editor での手順:**
   1. **Q1。** `spring-full` の Built 経路を選び、通常の Play ボタンから Title → Home → InGame へ入る。Play の由来（選んだ revision と実際の供給元）を記録する。新しい map・payload が届かない時は失敗を保存し、`OneStarMaker/Play Entry` の Verify（Architecture 35 章の Full build → publish → install → Play）を回避経路に使う。更新した revision が通常の Built 経路でも使えるかを確かめ、経路ごとの結果を残す。開く要求・Ready・閉じる要求・終了の時刻と個体を記録し、`osm.scenes` で開いている時と閉じた後の木を取る。
   2. **Q2。** Modal で Fade + Scale の入退場を観測し、Stable への到達と登録・Blocker の消失を記録する。
-  3. **Q3 の 4 通りの試行。** 開く前の lock が有（通常）と、無（先に Escape を 1 回押す）のそれぞれで、`M` で開き、ボタンで閉じる試行と Escape で閉じる試行を行う。試行ごとに、開く前・開いている間・閉じた後に W（移動）と mouse の横の移動（旋回）を別々に与え、player の位置と向き、入力の有効・無効、lock の値を記録する。期待は §3.1 の表。Escape の処理側と frame は §3.4 のログに残す。
+  3. **Q3 と Q5 の 4 通りの試行。** 開く前の lock が有（通常）と、無（先に Escape を 1 回押す）のそれぞれで、`M` で開き、ボタンで閉じる試行と Escape で閉じる試行を行う。試行ごとに、開く前・開いている間・閉じた後に W（移動）と mouse の横の移動（旋回）を別々に与え、player の位置と向き、入力の有効・無効、lock、`InputManager.ActiveMap` の値を記録する。期待は §3.1 の表。Escape の処理側と frame は §3.4 のログに残す。
   4. **Q4。** 開閉を連打し、遷移中の各場面は §3.2 の順序が作れる代役付き test で確かめる。
   5. メニューを出したまま（P-0）、後ろで動いている物を見る（HUD の表示、世界）。§3.5 の要求の一覧の材料にする。**HUD の表示が止まって見えても、更新が止まったとは判定しない。** 入力を切って、セルのロードが落ち着くと、polling が続いたまま、表示は変わらなくなる（`SG/InGame/InGameSession/InGameUI/InGameUI.cs:111-142`）。
   6. HUD へ focus が移るか、決定が届くかは、観測できた範囲だけを記録する（H-5 は判定しない。HUD は label が中心で、操作できる要素が無い。`SG/InGame/InGameSession/InGameUI/InGameHudView.cs:27-64` と `InGameHud.uxml`）。
-  7. **Q5。** I-B に切り替えて手順 3 を繰り返す。
-- **証拠。** Git 管理外の `artifacts/ui-sp-1/<run-id>/` を `$runRoot` とする。run-id は UTC の `yyyyMMddTHHmmssZ` と head の短縮 SHA をハイフンで繋ぐ。`run.md` に SHA・設定・経路・時刻・試行番号とファイル名の対応、`q1-steps.md` に手数と 2 回目の編集の実測、`editor.log` に Escape と要求・終了の生ログ、`q1-scenes-open.json` / `q1-scenes-closed.json` に木（通常・回避で試行を分ける時は末尾に試行番号）を置く。`q3-ia-01.mp4` から `04.mp4` と `q5-ib-01.mp4` から `04.mp4` に各試行（連続画像なら同じ stem の directory）を置く。`editmode-ia/` と `editmode-ib/` に runner の原本、I-B の offline 結果は `input-offline.log`。HC-1 の観察は `hc-1.md` に対象版・観察者・操作・結果を残す。
+- **証拠。** Git 管理外の `artifacts/ui-sp-1/<run-id>/` を `$runRoot` とする。run-id は UTC の `yyyyMMddTHHmmssZ` と head の短縮 SHA をハイフンで繋ぐ。`run.md` に SHA・設定・経路・時刻・試行番号とファイル名の対応、`q1-steps.md` に手数と 2 回目の編集の実測、`editor.log` に Escape と要求・終了の生ログ、`q1-scenes-open.json` / `q1-scenes-closed.json` に木（通常・回避で試行を分ける時は末尾に試行番号）を置く。`q3-q5-01.mp4` から `q3-q5-04.mp4` に各試行（連続画像なら同じ stem の directory）を置く。`editmode/` に runner の原本、offline 結果は `input-offline.log`。HC-1 の観察は `hc-1.md` に対象版・観察者・操作・結果を残す。
 - **保存と取得。** 地図 §6.4 と [レビュー証拠の規約](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布) に従い、原本から非秘密のファイルを明示して task `ui-sp-1` の Evidence に stage し、取得側が fetch と閲覧を確かめる。同一 PC の設定済み開発領域での stage/fetch は [Artifact Storage の事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲。別 host/Cloud への配布は同規約の到達性と承認を確認し、未成立なら原本を保持して引渡しの未完了を記録する。取得案内の所在だけを §7 に書く。
 - **記録の確認:** 実装した担当とは別の担当が、§7 の結果が生の証拠と合うかを 1 回確かめる。
 
@@ -210,7 +205,7 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 
 1. 引継ぎ元 `17ea13c715fa4b3e7fbad798fe74aafed6adeb4d` を起点に統合 branch を切り、§0 の `origin/develop` を merge した（fast-forward）。直後の `docs/handoff/UI_SYSTEM_SPIKE_*.md` は引継ぎ元と同一。owner の着手指示を受領済み。
 2. 調査記録 §4 の 2・5・13 の、計画 1 が使う範囲を読み直した。決定と残る確認は下記。実行担当は §0 の照合のあと、Editor に届く環境で `pwsh tools/workflow-task.ps1 start -Task ui-sp-1` で記録を開始する。この文書固定の Cloud では store が `store-root-unavailable` を返したため、記録の開始は実行環境で行う。
-3. **Q1 を行う。** 空の `InGameMenu` を `InGameSession` の下に足し、通常の Play の経路で開いて閉じる。下の表と §5 を使い、実際に触った場所、build・install の有無、手順、所要を記録する。§3.3 の停止条件を当ててから Q2〜Q5 に進む。
+3. **Q1 を行う。** §3.4 の Menu action と `InputManager` の配線を用意する。空の `InGameMenu` を `InGameSession` の下に足し、通常の Play の経路で開いて閉じる。下の表と §5 を使い、実際に触った場所、build・install の有無、手順、所要を記録する。§3.3 の停止条件を当ててから Q2〜Q5 に進む。
 
 ### Q1 の手順の見込み
 
@@ -226,7 +221,7 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 | 6 | Map | 同じ folder の `SceneResourceMap.asset` に 1 行。インストール済み map への反映は §5 の Play で確認 |
 | 7 | Addressables | `unity/Assets/AddressableAssetsData/AssetGroups/Default Local Group.asset` に Scene payload の entry。UXML は Scene の参照に含む |
 | 8 | Factory | `SG/DependOnAll/GameSceneFactory.cs:91-130` の identity switch に 1 行 |
-| 9 | 開閉と名前 | `PlayerScene.cs` と同じ folder の `InGameMenuInput.cs`（Update 登録と解除）。開く側・node・factory は `InGameMenu`。閉じる側は自分の個体を Remove。入力切替の既存側は `FlyController.cs` |
+| 9 | 開閉と名前 | `PlayerScene.cs` と同じ folder の `InGameMenuInput.cs`（Menu action の読み取りと Update 登録・解除）、Game の `InputSystem_Actions.inputactions`。開く側・node・factory は `InGameMenu`。閉じる側は自分の個体を Remove。入力切替の既存側は `FlyController.cs` |
 | 10 | Content と test | `spring-full` の選択と §5 の限定対象を照合。定義は `common`、実体は既存 `InGameScene` 単位の見込み。選択・登録と反復の手順を記録 |
 
 新規候補は表の 1〜5・9 の新規ファイルと §5 の 3 test。folder と各 `.meta` を含む repo 相対の最長は `unity/Assets/SampleGame/InGame/InGameSession/InGameMenu/InGameMenuViewModel.cs.meta` の 83 文字（予算 150）。実行 checkout は末尾の区切り込みで 109 文字以内とし、runner で出力も含めて確かめる。
@@ -234,8 +229,8 @@ I-A で動く物を作ってから、I-B を試す。I-B は「既存の Input S
 ### 決定記録
 
 - PR #390 の head は引継ぎ元と一致し、現在は `develop` にマージ済み。統合 Draft PR の差分は run 前の固定から始まる。
-- #387 は Draft・OPEN（head `2458c7a7`）。現差分は `SEASON_PASSAGE.md`、`SEASON_WORLD_DESIGN.md`、Architecture 20 章。実装予定の Session と HUD は `PlayerScene` 起点と G-8 で避ける。I-B の生成は既存 asmdef の参照で書ける `PlayerScene` 側に置く。`SampleGame.DependOnAll` は Input System を直接参照せず、#387 の予定する `AppInitializer.cs` も避けられる。ほかの Open PR（#358、#296）の公開差分は SampleGame/InGame、Runtime/UISystem、Runtime/InputSystem、SceneGraph asset、Addressables group に届かない。実行開始時と I-B の前に、最新の公開差分を同じ範囲で照合する。
-- `Tab` を `M` に替えた。UI Toolkit のフォーカス移動との重なりを避け、I-A/I-B で同じ key を使える（§3.4）。Escape の処理順は終値で隠れるので両側のログを指定した。移動と視点の期待は現行の Update・FixedUpdate と一致した。Q5 の 4 試行の失敗にも Q3 と同じ判定規則を明示した。
+- #387 は Draft・OPEN（head `2458c7a7`）。現差分は `SEASON_PASSAGE.md`、`SEASON_WORLD_DESIGN.md`、Architecture 20 章。実装予定の Session と HUD は `PlayerScene` 起点と G-8 で避ける。`InputManager` の生成は既存 asmdef の参照で書ける `PlayerScene` 側に置く。`SampleGame.DependOnAll` は Input System を直接参照せず、#387 の予定する `AppInitializer.cs` も避けられる。ほかの Open PR（#358、#296）の公開差分は SampleGame/InGame、Runtime/UISystem、Runtime/InputSystem、SceneGraph asset、Addressables group に届かない。実行開始時に、最新の公開差分を同じ範囲で照合する。
+- `Tab` を `M` に替えた。UI Toolkit のフォーカス移動との重なりを避ける（§3.4）。Escape の処理順は終値で隠れるので両側のログを指定した。移動と視点の期待は現行の Update・FixedUpdate と一致した。owner の指示で最初の開閉から `InputManager` を前提にした。Q3 と Q5 は同じ 4 試行を使い、飛行の停止・復帰と map の切替・復帰を記録する。
 - 観測上限は出発点の実時間 10 秒に固定した。個体の所要を測る区間を準備・content の作り直しから切り出せるため、事前の比較 run を要しない。LitMotion `2053ef5c` と UniTask `e5acc106` の pin、HUD の待ち、Runner の時計、Update 活性化の gate は読み直して一致した。HUD の参照範囲は overlay まで広げた。Update の例外については調査記録 §2.12 の 7 から事実が進み、現行 `SequentialUpdateExecutionBackend.cs:22-57` は同期の managed callback ごとに失敗を記録して後続要素を回す。
 - Built の Play は選んだ installed revision の map を使う。現在の Editor 既定は Source（Architecture 35 章）なので、Q1 の Content Directory は Built と明示した。単位の見込み、件数の期待、限定 filter、証拠の名前、path 予算を §5・§6 に固定した。
 - 読みで閉じたのは actions の実体と割り当て、Tab の重なり、content 単位と test への影響の特定。残るのは、実 Editor での device からの navigation/focus、通常の Play と回避で要る作業・件数の実測、開いている子だけで起動できるか、世代・終了時の実挙動、Q1〜Q5 の観測と HC-1。H-4 の時計の結論は §3.5 の読みを使う。
