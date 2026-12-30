@@ -284,10 +284,16 @@ function Get-GitAdminFolder {
 # どこで打っても、その 1 個だけに効く形にする。Git の pathspec と PowerShell の -Path は
 # [ ] を展開し、名前の似た別のファイルの編集まで消すので、どちらもリテラルで渡す。
 function Get-PathCommand {
-    param([Parameter(Mandatory)][ValidateSet('Restore', 'Remove', 'Delete')][string]$Action, [Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][ValidateSet('Restore', 'Fill', 'Remove', 'Delete')][string]$Action, [Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Path)
     $quote = { param($Text) "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Text) + "'" }
-    if ($Action -ceq 'Delete') { return "Remove-Item -LiteralPath $(& $quote ([IO.Path]::GetFullPath($Path, $Root)))" }
-    "git -C $(& $quote $Root) --literal-pathspecs $($Action -ceq 'Restore' ? 'checkout' : 'rm --sparse') -- $(& $quote $Path)"
+    $file = & $quote ([IO.Path]::GetFullPath($Path, $Root))
+    if ($Action -ceq 'Delete') { return "Remove-Item -LiteralPath $file" }
+    $command = "git -C $(& $quote $Root) --literal-pathspecs $($Action -ceq 'Remove' ? 'rm --sparse' : 'checkout') -- $(& $quote $Path)"
+    if ($Action -cne 'Fill') { return $command }
+    # LFS の実体の代わりの文を、実体に替える。checkout は、書く前に今のファイルを消すので、先に実体を手元の cache へ
+    # 取り寄せ、届かなければそこで止める。時刻を変えるのは、代わりの文が登録した物と同じに見えて、checkout が何もしない
+    # からである。固定の時刻だと、失敗の後に git status が index へ写し、次から効かない。ファイルが無くても先へ進む。
+    "Set-ItemProperty -LiteralPath $file -Name LastWriteTime -Value (Get-Date).AddDays(-1) -ErrorAction Ignore; git -C $(& $quote $Root) cat-file --filters $(& $quote ":0:$Path") > `$null && $command"
 }
 
 # 渡した規則に当たるパス。何も書き換えずに、Git 自身の判定で求める。規則の file は、管理領域に置いてすぐ消す。
@@ -498,8 +504,8 @@ function Invoke-GitUpdate {
         })
     if ($wrong.Count) { throw "足したファイルが、取得元の中身で入っていません: $(@($wrong | Select-Object -First 10) -join '、')" }
     if ($broken.Count) {
-        throw (@((Get-LfsGapText $broken) + '直した後、ファイルごとに次の 2 つを順に実行し、もう一度 update を実行してください。') +
-            @($broken | Select-Object -First 10 | ForEach-Object { "    $(Get-PathCommand Delete $root $_)"; "    $(Get-PathCommand Restore $root $_)" }) -join "`n")
+        throw (@((Get-LfsGapText $broken) + '直した後、ファイルごとに次の 1 行を pwsh で実行し、もう一度 update を実行してください。失敗したら、原因を直して、同じ行をもう一度実行してください。その位置に自分のファイルを置いた後は、上書きするので実行しないでください。') +
+            @($broken | Select-Object -First 10 | ForEach-Object { "    $(Get-PathCommand Fill $root $_)" }) -join "`n")
     }
     [pscustomobject]@{
         Version = $Update.Version; Widened = $Update.Needed; Added = $Update.Added; Absent = $Update.Absent; Notices = @()

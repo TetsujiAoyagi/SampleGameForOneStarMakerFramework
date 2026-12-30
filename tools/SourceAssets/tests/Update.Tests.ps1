@@ -108,7 +108,7 @@ function Assert-Refused {
     $result
 }
 # 案内に出たコマンドを、表示された文字列のまま、別のフォルダの PowerShell で実行する。
-function Get-ShownCommand { param($Result, [string]$Like = '*') @($Result.Err -split "`r?`n" | ForEach-Object Trim | Where-Object { $_ -cmatch '^(git -C|Remove-Item|svn) ' -and $_ -like $Like }) }
+function Get-ShownCommand { param($Result, [string]$Like = '*') @($Result.Err -split "`r?`n" | ForEach-Object Trim | Where-Object { $_ -cmatch '^(git -C|Remove-Item|Set-ItemProperty|svn) ' -and $_ -like $Like }) }
 function Invoke-Shown { param([string]$Command) $result = Invoke-Process ([Environment]::ProcessPath) @('-NoProfile', '-Command', "$Command; exit `$LASTEXITCODE") -AllowFailure; Assert ($result.ExitCode -eq 0) "案内のコマンドが失敗した: $Command $($result.Err)" }
 
 $basic = 'root.bin', 'town/readme.bin', 'town/extra.bin', 'town/models/house.fbx', 'town/models/house.psd', 'town/models/deep/roof.bin', 'town/models/gone.bin', 'town/models/old.bin', 'town/audio/bell.wav',
@@ -744,6 +744,40 @@ Invoke-Case 'AC5 git 実体の無いまま置かれた LFS を、入ったと言
     Assert ((Get-Sha256 ([IO.File]::ReadAllBytes((Join-Path $out 'art/a1.psd')))) -ceq $neighbor) '隣の a1.psd が変わった'
     foreach ($command in Get-ShownCommand $result '*a1.psd*') { Invoke-Shown $command }
     $result = Invoke-Update $case; Assert-Success $result; Assert-WorkState $before (Get-WorkState $out git) (Get-Hash $case @('art/a1.psd', 'art/a[1].psd'))
+}
+
+Invoke-Case 'AC5 git LFS の実体が取得元に無い間は、案内のとおりに打ってもファイルが残り、届いた後に入る' -Judged {
+    $case = New-UpdateCase git ($basic + 'art/a1.psd' + 'art/a[1].psd' + 'art/edit.psd') $old; $out = $case.Out; Publish-Origin $case $null ($old + 'art/'); Sync-Work $case
+    # edit.psd は登録した編集で、index の pointer が commit と違う。実体は、手元の cache にも取得元にも無くす。
+    $edited = New-Content 'edited' 900; Write-Content $out 'art/edit.psd' $edited; $null = Git $out @('add', '--sparse', 'art/edit.psd'); $null = Git $out @('sparse-checkout', 'reapply'); $before = Get-WorkState $out git
+    Assert (-not $before.Paths.ContainsKey('art/edit.psd') -and (Get-Tag $out 'art/edit.psd') -ceq 'S') '準備: Git が編集を外していない'
+    $hashes = Get-Hash $case @('art/a1.psd', 'art/a[1].psd'); $hashes['art/edit.psd'] = Get-Sha256 $edited; $missing = 'art/a[1].psd', 'art/edit.psd'
+    $body = { param($Path) $oid = $hashes[$Path]; "lfs/objects/$($oid.Substring(0, 2))/$($oid.Substring(2, 2))/$oid" }
+    [IO.File]::Move((Join-Path $case.Origin (& $body 'art/a[1].psd')), (Join-Path $case.Folder 'body-a')); [IO.File]::Move((Join-Path $out ".git/$(& $body 'art/edit.psd')"), (Join-Path $case.Folder 'body-edit'))
+    $result = Invoke-Update $case -Environment @{ GIT_LFS_SKIP_SMUDGE = '1' }; $held = Get-WorkState $out git
+    foreach ($path in $hashes.Keys) { Assert ($held.Paths[$path] -and $held.Paths[$path] -cne $hashes[$path]) "準備: 実体の代わりの文が無い $path" }
+    $commands = @{}; foreach ($path in $hashes.Keys) { $commands[$path] = @(Get-ShownCommand $result "*$([WildcardPattern]::Escape($path.Split('/')[1]))*") }
+    $type = { param($Path) foreach ($command in $commands[$Path]) { $last = Invoke-Process ([Environment]::ProcessPath) @('-NoProfile', '-Command', "$command; exit `$LASTEXITCODE") -AllowFailure }; $last }
+
+    Enter-Check '実体が無い'; Assert ($result.Err -match '自分のファイルを置いた後は、上書きするので実行しない') "上書きの注意が無い: $($result.Err)"
+    foreach ($path in $hashes.Keys) { Assert ($commands[$path].Count -gt 0) "案内が無い $path : $($result.Err)" }
+    foreach ($path in $missing) { $last = & $type $path; Assert ($last.ExitCode -ne 0) "実体が無いのに、案内のコマンドが成功した: $path" }
+    Assert-WorkState $held (Get-WorkState $out git) @{} '実体が無いまま打った後'
+    $again = Invoke-Update $case; foreach ($path in $missing) { Assert ($again.ExitCode -ne 0 -and $again.Err -match "LFS の実体が入っていません: .*$([regex]::Escape($path))") "次の update が欠けを見失った $path : $($again.ExitCode) $($again.Err)" }
+
+    # 普通の git status は index の時刻を更新する。その後でも、同じ行が効く。
+    Enter-Setup '実体を届ける'; $null = Git $out @('status')
+    foreach ($path in $missing) { $file = Join-Path $case.Origin (& $body $path); [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)); [IO.File]::Move((Join-Path $case.Folder ($path -ceq 'art/edit.psd' ? 'body-edit' : 'body-a')), $file) }
+    $fill = { param($Path) $last = & $type $Path; Assert ($last.ExitCode -eq 0) "案内のコマンドが失敗した: $Path $($last.Err)"; Assert ((Get-WorkState $out git).Paths[$Path] -ceq $hashes[$Path]) "実体が入らない: $Path" }
+    Enter-Check '届いた後'; & $fill 'art/a[1].psd'
+    # 最後の書き込みだけが失敗すると、ファイルは消える。同じ行をもう一度打てば入る。
+    Enter-Setup '書き込みの失敗'; $art = Join-Path $out 'art'; $null = Invoke-Process 'icacls' @($art, '/deny', "$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value.Insert(0, '*')):(WD)")
+    try { $last = & $type 'art/edit.psd' } finally { $null = Invoke-Process 'icacls' @($art, '/reset') }
+    Assert ($last.ExitCode -ne 0 -and -not [IO.File]::Exists((Join-Path $art 'edit.psd'))) "準備: 書き込みが失敗していない: $($last.ExitCode) $($last.Err)"
+    Enter-Check '書き込みの失敗の後'; & $fill 'art/edit.psd'
+    Assert ((Get-WorkState $out git).Paths['art/a1.psd'] -ceq $held.Paths['art/a1.psd']) '隣の a1.psd が変わった'
+    & $fill 'art/a1.psd'
+    Assert-Success (Invoke-Update $case); Assert-WorkState $before (Get-WorkState $out git) $hashes '直した後'
 }
 
 Invoke-Case 'AC5 git 壊れた置きかけのファイルと lock を、案内のとおりに直す' -Judged {
