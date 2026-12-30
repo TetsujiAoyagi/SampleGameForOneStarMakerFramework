@@ -384,9 +384,9 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 | S4-5m | 上書き付きの結合確認 | X の base に Y の編集を重ね、切断を経ても Y の Player で遊べるか | Q2 | normal | e・g の後。d の世代の照合、初回取得と復帰後の描画を確認 |
 | S4-5h | target と起動設定の共通部分 | build 対象と実行対象を照合し、Windows の起動を保てるか | Q2 | high | a 完了、かつ P-A・P-I の少なくとも一方を測定済み。Windows と合成入力で確認 |
 | S4-5s | 置き場と排他の共通部分 | Windows の保護条件を保ったまま置き場・lock・lease を差し替えられるか | Q2 | high | c 完了、かつ P-A・P-I の少なくとも一方を測定済み。Windows の既存試験と c を通す |
-| S4-5h-A | Android の設定 | Android 向けの target・予算・設定を渡せるか | Q2 | high | h・P-A の後。Android で照合と拒否を確認 |
+| S4-5h-A | Android の設定 | Android 向けの target・予算・設定・世代の値を渡せるか | Q2 | high | d・h・P-A の後。Android で照合と拒否を確認 |
 | S4-5s-A | Android の cache | app 専用領域で所有と排他を保てるか | Q2 | high | s・P-A の後。Android で生存判定と保護を確認 |
-| S4-5h-I | iOS の設定 | iOS 向けの target・予算・設定を渡せるか | Q2 | high | h・P-I の後。iOS で照合と拒否を確認 |
+| S4-5h-I | iOS の設定 | iOS 向けの target・予算・設定・世代の値を渡せるか | Q2 | high | d・h・P-I の後。iOS で照合と拒否を確認 |
 | S4-5s-I | iOS の cache | 書き込み先で所有と排他を保てるか | Q2 | high | s・P-I の後。iOS で生存判定と保護を確認 |
 | S4-5i | Android の実機検証 | Android で回収と上書き付きの復帰が成立するか | Q2 | high | h-A・s-A・m の後。P-A で操作と観測が成立した上で c・m を確認 |
 | S4-5j | iOS の実機検証 | iOS で回収と上書き付きの復帰が成立するか | Q2 | high | h-I・s-I・m の後。P-I で操作と観測が成立した上で c・m を確認 |
@@ -590,11 +590,12 @@ Rev2 の UX 要求は、core ではなく Editor adapter の**要求**として�
 | 別 process が取得中に回収 → 容量不足 → 解放して再試行 | 起動に必要な組を保護してから回収する。他の持ち主の根、使用中の lease、生きた予約と staging を守る。生存を判定できなければ削除を見送る。予算に入らない時は理由が分かる |
 | 応答の途中で閉窓／強制終了 → 同じ cache で再起動を 2 回 | 終了直後と次回の回収前後で staging・予約・installed を比較する。未検証の単位は公開されず、所有者が消えた残骸は回収でき、再取得に成功する。2 回目の回収で有効な単位を失わない |
 
-**S4-5d　Player と単位の世代の照合。** 別にビルドした Player と単位で script の世代が違う時に、登録の時の Warning で知らせる。登録も起動も止めない。型の欠落・stripping・field の違いを個別に判定する案と、その材料を測る先行スパイク（PR #391）は採らない（2026-12-30、owner。「script の型・field の違いでは止めない」という S4-2 の 2026-11-24 の裁定を S4-5d でも維持する）。
+**S4-5d　Player と単位の世代の照合。** 別にビルドした Player と単位で script の世代が違う時に、native の登録の前の Warning で知らせる。照合を理由に登録も起動も止めない。型の欠落・stripping・field の違いを個別に判定する案と、その材料を測る先行スパイク（PR #391）は採らない（2026-12-30、owner。「script の型・field の違いでは止めない」という S4-2 の 2026-11-24 の裁定を S4-5d でも維持する）。
 
 Player の build と単位の build の両方で、同じ規則の「世代の値」を記録する。入力の候補は、script、asmdef、`link.xml`、package の manifest と lock である。今の `player-compat.json` の指紋は、`Resources` 等の収集対象に無い script を含まないので、そのままでは使えない。入力の範囲、値の置き場所、Editor と Player が共有する読み口は A1 で決める。Editor 専用の型を Runtime に持ち込まない。
 
-- 世代が同じ組では Warning が出ず、script だけを変えて build した単位では、両方の値と「うまく動かなければ同じ世代で build し直す」案内を含む Warning が 1 回出て、登録と起動は続くことを示す。起動の組と、後から足す単位の両方を対象にする。
+- 世代が同じ組では Warning が出ず、script だけを変えて build した単位では、両方の値と「うまく動かなければ同じ世代で build し直す」案内を含む Warning が出て、登録の処理へ進むことを示す。起動の組と、後から足す単位の両方を対象にする。
+- Warning は、検証済みの記録から値を読んだ後、native の登録の前に出す。native の登録が失敗しても、世代の違いが log に残るようにするためである（既存の Unity の版の Warning と同じ順。ただし、そちらが出さない後から足す時にも照合する）。同じ値の組の Warning は 1 回だけとし、単位の数だけ繰り返さない。登録の成否は従来の経路が決め、照合は結果を変えない。
 - 世代の記録が無い旧形式は「世代が不明」の Warning とし、今起動できる範囲を狭めない。Unity の版の差は、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「Unity の版の違い」の Warning をそのまま使い、二重に知らせない。
 - 上書きは対象にしない。型の欠落や script の違いで止めも知らせもしない [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md) の現行の契約を変えない。
 - digest・宣言・表現・target の既存の拒否は変えない。target の出所と照合の変更は h に、描画の正しさは e に集める。
@@ -626,18 +627,18 @@ Player の build と単位の build の両方で、同じ規則の「世代の�
 **S4-5m　上書き付きの結合確認。** e と g の完了後、独立した HANDOFF で次の構成を固定する。
 
 1. 配信側 X は単位の base を publish し、HTTP で配信する。開発側 Y は別の checkout で X の base と同じ世代の Windows Player を build してから、Y だけで資産を編集する。Y の Editor で e の起動口から X の索引を指定し、手元の編集を反映した上書きを作る。f1 の「Y では build しない」は初回取得を単独で測るための条件で、m には適用しない。
-2. Y の exe、X の base、Y の上書きの由来を記録し、X の base と Y の exe について d の世代の Warning が出ないことを必須とする。Y の Player の試行用 cache には X の索引と e の起動の組だけを準備し、残りが 1 単位以上あることを確認する。Y の編集は上書きだけに含める。X の base には X だけが更新した root を用意し、Y の編集やその依存がその root を上書きしない組を選ぶ。Y の古いファイルがその root の上書き候補になる対照では、起動前に候補と理由が示されることを確かめる。
+2. Y の exe、X の base、Y の上書きの由来を記録し、起動した Y の exe と登録した X の base の両方から世代の値を読み、どちらも記録があって一致することを必須とする。その上で、d の世代の Warning が出ないことも確かめる（Warning が無いことだけでは、照合を通らなかった場合と区別できない）。上書きの世代は見ない。Y の Player の試行用 cache には X の索引と e の起動の組だけを準備し、残りが 1 単位以上あることを確認する。Y の編集は上書きだけに含める。X の base には X だけが更新した root を用意し、Y の編集やその依存がその root を上書きしない組を選ぶ。Y の古いファイルがその root の上書き候補になる対照では、起動前に候補と理由が示されることを確かめる。
 3. Y の Player で上書きを載せ、初回の正常取得と g の入場要求中の切断・復帰・再試行を別々の cache で通す。両方の試行で **Y の編集値と X の更新値が同時に見えること**を合格条件とする。上書きなしで同じ base を起動する対照では X の更新値だけが見えることを確かめる。X の GET と Y の登録を照合し、復帰後も e の描画を保ち、二重登録・二重入場が無いことを確認する。X が上書きも作る構成は切り分け用に限る。
 
 #### 端末への展開と独立した最適化
 
-**S4-5h　target と起動設定。** `BuildContentCoordinator.TargetName`、`ContentCacheDamage.SupportedTarget`、initializer の `ContentDirectoryTarget` の Windows 固定を解く。build 対象から manifest・索引・baked 設定を作り、Player は実行中の target と照合する。単位・上書き・cache の異なる target を混ぜた組は登録前に拒む。共通の設定の読み口を作り、Windows の既存起動と合成入力で指定なし、欠損、矛盾、protected 値の変更を試す。d の資産の判定とは独立に target を照合する。
+**S4-5h　target と起動設定。** `BuildContentCoordinator.TargetName`、`ContentCacheDamage.SupportedTarget`、initializer の `ContentDirectoryTarget` の Windows 固定を解く。build 対象から manifest・索引・baked 設定を作り、Player は実行中の target と照合する。単位・上書き・cache の異なる target を混ぜた組は登録前に拒む。共通の設定の読み口を作り、Windows の既存起動と合成入力で指定なし、欠損、矛盾、protected 値の変更を試す。d の世代の照合とは独立に target を照合する。
 
 **S4-5s　cache の置き場・lock・lease。** 共通の store に保持と回収の規則を残し、Windows の NTFS・kernel32・`FileShare.None` に依存する処理を差し替えられるようにする。既存の Windows 実装をこの境界から呼び、既存の store の試験と c の保護条件を通す。
 
 **OS 別の実装。** h・s は共通部分と Windows で一度だけ閉じる。次の各行は、その OS の開始条件が揃えばもう一方の機材を待たずに個別に凍結・完了できる。後から分かった制約で共通契約の変更が必要なら別途計画し、完了済みの条件を遡って広げない。
 
-- **h-A・h-I** は各 OS の build 対象を接続し、予算の出所と環境変数に頼らない設定の受け渡しを定める。対象 OS で正しい組の受理と異なる target の拒否を確認する。
+- **h-A・h-I** は各 OS の build 対象を接続し、予算の出所と環境変数に頼らない設定の受け渡しを定める。対象 OS で正しい組の受理と異なる target の拒否を確認する。d の世代の値を記録する共通の処理を、その OS の Player の build と単位の publish に接続し、両方の成果物に値が入ることを確認する（i・j で「世代が不明」にならないようにする）。
 - **s-A・s-I** は各 OS の書き込み先、持ち主の識別と更新・撤去、排他・生存判定を実装する。使用中の lease と staging を守り、生存を判定できない時は回収しない。
 
 **S4-5i・S4-5j　実機検証。** 事前測定とは別の HANDOFF を OS ごとに切る。X が対象 OS の base を publish する。開発者の PC（iOS は Mac）で ARM64 IL2CPP Player を build し、その後に手元で編集して X の base に重ねる上書きを作る。m と同じ由来と世代の照合を確認し、実機に Player を install して設定・索引・起動の組・上書きを渡す。残りの単位は実機から X に要求する。大文字小文字の違い、容量不足、suspend と復帰、取得中の kill と再起動を c の保護条件で確認する。同梱起動、h の異なる target の拒否、m の取得・切断・再試行・入場と e の描画を実機で通す。OS・機種・GPU・driver と観測範囲を残す。content の build、シミュレータ、片方の OS の成功だけで他方を完了にしない。
