@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -228,6 +229,86 @@ namespace OneStarMaker.Tests.UpdateSystem
             }
         }
 
+        // JSON への変換は logger の worker で例外の Message・StackTrace・InnerException を読む。
+        // そこで投げると、呼び出し側の try では守れず、行が丸ごと消える。
+        [TestCase("Message が投げる")]
+        [TestCase("ToString が投げる")]
+        [TestCase("InnerException の Message が投げる")]
+        [TestCase("AggregateException の 2 件目の Message が投げる")]
+        [TestCase("InnerException が深すぎる")]
+        public void RunUpdate_読めない例外でも記録が実物のrollingJSONに残る(string condition)
+        {
+            var (thrown, expectedTexts) = CreateUnreadable(condition);
+            var root = Directory.CreateDirectory(
+                Path.Combine(Path.GetTempPath(), "osm-element-failure-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                var failing = new ActionElement { OnUpdate = () => throw thrown };
+                var following = new ActionElement();
+                _coordinator.RegisterElement("Gameplay", failing, executionOrder: 10);
+                _coordinator.RegisterElement("Gameplay", following, executionOrder: 20);
+                _coordinator.ActivatePendingRegistrations();
+                using (var factory = new AppLoggerFactory(root))
+                {
+                    _coordinator.SetLogger(factory.CreateLogger<UpdateCoordinator>());
+                    LogAssert.Expect(LogType.Error, new Regex(Regex.Escape(thrown.GetType().FullName!)));
+                    _coordinator.RunUpdate(1f, 1f);
+                }
+
+                Assert.That(following.UpdateCount, Is.EqualTo(1));
+                Assert.That(_unityErrors, Has.Count.EqualTo(1));
+                Assert.That(_unityErrors[0], Does.StartWith(
+                    IdentityLine(typeof(ActionElement).FullName!, HandleText(failing), "Update", "Gameplay", 1)));
+
+                var rows = Directory.GetFiles(root, "*.log")
+                    .SelectMany(path => File.ReadAllLines(path, Encoding.UTF8))
+                    .Where(line => line.Length > 0)
+                    .ToArray();
+                Assert.That(rows, Has.Length.EqualTo(1), "変換に失敗した行は丸ごと捨てられる");
+                using var document = JsonDocument.Parse(rows[0]);
+                var row = document.RootElement;
+                Assert.That(row.GetProperty("LogLevel").GetString(), Is.EqualTo("Error"));
+                Assert.That(row.GetProperty("ElementType").GetString(), Is.EqualTo(typeof(ActionElement).FullName));
+                Assert.That(row.GetProperty("Handle").GetString(), Is.EqualTo(HandleText(failing)));
+                Assert.That(row.GetProperty("Phase").GetString(), Is.EqualTo("Update"));
+                Assert.That(row.GetProperty("Layer").GetString(), Is.EqualTo("Gameplay"));
+                Assert.That(row.GetProperty("Frame").GetUInt32(), Is.EqualTo(1u));
+                var exceptionText = ExceptionText(row.GetProperty("Exception"));
+                Assert.That(exceptionText, Does.Contain(thrown.GetType().FullName!));
+                foreach (var expected in expectedTexts)
+                {
+                    Assert.That(exceptionText, Does.Contain(expected));
+                    Assert.That(_unityErrors[0], Does.Contain(expected));
+                }
+
+                Assert.That(Directory.GetFiles(root, "logging-errors_*.txt").SelectMany(File.ReadAllLines), Is.Empty);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [TestCase(UpdateExecutionPhase.Update)]
+        [TestCase(UpdateExecutionPhase.LateUpdate)]
+        public void ExecuteManaged_Elementの取得の例外は記録せずに伝播する(UpdateExecutionPhase phase)
+        {
+            var context = new UpdateFrameContext(1, 1f, 1f, 1f, isPaused: false);
+
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
+            {
+                var batch = new ManagedExecutionBatch(
+                    phase,
+                    new[] { new UpdateHandle(0, 1) },
+                    new UnreadableElementList(),
+                    in context);
+                SequentialUpdateExecutionBackend.Instance.ExecuteManaged(in batch);
+            });
+
+            Assert.That(thrown!.Message, Is.EqualTo("indexer failed"));
+            Assert.That(_unityErrors, Is.Empty);
+        }
+
         [Test]
         public void ExecuteManaged_handleを取れない例外でも後続が走りindexつきの記録が残る()
         {
@@ -350,6 +431,49 @@ namespace OneStarMaker.Tests.UpdateSystem
         private static string IdentityLine(string type, string handle, string phase, string layer, uint frame)
             => $"[UpdateSystem] Element の例外を捕まえました。type={type} handle={handle} phase={phase} layer={layer} frame={frame}";
 
+        // 期待する文字列は、読める部分が Unity のログと JSON の両方に残る事を見る。
+        private static (Exception Thrown, string[] ExpectedTexts) CreateUnreadable(string condition)
+        {
+            switch (condition)
+            {
+                case "Message が投げる":
+                    return (new UnreadableMessageException(), Array.Empty<string>());
+                case "ToString が投げる":
+                    return (new UnprintableException("readable message"), new[] { "readable message" });
+                case "InnerException の Message が投げる":
+                    return (
+                        new InvalidOperationException("outer message", new UnreadableMessageException()),
+                        new[] { "outer message", typeof(UnreadableMessageException).FullName! });
+                case "AggregateException の 2 件目の Message が投げる":
+                    return (
+                        new AggregateException(
+                            new InvalidOperationException("first message"),
+                            new UnreadableMessageException()),
+                        new[] { "first message" });
+                case "InnerException が深すぎる":
+                    // Utf8JsonWriter の既定の上限は 1000 段。
+                    Exception deep = new InvalidOperationException("innermost");
+                    for (var i = 0; i < 1500; i++)
+                        deep = new InvalidOperationException("level " + i, deep);
+                    return (deep, new[] { "level 1499" });
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(condition), condition, null);
+            }
+        }
+
+        private static string ExceptionText(JsonElement exception)
+        {
+            var text = new StringBuilder();
+            while (exception.ValueKind == JsonValueKind.Object)
+            {
+                text.AppendLine(exception.GetProperty("Name").GetString());
+                text.AppendLine(exception.GetProperty("Message").GetString());
+                exception = exception.GetProperty("InnerException");
+            }
+
+            return text.ToString();
+        }
+
         private void CaptureUnityError(string message, string stackTrace, LogType type)
         {
             if (type != LogType.Log && type != LogType.Warning)
@@ -399,7 +523,32 @@ namespace OneStarMaker.Tests.UpdateSystem
 
         private sealed class UnprintableException : Exception
         {
+            public UnprintableException()
+            {
+            }
+
+            public UnprintableException(string message)
+                : base(message)
+            {
+            }
+
             public override string ToString() => throw new InvalidOperationException("ToString failed");
+        }
+
+        private sealed class UnreadableMessageException : Exception
+        {
+            public override string Message => throw new InvalidOperationException("Message failed");
+        }
+
+        private sealed class UnreadableElementList : IReadOnlyList<IUpdateElement>
+        {
+            public int Count => 1;
+
+            public IUpdateElement this[int index] => throw new InvalidOperationException("indexer failed");
+
+            public IEnumerator<IUpdateElement> GetEnumerator() => throw new NotSupportedException();
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private sealed class CountingCommand : IMainThreadApplyCommand

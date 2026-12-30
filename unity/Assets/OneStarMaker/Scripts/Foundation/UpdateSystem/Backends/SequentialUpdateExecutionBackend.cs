@@ -20,7 +20,8 @@ namespace OneStarMaker.Foundation.UpdateSystem
         public void ExecuteManaged(in ManagedExecutionBatch batch)
         {
             // try は callback 1 件だけを囲む。loop や switch ごと囲むと、残りの Element が飛び、
-            // 不正な phase という配線の誤りまで飲み込む。
+            // 不正な phase という配線の誤りまで飲み込む。Element の取得も囲まない。
+            // 取得の失敗は batch を渡した側の誤りで、どの Element の失敗でもない。
             // 例外の種類は分けない。同期の callback から抜けた例外は、OperationCanceledException でも
             // 他の Element を止める理由にならない。
             var context = batch.Context;
@@ -29,9 +30,11 @@ namespace OneStarMaker.Foundation.UpdateSystem
                 switch (batch.Phase)
                 {
                     case UpdateExecutionPhase.Update:
+                    {
+                        var element = batch.Elements[i];
                         try
                         {
-                            batch.Elements[i].OnElementUpdate(in context);
+                            element.OnElementUpdate(in context);
                         }
                         catch (Exception exception)
                         {
@@ -39,11 +42,14 @@ namespace OneStarMaker.Foundation.UpdateSystem
                         }
 
                         break;
+                    }
 
                     case UpdateExecutionPhase.LateUpdate:
+                    {
+                        var element = batch.Elements[i];
                         try
                         {
-                            batch.Elements[i].OnElementLateUpdate(in context);
+                            element.OnElementLateUpdate(in context);
                         }
                         catch (Exception exception)
                         {
@@ -51,6 +57,7 @@ namespace OneStarMaker.Foundation.UpdateSystem
                         }
 
                         break;
+                    }
 
                     default:
                         throw new ArgumentOutOfRangeException(nameof(batch.Phase), batch.Phase, null);
