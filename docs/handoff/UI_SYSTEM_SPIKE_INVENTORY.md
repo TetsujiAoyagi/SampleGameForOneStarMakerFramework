@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（調査の記録。UI-SP-0 の成果。**実装指示ではない。** Phase C / C' の欄は持たない）
-- status: 完了（2026-12-30）。事実は、下の調査の base で読んだ時点の物である。base が進んだら、頼る事実を読み直す（§4 の 13）。
+- status: 完了（2026-12-30）。同じ日に、PR #390 のレビューを受けて、時間の行（§2.4、§3.2 の 6 と 7、§3.3 の N-7 と N-13、§4 の 1・3・12）を直した。事実は、下の調査の base で読んだ時点の物である。base が進んだら、頼る事実を読み直す（§4 の 13）。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（目的、計画の分け方、題材、仮説、共通の規則）。本文の「地図 §n」「計画 n §m」は、地図と、地図 §0 の表に在る各計画の文書の節を指す。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または計画 4 の最終の記録を owner が受け取った時点
@@ -69,7 +69,7 @@
 | 合成は `ParallelBehavior` と `SequenceBehavior`。Library は Fade / Scale / Flash / Shake / TweenNumber の 5 つ。**位置の補間（Slide）は無い** | `UIS/Behaviors/`、`UIS/Behaviors/Library/` | 〔確認〕 |
 | Library の Behaviour は設定の field だけを持ち、実行時の値は Runner ごとの `VisualStateStore` に置く。だから同じ instance を複数の Runner で共有しても干渉しない（Fade と Scale を読んだ）。自作の Behaviour がこれを守る事は、書かれた規則になっていない | `UIS/Behaviors/Library/FadeBehavior.cs:16-27`、`ScaleBehavior.cs`、`UIS/Behaviors/UIBehaviorContext.cs:24-63` | 〔確認〕 |
 | `BehaviorAsset`（ScriptableObject、`[SerializeReference] List<IUIBehavior>`、`Build()`）は在る。**asset の実体も、code からの参照も 0 件。専用の Inspector も無い。** 既存の View は全て C# で Behaviour を組む | `UIS/Behaviors/BehaviorAsset.cs:13-40`、grep | 〔確認〕 |
-| Library の補間は `LMotion.Create(...).ToUniTask(ct)` で、scheduler を指定していない（`WithScheduler` は製品の code に 0 件）。Runner の進み具合の計算は `Stopwatch`（実時間）。UI の演出は Update System の Layer に載っていない。**LitMotion の既定の時計が `Time.timeScale` に従うかは未確認**（package の source が repo に無い） | `UIS/Behaviors/Library/*.cs`、`UIS/Behaviors/BehaviorRunner.cs:210`、`:348-351` | 〔確認〕（時計は未確認） |
+| Library の補間は `LMotion.Create(...).ToUniTask(ct)` で、scheduler を指定していない（`WithScheduler` は製品の code に 0 件）。Runner の進み具合の計算は `Stopwatch`（実時間）。UI の演出は Update System の Layer に載っていない。**LitMotion の既定の時計は scaled（`Time.timeAsDouble`）で、`Time.timeScale` に従う**（package の source は repo に無いので、pin の commit の source を読んだ。計画 1 §3.5） | `UIS/Behaviors/Library/*.cs`、`UIS/Behaviors/BehaviorRunner.cs:210`、`:348-351` | 〔確認〕 |
 | 1 つの要素に Runner を 2 つ作る事と、2 つの Runner が同じ style を書く事を、防ぐ仕組みも検出する仕組みも無い。Runner は要素が階層に付いているかを見ない（要素を外しても、`Dispose` まで実行は続く） | `UIS/Behaviors/BehaviorRunner.cs` | 〔確認〕 |
 | LitMotion を参照する asmdef は `OneStarMaker.Runtime` だけである。SampleGame の asmdef から LitMotion で自作の Behaviour を書くには、asmdef の参照の追加（`AGENTS.md` が設計判断とする変更）が要る | asmdef の grep | 〔確認〕 |
 | 文書は、hover / focus / pressed を「UI Toolkit 擬似クラス（誰もモデル化しない）」に、時間を伴う変化を Runner に割り当てる | 06 `:406-417` | 〔確認〕（文書） |
@@ -213,8 +213,8 @@
 | 3 | 開閉の Behaviour（Fade + Scale） | A | Title と ConfirmDialog が同じ組を使う | UI-SP-1 |
 | 4 | ゲームの側の入力を切る | C、F | 今の切替は `FlyController.InputEnabled`（書く面は `internal`）。Framework の `InputManager` は製品で未使用で、採用は初めてになる（§2.8） | UI-SP-1 |
 | 5 | メニューを開く入力 | C | Player の map に Menu の action が無い。Escape は `FlyController` が先に使う（§2.8） | UI-SP-1 |
-| 6 | ゲーム進行の停止・継続 | D、E、F | 止める口は Layer 単位だけで、SampleGame の進行は Layer に載っていない。Scene 単位の停止は意図して作られていない。`Time.timeScale` は UI の演出と待ちの loop を巻き込む恐れが在る（§2.4、§2.7） | UI-SP-1 |
-| 7 | 止めている間も UI の演出を動かす | F | Library の補間の時計が未確認（§2.4） | UI-SP-1 |
+| 6 | ゲーム進行の停止・継続 | D、E、F | 止める口は Layer 単位だけで、SampleGame の進行は Layer に載っていない。Scene 単位の停止は意図して作られていない。`Time.timeScale` は、UI の演出と待ちの loop も止める（読みで確かめた。計画 1 §3.5） | UI-SP-1 |
+| 7 | 止めている間も UI の演出を動かす | F | Library の補間は scaled の時計で動き、選ぶ口が無い（§2.4、計画 1 §3.5） | UI-SP-1 |
 | 8 | メニュー表示中も必要な UI の更新を続ける | B、F | HUD は `UniTask.Delay(100)` の polling。止め方で結果が変わる | UI-SP-1 |
 | 9 | 背面（HUD）への入力の抑止 | A、F | pointer は Blocker が止める。keyboard と gamepad の focus は未確認（§2.5） | UI-SP-1 |
 
@@ -294,13 +294,13 @@
 | N-4 | focus の閉じ込めと復帰が無い | 4 | 背面へ focus が移る事の再現、回避の code |
 | N-5 | 要素ごとの寿命の入れ物が無い（`Track` を個別に外せない） | 4 | Item の増減で購読と Runner が溜まる事の test、回避の code の量 |
 | N-6 | collection の binding と、item の template の helper が無い | 1 か 4 | list 1 つを作るのに Game が書いた行数と、管理した物の数（list は 1 つしか作らないので、重複の証拠は取れない） |
-| N-7 | UI の演出の時計を選べない | 4 か 6 | `Time.timeScale = 0` での `ViewIn` の観測。Architecture 26 章（時間の権威）との関係 |
+| N-7 | 時間の権威。UI の演出と待ちの時計を、使う側が選べない。世界だけを止めて UI を動かす口が無い（N-13 を束ねた） | 6（SampleGame の進行が Layer に載っていない部分は 1） | 計画 1 §3.5 の読み（`Time.timeScale = 0` では、入場も撤去も進まない）。メニューの間に動いていてほしい物と、止まってほしい物の一覧。Architecture 26 章（時間の権威）との関係 |
 | N-8 | Slide の Behaviour が無く、Game は LitMotion を参照できない | 2 か 4 | 3 つの作り方（USS の transition、既存の Fade で代える、Library への追加の試作）の手数の比較 |
 | N-9 | Scene の寿命の `CancellationToken` が公開されていない | 4 | 画面ごとに自前の CTS を書いた数 |
 | N-10 | 重ねた画面から結果を返す口が無い | 2 か 4 | 今回は返す値が小さいので、記録だけ |
 | N-11 | 素の `Add` / `Remove` に遷移中の印が無い。Command の型が無い | 2 か 5 | 同じ guard を書いた場所の数（地図 §7.4 の基準） |
 | N-12 | `InputManager` が製品で未使用。map の切替は最後の書き手が勝ち、重なった UI の戻りを表せない。edge が無い | 4 か 5 | UI-SP-1 の試用の記録 |
-| N-13 | Scene 単位の Update の停止が無い。SampleGame の進行は Layer に載っていない | 1 と、5 か 6 | 止め方 3 案の観測。[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) が「利用者が居ない」として作らなかった物の、最初の利用者になるかどうか |
+| N-13 | Scene 単位の Update の停止が無い。SampleGame の進行は Layer に載っていない。**N-7 に束ねた**（同じ不足の別の面。記号は、参照を保つために残す） | N-7 と同じ | N-7 と同じ。[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) が「利用者が居ない」として作らなかった物の、最初の利用者になるかどうか |
 | N-14 | `BehaviorAsset` を制作者が編集する道が確かめられていない | 2 か 4 | 既定の Inspector で編集できるかの確認 |
 | N-15 | §2.12 の食い違い 1〜6 | 2 か 3 | 各スライスで再現した物だけ |
 | N-16 | 「この画面だけ起動する」「ダミーデータで確認する」道が無い | 2 か 4 | 開いている Scene の Play で InGame の子を起動できるか |
@@ -309,9 +309,9 @@
 
 実行していないので、次は確かめていない。番号の後ろは、確かめる所である。
 
-1. LitMotion の既定の時計が `Time.timeScale` に従うか（計画 1 §6 の 3、UI-SP-1）。
+1. **閉じた。** LitMotion の既定の時計は scaled で、`Time.timeScale` に従う（計画 1 §3.5）。残る未確認は、その帰結（`Time.timeScale = 0` で、入場と撤去が進まない事）を、実行で確かめていない事である。このスパイクでは実行しない。
 2. UI の module が使う actions の実体と、Navigate・Submit・Cancel の割り当て（計画 1 §6 の 3）。
-3. keyboard と gamepad の focus が、Blocker の下の View へ移るか（UI-SP-1、UI-SP-2）。
+3. keyboard と gamepad の focus が、Blocker の下の View へ移るか（UI-SP-2。UI-SP-1 は、HUD で観測できた範囲だけ）。
 4. Unity 6000.6 の `PanelRenderer` で、device の入力から navigation の event が届き、focus が動く事。既存の test は確かめていない（UI-SP-1）。
 5. 新しい Scene が、content の単位、build の件数を固定している test（`SampleGameBuildPurposesTests` の 70 件）、hash を持つ test に効くか（計画 1 §6 の 3、UI-SP-1）。
 6. 通常の Play の経路（Content Directory）で、新しい Scene を開くまでの手順（UI-SP-1）。
@@ -320,6 +320,6 @@
 9. `BehaviorAsset` の `[SerializeReference]` の list を、既定の Inspector で編集できるか（UI-SP-3b）。
 10. `ScrollView` が、focus した要素へ自動で scroll するか。layout の前に入れた scroll の位置が効くか（UI-SP-3a、UI-SP-4）。
 11. USS の擬似 class と、inline の style を残す Behaviour の競合（UI-SP-3b）。
-12. `UniTask.Delay` の loop（HUD、streaming）の、`Time.timeScale` の下での振る舞い（UI-SP-1）。
+12. **閉じた。** `UniTask.Delay` の既定は scaled の delta の累積で、`Time.timeScale = 0` では進まない（計画 1 §3.5）。
 13. 〔調査〕の印の事実と、その行番号。各スライスが、頼る物を run の前に読み直す。
 14. Player（build した実行物）での振る舞い。このスパイクは見ない。
