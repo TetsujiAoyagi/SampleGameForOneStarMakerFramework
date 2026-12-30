@@ -290,6 +290,19 @@ SampleGame の遊べる Player に、Editor の menu `OneStarMaker/Content/Play 
 
 単位を取得・登録できない経路は停止した loopback HTTP で測った。Title の 120 秒の期限、取消、退場時の結果破棄は EditMode で確認した。別 PC からの取得、端末、単位の上書きと実データでの残り全単位の追加は後続の入力に残した。
 
+## 遊べる Windows Player の起動成功と cache 回収（6000.6.9f1）
+
+S4-5c（PR #388、実装 `b8362881`）を1台の Windows PC で観測した。SampleGame `spring-full` の2 revision と、Windows x64・IL2CPP・Managed Stripping High・非 development の Player を使用した。単位起動の Player は同梱 `content` を空にした写しで、cache をケースごとに隔離した。取得元は loopback HTTP か、同じ PC の配信 directory。
+
+| ケース | 観測 |
+|---|---|
+| B の bootstrap が欠けた起動 | B は `InvalidConfiguration` を記録して exit 1。A の成功根と活動時刻は同一で、取得元停止後も A は Title に再到達した。正規取得後の B は Title に到達して成功根を更新し、別の持ち主の A を保った。 |
+| 容量の圧力 | 記録済み上限 14,005,740 bytes、起動時の使用量 74,074,217 bytes。回収候補だけを削除し、根・別 process の read lease・生きた予約を保った。押下後の要求は `BudgetUnsatisfied` で登録0件。解除後に同じ版を登録して InGame へ到達した。 |
+| 閉窓と強制終了の後の回復 | body が1 byte の時に中断した。閉窓は exit 0 で予約が消え、意図した強制終了では残った予約と staging を次の起動時の `Trim` が消した。どちらも次の起動で再取得・登録し、2回目の起動では同じ単位の本体 GET は0件で登録した。 |
+| 同梱と smoke | 同梱は Title 到達後60秒以上動作し、閉窓で exit 0。smoke は完了 receipt を残して exit 0。両方の起動ログで単位 Player の保持・回収の記録は0件だった。 |
+
+限定 EditMode は312件すべて成功。保存・回収の例外を独立に注入し、既存の Scene・session の継続と診断を確認した。製品の回復観測は上記の PC 内の取得、停止方法、単位の組に限る。
+
 ## 別の `Library` の base と手元の上書き（Editor、6000.6.9f1）
 
 別の checkout で publish した base を取得元から取得し、手元の checkout の Editor の Play の入口の経路 Built + local edits（[Architecture §18](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」）で上書きを重ねた（2026-11-27、S4-3a の判定、PR #214、Unity 6000.6.9f1、1 台の PC の 1 run）。checkout X と Y は同じ PC の 2 つの worktree（それぞれの `Library`）。X で batch が `spring-full` の base を publish し、Y の窓のある Editor の「Acquire content」で取得元 X から取得・install した（Y の base はこの revision）。Y に S4-2 の固定 patch（Title の Scene・Title の UXML・新しい UXML を変える）を当て、patch が触らない保存済みの `OutGameScene` を開いて、経路 Built + local edits で Play した。Play の中の記録は `eval` で `SceneDirector` の `GetContentLoadRecord` を読み、`Title` と `HpGauge` は Play の後に `AddScene` で 1 回ずつ要求した。

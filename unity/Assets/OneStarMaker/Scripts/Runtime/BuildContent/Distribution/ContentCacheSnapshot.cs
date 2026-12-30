@@ -178,11 +178,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
     public enum ContentCacheHolderKind { Root, Lease, Reservation, Unknown }
 
+    internal enum ContentCacheHolderDetail
+    {
+        None, NotProbed, UsageUnknown, RootsUnreadable, ItemUndetermined, ItemDeleteFailed
+    }
+
     public sealed class ContentCacheHolder
     {
-        internal ContentCacheHolder(ContentCacheHolderKind kind, string path, long? bytes, string reason)
-            => (Kind, Path, Bytes, Reason) = (kind, path, bytes, reason);
+        internal ContentCacheHolder(ContentCacheHolderKind kind, string path, long? bytes, string reason,
+            ContentCacheHolderDetail detail = ContentCacheHolderDetail.None)
+            => (Kind, Path, Bytes, Reason, Detail) = (kind, path, bytes, reason, detail);
 
+        internal ContentCacheHolderDetail Detail { get; }
         public ContentCacheHolderKind Kind { get; }
         public string Path { get; }
         public long? Bytes { get; }

@@ -13,7 +13,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal ContentCacheOperationResult(ContentCacheOperationStatus status, string? reason,
             IReadOnlyList<ContentDeleteResult> deletions, IReadOnlyList<ContentVerifyResult> verification,
             ContentCacheSweepWriteStatus record, string? recordReason, long? limit, long? usedBytes,
-            IReadOnlyList<ContentCacheHolder> holders)
+            IReadOnlyList<ContentCacheHolder> holders, ContentCacheObservationStatus? observation = null)
         {
             Status = status;
             Reason = reason;
@@ -24,6 +24,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             Limit = limit;
             UsedBytes = usedBytes;
             Holders = holders;
+            Observation = observation;
         }
 
         public ContentCacheOperationStatus Status { get; }
@@ -36,5 +37,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>最後の区間で計測が完了した時点の bytes。測れなかった場合は null。</summary>
         public long? UsedBytes { get; }
         public IReadOnlyList<ContentCacheHolder> Holders { get; }
+        internal ContentCacheObservationStatus? Observation { get; }
     }
 }
