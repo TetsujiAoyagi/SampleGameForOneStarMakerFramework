@@ -380,6 +380,8 @@ Editor の入口がこの key を置く規則は [§35](35-declared-play-path.md
 
 **初回 Scene の後の先読み。** 単位に分けた revision を Editor の Play または遊べる Windows Player で起動し、初回 Scene の load が成功した後に、initializer が `ContentUnitStartup.StartPrefetch(session)` を 1 回呼ぶ。供給は未登録の単位を索引順に cache へ取り、登録は要求の時点で行う。先読みを始める条件は単位 session と初回 Scene の load 成功で、smoke は専用の起動経路を通る。Editor の上書き付き起動では上書きの層を載せた後に先読みを始める。先読みの失敗は供給の warning に記録し、起動は続く。取得と登録の規則は [§13](13-resource-system.md)「単位の追加」を参照。
 
+**遊べる Windows Player の起動成功の記録と回収（S4-5c）。** 単位の Playable では、起動で要求した初回 Scene の同じ個体が利用可能になり service が公開され、session が受付中かつ起動が未取消の時に、その時点までに登録した単位と revision・索引 digest を成功根へ保存する。成功根の更新が `Written` の時だけ、session の lease を保ったまま worker で `Trim` を行う。保存・回収の結果は別々に記録し、session が受付中かつ未取消なら先読みに進む。保持の持ち主と回収の規則は [§13](13-resource-system.md)「根」を参照。
+
 initializer は AssetManagement の生成時にアプリ寿命の `ContentReadiness` を作り、呼び出し時に現在の session を解決する。SampleGame はこれを Title に渡し、スタート押下後の遷移前に `EnsureAllAsync` の結果を待つ。待機は最大 120 秒で、連打は待機と遷移の間に無視する。失敗・時間切れでは Title に留まり、再試行を案内する。退場・破棄で待機を取り消し、遅れて届いた結果による画面更新や遷移を抑える。[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に Editor と Windows Player の観測条件を記す。
 
 開いた Scene の複製の単位を揃える段（S4-4b-8）: 単位の session で snapshot の計画が複製を要求する時（`RequestsSnapshotScenes`）、initializer は複製を load する段 `intake-editor-snapshots` の前に段 `ensure-snapshot-units` を置き、その完了を待ってから取り込みと要求へ進む（並行に起こさない）。

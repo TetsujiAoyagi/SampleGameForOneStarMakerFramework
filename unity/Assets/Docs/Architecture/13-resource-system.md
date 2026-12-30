@@ -387,11 +387,14 @@ budget の値は、cache root の予算の記録（`control/budget.json`）が�
 
 #### 保持の根と利用の順
 
-- **根:** 持ち主（host が渡す不透明な名前。SampleGame では checkout の project の root の path を正規化した文字列）は contentSet ごとに、
+- **根:** 持ち主（host が渡す不透明な名前。SampleGame の Editor では checkout の project root を正規化した文字列）は contentSet ごとに、
   選択の根（`DeclareSelection(owner, contentSet, root?)`。null で外す）と起動の根（`MarkLaunched(owner, root, units)`）を 0〜1 件ずつ持つ。
   根は contentSet・revision・digest（目的 build は manifest の digest、単位の revision は索引の digest）の組で、まだ cache に無い revision を指してよい。
   `ReleaseOwner(owner)` はその持ち主の根を全て外す。根を書くたびに持ち主の最後の活動が今の時刻になり、期限（持ち主ごと。既定 14 日）を過ぎた根は守らない。
   時計が最後の活動より前なら有効とし、未来の最後の活動は誰かが根の記録を書く時にその時刻へ丸める。期限の 2 倍を過ぎた持ち主は、次の書き込みで記録から落ちる。
+  Windows の単位 Playable は、`Application.dataPath` の絶対 path の区切り・末尾区切り・大小文字を正規化し、Player 用の名前空間で起動の根の持ち主名を作る。
+  起動の根を `Written` で保存した時だけ、今の session の lease を保ったまま起動時の `Trim` を行う。記録済みの共有予算、他の根・read lease・生きた予約と、判定不能な物の扱いは store の規則に従う。
+  Player の起動時診断は処理段、型付き状態、計数と安全な相対識別子を記録する。
 - **根が守る entry:** 有効な根の contentSet の entry のうち、名前が revision と同じで receipt の digest が根の digest と同じ物（目的 build）と、
   名前が `<revision>.u.` で始まる物（単位。digest は照合しない）で、どちらも分類が投機でない物。起動の根が名指しした単位は分類に依らず守る。
   根は確保の要求の contentSet に依らず効く。
