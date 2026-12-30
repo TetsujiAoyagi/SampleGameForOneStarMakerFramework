@@ -17,7 +17,7 @@
 - created: 2026-12-30
 - expires: 2027-02-28 または Phase D
 - harvest to: `tools/SourceAssets/README.md`（使い方、失敗した時、設計の理由、後続）。[Editor program §7 の D-2 の段落](EDITOR_WORKFLOW_PROGRAM.md#7-owner-の判断) の状態を更新する。
-- evidence bundle / 監査の blind bundle: 同じ 1 つの包み（所見と判定を含まない）。取得案内は、main の checkout の Git 管理外の `docs/agents/evidence-guides/` の `source-asset-update-judgement-c-1`。GO 候補には、手元の軽量 tag `evidence/source-asset-update/1` を付けた。Phase B result は §6。
+- evidence bundle / 監査の blind bundle: 同じ 1 つの包み（所見と判定を含まない）。取得案内は、main の checkout の Git 管理外の取得案内の置き場に在る `source-asset-update-judgement-c-1`。GO 候補には、手元の軽量 tag `evidence/source-asset-update/1` を付けた。Phase B result は §6。
 - 引継ぎ票: 次は証拠の監査。計画・実装・レビュー・判定に関わっていない新しい担当が、固定した証拠の包みと指示だけを読み、証拠が §2 の条件を満たすかを見る。この文書、PR、所見、判定は渡さない。その後は Phase D。push と PR の状態ブロックは進行役が行う。
 
 ## 1. 目的と対象外
