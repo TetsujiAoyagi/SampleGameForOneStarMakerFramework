@@ -4,11 +4,11 @@
 > エージェントの常時契約は `AGENTS.md`、作業別の手順は `.agents/skills/` が正本で、どちらも tracked である。
 > 特定の AI ツール用設定を正本にしない。
 
-**このリポジトリにコミットされているドキュメントは、現況を説明するものだけである。**
+**公開面の仕様と案内は現況を説明する。** 進行中の作業は作業台に置き、再利用する価値のある OSM の過去の調査は [研究記録](research/README.md) に置く。
 
-計画書・外部フレームワーク比較・発表資料は作者の手元にあるが、リポジトリには含めない。「昔こう決めた」「こう作る予定だった」という文書が同じ場所に積み上がると、読む側は**どれが今も有効なのか判定できなくなる**ためである。
+第三者リポジトリの分析と外部フレームワークの詳しい比較は、手元の `docs/reference/` に置く。計画書・発表資料の手元の置き場も下の表に示す。
 
-例外は `docs/handoff/` である。進行中のスライスの作業指示と、複数スライスに跨る計画を置いてよい（実装を別セッション / 別ツールへ渡すため git worktree に持っていく必要がある）。**1 本に限らない。** 複数スライスに跨る計画を置くなら、harvest 先と期限を本文に書くこと。完了したスライスはマージ時に、後段のPhase D手順（保存・引渡し確認 → harvest → 削除・後始末）に従う。進行中 program / 未承認候補は、計画文書のマージ後も owner・期限・harvest 先付きで保持し、解決・置換時にも同じPhase D手順を適用する。
+`docs/handoff/` には、進行中のスライスの作業指示と、複数スライスに跨る計画を置いてよい（実装を別セッション / 別ツールへ渡すため git worktree に持っていく必要がある）。**1 本に限らない。** 複数スライスに跨る計画を置くなら、harvest 先と期限を本文に書くこと。完了したスライスはマージ時に、後段のPhase D手順（保存・引渡し確認 → harvest → 削除・後始末）に従う。進行中 program / 未承認候補は、計画文書のマージ後も owner・期限・harvest 先付きで保持し、解決・置換時にも同じPhase D手順を適用する。
 
 H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと固定仕様を正本にする。入口は `pwsh tools/harness.ps1 current -Task <id>`。Gitへの新しいPhase RESULT・REVISION・raw実行結果の追加はそのtaskの `pwsh tools/contract-audit.ps1 -HarnessTask <id>` が拒否する。未移行のprogram/Unity作業は従来のtracked HANDOFFを続け、通常のauditは新検査を `not-applicable` と表示する。適用taskの合格根拠に通常auditを流用しない。H1のCURRENT・runは同一Windowsユーザー/マシン内のstore root（UserProfile Known Folder直下のOneStarMaker）に置き、別マシン配布はまだ保証しない。
 完了済みH2c（`h2c-unity-gate` / `h2c-unity-gate-r2`）も同じGit外CURRENT方式で固定記録を持っていたが、そのCURRENTは2026-10-20に削除した（下の現況）。B限定Unity実行の許可範囲は [Harness README](../tools/Harness/README.md#h2c-unity-pilot) を正とし、H2cの検証の要約はPR #93を正とする。他taskはA3で移行を明示するまで従来方式を続ける。
@@ -18,6 +18,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **Evidenceの保存・引渡しはH1/CURRENTへの移行とは別である。** tracked HANDOFFを使うtaskも、対応済み環境では既存Artifact Storageを使い、[レビュー証拠の保存・配布規約](../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布) に従う。ローカルの原source保持だけを引渡し完了とせず、公開文書への内部台帳・機微なpathの転記やpayloadのGit配布を既定にしない。別host/Cloudへの配布は成立した範囲だけを確認済みとする。
 
 ## 3つの層
+
+以下は現況・作業・手元の文書の置き場である。過去の OSM の調査は [研究記録の規則](#研究記録) を参照する。
 
 | 層 | 場所 | git | 寿命 |
 |---|---|---|---|
@@ -33,6 +35,14 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 4. **手元の層へリンクしない。** clone した人には存在しないため
 
 3 が実際に必要だった。かつては「正本表」（同じ主題に複数の文書があり、どちらを読むべきかの対応表）を維持していたが、**表の各行は「消すべきだったのに消していない文書」の一覧**でしかなかった。古いほうを消せば表そのものが要らなくなる。
+
+## 研究記録
+
+[`docs/research/`](research/README.md) は、公開できる OSM の評価、調査、試作、設計判断を Git で残す履歴の置き場である。正本の仕様は Architecture と各領域の現状仕様で確認する。進行中の指示と受け入れ条件は作業台で管理し、実装に進む時は通常の開発工程で範囲を決める。
+
+研究時点と対象 commit を明記し、観測・反例・限界と、その後の評価・採否を区別して記録する。長期に使う要点を残し、元の PR・固定版・レビュー・後続の PR や Issue を指す。外部事例は OSM の判断に必要な要点と出典を記載する。生証拠の引渡しは上の Evidence 規約に従い、公開できる再現条件と結果の要点を記録に残す。
+
+関連する契約変更や再利用の際に後続を照合し、訂正・置換の経緯が分かるように追記する。記録を増やす時は [研究索引](research/README.md) を入口にする。
 
 ## 作業台（`docs/handoff/`）
 
