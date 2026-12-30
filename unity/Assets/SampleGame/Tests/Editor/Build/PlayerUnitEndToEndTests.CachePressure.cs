@@ -80,7 +80,12 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(b.bootstrap, Does.Not.Contain(candidate.Name));
             Assert.That(bIndex.WithAncestors(new[] { candidate.Name }), Does.Contain(leaseUnit.Name));
             var store = new ContentCacheStore(a.cache);
-            await AcquireForCase(b, Required("ORIGIN_B"), new[] { candidate.Name, bIndex.BootstrapUnit }, "-b");
+            await AcquireForCase(b, Required("ORIGIN_B"), new[] { bIndex.BootstrapUnit }, "-b");
+            using (var acquired = await ContentUnitAcquisition.AcquireLeasedAsync(bIndex, new[] { leaseUnit.Name, candidate.Name },
+                bIndex.RootSchemaVersion, CacheBudget, Array.Empty<string>(),
+                new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("fixture", Required("ORIGIN_B")), ContentOriginTrust.AcceptDeclared) },
+                store, CancellationToken.None, ContentAcquisitionIntent.Speculative))
+                Assert.That(acquired.Result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), acquired.Result.Reason);
             Assert.That(Directory.Exists(store.RevisionRoot(Set, candidate.Identity)), Is.True);
             Assert.That(Directory.Exists(store.RevisionRoot(Set, leaseUnit.Identity)), Is.True);
             Assert.That(store.MarkLaunched(OtherOwner, new ContentRetentionRoot(Set, b.revision, b.digest), b.bootstrap),

@@ -281,6 +281,8 @@ owner の追加指示を revision 5 に反映した。Title 自動クリック�
 
 ## 6. Phase B 実装結果・動作確認
 
+- 差し戻し第2巡（gpt-6.1-terra）: T1 の回収対象 u2 と Pressure の B の lease・回収対象を投機取得し、Demand の根による保護と分離した。T1 正例と非 Written 対照は同条件とし、同一 owner の別 contentSet の根の維持も既存 leaf で照合する。製品コードは変更しない。Unity・Player・T1 再実行は未実施。修正後の成立は後続の限定 T1 と Pressure で確認する。
+
 - Pressure fixture の B 適応: B の `Season_Spring` を取得済みの回収候補、B の `InGameScene` を read lease の対象とし、別 identity の合成 payload を専用 loopback root から 1 byte で停止する。上限は A の全未取得単位と保護済みデータ・索引の管理量を含め、予約単独でも上限を超えることを検査する。同一 Request batch の容量拒否と登録 0、保持前後の reservation・cache・使用量を記録する。製品コードと A/B publish は変更しない。
 - 検証: contract-audit エラー 0、docs-audit エラー 0（既存警告 7）。Unity batch、BExitSmoke、T1/T3、ゲーム操作は未実施。Pressure の実行と合成配信・解除後の成立は未確認。
 

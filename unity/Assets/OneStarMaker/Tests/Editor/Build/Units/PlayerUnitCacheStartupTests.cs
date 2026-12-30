@@ -47,7 +47,16 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             => new(f.CacheRoot, F.Set, F.Revision, f.IndexSha, Fallback, f.Origin, null, "Full");
 
         private static ContentCacheRootInfo ReadLaunch(F f)
-            => f.Store.Inspect().Roots.Single(root => root.Owner == Owner(f) && root.Kind == ContentRootKind.Launch);
+            => f.Store.Inspect().Roots.Single(root => root.Owner == Owner(f) && root.Kind == ContentRootKind.Launch && root.ContentSet == F.Set);
+
+        private static async Task SeedSpeculative(F f)
+        {
+            var index = ContentRevisionIndex.Read(File.ReadAllBytes(Path.Combine(f.Origin, F.Revision, "revision.json")), f.IndexSha);
+            using var acquired = await ContentUnitAcquisition.AcquireLeasedAsync(index, new[] { "u2" }, 2, Fallback,
+                Array.Empty<string>(), new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", f.Origin), ContentOriginTrust.AcceptDeclared) },
+                f.Store, CancellationToken.None, ContentAcquisitionIntent.Speculative);
+            Assert.That(acquired.Result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired));
+        }
 
         private static void SeedPrior(F f)
         {
@@ -63,6 +72,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             h.Start(Bootstrap);
             await ContentUnitStartup.EnsureSnapshotUnitsAsync(h.Session, new[] { "SceneU1" }, "Full", CancellationToken.None);
             SeedPrior(h.Fixture);
+            Assert.That(h.Fixture.Store.MarkLaunched(Owner(h.Fixture), new ContentRetentionRoot("other-set", "other-revision", new string('b', 64)), Bootstrap), Is.EqualTo(ContentRootWriteStatus.Written));
             var lines = new List<string>();
             await PlayerUnitCacheStartup.ContinueAsync(new FirstScene(), h.Session, Settings(h.Fixture),
                 Data(h.Fixture), CancellationToken.None, lines.Add, _ => { });
@@ -70,6 +80,10 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(root.Revision, Is.EqualTo(F.Revision));
             Assert.That(root.Digest, Is.EqualTo(h.Fixture.IndexSha));
             Assert.That(root.LaunchedUnits, Is.EquivalentTo(Registered));
+            var other = h.Fixture.Store.Inspect().Roots.Single(x => x.Owner == Owner(h.Fixture) && x.Kind == ContentRootKind.Launch && x.ContentSet == "other-set");
+            Assert.That(other.Revision, Is.EqualTo("other-revision"));
+            Assert.That(other.Digest, Is.EqualTo(new string('b', 64)));
+            Assert.That(other.LaunchedUnits, Is.EquivalentTo(Bootstrap));
             Assert.That(lines, Has.Some.Contains("stage=MarkLaunched status=Written"));
         });
 
@@ -121,6 +135,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         [Test]
         public Task StartupTrim_KeepsEffectiveBudgetAndReportsProtectedCapacity() => H.WithAsync(async h =>
         {
+            await SeedSpeculative(h.Fixture);
             h.Start(Registered);
             var fixture = h.Fixture;
             var log = new List<string>();
@@ -132,7 +147,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(fixture.Store.Inspect().BudgetBytes, Is.EqualTo(1));
             Assert.That(Registered.All(unit => Directory.Exists(fixture.UnitRoot(unit))), Is.True);
             Assert.That(Directory.Exists(fixture.UnitRoot("u2")), Is.False);
-        });
+        }, acquire: new[] { "u1" });
 
         [Test]
         public Task StartupTrim_KeepsUndeterminedStagingAndReportsIt() => H.WithAsync(async h =>
@@ -194,6 +209,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         [TestCase(ContentRootWriteStatus.RecordUnreadable)]
         public Task RootNotWritten_SkipsTrimAndContinuesPrefetch(ContentRootWriteStatus status) => H.WithAsync(async h =>
         {
+            await SeedSpeculative(h.Fixture);
             h.Start(Bootstrap);
             SeedPrior(h.Fixture);
             var before = File.ReadAllBytes(Roots(h.Fixture));
@@ -219,7 +235,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(calls, Is.EqualTo(1));
             Assert.That(prefetches, Is.EqualTo(2));
             Assert.That(Directory.Exists(h.Fixture.UnitRoot("u2")), Is.False);
-        });
+        }, acquire: new[] { "u1" });
 
         [TestCase(false)]
         [TestCase(true)]
