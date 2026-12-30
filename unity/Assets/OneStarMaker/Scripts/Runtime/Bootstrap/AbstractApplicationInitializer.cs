@@ -581,7 +581,12 @@ namespace OneStarMaker.Runtime
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[AppInit] AfterSceneLoad failed at stage '{progress.Stage}': {ex}");
+                var classification = progress.Stage == "register-content-directory" &&
+                                     ex is ContentDirectoryException directoryException &&
+                                     directoryException.Code == ContentDirectoryFailureCode.InvalidConfiguration
+                    ? $" [ContentDirectoryException.Code={directoryException.Code}]"
+                    : string.Empty;
+                Debug.LogError($"[AppInit] AfterSceneLoad failed at stage '{progress.Stage}': {ex}{classification}");
                 await CleanupAfterStartupFailureAsync(progress, ex, useRequiredPlayerFileConfiguration, ct);
             }
             finally
