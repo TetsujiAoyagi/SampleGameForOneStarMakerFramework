@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 5、Phase B 出口の動作確認を反映、owner の凍結待ち）
+- status: `A`（A3 統合案 revision 6、最新レビュー反映、凍結記録待ち）
 - task: `s4-5c`
 - branch: `codex/s4-5c-player-cache`
 - implementation base commit: `c5bed5600d58bd177303e154fa95c8738988e0f1`
@@ -100,7 +100,7 @@ Windows の持ち主は `Application.dataPath` を `Path.GetFullPath` で絶対 
 
 ### 限定テスト
 
-起点 filter は次の完全 class 名の集合（各名を正規表現で escape し、class の後ろを `\.` で区切る）。影響 member 参照を追加確認する。Phase B の確認はこの起点までとし、test の起動可否は凍結時に確定。Phase C の限定 run は `tools/Harness/watch-unity-run.ps1 -Filter <集合> -WithGraphics -OutputRoot <空の出力先>`。最新 invocation の step・Unity の自然終了・XML の leaf 名と件数を照合する。
+起点 filter は次の完全 class 名の集合（各名を正規表現で escape し、class の後ろを `\.` で区切る）。影響 member 参照を追加確認する。B の通常確認では起点と影響範囲を確定し、限定テストの実行は C で行う。B で行う Unity の build・publish・Player 実行は後述の B 出口のケースに限る。Phase C の限定 run は `tools/Harness/watch-unity-run.ps1 -Filter <集合> -WithGraphics -OutputRoot <空の出力先>`。最新 invocation の step・Unity の自然終了・XML の leaf 名と件数を照合する。
 
 | AC | 判定必須の test（test 名は新規分の予定） |
 |---|---|
@@ -116,36 +116,44 @@ Windows の持ち主は `Application.dataPath` を `Path.GetFullPath` で絶対 
 
 ### Phase B の最後の限定動作確認
 
-実装と driver の準備が揃い、B の実装 head を固定した時点で、発見 C へ渡す前に Windows 実行担当が `BExitSmoke` を1回行う。owner の指定に基づく、このスライスの B 出口の限定経路。製品相当の `StandaloneWindows64-Player`・IL2CPP・Managed Stripping High・非 development の Playable と、単位起動の専用 cache を使う。
+実装と driver の準備が揃い、B の実装 head を固定した時点で、発見 C へ渡す前に Windows 実行担当が `BExitSmoke` を行う。このスライスに限る Phase B の運用確認の例外で、owner が凍結時に承認する。Unity 作業の要件は [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md)、実行前確認と既知の終了 stall は [Harness](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う。製品相当の `StandaloneWindows64-Player`・IL2CPP・Managed Stripping High・非 development の Playable と、単位起動の専用 cache を使う。
 
-1. 同じ B 実装 head の Playable と単位 revision が利用可能なら、build report・artifact の由来と設定を確認して再利用する。無ければ同じ head から既存の BuildPlayable と `spring-full` の publish を各1回に限って準備する。元の同梱 content はそのまま残し、単位起動の写しだけで空にする。短い path の Harness 専用 detached worktree で、準備込みは `tools/s45c-player-cache.ps1` の `-Only` に `BuildPlayable`、`CopyUnitPlayer`、`PublishA`、`BExitSmoke` を指定する。準備済みの同じ RunId の出力を使う時は `BExitSmoke` のみを指定する。
-2. 自動クリックは Title が表示された同じ Player に1回送り、PID・入力経路・その後の新しい `Start requested.` と、既存の要求ログを確認する。画面遷移の完了を待つ操作は含めない。
-3. 同じ起動で取得の body を途中で止め、対象 PID と停止した接続、現に生きている予約 ID と staging を照合してから、その Player に意図した強制終了を行う。Title の要求で先読みが取り消され予約が切り替わった場合は、停止直前の現在の予約を取り直して照合する。終了 signal の後、再起動や掃除の前に同じ予約 ID と staging が残ったかを記録する。後片付けの kill とは別の操作にする。
+1. 同じ B 実装 head の Playable と単位 revision が利用可能なら、build report・artifact の由来と設定を確認して再利用する。必要な場合は短い path の Harness 専用 detached worktree で、同じ head から既存の `BuildPlayable`、写しを作る `CopyUnitPlayer`、`spring-full` の A を publish する `PublishA` を各1回行える。元の同梱 content はそのまま残し、単位起動の写しだけで空にする。準備込みは `tools/s45c-player-cache.ps1` の `-Only` にこの3ケースと `BExitSmoke` を指定できる。準備済みの同じ RunId の出力を使う時は `BExitSmoke` のみを指定する。B で許可する追加の NUnit 実行は Explicit leaf `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.BExitSmoke` の完全修飾名による選択1件だけとする。
+2. network fixture は先読みの body を 1 byte 送って止め、`stall-start` と対象 Player が保持する予約 ID・staging を記録する。同じ Player の Title の Start に自動クリックを1回送り、新しい `Start requested.` と `supply wait units=… behindPrefetch=…` が同じ先読み batch を指すことを照合する。要求は進行中の先読みに並ぶ。
+3. body idle の既定 30 秒内に、同じ予約 ID と staging が生きていることを再確認し、保持 handle の Player を強制終了して終了 signal を確認する。操作と後片付けの kill は別に記録する。signal 確認後、再起動や掃除の前に、同じ `<id>.reservation.json` と `staging/<id>/` が残り、`<id>.lock` が `DeleteOnClose` で消えたことを確認する。この 30 秒は、製品の timeout より先に操作したことの確認に使う。
 
-B の実機操作は1起動にまとめ、確認は上の2点で区切る。使用した head・build 設定・PID・入力行・停止前後の予約と staging・期待との差を §6 に残す。観測が取れない場合は原因を記録し、検証支援や実装の不足が明らかなら発見 C へ渡す前に B へ戻す。時間上限の適否、再起動後の回収、容量・各 AC の判定は判定 C の既定経路で行う。B の観測は先行の動作確認で、判定 C の合否を代用しない。
+| B 出口の観測 | 次の扱い |
+|---|---|
+| 押下が要求として受理され、期限内の意図した kill 後に期待どおりの残骸を観測 | §6 に記録して発見 C に渡す。 |
+| `Start ignored` | Title には届いた。B で押下前の readiness と待機を直す。 |
+| 対応する Title のログがない | B で対象窓・入力・ログ採取を直す。同じ手順で到達を示せなければ A に戻して確認方法を見直す。 |
+| 期限超過、予約の生存や終了 signal の証拠不足、予約ファイルと staging は残るが終了後も lock が残る | 判定不能。B で fixture と観測を切り分ける。 |
+| 期限内の意図した kill は確認できたが、同じ予約ファイルか staging が残らない | 発見 C へ渡す前に A に戻し、AC3 の残骸と回収を立証する手順を見直す。 |
 
-準備の限定は Playable build と publish 各1回、動作確認は Player 1回。build 30 分・publish 10 分・操作と採取 5 分を、準備が必要な時の作業枠の目安とする。この時間は B で合否を付ける項目にせず、実費は次の実行を見積もる時に既存規則どおり計上する。Smoke build と正式の T3、全回帰はこの経路に含めない。
+通常は Player 1 回の起動で2点を確認する。観測手順の問題を直した場合は、記録を残し、同じ head の有効な artifact を使い、新しい run cache で追加の観測を1回だけ行える。新たな build・publish や追加の再試行が必要になれば、累積実費と見積りを添えて次の実行枠の承認を得る。B に戻した場合は通常の最大4サイクルに数える。使用した head・build 設定・PID・入力と先読みのログ・操作前後の予約と staging・lock・期待との差を §6 に残す。各検証の所要時間の検証、再起動後の回収、容量・各 AC の正式判定は判定 C で行う。
+
+B の作業枠は build と写し 30 分・publish 10 分・操作と採取 5 分の合計 **45 分**。中断分と再試行の実費もこの枠に含める。C の 175 分と合わせた承認上限は **220 分**。Smoke build、正式な T3 と T1、全回帰は B 出口の対象外。正式な T3 と T1 の実行範囲は以下に記す。
 
 ### Windows Player（T3、高コスト証拠）
 
-判定 C の Windows 実行担当が実施。短い path の Harness 専用 detached worktree を GO 候補 head に固定。案の起動口は `pwsh tools/s45c-player-cache.ps1 -RunId <新しいID> -Commit <head> -XRoot <登録済みcheckout>`。driver は `Scenario.psm1` の case だけを定義する。 `-DryRun`、`-Only` を備え、事前準備失敗・期限超過の後に後続を実行しない。S4-5b と同じ `6000.6.9f1`、`StandaloneWindows64-Player`、IL2CPP/High/非 development。通常経路で Playable の exe を 1 回 build、元を残して写しの同梱 content を空にする。 `spring-full` を 2 回 publish して互いに異なる revision A/B と索引 digest を得る。各ケースを固有の cache + loopback origin で隔離する。case 内で再起動を指示した時だけ同一 cache を再利用する。通常同梱は元の写し、smoke は既存方式の別出力。
+判定 C の Windows 実行担当が実施。短い path の Harness 専用 detached worktree を GO 候補 head に固定。案の起動口は `pwsh tools/s45c-player-cache.ps1 -RunId <新しいID> -Commit <head> -XRoot <登録済みcheckout>`。driver は `Scenario.psm1` の case だけを定義する。`-DryRun`、`-Only` を備え、事前準備失敗・期限超過の後に後続を実行しない。`-RunId` は Harness と server の両方で有効な 32 文字以内の ASCII `^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$` とし、Harness の予約名も拒否する。`s45c-b01` は受理し、`s45c_01` と `s45c.01` は `-DryRun` でも拒否し、実行時は build・publish 前に止める。同じ RunId を server に渡す。S4-5b と同じ `6000.6.9f1`、`StandaloneWindows64-Player`、IL2CPP/High/非 development。通常経路で Playable の exe を 1 回 build、元を残して写しの同梱 content を空にする。 `spring-full` を 2 回 publish して互いに異なる revision A/B と索引 digest を得る。各ケースを固有の cache + loopback origin で隔離する。case 内で再起動を指示した時だけ同一 cache を再利用する。通常同梱は元の写し、smoke は既存方式の別出力。
 
 | Case | 初期状態・操作・合否の観測 |
 |---|---|
 | LaunchRoots | 同じ Playable path と cache で A 成功 → B bootstrap が欠ける失敗 → 取得元を止めて A を明示起動 → B の組を取得して B の明示起動に成功。初期配置は既存の取得の口を使い、A が残る cache へ B の索引・bootstrap を段階的に準備する。S4-5c fixture は B の欠けを期待値として起動できること。A を再起動する前に、B が A の根を変えなかったことを照合する。A/B は同じ contentSet。毎回 Player の実 PID・起動時刻・選択と初回 Scene/登録ログ、`MarkLaunched` 結果、終了後の根と installed を採る。B 不足試行では `InvalidConfiguration` の bootstrap 検証失敗と当該試行の欠けを結び、失敗終了を確認する。B や別 revision が登録され、または Stable の証拠があれば不成立。 |
 | Pressure | 試行専用 cache に A/B、内容が特定できる回収候補と別所有者の根を準備。別 process の read lease は [S5-c2 の probe](../../tools/s5c2-cache-lease.ps1) を保持上限 720 秒で使う。実予約は Player の要求と別の identity の取得を既存の pin と `ContentAcquisition.AcquireAsync` で開始し、loopback の body 途中を停止して作る。停止を続けるのは Pressure fixture の保持側だけ。起動時回収と Title の最初の要求が失敗するまで、同じ lease と予約を保持する。大きい予算で準備し、lease と予約の ready 後に既存の予算操作で実効上限 L を設定してから Player を起動する。Player に渡す fallback は別値とし、L が効くことを立証する。要求側の組の事前判定が他 process の read lease の entry を回収可能に数えても、有効な根・実予約・残る管理データの量で L を超える構成を作る。lease／予約を解放して回収した後は、保護を継続する分と要求の追加分の合計が L 以下になることを原本で照合する。索引・manifest・receipt・marker の実際の管理量と当該要求の予約量も数える。生存不明の対照は予算測定を不成立にしうるため T1 の専用 case で観測する。起動時の回収の limit/used/holder、削除結果、lease と staging の前後を採る。起動時 `Trim` の完了行までは fixture 側で予約・staging のファイルを読み取るだけとし、store の観測 API による transaction を競合させない。初回押下の `Start requested.` の後の `kind=Request` と同じ batch の `Unit request failed` をつなぎ、`BudgetUnsatisfied` と対象の登録 0 件を確認する。押下前の `kind=Prefetch` の容量拒否は別の期待観測として保存する。拒否の直後にも保持側 process・同じ予約 ID の生存・予約量・staging を再確認する。試験側の解放 signal で lease を返し、保持用取得を caller token で取り消し、終了と予約解放を確認してから、同じ画面の再試行で登録・入場することを照合する。 |
-| RecoverClose / RecoverKill | 取得中の body 停止と残骸の記録を待ち、自分の Player の保持済み handle で閉窓／強制終了。各試行で終了を確認してから cache を観測。正常応答へ戻して同じ cache/Player のまま再起動 → 正規の要求で登録 → 終了 → 2 度目の再起動と要求で warm 再利用。比較は起動直前、起動時 `Trim` の完了を観測してから試験側が追加の応答を許す前、取得・登録後、最後の終了後。旧 process の予約・staging の識別子を同じ起動の `Trim` の `Deleted` 行と照合する。意図した kill は PID・起動時刻、操作時刻、直前の `stall-start` と予約 ID、保持 handle の終了 signal を後片付けの kill とは別レコードにする。fixture が同じ `-RunId` で server を起動し、専用の `StateDirectory/scenario-ready.json` を準備する。二度目の起動を挟んで同じ server に `GET /.scenario/<RunId>/ready` を1回ずつ送り、両方の 200 の記録が同じ log に在ることを確認する。該当単位の本体 GET 0 件をその区間で数え、対象単位の `alreadyInstalled`、全て cache hit した batch の `deliveredBytes=0` と登録成功も照合する。 |
+| RecoverClose / RecoverKill | body を 1 byte 送った `stall-start` と予約 ID・staging を記録する。操作直前に同じ予約と staging の生存を確認し、既定の body idle 30 秒内に、自分の Player の保持済み handle に閉窓／強制終了を行う。強制終了の終了 signal も同じ期限内で確認し、再起動や掃除の前に同じ予約ファイルと staging の残存、lock の消失を観測する。閉窓の終了は自然終了の exit 0 を採る。期限や操作直前の生存を立証できない試行は AC3 の証拠に採用しない。正常応答へ戻して同じ cache/Player のまま再起動 → 正規の要求で登録 → 終了 → 2 度目の再起動と要求で warm 再利用。比較は起動直前、起動時 `Trim` の完了を観測してから試験側が追加の応答を許す前、取得・登録後、最後の終了後。旧 process の予約・staging の識別子を同じ起動の `Trim` の `Deleted` 行と照合する。意図した kill は PID・起動時刻、操作時刻、直前の `stall-start` と予約 ID、保持 handle の終了 signal を後片付けの kill とは別レコードにする。fixture が同じ `-RunId` で server を起動し、専用の `StateDirectory/scenario-ready.json` を準備する。二度目の起動を挟んで同じ server に `GET /.scenario/<RunId>/ready` を1回ずつ送り、両方の 200 の記録が同じ log に在ることを確認する。該当単位の本体 GET 0 件をその区間で数え、対象単位の `alreadyInstalled`、全て cache hit した batch の `deliveredBytes=0` と登録成功も照合する。 |
 | 通常起動・smoke | S4-5b の LaunchPlayable / LaunchSmoke の起動口で、同梱は初回 Scene とその後60秒以上の生存、smoke は完了 receipt、両方は自然終了の exit 0 を確認する。同じ head の LaunchRoots の正例で実際に出た Player 用の根更新・起動時回収の行を、各対照の起動から終了までの完全な log で検索し、0 件を確認する。既存の Editor Play は T1 で分岐の対照を取る。 |
 
 Pressure の保持用取得は同じ Unity batch の fixture の `Task.Run` で開始し、通知・取消・解放が test の Unity main thread の同期待ちに依存しないようにする。保持用の origin にだけ既存 internal の `IndexedContentOrigin.Http` の response 30 秒・body idle 720 秒を渡し、case 上限 600 秒以内に明示取消する。Player と RecoverClose / RecoverKill は既存の HTTP 期限を使う。予約が最初の拒否より先に消えた試行は AC2 の証拠に採用しない。例外時も自分の取得を取り消し、helper へ解放 signal を送り、保持した process の終了を確認する。期限延長で batch や Player の起動回数は増えない。
 
 warm 再利用の観測区間は server の `requests.jsonl` と同じ server の標準エラーを保存する。append 失敗ログの原行から対象の本体 GET が確認できた場合は不成立。記録の欠落を復元できない場合は判定不能とし、前後の目印 GET だけで本体 GET 0 件を成立扱いにしない。
 
-Title の開始は C の実行担当が同じ Windows desktop の当該 Player だけを対象に自動操作する。試験用に固定した窓サイズで Title と Start の位置を確認し、保持した process の PID・主窓と foreground、クリック位置のウィンドウの所有 PID を照合して Win32 入力を 1 回送る。`Start requested.` の新規行と、その後の失敗／到達を操作の成否に使う。再押下は前の `Start blocked` と lease／予約の解放確認後に行う。対象を照合できない時は入力を送らず停止する。
+Title の開始は B 出口と C の各実行担当が同じ Windows desktop の当該 Player だけを対象に自動操作する。試験用に固定した窓サイズで Title と Start の位置を確認し、保持した process の PID・主窓と foreground、クリック位置のウィンドウの所有 PID を照合して Win32 入力を 1 回送る。`Start requested.` の新規行と、その後の失敗／到達を操作の成否に使う。再押下は前の `Start blocked` と lease／予約の解放確認後に行う。対象を照合できない時は入力を送らず停止する。
 
 既存実績は [S4-5b の Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) と S5-c2。既存 `PlayerProcessRun.RequestClose` は PID に対応する主窓へ `WM_CLOSE` を post する。正常閉窓に Mono の `Process.CloseMainWindow` は使わない。強制終了は `PlayerUnitEndToEndTests` の既存の保持 process の `Kill` と終了待ちを、故障を入れる操作として使う。Win32 入力と強制終了の操作経路は、まず B の最後の限定動作確認で試す。判定 C では Pressure の最初の押下を同じ起動内の疎通点にし、同じ窓で新規の start 行を確認してから後続操作に進む。ルート・実行権限・観測の疎通が成立しなければ、該当 AC は判定不能とし、消費した実行時間と原記録を残して §2 の扱いに従う。人間の操作・目視を受け入れ条件にしない。
 
-実行上限案。既存の S4-5b は単位起動の準備と launch を別々の Unity batch で実行した。今回の driver は各 case の fixture 準備と起動を 1 つの `Invoke-ScenarioTests` にまとめる。case 内の Player は順番に起動・終了し、複数回の launch を 1 leaf で実行する。判定には leaf の `Passed` と、各起動・各段の終端原記録の両方を照合する。CopyUnitPlayer はファイルの写しだけなので batch を起動せず、BuildPlayable の上限に含める。
+実行上限。既存の S4-5b は単位起動の準備と launch を別々の Unity batch で実行した。今回の driver は各 case の fixture 準備と起動を 1 つの `Invoke-ScenarioTests` にまとめる。case 内の Player は順番に起動・終了し、複数回の launch を 1 leaf で実行する。判定には leaf の `Passed` と、各起動・各段の終端原記録の両方を照合する。CopyUnitPlayer はファイルの写しだけなので batch を起動せず、BuildPlayable の上限に含める。
 
 | 判定 C の集合 | Unity batch | Player 起動 | 上限（分） | 直近の参照実績と上限の範囲 |
 |---|---:|---:|---:|---|
@@ -160,7 +168,7 @@ Title の開始は C の実行担当が同じ Windows desktop の当該 Player �
 | LaunchSmoke | 1 | 1 | 4 | S4-5b の Player 自然終了は 3.62 秒。Unity batch 立ち上げ・receipt 照合・終端を含む。 |
 | **T3 1 巡** | **10** | **13** | **130** | 起動・疎通・回復の 6 case は 55 分。成功分と失敗・中断分を同じ巡に計上する。 |
 
-S4-5b（c26c）の秒数は Player 内の区間で、今回の batch 全体の計時は未取得。T1 は限定集合 1 回 15 分、patch は 3 件各 10 分。判定 C の合計案は 175 分。起動前には直近 5 回までの同条件の実行記録と比較し、計画または実測の長い方で一巡を見積もる。承認上限を超える見込みなら着手前に更新を得る。60 分以上の T3 は owner の凍結時の承認を得た一巡だけを対象とする。S4-5b の c26c の build 終了 stall は当該 run 限定の判断。今回の build は保持 process handle の signal と自然終了を確認する。直前に `Win32_Process` を確認し、他の Unity・Player・build、順番待ちや重い process と重ねず、終了を確認して枠を解放する。詳細は [Harness の scenario](../../tools/Harness/README.md#実機の検証の-scenario) と [既知の Unity 終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。
+S4-5b（c26c）の秒数は Player 内の区間で、今回の batch 全体の計時は未取得。T1 は限定集合 1 回 15 分、patch は 3 件各 10 分。判定 C の承認上限は 175 分で、B 出口の 45 分と合わせて 220 分。起動前には直近 5 回までの同条件の実行記録と比較し、計画または実測の長い方で一巡を見積もる。承認上限を超える見込みなら着手前に更新を得る。60 分以上の T3 は owner の凍結時の承認を得た一巡だけを対象とする。S4-5b の c26c の build 終了 stall は当該 run 限定の判断。今回の build は保持 process handle の signal と自然終了を確認する。直前に `Win32_Process` を確認し、他の Unity・Player・build、順番待ちや重い process と重ねず、終了を確認して枠を解放する。詳細は [Harness の scenario](../../tools/Harness/README.md#実機の検証の-scenario) と [既知の Unity 終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。
 
 ### 判定 C で確認する範囲
 
@@ -178,8 +186,10 @@ S4-5b（c26c）の秒数は Player 内の区間で、今回の batch 全体の�
 |---|---|---|---|
 | B 不足時の起動（AC1） | B の bootstrap 不足と一致する検証段で終了し、A の根が同一。 | A の根が変わる、B が登録・到達する、別 revision に切り替わる。 | 別の原因で起動失敗、欠け・終了の記録が不足、観測の期限超過。 |
 | 成功根（AC1） | 対象起動の `Written` と、実際の根の revision・digest・単位が一致。 | `Written` の内容と根の不一致、対象外の単位や起動の根の更新。 | 書き込み状態や実物を観測できない、環境要因で `Busy`。 |
+| Pressure の起動時回収（AC2） | `Trim` 完了時の used・limit・holder と削除結果が、事前に積算した管理量・予約量・実効上限・保持主体と一致し、削除が回収可能な entry に限られる。 | 前提を観測した上で used・limit・holder または対象に不一致がある、保持対象を削除した。 | 終端が欠ける、`usage-unknown`、または保持対象の観測に `Busy` があり、独立した反証もない。 |
 | Title の押下と Pressure（AC2） | `Start requested.` に続く同一要求 batch が容量不足で終わり、同じ予約が生存し、解放後の再押下で登録。 | 要求と保護を観測できているのに期待と異なる容量判定、登録または破壊。 | `Start requested.` が無い、`Start ignored` のみ、要求の終端や実予約の生存が未確認。 |
-| 強制終了と回収、warm 再起動（AC3） | 意図した kill 後に同じ予約の残骸が確認でき、再起動の `Trim` で消え、再取得・登録の後に上記の二重の証拠で warm 再利用を確認。 | 回収完了後にも旧残骸が残る、生きた予約が消える、取得・検証済みの対象単位の本体を取り直すなどの反証がある。 | kill の種別・終了を確認できない、終了直後に同じ残骸が確認できない、回収行や HTTP/Player の観測が欠ける。 |
+| 閉窓と回収、warm 再起動（AC3） | 生きた予約に対応する Player への `WM_CLOSE` 送信と自然終了 exit 0 を確認。旧残骸は終了時に消えているか、次回起動の `Trim` で消え、再取得・登録と warm 再利用の証拠が揃う。 | 有効な送信と前提を確認した上で、自然終了が exit 0 以外、製品側の終了条件の違反、旧残骸の回収漏れ、warm 時の本体再 GET などの反証がある。 | 送信・自然終了・回収を観測できない、後片付けの kill の記録しかない、または HTTP/Player の観測が欠ける。 |
+| 強制終了と回収、warm 再起動（AC3） | 期限内の意図した kill 後に同じ予約ファイルと staging の残存および lock の消失を確認でき、再起動の `Trim` で消え、再取得・登録の後に上記の二重の証拠で warm 再利用を確認。 | 回収完了後にも旧残骸が残る、生きた予約が消える、取得・検証済みの対象単位の本体を取り直すなどの反証がある。 | kill の種別・終了を確認できない、終了直後に同じ残骸が確認できない、回収行や HTTP/Player の観測が欠ける。 |
 | 同梱・smoke の対照（AC4） | 所定の到達・生存／receipt・自然終了と LaunchRoots の正例が揃い、完全な log で新規行が 0 件。 | 条件外で起動時回収・根更新が発生、または製品が要求された経路で失敗したことを観測。 | 対象 log、正例、所定の到達または終了を観測しきれない。 |
 
 ### 判定と引渡し
@@ -257,9 +267,21 @@ A2 は互いの所見を渡さず、新規 Codex session 3 件（GPT-6 系、Ope
 
 owner の追加指示を revision 5 に反映した。Title 自動クリックと強制終了直後の残骸は、Phase C の前に B 実装 head の Playable で軽く確認する。製品相当の IL2CPP はその実行条件に置き、時間上限の検証と正式な判定は Phase C に残す。この変更は動作確認の時期と限定経路の指定で、各 AC の条件と証拠の読み方は維持する。
 
+### 5.6 外部計画レビュー第4巡の採否
+
+[PR #388 の review 6554364572](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#pullrequestreview-6554364572) の5件を revision 6 に採用した。
+
+| 指摘 | 採用内容 |
+|---|---|
+| [B 出口の許可範囲](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093542547) | 1 スライスの例外として準備3ケースと Explicit leaf 1件を固定。B 45 分、C 175 分、合計 220 分。 |
+| [先読みと操作時の生存](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093542557) | 現行 `ContentUnitSupply` は Title の要求を先読みに並べる。B で同じ先読み batch と予約を照合し、C の RecoverClose / RecoverKill にも操作直前の生存と既定の body idle の前提を明記。 |
+| [残骸の期待値と分岐](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093542563) | 予約と staging の残存、lock の消失を固定。観測手順を直した場合の再試行を制限し、有効な kill 後に残骸が得られなければ A に戻る。 |
+| [Pressure と閉窓の判定](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093542571) | 起動時 `Trim` と自然終了・閉窓後の回収の成立、不成立、判定不能を個別に定義。 |
+| [RunId の事前検査](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/388#discussion_r5093542580) | Harness と server の共通形式と予約名を整理し、`-DryRun` および build・publish の前に検査。 |
+
 ## 6. Phase B 実装結果・動作確認
 
-未到達。B の出口で §5 の「Phase B の最後の限定動作確認」を行い、Title 自動クリックの到達と強制終了直後の残骸について、同じ実装 head の製品相当 IL2CPP Player での生の観測と期待との差を記録する。発見 C へは実装 head・driver・この観測の所在を渡す。時間上限と全 AC の正式判定は §7 と evidence に残す。
+未到達。B の出口で §5 の「Phase B の最後の限定動作確認」を行い、Title 自動クリックの到達と強制終了直後の残骸について、同じ実装 head の製品相当 IL2CPP Player での生の観測、期待との差、試行回数と実費を記録する。発見 C へは実装 head・driver・この観測の所在を渡す。時間上限と全 AC の正式判定は §7 と evidence に残す。
 
 ## 7. Phase C
 
