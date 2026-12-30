@@ -636,6 +636,48 @@ Invoke-Case 'AC5 git 手元で編集した LFS のファイルを、実体が無
     foreach ($command in Get-ShownCommand $result) { Invoke-Shown $command }; Assert ((Get-WorkState $out git).Paths[$path] -ceq (Get-Sha256 $case.Material[$path])) '実体が戻らない'
 }
 
+# 実体は取得元に在るのに、pointer の文が標準の形でない物。git-lfs は標準の形に直して置くので、実体が入っていても、いなくても、変更に見える。
+$pointerForms = [ordered]@{ 'art/hawser.psd' = { param($Text) $Text.Replace('git-lfs.github.com', 'hawser.github.com') }; 'art/open.psd' = { param($Text) $Text.TrimEnd("`n") }; 'art/crlf.psd' = { param($Text) $Text.Replace("`n", "`r`n") }; 'art/media.psd' = { param($Text) $Text.Replace('https://git-lfs.github.com/spec/v1', 'http://git-media.io/v/2') } }
+function New-PointerCase {
+    $case = New-UpdateCase git ($basic + @($pointerForms.Keys) + 'art/std.psd') $old; Publish-Origin $case $null ($old + 'art/'); $file = Join-Path $case.Folder 'pointer'
+    foreach ($path in $pointerForms.Keys) {
+        [IO.File]::WriteAllText($file, (& $pointerForms[$path] (Git $case.Seed @('cat-file', 'blob', "HEAD:$path")))); $object = (Git $case.Seed @('hash-object', '-w', '--no-filters', $file)).Trim()
+        $null = Git $case.Seed @('update-index', '--cacheinfo', "100644,$object,$path")
+    }
+    $null = Git $case.Seed @('commit', '-q', '-m', 'pointers'); $null = Git $case.Seed @('push', '-q', 'origin', 'main'); Sync-Work $case; $case
+}
+function Get-StandardPointer { param($Case, [string]$Path) "version https://git-lfs.github.com/spec/v1`noid sha256:$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Case.Material[$Path])).ToLowerInvariant())`nsize 700`n" }
+# 標準の形でない物の、変更に見える行だけを除いて比べる。
+function Assert-PointerState { param($Before, [string[]]$Added, [string]$Message) $after = Get-WorkState $case.Out git; $after.Status = @($after.Status | Where-Object { $_ -cnotin @($pointerForms.Keys | ForEach-Object { " M $_" }) }); Assert-WorkState $Before $after (Get-Hash $case $Added) $Message }
+
+Invoke-Case 'AC5 git 標準の形でない pointer でも、LFS の実体の欠けを毎回見つける' -Judged {
+    $case = New-PointerCase; $out = $case.Out; $all = @($pointerForms.Keys) + 'art/std.psd'; $before = Get-WorkState $out git
+    Enter-Check '実体が無い'; $result = Invoke-Update $case -Environment @{ GIT_LFS_SKIP_SMUDGE = '1' }
+    foreach ($try in 1, 2, 3) {
+        Assert ($result.ExitCode -ne 0 -and $result.Err -match 'LFS の実体が入っていません') "$try 回目: $($result.ExitCode) $($result.Err)"
+        Assert-Set $all @([regex]::Match($result.Err, '(?<=LFS の実体が入っていません: )[^。]*').Value -split '、') "$try 回目に名指しした物"
+        # 標準の形を登録しても、commit 済みの物と同じ実体の欠けである。
+        if ($try -eq 2) { Enter-Setup '登録する'; $null = Git $out @('add', 'art/hawser.psd'); Assert ((Get-WorkState $out git).Status -ccontains 'M  art/hawser.psd') '準備: 登録されていない'; Enter-Check '登録した後' }
+        if ($try -lt 3) { $result = Invoke-Update $case }
+    }
+    foreach ($command in Get-ShownCommand $result) { Invoke-Shown $command }; $null = Git $out @('reset', '-q')
+    foreach ($try in 1, 2) { $result = Invoke-Update $case; Assert-Success $result; Assert-PointerState $before $all "直した後 $try" }
+    # 目に見える編集は、文を変えただけでも、欠けと読まない。
+    Enter-Setup '文の編集'; Write-Content $out 'art/open.psd' ([Text.Encoding]::UTF8.GetBytes((Get-StandardPointer $case 'art/open.psd').Replace('size 700', 'size 701'))); $edited = Get-WorkState $out git
+    Enter-Check '編集を欠けと読まない'; Assert-Success (Invoke-Update $case); Assert-WorkState $edited (Get-WorkState $out git)
+}
+
+Invoke-Case 'AC1 git 標準の形でない pointer でも、LFS の実体が入れば成功する' -Judged {
+    $case = New-PointerCase; $out = $case.Out; $all = @($pointerForms.Keys) + 'art/std.psd'; $before = Get-WorkState $out git
+    $placed = Join-Path $case.Folder 'placed'; Copy-Item -LiteralPath $out -Destination $placed -Recurse -Force
+    Enter-Check '足す'; $result = Invoke-Update $case; Assert-Success $result; Assert-Set $all (Get-Section $result '足したファイル: \d+ 件') '足したファイルの表示'; Assert-PointerState $before $all '足した後'
+    $result = Invoke-Update $case; Assert-Success $result; Assert-PointerState $before $all '2 回目'
+    # 途中で止まった回が置いた物。実体なら、中身が同じ物として通る。文のままなら、案内のとおりに戻すと通る。
+    Enter-Setup '置きかけ'; Write-Content $placed 'art/hawser.psd' $case.Material['art/hawser.psd']; Write-Content $placed 'art/crlf.psd' ([Text.Encoding]::UTF8.GetBytes((Get-StandardPointer $case 'art/crlf.psd'))); foreach ($path in 'art/hawser.psd', 'art/crlf.psd') { $null = Git $placed @('cat-file', 'blob', "HEAD:$path") }; $null = Git $placed @('status')
+    $result = Assert-Refused $case 'art/crlf\.psd : 中身の違う' @() $placed; $commands = @(Get-ShownCommand $result); Assert ($commands.Count -eq 1) "戻す案内: $($result.Err)"; Invoke-Shown $commands[0]
+    $case.Out = $placed; $result = Invoke-Update $case; Assert-Success $result; Assert-PointerState $before $all '置きかけを直した後'
+}
+
 Invoke-Case 'AC5 git 取得元に届かない・LFS の実体が無い・1 個が書けない' -Judged {
     $case = New-UpdateCase git $basic $old; $out = $case.Out; Publish-Origin $case $null $new; Sync-Work $case
     # 範囲の外の、失敗の時に Git が消し得る物。commit 済み、staged だけ、改名の先、足す位置の同じ中身の物。
