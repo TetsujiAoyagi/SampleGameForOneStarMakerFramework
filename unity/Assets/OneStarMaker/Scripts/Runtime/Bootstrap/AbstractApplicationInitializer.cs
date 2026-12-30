@@ -315,6 +315,9 @@ namespace OneStarMaker.Runtime
                 LogDebugSocketBootstrapStatus(_config);
                 services.LoggerFactory = CreateLoggerFactory(services.DebugSocket?.RealtimeStream);
                 KeepServicesAttached(services);
+                // host は logger より先に作るので、ここで結ぶ。hook の中で ReleaseAll が走ると host は null になるが、
+                // その時も次の hook までは進むので、ここでは投げない。
+                services.UpdateSystemHost?.Coordinator.SetLogger(services.LoggerFactory.CreateLogger<UpdateCoordinator>());
                 if (invalidTelemetryLevel)
                 {
                     services.LoggerFactory.CreateLogger<AbstractApplicationInitializer>()

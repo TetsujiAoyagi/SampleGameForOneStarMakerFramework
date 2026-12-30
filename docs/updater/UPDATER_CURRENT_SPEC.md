@@ -89,6 +89,34 @@ Updater は次の 3 つを一体で扱います。
 - `ApplyStructuralChanges()`
   - 登録、解除、並び替え要求を owner thread で確定する
 
+### 例外の扱い
+
+managed element の `OnElementUpdate` / `OnElementLateUpdate` が投げた例外は、種類によらず、その element の中に留めます。
+同じ layer の後続の element、後の layer、`ApplyMainThreadChanges()`、`ApplyStructuralChanges()` は同じフレームで続きます。
+
+- 捕まえるのは、既定の backend `SequentialUpdateExecutionBackend` の element 1 件の呼び出しです。`UpdateCoordinator` と `UpdateLayer` は捕まえません。managed element を実行する backend を別に作るなら、その backend が element ごとに例外を隔離する責任を持ちます。
+- 例外 1 回につき、Unity のログ（`Debug.LogError`）と `ILogger<UpdateCoordinator>` へ 1 件ずつ出します。どちらも element の型、handle（`slot:generation`）、phase、layer、frame と例外を含みます。間引かないので、毎フレーム投げる element は毎フレーム記録されます。
+  - Unity のログへ直接出すのは、[Architecture 10.7](../../unity/Assets/Docs/Architecture/10-coding-rules.md#107-ログ) の「`Debug.LogError` を直接使用しない」の例外です。`ILogger` の出力は Console と Player.log に出ないので、`ILogger` だけにすると失敗が開発者の手元と Unity の test から見えなくなります。
+  - `ILogger` は `UpdateCoordinator.SetLogger(...)` で結びます。製品の起動では、logger factory を作った直後に結びます。結ぶ前と、logger factory の破棄の後の例外は、Unity のログだけを保証します。
+  - 記録の失敗（logger が投げる、例外の情報を読めない、handle を取れない）でも、後続の element は止まりません。handle を取れない時は `handle=unknown index=<batch 内の位置>` と出します。
+  - `ILogger` の先の formatter は例外を logger の worker で読み、そこで投げると行が丸ごと消えます。元の例外の object を渡すのは、`InnerException` の連なりのどれも `Message`・`StackTrace`・`ToString()` を override していない時（連なりは 32 段まで）だけです。他の例外（`ArgumentException` など、override を持つ BCL の例外を含む）は、element を実行した thread で読んだ文字列だけを持つ代わりの例外にして渡します。
+    - JSON の `Exception.Name` は代わりの例外の型になり、元の型名は `Exception.Message` の先頭に入ります。33 段目からは省き、省いた印を `Message` に付けます。
+    - Unity のログと、代わりの例外の `ToString()` は、元の `ToString()` の全文です。それを読めない時だけ、読めた部分（型名、`Message`、`StackTrace`）をつなげた文字列になります。一番外側と内側の例外が合わせて 256 件を超える時は、全文を作ると stack が溢れうるので元の `ToString()` と override された `Message`・`StackTrace` を呼ばず、どちらの記録も 32 段で切った写しから作ります。
+- 投げた element は止めず、登録も外しません。同じフレームの LateUpdate も次のフレームも呼びます。
+- 続ける事は、状態の整合の保証ではありません。投げた element は、途中までの変更を持ったまま次に呼ばれます。失敗の後に続けてはいけない element は、自分で例外を捕まえて止まってください。
+
+次の例外は留めず、呼び出し元へ伝播します: `OnElementStart`、native pipeline の実行、main-thread apply、構造変更の適用、backend へ渡した batch の誤り（不正な phase、null の要素、要素のリストが投げる例外）。
+`OnElementStart` が投げると、同じ回の残りの活性化と、そのフレームの `RunUpdate(...)` は走りません。
+
+既知の限界:
+
+- 例外の `ToString()` が空の文字列を返すと、Unity のログは識別の行だけになり、例外の型名は出ません。
+- 件数を数えるのは `InnerException` と `AggregateException` の内側だけです。`ArgumentOutOfRangeException.ActualValue` に入れた例外や、override した `ToString()` が自分で深く再帰する例外は数えないので、極端に深いと stack が溢れます。
+- `AggregateException` を何重にも入れ子にすると、256 件の内側でも全文を作る時間が急に伸びます（Unity 同梱の Mono 単体で、128 段は約 1 秒、200 段は 5 秒以上）。その間フレームは止まりますが、後続の element は同じフレームで走ります。
+
+例外が無いフレームは managed heap を確保しません。
+これを見る test は `ProfilerRecorder` の `GC.Alloc` で数え、先に陽性対照で確保を検出できる事を確かめます。`GC.GetAllocatedBytesForCurrentThread` は、Unity 同梱の Mono（6000.6.9f1）で 4 MB を確保しても差が 0 だったので（2026-12-30）、確保が無い事の確認に使いません。
+
 ## データモデル
 
 ### `UpdateLayer`
@@ -216,6 +244,7 @@ native 側は直接 Unity オブジェクトへ触れず、apply 要求を publi
 - `RunLateUpdate(...)`
 - `ApplyMainThreadChanges()`
 - `ApplyStructuralChanges()`
+- `SetLogger(ILogger<UpdateCoordinator> logger)`
 
 ### `UpdateSystemRuntime`
 
