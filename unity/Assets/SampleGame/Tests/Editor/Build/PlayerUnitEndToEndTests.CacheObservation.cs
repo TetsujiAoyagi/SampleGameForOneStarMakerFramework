@@ -22,6 +22,7 @@ namespace SampleGame.Tests.Editor.Build
                 LockPath = StagingPath + ContentStagingReservation.LockSuffix;
                 RecordHash = Hash(recordPath);
                 Bytes = record.bytes;
+                Intent = record.intent;
             }
 
             internal string Id { get; }
@@ -30,6 +31,7 @@ namespace SampleGame.Tests.Editor.Build
             internal string LockPath { get; }
             internal string RecordHash { get; }
             internal long Bytes { get; }
+            internal string Intent { get; }
         }
 
         private static Reservation? FindReservation(Preparation input, string identity)
@@ -63,7 +65,7 @@ namespace SampleGame.Tests.Editor.Build
                 Directory.EnumerateFileSystemEntries(lockDirectory).Contains(reservation.LockPath, StringComparer.OrdinalIgnoreCase);
             var liveness = ContentStagingReservation.Probe(reservation.LockPath);
             File.WriteAllText(Path.Combine(run.CaseDirectory, stage + ".txt"),
-                $"{Now()} pid={run.Process.Id} reservation={reservation.Id} bytes={reservation.Bytes} " +
+                $"{Now()} pid={run.Process.Id} reservation={reservation.Id} bytes={reservation.Bytes} intent={reservation.Intent} " +
                 $"record={hasRecord} hash={(hasRecord ? Hash(reservation.RecordPath) : "-")} " +
                 $"staging={hasStaging} lock={hasLock} liveness={liveness}");
             if (hasRecord) File.Copy(reservation.RecordPath, Path.Combine(run.CaseDirectory, stage + ".reservation.json"));

@@ -231,6 +231,7 @@ namespace SampleGame.Tests.Editor.Build
             File.WriteAllText(Path.Combine(run.CaseDirectory, "stall-start.json"), stall.raw);
             var reservation = FindReservation(input, input.identity);
             Assert.That(reservation, Is.Not.Null, "No live reservation for the stalled unit.");
+            Assert.That(reservation!.Intent, Is.EqualTo(nameof(ContentAcquisitionIntent.Speculative)));
             SaveReservation(run, "stall-observed", reservation!);
 
             ClickAndWaitForPrefetch(input, run, stallAt);
@@ -270,20 +271,23 @@ namespace SampleGame.Tests.Editor.Build
         private static void ClickAndWaitForPrefetch(Preparation input, PlayerProcessRun run, DateTime stallAt)
         {
             var mark = CompletePlayerLog(run.LogText);
-            var active = Regex.Matches(mark, @"\[ContentUnits\] supply start batch=(\d+) kind=Prefetch units=([^\s]+)")
-                .Cast<Match>().LastOrDefault(m => m.Groups[2].Value.Split(',').Contains(input.unit));
-            Assert.That(active, Is.Not.Null, "No prefetch batch for the stalled unit.");
-            var batch = active!.Groups[1].Value;
-            var units = active.Groups[2].Value;
-            var ended = new Regex(@"\[ContentUnits\] supply batch=" + Regex.Escape(batch) + @" kind=Prefetch\b");
-            Assert.That(ended.IsMatch(mark), Is.False, "The target batch already ended before the click.");
+            // Prefetch has no start line. The worker runs one speculative batch at a time and
+            // tries each unit at most once. The stalled live reservation identifies that batch.
+            var ended = new Regex(@"\[ContentUnits\] supply batch=\d+ kind=Prefetch units=" + Regex.Escape(input.unit) + @"\s");
+            Assert.That(ended.IsMatch(mark), Is.False, "The stalled unit's prefetch already ended before the click.");
             var click = ClickTitle(run, Remaining(stallAt, BodyIdleSeconds));
             WaitForAcceptedStart(run, click, Remaining(stallAt, BodyIdleSeconds));
-            Assert.That(run.WaitUntil(() => run.LogText.Length >= mark.Length &&
-                Regex.IsMatch(run.LogText.Substring(mark.Length), Regex.Escape(SupplyWait) + Regex.Escape(input.unit) +
-                    @" behindPrefetch=" + Regex.Escape(units) + @"(?:\s|$)"),
+            var waitPattern = new Regex(Regex.Escape(SupplyWait) + @"\S+ behindPrefetch=" + Regex.Escape(input.unit) + @"(?:\s|$)");
+            Match? wait = null;
+            Assert.That(run.WaitUntil(() =>
+            {
+                if (run.LogText.Length < mark.Length) return false;
+                var current = CompletePlayerLog(run.LogText).Substring(mark.Length);
+                wait = waitPattern.Match(current);
+                return wait.Success && !ended.IsMatch(current.Substring(0, wait.Index));
+            },
                 Remaining(stallAt, BodyIdleSeconds), "request-behind-prefetch"), Is.True, "Start did not join the stalled prefetch.");
-            File.WriteAllText(Path.Combine(run.CaseDirectory, "prefetch-match.txt"), $"{Now()} batch={batch} units={units}\n{active.Value}");
+            File.WriteAllText(Path.Combine(run.CaseDirectory, "prefetch-match.txt"), $"{Now()} unit={input.unit}\n{wait!.Value.TrimEnd()}");
         }
 
         private static void WaitForAcceptedStart(PlayerProcessRun run, DateTime click, TimeSpan limit)
@@ -306,7 +310,9 @@ namespace SampleGame.Tests.Editor.Build
         {
             var click = ClickTitle(run, TimeSpan.FromSeconds(10));
             WaitForAcceptedStart(run, click, TimeSpan.FromSeconds(10));
-            Assert.That(run.WaitForLine(Ready, TimeSpan.FromSeconds(120), "entry-ready"), Is.True);
+            var log = Path.Combine(Required("PLAYER"), KindCases.LocalDirectoryName, "Log");
+            Assert.That(WaitForGameLine(run, log, Ready, click, 120, "entry-ready", out var entry, out _), Is.True);
+            WriteReadinessRecord(run, "entry-ready", entry!);
             Assert.That(Directory.Exists(Path.Combine(input.cache, "installed", Set, input.identity)), Is.True);
             RequestReadinessClose(run);
             Assert.That(run.WaitForExit(TimeSpan.FromSeconds(30), "natural-exit"), Is.True);
