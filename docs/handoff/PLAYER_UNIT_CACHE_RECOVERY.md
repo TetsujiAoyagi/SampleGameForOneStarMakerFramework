@@ -3,20 +3,20 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 6、最新レビュー反映、凍結記録待ち）
+- status: `A` 完了（A3 revision 6 凍結済み、次の担当は Phase B）
 - task: `s4-5c`
 - branch: `codex/s4-5c-player-cache`
 - implementation base commit: `c5bed5600d58bd177303e154fa95c8738988e0f1`
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner（依頼者）の 2026-12-30 の指示「それ終わったら凍結しよ」に基づき、§5.6 の5件を反映した revision 6 を凍結。B 出口に限り §5 の `BuildPlayable`・`CopyUnitPlayer`・`PublishA` と完全修飾名 `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.BExitSmoke` の Explicit leaf を許可する。B 出口 45 分、判定 C 175 分の合計上限 220 分を承認範囲に含める。実機観測は B/C で取得する。
 - risk: `high`（永続する保持の所有者、別 process と並行する回収、アプリ起動の寿命）
 - owner: root
 - created: 2026-12-30
 - expires: 2027-02-28 または Phase D の harvest
 - harvest to: [起動契約 §4.7](../../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[cache 契約](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player 実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)、親 program §8。要求側の容量不足で保持主体と `required`／`available` の値を読めるようにする後続入力は、Phase D で [親 program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U11 (n) に追記する。
-- Phase A snapshot: 未生成。A2 は固定 base と HANDOFF copy（目的レビューは目的・利用者の原文）。凍結時は tracked HANDOFF を固定し、Git 外の補助入力の有無を記録する。
+- Phase A snapshot: 本 HANDOFF の A3 revision 6 凍結コミット。固定 SHA は PR #388 の状態ブロックと B への引継ぎで渡す。A3 の凍結入力に Git 外の補助ファイルはない。A2 の入力と結果は §5.1。
 - Phase B result snapshot / 判定 evidence bundle / C' blind bundle: 未生成。C/C' 用の受け渡しは §5。
-- 引継ぎ票: 統合案 revision 5 の owner による凍結判断。前の revision の回収範囲は §2、Phase B 出口の限定確認と判定 C の実行範囲は §5 で確認する。B 開始の入力は owner の凍結を記録した HANDOFF の固定 SHA。B の最後に Title 自動クリックと強制終了後の残骸を1回の Player 起動で確認し、§6 の観測を持って発見 C へ渡す。
+- 引継ぎ票: 次の担当は新規セッションの Phase B。PR #388 の状態ブロックから凍結 SHA を取得し、固定 SHA の本 HANDOFF §0–§5、owner の凍結記録、base commit を照合して開始する。§4 の実装を固定し、B 出口で Windows 担当が §5 の2点を観測する。§6 に実装・観測と取得案内を記録し、引継ぎ票と PR の状態ブロックを更新して、発見 C と独立レビューへ各担当の入力範囲に従って渡す。判定 C と C' の範囲は §5。
 
 ## 1. 目的と対象外
 
@@ -70,7 +70,7 @@ Windows の持ち主は `Application.dataPath` を `Path.GetFullPath` で絶対 
 - 判定: 各 AC を成立・不成立・判定不能で記録する。現行 head で全件成立なら GO、条件への違反を原記録で示せたら不成立（NO-GO、B へ差し戻し）。観測失敗や前提の欠落で条件を評価できないものは判定不能（判定 C 未完了）。依存する後続段も判定不能とし、観測の支援・環境を正して必要な範囲だけ取り直す。条件の意味を変える必要があれば Phase A へ戻す。C' は独立して監査する。
 - 停止規則: 選択や根の意味、許可する回収対象、公開 API・依存・所有者・寿命を変更する必要が生じた場合は Phase A へ戻す。別の問いの証拠を追加取得しない。
 - A3 後の例外承認・決定記録: なし。
-- 未決事項: なし。旧版が回収候補に移る時点は上記の契約。統合案と §5 の実行上限は owner が凍結時に確認する。
+- 未決事項: なし。旧版が回収候補に移る時点は上記の契約。凍結と §5 の実行上限の承認範囲は §0。
 
 ## 3. 責務マップ
 
@@ -116,7 +116,7 @@ Windows の持ち主は `Application.dataPath` を `Path.GetFullPath` で絶対 
 
 ### Phase B の最後の限定動作確認
 
-実装と driver の準備が揃い、B の実装 head を固定した時点で、発見 C へ渡す前に Windows 実行担当が `BExitSmoke` を行う。このスライスに限る Phase B の運用確認の例外で、owner が凍結時に承認する。Unity 作業の要件は [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md)、実行前確認と既知の終了 stall は [Harness](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う。製品相当の `StandaloneWindows64-Player`・IL2CPP・Managed Stripping High・非 development の Playable と、単位起動の専用 cache を使う。
+実装と driver の準備が揃い、B の実装 head を固定した時点で、発見 C へ渡す前に Windows 実行担当が `BExitSmoke` を行う。このスライスに限る Phase B の運用確認の例外で、owner の承認記録は §0。Unity 作業の要件は [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md)、実行前確認と既知の終了 stall は [Harness](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う。製品相当の `StandaloneWindows64-Player`・IL2CPP・Managed Stripping High・非 development の Playable と、単位起動の専用 cache を使う。
 
 1. 同じ B 実装 head の Playable と単位 revision が利用可能なら、build report・artifact の由来と設定を確認して再利用する。必要な場合は短い path の Harness 専用 detached worktree で、同じ head から既存の `BuildPlayable`、写しを作る `CopyUnitPlayer`、`spring-full` の A を publish する `PublishA` を各1回行える。元の同梱 content はそのまま残し、単位起動の写しだけで空にする。準備込みは `tools/s45c-player-cache.ps1` の `-Only` にこの3ケースと `BExitSmoke` を指定できる。準備済みの同じ RunId の出力を使う時は `BExitSmoke` のみを指定する。B で許可する追加の NUnit 実行は Explicit leaf `SampleGame.Tests.Editor.Build.PlayerUnitEndToEndTests.BExitSmoke` の完全修飾名による選択1件だけとする。
 2. network fixture は先読みの body を 1 byte 送って止め、`stall-start` と対象 Player が保持する予約 ID・staging を記録する。同じ Player の Title の Start に自動クリックを1回送り、新しい `Start requested.` と `supply wait units=… behindPrefetch=…` が同じ先読み batch を指すことを照合する。要求は進行中の先読みに並ぶ。
@@ -168,7 +168,7 @@ Title の開始は B 出口と C の各実行担当が同じ Windows desktop の
 | LaunchSmoke | 1 | 1 | 4 | S4-5b の Player 自然終了は 3.62 秒。Unity batch 立ち上げ・receipt 照合・終端を含む。 |
 | **T3 1 巡** | **10** | **13** | **130** | 起動・疎通・回復の 6 case は 55 分。成功分と失敗・中断分を同じ巡に計上する。 |
 
-S4-5b（c26c）の秒数は Player 内の区間で、今回の batch 全体の計時は未取得。T1 は限定集合 1 回 15 分、patch は 3 件各 10 分。判定 C の承認上限は 175 分で、B 出口の 45 分と合わせて 220 分。起動前には直近 5 回までの同条件の実行記録と比較し、計画または実測の長い方で一巡を見積もる。承認上限を超える見込みなら着手前に更新を得る。60 分以上の T3 は owner の凍結時の承認を得た一巡だけを対象とする。S4-5b の c26c の build 終了 stall は当該 run 限定の判断。今回の build は保持 process handle の signal と自然終了を確認する。直前に `Win32_Process` を確認し、他の Unity・Player・build、順番待ちや重い process と重ねず、終了を確認して枠を解放する。詳細は [Harness の scenario](../../tools/Harness/README.md#実機の検証の-scenario) と [既知の Unity 終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。
+S4-5b（c26c）の秒数は Player 内の区間で、今回の batch 全体の計時は未取得。T1 は限定集合 1 回 15 分、patch は 3 件各 10 分。判定 C の承認上限は 175 分で、B 出口の 45 分と合わせて 220 分。起動前には直近 5 回までの同条件の実行記録と比較し、計画または実測の長い方で一巡を見積もる。承認上限を超える見込みなら着手前に更新を得る。60 分以上の T3 は owner が §0 で承認した一巡を対象とする。S4-5b の c26c の build 終了 stall は当該 run 限定の判断。今回の build は保持 process handle の signal と自然終了を確認する。直前に `Win32_Process` を確認し、他の Unity・Player・build、順番待ちや重い process と重ねず、終了を確認して枠を解放する。詳細は [Harness の scenario](../../tools/Harness/README.md#実機の検証の-scenario) と [既知の Unity 終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。
 
 ### 判定 C で確認する範囲
 
