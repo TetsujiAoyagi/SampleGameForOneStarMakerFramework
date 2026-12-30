@@ -270,6 +270,6 @@ RET 完了後も次は残る。本書の通常手順にはしない。
 - 配信運用拡張（signing、latest channel、CDN、delta/resume）は DIST v1 に含めない。同一 directory 内の季節グループ単位ハッシュ不変もここに含まれ、現行契約では主張しない。
 - 非 Scene Description / Mesh は実需要が出た種別だけの専用 slice。
 - 部分 Checkout 開発の再燃は未所有。世界計画の S-7 実装スライスは廃止し、通常の未取得実行は DIST が担う。
-- 1 Player で四季を持つか、`all-full` 起動か複数 directory 登録かは S-5 の A0。
+- 1 Player で四季を持つ形は、四季を 1 つの revision（宣言 `all-full`）に入れ、季節をその中の単位にする形にする。別々に build した物の複数 directory 登録は採らない。遊べる Player の同梱を `all-full` にする作業は未着手で、世界計画の S-5-3 が持つ。
 
 > 注: 旧「17. Variant BuildScript レビュー」はファイル未保存のまま失われたため欠番。whitelist BuildScript の設計判断は実装（`Editor/Build/Variants/`）と本書の在庫表を正とする。
