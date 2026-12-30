@@ -16,7 +16,7 @@
 | 計画 3 | [UI_SYSTEM_SPIKE_3_ITEMS.md](UI_SYSTEM_SPIKE_3_ITEMS.md) | 一覧: 動的な要素と、要素ごとの Behaviour（UI-SP-3a、UI-SP-3b） | 下書き |
 | 計画 4 | [UI_SYSTEM_SPIKE_4_REVIEW.md](UI_SYSTEM_SPIKE_4_REVIEW.md) | 結合と総合評価（UI-SP-4、UI-SP-5、UI-SP-6） | 下書き |
 
-- branch: `claude/trusting-dirac-rlxouq`（計画ブランチ。PR は作っていない。作るなら base は `develop`）
+- branch: `claude/trusting-dirac-rlxouq`（計画ブランチ。PR は #390 で、draft、base は `develop`。状態ブロックは PR の本文の先頭に在る）
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）。code と文書の事実は全てこの base で読んだ。
 - implementation head commit: 該当なし（program）
 - risk: 計画 1〜4 は全て `research`（スパイク）。実証の後に `develop` へ入れる変更が出たら、その `slice` の HANDOFF が risk を決める。
