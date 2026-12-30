@@ -1,0 +1,174 @@
+# Update Element の例外を、その Element の中に留める
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`
+- branch: `claude/update-element-exception-isolation`
+- implementation base commit: `b3e06893b7e6d1b278a457c05b4d99310f204c72`
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: `high`（全 Element が通る更新基盤の挙動を変え、公開 API を 1 つ足すため）
+- owner: TetsujiAoyagi
+- created: 2026-12-30
+- expires: 2027-01-31
+- harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md`、`README.md`
+- Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票: 次は Phase B（実装）。読む範囲は既定のとおり。権限は Unity テスト（sandbox 外の `run-tests.ps1`）。停止規則は §4 の差し戻し条件。
+
+## 1. 目的と対象外
+
+- 目的: 1 つの Update Element の Update / LateUpdate が例外を投げても、同じフレームの他の Element の更新と、フレーム末尾の反映・構造変更の適用が止まらない。どの Element が投げたかを、開発者が後から特定できる。
+- 利用者: OSM の上でゲームを作る開発者（Element を書いて `UpdateSystemRuntime` に登録する人）。
+- 対象外（今の挙動を変えない）:
+  - `OnElementStart`、native backend、main-thread apply、構造変更の適用の例外。どれも今までどおり伝播する。
+  - `UpdaterDriver` への finally の追加。
+  - 投げた Element の自動停止・登録解除、投げた Element の状態の巻き戻し。
+  - Streaming のループなど、他の堅牢化。見つけた物は PR に書くだけにする。
+- 現況:
+  - `SequentialUpdateExecutionBackend.ExecuteManaged` に try/catch が無い。例外は `UpdateLayer.RunManagedPhase` → `UpdateCoordinator.RunUpdate` / `RunLateUpdate` → `UpdaterDriver` を抜けて Unity が Console と Player.log に 1 件出す。型も handle も layer も出ない（stack trace から読むしかない）。
+  - `AGENTS.md` の常時契約「1つの `UpdateSystem` の例外で、他のシステムの `Tick` を止めない」に反する。`UpdateCoordinatorTests` の 2 件が逆の挙動を固定している。
+  - managed Element を実行する backend は `SequentialUpdateExecutionBackend` だけ。`JobSystemUpdateProcessorBackend.ExecuteManaged` は `NotSupportedException` を投げるだけで Element を呼ばない。製品が作る `UpdateCoordinator` は `UpdateSystemHost` の 1 か所で、既定の backend を使う。
+  - `AppLoggerFactory` は rolling file と DebugStudio への stream に出すが、Unity の Console / Player.log には出さない。逆に Unity のログは rolling file にも DebugStudio にも入らない。
+- UC ごとの利用者の入力: なし（Element を登録する今の手順は変わらない。logger は Bootstrap が渡す）。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: managed Element の Tick の例外を、挙動の他の部分を変えずに Element の境界で止められるか。
+- 不変条件:
+  - **I1** managed Element の Update / LateUpdate の例外で、同じフレームの他の managed Element、後の Layer、フレーム末尾の処理が飛ばない。
+    - 崩しうる経路: backend の loop、例外を記録する処理自身の失敗（`ILogger` の provider が投げる、例外の `ToString()` が投げる）、`RunManagedPhase` の後の buffer の片付け。
+  - **I2** 捕まえた例外が黙って消えない。
+    - 崩しうる経路: logger が結ばれる前の例外、`ILogger` だけに出して Console と test から見えなくなる形。
+  - **I3** start・native・apply・不正な phase の例外は今までどおり伝播する。
+    - 崩しうる経路: loop 全体や `RunManagedPhase` を try で囲む形（不正な phase まで飲み込む）。
+  - **I4** 例外が無いフレームの実行順と GC Alloc は変わらない。
+    - 崩しうる経路: Element ごとの closure、毎フレームの文字列や report object の生成。
+  - 探索した境界: `Foundation/UpdateSystem` の全 backend・Layer・Coordinator、`Runtime/UpdateSystem/Hosting`、Bootstrap の logger と host の生成順、`RunUpdate` / `RunLateUpdate` を呼ぶ全 test。`Assert.Throws` で managed の伝播に頼る test は、置き換える 2 件だけだった。
+  - 未確認: Element の callback の中から同じ Coordinator の `RunUpdate` を入れ子で呼ぶ使い方（今も buffer が壊れるので対象にしない）。
+- 成立条件: 投げた Element が、型・handle・phase・layer・frame で識別できる記録を残し、次の phase と次のフレームも呼ばれる。
+- 受け入れ条件:
+
+| AC | 条件 | 対応 | test（`OneStarMaker.Tests.UpdateSystem`。別の namespace は明記） |
+|---|---|---|---|
+| AC1 | Update で 1 つが投げても、同じ Layer の後続と後の Layer が同じフレームで走り、`RunUpdate` は投げずに戻る。LateUpdate も同じ | I1 | `UpdateCoordinatorTests.RunUpdate_update例外でも同じlayerの後続と後のlayerが同じフレームで走る`、`UpdateCoordinatorTests.RunLateUpdate_lateUpdate例外でも同じlayerの後続と後のlayerが同じフレームで走る` |
+| AC2 | LateUpdate で登録解除を要求してから投げた Element が、同じフレームの `ApplyStructuralChanges` で外れ、次のフレームは呼ばれない | I1 | `UpdateElementFailureTests.RunLateUpdate_解除を要求してから投げたElementは同じフレームのApplyStructuralChangesで外れる` |
+| AC3 | 投げた Element は同じフレームの LateUpdate も次のフレームも呼ばれる。例外 1 回につき Unity の Error ログ 1 件と `ILogger` の Error 1 件（logger が結ばれている時）が出る。どちらも型・handle・phase・layer・frame と例外を含み、同じ型の 2 つの Element を handle で見分けられる | I2、成立 | `UpdateElementFailureTests.投げ続けるElementは毎フレーム呼ばれ例外1回につき識別できる記録が1件ずつ出る` |
+| AC4 | 記録の処理が投げても、後続の Element は走り、記録は消えない。`ILogger` が投げた時は、Unity の Error 1 件が普段どおり出る。例外の `ToString()` が投げた時は、識別の行と例外の型名を持つ Unity の Error 1 件が出る | I1、I2 | `UpdateElementFailureTests.RunUpdate_loggerが投げても後続が走りUnityログは残る`、`UpdateElementFailureTests.RunUpdate_例外のToStringが投げても後続が走り識別行は残る` |
+| AC4b | 実物の `AppLoggerFactory` の rolling JSON に、型・handle・phase・layer・frame と例外を持つ行が 1 件出る（変換に失敗して行ごと捨てられない） | I2 | `UpdateElementFailureTests.RunUpdate_例外の記録が実物のrollingJSONに残る` |
+| AC5 | 例外が無いフレームの `RunUpdate` + `RunLateUpdate` の `GC.Alloc` は 0 件（`ProfilerRecorder`。同じ recorder が確保を検出できる事を、先に陽性対照で確かめる）。実行順の既存 test は変更なしで通る | I4 | `UpdateElementFailureTests.例外が無いフレームのUpdateとLateUpdateはGCAllocしない`、既存の順序の test |
+| AC6 | 不正な phase は今までどおり `ArgumentOutOfRangeException` を投げ、Element を呼ばず、記録も出さない。start・native・apply の例外の既存 test は変更なしで通る | I3 | `UpdateElementFailureTests.ExecuteManaged_不正なphaseは記録せずに投げる`、既存の `ActivatePendingRegistrations_start例外は…`、`RunUpdate_nativeBackendが例外を…`、`RunUpdate_pipeline例外時も…`、`ApplyMainThreadChanges_command例外が…` |
+| AC7 | 製品の起動経路（BeforeSceneLoad）で作られた Coordinator に、起動時の logger factory の logger が結ばれている | I2 | `OneStarMaker.Tests.Bootstrap.BeforeSceneLoadServiceStagingTests.UpdateElementFailure_IsWrittenToTheBootstrapLoggerFactory` |
+| AC8 | 契約と逆を固定していた 2 件は、AC1 の 2 件に置き換わっている（削除・skip・`Ignore` にしない） | I1 | 差分で確認 |
+| AC9 | README の「例外の捕捉は各 system が行う」と `UPDATER_CURRENT_SPEC.md`、伝播を前提にした code のコメント 2 か所が新しい挙動と一致する | — | 差分で確認、`docs-audit` |
+
+- AC2 と `UpdaterDriver`: driver は変えない。`LateUpdate` は `RunLateUpdate` → `ApplyMainThreadChanges` → `ApplyStructuralChanges` を続けて呼ぶだけなので、`RunLateUpdate` が投げずに戻る事（AC1）で末尾に届く。test は同じ順に API を呼ぶ。
+- ここでは答えない問い（所有する後続は無い。PR に書く）: start の 1 件の失敗で同じ回の残りの活性化が止まる事、native・apply の失敗時の終端の扱い、Streaming のループの catch の位置。
+- スライス分割の判断: 分割しない。変更理由は 1 つで、記録と隔離は片方だけでは成り立たない（記録の無い隔離は例外を隠す）。
+- 判定定義: GO = AC1〜AC9 が全部成立し、§5 の誤った実装の patch で名指しの test が赤になる。それ以外は NO-GO。
+- 停止規則: 最低条件を満たし、致命的な反証が無ければ GO で終える。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 未決事項: なし
+
+### 決めた事と理由
+
+1. **捕まえる場所は、backend の Element 1 件の呼び出しだけ。** `switch` の各 case の中で callback だけを `try` で囲む。不正な phase の `default` は `try` の外に残す（I3）。Element が 0 件の batch で不正な phase が投げない今の挙動も変わらない。
+2. **捕まえる型は `Exception` の全部。** `OperationCanceledException` も分けない。同期の callback から抜けた例外は、種類によらず他の Element を止める理由にならない。
+3. **記録は 2 か所へ 1 件ずつ出す。** `UnityEngine.Debug.LogError` と `ILogger<UpdateCoordinator>`。
+   - `ILogger` はログの標準（Architecture 10.7）で、rolling file と DebugStudio に届く。ただし Console には出ない。
+   - 今は伝播した例外を Unity が Console と Player.log に出している。`ILogger` だけにすると、開発者の手元で見えていた失敗が見えなくなり、Element の中の失敗を今は落としている test も緑になる（Unity の test runner は、期待していない Error ログで test を落とす）。だから Unity のログも残す。10.7 の「`Debug.LogError` を直接使わない」の例外になるので、理由を code のコメントと仕様書に書く。種別は Unity の `Exception` から `Error` に変わる（Play の起動記録は両方の合計で失敗を判定するので、判定は変わらない）。
+   - logger factory は `UpdateSystemHost` より後に作られるので、後から結ぶ口が要る。結ぶ前と、logger factory の破棄の後の例外は、Unity のログだけを保証する。
+4. **ログの量は、例外 1 回につき 1 件で、間引かない。** 毎フレーム投げる Element は毎フレーム出る。今の Unity のログの量と同じで、増えるのは `ILogger` の側の 1 件。間引きには Element ごとの状態と、解除・原因の変化での戻し方が要り、途中で原因が変わった事を隠す。`VfxSystem` の Tick の失敗も同じ扱いである。先頭の 1 行と識別の項目が毎回同じなので、Console の Collapse と DebugStudio の検索でまとめて見られる。
+5. **保証の範囲は、既定の `SequentialUpdateExecutionBackend`。** managed Element を実行する backend はこれだけなので、製品の全 managed Element に当たる。`JobSystemUpdateProcessorBackend.ExecuteManaged` の `NotSupportedException` は配線の誤りなので伝播のままにする。`IUpdateExecutionBackend.ExecuteManaged` のコメントに「managed Element を実行する backend は、Element ごとに例外を隔離する責任を持つ。Coordinator は捕まえない」と書く。外の backend 向けの記録の公開 API は、使う実装が無いので作らない。
+6. **継続は状態の整合の保証ではない。** 投げた Element は途中までの変更を持ったまま、次の phase と次のフレームも呼ばれる。仕様書に書く。
+
+## 3. 責務マップ
+
+`F` = `unity/Assets/OneStarMaker/Scripts/Foundation/UpdateSystem`、`T` = `unity/Assets/OneStarMaker/Tests`
+
+| file | 責務・変える理由 | 依存・公開面・寿命 | 行数（今 → 予想） |
+|---|---|---|---|
+| `F/Backends/SequentialUpdateExecutionBackend.cs` | Element ごとの隔離 | 公開面は不変 | 46 → 約 65 |
+| `F/Batches/ManagedElementFailureLog.cs`（新規） | 捕まえた例外を、識別できる形で Unity ログと `ILogger` へ 1 件ずつ出す。自分は決して投げない | `internal sealed`。Coordinator が 1 つ所有し、`ILogger` の参照だけを持つ（破棄しない） | 約 75 |
+| `F/Batches/ManagedExecutionBatch.cs` | layer と記録先を batch に載せ、`internal void ReportElementFailure(int index, Exception)` を足す | 公開 ctor は残す（layer は空、記録は Unity ログだけ）。`internal` ctor を足す | 35 → 約 70 |
+| `F/Layers/UpdateLayer.cs` | batch に layer id と記録先を渡す | `internal` ctor を足し、公開 ctor はそこへつなぐ | 369 → 約 385 |
+| `F/World/UpdateCoordinator.cs` | 記録先を所有し、logger を結ぶ口を持つ | **公開 API の追加はここだけ:** `void SetLogger(ILogger<UpdateCoordinator> logger)` | 516 → 約 535 |
+| `F/Contracts/IUpdateExecutionBackend.cs` | 隔離の責任をコメントに書く | 署名は不変 | +5 |
+| `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs` | logger factory を作った直後に Coordinator へ logger を結ぶ（1 文） | host が null でも投げない形にする（既存の test が、hook の中の ReleaseAll の後に次の hook まで進む事を固定している） | +3 |
+| `T/UpdateSystem/Core/UpdateCoordinatorTests.cs` | 2 件の置き換えと、class の説明の「例外伝播」の軸の書き直し | — | 1206 → 約 1230 |
+| `T/UpdateSystem/Core/UpdateElementFailureTests.cs`（新規） | AC2〜AC6 | — | 約 260 |
+| `T/Bootstrap/BeforeSceneLoadServiceStagingTests.cs` | AC7 | — | +45 |
+| `ReferenceFlightDriver.cs`（SampleGame）、`VfxSystem.cs` | 「Update の実行は要素の例外を捕まえない」「他の要素の Tick を止めうる」というコメントを新しい挙動に合わせる | コメントだけ。code は変えない | ±0 |
+| `README.md`、`docs/updater/UPDATER_CURRENT_SPEC.md` | 新しい挙動 | — | 小 |
+
+- `UpdateCoordinator.cs` は 500 行を超えているが分割しない。足すのは記録先の所有と受け渡しだけで、記録の処理は新しい型に置く。
+- 記録を backend でなく別の型に置く理由: backend は共有の singleton で状態を持てない。layer を知るのは Layer、logger を知るのは Coordinator である。
+- asmdef の参照は足さない（Foundation は `Microsoft.Extensions.Logging` を既に参照している）。足りないと分かったら §4 で差し戻す。
+- 編集する `.cs` の先頭に `#nullable enable` を置く。
+
+## 4. 実装計画
+
+- 順序: 記録の型 → batch・Layer・Coordinator の受け渡し → backend → Bootstrap → test → 文書 → `contract-audit` / `docs-audit` → T1。
+- ログの文面（Unity 側）: 1 行目に `[UpdateSystem] Element の例外を捕まえました。type=<型の完全名> handle=<slot:generation> phase=<phase> layer=<id> frame=<n>`、2 行目以降に例外の全文。`ILogger` 側は同じ項目を構造化した property で渡し、例外は exception 引数で渡す。型名と handle は文字列にして渡す（`Type` のままだと JSON の変換が失敗し、行ごと捨てられうる）。
+- 記録の型は、Unity 側と `ILogger` 側を別々に守る（片方が投げても、もう片方は出る）。例外の全文を作れない時は、識別の行と例外の型名だけを出す。
+- GC の計測は `InputManagerTests.Sample_DoesNotAllocate_OnTheStableOrNeutralPath` と同じ書き方にする。`GC.GetAllocatedBytesForCurrentThread` は Unity 同梱の Mono で確保を検出しないので使わない。
+- 結線は `KeepServicesAttached` の後に置く。
+- Phase A へ差し戻す条件: asmdef の参照の追加、`SetLogger` 以外の公開 API、`UpdaterDriver` の変更、既存の start・native・apply の test の変更のどれかが要ると分かった時。
+
+## 5. テストとレビュー計画
+
+- 起点 `-Filter`: `OneStarMaker\.Tests\.UpdateSystem\.|BeforeSceneLoadServiceStagingTests|SceneUpdateActivationGateTests|SceneEffectReentryTests|CameraSystemUpdateElementTests|ScriptUpdateElementTests|ScriptCommandRunnerTests|InputManagerTests|VfxRuntimeHostTests|AssetRetentionTests|ReferenceFlightWiringTests|HpGaugeScriptViewTests`（UpdateSystem の全 test と、Coordinator・host を通して Element を動かす test、Bootstrap の結線）
+- 判定必須テスト: 上の filter の限定 run 1 本。§2 の表の test が XML に在って `Passed`。
+- 誤った実装の patch:
+
+| patch | 言明 | AC | 赤になるはずの test | filter |
+|---|---|---|---|---|
+| P1 | `SequentialUpdateExecutionBackend` の Update と LateUpdate の `try/catch` を外し、callback を直接呼ぶ | AC1、AC2 | AC1 の 2 件と AC2 の 1 件 | `UpdateCoordinatorTests|UpdateElementFailureTests` |
+| P2 | 同じ loop で、Element ごとに managed の object を 1 つ確保する | AC5 | AC5 の 1 件（新規） | 同上 |
+
+- 全回帰ゲート: 流さない。managed の伝播に頼る test は検索で 2 件に絞れた。
+- 15 分以上の実行: なし（見込みは 1 本数分。固定 checkout の初回 import は別に掛かる）。
+- offline .NET の証拠の出所: なし
+- 操作・実行時・目視の条件: 対象なし。`UpdaterDriver` は変えず、起動の結線は AC7 の test が製品の起動経路で見る。
+- 高コスト証拠 / 照合 script / 人間の判断が必要な条件: なし
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、CI
+- A0/A1 主担当: Claude Opus 5.6
+- 独立レビュー・証拠の監査: 実装と判定に関わらない新しい session（subagent）。同じモデル系列なので、共通の盲点がありうる。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+入力版: base `b3e06893`、HANDOFF copy の sha256 `ae8cbc7b…6267f7c`。目的レビューの原文の sha256 `bee1ab3f…9b6bc36`。担当は 3 件とも別の subagent、Claude Opus 5.6（同じ系列なので共通の盲点がありうる）。目的と利用者の欄は変えていない。
+
+| 観点 | 指摘 | 採否 |
+|---|---|---|
+| 反例 | **凍結を止める:** 手本にした `GC.GetAllocatedBytesForCurrentThread` は Unity 同梱の Mono で確保を検出せず、AC5 が空振りする（同梱の実行 file で 4 MB の確保が差分 0） | 採用。`ProfilerRecorder` + 陽性対照に変え、P2 を足した |
+| 反例・構造 | AC4 は、記録が消える実装を通す（例外の `ToString()` が投げる時） | 採用。AC4 に Unity ログ 1 件を足した |
+| 反例 | `ILogger` に `Type` を渡すと JSON の行が捨てられ、偽の logger の test では気付けない | 採用。文字列で渡すと決め、AC4b を足した |
+| 反例 | `ReferenceFlightDriver` のコメントが偽になる | 採用。`VfxSystem` の同種のコメントも足した |
+| 反例 | P1 の filter の一部が 0 件に当たる | 採用。filter を class 名だけにした |
+| 構造 | ログの種別が `Exception` から `Error` に変わる。破棄の後の logger。10.7 の例外の書き場所 | 採用。§2 の決定 3 と仕様書に書く |
+| 目的 | 毎フレーム投げ続けても、他のログが埋もれない事 | 不採用。間引かない（§2 の決定 4） |
+| 目的 | ほかの保証と「作らない物」 | 初稿と一致。変更なし。担当は、自分の文脈に依頼文と `AGENTS.md` が入っていたので完全な blind ではないと申告した |
+
+再レビュー: 不要と判断した。直したのは test の測り方・記録の失敗時の出し方・コメントで、責務配置・公開面・目的は変えていない。
+
+## 6. Phase B 実装結果
+
+未着手
+
+## 7. Phase C
+
+未着手
+
+### 全回帰ゲート
+
+- 状態: 流さない
+
+## 8. Phase C'
+
+- 状態: 独立レビュー 未実施、証拠の監査 未実施
+
+## 9. Phase D
+
+未着手
