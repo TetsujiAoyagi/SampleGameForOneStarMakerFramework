@@ -1,0 +1,175 @@
+# DS-R0　DebugStudio の Viewer をどこで分けるか
+
+[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) の最初の判断。現在の呼出しと所有関係を調べ、移設を始める場所と、触れる前に別の設計が必要な場所を区別する。
+
+## 0. 引継ぎ
+
+- type: slice
+- status: Phase A 作業中。A3 統合案 revision 1、未凍結
+- branch: `codex/debugstudio-refactor-r0` → `develop`
+- implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: normal。R0 の変更は設計と現況の記述だけ。プロジェクト参照、コード、所有者を動かさない。
+- owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
+- harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
+- Phase A snapshot / B result / evidence bundle: 未生成。受渡しが必要になったらローカルの各担当が既存の非公開引継ぎ先で次担当へ案内する。C' blind bundle は省略のため未生成。
+- 引継ぎ票: 次は Phase A の外部計画レビューと統合。PR の引き継ぐ commit で本書と全体計画を確認し、阻害指摘を解消して対象 revision を owner の凍結判断に出す。固定版の照合に失敗したら止める。Cloud で読取り可能。Unity 起動、通信先への接続、資格情報は不要。凍結承認までは B に進まない。
+
+## 1. 目的と範囲
+
+- 目的: DebugStudio に目的別の Viewer を増やしても、既存の表示・接続・記録を保ち、無関係な機能の変更を増やさずに済むよう、どの責務をどの順で分離できるかを現行コードから判断できるようにする。
+- 利用者: DebugStudio の基盤を保守する開発者と、新しい Viewer を追加する開発者。
+- 現況: `net8.0-windows` の App だけが WPF を有効にし、テストのうち App.Tests も Windows 対象。画面は 6 枠。CLI に保存ログの読取りがあり、App の受信・保存とは別の入口を持つ。
+- 対象外: 機能の追加・移動・改名、API、起動手順、データ形式、接続や破棄の動作変更、CI 改変、Windows / Unity 実行。#409 の判定も変更しない。
+
+| 読者の作業 | 読者が決めることと理由 | 自動導出・既定 |
+|---|---|---|
+| UC1　移す単位を選ぶ | 設計時に変更したい責務を選ぶ。必要な参照と影響する利用先が変わるため | 対象版は §0。現行の参照先と対象環境は project 定義から読む |
+| UC2　Viewer 追加の影響を見積もる | 設計時に利用するデータと既存の配置で足りるかを示す。追加範囲を区別するため | 比較の基準は既存 6 枠。R0 で新しい実行時入力や手動の登録作業は増えない |
+
+## 2. 意思決定と受け入れ境界
+
+**問い**　既存の利用先と終了順を見落とさず、最初の純 .NET の切り出しを DS-R1 の設計に渡せるか。
+
+### 進める最低条件
+
+| ID | 守ること、または成立させること | 崩し得る経路と調べた境界 |
+|---|---|---|
+| I1 | 現行の依存や観測を将来像と取り違えず、利用先や非公開型を取り落とさない | csproj だけでは Client の friend 指定、App.Tests の非公開メンバー参照、XAML と間接参照が消える。solution、App とテスト、Client / Server の assembly 属性を調査 |
+| I2 | 移設案で 6 枠の識別と共有資源の所有を失わず、表示の有無が接続や保存を左右しない | 登録 → XML 復元 → 終了、接続失敗・切断 → 再接続、閉じる操作の再入を追った。画面での実測、例外の全組合せ、全外部利用者は未確認 |
+| I3 | R0 の差分から実行時挙動や外部契約が変わらない | 新規プロジェクト、テストの移動、生成物や CI の変更が混ざる経路を全差分で確認する |
+| S1 | 最初の移設候補について型、上流、下流、検査の所在、見送る条件が一意に読める | §3 の Store とテストを基準版で照合する |
+| S2 | 同じデータ源とドック領域を使う Viewer について、現状の変更箇所と分割後に触らずに済む場所を対比できる | §3 の 6 枠と仮想の追加例で点検する |
+
+### 受け入れ条件と判定
+
+以下は文書と固定したソースの照合。動く製品の合格条件は各移設の計画で決める。
+
+| AC | 対応 | 合格とする観測 | 不合格例 |
+|---|---|---|---|
+| 1 | I1 | 現況案内から全 7 製品の直接参照、5 テストの対象環境、Linux の対象外、内部型の例へ戻れる | App が Contracts を直接参照と書く、または transport を無条件に Core に移せると書く |
+| 2 | I1・I2 | 6 ID を定義、一覧、表示、既定配置、XML 復元の順に照合できる。接続バーと 2 枠の埋込み表示を含む | 6 枠を 6 個の独立した UserControl と扱う。欠けた ID でも保存配置を復元すると書く |
+| 3 | I1・I2 | 手動と自動待受で、受信・保存・CLI、切断とリセット、Close の責任と失敗時の継続範囲を追える | Store の全消去を切断時と書く。Session VM を一般の購読解除だけと書く |
+| 4 | S1・I1 | §3 の 3 型と既存テスト、移設で影響する利用先を追える。現在の検査と不足する検査を分ける | clone の既存テストだけで通知・リセット・WPF 結合も確認済みとする |
+| 5 | S2・I2 | 既存データの別表示を 1 例当て、現状の変更と提案の変更を区別。禁止した参照を必要とせず、終了と復元の担当も決まる。新しい表示が受信や保持値を変え得る場合は移設の前提から外す | 新 VM を Shell で型判定する、または同期通知の失敗や保持値の書換えを見落とす |
+| 6 | I3 | §4 の許可した文書だけが変わり、現況案内は追跡中の実体へリンクし、文書・契約の監査でエラーなし | 新規 csproj、試作用 XAML、未来の API を現行として公開 |
+
+- 分割判断: 依存と所有の照合は同じ移設判断の両面として一緒に扱う。実際の切り出しと検査の実装は別の失敗原因を持つため R0 から外す。
+- 後続の問い: Core の公開面と最初のビルドは R1、CLI と共有する判定は R2、UI 共通部は R3、登録・終了・旧配置は R4、移設の再現性は R5 / R6、自動強制は R7。全体計画の同名の段階が所有する。
+- 判定定義・停止: AC1〜6 がすべて成立し反証が無ければ GO。欠落、反例、未確認が残れば NO-GO として該当箇所を戻す。GO は R1 の設計入力が揃ったことだけを表す。次の実装を始めない。
+- 未決事項、A3 後の例外承認、決定記録: いずれもなし。凍結の可否は owner が判断する。
+
+## 3. 責務マップと A1 の調査結果
+
+### 現行の境界
+
+以下のパスの起点は [DebugStudio](../../tools/DebugStudio)。`App/` は `src/DebugStudio.App/` の略。各行は基準版の読み取りであり、動作試験の結果を含まない。
+
+| 構成 | 直接の ProjectReference（DebugStudio. を省略） |
+|---|---|
+| App | Client、Export、Server。Contracts の型は Client 経由でも見える |
+| Cli | Client、Contracts、Export |
+| Client / ElasticArtifactGen | 順に Contracts / Export |
+| Contracts、Server、Export | なし |
+
+[Linux の構成](../../tools/DebugStudio/DebugStudio.Linux.slnf) は App と App.Tests を外し、残る 6 製品と Cli.Tests、Contracts.Tests、Export.Tests、Server.Tests を含む。Server と Server.Tests の csproj は各々同名のフォルダが 2 段ある。App.Tests は App、Export、Server を直接参照する。
+
+- [Client の公開先](../../tools/DebugStudio/src/DebugStudio.Client/Properties/AssemblyInfo.cs) は App と Cli.Tests。`App/Core/Services/DebugStudioServerSessionTransport` は internal の `DebugSocketInboundRouter` を使用する。Server・Export・App から App.Tests へ、Cli から Cli.Tests への friend 指定もある。`ShellCompositionTests` は private フィールドから transport と所有物を調べる。移動時にコンパイルが通ると仮定しない。
+- `App/Core/Composition/AppCompositionRoot` は Dispatcher を取得し、Store、受信、保存、6 VM を構築する。現 Core フォルダ全体を .NET ライブラリに移せない。VM への直接参照は App が組み立てる場所へ限定する案とする。
+- `App/Features/Shell/MainWindowViewModel` と `ShellLayoutViewModel` は 6 引数を個別に列挙する。[定義](../../tools/DebugStudio/src/DebugStudio.App/Features/Shell/ShellLayoutDefinitions.cs) と [表示](../../tools/DebugStudio/src/DebugStudio.App/Resources/ViewModelTemplates.xaml) は別管理。後者は `App.xaml` から読み込む。
+
+| ID（現行一覧順） | グループ / 順番 | 表示元 | 将来の担当 |
+|---|---|---|---|
+| session | left-stack / 0 | SessionPanel と MainWindow の接続・状態の Binding | Session |
+| logviewer | center-documents / 0（唯一の Document） | LogViewerView。フォルダ名は Logcat | LogViewer |
+| hierarchy | left-stack / 1 | 辞書の中の HierarchyViewModel 用テンプレート | Inspection |
+| inspector | right-stack / 0 | 辞書の中の InspectorViewModel 用テンプレート | Inspection |
+| telemetry | bottom-stack / 0 | TelemetryPanel | Telemetry |
+| commands | bottom-stack / 1 | CommandPanel | Commands |
+
+残る 5 枠は Anchorable。`ShellLayoutSerializerService` は XML の ContentId を大文字小文字を区別する集合で比較する。欠落・未知は拒否し、`ShellLayoutCoordinator` が既定配置を作る。正常時は ID に対応する現行 VM を再利用する。集合での一致だけでは XML 内の重複を検出できない。登録時の重複拒否と混同しない。
+
+### 共有物はどこまで生きるか
+
+1. `App.OnStartup` → [CreateMainWindow](../../tools/DebugStudio/src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs)。通常は手動接続、`--listen` は自動待受。CLI の受付開始を先に試み、失敗時はそのサービスを破棄して UI の起動を続ける経路がある。Log / Telemetry の保存初期化も別々に失敗を扱う。
+2. `SessionService` は transport を購読し、`SessionMessageRouter` が共有 Store に反映する。ログ保存は追加後の LogRecord、Telemetry 保存は追加後に配信される envelope を受ける。`CliReadService` は Hierarchy の保持値を読み、Inspector は要求ごとに購読し、接続中に送信して同じ TargetId の先着応答を待つ。GUI の応答も該当し得る。表示が無くても必要な経路。
+3. 接続成否が分かる前に呼ぶ `SessionResetPolicy.ResetForConnect` は Hierarchy / Inspector を clear、Telemetry / Command と capability を reset。ここで LogStore は消さない。切断・障害通知の `MarkDisconnected` は Command と capability を更新する。切断と次の接続を区別する。
+4. `MainWindow` は通常の Close で保存後に OnClosed で同期解放する。自動待受では OnClosing で再入を同じ task に合流させ、保存失敗時も非同期解放を試み、Dispatcher から閉じ直す。保存先の I/O 例外等は保存サービスが処理するが、シリアライズ例外まで外で捕捉するのは自動待受側だけ。
+5. 存在するものを AutoListen → CLI 受付 → Log 保存 → Telemetry 保存 → MainWindow VM の順に処理。`OrderedAsyncDisposable` は失敗後も残りを試す。メイン VM は Commands、Telemetry、LogViewer、Hierarchy、Inspector の購読解除を順に試み、Session VM が購読を外して SessionService と transport を破棄する。最後に所有する HTTP クライアントの解放を試みる。
+6. `CommandWindowViewModel` の DispatcherTimer と CLI 側のタイムアウトが同じ CommandService に期限切れの処理を頼む。VM の破棄でタイマーが止まるため、非表示にするだけで破棄してはならない。一方 `LogViewerView` は DataContext の交替時に旧 VM と表示列への購読を張り替える。
+
+### R1 に渡す最小単位
+
+`App/Core/Stores/` の [TelemetryStore](../../tools/DebugStudio/src/DebugStudio.App/Core/Stores/TelemetryStore.cs)、`TelemetryStoreSnapshot`、`TelemetryRetainedSnapshot`。3 型から見た外部の製品型は Contracts.Protocol に閉じている。App が 1 インスタンスを構築し、router、reset、Telemetry VM、明示出力、Elastic で共有する。自動保存はこの保持列を読み出さず、router のイベントを購読する。保持の契機を View の生存に結び付けない。
+
+別の [TelemetrySessionAttributesStore](../../tools/DebugStudio/src/DebugStudio.App/Core/Stores/TelemetrySessionAttributesStore.cs) は移設しない。router が Welcome を反映し、各レコードの SessionId で属性を引く。接続前に消さず、上限 256 セッションは保持列の既定容量以上を意図する。Export.Models に依存するので router の移設前に境界を再検討する。自動保存は元の Telemetry、明示出力は保持した Telemetry と ServiceStatus、Elastic 送信は保持した Telemetry だけを使う。
+
+既存の [TelemetryStoreCloneTests](../../tools/DebugStudio/tests/DebugStudio.App.Tests/Stores/TelemetryStoreCloneTests.cs) は camera と Kind / Payload の複製を検査する。`TelemetryWindowViewModelTests.RecentHistory_最新順でTelemetryとServiceStatusを表示する` は短期容量 3 に対して Telemetry を 4 件入れた後の表示を確認する。R1 では純 .NET で通知、短期履歴（既定 20）と保持列（既定 256）のあふれ、`TelemetryStore.Reset()` の効果、保持値の取得を確認する。接続の成功前に `SessionService.ConnectAsync` が `SessionResetPolicy` を通じてリセットする順序は Windows の App 結合で確かめる。App への逆参照や transport の移設が要るなら R1 の境界を再検討する。
+
+**安易に購読先を増やせない理由。** 次はコードで追える反例。障害が実際に起きたという記録ではない。
+
+- [RouteTelemetryMessage](../../tools/DebugStudio/src/DebugStudio.App/Core/Services/SessionMessageRouter.cs) は Store への追加後に自動保存向けのイベントを送る。追加中の `Changed` はロック外でも同期実行。新しい購読先が通常例外を外へ出すと、保持後でも保存への通知に届かない。[受信ループ](../../tools/DebugStudio/src/DebugStudio.Client/Internal/DebugSocketReceiveLoop.cs) まで戻ると現役の接続も Faulted になり得る。`Reset` 中なら後続のリセットと接続開始を妨げる。
+- 短期履歴は配列を作り直しても、その[要素](../../tools/DebugStudio/src/DebugStudio.Contracts/Protocol/DebugTelemetryEnvelopeV1.cs)は保持列と共有する。表示用の加工で要素の Name を上書きすると、その後の明示出力も変わり得る。受信時の複製だけでは防げない。
+
+### 追加例と変更ファイル
+
+既存 Telemetry の短期履歴を開いた時点で別の並びにして既存の下段に見せると仮定する。現行は構築、2 つの固定引数列、定義、辞書に変更が及び、購読するなら破棄処理も増える。移設後の例では App が読み取り関数を渡す。新しい機能は表示時に同じ Store のスナップショットから必要な値を自分の行にコピーして並べ、共有要素を変更しない。テンプレートと後始末は登録に含める。Shell は一覧を既存グループに配置し、既存 Viewer の型を読まない。この例では同期購読を追加しない。常時更新が必要な場合は通知失敗の隔離と購読解除の設計を該当 Viewer の着手条件とし、単純な追加の例から外す。これは境界の机上点検で、既存 6 枠と将来 7 枠の XML を相互移行できるという主張を含まない。
+
+| ファイル | 所有・理由・検証境界 | 基準行数 → 増分見込み |
+|---|---|---|
+| この HANDOFF | R0 の終了まで主担当が照合条件と引渡しを管理 | 0 → 約 +170 |
+| 全体計画 | program owner が未実装の到達点と移行順を管理 | 0 → 約 +90 |
+| `tools/DebugStudio/README.md`（B のみ） | 保守者が現在の構造と辿り方を管理。ソースへのリンクと AC1〜4 で照合 | 0 → 約 +70 |
+
+各文書は読者と更新時期に合わせて分ける。新規文書の増加率だけでさらに分割しない。該当するツール直下の案内は未作成であり、CLI 固有の利用手順とは更新理由が違う。製品ファイルは全て増分 0。
+
+## 4. 凍結後の実施手順
+
+1. Phase B は §0 の基準版と引継ぎ票を照合し、§3 の各経路を宣言側と利用側から再確認する。対象の定義が変化していたら影響を切り分け、結論が変わる時は A に戻す。
+2. `tools/DebugStudio/README.md` に、現行のプロジェクト、起動から終了までの経路、6 枠の追加時に読む箇所、検査の所在をソースへの相対リンク付きでまとめる。完全な型一覧の写しは作らず、定義の所在と追い方を示す。R1 候補の現行の利用先も含める。将来像は公開面へ移さない。案と現況の差は全体計画で扱う。
+3. 変更可能なのは §3 の 3 文書だけ（A は全体計画と本書、B でツールの現況案内を追加）。新規参照、所有権変更、機能実装、独自の検証基盤を必要とする場合は停止して A に戻す。提案が実行時にも成立するかの実証は R1 以降に残す。
+
+## 5. テストとレビュー計画
+
+- 起点は `tools/DebugStudio` 下の `git ls-files '*.csproj' '*.sln' '*.slnf'` と `git grep -n -E 'ProjectReference|UseWPF|TargetFramework|InternalsVisibleTo'`。AC1 は solution の所属と照合し、XML の出現回数をプロジェクト数と見なさない。
+- AC2〜4 は §3 の各名で定義と呼出元を逆引きし、XAML と code-behind も読む。`ShellCompositionTests` の固定 6 枠・非公開フィールドの検査、`ShellLayoutPersistenceTests` の欠落 / 未知 ID、`ControlLifetimeTests` の失敗後の継続、Store の既存検査の主張と限界を確認する。テストを読んだことを実行済みとしない。
+- AC5 は上の追加例を現行と提案の双方に当てる。AC6 はリポジトリ直下で `git diff --name-status <base> <head>`、`git diff --check <base> <head>`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef <base>`。base は §0、head は判定対象。部分取得で全体監査の成功を宣言しない。
+- 判定必須は固定版での AC1〜6 の照合すべて。B と別セッションの判定担当が該当箇所と不一致を条件別に記録する。機械検査は完全な checkout で実施する。正式な証拠の保存・取得は対応済み Windows のローカル担当が同一 PC・同一ユーザーの承認済み Artifact Storage で stage し、別セッションで fetch と閲覧を確認する。成立しない場合は未完了。Cloud 単体で判定まで完了とは扱わない。
+- 新規ロジック、判定用 .NET / Unity テストと filter、CI 代用、操作・目視・未知経路、高コスト証拠、照合 script、誤り patch、15 分以上の実行はなし。全回帰ゲートは流さない。発見 C と判定 C を分離し、C' は normal のため省略。B でツール直下の README を追加すると [Windows CI](../../.github/workflows/debugstudio.yml) のパスに該当する。自動実行と R0 の判定を区別する。
+- A0 / A1 は OpenAI GPT-6（Codex）。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、起草の会話、PR は渡していない。同系列のため共通の盲点は残る。統合担当は A1 と同じ。
+
+- 目的レビュー。§1 の原文のみ。SHA-256 `13333cffb1e86dbcf335793512a7df5e3010272b886cc4d1cd3e1878826b0ea2`。
+- 構造レビュー。§0 の固定 base（clean detached、対象ファイルの部分取得）、A1 本文の SHA-256 `61b15b717bff77c3f9f81e97235632e0be6ab41cbb3bc5f7b6c8a7859a033ae0`、上位計画の SHA-256 `2105d1600796dcef0a7a14160324f67791a476ab14a8008eebef54dbb319d82a`。読取りの前後に照合した。
+
+| 指摘 | 採否と反映 |
+|---|---|
+| 目的　分割の順、影響と既存機能の確認方法を結ぶ | 採用。全体計画 §4 で段階ごとの検査を示し、事実、案、未確認を区別。動的読込み、新しい手入力、機能一覧の二重管理を増やさない |
+| 構造　同期購読の例外と共有値の変更が接続・記録に届く | 採用。AC5 と §3 で失敗順を示し、追加例を一時点の読取りに限定。隔離機構の実装は R0 の対象外 |
+| 構造　属性 Store を含めると許可外の参照が要る | 採用。3 型から外し、router 移動前の停止条件を全体計画に追加。既存の表示側の検査も明記 |
+| 構造　タイマーと View の寿命、内部公開、CLI 応答、保存例外、README 変更時の CI | 採用。§3 と §5 に実際の経路を補足し、移動可能と誤認させない |
+
+構造担当が同じ固定 base で修正箇所を再確認した（記録欄を除く。統合案の SHA-256 は本文 `da155e019a883010f289262a49a6312df7c558275db8e2322ee7cb15550b64f4`、上位計画 `a1c6f2cb9c89783994908d6187291c051a89d5a055560f655cbf7fd7b6098db3`）。阻害指摘は解消。追加の指摘を採用し、Store 単体で分かる Reset の効果と App で分かる呼出し順を分けた。
+
+案内は PR と 2 文書間のリンクに絞り、共通の文書索引は変更対象から外した。既存の設計・保証は変わらず、構造の再審査は不要。目的と利用者の文言は維持した。外部計画レビューと owner による凍結は未実施。
+
+## 6. Phase B
+
+未実施。動作確認は対象なし。
+
+## 7. Phase C（全回帰ゲートは流さない）
+
+- 発見 C: 未実施
+- 判定 C: 未実施
+
+## 8. Phase C'
+
+独立レビュー / 証拠の監査はともに省略（risk: normal）。
+
+## 9. Phase D
+
+保存と取得、引渡し、判断、harvest、削除、task 終了はいずれも未実施。

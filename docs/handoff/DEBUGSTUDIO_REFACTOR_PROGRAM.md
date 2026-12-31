@@ -1,0 +1,94 @@
+# DebugStudio に Viewer を追加できる構造へ移す
+
+次の Viewer が既存のデータとドック領域を使う場合、**新しい機能のプロジェクトと App の登録だけ**で追加できるようにする。例えば保存ログの時間軸を開くために LogViewer の終了処理やレイアウト復元を書き換える必要があれば、まだ分割は終わっていない。
+
+## 0. この計画の扱い
+
+- type: program
+- status: A0 revision 1（構成案）。[DS-R0 の計画](DEBUGSTUDIO_REFACTOR_R0.md) だけを今回の審査対象とする。後続は個別の計画と着手判断を要する。
+- branch: `codex/debugstudio-refactor-r0` → `develop`
+- implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
+- implementation head commit: 未固定
+- owner: root（依頼者）。2026-12-31 作成。期限は 2027-03-31 または置換時。期限に残りの必要性を再評価する。
+- harvest to: 成立した構造と追加手順を `tools/DebugStudio/README.md`、CLI の挙動を [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) へ。各段階で現況だけを更新し、完了・置換時に保存と引渡しを確かめて閉じる。
+- risk: 計画は normal。assembly 参照、共有物の所有、非同期終了のどれかを変える実装は high として設計を再審査する。
+
+## 1. 今、何が一緒に変わるか
+
+[ソリューション](../../tools/DebugStudio/DebugStudio.sln) には本体 7、テスト 5 のプロジェクトがある。WPF の実行ファイルは [App](../../tools/DebugStudio/src/DebugStudio.App/DebugStudio.App.csproj) だけ。通信、契約、出力と CLI は既に分かれている。残る問題は App の内部にある。
+
+| 変更したいこと | 現在たどる場所（App 配下） | そのまま移すと起きること |
+|---|---|---|
+| ツールを一つ追加 | `Core/Composition/AppCompositionRoot` → `Features/Shell/MainWindowViewModel` → `ShellLayoutViewModel` と `ShellLayoutDefinitions` → `Resources/ViewModelTemplates.xaml` | VM の構築、固定 6 引数、定義、表示、破棄が別々に増える。Shell が各機能を参照したままになる |
+| 受信したデータを別の画面で利用 | `SessionService` → `SessionMessageRouter` → Store、保存サービス、各 VM | Viewer ごとに Store を作ると購読、履歴、保存の基準がずれる |
+| 接続を閉じる | `MainWindow` → `OrderedAsyncDisposable` → `MainWindowViewModel` → `SessionWindowViewModel` → `SessionService` | Session パネルの破棄を通常のパネル解放に混ぜると、残りの購読解除より早く通信を破棄し得る |
+| 保存済みログを調べる | `DebugStudio.Cli/Offline` の読取り・判定・出力 | WPF から CLI の実行ファイルや引数を参照するか、同じ規則を書くことになる |
+
+## 2. 到達点と参照方向（提案）
+
+以下では `DebugStudio.` を省略。右欄は製品コードから許す直接の参照先の上限。使わない参照を一括追加しない。App が実装を組み合わせ、データを持つ側から表示へはイベントとスナップショットを渡す。
+
+| プロジェクト | 所有する判断 | 参照してよい先 |
+|---|---|---|
+| App（Windows） | 起動、構築、登録順、サービスの終了、実行ファイルの入口。既存の通信アダプタと CLI 受付の組み立てもここに残す | Shell、各機能、Foundation、Core、必要な既存ライブラリ、利用時のみ Analysis |
+| Wpf.Shell | ウィンドウ、ドック、配置の保存・復元。AvalonDock の API と XAML を使う唯一の場所 | Wpf.Foundation |
+| Wpf.Foundation | MVVM、表示用の共通リソース、ツール定義と配置の値。接続状態を持たない | .NET / WPF のみ |
+| Wpf.LogViewer、Wpf.Telemetry、Wpf.Inspection、Wpf.Commands、Wpf.Session | View、VM、テンプレート、UI スレッド、選択・表示状態。Inspection は連動する Hierarchy と Inspector の 2 枠を提供 | Wpf.Foundation、Core、必要な Contracts / Export の型、Session で Client の接続型、解析を使う機能のみ Analysis |
+| Core（net8.0） | 共有データと検索、セッションの状態遷移、受信の振分け。接続は `ISessionTransport` 越し | Contracts、必要な Client の公開型 |
+| Analysis（net8.0） | 保存ログの解釈と比較。画面、ライブ接続、CLI の表示形式を知らない | Export、必要な Contracts |
+| Cli（net8.0） | 引数、標準入出力、終了コード、ライブ操作 | 現行の Client / Contracts / Export、共有後に Analysis |
+
+- Shell と機能、機能同士はどちら向きにも参照しない。XAML の型解決、リソース URI、暗黙の DataContext、リンクしたソース、内部型の公開先も確認する。Foundation に業務固有の型を集めない。
+- Core / Analysis に WPF、App、CLI、互いの参照を入れない。既存の Client、Contracts、Server、Export、ElasticArtifactGen に上位への参照を足さない。通信や保存形式、Unity 側には手を入れない。
+- 実際の移動単位は責務ごとに決める。例えば `LogRecord` は `DebugStudioTextFormatter` を呼び、同じ formatter が `LogRecord` を読む。両方を純粋な .NET のまま同じ側へ移し、逆参照を作らない。`Core/Composition`、具象 transport、ファイル・HTTP の準備や永続化の開始は App 側に残す。
+- `DebugStudioServerSessionTransport` は Client が App に許した internal 型を使用する。App に実装を残し、Core 側の契約に渡す。friend assembly の拡大や public 化は移動の手段にしない。表示側が使う出力・問い合わせは必要な操作と結果だけを公開し、具象 I/O を App から渡す。新しい境界の型は該当スライスで実際の呼出元を根拠に決める。
+
+### 段階を分ける理由
+
+最初の 3 型に `TelemetrySessionAttributesStore` を含めない。これは Welcome の属性を SessionId 別に保持し、接続前のリセットをまたいで自動保存・明示出力・Elastic が読む。型は Export.Models を使う。`SessionMessageRouter` がこれを直接更新するため、router を先に動かすと App への逆参照か Core → Export が必要になる。R1 後半では、属性の保存先は App に残し、Core が必要とする Welcome の反映だけを切り出せるかを検討する。属性更新と通知の順を保てなければ router を動かさない。
+
+## 3. 追加と終了の契約
+
+### 1 回の登録で表示と解放を結ぶ
+
+1. App が共有サービスを 1 組作る。各機能の登録は、安定した ID、表示名、既存グループ・種別・順序、テンプレート辞書と VM の生成方法を一緒に渡す。動的 DLL 探索や DI 基盤の導入は不要。
+2. App は生成前に空・重複 ID と未対応の配置を拒否する。生成した VM の購読解除をその場で引き受ける。途中の失敗でも取得済みの所有物を解放する。Shell には定義と生成済み VM の順序付き一覧を渡し、復元時に VM を作り直さない。
+3. `MainWindow.xaml` の接続バーとステータス表示は Session 機能が提供する内容を Shell の表示枠へ渡す。パネルと同じ Session VM を使う。Hierarchy からの取得要求は共有サービスを通し、Inspector の VM を直接呼ばない。
+4. 隠す・再配置・XML の復元は VM と Session の寿命を終えない。Commands のタイマーは CLI と共有するコマンドの期限判定を駆動するため、タブの表示に連動して VM を破棄しない。LogViewer の View が DataContext に合わせて張り替える購読は別に扱う。
+5. App が終了処理を 1 回だけ進め、保存、待受停止、購読解除、通信破棄の順序と例外時の後始末を保つ。Session の最終解放を委譲している間は App からの二重解放を禁止する。委譲を外すなら旧経路の除去と新経路の確認を同じ段階で行う。
+
+### 互換性を何で測るか
+
+- 現在の 6 ID、配置、`--listen`、CLI の接続先・入出力、NDJSON の意味、既存レイアウトの再利用を維持する。旧 6 枠の XML を同じ 6 枠で復元し、既定配置への無言の初期化を成功と数えない。
+- 追加の実証は、既存グループを使う 7 番目のテスト用パネルで行う。製品に 7 枠目を出荷しない。現行は保存 XML と登録の ID 集合が違うと既定配置に戻る。将来、新規 Viewer を実際に出荷する前に、旧配置を保持して新しい枠を補うかをその機能の計画で決める。
+- 「登録だけ」の範囲は、同じデータ源・配置・寿命で足りる場合。新規の表示は共有値を変更しない。同期購読の例外が記録・再接続に届く場合は、隔離方法を先に決める。プロジェクト参照、solution、テスト、CI の登録は付随する。新しいプロトコル、ドック種別、共有データの追加は別の設計判断。
+
+## 4. 進める順と各段階の出口
+
+| 段階 | 入口と変更 | 進める根拠 | 主な検証環境 |
+|---|---|---|---|
+| [DS-R0](DEBUGSTUDIO_REFACTOR_R0.md) | 現況、禁止依存、最初の移動単位を照合する | 6 枠と非表示の呼出元、終了経路、反例を追え、最初の切り出し範囲を決められる | Cloud で静的確認 |
+| DS-R1 | R0 後。最初は TelemetryStore とスナップショット 2 型、対応テストとビルド配線だけ。その後 Store・モデル・検索、最後に通信の契約と振分けを別々に検討 | Core 単独で検査でき、受信・リセット・保持・保存を既存 App から同じインスタンスで使える | .NET と Windows 結合 |
+| DS-R2 | 保存ログをもう 1 箇所から使う時に、CLI の解釈だけ Analysis へ移す。R1 と独立 | 同じ入力で件数、未知・欠測、診断元、出力と終了コードが一致。利用先が無ければ保留 | .NET |
+| DS-R3 | 共通 MVVM と Style、登録の値型を Foundation に移す | 個別機能と AvalonDock への参照がなく、既存のリソースを解決できる | Windows |
+| DS-R4 | R3 後。App 内で一覧登録、接続バー、解放を先に整理し、次に Shell を移す | 既存 6 枠で旧 XML を復元。テスト用の追加枠、重複、生成途中失敗、連続 Close で登録と解放が一致 | Windows |
+| DS-R5 | R1 のログ経路と R4 後。LogViewer を最初に独立させる | 検索、選択、追尾、出力、再表示、終了を維持。Shell への特例が要れば R4 の設計へ戻す | Windows |
+| DS-R6 | R5 の手順で Telemetry、Inspection、Commands、Session を順次移す。各機能のデータ境界を先に用意 | 1 機能ごとに単独で戻せる。最後に手動接続と自動待受、CLI 読取り、終了を通す | Windows |
+| DS-R7 | 初回の移設から各差分で見た参照規則を自動検査にまとめる | 禁止参照を入れた例で失敗。追加用テストでも Shell と既存 Viewer の製品コード差分ゼロ | 静的検査と Windows |
+
+### 各移設で残す確認
+
+| 影響する経路 | 既存の起点と、次の設計で確かめる差分 |
+|---|---|
+| 表示・出力（R1、R5、R6） | 同じ入力を使い、表示順、選択、保持、明示出力、保存ファイルへの記録を移設前後で比較する。Telemetry は `TelemetryWindowViewModelTests`、`TelemetryExportServiceTests`、`TelemetryPersistenceServiceTests` から始める。保存は画面の選択に依存させない |
+| 起動・終了（R1 後半、R4〜R6） | `AutoListenTests`、`CliReadServiceTests`、`ControlLifetimeTests` から始める。通常起動と自動待受、再接続、保存中の終了、購読解除に失敗した場合を分ける。利用者に接続先の再指定や保存の再開を求めない |
+| ドックと表示資源（R3〜R6） | `ShellCompositionTests` と `ShellLayoutPersistenceTests` の 6 枠の保証を App の組合せに残す。Shell 単体には件数を変える検査を置く。Windows で別 assembly の辞書とテンプレートが実際に解決できるかも見る |
+
+これらは検査の起点。実行した結果と未確認の範囲は各スライスに記録する。R7 はプロジェクト定義と実際の参照から依存を取得し、開発者に同じ機能一覧を別途入力させない。
+
+## 5. 並行作業と撤退の線
+
+- [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) の CLI 変更は基準版に含めない。R2 の着手時に統合先で実在するコマンドとテストを採り直す。#409 の凍結条件を変更しない。R1 と R3 は設計を並行できるが、App の参照、solution、テスト移設、CI の変更は先に入った差分を取り込んでから行う。
+- 各移設で `DebugStudio.sln`、`DebugStudio.Linux.slnf`、テストの所属、内部型へのアクセスと [Windows CI](../../.github/workflows/debugstudio.yml) の TRX 本数・実行件数の下限を照合する。テストを移しても検査が消えないことをテスト名単位で確かめる。CI の緑だけで判定を代替しない。
+- Windows での実行や証拠の受け渡しを要するかは各計画で決める。Linux でのビルドは XAML の解決、Dispatcher、終了動作の証明には使わない。承認済みの保存・取得経路を使えない段階で正式な判定を宣言しない。
+- 1 回の移設で旧実装と新実装を両方起動しない。互換性が崩れたらその移設を単位に戻し、所有・依存・外部動作の変更が必要なら該当段階の設計を開き直す。新しい Viewer の開発、データの追加、性能改善、Unity の変更はこの計画から切り離す。
