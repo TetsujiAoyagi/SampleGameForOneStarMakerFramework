@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`
+- status: `C`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
 - implementation head commit: `95910f6eb7a8970d3f0261285e9986e66e81a3e8`
@@ -18,15 +18,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の動作確認（新しい session。実装担当と同じ人でなくてよい）。
-  - 次の作業: 実機の scenario を 1 回通す（`pwsh tools/s5e-git-content.ps1 -RunId <id>`。case は P1・P2・H・Cleanup で、H の中が H1・H2・H3）。駆動が合否を決めないので、§5 の表の「見る物」を証拠の file から読み、AC12・AC13 の結果を §6 に足す。script の欠陥で止まったら、直して続ける。製品の欠陥なら、B の中で直して T1 をやり直す。終わったら PR #401 へ push し、次の担当（発見 C）の票に書き換える。
-  - 作業場所: この branch を checkout 済みの場所（起動指示で渡す）。検証用の checkout 2 つ（`s5e-X`・`s5e-Y`）は、基盤が既定の置き場に作る。
-  - 読む範囲: 既定のとおり（§0〜§6。§5.1 は経緯なので除く）と、`tools/Harness/README.md` の scenario の節。
-  - 開始の時の確認: `develop` の進み。B の終わりの時点では、`develop` に implementation base からの重なる変更は無い。
-  - 必要な権限: 窓のある Unity Editor と batch の起動（sandbox 外）、この branch への push、PR 本文の更新。
-  - 所要の見込み: §5 の表のとおり（P1 が最大 45 分、残りが合わせて最大 45 分）。
-  - 停止規則: 凍結した条件の意味・合否を変える必要が出たら Phase A に返す。Unity の終了 stall は `tools/Harness/README.md` の規則に従う。
-  - 行わないもの: 誤った実装の patch の run（M1〜M10）、判定。
+  - 次の Phase・役割: 発見 C（新しい session。読むだけ。実装と動作確認をした session とは別）。
+  - 次の作業: implementation base から head までの差分を、構造・契約・凍結した失敗の経路の順に読む。誤った実装の patch の言明 M1〜M10（§5）が、名指しの test を赤にする経路を code で読む。§6 の「動作確認で分かった、記録と違う点」の扱い（現在の問いを阻害するか、後続か）を決める。
+  - 出口: 所見を `TestResults/s5e-discovery-c/findings.md` に書く。形は、読んだ head、構造の適合、阻害の指摘（違反する凍結条件か常時契約、file と行、再現の筋）、後続へ送る物、M1〜M10 の読みの表（赤になる / ならない / 確かめられない と根拠）、未確認の事、担当とモデル。GO の判定はしない。
+  - 作業場所: この branch を checkout 済みの場所。tracked の file を変えず、commit もしない。HANDOFF・PR の更新と push は進行役だけが行う。
+  - 読む範囲: 既定のとおり（§0〜§8。§5.1 は経緯なので除く）。
+  - 必要な権限: 読み取りと、`TestResults/s5e-discovery-c/` への書き込み。`contract-audit.ps1` は流してよい。Unity は起動しない。
+  - 停止規則: 凍結した条件の意味・合否を変える必要が出たら、所見にそう書いて止まる。owner への質問はできない（非対話）。他の担当を起こさない。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -385,7 +383,7 @@ A2 の再レビュー（1・2 巡目の反映について）: 不要と判断し
 
 ## 6. Phase B 実装結果
 
-implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した。実機の scenario（AC12・AC13）は走らせていない。
+implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した。実機の scenario は、実装の session では走らせていない（下の「動作確認」で通した）。
 
 ### 作った物
 
@@ -401,7 +399,7 @@ implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した�
 - **H1・H2・H3 を 1 つの case `H` にした:** 基盤は case の終わりに checkout を対象の commit へ戻し、Editor を閉じる。3 つは版・pin・Editor の状態を引き継ぐので、分けられない。手順と証拠の欄は §5 の表のとおり。
 - **c2 は対象の commit そのものにした:** 基盤が、case の終わりの HEAD が対象の commit と同じ事を確かめるため。c1 はその子で固定の patch を当てた commit、c3 は c2 の空の子。
 - **基盤に `-NoQuit` を足した:** `Invoke-ScenarioBatch` は常に `-quit` を渡していて、batch の取得の入口を動かせなかった。既定の引数は変わらない（test で確かめた）。
-- **道具と hook の出力は英語にした:** Windows の console の code page で日本語が化け、理由が読めなくなるため。
+- **hook の例の 1 行と、pin の file に書く理由は英語にした:** Windows の console の code page で日本語が化け、理由が読めなくなるため。道具自身の表示と例外の文は日本語のままである（下の「動作確認」。初めの記録は「道具と hook の出力」と書いていて、code と違った）。
 - **`PlayRefusal` の「次にする事」の欄は変えていない:** §3 の外の file のため。版 2 の理由の文に、file を消さない事と、同期の道具をもう一度動かす事を書いた。
 - **手元の test に足した case:** 凍結の後に owner が足した「設定が `lanBaseUrl` だけの時」（AC2）。
 
@@ -441,10 +439,33 @@ T1 の後に Unity 側の C# は変えていない。
 | P2 BOM つきの UTF-8 の不正な bytes を置き換えて読み、壊れた pin を上書きする | `StreamReader` と `File.ReadAllText` は、BOM を見つけると置き換える読みに変わる。書き手と `ContentPinFile` の両方で、BOM から選んだ文字コードを厳しく復号する。一覧 `tests/broken-pin-bytes.json` を両方の test が使う |
 | （自分で見つけた）PowerShell の `-ceq` は、表示されない文字だけが違う名前を同じとする | 未知の key を `source` と読んで手書きの entry を消しえた。名前の比較を ordinal にした |
 
+### 外部実装レビュー 3 巡目（head `c1fd807e8e88927488f1c50541ce1c457d499473`）
+
+2 巡目の 2 件は解消、修正差分に追加の指摘なし。レビューの側は Linux・PowerShell 7.4.19 で、取得元の一致と、壊れた bytes 8 種の拒否を動かして確かめた。Unity と実機の scenario は範囲外。これで外部実装レビューは収束した。
+
+### 動作確認
+
+- 対象 head: `c1fd807e8e88927488f1c50541ce1c457d499473`（implementation head との差は HANDOFF だけ）。c1 = `38a6d201`、c2 = 対象 head、c3 = `456f416d`。
+- 実行担当・環境: 進行役の session（実装とは別の session。Claude Opus 5.6、Anthropic）。Windows、Unity 6000.6.9f1、2026-12-31 10:00〜10:43。`tools/s5e-git-content.ps1 -RunId op1 -Only P1,P2,H -Commit <対象 head>` を 1 回。driver の終了コード 0、やり直しなし。
+- 所要: P1 は 30 分（うち約 21 分は下の stall）、P2 と H は合わせて 13 分。
+- 証拠: `TestResults/scenario/s5e/op1/`（`driver.jsonl`、`base/`、`evidence/`、`stall-note-P1.json`、`stall-note-P2.json`）。まだ Artifact Storage に入れていない。
+
+| case | 観測 |
+|---|---|
+| P1・P2 | 対応の file が 2 つ出来た。c1 → R1 `20261231T010453009Z-322a…`・D1 `e15782d2…`、c2 → R2 `20261231T013039828Z-5061…`・D2 `13d9fcee…`。digest は入口の file の SHA-256 と同じ |
+| H1 | `git switch` の後の pin は `source` = `git:<c1>`・R1・D1、依頼の file が在った。取得はきっかけ `Request`・`Acquired`・R1・D1。Play は `EnteredPlay`・R1・D1・`pin` |
+| H2 batch | 1 回目で process の終了コード 0（`forced` なし、外から止めていない）。同じ起動の log はきっかけ `Batch`・`Acquired`・R1・D1・`exitCode=0`。前後とも依頼の file は無く、pin の bytes は H1 の後と同じ |
+| H2 手動 | 開始は `Started`。その id の結果はきっかけ `Manual`・`AlreadyInstalled`・R1・D1。その Editor の log で、`Request` の取得は H3 の 1 件だけ。Play は R1・D1・`pin` |
+| H3 | pin の `source` は `git:<c2>`、表示は `searched=2`。取得はきっかけ `Request`・`Acquired`・R2・D2。Play は R2・D2・`pin` |
+
+- 検証経路の期待と違う観測: なし。
+- 外から止めた process: P1 と P2 の publish の Unity。publish の結果（`exitCode` 0）と log の終わりの後、終了だけが進まなかった（既知の終了 stall）。記録の終了コード 0 は自然終了の証拠ではない。publish は、消した後に新しく出来た結果の file で読む（§2.6）。
+- 動作確認で分かった、記録と違う点: 道具の表示と例外の文は日本語で、driver が読んだ出力では化けた（`evidence/H/1/H1-switch.txt`）。版・`searched=`・pin に書く理由の部分は読めた。どの端末で化けるかは調べていない。
+- `未実施` の条件: なし。
+
 ### 確かめていない事
 
-- 実機の scenario の全部: hook → 依頼 → 取得 → Play の通し（AC12）、batch の製品の入口の実 process の終了コード（AC13）。driver は、静的検査と `-DryRun` だけを通した。
-- 誤った実装の patch（M1〜M10）の run。判定の段で行う。
+- 誤った実装の patch（M1〜M10）の run と、AC12・AC13 の合否。判定の段で行う。
 - 実の LAN の server での所要。test は loopback の HTTP だけ。
 - Windows 以外での hook と道具。
 
