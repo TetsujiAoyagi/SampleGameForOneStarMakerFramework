@@ -16,15 +16,15 @@ debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson 
 ## 0. 引継ぎ票
 
 - type: slice
-- status: A3 凍結（revision 2）
+- status: B 完了（A3 凍結 revision 2）
 - branch: `codex/debugstudio-telemetry-analysis-plan` → `develop`。task は `debugstudio-scene-retention`。
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
-- implementation head commit: 未固定
-- A3 凍結記録: 2026-12-31、owner が PR #409 のレビュー対応と自己レビュー後の凍結・Phase B 着手を指示し、判定 C を承認済み Windows 環境に置くことを承認。この票を含む計画版を凍結する。
+- implementation head commit: この票を含む commit
+- A3 凍結記録: 2026-12-31、owner が PR #409 のレビュー対応と自己レビュー後の凍結・Phase B 着手を指示し、判定 C を承認済み Windows 環境に置くことを承認。凍結 commit は `a1e0237c1d52340da822869ca8efb4887b9eef6b`。
 - risk: normal。追加するのはオフラインの診断 1 つ。既存の形式、ライブラリの公開 API、通信、資産の所有や寿命は変更しない。
 - owner: root（依頼者）。作成 2026-12-31。期限は 2027-03-31 または置換時。Phase D で確認した仕様・操作例と限界を [CLI の README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) に移す。
-- Phase A の入力は凍結 commit の本書と全体計画。Git 外の補助資料は不要。B result と判定 evidence の取得案内は未生成。保存・取得は承認済み Windows の担当。C′ blind bundle は対象外。
-- 次の担当は Phase B（Cloud）。引き継いだ commit と本票を照合し、§0〜§5 の手順で実装と Linux のテストを行う。Windows 側の保存操作は §5 の担当に引き継ぐ。版の相違、必須入力不足、設計変更が必要な場合は止める。
+- Phase A の入力は凍結 commit の本書と全体計画。Phase B result はこの commit の完全差分と §6。Linux の実行原記録は Cloud の作業領域に保全した。判定 evidence の取得案内は未生成で、保存・取得は承認済み Windows の担当。C′ blind bundle は対象外。
+- 次の担当は発見 C。引き継ぐ commit と PR の状態ブロックを照合し、固定差分を凍結条件と照合する。収束したら、実装と別セッションの判定担当が §5 のテストを承認済み Windows で実行し、TRX を保全・照合する。版の相違や必須入力不足があれば止める。
 
 ## 1. 目的と対象外
 
@@ -144,7 +144,9 @@ dotnet test tools/DebugStudio/tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.
 
 ## 6. Phase B 実装結果
 
-未着手
+- 担当は OpenAI Codex（Cloud）。`telemetry --scene-retention <identity>`、Scene 明細の検算、終了境界・欠測・根拠行の JSON 出力と CLI の手順を実装した。共有 reader と入力形式を再利用し、Unity 側のコードとプロジェクト参照の変更はない。
+- Cloud の Debian 13、.NET SDK 8.0.428 で §5 の 6 クラスを実行した。TRX で全 149 件が合格し、失敗・未実行は 0 件。新規 52 件、既存 97 件で、必須の 7 メソッドを全て確認した。ビルド済み CLI で help と、終了後の 0 件・入力 1 の物理行 2 を返す合成入力も確認した。
+- `git diff --check`、docs-audit、contract-audit は成功。文書監査の警告は既存の 7 件、契約監査の警告は 0 件。Unity Editor 確認、判定 C の実行、Windows での判定証拠の保存・取得は未実施。
 
 ## 7. Phase C
 
