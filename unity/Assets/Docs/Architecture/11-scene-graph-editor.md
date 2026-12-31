@@ -245,12 +245,13 @@ SceneNodeData[] + SceneGraphEdges[]
   │
   ├─ Step 1: ValidateAll() → Error あれば中止
   ├─ Step 2: EnsureDirectoryExists (出力先)
-  ├─ Step 3: ノードごとに SceneResource を生成/更新
+  ├─ Step 3: SceneResource と SceneResourceMap を用意（無い物は、値を書く前に全部作る）
+  ├─ Step 4: 今の値と違う所だけを書く
   │    ├─ _identity     ← SceneNodeData.Identity
-  │    └─ _sceneAssetDescription
-  │         ├─ _loadType ← SceneNodeData.NodeLoadType
-  │         └─ _payloads ← SceneNodeData.Payloads (要素単位コピー)
-  ├─ Step 4: Edge から Parent/Children 参照を設定
+  │    ├─ _sceneAssetDescription
+  │    │    ├─ _loadType ← SceneNodeData.NodeLoadType
+  │    │    └─ _payloads ← SceneNodeData.Payloads (要素単位コピー)
+  │    └─ _parent / _children ← Edge
   ├─ Step 5: SceneResourceMap に全 SceneResource を登録（Identity 昇順）
   │    └─ _generateHash ← ComputeCurrentHash() で SHA-256 先頭8バイト
   ├─ Step 6: AssetDatabase.SaveAssets()
@@ -258,6 +259,7 @@ SceneNodeData[] + SceneGraphEdges[]
 ```
 
 Generate は冪等。同じ中間データから同一の出力を保証する。
+値の変わらない `SceneResource` と Map は dirty にせず、file も書き換えない。`SceneResource` に field を足した後も、既存の file はそのまま残り、次に内容が変わった時に今の形式で保存される。
 孤児 SceneResource は `CleanupOrphanedResources()` で削除される。
 
 ### 11.8.1 安全機構
