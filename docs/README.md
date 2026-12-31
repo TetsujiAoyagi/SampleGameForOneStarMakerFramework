@@ -121,6 +121,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S-9-5・S-9-6（完了）:** 参照フライトの Editor での検証、寿命の判断を中核へ移す前の Player の基準値、ロードの幅の対照は [PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363) で終え、HANDOFF `STREAMING_REFERENCE_FLIGHT_BASELINE.md` は harvest の後に削除した。値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、後続の入力は `STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 3。
 
+**DebugStudio の保存ログ分析**　[Scene 解放後の Asset 参照の調査](../tools/DebugStudio/src/DebugStudio.Cli/README.md#asset-retention-after-a-scene-unload) を [PR #409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) で実装した。Streaming の待ち、フレーム間隔、実行間比較は [全体計画](handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) の後続候補。
+
 **SS-5（完了）:** Unity の Scene の実体を読み・返す処理を `SceneDirector` の継承から差し替えられる部品へ移し、親の定義の循環を例外で知らせるようにした（[PR #385](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/385)）。HANDOFF `SCENE_SYSTEM_SS5_SCENE_BODIES.md` は harvest の後に削除した。契約は Architecture §05 の §5.9・§5.14、残りの項目の決定と後続の入力は `SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 にある。
 
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。SS-5 は PR #385 で完了したので、削除してよい時期に来ている（本文の削除の条件に当たるかを確かめてから消す）。
