@@ -56,7 +56,8 @@ F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `outpu
 |---|---|
 | `Runtime/AssetManagement` 高・調整後 | `IAssetManagement` を既存の `Abstractions/` へ。`AssetManagement` 本体と 4 つの partial を `Implements/` へ。差し替えの口と実装（`IAssetBackend`、`IContentDirectoryBackend`、`IAdoptedSceneSource`、`AddressableBackend`、`SealedAssetBackend`）は `Internal/Backends/` に寄せ、Registry と Acquisition は Internal に残す。観測の移設は [#404](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404) に任せ、#402 と重なる起動用 bridge は動かさない。 |
 | `Runtime/SceneSystem` 中・調整後 | `IScenes`、問い合わせ・生成の interface、`SceneEvent`、`SceneLoadProgress` 等は `Abstractions/`、`SceneDirector` の 4 ファイルは `Implements/` が候補。`Kernel/`、`KernelHost/`、`Transitions/`、`Diagnostics/` は維持。`SceneLifetime.cs` と中の型 `SceneInstance` の名前合わせは別件。検査が位置を固定する `SceneState.cs` と状態変更を所有する `SceneLifecycleManager` は動かさない。 |
-| 既存フォルダへの集約・中 | `Runtime/DebugSocketServices` のうち、ゲーム側と共有する `IDebugCommandDispatcher` は `Abstractions/` へ、実装 4 件（Catalog、FrameworkFirst、MainThread、Null）は既存の `Commands/` へ。純粋な `Runtime/DebugCommands` とは分ける。`Editor/SceneGraph` の `Service/SceneGraphPasteService` と `ViewModel/SceneGraphClipboard` は変更理由が貼り付け操作で一致するので `Clipboard/` への集約候補。 |
+| `Runtime/DebugSocketServices` 中 | ゲーム側と共有する `IDebugCommandDispatcher` は新設の `Abstractions/` へ、実装 4 件（Catalog、FrameworkFirst、MainThread、Null）は既存の `Commands/` へ。純粋な `Runtime/DebugCommands` とは分ける。 |
+| `Editor/SceneGraph` 中 | `Service/SceneGraphPasteService` と `ViewModel/SceneGraphClipboard` は変更理由が貼り付け操作で一致するので新設の `Clipboard/` への集約候補。 |
 | 追加分割・低 | `CameraSystem/Cinemachine` は専用依存を隔離できるので 1 ファイルでも残す。`Rendering/Vfx/Implements/IVfxTimeSource` は内部の差し替え口。`SoundSystem`、`UISystem/Behaviors`、`ContentResolution/Core` は今のまとまりを維持する。横断的な Helpers や全機能共通の Implements は作らない。 |
 
 ## 5. 個別の移動を終えてよい条件
