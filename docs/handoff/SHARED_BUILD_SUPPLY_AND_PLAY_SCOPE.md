@@ -3,14 +3,14 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: A。revision 3（A3 統合案。外部の見直し案を反映）。未凍結。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: A。revision 4（A3 統合案。凍結前の実測を反映）。未凍結。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: 未固定
 - A3 凍結記録: 未凍結
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
-- 引継ぎ票: 次は凍結前の実測（§4.1。owner の費用の承認が要る）。§1〜§5 を読む。owner の凍結判断まで Phase B に入らない。Unity の build・性能測定は行っていない。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない（影響は §4.3 に提案として書く）
+- 引継ぎ票: 次はアーキテクチャの再レビュー、その後に owner の凍結判断。§1〜§5 を読む。owner の凍結判断まで Phase B に入らない。凍結前の実測として `all-full` の build 1 回と Play だけを行った（§4.1）。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない（影響は §4.3 に提案として書く）
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -38,7 +38,7 @@
 3. `BuildContentCoordinator.ValidateOverlay:186` が、base と違う名前の宣言の上書き build を拒む。
 4. host の登録（`PlayEntryHostDefinition`）に、選んだ宣言と違う共有ビルドを指す場所が無い。
 
-**Runtime の登録は名前では止まらない。** 上書きは「作った時の base の記録」と「実際に登録した base」を照合する（`BuildContentOverlayBase.FindMismatch`）。両方が `all-full` なら、選んだ目的が `spring-full` でも合う。これは code の読みで、`ValidateOverlay` の注記は逆に「重ねられない物になる」と書く。実測（§4.1 の M-2）で確かめる。
+**Runtime の登録は名前では止まらない。** 上書きは「作った時の base の記録」と「実際に登録した base」を照合する（`BuildContentOverlayBase.FindMismatch`）。両方が `all-full` なら、選んだ目的が `spring-full` でも合う。`ValidateOverlay` の注記は「重ねられない物になる」と書くが、実測（§4.1 の M-2）では登録できた。注記は SU-1 で直す。
 
 名前の一致を緩めるだけでは次が起きる。
 
@@ -53,7 +53,7 @@
 - 宣言を手元の graph に当てると、必要な (logical key, 表現) と root asset の GUID が決まる。Framework はゲームの語彙を知らずに済む。
 - 共有ビルドの manifest は、root ごとの logical key・kind・表現・GUID・依存 asset と、source の SHA-256 を持つ（`sourceClosure`、`sourceFiles`。上限を超えると `sourceClosure` は記録なしになる）。
 - `ContentOverlayPlanner` は、この記録と手元の file だけから編集を見つけ、影響する root と、base に無い root を上書きに入れる。同じ編集の再 Play は build 0 回になる。
-- 計画の分類（`Classify`）は base の宣言名を見ない。範囲内で base に無い root、範囲外で編集が当たった root（`NotInLocalSelection`）を、別名の base でも区別して返す（code の読み。M-2 で確かめる）。
+- 計画の分類（`Classify`）は base の宣言名を見ない。範囲内で base に無い root、範囲外で編集が当たった root（`NotInLocalSelection`）を、別名の base でも区別して返す（M-2 で確認）。
 - 1 つの Play に重ねられるのは base 1 つと上書き 1 つ。別の directory へ上書きを足しても、base の Scene が直接参照する asset は base の版のままである（[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ id で中身の違う file を持つ 2 つの directory の登録（上書き）」）。
 
 名前の照合は、同名で中身の違う共有ビルドを黙って使わないために置かれた（[Play Content 解決](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の G08）。同じ文書は「宣言名の一致は互換を意味しない」とも書く。目的の違う共有ビルドを使う設計の検討は、進行中の計画と Architecture を検索した範囲では見つからない。
@@ -136,7 +136,7 @@ Spring と Summer の Scene が同じ Texture を直接参照し、供給が `al
 
 1. Spring の参照元だけを上書きに入れる。Summer は作り直さない。
 2. Summer の root は base に古い Texture のまま残り、この Play でも読める。Spring を出したまま Summer を読むと、新旧の Texture が同時に載る。
-3. Summer に編集が反映されないことは、計画が `NotInLocalSelection` として見つけ、Play の前に入口と Console へ root の名前つきで出す。今の文言は「手元から作り直せない」と読めるので、別名の供給では「選んだ範囲の外なので共有ビルドの内容で載る。反映するには広い目的を選び直す」と分ける。読む時の警告は SU-2 が足す（D-1）。
+3. Summer に編集が反映されないことは、計画が `NotInLocalSelection` として見つけ、Play の前に入口と Console へ root の名前つきで出す。今の文言は file の欠けや base の新しさを原因に挙げるので、別名の供給では「選んだ範囲の外なので共有ビルドの内容で載る。反映するには広い目的を選び直す」と分け、総数を先に出す。Console の一覧は先頭の 8 件だけで、M-2 では全て Autumn になり Summer の名前が出なかった。残りは入口の窓で見る。読む時の警告は SU-2 が足す（D-1）。
 4. Summer だけに効く編集も同じ通知に出る。止めない。
 5. Summer にも編集を反映したい時は `all-full` か Summer を含む目的を選んで Play し直す。範囲が変わるので計画をやり直し、Summer の参照元も上書きに入る。共有ビルドは同じ revision なので取得は走らない。
 6. 作業範囲を Play 中に切り替える機能は作らない。上書きは最初の load の前に 1 回だけ登録する契約で、登録の後に作り直した root を足せない。
@@ -155,7 +155,7 @@ Spring と Summer の Scene が同じ Texture を直接参照し、供給が `al
 | F Workset と互換表の新しい manifest | 定義と保守が要る | 高い | 範囲内だけ | E の一覧は導出できるので、保存する正本を増やす利点が無い |
 | G 単位に分けた配布だけで解決 | なし | E と同じ判定が要る | 範囲内だけ | 転送量の対策として E の後に組み合わせる（SU-3） |
 
-E の費用: directory 全体を 1 つで配る形では、範囲外の分も最初に取得・検証・保存する。どの利用目的でも同じ revision を共有するので、目的を切り替えた時の再取得は無い。範囲外の登録の費用と `all-full` の実容量は未測定（約 881 object・約 22 MiB 以下は見積もり）。実容量は §4.1 の M-1 で測り、減らすのは SU-3 が持つ。
+E の費用: directory 全体を 1 つで配る形では、範囲外の分も最初に取得・検証・保存する。どの利用目的でも同じ revision を共有するので、目的を切り替えた時の再取得は無い。`all-full` の content は 547 file、約 11.9 MiB だった（M-1）。SampleGame では負担が小さい。大きい project で減らすのは SU-3 が持つ。
 
 ### 2.6 進める最低条件（全体の契約）
 
@@ -166,7 +166,7 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 | 不変 I3（別名の供給）: 範囲外で編集が反映されない root を、Play の前に必ず知らせる | `NotInLocalSelection` を表示から落とす変更、文言が原因を偽る経路 | SU-1 |
 | 不変 I4: 起動の表現と runtime 既定値は利用目的の値である | `PlayEntryCandidates` の `recorded.representation` / `runtimeDefaults` | SU-1 |
 | 不変 I5: 同名の供給を使う経路の判定・起動値・上書きの鍵・build 回数を変えない | 供給の引数の追加で contentSet・pin・保持の根の key が変わる | 全部 |
-| 不変 I6: 選んだ供給と、上書きが記録する base と、登録した base が同じである | 供給の選択の後に pin・記録を読み直す経路。合間の回収（`ContentRetentionHost.ProductInputs`）は利用目的の名前で根を宣言する | SU-1 |
+| 不変 I6: 選んだ供給と、上書きが記録する base と、登録した base が同じである | 供給の選択の後に pin・記録を読み直す経路。合間の回収（`ContentRetentionHost.ProductInputs`）と起動の根（`PlayEntryRecord.LaunchOf`）は利用目的の名前で根を書く。根は contentSet が違う entry を守らない（`ContentRetentionRecords.Protects`） | SU-1 |
 | 成立 S1: 手元の編集が無ければ build 0 回、編集があれば利用範囲内の影響する root だけを作り、同じ編集の再 Play は 0 回 | — | SU-1 |
 | 成立 S2: 担当者の一覧 1 つと開発者の利用目的の選択だけで Play に入れる | — | SU-1 |
 
@@ -178,12 +178,12 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 |---|---|
 | AC1（S1・S2）編集なし | `all-full` を取得済みで `spring-full` を選び、build 0 回で Play に入る |
 | AC2（S1）Spring だけの asset を編集 | 影響する Spring の root だけを作り、表示が変わる。再 Play は build 0 回 |
-| AC3（S1・I3）Spring と Summer が共有する Texture を編集 | Spring の参照元だけを作る。Summer の root が Play の前の通知に出る。`all-full` へ切り替えると取得 0 で Summer も新しくなる |
+| AC3（S1・I3）Spring と Summer が共有する asset を編集 | Spring の参照元だけを作る。Summer の root が、範囲外という理由で Play の前の通知に入る。`all-full` へ切り替えると取得 0 で Summer も新しくなる |
 | AC4 供給の選択が §2.2 の順に決まる | 本番の宣言 6 件で §2.3 の表の 7 行。含む目的が 2 つなら `SharedBuilds` の順。登録に無い名前・重複は例外。季節でない合成 graph でも同じ |
 | AC5（I1・I2）使えない供給で Play に入らない | 反例: 記録が Missing・Unsupported・Invalid。範囲内の Whitebox の root が無く source も無いが、供給に同じ key の Full がある |
 | AC6（I4）起動値が利用目的の値になる | `spring-full-whitebox` → `spring-whitebox` で主値が Whitebox |
 | AC7（I5）同名の経路が変わらない | 既存テストの期待値を変えずに通る。`SharedBuilds` を書かない host も同じ |
-| AC8（I6）取得・押下・上書き・回収が同じ供給を使う | 反例: 供給が `all-full` の時に、回収が `spring-full` の根だけを宣言する |
+| AC8（I6）取得・押下・上書き・回収・起動の根が同じ供給を使う | 反例: 供給が `all-full` の Play の起動の根が `spring-full` の contentSet で書かれ、使用中の `all-full` を守らない（M-2 で名前の食い違いを観測。守られないことは code の読み） |
 
 - GO: AC1〜8 を満たす。NO-GO: 別名の base に上書きを登録できない、または中身を比べるのに計画の外の判定が要る。
 - 停止規則: 最低条件を満たし反証がなければ終了する。新しい問いは後続へ送る。
@@ -193,7 +193,8 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 
 - **D-1 利用範囲の外を読もうとした時: 警告だけで読ませる（owner 裁定 2026-12-31）。** 範囲外で古い内容と新しい内容が混ざることを許す。範囲内の root が揃わない場合には当てない（§2.3）。
 - **D-2 その警告を出す範囲: 古い内容になる root だけ（owner 裁定 2026-12-31。[PR #403 の記録](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#issuecomment-8241773791)による）。** 計画が「範囲外で編集が当たった」と挙げた root を読む時に 1 回警告する。範囲外でも内容が正しい root には出さない。
-- **D-3 凍結前の実測の費用（未決）。** `all-full` の Unity build 1 回と実機の Play（§4.1）。推奨は行う。
+- **D-3 凍結前の実測の費用: 行う（owner 裁定 2026-12-31）。** 実施済み（§4.1）。
+- 残る未決事項は無い。凍結の判断は、アーキテクチャの再レビューの後に owner が行う。
 
 ## 3. 責務マップ（SU-1）
 
@@ -204,37 +205,47 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 | 新規 `Play/SharedBuildChoice.cs`（約 120） | 利用目的・`SharedBuilds`・pin の有無から供給の宣言を 1 つ決める。候補の集合の包含だけを見る。取得・押下・回収の全てがこの結果を使う | internal |
 | `Play/PlayEntryHostDefinition.cs`（55） | `SharedBuilds`（省略可）を足す | **public の追加はこれ 1 つ** |
 | `Play/ContentAcquireLauncher.cs`（1026）、`Play/ContentRetentionHost.cs`（293） | contentSet・pin・選んだ base の記録・保持の根を、供給の名前で引く | 変更なし |
+| `Play/PlayEntryRecord.cs`（826） | 供給の contentSet を記録に持ち、起動の根（`LaunchOf`）に使う。利用目的の欄は残す。欄の無い古い記録は今の値で読む | 変更なし |
+| `Play/PlayStateReader.cs`、`Play/PlayEntry.cs` | pin と選んだ base の表示を供給の名前で読む。利用目的と供給を並べて示す | 読み取りの public に供給の名前を足すかは再レビューで決める |
 | `Play/PlayEntryCandidates.cs`（337） | manifest の宣言を供給側の宣言と照合し、起動値は利用目的から置く | 変更なし |
-| `Play/PlayEntryInterceptor.cs`（533）、`Play/PlayEntryOverlay.cs`（272） | §2.3 の条件 2・3、使えない経路の拒否、範囲外の文言 | 変更なし |
+| `Play/PlayEntryInterceptor.cs`（533）、`Play/PlayEntryOverlay.cs`（272） | `CollectFacts` の pin・記録・候補を供給の名前で引く。§2.3 の条件 2・3、使えない経路の拒否、範囲外の文言 | 変更なし |
 | `Build/Content/BuildContentCoordinator.cs`（294） | `ValidateOverlay` の (2) を、base の記録の宣言名と供給の宣言名の一致に変える。供給の宣言名は build の要求で渡し、省略時は今の比較のまま | 要求の型に任意の値 1 つ。public にするかは A1 の改稿で決める |
 
 - `ContentOverlayPlanner`、`ContentSourceClosure`、Runtime は変えない。`CompareDeclaration` の中身も変えず、渡す宣言だけを変える（検証 Play・published directory・Player は今のまま）。
-- 起動値を利用目的にすると、供給の宣言との違いを出す Runtime の既存の Warning（`WarnOnDeclarationMismatch`）が出る。§1.2 のとおり事実だが読み手を惑わせうるので、M-2 で実際の行を見て、残すか文を直すかを決める。
+- 起動値を利用目的にすると、供給の宣言との違いを出す Runtime の既存の Warning（`WarnOnDeclarationMismatch`）が出る。M-2 は主値と既定値が同じ組だったので出なかった。違う組（`spring-full-whitebox` → `spring-whitebox`）では毎回出るはずで、内容は事実なので SU-1 では残す。
 - 大きい既存 file に決定を足さない。決定は `SharedBuildChoice` に置き、呼び出しだけを足す。
 
-この表は実測の前の案である。実測の結果で直し、アーキテクチャの再レビューを受けてから凍結する（§5.1）。
+この表は実測の結果で直した。アーキテクチャの再レビューを受けてから凍結する（§5.1）。
 
 ## 4. 分割と順序
 
 ### 4.1 実測とスライス
 
-**凍結の前の実測（未実施。owner の費用の承認が要る。Windows 担当）。** `all-full` の build 1 回で両方を取る。
+**凍結の前の実測（2026-12-31 に実施）。** Windows PC 1 台、Unity 6000.6.9f1、計画の commit 33708071。`all-full` の build は 1 回。原記録はその PC に置き、公開していない。
 
-- **M-1 記録が残るか:** `all-full` を publish し、`transport.json` の大きさと内訳（`sourceClosure`、`sourceFiles`、`files`、`index`）、`sourceClosure.version`、object の数、directory の容量を見る。publish は手元だけで行い、Artifact Storage へは送らない（object の上限は 1,024 件で、見積もりの約 881 件は近い）。manifest が 4 MiB を超えると publish は閉包の記録を落とす（`ContentTransportPublisher:186`）。落ちれば I2 により常に使えない。落ちるか上限に迫るなら、下の SU-0 を先に行う。全体で 1 MB 台までなら SU-0 は作らない。
-- **M-2 別名の base に重ねられるか:** 捨てる branch で名前の照合（取得・pin・選択の key、`CompareDeclaration`、`ValidateOverlay`）を外し、`all-full` の上で `spring-full` を Built + local edits で Play する。§2.7 の AC1〜3 の 3 場面で、登録、起動値、Warning、保持の根を見る。登録に落ちれば設計を見直す。変更は残さない。
+- **M-1 記録は残る:** `transport.json` は 1,029,582 bytes（上限 4 MiB の約 25%）、`sourceClosure` は版 1（root 454）。単独で直列化した大きさは `sourceFiles` 430,511、`sourceClosure` 350,352、`files` 96,260、`index` 61,536 bytes。content は 547 file、12,521,864 bytes。batch 全体は 791.6 秒（`Library` の無い状態からの import を含む）。
+- **M-2 別名の base に重ねられる:** 名前の照合だけを外した使い捨ての変更（4 file）で、Runtime と planner を変えずに、`all-full` の上で `spring-full` を Built + local edits で Play した。
+
+| 場面 | 結果 |
+|---|---|
+| 編集なし | 上書きの build 0 回。登録は成功 |
+| Spring の Scene 1 つを編集 | root 1 件を build。表示が変わり、再 Play は build 0 回 |
+| 両季節が使う Material を編集 | 範囲内の 112 件を build（18.9 秒）。範囲外の 324 件は全て `NotInLocalSelection`。Summer も読め、元の色のまま |
+| 続けて `all-full` へ切り替え | 取得 0 回。436 件を build（29.9 秒）し、Summer も新しい色になった |
+
+見つかった事: 起動の根が供給と違う名前で書かれる（§2.7 の AC8）。範囲外の通知の文言が原因を偽る（§2.4）。共有する asset は Texture でなく Material で試した（Scene が直接参照する Texture が無い）。確かめていない事: 主値や既定値が違う組の起動値、Texture、別の PC からの取得、入口の窓の表示。
 
 | 順 | スライス | 終わった時に言えること | risk |
 |---|---|---|---|
-| 0 | **SU-0 閉包の記録を別 file に分ける**（M-1 の結果で要る時だけ。独立の小スライス） | root が増えても、記録が manifest の上限で落ちない | high（配布の形式） |
 | 1 | **SU-1 別名の供給で Play に入る** | `SharedBuilds` を 1 つ書けば、`all-full` を base に `spring-full` を編集して Play できる | high |
 | 2 | **SU-2 読む時の警告** | 範囲外の古い内容を読んだ時に、その場で分かる | SU-2 の A1 で決める |
 | 3 | **SU-3 単位の取得** | 範囲外の単位を、要求されるまで取得しない | high |
 
-- SU-0 の形: `sourceClosure` の中身を revision の別 file に移し、manifest には版 2 とその SHA-256・大きさだけを残す。読み口は `ContentSourceClosureRecord.Read` の 1 か所で、照合に落ちれば「壊れている」とする。古い Editor は「未対応」と読む。別 file の上限は実測から決め、超えたら黙って落とさず publish を失敗にする。manifest の 4 MiB は、未検証の入力を読む守りなので上げない。その A1 で、別 file を `files` に入れてよいか（第一候補）と、単位に分けた revision の扱いを決める。`sourceFiles` は manifest に残って source の数で増えるので、M-1 の内訳でそれが主因なら、この形では足りない。
+- 閉包の記録を別 file に分けるスライスは、今は作らない。M-1 の余裕が大きいためである。manifest は root と source の数で増えるので、大きい project で上限に迫れば行う。形は[補足案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#issuecomment-8241828344)を入力にする。`sourceFiles` は記録より大きく manifest に残るので、分けても減るのは約 3 分の 1 になる。
 - 最初のスライスを、利用者に届く縦の 1 本にする。呼び手の無い判定だけを先に作っても、設計が成り立つかは分からない。
 - SU-2 を SU-1 の前提にしない。閉包の記録が `Present` の供給だけを使うので、範囲外の古い root は SU-1 の時点で Play の前に知らされる。
 - SU-2 は、計画が挙げた root の一覧だけを Runtime に渡し、base から読む時（`ContentDirectorySession.ResolveForLoad`）に 1 回警告する。渡らなくても Play の前の通知は出ているので、起動の失敗にはしない。`Loadable` を直接読む参照は対象外になる。
-- SU-3 は M-1 の容量を見て決める。SampleGame が小さく効果を測れなければ、題材を別の大きい project に寄せる。先読み・起動の組から外し、要求された時は取得する（対象: `ContentUnitOverlayRequirement`、`ContentUnitSupply`、`RegisteredUnitsProvider`、`ContentUnitStartup`）。
+- SU-3 は、SampleGame では効果を測りにくい（約 11.9 MiB）ので、題材を大きい project に寄せてから着手する。先読み・起動の組から外し、要求された時は取得する（対象: `ContentUnitOverlayRequirement`、`ContentUnitSupply`、`RegisteredUnitsProvider`、`ContentUnitStartup`）。
 
 ### 4.2 同じ目的の経路を保つ方法
 
@@ -268,7 +279,7 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 
 - 誤った実装の patch: (P1) 包含を logical key だけで比べる → AC4 の `all-full` → `spring-whitebox` が落ちる。(P2) 条件 3 を外す → AC5 の 2 つ目の反例が落ちる。(P3) 回収だけ利用目的の名前で引く → AC8 が落ちる
 - 全回帰ゲート: SU-1 は製品経路を変えるので流す想定。範囲と費用は凍結前に owner に諮る
-- offline .NET の証拠: なし（対象の型は EditMode の assembly にある）。15 分以上の実行: `all-full` の build がありうる。M-1 で所要を測る
+- offline .NET の証拠: なし（対象の型は EditMode の assembly にある）。15 分以上の実行: なしの見込み（`all-full` の batch は初回の import 込みで約 13 分）
 - 機械検査: `docs-audit`、`contract-audit`
 
 ### 5.1 A2 の独立レビューと A3 の採否
@@ -313,7 +324,7 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 - 採用（警告の対象）: 古い内容になる root だけに絞る（D-2）。
 - 不採用: 読む時の警告を「使ってみて要ると分かったら」とする点。D-1・D-2 は読む時の警告を求めるので、SU-2 を予定に残す。
 
-- 採用（同じ session の[補足案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#issuecomment-8241828344)）: 閉包の記録を別 file に分ける形を、M-1 の結果で要る時だけの SU-0 とする。`sourceFiles` が残る点と object の数の上限は主担当が足した。
+- 保留（同じ session の[補足案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#issuecomment-8241828344)）: 閉包の記録を別 file に分ける形は、M-1 で余裕が大きいと分かったので今は作らない（§4.1）。
 
 再レビューの要否: 目的・利用者の文は変えていないので、目的レビューは不要。代替構成は、この見直し案が独立の代替案に当たるので不要。**アーキテクチャは必要。** 最初のスライスの責務マップが変わったためで、実測の後、凍結の前に行う。上の revision 1・2 の記録にある SU の番号と判定の節は、当時の版の物である。
 
