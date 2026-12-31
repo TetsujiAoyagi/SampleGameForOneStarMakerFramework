@@ -6,7 +6,7 @@
 - status: `B`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
-- implementation head commit: `未固定`
+- implementation head commit: `49678541ba79774fc16faa5fbeebc2e7a68f5d76`
 - A3 凍結記録: owner が 2026-12-31 に revision 3 を凍結した。対象は commit `368415698622460aa0cbcbdde18ed3c1206d7ed9` の本文。根拠は、進行役の session での owner の明示の承認と、PR #401 の再レビュー（同じ head。追加の指摘なし、凍結を推奨）
 - risk: `normal`
 - owner: root
@@ -18,14 +18,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当。
-  - 次の作業: §4 の順に、§3 の実装・test・実機の scenario の script・文書を書く。機械検査（§5）と、§5 の起点 filter の Unity テスト（T1）を通す。§6 と、この票と、implementation head 欄を書いて commit し、PR #401 へ push する。PR の状態ブロックと本文の要約も更新する。
-  - 作業場所: この branch を checkout 済みの場所（起動指示で渡す）。同じ branch を別の worktree で二重に checkout しない。
-  - 読む範囲: 既定のとおり（§0〜§5。§5.1 は経緯なので除く）。
-  - 開始の時の確認: `develop` の進みと、§3 の file を触る開いている PR を見直す。凍結の時点では、`develop` は implementation base のままで、重なる PR は無い。
-  - 必要な権限: Unity テスト（sandbox 外の `tools/run-tests.ps1`）、対象 Editor のコンパイル確認、この branch への push、PR 本文の更新。
-  - 停止規則: §4 の差し戻し条件に当たるか、凍結した条件の意味・合否を変える必要が出たら、実装を止めて Phase A に返す。それ以外は B の出口まで進める。
-  - B で行わないもの: 実機の scenario（P1〜H3）の正式な実行、誤った実装の patch の run、判定。B の出口の次は動作確認（§5 の P1〜H3。新しい session）、その次は発見 C。
+  - 次の Phase・役割: Phase B の動作確認（新しい session。実装担当と同じ人でなくてよい）。
+  - 次の作業: 実機の scenario を 1 回通す（`pwsh tools/s5e-git-content.ps1 -RunId <id>`。case は P1・P2・H・Cleanup で、H の中が H1・H2・H3）。駆動が合否を決めないので、§5 の表の「見る物」を証拠の file から読み、AC12・AC13 の結果を §6 に足す。script の欠陥で止まったら、直して続ける。製品の欠陥なら、B の中で直して T1 をやり直す。終わったら PR #401 へ push し、次の担当（発見 C）の票に書き換える。
+  - 作業場所: この branch を checkout 済みの場所（起動指示で渡す）。検証用の checkout 2 つ（`s5e-X`・`s5e-Y`）は、基盤が既定の置き場に作る。
+  - 読む範囲: 既定のとおり（§0〜§6。§5.1 は経緯なので除く）と、`tools/Harness/README.md` の scenario の節。
+  - 開始の時の確認: `develop` の進み。B の終わりの時点では、`develop` に implementation base からの重なる変更は無い。
+  - 必要な権限: 窓のある Unity Editor と batch の起動（sandbox 外）、この branch への push、PR 本文の更新。
+  - 所要の見込み: §5 の表のとおり（P1 が最大 45 分、残りが合わせて最大 45 分）。
+  - 停止規則: 凍結した条件の意味・合否を変える必要が出たら Phase A に返す。Unity の終了 stall は `tools/Harness/README.md` の規則に従う。
+  - 行わないもの: 誤った実装の patch の run（M1〜M10）、判定。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -384,7 +385,45 @@ A2 の再レビュー（1・2 巡目の反映について）: 不要と判断し
 
 ## 6. Phase B 実装結果
 
-未着手
+implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した。実機の scenario（AC12・AC13）は走らせていない。
+
+### 作った物
+
+- `tools/ContentPin/`: CI が対応を書く `record-git-content.ps1`、HEAD から対応を選ぶ `sync-git-content-pins.ps1`、VCS を知らない書き手 `set-content-pins.ps1`、hook の例 `git-hook.sh`、説明書、test。
+- `ContentPinFile` の版 2（`unresolved`）と、`ContentAcquireBatch.Run`（きっかけ `Batch`）。
+- `contract-audit` の検査 11 と、`offline-checks` の「Content pin tool tests」の step。
+- `tools/s5e-git-content.ps1`。
+- 文書: 35 章（pin の file の版 2、依頼、batch の取得）、13 章（`.git-commits/`）、18 章（CI の batch の後）、README の「試す」。
+
+### B 適応（凍結した条件の意味と合否は変えていない）
+
+- **共通の module を足した:** §3 に無い `tools/ContentPin/ContentPin.psm1`。3 本の script が、JSON の厳しい読み（重複した key の拒否）、entry の検査、一時名からの置き換えを同じ code で行うため。
+- **H1・H2・H3 を 1 つの case `H` にした:** 基盤は case の終わりに checkout を対象の commit へ戻し、Editor を閉じる。3 つは版・pin・Editor の状態を引き継ぐので、分けられない。手順と証拠の欄は §5 の表のとおり。
+- **c2 は対象の commit そのものにした:** 基盤が、case の終わりの HEAD が対象の commit と同じ事を確かめるため。c1 はその子で固定の patch を当てた commit、c3 は c2 の空の子。
+- **基盤に `-NoQuit` を足した:** `Invoke-ScenarioBatch` は常に `-quit` を渡していて、batch の取得の入口を動かせなかった。既定の引数は変わらない（test で確かめた）。
+- **道具と hook の出力は英語にした:** Windows の console の code page で日本語が化け、理由が読めなくなるため。
+- **`PlayRefusal` の「次にする事」の欄は変えていない:** §3 の外の file のため。版 2 の理由の文に、file を消さない事と、同期の道具をもう一度動かす事を書いた。
+- **手元の test に足した case:** 凍結の後に owner が足した「設定が `lanBaseUrl` だけの時」（AC2）。
+
+### 検査の結果（手元、Windows）
+
+| 検査 | 結果 |
+|---|---|
+| `tools/ContentPin/tests/ContentPin.Tests.ps1`（AC1〜AC6・AC8・AC9） | 42 件、失敗 0 |
+| Unity T1（EditMode。`ContentPinFileTests` 84、`ContentAcquireBatchTests` 19、`PlayEntryCandidatesTests` 41、`ContentAcquireRequestsTests` 44、`ContentAcquireLauncherTests` 65） | 253 件、失敗 0。compile error 0。Unity は自分で終わった |
+| `contract-audit`（検査 1〜11）、`docs-audit` | 違反 0 |
+| `contract-audit.tests`、`offline-test-scope.tests`、`content-acquire-request.tests` | 失敗 0 |
+| Harness の `Scenario.Tests` 25 件、`ScenarioUnity.Tests` 32 件 | 失敗 0 |
+| Harness の `ScenarioDriver.Tests` 24 件 | 全件の run は 23 件成功、1 件失敗（新しい driver が `Remove-Item` を使い、静的検査が拒んだ）。driver を直し、失敗した case と、S5-e・S4-3c・S4-3d の dry-run の 4 件を流し直して全て成功。残り 20 件は、直した後には流していない |
+
+T1 の後に Unity 側の C# は変えていない。
+
+### 確かめていない事
+
+- 実機の scenario の全部: hook → 依頼 → 取得 → Play の通し（AC12）、batch の製品の入口の実 process の終了コード（AC13）。driver は、静的検査と `-DryRun` だけを通した。
+- 誤った実装の patch（M1〜M10）の run。判定の段で行う。
+- 実の LAN の server での所要。test は loopback の HTTP だけ。
+- Windows 以外での hook と道具。
 
 ## 7. Phase C
 
