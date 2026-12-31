@@ -9,7 +9,7 @@
 - スライス: UI-SP-2
 - 先行: 計画 1（完了。残す code は PR #399 で `develop` に入った）。計画 3 は行っていない。
 - branch: `spike/ui-sp-2-navigation`。base は `9fee36b1`（`origin/develop` の head、2026-12-31）
-- implementation head commit: 未着手
+- implementation head commit: `cc097f7c`（段 A〜C）。`c1c99fe4` は段 D の試作で、`develop` に入れない
 - risk: 問いの判定は `research`。`develop` に入れる code は `normal`（地図 §7.6）
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
 - harvest to: 結果は、地図 §7.1 の答えの材料と、地図 §7.4（Navigation の決め方）の入力になる。確定した規約は Architecture の 06 章・05 章へ（地図 §0）。その後に本書を `git rm` する。
@@ -242,7 +242,7 @@ owner が Editor で、全部の道を自分の keyboard と mouse で通る。�
 
 ## 6. 結果
 
-段 A だけを書く。段 B 以降と、全体の判定、手数の表、台帳の行（地図 §6.2）、HC-2 の決定は、実行の後に足す。
+段 A〜D の観測、手数、台帳の行を書く。HC-2 の決定は、確認の後に足す。
 
 ### 6.1 段 A（`StatusMenu` の panel。2026-12-31）
 
@@ -262,3 +262,92 @@ owner が Editor で、全部の道を自分の keyboard と mouse で通る。�
 - `W`・`S` でも focus が上下に動く（既定の UI の action が WASD を含む）。
 - 触った製品の file は 3 つ（UXML、View、ViewModel）。Scene、生成、Addressables、factory は触っていない。要求を落とす判定は ViewModel の 1 か所、覆いと focus の復元は View の 1 か所ずつである。
 - 確かめていない事: 人の手の key と mouse、Player（実行物）、gamepad。
+
+### 6.2 段 B・C（`EquipmentMenu`・`ItemMenu` の Scene と切り替え。2026-12-31）
+
+証拠は `artifacts/ui-sp-2/20261231T042621Z-3211143e-b/`（`b-1.txt`・`b-2.txt`・`c-1.txt` と `scripts/`）。`c-1` は、段 D の試作（既定は既存の演出のまま）を足した code で観測した。限定の EditMode は、commit `cc097f7c` の中身で 107 件が全部 Passed。別の担当の照合はまだである。
+
+| # | 結果 | 根拠 |
+|---|---|---|
+| Q1 | 成立 | 装備・アイテムとも、keyboard だけと mouse だけの両方で、進む → 戻る → 根が操作できる、に達した。閉じた後の Modal の要素は 0。`osm.scenes` の写しに、開いた子が `Stable` で在る事を見た（写しに親の名前は無い。親子は `AddChild(Self, …)` の code と、終わりの順の test による） |
+| Q2 | 事実の記録 | 子が開いている間、根の panel は後ろに薄く見える。根の「装備」の位置を click すると、子の余白が受け、根には届かない。**tab 型は、今の Scene の形では作れない**（子の Blocker と余白が画面全体を覆う）。要るなら、子を panel の形にする |
+| Q3 (a) | **不成立** | 覆いを外すと、矢印でも Tab でも focus が根のボタンへ移った（下の 1 回目で `status-button`）。Blocker と初期 focus だけでは足りない |
+| Q3 (b) | 成立 | 根を `SetEnabled(false)` にすると、矢印 4 方向と Tab の全部で子の中に留まった |
+| Q4 | 成立 | 戻った後も、W と mouse の横の移動で位置と向きが変わらず、`InputEnabled` は偽、map は UI。focus は開いた項目に在り、mouse に触らずに次の Escape で根が閉じた。lock の有・無の両方 |
+| Q5 | 成立 | Scene → Scene、Scene → panel、panel → Scene とも、子が同時に 2 つ在る時間と、根が有効に戻る時間は無い。合計は 0.53〜0.56 秒（退場 0.25 秒 + 入場 0.25 秒が大半） |
+| Q6 | 成立 | 装備・アイテムから、子 → 根の順に終わり、入力と元の lock が戻った |
+| Q7 | 成立 | §3.2 の全部の場面を test が見る（ロードの失敗、切り替えの途中、InGame の終了を含む）。連打は Play でも見た |
+| Q11 | 成立 | 装備の余白・枠・見出しの click の後、Escape は 1 段だけ戻り、Tab と下の矢印でボタンへ移った |
+
+- **Q3 (a) の観測の限界。** 覆いは script で外した。その状態で根に focus が在る時の Escape は、根の ViewModel が「子が在る」ので捨て、メニューは閉じなかった。つまり、誤配を止める guard は覆いと ViewModel の 2 重に在る。
+- 前の Play で出ていなかった VFX の粒は、今回は出ていた（`SpringPetals` で 65 個）。前回に出ていなかった理由は分からない。
+- 生成の副作用は、Scene を 1 つ足すたびに同じ 454 file だった。差分が 1 行の追加だけの file を機械で選んで戻し、混じり物は無かった。
+
+### 6.3 手数と、Navigation の code の量
+
+| 足した画面 | 手で書いた物 | Editor と生成 | 期待が動いた test |
+|---|---|---|---|
+| ステータス（panel） | 根の UXML・View・ViewModel | 無し | 無し |
+| 装備（Scene、1 回目） | Scene・View・ViewModel の 3 class（221 行）、UXML、factory の 1 行、根の項目と identity | Scene、node、edge、Addressables、生成。無関係の 454 file を戻す | 2 class（件数と配置） |
+| アイテム（Scene、2 回目。共通化の後） | View 11 行、UXML 10 行、factory の 1 語、根の項目と identity | 同上 | 同上 |
+
+- **2 つ目を写すと、221 行のうち名前が入る 20 行だけが違った。** H-2 の「同じ形が 2 つ以上の画面に現れた」に当たるので、§3.3 のとおり SampleGame の中で 1 回だけまとめた（`InGameMenuChildScene`・`InGameMenuChildView`・`InGameMenuChildViewModel`・`InGameMenuTransition`）。地図 §6.2 の「3 回目が無ければ共通化しない」より、この計画の規則を優先した。
+- 製品の code の増分は、cs と UXML で 648 行の追加（見込み約 750 行、停止条件 1,500 行）。`InGameMenuInput`・`FlyController`・`PlayerScene`・`.inputactions`・HUD は変えていない。
+- 書いた場所の数: 遷移中の要求を落とす判定は 2 か所（根の ViewModel と、子の共通の ViewModel）。覆い 1、focus の復元 1、子の終わりの監視 1（根の Scene と View）。
+
+### 6.4 段 D（Slide の比較。Q8）
+
+試作は commit `c1c99fe4`（`develop` に入れない）。観測は `d-1.txt` と `slide-1.png`〜`slide-3.png`。
+
+| | 既存の Fade + Scale | USS の transition | Library の `SlideBehavior`（試作） |
+|---|---|---|---|
+| 書いた物 | 49 行（既に在る） | USS 10 行 + 待つ code 約 35 行 | Framework 70 行 + 呼ぶ側 約 10 行 |
+| 終わりを待つ方法 | `BehaviorRunner.Run` の戻り | 終わり・取り消し・取り外しの event と、時間の打ち切りを自分で書く | `BehaviorRunner.Run` の戻り |
+| 途中で閉じる | 跳ばない。ただし、見えなくなった後も約 0.25 秒待つ | **跳ぶ。**透明度 0.30 から 21 ms で消えた（入場の取り消しの event を、退場の終わりと取り違える） | 跳ばない。見えなくなった後の待ちは同じ |
+| 出た直後に閉じる | 見えないまま終わる | **閉じている間に画面が入ってくる**（後から走った入場の処理が、退場の class を外す） | 見えないまま終わる |
+| `Time.timeScale = 0` | 進まない | 進む（255 ms で終わった） | 進まない |
+| 見た目の値を変える所 | C# の定数 | USS だけ | C# の定数 |
+
+USS の 2 つの不具合は、`BehaviorRunner` が持つ「前の演出を止め、終わりを待ってから次を始める」を自分で書いていない事から来る。直せるが、画面の側に Runner と同じ物を書く事になる。
+
+### 6.5 `Switch` / `GoBack` をメニューの中で使うと（Q9）
+
+実物のメニューの木の上で、test 1 本を流した（証拠の `scripts/InGameMenuTransitionsTrialTests.cs`。`develop` には入れない）。
+
+| した事 | 結果 | 根 |
+|---|---|---|
+| 装備から `Switch(装備の個体, "ItemMenu")` | `Completed`。履歴に `EquipmentMenu -> ItemMenu` が 1 件 | **覆いが外れた。**アイテムが開いているのに、根を操作できる |
+| `GoBack()` | `Completed`。装備が新しい個体で開く。履歴は 0 件 | 覆いは外れたまま |
+| `Switch(装備の個体, 定義に無い名前)`（panel の代わり） | `Failed`。**装備だけが消え、focus はどこにも無い** | 覆いは外れたまま |
+
+- 今の code は、根が開いた個体の終わりで覆いを外す。`Switch` は根を通らずに次を開くので、根は新しい子を知らない。使うなら、根が遷移の結果も見る必要が在る。
+- 行き先が panel の形の時は使えない（Scene の名前しか取れない）。
+- 履歴は Director に 1 本なので、Title → Home → InGame の履歴と混ざる（〔調査〕。この test では Title からの履歴は積んでいない）。メニューを閉じても、`EquipmentMenu` を指す履歴が残りうる〔推論〕。
+- **結論の材料:** 今の題材では、`AddChild` / `Remove` と根の「今の子」の方が合う。
+
+### 6.6 規則を 1 回変えた記録（Q10）
+
+「最初の 1 つを通し、残りを捨てる」を「最後の 1 つを通す」へ変え、test を流し、元に戻した（差分は証拠の `q10-last-wins.patch`）。
+
+- **触った所は 3 file、25 行の追加と 16 行の削除。** 根の ViewModel、子の共通の ViewModel、子の共通の Scene。View・UXML・factory・Framework は触っていない。
+- **変えるために知っている必要が在った事は 3 つ。** (1) 要求を落とす判定が、根と子の 2 か所に在る。(2) Scene の形の子の「戻る」は、根に知らせずに自分を外す。後から来た要求で上書きするには、「戻る」も根を通す必要が在った。(3) 入場の途中の Escape は、捨てずに覚えて、入場の終わりに通す必要が在った。
+- 期待どおり、最初の 1 つを固定している test が 5 件落ちた（Navigation 3、ViewModel 2）。うち 1 件は、起きない事を待ち続けて 180 秒の時間切れになった。残りの道の 24 件は通った。
+- **読み取り。** 規則は 1 か所には無い。Scene の形の子を使う限り、「誰が先に終わりを決めるか」が子と根に分かれる。(2) を先に直しておけば、変える所は 2 file になる。
+
+### 6.7 台帳（地図 §6.2）
+
+| 番号 | 足りなかった事 | 回避の code | 分類の候補 | 作用の形（保持者 / 対象 / 寿命） |
+|---|---|---|---|---|
+| N-1 | Scene を足すと、生成が無関係の 454 file を書き換える（2 回とも同じ数） | 無し（差分を機械で戻す） | 2 か 4 | — |
+| N-2 | Modal の Blocker は pointer しか遮らない。keyboard の focus は、下の画面へ移る（Q3 (a)） | `InGameMenuView.cs` の `HandleOpenRequested` / `HandleReturned`。同じ形が現れた数は 1（根の 1 か所で、3 つの子に効く） | 4 | 根の View / 根の `menu-backdrop` / 開く要求から子の終わりまで。切り替えと全体を閉じる時は戻さない |
+| N-4 | 画面が消えても、focus は前の要素へ戻らない | `InGameMenuView.cs` の `HandleReturned`。同じ形が現れた数は 1 | 4 | 根の View / 開いた項目の focus / 子の終わりの 1 回 |
+| N-8 | Slide の Behavior が無い | 無し（既存の Fade + Scale を使う） | 5 | — |
+| 計画 1 の新規 | 入場の途中は focus が無く、取り消しが届かない。階層では、余白の click で届く道も在る | 子の ViewModel が入場の終わりまで捨てる（2 か所） | 2 か 4 | — |
+
+- **H-12（作用の形）の材料。** 入力の停止（計画 1）、覆い、focus の復元の 3 つとも、「開いた側が持ち、相手の終わりで戻す」の同じ形で書けた。ただし、覆いには「切り替えの間は戻さない」という例外が要る。
+- Framework の試作は `SlideBehavior`（1 file、70 行）だけで、branch の上に在る。
+
+### 6.8 確かめていない事
+
+- 人の手の key と mouse（Tab を含む）、gamepad、Player（実行物）。HC-2 で見るのは、このうち人の手の key と mouse である。
+- 装備の余白の click は測ったが、アイテムでは測っていない（View と余白の作りは同じ code）。
