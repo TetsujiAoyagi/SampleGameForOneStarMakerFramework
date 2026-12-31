@@ -171,6 +171,7 @@ namespace SampleGame.InGame.Player
         /// 公開値は level なので、離した状態を見た後の押下だけを 1 回の押下にする。入力を戻した frame の値は、map の切替で
         /// 零にされた物でありうるので「離した」と読まない。閉じる途中から押し続けた key で開き直さないためである。
         /// </summary>
+        // UI-SP 回避 N-12: InputManager は level だけを公開し、押した瞬間を読む口が無い。
         private bool ConsumePress()
         {
             if (_frame() <= _armAfterFrame || !_input.TryRead(_menuAction, out var value))
@@ -199,6 +200,7 @@ namespace SampleGame.InGame.Player
             ISceneInstance? menu;
             try
             {
+                // UI-SP 回避 N-12: map の切替は最後の書き手が勝つので、元の値を開いた側が保存し、子の終わりで戻す。
                 _input.TrySetMap(InputControlMap.UI);
                 _flight.SuspendForMenu();
                 _logger.ZLogInformation(
