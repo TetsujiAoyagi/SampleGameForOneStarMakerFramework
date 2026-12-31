@@ -361,7 +361,7 @@ Framework の試作は行っていない。
 
 | 指摘 | 結果 |
 |---|---|
-| 余白・枠・見出しを 1 回 click すると focus が外れ、その後の Escape が View に届かず閉じない（阻害） | 直した。UXML の一番外の要素（`menu-backdrop`）が押下を受けて focus を持つ。Editor の Play で、直す前は 3 か所とも閉じず、直した後は 3 か所とも閉じた。「閉じる」の click は、余白を押す前も後も通る。余白を押した後の key は、下の矢印と Enter で閉じられる。Tab は、合成の入力では動かなかったが、Tab だけは OS の key の event から作られるので、この試行では製品の振る舞いを判定できない（計画 2 §2.3 で測り直す） |
+| 余白・枠・見出しを 1 回 click すると focus が外れ、その後の Escape が View に届かず閉じない（阻害） | 直した。UXML の一番外の要素（`menu-backdrop`）が押下を受けて focus を持つ。Editor の Play で、直す前は 3 か所とも閉じず、直した後は 3 か所とも閉じた。「閉じる」の click は、余白を押す前も後も通る。余白を押した後の key は、下の矢印と Enter で閉じられる。Tab は、合成の入力では動かなかったが、Tab だけは OS の key の event から作られるので、この試行では製品の振る舞いを判定できない（計画 2 §6.1 の測り直しでは、余白を押す前も後もボタンへ移った） |
 | 入場の途中の Escape を捨てた後、もう一度の Escape だけで確実に戻れるか | 戻れる。M の後の 1・2・4・9 frame に Escape を入れ、開いたままなのを見てから、mouse に触らず 2 回目の Escape を入れた。lock の有無と合わせて 8 回とも、閉じ、入力と元の lock が戻り、次の M で開けた |
 | Menu action の欠落が例外になり、飛行の開始まで止める | 直した。Error を残して続ける。action の名前と key は test で固定した |
 | 親の撤去の test が、戻さない guard に届いていない。製品の配線の test が薄い | test を足した。開いた側が手放す前の親の撤去、factory の行、取り消しの event から閉じるまで、`spring-planner-whitebox` に `InGameMenu` が在る事 |

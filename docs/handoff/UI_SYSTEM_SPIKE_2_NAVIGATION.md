@@ -243,4 +243,23 @@ owner が Editor で、全部の道を自分の keyboard と mouse で通る。�
 
 ## 6. 結果
 
-未記入。実行の後に、問いごとの観測と判定、手数の表、台帳の行（地図 §6.2）、確かめていない事、HC-2 の決定を書く。
+段 A だけを書く。段 B 以降と、全体の判定、手数の表、台帳の行（地図 §6.2）、HC-2 の決定は、実行の後に足す。
+
+### 6.1 段 A（`StatusMenu` の panel。2026-12-31）
+
+証拠は `artifacts/ui-sp-2/20261231T040847Z-065d6c1c/`（中の `run.md` に対応を書いた）。Source の経路の Play と、限定の EditMode 94 件（全部 Passed）。別の担当の照合はまだである。
+
+| # | panel の分の結果 | 根拠 |
+|---|---|---|
+| Q1 | 成立 | keyboard だけと mouse だけの両方で、進む → 戻る → 根が操作できる、に達した。戻った後、`status-backdrop` は表示されない |
+| Q3 (b) | panel では成立（Scene の形は段 B） | ステータスを開いている間、矢印 4 方向と Tab で focus は子の 2 つのボタンの間だけを動いた。根の「閉じる」の位置の click は、子の余白が受けた |
+| Q4 | 成立 | 戻った後も、W と mouse の横の移動で位置と向きは変わらず、`InputEnabled` は偽、map は UI。focus は「ステータス」に在り、次の Escape で根が閉じ、入力と元の lock が 1 回だけ戻った（lock の有・無の両方） |
+| Q6 | 成立 | 「メニューを閉じる」で、子 → 根の順に終わった。その間、根は一度も有効に戻らない（test が毎 frame 見る）。次の `M` で開けた |
+| Q7 | panel で起こせる場面は成立 | 入場の途中の Escape と「戻る」、項目と「戻る」の連打、「戻る」の後の「メニューを閉じる」、開いたままの InGame の終了。ロードの失敗と切り替えは段 B・C |
+| Q11 | 根と panel で成立 | 余白・枠・見出しの click の後、Escape は 1 段だけ戻し、下の矢印と Tab でボタンへ移った |
+
+- **Tab は、余白を押す前も後も移った。** 表の「移る・移る」なので、何も直さない。ただし、key は Editor の Game view の event の queue に入れた物で、人の手の key ではない。計画 1 と違い、`PanelEventHandler` が読む所は通っている。人の手の Tab は HC-2 で見る。
+- **根の余白を入場の途中に click した時の Escape は、計画 1 のまま通りうる。** 子では、入場が終わるまで ViewModel が取り消しを捨てるので、余白が focus を持っていても効かない（test が見る）。
+- `W`・`S` でも focus が上下に動く（既定の UI の action が WASD を含む）。
+- 触った製品の file は 3 つ（UXML、View、ViewModel）。Scene、生成、Addressables、factory は触っていない。要求を落とす判定は ViewModel の 1 か所、覆いと focus の復元は View の 1 か所ずつである。
+- 確かめていない事: 人の手の key と mouse、Player（実行物）、gamepad。
