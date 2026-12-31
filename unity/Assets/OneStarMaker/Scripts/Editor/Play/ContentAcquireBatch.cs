@@ -14,8 +14,13 @@ namespace OneStarMaker.Editor.Play
     /// </code>
     /// <c>-quit</c> を付けない: 取得は update を要るので、付けると取得の途中で Editor が終わる。付いていれば取得を始めずに失敗で終える。
     /// 対象の引数は無い。取る物は窓のボタンや取得の依頼と同じ <see cref="ContentAcquireLauncher"/> が決める。
-    /// 成否の正は process の終了コード（下の定数）。0 は、取得が済み、かつ Play（経路 Built）が使う revision が取得した revision と
-    /// 同じ時だけ。最後に結果を log の 1 行（<c>[ContentAcquireBatch] end</c>）に出す。
+    /// 取る共有ビルド（供給）は <see cref="SharedBuildChoice"/> が、保存した利用目的と経路などから決める（経路が Built + local edits なら、利用目的と別名の宣言になりうる）。
+    /// <para>
+    /// 成否の正は process の終了コード（下の定数）。0 は、取得が済み、かつ取得の終わりに選んだ Play の候補の revision が、取得した revision と
+    /// 同じ時だけ。供給が別名の時の 0 は候補になった事までを示し、base に使えるかは Play の時の上書きの計画が決める。別名の供給の、単位に
+    /// 分けた revision は Play が base に使わないので、取得できても 0 にせず <see cref="ExitPlayUsesAnotherRevision"/> で終える。
+    /// 最後に結果を log の 1 行（<c>[ContentAcquireBatch] end</c>）に出す。
+    /// </para>
     /// </summary>
     public static class ContentAcquireBatch
     {

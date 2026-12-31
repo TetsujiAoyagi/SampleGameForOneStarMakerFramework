@@ -56,7 +56,10 @@ namespace OneStarMaker.Editor.Play
         public string[] removedInstalls = Array.Empty<string>();
         public string[] diagnostics = Array.Empty<string>();
         public bool selectionSaved;
-        /// <summary>今の cache と選んだ base の記録で、Play（経路 Built）が使う revision。無ければ空。</summary>
+        /// <summary>
+        /// 今の cache・pin・選んだ base の記録で選んだ、Play の候補の revision。無ければ空。供給が別名の時は候補までを示し、base に使えるかは
+        /// Play の時に決まる。別名の供給の候補が単位に分けた revision なら、Play が base に使わないので空。
+        /// </summary>
         public string playRevision = "";
         public string playReason = "";
         public string playRefusalCode = "";

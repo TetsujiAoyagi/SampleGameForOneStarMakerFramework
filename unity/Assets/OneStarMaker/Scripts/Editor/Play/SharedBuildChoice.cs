@@ -35,8 +35,10 @@ namespace OneStarMaker.Editor.Play
         /// 供給を決める。経路が Built + local edits でない、一覧が空、同名が一覧にある、同名の pin がある、host が起動資源か tag の方針を持たない時は、
         /// graph を読まずに同名を返す。それ以外は手元の graph を 1 回読む。
         /// <para>
-        /// pin の file が読めない時は「同名の pin がある」とは数えない。その理由は供給の pin を読む時にも同じ file から出るので、
-        /// 利用者の pin を黙って外すことにはならない。
+        /// 同名の pin を読めない時は「同名の pin がある」とは数えない。file 全体が読めない時（壊れた JSON など）は、供給の pin を読む時にも
+        /// 同じ理由で止まる。版 2 の file（<c>unresolved</c>）は宣言ごとに読む（<see cref="ContentPinFile"/>）ので、同名の entry が無くても、
+        /// 選んだ供給の entry が在ればその pin で続き、無ければ供給の pin を読む時に <c>unresolved</c> の理由で止まる。
+        /// どちらでも、利用者が置いた同名の pin を黙って外すことにはならない。
         /// </para>
         /// </summary>
         /// <param name="readGraph">手元の graph の読み（null は登録の SceneResourceMap）。</param>

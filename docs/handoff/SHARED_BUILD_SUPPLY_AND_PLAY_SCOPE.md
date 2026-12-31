@@ -410,7 +410,7 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
   - 取得の結果（internal）に利用目的の欄 `runPurpose` を足した。取得の記録から、どの利用目的の取得かを読むため
   - 供給が別名の時だけ、窓の上書きの欄に、作った root の数と範囲外の root の数の 2 行を足した
   - テストから呼ぶため `ContentRetentionHost.ProductInputs` と `PlayEntryInterceptor.RunOverlay` を private から internal にした
-- develop の差分の確認（base の後。PR #401・#399・#405、対象 `5cd60302`）: 責務マップの変更は要らない。`ContentAcquireBatch` は取得の入口を通るので供給の選択に従い、`ContentPinFile` の「版を決められない」は file 全体の失敗なので、供給の pin を読む所でも止まる。どちらも code の読みで、実行はしていない。base は更新していない。`git merge-tree` で衝突なし。develop を合わせた tree の compile とテストは未実行
+- develop の差分の確認（base の後。PR #401・#399・#405、対象 `5cd60302`）: 責務マップの変更は要らない。`ContentAcquireBatch` は取得の入口を通るので供給の選択に従い、`ContentPinFile` の「版を決められない」（`unresolved`）は宣言と target ごとに効き、供給の entry が在ればその pin で続き、無ければ供給の pin を読む所で止まる。どちらも code の読みで、実行はしていない。base は更新していない。`git merge-tree` で衝突なし。develop を合わせた tree の compile とテストは未実行
 - 実行した確認（Windows、Unity 6000.6.9f1）:
   - compile: 成功（error 0）
   - T1 1 回目: 59 class、1051 件のうち 1028 件が成功、23 件が失敗、終了コード 2。うち 19 件は `PlayerOverlayEndToEndTests` で、専用の driver が渡す環境変数 `S42_RUN_ID` が無く開始で止まった（`[Explicit]` の実機の test を、filter の書き方で拾った物。このスライスの対象ではない）。残り 4 件は新しく書いたテスト側の誤り（件数の assert の書き方 3、host の登録の前提 1）
