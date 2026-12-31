@@ -194,39 +194,60 @@ namespace OneStarMaker.Tests.AssetManagement
             LogAssert.Expect(LogType.Exception, new Regex("observer failure"));
             var actual = await Run(end, throwAt);
             Assert.That(actual, Is.EqualTo(expected));
+        }
 
-            static async Task<List<string>> Run(End end, Notice throwAt)
+        /// <summary>観測の例外を log に出す所も投げる場合。利用側は ILogHandler を差し替えられる。</summary>
+        [TestCase(End.Success, Notice.Begin)]
+        [TestCase(End.Success, Notice.Ended)]
+        [TestCase(End.Success, Notice.Completed)]
+        [TestCase(End.Canceled, Notice.Ended)]
+        [TestCase(End.Failed, Notice.Ended)]
+        public async Task LogFailureDoesNotChangeTheLoad(End end, Notice throwAt)
+        {
+            var expected = await Run(end, Notice.None);
+
+            var previous = UnityEngine.Debug.unityLogger.logHandler;
+            var throwing = new ThrowingLogHandler(previous);
+            List<string> actual;
+            UnityEngine.Debug.unityLogger.logHandler = throwing;
+            try { actual = await Run(end, throwAt); }
+            finally { UnityEngine.Debug.unityLogger.logHandler = previous; }
+
+            Assert.That(actual, Is.EqualTo(expected));
+            Assert.That(throwing.Reports, Is.EqualTo(1), "log を試みた回数");
+        }
+
+        private static async Task<List<string>> Run(End end, Notice throwAt)
+        {
+            var thrown = 0;
+            var observer = new ScriptedObserver
             {
-                var thrown = 0;
-                var observer = new ScriptedObserver
+                OnNotice = (load, notice) =>
                 {
-                    OnNotice = (load, notice) =>
-                    {
-                        if (load != 1 || notice != throwAt) return;
-                        thrown++;
-                        throw new InvalidOperationException("observer failure");
-                    },
-                };
-                using var f = new Fixture(observer);
-                using var cancellation = new CancellationTokenSource();
-                var first = f.Load("A", cancellation.Token);
-                var second = f.Load("B");
-                Assert.That(f.Native.Starts, Is.EqualTo(1));
+                    if (load != 1 || notice != throwAt) return;
+                    thrown++;
+                    throw new InvalidOperationException("observer failure");
+                },
+            };
+            using var f = new Fixture(observer);
+            using var cancellation = new CancellationTokenSource();
+            var first = f.Load("A", cancellation.Token);
+            var second = f.Load("B");
+            Assert.That(f.Native.Starts, Is.EqualTo(1));
 
-                if (end == End.Canceled) cancellation.Cancel();
-                else if (end == End.Failed) f.Native.Fail(1, new InvalidOperationException("native failure"));
-                else f.Native.Finish(1);
-                var results = new List<string> { await Describe(first) };
-                results.Add("A は台帳に " + (f.Assets.FindLoadedSceneForTests("A") != null));
-                if (end == End.Canceled) f.Native.Finish(1); // 取り消した後に届いた成功は session が片付ける。
+            if (end == End.Canceled) cancellation.Cancel();
+            else if (end == End.Failed) f.Native.Fail(1, new InvalidOperationException("native failure"));
+            else f.Native.Finish(1);
+            var results = new List<string> { await Describe(first) };
+            results.Add("A は台帳に " + (f.Assets.FindLoadedSceneForTests("A") != null));
+            if (end == End.Canceled) f.Native.Finish(1); // 取り消した後に届いた成功は session が片付ける。
 
-                await Until(() => f.Native.Starts == 2);
-                f.Native.Finish(2);
-                results.Add(await Describe(second));
-                results.AddRange(await f.CloseAndDescribe());
-                Assert.That(thrown, Is.EqualTo(throwAt == Notice.None ? 0 : 1), "投げた回数");
-                return results;
-            }
+            await Until(() => f.Native.Starts == 2);
+            f.Native.Finish(2);
+            results.Add(await Describe(second));
+            results.AddRange(await f.CloseAndDescribe());
+            Assert.That(thrown, Is.EqualTo(throwAt == Notice.None ? 0 : 1), "投げた回数");
+            return results;
         }
 
         private static async Task<string> Describe(Task<ISceneHandle> load)
@@ -234,6 +255,7 @@ namespace OneStarMaker.Tests.AssetManagement
             try { return "loaded " + (await Ends(load)).IsLoaded; }
             catch (OperationCanceledException) { return "canceled"; }
             catch (ContentDirectoryException ex) { return ex.Code + " <- " + ex.InnerException?.Message; }
+            catch (InvalidOperationException ex) { return "leaked " + ex.Message; }
         }
 
         private static async Task<T> Ends<T>(Task<T> task)
@@ -271,6 +293,28 @@ namespace OneStarMaker.Tests.AssetManagement
                 public void NativeEnded() => _owner.OnNotice?.Invoke(_load, Notice.NativeEnded);
                 public void Ended() => _owner.OnNotice?.Invoke(_load, Notice.Ended);
                 public void Completed(string sceneIdentity, ContentSceneLoadOutcome outcome) => _owner.OnNotice?.Invoke(_load, Notice.Completed);
+            }
+        }
+
+        /// <summary>観測の例外の報告だけを失敗させ、ほかの log は元の出し先へ渡す。</summary>
+        private sealed class ThrowingLogHandler : ILogHandler
+        {
+            private readonly ILogHandler _inner;
+            internal ThrowingLogHandler(ILogHandler inner) => _inner = inner;
+            internal int Reports { get; private set; }
+
+            public void LogFormat(LogType logType, UnityEngine.Object context, string format, params object[] args)
+                => _inner.LogFormat(logType, context, format, args);
+
+            public void LogException(Exception exception, UnityEngine.Object context)
+            {
+                if (exception.Message != "observer failure")
+                {
+                    _inner.LogException(exception, context);
+                    return;
+                }
+                Reports++;
+                throw new InvalidOperationException("log failure");
             }
         }
 

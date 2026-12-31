@@ -29,7 +29,7 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             }
             catch (Exception ex)
             {
-                Debug.LogException(ex);
+                Report(ex);
                 return null;
             }
         }
@@ -67,7 +67,14 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         private void Stop(Exception ex)
         {
             _inner = null;
-            Debug.LogException(ex);
+            Report(ex);
+        }
+
+        private static void Report(Exception ex)
+        {
+            // 出し先の ILogHandler は利用側が差し替えられ、投げうる。報告の失敗も load に届かせない。
+            try { Debug.LogException(ex); }
+            catch (Exception) { }
         }
     }
 }
