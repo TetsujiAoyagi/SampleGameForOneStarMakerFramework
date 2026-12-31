@@ -54,7 +54,7 @@
 
 1. App が共有サービスを 1 組作る。各機能の登録は、安定した ID、表示名、既存グループ・種別・順序、テンプレート辞書と VM の生成方法を一緒に渡す。動的 DLL 探索や DI 基盤の導入は不要。
 2. App は生成前に空・重複 ID と未対応の配置を拒否する。生成した VM の購読解除をその場で引き受ける。途中の失敗でも取得済みの所有物を解放する。Shell には定義と生成済み VM の順序付き一覧を渡し、復元時に VM を作り直さない。
-3. `MainWindow.xaml` の接続バーとステータス表示は Session 機能が提供する内容を Shell の表示枠へ渡す。パネルと同じ Session VM を使う。Hierarchy からの取得要求は共有サービスを通し、Inspector の VM を直接呼ばない。
+3. `MainWindow.xaml` の接続バーとステータスバーに表示する接続・セッション情報は、パネルと同じ Session VM から Shell の表示枠へ渡す。ドック枠数は Shell の一覧から出す。Hierarchy からの取得要求は共有サービスを通し、Inspector の VM を直接呼ばない。
 4. 隠す・再配置・XML の復元は VM と Session の寿命を終えない。現行では Commands の VM が CLI と共有する期限判定を駆動する。R6 で定期処理を App 側の寿命に移し、Commands の表示を登録するかにかかわらず共有の期限判定を動かす。LogViewer の View が DataContext に合わせて張り替える購読は別に扱う。
 5. App が終了処理を 1 回だけ進め、レイアウトを保存し、待受・購読・通信を解放する。R4 で受信を締め切り、受け入れ済みの自動保存対象をキューへ渡し終えてから保存の購読を解除する。writer は正常時にキューをファイルへ書き終えてから解放を完了する。レイアウトのシリアライズが失敗した場合も残りの解放を試みる。Session の最終解放を委譲している間は App からの二重解放を禁止する。委譲を外すなら旧経路の除去と新経路の確認を同じ段階で行う。
 
@@ -112,7 +112,8 @@ Windows で送信開始と Close、送信中の取消し、Log / Telemetry を�
 
 ## 5. 並行作業と撤退の線
 
-- [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) の CLI 変更は基準版に含めない。R2 の着手時に統合先で実在するコマンドとテストを採り直す。#409 の凍結条件を変更しない。R1 と R3 は設計を並行できるが、App の参照、solution、テスト移設、CI の変更は先に入った差分を取り込んでから行う。
+- [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) の CLI 変更は DS-R0 の固定基準版より後に `develop` へマージ済み。R2 の着手時は、統合先のコマンドとテストを採り直し、同じ `Cli/Offline` に診断を追加する計画と移設対象・順序を照合する。[保存ログの診断計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/055f721b3f45a3c666253b344f6427ef220e05fe/docs/handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md)
+- R1 と R3 は設計を並行できるが、App の参照、solution、テスト移設、CI の変更は先に入った差分を取り込んでから行う。
 - 各移設で `DebugStudio.sln`、`DebugStudio.Linux.slnf`、テストの所属、内部型へのアクセスと [Windows CI](../../.github/workflows/debugstudio.yml) の TRX 本数・実行件数の下限を照合する。テストを移しても検査が消えないことをテスト名単位で確かめる。CI の緑だけで判定を代替しない。
 - Windows での実行や証拠の受け渡しを要するかは各計画で決める。Linux でのビルドは XAML の解決、Dispatcher、終了動作の証明には使わない。承認済みの保存・取得経路を使えない段階で正式な判定を宣言しない。
 - 1 回の移設で旧実装と新実装を両方起動しない。互換性が崩れたらその移設を単位に戻し、所有・依存・外部動作の変更が必要なら該当段階の設計を開き直す。新しい Viewer の開発、データの追加、性能改善、Unity の変更はこの計画から切り離す。

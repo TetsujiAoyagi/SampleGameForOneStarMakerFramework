@@ -9,7 +9,7 @@ Unity から受信したログ、階層、Inspector、Telemetry を調べる .NE
 | プロジェクト（`DebugStudio.` を省略） | 役割 | 直接の `ProjectReference` |
 |---|---|---|
 | [App](src/DebugStudio.App/DebugStudio.App.csproj) | WPF、接続・表示・保存の組み立て | Client、Export、Server |
-| [Cli](src/DebugStudio.Cli/DebugStudio.Cli.csproj) | 保存済みファイルの検索と実行中の App への要求 | Client、Contracts、Export |
+| [Cli](src/DebugStudio.Cli/DebugStudio.Cli.csproj) | 保存済みファイルの検索・比較・診断と実行中の App への要求 | Client、Contracts、Export |
 | [Client](src/DebugStudio.Client/DebugStudio.Client.csproj) | DebugSocket の受信処理、CLI の通信クライアント | Contracts |
 | [Contracts](src/DebugStudio.Contracts/DebugStudio.Contracts.csproj) | プロトコルの型とシリアライズ契約 | なし |
 | [Server](src/DebugStudio.Server/DebugStudio.Server/DebugStudio.Server.csproj) | WebSocket サーバー | なし |
@@ -38,11 +38,13 @@ App からは Client 経由で Contracts の型を参照できます。App の�
 | `telemetry` | `bottom-stack` / 0 | Anchorable | [TelemetryPanel](src/DebugStudio.App/Features/Telemetry/TelemetryPanel.xaml) |
 | `commands` | `bottom-stack` / 1 | Anchorable | [CommandPanel](src/DebugStudio.App/Features/Commands/CommandPanel.xaml) |
 
-ドック外の接続バーとステータスバーも Session パネルと同じ VM にバインドします。LogViewer の View は `DataContext` が変わると旧 VM と表示ログ列の購読を外し、新しい VM に張り替えます。[ウィンドウ XAML](src/DebugStudio.App/MainWindow.xaml) · [LogViewer の code-behind](src/DebugStudio.App/Features/Logcat/LogViewerView.xaml.cs)
+ドック外の接続バーとステータスバーの接続状態・セッション情報・交渉結果は、Session パネルと同じ VM にバインドします。ステータスバー右端のドック枠数は `Shell.Inventory.Count` から取得します。LogViewer の View は `DataContext` が変わると旧 VM と表示ログ列の購読を外し、新しい VM に張り替えます。[ウィンドウ XAML](src/DebugStudio.App/MainWindow.xaml) · [LogViewer の code-behind](src/DebugStudio.App/Features/Logcat/LogViewerView.xaml.cs)
 
 `MainWindow` の構築時に `ShellLayoutCoordinator` が XML を読み、シリアライザーが `ContentId` の集合を大文字小文字を区別して照合します。有効な XML は各 ID を既存の VM に結び直します。読み取れない XML、欠落・未知 ID、復元処理の失敗ではグループと順序による既定配置に戻ります。集合比較では XML 内の同一 ID の重複は検出できません。[復元](src/DebugStudio.App/Features/Shell/ShellLayoutCoordinator.cs) · [XML の検証・既定配置](src/DebugStudio.App/Features/Shell/ShellLayoutSerializerService.cs)
 
 例えば既存の Telemetry 履歴を下段に別の並びで表示する箇所を増やすなら、現在の変更箇所は VM の組み立て、MainWindow VM と Shell VM の固定引数、ID・配置の定義、テンプレート辞書、購読の解放です。並べ替えや加工には表示用の値を作ってください。直近履歴の配列を取得しても、要素は保持列と共有されています。[組み立て](src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs) · [短期履歴の生成](src/DebugStudio.App/Core/Stores/TelemetryStore.cs)
+
+枠を増やすと、旧 XML には新しい `ContentId` がないため、次の起動で保存済みのレイアウトは既定配置に戻ります。テストも 6 枠に合わせて Shell VM を構築し、件数や ID 一覧を照合しているので、枠の追加に合わせて見直します。[配線の検査](tests/DebugStudio.App.Tests/ShellCompositionTests.cs) · [復元の検査](tests/DebugStudio.App.Tests/ShellLayoutPersistenceTests.cs)
 
 ## 受信、CLI、自動保存
 
@@ -54,7 +56,9 @@ App からは Client 経由で Contracts の型を参照できます。App の�
 
 Welcome は capability を更新し、同期の `Changed` を発行してから、セッション属性を反映して `CapabilityWelcomeReceived` を発行します。`Changed` の購読先から例外が戻ると、交渉結果は更新済みのまま、属性反映と Welcome イベントまで進みません。[Welcome の振り分け](src/DebugStudio.App/Core/Services/SessionMessageRouter.cs) · [capability](src/DebugStudio.App/Core/Stores/CapabilityStateStore.cs) · [セッション属性](src/DebugStudio.App/Core/Stores/TelemetrySessionAttributesStore.cs)
 
-CLI のオフライン検索は保存済み NDJSON を読みます。稼働中の App への要求は CLI 受付を通り、Hierarchy は保持値を返し、Inspector は接続中に要求ごとに購読してから送信し、同じ `TargetId` の最初の応答を待ちます。GUI からの要求に対する応答も該当し得ます。Commands VM のタイマーと CLI コマンドの応答待ちタイムアウトは、同じ `CommandStore.ExpirePending` を呼び、呼出元の期限を保留中の全件に適用します。[CLI 入口](src/DebugStudio.Cli/Program.cs) · [CLI 受付](src/DebugStudio.App/Core/Services/DebugStudioCliControlService.cs) · [CLI 読取り](src/DebugStudio.App/Core/Services/CliReadService.cs) · [Commands VM](src/DebugStudio.App/Features/Commands/CommandWindowViewModel.cs) · [期限判定](src/DebugStudio.App/Core/Services/TransportCommandSender.cs)
+CLI は保存済み NDJSON を読み、`telemetry` で行を検索し、`compare` でセッションを比較し、`telemetry --frame-capture` でフレーム記録を診断します。[CLI の利用案内](src/DebugStudio.Cli/README.md)
+
+稼働中の App への要求は CLI 受付を通り、Hierarchy は保持値を返し、Inspector は接続中に要求ごとに購読してから送信し、同じ `TargetId` の最初の応答を待ちます。GUI からの要求に対する応答も該当し得ます。Commands VM のタイマーと CLI コマンドの応答待ちタイムアウトは、同じ `CommandStore.ExpirePending` を呼び、呼出元の期限を保留中の全件に適用します。[CLI 入口](src/DebugStudio.Cli/Program.cs) · [CLI 受付](src/DebugStudio.App/Core/Services/DebugStudioCliControlService.cs) · [CLI 読取り](src/DebugStudio.App/Core/Services/CliReadService.cs) · [Commands VM](src/DebugStudio.App/Features/Commands/CommandWindowViewModel.cs) · [期限判定](src/DebugStudio.App/Core/Services/TransportCommandSender.cs)
 
 ## Telemetry の保持と利用先
 
@@ -71,4 +75,4 @@ CLI のオフライン検索は保存済み NDJSON を読みます。稼働中�
 - Windows の [App.Tests](tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj) は `net8.0-windows` で App・Export・Server を直接参照します。残る [Cli.Tests](tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.csproj)、[Contracts.Tests](tests/DebugStudio.Contracts.Tests/DebugStudio.Contracts.Tests.csproj)、[Export.Tests](tests/DebugStudio.Export.Tests/DebugStudio.Export.Tests.csproj)、[Server.Tests](tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests.csproj) は `net8.0` です。[Linux 用フィルター](DebugStudio.Linux.slnf)には App と App.Tests を除く 6 製品と 4 テストが含まれ、[Windows CI](../../.github/workflows/debugstudio.yml) は全 solution を使います。
 - 配線の検査は固定の 6 枠と VM の対応、非公開フィールド経由での transport と所有物を確認します。レイアウトの検査は既定配置と欠落・未知 ID の拒否を確認します。[ShellCompositionTests](tests/DebugStudio.App.Tests/ShellCompositionTests.cs) · [ShellLayoutPersistenceTests](tests/DebugStudio.App.Tests/ShellLayoutPersistenceTests.cs)
 - 待受の再開と停止、CLI 読取りの購読解除、失敗後も続く順序付き解放、writer 解放時のキュー書き出しをそれぞれ検査します。[AutoListenTests](tests/DebugStudio.App.Tests/AutoListenTests.cs) · [CliReadServiceTests](tests/DebugStudio.App.Tests/CliReadServiceTests.cs) · [ControlLifetimeTests](tests/DebugStudio.App.Tests/ControlLifetimeTests.cs) · [LogPersistenceServiceTests](tests/DebugStudio.App.Tests/LogPersistenceServiceTests.cs) · [TelemetryPersistenceServiceTests](tests/DebugStudio.App.Tests/TelemetryPersistenceServiceTests.cs)
-- Telemetry の既存検査には camera と Kind / Payload の複製、容量 3 の短期履歴に Telemetry を 4 件入れたときの最新順の表示があります。更新済みの値が通知で見えること、保持列の容量と `Reset()`、接続前のリセット順はそれぞれ別の観測です。[TelemetryStoreCloneTests](tests/DebugStudio.App.Tests/Stores/TelemetryStoreCloneTests.cs) · [TelemetryWindowViewModelTests](tests/DebugStudio.App.Tests/Features/Telemetry/TelemetryWindowViewModelTests.cs)
+- Telemetry の既存検査には camera と Kind / Payload の複製、容量 3 の短期履歴に Telemetry を 4 件入れたときの最新順の表示があります。`TelemetryStore.Changed` が更新済みの値を渡すことは VM の表示を通じた間接確認です。長期保持列が容量を超えた際の動作、`TelemetryStore.Reset()` の効果、接続前のリセット順を直接確認するテストはまだありません。[TelemetryStoreCloneTests](tests/DebugStudio.App.Tests/Stores/TelemetryStoreCloneTests.cs) · [TelemetryWindowViewModelTests](tests/DebugStudio.App.Tests/Features/Telemetry/TelemetryWindowViewModelTests.cs)
