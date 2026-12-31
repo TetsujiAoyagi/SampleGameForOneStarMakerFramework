@@ -5,7 +5,7 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: 発見 C の再確認を完了。未解決の阻害指摘なし。判定 C 待ち
+- status: 判定 C（1 回目）は NO-GO（AC4）。Phase B へ差し戻し
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 88aebdb87b5304ff7627bd7d08136ca473ff7813
@@ -14,8 +14,8 @@
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
-- B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C の evidence bundle と取得案内は未生成。§5 に従い Windows のローカル担当が承認済み Artifact Storage で stage し、既存の非公開引継ぎ先で次担当に案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の判定 C の担当（Windows のローカル環境）。実装・修正の session とも、発見 C と再確認の session とも別の、新しい session で始める。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。implementation head で AC1〜6 を条件ごとに照合し、機械検査は完全な checkout で自分で流す。§6・§7 の記録は判定の証拠に使わない。正式な証拠は §5 に従い承認済み Artifact Storage で stage し、別の session で fetch と閲覧を確認する。確認が成立しなければ判定 C は未完了とする。GO / NO-GO は §2 の判定定義で決め、NO-GO なら該当箇所を Phase B か Phase A に戻す。判定 C の完了までは、PR 本文に所見や結論を書かない。Artifact Storage を使う権限が必要。Unity 起動、.NET テスト、通信先への接続は不要。
+- B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C（1 回目）の evidence bundle はローカル固定済み（未昇格）、引渡し未完了。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-1`。修正後の head の判定には使わず、判定 C で作り直す。C' blind bundle は省略のため未生成。
+- 引継ぎ票: 次は DS-R0 の Phase B の修正担当。判定 C とは別の、新しい session で始める。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。行うのは §7「判定 C（1 回目）」の F1 の修正だけで、変更してよいのは `tools/DebugStudio/README.md` と本書の記録。凍結版 revision 4 の範囲で直し、範囲を超えるなら止めて Phase A へ戻す。修正後に §5 の AC6 の機械検査を流し、新しい implementation head を §0 に固定して、発見 C の再確認へ返す。再確認が収束した後、判定 C は新しい head で AC1〜6 と証拠（stage、別 session での fetch と閲覧の確認）を最初から取り直す。1 回目の判定と証拠は流用しない。判定 C の完了までは、PR 本文に所見や結論を書かない。Unity 起動、.NET テスト、通信先への接続は不要。
 
 ## 1. 目的と範囲
 
@@ -273,7 +273,7 @@ Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドッ�
 外部レビュー第 3 巡の 6 件は、Telemetry の検査範囲、索引の進捗文、枠追加時の復元と固定テスト、CLI の比較・診断、ステータスバーの枠数、#409 のマージと R2 の照合先をそれぞれ確認した。README の 4 件は基準版のソース・テストと一致。索引の修正と、ステータスバー・#409 の全体計画側の修正は上記の範囲違反に当たる。#409 の App / Client への差分はゼロで、固定基準版の CLI 説明は維持できる。[外部レビュー第 3 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411#pullrequestreview-6577719679)
 
 - 検証担当への引渡し: 判定 C は修正後の発見 C が収束してから実施する。今回の Cloud 機械検査は静的レビューの確認であり、正式な判定用の evidence bundle と取得案内は未生成。判定・証拠取得と別セッションでの閲覧確認は §5 のローカル担当が行う。WPF、.NET テスト、Unity は未実行。
-- 判定 C: 未実施
+- 判定 C: 1 回目は NO-GO。下の「判定 C（1 回目）」に記録した。
 
 ### 発見 C の再確認（AC6 の修正後）
 
@@ -313,6 +313,51 @@ Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドッ�
 - `pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告とも 0。
 
 **確認していないこと。** WPF、.NET テスト、Unity は未実行。README のうち修正差分に関わらない経路（起動と終了、同期通知、Welcome の順序など）は読み直しておらず、1 回目の照合に依拠する。正式な evidence bundle は未生成。
+
+### 判定 C（1 回目）
+
+- 担当: Claude Opus 5.6（Claude Code）。進行役が起動した、会話履歴を持たない新しい文脈の担当エージェント。実装・修正・発見 C とは別。
+- 入力: 凍結版 revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd`、implementation base `b1a69bc42ad951b4ab057ea510b261486b9b90b9`、implementation head `88aebdb87b5304ff7627bd7d08136ca473ff7813`。引き継ぐ commit は `8bf1da735eb77a2d082f5f11a3cc11868a5e7073`。開始時の照合はすべて一致した。
+- **結果: NO-GO。AC4 に阻害する不一致が 1 件（F1）。Phase B へ戻す。** 凍結条件の変更は不要で、Phase A へは戻さない。
+- 方法: implementation head の完全な detached checkout で、README の全部の記述をソースと照合した。§6・§7 の記録と PR のレビューは証拠に使っていない。
+
+| 条件 | 結果 |
+|---|---|
+| AC1 | 一致。反例なし |
+| AC2 | 一致。反例なし |
+| AC3 | 一致。反例なし。Log と Telemetry の両方で、構築順と例外時の到達点を追った |
+| AC4 | **不一致（F1）**。3 型の依存と利用先、README が挙げた不足の検査 3 点は一致 |
+| AC5 | 一致。反例なし。追加例を現行と提案の両方に当てた |
+| AC6 | 一致。反例なし。機械検査は下記 |
+
+**F1（阻害、AC4）: 渡す値の検査が無いのに、間接確認があると書いている**
+
+- 条件: AC4 の「現在の検査と不足する検査を分ける」。
+- 該当: `tools/DebugStudio/README.md` 78 行目の「`TelemetryStore.Changed` が更新済みの値を渡すことは VM の表示を通じた間接確認です」。
+- 一次証拠
+  - `TelemetryStore.Changed` は `Action<TelemetryStoreSnapshot>` で、値を引数で渡す（`TelemetryStore.cs:42`、発行は :59、:78、:98）。
+  - 製品側の唯一の購読先 `TelemetryWindowViewModel.cs:217` の `OnTelemetryChanged(TelemetryStoreSnapshot _)` は引数を使わない。表示する値は :238 の `GetSnapshot()` で Store から読み直す。
+  - `TelemetryStore.Changed` を直接購読するテストは無い（`tests` 全体の検索）。
+- 反例: `Changed?.Invoke(snapshot)` を `Changed?.Invoke(default)` に変えても、`RecentHistory_最新順でTelemetryとServiceStatusを表示する` の assertion はすべて成り立つ。静的な推論で、この変更を入れた実行はしていない。
+- 影響: R1 は「更新を反映した通知」の確認を引き受ける（§3「R1 に渡す最小単位」）。この行を読んだ設計者は、渡す値を検査済みと誤解し得る。
+- 修正箇所
+  - 78 行目: 間接確認の範囲を「追加後に `Changed` が発行され、VM が `GetSnapshot` で更新後の状態を読めること」までに改める。`Changed` が渡す値を直接確かめるテストが無いことを、不足の列挙に加える。
+  - 68 行目（従）: `Changed` は更新の合図で、VM は値を `GetSnapshot` から読む、と分かる文にする。
+
+**機械検査。** implementation head の完全な checkout（Windows）で実行した。
+
+| 検査 | 終了コード | 結果 |
+|---|---|---|
+| `git diff --name-status <base> <head>` | 0 | §3 の文書 4 件だけ |
+| `git diff --check <base> <head>` | 0 | 指摘なし |
+| `git diff --name-status <凍結版> <head>` | 0 | README と本書の 2 件 |
+| `pwsh tools/docs-audit.ps1` | 0 | エラー 0、警告 8（1 件は本書の §7・§8 の案内） |
+| `pwsh tools/contract-audit.ps1 -BaseRef <base>` | 0 | エラー・警告とも 0 |
+| README の相対リンク検査 | 0 | 93 件が追跡済みの file を指し、anchor も一致 |
+
+- 証拠: ローカル固定済み（未昇格）、引渡し未完了。別 session での fetch と閲覧の確認は、差し戻しのため未実施。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-1`。
+- 確認していないこと: WPF、.NET テスト、Unity、CI の結果。テストは読んだだけで、実行していない。例外、同期待ち、Close の競合は実測していない。AC5 は机上の照合。
+- 後続の入力（DS-R1、阻害しない）: 通知の検査は `TelemetryStore.Changed` を直接購読し、渡された値を確かめる。
 
 ## 8. Phase C'
 
