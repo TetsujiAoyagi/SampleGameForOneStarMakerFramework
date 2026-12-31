@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`
+- status: `D`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
 - implementation head commit: `1f4f81e547a2878aa81cb2897db5249090a6ef03`
@@ -18,12 +18,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の後半（前半と同じ担当の session を続ける。読むだけ）。
-  - 次の作業: AC12・AC13 を run `j1` の証拠で判定し、前半の結果と合わせて全体の GO か NO-GO を決める。前半の判定が、この票を含む head でも成り立つか（差が HANDOFF だけか、CI の結果を使えるか）も確かめる。
-  - 見る事: H の 1 回目は Play の停止の crash で失敗し、2 回目が最後まで通った。1 回目の失敗を落とさずに扱う。1 回目と 2 回目で、対象の commit と入力が同じかも見る。
-  - 出口: `TestResults/s5e-judge-c/verdict-2.md` に、AC12・AC13 の合否と証拠の場所、全体の判定、残る不確かさを書く。
-  - 作業場所・権限・停止規則: 前半と同じ。Unity は起動しない。HANDOFF と PR の更新は進行役だけが行う。
-  - 読む範囲: §0、§2.5 の AC12・AC13、§5 の P1〜H3 の表、§6「動作確認の取り直し」、§7。
+  - 次の Phase・役割: Phase D（進行役）。
+  - 次の作業: 証拠を保存して取得を確かめる。恒久の知見を移し、この HANDOFF を削除する。最終 head の CI が全て緑で、衝突が無ければ、merge commit で develop へマージし、後始末をする。
+  - 権限: owner が 2026-12-31 に、4 つの条件（判定 C が GO、未解決の阻害なし、最終 head の CI が全て緑、衝突なし）が揃えば、聞かずにマージしてよいと承認した。
+  - 停止規則: 条件が 1 つでも欠ければマージしない。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -495,7 +493,6 @@ T1 の後に Unity 側の C# は変えていない。
 
 ### 確かめていない事
 
-- 誤った実装の patch（M1〜M10）の run と、AC12・AC13 の合否。判定の段で行う。
 - 実の LAN の server での所要。test は loopback の HTTP だけ。
 - Windows 以外での hook と道具。
 
@@ -528,6 +525,13 @@ T1 の後に Unity 側の C# は変えていない。
 - 限定 run: 259 件（90・19・41・44・65）、失敗 0。
 - patch: M1〜M10 の 10 件とも、名指しの test が赤になった。
 - CI: `offline-checks.yml` の run `52884624451`（`audit`、`harness-tests`）。`ContentPin.Tests.ps1` の必須の 52 件が過不足なく PASS。checkout した仮マージの tree は、判定した head と同一。
+
+### 判定 C の後半（head `d85f1e6552e3f9c2d37882d047558025152eff57`）
+
+- 担当: 前半と同じ session。全文は `TestResults/s5e-judge-c/verdict-2.md`。
+- **結論: GO。** AC12・AC13 も合格で、AC1〜AC13 を全て満たした。未解決の阻害の指摘は 0 件。
+- 合格の証拠には、H の 2 回目だけを使った。1 回目の crash は、H1 の観測が済んだ後に Unity の native の code で起き、S5-e の差分は Content の load と Play の停止の code を含まないので、AC の不成立とは扱わない。
+- 残る不確かさ: Play の停止の crash の原因と、S5-e の差分が無い版での頻度は分からない。実機は 1 台の Windows だけ。LAN は loopback の HTTP の test だけ。
 
 ## 8. Phase C'
 
