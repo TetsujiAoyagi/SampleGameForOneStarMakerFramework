@@ -561,8 +561,8 @@ Scenes.Add("InGame", ct, new SceneAddOptions { Context = ctx });
 // 画面の切替なら:
 Transitions.Switch(Self, "InGame", ct, new SceneTransitionOptions { Context = ctx });
 
-// 遷移先: OnPreLoadedImpl 以降で取得
-protected override UniTask OnPreLoadedImpl(CancellationToken ct)
+// 遷移先: OnInitialize 以降（OnLoadedImpl など）で取得。OnPreLoadedImpl の中ではまだ null
+protected override UniTask OnLoadedImpl(CancellationToken ct)
 {
     var args = Context?.Consume<InGameArgs>();  // 1回取ったら削除（TempData 方式）
     _stageId = args?.StageId ?? 1;
@@ -581,6 +581,7 @@ protected override UniTask OnPreLoadedImpl(CancellationToken ct)
 | `Consume<T>()` | 取得してバッグから削除（TempData 方式） |
 
 **ルール:**
+- コンテキストは `OnPreLoadedImpl` が正常に終わった後にセットされ、`OnInitialize` 以降で読める。`OnPreLoadedImpl` の中では、渡していても `null` である。渡した値で選ぶ asset は `OnLoadedImpl` で読む。
 - コンテキストは要求が名指しした Scene だけにセットされる。親シーン・子シーンには渡らない。既にある個体へ合流した要求の値は使わない（個体を作った要求の値だけが効く）。
 - 親や子が Context に依存するコードを書いてはならない（構造的に強制不可のため規約で担保）。
 - `Consume<T>()` を推奨。取得漏れさせない。`Get<T>()` は何度も参照する用途向け。

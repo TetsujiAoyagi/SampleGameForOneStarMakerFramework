@@ -300,7 +300,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 要求に渡されたコンテキスト（<see cref="SceneAddOptions.Context"/>）。個体を作った要求の値がそのまま入る。
-        /// OnPreLoadedImpl 以降で参照可能。未指定の場合は null。
+        /// OnPreLoadedImpl が正常に終わった後に入り、OnInitialize 以降で参照できる。OnPreLoadedImpl の中と、未指定の場合は null。
         /// </summary>
         protected SceneContext? Context => _context;
 
@@ -368,7 +368,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>RootGameObjects 取得後の初期化。MonoBehaviour の参照取得等。</summary>
         protected virtual void OnInitialize() { }
 
-        /// <summary>Unity Scene ロード前の事前リソース準備。</summary>
+        /// <summary>Unity Scene ロード前の事前リソース準備。<see cref="Context"/> はまだ入っていない。</summary>
         protected virtual UniTask OnPreLoadedImpl(CancellationToken ct) => UniTask.CompletedTask;
 
         /// <summary>Unity Scene ロード後の Addressable アセットのロード等。</summary>

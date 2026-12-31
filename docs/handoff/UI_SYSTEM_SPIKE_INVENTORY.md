@@ -185,7 +185,7 @@
 | # | 文書 | 実装 | 効く所 |
 |---|---|---|---|
 | 1 | 「1 シーン = 0 or 1 UIView」は「構造的強制」（06 `:23`） | 最初に見つけた `UIView` を登録するだけ。2 つ目は検出されずに無視される（`SS/SceneBase.cs:332-344`）〔確認〕 | Scene と View の単位（地図 §5） |
-| 2 | `SceneContext` は「`OnPreLoadedImpl` 以降で読める」（05 `:564-570`） | PreLoad の hook が戻った後に渡す。PreLoad の中では読めない（`SS/KernelHost/SceneStageRunner.cs:237-243`）〔確認〕 | 詳細画面へ引数を渡す（UI-SP-4） |
+| 2 | `SceneContext` は「`OnPreLoadedImpl` 以降で読める」（05 `:564-570`） | PreLoad の hook が戻った後に渡す。PreLoad の中では読めない（`SS/KernelHost/SceneStageRunner.cs:237-243`）〔確認〕。2026-12-31 に 05 と XML の説明を実装に合わせ、食い違いは解消した | 詳細画面へ引数を渡す（UI-SP-4） |
 | 3 | 「Stable = ユーザー操作を受け付けられる唯一の状態」（05 `:67`） | 入力を Scene の状態で切る code は製品に無い（`SetInteractionState` の呼び手 0）〔確認〕 | 遷移中の入力（UI-SP-2） |
 | 4 | 連打の抑止は「Command 層」（06 `:565`） | Command の型が無い〔調査〕 | 連打（UI-SP-2） |
 | 5 | UI は「uGUI（Phase 4 で UI Toolkit 段階移行予定）」（`unity/Assets/README.md:22`） | 全画面が UI Toolkit〔確認〕 | 技術の選択（地図 §3.5） |

@@ -17,7 +17,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// ctx.Set(new InGameArgs(stageId, difficulty));
     /// Scenes.Add("InGame", ct, new SceneAddOptions { Context = ctx });
     ///
-    /// // 受信側 (SceneBase.OnPreLoadedImpl 等):
+    /// // 受信側 (SceneBase.OnLoadedImpl 等。OnPreLoadedImpl ではまだ読めない):
     /// var args = Context?.Consume&lt;InGameArgs&gt;();
     /// </code>
     /// </summary>
