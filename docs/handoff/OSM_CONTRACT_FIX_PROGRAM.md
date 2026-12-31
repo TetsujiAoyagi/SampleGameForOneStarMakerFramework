@@ -65,6 +65,8 @@
 
 **追加で確認した順序**　X（順序0）が成功し、A（10）の Start が自分を解除して順序 −1 で再登録すると、[UpdateLayer.cs L305–320](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b1a69bc42ad951b4ab057ea510b261486b9b90b9/unity/Assets/OneStarMaker/Scripts/Foundation/UpdateSystem/Layers/UpdateLayer.cs#L305-L320) で順番が A、X になる。続けて A が投げると従来の末尾削除は X を消す。入れ子なしでも成立する。同じ原因として F04 に含める。
 
+**個別の計画**　F03 と F04 は [UPDATE_ACTIVATION_OWNERSHIP.md](UPDATE_ACTIVATION_OWNERSHIP.md) の 1 スライスで扱う（未凍結）。計画で見つけ、このスライスでは直さない観測が 2 つある。(1) キューの解除の適用が途中で投げると、同じ回の残りの要求が失われる（native だけの経路）。(2) `AppInitializer` は、他の要素の Start の失敗を受け取った時に Camera の要素の登録を外せない（保持の代入が活性化の後）。`ReferenceFlightInstaller` はその例外を捕まえない。
+
 **合格条件**　[T04](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b831446023adf2be9cfe9019832bc1ec140b21f5/audit/osm-contract-audit/04_TEST_GAPS.md#t04)。外部から再登録しない次の安定フレームで B が一度開始し、管理専用 A の handle が消える。A が投げた frame でも、既に動いている別の要素の Update が一度走り、失敗は記録に残る。並べ替え例では X だけが Tick される。入れ子成功行・native 共有・失敗のみで未処理なしの対照も置く。[SceneUpdateActivationGateTests.cs L409–453](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b1a69bc42ad951b4ab057ea510b261486b9b90b9/unity/Assets/OneStarMaker/Tests/Scene/SceneUpdateActivationGateTests.cs#L409-L453) は失敗計測を直接見ているが、次に新規登録を起こすので無刺激の復帰は追加する。同じ file の `RunDriverFrame` は Driver の順を複製しているので、Driver を直す時は製品と共通の処理を test から呼ぶ（[#333](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/333)）。
 
 ### [F02](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b831446023adf2be9cfe9019832bc1ec140b21f5/audit/osm-contract-audit/02_FINDINGS.md#f02)　履歴の確定直前に到着した個体を確認する
