@@ -5,7 +5,7 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: F1 の修正後の発見 C の再確認を完了。未解決の阻害指摘なし。判定 C（2 回目）待ち
+- status: 判定 C（2 回目）は GO で完了。Phase D 待ち
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 29031b8a9ccff2a9297239a70f9e6c4bb17817a9
@@ -14,8 +14,8 @@
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
-- B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C（1 回目）の evidence bundle はローカル固定済み（未昇格）、引渡し未完了。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-1`。修正後の head の判定には使わず、判定 C で作り直す。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の判定 C（2 回目）の担当（Windows のローカル環境）。実装・修正の session とも、発見 C と再確認の session とも別の、新しい session で始める。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。新しい implementation head で AC1〜6 と証拠を最初から取り直し、1 回目の判定と証拠、§6・§7 の記録は判定の証拠に使わない。機械検査は完全な checkout で自分で流す。正式な証拠は §5 に従い承認済み Artifact Storage で stage し、別の session で fetch と閲覧を確認する。確認が成立しなければ判定 C は未完了とする。GO / NO-GO は §2 の判定定義で決め、NO-GO なら該当箇所を Phase B か Phase A に戻す。判定 C の完了までは、PR 本文に所見や結論を書かない。Artifact Storage を使う権限が必要。Unity 起動、.NET テスト、通信先への接続は不要。
+- B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C（2 回目）の evidence bundle はローカル固定済み（未昇格）で、別の担当の取得と閲覧を確認した。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-2`。1 回目の bundle（`debugstudio-refactor-r0-judgement-c-1`）は修正前の head の証拠で、ローカル固定済み（未昇格）、引渡し未完了。C' blind bundle は省略のため未生成。
+- 引継ぎ票: 次は Phase D の担当（Windows のローカル環境）。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。判定 C の証拠を取った head は implementation head 欄の `29031b8a9ccff2a9297239a70f9e6c4bb17817a9` で、その後の commit は本書の記録だけ。この head はローカルの軽量 tag `evidence/debugstudio-refactor-r0/2` で保つ。作業は、証拠の保存・引渡しの確認、harvest、本書の削除、最終 head の CI 確認、owner のマージ承認。harvest では §6 の「後続への入力」と §7 の後続の入力を扱い、索引の「次の作業」と本書へのリンクを更新する。GO は R1 の設計入力が揃ったことだけを表し、R1 の着手は別に判断する。§7 の F1 の修正は済んでおり、未解決の阻害指摘はない。
 
 ## 1. 目的と範囲
 
@@ -297,7 +297,7 @@ Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドッ�
 外部レビュー第 3 巡の 6 件は、Telemetry の検査範囲、索引の進捗文、枠追加時の復元と固定テスト、CLI の比較・診断、ステータスバーの枠数、#409 のマージと R2 の照合先をそれぞれ確認した。README の 4 件は基準版のソース・テストと一致。索引の修正と、ステータスバー・#409 の全体計画側の修正は上記の範囲違反に当たる。#409 の App / Client への差分はゼロで、固定基準版の CLI 説明は維持できる。[外部レビュー第 3 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411#pullrequestreview-6577719679)
 
 - 検証担当への引渡し: 判定 C は修正後の発見 C が収束してから実施する。今回の Cloud 機械検査は静的レビューの確認であり、正式な判定用の evidence bundle と取得案内は未生成。判定・証拠取得と別セッションでの閲覧確認は §5 のローカル担当が行う。WPF、.NET テスト、Unity は未実行。
-- 判定 C: 1 回目は NO-GO。下の「判定 C（1 回目）」に記録した。
+- 判定 C: 1 回目は NO-GO。下の「判定 C（1 回目）」に記録した。2 回目は GO。下の「判定 C（2 回目）」に記録した。
 
 ### 発見 C の再確認（AC6 の修正後）
 
@@ -434,6 +434,47 @@ Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドッ�
 - README の相対リンク 93 件は追跡済みの file を指す。
 
 **確認していないこと。** WPF、.NET テスト、Unity は未実行で、テストは読んだだけ。README の「起動、接続、終了」と「受信、CLI、自動保存」は、この修正で変わっていないので読み直していない。
+
+### 判定 C（2 回目）
+
+- 担当: Claude Opus 5.6（Claude Code）。進行役が起動した、新しい文脈の担当エージェント。計画・実装・修正・発見 C・1 回目の判定のどれにも関わっていない。修正と発見 C の再確認の担当と同じモデルなので、共通の盲点がありうる。
+- 入力: 凍結版 revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd`、implementation base `b1a69bc42ad951b4ab057ea510b261486b9b90b9`、implementation head `29031b8a9ccff2a9297239a70f9e6c4bb17817a9`。引き継ぐ commit は `18749fda099203120b0c178d11adad4a73044106`。開始時の照合はすべて一致した。
+- **結果: GO。AC1〜6 がすべて成立し、反証は見つからなかった。** 凍結済み条件・常時契約への違反で現在の問いを阻害する欠陥は 0 件。
+- 方法: implementation head の完全な detached checkout で、README 79 行の全部の記述を、参照先のコード、XAML、code-behind、テスト本体と照合した。§6・§7 の記録、1 回目の判定と証拠、PR のレビューは証拠に使っていない。§7 の過去の記録を読んだのは、照合の結果を証拠として固定した後である。
+
+| 条件 | 結果 | 主な根拠 |
+|---|---|---|
+| AC1 | 成立 | 7 製品の直接参照、5 テストの対象環境、Linux 用フィルターの除外、friend 指定と internal の router の利用が、sln・slnf・csproj・AssemblyInfo と一致 |
+| AC2 | 成立 | 6 ID が定義、VM との組、一覧、表示、既定配置、XML 復元の順に一致。埋込みの 2 枠と接続バーの記述も正しい。欠落 ID を補う処理は無く、README も既定配置に戻ると書いている |
+| AC3 | 成立 | 手動と自動待受、2 段の同期通知と例外時の到達点、Welcome の順、CLI、リセットと切断の区別、Close の 2 経路、Session VM の最終解放が一致。`Changed` の全購読先を検索し、非同期化や例外の抑止、保存が先に購読する経路は見つからなかった |
+| AC4 | 成立 | 3 型の製品側の利用先は、全件検索でも README の表のとおり。Telemetry の表示の検査は 7 件を入れ終えてから確認するので、README が書く間接確認の範囲は正しい。直接のテストが無いとする 5 項目は、テスト全体の検索でも該当するテストが無かった |
+| AC5 | 成立（机上） | 追加例の現行の変更箇所は、構築、2 つの固定引数列、定義、辞書、解放で README と一致。提案側は全体計画 §2 が許す参照だけで足り、Shell の型判定も共有値の書換えも要らない。旧配置の補完、通知の隔離、解放は R4 が担う |
+| AC6 | 成立 | 基準版からの差分は §3 の 4 文書だけ。凍結版からの差分は README と本書だけ。監査は両方ともエラー 0 |
+
+**機械検査。** implementation head の完全な checkout（Windows）で実行した。作業ツリーは実行の前後ともクリーン。
+
+| 検査 | 終了コード | 結果 |
+|---|---|---|
+| `git diff --name-status <base> <head>` | 0 | 索引の変更 1 件と文書の追加 3 件 |
+| `git diff --check <base> <head>` | 0 | 指摘なし |
+| `git diff --name-status <凍結版> <head>` | 0 | README の追加と本書の変更 |
+| `pwsh tools/docs-audit.ps1` | 0 | エラー 0、警告 8（1 件は本書の §7・§8 の案内、7 件は他の文書） |
+| `pwsh tools/contract-audit.ps1 -BaseRef <base>` | 0 | エラー・警告とも 0（検査 8 は対象外） |
+| README の相対リンク検査 | 0 | 93 件が追跡済みの file を指し、anchor も一致 |
+| §5 の `git ls-files`、`git grep` | 0、0 | csproj 12、sln 1、slnf 1。solution の所属は製品 7、テスト 5 |
+
+**証拠。** evidence bundle（39 file）はローカル固定済み（未昇格）。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-2`。
+
+- 取得と閲覧の確認: 済み。担当は Claude Opus 5.6（Claude Code）。進行役が起動した、会話履歴を持たない新しい文脈の担当エージェントで、stage した判定担当とは別の文脈・別の process。アプリの制約で独立した session は起動できなかったため、この形で行った。取得案内の値だけを使って fetch し、終了コードは 0。manifest の 38 件は sha256 と size がすべて一致し、欠けと余分は無かった。照合の記録、終了コードの一覧、監査の生の出力、完全差分、head の README、凍結版の 2 文書を閲覧できた。
+- 確認の範囲: §5 の「別セッション」を、stage した担当と文脈を共有しない別の担当による確認として満たしたと判断した。独立した session での確認ではない。
+
+**確認していないこと。** .NET テスト、Unity、WPF は未実行で、テストは読んだだけ。ビルド、画面の実表示、例外の全組合せ、複数スレッドが重なる時の順序、CI の結果、外部 URL、リポジトリ外の利用者は見ていない。AC5 の提案が実行時に成立するかは R4 と R7 で確かめる。全体計画 §4 の終了時の競合は、関係するコードがあることだけを見た。
+
+**後続の入力（阻害しない）**
+
+- DS-R1: README「検査の所在」が挙げる 2 file のほかにも、`TelemetryStore` を直接使うテストがある。内訳は上の「発見 C の再確認（F1 の修正後）」の後続の入力と同じ。`TelemetryStore` を組み立てる結合テストも、移設の対象の洗い出しに含める。
+- Phase D: 索引の「現況の再照合とツール直下の案内作成が次の作業」を更新する。
+- 全体計画を閉じる時: README の冒頭は、索引の「DebugStudio の Viewer 分離」を手掛かりに全体計画へ導く。この文も一緒に直す。
 
 ## 8. Phase C'
 
