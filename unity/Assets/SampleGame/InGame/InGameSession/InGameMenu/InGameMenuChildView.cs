@@ -44,7 +44,7 @@ namespace SampleGame.InGame.Menu
             _viewModel = new InGameMenuChildViewModel();
             _viewModel.LeaveRequested += leave => LeaveRequested?.Invoke(leave);
             SetViewModel(_viewModel);
-            _runner = Track(InGameMenuTransition.CreateHidden(root.Require<VisualElement>(PanelName)));
+            _runner = Track(InGameMenuSlideTrial.CreateHidden(root.Require<VisualElement>(PanelName)));
 
             BindLeave(root, BackName, InGameMenuLeave.Back);
             BindLeave(root, NextName, InGameMenuLeave.SwitchTo(Next));
@@ -64,13 +64,13 @@ namespace SampleGame.InGame.Menu
         public override async UniTask ViewIn(CancellationToken ct)
         {
             EnsureRootCreated();
-            await InGameMenuTransition.EnterAsync(_runner!, ct);
+            await InGameMenuSlideTrial.EnterAsync(_runner!, ct);
             _viewModel!.NotifyEntered();
         }
 
         /// <inheritdoc />
         public override UniTask ViewOut()
-            => _runner == null ? UniTask.CompletedTask : InGameMenuTransition.LeaveAsync(_runner);
+            => _runner == null ? UniTask.CompletedTask : InGameMenuSlideTrial.LeaveAsync(_runner);
 
         private void BindLeave(VisualElement root, string name, InGameMenuLeave leave)
             => Track(root.Require<Button>(name).BindClick(() => _viewModel!.RequestLeave(leave)));
