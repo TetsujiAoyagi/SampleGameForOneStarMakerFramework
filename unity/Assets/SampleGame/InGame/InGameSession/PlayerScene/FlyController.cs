@@ -5,6 +5,8 @@ using Cysharp.Threading.Tasks;
 using SampleGame.InGame.Streaming;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using ZLogger;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace SampleGame.InGame.Player
 {
@@ -14,7 +16,7 @@ namespace SampleGame.InGame.Player
     /// ここでは機体 yaw と LookAt ターゲットのローカルピッチだけを更新する。
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public sealed class FlyController : MonoBehaviour, IFlightReadModel, IPlayerReadyActor
+    public sealed class FlyController : MonoBehaviour, IFlightReadModel, IPlayerReadyActor, IMenuFlight
     {
         [SerializeField] private float _moveSpeed = 42f;
         [SerializeField] private float _boostMultiplier = 2.4f;
@@ -28,6 +30,9 @@ namespace SampleGame.InGame.Player
         private float _pitch;
         private bool _inputEnabled = true;
         private bool _cursorLocked = true;
+        private bool _menuSuspended;
+        private int _menuResumeFrame = -1;
+        private ILogger? _menuLogger;
         private CancellationTokenSource? _teleportCts;
 
         /// <inheritdoc />
@@ -48,6 +53,9 @@ namespace SampleGame.InGame.Player
                 }
             }
         }
+
+        /// <inheritdoc />
+        public bool CursorLocked => _cursorLocked;
 
         /// <summary>
         /// シーン配置の LookAt ターゲットを結びつける。
@@ -84,6 +92,32 @@ namespace SampleGame.InGame.Player
             ApplyLook();
         }
 
+        /// <inheritdoc />
+        public void SuspendForMenu()
+        {
+            _menuSuspended = true;
+            InputEnabled = false;
+        }
+
+        /// <inheritdoc />
+        public void ResumeFromMenu(bool cursorLocked)
+        {
+            _menuSuspended = false;
+            _menuResumeFrame = Time.frameCount;
+            InputEnabled = true;
+            // InputEnabled の setter は lock も同じ値にするので、開く前の値を後から書く。
+            SetCursorLocked(cursorLocked);
+        }
+
+        /// <summary>Escape の作用をメニューの観測に残す。</summary>
+        internal void SetMenuLogger(ILogger? logger) => _menuLogger = logger;
+
+        /// <summary>
+        /// Escape で lock を切り替えてよいか。メニューが開いている間と、閉じて戻した frame の Escape はメニューの物である。
+        /// Update の順序によらず、1 回の押下が「閉じる」と「lock の切替」の両方に効かないようにする。
+        /// </summary>
+        internal bool ShouldToggleCursorOnEscape(int frame) => !_menuSuspended && frame != _menuResumeFrame;
+
         private void Awake()
         {
             _body = GetComponent<Rigidbody>();
@@ -117,7 +151,14 @@ namespace SampleGame.InGame.Player
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
-                SetCursorLocked(!_cursorLocked);
+                var frame = Time.frameCount;
+                var toggle = ShouldToggleCursorOnEscape(frame);
+                if (toggle)
+                {
+                    SetCursorLocked(!_cursorLocked);
+                }
+
+                _menuLogger?.ZLogInformation($"[UI-SP-1] escape toggled={toggle} lock={_cursorLocked} frame={frame}");
             }
 
             HandleDebugTeleport(keyboard);

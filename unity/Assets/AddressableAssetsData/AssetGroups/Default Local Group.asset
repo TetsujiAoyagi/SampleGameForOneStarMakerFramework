@@ -2100,6 +2100,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9b765fc456fa50a4c99ac7988d350ef2
+    m_Address: Assets/SampleGame/InGame/InGameSession/InGameMenu/InGameMenu.unity
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 9bf3549f3ca4c1f40a1f1b5e7c329ea7
     m_Address: Assets/SampleGame/InGame/InGameSession/Seasons/Autumn/Cells/Autumn_Cell_7_5/Variants/Whitebox/Autumn_Cell_7_5.unity
     m_ReadOnly: 0
