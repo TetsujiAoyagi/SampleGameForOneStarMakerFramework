@@ -4,7 +4,7 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `program` / status: `A0` revision 2（未採用、未凍結）。2026-12-31。[計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570434138) を反映。計画のみ。
+- type: `program` / status: `A0` revision 3（未採用、未凍結）。2026-12-31。[計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570434138) と [再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570512355) を反映。計画のみ。
 - branch: `codex/osm-refactor-plan` / owner: root / risk: normal（文書）。寿命、非同期、起動を扱う後続は高リスクとして個別に検討する。
 - implementation base commit: `9fee36b1414902e6c3f7938e3dd4804e21183139`
 - implementation head commit: 未固定
@@ -57,7 +57,7 @@
 **共通化より先に固定するテスト**　A1 で次の追加分を見積もる。実装時はまず現行コードで期待どおりになることを確かめ、共通化後に同じケースを照合する。
 
 - [BuildContentFullModeTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/BuildContentFullModeTests.cs) と [BuildContentUnitsTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/Units/BuildContentUnitsTests.cs) を起点にする。単位別の既存 overlay 例は `Units` がなく入口で止まる。正常な単位別 Full の `Units` と unit 報告を保ったまま、保存後の `outcome.overlay` だけを true にして再検査に届かせる。
-- 両入口の成功例から、preflight と outcome それぞれの identity 違い、target 違い、outcome 欠落、Incremental、overlay、印なしの subset（キーに `|` を含む除外行も含む）を個別に作る。上表の各行も検査し、版 0 の読み戻しは [ContentPurposeIndexPublishTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentPurposeIndexPublishTests.cs) の `Publish_WithoutRecord_WritesVersionZero_ThatInstallsAndReadsAsNoIndex` を残す。
+- 両入口の成功例から、preflight と outcome それぞれの identity 違い、preflight の target 違い、outcome 欠落、Incremental、overlay、subset を個別に作る。subset は preflight の `excluded` に理由が `NotInSubset` の行を入れる。キーを `a|b` としても拒否し、行を `|` で分割したどの要素にも `NotInSubset` がなければこの検査を通す。上表の各行も検査し、版 0 の読み戻しは [ContentPurposeIndexPublishTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentPurposeIndexPublishTests.cs) の `Publish_WithoutRecord_WritesVersionZero_ThatInstallsAndReadsAsNoIndex` を残す。
 - 単独・複合の失敗について例外型と現行の診断文を照合する。preflight 不一致と outcome 欠落が重なれば前者、overlay と subset なら overlay が先。単一公開で公開先が既にあり `indexRecord` が未知なら、公開先の `IOException` が先になる。
 - [ContentUnitReleaseTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/Units/ContentUnitReleaseTests.cs) の subset は build 前の検査。複数違反では該当する全理由を Units → Mode → Subset → OriginRoot の順に返し、build は 0 回。公開失敗時の head 保持も確認する。
 
@@ -70,7 +70,15 @@
 - 最低条件は、登録ごとに親をたどり、**1 本の親の鎖の中で** identity が繰り返された時だけ循環と判定すること。登録をまたいで鎖を合成しない。親優先の番号、子の種類、親の一覧にない子の OnDemand、例外に出す循環の順を保つ。
   - 拒否例は `A → B → A′`。末尾が別 object でも A と A′ の identity が同じなら、無関係な Scene への Add も含めて拒む。
   - 受理例は、登録した A1 の親が未登録の B′、登録した B2 の親が未登録の A′ で、B′ と A′ に親がない場合。A1 と A′、B2 と B′ はそれぞれ同じ identity だが、各鎖では繰り返さない。
-- [SceneDefinitionCycleTests](../../unity/Assets/OneStarMaker/Tests/Scene/SceneDefinitionCycleTests.cs) を起点に上記の受理例を追加し、登録順の入れ替え、循環修正後の再試行、親子の番号と各 LoadType の対応を個別に照合する。
+
+[SceneDefinitionCycleTests](../../unity/Assets/OneStarMaker/Tests/Scene/SceneDefinitionCycleTests.cs) に受理例を両方の登録順で追加する。`Visit` は同じ identity を二度目に見た時点で読み飛ばす。登録順ごとに空の表から始め、受理に加えて、資源の列に残る object の参照、名前の索引と親子関係を次のとおり照合する。括弧内は identity。
+
+| 登録順 | 番号 0（親なし） | 番号 1（番号 0 の子） |
+|---|---|---|
+| A1 → B2 | B′（B） | A1（A） |
+| B2 → A1 | A′（A） | B2（B） |
+
+- 循環修正後の再試行と各 LoadType の対応も個別に照合する。
 - R2 着手時に [Scene System 計画](SCENE_SYSTEM_PROGRAM.md) の SS-5「後続の入力」に分離の判断と個別 HANDOFF を記録する。別の鎖に現れる同一 identity を禁止するかは Generate 側の検討に残す。寿命判断は Kernel に保つ。
 
 ## 4. 先行作業と合わせて進める候補
