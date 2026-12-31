@@ -5,7 +5,7 @@
 ## 0. 位置付け
 
 - type: program
-- status: A0 全体計画案、revision 2、未採用。個別スライスの凍結・実装の許可は含まない。[revision 1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/f664e141e2152513936cf06f4bfdb58425b13129/docs/handoff/OSM_CONTRACT_FIX_PROGRAM.md) からの変更は §1 の末尾。
+- status: A0 全体計画、revision 2。owner が 2026-12-31 に program として採用した。採用したのは、着手順、F05 と F17 を記録に留めること、F04 で Start が投げた frame でも動いている要素の Update を走らせる方向。個別スライスの凍結・実装の許可は含まない。[revision 1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/f664e141e2152513936cf06f4bfdb58425b13129/docs/handoff/OSM_CONTRACT_FIX_PROGRAM.md) からの変更は §1 の末尾。
 - branch: `plan/osm-contract-fixes`
 - implementation base commit: `b1a69bc42ad951b4ab057ea510b261486b9b90b9`（調査と提案の基準）
 - implementation head commit: 未固定
@@ -61,7 +61,7 @@
 2. Coordinator は当該層の復元後、[UpdateCoordinator.cs L434–457](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b1a69bc42ad951b4ab057ea510b261486b9b90b9/unity/Assets/OneStarMaker/Scripts/Foundation/UpdateSystem/World/UpdateCoordinator.cs#L434-L457) の他層と native の所属検査を経て管理専用の孤立 handle を回収する。外部から渡された registry を Layer が独断で消さない。native まで外す UnregisterElement の流用を避ける。
 3. Host は失敗後の次の安全な機会に全層を再評価できるようにする。後続の層だけに B がいる場合も対象。再入で立った Explicit を保ち、必要なら None から Reevaluate へ戻す。元の例外、失敗の計測、Scene 遷移中の抑止は保つ。失敗した A 自身を自動再試行しない。
 
-**同じ frame の Update**　[現状仕様 L106–109](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b1a69bc42ad951b4ab057ea510b261486b9b90b9/docs/updater/UPDATER_CURRENT_SPEC.md#L106-L109) は、Start が投げた frame の `RunUpdate` は走らないと書く。[#333](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/333) は、これが `AGENTS.md` の「1つの `UpdateSystem` の例外で、他のシステムの `Tick` を止めない」に合わないとする。`AGENTS.md` は個別文書より優先するので、この計画は [#333](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/333) の案を採る。失敗は知らせたまま、既に動いている要素の Update をその frame も走らせる。例外を知らせる場所と、現状仕様の書き換えは個別の Phase A で決める。
+**同じ frame の Update**　[現状仕様 L106–109](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b1a69bc42ad951b4ab057ea510b261486b9b90b9/docs/updater/UPDATER_CURRENT_SPEC.md#L106-L109) は、Start が投げた frame の `RunUpdate` は走らないと書く。[#333](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/333) は、これが `AGENTS.md` の「1つの `UpdateSystem` の例外で、他のシステムの `Tick` を止めない」に合わないとする。`AGENTS.md` は個別文書より優先するので、この計画は [#333](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/333) の案を採る（owner が 2026-12-31 に採用）。失敗は知らせたまま、既に動いている要素の Update をその frame も走らせる。例外を知らせる場所と、現状仕様の書き換えは個別の Phase A で決める。
 
 **追加で確認した順序**　X（順序0）が成功し、A（10）の Start が自分を解除して順序 −1 で再登録すると、[UpdateLayer.cs L305–320](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/b1a69bc42ad951b4ab057ea510b261486b9b90b9/unity/Assets/OneStarMaker/Scripts/Foundation/UpdateSystem/Layers/UpdateLayer.cs#L305-L320) で順番が A、X になる。続けて A が投げると従来の末尾削除は X を消す。入れ子なしでも成立する。同じ原因として F04 に含める。
 
@@ -127,4 +127,4 @@ F06 では破棄後の GO が読めるかと、元の prefab の取得を返せ�
 4. **実装に先立ってテストの検出力を確認する。** 後続要素や最後の画面だけを見る試験を避け、故障した本人、次の利用者、二回目の終了を観測。同期と保留を明示的なシグナルで切り替え、実時間待ちを入れない。純粋部の試験は既存ソースを共有できる場合だけ Offline 候補。実体破棄、ネイティブ、フォーカスは Unity で扱う。
 5. **終了条件。** 当該反例の解消または反証、正常対照、次回利用の確認を揃えて項目単位で閉じる。仕様だけを直す場合は実装を変えず説明と例を照合する。各実装の対象テストと判断環境は個別計画で固定する。全回帰を既定にしない。
 
-この文書に対するレビューの焦点は、F03 と F04 の順序、F04 で同じ frame の Update を走らせる案、引き金の無い項目を後に回す基準、Probable を実証前に修正対象としていないか、UI の表示に操作順の制約を広げていないか。採用は各スライスの実装開始やマージを意味しない。
+個別の Phase A では、F03 と F04 の順序、F04 で例外を知らせる場所、Probable を実証前に修正対象としていないか、UI の表示に操作順の制約を広げていないかを確かめる。採用は各スライスの実装開始やマージを意味しない。
