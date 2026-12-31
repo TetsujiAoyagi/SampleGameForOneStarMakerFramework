@@ -5,7 +5,7 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: 判定 C（1 回目）の F1 を Phase B で修正済み。発見 C の再確認待ち
+- status: F1 の修正後の発見 C の再確認を完了。未解決の阻害指摘なし。判定 C（2 回目）待ち
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 29031b8a9ccff2a9297239a70f9e6c4bb17817a9
@@ -15,7 +15,7 @@
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
 - B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C（1 回目）の evidence bundle はローカル固定済み（未昇格）、引渡し未完了。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-1`。修正後の head の判定には使わず、判定 C で作り直す。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の発見 C の再確認担当。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは §7「判定 C（1 回目）」の F1、§6「判定 C（1 回目）の F1 への修正」、`88aebdb87b5304ff7627bd7d08136ca473ff7813` から implementation head までの `tools/DebugStudio/README.md` の修正差分。F1 が解消し、直した文が基準版のコードとテストに一致し、新しい阻害指摘が無いことを確かめて §7 に記録する。阻害指摘が残れば Phase B、凍結範囲の変更が必要なら Phase A に戻す。再確認が収束した後、判定 C は新しい head で AC1〜6 と証拠（stage、別 session での fetch と閲覧の確認）を最初から取り直す。1 回目の判定と証拠は流用しない。判定 C の完了までは、PR 本文に所見や結論を書かない。Unity 起動、.NET テスト、通信先への接続、資格情報は不要。
+- 引継ぎ票: 次は DS-R0 の判定 C（2 回目）の担当（Windows のローカル環境）。実装・修正の session とも、発見 C と再確認の session とも別の、新しい session で始める。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。新しい implementation head で AC1〜6 と証拠を最初から取り直し、1 回目の判定と証拠、§6・§7 の記録は判定の証拠に使わない。機械検査は完全な checkout で自分で流す。正式な証拠は §5 に従い承認済み Artifact Storage で stage し、別の session で fetch と閲覧を確認する。確認が成立しなければ判定 C は未完了とする。GO / NO-GO は §2 の判定定義で決め、NO-GO なら該当箇所を Phase B か Phase A に戻す。判定 C の完了までは、PR 本文に所見や結論を書かない。Artifact Storage を使う権限が必要。Unity 起動、.NET テスト、通信先への接続は不要。
 
 ## 1. 目的と範囲
 
@@ -382,6 +382,58 @@ Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドッ�
 - 証拠: ローカル固定済み（未昇格）、引渡し未完了。別 session での fetch と閲覧の確認は、差し戻しのため未実施。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-1`。
 - 確認していないこと: WPF、.NET テスト、Unity、CI の結果。テストは読んだだけで、実行していない。例外、同期待ち、Close の競合は実測していない。AC5 は机上の照合。
 - 後続の入力（DS-R1、阻害しない）: 通知の検査は `TelemetryStore.Changed` を直接購読し、渡された値を確かめる。
+
+### 発見 C の再確認（F1 の修正後）
+
+- 担当: Claude Opus 5.6（Claude Code）。「発見 C の再確認（AC6 の修正後）」と同じ担当エージェントが、同じ文脈で続けて担当した。新しい session ではない。修正担当と判定 C の session とは別。どちらとも同じモデルなので、共通の盲点がありうる。
+- 前回の見落とし: 前回の表は、Telemetry の検査範囲が README と一致したと書いた。F1 はその範囲にあった。今回は README「検査の所在」の全文を、テスト本体の assert まで読んで照合した。
+- 入力: 凍結版 revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd`、修正前 `88aebdb87b5304ff7627bd7d08136ca473ff7813`、implementation head `29031b8a9ccff2a9297239a70f9e6c4bb17817a9`。引き継ぐ commit は `ac6db067a6d89dce70bd8c11e5effb106e4a6926`。開始時の照合はすべて一致した。`tools/DebugStudio` の基準版からの差分は README だけなので、コードとテストは基準版の内容である。
+- **結果: F1 は解消。新しい阻害指摘はなし。**
+
+**直した文の照合**
+
+| README の記述 | コードとテスト本体 |
+|---|---|
+| VM は `Changed` を合図に使い、値は `GetSnapshot` で読み直す。引数は使わない | 一致。`OnTelemetryChanged(TelemetryStoreSnapshot _)` は `Refresh()` を呼ぶだけで、`Refresh()` が `GetSnapshot()` を読む。`Changed` の製品側の購読先はこの VM だけ |
+| 間接的に分かるのは、最後の ServiceStatus の追加での発行と、その時点の読み直しまで | 一致。`RecentHistory_…` は 7 件を入れ終えてから assert する。`ServiceStatusCount` が 3 で先頭が `steady` なので、最後の追加の通知は必要。Telemetry 側の通知が無くても、全 assert が成り立つ |
+| transport の型と、所有物への参照が破棄後に外れること | 一致。`IsType` で型を見て、`_ownedLifetime` が破棄前は非 null、破棄後は null であることを見る |
+| 既定配置に 6 枠が揃い、LogViewer だけが Document になる | 一致。ID の集合と、Document / Anchorable の内訳を見る。pane と順序は見ない |
+| `OrderedAsyncDisposable` 単体での、失敗後も続く順序付き解放 | 一致。4 個の代役の順序と例外の集約を見る。この型を使うテストはほかに無い |
+| camera と Kind / Payload の値が、保持列の複製に残る | 一致。`GetTelemetrySnapshot()` の値を見る |
+
+同じ節の残りの文（テストの対象環境、Linux 用フィルター、Windows CI、6 枠と VM の対応、欠落・未知 ID の拒否、待受の再開と停止、CLI 読取りの購読解除、writer 解放時の書き出し）も、定義とテスト本体に一致した。
+
+**`tests` 全体の検索（両方向）**
+
+- 無い検査を既存の側に数えた文: 見つからなかった。
+- 有る検査を不足の側に数えた文: 見つからなかった。不足の 5 項目を 1 つずつ確かめた。
+  - `Changed` が渡す値: 購読して値を見るテストは `LogStore`、`CapabilityStateStore`、`CommandStore` にあり、`TelemetryStore` には無い。
+  - Telemetry の追加だけでの通知: VM を作った後に Telemetry を追加するテストは `RecentHistory_…` だけ。ほかは VM を作る前に追加する。
+  - 長期保持列のあふれ: 容量を指定するテスト（4 と 8）は、どれも容量以下しか入れない。既定容量のテストも 256 件を超えない。
+  - `TelemetryStore.Reset()`: 直接の呼出しも、効果を見る assert も無い。
+  - 接続前のリセット順: `SessionService.ConnectAsync` を通すテストは 2 file にあるが、リセットの効果も順序も見ない。
+
+**ほかの確認**
+
+- `docs/README.md` と全体計画の blob は凍結版と一致。凍結後の差分は README と本書だけ。本書の §1〜§5 の凍結版との違いは、前回記録した §2 の 1 行だけ。
+- 外部レビュー第 3 巡の README 4 件への対応は残っている。枠追加時の復元とテスト、CLI の比較・診断、ステータスバーの枠数の文は、この修正で変わっていない。Telemetry の検査範囲は、不足の列挙が 3 項目から 5 項目に増えた。
+- AC1〜3 と AC5 に関わる文は、この修正で変わっていない。
+
+**後続の入力（DS-R1、阻害しない）**
+
+- README「検査の所在」の Telemetry の項は、`TelemetryStore` に関わる既存の検査をすべては挙げていない。次の検査は、既存の側にも不足の側にも出てこない。
+  - `FrameTelemetryExportTests` と `AssetRetentionExportTests` は、追加した後に元の Payload を書き換えても、保持した値が変わらないことを見る。
+  - `CorrelationExportMapperTests` は、相関用の field が複製に残ることを見る。
+  - `TelemetryExportServiceTests` と `ElasticTelemetryPushServiceTests` は、保持列の値を出力と送信の経由で見る。
+- 不足に数えた誤りではなく、凍結版 §3 が挙げる 2 件の既存テストは README から辿れるので、AC4 の違反とはしない。R1 で移すテストを選ぶ時は、README の 2 file に限らず `tests` 全体を検索する。
+
+**機械検査。** `ac6db067a6d89dce70bd8c11e5effb106e4a6926` の完全な checkout（Windows）で実行した。implementation head との差は本書だけ。
+
+- `git diff --check b1a69bc42ad951b4ab057ea510b261486b9b90b9 <head>` は、implementation head と引き継ぐ commit の両方で通過。
+- `pwsh tools/docs-audit.ps1` はエラー 0、警告 8（前回と同じ内訳）。`pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告とも 0。
+- README の相対リンク 93 件は追跡済みの file を指す。
+
+**確認していないこと。** WPF、.NET テスト、Unity は未実行で、テストは読んだだけ。README の「起動、接続、終了」と「受信、CLI、自動保存」は、この修正で変わっていないので読み直していない。
 
 ## 8. Phase C'
 
