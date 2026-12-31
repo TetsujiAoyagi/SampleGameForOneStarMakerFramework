@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B 完了。発見 C と独立レビューの前）
+- status: `C`（発見 C と独立レビューが収束。判定 C の前）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
 - implementation head commit: 24ec5c0dedbe150d1386ecfd9ef8ad6371d28244
@@ -16,7 +16,7 @@
 - harvest to: Architecture 27（依存の境界）、28（計測の発行元）、04（起動の配線）、`unity/Assets/README.md`（フォルダ一覧）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 上位計画: [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。起点は [PR 402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の [BUILDSYSTEM_STANDALONE_ENTRY revision 6 §4 段 0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)（以下「402 の計画」）
-- 引継ぎ票: 次の担当は発見 C と独立レビュー（`risk: high` なので両方。別の session で、互いの所見を渡さない）。動作確認は対象なし。対象は implementation base から head までの差分で、結果は §6。どちらも収束した後に、判定 C が限定 run・patch 7 本・P 検査・実機 2 本を取る。停止規則は、実機 2 本を判定 C より前に流さないこと、合計 90 分を超えるなら起動の前に owner の承認を取ること。引き渡さない物は、Phase B の T1 の生の結果（手元の `TestResults/`。判定の証拠にしない）
+- 引継ぎ票: 次の担当は判定 C（新しい session）。発見 C と独立レビューは阻害の指摘 0 件で収束した（§7、§8）。動作確認は対象なし。対象は implementation head で、限定 run・patch 7 本・P 検査・実機 2 本を §5 のとおり取る。停止規則は、実機 2 本を判定 C より前に流さないこと、合計 90 分を超えるなら起動の前に owner の承認を取ること。引き渡さない物は、Phase B の T1 の生の結果（手元の `TestResults/`。判定の証拠にしない）
 - 進行役の票（1 つの session が Phase C からマージの後始末までを取りまとめる場合）:
   - **順序:** 発見 C と独立レビュー（並行）→ 阻害の指摘は B へ戻し、指摘した担当が差分だけを確かめる → 判定 C → 証拠の監査 → Phase D。各担当は新しい session か subagent で、進行役は兼ねない。実装・判定・監査は互いに別の担当にする。
   - **独立レビューと証拠の監査の入力:** §7、PR、外部実装レビューの所見を渡さない。独立レビューには、凍結した本文（`da33944d`）、§6、base から implementation head までの差分を渡す。
@@ -399,7 +399,18 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 ## 7. Phase C
 
-発見 C・判定 C は未着手。
+判定 C は未着手。
+
+### 発見 C
+
+2026-12-31（UTC）。実装に関わっていない新しい担当（Claude Opus 5.6。実装と同じ系列なので、共通の盲点がありうる）。対象は implementation base から head までの全差分。**阻害の指摘 0 件。**
+
+- 責務・依存・配置は §3 のとおり。`ContentDirectorySessionTests.SceneLoadProbe.cs`（532 行）は §3 に非分割の理由が無いが、同じ fixture を使う同じ計測の test だけなので、分けない。
+- 誤った実装の patch 7 行とも、名指しの test が赤になる経路を code で追えた。
+- `contract-audit` は違反 0、`docs-audit` はエラー 0（警告 7 件は既存の別文書）。
+- 後続の入力（本スライスでは直さない）:
+  - C3 で越える internal は、口の 1 件より多い。`Bootstrap` が `AddressableBackend` と 3 引数の constructor を使い、`AssetTelemetry` が保持数の写しの型を使う。既定の backend の構成は、公開の constructor と起動処理の 2 箇所に在る。
+  - `SceneTelemetryAssemblyBoundaryTests` の走査に、保持数の 2 ファイルは入っていない（以前から）。
 
 ### 外部実装レビュー
 
@@ -416,7 +427,8 @@ PR のコメント（2026-12-31T18:24:29Z、読んだ head は `7ac60fd0`、静�
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー: 完了（2026-12-31 UTC、対象は implementation head）。**阻害の指摘 0 件。** 担当は別系列の Codex（`gpt-5.6-luna`）の新しい session。入力は、凍結した本文、§6、本書を除いた完全な差分、前後の source だけで、§7・PR・外部の所見は渡していない。Unity は使わない静的なレビュー。patch 7 行とも赤になると読んだ。後続の入力: port の新しい overload の既定実装は観測を捨てるので、将来の backend の実装を足す時に計測が欠けうる（§2 の I2 に書いた経路。今の製品の実装は対応済み）。
+- 2 つのレビューの突き合わせ: 食い違いなし。後続の入力は重ならず、どれも C2・C3 で扱う。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
