@@ -4,7 +4,8 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `program` / status: `A0` revision 3（未採用、未凍結）。2026-12-31。[計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570434138) と [再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570512355) を反映。計画のみ。
+- type: `program` / status: `A0` revision 3（2026-12-31 に owner が全体計画として採用・凍結）。
+- [計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570434138) と [再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570512355) を反映。`06f295e3` の[最終レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407#pullrequestreview-6570573007) で計画本文への指摘は解消した。各スライスの受け入れ条件は個別の A3 で凍結する。
 - branch: `codex/osm-refactor-plan` / owner: root / risk: normal（文書）。寿命、非同期、起動を扱う後続は高リスクとして個別に検討する。
 - implementation base commit: `9fee36b1414902e6c3f7938e3dd4804e21183139`
 - implementation head commit: 未固定
