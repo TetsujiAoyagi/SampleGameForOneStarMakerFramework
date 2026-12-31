@@ -5,7 +5,7 @@
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
 - status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正済み。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
-- implementation head commit: cd400c7222fbcf49055b79acb79e7f05aa9cfe80
+- implementation head commit: 4ea1493fe5160be8f45c6c155e28ef5cefe82169
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
@@ -459,7 +459,8 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 - P2 候補が無い時の回復の案内: 別名の供給の時にも「検証 Play で build」を出していた。作るのは利用目的の名前の revision で、次の押下も同じ供給を探すので使われない（§2.3 が避けると書いた案内と同じ）。別名の時だけボタンを出さず、取得の問題を直して Play を押し直すか Source にする案内（`SharedBuildNotInstalled`）にした。取得を始められなかった時の文（`AcquisitionRefused`）にも同じ誤りがあったので一緒に直した。同名の時の案内は変えていない
 - P3 取得の後の表示: 別名の revision を、Play が使う物と言い切っていた。条件 2〜4 は Play の時に決まるので、「候補。使えるかは Play を押した時に確かめる」と出す。判定は取得の側に足していない
 - テスト: `PlayEntryDecisionTests` と `ContentAcquireLauncherTests` に 1 件ずつ足した。限定 run（11 class、描画なし、commit の前の working tree）は 273 件すべて成功、自然終了。`contract-audit` は errors 0
-- 修正差分は、発見 C と独立レビューが全差分の中で読む。外部の再確認は受けていない
+- [再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#pullrequestreview-6570870495)（2026-12-31T05:56:43Z、読んだ head `cc8d28d5bcd68f9cfa858becb494e888f49f1c92`）: P2 は解消。P3 は、取得した版と候補が違う時の警告に言い切りが残っていた。採用し、`4ea1493f` で「the current candidate is …」にした。その経路を通るテストを同名と別名で 1 件ずつ足した。限定 run（3 class、描画なし、commit の前の working tree）は 75 件すべて成功、自然終了
+- 修正差分は、発見 C と独立レビューが全差分の中で読む。最後の修正への外部の再確認は受けていない
 
 ## 8. Phase C'
 
