@@ -4,8 +4,12 @@ using OneStarMaker.Editor.Play;
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
+using UnityEngine;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -322,6 +326,97 @@ namespace SampleGame.Tests.Editor.Build
             var read = ContentPinFile.Read(Path.Combine(_root, "missing", "OSMContentPin.json"), "spring-full", Target);
             AssertNoPin(read);
             Assert.That(read.RequirePin(), Is.Null);
+        }
+
+        private const string UnresolvedReason = "no content is recorded for commit abc. Check CI, then sync again.";
+
+        private static string UnresolvedDocument(params string[] entries) =>
+            "{\"version\":2,\"unresolved\":\"" + UnresolvedReason + "\",\"pins\":[" + string.Join(",", entries) + "]}";
+
+        private static void AssertUnresolved(ContentPinRead read, string path)
+        {
+            Assert.That(read.Pin, Is.Null);
+            Assert.That(read.Problem, Does.Contain(path).And.Contain(UnresolvedReason).And.Contain("Do not delete"));
+            Assert.That(read.Problem, Does.Not.Contain("Fix or remove"), "消すと head へ進むので、消す案内を出さない");
+            Assert.That(Assert.Throws<InvalidOperationException>(() => read.RequirePin())!.Message, Is.EqualTo(read.Problem));
+        }
+
+        [Test]
+        public void Unresolved_WithoutEntry_IsUnreadableWithReason()
+        {
+            AssertUnresolved(Read(UnresolvedDocument()), _path);
+            AssertUnresolved(Read(UnresolvedDocument(Entry("spring-whitebox", Target, "rev-9", Digest2))), _path);
+        }
+
+        [Test]
+        public void Unresolved_WithEntry_UsesEntry()
+        {
+            var read = Read(UnresolvedDocument(Entry("spring-full", Target, "rev-1", Digest1)));
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That((read.RequirePin()!.Revision, read.Pin!.ManifestSha256), Is.EqualTo(("rev-1", Digest1)));
+        }
+
+        [TestCase("", TestName = "Unresolved_Malformed_IsUnreadable(missing)")]
+        [TestCase("\"unresolved\":\"\",", TestName = "Unresolved_Malformed_IsUnreadable(empty)")]
+        [TestCase("\"unresolved\":\" \",", TestName = "Unresolved_Malformed_IsUnreadable(blank)")]
+        [TestCase("\"unresolved\":null,", TestName = "Unresolved_Malformed_IsUnreadable(null)")]
+        [TestCase("\"unresolved\":1,", TestName = "Unresolved_Malformed_IsUnreadable(number)")]
+        [TestCase("\"unresolved\":\"a\",\"unresolved\":\"b\",", TestName = "Unresolved_Malformed_IsUnreadable(duplicate)")]
+        public void Unresolved_Malformed_IsUnreadable(string unresolved)
+        {
+            // 聞かれた宣言の entry が在っても、file 全体を読めない。
+            AssertUnreadable(Read("{\"version\":2," + unresolved + "\"pins\":[" + Entry("spring-full", Target, "rev-1", Digest1) + "]}"), unresolved);
+        }
+
+        [Test]
+        public async Task Unresolved_StartIsRefusedWithoutHead()
+        {
+            var acquires = 0;
+            var origin = Path.Combine(_root, "origin");
+            var cache = Path.Combine(_root, "cache");
+            var record = Path.Combine(_root, "selection.json");
+            var ports = new ContentAcquirePorts(() => null,
+                () => new ContentAcquireSettings(cache, 1024 * 1024, "spring-full", origin, "", ContentOriginSettings.Origins(origin),
+                    record, Array.Empty<string>(), _path),
+                () => DateTime.UtcNow,
+                _ => { },
+                ContentAcquireLauncherTests.Unheld((_, _, _, _, _) =>
+                {
+                    Interlocked.Increment(ref acquires);
+                    return Task.FromResult(new ContentAcquisitionResult(ContentAcquisitionState.NotFound, "fixture", null, null, null, null, null, null,
+                        Array.Empty<ContentAcquisitionAttempt>(), Array.Empty<string>(), Array.Empty<string>()));
+                }));
+
+            File.WriteAllText(_path, Document());
+            Assert.That(ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.Request).Kind, Is.EqualTo(ContentAcquireStartKind.Started));
+            await ContentAcquireLauncher.Running;
+            Assert.That(acquires, Is.EqualTo(1), "対照: pin なしなら head の取得が始まる");
+
+            File.WriteAllText(_path, UnresolvedDocument());
+            var start = ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.Request);
+            Assert.That((start.Kind, start.OperationId), Is.EqualTo((ContentAcquireStartKind.Refused, "")));
+            Assert.That(start.Refusal?.Code, Is.EqualTo(PlayRefusalCode.PinUnreadable));
+            Assert.That(start.Reason, Does.Contain(UnresolvedReason));
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+            Assert.That(acquires, Is.EqualTo(1), "取得の口を呼ばない");
+        }
+
+        // tools/ContentPin/tests/ContentPin.Tests.ps1 が、書き手の出力と同じ事を確かめる見本。
+        private static string WriterSample(string name) =>
+            File.ReadAllText(Path.Combine(Application.dataPath, "..", "..", "tools", "ContentPin", "tests", name));
+
+        [Test]
+        public void WriterSample_IsReadAsPin()
+        {
+            var read = Read(WriterSample("writer-sample.json"));
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That((read.ContentSet, read.Target), Is.EqualTo(("spring-full", "StandaloneWindows64-Player")));
+            Assert.That((read.Pin!.Revision, read.Pin.ManifestSha256), Is.EqualTo(("20260101T000000Z-sample",
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")));
+
+            var unresolved = Read(WriterSample("writer-sample-unresolved.json"));
+            Assert.That(unresolved.Pin, Is.Null);
+            Assert.That(unresolved.Problem, Does.Contain("no content is recorded for this commit"));
         }
     }
 }

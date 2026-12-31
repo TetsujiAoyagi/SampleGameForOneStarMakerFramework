@@ -639,6 +639,9 @@ LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP
   revision が同じならその entry を、それ以外（head が版 2 の時を含む）は root の直下の revision の名前の directory の `transport.json` を
   開けた時に、申告の digest の無い `Found` を答える（索引の digest を `transport.json` の digest として照合させない）。directory の列挙は
   使わない。書き手は 18 章「配信用 transport の公開境界」（版 2 は `ContentOriginHeadWriter.WriteUnits`）。
+- **`.git-commits/`:** 取得元の root の `.git-commits/<commit>.json` は、Git の commit とその版の Content（contentSet・target・revision・
+  `manifestSha256`）の対応である。CI が書き、checkout の道具が読んで pin の file にする（[`tools/ContentPin`](../../../../tools/ContentPin/README.md)）。
+  取得の code はこの directory を読まない。
 - **HTTP の取得元**（`ContentOrigins.Http`）: `baseUri` の下に手元の取得元の root と同じ配置（`.origin/` の head と revision の directory）を
   置いた static な server を読む。OSM は server を配らず、server の契約だけを持つ: GET で相対の path の file をそのまま返す、無い file は
   404、redirect しない、200 の応答は `Content-Length` を持つ（chunked と、接続の終わりを body の終わりにする応答は受けない）、`.origin` の

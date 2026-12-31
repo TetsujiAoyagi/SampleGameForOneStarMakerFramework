@@ -46,6 +46,11 @@ jobs:
         timeout-minutes: 5
         run: pwsh -NoProfile -File ./tools/offline-test-scope.tests.ps1
 
+      - name: Content pin tool tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 5
+        run: pwsh -NoProfile -File ./tools/ContentPin/tests/ContentPin.Tests.ps1
+
   unity-null-analyzer:
     needs: offline-test-scope
     if: needs.offline-test-scope.outputs.analyzer != 'false'

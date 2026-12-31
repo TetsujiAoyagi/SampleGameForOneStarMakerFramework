@@ -216,7 +216,7 @@ public sealed class RenamedRuntimeMarker { }
     # --- 検査9: path 予算 ---------------------------------------------------
     $root = New-AuditFixture
     Write-FixtureFile $root (Get-LengthPath 'unity/Assets/Game/Long/' $budgetR) 'x'
-    Assert-AuditResult 'path budget accepts exactly R' 0 (Invoke-FixtureAudit $root) 'AUDIT_RESULT .*checks=1,2,3,4,5,6,7,8,9,10 '
+    Assert-AuditResult 'path budget accepts exactly R' 0 (Invoke-FixtureAudit $root) 'AUDIT_RESULT .*checks=1,2,3,4,5,6,7,8,9,10,11 '
 
     $root = New-AuditFixture
     $over = Get-LengthPath 'unity/Assets/Game/Long/' ($budgetR + 1)
@@ -440,6 +440,34 @@ global using TestFriendAttribute = System.Runtime.CompilerServices.InternalsVisi
     Write-FixtureFile $root 'unity/Assets/Unexpected/Other.asmdef' '{"name":"OneStarMaker.Build.Materialization"}'
     Assert-AuditResult 'Build friends reject the same assembly at a second location' 1 (Invoke-FixtureAudit $root) `
         '\[検査10\] OneStarMaker\.Build\.Materialization の asmdef は .*Other\.asmdef'
+
+    $scripts = 'unity/Assets/OneStarMaker/Scripts'
+    $root = New-AuditFixture
+    $vcsCases = @(
+        @{ Name='a git executable in Runtime'; Path="$scripts/Runtime/Vcs.cs"; Source='class V { string F = "git"; }' }
+        @{ Name='a command line in Play'; Path="$scripts/Editor/Play/Vcs.cs"; Source='class V { string F(string a) => $"svn update {a}"; }' }
+        @{ Name='a full path in Build'; Path="$scripts/Editor/Build/Content/Vcs.cs"; Source='class V { string F = @"C:\tools\p4.exe"; }' }
+        @{ Name='a shell command'; Path="$scripts/Runtime/Shell.cs"; Source='class V { string F = "/c hg id"; }' }
+        @{ Name='an inactive branch'; Path="$scripts/Runtime/Branch.cs"; Source="class V {`n#if OTHER_PLATFORM`n string F = `"git.exe`";`n#endif`n}" }
+        @{ Name='an SDK namespace'; Path="$scripts/Editor/Play/Sdk.cs"; Source='using LibGit2Sharp; class V { }' }
+        @{ Name='the Unity VCS API'; Path="$scripts/Editor/Play/UnityVcs.cs"; Source='class V { object F() => UnityEditor.VersionControl.Provider.activeTask; }' }
+    )
+    foreach ($case in $vcsCases) { Write-FixtureFile $root $case.Path ("#nullable enable`n" + $case.Source) }
+    Write-FixtureFile $root "$scripts/Runtime/Vcs/Vcs.asmdef" '{"name":"OneStarMaker.Vcs","precompiledReferences":["LibGit2Sharp.dll"]}'
+    $result = Invoke-FixtureAudit $root
+    foreach ($case in $vcsCases) { Assert-AuditResult "Core rejects $($case.Name)" 1 $result ('\[検査11\] ' + [regex]::Escape($case.Path) + ':\d+ ') }
+    Assert-AuditResult 'Core rejects an SDK in an asmdef' 1 $result '\[検査11\] .*Vcs\.asmdef .*LibGit2Sharp\.dll'
+
+    $root = New-AuditFixture
+    Write-FixtureFile $root "$scripts/Runtime/Clean.cs" @'
+#nullable enable
+// The hook runs git, then "svn" or p4.
+/* using LibGit2Sharp; Process.Start("git"); */
+/// <summary>git の commit とは結ばない。</summary>
+public sealed class Clean { string digit = "legit"; string text = "Write the pin with a git hook."; string file = "x.gitignore"; }
+'@
+    Write-FixtureFile $root "$scripts/Editor/Build/Variants/Label.cs" "#nullable enable`nclass Label { string F = `"git`"; }"
+    Assert-AuditResult 'Core accepts VCS words in comments and prose, and the build label' 0 (Invoke-FixtureAudit $root)
 
     Write-Host "contract-audit fixtures: $passed passed"
 }
