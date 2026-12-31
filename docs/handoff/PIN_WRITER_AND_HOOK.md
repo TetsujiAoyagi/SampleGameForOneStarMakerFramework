@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`
+- status: `C`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
-- implementation head commit: `95910f6eb7a8970d3f0261285e9986e66e81a3e8`
+- implementation head commit: `1f4f81e547a2878aa81cb2897db5249090a6ef03`
 - A3 凍結記録: owner が 2026-12-31 に revision 3 を凍結した。対象は commit `368415698622460aa0cbcbdde18ed3c1206d7ed9` の本文。根拠は、進行役の session での owner の明示の承認と、PR #401 の再レビュー（同じ head。追加の指摘なし、凍結を推奨）
 - risk: `normal`
 - owner: root
@@ -18,14 +18,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の差し戻しの修正 1 巡目（新しい session）。
-  - 次の作業: §7 の B-1 を直す。根は「native の command の出力を、console の code page で読む」事なので、`tools/ContentPin/` の中で同じ形を全部探してから直し方を選ぶ。F-1・F-2・F-3 も、B-1 の直しと同じ file の小さい変更で済むなら一緒に直す（F-4 は送る）。道具が終わった後に、呼び出し元の console の設定を変えたまま残さない。
-  - 足す test: code page 932 で、日本語を含む path の checkout を、道具の直接の実行と hook の経由の両方で同期する case（AC2 か AC9 の番号で始まる名前）。直す前の道具で落ちる事を確かめる。F-2 を直すなら、その case も足す。
-  - 確かめる物: `tools/ContentPin/tests/ContentPin.Tests.ps1` の全件、`contract-audit.ps1`、`docs-audit.ps1`。C# を変えないので Unity は起動しない。
-  - 出口: 修正を 1 つの commit にする（push しない。HANDOFF と PR は変えない）。`TestResults/s5e-fix1/result.md` に、直した所、直し方の理由、足した test と直す前に落ちた事、検査の件数、M1〜M10 の言明が今も成り立つか、残る不確かさを書く。
-  - 作業場所: この branch を checkout 済みの場所。他の worktree・branch・process に触れない。
-  - 読む範囲: 既定のとおり（§0〜§8。§5.1 は除く）と `TestResults/s5e-discovery-c/`（`findings.md`、再現の script と出力）。
-  - 停止規則: 凍結した条件の意味・合否を変える必要が出たら、`result.md` に書いて止まる。owner への質問はできない（非対話）。他の担当を起こさない。
+  - 次の Phase・役割: 発見 C 2 巡目（1 巡目と同じ担当。読むだけ）。
+  - 次の作業: 修正差分（`4e2afc4f0d69079076d54ae454a13d265b1cb3c2` から implementation head）だけを読み、B-1 が閉じたか、修正差分に新しい阻害の指摘が無いかを決める。M1〜M10 の読みが今も成り立つかも確かめる。
+  - 出口: 所見を `TestResults/s5e-discovery-c/findings-2.md` に書く。形は 1 巡目と同じ（差分に関わる所だけ）。GO の判定はしない。
+  - 作業場所・権限・停止規則: 1 巡目と同じ。tracked の file を変えず、commit も push もしない。道具の test は流してよい。Unity は起動しない。HANDOFF と PR の更新は進行役だけが行う。owner への質問はできない（非対話）。
+  - 読む範囲: §0、§6 の「差し戻しの修正 1 巡目」、§7 と、`TestResults/s5e-fix1/result.md`。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -198,7 +195,7 @@
 - スライス分割の判断: 分けない。対応を書く、pin を書く、hook から呼ぶの 3 つは、どれか 1 つでは目的に届かない。batch の入口（C#）だけは切り離せるが、約 100 行で、AC13 の対照は同じ実機の準備を使う。別に分けると、その準備を 2 度行う。
 - 判定定義: AC1〜AC13 を全て満たせば GO。1 つでも満たさなければ NO-GO。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
-- A3 後の例外承認: 2026-12-31、Phase B の途中に owner が session で指示した追記 2 点。§2.1 の 4 の `lanBaseUrl` だけの設定の扱いと、§2.5 の AC2 の合格の例。他の条件は変えていない。
+- A3 後の例外承認: 2026-12-31、Phase B の途中に owner が session で指示した追記 2 点。§2.1 の 4 の `lanBaseUrl` だけの設定の扱いと、§2.5 の AC2 の合格の例。他の条件は変えていない。同日、発見 C の差し戻しの後に、実機の scenario（P1〜H3）を修正した版でもう 1 回流す事を owner が承認した（上限 45 分）。§5 の回数を 1 回増やすだけで、条件の意味と合否は変えていない。
 - 決定記録: なし
 - 本文へ転記した実装制約: Unity 側の C# は `record` を使わず、先頭に `#nullable enable`。test で `Task.Delay`・`Thread.Sleep` を使わない。asmdef の参照を足さない。`Assets/OneStarMaker` から Game を参照しない。
 - 未決事項: なし
@@ -400,7 +397,7 @@ implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した�
 - **H1・H2・H3 を 1 つの case `H` にした:** 基盤は case の終わりに checkout を対象の commit へ戻し、Editor を閉じる。3 つは版・pin・Editor の状態を引き継ぐので、分けられない。手順と証拠の欄は §5 の表のとおり。
 - **c2 は対象の commit そのものにした:** 基盤が、case の終わりの HEAD が対象の commit と同じ事を確かめるため。c1 はその子で固定の patch を当てた commit、c3 は c2 の空の子。
 - **基盤に `-NoQuit` を足した:** `Invoke-ScenarioBatch` は常に `-quit` を渡していて、batch の取得の入口を動かせなかった。既定の引数は変わらない（test で確かめた）。
-- **hook の例の 1 行と、pin の file に書く理由は英語にした:** Windows の console の code page で日本語が化け、理由が読めなくなるため。道具自身の表示と例外の文は日本語のままである（下の「動作確認」。初めの記録は「道具と hook の出力」と書いていて、code と違った）。
+- **hook の例の 1 行と、pin の file に書く理由は英語にした:** Windows の console の code page で日本語が化け、理由が読めなくなるため。差し戻しの修正 1 巡目で、`sync` と `set` の失敗の理由も英語にした。進み具合の表示と `record` の表示は日本語のままで、UTF-8 として読む側では化ける。
 - **`PlayRefusal` の「次にする事」の欄は変えていない:** §3 の外の file のため。版 2 の理由の文に、file を消さない事と、同期の道具をもう一度動かす事を書いた。
 - **手元の test に足した case:** 凍結の後に owner が足した「設定が `lanBaseUrl` だけの時」（AC2）。
 
@@ -463,6 +460,15 @@ T1 の後に Unity 側の C# は変えていない。
 - 外から止めた process: P1 と P2 の publish の Unity。publish の結果（`exitCode` 0）と log の終わりの後、終了だけが進まなかった（既知の終了 stall）。記録の終了コード 0 は自然終了の証拠ではない。publish は、消した後に新しく出来た結果の file で読む（§2.6）。
 - 動作確認で分かった、記録と違う点: 道具の表示と例外の文は日本語で、driver が読んだ出力では化けた（`evidence/H/1/H1-switch.txt`）。版・`searched=`・pin に書く理由の部分は読めた。どの端末で化けるかは調べていない。
 - `未実施` の条件: なし。
+
+### 差し戻しの修正 1 巡目（発見 C の B-1、F-1〜F-3）
+
+- 担当: 新しい session（Claude Opus 5.6、Anthropic）。記録は `TestResults/s5e-fix1/result.md`。C# は変えず、Unity は起動していない。
+- B-1: `ContentPin.psm1` に `Invoke-Utf8Command` を足し、git を読む 2 か所（`sync`、`record`）をこれに替えた。子の process の出力を読む側だけを UTF-8 にする。console の設定は、呼び出し元の端末に残りうるので変えない。
+- F-1: `sync` と `set` の失敗の理由を英語にした。F-2: 相対の path を PowerShell の今の directory から読む。F-3: 説明書の文を直した。
+- test: 5 件を足した（直す前の道具で 5 件とも落ちた）。`ContentPin.Tests.ps1` は 52 件、失敗 0。`contract-audit` と `docs-audit` は違反 0。
+- この修正は実機の scenario が通る script を変えるので、上の動作確認の証拠は、修正した版の AC12・AC13 の証拠に使わない。取り直す。
+- `tools/content-acquire-request.ps1` の `-ProjectPath` も F-2 と同じ形だが、`tools/ContentPin/` の外なので変えていない。`set` は絶対の path で呼ぶ。
 
 ### 確かめていない事
 
