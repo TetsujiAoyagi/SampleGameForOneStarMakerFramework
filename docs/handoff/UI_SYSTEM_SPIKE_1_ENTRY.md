@@ -3,27 +3,27 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 実行済み（2026-12-31）。Q1・Q2・Q3・Q5 は成立、Q4 は場面 1 の Escape だけ不成立。記録と証拠の照合 1 回を終え、HC-1 を待つ。結果は §7。
+- status: 実行済み（2026-12-31）。Q1・Q2・Q3・Q5 は成立、Q4 は場面 1 の Escape だけ不成立。記録と証拠の照合 1 回を終え、HC-1 を待つ。結果は §7。owner が 1〜3 を受容し、残す code を `develop` に入れると決めた（§7.9）。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
 - スライス: UI-SP-1
-- branch: 統合 branch は `spike/ui-sp-1-run-plan`。計画の原版は PR #390（`develop` にマージ済み）。
+- branch: `spike/ui-sp-1-run-plan`（PR #399）。計画の原版は PR #390（`develop` にマージ済み）。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）
 - 実行の base: `8be5d4ca833d847d4ebafda07c9ba84ba7a6af4c`（取り込んだ `origin/develop` の head）
-- implementation head commit: 修正 `4ea78a45` と、その後の comment 2 行（統合 branch の head。§7）
-- risk: `research`
+- implementation head commit: 問いの判定は `4ea78a45`（その後は comment 2 行）。`develop` に入れる版は §7.9
+- risk: 問いの判定は `research`。`develop` に入れる code は `normal`（地図 §7.6）
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
 - harvest to: 結果は、地図 §7.1 の答えの材料と、計画 2〜4 の改稿の入力になる。確定した規約は Architecture の 06 章・05 章へ（地図 §0）。その後に本書を `git rm` する。
 - 文書にモデル・製品の担当割当を書かない。
 - 引継ぎ票:
-  - 次の Phase・役割: owner の HC-1（§5）。実際に触って、§7.8 の 5 点を決める。
+  - 次の Phase・役割: owner。PR #399 のマージを決める。HC-1 の残り（時間、次の計画）は、マージの後でもよい。
   - 引き継ぐ commit: この票を含む commit。起動指示と統合 Draft PR の状態ブロックにある SHA を checkout の HEAD と照合し、一致してから始める。
   - 読む範囲: `AGENTS.md`、osm-workflow の Phase B・動作確認の指定文書、osm-unity-editor、Harness README の停止規則、本文 §0〜§6、地図 §4・§5.4・§6・§7.6〜§7.7、調査記録 §2.10・§4。
-  - 次の作業: §5 の HC-1 の手順で開閉を確かめ、決めた事を §7 に書く。
+  - 次の作業: §7.9 の状態を見て、マージするかを決める。
   - 入力と証拠: 本文が固定した入力と §7。証拠はローカル固定済み（未昇格）。取得案内の所在は §7.7（末尾の番号が最も大きい案内を使う）。
   - 必要な権限: Unity Editor に届く環境。
   - 停止規則: §3.3 と、地図 §6.3 の G-1〜G-9。
-  - 引き渡さないもの: 計画 2 以降の着手。スパイクの code を `develop` に入れる許可。Framework を変える許可。
+  - 引き渡さないもの: 計画 2 以降の着手。owner の承認の無い `develop` へのマージ。Framework を変える許可。
 
 ## 1. この計画が答える事
 
@@ -271,7 +271,7 @@ Q1〜Q4 は順に行う。Q5 の入力経路は Q1 の準備で配線し、判�
 | Built + local edits（保存済みの Scene を開いておく） | 開閉できた。上書きは InGameMenu の Scene と `SceneResourceMap` の 2 件だけ | 約 30 秒（build の温まった PC） |
 | Verify（Full build） | 開閉できた | publish まで約 4 分半 |
 
-**Q4 の理由。** `UICommon` は、`ViewIn` が終わるまで初期 focus を置かない（`UICommon.cs:424-425`。まだ見えないボタンを決定の対象にしないため）。観測でも、入場の間は focus の在る要素が無く、閉じる要求が出ていない。UI Toolkit の取り消しは focus の在る要素から上がるため、と読んでいる（切り分けの試行はしていない）。不具合とは判断していない。§3.2 の期待を保って Game の側で受けるか、「入場の途中の Escape は捨てる」に期待を変えるかは、HC-1 で owner が決める。自動の test は要求を直接出すので、この差を見つけられない。
+**Q4 の理由。** `UICommon` は、`ViewIn` が終わるまで初期 focus を置かない（`UICommon.cs:424-425`。まだ見えないボタンを決定の対象にしないため）。観測でも、入場の間は focus の在る要素が無く、閉じる要求が出ていない。UI Toolkit の取り消しは focus の在る要素から上がるため、と読んでいる（切り分けの試行はしていない）。不具合とは判断していない。§3.2 の期待を保って Game の側で受けるか、「入場の途中の Escape は捨てる」に期待を変えるかは、HC-1 で owner が決める（決定は §7.9）。自動の test は要求を直接出すので、この差を見つけられない。
 
 **合否にしない記録。** (1) 閉じている途中の開く要求を落とさずに `AddChild` した時は、前の個体が終わった後に次の世代が開く（test `AddChildWhileLeaving_WithoutTheGuard_OpensTheNextGeneration`）。(2) `SetInteractionState` を渡すのは `InGameMenuInput.OnElementUpdate`、押した瞬間の検出は同じ型の `ConsumePress`。(3) 切り替わるのは複製した actions の map だけで、project-wide の actions の Player map は、メニューの間も有効のままである。
 
@@ -342,4 +342,33 @@ Framework の試作は行っていない。
 
 実装していない担当が、この節と取得した証拠を 1 回照合した。判定を変える誤りは無かった。Q5 の親の終了に証拠の欠けが 1 つ在り、観測を足した。記述の訂正 5 件と軽微な 8 件は、この節に反映した。照合の後に、owner の質問を受けて Q1 の経路の比較も足した。足した観測と反映した後の文は、再び照合していない。
 
-次は owner の HC-1（§5）。決める事は、Q4 の Escape の期待、Scene を足す手数（触る場所 10 行と生成の後始末。Full build は必須ではない）を許せるか、規模を停止条件に当たると見るか、時間を止めたいか、次の計画である。
+この時点で owner に決めてもらう事は、Q4 の Escape の期待、Scene を足す手数（触る場所 10 行と生成の後始末。Full build は必須ではない）を許せるか、規模を停止条件に当たると見るか、時間を止めたいか、次の計画だった（決定は §7.9）。
+
+### 7.9 owner の決定と、develop に入れる版（2026-12-31）
+
+| 決める事 | 決定 |
+|---|---|
+| 入場の途中の Escape | **無視する仕様にする。** §3.2 の場面 1 の期待は、要求が View に届いた時だけに掛かる。入場の途中に閉じたい時は、ボタンの click が通る |
+| Scene を足す手数 | 受容する。無関係の 454 file を書き換える生成は、別の PR で直す |
+| 規模 | 受容する。§3.3 の停止条件としては扱わない |
+| メニューの間の時間 | 未決。入れる版では止めない（P-0） |
+| 次の計画 | 未決 |
+| code の扱い | 整理して `develop` に入れる（地図 §2.5 と §7.6 を変えた） |
+
+入れる版は、`develop` を取り込み、観測用の log を外した物である。log は、開いた・閉じる要求・終わりの Information と、拒否の Warning、失敗の Error だけを残した（目印は `[InGameMenu]`）。Escape の切替の log と、`FlyController` に渡していた logger は無くした。§7.1〜§7.7 が引く `[UI-SP-1]` の log は、外す前の版の物である。
+
+**入れる版のレビューで直した事。** 実装していない担当のコードレビュー 1 回と、PR #399 のコメントの指摘を反映した。
+
+| 指摘 | 結果 |
+|---|---|
+| 余白・枠・見出しを 1 回 click すると focus が外れ、その後の Escape が View に届かず閉じない（阻害） | 直した。UXML の一番外の要素（`menu-backdrop`）が押下を受けて focus を持つ。Editor の Play で、直す前は 3 か所とも閉じず、直した後は 3 か所とも閉じた |
+| 入場の途中の Escape を捨てた後、もう一度の Escape だけで確実に戻れるか | 戻れる。M の後の 1〜9 frame に Escape を入れ、開いたままなのを見てから、mouse に触らず 2 回目の Escape を入れた。lock の有無と合わせて 8 回とも、閉じ、入力と元の lock が戻り、次の M で開けた |
+| Menu action の欠落が例外になり、飛行の開始まで止める | 直した。Error を残して続ける。action の名前と key は test で固定した |
+| 親の撤去の test が、戻さない guard に届いていない。製品の配線の test が薄い | test を足した。開いた側が手放す前の親の撤去、factory の行、取り消しの event から閉じるまで、`spring-planner-whitebox` に `InGameMenu` が在る事 |
+| 使われない公開の event、Architecture の文書のずれ | 直した。`07-09-services.md` §8 と `18-asset-description.md` の件数 |
+
+入力は Input System に入れた合成の key と mouse の状態で、人の手の key ではない。`PlayerScene` が actions を複製して渡し、破棄する所は、自動の test が無く、Play でだけ見ている。
+
+副作用として、入場の途中に余白を click すると focus が付くので、その後の Escape は途中でも通りうる。無視の仕様は「focus が無い間は届かない」事に頼っている。
+
+次の計画への申し送り: 詳細を閉じて親のメニューに戻った時に、飛行の入力がまだ止まっている事を、計画 2 の確認に入れる。

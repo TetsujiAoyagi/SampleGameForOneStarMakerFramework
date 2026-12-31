@@ -8,7 +8,7 @@
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
 - スライス: UI-SP-2
 - 先行: 計画 1（Scene を足す手順、開いた側の形）。計画 3 とは互いに依存しない（地図 §2.3）。
-- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は統合 branch（地図 §6.1）。
+- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は計画ごとの branch（地図 §6.1）。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）
 - risk: `research`
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
@@ -106,7 +106,7 @@ stateDiagram-v2
 - **対象外:** list、詳細、汎用の Navigation、履歴の仕組み。
 - **先行依存:** UI-SP-1。
 - **変更対象候補:** `InGameMenu/` の下の子の folder。SceneGraph と生成物。factory。根の Scene・View・ViewModel。
-- **Framework 変更の必要性:** 無い見込み。出うる不足は N-2、N-3、N-4、N-8、N-11。どれも回避を先に作り、台帳に書く。Slide の試作だけは、Framework の Library に file を 1 つ足す形になる（統合 branch の上だけ。地図 §2.5 の既定）。
+- **Framework 変更の必要性:** 無い見込み。出うる不足は N-2、N-3、N-4、N-8、N-11。どれも回避を先に作り、台帳に書く。Slide の試作だけは、Framework の Library に file を 1 つ足す形になる（計画の branch の上だけ。地図 §2.5 の既定）。
 - **完了条件:** 問い 1〜9 に判定と証拠が在る。問い 10 の記録が在る。手数の表（メニューの追加 3 回、遷移先の変更 1 回）。「覆われている」と「遷移中」を Game が持った場所の数。下の物を止める・切り替える回避の code ごとに、台帳の「作用の形」（保持者、対象、寿命。地図 §6.2）。
 - **自動テスト:** Navigation の状態の遷移（進む → 戻る → 切り替える → 全体を閉じる）を Scene の木の test で。親子の終了の順。多重の Open / Close。遷移中の要求を落とす判定の単体。根の ViewModel（選択の保持）。
 - **Unity Editor 上での確認事項:** keyboard と mouse で全部の道を通る。focus の見え方。Slide の 3 案の見え方。
