@@ -77,6 +77,8 @@ namespace OneStarMaker.Editor.Play
         internal Func<PlayEntrySelection, ContentAcquireStart>? StartAcquisitionFor { get; set; }
         /// <summary>固定した選択の宣言で、id の操作の入力と合流になるか。null なら <see cref="SameAcquisitionInputs"/>。</summary>
         internal Func<string, PlayEntrySelection, (bool Same, string Reason)>? SameAcquisitionInputsFor { get; set; }
+        /// <summary>固定した選択について、供給を今の pin と手元の graph で選び直す（取得を待った後だけ呼ぶ）。null なら比べない。</summary>
+        internal Func<PlayEntrySelection, string>? ChooseSupplyAgain { get; set; }
         /// <summary>Play を待たせて取得の終わりを待つ record を書く。</summary>
         internal Action<PlayEntryFacts?, PlayEntryPlan> PublishAcquiring { get; set; } = (_, _) => { };
     }
@@ -416,7 +418,17 @@ namespace OneStarMaker.Editor.Play
                 return;
             }
             // 待ちの間に選択・宣言が変わった: 互換の候補があっても、押下の時点の facts で止める（自分の待ちだけを閉じ、取得は取り消さない）。
-            var changed = PlayEntrySelection.Compare(_pinned, facts.Selection);
+            PlayRefusal? changed;
+            try
+            {
+                changed = PlayEntrySelection.Compare(_pinned, facts.Selection)
+                    ?? (_pinned == null || _ports.ChooseSupplyAgain == null ? null : _pinned.CompareSupply(_ports.ChooseSupplyAgain(_pinned)));
+            }
+            catch (Exception ex)
+            {
+                changed = (PlayRefusal.FromException(ex) ?? PlayRefusal.Create(PlayRefusalCode.Unexpected, ex.Message))
+                    .WithReason("Could not check the shared build after the acquisition: " + ex.Message);
+            }
             if (changed != null)
             {
                 _ports.PublishBlocked(_waitFacts, PlayEntryDecision.WithAcquisitionResult(PlayEntryDecision.EntryFailed(changed), waited));

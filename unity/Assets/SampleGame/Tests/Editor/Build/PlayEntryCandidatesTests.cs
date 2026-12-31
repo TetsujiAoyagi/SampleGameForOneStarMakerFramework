@@ -140,6 +140,37 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(selection.Warnings.Single(), Does.Contain("rev-newer"), "黙って別の revision へ切り替えない");
         }
 
+        // ─── 別名の共有ビルド: 探すのは供給、起動値は利用目的 ───
+
+        // 供給 spring-full-whitebox（主値 Full・companion Full）と利用目的 spring-planner-whitebox（Whitebox・Planner）は、2 つの値が両方違う。
+        private async Task<System.Collections.Generic.Dictionary<string, string>> AliasedLaunchAsync()
+        {
+            await InstallInto(_root, _cache, "rev-shared", "spring-full-whitebox", "Full", "Full", "spring-full-whitebox");
+            var selection = PlayEntryCandidates.Select(_cache, SampleGameBuildPurposes.SpringFullWhitebox, VerifyPlayLauncher.Target,
+                SampleGameBuildPurposes.FirstSceneOf, runPurpose: SampleGameBuildPurposes.SpringPlannerWhitebox);
+            Assert.That(selection.Candidate, Is.Not.Null, selection.Failure);
+            Assert.That(selection.Candidate!.Revision, Is.EqualTo("rev-shared"));
+            return selection.Candidate.PlacedEnvironment.ToDictionary(x => x.Key, x => x.Value);
+        }
+
+        [Test]
+        public async Task AliasedBase_PlacesRepresentationOfRunPurpose() =>
+            Assert.That((await AliasedLaunchAsync())["SAMPLEGAME_CONTENT__REPRESENTATION"], Is.EqualTo("Whitebox"));
+
+        [Test]
+        public async Task AliasedBase_PlacesRuntimeDefaultsOfRunPurpose() =>
+            Assert.That((await AliasedLaunchAsync())["SAMPLEGAME_WORLD__CELLCOMPANIONSET"], Is.EqualTo("Planner"));
+
+        [Test]
+        public async Task AliasedBase_StillRejectsASharedBuildWhoseDeclarationChanged()
+        {
+            await InstallInto(_root, _cache, "rev-shared", "spring-full-whitebox", "Full", "Planner", "spring-full-whitebox");
+            var selection = PlayEntryCandidates.Select(_cache, SampleGameBuildPurposes.SpringFullWhitebox, VerifyPlayLauncher.Target,
+                SampleGameBuildPurposes.FirstSceneOf, runPurpose: SampleGameBuildPurposes.SpringPlannerWhitebox);
+            Assert.That(selection.Candidate, Is.Null, "manifest の宣言は供給の宣言と照合する");
+            Assert.That(selection.Failure, Does.Contain("rev-shared"));
+        }
+
         // ─── 遊べる Player の base（D6 の (2)）───
 
         private PlayerBaseResolution ResolveBase(string identity, string sha) =>
@@ -499,10 +530,10 @@ namespace SampleGame.Tests.Editor.Build
 
         /// <summary>実物の installer で <paramref name="cache"/> へ install する（他の test も cache の実物を作るのに使う）。</summary>
         internal static async Task<InstalledContent> InstallInto(string root, string cache, string revision, string declaration = "spring-full",
-            string representation = "Full", string companion = "Full")
+            string representation = "Full", string companion = "Full", string contentSet = "spring-full")
         {
             var published = Path.Combine(root, "published-" + revision);
-            var digest = WritePublished(published, revision, declaration, representation, companion);
+            var digest = WritePublished(published, revision, declaration, representation, companion, contentSet);
             var stages = new VerifyPlayLauncher.ReceivedStages("unused", () => null, false, SampleGameBuildPurposes.FirstSceneOf,
                 new ContentDeliveryWindow.Settings { cacheRoot = cache });
             var manifest = JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(Path.Combine(published, "transport.json")));
@@ -516,15 +547,16 @@ namespace SampleGame.Tests.Editor.Build
             File.WriteAllText(path, text);
         }
 
-        /// <summary>content set は常に spring-full で、manifest の宣言だけを変える（cache の entry と宣言の食い違いを作るため）。</summary>
-        private static string WritePublished(string published, string revision, string declaration, string representation, string companion)
+        /// <summary>content set の既定は spring-full で、manifest の宣言だけを変えられる（cache の entry と宣言の食い違いを作るため）。</summary>
+        private static string WritePublished(string published, string revision, string declaration, string representation, string companion,
+            string contentSet)
         {
             Directory.CreateDirectory(Path.Combine(published, "content"));
             var payload = Encoding.UTF8.GetBytes("play entry payload");
             File.WriteAllBytes(Path.Combine(published, "content", "payload.bin"), payload);
             var manifest = new ContentTransportManifest
             {
-                version = 1, product = "OneStarMaker", contentSet = "spring-full", revision = revision,
+                version = 1, product = "OneStarMaker", contentSet = contentSet, revision = revision,
                 target = VerifyPlayLauncher.Target, unityVersion = Application.unityVersion,
                 rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
                 files = new[] { new ContentTransportFile { path = "payload.bin", size = payload.Length, sha256 = Sha(payload) } },

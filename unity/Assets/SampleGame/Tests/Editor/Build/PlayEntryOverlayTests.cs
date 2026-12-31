@@ -187,6 +187,69 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(line, Does.Contain("R0 ").And.Not.Contain("R" + (PlayEntryOverlay.ConsoleRootLimit + 2) + " "));
         }
 
+        // ─── 別名の共有ビルドを base にする時 ───
+
+        private PlayEntryOverlayPorts AliasedPorts(PlayEntryOverlayPlanSummary plan)
+        {
+            var ports = Ports(plan);
+            ports.AliasedSupply = ("narrow", "wide");
+            return ports;
+        }
+
+        private PlayRefusal Refused(PlayEntryOverlayPlanSummary plan)
+        {
+            var ports = AliasedPorts(plan);
+            var error = Assert.Catch(() => PlayEntryOverlay.Run(ports));
+            Assert.That(_calls, Is.EqualTo(new[] { "Prepare", "Plan" }), "再利用の確かめと build の前に止まる");
+            var refusal = PlayRefusal.FromException(error!);
+            Assert.That(refusal?.Code, Is.EqualTo(PlayRefusalCode.SharedBuildUnusable));
+            Assert.That(refusal!.Reason, Does.Contain("narrow").And.Contain("wide"));
+            return refusal;
+        }
+
+        [TestCase(PlayEntryOverlayPlanState.UnbuildableOnly)]
+        [TestCase(PlayEntryOverlayPlanState.BuildRequired)]
+        public void AliasedBase_MissingWhiteboxWithBaseFull_RefusesBeforePlay(object stateValue)
+        {
+            // 範囲の中の Cell の Whitebox が base にも手元にも無い。base に同じ key の Full があると要求は失敗せずに Full が載るので、続けない。
+            var state = (PlayEntryOverlayPlanState)stateValue;
+            var plan = Plan(state, state == PlayEntryOverlayPlanState.BuildRequired ? 1 : 0,
+                new PlayEntryUnbuildableRoot("Cell", "Scene", "Whitebox", "NotInBase"), Root("Kept", "SourceAbsent"));
+            Assert.That(Refused(plan).Reason, Does.Contain("'Cell' (Scene, Whitebox)").And.Not.Contain("Kept"));
+
+            Assert.That(PlayEntryOverlay.Run(Ports(plan)).Unbuildable.Count, Is.EqualTo(2), "同名の base は今までどおり通知して続ける");
+            Assert.That(PlayEntryOverlay.Run(AliasedPorts(Plan(PlayEntryOverlayPlanState.UnbuildableOnly, 0, Root("Kept", "SourceAbsent")))).State,
+                Is.EqualTo(PlayEntryOverlayState.UnbuildableOnly), "手元に source が無いだけの root は、通知して続ける");
+        }
+
+        [TestCase(PlayEntryOverlayPlanState.NotRequired)]
+        [TestCase(PlayEntryOverlayPlanState.BuildRequired)]
+        public void AliasedBase_UnusableReasons_RefuseBeforePlay(object stateValue)
+        {
+            var state = (PlayEntryOverlayPlanState)stateValue;
+            var plan = new PlayEntryOverlayPlanSummary(state, state == PlayEntryOverlayPlanState.BuildRequired ? 1 : 0, Array.Empty<PlayEntryUnbuildableRoot>(),
+                aliasedBaseProblems: new[] { "fixture reason" });
+            Assert.That(Refused(plan).Reason, Does.Contain("fixture reason"));
+            Assert.That(() => PlayEntryOverlay.Run(Ports(plan)), Throws.Nothing, "同名の base では見ない");
+        }
+
+        [Test]
+        public void AliasedBase_OutOfScopeEdits_AreReportedAsOutOfScope()
+        {
+            var outside = Enumerable.Range(0, PlayEntryOverlay.ConsoleRootLimit + 2).Select(i => Root("Outside" + i, "NotInLocalSelection")).ToArray();
+            var plan = Plan(PlayEntryOverlayPlanState.BuildRequired, 1, outside.Append(Root("Kept", "SourceAbsent")).ToArray());
+            var result = PlayEntryOverlay.Run(AliasedPorts(plan));
+            Assert.That(result.Unbuildable.Count, Is.EqualTo(outside.Length + 1));
+            var warnings = PlayEntryOverlay.Warnings(result);
+            Assert.That(warnings.Count, Is.EqualTo(2));
+            Assert.That(warnings[0], Does.StartWith(outside.Length + " root(s)").And.Contain("outside the selected scope").And.Contain("Outside0").And.Contain("+2 more"));
+            Assert.That(warnings[0], Does.Not.Contain("not checked out").And.Not.Contain("newer than your checkout"), "範囲の外を file の欠けのせいにしない");
+            Assert.That(warnings[1], Does.Contain("Kept").And.Not.Contain("Outside"));
+
+            var sameName = PlayEntryOverlay.Warnings(PlayEntryOverlay.Run(Ports(plan)));
+            Assert.That(sameName.Single(), Does.Contain("(" + (outside.Length + 1) + ")").And.Not.Contain("outside the selected scope"));
+        }
+
         [Test]
         public void SuppliedSceneKeys_AreTheCopiedScenesInTheSceneResourceMap()
         {

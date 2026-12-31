@@ -60,8 +60,10 @@ namespace OneStarMaker.Editor.Play
     internal sealed class PlayEntryOverlayPlanSummary
     {
         internal PlayEntryOverlayPlanSummary(PlayEntryOverlayPlanState state, int overlayRootCount, IReadOnlyList<PlayEntryUnbuildableRoot> unbuildable,
-            IReadOnlyList<string>? overlayRootKeys = null, string? unitOverlayBaseUnits = null, ContentOverlayPlan? plannerResult = null)
+            IReadOnlyList<string>? overlayRootKeys = null, string? unitOverlayBaseUnits = null, ContentOverlayPlan? plannerResult = null,
+            IReadOnlyList<string>? aliasedBaseProblems = null)
         {
+            AliasedBaseProblems = aliasedBaseProblems ?? Array.Empty<string>();
             State = state; OverlayRootCount = overlayRootCount; Unbuildable = unbuildable; OverlayRootKeys = overlayRootKeys ?? Array.Empty<string>();
             UnitOverlayBaseUnits = unitOverlayBaseUnits;
             PlannerResult = plannerResult;
@@ -79,6 +81,8 @@ namespace OneStarMaker.Editor.Play
         /// </summary>
         internal string? UnitOverlayBaseUnits { get; }
         internal ContentOverlayPlan? PlannerResult { get; }
+        /// <summary>計画の <c>ContentOverlayPlan.AliasedBaseProblems</c> の写し。別名の共有ビルドを base にする時だけ見る。</summary>
+        internal IReadOnlyList<string> AliasedBaseProblems { get; }
     }
 
     /// <summary>再利用か build の port が返す成果物。失敗は <see cref="IsSuccess"/> が偽で、理由は issue の code と対象を含む。</summary>
@@ -106,6 +110,11 @@ namespace OneStarMaker.Editor.Play
         internal Func<PlayEntryOverlayArtifact?> AcknowledgeAndReuse { get; set; } = () => throw new InvalidOperationException("AcknowledgeAndReuse is not set.");
         /// <summary>今回の作り直せない root の集合を認め、上書きを build する。</summary>
         internal Func<PlayEntryOverlayArtifact> AcknowledgeAndBuild { get; set; } = () => throw new InvalidOperationException("AcknowledgeAndBuild is not set.");
+        /// <summary>
+        /// 利用目的と違う名前の共有ビルドを base にする時の、利用目的と共有ビルドの宣言の名前。null は同名（今までの経路で、検査も文言も足さない）。
+        /// 入口が供給の選択から入れる（計画の base の記録から写さない）。
+        /// </summary>
+        internal (string RunPurpose, string Supply)? AliasedSupply { get; set; }
         /// <summary>秒の時計（所要を測るだけ）。</summary>
         internal Func<double> Now { get; set; } = () => 0;
     }
@@ -125,6 +134,8 @@ namespace OneStarMaker.Editor.Play
         }
 
         internal PlayEntryOverlayState State { get; }
+        /// <summary>利用目的と違う名前の共有ビルドを base にした結果か（範囲外の root の文言だけが変わる）。</summary>
+        internal bool HasAliasedBase { get; set; }
         internal int OverlayRootCount { get; }
         /// <summary>計画が上書きに入れた root の logical key（計画の要約の写し）。</summary>
         internal IReadOnlyList<string> OverlayRootKeys { get; }
@@ -183,12 +194,31 @@ namespace OneStarMaker.Editor.Play
         internal static PlayEntryOverlayResult Run(PlayEntryOverlayPorts ports)
         {
             if (ports == null) throw new ArgumentNullException(nameof(ports));
+            var result = RunStages(ports);
+            result.HasAliasedBase = ports.AliasedSupply != null;
+            return result;
+        }
+
+        /// <summary>
+        /// 別名の共有ビルドを base に使えない理由（同名では呼ばない）。計画が返した理由を読むだけで、分類をやり直さない: 計画の一覧
+        /// （<see cref="PlayEntryOverlayPlanSummary.AliasedBaseProblems"/>）と、範囲の中なのに base にも手元にも無い root（NotInBase）。後者は、
+        /// 共有ビルドが同じ key の別の表現を持つと要求が失敗せずに違う内容で載るので、知らせて続けることができない。
+        /// </summary>
+        private static IReadOnlyList<string> AliasedBaseProblems(PlayEntryOverlayPlanSummary plan) =>
+            plan.AliasedBaseProblems.Concat(plan.Unbuildable.Where(x => x.Reason == NotInBase)
+                .Select(x => "'" + x.LogicalKey + "' (" + x.Kind + ", " + x.Representation + ") is in neither the shared build nor your checkout.")).ToArray();
+
+        private static PlayEntryOverlayResult RunStages(PlayEntryOverlayPorts ports)
+        {
             var start = ports.Now();
             ports.Prepare();
             var prepared = ports.Now();
             var plan = ports.Plan();
             var planned = ports.Now();
             if (plan == null) throw new InvalidOperationException("The overlay plan port returned nothing.");
+            // 状態で分かれて早く返る前に見る（編集も欠けも無い NotRequired でも、使えない base では Play に入らない）。
+            if (ports.AliasedSupply is { } alias && AliasedBaseProblems(plan) is { Count: > 0 } problems)
+                throw PlayRefusal.UnusableSharedBuild(alias.RunPurpose, alias.Supply, problems).ToException();
 
             switch (plan.State)
             {
@@ -214,10 +244,17 @@ namespace OneStarMaker.Editor.Play
                 prepared - start, planned - prepared, checkedAt - planned, builtAt - checkedAt, built, plan.OverlayRootKeys, plan.UnitOverlayBaseUnits);
         }
 
+        // 計画の理由の名前（ContentOverlayUnbuildableReason の値の名前）。
+        private const string NotInBase = "NotInBase";
+        private const string NotInLocalSelection = "NotInLocalSelection";
+
+        /// <summary>選んだ範囲の外で、編集が反映されない root か。</summary>
+        internal static bool IsOutOfScope(string reason) => reason == NotInLocalSelection;
+
         internal static PlayEntryUnbuildableGroup GroupOf(string reason) => reason switch
         {
-            "SourceAbsent" or "NotInLocalSelection" => PlayEntryUnbuildableGroup.LoadsFromBase,
-            "NotInBase" => PlayEntryUnbuildableGroup.FailsOnRequest,
+            "SourceAbsent" or NotInLocalSelection => PlayEntryUnbuildableGroup.LoadsFromBase,
+            NotInBase => PlayEntryUnbuildableGroup.FailsOnRequest,
             _ => PlayEntryUnbuildableGroup.Undetermined,
         };
 
@@ -235,18 +272,26 @@ namespace OneStarMaker.Editor.Play
         internal static IReadOnlyList<string> Warnings(PlayEntryOverlayResult result)
         {
             var lines = new List<string>();
+            // 別名の共有ビルドでは、範囲外の root を先に、総数を頭にして分ける。組の文言は file の欠けや base の新しさを原因に挙げるので、
+            // 範囲の外という本当の原因を偽る。同名の base の出力は変えない。
+            var outOfScope = result.HasAliasedBase ? result.Unbuildable.Where(x => IsOutOfScope(x.Reason)).ToArray() : Array.Empty<PlayEntryUnbuildableRoot>();
+            if (outOfScope.Length != 0)
+                lines.Add(outOfScope.Length + " root(s) affected by your edits are outside the selected scope and load the shared build's content. " +
+                          "Choose a wider purpose to reflect your edits there: " + List(outOfScope));
             foreach (var group in new[] { PlayEntryUnbuildableGroup.LoadsFromBase, PlayEntryUnbuildableGroup.FailsOnRequest, PlayEntryUnbuildableGroup.Undetermined })
             {
-                var roots = result.Unbuildable.Where(x => x.Group == group).ToArray();
+                var roots = result.Unbuildable.Where(x => x.Group == group).Except(outOfScope).ToArray();
                 if (roots.Length == 0) continue;
-                var shown = roots.Take(ConsoleRootLimit).Select(x => x.Label);
-                var rest = roots.Length > ConsoleRootLimit ? " (+" + (roots.Length - ConsoleRootLimit) + " more; see the Play entry window)" : "";
-                lines.Add(GroupMessage(group) + " (" + roots.Length + "): " + string.Join(", ", shown) + rest);
+                lines.Add(GroupMessage(group) + " (" + roots.Length + "): " + List(roots));
             }
             if (result.ReuseRecordFailure != null)
                 lines.Add("The overlay was built, but it will be built again next time: " + result.ReuseRecordFailure);
             return lines;
         }
+
+        private static string List(IReadOnlyCollection<PlayEntryUnbuildableRoot> roots) =>
+            string.Join(", ", roots.Take(ConsoleRootLimit).Select(x => x.Label)) +
+            (roots.Count > ConsoleRootLimit ? " (+" + (roots.Count - ConsoleRootLimit) + " more; see the Play entry window)" : "");
 
         internal static string GroupMessage(PlayEntryUnbuildableGroup group) => group switch
         {

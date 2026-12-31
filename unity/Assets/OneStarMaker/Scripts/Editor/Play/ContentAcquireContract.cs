@@ -40,6 +40,8 @@ namespace OneStarMaker.Editor.Play
         }
         public string cacheRoot = "";
         public string contentSet = "";
+        /// <summary>この取得を始めた時の利用目的。<see cref="contentSet"/>（取得した共有ビルド）と違えば、別名の共有ビルドを取った。</summary>
+        public string runPurpose = "";
         public string target = "";
         public string revision = "";
         public string manifestSha256 = "";
