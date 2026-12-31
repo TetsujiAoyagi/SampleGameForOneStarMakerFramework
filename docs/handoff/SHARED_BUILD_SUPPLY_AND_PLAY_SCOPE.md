@@ -3,14 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: A。revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: B 完了。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
-- implementation head commit: 未固定
+- implementation head commit: c6df5fb17273537e1746c74726888e6c2c88446b
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
-- 引継ぎ票: 次担当 B。§1〜§5 を読む。**owner が開始を承認するまで Phase B に入らない。** 開始の時に、全回帰ゲートの範囲と費用を owner に諮る。base の後に develop へ入った PR #401 は、取得の入口（`ContentAcquireBatch`）と pin の書き手（`ContentPinFile`）を足した。B は base を新しくする前に、この 2 つも §4.2 の名前の分け方に従うかを確かめ、責務マップの変更が要れば Phase A へ戻す。凍結前の実測として `all-full` の build 1 回と Play だけを行った（§4.1）。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない（影響は §4.3 に提案として書く）
+- owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
+- 引継ぎ票: 次担当 動作確認。作業は §5 の AC1〜AC3 の Windows の Editor の Play（作った root・build 回数・取得回数・通知・表示の記録）。§2.2〜§2.7、§5、§6 を読む。`all-full` の共有ビルドを発行・取得してから始める（batch は初回の import 込みで約 13 分）。必要な権限は Editor の操作と Play、手元の取得元への発行。stage は使わない。Library の無い worktree で始めると Unity の import が追跡中の設定 asset を書き換えうるので、始めと終わりに `git status` を見る。停止規則: AC の期待と違う観測は合否を書かずに §6 の動作確認へ残し、B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。渡さない物: なし
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -394,7 +395,31 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装:
+  - 登録: `PlayEntryHostDefinition.SharedBuilds`。登録に無い名前と重複は host の登録で例外。SampleGame は `all-full` を書いた
+  - 供給の選択: `SharedBuildChoice`（新規、internal）。§2.2 の順で決め、解けずに飛ばした目的の理由を残す。押下・取得の開始・回収が同じ関数を呼ぶ
+  - 使えるかの答え: 条件 2・4 は `ContentOverlayPlan.AliasedBaseProblems`、条件 3 は `PlayEntryOverlay` が計画の `NotInBase` を読む。別名の供給の時だけ、計画の直後に止める
+  - 上書きの base: `BuildContentRequest` の引数 `baseDeclarationName`。渡さなければ今までどおり同名だけを受ける。`ValidateOverlay` の注記も直した
+  - 起動値: 供給と利用目的の名前が違う時だけ、表現の主値と runtime 既定値を利用目的から置く
+  - 拒否: `SharedBuildUnusable`（条件 2〜4）と `SharedBuildDivided`（単位に分けた revision。取得を始めない）を「候補なし」と分けた
+  - 名前の受け渡し: 取得・pin・選択・回収・起動の根は供給の名前、範囲と起動値は利用目的の名前を使う。取得を待った後に供給を選び直し、違えば止める
+  - 表示: 記録に供給を足し、窓に「Shared build」の行を足した。範囲外で反映されない root は、総数を先に出して範囲外という理由で知らせる
+- 公開面の追加: 上の `SharedBuilds`、`AliasedBaseProblems`、`baseDeclarationName` の 3 つ（計画どおり）
+- HANDOFF との差（責務・依存・公開面は変えていない）:
+  - 同名の pin として数えるのは、読めて版が決まる pin だけ。pin の file が読めない時は、供給の pin を読む所で止まる
+  - 取得の結果（internal）に利用目的の欄 `runPurpose` を足した。取得の記録から、どの利用目的の取得かを読むため
+  - 供給が別名の時だけ、窓の上書きの欄に、作った root の数と範囲外の root の数の 2 行を足した
+  - テストから呼ぶため `ContentRetentionHost.ProductInputs` と `PlayEntryInterceptor.RunOverlay` を private から internal にした
+- develop の差分の確認（base の後。PR #401・#399・#405、対象 `5cd60302`）: 責務マップの変更は要らない。`ContentAcquireBatch` は取得の入口を通るので供給の選択に従い、`ContentPinFile` の「版を決められない」は file 全体の失敗なので、供給の pin を読む所でも止まる。どちらも code の読みで、実行はしていない。base は更新していない。`git merge-tree` で衝突なし。develop を合わせた tree の compile とテストは未実行
+- 実行した確認（Windows、Unity 6000.6.9f1）:
+  - compile: 成功（error 0）
+  - T1 1 回目: 59 class、1051 件のうち 1028 件が成功、23 件が失敗、終了コード 2。うち 19 件は `PlayerOverlayEndToEndTests` で、専用の driver が渡す環境変数 `S42_RUN_ID` が無く開始で止まった（`[Explicit]` の実機の test を、filter の書き方で拾った物。このスライスの対象ではない）。残り 4 件は新しく書いたテスト側の誤り（件数の assert の書き方 3、host の登録の前提 1）
+  - T1 2 回目: テスト側の 4 件を直し、その 2 class だけを流した。`PlayEntryOverlayTests` 18、`SharedBuildChoiceTests` 10、全 28 件成功。製品の code は 1 回目から変えていない
+  - どちらも強制終了なし。commit の前の working tree で流した物なので、判定 C の証拠にはしない
+  - `contract-audit`: errors 0、warnings 0
+- 未実行: §5 の patch P1〜P11 で赤になることの確認、AC1〜AC3 の実機、全回帰ゲート
+- implementation head commit: §0 の行
+- Phase B 担当: 単一の session（計画とレビューに関与していない）
 
 ## 7. Phase C
 
