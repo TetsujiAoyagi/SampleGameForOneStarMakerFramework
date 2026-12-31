@@ -121,7 +121,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。SS-5 は PR #385 で完了したので、削除してよい時期に来ている（本文の削除の条件に当たるかを確かめてから消す）。
 
-**DebugStudio の Viewer 分離（未承認の構成案）:** [全体計画](handoff/DEBUGSTUDIO_REFACTOR_PROGRAM.md) は、既存のデータとドック領域で Viewer を追加できるようにする DS-R0〜R7 の道筋を示す。[DS-R0](handoff/DEBUGSTUDIO_REFACTOR_R0.md) は現況の照合と最初の移設境界の設計で、凍結判断待ち。後続は個別に計画と着手を判断する。状態・owner・期限・harvest 先は各文書の §0 を正とする。
+**DebugStudio の Viewer 分離:** [全体計画](handoff/DEBUGSTUDIO_REFACTOR_PROGRAM.md) は、既存のデータとドック領域で Viewer を追加できるようにする DS-R0〜R7 の構成案。[DS-R0](handoff/DEBUGSTUDIO_REFACTOR_R0.md) の設計は凍結済みで、現況の再照合とツール直下の案内作成が次の作業。後続は個別に計画と着手を判断する。状態・owner・期限・harvest 先は各文書の §0 を正とする。
 
 Streaming の M-1〜M-4 と S-4c は完了し、決定を公開面へ harvest して、移行計画と各着手時 HANDOFF を削除済み。テストアセンブリの分離も完了し、依存の向きは `unity/Assets/README.md` と `unity/Assets/Docs/Architecture/27-folder-structure.md` にある。完了済み HANDOFF は復活させない。
 
