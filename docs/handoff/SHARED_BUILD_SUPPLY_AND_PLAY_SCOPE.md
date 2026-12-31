@@ -3,7 +3,7 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: A。revision 5（A3 統合案。アーキテクチャの再レビューを反映）。未凍結。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: A。revision 6（A3 統合案。外部計画レビューを反映）。未凍結。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: 未固定
 - A3 凍結記録: 未凍結
@@ -108,10 +108,13 @@
 1. manifest に記録された宣言が、手元の**供給側**の宣言と一致する（同名で中身の違う共有ビルドを拒む今の守りを残す）。
 2. base の閉包の記録が `Present` である。計画が読んだ状態を、計画の結果に載せて見る（編集も欠けも 0 件だと、分類の結果だけでは記録が無い時と区別できない）。無い・未対応・壊れているなら比べられないので使わない。
 3. 計画の結果に「範囲内なのに base に無く、手元でも作れない root」（理由 `NotInBase`）が無い。
+4. 利用範囲の答えを、base の別の表現が隠さない。key と kind ごとに、手元の選択が主値の表現を持たず Full で答えるはずなのに、base の閉包の記録に同じ key の主値の表現があれば使わない。
 
 3 は計画が返した理由を読むだけで、分類をやり直さない。手元に source が無くて作り直せない root（理由 `SourceAbsent`）は、今の規則のまま通知して続ける（2026-11-23 の owner 裁定）。`NotInBase` だけを止めるのは、要求が必ず失敗するとは限らないためである。Whitebox の root が無く、供給が同じ key の Full を持つと、`Resolve` は Full を返して成功する。入口の文言「requesting them fails」にも反し、違う内容で動くことになる。
 
-条件 1 は候補の検証の中で、2 と 3 は計画の直後、状態で分岐して早く返る前に見る。どれも build と Play の前に止まる。
+4 が要るのは、`Resolve` が要求の表現を上書き → base の順に引いてから Full へ落ちるためである。例: 供給 `spring-full-whitebox` に K の Full と Whitebox があり、手元では K の Whitebox の宣言を外して Full を編集し、`spring-whitebox` で Play する。手元の選択は両方とも K の Full なので供給は選ばれ、計画は K の Full を上書きに入れる。しかし起動の主値は Whitebox なので、上書きの Full より先に base の古い Whitebox が載り、編集が見えない。Whitebox の側に編集が当たらなければ通知も出ない。編集が無くても表現が違う。同名の供給でも同じ事は起きうるが、既存の動作なので SU-1 では変えない（§4.2）。
+
+条件 1 は候補の検証の中で、2〜4 は計画の直後、状態で分岐して早く返る前に見る。どれも build と Play の前に止まる。
 
 別名の供給が単位に分けた revision の時も使わない（SU-3 まで）。これは「候補なし」と別の理由で拒む。候補なしにすると、入口が無駄な取得を始め、直らない回復の案内（検証 Play で利用目的を build する）を出すためである。
 
@@ -172,7 +175,7 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 
 | 条件 | 崩しうる経路（探索の境界: Editor の Play 入口、`Editor/Build/Content`、`Runtime/BuildContent`） | 担当 |
 |---|---|---|
-| 不変 I1（別名の供給）: 範囲内の root と表現が揃わないまま Play に入らない | `Resolve` の Full への fallback。供給の包含の比較で表現を落とす変更 | SU-1 |
+| 不変 I1（別名の供給）: 範囲内の root と表現が揃わないまま Play に入らない | `Resolve` の Full への fallback。base にだけ残る主値の表現が、上書きの Full を隠す経路。供給の包含の比較で表現を落とす変更 | SU-1 |
 | 不変 I2（別名の供給）: 閉包の記録が `Present` でない供給を使わない | 記録なし（上限超過を含む）で planner が path 比較に落ちる経路。範囲外の編集の通知も出なくなる | SU-1 |
 | 不変 I3（別名の供給）: 範囲外で編集が反映されない root を、Play の前に必ず知らせる | `NotInLocalSelection` を表示から落とす変更、文言が原因を偽る経路 | SU-1 |
 | 不変 I4: 起動の表現と runtime 既定値は利用目的の値である | `PlayEntryCandidates` の `recorded.representation` / `runtimeDefaults` | SU-1 |
@@ -191,8 +194,8 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 | AC2（S1）Spring だけの asset を編集 | 影響する Spring の root だけを作り、表示が変わる。再 Play は build 0 回 |
 | AC3（S1・I3）Spring と Summer が共有する asset を編集 | Spring の参照元だけを作る。Summer の root が、範囲外という理由で Play の前の通知に入る。`all-full` へ切り替えると取得 0 で Summer も新しくなる |
 | AC4 供給の選択が §2.2 の順に決まる | 本番の宣言 6 件で §2.3 の表の 7 行。含む目的が 2 つなら `SharedBuilds` の順。登録に無い名前・重複は例外。季節でない合成 graph でも同じ |
-| AC5（I1・I2）使えない供給で Play に入らない | 反例: 記録が Missing・Unsupported・Invalid で、編集も欠けも 0 件。供給が単位に分けた revision（取得を始めない）。範囲内の Whitebox の root が無く source も無いが、供給に同じ key の Full がある |
-| AC6（I4）起動値が利用目的の値になる | `spring-full-whitebox` → `spring-whitebox` で主値が Whitebox |
+| AC5（I1・I2）使えない供給で Play に入らない | 反例: 記録が Missing・Unsupported・Invalid で、編集も欠けも 0 件。供給が単位に分けた revision（取得を始めない）。範囲内の Whitebox の root が無く source も無いが、供給に同じ key の Full がある。手元で K の Whitebox の宣言を外し Full を編集したが、供給に K の Whitebox が残る（編集の有無の両方） |
+| AC6（I4）起動値が利用目的の値になる | 供給 `spring-full-whitebox`、利用目的 `spring-planner-whitebox` で、起動の主値が Whitebox、`world:cellCompanionSet` が Planner になる（主値と既定値の両方が供給と違う組。`spring-whitebox` は既定値が供給と同じなので、取り違えを見逃す） |
 | AC7（I5）同名の経路が変わらない | 既存テストの期待値を変えずに通る（機構の file の一覧を固定する `PlayHostBoundaryTests` に新規 file を足すのは例外）。`SharedBuilds` を書かない host も同じ。反例: `SharedBuilds` に `all-full` だけを書き、install 済みの `spring-full` を経路 Built で Play できなくなる |
 | AC8（I6）取得・押下・上書き・回収・起動の根が同じ供給を使う | 反例: 供給が `all-full` の Play の起動の根が `spring-full` の contentSet で書かれ、使用中の `all-full` を守らない（M-2 で名前の食い違いを観測。守られないことは code の読み） |
 | AC9（I6）待つ間に供給が変わらない | 反例: 取得の間に同名の pin を書くと、待った供給と違う物で Play に入る |
@@ -221,10 +224,10 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 | `Play/PlayEntryCandidates.cs`（337） | 供給と利用目的を別の引数で受ける。manifest の照合は供給、起動値と最初の Scene は利用目的 | 変更なし |
 | `Play/PlayEntryInterceptor.cs`（533）、`Play/PlayEntrySelection.cs`、`Play/PlayEntryTransaction.cs` | 押下で決めた供給を固定し、pin・記録・候補・計画に同じ値を渡す。待った後の食い違いで止める | 変更なし |
 | `Play/PlayEntryDecision.cs`、`Play/PlayRefusal.cs` | 供給の欄。単位の revision と §2.3 の条件による拒否を「候補なし」と分ける | public の enum `PlayRefusalCode` に値を足す |
-| `Play/PlayEntryOverlay.cs`（272）、`Play/PlayOverlayPreparation.cs`（96） | 計画の直後に条件 2・3 を見る。供給の宣言名を build の要求へ渡す。別名の時だけ範囲外の文言を分ける | 変更なし |
+| `Play/PlayEntryOverlay.cs`（272）、`Play/PlayOverlayPreparation.cs`（96） | 計画の直後に条件 2〜4 を見る。供給の宣言名を build の要求へ渡す。別名の時だけ範囲外の文言を分ける | 変更なし |
 | `Play/PlayEntryRecord.cs`（826）、`Play/ContentRetentionHost.cs`（293） | 供給の contentSet を記録に持ち、起動の根と回収の根に使う。reload で閉じる時も欄を写す。欄が空の古い記録は利用目的の名前で読む | 変更なし |
 | `Play/PlayStateReader.cs`、`Play/PlayStateView.cs`、`Play/PlayStateRows.cs`、`Play/PlayEntryWindow.cs` | 記録にある供給の行を足す。計算はしない。`PlayEntry.ReadPin` は今のまま利用目的の名前の pin を返し、その意味を文書に書く | 既存の行の仕組みで出す。新しい member なし |
-| `Build/Content/ContentOverlayPlan.cs`、`Build/Content/ContentOverlayPlanner.cs`（372） | 計画が読んだ閉包の記録の状態を結果に載せる。分類は変えない | **public 2: 記録が使えるかの値と理由** |
+| `Build/Content/ContentOverlayPlan.cs`、`Build/Content/ContentOverlayPlanner.cs`（372） | 計画が読んだ閉包の記録の状態と、base の主値の表現に隠される key を結果に載せる。主値は計画の入力の宣言から取り、解決の順は `ContentDirectoryLayers` と同じ規則を写す。分類は変えない | **public 2: 別名の base として使えない理由の一覧（空なら使える）** |
 | `Build/Content/BuildContentReport.cs`（要求の型）、`Build/Content/BuildContentCoordinator.cs`（294） | 要求に base の宣言名を任意で足す。`ValidateOverlay` の (2) は、渡された名前と base の記録の名前を比べる。省略時は今の比較。注記も直す | **public 3: 省略できる引数 1 つ** |
 
 - 要求へ渡す名前は `SharedBuildChoice` の結果から取る。計画の base の記録から写すと、同じ値どうしの比較になり検査の意味が無い。
@@ -295,13 +298,31 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 
 | 条件 | 判定必須の証拠 |
 |---|---|
-| AC1〜AC3 | Windows の Editor の Play（3 場面、続けて `all-full` への切り替え）。作った root・build 回数・取得回数・通知・表示を記録する |
+| AC1・AC2 | Windows の Editor の Play。作った root・build 回数・取得回数・通知・表示を記録する |
+| AC3 | 同上（続けて `all-full` への切り替え）と、`PlayEntryOverlayTests` の通知のテスト |
 | AC4 | 新規 `SharedBuildChoiceTests`（合成 graph）と `SampleGameSupplyTests`（本番の宣言と実 map。期待値は表から書く） |
-| AC5・AC6・AC9 | `PlayEntryCandidatesTests`、`PlayEntryOverlay`・`PlayEntryTransaction` の既存テストへの追加。記録の欠けは「編集 0・欠け 0」の入力で見る |
-| AC7 | `ContentOverlayPlannerTests`、`PlayEntryCandidatesTests`、`SampleGameBuildPurposesTests` と取得・回収の既存テスト |
+| AC5 | `ContentOverlayPlannerTests`（使えない理由の一覧）、`PlayEntryOverlayTests`（Play の前の拒否）、`PlayEntryUnitTransactionTests`（単位の revision で取得を始めない） |
+| AC6 | `PlayEntryCandidatesTests` |
+| AC7 | `ContentOverlayPlannerTests`、`PlayEntryCandidatesTests`、`SampleGameBuildPurposesTests` と取得・回収の既存テスト、経路の反例のテスト |
 | AC8 | 取得・押下・上書きの base・回収・起動の根に渡る contentSet を 1 つの場面で比べるテスト。起動の根は、記録を保存して読み直した後の値と、供給の欄が無い古い記録の両方を見る |
+| AC9 | `PlayEntryAcquisitionTransactionTests` |
 
-- 誤った実装の patch: (P1) 包含を logical key だけで比べる → AC4 の `all-full` → `spring-whitebox` が落ちる。(P2) 条件 3 を外す → AC5 の 2 つ目の反例が落ちる。(P3) 起動の根だけ利用目的の名前にする → AC8 が落ちる。(P4) 条件 2 を外す → AC5 の「編集 0・欠け 0」が落ちる。(P5) 起動値を manifest から置く → AC6 が落ちる。(P6) 範囲外の通知を結果から落とす → AC3 に対応する `PlayEntryOverlay` のテストが落ちる。(P7) 経路を見ずに供給を選ぶ → AC7 の反例が落ちる
+誤った実装の patch と、赤になるべきテスト（全て SU-1 で新しく書く。名前はここで固定する）:
+
+| patch | 入れる誤り | 条件 | 赤になるテスト |
+|---|---|---|---|
+| P1 | 包含を logical key だけで比べる | AC4 | `SampleGameSupplyTests.AllFull_IsNotChosenFor_SpringWhitebox` |
+| P2 | 条件 3 を外す | AC5 | `PlayEntryOverlayTests.AliasedBase_MissingWhiteboxWithBaseFull_RefusesBeforePlay` |
+| P3 | 起動の根だけ利用目的の名前にする | AC8 | `PlayEntryRecordTests.LaunchRoot_UsesSupplyContentSet_AfterReload` |
+| P4 | 計画が条件 2 の理由を返さない | AC5 | `ContentOverlayPlannerTests.ClosureNotPresentWithoutEdits_IsReportedAsUnusableAliasedBase` |
+| P5 | 主値を manifest から置く | AC6 | `PlayEntryCandidatesTests.AliasedBase_PlacesRepresentationOfRunPurpose` |
+| P6 | runtime 既定値を manifest から置く | AC6 | `PlayEntryCandidatesTests.AliasedBase_PlacesRuntimeDefaultsOfRunPurpose` |
+| P7 | 範囲外の通知を結果から落とす | AC3 | `PlayEntryOverlayTests.AliasedBase_OutOfScopeEdits_AreReportedAsOutOfScope` |
+| P8 | 経路を見ずに供給を選ぶ | AC7 | `SharedBuildChoiceTests.BuiltRoute_KeepsRunPurposeSupply` |
+| P9 | 計画が条件 4 の理由を返さない | AC5 | `ContentOverlayPlannerTests.StalePrimaryHidingLocalFull_IsReportedAsUnusableAliasedBase` |
+| P10 | 待った後の供給の比べ直しを外す | AC9 | `PlayEntryAcquisitionTransactionTests.SupplyChangedWhileAcquiring_Refuses` |
+| P11 | 入口が、計画の返した使えない理由を見ない | AC5 | `PlayEntryOverlayTests.AliasedBase_UnusableReasons_RefuseBeforePlay` |
+
 - 全回帰ゲート: SU-1 は製品経路を変えるので流す想定。範囲と費用は凍結前に owner に諮る
 - offline .NET の証拠: なし（対象の型は EditMode の assembly にある）。15 分以上の実行: なしの見込み（`all-full` の batch は初回の import 込みで約 13 分）
 - 機械検査: `docs-audit`、`contract-audit`
@@ -359,6 +380,15 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 - 全件採用。閉包の記録の状態を計画の結果に載せる（阻害 1）。供給の宣言名を渡す引数を public と決める（阻害 2）。経路を供給の選択に入れ、Built などを今の動作のままにする。拒否を「候補なし」と分ける。責務マップの漏れを足す。供給と利用目的の名前の分け方を列挙する。計算の時点・費用・固定を決める。反例と patch を足す。
 - 選んだ形: 表示用の計算結果の写しは持たず、既にある記録の供給を出す。写しの寿命と無効化の規則を増やさないためである。
 - 骨格・目的・利用者・最初のスライスの範囲は変わらず、修正は指摘の直し方に従ったので、A2 の再実施は求めない。
+
+**revision 6（外部計画レビュー）**
+
+revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#pullrequestreview-6569903072)の 3 件を、code を読んで確かめ、全件採用した。
+
+- base にだけ残る主値の表現が手元の Full を隠す: §2.3 の条件 4、I1、AC5、P9 を足した。`Resolve` の順と `Classify` の分類を読み、3 条件を全て通ることを確かめた。
+- AC6 の組が runtime 既定値の取り違えを見逃す: 主値と既定値の両方が違う組に替え、patch を P5 と P6 に分けた。
+- patch と反例の対応が曖昧: 赤になるテストの名前を patch ごとに固定し、AC3 に EditMode の証拠を足した。
+- 再レビューの要否: 足した条件は計画の結果に理由を 1 種類足すだけで、責務・公開面の数・骨格は変わらない。A2 の再実施は求めない。
 
 ## 6. Phase B 実装結果
 
