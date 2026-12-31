@@ -1,0 +1,22 @@
+[
+  "{",
+  "[]",
+  "{\"version\":1,\"version\":1,\"pins\":[]}",
+  "{\"version\":1,\"pins\":[],\"pins\":[]}",
+  "{\"version\":1,\"pins\":[{\"contentSet\":\"a\",\"contentSet\":\"b\"}]}",
+  "{\"version\":3,\"pins\":[]}",
+  "{\"version\":\"1\",\"pins\":[]}",
+  "{\"version\":1.5,\"pins\":[]}",
+  "{\"pins\":[]}",
+  "{\"version\":1}",
+  "{\"version\":1,\"pins\":{}}",
+  "{\"version\":1,\"pins\":[1]}",
+  "{\"version\":1,\"pins\":[]} x",
+  "{\"version\":1,\"note\":1,\"note\":2,\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source\":\"git:old\"}]}",
+  "{\"version\":1,\"note\":[{\"a\":1,\"a\":2}],\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source\":\"git:old\"}]}",
+  "{\"version\":1,\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source\":\"git:old\",\"source\":\"git:older\"}]}",
+  "{\"version\":1,\"note\":\"\\ud800\",\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source\":\"git:old\"}]}",
+  "{\"version\":1,\"note\":{\"\\ud800\":1},\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source\":\"git:old\"}]}",
+  "{\"version\":1,\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":[\"\\ud800\"]}]}",
+  "{\"version\":2,\"unresolved\":\"why\",\"note\":1,\"note\":2,\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"old\",\"manifestSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source\":\"git:old\"}]}"
+]

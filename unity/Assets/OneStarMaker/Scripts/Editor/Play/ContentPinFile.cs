@@ -53,18 +53,26 @@ namespace OneStarMaker.Editor.Play
 
     /// <summary>
     /// checkout ごとの pin の file（<c>UserSettings/OSMContentPin.json</c>。git 管理外）を読む。形は
-    /// <c>{"version":1,"pins":[{"contentSet","target","revision","manifestSha256"}]}</c>。
+    /// <c>{"version":1,"pins":[{"contentSet","target","revision","manifestSha256"}]}</c> か、合う版を決められなかった道具が書く
+    /// <c>{"version":2,"unresolved":"理由","pins":[...]}</c>。
     /// <para>
-    /// 書くのは利用者と外部の道具（CI・VCS の adapter・checkout hook）で、製品の code はこの file を書かない（壊れた file を書き直して
+    /// 版 2 では、聞かれた宣言と target の entry が在ればそれを使い、無ければ「pin なし」ではなく <c>unresolved</c> の理由つきの読めない
+    /// pin にする（head や前の版の Content で Play に入らない）。版を分けてあるのは、<c>unresolved</c> を知らない読み手も止めるため。
+    /// </para>
+    /// <para>
+    /// 書くのは利用者と外部の道具（<c>tools/ContentPin/set-content-pins.ps1</c> と、それを呼ぶ VCS の adapter・checkout hook）で、製品の code はこの file を書かない（壊れた file を書き直して
     /// 他の entry を失わせる経路を作らない）。呼ばれるたびに読み、Editor の中に写しを持たない。
     /// </para>
     /// <para>
-    /// 読めない file（壊れた JSON、最上位が object でない、<c>version</c> が整数の 1 でない、最上位に <c>pins</c> の配列が 1 つだけ無い
+    /// 読めない file（文字にならない bytes、壊れた JSON、最上位が object でない、<c>version</c> が整数の 1 でも 2 でもない、版 2 の
+    /// <c>unresolved</c> が空でない文字列 1 つでない、最上位に <c>pins</c> の配列が 1 つだけ無い
     /// （key が無い・<c>null</c>・配列でない・2 つある）、<c>pins</c> の要素が object でない、entry の値が文字列でない
     /// （対にならない surrogate の escape を含む）、key の名前が対にならない surrogate の escape を持つ、
-    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる）は、聞かれた宣言と target の
+    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる、未知の key の中も含めて
+    /// 重複した key か文字列に戻せない escape が在る）は、聞かれた宣言と target の
     /// entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。「pin なし」の書き方は明示の
-    /// <c>"pins": []</c> だけ。最上位と entry の未知の key は無視する。
+    /// <c>"pins": []</c> だけ。それ以外の未知の key は無視する。
+    /// 外部の書き手は、壊れた file を変えずに止まる。だから書き手が拒む物は、ここでも全部拒む（残った旧い pin で Play に入らない）。
     /// 例外は漏らさず、理由に file の path を入れて返す（pin を使わない利用者の Play を壊さない）。
     /// </para>
     /// </summary>
@@ -87,7 +95,7 @@ namespace OneStarMaker.Editor.Play
         {
             if (string.IsNullOrEmpty(path)) return new ContentPinRead(string.Empty, contentSet, target, null, string.Empty);
             string text;
-            try { text = File.ReadAllText(path, new UTF8Encoding(false, true)); }
+            try { text = Decode(File.ReadAllBytes(path)); }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return new ContentPinRead(path, contentSet, target, null, string.Empty);
@@ -98,6 +106,25 @@ namespace OneStarMaker.Editor.Play
                 return Unreadable(path, contentSet, target, ex.Message);
             }
             return Parse(text, path, contentSet, target);
+        }
+
+        /// <summary>
+        /// BOM が在ればその文字コードで、無ければ UTF-8 で読む。文字にならない bytes は <see cref="DecoderFallbackException"/>。
+        /// <see cref="File.ReadAllText(string, Encoding)"/> は、厳しい encoding を渡しても BOM を見つけると置き換える読みに変わり、書き手が
+        /// 壊れていると拒む file を通すので使わない。UTF-16 LE の BOM は UTF-32 LE の BOM の頭と同じなので、UTF-32 を先に見る。
+        /// </summary>
+        private static string Decode(byte[] bytes)
+        {
+            foreach (var encoding in new Encoding[]
+                     {
+                         new UTF8Encoding(true, true), new UTF32Encoding(false, true, true), new UTF32Encoding(true, true, true),
+                         new UnicodeEncoding(false, true, true), new UnicodeEncoding(true, true, true),
+                     })
+            {
+                var mark = encoding.GetPreamble();
+                if (bytes.AsSpan().StartsWith(mark)) return encoding.GetString(bytes, mark.Length, bytes.Length - mark.Length);
+            }
+            return new UTF8Encoding(false, true).GetString(bytes);
         }
 
         /// <summary>
@@ -120,9 +147,18 @@ namespace OneStarMaker.Editor.Play
                 if (root.ValueKind != JsonValueKind.Object) return Unreadable(path, contentSet, target, "it is not a JSON object");
 
                 var problem = Single(root, "it", "version", out var version);
-                if (problem != null) return Unreadable(path, contentSet, target, problem + " (expected 1)");
-                if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number != 1)
-                    return Unreadable(path, contentSet, target, "version " + version.GetRawText() + " is not supported (expected 1)");
+                if (problem != null) return Unreadable(path, contentSet, target, problem + " (expected 1 or 2)");
+                if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || (number != 1 && number != 2))
+                    return Unreadable(path, contentSet, target, "version " + version.GetRawText() + " is not supported (expected 1 or 2)");
+
+                // 空でなければ、版 2 の「合う版が不明」の理由。
+                var unresolved = string.Empty;
+                if (number == 2)
+                {
+                    problem = Single(root, "it", "unresolved", out _) ?? EntryString(root, "it", "unresolved", out unresolved);
+                    if (problem != null) return Unreadable(path, contentSet, target, problem);
+                    if (string.IsNullOrWhiteSpace(unresolved)) return Unreadable(path, contentSet, target, "\"unresolved\" is empty");
+                }
 
                 problem = Single(root, "it", "pins", out var pins);
                 if (problem != null) return Unreadable(path, contentSet, target, problem + NoPinsHint);
@@ -149,7 +185,42 @@ namespace OneStarMaker.Editor.Play
                     if (string.Equals(entrySet, contentSet, StringComparison.Ordinal) && string.Equals(entryTarget, target, StringComparison.Ordinal))
                         found = pin;
                 }
+                if (Undecidable(root, "it") is { } undecidable) return Unreadable(path, contentSet, target, undecidable);
+                if (found == null && unresolved.Length != 0) return Unresolved(path, contentSet, target, unresolved);
                 return new ContentPinRead(path, contentSet, target, found, string.Empty);
+            }
+        }
+
+        /// <summary>
+        /// 未知の key の中も含めて、重複した key か文字列に戻せない escape が在れば理由を返す。値の意味は見ない。
+        /// 深さは <see cref="JsonDocument"/> の既定の上限（64）で止まる。
+        /// </summary>
+        private static string? Undecidable(JsonElement element, string at)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    var names = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        string name;
+                        try { name = property.Name; }
+                        catch (InvalidOperationException ex) { return at + " has a property name that is not a valid string (" + ex.Message + ")"; }
+                        if (!names.Add(name)) return at + " has more than one \"" + name + "\"";
+                        if (Undecidable(property.Value, at + "." + name) is { } inObject) return inObject;
+                    }
+                    return null;
+                case JsonValueKind.Array:
+                    var index = 0;
+                    foreach (var item in element.EnumerateArray())
+                        if (Undecidable(item, at + "[" + index++ + "]") is { } inArray) return inArray;
+                    return null;
+                case JsonValueKind.String:
+                    try { element.GetString(); }
+                    catch (InvalidOperationException ex) { return at + " is not a valid string (" + ex.Message + ")"; }
+                    return null;
+                default:
+                    return null;
             }
         }
 
@@ -203,6 +274,13 @@ namespace OneStarMaker.Editor.Play
             catch (InvalidOperationException ex) { return at + "." + name + " is not a valid string (" + ex.Message + ")"; }
             return null;
         }
+
+        /// <summary>
+        /// 合う版が不明な時の読めない pin。壊れた file の案内（直すか消す）は出さない: 消すと「pin なし」になり、head の Content に進むため。
+        /// </summary>
+        private static ContentPinRead Unresolved(string path, string contentSet, string target, string reason) =>
+            new(path, contentSet, target, null, "The pin file " + path + " has no content version for " + contentSet + " " + target +
+                " because it is unresolved: " + reason + " Do not delete the file: the head would be used instead of a matching version.");
 
         private static ContentPinRead Unreadable(string path, string contentSet, string target, string reason) =>
             new(path, contentSet, target, null, "The pin file " + path + " cannot be read: " + reason + ". Fix or remove it; the head is not used instead.");

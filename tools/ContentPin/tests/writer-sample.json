@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "pins": [
+    {
+      "contentSet": "spring-full",
+      "target": "StandaloneWindows64-Player",
+      "revision": "20260101T000000Z-sample",
+      "manifestSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "source": "git:sample"
+    }
+  ]
+}
