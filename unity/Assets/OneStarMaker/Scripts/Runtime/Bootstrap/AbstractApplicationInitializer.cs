@@ -271,7 +271,8 @@ namespace OneStarMaker.Runtime
                 Application.quitting += OnApplicationQuitting;
 
                 // Config の JSON 読み込みも Addressables 経由のため、AssetManagement を先に生成する
-                _assetManagement = new AssetManagement.AssetManagement();
+                _assetManagement = new AssetManagement.AssetManagement(
+                    new AssetManagement.Internal.AddressableBackend(), null, new AssetTelemetry.ContentSceneLoadObserver());
 
                 // Config を構築（ConfigFile → 環境変数 → コマンドライン引数 の優先順）
                 _config = BuildConfig();

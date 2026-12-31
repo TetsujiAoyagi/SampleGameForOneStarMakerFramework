@@ -122,7 +122,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | 形態 | 経路 | 状態 |
 |---|---|---|
-| U-A | `new AssetManagement()` → `LoadAssetAsync<T>(AssetKey, AssetOwner.Manual)` / `LoadSceneAsync` → `Release` / `ReleaseScene` / `ReleaseAll`（全て public） | 型は X2 を除き閉じている。実行時の確認は未実施 |
+| U-A | `new AssetManagement()` → `LoadAssetAsync<T>(AssetKey, AssetOwner.Manual)` / `LoadSceneAsync` → `Release` / `ReleaseScene` / `ReleaseAll`（全て public） | 型は X2 を除き閉じていた（2026-11-07）。その後に入った Scene の load の計測と保持数の採取で、AssetManagement の 4 ファイルが計測・更新の型を参照し、閉じなくなった。[PR #404](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404) で計測と更新につなぐ部分を `Runtime/AssetTelemetry` へ出し、2026-12-31 に閉じ直した（Editor、Player、幅の測定用 Player の 3 つの define で、41 件が OSM の DLL なしにコンパイルできる）。検査は `tools/unit-closure.ps1`、境界の規則は [27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md)。言えるのは同じ asmdef の中の集合が型として閉じる事までで、単独での実行は未確認 |
 | U-B | 候補一式を用意 → `BuildContentCoordinator.Build` → Content Directory と `BuildContentRoot` → 実行時に `ContentDirectoryIndex` で読む / Distribution で install・検証 | X6 で入口が閉じている。また `ContentDirectoryIndex` と `InstalledRevisionVerifier` が internal なので、U-B の利用者が実行時に成果物を検証する public 経路も無い（X4 の 7 件と同じ型） |
 | U-C | 現在の OSM の経路（Bootstrap → session → `AssetManagement.InstallContentDirectory` → `LoadContent*Async`） | 動作中。SampleGame の `BuildContentDirectoryIntegrationTests` が生成から読み込みまでを通す |
 
@@ -145,7 +145,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | 観点 | 案 1 | 案 2 | 案 3 |
 |---|---|---|---|
-| U-A の型の閉包（G1） | 成立（P1 + 例外ファイル） | 成立 | 成立（AssetManagement + 共通契約） |
+| U-A の型の閉包（G1） | 成立（P1 + 例外ファイル） | 成立 | 成立（AssetManagement + 共通契約）。後に計測の追加で一度崩れ、回復した（§2.3） |
 | U-B の型の閉包（G1） | **不成立。** BuildSystem 本体が AssetManagement 全体を必須にする。しかも移設で `Distribution/` の 4 ファイル（`ContentCacheStore`、`ContentInstaller`、`ContentSourceAdvisor`、`InstalledRevisionVerifier`）と `ContentRevisionGate`・`RevisionProcessLease`・`PlayerContentConfiguration` に `using OneStarMaker.Runtime.AssetManagement` が新しく入り（ASSET_CYCLE §3 の表）、BuildSystem 本体 → AssetManagement の辺が `AssetType` 1 型から例外まで広がる | 成立 | 成立（BuildSystem 本体 + 共通契約。P2 + `AssetType.cs` が実質これ） |
 | 失敗契約の所有（G5） | AssetManagement が `RevisionBusy`・`PathInUse`・`DeletionInProgress`・`RevisionLockUnavailable` 等、配布側の 16 値全部を公開契約として持つ（AssetManagement が投げるのは 5 値） | 明確（各機能が自分の失敗を持つ） | 共通契約として明示的に共有。どちらの本体にも属さない |
 | 公開 API の変化 | public 2 型の namespace 変更（ソース・バイナリ互換を壊す。`Type.FullName` と `Exception.ToString()` も変わる） | public の例外型・enum の分割、既存の `catch` と code の assert（テスト 8 ファイル、`ContentRevisionGate`・Distribution の `catch` 5 箇所）の書き換え、BuildSystem 側 enum の追加 | **0**（folder の移動だけなら namespace も据え置ける。§6 D2） |
@@ -224,7 +224,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 | X5: Bootstrap の Content Directory 起動ポリシーを facade に集める | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化。[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)） | 本書 §4.2 |
 | X6: BuildSystem 単独の入力経路（`BuildMaterializationSnapshot` を SceneResourceMap 無しで作る public 入口）と、実行時に成果物を読む・検証する public 入口（`ContentDirectoryIndex` 等） | [BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（A1 改稿まで。**2026-11-27 に owner が延期を決めた**。再開は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` の S4-4 の Phase D の後。D5） | §2.3 の U-B の行。public 面を増やすので、最小の入口 1 つから始める。コンストラクタをそのまま公開せず、候補・依存の閉包・tag・graph を利用者が組み立てられる factory にし、OSM 専用の provider identity を一般用途に漏らさない。AC に「SceneResourceMap も `InternalsVisibleTo` も使わない」を入れる |
 | X7: 出力先と target の固定 | `BUILDSYSTEM_STANDALONE_ENTRY` か別の小スライス（D5）。`BUILDSYSTEM_STANDALONE_ENTRY` の A1 は別の小スライスに分ける案で、順序は同書の「延期と再開」の未裁定の事項。target は S4-5 と同じ課題 | 「安全な出力先の検証」と「OSM が許可する置き場所の規約」を別の責務に分ける。安全機構は外さない。検証: OSM 既定とは別の、利用者が選んだ安全な path で public 経路の Build が成立し、既存の path 境界・symlink の防御が退行しない。target は Windows Player のまま（§1.1） |
-| X1・X4: asmdef の構成（AssetManagement、BuildSystem 本体、共通契約、連携、OSM 固有をどの assembly に入れるか）と、連携部分が越える internal の扱い | asmdef 分割スライス（未作成） | 本書 §2.2 X4 の 13 件、§2.4 の `BuildContentRoot` のシリアライズ互換、P 検査の集合 |
+| X1・X4: asmdef の構成（AssetManagement、BuildSystem 本体、共通契約、連携、OSM 固有をどの assembly に入れるか）と、連携部分が越える internal の扱い | asmdef 分割スライス（未作成） | 本書 §2.2 X4 の 13 件、§2.4 の `BuildContentRoot` のシリアライズ互換、P 検査の集合。PR #404 で越える internal が増えた: Scene の load を知らせる口（`IContentSceneLoadObserver` と 1 件ごとの観測・結果の enum）、`Bootstrap` が使う `AddressableBackend` と 3 引数の `AssetManagement` の constructor、`Runtime/AssetTelemetry` が使う保持数の写し（`AssetRetentionSnapshot` ほか）。単独の利用者に計測を受け取る口は公開しない（owner、2026-12-31。公開が要るなら互換の契約を伴う別スライス）。連携部分を作り直す時は、`IContentDirectoryBackend.LoadSceneAsync` の観測つきの overload を必ず実装する（既定の実装は観測を捨てるので、native の区間だけが黙って欠ける）。既定の backend の構成は、公開の引数なし constructor と起動処理の 2 箇所に在る |
 | 別の Unity プロジェクトでの実証（program の完了判定） | 上記の後 | §5.2 段階 4 |
 
 ## 5. 実証・受け入れ条件
@@ -241,7 +241,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 ### 5.2 段階
 
 1. **段階 1（ASSET_CYCLE 改訂版の判定）:** U-A・U-B の P 検査がコンパイルに成功する（型の閉包、G1）。U-C は全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）と `pwsh tools/contract-audit.ps1`（G4）。挙動の不変は現行 AC3〜AC5（assertion・挙動・`.meta` GUID）を流用する。
-2. **段階 2（後続 X6 の判定）:** U-B の最小経路を EditMode テストで通す。テストは BuildSystem の public 型だけを使って、候補一式 → `BuildContentCoordinator.Build` → 生成物を BuildSystem の public 入口で読む、を行う。U-A は既存の `OneStarMaker.Tests.AssetManagement` のうち AssetManagement の public API だけを使うテストを U-A の最小経路の証拠として列挙する（新規テストが要るかは A1 で確かめる）。U-C は既存の `SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.cs`（生成 → 読み込み）。テスト asmdef は今は `OneStarMaker.Runtime` 全体を参照するので、テスト単独では閉包を示せない。閉包は段階 1 の P 検査、経路はテストで分担する。
+2. **段階 2（後続 X6 の判定）:** U-B の最小経路を EditMode テストで通す。テストは BuildSystem の public 型だけを使って、候補一式 → `BuildContentCoordinator.Build` → 生成物を BuildSystem の public 入口で読む、を行う。U-A は既存の `OneStarMaker.Tests.AssetManagement` のうち AssetManagement の public API だけを使うテストを U-A の最小経路の証拠として列挙する（新規テストが要るかは A1 で確かめる）。2026-12-31 の時点で、公開 API だけで load から解放までを通すテストは見つからない（`Tests/AssetManagement` は internal の constructor に偽の backend を渡す）。公開 API だけの経路の証拠は、単独のテスト assembly を作る段階 3 で初めて取れる。U-C は既存の `SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.cs`（生成 → 読み込み）。テスト asmdef は今は `OneStarMaker.Runtime` 全体を参照するので、テスト単独では閉包を示せない。閉包は段階 1 の P 検査、経路はテストで分担する。
 3. **段階 3（asmdef スライスの判定）:** U-A・U-B のそれぞれだけを参照するテスト asmdef（例: AssetManagement の asmdef だけを参照する EditMode テスト）が Unity でコンパイルされ、段階 2 の経路テストが通る。ここで P 検査の役割はコンパイラ（asmdef）へ移る。
 4. **段階 4（program の完了判定。「U-A / U-B を単独で使える」と宣言する唯一のゲート）:** U-A と U-B を**互いに隔離して**検証する。U-A 用のプロジェクトには AssetManagement、共通契約、許容する外部パッケージだけを入れ、BuildSystem と OSM 本体は入れない。U-B 用のプロジェクトには BuildSystem、共通契約、許容する外部パッケージだけを入れ、AssetManagement と OSM 本体は入れない。両方を同じプロジェクトに入れると相手への隠れた依存を見逃すので、別々のクリーンなプロジェクト（または導入内容を完全に作り直せる同等の隔離環境）を使う（コピーかローカル package でよい。UPM 化・別リポジトリ化・配布手段の確定は求めない）。それぞれで public API だけの最小ユースケースを通す。U-B は X7 を解消した後の、利用者が選んだ出力先で行う。あわせて U-C の非退行（全 EditMode 回帰）を示す。同じリポジトリの中の検査（段階 1〜3）では、Unity が暗黙に型を供給していないことまでは保証できないので、このゲートを段階 1〜3 で代用しない。
 

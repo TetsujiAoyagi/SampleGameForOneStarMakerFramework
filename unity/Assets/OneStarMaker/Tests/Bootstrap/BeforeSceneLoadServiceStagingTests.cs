@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Logging;
+using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.World;
@@ -27,6 +29,8 @@ using OneStarMaker.Runtime.UpdateSystem.Api;
 using OneStarMaker.Runtime.UpdateSystem.Hosting;
 using OneStarMaker.Tests.AssetManagement;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using Unity.Loading;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.TestTools;
@@ -149,6 +153,51 @@ namespace OneStarMaker.Tests.Bootstrap
             Assert.That(provider.Records[0].Level, Is.EqualTo(LogLevel.Error));
             Assert.That(provider.Records[0].Exception!.Message, Is.EqualTo("staging: element update failed"));
             Assert.That(provider.Records[0].Message, Does.Contain("type=" + typeof(FailingUpdateElement).FullName));
+        }
+
+        /// <summary>計測の未接続は正常な形なので、起動処理が渡し忘れても警告は出ない。起動が作った物そのもので load して見る。</summary>
+        [Test]
+        public async Task StartupConnectsSceneLoadTelemetry()
+        {
+            var previous = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            var path = Path.Combine(Path.GetTempPath(), "osm-staging-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            var root = ScriptableObject.CreateInstance<BuildContentRoot>();
+            ContentDirectorySession? session = null;
+            try
+            {
+                root.Initialize("staging", "StandaloneWindows64", new[]
+                {
+                    new BuildContentEntry("Staged", "stable-staged", "Full", LoadableSceneIdEditorUtility.CreateLoadableSceneId(
+                        "Assets/OneStarMaker/Scenes/UISystem/UIScene.unity")),
+                });
+                _initializer = new StagingInitializer();
+                _initializer.RunBefore();
+                var assets = (Runtime.AssetManagement.AssetManagement)_initializer.CurrentAssetManager!;
+                session = ContentDirectorySession.Register(path, "staging", "StandaloneWindows64",
+                    new StagingNativeDirectory(root) { Scene = new StagingScene() });
+                assets.InstallContentDirectory(session);
+                _initializer.SetContentSession(session);
+                // 水準は起動が config から決めるので、起動の後に上げる。
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                AppTelemetry.AddSink(sink);
+
+                Assert.That((await assets.LoadContentSceneAsync("Staged", "Full")).IsLoaded, Is.True);
+
+                var row = sink.Records.Single(record => record.Name == TelemetryStartType.ContentSceneLoad);
+                Assert.That(row.Payload.TargetIdentity, Is.EqualTo("Staged"));
+                Assert.That(row.Payload.Stage, Is.EqualTo("Completed"));
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                _initializer?.RunCleanup();
+                session?.CompletePlayStop();
+                AppTelemetry.Level = previous;
+                UnityEngine.Object.DestroyImmediate(root);
+                Directory.Delete(path);
+            }
         }
 
         [Test]
@@ -413,6 +462,7 @@ namespace OneStarMaker.Tests.Bootstrap
         {
             private readonly BuildContentRoot _root;
             internal int Unregisters { get; private set; }
+            internal IBackendScene? Scene { get; set; }
             internal StagingNativeDirectory(BuildContentRoot root) => _root = root;
             public bool Register(string path) => true;
             public BuildContentRoot[] GetRoots() => new[] { _root };
@@ -420,11 +470,18 @@ namespace OneStarMaker.Tests.Bootstrap
             public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
                 => throw new NotSupportedException();
             public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
-                => throw new NotSupportedException();
+                => Scene != null ? UniTask.FromResult(Scene) : throw new NotSupportedException();
             public UniTask UnloadSceneAsync(IBackendScene scene) => throw new NotSupportedException();
             public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
                 => throw new NotSupportedException();
             public void Release(IBackendAsset asset) => throw new NotSupportedException();
+        }
+
+        private sealed class StagingScene : IBackendScene
+        {
+            public bool IsLoaded => true;
+            public string Name => "Staged";
+            public GameObject[] GetRootGameObjects() => Array.Empty<GameObject>();
         }
 
         private sealed class FailingUpdateElement : IUpdateElement
