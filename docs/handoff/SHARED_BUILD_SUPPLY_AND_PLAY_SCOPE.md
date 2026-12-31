@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正済み。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
-- implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
-- implementation head commit: 4ea1493fe5160be8f45c6c155e28ef5cefe82169
+- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正し、develop を取り込んだ。レビュー中。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
+- implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9（develop の取り込みの後の base。B の時の base は 8ff9a8fe105f24da636689591a10b290bef15d7d）
+- implementation head commit: 4715f60b64be06e2aebd3e1bb2e0af068b287741
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
 - owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
-- 引継ぎ票: 次担当 発見 C と独立レビュー（同じ head を、互いの所見を渡さない別の session で読む）。発見 C は §0〜§8 を読み、§5 の patch P1〜P11 の言明を code で確かめる。独立レビューは所定の blind 入力だけを読む（この票、§6、§7 の外部実装レビューの所見は渡さない）。Unity は使わない。停止規則: 阻害する指摘は B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。判定 C へ: 動作確認は `9e0ba01b` で取った。その後に implementation head が変わったので、GO 候補 head の観測としてはそのまま使わない
+- 引継ぎ票: 次担当 発見 C と独立レビュー（同じ head を、互いの所見を渡さない別の session で読む）。発見 C は §0〜§8 を読み、§5 の patch P1〜P11 の言明を code で確かめる。独立レビューは所定の blind 入力だけを読む（この票、§6、§7 の外部実装レビューの所見は渡さない）。Unity は使わない。停止規則: 阻害する指摘は B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。PR の状態ブロックの更新と push は進行役が行い、担当は行わない。判定 C へ: 動作確認は `9e0ba01b` で取った。その後に implementation head が変わったので、GO 候補 head の観測としてはそのまま使わない
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -447,6 +447,11 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 - `未実施` の条件: なし。確かめていない事: 直接参照の Texture、別の PC からの取得、入口の窓の画面そのもの、主値や既定値が供給と違う組の起動値（AC6 は EditMode の test が持つ）
 - 原記録（各 Play の記録・log・画像・build の report）: 未保存（実行した PC に保持。公開していない）
 - 終わりの `git status` に差分なし
+
+### develop の取り込み（レビューの前）
+
+- 2026-12-31、develop `b1a69bc4` を merge した（競合なし。両側が変えた file は `docs/README.md`、`ContentAcquireContract.cs`、`PlayEntryCandidatesTests.cs` の 3 つで、変えた所は別）。SU-1 の差分は `git diff <implementation base> <implementation head>` で読める
+- 限定テスト（15 class、描画なし、自然終了）: merge commit `c88a2fa9` で compile は error 0、506 件のうち 505 件が成功、1 件が失敗。失敗は `PlayHostBoundaryTests.EveryFileIsClassified_AndTheMechanismHasNoHostValues` で、develop の PR #401 が足した `ContentAcquireBatch.cs` が機構の file の一覧に無かった（develop だけでも落ちる）。一覧へ 1 行足し（`4715f60b`）、その class の 2 件が成功した。製品の code は変えていない
 
 ## 7. Phase C
 
