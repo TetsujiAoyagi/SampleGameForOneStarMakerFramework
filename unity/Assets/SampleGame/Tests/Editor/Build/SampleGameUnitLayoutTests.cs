@@ -62,7 +62,7 @@ namespace SampleGame.Tests.Editor.Build
             {
                 [UiCommonKey] = "common", [MapKey] = "common",
                 ["Title"] = "OutGameScene", ["HpGauge"] = "OutGameScene", ["ConfirmDialog"] = "OutGameScene",
-                ["PlayerScene"] = "InGameScene",
+                ["PlayerScene"] = "InGameScene", ["InGameMenu"] = "InGameScene",
                 ["Spring_Cell_0_0"] = "Season_Spring", ["Spring_Lighting"] = "Season_Spring",
             };
             if (seasons.Contains("Summer")) expectedRoots["Summer_Cell_0_0"] = "Season_Summer";

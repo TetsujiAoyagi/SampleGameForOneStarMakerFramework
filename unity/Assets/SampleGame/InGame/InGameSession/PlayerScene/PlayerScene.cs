@@ -6,12 +6,14 @@ using System;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.CameraSystem.Abstractions;
 using OneStarMaker.Runtime.CameraSystem.Stacking;
+using OneStarMaker.Runtime.InputSystem;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.SceneSystem.Transitions;
 using SampleGame.Common;
 using SampleGame.InGame.Player;
 using SampleGame.InGame.Streaming;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using ZLogger;
 
 namespace SampleGame.InGame
@@ -38,6 +40,8 @@ namespace SampleGame.InGame
         private CancellationTokenSource? _bootstrapCts;
         private IInGameSessionServices? _sessionServices;
         private IDisposable? _referenceFlightRig;
+        private InputActionAsset? _menuActions;
+        private InGameMenuInput? _menuInput;
 
         public FlyController? Flyer => _flyer;
 
@@ -84,6 +88,8 @@ namespace SampleGame.InGame
 
         protected override UniTask OnStabledImpl()
         {
+            StartMenuInput();
+
             // 親 Session の OnLoaded（Driver 生成）より先に走り得るため、
             // ここではブロックせずバックグラウンド起動する（デッドロック防止）。
             _bootstrapCts = new CancellationTokenSource();
@@ -93,6 +99,7 @@ namespace SampleGame.InGame
 
         protected override UniTask OnPreUnLoadedImpl()
         {
+            ReleaseMenuInput();
             ReleaseReferenceFlightRig();
             _bootstrapCts?.Cancel();
             return UniTask.CompletedTask;
@@ -129,8 +136,61 @@ namespace SampleGame.InGame
         protected override void Dispose(bool disposing)
         {
             // 同期の終了は PreUnload を通らない。
-            if (disposing) ReleaseReferenceFlightRig();
+            if (disposing)
+            {
+                ReleaseMenuInput();
+                ReleaseReferenceFlightRig();
+            }
+
             base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// メニューを開く入力を起こす。<see cref="InputManager"/> は渡した asset の Player / UI map を排他的に有効・無効にするので、
+        /// UI Toolkit も使う project 全体の actions そのものではなく、複製を渡す。
+        /// </summary>
+        private void StartMenuInput()
+        {
+            var actions = UnityEngine.InputSystem.InputSystem.actions;
+            var session = Self.Parent;
+            if (actions == null || _flyer == null || session == null)
+            {
+                _logger.ZLogError($"[InGameMenu] input is not started actions={actions != null} flyer={_flyer != null} parent={session != null}");
+                return;
+            }
+
+            _menuActions = UnityEngine.Object.Instantiate(actions);
+            InputManager? input = null;
+            try
+            {
+                input = new InputManager(_menuActions);
+                _menuInput = new InGameMenuInput(input, Scenes, Self, session, _flyer, _logger, () => Time.frameCount);
+            }
+            catch (Exception ex)
+            {
+                // メニューが使えなくても、この後の bootstrap（飛行の開始）は止めない。
+                _logger.ZLogError(ex, $"[InGameMenu] input could not be created");
+                input?.Dispose();
+                ReleaseMenuInput();
+                return;
+            }
+
+            if (!_menuInput.TryRegister())
+            {
+                _logger.ZLogError($"[InGameMenu] input could not be registered to the update system");
+            }
+        }
+
+        private void ReleaseMenuInput()
+        {
+            _menuInput?.Dispose();
+            _menuInput = null;
+            if (_menuActions != null)
+            {
+                UnityEngine.Object.Destroy(_menuActions);
+            }
+
+            _menuActions = null;
         }
 
         private void ReleaseReferenceFlightRig()
