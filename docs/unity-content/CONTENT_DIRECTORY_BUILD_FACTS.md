@@ -363,6 +363,14 @@ S4-3c（PR #223）の実機の検証の途中で、製品の Play の入口（�
 - **読み（言える範囲）:** crash は「Content Directory の Scene を載せた Play の中の reload」一般ではなく、Play に入った直後（初回 Scene の統合の間）の reload で起きた。SP-D の 1 回は、初回 Scene の統合の外の全ての経路の安全を示さない。crash する順は Unity の native と Framework の登録の解除の順にあり、製品は直していない（後続は program §8）。S4-3c の製品は取得の間の reload を保留しないので、保留が作っていた入口（取得の終わりまで遅れた reload が、入口が Play に入った直後に起きる）は無い。残る入口の例: 取得を待たない Play の押下の直後に終わる compile、Play の中から求める reload が Scene の統合と重なる時、入口の `EnterPlaymode` の要求の後に別の理由の reload が重なる時。
 - **測っていないもの:** 統合の間のどこまでが crash の窓か、実 compile の reload、Domain Reload 有効の Play、上書きの 2 層、Player、Unity 7（CoreCLR）、2 回目以降の再現率。
 
+### Play の停止で同じ所が crash した 1 回（Editor、6000.6.9f1）
+
+S5-e（[PR #401](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/401)）の実機の scenario での観測（2026-12-31、Unity 6000.6.9f1、Mono、窓のある Editor、Enter Play Mode は Domain Reload 無効、1 台の PC）。経路 Built で、取得した revision の Content Directory を登録して Title を load した Play を、`EditorApplication.ExitPlaymode()` で止めた。
+
+- **観測:** 7 回の停止のうち 1 回で Editor が native で crash した（終了コード `0xC0000005`）。Play に入る要求から約 32 秒後に停止を求め、応答の無い状態が約 1 分半続いた後に落ちた。domain reload は挟まっていない。native の stack は `PlayerLoopController::ExitPlayMode` → `ResetPlayerInEditor` → `ContentLoadFrontend::WaitForAllOperations` → `ContentLoadFrontend::ContentSceneFile_IntegrateAtEndOfFrame` で、末尾の 2 つは上の reload の crash と同じである。
+- **対照:** 残りの 6 回は、同じ scenario の停止で、crash しなかった。うち 3 回は、crash した run と同じ commit と同じ Content である。
+- **読み（言える範囲）:** 統合の終わりを待つ所の crash は、Play に入った直後の reload だけの物ではない。原因と、起きる条件は調べていない。停止の時に load や統合が残っていたかは記録していない。7 回は頻度の測定ではない。
+
 ## 同じ revision の単位を load の後に足す（Editor、6000.6.9f1）
 
 同じ source の状態から root の集合を変えて別々に build した directory（以下、単位）を、最初の単位の Scene と asset を load して保持した後に足した（2026-12-03、S4-4b-0、PR #236、Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効、`run-tests.ps1` の batch（`-nographics`）、1 台の PC）。全ての単位を同じ `Library` で build し、製品の登録の口と検証は通さず、製品の `UnityContentDirectoryBackend` と Unity の公開 API（`ContentLoadManager`）で登録・load・解除した。

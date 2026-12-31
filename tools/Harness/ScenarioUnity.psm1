@@ -76,16 +76,18 @@ function Invoke-ScenarioTestRunner {
 
 function Start-ScenarioBatchProcess {
     # batch の Unity（-executeMethod）。窓を作らず、log はその試行の置き場に書かせる。
+    # NoQuit は、method が返った後も自分で終わるまで動く入口に使う（-quit を渡さない）。
     param(
         [Parameter(Mandatory)] [scriptblock]$Start,
         [Parameter(Mandatory)] [string]$UnityExecutable,
         [Parameter(Mandatory)] [string]$CheckoutRoot,
         [Parameter(Mandatory)] [string]$Method,
         [Parameter(Mandatory)] [string]$LogPath,
-        [AllowEmptyCollection()] [string[]]$Arguments = @()
+        [AllowEmptyCollection()] [string[]]$Arguments = @(),
+        [switch]$NoQuit
     )
     $root = [IO.Path]::GetFullPath($CheckoutRoot).TrimEnd('\', '/')
-    $argv = @('-batchmode', '-nographics', '-quit', '-projectPath', (Join-Path $root 'unity'), '-executeMethod', $Method, '-logFile', $LogPath) + $Arguments
+    $argv = @('-batchmode', '-nographics') + @(if (-not $NoQuit) { '-quit' }) + @('-projectPath', (Join-Path $root 'unity'), '-executeMethod', $Method, '-logFile', $LogPath) + $Arguments
     return & $Start $UnityExecutable ([string[]]$argv) $root @{ CreateWindow=$false; Environment=@{}; RedirectOutput=$false }
 }
 

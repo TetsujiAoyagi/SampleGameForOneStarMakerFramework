@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 # 設定の JSON を読み、名前・パス・場所の雛形・組を確かめる。VCS もディスク上の素材も見ない。
 # パスの書式（末尾の / と /*、{変数}）を解釈するのはここだけで、外へは種類と名前に分けた値を渡す。
 # 名前とパスは大文字小文字を区別するので、PowerShell の既定の比較（区別しない）を使わない。
+# 名前やパスをキーにした辞書は、.Keys・.Values・.Count でなく get_Keys()・get_Values()・get_Count() で読む。PowerShell は、
+# 同じ名前のキー（職種 'Keys'、取得元の根のファイル 'Values' など）が在ると、一覧ではなくそのキーの値を返す。ほかの module も同じ。
 
 function Get-JsonMember {
     param([Text.Json.JsonElement]$Element, [string]$Where, [string[]]$Required = @(), [string[]]$Optional = @())
@@ -16,12 +18,12 @@ function Get-JsonMember {
         $members.Add($property.Name, $property.Value)
     }
     if ($Required.Count -or $Optional.Count) {
-        foreach ($name in $members.Keys) {
+        foreach ($name in $members.get_Keys()) {
             if ($name -cnotin $Required -and $name -cnotin $Optional) { throw "$Where に未知の項目 '$name' が在ります。" }
         }
         foreach ($name in $Required) { if (-not $members.ContainsKey($name)) { throw "$Where に '$name' が在りません。" } }
     }
-    elseif ($members.Count -eq 0) { throw "$Where が空です。" }
+    elseif ($members.get_Count() -eq 0) { throw "$Where が空です。" }
     , $members
 }
 
@@ -124,7 +126,7 @@ function Assert-NoGroupCycle {
         foreach ($next in $Groups[$Name].Requires) { Visit $next ($Trail + $Name) }
         [void]$done.Add($Name)
     }
-    foreach ($name in $Groups.Keys) { Visit $name @() }
+    foreach ($name in $Groups.get_Keys()) { Visit $name @() }
 }
 
 # requires を辿り、届くグループと、そこまでの経路を返す。複数の経路で届くグループは、最初に届いた経路だけを残す。
@@ -194,7 +196,7 @@ function Find-SourceProfile {
         return [pscustomobject]@{ Key = $Name; Groups = $Profiles[$Name].Groups; Values = @{} }
     }
     $parts = $Name.Split('/')
-    $found = @(foreach ($key in $Profiles.Keys) {
+    $found = @(foreach ($key in $Profiles.get_Keys()) {
             $elements = $Profiles[$key].Elements
             if ($null -eq $elements -or $elements.Count -ne $parts.Count) { continue }
             $values = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal); $matched = $true
@@ -204,9 +206,8 @@ function Find-SourceProfile {
             }
             if ($matched) { [pscustomobject]@{ Key = $key; Groups = $Profiles[$key].Groups; Values = $values } }
         })
-    if (-not $found.Count) { throw "$Where に設定 '$Name' は在りません。在るのは: $($Profiles.Keys -join ', ')" }
+    if (-not $found.Count) { throw "$Where に設定 '$Name' は在りません。在るのは: $($Profiles.get_Keys() -join ', ')" }
     if ($found.Count -gt 1) { throw "$Where の設定 '$Name' は、2 つ以上の雛形に合います: $($found.Key -join ', ')" }
-    # .Values と書かない。PowerShell は、辞書に同じ名前のキー（変数 {Values}）が在ると、一覧ではなくそのキーの値を返す。
     foreach ($value in $found[0].Values.get_Values()) {
         if (-not $value -or $value -match '[*{}]') { throw "$Where の設定 '$Name' を使えません（雛形 '$($found[0].Key)' の変数の値は、空にできず、* { } を含められません）。" }
     }
@@ -217,7 +218,7 @@ function Get-GroupDefinition {
     param([Text.Json.JsonElement]$Element, [bool]$HasPattern)
     $groups = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
     $elements = Get-JsonMember $Element 'groups'
-    foreach ($name in $elements.Keys) {
+    foreach ($name in $elements.get_Keys()) {
         $where = "groups.$name"
         $members = $HasPattern ? (Get-JsonMember $elements[$name] $where @() @('paths', 'optional', 'requires')) : (Get-JsonMember $elements[$name] $where @('paths') @('requires'))
         $paths = @(foreach ($key in 'paths', 'optional') {
@@ -230,7 +231,7 @@ function Get-GroupDefinition {
         if ($members.ContainsKey('requires')) { $requires = Get-JsonStringList $members['requires'] "$where.requires" -AllowEmpty }
         $groups.Add($name, [pscustomobject]@{ Paths = $paths; Requires = $requires })
     }
-    foreach ($name in $groups.Keys) {
+    foreach ($name in $groups.get_Keys()) {
         foreach ($next in $groups[$name].Requires) {
             if (-not $groups.ContainsKey($next)) { throw "groups.$name の requires が、未定義のグループ '$next' を指しています。" }
         }
@@ -243,10 +244,10 @@ function Get-RoleDefinition {
     param([Text.Json.JsonElement]$Element, $Groups, [bool]$HasPattern)
     $roles = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
     $elements = Get-JsonMember $Element 'roles'
-    foreach ($role in $elements.Keys) {
+    foreach ($role in $elements.get_Keys()) {
         $profiles = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
         $profileElements = Get-JsonMember $elements[$role] "roles.$role"
-        foreach ($name in $profileElements.Keys) {
+        foreach ($name in $profileElements.get_Keys()) {
             $list = Get-JsonStringList $profileElements[$name] "roles.$role.$name"
             foreach ($group in $list) {
                 if (-not $Groups.ContainsKey($group)) { throw "roles.$role.$name が、未定義のグループ '$group' を指しています。" }
@@ -265,7 +266,7 @@ function Get-TogetherDefinition {
     param([Text.Json.JsonElement]$Element, $Roles)
     $together = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
     $elements = Get-JsonMember $Element 'together'
-    foreach ($role in $elements.Keys) {
+    foreach ($role in $elements.get_Keys()) {
         $where = "together.$role"
         if (-not $Roles.ContainsKey($role)) { throw "$where の職種 '$role' は roles に在りません。" }
         if ($elements[$role].ValueKind -ne [Text.Json.JsonValueKind]::Array) { throw "$where は、場所の組の配列で書いてください。" }

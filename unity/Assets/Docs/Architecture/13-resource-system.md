@@ -639,6 +639,9 @@ LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP
   revision が同じならその entry を、それ以外（head が版 2 の時を含む）は root の直下の revision の名前の directory の `transport.json` を
   開けた時に、申告の digest の無い `Found` を答える（索引の digest を `transport.json` の digest として照合させない）。directory の列挙は
   使わない。書き手は 18 章「配信用 transport の公開境界」（版 2 は `ContentOriginHeadWriter.WriteUnits`）。
+- **`.git-commits/`:** 取得元の root の `.git-commits/<commit>.json` は、Git の commit とその版の Content（contentSet・target・revision・
+  `manifestSha256`）の対応である。CI が書き、checkout の道具が読んで pin の file にする（[`tools/ContentPin`](../../../../tools/ContentPin/README.md)）。
+  取得の code はこの directory を読まない。
 - **HTTP の取得元**（`ContentOrigins.Http`）: `baseUri` の下に手元の取得元の root と同じ配置（`.origin/` の head と revision の directory）を
   置いた static な server を読む。OSM は server を配らず、server の契約だけを持つ: GET で相対の path の file をそのまま返す、無い file は
   404、redirect しない、200 の応答は `Content-Length` を持つ（chunked と、接続の終わりを body の終わりにする応答は受けない）、`.origin` の
@@ -993,7 +996,7 @@ loader が成功として返す record の候補の identity は、その handle
 - 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[35 章](35-declared-play-path.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。検証の hash と容量の確保の木の走査は、
 保証を変えずに実装の定数を下げた（Windows の Editor の native の SHA-256 と、列挙の値の走査。S4-3c-4）ので、同じ cache ではこれらの区間は前より短い。
 それでも区間の長さは cache と content の大きさに比例し、上限は無い。上限として測ってはおらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
-- Play に入った直後（初回 Scene の統合の間）の domain reload で、Content Directory の登録の解除が Unity の native で crash する（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）」）。Framework の登録の解除の順は直しておらず、この窓に reload が来ない保証は無い。
+- Play に入った直後（初回 Scene の統合の間）の domain reload で、Content Directory の登録の解除が Unity の native で crash する（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）」）。Framework の登録の解除の順は直しておらず、この窓に reload が来ない保証は無い。Play の停止でも、同じ native の所の crash を 1 回観測した（同じ文書の「Play の停止で同じ所が crash した 1 回」。原因は調べていない）。
 - cache の明示操作と使用状態の表示は SampleGame の Editor 配信窓にある（35 章）。根の宣言は SampleGame の Editor host が所有する。
 - cache の lock（S4-3c-5）で保証しないこと: 区間の長さは片付けと追い出し・1 つの entry の隔離の削除の長さで、上限は無い（待つ側は上限の
   既定 10 秒の後に `Busy`）。同じ identity の合流の待ちは上限を置かず、先の取得の取得元が遅ければ呼び手の取消まで待つ。別の process の

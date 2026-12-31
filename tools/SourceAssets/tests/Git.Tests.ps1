@@ -220,6 +220,19 @@ Invoke-Case 'LFS の実体が無ければ失敗する' {
     Assert-Failure (Invoke-Checkout $config background town $case.Out) 'checkout|LFS' $case.Out
 }
 
+# 辞書のプロパティと同じ名前。PowerShell は、その名前の物 1 個だけを、一覧の代わりに返し得る。
+foreach ($word in 'Keys', 'Values', 'Count') {
+    Invoke-Case "根に $word という名前のファイルが在っても、正しく取得し、LFS の実体の欠けを見つける" {
+        $case = New-GitCase { param($wc) Set-Material $case $wc $word $word; $null = Git $wc @('add', '-A') }
+        foreach ($chosen in @($word, 'town/models/'), @('town/models/')) {
+            $config = Save-Config $case.Folder (Get-PathConfig (Get-GitSource $case) $chosen)
+            Assert-Failure (Invoke-Checkout $config r p $case.Out @{ GIT_LFS_SKIP_SMUDGE = '1' }) 'LFS の実体が入っていません: town/models/house\.psd' $case.Out
+        }
+        $config = Save-Config $case.Folder (Get-PathConfig (Get-GitSource $case) @($word, 'town/models/')); Assert-Success (Invoke-Checkout $config r p $case.Out)
+        Assert-WorkingFile $case.Out $case.Material (@($word) + @($case.Material.get_Keys() | Where-Object { $_.StartsWith('town/models/') }))
+    }
+}
+
 # LFS を入れていない人が push した物。中身が同じでも git status は変更と出し、いつ出るかは時刻で揺れるので、何個か置く。
 Invoke-Case 'LFS の対象なのに実体のまま commit された物も取得でき、壊れて入れば失敗する' {
     $raw = @(1..5 | ForEach-Object { "town/models/raw$_.psd" }); $text = 'town/models/note.txt'
@@ -477,6 +490,19 @@ Invoke-Case '無い必須・綴りの誤り・種類の違う任意を名指し�
     Assert-PlaceFailure (Get-GitSource $case) $case.Folder $case.Out
     # 任意のパスの大小文字の誤りは、「無い」と答えずに止まる。
     Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig (Get-GitSource $case) @('areas/*') @('areas/Kit/'))) r p $case.Out) '選択の規則.*areas/kit/' $case.Out
+}
+
+Invoke-Case 'submodule を指すパスは、無い物と分けて表示する' {
+    $case = New-GitCase { param($wc) $null = Git $wc @('update-index', '--add', '--cacheinfo', "160000,$('1' * 40),ext/Lib") }
+    Assert ((Git $case.Origin @('ls-tree', 'main', 'ext/Lib')).StartsWith('160000 commit ')) '準備: 取得元に submodule が無い'
+    $source = Get-GitSource $case; $named = 'ext/Lib', 'ext/Lib/', 'ext/Lib/*'
+    $result = Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig $source @('town/audio/') ($named + 'ext/none/' + 'ext/Lib2/'))) r p $case.Out; Assert-Success $result
+    Assert-AbsentNotice $result $named $SubmoduleHead; Assert-AbsentNotice $result @('ext/none/', 'ext/Lib2/')
+    Assert-WorkingFile $case.Out $case.Material @('town/audio/bell.wav')
+    # 必須のパスと、取得できる物が 1 つも無い選択は、今までどおり失敗する。理由だけが分かれる。
+    $other = Join-Path $case.Folder 'other'
+    Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig $source @('town/audio/', 'ext/Lib/'))) r p $other) 'ext/Lib/（取得元に在るが、submodule なので取得しない）' $other
+    Assert-Failure (Invoke-Checkout (Save-Config $case.Folder (Get-OptionalConfig $source @() @('ext/Lib/', 'ext/none/'))) r p $other) '任意の物も含めて.*ext/none/、ext/Lib/（submodule なので取得しない）' $other
 }
 
 Invoke-Case '規則を選択へ読み戻す' {

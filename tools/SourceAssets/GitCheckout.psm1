@@ -144,18 +144,26 @@ function ConvertFrom-SparseRule {
     $selection
 }
 
-# git ls-tree -rz -t の出力を、本体の OID の表と、ファイル・フォルダの名前の集合にする。
+# git ls-tree -rz -t の出力を、本体の OID の表と、ファイル・フォルダ・submodule の名前の集合にする。
 function ConvertFrom-TreeList {
     param([AllowEmptyString()][string]$Text)
     $blobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $folders = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $submodules = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($entry in $Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
         $header, $path = $entry.Split("`t", 2)
         $null, $type, $object = $header.Split(' ')
         if ($type -ceq 'blob') { $blobs.Add($path, $object) }
         elseif ($type -ceq 'tree') { [void]$folders.Add($path) }
+        elseif ($type -ceq 'commit') { [void]$submodules.Add($path) }
     }
-    [pscustomobject]@{ Blobs = $blobs; Files = [Collections.Generic.HashSet[string]]::new($blobs.Keys, [StringComparer]::Ordinal); Folders = $folders }
+    [pscustomobject]@{ Blobs = $blobs; Files = [Collections.Generic.HashSet[string]]::new($blobs.get_Keys(), [StringComparer]::Ordinal); Folders = $folders; Submodules = $submodules }
+}
+
+# 任意のパスが submodule を指す時の表示。無い物と同じ見出しに出すと、綴りの誤りか、まだ無い物に見える。
+function Get-SubmoduleNotice {
+    param([AllowEmptyCollection()][string[]]$Paths)
+    if ($Paths.Count) { '取得元に在るが、submodule なので取得しない（任意）:'; $Paths | ForEach-Object { "  $_" } }
 }
 
 # 一時領域へ取得し、固定した版と、展開されるはずのファイルを返す。
@@ -173,8 +181,8 @@ function Invoke-GitCheckout {
     $commit = (Invoke-Git $Area @('rev-parse', '--verify', "refs/heads/$($Source.Branch)^{commit}") -SearchLimit $SearchLimit).Text.Trim()
     $tree = ConvertFrom-TreeList (Invoke-Git $Area @('ls-tree', '-rz', '-t', $commit) -SearchLimit $SearchLimit).Text
     $blobs = $tree.Blobs; $files = $tree.Files
-    $absent = [Collections.Generic.List[string]]::new()
-    $expected = Get-ExpectedFile $Selection $files $tree.Folders $absent
+    $absent = [Collections.Generic.List[string]]::new(); $skipped = [Collections.Generic.List[string]]::new()
+    $expected = Get-ExpectedFile $Selection $files $tree.Folders $absent $tree.Submodules $skipped
 
     # 取得元に無い任意のパスの規則も書く。後から取得元に足された時に、通常の更新で入る。
     $rules = Get-RuleText $Selection
@@ -191,7 +199,7 @@ function Invoke-GitCheckout {
 
     $expectedBlobs = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($path in $expected) { $expectedBlobs.Add($path, $blobs[$path]) }
-    [pscustomobject]@{ Version = $commit; Files = $expected; Blobs = $expectedBlobs; Absent = $absent; Notices = @() }
+    [pscustomobject]@{ Version = $commit; Files = $expected; Blobs = $expectedBlobs; Absent = $absent; Notices = @(Get-SubmoduleNotice $skipped) }
 }
 
 # 更新の後の差分の表示は、変わった全ファイルの新旧の本体を読み、選択外まで取り寄せる。
@@ -270,8 +278,8 @@ function Get-LfsGapText {
 function Assert-GitCheckout {
     param([Parameter(Mandatory)]$Checkout, [Parameter(Mandatory)][string]$Area, [Parameter(Mandatory)][string]$SearchLimit)
     $form = '(?m)\Aversion https://(?:git-lfs\.github\.com|hawser\.github\.com)/spec/(?=[\s\S]*?^oid sha256:(?<oid>[0-9a-f]{64})\r?$)(?=[\s\S]*?^size (?<size>\d+)\r?$)'
-    $pointers = Get-LfsPointer $Checkout.Blobs.Values $Area $form
-    $broken = @($Checkout.Blobs.Keys | Where-Object { $pointer = $pointers[$Checkout.Blobs[$_]]; $pointer -and -not (Test-LfsBody ([IO.Path]::Combine($Area, $_)) $pointer) })
+    $pointers = Get-LfsPointer $Checkout.Blobs.get_Values() $Area $form
+    $broken = @($Checkout.Blobs.get_Keys() | Where-Object { $pointer = $pointers[$Checkout.Blobs[$_]]; $pointer -and -not (Test-LfsBody ([IO.Path]::Combine($Area, $_)) $pointer) })
     if ($broken.Count) { throw (Get-LfsGapText $broken) }
     $read = { param([string[]]$Options) (Invoke-Git $Area ($Options + @('status', '--porcelain', '-z', '--untracked-files=all')) -SearchLimit $SearchLimit).Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries) }
     $changes = @(& $read @())
@@ -375,10 +383,10 @@ function Get-GitUpdate {
     }
     $commit = (Read-Git $Root @('rev-parse', '--verify', 'HEAD^{commit}')).Text.Trim()
     $tree = ConvertFrom-TreeList (Read-Git $Root @('ls-tree', '-rz', '-t', $commit)).Text
-    $absent = [Collections.Generic.List[string]]::new()
-    $expected = [Collections.Generic.HashSet[string]]::new((Get-ExpectedFile $Selection $tree.Files $tree.Folders $absent), [StringComparer]::Ordinal)
+    $absent = [Collections.Generic.List[string]]::new(); $skipped = [Collections.Generic.List[string]]::new()
+    $expected = [Collections.Generic.HashSet[string]]::new((Get-ExpectedFile $Selection $tree.Files $tree.Folders $absent $tree.Submodules $skipped), [StringComparer]::Ordinal)
 
-    $paths = [string[]]$index.Keys
+    $paths = [string[]]$index.get_Keys()
     $shown = @($paths | Where-Object { -not $index[$_].Hidden })
     $hidden = @($paths | Where-Object { $index[$_].Hidden })
     $before = Get-RuleMatch $Root $Admin $current $paths
@@ -409,7 +417,7 @@ function Get-GitUpdate {
     }
     [pscustomobject]@{
         Root = $Root; Admin = $Admin; Version = $commit; Needed = $needed; Current = $current; First = $first; Next = $next
-        Added = [string[]]$add; Absent = $absent; Index = $index; Covered = $wider
+        Added = [string[]]$add; Absent = $absent; Skipped = $skipped; Index = $index; Covered = $wider
         # 足す範囲に在って、commit 済みなのに skip-worktree が無い物。手で置いた物か、手元で消した物である。
         Placed = [string[]]@($shown | Where-Object { $wider.Contains($_) -and -not $before.Contains($_) -and $tree.Files.Contains($_) })
         Changes = Get-GitChange $Root
@@ -439,8 +447,8 @@ function Get-LfsTarget {
         if (Test-LfsPointer $file $pointer) { $states[$path] = 'Pointer' }
         elseif ($Certain.Contains($path)) { $states[$path] = (Test-LfsBody $file $pointer) ? 'Body' : 'Other' }
     }
-    if (-not $states.Count) { return , $targets }
-    $fields = (Read-Git $Update.Root @('check-attr', '-z', '--stdin', '--cached', 'filter') -InputBytes (ConvertTo-NulInput $states.Keys)).Text.Split([char]0)
+    if (-not $states.get_Count()) { return , $targets }
+    $fields = (Read-Git $Update.Root @('check-attr', '-z', '--stdin', '--cached', 'filter') -InputBytes (ConvertTo-NulInput $states.get_Keys())).Text.Split([char]0)
     for ($i = 0; $i + 2 -lt $fields.Count; $i += 3) { if ($fields[$i + 2] -ceq 'lfs') { $targets[$fields[$i]] = $states[$fields[$i]] } }
     , $targets
 }
@@ -476,13 +484,13 @@ function Assert-GitUpdate {
         $staged = $Update.Changes.ContainsKey($path) -and $Update.Changes[$path][0] -cne ' '
         $blocked[$path] = "手元で消した事になっている。受け取るなら 1 つ目を、消すなら 2 つ目を実行してから、もう一度 update を実行してください。$($staged ? 'git add した中身が残っています。2 つ目は、それも消します。' : '')`n    $(Get-PathCommand Restore $root $path)`n    $(Get-PathCommand Remove $root $path)"
     }
-    if ($blocked.Count) {
+    if ($blocked.get_Count()) {
         # 戻すコマンドは、本体をまだ持っていないと、取り寄せた直後に読めずに失敗し、ファイルだけを消す（Git 2.56.1）。
         # 案内する物の本体を先に取り寄せておく。届かない時も、止まる理由は変わらない。
-        $objects = -join @($blocked.Keys | Select-Object -First 10 | Where-Object { $Update.Index.ContainsKey($_) } | ForEach-Object { "$($Update.Index[$_].Object)`n" })
+        $objects = -join @($blocked.get_Keys() | Select-Object -First 10 | Where-Object { $Update.Index.ContainsKey($_) } | ForEach-Object { "$($Update.Index[$_].Object)`n" })
         if ($objects) { try { $null = Read-Git $root @('cat-file', '--batch-check') -InputBytes ([Text.Encoding]::ASCII.GetBytes($objects)) } catch { Write-Verbose $_.Exception.Message } }
-        throw (@("足す位置に、手元の物が在ります（$($blocked.Count) か所）。") + @($blocked.Keys | Select-Object -First 10 | ForEach-Object { "  $_ : $($blocked[$_])" }) +
-            @(if ($blocked.Count -gt 10) { "  ほか $($blocked.Count - 10) か所" }) -join "`n")
+        throw (@("足す位置に、手元の物が在ります（$($blocked.get_Count()) か所）。") + @($blocked.get_Keys() | Select-Object -First 10 | ForEach-Object { "  $_ : $($blocked[$_])" }) +
+            @(if ($blocked.get_Count() -gt 10) { "  ほか $($blocked.get_Count() - 10) か所" }) -join "`n")
     }
     # 長いパスは、失敗した後に設定を直しても入らないので、書く前に止める。Windows の上限は、ファイル 259 文字、フォルダ 247 文字。
     # Git は global の false を local の true より優先し、git config --get の答えと食い違うので、値を全部見る。
@@ -517,7 +525,7 @@ function Invoke-GitUpdate {
     # 足す物が無くなって成功に見える。
     $added = [Collections.Generic.HashSet[string]]::new([string[]]$Update.Added, [StringComparer]::Ordinal)
     $lfs = Get-LfsTarget $Update @($Update.Covered | Where-Object { -not $Update.Index[$_].Hidden -or $added.Contains($_) }) $added
-    $broken = @($lfs.Keys | Where-Object { $lfs[$_] -ceq 'Pointer' })
+    $broken = @($lfs.get_Keys() | Where-Object { $lfs[$_] -ceq 'Pointer' })
     # 今回足した物は、まだ編集されていない。LFS の pointer なら実体と同じ事、ほかは登録した中身と同じ事を確かめる。
     $different = [Collections.Generic.HashSet[string]]::new([string[]]@(Select-GitDifference $root $changes @($Update.Added | Where-Object { -not $lfs.ContainsKey($_) })), [StringComparer]::Ordinal)
     $wrong = @($Update.Added | Where-Object {
@@ -531,7 +539,7 @@ function Invoke-GitUpdate {
             @($broken | Select-Object -First 10 | ForEach-Object { "    $(Get-PathCommand Fill $root $_)" }) -join "`n")
     }
     [pscustomobject]@{
-        Version = $Update.Version; Widened = $Update.Needed; Added = $Update.Added; Absent = $Update.Absent; Notices = @()
+        Version = $Update.Version; Widened = $Update.Needed; Added = $Update.Added; Absent = $Update.Absent; Notices = @(Get-SubmoduleNotice $Update.Skipped)
         Leftover = @($Update.Leftover | Where-Object { [IO.File]::Exists([IO.Path]::Combine($root, $_)) })
     }
 }

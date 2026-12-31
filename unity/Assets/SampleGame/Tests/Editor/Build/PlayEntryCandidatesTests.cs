@@ -401,6 +401,31 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public async Task UnresolvedPin_HasNoCandidate_AndBuiltIsBlocked_ThoughAnOlderInstallIsUsable()
+        {
+            var older = await InstallAsync("rev-older", "spring-full", "Full", "Full");
+            var control = SelectPinned(PinFile("spring-full", "rev-older", older.ManifestSha256));
+            Assert.That(control.Candidate!.Revision, Is.EqualTo("rev-older"), "対照: この install は候補になれる");
+
+            const string reason = "no content is recorded for commit abc. Check CI, then sync again.";
+            var selection = SelectPinned(PinFile("{\"version\":2,\"unresolved\":\"" + reason + "\",\"pins\":[]}"));
+            Assert.That(selection.Candidate, Is.Null, "合う版が不明な時に、使える旧い install を候補にしない");
+            Assert.That(selection.Failure, Does.Contain(reason));
+
+            var plan = PlayEntryDecision.Decide(new PlayEntryFacts
+            {
+                RunPurpose = SampleGameBuildPurposes.SpringFull.Name,
+                Route = PlayEntryRoute.Built,
+                IsFastMode = true,
+                SourceEnvironment = PurposeLaunchSettings.PlayAs(SampleGameBuildPurposes.SpringFull).PlacedEnvironment,
+                Candidate = selection.Candidate,
+                CandidateFailure = selection.Failure,
+            });
+            Assert.That((plan.Action, plan.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
+            Assert.That(plan.Reason, Does.Contain(reason));
+        }
+
+        [Test]
         public async Task PinForAnotherContentSetOnly_IsTheSameAsNoPin()
         {
             var older = await InstallAsync("rev-older", "spring-full", "Full", "Full");
