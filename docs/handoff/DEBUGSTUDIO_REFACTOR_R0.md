@@ -5,17 +5,17 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: Phase B 完了。外部実装レビュー第 3 巡の指摘に対応済み。発見 C 着手待ち
+- status: 発見 C の構造・契約レビューで AC6 の変更範囲違反を確認。Phase B へ差し戻し
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
-- implementation head commit: この票を含む commit
+- implementation head commit: 2568375637cea7ae9474f2f83c15956b9052e7fc
 - A3 凍結記録: 2026-12-31（JST）、owner（依頼者）がレビュー対応後の凍結を指示した。対象は revision 4。第 2 巡のレビュー対象 `3099a16b2edf8d6272c234c27db5aad13b0430b3` で前巡の 5 件が解消され、阻害指摘がないことを確認した。凍結版には §5.4 の R4 向け設計入力を含む。
 - risk: normal。R0 の変更は設計と現況の記述だけ。プロジェクト参照、コード、所有者を動かさない。
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
 - B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C の evidence bundle と取得案内は未生成。§5 に従い Windows のローカル担当が承認済み Artifact Storage で stage し、既存の非公開引継ぎ先で次担当に案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の発見 C 担当。起動指示と PR #411 の状態欄で渡された commit をクリーンな作業ツリーの HEAD と照合する。照合が成立したら、凍結版の本書・全体計画と、固定した implementation base から head までの完全差分を読み、README から §2 の AC1〜6 の根拠をたどれるか、§4 の変更範囲かを確認する。食い違う入力では停止し、凍結条件の変更を要する所見は Phase A、許可範囲で直せる所見は Phase B へ戻す。文書の照合に Unity 起動、通信先への接続、資格情報は不要。収束後の判定 C は別セッションに引き継ぎ、正式な証拠の取得・閲覧確認は §5 のローカル担当が行う。
+- 引継ぎ票: 次は DS-R0 の Phase B 修正担当。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。§7 の AC6 の指摘を revision 4 の範囲内で修正し、機械検査の後に修正後の implementation head を固定して発見 C へ返す。凍結範囲の変更が必要になった場合は Phase A に戻す。文書の照合に Unity 起動、通信先への接続、資格情報は不要。構造・契約レビューの収束後、判定 C と正式な証拠の取得・閲覧確認は §5 の Windows ローカル担当が別セッションで行う。
 
 ## 1. 目的と範囲
 
@@ -228,7 +228,27 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 
 ## 7. Phase C（全回帰ゲートは流さない）
 
-- 発見 C: 未実施
+- 発見 C: OpenAI GPT-6（Codex）が Cloud で構造・契約を静的に照合。revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd` と、implementation base `b1a69bc42ad951b4ab057ea510b261486b9b90b9` から §0 の implementation head までの完全差分を使用。開始時のレビュー用 worktree はクリーンで、HEAD は PR #411 の head と状態欄の引継ぎ commit に一致した。
+- 構造: 差分は文書 4 件、439 行追加。製品コード、テスト、プロジェクト参照、XAML、CI の差分はゼロ。現況案内・全体計画・引継ぎの責務分担は妥当。Phase B が編集した箇所の範囲に下記の阻害指摘がある。
+
+| 条件 | 固定基準版との照合 |
+|---|---|
+| AC1 | solution の 7 製品・5 テスト、直接参照、Linux フィルターと Windows 対象、friend 指定と internal router の利用が README と整合。 |
+| AC2 | 6 ID と固定の一覧順、XAML のテンプレートと 2 枠の埋込み表示、接続バー、XML の集合比較・復元・既定配置への復帰が整合。 |
+| AC3 | 手動・自動待受、接続前のリセットと切断、Log / Telemetry の 2 段の同期通知から自動保存への到達と例外経路、Welcome の属性反映順、CLI の読取りと共有期限、2 種類の Close と解放順が整合。 |
+| AC4 | Telemetry の 3 型の依存・共有インスタンス・利用先、属性 Store の境界、既存テストと未検査項目が整合。 |
+| AC5 | 下段の別表示の例で、現行の固定配線と、登録・共有値の写し・既存配置の補完・通知隔離・解放を担う R4 の提案を追える。提案の参照方向は凍結版の全体計画 §2〜§4 と整合。 |
+| AC6 | README の相対リンクは追跡済み。`git diff --name-status <base> <head>` で文書 4 件、`git diff --check <base> <head>` は通過。Cloud での `pwsh tools/docs-audit.ps1` はエラー 0、変更範囲外の既存警告 7 件。`pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告 0。Phase B の編集範囲には違反がある。 |
+
+**阻害指摘（AC6、凍結版 §3 の責務マップ・§4 の手順 3）**
+
+凍結版は `docs/README.md` を A のみに割り当て、全体計画を A の成果物、ツール直下の現況案内を B の成果物としている。`e421e407` から `25683756` の差分では、`docs/README.md` の索引段落と `DEBUGSTUDIO_REFACTOR_PROGRAM.md` §3 の表示責任、§5 の #409 と DS-R2 の照合先が変更されている。§2 に例外承認の記録はない。外部レビュー第 4 巡は文書 4 件の集合を根拠に範囲内としたが、凍結版には工程ごとの編集範囲もある。[凍結版 §4](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e421e4070c552ca9aa11ec0069dd8bae35f490dd/docs/handoff/DEBUGSTUDIO_REFACTOR_R0.md#4-凍結後の実施手順) · [凍結後の差分](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/compare/e421e4070c552ca9aa11ec0069dd8bae35f490dd...2568375637cea7ae9474f2f83c15956b9052e7fc) · [外部レビュー第 4 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411#pullrequestreview-6578112008)
+
+Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドック枠数の現況は README に、#409 と保存ログ診断計画の照合は DS-R2 向け入力として HANDOFF に残す。索引の該当段落も凍結版との差分を解消する。公開索引の進捗表現の更新を本スライスに残す必要がある場合は、Phase A へ戻し、owner の承認を新 revision に記録してから進める。製品実装の修正は対象外。
+
+外部レビュー第 3 巡の 6 件は、Telemetry の検査範囲、索引の進捗文、枠追加時の復元と固定テスト、CLI の比較・診断、ステータスバーの枠数、#409 のマージと R2 の照合先をそれぞれ確認した。README の 4 件は基準版のソース・テストと一致。索引の修正と、ステータスバー・#409 の全体計画側の修正は上記の範囲違反に当たる。#409 の App / Client への差分はゼロで、固定基準版の CLI 説明は維持できる。[外部レビュー第 3 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411#pullrequestreview-6577719679)
+
+- 検証担当への引渡し: 判定 C は修正後の発見 C が収束してから実施する。今回の Cloud 機械検査は静的レビューの確認であり、正式な判定用の evidence bundle と取得案内は未生成。判定・証拠取得と別セッションでの閲覧確認は §5 のローカル担当が行う。WPF、.NET テスト、Unity は未実行。
 - 判定 C: 未実施
 
 ## 8. Phase C'
