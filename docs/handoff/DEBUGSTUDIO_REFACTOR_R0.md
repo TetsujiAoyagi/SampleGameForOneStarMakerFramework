@@ -5,17 +5,17 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: Phase A 完了。A3 revision 4、凍結済み。Phase B 着手待ち
+- status: Phase B 完了。発見 C 着手待ち
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-31（JST）、owner（依頼者）がレビュー対応後の凍結を指示した。対象は revision 4。第 2 巡のレビュー対象 `3099a16b2edf8d6272c234c27db5aad13b0430b3` で前巡の 5 件が解消され、阻害指摘がないことを確認した。凍結版には §5.4 の R4 向け設計入力を含む。
 - risk: normal。R0 の変更は設計と現況の記述だけ。プロジェクト参照、コード、所有者を動かさない。
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
-- B result / evidence bundle: 未生成。受渡しが必要になったらローカルの各担当が既存の非公開引継ぎ先で次担当へ案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の Phase B 担当。受け取った凍結 commit と作業ツリーの HEAD・PR 状態欄を照合し、§4 に従って固定基準版を再確認し、`tools/DebugStudio/README.md` に現況案内を書く。照合に失敗した場合や基準版からの変化で結論が変わる場合は止めて Phase A に戻す。Cloud で読取り可能。Unity 起動、通信先への接続、資格情報は不要。
+- B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C の evidence bundle と取得案内は未生成。§5 に従い Windows のローカル担当が承認済み Artifact Storage で stage し、既存の非公開引継ぎ先で次担当に案内する。C' blind bundle は省略のため未生成。
+- 引継ぎ票: 次は DS-R0 の発見 C 担当。起動指示と PR #411 の状態欄で渡された commit をクリーンな作業ツリーの HEAD と照合する。照合が成立したら、凍結版の本書・全体計画と、固定した implementation base から head までの完全差分を読み、README から §2 の AC1〜6 の根拠をたどれるか、§4 の変更範囲かを確認する。食い違う入力では停止し、凍結条件の変更を要する所見は Phase A、許可範囲で直せる所見は Phase B へ戻す。文書の照合に Unity 起動、通信先への接続、資格情報は不要。収束後の判定 C は別セッションに引き継ぎ、正式な証拠の取得・閲覧確認は §5 のローカル担当が行う。
 
 ## 1. 目的と範囲
 
@@ -212,7 +212,11 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 
 ## 6. Phase B
 
-未実施。動作確認は対象なし。
+- 担当: OpenAI GPT-6（Codex）。固定基準版と凍結版の DebugStudio ソースを照合し、[現況案内](../../tools/DebugStudio/README.md) を追加した。Phase B の差分は README と本書の §0・§6。
+- AC1〜4 の B 照合では、7 製品と 5 テスト、6 枠の定義・表示・XML の復元、起動と終了、受信後の 2 段の同期通知と Welcome の順序、最初の Telemetry 3 型の利用先と既存テストを確認した。
+- AC5 は短期履歴を別の並びで下段に出す例を照合した。現行の固定引数・定義・辞書・購読解放の変更箇所を README に記載した。全体計画 §2〜§4 では、新しい表示が App から渡された読み取り経路を使って表示用の値を作り、旧 XML への枠の補完、通知の隔離、解放を R4 の入口で扱うことを確認した。README から全体計画へは公開文書の方針に沿って作業台の索引を経由する。
+- AC6 の B 機械検査は `git diff --check`（implementation base からの全差分も確認）、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` が通過。文書監査はエラー 0、変更範囲外の既存警告 7 件。契約監査はエラー・警告とも 0 件。
+- 凍結条件に影響する差異はなく、Phase A への差し戻しは不要。動作確認は対象なし。Windows の WPF、.NET テスト、Unity は未実行。発見 C と判定 C はこれから行う。Cloud では `workflow-task.ps1` の Windows ストアに接続できず（`store-root-unavailable`）、task 開始のストア記録と正式な判定用証拠の取得はローカル担当へ引き継ぐ。
 
 ## 7. Phase C（全回帰ゲートは流さない）
 
