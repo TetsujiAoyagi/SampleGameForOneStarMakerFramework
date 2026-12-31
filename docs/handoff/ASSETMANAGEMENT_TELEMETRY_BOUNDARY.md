@@ -1,11 +1,11 @@
-# AssetManagement から計測・更新への依存を外す（Phase A 初稿）
+# AssetManagement から計測・更新への依存を外す（Phase A 統合案）
 
 本文の印: **[確認]** は固定 base のコードで確かめた事実、**[試行]** はリポジトリ外の写しで試した結果、**[前提]** は PR 402 が未凍結なので変わり得る前提、**[推測]** は確かめていない見込み。
 
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A0/A1 初稿。A2 未実施、未凍結）
+- status: `A`（A3 統合案 revision 2。A2 実施済み、未凍結）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: 未固定
@@ -16,7 +16,7 @@
 - harvest to: Architecture 27（依存の境界）、28（計測の発行元）、04（起動の配線）、`unity/Assets/README.md`（フォルダ一覧）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 上位計画: [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。起点は [PR 402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の [BUILDSYSTEM_STANDALONE_ENTRY revision 6 §4 段 0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)（以下「402 の計画」）
-- 引継ぎ票: 次は Phase A の A2（目的、代替構成、アーキテクチャの 3 件）。全節を読む。Unity の権限は不要。停止規則は、A2・A3 と owner の凍結の前に Phase B に入らないこと。目的レビューには §1 の目的と利用者の原文だけを渡す
+- 引継ぎ票: 次は owner の凍結判断。その前に Windows 担当が、固定 base での P 検査の事前確認（§5）と実機の所要の見積りを行う。停止規則は、owner の凍結の前に Phase B に入らないこと
 
 ## 1. 目的と対象外（A0）
 
@@ -38,7 +38,7 @@
 
 **[確認]** 接続する側の現状。
 
-- 保持数の sampler は `FrameworkServiceSet.RegisterAssetRetention` が作る。呼ぶのは `AbstractApplicationInitializer` の 483 行で、`SceneDirector` を結んだ後、最初の Scene より前。
+- 保持数の sampler は `FrameworkServiceSet.RegisterAssetRetention` が作る。呼ぶのは `AbstractApplicationInitializer` の 483 行で、`SceneDirector` を結んだ後、`SceneDirector` が扱う最初の Scene より前。Content Directory の起動では、UICommon の Scene をこれより先（390 行）に読む。
 - Scene の load の計測は、AssetManagement が自分で `AppTelemetry` を読んで始める。区間の途中の印は `IContentDirectoryBackend.LoadSceneAsync` の引数で `ContentDirectorySession`（連携部分）へ渡す。
 - 製品で `AssetManagement` を作るのは `AbstractApplicationInitializer` の 274 行だけ。
 - `ContentDirectorySession` の `using OneStarMaker.Runtime.Telemetry` は、型を使っていない。
@@ -58,9 +58,9 @@
 
 - X6a は入力と逆引きだけを扱い、U-A を使わない。本スライスは X6a と**並行できる**。U-A の P 検査（Unity 同梱のコンパイラで集合だけをコンパイルする検査）は本スライスが担当する。
 - 手順 C（C1 起動、C2 登録、C3 asmdef）の**開始前に本スライスを完了する**。
-- C の開始前に、両方を統合した base で、U-A と U-B の P、U-A の public 経路、併用時の非退行を再確認する。実施する担当は 402 の計画に書かれていない。本書では、本スライスと X6a のうち後から入る側が行う案とする。U-A の public 経路の証拠に使う既存 test（公開 API だけを使う物）の列挙は未実施で、A3 までに行う。
+- C の開始前に、両方を統合した base で、U-A と U-B の P、U-A の public 経路、併用時の非退行を再確認する。実施する担当は 402 の計画に書かれていない。本書では、本スライスと X6a のうち後から入る側が行う案とする。**[確認]** 公開 API だけで AssetManagement の load から解放までを通す既存 test は見つからない（`Tests/AssetManagement` は internal の constructor に偽の backend を渡し、Content Directory の test は internal の `InstallContentDirectory` を使う）。そこで C の開始前は、internal の口を通る既存 test で非退行を見る。公開 API だけの経路の証拠は、単独の test assembly を作る C3 で初めて取る。402 の計画は C の開始前に「U-A の public 経路」の再確認を求めているので、この読み替えを 402 側の本文にも反映する必要がある（未反映）。
 
-**[確認]** 固定 base でも、X6a が触る Materialization の一般部分と Selection の 29 ファイルは `OneStarMaker.Runtime` の型を 1 つも参照せず、本スライスが変えるファイルとも重ならない。並行できるという判断と合う。
+**[確認]** 固定 base でも、X6a が触る 29 ファイル（Selection の `.cs` 全 23 件と、Materialization のうち `AssetDatabaseGateway`、`AssetDependencySnapshotBuilder`、`BuildDependencySnapshot`、`BuildMaterializationAbsence`、`BuildMaterializationIssue`、`BuildMaterializationSnapshot`）は `OneStarMaker.Runtime` の型を 1 つも参照せず、本スライスが変えるファイルとも重ならない。並行できるという判断と合う。
 
 | [前提] | 変わった時の影響 |
 |---|---|
@@ -78,8 +78,8 @@
 **不変条件**
 
 - **I1 単独の集合は、計測・更新を含む OSM の他の部分を参照しない。** 崩れる経路: 条件付きコンパイルの中の参照。`using` なしでも親の namespace から解決される参照（文字列検索では漏れる）。検査に OSM 全体の DLL を渡すこと。集合からファイルを外して通すこと。
-- **I2 OSM で使う時、計測が欠けず、意味も変わらない。** 崩れる経路: 起動での接続漏れ（未接続は正常な状態なので黙って欠ける）。終了時刻を gate の返却後に採ること。Off の間に時計や連番を使うこと。区間の途中で Off になった行の扱い。
-- **I3 計測が load の結果と資源の寿命を変えない。** 崩れる経路: 終了時の計測の例外で gate を返さないこと。sampler が AssetManagement の解放後に動くこと。
+- **I2 OSM で使う時、計測が欠けず、意味も変わらない。** 崩れる経路: 起動での接続漏れ（未接続は正常な状態なので黙って欠ける）。UICommon の load より後に接続すること。`LoadSceneAsync` の引数の型を port だけ変え、`ContentDirectorySession` が古い型のまま残ること（port の既定実装が観測を捨て、native の区間だけが黙って欠ける）。終了時刻を gate の返却後に採ること。Off の間に時計や連番を使うこと。区間の途中で Off になった行の扱い。
+- **I3 計測が load の結果と資源の寿命を変えない。** 崩れる経路: どの通知の例外も load の結果に届くこと。例えば native の成功後の通知が投げると、読み終えた Scene の token を返す所が無くなり、後の close が `ResourcesInUse` で失敗する。終了の通知が投げると、台帳に入った Scene の handle が呼出側に届かない。gate を返さないこと。sampler が AssetManagement の解放後に動くこと。
 
 探索した境界は、U-A の 42 ファイル、その 4 ファイルの全呼出元、起動と終了の処理、関係する test。未確認は、Unity の実コンパイル、DebugStudio 側の読み手への影響（行の形は変えないので影響なしと **[推測]**）。
 
@@ -92,20 +92,20 @@
 
 | AC | 条件 | 検証する条件 |
 |---|---|---|
-| AC1 | U-A の全ファイルが、Unity 同梱のコンパイラで OSM の DLL なしに成功する。Editor、Player、幅の測定用 Player の 3 つの define で行う。不合格例: OSM の型の参照を 1 つ `#if UNITY_EDITOR` 内に戻すと Editor の検査が失敗する | I1 |
-| AC2 | Scene の load の 4 つの終わり方（Completed、AlreadyLoaded、Canceled、Failed）で、行の数・名前・stage・成否・待ちと native の区間が変更前の test の期待と一致する。Off では時計を読まず、連番も進めない | I2 |
+| AC1 | U-A の 3 フォルダの全 `.cs` が、Unity 同梱のコンパイラで OSM の DLL なしに成功する。Editor、Player、幅の測定用 Player の 3 つの define で行う。検査の script は tracked にし、誰でも再実行できる。不合格例: OSM の型の参照を 1 つ `#if UNITY_EDITOR` 内に戻すと、Player は成功し Editor は失敗する | I1 |
+| AC2 | Scene の load の 4 つの終わり方（Completed、AlreadyLoaded、Canceled、Failed）で、行の数・名前・stage・成否・待ちと native の区間が変更前の test の期待と一致する。Off では時計を読まず、連番も進めない。開始から終了までの観測点で 1 度でも Off なら、Summary に戻して終えても 0 行。Off で始めて途中で Summary にしても 0 行 | I2 |
 | AC3 | 保持数の採取の間隔、Off からの復帰、再発行、明細の行が変更前の test の期待と一致し、Dispose の後は採らない | I2、I3 |
-| AC4 | 起動処理が作った AssetManagement で Scene を load すると `ContentSceneLoad` が 1 行出る。サービス集合に登録した sampler から `AssetRetention` が出る。不合格例: 接続を 1 行消しても他の test が全て通る状態 | I2、S2 |
-| AC5 | 計測を接続しない場合、計測が Summary でも `ContentSceneLoad` は 0 行で、load・AlreadyLoaded・取消・close の結果と native の呼出数が、接続した場合と同じ | S1、I3 |
-| AC6 | 終了の通知は gate を返す前、行の発行は返した後。終了の通知が例外を投げても gate は返り、次の load が始まる | I2、I3 |
-| AC7 | 実際の Editor Play で `ContentSceneLoad` と `AssetRetention` が保存され、起動処理からの接続が通しで動く | S2 |
-| AC8 | asmdef と friend の差分が 0。公開 API の差分が 0。`Runtime/AssetTelemetry` を参照するのは Bootstrap だけ | I1 |
+| AC4 | 起動処理が作った AssetManagement で Scene を load すると `ContentSceneLoad` が 1 行出る。起動処理が保持数の登録を 1 回呼び、サービス集合に登録した sampler から `AssetRetention` が出る。不合格例: どちらかの接続を消しても test が全て通る状態 | I2、S2 |
+| AC5 | 計測を接続しない場合、計測が Summary でも `ContentSceneLoad` は 0 行で警告も出ず、load・AlreadyLoaded・取消・close の結果と native の呼出数が、接続した場合と同じ | S1、I3 |
+| AC6 | (a) 終了の通知 `Ended` は gate を返す前、完了の通知 `Completed` と行の発行は返した後。所要は `Ended` の時点の値で、その後に時計が進んでも変わらない。(b) 6 つの呼出（開始、gate の取得、native の開始、native の終わり、`Ended`、`Completed`）のどれが例外を投げても、load の結果・元の例外・台帳・close の結果は、投げない場合と同じ。合格例: 投げても 1 本目は handle を返し、2 本目が始まり、close も成功する。不合格例: 2 本目は始まるが、1 本目が通知の例外で終わる | I2、I3 |
+| AC7 | 実際の Editor Play で `ContentSceneLoad` と `AssetRetention` が保存され、起動処理からの接続が通しで動く。今回の session に `ContentSceneLoad` の Completed が 1 行以上あり、その**全行**に待ち・native の開始・native の所要がある（値の 0 は認める） | S2 |
+| AC8 | asmdef と friend の差分が 0。公開 API の差分が 0。`Scripts/Runtime` の製品コードの中で `Runtime/AssetTelemetry` の型を参照するのは Bootstrap だけ（test の参照は数えない） | I1 |
 
 ### ここでは答えない問い
 
 | 問い | 所有 |
 |---|---|
-| 単独の asmdef と、越える internal の扱い | asmdef 分割スライス（402 の計画の C3、**[前提]**） |
+| 単独の asmdef と、越える internal の扱い（本スライスの口が 1 件加わる）、公開 API だけを使う単独の test | asmdef 分割スライス（402 の計画の C3、**[前提]**） |
 | 別プロジェクトで AssetManagement を単独で使えるか | program §5.2 段階 4 |
 | BuildSystem の公開入力 | X6a |
 
@@ -120,9 +120,17 @@
 
 **単独の利用者に、計測を受け取る口は公開しない。** 口の interface、結果の enum、受け取る側を渡す constructor は internal のままにする。402 の計画の「U-A 単独と併用時の観測を確認」は、単独では計測なしで動くこと、併用では今と同じ計測が出ることとして確かめる（AC5、AC2〜AC4）。公開が要るようになれば、公開 API と互換の契約を伴うので別スライスで扱う。
 
+この決定の範囲では、単独の利用者は Scene の load の計測も保持数も見られない（`CaptureRetention` も internal のまま）。C3 で asmdef を分けると、口は `IContentDirectoryBackend` と同じく「越える internal」になる。
+
+### 本スライスで言えること・残る危険
+
+- 言えるのは、同じ asmdef の中のフォルダの集合が型として閉じることまで。「AssetManagement を単独で使える」とは言わない。それは C3 と program §5.2 段階 4 が示す。
+- C3 までは Unity のコンパイルが I1 の退行を止めない。P 検査の script を tracked にし、同じファイルを触る C1・C2 の判定でも実行することで検出する。CI には Unity が無いので、次の P 検査までの間の退行は検出されない。凍結はこの危険の受容を含む。
+
 ### 未決事項（凍結前に依頼者が決める）
 
 - **AC7 の実機 2 本の実行と時間の上限。** §5 の費用の欄。
+- **凍結そのもの。** C3 までの間、P 検査を実行しない期間は I1 の退行を検出できない、という危険の受容を含む。
 
 ## 3. 責務マップ
 
@@ -130,10 +138,11 @@
 
 | ファイル | 責務と変更理由 | 所有・依存 | 行数 |
 |---|---|---|---|
-| 新規 `AssetManagement/Internal/IContentSceneLoadObserver.cs` | Scene の load の区間を外へ知らせる口。結果の enum を含む。load の区間が変わる時だけ変わる | 依存なし。internal | 0 → 約 40 |
-| `AssetManagement/AssetManagement.cs` | 受け取る側を constructor で 1 度だけ受け、保持する | App。口だけに依存 | 598 → 約 607 |
-| `AssetManagement/AssetManagement.ContentDirectory.cs` | 区間の各点で口を呼ぶ。時刻・stage の文字列・計測の有無を知らない。test 用の時計の入口は消す | 同上 | 301 → 約 283 |
-| `AssetManagement/Internal/IContentDirectoryBackend.cs` | 引数の型を probe から口へ替える | 同上 | 76（同じ） |
+| 新規 `AssetManagement/Internal/IContentSceneLoadObserver.cs` | 区間を外へ知らせる口。下の 2 つの interface と結果の enum。load の区間が変わる時だけ変わる | 依存なし。internal | 0 → 約 45 |
+| 新規 `AssetManagement/Internal/GuardedContentSceneLoadObservation.cs` | 観測の例外を load に届かせない包み。例外を `Debug.LogException` で 1 度だけ出し、その load の観測をやめる | load 1 件。口だけに依存 | 0 → 約 60 |
+| `AssetManagement/AssetManagement.cs` | 受け取る側を constructor で 1 度だけ受け、保持する | App。口だけに依存 | 598 → 約 610 |
+| `AssetManagement/AssetManagement.ContentDirectory.cs` | 区間の各点で包みを呼ぶ。時刻・stage の文字列・計測の有無を知らない。test 用の時計の入口は消す | 同上 | 301 → 約 283 |
+| `AssetManagement/Internal/IContentDirectoryBackend.cs` | 引数の型を probe から `IContentSceneLoadObservation?` へ替える | 同上 | 76（同じ） |
 | 新規 `AssetTelemetry/ContentSceneLoadObserver.cs` | 計測が有効な時だけ load 1 件の計測を始める。時計を受け取れる | App。AssetManagement の口、Foundation、Runtime.Telemetry | 0 → 約 35 |
 | 移動 `AssetTelemetry/ContentSceneLoadProbe.cs` | 1 件の区間を持ち、gate の返却後に行を発行する。結果を今の stage の文字列に写す | load 1 件 | 74 → 約 85 |
 | 移動 `AssetTelemetry/AssetRetentionSampler.cs` | 採取の間隔と Update への登録。中身は変えない | `FrameworkServiceSet` が所有 | 95（同じ） |
@@ -141,6 +150,38 @@
 | `BuildContent/ContentDirectorySession.cs` | 引数の型の変更と、使っていない `using` の削除だけ | 連携部分 | 1 行減 |
 | `Bootstrap/AbstractApplicationInitializer.cs` | 274 行の生成で受け取る側を渡す | 配線 | 1 行変更 |
 | `Bootstrap/FrameworkServiceSet.cs` | 参照先の namespace だけ | 配線 | 同じ |
+| 新規 `tools/unit-closure.ps1` | P 検査。集合・参照・define を固定し、結果を保存する。製品には入らない | 実行 1 回 | 0 → 約 120 |
+
+test の変更（`unity/Assets/OneStarMaker/Tests/` から）:
+
+| ファイル | 変更 | 行数 |
+|---|---|---|
+| `Scene/ContentDirectorySessionTests.SceneLoadProbe.cs` | 観測を渡す形へ変更。途中の Off の 1 件を追加 | 399 → 約 450 |
+| `Scene/SceneTelemetryAssemblyBoundaryTests.cs` | 位置の表の更新 | 234 → 約 240 |
+| `AssetManagement/AssetRetentionTests.cs` | `using` だけ | 292（同じ） |
+| 新規 `AssetManagement/ContentSceneLoadObserverTests.cs` | AC5・AC6 | 0 → 約 260 |
+| `Bootstrap/BeforeSceneLoadServiceStagingTests.cs` | 起動での Scene の接続の 1 件 | 585 → 約 625 |
+| `Bootstrap/FrameworkServiceSetTests.cs` | 保持数の登録と発行の 2 件 | 36 → 約 110 |
+
+### 口の形
+
+```csharp
+internal interface IContentSceneLoadObserver { IContentSceneLoadObservation? Begin(); }  // App に 1 つ。null は「この load は計測しない」
+internal interface IContentSceneLoadObservation                                           // load 1 件ごと
+{
+    void GateAcquired();
+    void NativeStarted();
+    void NativeEnded();
+    void Ended();                                                   // gate を返す前
+    void Completed(string sceneIdentity, ContentSceneLoadOutcome outcome); // gate を返した後
+}
+internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Failed }
+```
+
+- 複数の load が同時に gate を待つので、状態は必ず load 1 件の物が持つ。`Begin` は引数の拒否の後、gate を待つ前に呼ぶ。`LoadSceneAsync` へ渡すのは load 1 件の物（包み）で、受け取る側そのものは渡さない。
+- 実装の `Begin` は load ごとに `AppTelemetry.IsEnabled` を読み、Off なら時計を読まずに `null` を返す。生成時には読まない（起動処理の 274 行は計測の水準を決める前なので）。
+- 開始後に Off を 1 度でも見たら行を出さない規則、終了時の session・時刻の採り方、`LoadProbeTelemetry.Write` を通した採番は、今の `ContentSceneLoadProbe` のまま移す。
+- constructor は internal の `AssetManagement(IAssetBackend backend, IAssetResidentCache? cache, IContentSceneLoadObserver? sceneLoadObserver)` を 1 つ足す。既存の 4 つは観測なしで、公開の 2 つの署名は変えない。起動処理は `new AddressableBackend()` と `null` の cache を明示して渡し、今の引数なしの constructor と同じ構成にする。
 
 ### 置き場所と接続の選択
 
@@ -148,18 +189,20 @@
 - **受け取る側は constructor で渡す。** 後から差す setter は、load の途中の差替えや接続前の load という順序の問題を作る。static の登録は、複数の AssetManagement と Play の再開で持ち主が曖昧になる。
 - **`ContentDirectorySession` から計測を渡す案は採らない。** 接続漏れは起きにくいが、gate の待ちは AssetManagement の区間であり、連携部分に OSM の計測への依存を固定してしまう。
 - **口は load の事実だけを知らせる。** 開始、gate の取得、native の開始と終わり、gate を返す直前、返した後の結果。`null` は「計測しない」。
-- 口の実装は例外を投げない契約とする。現行の実装も発行の例外を中で止めている。今の `finally` で gate を返す形は残す。
-- `AssetManagement.cs` は 500 行を超えているが、増えるのは field と constructor だけで新しい責務は無いので分割しない。
+- **観測の例外は呼ぶ側で止める。** 口が差し替えられる境界になるので、「実装は投げない」という契約だけに頼らない。包みは `Begin` の例外も受け、その load は計測なしで続ける。連携部分にも包みを渡すので、`ContentDirectorySession` に try/catch を足さない。今の `finally` で gate を返す形は残す。
+- 同じ型の partial method に実装を外から足す案は、変更は最小だが採らない。partial は assembly をまたげず、C3 で実装が外れると呼出ごと消え、コンパイルエラーなしで計測が欠ける。
+- 500 行を超えるファイルは分割しない。`AssetManagement.cs` は field と constructor が増えるだけで新しい責務は無い。`ContentDirectorySession.cs`（805 行）は減る。`BeforeSceneLoadServiceStagingTests.cs` は同じ起動の fixture を使う 1 件を足すだけで、分けると fixture が重複する。
 - 移動は `.meta` ごと行う。型は internal で、シリアライズされない。
 
-**[試行]** 上の形をリポジトリ外の写しに作り、同じ解析をかけた。U-A から集合外の OSM の型への参照は 3 つの define で 0 件になり、`AssetTelemetry` を参照するのは `Bootstrap` の 2 ファイルだけだった。変更前と比べて、解析の誤りの種類は増えていない（Unity と UniTask が無いための誤りは前後とも残る）。test は動かしていない。
+**[試行]** 上の形をリポジトリ外の写しに作り、同じ解析をかけた。U-A から集合外の OSM の型への参照は 3 つの define で 0 件になり、`AssetTelemetry` を参照するのは `Bootstrap` の 2 ファイルだけだった。試行は revision 1 の形で、例外の包みは含まない。変更前と比べて、解析の誤りの種類は増えていない（Unity と UniTask が無いための誤りは前後とも残る）。test は動かしていない。
 
 ## 4. 実装計画
 
 1. 保持数の 2 ファイルを移し、`FrameworkServiceSet` と test の参照を直す。
 2. 口を加え、probe を移し、AssetManagement・連携・起動処理を切り替える。
 3. test と、計測の位置を固定する表を直す。
-4. Architecture 04・27・28 と `unity/Assets/README.md` の該当箇所を直す。
+4. `tools/unit-closure.ps1` を加える。
+5. Architecture 04・27・28 と `unity/Assets/README.md` を直す。27 の AssetManagement の境界の段落には、`AssetTelemetry` を「AssetManagement と計測・更新の両方を知る部分」として足す。program の §2.3 と §3.2 は U-A の型の閉包を成立としているが、固定 base では 4 ファイルが外を参照するので、経緯と回復を記す。同書 §5.2 段階 2 の U-A の証拠にも、上の「公開 API だけの test は無い」を記す。
 
 - Phase A へ戻す条件: 上の表に無い依存・公開 API・asmdef の変更が要る。計測の欄か stage を変えないと成り立たない。5 件目の集合外参照が見つかる。
 - 対象外の維持: 触るのは §3 と §5 のファイルだけ。計測の改善は別に送る。
@@ -170,13 +213,41 @@
 
 | AC | 検査 |
 |---|---|
-| AC1 | P 検査。Unity 6000.6.9f1 同梱の `csc` に U-A の全 `.cs` と、Unity・UniTask・Addressables・ResourceManager だけを渡す。集合の全ファイル、参照、define、終了コード、診断を保存する。402 の計画 §5 の P と同じ条件にする **[前提]** |
-| AC2 | `ContentDirectorySessionTests` の `SceneLoadProbeSeparatesQueueAppendAndNative`、`SceneLoadProbeReportsEachEndOnce`、`SceneLoadProbeFailureDoesNotHoldTheGate`、`SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose`。時計の渡し方だけを constructor 経由に変え、assert は変えない |
+| AC1 | P 検査（`tools/unit-closure.ps1`）。条件は表の下 |
+| AC2 | `ContentDirectorySessionTests` の `SceneLoadProbeSeparatesQueueAppendAndNative`、`SceneLoadProbeReportsEachEndOnce`、`SceneLoadProbeFailureDoesNotHoldTheGate`、`SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose` と、新規 `SceneLoadProbeInterruptedByOffWritesNothing`。変え方は表の下 |
 | AC3 | `AssetRetentionTests` の 3 件。`using` だけを変える |
-| AC4 | 新規 `BeforeSceneLoadServiceStagingTests.StartupConnectsSceneLoadTelemetry` と `FrameworkServiceSetTests.RegisteredRetentionSamplerPublishes` |
-| AC5・6 | 新規 `Tests/AssetManagement/ContentSceneLoadObserverTests.cs`（約 200 行）。`UnobservedLoadsMatchObservedLoads`、`EndIsObservedBeforeGateRelease`、`EndFailureReleasesGate`。gate の空きは、通知の中から次の load を始めて native が始まるかで見る |
+| AC4 | 新規 `BeforeSceneLoadServiceStagingTests.StartupConnectsSceneLoadTelemetry`（起動後に水準を Summary にし、最後に戻す）、`FrameworkServiceSetTests.RegisteredRetentionSamplerPublishes`、`FrameworkServiceSetTests.StartupRegistersRetentionOnce`。最後の 1 件は、起動処理の IL に `RegisterAssetRetention` の呼出がちょうど 1 つ在ることを見る。呼出は async の生成型の中に入るので、既存の `SceneContractScanner.Expand(typeof(AbstractApplicationInitializer))` の全型・全 method を `ReadInstructions` で読んで合計する。今の起動の fixture は UICommon の load で止まり、483 行まで進めないため。見るのは呼出の存在だけで、`SceneDirector` を結んだ後という順序と実際に通ることは AC7 が見る |
+| AC5・6 | 新規 `Tests/AssetManagement/ContentSceneLoadObserverTests.cs` の `UnobservedLoadsMatchObservedLoads`、`EndIsObservedBeforeGateRelease`、`CompletionIsObservedAfterGateRelease`、`DurationIsFixedAtEnd`、`ObserverFailureDoesNotChangeTheLoad`（6 つの呼出 × 成功・取消・失敗） |
 | AC7 | 下の実機 |
-| AC8 | `git diff` と asmdef・friend・公開宣言の照合。`SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
+| AC8 | asmdef・friend・公開宣言は `git diff`。参照元は、`Scripts/Runtime` の全 `.cs` を namespace 名 `AssetTelemetry` と、そのフォルダの 4 つの型名で検索し、`AssetTelemetry/` と `Bootstrap/` の外が 0 件であることを見る（同じ asmdef の中の参照なので、asmdef の差分には出ない）。計測の位置は `SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
+
+**P 検査の条件。**
+
+- 対象は 3 フォルダの全 `.cs`。名指しの除外は設けず、実際の一覧と件数を保存する（固定 base では 42 件、口と包みの追加と 3 件の移動で 41 件の見込み）。
+- コンパイラは Unity 6000.6.9f1 同梱の `csc`。`-target:library -nullable:enable`、`-langversion` は `unity/LangVersion.props` の値（Unity の実コンパイルと同じかは **[推測]** で、下の事前確認で確かめる）。
+- 参照は netstandard 2.1、`UnityEngine*.dll`、`UniTask.dll`、`UniTask.Addressables.dll`（`AddressableBackend` の `ToUniTask` が使う）、`Unity.Addressables.dll`、`Unity.ResourceManager.dll`。Editor の検査だけ `UnityEditor*.dll` を足す。`OneStarMaker.*` は渡さない。
+- define は Editor が `UNITY_EDITOR`、Player が無し、幅の測定用が `OSM_SCENE_LOAD_WIDTH_MEASUREMENT`。集合の中の `#if` はこの 2 つだけを見る **[確認]**。
+- 全入力、コマンド、終了コード、診断を保存する。402 の計画 §5 の P と同じ条件にする **[前提]**。
+- 凍結前の事前確認: Windows 担当が 2 つを行う。(1) 使い捨ての写しに §3 の形を当て、3 つの define で**成功する**ことを見る。(2) 負の対照として固定 base に当て、§1 の 4 ファイルで失敗することを見る。(2) だけでは、宣言の誤りで本体の検査まで進まず参照の不足を見逃し得る **[推測]**。(1) が失敗したら、条件を直してから凍結する。写しは git に入れない。
+
+**AC2 の test の変え方。** 計測は観測を渡した時だけ動くので、`new AssetManagement()` のままだと計測なしで緑になる。
+
+- 4 件とも観測を渡して作る。行の期待値は変えない。
+- `SceneLoadProbeOffIsSilent…` は 1 つの AssetManagement で load ごとに違う時計を使うので、中身を差し替えられる時計を渡す。Off の間に例外を投げる形は包みが飲み込むので使わず、読み取りの回数を数え、load の後に 0 回と確かめる。
+- `SceneLoadProbeFailureDoesNotHoldTheGate` は sink が投げたことを今は確かめていない。sink の呼出が 2 回という assert を足す。
+- 偽の `ProbeBackend` は時刻を渡す呼び方をしているので、引数なしの通知に変える。
+- 新規の 1 件は次の 3 通りで 0 行を見る。どれも Off のまま観測点を通し、`Ended` より前に Summary へ戻す。Off のまま終える形は、印を落とした実装でも 0 行になるので使わない。
+  - 待ち: gate の取得を Off で通し、偽の backend の `LoadSceneAsync` の中で Summary に戻す。
+  - native: 偽の backend が Off で `NativeEnded` を呼び、直後に Summary へ戻す。
+  - Off で `Begin` し、偽の backend の中で Summary にする。
+- 対照として、待ちの途中で Off にし、gate の取得より前に Summary へ戻した load は、どの観測点も Off を見ないので 1 行出る（今と同じ）。
+
+**AC6 の test の見方。** 通知の中の assert の失敗は包みが飲み込む。通知の中では値を記録するだけにし、assert は外で行い、通知が呼ばれた回数も確かめる。
+
+- `EndIsObservedBeforeGateRelease`: `Ended` の中で**別の identity** の load を呼び、`Ended` から**戻る前に** native の開始が増えていないことを見る。1 本目の完了後に見る形は、誤った実装でも緑になるので使わない。通常の gate と、幅 1 の測定用の gate の両方で行う。
+- `CompletionIsObservedAfterGateRelease`: `Completed` の中で呼んだ別の load の native が、戻る前に始まることを見る。
+- `ObserverFailureDoesNotChangeTheLoad`: token の漏れを見るため、実物の `ContentDirectorySession` と偽の `IContentNativeDirectory` を使い、最後に close の成功まで見る。各組で投げた回数が 1 であることと、`LogAssert.Expect` で例外のログ 1 件を確かめる。通知に到達しない組（native の途中の取消での `NativeEnded` など）は表から外す。
+- `DurationIsFixedAtEnd`: 実物の `ContentSceneLoadProbe` で、`Ended` の後に時計を進めてから `Completed` を呼び、所要が `Ended` の時点の値であることを見る。
 
 `SceneTelemetryAssemblyBoundaryTests` は計測の呼出の位置と回数を手書きの表で固定している。`ContentSceneLoadProbe` の行を新しい member 名に直し、`ContentSceneLoadObserver` を走査の対象に加える。今は AssetManagement 本体にある計測の呼出が走査の外なので、範囲は広がる。行の削除で通さない。
 
@@ -190,8 +261,12 @@
 | patch | AC | 赤になる test |
 |---|---|---|
 | 起動処理が受け取る側を渡さない | AC4 | `StartupConnectsSceneLoadTelemetry` |
-| 終了の通知を gate の返却後に移す | AC6 | `EndIsObservedBeforeGateRelease` |
+| 起動処理の保持数の登録（482・483 行）を消す | AC4 | `StartupRegistersRetentionOnce` |
+| `Ended` を gate の返却後に移す | AC6 | `EndIsObservedBeforeGateRelease` |
+| `Completed` を gate の返却前に移す | AC6 | `CompletionIsObservedAfterGateRelease` |
+| 包みを外し、観測を直接渡す | AC6 | `ObserverFailureDoesNotChangeTheLoad` |
 | 計測の有無を見ずに計測を始める | AC2 | `SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose` |
+| 途中で Off を見た印を落とす | AC2 | `SceneLoadProbeInterruptedByOffWritesNothing` |
 | AlreadyLoaded を Completed として出す | AC2 | `SceneLoadProbeReportsEachEndOnce` |
 
 - 全回帰ゲート: `流さない`。変える型は internal で、使う test を検索で列挙できる。
@@ -202,8 +277,9 @@
 | 項目 | 内容 |
 |---|---|
 | 担当・環境 | Windows の実行担当。Unity 6000.6.9f1、描画あり、他の Unity が動いていない専用時間 |
-| 操作 | `tools/Harness/scene-load-probes.ps1` と `tools/Harness/s94d-asset-retention.ps1 -SmokeOnly` を固定 head で各 1 回 |
-| 観測と合否 | 前者は保存行に今回の session の `ContentSceneLoad` があり、Completed の行に待ちと native の区間がある。後者は `AssetRetention` の Summary が 1 件以上ある。両方とも Editor が正常終了 |
+| 事前条件 | 他の Unity が無い、port 5011・5012 が空いている、DebugStudio の Release build が通る、用途 `spring-planner-whitebox` の Built content が導入済み。どれも script が確かめ、欠ければ止まる |
+| 操作 | 固定 head で各 1 回。`pwsh tools/Harness/scene-load-probes.ps1 -Commit <固定 head の SHA> -RunId <一意の名前>`、`pwsh tools/Harness/s94d-asset-retention.ps1 -Commit <同じ SHA> -RunId <別の名前> -SmokeOnly` |
+| 観測と合否 | 前者は、保存された `scene-load-probes` の CLI の出力を読み、AC7 の `ContentSceneLoad` の条件を満たす。後者は `AssetRetention` の Summary が 1 件以上ある。両方とも Editor が正常終了 |
 | 証拠 | scenario の出力一式。既存の Artifact Storage で渡す |
 | 疎通 | 前者の経路は PR #345、後者は S-9-4d で使われた実績がある。今の head では未確認で、初回確認は Phase C |
 
@@ -211,7 +287,7 @@
 
 Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えなければ `未実施` と記録し、判定 C で取る。
 
-- 15 分以上の実行: 実機 2 本、限定 run、patch 4 本。所要の実績を未取得なので上限は書けない。A3 までに Windows 担当の実績から上限を入れ、owner の承認を得る。
+- 15 分以上の実行: 実機 2 本、限定 run、patch 8 本。所要の実績を未取得なので上限は書けない。A3 までに Windows 担当の実績から上限を入れ、owner の承認を得る。
 - 高コスト証拠: 実機 2 本。期待値は Architecture 28 の契約から導き、実装の出力から作らない。
 - 照合 script: `なし`。人間の判断が要る条件: `なし`。
 
@@ -221,7 +297,55 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
-未実施。A2 で特に確かめる点: I1〜I3 を破る別の経路、constructor で渡す選択、`AssetTelemetry` という置き場所、402 の計画の C1・C2 で口が二度手間にならないか、統合後の再確認を後から入る側が行う案。
+2026-12-31 に実施。入力は revision 1（commit `829424036f884f9ca38c2809e7e385f42f8f1ebe`）と固定 base。3 件とも同じモデル系列の別の担当で、互いの指摘は見せていない。同じ系列なので共通の盲点があり得る。
+
+| 担当 | 入力と sha256 |
+|---|---|
+| 目的 | §1 の目的と利用者の原文だけ。`47b3e0423e6a82fab95f576a58a3ad855e1d8aa1d7d8612a33c734258cfdb831` |
+| 代替構成 | §1（A0）と固定 base。`51a188f40f5cae46e6e78610737eed92c75d1fa2eb50293a431986e5194a2caa` |
+| アーキテクチャ | 本書の全文と固定 base。`ed133faf95c15f14311d3897e72c6c5e992377541baac60c1627d2af6a208e93` |
+
+このほか、PR 404 に付いた通読レビュー（行コメント 5 件。正式な A2 ではない）も同じ基準で採否を決めた。目的と利用者の文言は変えていないので、目的レビューのやり直しは要らない。
+
+**採用**
+
+| 指摘 | 出所 | 反映 |
+|---|---|---|
+| 通知の例外が load の結果・台帳・close を壊す。gate の返却だけでは I3 を守れない | アーキテクチャ（凍結を阻害）、PR | I3、AC6(b)、例外の包み |
+| 保持数の起動の接続を消しても test が全て緑 | アーキテクチャ（凍結を阻害） | AC4、`StartupRegistersRetentionOnce`、patch |
+| gate の返却と発行の順を見る test が無い、または assert の位置で空振りする | アーキテクチャ | AC6(a) と test の見方 |
+| 途中で Off になった行の AC と test が無い | アーキテクチャ、代替構成 | AC2、新規 test、patch |
+| 既存 test 1 件が計測なしで空振りし、時計も 1 度の受け渡しでは足りない | アーキテクチャ | AC2 の test の変え方 |
+| P 検査の参照に `UniTask.Addressables` が無い。1 回きりで再実行できない | アーキテクチャ、PR | AC1、tracked の script、事前確認、残る危険 |
+| 口の形、渡す型、Off の時の戻り値、constructor の署名が未定 | PR、アーキテクチャ | §3 口の形 |
+| 実機の操作の引数・事前条件と、合否の「全行か 1 行か」が不明 | アーキテクチャ | AC7、§5 実機 |
+| 責務マップに test と行数の理由、直す文書の漏れ | アーキテクチャ | §3、§4 |
+| AC8 の参照元の範囲と照合の方法 | PR、アーキテクチャ | AC8 |
+| UICommon の load は保持数の登録より先。引数の型の片側だけの変更で native の区間が黙って欠ける | 代替構成 | §1、I2。前者は constructor で渡すので起きず、後者は実物の `ContentDirectorySession` を使う AC2 が赤になる |
+| 29 ファイルの内訳が無い | 代替構成、アーキテクチャ | §1 |
+| 単独利用の完成とは言わず、残りを示す。口は C3 の internal に加わる | 目的、PR | §2 言えること・残る危険、決定の範囲 |
+
+目的レビューの保証 10 件は、上の反映を含めて本書の条件で覆われる。作らない物 10 件のうち、本書が作る物は無い。
+
+**不採用**
+
+- 口を interface でなく抽象クラスと生成の delegate にする（代替構成の推奨案）。依存の向き、寿命、constructor で渡す点は本書と同じで、差は型の表し方だけ。例外の包みを同じ口の実装として挟めるので interface を保つ。
+- 起動処理の生成を連携側の 1 つの関数にまとめる（代替構成）。`StartupConnectsSceneLoadTelemetry` が起動処理の実際の生成を通るので、関数を足さなくても接続漏れは赤になる。
+- P 検査を `contract-audit` から呼ぶ（PR の案の片方）。CI に Unity が無い。`using` や名前の文字列検査で代える案も、親の namespace から解決される参照を見逃すので採らない。
+
+**再レビュー。** 例外の包み、AC4・AC6、P 検査の条件はアーキテクチャの観点に影響するので、同じ担当が統合案の差分を再確認した（入力の sha256 `794aca2b102119a5568d4f4050fff246418a0a11923e9da254518bb90c71ea31`）。設計はこのままでよいとされ、test と検査の書き方に 7 件の指摘があった。**全件採用**し、本文に反映した。
+
+| 再確認の指摘 | 反映 |
+|---|---|
+| 例外の包みが test の失敗も飲み込み、誤った実装で緑になる（凍結を阻害） | 読み取り回数を数える。assert は通知の外。ログは `Debug.LogException` |
+| IL 検査が async の生成型を読まないと 0 件になる | `Expand` した全型・全 method を読む |
+| 途中の Off の test が、戻す時点次第で逆の結果になる | 戻す時点と対照を明記 |
+| 例外の test が token の漏れを見ない、到達しない組がある | 実物の session、投げた回数の確認 |
+| P 検査の事前確認が参照の不足を見逃し得る | 使い捨ての写しでの成功を確認に足す |
+| C の開始条件が C3 の test に依存する | C の開始前の確認を internal の口の test に限り、402 への反映が要ると明記 |
+| AC8 の解析の道具が repo に無い | 型名と namespace の検索に替える |
+
+この 7 件の反映は、設計・責務・受け入れ条件の意味を変えず、検査の書き方を定めるだけなので、同じ観点の再レビューは重ねない。
 
 ## 6. Phase B 実装結果
 
@@ -241,7 +365,8 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 未実施、証拠の監査 未実施
+- 独立レビュー: 未実施
+- 証拠の監査: 未実施
 
 ## 9. Phase D
 
