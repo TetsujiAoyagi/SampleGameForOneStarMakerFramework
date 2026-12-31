@@ -68,7 +68,6 @@ namespace SampleGame.InGame.Menu
             _viewModel.Returned += HandleReturned;
             SetViewModel(_viewModel);
 
-            InGameMenuSlideTrial.BindKeys(root, root.Require<Label>("title-label"));
             _runner = Track(InGameMenuTransition.CreateHidden(root.Require<VisualElement>(PanelName)));
             _statusRunner = Track(InGameMenuTransition.CreateHidden(root.Require<VisualElement>(StatusPanelName)));
 
