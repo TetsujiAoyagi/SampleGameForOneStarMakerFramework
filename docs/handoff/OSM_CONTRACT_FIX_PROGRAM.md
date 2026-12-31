@@ -5,7 +5,7 @@
 ## 0. 位置付け
 
 - type: program
-- status: A0 全体計画、revision 2。owner が 2026-12-31 に program として採用した。採用したのは、着手順、F05 と F17 を記録に留めること、F04 で Start が投げた frame でも動いている要素の Update を走らせる方向。個別スライスの凍結・実装の許可は含まない。[revision 1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/f664e141e2152513936cf06f4bfdb58425b13129/docs/handoff/OSM_CONTRACT_FIX_PROGRAM.md) からの変更は §1 の末尾。
+- status: A0 全体計画、revision 2。owner が 2026-12-31 に program として採用した。採用したのは、着手順、F05 と F17 を記録に留めること、F04 で Start が投げた frame でも動いている要素の Update を走らせる方向。個別スライスの凍結・実装の許可は含まない。[revision 1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/f664e141e2152513936cf06f4bfdb58425b13129/docs/handoff/OSM_CONTRACT_FIX_PROGRAM.md) からの変更は §1 の末尾。進み: F15 は 2026-12-31 に説明と例を実装の順に合わせた。ほかは未着手。
 - branch: `plan/osm-contract-fixes`
 - implementation base commit: `b1a69bc42ad951b4ab057ea510b261486b9b90b9`（調査と提案の基準）
 - implementation head commit: 未固定
@@ -121,7 +121,7 @@ F06 では破棄後の GO が読めるかと、元の prefab の取得を返せ�
 
 ## 7. 次のセッションへの渡し方
 
-1. **一つの問いを選ぶ。** 初手の推奨は F15 の説明の修正。実装の初手は F03 で、問いは「Start の中から未開始の要素を操作しても、一つの登録に一つの実行権だけが残るか」。続けて F04 を同じ所属の表の上で扱う。他の指摘の採否を先行条件にしない。
+1. **一つの問いを選ぶ。** F15 の説明は直した。実装の初手は F03 で、問いは「Start の中から未開始の要素を操作しても、一つの登録に一つの実行権だけが残るか」。続けて F04 を同じ所属の表の上で扱う。他の指摘の採否を先行条件にしない。
 2. **差分を確認する。** 監査版以降の対象型、既存テスト、公開仕様を読み直す。[#407](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/407) の Host 分割、[#358](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/358) の取得・返却、[#404](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404) の依存整理、[#387](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/387) と UI 研究は着手時に状態を確認する。変更理由が重なれば一方へ集約し、ファイル名だけの重なりで依存を作らない。
 3. **個別の Phase A を用意する。** F と T を一組にして、元の挙動を崩せる操作、対照、変えない契約、担当型、試験名、検証手段を記す。公開 API、通常時のコスト、所有者を変える必要が判明したらその項目で止める。無関係な仕組みを増やさない。
 4. **実装に先立ってテストの検出力を確認する。** 後続要素や最後の画面だけを見る試験を避け、故障した本人、次の利用者、二回目の終了を観測。同期と保留を明示的なシグナルで切り替え、実時間待ちを入れない。純粋部の試験は既存ソースを共有できる場合だけ Offline 候補。実体破棄、ネイティブ、フォーカスは Unity で扱う。
