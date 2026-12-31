@@ -5,18 +5,18 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 4。A2 実施済み、未凍結）
+- status: `B`（A3 revision 4 を凍結済み）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner が 2026-12-31 に revision 4 を凍結した。対象は commit `da33944de424e39101005ce4a0e8e28f40949c4b` の本文。根拠は、進行役の session での owner の明示の承認。承認は、§5 の実行（実機 2 本、限定 run、patch 7 本）の時間の上限の合計 90 分を含む
 - risk: `high`（依存の向き、起動時の配線、計測の契約に触れる）
 - owner: root（依頼者）
 - created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 27（依存の境界）、28（計測の発行元）、04（起動の配線）、`unity/Assets/README.md`（フォルダ一覧）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 上位計画: [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。起点は [PR 402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の [BUILDSYSTEM_STANDALONE_ENTRY revision 6 §4 段 0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)（以下「402 の計画」）
-- 引継ぎ票: 次は owner の凍結判断。P 検査の事前確認と所要の見積りは済み（§5）。停止規則は、owner の凍結の前に Phase B に入らないこと
+- 引継ぎ票: 次の担当は Phase B。作業は §3・§4 の実装、§5 の test、P 検査、T1（§5 の起点 filter に、判定必須テストで加える 4 件を足した物）。停止規則は §4 の「Phase A へ戻す条件」。patch の run と実機は判定 C の担当が行い、Phase B では流さない
 
 ## 1. 目的と対象外（A0）
 
@@ -125,12 +125,11 @@
 ### 本スライスで言えること・残る危険
 
 - 言えるのは、同じ asmdef の中のフォルダの集合が型として閉じることまで。「AssetManagement を単独で使える」とは言わない。それは C3 と program §5.2 段階 4 が示す。
-- C3 までは Unity のコンパイルが I1 の退行を止めない。P 検査の script を tracked にし、同じファイルを触る C1・C2 の判定でも実行することで検出する。CI には Unity が無いので、次の P 検査までの間の退行は検出されない。凍結はこの危険の受容を含む。
+- C3 までは Unity のコンパイルが I1 の退行を止めない。P 検査の script を tracked にし、同じファイルを触る C1・C2 の判定でも実行することで検出する。CI には Unity が無いので、次の P 検査までの間の退行は検出されない。
 
-### 未決事項（凍結前に依頼者が決める）
+### 未決事項
 
-- **AC7 の実機 2 本の実行と時間の上限。** 案は、限定 run と patch を含めて合計 90 分（§5 の費用の欄）。
-- **凍結そのもの。** C3 までの間、P 検査を実行しない期間は I1 の退行を検出できない、という危険の受容を含む。
+なし。実機 2 本の実行と時間の上限（合計 90 分）は、凍結で承認された（§0）。
 
 ## 3. 責務マップ
 
@@ -290,7 +289,7 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 2 本は高コスト証拠なので、レビューが収束した後の判定 C で 1 回だけ取る。Phase B の後の動作確認は `対象なし`（offline の test で閉じない条件は AC7 だけで、高コスト証拠は動作確認の対象外）。
 
-- 15 分以上の実行: 実機 2 本、限定 run、patch 7 本の計 10 回。上限の案は合計 90 分（実機 30 分、限定 run と patch 60 分）で、owner の承認が要る。根拠: PR 345 の Unity 12 回の合計約 72.6 分から全回帰の約 40.7 分を除くと、残る 11 回で約 32 分（本書は 10 回）。`scene-load-probes` の記録 2 回は、開始から最後の記録まで約 2 分と約 10 分。`s94d-asset-retention` の所要の記録は見つからず、同程度と **[推測]**。
+- 15 分以上の実行: 実機 2 本、限定 run、patch 7 本の計 10 回。上限は合計 90 分（実機 30 分、限定 run と patch 60 分）で、owner が A3 で承認した。根拠: PR 345 の Unity 12 回の合計約 72.6 分から全回帰の約 40.7 分を除くと、残る 11 回で約 32 分（本書は 10 回）。`scene-load-probes` の記録 2 回は、開始から最後の記録まで約 2 分と約 10 分。`s94d-asset-retention` の所要の記録は見つからず、同程度と **[推測]**。
 - 高コスト証拠: 実機 2 本。期待値は Architecture 28 の契約から導き、実装の出力から作らない。
 - 照合 script: `なし`。人間の判断が要る条件: `なし`。
 
