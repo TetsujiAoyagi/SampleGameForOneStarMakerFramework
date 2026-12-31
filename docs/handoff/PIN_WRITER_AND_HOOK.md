@@ -414,7 +414,7 @@ implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した�
 | `contract-audit`（検査 1〜11）、`docs-audit` | 違反 0 |
 | `contract-audit.tests`、`offline-test-scope.tests`、`content-acquire-request.tests` | 失敗 0 |
 | Harness の `Scenario.Tests` 25 件、`ScenarioUnity.Tests` 32 件 | 失敗 0 |
-| Harness の `ScenarioDriver.Tests` 24 件 | 全件の run は 23 件成功、1 件失敗（新しい driver が `Remove-Item` を使い、静的検査が拒んだ）。driver を直し、失敗した case と、S5-e・S4-3c・S4-3d の dry-run の 4 件を流し直して全て成功。残り 20 件は、直した後には流していない |
+| Harness の `ScenarioDriver.Tests` 24 件 | 全件の run は 23 件成功、1 件失敗（新しい driver が `Remove-Item` を使い、静的検査が拒んだ）。driver を直した後、24 件を分けて流し直して全て成功 |
 
 T1 の後に Unity 側の C# は変えていない。
 
