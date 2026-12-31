@@ -5,7 +5,7 @@
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
 - status: revision 7 の X6a を凍結し、Phase B の実装を終えた（2027-01-01）。判定 C は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
-- implementation head commit: d5ac41e6f29ed30df052bf0e709c07c130c83619
+- implementation head commit: f44a7b09331f24588541447a7993fabb99cea708
 - 引継ぎ票: 次は発見 C と独立レビュー（動作確認は対象なし）。読む範囲は §0〜§6。引継ぎ commit は PR 本文で指定。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
 - 判定 C の起動前に決めること: §6 の未決 1 件（2 つの checkout を使う既存 test の扱い）。レビューは待たずに進めてよい。
 - Phase A snapshot（A→B/C）、B result（B→C。生結果は実装した PC の Git 外の作業領域にあり、stage していない）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
@@ -211,6 +211,8 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 - **B 適応。** AC2 の衝突の case は `RejectInvalid` でなく `SharedDependencyWithOneGuidAndTwoPaths_IsACollision` に、builder の issue code ごとの case は `NoPartialSnapshot_WhenOneRootFails` に置いた。検査の中身は §5 のまま。
 
 **未決（判定 C の起動前、owner）。** §5 は「snapshot を直接作る全クラス」の各対象 Passed を求めるが、上の R8 は 1 つの checkout の 1 run では成立しない。提案は、R8 の 2 件を判定 C の filter から外すこと。R8 が通る計画・選択・上書きの経路は、同じ fixture を使う `OverlayFromLocalEditsIntegrationTests` が通り、T1 で Passed だった。外すと、担当外の source を一度も import していない Library での答えは X6a では確かめない。含めるなら、2 つの checkout で順に流す分の時間の承認が要る。
+
+**外部実装レビュー（2027-01-01、読んだ head `d01deea0f9ad076649e30cec0ae02d9925560cea`）。** 阻害なし。行コメント 2 件はどちらも妥当。(1) R8 の 2 件を外す案を支持し、承認の後に §5 の対象集合と XML の照合条件へ例外を書くよう求めた。上の未決と同じなので、owner の決定を受けた担当が §5 に書く。(2) 公開 API の説明に閉包の範囲が無い、との指摘を採用し、`BuildCandidateMaterializer` の XML コメントに、`Assets/` 配下の asset だけが入り `Packages/` の file は issue なしで外れることを書いた。変更はコメントだけなので T1 は流し直していない。contract-audit と P は修正後も同じ結果。
 
 未実行: 判定 C、全回帰（計画どおり流さない）、Player build、別 project の接続。P の入力と診断、T1 の XML・log の保存と引渡しも未実施で、判定 C は自分で取り直す。
 
