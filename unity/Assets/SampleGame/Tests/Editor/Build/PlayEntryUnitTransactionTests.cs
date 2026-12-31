@@ -27,6 +27,8 @@ namespace SampleGame.Tests.Editor.Build
         private readonly List<IReadOnlyList<KeyValuePair<string, string>>> _applied = new();
         private UnitRevisionWorld _world = null!;
         private PlayEntryRoute _route = PlayEntryRoute.Built;
+        // 単位に分けた共有ビルド（spring-full）を base にする利用目的。既定は同名。
+        private string _runPurpose = "spring-full";
         private bool _applied1;
         private string _running = "";
         private readonly Dictionary<string, ContentAcquireOutcome> _outcomes = new();
@@ -47,6 +49,7 @@ namespace SampleGame.Tests.Editor.Build
             _applied.Clear();
             _outcomes.Clear();
             _route = PlayEntryRoute.Built;
+            _runPurpose = "spring-full";
             _applied1 = false;
             _running = "";
             _starts = 0;
@@ -98,7 +101,7 @@ namespace SampleGame.Tests.Editor.Build
             var snapshot = PlayEntryDecision.IsSnapshotRoute(_route);
             var facts = new PlayEntryFacts
             {
-                RunPurpose = "spring-full", Route = _route, Candidate = selection.Candidate, CandidateFailure = selection.Failure,
+                RunPurpose = _runPurpose, Supply = "spring-full", Route = _route, Candidate = selection.Candidate, CandidateFailure = selection.Failure,
                 CandidateWarnings = selection.Warnings, HasOnePlayLedger = _applied1,
                 OpenScenes = snapshot ? new[] { ("Title", "Assets/SampleGame/Scenes/Title.unity") } : Array.Empty<(string, string)>(),
             };
@@ -282,6 +285,21 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_blocked!.Reason, Does.Contain("u2"));
             Assert.That(Count("Apply"), Is.Zero);
             Assert.That(Count("Enter"), Is.Zero);
+        }
+
+        [Test]
+        public async Task AliasedUnitRevision_IsRejectedWithItsOwnReason_AndStartsNoAcquisition()
+        {
+            _runPurpose = "bs4-spring-full";
+            _route = PlayEntryRoute.BuiltWithLocalEdits;
+            await FinishAcquisitionAsync();
+            Press();
+            Assert.That(_starts, Is.Zero, "取り直しても単位に分けた revision のままなので、取得を始めない");
+            Assert.That(_calls.Intersect(Effects), Is.Empty);
+            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.SharedBuildDivided));
+            Assert.That(_blocked.Refusal?.Code, Is.EqualTo(PlayRefusalCode.SharedBuildDivided));
+            Assert.That(_blocked.Recovery, Is.EqualTo(PlayEntryRecovery.SwitchToSource), "検証 Play の build は直らないので案内しない");
+            Assert.That(_blocked.Reason, Does.Contain("spring-full").And.Contain("divided into units"));
         }
 
         [Test]

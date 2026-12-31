@@ -265,7 +265,8 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   Selection は上書きの語彙を持たない。
 - **build:** `BuildContentRequest(selection, baseIdentity, contentSet, artifactsRoot, declaration, requirements)` は plan と snapshot を
   逆引きの結果からだけ取り、mode を `Full` に固定する。coordinator は report を書く前に、base と同じ contentSet（大文字小文字を無視）、
-  base と違う宣言の名前、base と違う target、transport manifest の SHA-256 の形（小文字 16 進 64 字。install の receipt の
+  base の記録と違う宣言の名前（比べるのは上書きの宣言の名前。計画から作る request だけは、下の `baseDeclarationName` で別の名前を明示できる）、
+  base と違う target、transport manifest の SHA-256 の形（小文字 16 進 64 字。install の receipt の
   `manifestSha256` と同じ値）でない base の digest を拒む。`ContentOverlayBaseIdentity` は base の contentSet・revision・target・
   transport manifest の digest（と任意の宣言の名前）を持ち、空の欄を拒む。
 - **root の上書きの印:** adapter は上書きの build の root（`BuildContentRoot.OverlayBase`、型 `BuildContentOverlayBase`）に、base の 5 欄・
@@ -332,13 +333,23 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
     `NotInLocalSelection`（記録にあって手元の選択に無い root で、記録の閉包に編集を含む。root の file が手元にある Scene で key が渡されていれば
     他の供給元）。作り直せない root は、当たった編集と手元に無い file（materialize が見た欠けと、記録の asset のうち手元で解決しない物の base の path）
     を持つ。
+  - **別名の base として使えない理由（`ContentOverlayPlan.AliasedBaseProblems`）:** 計画に渡す `declaration` は手元の選択を作った宣言で、base を build した
+    宣言と違ってよい（広い範囲の共有ビルドに、狭い範囲の選択を重ねる）。分類は base の宣言の名前を見ない。違う宣言の base を使う呼び手は、この一覧が
+    空であることを確かめる。空でない理由は 2 種類で、編集の有無と計画の状態に依らず答える。(1) base の閉包の記録が「あり」でない（編集がどの root に
+    効くかを言えない）。(2) `declaration` の主値の表現が `Full` でない時に、手元の選択が主値の表現を持たず `Full` で答える key（と kind）に、base の
+    記録が主値の表現の root を持つ。実行時の解決は要求の表現を上書き → base の順に引いてから `Full` へ落ちる（[13 章](13-resource-system.md)
+    「base と上書きの登録契約」）ので、base の表現が手元の `Full` を隠す。(2) が見るのは主値と `Full` だけである。範囲の中の欠けた root（`NotInBase`）は
+    この一覧に入らず、`Unbuildable` に出る。分類と状態は変えない。同じ宣言の base ではこの一覧を見ない。Play の入口での扱いは
+    [35 章](35-declared-play-path.md)「共有ビルドの供給と利用目的」。
   - **状態と認める口:** 状態は `NotRequired`（上書きに入れる root も作り直せない root も無い）、`BuildRequired`、`UnbuildableOnly`（上書きに入れる root が
     無く、作り直せない root がある。build は要らないが、編集の影響を受ける root が base の版で動くので `NotRequired` と同じに扱わない）。他の供給元と
-    当たらなかった編集はどの状態でも残る。build の request（`BuildContentRequest(ContentOverlayPlan)`）と前回の上書きの受け取り
+    当たらなかった編集はどの状態でも残る。build の request（`BuildContentRequest(ContentOverlayPlan, baseDeclarationName)`）と前回の上書きの受け取り
     （`ContentOverlayPlan.GetReusableResult`）は `BuildRequired` の計画からだけ作れる。作り直せない root が 1 つでもあれば、その集合と完全に一致する
     集合を `Acknowledge` で認めた計画でなければ、report も成果物も作る前に `InvalidOperationException` になる。集合の同一性は logical key・kind・
     表現・root の GUID で、部分集合や前の計画の集合は `ArgumentException` で拒む。作り直せない root は上書きに版を持たず、base の entry から載る
     （[13 章](13-resource-system.md)「base と上書きの登録契約」）。通知して続けるか止めるかは呼び手が決める。
+    `baseDeclarationName` は、base の manifest が記録しているはずの宣言の名前で、省けば計画の宣言と同じ名前を求める。計画の宣言と違う宣言で build した
+    共有ビルドを base にする時だけ、呼び手がその宣言の名前を渡す（計画の base の記録から写すと照合にならない）。base の記録と違えば report の前に拒む。
   - **計画から作った上書きの build:** mode は `Full`。Unity を呼ぶ前に selected の閉包の file が全て手元にあることを確かめ（無ければ
     `SourceFileMissing` で失敗し、Unity を呼ばない）、Unity の後に取り直した hash を build の前の値に加えて計画の時の値とも比べ、違えば
     `SourceChangedDuringBuild` で失敗にする。

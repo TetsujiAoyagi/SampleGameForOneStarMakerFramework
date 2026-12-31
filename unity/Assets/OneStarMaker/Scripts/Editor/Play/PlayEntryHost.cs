@@ -27,6 +27,11 @@ namespace OneStarMaker.Editor.Play
             if (!TryFind(definition.DefaultDeclaration, out var fallback))
                 throw new ArgumentException("The default declaration '" + definition.DefaultDeclaration + "' is not registered.");
             Default = fallback!;
+            SharedBuilds = Array.AsReadOnly((definition.SharedBuilds ?? Array.Empty<string>()).ToArray());
+            foreach (var name in SharedBuilds)
+                if (!TryFind(name, out _)) throw new ArgumentException("The shared build '" + name + "' is not a registered declaration.");
+            var repeated = SharedBuilds.GroupBy(x => x, StringComparer.Ordinal).FirstOrDefault(x => x.Count() > 1);
+            if (repeated != null) throw new ArgumentException("The host lists the shared build '" + repeated.Key + "' twice.");
             EnvironmentPrefix = Required(definition.EnvironmentPrefix, "environment prefix");
             AppConfigPath = Required(definition.AppConfigPath, "app-config path");
             SceneResourceMapPath = Required(definition.SceneResourceMapPath, "SceneResourceMap path");
@@ -58,6 +63,8 @@ namespace OneStarMaker.Editor.Play
 
         internal IReadOnlyList<BuildPurposeDeclaration> Declarations { get; }
         internal BuildPurposeDeclaration Default { get; }
+        /// <summary>発行している共有ビルドの宣言の名前（登録の並びのまま。どれも登録済みで重複しない）。</summary>
+        internal IReadOnlyList<string> SharedBuilds { get; }
         internal IReadOnlyList<string> Names => Declarations.Select(x => x.Name).ToArray();
         internal Func<string, string> FirstSceneOf { get; }
         internal Func<string, string> SceneVariantOf { get; }

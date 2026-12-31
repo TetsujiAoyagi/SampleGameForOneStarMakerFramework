@@ -100,6 +100,9 @@ namespace OneStarMaker.Editor.Play
         PlayerStartupFailed,
         PlayerStartupUnconfirmed,
         RecoveryUnavailable,
+        SharedBuildUnusable,
+        SharedBuildDivided,
+        SharedBuildNotInstalled,
     }
 
     internal enum PlayRefusalTier { Blocking, NonBlocking }
@@ -161,6 +164,15 @@ namespace OneStarMaker.Editor.Play
 
         internal static PlayRefusal ActiveDeliverySettings() =>
             Create(PlayRefusalCode.DeliveryLedgerActive, "Content Delivery settings from 'Use For Next Play' are active. Reset them in OneStarMaker/Content/Delivery first.");
+
+        internal static PlayRefusal UnusableSharedBuild(string runPurpose, string supply, System.Collections.Generic.IReadOnlyCollection<string> reasons) =>
+            Create(PlayRefusalCode.SharedBuildUnusable, "The shared build '" + supply + "' cannot be the base for '" + runPurpose + "' (" + reasons.Count + "): " +
+                string.Join(" ", System.Linq.Enumerable.Take(reasons, PlayEntryOverlay.ConsoleRootLimit)) +
+                (reasons.Count > PlayEntryOverlay.ConsoleRootLimit ? " (+" + (reasons.Count - PlayEntryOverlay.ConsoleRootLimit) + " more)" : ""));
+
+        internal static PlayRefusal DividedSharedBuild(string runPurpose, string supply, string revision) =>
+            Create(PlayRefusalCode.SharedBuildDivided, "The shared build '" + supply + "' revision " + revision + " is divided into units, and '" + runPurpose +
+                "' can only use a shared build that is one content directory.");
 
         internal static PlayRefusal EnvironmentKeys(string keys) =>
             Create(PlayRefusalCode.EnvironmentVariablesSet, "Environment variables already set outside this launcher: " + keys);
@@ -368,6 +380,9 @@ namespace OneStarMaker.Editor.Play
             PlayRefusalCode.PlayerStartupFailed => "Check the Player log for the first startup failure and retry.",
             PlayRefusalCode.PlayerStartupUnconfirmed => "Check the Player log and observation location before launching again.",
             PlayRefusalCode.RecoveryUnavailable => "Read the current Play record and choose an available recovery.",
+            PlayRefusalCode.SharedBuildUnusable => "Update the shared build or your checkout so that they match, or select Source to play the current saved Scene content.",
+            PlayRefusalCode.SharedBuildDivided => "Publish the shared build as one content directory, or select Source to play the current saved Scene content.",
+            PlayRefusalCode.SharedBuildNotInstalled => "Fix the reported acquisition or origin problem and press Play again to acquire the shared build, or select Source to play the current saved Scene content.",
             _ => throw new ArgumentOutOfRangeException(nameof(code), code, null),
         };
     }

@@ -147,6 +147,7 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   （表現を読み替えたい呼び手は `Full` を明示する。loader は採った候補の表現で呼ぶ）。影が見るのは上書きの **root の entry** だけで、
   上書きに依存として入った同じ id の物は影にならない。その物と、base の root が参照する依存の版は record に出ない（S4-3）。
 - **重ねてよい組み合わせ:** 上書きは、作った時に記録した base の identity（contentSet・revision・target・transport manifest の bytes の SHA-256）と宣言の名前が一致する base にだけ重ねる。
+  この宣言の名前は base を build した宣言の物で、上書きの選択を作った宣言の名前とは違ってよい（[35 章](35-declared-play-path.md)「共有ビルドの供給と利用目的」）。
   上書きの build が root（`BuildContentRoot.OverlayBase`）に base の記録・上書き自身の contentSet・build した Editor の Unity の版を書き、
   登録は予約の中で base を検証し直してから base → 上書きの順に native へ登録し、上書きの root の記録と base の検証済みの値
   （`VerifiedInstalledRevision` と base の root の宣言の名前）を 5 欄とも ordinal で比べる。合わなければ `OverlayBaseMismatch`（違う欄の名前を理由に書く）、

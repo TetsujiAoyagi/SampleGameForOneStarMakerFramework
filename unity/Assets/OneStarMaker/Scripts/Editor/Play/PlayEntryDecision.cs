@@ -27,7 +27,7 @@ namespace OneStarMaker.Editor.Play
     {
         BatchMode, TestRunnerScene, SnapshotReentry, DirectoryWithReusableScenes, OnePlayLedger, ExplicitSetting, ConflictingState,
         SourceRoute, SnapshotUnsupportedSetting, NoVerifiedCandidate, UnitRevisionCannotCarryScenes, BuiltWithReusableScenes, BuiltRoute,
-        SnapshotNothingToCarry, SnapshotUnsupportedScenes, SnapshotRoute, LocalEditsRoute, EntryFailed,
+        SnapshotNothingToCarry, SnapshotUnsupportedScenes, SnapshotRoute, LocalEditsRoute, EntryFailed, SharedBuildDivided,
     }
 
     [Flags]
@@ -116,6 +116,12 @@ namespace OneStarMaker.Editor.Play
         internal bool HasVariantProfile { get; set; }
         internal bool IsFastMode { get; set; }
         internal string RunPurpose { get; set; } = string.Empty;
+        /// <summary>base にする共有ビルドの宣言の名前。空は <see cref="RunPurpose"/> と同じ（Source の経路と手組みの facts）。</summary>
+        internal string Supply { get; set; } = string.Empty;
+        /// <summary>利用目的と違う名前の共有ビルドを base にする Play か。</summary>
+        internal bool IsAliasedSupply => Supply.Length != 0 && !string.Equals(Supply, RunPurpose, StringComparison.Ordinal);
+        /// <summary>供給の宣言の名前（空の欄を利用目的の名前で補った値）。</summary>
+        internal string SupplyName => Supply.Length == 0 ? RunPurpose : Supply;
         internal PlayEntryRoute Route { get; set; }
         internal IReadOnlyList<KeyValuePair<string, string>> SourceEnvironment { get; set; } = Array.Empty<KeyValuePair<string, string>>();
         internal PlayEntryCandidate? Candidate { get; set; }
@@ -302,12 +308,21 @@ namespace OneStarMaker.Editor.Play
             }
 
             // 経路 Built と混成。候補が無くても Source へ黙って切り替えない（利用者の選んだ経路を入口が変えない）。
+            // 別名の共有ビルドを使う時は検証 Play の build を案内しない。作るのは利用目的の名前の revision で、次の押下も同じ共有ビルドを探すので使われない。
             if (facts.Candidate == null)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                    PlayRefusal.Create(facts.CandidateAcquisitionRunning ? PlayRefusalCode.AcquisitionRunning : PlayRefusalCode.NoCompatibleCandidate,
-                        "No verified installed content for '" + facts.RunPurpose + "'." +
-                        (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure), facts.CandidateFailure),
-                    Directory, recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
+                    PlayRefusal.Create(facts.CandidateAcquisitionRunning ? PlayRefusalCode.AcquisitionRunning
+                            : facts.IsAliasedSupply ? PlayRefusalCode.SharedBuildNotInstalled : PlayRefusalCode.NoCompatibleCandidate,
+                        "No verified installed content for '" + facts.RunPurpose + "'" +
+                        (facts.IsAliasedSupply ? " (shared build '" + facts.Supply + "')." : ".") +
+                        (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure) + SharedBuildsHint(facts), facts.CandidateFailure),
+                    Directory, recovery: facts.IsAliasedSupply ? PlayEntryRecovery.SwitchToSource : PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
+
+            // 別名の供給が単位に分けた revision の時は base に使わない。候補なしにすると、入口が無駄な取得を始め、直らない回復を案内する。
+            if (facts.IsAliasedSupply && facts.Candidate.Form == ContentRevisionForm.Units)
+                return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.SharedBuildDivided,
+                    PlayRefusal.DividedSharedBuild(facts.RunPurpose, facts.Supply, facts.Candidate.Revision), Directory,
+                    recovery: PlayEntryRecovery.SwitchToSource, revision: facts.Candidate.Revision);
 
             // 単位の候補も重ねる経路に載せる（rule UnitRevisionCannotCarryScenes は record に残った古い値を読むために enum に残し、出さない）。
             // 置く値は単位の候補の値に複製の key を足した物で、経路 Built + local edits の上書きの key は上書きの段の結果が足す。
@@ -328,6 +343,12 @@ namespace OneStarMaker.Editor.Play
                 facts.Candidate.PlacedEnvironment, warnings: builtWarnings, revision: facts.Candidate.Revision);
         }
 
+        // 別名の共有ビルドは Built + local edits だけが使う。他の経路で同名の共有ビルドが無い利用者に、その経路を知らせる。
+        private static string SharedBuildsHint(PlayEntryFacts facts) =>
+            facts.Route != PlayEntryRoute.BuiltWithLocalEdits && facts.Host is { SharedBuilds: { Count: > 0 } shared }
+            && !shared.Contains(facts.RunPurpose, StringComparer.Ordinal)
+                ? " Built + local edits can use a shared build that covers it (" + string.Join(", ", shared) + ")." : "";
+
         /// <summary>
         /// 混成の経路で候補がある時の残りの行。開いている Scene を複製して載せ、初回 Scene を置かない directory の値で Play する
         /// （置くと開いている Scene と初回 Scene の両方が load される）。
@@ -347,7 +368,7 @@ namespace OneStarMaker.Editor.Play
 
             var warnings = new List<string>(facts.CandidateWarnings);
             if (candidate.HasMultiple)
-                warnings.Add("Several verified revisions exist for '" + facts.RunPurpose + "'; using the latest: " + candidate.Revision);
+                warnings.Add("Several verified revisions exist for '" + facts.SupplyName + "'; using the latest: " + candidate.Revision);
             // 新しい経路は、通った時だけ rule が変わる。置く値は混成の経路と同じで、上書きの key は入口の上書きの段の結果が足す。
             var localEdits = facts.Route == PlayEntryRoute.BuiltWithLocalEdits;
             return new PlayEntryPlan(PlayEntryAction.Intervene, localEdits ? PlayEntryRule.LocalEditsRoute : PlayEntryRule.SnapshotRoute,
@@ -425,9 +446,11 @@ namespace OneStarMaker.Editor.Play
                 acquisition.startKind + "). " + AcquisitionStopNotice, noCandidate.EffectiveMode, null, false, noCandidate.Recovery,
                 noCandidate.Warnings, "", null).WithAcquisition(acquisition);
 
-        /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。</summary>
+        /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。
+        /// 検証 Play の build で直らない候補なし（別名の共有ビルド）では、次の操作の文もその build を挙げない物にする。</summary>
         internal static PlayEntryPlan AcquisitionRefused(PlayEntryPlan noCandidate, PlayRefusal refusal) =>
-            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule, PlayRefusal.Create(PlayRefusalCode.AcquisitionRefused,
+            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule, PlayRefusal.Create(
+                noCandidate.Recovery.HasFlag(PlayEntryRecovery.VerifyPlayBuild) ? PlayRefusalCode.AcquisitionRefused : PlayRefusalCode.SharedBuildNotInstalled,
                 noCandidate.Reason + " Content acquisition could not start: " + refusal.Reason, refusal.Reason),
                 noCandidate.EffectiveMode, recovery: noCandidate.Recovery, warnings: noCandidate.Warnings)
                 .WithAcquisition(new PlayEntryRecord.Acquisition

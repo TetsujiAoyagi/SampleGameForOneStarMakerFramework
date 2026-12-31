@@ -32,6 +32,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 Declarations = SampleGameBuildPurposes.All,
                 DefaultDeclaration = SampleGameBuildPurposes.SpringFull.Name,
+                SharedBuilds = new[] { SampleGameBuildPurposes.AllFull.Name },
                 FirstSceneOf = SampleGameBuildPurposes.FirstSceneOf,
                 SceneVariantOf = SceneVariantOf,
                 EnvironmentPrefix = LaunchDefaults.EnvironmentVariablePrefix,

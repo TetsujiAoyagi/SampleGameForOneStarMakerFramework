@@ -173,16 +173,16 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         internal ContentOverlayPlan Plan(BaseManifest baseManifest, IEnumerable<RootDef> selected, IEnumerable<RootDef>? excluded = null,
-            IEnumerable<string>? supplied = null, string artifactsRoot = "unused-artifacts")
+            IEnumerable<string>? supplied = null, string artifactsRoot = "unused-artifacts", BuildPurposeDeclaration? declaration = null)
         {
             var (plan, snapshot) = Select(selected, excluded);
-            return PlanWith(baseManifest, plan, snapshot, supplied, artifactsRoot);
+            return PlanWith(baseManifest, plan, snapshot, supplied, artifactsRoot, declaration);
         }
 
         internal ContentOverlayPlan PlanWith(BaseManifest baseManifest, BuildPlan plan, BuildMaterializationSnapshot snapshot,
-            IEnumerable<string>? supplied = null, string artifactsRoot = "unused-artifacts")
+            IEnumerable<string>? supplied = null, string artifactsRoot = "unused-artifacts", BuildPurposeDeclaration? declaration = null)
             => ContentOverlayPlanner.Plan(baseManifest.Bytes, baseManifest.Digest, ContentSet, Revision, BuildContentCoordinator.TargetName,
-                ContentOverlayPlanner.Input(plan, snapshot, supplied ?? Array.Empty<string>(), OverlaySet, artifactsRoot, null, null), Local);
+                ContentOverlayPlanner.Input(plan, snapshot, supplied ?? Array.Empty<string>(), OverlaySet, artifactsRoot, declaration, null), Local);
 
         private string? Resolve(string guid) => _guids.TryGetValue(guid, out var path) && _files.ContainsKey(path) ? path : null;
         internal static string KindOf(string path) => path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase) ? "Scene" : "Object";

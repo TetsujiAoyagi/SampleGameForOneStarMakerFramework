@@ -303,6 +303,21 @@ namespace SampleGame.Tests.Editor.Build
             StringAssert.Contains("Play (Built) uses rev-1", ContentAcquireLauncher.Describe(last));
         }
 
+        [Test]
+        public void Describe_AliasedSupply_CallsTheRevisionACandidate()
+        {
+            var outcome = new ContentAcquireOutcome { state = "Acquired", runPurpose = "narrow", contentSet = "wide", playRevision = "rev-1" };
+            var text = ContentAcquireLauncher.Describe(outcome);
+            StringAssert.Contains("Play candidate (Built + local edits, narrow on the shared build wide): rev-1", text);
+            StringAssert.Contains("checked when you press Play", text);
+            StringAssert.DoesNotContain("uses rev-1", text);
+            outcome.playRevision = "";
+            StringAssert.Contains("uses nothing", ContentAcquireLauncher.Describe(outcome));
+            outcome.contentSet = "narrow";
+            outcome.playRevision = "rev-1";
+            StringAssert.Contains("Play (Built) uses rev-1", ContentAcquireLauncher.Describe(outcome));
+        }
+
         // HANDOFF CONTENT_CACHE_LOCK の AC10（1 つの entry の形）: 取得が成功してから完了の処理で選択の根を宣言するまでの間、取得した entry は
         // 保持で守られ、宣言の呼び出しが返った後に、宣言の状態（書けた・記録が読めない・例外）に依らず保持を返す。
         [TestCase("Written", TestName = "AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_Written")]
@@ -704,6 +719,30 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(last.warnings, Has.Some.Contains("Play will not use the acquired rev-1"));
             Assert.That(last.playRefusalCode, Is.EqualTo(nameof(PlayRefusalCode.NoInstalledContent)));
             Assert.That(last.playNextAction, Is.Not.Empty);
+        }
+
+        [TestCase(false, "it uses rev-2")]
+        [TestCase(true, "the current candidate is rev-2")]
+        public async Task AcquiredRevisionBehindANewerInstall_WarnsWithTheWordingOfTheSupply(bool aliased, string expected)
+        {
+            Func<ContentAcquireSettings> load = () => aliased
+                ? Settings(runPurpose: "spring-whitebox").WithSupply("spring-full", Array.Empty<string>()) : Settings();
+            foreach (var revision in new[] { "rev-1", "rev-2" })
+            {
+                Publish(revision);
+                ContentAcquireLauncher.Start(Ports(load: load));
+                await ContentAcquireLauncher.Running;
+                Assert.That(ContentAcquireLauncher.LastResult!.revision, Is.EqualTo(revision), ContentAcquireLauncher.LastResult.reason);
+            }
+            // 取得元の head を rev-1 に戻して取り直し、選択の記録だけ失敗させる: 候補は、後から install した rev-2 のまま。
+            Publish("rev-1");
+            ContentAcquireLauncher.Start(Ports(load: load, save: _ => throw new IOException("fixture save failure")));
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.state, last.revision, last.playRevision), Is.EqualTo(("AlreadyInstalled", "rev-1", "rev-2")), last.reason);
+            var warning = last.warnings.Single(x => x.StartsWith("Play will not use the acquired rev-1", StringComparison.Ordinal));
+            StringAssert.Contains(expected, warning);
+            if (aliased) StringAssert.DoesNotContain("uses rev-2", ContentAcquireLauncher.Describe(last));
         }
 
         [Test]
