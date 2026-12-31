@@ -17,6 +17,15 @@
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 上位計画: [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。起点は [PR 402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の [BUILDSYSTEM_STANDALONE_ENTRY revision 6 §4 段 0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)（以下「402 の計画」）
 - 引継ぎ票: 次の担当は発見 C と独立レビュー（`risk: high` なので両方。別の session で、互いの所見を渡さない）。動作確認は対象なし。対象は implementation base から head までの差分で、結果は §6。どちらも収束した後に、判定 C が限定 run・patch 7 本・P 検査・実機 2 本を取る。停止規則は、実機 2 本を判定 C より前に流さないこと、合計 90 分を超えるなら起動の前に owner の承認を取ること。引き渡さない物は、Phase B の T1 の生の結果（手元の `TestResults/`。判定の証拠にしない）
+- 進行役の票（1 つの session が Phase C からマージの後始末までを取りまとめる場合）:
+  - **順序:** 発見 C と独立レビュー（並行）→ 阻害の指摘は B へ戻し、指摘した担当が差分だけを確かめる → 判定 C → 証拠の監査 → Phase D。各担当は新しい session か subagent で、進行役は兼ねない。実装・判定・監査は互いに別の担当にする。
+  - **独立レビューと証拠の監査の入力:** §7、PR、外部実装レビューの所見を渡さない。独立レビューには、凍結した本文（`da33944d`）、§6、base から implementation head までの差分を渡す。
+  - **判定 C:** §5 の「実行」と「実機」のとおり。実機 2 本と patch の run は、他の Unity が動いていない時に 1 本ずつ流す。証拠の task ID は `am-telemetry-boundary`。取得案内は未生成で、判定 C の担当が作る。
+  - **PR の状態ブロックと push:** 進行役だけが行う。記録 commit ごとに `引き継ぐ commit` を直す。
+  - **マージの条件:** 2 つのレビューに未解決の阻害の指摘が無い、判定 C が GO、証拠の監査が PASS、最終 head の CI が緑（[工程](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート) の定義）。全回帰は流さない。
+  - **owner へ返す時:** 凍結した条件の意味か合否を変える必要がある、§3・§4 に無い依存・公開 API・asmdef・計測項目の変更が要る、実行の合計が 90 分を超える。凍結の範囲内の修正と取り直しは、返さずに進める。
+  - **Phase D で本書を消す前に:** harvest 先は上の行。文書 4 つには B で反映済みなので、判定の結果で変わる所だけ直す。[独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md) の §2.3 は本書へリンクしているので、結論を本文に移してリンクを外す。PR 402 側の読み替え（§1「PR 402 との関係と順序」）は、402 の本文を変えずに owner への報告に入れる。
+  - **後始末:** このスライスの作業 branch と worktree（B で作った 1 つと、判定・監査で作った物）、証拠の task の終了。証拠の保存と取得を確かめてから消す。他の worktree と branch には触れない。
 
 ## 1. 目的と対象外（A0）
 
@@ -399,6 +408,7 @@ PR のコメント（2026-12-31T18:24:29Z、読んだ head は `7ac60fd0`、静�
 - 指摘: 観測の例外の包みが、catch の中で `Debug.LogException` を直接呼ぶ。利用側が差し替えた `ILogHandler` が投げると外へ漏れ、`Ended` なら台帳に入った Scene の handle が呼出側へ届かない。取消と元の失敗も置き換わる。AC6(b)・I3 に反する。
 - 確認: `LogFailureDoesNotChangeTheLoad` の 5 組を先に書き、直す前の code で 5 組とも失敗した（成功・取消・元の失敗の全部が、報告の例外に置き換わった）。
 - 修正: 報告を 1 つの method にまとめ、報告の失敗はそこで止める。同じフォルダの `AssetManagement.PendingAssets.cs` と同じ形。5 組とも成功に変わった。
+- 再レビュー（2026-12-31T18:33:10Z、読んだ head は `2e1dbe2b`、静的なレビュー）: 解消済み、追加の指摘なし。5 組の実行結果は判定 C の限定 run で確かめる。
 
 ### 全回帰ゲート
 
