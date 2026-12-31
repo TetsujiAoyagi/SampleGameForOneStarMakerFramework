@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`
+- status: `B`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
 - implementation head commit: `95910f6eb7a8970d3f0261285e9986e66e81a3e8`
@@ -18,13 +18,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（新しい session。読むだけ。実装と動作確認をした session とは別）。
-  - 次の作業: implementation base から head までの差分を、構造・契約・凍結した失敗の経路の順に読む。誤った実装の patch の言明 M1〜M10（§5）が、名指しの test を赤にする経路を code で読む。§6 の「動作確認で分かった、記録と違う点」の扱い（現在の問いを阻害するか、後続か）を決める。
-  - 出口: 所見を `TestResults/s5e-discovery-c/findings.md` に書く。形は、読んだ head、構造の適合、阻害の指摘（違反する凍結条件か常時契約、file と行、再現の筋）、後続へ送る物、M1〜M10 の読みの表（赤になる / ならない / 確かめられない と根拠）、未確認の事、担当とモデル。GO の判定はしない。
-  - 作業場所: この branch を checkout 済みの場所。tracked の file を変えず、commit もしない。HANDOFF・PR の更新と push は進行役だけが行う。
-  - 読む範囲: 既定のとおり（§0〜§8。§5.1 は経緯なので除く）。
-  - 必要な権限: 読み取りと、`TestResults/s5e-discovery-c/` への書き込み。`contract-audit.ps1` は流してよい。Unity は起動しない。
-  - 停止規則: 凍結した条件の意味・合否を変える必要が出たら、所見にそう書いて止まる。owner への質問はできない（非対話）。他の担当を起こさない。
+  - 次の Phase・役割: Phase B の差し戻しの修正 1 巡目（新しい session）。
+  - 次の作業: §7 の B-1 を直す。根は「native の command の出力を、console の code page で読む」事なので、`tools/ContentPin/` の中で同じ形を全部探してから直し方を選ぶ。F-1・F-2・F-3 も、B-1 の直しと同じ file の小さい変更で済むなら一緒に直す（F-4 は送る）。道具が終わった後に、呼び出し元の console の設定を変えたまま残さない。
+  - 足す test: code page 932 で、日本語を含む path の checkout を、道具の直接の実行と hook の経由の両方で同期する case（AC2 か AC9 の番号で始まる名前）。直す前の道具で落ちる事を確かめる。F-2 を直すなら、その case も足す。
+  - 確かめる物: `tools/ContentPin/tests/ContentPin.Tests.ps1` の全件、`contract-audit.ps1`、`docs-audit.ps1`。C# を変えないので Unity は起動しない。
+  - 出口: 修正を 1 つの commit にする（push しない。HANDOFF と PR は変えない）。`TestResults/s5e-fix1/result.md` に、直した所、直し方の理由、足した test と直す前に落ちた事、検査の件数、M1〜M10 の言明が今も成り立つか、残る不確かさを書く。
+  - 作業場所: この branch を checkout 済みの場所。他の worktree・branch・process に触れない。
+  - 読む範囲: 既定のとおり（§0〜§8。§5.1 は除く）と `TestResults/s5e-discovery-c/`（`findings.md`、再現の script と出力）。
+  - 停止規則: 凍結した条件の意味・合否を変える必要が出たら、`result.md` に書いて止まる。owner への質問はできない（非対話）。他の担当を起こさない。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -471,7 +472,19 @@ T1 の後に Unity 側の C# は変えていない。
 
 ## 7. Phase C
 
-未着手
+### 発見 C 1 巡目（head `50b785d8d2e2b146a50dbb1727fdf3c00cf19ea5`）
+
+- 担当: 新しい session（Claude Opus 5.6、Anthropic）。実装・A2 と同じ系列なので、共通の盲点がありうる。所見の全文は `TestResults/s5e-discovery-c/findings.md`。
+- 構造の適合: 責務マップと合う。`contract-audit` は違反 0。batch の入口が開始より前に `beforeAssemblyReload` を購読する事（AC11 の code を読む分）も確かめた。
+- M1〜M10 の言明: 10 件とも、名指しの test が赤になると読めた。M10 は、終了の要求を 1 回にする守りが `Tick` と `End` の 2 か所に在るので、patch は両方を外す。
+
+| 指摘 | 分類と採否 |
+|---|---|
+| B-1 日本語を含む path の checkout では、日本語 Windows の既定の code page（932）で同期が失敗し、前の版の pin が残る。git は path を UTF-8 で出すが、道具は console の code page で読む（`sync-git-content-pins.ps1` の `--show-toplevel` と `--absolute-git-dir`）。hook の経由でも再現した | 阻害（G1、AC2）。採用し、B へ戻す |
+| F-1 道具の表示を UTF-8 として読む側では、日本語が化ける | 阻害しない。pin に書く理由と hook の最後の行は英語。B-1 と根が同じなので、一緒に直せるなら直す |
+| F-2 相対の path が、pwsh の中の `Set-Location` に従わない | 阻害しない。小さいので B-1 と一緒に直す |
+| F-3 説明書の「近い順」が §2.1 の 3 と違う | 阻害しない。同上 |
+| F-4 検査 11 が、`git ` で始まる普通の文字列も違反にする。今は 0 件 | 後続へ送る（厳しい側の誤り） |
 
 ## 8. Phase C'
 
