@@ -5,7 +5,7 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: Phase B で AC6 の変更範囲違反を修正済み。発見 C の再確認待ち
+- status: 発見 C の再確認を完了。未解決の阻害指摘なし。判定 C 待ち
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 88aebdb87b5304ff7627bd7d08136ca473ff7813
@@ -15,7 +15,7 @@
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
 - B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C の evidence bundle と取得案内は未生成。§5 に従い Windows のローカル担当が承認済み Artifact Storage で stage し、既存の非公開引継ぎ先で次担当に案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の発見 C の再確認担当。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは §7 の AC6 の阻害指摘、§6 の「発見 C の AC6 指摘への修正」、`2568375637cea7ae9474f2f83c15956b9052e7fc` から implementation head までの修正差分。指摘が解消し、新しい阻害指摘が無いことを確かめて §7 に記録する。阻害指摘が残れば Phase B、凍結範囲の変更が必要なら Phase A に戻す。Unity 起動、通信先への接続、資格情報は不要。収束後、判定 C と正式な証拠の取得・閲覧確認は §5 の Windows ローカル担当が別セッションで行う。
+- 引継ぎ票: 次は DS-R0 の判定 C の担当（Windows のローカル環境）。実装・修正の session とも、発見 C と再確認の session とも別の、新しい session で始める。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。implementation head で AC1〜6 を条件ごとに照合し、機械検査は完全な checkout で自分で流す。§6・§7 の記録は判定の証拠に使わない。正式な証拠は §5 に従い承認済み Artifact Storage で stage し、別の session で fetch と閲覧を確認する。確認が成立しなければ判定 C は未完了とする。GO / NO-GO は §2 の判定定義で決め、NO-GO なら該当箇所を Phase B か Phase A に戻す。判定 C の完了までは、PR 本文に所見や結論を書かない。Artifact Storage を使う権限が必要。Unity 起動、.NET テスト、通信先への接続は不要。
 
 ## 1. 目的と範囲
 
@@ -274,6 +274,45 @@ Phase B は全体計画 §3・§5 の該当差分を凍結版へ戻し、ドッ�
 
 - 検証担当への引渡し: 判定 C は修正後の発見 C が収束してから実施する。今回の Cloud 機械検査は静的レビューの確認であり、正式な判定用の evidence bundle と取得案内は未生成。判定・証拠取得と別セッションでの閲覧確認は §5 のローカル担当が行う。WPF、.NET テスト、Unity は未実行。
 - 判定 C: 未実施
+
+### 発見 C の再確認（AC6 の修正後）
+
+- 担当: Claude Opus 5.6（Claude Code）。進行役が起動した、会話履歴を持たない新しい文脈の担当エージェント。修正担当の session とは別。修正担当と同じモデルなので、共通の盲点がありうる。
+- 入力: 凍結版 revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd`、修正前 `2568375637cea7ae9474f2f83c15956b9052e7fc`、implementation head `88aebdb87b5304ff7627bd7d08136ca473ff7813`。引き継ぐ commit は `4dcb6dad8e78ea8bb0a3cfc489a4a49c92bcae05`。開始時の照合はすべて一致した。
+- **結果: AC6 の阻害指摘は解消。新しい阻害指摘はなし。** Phase B と Phase A へは戻さない。
+
+| 条件 | 修正差分の影響 |
+|---|---|
+| AC1〜4 | 影響なし。`tools/DebugStudio/README.md` は修正前と同じ blob で、`tools/DebugStudio` の基準版からの差分もこの 1 件だけ。1 回目の照合がそのまま当たる。project の直接参照・対象環境・friend 指定、Telemetry の検査範囲は基準版で照合し直し、README と一致した。 |
+| AC5 | 影響なし。全体計画は凍結版の本文に戻った。追加例が使う登録、旧配置の補完、通知の隔離、解放の担当（§2〜§4）は、修正前と同じ文面。 |
+| AC6 | 成立。`docs/README.md` と全体計画の blob は凍結版と一致。凍結後の差分は README と本書だけで、基準版からの差分は §3 の 4 文書だけ。README の相対リンク 93 件は追跡済みの file を指す。機械検査は下記。 |
+
+本書の §1〜§5 で凍結版と違うのは、§2 の未決事項の 1 行だけ。A3 後の決定記録の置き場所を §6 と示す変更で、条件の意味と合否は変わらない。§7 の 1 回目の記録は、`88aebdb8` で「§0 の implementation head」が SHA の実値に替わっている。同じ commit を指すので、所見の内容は変わらない。
+
+**外部レビュー第 3 巡の 6 件**
+
+| 指摘 | 現在の置き場所と照合 |
+|---|---|
+| Telemetry の検査範囲 | README「検査の所在」。保持列のあふれ、`Reset()`、接続前のリセット順を直接確かめるテストは、基準版の検索で見つからなかった。 |
+| 枠追加時の復元とテスト | README「ドックの 6 枠」。ID の欠落を拒否して既定配置に戻す処理と、件数 6・ID 一覧を固定したテストに一致。 |
+| CLI の比較・診断 | README の構成表と「受信、CLI、自動保存」。基準版に `compare` と `telemetry --frame-capture` がある。 |
+| ステータスバーの枠数 | README「ドックの 6 枠」と §6 の DS-R4 の行。`MainWindow.xaml` は `Shell.Inventory.Count` にバインドしている。 |
+| #409 と R2 の照合先 | §6 の DS-R2 の 2 行。マージ commit は `055f721b3f45a3c666253b344f6427ef220e05fe` で `develop` に含まれ、固定基準版には含まれない。`AssetRetentionSnapshotReader`、`SceneRetentionReport`、`--scene-retention` はこのマージで加わり、App と Client の差分はゼロ。診断計画の後続 3 件と、共通の判定基盤を先に作らない方針も、同じ commit の本文と一致。 |
+| 索引の進捗文 | 文面は凍結版に戻り、指摘された古い表現が残る。§6 が理由と更新の時期を記録している。下の後続の入力で扱う。 |
+
+**後続の入力（現在の問いを阻害しない）**
+
+- Phase D: 索引の「現況の再照合とツール直下の案内作成が次の作業」は、すでに終わった作業を指す。凍結版の文面なので AC6 の違反ではない。マージ前に本書を閉じる手順で更新する。更新せずにマージすると、`develop` の索引が古い案内になる。
+- Phase D: §6 の「後続への入力」3 行は、本書を削除する前に全体計画へ移す。
+- Phase D または DS-R2: README の CLI の説明は固定基準版に合わせてあり、`develop` にある `--scene-retention` を含まない。誤りではなく、CLI の利用案内へのリンクから辿れる。統合後に足すかを決める。
+
+**機械検査。** `4dcb6dad8e78ea8bb0a3cfc489a4a49c92bcae05` の完全な checkout（Windows）で実行した。implementation head との差は本書だけ。
+
+- `git diff --check b1a69bc42ad951b4ab057ea510b261486b9b90b9 <head>` は、implementation head と引き継ぐ commit の両方で通過。
+- `pwsh tools/docs-audit.ps1` はエラー 0、警告 8。7 件は他の文書、1 件は本書の §7・§8 が埋まっているという案内。
+- `pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告とも 0。
+
+**確認していないこと。** WPF、.NET テスト、Unity は未実行。README のうち修正差分に関わらない経路（起動と終了、同期通知、Welcome の順序など）は読み直しておらず、1 回目の照合に依拠する。正式な evidence bundle は未生成。
 
 ## 8. Phase C'
 
