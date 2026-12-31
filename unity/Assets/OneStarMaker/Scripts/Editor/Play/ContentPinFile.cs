@@ -64,7 +64,7 @@ namespace OneStarMaker.Editor.Play
     /// 他の entry を失わせる経路を作らない）。呼ばれるたびに読み、Editor の中に写しを持たない。
     /// </para>
     /// <para>
-    /// 読めない file（壊れた JSON、最上位が object でない、<c>version</c> が整数の 1 でも 2 でもない、版 2 の
+    /// 読めない file（文字にならない bytes、壊れた JSON、最上位が object でない、<c>version</c> が整数の 1 でも 2 でもない、版 2 の
     /// <c>unresolved</c> が空でない文字列 1 つでない、最上位に <c>pins</c> の配列が 1 つだけ無い
     /// （key が無い・<c>null</c>・配列でない・2 つある）、<c>pins</c> の要素が object でない、entry の値が文字列でない
     /// （対にならない surrogate の escape を含む）、key の名前が対にならない surrogate の escape を持つ、
@@ -95,7 +95,7 @@ namespace OneStarMaker.Editor.Play
         {
             if (string.IsNullOrEmpty(path)) return new ContentPinRead(string.Empty, contentSet, target, null, string.Empty);
             string text;
-            try { text = File.ReadAllText(path, new UTF8Encoding(false, true)); }
+            try { text = Decode(File.ReadAllBytes(path)); }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return new ContentPinRead(path, contentSet, target, null, string.Empty);
@@ -106,6 +106,25 @@ namespace OneStarMaker.Editor.Play
                 return Unreadable(path, contentSet, target, ex.Message);
             }
             return Parse(text, path, contentSet, target);
+        }
+
+        /// <summary>
+        /// BOM が在ればその文字コードで、無ければ UTF-8 で読む。文字にならない bytes は <see cref="DecoderFallbackException"/>。
+        /// <see cref="File.ReadAllText(string, Encoding)"/> は、厳しい encoding を渡しても BOM を見つけると置き換える読みに変わり、書き手が
+        /// 壊れていると拒む file を通すので使わない。UTF-16 LE の BOM は UTF-32 LE の BOM の頭と同じなので、UTF-32 を先に見る。
+        /// </summary>
+        private static string Decode(byte[] bytes)
+        {
+            foreach (var encoding in new Encoding[]
+                     {
+                         new UTF8Encoding(true, true), new UTF32Encoding(false, true, true), new UTF32Encoding(true, true, true),
+                         new UnicodeEncoding(false, true, true), new UnicodeEncoding(true, true, true),
+                     })
+            {
+                var mark = encoding.GetPreamble();
+                if (bytes.AsSpan().StartsWith(mark)) return encoding.GetString(bytes, mark.Length, bytes.Length - mark.Length);
+            }
+            return new UTF8Encoding(false, true).GetString(bytes);
         }
 
         /// <summary>

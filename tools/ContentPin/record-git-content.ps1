@@ -59,7 +59,7 @@ function Read-Result {
             $revision = Get-JsonString $result 'identity' '結果'
             $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath((Get-JsonString $result 'publishPath' '結果')))
             # 取得する側は root の下を revision の名前で探す。別の名前の directory は見つけられない。
-            if ([IO.Path]::GetFileName($directory) -cne $revision) { throw "publish した directory の名前が revision と違います: $directory と $revision" }
+            if (-not [IO.Path]::GetFileName($directory).Equals($revision)) { throw "publish した directory の名前が revision と違います: $directory と $revision" }
             [pscustomobject]@{ Root=[IO.Path]::GetDirectoryName($directory); Revision=$revision; EntryName='transport.json'; Digest=(Get-JsonString $result 'manifestSha256' '結果') }
         }
         else {
@@ -82,13 +82,10 @@ try {
     $contents = foreach ($path in $ResultPath) {
         $result = Read-Result ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path))
         if (-not $originRoot) { $originRoot = $result.Root }
-        # 対応を書く root の下の file を読む。大小文字だけが違う root が同じ所かは、OS と directory の設定で変わるので、file の有無で決める。
+        # 綴りが同じ時だけ、同じ root とする。大小文字だけの違いが同じ所を指すかは、OS と directory の設定で変わり、file の有無からは決められない。
+        elseif (-not [string]::Equals($originRoot, $result.Root, [StringComparison]::Ordinal)) { throw "結果どうしの取得元の root が違います（大小文字まで揃えてください）: $originRoot と $($result.Root)" }
         $entryPath = [IO.Path]::Combine($originRoot, $result.Revision, $result.EntryName)
-        $exists = [IO.File]::Exists($entryPath)
-        if (-not [string]::Equals($originRoot, $result.Root, $(if ($exists) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }))) {
-            throw "結果どうしの取得元の root が違います: $originRoot と $($result.Root)"
-        }
-        if (-not $exists) { throw "revision の入口の file がありません: $entryPath" }
+        if (-not [IO.File]::Exists($entryPath)) { throw "revision の入口の file がありません: $entryPath" }
         $bytes = [IO.File]::ReadAllBytes($entryPath)
         $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
         if ($digest -cne $result.Digest) { throw "入口の file の SHA-256 が結果と違います: $entryPath（$digest、結果は $($result.Digest)）" }
@@ -98,7 +95,7 @@ try {
                 Revision=(Get-JsonString $manifest 'revision' '入口'); ManifestSha256=$digest }
         }
         foreach ($name in 'ContentSet', 'Target', 'Revision') { Assert-ContentSegment $entry.$name "$entryPath の $name" }
-        if ($entry.Revision -cne $result.Revision) { throw "入口の file の revision が結果と違います: $($entry.Revision) と $($result.Revision)" }
+        if (-not $entry.Revision.Equals($result.Revision)) { throw "入口の file の revision が結果と違います: $($entry.Revision) と $($result.Revision)" }
         if (-not $keys.Add("$($entry.ContentSet) $($entry.Target)")) { throw "同じ宣言と target の結果が 2 件あります: $($entry.ContentSet) $($entry.Target)" }
         $entry
     }

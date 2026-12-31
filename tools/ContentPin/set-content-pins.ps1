@@ -58,9 +58,11 @@ try {
 
     try { $current = Read-ContentPinDocument $path }
     catch { throw "pin の file を読めないので、変えずに止めます。直してから、もう一度実行してください: $path（$($_.Exception.GetBaseException().Message)）" }
-    $handwritten = @(if ($null -ne $current) { Get-ContentPinEntryKeys $current })
+    # 手で書いた名前と、未知の key は ordinal で比べる（-ccontains は、表示されない文字の違いを見ない）。
+    $handwritten = [Collections.Generic.HashSet[string]]::new([string[]]@(if ($null -ne $current) { Get-ContentPinEntryKeys $current }), [StringComparer]::Ordinal)
+    $known = [Collections.Generic.HashSet[string]]::new([string[]]('version', 'unresolved', 'pins'), [StringComparer]::Ordinal)
     $previous = @(if ($null -ne $current) { Get-ContentPinEntryKeys $current -Owned })
-    $written = @($entries | Where-Object { $handwritten -cnotcontains "$($_.ContentSet) $($_.Target)" })
+    $written = @($entries | Where-Object { -not $handwritten.Contains("$($_.ContentSet) $($_.Target)") })
 
     $bytes = ConvertTo-JsonBytes {
         param($writer)
@@ -78,7 +80,7 @@ try {
         $writer.WriteEndArray()
         if ($null -ne $current) {
             foreach ($property in $current.RootElement.EnumerateObject()) {
-                if ($property.Name -cnotin 'version', 'unresolved', 'pins') { $property.WriteTo($writer) }
+                if (-not $known.Contains($property.Name)) { $property.WriteTo($writer) }
             }
         }
         $writer.WriteEndObject()
@@ -90,7 +92,7 @@ try {
         foreach ($entry in $written) { Write-Host "[content-pin] $($entry.ContentSet) $($entry.Target) -> $($entry.Revision)（$Source）" }
         foreach ($entry in $entries) {
             $key = "$($entry.ContentSet) $($entry.Target)"
-            if ($handwritten -ccontains $key) { Write-Host "[content-pin] 手書きの pin を残しました: $key（$Source の $($entry.Revision) は使いません）" }
+            if ($handwritten.Contains($key)) { Write-Host "[content-pin] 手書きの pin を残しました: $key（$Source の $($entry.Revision) は使いません）" }
         }
         $now = @($entries | ForEach-Object { "$($_.ContentSet) $($_.Target)" })
         foreach ($key in $previous) { if ($now -cnotcontains $key) { Write-Host "[content-pin] pin が無くなりました: $key（$Source に載っていません）" } }

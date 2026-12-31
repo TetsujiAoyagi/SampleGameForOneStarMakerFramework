@@ -355,31 +355,20 @@ try {
         Assert-RecordRefused $fx 'directory の名前が revision と違います' @($one.Result)
     }
 
-    Test-Case 'AC1 origin roots that differ only in case are one root only where the file system says so' {
+    Test-Case 'AC1 refuses origin roots that differ only in case, even if the first root has the entry file' {
         $fx = New-Fixture 'ac1-case'
         $base = Join-Path $fixtureBase 'ac1-case/roots'
-        [void][IO.Directory]::CreateDirectory($base)
-        # Windows では directory ごとに、大小文字を区別させられる。区別しない所の 1 つの root は、下の後半が見る。
-        if ($IsWindows) { & fsutil.exe file setCaseSensitiveInfo $base enable *> $null }
-        $upper = Join-Path $base 'Origin'; $lower = Join-Path $base 'origin'
+        $upper = Join-Path $base 'Origin'
         $first = New-Publish $fx 'r1' -Origin $upper
-        $second = New-Publish $fx 'r2' 'spring-units' -Units -Origin $lower
-        if (@(Get-ChildItem -LiteralPath $base).Count -eq 2) {
-            $record = Join-Path $upper ".git-commits/$($fx.First).json"
-            Write-Text $record 'previous bytes'
-            $result = Invoke-Script $recordScript @{ CheckoutRoot=$fx.Repo } @($first.Result, $second.Result)
-            Assert ($result.ExitCode -ne 0 -and $result.Output -match 'root が違います') "exit $($result.ExitCode): $($result.Output)"
-            Assert ([IO.File]::ReadAllText($record) -ceq 'previous bytes') 'the previous record changed'
-        }
-        else { [Console]::WriteLine('NOTE this file system does not distinguish case, so two roots were not tested') }
-
-        $plain = Join-Path $fx.Origin 'x'
-        [void][IO.Directory]::CreateDirectory($plain)
-        if (-not [IO.Directory]::Exists($plain.ToUpperInvariant())) { return }
-        $third = New-Publish $fx 'r3' -Origin $plain
-        $fourth = New-Publish $fx 'r4' 'spring-units' -Units -Origin $plain.ToUpperInvariant()
-        $result = Invoke-Script $recordScript @{ CheckoutRoot=$fx.Repo } @($third.Result, $fourth.Result)
-        Assert ($result.ExitCode -eq 0) "exit $($result.ExitCode): $($result.Output)"
+        $second = New-Publish $fx 'r2' 'spring-units' -Units -Origin (Join-Path $base 'origin')
+        # 大小文字を区別する file system では、2 件目の入口の file だけが 1 件目の root にも在る状態になる。区別しない所では同じ file。
+        $copy = Join-Path $upper 'r2/revision.json'
+        if (-not [IO.File]::Exists($copy)) { Write-Text $copy ([IO.File]::ReadAllText($second.Entry)) }
+        $record = Join-Path $upper ".git-commits/$($fx.First).json"
+        Write-Text $record 'previous bytes'
+        $result = Invoke-Script $recordScript @{ CheckoutRoot=$fx.Repo } @($first.Result, $second.Result)
+        Assert ($result.ExitCode -ne 0 -and $result.Output -match 'root が違います') "exit $($result.ExitCode): $($result.Output)"
+        Assert ([IO.File]::ReadAllText($record) -ceq 'previous bytes') 'the previous record changed'
     }
 
     # --- AC2: 選ぶ commit ---
@@ -624,6 +613,27 @@ try {
         }
     }
 
+    Test-Case 'AC4 names that differ only in an invisible character are different names' {
+        $project = New-Project (Join-Path $fixtureBase 'ac4-ordinal')
+        $pin = Join-Path $project 'UserSettings/OSMContentPin.json'
+        $mark = [string][char]0x200d
+        $digest = 'a' * 64
+        # 1 件目は手書き（key は source ではない）。2 件目の宣言は、道具が書く spring-full とは別の名前。
+        Write-Text $pin ('{"version":1,"pins' + $mark + '":"kept","version' + $mark + '":"kept","pins":[' +
+            '{"contentSet":"hand","target":"' + $target + '","revision":"h1","manifestSha256":"' + $digest + '","source' + $mark + '":"kept"},' +
+            '{"contentSet":"spring-full' + $mark + '","target":"' + $target + '","revision":"h2","manifestSha256":"' + $digest + '"}]}')
+        $contents = '[{"contentSet":"spring-full","target":"' + $target + '","revision":"r1","manifestSha256":"' + $digest + '"}]'
+        $result = Invoke-Script $setScript @{ ProjectPath=$project; Source='git:y'; Contents=$contents }
+        Assert ($result.ExitCode -eq 0) "exit $($result.ExitCode): $($result.Output)"
+        $document = [Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($pin))
+        try {
+            $revisions = @($document.RootElement.GetProperty('pins').EnumerateArray() | ForEach-Object { $_.GetProperty('revision').GetString() })
+            Assert (($revisions -join ',') -ceq 'h1,h2,r1') "revisions $($revisions -join ',')"
+            foreach ($name in 'pins', 'version') { Assert ($document.RootElement.GetProperty("$name$mark").GetString() -ceq 'kept') "$name with the mark was lost" }
+        }
+        finally { $document.Dispose() }
+    }
+
     Test-Case 'AC4 a broken pin file keeps its bytes' {
         $project = New-Project (Join-Path $fixtureBase 'ac4-broken')
         $pin = Join-Path $project 'UserSettings/OSMContentPin.json'
@@ -639,6 +649,21 @@ try {
             }
         }
         Assert (@(Get-ChildItem -LiteralPath (Split-Path -Parent $pin)).Count -eq 1) 'a request or a temporary file was written'
+    }
+
+    Test-Case 'AC4 a pin file whose bytes are not text keeps its bytes' {
+        # これも、Editor の test が同じ一覧を読めない pin にする事を確かめる。
+        $project = New-Project (Join-Path $fixtureBase 'ac4-bytes')
+        $pin = Join-Path $project 'UserSettings/OSMContentPin.json'
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $pin))
+        $cases = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'broken-pin-bytes.json') | ConvertFrom-Json -AsHashtable
+        Assert ($cases.Count -ge 8) "only $($cases.Count) cases"
+        foreach ($name in $cases.Keys) {
+            [IO.File]::WriteAllBytes($pin, [Convert]::FromBase64String($cases[$name]))
+            $result = Invoke-Script $setScript @{ ProjectPath=$project; Source='git:y'; Unresolved='why' }
+            Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('pin の file を読めない')) "$name : exit $($result.ExitCode) $($result.Output)"
+            Assert ([Convert]::ToBase64String([IO.File]::ReadAllBytes($pin)) -ceq $cases[$name]) "$name changed"
+        }
     }
 
     Test-Case 'AC4 a pin file with any BOM that the Editor reads is replaced' {

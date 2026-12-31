@@ -420,6 +420,20 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(count, Is.GreaterThanOrEqualTo(20));
         }
 
+        [Test]
+        public void BytesThatTheWriterRefuses_AreUnreadable()
+        {
+            using var list = System.Text.Json.JsonDocument.Parse(WriterSample("broken-pin-bytes.json"));
+            var count = 0;
+            foreach (var item in list.RootElement.EnumerateObject())
+            {
+                File.WriteAllBytes(_path, Convert.FromBase64String(item.Value.GetString()!));
+                AssertUnreadable(ContentPinFile.Read(_path, "spring-full", Target), item.Name);
+                count++;
+            }
+            Assert.That(count, Is.GreaterThanOrEqualTo(8));
+        }
+
         // 書き手も BOM に従って読み、置き換える（ContentPin.Tests.ps1）。
         [TestCase("utf-8")]
         [TestCase("utf-16")]

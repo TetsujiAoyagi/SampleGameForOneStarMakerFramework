@@ -31,22 +31,34 @@ function Assert-DecidableJson {
     elseif ($Element.ValueKind -eq [Text.Json.JsonValueKind]::String) { [void]$Element.GetString() }
 }
 
-function ConvertFrom-StrictJson {
-    # 返した JsonDocument は呼び出し側が Dispose する。comment・末尾のカンマ・root の後の余分な文字・不正な UTF-8 は例外。
+function ConvertFrom-StrictText {
+    # BOM が在ればその文字コードで、無ければ UTF-8 で読む。文字にならない bytes は例外（StreamReader は、BOM を見つけると置き換える読みに変わる）。
+    # Editor の読み（ContentPinFile.Decode）と同じ規則。UTF-16 LE の BOM は UTF-32 LE の BOM の頭と同じなので、UTF-32 を先に見る。
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]]$Bytes)
-    # BOM が在れば従う（UTF-16・UTF-32 も。Editor の File.ReadAllText と同じ読み）。
-    $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($Bytes), [Text.UTF8Encoding]::new($false, $true), $true)
-    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-    $document = [Text.Json.JsonDocument]::Parse($text, [Text.Json.JsonDocumentOptions]::new())
+    foreach ($encoding in [Text.UTF8Encoding]::new($true, $true), [Text.UTF32Encoding]::new($false, $true, $true), [Text.UTF32Encoding]::new($true, $true, $true),
+        [Text.UnicodeEncoding]::new($false, $true, $true), [Text.UnicodeEncoding]::new($true, $true, $true)) {
+        $mark = $encoding.GetPreamble()
+        if ($Bytes.Length -ge $mark.Length -and [Linq.Enumerable]::SequenceEqual([byte[]]$mark, [byte[]]@($Bytes | Select-Object -First $mark.Length))) {
+            return $encoding.GetString($Bytes, $mark.Length, $Bytes.Length - $mark.Length)
+        }
+    }
+    return [Text.UTF8Encoding]::new($false, $true).GetString($Bytes)
+}
+
+function ConvertFrom-StrictJson {
+    # 返した JsonDocument は呼び出し側が Dispose する。comment・末尾のカンマ・root の後の余分な文字・文字にならない bytes は例外。
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]]$Bytes)
+    $document = [Text.Json.JsonDocument]::Parse((ConvertFrom-StrictText $Bytes), [Text.Json.JsonDocumentOptions]::new())
     try { Assert-DecidableJson $document.RootElement 'the JSON' } catch { $document.Dispose(); throw }
     return $document
 }
 
 function Find-JsonProperty {
     # object の property の値。無ければ $null（重複は ConvertFrom-StrictJson が先に拒んでいる）。
+    # 比較は Equals（ordinal）。-ceq は、表示されない文字だけが違う名前を同じとし、Editor の読みと食い違う。
     param([Parameter(Mandatory)] [Text.Json.JsonElement]$Element, [Parameter(Mandatory)] [string]$Name)
     if ($Element.ValueKind -ne [Text.Json.JsonValueKind]::Object) { return $null }
-    foreach ($property in $Element.EnumerateObject()) { if ($property.Name -ceq $Name) { return $property.Value } }
+    foreach ($property in $Element.EnumerateObject()) { if ($property.Name.Equals($Name)) { return $property.Value } }
     return $null
 }
 
