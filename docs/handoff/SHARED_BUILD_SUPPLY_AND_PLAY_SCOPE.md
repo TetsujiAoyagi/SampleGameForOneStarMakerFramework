@@ -3,7 +3,7 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: B 完了。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: 動作確認 完了（期待との差なし、未実施なし）。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: c6df5fb17273537e1746c74726888e6c2c88446b
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
@@ -11,7 +11,7 @@
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
 - owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
-- 引継ぎ票: 次担当 動作確認。作業は §5 の AC1〜AC3 の Windows の Editor の Play（作った root・build 回数・取得回数・通知・表示の記録）。§2.2〜§2.7、§5、§6 を読む。`all-full` の共有ビルドを発行・取得してから始める（batch は初回の import 込みで約 13 分）。必要な権限は Editor の操作と Play、手元の取得元への発行。stage は使わない。Library の無い worktree で始めると Unity の import が追跡中の設定 asset を書き換えうるので、始めと終わりに `git status` を見る。停止規則: AC の期待と違う観測は合否を書かずに §6 の動作確認へ残し、B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。渡さない物: なし
+- 引継ぎ票: 次担当 発見 C と独立レビュー（同じ head を、互いの所見を渡さない別の session で読む）。発見 C は §0〜§8 を読み、§5 の patch P1〜P11 の言明を code で確かめる。独立レビューは所定の blind 入力だけを読む（この票と §6 は渡さない）。Unity は使わない。停止規則: 阻害する指摘は B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。判定 C へ: 動作確認の対象 head が GO 候補 head と同じなら、§6 の観測を入力にしてよい（B に関与していない session が取った）
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -417,9 +417,36 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
   - T1 2 回目: テスト側の 4 件を直し、その 2 class だけを流した。`PlayEntryOverlayTests` 18、`SharedBuildChoiceTests` 10、全 28 件成功。製品の code は 1 回目から変えていない
   - どちらも強制終了なし。commit の前の working tree で流した物なので、判定 C の証拠にはしない
   - `contract-audit`: errors 0、warnings 0
-- 未実行: §5 の patch P1〜P11 で赤になることの確認、AC1〜AC3 の実機、全回帰ゲート
+- 未実行（B の出口の時点）: §5 の patch P1〜P11 で赤になることの確認、AC1〜AC3 の実機（下の動作確認で実施）、全回帰ゲート
 - implementation head commit: §0 の行
 - Phase B 担当: 単一の session（計画とレビューに関与していない）
+
+### 動作確認
+
+- 対象: 記録 commit `9e0ba01b`（implementation head `c6df5fb1` との差は HANDOFF だけ）。2026-12-31、Windows PC 1 台、Unity 6000.6.9f1、窓のある Editor。担当は B と計画に関与していない session
+- 準備: `SampleGameContentBatch.BuildAndPublish -osmPurpose all-full` を 1 回（終了コード 0、281.6 秒、`Library` あり）。空の cache で利用目的 `spring-full`・経路 Built + local edits を選んで取得を 1 回。取得の記録は contentSet `all-full`、runPurpose `spring-full`、`Acquired`
+- 操作: `OutGameScene` を開いて Play に入り、`InGameSession` を要求して `Spring_Cell_0_4` を、季節の切り替えで `Summer_Cell_0_4` を読む。各 Scene の載った供給と Material の色・Transform を読み、同じ位置の camera で撮る。編集は Editor の API で保存し、終わりに戻した。Play 中の取得は 7 回とも 0 回
+
+| 場面（利用目的） | 上書き | 作った root | 範囲外の通知 | Spring の表示 | Summer の表示 |
+|---|---|---|---|---|---|
+| AC1 編集なし（`spring-full`） | NotRequired、build 0 回 | 0 | 0 | 元のまま（`all-full` から） | 元のまま |
+| AC2 `Spring_Cell_0_4` の `Prop_0` の高さを 6 → 30（`spring-full`） | Built、1 回、17.1 秒 | 2（`Spring_Cell_0_4`、`scene-resource-map`） | 0 | 高さ 30（上書きから） | 元のまま |
+| AC2 同じ編集で再 Play | Reused、build 0 回 | 0 | 0 | 高さ 30 | 元のまま |
+| AC2 Scene の file だけの編集（`spring-full`） | Built、1 回、11.4 秒 | 1（`Spring_Cell_0_4`） | 0 | 高さ 30 | 元のまま |
+| AC3 両季節が使う `DemoCellLit.mat` を赤に（`spring-full`） | Built、1 回、22.7 秒 | 112（Spring 111、`InGameSession:Lit` 1） | 324（Summer・Autumn・Winter 各 108） | 未観測（下の中断） | 未観測 |
+| AC3 同じ編集で再 Play | Reused、build 0 回 | 0 | 324 | 赤（上書きから） | 元の色（`all-full` から） |
+| AC3 続けて `all-full` へ切り替え | Built、1 回、32.8 秒 | 436（4 季節と `InGameSession:Lit`） | 0 | 赤 | 赤（上書きから） |
+
+- AC2 の 2 件目の root: Editor で Scene を保存すると、隣の `Spring_Cell_0_4.asset` の volume も書かれた。計画はその編集を `scene-resource-map` に結び付けていた。`.asset` だけを戻した編集では 1 件になった
+- 通知: Play の前に Console と記録へ「324 root(s) affected by your edits are outside the selected scope and load the shared build's content. Choose a wider purpose ...」が出た。Console の名前は先頭の 8 件で全て Autumn。入口の窓が描く行には 324 件全部があり、Summer の名前も読めた。窓の行は「Shared build: all-full」も出した。行は窓と同じ関数で読み、窓の画面は撮っていない
+- 切り替えの取得: `all-full` の Play で取得の開始は 0 回。cache の installed の 550 file は、AC3 の前後で path・大きさ・更新時刻が同じ
+- 起動の根: Play の終了後の根は、読んだ 6 回とも contentSet `all-full`（M-2 では `spring-full`）。上書きが記録した base も `all-full`
+- Error と Exception は、読んだ全ての Play の起動の観測で 0 件
+- 中断 1 回: AC3 の最初の Play は、入場の直後（frame 1）に Editor が一時停止になり、季節の Scene が進まなかった。Error Pause は無効、Error は 0 件、repo の code に Editor を止める呼び出しは無い。何が止めたかは特定していない。一時停止を外して終え、押下の前に一時停止でない事を確かめてから同じ編集で Play し直した。表の build の値は中断した回の入場までの記録による
+- 期待と違う観測と、B への差し戻し: なし。AC2 の `scene-resource-map` は、保存が書いた `.asset` の編集が当たる範囲内の root なので、§2.6 の S1（影響する root だけ）の中と読んだ
+- `未実施` の条件: なし。確かめていない事: 直接参照の Texture、別の PC からの取得、入口の窓の画面そのもの、主値や既定値が供給と違う組の起動値（AC6 は EditMode の test が持つ）
+- 原記録（各 Play の記録・log・画像・build の report）: 未保存（実行した PC に保持。公開していない）
+- 終わりの `git status` に差分なし
 
 ## 7. Phase C
 
