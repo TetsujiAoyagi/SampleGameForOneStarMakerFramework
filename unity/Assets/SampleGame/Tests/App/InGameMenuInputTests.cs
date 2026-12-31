@@ -87,7 +87,8 @@ namespace OneStarMaker.Tests.SampleGame
             LogAssert.Expect(LogType.Exception, new Regex("menu body failure"));
 
             _rig.Press();
-            var menu = Scenes.Find(InGameMenuInput.MenuIdentity)!;
+            // 同期で失敗した個体は、もう Find では引けない。受理された時の控えを使う。
+            var menu = _rig.Scenes.Accepted[^1];
             var end = await menu.WhenEnded;
             await WaitUntilAsync(() => !_rig.Input.IsHolding);
 

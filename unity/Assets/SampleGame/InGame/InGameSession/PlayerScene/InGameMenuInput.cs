@@ -114,7 +114,17 @@ namespace SampleGame.InGame.Player
             }
 
             // 操作を受けてよいのは、開く側の個体が Ready で、閉じ始めていない間だけ。値は次の採取から効く。
-            _input.SetInteractionState(_player.IsAvailable ? SceneState.Stable : SceneState.None);
+            var accepted = _input.InteractionState == SceneState.Stable;
+            var available = _player.IsAvailable;
+            _input.SetInteractionState(available ? SceneState.Stable : SceneState.None);
+            if (!accepted || !available)
+            {
+                // 受け付ける前に採った値は零にされている。「離した」と読むと、押し続けた key で開いてしまう。
+                _armed = false;
+                _armAfterFrame = _frame();
+                return;
+            }
+
             if (_current != null || !ConsumePress())
             {
                 return;

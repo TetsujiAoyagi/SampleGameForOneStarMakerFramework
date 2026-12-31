@@ -97,15 +97,15 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(SelectedStableKeys(SampleGameBuildPurposes.Bs4SpringFull), Is.EqualTo(SelectedStableKeys(SampleGameBuildPurposes.SpringFull)));
         }
 
-        // ═══ spring-planner-whitebox は 70 件（bootstrap 2 件を含む）で、Environment・Cell Lighting・Cell VFX を含まない ═══
+        // ═══ spring-planner-whitebox は 71 件（bootstrap 2 件を含む）で、Environment・Cell Lighting・Cell VFX を含まない ═══
 
         [Test]
-        public void SpringPlannerWhitebox_SelectsSeventyWithoutEnvironmentLightingOrVfx()
+        public void SpringPlannerWhitebox_SelectsSeventyOneWithoutEnvironmentLightingOrVfx()
         {
             var resolution = SampleGameContentBuild.Resolve(SampleGameBuildPurposes.SpringPlannerWhitebox);
             Assert.That(resolution.Selection.Plan, Is.Not.Null, Issues(resolution));
             var selected = resolution.Selection.Plan!.SelectedContent;
-            Assert.That(selected.Count + BootstrapCount, Is.EqualTo(70));
+            Assert.That(selected.Count + BootstrapCount, Is.EqualTo(71));
 
             var logical = selected.Select(x => x.LogicalKey).ToArray();
             foreach (var pattern in ForbiddenForPlanner)
