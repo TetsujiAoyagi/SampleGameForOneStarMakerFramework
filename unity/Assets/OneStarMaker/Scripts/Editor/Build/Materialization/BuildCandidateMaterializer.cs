@@ -12,9 +12,15 @@ namespace OneStarMaker.Editor.Build.Materialization
     /// <see cref="BuildTagSelector"/> と編集からの逆引きへ渡す入力を作るために使う。Editor の main thread で呼ぶ。
     /// </summary>
     /// <remarks>
-    /// 検出するのは、root と、Unity が依存として返した file の欠損だけである。手元で参照先を消すと
+    /// <para>
+    /// 閉包に入るのは <c>Assets/</c> 配下の asset だけで、script・DLL・asmdef・asmref と folder は入らない。root に指定できるのも同じ範囲に限る。
+    /// Unity が <c>Packages/</c> の file を依存として返しても、issue を出さずに閉包から外す。その file を編集しても、逆引きはどの root も選ばない。
+    /// </para>
+    /// <para>
+    /// 検出するのは、root と、Unity が依存として返した上の範囲の file の欠損だけである。手元で参照先を消すと
     /// <c>AssetDatabase.GetDependencies</c> がその path を返さないことがあり、その時は閉包が小さく見えるだけで issue は出ない。
     /// この結果だけで「上書きは要らない」と判断しない。消えた依存は、共有ビルドが持つ依存の記録と照合して見つける。
+    /// </para>
     /// </remarks>
     public sealed class BuildCandidateMaterializer
     {
