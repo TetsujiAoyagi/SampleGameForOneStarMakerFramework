@@ -24,6 +24,7 @@
       検査8  生成証拠の Git 追加            適用 task の base..HEAD と index → エラー
       検査9  repo 相対 path の予算超過        tracked + 未追跡の非 ignore → エラー
       検査10 Build の friend assembly         Selection / Materialization → エラー
+      検査11 core が VCS を知らない           Runtime / Play / Build      → エラー
 
     検査8 は -HarnessTask を渡した適用作業だけが対象。途中 commit で足して後から
     消した証拠も、commit ごとの追加として残る。未指定の通常検査は not-applicable
@@ -32,6 +33,10 @@
     検査9 の予算（R と vendor の allowlist）の正本は tools/path-budget.json だけ。判定は
     tools/Harness/PathBudget.psm1 にあり、run-tests.ps1 の起動前検査と同じ関数を使う。
     正本の欠落・不正は、検査を飛ばして緑にせずエラーにする。
+
+    検査11 は、VCS の実行 file（git・svn・p4・hg）を指す文字列と SDK の参照を見る。注釈は見ない。
+    範囲は OneStarMaker の Runtime/・Editor/Play/・Editor/Build/ で、build の表示名のために git を起動する
+    Editor/Build/Variants/ だけを外す。版と Content を結ぶのは core の外の道具（tools/ContentPin）の責務。
 
     検査1 だけが差分限定。未対応の既存ファイルが残っており（一括整備は別スライス）、
     全体検査にすると常時赤になって他の検査ごと無視されるため。
@@ -533,6 +538,42 @@ try {
     $errors += "[検査10] Build と Editor の friend を判定できない: $($_.Exception.Message)"
 }
 
+function Find-VcsReferences {
+    $scripts = 'unity/Assets/OneStarMaker/Scripts/'
+    $scope = '^' + [regex]::Escape($scripts) + '(Runtime/|Editor/Play/|Editor/Build/(?!Variants/))'
+    $sdk = '(?i)\A(LibGit2Sharp|SharpSvn|Perforce|P4API|P4Connect|Mercurial|VersionControl)(\.|\z)'
+    # 実行 file の名前だけ・path の最後の段・引数つきの command line・cmd /c の後のどれか。文の途中の語は当てない。
+    $command = '(?i)(\A\s*"?(?:[^"\r\n]*[\\/])?|/c\s+"?)(git|svn|p4|hg)(\.exe|\.cmd|\.bat)?"?(\s|\z)'
+    $strings = @('StringLiteralToken', 'InterpolatedStringTextToken', 'SingleLineRawStringLiteralToken', 'MultiLineRawStringLiteralToken')
+    foreach ($path in $csFiles | Where-Object { $_ -match $scope }) {
+        $text = Get-Content -LiteralPath (Join-Path $Root $path) -Encoding utf8 -Raw
+        if ($text -notmatch '(?i)git|svn|p4|hg|Perforce|Mercurial|VersionControl') { continue }
+        # 条件で外れた枝も見るため、directive の行を消してから token に分ける。注釈は token に入らない。
+        $code = [regex]::Replace($text, '(?m)^[ \t]*#[^\r\n]*', '')
+        $syntax = [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($code)
+        foreach ($token in $syntax.GetRoot().DescendantTokens()) {
+            $kind = [Microsoft.CodeAnalysis.CSharp.CSharpExtensions]::Kind($token).ToString()
+            $hit = if ($kind -ceq 'IdentifierToken') { $token.ValueText -match $sdk } elseif ($kind -cin $strings) { $token.ValueText -match $command } else { $false }
+            if ($hit) {
+                $line = $syntax.GetLineSpan($token.Span).StartLinePosition.Line + 1
+                "[検査11] ${path}:$line core から VCS を参照している: $($token.ValueText.Trim())"
+            }
+        }
+    }
+    foreach ($asmdef in $asmdefs | Where-Object { $_.Path.StartsWith($scripts, [StringComparison]::OrdinalIgnoreCase) }) {
+        $json = Get-Content -LiteralPath (Join-Path $Root $asmdef.Path) -Encoding utf8 -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($reference in @($json['references']) + @($json['precompiledReferences'])) {
+            if ($reference -match $sdk) { "[検査11] $($asmdef.Path) が VCS の SDK を参照している: $reference" }
+        }
+    }
+}
+
+try {
+    $errors += @(Find-VcsReferences)
+} catch {
+    $errors += "[検査11] core の VCS の参照を判定できない: $($_.Exception.Message)"
+}
+
 # --- 報告 -------------------------------------------------------------------
 Write-Host ''
 Write-Host "対象: $Root"
@@ -540,7 +581,7 @@ Write-Host ("Unity側 .cs（ベンダー同梱を除く）: {0} ファイル" -f
 Write-Host ("検査9 の対象: {0} ファイル（tracked + 未追跡の非 ignore）" -f $pathBudgetFiles)
 Write-Host ("検査8: applicable={0} commits={1} indexAdds={2} rejected={3}" -f $harnessAudit.Applicable, $harnessAudit.CheckedCommits, $harnessAudit.CheckedIndex, $harnessAudit.Rejected)
 # Harness はこの1行だけを成否の機械入力にする。トークンの形を変えると、exit 0 でも失敗になる。
-Write-Host ("AUDIT_RESULT kind=contract files={0} errors={1} warnings={2} checks=1,2,3,4,5,6,7,8,9,10 applicable8={3}" -f $csFiles.Count, $errors.Count, $warnings.Count, $harnessAudit.Applicable)
+Write-Host ("AUDIT_RESULT kind=contract files={0} errors={1} warnings={2} checks=1,2,3,4,5,6,7,8,9,10,11 applicable8={3}" -f $csFiles.Count, $errors.Count, $warnings.Count, $harnessAudit.Applicable)
 if ($baseCommit) {
     Write-Host ("検査1 の差分: {0} ファイル（基点 {1} = {2}）" -f $changed.Count, $baseName, $baseCommit.Substring(0, 7))
 }

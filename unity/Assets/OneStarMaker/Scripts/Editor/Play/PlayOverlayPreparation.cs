@@ -39,7 +39,8 @@ namespace OneStarMaker.Editor.Play
                 return current.Acknowledge(current.Unbuildable.Select(x => x.Root));
             }
 
-            return new PlayEntryOverlayPorts
+            PlayEntryOverlayPorts ports = null!; // 名前は build の時に読む（入口が port を作った後に入れる）。
+            ports = new PlayEntryOverlayPorts
             {
                 Now = now,
                 Prepare = () =>
@@ -68,7 +69,7 @@ namespace OneStarMaker.Editor.Play
                         overlay.Unbuildable.Select(x => new PlayEntryUnbuildableRoot(x.Root.LogicalKey, x.Root.Kind, x.Root.Representation,
                             x.Reason.ToString())).ToArray(),
                         overlay.OverlayRoots.Select(x => x.Root.LogicalKey).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray(),
-                        overlay.UnitOverlayBaseUnitsValue, overlay);
+                        overlay.UnitOverlayBaseUnitsValue, overlay, overlay.AliasedBaseProblems);
                 },
                 AcknowledgeAndReuse = () =>
                 {
@@ -77,12 +78,13 @@ namespace OneStarMaker.Editor.Play
                 },
                 AcknowledgeAndBuild = () =>
                 {
-                    var result = new BuildContentCoordinator().Build(new BuildContentRequest(Acknowledged()));
+                    var result = new BuildContentCoordinator().Build(new BuildContentRequest(Acknowledged(), ports.AliasedSupply?.Supply));
                     if (result.IsSuccess)
                         Debug.Log(PlayEntryRecord.LogPrefix + "Overlay (" + overlayContentSet + "): " + result.ContentPath + " / outcome: " + result.OutcomePath);
                     return Artifact(result);
                 },
             };
+            return ports;
         }
 
         // 失敗の理由は issue の code と対象を含める（文言でなく code で原因を追えるように）。

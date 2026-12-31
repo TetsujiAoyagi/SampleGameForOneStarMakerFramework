@@ -40,6 +40,8 @@ namespace OneStarMaker.Editor.Play
         }
         public string cacheRoot = "";
         public string contentSet = "";
+        /// <summary>この取得を始めた時の利用目的。<see cref="contentSet"/>（取得した共有ビルド）と違えば、別名の共有ビルドを取った。</summary>
+        public string runPurpose = "";
         public string target = "";
         public string revision = "";
         public string manifestSha256 = "";
@@ -54,7 +56,10 @@ namespace OneStarMaker.Editor.Play
         public string[] removedInstalls = Array.Empty<string>();
         public string[] diagnostics = Array.Empty<string>();
         public bool selectionSaved;
-        /// <summary>今の cache と選んだ base の記録で、Play（経路 Built）が使う revision。無ければ空。</summary>
+        /// <summary>
+        /// 今の cache・pin・選んだ base の記録で選んだ、Play の候補の revision。無ければ空。供給が別名の時は候補までを示し、base に使えるかは
+        /// Play の時に決まる。別名の供給の候補が単位に分けた revision なら、Play が base に使わないので空。
+        /// </summary>
         public string playRevision = "";
         public string playReason = "";
         public string playRefusalCode = "";
@@ -96,6 +101,8 @@ namespace OneStarMaker.Editor.Play
         internal const string PlayEntry = "PlayEntry";
         /// <summary>取得の依頼の file（checkout の hook か公開入口の script）。</summary>
         internal const string Request = "Request";
+        /// <summary>batch の入口（<see cref="ContentAcquireBatch"/>）。</summary>
+        internal const string Batch = "Batch";
     }
 
     /// <summary>

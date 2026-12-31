@@ -26,6 +26,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: ea826ee1991823a42853ae2fe89c3c6b, type: 2}
   - {fileID: 11400000, guid: 1bafadd9d24bd684a9d25170c4522d8d, type: 2}
   - {fileID: 11400000, guid: f162c1c610b1fe74aa9add24288ad2c7, type: 2}
+  - {fileID: 11400000, guid: b92d857485da0a54ca236aec6170a0ae, type: 2}
   _volume:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0.6, y: 1.2, z: 0.6}

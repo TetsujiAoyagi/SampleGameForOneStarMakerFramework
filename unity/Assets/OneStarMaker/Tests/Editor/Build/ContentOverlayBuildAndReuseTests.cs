@@ -8,6 +8,7 @@ using NUnit.Framework;
 using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Build.Content;
 using OneStarMaker.Editor.Build.Materialization;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEngine;
 
 namespace OneStarMaker.Tests.Editor.Build
@@ -147,6 +148,25 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         // ─── coordinator の照合 ───
+
+        [Test]
+        public void BaseDeclarationName_LetsADifferentlyNamedBaseBuild_AndStillRejectsTheWrongOne()
+        {
+            _base.Manifest.declaration = new ContentManifestDeclaration
+                { name = "wide", representation = "Full", runtimeDefaults = Array.Empty<ContentManifestDeclarationValue>() };
+            _base.Refresh();
+            _world.Edit(P("T.png"), "v2");
+            var narrow = new BuildPurposeDeclaration("narrow", new[] { "A" }, new BuildRequest(Array.Empty<BuildTag>()),
+                new BuildRepresentationSelection(new[] { "Full" }, BuildRepresentationMode.First));
+            var plan = _world.Plan(_base, new[] { _a, _b, _c }, new[] { _aw }, null, _artifacts, narrow);
+            BuildContentResult Build(string? baseName) =>
+                new BuildContentCoordinator(new ContentOverlaySelectionTests.ManifestAdapter()).Build(new BuildContentRequest(plan, baseName));
+            Assert.Throws<ArgumentException>(() => Build(null), "名前を渡さない要求は、今までどおり同名の base だけを受ける");
+            Assert.Throws<ArgumentException>(() => Build("other"), "渡した名前と base の記録が違えば拒む");
+            Assert.That(Reports(), Is.Zero);
+            var result = Build("wide");
+            Assert.That(result.IsSuccess, Is.True, result.Summary);
+        }
 
         [Test]
         public void ClosureFileMissingBeforeUnity_FailsWithoutCallingUnity()

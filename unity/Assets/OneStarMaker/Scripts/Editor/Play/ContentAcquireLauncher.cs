@@ -99,9 +99,10 @@ namespace OneStarMaker.Editor.Play
     {
         internal ContentAcquireSettings(string cacheRoot, long diskBudgetBytes, string runPurpose, string originRoot, string lanBaseUrl,
             IReadOnlyList<ContentAcquisitionOrigin> origins, string selectionPath, IReadOnlyList<string> notes, string pinPath = "",
-            PlayEntryHost? host = null)
+            PlayEntryHost? host = null, string? supply = null)
         {
             Host = host;
+            Supply = supply ?? runPurpose;
             CacheRoot = cacheRoot;
             DiskBudgetBytes = diskBudgetBytes;
             RunPurpose = runPurpose;
@@ -116,6 +117,8 @@ namespace OneStarMaker.Editor.Play
         internal string CacheRoot { get; }
         internal long DiskBudgetBytes { get; }
         internal string RunPurpose { get; }
+        /// <summary>取得する共有ビルドの宣言の名前（別名を選ばなければ <see cref="RunPurpose"/> と同じ）。</summary>
+        internal string Supply { get; }
         /// <summary>取得元の列を決めた値（手元の取得元の root）。合流の key に入る。</summary>
         internal string OriginRoot { get; }
         /// <summary>取得元の列を決めた値（LAN の URL。使わなければ空）。合流の key に入る。</summary>
@@ -131,10 +134,14 @@ namespace OneStarMaker.Editor.Play
         internal string PinPath { get; }
         /// <summary>宣言を解決する登録（null は製品の登録）。設定を読んだ時の登録を、操作の間ずっと使う。</summary>
         internal PlayEntryHost? Host { get; }
+
+        /// <summary>取得する共有ビルドだけを替えた写し。<paramref name="notes"/> は選ぶ時に飛ばした共有ビルドの理由。</summary>
+        internal ContentAcquireSettings WithSupply(string supply, IReadOnlyList<string> notes) =>
+            new(CacheRoot, DiskBudgetBytes, RunPurpose, OriginRoot, LanBaseUrl, Origins, SelectionPath, Notes.Concat(notes).ToArray(), PinPath, Host, supply);
     }
 
     /// <summary>
-    /// 合流の key: 取得の結果を変えうる取得の入力の組（宣言、cache root、budget、取得元の列を決める値、その宣言と target の pin の読みの
+    /// 合流の key: 取得の結果を変えうる取得の入力の組（取得する共有ビルドの宣言、cache root、budget、取得元の列を決める値、その宣言と target の pin の読みの
     /// 結果）。id・信頼・順は host の固定なので、取得元の列は手元の root と LAN の URL で決まる。cache root は大小文字と末尾の区切りを
     /// 無視して比べる。pin は revision と digest（pin なしは両方空）で、違えば合流しない（pin の無い操作や別の pin の操作の結果を、
     /// pin を置いた取得の結果として返さない）。読めない pin は key を作る前に設定の読みの失敗になるので、key には現れない。
@@ -462,19 +469,23 @@ namespace OneStarMaker.Editor.Play
         /// <summary><see cref="Start(ContentAcquirePorts)"/> が main thread で 1 回読んだ設定と、そこから作った値。</summary>
         internal sealed class Snapshot
         {
-            internal Snapshot(ContentAcquireSettings settings, BuildPurposeDeclaration declaration, ContentPinRead pin,
+            internal Snapshot(ContentAcquireSettings settings, BuildPurposeDeclaration declaration, BuildPurposeDeclaration runPurpose, ContentPinRead pin,
                 ContentAcquisitionRequest request, ContentAcquireKey key, IReadOnlyList<string>? retentionWarnings = null)
             {
                 RetentionWarnings = retentionWarnings ?? Array.Empty<string>();
                 Settings = settings;
                 Declaration = declaration;
+                RunPurpose = runPurpose;
                 Pin = pin;
                 Request = request;
                 Key = key;
             }
 
             internal ContentAcquireSettings Settings { get; }
+            /// <summary>取得する共有ビルドの宣言（要求・key・pin・選んだ base の記録・結果の contentSet はこの名前）。</summary>
             internal BuildPurposeDeclaration Declaration { get; }
+            /// <summary>この取得を使う利用目的の宣言（Play が使う revision の確かめの起動値だけに使う）。</summary>
+            internal BuildPurposeDeclaration RunPurpose { get; }
             /// <summary>この操作が始めに読んだ pin（読めた物だけ。Play が使う revision の確かめにも同じ pin を使い、読み直さない）。</summary>
             internal ContentPinRead Pin { get; }
             internal ContentAcquisitionRequest Request { get; }
@@ -487,7 +498,9 @@ namespace OneStarMaker.Editor.Play
         private static Snapshot TakeSnapshot(ContentAcquirePorts ports, bool declare = false)
         {
             var settings = ports.LoadSettings();
-            var declaration = (settings.Host ?? PlayHostAccess.Default.Read().Require()).Find(settings.RunPurpose);
+            var host = settings.Host ?? PlayHostAccess.Default.Read().Require();
+            var runPurpose = host.Find(settings.RunPurpose);
+            var declaration = host.Find(settings.Supply);
             // pin の file は設定と同じ同期の区間で 1 回だけ読む（worker は読み直さない）。読めない pin は RequirePin が投げ、Start の
             // 設定の読みの失敗（Refused。public の Start() では Failed）になる: head へ黙って切り替えず、cache にも記録にも触れない。
             var pin = ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target);
@@ -501,14 +514,15 @@ namespace OneStarMaker.Editor.Play
                 ? ports.DeclareSelection(new ContentRetentionHost.Inputs(settings.CacheRoot, declaration.Name, pin,
                     ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target), settings.DiskBudgetBytes)).Warnings
                 : Array.Empty<string>();
-            return new Snapshot(settings, declaration, pin, request, key, declared);
+            return new Snapshot(settings, declaration, runPurpose, pin, request, key, declared);
         }
 
         // (i) worker を始めて task を返す。main thread の Start の同期の区間で呼ぶ。
         private static Task<ContentAcquireWork> StartWorker(RunningOperation op)
         {
             var settings = op.Snapshot.Settings;
-            Debug.Log(LogPrefix + "#" + op.Operation + " start " + op.Snapshot.Declaration.Name + " cache=" + settings.CacheRoot);
+            Debug.Log(LogPrefix + "#" + op.Operation + " start " + op.Snapshot.Declaration.Name +
+                (ReferenceEquals(op.Snapshot.RunPurpose, op.Snapshot.Declaration) ? "" : " for " + op.Snapshot.RunPurpose.Name) + " cache=" + settings.CacheRoot);
             var progress = new LatestProgress(op.Operation);
             var unitProgress = new LatestUnitProgress(op.Operation);
             var token = op.Cancellation.Token;
@@ -638,10 +652,18 @@ namespace OneStarMaker.Editor.Play
                 // Play の入口と同じ選択を走らせて、Play が使う revision を取得の成否と分けて書く。
                 // pin がある時は Play の入口と同じく pin の組の install だけが候補になる（操作が始めに読んだ pin を使う）。
                 var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target,
-                    (settings.Host ?? PlayHostAccess.Default.Read().Require()).FirstSceneOf, selection, op.Snapshot.Pin, settings);
-                outcome.playRevision = play.Candidate?.Revision ?? "";
-                outcome.playReason = PlayReason(play, selection.Entry, op.Snapshot.Pin);
-                if (play.Candidate == null)
+                    (settings.Host ?? PlayHostAccess.Default.Read().Require()).FirstSceneOf, selection, op.Snapshot.Pin, settings, op.Snapshot.RunPurpose);
+                // 別名の共有ビルドの単位に分けた revision は、取得できても Play の入口が base に使わない（入口と同じ拒否を結果に書く）。
+                var divided = !ReferenceEquals(op.Snapshot.RunPurpose, declaration) && play.Candidate is { Form: ContentRevisionForm.Units }
+                    ? PlayRefusal.DividedSharedBuild(op.Snapshot.RunPurpose.Name, declaration.Name, play.Candidate.Revision) : null;
+                outcome.playRevision = divided == null ? play.Candidate?.Revision ?? "" : "";
+                outcome.playReason = divided?.Reason ?? PlayReason(play, selection.Entry, op.Snapshot.Pin);
+                if (divided != null)
+                {
+                    outcome.playRefusalCode = divided.Code.ToString();
+                    outcome.playNextAction = divided.NextAction;
+                }
+                else if (play.Candidate == null)
                 {
                     // The current Play candidate is a separate decision from the completed acquisition.
                     var refusal = PlayRefusal.Create(PlayRefusalCode.NoInstalledContent, outcome.playReason);
@@ -651,7 +673,9 @@ namespace OneStarMaker.Editor.Play
                 warnings.AddRange(play.Warnings);
                 if (acquired && outcome.playRevision != acquiredRevision)
                     warnings.Add("Play will not use the acquired " + acquiredRevision + ": "
-                                 + (play.Candidate == null ? play.Failure : "it uses " + outcome.playRevision) + ".");
+                                 + (divided != null ? divided.Reason : play.Candidate == null ? play.Failure
+                                     // 別名の共有ビルドは Play の時に使えるかが決まるので、候補としか言わない（Describe と同じ）。
+                                     : (ReferenceEquals(op.Snapshot.RunPurpose, declaration) ? "it uses " : "the current candidate is ") + outcome.playRevision) + ".");
             }
             else outcome.playReason = PlayNotCheckedReason;
             warnings.AddRange(retentionWarnings);
@@ -689,6 +713,7 @@ namespace OneStarMaker.Editor.Play
             var key = op.Snapshot.Key;
             outcome.operationId = op.OperationId;
             outcome.trigger = op.Trigger;
+            outcome.runPurpose = op.Snapshot.RunPurpose.Name;
             outcome.keyRunPurpose = key.RunPurpose;
             outcome.keyCacheRoot = key.CacheRoot;
             outcome.keyDiskBudgetBytes = key.DiskBudgetBytes;
@@ -955,7 +980,14 @@ namespace OneStarMaker.Editor.Play
                           + "; bytes from " + Or(outcome.bytesOrigin, "none (already installed)") + ")");
             lines.AddRange(outcome.attempts.Select(x => "  " + x.stage + " " + x.origin + ": " + x.outcome + (x.reason.Length == 0 ? "" : " — " + x.reason)));
             if (outcome.state != "Rejected")
-                lines.Add("Play (Built) uses " + Or(outcome.playRevision, "nothing") + ". " + outcome.playReason);
+            {
+                var aliased = outcome.runPurpose.Length != 0 && outcome.contentSet.Length != 0 && outcome.runPurpose != outcome.contentSet;
+                var route = aliased ? "Built + local edits, " + outcome.runPurpose + " on the shared build " + outcome.contentSet : "Built";
+                // 別名の共有ビルドを base に使えるかは、Play の時の計画が決める。取得の時点では候補としか言えない。
+                lines.Add((aliased && outcome.playRevision.Length != 0
+                    ? "Play candidate (" + route + "): " + outcome.playRevision + ". Whether it can be used is checked when you press Play. "
+                    : "Play (" + route + ") uses " + Or(outcome.playRevision, "nothing") + ". ") + outcome.playReason);
+            }
             lines.AddRange(outcome.warnings.Select(x => "Warning: " + x));
             lines.AddRange(outcome.diagnostics.Select(x => "Diagnostic: " + x));
             return string.Join("\n", lines);
@@ -978,10 +1010,18 @@ namespace OneStarMaker.Editor.Play
         /// <summary>
         /// 製品の口。<paramref name="runPurpose"/> を渡すと、保存値ではなくその宣言で設定を読む（Play の押下が固定した宣言の取得と合流の key）。
         /// </summary>
-        internal static ContentAcquirePorts DefaultPorts(string? runPurpose) => CreatePorts(() => LoadSettings(runPurpose));
+        internal static ContentAcquirePorts DefaultPorts(string? runPurpose) => CreatePorts(() => ChooseSupply(LoadSettings(runPurpose)));
 
-        internal static ContentAcquirePorts DefaultPorts(PlayEntryHost host, string? runPurpose) =>
-            CreatePorts(() => LoadSettings(host, runPurpose));
+        /// <param name="supply">押下で固定した供給。null なら保存した経路で選ぶ（窓のボタンと依頼の取得の開始）。</param>
+        internal static ContentAcquirePorts DefaultPorts(PlayEntryHost host, string? runPurpose, string? supply = null) =>
+            CreatePorts(() => supply == null ? ChooseSupply(LoadSettings(host, runPurpose)) : LoadSettings(host, runPurpose).WithSupply(supply, Array.Empty<string>()));
+
+        /// <summary>保存した経路で、この設定の利用目的の供給を選ぶ（取得の開始と Editor の起動後の回収。押下の供給は押下が固定して渡す）。</summary>
+        internal static ContentAcquireSettings ChooseSupply(ContentAcquireSettings settings)
+        {
+            var choice = SharedBuildChoice.Choose(settings.Host!, settings.RunPurpose, PlayEntrySettings.Route, settings.PinPath);
+            return settings.WithSupply(choice.Supply, choice.Notes);
+        }
 
         private static ContentAcquirePorts CreatePorts(Func<ContentAcquireSettings> loadSettings) => new(
             () => EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode ? PlayRefusal.StopPlay()

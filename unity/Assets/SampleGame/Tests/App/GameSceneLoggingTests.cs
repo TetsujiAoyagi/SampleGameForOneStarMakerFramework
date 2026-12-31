@@ -17,6 +17,7 @@ using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using OneStarMaker.Tests.SceneSystem;
 using UnityEngine.TestTools;
 using SampleGame.DependOnAll;
+using SampleGame.InGame.Menu;
 using SampleGame.InGame.World;
 using SampleGame.InGame.Streaming;
 using SampleGame.OutGame.Scenes;
@@ -87,6 +88,29 @@ namespace OneStarMaker.Tests.SampleGame
                 new StubSceneQuery());
 
             Assert.IsNull(scene);
+        }
+
+        [Test]
+        public void CreateSceneClass_InGameMenuIdentity_ReturnsInGameMenuScene()
+        {
+            var factory = CreateFactory(NullLoggerFactory.Instance);
+            var resource = SceneTestHelper.CreateSceneResource("InGameMenu");
+
+            var scene = factory.CreateSceneClass(resource, new StubSceneQuery());
+
+            Assert.That(scene, Is.TypeOf<InGameMenuScene>());
+        }
+
+        [TestCase("EquipmentMenu")]
+        [TestCase("ItemMenu")]
+        public void CreateSceneClass_MenuChildIdentity_ReturnsInGameMenuChildScene(string identity)
+        {
+            var factory = CreateFactory(NullLoggerFactory.Instance);
+            var resource = SceneTestHelper.CreateSceneResource(identity);
+
+            var scene = factory.CreateSceneClass(resource, new StubSceneQuery());
+
+            Assert.That(scene, Is.TypeOf<InGameMenuChildScene>());
         }
 
         [Test]

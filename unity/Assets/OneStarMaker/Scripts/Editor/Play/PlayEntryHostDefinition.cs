@@ -19,6 +19,11 @@ namespace OneStarMaker.Editor.Play
         public IReadOnlyList<BuildPurposeDeclaration>? Declarations { get; set; }
         /// <summary>保存値が無い・読めない時の宣言の名前。</summary>
         public string DefaultDeclaration { get; set; } = "";
+        /// <summary>
+        /// 発行している共有ビルドの宣言の名前（優先する順）。経路 Built + local edits は、選んだ宣言の範囲を全て含む最初の共有ビルドを base に使える。
+        /// 名前は <see cref="Declarations"/> にあり、重複しない。null か空なら、どの宣言も同じ名前の共有ビルドだけを使う。
+        /// </summary>
+        public IReadOnlyList<string>? SharedBuilds { get; set; }
         /// <summary>宣言名から、その目的で起動する時の初回 Scene。未知の名前は <see cref="ArgumentException"/>。</summary>
         public Func<string, string>? FirstSceneOf { get; set; }
         /// <summary>表現の主値から source の Play の Variant の値。空は Variant なし、未知の値は <see cref="ArgumentException"/>。</summary>

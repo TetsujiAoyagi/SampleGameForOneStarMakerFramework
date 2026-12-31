@@ -12,6 +12,7 @@ using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
+using OneStarMaker.Runtime.AssetTelemetry;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.Telemetry;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
@@ -35,19 +36,19 @@ namespace OneStarMaker.Tests.Editor.Build
             var root = CreateRoot();
             var native = new ProbeNativeDirectory(root);
             var session = ContentDirectorySession.Register(path, "build", "StandaloneWindows64", native);
-            var assets = new OneStarMaker.Runtime.AssetManagement.AssetManagement();
-            assets.InstallContentDirectory(session);
             long time = 0;
             long Now() => Interlocked.Read(ref time);
             LoadProbeTelemetry.Point Capture() => Point(Now());
+            var assets = Observed(new ContentSceneLoadObserver(Capture, Now));
+            assets.InstallContentDirectory(session);
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Summary;
                 session.BeginAppendWait();
-                var first = assets.LoadContentSceneWithProbeClock("first", "Full", Capture, Now);
+                var first = assets.LoadContentSceneAsync("first", "Full");
                 await UniTask.Yield();
                 Interlocked.Exchange(ref time, 200);
-                var second = assets.LoadContentSceneWithProbeClock("second", "Full", Capture, Now);
+                var second = assets.LoadContentSceneAsync("second", "Full");
                 await UniTask.Yield();
                 Assert.That(native.FirstStarted, Is.False);
                 Assert.That(native.SecondStarted, Is.False);
@@ -170,7 +171,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var sink = new ThrowingTelemetrySink();
             AppTelemetry.AddSink(sink);
             var backend = new ProbeBackend();
-            var assets = new OneStarMaker.Runtime.AssetManagement.AssetManagement();
+            var assets = Observed(new ContentSceneLoadObserver());
             assets.InstallContentDirectory(backend);
             try
             {
@@ -186,6 +187,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 backend.SecondNative.TrySetResult(new FakeScene());
                 await second;
                 Assert.That(backend.SecondStarted, Is.True);
+                Assert.That(sink.Writes, Is.EqualTo(2), "sink に届いていなければ、失敗の確認になっていない");
             }
             finally
             {
@@ -197,7 +199,11 @@ namespace OneStarMaker.Tests.Editor.Build
 
         [Test]
         public Task SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose()
-            => WithProbeDirectory(async (assets, native, sink) =>
+        {
+            var clockReads = 0;
+            long Now() { clockReads++; return 1000; }
+            LoadProbeTelemetry.Point Capture() => Point(Now());
+            return WithProbeDirectory(async (assets, native, sink) =>
             {
                 // Bracket the Off load with Summary rows to check that it consumes no probe sequence.
                 AppTelemetry.Level = TelemetryLevel.Summary;
@@ -208,26 +214,135 @@ namespace OneStarMaker.Tests.Editor.Build
                 Assert.That(beforeOff.ProbeSequence, Is.Not.Null);
 
                 AppTelemetry.Level = TelemetryLevel.Off;
-                var off = assets.LoadContentSceneWithProbeClock("first", "Full",
-                    () => throw new AssertionException("Off read the probe capture clock."),
-                    () => throw new AssertionException("Off read the probe interval clock."));
+                Assert.That(clockReads, Is.Positive, "数えている時計を計測が読んでいない");
+                clockReads = 0;
+                var off = assets.LoadContentSceneAsync("first", "Full");
                 Assert.That(native.FirstStarted, Is.True);
                 native.FirstNative.TrySetResult(new FakeScene());
                 Assert.That((await off).IsLoaded, Is.True);
+                // 時計が投げる形では、観測の例外を止める包みが飲み込むので、読んだ回数で見る。
+                Assert.That(clockReads, Is.Zero, "Off read the probe clock.");
                 Assert.That(sink.Records.Count, Is.EqualTo(1));
 
                 AppTelemetry.Level = TelemetryLevel.Summary;
-                var summary = assets.LoadContentSceneWithProbeClock("second", "Full", () => Point(1000), () => 1000);
+                var summary = assets.LoadContentSceneAsync("second", "Full");
                 Assert.That(native.SecondStarted, Is.True);
                 native.SecondNative.TrySetResult(new FakeScene());
                 Assert.That((await summary).IsLoaded, Is.True);
                 var afterOff = AssertProbeRow(sink, 2, "second", "Completed", success: true,
                     hasQueue: true, hasNativeStart: true, hasNativeDuration: true);
                 Assert.That(afterOff.ProbeSequence, Is.EqualTo(beforeOff.ProbeSequence!.Value + 1));
-            });
+            }, new ContentSceneLoadObserver(Capture, Now));
+        }
+
+        /// <summary>
+        /// 開始から終わりまでの観測点で 1 度でも Off なら、終わる前に Summary へ戻しても行を出さない。
+        /// Off のまま終える形は、途中の Off を覚えない実装でも 0 行になるので使わない。
+        /// </summary>
+        [Test]
+        public async Task SceneLoadProbeInterruptedByOffWritesNothing()
+        {
+            var previous = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            AppTelemetry.AddSink(sink);
+            int Rows(string identity) => sink.Records.Count(row => row.Payload.TargetIdentity == identity);
+            try
+            {
+                // gate の取得だけが Off。native の開始からは Summary。
+                await WithProbeBackend(async (assets, backend) =>
+                {
+                    var (first, waiting) = StartTwo(assets, backend);
+                    AppTelemetry.Level = TelemetryLevel.Off;
+                    backend.Starting = () => AppTelemetry.Level = TelemetryLevel.Summary;
+                    await FinishTwo(backend, first, waiting);
+                    Assert.That(AppTelemetry.Level, Is.EqualTo(TelemetryLevel.Summary));
+                    Assert.That(Rows("second"), Is.Zero, "待ちの終わりが Off だった");
+                });
+
+                // native の終わりだけが Off。
+                sink.ClearRecords();
+                await WithProbeBackend(async (assets, backend) =>
+                {
+                    AppTelemetry.Level = TelemetryLevel.Summary;
+                    var load = assets.LoadContentSceneAsync("first", "Full").AsTask();
+                    AppTelemetry.Level = TelemetryLevel.Off;
+                    backend.NativeEndNotified = () => AppTelemetry.Level = TelemetryLevel.Summary;
+                    backend.FirstNative.TrySetResult(new FakeScene());
+                    await Ends(load);
+                    Assert.That(AppTelemetry.Level, Is.EqualTo(TelemetryLevel.Summary));
+                    Assert.That(Rows("first"), Is.Zero, "native の終わりが Off だった");
+                });
+
+                // 始まりだけが Off。
+                sink.ClearRecords();
+                await WithProbeBackend(async (assets, backend) =>
+                {
+                    AppTelemetry.Level = TelemetryLevel.Off;
+                    backend.Starting = () => AppTelemetry.Level = TelemetryLevel.Summary;
+                    var load = assets.LoadContentSceneAsync("first", "Full").AsTask();
+                    Assert.That(AppTelemetry.Level, Is.EqualTo(TelemetryLevel.Summary));
+                    backend.FirstNative.TrySetResult(new FakeScene());
+                    await Ends(load);
+                    Assert.That(Rows("first"), Is.Zero, "始まりが Off だった");
+                });
+
+                // 対照: どの観測点も Off を見なければ、間に Off があっても 1 行出る。
+                sink.ClearRecords();
+                await WithProbeBackend(async (assets, backend) =>
+                {
+                    var (first, waiting) = StartTwo(assets, backend);
+                    AppTelemetry.Level = TelemetryLevel.Off;
+                    AppTelemetry.Level = TelemetryLevel.Summary;
+                    await FinishTwo(backend, first, waiting);
+                    Assert.That(Rows("second"), Is.EqualTo(1));
+                });
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = previous;
+            }
+
+            static (Task First, Task Waiting) StartTwo(OneStarMaker.Runtime.AssetManagement.AssetManagement assets, ProbeBackend backend)
+            {
+                AppTelemetry.Level = TelemetryLevel.Summary;
+                var first = assets.LoadContentSceneAsync("first", "Full").AsTask();
+                var waiting = assets.LoadContentSceneAsync("second", "Full").AsTask();
+                Assert.That(backend.SecondStarted, Is.False);
+                return (first, waiting);
+            }
+
+            static async Task FinishTwo(ProbeBackend backend, Task first, Task waiting)
+            {
+                backend.FirstNative.TrySetResult(new FakeScene());
+                await Ends(first);
+                await Ends(backend.SecondStartedSignal.Task.AsTask());
+                backend.SecondNative.TrySetResult(new FakeScene());
+                await Ends(waiting);
+            }
+
+            static async Task WithProbeBackend(Func<OneStarMaker.Runtime.AssetManagement.AssetManagement, ProbeBackend, Task> run)
+            {
+                var backend = new ProbeBackend();
+                var assets = Observed(new ContentSceneLoadObserver());
+                assets.InstallContentDirectory(backend);
+                try { await run(assets, backend); }
+                finally
+                {
+                    backend.FirstNative.TrySetResult(new FakeScene());
+                    backend.SecondNative.TrySetResult(new FakeScene());
+                    assets.CompleteContentDirectoryPlayStop();
+                }
+            }
+        }
+
+        // 計測は観測を渡した時だけ動く。引数なしの constructor で作ると、計測なしのまま緑になる。
+        private static OneStarMaker.Runtime.AssetManagement.AssetManagement Observed(ContentSceneLoadObserver observer)
+            => new(new AddressableBackend(), null, observer);
 
         private static async Task WithProbeDirectory(
-            Func<OneStarMaker.Runtime.AssetManagement.AssetManagement, ProbeNativeDirectory, FakeTelemetrySink, Task> run)
+            Func<OneStarMaker.Runtime.AssetManagement.AssetManagement, ProbeNativeDirectory, FakeTelemetrySink, Task> run,
+            ContentSceneLoadObserver? observer = null)
         {
             var previous = AppTelemetry.Level;
             var sink = new FakeTelemetrySink();
@@ -235,7 +350,7 @@ namespace OneStarMaker.Tests.Editor.Build
             Directory.CreateDirectory(path);
             var root = CreateRoot();
             var native = new ProbeNativeDirectory(root);
-            var assets = new OneStarMaker.Runtime.AssetManagement.AssetManagement();
+            var assets = Observed(observer ?? new ContentSceneLoadObserver());
             AppTelemetry.AddSink(sink);
             try
             {
@@ -280,6 +395,14 @@ namespace OneStarMaker.Tests.Editor.Build
             return fields;
         }
 
+        private static async Task Ends(Task task)
+        {
+            for (var frame = 0; !task.IsCompleted && frame < 600; frame++)
+                await UniTask.Yield();
+            Assert.That(task.IsCompleted, Is.True, "待ちが終わらない");
+            await task;
+        }
+
         private static async Task<TException> ExpectLoadFailure<TException>(Task load)
             where TException : Exception
         {
@@ -307,8 +430,13 @@ namespace OneStarMaker.Tests.Editor.Build
 
         private sealed class ThrowingTelemetrySink : ITelemetrySink
         {
+            internal int Writes { get; private set; }
             public void Dispose() { }
-            public void Write(in TelemetryRecord record) => throw new InvalidOperationException("probe sink failure");
+            public void Write(in TelemetryRecord record)
+            {
+                Writes++;
+                throw new InvalidOperationException("probe sink failure");
+            }
             public void Flush() { }
         }
 
@@ -322,18 +450,23 @@ namespace OneStarMaker.Tests.Editor.Build
             public UniTaskCompletionSource FirstStarted { get; } = new();
             public UniTaskCompletionSource SecondStartedSignal { get; } = new();
             public bool SecondStarted { get; private set; }
+            /// <summary>native の開始を知らせる前と、終わりを知らせた後に呼ぶ。</summary>
+            public Action? Starting { get; set; }
+            public Action? NativeEndNotified { get; set; }
             private int _calls;
             public AssetKey GetObjectKey(string logicalKey, string representation) => throw new NotSupportedException();
             public UniTask<IBackendAsset> LoadAssetAsync<T>(string logicalKey, string representation, CancellationToken ct) where T : UnityEngine.Object => throw new NotSupportedException();
             public UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct) => throw new NotSupportedException();
-            public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct, ContentSceneLoadProbe? probe)
+            public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct, IContentSceneLoadObservation? observation)
             {
-                probe?.NativeStarted(LoadProbeTelemetry.ObservationMicroseconds());
+                Starting?.Invoke();
+                observation?.NativeStarted();
                 var call = Interlocked.Increment(ref _calls);
                 if (call == 1) FirstStarted.TrySetResult();
                 else { SecondStarted = true; SecondStartedSignal.TrySetResult(); }
                 var result = await (call == 1 ? FirstNative.Task : SecondNative.Task);
-                probe?.NativeEnded(LoadProbeTelemetry.ObservationMicroseconds());
+                observation?.NativeEnded();
+                NativeEndNotified?.Invoke();
                 return result;
             }
             public UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct) => throw new NotSupportedException();

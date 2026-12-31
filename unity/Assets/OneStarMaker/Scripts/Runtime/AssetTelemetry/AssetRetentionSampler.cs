@@ -7,7 +7,7 @@ using OneStarMaker.Foundation.UpdateSystem.World;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.UpdateSystem.Api;
 
-namespace OneStarMaker.Runtime.AssetManagement
+namespace OneStarMaker.Runtime.AssetTelemetry
 {
     internal sealed class AssetRetentionSampler : IUpdateElement, IDisposable
     {

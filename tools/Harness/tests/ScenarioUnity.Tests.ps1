@@ -344,6 +344,20 @@ try {
         Assert ($exit.pid -eq 4300 -and $exit.exitCode -eq 0 -and $exit.signaled -and -not $exit.forced -and $script:batch.LogPath -ceq $log) 'process-exit record'
     }
 
+    Run 'Op10 batch start with -NoQuit leaves out only -quit' {
+        $fx = New-FixtureRepo; [void](Use-FakeSeams $fx)
+        $x = New-ManualWorktree $fx 'x' -Register
+        $global:OsmFake_onStart = { param($e, $a, $w, $o) New-FakeProcess -Id 4301 -ExitCode 0 -ExitAfter 1 }
+        $s = New-Scenario -Name 'batch' -Checkout 'X'
+        Add-ScenarioCase $s -Name 'a' -Checkout 'X' -Body { param($c)
+            [void](Invoke-ScenarioBatch $c -Method 'M' -Arguments @('-custom') -TimeoutMs 1000)
+            [void](Invoke-ScenarioBatch $c -Method 'M' -Arguments @('-custom') -TimeoutMs 1000 -NoQuit) }
+        $res = Invoke-Scenario $s -RunId 'r' -CheckoutRoots @{ X=$x }
+        $quit = $global:OsmFake_starts[0].Argv; $noQuit = $global:OsmFake_starts[1].Argv
+        $same = @($quit | Where-Object { $_ -cne '-quit' } | ForEach-Object { $_ -replace 'batch-1\.log$', 'batch-2.log' })
+        Assert ($res.ExitCode -eq 0 -and $quit -ccontains '-quit' -and $noQuit -cnotcontains '-quit' -and ($same -join "`n") -ceq ($noQuit -join "`n")) "argv $($noQuit -join ' ')"
+    }
+
     Run 'AC3 an unexited batch is quarantined and only a declared deadline kills the held process tree' {
         $fx = New-FixtureRepo; [void](Use-FakeSeams $fx)
         $x = New-ManualWorktree $fx 'x' -Register

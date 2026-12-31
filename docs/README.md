@@ -51,7 +51,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
+**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`、`SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md`、`OSM_CONTRACT_FIX_PROGRAM.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -75,11 +75,15 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner が 2026-12-14 に program として採用した（PR #289。O-1 は採用、O-2 は強い寿命の保証という方向を採用し、詳細な契約は各スライスの A3 で凍結する、O-3 の着手の時期は別途判断）。採用は着手の指示ではない。2 巡目の計画レビューの指摘は、本文 §9 に SS-0〜SS-4 の設計入力・受け入れ条件として記録した。状態・owner・期限・harvest 先は本文 §0 を正とする。 SS-1〜SS-4・SS-4a は完了。旧い入口（`AddScene` ほか）の削除も完了した（PR #357）。製品の契約は Architecture §05 と §21 にある。Scene の寿命の判断は、中核 `SceneKernel` の 1 か所に移した（K2c、PR #367。HANDOFF `SCENE_KERNEL_K2C_WIRING.md` は harvest の後に削除した）。解放に失敗した Scene のやり直しも入れた（K3、PR #382。HANDOFF `SCENE_KERNEL_K3_RELEASE_RETRY.md` は harvest の後に削除した）。中核の検査は [tools/SceneKernelOfflineTests](../tools/SceneKernelOfflineTests/README.md)、結果・残る入力・この後に owner が決める物は [program §9](handoff/SCENE_SYSTEM_PROGRAM.md#k2c-の結果と残る判断)（K3 は[その次の節](handoff/SCENE_SYSTEM_PROGRAM.md#k3-の結果と残る判断)）にある。
 
-**UI System の実証スパイク（計画の組。着手の指示を待つ）:** `UI_SYSTEM_SPIKE_PROGRAM.md` は、SampleGame の InGameMenu を題材に、現行の UI System（構造・寿命・Navigation・動的な要素・Behaviour・入力・制作の手数）を実装で確かめるスパイクの地図である。program の採用の判断は置かず、判断の単位で分けた 4 つの計画を、owner の着手の指示で 1 つずつ始める。計画は `UI_SYSTEM_SPIKE_1_ENTRY.md`（入口。着手の指示を待つ）、`UI_SYSTEM_SPIKE_2_NAVIGATION.md`（階層）、`UI_SYSTEM_SPIKE_3_ITEMS.md`（一覧）、`UI_SYSTEM_SPIKE_4_REVIEW.md`（結合と総合評価）で、後ろの 3 つは下書きである（前の計画の結果で改稿してから着手する）。調査の事実は `UI_SYSTEM_SPIKE_INVENTORY.md` に在る。実装キューではない。スパイクの code は `develop` に入れない。状態・owner・期限・harvest 先は各文書の §0 を正とする。
+**契約の横断監査への修正:** `OSM_CONTRACT_FIX_PROGRAM.md` は、[契約の横断監査](research/contract-audit.md) の 19 件について、直す順序・担当する型・合格条件を決める program の A0 である。実装キューではない。owner が 2026-12-31 に program として採用した（PR #412）。採用は着手の指示ではなく、各スライスは着手時に個別の計画を作る。状態・owner・期限・harvest 先は本文 §0 を正とする。
+
+**UI System の実証スパイク（計画の組。計画 1 は実行済み）:** `UI_SYSTEM_SPIKE_PROGRAM.md` は、SampleGame の InGameMenu を題材に、現行の UI System（構造・寿命・Navigation・動的な要素・Behaviour・入力・制作の手数）を実装で確かめるスパイクの地図である。program の採用の判断は置かず、判断の単位で分けた 4 つの計画を、owner の着手の指示で 1 つずつ始める。計画は `UI_SYSTEM_SPIKE_1_ENTRY.md`（入口。実行済み）、`UI_SYSTEM_SPIKE_2_NAVIGATION.md`（階層）、`UI_SYSTEM_SPIKE_3_ITEMS.md`（一覧）、`UI_SYSTEM_SPIKE_4_REVIEW.md`（結合と総合評価）で、計画 2 は実行中、後ろの 2 つは下書きである（前の計画の結果で改稿してから着手する）。調査の事実は `UI_SYSTEM_SPIKE_INVENTORY.md` に在る。実装キューではない。計画が終わるごとに、残す SampleGame の code だけを `develop` に入れ、Framework の試作は入れない。状態・owner・期限・harvest 先は各文書の §0 を正とする。
 
 **Content の disk cache の戦略:** `CONTENT_CACHE_STRATEGY.md` は content の disk cache の戦略（保持・片付けと修理・先読みの保証・検証の費用）の A0 planning packet で、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行を 3 行に置き換える案である。実装キューではない。計画（A0 revision 2、外部の計画レビュー 1 巡目を反映）は `program` として owner が 2026-12-09 に採用し（PR #254。文書 §10 の D-1〜D-3 を推奨どおり採用）、S4-3c-2 の着手を指示した。S4-3c-2 は 2026-12-09、S4-3c-3 と S4-3c-4 は 2026-12-10、S4-3c-5 は 2026-12-11 に完了し、§6.1 の 4 行は全て済んだ（下の段落。文書の終了の作業は文書の §0 の引継ぎ票）。Architecture 13 章の契約は、各スライスの実装と一緒に変える。owner は root、期限は 2027-01-31 または各スライスの HANDOFF への取り込み、harvest 先は Architecture §13・§35 と `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`。上記 program とは別に保持する。
 
 **BuildSystem 独立化（A3 統合案、未凍結）**　[既存プロジェクトで共有ビルドに手元の変更を重ねる](handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。最初の X6a は依存の逆引きまで。実 Play と停止後の再実行を別プロジェクトで確認するまでは単独利用を保証しない。[全体計画](handoff/ASSET_BUILDSYSTEM_INDEPENDENCE.md) の ASSET_CYCLE（#165）・BOOTSTRAP（#166）は完了。[起動の分離](handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) は後続。owner は root、期限は 2027-02-28 または置換 revision。harvest 先は各 §0。
+
+**共有ビルドの供給範囲と Play の利用範囲の分離（SU-1 は完了、SU-2・SU-3 は未着手）:** 広い範囲の共有ビルドを base に、開発者が選んだ狭い範囲へ手元の編集を重ねて Play する経路（SU-1）は [PR #403](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403) で完了した。契約は [35 章「共有ビルドの供給と利用目的」](../unity/Assets/Docs/Architecture/35-declared-play-path.md#共有ビルドの供給と利用目的) と 18 章「上書きの build と逆引き」にある。`SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md` は、残る SU-2（範囲外の古い内容を読む時の警告）と SU-3（単位の取得の節約）の設計の入力と owner の裁定、BuildSystem の独立化への影響を持つ `program` で、SU-2・SU-3 は凍結しておらず、着手の指示を待つ。実装キューではない。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture 35・18・13。
 
 **Streaming の S-9（計測と観測、完了）:** 2026-12-28 に S-9-7 の判断で完了。基準値と観測の範囲は [Streaming 現状仕様 §6](streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測)、構造と撤退の判定は [Architecture §21 §9〜§11](../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)。SampleGame の性能予算は W-8、ロード中のセル撤去は PR #367 が EditMode の統合テストで確認した（Player の実経路では未確認）。[S-9 program](handoff/STREAMING_S9_PROGRAM.md) と付属の測定器の定義は、証拠と取得案内の保存状態を確認するまで作業台に保持する。
 
@@ -111,13 +115,19 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S5-b（完了）:** `EDITOR_WORKFLOW_PROGRAM.md` §5 の S5-b（Play の入口の機構がゲームの型を参照せず、1 つの登録から全てを引いて今の挙動を保つ）は PR #301 で実装し、HANDOFF `PLAY_ENTRY_HOST_SEAM.md` は harvest の後に削除した。結論は 35 章「Play の入口の host 登録」、宣言ごとの menu を置き換えた窓の手順は repo の README の「試す」1・3、後続の未確認は program §8 の S5-b の項。
 
+**S5-e（完了）:** `EDITOR_WORKFLOW_PROGRAM.md` §5 の S5-e（Git の版を切り替えたら、合うビルド済み Content が手作業なしで Editor に揃う）は [PR #401](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/401) で実装し、HANDOFF `PIN_WRITER_AND_HOOK.md` は harvest の後に削除した。使い方は `tools/ContentPin/README.md`、契約は 35 章の pin の file・取得の依頼・batch の取得と 13 章の `.git-commits/`、後続の項目は program §8 の S5-e の項。
+
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **S-9-5・S-9-6（完了）:** 参照フライトの Editor での検証、寿命の判断を中核へ移す前の Player の基準値、ロードの幅の対照は [PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363) で終え、HANDOFF `STREAMING_REFERENCE_FLIGHT_BASELINE.md` は harvest の後に削除した。値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、後続の入力は `STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 3。
 
+**DebugStudio の保存ログ分析**　[Scene 解放後の Asset 参照の調査](../tools/DebugStudio/src/DebugStudio.Cli/README.md#asset-retention-after-a-scene-unload) を [PR #409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) で実装した。Streaming の待ち、フレーム間隔、実行間比較は [全体計画](handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) の後続候補。
+
 **SS-5（完了）:** Unity の Scene の実体を読み・返す処理を `SceneDirector` の継承から差し替えられる部品へ移し、親の定義の循環を例外で知らせるようにした（[PR #385](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/385)）。HANDOFF `SCENE_SYSTEM_SS5_SCENE_BODIES.md` は harvest の後に削除した。契約は Architecture §05 の §5.9・§5.14、残りの項目の決定と後続の入力は `SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 にある。
 
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。SS-5 は PR #385 で完了したので、削除してよい時期に来ている（本文の削除の条件に当たるかを確かめてから消す）。
+
+**DebugStudio の Viewer 分離:** [全体計画](handoff/DEBUGSTUDIO_REFACTOR_PROGRAM.md) は、既存のデータとドック領域で Viewer を追加できるようにする DS-R0〜R7 の構成案。DS-R0（現況と最初の移設単位の照合）は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411) で完了し、HANDOFF は harvest の後に削除した。現在の構造は [DebugStudio の現況案内](../tools/DebugStudio/README.md)、後続への入力は全体計画の §6 にある。後続は個別に計画と着手を判断する。状態・owner・期限・harvest 先は全体計画の §0 を正とする。
 
 Streaming の M-1〜M-4 と S-4c は完了し、決定を公開面へ harvest して、移行計画と各着手時 HANDOFF を削除済み。テストアセンブリの分離も完了し、依存の向きは `unity/Assets/README.md` と `unity/Assets/Docs/Architecture/27-folder-structure.md` にある。完了済み HANDOFF は復活させない。
 

@@ -8,7 +8,7 @@
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
 - スライス: UI-SP-3a、UI-SP-3b
 - 先行: 計画 1（一覧を載せる View が 1 つ在る事）。計画 2 とは互いに依存しない（地図 §2.3）。
-- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は統合 branch（地図 §6.1）。
+- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は計画ごとの branch（地図 §6.1）。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）
 - risk: `research`
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
@@ -18,7 +18,8 @@
   - 次の Phase・役割: HC-1 で owner がこの計画へ進むと決めた後、実行の担当が §6 の改稿を行う。
   - 必要な権限: Unity Editor に届く環境。
   - 停止規則: 改稿で書く停止条件と、地図 §6.3 の G-1〜G-9。
-  - 引き渡さないもの: 着手。仮想化、pool、専用の Inspector を作る許可。Framework を変える許可。
+  - 引き渡さないもの: 着手。仮想化、pool、専用の Inspector を作る許可。
+  - Framework の部品（owner、2026-12-31）: UI の部品を足すのは基本は範囲の外。確認に必要なら、Framework の側に足してもよい。候補は一覧（ScrollView）と Item の要素だが、要るかどうかは作ってみてから決める。先に SampleGame で作り、足りないと分かった物だけを、足す前に owner に知らせる（地図 §6.3 の G-2）。試作を超えて `develop` に入れるかは、その時に owner が決める。
 
 ## 1. この計画が答える事
 
