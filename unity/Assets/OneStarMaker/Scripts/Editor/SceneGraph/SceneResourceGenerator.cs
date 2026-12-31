@@ -23,6 +23,14 @@ namespace OneStarMaker.Editor.SceneGraph
         private const string DefaultOutputFolder = "Assets/OneStarMakerCommon/SceneMap";
         private const string DefaultMapPath = "Assets/OneStarMakerCommon/SceneMap/SceneResourceMap.asset";
 
+        private static readonly string[] CopiedPayloadFields =
+        {
+            "Reference.m_AssetGUID",
+            "Reference.m_SubObjectName",
+            "Reference.m_SubObjectType",
+            "Variant",
+        };
+
         /// <summary>
         /// Editor ツールがシリアライズ済みリストを変更した後、Runtime 公開 API を増やさずに
         /// <see cref="SceneResourceMap.GetSceneResource(string)"/> の検索辞書を同期する。
@@ -78,7 +86,9 @@ namespace OneStarMaker.Editor.SceneGraph
             EnsureDirectoryExists(outputFolder);
             EnsureDirectoryExists(Path.GetDirectoryName(mapPath)!);
 
-            // ── Step 3: SceneResource の生成/更新 ──
+            // ── Step 3: SceneResource / SceneResourceMap の用意 ──
+            // 無い asset は、値を書き始める前に全部作る。書いた後に別の asset を CreateAsset すると、
+            // 直前に作った asset が disk の空の内容で読み直され、未保存の値が消える。
             var nodeToResource = new Dictionary<SceneNodeData, SceneResource>();
 
             // 既存 SceneResource の Identity → パスの索引を「ループの外で 1 回だけ」作る。
@@ -105,73 +115,9 @@ namespace OneStarMaker.Editor.SceneGraph
                     AssetDatabase.CreateAsset(resource, assetPath);
                 }
 
-                // SerializedObject 経由で書き込む（Undo と dirty flag のため）
-                var so = new SerializedObject(resource);
-                so.FindProperty("_identity").stringValue = node.Identity;
-
-                // SceneAssetDescription を SceneNodeData の _loadType + _payloads から組み立てる
-                var sadProp = so.FindProperty("_sceneAssetDescription");
-                if (sadProp != null)
-                {
-                    // LoadType
-                    var loadTypeProp = sadProp.FindPropertyRelative("_loadType");
-                    if (loadTypeProp != null)
-                    {
-                        loadTypeProp.enumValueIndex = (int)node.NodeLoadType;
-                    }
-
-                    // Payloads を要素単位でコピー（W-1: boxedValue 脱却）
-                    var srcSo = new SerializedObject(node);
-                    var srcPayloads = srcSo.FindProperty("_payloads");
-                    var dstPayloads = sadProp.FindPropertyRelative("_payloads");
-                    if (srcPayloads != null && dstPayloads != null)
-                    {
-                        CopyPayloadsElementWise(srcPayloads, dstPayloads);
-                    }
-                }
-
-                so.ApplyModifiedPropertiesWithoutUndo();
                 nodeToResource[node] = resource;
             }
 
-            // ── Step 4: 親子関係の設定 ──
-            // まず全 SceneResource の Parent/Children をクリア
-            foreach (var resource in nodeToResource.Values)
-            {
-                var so = new SerializedObject(resource);
-                so.FindProperty("_parent").objectReferenceValue = null;
-                var childrenProp = so.FindProperty("_children");
-                childrenProp.ClearArray();
-                so.ApplyModifiedPropertiesWithoutUndo();
-            }
-
-            // Edge から設定
-            foreach (var graphEdges in allGraphEdges)
-            {
-                if (graphEdges == null) continue;
-
-                foreach (var edge in graphEdges.Edges)
-                {
-                    if (edge.Parent == null || edge.Child == null) continue;
-                    if (!nodeToResource.TryGetValue(edge.Parent, out var parentResource)) continue;
-                    if (!nodeToResource.TryGetValue(edge.Child, out var childResource)) continue;
-
-                    // Child の Parent を設定
-                    var childSo = new SerializedObject(childResource);
-                    childSo.FindProperty("_parent").objectReferenceValue = parentResource;
-                    childSo.ApplyModifiedPropertiesWithoutUndo();
-
-                    // Parent の Children に追加
-                    var parentSo = new SerializedObject(parentResource);
-                    var childrenProp = parentSo.FindProperty("_children");
-                    childrenProp.InsertArrayElementAtIndex(childrenProp.arraySize);
-                    childrenProp.GetArrayElementAtIndex(childrenProp.arraySize - 1)
-                        .objectReferenceValue = childResource;
-                    parentSo.ApplyModifiedPropertiesWithoutUndo();
-                }
-            }
-
-            // ── Step 5: SceneResourceMap の生成/更新 ──
             var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(mapPath);
             if (map == null)
             {
@@ -179,27 +125,33 @@ namespace OneStarMaker.Editor.SceneGraph
                 AssetDatabase.CreateAsset(map, mapPath);
             }
 
-            var mapSo = new SerializedObject(map);
-            var listProp = mapSo.FindProperty("_sceneResources");
-            listProp.ClearArray();
+            // ── Step 4: 値と親子関係の書き込み ──
+            // 最終の値を先に決めてから、今の値と違う所だけを書く。一度空にして書き直すと、
+            // 結果が同じでも全件が dirty になり、Step 6 の保存が無関係の file まで今の形式で書き直す。
+            var (parents, children) = CollectHierarchy(nodeToResource, allGraphEdges);
+            foreach (var (node, resource) in nodeToResource)
+            {
+                parents.TryGetValue(resource, out var parent);
+                WriteResource(
+                    node, resource, parent,
+                    children.TryGetValue(resource, out var list) ? list : Array.Empty<SceneResource>());
+            }
 
+            // ── Step 5: SceneResourceMap の更新 ──
+            var mapSo = new SerializedObject(map);
             // Identity のアルファベット順で安定したシリアライズ順序
             var sortedResources = nodeToResource.Values
                 .OrderBy(r => r.Identity)
                 .ToList();
 
-            for (int i = 0; i < sortedResources.Count; i++)
-            {
-                listProp.InsertArrayElementAtIndex(i);
-                listProp.GetArrayElementAtIndex(i).objectReferenceValue = sortedResources[i];
-            }
+            SetReferencesIfChanged(mapSo.FindProperty("_sceneResources"), sortedResources);
 
             // Generate ハッシュの計算・書き込み（W-3: Generate 忘れ検出用）
             var hash = ComputeCurrentHash(allNodes, allGraphEdges);
             var hashProp = mapSo.FindProperty("_generateHash");
             if (hashProp != null)
             {
-                hashProp.stringValue = hash;
+                SetStringIfChanged(hashProp, hash);
             }
 
             mapSo.ApplyModifiedPropertiesWithoutUndo();
@@ -243,6 +195,99 @@ namespace OneStarMaker.Editor.SceneGraph
                     Debug.Log($"[SceneGraph Generate] Deleting orphaned SceneResource: {path}");
                     AssetDatabase.DeleteAsset(path);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Edge から各 SceneResource の親と子の最終の値を集める。子の順は Edge の順。
+        /// </summary>
+        private static (Dictionary<SceneResource, SceneResource> Parents,
+            Dictionary<SceneResource, List<SceneResource>> Children) CollectHierarchy(
+            Dictionary<SceneNodeData, SceneResource> nodeToResource,
+            IReadOnlyList<SceneGraphEdges> allGraphEdges)
+        {
+            var parents = new Dictionary<SceneResource, SceneResource>();
+            var children = new Dictionary<SceneResource, List<SceneResource>>();
+
+            foreach (var graphEdges in allGraphEdges)
+            {
+                if (graphEdges == null) continue;
+
+                foreach (var edge in graphEdges.Edges)
+                {
+                    if (edge.Parent == null || edge.Child == null) continue;
+                    if (!nodeToResource.TryGetValue(edge.Parent, out var parentResource)) continue;
+                    if (!nodeToResource.TryGetValue(edge.Child, out var childResource)) continue;
+
+                    parents[childResource] = parentResource;
+                    if (!children.TryGetValue(parentResource, out var list))
+                    {
+                        list = new List<SceneResource>();
+                        children[parentResource] = list;
+                    }
+                    list.Add(childResource);
+                }
+            }
+
+            return (parents, children);
+        }
+
+        /// <summary>
+        /// ノードと親子関係を SceneResource へ書く。値が全部同じなら dirty にしない。
+        /// </summary>
+        private static void WriteResource(
+            SceneNodeData node,
+            SceneResource resource,
+            SceneResource? parent,
+            IReadOnlyList<SceneResource> children)
+        {
+            using var so = new SerializedObject(resource);
+            SetStringIfChanged(so.FindProperty("_identity"), node.Identity);
+
+            // SceneAssetDescription を SceneNodeData の _loadType + _payloads から組み立てる
+            var sadProp = so.FindProperty("_sceneAssetDescription");
+            if (sadProp != null)
+            {
+                // LoadType
+                var loadTypeProp = sadProp.FindPropertyRelative("_loadType");
+                if (loadTypeProp != null && loadTypeProp.enumValueIndex != (int)node.NodeLoadType)
+                {
+                    loadTypeProp.enumValueIndex = (int)node.NodeLoadType;
+                }
+
+                // Payloads を要素単位でコピー（W-1: boxedValue 脱却）
+                using var srcSo = new SerializedObject(node);
+                var srcPayloads = srcSo.FindProperty("_payloads");
+                var dstPayloads = sadProp.FindPropertyRelative("_payloads");
+                if (srcPayloads != null && dstPayloads != null && !PayloadsMatch(srcPayloads, dstPayloads))
+                {
+                    CopyPayloadsElementWise(srcPayloads, dstPayloads);
+                }
+            }
+
+            SetReferenceIfChanged(so.FindProperty("_parent"), parent);
+            SetReferencesIfChanged(so.FindProperty("_children"), children);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetStringIfChanged(SerializedProperty property, string value)
+        {
+            if (property.stringValue != value) property.stringValue = value;
+        }
+
+        private static void SetReferenceIfChanged(SerializedProperty property, UnityEngine.Object? value)
+        {
+            // 消えた asset への参照は objectReferenceValue では null に見える。file に残る guid も消すため ID で比べる。
+            var id = value == null ? EntityId.None : value.GetEntityId();
+            if (property.objectReferenceEntityIdValue != id) property.objectReferenceValue = value;
+        }
+
+        private static void SetReferencesIfChanged(SerializedProperty array, IReadOnlyList<SceneResource> values)
+        {
+            if (array.arraySize != values.Count) array.arraySize = values.Count;
+            for (var i = 0; i < values.Count; i++)
+            {
+                SetReferenceIfChanged(array.GetArrayElementAtIndex(i), values[i]);
             }
         }
 
@@ -395,6 +440,29 @@ namespace OneStarMaker.Editor.SceneGraph
                     current = next;
                 }
             }
+        }
+
+        /// <summary>
+        /// <see cref="CopyPayloadsElementWise"/> が写す field が、全要素で同じかを見る。写す field を足したら両方を直す。
+        /// </summary>
+        private static bool PayloadsMatch(SerializedProperty src, SerializedProperty dst)
+        {
+            if (src.arraySize != dst.arraySize) return false;
+
+            for (var i = 0; i < src.arraySize; i++)
+            {
+                var srcElement = src.GetArrayElementAtIndex(i);
+                var dstElement = dst.GetArrayElementAtIndex(i);
+                foreach (var path in CopiedPayloadFields)
+                {
+                    var srcField = srcElement.FindPropertyRelative(path);
+                    var dstField = dstElement.FindPropertyRelative(path);
+                    if (srcField == null || dstField == null) continue;
+                    if (!SerializedProperty.DataEquals(srcField, dstField)) return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

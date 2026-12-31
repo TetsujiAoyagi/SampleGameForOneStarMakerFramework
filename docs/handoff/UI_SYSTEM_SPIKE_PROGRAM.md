@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `program`（複数の計画の地図。実装キューではない。**program の採用の判断は置かない。** 計画ごとに、owner の着手の指示 1 つで始める）
-- status: `A0`（第 3 稿。計画 1 は着手の指示を待つ。計画 2〜4 は下書きで、前の計画の結果で改稿してから着手する）
+- status: `A0`（第 3 稿。計画 1 は完了し、残す code は `develop` に入った。計画 2 も完了し、残す code は計画 2 の PR で `develop` へ入れる。計画 3・4 は下書きで、前の計画の結果で改稿してから着手する）
 - 版の経緯: 初稿（2026-12-30）は、7 つのスライスを 1 本の列にまとめ、列の全体の採用を owner に求めた。owner の指摘（採用の判断が要る大きさは、スライスの分割で扱う大きさではない）を受け、同じ日の第 2 稿で、判断の単位ごとに 4 つの計画へ分けた。分け方と理由は §2。起草者の自己レビューは §7.9。第 3 稿（同じ日）で、PR #390 のレビュー 2 巡（1 巡目が 2 件、2 巡目が 1 件）を反映した。採否と理由は §7.10。
 - 文書の組（本文では、左の呼び名で指す）:
 
@@ -11,32 +11,31 @@
 |---|---|---|---|
 | 地図 | 本書 | 目的、分け方と順、題材と仮説、全体の構成の候補、共通の規則、成功条件 | 第 3 稿 |
 | 調査記録 | [UI_SYSTEM_SPIKE_INVENTORY.md](UI_SYSTEM_SPIKE_INVENTORY.md) | 現行の実装と文書の調査結果、既存機能と不足の一覧、未確認（UI-SP-0 の成果） | 完了 |
-| 計画 1 | [UI_SYSTEM_SPIKE_1_ENTRY.md](UI_SYSTEM_SPIKE_1_ENTRY.md) | 入口: メニューを 1 枚、出して戻す。入力と時間（UI-SP-1） | 着手の指示を待つ |
-| 計画 2 | [UI_SYSTEM_SPIKE_2_NAVIGATION.md](UI_SYSTEM_SPIKE_2_NAVIGATION.md) | 階層: 画面から画面へ進む、戻る、まとめて閉じる（UI-SP-2） | 下書き |
+| 計画 1 | [UI_SYSTEM_SPIKE_1_ENTRY.md](UI_SYSTEM_SPIKE_1_ENTRY.md) | 入口: メニューを 1 枚、出して戻す。入力と時間（UI-SP-1） | 完了 |
+| 計画 2 | [UI_SYSTEM_SPIKE_2_NAVIGATION.md](UI_SYSTEM_SPIKE_2_NAVIGATION.md) | 階層: 画面から画面へ進む、戻る、まとめて閉じる（UI-SP-2） | 完了 |
 | 計画 3 | [UI_SYSTEM_SPIKE_3_ITEMS.md](UI_SYSTEM_SPIKE_3_ITEMS.md) | 一覧: 動的な要素と、要素ごとの Behaviour（UI-SP-3a、UI-SP-3b） | 下書き |
 | 計画 4 | [UI_SYSTEM_SPIKE_4_REVIEW.md](UI_SYSTEM_SPIKE_4_REVIEW.md) | 結合と総合評価（UI-SP-4、UI-SP-5、UI-SP-6） | 下書き |
 
-- branch: `claude/trusting-dirac-rlxouq`（計画ブランチ。PR は #390 で、draft、base は `develop`。状態ブロックは PR の本文の先頭に在る）
+- branch: 計画の原版は PR #390（develop にマージ済み）。計画 1 の実行と、残す code の PR は spike/ui-sp-1-run-plan（PR #399）。計画 2 からは、`develop` から新しい branch を切る。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）。code と文書の事実は全てこの base で読んだ。
 - implementation head commit: 該当なし（program）
-- risk: 計画 1〜4 は全て `research`（スパイク）。実証の後に `develop` へ入れる変更が出たら、その `slice` の HANDOFF が risk を決める。
+- risk: 計画 1〜4 の問いと判定は `research`（スパイク）。計画の終わりに `develop` へ入れる code は `normal` として扱う（§2.5、§7.6）。
 - owner: root（依頼者）
 - created: 2026-12-30
 - expires: 2027-03-31（計画の期限。実装の納期ではない）、または計画 4 の最終の記録を owner が受け取った時点
 - harvest to: 実証で確定した規約と契約は Architecture [06 章](../../unity/Assets/Docs/Architecture/06-ui.md)（UI）と [05 章](../../unity/Assets/Docs/Architecture/05-scene.md)（Scene）。Framework の変更の候補は、実証の後に切る各 `slice` の HANDOFF。この文書の組は harvest の後に `git rm` する。
 - 関連: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（Scene の寿命の契約と、作らなかった物）、[UI_ACCESSIBILITY_BUTTON_PILOT.md](UI_ACCESSIBILITY_BUTTON_PILOT.md)（保留中。`UICommon` の同じ file に触る）、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) と PR #387（InGame の同じ file に触る）。順序と重なりは §7.7。
 - 略記: path の略記（`SG/`、`T/`、`UIS/`、`SS/`、`06`、`05` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
-- 読み方: **今決める事は 1 つ（計画 1 に着手するか）で、§2.5 に在る。** 判断に要るのは §2（分け方）と計画 1 である。§3〜§7 と調査記録は、その根拠と、後ろの計画の材料である。
+- 読み方: 計画 2 の担当は計画 2 §0 の引継ぎ票から始める。§2 に分け方、§3〜§7 と調査記録にその根拠と後ろの計画の材料が在る。
 - この文書の組が決めない事: API の形、class の名前、Scene と UI 要素の最終的な分け方、Navigation を Framework に置くかどうか、Framework の変更の採否。どれも実証の結果と、その後の `slice` が決める。§5 と各計画の「論点と代替案」は候補と比較の軸で、決定ではない。
 - この文書の組が変えていない物: Runtime・Editor・SampleGame の code と asset。足したのは文書 6 つと、`docs/README.md` の作業台の案内（表に載せていない program の一覧への 1 語と、1 段落）だけである。
 - 文書にモデル・製品の担当割当を書かない。
 - 引継ぎ票:
-  - 次の Phase・役割: owner の、計画 1 の着手の指示（§2.5）。その後は実行の担当。
-  - 次の作業: 計画 1 §6。
-  - 引き継ぐ commit: この文書の組を足した commit（この branch の head）。
+  - 次の Phase・役割: 計画 2 の実行担当。
+  - 次の作業と引き継ぐ commit: 計画 2 §0 の引継ぎ票と §4。
   - 必要な権限: 計画 1 以降は Unity Editor に届く環境（Scene と asset の作成、Play、限定の test run）。Editor の無い環境の担当は、C# と記録だけを書ける（`.agents/skills/osm-unity-editor/SKILL.md`）。
   - 停止規則: §6.3 の G-1〜G-9 と、各計画の停止条件、各スライスの「計画を変える条件」。
-  - 引き渡さないもの: 計画 2 以降の着手。スパイクの code を `develop` に入れる許可。Framework を変える許可。
+  - 引き渡さないもの: 計画 3 以降の着手。owner の承認の無い `develop` へのマージ。Framework を変える許可。
 
 ## 1. 背景と目的
 
@@ -92,8 +91,8 @@ Framework を使ってゲームの UI を作る実装者と、UXML・USS・Inspe
 | 計画 | 題 | 答える判断 | スライス | 仮説（§4） | 終わりの確認 | 相対の規模 | 状態 |
 |---|---|---|---|---|---|---|---|
 | 調査 | 現行の事実の棚卸し | — | UI-SP-0 | — | — | 済み | 完了（調査記録） |
-| 計画 1 | 入口: InGame の上にメニューを 1 枚、出して戻す | Scene つきの画面を足す道は、制作の単位として実用か。ゲームの入力は、メニューとどう切り替わり、閉じた時に必ず戻るか | UI-SP-1 | H-1（手数）、H-3、H-10（場面 1、2）。H-4 は読みで答えた | HC-1 | 中（基準） | 着手の指示を待つ |
-| 計画 2 | 階層: 画面から画面へ進む、戻る、まとめて閉じる | 画面の遷移は、Scene の親子と規約で足りるか。Navigation の概念が Framework に要るか。どの単位を Scene にするか | UI-SP-2 | H-1、H-2、H-5、H-10（場面 3、4、5）、H-11 | HC-2 | 中〜大 | 下書き |
+| 計画 1 | 入口: InGame の上にメニューを 1 枚、出して戻す | Scene つきの画面を足す道は、制作の単位として実用か。ゲームの入力は、メニューとどう切り替わり、閉じた時に必ず戻るか | UI-SP-1 | H-1（手数）、H-3、H-10（場面 1、2）。H-4 は読みで答えた | HC-1 | 中（基準） | 実行済み。Q4 の 1 点は仕様として受容。残す code は `develop` にマージ済み（PR #399） |
+| 計画 2 | 階層: 画面から画面へ進む、戻る、まとめて閉じる | 画面の遷移は、Scene の親子と規約で足りるか。Navigation の概念が Framework に要るか。どの単位を Scene にするか | UI-SP-2 | H-1、H-2、H-5、H-10（場面 3、4、5）、H-11 | HC-2 | 中〜大 | 実行中 |
 | 計画 3 | 一覧: 画面の中の動的な要素と、要素ごとの Behaviour | 要素ごとの寿命を安全に管理できるか。MVVM は制作に効いているか。Behaviour は要素の粒度で使え、制作者が変えられるか | UI-SP-3a、UI-SP-3b | H-6、H-7、H-8、H-10（場面 6、7）、H-11 | HC-3 | 中、中 | 下書き |
 | 計画 4 | 結合と総合評価: 詳細の画面、状態の復元、横断の異常系、まとめ | 依頼の 11 の問い（§7.1）の答えと、今後の改善の順 | UI-SP-4、UI-SP-5、UI-SP-6 | H-2、H-3、H-9、H-10（場面 4、8、9、10、11）、H-12 | HC-4 | 小〜中、中、小 | 下書き |
 
@@ -121,7 +120,7 @@ flowchart LR
 
 - **計画 2 と計画 3 は、互いに依存しない。** 計画 3 の一覧は View 1 つの中で完結するので、載せる View が在れば作れる（計画 2 が済んでいれば ItemMenu の View、済んでいなければ根の View の中の panel）。どちらを先にするか、片方だけにするかは、HC-1 で owner が決める。
 - 推奨の順は 2 → 3 である。一覧を最終の置き場に作れるので、後で移す手間が出ない。ただし、計画 1 で「Scene を足す手数が重い」と分かった時は、3 を先にする（3 は Scene を足さなくても進められる）。
-- **並行にはしない。** 統合 branch は 1 本で、Scene の定義の asset（graph、map、Addressables の group）は並行の編集に向かない。「依存しない」は、順と取捨を選べる、の意味である。
+- **並行にはしない。** 計画の branch は同時に 1 本で、Scene の定義の asset（graph、map、Addressables の group）は並行の編集に向かない。「依存しない」は、順と取捨を選べる、の意味である。
 - 計画 4 は、計画 2 と 3 の両方が要る物（Item の決定から詳細を開く、戻った時の復元）と、木の全体が要る物（横断の異常系、残留）と、まとめを持つ。片方しか行わなかった時は、在る分だけで行う。
 
 ### 2.4 依頼の初期案（UI-SP-0〜UI-SP-6）との対応
@@ -140,14 +139,14 @@ flowchart LR
 
 ### 2.5 owner が決める事と、人間の確認
 
-**今決める事は 1 つである: 計画 1 に着手するか。** 着手の指示は計画 1 だけへの指示で、計画 2 以降を約束しない。
+owner の着手指示を計画 1 について受領した。計画 2 以降の着手は HC-1 以降に決める。
 
 次の 3 つは、既定にした。工程の既存の規則と前例に沿う物である。変えたい時だけ、着手の指示と一緒に言えばよい。
 
 | 既定 | 理由 | 変えた時に起きる事 |
 |---|---|---|
-| スパイクの code は `develop` に入れない。統合 branch と draft PR に積み、残す物は、後で通常の `slice` として入れる（§7.6） | 工程が軽い（独立レビュー、判定 C、全回帰を置かない）。回避の code と試作を、製品として保証せずに済む。前例は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-0 | 各スライスが通常の `slice` になり、計画レビューと判定 C を通る。スパイクには重い |
-| Framework の変更は、統合 branch の上の試作に留める。`develop` への変更は実証の後に決める。不具合と確かめた物は、見つけた時に知らせる（§6.2） | 「不足を回避で隠さない」と「先に汎用の基盤を作らない」を両立する | 途中に Framework の `slice` を挟む。その間、スパイクは待つ |
+| **計画が終わるごとに、残す SampleGame の code だけを `develop` に入れる**（owner が 2026-12-31 に変更。元の既定は「入れない」）。Framework の試作は入れない。次の計画は `develop` から新しい branch を切る | 1 本の PR に全計画を積むと、読めない大きさになり、Scene の定義の asset の衝突も増える。マージの前に、観測用の code を外し、実装していない担当のコードレビューと、限定の test・動作確認をやり直す（§7.6） | 元の既定に戻す。PR は計画 4 まで大きくなり続ける |
+| Framework の変更は、計画の branch の上の試作に留める。`develop` への変更は実証の後に決める。不具合と確かめた物は、見つけた時に知らせる（§6.2） | 「不足を回避で隠さない」と「先に汎用の基盤を作らない」を両立する | 途中に Framework の `slice` を挟む。その間、スパイクは待つ |
 | メニューの間、ゲームの時間は止めない（入力だけを切る）。止め方の 2 案は、run の前の読みで閉じた（計画 1 §3.5） | 止める仕組みは今の SampleGame に無い。作ると、対象外（Pause System）に入る。止めたいかは、HC-1 で実物を見て決められる | 「止める」を前提にすると、時間の権威の再検討（§7.3 の分類 6）が先に要る。`Time.timeScale` は、入場と退場の補間も止めるので使えない（計画 1 §3.5） |
 
 人間の確認は、計画ごとに 1 回、計画の終わりに置く。Unity Editor での操作は、各計画の「実行条件と人間の確認」に書いた。
@@ -310,7 +309,7 @@ flowchart TD
 | 単位 | 寿命 | 所有者の候補 | Setup / Teardown の置き場 | 親の終了で終わる事を保証する物 |
 |---|---|---|---|---|
 | InGame（`InGameSession` の部分木） | アプリの遷移 | Scene System | 既存 | 既存 |
-| InGameMenu の根 | 開く〜閉じる | Scene System。開く要求を出すのは InGame の側（`InGameSession` か `PlayerScene`。どちらかは UI-SP-1 が決める。HUD の `InGameUI` には置かない。§7.7） | Scene の hook | Scene の木 |
+| InGameMenu の根 | 開く〜閉じる | Scene System。計画 1 では `PlayerScene` が親の `InGameSession` を指定して開く（計画 1 §3.4） | Scene の hook | Scene の木 |
 | 子メニュー（Scene の形） | 進む〜戻る | 親の Scene が `AddChild(Self, …)` で開く | Scene の hook | Scene の木 |
 | 子メニュー（panel の形） | 根の View と同じ。表示だけを切り替える | 根の View と ViewModel | View | View の破棄 |
 | ItemDetail | 決定〜戻る | ItemMenu の Scene | Scene の hook | Scene の木 |
@@ -323,7 +322,7 @@ flowchart TD
 | ダミーデータ | 根が開いている間（code の固定の表から、開くたびに作る） | メニューの根（`IInGameSessionServices` には足さない。§7.7） | 根の Scene の hook | 根の終了 |
 | UI の asset（UXML、USS、item の template） | Scene の実体と同じ | Scene の実体（View の `[SerializeField]`） | Scene のロードとアンロード | Scene の解放 |
 
-入力の停止を「開いた側」に置く理由は、Scene System の規則に在る。片付けの hook は、対になる入口に入った個体にだけ呼ばれる（05 `:171`）。子が `OnStabledImpl` で入力を切り、`OnPreUnLoadedImpl` で戻す形にすると、入場の途中で閉じた時や失敗した時に、切る・戻すの対が崩れうる。開いた側が、要求を出す時に切り、子の終わり（理由を問わない）で戻せば、対は 1 か所に閉じる〔推論〕。H-3 がこれを確かめる。
+入力の停止を「開いた側」に置く理由は、Scene System の規則に在る。片付けの hook は、対になる入口に入った個体にだけ呼ばれる（05 `:171`）。子が `OnStabledImpl` で入力を切り、`OnPreUnLoadedImpl` で戻す形にすると、入場の途中で閉じた時や失敗した時に、切る・戻すの対が崩れうる。開いた側が、要求を出す時に切り、子の終わり（理由を問わない）で戻せば、対は 1 か所に閉じる〔推論〕。H-3 がこれを確かめる。計画 1 では、同じ子個体の `WhenEnded` に Action Map の復帰も結びつけ、親ごと閉じる経路では終了中の飛行入力を再有効化せずに解放する（計画 1 §3.4、Q5）。
 
 ### 5.5 寿命の関係
 
@@ -373,18 +372,18 @@ flowchart LR
 
 - **着手。** 計画は、owner の着手の指示で始める。計画 2〜4 は、着手の前に、前の計画の結果で文書を改稿する（問い、判定の規則、期待する最終状態、停止条件、実行の条件を、その時点の事実で書く）。改稿で問いが §4 の仮説から外れる時だけ、owner に返す。
 - **run の前の固定。** 計画の文書の「問いと判定の規則」と「実行条件」を commit してから、実装を始める（commit の順が、run の前に固定した事の証拠になる）。スライスが 2 つ以上在る計画は、スライスごとに固定する。
-- **code の置き場。** スパイクの code は 1 本の統合 branch に積む。PR は draft で、マージしない（§2.5 の既定）。`develop` に入れる物が在れば、実証の後に通常の `slice` として切り直す（§7.6）。
-- **結果の置き場。** 結果は、その計画の文書の「結果」の節に書く（統合 branch の上で）。結果だけの別の文書は作らない。計画が終わったら、結果を書いた文書だけを docs の PR で `develop` に入れてよい（code は入れない）。入れる時期は owner が決める。
+- **code の置き場。** スパイクの code は、計画ごとの branch に積む。実行の間、PR は draft にする。計画の終わりに、残す code だけを `develop` に入れる（§2.5、§7.6）。
+- **結果の置き場。** 結果は、その計画の文書の「結果」の節に書く。結果だけの別の文書は作らない。結果は、残す code と同じ PR で `develop` に入る。残す code が無い計画は、文書だけを入れる。
 - **判定の語。** 問いごとに `成立` / `不成立` / `判定不能`。スライスの終了には `CONDITIONAL ACCEPT`（条件つきの終了）を認める（工程の規則が、基準を書いたスパイクにだけ許す終わり方）。基準は、判定不能の問いの全部について、理由と、答えを得るのに要る物が結果に書いてある事である。
 
 | 既存の工程 | このスパイクでの扱い |
 |---|---|
 | Phase A（A0〜A3） | 計画の文書の「問いと判定の規則」と「実行条件」を書いて commit する。独立の計画レビュー（A2）と凍結（A3）は置かない。問いが §4 の仮説から外れる時だけ、owner に返す |
-| Phase B と動作確認 | 統合 branch の上で実装し、計画に書いた範囲の限定の test run（T0、T1）と、Editor での動作確認を行う |
+| Phase B と動作確認 | 計画の branch の上で実装し、計画に書いた範囲の限定の test run（T0、T1）と、Editor での動作確認を行う |
 | 人間の確認 | §2.5 の HC-1〜HC-4（計画ごとに 1 回） |
-| 発見 C、独立レビュー、判定 C | 置かない。代わりに、実装した担当とは別の担当が「記録が生の証拠と合うか」を 1 回確かめる |
+| 発見 C、独立レビュー、判定 C | 問いの判定には置かない。代わりに、実装した担当とは別の担当が「記録が生の証拠と合うか」を 1 回確かめる。`develop` に入れる code には、別の担当のコードレビューを 1 回置く（§7.6） |
 | Phase C' | 置かない。確認で見つかった食い違いは、記録を直す。code を作り直すのは、答えが変わる時だけ |
-| Phase D | owner が結果を受け取る。code のマージは無い |
+| Phase D | owner が結果を受け取り、残す code のマージを決める |
 | 全回帰ゲート | 流さない（§6.4） |
 
 ### 6.2 SampleGame と Framework の境界
@@ -400,7 +399,7 @@ flowchart LR
 
 | # | 規則 |
 |---|---|
-| G-1 | Framework の code を `develop` に入れない。試作は統合 branch の上だけで行い、行う前に台帳に書く |
+| G-1 | Framework の code を `develop` に入れない。試作は計画の branch の上だけで行い、行う前に台帳に書く |
 | G-2 | 試作は、1 つの不足につき 1 つ、最小の範囲にする。公開の型か member を足す試作は、足す前に owner に知らせる |
 | G-3 | 汎用の Navigation、Pause、pool、仮想化、専用の Editor を作らない。要ると分かったら、記録する |
 | G-4 | データはダミーだけにする。ゲームの処理（使用、装備、計算、保存）を足さない |
@@ -419,7 +418,7 @@ flowchart LR
 | 候補 | 作り方 | スライス |
 |---|---|---|
 | Navigation の状態の遷移 | Scene の木の test（`SceneDirectorTestBase`、実物の `UICommon`、代役の asset の backend）。`GameSceneCommandTests` が前例 | UI-SP-2、UI-SP-4 |
-| 入力の排他性 | 開いた側の単体（切る・戻すの対）。`InputManager` を使う時は、既存の `InputManagerTests` の形 | UI-SP-1 |
+| 入力の排他性 | 開いた側の単体（切る・戻すの対）。最初の開閉から `InputManager` を通し、既存の `InputManagerTests` も限定対象に含む | UI-SP-1 |
 | ViewModel の寿命 | 単体と、View だけを立てる test（破棄の後に購読が無い事） | UI-SP-3a、UI-SP-4 |
 | Binding の解除 | View だけを立てる test。Item の増減の後の購読の数 | UI-SP-3a |
 | Behaviour の完了・中断 | 手で完了させる代役（`ManualBehavior`） | UI-SP-3b |
@@ -439,11 +438,11 @@ flowchart LR
 
 - 各計画の文書が、run の前に、test の filter（起点の class）と対象を書く。書いた範囲の限定の run は、実行の担当が流す。書いていない Unity の run は流さない。
 - Scene を足した事で動く既存の test は、検索で見つけて filter に足す（`flow.md` の T1 の範囲の決め方）。
-- T0（`contract-audit`、`docs-audit`）は、統合 branch に push する時に流す。
+- T0（`contract-audit`、`docs-audit`）は、計画の branch に push する時に流す。
 
 **全回帰ゲート。**
 
-**流さない。** スパイクの code は `develop` に入らず、製品の契約を変えない。統合 branch の上で全 EditMode を流しても、その結果を使う判断（マージ）が無い。既定（流さない）のままにする理由は、これで足りる。実証の後に切る `slice` は、自分の計画で決める。
+**流さない。** 工程の既定のままにする。`develop` に入れるのは SampleGame の code だけで、Framework の契約を変えない。触った所と影響する範囲は、計画に書いた限定の test で見る。範囲がこれで足りない計画は、その計画に理由と範囲を書く。
 
 **取らない証拠。**
 
@@ -504,11 +503,11 @@ flowchart LR
 |---|---|---|
 | R-1 | UI-SP-1 以降は、Unity Editor に届く環境が要る。Editor の無い環境の担当は、Scene と asset を作れず、Play も見られない | 実行の担当を、Editor に届く環境に置く。Editor の無い環境では、C#・test・記録だけを進める |
 | R-2 | 通常の Play の経路で、新しい Scene を開くまでの手順が重い（調査記録 §2.10） | UI-SP-1 の最初の問いにした。重ければ、Scene の数を減らす向きを owner に返す |
-| R-3 | 統合 branch が `develop` から離れる。Scene の定義の asset は merge しにくい | スライスの境目で `develop` を取り込む。生成物の衝突の直し方を、UI-SP-1 が手順として確かめる |
-| R-4 | PR #387（季節の通過）と同じ file に触る | G-8。開く側を HUD に置かない。衝突は統合 branch の側が直す（§7.7） |
+| R-3 | 計画の branch が `develop` から離れる。Scene の定義の asset は merge しにくい | スライスの境目で `develop` を取り込む。生成物の衝突の直し方を、UI-SP-1 が手順として確かめる |
+| R-4 | PR #387（季節の通過）と同じ file に触る | G-8。開く側を HUD に置かない。衝突は後から入る側が直す（§7.7） |
 | R-5 | Scene を足すと、期待表や hash を持つ既存の test が動く | UI-SP-1 が、動く test を検索で見つけて数える（手数の一部として記録する） |
 | R-6 | `Time.timeScale = 0` で入場が終わらない（読みで確かめた。計画 1 §3.5） | メニューは「止めない」で作る。止め方は run で観測しない |
-| R-7 | スパイクの code が「もう在る物」として残り、確かめないまま製品になる | §2.5 の既定。PR に「マージしない」と書く。扱いは UI-SP-6 が決める材料を出し、owner が決める |
+| R-7 | スパイクの code が「もう在る物」として残り、確かめないまま製品になる | §2.5 の既定。計画ごとに、残す code と外す code を分け、別の担当のレビューを通してから入れる。owner がマージを決める |
 | R-8 | Framework の試作が広がる | G-1、G-2 |
 | R-9 | owner の確認の待ちで止まる | 確認は計画ごとに 1 回で、計画の終わりに置いた。次へ進むかをその確認が決めるので、待つ間は次の計画を始めない |
 | R-10 | 起草者の読み違い（〔推論〕と〔調査〕の所） | 各スライスが、自分が頼る事実を run の前に読み直す。推論が外れた時の向きを「計画を変える条件」に書いた |
@@ -541,7 +540,7 @@ flowchart LR
 - **計画の終わり:** その計画の結果を owner が受け取り、人間の確認（§2.5）で次を決めた。
 - **全体の通常の終わり:** 計画 4 の最終の記録を owner が受け取った。
 - **早い終わり:** 次のどれかで終える。(a) 計画 1 の最初の問いが不成立で、回避も重い。(b) どれかの計画の終わりで、owner が「判断に足りる事が分かった」と決めた。(c) Framework の変更が前提になり、owner がそれを先に `slice` として行うと決めた。(d) 期限（2027-03-31）が来た。
-- どの終わり方でも、その時点までの結果と台帳を残す。計画 4 を行わずに終える時は、まとめ（UI-SP-6）だけを、在る証拠で行うかを owner が決める。統合 branch を捨てるか残すかは owner が決める。
+- どの終わり方でも、その時点までの結果と台帳を残す。計画 4 を行わずに終える時は、まとめ（UI-SP-6）だけを、在る証拠で行うかを owner が決める。計画の branch を捨てるか残すかは owner が決める。
 
 ### 7.3 Framework の不足の扱い
 
@@ -585,10 +584,17 @@ flowchart LR
 | 案 | 当てる時 | 要る事 |
 |---|---|---|
 | 捨てる | 答えが出て、InGameMenu を SampleGame に残す理由が無い | 記録と台帳だけを残す |
-| 整理して入れる | InGameMenu を、検証の題材として SampleGame に残す価値が在ると owner が判断した | 通常の `slice` として切り直す。回避の code を残すか直すかは、その計画が決める |
+| 整理して入れる | InGameMenu を、検証の題材として SampleGame に残す価値が在ると owner が判断した | 計画の PR のまま、下の 4 つを行う。回避の code を残すか直すかは、その計画が決める |
 | test だけ入れる | Framework の既存の約束を固定する test として、価値が在る物が在る（例: 要素ごとの Runner の終了） | Framework の test として書き直す `slice` |
 
-どの案を勧めるかは、UI-SP-6 が証拠から出す。
+計画の終わりごとに、owner が案を決める。「整理して入れる」時は、同じ PR で次を行う（切り直しはしない）。
+
+1. `develop` を取り込み、観測だけに使う code と log を外す。残す回避の code の印は、台帳と対応させる。
+2. 限定の test をやり直し、Editor で主な道を 1 回通す。
+3. 実装していない担当がコードレビューを 1 回行い、阻害の指摘を無くす。
+4. CI が通り、owner がマージを決める。
+
+計画 1 は「整理して入れる」に決まった（owner、2026-12-31）。
 
 ### 7.7 進行中の program・PR との関係
 
@@ -597,13 +603,13 @@ flowchart LR
 | 相手 | 重なり | 順序 |
 |---|---|---|
 | [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md)（採用済み。次の候補の着手と順は未定） | Scene の契約を使う側である。「Scene 単位の Update の停止」と「重なった遷移の待ち合わせ」は、利用者が現れた時に、とされた物で、このスパイクが利用者の証拠を出しうる | 独立。スパイクは Scene System を変えない。証拠は UI-SP-6 から、その program の次の判断へ渡す |
-| PR #387（季節の通過。`slice`、A1 の初稿、未凍結） | `InGameSessionScene.cs`、`InGameUI.cs`、`InGameHud*`、`AppInitializer.cs`（debug の command）。`IInGameSessionServices` に member を足さない方針を持つ | スパイクは `develop` に入らないので、順を問わない。衝突は統合 branch の側が直す。スパイクは G-8 を守る |
+| PR #387（季節の通過。`slice`、A1 の初稿、未凍結） | `InGameSessionScene.cs`、`InGameUI.cs`、`InGameHud*`、`AppInitializer.cs`（debug の command）。`IInGameSessionServices` に member を足さない方針を持つ | スパイクは G-8 を守るので、触る file は重ならない見込みで、順を問わない。衝突は、後から入る側が直す |
 | [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) の S-5（`InGameSession` の下に Scene を足す） | Scene の定義の asset（graph、map、Addressables の group） | 同上 |
 | [UI_ACCESSIBILITY_BUTTON_PILOT.md](UI_ACCESSIBILITY_BUTTON_PILOT.md)（保留。A3 未承認） | 再開すると `UICommon.cs`、`UIToolkitView.cs`、Title に触る。focus の扱いが近い | スパイクは Framework を変えないので、衝突しない。N-4 の証拠は、再開の時の入力になる |
 | [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)、[EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) | Play の入口と登録。新しい Scene を開くまでの手順に効く | 独立。計画 1 の Q1 が、今の入口での手順を記録する |
 | [VERIFICATION_REUSE_PROGRAM.md](VERIFICATION_REUSE_PROGRAM.md)（判定 C に達する次の 3 スライスの集計） | スパイクは判定 C を持たない | 集計に入らない |
-| PR #265（Update の例外の隔離。スライス外の提案） | Update の backend | 独立。UI の要素を Update に載せる時は、例外の扱いが今の実装（伝播）である事を前提にする |
-| [OFFLINE_TEST_SCOPE.md](OFFLINE_TEST_SCOPE.md) | `.inputactions` と `IN/*.cs` は、offline の test の入力である | I-B の試用で `.inputactions` を変えたら、統合 branch の上で該当の offline の test を流す |
+| Update の例外の隔離 | Update の backend | 実行の base では同期の managed callback の例外を要素ごとに隔離する。計画 1 §6 の読み直しを参照 |
+| [OFFLINE_TEST_SCOPE.md](OFFLINE_TEST_SCOPE.md) | `.inputactions` と `IN/*.cs` は、offline の test の入力である | 計画 1 の Menu action を `.inputactions` に足し、計画の branch の上で該当の offline の test を流す |
 | [DEBUG_COMMAND_VISION.md](DEBUG_COMMAND_VISION.md) | Game の command の名前は `osm.` と `debugsocket.` で始めない | 確認用の command を足す時に守る |
 | PR #390 のレビューで出た、時間の持ち方の提案（時計は Game が作って渡す。Framework は既定の時計を持たない。owner の判断の前で、未実装） | H-4、N-7 | スパイクは決めない。スパイクが返すのは、読みの結論（計画 1 §3.5）と、要求の一覧である。提案の採否は、owner が別に決める |
 | 開いている PR（14 件、全部 draft） | `Runtime/UISystem`、`Runtime/InputSystem`、`SampleGame/InGame`、`SampleGame/OutGame` の file を変えている物は無い（#387 と #388 は計画の文書だけ）。`docs/README.md` は #329、#310、#309 が触る | この文書の組の `docs/README.md` への追記は、どれかと衝突しうる。衝突は、後から入る側が直す |

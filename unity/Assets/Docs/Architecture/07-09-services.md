@@ -42,11 +42,11 @@ native テストの component state は設定・参照 cleanup を検証する�
 
 ### 8.1 構成
 
-`InputManager` は任意に導入する現在値の公開コンポーネントである。全 API は main thread で呼ぶ。SampleGame の既存コントローラは利用していない。`InputFrame` が純粋な managed 値、`InputActionAssetReader` が native read とマップ操作、manager が通知と登録 lease を所有する。Button / Vector2 を map + action 名で一度 index に解決し、以後 `TryRead` または `Published` span で読む。その他の型は公開せず `UnsupportedActionCount` に数える。
+`InputManager` は任意に導入する現在値の公開コンポーネントである。全 API は main thread で呼ぶ。SampleGame では InGame メニューを開く入力（`InGameMenuInput`）だけが使い、飛行などの既存コントローラは利用していない。`InputFrame` が純粋な managed 値、`InputActionAssetReader` が native read とマップ操作、manager が通知と登録 lease を所有する。Button / Vector2 を map + action 名で一度 index に解決し、以後 `TryRead` または `Published` span で読む。その他の型は公開せず `UnsupportedActionCount` に数える。
 
 ### 8.2 所有者と寿命
 
-- 所有者は `IAssetManagement` と適切な `AssetOwner` で自分専用の `InputActionAsset` を取得してから manager を生成する。manager は asset を clone / load / Destroy しない。
+- 所有者は `IAssetManagement` と適切な `AssetOwner` で自分専用の `InputActionAsset` を取得してから manager を生成する。manager は asset を clone / load / Destroy しない。Unity が読み込み済みの project 全体の actions（`InputSystem.actions`）を使う時は、所有者がその複製を作って渡し、manager の Dispose の後に自分で破棄する。UI Toolkit も使う元の asset は渡さない。
 - Player / UI マップ操作は排他的 lease である。同じマップを `PlayerInput`、`InputSystemUIInputModule`、他の controller と共有しない。全カタログ検証後に Player を有効化する。
 - main thread で host 導入後に parameterless `TryRegister()` を呼ぶ。Input layer は order -100 / execution 0。未導入または失敗は false で再試行可能、成功後の重複も false。初回 activation は host の SceneDirector 接続と scene 安定 gate に従う。
 - 所有者が対象 scene を選び `SetInteractionState` を渡す。初期 None、および Stable 以外への変更は即座に公開値を中立化する。Stable は WorldReady を意味しない。Stable に戻っただけでは中立を保ち、次の Sample で現在値を読む。

@@ -98,6 +98,8 @@ namespace OneStarMaker.Editor.Play
         internal const string PlayEntry = "PlayEntry";
         /// <summary>取得の依頼の file（checkout の hook か公開入口の script）。</summary>
         internal const string Request = "Request";
+        /// <summary>batch の入口（<see cref="ContentAcquireBatch"/>）。</summary>
+        internal const string Batch = "Batch";
     }
 
     /// <summary>
