@@ -18,11 +18,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C 2 巡目（1 巡目と同じ担当。読むだけ）。
-  - 次の作業: 修正差分（`4e2afc4f0d69079076d54ae454a13d265b1cb3c2` から implementation head）だけを読み、B-1 が閉じたか、修正差分に新しい阻害の指摘が無いかを決める。M1〜M10 の読みが今も成り立つかも確かめる。
-  - 出口: 所見を `TestResults/s5e-discovery-c/findings-2.md` に書く。形は 1 巡目と同じ（差分に関わる所だけ）。GO の判定はしない。
-  - 作業場所・権限・停止規則: 1 巡目と同じ。tracked の file を変えず、commit も push もしない。道具の test は流してよい。Unity は起動しない。HANDOFF と PR の更新は進行役だけが行う。owner への質問はできない（非対話）。
-  - 読む範囲: §0、§6 の「差し戻しの修正 1 巡目」、§7 と、`TestResults/s5e-fix1/result.md`。
+  - 次の Phase・役割: 判定 C の前半（実装・発見 C と別の新しい session。読むと流すだけ）。
+  - 次の作業: 実機に依らない判定を行う。(1) §5 の限定 run。(2) M1〜M10 の patch の run。(3) AC1〜AC6・AC9・AC10 の CI の結果の照合（workflow `offline-checks.yml`）。(4) AC11 の購読の順の読み。(5) AC12・AC13 の証拠のうち、P1・P2 と H1 の、もう在る分の照合。
+  - 判定しない物: AC12・AC13 の合否と、全体の GO。H2・H3 の観測がまだ無い（§6「動作確認の取り直し」）。後半で、同じ担当の session を続けて判定する。
+  - 出口: `TestResults/s5e-judge-c/verdict-1.md` に、AC ごとの合否と証拠の場所、patch ごとの赤になった test の名前、未判定の AC を書く。期待と違う結果は、直さずに書く。
+  - 作業場所: 読むのは main checkout。Unity の run と patch は検証用の checkout `D:/repositories/unity/osm-v/s5e-X` で行い、版を §0 を含む head に合わせる。patch は 1 つずつ当て、終わったら戻す。`s5e-X` の `artifacts/` と untracked の file は消さない（`git clean` を使わない）。H のやり直しの取得元になる。
+  - Unity の規則: 1 本ずつ。batch だけで、窓を開かない。起動の前に、他の Unity が無い事と、commit charge の空きを見る。終了 stall は Harness README の規則で、自分の run の process と確かめてから止め、記録を残す。
+  - 権限・停止規則: main checkout の tracked の file を変えない。commit も push もしない。HANDOFF と PR の更新は進行役だけが行う。実機の scenario は流さない。他の担当を起こさない。owner への質問はできない（非対話）。凍結した条件の意味を変えないと決められない時は、そこで止まって書く。
+  - 読む範囲: §0、§2.5、§5、§6、§7。phase-c.md と review-evidence.md。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -469,6 +472,17 @@ T1 の後に Unity 側の C# は変えていない。
 - test: 5 件を足した（直す前の道具で 5 件とも落ちた）。`ContentPin.Tests.ps1` は 52 件、失敗 0。`contract-audit` と `docs-audit` は違反 0。
 - この修正は実機の scenario が通る script を変えるので、上の動作確認の証拠は、修正した版の AC12・AC13 の証拠に使わない。取り直す。
 - `tools/content-acquire-request.ps1` の `-ProjectPath` も F-2 と同じ形だが、`tools/ContentPin/` の外なので変えていない。`set` は絶対の path で呼ぶ。
+
+### 動作確認の取り直し（run `j1`。H1 の Play の停止で Editor が crash し、H2・H3 は未観測）
+
+- 対象: `692ebe0b62bdc60de06ab456bdc111930cbd632d`（implementation head との差は HANDOFF だけ）。2026-12-31 11:02〜11:11、9.0 分。`tools/s5e-git-content.ps1 -RunId j1 -Only P1,P2,H`。driver の終了コードは 1。証拠は `TestResults/scenario/s5e/j1/`。
+- P1: c1 `24a00c20c2760bbf55880792587f05f892dd4704`、R1 `20261231T020252848Z-9558779285b747519793f463a4a0e783`、D1 `bea83d77…`。終了 stall を外から止めた（`stall-note-P1.json`）。
+- P2: c2 は対象と同じ、R2 `20261231T020610444Z-ef416e73996f4fbdbceadf6b66a77bb1`、D2 `46d22a31…`。自然に終わった。どちらも digest は入口の file と同じ。
+- H1: きっかけ `Request` で `Acquired`、R1・D1。Play の記録は `EnteredPlay`、R1・D1、`pin`。**この観測の後に、** Play の停止を求めてから約 1 分半応答が無く、Editor が native で crash した（終了コード `-1073741819`）。driver は case H を失敗とした。
+- H2・H3: 始まっていない。AC12・AC13 は未判定である。
+- crash の stack: `PlayerLoopController::ExitPlayMode` → `ResetPlayerInEditor` → `ContentLoadFrontend::WaitForAllOperations` → `ContentLoadFrontend::ContentSceneFile_IntegrateAtEndOfFrame`。写しは `j1/crash-H-1/`。
+- 読み（言える範囲）: 末尾の 2 つは、既知の crash（Play に入った直後の domain reload。`CONTENT_DIRECTORY_BUILD_FACTS.md`、上位の S4-4d）と同じ。きっかけは違い、今回は Play の停止で起きた。S5-e の差分は、Content の load と Play の停止の code を変えていない。同じ scenario の Play の停止は、`op1` では 3 回とも crash しなかった。原因は確かめていない。
+- 扱い: H のやり直しは §5 の回数を超えるので、owner の承認を待つ。Phase D で、この観測を事実の文書と S4-4d の入力に足す。
 
 ### 確かめていない事
 
