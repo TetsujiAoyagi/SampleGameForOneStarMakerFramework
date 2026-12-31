@@ -3,7 +3,7 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: A3 統合案 revision 4。未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- status: A3 統合案 revision 5。未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: 未固定
 - 次は外部計画レビュー。全節と [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md) を読む。引継ぎ commit は PR 本文で指定。外部計画レビュー・事前確認・owner 凍結前に Phase B に入らない。
@@ -49,9 +49,9 @@ Windows、Unity 6000.6.9f1、StandaloneWindows64-Player 向けの同じプロジ
 
 **E の合否。** 提供側の A・B は T を直接参照、C は独立。利用側の別 Library で T だけを赤から青へ変更する。Play 中の A・B の値は青、取得元は上書き、C は共有版の識別値かつ base 由来。C のローカルコピーを読んでも合格しないよう、登録した層・解決元 identity と実ロード値の両方を記録する。全体を作り直しての代用は禁止。停止し、同じ編集で再 Play して A・B が青のまま、再利用判定が成立してビルド呼出 0 回であることも確認。続いて停止、編集の取消、再 Play で A・B は赤、全件 base、上書き生成なし。通常モードも導入前と同じ。各停止後の登録数と所有 handle は開始前に戻り、他者の登録は残る。別 revision の上書き混入、破損、ビルド失敗時は理由と対象を出し、古い版で成功表示せずゲーム開始前に止める。直して再試行できること。
 
-### E の性能比較案（revision 4、未承認）
+### E の性能比較案（revision 5、未承認）
 
-**役割を分ける。** 導入と停止の判定は上記 Bagel Game。合成系列で容量と参照数を切り分け、公開手順で追試する自然な依存の主対象を Megacity Metro（M）、大容量と入れ子を調べる条件付き対象を Fantasy Kingdom（F）とする。M・F は既存の依存を残した Prefab 群を同一形式の観測用 Scene から使う。原作全体の移植やゲームの速度は判定しない。性能未測定のまま大規模で有効とは言わない。X6a の AC と E の機能合否は変更しない。
+**役割を分ける。** 導入と停止の判定は上記 Bagel Game。合成系列で容量と参照数を切り分け、多数の参照元の評価には Megacity Metro（M）、大容量と入れ子の評価には Fantasy Kingdom（F）をそれぞれ主対象として採用する。M・F は既存の依存を残した Prefab 群を同一形式の観測用 Scene から使う。原作全体の移植やゲームの速度は判定しない。性能未測定のまま大規模で有効とは言わない。X6a の AC と E の機能合否は変更しない。
 
 #### 入力を再現する
 
@@ -66,7 +66,13 @@ Windows、Unity 6000.6.9f1、StandaloneWindows64-Player 向けの同じプロジ
 - Bagel は上記 SHA、URP 17.3.0。3 件の ScriptableObject と選択処理の接続が最小。共通の BagelTypeModel.prefab は直接参照元 6 ファイル、3/3 root に届く。Sesame 本体は 1/3。
 - [M 固定版](https://github.com/Unity-Technologies/megacity-metro/tree/07652ee74a1f322c2c3e607020f07be720175680) は 6000.1.0f1、URP 17.1.0、Entities Graphics 1.4.12、Netcode 1.3.6。Assets/Prefabs/Environment/ 以下の全 171 Prefab を root にする。原作の Main・SubScene・Traffic の Baker・通信への接続は難しく、計測から外す。通常 GameObject としてロードし、Baking・接続・Scene streaming が入れば無効。パッケージの解決・コンパイル自体は必要。
 - [F 配布元](https://assetstore.unity.com/packages/templates/packs/fantasy-kingdom-3d-sample-project-298128) の手元版は ProjectVersion が UnknownUnityVersion。既存 Editor.log は 6000.6.9f1、manifest は URP 17.6.0。配布版番号も正常 Play も未確定。上記 3 ディレクトリの 1997 ファイルを相対パス（/ 区切り）の Unicode 符号位置順に、UTF-8 パス、NUL、内容の SHA-256 生 32 bytes の順で連結した SHA-256 は `a810fe04f3c6f6d536180658fdad4252a50484a7519213e3f4c0faccfe16c9e8`。複製前に照合。Assets/Art/ 以下の全 136 Prefab が対象。RuntimeLoader は Editor でフェード後に抜け、Player で加算ロードする。Demo の直接参照を残したままの置換は難しいが、通常の MeshRenderer・Material と入れ子の評価に向く。
-- Git 2 作は各固定版の LICENSE / [LICENCE.md](https://github.com/Unity-Technologies/megacity-metro/blob/07652ee74a1f322c2c3e607020f07be720175680/LICENCE.md)、[Unity Companion License](https://unity.com/legal/licenses/unity-companion-license) と個別通知を確認して各自取得。F は [公式の非商用条件](https://unity.com/demos/fantasy-kingdom) と Assets/license.txt の非商用教育用途の条項を考慮。取得時の条件で今回の複製・編集・共有試験が許されると確認できるまで F は保留。外部には取得先・手順・集計のみを公開し、素材・画像・生成物は配らない。F の同一入力を取得できない場合も代替版を混ぜない。
+- Git 2 作は各固定版の LICENSE / [LICENCE.md](https://github.com/Unity-Technologies/megacity-metro/blob/07652ee74a1f322c2c3e607020f07be720175680/LICENCE.md)、[Unity Companion License](https://unity.com/legal/licenses/unity-companion-license) と個別通知を確認して各自取得。
+
+#### Fantasy Kingdom の利用と公開範囲
+
+- [公式の配布条件](https://unity.com/demos/fantasy-kingdom) と同梱 Assets/license.txt（Exhibit A §2.2.1、§5 を含む）を踏まえ、個人の非商用の技術学習として、同じ Unity 上で自作 BuildSystem の全体・差分経路を比較する。[Unity 利用規約](https://unity.com/legal/terms-of-service) の競争分析の制限にも留意する。今回の用途について個別の許諾を得たわけではない。取得時の条件と整合しない場合や用途が変わる場合は F を止める。非公開にしても利用条件は変わらない。
+- 原本を保全し、自己所有の Windows PC 1 台で一時的な検証用コピーを使う。提供側・利用側の Library を分け、共有先もその PC 内の専用フォルダーに限定する。編集・生成・受け渡し・Play・測定・生の証拠の確認まで同じ PC で完結させる。外部 CI や別 PC には送らない。
+- GitHub に出すのは公式取得先、版・測定条件、独自の検証手順・測定コード、集計数値に限る。公開前に素材の混入を確認し、元・編集済みアセット、プロジェクトのコピー、Content Directory 等の生成物、画像・動画、生ログは添付しない。公開範囲に疑義がある結果は手元に留める。追試者は公式 Asset Store から各自取得し、同一入力を確認できない版は別集計とする。
 
 #### 何を変更するか
 
@@ -90,7 +96,7 @@ Assets の .meta の GUID を引き、%YAML ファイル中の guid から Asset
 3. 同じ編集後の全 root の Full と、base 取得＋影響 root だけの Full（上書き）を対にし、各々 Stop 後に同じ編集で再 Play。全体側も生成物を再利用する。合成は共通点を一度だけ数えた 5 条件で、変更対象外 1 root を各条件に足す。初回は import 済み Library、利用側の取得 cache 空。反復 3 回は同じ import 状態で base 取得済み。各対の開始前に両側とも編集後の出力・再利用記録なしに戻し、再 Play だけ残す。順序は初回 Full 先行、以後交互。OS・shader cache は消去せず、初回差を転送単独の効果と解釈しない。提供側の生成・発行は別計上。固定した別 checkout の読み取り専用ローカル共有先を使い、LAN へ外挿しない。
 4. 全件を論理名順にロードし、層・identity、実際に辿った Material の Texture の描画読戻し、入れ子を含む Transform 値を編集後の全体版と独立の編集記録に照合。変更 root と無関係な対照の取得元を確認。観測 Scene で変更箇所を固定カメラに表示（画像はロードした参照のプレビュー、エリアは対象の形状）。押下から最初に変更を確認できる描画フレームまでと全件照合完了を別記。事前に画面差分と値の取得経路を確認する。途中解除禁止。利用物解放後に上書き、base の順に解除。旧表示、漏れ・余分な選択、直接参照への逃げ、再 Play の build 呼出、登録残り、原本差分は失敗として停止。
 5. 同一 CPU・RAM・GPU・ドライバ・SSD・電源設定、描画あり Editor、target、圧縮、解像度、reload 設定を固定して記録。単調時計で保存・import、依存解析、変更検出、逆引き、build、転送（bytes と hit/miss）、検証・install、登録、ロード、描画、Stop を個別記録。並行区間を足して総時間にしない。入力と出力を層別・合計で記録し、共通 GUID/fileID、同内容ファイルの重複 bytes、ロード実体 ID の分裂を区別。内訳不明の packed bytes は推定しない。100 ms ごとの Editor と子の private bytes 合計の最大・開始差を記録。初回、生の反復値、反復中央値、対ごとの時間差と比（上書き / 全体）を build と押下→表示で別報告。反復比の中央値が 1 超ならその条件で不利、1 をまたぐ場合はばらつきも明示。再 Play は別集計。依存量、重複、固定費、取得待ちと突き合わせ、未測定点の逆転閾値や許容秒数は断定しない。
-6. **一巡の仮予算（実測予測ではない）**。準備・移行・共通 base 作成・機能確認に各作品 120 分、各条件に初回＋3 反復の 4 対、1 対は 2 build と再 Play 2 回を含め合成 15 分、M・F 各 30 分を上限案とする。合成用 base は各条件の初回枠に含む。Bagel 420 分、M 480 分、条件付き F 480 分。通常 15 時間、最大 23 時間（44 対、比較用 88 build）。接続開発・取り直しは含めない。74.202 秒からの比例計算はしない。E 凍結前に観測支援、実績、保存領域、集合と上限を再確認し owner 承認まで起動しない。初回対で残枠を再評価。残枠不足、空き 30 GiB 未満、他の重い実行との競合、観測欠落、異常終了で中断し、失敗分も計上。未完の対は比較不能、無断再試行なし。終了時は Harness の停止規則を守る。
+6. **一巡の仮予算（実測予測ではない）**。準備・移行・共通 base 作成・機能確認に各作品 120 分、各条件に初回＋3 反復の 4 対、1 対は 2 build と再 Play 2 回を含め合成 15 分、M・F 各 30 分を上限案とする。合成用 base は各条件の初回枠に含む。Bagel 420 分、M 480 分、F 480 分。3 作品合計で最大 23 時間（44 対、比較用 88 build）。接続開発・取り直しは含めない。74.202 秒からの比例計算はしない。E 凍結前に観測支援、実績、保存領域、集合と上限を再確認し owner 承認まで起動しない。初回対で残枠を再評価。残枠不足、空き 30 GiB 未満、他の重い実行との競合、観測欠落、異常終了で中断し、失敗分も計上。未完の対は比較不能、無断再試行なし。終了時は Harness の停止規則を守る。
 
 ### 最初の変更 X6a の問い
 
@@ -148,6 +154,8 @@ SceneResourceMap がなくても、ホストが指定した root から既存の
 - 目的担当（目的・利用者の原文のみ、4d00624255598a0a5cc971ca4da0c0086cb2b9a91d37b8a76b26696e9bf597b5）。**採用**　作業と共有物の保全、変更の自動検出、古い状態での見かけ上の成功禁止を §2 に追加。新しい配布基盤と同期機能は作らず、既存の配布を使う。対象の種類と版の選択は §2 の範囲を提案。
 - 代替構成担当（A0 のみ、a19fd03dda3674d4e774f8fbfd99abc48dccdef5195c26e978563d8db757e7c0）。**採用**　親までの再生成、判定不能時の中止、Play ごとの所有、停止時の回収、既存ホスト維持。**不採用**　単独経路にも IAssetManagement を必須とする案は U-B の独立性を失う。U-C の接続には残す。
 - アーキテクチャ担当（固定 A1、edfb6570f54b2c134f1fd811f9620e89a0b82960fe903e60cdb0e64ec9a602f4）。**採用**　U-A の依存回復を先行し、U-B は DLL ごとの既存 friend を明示。非列挙の欠損は後続 B、provider 名は固定値で検査、動作確認は対象外。目的の変更なし。P の条件を変えたため凍結前に同観点で再確認する。
+
+revision 5 は owner の指示で F を大容量評価の主対象に採用し、同一 PC 内での検証と外部公開の範囲を §2 に記録した。目的・利用者・X6a と E の機能条件は変わらず、既存の A2 の再実施は不要。E の A2 では同一 PC での証拠確認も扱う。対象の採用は実行費用の承認や凍結を含まない。
 
 revision 4 は Codex（GPT-6）の静的調査で §2 に自然な依存の比較と予算案を追加。目的・利用者・X6a は不変。E の観測と寿命の設計は E の A2 で再確認する。今回の調査は独立レビューに数えない。
 
