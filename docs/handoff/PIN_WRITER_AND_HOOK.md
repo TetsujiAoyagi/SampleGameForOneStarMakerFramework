@@ -6,7 +6,7 @@
 - status: `B`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
-- implementation head commit: `49678541ba79774fc16faa5fbeebc2e7a68f5d76`
+- implementation head commit: `349d525ed12fe23f34305719d9d17a35c630b0f2`
 - A3 凍結記録: owner が 2026-12-31 に revision 3 を凍結した。対象は commit `368415698622460aa0cbcbdde18ed3c1206d7ed9` の本文。根拠は、進行役の session での owner の明示の承認と、PR #401 の再レビュー（同じ head。追加の指摘なし、凍結を推奨）
 - risk: `normal`
 - owner: root
@@ -409,14 +409,27 @@ implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した�
 
 | 検査 | 結果 |
 |---|---|
-| `tools/ContentPin/tests/ContentPin.Tests.ps1`（AC1〜AC6・AC8・AC9） | 42 件、失敗 0 |
-| Unity T1（EditMode。`ContentPinFileTests` 84、`ContentAcquireBatchTests` 19、`PlayEntryCandidatesTests` 41、`ContentAcquireRequestsTests` 44、`ContentAcquireLauncherTests` 65） | 253 件、失敗 0。compile error 0。Unity は自分で終わった |
+| `tools/ContentPin/tests/ContentPin.Tests.ps1`（AC1〜AC6・AC8・AC9） | 45 件、失敗 0 |
+| Unity T1（EditMode。`ContentPinFileTests` 89、`ContentAcquireBatchTests` 19、`PlayEntryCandidatesTests` 41、`ContentAcquireRequestsTests` 44、`ContentAcquireLauncherTests` 65） | 258 件、失敗 0。compile error 0。Unity は自分で終わった |
 | `contract-audit`（検査 1〜11）、`docs-audit` | 違反 0 |
 | `contract-audit.tests`、`offline-test-scope.tests`、`content-acquire-request.tests` | 失敗 0 |
 | Harness の `Scenario.Tests` 25 件、`ScenarioUnity.Tests` 32 件 | 失敗 0 |
 | Harness の `ScenarioDriver.Tests` 24 件 | 全件の run は 23 件成功、1 件失敗（新しい driver が `Remove-Item` を使い、静的検査が拒んだ）。driver を直した後、24 件を分けて流し直して全て成功 |
 
 T1 の後に Unity 側の C# は変えていない。
+
+### 外部実装レビュー 1 巡目（head `55c25434`）
+
+4 件とも採用した。凍結した条件の意味と合否は変えていない。
+
+| 指摘 | 確かめ方 | 直し方 |
+|---|---|---|
+| P1 書き手が拒んで残した旧い pin を、Editor が使える（重複した未知の key） | 再現した。同じ形が他に 2 つ在った: 文字列に戻せない escape と、BOM つきの UTF-16・UTF-32 | §2.2 の「その file は読み手も読めない pin にする」に、読み手を合わせた。未知の key の中の重複と escape も拒む。UTF-16・UTF-32 は、逆に書き手が Editor と同じに読む。拒む本文の一覧 `tests/broken-pins.json` を、書き手と読み手の両方の test が使う |
+| P2 `publishPath` の末尾と revision の照合が無い | code で確かめた | 違えば書かずに非 0 |
+| P2 大小文字だけが違う 2 つの root が混ざる | 大小文字を区別させた directory で確かめた | 入口の file を、対応を書く root の下から読む。OS ではなく file の有無で決める |
+| P2 PowerShell 7.0 に無い API を使う | API の版の記載で判断した（7.0 では動かしていない） | 要る版を 7.4 に上げ、各 script の `#requires` と説明書を揃えた。動かして確かめたのは 7.7.1 だけ |
+
+読み手の変更は、pin の file を手で書いた人にも当たる。版 1 でも、未知の key が重複する file は読めない pin になる。pin の file を使わない人の挙動は変わらない。
 
 ### 確かめていない事
 
