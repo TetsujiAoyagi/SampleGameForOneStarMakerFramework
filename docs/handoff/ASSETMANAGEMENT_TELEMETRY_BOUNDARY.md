@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューが収束。判定 C の前）
+- status: `D`（判定 C が GO、証拠の監査が PASS）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
 - implementation head commit: 24ec5c0dedbe150d1386ecfd9ef8ad6371d28244
@@ -399,7 +399,15 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 ## 7. Phase C
 
-判定 C は未着手。
+### 判定 C
+
+2026-12-31（UTC）。新しい担当（Claude Opus 5.6）、対象は implementation head。**GO。** AC1〜AC8 が全て成立。証拠はローカル固定済み（未昇格）で、別 process の取得と全 file の hash の照合を済ませた。
+
+- 限定 run: 135 件が全て Passed、自然終了。P 検査は 3 つの define とも成功（41 件）で、不合格例は Editor だけが失敗。
+- 誤った実装の patch 7 本: 全て、名指しの test（case が複数ある物は全 case）が狙った理由で赤。包みを外す patch の赤は「期待した log が出ない」なので、load の結果が変わる事は message から読めない。表の外の補足の run 1 本（包みが log に出してから投げ直す）で、17 case が全て load か close の側の理由で赤になる事を見た。
+- 実機 1 本目（`scene-load-probes`）: `ContentSceneLoad` 12 行、全て Completed、3 つの欄の欠けは 0。Editor は正常終了。
+- 実機 2 本目（`s94d-asset-retention`）: **2 回流した。** 1 回目は Summary 3 件が保存されたが、Editor が終了の要求の後に終わらず、起動した担当が止めた。証拠に使わない。原因は未確定で、base で同じ条件の run は取っていない。2 回目は checkout の Library だけを替え、Summary 3 件と Editor の正常終了を得た。driver は、Editor の終了の後の設定 file の照合で exit 1（package の項目が `EditorUserSettings` に増えた）。
+- Unity の起動 12 回、合計約 26.4 分（上限 90 分）。計画の 10 回より多い 2 回は、補足の run と取り直し。
 
 ### 発見 C
 
@@ -429,8 +437,10 @@ PR のコメント（2026-12-31T18:24:29Z、読んだ head は `7ac60fd0`、静�
 
 - 独立レビュー: 完了（2026-12-31 UTC、対象は implementation head）。**阻害の指摘 0 件。** 担当は別系列の Codex（`gpt-5.6-luna`）の新しい session。入力は、凍結した本文、§6、本書を除いた完全な差分、前後の source だけで、§7・PR・外部の所見は渡していない。Unity は使わない静的なレビュー。patch 7 行とも赤になると読んだ。後続の入力: port の新しい overload の既定実装は観測を捨てるので、将来の backend の実装を足す時に計測が欠けうる（§2 の I2 に書いた経路。今の製品の実装は対応済み）。
 - 2 つのレビューの突き合わせ: 食い違いなし。後続の入力は重ならず、どれも C2・C3 で扱う。
-- 証拠の監査: 未実施
+- 証拠の監査: 完了（2027-01-01）。**PASS、阻害の指摘 0 件。** 担当は別系列の Codex（`gpt-5.6-luna`）の新しい session 2 つで、AC1〜AC6・AC8 と、AC7・実行の決まりを分けて見た。判定 C の結論は渡していない。
+  - AC7 の 1 巡目は阻害 1 件（2 回目の run の driver が exit 1）。決定: 不採用。凍結した合否は Summary の件数と Editor の正常終了で、2 回目の run は両方を満たす。driver の失敗は Editor の終了の後の照合で、差は 1 本目の checkout に前から在る項目と同じ。新しい checkout で初回だけ書かれる物と見るが、書いた主体は確定していない。指摘した担当が原本で確かめ、取り下げた。
+- 判定 C と証拠の監査の突き合わせ: 食い違いは上の 1 件だけで、解消した
 
 ## 9. Phase D
 
-未着手
+owner の指示（2026-12-31）のとおり、§0「マージの条件」が揃ったので、証拠の保存、harvest、本書の削除、`develop` へのマージへ進む。
