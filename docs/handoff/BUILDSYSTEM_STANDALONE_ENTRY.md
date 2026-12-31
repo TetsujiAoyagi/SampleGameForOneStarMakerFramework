@@ -3,10 +3,10 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: revision 7 の X6a を凍結し、Phase B の実装を終えた（2027-01-01）。判定 C は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- status: revision 7 の X6a を凍結し、Phase B の実装と、発見 C・独立レビューを終えた（2027-01-01）。判定 C は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
-- implementation head commit: f44a7b09331f24588541447a7993fabb99cea708
-- 引継ぎ票: 次は発見 C と独立レビュー（動作確認は対象なし）。読む範囲は §0〜§6。引継ぎ commit は PR 本文で指定。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
+- implementation head commit: e7e92f7e2f147ee9c6ecedbf56a0d70e68ea3f6e
+- 引継ぎ票: 次は判定 C（検証）。読む範囲は §0〜§8。引継ぎ commit は PR 本文で指定。import 済みの checkout で Unity を 1 回、上限 25 分で流す権限が要る。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
 - 判定 C の起動前に決めること: なし（§6 の未決は 2027-01-01 に owner が決めた。§5「A3 後の例外承認」）。
 - Phase A snapshot（A→B/C）、B result（B→C。生結果は実装した PC の Git 外の作業領域にあり、stage していない）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
 - 旧版は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が A3 統合までの再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。旧 D4 の順序変更は本案の凍結対象。旧 U1 のテスト専用 asmdef だけを引き継ぐ。
@@ -229,11 +229,28 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 
 ## 7. Phase C
 
-未着手
+**発見 C（2027-01-01、head `f44a7b09331f24588541447a7993fabb99cea708`、Claude Opus 5.6 の新しい担当）。** 阻害 0 件。§3 の責務マップ、衝突検査の移設の等価、§5 の検証表の case の有無を code で照合し、contract-audit はエラー 0・警告 0。判定 C の対象集合は、再検索の結果が B の 36 class と一致し、§5 の例外 1 を外すと 35 class。
+
+- 採用して直した 1 件: `BuildCandidateMaterializer` の XML コメントが、issue にする範囲を実装より狭く書いていた。コメント 1 行だけの変更で、implementation head は `e7e92f7e2f147ee9c6ecedbf56a0d70e68ea3f6e` に進んだ。指摘した担当が修正差分を読み、閉じた事と新しい阻害が無い事を確かめた。
+- Phase D で直す: Architecture 18 に新しい入口の説明が無く、「現行の production materialization は SceneResourceMap を入力にする」が不完全。同章 §4 の導入文が、追記した小見出しの下に入っている。Selection の参照元の列挙に新しい test assembly が無い。
+- 見ていない範囲: Unity の実行、P の取り直し、実 AssetDatabase の境界の挙動（code の読みだけ）。
+
+**判定 C。** 未着手。
+
+### 全回帰ゲート
+
+- 状態: 流さない
 
 ## 8. Phase C'
 
-未着手
+- 状態: 独立レビュー 完了、証拠の監査 未実施。
+
+**独立レビュー（2027-01-01、head `f44a7b09331f24588541447a7993fabb99cea708`、Claude Opus 5.6 の新しい担当）。** 阻害 0 件。凍結した計画、完全 diff、B の結果、T1 の XML、P の結果、source の複製だけを渡した。
+
+- 独立性: 計画・実装に不参加。B と同じ model なので共通の見落としはあり得る。起動時に自動で渡された文脈に、進行役への依頼文（「外部実装レビューは阻害なし」の 1 文を含む）が入っていた。所見の中身は含まれず、判断に使っていないと申告した。
+- Phase D で直す: Architecture 18 の入口の説明（import 時の依存が閉包に現れない事も書く）、Architecture 27 の folder 図の `Editor/BuildStandalone/`、上位計画の段階 2 で食い違う 2 文。
+- B（共有版と自動差分）の入力: `BootstrapComposer` で合成し直すと provider key が旧名に戻る（X6a の経路からは届かない）。Packages と script の除外は、新しい入口から通す test が無い（共有の `IsContent` の case は在る）。
+- 判定 C の証拠への求め: P は commit 済みの head で取り、渡した package の DLL の出所を head の Library に揃え、friend の宣言・rsp・csc の出力を証拠に入れる。
 
 ## 9. Phase D
 
