@@ -99,6 +99,35 @@ SceneAssetDescription   ([Serializable])    SceneResource に埋め込まれる
 
 ## 4. BuildSystem との接続
 
+### 共有ビルドに手元の変更を重ねる前提
+
+`Built + local edits` では、共有した Content Directory（base）を使い、手元の編集が影響する Scene や Prefab などのビルド起点（root）を選び直す。
+**差分を取る単位は root。上書きに選んだ root は依存先を含めて `Full` でビルドする。** 変更ファイルが 1 件でも、作り直す量は参照の張り方で変わる。
+
+たとえば Scene A と B が同じ Texture を直接参照し、A だけを作り直した実測では、A は新しい色、base の B は古い色を表示した。
+両方に編集を反映するには B も更新する必要がある。ID でロードしたときの上書き結果を、Scene の直接参照にも当てはめると更新を見落とす。
+また、同じ asset が複数の directory に入ると、直接参照では実体が分かれうる。状態を共有するものは所有する単位の root にしてキーで引く。
+
+- **比較の基準を揃える。** 上書きは作成時の base の contentSet・revision・target・宣言名・manifest または索引の digest と照合する。編集を保存し、import を済ませ、計画からビルド完了まで入力を変えない。
+- **手元にない依存先を考慮する。** 部分 checkout では `GetDependencies` から欠けた依存先が消えるため、base に記録した root ごとの依存関係も使う。削除と未取得は区別できない。script・Packages・import 時の依存・プロジェクト設定の変更も、この比較だけでは検出できない。記録がない場合の扱いと作り直せない root の判定は下の「上書きの build と逆引き」を参照。
+- **登録の寿命を揃える。** base → 上書きの順に登録し、Play 中は保持する。ロードしたものをすべて解放した後、上書き → base の順に解除する。途中で解除すると使用中のオブジェクトがエラーなしで壊れた例がある（[13 章の登録契約](13-resource-system.md)、[Unity での実測](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#部分-checkout-の上書き600069f1)）。
+
+#### 大きなアセットの待ち時間をどう読むか
+
+Unity 6000.6.9f1 の Editor で、[別 PC から取得した base に 1 root を重ねた実測](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#別の-pc-から-lan-で取るeditor600069f1)は、準備 1.869 秒、計画 1.947 秒、ビルド 74.202 秒。
+この 1 例から、容量あたりの処理時間、root 数に対する伸び方、全体を作り直す場合との差は分からない。
+
+| 確かめたいこと | 比較する条件 |
+|---|---|
+| 大容量の Texture や Mesh 自体の負荷 | 参照する root を 1 件に固定し、同じ形式・import 設定で容量を変える |
+| 共有によって広がる再ビルドの負荷 | 同じ容量の asset を編集し、直接参照する root 数だけを変える |
+| 開発中に短縮できる待ち時間 | 同じ編集後の状態で目的全体のビルドと上書きを比べ、変更なしの再実行も別に記録する |
+
+比較時はマシン・Unity 版・target・ビルド目的を揃え、初回とキャッシュ利用時を分ける。
+変更元の容量、選ばれた root 数、依存先を含む入力の合計容量（重複を除く）、出力容量を併記する。
+Play を押して変更を確認できるまでの総時間と、保存・import、base の取得、準備、計画、ビルド、登録・ロードの各時間を区別する。
+作り直せなかった root や古い表示が残るケースは、同じ変更を反映できたケースと分ける。
+
 通常の流れは `SceneResourceMap → production materialization → project selection → BuildContentCoordinator → Content Directory` である。Runtime の登録・ロード・寿命、BS4 Player、DIST は後述の各境界が所有する。
 
 旧 `BuildVariantProfile → Collector → VariantWhitelistBuilder → group snapshot/filter → Packed build` は通常入口から切断済みである。残存ファイル・案内のみのメニューは [§20](20-variant-checkout-workflow.md) に集約し、ここから再実行を指示しない。

@@ -22,9 +22,9 @@
   - ASSET_CYCLE の状態（2026-11-07 時点）: §4.2 の改訂案を当てた A1 改訂版を作り、A2（アーキテクチャゲート、目的レビュー）を実施し、A3 の採否を整理した。owner は A3 の確認事項 Q1〜Q3 に答え、**A3 凍結を指示した**（2026-11-07。凍結版は本書を含む commit と Phase A snapshot）。次は、計画の文書 PR のマージ後の Phase B。共通契約の folder は `Runtime/AssetBuildContracts/` に決まった。詳しい状態と次の作業は `RUNTIME_REFACTOR_ASSET_CYCLE.md`（PR #165 で完了・削除） §0 を正とする。
   - BOOTSTRAP の状態（2026-11-07 時点）: §4.2 の BOOTSTRAP の表を当てた A1 改訂版を作り、A2（4 件）と外部レビューを経て A3 で凍結した（owner の指示）。D4 に従い S2 とそれだけに属する AC9 / AC10・U1 / U2 を独立スライス [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（A0 入力だけ、A1 未着手）へ移し、BOOTSTRAP は S3〜S5 だけを扱う。次は計画の文書 PR のマージ後の BOOTSTRAP の Phase B。詳しい状態は各書の §0 を正とする。
   - 必要な権限: なし（文書のみ）。
-  - 停止規則: `CONTENT_DIRECTORY_STARTUP` は D4 の (2) `BUILDSYSTEM_STANDALONE_ENTRY` の Phase D より前に A1 を始めない。BOOTSTRAP と ASSET_CYCLE の停止規則は各書の §0 に従う。
+  - 先行の ASSET_CYCLE と BOOTSTRAP は #165・#166 で完了。起動分離は X6a 完了と後続の共有版・出力契約の確定まで開始しない。
   - 引き渡さないもの: なし。
-  - 延期（2026-11-27、owner）: D4 の (2) `BUILDSYSTEM_STANDALONE_ENTRY` を A1 改稿までで止めた。再開は Play Content 解決の S4-4 の Phase D の後。(3) 以降（`CONTENT_DIRECTORY_STARTUP`、asmdef 分割）は (2) の後なので、同じく進まない。理由、再開時にやり直すこと、列の後ろの順序の未裁定は [BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md) §0「延期と再開」。本書の §2 の実測（base `d4861882`）は同書 §1 が base `9e7d4148` で測り直しており、差分は同書を正とする。
+  - **再開と順序の改訂案（未凍結）**　依頼者が延期後の目的を既存プロジェクトの Play に定めた。[X6 revision 2](BUILDSYSTEM_STANDALONE_ENTRY.md) §2〜5 が今回の提案。§6 D4/D5 の履歴は保持し、承認までは実装を開始しない。§2 の数値と §5.1 の結果は旧 base の記録。登録層と単位供給が増えたため P の再確認が必要。X6a の凍結に先行して U-A から計測・更新の接続を分け、従来の単独条件を回復する。
 
 ### 実測の方法
 
@@ -222,8 +222,8 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 | 項目 | 後続 | 入力 |
 |---|---|---|
 | X5: Bootstrap の Content Directory 起動ポリシーを facade に集める | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化。[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)） | 本書 §4.2 |
-| X6: BuildSystem 単独の入力経路（`BuildMaterializationSnapshot` を SceneResourceMap 無しで作る public 入口）と、実行時に成果物を読む・検証する public 入口（`ContentDirectoryIndex` 等） | [BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（A1 改稿まで。**2026-11-27 に owner が延期を決めた**。再開は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` の S4-4 の Phase D の後。D5） | §2.3 の U-B の行。public 面を増やすので、最小の入口 1 つから始める。コンストラクタをそのまま公開せず、候補・依存の閉包・tag・graph を利用者が組み立てられる factory にし、OSM 専用の provider identity を一般用途に漏らさない。AC に「SceneResourceMap も `InternalsVisibleTo` も使わない」を入れる |
-| X7: 出力先と target の固定 | `BUILDSYSTEM_STANDALONE_ENTRY` か別の小スライス（D5）。`BUILDSYSTEM_STANDALONE_ENTRY` の A1 は別の小スライスに分ける案で、順序は同書の「延期と再開」の未裁定の事項。target は S4-5 と同じ課題 | 「安全な出力先の検証」と「OSM が許可する置き場所の規約」を別の責務に分ける。安全機構は外さない。検証: OSM 既定とは別の、利用者が選んだ安全な path で public 経路の Build が成立し、既存の path 境界・symlink の防御が退行しない。target は Windows Player のまま（§1.1） |
+| X6 既存プロジェクトでの共有版と手元の編集 | [改訂案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 | X6a で入力と逆引き、B で共有版との差分、C で登録と解決、D で Play 接続、E で実証。単一 root の読み出しだけでは完了しない |
+| X7 出力先と target | X6a 後の B で出力先の安全性を独立に判定 | 利用者が選べる専用領域と実 target の照合。複数 target の追加は含めない |
 | X1・X4: asmdef の構成（AssetManagement、BuildSystem 本体、共通契約、連携、OSM 固有をどの assembly に入れるか）と、連携部分が越える internal の扱い | asmdef 分割スライス（未作成） | 本書 §2.2 X4 の 13 件、§2.4 の `BuildContentRoot` のシリアライズ互換、P 検査の集合 |
 | 別の Unity プロジェクトでの実証（program の完了判定） | 上記の後 | §5.2 段階 4 |
 
@@ -241,7 +241,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 ### 5.2 段階
 
 1. **段階 1（ASSET_CYCLE 改訂版の判定）:** U-A・U-B の P 検査がコンパイルに成功する（型の閉包、G1）。U-C は全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）と `pwsh tools/contract-audit.ps1`（G4）。挙動の不変は現行 AC3〜AC5（assertion・挙動・`.meta` GUID）を流用する。
-2. **段階 2（後続 X6 の判定）:** U-B の最小経路を EditMode テストで通す。テストは BuildSystem の public 型だけを使って、候補一式 → `BuildContentCoordinator.Build` → 生成物を BuildSystem の public 入口で読む、を行う。U-A は既存の `OneStarMaker.Tests.AssetManagement` のうち AssetManagement の public API だけを使うテストを U-A の最小経路の証拠として列挙する（新規テストが要るかは A1 で確かめる）。U-C は既存の `SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.cs`（生成 → 読み込み）。テスト asmdef は今は `OneStarMaker.Runtime` 全体を参照するので、テスト単独では閉包を示せない。閉包は段階 1 の P 検査、経路はテストで分担する。
+2. **段階 2（改訂案）** X6a の非 friend 逆引きは中間判定。B・C で public 経路の build → 上書き → 検査・解決・ロードを通し、既存 U-A の public 経路と U-C の BuildContentDirectoryIntegrationTests の非退行も確認する。型の閉包は P で別に確認する。段階 4 には E の実 Play・停止・再実行を追加する。
 3. **段階 3（asmdef スライスの判定）:** U-A・U-B のそれぞれだけを参照するテスト asmdef（例: AssetManagement の asmdef だけを参照する EditMode テスト）が Unity でコンパイルされ、段階 2 の経路テストが通る。ここで P 検査の役割はコンパイラ（asmdef）へ移る。
 4. **段階 4（program の完了判定。「U-A / U-B を単独で使える」と宣言する唯一のゲート）:** U-A と U-B を**互いに隔離して**検証する。U-A 用のプロジェクトには AssetManagement、共通契約、許容する外部パッケージだけを入れ、BuildSystem と OSM 本体は入れない。U-B 用のプロジェクトには BuildSystem、共通契約、許容する外部パッケージだけを入れ、AssetManagement と OSM 本体は入れない。両方を同じプロジェクトに入れると相手への隠れた依存を見逃すので、別々のクリーンなプロジェクト（または導入内容を完全に作り直せる同等の隔離環境）を使う（コピーかローカル package でよい。UPM 化・別リポジトリ化・配布手段の確定は求めない）。それぞれで public API だけの最小ユースケースを通す。U-B は X7 を解消した後の、利用者が選んだ出力先で行う。あわせて U-C の非退行（全 EditMode 回帰）を示す。同じリポジトリの中の検査（段階 1〜3）では、Unity が暗黙に型を供給していないことまでは保証できないので、このゲートを段階 1〜3 で代用しない。
 
