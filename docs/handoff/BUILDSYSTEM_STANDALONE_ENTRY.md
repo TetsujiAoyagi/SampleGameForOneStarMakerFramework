@@ -3,10 +3,10 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: A3 統合案 revision 6。未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
-- implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
+- status: revision 7 の X6a を凍結（2027-01-01）。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 未固定
-- 次は外部計画レビュー第 2 巡。revision 5 への指摘 1・2 の解消と修正差分に絞り、§2〜5 と [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md) を読む。引継ぎ commit は PR 本文で指定。外部計画レビュー・事前確認・owner 凍結前に Phase B に入らない。
+- 外部計画レビューは 2 巡で完了。revision 7 は base の更新、P の事前確認、費用の上限を反映した。A2 の再確認も済み。次は Phase B（X6a の実装。読む範囲は §0〜§5）。引継ぎ commit は PR 本文で指定。B の停止規則: §3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。
 - Phase A snapshot（A→B/C）、B result（B→C）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
 - 旧版は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が A3 統合までの再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。旧 D4 の順序変更は本案の凍結対象。旧 U1 のテスト専用 asmdef だけを引き継ぐ。
 
@@ -19,7 +19,7 @@
 
 ### 現況と問い
 
-固定 base `8ff9a8fe105f24da636689591a10b290bef15d7d`。SampleGame では Built + local edits が動く。別 PC の成果物に 1 root を重ねた Editor の build は 74.202 秒。大容量・多数参照時の短縮は未実証。既存の PlayEntryHost が要求する SceneResourceMap や AppConfig を持たないプロジェクトで、編集が反映され、未編集部分は共有版から届き、停止後にも再現できるか。現在の生成物は Windows Player 向け。直接参照は古い版を残し得る。途中の登録解除は生存中の物を壊し得る。
+固定 base `226549ae65de2725e649cb9a1d0e3ca072f75506`。SampleGame では Built + local edits が動く。別 PC の成果物に 1 root を重ねた Editor の build は 74.202 秒。大容量・多数参照時の短縮は未実証。既存の PlayEntryHost が要求する SceneResourceMap や AppConfig を持たないプロジェクトで、編集が反映され、未編集部分は共有版から届き、停止後にも再現できるか。現在の生成物は Windows Player 向け。直接参照は古い版を残し得る。途中の登録解除は生存中の物を壊し得る。
 
 制約は Game → Framework、Editor 隔離、共通契約以外で AssetManagement と BuildSystem の相互依存を作らない、既存利用の非退行。現行の外部パッケージは許す。対象外は全 Runtime の一括分割、他 OS の保証、一般向けパッケージ配布。後続で扱う性能の許容値は未決。終了条件と初回の対応範囲は凍結前の提案。
 
@@ -109,18 +109,18 @@ SceneResourceMap がなくても、ホストが指定した root から既存の
 | 最低条件と崩れる経路 | 受け入れ条件と反例 |
 |---|---|
 | I1 既存入力不変。snapshot の provider 名変更が旧経路にも波及する | AC1 既存の 3 constructor と全呼出を維持し、従来の StableProviderKey、タグ、欠け、順序が変わらない。既存の欠け許容テストも通す |
-| I2 依存の所有を一つに保つ。大文字 GUID の正規化と ordinal 比較の不一致、部分成功が誤選択を生む | AC2 小文字 hex 32 桁だけを受け、root と列挙済み依存の欠損・folder・GUID 往復不一致は既存 builder の issue。別 root 間の同一 GUID・異なる path は DependencyIdentityCollision で snapshot なし。gateway 例外は materializer が GatewayFailure に変換する。列挙から消えた依存は B が base の記録と突き合わせる。1 件でも失敗すれば全体を拒否。無効な入力は下記の例外で判別 |
+| I2 依存の所有を一つに保つ。大文字 GUID の正規化と ordinal 比較の不一致、部分成功が誤選択を生む | AC2 小文字 hex 32 桁だけを受け、root の未解決・file 欠損・folder・GUID 往復不一致と、列挙済み依存の file 欠損・GUID 未解決は既存 builder の issue。依存として列挙された folder は従来どおり閉包に入れない（issue にしない）。別 root 間の同一 GUID・異なる path は DependencyIdentityCollision で snapshot なし。gateway 例外は materializer が GatewayFailure に変換する。列挙から消えた依存は B が base の記録と突き合わせる。1 件でも失敗すれば全体を拒否。無効な入力は下記の例外で判別 |
 | I3 独立性。Runtime 一括参照や friend が逆依存を隠す | AC3 production の asmdef・friend 差分ゼロ。テストは許可参照だけ。完全修飾、alias、reflection も調べて OSM 固有型を使わない。§5 の U-B の P 検査に通る |
 | S1 既存の選択器に渡せる | AC4 入力順を逆転しても候補・依存の順序と選択結果は同一。別名の同一 GUID は selector の PhysicalKeyCollision で失敗。呼出後の入力変更で結果が変わらない |
 | S2 直接参照の取りこぼしを防ぐ | AC5 非 friend から実 prefab A/B/C で T 編集→正確に A/B、A 編集→A、無関係な path→上書き不要と理由。既知の fixture の期待集合と比較し、出力を期待値に使わない |
 
-固定 base での再確認。snapshot の internal constructor は 21・28・37 行。明示的な new は製品 2、Framework test 22、SampleGame test 16（計 40）。Materialization と Content の friend は両 Editor test、Selection はさらに Materialization。旧案の SampleGame 製品からの直接構築は既に解消。ContentDirectoryIndex は internal、BuildContentCoordinator の target は Windows 固定、出力は artifacts/bs2b と TestResults/bs3-fixture 配下。PlayEntryHost は AppConfigPath と SceneResourceMapPath を要求する。
+固定 base での再確認。snapshot の internal constructor は 21・28・37 行。明示的な new は製品 2、Framework test 22、SampleGame test 18（計 42）。Materialization と Content の friend は両 Editor test、Selection はさらに Materialization。旧案の SampleGame 製品からの直接構築は既に解消。ContentDirectoryIndex は internal、BuildContentCoordinator の target は Windows 固定、出力は artifacts/bs2b と TestResults/bs3-fixture 配下。PlayEntryHost は AppConfigPath と SceneResourceMapPath を要求する。
 
 ## 3. 責務マップ（OneStarMaker 配下）
 
-- 新規 `Scripts/Editor/Build/Materialization/BuildCandidateMaterializer.cs`（0→約110行）。Editor メインスレッドで呼ぶ public sealed class。引数なし ctor とテスト用 internal gateway ctor。`BuildMaterializationResult Materialize(IEnumerable<BuildContentCandidate> candidates)`。ホスト側 adapter が論理名を stable key にも用い、PhysicalKey に AssetDatabase の GUID、Provenance に出所を写す。最初は無タグ・各論理名 1 件。名前・stable key の ordinal 重複、空集合、無効 GUID、owner 指定、null 要素は ArgumentException、null 列は ArgumentNullException。列挙は一度。同一 GUID は最小 stable key を代表に、GUID ごとに既存の AssetDependencySnapshotBuilder.Build を一度呼ぶ。全 root の Entries を GUID でまとめ、既存 SceneResourceContentMaterializer と同じく ordinal で異なる path を整列。先頭を path、残りを順に detailKey として GUID ごとに DependencyIdentityCollision（subject は Dependency）を返す。同じ GUID・同じ path の共有は許す。タグ表、requirements、graph、absences は空。状態を呼出間で保持しない。
-- 同階層 `BuildMaterializationSnapshot.cs`（100行、+8）。internal overload で provider key を渡し、一般入口は `buildsystem.candidate-tags.v1`、従来は `osm.scene-resource-map.representation.v1`。provider の寿命は snapshot。依存列挙規則（AssetDependencySnapshotBuilder、120行）、Selection、Content、Runtime は変更なし。公開 constructor で手製の閉包を渡す案は規則を二重化するので採らない。
-- `Tests/Editor/Build/BuildCandidateMaterializerTests.cs`（0→200行、fake と入力検証）。`Tests/Editor/BuildStandalone/BuildStandalonePathTests.cs`（0→140行、実 AssetDatabase）。同階層の新規 `OneStarMaker.Tests.BuildStandalone.Editor.asmdef` は Editor test 専用、Build.Selection / Build.Materialization / Build.Content（各 OneStarMaker. 接頭辞）、OneStarMaker.Runtime、NUnit と Unity TestRunner のみ。既存 test assembly への追加では friend 利用を検出できない。個々の新規 file は単一責務。対応する .meta と Assets/README の依存図も更新。
+- 新規 `Scripts/Editor/Build/Materialization/BuildCandidateMaterializer.cs`（0→約110行）。Editor メインスレッドで呼ぶ public sealed class。引数なし ctor とテスト用 internal gateway ctor。`BuildMaterializationResult Materialize(IEnumerable<BuildContentCandidate> candidates)`。ホスト側 adapter が論理名を stable key にも用い、PhysicalKey に AssetDatabase の GUID、Provenance に出所を写す。最初は無タグ・各論理名 1 件。名前・stable key の ordinal 重複、空集合、無効 GUID、owner 指定、null 要素は ArgumentException、null 列は ArgumentNullException。列挙は一度。同一 GUID は最小 stable key を代表に、GUID ごとに既存の AssetDependencySnapshotBuilder.Build を一度呼ぶ。全 root の Entries を GUID でまとめ、ordinal で異なる path を整列し、先頭を path、残りを順に detailKey として GUID ごとに DependencyIdentityCollision（subject は Dependency）を返す。この検査は SceneResourceContentMaterializer にある物を AssetDependencySnapshotBuilder の internal static `AddCrossRootCollisions` へ移し、両方の入口から呼ぶ（issue の中身と順序は変えない）。同じ GUID・同じ path の共有は許す。タグ表、requirements、graph、absences は空。状態を呼出間で保持しない。引数の検査は gateway の例外を変換する範囲の外で行い、ArgumentException を GatewayFailure にしない。公開型の XML コメントに限界を書く: GetDependencies が返さない欠けは検出しないので、この結果だけで上書き不要と判断しない。
+- 同階層 `BuildMaterializationSnapshot.cs`（100行、+8）。internal overload で provider key を渡し、一般入口は `buildsystem.candidate-tags.v1`、従来は `osm.scene-resource-map.representation.v1`。provider の寿命は snapshot。AssetDependencySnapshotBuilder（120行、+約18）は上の検査の移設だけで、依存の列挙規則は変えない。SceneResourceContentMaterializer（約-10）はその呼出への置換だけ。Selection、Content、Runtime は変更なし。公開 constructor で手製の閉包を渡す案は規則を二重化するので採らない。
+- `Tests/Editor/Build/BuildCandidateMaterializerTests.cs`（0→200行、fake と入力検証）。`Tests/Editor/BuildStandalone/BuildStandalonePathTests.cs`（0→140行、実 AssetDatabase）。同階層の新規 `OneStarMaker.Tests.BuildStandalone.Editor.asmdef` は Editor test 専用。参照は Build.Selection / Build.Materialization / Build.Content（各 OneStarMaker. 接頭辞）、NUnit、Unity TestRunner のみで、OneStarMaker.Runtime を参照しない（Runtime の型を使えばコンパイルが失敗する）。属性は OneStarMaker.Tests.TestObservation.Editor の asmdef に合わせ、UNITY_INCLUDE_TESTS、overrideReferences と nunit.framework.dll、autoReferenced: false。既存 test assembly への追加では friend 利用を検出できない。個々の新規 file は単一責務。対応する .meta と Assets/README の依存図も更新。
 - Game → Framework。UnityEditor を Runtime に入れず、Unity C# は #nullable enable、record 禁止、Unity Object は == null で確認。path-budget 遵守。Runtime での OSM 併用時は IAssetManagement と AssetOwner を維持。新しい参照・公開型・寿命変更が必要なら A に戻す。
 
 ## 4. 分割と順序
@@ -129,36 +129,39 @@ SceneResourceMap がなくても、ホストが指定した root から既存の
 
 公開入力、ファイル操作、native 寿命、ゲームへの組込みは独立に失敗する。X6a だけを最初の実装単位とし、以降は各段の設計レビューと凍結を経る。旧単独 root reader は上書きの優先順位を扱えないため先に公開しない。
 
-0. **依存境界の回復**。AssetManagement.ContentDirectory、ContentSceneLoadProbe、AssetRetentionTelemetry、AssetRetentionSampler は Foundation・Runtime.Telemetry・UpdateSystem の型を参照する。U-A の旧条件を保つため、別スライスで計測・更新の接続を OSM 側へ分ける。計測の欠落や呼出箇所の除外で通さず、U-A 単独と併用時の観測を確認。X6a の入力・逆引きは U-A を使わないため並行可能。C の開始前に復旧を完了し、統合 base で両集合の P と U-A の public 経路・併用時の非退行を再確認する。
+0. **依存境界の回復（完了）**。[PR #404](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404) が計測・更新の接続を Runtime/AssetTelemetry へ分け、U-A の集合は OSM の DLL なしにコンパイルできる。検査は `tools/unit-closure.ps1`。単独での実行は未確認で、公開 API だけの経路の証拠は段階 3 のテスト assembly で取る。C の開始前に、統合 base で両集合の P と併用時の非退行を再確認する。
 1. **X6a** fake → 実依存取得 → 非 friend から BuildTagSelector.Select と ContentOverlaySelection.Select。AC1〜5 を全て満たして次へ。
 2. **B 共有版と自動差分**。X7 で project ごとの専用出力を確保し、許可外・リンク経由の削除と書込みを拒む。既存の Full build → publish → install → ContentOverlayPlanner.Plan（suppliedSceneKeys は空）→ BuildContentRequest(plan) を接続。変更なし、同じ入力の再利用、.meta 変更、作り直せない root の拒否を実証。実際の target を結果から渡し、固定名をホストに書かせない。取得・pin・cache は Distribution に残す。
 
    **B が所有する開始前検査。** 完全 checkout を要求する本経路で、発行時に base と結び付けた root ごとの依存記録と script・Packages（解決版を含む）・設定の比較情報を検証する。毎回、再利用判断や「編集なし」の確定より先に次を拒否する。既存の部分 checkout 経路には適用しない。
 
+   - **凍結前に決める入力（[SU-1](SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#43-pr-402独立化への影響) の結論）。** base の識別と利用側の宣言を別の入力にし、名前の一致を利用可否の契約にしない。口は既にある（ContentOverlayPlan.AliasedBaseProblems、BuildContentRequest の baseDeclarationName）。NotInBase はその一覧に入らないので、完全 checkout を求める本経路は別に拒否する。SU-2・SU-3 は待たない。
    - 記録なし・未対応・破損・必要な root や比較情報の欠落。sourceFiles の path 比較への代替は不可。
    - base の各依存 GUID を手元で解決できない場合。GetDependencies から消えた参照先も照合し、unresolved を affected と独立に検査する。移動と削除・未取得を識別できなければ中止する。
+   - import 時だけ読まれる依存と、版の変わらない埋め込み・local package の中身の編集は、閉包にも記録にも現れない。検出して拒否するか保証の対象外と明記するかを、B の凍結前に決める。
    - script・Packages・設定の不一致。B はこれらと記録異常・依存欠損を個別に試験し、D は拒否結果を受けて Play を止める。E で §2 の停止例を通す。
 3. **C は以下の順に別スライスで設計・判定する。** 開始前に B の成果物と生成時の assembly・版を固定する。D・E には分割後に再発行した base を使用。旧版の互換性は未確認で、既存利用者への保証を変更しない。
-   - **C1 起動**。[起動分離](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) が起動ポリシーを OSM 側に集約し、従来の起動順と停止を確認する。
-   - **C2 登録**。IContentNativeDirectory の帰属と ContentDirectoryLayers を含む U-B Runtime の P 集合を再定義して単独コンパイルを確認。既存 ContentDirectoryLayers の照合と解決を共有し、native 登録と AssetManagement adapter を分離。base → 上書き、完全一致を両層で探してから Full。Play ごとの所有者が要求を閉じ、遅れて完了する load を回収し、利用物解放後に上書き → base の順で解除。途中失敗では保持して再試行し二重解除しない。
+   - **C1 起動**。[起動分離](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) が起動ポリシーを OSM 側に集約し、従来の起動順と停止を確認する。起動値は共有版でなく利用側から渡す。
+   - **C2 登録**。IContentNativeDirectory の帰属と ContentDirectoryLayers を含む U-B Runtime の P 集合を再定義して単独コンパイルを確認。ContentUnitSupply の帰属も同じ時に決め、U-B へ戻さない物は理由と共に連携側と記録する。実行時に成果物を読む・検証する公開入口（ContentDirectoryIndex 等は internal）の要否と担当もここで決める。既存 ContentDirectoryLayers の照合と解決を共有し、native 登録と AssetManagement adapter を分離。base → 上書き、完全一致を両層で探してから Full。Play ごとの所有者が要求を閉じ、遅れて完了する load を回収し、利用物解放後に上書き → base の順で解除。途中失敗では保持して再試行し二重解除しない。SU-2 の警告を足す場所は登録の層で、AssetManagement adapter に置かない。
    - **C3 assembly**。program §4.3 の asmdef 分割スライスが X1・X4 を所有。A0 で BuildContentRoot の移動前後に B の旧成果物の script 解決・実ロードを比較。互換を失う場合は移動を止め、移行策と保証の変更を owner に返す。U-A / U-B / 連携を分離し、各単独コンパイル、段階 2 の経路と U-C 回帰を確認。
-4. **D ホスト接続**。Editor が Play 前に保存済み入力を検査し、ビルド完了後だけ起動。Runtime は検証済みの組とキーを受ける。通常 Play を奪わず、取消・reload・Stop・二重開始時の後始末を確認。既存 PlayEntryHost を無条件に移植しない。
-5. **E 別 project 実証**。§2 を満たして初めて単独 Play 可とする。単位配布は別途 BuildUnitLayout → ContentUnitRelease.Run → ContentRevisionIndex.Read と UnitIdentity の経路で実証し、独立化 program の配布保証を残す。大容量・共有数別の性能評価は Architecture 18 の条件で全体 build と比較。短縮率は未保証。
+4. **D ホスト接続**。Editor が Play 前に保存済み入力を検査し、ビルド完了後だけ起動。Runtime は検証済みの組とキーを受ける。通常 Play を奪わず、取消・reload・Stop・二重開始時の後始末を確認。既存 PlayEntryHost を無条件に移植しない。起動値は利用側から渡し、共有版と利用の範囲が同じなら追加の入力を求めない。
+5. **E 別 project 実証**。§2 を満たして初めて単独 Play 可とする。単位配布は別途 BuildUnitLayout → ContentUnitRelease.Run → ContentRevisionIndex.Read と UnitIdentity の経路で実証し、独立化 program の配布保証を残す。大容量・共有数別の性能評価は Architecture 18 の条件で全体 build と比較。短縮率は未保証。A・B・C は共有版と利用の範囲が同じなので、範囲外の root の通知を確かめるか対象外とするかを E の凍結前に決める。
 
 ## 5. 検証
 
 | 条件 | 自動検査と必須観測 |
 |---|---|
 | AC1 | BuildCandidateMaterializerTests.LegacySnapshot と既存の SceneResourceContentMaterializerTests、MaterializeAllowingAbsentSourcesTests。既存・新規の provider key を §3 の各固定文字列と直接照合し、既存の absences、順序を旧値と照合 |
-| AC2・4 | 同クラスの RejectInvalid、NoPartialSnapshot、StableSelection。fake の呼出数、issue code と subject、入力順反転・入力変更後の出力、AC5 と同じ有効な選択条件で、異なる GUID の A/B/C は issue なし・3 件の plan あり。B の PhysicalKey だけを A と同じ GUID にすると materialize は成功し、selector の issue は PhysicalKeyCollision の Error 1 件のみ、plan なし。別途 RejectInvalid の fake で 2 root の共有依存が同一 GUID・別 path を返すと AC2 の issue と snapshot なし、同一 path なら成功。入力逆順でも同じ結果 |
+| AC2・4 | 同クラスの RejectInvalid、NoPartialSnapshot、StableSelection。fake の呼出数、issue code と subject、入力順反転・入力変更後の出力、AC5 と同じ有効な選択条件で、異なる GUID の A/B/C は issue なし・3 件の plan あり。B の PhysicalKey だけを A と同じ GUID にすると materialize は成功し、selector の issue は PhysicalKeyCollision の Error 1 件のみ、plan なし。別途 RejectInvalid の fake で 2 root の共有依存が同一 GUID・別 path を返すと AC2 の issue（SubjectKey・Path・DetailKey を期待値と直接照合）と snapshot なし、同一 path なら成功。入力逆順でも同じ結果。builder の issue code ごとの case（root 4 種、依存 2 種）と、依存の folder が閉包に入らず成功する case、gateway が投げると GatewayFailure 1 件で snapshot なし、無効入力は ArgumentException のまま出る case を含める |
 | AC3 | P の診断、git diff、asmdef の参照と全 friend、経路テストの全参照を判定担当が照合 |
-| AC5 | BuildStandalonePathTests.SharedTexture。schema は dimension Scope に値 All のみ、BuildRequest は Scope=All 1 件。BuildSelectionPolicy は requirements 空・ExcludeUnrequired=false。snapshot の Candidates と TagProviders を BuildTagSelector.Select に渡し、無タグの A/B/C 全 3 件だけを含む plan と issue 0 を確認。その plan と同じ snapshot で ContentOverlaySelection.Select を各 1 path ずつ呼び、Roots、Edits、Unmatched、Plan の有無を AC5 と照合。無関係な Assets 内の path は NotInAnyClosure 1 件かつ上書き Plan なし |
+| AC5 | BuildStandalonePathTests.SharedTexture。A・B の prefab は各自の Material を経由して T を参照し、C は T を参照しない Material を使う。schema は dimension Scope に値 All のみ、BuildRequest は Scope=All 1 件。BuildSelectionPolicy は requirements 空・ExcludeUnrequired=false。snapshot の Candidates と TagProviders を BuildTagSelector.Select に渡し、無タグの A/B/C 全 3 件だけを含む plan と issue 0 を確認。その plan と同じ snapshot で ContentOverlaySelection.Select を各 1 path ずつ呼び、Roots、Edits、Unmatched、Plan の有無を AC5 と照合。無関係な Assets 内の path は NotInAnyClosure 1 件かつ上書き Plan なし |
 
-- X6a 凍結前に Windows 担当が U-B について固定 base と Unity 6000.6.9f1 で program §5.1 の旧集合と以下の再分類案を別々に記録する。旧 Git 外 script は Cloud で未取得。復元できなければ program §0 の csc 手順で再作成し、Unity 同梱参照と定義、全入力・診断を保存。実行未確認のため凍結不可。
-- U-A は段 0 が担当し、AssetManagement、AssetDescriptions、AssetBuildContracts だけで検査。X6a の P は入力と逆引きの型の閉包だけを示す。登録・ロードの独立性は C2・C3 と E で確認する。U-B Runtime は共通契約と BuildContent からContentDirectorySession、UnityContentDirectoryBackend、PlayerContentConfiguration、PlayerBakedContentConfiguration に加え ContentDirectoryLayers（IContentNativeDirectory）、ContentUnitSupply（session）を連携側へ分類。Editor は Selection、Content と Materialization のうち AssetDatabaseGateway、AssetDependencySnapshotBuilder、BuildDependencySnapshot、BuildMaterializationAbsence、BuildMaterializationIssue、BuildMaterializationSnapshot と実装後の新入口。Scene 固有の BootstrapAssetReader 等は含めない。既存の全体 Runtime / Foundation DLL を渡さない。全 .cs の帰属を列挙し、連携を含む Unity コンパイルと併用回帰も残す。集合縮小だけで旧保証達成とせず、旧集合失敗は修正を先行するか owner が再分類を承認するまで停止。新集合の失敗・未帰属も停止。
-- U-B の再分類では Runtime 部分を独立にコンパイルし、Runtime/AssemblyInfo.cs の既存の OneStarMaker.Build.Content 向け friend 宣言のみ反映する。ContentOverlayPlanner が internal の ContentEntryMatch を使うため。Editor は OneStarMaker.Build.Selection（外部 OSM 参照なし、既存 AssemblyInfo 含む）、OneStarMaker.Build.Materialization（Selection と分離した Runtime を参照）、OneStarMaker.Build.Content（前二者と分離した Runtime を参照）の順にその名前で DLL を分ける。一括コンパイルを代用しない。利用者の test に friend を付けない。P の事前確認と判定時で新入口の有無以外の差を残さない。
-- A の実機確認は未実施。B は T0（contract-audit、docs-audit）と T1 起点 filter `BuildCandidateMaterializerTests|BuildStandalonePathTests`、変更型の既存参照 test。AC5 は Editor API で一時 Assets 配下に prefab と共有 Texture を作り、保存・再 import 後に照合、finally で所有物だけを消す。別途の動作確認は対象なし（全条件が EditMode と静的検査で閉じる）。判定 C はレビュー後の最新 develop を含む固定 head で U-B の P と T0、Windows の Harness/watch-unity-run.ps1（tools 配下、-WithGraphics）で起点に `SceneResourceContentMaterializerTests|MaterializeAllowingAbsentSourcesTests|ContentOverlaySelectionTests|ContentOverlayPlannerTests|ContentUnitOverlayPlannerTests|BuildContentDirectoryIntegrationTests` を加える。AC1〜5 と XML の各対象 Passed、Unity 正常終了、構造差分を照合。X6a の全回帰ゲートは流さない。既存 constructor の呼出を列挙できるので、B の T1 と判定 C の両方に BuildTagSelectorTests と、Tests 配下で BuildMaterializationSnapshot を直接 new する全クラスのテストを加える（固定 base で Framework 14、SampleGame 12 ファイル）。helper の OverlayPlanWorld・UnitTopology・OverlayFromLocalEditsFixture は利用側のテストまで辿る。対象 head で再検索し、完全クラス名の OR filter と XML の実行対象を突き合わせる。後段の program の回帰条件は維持。対象差分が共有形式・取得に及べば A に戻す。
-- X6a は高コスト証拠・変異 patch・専用照合 script なし。限定実行は B/C 各 1 回を提案、費用上限未確認につき実行前に実績と上限を確定し承認を取る。Harness の native stall 停止規則に従う。C' は未関与の新規 session を予約。生 XML・log・step と P 結果を閉じて監査へ。E の初回実証は別の高コスト scenario。Windows 実行担当が Harness で 2 checkout・窓あり Editor の操作、Play 前後の値・ログ・登録とロード元、停止後の差分を保存する。別 project の接続は未確認。E 凍結前に疎通し、不可なら先に観測支援を分ける。
+- **P の事前確認（2027-01-01、base の code、Unity 6000.6.9f1 同梱 csc）。** 旧集合は失敗した（CS0246 が 5 件。ContentDirectoryLayers の IContentNativeDirectory 3 件、ContentUnitSupply の ContentDirectorySession 2 件）。以下の再分類案は、Runtime（52 file。Editor と Player の両 define）、Selection（23）、Materialization（7）、Content（19）が全てエラー 0。OSM の DLL は、同じ集合から作った物だけを渡した。旧 script は復元せず csc の手順で作り直した。全入力の hash・rsp・診断は Git 外の作業領域にあり、保存・引渡しは未実施。
+- **決定: X6a は再分類した集合で判定する。** 旧集合の失敗は、後から入った登録層と単位供給が除外側の型を参照するためで、X6a の入口とは無関係。両者の登録側への帰属は C2 が設計し、単独利用の保証（program の段階 4）は下げない。
+- U-A は `tools/unit-closure.ps1` が AssetManagement、AssetDescriptions、AssetBuildContracts を検査し、X6a では変えない。X6a の P は入力と逆引きの型の閉包だけを示す。登録・ロードの独立性は C2・C3 と E で確認する。U-B Runtime は共通契約と BuildContent からContentDirectorySession、UnityContentDirectoryBackend、PlayerContentConfiguration、PlayerBakedContentConfiguration に加え ContentDirectoryLayers（IContentNativeDirectory）、ContentUnitSupply（session）を連携側へ分類。Editor は Selection、Content と Materialization のうち AssetDatabaseGateway、AssetDependencySnapshotBuilder、BuildDependencySnapshot、BuildMaterializationAbsence、BuildMaterializationIssue、BuildMaterializationSnapshot と実装後の新入口。Scene 固有の BootstrapAssetReader 等は含めない。既存の全体 Runtime / Foundation DLL を渡さない。全 .cs の帰属を列挙し、連携を含む Unity コンパイルと併用回帰も残す。集合縮小だけで旧保証達成としない。新集合の失敗・未帰属は停止。
+- U-B の再分類では Runtime 部分を独立にコンパイルし、Runtime/AssemblyInfo.cs の既存の OneStarMaker.Build.Content 向け friend 宣言のみ反映する。ContentOverlayPlanner が internal の ContentEntryMatch を使うため。Editor は OneStarMaker.Build.Selection（外部 OSM 参照なし、既存 AssemblyInfo 含む）、OneStarMaker.Build.Materialization（Selection と分離した Runtime を参照）、OneStarMaker.Build.Content（前二者と分離した Runtime を参照）の順にその名前で DLL を分ける。一括コンパイルを代用しない。利用者の test に friend を付けない。P の事前確認と判定時で、集合の構成・渡す DLL・define・friend に差を残さない。source の差は §3 の Materialization の変更 file だけとする（SceneResourceContentMaterializer は集合の外）。
+- A の実機確認は未実施。B は T0（contract-audit、docs-audit）と T1 起点 filter `BuildCandidateMaterializerTests|BuildStandalonePathTests`、変更型の既存参照 test。AC5 は Editor API で一時 Assets 配下に prefab と共有 Texture を作り、保存・再 import 後に照合、finally で所有物だけを消す。別途の動作確認は対象なし（全条件が EditMode と静的検査で閉じる）。判定 C はレビュー後の最新 develop を含む固定 head で U-B の P と T0、Windows の Harness/watch-unity-run.ps1（tools 配下、-WithGraphics）で起点に `SceneResourceContentMaterializerTests|MaterializeAllowingAbsentSourcesTests|ContentOverlaySelectionTests|ContentOverlayPlannerTests|ContentUnitOverlayPlannerTests|BuildContentDirectoryIntegrationTests` を加える。AC1〜5 と XML の各対象 Passed、Unity 正常終了、構造差分を照合。X6a の全回帰ゲートは流さない。既存 constructor の呼出を列挙できるので、B の T1 と判定 C の両方に BuildTagSelectorTests と、Tests 配下で BuildMaterializationSnapshot を直接 new する全クラスのテストを加える（固定 base で Framework 14、SampleGame 14 ファイル）。helper の OverlayPlanWorld・UnitTopology・OverlayFromLocalEditsFixture は利用側のテストまで辿る。対象 head で再検索し、完全クラス名の OR filter と XML の実行対象を突き合わせる。後段の program の回帰条件は維持。対象差分が共有形式・取得に及べば A に戻す。
+- X6a は高コスト証拠・変異 patch・専用照合 script なし。限定実行は B・C 各 1 回、1 回の上限 25 分（起動と import を含む。対象の既存 class は 2026-12-27 の全回帰の XML で合計 507 秒）。累計は 60 分未満なので [テストの段](../../.agents/skills/osm-workflow/references/flow.md#テストの段) の表により追加の承認は要らない。超える見込みになれば起動前に owner に聞く。Harness の native stall 停止規則に従う。C' は未関与の新規 session を予約。生 XML・log・step と P 結果を閉じて監査へ。E の初回実証は別の高コスト scenario。Windows 実行担当が Harness で 2 checkout・窓あり Editor の操作、Play 前後の値・ログ・登録とロード元、停止後の差分を保存する。別 project の接続は未確認。E 凍結前に疎通し、不可なら先に観測支援を分ける。
 
 ### 5.1 独立レビューと採否
 
@@ -167,6 +170,17 @@ SceneResourceMap がなくても、ホストが指定した root から既存の
 - 目的担当（目的・利用者の原文のみ、4d00624255598a0a5cc971ca4da0c0086cb2b9a91d37b8a76b26696e9bf597b5）。**採用**　作業と共有物の保全、変更の自動検出、古い状態での見かけ上の成功禁止を §2 に追加。新しい配布基盤と同期機能は作らず、既存の配布を使う。対象の種類と版の選択は §2 の範囲を提案。
 - 代替構成担当（A0 のみ、a19fd03dda3674d4e774f8fbfd99abc48dccdef5195c26e978563d8db757e7c0）。**採用**　親までの再生成、判定不能時の中止、Play ごとの所有、停止時の回収、既存ホスト維持。**不採用**　単独経路にも IAssetManagement を必須とする案は U-B の独立性を失う。U-C の接続には残す。
 - アーキテクチャ担当（固定 A1、edfb6570f54b2c134f1fd811f9620e89a0b82960fe903e60cdb0e64ec9a602f4）。**採用**　当初は U-A の依存回復を先行し（順序は revision 6 で改訂）、U-B は DLL ごとの既存 friend を明示。非列挙の欠損は後続 B、provider 名は固定値で検査、動作確認は対象外。目的の変更なし。P の条件を変えたため凍結前に同観点で再確認する。
+
+**revision 7 の採否。** 外部計画レビュー第 2 巡は阻害なしで完了。base を 226549ae へ更新し、base 以降の差分を計画と照合した。Selection・Materialization・asmdef・friend は変更なし。変わった事実は、段 0 の完了（#404）、別名の共有版を base にする口（#403。B・C・D・E の入力）、snapshot を直接作る SampleGame test の 2 件増。目的・利用者は同じ。P の結果と再分類の決定を §5 に置いた。
+
+A2 の再確認（Claude Opus 5.6 の別 context 2 件。相互に所見を渡さず、計画の作成に不参加。統合担当と同じ model なので共通の見落としはあり得る。入力は base の clean checkout と計画の固定 copy、sha256 6f195edd9af00b0a0ca24c753aa21a0937e905b99cf5971a70bdd351d5a52396）。
+
+- アーキテクチャ。阻害 1 件: AC2 が、既存 builder の出さない issue（依存の folder、依存の往復不一致）を求めていた。**採用**し、builder の実際の挙動に文言を合わせた。root 間の衝突検査の共通化、AC2 の case の明記、テスト asmdef から Runtime 参照を外すこと、AC5 の fixture の形、P の差の条件も**採用**。NotInBase が 2 種類ある（作り直せない理由と、計画した root の bool）ことは B の凍結の入力とする。
+- 代替構成。阻害なし。import 時の依存、ContentUnitSupply の帰属、公開の読み出し入口の担当、XML コメントの限界を**採用**。同一 GUID を materialize で拒否する案は**不採用**（選択器が必ず止め、外部レビュー済みの AC4 を変える利点がない）。
+
+修正差分はアーキテクチャの担当が読み、阻害が閉じたことと新しい阻害が無いことを確認した。衝突 case で issue の中身を直接照合する提案も**採用**。
+
+**凍結記録（2027-01-01）。** 依頼者が PR #402 を示し「これまず今の状態で変わったことが無いかをレビューして、そして再凍結 PhaseBからやってほしい」と指示した。対象は revision 7 の X6a（§2 の AC1〜5、§3、§5）。PR 本文が凍結承認に含めていた、初回の対応範囲・依存の再分類・X6a の検証予算も、この指示に含まれると読んだ。E の性能比較の費用と B〜E の設計は含めない。目的・利用者は変えていない。
 
 **revision 6 の採否（Codex、[外部計画レビュー第 1 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402#pullrequestreview-6568663044)、対象 8837a1575b1a6017826d4668abfbd2957b790ef7）。** 6 件を採用。第 2 巡は指摘 1・2 と今回の差分のみ。まだ凍結しない。
 
@@ -178,7 +192,7 @@ revision 5 は owner の指示で F を大容量評価の主対象に採用し�
 
 revision 4 は Codex（GPT-6）の静的調査で §2 に自然な依存の比較と予算案を追加。目的・利用者・X6a は不変。E の観測と寿命の設計は E の A2 で再確認する。今回の調査は独立レビューに数えない。
 
-revision 3 で依頼者の要望により E の対象と比較条件を事前指定した。上記 A2 は revision 2 の入力に対するもの。目的と X6a の条件は維持し、E の接続と測定の実行可能性は E 凍結前に再レビューする。revision 3 時点では外部計画レビュー未実施。凍結前に初回対応範囲（§2）、P 再分類と実行結果、検証費用を提示する。凍結後の決定記録なし。
+revision 3 で依頼者の要望により E の対象と比較条件を事前指定した。上記 A2 は revision 2 の入力に対するもの。目的と X6a の条件は維持し、E の接続と測定の実行可能性は E 凍結前に再レビューする。revision 3 時点では外部計画レビュー未実施。凍結後の決定記録は §6。
 
 ## 6. Phase B 実装結果
 
