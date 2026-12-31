@@ -3,13 +3,13 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 完了（2026-12-31 に owner が着手を承認し、同じ日に HC-2 を決めた。§5、§6.10）。残す code の `develop` への取り込みを待つ。計画 1 の結果で書き直し、この版の commit を run の前の固定とする。
+- status: 完了（2026-12-31 に owner が着手を承認し、同じ日に HC-2 を決めた。§5、§6.10）。残す code は、この文書と同じ PR で `develop` へ入れる（owner が 2026-12-31 に承認。条件は CI が通る事）。計画 1 の結果で書き直し、この版の commit を run の前の固定とする。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。「計画 n §m」は、地図 §0 の表に在る各計画の文書の節を指す。
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。engine の source は UnityCsReference `6000.6.9f1` の `Modules/UIElements/Core/` を `UITK/` と書く。
 - スライス: UI-SP-2
 - 先行: 計画 1（完了。残す code は PR #399 で `develop` に入った）。計画 3 は行っていない。
 - branch: `spike/ui-sp-2-navigation`。base は `9fee36b1`（`origin/develop` の head、2026-12-31）
-- implementation head commit: `33763140`（段 A〜C とレビューの反映）。段 D の試作 `c1c99fe4`・`02b74a66` は `0d3b1e40` で外した
+- implementation head commit: `637dc752`（段 A〜C、レビューの反映、試作の撤去、`develop` の取り込み。以後は文書だけ）。段 D の試作 `c1c99fe4`・`02b74a66` は `0d3b1e40` で外した
 - risk: 問いの判定は `research`。`develop` に入れる code は `normal`（地図 §7.6）
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
 - harvest to: 結果は、地図 §7.1 の答えの材料と、地図 §7.4（Navigation の決め方）の入力になる。確定した規約は Architecture の 06 章・05 章へ（地図 §0）。その後に本書を `git rm` する。
