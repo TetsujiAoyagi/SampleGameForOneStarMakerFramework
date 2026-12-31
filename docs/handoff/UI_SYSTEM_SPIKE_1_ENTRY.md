@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 実行済み（2026-12-31）。Q1・Q2・Q3・Q5 は成立、Q4 は場面 1 の Escape だけ不成立。記録と証拠の照合 1 回を終え、HC-1 を待つ。結果は §7。owner が 1〜3 を受容し、残す code を `develop` に入れると決めた（§7.9）。
+- status: 実行済み（2026-12-31）。Q1・Q2・Q3・Q5 は成立、Q4 は場面 1 の Escape だけ不成立。記録と証拠の照合 1 回を終えた。結果は §7。HC-1 は、owner が 1〜3 を受容し、残す code を `develop` に入れると決めた（§7.9）。残りは、メニューの間に時間を止めるかと、次の計画に進むかの 2 点。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
 - スライス: UI-SP-1
@@ -361,8 +361,8 @@ Framework の試作は行っていない。
 
 | 指摘 | 結果 |
 |---|---|
-| 余白・枠・見出しを 1 回 click すると focus が外れ、その後の Escape が View に届かず閉じない（阻害） | 直した。UXML の一番外の要素（`menu-backdrop`）が押下を受けて focus を持つ。Editor の Play で、直す前は 3 か所とも閉じず、直した後は 3 か所とも閉じた |
-| 入場の途中の Escape を捨てた後、もう一度の Escape だけで確実に戻れるか | 戻れる。M の後の 1〜9 frame に Escape を入れ、開いたままなのを見てから、mouse に触らず 2 回目の Escape を入れた。lock の有無と合わせて 8 回とも、閉じ、入力と元の lock が戻り、次の M で開けた |
+| 余白・枠・見出しを 1 回 click すると focus が外れ、その後の Escape が View に届かず閉じない（阻害） | 直した。UXML の一番外の要素（`menu-backdrop`）が押下を受けて focus を持つ。Editor の Play で、直す前は 3 か所とも閉じず、直した後は 3 か所とも閉じた。「閉じる」の click は、余白を押す前も後も通る。余白を押した後の key は、下の矢印と Enter で閉じられ、Tab ではボタンへ移らない |
+| 入場の途中の Escape を捨てた後、もう一度の Escape だけで確実に戻れるか | 戻れる。M の後の 1・2・4・9 frame に Escape を入れ、開いたままなのを見てから、mouse に触らず 2 回目の Escape を入れた。lock の有無と合わせて 8 回とも、閉じ、入力と元の lock が戻り、次の M で開けた |
 | Menu action の欠落が例外になり、飛行の開始まで止める | 直した。Error を残して続ける。action の名前と key は test で固定した |
 | 親の撤去の test が、戻さない guard に届いていない。製品の配線の test が薄い | test を足した。開いた側が手放す前の親の撤去、factory の行、取り消しの event から閉じるまで、`spring-planner-whitebox` に `InGameMenu` が在る事 |
 | 使われない公開の event、Architecture の文書のずれ | 直した。`07-09-services.md` §8 と `18-asset-description.md` の件数 |

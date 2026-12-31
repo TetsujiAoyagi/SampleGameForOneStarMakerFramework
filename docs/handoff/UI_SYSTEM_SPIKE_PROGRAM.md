@@ -584,7 +584,7 @@ flowchart LR
 | 案 | 当てる時 | 要る事 |
 |---|---|---|
 | 捨てる | 答えが出て、InGameMenu を SampleGame に残す理由が無い | 記録と台帳だけを残す |
-| 整理して入れる | InGameMenu を、検証の題材として SampleGame に残す価値が在ると owner が判断した | 通常の `slice` として切り直す。回避の code を残すか直すかは、その計画が決める |
+| 整理して入れる | InGameMenu を、検証の題材として SampleGame に残す価値が在ると owner が判断した | 計画の PR のまま、下の 4 つを行う。回避の code を残すか直すかは、その計画が決める |
 | test だけ入れる | Framework の既存の約束を固定する test として、価値が在る物が在る（例: 要素ごとの Runner の終了） | Framework の test として書き直す `slice` |
 
 計画の終わりごとに、owner が案を決める。「整理して入れる」時は、同じ PR で次を行う（切り直しはしない）。
