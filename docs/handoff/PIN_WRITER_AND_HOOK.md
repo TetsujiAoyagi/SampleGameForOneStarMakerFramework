@@ -18,14 +18,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の前半（実装・発見 C と別の新しい session。読むと流すだけ）。
-  - 次の作業: 実機に依らない判定を行う。(1) §5 の限定 run。(2) M1〜M10 の patch の run。(3) AC1〜AC6・AC9・AC10 の CI の結果の照合（workflow `offline-checks.yml`）。(4) AC11 の購読の順の読み。(5) AC12・AC13 の証拠のうち、P1・P2 と H1 の、もう在る分の照合。
-  - 判定しない物: AC12・AC13 の合否と、全体の GO。H2・H3 の観測がまだ無い（§6「動作確認の取り直し」）。後半で、同じ担当の session を続けて判定する。
-  - 出口: `TestResults/s5e-judge-c/verdict-1.md` に、AC ごとの合否と証拠の場所、patch ごとの赤になった test の名前、未判定の AC を書く。期待と違う結果は、直さずに書く。
-  - 作業場所: 読むのは main checkout。Unity の run と patch は検証用の checkout `D:/repositories/unity/osm-v/s5e-X` で行い、版を §0 を含む head に合わせる。patch は 1 つずつ当て、終わったら戻す。`s5e-X` の `artifacts/` と untracked の file は消さない（`git clean` を使わない）。H のやり直しの取得元になる。
-  - Unity の規則: 1 本ずつ。batch だけで、窓を開かない。起動の前に、他の Unity が無い事と、commit charge の空きを見る。終了 stall は Harness README の規則で、自分の run の process と確かめてから止め、記録を残す。
-  - 権限・停止規則: main checkout の tracked の file を変えない。commit も push もしない。HANDOFF と PR の更新は進行役だけが行う。実機の scenario は流さない。他の担当を起こさない。owner への質問はできない（非対話）。凍結した条件の意味を変えないと決められない時は、そこで止まって書く。
-  - 読む範囲: §0、§2.5、§5、§6、§7。phase-c.md と review-evidence.md。
+  - 次の Phase・役割: 判定 C の後半（前半と同じ担当の session を続ける。読むだけ）。
+  - 次の作業: AC12・AC13 を run `j1` の証拠で判定し、前半の結果と合わせて全体の GO か NO-GO を決める。前半の判定が、この票を含む head でも成り立つか（差が HANDOFF だけか、CI の結果を使えるか）も確かめる。
+  - 見る事: H の 1 回目は Play の停止の crash で失敗し、2 回目が最後まで通った。1 回目の失敗を落とさずに扱う。1 回目と 2 回目で、対象の commit と入力が同じかも見る。
+  - 出口: `TestResults/s5e-judge-c/verdict-2.md` に、AC12・AC13 の合否と証拠の場所、全体の判定、残る不確かさを書く。
+  - 作業場所・権限・停止規則: 前半と同じ。Unity は起動しない。HANDOFF と PR の更新は進行役だけが行う。
+  - 読む範囲: §0、§2.5 の AC12・AC13、§5 の P1〜H3 の表、§6「動作確認の取り直し」、§7。
   - 引き渡さないもの: なし。
 
 上位の計画は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の §5 の S5-e の行、§7 の D-2、§8 の S5-e の入力である。
@@ -198,7 +196,7 @@
 - スライス分割の判断: 分けない。対応を書く、pin を書く、hook から呼ぶの 3 つは、どれか 1 つでは目的に届かない。batch の入口（C#）だけは切り離せるが、約 100 行で、AC13 の対照は同じ実機の準備を使う。別に分けると、その準備を 2 度行う。
 - 判定定義: AC1〜AC13 を全て満たせば GO。1 つでも満たさなければ NO-GO。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
-- A3 後の例外承認: 2026-12-31、Phase B の途中に owner が session で指示した追記 2 点。§2.1 の 4 の `lanBaseUrl` だけの設定の扱いと、§2.5 の AC2 の合格の例。他の条件は変えていない。同日、発見 C の差し戻しの後に、実機の scenario（P1〜H3）を修正した版でもう 1 回流す事を owner が承認した（上限 45 分）。§5 の回数を 1 回増やすだけで、条件の意味と合否は変えていない。
+- A3 後の例外承認: 2026-12-31、Phase B の途中に owner が session で指示した追記 2 点。§2.1 の 4 の `lanBaseUrl` だけの設定の扱いと、§2.5 の AC2 の合格の例。他の条件は変えていない。同日、発見 C の差し戻しの後に、実機の scenario（P1〜H3）を修正した版でもう 1 回流す事を owner が承認した（上限 45 分）。§5 の回数を 1 回増やすだけで、条件の意味と合否は変えていない。同日、その run の H1 で Editor が crash した後に、H1〜H3 だけをもう 1 回流す事も owner が承認した（合計 90 分の上限の中。条件の意味と合否は変えていない）。
 - 決定記録: なし
 - 本文へ転記した実装制約: Unity 側の C# は `record` を使わず、先頭に `#nullable enable`。test で `Task.Delay`・`Thread.Sleep` を使わない。asmdef の参照を足さない。`Assets/OneStarMaker` から Game を参照しない。
 - 未決事項: なし
@@ -473,16 +471,27 @@ T1 の後に Unity 側の C# は変えていない。
 - この修正は実機の scenario が通る script を変えるので、上の動作確認の証拠は、修正した版の AC12・AC13 の証拠に使わない。取り直す。
 - `tools/content-acquire-request.ps1` の `-ProjectPath` も F-2 と同じ形だが、`tools/ContentPin/` の外なので変えていない。`set` は絶対の path で呼ぶ。
 
-### 動作確認の取り直し（run `j1`。H1 の Play の停止で Editor が crash し、H2・H3 は未観測）
+### 動作確認の取り直し（run `j1`。H の 1 回目は Play の停止で Editor が crash し、2 回目が最後まで通った）
 
 - 対象: `692ebe0b62bdc60de06ab456bdc111930cbd632d`（implementation head との差は HANDOFF だけ）。2026-12-31 11:02〜11:11、9.0 分。`tools/s5e-git-content.ps1 -RunId j1 -Only P1,P2,H`。driver の終了コードは 1。証拠は `TestResults/scenario/s5e/j1/`。
 - P1: c1 `24a00c20c2760bbf55880792587f05f892dd4704`、R1 `20261231T020252848Z-9558779285b747519793f463a4a0e783`、D1 `bea83d77…`。終了 stall を外から止めた（`stall-note-P1.json`）。
 - P2: c2 は対象と同じ、R2 `20261231T020610444Z-ef416e73996f4fbdbceadf6b66a77bb1`、D2 `46d22a31…`。自然に終わった。どちらも digest は入口の file と同じ。
 - H1: きっかけ `Request` で `Acquired`、R1・D1。Play の記録は `EnteredPlay`、R1・D1、`pin`。**この観測の後に、** Play の停止を求めてから約 1 分半応答が無く、Editor が native で crash した（終了コード `-1073741819`）。driver は case H を失敗とした。
-- H2・H3: 始まっていない。AC12・AC13 は未判定である。
+- 1 回目の H2・H3 は始まっていない。
 - crash の stack: `PlayerLoopController::ExitPlayMode` → `ResetPlayerInEditor` → `ContentLoadFrontend::WaitForAllOperations` → `ContentLoadFrontend::ContentSceneFile_IntegrateAtEndOfFrame`。写しは `j1/crash-H-1/`。
 - 読み（言える範囲）: 末尾の 2 つは、既知の crash（Play に入った直後の domain reload。`CONTENT_DIRECTORY_BUILD_FACTS.md`、上位の S4-4d）と同じ。きっかけは違い、今回は Play の停止で起きた。S5-e の差分は、Content の load と Play の停止の code を変えていない。同じ scenario の Play の停止は、`op1` では 3 回とも crash しなかった。原因は確かめていない。
-- 扱い: H のやり直しは §5 の回数を超えるので、owner の承認を待つ。Phase D で、この観測を事実の文書と S4-4d の入力に足す。
+- 扱い: H のやり直しは §5 の回数を超えるので、owner の承認を得てから流した。Phase D で、この観測を事実の文書と S4-4d の入力に足す。
+- H の 2 回目（同日 11:29〜11:33、4.2 分。`-RunId j1 -Only H`、対象と P1・P2 の結果は同じ。driver の終了コード 0。証拠は `j1/evidence/H/2/`、`j1/base/H/2/`）:
+
+  | case | 観測 |
+  |---|---|
+  | H1 | きっかけ `Request`、`Acquired`、R1・D1。Play は `EnteredPlay`、R1・D1、`pin` |
+  | H2 batch | 1 回目で process の終了コード 0（外から止めていない）。結果はきっかけ `Batch`、`Acquired`、R1・D1。前後に依頼の file は無く、pin の file は H1 の後と同じ bytes |
+  | H2 手動 | `Started`、その id の結果はきっかけ `Manual`、`AlreadyInstalled`、R1・D1。Play は R1・D1、`pin` |
+  | H3 | c3 `f026a5a626a31ea507c82bec2c2f1f45d7070a7f`。pin の `source` は `git:<c2>`、`searched=2`。きっかけ `Request`、`Acquired`、R2・D2。Play は R2・D2、`pin` |
+
+- Editor は 2 回とも終了コード 0 で閉じ、crash は無い。Play の停止は、`op1` と `j1` を合わせて 7 回のうち 1 回で crash した。
+- 実機の時間の合計は 57.0 分（`op1` 43.8、`j1` 9.0 と 4.2）。
 
 ### 確かめていない事
 
@@ -505,6 +514,20 @@ T1 の後に Unity 側の C# は変えていない。
 | F-2 相対の path が、pwsh の中の `Set-Location` に従わない | 阻害しない。小さいので B-1 と一緒に直す |
 | F-3 説明書の「近い順」が §2.1 の 3 と違う | 阻害しない。同上 |
 | F-4 検査 11 が、`git ` で始まる普通の文字列も違反にする。今は 0 件 | 後続へ送る（厳しい側の誤り） |
+
+### 発見 C 2 巡目（head `692ebe0b62bdc60de06ab456bdc111930cbd632d`、修正差分だけ）
+
+- 担当: 1 巡目と同じ session。所見は `TestResults/s5e-discovery-c/findings-2.md`。
+- B-1 は閉じた（1 巡目の再現の手順で、直接の実行も hook 経由も正しい版になる）。新しい阻害の指摘は無く、未解決の阻害は 0 件。F-2・F-3 は直り、F-1 は失敗の理由の分が直った。
+- 後続へ送る物が 1 つ増えた: `tools/content-acquire-request.ps1` の `-ProjectPath` も、相対の path が process の directory を基準にする。base から在る code である。
+
+### 判定 C の前半（head `218ebd796a4ff404c64711472e2063ab6a865d4c`）
+
+- 担当: 実装・発見 C と別の新しい session（Claude Opus 5.6、Anthropic。実装と同じ系列なので、共通の盲点がありうる）。全文は `TestResults/s5e-judge-c/verdict-1.md`。
+- AC1〜AC11 は合格。AC12・AC13 と全体の GO は後半で決める。
+- 限定 run: 259 件（90・19・41・44・65）、失敗 0。
+- patch: M1〜M10 の 10 件とも、名指しの test が赤になった。
+- CI: `offline-checks.yml` の run `52884624451`（`audit`、`harness-tests`）。`ContentPin.Tests.ps1` の必須の 52 件が過不足なく PASS。checkout した仮マージの tree は、判定した head と同一。
 
 ## 8. Phase C'
 
