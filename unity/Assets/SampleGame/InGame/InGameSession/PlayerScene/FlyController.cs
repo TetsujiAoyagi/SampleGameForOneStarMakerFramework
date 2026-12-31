@@ -14,7 +14,7 @@ namespace SampleGame.InGame.Player
     /// ここでは機体 yaw と LookAt ターゲットのローカルピッチだけを更新する。
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public sealed class FlyController : MonoBehaviour, IFlightReadModel, IPlayerReadyActor
+    public sealed class FlyController : MonoBehaviour, IFlightReadModel, IPlayerReadyActor, IMenuFlight
     {
         [SerializeField] private float _moveSpeed = 42f;
         [SerializeField] private float _boostMultiplier = 2.4f;
@@ -28,6 +28,8 @@ namespace SampleGame.InGame.Player
         private float _pitch;
         private bool _inputEnabled = true;
         private bool _cursorLocked = true;
+        private bool _menuSuspended;
+        private int _menuResumeFrame = -1;
         private CancellationTokenSource? _teleportCts;
 
         /// <inheritdoc />
@@ -42,12 +44,16 @@ namespace SampleGame.InGame.Player
                 _inputEnabled = value;
                 // ブートストラップ待ち（入力オフ）中はカーソルをロックしない。
                 // 有効化時は飛行操作のためロック、無効化時は UI / 待機用に解除。
+                // メニューの間に true を書くと、開いたまま飛行と lock が戻る。書き手を足す時は、メニューが閉じるのを待つ。
                 if (isActiveAndEnabled)
                 {
                     SetCursorLocked(value);
                 }
             }
         }
+
+        /// <inheritdoc />
+        public bool CursorLocked => _cursorLocked;
 
         /// <summary>
         /// シーン配置の LookAt ターゲットを結びつける。
@@ -84,6 +90,29 @@ namespace SampleGame.InGame.Player
             ApplyLook();
         }
 
+        /// <inheritdoc />
+        public void SuspendForMenu()
+        {
+            _menuSuspended = true;
+            InputEnabled = false;
+        }
+
+        /// <inheritdoc />
+        public void ResumeFromMenu(bool cursorLocked)
+        {
+            _menuSuspended = false;
+            _menuResumeFrame = Time.frameCount;
+            InputEnabled = true;
+            // InputEnabled の setter は lock も同じ値にするので、開く前の値を後から書く。
+            SetCursorLocked(cursorLocked);
+        }
+
+        /// <summary>
+        /// Escape で lock を切り替えてよいか。メニューが開いている間と、閉じて戻した frame の Escape はメニューの物である。
+        /// Update の順序によらず、1 回の押下が「閉じる」と「lock の切替」の両方に効かないようにする。
+        /// </summary>
+        internal bool ShouldToggleCursorOnEscape(int frame) => !_menuSuspended && frame != _menuResumeFrame;
+
         private void Awake()
         {
             _body = GetComponent<Rigidbody>();
@@ -115,7 +144,7 @@ namespace SampleGame.InGame.Player
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && ShouldToggleCursorOnEscape(Time.frameCount))
             {
                 SetCursorLocked(!_cursorLocked);
             }

@@ -59,6 +59,8 @@ namespace OneStarMaker.Editor.Play
         internal sealed class Policy
         {
             public string runPurpose = "";
+            /// <summary>base にした共有ビルドの宣言の名前。空は、供給の無い経路か、この欄の無い古い形の record（<see cref="runPurpose"/> と読む）。</summary>
+            public string supply = "";
             public string route = "";
             public string action = "";
             public string rule = "";
@@ -310,6 +312,7 @@ namespace OneStarMaker.Editor.Play
             if (previous != null)
             {
                 document.policy.runPurpose = previous.policy.runPurpose;
+                document.policy.supply = previous.policy.supply;
                 document.policy.route = previous.policy.route;
                 document.record.variantProfileActive = previous.record.variantProfileActive;
                 document.record.pressId = previous.record.pressId;
@@ -540,7 +543,8 @@ namespace OneStarMaker.Editor.Play
             var record = document.record;
             if (record.revision.Length == 0 || record.revision == Unknown || record.candidateDigest.Length == 0 || document.policy.runPurpose.Length == 0)
                 return null;
-            return new Launch(document.policy.runPurpose, record.revision, record.candidateDigest, record.bootstrapUnits.ToArray());
+            // 根は base の entry（供給の contentSet）を守る。供給の欄の無い古い record は、供給が利用目的と同名だった。
+            return new Launch(SupplyOf(document.policy), record.revision, record.candidateDigest, record.bootstrapUnits.ToArray());
         }
 
         /// <summary>
@@ -589,12 +593,16 @@ namespace OneStarMaker.Editor.Play
             if (first) Debug.LogWarning(LogPrefix + message);
         }
 
+        /// <summary>record の供給の名前（空の欄は利用目的と同名）。</summary>
+        internal static string SupplyOf(Policy policy) => string.IsNullOrEmpty(policy.supply) ? policy.runPurpose : policy.supply;
+
         internal static string FormatConsoleLine(Document document)
         {
             var policy = document.policy;
             var record = document.record;
             var warnings = policy.warnings.Length == 0 ? "" : " warnings=" + ConsoleToken("[" + string.Join(" | ", policy.warnings) + "]");
-            return LogPrefix + "policy: purpose=" + policy.runPurpose + " route=" + policy.route + " action=" + policy.action +
+            return LogPrefix + "policy: purpose=" + policy.runPurpose +
+                   (SupplyOf(policy) == policy.runPurpose ? "" : " supply=" + policy.supply) + " route=" + policy.route + " action=" + policy.action +
                    " rule=" + policy.rule + " keys=" + policy.placedKeys.Length + " reason=" + ConsoleToken(policy.reason, true) + warnings +
                    (policy.recoveries.Length == 0 ? "" : " recovery=[" + string.Join(", ", policy.recoveries) + "]") +
                    (record.refusalCode.Length == 0 ? "" : " refusalCode=" + record.refusalCode + " next=" + ConsoleToken(record.nextAction)) +
@@ -774,6 +782,7 @@ namespace OneStarMaker.Editor.Play
                 policy = new Policy
                 {
                     runPurpose = facts?.RunPurpose ?? "",
+                    supply = facts?.Supply ?? "",
                     route = facts?.Route.ToString() ?? "",
                     action = plan.Action.ToString(),
                     rule = plan.Rule.ToString(),

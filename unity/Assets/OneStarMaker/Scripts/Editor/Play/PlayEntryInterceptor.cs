@@ -68,9 +68,10 @@ namespace OneStarMaker.Editor.Play
             RunOverlay = RunOverlay,
             StartAcquisition = () => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts()),
             // 押下で固定した宣言で取得を始め、合流の key も同じ宣言で作る（保存値を読み直さない）。
-            StartAcquisitionFor = pinned => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts(pinned.Host, pinned.Declaration)),
+            StartAcquisitionFor = pinned => StartPlayAcquisition(ContentAcquireLauncher.DefaultPorts(pinned.Host, pinned.Declaration, pinned.Supply)),
             SameAcquisitionInputsFor = (id, pinned) =>
-                (ContentAcquireLauncher.SameInputsAsNow(ContentAcquireLauncher.DefaultPorts(pinned.Host, pinned.Declaration), id, out var reason), reason),
+                (ContentAcquireLauncher.SameInputsAsNow(ContentAcquireLauncher.DefaultPorts(pinned.Host, pinned.Declaration, pinned.Supply), id, out var reason), reason),
+            ChooseSupplyAgain = pinned => SharedBuildChoice.Choose(pinned.Host, pinned.Declaration, pinned.Route, ContentPinFile.DefaultPath).Supply,
             RunningAcquisitionId = () => ContentAcquireLauncher.RunningOperationId,
             FindAcquisitionOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
             SameAcquisitionInputs = id => (ContentAcquireLauncher.SameInputsAsNow(id, out var reason), reason),
@@ -217,7 +218,7 @@ namespace OneStarMaker.Editor.Play
         /// 上書きの段の実物。base は候補の検証した install（目的 build）か、単位の候補の revision（索引の digest で同一性を決める）。
         /// 他の供給元は今準備した複製のうち map にある Scene。
         /// </summary>
-        private static PlayEntryOverlayResult RunOverlay(PlayEntryFacts facts)
+        internal static PlayEntryOverlayResult RunOverlay(PlayEntryFacts facts)
         {
             var candidate = facts.Candidate ?? throw new InvalidOperationException("The overlay plan needs a verified candidate.");
             // 押下の facts の登録と宣言で計画する（保存値を読み直さない）。
@@ -229,7 +230,7 @@ namespace OneStarMaker.Editor.Play
             if (candidate.Form == ContentRevisionForm.Units)
             {
                 // 単位の候補を選んだのと同じ設定の関数で cache root を読む（入口と launcher で 2 つに読まない）。
-                var unitBase = new ContentUnitOverlayBase(ContentAcquireLauncher.LoadSettings(host, declaration.Name).CacheRoot, declaration.Name,
+                var unitBase = new ContentUnitOverlayBase(ContentAcquireLauncher.LoadSettings(host, declaration.Name).CacheRoot, facts.SupplyName,
                     VerifyPlayLauncher.Target, candidate.Revision, candidate.IndexSha256);
                 ports = host.UnitOverlayPorts(declaration, unitBase, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
             }
@@ -239,6 +240,8 @@ namespace OneStarMaker.Editor.Play
                               ?? throw new InvalidOperationException("The verified installed revision has no install result for the overlay plan.");
                 ports = host.OverlayPorts(declaration, install, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
             }
+            // 供給は押下が選んだ値を渡す（同名なら null のまま、今までの経路を通す）。
+            if (facts.IsAliasedSupply) ports.AliasedSupply = (facts.RunPurpose, facts.Supply);
             return PlayEntryOverlay.Run(ports);
         }
 
@@ -433,6 +436,8 @@ namespace OneStarMaker.Editor.Play
                 ? PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.LocalEditsPlayConfigKeys(declaration.RuntimeDefaults), commandLine, host)
                   ?? SnapshotFirstSceneConflict(appConfig, host.AppConfigPath)
                 : PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.DirectoryPlayConfigKeys(declaration.RuntimeDefaults), commandLine, host);
+            var supply = host.Find(selection.Supply);
+            facts.Supply = supply.Name;
             if (validateCandidate)
             {
                 // launcher と同じ設定の関数で読む（cache root・予算・取得元を入口と launcher で 2 つに読まない）。宣言は押下の選択。
@@ -440,26 +445,29 @@ namespace OneStarMaker.Editor.Play
                 var cacheRoot = acquireSettings.CacheRoot;
                 // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）と、checkout の pin（あれば pin の組
                 // だけが候補。読めない pin は例外を漏らさず候補なしの理由になる）。
-                var baseSelection = ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target);
-                var pin = ContentPinFile.Read(ContentPinFile.DefaultPath, declaration.Name, VerifyPlayLauncher.Target);
+                var baseSelection = ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, supply.Name, VerifyPlayLauncher.Target);
+                var pin = ContentPinFile.Read(ContentPinFile.DefaultPath, supply.Name, VerifyPlayLauncher.Target);
                 var running = ContentAcquireLauncher.IsRunning;
                 // 選択の評価のたびに、この checkout の選択の根を宣言する（選択そのものは根を読まない）。取得の間は取得が終わりに宣言する。
                 var retention = running ? null : ContentRetentionHost.DeclareSelection(
-                    new ContentRetentionHost.Inputs(cacheRoot, declaration.Name, pin, baseSelection, acquireSettings.DiskBudgetBytes));
-                var candidates = SelectUnlessAcquiring(running, () => PlayEntryCandidates.Select(cacheRoot, declaration,
-                    VerifyPlayLauncher.Target, host.FirstSceneOf, baseSelection, pin, acquireSettings));
+                    new ContentRetentionHost.Inputs(cacheRoot, supply.Name, pin, baseSelection, acquireSettings.DiskBudgetBytes));
+                var candidates = SelectUnlessAcquiring(running, () => PlayEntryCandidates.Select(cacheRoot, supply,
+                    VerifyPlayLauncher.Target, host.FirstSceneOf, baseSelection, pin, acquireSettings, declaration));
                 facts.Candidate = candidates.Candidate;
-                facts.CandidateFailure = candidates.Failure;
+                // 飛ばした共有ビルドの理由は、候補があれば Warning に、無ければ候補なしの理由に残す。
+                facts.CandidateFailure = candidates.Candidate != null ? candidates.Failure
+                    : string.Join(" ", new[] { candidates.Failure }.Concat(selection.SupplyNotes).Where(x => x.Length != 0));
                 facts.CandidateAcquisitionRunning = running;
                 facts.RetentionStatus = retention?.Status.ToString() ?? "";
-                facts.CandidateWarnings = retention == null ? candidates.Warnings : candidates.Warnings.Concat(retention.Warnings).ToArray();
+                facts.CandidateWarnings = selection.SupplyNotes.Concat(candidates.Warnings).Concat(retention?.Warnings ?? Array.Empty<string>()).ToArray();
             }
             return facts;
         }
 
         /// <summary>
         /// この収集の宣言と経路。固定の値 → ledger の対 → 保存値の順。ledger の対の片欠け・未知の経路・未登録の宣言は既定へ落とさず例外。
-        /// 押下の固定の値は、今の登録で宣言を解決し直す（消えていれば例外、内容の違いは呼び手が照合する）。
+        /// 押下の固定の値は、今の登録で宣言を解決し直す（消えていれば例外、内容の違いは呼び手が照合する）。供給は新しい押下でだけ選び、
+        /// 固定の値があれば選び直さない（取得を待った後の選び直しは <see cref="PlayEntryPorts.ChooseSupplyAgain"/>）。
         /// </summary>
         internal static PlayEntrySelection SelectionOf(PlayEntryHost host, PlayEntrySelection? pinned)
         {
@@ -470,7 +478,8 @@ namespace OneStarMaker.Editor.Play
             {
                 if (!host.TryFind(pinned.Declaration, out _))
                     throw PlayRefusal.MissingPinnedDeclaration(pinned.Declaration).ToException();
-                return PlayEntrySelection.Resolve(host, pinned.Declaration, pinned.Route, savedRunPurpose, savedRoute, pinned.Origin, ledgerGeneration);
+                return PlayEntrySelection.Resolve(host, pinned.Declaration, pinned.Route, savedRunPurpose, savedRoute, pinned.Origin, ledgerGeneration,
+                    pinned.Supply, pinned.SupplyNotes);
             }
             var ledger = ContentDeliveryPlayBridge.OnePlaySelection;
             if (ledger is { } pair && (pair.Declaration.Length != 0 || pair.Route.Length != 0))
@@ -481,11 +490,15 @@ namespace OneStarMaker.Editor.Play
                     throw PlayRefusal.LedgerRoute(pair.Route).ToException();
                 if (!host.TryFind(pair.Declaration, out _))
                     throw PlayRefusal.LedgerDeclaration(pair.Declaration).ToException();
-                return PlayEntrySelection.Resolve(host, pair.Declaration, route, savedRunPurpose, savedRoute, PlayEntrySelection.FromOnePlayLedger,
-                    pair.Generation);
+                return Press(pair.Declaration, route, PlayEntrySelection.FromOnePlayLedger, pair.Generation);
             }
-            return PlayEntrySelection.Resolve(host, savedRunPurpose, savedRoute, savedRunPurpose, savedRoute, PlayEntrySelection.FromSaved,
-                ledgerGeneration);
+            return Press(savedRunPurpose, savedRoute, PlayEntrySelection.FromSaved, ledgerGeneration);
+
+            PlayEntrySelection Press(string declaration, PlayEntryRoute pressed, string origin, string generation)
+            {
+                var choice = SharedBuildChoice.Choose(host, declaration, pressed, ContentPinFile.DefaultPath);
+                return PlayEntrySelection.Resolve(host, declaration, pressed, savedRunPurpose, savedRoute, origin, generation, choice.Supply, choice.Notes);
+            }
         }
 
         /// <summary>

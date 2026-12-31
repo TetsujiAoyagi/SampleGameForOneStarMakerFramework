@@ -695,8 +695,8 @@ function Invoke-ScenarioTests {
 function Invoke-ScenarioBatch {
     # batch の Unity（-executeMethod）を起動し、TimeoutMs まで待つ。log はその試行の base/ に置く。
     # 期限の後に止めるのは KillOnTimeout を渡した時だけ（止めた終了は forced）。終了を確かめられなければ
-    # case の終わりに隔離する。
-    param([Parameter(Mandatory)] [psobject]$Context, [Parameter(Mandatory)] [string]$Method, [AllowEmptyCollection()] [string[]]$Arguments = @(), [int]$TimeoutMs = 3600000, [switch]$KillOnTimeout)
+    # case の終わりに隔離する。NoQuit は -quit を渡さない（自分で process を終わらせる入口に使う）。
+    param([Parameter(Mandatory)] [psobject]$Context, [Parameter(Mandatory)] [string]$Method, [AllowEmptyCollection()] [string[]]$Arguments = @(), [int]$TimeoutMs = 3600000, [switch]$KillOnTimeout, [switch]$NoQuit)
     $checkout = Get-ScenarioCaseCheckout $Context
     if ($Context.DryRun) { return [pscustomobject]@{ Status='dry-run'; ExitCode=$null; Signaled=$false; Forced=$false; LogPath=''; Pid=$null } }
     $seams = $Context.State.Seams
@@ -705,7 +705,7 @@ function Invoke-ScenarioBatch {
     $index = Get-ScenarioProcessIndex $Context 'batch'
     $log = Join-Path $Context.Attempt.BaseDirectory "batch-$index.log"
     $request = Use-ScenarioStarter $Context 'batch' $TimeoutMs ([bool]$KillOnTimeout)
-    $handle = Start-ScenarioBatchProcess -Start $script:LedgerStarter -UnityExecutable $executable -CheckoutRoot $checkout.Root -Method $Method -LogPath $log -Arguments $Arguments
+    $handle = Start-ScenarioBatchProcess -Start $script:LedgerStarter -UnityExecutable $executable -CheckoutRoot $checkout.Root -Method $Method -LogPath $log -Arguments $Arguments -NoQuit:$NoQuit
     Add-ScenarioEvent $Context.State 'batch-start' $Context ([ordered]@{ pid=$handle.Id; startedUtc=$handle.StartedAt; argv=@($handle.Argv); logPath=$log })
     $entry = $request.Entry
     [void](Wait-ScenarioLedgerEntry $entry $TimeoutMs)

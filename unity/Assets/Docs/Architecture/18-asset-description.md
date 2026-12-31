@@ -265,7 +265,8 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   Selection は上書きの語彙を持たない。
 - **build:** `BuildContentRequest(selection, baseIdentity, contentSet, artifactsRoot, declaration, requirements)` は plan と snapshot を
   逆引きの結果からだけ取り、mode を `Full` に固定する。coordinator は report を書く前に、base と同じ contentSet（大文字小文字を無視）、
-  base と違う宣言の名前、base と違う target、transport manifest の SHA-256 の形（小文字 16 進 64 字。install の receipt の
+  base の記録と違う宣言の名前（比べるのは上書きの宣言の名前。計画から作る request だけは、下の `baseDeclarationName` で別の名前を明示できる）、
+  base と違う target、transport manifest の SHA-256 の形（小文字 16 進 64 字。install の receipt の
   `manifestSha256` と同じ値）でない base の digest を拒む。`ContentOverlayBaseIdentity` は base の contentSet・revision・target・
   transport manifest の digest（と任意の宣言の名前）を持ち、空の欄を拒む。
 - **root の上書きの印:** adapter は上書きの build の root（`BuildContentRoot.OverlayBase`、型 `BuildContentOverlayBase`）に、base の 5 欄・
@@ -332,13 +333,23 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
     `NotInLocalSelection`（記録にあって手元の選択に無い root で、記録の閉包に編集を含む。root の file が手元にある Scene で key が渡されていれば
     他の供給元）。作り直せない root は、当たった編集と手元に無い file（materialize が見た欠けと、記録の asset のうち手元で解決しない物の base の path）
     を持つ。
+  - **別名の base として使えない理由（`ContentOverlayPlan.AliasedBaseProblems`）:** 計画に渡す `declaration` は手元の選択を作った宣言で、base を build した
+    宣言と違ってよい（広い範囲の共有ビルドに、狭い範囲の選択を重ねる）。分類は base の宣言の名前を見ない。違う宣言の base を使う呼び手は、この一覧が
+    空であることを確かめる。空でない理由は 2 種類で、編集の有無と計画の状態に依らず答える。(1) base の閉包の記録が「あり」でない（編集がどの root に
+    効くかを言えない）。(2) `declaration` の主値の表現が `Full` でない時に、手元の選択が主値の表現を持たず `Full` で答える key（と kind）に、base の
+    記録が主値の表現の root を持つ。実行時の解決は要求の表現を上書き → base の順に引いてから `Full` へ落ちる（[13 章](13-resource-system.md)
+    「base と上書きの登録契約」）ので、base の表現が手元の `Full` を隠す。(2) が見るのは主値と `Full` だけである。範囲の中の欠けた root（`NotInBase`）は
+    この一覧に入らず、`Unbuildable` に出る。分類と状態は変えない。同じ宣言の base ではこの一覧を見ない。Play の入口での扱いは
+    [35 章](35-declared-play-path.md)「共有ビルドの供給と利用目的」。
   - **状態と認める口:** 状態は `NotRequired`（上書きに入れる root も作り直せない root も無い）、`BuildRequired`、`UnbuildableOnly`（上書きに入れる root が
     無く、作り直せない root がある。build は要らないが、編集の影響を受ける root が base の版で動くので `NotRequired` と同じに扱わない）。他の供給元と
-    当たらなかった編集はどの状態でも残る。build の request（`BuildContentRequest(ContentOverlayPlan)`）と前回の上書きの受け取り
+    当たらなかった編集はどの状態でも残る。build の request（`BuildContentRequest(ContentOverlayPlan, baseDeclarationName)`）と前回の上書きの受け取り
     （`ContentOverlayPlan.GetReusableResult`）は `BuildRequired` の計画からだけ作れる。作り直せない root が 1 つでもあれば、その集合と完全に一致する
     集合を `Acknowledge` で認めた計画でなければ、report も成果物も作る前に `InvalidOperationException` になる。集合の同一性は logical key・kind・
     表現・root の GUID で、部分集合や前の計画の集合は `ArgumentException` で拒む。作り直せない root は上書きに版を持たず、base の entry から載る
     （[13 章](13-resource-system.md)「base と上書きの登録契約」）。通知して続けるか止めるかは呼び手が決める。
+    `baseDeclarationName` は、base の manifest が記録しているはずの宣言の名前で、省けば計画の宣言と同じ名前を求める。計画の宣言と違う宣言で build した
+    共有ビルドを base にする時だけ、呼び手がその宣言の名前を渡す（計画の base の記録から写すと照合にならない）。base の記録と違えば report の前に拒む。
   - **計画から作った上書きの build:** mode は `Full`。Unity を呼ぶ前に selected の閉包の file が全て手元にあることを確かめ（無ければ
     `SourceFileMissing` で失敗し、Unity を呼ばない）、Unity の後に取り直した hash を build の前の値に加えて計画の時の値とも比べ、違えば
     `SourceChangedDuringBuild` で失敗にする。
@@ -573,7 +584,7 @@ Scene payload ではない asset（`.vfx`、共有 material 等）は、所有�
 `SampleGame/DependOnAll/Editor/Build/` の `SampleGameBuildPurposes` が 6 つの宣言（`all-full`、`spring-full`、`spring-whitebox`、`spring-full-whitebox`、`bs4-spring-full`、`spring-planner-whitebox`）を持ち、`SeasonSceneTagPolicy` が node 水準の tag を導く。`SampleGameContentBuild` はこの宣言と本番 `SceneResourceMap` から公開 API で plan と snapshot を準備し、Content Directory build または上書きの計画へ渡す。季節の選択規則は SampleGame が所有する。
 
 - root は全宣言で `InGameScene` / `OutGameScene`。filter は `Season` と `Role` で、tag の無い dimension は中立。`Season` は祖先の `Season_*` から、`Role` は SampleGame.InGame の `CellCompanionRoleClassifier` から導き、規則を複製しない。
-- 各宣言の Role の filter は `RuntimeDefaults` の `world:cellCompanionSet` から `SeasonSceneTagPolicy.RolesIncludedBy`（SampleGame.InGame の `CellCompanionPolicy` から導出）で作る。`spring-planner-whitebox` は Planner（Role = Events のみ）、表現 `First [Whitebox, Full]` で、Environment・Cell Lighting・Cell VFX を含まない 70 件になる。
+- 各宣言の Role の filter は `RuntimeDefaults` の `world:cellCompanionSet` から `SeasonSceneTagPolicy.RolesIncludedBy`（SampleGame.InGame の `CellCompanionPolicy` から導出）で作る。`spring-planner-whitebox` は Planner（Role = Events のみ）、表現 `First [Whitebox, Full]` で、Environment・Cell Lighting・Cell VFX を含まない 71 件になる。
 - 表現の対応: Full = `First [Full]`、Whitebox = `First [Whitebox, Full]`、Full と Whitebox の同梱 = `All [Full, Whitebox]`。
 - Editor メニュー `OneStarMaker/Content/Build <contentSet>` が宣言ごとにある。BS4 coordinator は `bs4-spring-full` 宣言を引数に呼び、Player の baked config（`cellCompanionSet`・representation）を宣言から写す。検証用 prefab を準備に渡すのは smoke だけで、SampleGame は所有が確認できる生成先から回収する。
 - 付随 asset の実例は `Spring_Events_4_2:Burst`・`Spring_Event_MultiCellProof:Burst`（`.vfx`）と `InGameSession:Lit`（`DemoCellLit.mat`）。
@@ -609,7 +620,7 @@ Scene payload ではない asset（`.vfx`、共有 material 等）は、所有�
   - 既定 cache root の `installed/<contentSet>` が空になっていた観測（From published directory の検証 Play の後。install は成功していた）: 元の観測の手順と、見た root の絶対 path は残っておらず、事後に因果は確定できない。事実として、既定 cache root（`%LOCALAPPDATA%\OSM\ContentCache`）には空の `installed\spring-full` だけがあり、その子の作成・更新時刻が同じ日の EditMode 全件回帰で `PublishedDirectoryReceiveTests` の既定 root への install のテストが走った時刻と一致した。このテストは既定 root に `spring-full/<テスト用 revision>` を install し、teardown で自分の revision だけを消すので、空の `spring-full` が残る。最有力の仮説は、テストが既定 root に残した跡を From published directory の結果と読み違えたこと。install した revision の寿命は [§13「DIST transport と disk cache の境界」](13-resource-system.md#dist-transport-と-disk-cache-の境界) のとおり、次の install の容量確保と明示の Evict でだけ消え、Play の終了・ledger の Reset・窓を閉じることでは消えない。S-5 の W-6（検証済み installed revision だけを登録）の前提とは、この条件つきで矛盾しない。テストは既定 root へ install しないように直した（`EmptyCacheRoot_ResolvesToTheDefaultRoot` は解決の値の比較だけ）。このため保証は、既定 path の解決（このテストと `PurposeLaunchSettingsTests`）と、任意に指定した root への install（Framework の `ContentInstallerTests` 等の一時 root）の組み合わせに縮み、**既定 root への実 install はどのテストも確かめない**。program §7 の「directory mode の rig の spawn と Planner 実証」の行の作業の検証 Play（上の S-4d5b の行の再検証の観測と同じ Play。cache root は Delivery 窓に設定した非既定の root）では、`VerifyPlayLauncher` が install と報告した revision root が、Play を止めた後も `receipt.json` とともに残っていた。この観測は、その 1 件の revision root が停止後も在ったことに限り、全ての revision の寿命や、既定 root での振る舞いは主張しない。
   - 未調査の観測: From published directory の検証 Play の間に `There are 2 audio listeners in the scene` の Warning が多数出た（検証 Play `spring-full` の run では 0 件）。clean worktree の batch の 1 回目が CoreCLR のメモリ確保失敗（`0x8007000E`）で落ち、同じコマンドの 2 回目は通った。
 - **S5-0 から（凍結条件の違反ではない、2026-11-23）:** staging の移動が上限を超えて失敗した後に、呼び手の後片付けの `Directory.Delete(staging, true)` も拒まれると、coordinator は outcome を書かずに例外を外へ投げ、publisher は元の失敗を後片付けの例外で覆う（今の振る舞い）。SampleGame の `PlayerBuildPublisher.MoveDirectory`（Player の build の公開）は同じ再試行を通らない。
-- **CI 組み込み（BS5b-1 から）:** 成功した batch の後に Unity process が終わらない場合の、呼ぶ側の終了監視・timeout・結果 file と manifest の照合。R2・HTTP への publish と別 PC での受け取り。`.staging` と `work/` の残置の清掃は Storage program §6「ローカルの残置の清掃」。
+- **CI 組み込み（BS5b-1 から）:** CI の job そのもの（成功した batch の後に Unity process が終わらない場合の、呼ぶ側の終了監視と timeout を含む）。batch の後に commit と revision の対応を書く道具と、結果 file を消す・写す順は [`tools/ContentPin`](../../../../tools/ContentPin/README.md) に在る（結果 file と入口の file の digest はこの道具が照合する）。R2・HTTP への publish と別 PC での受け取り。`.staging` と `work/` の残置の清掃は Storage program §6「ローカルの残置の清掃」。
 - **入力 identity:** 宣言と選択候補の source 状態と設定 snapshot の hash、`content/index`、build を skip する再利用。revision の形式は変えていない。
 - **未着手の問い:** 経路の連鎖（source → local の object store → LAN / R2）、object 単位の格納と差分更新、再 build の決定性、Player の実行時差し替え、複数 directory と cross-directory 参照、設定の宣言化と Player の Debug の剥離、known-good の pin の呼び手、日常 Play で宣言に無い content を読んだ時の検出、`outcome.json` の選択・閉包の記録形式、directory に無い OnDemand content を要求した時の振る舞い。
 - **検証の残り:** directory mode の封鎖と宣言の不一致 Warning の配線には自動テストが無い（Editor Play と BS4 Player のログで観測済み）。Player の `content/` の manifest は `Object` entry を `ObjectIdHash` でしか持たないので、付随 asset を名前で同定する材料が無い。

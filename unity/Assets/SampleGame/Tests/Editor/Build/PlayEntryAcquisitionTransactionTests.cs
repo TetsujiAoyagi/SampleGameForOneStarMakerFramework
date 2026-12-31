@@ -49,6 +49,9 @@ namespace SampleGame.Tests.Editor.Build
             /// <summary>置いた時だけ <see cref="SameInputs"/> の代わりに使う（実の launcher の比べ直しをつなぐ case）。</summary>
             internal Func<string, (bool Same, string Reason)>? SameInputsPort;
             internal string CandidateFailure = "";
+            /// <summary>押下で固定する選択（null は選択を持たない facts）と、待った後に選び直した供給。</summary>
+            internal PlayEntrySelection? Selection;
+            internal Func<string>? SupplyNow;
 
             internal PlayEntryFacts Facts()
             {
@@ -56,6 +59,8 @@ namespace SampleGame.Tests.Editor.Build
                 var facts = new PlayEntryFacts
                 {
                     RunPurpose = "spring-full",
+                    Selection = Selection,
+                    Supply = Selection?.Supply ?? "",
                     Route = Route,
                     Candidate = HasCandidate
                         ? new PlayEntryCandidate(Revision, PurposeLaunchSettings.DirectoryPlay("root", "digest", Revision, "Full",
@@ -137,6 +142,7 @@ namespace SampleGame.Tests.Editor.Build
                 RunningAcquisitionId = () => _world.Running,
                 FindAcquisitionOutcome = id => _world.Outcomes.TryGetValue(id, out var outcome) ? outcome : null,
                 SameAcquisitionInputs = id => _world.SameInputsPort?.Invoke(id) ?? _world.SameInputs,
+                ChooseSupplyAgain = pinned => _world.SupplyNow?.Invoke() ?? pinned.Supply,
                 PublishAcquiring = (facts, plan) => { _calls.Add("Acquiring"); _acquiring = plan; _saveAcquiring?.Invoke(facts, plan); },
             });
             _transaction = transaction;
@@ -757,6 +763,43 @@ namespace SampleGame.Tests.Editor.Build
             StringAssert.Contains("content settings changed", _blocked!.Reason);
             Assert.That(_blocked!.Refusal?.Code, Is.EqualTo(PlayRefusalCode.ContentSettingsChangedWhileWaiting));
             Assert.That((_world.StartCalls, _transaction.CurrentPhase), Is.EqualTo((1, PlayEntryTransaction.Phase.Idle)));
+        }
+
+        // ─── 共有ビルドの供給は押下で固定し、待った後に違っていれば止める ───
+
+        private void WaitForTheSharedBuild()
+        {
+            _world.Route = PlayEntryRoute.BuiltWithLocalEdits;
+            _world.Selection = PlayEntrySelection.Resolve(PlayHostAccess.Default.Read().Require(), "spring-full", PlayEntryRoute.BuiltWithLocalEdits,
+                "spring-full", PlayEntryRoute.BuiltWithLocalEdits, PlayEntrySelection.FromSaved, "", "all-full");
+            _world.Starts.Enqueue(Started("op-shared"));
+            Press();
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring));
+            _world.Finish("op-shared", "Acquired", candidate: true);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SupplyChangedWhileAcquiring_Refuses(bool unreadable)
+        {
+            // 取得の間に利用目的と同名の pin が書かれた（供給は同名に変わる）か、選び直しに失敗した。候補はあるが、待った供給と違う物で入らない。
+            _world.SupplyNow = () => unreadable ? throw new InvalidOperationException("fixture graph failure") : "spring-full";
+            WaitForTheSharedBuild();
+            Tick();
+            Assert.That(_calls.Intersect(Effects), Is.Empty);
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+            Assert.That(_blocked!.Reason, unreadable ? Does.Contain("fixture graph failure") : Does.Contain("all-full").And.Contain("spring-full"));
+            Assert.That(_blocked.Refusal?.Code, Is.EqualTo(unreadable ? PlayRefusalCode.Unexpected : PlayRefusalCode.SelectionChanged));
+            Assert.That(_blocked.Acquisition!.operationId, Is.EqualTo("op-shared"));
+        }
+
+        [Test]
+        public void SupplyUnchangedAfterAcquiring_Enters()
+        {
+            WaitForTheSharedBuild();
+            Tick();
+            Assert.That(_blocked, Is.Null, _blocked?.Reason);
+            Assert.That(Count("Enter"), Is.EqualTo(1));
         }
 
         [Test]

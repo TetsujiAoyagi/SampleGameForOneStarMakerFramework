@@ -8,7 +8,7 @@
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
 - スライス: UI-SP-4、UI-SP-5、UI-SP-6
 - 先行: 計画 2 と計画 3。片方しか行っていない時は、在る分で行う（§1）。
-- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は統合 branch（地図 §6.1）。
+- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は計画ごとの branch（地図 §6.1）。
 - 調査の base: `c5bed560`（`develop` の head、2026-12-30）
 - risk: `research`
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または最終の記録を owner が受け取った時点

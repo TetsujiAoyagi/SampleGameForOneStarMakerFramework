@@ -438,6 +438,51 @@ namespace SampleGame.Tests.Editor.Build
             StringAssert.Contains("script reload", closed.policy.reason);
         }
 
+        // ═══ 共有ビルドの供給 ═══
+
+        private static PlayEntryFacts SharedFacts() => new()
+        {
+            RunPurpose = "spring-full", Supply = "all-full", Route = PlayEntryRoute.Built,
+            Candidate = PlayEntryCandidate.Units("rev-1", Array.Empty<KeyValuePair<string, string>>(), false, new string('d', 64), "fixture", new[] { "boot" }),
+        };
+
+        [Test]
+        public void LaunchRoot_UsesSupplyContentSet_AfterReload()
+        {
+            PlayEntryRecord.BeginPlanned(SharedFacts(), new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.BuiltRoute, "built", "directory", revision: "rev-1"));
+            PlayEntryRecord.MarkEnteredPlay(100);
+            var closed = PlayEntryRecord.StopObserving();
+            Assert.That(closed!.ContentSet, Is.EqualTo("all-full"));
+
+            // 保存した文字列だけから読み直す（reload の後と同じ）。
+            var json = SessionState.GetString(PlayEntryRecord.SessionKey, "");
+            Assert.That(PlayEntryRecord.LaunchOf(JsonUtility.FromJson<PlayEntryRecord.Document>(json))!.ContentSet, Is.EqualTo("all-full"));
+            Assert.That(PlayEntryRecord.FormatConsoleLine(Current), Does.Contain("supply=all-full"));
+
+            // 供給の欄が無い古い record は、供給が利用目的と同名だった。
+            var old = Regex.Replace(json, "\"supply\":\"[^\"]*\",?", "");
+            Assert.That(old, Does.Not.Contain("supply"));
+            var document = JsonUtility.FromJson<PlayEntryRecord.Document>(old);
+            Assert.That(PlayEntryRecord.LaunchOf(document)!.ContentSet, Is.EqualTo("spring-full"));
+            Assert.That(PlayEntryRecord.FormatConsoleLine(document), Does.Not.Contain("supply="));
+        }
+
+        [Test]
+        public void Supply_IsKeptWhenAnInterruptedWaitIsClosed_AndShownFromTheRecord()
+        {
+            PlayStateValue Shown() => PlayStateReader.Read(new PlayStateViewTests.Sources
+                { Json = SessionState.GetString(PlayEntryRecord.SessionKey, "") }).Record.Supply;
+            Assert.That((Shown().Kind, Shown().Note), Is.EqualTo((PlayStateKind.Unset, "Decided when you press Play.")));
+
+            PlayEntryRecord.BeginAcquiring(SharedFacts(), PlayEntryDecision.WaitingForAcquisition(NoCandidatePlan(), Waited()));
+            PlayEntryRecord.CloseInterrupted(PlayEntryDecision.CloseInterruptedWait(Current.record.state, Current.record.acquisition, null)!);
+            Assert.That((Current.record.state, Current.policy.supply), Is.EqualTo(("Blocked", "all-full")));
+            Assert.That(Shown().Text, Is.EqualTo("all-full"));
+
+            PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+            Assert.That(Shown().Kind, Is.EqualTo(PlayStateKind.NotApplicable));
+        }
+
         // ═══ Play に入らなかった押下と入場の観測（S5-a の AC5・AC6・AC8）═══
 
         private static PlayEntryPlan LocalEditsOverlayPlan() =>
