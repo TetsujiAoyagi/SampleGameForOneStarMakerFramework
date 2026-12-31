@@ -5,10 +5,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（A3 revision 4 を凍結済み）
+- status: `C`（Phase B 完了。発見 C と独立レビューの前）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
-- implementation head commit: 未固定
+- implementation head commit: cf72384233f3e05a0d6083b2f530c7e7d5519a8e
 - A3 凍結記録: owner が 2026-12-31 に revision 4 を凍結した。対象は commit `da33944de424e39101005ce4a0e8e28f40949c4b` の本文。根拠は、進行役の session での owner の明示の承認。承認は、§5 の実行（実機 2 本、限定 run、patch 7 本）の時間の上限の合計 90 分を含む
 - risk: `high`（依存の向き、起動時の配線、計測の契約に触れる）
 - owner: root（依頼者）
@@ -16,7 +16,7 @@
 - harvest to: Architecture 27（依存の境界）、28（計測の発行元）、04（起動の配線）、`unity/Assets/README.md`（フォルダ一覧）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 上位計画: [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。起点は [PR 402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の [BUILDSYSTEM_STANDALONE_ENTRY revision 6 §4 段 0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)（以下「402 の計画」）
-- 引継ぎ票: 次の担当は Phase B。作業は §3・§4 の実装、§5 の test、P 検査、T1（§5 の起点 filter に、判定必須テストで加える 4 件を足した物）。停止規則は §4 の「Phase A へ戻す条件」。patch の run と実機は判定 C の担当が行い、Phase B では流さない
+- 引継ぎ票: 次の担当は発見 C と独立レビュー（`risk: high` なので両方。別の session で、互いの所見を渡さない）。動作確認は対象なし。対象は implementation base から head までの差分で、結果は §6。どちらも収束した後に、判定 C が限定 run・patch 7 本・P 検査・実機 2 本を取る。停止規則は、実機 2 本を判定 C より前に流さないこと、合計 90 分を超えるなら起動の前に owner の承認を取ること。引き渡さない物は、Phase B の T1 の生の結果（手元の `TestResults/`。判定の証拠にしない）
 
 ## 1. 目的と対象外（A0）
 
@@ -361,7 +361,28 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 ## 6. Phase B 実装結果
 
-未着手
+2026-12-31。commit は計画どおり 2 つで、保持数の移動が `a1da4e09`、Scene の計測の切り離しが implementation head。§3 の責務の配置、口の形、依存は計画のまま。
+
+**計画との差（B 適応。契約と責務は変えない）**
+
+- `ContentSceneLoadProbe` の時計を省く constructor は、呼ぶ所が無くなったので消した。既定の時計は `ContentSceneLoadObserver` が渡す。`SceneTelemetryAssemblyBoundaryTests` の表では、その 1 行が `ContentSceneLoadObserver` の行に替わった。
+- probe の時刻を受け取る 3 つの overload も、使っていた偽の backend を引数なしの通知に変えたので消した。
+- test の行数は見込みより多い（`ContentSceneLoadObserverTests` 379、`ContentDirectorySessionTests.SceneLoadProbe` 532、`BeforeSceneLoadServiceStagingTests` 642）。途中の Off の 3 通りと対照、例外の 17 組を、計画の見方で書いた分。
+
+**検査（判定の証拠にはしない）**
+
+| 検査 | 結果 |
+|---|---|
+| T1（§5 の起点 filter に、判定必須テストで加える 4 件を足した物。描画あり） | 130 件が全て Passed。Unity は自然終了（終了コード 0）、起動の許可から終了まで約 1 分 11 秒。その前の 1 回は 129 件 Passed、1 件 Failed。落ちたのは `DurationIsFixedAtEnd` で、配列に件数の property の assert を使った test の書き方の誤り。製品の code は変えずに直した |
+| P 検査（`tools/unit-closure.ps1`） | 3 つの define とも成功。41 件、エラー 0、警告 2（変更の無い `MemoryBudgetConfig.cs` の CS0649） |
+| P 検査の負の対照 | `#if UNITY_EDITOR` の中に OSM の参照を 1 つ戻すと、Editor だけが失敗し、Player の 2 つは成功した。package の DLL が無い時は検査せずに失敗した。戻した file は消した |
+| AC8 の検索 | `AssetTelemetry/` と `Bootstrap/` の外で 0 件。asmdef と `AssemblyInfo.cs` の差分 0。公開の型の公開 member は、`LoadContentSceneAsync` に `async` が付いただけで署名は同じ |
+| 起動処理の差分 | `AbstractApplicationInitializer.cs` は生成の 1 箇所だけ。保持数の登録とその位置は変えていない |
+| `contract-audit` / `docs-audit` | 違反 0 / エラー 0（警告 7 件は既存の別文書） |
+
+**未実行:** 誤った実装の patch 7 本、実機 2 本（どちらも判定 C）。全回帰は計画どおり流していない。
+
+`develop` は `055f721b` まで進んだが、本スライスが変える file とは重ならない。base は変えていない。
 
 ### 動作確認
 
