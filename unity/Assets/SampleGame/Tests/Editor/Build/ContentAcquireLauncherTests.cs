@@ -721,6 +721,30 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(last.playNextAction, Is.Not.Empty);
         }
 
+        [TestCase(false, "it uses rev-2")]
+        [TestCase(true, "the current candidate is rev-2")]
+        public async Task AcquiredRevisionBehindANewerInstall_WarnsWithTheWordingOfTheSupply(bool aliased, string expected)
+        {
+            Func<ContentAcquireSettings> load = () => aliased
+                ? Settings(runPurpose: "spring-whitebox").WithSupply("spring-full", Array.Empty<string>()) : Settings();
+            foreach (var revision in new[] { "rev-1", "rev-2" })
+            {
+                Publish(revision);
+                ContentAcquireLauncher.Start(Ports(load: load));
+                await ContentAcquireLauncher.Running;
+                Assert.That(ContentAcquireLauncher.LastResult!.revision, Is.EqualTo(revision), ContentAcquireLauncher.LastResult.reason);
+            }
+            // 取得元の head を rev-1 に戻して取り直し、選択の記録だけ失敗させる: 候補は、後から install した rev-2 のまま。
+            Publish("rev-1");
+            ContentAcquireLauncher.Start(Ports(load: load, save: _ => throw new IOException("fixture save failure")));
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.state, last.revision, last.playRevision), Is.EqualTo(("AlreadyInstalled", "rev-1", "rev-2")), last.reason);
+            var warning = last.warnings.Single(x => x.StartsWith("Play will not use the acquired rev-1", StringComparison.Ordinal));
+            StringAssert.Contains(expected, warning);
+            if (aliased) StringAssert.DoesNotContain("uses rev-2", ContentAcquireLauncher.Describe(last));
+        }
+
         [Test]
         public void TriggerStart_EditorBusy_IsDeferredWithoutAnOperation_AndLeavesTheNumberAndTheLastResult()
         {

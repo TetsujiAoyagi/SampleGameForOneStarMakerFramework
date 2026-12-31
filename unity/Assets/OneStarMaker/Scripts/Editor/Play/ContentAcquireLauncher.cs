@@ -673,7 +673,9 @@ namespace OneStarMaker.Editor.Play
                 warnings.AddRange(play.Warnings);
                 if (acquired && outcome.playRevision != acquiredRevision)
                     warnings.Add("Play will not use the acquired " + acquiredRevision + ": "
-                                 + (divided != null ? divided.Reason : play.Candidate == null ? play.Failure : "it uses " + outcome.playRevision) + ".");
+                                 + (divided != null ? divided.Reason : play.Candidate == null ? play.Failure
+                                     // 別名の共有ビルドは Play の時に使えるかが決まるので、候補としか言わない（Describe と同じ）。
+                                     : (ReferenceEquals(op.Snapshot.RunPurpose, declaration) ? "it uses " : "the current candidate is ") + outcome.playRevision) + ".");
             }
             else outcome.playReason = PlayNotCheckedReason;
             warnings.AddRange(retentionWarnings);
