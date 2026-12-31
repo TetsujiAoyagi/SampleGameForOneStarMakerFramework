@@ -44,6 +44,7 @@ public sealed class AssetRetentionSnapshotTests
     [InlineData("twoSummaries", 121)]
     [InlineData("differentFrame", null)]
     [InlineData("missingFrame", 121)]
+    [InlineData("missingEndFrame", 121)]
     [InlineData("negativeFrame", null)]
     [InlineData("missingOwner", 121)]
     [InlineData("duplicateOwner", 121)]
@@ -73,6 +74,7 @@ public sealed class AssetRetentionSnapshotTests
             "twoSummaries" => [summary, owner, RetentionRecords.Summary(10, 121, 102, sceneRows: 1, sceneRefs: 2)],
             "differentFrame" => [summary, RetentionRecords.Owner(10, 122, 101, "Other", 2)],
             "missingFrame" => [summary, RetentionRecords.Owner(10, null, 101, "Other", 2)],
+            "missingEndFrame" => [summary, RetentionRecords.Owner(10, 121, 101, "Other", 2, omitEndFrame: true)],
             "negativeFrame" => [summary, RetentionRecords.Owner(10, -1, 101, "Other", 2)],
             "missingOwner" => [summary],
             "duplicateOwner" => [RetentionRecords.Summary(10, 121, 100, sceneRows: 2, sceneRefs: 4), owner,
@@ -87,7 +89,8 @@ public sealed class AssetRetentionSnapshotTests
             "missingSceneCount" => [RetentionRecords.Summary(10, 121, 100, sceneRows: null, sceneRefs: 2), owner],
             "negativeTotal" => [RetentionRecords.Summary(10, 121, 100, sceneRefs: -1)],
             "sceneOmitted" => [RetentionRecords.Summary(10, 121, 100, sceneOmission: "OwnerLimitExceeded")],
-            "tooManyOwners" => [RetentionRecords.Summary(10, 121, 100, sceneRows: 65, sceneRefs: 65)],
+            "tooManyOwners" => [RetentionRecords.Summary(10, 121, 100, sceneRows: 65, sceneRefs: 65),
+                .. Enumerable.Range(1, 65).Select(index => RetentionRecords.Owner(10, 121, 100 + index, $"Other-{index}", 1))],
             "mismatches" => [RetentionRecords.Summary(10, 121, 100, mismatches: 1)],
             "missingMismatches" => [RetentionRecords.Summary(10, 121, 100, mismatches: null)],
             "missingOwnerSequence" => [summary, RetentionRecords.Owner(10, 121, null, "Other", 2)],
@@ -111,6 +114,13 @@ public sealed class AssetRetentionSnapshotTests
         Assert.Null(sample.OwnerRefs);
         Assert.Equal(expectedFrame, sample.Frame);
         Assert.NotEmpty(sample.Diagnostics);
+        if (failure == "tooManyOwners")
+        {
+            Assert.Equal(65, sample.SceneRows.Count);
+            Assert.Equal("invalidSceneTotals", Assert.Single(sample.Diagnostics).Code);
+        }
+        if (failure == "missingEndFrame")
+            Assert.Equal("invalidSampleFrame", Assert.Single(sample.Diagnostics).Code);
         if (failure == "differentFrame")
         {
             var mismatch = Assert.Single(sample.Diagnostics, issue => issue.Code == "sampleFrameMismatch");
@@ -136,23 +146,24 @@ internal static class RetentionRecords
         }, session, success: success);
 
     internal static TelemetryExportRecord Owner(long? trace, int? frame, long? producer, string target, int? refs,
-        string stage = "Scene", string kind = "sample", bool success = true, string session = Session) =>
+        string stage = "Scene", string kind = "sample", bool success = true, string session = Session, bool omitEndFrame = false) =>
         Retention(trace, frame, producer, new()
         {
             Shape = "AssetRetention", Stage = stage, TargetIdentity = target, OwnerRefs = refs,
-        }, session, kind, success);
+        }, session, kind, success, omitEndFrame);
 
     internal static TelemetryExportRecord Boundary(int? frame, long? producer, string target = Target,
-        string stage = "AfterUnloading", long? instance = 1, string name = "ScenePhase") =>
-        Row(name, "span", producer, Session, null, null, frame,
-            new() { Shape = "Lifecycle", Stage = stage, TargetIdentity = target, InstanceSequence = instance }, true);
+        string stage = "AfterUnloading", long? instance = 1, string name = "ScenePhase", string kind = "span",
+        string shape = "Lifecycle", bool success = true) =>
+        Row(name, kind, producer, Session, null, null, frame,
+            new() { Shape = shape, Stage = stage, TargetIdentity = target, InstanceSequence = instance }, success);
 
     internal static LocatedTelemetry[] Locate(IEnumerable<TelemetryExportRecord> rows) =>
         rows.Select((row, index) => new LocatedTelemetry(row, new("capture.ndjson", index + 1))).ToArray();
 
     private static TelemetryExportRecord Retention(long? trace, int? frame, long? producer,
-        TelemetryExportPayload payload, string session, string kind = "sample", bool success = true) =>
-        Row("AssetRetention", kind, producer, session, trace, frame, frame, payload, success);
+        TelemetryExportPayload payload, string session, string kind = "sample", bool success = true, bool omitEndFrame = false) =>
+        Row("AssetRetention", kind, producer, session, trace, frame, omitEndFrame ? null : frame, payload, success);
 
     private static TelemetryExportRecord Row(string name, string kind, long? producer, string session, long? trace,
         int? start, int? end, TelemetryExportPayload payload, bool success) => new()

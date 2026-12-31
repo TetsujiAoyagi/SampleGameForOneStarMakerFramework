@@ -16,15 +16,15 @@ debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson 
 ## 0. 引継ぎ票
 
 - type: slice
-- status: B 修正を引継ぎ（A3 凍結 revision 2）
+- status: 外部実装レビュー対応を引継ぎ（A3 凍結 revision 2）
 - branch: `codex/debugstudio-telemetry-analysis-plan` → `develop`。task は `debugstudio-scene-retention`。
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: この票を含む commit
 - A3 凍結記録: 2026-12-31、owner が PR #409 のレビュー対応と自己レビュー後の凍結・Phase B 着手を指示し、判定 C を承認済み Windows 環境に置くことを承認。凍結 commit は `a1e0237c1d52340da822869ca8efb4887b9eef6b`。
 - risk: normal。追加するのはオフラインの診断 1 つ。既存の形式、ライブラリの公開 API、通信、資産の所有や寿命は変更しない。
 - owner: root（依頼者）。作成 2026-12-31。期限は 2027-03-31 または置換時。Phase D で確認した仕様・操作例と限界を [CLI の README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) に移す。
-- Phase A の入力は凍結 commit の本書と全体計画。Phase B result はこの commit の完全差分と §6。Linux の実行原記録は Cloud の作業領域に保全した。判定 evidence の取得案内は未生成で、保存・取得は承認済み Windows の担当。C′ blind bundle は対象外。
-- 次の担当は発見 C。引き継ぐ commit と PR の状態ブロックを照合し、AC6 の修正差分を再確認する。収束したら、実装と別セッションの判定担当が §5 のテストを承認済み Windows で実行し、TRX を保全・照合する。版の相違や必須入力不足があれば止める。
+- Phase A の入力は凍結 commit の本書と全体計画。Phase B result はこの commit の完全差分と §6。Linux の実行原記録は Cloud の作業領域に保全した。この版の判定 evidence の取得案内は未生成で、前版の Windows 原記録と新しい判定証拠の保存・取得は判定側の担当。C′ blind bundle は対象外。
+- 次の担当は発見 C。引き継ぐ commit と PR の状態ブロックを照合し、外部実装レビュー対応の差分を再確認する。収束したら、実装と別セッションの判定担当が §5 のテストを承認済み Windows で実行し、TRX を保全・照合する。版の相違や必須入力不足があれば止める。
 
 ## 1. 目的と対象外
 
@@ -146,8 +146,9 @@ dotnet test tools/DebugStudio/tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.
 
 - 担当は OpenAI Codex（Cloud）。`telemetry --scene-retention <identity>`、Scene 明細の検算、終了境界・欠測・根拠行の JSON 出力と CLI の手順を実装した。共有 reader と入力形式を再利用し、Unity 側のコードとプロジェクト参照の変更はない。
 - 初回実装 `fa7cfc1644059e576fe9783ac2036f36c3043a03` は Cloud の Debian 13、.NET SDK 8.0.428 で §5 の 6 クラスを実行した。TRX で全 149 件が合格し、失敗・未実行は 0 件。新規 52 件、既存 97 件で、必須の 7 メソッドを全て確認した。ビルド済み CLI で help と、終了後の 0 件・入力 1 の物理行 2 を返す合成入力も確認した。
-- `git diff --check`、docs-audit、contract-audit は成功。文書監査の警告は既存の 7 件、契約監査の警告は 0 件。Unity Editor 確認、判定 C の実行、Windows での判定証拠の保存・取得は未実施。
-- AC6 の差し戻しは B 適応。§2 の規則6に従い、件数を確定できない場合も、一意な Summary と正の producerSequence がある標本の観測番号を走査する。`ReportsObservationGaps` で成功フラグが false の標本は件数が不明であり、欠番を生まず、後続の標本は 0 件を確定できることを照合する。修正後の .NET テストは Windows 上で未実行。
+- 初回実装の `git diff --check`、docs-audit、contract-audit は成功。文書監査の警告は既存の 7 件、契約監査の警告は 0 件。
+- AC6 の差し戻しは B 適応。§2 の規則6に従い、件数を確定できない場合も、一意な Summary と正の producerSequence がある標本の観測番号を走査する。`ReportsObservationGaps` で成功フラグが false の標本は件数が不明であり、欠番を生まず、後続の標本は 0 件を確定できることを照合する。Windows の判定用実行は `2e3124dfe383cf2ce75e20c28170ac20ee0c7e81` で 149 件合格。
+- 2026-12-31 08:17:36 UTC、同じ `2e3124dfe383cf2ce75e20c28170ac20ee0c7e81` に対する外部実装レビューを受領。製品の阻害指摘はなし。CLI README にセッション選択と不足理由の確認手順を追記し、欠番の診断文の意味を明記した。AC4 は宣言と一致する 65 件と片側 frame 欠落を、AC5 は終了行の成功フラグ・kind・shape の不正を照合する。現行版での Windows の .NET テストは未実施。
 - 修正差分の契約監査はエラー・警告とも 0 件。文書監査はエラー 0 件、既存の警告 7 件と本票の警告 1 件。本票の警告は §7 の全回帰ゲートの状態と §8 の省略記録による。
 
 ## 7. Phase C

@@ -24,7 +24,14 @@ public sealed class SceneRetentionReportTests
         Assert.Contains(noLater.Diagnostics, issue => issue.Code == "sameFrameAsBoundary");
         Assert.Contains(noLater.Diagnostics, issue => issue.Code == "sceneTotalsMismatch");
         Assert.Contains(noLater.Diagnostics, issue => issue.Code == "invalidBoundary" && issue.Location!.Line == 3);
-        Assert.Equal("noBoundary", Report([boundaries[2], boundaries[3], Summary(120, 120, 25)]).Reason);
+        var noBoundary = Report([
+            boundaries[2], boundaries[3], Boundary(119, 21, success: false),
+            Boundary(119, 22, kind: "sample"), Boundary(119, 23, shape: "AssetRetention"), Summary(120, 120, 25),
+        ]);
+        Assert.Equal("noBoundary", noBoundary.Reason);
+        Assert.Empty(noBoundary.Boundaries);
+        Assert.Equal(new[] { 1, 3, 4, 5 }, noBoundary.Diagnostics.Where(issue => issue.Code == "invalidBoundary")
+            .Select(issue => issue.Location!.Line));
 
         var noUsable = Report([.. onlySame, Summary(181, 181, 96, sceneRows: 1, sceneRefs: 1)]);
         Assert.Equal("noUsableSample", noUsable.Reason);
