@@ -6,7 +6,7 @@
 - status: `B`
 - branch: `claude/s5e-pin-writer-and-hook`
 - implementation base commit: `8ff9a8fe105f24da636689591a10b290bef15d7d`
-- implementation head commit: `349d525ed12fe23f34305719d9d17a35c630b0f2`
+- implementation head commit: `95910f6eb7a8970d3f0261285e9986e66e81a3e8`
 - A3 凍結記録: owner が 2026-12-31 に revision 3 を凍結した。対象は commit `368415698622460aa0cbcbdde18ed3c1206d7ed9` の本文。根拠は、進行役の session での owner の明示の承認と、PR #401 の再レビュー（同じ head。追加の指摘なし、凍結を推奨）
 - risk: `normal`
 - owner: root
@@ -409,8 +409,8 @@ implementation head は §0 の欄。§4 の順の 1〜6 を全て実装した�
 
 | 検査 | 結果 |
 |---|---|
-| `tools/ContentPin/tests/ContentPin.Tests.ps1`（AC1〜AC6・AC8・AC9） | 45 件、失敗 0 |
-| Unity T1（EditMode。`ContentPinFileTests` 89、`ContentAcquireBatchTests` 19、`PlayEntryCandidatesTests` 41、`ContentAcquireRequestsTests` 44、`ContentAcquireLauncherTests` 65） | 258 件、失敗 0。compile error 0。Unity は自分で終わった |
+| `tools/ContentPin/tests/ContentPin.Tests.ps1`（AC1〜AC6・AC8・AC9） | 47 件、失敗 0 |
+| Unity T1（EditMode。`ContentPinFileTests` 90、`ContentAcquireBatchTests` 19、`PlayEntryCandidatesTests` 41、`ContentAcquireRequestsTests` 44、`ContentAcquireLauncherTests` 65） | 259 件、失敗 0。compile error 0。Unity は自分で終わった |
 | `contract-audit`（検査 1〜11）、`docs-audit` | 違反 0 |
 | `contract-audit.tests`、`offline-test-scope.tests`、`content-acquire-request.tests` | 失敗 0 |
 | Harness の `Scenario.Tests` 25 件、`ScenarioUnity.Tests` 32 件 | 失敗 0 |
@@ -426,10 +426,20 @@ T1 の後に Unity 側の C# は変えていない。
 |---|---|---|
 | P1 書き手が拒んで残した旧い pin を、Editor が使える（重複した未知の key） | 再現した。同じ形が他に 2 つ在った: 文字列に戻せない escape と、BOM つきの UTF-16・UTF-32 | §2.2 の「その file は読み手も読めない pin にする」に、読み手を合わせた。未知の key の中の重複と escape も拒む。UTF-16・UTF-32 は、逆に書き手が Editor と同じに読む。拒む本文の一覧 `tests/broken-pins.json` を、書き手と読み手の両方の test が使う |
 | P2 `publishPath` の末尾と revision の照合が無い | code で確かめた | 違えば書かずに非 0 |
-| P2 大小文字だけが違う 2 つの root が混ざる | 大小文字を区別させた directory で確かめた | 入口の file を、対応を書く root の下から読む。OS ではなく file の有無で決める |
-| P2 PowerShell 7.0 に無い API を使う | API の版の記載で判断した（7.0 では動かしていない） | 要る版を 7.4 に上げ、各 script の `#requires` と説明書を揃えた。動かして確かめたのは 7.7.1 だけ |
+| P2 大小文字だけが違う 2 つの root が混ざる | 大小文字を区別させた directory で確かめた | 入口の file を、対応を書く root の下から読む。OS ではなく file の有無で決める（2 巡目で改めた） |
+| P2 PowerShell 7.0 に無い API を使う | API の版の記載で判断した（7.0 では動かしていない） | 要る版を 7.4 に上げ、各 script の `#requires` と説明書を揃えた。手元で動かしたのは 7.7.1 だけ（レビューの側は 7.4.19 で一部を動かした） |
 
 読み手の変更は、pin の file を手で書いた人にも当たる。版 1 でも、未知の key が重複する file は読めない pin になる。pin の file を使わない人の挙動は変わらない。
+
+### 外部実装レビュー 2 巡目（head `cee791ea`）
+
+2 件とも採用した。1 巡目の直しの穴で、凍結した条件の意味と合否は変えていない。足した test は、直す前の道具で落ちる事を確かめた。
+
+| 指摘 | 直し方 |
+|---|---|
+| P2 入口の file が在る事からは、2 つの root が同じ所だと言えない（入口だけが写された途中のミラー） | 綴りが大小文字まで同じ時だけ、同じ root とする。同じ所を違う綴りで指した時も拒むので、CI の設定で揃える |
+| P2 BOM つきの UTF-8 の不正な bytes を置き換えて読み、壊れた pin を上書きする | `StreamReader` と `File.ReadAllText` は、BOM を見つけると置き換える読みに変わる。書き手と `ContentPinFile` の両方で、BOM から選んだ文字コードを厳しく復号する。一覧 `tests/broken-pin-bytes.json` を両方の test が使う |
+| （自分で見つけた）PowerShell の `-ceq` は、表示されない文字だけが違う名前を同じとする | 未知の key を `source` と読んで手書きの entry を消しえた。名前の比較を ordinal にした |
 
 ### 確かめていない事
 
