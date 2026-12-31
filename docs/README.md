@@ -53,6 +53,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
 
+表外の program には `OSM_REFACTOR_PROGRAM.md` も含む。状態は表の下の「OSM のリファクタ」に記す。
+
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
 | `HLOD_PROGRAM.md` | 観測した問題→最小代替比較→条件付き aggregate pilot の必要性判断 | いいえ。PR #91 は文書修正 A3 のみ。Gate 0 / 1 で pilot なしの終了も可能。`HLOD_RESIDENT_PILOT.md` は未承認候補で、必要性が残った場合だけ新 A1 / A2 / A3 を行う。owner は root、期限は 2027-01-31 または置換 revision（改訂は S-9 再設計の D-9 の裁定の後） |
