@@ -3,14 +3,14 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: A。revision 6（A3 統合案。外部計画レビューを反映）。未凍結。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: A。revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
-- 引継ぎ票: 次は owner の凍結判断。§1〜§5 を読む。owner の凍結判断まで Phase B に入らない。凍結前の実測として `all-full` の build 1 回と Play だけを行った（§4.1）。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない（影響は §4.3 に提案として書く）
+- 引継ぎ票: 次担当 B。§1〜§5 を読む。**owner が開始を承認するまで Phase B に入らない。** 開始の時に、全回帰ゲートの範囲と費用を owner に諮る。base の後に develop へ入った PR #401 は、取得の入口（`ContentAcquireBatch`）と pin の書き手（`ContentPinFile`）を足した。B は base を新しくする前に、この 2 つも §4.2 の名前の分け方に従うかを確かめ、責務マップの変更が要れば Phase A へ戻す。凍結前の実測として `all-full` の build 1 回と Play だけを行った（§4.1）。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない（影響は §4.3 に提案として書く）
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -209,7 +209,7 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 - **D-1 利用範囲の外を読もうとした時: 警告だけで読ませる（owner 裁定 2026-12-31）。** 範囲外で古い内容と新しい内容が混ざることを許す。範囲内の root が揃わない場合には当てない（§2.3）。
 - **D-2 その警告を出す範囲: 古い内容になる root だけ（owner 裁定 2026-12-31。[PR #403 の記録](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#issuecomment-8241773791)による）。** 計画が「範囲外で編集が当たった」と挙げた root を読む時に 1 回警告する。範囲外でも内容が正しい root には出さない。
 - **D-3 凍結前の実測の費用: 行う（owner 裁定 2026-12-31）。** 実施済み（§4.1）。
-- 残る未決事項は無い。残るのは owner の凍結の判断だけである。
+- 残る未決事項は無い。
 
 ## 3. 責務マップ（SU-1）
 
@@ -323,7 +323,8 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 | P10 | 待った後の供給の比べ直しを外す | AC9 | `PlayEntryAcquisitionTransactionTests.SupplyChangedWhileAcquiring_Refuses` |
 | P11 | 入口が、計画の返した使えない理由を見ない | AC5 | `PlayEntryOverlayTests.AliasedBase_UnusableReasons_RefuseBeforePlay` |
 
-- 全回帰ゲート: SU-1 は製品経路を変えるので流す想定。範囲と費用は凍結前に owner に諮る
+- テストの書き方: P2 のテストは、条件 3 を実際に評価する処理を通す。`PlayEntryOverlayTests` は用意済みの計画の結果を渡せるので、拒否の理由をテスト側で作って渡すと P2 の誤りを見逃す。P11 は入口だけを見るテストで、P2 と区別する（外部計画レビューの再確認の注意点）
+- 全回帰ゲート: SU-1 は製品経路を変えるので流す想定。範囲と費用は Phase B の開始の時に owner に諮る
 - offline .NET の証拠: なし（対象の型は EditMode の assembly にある）。15 分以上の実行: なしの見込み（`all-full` の batch は初回の import 込みで約 13 分）
 - 機械検査: `docs-audit`、`contract-audit`
 
@@ -389,6 +390,7 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 - AC6 の組が runtime 既定値の取り違えを見逃す: 主値と既定値の両方が違う組に替え、patch を P5 と P6 に分けた。
 - patch と反例の対応が曖昧: 赤になるテストの名前を patch ごとに固定し、AC3 に EditMode の証拠を足した。
 - 再レビューの要否: 足した条件は計画の結果に理由を 1 種類足すだけで、責務・公開面の数・骨格は変わらない。A2 の再実施は求めない。
+- [再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#pullrequestreview-6569921260)（対象 `00a90931`）: 3 件とも解消、凍結を阻む新しい指摘なし。
 
 ## 6. Phase B 実装結果
 
