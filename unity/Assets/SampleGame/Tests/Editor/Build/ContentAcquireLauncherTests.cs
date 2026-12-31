@@ -303,6 +303,21 @@ namespace SampleGame.Tests.Editor.Build
             StringAssert.Contains("Play (Built) uses rev-1", ContentAcquireLauncher.Describe(last));
         }
 
+        [Test]
+        public void Describe_AliasedSupply_CallsTheRevisionACandidate()
+        {
+            var outcome = new ContentAcquireOutcome { state = "Acquired", runPurpose = "narrow", contentSet = "wide", playRevision = "rev-1" };
+            var text = ContentAcquireLauncher.Describe(outcome);
+            StringAssert.Contains("Play candidate (Built + local edits, narrow on the shared build wide): rev-1", text);
+            StringAssert.Contains("checked when you press Play", text);
+            StringAssert.DoesNotContain("uses rev-1", text);
+            outcome.playRevision = "";
+            StringAssert.Contains("uses nothing", ContentAcquireLauncher.Describe(outcome));
+            outcome.contentSet = "narrow";
+            outcome.playRevision = "rev-1";
+            StringAssert.Contains("Play (Built) uses rev-1", ContentAcquireLauncher.Describe(outcome));
+        }
+
         // HANDOFF CONTENT_CACHE_LOCK の AC10（1 つの entry の形）: 取得が成功してから完了の処理で選択の根を宣言するまでの間、取得した entry は
         // 保持で守られ、宣言の呼び出しが返った後に、宣言の状態（書けた・記録が読めない・例外）に依らず保持を返す。
         [TestCase("Written", TestName = "AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_Written")]

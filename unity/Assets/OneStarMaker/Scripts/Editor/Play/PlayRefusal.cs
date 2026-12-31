@@ -102,6 +102,7 @@ namespace OneStarMaker.Editor.Play
         RecoveryUnavailable,
         SharedBuildUnusable,
         SharedBuildDivided,
+        SharedBuildNotInstalled,
     }
 
     internal enum PlayRefusalTier { Blocking, NonBlocking }
@@ -381,6 +382,7 @@ namespace OneStarMaker.Editor.Play
             PlayRefusalCode.RecoveryUnavailable => "Read the current Play record and choose an available recovery.",
             PlayRefusalCode.SharedBuildUnusable => "Update the shared build or your checkout so that they match, or select Source to play the current saved Scene content.",
             PlayRefusalCode.SharedBuildDivided => "Publish the shared build as one content directory, or select Source to play the current saved Scene content.",
+            PlayRefusalCode.SharedBuildNotInstalled => "Fix the reported acquisition or origin problem and press Play again to acquire the shared build, or select Source to play the current saved Scene content.",
             _ => throw new ArgumentOutOfRangeException(nameof(code), code, null),
         };
     }

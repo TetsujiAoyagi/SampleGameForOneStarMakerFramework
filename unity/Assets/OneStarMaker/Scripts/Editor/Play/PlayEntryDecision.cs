@@ -308,13 +308,15 @@ namespace OneStarMaker.Editor.Play
             }
 
             // 経路 Built と混成。候補が無くても Source へ黙って切り替えない（利用者の選んだ経路を入口が変えない）。
+            // 別名の共有ビルドを使う時は検証 Play の build を案内しない。作るのは利用目的の名前の revision で、次の押下も同じ共有ビルドを探すので使われない。
             if (facts.Candidate == null)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
-                    PlayRefusal.Create(facts.CandidateAcquisitionRunning ? PlayRefusalCode.AcquisitionRunning : PlayRefusalCode.NoCompatibleCandidate,
+                    PlayRefusal.Create(facts.CandidateAcquisitionRunning ? PlayRefusalCode.AcquisitionRunning
+                            : facts.IsAliasedSupply ? PlayRefusalCode.SharedBuildNotInstalled : PlayRefusalCode.NoCompatibleCandidate,
                         "No verified installed content for '" + facts.RunPurpose + "'" +
                         (facts.IsAliasedSupply ? " (shared build '" + facts.Supply + "')." : ".") +
                         (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure) + SharedBuildsHint(facts), facts.CandidateFailure),
-                    Directory, recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
+                    Directory, recovery: facts.IsAliasedSupply ? PlayEntryRecovery.SwitchToSource : PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
 
             // 別名の供給が単位に分けた revision の時は base に使わない。候補なしにすると、入口が無駄な取得を始め、直らない回復を案内する。
             if (facts.IsAliasedSupply && facts.Candidate.Form == ContentRevisionForm.Units)
@@ -444,9 +446,11 @@ namespace OneStarMaker.Editor.Play
                 acquisition.startKind + "). " + AcquisitionStopNotice, noCandidate.EffectiveMode, null, false, noCandidate.Recovery,
                 noCandidate.Warnings, "", null).WithAcquisition(acquisition);
 
-        /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。</summary>
+        /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。
+        /// 検証 Play の build で直らない候補なし（別名の共有ビルド）では、次の操作の文もその build を挙げない物にする。</summary>
         internal static PlayEntryPlan AcquisitionRefused(PlayEntryPlan noCandidate, PlayRefusal refusal) =>
-            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule, PlayRefusal.Create(PlayRefusalCode.AcquisitionRefused,
+            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule, PlayRefusal.Create(
+                noCandidate.Recovery.HasFlag(PlayEntryRecovery.VerifyPlayBuild) ? PlayRefusalCode.AcquisitionRefused : PlayRefusalCode.SharedBuildNotInstalled,
                 noCandidate.Reason + " Content acquisition could not start: " + refusal.Reason, refusal.Reason),
                 noCandidate.EffectiveMode, recovery: noCandidate.Recovery, warnings: noCandidate.Warnings)
                 .WithAcquisition(new PlayEntryRecord.Acquisition

@@ -978,8 +978,14 @@ namespace OneStarMaker.Editor.Play
                           + "; bytes from " + Or(outcome.bytesOrigin, "none (already installed)") + ")");
             lines.AddRange(outcome.attempts.Select(x => "  " + x.stage + " " + x.origin + ": " + x.outcome + (x.reason.Length == 0 ? "" : " — " + x.reason)));
             if (outcome.state != "Rejected")
-                lines.Add("Play (" + (outcome.runPurpose.Length == 0 || outcome.contentSet.Length == 0 || outcome.runPurpose == outcome.contentSet ? "Built"
-                    : "Built + local edits, " + outcome.runPurpose + " on the shared build " + outcome.contentSet) + ") uses " + Or(outcome.playRevision, "nothing") + ". " + outcome.playReason);
+            {
+                var aliased = outcome.runPurpose.Length != 0 && outcome.contentSet.Length != 0 && outcome.runPurpose != outcome.contentSet;
+                var route = aliased ? "Built + local edits, " + outcome.runPurpose + " on the shared build " + outcome.contentSet : "Built";
+                // 別名の共有ビルドを base に使えるかは、Play の時の計画が決める。取得の時点では候補としか言えない。
+                lines.Add((aliased && outcome.playRevision.Length != 0
+                    ? "Play candidate (" + route + "): " + outcome.playRevision + ". Whether it can be used is checked when you press Play. "
+                    : "Play (" + route + ") uses " + Or(outcome.playRevision, "nothing") + ". ") + outcome.playReason);
+            }
             lines.AddRange(outcome.warnings.Select(x => "Warning: " + x));
             lines.AddRange(outcome.diagnostics.Select(x => "Diagnostic: " + x));
             return string.Join("\n", lines);
