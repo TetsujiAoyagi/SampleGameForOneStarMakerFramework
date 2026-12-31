@@ -3,7 +3,7 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: A3 統合案 revision 2。未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- status: A3 統合案 revision 3。未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
 - implementation head commit: 未固定
 - 次は外部計画レビュー。全節と [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md) を読む。引継ぎ commit は PR 本文で指定。外部計画レビュー・事前確認・owner 凍結前に Phase B に入らない。
@@ -37,7 +37,17 @@ Windows、Unity 6000.6.9f1、StandaloneWindows64-Player 向けの同じプロジ
 
 **作業内容を壊さない条件。** base を読み取り専用とし、共有先・作業ファイル・.meta・開いている Scene の構成を開始前後で照合する。未保存なら自動保存や破棄をせず中止。比較対象外の script、Packages、設定の不一致、削除や未取得を区別できない状態、依存記録の欠落は理由を出して中止する。成功・取消・失敗の全てで、既存の登録と編集を残す。編集一覧、共有先へのコピー、ビルド手順の手入力を求めない。
 
-**E の合否。** OSM を導入していない既存の小規模ゲームの複製を使い、通常の起動とローダーの挙動を導入前に記録。提供側の A・B は T を直接参照、C は独立。利用側の別 Library で T だけを赤から青へ変更する。Play 中の A・B の値は青、取得元は上書き、C は共有版の識別値かつ base 由来。C のローカルコピーを読んでも合格しないよう、登録した層・解決元 identity と実ロード値の両方を記録する。全体を作り直しての代用は禁止。停止し、同じ編集で再 Play して A・B が青のまま、再利用判定が成立してビルド呼出 0 回であることも確認。続いて停止、編集の取消、再 Play で A・B は赤、全件 base、上書き生成なし。通常モードも導入前と同じ。各停止後の登録数と所有 handle は開始前に戻り、他者の登録は残る。別 revision の上書き混入、破損、ビルド失敗時は理由と対象を出し、古い版で成功表示せずゲーム開始前に止める。直して再試行できること。
+### E の実証先と測定条件（実行前に固定）
+
+対象は Unity Technologies の [Bagel Game](https://github.com/Unity-Technologies/BagelGame/tree/5d0348bfa013f3c76299dd582c90a7549f66abce) のリポジトリ直下、commit `5d0348bfa013f3c76299dd582c90a7549f66abce`、`Assets/Scenes/Main.unity`。Unity 6 系の小規模なゲームで、既存の選択画面が複数のモデルを扱い、同じ Play で編集版と共有版の両方を確認できる。旧版の Unity を使う Boat Attack より移行の幅が小さく、Megacity Metro のネットワークや ECS の条件を初回に持ち込まずに済む。
+
+1. **導入前の確認**　[ライセンス](https://github.com/Unity-Technologies/BagelGame/blob/5d0348bfa013f3c76299dd582c90a7549f66abce/LICENSE) に従い、別の作業領域で Git LFS の実体を取得する。原本は 6000.3.9f1。複製を 6000.6.9f1 に移行し、BuildSystem 導入前に Main から選択・ゲーム開始・停止・再開を確認する。移行差分と Packages の解決版を記録し、同じ移行結果と接続差分から提供側と利用側を作る。Library は共有しない。移行や通常 Play が成立しない場合は E を保留し、別作品・別版への変更は計画改訂で行う。
+2. **実ゲームの確認**　`Assets/Game/Bagels/BagelTypes/` 配下の `Sesame/BagelTypeSesame.asset`、`PoppySeed/BagelTypePoppySeed.asset`、`Everything/BagelTypeEverything.asset` を順に A、B、C とする。導入時に [BagelSelectionRoom](https://github.com/Unity-Technologies/BagelGame/blob/5d0348bfa013f3c76299dd582c90a7549f66abce/Assets/Game/States/B05_BagelSelection/BagelSelectionRoom.cs) の初期化前に、ロードした 3 件を元の順で実行時専用の collection に渡す。共有モードで元の Scene の直接参照に逃げない。利用側で A の displayName だけを Sesame から Sesame-local に変え、選択操作でゲーム状態に渡った値と取得元を照合する。上書きは A だけ、B・C は base。専用の空 Scene でロードできただけでは不合格。
+3. **共有依存の確認**　名前を戻し、両側に同じ試験用 Texture フィールドを BagelType に追加した別の固定構成で base を作り直す。A・B だけに同じ赤い Texture T を割り当てる。利用側で T だけを青に変更し、下記の判定を行う。この参照は試験用に追加したもので、原作の依存として報告しない。
+
+**負荷測定は別集計。** 上記の機能確認を通した構成で、追加の試験用 root を用いる。RGBA32、非圧縮、mipmap なし、最大サイズを各辺以上に設定し、実 import 寸法を記録する。1 root で 1024・4096・8192 四方、1024 四方で直接参照する root を 1・10・100 件に変える。各系列で無関係な root を残し、同一条件の全体ビルドと上書き、変更なしの再 Play を比較する。Architecture 18 の区間別時間・容量に加え、同一機材で初回と反復 3 回の各値・中央値（反復分）を記録。上限超過・失敗も残す。原作規模での速度や大規模ゲーム全体の性能には一般化しない。実行費用は E の凍結前に別途見積もる。
+
+**E の合否。** 提供側の A・B は T を直接参照、C は独立。利用側の別 Library で T だけを赤から青へ変更する。Play 中の A・B の値は青、取得元は上書き、C は共有版の識別値かつ base 由来。C のローカルコピーを読んでも合格しないよう、登録した層・解決元 identity と実ロード値の両方を記録する。全体を作り直しての代用は禁止。停止し、同じ編集で再 Play して A・B が青のまま、再利用判定が成立してビルド呼出 0 回であることも確認。続いて停止、編集の取消、再 Play で A・B は赤、全件 base、上書き生成なし。通常モードも導入前と同じ。各停止後の登録数と所有 handle は開始前に戻り、他者の登録は残る。別 revision の上書き混入、破損、ビルド失敗時は理由と対象を出し、古い版で成功表示せずゲーム開始前に止める。直して再試行できること。
 
 ### 最初の変更 X6a の問い
 
@@ -96,7 +106,7 @@ SceneResourceMap がなくても、ホストが指定した root から既存の
 - 代替構成担当（A0 のみ、a19fd03dda3674d4e774f8fbfd99abc48dccdef5195c26e978563d8db757e7c0）。**採用**　親までの再生成、判定不能時の中止、Play ごとの所有、停止時の回収、既存ホスト維持。**不採用**　単独経路にも IAssetManagement を必須とする案は U-B の独立性を失う。U-C の接続には残す。
 - アーキテクチャ担当（固定 A1、edfb6570f54b2c134f1fd811f9620e89a0b82960fe903e60cdb0e64ec9a602f4）。**採用**　U-A の依存回復を先行し、U-B は DLL ごとの既存 friend を明示。非列挙の欠損は後続 B、provider 名は固定値で検査、動作確認は対象外。目的の変更なし。P の条件を変えたため凍結前に同観点で再確認する。
 
-外部計画レビュー未実施。凍結前に初回対応範囲（§2）、P 再分類と実行結果、検証費用を提示する。凍結後の決定記録なし。
+revision 3 で依頼者の要望により E の対象と比較条件を事前指定した。上記 A2 は revision 2 の入力に対するもの。目的と X6a の条件は維持し、E の接続と測定の実行可能性は E 凍結前に再レビューする。外部計画レビュー未実施。凍結前に初回対応範囲（§2）、P 再分類と実行結果、検証費用を提示する。凍結後の決定記録なし。
 
 ## 6. Phase B 実装結果
 
