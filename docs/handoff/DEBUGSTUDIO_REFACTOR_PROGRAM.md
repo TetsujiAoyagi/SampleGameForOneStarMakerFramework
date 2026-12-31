@@ -5,7 +5,7 @@
 ## 0. この計画の扱い
 
 - type: program
-- status: A0 revision 1（構成案）。[DS-R0 の計画](DEBUGSTUDIO_REFACTOR_R0.md) だけを今回の審査対象とする。後続は個別の計画と着手判断を要する。
+- status: A0 revision 2（構成案）。[DS-R0 の計画](DEBUGSTUDIO_REFACTOR_R0.md) だけを今回の審査対象とする。後続は個別の計画と着手判断を要する。
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -83,6 +83,8 @@
 | 表示・出力（R1、R5、R6） | 同じ入力を使い、表示順、選択、保持、明示出力、保存ファイルへの記録を移設前後で比較する。Telemetry は `TelemetryWindowViewModelTests`、`TelemetryExportServiceTests`、`TelemetryPersistenceServiceTests` から始める。保存は画面の選択に依存させない |
 | 起動・終了（R1 後半、R4〜R6） | `AutoListenTests`、`CliReadServiceTests`、`ControlLifetimeTests` から始める。通常起動と自動待受、再接続、保存中の終了、購読解除に失敗した場合を分ける。利用者に接続先の再指定や保存の再開を求めない |
 | ドックと表示資源（R3〜R6） | `ShellCompositionTests` と `ShellLayoutPersistenceTests` の 6 枠の保証を App の組合せに残す。Shell 単体には件数を変える検査を置く。Windows で別 assembly の辞書とテンプレートが実際に解決できるかも見る |
+
+**R4 で確認し、R6 で再確認する終了時の競合。** 手動接続中、CLI の送信が `TransportCommandSender` → `TrackPending` → `CommandStore.Changed` → Commands の `Dispatcher.Invoke` と進むと、UI の応答を待つ。同時に通常 Close が UI で同期解放を始めると、CLI 側の受付処理の終了を待って進まない可能性がある。静的に見つけた未実測の経路であり、解放中の例外を扱う検査では確認できない。Windows で送信と Close を重ね、待ちを外から検出できる制限時間を決めて、双方の終了と購読解除を観測する。自動待受の非同期終了と区別する。
 
 これらは検査の起点。実行した結果と未確認の範囲は各スライスに記録する。R7 はプロジェクト定義と実際の参照から依存を取得し、開発者に同じ機能一覧を別途入力させない。
 

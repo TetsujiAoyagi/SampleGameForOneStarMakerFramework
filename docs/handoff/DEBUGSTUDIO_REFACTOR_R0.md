@@ -5,7 +5,7 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: Phase A 作業中。A3 統合案 revision 1、未凍結
+- status: Phase A 作業中。A3 統合案 revision 2、未凍結
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -14,7 +14,7 @@
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A snapshot / B result / evidence bundle: 未生成。受渡しが必要になったらローカルの各担当が既存の非公開引継ぎ先で次担当へ案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は Phase A の外部計画レビューと統合。PR の引き継ぐ commit で本書と全体計画を確認し、阻害指摘を解消して対象 revision を owner の凍結判断に出す。固定版の照合に失敗したら止める。Cloud で読取り可能。Unity 起動、通信先への接続、資格情報は不要。凍結承認までは B に進まない。
+- 引継ぎ票: 次は Phase A の統合担当。外部計画レビューの修正差分を確認後、PR 状態欄に結果を記録し、owner に revision 2 の凍結判断を求める。固定版の照合に失敗したら止める。Cloud で読取り可能。Unity 起動、通信先への接続、資格情報は不要。凍結承認までは B に進まない。
 
 ## 1. 目的と範囲
 
@@ -50,7 +50,7 @@
 |---|---|---|---|
 | 1 | I1 | 現況案内から全 7 製品の直接参照、5 テストの対象環境、Linux の対象外、内部型の例へ戻れる | App が Contracts を直接参照と書く、または transport を無条件に Core に移せると書く |
 | 2 | I1・I2 | 6 ID を定義、一覧、表示、既定配置、XML 復元の順に照合できる。接続バーと 2 枠の埋込み表示を含む | 6 枠を 6 個の独立した UserControl と扱う。欠けた ID でも保存配置を復元すると書く |
-| 3 | I1・I2 | 手動と自動待受で、受信・保存・CLI、切断とリセット、Close の責任と失敗時の継続範囲を追える | Store の全消去を切断時と書く。Session VM を一般の購読解除だけと書く |
+| 3 | I1・I2 | 手動と自動待受で、受信から保存までの 2 段の同期通知と例外時の到達点、CLI、切断とリセット、Close の責任を追える | Store 更新に成功すれば必ず保存されると書く。切断と接続開始を同一視する。Session VM の最終解放を落とす |
 | 4 | S1・I1 | §3 の 3 型と既存テスト、移設で影響する利用先を追える。現在の検査と不足する検査を分ける | clone の既存テストだけで通知・リセット・WPF 結合も確認済みとする |
 | 5 | S2・I2 | 既存データの別表示を 1 例当て、現状の変更と提案の変更を区別。禁止した参照を必要とせず、終了と復元の担当も決まる。新しい表示が受信や保持値を変え得る場合は移設の前提から外す | 新 VM を Shell で型判定する、または同期通知の失敗や保持値の書換えを見落とす |
 | 6 | I3 | §4 の許可した文書だけが変わり、現況案内は追跡中の実体へリンクし、文書・契約の監査でエラーなし | 新規 csproj、試作用 XAML、未来の API を現行として公開 |
@@ -99,6 +99,15 @@
 5. 存在するものを AutoListen → CLI 受付 → Log 保存 → Telemetry 保存 → MainWindow VM の順に処理。`OrderedAsyncDisposable` は失敗後も残りを試す。メイン VM は Commands、Telemetry、LogViewer、Hierarchy、Inspector の購読解除を順に試み、Session VM が購読を外して SessionService と transport を破棄する。最後に所有する HTTP クライアントの解放を試みる。
 6. `CommandWindowViewModel` の DispatcherTimer と CLI 側のタイムアウトが同じ CommandService に期限切れの処理を頼む。VM の破棄でタイマーが止まるため、非表示にするだけで破棄してはならない。一方 `LogViewerView` は DataContext の交替時に旧 VM と表示列への購読を張り替える。
 
+### 画面への通知と自動保存の順序
+
+`CreateMainWindow` は最初に `CreateShellComposition` を呼ぶ。この中で [SessionService](../../tools/DebugStudio/src/DebugStudio.App/Core/Services/SessionService.cs) が router を購読し、[SessionWindowViewModel](../../tools/DebugStudio/src/DebugStudio.App/Features/Session/SessionWindowViewModel.cs) が SessionService を購読する。その後に Log / Telemetry の保存サービスがそれぞれ router を購読する。初期化が成功した場合も次の 2 箇所を通る。
+
+1. Store が追加中に `Changed` を同期通知する。ここから例外が出れば、router はその記録の受信イベントを配信するところまで進まない。
+2. 追加が正常に戻っても、router の `LogReceived` / `TelemetryReceived` は先に SessionService の `ForwardLogReceived` / `ForwardTelemetryReceived` を通る。Session VM の `PostToUi` が UI 上で直接、他スレッドなら `Dispatcher.Invoke` で履歴を更新する。この更新から例外が戻ると、同じイベントの後続の保存サービスはその記録をキューに入れられない。
+
+Store の通知だけを変えても保存が独立するとは言えない。キューへの到達とファイルへの書込みも別の観測である。
+
 ### R1 に渡す最小単位
 
 `App/Core/Stores/` の [TelemetryStore](../../tools/DebugStudio/src/DebugStudio.App/Core/Stores/TelemetryStore.cs)、`TelemetryStoreSnapshot`、`TelemetryRetainedSnapshot`。3 型から見た外部の製品型は Contracts.Protocol に閉じている。App が 1 インスタンスを構築し、router、reset、Telemetry VM、明示出力、Elastic で共有する。自動保存はこの保持列を読み出さず、router のイベントを購読する。保持の契機を View の生存に結び付けない。
@@ -133,7 +142,7 @@
 ## 5. テストとレビュー計画
 
 - 起点は `tools/DebugStudio` 下の `git ls-files '*.csproj' '*.sln' '*.slnf'` と `git grep -n -E 'ProjectReference|UseWPF|TargetFramework|InternalsVisibleTo'`。AC1 は solution の所属と照合し、XML の出現回数をプロジェクト数と見なさない。
-- AC2〜4 は §3 の各名で定義と呼出元を逆引きし、XAML と code-behind も読む。`ShellCompositionTests` の固定 6 枠・非公開フィールドの検査、`ShellLayoutPersistenceTests` の欠落 / 未知 ID、`ControlLifetimeTests` の失敗後の継続、Store の既存検査の主張と限界を確認する。テストを読んだことを実行済みとしない。
+- AC2〜4 は §3 の各名で定義と呼出元を逆引きし、XAML と code-behind も読む。AC3 は Log と Telemetry の双方で、構築順、同期通知の順、途中で例外が戻ったときに後続の保存が呼ばれるかを照合する。`ShellCompositionTests` の固定 6 枠・非公開フィールドの検査、`ShellLayoutPersistenceTests` の欠落 / 未知 ID、`ControlLifetimeTests` の失敗後の継続、Store の既存検査の主張と限界を確認する。テストを読んだことを実行済みとしない。
 - AC5 は上の追加例を現行と提案の双方に当てる。AC6 はリポジトリ直下で `git diff --name-status <base> <head>`、`git diff --check <base> <head>`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef <base>`。base は §0、head は判定対象。部分取得で全体監査の成功を宣言しない。
 - 判定必須は固定版での AC1〜6 の照合すべて。B と別セッションの判定担当が該当箇所と不一致を条件別に記録する。機械検査は完全な checkout で実施する。正式な証拠の保存・取得は対応済み Windows のローカル担当が同一 PC・同一ユーザーの承認済み Artifact Storage で stage し、別セッションで fetch と閲覧を確認する。成立しない場合は未完了。Cloud 単体で判定まで完了とは扱わない。
 - 新規ロジック、判定用 .NET / Unity テストと filter、CI 代用、操作・目視・未知経路、高コスト証拠、照合 script、誤り patch、15 分以上の実行はなし。全回帰ゲートは流さない。発見 C と判定 C を分離し、C' は normal のため省略。B でツール直下の README を追加すると [Windows CI](../../.github/workflows/debugstudio.yml) のパスに該当する。自動実行と R0 の判定を区別する。
@@ -155,7 +164,16 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 
 構造担当が同じ固定 base で修正箇所を再確認した（記録欄を除く。統合案の SHA-256 は本文 `da155e019a883010f289262a49a6312df7c558275db8e2322ee7cb15550b64f4`、上位計画 `a1c6f2cb9c89783994908d6187291c051a89d5a055560f655cbf7fd7b6098db3`）。阻害指摘は解消。追加の指摘を採用し、Store 単体で分かる Reset の効果と App で分かる呼出し順を分けた。
 
-案内は PR と 2 文書間のリンクに絞り、共通の文書索引は変更対象から外した。既存の設計・保証は変わらず、構造の再審査は不要。目的と利用者の文言は維持した。外部計画レビューと owner による凍結は未実施。
+案内は PR と 2 文書間のリンクに絞り、共通の文書索引は変更対象から外した。既存の設計・保証は変わらず、構造の再審査は不要。目的と利用者の文言は維持した。owner による凍結は未実施。
+
+### 5.2 外部計画レビューと revision 2 の採否
+
+起草・A2 に関わっていない OpenAI GPT-6（Codex）の別セッションが [PR #411 の初版](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/commit/8412844475cb05971ac2b17fa42afcd88b9bf517) の 2 文書全体と基準版を静的に照合。同系列によるレビューであり、実機確認は含まない。
+
+- I1・I2 / AC3 の阻害指摘を採用。Store の通知後にも既存の Session 画面が自動保存より前に呼ばれる。§3 に 2 段目を追記し、AC3 と §5 に確認対象を明記した。現行の順序を正しく説明するための修正。目的と利用者は同一のため目的レビューのやり直しは不要。
+- 通常 Close と CLI 送信の相互待ちの可能性は、実測していない既存の動作に関する指摘。終了経路の変更を担う R4 の確認へ送り、R6 でも再確認する。R0 に製品修正は加えない。
+
+同じ A2 構造担当が §0 の固定 base と改訂案（本文 SHA-256 `11fa6da294c073f62b600407a1c22b8905d7f53c65e15971c2e4721a77fb31ad`、上位計画 `82e7311dbe4f14b54c2c32f069d79a07e8674cd8e89ba61ecf7ee023fbddc792`）を照合し、AC3、同期通知と終了競合の修正箇所を再確認した。阻害指摘なし。
 
 ## 6. Phase B
 
