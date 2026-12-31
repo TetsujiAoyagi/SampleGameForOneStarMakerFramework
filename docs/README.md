@@ -51,7 +51,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
+**次の表には program を5件掲載する。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`、`OSM_FOLDER_LAYOUT_PROGRAM.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
