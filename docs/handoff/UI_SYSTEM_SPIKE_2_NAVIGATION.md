@@ -3,141 +3,244 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 下書き。計画 1 の結果で改稿してから着手する（§5）。問いは初稿の時点の見込みで、判定の規則はまだ書いていない。
+- status: 実行中（2026-12-31 に owner が着手を承認。§5）。計画 1 の結果で書き直し、この版の commit を run の前の固定とする。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。「計画 n §m」は、地図 §0 の表に在る各計画の文書の節を指す。
-- 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。
+- 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。engine の source は UnityCsReference `6000.6.9f1` の `Modules/UIElements/Core/` を `UITK/` と書く。
 - スライス: UI-SP-2
-- 先行: 計画 1（Scene を足す手順、開いた側の形）。計画 3 とは互いに依存しない（地図 §2.3）。
-- branch: 計画は `claude/trusting-dirac-rlxouq`。実行は計画ごとの branch（地図 §6.1）。
-- 調査の base: `c5bed560`（`develop` の head、2026-12-30）
-- risk: `research`
+- 先行: 計画 1（完了。残す code は PR #399 で `develop` に入った）。計画 3 は行っていない。
+- branch: `spike/ui-sp-2-navigation`。base は `9fee36b1`（`origin/develop` の head、2026-12-31）
+- implementation head commit: 未着手
+- risk: 問いの判定は `research`。`develop` に入れる code は `normal`（地図 §7.6）
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
 - harvest to: 結果は、地図 §7.1 の答えの材料と、地図 §7.4（Navigation の決め方）の入力になる。確定した規約は Architecture の 06 章・05 章へ（地図 §0）。その後に本書を `git rm` する。
 - 文書にモデル・製品の担当割当を書かない。
 - 引継ぎ票:
-  - 次の Phase・役割: HC-1 で owner がこの計画へ進むと決めた後、実行の担当が §5 の改稿を行う。
+  - 次の Phase・役割: 実行の担当。
+  - 引き継ぐ commit: run の前の固定の commit（この改稿を commit した物）。
+  - 読む範囲: `AGENTS.md`、osm-workflow の Phase B・動作確認の指定文書、osm-unity-editor、Harness README の停止規則、本文の全部、地図 §4・§5.4・§6・§7.3〜§7.6、計画 1 §3.4・§7。
+  - 次の作業: §4.1 の段 A から。
   - 必要な権限: Unity Editor に届く環境。
-  - 停止規則: 改稿で書く停止条件と、地図 §6.3 の G-1〜G-9。
-  - 引き渡さないもの: 着手。汎用の Navigation を作る許可。Framework を変える許可。
+  - 停止規則: §3.4 と、地図 §6.3 の G-1〜G-9。
+  - 引き渡さないもの: 汎用の Navigation を作る許可。Framework を `develop` で変える許可。owner の承認の無いマージ。
 
 ## 1. この計画が答える事
 
 - **答える判断:** (1) 画面の遷移（進む、戻る、切り替える、全体を閉じる）は、Scene の親子と規約で足りるか。独立した Navigation の概念が Framework に要るか。(2) どの単位を Scene にし、どの単位を View の中の要素にするか。
-- **目的:** 根から子メニューへ進む、戻る、切り替える、全体を閉じる、を作り、Navigation の責務を Scene の親子でどこまで表せるかを見る。
-- **仮説（地図 §4）:** H-1、H-2、H-5（親メニュー。ここで判定する）、H-10（場面 3、4、5）、H-11（メニューの追加、遷移先の変更）。H-12 は、focus と覆いの分の材料を出す。
-- **依頼の対応:** 3.2（階層のあるメニュー）、5.1（Scene と UI の寿命）、5.2（Navigation）、5.6 の場面 3・4・5、依頼 §6 の「メニューを足す」「遷移先を変える」。
-- **作る物:** 地図 §5.2 の構成のうち、ItemMenu（枠だけ）、EquipmentMenu（Scene の形）、StatusMenu（panel の形）。詳細の画面は計画 4 が作る。
-- **この計画だけで残る物:** Scene の形と panel の形の、手数と振る舞いの比較。Game が書いた guard、復元、「覆われている」の管理の数（地図 §7.4 の判断の材料）。
+- **仮説（地図 §4）:** H-1、H-2、H-5（ここで判定する）、H-10（場面 3、4、5）、H-11（メニューの追加、遷移先の変更）。H-12 は、focus と覆いの分の材料を出す。
+- **作る物:** 根に項目の list を足し、そこから 3 つの子へ進む。`EquipmentMenu`（Scene の形）、`ItemMenu`（Scene の形。枠だけ）、`StatusMenu`（根の View の中の panel の形）。子は、見出し、「戻る」、「メニューを閉じる」、隣の子へ移るボタンだけを持つ。詳細の画面は計画 4 が作る。
+- **この計画だけで残る物:** Scene の形と panel の形の、手数と振る舞いの比較。Game が書いた guard、復元、「覆われている」の管理の数。
 
-## 2. 論点と代替案: Navigation
+### 1.1 計画 1 の結果で変えた事
 
-**状態の区別（依頼 5.2）と、今ある読み口。**
+| 計画 1 で分かった事 | この計画での扱い |
+|---|---|
+| Scene を足す手数と規模は、owner が受容した | Scene の形を 2 つのまま作る。1 つに減らさない |
+| Editor の既定の経路 Source なら、Scene を足しても content の build は要らない（計画 1 §7.1） | 観測は Source で行う。Full build は行わない |
+| 生成が、無関係の約 454 file に空の `_attachedAssets: []` を付ける | 直す PR のマージを、Scene を足す前（段 B の前）に確かめる。まだなら待つ。**Scene を足さない段 A は、この件を待たずに進められる** |
+| 入場の途中の Escape は無視する仕様になった。成り立つ理由は「その間はどこにも focus が無い」事である | 階層では、この理由が成り立たない。子の入場の途中は、親のボタンに focus が残る。何もしないと、**Escape は親に届いてメニュー全体が閉じ、Enter はもう一度進む**〔推論〕。親を覆う処理（§2.2）で、同じ仕様に揃える |
+| 余白の click で focus が外れると、Escape が効かない | 同じ事が、子を閉じた後にも起きる。focus の在った要素が消え、戻す口は Framework に無い（調査記録 §2.2）。戻す処理を作り、Q4 で見る。子の画面にも `menu-backdrop` が要る |
+| 余白の click の後、Tab ではボタンへ移らなかった | **観測の方法の問題だった見込み。** §2.3。OS の key で測り直してから、直すかを決める（Q11） |
+| 入力の停止は、開いた側が根の `WhenEnded` まで持つ | 子の開閉では戻らないはずである。Q4 で必ず確かめる |
 
-| 状態 | 今ある読み口 | 無い物 |
-|---|---|---|
-| 存在している | 個体が生きている（`IScenes.Find`、`ISceneInstance.WhenEnded`） | — |
-| 表示されている | `UICommon` に登録されている（`GetUIView`）。隠す口が無いので、Framework の上では「存在 = 表示」になる | 隠している状態 |
-| 操作できる | 個体の `IsAvailable`（Ready に達していて、閉じ始めていない）まで | 一番上に居るか、focus を持っているか |
-| 遷移中 | 個体の `HasReachedReady`・`IsClosing`、Runner の `IsTransitioning`、`Transitions.IsBusy`（`Switch` と `GoBack` だけ） | 素の `Add` / `Remove` をまたぐ、1 つの「遷移中」の印 |
-| 戻り先 | 重ねる形では親（`ISceneInstance.Parent`）。置換の形では `History`（Director に 1 本） | メニューの中だけの履歴 |
-| 破棄予定 | `IsClosing` | — |
+## 2. 論点と設計の出発点
 
-```mermaid
-stateDiagram-v2
-    state "開いている途中" as Opening
-    state "操作できる" as Active
-    state "覆われている（子が上に居る）" as Covered
-    state "閉じている途中" as Closing
-    [*] --> Opening: AddChild
-    Opening --> Active: ViewIn が済み Stable
-    Active --> Covered: 子を開いた
-    Covered --> Active: 子が終わった
-    Active --> Closing: Remove
-    Covered --> Closing: 自分か祖先の Remove
-    Opening --> Closing: Remove
-    Closing --> [*]: 終わった
-```
-
-「覆われている」は、Framework に読み口が無い状態である。Game が自分で持つ事になる。
-
-**作り方の代替案。**
+### 2.1 Navigation の作り方
 
 | | NV-1: 重ねる（出発点） | NV-2: 置き換える | NV-3: View の中の stack |
 |---|---|---|---|
-| 口 | `AddChild` / `Remove(Self)` | `Transitions.Switch` / `GoBack` | Game の code（FE-3 の向き） |
+| 口 | `AddChild` / `Remove(Self)` | `Transitions.Switch` / `GoBack` | Game の code |
 | 進む・戻る | 子を開く・子が自分を閉じる。親は生きたまま | 前の画面を外して次を出す。戻るは名前への復帰で、状態は戻らない | panel の表示の切り替え |
-| 全体を閉じる | 根の `Remove` 1 回 | 根の `Remove` 1 回 | 根の `Remove` 1 回 |
-| 履歴 | 木そのもの（持たない） | Director に 1 本、最大 8 件。**アプリの遷移（Title → Home → InGame）と共有になる** | Game が持つ |
+| 履歴 | 木そのもの | Director に 1 本、最大 8 件。アプリの遷移（Title → Home → InGame）と共有になる | Game が持つ |
 | 重なった要求 | 調停が無い。Game が落とす | `Rejected(Busy)` | Game が落とす |
-| 状態の復元 | 親が生きているので残る | Game が保存して戻す | 残る |
-| 見込み | 依頼 3.2 と 3.5 に合う | メニューの中の遷移には合わない見込み（履歴の共有と、状態が消える事）。UI-SP-2 が読みを 1 回確かめて、記録する | S-C の panel の部分で使う |
+| 使う所 | `EquipmentMenu`、`ItemMenu` | 作らない。Q9 で読みと小さな test だけ | `StatusMenu` |
 
-**責務の置き場（出発点）。**
+**責務の置き場（出発点）。** 根に寄せ、子には「自分を閉じる」と「根に頼む」しか持たせない。
 
-| 責務 | 出発点 | 比べる相手 |
+| 責務 | 置き場 |
+|---|---|
+| 根を開く、ゲームの入力を止めて戻す | `InGameMenuInput`（計画 1 のまま。変えない見込み） |
+| 進む（Scene の形） | 根の Scene が `AddChild(Self, 子)` |
+| 戻る | 子が `Remove(Self)`。1 つの個体につき 1 回まで（計画 1 の `InGameMenuViewModel` と同じ形） |
+| 切り替える、全体を閉じる | 子が、`ParentScene` の service（根の Scene が実装する小さな interface）に頼む。根が実行する |
+| 遷移中の要求を落とす | 根の 1 か所。「今の子」が在る間は、新しい要求を通さない |
+| 「今の子」 | 根が 1 つだけ持つ。Scene の形なら個体の参照で、`WhenEnded` で消す。panel の形なら、開いている印を持つ |
+| 選択 | 根の ViewModel。最後に開いた子の項目 |
+
+汎用の Navigation System は作らない。上の責務が何か所に、どれだけ同じ形で現れたかを数え、要るかどうかは UI-SP-6 が地図 §7.4 で判断する。
+
+### 2.2 親を「覆う」
+
+**engine の読み（〔確認〕は source の行、繋げた結論は〔推論〕）。**
+
+- Tab の順は、panel の全体の要素から作る（`UITK/VisualElementFocusRing.cs:250-302`）。矢印の移動も、panel の全体を探す（`UITK/GameObjects/NavigateFocusRing.cs:75-91`、`:127-135`）。Modal ごとの区切りは無い。Blocker は pointer しか遮らない。だから、何もしなければ focus は親のボタンへ移る。
+- 要素を `SetEnabled(false)` にすると、その下の focus は外れ（`UITK/VisualElement.cs:1559-1571`）、Tab と矢印の候補から外れ（同 `:351`、`NavigateFocusRing.cs:196-208`）、決定と取り消しも届かない（`UITK/Events/NavigationEvents.cs:188-189`）。pointer も効かない。
+
+**出発点。** 根は、子を開く要求を出す時に、自分の `menu-panel` と `menu-backdrop` を無効にする。子の `WhenEnded` で有効に戻し、選択の項目へ focus を置く。1 つの操作で、二重の決定、Escape の誤配、focus の移動を全部止める。形は、計画 1 の入力の停止と同じ「開いた側が持ち、相手の `WhenEnded` で戻す」である（H-12 の材料）。
+
+- 無効にすると、既定の style で薄く見える見込みである。その見え方でよいかは HC-2 で見る。
+- 要求が拒否・例外・ロードの失敗で終わった時も、同じ所で戻す。
+- 閉じ始めた根では戻さない。
+
+### 2.3 余白の click の後の Tab
+
+計画 1 の試行は、Input System に key の状態を積む方法だった。Escape・Enter・矢印は `InputSystemUIInputModule` を通るので届く。**Tab だけは経路が違い、OS から来る key の event を `PanelEventHandler` が読んで作る**（`com.unity.ugui` の `Runtime/UGUI/EventSystem/UIElements/PanelEventHandler.cs:323-363`〔確認〕）。合成では、この event ができない。余白を押す前の Tab を試した対照も無い。だから、計画 1 の「Tab ではボタンへ移らない」は、製品の振る舞いの証拠になっていない。
+
+source の読みでは、余白（`tabindex = -1`）からの Tab は、木の順で次のボタンへ移る（`VisualElementFocusRing.cs:415-424`、`:476-496`）。
+
+そこで、先に直さず、OS の key で測り直す。判定と、その後の扱いは Q11 に書いた。
+
+### 2.4 メニューの間、時間を止めるか（owner の決定: 止めない。T-1）
+
+今は、飛行の入力だけが止まり、player はその場で止まる。後ろでは、世界の streaming、VFX、カメラの追従、HUD の更新が続く。
+
+| 案 | 起きる事 | 要る事 | この計画への影響 |
+|---|---|---|---|
+| **T-1: 止めない（今のまま。推奨）** | 上のとおり。敵や制限時間が無いので、開いている間に player が損をする事は、今は無い | 無し | 無し |
+| T-2: VFX だけ止める（`Gameplay` Layer の pause） | VFX は止まるが、streaming、カメラ、HUD は動く。半分だけ止まった絵になる | 開いた側に、止める・戻すの対を 1 つ足す（小さい） | 確認が 1 項目増える |
+| T-3: 世界をまとめて止める | メニューだけが動く。ゲームとしていちばん自然 | 止める仕組みが無い。UI と世界の時計を分ける設計が先に要る（地図 §7.3 の分類 6。Framework の別の `slice`） | 待つなら、この計画は止まる。待たずに T-1 で進めても、後で足す場所は開いた側の 1 か所なので、階層の作り直しは要らない見込み〔推論〕 |
+| `Time.timeScale = 0` | メニューの入場も退場も終わらず、閉じられなくなる | — | 選べない（計画 1 §3.5） |
+
+推奨は T-1 で進め、敵や制限時間など「止まらないと困る物」を足す時に T-3 を始める事である。
+
+## 3. 問いと判定の規則（run の前に固定）
+
+### 3.1 問い
+
+| # | 問い | 成立 | 不成立 | 記録する物（合否にしない） |
+|---|---|---|---|---|
+| Q1 | 3 つの子へ進み、戻れるか | 3 つとも、keyboard だけと mouse だけの両方で、進む → 子が操作できる → 戻る → 根が操作できる、に達する。Scene の形は、`osm.scenes` の木で根の子として現れて消える。戻った後に子の View と Blocker が残らない | どれか 1 つが達しない。残った物が在る | 所要。メニューを足す手数（Scene の形 2 回、panel の形 1 回。地図 §6.6） |
+| Q2 | 子が開いている間、親は見えるか、pointer で押せるか。tab 型を Scene の形で作れるか | 合否にしない（事実の確認） | — | 親のボタンの位置の click を誰が受けたか。tab 型に要る物の読み |
+| Q3 | 背面の遮断。**(a)** 親を覆う処理なしで、Blocker と初期 focus だけで足りるか（H-5 の判定）。**(b)** §2.2 の覆いで足りるか | 先に、子が無い時に、親のボタンが keyboard で操作できる事を確かめる。そのうえで、子が開いている間に矢印 4 方向・Tab・Enter・Escape を与え、focus が親へ移らず、決定と取り消しが親に届かない。子の入場の途中も同じ。(a) と (b) を別々に判定する | 1 つでも親へ移るか届く | 移った時の key と順。(a) は観測の後に残さない |
+| Q4 | 子を閉じて親に戻った時、元のとおりに続けられるか | 子の終わり方（ボタン、Escape）× 子の形（Scene、panel）の全部で、次が成り立つ。**飛行の入力がまだ止まっている**（W と mouse の横の移動で、位置も向きも変わらない。`InputEnabled` は偽、Action Map は UI）。focus が、開いた項目に在る。mouse に触らずに、次の Escape で根が閉じ、その後に飛行の入力と元の lock が 1 回だけ戻る | どれか 1 つが成り立たない | 復元のために Game が書いた物。子の消滅から focus が戻るまでの時間 |
+| Q5 | 子の間を切り替えられるか | Scene → Scene、Scene → panel、panel → Scene の 3 通りで、前の子が終わった後に次が開く。子が同時に 2 つ在る時間が無い。戻ると、最後に開いた項目に focus が在る | 2 つが同時に在る。次が開かない。根が覆われたまま残る | 切り替えの間に根だけが見える時間。順の code の行数 |
+| Q6 | 子から、メニュー全体を閉じられるか | Scene の形と panel の形の両方で、子 → 根の順に終わり、View・Blocker が残らず、飛行の入力と lock が 1 回だけ戻る。次の `M` で開ける | 残る物が在る。戻らない。途中で親が操作できる時間が在る | 退場の合計の時間 |
+| Q7 | 遷移中の要求で、最終状態は §3.2 のとおりか | 全部の場面が期待に収束する（test）。連打は Play でも見る | 1 つでも収束しない | guard を書いた場所の数。落とさなかった時に Scene System がする事 |
+| Q8 | 子の Slide を、3 つの作り方で作った時の手数と見た目 | 合否にしない（比較） | — | 作り方ごとの file と行、終わりを待つ方法、途中で閉じた時に見た目が跳ぶか、どの時計で動くか、test で時間を進められるか |
+| Q9 | `Switch` / `GoBack` をメニューの中で使うと何が起きるか | 合否にしない（読みと test 1 本） | — | 履歴の共有、親子の制約 |
+| Q10 | 規則を 1 回変える。遷移中の要求を「捨てる」から「最後の 1 つを通す」へ | 合否にしない。変えて、記録し、元に戻す | — | 触った場所。変えるために知っている必要が在った事 |
+| Q11 | 余白を click した後も、keyboard で続けられるか | 根、Scene の形の子、panel の形の子のそれぞれで、余白・枠・見出しを click した後に、Escape が **1 段だけ** 戻し、矢印と Enter でボタンを決定できる。Tab は下の表 | Escape が効かないか、2 段戻る。ボタンへ移れない | click の後の focus の要素。画面ごとに書いた物の数 |
+
+**Q11 の Tab。** OS の key で、余白を押す前（対照）と押した後を試す。
+
+| 押す前 | 押した後 | 判定と扱い |
 |---|---|---|
-| Open / Close（根） | InGame の側が `AddChild`。根が `Remove(Self)` | — |
-| Push（進む） | 親の Scene が `AddChild(Self, 子)` | 根が全部を開く形。`AddChild` は直接の子しか受けないので、木を平らにする事になり、詳細の寿命が一覧に結ばれなくなる |
-| Pop / Back | 子が `Remove(Self)`（ConfirmDialog と同じ） | 親が `Remove(子)` |
-| CloseAll | 根の service（例: `CloseMenu()`）を、子が祖先からたどって呼ぶ | 子が根の個体を直接 `Remove` する |
-| 遷移の履歴 | 持たない（木が履歴） | 根が list を持つ |
-| 選択の復元、focus | 各 View が「最後に focus した要素」を覚え、子の `WhenEnded` で戻す。回避の code として数える（N-4） | Framework が退場の時に戻す |
-| 入力の排他 | ゲームと UI の間は開いた側。UI の上下は Blocker（pointer）と Game（focus） | `InputManager` の map の切替（計画 1 §2） |
-| 遷移中の要求 | 各 Scene が handler の入口で落とす（`IsAvailable` と、自分が出した子の要求が進行中かどうか） | 根の 1 か所が落とす |
+| 移る | 移る | 成立。何も直さない。計画 1 §7.9 の記述を直す |
+| 移る | 移らない | 不成立。余白が focus を受けた時に、最後に focus の在ったボタンへ返す処理を足し、もう一度試す |
+| 移らない | — | 余白の問題ではない。判定不能とし、Tab がこの project で効かない事を owner に知らせる。矢印は効くので、作業は止めない |
 
-**汎用の Navigation System を作る事は、このスパイクでは決めない。** NV-1 で作り、Game が書いた guard・復元・「覆われている」の管理が、何か所に、どれだけ同じ形で現れたかを数える。独立した Navigation の概念が要るかどうかは、その数から UI-SP-6 が判断する（基準は 地図 §7.4）。
+担当が OS の key を送れない時は、HC-2 で owner が 1 回押す。それまで Tab は判定不能のままにする。
 
-## 3. スライス UI-SP-2 階層のあるメニューの遷移
+- **観測の上限**は、計画 1 §3.1 と同じ実時間 10 秒（要求ごと。切り替えと全体を閉じるは、1 つの要求と数える）。
+- 観測に失敗した時は `判定不能` とし、理由と、答えを得るのに要る物を書く。
+- Q3 (b)、Q4、Q6、Q7、Q11 の Escape が不成立のまま残る code は、`develop` に入れない。
 
-- **目的:** 根から子メニューへ進む、戻る、切り替える、全体を閉じる、を作り、Navigation の責務を Scene の親子でどこまで表せるかを見る。
-- **検証仮説:** H-1、H-2、H-5（親メニュー。ここで判定する）、H-10（場面 3、4、5）、H-11（メニューの追加、遷移先の変更）。H-12 は、focus と覆いの分の材料を出す。
-- **問い:**
-  1. 子メニュー 3 つ（Scene の形 2 つ、panel の形 1 つ）へ進み、戻れるか。
-  2. 子が開いている間、親は見えるか、pointer で押せるか（調査記録 §2.2 の推論の確認）。tab 型は作れるか。
-  3. 背面の遮断（H-5 の判定）。先に、親メニューのボタンが、子が無い時に、keyboard の focus と決定で操作できる事を確かめる。そのうえで、子の Modal が開いている間に、focus が親メニューへ移るか、決定が親に届くかの両方を見る。計画 1 は、HUD で観測できた範囲しか記録していない（HUD に操作できる要素が無い）。
-  4. 戻った時に、根の選択を元の項目へ戻せるか。Game は何を書いたか。
-  5. 同じ階層の切り替えを、どの順で書く事になるか。
-  6. 子から、メニュー全体を閉じられるか。
-  7. 遷移中に戻る、決定の連打、同時の要求で、最終状態は期待どおりか。guard を何か所に書いたか。
-  8. 子メニューの Slide を、3 つの作り方（USS の transition、既存の Fade で代える、Library への追加の試作）で作った時の手数と見た目。比べる軸に、「どの時計で動き、test から注入した時間で進められるか」を足す。USS の transition は実時間で動き、差し替える口は internal である（計画 1 §3.5）。入場の演出は、06 章の状態の 4 分類では Visual State で、Runner が統括する物である（`unity/Assets/Docs/Architecture/06-ui.md:406-426`）。USS に置く案は、その割当を変える提案として比べる。
-  9. `Switch` と `GoBack` をメニューの中で使うと何が起きるか（履歴の共有）。読みと小さな test だけで答える。
-  10. 規則を 1 回変える。遷移中の要求の扱いを、「捨てる」から「最後の 1 つを通す」に変え、触った場所と、変えるために知っている必要が在った事を記録する。1 回だけ行い、記録した後は元に戻す。合否にしない（地図 §7.3）。
-- **実装範囲:** ItemMenu（枠だけ。list は UI-SP-3a）、EquipmentMenu（Scene）、StatusMenu（panel）、根の項目の list、「戻る」の入力、遷移中の要求を落とす判定、選択の復元。
-- **対象外:** list、詳細、汎用の Navigation、履歴の仕組み。
-- **先行依存:** UI-SP-1。
-- **変更対象候補:** `InGameMenu/` の下の子の folder。SceneGraph と生成物。factory。根の Scene・View・ViewModel。
-- **Framework 変更の必要性:** 無い見込み。出うる不足は N-2、N-3、N-4、N-8、N-11。どれも回避を先に作り、台帳に書く。Slide の試作だけは、Framework の Library に file を 1 つ足す形になる（計画の branch の上だけ。地図 §2.5 の既定）。
-- **完了条件:** 問い 1〜9 に判定と証拠が在る。問い 10 の記録が在る。手数の表（メニューの追加 3 回、遷移先の変更 1 回）。「覆われている」と「遷移中」を Game が持った場所の数。下の物を止める・切り替える回避の code ごとに、台帳の「作用の形」（保持者、対象、寿命。地図 §6.2）。
-- **自動テスト:** Navigation の状態の遷移（進む → 戻る → 切り替える → 全体を閉じる）を Scene の木の test で。親子の終了の順。多重の Open / Close。遷移中の要求を落とす判定の単体。根の ViewModel（選択の保持）。
-- **Unity Editor 上での確認事項:** keyboard と mouse で全部の道を通る。focus の見え方。Slide の 3 案の見え方。
-- **人間による確認が必要な事項:** HC-2。
-- **想定リスク:** tab 型が作れない。focus が背面へ移る。画面を開くたびのロードの待ちが体感に出る。
-- **相対的な作業規模:** 中〜大（メニュー 3 つと、Slide の比較を含む）。
-- **次スライスへの引き継ぎ:** 子メニューを足す手順。Navigation の責務の置き場。focus の扱い。Scene の形と panel の形の比較の表。
-- **計画を変える条件:** H-2 が不成立（同じ形の code が 2 つ以上の画面に現れた）時は、UI-SP-4 の前に、SampleGame の中で根へ寄せる整理を 1 回だけ試す。Framework に Navigation を作る事はしない。H-1 が不成立（Scene の形が重すぎるか、作れない）時は、ItemDetail を panel の形で作るように UI-SP-4 を変える。tab 型が要ると owner が判断した時は、子メニューを panel の形へ移すかを owner に返す。
+### 3.2 期待する最終状態（Q7）
 
-## 4. 実行条件と人間の確認
+規則は「最初の 1 つを通し、終わるまで残りを捨てる」。望まない画面が後から出ない側が安全だからで、計画 1 の場面 2 と同じ向きである。
 
-- **環境、test の置き場、限定の run、証拠、記録の確認:** 計画 1 §5 と同じ。規則は地図 §6.4。filter は、改稿の時にこの節に書く。
-- **Editor での手順（見込み）:** 根から 3 つの子へ進んで戻る。子の間を切り替える。子から全体を閉じる。進んでいる途中で戻る。決定を連打する。keyboard だけで全部の道を通り、focus の位置を見る。Slide の 3 案を見比べる。
+| 場面 | 期待 |
+|---|---|
+| 子の入場の途中の Escape | 無視する（計画 1 の仕様）。子は開き、次の Escape で 1 段戻る。親もメニュー全体も閉じない |
+| 子の入場の途中に、子の「戻る」を click（地図 §6.5 の場面 3） | 子は終わり、根が操作できる。focus は開いた項目 |
+| 根の項目の連打（場面 4） | 子は 1 つだけ開く |
+| 根の違う項目を続けて決定（場面 5） | 最初の 1 つだけが開く |
+| 子の「戻る」の連打、「戻る」の直後に「メニューを閉じる」か切り替え | 最初の 1 つだけが効く |
+| 切り替えの途中の Escape・決定 | 捨てる。頼んだ子が開く |
+| 子を開く途中の失敗（ロードの失敗、拒否、例外） | 根が操作できる。focus は開いた項目。飛行の入力は止まったまま。もう一度開ける |
+| 子が開いている間に、根か InGame が終わる | 全部が終わる。根を操作できる状態に戻さない。InGame が終わる時は、入力も戻さない |
 
-**人間の確認 HC-2（計画の終わり）。** owner が Editor で、全部の道を keyboard と mouse で通る。
+### 3.3 計画を変える条件
+
+- H-2 が不成立（同じ形の code が 2 つ以上の画面に現れた）: 計画 4 の前に、SampleGame の中で根へ寄せる整理を 1 回だけ試す。Framework に Navigation を作らない。
+- H-1 が不成立（Scene の形が作れない）: 計画 4 の詳細の画面を panel の形へ変える。
+- owner が HC-2 で tab 型が要ると判断した: 子メニューを panel の形へ移すかを owner に返す。
+
+### 3.4 停止条件
+
+- Scene を足す前に、生成の副作用を直す PR が `develop` に入っていない。→ 段 A だけを進め、段 B の前で待つ（§5）。
+- 覆いか focus の復元が、Framework を変えないと作れない。→ 止めて、台帳に理由と最小の範囲を書く。
+- 製品の code が 1,500 行を超える見込みになった（§4.2 の見込みの約 2 倍。地図 §6.3 の G-7）。→ 止めて owner に返す。
+- 既存の不具合と確かめた物を見つけた。→ owner に知らせる。直すのは別の `slice` にする。
+- Unity の終了の stall に当たった。→ `tools/Harness/README.md` の停止規則に従う。
+
+## 4. 実行
+
+### 4.1 段と順
+
+| 段 | する事 | 答える問い |
+|---|---|---|
+| A（Scene を足さない） | 根の項目の list、`StatusMenu`（panel）、覆い、focus の復元、余白 | Q1・Q4・Q6・Q7・Q11 の panel の分 |
+| — | **生成の副作用を直す PR のマージを確かめる。** まだなら待つ（§5）。入っていれば `develop` を取り込む | — |
+| B | `EquipmentMenu`（Scene）。先に覆いを外した状態で Q3 (a) を観測し、覆いを入れて (b) を見る | Q1〜Q4、Q6、Q7、Q11 |
+| C | `ItemMenu`（Scene、枠だけ）と切り替え。2 回目の手数を数える | Q1、Q5、Q7 |
+| D | Slide の比較、規則を 1 回変える、`Switch` / `GoBack` | Q8〜Q10 |
+| E | 記録、照合、HC-2、`develop` に入れる版の整理 | — |
+
+段 D の Slide の 3 案は、USS の transition、既存の Fade + Scale で代える、Library への追加の試作、である。**Library の試作は Framework に公開の型を 1 つ足すので、この計画の branch の上だけに置き、記録の後に外す**（地図 §6.3 の G-1、G-2。この計画の確認を、G-2 の「足す前に知らせる」とする）。`develop` に入れる版の演出は、HC-2 で別の物が選ばれない限り、既存の Fade + Scale にする。USS の案は、transition の終わりの event が来ない時に `ViewOut` が戻らず、メニューを撤去できなくなる恐れが在る。取り消しと要素の取り外しでも終わる形にしてから Play する。
+
+### 4.2 実装の範囲
+
+| 触る物 | 中身 | 見込みの行数 |
+|---|---|---|
+| `SG/InGame/InGameSession/InGameMenu/`（既存 4 file） | 項目の list、panel、覆い、復元、根の service | 300 |
+| `InGameMenu/EquipmentMenu/`、`InGameMenu/ItemMenu/`（新規、各 4 file と Scene） | 計画 1 の画面と同じ構成 | 各 200〜240 |
+| Scene の定義と生成物、Addressables の group、`SG/DependOnAll/GameSceneFactory.cs` | 計画 1 §6 の表の 3〜8 行目と同じ場所 | 2 行と asset |
+| `SG/Tests/` | §4.3 | — |
+
+- 製品の code の見込みは約 750 行（根拠は、計画 1 の画面 1 つ 237 行）。
+- `InGameMenuInput.cs`・`FlyController.cs`・`PlayerScene.cs`・`.inputactions` は変えない見込みである。変える必要が出たら、理由を記録する。
+- 触らない物は、HUD、`IInGameSessionServices`、asmdef の参照（地図 §6.3 の G-8、G-9）。
+- 対象外は、Item の list、詳細、汎用の Navigation、履歴、gamepad の対応の完成。
+- 回避の code には印（`UI-SP 回避 N-2`、`N-4`、`N-11`）を付け、台帳に「作用の形」（保持者、対象、寿命）と合わせて書く。
+
+### 4.3 自動の test と限定の run
+
+| class（`SG/Tests/App/`、namespace は `OneStarMaker.Tests.SampleGame`） | 確かめる事 |
+|---|---|
+| `InGameMenuNavigationTests`（新） | 実物の `UICommon` と Scene の木の上で、Q1・Q4〜Q7 の道と §3.2 の全部の場面。親子の終わりの順。子の開閉の間、飛行の入力が止まったままで、根の終わりで 1 回だけ戻る事。覆いの間に、親のボタンが focus の候補に無い事 |
+| `InGameMenuViewModelTests`（既存に足す） | 選択の保持、要求を落とす判定、破棄の後 |
+| `InGameMenuSceneTests`、`InGameMenuInputTests`（既存） | 計画 1 の約束が残っている事。初期 focus の期待は、根の項目の list に合わせて変わりうる |
+| `GameSceneFactoryTests`（既存に足す） | factory の 2 行 |
+
+Scene を 2 つ足すと、`SampleGameBuildPurposesTests`（`spring-planner-whitebox` の 71 件 → 73 件の見込み）と `SampleGameUnitLayoutTests`（`InGameScene` に 2 項目の見込み）の期待が動く。差を確かめてから直す。
+
+```powershell
+pwsh -NoProfile -File tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filter '^(OneStarMaker\.Tests\.SampleGame\.(InGameMenu(Scene|Input|ViewModel|Navigation)Tests|GameSceneFactoryTests|ReferenceFlightWiringTests)|SampleGame\.Tests\.Editor\.Build\.SampleGame(UnitLayout|BuildPurposes)Tests)\.' -OutputRoot "$runRoot/editmode"
+```
+
+全回帰は流さない。`.inputactions` と Input System の code を変えないので、入力の offline test も流さない。push の時に `contract-audit` と `docs-audit` を流す。
+
+### 4.4 Editor での確認
+
+経路 Source で Play し、実際の入口（Title → Home → InGame）から入る。入力は、特に書かない限り Input System への合成でよい。Tab だけは OS の key を使う。
+
+1. keyboard だけ、mouse だけで、3 つの子へ進んで戻る（Q1）。戻るたびに、W と mouse の横の移動を与え、位置・向き・`InputEnabled`・Action Map・lock・focus の要素を記録する（Q4）。
+2. 子が開いている間に、矢印 4 方向・Tab・Enter・Escape と、親のボタンの位置の click を与える（Q2、Q3）。
+3. 根・Equipment・Status のそれぞれで、余白・枠・見出しを click し、Escape、矢印と Enter を試す（Q11）。
+4. 切り替えの 3 通りと、子から全体を閉じる 2 通り（Q5、Q6）。開く前の lock が有・無の両方で行う。
+5. 進む・戻る・Escape の連打（Q7）。Slide の 3 案（Q8）。
+
+**証拠。** Git 管理外の `artifacts/ui-sp-2/<run-id>/`（run-id の形、保存と取得の規則は計画 1 §5 と同じ。task は `ui-sp-2`）。`run.md`（SHA、経路、時刻、試行と file の対応）、`steps.md`（手数）、問いごとの観測の log、`editmode/`、Slide の録画か連続の画像。実装した担当とは別の担当が、§6 の結果と証拠を 1 回照合する。
+
+### 4.5 人間の確認 HC-2
+
+owner が Editor で、全部の道を自分の keyboard と mouse で通る。計画 1 から残っている「人の手の key での確認」と、Tab も、ここで見る。
 
 | 判断する事 | 材料 | この判断で決まる事 |
 |---|---|---|
-| 構成の向き（Scene の形と panel の形） | メニューを足した手数の表（3 回）、2 つの形の振る舞いの比較 | 計画 4 の詳細の画面の形。地図 §5 の候補の更新 |
-| drill-down で足りるか、tab 型が要るか | 問い 2 の結果、自分の操作 | tab 型が要るなら、子メニューを panel の形へ移すか |
-| 画面の遷移の自然さ、focus の違和感、演出の連続性 | 自分の操作、Slide の 3 案 | 演出の作り方の出発点（N-8） |
-| Navigation の code の量をどう見るか | guard、復元、「覆われている」の管理を書いた場所の数 | 規約で済ませるか、小さな追加か、独立した概念か（地図 §7.4） |
+| 構成の向き（Scene の形と panel の形） | 手数の表（3 回）、振る舞いの比較 | 計画 4 の詳細の画面の形 |
+| 進んで戻る形で足りるか、tab 型が要るか | Q2、自分の操作 | 子メニューを panel の形へ移すか |
+| 遷移の自然さ、focus、覆った親の見え方、演出 | 自分の操作、Slide の 3 案 | 演出の出発点（N-8） |
+| Navigation の code の量をどう見るか | guard・復元・覆いを書いた場所の数、Q10 の記録 | 規約で済ませるか、小さな追加か、独立した概念か（地図 §7.4） |
 
-## 5. 着手の前に改稿する事
+その後、地図 §7.6 の 4 つ（観測用の code と Framework の試作を外す、限定の test と主な道のやり直し、別の担当のコードレビュー、CI）を行い、**マージは owner が決める。**
 
-- 計画 1 の結果（Scene を足す手順と手数、開いた側の形、入力の route）で、§3 の実装範囲と規模を書き直す。
-- 計画 1 で「Scene の形が重い」と出た時は、Scene の形のメニューを 1 つに減らすか（EquipmentMenu を panel の形にする）を書く。
-- 計画 3 が先に済んでいる時は、一覧を根の View から ItemMenu の View へ移す作業を実装範囲に足し、移す手数を記録の対象にする。
-- 問いごとの判定の規則（成立、不成立、記録する物）、期待する最終状態（場面 3、4、5。地図 §6.5）、停止条件を書く。形は計画 1 §3 に合わせる。
-- 書いた物を commit してから、実装を始める（地図 §6.1）。
+## 5. 着手の前に owner に聞いた事と、答え（2026-12-31）
+
+1. この計画で実装に進んでよいか。→ **よい。`StatusMenu`（段 A）から始める。**
+2. メニューの間、時間を止めるか（§2.4）。→ **止めない（T-1）。**
+3. 生成の副作用を直す PR が、段 B の時点で入っていない時に、待つか、計画 1 と同じ後始末（差分がその 1 行だけの file を機械で選んで戻す）で進むか。→ **待つ。**2026-12-31 の時点で、該当する PR と remote の branch は見つからなかった。
 
 ## 6. 結果
 
-未記入。実行の後に、問いごとの観測と判定、残った事、台帳の行（地図 §6.2）、HC-2 の決定を書く。
+未記入。実行の後に、問いごとの観測と判定、手数の表、台帳の行（地図 §6.2）、確かめていない事、HC-2 の決定を書く。
