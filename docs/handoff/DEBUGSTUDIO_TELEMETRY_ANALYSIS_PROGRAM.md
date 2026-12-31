@@ -5,7 +5,7 @@
 ## 0. 計画の位置付け
 
 - type: program
-- status: A0 revision 1（提案、未凍結）。最初の [Scene 解放後の参照調査](DEBUGSTUDIO_SCENE_RETENTION.md) だけを個別の計画にした。採用と着手は分ける。
+- status: A0 revision 2（後続 3 件は提案）。最初の [Scene 解放後の参照調査](DEBUGSTUDIO_SCENE_RETENTION.md) は個別の計画で凍結した。
 - branch: `codex/debugstudio-telemetry-analysis-plan` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -28,6 +28,6 @@
 ## 2. Cloud で進める境界
 
 - 対象は .NET 8 の DebugStudio CLI とそのテスト。保存済みの正規化 NDJSON と、現行の export 型で作る小さな合成データを使う。既存の reader と入力規則を共用する。結果は機械からも読める JSON で返し、観測値と不明の理由を分ける。
-- 最初の実装と受け入れに Unity、Windows の GUI、個人のログ、常駐サーバーは要らない。Cloud でのテストには SDK と依存 package の復元、判定には固定した証拠の引渡しが必要。人の PC に暗黙に実行を回さない。
+- 最初の実装と受け入れは CLI のテストで行う。Cloud で実装と Linux 上の動作確認を行い、正式な判定は owner が承認した Windows 環境の別セッションで行う。証拠は同じ Windows 環境の Artifact Storage で保全する。担当、実行条件と受け渡しは [初回計画 §5](DEBUGSTUDIO_SCENE_RETENTION.md#5-テストとレビュー計画) に従う。
 - 必要な観測が記録に無ければ、その不足と再現例を残す。送信側の変更や新規採取は別の計画で扱う。Unity の実行時負荷、実ゲームでの発生率、常駐メモリへの効果はこの計画では測らない。
 - 公開するのは仕様・合成例・テスト。実ログ、個別の環境情報、判定の生データをリポジトリに置かない。外部へのログ送信や自動修正は加えない。
