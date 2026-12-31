@@ -8,7 +8,7 @@
 - status: `C`（Phase B 完了。発見 C と独立レビューの前）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
-- implementation head commit: cf72384233f3e05a0d6083b2f530c7e7d5519a8e
+- implementation head commit: 24ec5c0dedbe150d1386ecfd9ef8ad6371d28244
 - A3 凍結記録: owner が 2026-12-31 に revision 4 を凍結した。対象は commit `da33944de424e39101005ce4a0e8e28f40949c4b` の本文。根拠は、進行役の session での owner の明示の承認。承認は、§5 の実行（実機 2 本、限定 run、patch 7 本）の時間の上限の合計 90 分を含む
 - risk: `high`（依存の向き、起動時の配線、計測の契約に触れる）
 - owner: root（依頼者）
@@ -361,20 +361,20 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 ## 6. Phase B 実装結果
 
-2026-12-31。commit は計画どおり 2 つで、保持数の移動が `a1da4e09`、Scene の計測の切り離しが implementation head。§3 の責務の配置、口の形、依存は計画のまま。
+2026-12-31。commit は計画どおり 2 つで、保持数の移動が `a1da4e09`、Scene の計測の切り離しが `cf723842`。その後の修正 1 つを足した物が implementation head。§3 の責務の配置、口の形、依存は計画のまま。
 
 **計画との差（B 適応。契約と責務は変えない）**
 
 - `ContentSceneLoadProbe` の時計を省く constructor は、呼ぶ所が無くなったので消した。既定の時計は `ContentSceneLoadObserver` が渡す。`SceneTelemetryAssemblyBoundaryTests` の表では、その 1 行が `ContentSceneLoadObserver` の行に替わった。
 - probe の時刻を受け取る 3 つの overload も、使っていた偽の backend を引数なしの通知に変えたので消した。
-- test の行数は見込みより多い（`ContentSceneLoadObserverTests` 379、`ContentDirectorySessionTests.SceneLoadProbe` 532、`BeforeSceneLoadServiceStagingTests` 642）。途中の Off の 3 通りと対照、例外の 17 組を、計画の見方で書いた分。
+- test の行数は見込みより多い（`ContentSceneLoadObserverTests` 423、`ContentDirectorySessionTests.SceneLoadProbe` 532、`BeforeSceneLoadServiceStagingTests` 642）。途中の Off の 3 通りと対照、例外の 17 組を、計画の見方で書いた分と、例外の報告自体が失敗する 5 組（`LogFailureDoesNotChangeTheLoad`。AC6(b) の範囲で足した）。
 
 **検査（判定の証拠にはしない）**
 
 | 検査 | 結果 |
 |---|---|
-| T1（§5 の起点 filter に、判定必須テストで加える 4 件を足した物。描画あり） | 130 件が全て Passed。Unity は自然終了（終了コード 0）、起動の許可から終了まで約 1 分 11 秒。その前の 1 回は 129 件 Passed、1 件 Failed。落ちたのは `DurationIsFixedAtEnd` で、配列に件数の property の assert を使った test の書き方の誤り。製品の code は変えずに直した |
-| P 検査（`tools/unit-closure.ps1`） | 3 つの define とも成功。41 件、エラー 0、警告 2（変更の無い `MemoryBudgetConfig.cs` の CS0649） |
+| T1（§5 の判定必須テストの filter。描画あり） | implementation head の内容で 135 件が全て Passed。Unity は自然終了（終了コード 0）、起動の許可から終了まで約 1 分 11 秒。修正の前の `cf723842` の内容では 130 件が全て Passed |
+| P 検査（`tools/unit-closure.ps1`） | implementation head の内容で、3 つの define とも成功。41 件、エラー 0、警告 2（変更の無い `MemoryBudgetConfig.cs` の CS0649） |
 | P 検査の負の対照 | `#if UNITY_EDITOR` の中に OSM の参照を 1 つ戻すと、Editor だけが失敗し、Player の 2 つは成功した。package の DLL が無い時は検査せずに失敗した。戻した file は消した |
 | AC8 の検索 | `AssetTelemetry/` と `Bootstrap/` の外で 0 件。asmdef と `AssemblyInfo.cs` の差分 0。公開の型の公開 member は、`LoadContentSceneAsync` に `async` が付いただけで署名は同じ |
 | 起動処理の差分 | `AbstractApplicationInitializer.cs` は生成の 1 箇所だけ。保持数の登録とその位置は変えていない |
@@ -390,7 +390,15 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 ## 7. Phase C
 
-未着手
+発見 C・判定 C は未着手。
+
+### 外部実装レビュー
+
+PR のコメント（2026-12-31T18:24:29Z、読んだ head は `7ac60fd0`、静的なレビュー）。指摘 1 件、**採用**。
+
+- 指摘: 観測の例外の包みが、catch の中で `Debug.LogException` を直接呼ぶ。利用側が差し替えた `ILogHandler` が投げると外へ漏れ、`Ended` なら台帳に入った Scene の handle が呼出側へ届かない。取消と元の失敗も置き換わる。AC6(b)・I3 に反する。
+- 確認: `LogFailureDoesNotChangeTheLoad` の 5 組を先に書き、直す前の code で 5 組とも失敗した（成功・取消・元の失敗の全部が、報告の例外に置き換わった）。
+- 修正: 報告を 1 つの method にまとめ、報告の失敗はそこで止める。同じフォルダの `AssetManagement.PendingAssets.cs` と同じ形。5 組とも成功に変わった。
 
 ### 全回帰ゲート
 
