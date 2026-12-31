@@ -6,7 +6,7 @@ using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using UnityEngine;
 
-namespace OneStarMaker.Runtime.AssetManagement
+namespace OneStarMaker.Runtime.AssetTelemetry
 {
     internal static class AssetRetentionTelemetry
     {
