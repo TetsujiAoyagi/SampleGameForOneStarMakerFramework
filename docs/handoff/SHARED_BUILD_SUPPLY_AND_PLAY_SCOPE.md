@@ -3,7 +3,7 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正し、develop を取り込んだ。レビュー（発見 C・独立レビュー）は阻害 0 件で完了。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正し、develop を取り込んだ。レビュー（発見 C・独立レビュー）は阻害 0 件で完了、判定 C は GO。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9（develop の取り込みの後の base。B の時の base は 8ff9a8fe105f24da636689591a10b290bef15d7d）
 - implementation head commit: 69e5a8ad82d60dd59761478a90b1ceba2a80f8a7
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
@@ -11,10 +11,7 @@
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
 - owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
-- 引継ぎ票: 次担当 判定 C（実装・計画・レビュー・進行に関わっていない、新しい文脈の担当。実行と判断を兼ねてよい）。§0〜§8 と、`flow.md`・`phase-c.md`・`review-evidence.md`、`tools/Harness/README.md` の停止規則を読む。対象は implementation head の product と test で、実行の間 `unity/` を変えない（patch と実機の編集は、終わったら必ず元へ戻し `git status` で確かめる）
-  - 頼む実行: (1) 条件の test の限定 run（§5 の表の class と、取得・回収・上書き build の既存 class。描画なし）→ 無いと AC3〜AC9 が未確認。(2) patch P1〜P11 の run（1 本ずつ、名指しの test の class だけ）→ 無いと、その test が誤りを見つける事が未確認。名指しの test が赤になる事を、patch ごとに求め、赤の理由が言明どおり（P2 なら拒否の例外が出ない事）である事を XML の message で見る。(3) AC1〜AC3 の実機（§5 のとおり。all-full の build と publish を今の head で 1 回、空の cache から取得、編集なし、Spring だけの編集と再 Play、共有 Material の編集と再 Play、`all-full` への切り替え）→ 無いと AC1〜AC3・S1・S2 が未確認。動作確認の観測は使わず全部取り直す
-  - 費用: 各単位 15 分未満の見込み（実測: 限定 run 約 2 分、build と publish 約 5 分、1 回の Play 1〜2 分）。Unity の run は PC 全体で 1 本ずつなので、patch の file を書く作業や照合を run の間に進める
-  - 停止規則: 新しい種類の失敗、凍結した条件の意味を変えないと進めない事は、判定せずに進行役へ返す。owner は答えられない。PR・push・状態ブロックは進行役が行う。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) と `osm-v/su-M` に触らない
+- 引継ぎ票: 次担当 証拠の監査（実装にも判定にも関わっていない、新しい文脈の担当。所見を除いた固定の入力だけを読み、この HANDOFF と PR は読まない）。PASS なら、所見の突き合わせ、全回帰ゲート（全 EditMode、最終の head で 1 回）、Phase D。PR・push・状態ブロックは進行役が行う。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -465,9 +462,26 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 - 後続の入力: (1) 比べ直しの製品の配線（`PlayEntryInterceptor` が `ChooseSupplyAgain` を渡す所）を見る test が無い。(2) `SharedBuildUnusable` の拒否に、Source へ切り替えるボタンが無い（案内の文は在る）。(3) 窓の取得のボタンは利用目的の名前だけを出し、取得する共有ビルドの名前を出さない。(4) 明示の設定でそのまま通した Play でも、記録の共有ビルドの行が埋まる。(5) 条件 4 は主値と Full だけを見る（3 つ目の表現は今の宣言に無い）
 - 差し戻し 1 巡（製品の動作は変えていない）: `952157e6` は、`unresolved` の pin と batch の終了コード 0・`playRevision` の説明を code に合わせた（comment と §6 の 1 文）。`69e5a8ad` は、独立レビューの阻害 1 件（§8）を受けて、P2 の test を実際の planner から入口の拒否まで通した。その class の 18 件が成功し、条件 3 を外した版ではこの test の 2 case だけが赤になった（どちらも commit の前の working tree。判定 C の証拠にはしない）。修正差分は発見 C の担当も読み、阻害 0 件
 
-### 判定 C
+### 判定 C: GO
 
-未着手
+- 2026-12-31、対象 `0d5f2175`（implementation head `69e5a8ad` との差は HANDOFF だけ）。Claude Opus 5.6 の新しい文脈の担当が実行と判断を兼ねた（実装と同じ系列）。Windows PC 1 台、Unity 6000.6.9f1
+- 限定 run（65 class、描画なし、自然終了、787 秒）: 1115 件すべて成功。failed・skipped・Inconclusive 0。0 件の class なし。AC3〜AC9 の test を全部含む
+- patch P1〜P11: 11 本とも、名指しの test が言明どおりの理由で赤（compile error 0、Inconclusive 0、自然終了）。P1 だけ、同じ誤りで `SpringFull_IsNotChosenFor_SpringPlannerWhitebox` も赤
+
+| 実機の Play（利用目的） | 上書きの build | 作った root | 範囲外の通知 | Spring | Summer |
+|---|---|---|---|---|---|
+| AC1 編集なし（`spring-full`） | 0 回 | 0 | 0 | 元のまま | 元のまま |
+| AC2 `Prop_0` の高さ 6 → 30（`spring-full`） | 1 回、18.9 秒 | 2（`Spring_Cell_0_4`、保存が一緒に書いた `.asset` の `scene-resource-map`） | 0 | 高さ 30 | 元のまま |
+| AC2 再 Play | 0 回（再利用） | 0 | 0 | 高さ 30 | 元のまま |
+| AC2 Scene の file だけの編集（`spring-full`） | 1 回、12.6 秒 | 1 | 0 | 高さ 30 | 元のまま |
+| AC3 共有 Material を赤に（`spring-full`） | 1 回、22.2 秒 | 112 | 324（Summer 108 を含む） | 赤 | 元の色 |
+| AC3 再 Play | 0 回（再利用） | 0 | 324 | 赤 | 元の色 |
+| AC3 `all-full` へ切り替え | 1 回、33.0 秒 | 436 | 0 | 赤 | 赤 |
+
+- 空の cache から `all-full` を 1 回取得し、Play 中の取得は 7 回とも 0 回。cache の file は前後で同じ。起動の根は 7 回とも `all-full`。Error・Exception 0 件
+- 異常: `all-full` の publish の Unity が、結果の記録を書き終えた後に終わらず、既知の終了 stall と同じ見え方だったので止めた。publish の成立は、その前に書かれた記録と、取得した digest の一致、その後の Play で読んだ。止めた process の終了コードは使っていない
+- 確かめていない: 直接参照の Texture、別の PC からの取得、入口の窓の画面そのもの、主値や既定値が供給と違う組の実機（AC6 は EditMode の test）、比べ直しを製品が渡す配線（code の読みだけ）
+- 証拠: ローカル固定済み（未昇格）。取得案内は owner の手元の取得案内の置き場。tag `evidence/su1/1`（未 push）
 
 ### 全回帰ゲート
 
