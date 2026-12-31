@@ -122,7 +122,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | 形態 | 経路 | 状態 |
 |---|---|---|
-| U-A | `new AssetManagement()` → `LoadAssetAsync<T>(AssetKey, AssetOwner.Manual)` / `LoadSceneAsync` → `Release` / `ReleaseScene` / `ReleaseAll`（全て public） | 型は X2 を除き閉じている。実行時の確認は未実施 |
+| U-A | `new AssetManagement()` → `LoadAssetAsync<T>(AssetKey, AssetOwner.Manual)` / `LoadSceneAsync` → `Release` / `ReleaseScene` / `ReleaseAll`（全て public） | 型は X2 を除き閉じていた（2026-11-07）。その後に入った Scene の load の計測と保持数の採取で、AssetManagement の 4 ファイルが計測・更新の型を参照し、閉じなくなった。[ASSETMANAGEMENT_TELEMETRY_BOUNDARY](ASSETMANAGEMENT_TELEMETRY_BOUNDARY.md) で `Runtime/AssetTelemetry` へ出して閉じ直し、検査は `tools/unit-closure.ps1` に置いた。実行時の確認は未実施 |
 | U-B | 候補一式を用意 → `BuildContentCoordinator.Build` → Content Directory と `BuildContentRoot` → 実行時に `ContentDirectoryIndex` で読む / Distribution で install・検証 | X6 で入口が閉じている。また `ContentDirectoryIndex` と `InstalledRevisionVerifier` が internal なので、U-B の利用者が実行時に成果物を検証する public 経路も無い（X4 の 7 件と同じ型） |
 | U-C | 現在の OSM の経路（Bootstrap → session → `AssetManagement.InstallContentDirectory` → `LoadContent*Async`） | 動作中。SampleGame の `BuildContentDirectoryIntegrationTests` が生成から読み込みまでを通す |
 
@@ -145,7 +145,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | 観点 | 案 1 | 案 2 | 案 3 |
 |---|---|---|---|
-| U-A の型の閉包（G1） | 成立（P1 + 例外ファイル） | 成立 | 成立（AssetManagement + 共通契約） |
+| U-A の型の閉包（G1） | 成立（P1 + 例外ファイル） | 成立 | 成立（AssetManagement + 共通契約）。後に計測の追加で一度崩れ、回復した（§2.3） |
 | U-B の型の閉包（G1） | **不成立。** BuildSystem 本体が AssetManagement 全体を必須にする。しかも移設で `Distribution/` の 4 ファイル（`ContentCacheStore`、`ContentInstaller`、`ContentSourceAdvisor`、`InstalledRevisionVerifier`）と `ContentRevisionGate`・`RevisionProcessLease`・`PlayerContentConfiguration` に `using OneStarMaker.Runtime.AssetManagement` が新しく入り（ASSET_CYCLE §3 の表）、BuildSystem 本体 → AssetManagement の辺が `AssetType` 1 型から例外まで広がる | 成立 | 成立（BuildSystem 本体 + 共通契約。P2 + `AssetType.cs` が実質これ） |
 | 失敗契約の所有（G5） | AssetManagement が `RevisionBusy`・`PathInUse`・`DeletionInProgress`・`RevisionLockUnavailable` 等、配布側の 16 値全部を公開契約として持つ（AssetManagement が投げるのは 5 値） | 明確（各機能が自分の失敗を持つ） | 共通契約として明示的に共有。どちらの本体にも属さない |
 | 公開 API の変化 | public 2 型の namespace 変更（ソース・バイナリ互換を壊す。`Type.FullName` と `Exception.ToString()` も変わる） | public の例外型・enum の分割、既存の `catch` と code の assert（テスト 8 ファイル、`ContentRevisionGate`・Distribution の `catch` 5 箇所）の書き換え、BuildSystem 側 enum の追加 | **0**（folder の移動だけなら namespace も据え置ける。§6 D2） |
@@ -241,7 +241,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 ### 5.2 段階
 
 1. **段階 1（ASSET_CYCLE 改訂版の判定）:** U-A・U-B の P 検査がコンパイルに成功する（型の閉包、G1）。U-C は全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）と `pwsh tools/contract-audit.ps1`（G4）。挙動の不変は現行 AC3〜AC5（assertion・挙動・`.meta` GUID）を流用する。
-2. **段階 2（後続 X6 の判定）:** U-B の最小経路を EditMode テストで通す。テストは BuildSystem の public 型だけを使って、候補一式 → `BuildContentCoordinator.Build` → 生成物を BuildSystem の public 入口で読む、を行う。U-A は既存の `OneStarMaker.Tests.AssetManagement` のうち AssetManagement の public API だけを使うテストを U-A の最小経路の証拠として列挙する（新規テストが要るかは A1 で確かめる）。U-C は既存の `SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.cs`（生成 → 読み込み）。テスト asmdef は今は `OneStarMaker.Runtime` 全体を参照するので、テスト単独では閉包を示せない。閉包は段階 1 の P 検査、経路はテストで分担する。
+2. **段階 2（後続 X6 の判定）:** U-B の最小経路を EditMode テストで通す。テストは BuildSystem の public 型だけを使って、候補一式 → `BuildContentCoordinator.Build` → 生成物を BuildSystem の public 入口で読む、を行う。U-A は既存の `OneStarMaker.Tests.AssetManagement` のうち AssetManagement の public API だけを使うテストを U-A の最小経路の証拠として列挙する（新規テストが要るかは A1 で確かめる）。2026-12-31 の時点で、公開 API だけで load から解放までを通すテストは見つからない（`Tests/AssetManagement` は internal の constructor に偽の backend を渡す）。公開 API だけの経路の証拠は、単独のテスト assembly を作る段階 3 で初めて取れる。U-C は既存の `SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.cs`（生成 → 読み込み）。テスト asmdef は今は `OneStarMaker.Runtime` 全体を参照するので、テスト単独では閉包を示せない。閉包は段階 1 の P 検査、経路はテストで分担する。
 3. **段階 3（asmdef スライスの判定）:** U-A・U-B のそれぞれだけを参照するテスト asmdef（例: AssetManagement の asmdef だけを参照する EditMode テスト）が Unity でコンパイルされ、段階 2 の経路テストが通る。ここで P 検査の役割はコンパイラ（asmdef）へ移る。
 4. **段階 4（program の完了判定。「U-A / U-B を単独で使える」と宣言する唯一のゲート）:** U-A と U-B を**互いに隔離して**検証する。U-A 用のプロジェクトには AssetManagement、共通契約、許容する外部パッケージだけを入れ、BuildSystem と OSM 本体は入れない。U-B 用のプロジェクトには BuildSystem、共通契約、許容する外部パッケージだけを入れ、AssetManagement と OSM 本体は入れない。両方を同じプロジェクトに入れると相手への隠れた依存を見逃すので、別々のクリーンなプロジェクト（または導入内容を完全に作り直せる同等の隔離環境）を使う（コピーかローカル package でよい。UPM 化・別リポジトリ化・配布手段の確定は求めない）。それぞれで public API だけの最小ユースケースを通す。U-B は X7 を解消した後の、利用者が選んだ出力先で行う。あわせて U-C の非退行（全 EditMode 回帰）を示す。同じリポジトリの中の検査（段階 1〜3）では、Unity が暗黙に型を供給していないことまでは保証できないので、このゲートを段階 1〜3 で代用しない。
 

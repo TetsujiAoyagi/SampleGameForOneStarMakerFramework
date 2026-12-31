@@ -45,6 +45,7 @@ Assets/
 │   │   ├── AssetManagement/     … IAssetManagement, AddressableBackend, AssetResidentCache
 │   │   ├── AssetDescriptions/   … SceneAssetDescription, ScenePayload, LoadType
 │   │   ├── AssetBuildContracts/ … AssetType, ContentDirectoryException（AssetManagement と BuildSystem 本体の共通契約）
+│   │   ├── AssetTelemetry/      … ContentSceneLoadObserver, AssetRetentionSampler（AssetManagement を計測・更新につなぐ。参照するのは Bootstrap だけ）
 │   │   ├── ContentResolution/   … ContentRequest, ContentResolver, ContentRequestLoader（要求時解決の任意の層）、Directory/（登録した directory の供給元）
 │   │   ├── DebugSocketServices/ … DebugSocketService（ヒエラルキー/インスペクタ/コマンド）
 │   │   └── UpdateSystem/        … UpdateSystemHost, UpdaterDriver（ホスティング層）

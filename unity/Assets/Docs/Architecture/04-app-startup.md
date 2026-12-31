@@ -49,6 +49,8 @@ initializer に残るのは、3 フェーズの順序、派生クラス向けの
 
 AssetRetention sampler は SceneDirector を UpdateSystemHost に接続した後、初回 Scene のロード前に FrameworkServiceSet が登録する。
 
+content の Scene の load の計測は、BeforeSceneLoad が AssetManagement を作る時に `ContentSceneLoadObserver`（`Runtime/AssetTelemetry`）を constructor で渡して接続する。UICommon の Scene は SceneDirector より先に読まれるので、後から接続するとその行が欠ける。未接続は単独利用の正常な形で、警告は出ない。計測の水準は生成の後に決まるため、有効かは load ごとに読む。
+
 実際の派生クラスは [SampleGameのAppInitializer](../../SampleGame/DependOnAll/AppInitializer.cs)、共通順序は [AbstractApplicationInitializer](../../OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs) を参照する。3つのRuntimeInitializeOnLoadMethodから対応するBootstrap関数を呼ぶ。Editorのdirectory logical key、互換Addressables key、BS4のrequired file config / 動作確認の Player の graph metadataを同じアドレスとして扱わない。残存するEditor設定読取と旧Variant検証の不一致候補は§4.7 / §4.8に分けて示す。
 
 ## 4.3 リソース解放の保証
