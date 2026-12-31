@@ -155,7 +155,7 @@ namespace SampleGame.InGame
             var session = Self.Parent;
             if (actions == null || _flyer == null || session == null)
             {
-                _logger.ZLogError($"[UI-SP-1] menu input is not started actions={actions != null} flyer={_flyer != null} parent={session != null}");
+                _logger.ZLogError($"[InGameMenu] input is not started actions={actions != null} flyer={_flyer != null} parent={session != null}");
                 return;
             }
 
@@ -173,10 +173,9 @@ namespace SampleGame.InGame
                 throw;
             }
 
-            _flyer.SetMenuLogger(_logger);
             if (!_menuInput.TryRegister())
             {
-                _logger.ZLogError($"[UI-SP-1] menu input could not be registered to the update system");
+                _logger.ZLogError($"[InGameMenu] input could not be registered to the update system");
             }
         }
 

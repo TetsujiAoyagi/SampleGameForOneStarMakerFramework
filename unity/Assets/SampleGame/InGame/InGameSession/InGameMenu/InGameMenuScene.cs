@@ -5,7 +5,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.SceneSystem;
-using UnityEngine;
 using ZLogger;
 
 namespace SampleGame.InGame.Menu
@@ -49,7 +48,6 @@ namespace SampleGame.InGame.Menu
         /// <inheritdoc />
         protected override UniTask OnAfterUnLoadedImpl()
         {
-            // 退場の演出の間の操作も記録に残すので、撤去の始まりではなく終わりで外す。
             if (_view != null)
             {
                 _view.CloseInput -= HandleCloseInput;
@@ -61,14 +59,14 @@ namespace SampleGame.InGame.Menu
 
         private void HandleCloseInput(InGameMenuCloseRoute route, bool accepted)
         {
-            var by = route.ToString();
-            var frame = Time.frameCount;
-            _logger.ZLogInformation($"[UI-SP-1] menu close-input by={by} accepted={accepted} frame={frame} seq={Self.Sequence}");
-            if (accepted)
+            if (!accepted)
             {
-                // 名前ではなく自分の個体を外す（同じ名前の次の世代へ届かない）。失敗は Director がログする。
-                Scenes.Remove(Self);
+                return;
             }
+
+            _logger.ZLogInformation($"[InGameMenu] close requested by {route.ToString()} seq={Self.Sequence}");
+            // 名前ではなく自分の個体を外す（同じ名前の次の世代へ届かない）。失敗は Director がログする。
+            Scenes.Remove(Self);
         }
     }
 }

@@ -5,8 +5,6 @@ using Cysharp.Threading.Tasks;
 using SampleGame.InGame.Streaming;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using ZLogger;
-using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace SampleGame.InGame.Player
 {
@@ -32,7 +30,6 @@ namespace SampleGame.InGame.Player
         private bool _cursorLocked = true;
         private bool _menuSuspended;
         private int _menuResumeFrame = -1;
-        private ILogger? _menuLogger;
         private CancellationTokenSource? _teleportCts;
 
         /// <inheritdoc />
@@ -109,9 +106,6 @@ namespace SampleGame.InGame.Player
             SetCursorLocked(cursorLocked);
         }
 
-        /// <summary>Escape の作用をメニューの観測に残す。</summary>
-        internal void SetMenuLogger(ILogger? logger) => _menuLogger = logger;
-
         /// <summary>
         /// Escape で lock を切り替えてよいか。メニューが開いている間と、閉じて戻した frame の Escape はメニューの物である。
         /// Update の順序によらず、1 回の押下が「閉じる」と「lock の切替」の両方に効かないようにする。
@@ -149,16 +143,9 @@ namespace SampleGame.InGame.Player
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && ShouldToggleCursorOnEscape(Time.frameCount))
             {
-                var frame = Time.frameCount;
-                var toggle = ShouldToggleCursorOnEscape(frame);
-                if (toggle)
-                {
-                    SetCursorLocked(!_cursorLocked);
-                }
-
-                _menuLogger?.ZLogInformation($"[UI-SP-1] escape toggled={toggle} lock={_cursorLocked} frame={frame}");
+                SetCursorLocked(!_cursorLocked);
             }
 
             HandleDebugTeleport(keyboard);
