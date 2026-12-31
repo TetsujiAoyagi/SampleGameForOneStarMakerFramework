@@ -47,7 +47,7 @@ namespace SampleGame.InGame.Menu
                 panel.style.opacity = 0f;
             }
 
-            return new BehaviorRunner(panel, InterruptPolicy.Rewind);
+            return new BehaviorRunner(panel, InterruptPolicy.FromCurrent);
         }
 
         internal static UniTask EnterAsync(BehaviorRunner runner, CancellationToken ct) => Variant switch
