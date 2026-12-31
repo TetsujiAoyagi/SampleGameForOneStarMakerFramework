@@ -5,17 +5,17 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: 発見 C の構造・契約レビューで AC6 の変更範囲違反を確認。Phase B へ差し戻し
+- status: Phase B で AC6 の変更範囲違反を修正済み。発見 C の再確認待ち
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
-- implementation head commit: 2568375637cea7ae9474f2f83c15956b9052e7fc
+- implementation head commit: 88aebdb87b5304ff7627bd7d08136ca473ff7813
 - A3 凍結記録: 2026-12-31（JST）、owner（依頼者）がレビュー対応後の凍結を指示した。対象は revision 4。第 2 巡のレビュー対象 `3099a16b2edf8d6272c234c27db5aad13b0430b3` で前巡の 5 件が解消され、阻害指摘がないことを確認した。凍結版には §5.4 の R4 向け設計入力を含む。
 - risk: normal。R0 の変更は設計と現況の記述だけ。プロジェクト参照、コード、所有者を動かさない。
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
 - B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C の evidence bundle と取得案内は未生成。§5 に従い Windows のローカル担当が承認済み Artifact Storage で stage し、既存の非公開引継ぎ先で次担当に案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の Phase B 修正担当。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。§7 の AC6 の指摘を revision 4 の範囲内で修正し、機械検査の後に修正後の implementation head を固定して発見 C へ返す。凍結範囲の変更が必要になった場合は Phase A に戻す。文書の照合に Unity 起動、通信先への接続、資格情報は不要。構造・契約レビューの収束後、判定 C と正式な証拠の取得・閲覧確認は §5 の Windows ローカル担当が別セッションで行う。
+- 引継ぎ票: 次は DS-R0 の発見 C の再確認担当。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは §7 の AC6 の阻害指摘、§6 の「発見 C の AC6 指摘への修正」、`2568375637cea7ae9474f2f83c15956b9052e7fc` から implementation head までの修正差分。指摘が解消し、新しい阻害指摘が無いことを確かめて §7 に記録する。阻害指摘が残れば Phase B、凍結範囲の変更が必要なら Phase A に戻す。Unity 起動、通信先への接続、資格情報は不要。収束後、判定 C と正式な証拠の取得・閲覧確認は §5 の Windows ローカル担当が別セッションで行う。
 
 ## 1. 目的と範囲
 
@@ -241,6 +241,14 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 | DS-R2 | [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) は 2026-12-31 に `055f721b3f45a3c666253b344f6427ef220e05fe` で `develop` へマージ済み。DS-R0 の固定基準版には含まれない。`DebugStudio.Cli/Offline` に `AssetRetentionSnapshotReader`、`SceneRetentionReport` と `telemetry --scene-retention` を追加し、App と Client は変更していない | 全体計画 §5 のとおり、統合先のコマンドとテストを採り直す |
 | DS-R2 | [保存ログの診断計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/055f721b3f45a3c666253b344f6427ef220e05fe/docs/handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) は CLI に診断を順に足す提案（Streaming の待ち、フレーム間隔、実行間の比較）を持つ。共通の判定基盤は、同じ診断を複数箇所で使うと分かるまで作らない方針 | 同じ `Cli/Offline` を変えるため、移設する対象と順序をこの計画と照合する |
 | DS-R4 | ステータスバーのドック枠数は Session VM ではなく `Shell.Inventory.Count` から出る（`MainWindow.xaml`）。全体計画 §3 の 3 はステータス表示を Session 機能の提供と書いている | 枠数は Shell の一覧、接続・セッション情報は Session VM と、提供元を分けて設計する |
+
+**機械検査。** 修正後の implementation head `88aebdb87b5304ff7627bd7d08136ca473ff7813` の完全な checkout（Windows）で実行した。
+
+- `git diff --name-status b1a69bc42ad951b4ab057ea510b261486b9b90b9 <head>` は §3 の文書 4 件だけ。凍結版との差分は README と本書の 2 件だけ。`git diff --check` は通過。
+- `pwsh tools/docs-audit.ps1` はエラー 0、警告 8 件。以前の 7 件から増えた 1 件は本書への「§7 / §8 が両方埋まっている」で、発見 C の記録が §7 に入ったために出る。判定 C が未実施なので、本書はまだ閉じない。
+- `pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告とも 0。
+- README の相対リンク 93 件はすべて追跡済みの file を指す。
+- 動作確認は対象なし。WPF、.NET テスト、Unity は未実行。
 
 ## 7. Phase C（全回帰ゲートは流さない）
 
