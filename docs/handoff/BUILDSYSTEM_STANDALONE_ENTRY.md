@@ -3,11 +3,12 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: revision 7 の X6a を凍結（2027-01-01）。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- status: revision 7 の X6a を凍結し、Phase B の実装を終えた（2027-01-01）。判定 C は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
-- implementation head commit: 未固定
-- 外部計画レビューは 2 巡で完了。revision 7 は base の更新、P の事前確認、費用の上限を反映した。A2 の再確認も済み。次は Phase B（X6a の実装。読む範囲は §0〜§5）。引継ぎ commit は PR 本文で指定。B の停止規則: §3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。
-- Phase A snapshot（A→B/C）、B result（B→C）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
+- implementation head commit: d5ac41e6f29ed30df052bf0e709c07c130c83619
+- 引継ぎ票: 次は発見 C と独立レビュー（動作確認は対象なし）。読む範囲は §0〜§6。引継ぎ commit は PR 本文で指定。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
+- 判定 C の起動前に決めること: §6 の未決 1 件（2 つの checkout を使う既存 test の扱い）。レビューは待たずに進めてよい。
+- Phase A snapshot（A→B/C）、B result（B→C。生結果は実装した PC の Git 外の作業領域にあり、stage していない）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
 - 旧版は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が A3 統合までの再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。旧 D4 の順序変更は本案の凍結対象。旧 U1 のテスト専用 asmdef だけを引き継ぐ。
 
 ## 1. 目的と利用者（A0）
@@ -196,11 +197,26 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 
 ## 6. Phase B 実装結果
 
-未着手
+2027-01-01、Claude Opus 5.6 が実装。§3 の範囲で作り、公開型は `BuildCandidateMaterializer` の 1 つ。Selection・Content・Runtime の code、既存の asmdef と friend は変えていない。`BuildCandidateMaterializerTests` は見積もりの 200 行に対して 285 行。issue code ごとの case と、衝突の中身の直接照合の分である。
+
+| 検査 | 結果 |
+|---|---|
+| contract-audit / docs-audit | エラー 0・警告 0 / エラー 0・既存の警告 7 |
+| P（§5 の再分類した集合） | Runtime（Editor と Player）、Selection、Materialization（8 file）、Content が全てエラー 0。旧集合は事前確認と同じ 5 件で失敗 |
+| T1（B の 1 回。`-WithGraphics`、36 class） | **step は failed。** 483 件中 Passed 482、Failed 1、skip 0。新規 2 class は 19 件と 1 件が全て Passed。compile error 0 |
+
+- **Failed の 1 件は `OverlayFromLocalEditsR8Tests.R8_PartialCheckout_PlansBuildsAndPlaysLikeR4`。** 別の checkout で作った package を読む `[Explicit]` の test で、通常の回帰では走らない。class 名の filter で選ばれ、最初の `base.json` の読込みで `DirectoryNotFoundException` になった。materialize にも snapshot の生成にも達していない。base での再現は取っていない。
+- **Unity は自然終了していない。** XML の完成後に終了処理が止まり、watcher が Harness の停止規則で自分の起動した process だけを止めた。原因の調査はしていない。
+- 所要は起動から停止まで 23 分 29 秒（初回 import を含み、test は 574 秒）。上限 25 分に近い。判定 C は import を済ませた checkout で流す。
+- **B 適応。** AC2 の衝突の case は `RejectInvalid` でなく `SharedDependencyWithOneGuidAndTwoPaths_IsACollision` に、builder の issue code ごとの case は `NoPartialSnapshot_WhenOneRootFails` に置いた。検査の中身は §5 のまま。
+
+**未決（判定 C の起動前、owner）。** §5 は「snapshot を直接作る全クラス」の各対象 Passed を求めるが、上の R8 は 1 つの checkout の 1 run では成立しない。提案は、R8 の 2 件を判定 C の filter から外すこと。R8 が通る計画・選択・上書きの経路は、同じ fixture を使う `OverlayFromLocalEditsIntegrationTests` が通り、T1 で Passed だった。外すと、担当外の source を一度も import していない Library での答えは X6a では確かめない。含めるなら、2 つの checkout で順に流す分の時間の承認が要る。
+
+未実行: 判定 C、全回帰（計画どおり流さない）、Player build、別 project の接続。P の入力と診断、T1 の XML・log の保存と引渡しも未実施で、判定 C は自分で取り直す。
 
 ### 動作確認
 
-未着手（検証経路に該当する条件が無いので、Phase B の後は `対象なし` と記録する予定）。
+`対象なし`。受け入れ条件は全て EditMode の test と静的検査で閉じる（§5）。
 
 ## 7. Phase C
 
