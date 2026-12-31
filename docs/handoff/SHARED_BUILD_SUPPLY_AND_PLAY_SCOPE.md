@@ -3,15 +3,18 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正し、develop を取り込んだ。レビュー中。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正し、develop を取り込んだ。レビュー（発見 C・独立レビュー）は阻害 0 件で完了。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9（develop の取り込みの後の base。B の時の base は 8ff9a8fe105f24da636689591a10b290bef15d7d）
-- implementation head commit: 4715f60b64be06e2aebd3e1bb2e0af068b287741
+- implementation head commit: 69e5a8ad82d60dd59761478a90b1ceba2a80f8a7
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
 - owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
-- 引継ぎ票: 次担当 発見 C と独立レビュー（同じ head を、互いの所見を渡さない別の session で読む）。発見 C は §0〜§8 を読み、§5 の patch P1〜P11 の言明を code で確かめる。独立レビューは所定の blind 入力だけを読む（この票、§6、§7 の外部実装レビューの所見は渡さない）。Unity は使わない。停止規則: 阻害する指摘は B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。PR の状態ブロックの更新と push は進行役が行い、担当は行わない。判定 C へ: 動作確認は `9e0ba01b` で取った。その後に implementation head が変わったので、GO 候補 head の観測としてはそのまま使わない
+- 引継ぎ票: 次担当 判定 C（実装・計画・レビュー・進行に関わっていない、新しい文脈の担当。実行と判断を兼ねてよい）。§0〜§8 と、`flow.md`・`phase-c.md`・`review-evidence.md`、`tools/Harness/README.md` の停止規則を読む。対象は implementation head の product と test で、実行の間 `unity/` を変えない（patch と実機の編集は、終わったら必ず元へ戻し `git status` で確かめる）
+  - 頼む実行: (1) 条件の test の限定 run（§5 の表の class と、取得・回収・上書き build の既存 class。描画なし）→ 無いと AC3〜AC9 が未確認。(2) patch P1〜P11 の run（1 本ずつ、名指しの test の class だけ）→ 無いと、その test が誤りを見つける事が未確認。名指しの test が赤になる事を、patch ごとに求め、赤の理由が言明どおり（P2 なら拒否の例外が出ない事）である事を XML の message で見る。(3) AC1〜AC3 の実機（§5 のとおり。all-full の build と publish を今の head で 1 回、空の cache から取得、編集なし、Spring だけの編集と再 Play、共有 Material の編集と再 Play、`all-full` への切り替え）→ 無いと AC1〜AC3・S1・S2 が未確認。動作確認の観測は使わず全部取り直す
+  - 費用: 各単位 15 分未満の見込み（実測: 限定 run 約 2 分、build と publish 約 5 分、1 回の Play 1〜2 分）。Unity の run は PC 全体で 1 本ずつなので、patch の file を書く作業や照合を run の間に進める
+  - 停止規則: 新しい種類の失敗、凍結した条件の意味を変えないと進めない事は、判定せずに進行役へ返す。owner は答えられない。PR・push・状態ブロックは進行役が行う。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) と `osm-v/su-M` に触らない
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -455,7 +458,20 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 
 ## 7. Phase C
 
-発見 C、判定 C、全回帰ゲート: 未着手
+### 発見 C
+
+- 2026-12-31、対象 `4715f60b`（base `b1a69bc4`）。Claude Opus 5.6 の新しい文脈の担当（実装と同じ系列で、共通の見落としはありうる）。静的に読んだ。**阻害 0 件**
+- patch P1〜P11 の言明: 11 本とも、誤りを入れた時に名指しの test が赤になる経路が在る。test に見える置き場所は、P2 が `PlayEntryOverlay` の `NotInBase` の評価、P7 が `PlayEntryOverlay` の結果、P10 が `PlayEntryTransaction` の比べ直し
+- 後続の入力: (1) 比べ直しの製品の配線（`PlayEntryInterceptor` が `ChooseSupplyAgain` を渡す所）を見る test が無い。(2) `SharedBuildUnusable` の拒否に、Source へ切り替えるボタンが無い（案内の文は在る）。(3) 窓の取得のボタンは利用目的の名前だけを出し、取得する共有ビルドの名前を出さない。(4) 明示の設定でそのまま通した Play でも、記録の共有ビルドの行が埋まる。(5) 条件 4 は主値と Full だけを見る（3 つ目の表現は今の宣言に無い）
+- 差し戻し 1 巡（製品の動作は変えていない）: `952157e6` は、`unresolved` の pin と batch の終了コード 0・`playRevision` の説明を code に合わせた（comment と §6 の 1 文）。`69e5a8ad` は、独立レビューの阻害 1 件（§8）を受けて、P2 の test を実際の planner から入口の拒否まで通した。その class の 18 件が成功し、条件 3 を外した版ではこの test の 2 case だけが赤になった（どちらも commit の前の working tree。判定 C の証拠にはしない）。修正差分は発見 C の担当も読み、阻害 0 件
+
+### 判定 C
+
+未着手
+
+### 全回帰ゲート
+
+未実施
 
 ### 外部実装レビュー
 
@@ -469,7 +485,11 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 
 ## 8. Phase C'
 
-未着手
+### 独立レビュー: 完了
+
+- 2026-12-31、2 巡。OpenAI `gpt-5.6-luna`（実装・計画と別の系列）。PR と履歴を読ませず、凍結した計画、Phase B の結果（外部レビューの所見の前の版）、完全な差分、source、機械検査の結果だけを固定の packet で渡した。1 巡目（対象 `4715f60b`）は、結論だけの報告だったので同じ session に条件ごとの根拠と反例を求め、**阻害 1 件**: P2 の名指しの test が、計画の結果（`NotInBase`）を test の側で作って渡し、planner を通っていなかった（§5 のテストの書き方、AC5）。`69e5a8ad` で直した。2 巡目（修正差分だけ）: 解消、**阻害 0 件**。製品の code への違反の指摘は無い。見ていない物: Unity の実行
+
+### 証拠の監査: 未実施
 
 ## 9. Phase D
 
