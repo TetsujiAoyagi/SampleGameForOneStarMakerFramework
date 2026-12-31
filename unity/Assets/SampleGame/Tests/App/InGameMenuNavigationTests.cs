@@ -128,6 +128,7 @@ namespace OneStarMaker.Tests.SampleGame
             Submit(InGameMenuView.StatusBackName);
             Submit(InGameMenuView.StatusBackName);
             Submit(InGameMenuView.StatusCloseMenuName);
+            Submit(InGameMenuView.StatusNextName);
             Cancel(InGameMenuView.StatusBackName);
             Submit(InGameMenuView.CloseName);
             await WaitForRootAsync();
@@ -214,6 +215,7 @@ namespace OneStarMaker.Tests.SampleGame
             await InGameMenuInputTests.WaitUntilAsync(() => UICommon.GetUIView(EquipmentIdentity) != null);
             var equipment = Equipment!;
             Assert.That(equipment.HasReachedReady, Is.False, "still entering");
+            AssertRootCannotBeOperated();
 
             Cancel(InGameMenuView.EquipmentName);
             Cancel(InGameMenuChildView.BackdropName);
@@ -231,6 +233,25 @@ namespace OneStarMaker.Tests.SampleGame
             await WaitForFocusAsync(InGameMenuView.EquipmentName);
             AssertReturnedTo(menu, InGameMenuView.EquipmentName);
             await OpenEquipmentAsync();
+        });
+
+        /// <summary>Scene の形の子の「戻る」の後の操作は、切り替えも、全体を閉じる物も捨てる。</summary>
+        [UnityTest]
+        public IEnumerator InputWhileEquipmentIsLeaving_IsDropped()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            await OpenEquipmentAsync();
+
+            Submit(InGameMenuChildView.BackName);
+            Submit(InGameMenuChildView.NextName);
+            Submit(InGameMenuChildView.CloseMenuName);
+            Cancel(InGameMenuChildView.BackName);
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+
+            Assert.That(Find(ItemIdentity), Is.Null);
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
         });
 
         /// <summary>子のロードの失敗。根は操作でき、もう一度開ける。</summary>
@@ -314,9 +335,18 @@ namespace OneStarMaker.Tests.SampleGame
 
             Submit(InGameMenuView.StatusNextName);
             Cancel(InGameMenuView.StatusBackName);
-            await WaitWhileSwitchingAsync(() => Equipment?.HasReachedReady == true);
+            await WaitWhileSwitchingAsync(() => UICommon.GetUIView(EquipmentIdentity) != null);
 
-            Assert.That(Equipment!.Sequence, Is.GreaterThan(equipment.Sequence));
+            // 消えたステータスのボタンに残った決定が、入場中の装備を閉じない。
+            var second = Equipment!;
+            Assert.That(second.HasReachedReady, Is.False, "still entering");
+            Submit(InGameMenuView.StatusNextName);
+            Submit(InGameMenuView.StatusBackName);
+            Assert.That(second.IsClosing, Is.False);
+            await WaitWhileSwitchingAsync(() => second.HasReachedReady);
+
+            Assert.That(Equipment, Is.SameAs(second));
+            Assert.That(second.Sequence, Is.GreaterThan(equipment.Sequence));
             Submit(InGameMenuChildView.BackName);
             await WaitForFocusAsync(InGameMenuView.EquipmentName);
             AssertReturnedTo(menu, InGameMenuView.EquipmentName);
