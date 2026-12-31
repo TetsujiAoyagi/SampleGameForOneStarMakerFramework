@@ -21,18 +21,39 @@ namespace SampleGame.InGame.Menu
     /// <summary>根から進める子の画面。</summary>
     public enum InGameMenuItem
     {
+        /// <summary>装備。根の子の Scene で出す。</summary>
+        Equipment,
+
+        /// <summary>アイテム。根の子の Scene で出す。</summary>
+        Item,
+
         /// <summary>ステータス。根の View の中の panel で出す。</summary>
         Status,
     }
 
     /// <summary>子の画面が終わった後に、根がする事。</summary>
-    public enum InGameMenuLeave
+    public readonly struct InGameMenuLeave
     {
+        private InGameMenuLeave(bool closesMenu, InGameMenuItem? next)
+        {
+            ClosesMenu = closesMenu;
+            Next = next;
+        }
+
         /// <summary>根へ戻る。</summary>
-        Back,
+        public static InGameMenuLeave Back => default;
 
         /// <summary>メニュー全体を閉じる。</summary>
-        CloseMenu,
+        public static InGameMenuLeave CloseMenu => new(true, null);
+
+        internal bool ReturnsToRoot => !ClosesMenu && Next == null;
+
+        internal bool ClosesMenu { get; }
+
+        internal InGameMenuItem? Next { get; }
+
+        /// <summary>根を見せずに、別の子へ切り替える。</summary>
+        public static InGameMenuLeave SwitchTo(InGameMenuItem next) => new(false, next);
     }
 
     /// <summary>
@@ -153,10 +174,16 @@ namespace SampleGame.InGame.Menu
             _leave = null;
             _entered = false;
 
-            // 全体を閉じる時は Returned を出さない。根が一瞬でも操作できると、別の子を開けてしまう。
-            if (leave == InGameMenuLeave.CloseMenu)
+            // 全体を閉じる時と切り替える時は Returned を出さない。根が一瞬でも操作できると、別の子を開けてしまう。
+            if (leave?.ClosesMenu == true)
             {
                 RequestClose(InGameMenuCloseRoute.Child);
+                return;
+            }
+
+            if (leave?.Next is { } next)
+            {
+                RequestOpen(next);
                 return;
             }
 

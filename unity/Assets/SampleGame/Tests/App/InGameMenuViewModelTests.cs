@@ -95,6 +95,21 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(log, Is.EqualTo(new[] { "open Status", "leave Status", "close Child" }));
         }
 
+        [Test]
+        public void SwitchFromTheChild_OpensTheNextAfterTheChildEnded_AndReturnsToTheLastItem()
+        {
+            using var viewModel = new InGameMenuViewModel();
+            var log = Record(viewModel);
+            viewModel.RequestOpen(InGameMenuItem.Status);
+            viewModel.RequestLeave(InGameMenuLeave.SwitchTo(InGameMenuItem.Equipment));
+            Assert.That(viewModel.RequestLeave(InGameMenuLeave.CloseMenu), Is.False);
+            viewModel.NotifyChildEnded();
+            Assert.That(viewModel.Current, Is.EqualTo(InGameMenuItem.Equipment));
+            viewModel.NotifyChildEnded();
+
+            Assert.That(log, Is.EqualTo(new[] { "open Status", "leave Status", "open Equipment", "return Equipment" }));
+        }
+
         [TestCase(false, true)]
         [TestCase(true, false)]
         public void NotifyClosing_TellsWhetherTheChildMustLeaveToo_AndNothingReturns(bool leaving, bool expected)

@@ -90,6 +90,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0370f3c00e1260644a1143704f45200a
+    m_Address: Assets/SampleGame/InGame/InGameSession/InGameMenu/ItemMenu/ItemMenu.unity
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 039866694b3d1ca4b95abb323da8703e
     m_Address: Assets/SampleGame/InGame/InGameSession/Seasons/Autumn/Cells/Autumn_Cell_5_2/Variants/Whitebox/Autumn_Cell_5_2.unity
     m_ReadOnly: 0
@@ -3287,6 +3292,11 @@ MonoBehaviour:
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: f83f58ce1cad19845b05769f8bd1cb83
     m_Address: Assets/SampleGame/InGame/InGameSession/Seasons/Winter/Cells/Winter_Cell_5_1/Winter_Environment_5_1/Winter_Environment_5_1.unity
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f8de60e3afe0a354299d4d9d8eda223b
+    m_Address: Assets/SampleGame/InGame/InGameSession/InGameMenu/EquipmentMenu/EquipmentMenu.unity
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

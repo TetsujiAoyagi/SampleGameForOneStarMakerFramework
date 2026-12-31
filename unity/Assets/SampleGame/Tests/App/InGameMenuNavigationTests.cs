@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Collections;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -33,7 +34,7 @@ namespace OneStarMaker.Tests.SampleGame
         {
             await StartAsync();
             var menu = await OpenAsync();
-            Assert.That(Focused, Is.SameAs(Element(InGameMenuView.StatusName)));
+            Assert.That(Focused, Is.SameAs(Element(InGameMenuView.EquipmentName)));
 
             await OpenStatusAsync();
             AssertRootIsCovered();
@@ -152,9 +153,186 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(_rig.Flight.Resumes, Is.Empty);
         });
 
+        /// <summary>Scene の形の子。根の子の個体として現れ、戻ると View も Blocker も残らず、開いた項目に focus が在る。</summary>
+        [UnityTest]
+        public IEnumerator Equipment_OpenThenBack_ReturnsToTheItem([Values] Back back)
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            var equipment = await OpenEquipmentAsync();
+
+            Assert.That(equipment.Parent, Is.SameAs(menu));
+            Assert.That(_modal.childCount, Is.EqualTo(4), "two blockers and two roots");
+            AssertRootCannotBeOperated();
+
+            if (back == Back.Button) Submit(InGameMenuChildView.BackName);
+            else Cancel(back == Back.Cancel ? InGameMenuChildView.BackName : InGameMenuChildView.BackdropName);
+            var end = await equipment.WhenEnded;
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+            Assert.That(_modal.childCount, Is.EqualTo(2));
+        });
+
+        [UnityTest]
+        public IEnumerator Equipment_CloseMenu_EndsTheChildThenTheRoot_WithoutUncoveringTheRoot()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            var equipment = await OpenEquipmentAsync();
+            var backdrop = Element(InGameMenuView.BackdropName);
+
+            Submit(InGameMenuChildView.CloseMenuName);
+            Submit(InGameMenuChildView.BackName);
+            Assert.That(menu.IsClosing, Is.False, "the child leaves first");
+            while (menu.WhenEnded.Status == UniTaskStatus.Pending)
+            {
+                Assert.That(backdrop.enabledSelf, Is.False);
+                Assert.That(menu.IsClosing, Is.EqualTo(equipment.WhenEnded.Status == UniTaskStatus.Succeeded));
+                await UniTask.Yield();
+            }
+
+            await AssertClosedAsync();
+            Assert.That(_rig.Flight.Resumes, Is.EqualTo(new[] { true }));
+        });
+
+        /// <summary>子の入場の途中の取り消しは無視し、「戻る」は通す。</summary>
+        [UnityTest]
+        public IEnumerator EquipmentIsEntering_CancelIsIgnored_AndBackReturns([Values] bool cancelOnly)
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            Submit(InGameMenuView.EquipmentName);
+            Submit(InGameMenuView.StatusName);
+            await InGameMenuInputTests.WaitUntilAsync(() => UICommon.GetUIView(EquipmentIdentity) != null);
+            var equipment = Equipment!;
+            Assert.That(equipment.HasReachedReady, Is.False, "still entering");
+
+            Cancel(InGameMenuView.EquipmentName);
+            Cancel(InGameMenuChildView.BackdropName);
+            Assert.That(equipment.IsClosing, Is.False);
+            Assert.That(menu.IsClosing, Is.False);
+            if (cancelOnly)
+            {
+                await WaitForFocusAsync(InGameMenuChildView.BackName);
+                AssertRootCannotBeOperated();
+                return;
+            }
+
+            Submit(InGameMenuChildView.BackName);
+            await equipment.WhenEnded;
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+            await OpenEquipmentAsync();
+        });
+
+        /// <summary>子のロードの失敗。根は操作でき、もう一度開ける。</summary>
+        [UnityTest]
+        public IEnumerator EquipmentFailsToLoad_ReturnsToTheItem_AndCanBeOpenedAgain()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            LogAssert.ignoreFailingMessages = true;
+            _failingIdentity = EquipmentIdentity;
+            Submit(InGameMenuView.EquipmentName);
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+
+            _failingIdentity = null;
+            await OpenEquipmentAsync();
+        });
+
+        /// <summary>前の子が終わった後に次が開く。その間、根は操作できず、戻ると最後に開いた項目に focus が在る。</summary>
+        [UnityTest]
+        public IEnumerator Switching_NeverShowsTwoChildren_NorUncoversTheRoot()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            var equipment = await OpenEquipmentAsync();
+
+            Submit(InGameMenuChildView.NextName);
+            Submit(InGameMenuChildView.CloseMenuName);
+            await WaitWhileSwitchingAsync(() => Find(ItemIdentity)?.HasReachedReady == true);
+            Assert.That(equipment.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+
+            Submit(InGameMenuChildView.NextName);
+            await WaitWhileSwitchingAsync(() => Focused == Element(InGameMenuView.StatusBackName));
+
+            Submit(InGameMenuView.StatusNextName);
+            Cancel(InGameMenuView.StatusBackName);
+            await WaitWhileSwitchingAsync(() => Equipment?.HasReachedReady == true);
+
+            Assert.That(Equipment!.Sequence, Is.GreaterThan(equipment.Sequence));
+            Submit(InGameMenuChildView.BackName);
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+        });
+
+        [UnityTest]
+        public IEnumerator SessionLeavingWhileEquipmentIsOpen_EndsEverything_WithoutRestoring()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            var equipment = await OpenEquipmentAsync();
+            var backdrop = Element(InGameMenuView.BackdropName);
+
+            await ((IScenes)Director).Remove(_rig.Session);
+
+            Assert.That(equipment.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(menu.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(backdrop.enabledSelf, Is.False);
+            Assert.That(_modal.childCount, Is.Zero);
+            Assert.That(_rig.Flight.Resumes, Is.Empty);
+        });
+
+        /// <summary>根の入場の途中に項目を押す。</summary>
+        [UnityTest]
+        public IEnumerator EquipmentOpenedWhileTheRootIsEntering_Opens_AndReturns()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            _rig.Press();
+            var menu = Menu!;
+            await InGameMenuInputTests.WaitUntilAsync(() => UICommon.GetUIView(InGameMenuInput.MenuIdentity) != null);
+            Assert.That(menu.HasReachedReady, Is.False, "still entering");
+
+            Submit(InGameMenuView.EquipmentName);
+            await WaitForFocusAsync(InGameMenuChildView.BackName);
+            AssertRootCannotBeOperated();
+            Submit(InGameMenuChildView.BackName);
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+        });
+
+        private async UniTask WaitWhileSwitchingAsync(Func<bool> arrived)
+        {
+            while (!arrived())
+            {
+                var shown = (Equipment != null ? 1 : 0) + (Find(ItemIdentity) != null ? 1 : 0) + (StatusIsShown ? 1 : 0);
+                Assert.That(shown, Is.LessThanOrEqualTo(1));
+                Assert.That(Element(InGameMenuView.BackdropName).enabledSelf, Is.False);
+                await UniTask.Yield();
+            }
+        }
+
+        private ISceneInstance? Find(string identity) => ((IScenes)Director).Find(identity);
+
+        private ISceneInstance? Equipment => Find(EquipmentIdentity);
+
+        private bool StatusIsShown
+            => Element(InGameMenuView.StatusBackdropName).style.display == DisplayStyle.Flex;
+
         private VisualElement? Focused => _modal.panel.focusController.focusedElement as VisualElement;
 
-        private VisualElement Element(string name) => View.Root.Q(name);
+        // 名前は画面ごとに違うので、Modal の層の全体から引く。
+        private VisualElement Element(string name) => _modal.Q(name);
 
         private void Submit(string name)
         {
@@ -175,6 +353,14 @@ namespace OneStarMaker.Tests.SampleGame
             target.SendEvent(evt);
         }
 
+        private async UniTask<ISceneInstance> OpenEquipmentAsync()
+        {
+            Submit(InGameMenuView.EquipmentName);
+            var equipment = Equipment!;
+            await WaitForFocusAsync(InGameMenuChildView.BackName);
+            return equipment;
+        }
+
         private async UniTask OpenStatusAsync()
         {
             Submit(InGameMenuView.StatusName);
@@ -190,26 +376,33 @@ namespace OneStarMaker.Tests.SampleGame
         // 演出は実時間で進むので、frame の数ではなく届くべき focus を待つ。届かなければ test の timeout で落ちる。
         private async UniTask WaitForFocusAsync(string name)
         {
-            var target = Element(name);
-            while (Focused != target) await UniTask.Yield();
+            while (Element(name) == null || Focused != Element(name)) await UniTask.Yield();
         }
 
         private void AssertRootIsCovered()
         {
+            AssertRootCannotBeOperated();
+            Assert.That(StatusIsShown, Is.True);
+        }
+
+        private void AssertRootCannotBeOperated()
+        {
             AssertInputIsHeld();
-            Assert.That(Element(InGameMenuView.StatusBackdropName).style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(Element(InGameMenuView.EquipmentName).canGrabFocus, Is.False);
             Assert.That(Element(InGameMenuView.StatusName).canGrabFocus, Is.False);
             Assert.That(Element(InGameMenuView.CloseName).canGrabFocus, Is.False);
             Assert.That(Element(InGameMenuView.BackdropName).canGrabFocus, Is.False);
         }
 
-        private void AssertReturnedToStatusItem(ISceneInstance menu)
+        private void AssertReturnedToStatusItem(ISceneInstance menu) => AssertReturnedTo(menu, InGameMenuView.StatusName);
+
+        private void AssertReturnedTo(ISceneInstance menu, string item)
         {
             AssertInputIsHeld();
             Assert.That(menu.IsClosing, Is.False);
-            Assert.That(Focused, Is.SameAs(Element(InGameMenuView.StatusName)));
+            Assert.That(Focused, Is.SameAs(Element(item)));
             Assert.That(Element(InGameMenuView.CloseName).canGrabFocus, Is.True);
-            Assert.That(Element(InGameMenuView.StatusBackdropName).style.display.value, Is.EqualTo(DisplayStyle.None));
+            Assert.That(StatusIsShown, Is.False);
         }
 
         private void AssertInputIsHeld()

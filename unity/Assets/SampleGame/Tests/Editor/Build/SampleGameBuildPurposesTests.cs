@@ -97,7 +97,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(SelectedStableKeys(SampleGameBuildPurposes.Bs4SpringFull), Is.EqualTo(SelectedStableKeys(SampleGameBuildPurposes.SpringFull)));
         }
 
-        // ═══ spring-planner-whitebox は 71 件（bootstrap 2 件を含む）で、Environment・Cell Lighting・Cell VFX を含まない ═══
+        // ═══ spring-planner-whitebox は 73 件（bootstrap 2 件を含む）で、Environment・Cell Lighting・Cell VFX を含まない ═══
 
         [Test]
         public void SpringPlannerWhitebox_SelectsSeventyOneWithoutEnvironmentLightingOrVfx()
@@ -105,7 +105,7 @@ namespace SampleGame.Tests.Editor.Build
             var resolution = SampleGameContentBuild.Resolve(SampleGameBuildPurposes.SpringPlannerWhitebox);
             Assert.That(resolution.Selection.Plan, Is.Not.Null, Issues(resolution));
             var selected = resolution.Selection.Plan!.SelectedContent;
-            Assert.That(selected.Count + BootstrapCount, Is.EqualTo(71));
+            Assert.That(selected.Count + BootstrapCount, Is.EqualTo(73));
 
             var logical = selected.Select(x => x.LogicalKey).ToArray();
             foreach (var pattern in ForbiddenForPlanner)
@@ -113,7 +113,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(logical.Count(key => Regex.IsMatch(key, @"^Spring_Cell_\d+_\d+$")), Is.EqualTo(54));
             Assert.That(selected.Where(x => Regex.IsMatch(x.LogicalKey, @"^Spring_Cell_\d+_\d+$"))
                 .All(x => x.StableKey.Contains("8:Whitebox")), Is.True, "Cell は全て Whitebox");
-            foreach (var required in new[] { "InGameMenu", "Spring_Events_4_2", "Spring_Event_MultiCellProof", "Spring_Lighting", "Spring_AtmosphereVFX" }.Concat(AttachedAssets))
+            foreach (var required in new[] { "InGameMenu", "EquipmentMenu", "ItemMenu", "Spring_Events_4_2", "Spring_Event_MultiCellProof", "Spring_Lighting", "Spring_AtmosphereVFX" }.Concat(AttachedAssets))
                 Assert.That(logical, Does.Contain(required));
             Assert.That(logical.Any(key => key.StartsWith("Summer_", StringComparison.Ordinal) || key.StartsWith("Autumn_", StringComparison.Ordinal)
                 || key.StartsWith("Winter_", StringComparison.Ordinal)), Is.False);

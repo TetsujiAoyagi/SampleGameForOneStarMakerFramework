@@ -115,6 +115,7 @@ namespace SampleGame.DependOnAll
                     _referenceFlight),
                 "InGameUI" => new InGame.InGameUI(sceneResource, sceneQuery, _loggerFactory),
                 "InGameMenu" => new InGame.Menu.InGameMenuScene(sceneResource, sceneQuery, _loggerFactory),
+                "EquipmentMenu" or "ItemMenu" => new InGame.Menu.InGameMenuChildScene(sceneResource, sceneQuery, _loggerFactory),
                 // 季節枝。構造分類（StreamByDistance / companion）は上の分岐で先に見る。
                 "Season_Spring" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),
                 "Season_Summer" => new InGame.World.SeasonScene(sceneResource, sceneQuery, _loggerFactory),

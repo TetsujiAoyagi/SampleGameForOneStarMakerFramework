@@ -101,6 +101,18 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(scene, Is.TypeOf<InGameMenuScene>());
         }
 
+        [TestCase("EquipmentMenu")]
+        [TestCase("ItemMenu")]
+        public void CreateSceneClass_MenuChildIdentity_ReturnsInGameMenuChildScene(string identity)
+        {
+            var factory = CreateFactory(NullLoggerFactory.Instance);
+            var resource = SceneTestHelper.CreateSceneResource(identity);
+
+            var scene = factory.CreateSceneClass(resource, new StubSceneQuery());
+
+            Assert.That(scene, Is.TypeOf<InGameMenuChildScene>());
+        }
+
         [Test]
         public void CreateSceneClass_CellIdentity_ReturnsDemoCellScene()
         {
