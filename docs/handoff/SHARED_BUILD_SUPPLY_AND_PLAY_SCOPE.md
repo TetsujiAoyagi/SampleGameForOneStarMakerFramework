@@ -220,15 +220,17 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 
 **凍結の前の実測（未実施。owner の費用の承認が要る。Windows 担当）。** `all-full` の build 1 回で両方を取る。
 
-- **M-1 記録が残るか:** `all-full` を publish し、`transport.json` の大きさ、`sourceClosure.version`、directory の容量を見る。manifest が 4 MiB を超えると publish は閉包の記録を落とす（`ContentTransportPublisher:186`）。落ちれば I2 により常に使えないので、記録を別 file に分ける案で §2 を改訂する。
+- **M-1 記録が残るか:** `all-full` を publish し、`transport.json` の大きさと内訳（`sourceClosure`、`sourceFiles`、`files`、`index`）、`sourceClosure.version`、object の数、directory の容量を見る。publish は手元だけで行い、Artifact Storage へは送らない（object の上限は 1,024 件で、見積もりの約 881 件は近い）。manifest が 4 MiB を超えると publish は閉包の記録を落とす（`ContentTransportPublisher:186`）。落ちれば I2 により常に使えない。落ちるか上限に迫るなら、下の SU-0 を先に行う。全体で 1 MB 台までなら SU-0 は作らない。
 - **M-2 別名の base に重ねられるか:** 捨てる branch で名前の照合（取得・pin・選択の key、`CompareDeclaration`、`ValidateOverlay`）を外し、`all-full` の上で `spring-full` を Built + local edits で Play する。§2.7 の AC1〜3 の 3 場面で、登録、起動値、Warning、保持の根を見る。登録に落ちれば設計を見直す。変更は残さない。
 
 | 順 | スライス | 終わった時に言えること | risk |
 |---|---|---|---|
+| 0 | **SU-0 閉包の記録を別 file に分ける**（M-1 の結果で要る時だけ。独立の小スライス） | root が増えても、記録が manifest の上限で落ちない | high（配布の形式） |
 | 1 | **SU-1 別名の供給で Play に入る** | `SharedBuilds` を 1 つ書けば、`all-full` を base に `spring-full` を編集して Play できる | high |
 | 2 | **SU-2 読む時の警告** | 範囲外の古い内容を読んだ時に、その場で分かる | SU-2 の A1 で決める |
 | 3 | **SU-3 単位の取得** | 範囲外の単位を、要求されるまで取得しない | high |
 
+- SU-0 の形: `sourceClosure` の中身を revision の別 file に移し、manifest には版 2 とその SHA-256・大きさだけを残す。読み口は `ContentSourceClosureRecord.Read` の 1 か所で、照合に落ちれば「壊れている」とする。古い Editor は「未対応」と読む。別 file の上限は実測から決め、超えたら黙って落とさず publish を失敗にする。manifest の 4 MiB は、未検証の入力を読む守りなので上げない。その A1 で、別 file を `files` に入れてよいか（第一候補）と、単位に分けた revision の扱いを決める。`sourceFiles` は manifest に残って source の数で増えるので、M-1 の内訳でそれが主因なら、この形では足りない。
 - 最初のスライスを、利用者に届く縦の 1 本にする。呼び手の無い判定だけを先に作っても、設計が成り立つかは分からない。
 - SU-2 を SU-1 の前提にしない。閉包の記録が `Present` の供給だけを使うので、範囲外の古い root は SU-1 の時点で Play の前に知らされる。
 - SU-2 は、計画が挙げた root の一覧だけを Runtime に渡し、base から読む時（`ContentDirectorySession.ResolveForLoad`）に 1 回警告する。渡らなくても Play の前の通知は出ているので、起動の失敗にはしない。`Loadable` を直接読む参照は対象外になる。
@@ -310,6 +312,8 @@ E の費用: directory 全体を 1 つで配る形では、範囲外の分も最
 - 一部採用: 範囲内で base に無く source も無い root を、今の規則のまま通知して続ける案。`SourceAbsent` はそのとおりにする。`NotInBase` は止める。「要求すれば失敗として見える」という根拠が、供給に同じ key の Full がある時は `Resolve` の fallback で成り立たないためである。計画の理由を読むだけなので、判定は増えない。
 - 採用（警告の対象）: 古い内容になる root だけに絞る（D-2）。
 - 不採用: 読む時の警告を「使ってみて要ると分かったら」とする点。D-1・D-2 は読む時の警告を求めるので、SU-2 を予定に残す。
+
+- 採用（同じ session の[補足案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#issuecomment-8241828344)）: 閉包の記録を別 file に分ける形を、M-1 の結果で要る時だけの SU-0 とする。`sourceFiles` が残る点と object の数の上限は主担当が足した。
 
 再レビューの要否: 目的・利用者の文は変えていないので、目的レビューは不要。代替構成は、この見直し案が独立の代替案に当たるので不要。**アーキテクチャは必要。** 最初のスライスの責務マップが変わったためで、実測の後、凍結の前に行う。上の revision 1・2 の記録にある SU の番号と判定の節は、当時の版の物である。
 
