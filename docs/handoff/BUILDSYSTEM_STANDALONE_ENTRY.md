@@ -7,7 +7,7 @@
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: f44a7b09331f24588541447a7993fabb99cea708
 - 引継ぎ票: 次は発見 C と独立レビュー（動作確認は対象なし）。読む範囲は §0〜§6。引継ぎ commit は PR 本文で指定。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
-- 判定 C の起動前に決めること: §6 の未決 1 件（2 つの checkout を使う既存 test の扱い）。レビューは待たずに進めてよい。
+- 判定 C の起動前に決めること: なし（§6 の未決は 2027-01-01 に owner が決めた。§5「A3 後の例外承認」）。
 - Phase A snapshot（A→B/C）、B result（B→C。生結果は実装した PC の Git 外の作業領域にあり、stage していない）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
 - 旧版は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が A3 統合までの再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。旧 D4 の順序変更は本案の凍結対象。旧 U1 のテスト専用 asmdef だけを引き継ぐ。
 
@@ -164,6 +164,13 @@ SceneResourceMap がなくても、ホストが指定した root から既存の
 - A の実機確認は未実施。B は T0（contract-audit、docs-audit）と T1 起点 filter `BuildCandidateMaterializerTests|BuildStandalonePathTests`、変更型の既存参照 test。AC5 は Editor API で一時 Assets 配下に prefab と共有 Texture を作り、保存・再 import 後に照合、finally で所有物だけを消す。別途の動作確認は対象なし（全条件が EditMode と静的検査で閉じる）。判定 C はレビュー後の最新 develop を含む固定 head で U-B の P と T0、Windows の Harness/watch-unity-run.ps1（tools 配下、-WithGraphics）で起点に `SceneResourceContentMaterializerTests|MaterializeAllowingAbsentSourcesTests|ContentOverlaySelectionTests|ContentOverlayPlannerTests|ContentUnitOverlayPlannerTests|BuildContentDirectoryIntegrationTests` を加える。AC1〜5 と XML の各対象 Passed、Unity 正常終了、構造差分を照合。X6a の全回帰ゲートは流さない。既存 constructor の呼出を列挙できるので、B の T1 と判定 C の両方に BuildTagSelectorTests と、Tests 配下で BuildMaterializationSnapshot を直接 new する全クラスのテストを加える（固定 base で Framework 14、SampleGame 14 ファイル）。helper の OverlayPlanWorld・UnitTopology・OverlayFromLocalEditsFixture は利用側のテストまで辿る。対象 head で再検索し、完全クラス名の OR filter と XML の実行対象を突き合わせる。後段の program の回帰条件は維持。対象差分が共有形式・取得に及べば A に戻す。
 - X6a は高コスト証拠・変異 patch・専用照合 script なし。限定実行は B・C 各 1 回、1 回の上限 25 分（起動と import を含む。対象の既存 class は 2026-12-27 の全回帰の XML で合計 507 秒）。累計は 60 分未満なので [テストの段](../../.agents/skills/osm-workflow/references/flow.md#テストの段) の表により追加の承認は要らない。超える見込みになれば起動前に owner に聞く。Harness の native stall 停止規則に従う。C' は未関与の新規 session を予約。生 XML・log・step と P 結果を閉じて監査へ。E の初回実証は別の高コスト scenario。Windows 実行担当が Harness で 2 checkout・窓あり Editor の操作、Play 前後の値・ログ・登録とロード元、停止後の差分を保存する。別 project の接続は未確認。E 凍結前に疎通し、不可なら先に観測支援を分ける。
 
+### A3 後の例外承認
+
+2027-01-01、owner が次の 2 件を個別に決めた。X6a の判定 C にだけ当てる。
+
+1. **対象集合からの除外。** 既存の `OverlayFromLocalEditsR8Tests` の 2 件（`R8_ProduceBaseAndSourcesForACleanCheckout`、`R8_PartialCheckout_PlansBuildsAndPlaysLikeR4`）を、上の「snapshot を直接 new する全クラス」と「XML の各対象 Passed」の対象から外す。判定 C の filter に入れず、XML に無い事を確かめる。理由は、2 件目が別の checkout で作った package を前提にし、1 つの checkout の 1 run では成立しないため。諦める保証は、担当外の source を一度も import していない Library での動作を X6a で確かめない事。他の class には広げない。
+2. **「Unity 正常終了」の例外。** XML の完成の後に [既知の終了 stall](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) になり、Harness の停止規則で自分の run の Unity だけを止めた場合は、停止の原記録（見張りの summary と `stall-note.json`）を同じ証拠に入れて、判定 C の証拠に使ってよい。test の失敗、XML の未完成、compile error、確かめられない停止には広げない。
+
 ### 5.1 独立レビューと採否
 
 主担当と各 A2 は OpenAI Codex（GPT-6 系）の別 session。所見は相互に渡さず、同系列のため共通の見落としはあり得る。固定 base は §0。入力の SHA-256 は内容の照合用。
@@ -210,9 +217,9 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 - 所要は起動から停止まで 23 分 29 秒（初回 import を含み、test は 574 秒）。上限 25 分に近い。判定 C は import を済ませた checkout で流す。
 - **B 適応。** AC2 の衝突の case は `RejectInvalid` でなく `SharedDependencyWithOneGuidAndTwoPaths_IsACollision` に、builder の issue code ごとの case は `NoPartialSnapshot_WhenOneRootFails` に置いた。検査の中身は §5 のまま。
 
-**未決（判定 C の起動前、owner）。** §5 は「snapshot を直接作る全クラス」の各対象 Passed を求めるが、上の R8 は 1 つの checkout の 1 run では成立しない。提案は、R8 の 2 件を判定 C の filter から外すこと。R8 が通る計画・選択・上書きの経路は、同じ fixture を使う `OverlayFromLocalEditsIntegrationTests` が通り、T1 で Passed だった。外すと、担当外の source を一度も import していない Library での答えは X6a では確かめない。含めるなら、2 つの checkout で順に流す分の時間の承認が要る。
+**未決だった 1 件（2027-01-01 に owner が決定。§5「A3 後の例外承認」の 1）。** §5 は「snapshot を直接作る全クラス」の各対象 Passed を求めるが、上の R8 は 1 つの checkout の 1 run では成立しない。提案は、R8 の 2 件を判定 C の filter から外すこと。R8 が通る計画・選択・上書きの経路は、同じ fixture を使う `OverlayFromLocalEditsIntegrationTests` が通り、T1 で Passed だった。外すと、担当外の source を一度も import していない Library での答えは X6a では確かめない。含めるなら、2 つの checkout で順に流す分の時間の承認が要る。
 
-**外部実装レビュー（2027-01-01、読んだ head `d01deea0f9ad076649e30cec0ae02d9925560cea`）。** 阻害なし。行コメント 2 件はどちらも妥当。(1) R8 の 2 件を外す案を支持し、承認の後に §5 の対象集合と XML の照合条件へ例外を書くよう求めた。上の未決と同じなので、owner の決定を受けた担当が §5 に書く。(2) 公開 API の説明に閉包の範囲が無い、との指摘を採用し、`BuildCandidateMaterializer` の XML コメントに、`Assets/` 配下の asset だけが入り `Packages/` の file は issue なしで外れることを書いた。変更はコメントだけなので T1 は流し直していない。contract-audit と P は修正後も同じ結果。
+**外部実装レビュー（2027-01-01、読んだ head `d01deea0f9ad076649e30cec0ae02d9925560cea`）。** 阻害なし。行コメント 2 件はどちらも妥当。(1) R8 の 2 件を外す案を支持し、承認の後に §5 の対象集合と XML の照合条件へ例外を書くよう求めた。上の未決と同じで、owner の決定を §5「A3 後の例外承認」に書いた。(2) 公開 API の説明に閉包の範囲が無い、との指摘を採用し、`BuildCandidateMaterializer` の XML コメントに、`Assets/` 配下の asset だけが入り `Packages/` の file は issue なしで外れることを書いた。変更はコメントだけなので T1 は流し直していない。contract-audit と P は修正後も同じ結果。
 
 未実行: 判定 C、全回帰（計画どおり流さない）、Player build、別 project の接続。P の入力と診断、T1 の XML・log の保存と引渡しも未実施で、判定 C は自分で取り直す。
 
