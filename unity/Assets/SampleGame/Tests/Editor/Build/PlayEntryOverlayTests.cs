@@ -5,13 +5,18 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using OneStarMaker.Build.Selection;
+using OneStarMaker.Editor.Build.Content;
+using OneStarMaker.Editor.Build.Materialization;
 using OneStarMaker.Editor.ContentOverlay;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
 
 namespace SampleGame.Tests.Editor.Build
 {
     /// <summary>
-    /// 入口の上書きの段の規則（受け入れ条件 AC4 の (b)〜(f)・(h)〜(j)・(m)〜(o)）。port を fake にし、Framework の計画の object を作らない。
+    /// 入口の上書きの段の規則（受け入れ条件 AC4 の (b)〜(f)・(h)〜(j)・(m)〜(o)）。port を fake にする。
+    /// Framework の計画を作るのは、計画の分類から入口の拒否までを 1 本で見る test だけ（<see cref="Planned"/>）。
     /// </summary>
     public sealed class PlayEntryOverlayTests
     {
@@ -212,14 +217,23 @@ namespace SampleGame.Tests.Editor.Build
         public void AliasedBase_MissingWhiteboxWithBaseFull_RefusesBeforePlay(object stateValue)
         {
             // 範囲の中の Cell の Whitebox が base にも手元にも無い。base に同じ key の Full があると要求は失敗せずに Full が載るので、続けない。
+            // 理由は test で作らず、base の閉包の記録と手元の選択から計画に出させる（条件を評価する処理を通す）。
             var state = (PlayEntryOverlayPlanState)stateValue;
-            var plan = Plan(state, state == PlayEntryOverlayPlanState.BuildRequired ? 1 : 0,
-                new PlayEntryUnbuildableRoot("Cell", "Scene", "Whitebox", "NotInBase"), Root("Kept", "SourceAbsent"));
+            var edited = state == PlayEntryOverlayPlanState.BuildRequired;
+            var plan = Planned(edited, CellFull, Kept, Other);
+            Assert.That(plan.State, Is.EqualTo(state));
+            Assert.That(Reasons(plan), Is.EquivalentTo(new[] { "Cell/Whitebox:NotInBase", "Kept/Full:SourceAbsent" }));
+            Assert.That(plan.AliasedBaseProblems, Is.Empty, "記録の状態と、base に残る主値の表現は、止める理由になっていない");
             Assert.That(Refused(plan).Reason, Does.Contain("'Cell' (Scene, Whitebox)").And.Not.Contain("Kept"));
 
             Assert.That(PlayEntryOverlay.Run(Ports(plan)).Unbuildable.Count, Is.EqualTo(2), "同名の base は今までどおり通知して続ける");
-            Assert.That(PlayEntryOverlay.Run(AliasedPorts(Plan(PlayEntryOverlayPlanState.UnbuildableOnly, 0, Root("Kept", "SourceAbsent")))).State,
-                Is.EqualTo(PlayEntryOverlayState.UnbuildableOnly), "手元に source が無いだけの root は、通知して続ける");
+
+            // 対照: 違いは base が Cell の Whitebox も持つ事だけ。手元に source が無いだけの root になり、別名の base でも通知して続ける。
+            var supplied = Planned(edited, CellFull, CellWhitebox, Kept, Other);
+            Assert.That(Reasons(supplied), Is.EquivalentTo(new[] { "Cell/Whitebox:SourceAbsent", "Kept/Full:SourceAbsent" }));
+            var continued = PlayEntryOverlay.Run(AliasedPorts(supplied));
+            Assert.That(continued.State, Is.EqualTo(edited ? PlayEntryOverlayState.Built : PlayEntryOverlayState.UnbuildableOnly));
+            Assert.That(continued.Unbuildable.Count, Is.EqualTo(2));
         }
 
         [TestCase(PlayEntryOverlayPlanState.NotRequired)]
@@ -256,6 +270,111 @@ namespace SampleGame.Tests.Editor.Build
             var keys = PlayEntryOverlay.SuppliedSceneKeys(new[] { "Title", "Scratch", "Title", "OutGameScene" },
                 new HashSet<string>(new[] { "Title", "OutGameScene", "HomeScene" }, StringComparer.Ordinal));
             Assert.That(keys, Is.EqualTo(new[] { "OutGameScene", "Title" }));
+        }
+
+        // ─── 計画を実際に作る test の入力 ───
+
+        private static readonly (string Key, string Representation) CellFull = ("Cell", "Full"), CellWhitebox = ("Cell", "Whitebox"),
+            Kept = ("Kept", "Full"), Other = ("Other", "Full");
+
+        private static string[] Reasons(PlayEntryOverlayPlanSummary plan) =>
+            plan.Unbuildable.Select(x => x.LogicalKey + "/" + x.Representation + ":" + x.Reason).ToArray();
+
+        /// <summary>
+        /// <paramref name="baseRoots"/> の閉包の記録を持つ base と、Whitebox を主値にする手元の選択から計画を作り、製品の変換
+        /// （<see cref="PlayOverlayPreparation"/> の Plan の port）で要約にする。手元の選択は Cell の Whitebox・Kept・Other の 3 つで、
+        /// Cell の Whitebox と Kept は手元に file が無い。その 2 つが base で参照する Shared は手元で編集してある（base にある root は、file が
+        /// 無いだけでは計画の結果に現れず、編集が当たると SourceAbsent になる）。Other は <paramref name="edited"/> の時だけ base と中身が違う。
+        /// </summary>
+        /// <remarks>変換の port は準備の後にしか呼べないので、準備は製品の宣言で行い、計画へ渡す選択と手元の file だけをここの物に替える。</remarks>
+        private static PlayEntryOverlayPlanSummary Planned(bool edited, params (string Key, string Representation)[] baseRoots)
+        {
+            var manifest = BaseManifest(baseRoots);
+            var (plan, snapshot) = LocalSelection();
+            var local = new LocalFiles(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [SharedPath] = "edited",
+                [PathOf(CellFull)] = BaseContent,
+                [PathOf(Other)] = edited ? "edited" : BaseContent,
+            });
+            var ports = PlayOverlayPreparation.Create(PlayHostAccess.Default.Read().Require(), SampleGameBuildPurposes.SpringWhitebox, manifest,
+                Array.Empty<string>(), "overlay-set", () => 0, (bytes, _, _, supplied, overlaySet, artifactsRoot, declaration, requirements) =>
+                    ContentOverlayPlanner.Plan(bytes, Sha256(bytes), "wide", "base-revision", BuildContentCoordinator.TargetName,
+                        ContentOverlayPlanner.Input(plan, snapshot, supplied, overlaySet, artifactsRoot, declaration, requirements), local));
+            ports.Prepare();
+            return ports.Plan();
+        }
+
+        private const string BaseContent = "base";
+        private const string SharedPath = "Assets/Fixture/Shared.png";
+        private static string PathOf((string Key, string Representation) root) => "Assets/Fixture/" + root.Key + "-" + root.Representation + ".unity";
+        private static string GuidOf((string Key, string Representation) root) => GuidOf(PathOf(root));
+        private static string GuidOf(string path) => ContentSourceHashes.Sha256Text(path).Substring(0, 32);
+        private static string Sha256(byte[] bytes) => ContentSourceHashes.Sha256Text(System.Text.Encoding.UTF8.GetString(bytes));
+
+        // root の閉包は自分の file と、Cell の Whitebox と Kept だけが参照する Shared。
+        private static byte[] BaseManifest(IReadOnlyCollection<(string Key, string Representation)> roots)
+        {
+            static IEnumerable<string> Paths((string Key, string Representation) x) =>
+                x == CellWhitebox || x == Kept ? new[] { PathOf(x), SharedPath } : new[] { PathOf(x) };
+
+            var manifest = new ContentTransportManifest
+            {
+                version = 1, product = "OneStarMaker", contentSet = "wide", revision = "base-revision", target = BuildContentCoordinator.TargetName,
+                unityVersion = UnityEngine.Application.unityVersion, rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
+                files = new[] { new ContentTransportFile { path = "content.bin", size = 1, sha256 = new string('0', 64) } },
+                sourceFiles = roots.SelectMany(Paths).Distinct().SelectMany(x => new[] { x, x + ContentSourceHashes.MetaSuffix })
+                    .Select(x => new ContentSourceFile { path = x, sha256 = ContentSourceHashes.Sha256Text(BaseContent) })
+                    .OrderBy(x => x.path, StringComparer.Ordinal).ToArray(),
+                index = new ContentTransportIndex
+                {
+                    version = 1,
+                    entries = roots.Select(x => new ContentTransportIndexEntry { logicalKey = x.Key, kind = "Scene", representation = x.Representation }).ToArray(),
+                },
+                sourceClosure = ContentSourceClosureRecord.Create(roots.Select(x => new ContentSourceClosureRootRecord(x.Key, "Scene", x.Representation,
+                    GuidOf(x), Paths(x).Select(path => new BuildDependencyEntry(GuidOf(path), path))))),
+            };
+            return System.Text.Encoding.UTF8.GetBytes(UnityEngine.JsonUtility.ToJson(manifest));
+        }
+
+        // Cell は Whitebox を選んで Full を外す。file の無い root は、欠けを許す materialize と同じく閉包の代わりに欠けの記録を持つ。
+        private static (BuildPlan Plan, BuildMaterializationSnapshot Snapshot) LocalSelection()
+        {
+            static BuildContentCandidate Candidate((string Key, string Representation) x) =>
+                new(x.Key + "/" + x.Representation, x.Key, GuidOf(x), new BuildProvenance("fixture", x.Key));
+            static BuildDependencySnapshot Closure((string Key, string Representation) x) =>
+                new(GuidOf(x), PathOf(x), new[] { new BuildDependencyEntry(GuidOf(x), PathOf(x)) });
+            static BuildMaterializationAbsence Absence((string Key, string Representation) x) =>
+                new(x.Key + "/" + x.Representation, x.Key, GuidOf(x), PathOf(x), BuildMaterializationAbsenceReason.RootFileMissing, new[] { PathOf(x) });
+
+            var selected = new[] { CellWhitebox, Kept, Other };
+            var tags = selected.Append(CellFull).ToDictionary(x => x.Key + "/" + x.Representation,
+                x => (IReadOnlyList<BuildTag>)new[] { new BuildTag(BuildRepresentationSelection.Dimension, x.Representation) }, StringComparer.Ordinal);
+            var snapshot = new BuildMaterializationSnapshot(selected.Append(CellFull).Select(Candidate).ToArray(), tags, Array.Empty<BuildContentRequirement>(),
+                new[] { Closure(CellFull), Closure(Other) }, Array.Empty<BuildGraphNode>(), new[] { Absence(CellWhitebox), Absence(Kept) });
+            var plan = new BuildPlan(new BuildRequest(Array.Empty<BuildTag>()), selected.Select(Candidate).ToArray(), new[]
+            {
+                new BuildContentExclusion(Candidate(CellFull), BuildExclusionReasonCode.RepresentationNotPreferred,
+                    BuildRepresentationSelection.Dimension, CellFull.Representation),
+            });
+            return (plan, snapshot);
+        }
+
+        /// <summary>手元の file（path と中身）。<c>.meta</c> は base と同じ中身で、file と一緒に在る。</summary>
+        private sealed class LocalFiles : IContentOverlayLocalSource
+        {
+            private readonly Dictionary<string, string> _contents;
+            internal LocalFiles(Dictionary<string, string> contents) => _contents = contents;
+
+            public string? ResolveGuid(string guid) =>
+                _contents.Keys.FirstOrDefault(x => GuidOf(x) == guid);
+
+            public string? Sha256(string path)
+            {
+                var isMeta = path.EndsWith(ContentSourceHashes.MetaSuffix, StringComparison.Ordinal);
+                var file = isMeta ? path.Substring(0, path.Length - ContentSourceHashes.MetaSuffix.Length) : path;
+                return _contents.TryGetValue(file, out var content) ? ContentSourceHashes.Sha256Text(isMeta ? BaseContent : content) : null;
+            }
         }
     }
 }
