@@ -33,6 +33,7 @@ namespace OneStarMaker.Tests.SampleGame
         protected string? _failingIdentity;
 
         private protected MenuInputRig _rig = null!;
+        private InGameMenuScene? _menuScene;
         private GameObject? _documentGo;
         private readonly Dictionary<string, GameObject> _views = new();
         private PanelSettings? _panelSettings;
@@ -64,6 +65,11 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(await menu.WhenReady, Is.True);
             return menu;
         }
+
+        /// <summary>根のメニューが子を開く時の AddChild だけを差し替える。</summary>
+        protected void OverrideMenuAddChild(Func<SceneRequest> addChild)
+            => typeof(SceneBase).GetField("_scenes", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(_menuScene, new MenuInputRig.MenuScenes(Director) { AddChildOverride = addChild });
 
         protected async UniTask AssertClosedAsync()
         {
@@ -99,7 +105,7 @@ namespace OneStarMaker.Tests.SampleGame
             Map = SceneTestHelper.CreateSceneResourceMap(session, player, menu, equipment, item);
             CreatedSOs.AddRange(new ScriptableObject[] { session, player, menu, equipment, item, Map });
 
-            Director = new TestableSceneDirector(new MenuSceneFactory(), UICommon, Map, AssetManagement)
+            Director = new TestableSceneDirector(new MenuSceneFactory(scene => _menuScene = scene), UICommon, Map, AssetManagement)
             {
                 RootObjectsFactory = identity =>
                 {
@@ -134,13 +140,24 @@ namespace OneStarMaker.Tests.SampleGame
 
         private sealed class MenuSceneFactory : ISceneFactory
         {
+            private readonly Action<InGameMenuScene> _created;
+
+            internal MenuSceneFactory(Action<InGameMenuScene> created) => _created = created;
+
             public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
                 => sceneResource.Identity switch
                 {
-                    InGameMenuInput.MenuIdentity => new InGameMenuScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    InGameMenuInput.MenuIdentity => CreateMenu(sceneResource, sceneQuery),
                     EquipmentIdentity or ItemIdentity => new InGameMenuChildScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
                     _ => new TestSceneBase(sceneResource, sceneQuery),
                 };
+
+            private InGameMenuScene CreateMenu(SceneResource sceneResource, ISceneQuery sceneQuery)
+            {
+                var scene = new InGameMenuScene(sceneResource, sceneQuery, NullLoggerFactory.Instance);
+                _created(scene);
+                return scene;
+            }
         }
     }
 }

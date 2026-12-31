@@ -100,7 +100,7 @@ namespace SampleGame.Tests.Editor.Build
         // ═══ spring-planner-whitebox は 73 件（bootstrap 2 件を含む）で、Environment・Cell Lighting・Cell VFX を含まない ═══
 
         [Test]
-        public void SpringPlannerWhitebox_SelectsSeventyOneWithoutEnvironmentLightingOrVfx()
+        public void SpringPlannerWhitebox_SelectsSeventyThreeWithoutEnvironmentLightingOrVfx()
         {
             var resolution = SampleGameContentBuild.Resolve(SampleGameBuildPurposes.SpringPlannerWhitebox);
             Assert.That(resolution.Selection.Plan, Is.Not.Null, Issues(resolution));

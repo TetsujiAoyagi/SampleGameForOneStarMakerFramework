@@ -21,7 +21,7 @@ namespace SampleGame.InGame.Menu
         {
             panel.style.opacity = 0f;
             panel.style.scale = new Scale(new Vector3(HiddenScale, HiddenScale, 1f));
-            return new BehaviorRunner(panel, InterruptPolicy.Rewind);
+            return new BehaviorRunner(panel, InterruptPolicy.FromCurrent);
         }
 
         internal static UniTask EnterAsync(BehaviorRunner runner, CancellationToken ct)

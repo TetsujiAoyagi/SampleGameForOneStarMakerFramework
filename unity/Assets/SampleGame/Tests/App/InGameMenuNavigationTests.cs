@@ -2,12 +2,14 @@
 
 using System;
 using System.Collections;
+using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.InputSystem;
 using OneStarMaker.Runtime.SceneSystem;
 using SampleGame.InGame.Menu;
 using SampleGame.InGame.Player;
+using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -107,6 +109,7 @@ namespace OneStarMaker.Tests.SampleGame
 
             Submit(InGameMenuView.StatusName);
             await UniTask.Yield();
+            Assert.That(Focused, Is.Null, "still entering");
             Submit(InGameMenuView.StatusBackName);
             await WaitForRootAsync();
 
@@ -237,7 +240,7 @@ namespace OneStarMaker.Tests.SampleGame
         {
             await StartAsync();
             var menu = await OpenAsync();
-            LogAssert.ignoreFailingMessages = true;
+            LogAssert.Expect(LogType.Exception, new Regex("load failed by the test"));
             _failingIdentity = EquipmentIdentity;
             Submit(InGameMenuView.EquipmentName);
             await WaitForFocusAsync(InGameMenuView.EquipmentName);
@@ -245,6 +248,51 @@ namespace OneStarMaker.Tests.SampleGame
 
             _failingIdentity = null;
             await OpenEquipmentAsync();
+        });
+
+        /// <summary>子を開く要求の拒否と例外。覆いを外し、開いた項目へ focus を戻す。</summary>
+        [UnityTest]
+        public IEnumerator EquipmentRejectedOrThrown_ReturnsToTheItem([Values] bool throws)
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            var ended = await OpenEquipmentAsync();
+            Submit(InGameMenuChildView.BackName);
+            await WaitForFocusAsync(InGameMenuView.EquipmentName);
+            var calls = 0;
+            OverrideMenuAddChild(() =>
+            {
+                calls++;
+                Assert.That(Element(InGameMenuView.BackdropName).enabledSelf, Is.False, "covered before the request");
+                if (throws) throw new InvalidOperationException("add child failure");
+                return Director.AddChild(ended, EquipmentIdentity);
+            });
+            Element(InGameMenuView.CloseName).Focus();
+
+            Submit(InGameMenuView.EquipmentName);
+
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(Equipment, Is.Null);
+            AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+        });
+
+        /// <summary>子が開いている間に根だけが終わる。全部が終わり、飛行の入力は 1 回だけ戻る。</summary>
+        [UnityTest]
+        public IEnumerator RootRemovedWhileEquipmentIsOpen_EndsBoth_AndRestoresTheInputOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            var equipment = await OpenEquipmentAsync();
+            var backdrop = Element(InGameMenuView.BackdropName);
+
+            await ((IScenes)Director).Remove(menu);
+
+            Assert.That(equipment.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(backdrop.enabledSelf, Is.False);
+            await AssertClosedAsync();
+            Assert.That(_rig.Flight.Resumes, Is.EqualTo(new[] { true }));
         });
 
         /// <summary>前の子が終わった後に次が開く。その間、根は操作できず、戻ると最後に開いた項目に focus が在る。</summary>
@@ -274,17 +322,32 @@ namespace OneStarMaker.Tests.SampleGame
             AssertReturnedTo(menu, InGameMenuView.EquipmentName);
         });
 
+        public enum EquipmentPhase
+        {
+            Entering,
+            Open,
+            Leaving,
+            Switching,
+        }
+
         [UnityTest]
-        public IEnumerator SessionLeavingWhileEquipmentIsOpen_EndsEverything_WithoutRestoring()
+        public IEnumerator SessionLeavingWhileEquipmentIsPresent_EndsEverything_WithoutRestoring([Values] EquipmentPhase phase)
             => UniTask.ToCoroutine(async () =>
         {
             await StartAsync();
             var menu = await OpenAsync();
-            var equipment = await OpenEquipmentAsync();
+            Submit(InGameMenuView.EquipmentName);
+            var equipment = Equipment!;
+            await InGameMenuInputTests.WaitUntilAsync(() => UICommon.GetUIView(EquipmentIdentity) != null);
+            if (phase != EquipmentPhase.Entering) await WaitForFocusAsync(InGameMenuChildView.BackName);
+            if (phase == EquipmentPhase.Leaving) Submit(InGameMenuChildView.BackName);
+            if (phase == EquipmentPhase.Switching) Submit(InGameMenuChildView.NextName);
+            Assert.That(equipment.HasReachedReady, Is.EqualTo(phase != EquipmentPhase.Entering));
             var backdrop = Element(InGameMenuView.BackdropName);
 
             await ((IScenes)Director).Remove(_rig.Session);
 
+            Assert.That(Find(ItemIdentity), Is.Null);
             Assert.That(equipment.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
             Assert.That(menu.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
             Assert.That(backdrop.enabledSelf, Is.False);
@@ -309,6 +372,29 @@ namespace OneStarMaker.Tests.SampleGame
             Submit(InGameMenuChildView.BackName);
             await WaitForFocusAsync(InGameMenuView.EquipmentName);
             AssertReturnedTo(menu, InGameMenuView.EquipmentName);
+        });
+
+        /// <summary>根の初期 focus は、まだ見えていないステータスのボタンへ落ちない。</summary>
+        [UnityTest]
+        public IEnumerator StatusOpenedWhileTheRootIsEntering_TakesFocusOnlyAfterItEntered()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            _rig.Press();
+            var menu = Menu!;
+            await InGameMenuInputTests.WaitUntilAsync(() => UICommon.GetUIView(InGameMenuInput.MenuIdentity) != null);
+            Assert.That(menu.HasReachedReady, Is.False, "still entering");
+
+            Submit(InGameMenuView.StatusName);
+            Assert.That(Element(InGameMenuView.StatusBackName).canGrabFocus, Is.False);
+            Assert.That(Element(InGameMenuView.StatusNextName).canGrabFocus, Is.False);
+            Assert.That(Element(InGameMenuView.StatusCloseMenuName).canGrabFocus, Is.False);
+            await WaitForStatusAsync();
+
+            AssertRootIsCovered();
+            Submit(InGameMenuView.StatusBackName);
+            await WaitForRootAsync();
+            AssertReturnedToStatusItem(menu);
         });
 
         private async UniTask WaitWhileSwitchingAsync(Func<bool> arrived)

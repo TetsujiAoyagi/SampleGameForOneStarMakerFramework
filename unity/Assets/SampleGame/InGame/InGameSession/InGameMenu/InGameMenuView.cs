@@ -76,10 +76,10 @@ namespace SampleGame.InGame.Menu
             BindItem(root, ItemName, InGameMenuItem.Item);
             BindItem(root, StatusName, InGameMenuItem.Status);
             Track(root.Require<Button>(CloseName).BindClick(() => HandleCloseInput(InGameMenuCloseRoute.Button)));
-            Track(_statusBackButton.BindClick(() => RequestLeave(InGameMenuLeave.Back)));
-            Track(root.Require<Button>(StatusNextName)
-                .BindClick(() => RequestLeave(InGameMenuLeave.SwitchTo(InGameMenuItem.Equipment))));
-            Track(root.Require<Button>(StatusCloseMenuName).BindClick(() => RequestLeave(InGameMenuLeave.CloseMenu)));
+            BindStatusLeave(_statusBackButton, InGameMenuLeave.Back);
+            BindStatusLeave(root.Require<Button>(StatusNextName), InGameMenuLeave.SwitchTo(InGameMenuItem.Equipment));
+            BindStatusLeave(root.Require<Button>(StatusCloseMenuName), InGameMenuLeave.CloseMenu);
+            SetStatusFocusable(false);
 
             // 取り消しは focus の在る要素から上がってくる。根で受け、背面へは流さない。
             // 余白を押して focus が外れると届かなくなるので、UXML の 2 つの backdrop が押下を受けて focus を持つ。
@@ -129,6 +129,17 @@ namespace SampleGame.InGame.Menu
             Track(button.BindClick(() => _viewModel!.RequestOpen(item)));
         }
 
+        // 切り替えた直後は、消えたステータスのボタンにまだ focus が残りうる。その決定で次の子を閉じない。
+        private void BindStatusLeave(Button button, InGameMenuLeave leave)
+            => Track(button.BindClick(() =>
+            {
+                if (_viewModel!.Current == InGameMenuItem.Status) RequestLeave(leave);
+            }));
+
+        // 根の入場の途中に開くと、根の初期 focus がステータスのボタンへ落ちる。見えるまでは focus の候補から外す（click は効く）。
+        private void SetStatusFocusable(bool focusable)
+            => _statusBackdrop.Query<Button>().ForEach(button => button.focusable = focusable);
+
         private void HandleOpenRequested(InGameMenuItem item)
         {
             // UI-SP 回避 N-2: 背面の遮断は pointer にしか効かない。子が在る間は根を無効にし、focus の移動・決定・取り消しも止める。
@@ -162,6 +173,7 @@ namespace SampleGame.InGame.Menu
             {
                 if (_viewModel!.NotifyChildEntered())
                 {
+                    SetStatusFocusable(true);
                     _statusBackButton.Focus();
                 }
             }
@@ -176,6 +188,7 @@ namespace SampleGame.InGame.Menu
             finally
             {
                 _statusBackdrop.style.display = DisplayStyle.None;
+                SetStatusFocusable(false);
                 _viewModel!.NotifyChildEnded();
             }
         }
