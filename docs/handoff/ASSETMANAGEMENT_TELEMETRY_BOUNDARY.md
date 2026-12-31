@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3。A2 実施済み、未凍結）
+- status: `A`（A3 統合案 revision 4。A2 実施済み、未凍結）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
 - implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
 - implementation head commit: 未固定
@@ -95,7 +95,7 @@
 | AC1 | U-A の 3 フォルダの全 `.cs` が、Unity 同梱のコンパイラで OSM の DLL なしに成功する。Editor、Player、幅の測定用 Player の 3 つの define で行う。検査の script は tracked にし、誰でも再実行できる。不合格例: OSM の型の参照を 1 つ `#if UNITY_EDITOR` 内に戻すと、Player は成功し Editor は失敗する | I1 |
 | AC2 | Scene の load の 4 つの終わり方（Completed、AlreadyLoaded、Canceled、Failed）で、行の数・名前・stage・成否・待ちと native の区間が変更前の test の期待と一致する。Off では時計を読まず、連番も進めない。開始から終了までの観測点で 1 度でも Off なら、Summary に戻して終えても 0 行。Off で始めて途中で Summary にしても 0 行 | I2 |
 | AC3 | 保持数の採取の間隔、Off からの復帰、再発行、明細の行が変更前の test の期待と一致し、Dispose の後は採らない | I2、I3 |
-| AC4 | 起動処理が作った AssetManagement で Scene を load すると `ContentSceneLoad` が 1 行出る。起動処理が保持数の登録を 1 回呼び、サービス集合に登録した sampler から `AssetRetention` が出る。不合格例: どちらかの接続を消しても test が全て通る状態 | I2、S2 |
+| AC4 | 起動処理が作った AssetManagement で Scene を load すると `ContentSceneLoad` が 1 行出る。サービス集合に登録した sampler から `AssetRetention` が出る。起動処理の差分は受け取る側を渡す生成の 1 箇所だけで、保持数の登録（482・483 行）とその位置は変えない。登録が起動で実際に通ることは AC7 が見る。不合格例: Scene の load の接続を消しても test が全て通る状態 | I2、S2 |
 | AC5 | 計測を接続しない場合、計測が Summary でも `ContentSceneLoad` は 0 行で警告も出ず、load・AlreadyLoaded・取消・close の結果と native の呼出数が、接続した場合と同じ | S1、I3 |
 | AC6 | (a) 終了の通知 `Ended` は gate を返す前、完了の通知 `Completed` と行の発行は返した後。所要は `Ended` の時点の値で、その後に時計が進んでも変わらない。(b) 6 つの呼出（開始、gate の取得、native の開始、native の終わり、`Ended`、`Completed`）のどれが例外を投げても、load の結果・元の例外・台帳・close の結果は、投げない場合と同じ。合格例: 投げても 1 本目は handle を返し、2 本目が始まり、close も成功する。不合格例: 2 本目は始まるが、1 本目が通知の例外で終わる | I2、I3 |
 | AC7 | 実際の Editor Play で `ContentSceneLoad` と `AssetRetention` が保存され、起動処理からの接続が通しで動く。今回の session に `ContentSceneLoad` の Completed が 1 行以上あり、その**全行**に待ち・native の開始・native の所要がある（値の 0 は認める） | S2 |
@@ -161,7 +161,7 @@ test の変更（`unity/Assets/OneStarMaker/Tests/` から）:
 | `AssetManagement/AssetRetentionTests.cs` | `using` だけ | 292（同じ） |
 | 新規 `AssetManagement/ContentSceneLoadObserverTests.cs` | AC5・AC6 | 0 → 約 260 |
 | `Bootstrap/BeforeSceneLoadServiceStagingTests.cs` | 起動での Scene の接続の 1 件 | 585 → 約 625 |
-| `Bootstrap/FrameworkServiceSetTests.cs` | 保持数の登録と発行の 2 件 | 36 → 約 110 |
+| `Bootstrap/FrameworkServiceSetTests.cs` | 登録した sampler の発行の 1 件 | 36 → 約 75 |
 
 ### 口の形
 
@@ -216,7 +216,7 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 | AC1 | P 検査（`tools/unit-closure.ps1`）。条件は表の下 |
 | AC2 | `ContentDirectorySessionTests` の `SceneLoadProbeSeparatesQueueAppendAndNative`、`SceneLoadProbeReportsEachEndOnce`、`SceneLoadProbeFailureDoesNotHoldTheGate`、`SceneLoadProbeOffIsSilentAndSummaryNeedsNoVerbose` と、新規 `SceneLoadProbeInterruptedByOffWritesNothing`。変え方は表の下 |
 | AC3 | `AssetRetentionTests` の 3 件。`using` だけを変える |
-| AC4 | 新規 `BeforeSceneLoadServiceStagingTests.StartupConnectsSceneLoadTelemetry`（起動後に水準を Summary にし、最後に戻す）、`FrameworkServiceSetTests.RegisteredRetentionSamplerPublishes`、`FrameworkServiceSetTests.StartupRegistersRetentionOnce`。最後の 1 件は、起動処理の IL に `RegisterAssetRetention` の呼出がちょうど 1 つ在ることを見る。呼出は async の生成型の中に入るので、既存の `SceneContractScanner.Expand(typeof(AbstractApplicationInitializer))` の全型・全 method を `ReadInstructions` で読んで合計する。今の起動の fixture は UICommon の load で止まり、483 行まで進めないため。見るのは呼出の存在だけで、`SceneDirector` を結んだ後という順序と実際に通ることは AC7 が見る |
+| AC4 | 新規 `BeforeSceneLoadServiceStagingTests.StartupConnectsSceneLoadTelemetry`（起動後に水準を Summary にし、最後に戻す）、`FrameworkServiceSetTests.RegisteredRetentionSamplerPublishes`。起動処理の差分が生成の 1 箇所だけであることは `git diff` で見る |
 | AC5・6 | 新規 `Tests/AssetManagement/ContentSceneLoadObserverTests.cs` の `UnobservedLoadsMatchObservedLoads`、`EndIsObservedBeforeGateRelease`、`CompletionIsObservedAfterGateRelease`、`DurationIsFixedAtEnd`、`ObserverFailureDoesNotChangeTheLoad`（6 つの呼出 × 成功・取消・失敗） |
 | AC7 | 下の実機 |
 | AC8 | asmdef・friend・公開宣言は `git diff`。参照元は、`Scripts/Runtime` の全 `.cs` を namespace 名 `AssetTelemetry` と、そのフォルダの 4 つの型名で、**語の境界を付けて**検索し（`ContentSceneLoadObserver` は境界なしだと口の `IContentSceneLoadObserver` に当たり、正しい実装でも 0 件にならない）、`AssetTelemetry/` と `Bootstrap/` の外が 0 件であることを見る（同じ asmdef の中の参照なので、asmdef の差分には出ない）。計測の位置は `SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
@@ -265,7 +265,6 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 | patch | AC | 赤になる test |
 |---|---|---|
 | 起動処理が受け取る側を渡さない | AC4 | `StartupConnectsSceneLoadTelemetry` |
-| 起動処理の保持数の登録（482・483 行）を消す | AC4 | `StartupRegistersRetentionOnce` |
 | `Ended` を gate の返却後に移す | AC6 | `EndIsObservedBeforeGateRelease` |
 | `Completed` を gate の返却前に移す | AC6 | `CompletionIsObservedAfterGateRelease` |
 | 包みを外し、観測を直接渡す | AC6 | `ObserverFailureDoesNotChangeTheLoad` |
@@ -289,9 +288,9 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 **[確認]** 前者の script は `ContentSceneLoad` を取り出すが、その有無を合否に使わない（`s94a-streaming-stats.ps1` の `Wait-LoadProbeWindow` は別の 3 種類の行を待つ）。そのため、判定の担当が保存行を直接読む。
 
-Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えなければ `未実施` と記録し、判定 C で取る。
+2 本は高コスト証拠なので、レビューが収束した後の判定 C で 1 回だけ取る。Phase B の後の動作確認は `対象なし`（offline の test で閉じない条件は AC7 だけで、高コスト証拠は動作確認の対象外）。
 
-- 15 分以上の実行: 実機 2 本、限定 run、patch 8 本の計 11 回。上限の案は合計 90 分（実機 30 分、限定 run と patch 60 分）で、owner の承認が要る。根拠: PR 345 の Unity 12 回の合計約 72.6 分から全回帰の約 40.7 分を除くと、残る 11 回で約 32 分。`scene-load-probes` の記録 2 回は、開始から最後の記録まで約 2 分と約 10 分。`s94d-asset-retention` の所要の記録は見つからず、同程度と **[推測]**。
+- 15 分以上の実行: 実機 2 本、限定 run、patch 7 本の計 10 回。上限の案は合計 90 分（実機 30 分、限定 run と patch 60 分）で、owner の承認が要る。根拠: PR 345 の Unity 12 回の合計約 72.6 分から全回帰の約 40.7 分を除くと、残る 11 回で約 32 分（本書は 10 回）。`scene-load-probes` の記録 2 回は、開始から最後の記録まで約 2 分と約 10 分。`s94d-asset-retention` の所要の記録は見つからず、同程度と **[推測]**。
 - 高コスト証拠: 実機 2 本。期待値は Architecture 28 の契約から導き、実装の出力から作らない。
 - 照合 script: `なし`。人間の判断が要る条件: `なし`。
 
@@ -316,7 +315,7 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 | 指摘 | 出所 | 反映 |
 |---|---|---|
 | 通知の例外が load の結果・台帳・close を壊す。gate の返却だけでは I3 を守れない | アーキテクチャ（凍結を阻害）、PR | I3、AC6(b)、例外の包み |
-| 保持数の起動の接続を消しても test が全て緑 | アーキテクチャ（凍結を阻害） | AC4、`StartupRegistersRetentionOnce`、patch |
+| 保持数の起動の接続を消しても test が全て緑 | アーキテクチャ（凍結を阻害） | revision 2 で IL の検査と patch を足し、revision 4 で外した（下の「revision 4」） |
 | gate の返却と発行の順を見る test が無い、または assert の位置で空振りする | アーキテクチャ | AC6(a) と test の見方 |
 | 途中で Off になった行の AC と test が無い | アーキテクチャ、代替構成 | AC2、新規 test、patch |
 | 既存 test 1 件が計測なしで空振りし、時計も 1 度の受け渡しでは足りない | アーキテクチャ | AC2 の test の変え方 |
@@ -342,7 +341,7 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 | 再確認の指摘 | 反映 |
 |---|---|
 | 例外の包みが test の失敗も飲み込み、誤った実装で緑になる（凍結を阻害） | 読み取り回数を数える。assert は通知の外。ログは `Debug.LogException` |
-| IL 検査が async の生成型を読まないと 0 件になる | `Expand` した全型・全 method を読む |
+| IL 検査が async の生成型を読まないと 0 件になる | `Expand` した全型・全 method を読む（IL の検査は revision 4 で外した） |
 | 途中の Off の test が、戻す時点次第で逆の結果になる | 戻す時点と対照を明記 |
 | 例外の test が token の漏れを見ない、到達しない組がある | 実物の session、投げた回数の確認 |
 | P 検査の事前確認が参照の不足を見逃し得る | 使い捨ての写しでの成功を確認に足す |
@@ -351,13 +350,23 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 
 この 7 件の反映は、設計・責務・受け入れ条件の意味を変えず、検査の書き方を定めるだけなので、同じ観点の再レビューは重ねない。revision 3 の変更（base の更新、P 検査の引数と取得元、AC8 の検索の境界、所要の見積り）も同じ理由で再レビューしない。
 
+**revision 4（revision 3 に付いた PR の指摘 3 件の採否。2026-12-31、依頼者が了承）。** 基準は「このスライスが変える所の話か」。
+
+| 指摘 | 採否 | 理由 |
+|---|---|---|
+| 高コストの AC7 を Phase B の後にも実行する計画で、費用の回数にも入っていない | **採用** | 規則では高コスト証拠は判定 C で原則 1 回。§5 実機を直した |
+| 保持数の登録が `BindSceneDirector` の後、最初の Scene の前であることを検証する | **不採用** | 指摘のとおり今の検証では順序を区別できないので、「順序は AC7 が見る」という記述は消した。ただし本スライスは登録の行を変えない。起動の順序は、起動処理を作り直す C1 が扱う |
+| 計測用 gate で、同じ identity の順番が返った後に `Completed` が呼ばれることも見る | **不採用** | 2 つの返却の間に通知を挟むには `MeasuredSceneLoadGate` の中を変える必要があり、本スライスはそのファイルを変えない。同 gate は 2027-02-28 までに消す測定用の物 |
+
+あわせて、保持数の登録を起動処理の IL で数える test と、その patch 1 本を外した。守る行を本スライスが変えないため。登録が消えた時は、EditMode の test ではなく、`git diff` と AC7（`AssetRetention` の Summary が出ない）で分かる。検出が判定 C まで遅れる事は受け入れる。設計・責務・依存は変えないので、再レビューは重ねない。
+
 ## 6. Phase B 実装結果
 
 未着手
 
 ### 動作確認
 
-未着手
+対象なし（§5 実機）
 
 ## 7. Phase C
 
