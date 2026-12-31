@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `program`（複数の計画の地図。実装キューではない。**program の採用の判断は置かない。** 計画ごとに、owner の着手の指示 1 つで始める）
-- status: `A0`（第 3 稿。計画 1 は完了し、残す code は `develop` に入った。計画 2 は実行中。計画 3・4 は下書きで、前の計画の結果で改稿してから着手する）
+- status: `A0`（第 3 稿。計画 1 は完了し、残す code は `develop` に入った。計画 2 は HC-2 まで終わり、残す code の取り込みを待つ。計画 3・4 は下書きで、前の計画の結果で改稿してから着手する）
 - 版の経緯: 初稿（2026-12-30）は、7 つのスライスを 1 本の列にまとめ、列の全体の採用を owner に求めた。owner の指摘（採用の判断が要る大きさは、スライスの分割で扱う大きさではない）を受け、同じ日の第 2 稿で、判断の単位ごとに 4 つの計画へ分けた。分け方と理由は §2。起草者の自己レビューは §7.9。第 3 稿（同じ日）で、PR #390 のレビュー 2 巡（1 巡目が 2 件、2 巡目が 1 件）を反映した。採否と理由は §7.10。
 - 文書の組（本文では、左の呼び名で指す）:
 
@@ -12,7 +12,7 @@
 | 地図 | 本書 | 目的、分け方と順、題材と仮説、全体の構成の候補、共通の規則、成功条件 | 第 3 稿 |
 | 調査記録 | [UI_SYSTEM_SPIKE_INVENTORY.md](UI_SYSTEM_SPIKE_INVENTORY.md) | 現行の実装と文書の調査結果、既存機能と不足の一覧、未確認（UI-SP-0 の成果） | 完了 |
 | 計画 1 | [UI_SYSTEM_SPIKE_1_ENTRY.md](UI_SYSTEM_SPIKE_1_ENTRY.md) | 入口: メニューを 1 枚、出して戻す。入力と時間（UI-SP-1） | 完了 |
-| 計画 2 | [UI_SYSTEM_SPIKE_2_NAVIGATION.md](UI_SYSTEM_SPIKE_2_NAVIGATION.md) | 階層: 画面から画面へ進む、戻る、まとめて閉じる（UI-SP-2） | 実行中 |
+| 計画 2 | [UI_SYSTEM_SPIKE_2_NAVIGATION.md](UI_SYSTEM_SPIKE_2_NAVIGATION.md) | 階層: 画面から画面へ進む、戻る、まとめて閉じる（UI-SP-2） | HC-2 まで完了 |
 | 計画 3 | [UI_SYSTEM_SPIKE_3_ITEMS.md](UI_SYSTEM_SPIKE_3_ITEMS.md) | 一覧: 動的な要素と、要素ごとの Behaviour（UI-SP-3a、UI-SP-3b） | 下書き |
 | 計画 4 | [UI_SYSTEM_SPIKE_4_REVIEW.md](UI_SYSTEM_SPIKE_4_REVIEW.md) | 結合と総合評価（UI-SP-4、UI-SP-5、UI-SP-6） | 下書き |
 

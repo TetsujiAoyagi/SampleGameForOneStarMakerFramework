@@ -3,13 +3,13 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 実行中（2026-12-31 に owner が着手を承認。§5）。計画 1 の結果で書き直し、この版の commit を run の前の固定とする。
+- status: 完了（2026-12-31 に owner が着手を承認し、同じ日に HC-2 を決めた。§5、§6.10）。残す code の `develop` への取り込みを待つ。計画 1 の結果で書き直し、この版の commit を run の前の固定とする。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。「計画 n §m」は、地図 §0 の表に在る各計画の文書の節を指す。
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。engine の source は UnityCsReference `6000.6.9f1` の `Modules/UIElements/Core/` を `UITK/` と書く。
 - スライス: UI-SP-2
 - 先行: 計画 1（完了。残す code は PR #399 で `develop` に入った）。計画 3 は行っていない。
 - branch: `spike/ui-sp-2-navigation`。base は `9fee36b1`（`origin/develop` の head、2026-12-31）
-- implementation head commit: `33763140`（段 A〜C とレビューの反映）。`c1c99fe4` と `02b74a66` は段 D の試作で、`develop` に入れない
+- implementation head commit: `33763140`（段 A〜C とレビューの反映）。段 D の試作 `c1c99fe4`・`02b74a66` は `0d3b1e40` で外した
 - risk: 問いの判定は `research`。`develop` に入れる code は `normal`（地図 §7.6）
 - owner: root。created: 2026-12-30。expires: 2027-03-31、または結果を owner が受け取った時点
 - harvest to: 結果は、地図 §7.1 の答えの材料と、地図 §7.4（Navigation の決め方）の入力になる。確定した規約は Architecture の 06 章・05 章へ（地図 §0）。その後に本書を `git rm` する。
@@ -242,7 +242,7 @@ owner が Editor で、全部の道を自分の keyboard と mouse で通る。�
 
 ## 6. 結果
 
-段 A〜D の観測、手数、台帳の行を書く。HC-2 の決定は、確認の後に足す。
+段 A〜D の観測、手数、台帳の行、仮説の判定、HC-2 の決定を書く。
 
 ### 6.1 段 A（`StatusMenu` の panel。2026-12-31）
 
@@ -363,3 +363,21 @@ USS の 2 つの不具合は、`BehaviorRunner` が持つ「前の演出を止�
 | H-1（子 Scene と View の要素の分け方で作れる） | この計画の範囲では成立 | Q1〜Q7。ただし、tab 型は Scene の形では作れない（Q2） |
 | H-2（進む・戻る・全体を閉じるは Scene の親子で表せる） | 成立。ただし、同じ形の code が 2 つの画面に現れたので、SampleGame の中で 1 回まとめた | §6.3 |
 | H-5（Blocker と初期 focus で、keyboard でも背面を操作できない） | **不成立** | Q3 (a) |
+
+### 6.10 HC-2 の決定（owner、2026-12-31）
+
+**「全部今の形で」。** 担当が並べた 5 つの確認に、まとめて答えた物である。
+
+| 判断する事 | 決定 |
+|---|---|
+| 進んで戻る形か、tab 型か | 進んで戻る形のまま。tab 型は作らない |
+| 構成（Scene の形と panel の形） | 今の形のまま。計画 4 の詳細の画面の形は、ここでは決めていない |
+| 最初の focus と、覆った親の見え方 | 今のまま（「戻る」に置く。後ろに薄く見える） |
+| 演出 | 今の Fade + Scale のまま。演出を足すのは、このスパイクの範囲の外 |
+
+- Tab について、個別の報告は受けていない。人の手の Tab は、記録の上では未確認のまま残す。
+- UI の部品も、足すのは基本は範囲の外。ただし **確認に必要なら Framework の側に足してもよい**（計画 3 の一覧への申し送り。計画 3 §0）。
+- 試作（`c1c99fe4`、`02b74a66`）は `0d3b1e40` で外した。Framework の差分は無い。
+- 外した code で主な道をもう一度 Play し、4 本とも NG 0（`artifacts/ui-sp-2/20261231T050906Z-0d3b1e40/`）。
+- 生成の副作用は、この計画の途中で `develop` に入った PR #405 で直った。取り込んだ後に生成し直し、変わった file は 0 だった。
+- 限定の EditMode は、`develop` を取り込んだ `637dc752` で 115 件が全部 Passed。Play は取り込む前の `0d3b1e40` で行った（取り込んだ差分は SceneGraph の生成の Editor の code、その test、文書だけ）。
