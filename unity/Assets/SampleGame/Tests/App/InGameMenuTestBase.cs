@@ -1,0 +1,163 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+using OneStarMaker.Runtime.AssetDescriptions;
+using OneStarMaker.Runtime.InputSystem;
+using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.UISystem;
+using OneStarMaker.Tests.SceneSystem;
+using OneStarMaker.Tests.SceneSystem.Helpers;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using SampleGame.InGame.Menu;
+using SampleGame.InGame.Player;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace OneStarMaker.Tests.SampleGame
+{
+    /// <summary>実物の SceneDirector・UICommon・メニューの Scene / View / UXML を panel に載せる、メニューの test の土台。</summary>
+    public abstract class InGameMenuTestBase : SceneDirectorTestBase
+    {
+        protected const string EquipmentIdentity = "EquipmentMenu";
+        protected const string ItemIdentity = "ItemMenu";
+
+        private const string MenuDirectory = "Assets/SampleGame/InGame/InGameSession/InGameMenu/";
+
+        /// <summary>この identity の Scene のロードを失敗させる。</summary>
+        protected string? _failingIdentity;
+
+        private protected MenuInputRig _rig = null!;
+        private InGameMenuScene? _menuScene;
+        private GameObject? _documentGo;
+        private readonly Dictionary<string, GameObject> _views = new();
+        private PanelSettings? _panelSettings;
+        protected VisualElement _modal = null!;
+
+        [TearDown]
+        public void DisposePanel()
+        {
+            _rig?.Dispose();
+            foreach (var view in _views.Values)
+            {
+                if (view != null) UnityEngine.Object.DestroyImmediate(view);
+            }
+
+            _views.Clear();
+            _failingIdentity = null;
+            if (_documentGo != null) UnityEngine.Object.DestroyImmediate(_documentGo);
+            if (_panelSettings != null) UnityEngine.Object.DestroyImmediate(_panelSettings);
+        }
+
+        protected ISceneInstance? Menu => ((IScenes)Director).Find(InGameMenuInput.MenuIdentity);
+
+        protected InGameMenuView View => (InGameMenuView)UICommon.GetUIView(InGameMenuInput.MenuIdentity)!;
+
+        protected async UniTask<ISceneInstance> OpenAsync()
+        {
+            _rig.Press();
+            var menu = Menu!;
+            Assert.That(await menu.WhenReady, Is.True);
+            return menu;
+        }
+
+        /// <summary>根のメニューが子を開く時の AddChild だけを差し替える。</summary>
+        protected void OverrideMenuAddChild(Func<SceneRequest> addChild)
+            => typeof(SceneBase).GetField("_scenes", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(_menuScene, new MenuInputRig.MenuScenes(Director) { AddChildOverride = addChild });
+
+        protected async UniTask AssertClosedAsync()
+        {
+            await InGameMenuInputTests.WaitUntilAsync(() => !_rig.Input.IsHolding);
+            Assert.That(Menu, Is.Null);
+            Assert.That(UICommon.GetUIView(InGameMenuInput.MenuIdentity), Is.Null);
+            Assert.That(_modal.childCount, Is.Zero, "no root or blocker is left");
+            Assert.That(_rig.Manager.ActiveMap, Is.EqualTo(InputControlMap.Player));
+            Assert.That(_rig.Flight.InputEnabled, Is.True);
+            Assert.That(_rig.Flight.CursorLocked, Is.True);
+        }
+
+        protected async UniTask StartAsync()
+        {
+            _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            _documentGo = new GameObject("MenuDocument");
+            var document = _documentGo.AddComponent<UIDocument>();
+            document.panelSettings = _panelSettings;
+            typeof(UICommon).GetField("_panelRenderer", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(UICommon, UICommon.gameObject.AddComponent<PanelRenderer>());
+            UICommon.BuildLayerContainers(document.rootVisualElement);
+            _modal = document.rootVisualElement.Q("Layer-Modal");
+
+            var session = SceneTestHelper.CreateSceneResource("InGameSession");
+            var player = SceneTestHelper.CreateSceneResource("PlayerScene", LoadType.NecessaryAlways, session);
+            var menu = SceneTestHelper.CreateSceneResource(InGameMenuInput.MenuIdentity, LoadType.OnDemand, session);
+            SceneTestHelper.AddChild(session, player);
+            var equipment = SceneTestHelper.CreateSceneResource(EquipmentIdentity, LoadType.OnDemand, menu);
+            SceneTestHelper.AddChild(session, menu);
+            var item = SceneTestHelper.CreateSceneResource(ItemIdentity, LoadType.OnDemand, menu);
+            SceneTestHelper.AddChild(menu, equipment);
+            SceneTestHelper.AddChild(menu, item);
+            Map = SceneTestHelper.CreateSceneResourceMap(session, player, menu, equipment, item);
+            CreatedSOs.AddRange(new ScriptableObject[] { session, player, menu, equipment, item, Map });
+
+            Director = new TestableSceneDirector(new MenuSceneFactory(scene => _menuScene = scene), UICommon, Map, AssetManagement)
+            {
+                RootObjectsFactory = identity =>
+                {
+                    if (identity == _failingIdentity) throw new InvalidOperationException("load failed by the test");
+                    return identity switch
+                    {
+                        InGameMenuInput.MenuIdentity => CreateView<InGameMenuView>(identity, "InGameMenu.uxml"),
+                        EquipmentIdentity => CreateView<EquipmentMenuView>(identity, "EquipmentMenu/EquipmentMenu.uxml"),
+                        ItemIdentity => CreateView<ItemMenuView>(identity, "ItemMenu/ItemMenu.uxml"),
+                        _ => Array.Empty<GameObject>(),
+                    };
+                },
+                UnitySceneUnloadAction = identity =>
+                {
+                    if (_views.Remove(identity, out var view)) UnityEngine.Object.DestroyImmediate(view);
+                    return UniTask.CompletedTask;
+                },
+            };
+            _rig = await MenuInputRig.CreateAsync(Director, locked: true);
+        }
+
+        private GameObject[] CreateView<T>(string identity, string uxmlPath)
+            where T : UIToolkitView
+        {
+            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
+            Assert.That(uxml != null, Is.True, uxmlPath);
+            var go = new GameObject(identity);
+            _views[identity] = go;
+            go.AddComponent<T>().AssignVisualTreeAssetForEditor(uxml!);
+            return new[] { go };
+        }
+
+        private sealed class MenuSceneFactory : ISceneFactory
+        {
+            private readonly Action<InGameMenuScene> _created;
+
+            internal MenuSceneFactory(Action<InGameMenuScene> created) => _created = created;
+
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery)
+                => sceneResource.Identity switch
+                {
+                    InGameMenuInput.MenuIdentity => CreateMenu(sceneResource, sceneQuery),
+                    EquipmentIdentity or ItemIdentity => new InGameMenuChildScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    _ => new TestSceneBase(sceneResource, sceneQuery),
+                };
+
+            private InGameMenuScene CreateMenu(SceneResource sceneResource, ISceneQuery sceneQuery)
+            {
+                var scene = new InGameMenuScene(sceneResource, sceneQuery, NullLoggerFactory.Instance);
+                _created(scene);
+                return scene;
+            }
+        }
+    }
+}

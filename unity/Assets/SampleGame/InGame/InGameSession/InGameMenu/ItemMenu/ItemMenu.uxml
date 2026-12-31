@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="child-backdrop" focusable="true" tabindex="-1" style="flex-grow: 1; align-items: center; justify-content: center;">
+        <ui:VisualElement name="child-panel" picking-mode="Ignore" style="width: 560px; background-color: rgb(45, 45, 50); border-radius: 8px; padding: 24px; align-items: center;">
+            <ui:Label name="child-title-label" text="アイテム" picking-mode="Ignore" focusable="false" tabindex="-1" style="font-size: 24px; color: rgb(235, 235, 235); margin-bottom: 24px; -unity-text-align: middle-center;" />
+            <ui:Button name="child-back-button" text="戻る" focusable="true" tabindex="1" style="width: 240px; height: 40px; margin-bottom: 8px;" />
+            <ui:Button name="child-next-button" text="ステータスへ" focusable="true" tabindex="2" style="width: 240px; height: 40px; margin-bottom: 8px;" />
+            <ui:Button name="child-close-menu-button" text="メニューを閉じる" focusable="true" tabindex="3" style="width: 240px; height: 40px;" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
