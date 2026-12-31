@@ -11,7 +11,7 @@
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
 - owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
-- 引継ぎ票: 次担当 証拠の監査（実装にも判定にも関わっていない、新しい文脈の担当。所見を除いた固定の入力だけを読み、この HANDOFF と PR は読まない）。PASS なら、所見の突き合わせ、全回帰ゲート（全 EditMode、最終の head で 1 回）、Phase D。PR・push・状態ブロックは進行役が行う。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない
+- 引継ぎ票: 証拠の監査まで終わった。次は Phase D の文書を反映した最終の head で、全回帰ゲート（全 EditMode、1 回。結果は PR の本文に書く）。PR・push・状態ブロックは進行役が行う。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -503,7 +503,17 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 
 - 2026-12-31、2 巡。OpenAI `gpt-5.6-luna`（実装・計画と別の系列）。PR と履歴を読ませず、凍結した計画、Phase B の結果（外部レビューの所見の前の版）、完全な差分、source、機械検査の結果だけを固定の packet で渡した。1 巡目（対象 `4715f60b`）は、結論だけの報告だったので同じ session に条件ごとの根拠と反例を求め、**阻害 1 件**: P2 の名指しの test が、計画の結果（`NotInBase`）を test の側で作って渡し、planner を通っていなかった（§5 のテストの書き方、AC5）。`69e5a8ad` で直した。2 巡目（修正差分だけ）: 解消、**阻害 0 件**。製品の code への違反の指摘は無い。見ていない物: Unity の実行
 
-### 証拠の監査: 未実施
+### 証拠の監査: PASS
+
+- 2026-12-31。Claude Opus 5.6 の新しい文脈の担当（実装・判定と同じ系列で、共通の見落としはありうる）。所見を除いた固定の入力（完全な差分、source、判定の生の証拠）だけを読み、この HANDOFF・PR・履歴は読ませなかった。**阻害 0 件**
+- 件数は XML・step・log・patch の bytes から数え直し、判定 C の値と一致した。共有 Material を含む root を閉包の記録から独立に計算すると 436 件で、「作った 112 件 + 範囲外の 324 件」と集合で一致した
+- 止めた publish の Unity: 成果物は止める前に書き終わっており、終了コードを証拠に使っていないので、成立に響かない
+- 監査が読めなかった 1 点（判定の対象 `0d5f2175` と implementation head `69e5a8ad` の差が HANDOFF だけである事）は、進行役が Git で確かめた
+- 後続の入力: (1) `PlayOverlayPreparation` が `AliasedBaseProblems` を入口の要約へ渡す行を守る test が無い。(2) `PlayEntryInterceptor` が比べ直しを渡す所を守る test が無い（発見 C の後続 1 と同じ）。(3) 実機の証拠に、起動した時の head と差分の SHA を機械で残すとよい
+
+### 所見の突き合わせ
+
+判定 C と証拠の監査の結論は一致した（GO / PASS）。発見 C、独立レビュー、外部実装レビュー、監査に、未解決の阻害の指摘は無い。
 
 ## 9. Phase D
 
