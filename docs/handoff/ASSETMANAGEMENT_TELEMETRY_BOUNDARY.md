@@ -5,9 +5,9 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。A2 実施済み、未凍結）
+- status: `A`（A3 統合案 revision 3。A2 実施済み、未凍結）
 - branch: `claude/project-thread-bcoctw`（Draft PR で共有）。PR base: `develop`
-- implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
+- implementation base commit: 7c2f6422ac0570d7c5b429b7337d430efc9fb53d（revision 2 までは `8ff9a8fe105f24da636689591a10b290bef15d7d`。§5.1 の A2 はその base で行った。間に `develop` へ入った変更は、§3 の変更対象のファイルと、§1 の X6a の 29 ファイルのどれにも触れない）
 - implementation head commit: 未固定
 - A3 凍結記録: `未凍結`
 - risk: `high`（依存の向き、起動時の配線、計測の契約に触れる）
@@ -16,7 +16,7 @@
 - harvest to: Architecture 27（依存の境界）、28（計測の発行元）、04（起動の配線）、`unity/Assets/README.md`（フォルダ一覧）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle: 未生成
 - 上位計画: [独立化 program](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。起点は [PR 402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の [BUILDSYSTEM_STANDALONE_ENTRY revision 6 §4 段 0](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)（以下「402 の計画」）
-- 引継ぎ票: 次は owner の凍結判断。その前に Windows 担当が、固定 base での P 検査の事前確認（§5）と実機の所要の見積りを行う。停止規則は、owner の凍結の前に Phase B に入らないこと
+- 引継ぎ票: 次は owner の凍結判断。P 検査の事前確認と所要の見積りは済み（§5）。停止規則は、owner の凍結の前に Phase B に入らないこと
 
 ## 1. 目的と対象外（A0）
 
@@ -67,7 +67,7 @@
 | U-A の集合は上の 3 フォルダ | 検査の集合と AC1 を直す |
 | 本スライスは X6a と並行し、C1 の前に完了する（402 の計画 §4） | 位置づけと統合後の再確認の時期が変わる。§2 の条件は不変 |
 | C1 が起動処理を、C2 が AssetManagement と登録層の接続を作り直す | 受け取る側を渡す位置は C1 で、`LoadSceneAsync` の観測の引数は C2 で変わり得る。それぞれが AC4 の test ごと引き継ぐ |
-| base は `8ff9a8fe` | 402 か他のスライスが先に入れば、base を更新して上の列挙をやり直す |
+| base は `7c2f6422` | 402 か他のスライスが先に入れば、base を更新して上の列挙をやり直す（PR 403 が入った時は、P 検査の失敗が同じ 4 ファイルであることで確かめた） |
 
 ## 2. 意思決定と受け入れ境界
 
@@ -129,7 +129,7 @@
 
 ### 未決事項（凍結前に依頼者が決める）
 
-- **AC7 の実機 2 本の実行と時間の上限。** §5 の費用の欄。
+- **AC7 の実機 2 本の実行と時間の上限。** 案は、限定 run と patch を含めて合計 90 分（§5 の費用の欄）。
 - **凍結そのもの。** C3 までの間、P 検査を実行しない期間は I1 の退行を検出できない、という危険の受容を含む。
 
 ## 3. 責務マップ
@@ -219,16 +219,20 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 | AC4 | 新規 `BeforeSceneLoadServiceStagingTests.StartupConnectsSceneLoadTelemetry`（起動後に水準を Summary にし、最後に戻す）、`FrameworkServiceSetTests.RegisteredRetentionSamplerPublishes`、`FrameworkServiceSetTests.StartupRegistersRetentionOnce`。最後の 1 件は、起動処理の IL に `RegisterAssetRetention` の呼出がちょうど 1 つ在ることを見る。呼出は async の生成型の中に入るので、既存の `SceneContractScanner.Expand(typeof(AbstractApplicationInitializer))` の全型・全 method を `ReadInstructions` で読んで合計する。今の起動の fixture は UICommon の load で止まり、483 行まで進めないため。見るのは呼出の存在だけで、`SceneDirector` を結んだ後という順序と実際に通ることは AC7 が見る |
 | AC5・6 | 新規 `Tests/AssetManagement/ContentSceneLoadObserverTests.cs` の `UnobservedLoadsMatchObservedLoads`、`EndIsObservedBeforeGateRelease`、`CompletionIsObservedAfterGateRelease`、`DurationIsFixedAtEnd`、`ObserverFailureDoesNotChangeTheLoad`（6 つの呼出 × 成功・取消・失敗） |
 | AC7 | 下の実機 |
-| AC8 | asmdef・friend・公開宣言は `git diff`。参照元は、`Scripts/Runtime` の全 `.cs` を namespace 名 `AssetTelemetry` と、そのフォルダの 4 つの型名で検索し、`AssetTelemetry/` と `Bootstrap/` の外が 0 件であることを見る（同じ asmdef の中の参照なので、asmdef の差分には出ない）。計測の位置は `SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
+| AC8 | asmdef・friend・公開宣言は `git diff`。参照元は、`Scripts/Runtime` の全 `.cs` を namespace 名 `AssetTelemetry` と、そのフォルダの 4 つの型名で、**語の境界を付けて**検索し（`ContentSceneLoadObserver` は境界なしだと口の `IContentSceneLoadObserver` に当たり、正しい実装でも 0 件にならない）、`AssetTelemetry/` と `Bootstrap/` の外が 0 件であることを見る（同じ asmdef の中の参照なので、asmdef の差分には出ない）。計測の位置は `SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` |
 
 **P 検査の条件。**
 
-- 対象は 3 フォルダの全 `.cs`。名指しの除外は設けず、実際の一覧と件数を保存する（固定 base では 42 件、口と包みの追加と 3 件の移動で 41 件の見込み）。
-- コンパイラは Unity 6000.6.9f1 同梱の `csc`。`-target:library -nullable:enable`、`-langversion` は `unity/LangVersion.props` の値（Unity の実コンパイルと同じかは **[推測]** で、下の事前確認で確かめる）。
-- 参照は netstandard 2.1、`UnityEngine*.dll`、`UniTask.dll`、`UniTask.Addressables.dll`（`AddressableBackend` の `ToUniTask` が使う）、`Unity.Addressables.dll`、`Unity.ResourceManager.dll`。Editor の検査だけ `UnityEditor*.dll` を足す。`OneStarMaker.*` は渡さない。
+- 対象は 3 フォルダの全 `.cs`。名指しの除外は設けず、実際の一覧と件数を保存する（固定 base では 42 件、口と包みの追加と 3 件の移動で 41 件）。
+- コンパイラは Unity 6000.6.9f1 同梱の `csc`。`-target:library -nullable:enable`、`-langversion:9.0`、`-nostdlib+ /noconfig`。**[確認]** 9.0 は Unity 6000.6.9f1 が `OneStarMaker.Runtime` を実際にコンパイルする時の値。`unity/LangVersion.props` の 10.0 は IDE 用で、使うと Unity が拒む構文を通す。
+- 参照は netstandard 2.1、`UnityEngine*.dll`、`UniTask.dll`、`UniTask.Addressables.dll`（`AddressableBackend` の `ToUniTask` が使う）、`Unity.Addressables.dll`、`Unity.ResourceManager.dll`。Editor の検査だけ `UnityEditor*.dll` を足す。`OneStarMaker.*` は渡さない（照合は DLL のファイル名で行う。checkout のフォルダ名にも同じ語が入る）。取得元は、netstandard が `Editor/Data/NetStandard/ref/2.1.0`、Unity が `Editor/Data/Managed/UnityEngine`（Player の検査も同じ）、package の 4 件が `unity/Library/ScriptAssemblies`。最後の物は Unity で一度開いた checkout にだけ在るので、無ければ script は検査せずに失敗する。
 - define は Editor が `UNITY_EDITOR`、Player が無し、幅の測定用が `OSM_SCENE_LOAD_WIDTH_MEASUREMENT`。集合の中の `#if` はこの 2 つだけを見る **[確認]**。
 - 全入力、コマンド、終了コード、診断を保存する。402 の計画 §5 の P と同じ条件にする **[前提]**。
-- 凍結前の事前確認: Windows 担当が 2 つを行う。(1) 使い捨ての写しに §3 の形を当て、3 つの define で**成功する**ことを見る。(2) 負の対照として固定 base に当て、§1 の 4 ファイルで失敗することを見る。(2) だけでは、宣言の誤りで本体の検査まで進まず参照の不足を見逃し得る **[推測]**。(1) が失敗したら、条件を直してから凍結する。写しは git に入れない。
+- **凍結前の事前確認（2026-12-31 に実施。Windows、base は `7c2f6422` のコード）。** 使い捨ての写しで行い、写しは git に入れていない。
+  - **[試行]** §3 の形（例外の包みを含む）は、3 つの define の全てで成功した。41 件、エラー 0。警告は 2 件で、どれも変更の無い `MemoryBudgetConfig.cs` の CS0649。
+  - **[試行]** 負の対照として、変更前のコードは 3 つの define の全てで失敗し、エラーの出たファイルは §1 の 4 件とちょうど一致した。
+  - **[試行]** 成功する形に OSM の参照を 1 つ戻すと検出する。`#if UNITY_EDITOR` の中に戻すと Editor だけが失敗し、Player は成功した（AC1 の不合格例のとおり）。`using` なしで親の namespace から解決される参照は、3 つの define の全てで失敗した。
+  - **[試行]** §3 の形の `OneStarMaker.Runtime` の全体を、Unity が Editor 用に使う引数と参照でコンパイルし、エラー 0、変更前からの警告の増加 0。Player 用の引数では、変更前と同じ 1 件（`UpdateCoordinator.SetLogger`）だけが失敗した。手元に残る Foundation の参照 DLL が古いためで、Player 全体のコンパイルの証拠にはしない。test のコンパイルと実行はしていない。
 
 **AC2 の test の変え方。** 計測は観測を渡した時だけ動くので、`new AssetManagement()` のままだと計測なしで緑になる。
 
@@ -287,7 +291,7 @@ internal enum ContentSceneLoadOutcome { Completed, AlreadyLoaded, Canceled, Fail
 
 Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えなければ `未実施` と記録し、判定 C で取る。
 
-- 15 分以上の実行: 実機 2 本、限定 run、patch 8 本。所要の実績を未取得なので上限は書けない。A3 までに Windows 担当の実績から上限を入れ、owner の承認を得る。
+- 15 分以上の実行: 実機 2 本、限定 run、patch 8 本の計 11 回。上限の案は合計 90 分（実機 30 分、限定 run と patch 60 分）で、owner の承認が要る。根拠: PR 345 の Unity 12 回の合計約 72.6 分から全回帰の約 40.7 分を除くと、残る 11 回で約 32 分。`scene-load-probes` の記録 2 回は、開始から最後の記録まで約 2 分と約 10 分。`s94d-asset-retention` の所要の記録は見つからず、同程度と **[推測]**。
 - 高コスト証拠: 実機 2 本。期待値は Architecture 28 の契約から導き、実装の出力から作らない。
 - 照合 script: `なし`。人間の判断が要る条件: `なし`。
 
@@ -297,7 +301,7 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
-2026-12-31 に実施。入力は revision 1（commit `829424036f884f9ca38c2809e7e385f42f8f1ebe`）と固定 base。3 件とも同じモデル系列の別の担当で、互いの指摘は見せていない。同じ系列なので共通の盲点があり得る。
+2026-12-31 に実施。入力は revision 1（commit `829424036f884f9ca38c2809e7e385f42f8f1ebe`）と当時の固定 base（`8ff9a8fe`）。3 件とも同じモデル系列の別の担当で、互いの指摘は見せていない。同じ系列なので共通の盲点があり得る。
 
 | 担当 | 入力と sha256 |
 |---|---|
@@ -345,7 +349,7 @@ Phase B の後の動作確認も同じ 2 本で行う。実行担当を使えな
 | C の開始条件が C3 の test に依存する | C の開始前の確認を internal の口の test に限り、402 への反映が要ると明記 |
 | AC8 の解析の道具が repo に無い | 型名と namespace の検索に替える |
 
-この 7 件の反映は、設計・責務・受け入れ条件の意味を変えず、検査の書き方を定めるだけなので、同じ観点の再レビューは重ねない。
+この 7 件の反映は、設計・責務・受け入れ条件の意味を変えず、検査の書き方を定めるだけなので、同じ観点の再レビューは重ねない。revision 3 の変更（base の更新、P 検査の引数と取得元、AC8 の検索の境界、所要の見積り）も同じ理由で再レビューしない。
 
 ## 6. Phase B 実装結果
 
