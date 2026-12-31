@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 <#
 .SYNOPSIS
     tools/ContentPin の道具を、一時の git の repo と loopback の HTTP で検証する。Unity を使わない。
@@ -346,6 +346,42 @@ try {
         Assert-RecordRefused $fx 'root が違います' @((New-Publish $fx 'r1').Result, $away.Result)
     }
 
+    Test-Case 'AC1 refuses a publish directory that is not named after the revision' {
+        $fx = New-Fixture 'ac1-leaf'
+        $one = New-Publish $fx 'r1'
+        $staging = Join-Path $fx.Origin 'staging'
+        [IO.Directory]::Move((Split-Path -Parent $one.Entry), $staging)
+        Edit-Json $one.Result 'publishPath' $staging
+        Assert-RecordRefused $fx 'directory の名前が revision と違います' @($one.Result)
+    }
+
+    Test-Case 'AC1 origin roots that differ only in case are one root only where the file system says so' {
+        $fx = New-Fixture 'ac1-case'
+        $base = Join-Path $fixtureBase 'ac1-case/roots'
+        [void][IO.Directory]::CreateDirectory($base)
+        # Windows では directory ごとに、大小文字を区別させられる。区別しない所の 1 つの root は、下の後半が見る。
+        if ($IsWindows) { & fsutil.exe file setCaseSensitiveInfo $base enable *> $null }
+        $upper = Join-Path $base 'Origin'; $lower = Join-Path $base 'origin'
+        $first = New-Publish $fx 'r1' -Origin $upper
+        $second = New-Publish $fx 'r2' 'spring-units' -Units -Origin $lower
+        if (@(Get-ChildItem -LiteralPath $base).Count -eq 2) {
+            $record = Join-Path $upper ".git-commits/$($fx.First).json"
+            Write-Text $record 'previous bytes'
+            $result = Invoke-Script $recordScript @{ CheckoutRoot=$fx.Repo } @($first.Result, $second.Result)
+            Assert ($result.ExitCode -ne 0 -and $result.Output -match 'root が違います') "exit $($result.ExitCode): $($result.Output)"
+            Assert ([IO.File]::ReadAllText($record) -ceq 'previous bytes') 'the previous record changed'
+        }
+        else { [Console]::WriteLine('NOTE this file system does not distinguish case, so two roots were not tested') }
+
+        $plain = Join-Path $fx.Origin 'x'
+        [void][IO.Directory]::CreateDirectory($plain)
+        if (-not [IO.Directory]::Exists($plain.ToUpperInvariant())) { return }
+        $third = New-Publish $fx 'r3' -Origin $plain
+        $fourth = New-Publish $fx 'r4' 'spring-units' -Units -Origin $plain.ToUpperInvariant()
+        $result = Invoke-Script $recordScript @{ CheckoutRoot=$fx.Repo } @($third.Result, $fourth.Result)
+        Assert ($result.ExitCode -eq 0) "exit $($result.ExitCode): $($result.Output)"
+    }
+
     # --- AC2: 選ぶ commit ---
     Test-Case 'AC2 uses the record of HEAD' {
         $fx = New-Fixture 'ac2-head'
@@ -591,8 +627,10 @@ try {
     Test-Case 'AC4 a broken pin file keeps its bytes' {
         $project = New-Project (Join-Path $fixtureBase 'ac4-broken')
         $pin = Join-Path $project 'UserSettings/OSMContentPin.json'
-        foreach ($text in '{', '[]', '{"version":1,"version":1,"pins":[]}', '{"version":1,"pins":[],"pins":[]}', '{"version":1,"pins":[{"contentSet":"a","contentSet":"b"}]}',
-            '{"version":3,"pins":[]}', '{"version":"1","pins":[]}', '{"version":1.5,"pins":[]}', '{"pins":[]}', '{"version":1}', '{"version":1,"pins":{}}', '{"version":1,"pins":[1]}', '{"version":1,"pins":[]} x') {
+        # Editor の test（ContentPinFileTests）が、同じ一覧の全部を読めない pin にする事を確かめる。書き手だけが拒むと、残した旧い pin で Play に入る。
+        $texts = @(Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'broken-pins.json') | ConvertFrom-Json)
+        Assert ($texts.Count -ge 20) "only $($texts.Count) texts"
+        foreach ($text in $texts) {
             Write-Text $pin $text
             foreach ($step in @{ Unresolved='why' }, @{ Contents=$sampleContents }) {
                 $result = Invoke-Script $setScript (@{ ProjectPath=$project; Source='git:y' } + $step)
@@ -601,6 +639,18 @@ try {
             }
         }
         Assert (@(Get-ChildItem -LiteralPath (Split-Path -Parent $pin)).Count -eq 1) 'a request or a temporary file was written'
+    }
+
+    Test-Case 'AC4 a pin file with any BOM that the Editor reads is replaced' {
+        $project = New-Project (Join-Path $fixtureBase 'ac4-bom')
+        $pin = Join-Path $project 'UserSettings/OSMContentPin.json'
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $pin))
+        foreach ($encoding in [Text.UTF8Encoding]::new($true), [Text.UnicodeEncoding]::new($false, $true), [Text.UnicodeEncoding]::new($true, $true), [Text.UTF32Encoding]::new($false, $true)) {
+            [IO.File]::WriteAllText($pin, '{"version":1,"note":"残す","pins":[{"contentSet":"a","target":"t","revision":"old","manifestSha256":"' + ('a' * 64) + '","source":"git:old"}]}', $encoding)
+            $result = Invoke-Script $setScript @{ ProjectPath=$project; Source='git:y'; Unresolved='why' }
+            $now = Get-Content -Raw -LiteralPath $pin | ConvertFrom-Json
+            Assert ($result.ExitCode -eq 0 -and $now.version -eq 2 -and @($now.pins).Count -eq 0 -and $now.note -ceq '残す') "$($encoding.WebName): exit $($result.ExitCode) $($result.Output)"
+        }
     }
 
     Test-Case 'AC4 a failed replacement leaves the whole previous file' {

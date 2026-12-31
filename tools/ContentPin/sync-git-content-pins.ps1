@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 <#
 .SYNOPSIS
     HEAD に合う Content を取得元の対応の file（.git-commits/<commit>.json）から選び、pin の file を書いて取得を依頼する。

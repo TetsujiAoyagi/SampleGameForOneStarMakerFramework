@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 <#
 .SYNOPSIS
     Unity project の pin の file（UserSettings/OSMContentPin.json）を書き換え、取得を依頼する。VCS を知らない。

@@ -405,6 +405,34 @@ namespace SampleGame.Tests.Editor.Build
         private static string WriterSample(string name) =>
             File.ReadAllText(Path.Combine(Application.dataPath, "..", "..", "tools", "ContentPin", "tests", name));
 
+        // 書き手は、この一覧の file を変えずに止まる（ContentPin.Tests.ps1）。読み手が 1 つでも通すと、残った旧い pin で Play に入る。
+        [Test]
+        public void FileThatTheWriterRefuses_IsUnreadable()
+        {
+            using var list = System.Text.Json.JsonDocument.Parse(WriterSample("broken-pins.json"));
+            var count = 0;
+            foreach (var item in list.RootElement.EnumerateArray())
+            {
+                var json = item.GetString()!;
+                AssertUnreadable(Read(json), json);
+                count++;
+            }
+            Assert.That(count, Is.GreaterThanOrEqualTo(20));
+        }
+
+        // 書き手も BOM に従って読み、置き換える（ContentPin.Tests.ps1）。
+        [TestCase("utf-8")]
+        [TestCase("utf-16")]
+        [TestCase("utf-16BE")]
+        [TestCase("utf-32")]
+        public void FileWithByteOrderMark_IsThePin(string encoding)
+        {
+            File.WriteAllText(_path, "{\"version\":1,\"pins\":[" + Entry("spring-full", Target, "rev-1", Digest1) + "]}", System.Text.Encoding.GetEncoding(encoding));
+            var read = ContentPinFile.Read(_path, "spring-full", Target);
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That(read.Pin!.Revision, Is.EqualTo("rev-1"));
+        }
+
         [Test]
         public void WriterSample_IsReadAsPin()
         {

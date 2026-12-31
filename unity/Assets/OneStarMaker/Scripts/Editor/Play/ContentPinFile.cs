@@ -68,9 +68,11 @@ namespace OneStarMaker.Editor.Play
     /// <c>unresolved</c> が空でない文字列 1 つでない、最上位に <c>pins</c> の配列が 1 つだけ無い
     /// （key が無い・<c>null</c>・配列でない・2 つある）、<c>pins</c> の要素が object でない、entry の値が文字列でない
     /// （対にならない surrogate の escape を含む）、key の名前が対にならない surrogate の escape を持つ、
-    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる）は、聞かれた宣言と target の
+    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる、未知の key の中も含めて
+    /// 重複した key か文字列に戻せない escape が在る）は、聞かれた宣言と target の
     /// entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。「pin なし」の書き方は明示の
-    /// <c>"pins": []</c> だけ。最上位と entry の未知の key は無視する。
+    /// <c>"pins": []</c> だけ。それ以外の未知の key は無視する。
+    /// 外部の書き手は、壊れた file を変えずに止まる。だから書き手が拒む物は、ここでも全部拒む（残った旧い pin で Play に入らない）。
     /// 例外は漏らさず、理由に file の path を入れて返す（pin を使わない利用者の Play を壊さない）。
     /// </para>
     /// </summary>
@@ -164,8 +166,42 @@ namespace OneStarMaker.Editor.Play
                     if (string.Equals(entrySet, contentSet, StringComparison.Ordinal) && string.Equals(entryTarget, target, StringComparison.Ordinal))
                         found = pin;
                 }
+                if (Undecidable(root, "it") is { } undecidable) return Unreadable(path, contentSet, target, undecidable);
                 if (found == null && unresolved.Length != 0) return Unresolved(path, contentSet, target, unresolved);
                 return new ContentPinRead(path, contentSet, target, found, string.Empty);
+            }
+        }
+
+        /// <summary>
+        /// 未知の key の中も含めて、重複した key か文字列に戻せない escape が在れば理由を返す。値の意味は見ない。
+        /// 深さは <see cref="JsonDocument"/> の既定の上限（64）で止まる。
+        /// </summary>
+        private static string? Undecidable(JsonElement element, string at)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    var names = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        string name;
+                        try { name = property.Name; }
+                        catch (InvalidOperationException ex) { return at + " has a property name that is not a valid string (" + ex.Message + ")"; }
+                        if (!names.Add(name)) return at + " has more than one \"" + name + "\"";
+                        if (Undecidable(property.Value, at + "." + name) is { } inObject) return inObject;
+                    }
+                    return null;
+                case JsonValueKind.Array:
+                    var index = 0;
+                    foreach (var item in element.EnumerateArray())
+                        if (Undecidable(item, at + "[" + index++ + "]") is { } inArray) return inArray;
+                    return null;
+                case JsonValueKind.String:
+                    try { element.GetString(); }
+                    catch (InvalidOperationException ex) { return at + " is not a valid string (" + ex.Message + ")"; }
+                    return null;
+                default:
+                    return null;
             }
         }
 

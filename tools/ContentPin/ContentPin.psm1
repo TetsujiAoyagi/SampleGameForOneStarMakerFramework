@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -11,29 +11,34 @@ function Get-ContentPinPath {
     return [IO.Path]::GetFullPath([IO.Path]::Combine($ProjectPath, $script:PinFileRelativePath))
 }
 
-function Assert-UniqueJsonKeys {
-    # JsonDocument は重複した key を受け入れる。どちらを信じるかの規則を作らず、読めない側に倒す。
+function Assert-DecidableJson {
+    # JsonDocument は、重複した key と、文字列に戻せない escape（"\ud800"）を受け入れる。どちらも読めない側に倒す。
+    # pin の file では、Editor の読み（ContentPinFile）も同じ物を拒む。片方だけが拒むと、書き手が止まって残した旧い pin で Play に入る。
     param([Parameter(Mandatory)] [Text.Json.JsonElement]$Element, [Parameter(Mandatory)] [string]$At)
     if ($Element.ValueKind -eq [Text.Json.JsonValueKind]::Object) {
         $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($property in $Element.EnumerateObject()) {
+            # PowerShell は property の例外を $null にする。
+            if ($null -eq $property.Name) { throw "$At has a property name that is not a valid string" }
             if (-not $names.Add($property.Name)) { throw "$At has more than one `"$($property.Name)`"" }
-            Assert-UniqueJsonKeys $property.Value "$At.$($property.Name)"
+            Assert-DecidableJson $property.Value "$At.$($property.Name)"
         }
     }
     elseif ($Element.ValueKind -eq [Text.Json.JsonValueKind]::Array) {
         $index = 0
-        foreach ($item in $Element.EnumerateArray()) { Assert-UniqueJsonKeys $item "$At[$index]"; $index++ }
+        foreach ($item in $Element.EnumerateArray()) { Assert-DecidableJson $item "$At[$index]"; $index++ }
     }
+    elseif ($Element.ValueKind -eq [Text.Json.JsonValueKind]::String) { [void]$Element.GetString() }
 }
 
 function ConvertFrom-StrictJson {
     # 返した JsonDocument は呼び出し側が Dispose する。comment・末尾のカンマ・root の後の余分な文字・不正な UTF-8 は例外。
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]]$Bytes)
-    $offset = if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) { 3 } else { 0 }
-    $text = [Text.UTF8Encoding]::new($false, $true).GetString($Bytes, $offset, $Bytes.Length - $offset)
+    # BOM が在れば従う（UTF-16・UTF-32 も。Editor の File.ReadAllText と同じ読み）。
+    $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($Bytes), [Text.UTF8Encoding]::new($false, $true), $true)
+    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
     $document = [Text.Json.JsonDocument]::Parse($text, [Text.Json.JsonDocumentOptions]::new())
-    try { Assert-UniqueJsonKeys $document.RootElement 'the JSON' } catch { $document.Dispose(); throw }
+    try { Assert-DecidableJson $document.RootElement 'the JSON' } catch { $document.Dispose(); throw }
     return $document
 }
 
@@ -145,7 +150,7 @@ function Write-FileAtomically {
 }
 
 function Read-ContentPinDocument {
-    # 今の pin の file。無ければ $null。書き手が中身を保てない file（JSON として読めない、key の重複、版が 1 でも 2 でもない、
+    # 今の pin の file。無ければ $null。書き手が中身を保てない file（JSON として読めない、key の重複、文字列に戻せない escape、版が 1 でも 2 でもない、
     # pins が object の配列でない）は例外にする。直すと、手で書いた entry を失いうるため。
     param([Parameter(Mandatory)] [string]$Path)
     try { $bytes = [IO.File]::ReadAllBytes($Path) }

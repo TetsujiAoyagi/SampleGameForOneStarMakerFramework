@@ -6,7 +6,7 @@ Git の版を切り替えたら、その版に合うビルド済み Content が 
 - **開発者の checkout** の hook が、HEAD に合う対応を探し、pin の file（`UserSettings/OSMContentPin.json`）を書いて取得を依頼する（`git-hook.sh` → `sync-git-content-pins.ps1` → `set-content-pins.ps1`）。
 - 開いている Editor は依頼を拾って取得する。閉じていれば、次に開いた時に拾う。
 
-`pwsh`（PowerShell 7 以上）が要ります。各 script の引数と失敗の条件は、script の先頭の説明にあります。
+`pwsh`（PowerShell 7.4 以上）が要ります。各 script の引数と失敗の条件は、script の先頭の説明にあります。
 
 ## CI: 対応を書く
 
