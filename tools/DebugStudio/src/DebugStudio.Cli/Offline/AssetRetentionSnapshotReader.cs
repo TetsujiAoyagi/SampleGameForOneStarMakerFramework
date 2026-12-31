@@ -36,7 +36,7 @@ internal static class AssetRetentionSnapshotReader
         return new(snapshots, diagnostics);
     }
 
-    internal static bool HasSampleEnvelope(TelemetryExportRecord record) =>
+    private static bool HasSampleEnvelope(TelemetryExportRecord record) =>
         record is { Kind: "sample", IsSuccess: true, ProducerSequence: > 0, Payload.Shape: "AssetRetention" };
 
     private static AssetRetentionSnapshot ReadSnapshot(long traceId, List<LocatedTelemetry> rows, string targetIdentity)

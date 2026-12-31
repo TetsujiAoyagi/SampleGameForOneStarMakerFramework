@@ -127,13 +127,13 @@ internal static class RetentionRecords
 
     internal static TelemetryExportRecord Summary(long? trace, int? frame, long? producer, long? snapshot = 1,
         bool? restarted = true, int? sceneRows = 0, int? sceneRefs = 0, int? mismatches = 0,
-        string? sceneOmission = null, string? bindOmission = null, string session = Session) =>
+        string? sceneOmission = null, string? bindOmission = null, string session = Session, bool success = true) =>
         Retention(trace, frame, producer, new()
         {
             Shape = "AssetRetention", Stage = "Summary", SnapshotSequence = snapshot,
             ObservationRestarted = restarted, SceneOwnerRows = sceneRows, SceneOwnerRefs = sceneRefs,
             RefCountMismatches = mismatches, SceneOwnerOmissionReason = sceneOmission, BindOwnerOmissionReason = bindOmission,
-        }, session);
+        }, session, success: success);
 
     internal static TelemetryExportRecord Owner(long? trace, int? frame, long? producer, string target, int? refs,
         string stage = "Scene", string kind = "sample", bool success = true, string session = Session) =>

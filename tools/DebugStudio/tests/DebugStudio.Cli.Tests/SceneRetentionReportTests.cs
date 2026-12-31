@@ -76,9 +76,21 @@ public sealed class SceneRetentionReportTests
         Assert.Contains(report.Diagnostics, issue => issue.Code == "snapshotSequenceInvalid" && issue.Location!.Line == 10);
 
         var consecutive = Report([
-            Summary(1, 110, 10), Boundary(120, 20), Summary(2, 122, 1000, snapshot: 2, restarted: false),
+            Summary(1, 110, 10), Boundary(120, 20),
+            Summary(2, 121, 21, snapshot: 2, restarted: false, success: false),
+            Summary(3, 122, 1000, snapshot: 3, restarted: false),
         ]);
         Assert.Empty(consecutive.Diagnostics);
+        Assert.Collection(consecutive.Samples, sample =>
+        {
+            Assert.Equal("unknown", sample.Status);
+            Assert.Null(sample.OwnerRefs);
+            Assert.Contains(sample.Diagnostics, issue => issue.Code == "invalidSampleRow");
+        }, sample =>
+        {
+            Assert.Equal("zero", sample.Status);
+            Assert.Equal(0, sample.OwnerRefs);
+        });
         Assert.Equal("noLaterSample", Report([Boundary(120, 20)]).Reason);
     }
 

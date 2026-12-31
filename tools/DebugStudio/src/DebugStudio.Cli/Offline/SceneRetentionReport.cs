@@ -107,8 +107,9 @@ internal sealed record SceneRetentionReport(string SessionId, string TargetIdent
 
     private static void ReportObservationGaps(IReadOnlyList<AssetRetentionSnapshot> snapshots, List<ComparisonDiagnostic> diagnostics)
     {
+        // A Summary can record an observation even when the sample cannot establish an owner count.
         var summaries = snapshots.Select(snapshot => snapshot.Summary).OfType<LocatedTelemetry>()
-            .Where(summary => AssetRetentionSnapshotReader.HasSampleEnvelope(summary.Record))
+            .Where(summary => summary.Record.ProducerSequence is > 0)
             .OrderBy(summary => summary.Record.ProducerSequence);
         var seen = new HashSet<long>();
         long? previous = null;
