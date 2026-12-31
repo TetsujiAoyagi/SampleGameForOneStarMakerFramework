@@ -81,8 +81,6 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **未承認の Runtime リファクタ候補（program 1 件 + 4 スライス。うち ASSET_CYCLE と BOOTSTRAP は完了）:** `ASSET_BUILDSYSTEM_INDEPENDENCE.md`（AssetManagement 単独・BuildSystem 単独・OSM での併用を可能にする program の A0。構成案と順序は owner 決定済み）、`RUNTIME_REFACTOR_ASSET_CYCLE.md`（その最初の段: 共有 3 型を共通契約 `Runtime/AssetBuildContracts/` へ移す。PR #165 で完了し、本書は削除済み）、`RUNTIME_REFACTOR_BOOTSTRAP.md`（`AbstractApplicationInitializer` から旧リモートカタログ・UICommon 取得・常駐サービスを分ける。PR #166 で完了し、本書は削除済み）、`RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md`（BOOTSTRAP から切り出した Content Directory 起動の facade。A0 入力だけで、program の順序の 3 番目。A1 未着手）、`BUILDSYSTEM_STANDALONE_ENTRY.md`（program の順序の 2 番目。BuildSystem を SceneResourceMap 無しで使うための public な入口 2 つ: build の入力と、生成物の root の検査・解決の読み口。**延期中**: A1 改稿までで止め、A2 未実施・A3 未凍結。owner が 2026-11-27 に決め、再開は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` の S4-4 の Phase D の後。順序の 3 番目以降も同じく進まない。出力先の固定（X7）は別の小スライスに分ける案）。owner は root、期限は 3 文書とも 2027-02-28 または置換 revision。harvest 先は各文書の §0。**未裁定（owner）:** program の列の後ろの順序（S4-4・S4-5 との関係）は未裁定（`BUILDSYSTEM_STANDALONE_ENTRY.md` §0「延期と再開」）。
 
-**DebugStudio の保存ログ分析**　[全体計画](handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) のうち [Scene 解放後の Asset 参照の調査](handoff/DEBUGSTUDIO_SCENE_RETENTION.md) の計画を凍結した。Cloud で CLI を実装し、Linux 上の動作を確認する。正式な判定と証拠の保全は承認済み Windows 環境で行う。Streaming の待ち、フレーム間隔、実行間比較は後続候補。
-
 **Streaming の S-9（計測と観測、完了）:** 2026-12-28 に S-9-7 の判断で完了。基準値と観測の範囲は [Streaming 現状仕様 §6](streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測)、構造と撤退の判定は [Architecture §21 §9〜§11](../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)。SampleGame の性能予算は W-8、ロード中のセル撤去は PR #367 が EditMode の統合テストで確認した（Player の実経路では未確認）。[S-9 program](handoff/STREAMING_S9_PROGRAM.md) と付属の測定器の定義は、証拠と取得案内の保存状態を確認するまで作業台に保持する。
 
 **S-9-2（完了）:** `STREAMING_S9_PROGRAM.md` §9 の S-9-2（政策の基準値と構造の guard）は PR #239 で完了し、HANDOFF `STREAMING_S9_2_POLICY_BASELINE.md` は harvest の後に削除した。guard と測定の中身と参考値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、結果の要約と後続の入力は program §9 の「S-9-2 の結果」にある。byte の測定は S-9-2-byte が持つ。
@@ -118,6 +116,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **S-9-5・S-9-6（完了）:** 参照フライトの Editor での検証、寿命の判断を中核へ移す前の Player の基準値、ロードの幅の対照は [PR #363](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/363) で終え、HANDOFF `STREAMING_REFERENCE_FLIGHT_BASELINE.md` は harvest の後に削除した。値は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、後続の入力は `STREAMING_S9_PROGRAM.md` §9 と `SCENE_SYSTEM_PROGRAM.md` §9 の「次の作業」の 3。
+
+**DebugStudio の保存ログ分析**　[Scene 解放後の Asset 参照の調査](../tools/DebugStudio/src/DebugStudio.Cli/README.md#asset-retention-after-a-scene-unload) を [PR #409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) で実装した。Streaming の待ち、フレーム間隔、実行間比較は [全体計画](handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) の後続候補。
 
 **SS-5（完了）:** Unity の Scene の実体を読み・返す処理を `SceneDirector` の継承から差し替えられる部品へ移し、親の定義の循環を例外で知らせるようにした（[PR #385](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/385)）。HANDOFF `SCENE_SYSTEM_SS5_SCENE_BODIES.md` は harvest の後に削除した。契約は Architecture §05 の §5.9・§5.14、残りの項目の決定と後続の入力は `SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 にある。
 
