@@ -224,11 +224,27 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 
 - AC4 に合わせ、Telemetry の既存検査、VM 経由の間接確認、長期保持列のあふれ・`Reset()`・接続前のリセット順の検査不足を README で確認できるようにした。
 - 現況案内に、枠追加で既定配置に戻る理由と固定 6 枠のテストへの影響、CLI の比較と診断、ステータスバーのドック枠数の取得元を明記した。
-- 索引は DS-R0 の役割を案内し、進捗は本書 §0 を参照する。全体計画ではドック枠数の所有を明記し、#409 のマージと保存ログの診断計画を R2 の照合先に加えた。索引と全体計画の修正は、既存の案内の現況とのずれを解消し、後続への入力を明確にする判断。凍結済みの作業範囲と AC1〜6 の合否条件は revision 4 を適用する。
+- この巡では索引の進捗文と、全体計画のドック枠数の所有、#409 と R2 の照合先も書き換えた。凍結版が A に割り当てた文書への変更だったため、次項の修正で取り消した。
+
+### 発見 C の AC6 指摘への修正
+
+担当は Claude Opus 5.6（Claude Code）の新規セッション。引き継ぐ commit `600a24155b0bf33acc3be8caac2544f30fb8967c`、clean な作業ツリーの HEAD、PR #411 の状態欄、§0 の implementation base / head の一致を確かめて始めた。
+
+- `docs/README.md` と全体計画を凍結版 `e421e4070c552ca9aa11ec0069dd8bae35f490dd` の内容へ戻した。凍結後の差分は `tools/DebugStudio/README.md` と本書だけになった。凍結範囲の変更は不要で、Phase A へは戻さない。
+- 第 3 巡の指摘のうち README の 4 件（Telemetry の検査範囲、枠追加時の復元とテスト、CLI の比較・診断、ステータスバーのドック枠数）はそのまま残る。README はこの修正で変更していない。
+- 索引の「現況の再照合とツール直下の案内作成が次の作業」は凍結時点の表現で、現在の進捗は索引の同じ段落が指す本書 §0 で確認する。先に直す必要が出た場合は Phase A で owner の承認を得る。直さない場合は Phase D で本書を閉じる時に、索引の段落も更新する。
+
+**後続への入力。** 全体計画には書かず、ここに残す。Phase D で §0 の harvest 先に従い全体計画へ移す。
+
+| 渡す先 | 確認した事実 | 着手時に行うこと |
+|---|---|---|
+| DS-R2 | [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) は 2026-12-31 に `055f721b3f45a3c666253b344f6427ef220e05fe` で `develop` へマージ済み。DS-R0 の固定基準版には含まれない。`DebugStudio.Cli/Offline` に `AssetRetentionSnapshotReader`、`SceneRetentionReport` と `telemetry --scene-retention` を追加し、App と Client は変更していない | 全体計画 §5 のとおり、統合先のコマンドとテストを採り直す |
+| DS-R2 | [保存ログの診断計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/055f721b3f45a3c666253b344f6427ef220e05fe/docs/handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) は CLI に診断を順に足す提案（Streaming の待ち、フレーム間隔、実行間の比較）を持つ。共通の判定基盤は、同じ診断を複数箇所で使うと分かるまで作らない方針 | 同じ `Cli/Offline` を変えるため、移設する対象と順序をこの計画と照合する |
+| DS-R4 | ステータスバーのドック枠数は Session VM ではなく `Shell.Inventory.Count` から出る（`MainWindow.xaml`）。全体計画 §3 の 3 はステータス表示を Session 機能の提供と書いている | 枠数は Shell の一覧、接続・セッション情報は Session VM と、提供元を分けて設計する |
 
 ## 7. Phase C（全回帰ゲートは流さない）
 
-- 発見 C: OpenAI GPT-6（Codex）が Cloud で構造・契約を静的に照合。revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd` と、implementation base `b1a69bc42ad951b4ab057ea510b261486b9b90b9` から §0 の implementation head までの完全差分を使用。開始時のレビュー用 worktree はクリーンで、HEAD は PR #411 の head と状態欄の引継ぎ commit に一致した。
+- 発見 C: OpenAI GPT-6（Codex）が Cloud で構造・契約を静的に照合。revision 4 `e421e4070c552ca9aa11ec0069dd8bae35f490dd` と、implementation base `b1a69bc42ad951b4ab057ea510b261486b9b90b9` から当時の implementation head `2568375637cea7ae9474f2f83c15956b9052e7fc` までの完全差分を使用。開始時のレビュー用 worktree はクリーンで、HEAD は PR #411 の head と状態欄の引継ぎ commit に一致した。
 - 構造: 差分は文書 4 件、439 行追加。製品コード、テスト、プロジェクト参照、XAML、CI の差分はゼロ。現況案内・全体計画・引継ぎの責務分担は妥当。Phase B が編集した箇所の範囲に下記の阻害指摘がある。
 
 | 条件 | 固定基準版との照合 |
