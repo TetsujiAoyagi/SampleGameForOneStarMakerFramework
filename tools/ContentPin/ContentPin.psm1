@@ -2,13 +2,41 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# pin の file と対応の file を扱う 3 つの script が共有する、読みの検査と書き込み。VCS を知らない。
+# pin の file と対応の file を扱う 3 つの script が共有する、path と外の command の扱い、読みの検査、書き込み。VCS を知らない。
 
 $script:PinFileRelativePath = 'UserSettings/OSMContentPin.json'
 
+function Resolve-FullPath {
+    # 相対の path は PowerShell の今の directory から読む。GetFullPath だけだと process の directory が基準になり、Set-Location の後に別の checkout を指す。
+    param([Parameter(Mandatory)] [string]$Path)
+    return [IO.Path]::GetFullPath($Path, (Get-Location -PSProvider FileSystem).ProviderPath)
+}
+
 function Get-ContentPinPath {
     param([Parameter(Mandatory)] [string]$ProjectPath)
-    return [IO.Path]::GetFullPath([IO.Path]::Combine($ProjectPath, $script:PinFileRelativePath))
+    return Resolve-FullPath ([IO.Path]::Combine($ProjectPath, $script:PinFileRelativePath))
+}
+
+function Invoke-Utf8Command {
+    # UTF-8 で出力する command を動かし、終了コード・標準出力の行・標準エラーの本文（1 行につなぐ）を返す。
+    # `&` は出力を console の code page で読むので、日本語の Windows の既定（932）では path が化ける。console の設定は、変えると
+    # 呼び出し元の端末に残りうるので触れず、この process の読みだけを UTF-8 にする。
+    param([Parameter(Mandatory)] [string]$Name, [Parameter(Mandatory)] [string[]]$Arguments)
+    $start = [Diagnostics.ProcessStartInfo]::new((Get-Command $Name -CommandType Application -TotalCount 1).Source)
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = $start.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        # 片方の pipe が一杯になって止まらないように、両方を同時に読む。
+        $errors = $process.StandardError.ReadToEndAsync()
+        $text = $process.StandardOutput.ReadToEnd().TrimEnd("`r", "`n")
+        $process.WaitForExit()
+        return [pscustomobject]@{ ExitCode=$process.ExitCode; Lines=[string[]]@(if ($text) { $text -split "`r?`n" }); ErrorText=($errors.GetAwaiter().GetResult().Trim() -replace '\s*\n\s*', ' ') }
+    }
+    finally { $process.Dispose() }
 }
 
 function Assert-DecidableJson {
@@ -200,5 +228,5 @@ function Get-ContentPinEntryKeys {
     }
 }
 
-Export-ModuleMember -Function Get-ContentPinPath, ConvertFrom-StrictJson, Find-JsonProperty, Get-JsonString, Get-JsonInteger, Assert-ContentSegment,
+Export-ModuleMember -Function Resolve-FullPath, Get-ContentPinPath, Invoke-Utf8Command, ConvertFrom-StrictJson, Find-JsonProperty, Get-JsonString, Get-JsonInteger, Assert-ContentSegment,
     ConvertTo-ContentPinList, ConvertTo-JsonBytes, Write-ContentPinEntry, Write-FileAtomically, Read-ContentPinDocument, Get-ContentPinEntryKeys

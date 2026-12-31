@@ -42,7 +42,7 @@ sh "$(git rev-parse --git-common-dir)/osm/tools/ContentPin/git-hook.sh" "$@"
 - 取得元は checkout ごとに設定します（`unity/UserSettings/OSMContentOrigin.json` に `{"originRoot":"<directory>","lanBaseUrl":"http://<server>/"}`）。新しい worktree にも要ります。`originRoot`（手元の directory）と `lanBaseUrl`（HTTP）のどちらか片方だけでも動きます。`lanBaseUrl` だけなら、LAN だけを見ます。ゲームが登録した既定の root は、この道具からは見えません。
 - hook は、同期に失敗しても Git の操作を失敗にしません。理由は標準エラーと、Play の拒否の理由に出ます。
 
-HEAD に対応が無ければ、祖先を近い順に見て、最初に対応が在る commit の物を使います（HEAD を含めて 200 件まで）。どの commit を選んだかは、hook の出力と Console の `[ContentAcquireRequest]` の行に出ます。
+HEAD に対応が無ければ、祖先を `git rev-list --date-order` の順（日時の新しい順。子は必ず親より先）に見て、最初に対応が在る commit の物を使います（HEAD を含めて 200 件まで）。どの commit を選んだかは、hook の出力と Console の `[ContentAcquireRequest]` の行に出ます。
 
 合う版が決まらない時（取得元に届かない、対応が見つからないなど）は、pin の file に「不明」と理由を書きます。その間、手書きの entry が無い宣言は、取得も経路 Built の Play も止まります。file は消さず、理由を直してから次の節の command を動かしてください。消すと、版に関係なく取得元の最新の Content へ進みます。
 

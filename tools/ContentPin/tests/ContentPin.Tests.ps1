@@ -269,6 +269,25 @@ function Assert-RecordRefused([psobject]$Fx, [string]$Reason, [string[]]$Results
     Assert (@(Get-ChildItem -LiteralPath (Split-Path -Parent $path) -Filter '*.tmp').Count -eq 0) 'a temporary file remains'
 }
 
+function Invoke-WithCodePage932([scriptblock]$Body) {
+    # 日本語の Windows の既定の code page の console で動かす。子の process は同じ console を継ぐ。Windows 以外の子は console の code page を持たない。
+    # 前後で子から code page を読む: 前は、この条件で確かめている事の、後は、道具が console の設定を変えたまま残さない事の確認。
+    $assertCodePage = {
+        param([string]$When)
+        if (-not $IsWindows) { return }
+        $seen = (& $pwshPath -NoProfile -Command '[Console]::OutputEncoding.CodePage') -join ''
+        Assert ($seen -ceq '932') "the console code page $When is $seen"
+    }
+    $saved = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(932)
+        & $assertCodePage 'before the tool'
+        & $Body
+        & $assertCodePage 'after the tool'
+    }
+    finally { [Console]::OutputEncoding = $saved }
+}
+
 $hour = 0
 try {
     [void][IO.Directory]::CreateDirectory($fixtureBase)
@@ -371,6 +390,14 @@ try {
         Assert ([IO.File]::ReadAllText($record) -ceq 'previous bytes') 'the previous record changed'
     }
 
+    Test-Case 'AC1 a relative CheckoutRoot follows Set-Location' {
+        $fx = New-Fixture 'ac1-relative'
+        $one = New-Publish $fx 'r1'
+        Push-Location -LiteralPath (Split-Path -Parent $fx.Repo)
+        try { $result = Invoke-Script $recordScript @{ CheckoutRoot='repo' } @($one.Result) } finally { Pop-Location }
+        Assert ($result.ExitCode -eq 0 -and (Test-Path -LiteralPath (Get-RecordPath $fx $fx.First))) "exit $($result.ExitCode): $($result.Output)"
+    }
+
     # --- AC2: 選ぶ commit ---
     Test-Case 'AC2 uses the record of HEAD' {
         $fx = New-Fixture 'ac2-head'
@@ -454,6 +481,21 @@ try {
         $result = Invoke-Script $syncScript @{ CheckoutRoot=$fx.Repo }
         Assert-Pinned $fx $result $second 'r2' 1
         Assert ($result.Output.Contains("pin が無くなりました: spring-units $target") -and -not $result.Output.Contains('pin が無くなりました: spring-full')) $result.Output
+    }
+
+    Test-Case 'AC2 syncs a checkout whose path has Japanese, on a console with code page 932' {
+        $fx = New-Fixture 'ac2-作業 表'
+        Add-Record $fx $fx.First 'r1'
+        Set-OldPin $fx
+        Invoke-WithCodePage932 { Assert-Pinned $fx (Complete-Script (Start-Script $syncScript @('-CheckoutRoot', $fx.Repo))) $fx.First 'r1' 1 }
+    }
+
+    Test-Case 'AC2 relative CheckoutRoot and ProjectPath follow Set-Location' {
+        $fx = New-Fixture 'ac2-relative'
+        Add-Record $fx $fx.First 'r1'
+        Push-Location -LiteralPath (Split-Path -Parent $fx.Repo)
+        try { $result = Invoke-Script $syncScript @{ CheckoutRoot='repo'; ProjectPath='repo/unity' } } finally { Pop-Location }
+        Assert-Pinned $fx $result $fx.First 'r1' 1
     }
 
     # --- AC3: 決められない時 ---
@@ -644,7 +686,7 @@ try {
             Write-Text $pin $text
             foreach ($step in @{ Unresolved='why' }, @{ Contents=$sampleContents }) {
                 $result = Invoke-Script $setScript (@{ ProjectPath=$project; Source='git:y' } + $step)
-                Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('pin の file を読めない')) "$text : exit $($result.ExitCode) $($result.Output)"
+                Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('the pin file cannot be read')) "$text : exit $($result.ExitCode) $($result.Output)"
                 Assert ([IO.File]::ReadAllText($pin) -ceq $text) "$text changed"
             }
         }
@@ -661,7 +703,7 @@ try {
         foreach ($name in $cases.Keys) {
             [IO.File]::WriteAllBytes($pin, [Convert]::FromBase64String($cases[$name]))
             $result = Invoke-Script $setScript @{ ProjectPath=$project; Source='git:y'; Unresolved='why' }
-            Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('pin の file を読めない')) "$name : exit $($result.ExitCode) $($result.Output)"
+            Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('the pin file cannot be read')) "$name : exit $($result.ExitCode) $($result.Output)"
             Assert ([Convert]::ToBase64String([IO.File]::ReadAllBytes($pin)) -ceq $cases[$name]) "$name changed"
         }
     }
@@ -699,6 +741,15 @@ try {
             Assert ($result.ExitCode -ne 0) "$bad was accepted"
         }
         Assert (-not (Test-Path -LiteralPath (Join-Path $project 'UserSettings'))) 'a file was written'
+    }
+
+    Test-Case 'AC4 a relative ProjectPath follows Set-Location' {
+        $root = Join-Path $fixtureBase 'ac4-relative'
+        $project = New-Project (Join-Path $root 'repo/unity')
+        Push-Location -LiteralPath $root
+        try { $result = Invoke-Script $setScript @{ ProjectPath='repo/unity'; Source='svn:1'; Contents=$sampleContents } } finally { Pop-Location }
+        Assert ($result.ExitCode -eq 0) "exit $($result.ExitCode): $($result.Output)"
+        foreach ($file in 'OSMContentPin.json', 'OSMContentAcquireRequest.json') { Assert (Test-Path -LiteralPath (Join-Path $project "UserSettings/$file")) "$file was not written" }
     }
 
     # --- AC5: 途中の状態 ---
@@ -795,7 +846,7 @@ try {
         $before = [IO.File]::ReadAllText($fx.Pin)
         $held = [IO.FileStream]::new((Join-Path $fx.Repo '.git/osm-content-pin.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         try { $result = Invoke-Script $syncScript @{ CheckoutRoot=$fx.Repo; LockTimeoutSeconds=0 } } finally { $held.Dispose() }
-        Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('別の同期が')) "exit $($result.ExitCode): $($result.Output)"
+        Assert ($result.ExitCode -ne 0 -and $result.Output.Contains('another sync did not finish')) "exit $($result.ExitCode): $($result.Output)"
         Assert ([IO.File]::ReadAllText($fx.Pin) -ceq $before -and -not (Test-Path -LiteralPath $fx.Request)) 'something was written'
     }
 
@@ -860,6 +911,18 @@ try {
         Assert-Pinned $fx ([pscustomobject]@{ ExitCode=$merge.ExitCode; Output=$merge.Text }) $second 'r-b' 1
         $marks = [IO.File]::ReadAllLines((Join-Path $fx.Repo '.git/marks')) -join ','
         Assert ($marks -ceq 'before-post-checkout,after-post-checkout,before-post-merge,after-post-merge') "marks $marks"
+    }
+
+    Test-Case 'AC9 git switch syncs a checkout whose path has Japanese, on a console with code page 932' {
+        $fx = New-Fixture 'ac9-作業 表'
+        [void](Add-Commit $fx.Repo 'second')
+        Add-Record $fx $fx.First 'r1'
+        Install-Hook $fx
+        Set-OldPin $fx
+        Invoke-WithCodePage932 {
+            $switch = Invoke-TestGit $fx.Repo @('switch', '-q', '--detach', $fx.First)
+            Assert-Pinned $fx ([pscustomobject]@{ ExitCode=$switch.ExitCode; Output=$switch.Text }) $fx.First 'r1' 1
+        }
     }
 
     Test-Case 'AC9 a checkout of a file does nothing' {

@@ -43,9 +43,9 @@ function Read-Json {
 
 function Resolve-Commit {
     param([string]$Revision)
-    $output = & git -C $root rev-parse --verify --end-of-options "$Revision^{commit}" 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "commit を読めません: $Revision（$(@($output) -join ' ')）" }
-    return [string](@($output)[-1])
+    $result = Invoke-Utf8Command 'git' @('-C', $root, 'rev-parse', '--verify', '--end-of-options', "$Revision^{commit}")
+    if ($result.ExitCode -ne 0) { throw "commit を読めません: $Revision（$($result.ErrorText)）" }
+    return $result.Lines[-1]
 }
 
 function Read-Result {
@@ -73,7 +73,7 @@ function Read-Result {
 }
 
 try {
-    $root = if ($CheckoutRoot) { [IO.Path]::GetFullPath($CheckoutRoot) } else { (Get-Location).ProviderPath }
+    $root = Resolve-FullPath $(if ($CheckoutRoot) { $CheckoutRoot } else { '.' })
     $head = Resolve-Commit 'HEAD'
     if ($Commit -and (Resolve-Commit $Commit) -cne $head) { throw "Commit が HEAD と違います: $Commit（HEAD は $head）" }
 

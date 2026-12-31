@@ -39,14 +39,15 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'ContentPin.psm1')
 
+# 失敗の理由は英語で書く。hook の標準エラーを UTF-8 として読む側（Git の GUI など）では、console の code page で出る日本語が化ける。
 $syncAgain = 'run tools/ContentPin/sync-git-content-pins.ps1 again'
 
 function Invoke-Git {
     # 出力の行を返す。失敗は例外（標準エラーの本文を入れる）。
     param([string[]]$Arguments)
-    $output = & git -C $root @Arguments 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "git $($Arguments[0]) failed: $(@($output) -join ' ')" }
-    return @($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
+    $result = Invoke-Utf8Command 'git' (@('-C', $root) + $Arguments)
+    if ($result.ExitCode -ne 0) { throw "git $($Arguments[0]) failed: $($result.ErrorText)" }
+    return $result.Lines
 }
 
 function Get-Head { return [string](@(Invoke-Git @('rev-parse', '--verify', 'HEAD^{commit}'))[0]) }
@@ -55,7 +56,7 @@ function Write-Pins {
     # pin の file を書く唯一の口。書けなければ例外。
     param([hashtable]$Arguments)
     & (Join-Path $PSScriptRoot 'set-content-pins.ps1') -ProjectPath $project @Arguments
-    if ($LASTEXITCODE -ne 0) { throw 'pin の file か取得の依頼を書けませんでした。' }
+    if ($LASTEXITCODE -ne 0) { throw 'the pin file or the acquire request could not be written.' }
 }
 
 function Read-Origins {
@@ -175,9 +176,9 @@ function Find-Record {
 $lock = $null
 $http = $null
 try {
-    $root = if ($CheckoutRoot) { [IO.Path]::GetFullPath($CheckoutRoot) } else { [IO.Path]::GetFullPath((Get-Location).ProviderPath) }
+    $root = Resolve-FullPath $(if ($CheckoutRoot) { $CheckoutRoot } else { '.' })
     $root = [IO.Path]::GetFullPath([string](@(Invoke-Git @('rev-parse', '--show-toplevel'))[0]))
-    $project = if ($ProjectPath) { [IO.Path]::GetFullPath($ProjectPath) } else { Join-Path $root 'unity' }
+    $project = if ($ProjectPath) { Resolve-FullPath $ProjectPath } else { Join-Path $root 'unity' }
     $pinPath = Get-ContentPinPath $project
 
     # lock は worktree ごとの git の directory に置く。HEAD を読むより先に取る。
@@ -189,7 +190,7 @@ try {
         catch {
             if ($_.Exception.GetBaseException() -isnot [IO.IOException]) { throw }
             if ($waiting.Elapsed.TotalSeconds -ge $LockTimeoutSeconds) {
-                throw "別の同期が $LockTimeoutSeconds 秒の内に終わらないので、何も変えずに止めます。終わってから、もう一度実行してください: $lockPath"
+                throw "another sync did not finish within $LockTimeoutSeconds s, so nothing was changed. When it has finished, $syncAgain. Lock: $lockPath"
             }
             if (-not $announced) { Write-Host '[content-pin] lock: 別の同期の終わりを待っています。'; $announced = $true }
             Start-Sleep -Milliseconds 100
@@ -226,12 +227,12 @@ try {
     $now = try { Get-Head } catch { '' }
     if ($head -and $now -cne $head) {
         Write-Pins @{ Source='git'; NoRequest=$true; Unresolved="HEAD changed while the content pins were being synced (from $head to $(if ($now) { $now } else { 'unknown' })). Unless another sync is running, $syncAgain." }
-        throw '同期の間に HEAD が変わったので、結果を捨てました。同期をやり直してください。'
+        throw "HEAD changed during the sync, so the result was discarded. Unless another sync is running, $syncAgain."
     }
 
     if ($null -eq $found) {
         Write-Pins @{ Source='git'; Unresolved=$reason; RequestSource="git:$(if ($head) { $head } else { 'unknown' }) unresolved" }
-        throw "合う Content を決められませんでした: $reason"
+        throw "the content for this commit could not be determined: $reason"
     }
 
     Write-Pins @{ Source="git:$($found.Commit)"; Contents=$found.Contents; RequestSource="git:$($found.Commit) searched=$($found.Searched)" }

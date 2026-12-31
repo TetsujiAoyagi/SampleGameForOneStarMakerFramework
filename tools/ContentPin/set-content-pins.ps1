@@ -39,25 +39,26 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'ContentPin.psm1')
 
+# 失敗の理由は英語で書く（理由は sync-git-content-pins.ps1）。
 $path = Get-ContentPinPath $ProjectPath
 $current = $null
 $given = $null
 try {
-    $project = [IO.Path]::GetFullPath($ProjectPath)
+    $project = Resolve-FullPath $ProjectPath
     if (-not [IO.File]::Exists([IO.Path]::Combine($project, 'ProjectSettings/ProjectVersion.txt'))) {
-        throw "Unity project ではありません（ProjectSettings/ProjectVersion.txt がありません）: $project"
+        throw "not a Unity project (ProjectSettings/ProjectVersion.txt does not exist): $project"
     }
-    if ([string]::IsNullOrWhiteSpace($Source)) { throw 'Source が空です。' }
+    if ([string]::IsNullOrWhiteSpace($Source)) { throw 'Source is empty.' }
     $isUnresolved = $PSCmdlet.ParameterSetName -ceq 'Unresolved'
     $entries = @()
-    if ($isUnresolved) { if ([string]::IsNullOrWhiteSpace($Unresolved)) { throw 'Unresolved が空です。' } }
+    if ($isUnresolved) { if ([string]::IsNullOrWhiteSpace($Unresolved)) { throw 'Unresolved is empty.' } }
     else {
         $given = ConvertFrom-StrictJson ([Text.UTF8Encoding]::new($false).GetBytes($Contents))
         $entries = @(ConvertTo-ContentPinList $given.RootElement 'Contents')
     }
 
     try { $current = Read-ContentPinDocument $path }
-    catch { throw "pin の file を読めないので、変えずに止めます。直してから、もう一度実行してください: $path（$($_.Exception.GetBaseException().Message)）" }
+    catch { throw "the pin file cannot be read, so it was not changed. Fix it and run again: $path ($($_.Exception.GetBaseException().Message))" }
     # 手で書いた名前と、未知の key は ordinal で比べる（-ccontains は、表示されない文字の違いを見ない）。
     $handwritten = [Collections.Generic.HashSet[string]]::new([string[]]@(if ($null -ne $current) { Get-ContentPinEntryKeys $current }), [StringComparer]::Ordinal)
     $known = [Collections.Generic.HashSet[string]]::new([string[]]('version', 'unresolved', 'pins'), [StringComparer]::Ordinal)
@@ -110,7 +111,7 @@ finally {
 if (-not $NoRequest) {
     & ([IO.Path]::Combine($PSScriptRoot, '..', 'content-acquire-request.ps1')) -ProjectPath $project -Source $(if ($RequestSource) { $RequestSource } else { $Source })
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "[content-pin] pin は書きましたが、取得の依頼を書けませんでした: $project" -ErrorAction Continue
+        Write-Error "[content-pin] the pin was written, but the acquire request could not be written: $project" -ErrorAction Continue
         exit 1
     }
 }
