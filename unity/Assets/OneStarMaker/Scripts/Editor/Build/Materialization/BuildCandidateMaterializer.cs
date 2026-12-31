@@ -17,7 +17,7 @@ namespace OneStarMaker.Editor.Build.Materialization
     /// Unity が <c>Packages/</c> の file を依存として返しても、issue を出さずに閉包から外す。その file を編集しても、逆引きはどの root も選ばない。
     /// </para>
     /// <para>
-    /// 検出するのは、root と、Unity が依存として返した上の範囲の file の欠損だけである。手元で参照先を消すと
+    /// 欠損を見つけられるのは、root と、Unity が依存として返した上の範囲の file だけである（GUID の食い違いと衝突も issue にする）。手元で参照先を消すと
     /// <c>AssetDatabase.GetDependencies</c> がその path を返さないことがあり、その時は閉包が小さく見えるだけで issue は出ない。
     /// この結果だけで「上書きは要らない」と判断しない。消えた依存は、共有ビルドが持つ依存の記録と照合して見つける。
     /// </para>
