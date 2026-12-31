@@ -41,6 +41,8 @@ namespace SampleGame.Tests.Editor.Build
             "PlayEntrySettings.cs", "PlayEntryTransaction.cs", "PlayEntryWindow.cs", "PlayablePlayerLocator.cs", "PlayerBaseInstall.cs",
             "PlayerCompatibility.cs", "PlayerInputFiles.cs", "PlayerLaunchRefusalNotice.cs", "PlayerOverlayAttemptRecord.cs", "PlayerOverlayLaunch.cs",
             "PlayerOverlayStartupObserver.cs", "PurposeLaunchSettings.cs", "VerifyPlayLauncher.cs",
+            // 取得の batch の入口（S5-e）
+            "ContentAcquireBatch.cs",
             // 共有ビルドの供給の選択
             "SharedBuildChoice.cs",
             // S5-b の追加
