@@ -166,11 +166,13 @@ namespace SampleGame.InGame
                 input = new InputManager(_menuActions);
                 _menuInput = new InGameMenuInput(input, Scenes, Self, session, _flyer, _logger, () => Time.frameCount);
             }
-            catch
+            catch (Exception ex)
             {
+                // メニューが使えなくても、この後の bootstrap（飛行の開始）は止めない。
+                _logger.ZLogError(ex, $"[InGameMenu] input could not be created");
                 input?.Dispose();
                 ReleaseMenuInput();
-                throw;
+                return;
             }
 
             if (!_menuInput.TryRegister())

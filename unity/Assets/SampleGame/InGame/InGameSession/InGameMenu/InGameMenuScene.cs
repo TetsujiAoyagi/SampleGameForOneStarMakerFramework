@@ -41,7 +41,7 @@ namespace SampleGame.InGame.Menu
                 throw new InvalidOperationException("InGameMenu.unity に InGameMenuView がありません。");
             }
 
-            _view.CloseInput += HandleCloseInput;
+            _view.CloseRequested += HandleCloseRequested;
             return UniTask.CompletedTask;
         }
 
@@ -50,20 +50,15 @@ namespace SampleGame.InGame.Menu
         {
             if (_view != null)
             {
-                _view.CloseInput -= HandleCloseInput;
+                _view.CloseRequested -= HandleCloseRequested;
             }
 
             _view = null;
             return UniTask.CompletedTask;
         }
 
-        private void HandleCloseInput(InGameMenuCloseRoute route, bool accepted)
+        private void HandleCloseRequested(InGameMenuCloseRoute route)
         {
-            if (!accepted)
-            {
-                return;
-            }
-
             _logger.ZLogInformation($"[InGameMenu] close requested by {route.ToString()} seq={Self.Sequence}");
             // 名前ではなく自分の個体を外す（同じ名前の次の世代へ届かない）。失敗は Director がログする。
             Scenes.Remove(Self);

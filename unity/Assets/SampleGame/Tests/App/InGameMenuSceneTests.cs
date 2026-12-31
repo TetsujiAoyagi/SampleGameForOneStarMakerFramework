@@ -67,6 +67,33 @@ namespace OneStarMaker.Tests.SampleGame
             await AssertClosedAsync();
         });
 
+        /// <summary>
+        /// 取り消しの event が、ボタンからも、余白を押して focus が移る先からも View に届いて閉じる。
+        /// 余白・枠・見出しの押下は menu-backdrop が受ける（focus が無くなると取り消しが届かない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CancelEvent_ClosesFromTheButtonAndTheBackdrop(
+            [Values(InGameMenuView.CloseName, InGameMenuView.BackdropName)] string focused)
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync();
+            var menu = await OpenAsync();
+            Assert.That(View.Root.Q(InGameMenuView.BackdropName).focusable, Is.True);
+            Assert.That(View.Root.Q(InGameMenuView.PanelName).pickingMode, Is.EqualTo(PickingMode.Ignore));
+            Assert.That(View.Root.Q("title-label").pickingMode, Is.EqualTo(PickingMode.Ignore));
+
+            var target = View.Root.Q(focused);
+            using (var cancel = NavigationCancelEvent.GetPooled())
+            {
+                cancel.target = target;
+                target.SendEvent(cancel);
+            }
+
+            Assert.That(menu.IsClosing, Is.True);
+            await menu.WhenEnded;
+            await AssertClosedAsync();
+        });
+
         /// <summary>場面 1。入場の演出の途中で閉じる。</summary>
         [UnityTest]
         public IEnumerator CloseWhileEntering_LeavesNothing_AndReturnsTheInput()

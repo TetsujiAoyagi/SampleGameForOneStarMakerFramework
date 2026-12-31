@@ -44,6 +44,7 @@ namespace SampleGame.InGame.Player
                 _inputEnabled = value;
                 // ブートストラップ待ち（入力オフ）中はカーソルをロックしない。
                 // 有効化時は飛行操作のためロック、無効化時は UI / 待機用に解除。
+                // メニューの間に true を書くと、開いたまま飛行と lock が戻る。書き手を足す時は、メニューが閉じるのを待つ。
                 if (isActiveAndEnabled)
                 {
                     SetCursorLocked(value);

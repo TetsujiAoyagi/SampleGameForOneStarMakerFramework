@@ -113,7 +113,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(logical.Count(key => Regex.IsMatch(key, @"^Spring_Cell_\d+_\d+$")), Is.EqualTo(54));
             Assert.That(selected.Where(x => Regex.IsMatch(x.LogicalKey, @"^Spring_Cell_\d+_\d+$"))
                 .All(x => x.StableKey.Contains("8:Whitebox")), Is.True, "Cell は全て Whitebox");
-            foreach (var required in new[] { "Spring_Events_4_2", "Spring_Event_MultiCellProof", "Spring_Lighting", "Spring_AtmosphereVFX" }.Concat(AttachedAssets))
+            foreach (var required in new[] { "InGameMenu", "Spring_Events_4_2", "Spring_Event_MultiCellProof", "Spring_Lighting", "Spring_AtmosphereVFX" }.Concat(AttachedAssets))
                 Assert.That(logical, Does.Contain(required));
             Assert.That(logical.Any(key => key.StartsWith("Summer_", StringComparison.Ordinal) || key.StartsWith("Autumn_", StringComparison.Ordinal)
                 || key.StartsWith("Winter_", StringComparison.Ordinal)), Is.False);

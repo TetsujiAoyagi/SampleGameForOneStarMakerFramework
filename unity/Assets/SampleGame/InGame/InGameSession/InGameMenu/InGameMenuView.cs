@@ -18,6 +18,7 @@ namespace SampleGame.InGame.Menu
     /// </summary>
     public sealed class InGameMenuView : UIToolkitView
     {
+        internal const string BackdropName = "menu-backdrop";
         internal const string PanelName = "menu-panel";
         internal const string CloseName = "close-button";
 
@@ -27,10 +28,8 @@ namespace SampleGame.InGame.Menu
         private BehaviorRunner? _runner;
         private InGameMenuViewModel? _viewModel;
 
-        /// <summary>
-        /// 閉じる操作が届いた。2 つ目の値は、要求として通したか（false は、既に閉じ始めた後の操作）。
-        /// </summary>
-        public event Action<InGameMenuCloseRoute, bool>? CloseInput;
+        /// <summary>閉じる要求。1 回開くごとに 1 回まで。</summary>
+        public event Action<InGameMenuCloseRoute>? CloseRequested;
 
         /// <inheritdoc />
         public override UILayer GetUILayer() => UILayer.Modal;
@@ -47,6 +46,7 @@ namespace SampleGame.InGame.Menu
                 ?? throw new InvalidOperationException("close-button が見つかりません。");
 
             _viewModel = new InGameMenuViewModel();
+            _viewModel.CloseRequested += route => CloseRequested?.Invoke(route);
             SetViewModel(_viewModel);
 
             panel.style.opacity = 0f;
@@ -56,6 +56,8 @@ namespace SampleGame.InGame.Menu
             Track(closeButton.BindClick(() => HandleCloseInput(InGameMenuCloseRoute.Button)));
 
             // 取り消しは focus の在る要素から上がってくる。根で受け、背面へは流さない。
+            // 余白を押して focus が外れると届かなくなるので、UXML の menu-backdrop が押下を受けて focus を持つ。
+            // 入場の途中は、まだどこにも focus が無いので届かない。その間の取り消しは無視する仕様。
             EventCallback<NavigationCancelEvent> onCancel = evt =>
             {
                 evt.StopPropagation();
@@ -94,10 +96,6 @@ namespace SampleGame.InGame.Menu
                 CancellationToken.None);
         }
 
-        internal void HandleCloseInput(InGameMenuCloseRoute route)
-        {
-            var accepted = _viewModel!.RequestClose(route);
-            CloseInput?.Invoke(route, accepted);
-        }
+        internal void HandleCloseInput(InGameMenuCloseRoute route) => _viewModel!.RequestClose(route);
     }
 }

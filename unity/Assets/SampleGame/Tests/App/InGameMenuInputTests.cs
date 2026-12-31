@@ -3,6 +3,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -46,7 +48,7 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(await menu.WhenReady, Is.True);
             AssertHeld();
 
-            Scenes.Remove(menu);
+            _ = Scenes.Remove(menu);
             await WaitUntilAsync(() => Director.UnloadCallCount == 1);
             AssertHeld();
 
@@ -68,7 +70,7 @@ namespace OneStarMaker.Tests.SampleGame
 
             _rig.Press();
             var menu = Scenes.Find(InGameMenuInput.MenuIdentity)!;
-            Scenes.Remove(menu);
+            _ = Scenes.Remove(menu);
             AssertHeld();
             loading.TrySetResult();
             var end = await menu.WhenEnded;
@@ -144,6 +146,39 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(host.Coordinator.UnregisterElement(_rig.Input), Is.False, "already unregistered");
         });
 
+        /// <summary>開いた側が手放す前に親の撤去で子が終わっても、終わる飛行を有効に戻さない。</summary>
+        [UnityTest]
+        public IEnumerator SessionLeaving_BeforeTheOwnerDisposes_DoesNotTurnTheFlightBackOn()
+            => UniTask.ToCoroutine(async () =>
+        {
+            await StartAsync(locked: true);
+            _rig.Press();
+            var menu = Scenes.Find(InGameMenuInput.MenuIdentity)!;
+            Assert.That(await menu.WhenReady, Is.True);
+
+            await Scenes.Remove(_rig.Session);
+            var end = await menu.WhenEnded;
+            await WaitUntilAsync(() => !_rig.Input.IsHolding);
+
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
+            Assert.That(_rig.Flight.Resumes, Is.Empty);
+            Assert.That(_rig.Flight.InputEnabled, Is.False);
+            Assert.That(_rig.Maps.Applied, Is.EqualTo(new[] { InputControlMap.Player, InputControlMap.UI }));
+        });
+
+        /// <summary>製品の actions の asset に、開く側が探す名前の action が Player map に在る。</summary>
+        [Test]
+        public void ProjectActions_HaveTheMenuButtonInThePlayerMap()
+        {
+            var json = File.ReadAllText(Path.Combine(Application.dataPath, "InputSystem_Actions.inputactions"));
+            var player = JsonUtility.FromJson<ActionsJson>(json).maps.Single(x => x.name == "Player");
+
+            Assert.That(player.actions.Single(x => x.name == InGameMenuInput.MenuActionName).type, Is.EqualTo("Button"));
+            Assert.That(
+                player.bindings.Where(x => x.action == InGameMenuInput.MenuActionName).Select(x => x.path),
+                Does.Contain("<Keyboard>/m"));
+        }
+
         [UnityTest]
         public IEnumerator HeldKey_OpensOnce_AndNeedsAReleaseAfterTheRestore()
             => UniTask.ToCoroutine(async () =>
@@ -152,7 +187,7 @@ namespace OneStarMaker.Tests.SampleGame
             _rig.Press();
             var first = Scenes.Find(InGameMenuInput.MenuIdentity)!;
             await first.WhenReady;
-            Scenes.Remove(first);
+            _ = Scenes.Remove(first);
             await first.WhenEnded;
             await WaitUntilAsync(() => !_rig.Input.IsHolding);
 
@@ -216,6 +251,34 @@ namespace OneStarMaker.Tests.SampleGame
         }
 
         private IScenes Scenes => Director;
+
+        [Serializable]
+        private sealed class ActionsJson
+        {
+            public MapJson[] maps = Array.Empty<MapJson>();
+        }
+
+        [Serializable]
+        private sealed class MapJson
+        {
+            public string name = "";
+            public ActionJson[] actions = Array.Empty<ActionJson>();
+            public BindingJson[] bindings = Array.Empty<BindingJson>();
+        }
+
+        [Serializable]
+        private sealed class ActionJson
+        {
+            public string name = "";
+            public string type = "";
+        }
+
+        [Serializable]
+        private sealed class BindingJson
+        {
+            public string path = "";
+            public string action = "";
+        }
 
         private async UniTask StartAsync(bool locked)
         {
