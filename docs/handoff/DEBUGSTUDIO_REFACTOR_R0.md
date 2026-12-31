@@ -5,7 +5,7 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: Phase A 作業中。A3 統合案 revision 2、未凍結
+- status: Phase A 作業中。A3 統合案 revision 3、未凍結
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -14,7 +14,7 @@
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A snapshot / B result / evidence bundle: 未生成。受渡しが必要になったらローカルの各担当が既存の非公開引継ぎ先で次担当へ案内する。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は Phase A の統合担当。外部計画レビューの修正差分を確認後、PR 状態欄に結果を記録し、owner に revision 2 の凍結判断を求める。固定版の照合に失敗したら止める。Cloud で読取り可能。Unity 起動、通信先への接続、資格情報は不要。凍結承認までは B に進まない。
+- 引継ぎ票: 次は Phase A の owner。PR と §5.3 で外部指摘への反映と自己レビューを確認し、revision 3 の凍結を判断する。固定版の照合に失敗したら止める。Cloud で読取り可能。Unity 起動、通信先への接続、資格情報は不要。凍結承認までは B に進まない。
 
 ## 1. 目的と範囲
 
@@ -49,14 +49,14 @@
 | AC | 対応 | 合格とする観測 | 不合格例 |
 |---|---|---|---|
 | 1 | I1 | 現況案内から全 7 製品の直接参照、5 テストの対象環境、Linux の対象外、内部型の例へ戻れる | App が Contracts を直接参照と書く、または transport を無条件に Core に移せると書く |
-| 2 | I1・I2 | 6 ID を定義、一覧、表示、既定配置、XML 復元の順に照合できる。接続バーと 2 枠の埋込み表示を含む | 6 枠を 6 個の独立した UserControl と扱う。欠けた ID でも保存配置を復元すると書く |
-| 3 | I1・I2 | 手動と自動待受で、受信から保存までの 2 段の同期通知と例外時の到達点、CLI、切断とリセット、Close の責任を追える | Store 更新に成功すれば必ず保存されると書く。切断と接続開始を同一視する。Session VM の最終解放を落とす |
+| 2 | I1・I2 | 6 ID を定義、一覧、表示、既定配置、XML 復元の順に照合できる。接続バーと 2 枠の埋込み表示を含む | 6 枠を 6 個の独立した UserControl と扱う。基準版が欠落 ID を補えると書く |
+| 3 | I1・I2 | 手動と自動待受で、受信から保存までの 2 段の同期通知、Welcome の属性更新と例外時の到達点、CLI、切断とリセット、Close の責任を追える | Store 更新に成功すれば必ず保存されると書く。切断と接続開始を同一視する。Session VM の最終解放を落とす |
 | 4 | S1・I1 | §3 の 3 型と既存テスト、移設で影響する利用先を追える。現在の検査と不足する検査を分ける | clone の既存テストだけで通知・リセット・WPF 結合も確認済みとする |
-| 5 | S2・I2 | 既存データの別表示を 1 例当て、現状の変更と提案の変更を区別。禁止した参照を必要とせず、終了と復元の担当も決まる。新しい表示が受信や保持値を変え得る場合は移設の前提から外す | 新 VM を Shell で型判定する、または同期通知の失敗や保持値の書換えを見落とす |
+| 5 | S2・I2 | 既存データの別表示を 1 例当て、現状の変更と提案の変更を区別する。禁止した参照を必要とせず、R4 が旧配置への追加、表示通知の隔離、解放を担うと辿れる | 新 VM を Shell で型判定する。表示側で旧配置の補完や通知の隔離を作り直す。共有値を書き換える |
 | 6 | I3 | §4 の許可した文書だけが変わり、現況案内は追跡中の実体へリンクし、文書・契約の監査でエラーなし | 新規 csproj、試作用 XAML、未来の API を現行として公開 |
 
 - 分割判断: 依存と所有の照合は同じ移設判断の両面として一緒に扱う。実際の切り出しと検査の実装は別の失敗原因を持つため R0 から外す。
-- 後続の問い: Core の公開面と最初のビルドは R1、CLI と共有する判定は R2、UI 共通部は R3、登録・終了・旧配置は R4、移設の再現性は R5 / R6、自動強制は R7。全体計画の同名の段階が所有する。
+- 後続の問い: Core の公開面と最初のビルドは R1、CLI と共有する判定は R2、UI 共通部は R3、登録・終了・旧配置と表示通知の隔離は R4、移設の再現性は R5 / R6、自動強制は R7。全体計画の同名の段階が所有する。
 - 判定定義・停止: AC1〜6 がすべて成立し反証が無ければ GO。欠落、反例、未確認が残れば NO-GO として該当箇所を戻す。GO は R1 の設計入力が揃ったことだけを表す。次の実装を始めない。
 - 未決事項、A3 後の例外承認、決定記録: いずれもなし。凍結の可否は owner が判断する。
 
@@ -97,7 +97,7 @@
 3. 接続成否が分かる前に呼ぶ `SessionResetPolicy.ResetForConnect` は Hierarchy / Inspector を clear、Telemetry / Command と capability を reset。ここで LogStore は消さない。切断・障害通知の `MarkDisconnected` は Command と capability を更新する。切断と次の接続を区別する。
 4. `MainWindow` は通常の Close で保存後に OnClosed で同期解放する。自動待受では OnClosing で再入を同じ task に合流させ、保存失敗時も非同期解放を試み、Dispatcher から閉じ直す。保存先の I/O 例外等は保存サービスが処理するが、シリアライズ例外まで外で捕捉するのは自動待受側だけ。
 5. 存在するものを AutoListen → CLI 受付 → Log 保存 → Telemetry 保存 → MainWindow VM の順に処理。`OrderedAsyncDisposable` は失敗後も残りを試す。メイン VM は Commands、Telemetry、LogViewer、Hierarchy、Inspector の購読解除を順に試み、Session VM が購読を外して SessionService と transport を破棄する。最後に所有する HTTP クライアントの解放を試みる。
-6. `CommandWindowViewModel` の DispatcherTimer と CLI 側のタイムアウトが同じ CommandService に期限切れの処理を頼む。VM の破棄でタイマーが止まるため、非表示にするだけで破棄してはならない。一方 `LogViewerView` は DataContext の交替時に旧 VM と表示列への購読を張り替える。
+6. `CommandWindowViewModel` の DispatcherTimer と CLI 側の応答待ちのタイムアウトが、同じ `TransportCommandSender` 経由で `CommandStore.ExpirePending` を呼ぶ。1 回の呼出しで、渡した期限を保留中の全件に適用する。GUI の定期処理は 15 秒を使うため、CLI が 60 秒待つ要求も先に履歴上は `TimedOut` になり得る。その後の結果は履歴では `<orphan-result>` になり、CLI は自身の待機期限内なら同じ RequestId の結果を受け取れる。逆に短い CLI の期限で古い GUI の要求も期限切れになり得る。VM の破棄でタイマーが止まるため、現行では非表示にするだけで破棄してはならない。`LogViewerView` は DataContext の交替時に旧 VM と表示列への購読を張り替える。
 
 ### 画面への通知と自動保存の順序
 
@@ -106,7 +106,9 @@
 1. Store が追加中に `Changed` を同期通知する。ここから例外が出れば、router はその記録の受信イベントを配信するところまで進まない。
 2. 追加が正常に戻っても、router の `LogReceived` / `TelemetryReceived` は先に SessionService の `ForwardLogReceived` / `ForwardTelemetryReceived` を通る。Session VM の `PostToUi` が UI 上で直接、他スレッドなら `Dispatcher.Invoke` で履歴を更新する。この更新から例外が戻ると、同じイベントの後続の保存サービスはその記録をキューに入れられない。
 
-Store の通知だけを変えても保存が独立するとは言えない。キューへの到達とファイルへの書込みも別の観測である。
+両方の経路で VM の `Dispatcher.Invoke` は受信側を待たせ、後続の購読先と保存の受付を遅らせ得る。R4 では Store と SessionService から画面に渡る両方を扱う。キューへの到達とファイルへの書込みは別の観測である。
+
+Welcome は `RouteCapabilityWelcomeMessage` → `CapabilityStateStore.ApplyWelcome`（内部で `Changed` を同期発行）→ `TelemetrySessionAttributesStore.ApplyWelcome` → `CapabilityWelcomeReceived` の順。LogViewer 以外の 5 VM が購読する `Changed` の時点では交渉結果が更新済みで、属性の反映はこれから行われる。ここで例外が戻れば、属性更新も Welcome イベントの発行も飛ばされる。
 
 ### R1 に渡す最小単位
 
@@ -114,7 +116,7 @@ Store の通知だけを変えても保存が独立するとは言えない。�
 
 別の [TelemetrySessionAttributesStore](../../tools/DebugStudio/src/DebugStudio.App/Core/Stores/TelemetrySessionAttributesStore.cs) は移設しない。router が Welcome を反映し、各レコードの SessionId で属性を引く。接続前に消さず、上限 256 セッションは保持列の既定容量以上を意図する。Export.Models に依存するので router の移設前に境界を再検討する。自動保存は元の Telemetry、明示出力は保持した Telemetry と ServiceStatus、Elastic 送信は保持した Telemetry だけを使う。
 
-既存の [TelemetryStoreCloneTests](../../tools/DebugStudio/tests/DebugStudio.App.Tests/Stores/TelemetryStoreCloneTests.cs) は camera と Kind / Payload の複製を検査する。`TelemetryWindowViewModelTests.RecentHistory_最新順でTelemetryとServiceStatusを表示する` は短期容量 3 に対して Telemetry を 4 件入れた後の表示を確認する。R1 では純 .NET で通知、短期履歴（既定 20）と保持列（既定 256）のあふれ、`TelemetryStore.Reset()` の効果、保持値の取得を確認する。接続の成功前に `SessionService.ConnectAsync` が `SessionResetPolicy` を通じてリセットする順序は Windows の App 結合で確かめる。App への逆参照や transport の移設が要るなら R1 の境界を再検討する。
+既存の [TelemetryStoreCloneTests](../../tools/DebugStudio/tests/DebugStudio.App.Tests/Stores/TelemetryStoreCloneTests.cs) は camera と Kind / Payload の複製を検査する。`TelemetryWindowViewModelTests.RecentHistory_最新順でTelemetryとServiceStatusを表示する` は短期容量 3 に対して Telemetry を 4 件入れた後の表示を確認する。R1 では純 .NET で更新を反映した通知、短期履歴（既定 20）と保持列（既定 256）のあふれ、`TelemetryStore.Reset()` の効果、保持値の取得を確認する。`Changed` を呼出元スレッドで配信し、描画の完了まで同じスタックで待つ性質は現況の観測として記録する。移設の互換テストでは更新した状態を通知から観測できることを固定する。接続の成功前に `SessionService.ConnectAsync` が `SessionResetPolicy` を通じてリセットする順序は Windows の App 結合で確かめる。App への逆参照や transport の移設が要るなら R1 の境界を再検討する。
 
 **安易に購読先を増やせない理由。** 次はコードで追える反例。障害が実際に起きたという記録ではない。
 
@@ -123,12 +125,13 @@ Store の通知だけを変えても保存が独立するとは言えない。�
 
 ### 追加例と変更ファイル
 
-既存 Telemetry の短期履歴を開いた時点で別の並びにして既存の下段に見せると仮定する。現行は構築、2 つの固定引数列、定義、辞書に変更が及び、購読するなら破棄処理も増える。移設後の例では App が読み取り関数を渡す。新しい機能は表示時に同じ Store のスナップショットから必要な値を自分の行にコピーして並べ、共有要素を変更しない。テンプレートと後始末は登録に含める。Shell は一覧を既存グループに配置し、既存 Viewer の型を読まない。この例では同期購読を追加しない。常時更新が必要な場合は通知失敗の隔離と購読解除の設計を該当 Viewer の着手条件とし、単純な追加の例から外す。これは境界の机上点検で、既存 6 枠と将来 7 枠の XML を相互移行できるという主張を含まない。
+既存 Telemetry の短期履歴を別の並びで既存の下段に表示し、受信やリセットに合わせて更新すると仮定する。現行は構築、2 つの固定引数列、定義、辞書、購読の破棄に変更が及ぶ。移設後は App が R4 の表示向け通知と読み取り関数を渡す。新しい機能は表示する値を自分の行へコピーして並べ、テンプレートと購読の後始末を登録に含める。Shell は同じ登録から配置を得て、旧 XML から復元する場合も新しい枠を既定グループへ補う。R0 ではこの責務分担を机上で照合し、復元と通知の実動作は R4 と R7 で確認する。
 
 | ファイル | 所有・理由・検証境界 | 基準行数 → 増分見込み |
 |---|---|---|
-| この HANDOFF | R0 の終了まで主担当が照合条件と引渡しを管理 | 0 → 約 +170 |
-| 全体計画 | program owner が未実装の到達点と移行順を管理 | 0 → 約 +90 |
+| この HANDOFF | R0 の終了まで主担当が照合条件と引渡しを管理 | 0 → 約 +210 |
+| 全体計画 | program owner が未実装の到達点と移行順を管理 | 0 → 約 +120 |
+| `docs/README.md`（A のみ） | 作業台の索引で program に到達できるようにする | 146 → +2 |
 | `tools/DebugStudio/README.md`（B のみ） | 保守者が現在の構造と辿り方を管理。ソースへのリンクと AC1〜4 で照合 | 0 → 約 +70 |
 
 各文書は読者と更新時期に合わせて分ける。新規文書の増加率だけでさらに分割しない。該当するツール直下の案内は未作成であり、CLI 固有の利用手順とは更新理由が違う。製品ファイルは全て増分 0。
@@ -137,12 +140,12 @@ Store の通知だけを変えても保存が独立するとは言えない。�
 
 1. Phase B は §0 の基準版と引継ぎ票を照合し、§3 の各経路を宣言側と利用側から再確認する。対象の定義が変化していたら影響を切り分け、結論が変わる時は A に戻す。
 2. `tools/DebugStudio/README.md` に、現行のプロジェクト、起動から終了までの経路、6 枠の追加時に読む箇所、検査の所在をソースへの相対リンク付きでまとめる。完全な型一覧の写しは作らず、定義の所在と追い方を示す。R1 候補の現行の利用先も含める。将来像は公開面へ移さない。案と現況の差は全体計画で扱う。
-3. 変更可能なのは §3 の 3 文書だけ（A は全体計画と本書、B でツールの現況案内を追加）。新規参照、所有権変更、機能実装、独自の検証基盤を必要とする場合は停止して A に戻す。提案が実行時にも成立するかの実証は R1 以降に残す。
+3. 変更可能なのは §3 の 4 文書だけ（A は全体計画、本書、作業台の索引への案内 1 段落。B でツールの現況案内を追加）。新規参照、所有権変更、機能実装、独自の検証基盤を必要とする場合は停止して A に戻す。提案が実行時にも成立するかの実証は R1 以降に残す。
 
 ## 5. テストとレビュー計画
 
 - 起点は `tools/DebugStudio` 下の `git ls-files '*.csproj' '*.sln' '*.slnf'` と `git grep -n -E 'ProjectReference|UseWPF|TargetFramework|InternalsVisibleTo'`。AC1 は solution の所属と照合し、XML の出現回数をプロジェクト数と見なさない。
-- AC2〜4 は §3 の各名で定義と呼出元を逆引きし、XAML と code-behind も読む。AC3 は Log と Telemetry の双方で、構築順、同期通知の順、途中で例外が戻ったときに後続の保存が呼ばれるかを照合する。`ShellCompositionTests` の固定 6 枠・非公開フィールドの検査、`ShellLayoutPersistenceTests` の欠落 / 未知 ID、`ControlLifetimeTests` の失敗後の継続、Store の既存検査の主張と限界を確認する。テストを読んだことを実行済みとしない。
+- AC2〜4 は §3 の各名で定義と呼出元を逆引きし、XAML と code-behind も読む。AC3 は Log と Telemetry の両方で構築順と例外時の保存への到達を確認し、Welcome の状態更新、同期通知、属性更新、イベント発行の順も照合する。`ShellCompositionTests` の固定 6 枠・非公開フィールドの検査、`ShellLayoutPersistenceTests` の欠落 / 未知 ID、`ControlLifetimeTests` の失敗後の継続、Store の既存検査の主張と限界を確認する。テストを読んだことを実行済みとしない。
 - AC5 は上の追加例を現行と提案の双方に当てる。AC6 はリポジトリ直下で `git diff --name-status <base> <head>`、`git diff --check <base> <head>`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef <base>`。base は §0、head は判定対象。部分取得で全体監査の成功を宣言しない。
 - 判定必須は固定版での AC1〜6 の照合すべて。B と別セッションの判定担当が該当箇所と不一致を条件別に記録する。機械検査は完全な checkout で実施する。正式な証拠の保存・取得は対応済み Windows のローカル担当が同一 PC・同一ユーザーの承認済み Artifact Storage で stage し、別セッションで fetch と閲覧を確認する。成立しない場合は未完了。Cloud 単体で判定まで完了とは扱わない。
 - 新規ロジック、判定用 .NET / Unity テストと filter、CI 代用、操作・目視・未知経路、高コスト証拠、照合 script、誤り patch、15 分以上の実行はなし。全回帰ゲートは流さない。発見 C と判定 C を分離し、C' は normal のため省略。B でツール直下の README を追加すると [Windows CI](../../.github/workflows/debugstudio.yml) のパスに該当する。自動実行と R0 の判定を区別する。
@@ -164,7 +167,7 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 
 構造担当が同じ固定 base で修正箇所を再確認した（記録欄を除く。統合案の SHA-256 は本文 `da155e019a883010f289262a49a6312df7c558275db8e2322ee7cb15550b64f4`、上位計画 `a1c6f2cb9c89783994908d6187291c051a89d5a055560f655cbf7fd7b6098db3`）。阻害指摘は解消。追加の指摘を採用し、Store 単体で分かる Reset の効果と App で分かる呼出し順を分けた。
 
-案内は PR と 2 文書間のリンクに絞り、共通の文書索引は変更対象から外した。既存の設計・保証は変わらず、構造の再審査は不要。目的と利用者の文言は維持した。owner による凍結は未実施。
+当時の案内は PR と 2 文書間のリンクに絞った。索引は revision 3 の §5.3 で追加した。既存の設計・保証は変わらず、構造の再審査は不要。目的と利用者の文言は維持した。owner による凍結は未実施。
 
 ### 5.2 外部計画レビューと revision 2 の採否
 
@@ -174,6 +177,25 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 - 通常 Close と CLI 送信の相互待ちの可能性は、実測していない既存の動作に関する指摘。終了経路の変更を担う R4 の確認へ送り、R6 でも再確認する。R0 に製品修正は加えない。
 
 同じ A2 構造担当が §0 の固定 base と改訂案（本文 SHA-256 `11fa6da294c073f62b600407a1c22b8905d7f53c65e15971c2e4721a77fb31ad`、上位計画 `82e7311dbe4f14b54c2c32f069d79a07e8674cd8e89ba61ecf7ee023fbddc792`）を照合し、AC3、同期通知と終了競合の修正箇所を再確認した。阻害指摘なし。
+
+### 5.3 外部計画レビューへの対応と revision 3 の自己レビュー
+
+[外部所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411#pullrequestreview-6571938280) が対象にした head は `259ca5572a989f631bc59e76556e64c963efaef1`。統合担当は OpenAI GPT-6（Codex）。
+
+| 指摘 | 採否と反映 |
+|---|---|
+| 旧配置の補完と表示通知の隔離に先行する担当が必要 | 採用。両方を R4 の出口に置き、R5 の着手条件と R7 の追加実証に接続。R1 の通知検査では更新を観測できることを固定する |
+| Close と CLI 送信取消し、Log / Telemetry 受信の競合 | 採用。R4 と R6 の Windows 検証を追加し、終了時間と自動保存ファイルの最終記録を観測する |
+| Welcome の属性反映順とコマンドの共有期限判定 | 採用。§3 に現行の順序と影響を記録し、R1 後半と R6 の設計へ渡す |
+| 作業台の索引 | 採用。`docs/README.md` に未承認の構成案として入口を加える |
+
+同じ担当が修正後の全差分を自己レビューした。
+
+- 旧配置の検査に非既定の XML を使い、壊れた配置の復帰と補完後の再起動も確認する。既定配置へ戻っただけの実装や、新規枠を重ねて作る実装を検出できる。
+- 表示の非同期化を前提に、解除済みの購読やリセット前の通知が残る経路を検査対象にした。保持列に入ること、保存キューに入ること、ファイルに書き終わることを区別し、終了時の保存対象は保存キューとは独立に観測する。通常 Close でシリアライズが失敗した場合も解放を確かめる。
+- 期限判定の定期処理は CLI からも使う共有状態を更新する。R6 では App に寿命の担当を置き、Commands の表示を登録していなくても期限判定が進むことを確認する。
+
+目的・利用者と R1 の最初の移設境界を維持したため、R0 の目的・構造レビューのやり直しは不要と判断した。変更した復元・通知・終了の設計は R4、期限判定の所有は R6 の個別計画でレビューする。Windows での実測は各段階に残る。
 
 ## 6. Phase B
 
