@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice（最初の実装単位 SU-1 と、後続の分割案 SU-2・SU-3）。risk: high（公開面、起動と登録の契約、実体の寿命）
-- status: 動作確認 完了（期待との差なし、未実施なし）。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
+- status: 動作確認 完了（期待との差なし、未実施なし）の後、外部実装レビューの指摘を修正済み。Phase A は revision 6、凍結済み。branch: `claude/project-thread-5t39kf`。PR base: develop
 - implementation base commit: 8ff9a8fe105f24da636689591a10b290bef15d7d
-- implementation head commit: c6df5fb17273537e1746c74726888e6c2c88446b
+- implementation head commit: cd400c7222fbcf49055b79acb79e7f05aa9cfe80
 - A3 凍結記録（revision 6）: 承認者 owner（root）、2026-12-31、対象 `00a90931`。根拠: 主担当が「外部レビューを反映した計画（revision 6）を凍結しますか」と選択肢で問い、owner が「凍結する」を選んだ。問いには「実装には進まず、開始は別に確認する」と書いた。凍結の commit は、この記録と §5 のテストの書き方の補足だけを足し、条件の意味と合否を変えない
 - owner: root。created: 2026-12-31。expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 35（Play の入口と利用者の設定）、18（上書きの計画と利用可否の判定）、13（範囲外の警告の契約。SU-2）
 - Phase A snapshot、Phase B result、evidence bundle、C' blind bundle: 未生成
 - owner の決定（2026-12-31、chat。Phase B の開始の時）: (1) Phase B の開始を承認。(2) 凍結した計画に無かった T1 の起点を承認（§5 のテスト class と、変えた型を参照する既存の class だけ）。(3) 全回帰ゲートは全 EditMode を 1 回、マージ前の最終の head で流す（1 回 約 34〜50 分の見込み）
-- 引継ぎ票: 次担当 発見 C と独立レビュー（同じ head を、互いの所見を渡さない別の session で読む）。発見 C は §0〜§8 を読み、§5 の patch P1〜P11 の言明を code で確かめる。独立レビューは所定の blind 入力だけを読む（この票と §6 は渡さない）。Unity は使わない。停止規則: 阻害する指摘は B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。判定 C へ: 動作確認の対象 head が GO 候補 head と同じなら、§6 の観測を入力にしてよい（B に関与していない session が取った）
+- 引継ぎ票: 次担当 発見 C と独立レビュー（同じ head を、互いの所見を渡さない別の session で読む）。発見 C は §0〜§8 を読み、§5 の patch P1〜P11 の言明を code で確かめる。独立レビューは所定の blind 入力だけを読む（この票、§6、§7 の外部実装レビューの所見は渡さない）。Unity は使わない。停止規則: 阻害する指摘は B へ戻す。[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) は変更しない。判定 C へ: 動作確認は `9e0ba01b` で取った。その後に implementation head が変わったので、GO 候補 head の観測としてはそのまま使わない
 
 ## 1. 目的・利用者・現況（A0）
 
@@ -450,7 +450,16 @@ revision 5（commit 87df9cd0）への[外部計画レビュー](https://github.c
 
 ## 7. Phase C
 
-未着手
+発見 C、判定 C、全回帰ゲート: 未着手
+
+### 外部実装レビュー
+
+[レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/403#pullrequestreview-6570824425)。2026-12-31T05:49:04Z、読んだ head `3c8785f6b3cbf92ae65fecb8f1180bcfa2c4d9ea`、静的な照合だけ。2 件とも code で確かめて採用し、`cd400c72` で直した。凍結した条件・公開面・責務は変わらない。
+
+- P2 候補が無い時の回復の案内: 別名の供給の時にも「検証 Play で build」を出していた。作るのは利用目的の名前の revision で、次の押下も同じ供給を探すので使われない（§2.3 が避けると書いた案内と同じ）。別名の時だけボタンを出さず、取得の問題を直して Play を押し直すか Source にする案内（`SharedBuildNotInstalled`）にした。取得を始められなかった時の文（`AcquisitionRefused`）にも同じ誤りがあったので一緒に直した。同名の時の案内は変えていない
+- P3 取得の後の表示: 別名の revision を、Play が使う物と言い切っていた。条件 2〜4 は Play の時に決まるので、「候補。使えるかは Play を押した時に確かめる」と出す。判定は取得の側に足していない
+- テスト: `PlayEntryDecisionTests` と `ContentAcquireLauncherTests` に 1 件ずつ足した。限定 run（11 class、描画なし、commit の前の working tree）は 273 件すべて成功、自然終了。`contract-audit` は errors 0
+- 修正差分は、発見 C と独立レビューが全差分の中で読む。外部の再確認は受けていない
 
 ## 8. Phase C'
 
