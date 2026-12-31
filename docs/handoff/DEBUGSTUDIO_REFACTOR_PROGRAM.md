@@ -5,12 +5,12 @@
 ## 0. この計画の扱い
 
 - type: program
-- status: A0 revision 4（構成案）。[DS-R0 の計画](DEBUGSTUDIO_REFACTOR_R0.md) は凍結済み。後続は個別の計画と着手判断を要する。
-- branch: `codex/debugstudio-refactor-r0` → `develop`
-- implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
+- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411) で完了し、R1 の設計入力が揃った。後続は個別の計画と着手判断を要する。
+- branch: `develop` に保管。後続の作業ブランチは着手時に作る。
+- implementation base commit: 未固定（後続）。DS-R0 の照合に使った基準版は b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
 - owner: root（依頼者）。2026-12-31 作成。期限は 2027-03-31 または置換時。期限に残りの必要性を再評価する。
-- harvest to: 成立した構造と追加手順を `tools/DebugStudio/README.md`、CLI の挙動を [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) へ。各段階で現況だけを更新し、完了・置換時に保存と引渡しを確かめて閉じる。
+- harvest to: 成立した構造と追加手順を `tools/DebugStudio/README.md`、CLI の挙動を [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) へ。各段階で現況だけを更新し、完了・置換時に保存と引渡しを確かめて閉じる。閉じる時は、作業台の索引を経由して本書へ導く `tools/DebugStudio/README.md` の冒頭の文も直す。
 - risk: 計画は normal。assembly 参照、共有物の所有、非同期終了のどれかを変える実装は high として設計を再審査する。
 
 ## 1. 今、何が一緒に変わるか
@@ -46,7 +46,7 @@
 
 ### 段階を分ける理由
 
-最初の 3 型に `TelemetrySessionAttributesStore` を含めない。これは Welcome の属性を SessionId 別に保持し、接続前のリセットをまたいで自動保存・明示出力・Elastic が読む。型は Export.Models を使う。`SessionMessageRouter` がこれを直接更新するため、router を先に動かすと App への逆参照か Core → Export が必要になる。R1 後半では、属性の保存先は App に残し、Core が必要とする Welcome の反映だけを切り出せるかを検討する。[現行の順序](DEBUGSTUDIO_REFACTOR_R0.md#画面への通知と自動保存の順序)を基準に、交渉状態の更新、属性の更新、`CapabilityWelcomeReceived` の発行の順を保てなければ router を動かさない。
+最初の 3 型に `TelemetrySessionAttributesStore` を含めない。これは Welcome の属性を SessionId 別に保持し、接続前のリセットをまたいで自動保存・明示出力・Elastic が読む。型は Export.Models を使う。`SessionMessageRouter` がこれを直接更新するため、router を先に動かすと App への逆参照か Core → Export が必要になる。R1 後半では、属性の保存先は App に残し、Core が必要とする Welcome の反映だけを切り出せるかを検討する。[現行の順序](../../tools/DebugStudio/README.md#受信cli自動保存)を基準に、交渉状態の更新、属性の更新、`CapabilityWelcomeReceived` の発行の順を保てなければ router を動かさない。
 
 ## 3. 追加と終了の契約
 
@@ -77,7 +77,7 @@ UI への引渡しで必要な値の写しを作り、表示が使う順序と�
 
 | 段階 | 入口と変更 | 進める根拠 | 主な検証環境 |
 |---|---|---|---|
-| [DS-R0](DEBUGSTUDIO_REFACTOR_R0.md) | 現況、禁止依存、最初の移動単位を照合し、ツール直下の現況案内を書く | 6 枠と非表示の呼出元、終了経路、反例を追え、最初の切り出し範囲を決められる | Cloud で静的確認 |
+| DS-R0（完了） | 現況、禁止依存、最初の移動単位を照合し、ツール直下の現況案内を書く | 6 枠と非表示の呼出元、終了経路、反例を追え、最初の切り出し範囲を決められる | Cloud で静的確認 |
 | DS-R1 | R0 後。最初は TelemetryStore とスナップショット 2 型、対応テストとビルド配線だけ。その後 Store・モデル・検索、最後に通信の契約と振分けを別々に検討 | Core 単独で検査でき、受信・リセット・保持・保存を既存 App から同じインスタンスで使える | .NET と Windows 結合 |
 | DS-R2 | 保存ログをもう 1 箇所から使う時に、CLI の解釈だけ Analysis へ移す。R1 と独立 | 同じ入力で件数、未知・欠測、診断元、出力と終了コードが一致。利用先が無ければ保留 | .NET |
 | DS-R3 | 共通 MVVM と Style、登録の値型を Foundation に移す | 個別機能と AvalonDock への参照がなく、既存のリソースを解決できる | Windows |
@@ -112,7 +112,18 @@ Windows で送信開始と Close、送信中の取消し、Log / Telemetry を�
 
 ## 5. 並行作業と撤退の線
 
-- [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) の CLI 変更は基準版に含めない。R2 の着手時に統合先で実在するコマンドとテストを採り直す。#409 の凍結条件を変更しない。R1 と R3 は設計を並行できるが、App の参照、solution、テスト移設、CI の変更は先に入った差分を取り込んでから行う。
+- [#409](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/409) の CLI 変更は、DS-R0 の基準版より後に `develop` へ入った。R2 の着手時に統合先で実在するコマンドとテストを採り直す（§6）。R1 と R3 は設計を並行できるが、App の参照、solution、テスト移設、CI の変更は先に入った差分を取り込んでから行う。
 - 各移設で `DebugStudio.sln`、`DebugStudio.Linux.slnf`、テストの所属、内部型へのアクセスと [Windows CI](../../.github/workflows/debugstudio.yml) の TRX 本数・実行件数の下限を照合する。テストを移しても検査が消えないことをテスト名単位で確かめる。CI の緑だけで判定を代替しない。
 - Windows での実行や証拠の受け渡しを要するかは各計画で決める。Linux でのビルドは XAML の解決、Dispatcher、終了動作の証明には使わない。承認済みの保存・取得経路を使えない段階で正式な判定を宣言しない。
 - 1 回の移設で旧実装と新実装を両方起動しない。互換性が崩れたらその移設を単位に戻し、所有・依存・外部動作の変更が必要なら該当段階の設計を開き直す。新しい Viewer の開発、データの追加、性能改善、Unity の変更はこの計画から切り離す。
+
+## 6. DS-R0 から引き継ぐ入力
+
+現在の構造、通知の順序、検査の有無は [DebugStudio の現況案内](../../tools/DebugStudio/README.md) を起点にする。次の表は、各段階の計画を作る時に使う。
+
+| 渡す先 | DS-R0 で分かったこと | 計画で行うこと |
+|---|---|---|
+| DS-R1 | 最初に移す `TelemetryStore`、`TelemetryStoreSnapshot`、`TelemetryRetainedSnapshot` が参照する他の製品型は Contracts.Protocol だけ。`Changed` が渡す値、Telemetry の追加だけで出る通知、保持列のあふれ、`Reset()`、接続前のリセット順を直接確かめるテストは無い | .NET 単独の検査で `Changed` を直接購読し、渡された値を確かめる。短期履歴と保持列のあふれ、`Reset()`、保持値の取得も固定する。接続前のリセット順は Windows の App 結合で確かめる。描画の完了まで呼出元を待たせる性質は R4 で変えるので、互換条件にしない。App への逆参照か transport の移設が要るなら、境界を再検討する |
+| DS-R1 | `TelemetryStore` を直接使うテストは、現況案内が挙げる 2 file のほかにもある。`FrameTelemetryExportTests`、`AssetRetentionExportTests`、`CorrelationExportMapperTests`、`TelemetryExportServiceTests`、`ElasticTelemetryPushServiceTests` と、Store を組み立てる結合テスト | 移すテストは `tests` 全体を検索して選ぶ |
+| DS-R2 | #409 は `DebugStudio.Cli/Offline` に `AssetRetentionSnapshotReader`、`SceneRetentionReport` と `telemetry --scene-retention` を加えた。App と Client は変えていない。[保存ログの診断計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/055f721b3f45a3c666253b344f6427ef220e05fe/docs/handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) は、同じ場所に診断を順に足す候補を持ち、共通の判定基盤を先に作らない | 移設する対象と順序を、その時点の診断計画と照合する。現況案内の CLI の説明も統合先に合わせる |
+| DS-R4 | ステータスバーのドック枠数は Session VM ではなく `Shell.Inventory.Count` から出る | §3 の 3 を具体化する時に、枠数は Shell の一覧、接続・セッション情報は Session VM と、提供元を分ける |
