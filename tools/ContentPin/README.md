@@ -66,13 +66,13 @@ pwsh tools/ContentPin/set-content-pins.ps1 -ProjectPath unity -Source 'svn:1234'
 
 ## Editor を開かずに取得する
 
-夜間の job などで先に取り終えるには、batch の入口を使います。取る物は、その checkout の pin と設定で決まります。
+夜間の job などで先に取り終えるには、batch の入口を使います。取る物は、その checkout に保存した Run Purpose と経路（`OneStarMaker/Play Entry` の窓の選択）、pin、取得元の設定で決まります。経路が Built + local edits なら、Run Purpose と別の名前の共有ビルドを取ることがあります（[Architecture 35](../../unity/Assets/Docs/Architecture/35-declared-play-path.md#共有ビルドの供給と利用目的)）。
 
 ```powershell
 & <Unity.exe> -batchmode -nographics -projectPath unity -executeMethod OneStarMaker.Editor.Play.ContentAcquireBatch.Run -logFile acquire.log
 ```
 
-`-quit` は付けません（付けると、取得を始めずに失敗します）。成否は process の終了コードで読みます。0 は、取得が済み、Play が使う revision と一致した時だけです。job には timeout を置き、process が終わらなければ失敗として扱います。log に成功の行が在っても、成功に読み替えません。
+`-quit` は付けません（付けると、取得を始めずに失敗します）。成否は process の終了コードで読みます。0 は、取得が済み、その revision が Play の候補になった時だけです。別の名前の共有ビルドを取った時の 0 は候補になった事までで、使えるかは Play を押した時に決まります。その共有ビルドが単位に分けた revision なら Play は使えないので、取得できても 5 で終わります。job には timeout を置き、process が終わらなければ失敗として扱います。log に成功の行が在っても、成功に読み替えません。
 
 ## できない事
 
