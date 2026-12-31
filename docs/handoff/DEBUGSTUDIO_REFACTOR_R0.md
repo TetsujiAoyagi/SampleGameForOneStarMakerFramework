@@ -5,17 +5,17 @@
 ## 0. 引継ぎ
 
 - type: slice
-- status: 判定 C（1 回目）は NO-GO（AC4）。Phase B へ差し戻し
+- status: 判定 C（1 回目）の F1 を Phase B で修正済み。発見 C の再確認待ち
 - branch: `codex/debugstudio-refactor-r0` → `develop`
 - implementation base commit: b1a69bc42ad951b4ab057ea510b261486b9b90b9
-- implementation head commit: 88aebdb87b5304ff7627bd7d08136ca473ff7813
+- implementation head commit: 29031b8a9ccff2a9297239a70f9e6c4bb17817a9
 - A3 凍結記録: 2026-12-31（JST）、owner（依頼者）がレビュー対応後の凍結を指示した。対象は revision 4。第 2 巡のレビュー対象 `3099a16b2edf8d6272c234c27db5aad13b0430b3` で前巡の 5 件が解消され、阻害指摘がないことを確認した。凍結版には §5.4 の R4 向け設計入力を含む。
 - risk: normal。R0 の変更は設計と現況の記述だけ。プロジェクト参照、コード、所有者を動かさない。
 - owner: root（依頼者）。created: 2026-12-31。expires: 2027-03-31 または完了・置換時。
 - harvest to: 現況は `tools/DebugStudio/README.md`、未実装の境界と次の作業は全体計画。完了時に上位計画のこの文書へのリンクを外す。
 - Phase A の固定入力: PR #411 の状態欄にある Phase A の凍結 commit の本書と全体計画。別配布の snapshot は対象なし。
 - B result / evidence bundle: 成果物は Git の固定 head で配布。別配布の B result snapshot は対象なし。判定 C（1 回目）の evidence bundle はローカル固定済み（未昇格）、引渡し未完了。取得案内は既存の非公開引継ぎ先の `debugstudio-refactor-r0-judgement-c-1`。修正後の head の判定には使わず、判定 C で作り直す。C' blind bundle は省略のため未生成。
-- 引継ぎ票: 次は DS-R0 の Phase B の修正担当。判定 C とは別の、新しい session で始める。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは既定の §0〜§8。行うのは §7「判定 C（1 回目）」の F1 の修正だけで、変更してよいのは `tools/DebugStudio/README.md` と本書の記録。凍結版 revision 4 の範囲で直し、範囲を超えるなら止めて Phase A へ戻す。修正後に §5 の AC6 の機械検査を流し、新しい implementation head を §0 に固定して、発見 C の再確認へ返す。再確認が収束した後、判定 C は新しい head で AC1〜6 と証拠（stage、別 session での fetch と閲覧の確認）を最初から取り直す。1 回目の判定と証拠は流用しない。判定 C の完了までは、PR 本文に所見や結論を書かない。Unity 起動、.NET テスト、通信先への接続は不要。
+- 引継ぎ票: 次は DS-R0 の発見 C の再確認担当。起動指示と PR #411 の状態欄の引継ぎ commit、クリーンな作業ツリーの HEAD を照合する。読むのは §7「判定 C（1 回目）」の F1、§6「判定 C（1 回目）の F1 への修正」、`88aebdb87b5304ff7627bd7d08136ca473ff7813` から implementation head までの `tools/DebugStudio/README.md` の修正差分。F1 が解消し、直した文が基準版のコードとテストに一致し、新しい阻害指摘が無いことを確かめて §7 に記録する。阻害指摘が残れば Phase B、凍結範囲の変更が必要なら Phase A に戻す。再確認が収束した後、判定 C は新しい head で AC1〜6 と証拠（stage、別 session での fetch と閲覧の確認）を最初から取り直す。1 回目の判定と証拠は流用しない。判定 C の完了までは、PR 本文に所見や結論を書かない。Unity 起動、.NET テスト、通信先への接続、資格情報は不要。
 
 ## 1. 目的と範囲
 
@@ -249,6 +249,30 @@ A2 は OpenAI GPT-6（Codex）の新規 2 セッション。相互の所見、�
 - `pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告とも 0。
 - README の相対リンク 93 件はすべて追跡済みの file を指す。
 - 動作確認は対象なし。WPF、.NET テスト、Unity は未実行。
+
+### 判定 C（1 回目）の F1 への修正
+
+担当は Claude Opus 5.6（Claude Code）。前項の AC6 の修正と同じ session が続けて担当した。判定 C と発見 C には関わっていないが、引継ぎ票が求めた新しい session ではない。引き継ぐ commit `5f6ccb154b2e3d6bdea9bcf5da9ab8843bbb8548`、clean な作業ツリーの HEAD、PR #411 の状態欄、§0 の implementation base / head の一致を確かめて始めた。
+
+変更したのは `tools/DebugStudio/README.md` の「Telemetry の保持と利用先」の 1 行と「検査の所在」だけ。索引と全体計画は凍結版のままで、凍結範囲の変更は不要だった。
+
+- **F1。** 基準版の `TelemetryStore`、`TelemetryWindowViewModel`、テスト全体の検索で、指摘のとおり `Changed` の引数を確かめるテストが無いことを確認した。不足の列挙に加え、VM が `Changed` を合図にして `GetSnapshot` で読み直すことを表に書いた。
+- **F1 の修正案より狭めた点。** `RecentHistory_最新順でTelemetryとServiceStatusを表示する` は、Telemetry 4 件と ServiceStatus 3 件を入れ終えてから assert する。`AppendTelemetry` が `Changed` を発行しなくても、最後の ServiceStatus の通知で VM が全件を読み直すので成り立つ。間接確認の範囲を「最後の ServiceStatus の追加」までとし、Telemetry の追加だけで通知が出ることも不足に加えた。静的な推論で、変更を入れた実行はしていない。
+- **「検査の所在」の他の文。** 挙げた 9 件のテスト file を本体と照合した。無い検査を挙げた文はほかに無かったが、assert より広く読める 4 か所を狭めた。
+
+| 記述 | テストが実際に確かめること |
+|---|---|
+| transport と所有物 | transport の型と、`_ownedLifetime` が破棄後に null になること。中身と解放の完了は見ない |
+| 既定配置 | 6 ID が揃うことと、Document が LogViewer だけであること。グループごとの pane と順序は見ない |
+| 順序付き解放 | `OrderedAsyncDisposable` に代役を渡した検査。App が組み立てる実際の順序は見ない |
+| camera と Kind / Payload の複製 | 値が複製後に残ること。`TelemetryStoreCloneTests` は元との独立性を見ない |
+
+**機械検査。** implementation head `29031b8a9ccff2a9297239a70f9e6c4bb17817a9` の完全な checkout（Windows）で実行した。
+
+- `git diff --name-status b1a69bc42ad951b4ab057ea510b261486b9b90b9 <head>` は §3 の文書 4 件だけ。凍結版との差分は README と本書の 2 件だけ。`git diff --check` は通過。
+- `pwsh tools/docs-audit.ps1` はエラー 0、警告 8 件（前回と同数）。`pwsh tools/contract-audit.ps1 -BaseRef b1a69bc42ad951b4ab057ea510b261486b9b90b9` はエラー・警告とも 0。
+- README の相対リンク 93 件はすべて追跡済みの file を指す。
+- WPF、.NET テスト、Unity は未実行。
 
 ## 7. Phase C（全回帰ゲートは流さない）
 
