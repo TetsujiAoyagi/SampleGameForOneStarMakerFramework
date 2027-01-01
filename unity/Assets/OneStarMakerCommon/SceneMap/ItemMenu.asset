@@ -25,7 +25,8 @@ MonoBehaviour:
       Variant: 
     SceneIdentity: 
   _parent: {fileID: 11400000, guid: b92d857485da0a54ca236aec6170a0ae, type: 2}
-  _children: []
+  _children:
+  - {fileID: 11400000, guid: d8b3931f886fac948ba9052101a46a63, type: 2}
   _volume:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0, y: 0, z: 0}

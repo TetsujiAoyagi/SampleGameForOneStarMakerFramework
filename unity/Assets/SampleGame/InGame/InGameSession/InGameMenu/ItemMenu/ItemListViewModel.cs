@@ -23,6 +23,7 @@ namespace SampleGame.InGame.Menu
         private readonly Subject<int> _decided = new();
         private int _nextId;
         private bool _closed;
+        private bool _suspended;
 
         public ItemListViewModel(IReadOnlyList<ItemData> initial)
         {
@@ -44,11 +45,20 @@ namespace SampleGame.InGame.Menu
         /// <summary>Item が決定された事の通知。値は番号。状態には残らない。</summary>
         public Observable<int> Decided => _decided;
 
+        /// <summary>選択中の Item。並びが空なら null。</summary>
+        public ItemData? SelectedItem => SelectedIndex is >= 0 and var index ? _items[index] : null;
+
+        /// <summary>詳細が出ている間など、一覧への操作を全部捨てる。</summary>
+        public void Suspend() => _suspended = true;
+
+        /// <summary><see cref="Suspend"/> の前の状態へ戻す。</summary>
+        public void Resume() => _suspended = false;
+
         /// <summary>番号で選ぶ。</summary>
         /// <returns>その番号が並びに在れば true。</returns>
         public bool Select(int id)
         {
-            if (_closed || IndexOf(id) < 0)
+            if (Ignores || IndexOf(id) < 0)
             {
                 return false;
             }
@@ -60,7 +70,7 @@ namespace SampleGame.InGame.Menu
         /// <summary>選択中の Item を決定する。並びが空なら何もしない。</summary>
         public void Decide()
         {
-            if (!_closed && _selectedId.CurrentValue is { } id)
+            if (!Ignores && _selectedId.CurrentValue is { } id)
             {
                 _decided.OnNext(id);
             }
@@ -69,7 +79,7 @@ namespace SampleGame.InGame.Menu
         /// <summary>Item を指された時の動き。選択中でなければ選ぶだけにし、選択中なら決定する。</summary>
         public void Activate(int id)
         {
-            if (!_closed && _selectedId.CurrentValue == id)
+            if (_selectedId.CurrentValue == id)
             {
                 Decide();
             }
@@ -83,7 +93,7 @@ namespace SampleGame.InGame.Menu
         public void MoveSelection(int offset)
         {
             var index = SelectedIndex;
-            if (!_closed && index >= 0)
+            if (!Ignores && index >= 0)
             {
                 SelectNear(index + offset);
             }
@@ -92,7 +102,7 @@ namespace SampleGame.InGame.Menu
         /// <summary>確認用。選択中の Item の次に 1 件を足す。選択は変えない（空だった時は、足した 1 件を選ぶ）。</summary>
         public void AddAfterSelected()
         {
-            if (_closed)
+            if (Ignores)
             {
                 return;
             }
@@ -106,7 +116,7 @@ namespace SampleGame.InGame.Menu
         public void RemoveSelected()
         {
             var index = SelectedIndex;
-            if (_closed || index < 0)
+            if (Ignores || index < 0)
             {
                 return;
             }
@@ -118,7 +128,7 @@ namespace SampleGame.InGame.Menu
         /// <summary>確認用。並びを捨てて、最初の内容で作り直す。選択は番号で残し、消えていれば同じ位置で選び直す。</summary>
         public void Rebuild()
         {
-            if (_closed)
+            if (Ignores)
             {
                 return;
             }
@@ -139,6 +149,8 @@ namespace SampleGame.InGame.Menu
             _selectedId.Dispose();
             _decided.Dispose();
         }
+
+        private bool Ignores => _closed || _suspended;
 
         private int SelectedIndex => _selectedId.CurrentValue is { } id ? IndexOf(id) : -1;
 

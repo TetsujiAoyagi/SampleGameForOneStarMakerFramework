@@ -37,9 +37,13 @@ namespace SampleGame.InGame.Menu
         private ItemRowEffects _effects = null!;
         private VisualElement _list = null!;
         private ScrollView _scroll = null!;
+        private VisualElement _backdrop = null!;
+
+        /// <summary>詳細を開く要求。受けた側は、詳細が終わったら必ず <see cref="NotifyDetailEnded"/> を呼ぶ。</summary>
+        internal event Action<ItemData>? DetailRequested;
 
         /// <inheritdoc />
-        protected override InGameMenuItem Next => InGameMenuItem.Status;
+        protected override InGameMenuItem? Next => InGameMenuItem.Status;
 
         internal IReadOnlyDictionary<int, ItemRow> Rows => _rows;
 
@@ -49,6 +53,7 @@ namespace SampleGame.InGame.Menu
         protected override void OnRootCreated(VisualElement root)
         {
             base.OnRootCreated(root);
+            _backdrop = root.Require<VisualElement>(BackdropName);
             _list = root.Require<VisualElement>(ListName);
             _scroll = root.Require<ScrollView>(ScrollName);
 
@@ -67,7 +72,7 @@ namespace SampleGame.InGame.Menu
             // ここで入れるので、入場の演出が始まる前に中身が在る。
             InsertRows(0, _items.Items);
             Track(_items.SelectedId.Subscribe(_ => ScrollToSelected()));
-            Track(_items.Decided.Subscribe(id => _rows[id].PlayDecided()));
+            Track(_items.Decided.Subscribe(HandleDecided));
             Track(root.Require<Button>(AddName).BindClick(_items.AddAfterSelected));
             Track(root.Require<Button>(RemoveName).BindClick(_items.RemoveSelected));
             Track(root.Require<Button>(RebuildName).BindClick(_items.Rebuild));
@@ -85,6 +90,31 @@ namespace SampleGame.InGame.Menu
             _list.RegisterCallback(onPointerDown, TrickleDown.TrickleDown);
             Track(Disposable.Create(() => _list.UnregisterCallback(onPointerDown, TrickleDown.TrickleDown)));
             Track(_items);
+        }
+
+        /// <summary>詳細が終わった（失敗で終わった時も呼ぶ）。一覧を操作できる状態へ戻す。</summary>
+        internal void NotifyDetailEnded()
+        {
+            _items.Resume();
+            _backdrop.SetEnabled(true);
+
+            // UI-SP 回避 N-4: 画面が消えても focus は戻らない。
+            _list.Focus();
+        }
+
+        private void HandleDecided(int id)
+        {
+            _rows[id].PlayDecided();
+            if (HasLeft)
+            {
+                return;
+            }
+
+            _items.Suspend();
+
+            // UI-SP 回避 N-2: 背面の遮断は pointer にしか効かない。根のメニューと同じく、画面ごと無効にする。
+            _backdrop.SetEnabled(false);
+            DetailRequested?.Invoke(_items.SelectedItem!);
         }
 
         private void HandleMove(NavigationMoveEvent evt)

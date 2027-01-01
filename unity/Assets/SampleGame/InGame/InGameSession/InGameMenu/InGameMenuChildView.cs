@@ -29,8 +29,11 @@ namespace SampleGame.InGame.Menu
         /// <summary>画面を離れる要求。1 回開くごとに 1 回まで。</summary>
         public event Action<InGameMenuLeave>? LeaveRequested;
 
-        /// <summary>隣の画面。</summary>
-        protected abstract InGameMenuItem Next { get; }
+        /// <summary>隣の画面。隣へ移る操作を持たない画面では null。</summary>
+        protected abstract InGameMenuItem? Next { get; }
+
+        /// <summary>もう離れ始めたか、まだ開いていない。新しく子を開いてはいけない。</summary>
+        protected bool HasLeft => _viewModel == null || _viewModel.HasLeft;
 
         /// <inheritdoc />
         public override UILayer GetUILayer() => UILayer.Modal;
@@ -47,14 +50,18 @@ namespace SampleGame.InGame.Menu
             _runner = Track(InGameMenuTransition.CreateHidden(root.Require<VisualElement>(PanelName)));
 
             BindLeave(root, BackName, InGameMenuLeave.Back);
-            BindLeave(root, NextName, InGameMenuLeave.SwitchTo(Next));
+            if (Next is { } next)
+            {
+                BindLeave(root, NextName, InGameMenuLeave.SwitchTo(next));
+            }
+
             BindLeave(root, CloseMenuName, InGameMenuLeave.CloseMenu);
 
             // 余白を押しても取り消しが届くよう、UXML の child-backdrop が押下を受けて focus を持つ（根のメニューと同じ）。
             EventCallback<NavigationCancelEvent> onCancel = evt =>
             {
                 evt.StopPropagation();
-                _viewModel.RequestCancel();
+                HandleCancel();
             };
             root.RegisterCallback(onCancel);
             Track(Disposable.Create(() => root.UnregisterCallback(onCancel)));
@@ -70,9 +77,19 @@ namespace SampleGame.InGame.Menu
 
         /// <inheritdoc />
         public override UniTask ViewOut()
-            => _runner == null ? UniTask.CompletedTask : InGameMenuTransition.LeaveAsync(_runner);
+        {
+            // 外から終わる時（InGame の終了）も、ここで離れた事にする。
+            _viewModel?.NotifyLeaving();
+            return _runner == null ? UniTask.CompletedTask : InGameMenuTransition.LeaveAsync(_runner);
+        }
+
+        /// <summary>この画面を離れる。子の画面から頼まれた時も、自分のボタンと同じ 1 つの口を通る。</summary>
+        internal void RequestLeave(InGameMenuLeave leave) => _viewModel?.RequestLeave(leave);
+
+        /// <summary>取り消しを受ける。画面を離れる前に取り消す物が在る画面だけが変える。</summary>
+        protected virtual void HandleCancel() => _viewModel!.RequestCancel();
 
         private void BindLeave(VisualElement root, string name, InGameMenuLeave leave)
-            => Track(root.Require<Button>(name).BindClick(() => _viewModel!.RequestLeave(leave)));
+            => Track(root.Require<Button>(name).BindClick(() => RequestLeave(leave)));
     }
 }

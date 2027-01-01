@@ -28,6 +28,7 @@ namespace OneStarMaker.Tests.SampleGame
     {
         protected const string EquipmentIdentity = "EquipmentMenu";
         protected const string ItemIdentity = "ItemMenu";
+        protected const string DetailIdentity = "ItemDetail";
 
         private const string MenuDirectory = "Assets/SampleGame/InGame/InGameSession/InGameMenu/";
 
@@ -113,8 +114,10 @@ namespace OneStarMaker.Tests.SampleGame
             var item = SceneTestHelper.CreateSceneResource(ItemIdentity, LoadType.OnDemand, menu);
             SceneTestHelper.AddChild(menu, equipment);
             SceneTestHelper.AddChild(menu, item);
-            Map = SceneTestHelper.CreateSceneResourceMap(session, player, menu, equipment, item);
-            CreatedSOs.AddRange(new ScriptableObject[] { session, player, menu, equipment, item, Map });
+            var detail = SceneTestHelper.CreateSceneResource(DetailIdentity, LoadType.OnDemand, item);
+            SceneTestHelper.AddChild(item, detail);
+            Map = SceneTestHelper.CreateSceneResourceMap(session, player, menu, equipment, item, detail);
+            CreatedSOs.AddRange(new ScriptableObject[] { session, player, menu, equipment, item, detail, Map });
 
             Director = new TestableSceneDirector(new MenuSceneFactory(scene => _menuScene = scene), UICommon, Map, AssetManagement)
             {
@@ -126,6 +129,7 @@ namespace OneStarMaker.Tests.SampleGame
                         InGameMenuInput.MenuIdentity => CreateView<InGameMenuView>(identity, "InGameMenu.uxml"),
                         EquipmentIdentity => CreateView<EquipmentMenuView>(identity, "EquipmentMenu/EquipmentMenu.uxml"),
                         ItemIdentity => CreateView<ItemMenuView>(identity, "ItemMenu/ItemMenu.uxml"),
+                        DetailIdentity => CreateView<ItemDetailView>(identity, "ItemMenu/ItemDetail/ItemDetail.uxml"),
                         _ => Array.Empty<GameObject>(),
                     };
                 },
@@ -195,7 +199,9 @@ namespace OneStarMaker.Tests.SampleGame
                 => sceneResource.Identity switch
                 {
                     InGameMenuInput.MenuIdentity => CreateMenu(sceneResource, sceneQuery),
-                    EquipmentIdentity or ItemIdentity => new InGameMenuChildScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    EquipmentIdentity => new InGameMenuChildScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    ItemIdentity => new ItemMenuScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    DetailIdentity => new ItemDetailScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
                     _ => new TestSceneBase(sceneResource, sceneQuery),
                 };
 

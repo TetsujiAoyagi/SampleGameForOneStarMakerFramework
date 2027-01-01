@@ -9,10 +9,10 @@ using ZLogger;
 
 namespace SampleGame.InGame.Menu
 {
-    /// <summary>子の画面が、自分だけでは決められない事を根へ頼む口。</summary>
-    internal interface IInGameMenuRoot
+    /// <summary>子の画面が、自分だけでは決められない事を親の画面へ頼む口。</summary>
+    internal interface IInGameMenuParent
     {
-        /// <summary>今の子を終わらせ、その後に <paramref name="leave"/> の事をする。</summary>
+        /// <summary>今の子を終わらせ、その後に <paramref name="leave"/> の事をする。親だけで済まない分は、親がさらに上へ頼む。</summary>
         void LeaveChild(InGameMenuLeave leave);
     }
 
@@ -23,7 +23,7 @@ namespace SampleGame.InGame.Menu
     /// ゲームの入力の停止と復帰は開いた側（<c>InGameMenuInput</c>）が持つ。片付けの hook は対になる入口に入った個体にだけ
     /// 呼ばれるので、ここに置くと入場の途中で閉じた時に対が崩れうる。
     /// </remarks>
-    public sealed class InGameMenuScene : SceneBase, IInGameMenuRoot
+    public sealed class InGameMenuScene : SceneBase, IInGameMenuParent
     {
         private readonly ILogger<InGameMenuScene> _logger;
         private InGameMenuView? _view;
@@ -40,7 +40,7 @@ namespace SampleGame.InGame.Menu
             _logger = loggerFactory.CreateLogger<InGameMenuScene>();
         }
 
-        void IInGameMenuRoot.LeaveChild(InGameMenuLeave leave)
+        void IInGameMenuParent.LeaveChild(InGameMenuLeave leave)
         {
             if (_view != null)
             {

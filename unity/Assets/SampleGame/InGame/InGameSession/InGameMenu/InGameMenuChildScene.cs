@@ -10,10 +10,10 @@ using ZLogger;
 namespace SampleGame.InGame.Menu
 {
     /// <summary>
-    /// 根のメニューの子として開く画面の Scene。戻る時は自分の個体を外し、切り替えと全体を閉じる事は根へ頼む。
-    /// 画面の違いは View が持つので、装備とアイテムで同じ型を使う。
+    /// メニューの画面の子として開く画面の Scene。戻る時は自分の個体を外し、切り替えと全体を閉じる事は親へ頼む。
+    /// 画面の違いは View が持つ。自分の子を開く画面と、値を受け取る画面だけが派生する。
     /// </summary>
-    public sealed class InGameMenuChildScene : SceneBase
+    public class InGameMenuChildScene : SceneBase
     {
         private readonly ILogger<InGameMenuChildScene> _logger;
         private InGameMenuChildView? _view;
@@ -62,14 +62,14 @@ namespace SampleGame.InGame.Menu
                 return;
             }
 
-            if (ParentScene is { } parent && parent.TryGetService<IInGameMenuRoot>(out var root))
+            if (ParentScene is { } parent && parent.TryGetService<IInGameMenuParent>(out var menu))
             {
-                root.LeaveChild(leave);
+                menu.LeaveChild(leave);
                 return;
             }
 
-            // 根が先に閉じ始めた。頼む相手がいないので、自分だけ終わる。
-            _logger.ZLogWarning($"[InGameMenu] {Self.Identity} leaves without the root");
+            // 親が先に閉じ始めた。頼む相手がいないので、自分だけ終わる。
+            _logger.ZLogWarning($"[InGameMenu] {Self.Identity} leaves without the parent");
             Scenes.Remove(Self);
         }
     }

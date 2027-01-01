@@ -1,0 +1,12 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- left の 222px は、アイテムの画面の右のボタンの列に重ね、一覧を見せたままにする位置 -->
+    <ui:VisualElement name="child-backdrop" focusable="true" tabindex="-1" style="flex-grow: 1; align-items: center; justify-content: center;">
+        <ui:VisualElement name="child-panel" picking-mode="Ignore" style="left: 222px; width: 288px; height: 400px; background-color: rgb(58, 58, 66); border-radius: 8px; padding: 24px; align-items: center;">
+            <ui:Label name="detail-kind-label" text="種別" picking-mode="Ignore" focusable="false" tabindex="-1" style="font-size: 12px; color: rgb(180, 180, 186); margin-bottom: 4px;" />
+            <ui:Label name="detail-name-label" text="名前" picking-mode="Ignore" focusable="false" tabindex="-1" style="font-size: 22px; color: rgb(235, 235, 235); margin-bottom: 16px; -unity-text-align: middle-center;" />
+            <ui:Label name="detail-description-label" text="説明" picking-mode="Ignore" focusable="false" tabindex="-1" style="flex-grow: 1; white-space: normal; font-size: 14px; color: rgb(210, 210, 216);" />
+            <ui:Button name="child-back-button" text="戻る" focusable="true" tabindex="1" style="width: 240px; height: 40px; margin-bottom: 8px;" />
+            <ui:Button name="child-close-menu-button" text="メニューを閉じる" focusable="true" tabindex="2" style="width: 240px; height: 40px;" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
