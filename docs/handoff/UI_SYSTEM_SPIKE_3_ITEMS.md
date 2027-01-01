@@ -362,3 +362,4 @@ owner が Editor で、次を自分の手で行う。3a の後の報告は、3b 
 
 - **「良い」。** 残す code は `develop` に残してよい（地図 §7.6 の「整理して入れる」）。確認用の 3 つのボタンと `ItemDecideShakeEffect` も残す。末尾に足した行が見える範囲の下に入る動きも、今のままにする。
 - **返事に無かった事:** 人の手の Tab の結果（Q3 の Tab は判定不能のまま）、gamepad、制作の負担の時間と迷った所（H-11 の材料）、Live Reload を menu から切れたか。
+- **`develop` を取り込んだ後（`dc457d0a`）:** 限定の EditMode 100 件が Passed、自然終了。Play で、増減（`c-edit`）、行の演出（`l-effects`）、途中の削除と終了（`m-edit-effects`）を流し直して、NG 0、例外 0。
