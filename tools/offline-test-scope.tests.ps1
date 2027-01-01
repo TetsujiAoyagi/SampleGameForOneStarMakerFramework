@@ -98,8 +98,9 @@ function New-NameFixtureCommit {
     $tree = Write-GitTree $Root $added
     foreach ($location in @("$Parent`:tools", $Parent)) {
         $records = @(Split-GitRecords (Invoke-ScopeGit $Root @('ls-tree', '-z', $location)))
-        $prefix = ($records | Where-Object { -not $_.EndsWith("`t$directory", 'Ordinal') }) -join [char]0
-        $tree = Write-GitTree $Root ([Text.Encoding]::UTF8.GetBytes(("$prefix" + [char]0 + "040000 tree $tree`t$directory`0")))
+        $remaining = @($records | Where-Object { -not $_.EndsWith("`t$directory", 'Ordinal') })
+        $entries = $remaining + "040000 tree $tree`t$directory"
+        $tree = Write-GitTree $Root ([Text.Encoding]::UTF8.GetBytes(($entries -join [char]0) + [char]0))
         $directory = 'tools'
     }
     Invoke-Git $Root commit-tree $tree -p $Parent -m 'synthetic filename'

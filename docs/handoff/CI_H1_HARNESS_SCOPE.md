@@ -101,7 +101,7 @@
 
 - 実装: `harness.inputs` の汎用 root glob を明示した依存パスへ置換し、既存の安全側判定を維持した。診断用一覧と mismatch の値の表示、保守手順、退行テストを追加。登録値は変更後の Git tree から計算し、診断一覧をレビューしたうえで manifest に記録した。
 - 担当・モデル: Codex（GPT-6 / OpenAI）。検証対象は selector の CLI。Unity 実操作の動作確認は対象なし。
-- 実装時の検査: scope suite、contract-audit、docs-audit を実行。初回 Windows Actions の scope suite で Git index 経由の改行名が生成できなかった。既存の `mktree` fixture を再利用し、対象名が実際に差分へ入ることを別途検証するよう修正した。
+- 実装時の検査: scope suite 499 assertions 成功。contract-audit 0 errors・0 warnings、docs-audit 0 errors・既存の harvest 警告7件。初回 Windows Actions の scope suite で Git index 経由の改行名が生成できなかった。既存の `mktree` fixture を再利用し、対象名が実際に差分へ入ることを別途検証するよう修正した。
 
 ## 7. Phase C
 
