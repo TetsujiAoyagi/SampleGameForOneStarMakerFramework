@@ -4,17 +4,17 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `slice` / status: `A3` 凍結済み（revision 2。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
+- type: `slice` / status: `B` 完了（`A3` は revision 2 で凍結済み。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
 - 上位計画: [OSM のフォルダ整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) の F1・F2・F3
 - branch: `claude/osm-folder-f1`
 - implementation base commit: `c2228619a7356484b6b6f9b771fb493ce1dd26be`
-- implementation head commit: 未固定
+- implementation head commit: `6a1fbbeac418adc8e0a0a3622f92e3a8a59dbca3`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `3e44ccd59501f6b0309932f9a928008ab45bdc53`）。根拠: PR #418 の再レビューが追加の阻害なしとした後、owner が主担当の会話で「コメントきて指摘無し、凍結しよ」と指示した。§5 の、B で filter を 1 回流す事（経路と対象の集合）も含む
 - risk: `normal`（同じ assembly の中の移動と、生成器の出力先 1 行・テストの Compile path 1 行だけ。公開 API・依存・寿命を変えない）
 - owner: root / created: 2027-01-01 / expires: 2027-02-28 または置換 revision
 - harvest to: 上位計画の F1〜F3 の行（完了）と [docs/README](../README.md) の「OSM のフォルダ整理」の行。配置の規則は §4 の 4 で、Phase B の間に Architecture 27 章へ書く。
 - Phase A snapshot: 不要（Git 外の入力なし）。Phase B result・evidence bundle・C' blind bundle: 未生成
-- 引継ぎ票: 次は Phase B（実装）。作業は §4 の移動と文書、§5 の B の確認、PR #418 への push。その次は発見 C（動作確認は対象なし、独立レビューは省略）。必要な権限は Unity のバッチテスト（sandbox 外）。停止規則は §2。
+- 引継ぎ票: 次は Phase C（発見 C、続けて判定 C。B とは別の session で、同じ session が両方を行ってよい）。動作確認は対象なし、独立レビューと証拠の監査は省略。作業は、発見 C が AC1 と §1・§3 の照合、判定 C が implementation head での AC1〜AC6。B の結果（§6）は判定の証拠にしない。必要な権限は Unity のバッチテスト（sandbox 外）。Library の在る checkout で流す。停止規則は §2 と §5（判定 C の run は 1 つの head につき 3 回まで）。
 
 ## 1. 目的と対象外
 
@@ -192,7 +192,34 @@ Unity Editor を閉じた checkout で、リポジトリのルートから行う
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装: §4 のとおり、移動ごとに commit を分けた。
+
+| commit | 中身 |
+|---|---|
+| `cfa57e27` | F1。2 組を移し、`internal.meta` を消した |
+| `e94368b0` | F2。1 組を移し、`Layers.meta` を消し、csproj の Compile の path を直した |
+| `ad1d9789` | F3。24 組を `Generated/` へ移し、`output_dir` を直した |
+| `6a1fbbea` | 27 章 §2.1 に、機能フォルダの中の置き場の表を足した |
+
+- HANDOFF との差: なし。27 章には、フォルダを分けても依存の境界にはならない事と、全部の機能フォルダが揃っているわけではない事も書いた。
+- 手元の確認（2027-01-01、対象は implementation head。B の確認で、判定 C の証拠ではない）:
+
+| ID | 結果 |
+|---|---|
+| AC1 | (a) 59 行（R100 54、`A` 1、`D` 2、`M` 2）。(b) 2 件とも `1 1` で、path だけ。(c) `Generated.meta` の 1 件だけ |
+| AC2 | contract-audit はエラー・警告 0、docs-audit はエラー 0・既存の警告 7。CI は push の後に見る |
+| AC3 | 56 件一致、exit 0 |
+| AC4 | 13 件合格、exit 0 |
+| AC5 | §5 の filter を 1 回。自然終了（`watchExit=0`、`forcedStop=false`）、step は `passed`・`exitCode=0`。8 class の 57 件が全部 `Passed` で、class ごとの件数も §5 の表と一致。compile error 0、所要は約 4 分 |
+| AC6 | run の後の `git status --porcelain` は空。`Environments/internal` と `UpdateSystem/Layers` は無い |
+
+- `develop` は base から進んでいるが、対象の file に触れておらず、衝突も無いので取り込んでいない。
+- 未実行: AC2 の CI（この記録の時点では push の前）。全回帰は計画どおり流さない。
+- Phase B 担当・モデル・ベンダー: Claude Opus 5.6（Anthropic）
+
+### 動作確認
+
+対象なし（§5）
 
 ## 7. Phase C
 
