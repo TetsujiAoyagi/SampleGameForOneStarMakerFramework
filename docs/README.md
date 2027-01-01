@@ -53,6 +53,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`、`SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md`、`OSM_CONTRACT_FIX_PROGRAM.md`、`OSM_FOLDER_LAYOUT_PROGRAM.md`）の状態は、表の下の各段落が持つ。
 
+表外の program には `OSM_REFACTOR_PROGRAM.md` も含む。状態は表の下の「OSM のリファクタ」に記す。
+
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
 | `HLOD_PROGRAM.md` | 観測した問題→最小代替比較→条件付き aggregate pilot の必要性判断 | いいえ。PR #91 は文書修正 A3 のみ。Gate 0 / 1 で pilot なしの終了も可能。`HLOD_RESIDENT_PILOT.md` は未承認候補で、必要性が残った場合だけ新 A1 / A2 / A3 を行う。owner は root、期限は 2027-01-31 または置換 revision（改訂は S-9 再設計の D-9 の裁定の後） |
@@ -70,6 +72,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **S4-5b（PR #343）。** 単位起動の遊べる Windows Player は、初回 Scene 後に先読みを始める。SampleGame は遷移前に登録を待ち、失敗時は Title から再試行できる。[起動の契約](../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[登録待ちと先読みの契約](../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player の実測](unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) に記録した。後続は [親 program §8](handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md#8-スライス列) の「S4-5b から移送した入力」にある。
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
+
+**OSM のリファクタ**　[責務分離の優先順と検証案](handoff/OSM_REFACTOR_PROGRAM.md) は revision 3 を全体計画として凍結済み（PR #407）。最初の候補は Content の公開判定と Scene 定義の読み取り。実装は未着手。owner・期限・harvest 先は本文 §0。
 
 **検証の再利用と実行制御**　[検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は第 3 版を A3 で凍結済み。最初のスライス VR-0（判定 C が最初の実行を頼む前の規則）は [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で完了し、HANDOFF は harvest の後に削除した。規則は `flow.md`・`review-evidence.md`・`handoff-template.md`・`phase-c.md` に在り、後続へ送る物はプログラム §9.4 に在る。導入後に A3 で凍結する計画から適用し、進行中のスライスには遡らない。判定 C の初回に条件を満たす CI と重なる検査を省き、追加実行の必要性を費用の申請前に確認する方針。レビュー修正後の照合は効果を見て判断する。SceneKernel の広い探索の専用実装は保留。owner、期限、harvest 先は本文 §0。条件付きの VR-L（Unity の試行の開始・実起動・終端の記録）は [PR #374](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374) で完了し、HANDOFF は harvest の後に削除した。置き場と読み方は `tools/Harness/README.md`、後続へ送る物はプログラム §9.5 に在る。ほかは未着手で、次に進むかは、判定 C に達する次の 3 スライスの集計（プログラム §9.1）で決める。
 
