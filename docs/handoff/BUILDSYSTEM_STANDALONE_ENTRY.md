@@ -5,7 +5,7 @@
 - type: 複数スライスに跨る計画（未承認候補）。実装キューではない。owner: root。期限 2027-02-28 または置換 revision。
 - status: 最初の変更 X6a は [PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) で完了した（2027-01-01）。B〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
 - 上位計画: [AssetManagement / BuildSystem の単独利用と併用](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。E を終えるか置換した時に、恒久の知見を移して本書を削除する。
-- 引継ぎ票: 次は B（共有版と自動差分）の Phase A。読む範囲は §1〜§5 と上位計画 §4.3・§5。B の凍結前に決める入力は §3 と §4 の B にある。B の個別計画は [BUILDSYSTEM_STANDALONE_B.md](BUILDSYSTEM_STANDALONE_B.md) に在り、版と凍結の状態はその §0 を正とする。
+- 引継ぎ票: 次は B（共有版と自動差分）の Phase A。読む範囲は §1〜§5 と上位計画 §4.3・§5。B の凍結前に決める入力は §3 と §4 の B にある。B は 2 つのスライスに分けた。[B-1](BUILDSYSTEM_STANDALONE_B1.md)（利用者が選んだ出力先の保護）、次に [B-2](BUILDSYSTEM_STANDALONE_B.md)（共有版と手元の食い違いの検査）。版と凍結の状態は各 §0 を正とする。
   - B の実装が待っていた公開条件の共通化（R1）は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した。B の実装は、B の計画の凍結の後に始めてよい。公開の条件を変える時は `ContentPublishPolicy` を直す。
 - 経緯: X6a の凍結した計画・レビュー・判定の全文は [X6a の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69ed399f857bc8af704f95068fd10f283eb754b2/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)、延期前の計画は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。上位計画 D4 の順序の変更は、本案の凍結対象。
 
@@ -34,7 +34,7 @@ Windows、Unity 6000.6.9f1、StandaloneWindows64-Player 向けの同じプロジ
 | 共有 | 提供者が目的と共有先、利用者が使う版を選ぶ。再現する内容を固定するため | manifest 検証、保存先、再利用判定 |
 | 編集 | 担当者が保存し、共有版を使うモードで Play。終了は通常の Stop | 変更・影響 root の列挙、上書き、登録と後始末。手動の依存表や登録順の指定は不要 |
 
-**作業内容を壊さない条件。** base を読み取り専用とし、共有先・作業ファイル・.meta・開いている Scene の構成を開始前後で照合する。未保存なら自動保存や破棄をせず中止。比較対象外の script、Packages、設定の不一致、削除や未取得を区別できない状態、依存記録の欠落は理由を出して中止する（[B の個別計画](BUILDSYSTEM_STANDALONE_B.md) の D-4 が、違いを全て挙げて既定で中止し、利用側が認めた時だけ続ける形に変える案を持つ。owner の判断待ち）。成功・取消・失敗の全てで、既存の登録と編集を残す。編集一覧、共有先へのコピー、ビルド手順の手入力を求めない。
+**作業内容を壊さない条件。** base を読み取り専用とし、共有先・作業ファイル・.meta・開いている Scene の構成を開始前後で照合する。未保存なら自動保存や破棄をせず中止。比較対象外の script、Packages、設定の不一致、削除や未取得を区別できない状態、依存記録の欠落は理由を出して中止する（[B-2](BUILDSYSTEM_STANDALONE_B.md) の D-4 が、違いを全て挙げて既定で中止し、利用側が認めた時だけ続ける形に変える案を持つ。owner の判断待ち）。成功・取消・失敗の全てで、既存の登録と編集を残す。編集一覧、共有先へのコピー、ビルド手順の手入力を求めない。
 
 ### E の実証先と測定条件（実行前に固定）
 
@@ -131,7 +131,7 @@ X6a が確かめていない事と、後続が受け取る入力:
    - **凍結前に決める入力（[SU-1](SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#43-pr-402独立化への影響) の結論）。** base の識別と利用側の宣言を別の入力にし、名前の一致を利用可否の契約にしない。口は既にある（ContentOverlayPlan.AliasedBaseProblems、BuildContentRequest の baseDeclarationName）。NotInBase はその一覧に入らないので、完全 checkout を求める本経路は別に拒否する。SU-2・SU-3 は待たない。
    - 記録なし・未対応・破損・必要な root や比較情報の欠落。sourceFiles の path 比較への代替は不可。
    - base の各依存 GUID を手元で解決できない場合。GetDependencies から消えた参照先も照合し、unresolved を affected と独立に検査する。移動と削除・未取得を識別できなければ中止する。
-   - import 時だけ読まれる依存と、版の変わらない埋め込み・local package の中身の編集は、閉包にも記録にも現れない。検出して拒否するか保証の対象外と明記するかを、B の凍結前に決める。個別計画は、前者を保証の対象外と明記し、後者を環境の記録で比べる。
+   - import 時だけ読まれる依存と、版の変わらない埋め込み・local package の中身の編集は、閉包にも記録にも現れない。検出して拒否するか保証の対象外と明記するかを、B の凍結前に決める。B-2 は、前者を保証の対象外と明記し、後者を環境の記録で比べる。
    - script・Packages・設定の不一致。B はこれらと記録異常・依存欠損を個別に試験し、D は拒否結果を受けて Play を止める。E で §2 の停止例を通す。
 3. **C は以下の順に別スライスで設計・判定する。** 開始前に B の成果物と生成時の assembly・版を固定する。D・E には分割後に再発行した base を使用。旧版の互換性は未確認で、既存利用者への保証を変更しない。
    - **C1 起動**。[起動分離](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) が起動ポリシーを OSM 側に集約し、従来の起動順と停止を確認する。起動値は共有版でなく利用側から渡す。
