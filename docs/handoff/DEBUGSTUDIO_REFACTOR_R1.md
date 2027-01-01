@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: 判定 C 完了（GO）。証拠の監査待ち。
+- status: 判定 C は GO、証拠の監査は PASS。Phase D。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 7daea675c44e947a623524846cd248a0aad1550f
@@ -14,9 +14,9 @@
 - expires: 2027-03-31 または置換時に再評価
 - harvest to: [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 と [DebugStudio の現況案内](../../tools/DebugStudio/README.md)
 - Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
-- 判定 C の evidence bundle: ローカル固定済み（未昇格）。Phase B result snapshot を含み、判定と所見は入れていないので、証拠の監査の C' blind bundle を兼ねる。取得案内は既存の非公開引継ぎ先にあり、引渡し先は証拠の監査の担当。stage とは別の process での fetch、全 file の hash 照合、必須 file の閲覧は確認済み。別セッションでの取得は未確認で、監査の担当が開始時に確かめる。実装の固定入力は上記 commit と Git 差分。
+- 判定 C の evidence bundle: ローカル固定済み（未昇格）、引渡し確認済み。証拠の監査の担当が別セッションで fetch し、hash の照合と閲覧を確かめた。取得案内は既存の非公開引継ぎ先にある。実装の固定入力は上記 commit と Git 差分。
 - Workflow task `ds-r1` は対応済み Windows で通常の開始が成立した（active、version 1、配送待ち 0）。Cloud Linux での開始は `store-root-unavailable` で不成立だった。
-- 引継ぎ票。次は証拠の監査（C' の後半）。実装・レビュー・判定に関与していない別セッションの担当が、取得案内から同じ bundle を fetch し、hash の照合と閲覧を確かめてから、証拠が凍結条件を満たすかを見る。本書、PR、Git の履歴、判定の記録は読まない。結果は最後のメッセージで返し、進行役が §8 に記録する。その後は Phase D。
+- 引継ぎ票。次は Phase D（進行役）。恒久情報を全体計画と索引へ移し、本書を削除し、最終 head の CI の緑を確かめてマージする。owner は起動時の指示で、判定 C の GO、監査の PASS、阻害指摘の解消、最終 head の必須 CI、証拠の保存・引渡しがそろうことを条件に、PR #416 の `develop` へのマージと通常の後始末を承認済み。
 
 ## 1. 目的と対象外
 
@@ -212,5 +212,11 @@ Phase B は Cloud Linux の Codex（OpenAI GPT-6）が担当した。開始時�
   - 後続スライスへ移送する指摘 3 件（DS-R1 の後続 2 件、R4 が 1 件）: 保持容量 256 が `TelemetryStore` の既定値、`ElasticTelemetryPushService.RetainedTelemetryCapacityHint`、`TelemetrySessionAttributesStore.MaxSessions` に別々に書かれ、移設で assembly をまたぐ対応になった。残りの Store を移すまで `DebugStudio.Core.Stores` と `DebugStudio.App.Core.Stores` の両方の import が要る。`Changed` の購読先の例外が Router の受信イベントを止め、自動保存へ届かない経路は基準版から残る（R4）。
   - 見られなかった範囲: ビルド、テスト、TRX、生成 JSON、CI のログ、DebugStudio と `debugstudio.yml` の外の file。
   - 担当・モデル: Claude Opus 5.6（Claude Code）の新しい session。計画と主な実装の OpenAI GPT-6 とは別系列。発見 C、workflow のコメント 2 行を書いた進行役とは同じモデルで、共通の盲点があり得る。
-- 証拠の監査: 未実施
-- Phase D: 未着手
+- 証拠の監査: 完了。**PASS**。阻害指摘なし。
+  - 取得: 判定 C と同じ bundle を別セッションで fetch し、package と manifest の 46 file の hash・size が全て一致、必須の内容を開けた。
+  - 結果: AC1〜AC6、I1〜I3、S1 を生の証拠で確かめ、抽出結果の件数・名前・参照・型の比較を原本から計算し直して食い違いなし。実行の対象は implementation head の checkout の DLL で、SDK は両版とも 8.0.302。終了時ハングの例外は使っていない。
+  - 後続スライスへ移送する指摘 2 件（DS-R1 の後続）: 一括の保持読み出しを書き換えた後に個別の読み口で読み直す検査はない。実際の App 配線で Store が同一である事はコードの照合だけで、自動テストはない。
+  - 残存リスク: 最終 head の CI は監査の対象外で、マージの前に確かめる。実行時に選ばれた .NET 8 のパッチ版は記録に現れない。Cli・Export・Contracts・Server のテストの結果は CI のもの。
+  - 担当・モデル: Claude Opus 5.6（Claude Code）の新しい session。実装・レビュー・判定に関与せず、判定の結果を受け取っていない。判定の担当と同じモデルなので、共通の盲点があり得る。
+- 突き合わせ（進行役）: 判定 C の GO と監査の PASS に矛盾はない。AC5 の件数の違い（判定 39 件、監査 38 件）は、結合テストの 1 class を数えたかどうかで、どちらも App.Tests の全 266 件の Passed に含まれる。未解決の阻害指摘はない。検証の後に implementation head は変わっていない。
+- Phase D: 進行中
