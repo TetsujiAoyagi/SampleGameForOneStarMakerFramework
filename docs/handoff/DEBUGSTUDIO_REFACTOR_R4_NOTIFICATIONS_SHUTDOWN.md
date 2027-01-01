@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（B の差し戻し 3 巡目と動作確認が完了。発見 C と独立レビューの担当による修正差分の確認待ち）
+- status: レビュー（発見 C と独立レビューが収束し、阻害の指摘なし。判定 C 待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
 - implementation head commit: `4b0b60e2d178ee1c1b5a52dff9149c98e34056d9`
@@ -17,7 +17,7 @@
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は発見 C と独立レビューの 3 巡目（前巡と同じ担当が、`382d47b6e0fe26151de177a3ecdaa1828f3e2323` からの修正差分を読む）。発見 C は PR #426 の状態ブロック、本票、固定差分を照合する。独立レビューは所見を含まない blind 入力の取得案内だけで始め、PR と他担当の所見を読まない。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。どちらにも阻害の指摘が無くなったら、B に関与していない Windows の session が §5 の判定 C を実行する。判定 C 用の Evidence は未生成。
+- 引継ぎ票: 次は判定 C。B に関与していない Windows の新しい担当が、implementation head `4b0b60e2d178ee1c1b5a52dff9149c98e34056d9` の clean checkout で、§5 の列挙と App.Tests 全件を 1 回実行し、AC1〜AC7 を原本で判定する。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。判定の後、実装にも判定にも関与していない別の担当が、同じ evidence を所見なしの取得案内から読んで証拠を監査する。判定 C 用の Evidence は未生成。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -279,6 +279,17 @@
 
 ## 8. 独立レビュー、証拠の監査と引渡し
 
-- 実装の独立レビュー: 未実施
+- 実装の独立レビュー: 完了（head `4b0b60e2d178ee1c1b5a52dff9149c98e34056d9`）。発見 C も同じ head で完了。どちらも未解決の阻害の指摘なし。
+
+| 巡（対象 head） | 阻害の指摘 | 扱い |
+|---|---|---|
+| 1 巡目（`900ef901`） | 切断後に選んだノードの Inspector 表示（両者）、接続を試した後の不正 URI のエラー表示（両者）、AC3・AC4・AC7 の必須観測の欠落（両者）、AC5 の締切後 Telemetry の観測の欠落（発見 C） | 全件採用。`382d47b6` で修正し、両者が解消を確認 |
+| 2 巡目（`382d47b6`） | 表示中の Hierarchy の選択で作り直しが続く（発見 C）、自動スクロールが他の枠の表示を待たせる（独立レビュー） | 全件採用。`4b0b60e2` で修正し、両者が解消を確認 |
+| 3 巡目（`4b0b60e2`） | なし | 判定 C へ |
+
+- 差し戻しは計 3 巡（Windows の T1 の失敗 1、レビュー 2）。
+- 決定: §1 の「操作・応答を維持する」は、切断後・連続受信中・タブを前面にした時の 6 枠の表示と入力の待ちを含むと読み、基準版からの退行を阻害とした。AC7 の「Close で先に終了した control 接続」は、試行が生きている間に control 接続・control service が先に終わった場合を指す。製品の Close では試行の失効が先なので、inspect は `disconnected` を返す。どちらも凍結した合否を変えない。
+- 独立性: 元の実装は OpenAI GPT-6。差し戻しの B、発見 C、独立レビューは Claude Opus 5.6 の互いに会話を共有しない別の担当。独立レビューには blind 入力と本人の前巡の指摘への決定だけを渡した。発見 C・独立レビュー・差し戻しの B は同じモデルなので、共通の盲点がありうる。
+- 後続スライスの入力（今回は変えない）: LogViewer の全行再構築、Hierarchy の選択ごとの一覧の作り直し（矢印キーで先頭へ戻る。基準版から）、表示の callback から入れ子の Dispatcher を回す場合の描画順、未接続時の CLI command の失敗の文言、`MainWindow` の公開 constructor の未使用の引数 `asynchronousShutdown`、Export・Elastic の完了表示に残る `Dispatcher.Invoke`、強制 Close が受理済みの配送を期限なしで待つこと。
 - 証拠の監査: 未実施
 - 保存・引渡し・Phase D: 未実施
