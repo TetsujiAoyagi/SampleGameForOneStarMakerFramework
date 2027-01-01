@@ -8,7 +8,18 @@
 
 `offline-test-scope` は毎回、HEAD の tracked 入力を `tools/offline-test-matrix.json` の `harness.inputs` で選び、宣言・パス・Git のモード・オブジェクト ID を `reviewedDigest` と照合する。比較値が一致し、差分も入力に当たらない場合に Harness を省略する。不一致・未登録・算出不能が続く間は、後続の文書変更でも Harness を実行する。
 
-入力を変えた PR の担当者は scope summary の比較状態を確認する。不一致・未登録・算出不能が出たら、前回の監査以降の変更を workflow の入口から module、子スクリプト、設定・データ、外部呼び出しまでたどる。実 checkout に対する追加の読み込みを `harness.inputs` に反映し、対象入力をコミットした HEAD で `pwsh -NoProfile -File tools/offline-test-scope.ps1 -PrintHarnessDigest` を実行する。このコマンドは tracked ファイルを変更しない。監査できたら更新理由・新しい入力と比較値を同じレビューに出す。
+`harness.inputs` は Offline checks の Harness suite が使う実装・テスト、共有 runner と scenario driver、その先のスクリプト・設定・データ、checkout と選択判定の入力を宣言する。Harness と Workflow の専用ディレクトリは再帰指定（`/**/*`）で、新しいファイルも監視する。`tools/` 直下は依存するスクリプトを明示する。fixture が作るデータや実機だけで使う製品コードは、offline suite で実際に読むものかを確認して宣言を決める。
+
+入力を変えた PR の担当者は scope summary の比較状態を確認する。不一致なら承認値と計算値が表示される。値だけから変更パスは分からないので、manifest の Git 履歴から前回承認した commit を調べ、その checkout で計算値が承認値と一致することを確かめる。比較する両方の clean checkout で次の読み取り専用の表示を取得する。古い checkout に表示オプションが無い場合は、新しい selector の `-RepoRoot` にその checkout を指定し、承認値を同じ計算で再現できることを確認する。
+
+```powershell
+pwsh -NoProfile -File tools/offline-test-scope.ps1 -PrintHarnessDigest
+pwsh -NoProfile -File tools/offline-test-scope.ps1 -PrintHarnessInputs
+```
+
+`-PrintHarnessInputs` の JSON を比較すると、規則と、パスごとの mode・object ID の追加・変更・削除が分かる。比較用の一覧は Git tree から生成する。算出不能なら scope summary の理由を調査する。
+
+変更を workflow から module の import・dot-source、子プロセス、動的なファイル探索とテストの読取りまでたどる。追加の実入力は利用箇所と一緒に `harness.inputs` に反映する。依存範囲を確定できない場合は `reviewedDigest` を未登録（`null`）にして実行を続ける。対象入力をコミットした HEAD で `-PrintHarnessDigest` を実行し、依存の監査が済んだ場合だけ manifest の `reviewedDigest` を更新する。更新理由・追加された入力・計算値を同じ PR でレビューし、自動更新は行わない。
 
 統合の進行役は `develop` push の scope summary で対象 SHA、比較状態、Harness の実行・省略を確認する。未復旧の場合は統合元 PR に該当 run、復旧担当、確認中の入力または算出不能の理由を記録する。担当が未定なら進行役が引き取り、監査後に比較値更新の PR を出す。更新の統合後、`develop` run で一致を確認して完了とする。
 
