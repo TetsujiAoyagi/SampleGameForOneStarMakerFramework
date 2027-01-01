@@ -251,7 +251,7 @@ namespace OneStarMaker.Tests.SampleGame
             AssertSettled(view);
         });
 
-        /// <summary>決定は選択中の行だけが光り、選択の演出と並んで動く。連打しても文字の色は元へ戻る。</summary>
+        /// <summary>決定は選択中の行だけが光り、選択の演出と並んで動く。光りを重ねても文字の色は元へ戻る。</summary>
         [UnityTest]
         public IEnumerator Decide_FlashesTheSelectedRowAlongsideTheSelection_AndRestoresTheColor()
             => UniTask.ToCoroutine(async () =>
@@ -268,30 +268,30 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(view.Rows[2].SelectionRunner.IsTransitioning.CurrentValue, Is.True, "both run at once");
             for (var i = 0; i < 3; i++)
             {
-                Submit(ItemMenuView.ListName);
+                view.Rows[2].PlayDecided();
                 await UniTask.Yield();
             }
 
-            await WaitUntilAsync(() => Animating(view).Length == 0);
+            // 決定は詳細も開く。着いた先の見た目は ItemDetailTests が見る。
+            await WaitUntilAsync(() => UICommon.GetUIView(DetailIdentity) != null && Animating(view).Length == 0);
             Assert.That(label.style.color.value, Is.EqualTo(original));
-            AssertSettled(view);
         });
 
-        /// <summary>作ったばかりの行を同じ更新の中で決定しても、文字の色は元のままで、次の決定からは光る。</summary>
+        /// <summary>作ったばかりの行を同じ更新の中で光らせても、文字の色は元のままで、次からは光る。</summary>
         [UnityTest]
-        public IEnumerator DecidingARowInTheUpdateItWasCreated_KeepsItsColor()
+        public IEnumerator FlashingARowInTheUpdateItWasCreated_KeepsItsColor()
             => UniTask.ToCoroutine(async () =>
         {
             await StartAsync();
             var view = await OpenItemAsync();
             var original = view.Rows[1].DecisionRunner.Target.resolvedStyle.color;
             view.Items.Rebuild();
-            view.Items.Decide();
+            view.Rows[1].PlayDecided();
             var label = view.Rows[1].DecisionRunner.Target;
             await WaitUntilAsync(() => !float.IsNaN(label.layout.width) && Animating(view).Length == 0);
             Assert.That(label.resolvedStyle.color, Is.EqualTo(original));
 
-            view.Items.Decide();
+            view.Rows[1].PlayDecided();
             Assert.That(Animating(view), Is.EqualTo(new[] { 1 }));
             await WaitUntilAsync(() => Animating(view).Length == 0);
             Assert.That(label.style.color.value, Is.EqualTo(original));
@@ -313,15 +313,15 @@ namespace OneStarMaker.Tests.SampleGame
                 {
                     var before = new Dictionary<int, ItemRow>(view.Rows);
                     view.Items.MoveSelection(1);
-                    view.Items.Decide();
-                    await UniTask.Yield();
                     var removed = view.Rows[Selected(view)!.Value];
+                    removed.PlayDecided();
+                    await UniTask.Yield();
                     Assert.That(removed.SelectionRunner.IsTransitioning.CurrentValue, Is.True);
                     view.Items.RemoveSelected();
                     var scale = Scale(removed);
                     var color = removed.DecisionRunner.Target.style.color.value;
                     view.Items.AddAfterSelected();
-                    view.Items.Decide();
+                    view.Rows[Selected(view)!.Value].PlayDecided();
                     if (i % 5 == 0)
                     {
                         // 後から始まった演出が終わるまで待っても、外した行は動かない。
@@ -372,13 +372,6 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(view.Rows, Is.Empty);
             AssertDisposed(runners);
         });
-
-        private static int Subscriptions()
-        {
-            var count = 0;
-            ObservableTracker.ForEachActiveTask(_ => count++);
-            return count;
-        }
 
         private static int? Selected(ItemMenuView view) => view.Items.SelectedId.CurrentValue;
 

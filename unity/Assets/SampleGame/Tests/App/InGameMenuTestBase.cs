@@ -15,6 +15,7 @@ using OneStarMaker.Runtime.UISystem.Behaviors.Library;
 using OneStarMaker.Tests.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using R3;
 using SampleGame.InGame.Menu;
 using SampleGame.InGame.Player;
 using UnityEditor;
@@ -45,7 +46,7 @@ namespace OneStarMaker.Tests.SampleGame
 
         private const float RowEffectSeconds = 0.3f;
 
-        private const float StageSeconds = 0.15f;
+        private const float StageSeconds = 0.25f;
 
         /// <summary>この identity の Scene のロードを失敗させる。</summary>
         protected string? _failingIdentity;
@@ -56,6 +57,24 @@ namespace OneStarMaker.Tests.SampleGame
         private readonly Dictionary<string, GameObject> _views = new();
         private PanelSettings? _panelSettings;
         protected VisualElement _modal = null!;
+
+        // 前の test が残した GC 待ちの購読を、この test の数に入れない。
+        private int _trackedBefore;
+
+        [SetUp]
+        public void RememberEarlierSubscriptions()
+        {
+            _trackedBefore = 0;
+            ObservableTracker.ForEachActiveTask(state => _trackedBefore = Math.Max(_trackedBefore, state.TrackingId));
+        }
+
+        /// <summary>この test が始まった後に足され、まだ生きている購読の数。ObservableTracker を有効にしてから使う。</summary>
+        protected int Subscriptions()
+        {
+            var count = 0;
+            ObservableTracker.ForEachActiveTask(state => count += state.TrackingId > _trackedBefore ? 1 : 0);
+            return count;
+        }
 
         [TearDown]
         public void DisposePanel()

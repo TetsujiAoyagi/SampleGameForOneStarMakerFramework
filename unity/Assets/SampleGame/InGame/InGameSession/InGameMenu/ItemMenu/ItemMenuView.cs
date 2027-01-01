@@ -144,6 +144,9 @@ namespace SampleGame.InGame.Menu
         {
             _isOpeningDetail = false;
             _detailTransition.Stop();
+
+            // 控えた後に一覧が動くと、次に開いた時、最後に見えた位置と食い違う。
+            _items.Suspend();
             Position.SelectedId = _items.SelectedId.CurrentValue;
             Position.ScrollY = _scroll.scrollOffset.y;
         }
@@ -286,14 +289,15 @@ namespace SampleGame.InGame.Menu
             _scroll.Insert(index, row.Element);
         }
 
+        // 片付けた行の演出の待ちは、その場で続きへ進む。次の段が片付け済みの行に触らないよう、先に全部を外す。
         private void ClearRows()
         {
-            foreach (var row in _rows.Values)
+            var rows = new List<ItemRow>(_rows.Values);
+            _rows.Clear();
+            foreach (var row in rows)
             {
                 row.Dispose();
             }
-
-            _rows.Clear();
         }
 
         // UI-SP 回避 N-6: ScrollView は選択を知らないので、動くたびに見える所へ送る。panel に付く前は送れない（先頭から始まる）。
