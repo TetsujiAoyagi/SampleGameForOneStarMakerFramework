@@ -5,11 +5,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 2 を凍結済み。次は Phase B）
+- status: `B`（実装済み。次は発見 C）
 - branch: `claude/osm-refactor-r2-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §3（R2）と §6
 - implementation base commit: `b817595b7fedf7899c94f7b1d9ff2dd908625cfa`
-- implementation head commit: 未固定
+- implementation head commit: `3ffb82541ba962d6caf6f047853f8d42c0826cc8`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `0694e992bc386d00b7aa09499c90bd991b12bd77`）。根拠: PR #424 の 2 巡目のレビューが「修正差分に、凍結を妨げる指摘はありません」とした後、owner が主担当の会話で「コメントきてBlockerなし」「Develop進んだので取り込んで、それから凍結しよ」と指示した。§4 の、B で filter を T と H に 1 回ずつ流す事（経路と対象の集合）も含む
 - risk: `normal`。公開 API、asmdef、所有者・寿命、並行処理、保存形式を変えない。最初の要求の中で同期に終わる読み取りを、同じ folder の internal な型へ移すだけである。表と中核を持つのは今と同じ `SceneKernelHost` で、作る時期も捨てる時期も変わらない。
 - owner: root
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は Phase B（実装）。作業は §4 の順（commit T → commit H → 監査）と、PR #424 への push。その次は発見 C（動作確認は対象なし、独立レビューは省略）。読む範囲は既定どおり §0〜§5。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2 と §4 の「Phase A へ戻す条件」。引き渡さないものは無い。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC7 と §3 の責務マップに照合すること。その後の判定 C で、T と H に §5 の filter を 1 回ずつ流す。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -270,3 +270,29 @@ Phase A へ戻す条件:
 - 構造の再レビューはしない。1 件目の反映は、初稿に無かった `SceneNode` の変更を取り消して、関数の呼び出し 1 つに置き換えるもので、所有者・寿命・公開面は変わらない。修正差分は外部計画レビューの 2 巡目が読む。
 - **外部計画レビュー 2 巡目**（[PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424#pullrequestreview-6581091158)、読んだ head は `0694e992bc386d00b7aa09499c90bd991b12bd77`）: 1 巡目の 3 件は解消し、凍結を妨げる指摘は無い。
 - **凍結の前の `develop` の取り込み**（`b817595b7fedf7899c94f7b1d9ff2dd908625cfa`、DebugStudio の DS-R3）: 変わったのは `tools/DebugStudio/` と `docs/` だけで、§3 の対象 file と AC7 の照合対象は変わっていない。A0〜A2 で `edfa28adf136ffc4d3981fa5009de27129f27c8d` を読んで確かめた事実はそのまま使える。implementation base は取り込んだ commit に改めた。計画の中身は変えていない。
+
+## 6. Phase B 実装結果
+
+- 実装: 循環の検査、番号付け、`LoadType` と子の種類の対応を `SceneDefinitionReader` へ移した。読んだ結果は `SceneDefinitions` の 1 つの object で、`SceneKernelHost` はそれと中核の生成・保持だけを持つ。`SceneProjection` の失敗の log は、対応を `SceneDefinitionReader.KindOfLoadType` に聞く。見るのは今までどおり失敗した時点の値で、`node.Add == null` の条件は残した。05 章の file の一覧を合わせた。公開 API、asmdef、`Kernel/` は変えていない。
+- T（テストだけの commit）: `f1b408872dfbc6ad042ef9ba0f86a91b35b9ac4a`
+- H（implementation head）: `3ffb82541ba962d6caf6f047853f8d42c0826cc8`
+- T から H までの差分に、AC7 の照合対象の file は無い。
+
+| run（§5 の filter、描画なし） | 結果 |
+|---|---|
+| T | 103 件が Passed。step は `passed`、exit 0。自然終了。約 1 分 20 秒 |
+| H | 103 件が Passed。step は `passed`、exit 0。自然終了。約 1 分 25 秒 |
+
+- 7 つの class の件数は T と H で同じ（`SceneDefinitionCycleTests` 14、`SceneDefinitionReadTests` 13、`SceneDemandTests` 20、`SceneInstanceContractTests` 11、`SceneBoundChildTests` 7、`SceneDirectorCloseTests` 4、`SceneFailureReclaimTests` 34）。完全名の集合も同じ。
+- H の run は `2c7b6948a8776e311778cfa020f626ade151f2e7` で流した。その後に `docs/README.md` の 1 行だけを同じ commit に足して H にしたので、run の版と H の差はこの 1 file だけで、テストの入力ではない。
+- T の期待は、足したテストの全部で今の挙動と一致した。期待を直した物は無い。
+- 移した処理は、引数と戻り値の形、`LoadType` の変換を関数に出した所を除いて、元の本文と同じである。
+- 行数: `SceneDefinitionReader.cs` 137、`SceneKernelHost.cs` 486 → 394、`SceneProjection.cs` 495 → 494、`SceneDefinitionCycleTests.cs` 132 → 292、`SceneDefinitionReadTests.cs` 268。
+- HANDOFF との差（B 適応。条件も責務の配置も変えない）: `docs/README.md` の「実装は未着手」を外した。事実でなくなるため。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 7 件（既存の作業文書）。
+- 未実行: 判定 C の run、全回帰（流さない計画）、Player・Play（行わない計画）。
+- Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。A の主担当と同じ系列なので、共通の盲点がありうる。
+
+### 動作確認
+
+対象なし（§5）。
