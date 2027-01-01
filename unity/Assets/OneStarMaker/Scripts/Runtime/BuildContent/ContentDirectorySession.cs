@@ -448,15 +448,12 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
                 selected = layer;
                 var native = layer.Native;
+                Func<IBackendAsset, UniTask> cleanup = token => { native.Release(token); return UniTask.CompletedTask; };
                 var operation = native.LoadObjectAsync<T>(entry);
-                var asset = await AwaitThroughObserver(operation, ct,
-                    abandoned => { native.Release(abandoned); return UniTask.CompletedTask; });
-                // 結果を受けた後に取消が立っていた: 受けた token は呼出側の物なので、ここで返す（観測者は受け渡しの時に数えた）。
+                var asset = await AwaitThroughObserver(operation, ct, cleanup);
                 if (ct.IsCancellationRequested)
                 {
-                    try { native.Release(asset); }
-                    catch (Exception) { _failedCleanups.Add(() => { native.Release(asset); return UniTask.CompletedTask; }); }
-                    Interlocked.Decrement(ref _liveTokens);
+                    await ReclaimAfterHandoffAsync(asset, cleanup);
                     ct.ThrowIfCancellationRequested();
                 }
                 return new SessionAsset(asset, native, ReleaseToken);
@@ -490,12 +487,13 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(sceneIdentity, BuildContentKind.Scene, representation);
                 selected = layer;
                 var native = layer.Native;
+                Func<IBackendScene, UniTask> cleanup = token => CleanupAbandonedScene(native, token);
                 observation?.NativeStarted();
                 IBackendScene scene;
                 try
                 {
                     var operation = native.LoadSceneAsync(entry, options);
-                    scene = await AwaitThroughObserver(operation, ct, abandoned => CleanupAbandonedScene(native, abandoned));
+                    scene = await AwaitThroughObserver(operation, ct, cleanup);
                     observation?.NativeEnded();
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -506,9 +504,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 }
                 if (ct.IsCancellationRequested)
                 {
-                    try { await CleanupAbandonedScene(native, scene); }
-                    catch (Exception) { _failedCleanups.Add(() => CleanupAbandonedScene(native, scene)); }
-                    Interlocked.Decrement(ref _liveTokens);
+                    await ReclaimAfterHandoffAsync(scene, cleanup);
                     ct.ThrowIfCancellationRequested();
                 }
                 return new SessionScene(scene, native, ReleaseToken);
@@ -538,13 +534,12 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
                 selected = layer;
                 var native = layer.Native;
+                Func<IBackendInstance, UniTask> cleanup = token => CleanupAbandonedInstance(native, token);
                 var operation = native.InstantiateAsync(entry, parent, worldSpace);
-                var instance = await AwaitThroughObserver(operation, ct, abandoned => CleanupAbandonedInstance(native, abandoned));
+                var instance = await AwaitThroughObserver(operation, ct, cleanup);
                 if (ct.IsCancellationRequested)
                 {
-                    try { await CleanupAbandonedInstance(native, instance); }
-                    catch (Exception) { _failedCleanups.Add(() => CleanupAbandonedInstance(native, instance)); }
-                    Interlocked.Decrement(ref _liveTokens);
+                    await ReclaimAfterHandoffAsync(instance, cleanup);
                     ct.ThrowIfCancellationRequested();
                 }
                 return new SessionInstance(instance, native, ReleaseToken);
@@ -633,6 +628,17 @@ namespace OneStarMaker.Runtime.BuildContent
             }
             finally { CompleteOperation(); }
         }
+
+        // 受け渡しが成功した後、呼び手へ返す前に取消が見つかった結果を回収する。取消の検査と例外は入口に残す。
+        // 観測者は生存数を戻してから回収するが、ここは回収の後に戻す。観測者の 1 は渡せなかった結果の仮の分で、ここの 1 は
+        // 呼び手の物として数えた分なので、回収が終わるまで生存と数える。失敗しても戻す（残りは失敗した後始末として数え、close が再試行する）。
+        private async UniTask ReclaimAfterHandoffAsync<TResult>(TResult result, Func<TResult, UniTask> cleanup)
+        {
+            try { await cleanup(result); }
+            catch (Exception) { _failedCleanups.Add(() => cleanup(result)); }
+            Interlocked.Decrement(ref _liveTokens);
+        }
+
         private static async UniTask CleanupAbandonedInstance(IContentNativeDirectory native, IBackendInstance instance)
         {
             // caller に渡す前に取消された実体には GameObject owner がいない。
