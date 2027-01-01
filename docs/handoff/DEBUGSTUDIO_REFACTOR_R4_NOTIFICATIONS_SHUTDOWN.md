@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（差し戻しの上限 4 巡に達し、阻害の指摘が 1 件残る。追加の 1 巡を行うかの owner の判断待ち）
+- status: レビュー（owner が認めた 5 巡目＝試験の観測の補強が完了。発見 C と独立レビューの担当による試験差分の確認待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
-- implementation head commit: `16a3c6906a8d4c8637f71c4aee33cab6d0068891`
+- implementation head commit: `624c781c3ac0ba4a28eb03be85609344509d95cb`
 - A3 凍結記録: 2027-01-01、owner（依頼者）が「それ終わったら凍結しよ、develop進んでたら取り込んで」と指示した。第 2 巡の対応後、同日 `develop` が上記 base と一致することを確認し、revision 4 を凍結。凍結 SHA は `9a63ffe585e2b2a3a5499d8b1905d8de3b2a85cb`。owner が「差し戻しはいいけど作業はここでして」「それから凍結してそのままphaseBやって」と指示した。2027-01-01、§5.4 の 5 件と差分再確認を反映した revision 5 を凍結。
 - risk: high（受信と並行するリセット・終了、保存購読と transport の寿命）
 - owner: root（依頼者）
@@ -17,7 +17,7 @@
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は owner の判断。implementation head `16a3c6906a8d4c8637f71c4aee33cab6d0068891` に、試験の観測の欠落が 1 件残る（§8 の 4 巡目）。追加の 1 巡が認められたら、B が試験だけを変えて観測を足し、発見 C と独立レビューの担当が差分を読み、判定 C、証拠の監査の順に進む。判定 C では、§5 の App.Tests 全件に加えて、command の失敗の終了コード（AC7）を `DebugStudio.Cli.Tests` の `ReadCommandTests` で確かめる。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。判定 C 用の Evidence は未生成。
+- 引継ぎ票: 次は発見 C と独立レビューの担当が、`16a3c6906a8d4c8637f71c4aee33cab6d0068891` からの試験差分を読む（製品の差分なし）。どちらにも阻害の指摘が無ければ、B に関与していない判定 C の担当が、implementation head `624c781c3ac0ba4a28eb03be85609344509d95cb` の clean checkout で §5 の列挙と App.Tests 全件を 1 回実行し、command の失敗の終了コード（AC7）は `DebugStudio.Cli.Tests` の `ReadCommandTests` を 1 回実行して、AC1〜AC7 を原本で判定する。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。その後、実装にも判定にも関与していない別の担当が、同じ evidence を所見なしの取得案内から読んで証拠を監査する。判定 C 用の Evidence は未生成。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -197,7 +197,7 @@
 ## 6. 実装と動作確認
 
 - 実装担当は Cloud Linux の Codex（OpenAI GPT-6）。6 枠の表示購読は Dispatcher への非同期投入に変更し、現在表示の世代と Session の受付済み activity を分けた。試行単位の受理・取消し・送信直列化を入れ、Close が受理を締めてから配送と writer の完了を待つ。手動、自動待受、`Application.Shutdown()` のための共通終了を組み立てた。CLI の試行失効と要求期限を区別し、Stop で Inspector の保留を終端へ移す。
-- App.Tests に 56 ケース（Cloud の実装で 38、差し戻し 2 巡目で 8、3 巡目で 5、4 巡目で 5）、Cli.Tests に 2 ケース（4 巡目）を追加した。既存の表示テストは Dispatcher の表示を待ってから照合する。CI の異常終了時の件数下限は既存 631 件に 58 件を足した 689 件。Windows の `DebugStudio.sln` の実行件数も 689 件（App.Tests 322 件）。
+- App.Tests に 62 ケース（Cloud の実装で 38、差し戻し 2 巡目で 8、3 巡目で 5、4 巡目で 5、5 巡目で 6）、Cli.Tests に 2 ケース（4 巡目）を追加した。既存の表示テストは Dispatcher の表示を待ってから照合する。CI の異常終了時の件数下限は既存 631 件に 64 件を足した 695 件。Windows の `DebugStudio.sln` の実行件数も 695 件（App.Tests 328 件）。
 
 | Cloud の検査 | 結果 |
 |---|---|
@@ -281,11 +281,17 @@
   - AC7: command の切断失敗の終了コード 1 と期限切れの 2（`DebugStudio.Cli.Tests`）。引数 `--listen` の読み取りは試験に無く、上の製品の動作確認で見ている。
 - 誤った実装 21 通りをコピーで動かし、それぞれ該当の試験が失敗した。うち 2 通り（配送を待たずに保存購読を外す、writer を待たずに閉じる）は最初の版で検出が足りず、観測点を直して 5 回とも対象の 4 ケースが失敗する事を確かめた。
 - 差し戻し 4 巡目の変更後の Windows の実行（Release、SDK 10.0.401）: App.Tests 全件を 1 つの testhost で 3 回、各 322 件成功・終了コード 0。うち 1 回は他のテストと同時。`DebugStudio.sln` は 6 プロジェクト 689 件成功。contract-audit はエラー 0・警告 0、docs-audit はエラー 0、`git diff --check` は違反なし。
+- 差し戻し 5 巡目も試験だけを変えた（製品の差分なし。製品は `4b0b60e2` から同一なので、動作確認は `16a3c690` の結果を使う）。
+  - 手動・自動待受の Close、レイアウト保存の失敗、writer の失敗、強制 Close で、Session と所有する HttpClient の解放を 1 つずつ止め、その間はウィンドウが閉じない事と、閉じた時に未解放の購読・transport・HttpClient・timer・通信のループが無い事を見る。解放の途中の失敗で残りの解放を飛ばさない事も見る。
+  - 強制 Close の子は、停止の期限を過ぎて通信が終わった後に、保存を待っている事を見る。GUI 送信の case は、期限の前に socket を中断していない事も見る。
+  - CLI の待受の解放は、Close の完了後に調べる（閉じる途中で調べると、正しい製品でも失敗しうる競合があった）。
+- 最終版の試験に対し、誤った実装の代表 12 通り（最終解放を消す・待たない、Session の解放を待たない、配送待ち、締切、受理の拒否、writer の完了、レイアウト保存、通信の終了、期限前の中断、Close の合流、`OnClosed` の待ち）をコピーで動かし、すべて該当の試験が失敗した。途中の版で広く流した変異のうち残った物は、二重の防御の片側、停止の内訳、部品どうしの購読で、§2 が名指しする観測に当たらないと判断して試験を足していない。
+- 差し戻し 5 巡目の変更後の Windows の実行（Release、SDK 10.0.401）: App.Tests 全件を 1 つの testhost で 3 回、各 328 件成功・終了コード 0。変更したクラスを 4 プロセス同時に 2 回、全件成功。`DebugStudio.sln` は 6 プロジェクト 695 件成功。contract-audit はエラー 0・警告 0、docs-audit はエラー 0、`git diff --check` は違反なし。
 - WPF の STA 描画、実際の `Application.Shutdown()`、Windows testhost の終了観測、Unity Editor のコンパイルは Cloud では未実施。Windows の App.Tests は前 3 点を含めて実行した。判定用 Evidence は未生成。
 
 ## 7. 判定
 
-- 判定 C: 未完了（`4b0b60e2d178ee1c1b5a52dff9149c98e34056d9` は判定保留）。App.Tests 全件 1 回は 317 件成功・終了コード 0 で、製品の欠陥は見つからなかった。§2 が求める観測のうち、AC1 の属性値、AC3 の Commands の並び、AC5 の CLI の終端、AC6 の自動待受の受理・拒否の記録と終端、レイアウト保存の失敗時の全 ViewModel の解放を直接見る assert が無かった。code の読みで補わず、必須証拠の欠落として B へ戻した（差し戻し 4 巡目）。`16a3c6906a8d4c8637f71c4aee33cab6d0068891` で取り直す。
+- 判定 C: 未完了（`4b0b60e2d178ee1c1b5a52dff9149c98e34056d9` は判定保留）。App.Tests 全件 1 回は 317 件成功・終了コード 0 で、製品の欠陥は見つからなかった。§2 が求める観測のうち、AC1 の属性値、AC3 の Commands の並び、AC5 の CLI の終端、AC6 の自動待受の受理・拒否の記録と終端、レイアウト保存の失敗時の全 ViewModel の解放を直接見る assert が無かった。code の読みで補わず、必須証拠の欠落として B へ戻した（差し戻し 4 巡目）。最新の head で取り直す。
 - 全回帰ゲート: 流さない
 
 ## 8. 独立レビュー、証拠の監査と引渡し
@@ -297,12 +303,12 @@
 | 1 巡目（`900ef901`） | 切断後に選んだノードの Inspector 表示（両者）、接続を試した後の不正 URI のエラー表示（両者）、AC3・AC4・AC7 の必須観測の欠落（両者）、AC5 の締切後 Telemetry の観測の欠落（発見 C） | 全件採用。`382d47b6` で修正し、両者が解消を確認 |
 | 2 巡目（`382d47b6`） | 表示中の Hierarchy の選択で作り直しが続く（発見 C）、自動スクロールが他の枠の表示を待たせる（独立レビュー） | 全件採用。`4b0b60e2` で修正し、両者が解消を確認 |
 | 3 巡目（`4b0b60e2`） | なし | 判定 C へ |
-| 4 巡目（`16a3c690`、試験だけの差分） | AC6 の「後始末の完了後に `OnClosed` と Dispatcher が終了する」「全 VM の解放」のうち、`AppShutdown` の最後の段（`MainWindowViewModel` の最終解放。session の購読、transport、HttpClient）を見る assert が無い。この段を消した製品でも App.Tests 322 件が全件成功した（発見 C）。独立レビューは阻害なし | 指摘は妥当。製品は正しく待っており、試験の観測だけの欠落。差し戻しの上限に達したので owner の判断待ち |
+| 4 巡目（`16a3c690`、試験だけの差分） | AC6 の「後始末の完了後に `OnClosed` と Dispatcher が終了する」「全 VM の解放」のうち、`AppShutdown` の最後の段（`MainWindowViewModel` の最終解放。session の購読、transport、HttpClient）を見る assert が無い。この段を消した製品でも App.Tests 322 件が全件成功した（発見 C）。独立レビューは阻害なし | 指摘は妥当。製品は正しく待っており、試験の観測だけの欠落。差し戻しの上限に達したので owner に返し、2027-01-01 に owner が試験だけを直す 5 巡目を認めた（「良いです」）。`624c781c` で修正 |
 
-- 差し戻しは計 4 巡（Windows の T1 の失敗 1、レビュー 2、判定 C の観測の欠落 1）。
+- 差し戻しは計 5 巡（Windows の T1 の失敗 1、レビュー 2、判定 C の観測の欠落 1、owner が認めた追加の 1）。
 - 決定: §1 の「操作・応答を維持する」は、切断後・連続受信中・タブを前面にした時の 6 枠の表示と入力の待ちを含むと読み、基準版からの退行を阻害とした。AC7 の「Close で先に終了した control 接続」は、試行が生きている間に control 接続・control service が先に終わった場合を指す。製品の Close では試行の失効が先なので、inspect は `disconnected` を返す。どちらも凍結した合否を変えない。
 - 独立性: 元の実装は OpenAI GPT-6。差し戻しの B、発見 C、独立レビューは Claude Opus 5.6 の互いに会話を共有しない別の担当。独立レビューには blind 入力と本人の前巡の指摘への決定だけを渡した。発見 C・独立レビュー・差し戻しの B は同じモデルなので、共通の盲点がありうる。
-- 4 巡目で届いた、阻害ではない試験の改善: CLI の待受の解放を Close の完了前に調べる 1 か所は、製品の正しい途中状態で失敗しうる（通常の実行 96 回では 0 回）。強制 Close の子は、停止の打ち切りを過ぎてから「保存を待っている」事を見るとより強い。上限後の socket 中断は、時計を進める前に未中断である事も見るとよい。追加の 1 巡を行うなら一緒に直す。
+- 4 巡目で届いた、阻害ではない試験の改善: CLI の待受の解放を Close の完了前に調べる 1 か所は、製品の正しい途中状態で失敗しうる（通常の実行 96 回では 0 回）。強制 Close の子は、停止の打ち切りを過ぎてから「保存を待っている」事を見るとより強い。上限後の socket 中断は、時計を進める前に未中断である事も見るとよい。5 巡目で 3 件とも直した。
 - 後続スライスの入力（今回は変えない）: LogViewer の全行再構築、Hierarchy の選択ごとの一覧の作り直し（矢印キーで先頭へ戻る。基準版から）、表示の callback から入れ子の Dispatcher を回す場合の描画順、未接続時の CLI command の失敗の文言、`MainWindow` の公開 constructor の未使用の引数 `asynchronousShutdown`、Export・Elastic の完了表示に残る `Dispatcher.Invoke`、強制 Close が受理済みの配送を期限なしで待つこと。
 - 証拠の監査: 未実施
 - 保存・引渡し・Phase D: 未実施
