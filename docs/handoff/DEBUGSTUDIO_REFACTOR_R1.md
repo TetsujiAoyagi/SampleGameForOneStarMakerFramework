@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: Phase B 完了。発見 C と独立レビュー待ち。
+- status: 発見 C 完了。独立レビュー待ち。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 7daea675c44e947a623524846cd248a0aad1550f
@@ -169,7 +169,18 @@ Phase B は Cloud Linux の Codex（OpenAI GPT-6）が担当した。開始時�
 ## 7. Phase C
 
 - 外部実装レビュー: 完了。所見の先頭の SHA は `750eaa3ab6f71253e512a26e2c17e80e1f2f0983`（実装 head `d0a1f74c0608a5237a1d27e18af2bd056b24873d`）。阻害指摘なし、提案 1 件。CI の下限の更新条件を「増減したら全件数に合わせる」へ改める提案は採用した（§6）。旧コメントの「追加した分には追随不要」に従うと、テストを足すたびに途中停止の検出が弱まるため。PR タイトルを実装に合わせる指摘も採用した。 [外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416#discussion_r5114025547)
-- 発見 C: 未着手
+- 発見 C: 完了。現在の問いを阻害する指摘なし。GO 判定はしていない。
+  - 対象: implementation base `226549ae65de2725e649cb9a1d0e3ca072f75506` から implementation head `7daea675c44e947a623524846cd248a0aad1550f` までの Git 差分。開始時に、引き継ぐ commit `27bffc63ddd139832c530e6bc9fce4b3b5b8937a` と clean HEAD、PR の状態ブロック、implementation head から HEAD までの差分が本書だけであること、§1〜§5 が凍結 commit から変わっていないことを照合した。evidence bundle は未生成で、Git 差分を入力にした。
+  - 構造適合: §3 の責務マップと一致。計画外の型・公開メンバー・参照・friend・ソースのリンクはない。移した 3 file の差分は namespace の 1 行ずつ。App の製品差分は import 6 行と Core への `ProjectReference` 1 行だけ。Core の参照は Contracts だけで、Contracts に参照はない。500 行・3 責務・50% 増の警報に当たる製品 file はない。
+  - AC1: 3 型の定義は Core にだけある。solution の 14 project と filter の 12 project は、`git ls-tree` の path と大小文字まで一致し、全 `ProjectReference` の参照先がある。全 project に `ActiveCfg` と `Build.0` が 6 構成ずつある。
+  - AC2・AC3: `Changed` の発行は 3 箇所ともロックの外、保持 2 列の複製は同じロックの中。複製は envelope 29、Payload 86、ServiceStatus 3 の全プロパティを写し、Payload に可変の参照型のプロパティはない。Core の 3 検査は、AC が挙げる反例で失敗する assert を持つ。
+  - AC4: `AppCompositionRoot` が 1 個の Store を 5 箇所へ渡す。`SessionService.ConnectAsync` は `ResetForConnect` の後に transport の接続を呼ぶ。App の 2 検査は transport の入口で空を確かめるので、接続後のリセットと別 Store のクリアで失敗する。失敗の検査は、例外の後の受信が同じ Store に残ることも見る。
+  - AC5: 出力・Elastic・自動保存の制御フローに差分はない。自動保存は Router の `TelemetryReceived` を購読し、Store を参照しない。
+  - AC6: テストのメソッド名は基準版から消えたものがなく、増えたのは計画の 5 件だけ。引き継ぐ commit の Windows CI は通常終了し、App 266、Core 6、Cli 176、Export 134、Contracts 39、Server 10 の計 631 件が成功、失敗・skip 0 件。workflow の設定値（6 本・631 件）と合う。 [引き継ぐ commit の Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53070449636)
+  - 後続スライスへ移送する指摘: なし。
+  - 実行した検査: `git diff --check`、`pwsh tools/docs-audit.ps1`（エラー 0、既存の警告 7）、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506`（エラー 0、警告 0）。ビルドとテストは手元で実行していない。
+  - 未確認: §5 の判定必須の実行と、`deps.json`・`runtimeconfig.json`・TRX の内容（判定 C）。CI の救済経路は、CI が通常終了したため新しい設定値では動いておらず、TRX が 6 本できることは project 数からの読み。開始時点で PR の `harness-tests` と CodeQL の C# 解析は実行中だった。
+  - 担当・モデル: Claude Opus 5.6（Claude Code）。実装・独立レビューと別の session。implementation head の最後の変更（workflow のコメント 2 行）を書いた進行役と同じモデルなので、共通の盲点があり得る。
 - 判定 C: 未着手
 - 全回帰ゲート: 流さない
 
