@@ -4,6 +4,7 @@ using System;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Core.Services;
 

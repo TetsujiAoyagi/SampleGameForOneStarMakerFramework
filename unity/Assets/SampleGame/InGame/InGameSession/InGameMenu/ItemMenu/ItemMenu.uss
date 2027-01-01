@@ -1,0 +1,81 @@
+/* アイテムの一覧の見た目。色・大きさ・余白は、この file だけで変えられる。 */
+
+.item-list {
+    width: 420px;
+    height: 400px;
+    padding: 4px;
+    border-width: 2px;
+    border-radius: 6px;
+    border-color: rgb(70, 70, 78);
+    background-color: rgb(30, 30, 34);
+}
+
+/* 一覧に focus が在る時の枠 */
+.item-list:focus {
+    border-color: rgb(120, 170, 255);
+}
+
+.item-scroll {
+    flex-grow: 1;
+}
+
+.item-row {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    height: 44px;
+    margin: 2px 8px; /* 選択の拡大（ItemSelectEffect.asset）が左右で切れない幅 */
+    padding: 0 12px;
+    border-width: 0;
+    border-radius: 4px;
+    background-color: rgb(52, 52, 58);
+}
+
+.item-row:hover {
+    background-color: rgb(66, 66, 74);
+}
+
+/* 選択中の行。一覧に focus が無い時は弱い色、在る時は強い色 */
+.item-row--selected,
+.item-row--selected:hover {
+    background-color: rgb(72, 84, 108);
+}
+
+.item-list:focus .item-row--selected {
+    background-color: rgb(48, 104, 196);
+}
+
+.item-name {
+    flex-grow: 1;
+    font-size: 16px;
+    color: rgb(235, 235, 235);
+    -unity-text-align: middle-left;
+}
+
+.item-description {
+    font-size: 12px;
+    color: rgb(180, 180, 186);
+    -unity-text-align: middle-right;
+}
+
+/* 「大事な物」の行 */
+.item-key-badge {
+    margin-right: 8px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    color: rgb(40, 32, 8);
+    background-color: rgb(232, 196, 96);
+}
+
+.item-debug-label {
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: rgb(150, 150, 156);
+}
+
+.item-debug-button {
+    width: 240px;
+    height: 32px;
+    margin-bottom: 6px;
+}

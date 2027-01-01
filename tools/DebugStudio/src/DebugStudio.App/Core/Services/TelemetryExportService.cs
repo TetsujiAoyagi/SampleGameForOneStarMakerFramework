@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 using DebugStudio.Export.Models;
 using DebugStudio.Export.Writers;
 

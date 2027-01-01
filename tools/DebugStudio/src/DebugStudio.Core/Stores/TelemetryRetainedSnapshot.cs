@@ -3,7 +3,7 @@
 using System.Collections.Generic;
 using DebugStudio.Contracts.Protocol;
 
-namespace DebugStudio.App.Core.Stores;
+namespace DebugStudio.Core.Stores;
 
 /// <summary>
 /// telemetry export 用に、retained telemetry / service status を同一時点で束ねた snapshot。
