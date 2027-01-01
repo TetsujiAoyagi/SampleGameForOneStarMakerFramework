@@ -2545,6 +2545,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bcf1918762f17ae468fdd0451980eb32
+    m_Address: Assets/SampleGame/InGame/InGameSession/InGameMenu/ItemMenu/ItemDetail/ItemDetail.unity
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: bd51734fab3deb24b9fbd444046213ac
     m_Address: Assets/OneStarMaker/Scenes/UIScene.unity
     m_ReadOnly: 0

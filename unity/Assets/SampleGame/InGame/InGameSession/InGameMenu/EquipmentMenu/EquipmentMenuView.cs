@@ -6,6 +6,6 @@ namespace SampleGame.InGame.Menu
     public sealed class EquipmentMenuView : InGameMenuChildView
     {
         /// <inheritdoc />
-        protected override InGameMenuItem Next => InGameMenuItem.Item;
+        protected override InGameMenuItem? Next => InGameMenuItem.Item;
     }
 }
