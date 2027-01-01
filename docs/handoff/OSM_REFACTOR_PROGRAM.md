@@ -1,6 +1,6 @@
 # OSM のリファクタ計画
 
-**いまは Scene 定義の読み取り（R2、§3）を進めている。** 最初の候補だった Content の公開判定の共通化（R1）は完了した（§2）。
+**R1（Content の公開判定の共通化、§2）と R2（Scene 定義の読み取りの分離、§3）は完了した。** 次の候補は、§4 の先行作業の状態を確かめてから選ぶ。
 
 ## 0. 状態と引継ぎ
 
@@ -11,8 +11,8 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 の個別計画は [SCENE_DEFINITION_READER.md](SCENE_DEFINITION_READER.md)（2027-01-01 に作成。状態は同書 §0）。
-- R2 の次の担当と作業は個別計画の §0 に従う。R2 の後は、§4 の先行作業の状態を確かめて次の候補を選ぶ。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した（2027-01-01）。
+- 次の担当は Phase A の計画担当。§4 の先行作業の状態を確かめて次の候補を選び、最新の `develop` で現況を照合してから個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
 
@@ -25,7 +25,7 @@
 
 | 優先度 | 進め方 | 理由 |
 |---|---|---|
-| 高・早期 | R2 Scene 定義の読み取り（R1 公開判定は完了） | 変更理由が明確で、Scene の寿命を変えずに切り出せる。 |
+| 完了 | R1 公開判定、R2 Scene 定義の読み取り | §2、§3。 |
 | 高・既存 | [#404 計測・更新の依存分離](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404)、[#402 独立化](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の起動分離 | 計測の接続時期、起動の失敗・終了を扱う計画が既にある。§4 の依存先で進める。 |
 | 中〜高・順番に | R3 Scene の表現の管理、R4 取消後の回収 | 同じ寿命を複数箇所で扱う。#404 と同じ経路に触れるので、差分を取り込んでから一つずつ検証する。 |
 | 中以下・条件付き | R5〜R9 | 既存の挙動を変える可能性や実証中の設計との重複がある。§5 の条件に達したものだけを再評価する。 |
@@ -44,25 +44,18 @@
 
 回帰は `ContentPublishConditionTests`（両入口に同じ表を当てる）と `ContentUnitReleaseTests` が見る。
 
-## 3. R2　Scene の定義を読む処理を分ける
+## 3. R2　Scene の定義を読む処理を分ける（完了）
 
-[SceneKernelHost](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneKernelHost.cs) の `EnsureKernel` 付近には、全登録の循環検査、親優先の採番、子の LoadType の変換、中核の生成と保持が集まっている。定義の妥当性と実行中の寿命は失敗の仕方が違う。
+2027-01-01 に [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した。循環の検査、番号付け、`LoadType` と子の種類の対応は [SceneDefinitionReader](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneDefinitionReader.cs) にだけあり、[SceneKernelHost](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneKernelHost.cs) は読んだ結果と中核の生成・保持だけを持つ。受け入れる定義、拒む定義、例外の文、Scene の動きは変えていない。
 
-- 読み取り側の候補は同じ KernelHost 内の internal な `SceneDefinitionReader`。登録済みの定義から名前の索引、資源の列、`KernelDefinitions` を一組で作る。Unity の参照を読める境界に留め、Kernel には持ち込まない。
-- Host は中核の生成と保持を担当する。生成が完了するまでどの表も欄に置かない。失敗後に定義を修正すれば、同じ Host で次の要求からやり直せること。
-- 最低条件は、登録ごとに親をたどり、**1 本の親の鎖の中で** identity が繰り返された時だけ循環と判定すること。登録をまたいで鎖を合成しない。親優先の番号、子の種類、親の一覧にない子の OnDemand、例外に出す循環の順を保つ。
-  - 拒否例は `A → B → A′`。末尾が別 object でも A と A′ の identity が同じなら、無関係な Scene への Add も含めて拒む。
-  - 受理例は、登録した A1 の親が未登録の B′、登録した B2 の親が未登録の A′ で、B′ と A′ に親がない場合。A1 と A′、B2 と B′ はそれぞれ同じ identity だが、各鎖では繰り返さない。
+直す時に壊しやすい所:
 
-[SceneDefinitionCycleTests](../../unity/Assets/OneStarMaker/Tests/Scene/SceneDefinitionCycleTests.cs) に受理例を両方の登録順で追加する。`Visit` は同じ identity を二度目に見た時点で読み飛ばす。登録順ごとに空の表から始め、受理に加えて、資源の列に残る object の参照、名前の索引と親子関係を次のとおり照合する。括弧内は identity。
+- 循環は、1 本の親の鎖の中で identity が繰り返された時だけを言う。登録をまたいで名前で親をたどらない。別々の鎖に同じ identity が現れる定義、親が登録に無い定義、破棄済みの親を持つ定義は受け入れる。
+- 循環の検査は、全部の登録について表作りより先に済ませる。表作りは親へ再帰し、登録済みの名前を飛ばすので、混ぜると循環を見落とす。
+- 読むのは最初の `Add` の時だけ。`Find` と名前での `Remove` は読まない。読み取りに失敗したら何も残さず、次の `Add` が読み直す。
+- `SceneProjection` の逐次の子の失敗の log は、中核が持つ種類でなく、失敗した時点の `LoadType` を `SceneDefinitionReader.KindOfLoadType` に聞く。ロード中に `LoadType` が書き換わった時の log の有無を変えないためである。
 
-| 登録順 | 番号 0（親なし） | 番号 1（番号 0 の子） |
-|---|---|---|
-| A1 → B2 | B′（B） | A1（A） |
-| B2 → A1 | A′（A） | B2（B） |
-
-- 循環修正後の再試行と各 LoadType の対応も個別に照合する。
-- R2 着手時に [Scene System 計画](SCENE_SYSTEM_PROGRAM.md) の SS-5「後続の入力」に分離の判断と個別 HANDOFF を記録する。別の鎖に現れる同一 identity を禁止するかは Generate 側の検討に残す。寿命判断は Kernel に保つ。
+回帰は `SceneDefinitionCycleTests`（何を循環とするか、いつ読むか）と `SceneDefinitionReadTests`（子の種類、順序、log）が見る。同じ identity の別の object を Generate の時に拒むかは、[Scene System 計画](SCENE_SYSTEM_PROGRAM.md) の SS-5「後続の入力」に残る。
 
 ## 4. 先行作業と合わせて進める候補
 
