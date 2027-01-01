@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A（A3 統合案、revision 2、未凍結）
+- status: A（A3 統合案、revision 3、未凍結）
 - branch: `codex/debugstudio-refactor-r3`
 - implementation base commit: `bd19e911c966ad54583bb2012d92419efc0b03e1`（着手時の `develop`）
 - implementation head commit: 未固定
@@ -17,7 +17,7 @@
 - Phase B result snapshot: B から発見 C・独立レビューへ案内、未生成
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: Phase A の外部計画レビュー担当が本案を確認する。統合担当は所見、Windows の疎通と担当、証拠の引渡しを確認し、owner の凍結判断と対象 revision を記録する。
+- 引継ぎ票: Phase A の外部計画レビュー第 2 巡。第 1 巡の指摘の解消と revision 2 からの差分を確認する。統合担当は Windows の疎通・担当・証拠の引渡しを確認し、owner の凍結判断と対象 revision を記録する。
 - Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で task を開始し、証拠は tracked HANDOFF の手順で扱う。
 
 ## 1. 目的と対象外
@@ -56,7 +56,7 @@
 
 - ここでは答えない問い: 一覧登録、共有表示通知、終了、旧 XML に追加枠を補う規則は DS-R4。機能 assembly は DS-R5/R6。全体の依存規則の常設検査は DS-R7。
 - 分割の判断: 型の移設と辞書解決は別々に失敗しうる。責務と検査は型と辞書に分け、1 つの WPF project を成立させる 1 スライスにまとめる。同じ Windows build と STA の検査で両者を確かめ、辞書の置き場だけが問題ならその経路に絞って A へ返す。
-- 判定・停止規則: AC1〜AC4 の生の証拠が GO 候補 head で揃い、レビューの阻害指摘が解消した時点で GO。境界違反、互換性の差、必須証拠の欠落は NO-GO。条件を満たすために配置・依存・寿命の契約を変える必要があれば A に戻る。
+- 判定・停止規則: AC1〜AC4 の生の証拠が GO 候補 head で揃い、レビューの阻害指摘が解消した時点で GO。境界違反や互換性の差を確認した場合は NO-GO。必須証拠の欠落や終了原因の未確定があれば判定未完了とする。条件を満たすために配置・依存・寿命の契約を変える必要があれば A に戻る。
 - 実装制約: Foundation は .NET/WPF と汎用の表示資源に限定。登録値は不変の metadata のまま。6 枠の生成・購読・破棄、テンプレートの選択、XML の入出力は従来の所有者に置く。互換 wrapper、二重定義、リンクソース、type forwarder、friend の追加や public 化による迂回を使わない。テストの待ちは完了シグナルを使う。
 - A3 後の例外承認、決定記録、個別の人間判断: なし。
 
@@ -77,7 +77,7 @@
 | `DebugStudio.sln`、`DebugStudio.Linux.slnf` | solution 235、Foundation と build configuration の数行を追加。Linux filter の集合は既存どおり。 |
 | `tests/DebugStudio.App.Tests/ShellCompositionTests.cs`、`ShellLayoutPersistenceTests.cs` | 960 / 205、既存の合成テストの起動と import の変更でそれぞれ約 +10 / +1 行。Composition は 500 行を超えるため、共通リソースの検査を専用ファイルへ置く。既存の Shell テストはそのまま使う。 |
 | `tests/DebugStudio.App.Tests/AppResourceAssertions.cs` | 0 → 約 50〜80。Windows STA の App 起動リソースの検査を担当するテスト専用コード。App と実際の 6 枠を受け取って値を照合する。App の生成・終了、接続、ファイル操作は担当しない。 |
-| `tools/DebugStudio/README.md` | 80 → 約 +3。現行構成と依存を docs に反映する。Windows CI の定義は現行のまま。 |
+| `tools/DebugStudio/README.md` | 80 → 約 +3。project 表、製品数と WPF の対象、Linux filter が除外する project を実装後の構成に合わせる。Windows CI の定義は現行のまま。 |
 
 新規ファイルは上記の独立した責務に分ける。既存型は移設前と同じ責務・行数を保ち、統合や細分化は行わない。
 
@@ -85,26 +85,35 @@
 
 1. Windows solution に Foundation を登録し、汎用の 6 型を移す。型の namespace と App 内・テストの名前解決を同じ変更で更新する。App 固有の定義一覧、実行時 descriptor、変換器、VM は各所有箇所に置く。
 2. `CommonStyles.xaml` を移し、App の merge URI 1 箇所を更新する。機能テンプレートは従来の辞書を使う。既存 6 枠の ID や configuration を触る必要が出れば差し戻し条件を確認する。
-3. App singleton を生成する既存の合成テスト 1 件を拡張し、Windows STA で製品の App リソース初期化と 6 枠の合成を確認する。既存の transport・lifetime の assert は維持し、リソースの assert は専用ファイルに置く。テスト名と件数は保ち、CI の期待値 6 本・631 件に照合する。現況案内の project 表を更新する。
+3. App singleton を生成する既存の合成テスト 1 件を拡張し、Windows STA で製品の App リソース初期化と 6 枠の合成を確認する。既存の transport・lifetime の assert は維持し、リソースの assert は専用ファイルに置く。テスト名と件数は保ち、CI の期待値 6 本・631 件に照合する。現況案内では project 表と冒頭の製品数を 9 に更新し、`net8.0-windows` は App と Foundation、`net8.0` は残る 7 製品と記す。「検査の所在」では Linux filter の対象から App・Foundation・App.Tests が外れることを記す。Phase D の harvest では [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §1 の製品数も 9 に更新する。
 4. 定義の重複、参照の逆転、違う URI、Windows build・実行時の失敗は差し戻す。共通基盤に Shell/機能の責務や新しい公開 API が必要と分かった時は A を再開する。
 
 ## 5. テストとレビュー計画
 
 - 小さな検査: 6 型を基準版と比較し、namespace・配置・役割説明以外の差分をゼロにする。AC2 は `ShellCompositionTests.AppCompositionRoot_既定でServerSessionTransportを組み込む` で実際の App の初期化を確認する。値の期待は基準版のソースで決める。`App.xaml` の宣言と読み込まれた URI を照合し、テストが別途作った辞書で代用しない。
-- 差し戻し中の起点 filter: `FullyQualifiedName~ShellCompositionTests|FullyQualifiedName~ShellLayoutPersistenceTests|FullyQualifiedName~LogViewerViewModelTests|FullyQualifiedName~TelemetryWindowViewModelTests`。触った型の既存テストを検索で足す。
-- 判定 C の限定 run: Windows x64 / .NET 8 の独立した実行担当が GO 候補 head で、`tools/DebugStudio` から `dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --filter <起点 filter> --blame --blame-hang-timeout 120s --blame-hang-dump-type none --logger trx --results-directory <今回専用の結果先>` を実行。同条件で `dotnet build DebugStudio.sln -c Release` と `dotnet build DebugStudio.Linux.slnf -c Release`。TRX の個別 test と build の終了結果を保全する。TRX で次表の対象名が揃い、全件成功・自然終了したことを確認する。0 件、途中打切り、終了コード非ゼロは判定に採らない。CI の既知の終了 stall 救済を限定 run に適用しない。
+- 差し戻し中の起点 filter: `FullyQualifiedName~ShellCompositionTests|FullyQualifiedName~ShellLayoutPersistenceTests|FullyQualifiedName~LogViewerViewModelTests|FullyQualifiedName~TelemetryWindowViewModelTests|FullyQualifiedName~CommandCorrelationTests`。原因を絞る確認に使い、実装の出口と判定 C では App.Tests 全件を実行する。
+- Windows の実行条件: 対応済み Windows x64 の clean checkout の `tools/DebugStudio` を起点とし、基準版と GO 候補 head で `dotnet --version` と `dotnet --list-runtimes` の実出力を保存する。両版で同じ SDK を使い、対象の .NET 8 / Windows Desktop Runtime 8 を確認する。
+- 判定 C の実行: 独立した担当が、基準版で `dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --list-tests` を実行して全ケースの一覧を保存する。DS-R1 の統合時と同じ 266 件が見込み。候補版の TRX は完全修飾メソッド名と Theory の引数表示で全ケースを照合する。ランナーが発行する GUID の一致は条件に含めない。列挙結果と件数が食い違う場合は、版と列挙方法を照合してから進める。
+- 候補 head で `dotnet build DebugStudio.sln -c Release`、`dotnet build DebugStudio.Linux.slnf -c Release`、App.Tests 全件の順に実行する。各コマンドの終了コードと生ログを保全する。`$resultsDir` は今回専用の空ディレクトリの絶対パスとする。
+
+```powershell
+dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --blame --blame-hang-timeout 120s --blame-hang-dump-type none --logger 'trx;LogFileName=app.trx' --logger 'console;verbosity=normal' --results-directory $resultsDir
+```
+
+- App.Tests の合格: 同一実行の TRX に期待する全ケースが過不足・重複なく揃い、全件 `Passed` である。通常は終了コード 0 を確認する。非ゼロ終了時の例外は、生ログで最後のケースの完了後に同じ testhost が blame の終了タイムアウトに達した順序を確認でき、既知の終了ハングだけが原因と特定できる場合に限る。STA のタイムアウト、クラッシュ、ランナーの別のエラーが無いことも確認し、終了コード・TRX・生ログ・生成された blame の診断を保全する。ケースが失敗した場合は NO-GO、ケース結果の欠落や既知の終了ハングと今回の後始末の不具合を区別できない場合は判定未完了。STA スレッドの 30 秒タイムアウトはテスト失敗として扱う。 [DS-R1 の判定規則と結果](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e25c850cc3f56af3ab270471e410c2809302719b/docs/handoff/DEBUGSTUDIO_REFACTOR_R1.md)
+- 再取得: 合格した実行は取り直さない。原因不明のハングは記録を先に調べる。環境側の原因を特定して除去できた時に限り、同じ head で未成立の単位を 1 回まで取り直す。実装の失敗は B に差し戻し、head が変わった場合は工程の取り直し規則に従う。
 
 | AC | 判定必須の検査 |
 |---|---|
 | AC1 | Windows solution と Linux filter build、project・XAML と全移動対象の静的照合。既存 CI は通常の統合チェックとして確認。 |
 | AC2 | `DebugStudio.App.Tests.ShellCompositionTests.AppCompositionRoot_既定でServerSessionTransportを組み込む` と `App.xaml` の URI・順序の照合。 |
 | AC3 | `DebugStudio.App.Tests.ShellCompositionTests` と `DebugStudio.App.Tests.ShellLayoutPersistenceTests` の全件。既存の 6 ID の受理、欠落・未知 ID の拒否、既定 6 枠と Document 判定を TRX で確認。全登録値と起動時の復元経路を基準版との差分で照合。 |
-| AC4 | `DebugStudio.App.Tests.Features.LogViewer.LogViewerViewModelTests` と `DebugStudio.App.Tests.Features.Telemetry.TelemetryWindowViewModelTests` の全件、および 3 型のソース比較。 |
+| AC4 | `DebugStudio.App.Tests.Features.LogViewer.LogViewerViewModelTests`、`DebugStudio.App.Tests.Features.Telemetry.TelemetryWindowViewModelTests`、`DebugStudio.App.Tests.CommandCorrelationTests` を含む App.Tests 全件と、3 型のソース比較。AC2 の App singleton の変更と同じ testhost で、他のケースも通ることを確認する。 |
 
 - offline .NET の証拠の出所: 手元の独立した Windows 実行が必須。現行 GitHub Actions は通常成功時に個別 TRX を残さないため、緑だけを採用しない。
-- 検証経路: 既存合成テストの `Application` 生成を置き換え、専用 STA スレッド上で `App` インスタンスを 1 度生成し `InitializeComponent()` を呼ぶ。リソースと 6 VM の確認までを STA で同期的に行い、既存の寿命の assert と後始末を保つ。WPF が予約する `OnStartup` を走らせないよう、`App.Run` や `Dispatcher.Run` / `PushFrame` でメッセージポンプを回さない。STA スレッドから完了・例外を返し、テストは最大 30 秒で結果を要求する。T1 も判定 C と同じ testhost のハング上限を付ける。ビルドや実行で未知が出たら、App の初期化、BAML 解決、STA の寿命のどこかを切り分ける。製品経路の検査を成立させられなければ計画へ返す。
-- 実行と引渡しの状況: DS-R1 の Windows ローカル検証と Windows CI の成功履歴までは確認済み。今回の Windows 担当・利用枠・証拠の引渡し先と、新しい STA テスト経路は未確認。凍結前に担当と引渡し先を確定し、基準版で対象 filter、結果の取得、STA での製品 App 初期化と App リソースの読み取りを小さく確認する。対応済み Windows 環境で task を開始してから、判定 C が対象 SHA・コマンド・TRX・生出力を stage し、C′ に所見を除いた取得案内を渡す。
-- 実行の見込み: Windows CI の基準 job は 2 分 11 秒。限定テストと build 2 本は各 1 回、総計 15 分未満を見込む。ローカル Windows の実費上限は凍結前の疎通で採り直し、上振れ時は工程の費用規則に従う。
+- 検証経路: 既存合成テストの `Application` 生成を置き換え、`IsBackground = true` の専用 STA スレッドで `App` を 1 度生成し `InitializeComponent()` を呼ぶ。STA でリソースと 6 VM を確認し、既存の寿命の assert と `DisposeAsync` による解放を保つ。WPF が予約する `OnStartup` が走らないようメッセージポンプを回さず、同じ STA の `finally` で `Dispatcher.InvokeShutdown()` を呼んで待機中の処理を破棄する。Dispatcher の終了後に完了または例外を返し、テスト側では最大 30 秒で結果を待つ。T1 も判定 C と同じ testhost のハング上限を付ける。ビルドや実行で未知が出たら、App の初期化、BAML 解決、STA の寿命を切り分け、製品経路の検査を成立させられなければ計画へ返す。
+- 実行と引渡しの状況: DS-R1 の Windows ローカル検証と Windows CI の成功履歴までは確認済み。今回の Windows 担当・利用枠・証拠の引渡し先と、新しい STA テスト経路は未確認。凍結前に担当と引渡し先を確定し、基準版で App.Tests の列挙と全件実行の結果を取得できることを確認する。基準版に対する一時的な疎通用の検査では、製品 App の初期化と辞書の読み取りに加え、STA の後始末が完了し、testhost が自然終了することを確認する。対応済み Windows 環境で task を開始してから、判定 C が対象 SHA・コマンド・TRX・生出力を stage し、C′ に所見を除いた取得案内を渡す。
+- 実行の見込み: DS-R1 の Windows での App.Tests 全 266 件は build 込みで 9.7 秒。通常は基準版の列挙、候補の App.Tests 全件、build 2 本を各 1 回、総計 15 分未満と見込む。再取得の条件が発動した場合は、該当単位を 1 回追加した費用を累計に含める。上限は凍結前の疎通で採り直し、上振れ時は工程の費用規則に従う。
 - 誤った実装の patch、高コスト証拠、判定 C の照合 script、人間の目視条件、Unity 統合試験: なし。
 - 全回帰ゲート: 流さない。
 - 機械検査: `git diff --check`、`pwsh tools/docs-audit.ps1`、配線・パス変更後に `pwsh tools/contract-audit.ps1`。
@@ -131,7 +140,18 @@ A3 統合担当は Codex（OpenAI GPT-6）。各担当を新しいセッショ�
 | 代替構成。値型だけを共有し、live VM 付きの descriptor は App に保持する | 採用。固定の 6 枠、descriptor、AvalonDock への変換、Application の辞書合成を App に置く。共通型と辞書の project を分ける案は不採用。両方の現行利用者が Windows のため、参照と配布が 1 つで済む WPF project を選ぶ。 |
 | アーキテクチャ再確認。Inspector のバインディング名と STA での起動回避 | 採用。AC2 の Inspector に `Properties` を指定し、`OnStartup` を予約する WPF のメッセージポンプを回さないことを §5 に明記した。 |
 
-目的・利用者の原文は維持した。AC1〜AC4 の目的と移設対象は同じで、統合時に実行経路と証拠の観測範囲を明確にした。変更した Windows 検証経路を外部計画レビューで照合する。凍結の前に §5 の疎通と引渡しを確認する。
+### 5.2 外部計画レビュー第 1 巡と採否
+
+対象は revision 2 の head `3eaf9dc67440e116902bb98f18d6863dcf2b5142` と §0 の base。移設の範囲・参照方向・AC3 の境界は妥当とされた。Windows の実行は未実施。 [外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#pullrequestreview-6580724360)
+
+| 所見 | revision 3 に反映したこと |
+|---|---|
+| 既知の終了ハングの判定（阻害） | 採用。DS-R1 と同じ証拠条件を §5 に指定し、欠落や原因不明を判定未完了とした。原因を特定して解消した場合の再取得も規定した。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114337274) |
+| App.Tests の対象と SDK の記録 | 採用。Application の変更が同一 testhost 全体に及ぶため、実装の出口と判定 C は全件とし、基準版の一覧と候補版の TRX を照合する。AC4 に Commands の検査を明記し、SDK とランタイム一覧を保存する。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114337279) |
+| STA の終了処理 | 採用。バックグラウンド STA と同一 STA での Dispatcher 終了を指定し、基準版の疎通で自然終了を確認する。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114337284) |
+| README と全体計画の記載 | 採用。README の構成表・製品数・WPF の対象・Linux filter、Phase D での全体計画の製品数を更新するよう §3・§4 に明記した。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114337291) |
+
+目的・利用者の原文、移設範囲と依存・所有の契約を維持したため、目的レビューと代替構成レビューの再実施は不要。アーキテクチャ担当の別セッション（Codex、OpenAI GPT-6）は、同じ固定 base と revision 3 の確認用 copy（SHA-256 `9e7e3c794a05f1644a2ea5234f90b1903f6195abf0eff56255041c4d7e4bfbb1`）で変更した Windows 検証を限定再確認した。ケース照合のキーと、既知の終了ハングを識別する生ログの条件を §5 に追記した。外部計画レビュー第 2 巡で、第 1 巡の指摘の解消と修正差分を照合する。凍結前に §5 の疎通と引渡しを確認する。
 
 ## 6. Phase B 実装結果
 
