@@ -1,6 +1,6 @@
 # OSM のリファクタ計画
 
-**次は Scene 定義の読み取り（R2、§3）を計画する。** 最初の候補だった Content の公開判定の共通化（R1）は完了した（§2）。
+**いまは Scene 定義の読み取り（R2、§3）を進めている。** 最初の候補だった Content の公開判定の共通化（R1）は完了した（§2）。
 
 ## 0. 状態と引継ぎ
 
@@ -11,8 +11,8 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は未着手。
-- 次の担当は Phase A の計画担当。本書全体と [SceneKernelHost](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneKernelHost.cs) を読み、最新の `develop` で §3 の現況と受理例・拒否例を照合する。現行の挙動を固定するテストの追加を先に見込んで、R2 の個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 の個別計画は [SCENE_DEFINITION_READER.md](SCENE_DEFINITION_READER.md)（2027-01-01 に作成。状態は同書 §0）。
+- R2 の次の担当と作業は個別計画の §0 に従う。R2 の後は、§4 の先行作業の状態を確かめて次の候補を選ぶ。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
 

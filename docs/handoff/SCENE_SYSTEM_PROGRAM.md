@@ -481,7 +481,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   検証: 判定 C は GO、証拠の監査は PASS。受け入れ条件の Unity の test が全部通り、誤った実装の patch 14 種は全部、名指しの test を赤にした。Player の構成で Runtime の script が compile できる事も確かめた。全回帰は、計画のとおり流していない。Player の build と起動では確かめていない。
   後続の入力:
   - 登録された `A1` の親が表に無い `B'`、登録された `B2` の親が表に無い `A'` のように、同じ identity の別 object が表の外に在る定義は、1 つの鎖の中では循環しないので拒まない（SS-5 の前と同じ。process は落ちない）。同じ identity の別 object を拒むかは、Generate の時の検査（[PR #264](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/264)）の問いである。
-  - `SceneKernelHost.cs` は 486 行で、500 行の警報に近い。次に触るスライスが、定義を読む処理を分けるかを決める。
+  - `SceneKernelHost.cs` は 486 行で、500 行の警報に近い。次に触るスライスが、定義を読む処理を分けるかを決める。**分けると決めた（2027-01-01）。** 定義の規則と実行中の寿命は、変わる理由も失敗の仕方も違うためで、寿命の判断は中核に残す。計画は [SCENE_DEFINITION_READER.md](SCENE_DEFINITION_READER.md)（OSM のリファクタの R2）に在る。
   - `RegistryBody.Unload` は分岐なしに台帳の unload を呼ぶ 1 行なので、宣言の在る論理 node で台帳が呼ばれた事を直接に見る test は無い。ここに分岐を足すスライスが test も足す。
 - **SS-4 から移送した入力（2026-12-20。SS-4 の Phase D。どれも SS-4 の凍結条件の合否を変えない。SS-4 の HANDOFF の §2.5 の D-6、§2.6、§7 の発見 C）:**
   1. **`ISceneOperations`（`BeginAdd` / `BeginUnload`）と `SceneBase.SceneOperations` を削除する**（SS-4 で廃止に決めた。§10 の 4）。**「次の作業」の 7（[PR #357](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/357)）で消した。** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` の 5f はこれで済み、SS-5 には残らない。
