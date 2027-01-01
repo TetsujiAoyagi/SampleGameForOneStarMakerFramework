@@ -36,6 +36,7 @@
 | 2026-08-29 | 距離の正本を identity 文法にしない。空間の到着契約を公開面へ | [§34](../../unity/Assets/Docs/Architecture/34-ondemand-spatial-policy.md)。M-1〜M-4 は完了済み |
 | 2026-11-27 | S-9a（純政策ベンチマーク）だけを S-5・S-8a より前に出す | S-9a は FakeBackend だけで測り、Scene のロードも Content Directory も使わない。S-9b・S-9c の位置と前提（y=4 の未昇格の確認）は変えない。§6。**2026-12-01 の裁定で置換** |
 | 2026-12-01 | S-9 を [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) の構成に置き換える（PR #232 の横断計画レビュー、裁定 6 件） | 2026-11-27 の「S-9a だけ先行」と S-9a〜c の区分は使わない。S-9 は S-5・S-8a を待たない。終了条件は 5 種類（構造の不変条件、参照条件の特性値、回帰の基準、観測の能力、ゲームの評価）。Player の段を含む。当時の y=4 制限は PR #233 の方針更新で置換。§4・§6・§10 |
+| 2026-12-30 | S-5 を S-5-1（通過の手順）・S-5-2（トンネルという場所）・S-5-3（遊べる Player の同梱）に分け、S-5 の A0 に答える（この改訂のマージで採用） | 四季は 1 つの revision（`all-full`）に入れ、季節はその中の単位にする。別々に build した物の複数登録は採らない。§5 の「in-flight が 0 になるまで待つ」は「旧い季節の `Remove` 1 回の戻りを待つ」に置き換える（Scene System の契約）。戻りも失敗した時は季節の無いまま失敗を見せる。滞在時間は合否にしない。§3.3・§5・§6・§10・§11 |
 | 2026-12-01 | S-9 の計測条件と SampleGame の制作を分離（PR #233、横断レビュー待ち） | 計測目的の y=4 / y=5 昇格禁止と W-8 の desired 全 Generated 前提を外す。現行 Spring は軽い参照 workload の一例で、Telemetry の機能確認に用いる。§4・§6・§10 |
 
 上表は日付付きの裁定記録である。その後、S-4 で9×6×4を固定し、一回生成後に生成器を撤去した（現況は [STREAMING_CURRENT_SPEC.md](../streaming/STREAMING_CURRENT_SPEC.md)）。現在の手順・完了状態は§6 / §9 / §11を参照する。
@@ -131,7 +132,7 @@ Main
 - **常駐する季節はトンネル遷移中を除き常に 1 つ。** 全季節が同じ AABB を占めるため、
   遷移は必ず「旧季節 Unload 完了 → 新季節 Add」の順。重畳を作らない
 - 実行時の不変条件: `Season_*` が Stable なのは高々 1 つ。破ったら失敗（ログ受入だけにしない）
-- S-5での季節遷移要求はトンネル経由に限定する（デバッグ経路も同じ遷移口を通す）。S-4bで実装済みのSession初回Spring Ensure（N-1）とは区別する
+- 製品の季節遷移の要求は、トンネルからだけ出す（S-5-2）。Editor の debug の口は、同じ通過の手順を呼ぶ（S-5-1。[SEASON_PASSAGE.md](SEASON_PASSAGE.md)）。S-5-2 の後の debug の口は、プレイヤーをトンネルへ移してから同じ手順を呼ぶ。手順を 2 つ持たない。S-4bで実装済みのSession初回Spring Ensure（N-1）とは区別する
 
 ### 3.4 空間プロトコルは本書の外
 
@@ -153,7 +154,7 @@ M-1〜M-4 の境界を戻さず、S-4b で 9×6×4 と修飾付き identity を 
 | 2 職種の同時編集 | 全セルに床 `*_Cell_*.unity`（地形職）+ 印 `*_Environment_*.unity`（置き物職）。同じ地点を 2 人が同時に触ってもファイルが違うので衝突しない。**ただし衝突しないのは中身。** `SceneResourceMap.asset`、`Season_*.asset` の `_children` は構造変更のたびに全員が触る 1 ファイル。構造編集の担当は単独に固定し、現在の構造追加はWorld Workspaceのtransactionを使う。共有Map / 親子linkは競合対象として扱い、並行する構造編集で競合しないとは主張しない。旧 Addressables 設定も残るが通常 Content build 入口ではない |
 | 編集保護 | 昇格済みidentityの演奏レイヤを全て保護する要求は維持する。旧R-6生成器 / policyによる判定は撤去済みのため使わない。**S-8aでW-4の判定方法を決定するまで未達** |
 | 単独ビルド | 1 つの contentSet は 1 回の選択。現行入口は All Seasons Full / Spring Full / Spring Whitebox / Spring Full And Whitebox。その再 build は別 contentSet または別 build identity の公開 directory を書き換えない。同一 contentSet の成功成果物は identity ごとの公開先に残る。DIST は同じ revision の内容差し替えを拒否する。共有 Lit / Primitive / Tunnel は選択に含まれればその directory に入る。同一 directory 内の季節グループ単位ハッシュ不変は現行契約にない。旧 Addressables グループのハッシュ独立とも等価ではない。delta 配信は DIST 後続で未所有 |
-| 取得済み content からの実行 | DIST が検証した installed revision だけを登録する。sourceFiles の Missing / Changed は編集可否の案内であり、リモート Addressables カタログから欠損を埋めて Play しない。その revision に含まれない季節への遷移は明示失敗とし、出し方と旧季節復帰は S-5（D-5）。Framework は VCS checkout を代行しない。部分 Checkout + リモート補完は未所有。隔離は空隙ではなく **候補集合の排他**（常駐季節が 1 つ） |
+| 取得済み content からの実行 | DIST が検証した installed revision だけを登録する。sourceFiles の Missing / Changed は編集可否の案内であり、リモート Addressables カタログから欠損を埋めて Play しない。その revision に含まれない季節への遷移は明示失敗とし、出発した季節へ戻す（D-5）。手順は S-5-1、出口での見せ方は S-5-2。Framework は VCS checkout を代行しない。部分 Checkout + リモート補完は未所有。隔離は空隙ではなく **候補集合の排他**（常駐季節が 1 つ） |
 | ストリーミング | 全域で動く。計測と観測は S-9（[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)）。**実経路の参照フライトは背コリドー `y=5`** を使い、最初は変奏 I（春）で取る |
 | イテレーション | 印を1個編集 → 保存 → 選んだcontentSetを再build。Editor Playには別途transport publishとverified installが必要だが、Editor向けpublish入口は未整備。旧生成器は再実行しない。編集保護の独立した判定はW-4に残す |
 
@@ -183,22 +184,22 @@ W-8 は制作状態を条件にしない。参照フライトの workload と実
   「重ならない」だけでは、滞在中に谷が先読みされて入れ替えが見える
 - **プレイヤーはトンネルへ移動し、入れ替え後に谷へ戻る。**
   「入った場所と同じ座標に出る」は採らない。セル座標の写像は無い。プレイヤー移動はある
-- 遷移シーケンス:
+- 遷移シーケンス（3〜5 が「通過」。S-5-1 が Game の手順として書く。1・2・6 は S-5-2）:
   1. プレイヤーがトンネルに入る
-  2. 距離政策の Tick を止める
-  3. 旧 Season を `Remove`（配下セル再帰破棄）。**Director 上の当該枝の in-flight が 0 になるまで待つ**
-  4. 新 Season を `AddChild`（解決不能なら D-5: 出口で明示失敗し旧季節を再 Add。暗黙フォールバック禁止）
-  5. 新季節の候補集合で距離政策を再開
-  6. 出口を開く
-- 隠しきれなかった場合の第二解: トンネル内で明示的な `LoadingDisplay` に落とす。
-  滞在時間の実測が外れてスライスを止めない
+  2. 入口と出口を閉じ、通過を要求する。**受理が引き返さない点である。** 受理の後に取り消す口は無い
+  3. 距離政策の Tick を止め、旧 Season を `Remove` する。待つのはこの `Remove` 1 回の戻りだけである。戻りは配下の Cell・companion・Event を含む枝の全部の終わりを表す（[Architecture §05 §5.14](../../unity/Assets/Docs/Architecture/05-scene.md)）。Game は in-flight の数を数えない
+  4. 新 Season を `AddChild` する。Ready に達しなければ（content に無い、hook の失敗）、出発した季節を出し直し、失敗を見せる（D-5）。出発した季節も出せなければ、季節の無いまま失敗を見せる。**出発した季節のほかの季節で代えない**（暗黙フォールバック禁止）
+  5. 着いた季節の候補集合で距離政策を再開する
+  6. 結果を表示して出口を開く。戻った時と季節が無い時は、要求した季節へは着いていない事が出口で読める
+- 入れ替えを隠すのは、閉じた扉と 550m の距離である。**滞在時間は合否にしない。** content が仮の間の所要は、条件を添えた記録に留める
+- 旧い季節の Lighting が返してから次の季節の Lighting が取るまで、描画の設定は baseline に戻る（[Architecture §24 §9.1](../../unity/Assets/Docs/Architecture/24-rendering-system.md)）。トンネルの中でこれが見えて困るかは S-5-2 の目視で判定する。困る時の直し方は、この順に試す: トンネルの中を、季節の設定に依らない自前の灯りだけで照らす → 照明の lease を baseline を挟まずに引き継ぐ口を Rendering に足す → トンネルの中で明示的な `LoadingDisplay` に落とす。先回りして作らない
 - テレポート写像（季節 A の `(x,y)` を季節 B の別座標へ送る関数）は存在しない
 
 ---
 
 ## 6. スライス順序
 
-順序: **M-1〜M-4（完了）→ S-4 → S-5 → S-8a（春）→ S-8b〜d（他変奏）**。S-6 / S-7 実装スライスは WCD で廃止。現行 Content build と DIST が担う。
+順序: **M-1〜M-4（完了）→ S-4 → S-5-1 → S-5-2 → S-8a（春）→ S-8b〜d（他変奏）**。S-5-3 は S-5-1 の後ならいつでもよい（下の「S-5 の分け方」）。S-6 / S-7 実装スライスは WCD で廃止。現行 Content build と DIST が担う。
 **S-9 はこの列と独立に完了した（2026-12-28）。** T-07〜T-09 のうち S-9 が担当した範囲と構造の判定は [Architecture §21 §9〜§11](../../unity/Assets/Docs/Architecture/21-scene-streaming.md#9-テレメトリと受け入れ条件)、参照フライトと観測の記録は [Streaming 現状仕様 §6](../streaming/STREAMING_CURRENT_SPEC.md#6-テストと計測) にある。SampleGame が自分の予算で A-1・A-2 を判定する作業は W-8 が持つ。
 1 スライス = 1 ブランチ = 1 HANDOFF（着手時に切り出す）。
 
@@ -210,12 +211,42 @@ Editor操作は [AGENTS.md](../../AGENTS.md) と [osm-unity-editor](../../.agent
 |---|---|---|
 | 前提（完了） | M-1〜M-4: 体積の口、生成器 identity key、候補フラグによる R-3、セル型の SampleGame 移動 | 現況は [STREAMING_CURRENT_SPEC.md](../streaming/STREAMING_CURRENT_SPEC.md)。完了済み HANDOFF は harvest 後に削除済み |
 | S-4 | 制作基盤（a〜d5a 完了。d5b の Planner 実証は未達で BuildSystem の後続へ送った。[§18 §4](../../unity/Assets/Docs/Architecture/18-asset-description.md#buildsystem-の後続bs5abs5b-1-から送った事項)） | 4 Season・9×6×4・旧16 Cell撤去・Spring初回Ensure・名前文法からの分離・最小RenderEnvironment / 代表bake・VFX Graph と Cell / Season の VFX・local / major Event は完了。候補フラグによるR-3を維持する。現況は [Architecture §05 §5.13](../../unity/Assets/Docs/Architecture/05-scene.md#513-cell-と職種-companion-の分類)・[§24 §16](../../unity/Assets/Docs/Architecture/24-rendering-system.md#16-vfx-抽象)・[§27](../../unity/Assets/Docs/Architecture/27-folder-structure.md)・[STREAMING_CURRENT_SPEC.md](../streaming/STREAMING_CURRENT_SPEC.md) |
-| S-5 | トンネルと季節遷移 | §5 の契約。N-3 の内装はここで実測。1 Player で四季を持つか、`all-full` 起動か複数登録かは S-5 の A0 |
+| S-5-1 | 季節の通過の手順 | §5 の 3〜5。入口は Editor の debug の口。実際の 4 季節の Scene を、製品の経路で初めて載せる。Scene は作らない。HANDOFF は [SEASON_PASSAGE.md](SEASON_PASSAGE.md) |
+| S-5-2 | トンネルという場所 | §5 の 1・2・6 と N-3。Editor で Scene を作る。入れ替えが見えない事を人が見る |
+| S-5-3 | 遊べる Player に四季を入れる | 同梱の宣言を `all-full` にする。Play Entry（S5-d2）のマージの後。[Play と Content 解決の program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の S4-5 の残りと、同じ build の設定を触るので順を合わせる |
 | S-6 | 廃止（WCD） | 1 変奏 = 1 Addressables グループは現行契約にない。Content Directory の contentSet 選択が担う |
 | S-7 | 廃止（WCD） | 未チェックアウト経路は DIST。部分 Checkout 再燃は Architecture §20 どおり未所有 |
 | S-8a | 春の演奏レイヤ | 線沿い + 見証。4動詞の出荷判定にはW-4の判定方法の確定と実証が必要。`HandEditProbe`はS-4bで撤去済みで、復活させない |
 | S-9 | Streaming の計測と観測、撤退判断（下記） | 順序はこの表と独立。3 層の参照実験（純政策 / 実 SceneDirector と合成 Scene / 実経路）、診断の問いから決めた観測、Player での参照フライト、評価と判断。計画は [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、完了済みの純政策の測定器の定義は [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) |
 | S-8b〜d | 夏・秋・冬の演奏レイヤ | 品質バー W-7。動詞の証明条件ではない |
+
+### S-5 の分け方と、A0 の答え（2026-12-30）
+
+S-5 を S-5-1・S-5-2・S-5-3 に分ける（番号にしたのは、[Editor の作業の program](EDITOR_WORKFLOW_PROGRAM.md) の S5-a〜e と読み違えないためである）。S-5 には、独立に失敗しうる未知が 3 つ在る。寿命と content の上の手順、Editor で作る Scene と見え方、Player の build である。1 本にすると、どれが止めたかを分けられない。
+
+入れ替えの手順そのものは、SS-3 で Scene System の契約の上へ移してある（`SessionSeasonController`）。S-5 が新しく足すのは次の 3 つである。
+
+- 製品の経路で Spring のほかの季節を出す事。今の製品の code が要求する季節は Spring だけで、Summer・Autumn・Winter の Scene は製品の経路で 1 度も載っていない
+- 失敗から戻る段を持つ手順を、Game が公開の契約の上に書く事（D-5）
+- 入れ替えを隠す場所
+
+**A0 の答え: 四季は 1 つの revision に入れる。** 宣言は `all-full` を使う。季節は、その revision の中の単位（`Season_<季節>`）である。別々に build した purpose build を複数登録して四季を揃える形は採らない。理由:
+
+- 4 つの季節は、Session・Player・HUD などの共通の Scene を共有する。別々に build した物を混ぜると、共通の部分の版が季節ごとにずれうる。1 つの revision なら、ずれが構造として起きない
+- [Play と Content 解決の program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) は、目的別の build 同士を同時に登録する混ぜ方を主にしない、と決めている（共通の asset の実体が増え、重複と解除の寿命を決められない）。四季のために例外を足さない
+- 単位に分けた revision では、取得と登録は単位ごとである。「四季を 1 つの revision に入れる」は「四季を先に全部落とす」と同じではない。今の単位の起動は Title で全部の単位を待つ。これを季節ごとに遅らせるかは S4-5 が持つ問いで、どちらでも S-5 の手順は変わらない（落とせなかった季節は、Ready に達しない季節として戻る）
+- `spring-full` のような、季節を絞った宣言は残す。制作の checkout と、W-6（含まれない季節は明示失敗）の確認に使う
+
+**S-5-2 の A0 で固定しておく事**（A1 は S-5-1 のマージの後に、この上に書く）:
+
+- Tunnel は `InGameSession` の必須の子（`NecessaryAlways`）で、`InGameScene` の単位に入る。季節に依らない Scene なので、どの宣言にも入る
+- 位置は、谷の AABB から 550m 以上の外。線が南東へ抜けた先（`(8,1)` の東の延長、x が 2800 以上、z は 375 の辺り）を第一の候補にする。線の続きとして読め、北西の源流から最も遠い。地形との納まりは A1 で Editor を開いて決める
+- 扉は入口と出口の両方を閉じる。トンネルの中から谷が見える開口を作らない
+- trigger は、`MajorEventStartTrigger` と同じく、Session の internal の口へ通過を要求するだけである。トンネルの Scene は通過の結果を写しから読み、扉と表示を動かす。扉の面（閉じる・結果つきで開く）は、使い手が在る S-5-2 で足す
+- 途中の Scene が居る間、Update の活性化の gate は閉じていて、新しく登録した更新の要素は動き始めない（[Architecture §05](../../unity/Assets/Docs/Architecture/05-scene.md) の `HasSceneInTransition`）。扉と表示の更新は、通過の受理より前に動いている物だけで書く
+- Scene は Editor で作る。YAML を手で書かない
+
+**S-5 が Scene System の後続へ渡す物:** S-5-1 の計画の読解では、通過は K4 と「見限りの公開面」のどちらの使い手にもならない。content の取得は有限の時間で失敗に決着し、解放を遅らせる要求も無い。足りないのは寿命の契約ではなく、その上の層である。Framework の遷移の層（`ISceneTransitions`）は行き先を名前だけで出し、結果に依らず表示を閉じるので、親の個体の下の枝の入れ替えに使えない。枝を指す遷移を Framework に入れるかは、S-5-1 と S-5-2 が済んで、公開の契約の上の手順が製品に 2 つ並んでから、その 2 つを比べて決める。
 
 ### S-9 — Streaming の計測と観測
 
@@ -289,10 +320,10 @@ S-4b で Season_* 4ノードが `World` を置き換え、全セルに Environme
 |---|---|---|
 | W-1 | FW に季節の語彙が無い | `unity/Assets/OneStarMaker/` を `Season\|Spring\|Summer\|Autumn\|Winter\|季節` で grep → 0 件 |
 | W-2 | identity 重複 0 | SceneResourceMap 生成時の Duplicate 警告 0 |
-| W-3 | 遷移の排他 | 旧季節の in-flight 0 → 新季節 Add。重畳 0。同時に Stable な `Season_*` は 1 つ。desired が完全に入れ替わる |
+| W-3 | 遷移の排他 | 旧季節の `Remove` の戻り → 新季節 Add。重畳 0。同時に Stable な `Season_*` は 1 つ。desired が完全に入れ替わる。S-5-1 の AC1・AC13 |
 | W-4 | 編集が消えない | **判定方法未決・未達。** 昇格済みの演奏レイヤとEnvironment増加分を全て保護する要求は維持する。旧「生成器2回＋stamp全生存」はN-8の撤去により実行不能。S-8a Phase Aで対象・前後比較・成功条件を固定するまで、合格にも免除にも扱わない |
 | W-5 | 単独ビルド | 選んだ contentSet の再 build が別 identity の公開 directory を書き換えない。グループ単位ハッシュ不変は主張しない |
-| W-6 | 取得済み content からの実行 | 検証済み installed revision だけを登録。欠損はリモートカタログで埋めない。含まれない季節は明示失敗（S-5 / D-5） |
+| W-6 | 取得済み content からの実行 | 検証済み installed revision だけを登録。欠損はリモートカタログで埋めない。含まれない季節は明示失敗し、出発した季節へ戻る（S-5-1 の AC2・AC13 / D-5） |
 | W-7 | 品質バー | §2 の 4 項目を人が目視（自動化しない）。S-8a 時点では春について見る。全変奏は S-8d |
 | W-8 | 計測 | [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §6 の終了条件のうち「ゲームの評価」を含む 5 種類を満たす。W-8 は S-9 の基盤を使う SampleGame の側の条件で、S-9 の完了は W-8 を待たない（program §6 は「ゲームの評価」を S-9 の完了条件から外している）。構造の不変条件は合否、参照条件の特性値は条件を添えた記録、§21 の A-1・A-2 は Player の段で SampleGame が宣言した予算で判定し、A-3〜A-5 は構造の不変条件で判定する。参照 workload の条件を manifest に残し、S-9-7 の判断記録がある |
 | W-9 | 空間の口 | 完了済み M-1〜M-4 の境界を維持し、名前から座標を復元して desired を組んでいない。修飾付き候補にも R-3 が効く |
@@ -305,9 +336,9 @@ S-4b で Season_* 4ノードが `World` を置き換え、全セルに Environme
 
 | # | 論点 | 決定時期 |
 |---|---|---|
-| N-1 | **解決済み:** Sessionの初回Spring Ensureと`WorldCellCatalog.SpawnPosition`の`(0,4)`移行はS-4bで実装済み。Tunnel遷移演出はS-5に残る | S-4b。現況はSTREAMING_CURRENT_SPEC |
+| N-1 | **解決済み:** Sessionの初回Spring Ensureと`WorldCellCatalog.SpawnPosition`の`(0,4)`移行はS-4bで実装済み。Tunnel遷移演出はS-5-2に残る | S-4b。現況はSTREAMING_CURRENT_SPEC |
 | N-2 | **解決済み:** SeasonLightingSceneがLoad時にleaseを取得し、Unity sinkがLight / RenderSettingsへ適用する。Unload時に解放・baseline復元する | S-4c。Architecture §24 §9.1 |
-| N-3 | トンネルの内装・滞在時間（ロード隠蔽の実測。距離条件は §5 で固定済み） | S-5 |
+| N-3 | トンネルの内装と、入れ替えが見えない事の目視（距離条件と扉は §5・§6 で固定済み）。滞在時間は合否にしない。所要は条件を添えた記録に留める | S-5-2 |
 | N-4 | Environment を距離政策の候補にしないこと（CCS: 距離の単位は Cell）。子は親 Stable 後の明示 Add のまま | 現状仕様で確認済み。S-4 でも維持する |
 | N-5 | 第三声部（照明職 `*_Lighting_*.unity`）を標準装備にするか | 全Cellへの標準装備はS-8までに発注者判断。S-4cは代表2 Cellに追加済みであり、未実装扱いにも全域採用扱いにもしない |
 | N-6 | `unityyamlmerge` ドライバ設定（前提条件ではない） | 任意 |
