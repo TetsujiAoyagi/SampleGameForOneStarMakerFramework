@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。次は発見 C）
+- status: `B`（発見 C から差し戻し。1 巡目）
 - branch: `claude/osm-refactor-r4-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC9 と §3 の責務マップに照合すること。AC8 は差分を読んで決める。その後の判定 C で、T と H に §5 の起点 filter を 1 回ずつ、patch 6 本に patch の filter を 1 回ずつ流す。patch の file は判定 C の担当が §5 の言明から書く。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。進行役を置く時は、発見 C と判定 C を、計画にも実装にも関わっていない別々の新しい文脈に分け、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
+- 引継ぎ票: 次は Phase B の差し戻し（1 巡目）。次の作業は、§7 の阻害の指摘 1 件（C-1）を直すこと。製品の code は変えない。直すのは `ContentDirectorySessionTests` の test の側なので、AC9 のとおり、変える前の製品 code に直したテストを載せた commit を新しい T、それを取り込んだ commit を新しい H とし、両方で §5 の起点 filter を流して §6 と implementation head 欄を更新する。その後は発見 C に戻り、指摘した観点で修正差分だけを確かめる。読む範囲は §0〜§7。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。判定 C は、C-1 が閉じるまで始めない。引き渡さないものは無い。進行役を置く時は、B の差し戻し、発見 C、判定 C を別々の文脈に分け（発見 C と判定 C は計画にも実装にも関わっていない文脈）、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
 
 ## 1. 目的と対象外
 
@@ -306,3 +306,43 @@ patch は 6 本のままにする。足した検査は値を直接比べるも�
 ### 動作確認
 
 対象なし（§5）。
+
+## 7. Phase C
+
+### 発見 C（1 巡目）
+
+- 種別: 発見。GO の判定はしない。
+- 対象: implementation base `097b360aedb35464c1417b8867557dc52f8fe1e4` から head `886950912cd3eebcc06a3634b420593ae1ad6392` までの差分。引き継いだ commit は `636045708b1b3f09cc0755de9417f06851cb172c` で、head からの差分はこの HANDOFF だけ。
+- 使用した evidence bundle の取得案内・状態: 未生成。固定した commit の差分と、実装の担当の XML（テストの順と名前を読むためだけに使った）を見た。
+- 構造適合: §3 の責務マップのとおり。増えた member は private の `ReclaimAfterHandoffAsync` 1 つで、状態、依存、公開 API、asmdef は増えていない。`ContentDirectorySession.cs`（810 行）の行数の警報は `非分割妥当`。まとめた method が触る生存数と失敗の台帳は、close・停止・解除の条件と同じ状態で、分けると 1 つの状態を 2 つの型が触る。`Reclaim.cs` を分けた理由も §3 のとおり成り立つ。
+- AC8 の照合: 5 項目とも満たす。「回収し、失敗を登録し、生存数を 1 減らす」は新しい method にだけあり、減算は `catch` の後の 1 回である。3 つの入口は変数 `cleanup` を 1 回書き、`AwaitThroughObserver` と新しい method の両方に渡す。取消の検査、例外、`NativeEnded`、例外の変換、`CompleteOperation` の位置は base と同じ。`ObserveNative`、`AwaitHandoff`、`RetryFailedCleanupsAsync`、`CloseNow`、`CompletePlayStop` に差分は無い。停止中かは、`cleanup` が呼ばれるたびに `CleanupAbandonedScene` が読む。
+- AC1〜AC7 の照合（code の読み）: 製品の code に、結果を変える順は見つからなかった。§5 の表のテストは全部在り、各条件の数と対象を assert している。
+- AC9 のうち差分で見える所: T から H までの差分に `unity/Assets/OneStarMaker/Tests/` の file は無い。T と H の製品以外の差は HANDOFF だけである。
+- 誤った実装の patch の言明の読み（Unity は使っていない）:
+
+| patch | 読んだ結果 |
+|---|---|
+| P1 | 最初の 1 件（`Object`）は、書いた理由（取消の後の生存数が 1）で赤になる。残りの 2 件は、別の理由で赤になる（C-1） |
+| P2 | 最初の 1 件（`Object`）は、書いた理由（失敗した後始末が 0）で赤になる。残りの 2 件は、別の理由で赤になる（C-1） |
+| P3 | 書いた理由で赤になる。先に落ちて登録を残すテストは見つからない |
+| P4 | 書いた理由で赤になる。先に `PlayStopDoesNotRetryCanceledSceneUnload` も落ちるが、`CompletePlayStop` が登録を外した後なので、登録は残らない |
+| P5 | 書いた理由で赤になる。先に落ちて登録を残すテストは見つからない |
+| P6 | 名指しの 1 件は、別の理由で赤になる（C-1） |
+
+- 現在の問いを阻害する findings:
+  - **C-1 P1・P2・P6 で、名指しのテストが書いた理由で落ちない。** 違反する条件は AC9 の「§5 の patch 6 本を H に 1 本ずつ当てると、名指しのテストが、書いた理由で `Failed` になる」。
+    - Content の登録は process に 1 件だけで、残っていると次の `Register` は `ContentRevisionGate.Reserve` で `RevisionBusy`（`A content directory is already registered in this process.`）になる。登録を外すのは、予約の返却（`ReservationLease.Dispose`）だけである。
+    - 新しいテストは、assert が落ちると close に届かない。`AsyncNativeFixture.Dispose` は登録を片付けない（同 class のコメントにもそう書いてある）。`ContentDirectorySessionTests` に `SetUp` / `TearDown` は無い。したがって、1 件が落ちると、同じ run の後のテストは `fixture.Register()` で落ちる。
+    - P1・P2: `CleanupFailureAfterHandoff_IsRetriedByClose` は `Object`、`Scene`、`Instance` の順に走る（H の XML の順）。`Object` が落ちて登録が残り、`Scene` と `Instance` は生存数・失敗した後始末の検査に届かない。Scene と実体の誤りをテストが見つける事は示せない。
+    - P6: アセットの回収を飛ばすと、`CleanupFailureAfterHandoff_IsRetriedByClose(Object)`（XML で 100 番目）が先に落ちて登録が残る。名指しの `ObjectCancelledAfterNativeCompletion_CleansUpOnceAndCloses`（117 番目）は、回収の回数の検査に届かない。
+    - 分類: B 適応。製品の code、受け入れ条件、patch の言明、filter、run の回数は変えなくてよい。直す向きの例は、`AsyncNativeFixture` が登録した session を覚え、`Dispose` の時に閉じていなければ登録を外す事（`CompletePlayStop` は生存数と失敗した後始末を待たずに外す）。どの形にするかは B が決める。確かめる事は、名指しのテストが落ちても次のテストの `Register` が通る事と、通る時の結果が変わらない事。
+- 後続スライスへ移送する findings: 新しい物は無い。close を重ねて呼ぶ制限（§1）は、計画のとおり Phase D で上位計画へ移す。
+- 実行したテストコマンドと `-Filter`: なし（Unity は使っていない）。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
+- 判定必須のうち未実行: 判定 C の 8 回の全部。
+- 未確認事項: patch の読みは、§5 の言明を最小の変更で書いた場合のもので、実際の赤は判定 C の run で確かめる。別の thread からの取消が検査と重なる順は、§2 のとおりテストでは再現しない。
+- 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。計画・実装の担当と同じ系列なので、共通の盲点がありうる。外部実装レビューの所見の要約（§6）は、照合の前に読んでいる。
+
+### 全回帰ゲート
+
+- 状態: `流さない`
