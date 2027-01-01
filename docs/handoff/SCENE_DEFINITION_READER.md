@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了。次は判定 C）
+- status: `C`（判定 C 完了、GO。次は Phase D）
 - branch: `claude/osm-refactor-r2-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §3（R2）と §6
 - implementation base commit: `8408aa08f8984c2a7fcadfa0336bad1c91c95731`
@@ -18,9 +18,9 @@
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) §5.1 の file の一覧。本文の修正は Phase B で同時に行う（§3）。
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の入力は無い）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の生の証拠は生成済み。保存と取得案内は Phase D が行う
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は判定 C。次の作業は、§6 の T と H で §5 の filter を 1 回ずつ流し、XML を照合して AC1〜AC7 の GO / NO-GO を決めること。動作確認は対象なし、独立レビューは省略（§5）。読む範囲は既定どおり。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
+- 引継ぎ票: 次は Phase D。次の作業は、Evidence の保存と引渡し、日次清掃 job の状態を確かめ、恒久の知見と参照を移してこの HANDOFF を削除し、最終 head の CI の緑を確かめてマージすること。判定の証拠を取った commit は §6 の T と H（H はローカルの tag `evidence/osm-refactor-r2/1`）。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -314,9 +314,26 @@ Phase A へ戻す条件:
 - 未確認: compile とテストの合否（判定 C で見る）。filter が選ぶ既存の 5 class の全文。
 - 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。同じ系列なので、共通の盲点がありうる。読む範囲の外の §5.1 と PR の本文が目に入ったが、発見 C・判定 C の所見は含まれていない。
 
-### 判定 C
+### 判定 C（2027-01-01）: GO
 
-未実施
+- AC1〜AC7、N1〜N3、S1〜S3 を全部満たす。現在の問いを阻害する指摘は無い。後続スライスの入力も無い。
+- コマンド: `watch-unity-run.ps1` に §5 の filter（描画なし）。同じ checkout で T → H の順に 1 回ずつ。落ちた run も流し直しも無い。
+
+| | T | H |
+|---|---|---|
+| step | `passed`、exitCode 0 | `passed`、exitCode 0 |
+| XML | root `Passed`、103 件中 103 件 Passed | 同じ |
+| 終了 | 自然終了 | 自然終了 |
+| 所要 | 76 秒 | 76 秒 |
+
+- 7 class の件数は T と H で同じ（§6 の値と一致）。完全名の集合の差は 0。§5 の表で名指しした 15 のテストは全部 XML に在り Passed。
+- 対象の版: run の前後の HEAD が T と H に一致した。どちらの run でも Runtime の assembly が作り直され、`SceneDefinitionReader` は T の版に無く、H の版に在る。
+- AC6: 差分と H の code を読んで、各箇条を満たす事を確かめた。
+- AC7: T から H までの差分に `unity/Assets/OneStarMaker/Tests/` の file は無い。base と T で `unity/Assets/OneStarMaker/Scripts` は同じなので、T は移す前の製品 code で走った。T から H までには、取り込んだ `develop` の SampleGame の差分も在る。
+- 機械検査: `contract-audit` は違反なし、`docs-audit` はエラー 0 件・警告 9 件。
+- 受容した失敗: なし。判定必須のうち未実行: なし。検証の後に head が変わった場合の再利用: なし。
+- 未確認: 全回帰と Player・Play（計画が行わない範囲）。
+- 担当・モデル: 計画・実装・発見 C に関わっていない新しい文脈が、実行と判断を兼ねた。Claude Opus 5.6（Anthropic）。同じ系列なので、共通の盲点がありうる。発見 C の所見は読んだが、判定は自分の run と差分の読みに基づく。
 
 ### 全回帰ゲート
 
