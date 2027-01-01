@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 計画 1・2 の結果で書き直した版。**owner が 2026-12-31 に UI-SP-3a の着手を承認した。** 3a の run の前の固定は `c6fe7f76`。**UI-SP-3a は完了した（§7）。owner が 2027-01-01 に UI-SP-3b の着手を承認した。** 3b の run の前の固定は `10a7e055`。**UI-SP-3b の実行と観測は終わった（§7.5）。残りは HC-3。**
+- status: 計画 1・2 の結果で書き直した版。**owner が 2026-12-31 に UI-SP-3a の着手を承認した。** 3a の run の前の固定は `c6fe7f76`。**UI-SP-3a は完了した（§7）。owner が 2027-01-01 に UI-SP-3b の着手を承認した。** 3b の run の前の固定は `10a7e055`。**UI-SP-3b の実行と観測は終わり（§7.5）、HC-3 の返事を受けた（§7.6）。**
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。「計画 n §m」は、地図 §0 の表に在る各計画の文書の節を指す。
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。engine の source は UnityCsReference `6000.6.9f1` の `Modules/UIElements/Core/` を `UITK/` と書く。
 - スライス: UI-SP-3a、UI-SP-3b
@@ -15,7 +15,7 @@
 - harvest to: 結果は、地図 §7.1 の答えの材料になる。確定した規約（動的な要素の配線、要素ごとの Behaviour の置き場）は Architecture の 06 章へ（地図 §0）。その後に本書を `git rm` する。
 - 文書にモデル・製品の担当割当を書かない。
 - 引継ぎ票:
-  - 次の Phase・役割: owner。[手順書](UI_SYSTEM_SPIKE_3_HANDS_ON.md)に沿って HC-3（§6）を行う。
+  - 次の Phase・役割: PR の作成とマージの判断（owner）。
   - 読む範囲: `AGENTS.md`、osm-workflow の Phase B・動作確認の指定文書、osm-unity-editor、Harness README の停止規則、本文の全部、地図 §4・§6・§7.3〜§7.6、計画 1 §3.4・§3.5、計画 2 §2.2・§6。
   - 必要な権限: Unity Editor に届く環境。
   - 停止規則: §3.3 と、地図 §6.3 の G-1〜G-9。
@@ -357,3 +357,8 @@ owner が Editor で、次を自分の手で行う。3a の後の報告は、3b 
 | N-14 | 既定の Inspector で、演出の種類を選べない（確認した） | 別の種類の asset を担当が用意し、欄で差し替える | 2 か 4 | — |
 | N-17 | `FlashBehavior` が、配置の前の要素の色を「元の色」として控える | `ItemRow.PlayDecided` の条件 1 つ | 3 | — |
 | N-18 | `BindTransition` は、値の向きで Behaviour を変えられず、最初の状態を演出なしで見せられない | `ItemRow.ShowSelected` と、`ItemRowEffects` の `EndOf`（計 約 35 行） | 2 か 4 | — |
+
+### 7.6 HC-3 の返事（owner、2027-01-01）
+
+- **「良い」。** 残す code は `develop` に残してよい（地図 §7.6 の「整理して入れる」）。確認用の 3 つのボタンと `ItemDecideShakeEffect` も残す。末尾に足した行が見える範囲の下に入る動きも、今のままにする。
+- **返事に無かった事:** 人の手の Tab の結果（Q3 の Tab は判定不能のまま）、gamepad、制作の負担の時間と迷った所（H-11 の材料）、Live Reload を menu から切れたか。
