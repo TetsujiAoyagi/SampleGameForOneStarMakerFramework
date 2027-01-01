@@ -5,11 +5,11 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 2 を凍結済み。次は Phase B）
+- status: `B`（実装済み。次は発見 C）
 - branch: `claude/osm-refactor-r1-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §2（R1）と §6
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
-- implementation head commit: 未固定
+- implementation head commit: `93c198c136d24df030eb2e3faf020f121d1c6a17`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `ff17e562e3be023279d00f97fdbb903a28cc316d`）。根拠: PR #421 の再レビューが「凍結を止める新たな指摘はありません」とした後、owner が主担当の会話で「外部レビューきて指摘無し」「Develop更新されたから取り込んで そのあと凍結しよ」と指示した。§4 の、B で filter を T と H に 1 回ずつ流す事（経路と対象の集合）も含む
 - risk: `normal`。公開 API、asmdef、所有者・寿命、並行処理、保存形式を変えない。同じ assembly の中で判定の置き場所を移すだけである。
 - owner: root
@@ -20,7 +20,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は Phase B（実装）。作業は §4 の順（commit T → commit H → 監査）と、PR #421 への push。その次は発見 C（動作確認は対象なし、独立レビューは省略）。読む範囲は既定どおり §0〜§5。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2 と §4 の「Phase A へ戻す条件」。引き渡さないものは無い。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC6 と §3 の責務マップに照合すること。その後の判定 C で、T と H に §5 の filter を 1 回ずつ流す。T と H の SHA と、filter に入る既知の非決定のテスト 1 件は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -261,7 +261,31 @@ Phase A へ戻す条件:
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装: 公開してよい条件と拒否の文を `ContentPublishPolicy` に、2 本の報告を読む順序を `ContentPublishReports` に置き、両入口と `Reject` がそれを呼ぶ形にした。3 file のコメントと 18 章の文を直した。公開 API、asmdef、報告と manifest の形は変えていない。
+- T（テストだけの commit）: `2e27ffb3d4030c271fe1668a173703ba4e6052d6`
+- H（implementation head）: `93c198c136d24df030eb2e3faf020f121d1c6a17`
+- T から H までの差分に、AC6 の照合対象の file は無い。
+
+| run（§5 の filter、描画なし） | 結果 |
+|---|---|
+| T の 1 回目 | 137 件中 136 件が Passed、1 件が Failed（下の既知の 1 件） |
+| T の 2 回目 | 137 件が Passed。step は `passed`、exit 0 |
+| H の 1 回目 | 137 件中 136 件が Passed、1 件が Failed（同じ 1 件、同じ文） |
+| H の 2 回目 | 137 件が Passed。step は `passed`、exit 0 |
+
+- 6 つの class の件数は T と H で同じ（`BuildContentFullModeTests` 25、`ContentPublishConditionTests` 62、`ContentPurposeIndexPublishTests` 6、`SourceClosurePublishTests` 8、`BuildContentUnitsTests` 12、`ContentUnitReleaseTests` 24）。完全名の集合も同じ。1 回の所要は 1〜3 分だった。
+- **既知の非決定のテスト:** 落ちたのは `SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning` で、原因は [Play の Content 解決の program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の U11 (am) に記録済みである。他の process が staging の file を開いた瞬間に移動が重なると、`ContentStagingMove` が移し直して log を 1 行出し、このテストの `LogAssert.NoUnexpectedReceived()` がそれを拾う。出た log は build の移動の物で、R1 が変えた code を通らない。製品の code を変える前の T でも落ちた。このテストの file は AC6 の照合対象なので直していない。判定の run でも出うる。
+- 構文の壊れた JSON（`{ malformed`）で観測した例外: `System.ArgumentException`、文は `JSON parse error: Missing a name for object member.`。両方の報告と両入口で同じだった。
+- HANDOFF との差（B 適応。条件も責務の配置も変えない）:
+  - §5 の表に無いテスト `Publish_RewrittenButUnchangedReports_Publishes`（2 入口）を足した。§4 の「成功の例を同じ道具で通す」を 1 つの名前で示すため。
+  - `docs/README.md` の「実装は未着手」を外した。事実でなくなるため。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 7 件（既存の作業文書）。
+- 未実行: 判定 C の run、全回帰（流さない計画）、実の Content Directory build・Player・Play（行わない計画）。
+- Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。A の主担当と同じ系列なので、共通の盲点がありうる。
+
+### 動作確認
+
+対象なし（§5）。
 
 ## 7. Phase C
 
