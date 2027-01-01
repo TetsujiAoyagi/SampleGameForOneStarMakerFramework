@@ -11,6 +11,7 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
+- R1 の個別計画は [CONTENT_PUBLISH_POLICY.md](CONTENT_PUBLISH_POLICY.md)（2027-01-01 に作成。状態は同書 §0）。R2 は未着手。
 - 次の担当は Phase A の計画担当。本書全体と R1 の両方の公開入口を読み、最新の `develop` で §2 の対照表を照合する。現行の挙動を固定するテストの追加を先に見込んで個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
