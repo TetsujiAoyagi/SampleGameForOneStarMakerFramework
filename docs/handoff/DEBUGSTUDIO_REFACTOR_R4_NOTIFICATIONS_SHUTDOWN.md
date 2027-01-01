@@ -3,21 +3,21 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A（A3 統合案、revision 3、外部計画レビュー第 1 巡を反映、未凍結）
+- status: A（A3 凍結済み、revision 4、Phase B 引渡し待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
-- implementation base commit: `8408aa08f8984c2a7fcadfa0336bad1c91c95731`（A3 統合時の `develop`）
+- implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2027-01-01、owner（依頼者）が「それ終わったら凍結しよ、develop進んでたら取り込んで」と指示した。第 2 巡の対応後、同日 `develop` が上記 base と一致することを確認し、revision 4 を凍結。
 - risk: high（受信と並行するリセット・終了、保存購読と transport の寿命）
 - owner: root（依頼者）
 - created: 2027-01-01
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) の「起動と終了」「受信、CLI、自動保存」、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 の後続への入力
-- Phase A snapshot: tracked HANDOFF を固定入力にする。Git 外の必須補助ファイルは現時点でなし。
+- Phase A snapshot: 凍結 commit の本 HANDOFF を Phase B・C・C′ の固定入力とする。Git 外の必須補助ファイルはなし。
 - Phase B result snapshot: 発見 C と独立レビューへ案内、未生成
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は Phase A の外部計画レビュー第 2 巡。第 1 巡の指摘への対応と revision 3 の差分を確認する。統合担当が所見の採否、Windows 担当と検証・証拠経路、owner の凍結判断を確認して記録する。
+- 引継ぎ票: 次は Phase B 実装担当（Cloud Linux）。引き継ぐ SHA、HEAD、PR #426 の状態ブロックと本票を照合し、§1〜§5 を正として実装する。新しい公開 API、依存、所有・寿命、受け入れ条件が必要なら Phase A に返す。Cloud では Windows 実行結果を認定せず、§5 の Windows 実行担当に必要な入力と未実行事項を引き継ぐ。次の出口は動作確認。
 - Workflow task: `ds-r4-notifications-shutdown`。Cloud Linux の開始は `store-root-unavailable`。対応済み Windows 環境で task を開始し、証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -51,7 +51,7 @@
 | AC1 / I1・S1 | Dispatcher の表示処理をテスト信号で保留したまま、Log・Telemetry の受理と保存、既存 CLI 応答、同じ設定での自動再待受・新接続・Welcome 属性の反映が進む。UI 解除後だけ進んだ場合は不合格。 |
 | AC2 / I1・S1 | Telemetry の Store 通知経由と SessionService の通知経由で、別々に実際の表示処理から例外を起こす。Log と Telemetry の自動保存、後続の表示と処理、CLI / 再接続、Dispatcher の生存を確認。例外後にその表示への次の更新も試行する。 |
 | AC3 / I2・S1 | 旧通信から未受理の callback と、既に WPF に投入した旧表示を止め、リセット／新接続後に放す。旧入力による Store 更新・新たな保存と、旧仕事の画面更新は起きず、既に受理した旧記録は保存される。旧試行の終端通知または Hello 完了が新試行の Welcome の後に復帰しても、新試行の接続・交渉・CLI に反映しない。現試行で Welcome または接続の終端が Hello の完了通知より先に処理された場合も、確定した状態を巻き戻さない。接続直後の切断で同じ試行の終端を先に確定した場合、後着の `Connected` は state、購読先、表示に適用されず、手動待受を再開できる。VM 解放後の callback も画面更新ゼロ。新接続が Log を送らない場合も、リセット前の保持 Log が再表示される。Log・Telemetry・Commands の保持内順序と Session の履歴・最新の接続表示を照合する。 |
-| AC4 / I3・S2 | 通常 Close を CLI の送信開始（保留登録の通知付近）と、送信中の取消し（失敗通知付近）に別々に重ねる。開始済み要求は既存の完了・取消し経路で収束、decode 済みで受理前の CLI 要求を締切後に解放しても、command・inspect の送信に入らない。Commands と Hierarchy の Inspector 要求からの GUI 送信を別々に保留して Close を重ね、送信終了を待つ前に取消しを観測する。取消しに応じる送信は終端まで確認する。応じない送信を作る試行では、上限後の socket 中断、保存と残りの解放、Close と呼出元の操作完了を送信の保留解除より先に観測する。解除後の遅い完了に Store・UI への副作用がなく、transport が自分の残資源を一度だけ解放することを確かめる。連続 Close は一つの終了に合流し、STA 外から Close・CLI の終了を観測する。 |
+| AC4 / I3・S2 | 通常 Close を CLI の送信開始（保留登録の通知付近）と、送信中の取消し（送信の失敗を捕捉し、`CommandStore.MarkDispatchFailed` の適用を決める直前）に別々に重ねる。後者は Close の締切後にその処理を解放し、CLI が終わり、対象要求の失敗が CommandStore・UI に反映されないことを確認する。開始済み要求は既存の完了・取消し経路で収束し、decode 済みで受理前の CLI 要求を締切後に解放しても、command・inspect の送信に入らない。Commands と Hierarchy の Inspector 要求からの GUI 送信を別々に保留して Close を重ね、送信終了を待つ前に取消しを観測する。取消しに応じる送信は終端まで確認する。応じない送信を作る試行では、上限後の socket 中断、保存と残りの解放、Close と呼出元の操作完了を送信の保留解除より先に観測する。解除後の遅い完了に Store・UI への副作用がなく、transport が自分の残資源を一度だけ解放することを確かめる。連続 Close は一つの終了に合流し、STA 外から Close・CLI の終了を観測する。 |
 | AC5 / I3・S2 | Log と Telemetry を流す中で Close。締切を最初に受理した Close が受信許可を閉じた時点とする。製品の受理点で、保存キューから独立に識別子を確認する。Log と Telemetry を別々の試行で対象にし、対象種の 1 件を受理後・enqueue 前に止め、他方の種は事前に受理しておく。Close の締切を通し、transport の停止待ちの開始信号を受けて注入時計を進める。3 秒の待機の打ち切りを示す信号を観測してから配送を解放する。解放前に保存購読がまだ有効で、writer も Close も完了していないことを確認する。別試行では実 transport が入力を decode した後、受理直前で止める。Close の締切の後に解放し、受理口による拒否を観測する。両 NDJSON を終了後に再読し、受理集合の各 ID が 1 回、受理順の種別内列が一致し、拒否 ID は 0 回。受理済み配送が enqueue まで返ってから保存購読を外し、writer の drain を確認してから Close を完了する。CLI と受信ループの実終端も確認する。transport の待機打ち切り、配送の完了、writer の完了は別々の観測点で判定する。 |
 | AC6 / I3・S2 | `--listen` の再待受、待受開始前または socket 取得後・loop 登録前の接続処理に Close を重ね、終了中に新規待受や Hello を開始せず、受理集合と終端を AC5 と同じ条件で確認する。送信中の Hello が取消しに応じない場合も、上位の接続試行と自動待受の停止が raw I/O の保留解除より先に完了する。別の検査では通常 Close でレイアウトのシリアライズを失敗させ、保存・通信・全 VM の解放を試みて Close が完了する。writer の書き込み失敗を注入した場合は、保存不能を既存の診断出力に残し、残りの解放を試みる。手動と `--listen` を別々のホストで起動し、受理後かつ enqueue 前の記録を残して実際の `Application.Shutdown()` を STA から呼ぶ。強制 Close の `OnClosed` が入ったまま保存を待つことを STA 外で観測し、STA 外から配送を解放する。レイアウト保存と cleanup が各 1 回、受理済み Log・Telemetry がファイルに各 1 回、後始末の完了後に `OnClosed` と Dispatcher が終了することを確認する。 |
 | AC7 / S3 | 同じ 6 ID と配置・テンプレート、手動起動と `--listen`、CLI の応答、NDJSON の主要欄と Welcome 属性を既存検査で確かめる。プロトコル、保持容量、プロジェクト依存、Unity、XML の復元ルールは基準版との差分照合で確認する。 |
@@ -89,7 +89,7 @@
 1. 表示通知は Store、SessionService、AutoListenService の購読側から、同一 STA でも必ず非同期で出す。購読先ごとに投入・描画失敗を隔離。受信 thread で WPF の処理をしない。LogViewer・Telemetry・Hierarchy・Inspector・Commands の最新表示は、現世代 Store から読む更新合図にまとめる。Log・Telemetry・Commands は既存の Store が持つ履歴を既存順で読む。Session の activity は発生時の値を文字列として写し、同世代の発生順を保つ FIFO で扱う。保留中の activity は直近 200 件を残す。再接続時は旧世代の未表示分を捨て、表示済みの分と新世代の分に既存の新しい順・上限 200 件を適用する。保存の受理集合は表示の間引きに依存させない。接続・能力の現在表示は新しい状態が古い結果で戻らないようにする。UI へ元 envelope や可変配列をそのまま渡さない。
 2. 旧試行の identity は receive loop を作る所で捕捉する。再接続は旧試行を失効→受理済み配送の drain→表示の世代切替→Store の reset→新試行開始。世代は callback 実行時に取り直さない。Connected・Faulted・Disconnected、遅い Hello 完了にも起点の試行を付ける。現試行の判定と state・交渉への適用を直列化し、現試行の終端通知を一度だけ順に届ける。終端確定を主状態と同じ同期区間で扱い、同じ試行でも後着の `Connected` は適用しない。CLI や AutoListen にも旧試行の状態を通知しない。Hello の完了・失敗は、同じ試行で結果待ちの間だけ適用する。Welcome の確定と接続の終端はその適用権を失効させる。表示開始の判定は失効と同じ順序で確定し、描画はその同期区間の外で行う。reset 後に旧世代から新たな描画を開始しない。複数段の UI 反映は次の変更に入る前も失効を確認する。LogStore は再接続で保持を維持するため、新世代で一度再読を要求し、次の Log を待たずに表示する。解除は失効を先に立て、購読解除と積み残しの破棄を続ける。
 3. 最初の Close の STA 呼び出し中に、受信・接続開始・CLI・GUI 送信の許可を同じ締切で閉じる。再入し得る処理より先に共有の終了完了を公開する。接続試行の許可時点で取消しと完了の待ち先を登録する。待受・reset・Hello の各段は、現試行かつ受付中であることの判定と開始の確定を同じ同期区間で行う。
-   - 通信の停止では GUI と CLI の送信に試行の取消しを結び付ける。停止は `_gate` や送信枠の待機より先に取消しを要求する。期限の開始は socket I/O や取消しコールバックの完了を待たない。GUI・CLI・Hello の呼出元の待機は試行の取消しで終了できるようにし、その後も継続中の socket task は transport 側で追う。Commands と Inspector は要求状態を作る前に受理を確認し、終了済み試行の結果を Store・VM へ適用しない。送信の直列化は試行ごとに維持し、状態と所有権のロックを socket I/O の await に持ち越さない。先に送信が止まれば通常の socket close を試みる。既存の停止待ち上限 3 秒で I/O の実終端が来なければ socket を中断し、未完了の操作を既存の診断へ記録する。実終端まで transport が試行固有の資源と task を保持し、遅い完了は試行固有の資源の解放に限る。終了済みの App の Store、購読、保存、Dispatcher に戻る経路を閉じる。App の残りの解放はこの I/O の終端を待たずに進める。
+   - 通信の停止では GUI と CLI の送信に試行の取消しを結び付ける。停止は `_gate` や送信枠の待機より先に取消しを要求する。期限の開始は socket I/O や取消しコールバックの完了を待たない。GUI・CLI・Hello の呼出元の待機は試行の取消しで終了できるようにし、その後も継続中の socket task は transport 側で追う。Commands と Inspector は要求状態を作る前に受理を確認する。CLI と GUI で共有する `TransportCommandSender` では、失敗を捕捉した後の `MarkDispatchFailed` も試行と締切の順序に従う。締切が先なら、CLI の完了・取消しを返し、失敗を Store・UI に適用しない。締切前に確定した失敗は現行の経路で反映する。送信の直列化は試行ごとに維持し、状態と所有権のロックを socket I/O の await に持ち越さない。先に送信が止まれば通常の socket close を試みる。既存の停止待ち上限 3 秒で I/O の実終端が来なければ socket を中断し、未完了の操作を既存の診断へ記録する。実終端まで transport が試行固有の資源と task を保持し、遅い完了は試行固有の資源の解放に限る。終了済みの App の Store、購読、保存、Dispatcher に戻る経路を閉じる。App の残りの解放はこの I/O の終端を待たずに進める。
    - 記録は、受信 callback が試行の一致と締切前であることを原子的に確認して in-flight に入った時に受理する。保存対象の ID はここで観測する。受理済み配送が Store 更新から既存の router イベントと enqueue までを終えた後に保存購読を外し、writer の Dispose を待つ。socket I/O の中断や期限到達から配送完了を推定しない。受理後の配送には socket I/O や STA を待つ処理を置かない。
 4. 手動と自動待受の両方で終了処理を共有する。
    - `OnClosing` の同期部分で締切と完了の公開、レイアウト保存、表示通知の失効と STA が必要な解放を一度済ませる。Commands の `DispatcherTimer` もここで止める。Commands と Session の `AsyncRelayCommand` は寿命付き操作の開始を担当し、WPF のコマンド継続に socket 操作の完了を待たせない。VM が実行中状態を管理し、終了後の操作完了や `CanExecuteChanged` の表示通知を失効させる。その後の再待受停止・CLI/transport 停止・受理済み配送の待機・writer と所有物の解放は STA のポンプ、Dispatcher への投入、UI コンテキストに戻る継続を必要とせずに完了する。通常の Close は取り消してこの完了後に閉じ直す。閉じ直しの Dispatcher 処理は共有完了の外に置く。
@@ -112,7 +112,7 @@
 | AC6 | `ShutdownOverlapTests.AutoListenClosePreventsRestartAndDrains`（再待受・接続準備、Hello の取消しと socket の実終端の分離、受信 drain の各 case）、`ShutdownOverlapTests.LayoutSaveFailureDoesNotSkipCleanup`、`ShutdownOverlapTests.PersistenceFailureIsReportedAndRemainingCleanupRuns`、`ShutdownOverlapTests.ApplicationShutdownDrainsManualWindow`、`ShutdownOverlapTests.ApplicationShutdownDrainsAutoListenWindow` |
 | AC7 | `ShellCompositionTests.AppCompositionRoot_既定でServerSessionTransportを組み込む` と `ShellLayoutPersistenceTests`・`DebugStudioServerSessionTransportTests`・`AutoListenTests`・`CliReadServiceTests`・`CliControlLifetimeTests`・`CliControlPlaneRoundtripTests`・`ServerInversionVerticalSliceTests`・`TelemetrySessionIntegrationTests`・`LogPersistenceServiceTests`・`TelemetryPersistenceServiceTests`・`ControlLifetimeTests`・`CapabilityStateStoreTests`・LogViewer/Telemetry/Commands の既存ケースを含む App.Tests 全件。CLI と Hello/Welcome の実 listener、表示と既存テストの同居を確認する。差分で project/Unity/protocol の変化を検査 |
 
-- Windows 検証経路: [DS-R3](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420) と同じ対応済み Windows x64、.NET 8 / Windows Desktop Runtime 8 の担当が、clean checkout で実行する。基準版の DebugStudio、protocol、Windows CI の対象定義は DS-R3 マージ head と差分がない。同じ入力で Windows の Restore and test ステップが成功済み。凍結前には担当の割当、`dotnet --list-runtimes`、既存 STA 合成・loopback・隔離出力先と、§5 の stage / fetch の利用可否を確認する。今回の担当・Windows のローカル疎通は未確認。新しい競合試験の初回は候補 head の検証で行う。 [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53089460303/job/164397374692)
+- Windows 検証経路: [DS-R3](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420) と同じ対応済み Windows x64、.NET 8 / Windows Desktop Runtime 8 の担当が、clean checkout で実行する。基準版と DS-R3 のマージ head の間で DebugStudio、プロトコル生成と定義、Windows CI の対象定義、Workflow と Artifact Storage の入口に差分がない。基準版の既存 STA 合成・loopback は同じ入力の Windows CI と DS-R3 のローカル判定の実績を採る。ローカル stage / fetch は DS-R1・R3 の引渡し経路を再利用する。本タスクでの Windows 再実行と evidence の配送は未実施。Cloud の B とは別に動作確認・T1 の Windows 実行担当を置き、判定 C は B から独立した Windows セッション、C′ は同じホストの別セッションに割り当てる。Windows の実行担当は初回着手時に `dotnet --list-runtimes`、隔離出力先、task の開始と既存 stage / fetch の利用可否を確認する。不成立なら担当が経路を整備し、正式な判定は実行・引渡し確認まで保留する。新規の競合試験は候補 head で検証する。 [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53089460303/job/164397374692) · [DS-R3 のローカル判定と監査](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69c40f38528d32b8bcd97f90a6c1504b3d68f4cf/docs/handoff/DEBUGSTUDIO_REFACTOR_R3.md#7-phase-c) · [DS-R1 の引渡し実績](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e25c850cc3f56af3ab270471e410c2809302719b/docs/handoff/DEBUGSTUDIO_REFACTOR_R1.md#8-phase-c-と-phase-d)
 - 動作確認: B 後に実行担当が Windows で製品を通常起動し待受開始→Close、`--listen` 起動→Close を各 1 回。通常の構成と終了ログを残す。競合と正確な集合は判定 C の限定 run で取得する。
 - 判定 C の限定 run: Windows の `tools/DebugStudio` で、候補 head の App.Tests を `--list-tests` で列挙し、既存ケースと上表の新規ケースを照合する。同じ head で App.Tests 全件を filter なしで 1 回実行する。新しい共有 App/STA fixture と既存ケースが同じ testhost で動くことを確認する。各実行の出力は空の専用ディレクトリへ保存する。
 
@@ -120,11 +120,11 @@
   dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --logger 'trx;LogFileName=app.trx' --logger 'console;verbosity=normal' --results-directory $resultsDir --blame --blame-hang-timeout 120s --blame-hang-dump-type none
   ```
 
-- 競合の制御: 試行の開始・解除はシグナルで制御する。STA 外で最初の Close の受理から cleanup・Window の終端までを 30 秒で監視し、I/O の停止期限は時計を注入して進める。固有ポート・空の保存先を使用し、実 Unity や既存データを使わない。強制 Close の 2 ケースは、それぞれが子プロセスで同じ App.Tests の自身の完全名だけを指定して起動する。子の実行モードを明示して再起動を防ぎ、`Application.Shutdown()` から Dispatcher 終了まで実行する。親は子の終了コード 0、終端の観測、TRX と NDJSON を確認し、専用の生出力を保全する。子の fixture は停止済みの Dispatcher を再度操作せず、実終端の確認だけ行う。子のハング打ち切りは不合格とする。
-- App.Tests の合格: 同じ実行の TRX に列挙した全ケースが過不足・重複なく揃い、全件 `Passed`。子の 2 ケースを含む AC の観測と、共有 fixture の Dispatcher 終了も確認する。fixture の終端は `Dispatcher.Run()` からの復帰と STA スレッドの終了を STA 外で確認してから、実行を識別できる印を生ログへ残す。Windows の既知の testhost 終了ハングによる非ゼロ終了は、これらの条件に加え、同じ実行の生ログに VSTest Blame の設定時間に対応する inactivity の行と `All tests finished running` の両方があり、全件完了後の testhost 停止だけが原因と確認できた場合に限り採用する。この停止に伴う crash/abort 表示は同じ停止の報告として扱い、別のクラッシュやランナーエラーは例外の対象外。AC の実行中のタイムアウトは NO-GO、証拠不足や停止原因が不明な場合は判定保留。 [DS-R3 の判定規則](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69c40f38528d32b8bcd97f90a6c1504b3d68f4cf/docs/handoff/DEBUGSTUDIO_REFACTOR_R3.md#5-テストとレビュー計画)
+- 競合の制御: 試行の開始・解除はシグナルで制御する。STA 外で最初の Close の受理から cleanup・Window の終端までを 30 秒で監視し、I/O の停止期限は時計を注入して進める。固有ポート・空の保存先を使用し、実 Unity や既存データを使わない。強制 Close の 2 ケースは、それぞれが子プロセスで同じ App.Tests の自身の完全名だけを指定して起動する。子はビルド済みの App.Tests DLL を `dotnet vstest` に渡し、完全名で 1 ケースだけ選ぶ。子の実行モードを明示して再起動を防ぐ。親の fixture は `Dispatcher.Run()` と明示的な終了を使い、子は製品の入口と同じ `Application.Run()` で開始する。子は `Application.Shutdown()` から `Application.Run()` の復帰と STA スレッドの終了を確認し、停止済み Dispatcher を再度操作しない。終了を STA 外で確認してから生ログに印を残す。子の TRX・診断・NDJSON・生出力は各ケース専用で、CI が集計する `TestResults` ツリーの外に保全する。子の Blame の inactivity は 45 秒とし、親は各子を 75 秒以内で監視する。親の 120 秒の Blame より先に、子の実行結果とログを確定する。
+- App.Tests の合格: 同じ実行の TRX に列挙した全ケースが過不足・重複なく揃い、全件 `Passed`。子の 2 ケースを含む AC の観測と、共有 fixture の Dispatcher 終了も確認する。fixture の終端は `Dispatcher.Run()` からの復帰と STA スレッドの終了を STA 外で確認してから、実行を識別できる印を生ログへ残す。親・子とも通常は終了コード 0 を確認する。子では指定した 1 ケースの TRX `Passed`、STA 終了の印、AC6 の観測と NDJSON も個別に照合する。Windows の既知の testhost 終了ハングによる非ゼロ終了は親・子それぞれに同じ条件を適用する。同じプロセスの全予定ケースの合格と終了観測に加え、同じ実行の生ログに VSTest Blame の設定時間に対応する inactivity の行と `All tests finished running` の両方があり、全件完了後の testhost 停止だけが原因と確認できた場合に限り採用する。この停止に伴う crash/abort 表示は同じ停止の報告として扱い、別のクラッシュやランナーエラーは例外の対象外。AC の実行中のタイムアウトは NO-GO。親の監視による子の打ち切りや、終了ハングの原因が不明な場合は、原本を残して判定保留とする。親の TRX に子のケースの失敗が出ても、子の AC 不成立と実行基盤の不成立を子の原本で区別する。 [DS-R3 の判定規則](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69c40f38528d32b8bcd97f90a6c1504b3d68f4cf/docs/handoff/DEBUGSTUDIO_REFACTOR_R3.md#5-テストとレビュー計画)
 - 再取得: 合格した実行は取り直さない。判定保留は原本を先に調べ、環境側の原因を特定して除去した場合だけ同じ head で 1 回取り直す。実装の失敗は B へ差し戻す。
 - 出所: AC1〜AC7 は独立した Windows 実行。既存 Windows CI は通常の統合チェック。現行 workflow は通常成功時の TRX を配布せず、CI 緑で Windows の締切・NDJSON を代替できない。
-- 証拠: 実行担当が対象 base/head、SDK/Runtime、ケースとコマンド、TRX、親・子の stdout/stderr・終了コード、fixture の Dispatcher 終了と Blame の診断、発生順とタイムアウトの有無、テストで採った受理/拒否 ID・保存前後の NDJSON を保全する。判断担当は、テスト送信側の固有 ID と保存独立の受理観測から集合を導き、終了後にファイルの原本を手で照合する。AC5/AC6 の手順は各入力種別で締切前の sentinel と締切後の sentinel を置き、比較可能な小さい集合を使う。判定 C 専用の照合 script・合成期待値ファイルは用いない。独立した実行の後、Windows で Workflow task を開始済みと確認し、既存 Artifact Storage に stage。同一 Windows ホストの C / C′ が別セッションで fetch し、版・hash・必須内容の閲覧を確認する。計画はこの受渡し経路を凍結前に確認する。
+- 証拠: 実行担当が対象 base/head、SDK/Runtime、ケースとコマンド、TRX、親・子の stdout/stderr・終了コード、fixture の Dispatcher 終了と Blame の診断、発生順とタイムアウトの有無、テストで採った受理/拒否 ID・保存前後の NDJSON を保全する。判断担当は、テスト送信側の固有 ID と保存独立の受理観測から集合を導き、終了後にファイルの原本を手で照合する。AC5/AC6 の手順は各入力種別で締切前の sentinel と締切後の sentinel を置き、比較可能な小さい集合を使う。判定 C 専用の照合 script・合成期待値ファイルは用いない。独立した実行の後、Windows で Workflow task を開始済みと確認し、既存 Artifact Storage に stage。同一 Windows ホストの C / C′ が別セッションで fetch し、版・hash・必須内容の閲覧を確認する。凍結前の経路確認は同じ仕組みの過去の引渡し実績を使う。本タスクの取得と独立した閲覧は判定 C と C′ の引渡し時に確認する。
 - 高コスト証拠: なし。Windows の STA と loopback の必須証拠は App.Tests 全件 1 回で取得する。列挙と全件実行は子 2 ケースおよび 120 秒の進捗監視を含め計 10 分を見込む。上の条件で再取得する場合は該当 run を最大 10 分追加する。超過を埋める反復は工程規則に従う。
 - 誤った実装の patch: なし。失敗例は受理締切・遅着・表示例外を直接テストする。
 - 全回帰ゲート: 流さない。
@@ -163,7 +163,19 @@
 | App.Tests 全件を 1 回で実行し、共有 fixture の listener を並列化しない | 採用。CLI/Hello の実 listener と既存の表示の回帰、共有 App の同居を同じ testhost で検査する。強制終了の 2 ケースには App の終端が必要なので、既存 App.Tests 内の子プロセスに限って分ける。 [提案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426#discussion_r5114812009) |
 | 同一試行で終端後に届く `Connected` が状態を巻き戻す | 採用。AC3 と §4 に終端後の適用拒否を明記し、接続直後の切断から手動待受を再開できることを観測する。 [提案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426#discussion_r5114812013) |
 
-目的・利用者とスライスの問いは同一のため、目的・A0 代替構成の再レビューは不要。終了の所有境界と検査経路を変えたため、A2 のアーキテクチャ担当が revision 3 の固定 copy（SHA-256 `3eb7cb535a6fa233f9b9ff8b32e57339ad29d7224602211cf1165028c356985f`）の該当差分を再確認した。指摘を採用し、GUI・CLI・Hello の呼出元が取消しで終われること、transport が socket task を別に所有すること、後着完了が Store・UI に反映されないことを §3・§4・AC4・AC6 に追記した。外部レビュー第 2 巡、Windows 担当と検証・証拠経路の確認、凍結判断を残す。
+目的・利用者とスライスの問いは同一のため、目的・A0 代替構成の再レビューは不要。終了の所有境界と検査経路を変えたため、A2 のアーキテクチャ担当が revision 3 の固定 copy（SHA-256 `3eb7cb535a6fa233f9b9ff8b32e57339ad29d7224602211cf1165028c356985f`）の該当差分を再確認した。指摘を採用し、GUI・CLI・Hello の呼出元が取消しで終われること、transport が socket task を別に所有すること、後着完了が Store・UI に反映されないことを §3・§4・AC4・AC6 に追記した。その後の第 2 巡で、修正した箇所の解消を確認した（§5.3）。
+
+### 5.3 外部計画レビュー第 2 巡と凍結前の照合
+
+対象は revision 3 の `1d5f1e2348a3988bb922cb1c2c34f242b2a77e5d`。第 1 巡の全 6 件の解消と、新規阻害なしを確認した。外部計画レビューは完了。修正は検査の起動・結果の読み方、および既存の終了境界に沿う CLI の観測点の明確化。 [第 2 巡レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426#pullrequestreview-6581338896)
+
+| 指摘 | 採否と反映先 |
+|---|---|
+| 子の Dispatcher の起動方法 | 採用。WPF 8.0.11 では `Application.Run()` の経路が Dispatcher の所有を設定する。子はこれを使い `Shutdown()` から実終端まで通す。 [提案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426#discussion_r5114883606) · [WPF 8.0.11 の実装](https://github.com/dotnet/wpf/blob/v8.0.11/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Application.cs#L2214) |
+| 子のテストホストと結果の保管 | 採用。子にも終了ハングの例外を全件完了後に限定して適用する。ビルド済み DLL を指定し、子の出力を CI 集計対象の外へ置く。親の監視が子の Blame より先に発火しないよう上限を決めた。 [提案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426#discussion_r5114883610) |
+| Close 後の CLI 送信失敗の扱い | 採用。送信失敗の捕捉後、Store への適用直前に止め、締切後に解放する。CLI が収束し、対象の失敗が Store・UI に反映されないことを確認する。 [提案](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426#discussion_r5114883613) |
+
+目的、不変条件、依存と所有境界は同じ。子について、第 1 巡で確定した既知の testhost 終了ハングの扱いを同じ条件で明記した。既存の A2 の観点を変える設計変更はなく、外部レビュー第 3 巡と A2 の再実施は要らないと判断した。凍結前に revision 3 の base `8408aa08` から `124b8d67` を取り込んだ。差分は Scene 定義の読み取り分離とそのテスト・文書（PR #424）。DebugStudio、プロトコル、Windows CI、証拠の保存経路、レビュー手順に差分はない。Windows の基準入力とローカル証拠経路は §5 の実績を照合した。今回の Windows 実行と evidence の取得を済ませた扱いにはしない。
 
 ## 6. 実装と動作確認
 
