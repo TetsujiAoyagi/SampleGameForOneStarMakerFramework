@@ -192,14 +192,19 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
 
     private async Task RunConnectAsync(string address)
     {
-        SessionReceiveAdmission.Attempt? attempt = null;
+        // 試行を始める前の入力エラーは、押した時点の試行（終わった前回の試行か null）に結び付ける。
+        // 表示までに次の試行が始まっていれば、現試行の表示を優先する。
+        var attempt = _sessionService.CaptureAttempt();
         string? error = null;
+        var inputError = false;
         try
         {
             if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeWs && uri.Scheme != Uri.UriSchemeWss))
             {
                 error = "Enter a valid ws:// or wss:// listen URI.";
+                inputError = true;
+                QueueActivity(static () => "[local] invalid listen URI");
                 return;
             }
 
@@ -222,7 +227,7 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
                 if (error != null && ReferenceEquals(attempt, _sessionService.CaptureAttempt()))
                 {
                     ConnectionDetail = error;
-                    if (valid()) QueueActivity(() => $"[connect-error] {error}");
+                    if (valid() && !inputError) QueueActivity(() => $"[connect-error] {error}");
                 }
                 if (valid()) ConnectCommand.RaiseCanExecuteChanged();
             });

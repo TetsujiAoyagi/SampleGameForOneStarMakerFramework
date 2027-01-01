@@ -18,8 +18,10 @@ internal sealed class UiNotificationSubscription : IDisposable
     private bool _scheduled;
     private bool _disposed;
 
+    // Below Input and Render: a redraw schedules the next one while messages keep arriving. At a higher
+    // priority that chain would hold back clicks, keys and painting for as long as the stream lasts.
     internal UiNotificationSubscription(Dispatcher dispatcher, int capacity = 1)
-        : this(work => dispatcher.BeginInvoke(DispatcherPriority.DataBind, work), capacity)
+        : this(work => dispatcher.BeginInvoke(DispatcherPriority.Background, work), capacity)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
     }
@@ -90,16 +92,27 @@ internal sealed class UiNotificationSubscription : IDisposable
 
     private void Deliver()
     {
+        // Draw everything that was waiting in one pass. Yielding between items would lay out the window once
+        // per item. Work posted meanwhile waits for the next pass, so a stream cannot extend this one.
+        int waiting;
+        lock (_gate) waiting = _pending.Count;
+        while (waiting-- > 0 && DeliverNext()) { }
+
+        lock (_gate)
+        {
+            _scheduled = false;
+            if (!_disposed && _pending.Count > 0) Schedule();
+        }
+    }
+
+    /// <returns>False when nothing is left to draw, or when the display failed and should yield to the others.</returns>
+    private bool DeliverNext()
+    {
         Action<Func<bool>> display;
         long generation;
         lock (_gate)
         {
-            if (_disposed || _pending.Count == 0)
-            {
-                _scheduled = false;
-                return;
-            }
-
+            if (_disposed || _pending.Count == 0) return false;
             display = _pending.Dequeue();
             generation = _generation;
         }
@@ -109,18 +122,12 @@ internal sealed class UiNotificationSubscription : IDisposable
         try
         {
             if (IsCurrent(generation)) display(() => IsCurrent(generation));
+            return true;
         }
         catch (Exception ex)
         {
             Trace.TraceError($"Applying a DebugStudio display update failed: {ex}");
-        }
-        finally
-        {
-            lock (_gate)
-            {
-                _scheduled = false;
-                if (!_disposed && _pending.Count > 0) Schedule();
-            }
+            return false;
         }
     }
 }

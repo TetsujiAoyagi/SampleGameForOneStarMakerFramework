@@ -44,21 +44,22 @@ public sealed class InspectorQueryService
         var attempt = _sessionService.CaptureAttempt();
         var ready = false;
         InspectorDocumentRecord? pending = null;
-        _sessionService.ApplyWhileCurrent(attempt, () =>
+        var connected = _sessionService.ApplyWhileCurrent(attempt, () =>
         {
             if (targetId <= 0)
             {
-                _inspectorStore.SetFaulted(targetId, targetName, targetTypeName, "A valid hierarchy node id is required.");
+                ShowUnavailable();
                 return;
             }
 
             _inspectorStore.BeginQuery(targetId, targetName, targetTypeName);
             pending = _inspectorStore.GetDocument();
             ready = _capabilityStateStore.Supports(DebugStudioCapability.InspectorQuery | DebugStudioCapability.InspectorDetail);
-            if (!ready)
-                _inspectorStore.SetUnsupported(targetId, targetName, targetTypeName,
-                    "Unity sender has not negotiated inspector query/detail yet.");
+            if (!ready) ShowUnavailable();
         });
+        // 切断後も Hierarchy は最後の一覧を残すので、別のノードを選べる。
+        // 前の対象の詳細を残さず、要求も Pending も作らずに新しい対象へ応答する。
+        if (!connected) _sessionService.ApplyWhileDisconnected(attempt, ShowUnavailable);
 
         if (!ready) return;
 
@@ -85,5 +86,14 @@ public sealed class InspectorQueryService
                 _sessionService.ApplyWhileCurrent(attempt, () => _inspectorStore.FailPending(ex.Message, pending));
         }
         finally { SendEnded?.Invoke(); }
+
+        void ShowUnavailable()
+        {
+            if (targetId <= 0)
+                _inspectorStore.SetFaulted(targetId, targetName, targetTypeName, "A valid hierarchy node id is required.");
+            else
+                _inspectorStore.SetUnsupported(targetId, targetName, targetTypeName,
+                    "Unity sender has not negotiated inspector query/detail yet.");
+        }
     }
 }

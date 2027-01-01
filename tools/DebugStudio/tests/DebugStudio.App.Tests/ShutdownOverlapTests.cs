@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.WebSockets;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
+using DebugStudio.App.Features.Shell;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;
@@ -18,8 +19,10 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     [InlineData("log")]
     [InlineData("telemetry")]
     [InlineData("before-admission")]
+    [InlineData("before-admission-telemetry")]
     public async Task ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry(string paused)
     {
+        var beforeAdmission = paused.StartsWith("before-admission", StringComparison.Ordinal);
         var clock = new ShutdownTestClock();
         var stopping = Signal();
         var timedOut = Signal();
@@ -34,7 +37,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             Listening = () => host.Listening.TrySetResult(),
             BeforeAdmission = message =>
             {
-                if (paused == "before-admission" && Id(message) == "cutoff-rejected") breakpoint.Hold();
+                if (beforeAdmission && Id(message) == "cutoff-rejected") breakpoint.Hold();
             },
             Accepted = message =>
             {
@@ -58,13 +61,14 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await TelemetryAsync(unity, "first-telemetry");
         if (paused == "log") await LogAsync(unity, "cutoff-accepted");
         else if (paused == "telemetry") await TelemetryAsync(unity, "cutoff-accepted");
-        else await LogAsync(unity, "cutoff-rejected");
+        else if (paused == "before-admission") await LogAsync(unity, "cutoff-rejected");
+        else await TelemetryAsync(unity, "cutoff-rejected");
         await breakpoint.Entered.WaitAsync(Limit);
 
         await window.CloseAsync();
         await window.Cutoff.Task.WaitAsync(Limit);
         await stopping.Task.WaitAsync(Limit);
-        if (paused != "before-admission")
+        if (!beforeAdmission)
         {
             clock.ReachDeadline();
             await timedOut.Task.WaitAsync(Limit);
@@ -76,7 +80,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         }
 
         breakpoint.Release();
-        if (paused == "before-admission") await rejected.Task.WaitAsync(Limit);
+        if (beforeAdmission) await rejected.Task.WaitAsync(Limit);
         await transportEnded.Task.WaitAsync(Limit);
         await window.Closed.WaitAsync(Limit);
         observations.Enqueue("writers and window completed");
@@ -90,7 +94,8 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             window.Saved("telemetry", "name"));
         Assert.Contains("first-log", accepted);
         Assert.Contains("first-telemetry", accepted);
-        if (paused != "before-admission") Assert.Contains("cutoff-accepted", accepted);
+        if (beforeAdmission) Assert.DoesNotContain("cutoff-rejected", accepted);
+        else Assert.Contains("cutoff-accepted", accepted);
     }
 
     [Theory]
@@ -168,6 +173,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         var callerEnded = Signal();
         var welcomed = Signal();
         var hierarchy = Signal();
+        var releases = 0;
         var target = inspector ? DebugSocketMessageType.InspectorQuery : DebugSocketMessageType.DebugCommand;
 
         await window.OpenAsync(false, host => host.Inputs(new()
@@ -175,7 +181,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             Listening = () => host.Listening.TrySetResult(),
             StopWaiting = () => stopWaiting.TrySetResult(),
             StopTimedOut = () => timedOut.TrySetResult(),
-            IoEnded = () => rawEnded.TrySetResult(),
+            IoEnded = () => { Interlocked.Increment(ref releases); rawEnded.TrySetResult(); },
             WrapSocket = socket => new ObservedSendSocket(socket, async (type, token) =>
             {
                 if (type != target) return;
@@ -212,6 +218,19 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             else vm.Commands.SendCommand.Execute(null);
         });
         await pause.Entered.WaitAsync(Limit);
+        await window.PumpAsync();
+        var inspectorStore = window.InspectorStore;
+        var commandStore = window.CommandStore;
+        var document = inspectorStore.GetDocument();
+        var entries = commandStore.GetSnapshot().Entries.ToArray();
+        if (inspector) Assert.Equal(InspectorDetailState.Pending, document!.State);
+        else Assert.Equal(CommandDispatchState.Pending, Assert.Single(entries).State);
+        var storeChanges = 0;
+        inspectorStore.Changed += _ => Interlocked.Increment(ref storeChanges);
+        commandStore.Changed += _ => Interlocked.Increment(ref storeChanges);
+        var shown = Array.Empty<string>();
+        await window.OnUiAsync(vm => shown = Display(vm));
+
         await window.CloseAsync();
         await cancelled.Task.WaitAsync(Limit);
         await callerEnded.Task.WaitAsync(Limit);
@@ -231,7 +250,21 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         }
         pause.Release();
         await rawEnded.Task.WaitAsync(Limit);
+        await window.PumpAsync();
         Assert.Equal(1, window.WriterCompletions);
+        // The cutoff fixes the request where it was. Neither its cancellation nor its late completion is applied.
+        Assert.Same(document, inspectorStore.GetDocument());
+        Assert.Equal(entries, commandStore.GetSnapshot().Entries);
+        Assert.Equal(0, storeChanges);
+        await window.OnUiAsync(vm => Assert.Equal(shown, Display(vm)));
+        Assert.Equal(1, releases);
+
+        static string[] Display(MainWindowViewModel vm) =>
+        [
+            vm.Inspector.TargetTitle, vm.Inspector.Summary, vm.Inspector.StatusMessage,
+            vm.Commands.LatestResult, vm.Commands.DispatchStatus, vm.Commands.TransportSummary, vm.Commands.LastRequestId,
+            .. vm.Commands.History.Select(entry => $"{entry.RequestId} {entry.State} {entry.Summary}"),
+        ];
     }
 
     [Theory]

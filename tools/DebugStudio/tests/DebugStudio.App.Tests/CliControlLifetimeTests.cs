@@ -129,7 +129,7 @@ public sealed class CliControlLifetimeTests
         }
     }
 
-    private sealed class ScriptedSocket : WebSocket
+    internal sealed class ScriptedSocket : WebSocket
     {
         private WebSocketState _state = WebSocketState.Open;
         public Queue<(byte[] Data, bool End, WebSocketMessageType Type)> Frames { get; } = new();

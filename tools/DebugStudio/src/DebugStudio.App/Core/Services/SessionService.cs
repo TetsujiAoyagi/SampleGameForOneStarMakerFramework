@@ -91,6 +91,21 @@ public sealed class SessionService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// 捕捉した試行が終わり、次の試行もまだ始まっていない間だけ適用する。
+    /// 切断中の GUI 操作に答えるための口で、終了の締切後と後続試行の開始後は適用しない。
+    /// </summary>
+    internal bool ApplyWhileDisconnected(SessionReceiveAdmission.Attempt? attempt, Action action)
+    {
+        lock (_admission.Gate)
+        {
+            if (_admission.IsClosed || _serverTransport == null ||
+                !ReferenceEquals(_admission.Current, attempt) || attempt is { IsRetired: false }) return false;
+            action();
+            return true;
+        }
+    }
+
     internal async Task StopForCloseAsync()
     {
         Task connecting;

@@ -350,14 +350,25 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         var terminal = Signal();
         var hierarchy = Signal();
         var ended = Signal();
+        var listeningAgain = Signal();
+        var detail = Signal();
+        var callersEnded = Signal();
+        var listens = 0;
+        var queries = 0;
+        var callers = 0;
         await window.OpenAsync(false, host => host.Inputs(new()
         {
-            Listening = () => host.Listening.TrySetResult(),
+            Listening = () =>
+            {
+                if (Interlocked.Increment(ref listens) == 1) host.Listening.TrySetResult();
+                else listeningAgain.TrySetResult();
+            },
             StopWaiting = () => waiting.TrySetResult(),
             IoEnded = () => ended.TrySetResult(),
             WrapSocket = socket => new ObservedSendSocket(socket, (type, _) =>
-                type == DebugSocketMessageType.InspectorQuery ? pause.HoldAsync() : Task.CompletedTask),
-        }, clock));
+                type == DebugSocketMessageType.InspectorQuery && Interlocked.Increment(ref queries) == 1
+                    ? pause.HoldAsync() : Task.CompletedTask),
+        }, clock, sendEnded: () => { if (Interlocked.Increment(ref callers) == 2) callersEnded.TrySetResult(); }));
         window.Session.HierarchySnapshotReceived += _ => hierarchy.TrySetResult();
         window.Session.ConnectionStateChanged += snapshot =>
         {
@@ -379,10 +390,187 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         await terminal.Task.WaitAsync(Limit);
         await window.PumpAsync();
         await window.OnUiAsync(vm => Assert.Contains("Faulted", vm.Inspector.Summary));
+
+        using var current = await window.AttachAsync(manual: true, "current", listeningAgain.Task);
+        var replaced = Signal();
+        window.Session.HierarchySnapshotReceived += _ => replaced.TrySetResult();
+        window.Session.InspectorDetailReceived += _ => detail.TrySetResult();
+        await SendAsync(current, DebugSocketMessageType.HierarchySnapshot,
+            new HierarchySnapshotEnvelopeV1 { Revision = 1, Nodes = new[] { new HierarchyNodeDtoV1 { NodeId = 43, Name = "other" } } });
+        await replaced.Task.WaitAsync(Limit);
+        await window.PumpAsync();
+        await window.OnUiAsync(vm => vm.Hierarchy.SelectedNode = Assert.Single(vm.Hierarchy.Nodes));
+        Assert.Equal(DebugSocketMessageType.InspectorQuery, (DebugSocketMessageType)(await ReceiveAsync(current)).MessageType);
+        await SendAsync(current, DebugSocketMessageType.InspectorDetail,
+            new InspectorDetailEnvelopeV1 { TargetId = 43, TargetName = "other", Revision = 1, State = InspectorDetailState.Ready });
+        await detail.Task.WaitAsync(Limit);
+        await window.PumpAsync();
+        var document = window.InspectorStore.GetDocument();
+        Assert.Equal(InspectorDetailState.Ready, document!.State);
+
+        Assert.False(ended.Task.IsCompleted);
         pause.Release();
         await ended.Task.WaitAsync(Limit);
+        await callersEnded.Task.WaitAsync(Limit);
         await window.PumpAsync();
-        await window.OnUiAsync(vm => Assert.Contains("Faulted", vm.Inspector.Summary));
+        Assert.Same(document, window.InspectorStore.GetDocument());
+        await window.OnUiAsync(vm =>
+        {
+            Assert.Equal(43, vm.Hierarchy.SelectedNode!.NodeId);
+            Assert.Contains("other", vm.Inspector.TargetTitle);
+            Assert.Contains("Ready", vm.Inspector.Summary);
+        });
+    }
+
+    [Fact]
+    public async Task SelectionAfterStopShowsUnsupportedWithoutSending()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        var hierarchy = Signal();
+        var detail = Signal();
+        var queries = 0;
+        await window.OpenAsync(false, host => host.Inputs(new()
+        {
+            Listening = () => host.Listening.TrySetResult(),
+            WrapSocket = socket => new ObservedSendSocket(socket, (type, _) =>
+            {
+                if (type == DebugSocketMessageType.InspectorQuery) Interlocked.Increment(ref queries);
+                return Task.CompletedTask;
+            }),
+        }));
+        window.Session.HierarchySnapshotReceived += _ => hierarchy.TrySetResult();
+        window.Session.InspectorDetailReceived += _ => detail.TrySetResult();
+        using var unity = await window.AttachAsync(manual: true);
+        await SendAsync(unity, DebugSocketMessageType.HierarchySnapshot, new HierarchySnapshotEnvelopeV1
+        {
+            Revision = 1,
+            Nodes = new[] { new HierarchyNodeDtoV1 { NodeId = 1, Name = "first" }, new HierarchyNodeDtoV1 { NodeId = 2, Name = "second" } },
+        });
+        await hierarchy.Task.WaitAsync(Limit);
+        await window.PumpAsync();
+        await window.OnUiAsync(vm => vm.Hierarchy.SelectedNode = vm.Hierarchy.Nodes.Single(node => node.NodeId == 1));
+        await ReceiveAsync(unity);
+        await SendAsync(unity, DebugSocketMessageType.InspectorDetail,
+            new InspectorDetailEnvelopeV1 { TargetId = 1, TargetName = "first", Revision = 1, State = InspectorDetailState.Ready });
+        await detail.Task.WaitAsync(Limit);
+        await window.Session.DisconnectAsync().WaitAsync(Limit);
+        await window.PumpAsync();
+        await window.OnUiAsync(vm => Assert.Contains("Ready", vm.Inspector.Summary));
+
+        var states = new ConcurrentQueue<InspectorDetailState>();
+        window.InspectorStore.Changed += snapshot => states.Enqueue(snapshot.DetailState);
+        await window.OnUiAsync(vm => vm.Hierarchy.SelectedNode = vm.Hierarchy.Nodes.Single(node => node.NodeId == 2));
+        await window.PumpAsync();
+        await window.OnUiAsync(vm =>
+        {
+            Assert.Contains("second", vm.Inspector.TargetTitle);
+            Assert.Contains("Unsupported", vm.Inspector.Summary);
+            Assert.Contains("not negotiated", vm.Inspector.StatusMessage);
+        });
+        Assert.Equal(new[] { InspectorDetailState.Unsupported }, states);
+        Assert.Equal(1, queries);
+
+        await window.CloseAsync();
+        await window.Closed.WaitAsync(Limit);
+        var document = window.InspectorStore.GetDocument();
+        await window.OnUiAsync(vm => vm.Hierarchy.SelectedNode = vm.Hierarchy.Nodes.Single(node => node.NodeId == 1));
+        Assert.Same(document, window.InspectorStore.GetDocument());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidListenAddressIsReportedAfterAnAttempt(bool autoListen)
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        await window.OpenAsync(autoListen);
+        using var unity = await window.AttachAsync(manual: !autoListen);
+        await window.PumpAsync();
+        var canConnect = Signal();
+        await window.OnUiAsync(vm =>
+        {
+            vm.Session.ConnectCommand.CanExecuteChanged += (_, _) =>
+            {
+                if (vm.Session.ConnectCommand.CanExecute(null)) canConnect.TrySetResult();
+            };
+            vm.Session.DisconnectCommand.Execute(null);
+        });
+        await canConnect.Task.WaitAsync(Limit);
+        await window.PumpAsync();
+        await window.OnUiAsync(vm =>
+        {
+            vm.Session.ServerUri = "http://not-a-websocket";
+            vm.Session.ConnectCommand.Execute(null);
+        });
+        await window.PumpAsync();
+        await window.OnUiAsync(vm =>
+        {
+            Assert.Equal("Enter a valid ws:// or wss:// listen URI.", vm.Session.ConnectionDetail);
+            Assert.Equal("[local] invalid listen URI", vm.Session.RecentActivity[0]);
+            Assert.Equal("Stopped", vm.Session.ConnectionState);
+            Assert.True(vm.Session.ConnectCommand.CanExecute(null));
+        });
+    }
+
+    [Fact]
+    public async Task StopKeepsTheAttemptUntilTheAcceptedDeliveryDrains()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        using var pause = new TestPause();
+        var clock = new ShutdownTestClock();
+        var timedOut = Signal();
+        var waiting = Signal();
+        var listeningAgain = Signal();
+        var listens = 0;
+        var order = new ConcurrentQueue<string>();
+        await window.OpenAsync(false, host => host.Inputs(new()
+        {
+            Listening = () =>
+            {
+                if (Interlocked.Increment(ref listens) == 1) host.Listening.TrySetResult();
+                else listeningAgain.TrySetResult();
+            },
+            Accepted = message => { if (Id(message) == "held") pause.Hold(); },
+            StopWaiting = () => waiting.TrySetResult(),
+            StopTimedOut = () => timedOut.TrySetResult(),
+        }, clock));
+        using var unity = await window.AttachAsync(manual: true, "old");
+        window.Session.TelemetryReceived += message => order.Enqueue("delivered " + message.Name);
+        window.Session.ConnectionStateChanged += snapshot => order.Enqueue(snapshot.State.ToString());
+        window.Session.DisplayResetting += () => order.Enqueue("reset");
+        await TelemetryAsync(unity, "held");
+        await pause.Entered.WaitAsync(Limit);
+        var stopping = window.Session.DisconnectAsync();
+        await waiting.Task.WaitAsync(Limit);
+        clock.ReachDeadline();
+        await timedOut.Task.WaitAsync(Limit);
+
+        // Nothing signals "still waiting". Work that crosses the process boundary several times stands in
+        // for elapsed progress: a stop that ignored the delivery would publish its terminal state meanwhile.
+        for (var i = 0; i < 20; i++) Assert.Equal("Disconnecting", await ReadConnectionStateAsync(window));
+        Assert.False(stopping.IsCompleted);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            window.Session.ConnectAsync(new DebugSocketClientOptions { ServerUri = window.UnityUri }));
+        Assert.Equal(new[] { "Disconnecting" }, order);
+
+        pause.Release();
+        await stopping.WaitAsync(Limit);
+        using var current = await window.AttachAsync(manual: true, "new", listeningAgain.Task);
+        Assert.Equal(new[] { "Disconnecting", "delivered held", "Disconnected", "reset", "Connecting", "Connected" }, order);
+        await TelemetryAsync(current, "new-first");
+        await window.WaitForFileAsync("telemetry", "new-first");
+        await window.PumpAsync();
+        await window.OnUiAsync(vm => Assert.Equal(1, vm.Telemetry.TelemetryCount));
+    }
+
+    private static async Task<string> ReadConnectionStateAsync(DebugStudioWindowHarness window)
+    {
+        using var cli = await window.ConnectCliAsync();
+        await SendAsync(cli, DebugSocketMessageType.ControlReadRequest,
+            new ControlReadRequestEnvelopeV1 { RequestId = "state", Operation = "hierarchy" }, "state");
+        Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlReadResponseEnvelopeV1>(await ReceiveAsync(cli), out var response));
+        await cli.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "read complete", CancellationToken.None);
+        return response!.Hierarchy!.ConnectionState;
     }
 
     private static async Task CompleteCommandAsync(DebugStudioWindowHarness window, WebSocket unity, string id)

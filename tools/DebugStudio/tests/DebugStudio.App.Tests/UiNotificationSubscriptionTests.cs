@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
 
 namespace DebugStudio.App.Tests;
@@ -41,5 +42,28 @@ public sealed class UiNotificationSubscriptionTests
         display.Dispose();
         dispatcher.Dequeue()();
         Assert.Equal(new[] { "current" }, shown);
+    }
+
+    [Fact]
+    public void ContinuousUpdatesYieldToInputAndStillAdvance()
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        using var display = new UiNotificationSubscription(dispatcher);
+        var drawn = 0;
+        var drawnBeforeInput = new List<int>();
+        void Draw(Func<bool> _)
+        {
+            // Every redraw finds another message, as it does under a steady stream.
+            if (++drawn < 5) display.Post(Draw);
+            if (drawn < 3) QueueInput();
+        }
+        void QueueInput() => dispatcher.BeginInvoke(DispatcherPriority.Input, () => drawnBeforeInput.Add(drawn));
+
+        display.Post(Draw);
+        QueueInput();
+        DebugStudioStaFixture.PumpDisplay();
+
+        Assert.Equal(new[] { 0, 1, 2 }, drawnBeforeInput);
+        Assert.Equal(5, drawn);
     }
 }

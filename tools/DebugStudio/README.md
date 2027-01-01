@@ -23,7 +23,7 @@ App からは Client と Core を経由して Contracts の型を参照できま
 ## 起動、接続、終了
 
 1. `App.OnStartup` が `AppCompositionRoot.CreateMainWindow` を呼びます。`CreateShellComposition` が Dispatcher を取得し、共有 Store、受信・出力サービス、6 個の ViewModel（VM）を組み立てます。Log と Telemetry の自動保存は個別に初期化し、一方が失敗しても起動は続きます。CLI の受付開始は `--listen` の待受開始より先に試みます。受付開始が失敗した場合は CLI サービスを破棄し、UI の起動を続けます。[起動](src/DebugStudio.App/App.xaml.cs) · [組み立て](src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs)
-2. 通常起動では Session の接続操作で Unity からの着信を待ち受けます。`--listen` では自動待受ループが同じ `SessionService` を使い、切断後も待受を再開します。`ConnectAsync` は待受開始前に Hierarchy・Inspector をクリアし、Telemetry・Command・capability をリセットします。Log は保持されます。接続成立後に Hello を送ります。切断・障害通知では Command と capability の状態を更新します。[Session VM](src/DebugStudio.App/Features/Session/SessionWindowViewModel.cs) · [自動待受](src/DebugStudio.App/Core/Services/AutoListenService.cs) · [セッション](src/DebugStudio.App/Core/Services/SessionService.cs) · [リセット](src/DebugStudio.App/Core/Services/SessionResetPolicy.cs)
+2. 通常起動では Session の接続操作で Unity からの着信を待ち受けます。`--listen` では自動待受ループが同じ `SessionService` を使い、切断後も待受を再開します。`ConnectAsync` は待受開始前に Hierarchy・Inspector をクリアし、Telemetry・Command・capability をリセットします。Log は保持されます。接続成立後に Hello を送ります。切断・障害通知では Command・capability と、応答待ちの Inspector の状態を更新します。切断中に Hierarchy で選んだノードは、要求を送らず Inspector に未対応と表示します。[Session VM](src/DebugStudio.App/Features/Session/SessionWindowViewModel.cs) · [自動待受](src/DebugStudio.App/Core/Services/AutoListenService.cs) · [セッション](src/DebugStudio.App/Core/Services/SessionService.cs) · [リセット](src/DebugStudio.App/Core/Services/SessionResetPolicy.cs)
 3. 手動起動と `--listen` は同じ終了処理を使います。最初の Close が受信・待受開始・CLI と GUI の送信受付を閉じ、レイアウトの保存、表示停止、Commands のタイマー停止を一度行います。通常の Close は後始末を待ってから閉じ直します。WPF が Close の取消しを無視して `OnClosed` に入った場合は、そこで同じ後始末の完了を待ちます。[ウィンドウ](src/DebugStudio.App/MainWindow.xaml.cs) · [受理境界](src/DebugStudio.App/Core/Services/SessionReceiveAdmission.cs)
 4. 通信停止後も受理済みの Log と Telemetry が writer のキューに届くまで保存購読を維持します。writer の drain が終わってから残りの所有物を解放します。レイアウトや保存で失敗した場合は診断に残し、残りの解放を続けます。[終了手順](src/DebugStudio.App/Core/Composition/AppShutdown.cs) · [順序付き解放](src/DebugStudio.App/Core/Infrastructure/OrderedAsyncDisposable.cs)
 
@@ -52,7 +52,7 @@ App からは Client と Core を経由して Contracts の型を参照できま
 
 手動と自動待受のどちらも、サーバー transport から `SessionService` を経て `SessionMessageRouter` が共有 Store を更新します。自動保存の初期化に成功した場合、Log と Telemetry の各イベントは次の順で保存サービスに届きます。[サーバー transport](src/DebugStudio.App/Core/Services/DebugStudioServerSessionTransport.cs) · [振り分け](src/DebugStudio.App/Core/Services/SessionMessageRouter.cs)
 
-1. 現在の試行から受理した入力で Store を更新します。VM の購読は Dispatcher に更新を非同期で投入し、描画例外はその購読内で処理します。[受理境界](src/DebugStudio.App/Core/Services/SessionReceiveAdmission.cs) · [表示購読](src/DebugStudio.App/Core/Infrastructure/UiNotificationSubscription.cs)
+1. 現在の試行から受理した入力で Store を更新します。VM の購読は Dispatcher に、入力と描画より低い優先度で更新を非同期に投入し、描画例外はその購読内で処理します。[受理境界](src/DebugStudio.App/Core/Services/SessionReceiveAdmission.cs) · [表示購読](src/DebugStudio.App/Core/Infrastructure/UiNotificationSubscription.cs)
 2. 各 VM は現在の Store を描画時に読みます。Session の activity は文字列を受付順に保留し、再接続をまたいで最新 200 件を新しい順に表示します。[Session VM](src/DebugStudio.App/Features/Session/SessionWindowViewModel.cs)
 3. 保存サービスは router のイベントをキューに入れ、writer がバックグラウンドで NDJSON に書き込みます。Telemetry は受信 envelope の `SessionId` で属性を引きます。[Log 保存](src/DebugStudio.App/Core/Services/LogPersistenceService.cs) · [Telemetry 保存](src/DebugStudio.App/Core/Services/TelemetryPersistenceService.cs)
 

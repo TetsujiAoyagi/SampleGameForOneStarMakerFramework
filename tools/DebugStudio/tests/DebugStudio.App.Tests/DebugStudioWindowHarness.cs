@@ -30,6 +30,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     internal Task Closed => _closed.Task;
     // Window.DataContext belongs to the STA. Tests may hold the view model, and read display state through OnUiAsync.
     internal MainWindowViewModel ViewModel { get; private set; } = null!;
+    internal InspectorStore InspectorStore => (InspectorStore)typeof(DebugStudio.App.Features.Inspector.InspectorViewModel)
+        .GetField("_inspectorStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Inspector)!;
     internal CommandStore CommandStore => (CommandStore)typeof(DebugStudio.App.Features.Commands.CommandWindowViewModel)
         .GetField("_commandStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Commands)!;
     internal int LayoutSaves;
