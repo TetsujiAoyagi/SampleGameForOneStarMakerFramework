@@ -8,7 +8,7 @@
 - status: `C`（A3 凍結済み。Phase B の実装は 2027-01-02 に完了し、発見 C と独立レビューを待つ。工程 B の計画の revision 4 から切り出した）
 - branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない
 - implementation base commit: `263f5ee1`（計画が読んだ develop。2027-01-02 の着手の時も develop の先頭だったので、取り込みは無い）
-- implementation head commit: `ef47131339b4f8817a0e113abb1b9a0a1a5789f4`
+- implementation head commit: `121b3b66de68486fe38659c137b98e25be1ad58f`（最初の実装は `ef471313`。外部実装レビュー 1 巡目の修正を含む）
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 3（`e88f25a158f6433ce7581cf3e65f82683f64a919`）。根拠: PR #422 の外部の計画レビュー 4 巡目に阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし b-1凍結しよ」と指示した。凍結版は対象 revision に、この記録と §2 の決定記録 1 件を足した物で、受け入れ条件は変えていない
 - risk: `high`（公開 API、file を消す経路）
 - owner: root
@@ -18,7 +18,7 @@
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 発見 C と独立レビュー。実装と A1・A2 に関わっていない担当を充てる。次の作業は、implementation base から head までの差分を凍結条件に照らして読む事
-  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
+  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」と「外部実装レビュー 1 巡目の差し戻し」。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
   - 必要な権限: 読み取りだけ。判定必須の 1 run と patch P1〜P8 の run は、レビューが収束した後の判定 C が持つ（上限 30 分と、patch 1 本 5 分以内）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
@@ -222,9 +222,26 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
 
   run 1 の失敗は `OverlayBuild_ExistingReuseTempFile_LeavesOutsideFile("hard link",Conventional)` の準備の `mklink` で、製品の code には届いていない。外の file を C: の一時 folder に置いたので、D: の repo の出力先からハードリンクを張れなかった。外の file を同じ volume に置くよう test を直し、変えた class だけを流し直した。run 1 の後に変えたのは、この test の file と文書だけである。計画の「実装 1 回」に対し取り直しが 1 回増えたが、合計は約 8 分で、上限 30 分の中に在る。
 - 機械検査: `contract-audit` と `docs-audit` は error 0。
-- 未実行: 判定必須のうち起点以外の 10 class（規約の出力先の既存の答えを見る物を含む）。誤った実装の patch P1〜P8。どちらも判定 C が行う。全回帰は計画のとおり流さない。
+- 未実行: 判定必須のうち、実装の側では一度も流していない 6 class（`BuildStandalonePathTests`・`SourceClosurePublishTests`・`BuildContentDirectoryIntegrationTests`・`PublishedOriginAcquireIntegrationTests`・`PlayEntryOverlayTests`・`VerifyPlayOutputBoundaryTests`）。誤った実装の patch P1〜P8。どちらも判定 C が行う。全回帰は計画のとおり流さない。
 - implementation head commit: §0 の行のとおり
 - Phase B 担当・モデル・ベンダー: Claude（Anthropic）の Windows の session
+
+### 外部実装レビュー 1 巡目の差し戻し
+
+読んだ head は `75041f31729535028865643fbdc1d0bf6491a865`。指摘 2 件は、どちらも code を読んで成立を確かめ、採用した。
+
+| 指摘 | 採否 | 対応と test |
+|---|---|---|
+| P1: 規約の側が印なしと判定した後、最初の書き込みの前に、別の project が同じ空の folder を選んで build を終えると、規約の側がその workspace を消す（I1・AC3 (a)） | 採用 | 所有の確認・リンクの検査・印・最初の報告を、PC 全体の排他（名前付き mutex）の中の 1 か所にまとめた。確認は排他の中だけで行うので、やり直しの漏れは無い。逆の順序（選んだ側が空と判定した後に、規約の側が書く）も同じに塞がる。`ConventionalBuild_RootMarkedJustBeforeTheClaim_WritesNothing`、`ChosenBuild_RootUsedWithoutMarkJustBeforeTheClaim_WritesNothing`、`Build_WhileAnotherBuildClaimsAnOutput_WritesNothing` |
+| P2: 相対 path の印が、読む側の作業 directory によって自分の project の印に見える（I1・AC1） | 採用 | 正規化した絶対 path だけを根拠にする。相対・drive 相対・root 相対・正規化していない絶対 path は、別の project の印として拒む。`RootWithMarkThatIsNotANormalizedAbsolutePath_IsRejected`（規約の場所と選んだ場所） |
+| 自分の点検: 同じ隙間が、workspace の検査と掃除の間にも在る。単位の build では、先の単位の build の間に後の単位の workspace へ印が置かれうる | 修正 | 掃除の直前の検査と削除を同じ排他の中で行う。単位の loop の前の検査（決定 1）は残す。`FullBuild_WhileAnotherBuildClaimsAnOutput_ClearsNothing`、`UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotCleared` |
+
+- 排他は出力先ごとに分けず、PC 全体で 1 つにした。上の階層と下の階層を別々に選んだ 2 つの build も互いを見落とさない。中では Unity の build を呼ばず、60 秒待っても順番が来なければ、何も書かず・消さずに失敗する。規約の出力先の build が新しく失敗しうるのは、この時だけである。
+- `BuildContentCoordinator` の internal の constructor に、所有を確かめる直前の hook と待ち時間を足した（test が順序を固定するため）。公開面は変えていない。
+- 塞いでいない物（レビューと判定で見てほしい）: (1) 排他は同じ PC の中だけで、別の PC から共有 folder を同時に使う組には届かない。選んだ側どうしは印の `CreateNew` で守られるが、規約の側と選んだ側の組は守られない。(2) 規約の側が掃除を終えて Unity を呼んでいる間に、別の project がその空の workspace の中を出力先に選ぶと、印は置ける。OSM の code は消さないが、実行中の Unity の build が同じ folder に書く。次の build は印を見て止まる。
+- Unity の限定 run 3（起点の 3 class に、同じ経路を偽の adapter で通す `BuildContentFullModeTests|BuildContentReportTests|BuildContentUnitsTests|ContentOverlayBuildAndReuseTests` を足した）: 165 件が全て成功（`BuildOutputRootTests` は 89 件）。Ignore・Inconclusive 0。約 5 分。XML の完成の後に既知の終了 stall が起き、停止規則で止めた。実装の側の累計は 3 回、約 14 分。
+- test の外で確かめた事: Unity 同梱の Mono の 2 つの process で、片方が mutex を持つ間はもう片方が取れず、手放した後は取れた。
+- `contract-audit` と `docs-audit` は error 0。
 
 ### 動作確認
 
