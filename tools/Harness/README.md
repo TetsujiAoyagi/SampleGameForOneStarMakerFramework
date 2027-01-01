@@ -389,12 +389,22 @@ Unity 6000.6.0f1で、全EditModeの957件Passed・skip0・観測complete後にn
 
 owner が決めた（全回帰ゲートは 2026-12-09、判定 C の証拠は 2027-01-02）。次を全部満たす run は、自然終了した run と同じに読む。判定 C の限定 run、誤った実装の patch の run、実機の case、全回帰ゲートに当てる。stall を理由に取り直さず、owner に改めて承認を求めない。
 
-- 症状が既知の終了 stall と一致する。結果の完成の後に、Unity の終了だけが進まない。結果の完成は、test の run では `results.xml` の root が閉じた事、実機の case では計画が合否を読むと決めた出力が全部書けた事を指す。
+- 症状が既知の終了 stall と一致する。結果の完成の後に、Unity の終了だけが進まない。
 - 結果の完成の後に、上の規則のとおり自分の run の Unity だけを止めた。
-- 止めた後に runner が終わり、今回の run の `step.json` が在る。実機の case では、`driver.jsonl` のその case の `case-end` が `base=ok` である事に加えて、次を見る。`case-end` は隔離した case にも書かれるので、在るだけでは足りない。
-  - batch（`Invoke-ScenarioBatch`）: 止めた Unity と同じ PID の `process-exit` が在る。
-  - `run-tests.ps1` を通す case（`Invoke-ScenarioTests`）: 同じ case・attempt の `test-run` が `terminationConfirmed=true`・`stepIsCurrent=true` で、その `stepPath` の `step.json` が在る。`test-run` の `pid` は runner の pwsh で、止めた Unity の親と一致する。この経路は `process-exit` を書かない。
-- 止めた事を書いた note を同じ証拠に入れた。note には上の規則の値に加えて、止める前に完成を確かめた出力とその時刻を書く。XML を出さない batch では、Unity が終了の処理に入っていたと読んだ根拠（log の行か scenario の観測）も書く。`-NoQuit` の batch は、出力を書いた後、終了を要求する前に止まる事が在り、出力だけでは既知の終了 stall と区別できない。根拠を示せない run は使わない。`watch-unity-run.ps1` で流した run は、summary の `watchExit` が 0、`stopConfirmed` と `runnerExitedAfterStop` が真で、summary も同じ証拠に入れた。
+- 止めた後に、起動の経路ごとの記録（下の表）がそろっている。
+- 止めた事を書いた note を同じ証拠に入れた。note には、上の規則の値に加えて、止める前に完成を確かめた出力とその時刻を書く。
+
+何を「結果の完成」と読むかと、止めた後に要る記録は、Unity を起動した経路で決まる。自分の経路の行だけを当てる。
+
+| 起動の経路 | 結果の完成 | 止めた後に要る記録 |
+|---|---|---|
+| `run-tests.ps1` を直接か、見張り（`watch-unity-run.ps1`、全回帰の入口）で流した test の run | `results.xml` の root が閉じた | runner が終わり、今回の run の `step.json` が在る。見張りで流したなら、summary の `watchExit` が 0、`stopConfirmed` と `runnerExitedAfterStop` が真で、summary も同じ証拠に入れた |
+| 実機の case の `Invoke-ScenarioTests` | `results.xml` の root が閉じ、計画が合否を読むと決めた出力のうち Unity が書く物が全部書けた | `driver.jsonl` のその case の `case-end` が `base=ok`。同じ case・attempt の `test-run` が `terminationConfirmed=true`・`stepIsCurrent=true` で、その `stepPath` の `step.json` が在る。`test-run` の `pid` は runner の pwsh で、止めた Unity の親と一致する |
+| 実機の case の `Invoke-ScenarioBatch` | 計画が合否を読むと決めた出力のうち Unity が書く物が全部書けた | `driver.jsonl` のその case の `case-end` が `base=ok`。止めた Unity と同じ PID の `process-exit` が在る。`step.json` は作られないので求めない |
+
+- `case-end` は隔離した case にも書かれるので、在るだけでは足りない。`process-exit` は batch の記録で、`Invoke-ScenarioTests` は書かない。
+- batch の note には、Unity が終了の処理に入っていたと読んだ根拠（log の行か scenario の観測）も書く。`-NoQuit` の batch は、出力を書いた後、終了を要求する前に止まる事が在り、出力だけでは既知の終了 stall と区別できない。根拠を示せない run は使わない。
+- 表に無い経路（窓のある Editor、Player など）には、この条件を当てない。
 
 この条件は、終了の読みだけを決める。
 
