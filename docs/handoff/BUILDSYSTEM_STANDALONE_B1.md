@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 2。A3 の統合案。外部の計画レビュー 2 巡目を反映。**未凍結**。工程 B の計画の revision 4 から切り出した）
+- status: `A`（revision 3。A3 の統合案。外部の計画レビュー 3 巡目までを反映。**未凍結**。工程 B の計画の revision 4 から切り出した）
 - branch: 計画の文書は `claude/buildsystem-standalone-b-plan`。実装の branch は着手の時に切る（PR の base は develop）
 - implementation base commit: `263f5ee1`（計画が読んだ develop。着手の時に develop を取り込み直す）
 - implementation head commit: 未着手
@@ -30,7 +30,7 @@
 
 目的と利用者は上位計画 §1 の原文のままである。本スライスが担うのは、その開発者が自分の project で出力先を選び、そこで共有版と上書きを作れる所までである。
 
-今の build は、OSM の規約の 2 か所にしか出力できない。公開 API だけで build から取得と上書きまでは既に繋がっているので、出力先を選べるようにすれば、それだけで単独の host が使え、単独で判定できる。選んだ場所には利用者の物が在りうる。今の build は folder を空にする段を持つので、**消してよい場所だと確かめられた時だけ書く**事が中心になる。
+今の build は、OSM の規約の 2 か所にしか出力できない。公開 API だけで build から取得と上書きまでは既に繋がっているので、出力先を選べるようにすれば、それだけで単独の host が使え、単独で判定できる。選んだ場所には利用者の物が在りうる。今の build は folder を空にする段を持つので、**消してよい場所だと確かめられた時だけ書く**事が中心になる。この安全の規則は、選んだ出力先と OSM の規約の出力先とで分けない。分けると、規約の側から隣の出力先を壊す道が残る。
 
 - 対象外: 共有版と手元の食い違いの検査（B-2）。選んだ出力先での Incremental の build と、単位に分けた build（今の規約の場所では変えない。要る時に別のスライスで足す）。登録・ロード・Play（C・D）。Windows 以外の target。publish 先と取得の cache（今の所有の規則のまま）。
 
@@ -45,7 +45,7 @@
 | Incremental と単位の build は、workspace のリンクを調べずに Unity に渡す | `BuildContentCoordinator.Build`、`BuildContentUnits.Build` |
 | Full は workspace の中を、何が在っても全て消す | `ClearWorkspace` |
 | 選んだ出力先の中で、build が書く時に既に在りうる固定の名前の file は、上書きの再利用の記録と、その別名（`<contentSet>.json.tmp`）だけである。報告・staging・content は build ごとに新しい名前で、workspace は空にしてから Unity に渡す | `Editor/Build/Content` の書き込み・置き換え・削除の呼び出しの全件 |
-| 別名が出力先の外の file へのハードリンクだと、`File.WriteAllText` は外の file の中身を変える。ハードリンクは reparse point ではないので、今の検査では見つからない。記録の側を置き換える `File.Replace` と、workspace の file の削除は、外の file を変えない | 2027-01-01 に Windows の一時 folder で測定（Unity なし） |
+| 別名が出力先の外の file へのハードリンクだと、`File.WriteAllText` は外の file の中身を変える。ハードリンクは reparse point ではないので、今の検査では見つからない。`overlay` が別の出力先の `overlay` への junction だと、`File.Replace` はその別の出力先の記録を置き換える。記録の側を置き換える `File.Replace`、workspace の file の削除、別名を消してから新しく作る事は、外の file を変えない（symbolic link の別名も同じ） | 2027-01-01 に Windows の一時 folder で測定（Unity なし） |
 | `PreflightOutput` は同じ境界の判定を Play の入口にも使わせている | `VerifyPlayLauncher`、`PlayOverlayPreparation` |
 | build は `Assets/OneStarMakerGenerated/BS2b` を作り、終わりに、空なら親の 2 つの folder も消す。build の前から在った空の folder と `.meta` も消す | `UnityContentDirectoryAdapter.EnsureFolder`・`DeleteIfEmpty` |
 
@@ -65,14 +65,15 @@
 
 | # | 主張 | 主張を崩しうる既存の経路 |
 |---|---|---|
-| I1 | 選んだ出力先の外の物と、出力先に元から在った物を、消さない・書き換えない。別の project の印の在る出力先は、規約の場所に在っても同じ | `ClearWorkspace`、失敗時の `staging`・`final` の削除、再利用の記録の置き換え（`File.Replace`）と別名への書き込み、途中の folder・file がリンクである場合、別名がハードリンクである場合、別の project が選んだ出力先が自分の規約の場所に在る場合、出力先の中に別の出力先が在る場合、2 つの project が同じ空の folder を同時に選ぶ事 |
-| I2 | 今の経路の答えを変えない（OSM の Play の入口、規約の出力先の build） | `OutputBoundary` を緩める事（`PreflightOutput` も同じ判定を使う） |
+| I1 | 選んだ出力先の外の物と、出力先に元から在った物を、消さない・書き換えない。別の project の印の在る出力先は、規約の場所に在っても同じ | `ClearWorkspace`、失敗時の `staging`・`final` の削除、再利用の記録の置き換え（`File.Replace`）と別名への書き込み、途中の folder・file がリンクである場合（隣の出力先を指す時は印が見えない）、別名がハードリンクである場合、別の project が選んだ出力先が自分の規約の場所に在る場合、出力先の中に別の出力先が在る場合、2 つの project が同じ空の folder を同時に選ぶ事 |
+| I2 | 今の経路の答えを変えない（OSM の Play の入口、規約の出力先の build）。変わるのは AC4 に挙げる、他の物を壊しうる配置の時だけ | `OutputBoundary` を緩める事（`PreflightOutput` も同じ判定を使う）、規約の側にも掛ける検査 |
 | I3 | 利用者の作業を変えない（source、`.meta`、`ProjectSettings`、開いている Scene の構成） | adapter が `Assets/OneStarMakerGenerated/BS2b/<identity>` に作って消す一時の folder と、その親の片付け |
 
 探索した境界: `Editor/Build/Content` の書き込み・削除・置き換えの呼び出し。未確認: `ContentCacheStore` の削除経路（既存の所有の印と lock を持ち、本スライスは変えない）。
 
 **保証しない事（18 章に明記する）**
 
+- 規約の出力先の Incremental の build で、前回の workspace の中の file が外の file へのハードリンクである場合。前回の出力を開いて書き直すのは Unity で、その再利用が Incremental の目的である（選んだ出力先は Full だけなので起きない）。
 - build の検査が済んでから終わるまでに、他の process が出力先の中をリンクに置き換える事。
 - 利用者が、出力先の中の OSM の folder（`reports`・`work`・`staging`・`content`・`overlay`）へ後から置いた file その物。印の在る出力先の中は、build が消してよい場所である（その file がリンクやハードリンクで指す外の物は I1 が守る）。別の出力先の印だけは例外で、見つけたら止まる（AC3）。
 
@@ -87,10 +88,10 @@
 | # | 条件（検証する最低条件） | 合格の例 / 不合格の例 |
 |---|---|---|
 | AC1 | 規約の 2 か所の外の出力先が無いか空なら、build はその project の印を置いて使う。印は同時に 1 つの project しか置けない。次の出力先は、何も書かず・消さずに拒む: 印の無い中身の在る folder、別の project の印の在る folder、**上の階層のどこかに印の在る folder の配下**（同じ project の印でも）、project の `Assets`・`Packages`・`ProjectSettings`・`Library`・`Temp`・`Logs`・`UserSettings`・`obj` の中、途中のどこかがリンクの path。印や中身が理由の時は、別の folder を選ぶか、その folder を自分で空にすればよい事を文に含める（I1） | 合: project X の出力先 `R` の下の、まだ無い `R/work/<target>/foo` を project Y が選ぶと、印を置かずに拒む。否: `work/` という名前の既存の folder を空にする |
-| AC2 | 印の在る出力先では、最初の書き込みの前に、その build が書きうる path（報告の folder、workspace とその中の folder の全て、staging、content、上書きの build では再利用の記録と別名の file）を、出力先から下の各階層と、既に在る file まで調べる。1 つでもリンクなら、何も書かずに失敗する。**上書きの build では、別名の file が既に在れば、リンクかどうかに依らず同じように失敗し**、その path と、消せば続けられる事を文に含める（I1） | 合: `work/<target>/<contentSet>` だけが junction の時も、`overlay/<contentSet>.json.tmp` だけが file の symbolic link の時も、`overlay/<contentSet>.json.tmp` が外の file へのハードリンクの時も、外の file の bytes は変わらず、報告も増えない。否: 直下の 5 つの folder だけを調べる。否: reparse point だけを調べる |
-| AC3 | 別の project の出力先を壊さない。規約の出力先でも選んだ出力先でも、(a) 出力先自身か上の階層に**別の project の印**が在れば、最初の書き込みの前に失敗する。(b) Full が空にする workspace の中に印が在れば、何も消さずに失敗する。どちらも印の path を文に含める（I1） | 合 (a): project Y の規約の場所の中の空の folder `R` を X が選んで build した後、Y が `R` を出力先に同じ `contentSet` で Full を実行すると、X の workspace・成果物・再利用の記録は変わらず、Y の報告も増えない。合 (b): Y の印と成果物が X の workspace の中に在る時、X の Full の後も Y の物が残る。否: workspace の中の印だけを調べる |
-| AC4 | 規約の 2 か所は、別の project の印が無い限り（AC3）、印なしで今までどおり通り、印も置かれない。`PreflightOutput` は今までどおり規約の 2 か所だけを通す（印を見ない。印の拒否は、書き込みの入口である `Build` が持つ）。既存の build・publish の test の答えが変わらない（I2） | 否: 規約の外の、印の在る folder を Play の入口が通す |
-| AC5 | 選んだ出力先で受けるのは、1 つの directory の Full の build と、上書きの build だけである。Incremental と、単位の宣言の在る build は、印も報告も書かずに拒み、規約の場所なら使える事を文に含める | 否: `BuildContentMode` の既定（Incremental）のまま渡すと、検査の無い経路で書く |
+| AC2 | build は、**規約の出力先でも選んだ出力先でも、リンクを通って書かず、既に在る file を開いて書かない**（I1）。(a) 最初の書き込みの前に、報告・staging・content の folder と、上書きの build では再利用の記録の folder を、境界（規約の場所か、選んだ出力先自身）から下の各階層で調べ、1 つでもリンクなら何も書かずに失敗する。(b) Unity を呼ぶ前に、どの mode でも、単位の build でも、workspace までの各階層と workspace の中の folder と file の全てを調べ、リンクが在れば Unity を呼ばず、何も消さずに失敗する（(a) を通った報告の folder へ失敗を書くのは、今の Full と同じ）。(c) 再利用の記録の別名は、既に在れば名前を消してから新しい file として作る。消せなければ記録の失敗として今までどおり結果に写す | 合 (a): 規約の場所の中に `X-output` と `Y-output` が並び、`Y-output/overlay` が `X-output/overlay` への junction の時、Y の上書きの build の後も X の記録は変わらず、Y の報告も増えない。合 (b): `work/<target>/<contentSet>` だけが junction の時、Incremental でもリンク先は変わらない。合 (c): 別名が外の file へのハードリンクか symbolic link の時、build は成功し、外の file の bytes は変わらない。否: 規約の出力先を検査から外す。否: 直下の 5 つの folder だけを調べる |
+| AC3 | 規約の出力先でも選んだ出力先でも、(a) 出力先自身か上の階層に**別の project の印**が在れば、最初の書き込みの前に失敗する。(b) workspace の中に印が在れば、Unity を呼ばず、何も消さずに失敗する。どちらも印の path を文に含める（I1） | 合 (a): project Y の規約の場所の中の空の folder `R` を X が選んで build した後、Y が `R` を出力先に同じ `contentSet` で Full を実行すると、X の workspace・成果物・再利用の記録は変わらず、Y の報告も増えない。合 (b): Y の印と成果物が X の workspace の中に在る時、X の Full の後も Y の物が残る。否: workspace の中の印だけを調べる |
+| AC4 | 規約の 2 か所は、印なしで今までどおり通り、印も置かれない。今は通って、変更後に失敗するのは次の配置だけである: 境界から下の書き込み先にリンクが在る（今も Full は workspace のリンクで失敗する）、別の project の印が在る。既存の build・publish・再利用の記録の test は、変えずに通る。`PreflightOutput` は今までどおり規約の 2 か所だけを通す（印を見ない。印の拒否は、書き込みの入口である `Build` が持つ）（I2） | 否: 規約の外の、印の在る folder を Play の入口が通す。否: 前回の別名が残っているだけで、規約の出力先の build が失敗する |
+| AC5 | 選んだ出力先で受けるのは、問い（S1）に要る、1 つの directory の Full の build と、上書きの build だけである。Incremental と、単位の宣言の在る build は、印も報告も書かずに拒み、規約の場所なら使える事を文に含める | 否: `BuildContentMode` の既定（Incremental）のまま渡すと、印だけを置いて build する |
 | AC6 | build の片付けは、その build が作った親の folder だけを消す。前から在った空の `Assets/OneStarMakerGenerated` と `BS2b` は、成功の時も失敗の時も、GUID と `.meta` の bytes が変わらずに残る（I3） | 合: 親だけが前から在れば、`BS2b` だけが消える。否: 空なら作成者を見ずに消す |
 | AC7 | 内部公開を受けない test assembly が、選んだ出力先で S1 の一巡を通す。途中で 1 回 Full を失敗させ、前の成功した共有版が変わらない事も見る。使う OSM の namespace は `OneStarMaker.Build.Selection`・`OneStarMaker.Editor.Build.Materialization`・`OneStarMaker.Editor.Build.Content`・`OneStarMaker.Runtime.BuildContent` とその `Distribution` だけで、target の名前を文字列で書かない（S1、I1） | 否: `SceneResourceMap` か AssetManagement の型を使う |
 
@@ -112,20 +113,23 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | file | 責務と変更理由 | 所有・寿命 / 依存 / 公開面 | test の境界 |
 |---|---|---|---|
 | 新規 `Editor/Build/Content/BuildOutputRoot.cs`（0 → 約 130） | 選んだ出力先を使ってよいかの判定（読むだけ。出力先自身と上の階層の印も見る。別の project の印の検査は規約の出力先でも使う）と、印を置く操作（`FileMode.CreateNew` で作り、読み直して自分の印かを確かめる）。AC1・AC3 | 状態なし。印の file（`osm-build-output.json`。版と project の root の正規化した絶対 path）は出力先が所有する。internal | 一時 folder だけで検証できる |
-| `Editor/Build/Content/BuildContentCoordinator.cs`（296 → 約 345） | `Build` の境界だけを「規約の 2 か所（今のまま）か、印の規則を通る folder」にする。どちらでも、別の project の印が在れば書く前に止める。後者では mode と単位を絞り、既存の `CheckPathSegments` を書きうる path の全てに最初の書き込みの前に当て、上書きの時は別名の file が既に在れば止める。workspace の中の検査（リンクと別の印）を、消す操作から分けて先に呼べるようにする。`PreflightOutput` は変えない。`TargetName` を公開にする | 変えない。公開: 既存の定数 1 つ | 既存の Full・リンクの test と同じ偽 adapter |
+| `Editor/Build/Content/BuildContentCoordinator.cs`（296 → 約 345） | `Build` の境界だけを「規約の 2 か所（今のまま）か、印の規則を通る folder」にする。拒む時の例外は今と同じ `ArgumentException`。既存の `CheckPathSegments` を、AC2 (a) の folder に最初の書き込みの前に当てる。`ClearWorkspace` の検査の部分（リンク、AC3 (b) の印）を消す操作から分け、mode に依らず Unity を呼ぶ前に通す。選んだ出力先では mode と単位を絞る。`PreflightOutput` は変えない。`TargetName` を公開にする | 変えない。公開: 既存の定数 1 つ | 既存の Full・リンクの test と同じ偽 adapter |
+| `Editor/Build/Content/BuildContentUnits.cs`（単位の build の 1 か所） | workspace の検査を、Full の時だけでなく、どの mode でも呼ぶ（AC2 (b)） | 変えない | 既存の `BuildContentUnitsTests` と同じ偽 adapter |
+| `Editor/Build/Content/ContentOverlayReuse.cs`（184 → 約 188） | 別名が既に在れば消し、`FileMode.CreateNew` で作る。消す所も今の失敗の扱いの中に置く（AC2 (c)） | 変えない | 既存の `ContentOverlayBuildAndReuseTests` |
 | `Editor/Build/Content/UnityContentDirectoryAdapter.cs`（261 → 約 270） | 作った親の folder を、作るたびに控え（作成の途中で例外が出ても分かるように）、片付けは控えた物だけを、空なら消す。AC6 | 変えない | 既存の `UnityContentDirectoryAdapterTests`（実 AssetDatabase、偽の build） |
 | `Tests/Editor/BuildStandalone/`（asmdef の参照に `OneStarMaker.Runtime` を足す） | 公開 API だけの経路の test。今は「参照を足さない」と comment・README・18 章・27 章に在るので、4 か所を「取得の型のために参照し、使う namespace は AC7 に限る。内部公開は受けない」に直す | test 専用 | — |
 
-書きうる path は、coordinator が既に 1 か所で作っている 4 つ（報告・workspace・staging・content）と、`ContentOverlayReuse` の記録とその別名である。木の全体は走査しない。出力先には成功した版が溜まり、その中へは書かないからである。
+**安全の規則は 1 つにする。** 「リンクを通って書かず、既に在る file を開いて書かない」を、どの出力先にも同じに掛ける。報告・staging・content は build ごとに新しい名前、workspace はリンクを検査してから使い（Full は空にする。Incremental の中の file を Unity が書き直す事は「保証しない事」）、記録は置き換え、別名は消してから作る。出力先ごと、リンクの種類ごとの例外を持たない。revision 2 までは規約の出力先を検査から外し、見つかった配置を 1 つずつ足していた。外す理由は「今の答えを変えない」だけで、規約の場所をリンクで使う手順は repo に無く（`docs/`・`tools/`・既存の test を検索した）、Play の入口と Full は既にリンクを拒んでいる。
 
-選んだ出力先での規則は「**既に在る file を開いて書かない**」の 1 つに纏まる。報告・staging・content は新しい名前、workspace は空にした後、記録は置き換え、別名は在れば止まる。リンクの種類を数え上げる必要が無い。別名が残るのは、書いてから置き換えるまでの間に process が終わった時と、別名を消せなかった時だけなので、自動では消さずに利用者に知らせる。規約の出力先の別名の扱い（残っていれば書き直す）は変えない。
+- 出力先の木の全体は走査しない。成功した版が溜まり、その中へは書かないからである。
+- 境界より上の階層のリンク（repo を junction の先に置く等）は、規約の出力先では今までどおり通す。印は出力先自身の path で読むので、上の階層がリンクでも、同じ folder を指していれば見つかる。
 
 ## 4. 実装計画
 
 - 変更対象: §3 の表。
 - 順序: (1) `BuildOutputRoot` と coordinator（AC1〜AC5）。(2) adapter の片付け（AC6）。(3) 公開 API だけの経路の test（AC7）。
-- Phase B から Phase A へ差し戻す条件: §3 に無い公開の型・参照・寿命が要る。規約の出力先の答えを変えないと AC が満たせない。製品の asmdef の参照を足す必要が出た。
-- 対象外を維持する方法: `BuildContentUnits.cs`、`ContentOverlayReuse.cs`、`ContentOverlayPlanner.cs`、`Editor/Play`、`Editor/Build/Materialization`、`Runtime`、`SampleGame/` の製品の code を変えない（差分の file の一覧で確かめる）。
+- Phase B から Phase A へ差し戻す条件: §3 に無い公開の型・参照・寿命が要る。規約の出力先の答えを、AC4 に挙げた配置の他でも変えないと AC が満たせない。既存の test を書き換えないと通らない。製品の asmdef の参照を足す必要が出た。
+- 対象外を維持する方法: `ContentOverlayPlanner.cs`、`Editor/Play`、`Editor/Build/Materialization`、`Runtime`、`SampleGame/` の製品の code を変えない（差分の file の一覧で確かめる）。
 
 ## 5. テストとレビュー計画
 
@@ -134,7 +138,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | 受け入れ条件 | test |
 |---|---|
 | AC1 | `BuildOutputRootTests`（新規、`OneStarMaker.Tests.Editor`）: `EmptyRoot_IsMarkedAndUsed`、`NonEmptyUnmarkedRoot_IsRejectedUntouched`、`RootMarkedByAnotherProject_IsRejected`、`RootInsideMarkedRoot_IsRejectedWithoutMark`（まだ無い workspace の path を別の project が選ぶ順序）、`ProjectManagedFolder_IsRejected`、`RootUnderLink_IsRejected` |
-| AC2 | 同: `Build_LinkOnWrittenPath_WritesNothing`（TestCase: `reports`・`work`・`staging`・`content`・`overlay` の各 folder、`work/<target>`、`work/<target>/<contentSet>`、workspace の中の folder）、`OverlayBuild_ExistingReuseTempFile_WritesNothing`（外の file への symbolic link・外の file へのハードリンク・普通の file の TestCase。外の file の bytes と、報告が増えない事を見る） |
+| AC2 | 同: `Build_LinkOnOutputFolder_WritesNothing`（`reports`・`staging`・`content`・`overlay` × 規約の場所・選んだ場所の TestCase）、`OverlayBuild_OverlayLinkedToSiblingOutput_LeavesItsRecord`（規約の場所の `X-output` と `Y-output`）、`Build_LinkOnWorkspacePath_LeavesTarget`（`work`・`work/<target>`・`work/<target>/<contentSet>`・workspace の中の folder と file × 規約の場所の Incremental と Full・選んだ場所の Full、単位の build の Incremental の TestCase）、`OverlayBuild_ExistingReuseTempFile_LeavesOutsideFile`（ハードリンク・symbolic link・普通の file の TestCase。build と記録は成功し、外の file の bytes は変わらない） |
 | AC3 | 同: `Build_RootOwnedByAnotherProject_WritesNothing`（規約の場所の中の `R` の直下に別の project の印、workspace と `overlay` にその project の既存の file。Full と上書き、出力先が `R` 自身と `R` の下の folder の TestCase）、`FullBuild_WorkspaceHoldingAnotherMark_DeletesNothing`（規約の場所と選んだ場所の TestCase） |
 | AC4 | 同: `ConventionalRoot_IsUsedWithoutMark`、`PreflightOutput_StillRejectsMarkedRoot` |
 | AC5 | 同: `ChosenRoot_RejectsIncrementalAndUnits`（TestCase 2 つ） |
@@ -152,11 +156,12 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 |---|---|---|---|
 | P1 | 印が無くても、中身の在る folder を使う | AC1 | `BuildOutputRootTests.NonEmptyUnmarkedRoot_IsRejectedUntouched` |
 | P2 | 上の階層の印を見ない | AC1 | `BuildOutputRootTests.RootInsideMarkedRoot_IsRejectedWithoutMark` |
-| P3 | リンクを直下の 5 つの folder でしか調べない | AC2 | `BuildOutputRootTests.Build_LinkOnWrittenPath_WritesNothing` の `work/<target>/<contentSet>` |
+| P3 | workspace のリンクを、直下の `work` でしか調べない | AC2 (b) | `BuildOutputRootTests.Build_LinkOnWorkspacePath_LeavesTarget` の `work/<target>/<contentSet>`、Incremental |
 | P4 | workspace の中の別の印を見ずに消す | AC3 | `BuildOutputRootTests.FullBuild_WorkspaceHoldingAnotherMark_DeletesNothing` |
 | P5 | 親の folder を、作成者を見ずに、空なら消す | AC6 | `UnityContentDirectoryAdapterTests.PreexistingEmptyParents_KeepGuidAndMeta` |
 | P6 | 規約の出力先では、出力先自身と上の階層の印を見ない | AC3 | `BuildOutputRootTests.Build_RootOwnedByAnotherProject_WritesNothing` |
-| P7 | 別名の file を、リンク（reparse point）の時だけ拒む | AC2 | `BuildOutputRootTests.OverlayBuild_ExistingReuseTempFile_WritesNothing` のハードリンク |
+| P7 | 別名が既に在る時、消さずに開いて書く | AC2 (c) | `BuildOutputRootTests.OverlayBuild_ExistingReuseTempFile_LeavesOutsideFile` のハードリンク |
+| P8 | 規約の出力先では、報告・staging・content・`overlay` のリンクを調べない | AC2 (a) | `BuildOutputRootTests.OverlayBuild_OverlayLinkedToSiblingOutput_LeavesItsRecord` |
 
 - 全回帰ゲート: **流さない。**
 - 操作・実行時・目視条件の検証経路: なし（選んだ出力先での実 build は AC7 の test が通す。2 つの checkout での確認は B-2 の実機がまとめて行う）。
@@ -179,11 +184,13 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | A2: `overlay`・`content` などがリンクだと外へ書く | 採用 | AC2 |
 | A2: 親がリンクの出力先、印の競合 | 採用 | AC1 |
 | A2（代替構成）: build のたびに新しい子 folder を作り、空にしない | 不採用 | 今の build の置き方を変える。印とリンクの検査で I1 を満たす |
-| 外部 1 巡目: 直下の 5 つの folder より深い path と、既存の file のリンク | 採用 | AC2 を、書きうる path の各階層と既存の file に広げた。P3 |
+| 外部 1 巡目: 直下の 5 つの folder より深い path と、既存の file のリンク | 採用 | AC2 (a)〜(c)。P3・P7 |
 | 外部 1 巡目: 別の project の出力先を入れ子にできると、Full で消える | 採用 | AC1（上の階層の印）と AC3（消す前の印の検査）。P2・P4 |
 | 外部 1 巡目: 前から在った空の folder の `.meta` が消える | 採用 | AC6、§3 の adapter の行。P5 |
 | 外部の方針: 出力先の保護を先に独立して判定する | 採用 | 本書。分けない理由が現況と矛盾していた |
 | 外部の方針: 新しい出力先は単一の Full と上書きに絞る | 採用 | AC5。検査する path が coordinator の既存の変数に収まる |
 | 自分の点検: 別の project の印で拒んだ時に「印の file を消せばよい」と案内すると、次は中身が在るので拒まれる | 修正 | AC1 の文を「folder を空にする」に直した |
 | 外部 2 巡目: 規約の場所の中を別の project が選ぶと、規約の側の build が印を見ずに消す・置き換える | 採用 | AC3 (a)・AC4、P6 |
-| 外部 2 巡目: 別名の file がハードリンクだと、リンクの検査を通って外の file を書き換える | 採用 | 実測で再現した（§1 現況）。種類を足すのではなく「既に在る file を開いて書かない」の規則にした。AC2、§3、P7 |
+| 外部 2 巡目: 別名の file がハードリンクだと、リンクの検査を通って外の file を書き換える | 採用 | 実測で再現した（§1 現況）。「既に在る file を開いて書かない」の規則にした。AC2 (c)、§3、P7。revision 2 の「別名が在れば build を拒む」は、規約の出力先で既存の test（別名を開いたまま build が成功する）に反するので、消してから作る形に替えた |
+| 外部 3 巡目: 規約の出力先の `overlay` が、隣の別の project の `overlay` を指すと、印が見えないまま記録を置き換える | 採用 | Windows の junction と `File.Replace` で再現した。配置を足すのではなく、規約の出力先を検査から外すのをやめた。AC2 (a)、AC4、§3、P8 |
+| 自分の点検: 同じ免除のため、規約の出力先の Incremental と単位の build は workspace のリンクを通って書く。別名のハードリンクも規約の側で残る | 採用 | AC2 (b)(c)。上と同じ規則で塞がる |
