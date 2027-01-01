@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイクの計画と、その結果の記録。**実装キューではない。** Phase C / C' の欄は持たない）
-- status: 計画 1・2 の結果で書き直した版。**owner が 2026-12-31 に UI-SP-3a の着手を承認した。** 3a の run の前の固定は `c6fe7f76`。**UI-SP-3a は完了し（§7）、§5 を書き直した。UI-SP-3b は owner の確認を待っている。**
+- status: 計画 1・2 の結果で書き直した版。**owner が 2026-12-31 に UI-SP-3a の着手を承認した。** 3a の run の前の固定は `c6fe7f76`。**UI-SP-3a は完了した（§7）。owner が 2027-01-01 に UI-SP-3b の着手を承認した。** この版の commit を、3b の run の前の固定とする。
 - 親: [地図](UI_SYSTEM_SPIKE_PROGRAM.md)（分け方、題材、仮説、全体の構成の候補、共通の規則）。事実の根拠は [調査記録](UI_SYSTEM_SPIKE_INVENTORY.md)。本文の「地図 §n」「調査記録 §n」は、この 2 つの節を指す。「計画 n §m」は、地図 §0 の表に在る各計画の文書の節を指す。
 - 略記: path の略記（`SG/`、`T/` など）と、証拠の印（〔確認〕〔調査〕〔推論〕）の意味は、調査記録 §2.1 に在る。engine の source は UnityCsReference `6000.6.9f1` の `Modules/UIElements/Core/` を `UITK/` と書く。
 - スライス: UI-SP-3a、UI-SP-3b
@@ -15,11 +15,11 @@
 - harvest to: 結果は、地図 §7.1 の答えの材料になる。確定した規約（動的な要素の配線、要素ごとの Behaviour の置き場）は Architecture の 06 章へ（地図 §0）。その後に本書を `git rm` する。
 - 文書にモデル・製品の担当割当を書かない。
 - 引継ぎ票:
-  - 次の Phase・役割: 実行の担当（owner が §5 を認めた後）。§5.3 の 1 から始める。
+  - 次の Phase・役割: 実行の担当。§5.3 の 1 から始める。
   - 読む範囲: `AGENTS.md`、osm-workflow の Phase B・動作確認の指定文書、osm-unity-editor、Harness README の停止規則、本文の全部、地図 §4・§6・§7.3〜§7.6、計画 1 §3.4・§3.5、計画 2 §2.2・§6。
   - 必要な権限: Unity Editor に届く環境。
   - 停止規則: §3.3 と、地図 §6.3 の G-1〜G-9。
-  - 引き渡さないもの: UI-SP-3b の着手。仮想化、pool、`ListView`、専用の Inspector、大きな演出を作る許可。PR の作成とマージ。
+  - 引き渡さないもの: 仮想化、pool、`ListView`、専用の Inspector、大きな演出を作る許可。PR の作成とマージ。
   - Framework の部品（owner、2026-12-31）: 足すのは基本は範囲の外。確認に必要なら足してもよい。まず SampleGame だけで作り、足りないと分かった物だけを、**足す前に owner に知らせて**最小の試作にする。試作を `develop` に入れるかは、その時に owner が決める。
 
 ## 1. この計画が答える事
@@ -200,7 +200,7 @@ pwsh -NoProfile -File tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filt
 
 ## 5. UI-SP-3b 要素ごとの Behaviour
 
-3a の結果（§7）で書き直した。**owner の確認の前で、着手していない。** owner が認めた版の commit を、3b の run の前の固定とする。
+3a の結果（§7）で書き直した。owner が 2027-01-01 に承認した。
 
 ### 5.1 作る物
 
@@ -311,7 +311,7 @@ owner が Editor で、次を自分の手で行う。3a の後の報告は、3b 
 - **再現:** Play 中に、画面に出ている USS か UXML を保存する。この計画で変えていない `EquipmentMenu.uxml` でも起きる（Modal の要素が 4 → 0。次に Play を始めた時は元どおり出た）。一覧とは関係なく、前から在る（分類 3）。
 - **原因:** Unity 6000.6 の Live Reload は、古い要素を解放する。`UICommon.ReattachToolkitEntries` は、その古い要素を新しい panel へ付け直そうとして、`You can't insert a VisualElement after its resources are released` で落ちる（`UICommon.cs:375`）。
 - **避け方:** panel の Live Reload を切ると、Play 中の USS の変更が、画面を開いたまま反映された（行の高さ 44 → 60、画面は消えない）。script で切って確かめた。Game view の menu の「UI Toolkit Live Reload」で同じになるかは、まだ見ていない。
-- **直すのは別の `slice`**（地図 §6.2）。owner の確かめたい事 5 に関わるので、HC-3 では Live Reload を切って行う。
+- **直すのは別の `slice`**（地図 §6.2）。owner が直すと決め、issue #417 にした。owner の確かめたい事 5 に関わるので、HC-3 では Live Reload を切って行う。
 
 ### 7.4 台帳の行
 
