@@ -135,11 +135,25 @@ namespace OneStarMaker.Tests.SampleGame
 
             var target = Find(removed)!;
             var cover = Element(ItemIdentity, InGameMenuChildView.BackdropName);
-            var ends = RecordEnds(removed);
+            var expected = EndOrder.TakeWhile(identity => identity != removed).Append(removed).Intersect(EndOrder).ToList();
+            var ends = RecordEnds(expected);
+            var unloaded = new List<string>();
+            var unload = Director.UnitySceneUnloadAction!;
+            Director.UnitySceneUnloadAction = identity =>
+            {
+                unloaded.Add(identity);
+                return unload(identity);
+            };
             _ = ((IScenes)Director).Remove(target);
             await StayAsync(() => ends.Count == 0 && UICommon.GetUIView(DetailIdentity) == null);
 
-            if (fails) _failingIdentity = DetailIdentity;
+            if (fails)
+            {
+                // 閉じた後の失敗は、どの結果も変えず、警告として 1 回だけ残る。
+                _failingIdentity = DetailIdentity;
+                LogAssert.Expect(LogType.Warning, new Regex("Late failure: the scene load of ItemDetail.*load failed by the test", RegexOptions.Singleline));
+            }
+
             gate.TrySetResult();
             await WaitUntilAsync(() =>
             {
@@ -147,6 +161,10 @@ namespace OneStarMaker.Tests.SampleGame
                 Assert.That(cover.enabledSelf, Is.False, "the leaving list is not given back");
                 return target.WhenEnded.Status != UniTaskStatus.Pending;
             });
+
+            // 内側から順に、どれも 1 回だけ終わって片付く。ロードに失敗した詳細には、片付ける中身が無い。
+            Assert.That(ends, Is.EqualTo(expected));
+            Assert.That(unloaded.Intersect(EndOrder), Is.EquivalentTo(fails ? expected.Skip(1) : expected));
 
             switch (removed)
             {
@@ -176,7 +194,7 @@ namespace OneStarMaker.Tests.SampleGame
                     break;
             }
 
-            Assert.That(ends, Is.EqualTo(EndOrder.Take(ends.Count)));
+            Assert.That(unloaded, Is.Unique);
             Assert.That(item.Rows, Is.Empty);
             ItemDetailTests.AssertDisposed(runners);
             AssertCreatedViewsAreGone();
@@ -218,6 +236,14 @@ namespace OneStarMaker.Tests.SampleGame
             _ => ItemIdentity,
         };
 
+        private static string MessageOf(Failure failure) => failure switch
+        {
+            Failure.RootWithoutUxml or Failure.ItemWithoutUxml or Failure.DetailWithoutUxml => "VisualTreeAsset が割り当てられていません",
+            Failure.ItemWithoutEffect => "行の演出 emphasize が割り当てられていません",
+            Failure.ItemRowsHalfway => "KeyItem の行の template が割り当てられていません",
+            _ => "が見つかりません",
+        };
+
         /// <summary>部品を外し、失敗させ、1 つ前の画面が操作できる所まで待つ。</summary>
         private async UniTask FailAsync(Failure failure)
         {
@@ -245,7 +271,7 @@ namespace OneStarMaker.Tests.SampleGame
                     break;
             }
 
-            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException"));
+            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException.*" + MessageOf(failure)));
             var views = _created.Count;
             Request(failure);
             await WaitUntilAsync(() => _created.Count > views);
@@ -351,10 +377,10 @@ namespace OneStarMaker.Tests.SampleGame
             await AssertClosedAsync();
         }
 
-        private List<string> RecordEnds(string outermost)
+        private List<string> RecordEnds(IEnumerable<string> identities)
         {
             var ends = new List<string>();
-            foreach (var identity in EndOrder.TakeWhile(identity => identity != outermost).Append(outermost).Intersect(EndOrder))
+            foreach (var identity in identities)
             {
                 RecordAsync(Find(identity)!).Forget();
             }
