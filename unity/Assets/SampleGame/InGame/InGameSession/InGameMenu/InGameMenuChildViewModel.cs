@@ -11,11 +11,17 @@ namespace SampleGame.InGame.Menu
         private bool _entered;
         private bool _left;
 
+        /// <summary>画面を離れ始めた。</summary>
+        public bool HasLeft => _left;
+
         /// <summary>画面を離れる要求。1 つの ViewModel につき 1 回まで。</summary>
         public event Action<InGameMenuLeave>? LeaveRequested;
 
         /// <summary>入場の演出が終わり、取り消しを受けられるようになった。</summary>
         public void NotifyEntered() => _entered = true;
+
+        /// <summary>要求とは別に、外から画面が終わり始めた。以後の操作を捨てる。</summary>
+        public void NotifyLeaving() => _left = true;
 
         /// <summary>離れる操作を受ける。入場の途中でも通す。</summary>
         /// <returns>要求として通したら true。既に通した後と、破棄の後は false。</returns>
