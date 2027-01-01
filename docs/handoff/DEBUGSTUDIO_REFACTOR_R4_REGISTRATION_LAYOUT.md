@@ -1,0 +1,166 @@
+# DS-R4 第2段階 — 表示枠の一覧登録と保存配置の復元
+
+## 0. メタデータ
+
+- type: slice
+- status: Phase A、revision 1、A3 統合案
+- branch: `codex/ds-r4-2`
+- implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: high（起動中の所有権、復元、STA と非同期終了の接点を変更）
+- owner: 依頼者
+- created: 2027-01-01（UTC）
+- expires: 2027-03-31 または置換 revision
+- harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §3・§4・§6
+- Phase A snapshot、Phase B result、evidence、C' blind bundle: 未生成。tracked HANDOFF を使う。
+- Workflow task `ds-r4-2`: Cloud Linux の開始は `store-root-unavailable`。対応済み Windows の実行担当が既存 store で開始を確認する。
+- 引継ぎ票: 次は Phase A の外部計画レビューと owner の凍結判断。Windows 実行担当と取得経路の確認は §5。Phase B は外部計画レビューの収束と凍結記録を照合して開始する。
+
+## 1. 目的と入力
+
+- 目的: 既存の DebugStudio のウィンドウ配置を使い続けながら、同じドック種別と共有サービスで足りる表示枠を App の一箇所の登録で追加し、保存済みの配置の復元と終了まで通せるようにする。
+- 利用者: 既存の配置で DebugStudio を使う利用者と、表示枠を追加する DebugStudio 開発者。
+- 入力: [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §2〜6。R3 は [PR #420](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420)、R4 第1段階は [PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426) で完了。
+- 現況: `AppCompositionRoot` が6 VM を組み、`MainWindowViewModel` と `ShellLayoutViewModel` に6枠の引数が並ぶ。定義、App のテンプレート辞書、表示の解放にも列挙がある。 `ShellLayoutSerializerService` の ID 集合完全一致では新規枠を足したとき旧配置を失う。 `MainWindow.BeginShutdown` と `AppShutdown` が受付締切、保存、表示停止、配送の終端、writer、共有資源を閉じる。既存の接続バーは Session VM、枠数は inventory を参照する。
+- 対象外: Shell の assembly 移設と依存検査は R4 第3段階・R7。製品の7枠目、Viewer の移設、ログの差分更新は R5 以降。Commands の期限駆動の所有者変更は R6。通信・CLI・NDJSON・Unity・保存形式の変更、ユーザー向け追加設定、動的プラグイン探索は範囲外。
+
+| UC | 利用者の入力と時点 | App の判断 |
+|---|---|---|
+| 開発者が表示枠を追加 | 開発時に安定 ID と表示名、既存グループ・種別・順序、VM factory、機能のテンプレート辞書を App に1件登録する。ID は保存との再対応、他は既定表示と共有資源への結線に使う。 | ID 照合、辞書結合、画面の生成と解放、復元先の決定を登録から行う。 |
+| 起動・復元・配置保存 | 利用者は通常どおり起動、必要ならドック操作、終了。旧配置を使うための操作は不要。 | 既存の XML を読み、足りない追加枠だけ補う。既存と同じ保存先へ通常の終了時に保存する。 |
+| 接続・切断と終了 | 手動待受の URI と開始・停止、または既存の `--listen`、通常の Close。 | 登録済み Session VM と同じ接続状態・コマンド、登録数、受付締切と保存の進行を使う。 |
+
+## 2. 意思決定と受け入れ境界
+
+問いは「現行6枠と追加枠を、App の同じ登録・復元・解放経路で扱えるか」。
+
+### 不変条件
+
+| ID | 守る主張 | 既存経路と調査範囲 |
+|---|---|---|
+| I1 | 有効な旧6枠の保存配置と live VM の対応を失わない。破損や互換性のない入力から部分配置を表示しない。 | `ShellLayoutCoordinator` の読み込み・既定復帰、serializer の ID 判定と callback、`MainWindow` の構築と保存。確認範囲は App の復元接続まで。AvalonDock の補完時の選択・浮動・非表示は Windows で実測する。 |
+| I2 | 一枠につき VM と所有権は一つ。ロールバック、復元の失敗、連続 Close で構成が取得した購読・資源・待受を漏らさない。登録が結ぶ表示通知・reset と、枠の付け替えに伴う View の保留処理は失効後に表示を更新しない。 | `App.OnStartup` の `Show`、`AppCompositionRoot`、表示 reset の購読、Session VM の transport 委譲、`MainWindow` の Close、`AppShutdown`、`UiNotificationSubscription`、`LogViewerView` の DataContext/scroll。 |
+| I3 | 接続と終了で利用者が得る状態、受理済み記録、CLI の応答を失わない。 | Session の bar と panel、`DisplayResetting`、`SessionService`・writer の終了順、通常・自動待受・強制 Close。Windows の既存試験を比較点とする。 |
+
+### 成立条件
+
+- S1: 現在の6枠とテスト用の追加枠を同じ登録経路で構成でき、追加の1件からテンプレート・配置・解放が揃う。
+- S2: 旧6枠をそのまま復元し、追加登録がある場合は既存配置を維持しつつ追加枠だけを補い、保存後に同じ7枠を再起動できる。
+
+### 受け入れ条件
+
+| ID | 対応 | 合否を分ける観測 |
+|---|---|---|
+| AC1 登録と画面 | S1・I2 | 製品の6枠の ID・順序・定義・実テンプレートと既定配置を基準版と照合する。7枠目は test の一登録を同じ構築入口に追記し、実際の docked・floating 表示と終了を通す。別 Window の登録や共有 Style に干渉しない。同じ辞書とキーを再利用して同じ型の VM を複数表示でき、異なる辞書の競合キーは構成を拒否する。空 ID、重複 ID、旧必須登録不足、種別と placement/group の不整合は最初の factory より前に拒否する。 |
+| AC2 読み込みと再接続 | I1・S2 | 固定基準版の実 serializer が保存した非既定6枠を現行6枠で開く。タブ順、pane の親子・位置・寸法、選択・アクティブ、浮動と非表示の状態を旧 ID に紐づけて照合する。各 live VM と `Content` が同一参照で、復元 callback から VM factory を呼ばない。破損、未知 ID、旧必須 ID の欠落、重複、種別違い、復元の途中失敗は全体を既定に戻す。保存までは入力ファイルを触らない。 |
+| AC3 補完と再起動 | I1・S2 | 旧6枠→7枠→保存→7枠で、補完枠は毎回ただ1つ。同群の枠を移動した場合、複数 pane に分かれた場合、浮動中にしか候補がない場合、および document/anchorable の両種別を実際の AvalonDock で確認する。旧6枠を別 pane に動かす、従来選択を追加枠で奪う、既定全面復帰する結果は失敗。 |
+| AC4 起動失敗と局所回復 | I2 | **起動を中止する場合。** factory途中、辞書読込み、reset購読後、Window 構築、CLI/自動待受開始後の最初の `Show` の失敗を注入する。取得済み表示・購読・writer・共有資源を各1回回収し、個別解放が失敗しても後続を試みて当初の失敗を残す。未開始の CLI・自動待受は開始せず、開始済みなら停止まで観測する。不完全な Window を残さず、既存 XML を上書きしない。**永続化の初期化だけが失敗する場合。** writer の確保から引渡しまでの間に障害を入れ、該当 writer の回収が1回、既存の失敗通知が記録され、他のサービス・Window・終了が通常経路を通ることを観測する。 |
+| AC5 bar・通知・終了 | I2・I3 | 実 Window の接続バーとパネルが同じ Session VM を使用し、URI 入力、開始・停止、状態、Session 識別、capability と 6/7 の枠数が正しい。連続 Close・保存失敗・表示停止後の遅着でも、締切、保存の試行、購読解除、writer と Session の最終解放は各1回。古い View はドックの付け替えや閉じた後に保留 scroll を適用せず、再表示では購読は1組。通常待受と `--listen` の受理済み Log・Telemetry は欠落・重複なし。R4 第1段階の通知隔離・CLI 競合・強制 Close の対象検査を通す。 |
+
+### 保存配置の判定と不足分の補完
+
+1. 現行 inventory とは独立した旧必須集合を定める。 `session`、`logviewer`、`hierarchy`、`inspector`、`telemetry`、`commands`。ID は Ordinal、未登録・空の content ID、重複、登録と異なる dock 種別、必須不足は不適合。XML の pane の ID や `PreviousContainerId` は表示枠 ID に数えない。登録済み追加枠だけの欠落を補完できるものとする。
+2. Serializer で既存の XML を live VM に結び直した後、根の dock tree 内の同じ種別・同じ既定グループの枠を調べる。追加枠の種別を受ける pane だけを候補にし、浮動・非表示・auto-hide の枠自体は補完先に使わない。候補枠は登録の `DefaultOrder` 昇順、同順位では Ordinal の ID 昇順で一意に選ぶ。追加枠を補う順も同じ。候補の pane の末尾へ追加し、既存枠の親・相対順・寸法・選択・アクティブを維持する。候補は復元した枠の集合から求め、直前に補った枠で候補の優先順位を変えない。
+3. 候補なしの場合は現在の4グループと種別の組に沿う docked pane を使う。既定領域に既存の pane があっても別グループをそこへ混ぜず、新規枠用の pane を必要なグループに作る。左・右は主ルートの左右端、下は主ルートの下、document は既存の主ルート内の document group を保持して既定の中央側に pane を用意する。必要なら外側のコンテナを一つ足し、旧 subtree をひとまとまりで保持する。新規寸法は既定規則を使い、旧 pane の寸法値や浮動座標を変更しない。候補なしで複数不足がある同じグループには一つの新 pane を共有させる。
+4. 同じ STA で、visual tree に接続しない一時 `DockingManager` に deserialize し、そこで再接続・補完・全件照合を行う。成功なら一時 manager に空 root を設定して候補の結線を解除し、製品 Window の manager へ候補 root を一度渡す。失敗なら serializer の callback を解き、候補を一時 manager から外し、同じ live VM で作った既定 root を製品 manager に一度渡す。製品 manager への適用が失敗した場合も Window は未表示のまま既定へ復帰し、既定まで失敗したら AC4 の経路で構成を回収する。この期間は CLI・自動待受の開始前。AvalonDock 4.74.1 は layout 差し替え時に旧 root の Manager と event を解き、浮動 Window の生成を `IsLoaded` の後に行う。初回表示と移譲後の購読・浮動 Window の終端は Windows の AC2/AC3 で確認する。 [AvalonDock 4.74.1 の実装](https://github.com/Dirkster99/AvalonDock/blob/028a5f328eb86a7abfb2195bbaae37683c818d1e/source/Components/AvalonDock/DockingManager.cs#L179)
+5. 互換性の比較は固定 base が同じ XML を再読込して Dispatcher が落ち着いた状態を対照にする。旧 pane の親・兄弟順・DockWidth/DockHeight、ユーザー選択・active ID、浮動座標、hidden/auto-hide と previous container の対応を比較する。外側に新規 pane を作る場合は、旧 subtree の親となる外枠とその占有領域が増え、旧 subtree の表示領域はその分だけ縮み得る。旧 subtree 内の位置関係・保存寸法と選択は維持する。既存登録が GUI で非表示にできないケースの XML は、基準版の実レイアウトモデルと serializer で作る。
+
+### スライスの境界と停止
+
+登録と復元を分ける案を検討した。同じ inventory とその live VM が復元・補完・解放の入力なので、1つの利用経路を通すところまで本段階で扱う。別 assembly への Shell 移設と Viewer の移設はそれぞれ R4 第3段階と R5 に残す。LogViewer の追尾以外の業務操作の完了通知は、Log のものを R5、Hierarchy・Inspector・Telemetry のものを R6 の入力とする。WPF の補完経路が既存配置を維持できない事実が出た場合は Windows で原因を局所化し、保証・所有・依存を変える判断は Phase A へ返す。
+
+判定 C の GO は AC1〜AC5 の直接証拠が揃い、I1〜I3 を破る未解決の指摘が無い場合。未達は NO-GO。A3 後の例外承認・決定記録なし。未決事項なし（外部計画レビュー、検証経路の確認と凍結は工程上の残り）。
+
+## 3. 責務マップ
+
+すべて App か App.Tests 内。Assembly 参照・friend assembly の追加と Foundation の公開 API 拡張は不要。下記の新規境界は internal。既存 constructor/VM プロパティは製品と test の呼出元を洗ってから同じ差分で置換し、互換の必要がある既存入口は同じ一覧へ委譲する。固定6引数の製品用構築経路を2本持たない。
+
+| 場所・予想規模 | 変更理由、所有と依存 | 確認する境界 |
+|---|---|---|
+| `Core/Composition/AppCompositionRoot.cs`（304行、縮小見込み）、`ToolWindowRegistration.cs`（新 30–60行）、`ToolWindowComposition.cs`（新 120–180行） | App の組立が機能定義、辞書 URI、VM factory と表示停止を一つの登録に結ぶ。構成の検証・取得済み回収と一覧生成は composition 側。共有 Store/transport は既存 App の一組。Session VM の型付き参照は App の Session 組立から bar に渡す。ライフタイム owner に移譲した資源を二重回収しない。 | 無効登録、裸の descriptor と実登録の区別、欠損/衝突辞書、参照同一性、順序・部分失敗の回収。 |
+| `App.xaml.cs`（22行、+15〜30）、`Core/Composition/AppShutdown.cs`（59行、+20前後）、`MainWindow.xaml.cs`（110行、±20前後） | `MainWindow` は本段階では App の起動・終了 host。App の起動が `Show` の成否まで構成所有者を保持する。登録からまとめた表示 lifetime を最初の Close か起動 rollback で STA 上で停止する。AppShutdown が writer の後の Session と共有資源の解放を調整する。未使用 `asynchronousShutdown` と private field reflection の呼出元を同時に整理する。 | `Show` の失敗、同じ終了タスクの再利用、反復/強制 Close、回収失敗時の継続。 |
+| `Features/Shell/MainWindowViewModel.cs`（96行、縮小）、`ShellLayoutViewModel.cs`（76行、縮小）、`ShellLayoutDefinitions.cs`（94行、登録側へ定義を移し削除候補） | Shell は不変の順序付き descriptor と Ordinal の ID 引き、汎用の header 内容・inventory を受け取る。Session の接続判断や具体 VM ごとの解放は App 側。旧必須 ID は復元の互換性契約の下へ置く。 | 6/7 の順序と参照、Shell 側の機能別メンバーが増えないこと。 |
+| `MainWindow.xaml`（87行、縮小）、`Features/Session` の bar 用 XAML（新 55–85行）、`App.xaml`（辞書変更）、既存テンプレート辞書から Session、Logcat、Hierarchy、Inspector、Telemetry、Commands 各配下への6辞書（計約150行） | Session が既存の bar と状態表示の内容を自分の VM に結ぶ。Shell の枠数表示は inventory。共通 Style は App 資源、機能のテンプレートは各登録で Window 資源に結合。Session パネルと bar に同じ VM を渡す。 | 実テンプレート、Style と binding、試験 Window 間で辞書が干渉しないこと。 |
+| `Features/Shell/ShellLayoutSerializerService.cs`（252行、互換性判定を切り出す）、`ShellLayoutRestorePolicy.cs`（新 70–110行）、`ShellLayoutSupplement.cs`（新 100–170行）、`ShellLayoutCoordinator.cs`（78行、+30前後） | policy は XML と登録値の互換性。serializer は AvalonDock の復元と live VM binding。supplement は dock tree の補完だけを担当し、coordinator が全体復元と既定復帰を一回の操作にする。既存のファイル入出力サービスを使う。 | XML の判定を WPF Window なしで、補完は Windows の実モデル・実 Window と保存の往復で確認する。 |
+| `Core/Infrastructure/UiNotificationSubscription.cs`（挙動維持）、必要な VM の reset 結線、`SessionWindowViewModel.cs` の終了入口、`Logcat/LogViewerView.xaml.cs`（約85行、+25〜40） | R4 第1段階の App 内の通知境界を登録で使う。reset の追加購読を登録 lifetime に結び、Session の自己購読と二重化しない。LogViewer View は接続中の DataContext と表示世代に購読を持ち、unload、DataContext 変更、表示の終了で保留 scroll を失効させる。再表示の購読は初期化1回の経路を通す。 | 既存の遅着・例外、着信と描画の隔離、旧 View の detach と再表示。 |
+| App.Tests の `ShellCompositionTests.cs`（974行、固定引数テストを整理）、`AppResourceAssertions.cs`、新 `ToolWindowRegistrationTests.cs` / `ShellLayoutRestoreTests.cs`（各120–250行目安）、`ShutdownOverlapTests` の観測口、`.github/workflows/debugstudio.yml` の件数 | 固定6枠の期待は製品構成のテストに留め、追加枠と実配置・寿命の検査を責務ごとに置く。既存 fixture と child host を利用。CI は6 TRX の基準を維持し、実測成功数へ下限を更新する。 | 既存 test 名との差（固定引数検査の置換対応を記録）、表示、終了と CI の選択。既に500行を超える既存ファイルに新シナリオを集積しない。 |
+
+## 4. 実装順と異常時の扱い
+
+1. 基準版の6枠の配線と実 XML を Windows で採取する。Window ごとの資源スコープを用い、起動用と復元用に別の VM を作らない。
+2. 登録を全部検証してから生成する。Core/Composition の組立は表示の生成直後に release を引き受け、次の購読・辞書・factory の前に登録する。factory が値を返す前に確保した物は factory 内で回収するか取得時点で回収に渡す。writer の生成直後から persistence service への引渡しまで同じ規則を使い、observer の失敗でも解放して既存の degrade へ進める。ロールバックは STA 上の表示停止と非同期の共有解放を分ける。CLI と自動待受は Window 構成・復元が成功した後に従来どおり CLI を先に開始する。CLI 開始の既存 degrade を保つ。起動単位の所有は `App.OnStartup` の `Show` 成功まで明示し、開始済みサービスも失敗時の締切・drain と回収へ含める。失敗の回収で通常 Close の保存を呼ばない。
+3. 接続 bar・状態の役割を Session へ渡し、共通 Style と登録ごとのテンプレートを実 Window で確認する。Session VM の `StopDisplay` は表示の登録が所有し、WPF App の経路で `SessionService` の最終解放は AppShutdown 側が writer の後に一度行う。従来の Session VM 単独の解放経路と同じ起動単位で併用しない。受付締切→レイアウト保存の試行→STA で表示停止→producer/transport と受理済み配送→writer→Session/共有資源を保つ。締切後の観測 hook や個別処理が失敗しても後続を試み、最終完了を必ず通知する。強制 Close の `OnClosed` が待つ部分は STA への再投入を含まない。
+4. 実際の XML の互換性判定、同一 VM への再接続、追加枠だけの補完、既定復帰、往復を通す。旧と新の layout を平行運用しない。
+5. 構造境界、実機の AC、判定に必要な証拠をまとめる。公開 API・assembly・寿命の計画外変更、配置を失う互換例、Windows で観測不能な合否条件は §2 の停止線に従う。
+
+## 5. テストとレビュー計画
+
+- 機械検査 T0: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`、`bash tools/protocol-codegen/generate.sh --check`、`git diff --check`。Cloud Linux で `dotnet build tools/DebugStudio/DebugStudio.sln -c Release -p:EnableWindowsTargeting=true` と `dotnet test tools/DebugStudio/DebugStudio.Linux.slnf -c Release`。Linux で出る既知の Export の Windows パス期待2件は基準と test 名・メッセージ・位置を照合する。Linux の成功を WPF の実動作に使わない。
+- 差し戻し中の起点: Windows の App.Tests、`FullyQualifiedName~ToolWindowRegistrationTests|FullyQualifiedName~ShellLayoutRestoreTests|FullyQualifiedName~ShellCompositionTests|FullyQualifiedName~ShellLayoutPersistenceTests|FullyQualifiedName~ShutdownOverlapTests|FullyQualifiedName~NotificationIsolationTests|FullyQualifiedName~DisplayedViewTests`。変更の経路に合わせて限定して記録する。
+
+| AC | 判定 C の名指しテスト（予定の完全名） |
+|---|---|
+| AC1 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.ProductionAndAdditionalRegistrationUseTheSameWindowComposition`、`DebugStudio.App.Tests.ToolWindowRegistrationTests.InvalidRegistrationNeverInvokesAFactory` |
+| AC2 | `DebugStudio.App.Tests.ShellLayoutRestoreTests.BaselineLayoutRebindsExistingWindowsWithoutLosingPlacement`、`DebugStudio.App.Tests.ShellLayoutRestoreTests.IncompatibleOrFailedRestoreFallsBackAsAWhole` |
+| AC3 | `DebugStudio.App.Tests.ShellLayoutRestoreTests.AdditionalWindowRestoresAndRoundTripsWithoutChangingOldPlacement`（移動・複数・浮動/非表示のみ・候補なし、両種別） |
+| AC4 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.FailedCompositionReleasesAcquiredResourcesWithoutPublishingTheWindow`、`DebugStudio.App.Tests.ToolWindowRegistrationTests.PersistenceInitializationFailureReleasesOnlyTheFailedWriter` |
+| AC5 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.SessionBarUsesTheRegisteredSessionAndReflectsTheInventory`、`DebugStudio.App.Tests.DisplayedViewTests.ReplacedLogViewCannotApplyQueuedScroll`、`DebugStudio.App.Tests.ShutdownOverlapTests.RepeatedCloseReleasesEveryRegistrationOnce`、`DebugStudio.App.Tests.ShutdownOverlapTests.ManualCloseCompletesWithCliInFlight`、`DebugStudio.App.Tests.ShutdownOverlapTests.ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry`、`DebugStudio.App.Tests.ShutdownOverlapTests.AutoListenClosePreventsRestartAndDrains`、`DebugStudio.App.Tests.ShutdownOverlapTests.LayoutSaveFailureDoesNotSkipCleanup`、`DebugStudio.App.Tests.ShutdownOverlapTests.ApplicationShutdownDrainsManualWindow`、`DebugStudio.App.Tests.ShutdownOverlapTests.ApplicationShutdownDrainsAutoListenWindow`、`DebugStudio.App.Tests.NotificationIsolationTests.PausedDisplayDoesNotBlockReceiveSaveCliOrReconnect`、`DebugStudio.App.Tests.NotificationIsolationTests.DisplayFailureDoesNotStopOtherSubscribersOrPersistence`。同じ run の `CliControlPlaneRoundtripTests` で締切前の通常応答を、in-flight のケースで既存の締切・切断を確認する。 |
+
+- 判定 C: Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定候補 head の clean checkout と新規出力先。最初に同じ project で `dotnet test ... -c Release --list-tests` を実行し、基準にある既存の観測と表の新規ケースを照合する。App.Tests を同一 testhost に載せるため、限定範囲はこの project の全件1回とする。上表の完全名、`ShutdownOverlapTests.ApplicationShutdownDrainsManualWindow` と `ApplicationShutdownDrainsAutoListenWindow` の親・child 記録、`DisplayedViewTests` の全件を TRX・生ログで照合する。
+
+  repo ルートで、実行ごとに別の空ディレクトリを使う。子の結果は TRX 集計の外に置く。
+
+  ```powershell
+  $env:DOTNET_CLI_UI_LANGUAGE = 'en'
+  $env:DEBUGSTUDIO_R4_EVIDENCE = $rawEvidenceDir
+  dotnet test tools/DebugStudio/tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj `
+    -c Release --logger 'trx;LogFileName=ds-r4-2.trx' --logger 'console;verbosity=normal' `
+    --results-directory $resultsDir --blame --blame-hang-timeout 120s --blame-hang-dump-type none
+  ```
+
+  列挙した全ケース（Theory の入力の各行を含む）と一致して全件 Passed で、親の Dispatcher 終了と子の STA 終了を確認する。通常は終了コード0。既知の終了ハング時だけ、同じ実行で上の条件に加えて生ログの VSTest Blame の設定時間に対応する inactivity と `All tests finished running` を確認し、全件完了後の testhost 停止だけによる非ゼロ終了を受理する。AC の途中での timeout・別の crash・原因不明の abort は受理しない。起動・Close の実時間を待たせる試験では既存の STA 外の30秒監視と、強制 Close 子の100秒監視を再利用する。解放の観測は開始通知ではなく処理の完了を取得する。
+- 証拠の出所: AC1〜AC5 は対応済み Windows 上の実行を使用。現行 CI は追加の統合チェック。資源の状態・復元前後の semantic snapshot と child の raw 記録・連続 Close の観測を GitHub Actions の成功表示で代用しない。
+- Windows の動作確認: 対応済み Windows の実行担当が旧6枠の XML 作成で固定 base の `AppCompositionRoot.Inputs.LayoutPath` と既存 `DebugStudioWindowHarness.OpenAsync` を使う。基準 checkout で使うテスト側の準備と操作を記録し、製品の `CreateMainWindow` → AvalonDock → `Close` で出た非既定配置の XML を固定する。基準の捕捉時に旧 ID ごとの pane・順序・選択・寸法を別に記録する。候補のテストごとに空の出力先へ原本の copy を置いて同じ入口に渡し、現行6枠・追加した7枠・保存後の新しい Window を確認する。既存試験は `DebugStudioStaFixture` を共有し、port と保存先をテスト用に分離する。B の後に手動起動と自動待受で loopback の接続・切断と Close を各1回通し、対象版・手順・配置・終了を記録する。競合、正確な計数、6→7 の往復の合否は判定 C の run で取る。
+- 経路: 基準の WPF、実 View、手動/自動待受・強制 Close は [PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426) で成立。基準 `45a62876` の [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53195227917) も成功。旧 GUI の XML から pane を補う未知部分は未確認。A3 凍結前に対応済み Windows の担当を決め、基準版で非既定配置を保存・読み込み・観測・取得できるところまで疎通する。実装後は上記の App.Tests で新規補完を初確認。疎通不能なら凍結前に必要な実行経路を確保する。
+- 生証拠: 固定 base/head、Windows・SDK版、コマンド・終了コード、旧 XML と候補の再保存 XML は試験プロファイルのみ、比較結果・TRX・Dispatcher/child log。対応済み Windows 同一ユーザー環境で既存 Artifact Storage に stage し、判定 C と C' が別セッションで fetch・閲覧する。Cloud からの保存や取得を前提にしない。別 host が要る場合は既存の対応範囲を事前に確認する。
+- 15 分以上の実行: 予算化した追加の長時間 run はなし。判定用 App.Tests は上記1 run、子テストには既存の時間上限を使う。CI 全 solution は既存 workflow の 20 分上限。Unity テスト、全回帰ゲート、誤った実装の patch、判定専用の照合 script、高コスト証拠: なし。恒久テストが fixture・各観測・期待導出を所有する。
+- A0/A1 主担当: Codex（OpenAI）。Phase C' の独立レビューと証拠の監査は A/B/C に未関与のセッションで実施。別系列を優先し、担当と取得経路は凍結前に点検する。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+| A2 の観点と担当 | 固定入力 |
+|---|---|
+| 目的、起草者と別セッション、Codex（OpenAI GPT-6） | §1 の目的と利用者の原文のみ。SHA-256 `9312708c3343dbcdfafaef105ab021d8cb547b620204ec7b66f6dbdf4ff53e8b` |
+| 高リスクの代替構成、起草者と別セッション、Codex（OpenAI GPT-6） | A0 packet のみ。SHA-256 `4737546cbe8e565b3fb8f9a4da2b2402ed2384fe5594b67fcf8c9233b69afb87` |
+| アーキテクチャ、起草者と別セッション、Codex（OpenAI GPT-6） | clean detached base `45a62876dfd1a331e9ad8769354d178cf77616c7` と A1 固定 copy、SHA-256 `bc0b978cdeb32ed724330cb18ec9bee3354f5231aba921fc725b7aaff5b70e7a`。担当が HEAD・clean・hash を照合。 |
+
+各担当に他の所見は渡していない。同一系列のため共通の盲点はありうる。A3 は A1 主担当が統合した。目的・利用者の文言はレビュー入力と一致する。
+
+| 所見 | A3 の採否と根拠 |
+|---|---|
+| 目的: 旧配置を使うための再登録・移行操作を求めず、追加枠を復元と終了の通常経路へ含める | 採用。§1 の操作と AC1〜AC3 に反映。動的プラグインや専用の保存方式はこの目的に不要。 |
+| 代替: 固定の旧必須集合、追加分だけの補完、生成と復元の分離 | 採用。現行 registry を必須集合にすると追加のたび旧配置が不適合になる。一方、単なる部分集合では旧枠の破損を受理してしまう。AC2/AC3 と §2 で両方を区別。 |
+| 代替・構造: `Show` を含む構成所有、部分取得の回収、writer 後の Session 解放、締切通知例外での継続 | 採用。従来の `CreateMainWindow` から `App.OnStartup.Show` まで失敗点があり、共通 Close の完了も同じ責務のため、AC4/AC5、§3/§4 に追加。 |
+| 構造: 選択・寸法の比較、候補 layout の隔離、非表示ケースを生成する経路 | 採用。未接続 manager で候補を構築し、固定 base の同一 XML 再読込を比較の起点にする。§2/§5。旧 pane の位置関係と保存寸法を保ち、新規外側 pane が占める表示領域を区別した。 |
+| 構造: 汎用のヘッダー・ステータス枠、登録単位の辞書と実浮動 View での解決 | 採用。Session の状態は登録した同一 VM、枠数は inventory。AC1/AC5、§3。 |
+| 構造: LogViewer の旧 View 購読と遅着を遮断、export 等の操作完了も対象にする | 一部採用。付け替え・再表示で新たに通る View の購読・scroll は AC5 と §3 で扱う。業務操作の完了通知全般は既存の描画入力と寿命を見直す R5/R6 へ移送。 |
+| 構造: Windows での隔離出力・実 XML の採取、CLI の平常と締切競合、親子 STA の終端 | 採用。AC5 と §5 の名指し・実コマンド・生証拠を具体化。基準 CI は確認済みで、本スライスの Windows 疎通は凍結前の残り。 |
+| 構造の修正差分再確認: 起動中止と writer 初期化の局所回復が同じ失敗期待に入っていた | 採用。AC4 と名指しのテストを二つに分け、局所回復で他のサービスが起動する契約を明記。再確認入力は同じ base と統合案 §0〜§5 の固定 copy（SHA-256 `17d5b6cdf5b53e525a9d1e438a5b89afe185b3e6d750895565801f8d7e706d6c`）。同担当が前回指摘の修正差分を確認した。 |
+
+## 6. Phase B 実装と動作確認
+
+未着手。
+
+## 7. Phase C
+
+未実施
+
+## 8. Phase C'
+
+- 独立レビュー: 未実施
+- 証拠の監査: 未実施
+
+## 9. Phase D
+
+未着手。
