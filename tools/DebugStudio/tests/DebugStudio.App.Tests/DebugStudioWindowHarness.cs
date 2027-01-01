@@ -32,6 +32,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     internal MainWindowViewModel ViewModel { get; private set; } = null!;
     internal InspectorStore InspectorStore => (InspectorStore)typeof(DebugStudio.App.Features.Inspector.InspectorViewModel)
         .GetField("_inspectorStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Inspector)!;
+    internal HierarchyStore HierarchyStore => (HierarchyStore)typeof(DebugStudio.App.Features.Hierarchy.HierarchyViewModel)
+        .GetField("_hierarchyStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Hierarchy)!;
     internal CommandStore CommandStore => (CommandStore)typeof(DebugStudio.App.Features.Commands.CommandWindowViewModel)
         .GetField("_commandStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Commands)!;
     internal int LayoutSaves;
@@ -137,6 +139,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
 
     internal Task CloseAsync() => _sta.QueueAsync(_ => _window!.Close());
     internal Task OnUiAsync(Action<MainWindowViewModel> action) => _sta.QueueAsync(_ => action(ViewModel));
+    internal Task OnWindowAsync(Action<MainWindow> action) => _sta.QueueAsync(_ => action(_window!));
     internal Task ShutdownApplicationAsync() => _sta.QueueAsync(app => app.Shutdown());
     internal Task PumpAsync() => _sta.QueueAsync(_ => DebugStudioStaFixture.PumpDisplay());
 

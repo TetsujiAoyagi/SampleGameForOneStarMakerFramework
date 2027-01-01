@@ -166,7 +166,8 @@ public sealed class HierarchyViewModel : ObservableObject, IDisposable
         var snapshot = _hierarchyStore.GetSnapshotState();
         var nodes = _hierarchyStore.GetSnapshot();
         var capability = _capabilityStateStore.GetSnapshot();
-        var desiredSelectedId = snapshot.SelectedNodeId ?? SelectedNode?.NodeId;
+        // 選択の正本は store。View や前の試行に残った選択は使わない。
+        var desiredSelectedId = snapshot.SelectedNodeId;
 
         if (isCurrent?.Invoke() == false) return;
         NodeCount = snapshot.NodeCount;
@@ -181,16 +182,18 @@ public sealed class HierarchyViewModel : ObservableObject, IDisposable
 
         if (isCurrent?.Invoke() == false) return;
 
-        Nodes.Clear();
-        foreach (var node in nodes.Select(HierarchyNodeItemViewModel.FromRecord))
-        {
-            if (isCurrent?.Invoke() == false) return;
-            Nodes.Add(node);
-        }
-
+        // 一覧を空にすると ListView が SelectedNode に null を書き戻す。これは利用者の選択ではないので、
+        // 作り直しの間は store へ伝えない。伝えると store の変更通知が次の作り直しを呼び続ける。
         _suppressSelectionCallback = true;
         try
         {
+            Nodes.Clear();
+            foreach (var node in nodes.Select(HierarchyNodeItemViewModel.FromRecord))
+            {
+                if (isCurrent?.Invoke() == false) return;
+                Nodes.Add(node);
+            }
+
             if (isCurrent?.Invoke() == false) return;
             SelectedNode = desiredSelectedId.HasValue
                 ? Nodes.FirstOrDefault(node => node.NodeId == desiredSelectedId.Value)

@@ -46,6 +46,7 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
     private long _queryElapsedMilliseconds;
     private bool _isCompactDensityEnabled = true;
     private bool _isDetailPaneVisible = true;
+    private long? _interruptedSelection;
 
     public LogViewerViewModel(
         Dispatcher dispatcher,
@@ -395,7 +396,7 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
     private void RefreshFromStore(LogStoreSnapshot snapshot, Func<bool>? isCurrent)
     {
         var categories = _logStore.GetAvailableCategories();
-        var selectedSequenceNumber = SelectedLog?.SequenceNumber;
+        var selectedSequenceNumber = SelectedLog?.SequenceNumber ?? _interruptedSelection;
 
         // category dropdown を先に同期してから query する。
         // SetAvailableCategories は FilterChanged を上げないため再入しない。
@@ -430,6 +431,9 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
 
             if (isCurrent?.Invoke() == false) return;
 
+            // 一覧を空にすると ListBox が SelectedLog に null を書き戻す。再接続が作り直しを途中で
+            // 打ち切っても、次の作り直しが利用者の選択へ戻れるように残す。
+            _interruptedSelection = selectedSequenceNumber;
             VisibleLogs.Clear();
             LogViewerListItemViewModel? matchedSelection = null;
             foreach (var record in nextVisibleLogs)
@@ -445,6 +449,7 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
             if (isCurrent?.Invoke() == false) return;
 
             SelectedLog = ResolveSelection(matchedSelection);
+            _interruptedSelection = null;
             if (isCurrent?.Invoke() == false) return;
             OnPropertyChanged(nameof(HasVisibleLogs));
             if (isCurrent?.Invoke() == false) return;

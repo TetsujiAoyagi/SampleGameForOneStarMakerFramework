@@ -94,14 +94,19 @@ internal sealed class UiNotificationSubscription : IDisposable
     {
         // Draw everything that was waiting in one pass. Yielding between items would lay out the window once
         // per item. Work posted meanwhile waits for the next pass, so a stream cannot extend this one.
+        // That pass is queued when the work is posted, not when this one ends: a result posted after a store
+        // change must still be drawn after it, even when they belong to different subscriptions.
         int waiting;
-        lock (_gate) waiting = _pending.Count;
+        lock (_gate)
+        {
+            waiting = _pending.Count;
+            _scheduled = false;
+        }
         while (waiting-- > 0 && DeliverNext()) { }
 
         lock (_gate)
         {
-            _scheduled = false;
-            if (!_disposed && _pending.Count > 0) Schedule();
+            if (!_disposed && !_scheduled && _pending.Count > 0) Schedule();
         }
     }
 

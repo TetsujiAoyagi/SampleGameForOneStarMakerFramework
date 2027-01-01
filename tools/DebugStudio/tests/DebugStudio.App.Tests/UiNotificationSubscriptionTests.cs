@@ -23,6 +23,26 @@ public sealed class UiNotificationSubscriptionTests
     }
 
     [Fact]
+    public void WorkPostedWhileDrawingIsDrawnBeforeLaterWorkOfOtherSubscriptions()
+    {
+        var dispatcher = new Queue<Action>();
+        using var display = new UiNotificationSubscription(dispatcher.Enqueue);
+        using var operation = new UiNotificationSubscription(dispatcher.Enqueue);
+        var shown = new List<string>();
+
+        display.Post(_ =>
+        {
+            shown.Add("pending");
+            // A send fails while the pending state is being drawn: the store changes, then the error is reported.
+            display.Post(_ => shown.Add("store"));
+            operation.Post(_ => shown.Add("error"));
+        });
+
+        while (dispatcher.TryDequeue(out var work)) work();
+        Assert.Equal(new[] { "pending", "store", "error" }, shown);
+    }
+
+    [Fact]
     public void ResetAndDisposeInvalidateQueuedWork()
     {
         var dispatcher = new Queue<Action>();
