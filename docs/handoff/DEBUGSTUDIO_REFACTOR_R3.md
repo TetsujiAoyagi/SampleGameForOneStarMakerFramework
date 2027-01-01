@@ -3,9 +3,9 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A（A3 統合案、revision 3、未凍結）
+- status: A（A3 統合案、revision 4、未凍結）
 - branch: `codex/debugstudio-refactor-r3`
-- implementation base commit: `bd19e911c966ad54583bb2012d92419efc0b03e1`（着手時の `develop`）
+- implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`（取り込んだ `develop`）
 - implementation head commit: 未固定
 - A3 凍結記録: 未凍結
 - risk: high（WPF の assembly 参照、公開型の配置、XAML の読み込み元が変わる）
@@ -17,7 +17,7 @@
 - Phase B result snapshot: B から発見 C・独立レビューへ案内、未生成
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: Phase A の外部計画レビュー第 2 巡。第 1 巡の指摘の解消と revision 2 からの差分を確認する。統合担当は Windows の疎通・担当・証拠の引渡しを確認し、owner の凍結判断と対象 revision を記録する。
+- 引継ぎ票: Phase A。第 2 巡の終了ハング指摘を反映した。統合担当は §5 の Windows 疎通・担当・証拠の引渡しを確認し、owner の凍結判断と対象 revision を記録する。
 - Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で task を開始し、証拠は tracked HANDOFF の手順で扱う。
 
 ## 1. 目的と対象外
@@ -100,7 +100,7 @@
 dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --blame --blame-hang-timeout 120s --blame-hang-dump-type none --logger 'trx;LogFileName=app.trx' --logger 'console;verbosity=normal' --results-directory $resultsDir
 ```
 
-- App.Tests の合格: 同一実行の TRX に期待する全ケースが過不足・重複なく揃い、全件 `Passed` である。通常は終了コード 0 を確認する。非ゼロ終了時の例外は、生ログで最後のケースの完了後に同じ testhost が blame の終了タイムアウトに達した順序を確認でき、既知の終了ハングだけが原因と特定できる場合に限る。STA のタイムアウト、クラッシュ、ランナーの別のエラーが無いことも確認し、終了コード・TRX・生ログ・生成された blame の診断を保全する。ケースが失敗した場合は NO-GO、ケース結果の欠落や既知の終了ハングと今回の後始末の不具合を区別できない場合は判定未完了。STA スレッドの 30 秒タイムアウトはテスト失敗として扱う。 [DS-R1 の判定規則と結果](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e25c850cc3f56af3ab270471e410c2809302719b/docs/handoff/DEBUGSTUDIO_REFACTOR_R1.md)
+- App.Tests の合格: 同一実行の TRX に期待する全ケースが過不足・重複なく揃い、全件 `Passed` である。通常は終了コード 0 を確認する。非ゼロ終了時の例外は、同じ実行の生ログに Blame の設定した inactivity time の経過と `All tests finished running` の両方があり、全件完了後の testhost の停止だけが原因と確認できる場合に限る。この停止に伴う `Test host process crashed`、`Test Run Aborted` と TRX の `ResultSummary outcome="Failed"` は同じ停止の報告として扱う。これらの行の出力順には依存しない。AC2 の `Passed` は Dispatcher の終了後に返るため、今回の STA の後始末が完了した証拠にする。`IsBackground = true` は終了ハングを防げた証拠には使わない。別のクラッシュやランナーエラーがあれば例外を適用しない。ケースの失敗（STA の 30 秒タイムアウトを含む）は NO-GO、結果の欠落や停止原因の不明は判定未完了。終了コード・TRX・生ログ・生成された Blame の診断を保全する。 [DS-R1 の判定規則と結果](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e25c850cc3f56af3ab270471e410c2809302719b/docs/handoff/DEBUGSTUDIO_REFACTOR_R1.md)
 - 再取得: 合格した実行は取り直さない。原因不明のハングは記録を先に調べる。環境側の原因を特定して除去できた時に限り、同じ head で未成立の単位を 1 回まで取り直す。実装の失敗は B に差し戻し、head が変わった場合は工程の取り直し規則に従う。
 
 | AC | 判定必須の検査 |
@@ -152,6 +152,14 @@ A3 統合担当は Codex（OpenAI GPT-6）。各担当を新しいセッショ�
 | README と全体計画の記載 | 採用。README の構成表・製品数・WPF の対象・Linux filter、Phase D での全体計画の製品数を更新するよう §3・§4 に明記した。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114337291) |
 
 目的・利用者の原文、移設範囲と依存・所有の契約を維持したため、目的レビューと代替構成レビューの再実施は不要。アーキテクチャ担当の別セッション（Codex、OpenAI GPT-6）は、同じ固定 base と revision 3 の確認用 copy（SHA-256 `9e7e3c794a05f1644a2ea5234f90b1903f6195abf0eff56255041c4d7e4bfbb1`）で変更した Windows 検証を限定再確認した。ケース照合のキーと、既知の終了ハングを識別する生ログの条件を §5 に追記した。外部計画レビュー第 2 巡で、第 1 巡の指摘の解消と修正差分を照合する。凍結前に §5 の疎通と引渡しを確認する。
+
+### 5.3 外部計画レビュー第 2 巡と採否
+
+対象は revision 3 の `d07cbd7664f92883b4432f25fd90ee184397219d`。第 1 巡の App.Tests 全件実行と SDK 記録、STA の後始末、文書の更新箇所は解消を確認した。 [第 2 巡レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#pullrequestreview-6580761601)
+
+終了ハングの残り 1 件を採用した。Linux の xUnit 試行で Blame が停止させた testhost にもクラッシュ表記が出たため、§5 で同一実行の終了時タイムアウトを識別するログと、AC2 の `Passed` が示す STA の終了を明記した。Windows の App.Tests が同じログを出すことは未確認として扱う。試行の前景スレッドに関する訂正も反映し、バックグラウンド指定をハング解消の証拠にしない。採否の条件は同じで、観測の読み方を修正したため、A2 の再実施は不要とした。 [終了ハングの指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114370522) · [STA の補足](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114370572)
+
+`develop` の `bd19e911` から `0f754968` までは、DebugStudio の製品・テスト、Windows CI 定義、ワークフローと証拠の保存経路に差分がない。プロトコル生成設定の差分は Unity 側の出力先だけで、DebugStudio 側の生成物に変更はない。implementation base を `0f754968` に更新した。owner からレビュー対応と `develop` 取り込み後に凍結する指示を受けた。§5 の Windows 担当・疎通・証拠の引渡しの確認後に凍結記録を確定する。
 
 ## 6. Phase B 実装結果
 
