@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.ObjectModel;
+using DebugStudio.Wpf.Foundation.Docking;
 
 namespace DebugStudio.App.Features.Shell;
 

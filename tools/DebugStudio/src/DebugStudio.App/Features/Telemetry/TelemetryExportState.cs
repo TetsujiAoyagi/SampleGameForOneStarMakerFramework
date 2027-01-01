@@ -2,7 +2,7 @@
 
 using System;
 using System.Collections.Generic;
-using DebugStudio.App.Core.Mvvm;
+using DebugStudio.Wpf.Foundation.Mvvm;
 using DebugStudio.App.Core.Services;
 using DebugStudio.Export.Models;
 

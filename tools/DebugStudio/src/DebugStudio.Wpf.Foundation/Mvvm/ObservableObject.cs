@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace DebugStudio.App.Core.Mvvm;
+namespace DebugStudio.Wpf.Foundation.Mvvm;
 
 public abstract class ObservableObject : INotifyPropertyChanged
 {

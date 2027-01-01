@@ -4,7 +4,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows.Input;
 
-namespace DebugStudio.App.Core.Mvvm;
+namespace DebugStudio.Wpf.Foundation.Mvvm;
 
 public sealed class AsyncRelayCommand : ICommand
 {
