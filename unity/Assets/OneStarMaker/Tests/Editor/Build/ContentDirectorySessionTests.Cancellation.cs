@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -243,12 +244,14 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         // 一時 directory、Object と Scene の entry を持つ root、async の fake の native、fake の asset の texture、作った fake の instance を持ち、
-        // Dispose で片付ける。session は test が close する（閉じられなかった登録は、既存の test と同じく片付けない）。
+        // Dispose で片付ける。session は test が close する。登録は process に 1 件なので、close の前に落ちた test の登録が残ると、
+        // 後の test が自分の検査に届かず RevisionBusy で落ちる。Dispose は、その時だけ登録を外す。
         private sealed class AsyncNativeFixture : IDisposable
         {
             private readonly string _path;
             private readonly BuildContentRoot _root;
             private FakeInstance? _instance;
+            private ContentDirectorySession? _session;
 
             internal AsyncNativeFixture()
             {
@@ -270,12 +273,14 @@ namespace OneStarMaker.Tests.Editor.Build
             internal AsyncNativeDirectory Native { get; }
             internal Texture2D Texture { get; }
 
-            internal ContentDirectorySession Register() => ContentDirectorySession.Register(_path, "build", "StandaloneWindows64", Native);
+            internal ContentDirectorySession Register() => _session = ContentDirectorySession.Register(_path, "build", "StandaloneWindows64", Native);
 
             internal FakeInstance TrackInstance(FakeInstance instance) { _instance = instance; return instance; }
 
             public void Dispose()
             {
+                // 落ちた test は生存数・処理・失敗した後始末を残しうるので、それらを待たずに外す Play 停止の口を使う（close は待つか拒む）。
+                if (_session != null && !_session.IsClosed) _session.CompletePlayStop();
                 if (_instance != null && _instance.Instance != null) UnityEngine.Object.DestroyImmediate(_instance.Instance);
                 if (Texture != null) UnityEngine.Object.DestroyImmediate(Texture);
                 UnityEngine.Object.DestroyImmediate(_root);
@@ -297,6 +302,10 @@ namespace OneStarMaker.Tests.Editor.Build
             internal Action? OnSceneLoad;
             internal UniTaskCompletionSource? PendingUnload;
             internal bool FailUnload;
+            internal bool FailRelease;
+            internal Action? OnUnload;
+            // Release と unload が受けた物を、失敗を投げる前に呼ばれた順で残す。
+            internal readonly List<object> CleanupTargets = new();
             internal int ObjectLoads;
             internal int SceneLoads;
             internal int InstanceLoads;
@@ -330,11 +339,18 @@ namespace OneStarMaker.Tests.Editor.Build
                 return await InstanceSource.Task;
             }
 
-            public void Release(IBackendAsset asset) => ReleaseCount++;
+            public void Release(IBackendAsset asset)
+            {
+                ReleaseCount++;
+                CleanupTargets.Add(asset);
+                if (FailRelease) throw new InvalidOperationException("release fails");
+            }
 
             public UniTask UnloadSceneAsync(IBackendScene scene)
             {
                 UnloadCount++;
+                CleanupTargets.Add(scene);
+                OnUnload?.Invoke();
                 if (FailUnload) throw new InvalidOperationException("late cancellation unload fails");
                 return PendingUnload?.Task ?? UniTask.CompletedTask;
             }
