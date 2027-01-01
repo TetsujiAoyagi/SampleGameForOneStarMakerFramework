@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A。revision 2、A3 統合案。外部計画レビュー・凍結前。
+- status: A。revision 3、A3 統合案。外部計画レビュー第 1 巡を反映、修正差分の確認と凍結前。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 未固定
@@ -16,7 +16,7 @@
 - Phase A snapshot: 未生成。固定する計画本文は Git 上の承認版を用いる。別添の機械向け期待値・照合スクリプトは該当なし。
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。判定・監査は対応済み Windows の担当に引き継ぎ、実行ログと TRX は既存 Artifact Storage のローカル固定と取得案内を用いる。
 - Workflow task `ds-r1`: Cloud Linux の開始入口が `store-root-unavailable` を返した。対応済み Windows の担当が通常の開始を成立させてから Evidence を扱う。
-- 引継ぎ票: 次は外部計画レビューと、担当による実行・取得経路の確認。owner の承認対象はその反映後の revision。凍結承認、担当、引継ぎ commit が揃った後に B へ渡す。
+- 引継ぎ票: 次は外部計画レビューで第 1 巡の修正差分を確認する。判定担当と対応済み Windows での証拠の保存・取得経路を確認し、owner の凍結承認、担当、引継ぎ commit が揃った後に B へ渡す。
 
 ## 1. 目的と対象外
 
@@ -47,16 +47,16 @@
 
 | 条件 | 合格と反例 | 対応 |
 |---|---|---|
-| AC1 参照と型の所在 | 3 型の定義が Core のみに存在し、Core のテストは Linux で実行できる。Linux filter に Core と Core.Tests が含まれ、Windows solution の既存構成にも両方を登録する。App ソースのリンクや WPF を含むテストが通過しても不合格 | S1、I3 |
+| AC1 参照と型の所在 | 3 型の定義が Core のみに存在し、`net8.0` の Core.Tests が Windows 上の .NET 8 で WPF なしに実行できる。参照グラフと `deps.json` で製品 assembly が Core と Contracts のみ、`runtimeconfig.json` で共有フレームワークが `Microsoft.NETCore.App` のみと確認する。Core と Core.Tests は Windows solution と `DebugStudio.Linux.slnf` の双方に登録し、filter から参照するパスは Git の大文字小文字まで一致させる。App ソースのリンクや WindowsDesktop への依存があれば不合格 | S1、I3 |
 | AC2 通知・容量・コピー | 履歴 2・保持 3、両種別を 4 件ずつ交互に追加。追加ごとに観測した `Changed` の値と返値が同じ内容で、最新・累計・保持数を見られる。最近は新しい順で 4,3、保持は古い順で 2,3,4。保持の個別・一括読み口で同じ値。受信 object や保持読み出しの envelope、複製される Payload の内容を変更しても再取得の値を汚さない。片方の追加で他方の件数が増える、Telemetry 単独の追加で通知が出ない、保持列が同じ上限・順序と誤認される場合は不合格 | I1 |
 | AC3 Reset | 旧値を両種に投入し、Reset の返値と通知で両件数ゼロ・最新値 null・両履歴と両保持が空。取得後の再追加は件数 1 から始まる。片方だけ空、Reset の通知なし、旧値の再出現は不合格 | I1 |
-| AC4 App の配線と接続試行 | 実際の App 配線の生成箇所を差分で確認し、上記 5 箇所への同一インスタンスを確かめる。Windows の App.Tests で実 `SessionService`・`SessionResetPolicy`・Router とテスト用 transport を使う。両種の旧値を仕込む。成功ケースは transport `ConnectAsync` の入口で旧値が消えたことを確認し、同じ呼出し内で識別可能な両種の新値を送って接続後に件数 1・保持に新値だけを観測する。失敗ケースは入口で同じ空状態を確認して既知の例外を返し、呼出側にその例外が届き、旧値が復活しないことを確認する。接続の完了後に初めて空にする、または別 Store をクリアする実装は不合格 | I2 |
+| AC4 App の配線と接続試行 | 実際の App 配線の生成箇所を差分で確認し、上記 5 箇所への同一インスタンスを確かめる。Windows の App.Tests で実 `SessionService`・`SessionResetPolicy`・Router とテスト用 transport を使う。両種の旧値を仕込む。成功ケースは transport `ConnectAsync` の入口で旧値が消えたことを確認し、同じ呼出し内で識別可能な両種の新値を送って接続後に各件数 1・保持に各新値だけを観測する。失敗ケースは入口で同じ空状態を確認して既知の例外を返す。呼出側に例外が届いた時点でも空であることを確かめ、その後に同じテスト用 transport の受信イベントを両種 1 件ずつ発行する。同じ Store で各件数 1、保持には各新値だけが残ることを確認する。接続の完了後に初めて空にする、別 Store をクリアする、失敗後の受信が失われる実装は不合格 | I2 |
 | AC5 表示・出力・自動保存 | 既存の VM、手動出力、Elastic、NDJSON 検査を実行する。手動出力は保持中の両種、Elastic は現行の Telemetry のみ。Rolling NDJSON は Router から受信し、保持列や画面選択に依存せず flush する。基準版で通る保存・出力のテストが退行する場合、または自動保存を Store の保持から流す構造に変わる場合は不合格 | I2 |
-| AC6 検査の継続 | 3 件の Store 専用検査を移動先へ 1 対 1 で対応させ、移動先の TRX で 3 件とも Passed を確認する。App の無 filter discovery でそれ以外の名前を維持する。Windows CI の既存の全 solution 実行と、非ゼロ終了時の救済に使う 325 件下限を維持し、期待 TRX 数を 5 から 6 にする。限定 run の TRX は限定対象の実行を証明し、全 solution の対象維持は定義と discovery で判定する | I3 |
+| AC6 検査の継続 | 基準版 App.Tests の discovery に対して、候補 head の App.Tests 全件の TRX は移動する 3 件を除く全ケースと追加 2 件を含む。Core.Tests 全件の TRX では移した 3 件と追加 3 件が Passed。Windows CI は全 solution を実行し、非ゼロ終了時の救済条件を期待 TRX 6 本と移設後の全件成功数に更新する。基準版 CI のログで確認した 626 件から、移動だけでは増減せず、追加 5 件なら下限は 631 件。B で設定値を実装後の全件実績と照合する。未実行や失敗を埋めるための下限の引下げは不合格 | I3 |
 
 - 後続へ送る問い: 残りの Store・モデル・検索の閉包と通信の契約・振分けの移設は DS-R1 の後続。R4 は表示向け通知・終了とドック。保存ログ解析の利用先と移設は独立した DS-R2。
 - A1 の分割判断: DS-R1 全体のうち保持の 3 型を 1 スライスにする。交通整理や UI の寿命を変えずに移設を判定できる。3 型は同じ依存・同じ契約なので同時に移す。検査と solution・CI 配線は移設の成立を観測するため同じ差分に含める。
-- 判定: AC1〜AC6 が同じ GO 候補 head の証拠で成立すれば GO。反例があれば NO-GO。必要な Linux / Windows 実行または証拠の取得が未成立なら判定 C を未完了として止める。
+- 判定: AC1〜AC6 が同じ GO 候補 head の証拠で成立すれば GO。反例があれば NO-GO。必要な Windows 実行または証拠の取得が未成立なら判定 C を未完了として止める。
 - 停止規則: Core から App などへの逆参照、他の製品型の移動、公開面の追加、挙動の変更が要ると判明したら Phase A に戻す。既存のテストが失敗した場合は基準版との差を調べ、失敗を隠すための期待値変更はしない。
 - 実装制約: Core は `net8.0`、`UseWPF`・Windows-only TFM/SDK・App への参照を持たない。Store の型は assembly と namespace が変わる。利用側は同じ版のソースを再コンパイルし、公開メンバーの形、容量既定値（20 / 256）、更新・ロック・clone、イベントの発行位置を維持する。依存する外部バイナリを互換対象にする根拠は固定 base の参照・XAML から見つかっていない。App の自動待受、Router、ResetPolicy、表示、保持出力、NDJSON の制御フロー・設定・形式は既存のまま。Unity と asmdef は変更対象外。テストの同期待ちはシグナルを使い、`Task.Delay` / `Thread.Sleep` は使わない。path 予算は contract-audit で確認する。
 - A3 後の例外承認 / 決定記録 / 未決事項: なし。
@@ -73,54 +73,49 @@
 | `App` 側の使用箇所 | `AppCompositionRoot` (301)、`SessionMessageRouter` (123)、`SessionResetPolicy` (55)、`TelemetryWindowViewModel` (487)、`TelemetryExportService` (126)、`ElasticTelemetryPushService` (212) は Core の namespace を使うため import のみ更新。`TelemetrySessionAttributesStore` は既存の責務と配置を維持 | 各 0〜1 行増。残る複合責務を分ける理由はこの移設から独立 |
 | `tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj` と `Stores/` の Store テスト | Core のみを直接参照する新規テストプロジェクト。既存のカメラ・Kind/Payload・相関 clone の 3 検査を Core の `TelemetryStoreCloneTests` へ。保持・通知・コピー・Reset の検査は `TelemetryStoreTests` | 既存 clone 60 行と相関の 1 メソッドを移動。新規プロジェクト約 25 行、新規テスト約 140 行 |
 | `tests/DebugStudio.App.Tests` | Store を使うテストの import 更新。`TelemetrySessionIntegrationTests` で接続境界を Windows 上で確認する。テスト transport は既存 `ISessionTransport` に沿う。製品側にテスト専用の注入口を増やさない | 既存の変更は import と相関 clone 1 件の移動。新規テスト約 150 行 |
-| `DebugStudio.sln` / `DebugStudio.Linux.slnf` / `.github/workflows/debugstudio.yml` | Windows の全 solution、Linux での WPF 非依存の入口、CI 下限。既存 job と Windows の対象を保持 | 205 / 17 / 145 行に約 +24 / +2 / ±3 行 |
+| `DebugStudio.sln` / `DebugStudio.Linux.slnf` / `.github/workflows/debugstudio.yml` | Windows の全 solution と Linux 用 filter に新規 2 project を登録する。既存 Windows job の `EXPECTED_TEST_PROJECTS` と `MIN_EXPECTED_TESTS` を AC6 の値へ更新し、下限の根拠をコメントに残す | 205 / 17 / 145 行に約 +24 / +2 / ±3 行 |
 | `README.md` | 現況案内。移動する型・テストへのリンク、プロジェクト構成・検査の所在を製品差分と合わせる | 79 行に約 +2 行 |
 
 ## 4. 実装順
 
 1. 現行 Store とテストの参照を `rg` で再取得し、3 型を `Core/Stores` へ移す。App とテストは namespace の import を更新し、移動元の定義を消す。状態更新のコードは本体差分で照合する。
 2. Store 専用の既存検査を移し、Core の通知・保持・コピー・Reset、App の接続試行前リセットの不足分をテストで補う。表示・Export・Elastic・NDJSON の既存テストは App に置く。テスト名の移動対応を実装結果に記録する。
-3. Windows solution と Linux filter、Windows CI の期待本数を更新する。`DebugStudio.App.Tests` が必要とする Store は App からの推移参照で解決する。Core 側または既存ライブラリから App への新規 edge が必要になったら停止する。
-4. 現況案内の移動先リンク、参照とプロジェクト数、追加した検査の所在を同じ実装差分に入れる。Windows / Linux の限定コマンドと機械検査で確かめ、型の利用箇所 (`rg`)、`.sln` / `.slnf` / `.csproj` / workflow 差分で範囲を照合する。Phase D では全体計画へ結果と残りの入力を残す。
+3. Windows solution と Linux filter を更新し、Windows CI の期待 TRX 本数と成功件数下限を同じ差分で更新する。B の実装を push した後、同じ実装（PR の仮マージでは DebugStudio のテスト入力が一致する tree）で、6 プロジェクトすべての成功件数が読める通常の Windows CI ログを使って設定値を照合する。ログが取得できないか、救済経路の合計しか読めない場合は、実装担当の Windows で同じ実装の `dotnet test DebugStudio.sln -c Release` を 1 回実行して各プロジェクトの件数を確認する。件数が計画の見込みと異なれば、調査して意図した追加ケースを説明できる場合だけ設定値を合わせる。`DebugStudio.App.Tests` が必要とする Store は App からの推移参照で解決する。Core 側または既存ライブラリから App への新規 edge が必要になったら停止する。
+4. 現況案内の移動先リンク、参照とプロジェクト数、追加した検査の所在を同じ実装差分に入れる。Windows のコマンドと機械検査で確かめ、型の利用箇所 (`rg`)、`.sln` / `.slnf` / `.csproj` / workflow 差分で範囲を照合する。Phase D では全体計画へ結果と残りの入力を残す。
 
 ## 5. テストとレビュー計画
 
 ### 検査と証拠
 
-- 起点 filter: Core.Tests は Store の 2 クラス全件。App.Tests は下表のテストクラス。差し戻し時は変更した member の既存テスト参照を足す。
-- 判定では各 AC の結果をテスト名で照合する。既存のクラス指定はそのクラスの全テストを意味する。固定 base と候補 head の App.Tests と、候補 head の Core.Tests に同じ SDK で `dotnet test <project> -c Release --list-tests` を実行する。App の名前集合の差を、3 件の移動と 2 件の追加に照合する。候補 head の一覧から限定 filter の対象を取り、TRX の実行名と比較する。xUnit の theory が展開した行は元の完全名と引数で識別する。`--list-tests` の成功だけや件数だけは合格を示さない。
+- 起点 filter: Core.Tests と App.Tests から、差し戻しで触れた条件に対応する下表のテストを選び、変更したメンバーを使う既存テストを足す。判定 C は両プロジェクトを filter なしで各 1 回実行する。App の既存結合テストを含め、統合と移動前後のケース名を同じ TRX で照合する。
+- 基準版の App.Tests を `--list-tests` で列挙し、移動する 3 件を除いて候補 head の App.Tests の実行名と比べる。App.Tests に追加 2 件、Core.Tests に移動 3 件と追加 3 件があり、どちらの TRX も全ケースの Passed を確認する。xUnit theory は完全名と引数で対応させ、列挙時に展開前の名前しか得られない場合は同じ基準版のテスト定義の入力行を照合に使う。下表のクラス名は受け入れ条件と観測結果を対応付けるために使う。
 
 | AC | 判定必須の実行・確認 |
 |---|---|
-| AC1・AC6 | `dotnet build DebugStudio.Linux.slnf -c Release`。参照グラフ・TFM・ソースの定義と配線を Git の完全 diff から照合。Windows solution の `ActiveCfg` と `Build.0`、Linux filter、CI の期待本数と下限、移動対応、App の名前集合を照合。名前の差は移動した 3 件と計画上の追加分だけ |
+| AC1・AC6 | Windows で `DebugStudio.Linux.slnf` をビルド。参照グラフ・TFM・ソースの定義と配線を Git の完全 diff から照合し、Core.Tests の Release 出力の `DebugStudio.Core.Tests.runtimeconfig.json` と `DebugStudio.Core.Tests.deps.json` を確認する。Windows solution の `ActiveCfg` と `Build.0`、Linux filter、`.slnf` の project パスと参照先の `.csproj` の `ProjectReference` を、相対パスの起点と区切りを解決して `git ls-files` と大小文字を区別して照合する。基準版の discovery と候補 head の各 TRX でテストの名前と移動対応を確かめる。workflow の設定値が基準版 CI の 626 件に意図した追加ケース数を足した値と期待 TRX 6 本に合うことを照合する |
 | AC2・AC3 | `DebugStudio.Core.Tests.Stores.TelemetryStoreTests.ChangedReportsEveryAppendAndSeparateHistoryAndRetention`、`DebugStudio.Core.Tests.Stores.TelemetryStoreTests.RetainedReadsDoNotShareMutableEnvelopeOrPayload`、`DebugStudio.Core.Tests.Stores.TelemetryStoreTests.ResetClearsBothKindsAndNotifies`。`DebugStudio.Core.Tests.Stores.TelemetryStoreCloneTests` のカメラ・Kind/Payload・相関の既存 3 検査。移動した 3 型は namespace・コメントを除いて実行コードを基準版と比較し、通知がロックの外、保持 2 列の複製が同じロックの中にあることを読む |
 | AC4 | `DebugStudio.App.Tests.TelemetrySessionIntegrationTests.ConnectResetsBeforeTransportCanDeliverNewData`、`FailedConnectLeavesBothKindsReset`。実 App 配線の差分照合も必須 |
-| AC5 | `DebugStudio.App.Tests.Features.Telemetry.TelemetryWindowViewModelTests`、`DebugStudio.App.Tests.Services.TelemetryExportServiceTests`、`DebugStudio.App.Tests.Services.ElasticTelemetryPushServiceTests`、`DebugStudio.App.Tests.TelemetryPersistenceServiceTests`、`DebugStudio.App.Tests.FrameTelemetryExportTests`、`DebugStudio.App.Tests.AssetRetentionExportTests`、`DebugStudio.App.Tests.CorrelationExportMapperTests`。App の製品差分は import と参照配線だけであること、Router が受信 envelope を発行し保存がそのイベントを購読することを基準版と照合する。基準版で Store を組み立てる結合テストの追加実行は変更参照に沿って絞る |
+| AC5 | `DebugStudio.App.Tests.Features.Telemetry.TelemetryWindowViewModelTests`、`DebugStudio.App.Tests.Services.TelemetryExportServiceTests`、`DebugStudio.App.Tests.Services.ElasticTelemetryPushServiceTests`、`DebugStudio.App.Tests.TelemetryPersistenceServiceTests`、`DebugStudio.App.Tests.FrameTelemetryExportTests`、`DebugStudio.App.Tests.AssetRetentionExportTests`、`DebugStudio.App.Tests.CorrelationExportMapperTests`。`ServerInversionVerticalSliceTests` 等の Store を組み立てる結合テストも App.Tests 全件に含む。App の製品差分は import と参照配線だけであること、Router が受信 envelope を発行し保存がそのイベントを購読することを基準版と照合する |
 
-- 実行手順: 別セッションの判定 C 担当が、固定した clean checkout、.NET SDK 8、Release で `tools/DebugStudio` を起点に実行する。`$resultsDir` は実行ごとに用意する空ディレクトリの絶対パス。App は Windows Desktop Runtime 8 のある Windows で実行する。ネットワーク・資格情報を使う実サービスへの接続は不要。App.Tests のフェイクと一時ディレクトリを使う。
+- 実行手順: 別セッションの判定 C 担当が対応済み Windows 1 台で実行する。固定 base と候補 head の clean checkout の `tools/DebugStudio` を起点とし、`dotnet --version` と `dotnet --list-runtimes` を保存する。両版で同じ SDK を使い、ターゲットと実行は .NET 8（Core.Tests は `net8.0`、App.Tests は `net8.0-windows` と Windows Desktop Runtime 8）。`$resultsDir` は候補 head の実行専用に用意する空ディレクトリの絶対パス。App.Tests はフェイクと一時ディレクトリを使う。各コマンドの終了コードを記録し、失敗した時点で止める。
 
-```powershell
-dotnet test tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj -c Release --filter 'FullyQualifiedName~DebugStudio.Core.Tests.Stores.' --logger 'trx;LogFileName=core.trx' --results-directory $resultsDir
-```
+基準版で実行する。
 
 ```powershell
-$classes = @(
-    'DebugStudio.App.Tests.TelemetrySessionIntegrationTests',
-    'DebugStudio.App.Tests.Features.Telemetry.TelemetryWindowViewModelTests',
-    'DebugStudio.App.Tests.Services.TelemetryExportServiceTests',
-    'DebugStudio.App.Tests.Services.ElasticTelemetryPushServiceTests',
-    'DebugStudio.App.Tests.TelemetryPersistenceServiceTests',
-    'DebugStudio.App.Tests.FrameTelemetryExportTests',
-    'DebugStudio.App.Tests.AssetRetentionExportTests',
-    'DebugStudio.App.Tests.CorrelationExportMapperTests'
-)
-$filter = ($classes -replace '^', 'FullyQualifiedName~') -join '|'
-dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --filter $filter --blame-hang-timeout 120s --blame-hang-dump-type none --logger 'trx;LogFileName=app.trx' --results-directory $resultsDir
+dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --list-tests
 ```
 
-- 実行経路: App.Tests は Windows、Linux filter の build と Core.Tests は Linux で実行する。固定 base の Windows CI で既存 solution test の実行を確認した。正式な証拠については、対応済み Windows PC で Linux 実行環境（利用可能なら WSL の Linux 側の clean checkout）から通常の Windows ユーザーが読める出力先へ TRX とログを渡し、Windows の Artifact Storage で stage して、別セッションで fetch・閲覧する経路を候補とする。Stage/fetch は仮想化されていない対応済み Windows process で行う。凍結前に Windows 担当と Linux の `dotnet --info`・出力の受け渡し・同一 PC の stage/fetch の可否を確認する。この経路の疎通は未確認。担当または経路が確保できなければ凍結を保留する。新規テスト自体は B 後に初めて実行可能。
-- offline .NET の証拠: 判定担当の手元の実行が必須。既存 Windows CI は成功時の必須 TRX を保存しないため、正式な限定結果の代用にはしない。Linux build は Core 側の証拠とし、Windows の App 結合を別に実行する。Git の対象 SHA、OS・SDK、コマンド・filter、テスト一覧、TRX、生ログを判定 bundle に記録し、監査用の案内では所見を除く。
-- 実行費用: Linux filter の build、テスト一覧、Core 限定、Windows 限定を各 1 回（App の一覧は base と候補の 2 版）。計画上限は build 10 分、一覧の両環境合計 15 分、Core 限定 5 分、Windows 限定 10 分。初回総見込み 40 分。実測で上限が上がる場合は実行前に工程の規則を適用する。実機・目視条件、人間の観察、高コスト証拠、判定 C の照合スクリプト、誤った実装の patch はなし。全回帰ゲートは流さない。Unity テストは対象外。
+候補 head で順に実行する。
+
+```powershell
+dotnet build DebugStudio.Linux.slnf -c Release
+dotnet test tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj -c Release --logger 'trx;LogFileName=core.trx' --results-directory $resultsDir
+dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --blame-hang-timeout 120s --blame-hang-dump-type none --logger 'trx;LogFileName=app.trx' --results-directory $resultsDir
+```
+
+- 実行経路: 固定 base の Windows CI で既存 solution test の実行を確認した。第 1 巡の外部レビューでは Windows の試作で 3 型の移設後に全 solution と Linux 用 filter のビルド、および Core.Tests / App.Tests の実行まで確認した。試作は経路の参考とし、正式な証拠は判定担当が候補 head で取る。Linux 上での動作はこのスライスの判定範囲外。対応済み Windows の担当と同一 PC での Artifact Storage の stage / fetch 可否は凍結前に確認する。試作では stage / fetch は未確認。
+- offline .NET の証拠: AC1〜AC6 の実行証拠は判定担当の Windows の手元が必須。CI の全 solution のログは B が設定値の根拠を確認するために使う。判定の対象 Git SHA、OS・SDK・ランタイム一覧、コマンド、基準版のテスト一覧、Core.Tests の `runtimeconfig.json` / `deps.json`、TRX、生ログを判定 bundle に記録する。対応済み Windows で stage し、別セッションで fetch・閲覧する。監査用の案内では所見を除く。
+- 実行費用: 判定 C は Windows で filter の build、基準版 App.Tests の一覧、候補 head の Core.Tests と App.Tests の全件を各 1 回。計画上限は順に 10 分、10 分、5 分、10 分で、初回総見込み 35 分。§4 の条件で B が手元の全 solution を実行する場合は追加で 1 回・上限 20 分を見込み、合計の上限は 55 分。実測で上限が上がる場合は実行前に工程の規則を適用する。実機・目視条件、人間の観察、高コスト証拠、判定 C の照合スクリプト、誤った実装の patch はなし。全回帰ゲートは流さない。Unity テストは対象外。
 - 機械検査: `git diff --check`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506`。Core のテスト用 package の版は既存 .NET テストに合わせる。
 - A0 / A1 主担当: Codex、GPT-6、OpenAI。後工程の独立レビューと証拠監査を省略しない。A の執筆・レビューに参加していない別セッションを使う。利用可能なら別系列を充てる。
 
@@ -133,8 +128,22 @@ dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release 
 | 代替構成 | 独立した Codex セッション（OpenAI GPT-6）。A0 のみ、固定 base `226549ae65de2725e649cb9a1d0e3ca072f75506` | App の Store ファサードは不採用。3 型は Contracts に依存するだけで一体移動でき、状態と通知の間に委譲を足すと購読・寿命の検査が増える。接続試行の入口で旧値を判定する案は採用し、接続後の空状態だけで判断しない |
 
 - A3 統合担当: Codex、GPT-6、OpenAI。各セッションは他の所見と起草会話を受け取っていない。同じモデル系列のため共通の盲点があり得る。目的と利用者の文言は維持。
-- アーキテクチャの限定再確認: 同じ固定 base と、他の所見を省いた統合案 copy（SHA-256 `b2d894a2243982aacd3754a2d9d036a958b6197da995ca9de11155b11dbd5109`）で 5 件を再確認。Draft PR 公開を止める指摘はなし。凍結前の実行・取得経路の確認は残る。再確認で指摘された停止条件の記載を Linux / Windows 両方に揃えた。
-- 外部計画レビュー: Draft PR で受け付ける。レビュー結果と owner の凍結判断は未記録。
+- revision 2 のアーキテクチャ限定再確認: 同じ固定 base と、他の所見を省いた統合案 copy（SHA-256 `b2d894a2243982aacd3754a2d9d036a958b6197da995ca9de11155b11dbd5109`）で 5 件を再確認。Draft PR 公開を止める指摘はなし。実行・取得経路は §5.2 で改訂した。
+### 5.2 外部計画レビュー第 1 巡と採否
+
+レビュー対象は revision 2 の `de4f41efaa249a9a6d49ca9d2eb74c6bba7d8cc3`。第 1 巡の指摘 5 件を revision 3 に反映した。 [外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416#pullrequestreview-6580053761)
+
+| 指摘 | 採否と理由 |
+|---|---|
+| 325 件の救済下限 | 採用。レビューが確認した基準版 CI は App 267、Cli 176、Export 134、Contracts 39、Server 10 の計 626 件で、App の全件が欠けても残りは 359 件。325 件では TRX 本数が揃う途中停止を拒否できない。移設後の期待 6 本と全件数（計画どおりなら 631 件）を AC6・§3・§4・§5 に反映し、実装後の CI 実績で照合する |
+| Linux 実行と証拠の受け渡し | 採用。全体計画の出口は WPF 非依存の Core と Windows の App 結合。参照グラフ・生成 JSON・パス・Windows 上の実行で観測できるため、WSL の準備と OS 間の転送を必須経路から外す。Linux 用 filter の整合は AC1 に残す |
+| App.Tests の実行範囲 | 採用。レビューの試作では全件がビルド後に約 5 秒で完走した。判定では全件を実行し、代表クラスは AC への対応付けに使う。名前の照合は基準版の一覧と候補の TRX で行う |
+| SDK とランタイム | 採用。DebugStudio のコマンド起点には SDK を固定する `global.json` が無い。基準版と候補で実際に選ばれた同じ SDK を使い、版を記録する。ターゲットと実行ランタイムは .NET 8 系を使う |
+| 失敗後の受信 | 採用。テスト用 transport が接続例外を返した後に両種の受信イベントを発行し、同じ Store に新値だけが蓄積するところまで AC4 で確認する |
+
+- 基準版の Windows CI のジョブログで、5 プロジェクトの合計 626 件、失敗・skip 0 件を確認した。 [基準版 Windows CI のテスト job](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53050713156/job/164272139438)
+- 目的・利用者・3 型の配置と代替構成の比較は同じ。AC1・AC4・AC6 と実行経路は、アーキテクチャ担当の Codex（OpenAI GPT-6）が同じ固定 base と他所見を省いた revision 3 copy（SHA-256 `3eade13b4e01040bdbd36fb0a73dba99d433ac502ac14cf2fdb8a5d9a006fb13`）で限定再確認した。CI の件数と判定証拠の区別への指摘を §4・§5 に反映し、再確認 copy（SHA-256 `8164fc96762733dd7464802b40058212d2827621aa0833edba1d97e6ee216382`）で解消を確認した。Windows 担当と stage / fetch の可否確認は凍結前に残る。
+- 外部計画レビューの修正差分の確認と owner の凍結判断は未記録。
 
 ## 6. Phase B と動作確認
 
