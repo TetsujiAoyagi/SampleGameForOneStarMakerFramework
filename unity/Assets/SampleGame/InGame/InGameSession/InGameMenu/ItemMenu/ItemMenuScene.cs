@@ -44,6 +44,7 @@ namespace SampleGame.InGame.Menu
                 throw new InvalidOperationException("ItemMenu.unity に ItemMenuView がありません。");
             }
 
+            _view.Position = Context?.Get<ItemListPosition>() ?? _view.Position;
             _view.DetailRequested += HandleDetailRequested;
         }
 

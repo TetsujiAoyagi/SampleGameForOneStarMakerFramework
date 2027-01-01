@@ -37,9 +37,15 @@ namespace OneStarMaker.Tests.SampleGame
 
         protected const float DeselectedScale = 0.95f;
 
+        protected const float EmphasizedScale = 1.5f;
+
+        protected const float RetreatedOpacity = 0.4f;
+
         protected static readonly Color FlashColor = Color.green;
 
         private const float RowEffectSeconds = 0.3f;
+
+        private const float StageSeconds = 0.15f;
 
         /// <summary>この identity の Scene のロードを失敗させる。</summary>
         protected string? _failingIdentity;
@@ -158,6 +164,9 @@ namespace OneStarMaker.Tests.SampleGame
                 AssignRowField(view, "_selectEffect", CreateEffect(new ScaleBehavior(DeselectedScale, SelectedScale, RowEffectSeconds, true)));
                 AssignRowField(view, "_deselectEffect", CreateEffect(new ScaleBehavior(SelectedScale, DeselectedScale, RowEffectSeconds, true)));
                 AssignRowField(view, "_decideEffect", CreateEffect(new FlashBehavior(FlashColor, RowEffectSeconds)));
+                AssignRowField(view, "_emphasizeEffect", CreateEffect(new ScaleBehavior(SelectedScale, EmphasizedScale, StageSeconds, true)));
+                AssignRowField(view, "_retreatEffect", CreateEffect(new FadeBehavior(1f, RetreatedOpacity, StageSeconds, true)));
+                AssignRowField(view, "_returnEffect", CreateEffect(new FadeBehavior(RetreatedOpacity, 1f, StageSeconds, true)));
             }
 
             return new[] { go };

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using ObservableCollections;
 using OneStarMaker.Runtime.UISystem.Behaviors;
 using OneStarMaker.Runtime.UISystem.Mvvm;
@@ -22,6 +23,7 @@ namespace SampleGame.InGame.Menu
     {
         internal const string ListName = "item-list";
         internal const string ScrollName = "item-scroll";
+        internal const string ButtonsName = "item-buttons";
         internal const string AddName = "item-add-button";
         internal const string RemoveName = "item-remove-button";
         internal const string RebuildName = "item-rebuild-button";
@@ -31,6 +33,9 @@ namespace SampleGame.InGame.Menu
         [SerializeField] private BehaviorAsset? _selectEffect;
         [SerializeField] private BehaviorAsset? _deselectEffect;
         [SerializeField] private BehaviorAsset? _decideEffect;
+        [SerializeField] private BehaviorAsset? _emphasizeEffect;
+        [SerializeField] private BehaviorAsset? _retreatEffect;
+        [SerializeField] private BehaviorAsset? _returnEffect;
 
         private readonly Dictionary<int, ItemRow> _rows = new();
         private ItemListViewModel _items = null!;
@@ -38,12 +43,25 @@ namespace SampleGame.InGame.Menu
         private VisualElement _list = null!;
         private ScrollView _scroll = null!;
         private VisualElement _backdrop = null!;
+        private RetreatingElement _buttons = null!;
+        private StagedTransition _detailTransition = null!;
+
+        // 決定してから、詳細の Scene を頼むまでの間。まだこの画面に居るので、取り消しと「戻る」を受ける。
+        private bool _isOpeningDetail;
 
         /// <summary>詳細を開く要求。受けた側は、詳細が終わったら必ず <see cref="NotifyDetailEnded"/> を呼ぶ。</summary>
         internal event Action<ItemData>? DetailRequested;
 
         /// <inheritdoc />
         protected override InGameMenuItem? Next => InGameMenuItem.Status;
+
+        /// <inheritdoc />
+        protected override bool CanSwitch => !_isOpeningDetail;
+
+        /// <summary>前に開いた時の位置。離れる時に、ここへ書き戻す。Root を作る前に渡す。</summary>
+        internal ItemListPosition Position { get; set; } = new();
+
+        internal RetreatingElement Buttons => _buttons;
 
         internal IReadOnlyDictionary<int, ItemRow> Rows => _rows;
 
@@ -61,10 +79,17 @@ namespace SampleGame.InGame.Menu
             // 横は隠してあるが、行が拡大して幅を超えると、見えないまま focus を受け取れるようになる。
             _scroll.verticalScroller.slider.focusable = false;
             _scroll.horizontalScroller.slider.focusable = false;
-            _effects = new ItemRowEffects(_selectEffect, _deselectEffect, _decideEffect);
+            _effects = new ItemRowEffects(
+                _selectEffect, _deselectEffect, _decideEffect, _emphasizeEffect, _retreatEffect, _returnEffect);
             _items = new ItemListViewModel(ItemTable.CreateDefault());
+            RestorePosition();
 
-            // 片付けは Track した順に走る。行の購読を先に外し、ViewModel は最後に止める。
+            // 片付けは Track した順に走る。組を先に止めて、行の Runner の停止で次の段へ進まないようにする。
+            // 次に行の購読を外し、ViewModel は最後に止める。
+            _detailTransition = Track(new StagedTransition(
+                (() => SetRetreatedAsync(true), () => SetRetreatedAsync(false)),
+                (() => SetEmphasizedAsync(true), () => SetEmphasizedAsync(false))));
+            _buttons = Track(new RetreatingElement(root.Require<VisualElement>(ButtonsName), _effects));
             Track(Disposable.Create(ClearRows));
             _items.Items.CollectionChanged += HandleItemsChanged;
             Track(Disposable.Create(() => _items.Items.CollectionChanged -= HandleItemsChanged));
@@ -95,11 +120,32 @@ namespace SampleGame.InGame.Menu
         /// <summary>詳細が終わった（失敗で終わった時も呼ぶ）。一覧を操作できる状態へ戻す。</summary>
         internal void NotifyDetailEnded()
         {
-            _items.Resume();
             _backdrop.SetEnabled(true);
 
             // UI-SP 回避 N-4: 画面が消えても focus は戻らない。
             _list.Focus();
+            ReturnToList();
+        }
+
+        /// <inheritdoc />
+        protected override void HandleCancel()
+        {
+            if (_isOpeningDetail)
+            {
+                ReturnToList();
+                return;
+            }
+
+            base.HandleCancel();
+        }
+
+        /// <inheritdoc />
+        protected override void OnLeaving()
+        {
+            _isOpeningDetail = false;
+            _detailTransition.Stop();
+            Position.SelectedId = _items.SelectedId.CurrentValue;
+            Position.ScrollY = _scroll.scrollOffset.y;
         }
 
         private void HandleDecided(int id)
@@ -111,10 +157,59 @@ namespace SampleGame.InGame.Menu
             }
 
             _items.Suspend();
+            OpenDetailAsync(_items.SelectedItem!).Forget();
+        }
+
+        // 一覧が退く → 選んだ行が目立つ → 詳細の Scene が出る。3 つ目の段の終わりは、Scene の終わりとして NotifyDetailEnded に届く。
+        private async UniTaskVoid OpenDetailAsync(ItemData item)
+        {
+            _isOpeningDetail = true;
+            if (!await _detailTransition.ForwardAsync())
+            {
+                return;
+            }
+
+            _isOpeningDetail = false;
 
             // UI-SP 回避 N-2: 背面の遮断は pointer にしか効かない。根のメニューと同じく、画面ごと無効にする。
             _backdrop.SetEnabled(false);
-            DetailRequested?.Invoke(_items.SelectedItem!);
+            DetailRequested?.Invoke(item);
+        }
+
+        // 見た目が戻る途中でも、もう操作を受ける。ここで決定すると、途中の値からまた進む。
+        private void ReturnToList()
+        {
+            _isOpeningDetail = false;
+            _items.Resume();
+            _detailTransition.BackwardAsync().Forget();
+        }
+
+        // 段が始まるたびに今の行を見る。戻る途中に行が作り直されていても、無い行には触らない。
+        private UniTask SetRetreatedAsync(bool retreated)
+        {
+            var moves = new List<UniTask>(_rows.Count + 1) { _buttons.SetAsync(retreated) };
+            foreach (var row in _rows.Values)
+            {
+                moves.Add(row.Retreating.SetAsync(retreated && !row.IsSelected));
+            }
+
+            return UniTask.WhenAll(moves);
+        }
+
+        private UniTask SetEmphasizedAsync(bool emphasized)
+            => _items.SelectedId.CurrentValue is { } id ? _rows[id].SetEmphasizedAsync(emphasized) : UniTask.CompletedTask;
+
+        private void RestorePosition()
+        {
+            // 控えた番号が今の並びに無ければ、先頭から始める。
+            if (Position.SelectedId is not { } id || !_items.Select(id) || Position.ScrollY <= 0f)
+            {
+                return;
+            }
+
+            // scroll できる長さは、行が配置されるまで決まらない。最初の配置の直後に戻す（入場の演出は、その後に見え始める）。
+            var y = Position.ScrollY;
+            _scroll.contentContainer.RegisterCallbackOnce<GeometryChangedEvent>(_ => _scroll.scrollOffset = new Vector2(0f, y));
         }
 
         private void HandleMove(NavigationMoveEvent evt)

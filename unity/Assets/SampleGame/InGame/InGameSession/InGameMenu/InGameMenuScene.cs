@@ -26,6 +26,7 @@ namespace SampleGame.InGame.Menu
     public sealed class InGameMenuScene : SceneBase, IInGameMenuParent
     {
         private readonly ILogger<InGameMenuScene> _logger;
+        private readonly ItemListPosition _itemPosition = new();
         private InGameMenuView? _view;
         private ISceneInstance? _child;
 
@@ -88,7 +89,7 @@ namespace SampleGame.InGame.Menu
         {
             try
             {
-                var request = Scenes.AddChild(Self, IdentityOf(item));
+                var request = Scenes.AddChild(Self, IdentityOf(item), options: OptionsOf(item));
                 _child = request.Instance;
                 if (_child == null)
                 {
@@ -130,6 +131,18 @@ namespace SampleGame.InGame.Menu
             {
                 _view.NotifyChildEnded();
             }
+        }
+
+        private SceneAddOptions? OptionsOf(InGameMenuItem item)
+        {
+            if (item != InGameMenuItem.Item)
+            {
+                return null;
+            }
+
+            var context = new SceneContext();
+            context.Set(_itemPosition);
+            return new SceneAddOptions { Context = context };
         }
 
         private static string IdentityOf(InGameMenuItem item) => item switch

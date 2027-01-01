@@ -154,6 +154,9 @@ MonoBehaviour:
   _selectEffect: {fileID: 11400000, guid: b157a52277eefda4eb8faca4f5cbe61b, type: 2}
   _deselectEffect: {fileID: 11400000, guid: fb87fe758ddba2346817cc3e2920cafe, type: 2}
   _decideEffect: {fileID: 11400000, guid: a4ddda3685fd72149a99ddea1ef1b0d0, type: 2}
+  _emphasizeEffect: {fileID: 11400000, guid: f93e0261919384f4190af389eed078c1, type: 2}
+  _retreatEffect: {fileID: 11400000, guid: d7b0875fcac57574e85cf4c7805ccdec, type: 2}
+  _returnEffect: {fileID: 11400000, guid: 6d28a78acc3aebf4ebb1abbb658a602d, type: 2}
 --- !u!4 &491874725
 Transform:
   m_ObjectHideFlags: 0
