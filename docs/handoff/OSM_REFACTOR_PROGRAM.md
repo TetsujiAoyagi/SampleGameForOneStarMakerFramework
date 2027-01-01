@@ -1,6 +1,6 @@
 # OSM のリファクタ計画
 
-**R1（Content の公開判定の共通化、§2）、R2（Scene 定義の読み取りの分離、§3）、R3（読み込んだ Scene の登録と表現の記録、§4）は完了した。** いまは取消後の回収（R4、§4）を計画している。
+**R1（Content の公開判定の共通化、§2）、R2（Scene 定義の読み取りの分離、§3）、R3（読み込んだ Scene の登録と表現の記録、§4）、R4（取消後の回収の共通化、§4）は完了した。** 残りは、着手の条件を待つ候補（§5）である。
 
 ## 0. 状態と引継ぎ
 
@@ -11,8 +11,8 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した（2027-01-01）。R3 は [PR #427](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/427) で完了した（2027-01-01）。
-- R4 の個別計画は [CONTENT_CANCELLED_RESULT_RECLAIM.md](CONTENT_CANCELLED_RESULT_RECLAIM.md)（2027-01-01 に作成。状態は同書 §0）。次の担当と作業は同書に従う。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した（2027-01-01）。R3 は [PR #427](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/427) で完了した（2027-01-01）。R4 は [PR #429](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/429) で完了した（2027-01-01）。
+- 次の担当は Phase A の計画担当。§5 の候補は、条件に達した物だけを最新の `develop` で照合し、着手を判断してから個別の A1 を作る。R5 が待っていた #404 は `develop` に入っている。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
 
@@ -25,9 +25,8 @@
 
 | 優先度 | 進め方 | 理由 |
 |---|---|---|
-| 完了 | R1 公開判定、R2 Scene 定義の読み取り、R3 Scene の登録と表現の記録 | §2、§3、§4。 |
+| 完了 | R1 公開判定、R2 Scene 定義の読み取り、R3 Scene の登録と表現の記録、R4 取消後の回収 | §2、§3、§4。 |
 | 高・既存 | [#404 計測・更新の依存分離](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404)、[#402 独立化](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の起動分離 | 計測の接続時期、起動の失敗・終了を扱う計画が既にある。§4 の依存先で進める。 |
-| 中〜高・計画中 | R4 取消後の回収 | 同じ寿命を複数箇所で扱う。同じ経路に触れる #404 は `develop` に入っている。 |
 | 中以下・条件付き | R5〜R9 | 既存の挙動を変える可能性や実証中の設計との重複がある。§5 の条件に達したものだけを再評価する。 |
 
 ## 2. R1　Content の公開条件を揃える（完了）
@@ -62,7 +61,7 @@
 **起動と計測は既存計画に集約する。** [#402 の分担](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md#L130-L146) は既存の公開処理を利用する。[#403 の供給範囲と利用目的](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e1925aafe2d6068d67b56dfcacfbee182129a9dd/docs/handoff/SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#L283-L295) は Play 側の判断を扱う。
 
 - [AbstractApplicationInitializer](../../unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs) の設定解決、導入、終了処理は [既存の起動計画](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) と #402 の C1 で扱う。同期区間での `SealAddressables`、登録と初回 Scene の順、失敗時の片付け、終了通知を保つ。C2 の登録や C3 の assembly 分離まで一括で進めない。
-- AssetManagement から計測・更新への依存を外す作業は #404 が所有する。R4 では、計測を接続した場合と外した場合で結果と回収回数が変わらないことを、先行版の API に合わせて再確認する。
+- AssetManagement から計測・更新への依存を外す作業は #404 が所有する。R4 で、計測を接続した場合と外した場合で結果と回収回数が変わらないことを確かめた。
 
 ### R3　読み込んだ Scene と表現を一緒に管理する（完了）
 
@@ -82,11 +81,22 @@
 
 回帰は `ContentDirectorySessionTests` の `SceneReuse`（再利用の条件）と `Lifetime`（前の登録の後始末）、`ContentRequestLoaderTests` が見る。
 
-### R4　受け渡し後に取り消された結果の回収を揃える
+### R4　受け渡し後に取り消された結果の回収を揃える（完了）
 
-[ContentDirectorySession](../../unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs) の asset、Scene、instance は受け渡し直後の取消で、回収・失敗時の再試行登録・生存数の減算を繰り返している。この部分だけを共通化する。受け渡し前は引き続き observer が native の完了を一度だけ待ち、`TrySetResult` の成否で所有者を決める。
+2027-01-01 に [PR #429](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/429) で完了した。[ContentDirectorySession](../../unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs) が結果を受け渡した後、呼び手が受け取る前に取り消された時の後始末（回収し、失敗を登録し、生存数を 1 減らす）は、private な `ReclaimAfterHandoffAsync` にだけある。アセット・Scene・実体の入口は、回収の方法を 1 回だけ書き、受け渡し前の取消を扱う observer と同じ物を使う。観測できる結果は変えていない。
 
-減算は一度だけ。失敗した回収を再試行できるまで登録は保持する。Play 停止時は再試行も含めて Scene の unload を始めない。未引渡しの実体だけを破棄し、正常に引き渡した実体は呼出側に残す。[Cancellation](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Cancellation.cs) と [Lifetime](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Lifetime.cs) を起点に、取消の前後、遅い成功・失敗、回収失敗後の close、停止を組み合わせて回数と終端を照合する。
+直す時に壊しやすい所:
+
+- 生存数を減らす順は、observer と逆である。observer は回収の前に減らし、受け渡しの後は回収が終わってから減らす。揃えると、回収の途中に `CaptureRetention` が返す生存数が変わる。
+- Scene が Play の停止中かは、回収が呼ばれるたびに見る。先に読んでおくと、停止の後の再試行が unload を始める。
+- Scene の `NativeEnded` は、取消を見る前に 1 回だけ出る。回収を受け渡しの待ちの中へ畳むと、この通知が消えるか、unload の後にずれる。
+
+残した事:
+
+- `CloseAsync` を重ねて呼ぶと、2 つの close が同じ失敗した回収を同時に再試行しうる。先の close が登録を外した時に、後の close の回収が終わっていない事があり、後の close は台帳の範囲外で失敗する。前から在る制限で、今の製品の呼び手に重ねて呼ぶ所は見つかっていない。close を重ねて呼ぶ使い方を作るスライスが決める。
+- 受け渡しの後に取消を見なければ、回収は observer の 1 か所だけになる。ただし、取り消した呼び手が回収の終わりを待たずに戻り、Scene では unload の途中で次の読み込みが始まり、`NativeEnded` が出ず、別の thread の取消が受け渡しに負けると成功が返る。結果が変わるので、要る時に別の計画にする。
+
+回帰は `ContentDirectorySessionTests` の `Reclaim`（受け渡しの後の取消）、`Cancellation`（受け渡しの前の取消）、`Lifetime`（停止と close）が見る。
 
 ## 5. 着手条件がそろうまで保留する候補
 
