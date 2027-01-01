@@ -13,7 +13,8 @@
 
 ```
 Kernel/                         … 寿命の中核。Unity・UniTask に依存せず、1 thread で動く（.NET だけで総当たりに検査する）
-KernelHost/SceneKernelHost.cs   … 中核の入口と出口。公開の要求を中核の入力に直し、中核が出した効果を下の 3 つへ配る
+KernelHost/SceneKernelHost.cs   … 中核の入口と出口。中核を作って持ち、公開の要求を中核の入力に直し、中核が出した段と効果を、段の実行と写しへ配る
+KernelHost/SceneDefinitionReader.cs … Scene の定義を読む。循環の検査、番号、LoadType と子の種類の対応。最初の要求の時に読み、読めた後は読み直さない
 KernelHost/SceneStageRunner.cs  … 段の実行（factory・hook・Unity の Scene の I/O・UI・asset の返却）。寿命の判断を持たない
 KernelHost/ISceneBodySource.cs  … Scene の実体を読む口 ISceneBodySource と、読めた実体 ISceneBody（§5.9）
 KernelHost/UnitySceneBodySource.cs … 供給元を選んで Unity の Scene を読み、読んだ所へ返す（Addressables・Content Directory・Editor の複製・既に開いている Scene）
