@@ -1,0 +1,266 @@
+# 受け渡した後に取り消された結果の回収を 1 か所にする（R4）
+
+`ContentDirectorySession` は、native の結果を受け取った直後に取消が立っていると、その結果を自分で回収する。この処理が、アセット・Scene・Prefab の実体の 3 か所に同じ形で書かれている。1 つの method にまとめ、結果は変えない。
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`
+- branch: `claude/osm-refactor-r4-plan`
+- 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
+- implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結（revision 1）
+- risk: `normal`。上位計画は、寿命と非同期を扱う候補を高リスクとして個別に検討すると決めている。検討の結果、`normal` とする。結果の持ち主の決め方、数える時、登録を外す条件、停止の扱いのどれも変えず、変わるのは private な method の中の書き方だけだからである。変更の前後で全部のテストが通るだけでは、テストが誤りを見つける証拠にならないので、誤った実装の patch を 6 本流して補う（§5）。A2 の構造レビューも `normal` を妥当とした。
+- owner: root
+- created: 2027-01-01
+- expires: 2027-02-28 または置換 revision
+- harvest to: 上位計画 §4 の R4。Architecture [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「Shutdown をまたぐロード」は、今の記述のまま正しいので直さない。
+- Phase A snapshot の取得案内・状態: 未生成（Git 外の入力は無い）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
+- 引継ぎ票: 次は外部計画レビューと owner の凍結判断。凍結の後は Phase B の実装担当が §4 を行う。B は Unity の限定テストを 2 回流す権限が要る。停止規則は §2。引き渡さないものは無い。
+
+## 1. 目的と対象外
+
+- 目的: Content の読み込みが、結果を渡した直後に取り消された時の後始末を、アセット・Scene・Prefab の実体の 3 か所で別々に直さずに済むようにする。取り消された読み込みの結果を残さず、二重に返さず、呼び手が受け取った物には触れない。今の結果は変えない。
+- 利用者: Content の読み込みの取消、回収、登録の解除のどれかを変える Framework の保守者。
+- 対象外: 受け渡しの前に取り消された結果の回収（観測者が持つ）。`Release`、`UnloadSceneAsync`、同期終了の Scene の後始末で失敗した物の登録。`AssetManagement` の gate と台帳。失敗した後始末の再試行の順と、close を重ねて呼んだ時の再試行（下の「前から在る制限」）。回収の方法そのもの。公開 API と asmdef。
+- UC ごとの利用者の入力: `なし`。操作も設定も増えない。
+
+### 現況（base の code で確かめた事実）
+
+先行作業の #404（計測・更新の依存分離）は 2026-12-31 に `develop` に入った。open の PR に、§3 の製品 file とテストを変える物は無い。
+
+対象は [ContentDirectorySession.cs](../../unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs) の 3 つの入口（`LoadAssetAsync`、`LoadSceneAsync`、`InstantiateAsync`）である。
+
+- **持ち主は 1 回で決まる。** native の完了を待つのは観測者（`ObserveNative`）だけで、受け渡しの `TrySetResult` が成功すれば呼出側、取消が先なら観測者が結果の持ち主になる。
+- **受け渡しの後の取消。** 3 つの入口は、結果を受け取った後に取消が立っていれば、次を行う。この 4 段が 3 回書かれている。
+  1. 結果を回収し、終わりを待つ。
+  2. 失敗したら、同じ回収を `_failedCleanups` に登録する。close が再試行する。
+  3. 生存数（`_liveTokens`）を 1 減らす。回収が失敗しても減らす。
+  4. `OperationCanceledException` を投げる。回収の失敗は呼び手に見せない。
+- **3 つの入口の違い。** アセットの回収は同期に終わる。Scene は unload の終わりを待つ。実体は、破棄の後に PlayerLoop が進むのを待ってから `Release` する。停止中かを見るのは Scene だけである。
+- **回収の方法も 3 回書かれている。** 種類ごとの回収の方法（アセットは `Release`、Scene は unload、実体は破棄してから `Release`）が、観測者へ渡す時、受け渡しの後の回収、失敗の登録の 3 か所に出てくる。
+- **観測者の順は違う。** 観測者は、生存数を戻してから回収する。受け渡しの後は、回収してから戻す。観測者の 1 は、渡せなかった結果を仮に数えた分なので、すぐに戻す。受け渡しの後の 1 は、呼び手の物として数えた分なので、回収が終わるまで生存と数える。違いは、回収の途中に `CaptureRetention` が返す生存数（0 か 1）に出る。close はどちらの順でも、処理の数が 0 になるまで待つので、結果は変わらない。
+- **Scene だけは間に通知がある。** native の終わりの通知（`NativeEnded`）は、結果を受け取った直後、取消を見る前に 1 回出る。受け渡しの前の取消では出ない。回収を受け渡しの待ちの中へ畳むと、この通知が消えるか、unload の後にずれる。
+- **Play の停止。** Scene の回収は、呼ばれるたびに停止中かを見る。停止の後の再試行は unload を始めずに終わる。
+- **この経路に入る時。** native の呼び出しの中で取り消された時と、受け渡しから検査までの間に別の thread が取り消した時だけである。通常の Scene の遷移（`UnitySceneBodySource`）は、`AssetManagement` を直接呼ぶ時に取消を渡していない。公開の入口と `ContentRequestLoader` は、呼び手の取消を渡す。まれなので、3 か所のどれかが壊れても普段は見えない。
+- **前から在る制限。** close を重ねて呼ぶと、2 つの close が同じ失敗した回収を同時に再試行しうる。先の close が登録を外した時に、後の close の回収が終わっていない事があり、後の close は台帳の範囲外で失敗する。今の製品の呼び手に、close を重ねる所は見つかっていない。この計画は変えず、Phase D で上位計画へ移す。
+
+**今のテストで見えない所。** アセットの受け渡しの後の取消、3 種類の回収の失敗と再試行、回収の途中の生存数、失敗の後の Play 停止、回収と通知の順、受け取った後の取消。Scene と実体の回収の成功（`AC6g` の 2 件）と、停止の後に最初の回収を始めない事は、既にある。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: 受け渡しの後の回収を 1 か所にまとめても、回収の回数、生存数、再試行、登録を外す時、停止の扱い、通知のどれも変わらないか。
+
+### 進める最低条件
+
+**不変条件（起きてはいけないこと）**
+
+- **N1 取り消された読み込みの結果が、残ったままにも、成功した後にもう一度回収される事も無い。** 失敗した回収は、成功するまで忘れない。Play の停止が始まった後は除く。残りは Unity の解体に任せる（N3）。
+  - 崩しうる経路: 失敗の登録を落とす。生存数を戻し忘れる、2 回戻す。回収の方法を別の種類と取り違える。
+- **N2 回収が終わらない間と、失敗したままの間は、明示の close が登録を外さない。** close を重ねて呼ぶ場合は除く（§1）。
+  - 崩しうる経路: 回収の前に処理の数を戻す。回収を待たずに戻る。
+- **N3 Play の停止が始まった後は、取り消された Scene の unload を始めない。再試行でも始めない。**
+  - 崩しうる経路: 停止中かを、回収を登録した時に決めてしまう。
+- **N4 呼び手が受け取った結果を、session が回収しない。**
+  - 崩しうる経路: 取消を見ずに回収する。受け取った後の取消に反応する。
+- 探索した境界: `ContentDirectorySession` の 3 つの入口、観測者、停止、close、同期終了、失敗の再試行、`CaptureRetention`。`AssetManagement.ContentDirectory` の 3 つの呼び手。実物の native（`UnityContentDirectoryBackend`）の `Release` と unload。未確認: 別の thread からの取消が検査と重なる順は、code で読むだけで、テストでは再現しない。
+
+**成立条件（起きなければならないこと）**
+
+- **S1** 受け渡しの後の回収（上の 1〜3 段）は 1 つの method にだけある。種類ごとの回収の方法は、入口ごとに 1 回だけ書かれ、観測者と受け渡しの後の両方が同じ物を使う。
+- **S2** 取り消した呼び手の待ちは、回収が終わってから `OperationCanceledException` で終わる。回収が失敗しても同じ例外で終わる。
+- **S3** 計測をつないでも外しても、結果と回収の回数が同じである。Scene の native の終わりは、回収の前に 1 回だけ通知する。
+
+### 受け入れ条件
+
+- **「渡した」** は、session の中で受け渡しの `TrySetResult` が成功した時を指す。
+- **「呼び手が受け取った」** は、3 つの入口が結果を返した時を指す。この計画が扱うのは、2 つの間の取消である。
+- **「今の結果」** は、base の挙動を指す。§1 の前から在る制限も変えない。
+
+「受け渡しの後の取消」は、native の結果が先に出来ていて、native の呼び出しの中で取り消される順を指す。今の `AC6g` の 2 件と同じ作り方である。3 種類は、アセット・Scene・実体を指す。数は `CaptureRetention` で見る。
+
+**AC1（N1・S2）回収が成功する。** 3 種類のそれぞれで、受け渡しの後の取消は `OperationCanceledException` で終わる。その時までに、回収は 1 回終わっている。続く close は成功し、回収は 1 回のまま、登録の解除は 1 回である。
+
+**AC2（N1・N2・S2）回収が失敗する。** 3 種類のそれぞれで、回収が失敗しても `OperationCanceledException` で終わる。その時の生存数は 0、処理の数は 0、失敗した後始末は 1 である。
+
+- 1 回目の close も回収に失敗すると、`OperationFailed` で終わり、登録は外れない。失敗した後始末は 1 のままである。
+- 回収が成功するようにしてもう一度 close すると成功する。回収は合計 3 回、登録の解除は 1 回、残る数は全部 0 である。
+
+**AC3（N2・S2）回収が終わらない。** Scene の unload が終わらない間、取り消した呼び手の待ちも、後から呼んだ close も終わらない。生存数は 1、処理の数は 1 で、登録は外れない。unload が終わると、呼び手は `OperationCanceledException` で、close は成功で終わる。unload は 1 回、登録の解除は 1 回である。
+
+**AC4（N3）停止の後に unload を始めない。** 次のどの順でも、停止の後に unload の回数は増えない。
+
+- 停止してから、受け渡しの前か後に取り消される。
+- 受け渡しの後の取消で unload が失敗し、Play が停止し、その後に close が再試行する。unload は停止の前の 1 回だけで、失敗した後始末は 0 になり、登録の解除は 1 回である。
+
+**AC5（N4）受け取った物に触れない。** 取り消されなかったアセットと実体は、呼び手が返すまで回収されず、その間の close は `ResourcesInUse` で拒まれる。Scene は、呼び手の unload の 1 回だけで終わる。3 種類のどれも、受け取った後に同じ token を取り消しても回収されず、生存数は 1 のままである。
+
+**AC6（N1・N2）受け渡しの前の取消は変わらない。** 遅れて届いた成功は 1 回だけ回収し、遅れて届いた失敗では何も回収しない。回収の失敗は close が再試行する。
+
+**AC7（S3）通知と計測は変わらない。** Scene の受け渡しの後の取消では、native の始まり、native の終わり、unload の順に 1 回ずつ起きる。例外、unload の回数、close の結果は、通知を渡さない時（AC1）と同じである。ほかの終わり方でも、計測をつないだ時と外した時で、結果と回収の回数が同じである。
+
+**AC8（S1）重複が残らない。** 差分を読んで次を確かめる。
+
+- 「回収し、失敗を登録し、生存数を 1 減らす」が 1 つの private な method にだけあり、3 つの入口がそれを呼ぶ。生存数を減らすのは、回収の成否に関わらず 1 回である。
+- 各入口で、回収の方法は 1 つの変数に 1 回だけ書かれ、観測者への引数と新しい method への引数が同じ変数である。
+- 取消の検査、`OperationCanceledException` を投げる所、`NativeEnded` の位置、例外の変換、`CompleteOperation` の位置は変わらない。
+- `ObserveNative`、`AwaitHandoff`、`RetryFailedCleanupsAsync`、`CloseNow`、`CompletePlayStop` に差分が無い。
+- 公開 API と asmdef に差分が無い。
+
+**AC9（全部）変更の前後で同じで、テストが誤りを見つける。**
+
+- テストだけを変えた commit（以下 T）と実装の head（以下 H）で、§5 の起点 filter が全部 `Passed` になる。テストの完全名の集合は同じである。
+- T から H までの差分に `unity/Assets/OneStarMaker/Tests/` の file が無い。レビューでテストを直した時は、変える前の製品 code に直した後のテストを載せた commit を新しい T とし、両方を取り直す。
+- §5 の patch 6 本を H に 1 本ずつ当てると、名指しのテストが、書いた理由で `Failed` になる。
+
+### 判定と停止
+
+- 判定定義: AC1〜AC9 を全部満たせば GO。1 つでも満たさなければ NO-GO。
+- 停止規則: 最低条件を満たし、問いに致命的な反証が無ければ終わる。最低条件が未達のまま終わらない。
+- ここでは答えない問い: 受け渡しの後の回収そのものを無くせるか（§3。結果が変わるので、要る時に別の計画にする）。`Release` と同期終了の失敗の登録をまとめるか（持ち主と減算の仕方が違う。要る理由が出た時に上位計画で決める）。
+- スライス分割の判断: 分けない。3 か所は同じ理由で変わり、1 つだけ残すと、まとめた意味が無くなる。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 未決事項: なし
+
+### 本文へ転記した実装制約
+
+- 新しい member は `ContentDirectorySession` の private な method 1 つだけである。公開 API と asmdef の参照を変えない。
+- 編集する `.cs` の先頭の `#nullable enable` を外さない。Unity 側の C# で `record` を使わない。
+- 破棄されうる `UnityEngine.Object` は `== null` / `!= null` で判定する。
+- テストで `Task.Delay` / `Thread.Sleep` を使わない。path は `tools/path-budget.json` に従う。
+
+## 3. 責務マップ
+
+`S` = `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent`、`T` = `unity/Assets/OneStarMaker/Tests/Editor/Build`。
+
+| file | 責務と変更理由 | 所有・依存・テスト境界 | 行数（今 → 予想） |
+|---|---|---|---|
+| `S/ContentDirectorySession.cs` | 受け渡しの後の回収を private な method 1 つにまとめ、3 つの入口がそれを使う | 生存数と失敗した後始末の台帳を持つのは、今と同じ session。依存は増えない。fake の native でテストする | 804 → 805 |
+| `T/ContentDirectorySessionTests.Reclaim.cs`（新規、`.meta` を含む） | AC1 のアセット、AC2、AC3、AC4 の再試行、AC5 の受け取った後の取消、AC7 の順 | 同じ partial class の `AsyncNativeFixture` を使う。`Cancellation.cs` は今 343 行で、足すと 500 行を超えるので分ける | 0 → 220 |
+| `T/ContentDirectorySessionTests.Cancellation.cs` | fake の native に、`Release` を失敗させる口と、unload を知らせる口を足す。今のテストは変えない | — | 343 → 348 |
+| [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md)、`docs/README.md` | この計画への参照。Phase A で記入する。Phase D で結果へ替える | — | 各 1〜2 行 |
+
+- **`ContentDirectorySession.cs` を分けない理由（500 行の警報）:** まとめる method が触るのは、生存数と失敗の台帳である。どちらも close・停止・解除の条件が読むので、別の型へ出すと、1 つの状態を 2 つの型が触る事になる。行数は増えない。
+- **入口に残す物:** 取消の検査と例外は入口に残す。まとめた method が投げると、入口の後ろの行に届かない事が、読んでも分からない。
+- **受け渡しの待ちの中へ畳まない理由:** 待ちと回収を 1 つの method にすれば入口は更に短くなる。ただし Scene では、回収が `NativeEnded` より先に走るか、通知のための引数が要る（§1）。AC7 を守れる、短い方を選ぶ。
+- **観測者と共通にしない理由:** 観測者は生存数を先に戻す（§1）。揃えると `CaptureRetention` の値が変わる。上位計画も、受け渡しの前は観測者に残すと決めている。「失敗したら登録する」は、観測者と新しい method の 2 か所に残る。
+- **受け渡しの後の回収を無くす案を採らない理由:** 理想は、持ち主が受け渡しの 1 回だけで決まり、その後に取消を見ない形である。観測者が受け渡しの前に取消を見て、呼出側は受け取った結果をそのまま返せば、回収は観測者の 1 か所だけになる。ただし次が変わる。取り消した呼び手が、回収の終わりを待たずに戻る。Scene では、unload の途中で gate が空き、次の読み込みが始まる。`NativeEnded` が出なくなる。別の thread の取消が受け渡しに負けると、取消ではなく成功が返る。上位計画 §6 は結果の差を含めないので、ここでは扱わない。今回の形にしておけば、後でこの案を採る時に消すのは、method 1 つと入口の検査 3 つだけになる。
+
+## 4. 実装計画
+
+1. **テストを先に足す（commit T）。** 新しい file とその `.meta`、fake の 2 つの口を入れる。製品の code は触らない。§5 の起点 filter を流し、全部通る事を確かめる。
+2. **まとめる（commit H）。** 製品の code だけを変える。同じ filter を流し、全部通る事を確かめる。
+3. T と H の SHA を §6 に書く。`pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を通し、PR へ push する。T と H は 2 つの commit のまま公開する。
+
+形（名前は実装で変えてよい）:
+
+```csharp
+private async UniTask ReclaimAfterHandoffAsync<TResult>(TResult result, Func<TResult, UniTask> cleanup)
+{
+    try { await cleanup(result); }
+    catch (Exception) { _failedCleanups.Add(() => cleanup(result)); }
+    Interlocked.Decrement(ref _liveTokens);
+}
+```
+
+入口は、回収の方法を変数に取り、`AwaitThroughObserver` に渡す。Scene は今と同じ所で `NativeEnded` を呼ぶ。取消が立っていれば、上の method を待ってから `ct.ThrowIfCancellationRequested()` を呼ぶ。method には、観測者と減算の順が違う事と、その理由をコメントで残す。
+
+テストの作り方:
+
+- 受け渡しの後の取消は、native の source を先に完了させ、`CancelOnLoad` を設定してから読む。
+- 待ちは、今の `WaitWithinFrameLimit` と `ExpectCanceled` を使う。実体の破棄の確認は frame が進むのを待つので、`GetResult` で同期に待たない。
+- AC3 は、close を呼ぶ前と後の両方で、呼び手の待ちが終わっていない事を見る。
+- AC4 の再試行は、停止の後、close を呼ぶ前に `FailUnload` を `false` に戻す。戻さないと、誤った実装では回数の検査より先に close の失敗で落ちる。
+- AC5 の受け取った後の取消は、成功した結果を受け取ってから取り消し、回収 0 回と生存数 1 を見る。その後に呼び手として返し、close が成功する事を見る。
+- AC7 は、`IContentSceneLoadObservation` の記録用の fake を session に直接渡し、unload も同じ列に記録する。
+
+Phase A へ戻す条件:
+
+- T で 1 件でも落ちる（今の挙動が §1 の読みと違う）。
+- 計画に無い状態・型・公開 API、または観測者・停止・close の変更が要る。
+- H で、観測できる結果が 1 つでも変わる。
+
+## 5. テストとレビュー計画
+
+- 起点 `-Filter`（T1 と判定 C の T・H で共通）:
+
+  ```text
+  OneStarMaker\.Tests\.(AssetManagement\.(AssetLoadLifetimeTests|ContentSceneLoadObserverTests|ContentSceneLoadWidthTests)|ContentResolution\.ContentRequestLoaderTests|Editor\.Build\.ContentDirectorySessionTests)\.
+  ```
+
+- patch の `-Filter`:
+
+  ```text
+  OneStarMaker\.Tests\.Editor\.Build\.ContentDirectorySessionTests\.
+  ```
+
+- 判定必須テスト: 判定の担当が、T と H で起点 filter を 1 回ずつ、patch ごとに patch の filter を 1 回ずつ流す（計 8 回）。実装の担当が §4 で流す 2 回は、判定の証拠にしない。XML で、下の表に名前を挙げたテストが全部ある事を見る。`ContentDirectorySessionTests` は同じ完全名の class が 2 つの assembly（`OneStarMaker.Tests.Editor` と `OneStarMaker.Tests`）に在り、filter は両方に当たる。
+
+`D` = `ContentDirectorySessionTests`。
+
+| 受け入れ条件 | テスト |
+|---|---|
+| AC1 | `D.ObjectCancelledAfterNativeCompletion_CleansUpOnceAndCloses`（新規）、`D.SceneCancelledAfterNativeCompletion_CleansUpOnceAndCloses`、`D.InstantiateCancelledAfterNativeCompletion_CleansUpOnceAndCloses` |
+| AC2 | `D.CleanupFailureAfterHandoff_IsRetriedByClose`（新規。3 種類の `TestCase`） |
+| AC3 | `D.PendingUnloadAfterHandoff_HoldsTheCallerAndTheClose`（新規） |
+| AC4 | `D.PlayStopDoesNotStartUnloadForCanceledNativeScene`、`D.PlayStopDoesNotRetryUnloadThatFailedAfterHandoff`（新規）、`D.PlayStopDoesNotRetryCanceledSceneUnload` |
+| AC5 | `D.CancelAfterDelivery_LeavesTheResultToTheCaller`（新規。3 種類の `TestCase`）、`D.AsyncNativeLoadSuccess_CallerOwnsTokenUntilRelease`、`D.LiveInstance_RejectsCloseUntilOwnerReleasesIt`、`D.NormalUnloadAndClose_JoinOneNativeUnloadBeforeUnregister` |
+| AC6 | `D.CancelledObjectLoad_AsyncNativeCompletion_ReleasesLateTokenAndCloses`、`D.CancelledSceneLoad_AsyncNativeCompletion_UnloadsLateSceneAndCloses`、`D.CancelledInstantiate_AsyncNativeCompletion_DestroysLateInstanceAndCloses`、`D.CancelledObjectLoad_LateNativeFailure_ReleasesNothingAndCloses`、`D.CancelledSceneCleanupFailure_RetainsRegistrationUntilRetry`、`D.RetentionSnapshotPreservesFailedAndCanceledCleanup` |
+| AC7 | `D.SceneCancelledAfterHandoff_ReportsNativeEndBeforeUnload`（新規）、`ContentSceneLoadObserverTests.UnobservedLoadsMatchObservedLoads` |
+| AC8 | 差分のレビュー、`contract-audit`、`docs-audit` |
+| AC9 | T と H の XML の照合、T から H までのテストの差分が空である事、下の patch |
+
+- **誤った実装の patch**（H に 1 本ずつ当てる。file は判定 C の担当が言明から書く）:
+
+| patch | 入れる誤り | 条件 | 名指しのテストと、落ちる理由 |
+|---|---|---|---|
+| P1 | 回収が失敗した時は、生存数を戻さない | AC2 | `D.CleanupFailureAfterHandoff_IsRetriedByClose` の 3 件。取消の後の生存数が 1 |
+| P2 | 回収の失敗を登録しない | AC2 | 同じ 3 件。失敗した後始末が 0 |
+| P3 | 生存数を、回収の前に戻す | AC3 | `D.PendingUnloadAfterHandoff_HoldsTheCallerAndTheClose`。回収の途中の生存数が 0 |
+| P4 | 停止中かを、Scene の回収の方法を作る時に 1 回だけ読む | AC4 | `D.PlayStopDoesNotRetryUnloadThatFailedAfterHandoff`。停止の後の再試行で unload が 2 回になる |
+| P5 | Scene の `NativeEnded` を、回収の後に呼ぶ | AC7 | `D.SceneCancelledAfterHandoff_ReportsNativeEndBeforeUnload`。順が入れ替わる |
+| P6 | アセットの入口だけ、新しい method を呼ばずに取消の例外を投げる | AC1 | `D.ObjectCancelledAfterNativeCompletion_CleansUpOnceAndCloses`。回収が 0 回 |
+
+- AC5 と AC6 には patch を作らない。AC5 を破る code はこの変更の中に無く、AC6 の観測者は差分が無い事を AC8 で見る。
+
+- offline .NET の証拠の出所: なし
+- 15 分以上の実行: なし。同じ filter に近い R3 の run は 161 件で約 80 秒だった。判定の 8 回で 11 分前後と見込む（この計画の filter では未測定）。
+- 全回帰ゲート: `流さない`
+- Player・Play の確認: 行わない。この経路は、取消の時点を制御しないと通らない。実物の native の取消は、base に在る `BuildContentDirectoryIntegrationTests` の同じ entry のテストが受け渡しの前の順で見ており、その経路は変えない。
+- 操作・実行時・目視条件の検証経路: 対象なし。動作確認も対象なし。
+- 人間の判断が必要な条件: なし
+- 高コスト証拠: なし
+- 判定 C の照合 script の方式: なし
+- 機械検査: `contract-audit`、`docs-audit`、PR の CI
+- A0/A1 主担当・モデル・ベンダー: Claude Opus 5.6（Anthropic）
+- 独立レビュー・証拠の監査: `省略`（`risk: normal`）。発見 C と判定 C は、実装と別の session が行う。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+`risk: normal` の規則どおり 2 件を、互いの指摘を渡さずに行った。どちらも主担当と同じ系列のモデル（Claude Opus 5.6、Anthropic）の別の文脈なので、共通の盲点がありうる。
+
+- **構造と実行可能性**（入力: base `097b360aedb35464c1417b8867557dc52f8fe1e4` の clean な checkout と、初稿の sha256 `18a5259a3283d297ef4c16aebcb6f83ca1779e38b71ab193ef524b66df9cb450`）: 阻害の指摘は 1 件で、条件の文の矛盾。§4 の形で観測できる結果が変わる順は見つからなかった。AC2〜AC4 の数値と、T が base で全部通る予想は、code を追って同じ結論になった（テストは流していない）。
+- **目的**（入力: §1 の目的と利用者の原文だけ。sha256 `d62ea6e4e972b5035d080614c314f810d25035ba8956ff86231c6e059b78c261`）: 作らない物の一覧は初稿と食い違わない。目的の文言の曖昧さを 6 点挙げた。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| N1 は「成功するまで忘れない」と書くが、AC4 は停止の後に unload せず台帳から消える事を求める（構造、阻害） | 採用 | N1 から Play の停止の後を除いた |
+| close を重ねて呼ぶと、今の code で N1・N2 が文言どおりには破れる（構造） | 採用。直さない | §1 の前から在る制限、対象外、N2 |
+| 受け取った後の取消に反応する誤りを、どのテストも見つけない（構造） | 採用 | AC5 と新規のテスト |
+| 計測の有無の比較が、受け渡しの後の取消を通らない（構造） | 採用 | AC7 |
+| P4 が、回数ではなく close の失敗で落ちうる（構造） | 採用 | §4 |
+| 新規のアセットのテストが落ちる事を示す patch が無い（構造） | 採用 | P6 |
+| 呼び手が取消を渡すかの説明と、3 つの入口の違いが足りない（構造） | 採用 | §1 |
+| 観測者と減算の順が違う理由が無い（構造） | 採用 | §1 |
+| 「渡した」と「受け取った」の境目、「今の結果」の範囲が決まらない（目的） | 採用 | §2 に定義 |
+| 回収の失敗、登録の解除の扱いが目的の文に無い（目的） | 反映済み | N1、N2、AC2 |
+| 3 か所を 1 つの code にするのか、規則を揃えるだけか（目的） | 反映済み | S1、AC8 |
+| 複数の呼び手が 1 つの結果を共有する時の扱い（目的） | 対象外のまま | 共有は `AssetManagement` の gate と台帳が持つ。session の 1 回の読み込みの呼び手は 1 つである |
+
+- A3 統合担当: 主担当。目的と利用者の文は変えていないので、目的レビューのやり直しは要らない。
+- 構造の再レビューはしない。反映は条件の文言、テスト 1 件（3 種類）、patch 1 本の追加で、設計、所有者、寿命、公開面は変わっていない。この版は外部計画レビューが読む。

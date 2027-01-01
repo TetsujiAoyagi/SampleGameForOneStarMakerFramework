@@ -1,6 +1,6 @@
 # OSM のリファクタ計画
 
-**R1（Content の公開判定の共通化、§2）、R2（Scene 定義の読み取りの分離、§3）、R3（読み込んだ Scene の登録と表現の記録、§4）は完了した。** 次の候補は取消後の回収（R4、§4）である。
+**R1（Content の公開判定の共通化、§2）、R2（Scene 定義の読み取りの分離、§3）、R3（読み込んだ Scene の登録と表現の記録、§4）は完了した。** いまは取消後の回収（R4、§4）を計画している。
 
 ## 0. 状態と引継ぎ
 
@@ -12,7 +12,7 @@
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
 - R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した（2027-01-01）。R3 は [PR #427](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/427) で完了した（2027-01-01）。
-- 次の担当は Phase A の計画担当。R4 の現況を最新の `develop` で照合してから個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- R4 の個別計画は [CONTENT_CANCELLED_RESULT_RECLAIM.md](CONTENT_CANCELLED_RESULT_RECLAIM.md)（2027-01-01 に作成。状態は同書 §0）。次の担当と作業は同書に従う。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | 完了 | R1 公開判定、R2 Scene 定義の読み取り、R3 Scene の登録と表現の記録 | §2、§3、§4。 |
 | 高・既存 | [#404 計測・更新の依存分離](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404)、[#402 独立化](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の起動分離 | 計測の接続時期、起動の失敗・終了を扱う計画が既にある。§4 の依存先で進める。 |
-| 中〜高・次 | R4 取消後の回収 | 同じ寿命を複数箇所で扱う。#404 と同じ経路に触れるので、取り込んだ後の `develop` で検証する。 |
+| 中〜高・計画中 | R4 取消後の回収 | 同じ寿命を複数箇所で扱う。同じ経路に触れる #404 は `develop` に入っている。 |
 | 中以下・条件付き | R5〜R9 | 既存の挙動を変える可能性や実証中の設計との重複がある。§5 の条件に達したものだけを再評価する。 |
 
 ## 2. R1　Content の公開条件を揃える（完了）
