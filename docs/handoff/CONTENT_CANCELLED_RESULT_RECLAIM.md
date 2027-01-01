@@ -10,7 +10,7 @@
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結（revision 1）
+- A3 凍結記録: 未凍結（revision 2）
 - risk: `normal`。上位計画は、寿命と非同期を扱う候補を高リスクとして個別に検討すると決めている。検討の結果、`normal` とする。結果の持ち主の決め方、数える時、登録を外す条件、停止の扱いのどれも変えず、変わるのは private な method の中の書き方だけだからである。変更の前後で全部のテストが通るだけでは、テストが誤りを見つける証拠にならないので、誤った実装の patch を 6 本流して補う（§5）。A2 の構造レビューも `normal` を妥当とした。
 - owner: root
 - created: 2027-01-01
@@ -59,8 +59,8 @@
 
 **不変条件（起きてはいけないこと）**
 
-- **N1 取り消された読み込みの結果が、残ったままにも、成功した後にもう一度回収される事も無い。** 失敗した回収は、成功するまで忘れない。Play の停止が始まった後は除く。残りは Unity の解体に任せる（N3）。
-  - 崩しうる経路: 失敗の登録を落とす。生存数を戻し忘れる、2 回戻す。回収の方法を別の種類と取り違える。
+- **N1 取り消された読み込みの結果が、残ったままにも、成功した後にもう一度回収される事も無い。** 失敗した回収は、成功するまで忘れない。次の 2 つは除く。Play の停止が始まった後（残りは Unity の解体に任せる。N3）と、close を重ねて呼ぶ場合（前から在る制限。§1）。
+  - 崩しうる経路: 失敗の登録を落とす。生存数を戻し忘れる、2 回戻す。回収の方法を別の種類と取り違える。再試行が、渡された結果と別の物を対象にする。
 - **N2 回収が終わらない間と、失敗したままの間は、明示の close が登録を外さない。** close を重ねて呼ぶ場合は除く（§1）。
   - 崩しうる経路: 回収の前に処理の数を戻す。回収を待たずに戻る。
 - **N3 Play の停止が始まった後は、取り消された Scene の unload を始めない。再試行でも始めない。**
@@ -89,6 +89,8 @@
 
 - 1 回目の close も回収に失敗すると、`OperationFailed` で終わり、登録は外れない。失敗した後始末は 1 のままである。
 - 回収が成功するようにしてもう一度 close すると成功する。回収は合計 3 回、登録の解除は 1 回、残る数は全部 0 である。
+- 3 回の回収は、どれも native が渡した結果そのものを対象にする。
+- 回収が始まる時に失敗しても、待った後に失敗しても、上の結果は同じである。待った後の失敗は、Scene の 1 回目の回収で見る。
 
 **AC3（N2・S2）回収が終わらない。** Scene の unload が終わらない間、取り消した呼び手の待ちも、後から呼んだ close も終わらない。生存数は 1、処理の数は 1 で、登録は外れない。unload が終わると、呼び手は `OperationCanceledException` で、close は成功で終わる。unload は 1 回、登録の解除は 1 回である。
 
@@ -142,7 +144,7 @@
 |---|---|---|---|
 | `S/ContentDirectorySession.cs` | 受け渡しの後の回収を private な method 1 つにまとめ、3 つの入口がそれを使う | 生存数と失敗した後始末の台帳を持つのは、今と同じ session。依存は増えない。fake の native でテストする | 804 → 805 |
 | `T/ContentDirectorySessionTests.Reclaim.cs`（新規、`.meta` を含む） | AC1 のアセット、AC2、AC3、AC4 の再試行、AC5 の受け取った後の取消、AC7 の順 | 同じ partial class の `AsyncNativeFixture` を使う。`Cancellation.cs` は今 343 行で、足すと 500 行を超えるので分ける | 0 → 220 |
-| `T/ContentDirectorySessionTests.Cancellation.cs` | fake の native に、`Release` を失敗させる口と、unload を知らせる口を足す。今のテストは変えない | — | 343 → 348 |
+| `T/ContentDirectorySessionTests.Cancellation.cs` | fake の native に、`Release` を失敗させる口、`Release` と unload が受けた引数の記録、unload を知らせる口を足す。今のテストは変えない | — | 343 → 352 |
 | [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md)、`docs/README.md` | この計画への参照。Phase A で記入する。Phase D で結果へ替える | — | 各 1〜2 行 |
 
 - **`ContentDirectorySession.cs` を分けない理由（500 行の警報）:** まとめる method が触るのは、生存数と失敗の台帳である。どちらも close・停止・解除の条件が読むので、別の型へ出すと、1 つの状態を 2 つの型が触る事になる。行数は増えない。
@@ -153,7 +155,7 @@
 
 ## 4. 実装計画
 
-1. **テストを先に足す（commit T）。** 新しい file とその `.meta`、fake の 2 つの口を入れる。製品の code は触らない。§5 の起点 filter を流し、全部通る事を確かめる。
+1. **テストを先に足す（commit T）。** 新しい file とその `.meta`、fake に足す口と記録（§3）を入れる。製品の code は触らない。§5 の起点 filter を流し、全部通る事を確かめる。
 2. **まとめる（commit H）。** 製品の code だけを変える。同じ filter を流し、全部通る事を確かめる。
 3. T と H の SHA を §6 に書く。`pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を通し、PR へ push する。T と H は 2 つの commit のまま公開する。
 
@@ -174,6 +176,8 @@ private async UniTask ReclaimAfterHandoffAsync<TResult>(TResult result, Func<TRe
 
 - 受け渡しの後の取消は、native の source を先に完了させ、`CancelOnLoad` を設定してから読む。
 - 待ちは、今の `WaitWithinFrameLimit` と `ExpectCanceled` を使う。実体の破棄の確認は frame が進むのを待つので、`GetResult` で同期に待たない。
+- AC2 の引数は、fake が失敗を投げる前に記録する。取消の直後、失敗した close の後、成功した close の後に、累計が 1・2・3 件で、どれも source に渡した元の object と `SameAs` である事を見る。実体は、破棄済みの `GameObject` ではなく、`Release` に渡る token を比べる。
+- AC2 の Scene の 1 回目は、`PendingUnload` を設定して読み、呼び手の待ちが終わっていない事を見てから `PendingUnload.TrySetException(...)` で失敗させる。close の前に `PendingUnload` を外し、2 回目の失敗には `FailUnload` を使う。
 - AC3 は、close を呼ぶ前と後の両方で、呼び手の待ちが終わっていない事を見る。
 - AC4 の再試行は、停止の後、close を呼ぶ前に `FailUnload` を `false` に戻す。戻さないと、誤った実装では回数の検査より先に close の失敗で落ちる。
 - AC5 の受け取った後の取消は、成功した結果を受け取ってから取り消し、回収 0 回と生存数 1 を見る。その後に呼び手として返し、close が成功する事を見る。
@@ -262,5 +266,15 @@ Phase A へ戻す条件:
 | 3 か所を 1 つの code にするのか、規則を揃えるだけか（目的） | 反映済み | S1、AC8 |
 | 複数の呼び手が 1 つの結果を共有する時の扱い（目的） | 対象外のまま | 共有は `AssetManagement` の gate と台帳が持つ。session の 1 回の読み込みの呼び手は 1 つである |
 
+外部計画レビュー 1 巡目（PR #429、対象は revision 1 の `05907a112516e9de237a984e95e0536d3630ac57`）。阻害の指摘は無い。共通化の形、回収を無くす案の見送り、`risk: normal` はどれも妥当とされた。3 件とも code で確かめて採用し、revision 2 とした。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| 再試行が別の物を対象にしても、回数だけの検査では AC2 を通る | 採用。fake の `Release` と unload は、今は引数を見ない | N1、AC2、§3、§4 |
+| 待った後に失敗する回収を、どのテストも通らない | 採用。`FailUnload` は task を返す前に投げる | AC2、§4 |
+| N1 に、close を重ねて呼ぶ場合の除外が書かれていない | 採用 | N1 |
+
+patch は 6 本のままにする。足した検査は値を直接比べるもので、名指しのテストは P1・P2 が既に落とす。テストの名前と件数、判定の run の回数も変わらない。
+
 - A3 統合担当: 主担当。目的と利用者の文は変えていないので、目的レビューのやり直しは要らない。
-- 構造の再レビューはしない。反映は条件の文言、テスト 1 件（3 種類）、patch 1 本の追加で、設計、所有者、寿命、公開面は変わっていない。この版は外部計画レビューが読む。
+- 構造の再レビューはしない。反映は条件の文言、テスト 1 件（3 種類）、patch 1 本の追加で、設計、所有者、寿命、公開面は変わっていない。revision 2 の反映も、条件の文言とテストの検査の追加だけなので、同じ扱いにする。
