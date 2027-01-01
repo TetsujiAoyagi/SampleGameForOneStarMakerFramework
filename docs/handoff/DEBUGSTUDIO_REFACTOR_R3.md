@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: Phase B の実装と Cloud Linux 検査を完了。対応済み Windows 環境での T1、発見 C、独立レビューを引継ぎ。
+- status: Phase B の実装、Cloud Linux 検査、対応済み Windows 環境での T1 を完了。発見 C と独立レビューを引継ぎ。
 - branch: `codex/debugstudio-refactor-r3`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`（取り込んだ `develop`）
-- implementation head commit: `133e4f72e726bf7b229e913c403532d13ea8b8ff`
+- implementation head commit: `f14c319c5b43092f943fde99897bc0ee16b34719`
 - A3 凍結記録: 2027-01-01（JST）。owner（依頼者）が「それ終わったらdevelop取り込んで凍結しよ」と指示した。外部レビュー第 2 巡の残件と `develop` の取り込みを §5.3 に記録し、Windows 疎通を §5.4 で確認した revision 5 を凍結する。
 - risk: high（WPF の assembly 参照、公開型の配置、XAML の読み込み元が変わる）
 - owner: root（依頼者）
@@ -17,7 +17,7 @@
 - Phase B の固定入力: implementation head の差分と本書 §6 を発見 C に渡す。独立レビュー用の固定入力と取得案内は未生成。対応済み Windows 環境で既存の非公開引継ぎ先を使う。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: 次は発見 C と独立レビュー。対応済み Windows x64 の実行担当は §5 の T1 として、固定した implementation head の App.Tests 全件を実行し、同節の終了条件に従う。発見 C は固定差分と §6 を確認する。独立レビューには所定の固定入力を渡す。判定 C の Windows 検証と証拠のローカル stage／fetch は §5 の担当と順序に従う。実装の阻害指摘は B に返す。
+- 引継ぎ票: 次は発見 C と独立レビュー。T1 は §6 のとおり完了した。発見 C は固定差分と §6 を確認する。独立レビューには所定の固定入力を渡す。判定 C の Windows 検証と証拠のローカル stage／fetch は §5 の担当と順序に従う。実装の阻害指摘は B に返す。
 - Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で task を開始し、証拠は tracked HANDOFF の手順で扱う。
 
 ## 1. 目的と対象外
@@ -182,14 +182,31 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 - `dotnet build DebugStudio.sln -c Release -p:EnableWindowsTargeting=true` の Linux クロスビルドが成功。エラー・警告 0 件。共通 Style の BAML は Foundation、App と機能テンプレートの BAML は App に入ることを確認した。
 - `git diff --check` は指摘 0 件。`docs-audit` はエラー 0 件、既存の警告 7 件。`contract-audit -BaseRef 0f754968f927cfcc495e018b7204e6ab45b34bf3` はエラー・警告 0 件。
 
+### 候補 head の更新と Windows の T1
+
+- `133e4f72e726bf7b229e913c403532d13ea8b8ff` の後に、README の「検査の所在」へ、製品の `App.InitializeComponent()` を通す検査の対象と `AppResourceAssertions` へのリンクを加えた。この commit を implementation head とする。製品・テストの code は変わらない。
+- `ShellCompositionTests.cs` は 960 → 1009 行（+62 / -13）で、§3 の見込み約 +10 行を超えた。増分は専用 STA の起動と Dispatcher の終了、解放を保証する `try/finally`、既存 assert の字下げで、使うのは App を生成する既存の合成テスト 1 件だけである。起動・終了と寿命の assert は同じ理由で変わり、§3 は App の生成・終了を `AppResourceAssertions.cs` の責務から外しているため、非分割とした。
+- 対応済み Windows x64 の clean な detached checkout で、implementation head の App.Tests 全件を §5 のコマンドで 1 回実行した。SDK 10.0.401、`Microsoft.WindowsDesktop.App` 8.0.31 を含む環境。TRX は 266 件（重複 0）で全件 `Passed`、終了コード 0、自然終了。製品 App の初期化を通す合成テストも `Passed`。この環境のコンソール出力は日本語で、判定 C の証拠には使わない。
+- Windows CI は `133e4f72e726bf7b229e913c403532d13ea8b8ff` に HANDOFF の記録だけを重ねた PR head で、6 アセンブリ・631 件（App.Tests 266 件）が成功し、終了 stall の救済を使っていないことを生ログで確認した。 [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53084230013)
+- `git diff --check` は指摘 0 件、`docs-audit` はエラー 0 件・既存の警告 7 件、`contract-audit` はエラー・警告 0 件。
+
 ### 未実行と残る条件
 
-- Cloud Linux から Windows Desktop Runtime での実行はできない。候補版の Windows ネイティブの solution／Linux filter ビルド、App.Tests 全件（T1、想定 266 件）、製品 App の BAML 解決と STA 終了、Windows CI の期待件数（6 アセンブリ・631 件）の確認は未実施。§5 の対応済み Windows x64 の実行担当が固定 head を clean checkout し、.NET SDK と Windows Desktop Runtime を記録して実行する。正式な判定 C と証拠の stage／fetch は §5 の独立した担当と非公開引継ぎ経路で行う。
+- 候補 head の Windows ネイティブの solution／Linux filter ビルド、基準版でのケース列挙、判定用の App.Tests 全件は未実施。判定 C の独立した担当が §5 の手順で行い、証拠の stage／fetch は §5 の非公開引継ぎ経路を使う。
 - 全回帰ゲートは計画どおり流さない。独立レビューと証拠の監査は未実施。
 
 ## 7. Phase C
 
-未実施
+発見 C・判定 C は未実施。
+
+### 外部実装レビュー
+
+- owner の依頼による。読んだ head は `b6bba474516099bbab99afc91bc1f2ebbd8b53d9`（2027-01-01 受領）。阻害指摘 0 件、記録と文書の指摘 2 件。 [レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#pullrequestreview-6580952751)
+
+| 指摘 | 採否 |
+|---|---|
+| `ShellCompositionTests.cs` の増分が見込みを超えた理由と分割判断の記録が無い | 採用。§6 に実際の増分と非分割の理由を記した。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114542052) |
+| README の検査の説明に、辞書と 6 枠のテンプレートの確認が無い | 採用。README に検査の対象とリンクを加え、implementation head を更新した。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114542055) |
 
 ## 8. Phase C′
 
