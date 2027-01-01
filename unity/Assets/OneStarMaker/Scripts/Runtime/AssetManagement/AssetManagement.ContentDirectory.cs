@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement.Internal;
@@ -15,7 +14,6 @@ namespace OneStarMaker.Runtime.AssetManagement
         private IContentDirectoryBackend? _contentDirectory;
         private readonly SemaphoreSlim _contentAssetLoadGate = new(1, 1);
         private readonly SemaphoreSlim _contentSceneLoadGate = new(1, 1);
-        private readonly Dictionary<string, string> _contentSceneRepresentations = new(StringComparer.Ordinal);
 
 #if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
         // null なら（設定が無ければ）今の gate をそのまま使う。幅 1 と 2 の比較に gate の実装の差を混ぜないよう、測る時は幅 1 もこちらを通す。
@@ -36,9 +34,6 @@ namespace OneStarMaker.Runtime.AssetManagement
         }
 
 #endif
-        internal string? FindContentSceneRepresentationForTests(string identity)
-            => _contentSceneRepresentations.TryGetValue(identity, out var representation) ? representation : null;
-
         internal void InstallContentDirectory(IContentDirectoryBackend session)
         {
             if (_contentDirectory != null) throw new InvalidOperationException("A content directory session is already installed.");
@@ -122,9 +117,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 
         private void UninstallContentDirectoryIfCurrent(IContentDirectoryBackend directory)
         {
-            if (!IsInstalledContentDirectory(directory)) return;
-            _contentDirectory = null;
-            _contentSceneRepresentations.Clear();
+            if (IsInstalledContentDirectory(directory)) _contentDirectory = null;
         }
 
         internal UniTask CompleteContentDirectoryPlayStopAsync()
@@ -204,12 +197,10 @@ namespace OneStarMaker.Runtime.AssetManagement
 #endif
                 if (_registry.TryGetScene(sceneIdentity, out var existing) && !existing.IsUnloaded)
                 {
-                    // Scene 台帳は identity 単位。異なる表現を同じ Scene と偽って返さない。
-                    // 台帳は Addressables の Scene も同じ identity で持ち、表現の記録は Scene の unload では消えない。
-                    // directory が読んだ Scene（token）でなければ、表現の記録が残っていても directory の Scene と偽って返さない。
+                    // Scene 台帳は identity 単位で、Addressables の Scene と、前の登録が読んで unload されずに残った Scene も持つ。
+                    // この登録が同じ表現で読んだ Scene だけを返す。違えば読み直さずに拒む（2 つ目の Scene を載せない）。
                     if (existing.Backend is not IContentDirectoryToken
-                        || !_contentSceneRepresentations.TryGetValue(sceneIdentity, out var loadedRepresentation)
-                        || !string.Equals(loadedRepresentation, representation, StringComparison.Ordinal))
+                        || !existing.WasLoadedFrom(directory, representation))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
                             "Scene identity is already loaded with a different representation.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
                     outcome = ContentSceneLoadOutcome.AlreadyLoaded;
@@ -221,8 +212,8 @@ namespace OneStarMaker.Runtime.AssetManagement
                     directory.ReleaseSceneTokenAfterPlayStop(scene);
                     ThrowIfSceneLoadExpired(generation);
                 }
-                _registry.AddScene(sceneIdentity, scene);
-                _contentSceneRepresentations[sceneIdentity] = representation;
+                // ロードの間に登録が外れ、次の登録が据わっている事がある。読んだのは、始めた時に掴んだ directory である。
+                _registry.AddContentScene(sceneIdentity, scene, directory, representation);
                 outcome = ContentSceneLoadOutcome.Completed;
                 return new SceneHandle(sceneIdentity, scene);
             }
