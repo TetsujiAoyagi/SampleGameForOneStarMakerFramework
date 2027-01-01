@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（判定 C は AC7 の 1 要素の観測の欠落で判定保留。試験を補うかの owner の判断待ち）
+- status: Phase D（判定 C は GO、証拠の監査は PASS）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
 - implementation head commit: `73aca4ca2306868d56cbf900cffc20d1289124b6`
@@ -15,9 +15,9 @@
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) の「起動と終了」「受信、CLI、自動保存」、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 の後続への入力
 - Phase A snapshot: 凍結 commit の本 HANDOFF を Phase B・C・C′ の固定入力とする。Git 外の必須補助ファイルはなし。
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
-- evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
-- C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は owner の判断。implementation head `73aca4ca2306868d56cbf900cffc20d1289124b6` の判定 C は、AC7 の「試行取消しだけで期限掃除を起こさない」を見分ける試験が無い事だけで保留になった（§7）。試験を補う場合は、B が試験だけを変え、発見 C と独立レビューの担当が差分を読み、判定 C（App.Tests 全件 1 回と `DebugStudio.Cli.Tests` の `ReadCommandTests` 1 回）、証拠の監査の順に進む。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。
+- evidence bundle: 判定の原本をローカル固定済み（未昇格）。監査の担当が取得・閲覧を確認済み
+- C′ blind bundle: 判定と同じ bundle（所見なし）。取得・閲覧を確認済み
+- 引継ぎ票: 次は Phase D。恒久の知見を README と全体計画へ移し、この HANDOFF を削除して PR #426 をマージし、task を終える。owner は 2027-01-02 に、AC7 の 1 要素の例外と、監査で製品の不具合が出なければマージする事を承認した（§7）。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -130,7 +130,9 @@
 - 証拠: 実行担当が対象 base/head、SDK/Runtime、親・子の `DOTNET_CLI_UI_LANGUAGE`、ケースとコマンド、TRX、親・子の stdout/stderr・終了コード、fixture の Dispatcher 終了と Blame の診断、発生順とタイムアウトの有無、テストで採った受理/拒否 ID・保存前後の NDJSON を保全する。判断担当は、テスト送信側の固有 ID と保存独立の受理観測から集合を導き、終了後にファイルの原本を手で照合する。AC5/AC6 の手順は各入力種別で締切前の sentinel と締切後の sentinel を置き、比較可能な小さい集合を使う。判定 C 専用の照合 script・合成期待値ファイルは用いない。独立した実行の後、Windows で Workflow task を開始済みと確認し、既存 Artifact Storage に stage。同一 Windows ホストの C / C′ が別セッションで fetch し、版・hash・必須内容の閲覧を確認する。凍結前の経路確認は同じ仕組みの過去の引渡し実績を使う。本タスクの取得と独立した閲覧は判定 C と C′ の引渡し時に確認する。
 - 高コスト証拠: なし。Windows の STA と loopback の必須証拠は App.Tests 全件 1 回で取得する。列挙と全件実行は子 2 ケースおよび 120 秒の進捗監視を含め計 10 分を見込む。上の条件で再取得する場合は該当 run を最大 10 分追加する。超過を埋める反復は工程規則に従う。
 - 誤った実装の patch: なし。失敗例は受理締切・遅着・表示例外を直接テストする。
-- 判定 C（2 回目、head `73aca4ca2306868d56cbf900cffc20d1289124b6`）: 判定保留。App.Tests 全件 1 回は 331 件成功・終了コード 0（列挙と過不足なし、強制 Close の子 2 件も成功）、`ReadCommandTests` は 16 件成功。製品の反例は無い。1 回目に保留した要素はすべて埋まり、AC1〜AC6 は成立。AC7 は「試行取消しだけで期限掃除を起こさない」だけが欠落。これを見る assert は、期限を過ぎた Pending が無い状態で `TimedOut` が無い事を見ているので、掃除が誤って走っても通る。製品の掃除の呼出しは、実際の期限切れの分岐だけにある。
+- 判定 C（2 回目、head `73aca4ca2306868d56cbf900cffc20d1289124b6`）: 判定保留。App.Tests 全件 1 回は 331 件成功・終了コード 0（列挙と過不足なし、強制 Close の子 2 件も成功）、`ReadCommandTests` は 16 件成功。製品の反例は無い。1 回目に保留した要素はすべて埋まり、AC1〜AC6 は成立。AC7 は「試行取消しだけで期限掃除を起こさない」だけが欠落。これを見る assert は、期限を過ぎた Pending が無い状態で `TimedOut` が無い事を見ているので、掃除が誤って走っても通る。CLI の処理が掃除を呼ぶのは、実際の期限切れの分岐だけである（ほかに Commands の画面のタイマーが、15 秒を過ぎた Pending を毎秒掃除する）。
+- owner が承認した例外（A3 の後、2027-01-02）: AC7 の「試行取消しだけで期限掃除を起こさない」の観測を、必須証拠から外す。製品は正しく、将来壊れても、履歴に残る古い Pending に `TimedOut` が少し早く付くだけで、デバッグ用の道具として実害が無いため。owner の原文は「ただのデバッグアプリに何を求めてるのかすよね なんか実害ある？」と、例外の受け入れとマージの可否を尋ねた問いへの「良いです」。
+- 判定 C（確定）: **GO**。同じ実行を使い、上の例外を前提に、判定の担当が AC1〜AC6 と AC7 の残りの要素の成立を確定した。例外は観測で成立したのではなく、欠落のまま受け入れた物である。
 - 全回帰ゲート: 流さない。
 
 ### 5.1 A2 の独立レビューと A3 の採否
@@ -317,5 +319,6 @@
 - 5 巡目で届いた、阻害ではない入力: `decode-inspect` の case は締切の確認を外した製品をほとんど区別しない。GUI 送信中の取消しの試験は、停止が終わらない製品では失敗でなく停止になりうる。誤った実装の 1 つを 4 process 同時に流した時に `CliControlPlaneRoundtripTests` の途中で約 6 分進まない事が 1 回あり、原因は不明（その後、現在の head で同じクラスを 18 回、全件を 13 回実行して再現せず。今回の差分の外）。
 - 6 巡目で届いた、阻害ではない入力: 待受の開始直前の確認は、連結した token の取消しと、締切の照合（`Allows`）の 2 行から成る。取消しは lock の外で後から伝わるので、2 行目は冗長ではない（伝わりを遅らせると、2 行目を消した製品だけが待受を始める）。今の試験は 2 行目だけを消した製品を区別しない。製品には 2 行とも在る。
 - 後続スライスの入力（今回は変えない）: LogViewer の全行再構築、Hierarchy の選択ごとの一覧の作り直し（矢印キーで先頭へ戻る。基準版から）、表示の callback から入れ子の Dispatcher を回す場合の描画順、未接続時の CLI command の失敗の文言、`MainWindow` の公開 constructor の未使用の引数 `asynchronousShutdown`、Export・Elastic の完了表示に残る `Dispatcher.Invoke`、強制 Close が受理済みの配送を期限なしで待つこと。
-- 証拠の監査: 未実施
-- 保存・引渡し・Phase D: 未実施
+- 証拠の監査: **PASS**（head `73aca4ca2306868d56cbf900cffc20d1289124b6`、実装・レビュー・判定に関与していない担当。Claude Opus 5.6）。判定と同じ bundle を取得し、列挙と TRX の一致、受理した ID と NDJSON の突き合わせを原本からやり直した。製品の不具合なし、例外の外の必須証拠の欠落なし。後続の入力 3 件: 動作確認の診断出力 2 行の中身が bundle に無い、締切後に送った 1 件は読んで拒否した記録ではなく受理されなかった事だけを見ている（読んだ後の拒否は別の 4 ケースが見る）、監査の入力に前の巡の所見に触れる 1 文が残っていた。
+- 判定 C と証拠の監査の突き合わせ: 食い違いなし。
+- 保存・引渡し: 判定の原本、レビューの入力、所見と判定・監査の全文、この HANDOFF の削除前の版を、ローカル固定（未昇格）で保存した。保持は task の終了から 30 日。Evidence の日次清掃は `passed`。
