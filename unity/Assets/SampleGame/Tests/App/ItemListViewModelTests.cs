@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using R3;
 using SampleGame.InGame.Menu;
 
 namespace OneStarMaker.Tests.SampleGame
@@ -11,6 +12,29 @@ namespace OneStarMaker.Tests.SampleGame
     [TestFixture]
     public sealed class ItemListViewModelTests
     {
+        [Test]
+        public void Decide_ReportsTheSelectedId_WithoutChangingTheState()
+        {
+            var viewModel = new ItemListViewModel(ItemTable.CreateDefault());
+            var decided = new List<int>();
+            using var subscription = viewModel.Decided.Subscribe(decided.Add);
+
+            viewModel.Activate(3);
+            Assert.That(decided, Is.Empty, "pressing another item only selects it");
+            viewModel.Activate(3);
+            viewModel.Decide();
+            Assert.That(decided, Is.EqualTo(new[] { 3, 3 }));
+            Assert.That(viewModel.SelectedId.CurrentValue, Is.EqualTo(3));
+
+            while (viewModel.Items.Count > 0) viewModel.RemoveSelected();
+            viewModel.Decide();
+            viewModel.Activate(3);
+            viewModel.Dispose();
+            viewModel.Decide();
+            viewModel.Activate(3);
+            Assert.That(decided, Has.Count.EqualTo(2));
+        }
+
         [Test]
         public void DefaultTable_Has50UniqueItems_WithKeyItems()
         {

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using ObservableCollections;
+using OneStarMaker.Runtime.UISystem.Behaviors;
 using OneStarMaker.Runtime.UISystem.Mvvm;
 using R3;
 using UnityEngine;
@@ -27,16 +28,20 @@ namespace SampleGame.InGame.Menu
 
         [SerializeField] private VisualTreeAsset? _rowTemplate;
         [SerializeField] private VisualTreeAsset? _keyItemRowTemplate;
+        [SerializeField] private BehaviorAsset? _selectEffect;
+        [SerializeField] private BehaviorAsset? _deselectEffect;
+        [SerializeField] private BehaviorAsset? _decideEffect;
 
         private readonly Dictionary<int, ItemRow> _rows = new();
         private ItemListViewModel _items = null!;
+        private ItemRowEffects _effects = null!;
         private VisualElement _list = null!;
         private ScrollView _scroll = null!;
 
         /// <inheritdoc />
         protected override InGameMenuItem Next => InGameMenuItem.Status;
 
-        internal int RowCount => _rows.Count;
+        internal IReadOnlyDictionary<int, ItemRow> Rows => _rows;
 
         internal ItemListViewModel Items => _items;
 
@@ -48,7 +53,10 @@ namespace SampleGame.InGame.Menu
             _scroll = root.Require<ScrollView>(ScrollName);
 
             // UI-SP 回避 N-6: scroll bar の slider は既定で focus を持ち、Tab がそこで止まる。
+            // 横は隠してあるが、行が拡大して幅を超えると、見えないまま focus を受け取れるようになる。
             _scroll.verticalScroller.slider.focusable = false;
+            _scroll.horizontalScroller.slider.focusable = false;
+            _effects = new ItemRowEffects(_selectEffect, _deselectEffect, _decideEffect);
             _items = new ItemListViewModel(ItemTable.CreateDefault());
 
             // 片付けは Track した順に走る。行の購読を先に外し、ViewModel は最後に止める。
@@ -59,6 +67,7 @@ namespace SampleGame.InGame.Menu
             // ここで入れるので、入場の演出が始まる前に中身が在る。
             InsertRows(0, _items.Items);
             Track(_items.SelectedId.Subscribe(_ => ScrollToSelected()));
+            Track(_items.Decided.Subscribe(id => _rows[id].PlayDecided()));
             Track(root.Require<Button>(AddName).BindClick(_items.AddAfterSelected));
             Track(root.Require<Button>(RemoveName).BindClick(_items.RemoveSelected));
             Track(root.Require<Button>(RebuildName).BindClick(_items.Rebuild));
@@ -66,6 +75,10 @@ namespace SampleGame.InGame.Menu
             EventCallback<NavigationMoveEvent> onMove = HandleMove;
             _list.RegisterCallback(onMove);
             Track(Disposable.Create(() => _list.UnregisterCallback(onMove)));
+
+            EventCallback<NavigationSubmitEvent> onSubmit = HandleSubmit;
+            _list.RegisterCallback(onSubmit);
+            Track(Disposable.Create(() => _list.UnregisterCallback(onSubmit)));
 
             // 行や scroll bar を押すと、focus はそこか、どこにも無い状態へ移る。取り消しと上下が届かなくなるので、一覧が受け取る。
             EventCallback<PointerDownEvent> onPointerDown = HandlePointerDown;
@@ -84,6 +97,16 @@ namespace SampleGame.InGame.Menu
             _items.MoveSelection(evt.direction == NavigationMoveEvent.Direction.Up ? -1 : 1);
             evt.StopPropagation();
             _list.focusController?.IgnoreEvent(evt);
+        }
+
+        private void HandleSubmit(NavigationSubmitEvent evt)
+        {
+            // 行の Button に届いた分は、行が click として扱う。
+            if (evt.target == _list)
+            {
+                _items.Decide();
+                evt.StopPropagation();
+            }
         }
 
         private void HandlePointerDown(PointerDownEvent evt)
@@ -133,7 +156,7 @@ namespace SampleGame.InGame.Menu
                 throw new InvalidOperationException($"{nameof(ItemMenuView)} に {item.Kind} の行の template が割り当てられていません。");
             }
 
-            var row = new ItemRow(template, item, _items);
+            var row = new ItemRow(template, item, _items, _effects);
             _rows.Add(item.Id, row);
             _scroll.Insert(index, row.Element);
         }

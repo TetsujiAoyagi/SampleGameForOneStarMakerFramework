@@ -20,6 +20,7 @@ namespace SampleGame.InGame.Menu
         private readonly IReadOnlyList<ItemData> _initial;
         private readonly ObservableList<ItemData> _items;
         private readonly ReactiveProperty<int?> _selectedId;
+        private readonly Subject<int> _decided = new();
         private int _nextId;
         private bool _closed;
 
@@ -40,6 +41,9 @@ namespace SampleGame.InGame.Menu
         /// <summary>選択中の番号。並びが空なら null。</summary>
         public ReadOnlyReactiveProperty<int?> SelectedId => _selectedId;
 
+        /// <summary>Item が決定された事の通知。値は番号。状態には残らない。</summary>
+        public Observable<int> Decided => _decided;
+
         /// <summary>番号で選ぶ。</summary>
         /// <returns>その番号が並びに在れば true。</returns>
         public bool Select(int id)
@@ -51,6 +55,28 @@ namespace SampleGame.InGame.Menu
 
             _selectedId.Value = id;
             return true;
+        }
+
+        /// <summary>選択中の Item を決定する。並びが空なら何もしない。</summary>
+        public void Decide()
+        {
+            if (!_closed && _selectedId.CurrentValue is { } id)
+            {
+                _decided.OnNext(id);
+            }
+        }
+
+        /// <summary>Item を指された時の動き。選択中でなければ選ぶだけにし、選択中なら決定する。</summary>
+        public void Activate(int id)
+        {
+            if (!_closed && _selectedId.CurrentValue == id)
+            {
+                Decide();
+            }
+            else
+            {
+                Select(id);
+            }
         }
 
         /// <summary>選択を前後へ動かす。両端で止まり、反対の端へは回らない。</summary>
@@ -111,6 +137,7 @@ namespace SampleGame.InGame.Menu
         {
             _closed = true;
             _selectedId.Dispose();
+            _decided.Dispose();
         }
 
         private int SelectedIndex => _selectedId.CurrentValue is { } id ? IndexOf(id) : -1;
