@@ -104,10 +104,11 @@ AC6 で変わる事が 1 つ在る。今は、build が異常終了して残っ�
 - 停止規則: 進める最低条件を満たし、問いに致命的な反証が無ければ GO で終わる。
 - A3 後の例外承認:
   - 2027-01-02、owner: 2 つの project が同じ出力先を同時に使い始める時の保証（I1・AC1・AC3）は、**同じ PC の中だけ**とする。主担当の会話で「同一PCだけでええ」と指示した。別の PC から同じ共有 folder を同時に使う場合は、「保証しない事」に加える。
+  - 2027-01-02、owner: AC4 の「変更後に失敗するのは次の配置だけ」に、次の 1 つを加える。**別の build が出力先の確認と最初の報告を終えるのを 60 秒待っても順番が来なければ、build を始めず、何も書かずに失敗する。** 主担当が理由（無限に待つと Editor が固まり、待たずに進むと I1 が崩れる）を添えて尋ね、「よいす」と承認した。
 - 決定記録:
   - 決定 1（2027-01-01、主担当。凍結の時点で適用）: 単位の build では、AC2 (b)・AC3 (b) の検査を、**単位の loop に入る前に全ての単位の workspace へ**掛ける。今の `BuildContentUnits.Build` は単位ごとに掃除と build を続けて行うので、loop の中で検査すると、2 つ目の単位のリンクを見つける前に 1 つ目を消して build してしまい、「Unity を呼ばず、何も消さずに失敗する」を満たさない。受け入れ条件の読みを変えない、実装の位置の決定である。`BuildOutputRootTests` に `UnitsBuild_LinkOrMarkOnSecondUnit_BuildsNothing`（2 つ目の単位だけにリンクか別の印。1 つ目の既存の file が残り、adapter の build の呼び出しは全体で 0 回）を足し、判定必須に含める。外部の計画レビュー 4 巡目の非阻害の補足による。
 - 本文へ転記した実装制約: Game → Framework。`UnityEditor` を Runtime に入れない。Unity 側の C# は `#nullable enable`、`record` を使わない。path は `tools/path-budget.json` に従う。製品の asmdef の参照を足さない。test で `Task.Delay` / `Thread.Sleep` を使わない。
-- 未決事項: AC4 の「変更後に失敗するのは次の配置だけ」に、「別の build が出力先の確認と最初の報告を 60 秒を超えて終えない時は、build を始めずに失敗する」を加えるか（owner の判断。主担当は加える事を推奨する。無限に待つと Editor が固まり、待たずに進むと I1 が崩れる）
+- 未決事項: なし
 
 ## 3. 責務マップ
 
@@ -254,7 +255,7 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
 | P1: 単位の Incremental の build で、先の単位の build の間に後の単位の workspace へ置かれた別の project の印と file が、成果物へ写る（I1・AC2 (b)・AC3 (b)） | 採用 | どの mode でも、各単位を使う直前に検査し直す。loop の前の全件の検査は残す。`UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotUsed`（両 mode。成果物に写らない事も見る） |
 | Unity の実行中に、使用中の workspace の中を別の project が出力先に選べる | 採用 | OSM の build は、どの出力先でも workspace を `work/<target>` か `work/<target>.units` の下に置く。その中を、使用中かに依らず path の形で拒む。`RootInsideAWorkspace_IsRejectedUntouched`、`RootOutsideWorkspaces_IsUsed`、`WorkspaceInUse_CannotBeChosenByAnotherProject`（adapter の中から選ぶ。単一・単位 × 両 mode） |
 | 別の PC からの共有 folder の同時使用 | owner の判断 | 保証の外とした（§2 の「A3 後の例外承認」） |
-| P2: 待ち切れなかった時の「何も書かず、消さず」は、掃除の時の失敗には当たらない | 採用 | 掃除の排他を外したので、排他は build の最初の 1 か所だけになった。文言は「build を始めず、何も書かない」にした。AC4 に例外として加えるかは §2 の未決事項 |
+| P2: 待ち切れなかった時の「何も書かず、消さず」は、掃除の時の失敗には当たらない | 採用 | 掃除の排他を外したので、排他は build の最初の 1 か所だけになった。文言は「build を始めず、何も書かない」にした。AC4 の例外に加える事は owner が承認した（§2 の「A3 後の例外承認」） |
 
 - 使用中の出力先を記録する仕組みは作らなかった。path の規則なら状態を持たず、異常終了の後始末も要らず、掃除の排他も外せる。AC1 の拒む物の一覧に対しては追加で、選ぶと必ず消えるか成果物に混ざる場所だけを拒む。
 - Unity の限定 run 4（run 3 と同じ 7 class）: 181 件が全て成功（`BuildOutputRootTests` は 105 件）。Ignore・Inconclusive 0。約 5 分。XML の完成の後に既知の終了 stall が起き、停止規則で止めた。実装の側の累計は 4 回、約 19 分。
