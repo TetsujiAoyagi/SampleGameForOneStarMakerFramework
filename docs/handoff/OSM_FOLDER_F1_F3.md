@@ -7,8 +7,8 @@
 - type: `slice` / status: `B` 完了（`A3` は revision 2 で凍結済み。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
 - 上位計画: [OSM のフォルダ整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) の F1・F2・F3
 - branch: `claude/osm-folder-f1`
-- implementation base commit: `c2228619a7356484b6b6f9b771fb493ce1dd26be`
-- implementation head commit: `6a1fbbeac418adc8e0a0a3622f92e3a8a59dbca3`
+- implementation base commit: `9a20c9b05895903ec4baac15b3432af12a57ef67`
+- implementation head commit: `80633c9e9ef69bd8a2ff4a11383d62b9b6de84b8`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `3e44ccd59501f6b0309932f9a928008ab45bdc53`）。根拠: PR #418 の再レビューが追加の阻害なしとした後、owner が主担当の会話で「コメントきて指摘無し、凍結しよ」と指示した。§5 の、B で filter を 1 回流す事（経路と対象の集合）も含む
 - risk: `normal`（同じ assembly の中の移動と、生成器の出力先 1 行・テストの Compile path 1 行だけ。公開 API・依存・寿命を変えない）
 - owner: root / created: 2027-01-01 / expires: 2027-02-28 または置換 revision
@@ -167,7 +167,7 @@ Unity Editor を閉じた checkout で、リポジトリのルートから行う
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
-- 固定入力: base は §0 の implementation base。初稿の sha256 は `38af11bd33f06e1c72bf711a84e40b8652dc7e38eaa166b04973597d04b3dd1c`、上位計画の改訂案は `499abb50014f8ebe05b9c6d36eef9988797761db72989d042a66004e3f8f8835`。目的と利用者の 2 行（改行でつないだ UTF-8）は `03ebc2594a7ce4f8c15de56fc5055e447d8337ebec7396dddb72497c6470941e`。
+- 固定入力: base は `c2228619a7356484b6b6f9b771fb493ce1dd26be`（計画の時の base。`develop` を取り込む前の値）。初稿の sha256 は `38af11bd33f06e1c72bf711a84e40b8652dc7e38eaa166b04973597d04b3dd1c`、上位計画の改訂案は `499abb50014f8ebe05b9c6d36eef9988797761db72989d042a66004e3f8f8835`。目的と利用者の 2 行（改行でつないだ UTF-8）は `03ebc2594a7ce4f8c15de56fc5055e447d8337ebec7396dddb72497c6470941e`。
 - 担当: どちらも Claude Opus 5.6（Anthropic）の、初稿を書いた会話を持たない別の context。revision 1 の A2 は範囲が違うので、ここの根拠にしない。
 - 目的レビュー: 保証すべき物は本書と一致した。採用は 2 点で、規則から外れた場所がほかにも在る事と、「外」の範囲を §1 に書いた。
 - アーキテクチャゲート: 移動先・依存・寿命・公開面に反対なし。次の指摘を全部採用した。
@@ -202,7 +202,7 @@ Unity Editor を閉じた checkout で、リポジトリのルートから行う
 | `6a1fbbea` | 27 章 §2.1 に、機能フォルダの中の置き場の表を足した |
 
 - HANDOFF との差: なし。27 章には、フォルダを分けても依存の境界にはならない事と、全部の機能フォルダが揃っているわけではない事も書いた。
-- 手元の確認（2027-01-01、対象は implementation head。B の確認で、判定 C の証拠ではない）:
+- 手元の確認（2027-01-01、対象は `develop` を取り込む前の `6a1fbbea`。B の確認で、判定 C の証拠ではない）:
 
 | ID | 結果 |
 |---|---|
@@ -213,8 +213,8 @@ Unity Editor を閉じた checkout で、リポジトリのルートから行う
 | AC5 | §5 の filter を 1 回。自然終了（`watchExit=0`、`forcedStop=false`）、step は `passed`・`exitCode=0`。8 class の 57 件が全部 `Passed` で、class ごとの件数も §5 の表と一致。compile error 0、所要は約 4 分 |
 | AC6 | run の後の `git status --porcelain` は空。`Environments/internal` と `UpdateSystem/Layers` は無い |
 
-- `develop` は base から進んでいるが、対象の file に触れておらず、衝突も無いので取り込んでいない。
-- 未実行: AC2 の CI（この記録の時点では push の前）。全回帰は計画どおり流さない。
+- **`develop` の取り込み:** Phase C の前に、#416（DebugStudio の Telemetry 保持の移設）までを含む `develop` を `80633c9e` で取り込んだ。衝突は無い。§2 のとおり base は `git merge-base origin/develop <head>` の値に替えた。取り込んだ head で AC1〜AC4 を確かめ直し、AC1 の 59 行は取り込み前と同じで、`--check` は 56 件一致、offline は 13 件合格、検査はエラー 0 だった。AC5 の run は流し直していない（取り込んだ変更は対象の file に重ならず、判定 C がこの head で流す）。
+- 未実行: 取り込み後の head での AC5・AC6 と、AC2 の CI（この記録の時点では push の前）。全回帰は計画どおり流さない。
 - Phase B 担当・モデル・ベンダー: Claude Opus 5.6（Anthropic）
 
 ### 動作確認
