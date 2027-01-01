@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: Phase B の実装、Cloud Linux 検査、対応済み Windows 環境での T1 を完了。発見 C と独立レビューを引継ぎ。
+- status: 発見 C と独立レビューを完了。どちらも阻害指摘 0 件。判定 C へ引継ぎ。
 - branch: `codex/debugstudio-refactor-r3`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`（取り込んだ `develop`）
 - implementation head commit: `f14c319c5b43092f943fde99897bc0ee16b34719`
@@ -14,11 +14,15 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) のプロジェクト構成、[Viewer 分離プログラム](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §6 の DS-R4 以降への入力
 - Phase A の固定入力: PR #420 の状態欄に記す凍結 commit の本書。Phase B・C・C′ に同じ版を渡す。追加の補助 snapshot は対象外。
-- Phase B の固定入力: implementation head の差分と本書 §6 を発見 C に渡す。独立レビュー用の固定入力と取得案内は未生成。対応済み Windows 環境で既存の非公開引継ぎ先を使う。
+- Phase B の固定入力: implementation head の差分と本書 §6。独立レビューは凍結版、§6、完全 diff、T1 の結果だけを固定した入力で行った。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: 次は発見 C と独立レビュー。T1 は §6 のとおり完了した。発見 C は固定差分と §6 を確認する。独立レビューには所定の固定入力を渡す。判定 C の Windows 検証と証拠のローカル stage／fetch は §5 の担当と順序に従う。実装の阻害指摘は B に返す。
-- Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で task を開始し、証拠は tracked HANDOFF の手順で扱う。
+- 引継ぎ票: 次は判定 C（実装・計画・レビューに関わっていない新しいセッション。対応済み Windows x64）。
+  - 作業: implementation head で §5 の判定 C を行い、AC1〜AC4 の GO / NO-GO を決める。基準版と候補版は、それぞれ新しい clean な detached checkout で扱う。候補版の build 2 本と App.Tests は §5 の順に 1 回ずつ流す。基準版の列挙は別の checkout なので並行してよい。
+  - 出力の言語: この環境のコンソール出力は既定で日本語になる。§5 の終了 stall の照合に使う英語の文言を得るため、全コマンドで環境変数 `DOTNET_CLI_UI_LANGUAGE=en` を設定し、設定値を証拠に残す。コマンドと合否の条件は §5 のまま変えない。
+  - 証拠: Workflow task `ds-r3` を開始し、判定用の evidence bundle と、所見を含まない証拠の監査用の blind bundle を別々にローカル stage する。blind bundle は凍結版、本書 §6、本書を除く完全 diff、判定 C と同じ生の証拠だけで作る。§7・§8 とその要約を入れない。取得案内は既存の非公開引継ぎ先に、用途ごとに分けて置く。
+  - 権限と停止: Windows の build・テストと Artifact Storage の通常操作だけを使う。実装の欠陥、証拠の欠落、終了原因の不明は §2・§5 に従って扱い、根拠を付けて進行役へ返す。製品・テストの code、本書、PR は変更しない。記録 commit、push、PR の状態ブロックは進行役が行う。
+- Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で判定 C の担当が開始する。
 
 ## 1. 目的と対象外
 
@@ -190,6 +194,10 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 - Windows CI は `133e4f72e726bf7b229e913c403532d13ea8b8ff` に HANDOFF の記録だけを重ねた PR head で、6 アセンブリ・631 件（App.Tests 266 件）が成功し、終了 stall の救済を使っていないことを生ログで確認した。 [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53084230013)
 - `git diff --check` は指摘 0 件、`docs-audit` はエラー 0 件・既存の警告 7 件、`contract-audit` はエラー・警告 0 件。
 
+### 動作確認
+
+対象なし（§5 に人間の目視・実操作の条件が無い）。
+
 ### 未実行と残る条件
 
 - 候補 head の Windows ネイティブの solution／Linux filter ビルド、基準版でのケース列挙、判定用の App.Tests 全件は未実施。判定 C の独立した担当が §5 の手順で行い、証拠の stage／fetch は §5 の非公開引継ぎ経路を使う。
@@ -197,7 +205,21 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 
 ## 7. Phase C
 
-発見 C・判定 C は未実施。
+判定 C は未実施。
+
+### 発見 C
+
+- 種別と対象: 発見（差し戻し 0 巡）。§0 の implementation base から head まで。GO 判定はしていない。evidence bundle は作らず、固定した commit の差分を直接読んだ。
+- 構造適合: 責務マップと一致。計画外の責務・依存・公開 API は無い。6 型の定義は新 assembly に 1 つずつ、製品の参照追加は App → Foundation の 1 本、Linux filter の 12 project の推移参照に WPF の入口は無い。3 型の MVVM と値型の差分は namespace・役割説明だけ、XML の復元経路の差分は `using` だけ。
+- STA の寿命: メッセージポンプを回さず、同じ STA の `finally` で Dispatcher を終了し、終了の確認後に完了を通知する。解放の同期待ちが相互待ちになる経路は見つからなかった。
+- 行数の警報: `ShellCompositionTests.cs`（960 → 1009 行）は非分割妥当。500 行超は既存由来で、増分は App を生成する 1 件の起動・終了・解放に限られる。
+- 阻害する findings: なし。
+- 後続への入力:
+  1. DS-R4 以降で App を使うテストを増やす時は、App と STA の起動を共有する形を先に決める。`Application` は 1 プロセスに 1 つで、2 件目の `new App()` は例外になる。独立レビューも同じ点を挙げた。
+  2. DS-R5・R6 で機能別の辞書を足す時は、`AppResourceAssertions` が固定で照合する辞書 2 枚と 6 枠の期待値の更新を責務マップに入れる。
+- 実行した検査: `git diff --check` は指摘 0 件、`contract-audit` はエラー・警告 0 件、`docs-audit` はエラー 0 件・既存の警告 7 件。App.Tests と build は流していない。
+- 未確認: §6 の T1 と Cloud Linux の生の出力、実ウィンドウの操作、保存 XML の実際の再接続（後の 2 つは計画の対象外）。
+- 担当・モデル: Claude Opus 5.6 の新しいセッション。計画と移設の実装（Codex、OpenAI GPT-6）とは別系列。外部実装レビューの 2 件は読む過程で見ている。
 
 ### 外部実装レビュー
 
@@ -210,7 +232,18 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 
 ## 8. Phase C′
 
-未実施
+独立レビューは完了、証拠の監査は未実施。
+
+### 独立レビュー（1 巡目、全体）
+
+- 担当方式: AI。受け取った決定記録は無い。固定入力の hash は全件一致し、完全 diff は commit 間の差分と一致した。
+- 判定: 阻害する findings なし。AC1〜AC4 に反する実装は見つからなかった。T1 の TRX は 266 件（重複 0）で全件 `Passed`、終了コード 0、xUnit1031 の警告なし。
+- 補助の試行: repo の外の複製で AC2 のテスト 1 件だけを流した。辞書の順序の逆転、誤った assembly 名、共通辞書の削除は、どれも 0.5 秒以内に失敗した。製品の `OnStartup` は、解放の同期待ちの間も走らなかった。判定 C の証拠には数えない。
+- 後続への入力: 動作確認の要否の記録（§6 に反映）、判定 C の出力の言語（§0 の引継ぎ票に反映）、Phase D での全体計画の製品数と個別計画へのリンクの更新、DS-R4 以降で App を使うテストを増やす時の共有方法。
+- 残存リスク: 保存済み XML からの再接続（DS-R4）と実ウィンドウの表示は、計画どおり実行で確かめていない。T1 の生ログに対象 head の SHA は無く、対応は §6 の記録による。
+- 見られなかった範囲: Windows の solution／Linux filter のビルド、基準版の列挙との照合と App.Tests の実行、CI と Cloud Linux の生の出力。
+- 独立性: 充足。計画・実装・発見 C に関与せず、発見 C と外部実装レビューの所見を受け取っていない。凍結版の §5.1〜§5.3 にある計画段階の採否は入力に含まれる。
+- 担当・モデル: Claude Opus 5.6 の新しいセッション。発見 C と同じモデルなので、共通の盲点はありうる。
 
 ## 9. Phase D
 
