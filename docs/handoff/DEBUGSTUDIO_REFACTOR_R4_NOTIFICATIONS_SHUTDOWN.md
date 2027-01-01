@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（owner が認めた 6 巡目＝試験の観測の補強が完了。発見 C と独立レビューの担当による試験差分の確認待ち）
+- status: レビュー（発見 C と独立レビューが完了。判定 C 待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
 - implementation head commit: `73aca4ca2306868d56cbf900cffc20d1289124b6`
@@ -17,7 +17,7 @@
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は発見 C と独立レビューの担当が、`624c781c3ac0ba4a28eb03be85609344509d95cb` からの試験差分を読む（製品の差分なし）。どちらにも阻害の指摘が無ければ、B に関与していない判定 C の担当が、implementation head `73aca4ca2306868d56cbf900cffc20d1289124b6` の clean checkout で §5 の列挙と App.Tests 全件を 1 回実行し、command の失敗の終了コード（AC7）は `DebugStudio.Cli.Tests` の `ReadCommandTests` を 1 回実行して、AC1〜AC7 を原本で判定する。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。その後、実装にも判定にも関与していない別の担当が、同じ evidence を所見なしの取得案内から読んで証拠を監査する。判定 C 用の Evidence は未生成。
+- 引継ぎ票: 次は判定 C。B に関与していない担当が、implementation head `73aca4ca2306868d56cbf900cffc20d1289124b6` の clean checkout で §5 の列挙と App.Tests 全件を 1 回実行し、command の失敗の終了コード（AC7）は `DebugStudio.Cli.Tests` の `ReadCommandTests` を 1 回実行して、AC1〜AC7 を原本で判定する。発見 C と独立レビューは同じ head で完了し、未解決の阻害の指摘は無い（§8）。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。その後、実装にも判定にも関与していない別の担当が、同じ evidence を所見なしの取得案内から読んで証拠を監査する。判定 C 用の Evidence は未生成。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -298,7 +298,7 @@
 
 ## 8. 独立レビュー、証拠の監査と引渡し
 
-- 実装の独立レビュー: head `624c781c3ac0ba4a28eb03be85609344509d95cb` まで読み、未解決の阻害の指摘なし。発見 C は同じ head で阻害の指摘 1 件（下の 5 巡目）。
+- 実装の独立レビュー: 完了（head `73aca4ca2306868d56cbf900cffc20d1289124b6`）。発見 C も同じ head で完了。どちらも未解決の阻害の指摘なし。
 
 | 巡（対象 head） | 阻害の指摘 | 扱い |
 |---|---|---|
@@ -307,12 +307,14 @@
 | 3 巡目（`4b0b60e2`） | なし | 判定 C へ |
 | 4 巡目（`16a3c690`、試験だけの差分） | AC6 の「後始末の完了後に `OnClosed` と Dispatcher が終了する」「全 VM の解放」のうち、`AppShutdown` の最後の段（`MainWindowViewModel` の最終解放。session の購読、transport、HttpClient）を見る assert が無い。この段を消した製品でも App.Tests 322 件が全件成功した（発見 C）。独立レビューは阻害なし | 指摘は妥当。製品は正しく待っており、試験の観測だけの欠落。差し戻しの上限に達したので owner に返し、2027-01-01 に owner が試験だけを直す 5 巡目を認めた（「良いです」）。`624c781c` で修正 |
 | 5 巡目（`624c781c`、試験だけの差分） | AC6「終了中に新規待受を開始せず」を見る試験が、製品の締切確認まで届いていない。`before-listen` と `restart` の case は、観測用の待ちが試行の取消しで先に抜けるので、`DebugStudioServerSessionTransport` の待受開始直前の確認を消した製品でも App.Tests 328 件が全件成功した。完了済みの待ちを返す probe では、消した製品だけが締切後に待受を開始した（手動・`--listen` とも 3 回中 3 回）（発見 C）。独立レビューは阻害なし | 指摘は妥当。現在の製品は probe に通り、試験の観測だけの欠落。受信の開始直前を見る `before-receive` も同じ形なので、一緒に確かめる事にし、2027-01-02 に owner が 6 巡目を認めた（「直す、で良いです」）。`73aca4ca` で修正 |
+| 6 巡目（`73aca4ca`、試験だけの差分） | なし。発見 C は、製品に挟む観測用の口 12 個のうち、取消しで先に抜けて確認に届かない試験が AC の観測を欠く物は残っていない事も確かめた | 判定 C へ |
 
 - 差し戻しは計 6 巡（Windows の T1 の失敗 1、レビュー 2、判定 C の観測の欠落 1、owner が認めた追加の 2）。
 - 決定: §1 の「操作・応答を維持する」は、切断後・連続受信中・タブを前面にした時の 6 枠の表示と入力の待ちを含むと読み、基準版からの退行を阻害とした。AC7 の「Close で先に終了した control 接続」は、試行が生きている間に control 接続・control service が先に終わった場合を指す。製品の Close では試行の失効が先なので、inspect は `disconnected` を返す。どちらも凍結した合否を変えない。
 - 独立性: 元の実装は OpenAI GPT-6。差し戻しの B、発見 C、独立レビューは Claude Opus 5.6 の互いに会話を共有しない別の担当。独立レビューには blind 入力と本人の前巡の指摘への決定だけを渡した。発見 C・独立レビュー・差し戻しの B は同じモデルなので、共通の盲点がありうる。
 - 4 巡目で届いた、阻害ではない試験の改善: CLI の待受の解放を Close の完了前に調べる 1 か所は、製品の正しい途中状態で失敗しうる（通常の実行 96 回では 0 回）。強制 Close の子は、停止の打ち切りを過ぎてから「保存を待っている」事を見るとより強い。上限後の socket 中断は、時計を進める前に未中断である事も見るとよい。5 巡目で 3 件とも直した。
 - 5 巡目で届いた、阻害ではない入力: `decode-inspect` の case は締切の確認を外した製品をほとんど区別しない。GUI 送信中の取消しの試験は、停止が終わらない製品では失敗でなく停止になりうる。誤った実装の 1 つを 4 process 同時に流した時に `CliControlPlaneRoundtripTests` の途中で約 6 分進まない事が 1 回あり、原因は不明（その後、現在の head で同じクラスを 18 回、全件を 13 回実行して再現せず。今回の差分の外）。
+- 6 巡目で届いた、阻害ではない入力: 待受の開始直前の確認は、連結した token の取消しと、締切の照合（`Allows`）の 2 行から成る。取消しは lock の外で後から伝わるので、2 行目は冗長ではない（伝わりを遅らせると、2 行目を消した製品だけが待受を始める）。今の試験は 2 行目だけを消した製品を区別しない。製品には 2 行とも在る。
 - 後続スライスの入力（今回は変えない）: LogViewer の全行再構築、Hierarchy の選択ごとの一覧の作り直し（矢印キーで先頭へ戻る。基準版から）、表示の callback から入れ子の Dispatcher を回す場合の描画順、未接続時の CLI command の失敗の文言、`MainWindow` の公開 constructor の未使用の引数 `asynchronousShutdown`、Export・Elastic の完了表示に残る `Dispatcher.Invoke`、強制 Close が受理済みの配送を期限なしで待つこと。
 - 証拠の監査: 未実施
 - 保存・引渡し・Phase D: 未実施
