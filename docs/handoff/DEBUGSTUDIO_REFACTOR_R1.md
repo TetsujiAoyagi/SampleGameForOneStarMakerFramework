@@ -16,10 +16,7 @@
 - Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
 - 判定 C の evidence bundle: ローカル固定済み（未昇格）。Phase B result snapshot を含み、判定と所見は入れていないので、証拠の監査の C' blind bundle を兼ねる。取得案内は既存の非公開引継ぎ先にあり、引渡し先は証拠の監査の担当。stage とは別の process での fetch、全 file の hash 照合、必須 file の閲覧は確認済み。別セッションでの取得は未確認で、監査の担当が開始時に確かめる。実装の固定入力は上記 commit と Git 差分。
 - Workflow task `ds-r1` は対応済み Windows で通常の開始が成立した（active、version 1、配送待ち 0）。Cloud Linux での開始は `store-root-unavailable` で不成立だった。
-- 引継ぎ票。次は判定 C。実装とレビューに関与していない別セッションの担当が §0〜§8 を読み、起動指示の引き継ぐ commit と clean HEAD、implementation head、凍結 revision 4、PR の状態欄を照合し、食い違えば停止する。
-  - 実行: §5 の手順。固定 base と implementation head の clean な detached checkout を 1 つの親フォルダの下に新しく作る。両版で .NET 8 SDK（8.0.302）を選ぶため、`global.json` はその親フォルダに置き、checkout の中には置かない。両方の `tools/DebugStudio` で `dotnet --version` が一致することを保存してから始める。基準版の一覧と候補版の一連のコマンドは checkout が別なので並行してよい。候補版の 3 コマンドは順に流す。実行は §5 の各 1 回で、失敗を再実行で埋めない。
-  - 証拠: 固定入力（凍結した本書、所見を含まない §6、`docs/handoff/` を除く完全 diff）と §5 が挙げた生の証拠を 1 つの bundle にし、判定・所見・発見 C の記録を入れない。stage して取得案内を既存の非公開引継ぎ先に置く。同じ bundle を証拠の監査にも使う。
-  - 出口: 結果を §7 に、status を §0 に書いて commit する。push、PR の更新、監査の起動は進行役が行う。証拠の監査の担当には本書と PR を読ませない。
+- 引継ぎ票。次は証拠の監査（C' の後半）。実装・レビュー・判定に関与していない別セッションの担当が、取得案内から同じ bundle を fetch し、hash の照合と閲覧を確かめてから、証拠が凍結条件を満たすかを見る。本書、PR、Git の履歴、判定の記録は読まない。結果は最後のメッセージで返し、進行役が §8 に記録する。その後は Phase D。
 
 ## 1. 目的と対象外
 
