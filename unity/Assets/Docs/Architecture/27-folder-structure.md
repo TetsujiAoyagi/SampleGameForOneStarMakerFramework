@@ -50,6 +50,7 @@ Assets/
     │   └── Editor/                ← エディタ専用
     │       └── TestObservation/   ← OneStarMaker.Editor.TestObservation（TestRunner にだけ依存）
     └── Tests/                     ← OneStarMaker.Tests / Tests.Editor。Game を参照しない
+        ├── Editor/BuildStandalone/ ← OneStarMaker.Tests.BuildStandalone.Editor（Build の公開 API だけの経路。Runtime を参照しない）
         └── Editor/TestObservation/ ← OneStarMaker.Tests.TestObservation.Editor（観測器と TestRunner に依存）
 ```
 

@@ -61,6 +61,7 @@ Assets/
 │       └── TestObservation/     … OneStarMaker.Editor.TestObservation（Unity Test Framework callback の観測）
 ├── OneStarMaker/Tests/          ← OneStarMaker.Tests / Tests.Editor（Game を参照しない）
 │   ├── Scene, AssetManagement, UpdateSystem, Build のフレームワークテスト
+│   ├── Editor/BuildStandalone/  … OneStarMaker.Tests.BuildStandalone.Editor（公開 API だけの経路のテスト）
 │   └── Editor/TestObservation/  … OneStarMaker.Tests.TestObservation.Editor（観測器専用のテスト）
 │
 ├── SampleGame/                  ← ゲーム固有実装
@@ -91,6 +92,9 @@ OneStarMaker.Build.Selection  (Editor-only pure leaf — assembly参照なし)
 OneStarMaker.Build.Materialization ──► Selection + Runtime + Unity.Addressables (Editor-only)
        ▲
 OneStarMaker.Tests.Editor ────┘ (Selection も直接参照。SampleGame は参照しない)
+
+OneStarMaker.Tests.BuildStandalone.Editor ──► Build.Selection + Build.Materialization + Build.Content
+  (公開 API だけで使えることの検査用。Runtime を参照せず、InternalsVisibleTo の対象にも加えない)
 
 OneStarMaker.Editor ──► Runtime + Foundation + Build.Selection + Build.Materialization + Build.Content + Addressables
 

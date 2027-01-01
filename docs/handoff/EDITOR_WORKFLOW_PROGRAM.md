@@ -19,7 +19,7 @@
 - created: 2026-12-10
 - expires: 2027-02-28（計画の期限。実装の納期ではない。§7 の D-3）、または §5 の各スライスの HANDOFF へ取り込まれた時点
 - harvest to: `unity/Assets/Docs/Architecture/35-declared-play-path.md`（「経路は全て SampleGame にある」と書く節を、Framework の入口と host の登録に書き換える）、`04-app-startup.md` §4.6〜§4.8、`13-resource-system.md`（状態の読み口と cache の明示の操作）、`18-asset-description.md`（bootstrap の合成の置き場）、`unity/Assets/README.md`（依存図）、`README.md`「試す」
-- 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（延期中）
+- 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（2026-12-31 に再開。X6a は完了、B〜E は未凍結）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
   - 次の Phase・役割: なし。S5-a〜S5-e は全て完了した（S5-e は [PR #401](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/401)、2026-12-31）。
@@ -95,7 +95,7 @@ S5-d1 で Selection と Materialization の内部参照を使っていた経路�
 **S5 は X6 を前提にしない。** revision 2 と PR #261 のレビューは「SampleGame の無い host が経路 Built で Play するには X6 が要る」としたが、§2.2 のとおり誤りだった。
 
 - §2.2 の三経路は SceneResourceMap を使う host のために S5-d1 で実装した。
-- 延期中の X6 の計画（`BUILDSYSTEM_STANDALONE_ENTRY.md` §1 の対象外）は、「SampleGame の合成を新しい入口へ移すこと」「`InternalsVisibleTo` の削除」「欠けを許す materialize の一般の入口」を対象外にしている。X6 を再開しても、S5 が要る事は X6 の中に無い。
+- 延期していた時の X6 の計画（`BUILDSYSTEM_STANDALONE_ENTRY.md` の再開前の版の §1 の対象外）は、「SampleGame の合成を新しい入口へ移すこと」「`InternalsVisibleTo` の削除」「欠けを許す materialize の一般の入口」を対象外にしている。X6 を再開しても、S5 が要る事は X6 の中に無い。
 - X6 の利用者は SceneResourceMap を持たない人（U-B）で、S5 の利用者は OSM の起動の規約に乗る host（U-C）。別の利用者である。
 
 S5 が BuildSystem の側へ残す物は 2 つ。(1) `Materialization` と `Selection` の `InternalsVisibleTo` から `SampleGame.DependOnAll.Editor` が消える（S5-d の gate）。X6 の計画が数えた internal なコンストラクタの呼び出し元 35 箇所のうち、SampleGame の production の分が無くなる。(2) X7 の出力先の一般化は分離し、d2 は許可済みの root 配下で別の値を使う。target の固定は S4-5 が持つ。
