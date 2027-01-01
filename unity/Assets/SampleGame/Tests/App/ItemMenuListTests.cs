@@ -174,7 +174,7 @@ namespace OneStarMaker.Tests.SampleGame
             var list = Element(ItemMenuView.ListName);
             list.Focus();
             Move(NavigationMoveEvent.Direction.Right);
-            await WaitUntilAsync(() => Focused != list);
+            await WaitForFocusAsync(InGameMenuChildView.BackName);
             Assert.That(Selected(view), Is.EqualTo(1));
 
             var button = view.Rows[3].Element.Q<Button>(ItemRow.ButtonName);

@@ -30,14 +30,15 @@ Live Reload を切っても画面が消えたら、そう教えてほしい（me
 
 | 変える物 | 触る所 | 反映 |
 |---|---|---|
-| 行の色、高さ、余白、文字の大きさ | `ItemMenu.uss` の `.item-row`、`.item-row--selected`、`.item-name` | 保存すると、開いたまま変わる見込み |
+| 行の色、高さ、余白、文字の大きさ | `ItemMenu.uss` の `.item-row`、`.item-name`。選択中の色は、一覧を操作している間が `.item-list:focus .item-row--selected`、ボタンの側に居る間が `.item-row--selected` | 保存すると、開いたまま変わる見込み |
 | 行の中の並び | `ItemRow.uxml`（普通の行）、`KeyItemRow.uxml`（大事な物）。`name` は変えない | 画面を開き直すか、Play し直す |
-| 選択の拡大率と速さ | `ItemSelectEffect`（選んだ時）、`ItemDeselectEffect`（外れた時）の Inspector の `To` と `Duration` | Play 中でも、次に選んだ時から |
+| 選択の拡大率と速さ | `ItemSelectEffect`（選んだ時）、`ItemDeselectEffect`（外れた時）の Inspector の、`Steps` の `Element 0` の中の `To` と `Duration` | Play 中でも、次に選んだ時から |
 | 決定の光の色と速さ | `ItemDecideEffect` の `Flash Color` と `Duration` | 同上 |
 | 決定の演出の**種類** | Play を止め、`ItemMenu.unity` を開く。`ItemMenuView` の `Decide Effect` の欄に `ItemDecideShakeEffect`（文字が揺れる）を入れて保存する | 次の Play から |
 
 - Inspector で種類を直接選ぶ事はできない（「+」を押しても空の要素が増えるだけ）。別の種類を試したい時は、言ってくれれば asset を用意する。
-- 拡大率を 1.05 より大きくすると、行の左右が切れる。`.item-row` の `margin` の 2 つ目の数字（左右）を増やすと入る。
+- 今の拡大率 1.04 が、左右が切れないほぼ上限である。大きくする時は、`.item-row` の `margin` の 2 つ目の数字（左右）も増やす。
+- Play 中に `ItemDeselectEffect` を変えると、既に外れている行は、次に動くまで前の大きさのままに見える。不具合ではなく、画面を開き直すと揃う見込み。
 - asset の変更は、Play を止めても残る。
 
 ## 3. 教えてほしい事
