@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 1。未凍結）
+- status: `A`（A3 統合案 revision 2。未凍結）
 - branch: `claude/osm-refactor-r2-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §3（R2）と §6
 - implementation base commit: `edfa28adf136ffc4d3981fa5009de27129f27c8d`
@@ -38,8 +38,8 @@
 - 読むのは最初の要求の時の 1 回だけ。循環で失敗したら何も置かず、次の要求が読み直す。
 - 中核の constructor（`SceneKernel`・`KernelDefinitions`）は port を呼ばない。欄へ置く前に表が読まれる事は無い。
 - 実行時に親の鎖をたどる所は他に `SceneContentBinding.FromResource` があるが、付随 asset の宣言を引くための物で、定義の妥当性を判定しない。触らない。
-- 定義の規則の写しが、寿命の側に 1 つ在る。[SceneProjection](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneProjection.cs) の `ReportFailure`（201 行）は、親が自動で作った逐次の子の失敗だけを log に出すために、`LoadType` をもう一度読む。自動で作られるのは必須と逐次の子だけなので、最初の要求の後に定義が書き換わらない限り、中核の種類と一致する。種類の決め方を変えると、ここだけが古くなる。
-- 循環の 5 つの形と直した後の再試行は、既存の [SceneDefinitionCycleTests](../../unity/Assets/OneStarMaker/Tests/Scene/SceneDefinitionCycleTests.cs) が見る。次は、見るテストが無い: 2 本の鎖が互いの identity を親に持つ定義、親の名前が登録に無い定義、登録に無い object だけで閉じる循環、例外の文の全体、親の一覧に無い `NecessaryAlways`・`IncrementalAlways` の子、登録の順で決まる兄弟の順、破棄済みの親。
+- 定義の規則の写しが、寿命の側に 1 つ在る。[SceneProjection](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneProjection.cs) の `ReportFailure`（201 行）は、親が自動で作った逐次の子の失敗だけを log に出すために、`LoadType` をもう一度読む。`LoadType` と種類の対応を変えると、ここだけが古くなる。読むのは失敗した時点の値なので、最初の要求の後に `LoadType` が書き換わると（Editor の Generate は既存の `SceneResource` を書き換える）、中核が持つ種類と違いうる。
+- 循環の 5 つの形と直した後の再試行は、既存の [SceneDefinitionCycleTests](../../unity/Assets/OneStarMaker/Tests/Scene/SceneDefinitionCycleTests.cs) が見る。次は、見るテストが無い: 2 本の鎖が互いの identity を親に持つ定義、親の名前が登録に無い定義、登録に無い object だけで閉じる循環、例外の文の全体、親の一覧に無い `NecessaryAlways`・`IncrementalAlways` の子、登録の順で決まる兄弟の順、破棄済みの親、逐次の子の失敗の log が出ない条件。
 
 ## 2. 意思決定と受け入れ境界
 
@@ -61,7 +61,7 @@
 
 - **S1** 読めた定義から、今と同じ `SceneResource` の object、親子、子の種類、兄弟の順で Scene が動く。
 - **S2** 循環を拒む時の例外の型と文は今と同じである。
-- **S3** 定義を読む処理（妥当性の検査、番号、`LoadType` から子の種類への変換）は 1 つの型にだけある。寿命の側は読んだ結果だけを使う。
+- **S3** 定義を読む処理（妥当性の検査、番号、`LoadType` と子の種類の対応）は 1 つの型にだけある。寿命の側は、読んだ結果か、その型の答えだけを使う。
 
 ### 受け入れ条件
 
@@ -101,6 +101,8 @@
 | `NecessaryAlways` | `C` と同じ identity の別の object だけが在る | 同上 |
 | `NecessaryAlways` | 登録した `P` の一覧には無く、`C` が指す別の object `P′`（identity `P`）の一覧に在る。登録は `P` が先 | `C` が作られる。`C` のロードが終わるまで `P` は Ready にならない |
 
+`C` が作られない 5 行では、`P` が Ready になった後に `C` のロードを通し、`Add("C")` する。`C` は、登録した `C` の `SceneResource` で、先に Ready になった同じ `P` の個体の子として Ready になる。作られない事だけを見ると、一覧に無い子を表から落とす実装も通る。
+
 **AC4（S1・N2）番号は親が先、兄弟は登録の順。破棄済みの親は無い物とする。**
 
 - `P` の一覧が `X`、`Y` の順（どちらも `NecessaryAlways`）、登録が `Y`、`P`、`X` の順なら、Scene は `P`、`Y`、`X` の順に作られる。
@@ -116,7 +118,16 @@
 **AC6（S3）責務が分かれている。** 差分を読んで次を確かめる。
 
 - `SceneKernelHost` に、親の鎖をたどる処理、`LoadType` を読む処理、番号を付ける処理が無い。
-- `SceneProjection` と、ほかの寿命の側の code は `LoadType` を読まない。逐次の子の失敗を log に出す条件は、`node.Add == null`（親が自動で作った個体）を残し、`LoadType` の比較だけを、中核の定義の種類（`Incremental`）の比較に替える。前半を落とすと、名前で `Add` した子の失敗が 2 回 log に出る。log の文と回数は変わらない。最初の要求の後に定義が書き換えられた時だけは、書き換えた値でなく、実際に動いている種類に従う。
+- `SceneProjection` と、ほかの寿命の側の code は `LoadType` を直接比べない。`ReportFailure` は、`LoadType` と種類の対応を `SceneDefinitionReader` に聞く。`node.Add == null` の条件は残す。
+- 逐次の子の失敗の log は、出る条件・文・種類・回数が今と同じである。
+
+  | 場面（`I` は `P` の一覧に在る `IncrementalAlways` の子） | log |
+  |---|---|
+  | `Add("P")` が自動で作った `I` が失敗する | `Incremental load failed: I: …` が Error で 1 回 |
+  | 何も無い Director に `Add("I")` し、`I` の PreLoad が失敗する | その例外が Exception で 1 回。`Incremental load failed` は出ない |
+  | `Add("P")` が自動で作った `I` のロードを止め、`I` の `LoadType` を `OnDemand` に書き換えてから、ロードを失敗させる | 出ない |
+
+  `node.Add == null` を落とすと、2 行目は `Incremental load failed` に置き換わる（同じ例外は 1 回しか log に出さないので、2 回にはならない）。中核が持つ種類で見ると、3 行目で今は出ない log が出る。
 - `SceneKernelHost` は、読んだ結果を 1 つの object として持ち、中核の生成が済んだ後にだけ、結果と中核を欄へ置く。
 - `SceneKernelHost` の `Add`・`Find`・`NodeOf` は、表の引き方だけが変わり、検査の順と例外は変わらない。
 - `Kernel/` の file、公開 API、asmdef に差分が無い。`Kernel/` から `UnityEngine` と `SceneResource` を参照しない。
@@ -157,25 +168,25 @@
 
 | file | 責務と変更理由 | 所有・依存・テスト境界 | 行数（今 → 予想） |
 |---|---|---|---|
-| `H/SceneDefinitionReader.cs`（新規） | 登録された定義を検査し、名前の索引・資源の列・中核の定義を一組で返す。定義の読み方を変える時だけ直す | static で状態を持たない。`SceneResourceMap`・`SceneResource`・`KernelDefinitions` に依存し、中核の実行・段・通知を知らない。同じ file に、返す値の型 `SceneDefinitions`（作った後は変わらない）を置く。定義の規則（Policy）で、Unity の参照を読める境界なので Host と同じ folder・namespace に置く | 0 → 140 |
+| `H/SceneDefinitionReader.cs`（新規） | 登録された定義を検査し、名前の索引・資源の列・中核の定義を一組で返す。定義の読み方を変える時だけ直す | static で状態を持たない。`SceneResourceMap`・`SceneResource`・`KernelDefinitions` に依存し、中核の実行・段・通知を知らない。同じ file に、返す値の型 `SceneDefinitions`（作った後は変わらない）を置く。`LoadType` と種類の対応は 1 つの static な関数にし、表作りと `SceneProjection` の両方が呼ぶ。定義の規則（Policy）で、Unity の参照を読める境界なので Host と同じ folder・namespace に置く | 0 → 150 |
 | `H/SceneKernelHost.cs` | 公開の要求と中核の橋渡し、中核の生成と保持 | `SceneDefinitions` と中核を持つ。寿命は今と同じで、Director と一緒に捨てられる | 486 → 390 |
-| `H/SceneNode.cs` | 個体 1 つに付く値の入れ物。子の種類を 1 つ足す | 値は Host が個体を作る時に、中核の定義から入れる。constructor は変えない（`SceneNodeFailureTests` が直接呼ぶ） | 162 → 166 |
-| `H/SceneProjection.cs` | 効果を公開の事実へ写す。失敗の log の条件のうち、`LoadType` の比較だけを上の種類に替える | 依存は減る | 495 → 495。500 行に近いが、責務も行数も増えないので分けない |
+| `H/SceneProjection.cs` | 効果を公開の事実へ写す。失敗の log の条件のうち、`LoadType` の比較だけを、上の関数の答えの比較に替える | 同じ folder の型を 1 つ参照する。読む時点は今と同じ | 495 → 495。500 行に近いが、責務も行数も増えないので分けない |
 | `T/SceneDefinitionCycleTests.cs` | AC1・AC2・AC5。何を循環とするか | 偽の factory と偽の実体の供給元。Unity の Scene は読まない | 132 → 270 |
-| `T/SceneDefinitionReadTests.cs`（新規） | AC3・AC4。読めた定義がどう動くか | 同上。`SceneOperationTestBase` の待ちを使う | 0 → 200 |
+| `T/SceneDefinitionReadTests.cs`（新規） | AC3・AC4 と、AC6 の log。読めた定義がどう動くか | 同上。`SceneOperationTestBase` の待ちを使う | 0 → 290 |
 | `unity/Assets/Docs/Architecture/05-scene.md` | §5.1 の file の一覧に 1 行足し、`SceneKernelHost` の行を直す | — | 2 行 |
 | [Scene System 計画](SCENE_SYSTEM_PROGRAM.md) の SS-5「後続の入力」 | 分ける判断とこの計画への参照。Phase A で記入済み。Phase D でこの file を消す時に、参照を結果へ替える | — | 1 行 |
 
 - **読み取りと Host を分ける理由:** 変更の理由（定義の規則か、寿命の橋渡しか）、依存（map だけか、中核・段・写しか）、失敗の仕方（要求を例外で拒むか、個体の結果になるか）が違う。
 - **`SceneDefinitions` を 1 つの object にする理由:** 番号は 3 つの表で同じ物を指す。別々に渡すと、片方だけを置く誤りが書ける。口は「名前から番号」「番号から `SceneResource`」「中核の定義」の 3 つだけにする。
 - **循環の検査と表作りを同じ型に置く理由:** 表作りは親へ再帰するので、検査が先に済んでいる事に依る。分けると、検査を飛ばして表を作る呼び方ができる。公開する入口は 1 つにし、中で検査を先に呼ぶ。
+- **log の条件を中核の種類に替えない理由:** 中核の種類は最初の要求の時の値で、今の log は失敗した時点の値を見る。替えると log の出方が変わり、リファクタの範囲を出る。対応だけを共有すれば、今の挙動のまま、対応を直す所が 1 つになる。
 - **interface を作らない理由:** 実装は 1 つで、差し替える利用者が居ない。
 - **読み取りだけの単体テストを足さない理由:** 新しい型は internal で、テストから直接呼べる。ただし T の時点には無いので、直接呼ぶテストは変更の前後の比較に使えない。AC1〜AC5 は、偽の実体だけで全部を `Add` から通す。同じ規則を 2 か所に書くと、片方だけが古くなる。
 
 ## 4. 実装計画
 
 1. **テストを先に足す（commit T）。** §5 の表の新しいテストを足す。製品の code は触らない。§5 の filter を流し、全部通ることを確かめる。
-2. **分ける（commit H）。** `SceneDefinitionReader` を足し、Host と `SceneNode`・`SceneProjection` を替え、05 章を直す。テストは変えない。同じ filter を流す。
+2. **分ける（commit H）。** `SceneDefinitionReader` を足し、Host と `SceneProjection` を替え、05 章を直す。テストは変えない。同じ filter を流す。
 3. T と H の SHA を §6 に書く。`pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を通し、PR へ push する。T と H は 2 つの commit のまま公開する（AC7 の照合に使う）。
 
 テストの作り方:
@@ -183,12 +194,13 @@
 - 定義は `SceneTestHelper` で作る。親の一覧に載せない子は `CreateSceneResource` に親だけを渡し、載せる子は `AddChild` も呼ぶ。`AddChild` は子の親の欄も書き換えるので、一覧にだけ別の object を載せる行では、載せた後に子の親の欄を確かめる。
 - どの object が使われたかは、factory が受け取った `SceneResource` を `Is.SameAs` で見る。作られた順は `FakeSceneFactory.OnCreated` で記録する。
 - `C` の実体のロードは `SceneLoadGates` で止める。`P` が Ready にならない事は、`C` のロードが始まったのを待ってから、`HoldAsync` で見る。gate を開けた後に `P` が Ready になる事も見る。
+- `LoadType` の書き換えは、`SceneAssetDescription` の欄 `_loadType` を、テストの中の reflection で書く（`SceneTestHelper` が作る時と同じ方法）。ロードの失敗は、止めた gate を例外で終わらせて作る。予期しない Error と Exception の log はテストを落とすので、「出ない」はそのまま検査になる。片付けの終わりまで待ってから終える。
 - 破棄済みの親は、map を作った後、最初の `Add` の前に `Object.DestroyImmediate` で破棄する。破棄しなければ循環として拒まれる事も、同じ定義で示す。
 - 新しいテストは、H で足す型を使わない（使うと T で compile できない）。新しい `.meta` は T に入れる。
 
 Phase A へ戻す条件:
 
-- T の時点で、AC1〜AC5 の期待と今の挙動が違う。期待を黙って直さず、差を記録して戻す。
+- T の時点で、AC1〜AC5 と AC6 の log の期待と今の挙動が違う。期待を黙って直さず、差を記録して戻す。
 - 公開 API、asmdef、`Kernel/` の変更か、計画に無い型が要る。
 - 分けることで、例外の型・文・順序か、Scene の作られる順を保てない。
 
@@ -200,7 +212,7 @@ Phase A へ戻す条件:
   OneStarMaker\.Tests\.SceneSystem\.(SceneDefinitionCycleTests|SceneDefinitionReadTests|SceneDemandTests|SceneInstanceContractTests|SceneBoundChildTests|SceneDirectorCloseTests|SceneFailureReclaimTests)\.
   ```
 
-  `SceneFailureReclaimTests` は、逐次の子の失敗の log を見る 2 件を含む。その前の 4 class は、Host の変わる member（`Add`・`AddChild`・`Find`・`Remove`・閉鎖）と 3 つの `LoadType` を、普通の定義で通す。
+  `SceneFailureReclaimTests` は、逐次の子の失敗の log が出る 2 件を含む。その前の 4 class は、Host の変わる member（`Add`・`AddChild`・`Find`・`Remove`・閉鎖）と 3 つの `LoadType` を、普通の定義で通す。
 
 - 判定必須テスト: 判定の担当が、T と H のそれぞれで上の filter を 1 回ずつ流す（計画の回数は 2 回）。実装の担当が §4 で流す 1 回ずつは、判定の証拠にしない。XML で 7 つの class が全部 1 件以上あること、T と H のテストの完全名の集合が同じこと、全部 `Passed` であることを見る。
 
@@ -208,10 +220,10 @@ Phase A へ戻す条件:
 |---|---|---|
 | AC1 | `SceneDefinitionCycleTests.EveryAddIsRefused_UntilTheParentsAreFixed`（既存の 5 つの形）、`…Message_ListsOnlyTheCycle`、`…Message_NamesTheFirstRegisteredCycle` | object で比べる。始点に戻った時だけ循環とする。検査を表作りに混ぜる。鎖の全部を文に出す。循環の終わりの名前を落とす |
 | AC2 | `…SameIdentityInDifferentChains_IsAccepted`（2 つの登録順）、`…UnregisteredParent_BecomesTheRoot`、既存の `…AnotherObjectWithTheSameIdentity_WithoutACycle_IsNotRefused` | 登録をまたいで名前で親をたどる。登録に無い親を拒むか捨てる。登録済みの object を親の object より優先する。索引と資源の列がずれる |
-| AC3 | `SceneDefinitionReadTests.ChildKind_FollowsTheLoadTypeAndTheParentsList`（8 行） | 一覧を見ずに `LoadType` だけで決める。identity で一覧を探す。子が指す親でなく、登録された親の一覧を見る |
+| AC3 | `SceneDefinitionReadTests.ChildKind_FollowsTheLoadTypeAndTheParentsList`（8 行） | 一覧に無い子を表から落とす。一覧を見ずに `LoadType` だけで決める。identity で一覧を探す。子が指す親でなく、登録された親の一覧を見る |
 | AC4 | `…Siblings_AreCreatedInRegistrationOrder`、`…DestroyedParent_IsTreatedAsNone` | 一覧の順で番号を付ける。子を親より先に並べる。破棄済みを `is null` で見る |
 | AC5 | `SceneDefinitionCycleTests.QueriesBeforeTheFirstAdd_DoNotReadTheDefinitions`、`…DefinitionsAreNotReadAgain_AfterTheFirstSuccess`、AC1 の既存のテスト | 読み取りを問い合わせから呼ぶ（例外を握る物も含む）。毎回読み直す。失敗を覚える |
-| AC6 | 差分のレビュー、`contract-audit`、`docs-audit`。log の条件は既存の `SceneFailureReclaimTests.IncrementalChildFault_DoesNotFailParent`・`…IncrementalChildPreLoadFault_DoesNotFailParent` | 寿命の側に読み取りの一部を残す。種類の取り違えで log が消えるか増える |
+| AC6 | 差分のレビュー、`contract-audit`、`docs-audit`。log は、1 行目が既存の `SceneFailureReclaimTests.IncrementalChildFault_DoesNotFailParent`・`…IncrementalChildPreLoadFault_DoesNotFailParent`、2 行目が `SceneDefinitionReadTests.RequestedIncrementalChildFailure_LogsTheExceptionOnly`、3 行目が `…IncrementalChildChangedToOnDemandWhileLoading_FailsWithoutTheLog` | 寿命の側に読み取りの一部を残す。`node.Add == null` を落とす。log の条件を中核が持つ種類で見る |
 | AC7 | T と H の限定 run の XML の照合と、T から H までの差分に AC7 の照合対象が無いこと | 期待値を新しい挙動に合わせる |
 
 - 誤った実装の patch: 使わない。移す処理は約 100 行で、同じテストを移す前の code でも通す。表の誤りは、どれも観測する値（文、object、作られた順、Ready の有無）が直接変わる。
@@ -245,5 +257,14 @@ Phase A へ戻す条件:
 | 寿命の側に、同じ規則の写しや再解釈を残さない（目的） | 採用 | `SceneProjection` が `LoadType` を読み直していた。S3、AC6、§3 |
 | 読み方を、Scene を動かさずに単独で確かめられる（目的） | 不採用 | 新しい型はテストから直接呼べる形になる。直接呼ぶテストは、変更の前後の比較に使えないので足さない（§3） |
 
-- **構造の再確認**（入力: 同じ checkout と、上の採用を反映した版の sha256 `717c12e52e82410388701a99ef77c6f6e3a8ab5bda64f6b5293b0e8a53a01912`。同じ担当が修正差分だけを読んだ）: `SceneNode` と `SceneProjection` の変更は初稿に無かったので行った。7 件は解消し、阻害の指摘は無い。`node.Add == null` を残すと明記する事と、「必ず一致する」の条件を書く事の 2 件を採用した（§1、AC6、§3）。
+- **構造の再確認**（入力: 同じ checkout と、上の採用を反映した版の sha256 `717c12e52e82410388701a99ef77c6f6e3a8ab5bda64f6b5293b0e8a53a01912`。同じ担当が修正差分だけを読んだ）: `SceneNode` と `SceneProjection` の変更は初稿に無かったので行った。7 件は解消し、阻害の指摘は無い。`node.Add == null` を残すと明記する事と、「必ず一致する」の条件を書く事の 2 件を採用した（§1、AC6、§3）。この版の `SceneNode` に種類を持たせる案は、下の外部計画レビューで取りやめた。
 - A3 統合担当: 主担当。目的と利用者の文は変えていないので、目的レビューのやり直しは要らない。
+- **外部計画レビュー 1 巡目**（[PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424#pullrequestreview-6581076644)、読んだ head は `696f7d1588dce6e1692b933acb2f0a0a0f722b9e`）: 3 件とも code で確かめて採用し、revision 2 に反映した。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| ロード中に `LoadType` が書き換わると、計画の実装は今は出ない log を出す。今の log を保つか、仕様変更として承認するかを決める | 採用。今の log を保つ | 中核の種類を使う案をやめ、`LoadType` と種類の対応だけを共有する（S3、AC6、§3）。log の例を足した |
+| `C` が作られない事だけを見ると、一覧に無い子を表から落とす実装が通る | 採用 | AC3 に、その後の `Add("C")` を足した |
+| 名前で `Add` した逐次の子の失敗を見ていない。「2 回」という説明も違う | 採用 | AC6 の log の表とテスト。説明は「置き換わる」に直した |
+
+- 構造の再レビューはしない。1 件目の反映は、初稿に無かった `SceneNode` の変更を取り消して、関数の呼び出し 1 つに置き換えるもので、所有者・寿命・公開面は変わらない。修正差分は外部計画レビューの 2 巡目が読む。
