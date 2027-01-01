@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（A3 凍結済み。発見 C・独立レビュー・判定 C は 2027-01-02 に完了し、証拠の監査を待つ。工程 B の計画の revision 4 から切り出した）
+- status: `D`（A3 凍結済み。発見 C・独立レビュー・判定 C・証拠の監査は 2027-01-02 に完了した。工程 B の計画の revision 4 から切り出した）
 - branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない。B-2 の実装は、B-1 のマージの後に別の branch と PR で行う
 - implementation base commit: `263f5ee1`（計画が読んだ develop。2027-01-02 の着手の時も develop の先頭だったので、取り込みは無い）
 - implementation head commit: `dac975802d2e01eed4942b67a12f763d181703cc`
@@ -18,7 +18,7 @@
 - harvest to: Architecture 18（利用者が選ぶ出力先）、`unity/Assets/README.md` と Architecture 27（test assembly の参照）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: blind の一式（入力と判定の生の証拠）はローカル固定済み（未昇格）で、証拠の監査の担当へ引渡し済み。他は作っていない
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査。計画・実装・レビュー・判定に関わっていない担当を充てる。入力は blind の取得案内だけ（本書と PR を読まない）
+  - 次の Phase・役割: Phase D。harvest、本書の削除、マージ、後始末
   - 読む範囲: 本書の §0〜§8（§5.1 は不要）。§2 の「A3 後の例外承認」と「決定記録」は受け入れ条件と一緒に読む
   - 必要な権限: 読み取りと、ローカルの Evidence の取得
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
@@ -328,4 +328,13 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
 
 ### 証拠の監査
 
-未実施。
+**PASS**（阻害の指摘なし）。implementation head と入力の一式は判定 C と同じ。2 つの新しい session が、互いの結果を見ずに行った。
+
+- 1 本目: Claude（Anthropic）。起動の文脈に判定 C の結論の要約が入っていたので、**独立性制約あり**。結論は原証拠から数え直している。
+- 2 本目: OpenAI の Codex（実装・判定と別の系列。独立レビューとは別の session）。固定した入力だけを渡し、判定の結論は渡していない。1 本目の制約を補うために行った。
+- どちらも、13 class・219 件、P1〜P8 の赤の理由、止め方が停止規則と owner の例外に合う事を、原証拠から確かめた。
+- 非阻害: 規約の場所自身がリンクの時と、境界より上のリンクを通す事の test が無い。`FailedFullBuild_KeepsPreviousContent` は失敗の理由を assert していない。排他は同じ process の別 thread でだけ試している。限定 run の開始前の HEAD の記録が無い（直後の clean の記録で補った）。
+
+### 所見の突き合わせ
+
+判定 C と証拠の監査の結論に食い違いは無い。残った物は全て非阻害で、後続の入力は独立化の計画 §4 の B へ移す。
