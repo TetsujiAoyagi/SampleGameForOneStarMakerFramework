@@ -4,7 +4,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Resources/CommonStyles.xaml" />
+                <ResourceDictionary Source="/DebugStudio.Wpf.Foundation;component/Resources/CommonStyles.xaml" />
                 <ResourceDictionary Source="Resources/ViewModelTemplates.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

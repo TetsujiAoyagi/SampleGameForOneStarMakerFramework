@@ -145,8 +145,7 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.That(old.ShutdownReturns, Is.Zero);
             Assert.That(old.Unloads, Is.Zero);
             Assert.That(fresh.PlayStopReturns, Is.Empty);
-            Assert.That(assets.FindLoadedSceneForTests(identity)!.Backend, Is.SameAs(newToken));
-            Assert.That(assets.FindContentSceneRepresentationForTests(identity), Is.EqualTo("New"));
+            AssertReplacement(assets, fresh, identity, newToken);
         });
 
         [UnityTest]
@@ -360,13 +359,12 @@ namespace OneStarMaker.Tests.Editor.Build
             var row = assets.FindLoadedSceneForTests(identity);
             Assert.That(row?.Backend, Is.SameAs(token));
             Assert.That(row!.IsUnloaded, Is.False);
-            Assert.That(assets.FindContentSceneRepresentationForTests(identity), Is.EqualTo("New"));
+            AssertReused(assets, fresh, identity, "New", token);
         }
 
         private static void AssertMissing(AssetManager assets, string identity)
         {
             Assert.That(assets.FindLoadedSceneForTests(identity), Is.Null);
-            Assert.That(assets.FindContentSceneRepresentationForTests(identity), Is.Null);
         }
 
         private static async UniTask<Exception?> LifetimeFailure<T>(UniTask<T> task)

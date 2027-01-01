@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Foundation.Docking;
 
 /// <summary>
 /// 静的な tool window の定義。

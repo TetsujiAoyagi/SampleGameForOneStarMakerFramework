@@ -35,6 +35,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DebugStudio.Core", "src\Deb
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DebugStudio.Core.Tests", "tests\DebugStudio.Core.Tests\DebugStudio.Core.Tests.csproj", "{6D017C10-CF96-4862-AA74-5CA9EC5F8277}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DebugStudio.Wpf.Foundation", "src\DebugStudio.Wpf.Foundation\DebugStudio.Wpf.Foundation.csproj", "{B5FF25F6-378B-4B2F-A273-12F2225D6558}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -213,11 +215,24 @@ Global
 		{6D017C10-CF96-4862-AA74-5CA9EC5F8277}.Release|x64.Build.0 = Release|Any CPU
 		{6D017C10-CF96-4862-AA74-5CA9EC5F8277}.Release|x86.ActiveCfg = Release|Any CPU
 		{6D017C10-CF96-4862-AA74-5CA9EC5F8277}.Release|x86.Build.0 = Release|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Debug|x64.Build.0 = Debug|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Debug|x86.Build.0 = Debug|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Release|x64.ActiveCfg = Release|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Release|x64.Build.0 = Release|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Release|x86.ActiveCfg = Release|Any CPU
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{B5FF25F6-378B-4B2F-A273-12F2225D6558} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{6F39086F-6177-41E5-8510-1AAB907C0EA7} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{1A04AF39-9617-4534-AE17-8EC786FF541D} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{AC67E90B-2EE0-495C-8F9B-EB3E083C9548} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}

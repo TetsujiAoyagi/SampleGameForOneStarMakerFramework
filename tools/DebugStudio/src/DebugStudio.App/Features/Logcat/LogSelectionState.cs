@@ -1,7 +1,7 @@
 #nullable enable
 
 
-using DebugStudio.App.Core.Mvvm;
+using DebugStudio.Wpf.Foundation.Mvvm;
 using System.Collections.ObjectModel;
 using DebugStudio.App.Core.Models;
 

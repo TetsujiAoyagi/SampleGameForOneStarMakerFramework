@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using DebugStudio.Wpf.Foundation.Docking;
 
 namespace DebugStudio.App.Features.Shell;
 

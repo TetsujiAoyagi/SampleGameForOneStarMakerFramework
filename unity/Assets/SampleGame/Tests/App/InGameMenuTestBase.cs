@@ -15,6 +15,7 @@ using OneStarMaker.Runtime.UISystem.Behaviors.Library;
 using OneStarMaker.Tests.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using R3;
 using SampleGame.InGame.Menu;
 using SampleGame.InGame.Player;
 using UnityEditor;
@@ -28,6 +29,7 @@ namespace OneStarMaker.Tests.SampleGame
     {
         protected const string EquipmentIdentity = "EquipmentMenu";
         protected const string ItemIdentity = "ItemMenu";
+        protected const string DetailIdentity = "ItemDetail";
 
         private const string MenuDirectory = "Assets/SampleGame/InGame/InGameSession/InGameMenu/";
 
@@ -36,12 +38,24 @@ namespace OneStarMaker.Tests.SampleGame
 
         protected const float DeselectedScale = 0.95f;
 
+        protected const float EmphasizedScale = 1.5f;
+
+        protected const float RetreatedOpacity = 0.4f;
+
         protected static readonly Color FlashColor = Color.green;
 
         private const float RowEffectSeconds = 0.3f;
 
+        private const float StageSeconds = 0.25f;
+
         /// <summary>この identity の Scene のロードを失敗させる。</summary>
         protected string? _failingIdentity;
+
+        /// <summary>View の部品を割り当てた後、Root を作る前に呼ばれる。Root の生成の失敗は、ここで部品を外して起こす。</summary>
+        protected Action<UIToolkitView>? _viewCreated;
+
+        /// <summary>この identity の View に、本来の物の代わりに割り当てる UXML。空なら割り当てない。</summary>
+        protected (string Identity, string UxmlPath)? _wrongUxml;
 
         private protected MenuInputRig _rig = null!;
         private InGameMenuScene? _menuScene;
@@ -50,17 +64,39 @@ namespace OneStarMaker.Tests.SampleGame
         private PanelSettings? _panelSettings;
         protected VisualElement _modal = null!;
 
+        // 前の test が残した GC 待ちの購読を、この test の数に入れない。
+        private int _trackedBefore;
+
+        [SetUp]
+        public void RememberEarlierSubscriptions()
+        {
+            _trackedBefore = 0;
+            ObservableTracker.ForEachActiveTask(state => _trackedBefore = Math.Max(_trackedBefore, state.TrackingId));
+        }
+
+        /// <summary>この test が始まった後に足され、まだ生きている購読の数。ObservableTracker を有効にしてから使う。</summary>
+        protected int Subscriptions()
+        {
+            var count = 0;
+            ObservableTracker.ForEachActiveTask(state => count += state.TrackingId > _trackedBefore ? 1 : 0);
+            return count;
+        }
+
         [TearDown]
         public void DisposePanel()
         {
             _rig?.Dispose();
-            foreach (var view in _views.Values)
+            _failingIdentity = null;
+            _viewCreated = null;
+            _wrongUxml = null;
+
+            // 落ちた test では、壊す途中で Scene の片付けが進み、ここの表が変わりうる。
+            foreach (var view in new List<GameObject>(_views.Values))
             {
                 if (view != null) DestroyView(view);
             }
 
             _views.Clear();
-            _failingIdentity = null;
             if (_documentGo != null) UnityEngine.Object.DestroyImmediate(_documentGo);
             if (_panelSettings != null) UnityEngine.Object.DestroyImmediate(_panelSettings);
         }
@@ -113,8 +149,10 @@ namespace OneStarMaker.Tests.SampleGame
             var item = SceneTestHelper.CreateSceneResource(ItemIdentity, LoadType.OnDemand, menu);
             SceneTestHelper.AddChild(menu, equipment);
             SceneTestHelper.AddChild(menu, item);
-            Map = SceneTestHelper.CreateSceneResourceMap(session, player, menu, equipment, item);
-            CreatedSOs.AddRange(new ScriptableObject[] { session, player, menu, equipment, item, Map });
+            var detail = SceneTestHelper.CreateSceneResource(DetailIdentity, LoadType.OnDemand, item);
+            SceneTestHelper.AddChild(item, detail);
+            Map = SceneTestHelper.CreateSceneResourceMap(session, player, menu, equipment, item, detail);
+            CreatedSOs.AddRange(new ScriptableObject[] { session, player, menu, equipment, item, detail, Map });
 
             Director = new TestableSceneDirector(new MenuSceneFactory(scene => _menuScene = scene), UICommon, Map, AssetManagement)
             {
@@ -126,6 +164,7 @@ namespace OneStarMaker.Tests.SampleGame
                         InGameMenuInput.MenuIdentity => CreateView<InGameMenuView>(identity, "InGameMenu.uxml"),
                         EquipmentIdentity => CreateView<EquipmentMenuView>(identity, "EquipmentMenu/EquipmentMenu.uxml"),
                         ItemIdentity => CreateView<ItemMenuView>(identity, "ItemMenu/ItemMenu.uxml"),
+                        DetailIdentity => CreateView<ItemDetailView>(identity, "ItemMenu/ItemDetail/ItemDetail.uxml"),
                         _ => Array.Empty<GameObject>(),
                     };
                 },
@@ -141,12 +180,17 @@ namespace OneStarMaker.Tests.SampleGame
         private GameObject[] CreateView<T>(string identity, string uxmlPath)
             where T : UIToolkitView
         {
-            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
-            Assert.That(uxml != null, Is.True, uxmlPath);
+            if (_wrongUxml is { } wrong && wrong.Identity == identity) uxmlPath = wrong.UxmlPath;
             var go = new GameObject(identity);
             _views[identity] = go;
             var view = go.AddComponent<T>();
-            view.AssignVisualTreeAssetForEditor(uxml!);
+            if (uxmlPath.Length > 0)
+            {
+                var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
+                Assert.That(uxml != null, Is.True, uxmlPath);
+                view.AssignVisualTreeAssetForEditor(uxml!);
+            }
+
             if (view is ItemMenuView)
             {
                 AssignRowField(view, "_rowTemplate", LoadTemplate("ItemMenu/ItemRow.uxml"));
@@ -154,15 +198,19 @@ namespace OneStarMaker.Tests.SampleGame
                 AssignRowField(view, "_selectEffect", CreateEffect(new ScaleBehavior(DeselectedScale, SelectedScale, RowEffectSeconds, true)));
                 AssignRowField(view, "_deselectEffect", CreateEffect(new ScaleBehavior(SelectedScale, DeselectedScale, RowEffectSeconds, true)));
                 AssignRowField(view, "_decideEffect", CreateEffect(new FlashBehavior(FlashColor, RowEffectSeconds)));
+                AssignRowField(view, "_emphasizeEffect", CreateEffect(new ScaleBehavior(SelectedScale, EmphasizedScale, StageSeconds, true)));
+                AssignRowField(view, "_retreatEffect", CreateEffect(new FadeBehavior(1f, RetreatedOpacity, StageSeconds, true)));
+                AssignRowField(view, "_returnEffect", CreateEffect(new FadeBehavior(RetreatedOpacity, 1f, StageSeconds, true)));
             }
 
+            _viewCreated?.Invoke(view);
             return new[] { go };
         }
 
         private static VisualTreeAsset LoadTemplate(string uxmlPath)
             => AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
 
-        private static void AssignRowField(UIToolkitView view, string field, UnityEngine.Object value)
+        protected static void AssignRowField(UIToolkitView view, string field, UnityEngine.Object? value)
             => typeof(ItemMenuView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, value);
 
         private BehaviorAsset CreateEffect(IUIBehavior step)
@@ -195,7 +243,9 @@ namespace OneStarMaker.Tests.SampleGame
                 => sceneResource.Identity switch
                 {
                     InGameMenuInput.MenuIdentity => CreateMenu(sceneResource, sceneQuery),
-                    EquipmentIdentity or ItemIdentity => new InGameMenuChildScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    EquipmentIdentity => new InGameMenuChildScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    ItemIdentity => new ItemMenuScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
+                    DetailIdentity => new ItemDetailScene(sceneResource, sceneQuery, NullLoggerFactory.Instance),
                     _ => new TestSceneBase(sceneResource, sceneQuery),
                 };
 

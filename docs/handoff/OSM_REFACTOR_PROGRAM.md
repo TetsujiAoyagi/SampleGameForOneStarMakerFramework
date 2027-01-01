@@ -1,6 +1,6 @@
 # OSM のリファクタ計画
 
-**新しく始めるなら、まず Content の公開可否の判定を共通化する。** 同じルールを 3 か所で揃える必要があり、失敗時も含めて既存のテストから着手できる。Runtime 側の最初の候補は Scene 定義の読み取り。両者は対象ファイルが重ならず、片方を待たずに計画できる。
+**R1（Content の公開判定の共通化、§2）、R2（Scene 定義の読み取りの分離、§3）、R3（読み込んだ Scene の登録と表現の記録、§4）、R4（取消後の回収の共通化、§4）は完了した。** 残りは、着手の条件を待つ候補（§5）である。
 
 ## 0. 状態と引継ぎ
 
@@ -11,98 +11,92 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- 次の担当は Phase A の計画担当。本書全体と R1 の両方の公開入口を読み、最新の `develop` で §2 の対照表を照合する。現行の挙動を固定するテストの追加を先に見込んで個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した（2027-01-01）。R3 は [PR #427](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/427) で完了した（2027-01-01）。R4 は [PR #429](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/429) で完了した（2027-01-01）。
+- 次の担当は Phase A の計画担当。§5 の候補は、条件に達した物だけを最新の `develop` で照合し、着手を判断してから個別の A1 を作る。R5 が待っていた #404 は `develop` に入っている。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
 
 - 目的は、同じ仕様を複数箇所で合わせる負担を減らし、失敗や再試行で状態を誰が戻すかを一か所で追えるようにすること。
 - 利用者は OSM でビルドを公開する人、ゲーム開発者、Framework 保守者。新しい設定や操作は追加しない。
 - 問いは、既存の保証と公開 API を保ってどの重複・責務から取り除けるか。判断には現に複数箇所を同期させる必要性、誤った時の影響、独立に検証できる範囲、先行作業との重なりを使う。行数は調査の目印に留める。
-- [フォルダ整理計画 #406](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/406) の F1〜F3 と並行できる。同じファイルの移動と編集は、先に着手した方を終えてから後続のパスを合わせる。R1 と F7 は Publisher 2 件と `ContentUnitRelease.cs`、R3 と #406 §4 の AssetManagement 整理は `Implements/` に移す `AssetManagement.ContentDirectory.cs` が重なる。`Internal/AssetRegistry.cs` は移動しない。
+- [フォルダ整理計画 #406](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/406) の F1〜F3 と並行できる。同じファイルの移動と編集は、先に着手した方を終えてから後続のパスを合わせる。#406 §4 の AssetManagement 整理が `Implements/` に移す `AssetManagement.ContentDirectory.cs` は、R3 での編集を終えている。`Internal/AssetRegistry.cs` は移動しない。
 
 **完了済みの前提**　[UI の実証](UI_SYSTEM_SPIKE_1_ENTRY.md) で Scene 追加時に無関係な 454 件が書き換わった問題は、[#405](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/405) で修正され、`develop` にマージ済み（`5cd60302`）。変更分だけを保存する現行の動作を保つ。残った比較と転記の重複は R9 で扱う。
 
 | 優先度 | 進め方 | 理由 |
 |---|---|---|
-| 高・早期 | R1 公開判定、R2 Scene 定義の読み取り | 変更理由が明確で、公開物・Scene の寿命を変えずに切り出せる。まず R1、並行できるなら R2 も進める。 |
+| 完了 | R1 公開判定、R2 Scene 定義の読み取り、R3 Scene の登録と表現の記録、R4 取消後の回収 | §2、§3、§4。 |
 | 高・既存 | [#404 計測・更新の依存分離](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404)、[#402 独立化](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) の起動分離 | 計測の接続時期、起動の失敗・終了を扱う計画が既にある。§4 の依存先で進める。 |
-| 中〜高・順番に | R3 Scene の表現の管理、R4 取消後の回収 | 同じ寿命を複数箇所で扱う。#404 と同じ経路に触れるので、差分を取り込んでから一つずつ検証する。 |
 | 中以下・条件付き | R5〜R9 | 既存の挙動を変える可能性や実証中の設計との重複がある。§5 の条件に達したものだけを再評価する。 |
 
-## 2. R1　Content の公開条件を揃える
+## 2. R1　Content の公開条件を揃える（完了）
 
-[単一ディレクトリ](../../unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentTransportPublisher.cs) と [単位別](../../unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentUnitPublisher.cs) の Publish は、ほぼ同じ順に 2 本の報告ファイルを読み、公開を拒む。[ContentUnitRelease.Reject](../../unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentUnitRelease.cs) も build 前に判断できる部分を検査する。現状のコメントには条件変更時に 3 か所を揃えるよう明記されている。
+2027-01-01 に [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した。公開してよい条件と拒否の文は `ContentPublishPolicy`、2 本の報告を読む順序は `ContentPublishReports` にだけあり、2 つの公開と build 前の受け付けがそれを使う。公開できる物、拒否の順序、例外の型、診断文は変えていない。契約は Architecture [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」にある。
 
-**提案**　同じ Editor assembly 内の internal な `ContentPublishPolicy` に共通の判断を寄せる。報告は一つずつ読み、その都度、値を渡して判定する。preflight の検査に通った時だけ outcome の存在を調べて読み込む。2 本を先に読むと、preflight の不一致が outcome の欠落に隠れる。判定後の I/O は各 Publisher が持つ。
+次の差は、統一せずに入口ごとに残した。変える時は別の計画にする。
 
-| 時点 | 何を信頼して判定するか | 残す違い |
-|---|---|---|
-| build 前 | request から分かる Full と部分選択の有無 | Release は Units の有無と作業領域内の出力先も検査し、拒否理由をまとめて返す。overlay は Units を持てない。 |
-| build 後 | 入口固有の引数・結果の検査を通した上で、preflight の identity・target → outcome の存在・読み取り・identity → Full → overlay → preflight の除外理由の順に判定する | 単位別はさらに全 unit の成功、名前と identity の組を検査する。 |
-| 公開時 | 従来の staging と公開先の検査 | 単一は公開先の検査後に `indexRecord` を解釈する。単位別はこの欄を参照せず `unit.roots` を使い、全 unit の確認後に最後に revision の索引を公開する。head の更新は Release のまま。 |
+| 段 | 残した違い |
+|---|---|
+| build 前の受け付け（`ContentUnitRelease`） | Full と部分選択だけを共通の条件に聞く。Units の有無と、取得元が作業領域の中にある事も検査し、拒否の理由をまとめて返す。除外された候補の key は渡さない（key が `NotInSubset` を含むだけの request は、build の後に公開の段が拒む） |
+| 報告の検査の後 | 単位別だけが `units.json` の成功・identity・単位の名前を検査する |
+| outcome の `indexRecord` | 単一は 0 か欄なしを索引の版 0、1 を版 1 として公開し、それ以外を拒む。単位別はこの欄を見ず、`unit.roots` から索引を作る |
 
-**旧形式と未知値の対照**　各入口に合う成功結果を使い、他の条件は全て正しいものとする。共通の判定だけを揃える。索引の扱いを統一する変更は R1 の対象外。
+回帰は `ContentPublishConditionTests`（両入口に同じ表を当てる）と `ContentUnitReleaseTests` が見る。
 
-| outcome の状態 | 単一の Publish | 単位別の PublishUnits |
-|---|---|---|
-| `buildMode` がない | 拒否 | 拒否 |
-| Full で `indexRecord` がない、または 0 | 許可。索引なしの版 0 | 許可。この欄は見ない |
-| Full で `indexRecord` が 1 | 許可。`indexEntries` を使う | 許可。この欄は見ない |
-| Full で `indexRecord` が 0・1 以外 | 未知値として拒否 | 許可。この欄は見ない |
+## 3. R2　Scene の定義を読む処理を分ける（完了）
 
-**次に進める最低条件**
+2027-01-01 に [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した。循環の検査、番号付け、`LoadType` と子の種類の対応は [SceneDefinitionReader](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneDefinitionReader.cs) にだけあり、[SceneKernelHost](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneKernelHost.cs) は読んだ結果と中核の生成・保持だけを持つ。受け入れる定義、拒む定義、例外の文、Scene の動きは変えていない。
 
-1. 共通条件の許可・拒否は両入口で一致し、固有条件は上表の差を保つ。build 前の検査を通っても、後から不正な報告が来れば公開を拒む。
-2. 共通条件の拒否で出力先や staging を作らない。既存の例外型・診断文・拒否順を保つ。単位別で途中失敗したら新しい索引を出さず、既存 head を保つ。同じ内容の公開済み unit は再利用できる。
+直す時に壊しやすい所:
 
-**共通化より先に固定するテスト**　A1 で次の追加分を見積もる。実装時はまず現行コードで期待どおりになることを確かめ、共通化後に同じケースを照合する。
+- 循環は、1 本の親の鎖の中で identity が繰り返された時だけを言う。登録をまたいで名前で親をたどらない。別々の鎖に同じ identity が現れる定義、親が登録に無い定義、破棄済みの親を持つ定義は受け入れる。
+- 循環の検査は、全部の登録について表作りより先に済ませる。表作りは親へ再帰し、登録済みの名前を飛ばすので、混ぜると循環を見落とす。
+- 読むのは最初の `Add` の時だけ。`Find` と名前での `Remove` は読まない。読み取りに失敗したら何も残さず、次の `Add` が読み直す。
+- `SceneProjection` の逐次の子の失敗の log は、中核が持つ種類でなく、失敗した時点の `LoadType` を `SceneDefinitionReader.KindOfLoadType` に聞く。ロード中に `LoadType` が書き換わった時の log の有無を変えないためである。
 
-- [BuildContentFullModeTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/BuildContentFullModeTests.cs) と [BuildContentUnitsTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/Units/BuildContentUnitsTests.cs) を起点にする。単位別の既存 overlay 例は `Units` がなく入口で止まる。正常な単位別 Full の `Units` と unit 報告を保ったまま、保存後の `outcome.overlay` だけを true にして再検査に届かせる。
-- 両入口の成功例から、preflight と outcome それぞれの identity 違い、preflight の target 違い、outcome 欠落、Incremental、overlay、subset を個別に作る。subset は preflight の `excluded` に理由が `NotInSubset` の行を入れる。キーを `a|b` としても拒否し、行を `|` で分割したどの要素にも `NotInSubset` がなければこの検査を通す。上表の各行も検査し、版 0 の読み戻しは [ContentPurposeIndexPublishTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentPurposeIndexPublishTests.cs) の `Publish_WithoutRecord_WritesVersionZero_ThatInstallsAndReadsAsNoIndex` を残す。
-- 単独・複合の失敗について例外型と現行の診断文を照合する。preflight 不一致と outcome 欠落が重なれば前者、overlay と subset なら overlay が先。単一公開で公開先が既にあり `indexRecord` が未知なら、公開先の `IOException` が先になる。
-- [ContentUnitReleaseTests](../../unity/Assets/OneStarMaker/Tests/Editor/Build/Units/ContentUnitReleaseTests.cs) の subset は build 前の検査。複数違反では該当する全理由を Units → Mode → Subset → OriginRoot の順に返し、build は 0 回。公開失敗時の head 保持も確認する。
-
-## 3. R2　Scene の定義を読む処理を分ける
-
-[SceneKernelHost](../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/KernelHost/SceneKernelHost.cs) の `EnsureKernel` 付近には、全登録の循環検査、親優先の採番、子の LoadType の変換、中核の生成と保持が集まっている。定義の妥当性と実行中の寿命は失敗の仕方が違う。
-
-- 読み取り側の候補は同じ KernelHost 内の internal な `SceneDefinitionReader`。登録済みの定義から名前の索引、資源の列、`KernelDefinitions` を一組で作る。Unity の参照を読める境界に留め、Kernel には持ち込まない。
-- Host は中核の生成と保持を担当する。生成が完了するまでどの表も欄に置かない。失敗後に定義を修正すれば、同じ Host で次の要求からやり直せること。
-- 最低条件は、登録ごとに親をたどり、**1 本の親の鎖の中で** identity が繰り返された時だけ循環と判定すること。登録をまたいで鎖を合成しない。親優先の番号、子の種類、親の一覧にない子の OnDemand、例外に出す循環の順を保つ。
-  - 拒否例は `A → B → A′`。末尾が別 object でも A と A′ の identity が同じなら、無関係な Scene への Add も含めて拒む。
-  - 受理例は、登録した A1 の親が未登録の B′、登録した B2 の親が未登録の A′ で、B′ と A′ に親がない場合。A1 と A′、B2 と B′ はそれぞれ同じ identity だが、各鎖では繰り返さない。
-
-[SceneDefinitionCycleTests](../../unity/Assets/OneStarMaker/Tests/Scene/SceneDefinitionCycleTests.cs) に受理例を両方の登録順で追加する。`Visit` は同じ identity を二度目に見た時点で読み飛ばす。登録順ごとに空の表から始め、受理に加えて、資源の列に残る object の参照、名前の索引と親子関係を次のとおり照合する。括弧内は identity。
-
-| 登録順 | 番号 0（親なし） | 番号 1（番号 0 の子） |
-|---|---|---|
-| A1 → B2 | B′（B） | A1（A） |
-| B2 → A1 | A′（A） | B2（B） |
-
-- 循環修正後の再試行と各 LoadType の対応も個別に照合する。
-- R2 着手時に [Scene System 計画](SCENE_SYSTEM_PROGRAM.md) の SS-5「後続の入力」に分離の判断と個別 HANDOFF を記録する。別の鎖に現れる同一 identity を禁止するかは Generate 側の検討に残す。寿命判断は Kernel に保つ。
+回帰は `SceneDefinitionCycleTests`（何を循環とするか、いつ読むか）と `SceneDefinitionReadTests`（子の種類、順序、log）が見る。同じ identity の別の object を Generate の時に拒むかは、[Scene System 計画](SCENE_SYSTEM_PROGRAM.md) の SS-5「後続の入力」に残る。
 
 ## 4. 先行作業と合わせて進める候補
 
-**起動と計測は既存計画に集約する。** [#402 の分担](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md#L130-L146) は既存の公開処理を利用する。[#403 の供給範囲と利用目的](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e1925aafe2d6068d67b56dfcacfbee182129a9dd/docs/handoff/SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#L283-L295) は Play 側の判断を扱う。R1 ではこれらの条件を変更しない。
+**起動と計測は既存計画に集約する。** [#402 の分担](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md#L130-L146) は既存の公開処理を利用する。[#403 の供給範囲と利用目的](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e1925aafe2d6068d67b56dfcacfbee182129a9dd/docs/handoff/SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#L283-L295) は Play 側の判断を扱う。
 
 - [AbstractApplicationInitializer](../../unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs) の設定解決、導入、終了処理は [既存の起動計画](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) と #402 の C1 で扱う。同期区間での `SealAddressables`、登録と初回 Scene の順、失敗時の片付け、終了通知を保つ。C2 の登録や C3 の assembly 分離まで一括で進めない。
-- AssetManagement から計測・更新への依存を外す作業は #404 が所有する。R3・R4 では、計測を接続した場合と外した場合で結果と回収回数が変わらないことを、先行版の API に合わせて再確認する。
+- AssetManagement から計測・更新への依存を外す作業は #404 が所有する。R4 で、計測を接続した場合と外した場合で結果と回収回数が変わらないことを確かめた。
 
-### R3　読み込んだ Scene と表現を一緒に管理する
+### R3　読み込んだ Scene と表現を一緒に管理する（完了）
 
-[Content Directory 経路](../../unity/Assets/OneStarMaker/Scripts/Runtime/AssetManagement/AssetManagement.ContentDirectory.cs) は、Scene の台帳と別の辞書に representation を記録する。unload 後も辞書に値が残り得るため、現状は token の種類も確認して誤った再利用を防いでいる。既知の誤返却とは扱わない。
+2027-01-01 に [PR #427](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/427) で完了した。どの登録がどの表現で読んだかは、台帳の行（[AssetRegistry.LoadedScene](../../unity/Assets/OneStarMaker/Scripts/Runtime/AssetManagement/Internal/AssetRegistry.cs)）にだけある。行を作る時に決まり、後から変わらない。表現の辞書と、登録を外す時の掃除は無くした。契約は Architecture [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「Shutdown をまたぐロード」と「record は新しく読んだか再利用かを言わない」にある。
 
-[AssetRegistry.LoadedScene](../../unity/Assets/OneStarMaker/Scripts/Runtime/AssetManagement/Internal/AssetRegistry.cs) に任意の表現を持たせる案。既存の token と世代の検査は残す。再利用できるのは、有効な同じ directory 登録で読み込んだ同じ identity・同じ表現の Scene に限る。差し替え・解放に加え、`UninstallContentDirectoryIfCurrent` が現登録を外した時にも、その登録の表現を失効させる。
+結果が変わったのは 1 点だけで、製品の呼び出し順では起きない。`ReleaseAll` を挟まずに登録だけを外した後で前の登録のロードが成功すると、前は次の登録の要求へその Scene を返していた。今は `EntryAmbiguous` で拒む。
 
-- **追加する最低条件**　directory A で S/Full を読み込み、`ReleaseAll` を挟まず `CompleteContentDirectoryPlayStop` で A の登録だけを外す。未 unload の行を残して B を登録し、`LoadContentSceneAsync` で S/Full を再要求する。結果は `EntryAmbiguous`、B の load は 0 回。A の Scene を `AlreadyLoaded` で返さない。通常の終了は先に `ReleaseAll` を呼ぶため、これは登録解除の境界を確かめるためのケースである。
-- [ContentRequestLoaderTests](../../unity/Assets/OneStarMaker/Tests/ContentResolution/ContentRequestLoaderTests.cs) と [Lifetime](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Lifetime.cs) を起点に、同じ登録での再利用、別表現や同じ identity の Addressables の拒否、古い登録の解除・unload・遅い完了が新登録を失効させないことも照合する。[#358](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/358) のハンドルや割当削減は含めない。
+直す時に壊しやすい所:
 
-### R4　受け渡し後に取り消された結果の回収を揃える
+- 行に書くのは、ロードを始めた時に掴んだ登録である。完了した時に据わっている登録を書くと、前の登録の Scene が次の登録の物になる。
+- 登録を外す時に行を掃除しても、外した後に届く完了は防げない。再利用してよいかは、今の登録と行の登録を参照で比べて決める。
 
-[ContentDirectorySession](../../unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs) の asset、Scene、instance は受け渡し直後の取消で、回収・失敗時の再試行登録・生存数の減算を繰り返している。この部分だけを共通化する。受け渡し前は引き続き observer が native の完了を一度だけ待ち、`TrySetResult` の成否で所有者を決める。
+残した事（どちらも、登録だけが外れて Scene が残る使い方を作るスライスが決める）:
 
-減算は一度だけ。失敗した回収を再試行できるまで登録は保持する。Play 停止時は再試行も含めて Scene の unload を始めない。未引渡しの実体だけを破棄し、正常に引き渡した実体は呼出側に残す。[Cancellation](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Cancellation.cs) と上記 Lifetime を起点に、取消の前後、遅い成功・失敗、回収失敗後の close、停止を組み合わせて回数と終端を照合する。
+- 登録が 1 つも無い間に、残った directory の Scene を `UnloadSceneAsync` すると、`AddressableBackend` が token を黙って無視し、実物が残ったまま unload 済みの印が付く。次の登録が同じ identity を読むと、Scene が 2 つ載る。残った Scene を誰が unload するかも決めていない。
+- 拒む例外の文は表現の違いだけを言い、登録が違う時の原因と合わない。
+
+回帰は `ContentDirectorySessionTests` の `SceneReuse`（再利用の条件）と `Lifetime`（前の登録の後始末）、`ContentRequestLoaderTests` が見る。
+
+### R4　受け渡し後に取り消された結果の回収を揃える（完了）
+
+2027-01-01 に [PR #429](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/429) で完了した。[ContentDirectorySession](../../unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs) が結果を受け渡した後、呼び手が受け取る前に取り消された時の後始末（回収し、失敗を登録し、生存数を 1 減らす）は、private な `ReclaimAfterHandoffAsync` にだけある。アセット・Scene・実体の入口は、回収の方法を 1 回だけ書き、受け渡し前の取消を扱う observer と同じ物を使う。観測できる結果は変えていない。
+
+直す時に壊しやすい所:
+
+- 生存数を減らす順は、observer と逆である。observer は回収の前に減らし、受け渡しの後は回収が終わってから減らす。揃えると、回収の途中に `CaptureRetention` が返す生存数が変わる。
+- Scene が Play の停止中かは、回収が呼ばれるたびに見る。先に読んでおくと、停止の後の再試行が unload を始める。
+- Scene の `NativeEnded` は、取消を見る前に 1 回だけ出る。回収を受け渡しの待ちの中へ畳むと、この通知が消えるか、unload の後にずれる。
+
+残した事:
+
+- `CloseAsync` を重ねて呼ぶと、2 つの close が同じ失敗した回収を同時に再試行しうる。先の close が登録を外した時に、後の close の回収が終わっていない事があり、後の close は台帳の範囲外で失敗する。前から在る制限で、今の製品の呼び手に重ねて呼ぶ所は見つかっていない。close を重ねて呼ぶ使い方を作るスライスが決める。
+- 受け渡しの後に取消を見なければ、回収は observer の 1 か所だけになる。ただし、取り消した呼び手が回収の終わりを待たずに戻り、Scene では unload の途中で次の読み込みが始まり、`NativeEnded` が出ず、別の thread の取消が受け渡しに負けると成功が返る。結果が変わるので、要る時に別の計画にする。
+
+回帰は `ContentDirectorySessionTests` の `Reclaim`（受け渡しの後の取消）、`Cancellation`（受け渡しの前の取消）、`Lifetime`（停止と close）が見る。
 
 ## 5. 着手条件がそろうまで保留する候補
 

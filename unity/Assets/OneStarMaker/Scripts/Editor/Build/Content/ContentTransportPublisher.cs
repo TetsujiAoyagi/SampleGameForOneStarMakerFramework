@@ -28,30 +28,8 @@ namespace OneStarMaker.Editor.Build.Content
             if (result.Units != null)
                 throw new InvalidOperationException("A build divided into units is published with PublishUnits.");
 
-            var preflight = JsonUtility.FromJson<PreflightRecord>(File.ReadAllText(result.PreflightPath))
-                ?? throw new InvalidOperationException("Preflight report is invalid.");
-            if (preflight.identity != result.Identity || preflight.target != BuildContentCoordinator.TargetName)
-                throw new InvalidOperationException("Build result and preflight identity do not match.");
-            // Full の build だけを publish する。Incremental の workspace には前回の選択の file が残りうるので、
-            // 配布物に混ぜない。mode は result の欄ではなく outcome の file を正とし、欄の無い旧 outcome も拒む。
-            // publish 先と staging を作る前に止める。
-            if (!File.Exists(result.OutcomePath))
-                throw new InvalidOperationException("Outcome report is missing; only a Full build can be published.");
-            var outcome = JsonUtility.FromJson<OutcomeRecord>(File.ReadAllText(result.OutcomePath))
-                ?? throw new InvalidOperationException("Outcome report is invalid.");
-            if (outcome.identity != result.Identity)
-                throw new InvalidOperationException("Build result and outcome identity do not match.");
-            if (outcome.buildMode != nameof(BuildContentMode.Full))
-                throw new InvalidOperationException("Only a Full build can be published (buildMode='" + outcome.buildMode + "').");
-            // 上書きと、selected を絞っただけの build は、宣言の選択の一部しか持たないので配らない。上書きは outcome の印で、
-            // 印の無い絞り（public な BuildPlan.WithSelectedSubset から記録なしで作った plan）は preflight の除外の理由 code で拒む。
-            // excluded の行は `stableKey|reason|dimension|value` だが key に `|` が入りうるので、どの区切りに理由 code があっても拒む
-            // （誤って一致するのは拒む側だけ）。
-            // publish できる条件は ContentUnitPublisher.Publish（単位の publish）と ContentUnitRelease の受け付けの検査（request から決まる分）にも写る。変える時は 3 か所を揃える。
-            if (outcome.overlay)
-                throw new InvalidOperationException("An overlay build cannot be published.");
-            if (preflight.excluded.Any(x => x.Split('|').Contains(nameof(OneStarMaker.Build.Selection.BuildExclusionReasonCode.NotInSubset))))
-                throw new InvalidOperationException("A build of a selected subset cannot be published.");
+            // 公開してよい条件（単位の publish と共通）。publish 先と staging を作る前に止める。
+            var (preflight, outcome) = ContentPublishReports.ReadPublishable(result);
 
             var final = Path.GetFullPath(publishRoot);
             var sourceRoot = Path.GetFullPath(result.ContentPath!);
@@ -97,7 +75,7 @@ namespace OneStarMaker.Editor.Build.Content
         // 1 つの directory（sourceRoot）を staging の `content/` に写し、`transport.json` を書いて読み直す（1 directory の publish と単位の publish の核）。
         // indexEntries が null なら版 0（索引なし）。rootFilter は単位の publish で、sourceFiles と閉包の記録をその単位の root の閉包に絞る
         // （null は全ての root）。書いた manifest の bytes を返す。
-        internal static byte[] StageDirectory(string sourceRoot, string staging, string destination, PreflightRecord preflight, string revision,
+        internal static byte[] StageDirectory(string sourceRoot, string staging, string destination, ContentPublishReports.PreflightRecord preflight, string revision,
             ContentManifestDeclaration declaration, ContentTransportIndexEntry[]? indexEntries, Func<ContentReportRootClosure, bool>? rootFilter)
         {
             var contentRoot = Path.Combine(staging, "content");
@@ -211,7 +189,7 @@ namespace OneStarMaker.Editor.Build.Content
 
         // 閉包の記録は、build の前の hash が閉包の全ての file と .meta で取れ、索引が版 1 の時だけ書く（root の集合は索引の entry と等しい）。
         // hash の記録の無い旧 preflight、hash の時点で無い file がある build（合成の test の build）、索引が版 0 の publish は版 0（記録なし）。
-        private static ContentSourceClosure SourceClosure(PreflightRecord preflight, ContentReportRootClosure[] rootClosures, ContentTransportIndex index)
+        private static ContentSourceClosure SourceClosure(ContentPublishReports.PreflightRecord preflight, ContentReportRootClosure[] rootClosures, ContentTransportIndex index)
         {
             if (preflight.sourceHashRecord != 1 || index.version != 1 || preflight.sourceHashes.Length == 0 || preflight.sourceHashes.Any(x => !x.present))
                 return new ContentSourceClosure();
@@ -239,29 +217,6 @@ namespace OneStarMaker.Editor.Build.Content
         {
             using var hash = System.Security.Cryptography.SHA256.Create();
             return string.Concat(hash.ComputeHash(bytes).Select(x => x.ToString("x2")));
-        }
-
-        [Serializable]
-        internal sealed class OutcomeRecord
-        {
-            public string identity = "";
-            public string buildMode = "";
-            public bool overlay;
-            public int indexRecord;
-            public ContentTransportIndexEntry[] indexEntries = Array.Empty<ContentTransportIndexEntry>();
-        }
-
-        [Serializable]
-        internal sealed class PreflightRecord
-        {
-            public string identity = "";
-            public string target = "";
-            public string contentSet = "";
-            public string[] excluded = Array.Empty<string>();
-            public string[] closure = Array.Empty<string>();
-            public ContentReportRootClosure[] rootClosures = Array.Empty<ContentReportRootClosure>();
-            public int sourceHashRecord;
-            public ContentReportSourceHash[] sourceHashes = Array.Empty<ContentReportSourceHash>();
         }
     }
 }

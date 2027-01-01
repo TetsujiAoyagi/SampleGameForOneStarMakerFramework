@@ -7,6 +7,7 @@ param(
     [string]$PushBefore = $env:PUSH_BEFORE,
     [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
     [switch]$PrintHarnessDigest,
+    [switch]$PrintHarnessInputs,
     [switch]$CheckOutputs
 )
 
@@ -173,7 +174,8 @@ function Get-OfflineInventory {
         finally { $sha256.Dispose() }
     }
     return @{ Entries = $entries; Projects = $projects; Runtime = $runtime; Tracked = $tracked; UnsupportedMode = $unsupportedMode
-        HarnessMatch = $harnessMatch; HarnessDigest = $digest; ReviewedDigest = $reviewed }
+        HarnessMatch = $harnessMatch; HarnessDigest = $digest; ReviewedDigest = $reviewed
+        HarnessRules = $harnessRules; HarnessEntries = $harnessEntries }
 }
 
 function Get-OfflineSelection {
@@ -267,6 +269,11 @@ function Format-OfflineSummary {
         "Changed paths: $count"
         "Selected .NET jobs: $($Selection.Matrix.Count) / $($Inventory.Entries.Count)"
         "Harness reviewed inputs: $($Selection.HarnessState)"
+        if ($Selection.HarnessState -ceq 'mismatch') {
+            "Harness reviewed digest: $($Inventory.ReviewedDigest)"
+            "Harness computed digest: $($Inventory.HarnessDigest)"
+            'Compare the reviewed and current trees with -PrintHarnessInputs (tools/Harness/README.md).'
+        }
         if ($Selection.HarnessState -ceq 'uncomputable') { 'Harness digest unavailable: Git tree contains unreadable paths or unsupported input modes' }
         foreach ($name in $Selection.Reasons.Keys) {
             if ($Selection.Reasons[$name]) { "$name selected ($($Selection.Reasons[$name]))" } else { "$name skipped (no input changes)" }
@@ -287,13 +294,16 @@ if ($MyInvocation.InvocationName -ne '.') {
         return
     }
     $head = (Invoke-ScopeGit $RepoRoot @('rev-parse', '--verify', 'HEAD^{commit}')).Trim()
-    if (-not $PrintHarnessDigest -and ($ExpectedSha -cnotmatch '\A[0-9a-f]{40}\z' -or $ExpectedSha -cne $head)) {
+    if (-not ($PrintHarnessDigest -or $PrintHarnessInputs) -and ($ExpectedSha -cnotmatch '\A[0-9a-f]{40}\z' -or $ExpectedSha -cne $head)) {
         throw "Expected checkout SHA does not match HEAD: expected '$ExpectedSha', actual '$head'"
     }
     $inventory = Get-OfflineInventory $RepoRoot $head
-    if ($PrintHarnessDigest) {
+    if ($PrintHarnessDigest -or $PrintHarnessInputs) {
         if (-not $inventory.HarnessDigest) { throw 'Cannot compute the Harness input digest from this tree' }
-        $inventory.HarnessDigest
+        if ($PrintHarnessInputs) {
+            ConvertTo-Json -InputObject ([ordered]@{ rules = $inventory.HarnessRules; files = $inventory.HarnessEntries }) -Depth 4
+        }
+        else { $inventory.HarnessDigest }
         return
     }
     $changes = Get-OfflineChanges $RepoRoot $head $EventName $PullRequestHead $PushBefore

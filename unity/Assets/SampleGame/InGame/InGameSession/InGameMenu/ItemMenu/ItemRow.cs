@@ -29,6 +29,7 @@ namespace SampleGame.InGame.Menu
         private readonly ItemRowEffects _effects;
         private readonly Button _button;
         private bool? _selected;
+        private bool _emphasized;
 
         internal ItemRow(VisualTreeAsset template, ItemData item, ItemListViewModel viewModel, ItemRowEffects effects)
         {
@@ -40,6 +41,7 @@ namespace SampleGame.InGame.Menu
             Element.Require<Label>(DescriptionLabelName).text = item.Description;
             SelectionRunner = new BehaviorRunner(_button, InterruptPolicy.FromCurrent);
             DecisionRunner = new BehaviorRunner(nameLabel, InterruptPolicy.Restart);
+            Retreating = new RetreatingElement(Element, effects);
 
             _bindings.Add(_button.BindClick(() => viewModel.Activate(item.Id)));
             _bindings.Add(viewModel.SelectedId.Subscribe(id => ShowSelected(id == item.Id)));
@@ -50,6 +52,23 @@ namespace SampleGame.InGame.Menu
         internal BehaviorRunner SelectionRunner { get; }
 
         internal BehaviorRunner DecisionRunner { get; }
+
+        internal RetreatingElement Retreating { get; }
+
+        internal bool IsSelected => _selected == true;
+
+        /// <summary>選択中の行を、もう一段目立つ状態か、ふつうの選択の状態へ動かす。選択と同じ拡大率を動かすので、同じ Runner を使う。</summary>
+        internal UniTask SetEmphasizedAsync(bool emphasized)
+        {
+            if (!IsSelected || (_emphasized == emphasized && !SelectionRunner.IsTransitioning.CurrentValue))
+            {
+                return UniTask.CompletedTask;
+            }
+
+            _emphasized = emphasized;
+            return SelectionRunner.Run(
+                emphasized ? _effects.Emphasize : _effects.Select, new TransitionPayload(!emphasized, emphasized), CancellationToken.None);
+        }
 
         internal void PlayDecided()
         {
@@ -66,6 +85,7 @@ namespace SampleGame.InGame.Menu
             _bindings.Dispose();
             SelectionRunner.Dispose();
             DecisionRunner.Dispose();
+            Retreating.Dispose();
             Element.RemoveFromHierarchy();
         }
 
@@ -85,6 +105,7 @@ namespace SampleGame.InGame.Menu
                 (false, false) => _effects.Deselect,
             };
             _selected = selected;
+            _emphasized = false;
             _button.EnableInClassList(SelectedClass, selected);
             SelectionRunner.Run(behavior, new TransitionPayload(!selected, selected), CancellationToken.None).Forget();
         }

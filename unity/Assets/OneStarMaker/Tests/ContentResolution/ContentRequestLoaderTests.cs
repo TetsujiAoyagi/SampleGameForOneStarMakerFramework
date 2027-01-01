@@ -263,8 +263,8 @@ namespace OneStarMaker.Tests.ContentResolution
             Assert.That(original.SceneLoads + replacement.SceneLoads, Is.Zero);
         }
 
-        // I-1 の経路 (6): directory の Scene を unload した後に同じ identity の Addressables の Scene が載ると、
-        // 表現の記録は残っている。封じていない実物の AssetManagement でも、その Scene を directory の記録で返さない。
+        // I-1 の経路 (6): directory の Scene を unload した後に、同じ identity の Addressables の Scene が載る。
+        // 封じていない実物の AssetManagement でも、前に同じ identity を directory から読んだ事を理由に、その Scene を返さない。
         [Test]
         public void AddressablesSceneWithSameIdentity_AfterDirectorySceneUnload_IsNotReturnedWithADirectoryRecord()
         {
@@ -279,7 +279,7 @@ namespace OneStarMaker.Tests.ContentResolution
                 await loader.LoadSceneAsync(new ContentRequest("Entry", ContentKind.Scene, "Full")));
             Assert.That(failure!.Code, Is.EqualTo(ContentDirectoryFailureCode.EntryAmbiguous));
 
-            // resolver を使わない content 入口も同じ（表現の記録が無い時と同じ拒否）。
+            // resolver を使わない content 入口も同じ（directory が読んだ Scene でないので拒む）。
             var direct = Assert.ThrowsAsync<ContentDirectoryException>(async () =>
                 await _assets.LoadContentSceneAsync("Entry", "Full"));
             Assert.That(direct!.Code, Is.EqualTo(ContentDirectoryFailureCode.EntryAmbiguous));

@@ -40,15 +40,35 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
 
         internal sealed class LoadedScene
         {
+            // directory から読んだ Scene だけが持つ。行を作る時に決まり、登録が外れても消さない（外れた登録は次の登録と一致しない）。
+            private readonly IContentDirectoryBackend? _sourceDirectory;
+            private readonly string? _sourceRepresentation;
+
             public LoadedScene(string identity, IBackendScene backend)
             {
                 Identity = identity;
                 Backend = backend;
             }
 
+            public LoadedScene(
+                string identity, IBackendScene backend, IContentDirectoryBackend sourceDirectory, string sourceRepresentation)
+                : this(identity, backend)
+            {
+                _sourceDirectory = sourceDirectory;
+                _sourceRepresentation = sourceRepresentation;
+            }
+
             public string Identity { get; }
             public IBackendScene Backend { get; }
             public bool IsUnloaded { get; set; }
+
+            /// <summary>
+            /// <paramref name="directory"/>（参照の同一）が <paramref name="representation"/> で読んだ Scene か。
+            /// directory から読んでいない Scene は、どの登録にも偽を返す。unload 済みかは見ない。
+            /// </summary>
+            public bool WasLoadedFrom(IContentDirectoryBackend directory, string representation)
+                => ReferenceEquals(_sourceDirectory, directory)
+                    && string.Equals(_sourceRepresentation, representation, StringComparison.Ordinal);
         }
 
         private readonly Dictionary<string, LoadedAsset> _assets = new(StringComparer.Ordinal);
@@ -224,6 +244,15 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         public void AddScene(string identity, IBackendScene backend)
         {
             _scenes[identity] = new LoadedScene(identity, backend);
+        }
+
+        /// <summary>
+        /// directory から読んだ Scene を登録する。<paramref name="directory"/> はロードを始めた登録で、完了した時に据わっている登録ではない。
+        /// </summary>
+        public void AddContentScene(
+            string identity, IBackendScene backend, IContentDirectoryBackend directory, string representation)
+        {
+            _scenes[identity] = new LoadedScene(identity, backend, directory, representation);
         }
 
         public bool TryGetScene(string identity, out LoadedScene scene) => _scenes.TryGetValue(identity, out scene!);

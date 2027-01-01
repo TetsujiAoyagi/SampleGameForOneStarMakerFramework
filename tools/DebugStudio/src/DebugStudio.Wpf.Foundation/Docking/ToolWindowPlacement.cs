@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Foundation.Docking;
 
 /// <summary>
 /// shell 上での tool window のおおまかな停泊位置。
