@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。次は発見 C）
+- status: `C`（発見 C 完了。次は判定 C）
 - branch: `claude/osm-refactor-r3-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R3）と §6
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC7 と §3 の責務マップに照合すること。その後の判定 C で、T と H に §5 の filter を 1 回ずつ流す。T は AC2 の 1 件が落ちるのが正しい結果である。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。進行役を置く時は、発見 C と判定 C を、計画にも実装にも関わっていない別々の新しい文脈に分け、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r3` で、まだ登録していない。Evidence を保存する前に start する。
+- 引継ぎ票: 次は判定 C。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、T と H に §5 の filter を 1 回ずつ流し、XML を照合して AC1〜AC7 の GO / NO-GO を決めること。T は AC2 の 1 件が落ちるのが正しい結果である。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。進行役を置く時は、発見 C と判定 C を、計画にも実装にも関わっていない別々の新しい文脈に分け、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r3` で、まだ登録していない。Evidence を保存する前に start する。
 
 ## 1. 目的と対象外
 
@@ -265,3 +265,30 @@ Phase A へ戻す条件:
 ### 動作確認
 
 対象なし（§5）。
+
+## 7. Phase C
+
+### 発見 C（2027-01-01）
+
+- 種別: 発見。GO / NO-GO は判定していない。
+- 使用した evidence bundle の取得案内・状態: 未生成。commit で固定した implementation base から H までの完全な差分を直接読んだ。
+- 読んだ物: 上の差分、台帳・Content の入口・預かった Scene の全文、`AssetManagement` の Scene のロード・unload・解放、`ContentDirectorySession` の Scene のロード・停止・close、登録と解除の製品の呼び手、§5 の表のテスト。
+- 構造適合: §3 の責務マップと一致。計画外の責務・状態・依存・公開面は無い。表に無い file は `docs/README.md` の索引 1 行だけ（Phase A の commit）。行数は §6 のとおりで、500 行・50% 増の警報に当たる既存の file は無い。§6 の B 適応（13 章の最後の文）は code と合い、条件も責務も変えない。
+- 契約との照合: N1・N2、S1〜S3、AC1〜AC6、常時契約への違反は見つからない。AC7 は差分の部分（T から H までにテストの file が無い、T に製品の file が無い）だけを確かめた。新旧の再利用の条件を場合ごとに比べ、結果が変わるのは AC2 の 1 点だけと読んだ。§5 の「これで落ちる誤り」は、どれも落ちる検査までの経路が code で読めた。
+- 現在の問いを阻害する findings: なし
+- 後続スライスへ移送する findings（どちらも、登録だけが外れて Scene が残る使い方を作るスライスの入力。製品では起きない）:
+  - L1: 登録が 1 つも無い間に、残った directory の Scene を `UnloadSceneAsync` すると、`AddressableBackend` が token を黙って無視し、実物が残ったまま unload 済みの印が付く。次の登録は同じ identity を新しく読むので、2 つの Scene が載る。base から在る挙動で、unload は対象外（§1）、誰が unload するかは §2 の「ここでは答えない問い」。次の登録から新しく読むので、N1 の違反ではない。
+  - L2: 拒む例外の文は表現の違いだけを言い、登録が違う時は原因と合わない。文は AC6 が変えないと決めている。
+- 実行したテスト: なし（Unity は起動していない）。重い検証の限定実行もなし。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
+- 判定必須のうち未実行: T と H の run の全部。
+- 未確認事項: compile とテストの合否。§6 の run の XML。filter が選ぶ既存のテストのうち §5 の表に無い物の全文。実物の `ContentDirectorySession` を 2 つ使った順（テストは代役を使う）。
+- 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。計画・実装と同じ系列なので、共通の盲点がありうる。§5.1・§6 と PR の本文にある外部レビューの結論が目に入ったが、根拠には使っていない。
+
+### 判定 C
+
+未実施
+
+### 全回帰ゲート
+
+- 状態: 流さない
