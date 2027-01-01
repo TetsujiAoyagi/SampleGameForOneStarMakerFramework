@@ -5,10 +5,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 6。A3 の統合案。外部の計画レビュー 2 巡目までを反映。**未凍結**）
-- branch: 計画の文書は B-1 と同じ [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) で develop に入れた。凍結と実装の branch は着手の時に develop から切る（PR の base は develop）
-- implementation base commit: `263f5ee1`（計画が読んだ develop）。B-1 が同じ code を変えたので、凍結の前に今の develop を取り込み直し、§1 の現況と §3 の行数を読み直す
-- implementation head commit: 未着手
+- status: `A`（revision 8。B-1 のマージの後に読み直した revision 7 へ、2 本の独立レビューの指摘を統合した A3 の案。**未凍結**）
+- branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
+- implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
+- implementation head commit: 未固定
 - A3 凍結記録: 未凍結
 - risk: `high`（公開 API、共有する記録の形式）
 - owner: root
@@ -17,7 +17,7 @@
 - harvest to: Architecture 18（検査つきの計画、環境の記録）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（2 つの checkout の実測）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner による凍結の判断。§2 の D-4 は「持つ」に決まり、§5 の実機の費用は承認済みである。凍結の前に「B-1 から引き継ぐ事」の「凍結の前に決める物」を閉じる
+  - 次の Phase・役割: owner による凍結の判断。個別に決めてもらう事は残っていない（D-4・D-5 と §5 の実機の費用は決定・承認済み）。凍結の後は Phase B
   - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B
   - 必要な権限: なし（文書のみ）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
@@ -28,7 +28,8 @@
 - **出力先の契約。** 選んだ出力先で受けるのは、単一の Full と上書きの build だけである。印は `osm-build-output.mark` で、規約の出力先は印を持たない。target の名前は公開の `BuildContentCoordinator.TargetName` で読む。利用条件と保証しない事は 18 章を正とし、本書で広げない。
 - **owner の決定（2027-01-02）。** 同時に使い始める時の保証は同じ PC の中だけとする。出力先の確認の順番が 60 秒来なければ、build を始めず、何も書かずに失敗する。別の build の `work/<target>`・`work/<target>.units` とその配下を、出力先に指定しない事を利用条件とする。
 - **test の土台。** `OneStarMaker.Tests.BuildStandalone.Editor` は `OneStarMaker.Runtime` を、取得の型のためだけに参照する。一巡の test は `BuildStandaloneOutputRouteTests` に在る。
-- **凍結の前に決める物: 終了 stall で止めた run を、判定の証拠に使うか。** B-1 では、実 build の `BuildStandaloneOutputRouteTests` を含む run が 4 本とも、XML の完成の後に Unity の終了 stall になった（含まない run は全て自然終了。原因は調べていない）。停止規則は、止めた run を判定 C の成功証拠にしないので、owner が B-1 の 1 本だけを例外として受け入れた。この例外は本書に及ばない。本書の判定必須テストは同じ class を含むので、同じ事が起きる前提で、扱いを A3 で決める。
+- **終了 stall。** B-1 では、実 build の `BuildStandaloneOutputRouteTests` を含む run が 4 本とも、XML の完成の後に Unity の終了 stall になった（含まない run は全て自然終了。原因は調べていない）。本書での扱いは §2 の D-5 に書く。
+- **B-1 から残った入力は、どれも本書で受けない。** 上位計画 §4 の B の一覧は「該当の code を次に変えるスライスが受ける」としていて、本書は workspace の配置、`UnityContentDirectoryAdapter`、出力先の順番待ちを変えない。一時の folder の片付けの失敗は、AC16 の未追跡の file の照合で見える。
 
 ## 1. 目的と対象外
 
@@ -44,7 +45,7 @@
 ただし、黙らせない事と続けさせない事は別である。script・Packages・設定が共有版と同じで、asset を 1 つも消していない人だけが使える形でも、通常の編集には価値が在る（同じ commit に居る必要は無い）。ただし script を 1 行直した人は毎回止まる。そこで食い違いを 2 つに分ける。
 
 - **違い**: 共有版と手元で何が違うかを全て挙げられる物。script・Packages・設定・Unity の版の違いと、共有版が使った asset が手元に無い事。全て挙げて既定で止め、host がその集合をそのまま認めた時だけ続ける。
-- **続けられない理由**: 何が違うかを言えない、または続けても手元の版が出ない物。閉包の記録か環境の記録が使えない事と、共有版が手元の選択を隠す事（既存の `AliasedBaseProblems`）。認める道を持たない。
+- **続けられない理由**: 何が違うかを言えない、または続けても手元の版が出ない物。共有版の閉包の記録か環境の記録が使えない事、手元の環境が取れない事（file が読めない、script の compile 中か compile に失敗している）、共有版が手元の選択を隠す事（既存の `AliasedBaseProblems`）。認める道を持たない。
 
 違いを認めて続ける時の意味は、2 種類で違う。
 
@@ -55,11 +56,12 @@
 
 - 対象外: 出力先の選択と保護（B-1）。環境の違いが影響する root の推定。登録・ロード・Play（C1・C2・D）。assembly の分割（C3）。単位に分けた共有版を base にする検査つきの計画（E の別の実証）。Windows 以外の target と複数 target。他の project への持ち込み（C3 と E。Editor 側が `OneStarMaker.Runtime` の全体を参照しているので、B の時点では他の project へ単独で持ち込めない）。手元に置かない範囲を宣言する部分 checkout（§2「ここでは答えない問い」）。`artifacts/bs2b` と `TestResults/bs3-fixture` を host の規約へ移す事。
 
-### 現況（`263f5ee1` の code と実測で確かめた事）
+### 現況（`8cb7abd1` の code と実測で確かめた事）
 
 | 事実 | 根拠 |
 |---|---|
 | 公開 API だけで、build → publish → head → 取得 → 計画 → 上書きの build まで繋がる。出力先と target の読み口は B-1 で足した | `ContentTransportPublisher.Publish`、`ContentOriginHeadWriter.Write`、`ContentAcquisition.AcquireAsync`、`ContentOverlayPlanner.Plan` |
+| 依存の file を消すと、`AssetDatabase.GetDependencies` はその path も、その先の依存も返さない。だから単独の materialize は欠けを見つけずに成功し、消した事は共有版の記録との比較でしか分からない | `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「依存の file だけが無い時の `GetDependencies`」（6000.6.9f1 の実測） |
 | 閉包の記録が在る base で、依存の file だけを手元から消し、他に編集が無いと、計画は「上書き不要」になる | `ContentOverlayPlanner.Classify` の `affected`（欠けは `unresolved` に入り、編集に数えない） |
 | 依存が 1 つでも手元に無い root は、影響があると「作り直せない root」になる。手元の閉包が揃っていても作り直さない | 同 `sourceAbsent` |
 | 共有版の記録は Unity の版を持つが、script・Packages・設定の情報を持たない。上書きの再利用の鍵も持たない | `ContentTransportManifest`、`ContentOverlayReuse`（既知の制約と明記） |
@@ -92,7 +94,7 @@
 
 | # | 主張 | 主張を崩しうる既存の経路 |
 |---|---|---|
-| I2 | 検査つきの計画は、挙げられる違いを挙げずに、上書きを作らず、「上書き不要」とも言わず、前回の上書きも返さない | (a) 閉包の記録が無い base を path の比較で続ける分岐、(b) 依存だけを消すと上書き不要になる分類、(c) 閉包に入らない入力（script・Packages・設定）、(d) それを鍵に持たない `GetReusableResult`、(e) 前の認めの使い回し、(f) 環境の記録を取った後、build が終わるまでに条件が変わる事、(g) 提供側の disk の script と、Editor が読み込み済みの assembly が違う事（compile の途中と失敗）、(h) 手元に無い asset の範囲が、違いの一覧と分類とで食い違う事 |
+| I2 | 検査つきの計画は、挙げられる違いを挙げずに、上書きを作らず、「上書き不要」とも言わず、前回の上書きも返さない | (a) 閉包の記録が無い base を path の比較で続ける分岐、(b) 依存だけを消すと上書き不要になる分類、(c) 閉包に入らない入力（script・Packages・設定）、(d) それを鍵に持たない `GetReusableResult`、(e) 前の認めの使い回し、(f) 環境の記録を取った後、build が終わるまでに条件が変わる事、(g) 提供側の disk の script と、Editor が読み込み済みの assembly が違う事（compile の途中と失敗）、(h) 手元に無い asset の範囲が、違いの一覧と分類とで食い違う事、(i) 利用側の compile の途中か失敗の間に計画・build した上書きは、古い assembly で作られたのに新しい script の hash を鍵に持ち、compile の後に同じ鍵で返る事 |
 | I3 | 今の経路の答えを変えない（OSM の Play の入口、規約の出力先の build、検査なしの計画、記録の無い旧い共有版、旧い runtime の install） | manifest に欄を足す事（上限を超えた時に閉包の記録を巻き込む事を含む）、環境を取る時の例外、`Detect`・`Classify`・`ComputeKey` に入力を足す事 |
 | I4 | 利用者の作業を変えない（source、`.meta`、`ProjectSettings`、開いている Scene の構成、公開先の既存の物） | publish の `.staging`、Unity が開いている間に書く file。build の一時の folder の片付けは B-1 が持つ |
 | I5 | 経路が、内部公開と OSM 固有の型に頼らない | 取得の型が `OneStarMaker.Runtime` に在るので、経路の test がその assembly を参照する事 |
@@ -101,8 +103,8 @@
 
 **保証しない事（18 章に明記する）**
 
-- 閉包にも環境の記録にも現れない依存。例は、importer が import の時に読む、§3 の一覧に無い種類の file。Unity の import の依存を OSM が解釈する事になるので検出しない。
-- 共有版がどの root でも使っていない asset への、手元の壊れた参照。通常の Play と同じ壊れ方をする。
+- 閉包にも環境の記録にも現れない依存。例は、importer が import の時に読む、§3 の一覧に無い種類の file と、project の file でなく `Library` や PC に残る個人の Editor の設定（texture の圧縮・最大の大きさの上書き、有効な Build Profile の選択など）と、sprite を使う root の閉包に現れない sprite atlas。Unity の import の依存を OSM が解釈する事になるので検出しない。
+- 手元の root と GUID が同じ記録の root が使っていない asset への、手元の壊れた参照（手元で足した root や、手元で足した参照の先）。通常の Play と同じ壊れ方をする。
 - 保存していない編集・設定と、`AssetDatabase.Refresh` の前の変更。提供側と利用側の両方の呼び手の前提で、利用側は D が Play の前に見る。
 - 計画を作ってから、前回の上書きを受け取るか build を始めるまでに変えた条件。今の計画の前提（計画から build が終わるまで source を変えない）と同じで、条件が変わりうる時は計画を作り直す。
 - 環境の違いを認めた時に、上書きに入らない root が手元の環境の変更を映す事（§1）と、共有版の root が手元の script で読める事。直列化の形が変わった時の振る舞いは、C2・D が実際のロードで確かめる。
@@ -126,19 +128,19 @@
 
 | # | 条件（検証する最低条件） | 合格の例 / 不合格の例 |
 |---|---|---|
-| AC3 | 検査なしの計画の分類と鍵、既存の build・publish の test の答えが変わらない（I3） | 否: 既存の鍵の値が変わる |
-| AC4 | 検査つきの計画は、閉包の記録か環境の記録が「あり」でない base（無い・未対応の版・壊れている）を、続けられない理由として返し、計画を渡さない（I2 (a)） | 否: path の比較に落ちて「編集なし」 |
-| AC5 | script・package の解決版・設定（`GraphicsSettings`・`QualitySettings` が指す `Assets/` の asset を含む）・Unity の版のどれか 1 つだけが共有版と違う時、その種類と対象（どの folder、どの package、どの file）を違いに挙げ、計画を渡さない。改行だけが違う text は違いに数えない（I2 (c)） | 合: script 1 file に 1 行足すと、その script の folder が 1 件挙がる |
-| AC6 | 手元の root に対応する記録の閉包の asset（以下「対応する記録の asset」）が手元に無い時、編集の有無に依らず、その path を違いに挙げ、計画を渡さない（I2 (b)） | 合: A・B を変えずに T だけ消すと、T が挙がる。否: 上書き不要 |
+| AC3 | 検査なしの計画の分類と鍵、既存の build・publish の test の答えが変わらない。既存の test は書き換えない（I3） | 否: 既存の鍵の値が変わる。否: 環境の記録を足したために `SourceClosurePublishTests` の期待を直す |
+| AC4 | 検査つきの計画は、閉包の記録か環境の記録が「あり」でない base（無い・未対応の版・壊れている）と、手元の環境が取れない時（file が読めない、script の compile 中か compile に失敗している）を、続けられない理由として返し、計画を渡さない。列挙した file が読めない事を「無い」と読まない（I2 (a)(i)） | 否: path の比較に落ちて「編集なし」。否: 版 2 の閉包の記録で「上書き不要」。否: 手元の環境が取れない時に「違い 0」として続ける |
+| AC5 | script・package の解決版・設定（`GraphicsSettings`・`QualitySettings` が指す `Assets/` の asset を含む）・Unity の版のどれか 1 つだけが共有版と違う時、その種類と対象（どの folder、どの package、どの file）を違いに挙げ、計画を渡さない。改行だけが違う text は違いに数えない。違いが在っても途中で止めず、ほかの種類と、手元に無い asset を全て集める（I2 (c)） | 合: script 1 file に 1 行足すと、その script の folder が 1 件挙がる |
+| AC6 | 手元の選択の root と **GUID が同じ**記録の root の閉包の asset（以下「対応する記録の asset」。logical key・表現・kind は違ってよい）が手元に無い時、編集の有無に依らず、その path を違いに挙げ、計画を渡さない（I2 (b)） | 合: A・B を変えずに T だけ消すと、T が挙がる。合: A の logical key を変えて T を消しても、T が挙がる。合: T を消して同じ path に別の画像を置いても、T が挙がる。否: 上書き不要 |
 | AC7 | 認めた欠けを編集に数えるのも、AC6 と同じ「対応する記録の asset」だけである。AC6 の違いを認めると、その asset を使っていた手元の root が上書きに入り、手元の閉包から作られる。使っていない root は入らない。**共有版にだけ在る root は、認めた欠けを理由に「作り直せない root」にしない。** 同じ asset を手元の root と共有していても同じである。だから、消した asset を認めた事だけを理由に、別に `Acknowledge` を求める事は無い。通常の編集が共有版にだけ在る root に当たる時は、今までどおり作り直せない root になる（S3） | 合: A・B が上書きに入り、C は入らない。共有版にだけ在る D も T を使う時、T を認めるだけで A・B を build でき、D は作り直せない一覧に出ない。否: A・B が作り直せない root になる。否: 共有版が足した root D とその material が手元に無いだけで、`Acknowledge` を求める |
-| AC8 | 認めは、今回挙がった違いの集合（種類・対象・両側の hash）と完全に一致する時だけ効く。足りない・余る・hash の古い集合では、今回の違いの全てを挙げて計画を渡さない（I2 (e)） | 合: 認めた後に同じ script をもう一度変えると、また止まる。否: 種類だけの指定や真偽値で全部を認める |
+| AC8 | 認めは、今回挙がった違いの集合（種類・対象・両側の hash）と完全に一致する時だけ効く。足りない・余る・hash の古い集合では、今回の違いの全てを挙げて計画を渡さない。今回の違いが 0 件なら、認める物が無いので `accepted` を見ずに計画を渡す（I2 (e)） | 合: 認めた後に同じ script をもう一度変えると、また止まる。否: 種類だけの指定や真偽値で全部を認める。否: 前回認めた script を元へ戻した host が、理由も違いも無いまま計画を受け取れない |
 | AC9 | 検査つきの計画の鍵は、今の鍵の入力に、検査つきである印と、認めた違いを足した物である。検査なしで作った上書きを受け取らない。認めた後に条件が変わり、改めて認めた計画は、前の上書きを受け取らない（I2 (d)） | 否: script を変えて認め直しても、前回の上書きを返す |
 | AC10 | 環境の違いだけを認めた計画の分類は、違いが無い時と同じになる。環境の違いを除いた通常の分類で上書き不要なら、上書き 0 件だが、認めた違いを公開の欄に持つ。手元で足した root や logical key を変えた root は、asset の編集が無くても、今までどおり上書きに入る。host はその欄が空でない事で、共有版と手元の環境が違うまま使う事を知れる。上書きを build した時は、同じ内容が preflight の記録にも残る。続けて `Acknowledge` をしても消えない（S3） | 合: root の選択と asset が同じで script だけを変えると、認める前は止まり、認めた後は上書き 0 件で違い 1 件が残る。否: 「上書き不要」とだけ答え、違いが消える |
 | AC11 | base が手元の選択を隠す組（既存の `AliasedBaseProblems` の 2 つ目）は、続けられない理由になる。base の宣言の名前が利用側と違う事だけでは止めない（SU-1 の結論） | 合: 名前が違う base で、host が既存の `baseDeclarationName` で名前を明示すると上書きの build が通る |
 | AC12 | 欠けの記録を持つ snapshot（部分 checkout の materialize の結果）を検査つきの計画に渡すと、例外になる | 否: 説明の無い欠けのまま分類する |
-| AC13 | 環境を build の前後で取る。Full の build は、前後が違う時・取れない時・script の compile 中か compile に失敗している時、環境の記録を publish に渡さず（その共有版は AC4 で止まる）、理由を outcome に残し、publish が警告に出す。Full の build 自体の成否は変えない。検査つきの計画の上書きの build は、計画の時と build の後の環境が違えば失敗する（I2 (f)(g)、I3） | 否: 長い path の file が 1 つ読めないだけで、Full の build が例外で終わる |
+| AC13 | 環境を build の前後で取る。Full の build は、前後が違う時・取れない時・script の compile 中か compile に失敗している時、環境の記録を publish に渡さず（その共有版は AC4 で止まる）、理由を outcome に残し、publish が警告に出す。build の時と publish の時で Unity の版が違う時も、同じに扱う。Full の build 自体の成否は変えない。検査つきの計画の上書きの build は、build の後に環境が取れない時と、**計画が持つ値**と違う時に、`EnvironmentChangedDuringBuild` で失敗する（I2 (f)(g)(i)、I3） | 否: 長い path の file が 1 つ読めないだけで、Full の build が例外で終わる。否: 計画の後に設定を変えて build すると、build の直前の値と比べて成功する |
 | AC14 | 環境の記録を足した manifest を、今の install と再検証がそのまま受け付ける。欄の無い manifest は「記録なし」と読む。manifest が上限を超える時は、環境の記録だけを先に落とし、まだ超える時に今の規則で閉包の記録を落とす（I3） | 否: 環境の記録を足したために、今は載る閉包の記録が消える |
-| AC15 | 内部公開を受けない test assembly が、B-1 で選べるようになった出力先で、Full build → publish → head → 取得 → 検査つきの計画 → 上書きの build → 同じ編集の 2 回目（build 0）を通す。`.meta` だけの編集で上書きが作られる。T を消すと T が違いに挙がり（段 1）、認めると A・B が作り直される（段 2）（`GetDependencies` が消えた texture を返さない事を、実機の前に確かめる）。test が使う OSM の namespace は `OneStarMaker.Build.Selection`・`OneStarMaker.Editor.Build.Materialization`・`OneStarMaker.Editor.Build.Content`・`OneStarMaker.Runtime.BuildContent` とその `Distribution` だけで、target の名前を文字列で書かない（S1、S2、I5） | 否: `SceneResourceMap` か AssetManagement の型を使う |
+| AC15 | 内部公開を受けない test assembly が、B-1 で選べるようになった出力先で、Full build → publish → head → 取得 → 検査つきの計画 → 上書きの build → 同じ編集の 2 回目（build 0）を通す。`.meta` だけの編集で上書きが作られる。T を消すと T が違いに挙がり（段 1）、認めると A・B が作り直される（段 2）。test が使う OSM の namespace は `OneStarMaker.Build.Selection`・`OneStarMaker.Editor.Build.Materialization`・`OneStarMaker.Editor.Build.Content`・`OneStarMaker.Runtime.BuildContent` とその `Distribution` だけで、target の名前を文字列で書かない（S1、S2、I5） | 否: `SceneResourceMap` か AssetManagement の型を使う |
 | AC16 | 実機の 2 つの checkout（提供・利用）で、§5 の case の期待どおりになる。各 case で、**Harness が checkout を戻す前**の tracked の file・index・未追跡の file が、case が当てた patch の他に変わっていない（S4、I4） | 否: 変更の無い利用側で違いが 1 件でも出る。否: Unity が余分な `.meta` を 1 件残したのに、戻した後の状態だけを見て合格にする |
 
 - ここでは答えない問いと所有する後続:
@@ -149,16 +151,22 @@
   - `Editor/Play` と `Runtime` の 4 file に残る target の名前の直書き（C3）。
   - 他の project で Editor 側を Unity にコンパイルさせる確認（C3 の最初の作業）。Bagel Game の移行の先行（上位計画 §2 の E の手順 1 で、BuildSystem を使わないので B を待たない）。
 - スライス分割の判断: 工程 B を B-1（出力先の保護）と B-2 に分けた。B-2 の 2 つの段は、別のスライスに**しない**。同じ型・計画器・鍵を触り、分けると同じ file のレビューと実機の一巡が 2 回要る。公開 API の形（`accepted` の引数と `Differences`）は最初に決め、実装と判定だけを段に分ける。
-- 判定定義: 判定 C は 1 回で、段ごとに GO / NO-GO を書く。段の GO は、その段の受け入れ条件が全て成立し、§5 のその段の patch が全て名指しの test を赤にした時。スライスの GO は両方の段の GO である。段 1 だけが GO で、段 2 を短く直せない時は、段 2 を別のスライスへ移し、`accepted` を外した head を段 1 だけで終えてよい。この時も、段 1 の受け入れ条件（AC15・AC16 の認める前までを含む）と P1・P2・P7・P9 は判定の対象に残す。限定 run に加えて、外した差分が届く証拠と、まだ取れていない証拠だけを、最終の head で取り直す（計画器が変わるので、実機の `script-only`・`delete` の認める前は届く側に入る）。
+- 判定定義: 判定 C は 1 回で、段ごとに GO / NO-GO を書く。段の GO は、その段の受け入れ条件が全て成立し、§5 のその段の patch が全て名指しの test を赤にした時。スライスの GO は両方の段の GO である。段 1 だけが GO で、段 2 を短く直せない時は、段 2 を別のスライスへ移し、`accepted` を外した head を段 1 だけで終えてよい。この時も、段 1 の受け入れ条件（AC15・AC16 の認める前までを含む）と P1・P2・P7・P9・P11〜P13 は判定の対象に残す。限定 run に加えて、外した差分が届く証拠と、まだ取れていない証拠だけを、最終の head で取り直す（計画器が変わるので、実機の `script-only`・`delete` の認める前は届く側に入る）。
 - 停止規則: 進める最低条件を満たし、問いに致命的な反証が無ければ GO で終わる。
 - A3 後の例外承認: なし
 - 決定記録:
+  - **D-5（2027-01-02、owner。主担当の会話で「b-1の証拠は採用で stall起きても証拠は採用です」）: 既知の終了 stall で止めた run も、判定 C の証拠に採用する。** B-1 の証拠の採用もここで改めて確認された。本書では、限定 run・patch の run・AC16 の case の全てに当てる。stall を理由に取り直さない。
+    - 条件は、[PR #431](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/431) が `tools/Harness/README.md` に置く「止めた run を証拠に使う条件」の全部とする。#431 がマージされていなくても、本書には同じ条件を当てる。test の失敗、XML の未完成、別の理由で止めた run は、今までどおり不成立とする。
+    - AC16 の case は見張りを通らず、driver が `run-tests.ps1` を直接起こす。見張りの summary の代わりに、note へ次を書く: XML の完成を確かめた時刻、止めた時刻と PID、CIM で process が居なくなった事、止めた後に `run-tests.ps1` の pwsh が終わった事。基盤の記録の `stepIsCurrent` と `terminationConfirmed` が真である事も要る。
+    - 止めた run が示すのは、test の結果と、止めた時点までの file の状態である。Unity が終了の時に書く file は示さない。自然終了した case が 1 件も無ければ、AC16 の I4 の主張を「Unity が生きている間」に限ると判定の記録に書き、18 章へ移す時も同じ範囲で書く。
+  - 2 種類の `NotInBase` の扱い（担当。上位計画 §3・§4 が凍結の前に決めるとした物）: 作り直せない理由の `NotInBase` は、手元に欠けが在る root か、閉包の記録の無い base でしか出ない。検査つきの計画は、前者を AC12 の例外、後者を AC4 の理由で先に止めるので、この理由には届かない。上書きに入れた root の `NotInBase`（手元で足した root）は拒まず、今までどおり上書きに入れる（AC10）。完全な checkout では、足した root は手元の版で作れるからである。
+  - 手元の環境が取れない時の扱い（担当、revision 7）: revision 6 は共有版の側の記録の欠けだけを決めていて、手元の側が抜けていた。環境を取る関数は 1 つにし、値か、取れない理由のどちらかを返す。Full の build は記録なし、検査つきの計画は続けられない理由、検査つきの上書きの build は失敗と読む。
   - D-4（2027-01-01、owner。主担当の会話で「持つ、で」）: 共有版と違う手元で、挙がった違いを利用側が認めて続ける道（段 2）を**持つ**。上位計画 §2 の「不一致は理由を出して中止する」は、「既定で中止し、認めた時だけ続ける」になる。script を直している人と、共有版より進んだ・遅れた checkout も使える。保証するのは、違いが全て挙がって記録される事、消した asset を使っていた root が手元の版になる事、古い上書きを返さない事まで。**環境の変更が、上書きに入らない root に反映される事と、取得していないだけの asset を認めた時の内容は保証しない。** 本書は初めからこの案で書いてあるので、受け入れ条件・責務・test は変わらない。
 - 本文へ転記した実装制約: Game → Framework。`UnityEditor` を Runtime に入れない。Unity 側の C# は `#nullable enable`、`record` を使わない。path は `tools/path-budget.json` に従う。製品の asmdef の参照を足さない。test で `Task.Delay` / `Thread.Sleep` を使わない。
 
 ### 未決事項
 
-凍結の前に決める物は、§0 の「B-1 から引き継ぐ事」に在る 1 件（終了 stall で止めた run の扱い）だけである。D の番号は初稿のまま。初稿の D-1（部分 checkout）・D-2（Bagel Game の移行）・D-3（閉包に現れない入力）は、担当が上のとおり決めた。D-4 は owner が決めた（決定記録）。
+なし。初稿の D-1（部分 checkout）・D-2（Bagel Game の移行）・D-3（閉包に現れない入力）は担当が上のとおり決め、D-4 と D-5 は owner が決めた（決定記録）。D の番号は初稿のまま。
 
 ## 3. 責務マップ
 
@@ -166,28 +174,33 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 
 | file | 責務と変更理由 | 所有・寿命 / 依存 / 公開面 | test の境界 |
 |---|---|---|---|
-| `Editor/Build/Content/BuildContentCoordinator.cs`（B-1 の後 347 → 約 372） | 環境を build の前後で取り、AC13 を決める | 変えない | 既存の Full の test と同じ偽 adapter |
-| 新規 `Editor/Build/Content/BuildEnvironmentRecord.cs`（0 → 約 190） | project の file から環境の組を作り、共有版の記録と比べて違いを返す | 状態なし。internal。入力は project の root の path と、GUID から閉包の path を引く関数（`GraphicsSettings`・`QualitySettings` の先だけに使う）で、Unity の API を使わない | 一時 folder の木で検証できる |
+| `Editor/Build/Content/BuildContentCoordinator.cs`（347 → 約 375） | 環境を build の前後で取り、AC13 を決める。取るのは、出力先の順番待ちの外である（冷えた状態の約 8 秒の間、他の build を待たせない） | internal の constructor に、環境を取る関数を省略可の引数で足す。**省略した時は環境を取らない**（記録なし・理由なし・警告なし）。公開の constructor だけが下の `UnityBuildEnvironment` を渡す。だから偽 adapter の既存の test は、答えも所要も変わらず、実 project の中身にも依らない | 既存の Full の test と同じ偽 adapter に、環境を取る関数の偽物を渡す |
+| 新規 `Editor/Build/Content/BuildEnvironmentRecord.cs`（0 → 約 220） | project の file から環境の組を作り、共有版の記録を読み、比べて違いを返す。取れるかの判断（compile の途中・失敗、読めない file、text でない設定の file）も、閉包を `Assets/` の下に絞る事も、ここが持つ | 状態なし。internal。入力は project の root の path、Unity の版、compile の途中か・失敗しているかの 2 つの真偽の値、GUID から閉包の path を引く関数（`GraphicsSettings`・`QualitySettings` の先だけに使う）で、Unity の API を使わない。file の hash に `ContentSourceHashes.Sha256File` を使わない（開けない長い path を「無い」と読む） | 一時 folder の木で検証できる |
+| 新規 `Editor/Build/Content/UnityBuildEnvironment.cs`（0 → 約 40） | 上の入力を Editor から集めて渡すだけ。分岐を持たない | 状態なし。internal。Editor の main thread。公開の coordinator と公開の `PlanChecked` が渡す口 | 閉包の配線は、実 Editor で読むだけの test。compile の状態を渡す 2 行は、判定 C が読んで確かめる（§5） |
 | 新規 `Editor/Build/Content/ContentOverlayCheckedPlan.cs`（0 → 約 150） | 検査つきの計画の結果: `Blockers`（続けられない理由の文）、`Differences`、渡せる時だけ値の在る `Plan`。違いの型 `ContentOverlayDifference`（種類・対象・両側の hash。値で等しさを決める。host が前回の集合を保存して渡せるよう、constructor も公開）と種類の enum | 不変の値。公開 | 偽の手元（`OverlayPlanWorld`）と一時 folder |
-| `Editor/Build/Content/ContentOverlayPlanner.cs`（395 → 約 455） | 公開の入口 `PlanChecked(baseInstall, plan, snapshot, overlayContentSet, artifactsRoot, declaration, accepted)`。記録を確かめ、違いを集め、今の芯に「手元に無い asset を削除と読む」指定を渡して分類し、`accepted` と一致した時だけ計画を入れて返す。手元の選択に無い root の分類（`NotInLocalSelection`）では、`Removed` を編集に数えない（AC7）。警報（500 行）の手前なので、違いの収集と比較は上の 2 file に置く | 変えない。今の 2 つの公開の `Plan` は指定なしで同じ芯を呼び、答えが変わらない | 既存 + 新規 |
+| `Editor/Build/Content/ContentOverlayPlanner.cs`（395 → 約 460） | 公開の入口 `PlanChecked(baseInstall, plan, snapshot, overlayContentSet, artifactsRoot, declaration, accepted)`。記録を確かめ、違いを集め、今の芯に「手元に無い asset を削除と読む」指定を渡して分類し、`accepted` と一致した時だけ計画を入れて返す。手元の選択に無い root の分類（`NotInLocalSelection`）では、`Removed` を編集に数えない（AC7）。今の `AliasedBaseProblems` は、記録が使えない事と、手元の選択を隠す組の 2 種類を 1 つの列で返す。隠す組の判定を internal の関数に分け、検査つきの計画はそれだけを呼ぶ（AC11）。環境を取る関数と手元の読み口を受ける internal の overload を、今の `Plan` と同じ形で置く。警報（500 行）の手前なので、違いの収集と比較は上の 2 file に置く | 変えない。今の 2 つの公開の `Plan` は指定なしで同じ芯を呼び、答えが変わらない | 既存 + 新規 |
 | `Editor/Build/Content/ContentOverlayEditDetection.cs`（100 → 約 112） | 指定の在る時だけ、手元に無い「対応する記録の asset」を `unresolved` でなく編集の種類 `Removed` に数える | 変えない | 既存 + 新規 |
+| `Editor/Build/Content/ContentOverlayLocalSource.cs`（87 → 約 95） | 検査つきの計画に渡す時だけ、GUID の引いた path が今もその GUID の物かを `AssetPathToGUID` で確かめ、違えば「手元に無い」と答える。違いの収集と分類が同じ読み口を使うので、食い違わない（I2 (h)） | 変えない。検査なしの計画には今の読み方を渡す | 実 AssetDatabase で、build なし |
+| `Editor/Build/Content/BuildContentProjection.cs`（177 → 約 180） | 公開の enum `BuildContentIssueCode` の末尾に `EnvironmentChangedDuringBuild` を足す。環境が取れない時も同じ code で、文に理由を書く | 公開の追加 | AC13 の test が code まで見る |
 | `Editor/Build/Content/ContentOverlayPlan.cs`（327 → 約 350） | 編集の種類 `Removed`（enum の末尾。検査つきの計画だけが返す）、公開の欄 `AcceptedDifferences`（既定は空）、build の後に比べる環境の値（internal）。2 つとも、計画を複写する既存の 2 つの constructor で引き継ぐ。`Acknowledge` と状態の enum は変えない | 変えない | 既存 |
-| `Editor/Build/Content/ContentOverlayReuse.cs`（184 → 約 195） | 検査つきの時だけ、鍵に印と認めた違いの行を足す。`KeyVersion` は上げない | 変えない | 既存の鍵の test + 新規 |
+| `Editor/Build/Content/ContentOverlayReuse.cs`（189 → 約 200） | 検査つきの時だけ、鍵に印と認めた違いの行を足す。`KeyVersion` は上げない | 変えない | 既存の鍵の test + 新規 |
 | `Editor/Build/Content/BuildContentReport.cs`（481 → 約 498） | 上書きの preflight に認めた違いの欄、outcome に環境の記録と、記録できなかった理由の欄を足す（どちらも後方互換の追加）。500 行を超えるなら、DTO を別 file へ出す事を Phase B が決めてよい | 変えない | 既存 |
-| `Editor/Build/Content/ContentPublishReports.cs`（69 → 約 72）、`ContentTransportPublisher.cs`（222 → 約 240） | outcome の環境の記録を manifest に写す。単位の publish は渡さない（版 0）。上限を超えた時は AC14 の順に落とす。記録できなかった理由を警告に出す | 変えない | 既存の publish の test に足す |
+| `Editor/Build/Content/ContentPublishReports.cs`（69 → 約 72）、`ContentTransportPublisher.cs`（222 → 約 240） | outcome の環境の記録を manifest に写す。`StageDirectory` には既定が「記録なし」の引数で渡し、単位の publish（`ContentUnitPublisher`）は変えない（版 0）。書いた記録は、索引と閉包の記録と同じく、読み口で読み直して確かめる。上限を超えた時は AC14 の順に落とす。記録できなかった理由を警告に出す。outcome が持つ build の時の Unity の版が、publish の時と違えば、記録を渡さない | 変えない | 既存の publish の test に足す |
 | `Runtime/BuildContent/Distribution/ContentTransportManifest.cs`（236 → 約 258） | 任意の欄 `environment`（版と、種類・名前・SHA-256 の組の列）。版 0 は記録なし。install と再検証は見ない | DTO | 既存の検査の test |
 | `Tests/Editor/BuildStandalone/` | 検査つきの計画を公開 API だけで通す test と、実機の case。参照と comment は B-1 が直した物を使う | test 専用 | — |
-| 新規 `Tests/Editor/BuildStandalone/Fixture/`（material A・B・C、texture T と `.meta`） | 2 つの checkout で同じ bytes と GUID にするための fixture。A・B は T を参照し、C は参照しない。Unity の API で作る asset は作るたびに bytes が変わるので commit する | test 専用。root の GUID は test が定数で持つ | — |
+| 新規 `Tests/Editor/BuildStandalone/Fixture/`（material A・B・C、texture T と `.meta`） | 2 つの checkout で同じ bytes と GUID にするための fixture。A・B は T を参照し、C は参照しない。Unity の API で作る asset は作るたびに bytes が変わるので commit する。material は今の Editor と URP で保存した物にする（古い版だと import の時に書き直される） | test 専用。root の GUID は test が定数で持つ。**使うのは実機の case だけ**で、書き換えは driver の patch だけが行う。AC15 の test は、今の `BuildStandaloneOutputRouteTests` と同じく一時の folder に自分で asset を作る（途中で止まっても利用者の file に差分を残さない） | — |
+| 新規 `Tests/Editor/BuildStandalone/Patches/`（edit・script-only・delete の 3 つ）と、repo 直下の `.gitattributes`（1 行） | 実機の case の patch。`.meta` は LF で checkout されるので、patch も `text eol=lf` にしないと当たらない | test 専用 | — |
 | 新規 `tools/standalone-b-shared-base.ps1`（0 → 約 130） | 実機の driver。`tools/s44b1-content-units.ps1` と同じ形で、case の列・test の名前・patch・証拠だけを持つ | Harness の scenario の基盤 | — |
 
-**検査つきの計画の 1 回の流れ。** (1) snapshot に欠けの記録が在れば例外。(2) base の manifest を今と同じ規則で照合し、閉包と環境の記録が「あり」でなければ、理由を返して終わる。(3) 環境・Unity の版・手元に無い asset の違いを集める。(4) (3) で挙げた asset の集合をそのまま `Removed` と読んで分類し（手元の選択に無い root を調べる段では、`Removed` を除いて当てる）、隠す組が在れば理由に足す。(5) 理由が 0 件で、違いの集合が `accepted` と一致した時だけ、認めた違いを持つ計画を入れる。host は、前回認めた集合を最初から渡してよい（同じなら 1 回で済み、変わっていれば今回の違いが返る）。
+**検査つきの計画の 1 回の流れ。** (1) snapshot に欠けの記録が在れば例外。(2) base の manifest を今と同じ規則で照合し、閉包と環境の記録が「あり」でなければ、理由を返して終わる。(3) 手元の環境を取る。取れなければ、理由を返して終わる。環境・Unity の版・手元に無い asset の違いを、途中で止めずに全部集める。(4) (3) で挙げた asset の集合をそのまま `Removed` と読んで分類し（手元の選択に無い root を調べる段では、`Removed` を除いて当てる。logical key を変えた root は元から上書きに入るので、その root だけが使っていた `Removed` は、どの root にも当たらない編集として残ってよい）、隠す組が在れば理由に足す。(5) 理由が 0 件で、違いが 0 件か、違いの集合が `accepted` と一致した時だけ、認めた違いを持つ計画を入れる。host は、前回認めた集合を最初から渡してよい（同じなら 1 回で済み、変わっていれば今回の違いが返る）。
 
 **環境の記録の中身。** 提供側も利用側も同じ規則で project の file から作る。
 
 - `script`: `Assets/` の下の `.cs`・`.dll`・`.asmdef`・`.asmref`・`.rsp` と、shader の include（`.hlsl`・`.cginc`・`.hlslinc`・`.glslinc`）と、それぞれの `.meta`。最寄りの `.asmdef`・`.asmref` の在る folder ごとに 1 組（無ければ `Assets`）。file ごとにしないのは、manifest に約 2,700 行が増え、上限（4 MiB。SampleGame の全体で今 1.03 MB）に近づくからである。shader の include は、`GetDependencies` が返すかを確かめていない。返すなら編集と違いの両方に出るだけで、黙りはしない。
-- `package`: `Packages/packages-lock.json` の package ごとの版・出所・hash。埋め込みと local の package は中身の file も含める。記録に残すのは名前と hash だけで、local package の絶対 path は残さない。`Packages/manifest.json` は 1 組。
-- `setting`: `ProjectSettings/` の下の file ごとに 1 組（`ProjectVersion.txt` は除く。Unity の版は manifest の `unityVersion` と比べる）。`GraphicsSettings.asset`・`QualitySettings.asset` が指す `Assets/` の asset は、指された asset ごとに、その閉包の file と `.meta` で 1 組。`EditorBuildSettings.asset` などほかの file の先は、Scene の全体を設定に数えてしまうので辿らない。
+- `package`: `Packages/packages-lock.json` の package ごとの版・出所・hash。埋め込みと local の folder の package は中身の file を、local の archive（`local-tarball`）はその file を hash に含める。この 3 つでは、lock file の `file:` の path を hash の入力から外す（置き場の違いだけで別の値にしない）。記録に残すのは名前と hash だけで、local package の絶対 path は残さない。`Packages/manifest.json` は 1 組。
+- `setting`: `ProjectSettings/` の下の file ごとに 1 組（`ProjectVersion.txt` は除く。Unity の版は manifest の `unityVersion` と比べる）。`GraphicsSettings.asset`・`QualitySettings.asset` が指す `Assets/` の asset は、指された asset ごとに、その閉包の file と `.meta` で 1 組。閉包は大半が `Packages/` の path なので、読むのは `Assets/` の下だけにする（残りは `package` の組が持つ）。`Assets/` の下が読めない時は、飛ばさず「取れない」にする。この 2 つの設定の file が text（`%YAML`）でない時も、先を辿れないので「取れない」にする。`EditorBuildSettings.asset` などほかの file の先は、Scene の全体を設定に数えてしまうので辿らない。
 - text の file（NUL を含まない）は改行を LF に揃えてから hash する。content の source（`sourceFiles`）の比べ方は今の bytes のままで、変えない。
+- Unity が import しない名前（`.` で始まるか `~` で終わる folder と file）は、`Assets/` でも package でも数えない。`.git` などで、同じ commit でも毎回違いになるのを避ける。
 - 記録を作るのは、上書きでない・単位に分けない Full の build だけである。Incremental の build は記録も hash もしないので、OSM の Play の入口が毎回通る build の所要は変わらない。
 
 比較を「build の結果を変える変更だけ」に狭めない。importer・postprocessor・build の callback を含む script のうち、どれが効くかを OSM は言えず、同じだと示せない物を「同じ」と答えるのは黙る道を 1 本足す事になる。狭めるのは、自分の project を知っている host の方針にする。
@@ -205,49 +218,53 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 
 | 受け入れ条件 | test |
 |---|---|
-| AC3〜AC6、AC9 の印、AC11、AC12（段 1） | `ContentOverlayCheckedPlanTests`（`OneStarMaker.Tests.Editor`）: `NoClosureRecord_Blocks`、`NoEnvironmentRecord_Blocks`、`ScriptChanged_IsListedAndStops`、`PackageVersionChanged_IsListedAndStops`、`SettingChanged_IsListedAndStops`、`UnityVersionChanged_IsListedAndStops`、`DeletedDependencyWithoutEdits_IsListedAndStops`、`RootOnlyInBaseWithMissingAssets_IsNotReported`、`UncheckedOverlay_IsNotReusedByCheckedPlan`、`UncheckedPlan_KeyIsUnchanged`（`ComputeKey` に Unity の版を固定値で渡し、変更前の鍵の値を定数で持つ）、`BaseHidingLocalSelection_Blocks`、`DifferentDeclarationNameAlone_DoesNotStop`、`SnapshotWithAbsences_Throws` |
-| AC7〜AC10（段 2） | `ContentOverlayAcceptedDifferenceTests`（同）: `AcceptedDeletion_RebuildsOnlyRootsThatUsedIt`、`AcceptedDeletionSharedWithBaseOnlyRoot_NeedsNoAcknowledge`（A・B と共有版だけの D が T を使う。同じ配置で T を編集しただけなら D が作り直せない一覧に出る事も見る）、`Accept_RequiresExactSet`、`Acknowledge_KeepsAcceptedDifferencesAndEnvironment`、`AcceptedScriptAlone_NeedsNoOverlayButKeepsDifference`（認める前に止まる事も見る）、`AcceptedScriptWithAssetEdit_PlansAsIfEqualAndIsRecorded`、`AcceptedThenChangedAgain_DoesNotReusePrevious` |
-| AC5 の比較、AC13、AC14（段 1） | `BuildEnvironmentRecordTests`（同）: `Groups_FollowNearestAsmdef`、`EveryCollectedKind_ChangesItsGroup`（拡張子と `.meta` ごとの TestCase）、`PipelineAssetInAssets_IsASetting`、`LineEndingOnly_IsEqual`、`AddedAndRemovedGroups_AreDifferences`、`LocalPackageContent_IsCompared`、`FullBuild_EnvironmentChangedDuringBuild_PublishesWithoutRecord`、`FullBuild_EnvironmentUnreadable_StillSucceeds`、`FullBuild_WhileScriptsAreNotCompiled_HasNoRecord`、`OversizedManifest_DropsEnvironmentBeforeClosure`、`CheckedOverlayBuild_EnvironmentChangedDuringBuild_Fails`、`Manifest_WithRecord_Installs`、`Manifest_WithoutRecord_ReadsAsMissing` |
+| AC3〜AC6、AC9 の印、AC11、AC12（段 1） | `ContentOverlayCheckedPlanTests`（`OneStarMaker.Tests.Editor`）: `NoClosureRecord_Blocks` と `NoEnvironmentRecord_Blocks`（どちらも「無い・版 2・壊れている」の TestCase で、理由が 1 件である事まで見る）、`LocalEnvironmentUnavailable_Blocks`、`ScriptChanged_IsListedAndStops`、`PackageVersionChanged_IsListedAndStops`、`SettingChanged_IsListedAndStops`、`UnityVersionChanged_IsListedAndStops`、`DeletedDependency_IsListedAndStops`（編集なし・A の編集ありの TestCase）、`RenamedRootWithMissingDependency_IsListedAndStops`（logical key・表現の TestCase）、`ReplacedAsset_IsNotResolved`（実 AssetDatabase。同じ path に別の asset を置く）、`RootOnlyInBaseWithMissingAssets_IsNotReported`、`UncheckedOverlay_IsNotReusedByCheckedPlan`（検査なしの計画には返る事も見る）、`UncheckedPlan_KeyIsUnchanged`（`ComputeKey` に Unity の版を固定値で渡し、変更前の鍵の値を定数で持つ）、`BaseHidingLocalSelection_Blocks`、`DifferentDeclarationNameAlone_DoesNotStop`、`SnapshotWithAbsences_Throws` |
+| AC7〜AC10（段 2） | `ContentOverlayAcceptedDifferenceTests`（同）: `AcceptedDeletion_RebuildsOnlyRootsThatUsedIt`、`AcceptedDeletionSharedWithBaseOnlyRoot_NeedsNoAcknowledge`（A・B と共有版だけの D が T を使う。同じ配置で T を編集しただけなら D が作り直せない一覧に出る事も見る）、`Accept_RequiresExactSet`（script・package・T の欠けが同時の世界で、3 件が全部挙がる事を先に見る。部分集合・余る集合・hash だけ古い集合を拒む）、`AcceptedSetWithNoDifference_ReturnsPlan`、`Acknowledge_KeepsAcceptedDifferencesAndEnvironment`（環境を変えて build すると失敗する事まで見る）、`AcceptedScriptAlone_NeedsNoOverlayButKeepsDifference`（認める前に止まる事も見る）、`AcceptedScriptWithAssetEdit_PlansAsIfEqualAndIsRecorded`、`AcceptedThenChangedAgain_DoesNotReusePrevious`（同じ認めの計画は前回を受け取る事を先に見る） |
+| AC5 の比較、AC13、AC14（段 1） | `BuildEnvironmentRecordTests`（同）: `Groups_FollowNearestAsmdef`、`EveryCollectedKind_ChangesItsGroup`（拡張子と `.meta` ごとの TestCase）、`PipelineAssetInAssets_IsASetting`、`LineEndingOnly_IsEqual`、`AddedAndRemovedGroups_AreDifferences`、`LocalPackageContent_IsCompared`（folder と archive）、`IgnoredNames_AreNotCounted`、`CompilingOrFailed_IsUnavailable`（途中・失敗の TestCase）、`UnreadableFile_IsUnavailable`（`FileShare.None` で開いたまま取る）、`PackagePathsInPipelineClosure_AreSkipped`、`BinarySettings_IsUnavailable`、`UnityEnvironment_FollowsPipelineAssetsOfThisProject`（実 Editor で読むだけ。test が自分で引いた閉包を渡した結果と、設定の組が一致する。閉包が 2 file 以上の asset が在る事も見る）、`FullBuild_EnvironmentChangedDuringBuild_PublishesWithoutRecord`、`FullBuild_EnvironmentUnreadable_StillSucceeds`、`FullBuild_WhileScriptsAreNotCompiled_HasNoRecord`、`OversizedManifest_DropsEnvironmentBeforeClosure`、`Publish_ByAnotherUnityVersion_DropsRecord`、`CheckedOverlayBuild_EnvironmentDiffersFromPlan_Fails`（計画の後ずっと別の値・build の間だけ変わる、の TestCase。code まで見る）、`CheckedOverlayBuild_EnvironmentUnavailableAfterBuild_Fails`（同）、`Manifest_WithRecord_Installs`、`Manifest_WithoutRecord_ReadsAsMissing` |
 | AC15 | `BuildStandaloneSharedBaseTests`（`OneStarMaker.Tests.BuildStandalone.Editor`、実 AssetDatabase と実 build）: `SharedBase_BuildPublishAcquirePlanOverlayAndReuse`、`MetaOnlyEdit_BuildsOverlay`（段 1）、`DeletedTexture_IsListedThenRebuilt`（段 2） |
 
 - 差し戻し中の起点 `-Filter`: `ContentOverlayCheckedPlanTests|ContentOverlayAcceptedDifferenceTests|BuildEnvironmentRecordTests|BuildStandaloneSharedBaseTests`
-- 判定必須テスト: 起点の 4 class に、変えた code を通る既存の class（`BuildStandalonePathTests|BuildStandaloneOutputRouteTests|BuildOutputRootTests|ContentOverlayPlannerTests|ContentUnitOverlayPlannerTests|ContentOverlayBuildAndReuseTests|BuildContentFullModeTests|BuildContentReportTests|BuildContentUnitsTests|ContentUnitReleaseTests|SourceClosurePublishTests|ContentPublishConditionTests|ContentPurposeIndexPublishTests|PublishedOriginAcquireIntegrationTests|OverlayFromLocalEditsIntegrationTests|PlayEntryOverlayTests`）を足した 1 run。下の patch の run。AC16 の実機。class ごとの件数を XML で確かめ、0 件の class が在れば判定に使わない。
+- 判定必須テスト: 次の 1 本の限定 run、下の patch の run、AC16 の実機。class ごとの件数を XML で確かめ、0 件の class が在れば判定に使わない。終了 stall で止めた run の扱いは D-5。
+  - 限定 run: `ContentOverlayCheckedPlanTests|ContentOverlayAcceptedDifferenceTests|BuildEnvironmentRecordTests|BuildStandalonePathTests|BuildOutputRootTests|ContentOverlayPlannerTests|ContentUnitOverlayPlannerTests|ContentOverlayBuildAndReuseTests|BuildContentFullModeTests|BuildContentReportTests|BuildContentUnitsTests|ContentUnitReleaseTests|SourceClosurePublishTests|ContentPublishConditionTests|ContentPurposeIndexPublishTests|PlayEntryOverlayTests|BuildStandaloneSharedBaseTests|BuildStandaloneOutputRouteTests|PublishedOriginAcquireIntegrationTests|OverlayFromLocalEditsIntegrationTests`
 - offline .NET の証拠の出所: なし（offline の project を足さない）。
 - 15 分以上の実行:
-  - 限定 run: 実装 1 回・判定 1 回、各上限 30 分（実 build を含む class が在る）。
+  - 限定 run: 実装 1 回・判定 1 回、各上限 30 分（B-1 の判定の 13 class・219 件は約 8 分だった）。
   - 実機（AC16）: 動作確認 1 巡。上限 90 分。同じ形の scenario（test 5 回）は、import 済みの checkout で 6〜15 分、初回の import を含む 1 回で 132 分だった（2026-12 の s44b2 の記録）。ここでは import 済みの検証用の checkout 2 つの HEAD を切り替えて使い、初回の import を避ける。60 分以上なので owner の承認が要り、2027-01-01 に得た（主担当の会話で「b-2の時間も良いです」。対象は 5 case の 1 巡、上限 90 分）。集合・条件・上限を変える時は取り直す。
   - 合計の上限: 150 分。patch の run は 1 本 5 分以内で、ここに含めない。
-- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。段 1 は P1・P2・P7・P9、段 2 は P3〜P6・P8・P10）:
+- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。段 1 は P1・P2・P7・P9・P11〜P13、段 2 は P3〜P6・P8・P10）:
 
 | # | 言明 | 受け入れ条件 | 赤になる test |
 |---|---|---|---|
 | P1 | 環境の比較が常に「違い 0」を返す | AC5 | `ContentOverlayCheckedPlanTests.ScriptChanged_IsListedAndStops` |
-| P2 | 手元に無い asset を違いに入れない | AC6 | `ContentOverlayCheckedPlanTests.DeletedDependencyWithoutEdits_IsListedAndStops` |
+| P2 | 手元に無い asset を違いに入れない | AC6 | `ContentOverlayCheckedPlanTests.DeletedDependency_IsListedAndStops` |
 | P3 | 認めた欠けを `Removed` にせず `unresolved` のまま分類する | AC7 | `ContentOverlayAcceptedDifferenceTests.AcceptedDeletion_RebuildsOnlyRootsThatUsedIt` |
 | P4 | `accepted` が空でなければ、中身を比べずに認める | AC8 | `ContentOverlayAcceptedDifferenceTests.Accept_RequiresExactSet` |
 | P5 | 認めた違いを鍵に足さない | AC9 | `ContentOverlayAcceptedDifferenceTests.AcceptedThenChangedAgain_DoesNotReusePrevious` |
 | P6 | 認めた欠けを、共有版にだけ在る root にも当てる | AC7 | `ContentOverlayAcceptedDifferenceTests.AcceptedDeletionSharedWithBaseOnlyRoot_NeedsNoAcknowledge` |
 | P7 | 閉包の記録が無い base を、検査なしの計画と同じに続ける | AC4 | `ContentOverlayCheckedPlanTests.NoClosureRecord_Blocks` |
 | P8 | `Acknowledge` が、認めた違いと環境の値を引き継がない | AC10 | `ContentOverlayAcceptedDifferenceTests.Acknowledge_KeepsAcceptedDifferencesAndEnvironment` |
-| P9 | 上書きの build の後に環境を比べない | AC13 | `BuildEnvironmentRecordTests.CheckedOverlayBuild_EnvironmentChangedDuringBuild_Fails` |
+| P9 | 上書きの build の後に環境を比べない | AC13 | `BuildEnvironmentRecordTests.CheckedOverlayBuild_EnvironmentDiffersFromPlan_Fails` |
 | P10 | 環境の違いを認めた計画が上書き 0 件の時、認めた違いを空で返す | AC10 | `ContentOverlayAcceptedDifferenceTests.AcceptedScriptAlone_NeedsNoOverlayButKeepsDifference` |
+| P11 | 手元の環境が取れない時に、理由を返さず違い 0 として続ける | AC4 | `ContentOverlayCheckedPlanTests.LocalEnvironmentUnavailable_Blocks` |
+| P12 | 手元に無い asset の照合で、logical key と表現の一致も求める | AC6 | `ContentOverlayCheckedPlanTests.RenamedRootWithMissingDependency_IsListedAndStops` |
+| P13 | 環境を取る時に、compile の途中と失敗を見ない | AC4、AC13 | `BuildEnvironmentRecordTests.CompilingOrFailed_IsUnavailable` |
 
 - 全回帰ゲート: **流さない。** 既存の経路に入る変更は、Full の build の報告の欄、publish の manifest の任意の欄、検出・分類・鍵の既定の指定で、上の判定必須テストがそれぞれを直接通る。
-- 操作・実行時・目視条件の検証経路（AC16）: Windows の実行担当が、上の driver で流す。checkout は X（提供）と Y（利用）。各 case は `Invoke-ScenarioTests` で名前を選んだ `[Explicit]` の test（`BuildStandaloneSharedBaseCases`）を 1 つ走らせ、test が結果の JSON を証拠の置き場に書く。認める前の結果は、認めた後へ進む前に別の JSON に書き終える（段 2 の失敗で段 1 の証拠を失わない）。case は Editor の設定を変えない。合否は判定 C の担当が、JSON と下の期待に加えて、**各 case の `restore-before.status.txt`・`restore-before.work.diff`・`restore-before.index.diff`** を突き合わせる。status と差分がその case の patch の file と内容だけで、index の差分が空でなければ不合格にする（patch の無い provide・no-edit では 3 つとも空）。Harness は case の終わりに checkout を戻してから `GitStatusSame` を出すので、その値と `after.*` は保全の証拠にならない。3 つの file は Harness が既に保存しているので、実機の追加は無い。
+- 操作・実行時・目視条件の検証経路（AC16）: Windows の実行担当が、上の driver で流す。checkout は X（提供）と Y（利用）。各 case は `Invoke-ScenarioTests` で名前を選んだ `[Explicit]` の test（`BuildStandaloneSharedBaseCases`）を 1 つ走らせ、test が結果の JSON を証拠の置き場に書く。認める前の結果は、認めた後へ進む前に別の JSON に書き終える（段 2 の失敗で段 1 の証拠を失わない。test が落ちた case の認める前の JSON を段 1 に使うのは、落ちた行が認めた後である事を XML で確かめた時だけで、止めた run には使わない）。case は Editor の設定を変えない。合否は判定 C の担当が、JSON と下の期待に加えて、case ごとに step の `status=passed`・`exitCode=0`・total 1・failed 0（test が落ちても driver は 0 で終わるので、step を見る）と、**各 case の `restore-before.status.txt`・`restore-before.work.diff`・`restore-before.index.diff`** を突き合わせる。status と差分がその case の patch の file と内容だけで、index の差分が空でなければ不合格にする（patch の無い provide・no-edit では 3 つとも空）。Harness は case の終わりに checkout を戻してから `GitStatusSame` を出すので、その値と `after.*` は保全の証拠にならない。3 つの file は Harness が既に保存しているので、実機の追加は無い。
 
 | case | checkout | 操作 | 期待（fixture の参照の形から導く。実装の出力を期待にしない） |
 |---|---|---|---|
-| provide | X | A・B・C を root に Full build → publish → head | 成功。manifest の閉包の記録と環境の記録が版 1 |
+| provide | X | A・B・C を root に Full build → publish → head | 成功。manifest の閉包の記録と環境の記録が版 1。環境の記録に 3 つの種類が在り、`GraphicsSettings.asset`・`QualitySettings.asset` が GUID で指す `Assets/` の asset が、設定に全部在る |
 | no-edit | Y | 取得 → 検査つきの計画 | 理由 0、違い 0、上書き不要、build 0 |
 | edit | Y | T の `.meta` の import の設定を 1 つ変える patch → 計画 → build → もう一度計画 | 編集は T の path で 1 件。上書きの root は A・B だけ。1 回目は build 1、2 回目は build 0 |
 | script-only | Y | Framework の Runtime の script 1 file に comment を 1 行足す patch だけ → 計画 → 挙がった集合を渡して計画 | 1 回目は違いが script の組 1 件で、計画なし（段 1）。認めると「上書き不要」で上書き 0 件・build 0、計画に認めた違い 1 件が残る（段 2） |
 | delete | Y | T とその `.meta` を消す patch → 計画 → 挙がった集合を渡して計画 → build | 1 回目は違いが T の 1 件で、計画なし（段 1）。認めると上書きの root は A・B だけ、build 1、preflight に認めた違い 1 件（段 2） |
 
-- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: 2 つの checkout の scenario、case ごとの patch、`[Explicit]` の test の選択は、既存の driver（`tools/s43b4-lan-outage.ps1`、`tools/s44b1-content-units.ps1`）が使っている経路である。未確認は 1 件: Content Directory の build の前後で `ProjectSettings` が変わらない事。初回の確認は Phase B の AC15 の test（担当は実装者。前後の環境が違えば記録が書かれず test が落ちる）。落ちた時は §4 の差し戻しの条件に当たる。
+- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: 2 つの checkout の scenario、case ごとの patch、`[Explicit]` の test の選択は、既存の driver（`tools/s43b4-lan-outage.ps1`、`tools/s44b1-content-units.ps1`）が使っている経路である。case の Unity が終了 stall になった時は、実行担当が停止規則の確かめ方で止め、D-5 の note をその case の証拠に置く（基盤の記録だけでは、止めた終了と自然終了を区別できない）。未確認は 1 件: Content Directory の build の前後で `ProjectSettings` が変わらない事。初回の確認は Phase B の AC15 の test（担当は実装者。前後の環境が違えば記録が書かれず test が落ちる）。落ちた時は §4 の差し戻しの条件に当たる。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし（AC16 はやり直せる）
 - 判定 C の照合 script の方式: なし（各 case の JSON と `restore-before.*` を、判定の担当が上の表と直接突き合わせる）
-- 機械検査: `contract-audit`、`docs-audit`、path の予算。AC15 の namespace は、test の 2 file の `using` と完全修飾名を判定の担当が読む（U-B の集合だけを渡したコンパイルは、上位計画 §5 のとおり C の開始前に行う）。
+- 機械検査: `contract-audit`、`docs-audit`、path の予算。判定の担当が読んで確かめる物: `UnityBuildEnvironment` が `EditorApplication.isCompiling` と `EditorUtility.scriptCompilationFailed` を渡している事（test では、この 2 行の書き漏れを見つけられない）。AC15 の namespace は、test の 2 file の `using` と完全修飾名を判定の担当が読む（U-B の集合だけを渡したコンパイルは、上位計画 §5 のとおり C の開始前に行う）。
 - A0/A1 主担当・モデル・ベンダー: 初稿・revision 2 は Claude（Anthropic）のクラウドの session。revision 3 以降は Claude（Anthropic）の Windows の session
 - 独立レビュー・証拠の監査の担当: 実装の時に、本書の A1・A2 に関わっていない担当を充てる
 
@@ -300,3 +317,37 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | 別の担当: 取得していない asset を認めると、共有版の正しい版を隠す | 採用 | 「保証しない事」、§1、D-4。API の文書と違いの文にも書く |
 | 別の担当: 部分 checkout の宣言は、D が Play につなぐ前に行う | 一部採用 | 決める期限を D の凍結前に早めた。必ず作るかは保証の範囲の選択なので、D の凍結で決める |
 | 自分の点検: Editor の設定を変えて戻すだけで、設定の file の違いが挙がりうる | 記録 | §1 現況。同じだと示せない物を「同じ」と答えない方針は変えない。D-4 を持つ理由の 1 つになる |
+
+**revision 7（2027-01-02。B-1 のマージの後の読み直し）。** 目的・利用者の文言、不変条件の主張、D-4 は変えていない。変えたのは次の 5 つである。
+
+| 変更 | 理由 |
+|---|---|
+| 手元の環境が取れない時を、続けられない理由にした（AC4・AC13、I2 (i)、P11） | revision 6 は共有版の側しか決めていなかった。compile の途中に作った上書きが、後で同じ鍵で返る順序が在る |
+| 環境を Editor から集める部分を、別の file に分けた | 比較の規則は Unity なしで試せ、Editor の状態を読む部分と変更の理由が違う。coordinator と計画器が同じ口を使う |
+| 終了 stall で止めた run の扱いを D-5 に書いた | owner の決定 |
+| 2 種類の `NotInBase` の扱いと、B-1 から残った入力の扱いを書いた | 上位計画が凍結の前に決めるとした物が、本書に無かった |
+| `GetDependencies` が消えた依存を返さない事を、未確認から実測の在る事実に直した | 既存の実測が在った |
+
+**revision 7 の独立レビュー（A2、2027-01-02）と A3 の採否（revision 8）。** 担当は 2 本とも Claude（Anthropic）の、A1 と別の subagent で、互いの回答は見せていない。A1 と同じ系列なので、共通の見落としは残りうる。入力は固定 base `8cb7abd15502f0099a0948ecef20af245e288296` の clean な detached checkout と、revision 7 の HANDOFF copy（sha256 `0d301a91b82ae5e29e6154ad001c32d157476cf9f4f673406bdcd59b406cc882`）。目的と利用者の 2 欄は変わっていないので、目的レビューはやり直していない。D-5 の owner の決定は copy を渡した後で、レビューは決定前の文を読んだ。採用した指摘の引用は、code で読み直した。Unity は動かしていない。
+
+| 指摘（A = アーキテクチャ、I = 不変条件の反証） | 採否 | 理由と反映先 |
+|---|---|---|
+| A・I（凍結を止める）: logical key か表現を変えた root では、手元に無い asset が挙がらず、欠けた上書きが作られる | 採用 | `LocalRoots` は 4 つが全部一致した時だけ対応させるので、そのとおりになる。照合の範囲を GUID が同じ記録の root へ広げた。AC6、P12 |
+| A・I（凍結を止める）: 既存の上限の test と AC14 が衝突する | 採用 | 環境を取るのを公開の constructor だけにした。既存の test は書き換えない。AC3、§3 |
+| I（凍結を止める）・A: compile の途中・失敗、読めない file、閉包の配線を外しても全ての証拠がそろう | 採用 | 判断を純粋な側へ移し、test を足した。残る 2 行は判定 C が読む。§3、§5、P13 |
+| I（凍結を止める）・A: D-5 の条件の書き落とし。case の test が落ちても成功と読める。全 case を止めた時の I4 の範囲 | 採用 | D-5、§5 の突き合わせ |
+| A: pipeline の asset の閉包は大半が `Packages/` の path で、全部読むと必ず「取れない」になる | 採用 | §3 の `setting` |
+| A: 違い 0 件で `accepted` が余ると、理由も違いも計画も無い | 採用 | AC8、§3 の流れ (5) |
+| A: 上書きの build の失敗の code が決まっていない | 採用 | 公開の enum に 1 つ足す。§3、AC13 |
+| A: 実機の patch の置き場と `.gitattributes` が無い | 採用 | §3。レビューの担当が scratch の repo で、CRLF の patch が当たらない事と、LFS の file を消す patch が当たる事を確かめた |
+| A・I: local package の範囲（`.git`、archive、絶対 path） | 採用 | §3 の `package`。この repo には該当が無い |
+| I: build の直前の値と比べる実装、環境の違いで欠けの収集を飛ばす実装、未対応・壊れた記録、対照の無い test、編集ありの欠け | 採用 | §5 の test の中身。AC5・AC13 |
+| I: `AliasedBaseProblems` をそのまま使うと P7 が赤にならない | 採用 | §3 で判定を 2 つに分けた |
+| I: 同じ path に別の GUID の asset が在ると、欠けと読まれない | 採用 | Unity の答えは未確認なので、実 AssetDatabase の test で見る。§3、AC6 |
+| I: Unity の版が publish の時の値である | 採用 | AC13 |
+| I: 実物の記録の中身を、どの証拠も見ない | 採用 | §5 の provide の期待と、実 Editor で読むだけの test |
+| I: AC15 の test が commit した fixture を書き換えうる | 採用 | §3 の fixture の行 |
+| A: text でない設定の file、Build Profile、順番待ちの外で環境を取る事。I: sprite atlas | 採用 | §3、「保証しない事」 |
+| I: `isUpdating` も「忙しい」と読む | 不採用 | 読むのは disk の file で、Refresh の前の変更は既に利用者の前提に在る。止める理由を増やすだけになる |
+| A・I: 認めた asset が、作り直せない root の `MissingFiles` に出なくなる | 不採用 | 分類は変わらず、同じ asset が違いの一覧に在る |
+| A: 開いている Scene の供給を `PlanChecked` に足す | 後続 | D が要る時に、後方互換で足せる |
