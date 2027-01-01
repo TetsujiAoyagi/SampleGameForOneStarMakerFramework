@@ -524,7 +524,7 @@ namespace OneStarMaker.Tests.SampleGame
         }
 
         /// <summary>全部の要素が元の値に揃うのを待つ。揃わなければ、外れている要素を名指しして落とす。</summary>
-        private static async UniTask WaitForRestAsync(ItemMenuView view)
+        internal static async UniTask WaitForRestAsync(ItemMenuView view)
         {
             var limit = Time.realtimeSinceStartup + SettleSeconds;
             while (Unsettled(view) != null && Time.realtimeSinceStartup < limit) await UniTask.Yield();
@@ -556,11 +556,11 @@ namespace OneStarMaker.Tests.SampleGame
             return opacity.keyword == StyleKeyword.Null ? 1f : opacity.value;
         }
 
-        private static List<BehaviorRunner> Runners(ItemMenuView view)
+        internal static List<BehaviorRunner> Runners(ItemMenuView view)
             => view.Rows.Values.SelectMany(row => new[] { row.SelectionRunner, row.DecisionRunner, row.Retreating.Runner })
                 .Append(view.Buttons.Runner).ToList();
 
-        private static void AssertDisposed(IEnumerable<BehaviorRunner> runners)
+        internal static void AssertDisposed(IEnumerable<BehaviorRunner> runners)
         {
             var probe = new ParallelBehavior();
             foreach (var runner in runners)

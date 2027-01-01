@@ -51,6 +51,12 @@ namespace OneStarMaker.Tests.SampleGame
         /// <summary>この identity の Scene のロードを失敗させる。</summary>
         protected string? _failingIdentity;
 
+        /// <summary>View の部品を割り当てた後、Root を作る前に呼ばれる。Root の生成の失敗は、ここで部品を外して起こす。</summary>
+        protected Action<UIToolkitView>? _viewCreated;
+
+        /// <summary>この identity の View に、本来の物の代わりに割り当てる UXML。空なら割り当てない。</summary>
+        protected (string Identity, string UxmlPath)? _wrongUxml;
+
         private protected MenuInputRig _rig = null!;
         private InGameMenuScene? _menuScene;
         private GameObject? _documentGo;
@@ -80,13 +86,17 @@ namespace OneStarMaker.Tests.SampleGame
         public void DisposePanel()
         {
             _rig?.Dispose();
-            foreach (var view in _views.Values)
+            _failingIdentity = null;
+            _viewCreated = null;
+            _wrongUxml = null;
+
+            // 落ちた test では、壊す途中で Scene の片付けが進み、ここの表が変わりうる。
+            foreach (var view in new List<GameObject>(_views.Values))
             {
                 if (view != null) DestroyView(view);
             }
 
             _views.Clear();
-            _failingIdentity = null;
             if (_documentGo != null) UnityEngine.Object.DestroyImmediate(_documentGo);
             if (_panelSettings != null) UnityEngine.Object.DestroyImmediate(_panelSettings);
         }
@@ -170,12 +180,17 @@ namespace OneStarMaker.Tests.SampleGame
         private GameObject[] CreateView<T>(string identity, string uxmlPath)
             where T : UIToolkitView
         {
-            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
-            Assert.That(uxml != null, Is.True, uxmlPath);
+            if (_wrongUxml is { } wrong && wrong.Identity == identity) uxmlPath = wrong.UxmlPath;
             var go = new GameObject(identity);
             _views[identity] = go;
             var view = go.AddComponent<T>();
-            view.AssignVisualTreeAssetForEditor(uxml!);
+            if (uxmlPath.Length > 0)
+            {
+                var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
+                Assert.That(uxml != null, Is.True, uxmlPath);
+                view.AssignVisualTreeAssetForEditor(uxml!);
+            }
+
             if (view is ItemMenuView)
             {
                 AssignRowField(view, "_rowTemplate", LoadTemplate("ItemMenu/ItemRow.uxml"));
@@ -188,13 +203,14 @@ namespace OneStarMaker.Tests.SampleGame
                 AssignRowField(view, "_returnEffect", CreateEffect(new FadeBehavior(RetreatedOpacity, 1f, StageSeconds, true)));
             }
 
+            _viewCreated?.Invoke(view);
             return new[] { go };
         }
 
         private static VisualTreeAsset LoadTemplate(string uxmlPath)
             => AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
 
-        private static void AssignRowField(UIToolkitView view, string field, UnityEngine.Object value)
+        protected static void AssignRowField(UIToolkitView view, string field, UnityEngine.Object? value)
             => typeof(ItemMenuView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, value);
 
         private BehaviorAsset CreateEffect(IUIBehavior step)
