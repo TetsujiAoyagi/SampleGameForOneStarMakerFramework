@@ -5,11 +5,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C から差し戻し。1 巡目）
+- status: `B`（発見 C からの差し戻し 1 巡目の修正を完了。発見 C の確認待ち）
 - branch: `claude/osm-refactor-r4-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
-- implementation head commit: `886950912cd3eebcc06a3634b420593ae1ad6392`
+- implementation head commit: `5fa0e366db7983f1beb08f1ffa5960d1f9576af5`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（`cee87bd802126717e2dbc383aab98b791cea07c8`）。根拠: PR #429 の 1 巡目のレビューに阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし コメント確認して必要なら対応頼む そのあと凍結しよ」と指示した。revision 2 は、その 3 件の提案を反映した版である
 - risk: `normal`。上位計画は、寿命と非同期を扱う候補を高リスクとして個別に検討すると決めている。検討の結果、`normal` とする。結果の持ち主の決め方、数える時、登録を外す条件、停止の扱いのどれも変えず、変わるのは private な method の中の書き方だけだからである。変更の前後で全部のテストが通るだけでは、テストが誤りを見つける証拠にならないので、誤った実装の patch を 6 本流して補う（§5）。A2 の構造レビューも `normal` を妥当とした。
 - owner: root
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は Phase B の差し戻し（1 巡目）。次の作業は、§7 の阻害の指摘 1 件（C-1）を直すこと。製品の code は変えない。直すのは `ContentDirectorySessionTests` の test の側なので、AC9 のとおり、変える前の製品 code に直したテストを載せた commit を新しい T、それを取り込んだ commit を新しい H とし、両方で §5 の起点 filter を流して §6 と implementation head 欄を更新する。その後は発見 C に戻り、指摘した観点で修正差分だけを確かめる。読む範囲は §0〜§7。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。判定 C は、C-1 が閉じるまで始めない。引き渡さないものは無い。進行役を置く時は、B の差し戻し、発見 C、判定 C を別々の文脈に分け（発見 C と判定 C は計画にも実装にも関わっていない文脈）、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
+- 引継ぎ票: 次は発見 C（2 巡目）。次の作業は、§7 の C-1 を指摘した観点で、修正差分（`886950912cd3eebcc06a3634b420593ae1ad6392` から implementation head までの `unity/` の差分。test の fixture 1 file だけ）を確かめ、C-1 が閉じるかを記録すること。GO の判定はしない。対応の内容は §6 の「差し戻し 1 巡目」に在る。読む範囲は §0〜§7。必要な権限は無い（読むだけ）。停止規則は §2。阻害の指摘が残れば B へ戻し、無ければ判定 C へ進む。判定 C は C-1 が閉じるまで始めない。判定 C に必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけで、§6 の T と H を使う。引き渡さないものは無い。進行役を置く時は、発見 C と判定 C を別々の文脈に分け（どちらも計画にも実装にも関わっていない文脈）、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
 
 ## 1. 目的と対象外
 
@@ -282,26 +282,39 @@ patch は 6 本のままにする。足した検査は値を直接比べるも�
 ## 6. Phase B 実装結果
 
 - 実装: 受け渡しの後の回収（回収し、失敗を登録し、生存数を 1 減らす）を、private な method `ReclaimAfterHandoffAsync` にまとめた。3 つの入口は、回収の方法を変数 `cleanup` に 1 回だけ書き、観測者と新しい method の両方に渡す。取消の検査、例外、`NativeEnded`、`CompleteOperation` の位置は動かしていない。観測者、受け渡しの待ち、再試行、close、停止、公開 API、asmdef は変えていない。
-- T（テストだけの commit。製品の code は base と同じ）: `f528e5257bcaff3e34f8f078f5b78465fa902d40`
-- H（implementation head）: `886950912cd3eebcc06a3634b420593ae1ad6392`
-- 最初の T は `eb830ec21adf01bd6d57e20277bb73400ac72c0e`、最初の実装の commit は `cabfa6e37bc7094863582e838044d1f269d95448`。下のレビューでテストを直したので、AC9 のとおり、変える前の製品 code に直したテストを載せた commit を新しい T とし、それを merge で取り込んだ commit を H とした。判定 C は新しい T と H を使う。
+- T（テストだけの commit。製品の code は base と同じ）: `87dbc91f71f80d279a342ac1f202d0db5dd97817`
+- H（implementation head）: `5fa0e366db7983f1beb08f1ffa5960d1f9576af5`
+- 判定 C はこの T と H を使う。テストを 2 回直したので、どちらも 3 組目である。直すたびに AC9 のとおり、変える前の製品 code に直したテストを載せた commit を新しい T とし、それを merge で取り込んだ commit を H とした。前の組は、最初が `eb830ec21adf01bd6d57e20277bb73400ac72c0e` と `cabfa6e37bc7094863582e838044d1f269d95448`、外部実装レビューの後が `f528e5257bcaff3e34f8f078f5b78465fa902d40` と `886950912cd3eebcc06a3634b420593ae1ad6392`。
 - T から H までの差分は、この HANDOFF と `ContentDirectorySession.cs` だけで、`unity/Assets/OneStarMaker/Tests/` の file は無い。
 
 | run（§5 の起点 filter、描画なし） | 結果 |
 |---|---|
 | 最初の T | 148 件が Passed。step は `passed`、exit 0。自然終了。約 75 秒 |
 | 最初の実装の commit | 148 件が Passed。step は `passed`、exit 0。自然終了。約 77 秒 |
-| T | 148 件が Passed。step は `passed`、exit 0。自然終了。約 77 秒 |
-| H | 148 件が Passed。step は `passed`、exit 0。自然終了。約 77 秒 |
+| 2 組目の T | 148 件が Passed。step は `passed`、exit 0。自然終了。約 77 秒 |
+| 2 組目の H | 148 件が Passed。step は `passed`、exit 0。自然終了。約 77 秒 |
+| T | 148 件が Passed。step は `passed`、exit 0。自然終了。約 80 秒 |
+| H | 148 件が Passed。step は `passed`、exit 0。自然終了。約 79 秒 |
 
 - T と H のテストの完全名の集合は同じで、§5 の表に名前を挙げたテストは全部ある。T が全部通ったので、今の挙動についての §1 の読みは実測と合っている。
-- class ごとの件数（4 つの run で同じ）: `AssetLoadLifetimeTests` 20、`ContentSceneLoadObserverTests` 28、`ContentSceneLoadWidthTests` 19、`ContentRequestLoaderTests` 15、`ContentDirectorySessionTests` 66（2 つの assembly の合計）。新規のテストは 6 つ、10 件。
-- 行数: `ContentDirectorySession.cs` 804 → 810（予想 805。減算の順の理由を書いたコメントの分）、`Reclaim.cs`（新規）255（予想 220）、`Cancellation.cs` 343 → 355（予想 352）。分割の判断は変わらない。
+- class ごとの件数（6 つの run で同じ）: `AssetLoadLifetimeTests` 20、`ContentSceneLoadObserverTests` 28、`ContentSceneLoadWidthTests` 19、`ContentRequestLoaderTests` 15、`ContentDirectorySessionTests` 66（2 つの assembly の合計）。新規のテストは 6 つ、10 件。
+- 行数: `ContentDirectorySession.cs` 804 → 810（予想 805。減算の順の理由を書いたコメントの分）、`Reclaim.cs`（新規）255（予想 220）、`Cancellation.cs` 343 → 359（予想 352）。分割の判断は変わらない。
 - **外部実装レビュー:** head `a1424cdd7c24a7fff02b4bfc189928aac1c2dd39` を読み、N1〜N4 を破る変更と、回収の例外が呼び手へ漏れる経路は見つからなかった。発見 C を進めてよいとされた（[所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/429#issuecomment-8277481467)、2027-01-01T08:59:25Z）。静的なレビューで、Unity の実行と XML の照合はしていない。AC5 のテストの補強 1 件を code で確かめて採用した。受け取った後の取消で `GameObject` だけを壊して token を残す誤りは、回収の回数、生存数、回収の対象のどの検査も通る。`GameObject` が残っている事を直接見る検査を足した。製品の code、条件、テストの名前と件数は変わらない。
+- **差し戻し 1 巡目（C-1）:** 製品の code は変えていない。`AsyncNativeFixture` が登録した session を覚え、`Dispose` の時に閉じていなければ `CompletePlayStop` で登録を外す。close を使わないのは、落ちたテストは生存数・処理・失敗した後始末を残しうるので、close では待ち続けるか拒まれるためである。通るテストは自分で close しているので、`Dispose` は何もしない。分類は B 適応。テストの名前、件数、検査、受け入れ条件、patch の言明、filter は変わらない。
+  - 確かめ方: H に P1・P2・P6 と同じ誤りを 1 つずつ一時的に入れ、patch の filter（66 件）を流した。`Dispose` が登録を外したテストの名前も log に出した。確かめた後に全部戻した。実装の担当の確認なので判定の証拠ではなく、判定 C の担当は patch を言明から書く。
+  - 結果: 赤は下の表が全部で、`RevisionBusy` で落ちたテストは無い。`Dispose` が登録を外したのは赤のテストだけだった。
+  - P3・P4・P5 は流していない。
+
+| 入れた誤り | 赤になったテストと理由 |
+|---|---|
+| P1 と同じ | `CleanupFailureAfterHandoff_IsRetriedByClose` の 3 件と `PlayStopDoesNotRetryUnloadThatFailedAfterHandoff`。どれも取消の後の生存数が 1 |
+| P2 と同じ | 同じ 4 件。どれも取消の後の失敗した後始末が 0 |
+| P6 と同じ | `ObjectCancelledAfterNativeCompletion_CleansUpOnceAndCloses`（回収が 0 回）と `CleanupFailureAfterHandoff_IsRetriedByClose` の `Object`（取消の後の生存数が 1） |
+
 - HANDOFF との差: なし。AC5 の受け取った後の取消は、取消の直後に加えて 1 frame 進めた後も見る。実体の回収は破棄の後に frame を待つので、直後だけでは始まった回収が数に出ない。
 - 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
-- 未実行: 判定 C の run（誤った実装の patch 6 本を含む）、全回帰（流さない計画）、Player・Play（行わない計画）。新しいテストが誤りを見つける事は、patch を流すまで確かめていない。
-- Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。A の主担当と同じ系列なので、共通の盲点がありうる。
+- 未実行: 判定 C の run（誤った実装の patch 6 本を含む）、全回帰（流さない計画）、Player・Play（行わない計画）。P3・P4・P5 の誤りを新しいテストが見つける事は、patch を流すまで確かめていない。
+- Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。差し戻し 1 巡目は、別の新しい文脈の同じモデル。A の主担当と同じ系列なので、共通の盲点がありうる。
 
 ### 動作確認
 
