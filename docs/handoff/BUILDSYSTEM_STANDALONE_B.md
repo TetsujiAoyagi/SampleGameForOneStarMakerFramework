@@ -5,11 +5,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**未凍結**）
+- status: `A`（revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 9（`e94cbf3f938b6e6412606b4e5f6c60e96fd413d1`）。根拠: 主担当の会話で「#432は指摘なし、凍結しよ」。外部の計画レビュー 4 巡目は同じ head を読み、凍結を止める新しい指摘は無かった。凍結の commit には、その時の凍結を止めない指摘 1 件（§5 の `AcceptedReplacement_AttributesRemovalByGuid` が見る値）の明文化を含む。受け入れ条件の意味と合否は変えていない
 - risk: `high`（公開 API、共有する記録の形式）
 - owner: root
 - created: 2027-01-01
@@ -17,10 +17,10 @@
 - harvest to: Architecture 18（検査つきの計画、環境の記録）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（2 つの checkout の実測）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner による凍結の判断。個別に決めてもらう事は残っていない（D-4・D-5 と §5 の実機の費用は決定・承認済み）。凍結の後は Phase B
+  - 次の Phase・役割: Phase B（実装）。§4 の順序で段 1、段 2 の順に作り、§5 の起点 filter の test と、AC16 の driver の動作確認 1 巡までを行う。実機の費用は承認済み（§5）
   - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B
-  - 必要な権限: なし（文書のみ）
-  - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
+  - 必要な権限: Unity の EditMode の test と Content の build、実機の検証用の checkout 2 つの使用。owner に改めて聞く事は無い
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら、実装を止めて主担当に返す。目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
 
 ### B-1 から引き継ぐ事
@@ -220,7 +220,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | 受け入れ条件 | test |
 |---|---|
 | AC3〜AC6、AC9 の印、AC11、AC12（段 1） | `ContentOverlayCheckedPlanTests`（`OneStarMaker.Tests.Editor`）: `NoClosureRecord_Blocks` と `NoEnvironmentRecord_Blocks`（どちらも「無い・版 2・壊れている」の TestCase で、理由が 1 件である事まで見る）、`LocalEnvironmentUnavailable_Blocks`、`ScriptChanged_IsListedAndStops`、`PackageVersionChanged_IsListedAndStops`、`SettingChanged_IsListedAndStops`、`UnityVersionChanged_IsListedAndStops`、`DeletedDependency_IsListedAndStops`（編集なし・A の編集ありの TestCase）、`RenamedRootWithMissingDependency_IsListedAndStops`（logical key・表現の TestCase）、`ReplacedAsset_IsNotResolved`（実 AssetDatabase。同じ path に別の asset を置く）、`RootOnlyInBaseWithMissingAssets_IsNotReported`、`UncheckedOverlay_IsNotReusedByCheckedPlan`（検査なしの計画には返る事も見る）、`UncheckedPlan_KeyIsUnchanged`（`ComputeKey` に Unity の版を固定値で渡し、変更前の鍵の値を定数で持つ）、`BaseHidingLocalSelection_Blocks`、`DifferentDeclarationNameAlone_DoesNotStop`、`SnapshotWithAbsences_Throws` |
-| AC7〜AC10（段 2） | `ContentOverlayAcceptedDifferenceTests`（同）: `AcceptedDeletion_RebuildsOnlyRootsThatUsedIt`、`AcceptedDeletionSharedWithBaseOnlyRoot_NeedsNoAcknowledge`（A・B と共有版だけの D が T を使う。同じ配置で T を編集しただけなら D が作り直せない一覧に出る事も見る）、`AcceptedReplacement_AttributesRemovalByGuid`（T を消して同じ path に U を置き、C が U を使う。T の `Removed` は A・B だけに当たり、C は U の編集で入る）、`Accept_RequiresExactSet`（script・package・T の欠けが同時の世界で、3 件が全部挙がる事を先に見る。部分集合・余る集合・hash だけ古い集合を拒む）、`AcceptedSetWithNoDifference_ReturnsPlan`、`Acknowledge_KeepsAcceptedDifferencesAndEnvironment`（環境を変えて build すると失敗する事まで見る）、`AcceptedScriptAlone_NeedsNoOverlayButKeepsDifference`（認める前に止まる事も見る）、`AcceptedScriptWithAssetEdit_PlansAsIfEqualAndIsRecorded`、`AcceptedThenChangedAgain_DoesNotReusePrevious`（同じ認めの計画は前回を受け取る事を先に見る） |
+| AC7〜AC10（段 2） | `ContentOverlayAcceptedDifferenceTests`（同）: `AcceptedDeletion_RebuildsOnlyRootsThatUsedIt`、`AcceptedDeletionSharedWithBaseOnlyRoot_NeedsNoAcknowledge`（A・B と共有版だけの D が T を使う。同じ配置で T を編集しただけなら D が作り直せない一覧に出る事も見る）、`AcceptedReplacement_AttributesRemovalByGuid`（T を消して同じ path に U を置き、C が U を使う。T の `Removed` は A・B だけに当たり、C は U の編集で入る。公開の `ContentOverlayPlannedRoot.Edits` は重複を除いた path だけを持ち、T と U は同じ path なので、誤った実装と区別できない。root に編集を当てる判定を internal の 1 つの関数に置き、path に変える前の、C の編集の種類と GUID を見る: U の GUID の編集が在り、T の GUID の `Removed` が無い）、`Accept_RequiresExactSet`（script・package・T の欠けが同時の世界で、3 件が全部挙がる事を先に見る。部分集合・余る集合・hash だけ古い集合を拒む）、`AcceptedSetWithNoDifference_ReturnsPlan`、`Acknowledge_KeepsAcceptedDifferencesAndEnvironment`（環境を変えて build すると失敗する事まで見る）、`AcceptedScriptAlone_NeedsNoOverlayButKeepsDifference`（認める前に止まる事も見る）、`AcceptedScriptWithAssetEdit_PlansAsIfEqualAndIsRecorded`、`AcceptedThenChangedAgain_DoesNotReusePrevious`（同じ認めの計画は前回を受け取る事を先に見る） |
 | AC5 の比較、AC13、AC14（段 1） | `BuildEnvironmentRecordTests`（同）: `Groups_FollowNearestAsmdef`、`EveryCollectedKind_ChangesItsGroup`（拡張子と `.meta` ごとの TestCase）、`PipelineAssetInAssets_IsASetting`、`LineEndingOnly_IsEqual`、`AddedAndRemovedGroups_AreDifferences`、`LocalPackageContent_IsCompared`（folder と archive。中身が同じで `manifest.json` と lock file の `file:` の path だけが違う時は等しく、package の名前が違う時は違いになる事も見る）、`IgnoredNames_AreNotCounted`、`CompilingOrFailed_IsUnavailable`（途中・失敗の TestCase）、`UnreadableFile_IsUnavailable`（`FileShare.None` で開いたまま取る）、`PackagePathsInPipelineClosure_AreSkipped`、`BinarySettings_IsUnavailable`、`UnityEnvironment_FollowsPipelineAssetsOfThisProject`（実 Editor で読むだけ。test が自分で引いた閉包を渡した結果と、設定の組が一致する。閉包が 2 file 以上の asset が在る事も見る）、`FullBuild_EnvironmentChangedDuringBuild_PublishesWithoutRecord`、`FullBuild_EnvironmentUnreadable_StillSucceeds`、`FullBuild_WhileScriptsAreNotCompiled_HasNoRecord`、`OversizedManifest_DropsEnvironmentBeforeClosure`、`Publish_ByAnotherUnityVersion_DropsRecord`、`CheckedOverlayBuild_EnvironmentDiffersFromPlan_Fails`（計画の後ずっと別の値・build の間だけ変わる・build の前だけ別の値・build の前だけ取れない、の TestCase。code まで見る。前が違う 3 つは、Unity の adapter が呼ばれない事も見る）、`CheckedOverlayBuild_EnvironmentUnavailableAfterBuild_Fails`（同）、`Manifest_WithRecord_Installs`、`Manifest_WithoutRecord_ReadsAsMissing` |
 | AC15 | `BuildStandaloneSharedBaseTests`（`OneStarMaker.Tests.BuildStandalone.Editor`、実 AssetDatabase と実 build）: `SharedBase_BuildPublishAcquirePlanOverlayAndReuse`、`MetaOnlyEdit_BuildsOverlay`（段 1）、`DeletedTexture_IsListedThenRebuilt`（段 2） |
 
@@ -362,3 +362,4 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | P1: 自然終了した case と止めた case が混ざると、止めた case の終了の時の書き込みまで確認済みと読める | 採用 | I4 の範囲を case ごとに決め、止めた case の終了の時の保全は GO の条件に含めないと明記した。止める前に見る出力と、後で Harness が採る物も分けた。D-5、AC16 |
 | P2: 同じ path に別の asset を置くと、消した asset の `Removed` が、それを使っていない root に当たる | 採用 | `HitsLocal` は path でも当てるので、そのとおりになる。GUID と記録の閉包だけで当てる。AC7、§3 |
 | P2: lock file から path を外しても、`manifest.json` の `file:` の path で違いになる | 採用 | `manifest.json` にも同じ規則を当てる。§3 の `package` |
+| 4 巡目（revision 9 を読んだ。凍結を止めない）: AC7 の置き換えの test が path だけを見ると、誤った帰属を見つけられない | 採用 | §5 の test が見る値を、編集の種類と GUID に決めた |
