@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: Phase A 完了。A3 revision 5、凍結済み。Phase B 着手待ち。
+- status: Phase B の実装と Cloud Linux 検査を完了。対応済み Windows 環境での T1、発見 C、独立レビューを引継ぎ。
 - branch: `codex/debugstudio-refactor-r3`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`（取り込んだ `develop`）
-- implementation head commit: 未固定
+- implementation head commit: `133e4f72e726bf7b229e913c403532d13ea8b8ff`
 - A3 凍結記録: 2027-01-01（JST）。owner（依頼者）が「それ終わったらdevelop取り込んで凍結しよ」と指示した。外部レビュー第 2 巡の残件と `develop` の取り込みを §5.3 に記録し、Windows 疎通を §5.4 で確認した revision 5 を凍結する。
 - risk: high（WPF の assembly 参照、公開型の配置、XAML の読み込み元が変わる）
 - owner: root（依頼者）
@@ -14,10 +14,10 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) のプロジェクト構成、[Viewer 分離プログラム](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §6 の DS-R4 以降への入力
 - Phase A の固定入力: PR #420 の状態欄に記す凍結 commit の本書。Phase B・C・C′ に同じ版を渡す。追加の補助 snapshot は対象外。
-- Phase B result snapshot: B から発見 C・独立レビューへ案内、未生成
+- Phase B の固定入力: implementation head の差分と本書 §6 を発見 C に渡す。独立レビュー用の固定入力と取得案内は未生成。対応済み Windows 環境で既存の非公開引継ぎ先を使う。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: 次は DS-R3 の Phase B（Cloud Linux の実装担当）。起動時に渡された凍結 commit、clean HEAD、PR #420 の状態欄と本書の凍結記録を照合する。§1〜§5 に従って移設と検査を実装し、同 PR に push する。Windows の T1 は §5 の実行担当と連携し、未実行なら引継ぎ票に記録する。新しい公開 API、依存、所有者、寿命の判断が必要になった場合は Phase A に返す。
+- 引継ぎ票: 次は発見 C と独立レビュー。対応済み Windows x64 の実行担当は §5 の T1 として、固定した implementation head の App.Tests 全件を実行し、同節の終了条件に従う。発見 C は固定差分と §6 を確認する。独立レビューには所定の固定入力を渡す。判定 C の Windows 検証と証拠のローカル stage／fetch は §5 の担当と順序に従う。実装の阻害指摘は B に返す。
 - Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で task を開始し、証拠は tracked HANDOFF の手順で扱う。
 
 ## 1. 目的と対象外
@@ -170,7 +170,22 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 
 ## 6. Phase B 実装結果
 
-未着手
+- 担当: Cloud Linux の Codex（OpenAI GPT-6）。開始時に凍結コミット `a5beb6ec20c537ca50fcbace61bdf669678f2da8`、clean HEAD、Draft PR #420 の head・引継ぎ SHA・base と §0 の凍結記録を照合した。
+- MVVM 3 型、ドック登録のデータ 3 型、共通 Style 辞書を `DebugStudio.Wpf.Foundation` に移した。製品の直接参照追加は App → Foundation の 1 本。App が登録・6 枠の合成・機能テンプレート・XML 復元を引き続き所有する。
+- 既存合成テストを製品の `App.InitializeComponent()` を通る専用 STA へ移した。辞書の順序・URI、Border の 5 プロパティ、実際に合成した 6 枠のテンプレートとバインディングを確認する。既存の transport・寿命の検査を保ち、VM の解放と Dispatcher 終了を確認してからテストへ完了を通知する。
+
+### Cloud Linux で実施
+
+- 静的照合: 6 型の一意な移設と namespace・役割説明以外のコード一致、6 枠の全登録値と XML 復元・再接続経路の一致、機能テンプレートの一致、共通辞書の pack URI とマージ順を確認。Linux filter の 12 project とその全推移参照を照合し、WPF への参照が入っていないことを確認した。App.Tests の既存テスト宣言に増減はなかった。
+- .NET SDK 8.0.428 で `dotnet build DebugStudio.Linux.slnf -c Release` 成功。エラー 0 件。Contracts.Tests の `MsgPack015` 警告 2 件は同じ SDK の基準版でも再現した。
+- `dotnet test DebugStudio.Linux.slnf -c Release --no-build` は 5 アセンブリ、365 件中 363 件成功、2 件失敗（終了コード 1）。`ElasticArtifactLayoutTests.Filebeat用artifactの既定パスを安定生成する` と `ElasticFilebeatConfigWriterTests.SampleConfigはL0永続化のflatNDJSONを監視する` は Windows のパス区切りを期待する。基準版でも同じ Linux 環境・SDK で同名、同じメッセージ、同じ失敗行を確認した。Export と Export.Tests は基準版と同じソース・参照関係で、Foundation への依存経路はない。
+- `dotnet build DebugStudio.sln -c Release -p:EnableWindowsTargeting=true` の Linux クロスビルドが成功。エラー・警告 0 件。共通 Style の BAML は Foundation、App と機能テンプレートの BAML は App に入ることを確認した。
+- `git diff --check` は指摘 0 件。`docs-audit` はエラー 0 件、既存の警告 7 件。`contract-audit -BaseRef 0f754968f927cfcc495e018b7204e6ab45b34bf3` はエラー・警告 0 件。
+
+### 未実行と残る条件
+
+- Cloud Linux から Windows Desktop Runtime での実行はできない。候補版の Windows ネイティブの solution／Linux filter ビルド、App.Tests 全件（T1、想定 266 件）、製品 App の BAML 解決と STA 終了、Windows CI の期待件数（6 アセンブリ・631 件）の確認は未実施。§5 の対応済み Windows x64 の実行担当が固定 head を clean checkout し、.NET SDK と Windows Desktop Runtime を記録して実行する。正式な判定 C と証拠の stage／fetch は §5 の独立した担当と非公開引継ぎ経路で行う。
+- 全回帰ゲートは計画どおり流さない。独立レビューと証拠の監査は未実施。
 
 ## 7. Phase C
 
