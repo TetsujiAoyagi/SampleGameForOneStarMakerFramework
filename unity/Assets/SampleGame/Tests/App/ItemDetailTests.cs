@@ -110,12 +110,13 @@ namespace OneStarMaker.Tests.SampleGame
             var list = Element(InGameMenuChildView.BackdropName);
 
             Submit(DetailElement(InGameMenuChildView.CloseMenuName));
-            while (menu.WhenEnded.Status == UniTaskStatus.Pending)
+            await WaitUntilAsync(() =>
             {
+                if (menu.WhenEnded.Status != UniTaskStatus.Pending) return true;
                 Assert.That(root.enabledSelf || list.enabledSelf, Is.False);
                 Assert.That(_rig.Flight.Resumes, Is.Empty);
-                await UniTask.Yield();
-            }
+                return false;
+            });
 
             await AssertClosedAsync();
             Assert.That(ends, Is.EqualTo(EndOrder));
@@ -249,11 +250,11 @@ namespace OneStarMaker.Tests.SampleGame
             var view = await OpenItemAsync();
             await DecideUntilAsync(view, 4, stage);
             Submit(Element(closeMenu ? InGameMenuChildView.CloseMenuName : InGameMenuChildView.BackName));
-            while (closeMenu ? _rig.Input.IsHolding : !IsFocused(Element(InGameMenuView.ItemName)))
+            await WaitUntilAsync(() =>
             {
                 Assert.That(Detail, Is.Null);
-                await UniTask.Yield();
-            }
+                return closeMenu ? !_rig.Input.IsHolding : IsFocused(Element(InGameMenuView.ItemName));
+            });
 
             if (closeMenu) await AssertClosedAsync();
             Assert.That(Detail, Is.Null);
@@ -302,12 +303,13 @@ namespace OneStarMaker.Tests.SampleGame
             await StartAsync();
             var view = await OpenItemAsync();
             await ReachAsync(view, Phase.Leaving);
-            while (DetailView is { } leaving && leaving != null)
+            await WaitUntilAsync(() =>
             {
+                if (DetailView == null) return true;
                 Cancel(DetailElement(InGameMenuChildView.BackName));
                 Submit(DetailElement(InGameMenuChildView.CloseMenuName));
-                await UniTask.Yield();
-            }
+                return false;
+            });
 
             await WaitForListAsync();
             await WaitForRestAsync(view);
