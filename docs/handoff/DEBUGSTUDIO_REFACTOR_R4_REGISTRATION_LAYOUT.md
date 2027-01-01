@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A、revision 2、A3 統合案（外部計画レビュー第1巡を反映）
+- status: Phase A、revision 3、A3 統合案（外部計画レビュー第2巡を反映）
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
 - implementation head commit: 未固定
@@ -41,7 +41,7 @@
 |---|---|---|
 | I1 | 有効な旧6枠の保存配置と live VM の対応を失わない。破損や互換性のない入力から部分配置を表示しない。 | `ShellLayoutCoordinator` の読み込み・既定復帰、serializer の ID 判定と callback、`MainWindow` の構築と保存。確認範囲は App の復元接続まで。AvalonDock の補完時の選択・浮動・非表示は Windows で実測する。 |
 | I2 | 一枠につき VM と所有権は一つ。ロールバック、復元の失敗、連続 Close で構成が取得した購読・資源・待受を漏らさない。登録が結ぶ表示通知・reset と、枠の付け替えに伴う View の保留処理は失効後に表示を更新しない。 | `App.OnStartup` の `Show`、`AppCompositionRoot`、表示 reset の購読、Session VM の transport 委譲、`MainWindow` の Close、`AppShutdown`、`UiNotificationSubscription`、`LogViewerView` の DataContext/scroll。 |
-| I3 | 接続と終了で利用者が得る状態、受理済み記録、CLI の応答を失わない。 | Session の bar と panel、`DisplayResetting`、`SessionService`・writer の終了順、通常・自動待受・強制 Close。Windows の既存試験を比較点とする。 |
+| I3 | 接続と終了で利用者が得る状態、受理済み記録、CLI の応答を失わない。 | Session の bar と panel、`DisplayResetting`、`SessionService`・writer の終了順、通常・自動待受・WPF の `Application.Shutdown()`。Windows の既存試験を比較点とする。 |
 
 ### 成立条件
 
@@ -55,8 +55,8 @@
 | AC1 登録と画面 | S1・I2 | 製品の6枠の ID・順序・定義・実テンプレートと既定配置を基準版と照合する。7枠目は test の一登録を同じ構築入口に追記し、実際の docked・floating 表示と終了を通す。別 Window の登録や共有 Style に干渉しない。同じ辞書とキーを再利用して同じ型の VM を複数表示でき、異なる辞書の競合キーは構成を拒否する。空 ID、重複 ID、旧必須登録不足、種別と placement/group の不整合、`CanClose=true` は最初の factory より前に拒否する。 |
 | AC2 読み込みと再接続 | I1・S2 | 固定基準版の実 serializer が保存した非既定6枠を現行6枠で開く。タブ順、pane の親子・位置・寸法、選択・アクティブ、浮動と非表示の状態を旧 ID に紐づけて照合する。各 live VM と `Content` が同一参照で、復元 callback から VM factory を呼ばない。破損、未知 ID、旧必須 ID の欠落、重複、種別違い、復元の途中失敗は全体を既定に戻す。保存までは入力ファイルを触らない。 |
 | AC3 補完と再起動 | I1・S2 | 旧6枠→7枠→保存→7枠で、補完枠は毎回ただ1つ。同群の枠を移動した場合、複数 pane に分かれた場合、浮動中にしか候補がない場合、および document/anchorable の両種別を実際の AvalonDock で確認する。Telemetry を中央の document pane に移した旧配置では、Telemetry をその場に復元し、追加の `bottom-stack` anchorable が Commands の pane に入ることを確認する。旧6枠を別 pane に動かす、従来選択を追加枠で奪う、既定全面復帰する結果は失敗。 |
-| AC4 起動失敗と局所回復 | I2 | **起動を中止する場合。** factory 途中、辞書読込み、reset 購読後、Window 構築、CLI/自動待受開始後の最初の `Show` の失敗を注入する。取得済み表示・購読・writer・共有資源を各1回回収し、個別解放が失敗しても後続を試みて当初の失敗を残す。開始済みの CLI・自動待受は停止まで観測する。不完全な Window を残さず、既存 XML の bytes を維持する。製品起動を通す子プロセスでは、回収を保留しても STA が動き、回収完了後に `Shutdown(1)` で `Application.Run()` が 1 を返し、STA と子プロセスが終了する順序を観測する。**起動中に Close を受けた場合。** `Show` が正常に戻っても起動側が一度だけ回収し、既存 XML を維持して終了する。失敗を伴わない中止の終了値は0。**永続化の初期化だけが失敗する場合。** writer の確保から引渡しまでの間に障害を入れ、該当 writer の回収が1回、既存の失敗通知が記録され、他のサービス・Window・終了が通常経路を通ることを観測する。 |
-| AC5 bar・通知・終了 | I2・I3 | 実 Window の接続バーとパネルが同じ Session VM を使用し、URI 入力、開始・停止、状態、Session 識別、capability と 6/7 の枠数が正しい。連続 Close・保存失敗・表示停止後の遅着でも、締切、保存の試行、購読解除、writer と Session の最終解放は各1回。古い View の保留 scroll は失効し、再表示で購読は1組。LogViewer をアンロードした間にログを受信し、`IsAutoScrollEnabled` の状態で再表示すると、次の受信を待たず、選択行が表示対象にあればその行、それ以外は最新行が見える。通常待受と `--listen` の受理済み Log・Telemetry は欠落・重複なし。R4 第1段階の通知隔離・CLI 競合・強制 Close の対象検査を通す。 |
+| AC4 起動失敗と局所回復 | I2・I3 | **起動を中止する場合。** factory 途中、辞書読込み、reset 購読後、Window 構築、CLI/自動待受開始後の最初の `Show` の失敗を注入する。取得済み表示・購読・writer・共有資源を各1回回収し、個別解放が失敗しても後続を試みる。開始済みの CLI・自動待受は停止まで観測する。不完全な Window を残さず、既存 XML の bytes を維持する。製品起動を通す子では、回収を保留しても STA が動き、診断ファイルに元の起動例外があり、回収完了後に `Shutdown(1)` で `Application.Run()` が 1 を返す。回収中に外から `Application.Shutdown()` が入るケースでは、同じ回収で受理済みの記録を一度だけ書き出してから `Run` と STA が終わる。**起動中に Close を受けた場合。** `Show` が正常に戻っても起動側が一度だけ回収し、既存 XML を維持して終了する。失敗を伴わない中止の終了値は0。**永続化の初期化だけが失敗する場合。** writer の確保から引渡しまでの間に障害を入れ、該当 writer の回収が1回、既存の失敗通知が記録され、他のサービス・Window・終了が通常経路を通ることを観測する。 |
+| AC5 bar・通知・終了 | I2・I3 | 実 Window の接続バーとパネルが同じ Session VM を使用し、URI 入力、開始・停止、状態、Session 識別、capability と 6/7 の枠数が正しい。連続 Close・保存失敗・表示停止後の遅着でも、締切、保存の試行、購読解除、writer と Session の最終解放は各1回。古い View の保留 scroll は失効し、再表示で購読は1組。LogViewer をアンロードした間にログを受信し、`IsAutoScrollEnabled` の状態で再表示すると、次の受信を待たず、選択行が表示対象にあればその行、それ以外は最新行が見える。通常待受と `--listen` の受理済み Log・Telemetry は欠落・重複なし。製品 exe の起動成功後、最後の Window の通常 Close でプロセスが終了値0で自然終了する。R4 第1段階の通知隔離・CLI 競合・強制 Close の対象検査を通す。 |
 
 ### 保存配置の判定と不足分の補完
 
@@ -79,7 +79,7 @@
 | 場所・予想規模 | 変更理由、所有と依存 | 確認する境界 |
 |---|---|---|
 | `Core/Composition/AppCompositionRoot.cs`（304行、縮小見込み）、`ToolWindowRegistration.cs`（新 30–60行）、`ToolWindowComposition.cs`（新 120–180行） | App の組立が機能定義、辞書 URI、VM factory と表示停止を一つの登録に結ぶ。構成の検証・取得済み回収と一覧生成は composition 側。共有 Store/transport は既存 App の一組。Session VM の型付き参照は App の Session 組立から bar に渡す。ライフタイム owner に移譲した資源を二重回収しない。 | 無効登録、裸の descriptor と実登録の区別、欠損/衝突辞書、参照同一性、順序・部分失敗の回収。 |
-| `App.xaml.cs`（22行、+20〜35）、`Core/Composition/AppShutdown.cs`（59行、+20前後）、`MainWindow.xaml.cs`（110行、±25前後） | `MainWindow` は本段階では App の起動・終了 host。構成・`Show`・失敗時回収を `AppCompositionRoot` の internal な非同期起動入口にまとめ、`App.OnStartup` と `DebugStudioWindowHarness.OpenAsync` が共有する。App は製品プロセスの終了を所有する。表示 lifetime は最初の Close か起動 rollback で STA 上で停止し、AppShutdown が writer の後の Session と共有資源を解放する。未使用 `asynchronousShutdown` と private field reflection の呼出元を同時に整理する。 | 製品起動と harness の同じ経路、`Show` の失敗、同じ終了タスクの再利用、反復/強制 Close、回収失敗時の継続、プロセス終了。 |
+| `App.xaml.cs`（22行、+30〜50）、`Core/Composition/AppShutdown.cs`（59行、+20前後）、`MainWindow.xaml.cs`（110行、±25前後） | `MainWindow` は本段階では App の起動・終了 host。構成・`Show`・失敗時回収を `AppCompositionRoot` の internal な非同期起動入口にまとめ、`App.OnStartup` と `DebugStudioWindowHarness.OpenAsync` が共有する。App はプロセス終了と起動失敗の診断を所有し、`OnExit` では起動側がまだ所有する回収だけに合流する。表示 lifetime は最初の Close か起動 rollback で STA 上で停止し、AppShutdown が writer の後の Session と共有資源を解放する。未使用 `asynchronousShutdown` と private field reflection の呼出元を同時に整理する。 | 製品起動と harness の同じ経路、`Show` の失敗、同じ終了タスクの再利用、反復/強制 Close、回収失敗時の継続、プロセス終了。 |
 | `Features/Shell/MainWindowViewModel.cs`（96行、縮小）、`ShellLayoutViewModel.cs`（76行、縮小）、`ShellLayoutDefinitions.cs`（94行、登録側へ定義を移し削除候補） | Shell は不変の順序付き descriptor と Ordinal の ID 引き、汎用の header 内容・inventory を受け取る。Session の接続判断や具体 VM ごとの解放は App 側。旧必須 ID は復元の互換性契約の下へ置く。 | 6/7 の順序と参照、Shell 側の機能別メンバーが増えないこと。 |
 | `MainWindow.xaml`（87行、縮小）、`Features/Session` の bar 用 XAML（新 55–85行）、`App.xaml`（辞書変更）、既存テンプレート辞書から Session、Logcat、Hierarchy、Inspector、Telemetry、Commands 各配下への6辞書（計約150行） | Session が既存の bar と状態表示の内容を自分の VM に結ぶ。Shell の枠数表示は inventory。共通 Style は App 資源、機能のテンプレートは各登録で Window 資源に結合。Session パネルと bar に同じ VM を渡す。 | 実テンプレート、Style と binding、試験 Window 間で辞書が干渉しないこと。 |
 | `Features/Shell/ShellLayoutSerializerService.cs`（252行、互換性判定を切り出す）、`ShellLayoutRestorePolicy.cs`（新 70–110行）、`ShellLayoutSupplement.cs`（新 100–170行）、`ShellLayoutCoordinator.cs`（78行、+30前後） | policy は XML と登録値の互換性。serializer は AvalonDock の復元と live VM binding。supplement は dock tree の補完だけを担当し、coordinator が全体復元と既定復帰を一回の操作にする。既存のファイル入出力サービスを使う。 | XML の判定を WPF Window なしで、補完は Windows の実モデル・実 Window と保存の往復で確認する。 |
@@ -91,7 +91,9 @@
 1. 基準版の6枠の配線と実 XML を Windows で採取する。Window ごとの資源スコープを用い、起動用と復元用に別の VM を作らない。
 2. 登録を全部検証してから生成する。Core/Composition の組立は表示の生成直後に release を引き受け、次の購読・辞書・factory の前に登録する。factory が値を返す前に確保した物は factory 内で回収するか取得時点で回収に渡す。writer の生成直後から persistence service への引渡しまで同じ規則を使い、observer の失敗でも解放して既存の degrade へ進める。CLI と自動待受は Window 構成・復元が成功した後に従来どおり CLI を先に開始する。CLI 開始の既存 degrade を保つ。
    - 共通の非同期起動入口が `Show` 成否まで所有する。起動中の Close はその場では取り消し、起動側に中止を記録する。`Show` が正常に戻っても中止が優先し、通常 Close への所有移譲・レイアウト保存を行わない。中止や起動失敗では STA 上で表示停止と受付締切を済ませ、開始済みのサービス停止と受理済み配送・writer の完了を非同期で待つ。未完の Window を閉じるときは同じ回収へ合流し、通常 Close の同期待ちへ入らない。解放の個別エラーを記録しつつ残りを回収し、起動入口は元の失敗を呼出元に返す。
-   - `App.OnStartup` は製品起動中だけ `ShutdownMode.OnExplicitShutdown` を使い、Dispatcher を動かしたまま共通入口を `await` する。中止要求の無い `Show` 成功で通常 Close に所有を渡し、通常の `ShutdownMode` に戻す。失敗時は回収完了を待って元の起動例外を記録し、STA 上で `Application.Shutdown(1)` を呼ぶ。失敗を伴わない起動中止は回収完了後に `Application.Shutdown(0)` を呼ぶ。共有 fixture の harness は元の失敗をテストで観測し、製品プロセス終了の経路は独立した子プロセスで観測する。
+   - `App.OnStartup` は製品起動中だけ `ShutdownMode.OnExplicitShutdown` を使い、Dispatcher を動かしたまま共通入口を `await` する。中止要求の無い `Show` 成功で通常 Close に所有を渡し、通常の `ShutdownMode` に戻す。失敗時は回収完了後に STA 上で `Application.Shutdown(1)` を呼ぶ。失敗を伴わない起動中止は回収完了後に `Application.Shutdown(0)` を呼ぶ。
+   - 起動中の回収では、STA 上の準備を済ませてから、Dispatcher へ戻らず完了する回収タスクを一度だけ開始する。`App.OnExit` は WPF が終了を開始したとき、起動側がまだ所有していれば中止を確定し、必要な STA 準備を済ませ、同じタスクの完了を同期で待つ。Window が先に閉じた場合も App がそのタスクを参照できる。待つ対象に `OnStartup` の継続や Window の Close を含めず、既に WPF が終了を始めている場合は `Shutdown` を重ねない。通常起動後は既存の `OnClosed` が待つ。WPF がログオフで呼ぶ `Application.Shutdown()` もこの経路を通る。保証は WPF が終了コールバックを実行できる範囲とする。 [WPF のログオフ処理](https://github.com/dotnet/wpf/blob/v8.0.0/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Application.cs#L2123) · [WPF の終了順](https://github.com/dotnet/wpf/blob/v8.0.0/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Application.cs#L1553)
+   - 製品起動を中止した元の例外は、起動側が把握した時点で `%LOCALAPPDATA%\DebugStudio\startup-error.log` に時刻と共に最後の1件を記録する。記録先は既存の利用者別ディレクトリとし、試験は専用出力先を使う。書けない場合は既存の `Trace.TraceError` に出し、回収と終了を続ける。共有 fixture の harness は元の失敗をテストで観測し、製品プロセス終了の経路は独立した子プロセスで観測する。
 3. 接続 bar・状態の役割を Session へ渡し、共通 Style と登録ごとのテンプレートを実 Window で確認する。Session VM の `StopDisplay` は表示の登録が所有し、WPF App の経路で `SessionService` の最終解放は AppShutdown 側が writer の後に一度行う。従来の Session VM 単独の解放経路と同じ起動単位で併用しない。受付締切→レイアウト保存の試行→STA で表示停止→producer/transport と受理済み配送→writer→Session/共有資源を保つ。締切後の観測 hook や個別処理が失敗しても後続を試み、最終完了を必ず通知する。強制 Close の `OnClosed` が待つ部分は STA への再投入を含まない。
 4. 実際の XML の互換性判定、同一 VM への再接続、追加枠だけの補完、既定復帰、往復を通す。旧と新の layout を平行運用しない。
 5. 構造境界、実機の AC、判定に必要な証拠をまとめる。公開 API・assembly・寿命の計画外変更、配置を失う互換例、Windows で観測不能な合否条件は §2 の停止線に従う。
@@ -109,7 +111,7 @@
 | AC4 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.FailedCompositionReleasesAcquiredResourcesWithoutPublishingTheWindow`、`DebugStudio.App.Tests.ToolWindowRegistrationTests.PersistenceInitializationFailureReleasesOnlyTheFailedWriter`、`DebugStudio.App.Tests.AppStartupFailureTests.InitialShowFailureDrainsAndExits`、`DebugStudio.App.Tests.AppStartupFailureTests.CloseDuringInitialShowCancelsStartupWithoutSaving` |
 | AC5 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.SessionBarUsesTheRegisteredSessionAndReflectsTheInventory`、`DebugStudio.App.Tests.DisplayedViewTests.ReplacedLogViewCannotApplyQueuedScroll`、`DebugStudio.App.Tests.DisplayedViewTests.LogViewResumesFollowingOnReloadWithoutAnotherMessage`、`DebugStudio.App.Tests.ShutdownOverlapTests.RepeatedCloseReleasesEveryRegistrationOnce`、`DebugStudio.App.Tests.ShutdownOverlapTests.ManualCloseCompletesWithCliInFlight`、`DebugStudio.App.Tests.ShutdownOverlapTests.ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry`、`DebugStudio.App.Tests.ShutdownOverlapTests.AutoListenClosePreventsRestartAndDrains`、`DebugStudio.App.Tests.ShutdownOverlapTests.LayoutSaveFailureDoesNotSkipCleanup`、`DebugStudio.App.Tests.ShutdownOverlapTests.ApplicationShutdownDrainsManualWindow`、`DebugStudio.App.Tests.ShutdownOverlapTests.ApplicationShutdownDrainsAutoListenWindow`、`DebugStudio.App.Tests.NotificationIsolationTests.PausedDisplayDoesNotBlockReceiveSaveCliOrReconnect`、`DebugStudio.App.Tests.NotificationIsolationTests.DisplayFailureDoesNotStopOtherSubscribersOrPersistence`。同じ run の `CliControlPlaneRoundtripTests` で締切前の通常応答を、in-flight のケースで既存の締切・切断を確認する。 |
 
-- 判定 C: Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定候補 head の clean checkout と新規出力先。最初に同じ project で `dotnet test ... -c Release --list-tests` を実行し、基準にある既存の観測と表の新規ケースを照合する。App.Tests を同一 testhost に載せるため、限定範囲はこの project の全件1回とする。上表の完全名、起動失敗・中止2件と強制 Close 2件の親・child 記録、`DisplayedViewTests` の全件を TRX・生ログで照合する。
+- 判定 C: Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定候補 head の clean checkout と新規出力先。最初に同じ project で `dotnet test ... -c Release --list-tests` を実行し、基準にある既存の観測と表の新規ケースを照合する。App.Tests を同一 testhost に載せるため、限定範囲はこの project の全件1回とする。上表の完全名、起動失敗・中止3ケース（うち回収中の WPF 終了1ケース）と起動後の強制 Close 2件の親・child 記録、`DisplayedViewTests` の全件を TRX・生ログで照合する。成功起動から最後の Close でプロセスが終わることは、同じ head の製品 exe の動作確認記録で判定する。
 
   repo ルートで、実行ごとに別の空ディレクトリを使う。子の結果は TRX 集計の外に置く。
 
@@ -123,12 +125,13 @@
 
   列挙した全ケース（Theory の入力の各行を含む）と一致して全件 Passed で、親の Dispatcher 終了と子の STA 終了を確認する。通常は終了コード0。既知の終了ハング時だけ、同じ実行で上の条件に加えて生ログの VSTest Blame の設定時間に対応する inactivity と `All tests finished running` を確認し、全件完了後の testhost 停止だけによる非ゼロ終了を受理する。AC の途中での timeout・別の crash・原因不明の abort は受理しない。起動・Close の実時間を待たせる試験では既存の STA 外の30秒監視と、子ごとの100秒監視を再利用する。解放の観測は開始通知ではなく処理の完了を取得する。
 
-- AC4 の製品起動: 強制 Close と同じ child testhost の入口と監視を再利用する。子の STA で App を一つだけ生成し、`SkipAutomaticWindow=false` で `Application.Run()` から実際の `OnStartup` を通す。子専用の internal 入力からアプリ引数 `--listen` を渡し、通常は `StartupEventArgs.Args` を読むのと同じ引数解釈を通す。同じ試験入力で専用 URI・出力先と `Show` 中の同期例外（例: 最初の `SourceInitialized`）を指定する。CLI/自動待受の開始後に失敗を起こし、回収をシグナルで保留して STA が別の Dispatcher callback を処理できることを観測する。解除後は起動例外の記録、停止・書き出しと解放の完了、`Application.Run()` の戻り値と WPF が設定した `Environment.ExitCode` がともに1、STA の終了、元 XML の bytes を記録する。App の終了値と、テスト用 child testhost の成否・プロセス終了は別々に照合する。親の共有 fixture は既存の1 App を使い、共通起動入口経由で子を要しない AC4 のケースを確認する。
+- AC4 の製品起動: 強制 Close と同じ child testhost の入口と監視を再利用する。子の STA で App を一つだけ生成し、`SkipAutomaticWindow=false` で `Application.Run()` から実際の `OnStartup` を通す。子専用の internal 入力からアプリ引数 `--listen` を渡し、通常は `StartupEventArgs.Args` を読むのと同じ引数解釈を通す。同じ試験入力で専用 URI・出力先と `Show` 中の同期例外（例: 最初の `SourceInitialized`）を指定する。CLI/自動待受の開始後に失敗を起こし、回収をシグナルで保留して STA が別の Dispatcher callback を処理できることを観測する。解除後は試験出力先の `startup-error.log` に注入した例外があること、停止・書き出しと解放の完了、`Application.Run()` の戻り値と WPF の `Environment.ExitCode` がともに1、STA の終了、元 XML の bytes を記録する。App の終了値と、テスト用 child testhost の成否・プロセス終了は別々に照合する。親の共有 fixture は既存の1 App を使い、共通起動入口経由で子を要しない AC4 のケースを確認する。
+  `InitialShowFailureDrainsAndExits` の追加1ケースでは、試験入力で最初の表示前に待機し、loopback の固有 ID の Log が受付を通ったことを観測してから `Show` を失敗させる。起動側の回収を保留したまま STA で `Application.Shutdown()` を呼ぶ。`OnExit` が同じ回収を待つ地点に達し、`Run` が続いていることを STA 外で確認してから保留を解除する。NDJSON に受理した Log が1件だけあり、回収完了の後に `Run` と STA が終わることを照合する。終了要求時点で Window の有無に頼らず App 側の待機を観測する。実際のユーザーログオフ操作は試験に用いない。
   起動中止の子では、例外の代わりに `Show` 内で Close を再入させ、`Show` 自体の正常復帰を観測する。起動側の回収一回、通常 Close への所有移譲・保存が発生しないこと、回収後の `Application.Run()` の戻り値0を照合する。
 - AC5 の追尾: 実 Window で追加の document タブへの切り替えなどにより LogViewer のアンロードを観測し、固有のログを受信する。VM の更新後、再表示前に最新以外の可視対象行を選ぶケースと、選択を外すケースを作る。LogViewer を再表示し、受信を追加する前に AC5 の行が実際に可視となることを観測する。View の再表示前からキューにあった処理の失効は別に確認する。
 - 証拠の出所: AC1〜AC5 は対応済み Windows 上の実行を使用。現行 CI は追加の統合チェック。資源の状態・復元前後の semantic snapshot と child の raw 記録・連続 Close の観測を GitHub Actions の成功表示で代用しない。
 - 旧配置の対照取得: 対応済み Windows の実行担当が固定 base の `AppCompositionRoot.Inputs.LayoutPath` と既存 `DebugStudioWindowHarness.OpenAsync` で、試験用ディレクトリに非既定6枠の XML を保存する。原本を固定し、**同じ base で原本の copy を新しい Window に再読込**する。表示が安定した後、§2 の 5 の全項目（pane の親・兄弟順・寸法・選択、active ID、浮動座標、hidden/auto-hide、previous container）を旧 ID ごとに記録する。これを候補版の対照とし、保存前の Window の active 状態は比較に使わない。候補の6枠・7枠は各試験ディレクトリに同じ原本の copy を置き、本番と同じ起動入口で復元する。再起動のケースでは候補の保存 XML を新しい Window で読み、同じ観測項目を記録する。基準と候補で Window のサイズ・表示条件と観測時点をそろえる。
-- Windows の動作確認: B の後、試験専用の Windows ユーザープロファイルで製品 exe を手動起動・`--listen` 起動し、loopback の接続・切断と Close を各1回通す。起動ごとに専用プロファイルの `%LOCALAPPDATA%\DebugStudio` を空の試験状態に用意し、固定した旧6枠 XML の copy を `shell-layout.xml` に置く。既定の待受と CLI の port は試験開始前に空きを確認する。対象版、起動方法、復元した配置、保存 XML と logs/telemetry、終了を記録する。試験の原本・生出力は専用の出力先に残し、普段使いのプロファイルに触れない。競合、正確な計数、6→7 の往復は判定 C の run で取る。
+- Windows の動作確認: B の後、試験専用の Windows ユーザープロファイルで製品 exe を手動起動・`--listen` 起動し、loopback の接続・切断と Close を各1回通す。起動ごとに専用プロファイルの `%LOCALAPPDATA%\DebugStudio` を空の試験状態に用意し、固定した旧6枠 XML の copy を `shell-layout.xml` に置く。既定の待受と CLI の port は試験開始前に空きを確認する。起動したプロセスを記録し、最後の Window を通常の Close で閉じた後、そのプロセスが30秒以内に自然終了して終了値0となることを AC5 の合格条件とする。対象版、起動方法、復元した配置、保存 XML と logs/telemetry、プロセスの終了値を記録する。試験の原本・生出力は専用の出力先に残し、普段使いのプロファイルに触れない。候補 head が変わった場合は、起動・終了に届く差分のときに同じ確認を取り直す。競合、正確な計数、6→7 の往復は判定 C の run で取る。
 - 経路: 基準の WPF、実 View、手動/自動待受・強制 Close は [PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426) で成立。基準 `45a62876` の [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53195227917) も成功。旧 GUI の XML から pane を補う未知部分は未確認。A3 凍結前に対応済み Windows の担当を決め、基準版で非既定配置を保存・読み込み・観測・取得できるところまで疎通する。実装後は上記の App.Tests で新規補完を初確認。疎通不能なら凍結前に必要な実行経路を確保する。
 - 生証拠: 固定 base/head、Windows・SDK版、コマンド・終了コード、試験用の旧 XML と base 再読込の対照、候補の再保存 XML、比較結果・TRX・Dispatcher/child log。試験プロファイルの非秘密出力を明示して、既存 store を利用できる Windows 環境の担当が stage する。判定 C と C' は対応済み Windows 同一ユーザーの別セッションで fetch・閲覧する。別 host が要る場合は既存の対応範囲を事前に確認する。
 - 15 分以上の実行: 予算化した追加の長時間 run はなし。判定用 App.Tests は上記1 run、子テストには既存の時間上限を使う。CI 全 solution は既存 workflow の 20 分上限。Unity テスト、全回帰ゲート、誤った実装の patch、判定専用の照合 script、高コスト証拠: なし。恒久テストが fixture・各観測・期待導出を所有する。
@@ -170,6 +173,18 @@
 | 閉じた追加枠が再起動で復活する | 採用。本段階の登録を現行6枠と同じ `CanClose=false` に限る。閉じた状態を記録する機能を必要に応じて後続で設計する。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119335364) |
 
 目的と利用者は同じため目的レビューは継続して適用する。代替構成の起動単位の所有、旧必須集合、差分の補完も維持する。起動から終了にかけての所有移譲と、復元・実機判定の境界を具体化したため、A2 のアーキテクチャ担当が固定 base と revision 2 の初回修正差分（固定 copy の SHA-256 `4304fb988d1e42f90450e35545bbdddb9660aaed7a42ae571237937e368e7a4f`）を再確認した。再確認を受けて `Show` と再入 Close の優先順位を AC4・§4・§5 で決め、子プロセスの `--listen` の渡し方と追尾テストの選択状態を §5 に追記した。
+
+### 5.3 外部計画レビュー第2巡
+
+レビュー対象 head は `3876bd88bb98bb22ae74d7cca18c47af6d86f8a1`。第1巡の7件の反映をレビュー担当が確認した。以下の3件を revision 3 に反映した。 [第2巡レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#pullrequestreview-6586608774)
+
+| 指摘 | 採否と理由 |
+|---|---|
+| 起動失敗・中止の回収中に WPF が終了すると書き出しが途切れる | 採用。現行の強制 Close は `OnClosed` が完了を待つ。起動中の所有者に移る分は `App.OnExit` で同じ回収タスクの完了を待たせる。WPF の `DoShutdown` が Window を閉じてから `OnExit` を呼び、Dispatcher はその後に終了することをソースで確認した。検証は既存の子プロセスに `Application.Shutdown()` との競合1ケースを足す。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119398372) |
+| 起動例外の記録先 | 採用。未処理例外を捕捉する計画なので、利用者別の既存ディレクトリに最後の起動失敗を残し、後から原因を読めるようにする。ファイル書込みの失敗は既存の Trace に回す。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119398378) |
+| 通常起動で `ShutdownMode` の戻し忘れを検出できない | 採用。既存の製品 exe の動作確認で、最後の Window を閉じた後のプロセス終了と終了値0を AC5 の合否に使う。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119398380) |
+
+起動と通常 Close の所有境界、目的・利用者、復元の設計は revision 2 のまま。今回の差分は起動側に既にある回収への合流と終端の観測であり、A2 はやり直さない。静的に照合した WPF の呼出順を、実装後の子プロセスで確認する。Windows 疎通と人間の凍結判断は未実施。
 
 ## 6. Phase B 実装と動作確認
 
