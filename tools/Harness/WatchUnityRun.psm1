@@ -143,7 +143,7 @@ function Invoke-OwnedUnityStop {
     $note.requestedAt = [DateTimeOffset]::UtcNow.ToString('o')
     $note.threadCount = [ordered]@{ first = $threads1; second = $second.ThreadCount }
     $note.cpuTime100ns = [ordered]@{ first = $cpu1; second = $cpu2; delta = ($cpu2 - $cpu1); sampleSeconds = $SampleSeconds }
-    $note.stepNote = 'Terminate で止めた process は exit 0 になり step が status=passed になりうる。自然終了の証明ではなく、成功証拠にしない。'
+    $note.stepNote = 'Terminate で止めた process は exit 0 になり step が status=passed になりうる。自然終了の証明ではない。証拠に使えるかは、tools/Harness/README.md の「止めた run を証拠に使う条件」で決める。'
     Write-StallNote $NotePath $note
     $returnValue = $null
     try { $returnValue = (& $Terminate $second).ReturnValue }

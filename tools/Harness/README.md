@@ -380,7 +380,7 @@ Unity 6000.6.0f1で、全EditModeの957件Passed・skip0・観測complete後にn
 
 停滞したprocessを止める時の事実を次に書く。上の調査の予算と、人間所有processを停止しない規則は変えない。
 
-- **止めてよいのは、自分のrunが起動したと確かめられたUnityだけ。** PIDだけで決めない。止める前に、command lineがそのcheckoutのprojectを指すこと、作成時刻がrunの開始より後であること、PIDがそのrunのUnityか、親がそのrunの `run-tests.ps1` のpwshであることを確かめる（[検証用の checkout の操作](#検証用の-checkout-の操作実行の担当) の `release` と同じ確かめ方）。確かめられなければ止めずにownerへ返す。
+- **止めてよいのは、自分のrunが起動したと確かめられたUnityだけ。** PIDだけで決めない。止める前に、command lineがそのcheckoutのprojectを指すこと、作成時刻がrunの開始より後であること、PIDがそのrunのUnityか、親がそのrunの `run-tests.ps1` のpwshであることを確かめる（[検証用の checkout の操作](#検証用の-checkout-の操作実行の担当) の `release` と同じ確かめ方）。実機の検証の基盤の batch（`Invoke-ScenarioBatch`）は、driverがUnityを直接起動するので、親の条件だけを次に替える: PIDと作成時刻が、そのcaseの `driver.jsonl` の `batch-start` の `pid`・`startedUtc` と一致し、親がそのdriverのpwshである。projectのpathと作成時刻の確認は同じに行う。確かめられなければ止めずにownerへ返す。
 - **生存確認と停止はCIMで行う**（`Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"` と `Invoke-CimMethod -MethodName Terminate`）。`Get-Process -Id` と `Stop-Process` は、生きているUnityに「見つからない」を返したことがある（2026-11-20、6000.6.9f1）ので、終了の証拠にしない。
 - **`Terminate` で止めたprocessは終了コードが0になり、`run-tests.ps1` のstepが `status=passed`・exit 0になりうる**（2026-11-12、6000.6.0f1）。このstepは自然終了を証明しない。強制終了した取得であることを、止めた時刻・PID・確かめた値（command line、作成時刻、thread数、CPU時間の増加）を書いたnoteで同じ証拠に明示する。証拠に使えるかは、下の条件で決める。
 - **実機の検証の基盤の batch（`Invoke-ScenarioBatch`）の Unity を外から `Terminate` で止めた時も、`driver.jsonl` の `case-end` は `status=exited`・終了コード 0・`forced` 偽と書く**（2026-12-01、6000.6.9f1、S4-3c の判定の publish の case。publish と head の書き込みの後の終了 stall）。基盤の record だけでは、外から止めた終了を自然終了と区別できない。上と同じ note を同じ run の証拠に置く。基盤が区別して記録するかは未決（program §10 の U11）。
@@ -391,11 +391,11 @@ owner が決めた（全回帰ゲートは 2026-12-09、判定 C の証拠は 20
 
 - 症状が既知の終了 stall と一致する。結果の完成の後に、Unity の終了だけが進まない。結果の完成は、test の run では `results.xml` の root が閉じた事、実機の case では計画が合否を読むと決めた出力が全部書けた事を指す。
 - 結果の完成の後に、上の規則のとおり自分の run の Unity だけを止めた。
-- 止めた後に runner（実機の case では基盤の driver）が終わり、今回の run の記録（`step.json`、`driver.jsonl` の `case-end`）が在る。
-- 止めた事を書いた note を同じ証拠に入れた。`watch-unity-run.ps1` で流した run は、summary の `watchExit` が 0、`stopConfirmed` と `runnerExitedAfterStop` が真で、summary も同じ証拠に入れた。
+- 止めた後に runner が終わり、今回の run の `step.json` が在る。実機の case では、`driver.jsonl` のその case の `case-end` が `base=ok` で、基盤が起動した process（batch なら Unity、`run-tests.ps1` を通す case ならその pwsh）の `process-exit` が同じ PID で在る。`case-end` は隔離した case にも書かれるので、在るだけでは足りない。
+- 止めた事を書いた note を同じ証拠に入れた。note には上の規則の値に加えて、止める前に完成を確かめた出力とその時刻を書く。XML を出さない batch では、Unity が終了の処理に入っていたと読んだ根拠（log の行か scenario の観測）も書く。`-NoQuit` の batch は、出力を書いた後、終了を要求する前に止まる事が在り、出力だけでは既知の終了 stall と区別できない。根拠を示せない run は使わない。`watch-unity-run.ps1` で流した run は、summary の `watchExit` が 0、`stopConfirmed` と `runnerExitedAfterStop` が真で、summary も同じ証拠に入れた。
 
 この条件は、終了の読みだけを決める。
 
-- test の合否、件数、step の `status`・`exitCode` の条件は緩めない。結果の完成の前に止めた run と、別の理由で止めた run は使わない。
+- test の合否、件数、step の `status`・`exitCode` の条件と、実機の case の合否の条件は緩めない。結果の完成の前に止めた run と、別の理由で止めた run は使わない。
 - 止めた run は、自然終了した事と、Unity が終了の時に書く file を示さない。終了そのものや、終了の時の書き込みが受け入れ条件なら、その条件の証拠には使わない。
 - 判定の記録に、止めた run の名前と note の所在を書く。生の記録は書き換えない。
