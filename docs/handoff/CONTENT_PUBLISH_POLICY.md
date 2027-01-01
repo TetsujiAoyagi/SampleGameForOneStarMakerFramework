@@ -5,7 +5,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 1。未凍結）
+- status: `A`（A3 統合案 revision 2。未凍結）
 - branch: `claude/osm-refactor-r1-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §2（R1）と §6
 - implementation base commit: `bd19e911c966ad54583bb2012d92419efc0b03e1`
@@ -69,6 +69,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 |---|---|
 | preflight の file が無い | `FileNotFoundException`（文は見ない） |
 | preflight が空の file | `Preflight report is invalid.` |
+| preflight / outcome が構文の壊れた JSON | `JsonUtility.FromJson` が同じ文字列に対して投げる例外と、同じ型・同じ文。別の例外に包まない |
 | preflight の identity が違う / target が違う | `Build result and preflight identity do not match.` |
 | outcome の file が無い | `Outcome report is missing; only a Full build can be published.` |
 | outcome が空の file | `Outcome report is invalid.` |
@@ -76,6 +77,8 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 | `buildMode` の欄が無い / `Incremental` / `full` / `1` | `Only a Full build can be published (buildMode='<値>').`（欄が無ければ空） |
 | outcome の `overlay` だけが true | `An overlay build cannot be published.` |
 | `excluded` に理由 `NotInSubset` の行がある（key が `a` / `a\|b`） | `A build of a selected subset cannot be published.` |
+
+構文の壊れた JSON の期待は、テストの中で同じ文字列を `JsonUtility.FromJson` に直接渡して得る。T で観測した型と文を §6 に記録する。
 
 **AC2（S2）理由が重なった時は、先の条件の文が出る。** 両入口で、隣り合う条件の組を見る。
 
@@ -112,6 +115,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 **AC4（N1・N2・S2）release の受け付けと、build 後の再検査が両方残る。**
 
 - Units なし・`Incremental`・部分選択・取得元が作業領域の中、の 4 つを同時に満たす request は、今と同じ 4 つの文を Units → Mode → Subset → OriginRoot の順に返す。build は 0 回で、取得元の root を作らない。
+- 部分選択に見えるだけの key は、build の前には拒まない。除外された候補の stable key が `extra|NotInSubset` で、理由が `Unreachable` の request は、build を 1 回呼び、公開の段で `PublishFailed` になる。`Failure` の文は `A build of a selected subset cannot be published.` で、head は書かない。
 - 受け付けを通る request で build した後、報告だけを `Incremental` / 上書き / 部分選択に変えると、`PublishFailed` になり、`Failure` は AC1 の文を持つ。前の head の bytes と更新時刻、取得元の root の全 file は変わらない。
 - 途中の失敗で新しい索引を出さない、同じ単位を再利用する、head を残す、の 3 つは、既存の `PublishUnits_DifferentUnitAlreadyPublished_FailsWithoutTheIndex`、`PublishUnits_RetryIntoTheSameRoot_ReusesTheUnitsAndPublishesTheIndex`、`Run_PublishFailure_LeavesTheHead` が引き続き通ることで示す。R1 はこの経路の code を変えない。
 
@@ -122,10 +126,16 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - 入口に固有の検査（結果の種類、`units.json`、公開先と build の出力の重なり、公開先の有無、`indexRecord`）は、順序も内容も変わらない。
 - 公開 API、asmdef、報告と manifest の形に差分が無い。
 
-**AC6（S1・S2）同じテストが、変更の前と後の両方で通る。** テストだけを足した commit（以下 T）と、実装の head（以下 H）で、§5 の filter が全部 `Passed` になる。T から H までの差分に、次の照合対象の file が無い: `ContentPublishConditionTests.cs`（`.meta` を含む）、`ContentUnitReleaseTests.cs`、`BuildContentUnitsTests.cs`、`UnitTopology.cs`。
+**AC6（S1・S2）同じテストが、変更の前と後の両方で通る。** テストだけを足した commit（以下 T）と、実装の head（以下 H）で、§5 の filter が全部 `Passed` になる。T から H までの差分に、次の **照合対象** の file が無い（新しい file は `.meta` を含む）。
+
+| 照合対象（`unity/Assets/OneStarMaker/Tests/Editor/` の下） | 理由 |
+|---|---|
+| `Build/` の `BuildContentFullModeTests.cs`、`ContentPurposeIndexPublishTests.cs`、`SourceClosurePublishTests.cs`、`ContentPublishConditionTests.cs`、`Units/BuildContentUnitsTests.cs`、`Units/ContentUnitReleaseTests.cs` | filter が選ぶ 6 class。`UnitAdapter` は `BuildContentUnitsTests.cs` にある |
+| `Build/` の `ContentOverlaySelectionTests.cs`、`OverlayPlanWorld.cs`、`Units/UnitTopology.cs` | 6 class が使う共有の fixture と偽の adapter |
+| `OneStarMaker.Tests.Editor.asmdef` | テストの assembly の参照と条件 |
 
 - 不合格の例: H で文が変わり、テストの期待値を H に合わせて直した。T では赤になるので、変更しないことの証拠にならない。
-- レビューでテストを直した時は、共通化の前の製品 code に直した後のテストを載せた commit を新しい T とし、T と H の run を取り直す。`develop` の取り込みで無関係なテストが変わっても、照合対象が同じなら満たす。
+- レビューでテストを直した時は、共通化の前の製品 code に直した後のテストを載せた commit を新しい T とし、T と H の run を取り直す。`develop` の取り込みで照合対象が変わった時も同じにする。照合対象の外のテストが変わっただけなら、取り直さない。
 
 ### 判定と停止
 
@@ -155,20 +165,20 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 | `C/ContentUnitPublisher.cs` | 単位別の公開の I/O。入口に固有の検査と `units.json` の検査は残す | 同上 | 228 → 212 |
 | `C/ContentUnitRelease.cs` | 段の順と、build 前の受け付け。文と集約は残す | Full と部分選択の判定だけを Policy に聞く | 164 → 163 |
 | `T/ContentPublishConditionTests.cs`（新規） | AC1〜AC3。1 つの表を両入口に当てる | 実の coordinator と偽の adapter。Unity の Content Directory build は起動しない | 0 → 330 |
-| `T/Units/ContentUnitReleaseTests.cs` | AC4 を足す | 既存の段の差し替えと head の照合を使う | 499 → 575 |
+| `T/Units/ContentUnitReleaseTests.cs` | AC4 を足す | 既存の段の差し替えと head の照合を使う | 499 → 605 |
 | `unity/Assets/Docs/Architecture/18-asset-description.md` | 「3 か所に写り」の文を、今の置き場所に直す | — | 1 文 |
 
 - **Policy と読み取りを分ける理由:** 変更の理由（条件か、報告の形か）、依存（値だけか、file か）、テストの方法が違う。Policy だけなら release の build 前の受け付けからも、報告を読まずに使える。
-- **release が Policy に渡す物:** `Mode` と `ReasonCode` の名前だけを渡し、候補の key は渡さない。`excluded` の行を `|` で分けるのは `ContentPublishReports` が行う。release が行を組み立てて渡すと、key に `NotInSubset` を含むだけの request を、今と違って build の前に拒んでしまう。
+- **release が Policy に渡す物:** `Mode` と `ReasonCode` の名前だけを渡し、候補の key は渡さない。`excluded` の行を `|` で分けるのは `ContentPublishReports` が行う。release が行を組み立てて渡すと、key に `NotInSubset` を含むだけの request を、今と違って build の前に拒んでしまう（AC4 で固定する）。
 - **Policy が返す物:** 拒否の文（通れば null）。例外にするのは `ContentPublishReports` で、release は自分の文を使う。
 - **2 つの読み取り用の型を移す理由:** 残すと、読み取りが単一の公開の型に依存し、互いに参照し合う。中身は変えない。
-- **`ContentUnitReleaseTests.cs` が 500 行を超える件:** 分けない。足す 2 つは同じ入口のテストで、同じ private の道具を使う。分けると道具の写しが要る。
+- **`ContentUnitReleaseTests.cs` が 500 行を超える件:** 分けない。足す 3 つは同じ入口のテストで、同じ private の道具を使う。分けると道具の写しが要る。
 - **新しいテストの置き場所:** 両入口に同じ表を当てるので、どちらか一方の既存の class に置かない。既存の 2 class の例は消さない。
 - **Policy だけの単体テストは足さない。** AC1〜AC3 が、偽の adapter だけで全部の条件を入口から通す。同じ条件を 2 か所のテストに書くと、片方だけが古くなる。
 
 ## 4. 実装計画
 
-1. **テストを先に足す（commit T）。** `ContentPublishConditionTests` と、`ContentUnitReleaseTests` の 2 つを足す。製品の code は触らない。§5 の filter を流し、全部通ることを確かめる。
+1. **テストを先に足す（commit T）。** `ContentPublishConditionTests` と、`ContentUnitReleaseTests` の 3 つを足す。製品の code は触らない。§5 の filter を流し、全部通ることを確かめる。
 2. **共通化する（commit H）。** Policy と Reports を足し、3 つの呼び手を替え、コメントと 18 章を直す。テストは変えない。同じ filter を流す。
 3. T と H の SHA を §6 に書く。`pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を通し、PR へ push する。T と H は 2 つの commit のまま公開する（AC6 の照合に使う）。
 
@@ -178,6 +188,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - 報告の変更は build の後に file へ行う。欄の欠落は、outcome を必要な欄だけの JSON で書き直して作る。
 - 報告の読み書きは `ContentReportFile`・`ContentUnitReportFile` か直書きの JSON で行う。H で移す `PreflightRecord` と `OutcomeRecord` は使わない（使うと H で compile できず、テストを変えることになる）。
 - 新しいテストの `.meta` は T に入れる。
+- 部分選択に見える key の例は、`UnitTopology.Create` の `extraRoots` に key `NotInSubset` を足し、その候補だけを `Unreachable` で除外した plan で作る。単位の配置は、足す前の `UnitTopology` の物を使う。fixture の file は変えない。
 - 成功の例を同じ道具で通し、拒否が道具の誤りで起きていないことを示す。
 
 Phase A へ戻す条件:
@@ -198,12 +209,12 @@ Phase A へ戻す条件:
 
 | 受け入れ条件 | テスト | これで落ちる誤り |
 |---|---|---|
-| AC1 | `ContentPublishConditionTests.Publish_RejectsCommonCondition_WithoutOutput`（14 条件 × 2 入口） | 片方の入口だけ検査を落とす。`buildMode` を enum へ解釈する。区切りの位置で理由を読む。判定の前に公開先を作る |
+| AC1 | `ContentPublishConditionTests.Publish_RejectsCommonCondition_WithoutOutput`（16 条件 × 2 入口） | 片方の入口だけ検査を落とす。`buildMode` を enum へ解釈する。区切りの位置で理由を読む。判定の前に公開先を作る。JSON の構文の例外を別の例外に包む |
 | AC2 | `…Publish_ReportsTheFirstFailure`（5 組 × 2 入口）、`…Publish_SubsetWinsOverTheEntrySpecificFailure`（2 入口）、`…Publish_WrongResultKindIsReportedBeforeReadingReports`（2 入口） | 2 本の報告を先に読む。条件の順を入れ替える |
 | AC3 | `…Publish_AcceptsExclusionsOtherThanSubset`（2 入口）、`…Publish_IndexRecord`（4 値 × 2 入口）、`…Publish_Units_RejectsAMismatchedUnitReport`（3 条件）、`…Publish_ExistingDestinationWinsOverUnknownIndexRecord`、既存の `ContentPurposeIndexPublishTests` | 部分一致で拒む。索引の検査を共通の判定に入れる。`units.json` の検査を落とすか、公開先を作った後へ動かす |
-| AC4 | `ContentUnitReleaseTests.Run_AllRejections_AreReturnedInOrder`、`…Run_ReportChangedAfterBuild_IsNotPublishedAndKeepsTheHead`（3 条件）、AC4 に挙げた既存の 3 つ | 最初の理由だけを返す。build 後の再検査を外す |
+| AC4 | `ContentUnitReleaseTests.Run_AllRejections_AreReturnedInOrder`、`…Run_KeyThatLooksLikeASubset_IsBuiltAndRejectedAtPublish`、`…Run_ReportChangedAfterBuild_IsNotPublishedAndKeepsTheHead`（3 条件）、AC4 に挙げた既存の 3 つ | 最初の理由だけを返す。build 後の再検査を外す。受け付けに、報告の行を分ける判定を使う |
 | AC5 | 差分のレビュー、`contract-audit`、`docs-audit` | 条件の写しを残す |
-| AC6 | T と H の限定 run の XML の照合と、`git diff --stat <T> <H> -- unity/Assets/OneStarMaker/Tests` が空であること | 期待値を新しい挙動に合わせる |
+| AC6 | T と H の限定 run の XML の照合と、T から H までの差分に AC6 の照合対象が無いこと | 期待値を新しい挙動に合わせる |
 
 - 誤った実装の patch: 使わない。判定の文は条件ごとに違い、完全一致で照合し、同じテストを変更の前の code でも通すので、赤にならない誤りが残る余地は小さい。
 - offline .NET の証拠の出所: なし
@@ -230,13 +241,21 @@ Phase A へ戻す条件:
 | 単位別に固有の検査を落としても、受け入れ条件が全部通る | 採用 | N2、AC3 の `units.json` の表、AC5 |
 | T と H のテストの差分が空、という条件は、`develop` の取り込みやレビューの修正で満たせなくなる | 採用 | AC6 の照合対象と、T の取り直し |
 | T のテストが、H で移す型を使うと compile できない | 採用 | §4 のテストの作り方 |
-| release が Policy に渡す物が決まっておらず、受け付けの結果が変わりうる | 採用 | §3 |
+| release が Policy に渡す物が決まっておらず、受け付けの結果が変わりうる | 採用 | §3、AC4 |
 | Unity の実行回数の担当が読み取れない / 報告が無い・空の文の置き場所が無い | 採用 | §5、AC5 |
 | 3 file の外に条件の写しが無いかを確かめる（目的） | 採用 | §1 の現況。写しは無かった |
 | 共通の判定を 1 つ壊し、両入口のテストが赤になることを見る（目的） | 不採用 | 写しが残らないことは AC5 の差分で直接分かる。Unity の run を足さない |
 
 - A3 統合担当: 主担当。目的と利用者の文は変えていないので、目的レビューのやり直しは要らない。反映は指摘どおりの条件の追加と曖昧さの解消で、設計を変えていないので、構造の再レビューもしない。
-- 外部計画レビュー: 未実施（Draft PR で受ける）。
+- **外部計画レビュー 1 巡目**（[PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421#pullrequestreview-6580727326)、読んだ head は `871b417b4ec14b284f5726175df1c3a3424b7387`）: 3 件とも code で確かめて採用し、revision 2 に反映した。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| T と H の差分の照合範囲が §2 と §5 で違い、4 file では残りの class の assert の変更を見落とす | 採用 | AC6 の照合対象を 6 class と共有 fixture に広げ、§5 はそれを指すだけにした |
+| 空の file だけでは、構文の壊れた JSON の例外を包む実装が通る | 採用 | AC1 に両方の報告の構文不正を足した |
+| 部分選択の診断が、build の前に出る実装を検出できない | 採用 | AC4 に、build を呼んだ後に公開の段で拒む例を足した |
+
+- revision 2 は検証の条件を足しただけで、責務の分け方と公開の条件は変えていない。目的と利用者の文も同じなので、A2 の再レビューはしない。
 
 ## 6. Phase B 実装結果
 
