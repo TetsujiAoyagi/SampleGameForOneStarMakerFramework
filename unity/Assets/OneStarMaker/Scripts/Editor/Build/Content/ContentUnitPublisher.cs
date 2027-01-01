@@ -53,24 +53,8 @@ namespace OneStarMaker.Editor.Build.Content
             if (publishRoot == null) throw new ArgumentNullException(nameof(publishRoot));
             if (result.Units == null || !result.IsSuccess || result.UnitReportPath == null)
                 throw new InvalidOperationException("Only a successful build divided into units can be published with PublishUnits.");
-            var preflight = JsonUtility.FromJson<ContentTransportPublisher.PreflightRecord>(File.ReadAllText(result.PreflightPath))
-                ?? throw new InvalidOperationException("Preflight report is invalid.");
-            if (preflight.identity != result.Identity || preflight.target != BuildContentCoordinator.TargetName)
-                throw new InvalidOperationException("Build result and preflight identity do not match.");
-            if (!File.Exists(result.OutcomePath))
-                throw new InvalidOperationException("Outcome report is missing; only a Full build can be published.");
-            var outcome = JsonUtility.FromJson<ContentTransportPublisher.OutcomeRecord>(File.ReadAllText(result.OutcomePath))
-                ?? throw new InvalidOperationException("Outcome report is invalid.");
-            if (outcome.identity != result.Identity)
-                throw new InvalidOperationException("Build result and outcome identity do not match.");
-            // publish できる条件は版 1 の ContentTransportPublisher.Publish と ContentUnitRelease の受け付けの検査（request から決まる分を build の前に）にも写る。
-            // 変える時は 3 か所を揃える。ここは build の結果（report の file）に対する検査で、入口の検査があっても残す。
-            if (outcome.buildMode != nameof(BuildContentMode.Full))
-                throw new InvalidOperationException("Only a Full build can be published (buildMode='" + outcome.buildMode + "').");
-            if (outcome.overlay)
-                throw new InvalidOperationException("An overlay build cannot be published.");
-            if (preflight.excluded.Any(x => x.Split('|').Contains(nameof(OneStarMaker.Build.Selection.BuildExclusionReasonCode.NotInSubset))))
-                throw new InvalidOperationException("A build of a selected subset cannot be published.");
+            // 公開してよい条件（1 directory の publish と共通）。入口（ContentUnitRelease）が build の前に request を検査していても、ここは省かない。
+            var (preflight, _) = ContentPublishReports.ReadPublishable(result);
             var report = JsonUtility.FromJson<ContentUnitReportFile>(File.ReadAllText(result.UnitReportPath))
                 ?? throw new InvalidOperationException("Unit report is invalid.");
             if (report.revision != result.Identity || report.state != "Succeeded" || report.units.Length == 0 || report.units.Any(x => !x.built))

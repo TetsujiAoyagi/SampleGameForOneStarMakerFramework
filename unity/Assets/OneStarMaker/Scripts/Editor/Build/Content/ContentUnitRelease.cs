@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using OneStarMaker.Build.Selection;
 
 namespace OneStarMaker.Editor.Build.Content
 {
@@ -116,8 +115,9 @@ namespace OneStarMaker.Editor.Build.Content
             return new ContentUnitReleaseResult(ContentUnitReleaseState.Released, "Released revision " + published.Revision + ".", build, published, head, null);
         }
 
-        // publish できる条件のうち request から決まる物。ContentUnitPublisher.Publish は同じ条件を build の後に report の file から検査し、
-        // 版 1 の ContentTransportPublisher.Publish も Full・subset を同じく検査する。条件を変える時は 3 か所を揃える。
+        // publish できる条件のうち request から決まる物を、build の前に見る。条件は ContentPublishPolicy にあり、ここは文と、当たった物を全部返す形だけを持つ。
+        // 渡すのは mode と除外の理由の名前だけで、候補の key は渡さない（key に理由の名前を含むだけの request を拒まない）。
+        // build の後の report の検査（ContentPublishReports）は publish の段に残る。
         // 上書きは検査しない: 上書きの request は Units を持てない（Units は単位の constructor だけが入れる）ので、Units の検査に必ず当たる。
         // 各文は当たった条件の語（Units・Mode・Subset・OriginRoot）で始め、他の条件の語を含めない（test が語で当たった条件を見分ける）。
         private static List<string> Reject(BuildContentRequest request, string originRoot)
@@ -125,9 +125,9 @@ namespace OneStarMaker.Editor.Build.Content
             var rejections = new List<string>();
             if (request.Units == null)
                 rejections.Add("Units: the request has no unit layout; only a build divided into units is released here.");
-            if (request.Mode != BuildContentMode.Full)
+            if (ContentPublishPolicy.RejectMode(request.Mode.ToString()) != null)
                 rejections.Add("Mode: only a Full build is published (the request is " + request.Mode + ").");
-            if (request.Plan.ExcludedContent.Any(x => x.ReasonCode == BuildExclusionReasonCode.NotInSubset))
+            if (ContentPublishPolicy.RejectSubset(request.Plan.ExcludedContent.Select(x => x.ReasonCode.ToString())) != null)
                 rejections.Add("Subset: a plan narrowed to a selected subset is not published.");
             // Full の build は adapter を呼ぶ前に workspace（<ArtifactsRoot>/work の下）の中身を消す。取得元の root がその中にあると、
             // 次の Full の build が publish の段に入る前に前の公開物と head を消す。build が触る他の領域は呼び出しごとの新しい名前なので拒まない。

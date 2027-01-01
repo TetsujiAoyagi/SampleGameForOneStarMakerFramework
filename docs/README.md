@@ -73,7 +73,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
 
-**OSM のリファクタ**　[責務分離の優先順と検証案](handoff/OSM_REFACTOR_PROGRAM.md) は revision 3 を全体計画として凍結済み（PR #407）。最初の候補は Content の公開判定と Scene 定義の読み取り。前者（R1）は[個別計画](handoff/CONTENT_PUBLISH_POLICY.md)を作成済みで、状態は同書 §0。実装は未着手。owner・期限・harvest 先は本文 §0。
+**OSM のリファクタ**　[責務分離の優先順と検証案](handoff/OSM_REFACTOR_PROGRAM.md) は revision 3 を全体計画として凍結済み（PR #407）。最初の候補は Content の公開判定と Scene 定義の読み取り。前者（R1）は[個別計画](handoff/CONTENT_PUBLISH_POLICY.md)を作成済みで、状態は同書 §0。owner・期限・harvest 先は本文 §0。
 
 **検証の再利用と実行制御**　[検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は第 3 版を A3 で凍結済み。最初のスライス VR-0（判定 C が最初の実行を頼む前の規則）は [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で完了し、HANDOFF は harvest の後に削除した。規則は `flow.md`・`review-evidence.md`・`handoff-template.md`・`phase-c.md` に在り、後続へ送る物はプログラム §9.4 に在る。導入後に A3 で凍結する計画から適用し、進行中のスライスには遡らない。判定 C の初回に条件を満たす CI と重なる検査を省き、追加実行の必要性を費用の申請前に確認する方針。レビュー修正後の照合は効果を見て判断する。SceneKernel の広い探索の専用実装は保留。owner、期限、harvest 先は本文 §0。条件付きの VR-L（Unity の試行の開始・実起動・終端の記録）は [PR #374](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374) で完了し、HANDOFF は harvest の後に削除した。置き場と読み方は `tools/Harness/README.md`、後続へ送る物はプログラム §9.5 に在る。ほかは未着手で、次に進むかは、判定 C に達する次の 3 スライスの集計（プログラム §9.1）で決める。
 
