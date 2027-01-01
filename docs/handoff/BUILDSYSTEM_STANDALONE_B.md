@@ -17,7 +17,7 @@
 - harvest to: Architecture 18（検査つきの計画、環境の記録）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（2 つの checkout の実測）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner による §2 の未決事項 1 件の判断・§5 の費用の承認・凍結
+  - 次の Phase・役割: owner による §2 の未決事項 1 件（D-4）の判断と凍結。§5 の実機の費用は承認済み
   - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B
   - 必要な権限: なし（文書のみ）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
@@ -211,7 +211,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 - offline .NET の証拠の出所: なし（offline の project を足さない）。
 - 15 分以上の実行:
   - 限定 run: 実装 1 回・判定 1 回、各上限 30 分（実 build を含む class が在る）。
-  - 実機（AC16）: 動作確認 1 巡。上限 90 分。同じ形の scenario（test 5 回）は、import 済みの checkout で 6〜15 分、初回の import を含む 1 回で 132 分だった（2026-12 の s44b2 の記録）。ここでは import 済みの検証用の checkout 2 つの HEAD を切り替えて使い、初回の import を避ける。60 分以上なので、owner の承認は凍結の時。
+  - 実機（AC16）: 動作確認 1 巡。上限 90 分。同じ形の scenario（test 5 回）は、import 済みの checkout で 6〜15 分、初回の import を含む 1 回で 132 分だった（2026-12 の s44b2 の記録）。ここでは import 済みの検証用の checkout 2 つの HEAD を切り替えて使い、初回の import を避ける。60 分以上なので owner の承認が要り、2027-01-01 に得た（主担当の会話で「b-2の時間も良いです」。対象は 5 case の 1 巡、上限 90 分）。集合・条件・上限を変える時は取り直す。
   - 合計の上限: 150 分。patch の run は 1 本 5 分以内で、ここに含めない。
 - 誤った実装の patch（patch の file は判定 C の担当が言明から書く。段 1 は P1・P2・P7・P9、段 2 は P3〜P6・P8・P10）:
 

@@ -5,11 +5,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 3。A3 の統合案。外部の計画レビュー 3 巡目までを反映。**未凍結**。工程 B の計画の revision 4 から切り出した）
-- branch: 計画の文書は `claude/buildsystem-standalone-b-plan`。実装の branch は着手の時に切る（PR の base は develop）
+- status: `B`（A3 凍結済み。実装は未着手。工程 B の計画の revision 4 から切り出した）
+- branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない
 - implementation base commit: `263f5ee1`（計画が読んだ develop。着手の時に develop を取り込み直す）
 - implementation head commit: 未着手
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 3（`e88f25a158f6433ce7581cf3e65f82683f64a919`）。根拠: PR #422 の外部の計画レビュー 4 巡目に阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし b-1凍結しよ」と指示した。凍結版は対象 revision に、この記録と §2 の決定記録 1 件を足した物で、受け入れ条件は変えていない
 - risk: `high`（公開 API、file を消す経路）
 - owner: root
 - created: 2027-01-01
@@ -17,9 +17,9 @@
 - harvest to: Architecture 18（利用者が選ぶ出力先）、`unity/Assets/README.md` と Architecture 27（test assembly の参照）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner の凍結（外部の計画レビューを続ける時は、前巡の指摘の解消と差分だけを読む）
-  - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B
-  - 必要な権限: なし（文書のみ）
+  - 次の Phase・役割: Phase B の実装担当。次の作業は §4 の (1)〜(3)
+  - 読む範囲: 本書の §0〜§5（§5.1 は不要）。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
+  - 必要な権限: Unity の限定テスト（§5 の起点 filter。実装で 1 回、上限 30 分）と、この branch への push
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
 
@@ -102,7 +102,8 @@ AC6 で変わる事が 1 つ在る。今は、build が異常終了して残っ�
 - 判定定義: GO は AC1〜AC7 が全て成立し、§5 の誤った実装の patch が全て名指しの test を赤にした時。1 つでも欠ければ NO-GO。
 - 停止規則: 進める最低条件を満たし、問いに致命的な反証が無ければ GO で終わる。
 - A3 後の例外承認: なし
-- 決定記録: なし
+- 決定記録:
+  - 決定 1（2027-01-01、主担当。凍結の時点で適用）: 単位の build では、AC2 (b)・AC3 (b) の検査を、**単位の loop に入る前に全ての単位の workspace へ**掛ける。今の `BuildContentUnits.Build` は単位ごとに掃除と build を続けて行うので、loop の中で検査すると、2 つ目の単位のリンクを見つける前に 1 つ目を消して build してしまい、「Unity を呼ばず、何も消さずに失敗する」を満たさない。受け入れ条件の読みを変えない、実装の位置の決定である。`BuildOutputRootTests` に `UnitsBuild_LinkOrMarkOnSecondUnit_BuildsNothing`（2 つ目の単位だけにリンクか別の印。1 つ目の既存の file が残り、adapter の build の呼び出しは全体で 0 回）を足し、判定必須に含める。外部の計画レビュー 4 巡目の非阻害の補足による。
 - 本文へ転記した実装制約: Game → Framework。`UnityEditor` を Runtime に入れない。Unity 側の C# は `#nullable enable`、`record` を使わない。path は `tools/path-budget.json` に従う。製品の asmdef の参照を足さない。test で `Task.Delay` / `Thread.Sleep` を使わない。
 - 未決事項: なし
 
@@ -114,7 +115,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 |---|---|---|---|
 | 新規 `Editor/Build/Content/BuildOutputRoot.cs`（0 → 約 130） | 選んだ出力先を使ってよいかの判定（読むだけ。出力先自身と上の階層の印も見る。別の project の印の検査は規約の出力先でも使う）と、印を置く操作（`FileMode.CreateNew` で作り、読み直して自分の印かを確かめる）。AC1・AC3 | 状態なし。印の file（`osm-build-output.json`。版と project の root の正規化した絶対 path）は出力先が所有する。internal | 一時 folder だけで検証できる |
 | `Editor/Build/Content/BuildContentCoordinator.cs`（296 → 約 345） | `Build` の境界だけを「規約の 2 か所（今のまま）か、印の規則を通る folder」にする。拒む時の例外は今と同じ `ArgumentException`。既存の `CheckPathSegments` を、AC2 (a) の folder に最初の書き込みの前に当てる。`ClearWorkspace` の検査の部分（リンク、AC3 (b) の印）を消す操作から分け、mode に依らず Unity を呼ぶ前に通す。選んだ出力先では mode と単位を絞る。`PreflightOutput` は変えない。`TargetName` を公開にする | 変えない。公開: 既存の定数 1 つ | 既存の Full・リンクの test と同じ偽 adapter |
-| `Editor/Build/Content/BuildContentUnits.cs`（単位の build の 1 か所） | workspace の検査を、Full の時だけでなく、どの mode でも呼ぶ（AC2 (b)） | 変えない | 既存の `BuildContentUnitsTests` と同じ偽 adapter |
+| `Editor/Build/Content/BuildContentUnits.cs`（単位の build の 1 か所） | workspace の検査を、Full の時だけでなく、どの mode でも、単位の loop の前に全ての単位へ掛ける（AC2 (b)、決定記録の決定 1） | 変えない | 既存の `BuildContentUnitsTests` と同じ偽 adapter |
 | `Editor/Build/Content/ContentOverlayReuse.cs`（184 → 約 188） | 別名が既に在れば消し、`FileMode.CreateNew` で作る。消す所も今の失敗の扱いの中に置く（AC2 (c)） | 変えない | 既存の `ContentOverlayBuildAndReuseTests` |
 | `Editor/Build/Content/UnityContentDirectoryAdapter.cs`（261 → 約 270） | 作った親の folder を、作るたびに控え（作成の途中で例外が出ても分かるように）、片付けは控えた物だけを、空なら消す。AC6 | 変えない | 既存の `UnityContentDirectoryAdapterTests`（実 AssetDatabase、偽の build） |
 | `Tests/Editor/BuildStandalone/`（asmdef の参照に `OneStarMaker.Runtime` を足す） | 公開 API だけの経路の test。今は「参照を足さない」と comment・README・18 章・27 章に在るので、4 か所を「取得の型のために参照し、使う namespace は AC7 に限る。内部公開は受けない」に直す | test 専用 | — |
@@ -194,3 +195,6 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | 外部 2 巡目: 別名の file がハードリンクだと、リンクの検査を通って外の file を書き換える | 採用 | 実測で再現した（§1 現況）。「既に在る file を開いて書かない」の規則にした。AC2 (c)、§3、P7。revision 2 の「別名が在れば build を拒む」は、規約の出力先で既存の test（別名を開いたまま build が成功する）に反するので、消してから作る形に替えた |
 | 外部 3 巡目: 規約の出力先の `overlay` が、隣の別の project の `overlay` を指すと、印が見えないまま記録を置き換える | 採用 | Windows の junction と `File.Replace` で再現した。配置を足すのではなく、規約の出力先を検査から外すのをやめた。AC2 (a)、AC4、§3、P8 |
 | 自分の点検: 同じ免除のため、規約の出力先の Incremental と単位の build は workspace のリンクを通って書く。別名のハードリンクも規約の側で残る | 採用 | AC2 (b)(c)。上と同じ規則で塞がる |
+| 外部 4 巡目（非阻害）: 複数の単位で「何も消さず」を守るには、loop の前に全ての単位を検査する | 採用 | §2 の決定記録の決定 1 |
+
+A2 の観点の再レビュー: 行わない。切り出しと規則の変更は、外部の計画レビューが 2〜4 巡目で差分を読み、`ArgumentException` の互換・既存の test との整合は主担当が code で確かめた。構造の観点で A2 から変わったのは検査を掛ける場所だけで、所有者・依存・公開 API は変わっていない。
