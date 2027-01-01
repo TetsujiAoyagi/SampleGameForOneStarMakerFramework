@@ -10,6 +10,7 @@ using DebugStudio.App.Core.Stores;
 using DebugStudio.App.Features.Shell;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Tests;
 
@@ -36,8 +37,22 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         .GetField("_hierarchyStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Hierarchy)!;
     internal CommandStore CommandStore => (CommandStore)typeof(DebugStudio.App.Features.Commands.CommandWindowViewModel)
         .GetField("_commandStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Commands)!;
+    internal CapabilityStateStore CapabilityStore => (CapabilityStateStore)typeof(DebugStudio.App.Features.Session.SessionWindowViewModel)
+        .GetField("_capabilityStateStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Session)!;
+    internal LogStore LogStore => (LogStore)typeof(DebugStudio.App.Features.LogViewer.LogViewerViewModel)
+        .GetField("_logStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.LogViewer)!;
+    internal TelemetryStore TelemetryStore => (TelemetryStore)typeof(DebugStudio.App.Features.Telemetry.TelemetryWindowViewModel)
+        .GetField("_telemetryStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Telemetry)!;
     internal int LayoutSaves;
     internal int WriterCompletions;
+    /// <summary>Runs inside the first Close, right after it closed the receive boundary.</summary>
+    internal Action? OnCutoff;
+    /// <summary>Runs on the product's shutdown path, right after both writers have ended.</summary>
+    internal Action? OnWritersDrained;
+    /// <summary>Runs on a writer ("log" or "telemetry") after each record reached its file. Holding it keeps that writer busy.</summary>
+    internal Action<string>? OnSaved;
+    /// <summary>Set when the window closes: whether the writers had already ended at that moment.</summary>
+    internal bool WritersEndedBeforeClosed { get; private set; }
 
     internal DebugStudioWindowHarness(DebugStudioStaHost sta, string? output = null)
     {
@@ -55,7 +70,11 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         {
             _window = new AppCompositionRoot().CreateMainWindow(autoListen, configuration);
             ViewModel = (MainWindowViewModel)_window.DataContext;
-            _window.Closed += (_, _) => _closed.TrySetResult();
+            _window.Closed += (_, _) =>
+            {
+                WritersEndedBeforeClosed = WritersDrained.Task.IsCompleted;
+                _closed.TrySetResult();
+            };
             _window.Show();
         });
     }
@@ -72,16 +91,21 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             LogDirectory = Path.Combine(DirectoryPath, "logs"),
             TelemetryDirectory = Path.Combine(DirectoryPath, "telemetry"),
             Clock = clock, Transport = observation,
-            Cutoff = () => Cutoff.TrySetResult(),
-            WritersDrained = () => { Interlocked.Increment(ref WriterCompletions); WritersDrained.TrySetResult(); },
+            Cutoff = () => { OnCutoff?.Invoke(); Cutoff.TrySetResult(); },
+            WritersDrained = () =>
+            {
+                OnWritersDrained?.Invoke();
+                Interlocked.Increment(ref WriterCompletions);
+                WritersDrained.TrySetResult();
+            },
             ClosedEntering = () => EnteredClosed.TrySetResult(),
             BeforeSaveLayout = () => { Interlocked.Increment(ref LayoutSaves); beforeSave?.Invoke(); },
             Composed = service => Session = service,
             PersistenceError = onError, BeforeCliAdmission = beforeCli, BeforeDispatchFailure = beforeFailure,
             AfterTrackingPending = afterPending,
             RequestSendEnded = sendEnded,
-            LogWriterCreated = writer => writer.Flushed = OnFlushed,
-            TelemetryWriterCreated = writer => writer.Flushed = OnFlushed,
+            LogWriterCreated = writer => writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("log"); },
+            TelemetryWriterCreated = writer => writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("telemetry"); },
         };
     }
 
@@ -137,6 +161,45 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         }
     }
 
+    /// <summary>Connects the CLI and completes one read, so the product owns this connection when it returns.</summary>
+    internal async Task<ClientWebSocket> ConnectServedCliAsync()
+    {
+        var cli = await ConnectCliAsync();
+        try
+        {
+            await ReadHierarchyAsync(cli);
+            return cli;
+        }
+        catch
+        {
+            cli.Dispose();
+            throw;
+        }
+    }
+
+    internal static async Task<ControlReadResponseEnvelopeV1> ReadHierarchyAsync(WebSocket cli)
+    {
+        await SendAsync(cli, DebugSocketMessageType.ControlReadRequest,
+            new ControlReadRequestEnvelopeV1 { RequestId = "state", Operation = "hierarchy" }, "state");
+        Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlReadResponseEnvelopeV1>(await ReceiveAsync(cli), out var response));
+        return response!;
+    }
+
+    /// <summary>The kinds whose automatic save is still subscribed to the product's message router.</summary>
+    internal string[] SaveSubscriptions()
+    {
+        var router = typeof(SessionService).GetField("_messageRouter", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Session)!;
+        return
+        [
+            .. Saves<LogPersistenceService>(nameof(SessionMessageRouter.LogReceived), "log"),
+            .. Saves<TelemetryPersistenceService>(nameof(SessionMessageRouter.TelemetryReceived), "telemetry"),
+        ];
+
+        IEnumerable<string> Saves<T>(string received, string kind) =>
+            ((Delegate?)typeof(SessionMessageRouter).GetField(received, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(router))?
+                .GetInvocationList().Where(handler => handler.Target is T).Select(_ => kind) ?? [];
+    }
+
     internal Task CloseAsync() => _sta.QueueAsync(_ => _window!.Close());
     internal Task OnUiAsync(Action<MainWindowViewModel> action) => _sta.QueueAsync(_ => action(ViewModel));
     internal Task OnWindowAsync(Action<MainWindow> action) => _sta.QueueAsync(_ => action(_window!));
@@ -184,6 +247,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         await SendAsync(socket, DebugSocketMessageType.CapabilityWelcome, new CapabilityHandshakeWelcomeEnvelopeV1
         {
             SessionId = id, ServerName = id, SelectedSchemaVersion = 1,
+            BuildVersion = id + "-build", Platform = id + "-platform", DeviceModel = id + "-device",
+            OsVersion = id + "-os", EngineVersion = id + "-engine",
             NegotiatedCapabilities = DebugStudioCapability.DebugCommand | DebugStudioCapability.CommandResult |
                 DebugStudioCapability.InspectorQuery | DebugStudioCapability.InspectorDetail,
         });
@@ -194,13 +259,27 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         TimestampUnixTimeMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
     });
 
-    internal static Task TelemetryAsync(WebSocket socket, string id) => SendAsync(socket, DebugSocketMessageType.Telemetry,
-        new DebugTelemetryEnvelopeV1 { Name = id, Kind = "sample", EndTimestampUtcTicks = DateTimeOffset.UtcNow.Ticks });
+    internal static Task TelemetryAsync(WebSocket socket, string id, string sessionId = "") =>
+        SendAsync(socket, DebugSocketMessageType.Telemetry, new DebugTelemetryEnvelopeV1
+        {
+            Name = id, Kind = "sample", SessionId = sessionId, EndTimestampUtcTicks = DateTimeOffset.UtcNow.Ticks,
+        });
+
+    internal static Task SendRecordAsync(WebSocket socket, string kind, string id) =>
+        kind == "log" ? LogAsync(socket, id) : TelemetryAsync(socket, id);
 
     internal static string? Id(object message) => message switch
     {
         LogEnvelopeV1 log => log.Message,
         DebugTelemetryEnvelopeV1 telemetry => telemetry.Name,
+        _ => null,
+    };
+
+    /// <summary>The record as the receive boundary sees it, for a list kept apart from the save queue.</summary>
+    internal static string? Record(object message) => message switch
+    {
+        LogEnvelopeV1 => "log " + Id(message),
+        DebugTelemetryEnvelopeV1 => "telemetry " + Id(message),
         _ => null,
     };
 
@@ -226,11 +305,34 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         }
     }
 
-    internal string[] Saved(string subdirectory, string property) =>
-        Directory.EnumerateFiles(Path.Combine(DirectoryPath, subdirectory), "*.ndjson")
-            .OrderBy(path => path, StringComparer.Ordinal).SelectMany(File.ReadLines).Select(line =>
+    internal string[] Saved(string subdirectory, string property) => SavedIn(DirectoryPath, subdirectory, property);
+
+    internal static string[] SavedIn(string root, string subdirectory, string property) =>
+        ReadRecords(root, subdirectory).Select(record => record.GetProperty(property).GetString()!).ToArray();
+
+    /// <summary>Reads the saved lines back from the files. The writer may still have them open.</summary>
+    internal static JsonElement[] ReadRecords(string root, string subdirectory) =>
+        Directory.EnumerateFiles(Path.Combine(root, subdirectory), "*.ndjson")
+            .OrderBy(path => path, StringComparer.Ordinal).SelectMany(ReadLines).Select(line =>
             {
                 using var json = JsonDocument.Parse(line);
-                return json.RootElement.GetProperty(property).GetString()!;
+                return json.RootElement.Clone();
             }).ToArray();
+
+    /// <summary>Both files against the accepted list: each record once, in the accepted order of its kind, and nothing else.</summary>
+    internal static void AssertSavedExactly(string root, IEnumerable<string> accepted)
+    {
+        var records = accepted.ToArray();
+        Assert.Equal(records.Where(record => record.StartsWith("log ", StringComparison.Ordinal)),
+            SavedIn(root, "logs", "message").Select(id => "log " + id));
+        Assert.Equal(records.Where(record => record.StartsWith("telemetry ", StringComparison.Ordinal)),
+            SavedIn(root, "telemetry", "name").Select(id => "telemetry " + id));
+    }
+
+    private static string[] ReadLines(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(file);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
 }

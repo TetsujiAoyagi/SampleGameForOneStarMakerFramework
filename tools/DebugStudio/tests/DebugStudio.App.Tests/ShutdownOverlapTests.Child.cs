@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Xml.Linq;
@@ -31,11 +32,19 @@ public sealed partial class ShutdownOverlapTests
         var dispatcher = new DebugStudioStaHost(ownsApplicationLoop: true);
         await using var window = new DebugStudioWindowHarness(dispatcher, output);
         using var pause = new TestPause();
+        var accepted = new ConcurrentQueue<string>();
 
         await window.OpenAsync(autoListen, host => host.Inputs(new()
         {
             Listening = () => host.Listening.TrySetResult(),
-            Accepted = message => { if (Id(message) == "forced-telemetry") pause.Hold(); },
+            Accepted = message =>
+            {
+                if (DebugStudioWindowHarness.Record(message) is not { } record) return;
+                // Written at the receive boundary, apart from the save queue, and before this record can be enqueued.
+                accepted.Enqueue(record);
+                File.AppendAllLines(Path.Combine(output, "admission.txt"), [record]);
+                if (Id(message) == "forced-telemetry") pause.Hold();
+            },
         }));
         using var unity = await window.AttachAsync(manual: !autoListen);
         await LogAsync(unity, "forced-log");
@@ -53,6 +62,8 @@ public sealed partial class ShutdownOverlapTests
             progress = "OnClosed entered";
             Assert.False(window.WritersDrained.Task.IsCompleted);
             Assert.False(window.Closed.IsCompleted);
+            Assert.Equal(new[] { "log forced-log", "telemetry forced-telemetry" }, accepted);
+            Assert.DoesNotContain("forced-telemetry", window.Saved("telemetry", "name"));
             pause.Release();
             await window.Closed.WaitAsync(closeDeadline.Token);
             progress = "window closed";
@@ -67,6 +78,8 @@ public sealed partial class ShutdownOverlapTests
 
         Assert.Equal(1, window.LayoutSaves);
         Assert.Equal(1, window.WriterCompletions);
+        Assert.True(window.WritersEndedBeforeClosed);
+        AssertSavedExactly(output, accepted);
         Assert.Equal(new[] { "forced-log" }, window.Saved("logs", "message"));
         Assert.Equal(new[] { "forced-telemetry" }, window.Saved("telemetry", "name"));
         Record("sta-ended.txt", "AC6 Application.Run returned and STA joined.");
@@ -133,24 +146,15 @@ public sealed partial class ShutdownOverlapTests
         Assert.Contains(fullName.Split('.').Last(), (string?)result.Attribute("testName"));
         Assert.Equal("Passed", (string?)result.Attribute("outcome"));
         Assert.True(File.Exists(Path.Combine(output, "sta-ended.txt")));
-        Assert.Equal(new[] { "forced-log" }, ReadChildIds("logs", "message"));
-        Assert.Equal(new[] { "forced-telemetry" }, ReadChildIds("telemetry", "name"));
+        var accepted = File.ReadAllLines(Path.Combine(output, "admission.txt"));
+        Assert.Equal(new[] { "log forced-log", "telemetry forced-telemetry" }, accepted);
+        AssertSavedExactly(output, accepted);
         if (child.ExitCode != 0)
         {
             var log = outputText + "\n" + errorText;
             Assert.Contains(log.Split('\n'), line => line.Contains("specified inactivity time", StringComparison.OrdinalIgnoreCase)
                 && (line.Contains("45 seconds", StringComparison.OrdinalIgnoreCase) || line.Contains("00:00:45", StringComparison.Ordinal)));
             Assert.Contains("All tests finished running", log, StringComparison.Ordinal);
-        }
-
-        string[] ReadChildIds(string directory, string property)
-        {
-            return Directory.EnumerateFiles(Path.Combine(output, directory), "*.ndjson").SelectMany(File.ReadLines)
-                .Select(line =>
-                {
-                    using var document = System.Text.Json.JsonDocument.Parse(line);
-                    return document.RootElement.GetProperty(property).GetString()!;
-                }).ToArray();
         }
     }
 }

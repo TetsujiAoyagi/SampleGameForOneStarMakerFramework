@@ -53,33 +53,58 @@ public sealed class ReadCommandTests
     [Fact]
     public async Task 旧hostのcommand失敗応答はtimeoutではなく読取り失敗になる()
     {
-        var reservation = new TcpListener(IPAddress.Loopback, 0);
-        reservation.Start();
-        var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-        reservation.Stop();
-        using var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/cli-control/");
-        listener.Start();
-        var server = Task.Run(async () =>
-        {
-            var context = await listener.GetContextAsync();
-            using var socket = (await context.AcceptWebSocketAsync(null)).WebSocket;
-            var buffer = new byte[8192];
-            var received = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
-            Assert.True(DebugSocketProtocol.TryDeserializeEnvelope(buffer[..received.Count], out var envelope));
-            var frame = DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.ControlCommandResponse,
-                new ControlCommandResponseEnvelopeV1 { RequestId = envelope!.RequestId!, Status = ControlCommandRoundtripStatus.Failed }, envelope.RequestId);
-            await socket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, CancellationToken.None);
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
-        });
+        using var listener = StartControlHost(out var address);
+        var server = ReplyAsync(listener, new ControlCommandResponseEnvelopeV1 { Status = ControlCommandRoundtripStatus.Failed });
         using var output = new StringWriter();
-        var exit = await ReadCommand.ExecuteAsync(new(new Uri($"ws://127.0.0.1:{port}/cli-control/"), "hierarchy", 0, TimeSpan.FromSeconds(15)), output)
+        var exit = await ReadCommand.ExecuteAsync(new(address, "hierarchy", 0, TimeSpan.FromSeconds(15)), output)
             .WaitAsync(TimeSpan.FromSeconds(5));
         await server.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, exit);
         using var json = JsonDocument.Parse(output.ToString());
         Assert.Equal("control-unsupported", json.RootElement.GetProperty("reason").GetString());
     }
+
+    [Theory]
+    [InlineData(ControlCommandRoundtripStatus.Failed, 1)]
+    [InlineData(ControlCommandRoundtripStatus.TimedOut, 2)]
+    public async Task commandの切断失敗は終了コード1_期限切れは2になる(ControlCommandRoundtripStatus status, int expected)
+    {
+        using var listener = StartControlHost(out var address);
+        var server = ReplyAsync(listener, new ControlCommandResponseEnvelopeV1
+        {
+            Status = status, Detail = "The Unity session disconnected.",
+        });
+        var exit = await Program.Main(["send", "--command", "ping", "--control-uri", address.ToString()]).WaitAsync(TimeSpan.FromSeconds(5));
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(expected, exit);
+    }
+
+    private static HttpListener StartControlHost(out Uri address)
+    {
+        var reservation = new TcpListener(IPAddress.Loopback, 0);
+        reservation.Start();
+        var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
+        reservation.Stop();
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/cli-control/");
+        listener.Start();
+        address = new Uri($"ws://127.0.0.1:{port}/cli-control/");
+        return listener;
+    }
+
+    /// <summary>1 件の要求を受け、同じ要求 ID の command 応答を返して閉じる。</summary>
+    private static Task ReplyAsync(HttpListener listener, ControlCommandResponseEnvelopeV1 response) => Task.Run(async () =>
+    {
+        var context = await listener.GetContextAsync();
+        using var socket = (await context.AcceptWebSocketAsync(null)).WebSocket;
+        var buffer = new byte[8192];
+        var received = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+        Assert.True(DebugSocketProtocol.TryDeserializeEnvelope(buffer[..received.Count], out var envelope));
+        response.RequestId = envelope!.RequestId!;
+        var frame = DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.ControlCommandResponse, response, envelope.RequestId);
+        await socket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, CancellationToken.None);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
+    });
 
     [Fact]
     public void Hierarchy_identifiers_are_strings_without_losing_empty_snapshot_state()

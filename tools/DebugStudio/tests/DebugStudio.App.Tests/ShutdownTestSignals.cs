@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.WebSockets;
 using DebugStudio.Contracts.Protocol;
 
@@ -47,14 +49,35 @@ internal sealed class ShutdownTestClock : TimeProvider
     }
 }
 
+/// <summary>Records what reaches the process diagnostics (Trace) while it is in scope.</summary>
+internal sealed class TraceRecorder : TraceListener
+{
+    private readonly ConcurrentQueue<string> _lines = new();
+    internal TraceRecorder() => Trace.Listeners.Add(this);
+    internal string[] Lines => _lines.ToArray();
+    public override void Write(string? message) { }
+    public override void WriteLine(string? message) => _lines.Enqueue(message ?? "");
+
+    protected override void Dispose(bool disposing)
+    {
+        Trace.Listeners.Remove(this);
+        base.Dispose(disposing);
+    }
+}
+
 internal sealed class ObservedSendSocket(WebSocket inner,
-    Func<DebugSocketMessageType, CancellationToken, Task> beforeSend, bool forwardFirst = false) : WebSocket
+    Func<DebugSocketMessageType, CancellationToken, Task> beforeSend, bool forwardFirst = false,
+    Action? aborted = null) : WebSocket
 {
     public override WebSocketCloseStatus? CloseStatus => inner.CloseStatus;
     public override string? CloseStatusDescription => inner.CloseStatusDescription;
     public override WebSocketState State => inner.State;
     public override string? SubProtocol => inner.SubProtocol;
-    public override void Abort() => inner.Abort();
+    public override void Abort()
+    {
+        inner.Abort();
+        aborted?.Invoke();
+    }
     public override void Dispose() { } // The test adapter borrows the server-owned socket.
     public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription,
         CancellationToken cancellationToken) => inner.CloseAsync(closeStatus, statusDescription, cancellationToken);

@@ -40,8 +40,16 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             await CompleteCommandAsync(window, old, "paused-command");
             await old.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "old disconnected", CancellationToken.None);
             using var current = await window.AttachAsync(manual: false, "current", nextListener.Task);
-            await TelemetryAsync(current, "current-telemetry");
-            await window.WaitForFileAsync("telemetry", "current-telemetry");
+            await LogAsync(current, "current-log");
+            await TelemetryAsync(current, "current-telemetry", "current");
+            await Task.WhenAll(window.WaitForFileAsync("logs", "current-log"),
+                window.WaitForFileAsync("telemetry", "current-telemetry"));
+            // The saved record carries the attributes of the new connection's Welcome, applied while the display waits.
+            var saved = ReadRecords(window.DirectoryPath, "telemetry")
+                .Single(record => record.GetProperty("name").GetString() == "current-telemetry");
+            Assert.Equal(new[] { "current-build", "current-platform", "current-device", "current-os", "current-engine" },
+                new[] { "buildVersion", "platform", "deviceModel", "osVersion", "engineVersion" }
+                    .Select(name => saved.TryGetProperty(name, out var value) ? value.GetString() : null));
             await CompleteCommandAsync(window, current, "current-command");
             Assert.False(paused.IsCompleted);
             display.Release();
@@ -114,13 +122,18 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         if (sessionDisplay) await retried.Task.WaitAsync(Limit);
         using var current = await window.AttachAsync(manual: true, "second", nextListening.Task);
         await TelemetryAsync(current, "after-display-error");
-        await window.WaitForFileAsync("telemetry", "after-display-error");
+        await LogAsync(current, "log-after-display-error");
+        await Task.WhenAll(window.WaitForFileAsync("telemetry", "after-display-error"),
+            window.WaitForFileAsync("logs", "log-after-display-error"));
         await CompleteCommandAsync(window, current, "after-reconnect");
         await window.PumpAsync();
         await window.OnUiAsync(vm =>
         {
             Assert.Equal("Attached", vm.Session.ConnectionState);
             Assert.Contains("after-display-error", vm.Telemetry.LatestTelemetry);
+            Assert.Equal(new[] { "first-log", "log-after-display-error" }, vm.LogViewer.VisibleLogs.Select(row => row.Message));
+            Assert.Equal(new[] { "after-reconnect" }, vm.Commands.History.Select(entry => entry.RequestId));
+            Assert.Contains(vm.Session.RecentActivity, line => line.Contains("log-after-display-error", StringComparison.Ordinal));
             Assert.True(attempts >= 2);
         });
     }
@@ -135,6 +148,8 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         var timedOut = Signal();
         var stopWaiting = Signal();
         var rejected = Signal();
+        var oldIoEnded = Signal();
+        var states = new ConcurrentQueue<DebugSocketConnectionState>();
         var clock = new ShutdownTestClock();
         var listens = 0;
         await window.OpenAsync(false, host => host.Inputs(new()
@@ -148,15 +163,19 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             Rejected = message => { if (Id(message) == "stale-frame") rejected.TrySetResult(); },
             StopWaiting = () => stopWaiting.TrySetResult(),
             StopTimedOut = () => timedOut.TrySetResult(),
+            IoEnded = () => oldIoEnded.TrySetResult(),
         }, clock));
+        window.Session.ConnectionStateChanged += snapshot => states.Enqueue(snapshot.State);
         using var old = await window.AttachAsync(manual: true, "old");
         var paused = window.OnUiAsync(_ => display.Hold());
         await display.Entered.WaitAsync(Limit);
 
         try
         {
-            await LogAsync(old, "retained-log");
+            await LogAsync(old, "retained-first");
+            await LogAsync(old, "retained-second");
             await TelemetryAsync(old, "old-telemetry");
+            await CompleteCommandAsync(window, old, "old-result");
             await LogAsync(old, "stale-frame");
             await rejectedInput.Entered.WaitAsync(Limit);
             var stopping = window.Session.DisconnectAsync();
@@ -166,12 +185,18 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             await stopping.WaitAsync(Limit);
 
             using var current = await window.AttachAsync(manual: true, "new", nextListening.Task);
+            var statesBeforeRelease = states.ToArray();
             rejectedInput.Release();
             await rejected.Task.WaitAsync(Limit);
+            await oldIoEnded.Task.WaitAsync(Limit);
+            Assert.Equal(DebugSocketConnectionState.Connected, statesBeforeRelease.Last());
+            Assert.Equal(statesBeforeRelease, states);
             await TelemetryAsync(current, "new-first");
             await TelemetryAsync(current, "new-second");
             await window.WaitForFileAsync("telemetry", "new-second");
-            await CompleteCommandAsync(window, current, "new-result");
+            await CompleteCommandAsync(window, current, "new-first-result");
+            await CompleteCommandAsync(window, current, "new-second-result");
+            Assert.False(paused.IsCompleted);
 
             display.Release();
             await paused;
@@ -179,17 +204,22 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             await window.OnUiAsync(vm =>
             {
                 Assert.Contains("new", vm.Session.SessionIdentityText);
+                Assert.Equal("Attached", vm.Session.ConnectionState);
+                Assert.Equal("Negotiated", vm.Session.CapabilityStatus);
                 Assert.Equal(2, vm.Telemetry.TelemetryCount);
+                Assert.Equal(2, vm.Telemetry.RecentTelemetry.Count);
                 Assert.Contains("new-second", vm.Telemetry.RecentTelemetry[0]);
                 Assert.Contains("new-first", vm.Telemetry.RecentTelemetry[1]);
-                Assert.Equal(1, vm.Commands.ResultCount);
-                Assert.Contains(vm.LogViewer.VisibleLogs, row => row.Message.Contains("retained-log", StringComparison.Ordinal));
+                Assert.Equal(2, vm.Commands.ResultCount);
+                // Commands show the newest first. Logs keep the received order, and no new log was sent.
+                Assert.Equal(new[] { "new-second-result", "new-first-result" }, vm.Commands.History.Select(entry => entry.RequestId));
+                Assert.Equal(new[] { "retained-first", "retained-second" }, vm.LogViewer.VisibleLogs.Select(row => row.Message));
                 Assert.DoesNotContain(vm.Session.RecentActivity, line => line.Contains("stale-frame", StringComparison.Ordinal));
             });
 
             await window.CloseAsync();
             await window.Closed.WaitAsync(Limit);
-            Assert.Equal(new[] { "retained-log" }, window.Saved("logs", "message"));
+            Assert.Equal(new[] { "retained-first", "retained-second" }, window.Saved("logs", "message"));
             Assert.Equal(new[] { "old-telemetry", "new-first", "new-second" }, window.Saved("telemetry", "name"));
         }
         finally
@@ -201,11 +231,14 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
 
     [Theory]
     [InlineData("late-connected")]
+    [InlineData("late-connected-while-stopped")]
     [InlineData("late-hello")]
+    [InlineData("late-hello-while-stopped")]
     [InlineData("welcome-first")]
     public async Task OldTerminalAndLateHelloCannotRollBackCurrentSession(string ordering)
     {
-        var lateConnected = ordering == "late-connected";
+        var lateConnected = ordering.StartsWith("late-connected", StringComparison.Ordinal);
+        var whileStopped = ordering.EndsWith("while-stopped", StringComparison.Ordinal);
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         using var pause = new TestPause();
         var clock = new ShutdownTestClock();
@@ -213,6 +246,7 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         var welcome = Signal();
         var stopWaiting = Signal();
         var terminal = Signal();
+        var firstConnectedNotificationEnded = Signal();
         var connectedNotificationEnded = Signal();
         var oldIoEnded = Signal();
         var nextAttempt = 0;
@@ -229,7 +263,8 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
                 ? pause.HoldAsync() : Task.CompletedTask,
             ConnectedNotificationEnded = () =>
             {
-                if (Interlocked.Increment(ref notifications) == 2) connectedNotificationEnded.TrySetResult();
+                if (Interlocked.Increment(ref notifications) == 1) firstConnectedNotificationEnded.TrySetResult();
+                else connectedNotificationEnded.TrySetResult();
             },
             StopWaiting = () => stopWaiting.TrySetResult(),
             IoEnded = () => oldIoEnded.TrySetResult(),
@@ -278,6 +313,22 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             await terminal.Task.WaitAsync(Limit);
             await oldConnect.WaitAsync(Limit);
             if (lateConnected) Assert.DoesNotContain(DebugSocketConnectionState.Connected, states);
+            if (whileStopped)
+            {
+                // No new attempt covers the late completion here. The ended attempt is still the latest one.
+                var statesBeforeRelease = states.ToArray();
+                pause.Release();
+                await (lateConnected ? firstConnectedNotificationEnded : oldIoEnded).Task.WaitAsync(Limit);
+                await window.PumpAsync();
+                Assert.Equal(DebugSocketConnectionState.Disconnected, window.Session.State);
+                Assert.Equal(statesBeforeRelease, states);
+                await window.OnUiAsync(vm =>
+                {
+                    Assert.Equal("Stopped", vm.Session.ConnectionState);
+                    Assert.Equal("Disconnected", vm.Session.CapabilityStatus);
+                    Assert.True(vm.Session.ConnectCommand.CanExecute(null));
+                });
+            }
 
             using var current = await window.AttachAsync(manual: true, "new-welcome", listeningAgain.Task);
             pause.Release();
@@ -287,6 +338,7 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
                 Assert.Single(states.Where(x => x == DebugSocketConnectionState.Connected));
             }
             else await oldIoEnded.Task.WaitAsync(Limit);
+            Assert.Equal(DebugSocketConnectionState.Connected, states.Last());
             await CompleteCommandAsync(window, current, "still-current");
             await window.PumpAsync();
             await window.OnUiAsync(vm =>
@@ -334,7 +386,13 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
                 var lastOld = Array.FindIndex(activity, line => line.Contains("history-item-204", StringComparison.Ordinal));
                 Assert.True(terminal > 0 && lastOld > terminal);
                 Assert.DoesNotContain(activity, line => line.Contains("history-item-000", StringComparison.Ordinal));
+                // Every row of the new attempt comes before the old terminal row, and the old rows keep their order.
+                Assert.Contains(activity[..terminal], line => line.Contains("replacement", StringComparison.Ordinal));
+                Assert.DoesNotContain(activity[..terminal], line => line.Contains("history-item-", StringComparison.Ordinal));
+                var oldRows = activity[(terminal + 1)..];
+                Assert.All(oldRows.Select((line, index) => (line, index)), row => Assert.Contains($"history-item-{204 - row.index:000}", row.line));
                 Assert.Contains("replacement", vm.Session.SessionIdentityText);
+                Assert.Equal("Attached", vm.Session.ConnectionState);
             });
         }
         finally { display.Release(); }
@@ -566,11 +624,9 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
     private static async Task<string> ReadConnectionStateAsync(DebugStudioWindowHarness window)
     {
         using var cli = await window.ConnectCliAsync();
-        await SendAsync(cli, DebugSocketMessageType.ControlReadRequest,
-            new ControlReadRequestEnvelopeV1 { RequestId = "state", Operation = "hierarchy" }, "state");
-        Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlReadResponseEnvelopeV1>(await ReceiveAsync(cli), out var response));
+        var response = await ReadHierarchyAsync(cli);
         await cli.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "read complete", CancellationToken.None);
-        return response!.Hierarchy!.ConnectionState;
+        return response.Hierarchy!.ConnectionState;
     }
 
     private static async Task CompleteCommandAsync(DebugStudioWindowHarness window, WebSocket unity, string id)

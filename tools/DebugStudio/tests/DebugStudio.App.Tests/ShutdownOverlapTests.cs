@@ -1,6 +1,10 @@
 using System.Collections.Concurrent;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
+using System.Net;
 using System.Net.WebSockets;
+using System.Reflection;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Features.Shell;
@@ -20,82 +24,139 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     [InlineData("telemetry")]
     [InlineData("before-admission")]
     [InlineData("before-admission-telemetry")]
-    public async Task ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry(string paused)
+    public Task ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry(string paused) =>
+        AssertCloseDrainsExactlyTheAcceptedAsync(paused, autoListen: false);
+
+    /// <summary>
+    /// The shared AC5 conditions. One record of the kind under test is held at the receive boundary, either accepted
+    /// and not yet enqueued, or decoded and not yet admitted. The accepted list never touches the save queue.
+    /// </summary>
+    private async Task AssertCloseDrainsExactlyTheAcceptedAsync(string paused, bool autoListen)
     {
         var beforeAdmission = paused.StartsWith("before-admission", StringComparison.Ordinal);
+        var kind = paused.EndsWith("telemetry", StringComparison.Ordinal) ? "telemetry" : "log";
         var clock = new ShutdownTestClock();
         var stopping = Signal();
         var timedOut = Signal();
         var transportEnded = Signal();
-        var rejected = Signal();
+        var decided = Signal();
         var accepted = new ConcurrentQueue<string>();
+        var refused = new ConcurrentQueue<string>();
         var observations = new ConcurrentQueue<string>();
+        var listens = 0;
+        var hellos = 0;
+        Task? delivery = null;
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         using var breakpoint = new TestPause();
-        await window.OpenAsync(false, host => host.Inputs(new()
+        using var lastSave = new TestPause();
+        var saves = 0;
+        await window.OpenAsync(autoListen, host => host.Inputs(new()
         {
-            Listening = () => host.Listening.TrySetResult(),
+            Listening = () => { Interlocked.Increment(ref listens); host.Listening.TrySetResult(); },
+            WrapSocket = socket => new ObservedSendSocket(socket, (type, _) =>
+            {
+                if (type == DebugSocketMessageType.CapabilityHello) Interlocked.Increment(ref hellos);
+                return Task.CompletedTask;
+            }),
             BeforeAdmission = message =>
             {
                 if (beforeAdmission && Id(message) == "cutoff-rejected") breakpoint.Hold();
             },
             Accepted = message =>
             {
-                if (Id(message) is not { } id) return;
-                accepted.Enqueue(id);
-                observations.Enqueue($"accepted {id}");
-                if (id == "cutoff-accepted") breakpoint.Hold();
+                if (Record(message) is not { } record) return;
+                accepted.Enqueue(record);
+                observations.Enqueue($"accepted {record}");
+                if (Id(message) == "cutoff-accepted") breakpoint.Hold();
+                if (Id(message) == "cutoff-rejected") decided.TrySetResult();
             },
             Rejected = message =>
             {
-                if (Id(message) != "cutoff-rejected") return;
-                observations.Enqueue("rejected cutoff-rejected");
-                rejected.TrySetResult();
+                if (Record(message) is not { } record) return;
+                refused.Enqueue(record);
+                observations.Enqueue($"rejected {record}");
+                if (Id(message) == "cutoff-rejected") decided.TrySetResult();
             },
             StopWaiting = () => { observations.Enqueue("transport stop wait started"); stopping.TrySetResult(); },
             StopTimedOut = () => { observations.Enqueue("transport stop wait timed out"); timedOut.TrySetResult(); },
             IoEnded = () => { observations.Enqueue("transport I/O ended"); transportEnded.TrySetResult(); },
         }, clock));
-        using var unity = await window.AttachAsync(manual: true);
-        await LogAsync(unity, "first-log");
-        await TelemetryAsync(unity, "first-telemetry");
-        if (paused == "log") await LogAsync(unity, "cutoff-accepted");
-        else if (paused == "telemetry") await TelemetryAsync(unity, "cutoff-accepted");
-        else if (paused == "before-admission") await LogAsync(unity, "cutoff-rejected");
-        else await TelemetryAsync(unity, "cutoff-rejected");
+        observations.Enqueue($"case {(autoListen ? "--listen" : "manual")} {paused}");
+        window.OnCutoff = () => observations.Enqueue("admission closed");
+        window.OnWritersDrained = () => observations.Enqueue(
+            $"writers drained: accepted delivery returned={delivery!.IsCompleted}, save subscriptions={window.SaveSubscriptions().Length}");
+        // The held record is the third of its kind, and the last one its writer has to save.
+        window.OnSaved = saved => { if (!beforeAdmission && saved == kind && Interlocked.Increment(ref saves) == 3) lastSave.Hold(); };
+        using var unity = await window.AttachAsync(manual: !autoListen);
+        using var cli = await window.ConnectServedCliAsync();
+        var expected = new List<string>();
+        foreach (var record in new[] { "log first-log", "telemetry first-telemetry", "log second-log", "telemetry second-telemetry" })
+        {
+            await SendRecordAsync(unity, record.Split(' ')[0], record.Split(' ')[1]);
+            expected.Add(record);
+        }
+        await SendRecordAsync(unity, kind, beforeAdmission ? "cutoff-rejected" : "cutoff-accepted");
+        if (!beforeAdmission) expected.Add($"{kind} cutoff-accepted");
         await breakpoint.Entered.WaitAsync(Limit);
+        Assert.Equal(expected, accepted);
+        delivery = window.Session.CaptureAttempt()!.Drained!.Task;
 
         await window.CloseAsync();
         await window.Cutoff.Task.WaitAsync(Limit);
         await stopping.Task.WaitAsync(Limit);
+        await LogAsync(unity, "after-cutoff");
+        await TelemetryAsync(unity, "after-cutoff");
         if (!beforeAdmission)
         {
             clock.ReachDeadline();
             await timedOut.Task.WaitAsync(Limit);
+            await AssertEndedAsync(cli, window.CliUri);
+            await window.PumpAsync();
+            // Communication has stopped or reached its limit. The delivery, the writers and the window still wait.
+            Assert.False(delivery.IsCompleted);
+            Assert.Equal(new[] { "log", "telemetry" }, window.SaveSubscriptions());
             Assert.False(window.WritersDrained.Task.IsCompleted);
             Assert.False(window.Closed.IsCompleted);
             Assert.False(transportEnded.Task.IsCompleted);
-            observations.Enqueue("writers and window still pending");
+            observations.Enqueue("delivery, writers and window still pending");
             await window.CloseAsync();
         }
 
         breakpoint.Release();
-        if (beforeAdmission) await rejected.Task.WaitAsync(Limit);
+        if (beforeAdmission) await decided.Task.WaitAsync(Limit);
+        await delivery.WaitAsync(Limit);
         await transportEnded.Task.WaitAsync(Limit);
+        if (!beforeAdmission)
+        {
+            await lastSave.Entered.WaitAsync(Limit);
+            await AssertEndedAsync(unity, window.UnityUri);
+            await window.PumpAsync();
+            // Everything else has ended. Only the last accepted record is still being saved, and the window waits for it.
+            Assert.False(window.WritersDrained.Task.IsCompleted);
+            Assert.False(window.Closed.IsCompleted);
+            observations.Enqueue("window still open while the last record is being saved");
+            lastSave.Release();
+        }
         await window.Closed.WaitAsync(Limit);
-        observations.Enqueue("writers and window completed");
+        observations.Enqueue("window closed");
+        await AssertEndedAsync(cli, window.CliUri);
+        observations.Enqueue("CLI ended");
+        await AssertEndedAsync(unity, window.UnityUri);
+        observations.Enqueue("Unity connection ended");
         File.WriteAllLines(Path.Combine(window.DirectoryPath, "admission.txt"), observations);
         Assert.True(window.WritersDrained.Task.IsCompletedSuccessfully);
+        Assert.True(window.WritersEndedBeforeClosed);
+        Assert.Contains("writers drained: accepted delivery returned=True, save subscriptions=0", observations);
         Assert.Equal(1, window.LayoutSaves);
         Assert.Equal(1, window.WriterCompletions);
-        Assert.Equal(accepted.Where(id => id == "first-log" || paused == "log" && id == "cutoff-accepted"),
-            window.Saved("logs", "message"));
-        Assert.Equal(accepted.Where(id => id == "first-telemetry" || paused == "telemetry" && id == "cutoff-accepted"),
-            window.Saved("telemetry", "name"));
-        Assert.Contains("first-log", accepted);
-        Assert.Contains("first-telemetry", accepted);
-        if (beforeAdmission) Assert.DoesNotContain("cutoff-rejected", accepted);
-        else Assert.Contains("cutoff-accepted", accepted);
+        Assert.Equal(expected, accepted);
+        Assert.DoesNotContain(accepted, record => record.EndsWith("after-cutoff", StringComparison.Ordinal));
+        if (beforeAdmission) Assert.Single(refused, $"{kind} cutoff-rejected");
+        AssertSavedExactly(window.DirectoryPath, accepted);
+        Assert.DoesNotContain(window.Saved("logs", "message").Concat(window.Saved("telemetry", "name")),
+            id => id is "cutoff-rejected" or "after-cutoff");
+        Assert.Equal(1, listens);
+        Assert.Equal(1, hellos);
     }
 
     [Theory]
@@ -132,6 +193,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         using var unity = await window.AttachAsync(manual: true);
         await welcomed.Task.WaitAsync(Limit);
         using var cli = await window.ConnectCliAsync();
+        var commandChanges = 0;
         if (race == "decode-inspect")
             await SendAsync(cli, DebugSocketMessageType.ControlReadRequest,
                 new ControlReadRequestEnvelopeV1 { RequestId = "closing", Operation = "inspect", NodeId = 1 }, "closing");
@@ -144,6 +206,8 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await window.CloseAsync();
         await window.Cutoff.Task.WaitAsync(Limit);
         await pause.Entered.WaitAsync(Limit);
+        Assert.False(window.Closed.IsCompleted);
+        window.CommandStore.Changed += _ => Interlocked.Increment(ref commandChanges);
         pause.Release();
         await window.CloseAsync();
         await window.Closed.WaitAsync(Limit);
@@ -153,7 +217,10 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         else Assert.Empty(entries);
         await window.OnUiAsync(vm => Assert.DoesNotContain(vm.Commands.History,
             entry => entry.State.Contains("failed", StringComparison.OrdinalIgnoreCase)));
-        await AssertCliEndedAsync(cli);
+        Assert.Equal(0, commandChanges);
+        Assert.Equal(1, window.LayoutSaves);
+        Assert.Equal(1, window.WriterCompletions);
+        await AssertEndedAsync(cli, window.CliUri);
     }
 
     [Theory]
@@ -170,6 +237,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         var cancelled = Signal();
         var timedOut = Signal();
         var rawEnded = Signal();
+        var aborted = Signal();
         var callerEnded = Signal();
         var welcomed = Signal();
         var hierarchy = Signal();
@@ -196,7 +264,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
                 // the registration above before it runs. Let the observation end the responsive send.
                 await Task.WhenAny(paused, cancelled.Task);
                 token.ThrowIfCancellationRequested();
-            }),
+            }, aborted: () => aborted.TrySetResult()),
         }, clock, sendEnded: () => callerEnded.TrySetResult()));
         window.Session.CapabilityWelcomeReceived += _ => welcomed.TrySetResult();
         window.Session.HierarchySnapshotReceived += _ => hierarchy.TrySetResult();
@@ -231,6 +299,9 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         var shown = Array.Empty<string>();
         await window.OnUiAsync(vm => shown = Display(vm));
 
+        await LogAsync(unity, "accepted-before-close");
+        await window.WaitForFileAsync("logs", "accepted-before-close");
+
         await window.CloseAsync();
         await cancelled.Task.WaitAsync(Limit);
         await callerEnded.Task.WaitAsync(Limit);
@@ -239,7 +310,11 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             await stopWaiting.Task.WaitAsync(Limit);
             clock.ReachDeadline();
             await timedOut.Task.WaitAsync(Limit);
+            await aborted.Task.WaitAsync(Limit);
             await window.Closed.WaitAsync(Limit);
+            Assert.True(window.WritersEndedBeforeClosed);
+            Assert.Equal(new[] { "accepted-before-close" }, window.Saved("logs", "message"));
+            await AssertEndedAsync(unity, window.UnityUri);
             Assert.False(rawEnded.Task.IsCompleted);
         }
         else
@@ -272,17 +347,29 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     [InlineData("before-receive")]
     [InlineData("hello")]
     [InlineData("drain")]
+    [InlineData("drain-log")]
+    [InlineData("drain-before-admission")]
+    [InlineData("drain-before-admission-telemetry")]
     [InlineData("restart")]
     public async Task AutoListenClosePreventsRestartAndDrains(string race)
     {
+        if (race.StartsWith("drain", StringComparison.Ordinal))
+        {
+            await AssertCloseDrainsExactlyTheAcceptedAsync(race == "drain" ? "telemetry" : race["drain-".Length..], autoListen: true);
+            return;
+        }
+
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         using var pause = new TestPause();
         var clock = new ShutdownTestClock();
         var waiting = Signal();
         var timedOut = Signal();
+        var ioEnded = Signal();
+        var accepted = new ConcurrentQueue<string>();
         var helloCount = 0;
         var listens = 0;
         var listenAttempts = 0;
+        var endings = 0;
         await window.OpenAsync(true, host => host.Inputs(new()
         {
             Listening = () => { Interlocked.Increment(ref listens); host.Listening.TrySetResult(); },
@@ -296,67 +383,155 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
                 Interlocked.Increment(ref helloCount);
                 return race == "hello" ? pause.HoldAsync() : Task.CompletedTask;
             }),
-            Accepted = message => { if (race == "drain" && Id(message) == "auto-drain") pause.Hold(); },
+            Accepted = message => { if (Record(message) is { } record) accepted.Enqueue(record); },
             StopWaiting = () => waiting.TrySetResult(),
             StopTimedOut = () => timedOut.TrySetResult(),
+            // A restart ends the first connection and then the attempt that never listened.
+            IoEnded = () => { if (Interlocked.Increment(ref endings) == (race == "restart" ? 2 : 1)) ioEnded.TrySetResult(); },
         }, clock));
+        using var cli = await window.ConnectServedCliAsync();
         using var unity = race == "before-listen" ? null : await window.AttachAsync(manual: false,
-            sessionId: race is "drain" or "restart" ? "auto" : null);
+            sessionId: race == "restart" ? "auto" : null);
+        if (race is "before-receive" or "hello") await pause.Entered.WaitAsync(Limit);
+        var expected = Array.Empty<string>();
+        if (unity != null)
+        {
+            await LogAsync(unity, "before-close");
+            await TelemetryAsync(unity, "before-close");
+            // Only a running receive loop can accept them. Before the loop starts they stay in the socket.
+            if (race != "before-receive")
+            {
+                await Task.WhenAll(window.WaitForFileAsync("logs", "before-close"), window.WaitForFileAsync("telemetry", "before-close"));
+                expected = ["log before-close", "telemetry before-close"];
+            }
+        }
         if (race == "restart")
             await unity!.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "restart", CancellationToken.None);
-        if (race == "drain")
-        {
-            await LogAsync(unity!, "first-log");
-            await TelemetryAsync(unity!, "auto-drain");
-        }
         await pause.Entered.WaitAsync(Limit);
         await window.CloseAsync();
         await window.Cutoff.Task.WaitAsync(Limit);
-        if (race is "hello" or "drain")
+        if (race == "hello")
         {
             await waiting.Task.WaitAsync(Limit);
             clock.ReachDeadline();
             await timedOut.Task.WaitAsync(Limit);
         }
-        if (race == "drain")
-        {
-            Assert.False(window.Closed.IsCompleted);
-            Assert.False(window.WritersDrained.Task.IsCompleted);
-            pause.Release();
-        }
 
         await window.Closed.WaitAsync(Limit);
         Assert.Equal(race == "before-listen" ? 0 : 1, listens);
-        Assert.Equal(race is "hello" or "drain" or "restart" ? 1 : 0, helloCount);
+        Assert.Equal(race is "hello" or "restart" ? 1 : 0, helloCount);
+        // Close stopped auto-listen and the attempt while the raw Hello was still held. Every other race ends by itself.
+        if (race == "hello") Assert.False(ioEnded.Task.IsCompleted);
+        else await ioEnded.Task.WaitAsync(Limit);
+        await AssertEndedAsync(cli, window.CliUri);
+        await AssertEndedAsync(unity, window.UnityUri);
         pause.Release();
-        if (race == "drain")
-        {
-            Assert.Equal(new[] { "first-log" }, window.Saved("logs", "message"));
-            Assert.Equal(new[] { "auto-drain" }, window.Saved("telemetry", "name"));
-        }
+        await ioEnded.Task.WaitAsync(Limit);
+        File.WriteAllLines(Path.Combine(window.DirectoryPath, "admission.txt"),
+            accepted.Select(record => "accepted " + record).Prepend("case --listen " + race));
+
+        Assert.True(window.WritersEndedBeforeClosed);
+        Assert.Equal(1, window.LayoutSaves);
+        Assert.Equal(1, window.WriterCompletions);
+        Assert.Equal(expected, accepted);
+        AssertSavedExactly(window.DirectoryPath, accepted);
+        Assert.Equal(race == "before-listen" ? 0 : 1, listens);
+        Assert.Equal(race is "hello" or "restart" ? 1 : 0, helloCount);
     }
 
     [Fact]
     public async Task LayoutSaveFailureDoesNotSkipCleanup()
     {
         await using var window = new DebugStudioWindowHarness(fixture.Host);
-        await window.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
-            beforeSave: () => throw new IOException("injected layout serializer failure")));
+        var ioEnded = Signal();
+        await window.OpenAsync(false, host => host.Inputs(new()
+        {
+            Listening = () => host.Listening.TrySetResult(),
+            IoEnded = () => ioEnded.TrySetResult(),
+        }, beforeSave: () => throw new IOException("injected layout serializer failure")));
         using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
         await LogAsync(unity, "layout-failure");
+        await TelemetryAsync(unity, "layout-failure-telemetry");
         await ObserveLogAsync(window, unity, "after-layout-failure");
-        await window.CloseAsync();
+        await window.PumpAsync();
+
+        var changed = new ConcurrentQueue<string>();
+        await window.OnUiAsync(vm => ObserveDisplay(vm, changed));
+        // While the window is open, this update reaches the display of all six view models.
+        UpdateEveryDisplaySource(window, 1);
+        await window.PumpAsync();
+        Assert.Equal(new[] { "Commands", "Hierarchy", "Inspector", "LogViewer", "Session", "Telemetry" }, changed.Distinct().Order());
+
+        await window.OnWindowAsync(opened =>
+        {
+            // These updates are queued behind this turn, so Close releases the view models before they can run.
+            UpdateEveryDisplaySource(window, 2);
+            changed.Clear();
+            opened.Close();
+        });
         await window.Closed.WaitAsync(Limit);
-        Assert.Equal(1, window.LayoutSaves);
-        Assert.Equal(1, window.WriterCompletions);
-        Assert.Equal(new[] { "layout-failure", "after-layout-failure" }, window.Saved("logs", "message"));
+        UpdateEveryDisplaySource(window, 3);
+        await window.PumpAsync();
+        Assert.Empty(changed);
         await window.OnUiAsync(vm => Assert.False(vm.Commands.SendCommand.CanExecute(null)));
+
+        await ioEnded.Task.WaitAsync(Limit);
+        await AssertEndedAsync(cli, window.CliUri);
+        await AssertEndedAsync(unity, window.UnityUri);
+        Assert.Equal(1, window.LayoutSaves);
+        Assert.False(File.Exists(Path.Combine(window.DirectoryPath, "layout.xml")));
+        Assert.Equal(1, window.WriterCompletions);
+        Assert.True(window.WritersEndedBeforeClosed);
+        Assert.Equal(new[] { "layout-failure", "after-layout-failure" }, window.Saved("logs", "message"));
+        Assert.Equal(new[] { "layout-failure-telemetry" }, window.Saved("telemetry", "name"));
+    }
+
+    private static void ObserveDisplay(MainWindowViewModel vm, ConcurrentQueue<string> changed)
+    {
+        Observe("Session", vm.Session, vm.Session.RecentActivity);
+        Observe("LogViewer", vm.LogViewer, vm.LogViewer.VisibleLogs);
+        Observe("Telemetry", vm.Telemetry, vm.Telemetry.RecentTelemetry, vm.Telemetry.RecentServiceStatuses);
+        Observe("Hierarchy", vm.Hierarchy, vm.Hierarchy.Nodes);
+        Observe("Inspector", vm.Inspector, vm.Inspector.Properties);
+        Observe("Commands", vm.Commands, vm.Commands.History);
+
+        void Observe(string name, INotifyPropertyChanged display, params INotifyCollectionChanged[] lists)
+        {
+            display.PropertyChanged += (_, _) => changed.Enqueue(name);
+            foreach (var list in lists) list.CollectionChanged += (_, _) => changed.Enqueue(name);
+        }
+    }
+
+    /// <summary>
+    /// Changes every source the view models subscribe to, without the message router and its save subscriptions.
+    /// Session also takes events from the service itself. Raising them does nothing once nobody subscribes.
+    /// </summary>
+    private static void UpdateEveryDisplaySource(DebugStudioWindowHarness window, int round)
+    {
+        var id = $"display-update-{round}";
+        window.LogStore.Append(new LogEnvelopeV1 { Message = id });
+        window.TelemetryStore.AppendTelemetry(new DebugTelemetryEnvelopeV1 { Name = id });
+        window.CommandStore.AppendResult(new DebugCommandResultEnvelopeV1 { RequestId = id, Message = id });
+        window.HierarchyStore.ApplySnapshot(new HierarchySnapshotEnvelopeV1
+        {
+            Revision = 100 + round, Nodes = [new HierarchyNodeDtoV1 { NodeId = round, Name = id }],
+        });
+        window.InspectorStore.SetFaulted(round, id, null, id);
+        window.CapabilityStore.MarkHandshakeFaulted(id);
+        Raise<DebugTelemetryEnvelopeV1>(nameof(SessionService.TelemetryReceived), new() { Name = id });
+        Raise<DebugSocketConnectionSnapshot>(nameof(SessionService.ConnectionStateChanged),
+            new(DebugSocketConnectionState.Faulted, window.UnityUri, id, DateTimeOffset.Now));
+
+        void Raise<T>(string name, T value) => ((Action<T>?)typeof(SessionService)
+            .GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window.Session))?.Invoke(value);
     }
 
     [Fact]
     public async Task PersistenceFailureIsReportedAndRemainingCleanupRuns()
     {
         await using var window = new DebugStudioWindowHarness(fixture.Host);
+        using var trace = new TraceRecorder();
         var diagnostic = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await window.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
             onError: error => diagnostic.TrySetResult(error)));
@@ -364,14 +539,21 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         Directory.Delete(logs);
         File.WriteAllText(logs, "Block the writer from creating a log file in this directory.");
         using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
         await LogAsync(unity, "cannot-be-written");
-        Assert.NotEmpty(await diagnostic.Task.WaitAsync(Limit));
+        var error = await diagnostic.Task.WaitAsync(Limit);
+        Assert.NotEmpty(error);
+        Assert.Contains(error, trace.Lines);
         await TelemetryAsync(unity, "telemetry-still-saved");
         await ObserveLogAsync(window, unity, "still-receiving");
         await window.CloseAsync();
         await window.Closed.WaitAsync(Limit);
         Assert.Equal(1, window.WriterCompletions);
         Assert.Equal(new[] { "telemetry-still-saved" }, window.Saved("telemetry", "name"));
+        Assert.True(File.Exists(Path.Combine(window.DirectoryPath, "layout.xml")));
+        await window.OnUiAsync(vm => Assert.False(vm.Commands.SendCommand.CanExecute(null)));
+        await AssertEndedAsync(cli, window.CliUri);
+        await AssertEndedAsync(unity, window.UnityUri);
     }
 
     private static async Task ObserveLogAsync(DebugStudioWindowHarness window, WebSocket unity, string id)
@@ -387,18 +569,24 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         finally { window.Session.LogReceived -= OnLog; }
     }
 
-    private static async Task AssertCliEndedAsync(WebSocket cli)
+    /// <summary>The peer sees its connection end, and the product has given the address back.</summary>
+    private static async Task AssertEndedAsync(WebSocket? peer, Uri address)
     {
         using var timeout = new CancellationTokenSource(Limit);
         try
         {
             var buffer = new ArraySegment<byte>(new byte[8192]);
-            while (cli.State == WebSocketState.Open)
+            while (peer?.State is WebSocketState.Open or WebSocketState.CloseSent)
             {
-                var result = await cli.ReceiveAsync(buffer, timeout.Token);
-                if (result.MessageType == WebSocketMessageType.Close) return;
+                var result = await peer.ReceiveAsync(buffer, timeout.Token);
+                if (result.MessageType == WebSocketMessageType.Close) break;
             }
         }
         catch (WebSocketException) { }
+
+        // The prefix can be registered only once per machine, so this fails while the product still listens.
+        using var next = new HttpListener();
+        next.Prefixes.Add(new UriBuilder(address) { Scheme = Uri.UriSchemeHttp }.ToString());
+        next.Start();
     }
 }
