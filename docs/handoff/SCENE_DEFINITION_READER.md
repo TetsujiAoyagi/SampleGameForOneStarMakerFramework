@@ -5,12 +5,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。未凍結）
+- status: `A`（revision 2 を凍結済み。次は Phase B）
 - branch: `claude/osm-refactor-r2-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §3（R2）と §6
-- implementation base commit: `edfa28adf136ffc4d3981fa5009de27129f27c8d`
+- implementation base commit: `b817595b7fedf7899c94f7b1d9ff2dd908625cfa`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `0694e992bc386d00b7aa09499c90bd991b12bd77`）。根拠: PR #424 の 2 巡目のレビューが「修正差分に、凍結を妨げる指摘はありません」とした後、owner が主担当の会話で「コメントきてBlockerなし」「Develop進んだので取り込んで、それから凍結しよ」と指示した。§4 の、B で filter を T と H に 1 回ずつ流す事（経路と対象の集合）も含む
 - risk: `normal`。公開 API、asmdef、所有者・寿命、並行処理、保存形式を変えない。最初の要求の中で同期に終わる読み取りを、同じ folder の internal な型へ移すだけである。表と中核を持つのは今と同じ `SceneKernelHost` で、作る時期も捨てる時期も変わらない。
 - owner: root
 - created: 2027-01-01
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は外部計画レビュー（頼む場合）と、owner の凍結の判断。凍結後は Phase B の担当が §4 の順で実装する。読む範囲は既定どおり §0〜§5。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2 と §4。引き渡さないものは無い。
+- 引継ぎ票: 次は Phase B（実装）。作業は §4 の順（commit T → commit H → 監査）と、PR #424 への push。その次は発見 C（動作確認は対象なし、独立レビューは省略）。読む範囲は既定どおり §0〜§5。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2 と §4 の「Phase A へ戻す条件」。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -268,3 +268,5 @@ Phase A へ戻す条件:
 | 名前で `Add` した逐次の子の失敗を見ていない。「2 回」という説明も違う | 採用 | AC6 の log の表とテスト。説明は「置き換わる」に直した |
 
 - 構造の再レビューはしない。1 件目の反映は、初稿に無かった `SceneNode` の変更を取り消して、関数の呼び出し 1 つに置き換えるもので、所有者・寿命・公開面は変わらない。修正差分は外部計画レビューの 2 巡目が読む。
+- **外部計画レビュー 2 巡目**（[PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424#pullrequestreview-6581091158)、読んだ head は `0694e992bc386d00b7aa09499c90bd991b12bd77`）: 1 巡目の 3 件は解消し、凍結を妨げる指摘は無い。
+- **凍結の前の `develop` の取り込み**（`b817595b7fedf7899c94f7b1d9ff2dd908625cfa`、DebugStudio の DS-R3）: 変わったのは `tools/DebugStudio/` と `docs/` だけで、§3 の対象 file と AC7 の照合対象は変わっていない。A0〜A2 で `edfa28adf136ffc4d3981fa5009de27129f27c8d` を読んで確かめた事実はそのまま使える。implementation base は取り込んだ commit に改めた。計画の中身は変えていない。
