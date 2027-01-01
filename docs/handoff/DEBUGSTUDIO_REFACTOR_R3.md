@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: 発見 C と独立レビューを完了。どちらも阻害指摘 0 件。判定 C へ引継ぎ。
+- status: 判定 C を完了。証拠の監査へ引継ぎ。
 - branch: `codex/debugstudio-refactor-r3`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`（取り込んだ `develop`）
 - implementation head commit: `f14c319c5b43092f943fde99897bc0ee16b34719`
@@ -15,14 +15,10 @@
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) のプロジェクト構成、[Viewer 分離プログラム](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §6 の DS-R4 以降への入力
 - Phase A の固定入力: PR #420 の状態欄に記す凍結 commit の本書。Phase B・C・C′ に同じ版を渡す。追加の補助 snapshot は対象外。
 - Phase B の固定入力: implementation head の差分と本書 §6。独立レビューは凍結版、§6、完全 diff、T1 の結果だけを固定した入力で行った。
-- evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
-- C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: 次は判定 C（実装・計画・レビューに関わっていない新しいセッション。対応済み Windows x64）。
-  - 作業: implementation head で §5 の判定 C を行い、AC1〜AC4 の GO / NO-GO を決める。基準版と候補版は、それぞれ新しい clean な detached checkout で扱う。候補版の build 2 本と App.Tests は §5 の順に 1 回ずつ流す。基準版の列挙は別の checkout なので並行してよい。
-  - 出力の言語: この環境のコンソール出力は既定で日本語になる。§5 の終了 stall の照合に使う英語の文言を得るため、全コマンドで環境変数 `DOTNET_CLI_UI_LANGUAGE=en` を設定し、設定値を証拠に残す。コマンドと合否の条件は §5 のまま変えない。
-  - 証拠: Workflow task `ds-r3` を開始し、判定用の evidence bundle と、所見を含まない証拠の監査用の blind bundle を別々にローカル stage する。blind bundle は凍結版、本書 §6、本書を除く完全 diff、判定 C と同じ生の証拠だけで作る。§7・§8 とその要約を入れない。取得案内は既存の非公開引継ぎ先に、用途ごとに分けて置く。
-  - 権限と停止: Windows の build・テストと Artifact Storage の通常操作だけを使う。実装の欠陥、証拠の欠落、終了原因の不明は §2・§5 に従って扱い、根拠を付けて進行役へ返す。製品・テストの code、本書、PR は変更しない。記録 commit、push、PR の状態ブロックは進行役が行う。
-- Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で判定 C の担当が開始する。
+- evidence bundle: 判定用。ローカル固定済み（未昇格）。取得案内は既存の非公開引継ぎ先。読戻しは確認済み。対象 head は軽量 tag `evidence/ds-r3/1` で保つ。
+- C′ blind bundle: 監査用。ローカル固定済み（未昇格）。取得案内は判定用と分けて既存の非公開引継ぎ先に置いた。監査の担当による取得は未確認。
+- 引継ぎ票: 次は証拠の監査（計画・実装・レビュー・判定に関わっていない新しいセッション）。監査用の取得案内だけを入力に、取得・hash の照合・閲覧・監査を行う。本書と PR は渡さない。所見の記録、push、PR の状態ブロックは進行役が行う。
+- Workflow task: `ds-r3`。対応済み Windows 環境で判定 C の担当が開始した。
 
 ## 1. 目的と対象外
 
@@ -200,12 +196,12 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 
 ### 未実行と残る条件
 
-- 候補 head の Windows ネイティブの solution／Linux filter ビルド、基準版でのケース列挙、判定用の App.Tests 全件は未実施。判定 C の独立した担当が §5 の手順で行い、証拠の stage／fetch は §5 の非公開引継ぎ経路を使う。
+- 候補 head の Windows ネイティブの solution／Linux filter ビルド、基準版でのケース列挙、判定用の App.Tests 全件は、Phase B では未実施。判定 C の独立した担当が §5 の手順で行い、証拠の stage／fetch は §5 の非公開引継ぎ経路を使う。
 - 全回帰ゲートは計画どおり流さない。独立レビューと証拠の監査は未実施。
 
 ## 7. Phase C
 
-判定 C は未実施。
+発見 C と判定 C は完了。
 
 ### 発見 C
 
@@ -220,6 +216,30 @@ revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。re
 - 実行した検査: `git diff --check` は指摘 0 件、`contract-audit` はエラー・警告 0 件、`docs-audit` はエラー 0 件・既存の警告 7 件。App.Tests と build は流していない。
 - 未確認: §6 の T1 と Cloud Linux の生の出力、実ウィンドウの操作、保存 XML の実際の再接続（後の 2 つは計画の対象外）。
 - 担当・モデル: Claude Opus 5.6 の新しいセッション。計画と移設の実装（Codex、OpenAI GPT-6）とは別系列。外部実装レビューの 2 件は読む過程で見ている。
+
+### 判定 C
+
+- 種別と対象: 判定（1 回目）。§0 の implementation base から head まで。実行と判断は同じ担当。
+- 判定: GO。AC1〜AC4 の証拠が候補 head で揃い、未解決の阻害指摘は無い。
+
+| AC | 結果と根拠 |
+|---|---|
+| AC1 | 満たす。solution と Linux filter の build はどちらも終了コード 0、エラー 0 件。製品の参照追加は App → Foundation の 1 本。Foundation に製品参照・外部 package・リンクソース・friend・type forwarder は無く、公開型は移設した 6 型だけ。filter の 12 project は基準版と同じで、restore 結果に Windows Desktop は無い |
+| AC2 | 満たす。名指しの合成テストが `Passed`。共通 Style と機能テンプレートの XAML は基準版と同文で、共通 Style の BAML は Foundation だけに入る |
+| AC3 | 満たす。`ShellCompositionTests` 46 件と `ShellLayoutPersistenceTests` 8 件が全件 `Passed`。登録値と XML の復元・再接続の差分は `using` だけ。値型の ctor・既定値と enum の整数値は基準版と一致 |
+| AC4 | 満たす。3 型は namespace を除いて同文で、build 済み assembly の公開・protected の member も一致。`LogViewerViewModelTests` 16 件、`TelemetryWindowViewModelTests` 8 件、`CommandCorrelationTests` 10 件を含む全件が AC2 と同じ実行で `Passed` |
+
+- 実行（各 1 回、取り直しなし、`DOTNET_CLI_UI_LANGUAGE=en`）: 基準版の `--list-tests` は終了コード 0、14.1 秒。候補版は §5 の順に、solution の build（12.1 秒、既存の `MsgPack015` 警告 2 件）、Linux filter の build（2.8 秒）、App.Tests（7.2 秒）がどれも終了コード 0。
+- テスト結果: 基準版の一覧 266 件と候補版の TRX 266 件は、完全修飾名と Theory の引数表示で過不足・重複なく一致し、全件 `Passed`。自然終了で、終了 stall の例外は使っていない。進行役も原本の TRX と一覧で同じ一致を確かめた。
+- 環境: 両版とも SDK 10.0.401、`Microsoft.NETCore.App` と `Microsoft.WindowsDesktop.App` の 8.0.31 を含む。両 checkout は実行の前後とも clean。
+- 機械検査: `git diff --check` は指摘 0 件、`contract-audit` はエラー・警告 0 件、`docs-audit` はエラー 0 件。
+- 阻害する findings、後続への新しい入力、判定必須のうち未実行: なし。
+- 未確認（計画の対象外）: 実ウィンドウの表示と操作、保存済み XML の実際の再接続、Linux 上の起動。
+- 担当・モデル: Claude Opus 5.6 の新しいセッション。計画・実装・レビューに関与していない。発見 C・独立レビューと同じモデルなので、共通の盲点はありうる。
+
+### 全回帰ゲート
+
+- 状態: 流さない
 
 ### 外部実装レビュー
 
