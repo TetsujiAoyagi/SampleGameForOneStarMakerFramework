@@ -107,7 +107,7 @@ namespace SampleGame.InGame.Menu
         {
         }
 
-        // 退場は、Scene の片付けの順を待たずに、離れると決まった時に始める。子の画面から全体を閉じる時に、
+        // UI-SP 回避 N-20: 退場は、Scene の片付けの順を待たずに、離れると決まった時に始める。子の画面から全体を閉じる時に、
         // 子の退場と自分の退場が並んで進み、階層の数だけ長くならない。外から終わる時（InGame の終了）は ViewOut から始まる。
         private void BeginLeaving()
         {

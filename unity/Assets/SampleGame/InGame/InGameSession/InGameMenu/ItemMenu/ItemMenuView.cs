@@ -210,7 +210,7 @@ namespace SampleGame.InGame.Menu
                 return;
             }
 
-            // scroll できる長さは、行が配置されるまで決まらない。最初の配置の直後に戻す（入場の演出は、その後に見え始める）。
+            // UI-SP 回避 N-21: scroll できる長さは、行が配置されるまで決まらない。最初の配置の直後に戻す（入場の演出は、その後に見え始める）。
             var y = Position.ScrollY;
             _scroll.contentContainer.RegisterCallbackOnce<GeometryChangedEvent>(_ => _scroll.scrollOffset = new Vector2(0f, y));
         }
