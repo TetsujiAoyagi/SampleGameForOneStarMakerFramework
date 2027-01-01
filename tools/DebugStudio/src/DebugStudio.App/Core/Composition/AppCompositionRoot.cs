@@ -34,9 +34,11 @@ public sealed class AppCompositionRoot
         var viewModel = composition.ViewModel;
         var layout = new ShellLayoutPersistenceService(inputs.LayoutPath ??
             ShellLayoutPersistenceService.CreateDefaultLayoutFilePath());
-        var log = TryCreateLogPersistenceService(composition.MessageRouter, inputs.LogDirectory, inputs.PersistenceError);
+        var log = TryCreateLogPersistenceService(composition.MessageRouter, inputs.LogDirectory, inputs.PersistenceError,
+            inputs.LogWriterCreated);
         var telemetry = TryCreateTelemetryPersistenceService(composition.MessageRouter,
-            composition.TelemetrySessionAttributesStore, inputs.TelemetryDirectory, inputs.PersistenceError);
+            composition.TelemetrySessionAttributesStore, inputs.TelemetryDirectory, inputs.PersistenceError,
+            inputs.TelemetryWriterCreated);
 
         DebugStudioCliControlService? cli = new(composition.SessionService, composition.CommandService,
             options: inputs.ControlUri == null ? null : new DebugStudioCliControlOptions { ControlUri = inputs.ControlUri },
@@ -225,12 +227,13 @@ public sealed class AppCompositionRoot
     }
 
     private static LogPersistenceService? TryCreateLogPersistenceService(SessionMessageRouter messageRouter,
-        string? directory, Action<string>? onError)
+        string? directory, Action<string>? onError, Action<RollingLogFileWriter>? created)
     {
         try
         {
             directory ??= new LogPersistencePathPolicy().Directory;
             var writer = new RollingLogFileWriter(directory, onError: error => ReportPersistenceError(error, onError));
+            created?.Invoke(writer);
             return new LogPersistenceService(messageRouter, writer);
         }
         catch (Exception ex)
@@ -243,12 +246,14 @@ public sealed class AppCompositionRoot
 
     private static TelemetryPersistenceService? TryCreateTelemetryPersistenceService(
         SessionMessageRouter messageRouter,
-        TelemetrySessionAttributesStore sessionAttributesStore, string? directory, Action<string>? onError)
+        TelemetrySessionAttributesStore sessionAttributesStore, string? directory, Action<string>? onError,
+        Action<RollingTelemetryFileWriter>? created)
     {
         try
         {
             directory ??= new TelemetryPersistencePathPolicy().Directory;
             var writer = new RollingTelemetryFileWriter(directory, onError: error => ReportPersistenceError(error, onError));
+            created?.Invoke(writer);
             return new TelemetryPersistenceService(messageRouter, writer, sessionAttributesStore);
         }
         catch (Exception ex)
@@ -283,6 +288,8 @@ public sealed class AppCompositionRoot
         internal Action? AfterTrackingPending { get; init; }
         internal Action? RequestSendEnded { get; init; }
         internal Action<string>? PersistenceError { get; init; }
+        internal Action<RollingLogFileWriter>? LogWriterCreated { get; init; }
+        internal Action<RollingTelemetryFileWriter>? TelemetryWriterCreated { get; init; }
         internal Action<SessionService>? Composed { get; init; }
     }
 

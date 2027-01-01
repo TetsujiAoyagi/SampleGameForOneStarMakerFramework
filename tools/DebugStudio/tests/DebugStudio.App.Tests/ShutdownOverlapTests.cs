@@ -146,7 +146,8 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         var entries = window.CommandStore.GetSnapshot().Entries;
         if (race is "failure" or "pending") Assert.Equal(CommandDispatchState.Pending, Assert.Single(entries).State);
         else Assert.Empty(entries);
-        Assert.DoesNotContain(window.ViewModel.Commands.History, entry => entry.State.Contains("failed", StringComparison.OrdinalIgnoreCase));
+        await window.OnUiAsync(vm => Assert.DoesNotContain(vm.Commands.History,
+            entry => entry.State.Contains("failed", StringComparison.OrdinalIgnoreCase)));
         await AssertCliEndedAsync(cli);
     }
 
@@ -180,8 +181,15 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
                 if (type != target) return;
                 using var registration = token.Register(() => cancelled.TrySetResult());
                 var paused = pause.HoldAsync();
-                if (ignoresCancellation) await paused;
-                else await paused.WaitAsync(token);
+                if (ignoresCancellation)
+                {
+                    await paused;
+                    return;
+                }
+                // Waiting with the token itself would resume inside the cancellation callbacks and dispose
+                // the registration above before it runs. Let the observation end the responsive send.
+                await Task.WhenAny(paused, cancelled.Task);
+                token.ThrowIfCancellationRequested();
             }),
         }, clock, sendEnded: () => callerEnded.TrySetResult()));
         window.Session.CapabilityWelcomeReceived += _ => welcomed.TrySetResult();
@@ -309,7 +317,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         Assert.Equal(1, window.LayoutSaves);
         Assert.Equal(1, window.WriterCompletions);
         Assert.Equal(new[] { "layout-failure", "after-layout-failure" }, window.Saved("logs", "message"));
-        Assert.False(window.ViewModel.Commands.SendCommand.CanExecute(null));
+        await window.OnUiAsync(vm => Assert.False(vm.Commands.SendCommand.CanExecute(null)));
     }
 
     [Fact]

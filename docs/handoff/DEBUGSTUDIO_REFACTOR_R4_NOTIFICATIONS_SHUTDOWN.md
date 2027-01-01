@@ -197,7 +197,7 @@
 ## 6. 実装と動作確認
 
 - 実装担当は Cloud Linux の Codex（OpenAI GPT-6）。6 枠の表示購読は Dispatcher への非同期投入に変更し、現在表示の世代と Session の受付済み activity を分けた。試行単位の受理・取消し・送信直列化を入れ、Close が受理を締めてから配送と writer の完了を待つ。手動、自動待受、`Application.Shutdown()` のための共通終了を組み立てた。CLI の試行失効と要求期限を区別し、Stop で Inspector の保留を終端へ移す。
-- App.Tests に 38 ケースを追加した。既存の表示テストは Dispatcher の表示を待ってから照合する。CI の異常終了時の件数下限は既存 631 件に 38 件を足した 669 件で、Windows での実行件数は未確認。
+- App.Tests に 38 ケースを追加した。既存の表示テストは Dispatcher の表示を待ってから照合する。CI の異常終了時の件数下限は既存 631 件に 38 件を足した 669 件。Windows の `DebugStudio.sln` の実行件数も 669 件（App.Tests 304 件）。
 
 | Cloud の検査 | 結果 |
 |---|---|
@@ -209,7 +209,17 @@
 | 一時の net8.0 ホストによる App の WPF 非依存ケースと追加の停止・保存プローブ | 製品バイナリで 49 成功 / 0 失敗。CLI の Stop・再接続・期限切れ、受理締切、loopback、保存を含む。受理済み配送を保留して 3 秒の停止待ちを注入時間で打ち切り、配送解放後に両 NDJSON が書き出されることを確認した |
 | `pwsh tools/workflow-task.ps1 start -Task ds-r4-notifications-shutdown` | Cloud は `store-root-unavailable`。§5 の Windows 担当が対応済み環境で開始する |
 
-- Windows の動作確認・T1 は未実施。§5 の Windows x64 / .NET 8 / Windows Desktop Runtime 8 で、App.Tests の起点 filter に今回変更した VM・transport・CLI・保存・Shell のケースを足す。子プロセスの出力は `DEBUGSTUDIO_R4_EVIDENCE` で `TestResults` 外の空の専用ディレクトリに置ける。通常起動は待受開始から Close まで、`--listen` は起動から Close までを確認して記録する。
+- 動作確認と T1 の条件は §5 の Windows x64 / .NET 8 / Windows Desktop Runtime 8 で、App.Tests の起点 filter に今回変更した VM・transport・CLI・保存・Shell のケースを足す。子プロセスの出力は `DEBUGSTUDIO_R4_EVIDENCE` で `TestResults` 外の空の専用ディレクトリに置ける。通常起動は待受開始から Close まで、`--listen` は起動から Close までを確認して記録する。
+- `7df2795c` の App.Tests を Windows で実行すると、結合テストの失敗と testhost の異常終了が出た。原因はいずれもテスト側で、終了・通知の製品処理は変えていない。
+
+| Windows で出た失敗 | 原因 | 変更 |
+|---|---|---|
+| `NotificationIsolationTests` の 30 秒の時間切れと testhost の異常終了 | 書き込み中のファイルは handle を閉じるまで NTFS の変更通知が届かない（単独の確認で、flush 3 回の間は通知なし、close の直後に `Changed`）。監視の callback が破棄後の `SemaphoreSlim` を呼ぶ競合もあった | `FileSystemWatcher` をやめ、writer が 1 件を flush した合図を待ってから実ファイルを読む。合図は `RollingLogFileWriter`・`RollingTelemetryFileWriter` の internal な `Flushed` で、`AppCompositionRoot.Inputs` から設定する。製品の起動では未設定。両 writer は §3 の責務マップに無いファイル |
+| `DisplayFailureDoesNotStopOtherSubscribersOrPersistence` の再試行回数の不足 | 表示の集約で、再接続後の件数が 1 から 1 のままになり変更通知が出ない場合がある。Session の case も同じ性質を持つ | 例外の後、値が必ず変わる更新（同じ試行の 2 件目の Telemetry、切断の表示）を 1 つずつ起こし、同じ表示への次の更新を再接続の前に待つ |
+| `ManualCloseCompletesWithCliInFlight` 4 件、`LayoutSaveFailureDoesNotSkipCleanup` | テストが STA の外から `Window.DataContext` を読んだ | ViewModel を STA で取得し、表示状態は STA 上で照合する |
+| `ManualCloseStopsWithGuiSendInFlight` の取消しに応じる 2 件 | 送信の模擬が `WaitAsync(token)` で取消し callback の中から再開し、観測用の登録を呼ばれる前に解除した（単独の確認で再現） | 取消しの観測を受けてから送信を終える |
+
+- 変更後の Windows の実行（Release、SDK 10.0.401）: App.Tests 全件を 1 つの testhost で 6 回、各 304 件成功・終了コード 0。うち 2 回は他の 4 つのテストプロセスと同時。`DebugStudio.sln` は 6 プロジェクト 669 件成功。contract-audit はエラー 0・警告 0、docs-audit はエラー 0・既存警告 8、`git diff --check` は違反なし。
 - WPF の STA 描画、実際の `Application.Shutdown()`、Windows testhost の終了観測、Unity Editor のコンパイルは Cloud では未実施。Windows の判定用 Evidence は未生成。
 
 ## 7. 判定

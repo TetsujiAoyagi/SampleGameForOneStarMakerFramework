@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.IO;
 using System.Net.WebSockets;
 using DebugStudio.App.Core.Services;
 using DebugStudio.Client;
@@ -36,13 +35,13 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         {
             await LogAsync(old, "paused-log");
             await TelemetryAsync(old, "paused-telemetry");
-            await Task.WhenAll(WaitForFileAsync(window, "logs", "paused-log"),
-                WaitForFileAsync(window, "telemetry", "paused-telemetry"));
+            await Task.WhenAll(window.WaitForFileAsync("logs", "paused-log"),
+                window.WaitForFileAsync("telemetry", "paused-telemetry"));
             await CompleteCommandAsync(window, old, "paused-command");
             await old.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "old disconnected", CancellationToken.None);
             using var current = await window.AttachAsync(manual: false, "current", nextListener.Task);
             await TelemetryAsync(current, "current-telemetry");
-            await WaitForFileAsync(window, "telemetry", "current-telemetry");
+            await window.WaitForFileAsync("telemetry", "current-telemetry");
             await CompleteCommandAsync(window, current, "current-command");
             Assert.False(paused.IsCompleted);
             display.Release();
@@ -65,7 +64,8 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
     {
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         var failed = Signal();
-        var thrown = 0;
+        var retried = Signal();
+        var attempts = 0;
         var nextListening = Signal();
         var listens = 0;
         await window.OpenAsync(false, host => host.Inputs(new()
@@ -81,7 +81,12 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             void MayThrow(object? _, System.ComponentModel.PropertyChangedEventArgs e)
             {
                 var property = sessionDisplay ? nameof(vm.Session.ConnectionState) : nameof(vm.Telemetry.TelemetryCount);
-                if (e.PropertyName != property || Interlocked.Increment(ref thrown) != 1) return;
+                if (e.PropertyName != property) return;
+                if (Interlocked.Increment(ref attempts) != 1)
+                {
+                    retried.TrySetResult();
+                    return;
+                }
                 failed.TrySetResult();
                 throw new InvalidOperationException("Injected display subscriber exception.");
             }
@@ -93,20 +98,30 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         await LogAsync(unity, "first-log");
         await TelemetryAsync(unity, "first-telemetry");
         await failed.Task.WaitAsync(Limit);
-        await Task.WhenAll(WaitForFileAsync(window, "logs", "first-log"),
-            WaitForFileAsync(window, "telemetry", "first-telemetry"));
+        await Task.WhenAll(window.WaitForFileAsync("logs", "first-log"),
+            window.WaitForFileAsync("telemetry", "first-telemetry"));
+        if (!sessionDisplay)
+        {
+            // Display updates coalesce, so a reconnect can go from count 1 to count 1 without a change.
+            // Within one session the count only grows, so this update must reach the failed display.
+            await TelemetryAsync(unity, "next-telemetry");
+            await retried.Task.WaitAsync(Limit);
+        }
         await CompleteCommandAsync(window, unity, "after-failure");
         await window.Session.DisconnectAsync().WaitAsync(Limit);
+        // The failed display held Listening or Attached. Observe its next update before a new attempt
+        // can discard the pending Stopped state.
+        if (sessionDisplay) await retried.Task.WaitAsync(Limit);
         using var current = await window.AttachAsync(manual: true, "second", nextListening.Task);
         await TelemetryAsync(current, "after-display-error");
-        await WaitForFileAsync(window, "telemetry", "after-display-error");
+        await window.WaitForFileAsync("telemetry", "after-display-error");
         await CompleteCommandAsync(window, current, "after-reconnect");
         await window.PumpAsync();
         await window.OnUiAsync(vm =>
         {
             Assert.Equal("Attached", vm.Session.ConnectionState);
             Assert.Contains("after-display-error", vm.Telemetry.LatestTelemetry);
-            Assert.True(thrown >= 2);
+            Assert.True(attempts >= 2);
         });
     }
 
@@ -155,7 +170,7 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
             await rejected.Task.WaitAsync(Limit);
             await TelemetryAsync(current, "new-first");
             await TelemetryAsync(current, "new-second");
-            await WaitForFileAsync(window, "telemetry", "new-second");
+            await window.WaitForFileAsync("telemetry", "new-second");
             await CompleteCommandAsync(window, current, "new-result");
 
             display.Release();
@@ -301,11 +316,11 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         try
         {
             for (var i = 0; i < 205; i++) await LogAsync(old, $"history-item-{i:000}");
-            await WaitForFileAsync(window, "logs", "history-item-204");
+            await window.WaitForFileAsync("logs", "history-item-204");
             await old.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "old-session-ended", CancellationToken.None);
             using var current = await window.AttachAsync(manual: false, "replacement", next.Task);
             await LogAsync(current, "after-restart");
-            await WaitForFileAsync(window, "logs", "after-restart");
+            await window.WaitForFileAsync("logs", "after-restart");
 
             display.Release();
             await paused;
@@ -384,28 +399,5 @@ public sealed class NotificationIsolationTests(DebugStudioStaFixture fixture)
         Assert.Equal(ControlCommandRoundtripStatus.Completed, response!.Status);
         Assert.Equal(id, response.CommandResult!.RequestId);
         await cli.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "command complete", CancellationToken.None);
-    }
-
-    private static async Task WaitForFileAsync(DebugStudioWindowHarness window, string subdirectory, string id)
-    {
-        var directory = Path.Combine(window.DirectoryPath, subdirectory);
-        using var changed = new SemaphoreSlim(initialCount: 0);
-        using var watcher = new FileSystemWatcher(directory, "*.ndjson")
-        {
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-        };
-        watcher.Changed += (_, _) => changed.Release();
-        watcher.Created += (_, _) => changed.Release();
-        watcher.EnableRaisingEvents = true;
-        using var timeout = new CancellationTokenSource(Limit);
-        while (!Directory.EnumerateFiles(directory, "*.ndjson").Any(ContainsId))
-            await changed.WaitAsync(timeout.Token);
-
-        bool ContainsId(string path)
-        {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(file);
-            return reader.ReadToEnd().Contains(id, StringComparison.Ordinal);
-        }
     }
 }

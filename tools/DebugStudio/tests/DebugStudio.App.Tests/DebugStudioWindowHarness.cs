@@ -18,6 +18,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     private readonly DebugStudioStaHost _sta;
     private readonly TaskCompletionSource _closed = Signal();
     private MainWindow? _window;
+    private TaskCompletionSource _flushed = Signal();
     internal readonly TaskCompletionSource Listening = Signal();
     internal readonly TaskCompletionSource Cutoff = Signal();
     internal readonly TaskCompletionSource WritersDrained = Signal();
@@ -27,7 +28,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     internal readonly Uri CliUri = AllocateUri("cli-control");
     internal SessionService Session { get; private set; } = null!;
     internal Task Closed => _closed.Task;
-    internal MainWindowViewModel ViewModel => (MainWindowViewModel)_window!.DataContext;
+    // Window.DataContext belongs to the STA. Tests may hold the view model, and read display state through OnUiAsync.
+    internal MainWindowViewModel ViewModel { get; private set; } = null!;
     internal CommandStore CommandStore => (CommandStore)typeof(DebugStudio.App.Features.Commands.CommandWindowViewModel)
         .GetField("_commandStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Commands)!;
     internal int LayoutSaves;
@@ -48,6 +50,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         await _sta.QueueAsync(_ =>
         {
             _window = new AppCompositionRoot().CreateMainWindow(autoListen, configuration);
+            ViewModel = (MainWindowViewModel)_window.DataContext;
             _window.Closed += (_, _) => _closed.TrySetResult();
             _window.Show();
         });
@@ -73,6 +76,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             PersistenceError = onError, BeforeCliAdmission = beforeCli, BeforeDispatchFailure = beforeFailure,
             AfterTrackingPending = afterPending,
             RequestSendEnded = sendEnded,
+            LogWriterCreated = writer => writer.Flushed = OnFlushed,
+            TelemetryWriterCreated = writer => writer.Flushed = OnFlushed,
         };
     }
 
@@ -193,6 +198,28 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         DebugTelemetryEnvelopeV1 telemetry => telemetry.Name,
         _ => null,
     };
+
+    private void OnFlushed() => Interlocked.Exchange(ref _flushed, Signal()).TrySetResult();
+
+    /// <summary>Waits until the product writer has flushed the item, and reads it back from the file itself.</summary>
+    internal async Task WaitForFileAsync(string subdirectory, string id)
+    {
+        using var timeout = new CancellationTokenSource(DebugStudioStaHost.Limit);
+        while (true)
+        {
+            // Take the signal before reading, so a flush between the read and the wait is not lost.
+            var flushed = Volatile.Read(ref _flushed).Task;
+            if (Directory.EnumerateFiles(Path.Combine(DirectoryPath, subdirectory), "*.ndjson").Any(ContainsId)) return;
+            await flushed.WaitAsync(timeout.Token);
+        }
+
+        bool ContainsId(string path)
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(file);
+            return reader.ReadToEnd().Contains(id, StringComparison.Ordinal);
+        }
+    }
 
     internal string[] Saved(string subdirectory, string property) =>
         Directory.EnumerateFiles(Path.Combine(DirectoryPath, subdirectory), "*.ndjson")
