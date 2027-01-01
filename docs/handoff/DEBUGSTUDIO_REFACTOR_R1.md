@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: Phase A 完了。A3 revision 4、凍結済み。Phase B 着手待ち。
+- status: Phase B の実装と検査を引継ぎ。Cloud 検査と Windows CI は通過。Windows の Workflow task と Evidence の引渡しは未完了。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
-- implementation head commit: 未固定
+- implementation head commit: d0a1f74c0608a5237a1d27e18af2bd056b24873d
 - A3 凍結記録: 2027-01-01（JST）、owner（依頼者）が第 2 巡のコメント対応後の凍結を指示した（会話の「そのあと凍結しよ」）。対象は revision 4。レビュー済み revision 3 の AC1〜AC6 を維持し、§5.3 の扱いを反映した。
 - risk: high（App から新しい assembly への参照と共有型の配置を変える）
 - owner: root（依頼者）
@@ -14,9 +14,9 @@
 - expires: 2027-03-31 または置換時に再評価
 - harvest to: [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 と [DebugStudio の現況案内](../../tools/DebugStudio/README.md)
 - Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
-- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。判定・監査は対応済み Windows の担当に引き継ぎ、実行ログと TRX は既存 Artifact Storage のローカル固定と取得案内を用いる。
-- Workflow task `ds-r1`: Cloud Linux の開始入口が `store-root-unavailable` を返した。対応済み Windows の担当が通常の開始を成立させてから Evidence を扱う。
-- 引継ぎ票: 次は DS-R1 初回の Phase B。対応済み Windows のローカル担当が新しいセッションで入り、起動指示と PR #416 の引継ぎ commit、手元の clean HEAD、§0 の凍結記録を照合する。Workflow task を通常の入口で開始し、§3〜§5 に従って 3 型の移設と検査・参照配線を実装する。版の不一致、§3 に無い公開型・参照・寿命、AC の変更が必要なら停止し、Phase A へ戻す。対象操作はローカルの .NET ビルドとテスト、通常の証拠保存。Unity の起動や実サービスへの接続は不要。
+- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内は未生成。実装の固定入力は上記 commit と Git 差分。対応済み Windows の担当が、同一 PC・同一ユーザーの既存の非公開引継ぎ先で必要な入力を stage し、別セッションでの fetch・閲覧を確認する。
+- Workflow task `ds-r1` は Cloud Linux で `pwsh tools/workflow-task.ps1 start -Task ds-r1` が `store-root-unavailable`（exit 1）を返した。対応済み Windows の担当が task の状態を確認し、通常の開始を成立させてから Evidence を扱う。終了済みの場合は承認済み再開記録を使う。
+- 引継ぎ票。次は対応済み Windows のローカル担当が別セッションで §0、§4〜§6 を読み、起動指示と PR #416 の引継ぎ commit、clean HEAD、implementation head と凍結 revision 4 を照合する。照合が食い違ったら停止する。Windows の Workflow と証拠の残作業を引き受け、発見 C と独立レビューへ固定入力を渡す。正式な Windows 判定の実行はレビュー収束後に §5 の手順で行う。
 
 ## 1. 目的と対象外
 
@@ -155,7 +155,15 @@ dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release 
 
 ## 6. Phase B と動作確認
 
-未着手
+Phase B は Cloud Linux の Codex（OpenAI GPT-6）が担当した。開始時に PR #416 の状態欄、対象ブランチの clean HEAD `1d3147c343b5d4b22e4144975fc1ef6a3570f80a`、§0 の revision 4 の凍結記録を照合した。
+
+- Store とスナップショット 2 型は namespace だけを変えて `DebugStudio.Core.Stores` へ移した。差分で `AppCompositionRoot` が生成する 1 個の Store が Router、ResetPolicy、Telemetry VM、手動出力、Elastic に渡ることと、自動保存が Router の生 Telemetry イベントを購読する経路を確認した。
+- `DebugStudio.App.Tests.Stores.TelemetryStoreCloneTests` のカメラと Kind/Payload の 2 件を、同じメソッド名で `DebugStudio.Core.Tests.Stores.TelemetryStoreCloneTests` に移した。`DebugStudio.App.Tests.CorrelationExportMapperTests.TelemetryStore_Clone_相関fieldを落とさない` も同じ Core のクラスへ移した。Core に通知・保持、コピー、Reset の 3 件、App に接続成功・失敗の 2 件を追加した。
+- Linux の .NET SDK 8.0.428 / .NET 8.0.34 で `dotnet build DebugStudio.Linux.slnf -c Release --no-restore` と Release の Core.Tests が成功。TRX は 6 件 Passed、失敗・skip 0 件。生成 JSON を読み、Core.Tests の製品参照は Core と Contracts、共有フレームワークは `Microsoft.NETCore.App` のみと確認した。solution と filter の project パス、参照先の大小文字、Core / Core.Tests の `ActiveCfg` と `Build.0` を照合した。
+- `git diff --check`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506` は成功。文書検査は既存の警告 7 件、契約検査は警告 0 件。
+- Windows CI の固定基準版は 5 プロジェクト、626 件成功をログで再確認した。 [基準版の test job](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53050713156/job/164272139438)
+- Windows CI は全 solution の `Restore and test` が通常終了。App.Tests 266、Core.Tests 6、Cli.Tests 176、Export.Tests 134、Contracts.Tests 39、Server.Tests 10 の計 631 件が成功し、失敗・skip は 0 件。ログの checkout は `7e932f4679832042347fce124169a3803330e087` で、実装 head と DebugStudio・プロトコル・workflow のテスト入力が一致した。期待 TRX 6 本と救済下限 631 件は §4 の計画値を維持する。この件数確認のための Windows 手元での全 solution 再実行は不要。 [候補版の test job](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53067242779/job/164326123864)
+- 動作確認は対象なし。Workflow task の開始と Artifact Storage の stage / fetch は対応済み Windows へ引継ぎ。正式な AC1〜AC6 の Windows 検査、別セッションでの証拠取得確認は §5 の後工程で実施する。
 
 ## 7. Phase C
 
