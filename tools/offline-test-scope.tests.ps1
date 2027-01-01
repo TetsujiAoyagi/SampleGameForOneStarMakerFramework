@@ -92,8 +92,7 @@ function Add-GitIndexRecord {
 
 
 function New-NameFixtureCommit {
-    param([string]$Root, [string]$Parent, [string]$Blob, [byte[]]$Name)
-    $directory = 'ScriptCommandOfflineTests'
+    param([string]$Root, [string]$Parent, [string]$Blob, [byte[]]$Name, [string]$Directory = 'ScriptCommandOfflineTests')
     $remainder = Invoke-ScopeGit $Root @('ls-tree', '-z', "$Parent`:tools/$directory")
     $added = [byte[]]([Text.Encoding]::UTF8.GetBytes($remainder + "100644 blob $Blob`t") + $Name + [byte]0)
     $tree = Write-GitTree $Root $added
@@ -596,13 +595,12 @@ $category = 'Scope.HarnessReviewedInputs'
     $altered = Invoke-Git $root commit-tree $tree -p $base -m 'moved reviewed input'
     Assert-Equal 'move changes digest even with same mode and blob' (Select-Paths $root (Get-OfflineInventory $root $altered) @('docs/later.md')).HarnessState 'mismatch'
     Invoke-Git $root read-tree $base
-    $newlineInput = "tools/Harness/Added`nName.ps1"
-    Add-GitIndexRecord $root '100644' $harnessBlob ([Text.Encoding]::UTF8.GetBytes($newlineInput))
-    $tree = Invoke-Git $root write-tree
-    $altered = Invoke-Git $root commit-tree $tree -p $base -m 'Harness input with newline'
+    # Construct the Git tree directly because Git for Windows can reject this name in its index.
+    $newlineName = "Added`nName.ps1"
+    $altered = New-NameFixtureCommit $root $base $harnessBlob ([Text.Encoding]::UTF8.GetBytes($newlineName)) -Directory Harness
+    Assert-Equal 'newline Harness path exists in the fixture diff' (Get-OfflineChanges $root $altered push '' $base).Paths @("tools/Harness/$newlineName")
     $view = Get-OfflineInventory $root $altered
     Assert-Equal 'newline name changes the reviewed inventory' ($view.HarnessDigest -cne $inventory.ReviewedDigest) $true
-    Invoke-Git $root read-tree $base
 
     $category = 'Scope.CheckJobsAndOutputs'
     $counts[$category] = 0
