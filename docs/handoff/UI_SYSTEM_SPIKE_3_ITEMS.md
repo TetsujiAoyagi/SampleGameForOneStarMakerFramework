@@ -234,13 +234,15 @@ pwsh -NoProfile -File tools/run-tests.ps1 -Platform EditMode -WithGraphics -Filt
 
 - **Runner が残っていない事の見方:** 外した行の Runner を test が控えておき、`Run` が `ObjectDisposedException` になる事を 1 つずつ確かめる。加えて、演出の途中で外した行の拡大率と文字の色が、外した次の frame から 0.5 秒の間、変わらない事を見る。Runner の片付けを外すと test が落ちる事を 1 回確かめる。
 - 上限は実時間 10 秒。観測に失敗した時は `判定不能` とする。
-- Q9〜Q13 のどれかが不成立のまま残る code は、`develop` に入れない。加えて、Q10〜Q13 のどれかが Framework を変えないと成立しない時は、止めて owner に知らせる。3b の製品の code の見込みは 180 行で、360 行を超える見込みになったら止める。
+- Q9〜Q13 のどれかが不成立のまま残る code は、`develop` に入れない。
+- **停止条件:** §3.3 と同じ。加えて、Q10〜Q13 のどれかが Framework を変えないと成立しない時は、止めて owner に知らせる。3b の製品の code の見込みは 180 行で、360 行を超える見込みになったら止める。
 - **H-7・H-8 の判定:** Q9〜Q14 が成立したら成立。H-10 の場面 6・7 は Q11・Q12 による。
 
 ### 5.3 順
 
 1. Q8 を Editor で見る。
-2. 3a で書いていない test（行の click と押下の focus、左右の移動、InGame の終了の途中の増減、画面の外の行を選んだままの作り直し）を先に足す。（`ItemMenuListTests` に Q11〜Q13、`ItemListViewModelTests` に決定）。
+2. 3a で書いていない test（行の click と押下の focus、左右の移動、InGame の終了の途中の増減、画面の外の行を選んだままの作り直し）を先に足す。
+3. 選択と決定を足し、test を足す（`ItemMenuListTests` に Q11〜Q13、`ItemListViewModelTests` に決定）。
 4. Play で Q9〜Q14 を見る。3a の観測 script（`b-list`、`c-edit`）も、**新しい run の folder へ出力先を変えて**流し直し、3a の結果が残っている事を見る。
 5. 別の担当が、code のレビューと、記録と証拠の照合を 1 回ずつ行う。
 6. HC-3 の手順書（触る file と手順を 1 枚）を書き、owner に渡す。
