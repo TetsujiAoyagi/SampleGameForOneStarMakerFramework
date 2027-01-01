@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（B の差し戻し 4 巡目＝試験の観測の補強と、動作確認が完了。発見 C と独立レビューの担当による試験差分の確認待ち）
+- status: レビュー（差し戻しの上限 4 巡に達し、阻害の指摘が 1 件残る。追加の 1 巡を行うかの owner の判断待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
 - implementation head commit: `16a3c6906a8d4c8637f71c4aee33cab6d0068891`
@@ -17,7 +17,7 @@
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は発見 C と独立レビューの担当が、`4b0b60e2d178ee1c1b5a52dff9149c98e34056d9` からの試験差分を読む（製品の差分なし）。どちらにも阻害の指摘が無ければ、B に関与していない判定 C の担当が、implementation head `16a3c6906a8d4c8637f71c4aee33cab6d0068891` の clean checkout で §5 の列挙と App.Tests 全件を 1 回実行し、command の失敗の終了コード（AC7）は `DebugStudio.Cli.Tests` の `ReadCommandTests` を 1 回実行して、AC1〜AC7 を原本で判定する。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。その後、実装にも判定にも関与していない別の担当が、同じ evidence を所見なしの取得案内から読んで証拠を監査する。判定 C 用の Evidence は未生成。
+- 引継ぎ票: 次は owner の判断。implementation head `16a3c6906a8d4c8637f71c4aee33cab6d0068891` に、試験の観測の欠落が 1 件残る（§8 の 4 巡目）。追加の 1 巡が認められたら、B が試験だけを変えて観測を足し、発見 C と独立レビューの担当が差分を読み、判定 C、証拠の監査の順に進む。判定 C では、§5 の App.Tests 全件に加えて、command の失敗の終了コード（AC7）を `DebugStudio.Cli.Tests` の `ReadCommandTests` で確かめる。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。判定 C 用の Evidence は未生成。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -290,17 +290,19 @@
 
 ## 8. 独立レビュー、証拠の監査と引渡し
 
-- 実装の独立レビュー: 完了（head `4b0b60e2d178ee1c1b5a52dff9149c98e34056d9`）。発見 C も同じ head で完了。どちらも未解決の阻害の指摘なし。
+- 実装の独立レビュー: head `16a3c6906a8d4c8637f71c4aee33cab6d0068891` まで読み、未解決の阻害の指摘なし。発見 C は同じ head で阻害の指摘 1 件（下の 4 巡目）。
 
 | 巡（対象 head） | 阻害の指摘 | 扱い |
 |---|---|---|
 | 1 巡目（`900ef901`） | 切断後に選んだノードの Inspector 表示（両者）、接続を試した後の不正 URI のエラー表示（両者）、AC3・AC4・AC7 の必須観測の欠落（両者）、AC5 の締切後 Telemetry の観測の欠落（発見 C） | 全件採用。`382d47b6` で修正し、両者が解消を確認 |
 | 2 巡目（`382d47b6`） | 表示中の Hierarchy の選択で作り直しが続く（発見 C）、自動スクロールが他の枠の表示を待たせる（独立レビュー） | 全件採用。`4b0b60e2` で修正し、両者が解消を確認 |
 | 3 巡目（`4b0b60e2`） | なし | 判定 C へ |
+| 4 巡目（`16a3c690`、試験だけの差分） | AC6 の「後始末の完了後に `OnClosed` と Dispatcher が終了する」「全 VM の解放」のうち、`AppShutdown` の最後の段（`MainWindowViewModel` の最終解放。session の購読、transport、HttpClient）を見る assert が無い。この段を消した製品でも App.Tests 322 件が全件成功した（発見 C）。独立レビューは阻害なし | 指摘は妥当。製品は正しく待っており、試験の観測だけの欠落。差し戻しの上限に達したので owner の判断待ち |
 
 - 差し戻しは計 4 巡（Windows の T1 の失敗 1、レビュー 2、判定 C の観測の欠落 1）。
 - 決定: §1 の「操作・応答を維持する」は、切断後・連続受信中・タブを前面にした時の 6 枠の表示と入力の待ちを含むと読み、基準版からの退行を阻害とした。AC7 の「Close で先に終了した control 接続」は、試行が生きている間に control 接続・control service が先に終わった場合を指す。製品の Close では試行の失効が先なので、inspect は `disconnected` を返す。どちらも凍結した合否を変えない。
 - 独立性: 元の実装は OpenAI GPT-6。差し戻しの B、発見 C、独立レビューは Claude Opus 5.6 の互いに会話を共有しない別の担当。独立レビューには blind 入力と本人の前巡の指摘への決定だけを渡した。発見 C・独立レビュー・差し戻しの B は同じモデルなので、共通の盲点がありうる。
+- 4 巡目で届いた、阻害ではない試験の改善: CLI の待受の解放を Close の完了前に調べる 1 か所は、製品の正しい途中状態で失敗しうる（通常の実行 96 回では 0 回）。強制 Close の子は、停止の打ち切りを過ぎてから「保存を待っている」事を見るとより強い。上限後の socket 中断は、時計を進める前に未中断である事も見るとよい。追加の 1 巡を行うなら一緒に直す。
 - 後続スライスの入力（今回は変えない）: LogViewer の全行再構築、Hierarchy の選択ごとの一覧の作り直し（矢印キーで先頭へ戻る。基準版から）、表示の callback から入れ子の Dispatcher を回す場合の描画順、未接続時の CLI command の失敗の文言、`MainWindow` の公開 constructor の未使用の引数 `asynchronousShutdown`、Export・Elastic の完了表示に残る `Dispatcher.Invoke`、強制 Close が受理済みの配送を期限なしで待つこと。
 - 証拠の監査: 未実施
 - 保存・引渡し・Phase D: 未実施
