@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
@@ -8,6 +9,7 @@ using DebugStudio.App.Core.Composition;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.App.Features.Shell;
+using System.Windows.Threading;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Core.Stores;
@@ -20,6 +22,10 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     private readonly TaskCompletionSource _closed = Signal();
     private MainWindow? _window;
     private TaskCompletionSource _flushed = Signal();
+    private ObservedRelease _sessionRelease = null!;
+    private ObservedRelease _lastRelease = null!;
+    private HttpClient _http = null!;
+    private object? _connectionAtCutoff;
     internal readonly TaskCompletionSource Listening = Signal();
     internal readonly TaskCompletionSource Cutoff = Signal();
     internal readonly TaskCompletionSource WritersDrained = Signal();
@@ -53,6 +59,16 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     internal Action<string>? OnSaved;
     /// <summary>Set when the window closes: whether the writers had already ended at that moment.</summary>
     internal bool WritersEndedBeforeClosed { get; private set; }
+    /// <summary>Set when the window closes: everything the product still had not released at that moment.</summary>
+    internal string[]? UnreleasedAtClosed { get; private set; }
+    /// <summary>
+    /// After the writers the view model releases its session, then the lifetime it owns. Both end at once in practice,
+    /// so a test holds them to see that the window waits for each.
+    /// </summary>
+    internal bool HoldReleases;
+    /// <summary>Lets both releases run to their end and then fail.</summary>
+    internal bool FailReleases;
+    private bool _releasing;
 
     internal DebugStudioWindowHarness(DebugStudioStaHost sta, string? output = null)
     {
@@ -70,9 +86,18 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         {
             _window = new AppCompositionRoot().CreateMainWindow(autoListen, configuration);
             ViewModel = (MainWindowViewModel)_window.DataContext;
+            var owned = (IAsyncDisposable)Member(ViewModel, "_ownedLifetime")!;
+            _http = (HttpClient)Member(owned, "_httpClient")!;
+            FieldOf(ViewModel, "_ownedLifetime").SetValue(ViewModel, _lastRelease = new ObservedRelease(this, owned));
+            var service = Member(ViewModel.Session, "_sessionService")!;
+            var transport = (ISessionTransport)Member(service, "_session")!;
+            _sessionRelease = new ObservedRelease(this, transport);
+            FieldOf(service, "_session").SetValue(service, DisposeObserver<ISessionTransport>.Around(transport, _sessionRelease));
             _window.Closed += (_, _) =>
             {
                 WritersEndedBeforeClosed = WritersDrained.Task.IsCompleted;
+                try { UnreleasedAtClosed = Unreleased().ToArray(); }
+                catch (Exception ex) { UnreleasedAtClosed = [ex.ToString()]; }
                 _closed.TrySetResult();
             };
             _window.Show();
@@ -91,7 +116,12 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             LogDirectory = Path.Combine(DirectoryPath, "logs"),
             TelemetryDirectory = Path.Combine(DirectoryPath, "telemetry"),
             Clock = clock, Transport = observation,
-            Cutoff = () => { OnCutoff?.Invoke(); Cutoff.TrySetResult(); },
+            Cutoff = () =>
+            {
+                _connectionAtCutoff = Member(Transport, "_current");
+                OnCutoff?.Invoke();
+                Cutoff.TrySetResult();
+            },
             WritersDrained = () =>
             {
                 OnWritersDrained?.Invoke();
@@ -200,6 +230,121 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
                 .GetInvocationList().Where(handler => handler.Target is T).Select(_ => kind) ?? [];
     }
 
+    private object Transport => Member(Session, "_serverTransport")!;
+
+    /// <summary>
+    /// Ends when the product's own stop of the CLI, auto-listen and, unless it is still held, the Unity connection has
+    /// returned. Call it after the CLI saw its connection end and the transport wait began, so the stops have begun.
+    /// </summary>
+    internal async Task CommunicationStoppedAsync(bool transportHeld = false)
+    {
+        var producers = Member(Member(_window!, "_shutdown")!, "_producers")!;
+        Task? producersStop;
+        lock (Member(producers, "_gate")!) producersStop = (Task?)Member(producers, "_disposeTask");
+        var transportStop = (Task?)_connectionAtCutoff!.GetType()
+            .GetProperty("Stop", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(_connectionAtCutoff);
+        Assert.NotNull(producersStop);
+        Assert.NotNull(transportStop);
+        if (transportHeld) Assert.False(transportStop.IsCompleted);
+        await (transportHeld ? producersStop : Task.WhenAll(producersStop, transportStop)).WaitAsync(DebugStudioStaHost.Limit);
+    }
+
+    /// <summary>
+    /// With HoldReleases. Each release is held after everything before it has ended, so a shutdown that does not
+    /// wait for it goes on here. Then the window closes with nothing left unreleased.
+    /// </summary>
+    internal async Task AssertWaitsForReleasesAsync(Func<Task> everythingElseEnded)
+    {
+        await StartedBeforeClosedAsync(_sessionRelease);
+        Assert.True(WritersDrained.Task.IsCompleted);
+        await everythingElseEnded();
+        await SettleAsync();
+        Assert.False(_lastRelease.Started.Task.IsCompleted);
+        Assert.False(Closed.IsCompleted);
+
+        _sessionRelease.Pause.Release();
+        await StartedBeforeClosedAsync(_lastRelease);
+        await everythingElseEnded();
+        await SettleAsync();
+        Assert.False(Closed.IsCompleted);
+
+        _lastRelease.Pause.Release();
+        await Closed.WaitAsync(DebugStudioStaHost.Limit);
+        AssertReleasedBeforeClosed();
+
+        async Task StartedBeforeClosedAsync(ObservedRelease release)
+        {
+            await Task.WhenAny(release.Started.Task, Closed).WaitAsync(DebugStudioStaHost.Limit);
+            Assert.True(release.Started.Task.IsCompleted, "The window closed without a release.");
+        }
+
+        // A forced close keeps the STA inside OnClosed, so nothing can be queued to it.
+        Task SettleAsync() => EnteredClosed.Task.IsCompleted ? Task.CompletedTask : PumpAsync();
+    }
+
+    internal void AssertReleasedBeforeClosed()
+    {
+        Assert.NotNull(UnreleasedAtClosed);
+        Assert.Empty(UnreleasedAtClosed);
+    }
+
+    private IEnumerable<string> Unreleased()
+    {
+        if (!_sessionRelease.Ended.Task.IsCompleted) yield return "the session release has not returned";
+        if (!_lastRelease.Ended.Task.IsCompleted) yield return "the last release has not returned";
+        if (IsUsable(_http)) yield return "HttpClient";
+        if (!(bool)Member(Transport, "_disposed")!) yield return "transport";
+        if (Member(Transport, "_current") != null) yield return "transport connection";
+        if (!((Task)Member(Session, "_connecting")!).IsCompleted) yield return "connection attempt";
+        foreach (var producer in (IEnumerable<IAsyncDisposable>)Member(Member(Member(_window!, "_shutdown")!, "_producers")!, "_disposables")!)
+        {
+            if (producer is DebugStudioCliControlService && !((Task)Member(producer, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
+            if (producer is AutoListenService && !((Task)Member(producer, "_loop")!).IsCompleted) yield return "auto-listen loop";
+        }
+        if (((DispatcherTimer)Member(ViewModel.Commands, "_timeoutTimer")!).IsEnabled) yield return "CommandWindowViewModel timer";
+
+        var sources = new List<object>
+        {
+            Transport, Session, Member(Session, "_messageRouter")!,
+            LogStore, TelemetryStore, CommandStore, HierarchyStore, InspectorStore, CapabilityStore,
+        };
+        if (Member(ViewModel.Session, "_autoListen") is { } autoListen) sources.Add(autoListen);
+        foreach (var source in sources)
+        foreach (var published in source.GetType().GetEvents(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+        foreach (var handler in ((Delegate?)Member(source, published.Name))?.GetInvocationList() ?? [])
+            // Tests subscribe too. Only the product's own subscriptions count.
+            if (handler.Method.DeclaringType!.Assembly == typeof(MainWindow).Assembly)
+                yield return $"{handler.Method.DeclaringType.Name} on {source.GetType().Name}.{published.Name}";
+
+        static bool IsUsable(HttpClient http)
+        {
+            try { http.CancelPendingRequests(); return true; }
+            catch (ObjectDisposedException) { return false; }
+        }
+    }
+
+    internal static FieldInfo FieldOf(object owner, string name) =>
+        owner.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance) ??
+        throw new MissingFieldException(owner.GetType().Name, name);
+
+    internal static object? Member(object owner, string name) => FieldOf(owner, name).GetValue(owner);
+
+    private sealed class ObservedRelease(DebugStudioWindowHarness window, IAsyncDisposable inner) : IAsyncDisposable
+    {
+        internal readonly TaskCompletionSource Started = Signal();
+        internal readonly TaskCompletionSource Ended = Signal();
+        internal readonly TestPause Pause = new();
+
+        public async ValueTask DisposeAsync()
+        {
+            Started.TrySetResult();
+            if (window.HoldReleases && !window._releasing) await Pause.HoldAsync();
+            await inner.DisposeAsync();
+            Ended.TrySetResult();
+            if (window.FailReleases) throw new InvalidOperationException("injected release failure");
+        }
+    }
+
     internal Task CloseAsync() => _sta.QueueAsync(_ => _window!.Close());
     internal Task OnUiAsync(Action<MainWindowViewModel> action) => _sta.QueueAsync(_ => action(ViewModel));
     internal Task OnWindowAsync(Action<MainWindow> action) => _sta.QueueAsync(_ => action(_window!));
@@ -208,6 +353,9 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _releasing = true;
+        _sessionRelease?.Pause.Release();
+        _lastRelease?.Pause.Release();
         if (_window == null || EnteredClosed.Task.IsCompleted) return;
         await CloseAsync();
         await Closed.WaitAsync(DebugStudioStaHost.Limit);

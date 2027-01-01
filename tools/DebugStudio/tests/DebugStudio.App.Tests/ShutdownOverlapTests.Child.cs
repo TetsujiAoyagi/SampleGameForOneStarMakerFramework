@@ -32,6 +32,10 @@ public sealed partial class ShutdownOverlapTests
         var dispatcher = new DebugStudioStaHost(ownsApplicationLoop: true);
         await using var window = new DebugStudioWindowHarness(dispatcher, output);
         using var pause = new TestPause();
+        window.HoldReleases = true;
+        var clock = new ShutdownTestClock();
+        var stopWaiting = Signal();
+        var timedOut = Signal();
         var accepted = new ConcurrentQueue<string>();
 
         await window.OpenAsync(autoListen, host => host.Inputs(new()
@@ -45,8 +49,11 @@ public sealed partial class ShutdownOverlapTests
                 File.AppendAllLines(Path.Combine(output, "admission.txt"), [record]);
                 if (Id(message) == "forced-telemetry") pause.Hold();
             },
-        }));
+            StopWaiting = () => stopWaiting.TrySetResult(),
+            StopTimedOut = () => timedOut.TrySetResult(),
+        }, clock));
         using var unity = await window.AttachAsync(manual: !autoListen);
+        using var cli = await window.ConnectServedCliAsync();
         await LogAsync(unity, "forced-log");
         await TelemetryAsync(unity, "forced-telemetry");
         await pause.Entered.WaitAsync(Limit);
@@ -60,11 +67,21 @@ public sealed partial class ShutdownOverlapTests
             progress = "admission closed";
             await window.EnteredClosed.Task.WaitAsync(closeDeadline.Token);
             progress = "OnClosed entered";
+            await stopWaiting.Task.WaitAsync(closeDeadline.Token);
+            clock.ReachDeadline();
+            await timedOut.Task.WaitAsync(closeDeadline.Token);
+            await AssertConnectionEndedAsync(cli);
+            await window.CommunicationStoppedAsync();
+            progress = "communication stopped at its limit";
+            // Only the accepted record is left to wait for. Its save subscription must still be there.
+            Assert.Equal(new[] { "log", "telemetry" }, window.SaveSubscriptions());
             Assert.False(window.WritersDrained.Task.IsCompleted);
             Assert.False(window.Closed.IsCompleted);
             Assert.Equal(new[] { "log forced-log", "telemetry forced-telemetry" }, accepted);
             Assert.DoesNotContain("forced-telemetry", window.Saved("telemetry", "name"));
             pause.Release();
+            await window.AssertWaitsForReleasesAsync(() => CommunicationEndedAsync(window, cli, unity))
+                .WaitAsync(closeDeadline.Token);
             await window.Closed.WaitAsync(closeDeadline.Token);
             progress = "window closed";
             await dispatcher.JoinAsync().WaitAsync(closeDeadline.Token);

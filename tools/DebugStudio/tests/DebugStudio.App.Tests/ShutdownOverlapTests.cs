@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.WebSockets;
 using System.Reflection;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Features.Shell;
@@ -49,6 +50,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         using var breakpoint = new TestPause();
         using var lastSave = new TestPause();
+        window.HoldReleases = true;
         var saves = 0;
         await window.OpenAsync(autoListen, host => host.Inputs(new()
         {
@@ -84,7 +86,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         observations.Enqueue($"case {(autoListen ? "--listen" : "manual")} {paused}");
         window.OnCutoff = () => observations.Enqueue("admission closed");
         window.OnWritersDrained = () => observations.Enqueue(
-            $"writers drained: accepted delivery returned={delivery!.IsCompleted}, save subscriptions={window.SaveSubscriptions().Length}");
+            $"writers drained: accepted delivery returned={delivery?.IsCompleted}, save subscriptions={window.SaveSubscriptions().Length}");
         // The held record is the third of its kind, and the last one its writer has to save.
         window.OnSaved = saved => { if (!beforeAdmission && saved == kind && Interlocked.Increment(ref saves) == 3) lastSave.Hold(); };
         using var unity = await window.AttachAsync(manual: !autoListen);
@@ -110,7 +112,9 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         {
             clock.ReachDeadline();
             await timedOut.Task.WaitAsync(Limit);
-            await AssertEndedAsync(cli, window.CliUri);
+            // The listeners may still be closing here. Their release is checked after the window closed.
+            await AssertConnectionEndedAsync(cli);
+            await window.CommunicationStoppedAsync();
             await window.PumpAsync();
             // Communication has stopped or reached its limit. The delivery, the writers and the window still wait.
             Assert.False(delivery.IsCompleted);
@@ -137,6 +141,8 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             observations.Enqueue("window still open while the last record is being saved");
             lastSave.Release();
         }
+        await window.AssertWaitsForReleasesAsync(() => CommunicationEndedAsync(window, cli, unity));
+        observations.Enqueue("window stayed open until the last release returned");
         await window.Closed.WaitAsync(Limit);
         observations.Enqueue("window closed");
         await AssertEndedAsync(cli, window.CliUri);
@@ -220,6 +226,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         Assert.Equal(0, commandChanges);
         Assert.Equal(1, window.LayoutSaves);
         Assert.Equal(1, window.WriterCompletions);
+        window.AssertReleasedBeforeClosed();
         await AssertEndedAsync(cli, window.CliUri);
     }
 
@@ -269,6 +276,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         window.Session.CapabilityWelcomeReceived += _ => welcomed.TrySetResult();
         window.Session.HierarchySnapshotReceived += _ => hierarchy.TrySetResult();
         using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
         await welcomed.Task.WaitAsync(Limit);
         if (inspector)
         {
@@ -308,6 +316,14 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         if (ignoresCancellation)
         {
             await stopWaiting.Task.WaitAsync(Limit);
+            await AssertConnectionEndedAsync(cli);
+            await window.CommunicationStoppedAsync(transportHeld: true);
+            await window.PumpAsync();
+            // Before the limit only the held send is left. The shutdown still waits for it, and has not aborted the socket.
+            Assert.False(window.WritersDrained.Task.IsCompleted);
+            Assert.False(window.Closed.IsCompleted);
+            Assert.False(aborted.Task.IsCompleted);
+            Assert.False(timedOut.Task.IsCompleted);
             clock.ReachDeadline();
             await timedOut.Task.WaitAsync(Limit);
             await aborted.Task.WaitAsync(Limit);
@@ -322,7 +338,9 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             await rawEnded.Task.WaitAsync(Limit);
             await window.Closed.WaitAsync(Limit);
             Assert.False(timedOut.Task.IsCompleted);
+            Assert.False(aborted.Task.IsCompleted);
         }
+        window.AssertReleasedBeforeClosed();
         pause.Release();
         await rawEnded.Task.WaitAsync(Limit);
         await window.PumpAsync();
@@ -361,6 +379,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
 
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         using var pause = new TestPause();
+        window.HoldReleases = true;
         var clock = new ShutdownTestClock();
         var waiting = Signal();
         var timedOut = Signal();
@@ -417,6 +436,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             await timedOut.Task.WaitAsync(Limit);
         }
 
+        await window.AssertWaitsForReleasesAsync(() => CommunicationEndedAsync(window, cli, unity));
         await window.Closed.WaitAsync(Limit);
         Assert.Equal(race == "before-listen" ? 0 : 1, listens);
         Assert.Equal(race is "hello" or "restart" ? 1 : 0, helloCount);
@@ -443,6 +463,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     public async Task LayoutSaveFailureDoesNotSkipCleanup()
     {
         await using var window = new DebugStudioWindowHarness(fixture.Host);
+        window.HoldReleases = true;
         var ioEnded = Signal();
         await window.OpenAsync(false, host => host.Inputs(new()
         {
@@ -462,18 +483,33 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         UpdateEveryDisplaySource(window, 1);
         await window.PumpAsync();
         Assert.Equal(new[] { "Commands", "Hierarchy", "Inspector", "LogViewer", "Session", "Telemetry" }, changed.Distinct().Order());
+        // Some displays have no source to change here, such as the result of a button. Queue work on each of them directly.
+        var drawn = new ConcurrentQueue<string>();
+        PostToEveryDisplay(window.ViewModel, drawn);
+        await window.PumpAsync();
+        Assert.Equal(new[]
+        {
+            "Commands._display", "Commands._operationDisplay", "Hierarchy._display", "Inspector._display", "LogViewer._display",
+            "Session._activityDisplay", "Session._capabilityDisplay", "Session._connectionDisplay", "Session._operationDisplay",
+            "Telemetry._display",
+        }, drawn.Order(StringComparer.Ordinal));
 
         await window.OnWindowAsync(opened =>
         {
             // These updates are queued behind this turn, so Close releases the view models before they can run.
             UpdateEveryDisplaySource(window, 2);
+            PostToEveryDisplay(window.ViewModel, drawn);
             changed.Clear();
+            drawn.Clear();
             opened.Close();
         });
+        await window.AssertWaitsForReleasesAsync(() => CommunicationEndedAsync(window, cli, unity));
         await window.Closed.WaitAsync(Limit);
         UpdateEveryDisplaySource(window, 3);
+        PostToEveryDisplay(window.ViewModel, drawn);
         await window.PumpAsync();
         Assert.Empty(changed);
+        Assert.Empty(drawn);
         await window.OnUiAsync(vm => Assert.False(vm.Commands.SendCommand.CanExecute(null)));
 
         await ioEnded.Task.WaitAsync(Limit);
@@ -485,6 +521,17 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         Assert.True(window.WritersEndedBeforeClosed);
         Assert.Equal(new[] { "layout-failure", "after-layout-failure" }, window.Saved("logs", "message"));
         Assert.Equal(new[] { "layout-failure-telemetry" }, window.Saved("telemetry", "name"));
+    }
+
+    private static void PostToEveryDisplay(MainWindowViewModel vm, ConcurrentQueue<string> drawn)
+    {
+        foreach (var (name, owner) in new (string, object)[]
+                 {
+                     ("Session", vm.Session), ("LogViewer", vm.LogViewer), ("Telemetry", vm.Telemetry),
+                     ("Hierarchy", vm.Hierarchy), ("Inspector", vm.Inspector), ("Commands", vm.Commands),
+                 })
+        foreach (var field in owner.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance))
+            if (field.GetValue(owner) is UiNotificationSubscription display) display.Post(_ => drawn.Enqueue($"{name}.{field.Name}"));
     }
 
     private static void ObserveDisplay(MainWindowViewModel vm, ConcurrentQueue<string> changed)
@@ -532,6 +579,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     {
         await using var window = new DebugStudioWindowHarness(fixture.Host);
         using var trace = new TraceRecorder();
+        window.HoldReleases = true;
         var diagnostic = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await window.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
             onError: error => diagnostic.TrySetResult(error)));
@@ -547,11 +595,56 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await TelemetryAsync(unity, "telemetry-still-saved");
         await ObserveLogAsync(window, unity, "still-receiving");
         await window.CloseAsync();
+        await window.AssertWaitsForReleasesAsync(() => CommunicationEndedAsync(window, cli, unity));
         await window.Closed.WaitAsync(Limit);
         Assert.Equal(1, window.WriterCompletions);
         Assert.Equal(new[] { "telemetry-still-saved" }, window.Saved("telemetry", "name"));
         Assert.True(File.Exists(Path.Combine(window.DirectoryPath, "layout.xml")));
         await window.OnUiAsync(vm => Assert.False(vm.Commands.SendCommand.CanExecute(null)));
+        await AssertEndedAsync(cli, window.CliUri);
+        await AssertEndedAsync(unity, window.UnityUri);
+    }
+
+    [Fact]
+    public async Task ReleaseFailuresDoNotSkipTheRemainingRelease()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        using var trace = new TraceRecorder();
+        await window.OpenAsync(false);
+        using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
+        await LogAsync(unity, "before-failures");
+        await ObserveLogAsync(window, unity, "last-log");
+
+        // The first display release, the session's release and the last release all fail.
+        var commands = window.ViewModel.Commands;
+        var display = FieldOf(commands, "_display");
+        var commandsDisplay = display.GetValue(commands);
+        display.SetValue(commands, null);
+        window.FailReleases = true;
+
+        await window.CloseAsync();
+        await window.Closed.WaitAsync(Limit);
+        try
+        {
+            // Only the view model whose own release failed keeps anything.
+            Assert.NotEmpty(window.UnreleasedAtClosed!);
+            Assert.All(window.UnreleasedAtClosed!, item => Assert.StartsWith("CommandWindowViewModel", item));
+            Assert.Contains(trace.Lines, line => line.StartsWith("Shell display cleanup failed", StringComparison.Ordinal));
+            Assert.Contains(trace.Lines, line => line.StartsWith("Window cleanup failed", StringComparison.Ordinal));
+            Assert.Equal(new[] { "before-failures", "last-log" }, window.Saved("logs", "message"));
+            await AssertEndedAsync(cli, window.CliUri);
+            await AssertEndedAsync(unity, window.UnityUri);
+        }
+        finally
+        {
+            display.SetValue(commands, commandsDisplay);
+            await window.OnUiAsync(_ => commands.Dispose());
+        }
+    }
+
+    private static async Task CommunicationEndedAsync(DebugStudioWindowHarness window, WebSocket? cli, WebSocket? unity)
+    {
         await AssertEndedAsync(cli, window.CliUri);
         await AssertEndedAsync(unity, window.UnityUri);
     }
@@ -572,6 +665,17 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     /// <summary>The peer sees its connection end, and the product has given the address back.</summary>
     private static async Task AssertEndedAsync(WebSocket? peer, Uri address)
     {
+        await AssertConnectionEndedAsync(peer);
+
+        // The prefix can be registered only once per machine, so this fails while the product still listens.
+        using var next = new HttpListener();
+        next.Prefixes.Add(new UriBuilder(address) { Scheme = Uri.UriSchemeHttp }.ToString());
+        next.Start();
+    }
+
+    /// <summary>The peer sees its connection end. The product may still be closing the listener.</summary>
+    private static async Task AssertConnectionEndedAsync(WebSocket? peer)
+    {
         using var timeout = new CancellationTokenSource(Limit);
         try
         {
@@ -583,10 +687,5 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             }
         }
         catch (WebSocketException) { }
-
-        // The prefix can be registered only once per machine, so this fails while the product still listens.
-        using var next = new HttpListener();
-        next.Prefixes.Add(new UriBuilder(address) { Scheme = Uri.UriSchemeHttp }.ToString());
-        next.Start();
     }
 }
