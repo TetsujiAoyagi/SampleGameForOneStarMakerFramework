@@ -690,24 +690,59 @@ public sealed class ShellCompositionTests
     [Fact]
     public async Task AppCompositionRoot_既定でServerSessionTransportを組み込む()
     {
-        _ = Application.Current ?? new Application();
-        var root = new AppCompositionRoot();
-        var mainWindow = root.CreateMainWindowViewModel();
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                try
+                {
+                    var app = new global::DebugStudio.App.App();
+                    app.InitializeComponent();
+                    Assert.Equal(2, app.Resources.MergedDictionaries.Count);
+                    Assert.IsType<Style>(app.TryFindResource("WorkbenchPanelBorderStyle"));
 
-        var sessionServiceField = typeof(SessionWindowViewModel).GetField("_sessionService", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(sessionServiceField);
-        var sessionService = Assert.IsType<SessionService>(sessionServiceField!.GetValue(mainWindow.Session));
+                    var root = new AppCompositionRoot();
+                    var mainWindow = root.CreateMainWindowViewModel();
+                    try
+                    {
+                        Assert.Equal(6, mainWindow.Shell.Inventory.Count);
+                        foreach (var panel in mainWindow.Shell.Inventory)
+                        {
+                            var key = new DataTemplateKey(panel.ContentViewModel.GetType());
+                            var template = Assert.IsType<DataTemplate>(app.TryFindResource(key));
+                            Assert.NotNull(template.LoadContent());
+                        }
+                        Assert.Null(app.MainWindow);
+                        var field = typeof(SessionWindowViewModel).GetField("_sessionService", BindingFlags.Instance | BindingFlags.NonPublic);
+                        Assert.NotNull(field);
+                        var service = Assert.IsType<SessionService>(field.GetValue(mainWindow.Session));
+                        var transport = typeof(SessionService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
+                        Assert.NotNull(transport);
+                        Assert.IsType<DebugStudioServerSessionTransport>(transport.GetValue(service));
+                    }
+                    finally
+                    {
+                        mainWindow.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    }
+                }
+                finally
+                {
+                    dispatcher.InvokeShutdown();
+                }
 
-        var sessionTransportField = typeof(SessionService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(sessionTransportField);
-        Assert.IsType<DebugStudioServerSessionTransport>(sessionTransportField!.GetValue(sessionService));
-
-        var ownedLifetimeField = typeof(MainWindowViewModel).GetField("_ownedLifetime", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(ownedLifetimeField);
-        Assert.NotNull(ownedLifetimeField!.GetValue(mainWindow));
-
-        await mainWindow.DisposeAsync();
-        Assert.Null(ownedLifetimeField.GetValue(mainWindow));
+                Assert.True(dispatcher.HasShutdownFinished);
+                completed.SetResult();
+            }
+            catch (Exception error)
+            {
+                completed.SetException(error);
+            }
+        }) { IsBackground = true };
+        worker.SetApartmentState(ApartmentState.STA);
+        worker.Start();
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     #endregion

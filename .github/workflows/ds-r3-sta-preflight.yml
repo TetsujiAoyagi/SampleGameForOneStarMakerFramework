@@ -1,0 +1,50 @@
+name: DS-R3 Windows STA preflight
+on:
+  push:
+    branches:
+      - codex/ds-r3-sta-preflight
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: tools/DebugStudio
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Record Windows and .NET 8 runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = dotnet --list-sdks | ForEach-Object { ($_ -split ' ')[0] } |
+            Where-Object { $_ -match '^8\.0\.\d+$' } | Sort-Object { [version]$_ } | Select-Object -Last 1
+          if (-not $sdk) { throw '.NET 8 SDK missing' }
+          dotnet new globaljson --sdk-version $sdk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $runtimes = @(dotnet --list-runtimes)
+          $runtimes | Write-Output
+          if (-not ($runtimes -match '^Microsoft.WindowsDesktop.App 8\.0\.')) { throw 'Windows Desktop .NET 8 missing' }
+      - name: Enumerate the baseline App.Tests suite
+        run: |
+          dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --list-tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Run Windows STA preflight and verify all 266 cases and natural exit
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $results = Join-Path $env:RUNNER_TEMP 'ds-r3-sta-preflight'
+          dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --no-build --blame --blame-hang-timeout 120s --blame-hang-dump-type none --logger 'trx;LogFileName=app.trx' --results-directory $results
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          [xml]$trx = Get-Content -LiteralPath (Join-Path $results 'app.trx')
+          $cases = @($trx.TestRun.Results.UnitTestResult)
+          if ($cases.Count -ne 266 -or ($cases | Where-Object outcome -ne 'Passed')) { throw 'Expected 266 Passed cases' }
+          if (@($cases | Where-Object testName -like '*AppCompositionRoot_既定でServerSessionTransportを組み込む*').Count -ne 1) { throw 'STA probe result missing or duplicated' }
+          Write-Output 'Verified 266 Passed cases, including App resource loading, all six templates, and Dispatcher shutdown. dotnet test exited normally.'
