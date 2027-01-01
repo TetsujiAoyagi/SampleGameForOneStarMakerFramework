@@ -1,11 +1,9 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
-using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem.Kernel;
 using UnityEngine;
 
@@ -27,10 +25,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly SceneStageRunner _stages;
         private readonly SceneProjection _projection;
 
-        // 定義の木は、最初の要求の時に 1 回読む。以後に SceneResourceMap を作り直しても読み直さない。
-        // 3 つは EnsureKernel が揃えて置く（_names の番号は、_resources の位置と中核の定義の番号である）。
-        private Dictionary<string, int> _names = new(StringComparer.Ordinal);
-        private List<SceneResource> _resources = new();
+        // 定義は、最初の要求の時に 1 回読む。以後に SceneResourceMap を作り直しても読み直さない。
+        // 2 つは EnsureKernel が揃えて置く（片方だけが在る時は無い）。
+        private SceneDefinitions? _definitions;
         private SceneKernel? _kernel;
 
         private readonly SceneReleaseHolds _holds;
@@ -73,7 +70,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             SceneKernel kernel = EnsureKernel();
-            if (!_names.TryGetValue(call.Identity, out int name))
+            if (!_definitions!.TryGetName(call.Identity, out int name))
             {
                 throw new ArgumentException("SceneResource not found: " + call.Identity, "identity");
             }
@@ -132,7 +129,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>その名前の、終わっていない一番新しい個体。</summary>
         internal SceneInstance? Find(string identity)
-            => !_closed && _kernel != null && _names.TryGetValue(identity, out int name) && _kernel.Find(name) is { } facts
+            => !_closed && _kernel != null && _definitions!.TryGetName(identity, out int name) && _kernel.Find(name) is { } facts
                 ? NodeOf(facts).Instance
                 : null;
 
@@ -336,7 +333,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             SceneInstance? parent = facts.Parent == null ? null : NodeOf(facts.Parent).Instance;
-            SceneResource resource = _resources[facts.Name];
+            SceneResource resource = _definitions!.ResourceOf(facts.Name);
             var node = new SceneNode(facts, new SceneInstance(_owner, resource.Identity, facts.Id + 1, parent, facts), resource);
             facts.External = node;
             _projection.InstanceCreated();
@@ -376,11 +373,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             return removal;
         }
 
-        // ── 定義の木 ──
-
         /// <summary>
         /// 中核を返す。まだ無ければ定義を読んで作る。読めなければ例外を投げ、失敗は覚えない（次の要求が読み直す）。
-        /// 表は local に作り、中核の生成まで済んだ時だけ欄へ置く。途中まで作った表が残ると、定義を直した後の中核の番号が表とずれる。
+        /// 読んだ結果は、中核の生成まで済んだ時だけ欄へ置く。途中の結果が残ると、定義を直した後の中核の番号が表とずれる。
         /// </summary>
         private SceneKernel EnsureKernel()
         {
@@ -389,98 +384,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return _kernel;
             }
 
-            ThrowIfParentsFormCycle();
-            var names = new Dictionary<string, int>(StringComparer.Ordinal);
-            var resources = new List<SceneResource>();
-            var kernel = new SceneKernel(ReadDefinitions(names, resources), this);
-            _names = names;
-            _resources = resources;
+            SceneDefinitions definitions = SceneDefinitionReader.Read(_map);
+            var kernel = new SceneKernel(definitions.Kernel, this);
+            _definitions = definitions;
             _kernel = kernel;
             return kernel;
-        }
-
-        /// <summary>
-        /// 親の定義が循環していれば投げる。循環は Unity ごと落とすので、表を作る前に、登録された全部について済ませる。
-        /// 登録済みの名前を飛ばす表作りの中で行うと、同じ identity の別の SceneResource を挟む循環を、登録の順によって見落とす。
-        /// 比べるのも object でなく identity である。1 つでも在れば全部の要求を拒む（壊れた定義の一部だけで動き出さない）。
-        /// </summary>
-        /// <exception cref="InvalidOperationException">循環が在る。message に、循環した identity が親の向きに並ぶ。</exception>
-        private void ThrowIfParentsFormCycle()
-        {
-            var chain = new List<string>();
-            foreach (SceneResource registered in _map.RegisteredResources)
-            {
-                chain.Clear();
-                for (SceneResource? current = registered; current != null; current = current.Parent)
-                {
-                    string identity = current.Identity;
-                    int first = chain.FindIndex(known => string.Equals(known, identity, StringComparison.Ordinal));
-                    chain.Add(identity);
-                    if (first >= 0)
-                    {
-                        throw new InvalidOperationException(
-                            "The parents of the scene definitions form a cycle: "
-                            + string.Join(" → ", chain.GetRange(first, chain.Count - first))
-                            + ". No scene can be added until the parents are fixed.");
-                    }
-                }
-            }
-        }
-
-        /// <summary>定義の表を作る。親の鎖に循環が無い事を、先に確かめておく事（ここは親へ再帰する）。</summary>
-        private KernelDefinitions ReadDefinitions(Dictionary<string, int> names, List<SceneResource> resources)
-        {
-            var definitions = new List<KernelDefinition>();
-            foreach (SceneResource resource in _map.RegisteredResources)
-            {
-                Visit(resource);
-            }
-
-            return new KernelDefinitions(definitions);
-
-            // 親を先に並べる。SceneResource は UnityEngine.Object なので、破棄済みを通さない。
-            void Visit(SceneResource resource)
-            {
-                if (resource == null || names.ContainsKey(resource.Identity))
-                {
-                    return;
-                }
-
-                SceneResource? parent = resource.Parent;
-                if (parent != null)
-                {
-                    Visit(parent);
-                }
-
-                names.Add(resource.Identity, definitions.Count);
-                resources.Add(resource);
-                definitions.Add(new KernelDefinition(
-                    resource.Identity, parent != null ? parent.Identity : null, KindOf(resource, parent)));
-            }
-        }
-
-        private static KernelChildKind KindOf(SceneResource resource, SceneResource? parent)
-        {
-            if (parent == null)
-            {
-                return KernelChildKind.Root;
-            }
-
-            // 親の一覧に無い子は、自動では作らない。
-            foreach (SceneResource child in parent.Children)
-            {
-                if (child == resource)
-                {
-                    return resource.LoadType switch
-                    {
-                        LoadType.NecessaryAlways => KernelChildKind.Required,
-                        LoadType.IncrementalAlways => KernelChildKind.Incremental,
-                        _ => KernelChildKind.OnDemand,
-                    };
-                }
-            }
-
-            return KernelChildKind.OnDemand;
         }
     }
 }
