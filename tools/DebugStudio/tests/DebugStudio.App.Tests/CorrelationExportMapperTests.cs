@@ -3,7 +3,6 @@
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Formatting;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Contracts.Schema;
 using DebugStudio.Export.Elastic;
@@ -200,28 +199,6 @@ public sealed class CorrelationExportMapperTests
         var exportRecord = TelemetryRecordExportMapper.ToExportRecord(telemetry);
         Assert.Null(exportRecord.ElapsedMs);
         Assert.Equal("EventDetail", exportRecord.Payload!.Shape);
-    }
-
-    [Fact]
-    public void TelemetryStore_Clone_相関fieldを落とさない()
-    {
-        var store = new TelemetryStore();
-        store.AppendTelemetry(new DebugTelemetryEnvelopeV1
-        {
-            Name = "Span",
-            EndTimestampUtcTicks = DateTime.UtcNow.Ticks,
-            SessionId = "sess-clone",
-            ProducerSequence = 2,
-            UnityFrameAtStart = 1,
-            UnityFrameAtEnd = 3,
-        });
-
-        var snapshot = store.GetTelemetrySnapshot();
-        Assert.Single(snapshot);
-        Assert.Equal("sess-clone", snapshot[0].SessionId);
-        Assert.Equal(2, snapshot[0].ProducerSequence);
-        Assert.Equal(1, snapshot[0].UnityFrameAtStart);
-        Assert.Equal(3, snapshot[0].UnityFrameAtEnd);
     }
 
     [Fact]

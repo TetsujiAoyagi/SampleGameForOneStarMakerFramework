@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Export.Elastic;
 using DebugStudio.Export.Models;
 

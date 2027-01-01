@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Tests;
 

@@ -20,6 +20,7 @@ using DebugStudio.App.Features.Telemetry;
 using DebugStudio.App.Features.Commands;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Tests;
 

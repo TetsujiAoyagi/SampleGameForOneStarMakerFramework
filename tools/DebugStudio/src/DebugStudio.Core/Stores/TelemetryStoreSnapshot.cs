@@ -3,7 +3,7 @@
 using System.Collections.Generic;
 using DebugStudio.Contracts.Protocol;
 
-namespace DebugStudio.App.Core.Stores;
+namespace DebugStudio.Core.Stores;
 
 /// <summary>
 /// telemetry / service status window が購読する軽量サマリー。

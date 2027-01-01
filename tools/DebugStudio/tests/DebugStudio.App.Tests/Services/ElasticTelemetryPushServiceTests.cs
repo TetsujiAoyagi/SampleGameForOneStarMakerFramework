@@ -6,6 +6,7 @@ using System.Text;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 using DebugStudio.Export.Elastic;
 
 namespace DebugStudio.App.Tests.Services;
