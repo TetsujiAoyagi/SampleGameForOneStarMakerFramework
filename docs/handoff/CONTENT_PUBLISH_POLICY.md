@@ -5,12 +5,12 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。未凍結）
+- status: `A`（revision 2 を凍結済み。次は Phase B）
 - branch: `claude/osm-refactor-r1-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §2（R1）と §6
-- implementation base commit: `bd19e911c966ad54583bb2012d92419efc0b03e1`
+- implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `ff17e562e3be023279d00f97fdbb903a28cc316d`）。根拠: PR #421 の再レビューが「凍結を止める新たな指摘はありません」とした後、owner が主担当の会話で「外部レビューきて指摘無し」「Develop更新されたから取り込んで そのあと凍結しよ」と指示した。§4 の、B で filter を T と H に 1 回ずつ流す事（経路と対象の集合）も含む
 - risk: `normal`。公開 API、asmdef、所有者・寿命、並行処理、保存形式を変えない。同じ assembly の中で判定の置き場所を移すだけである。
 - owner: root
 - created: 2027-01-01
@@ -20,13 +20,13 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は外部計画レビュー（頼む場合）と、owner の凍結の判断。凍結後は Phase B の担当が §4 の順で実装する。読む範囲は既定どおり §0〜§5。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2 と §4。引き渡さないものは無い。
+- 引継ぎ票: 次は Phase B（実装）。作業は §4 の順（commit T → commit H → 監査）と、PR #421 への push。その次は発見 C（動作確認は対象なし、独立レビューは省略）。読む範囲は既定どおり §0〜§5。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2 と §4 の「Phase A へ戻す条件」。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
 - 目的: Content の build を公開してよいかの条件を 1 か所で直せるようにし、単一ディレクトリの公開と単位別の公開で判定が食い違わないようにする。公開できる物と、拒まれた時に見える結果は今と変えない。
 - 利用者: OSM で Content を公開する人と、公開の条件を変える Framework の保守者。
-- 対象外: 公開の条件そのものの変更。索引（`indexRecord`）の扱いの統一。staging・manifest・索引・head の書き込み。Play 側の利用条件。`Publishing/` への file の移動（[フォルダ整理](OSM_FOLDER_LAYOUT_PROGRAM.md) の F7。R1 の後に行う）。
+- 対象外: 公開の条件そのものの変更。索引（`indexRecord`）の扱いの統一。staging・manifest・索引・head の書き込み。Play 側の利用条件。`Publishing/` への file の移動（[フォルダ整理](OSM_FOLDER_LAYOUT_PROGRAM.md) の F7。BuildSystem の B と E の後に行う）。
 - UC ごとの利用者の入力: `なし`。操作も設定も増えない。
 
 ### 現況（base の code で確かめた事実）
@@ -255,6 +255,8 @@ Phase A へ戻す条件:
 | 空の file だけでは、構文の壊れた JSON の例外を包む実装が通る | 採用 | AC1 に両方の報告の構文不正を足した |
 | 部分選択の診断が、build の前に出る実装を検出できない | 採用 | AC4 に、build を呼んだ後に公開の段で拒む例を足した |
 
+- **外部計画レビュー 2 巡目**（[PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421#pullrequestreview-6580741446)、読んだ head は `ff17e562e3be023279d00f97fdbb903a28cc316d`）: 1 巡目の 3 件は解消し、新しい指摘は無い。
+- **凍結の前の `develop` の取り込み**（`0f754968f927cfcc495e018b7204e6ab45b34bf3`、フォルダ整理の F1〜F3）: §3 の対象 file と AC6 の照合対象は変わっていないので、A0〜A2 で `bd19e911c966ad54583bb2012d92419efc0b03e1` を読んで確かめた事実はそのまま使える。implementation base は取り込んだ commit に改めた。合わせて直したのは、§1 の F7 の時期（フォルダ整理の計画が BuildSystem の B と E の後に改めた）だけである。
 - revision 2 は検証の条件を足しただけで、責務の分け方と公開の条件は変えていない。目的と利用者の文も同じなので、A2 の再レビューはしない。
 
 ## 6. Phase B 実装結果
