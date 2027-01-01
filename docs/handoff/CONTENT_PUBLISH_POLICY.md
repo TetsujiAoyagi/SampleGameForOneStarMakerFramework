@@ -5,7 +5,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。次は発見 C）
+- status: `C`（発見 C 完了。次は判定 C）
 - branch: `claude/osm-refactor-r1-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §2（R1）と §6
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
@@ -20,7 +20,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC6 と §3 の責務マップに照合すること。その後の判定 C で、T と H に §5 の filter を 1 回ずつ流す。T と H の SHA と、filter に入る既知の非決定のテスト 1 件は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
+- 引継ぎ票: 次は判定 C。次の作業は、§6 の T と H に §5 の filter を同じ checkout で 1 回ずつ順に流し、XML を AC1〜AC6 に照合して GO / NO-GO を出すこと。filter に入る既知の非決定のテスト 1 件は §6 にあり、それだけが落ちた時は、落ちた run を記録に残して同じ commit を 1 回流し直す。読む範囲は既定どおり。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -296,7 +296,23 @@ Phase A へ戻す条件:
 
 ## 7. Phase C
 
+### 発見 C（2027-01-01）
+
+- 読んだ物: implementation base から H までの完全な差分、T、両入口と `Reject` の全呼び手。Unity は起動していない。
+- 構造適合: §3 の責務マップと一致。新しい型は `internal` で、公開 API と asmdef に差分は無い。
+- 現在の問いを阻害する指摘: なし。検査の順、例外の型、文、公開先を作る時点は、両入口と `Reject` で base と同じ。AC1〜AC4 の表の行は全部テストにあり、§5 の「これで落ちる誤り」は、どれも赤になる assert があると code で読めた。AC6 は静的な部分（base から T までに製品 code の差分が無い、T から H までに照合対象の差分が無い）だけを確かめた。
+- 後続の入力: 1 件（low）。18 章の `PublishUnits` が拒む物の列挙に、部分選択が無い。base からの記述で、受け入れ条件の違反ではない。文書だけの直しなので、Phase D の harvest で一緒に直す。
+- 機械検査: `contract-audit` は違反なし、`docs-audit` はエラー 0 件・警告 7 件（R1 が触っていない作業文書）。
+- 未確認: compile とテストの合否（判定 C で見る）。構文の壊れた JSON の例外の文が、読む型が違っても同じ事（テストの実行で見る）。
+- 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。計画・実装と同じ系列なので、共通の盲点がありうる。
+
+### 判定 C
+
 未着手
+
+### 全回帰ゲート
+
+- 状態: 流さない
 
 ## 8. Phase C'
 
