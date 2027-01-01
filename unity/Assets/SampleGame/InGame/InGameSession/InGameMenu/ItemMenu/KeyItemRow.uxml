@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="ItemMenu.uss" />
+    <ui:Button name="item-row" focusable="false" class="item-row item-row--key">
+        <ui:Label name="item-key-badge" text="大事" picking-mode="Ignore" class="item-key-badge" />
+        <ui:Label name="item-name-label" text="名前" picking-mode="Ignore" class="item-name" />
+        <ui:Label name="item-description-label" text="説明" picking-mode="Ignore" class="item-description" />
+    </ui:Button>
+</ui:UXML>

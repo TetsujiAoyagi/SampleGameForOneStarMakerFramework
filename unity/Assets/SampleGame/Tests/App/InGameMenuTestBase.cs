@@ -10,6 +10,8 @@ using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.InputSystem;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
+using OneStarMaker.Runtime.UISystem.Behaviors;
+using OneStarMaker.Runtime.UISystem.Behaviors.Library;
 using OneStarMaker.Tests.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.Helpers;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
@@ -29,6 +31,15 @@ namespace OneStarMaker.Tests.SampleGame
 
         private const string MenuDirectory = "Assets/SampleGame/InGame/InGameSession/InGameMenu/";
 
+        /// <summary>行の選択の演出の終わりの拡大率。制作者が変える asset に test が依らないよう、test が自分の設定を差す。</summary>
+        protected const float SelectedScale = 1.25f;
+
+        protected const float DeselectedScale = 0.95f;
+
+        protected static readonly Color FlashColor = Color.green;
+
+        private const float RowEffectSeconds = 0.3f;
+
         /// <summary>この identity の Scene のロードを失敗させる。</summary>
         protected string? _failingIdentity;
 
@@ -45,7 +56,7 @@ namespace OneStarMaker.Tests.SampleGame
             _rig?.Dispose();
             foreach (var view in _views.Values)
             {
-                if (view != null) UnityEngine.Object.DestroyImmediate(view);
+                if (view != null) DestroyView(view);
             }
 
             _views.Clear();
@@ -120,7 +131,7 @@ namespace OneStarMaker.Tests.SampleGame
                 },
                 UnitySceneUnloadAction = identity =>
                 {
-                    if (_views.Remove(identity, out var view)) UnityEngine.Object.DestroyImmediate(view);
+                    if (_views.Remove(identity, out var view)) DestroyView(view);
                     return UniTask.CompletedTask;
                 },
             };
@@ -134,8 +145,44 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(uxml != null, Is.True, uxmlPath);
             var go = new GameObject(identity);
             _views[identity] = go;
-            go.AddComponent<T>().AssignVisualTreeAssetForEditor(uxml!);
+            var view = go.AddComponent<T>();
+            view.AssignVisualTreeAssetForEditor(uxml!);
+            if (view is ItemMenuView)
+            {
+                AssignRowField(view, "_rowTemplate", LoadTemplate("ItemMenu/ItemRow.uxml"));
+                AssignRowField(view, "_keyItemRowTemplate", LoadTemplate("ItemMenu/KeyItemRow.uxml"));
+                AssignRowField(view, "_selectEffect", CreateEffect(new ScaleBehavior(DeselectedScale, SelectedScale, RowEffectSeconds, true)));
+                AssignRowField(view, "_deselectEffect", CreateEffect(new ScaleBehavior(SelectedScale, DeselectedScale, RowEffectSeconds, true)));
+                AssignRowField(view, "_decideEffect", CreateEffect(new FlashBehavior(FlashColor, RowEffectSeconds)));
+            }
+
             return new[] { go };
+        }
+
+        private static VisualTreeAsset LoadTemplate(string uxmlPath)
+            => AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath);
+
+        private static void AssignRowField(UIToolkitView view, string field, UnityEngine.Object value)
+            => typeof(ItemMenuView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, value);
+
+        private BehaviorAsset CreateEffect(IUIBehavior step)
+        {
+            var asset = ScriptableObject.CreateInstance<BehaviorAsset>();
+            CreatedSOs.Add(asset);
+            using var serialized = new SerializedObject(asset);
+            var steps = serialized.FindProperty("_steps");
+            steps.arraySize = 1;
+            steps.GetArrayElementAtIndex(0).managedReferenceValue = step;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return asset;
+        }
+
+        // EditMode では OnDestroy が発火しない。購読と ViewModel の片付けも製品と同じに走らせる。
+        private static void DestroyView(GameObject go)
+        {
+            typeof(UIToolkitView).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(go.GetComponent<UIToolkitView>(), null);
+            UnityEngine.Object.DestroyImmediate(go);
         }
 
         private sealed class MenuSceneFactory : ISceneFactory
