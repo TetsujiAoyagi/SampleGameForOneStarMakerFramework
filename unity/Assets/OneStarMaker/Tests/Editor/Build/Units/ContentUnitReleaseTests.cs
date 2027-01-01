@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Build.Content;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEngine;
@@ -280,6 +281,29 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(reason.IndexOf(other, StringComparison.Ordinal), Is.EqualTo(-1), "当たらなかった条件の語 " + other + ": " + reason);
         }
 
+        [Test]
+        public void Run_AllRejections_AreReturnedInOrder()
+        {
+            var root = NewRoot();
+            var origin = Path.Combine(root, "work");
+            // 7 引数の constructor（Units なし）に、Incremental、部分選択、作業領域と同じ取得元の root を重ねる。
+            var request = new BuildContentRequest(Topology.Plan.WithSelectedSubset(Topology.Plan.SelectedContent.Take(2).Select(x => x.StableKey)),
+                Topology.Snapshot, Set, root, null, null, BuildContentMode.Incremental);
+            var calls = new Calls();
+
+            var result = ContentUnitRelease.Run(request, origin, Counted(Fake(), calls));
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitReleaseState.Rejected), result.Reason);
+            Assert.That(result.Reason, Is.EqualTo("The request cannot be released: " +
+                "Units: the request has no unit layout; only a build divided into units is released here. " +
+                "Mode: only a Full build is published (the request is Incremental). " +
+                "Subset: a plan narrowed to a selected subset is not published. " +
+                "OriginRoot: the origin root must not be the build workspace area (<artifacts root>/work) or inside it."));
+            Assert.That(calls.Build, Is.Zero, "build の関数を呼ばない");
+            Assert.That(Directory.Exists(origin), Is.False, "取得元の root を作らない");
+            AssertFields(result);
+        }
+
         [TestCase("unit")]
         [TestCase("work")]
         public void Run_OriginRootUnderTheWorkspace_IsRejectedAndKeepsTheHead(string place)
@@ -335,6 +359,71 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(result.State, Is.EqualTo(ContentUnitReleaseState.PublishFailed), "build の content の source を含む公開先は publish の段が止める: " + result.Reason);
             Assert.That(calls.Head, Is.Zero);
             AssertFields(result);
+        }
+
+        // ───── 受け付けを通った後の、報告の再検査 ─────
+
+        [Test]
+        public void Run_KeyThatLooksLikeASubset_IsBuiltAndRejectedAtPublish()
+        {
+            var root = NewRoot();
+            var origin = Path.Combine(root, "transport");
+            // stable key が `extra|NotInSubset` の候補を、別の理由で除外した plan。部分選択ではないので build の前には拒まない。
+            // 報告の行は key に `|` が入ると理由と見分けられないので、公開の段は拒む側に倒す。
+            const string key = "extra|NotInSubset";
+            var topology = UnitTopology.Create(extraRoots: new[] { ("NotInSubset", UnitTopology.G(10), "Assets/Fx/Extra.asset") });
+            var extra = topology.Plan.SelectedContent.Single(x => x.StableKey == key);
+            var plan = new BuildPlan(topology.Plan.Request, topology.Plan.SelectedContent.Where(x => x.StableKey != key),
+                new[] { new BuildContentExclusion(extra, BuildExclusionReasonCode.Unreachable, "LogicalKey", "fixture") });
+            var request = new BuildContentRequest(plan, topology.Snapshot, Set, root, null, null, BuildContentMode.Full, Topology.Layout());
+            var calls = new Calls();
+
+            var result = ContentUnitRelease.Run(request, origin, Counted(Fake(), calls));
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitReleaseState.PublishFailed), result.Reason);
+            Assert.That(calls.Build, Is.EqualTo(1), "受け付けは候補の key を理由と読まない");
+            Assert.That(calls.Publish, Is.EqualTo(1));
+            Assert.That(calls.Head, Is.Zero, "head を書かない");
+            AssertFields(result);
+            Assert.That(result.Failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(result.Failure!.Message, Is.EqualTo("A build of a selected subset cannot be published."));
+            Assert.That(Directory.Exists(origin), Is.False, "取得元の root を作らない");
+        }
+
+        [TestCase("Incremental", "Only a Full build can be published (buildMode='Incremental').")]
+        [TestCase("overlay", "An overlay build cannot be published.")]
+        [TestCase("subset", "A build of a selected subset cannot be published.")]
+        public void Run_ReportChangedAfterBuild_IsNotPublishedAndKeepsTheHead(string change, string message)
+        {
+            var root = NewRoot();
+            var origin = Path.Combine(root, "transport");
+            var prior = PriorHead(root, origin);
+            var before = Snapshot(origin);
+            // 受け付けを通る request で実の coordinator に build させ、publish の前に報告の file だけを変える。
+            Func<BuildContentRequest, BuildContentResult> build = request =>
+            {
+                var built = FakeBuild()(request);
+                switch (change)
+                {
+                    case "Incremental": ContentPublishConditionTests.Rewrite(built.OutcomePath, x => x.buildMode = "Incremental"); break;
+                    case "overlay": ContentPublishConditionTests.Rewrite(built.OutcomePath, x => x.overlay = true); break;
+                    case "subset": ContentPublishConditionTests.Rewrite(built.PreflightPath, x => x.excluded = new[] { "a|NotInSubset|StableKey|a" }); break;
+                    default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
+                }
+                return built;
+            };
+            var calls = new Calls();
+
+            var result = ContentUnitRelease.Run(Request(root), origin, Counted(Fake().WithBuild(build), calls));
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitReleaseState.PublishFailed), result.Reason);
+            Assert.That(calls.Publish, Is.EqualTo(1));
+            Assert.That(calls.Head, Is.Zero, "head を書かない");
+            AssertFields(result);
+            Assert.That(result.Failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(result.Failure!.Message, Is.EqualTo(message));
+            AssertHeadUnchanged(prior);
+            Assert.That(Snapshot(origin), Is.EqualTo(before), "取得元の root の file の一覧・bytes・時刻が同じ");
         }
 
         // ───── AC-R3・AC-R4 止まった段と head ─────
