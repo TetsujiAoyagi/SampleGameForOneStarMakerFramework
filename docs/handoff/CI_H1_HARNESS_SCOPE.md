@@ -3,7 +3,7 @@
 ## 0. 状態と参照
 
 - type: implementation
-- status: Phase A / A3 統合案
+- status: Phase A / A3 凍結済み
 - branch: `codex/ci-h1-harness-scope`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
 - implementation head commit: 未固定
@@ -13,7 +13,8 @@
 - expires: CI-H1 の統合・harvest 時
 - harvest to: [Harness README の Offline checks 節](../../tools/Harness/README.md#offline-checks-の-harness-入力) と PR
 - 記録方式: tracked HANDOFF。Cloud の Workflow task 開始は `store-root-unavailable`。Artifact Storage 取得・配布は未確認。Phase A のレビュー入力は同じ Cloud の固定 Git checkout と固定 copy。
-- 引継ぎ票: Phase A2 の担当が固定版の設計とテスト計画を読む。例外承認なし。
+- 凍結記録: revision 1。依頼の「人間の判断が必要な事項がなければそのまま Phase B に進んでよい」を適用。目的と受け入れ境界は依頼の範囲内で確定した。追加の裁定事項なし。
+- 引継ぎ票: Phase B の実装担当。§0〜§5 の固定範囲と受け入れ条件に従って実装し、実装版で T0 と対象テストを実行する。例外承認なし。
 
 ## 1. 目的と対象外
 
@@ -84,6 +85,7 @@
 
 - 起点と判定必須: `pwsh -NoProfile -File tools/offline-test-scope.tests.ps1` 全体と上表の Git replay。判定担当が実際の CLI 出力を各条件の期待と直接照合する。生の観測と公開可能な要約を区別する。追加の照合 script・高コスト証拠・Unity 実機はなし。ローカルの selector 一巡は 5 分以内。実 PR の通常 CI での Windows Harness 実行は約 15–16 分を見込む。
 - 機械検査: `tools/docs-audit.ps1`、`tools/contract-audit.ps1 -BaseRef origin/develop`、`git diff --check`。全回帰ゲートは流さない。
+- 現地での技術検証: 同じ Cloud 環境の detached checkout と PowerShell 7.5.5 を使い、判定担当が CLI の終了値、scope 出力、Git の比較元・対象・raw tree diff、suite 結果を保全する。証拠監査は同じ固定入力・生出力を別 session で照合し、判定所見は入力から外す。対応 Windows host への Artifact Storage 引渡しは未確認のまま記録する。
 - A0/A1 担当: Codex（GPT-6 / OpenAI）。同系列の別 session で A2、C' を確認する場合は共通の盲点があり得る。
 
 ### 5.1 A2 と A3
@@ -92,7 +94,8 @@
 - 目的レビューは Codex（GPT-6 / OpenAI）の別 session。原文 SHA-256 は `6f3a298a75ceb5bcfe6bc7f9386dcca00ebb62e5491287a8b30ed2b5706b1460`。追加の起草者操作・通知経路・承認スイッチは不要という判断を採用。
 - A0 からの代替案レビューは Codex（GPT-6 / OpenAI）の別 session。実依存の明示宣言と既存照合を推奨。Git path の LF の指摘を採用。ContentPin は今回 dry-run 中に実起動されないため、宣言の余裕として明記して残す。旧版のホストログと新基準の replay を区別する。
 - 各レビューは別入力または同時点の固定版を読み、相互の所見を受け取らなかった。同系列のため共通の盲点はあり得る。
-- A3 統合案は Draft PR の計画レビュー待ち。
+- Draft PR #423 の公開計画 `bafeecff` を別 session がレビューし、A2 の反映を確認した。技術検証の固定入力と Artifact Storage の未確認事項を追記した。
+- A3 時点で develop は #421 の `edfa28ad` に進んだ。差分は文書と Unity Editor の Content build code・tests。Harness の入力と offline selector に変更が無く、Git の自動統合も成立するため、調査の固定基点を維持し、PR の merge 結果を検証する。
 
 ## 6. Phase B
 
@@ -100,8 +103,8 @@
 
 ## 7. Phase C
 
-<!-- 発見・判定の出口で記録する。全回帰ゲートは流さない。 -->
+未実施
 
 ## 8. Phase C'
 
-<!-- 独立レビューと証拠の監査の出口で記録する。 -->
+未実施
