@@ -5,10 +5,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（A3 凍結済み。実装は未着手。工程 B の計画の revision 4 から切り出した）
+- status: `C`（A3 凍結済み。Phase B の実装は 2027-01-02 に完了し、発見 C と独立レビューを待つ。工程 B の計画の revision 4 から切り出した）
 - branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない
-- implementation base commit: `263f5ee1`（計画が読んだ develop。着手の時に develop を取り込み直す）
-- implementation head commit: 未着手
+- implementation base commit: `263f5ee1`（計画が読んだ develop。2027-01-02 の着手の時も develop の先頭だったので、取り込みは無い）
+- implementation head commit: `ef47131339b4f8817a0e113abb1b9a0a1a5789f4`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 3（`e88f25a158f6433ce7581cf3e65f82683f64a919`）。根拠: PR #422 の外部の計画レビュー 4 巡目に阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし b-1凍結しよ」と指示した。凍結版は対象 revision に、この記録と §2 の決定記録 1 件を足した物で、受け入れ条件は変えていない
 - risk: `high`（公開 API、file を消す経路）
 - owner: root
@@ -17,9 +17,9 @@
 - harvest to: Architecture 18（利用者が選ぶ出力先）、`unity/Assets/README.md` と Architecture 27（test assembly の参照）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装担当。次の作業は §4 の (1)〜(3)
-  - 読む範囲: 本書の §0〜§5（§5.1 は不要）。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
-  - 必要な権限: Unity の限定テスト（§5 の起点 filter。実装で 1 回、上限 30 分）と、この branch への push
+  - 次の Phase・役割: 発見 C と独立レビュー。実装と A1・A2 に関わっていない担当を充てる。次の作業は、implementation base から head までの差分を凍結条件に照らして読む事
+  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
+  - 必要な権限: 読み取りだけ。判定必須の 1 run と patch P1〜P8 の run は、レビューが収束した後の判定 C が持つ（上限 30 分と、patch 1 本 5 分以内）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
 
@@ -198,3 +198,34 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 | 外部 4 巡目（非阻害）: 複数の単位で「何も消さず」を守るには、loop の前に全ての単位を検査する | 採用 | §2 の決定記録の決定 1 |
 
 A2 の観点の再レビュー: 行わない。切り出しと規則の変更は、外部の計画レビューが 2〜4 巡目で差分を読み、`ArgumentException` の互換・既存の test との整合は主担当が code で確かめた。構造の観点で A2 から変わったのは検査を掛ける場所だけで、所有者・依存・公開 API は変わっていない。
+
+## 6. Phase B 実装結果
+
+- 実装: §4 の (1)〜(3) を全て入れた。
+  - 出力先の判定と印は `BuildOutputRoot`（internal）に置き、`BuildContentCoordinator.Build` が最初の書き込みの前に通す。規約の出力先は別の project の印だけを見る。`PreflightOutput` の答えは変えていない。
+  - workspace の検査（`VerifyWorkspace`）を掃除（`ClearWorkspace`）から分け、全ての mode で Unity を呼ぶ前に掛ける。単位の build は loop の前に全ての単位へ掛ける（決定 1）。
+  - 再利用の記録の別名は、消してから `FileMode.CreateNew` で作る。adapter の片付けは、作る前に控えた親だけを対象にする。
+  - 増えた公開面は `BuildContentCoordinator.TargetName`（既存の定数を public にした）だけである。製品の asmdef の参照は足していない。
+  - 文書は 18 章（「利用者が選ぶ出力先」の節。保証しない事の 3 件を含む）、27 章、`unity/Assets/README.md`、`BuildStandalonePathTests` の comment を直した。
+- HANDOFF との差（レビューで先に見てほしい物）:
+  - AC3 (b) の印の検査を、workspace の中だけでなく、出力先より下の workspace までの各階層（例: `work/<target>` の直下）にも掛けた。`work/<target>` を別の出力先にされ、上書きでない build の `contentSet` がその出力先の folder の名前と同じだと、印が workspace の外に在るまま中身を消すからである。拒む配置は「別の出力先の印が書き込み先の途中に在る」だけで、I1 のための追加である。test は `FullBuild_MarkBetweenRootAndWorkspace_DeletesNothing`。
+  - 読めない印と知らない版の印は、別の project の印と同じに拒む（`RootWithUnreadableOrUnknownMark_IsRejected`）。
+  - 出力先の path の末尾の区切りは取り除いてから使う。残すと、自分の印を上の階層の印と読み違える。
+  - workspace のリンクを拒む例外の文言を、掃除だけでなく書き込みにも当たる文に変えた。文言を見る既存の test は無い。
+  - 既存の test の本体は変えていない（`UnityContentDirectoryAdapterTests` は追加だけ、`BuildStandalonePathTests` は comment だけ）。
+- Unity の限定 run（EditMode、`watch-unity-run.ps1`）:
+
+| run | filter | 結果 | 所要 |
+|---|---|---|---|
+| 1 | 起点の 3 class | 82 件のうち 81 件が成功、1 件が失敗（`BuildOutputRootTests` 72 件中 1、`UnityContentDirectoryAdapterTests` 8 件・`BuildStandaloneOutputRouteTests` 2 件は全て成功）。Ignore・Inconclusive 0。結果の XML の完成の後に既知の終了 stall が起き、Harness の停止規則で止めた | 約 7 分 |
+| 2 | `BuildOutputRootTests` | 72 件が全て成功。Ignore・Inconclusive 0。自然終了 | 約 1 分 |
+
+  run 1 の失敗は `OverlayBuild_ExistingReuseTempFile_LeavesOutsideFile("hard link",Conventional)` の準備の `mklink` で、製品の code には届いていない。外の file を C: の一時 folder に置いたので、D: の repo の出力先からハードリンクを張れなかった。外の file を同じ volume に置くよう test を直し、変えた class だけを流し直した。run 1 の後に変えたのは、この test の file と文書だけである。計画の「実装 1 回」に対し取り直しが 1 回増えたが、合計は約 8 分で、上限 30 分の中に在る。
+- 機械検査: `contract-audit` と `docs-audit` は error 0。
+- 未実行: 判定必須のうち起点以外の 10 class（規約の出力先の既存の答えを見る物を含む）。誤った実装の patch P1〜P8。どちらも判定 C が行う。全回帰は計画のとおり流さない。
+- implementation head commit: §0 の行のとおり
+- Phase B 担当・モデル・ベンダー: Claude（Anthropic）の Windows の session
+
+### 動作確認
+
+対象なし（§5 に、操作・実行時・目視条件の検証経路が無い）。
