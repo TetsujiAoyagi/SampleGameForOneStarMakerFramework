@@ -10,7 +10,7 @@ using UnityEngine;
 namespace OneStarMaker.Editor.Build.Content
 {
     /// <summary>
-    /// 出力先の印（<c>osm-build-output.json</c>）: その folder の中を build が消してよい事と、どの project の出力先かを示す。
+    /// 出力先の印（<c>osm-build-output.mark</c>）: その folder の中を build が消してよい事と、どの project の出力先かを示す。
     /// 利用者が選んだ出力先を使ってよいかの判定（読むだけ）と、印を置く操作を持つ。印の file は出力先が所有し、ここは状態を持たない。
     /// </summary>
     /// <remarks>
@@ -21,7 +21,9 @@ namespace OneStarMaker.Editor.Build.Content
     /// </remarks>
     internal static class BuildOutputRoot
     {
-        internal const string MarkFileName = "osm-build-output.json";
+        // 中身は JSON だが、名前を .json にしない。規約の出力先の overlay folder を別の project が選ぶと、印と再利用の記録（<contentSet>.json と
+        // 別名の .json.tmp）が同じ folder に並ぶ。contentSet の名前に依らず重ならない名前なら、記録の置き換えが印を消さない。
+        internal const string MarkFileName = "osm-build-output.mark";
         private const int MarkVersion = 1;
         // 出力先ごとの名前にしない。上の階層と下の階層を別々に選んだ 2 つの build も、互いの印と書き込みを見落とさないようにする。
         private const string ExclusionName = @"Global\OneStarMaker.BuildOutputRoot";

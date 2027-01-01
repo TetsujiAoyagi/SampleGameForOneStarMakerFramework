@@ -263,7 +263,7 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
 何も書かずに拒む。取得の要求などに書く target の名前は `BuildContentCoordinator.TargetName` を使う。
 `OneStarMaker.Tests.BuildStandalone.Editor` が、build → publish → 取得 → 計画 → 上書き → 再利用を公開 API だけで通す。
 
-- **印:** 無いか空の folder を選ぶと、build は `osm-build-output.json`（版と project の root）を置いて使う。印の在る出力先の中は、
+- **印:** 無いか空の folder を選ぶと、build は `osm-build-output.mark`（版と project の root）を置いて使う。印の在る出力先の中は、
   build が消してよい場所である。次は何も書かず、消さずに `ArgumentException` で拒む: 印の無い中身の在る folder、別の project の印の
   在る folder、印の在る folder の配下（自分の project の印でも）、project の `Assets`・`Packages`・`ProjectSettings`・`Library`・
   `Temp`・`Logs`・`UserSettings`・`obj` の中、途中にリンクの在る path、build の workspace（`work/<target>` と `work/<target>.units`）の中。
@@ -274,6 +274,9 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
   報告・staging・content・再利用の記録の folder は最初の書き込みの前に、workspace は Unity を呼ぶ前にその中の全ての folder と file まで
   調べる（単位の build は全ての単位を先に調べ、各単位を使う直前にもう一度調べる）。再利用の記録の別名は、消してから新しい file として作る。別の project の印が出力先か
   上の階層に在れば書く前に、workspace までの途中か中に印が在れば Unity を呼ぶ前に、何も消さずに失敗する。
+  リンクの検査は規約の場所自身（`artifacts/bs2b`・`TestResults/bs3-fixture`）を含む。それより上の階層のリンクは、規約の出力先では通す。
+- **印が見分ける範囲:** 印は project を絶対 path だけで見分けるので、別の PC の同じ path の project は区別しない。規約の出力先は印を
+  持たないので、同じ規約の出力先と `contentSet` を 2 つの project が同時に使う組は見分けない。
 - **同時の build:** 出力先の確認から最初の書き込みまでは、同じ PC の全ての project の間で 1 つずつ行う。2 つの project が同じ空の folder を
   同時に使い始めても、後の側は先の側の印か報告を見て止まる。順番が 60 秒来なければ、build を始めず、何も書かずに失敗する。印の project の root は正規化した絶対 path だけを認め、相対 path の印は別の project の印として扱う。
 

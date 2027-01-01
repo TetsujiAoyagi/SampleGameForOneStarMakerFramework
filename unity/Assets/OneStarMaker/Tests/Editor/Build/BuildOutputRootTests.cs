@@ -417,6 +417,24 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
+        public void OverlayBuild_RecordFolderOwnedByAnotherProject_LeavesItsMark()
+        {
+            // 規約の出力先 R は印を持たないので、別の project は R/overlay を選べる。印と、印に似た名前の contentSet の記録が同じ folder に並ぶ。
+            const string contentSet = "osm-build-output";
+            var root = NewRoot(Place.Conventional);
+            var mark = MarkPath(Path.Combine(root, "overlay"));
+            MarkAs(Path.GetDirectoryName(mark)!, OtherProject);
+            var before = File.ReadAllBytes(mark);
+            var result = new BuildContentCoordinator(new ContentOverlaySelectionTests.ManifestAdapter()).Build(OverlayRequest(root, contentSet));
+            Assert.That(result.IsSuccess, Is.True, result.Summary);
+            Assert.That(result.ReuseRecordFailure, Is.Null);
+            Assert.That(File.ReadAllBytes(mark), Is.EqualTo(before));
+            var record = ContentOverlayReuse.RecordPath(root, contentSet);
+            Assert.That(record, Is.Not.EqualTo(mark).IgnoreCase);
+            Assert.That(File.ReadAllText(record), Does.Contain(result.Identity));
+        }
+
+        [Test]
         public void FullBuild_WorkspaceHoldingAnotherMark_DeletesNothing([Values] Place place)
         {
             var root = NewRoot(place);
@@ -663,7 +681,7 @@ namespace OneStarMaker.Tests.Editor.Build
 
         // 再利用の記録まで書く上書き（計画から作る build）。閉包の file は、coordinator が disk の中身を hash するので、
         // Unity が import しない folder（名前が ~ で終わる）に実際に書く。
-        private BuildContentRequest OverlayRequest(string root)
+        private BuildContentRequest OverlayRequest(string root, string contentSet = OverlayPlanWorld.OverlaySet)
         {
             if (_sources.Length == 0)
             {
@@ -677,7 +695,10 @@ namespace OneStarMaker.Tests.Editor.Build
             var a = world.Root("A", "Full", scene, texture);
             var published = world.Publish(new[] { a });
             world.Edit(texture, "v2");
-            return new BuildContentRequest(world.Plan(published, new[] { a }, artifactsRoot: root));
+            var (plan, snapshot) = world.Select(new[] { a });
+            return new BuildContentRequest(ContentOverlayPlanner.Plan(published.Bytes, published.Digest, OverlayPlanWorld.ContentSet,
+                OverlayPlanWorld.Revision, BuildContentCoordinator.TargetName,
+                ContentOverlayPlanner.Input(plan, snapshot, Array.Empty<string>(), contentSet, root, null, null), world.Local));
         }
     }
 }
