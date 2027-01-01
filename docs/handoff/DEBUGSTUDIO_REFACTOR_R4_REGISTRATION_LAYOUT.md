@@ -3,19 +3,20 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A、revision 3、A3 統合案（外部計画レビュー第2巡を反映）
+- status: Phase A 完了、revision 4、凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2027-01-01（UTC）、依頼者（owner）が第3巡のコメント対応後の凍結を指示（「そしたら凍結しよ」）。対象は revision 4。第3巡の非阻害1件を反映し、§5 の Windows 基準版疎通が通過した版を凍結した。Phase B は依頼者の指定で Cloud Linux。
 - risk: high（起動中の所有権、復元、STA と非同期終了の接点を変更）
 - owner: 依頼者
 - created: 2027-01-01（UTC）
 - expires: 2027-03-31 または置換 revision
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §3・§4・§6
-- Phase A snapshot、Phase B result、evidence、C' blind bundle: 未生成。tracked HANDOFF を使う。
+- Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
+- Phase B result、判定 evidence、C' blind bundle: 未生成。Windows の証拠取得・受け渡しは対応済み Windows の各担当が行う。
 - Workflow task `ds-r4-2`: Cloud Linux の開始は `store-root-unavailable`。対応済み Windows の実行担当が既存 store で開始を確認する。
-- 引継ぎ票: 次は Phase A の外部計画レビューと owner の凍結判断。Windows 実行担当と取得経路の確認は §5。Phase B は外部計画レビューの収束と凍結記録を照合して開始する。
+- 引継ぎ票: 次は Phase B（Cloud Linux）。PR #430 の状態ブロックと凍結コミットを照合し、§0〜§5 の範囲を実装して Cloud で実行可能な検査を行う。§6 に結果を記録し、固定した実装 head を PR に push して Windows の動作確認担当へ引き渡す。Windows WPF・証拠保管は §5 の対応済み環境を使う。計画外の設計判断が必要なら §2・§4 に従って Phase A へ戻す。
 
 ## 1. 目的と入力
 
@@ -70,7 +71,7 @@
 
 登録と復元を分ける案を検討した。同じ inventory とその live VM が復元・補完・解放の入力なので、1つの利用経路を通すところまで本段階で扱う。別 assembly への Shell 移設と Viewer の移設はそれぞれ R4 第3段階と R5 に残す。LogViewer の追尾以外の業務操作の完了通知は、Log のものを R5、Hierarchy・Inspector・Telemetry のものを R6 の入力とする。WPF の補完経路が既存配置を維持できない事実が出た場合は Windows で原因を局所化し、保証・所有・依存を変える判断は Phase A へ返す。
 
-判定 C の GO は AC1〜AC5 の直接証拠が揃い、I1〜I3 を破る未解決の指摘が無い場合。未達は NO-GO。A3 後の例外承認・決定記録なし。未決事項なし（外部計画レビュー、検証経路の確認と凍結は工程上の残り）。
+判定 C の GO は AC1〜AC5 の直接証拠が揃い、I1〜I3 を破る未解決の指摘が無い場合。未達は NO-GO。A3 後の例外承認・決定記録なし。未決事項なし。
 
 ## 3. 責務マップ
 
@@ -108,7 +109,7 @@
 | AC1 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.ProductionAndAdditionalRegistrationUseTheSameWindowComposition`、`DebugStudio.App.Tests.ToolWindowRegistrationTests.InvalidRegistrationNeverInvokesAFactory` |
 | AC2 | `DebugStudio.App.Tests.ShellLayoutRestoreTests.BaselineLayoutRebindsExistingWindowsWithoutLosingPlacement`、`DebugStudio.App.Tests.ShellLayoutRestoreTests.IncompatibleOrFailedRestoreFallsBackAsAWhole` |
 | AC3 | `DebugStudio.App.Tests.ShellLayoutRestoreTests.AdditionalWindowRestoresAndRoundTripsWithoutChangingOldPlacement`（移動・複数・浮動/非表示のみ・候補なし、両種別、document pane に移した anchorable） |
-| AC4 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.FailedCompositionReleasesAcquiredResourcesWithoutPublishingTheWindow`、`DebugStudio.App.Tests.ToolWindowRegistrationTests.PersistenceInitializationFailureReleasesOnlyTheFailedWriter`、`DebugStudio.App.Tests.AppStartupFailureTests.InitialShowFailureDrainsAndExits`、`DebugStudio.App.Tests.AppStartupFailureTests.CloseDuringInitialShowCancelsStartupWithoutSaving` |
+| AC4 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.FailedCompositionReleasesAcquiredResourcesWithoutPublishingTheWindow`、`DebugStudio.App.Tests.ToolWindowRegistrationTests.PersistenceInitializationFailureReleasesOnlyTheFailedWriter`、`DebugStudio.App.Tests.AppStartupFailureTests.InitialShowFailureDrainsAndExits`、`DebugStudio.App.Tests.AppStartupFailureTests.ApplicationShutdownDuringStartupRecoveryDrains`、`DebugStudio.App.Tests.AppStartupFailureTests.CloseDuringInitialShowCancelsStartupWithoutSaving` |
 | AC5 | `DebugStudio.App.Tests.ToolWindowRegistrationTests.SessionBarUsesTheRegisteredSessionAndReflectsTheInventory`、`DebugStudio.App.Tests.DisplayedViewTests.ReplacedLogViewCannotApplyQueuedScroll`、`DebugStudio.App.Tests.DisplayedViewTests.LogViewResumesFollowingOnReloadWithoutAnotherMessage`、`DebugStudio.App.Tests.ShutdownOverlapTests.RepeatedCloseReleasesEveryRegistrationOnce`、`DebugStudio.App.Tests.ShutdownOverlapTests.ManualCloseCompletesWithCliInFlight`、`DebugStudio.App.Tests.ShutdownOverlapTests.ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry`、`DebugStudio.App.Tests.ShutdownOverlapTests.AutoListenClosePreventsRestartAndDrains`、`DebugStudio.App.Tests.ShutdownOverlapTests.LayoutSaveFailureDoesNotSkipCleanup`、`DebugStudio.App.Tests.ShutdownOverlapTests.ApplicationShutdownDrainsManualWindow`、`DebugStudio.App.Tests.ShutdownOverlapTests.ApplicationShutdownDrainsAutoListenWindow`、`DebugStudio.App.Tests.NotificationIsolationTests.PausedDisplayDoesNotBlockReceiveSaveCliOrReconnect`、`DebugStudio.App.Tests.NotificationIsolationTests.DisplayFailureDoesNotStopOtherSubscribersOrPersistence`。同じ run の `CliControlPlaneRoundtripTests` で締切前の通常応答を、in-flight のケースで既存の締切・切断を確認する。 |
 
 - 判定 C: Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定候補 head の clean checkout と新規出力先。最初に同じ project で `dotnet test ... -c Release --list-tests` を実行し、基準にある既存の観測と表の新規ケースを照合する。App.Tests を同一 testhost に載せるため、限定範囲はこの project の全件1回とする。上表の完全名、起動失敗・中止3ケース（うち回収中の WPF 終了1ケース）と起動後の強制 Close 2件の親・child 記録、`DisplayedViewTests` の全件を TRX・生ログで照合する。成功起動から最後の Close でプロセスが終わることは、同じ head の製品 exe の動作確認記録で判定する。
@@ -126,13 +127,15 @@
   列挙した全ケース（Theory の入力の各行を含む）と一致して全件 Passed で、親の Dispatcher 終了と子の STA 終了を確認する。通常は終了コード0。既知の終了ハング時だけ、同じ実行で上の条件に加えて生ログの VSTest Blame の設定時間に対応する inactivity と `All tests finished running` を確認し、全件完了後の testhost 停止だけによる非ゼロ終了を受理する。AC の途中での timeout・別の crash・原因不明の abort は受理しない。起動・Close の実時間を待たせる試験では既存の STA 外の30秒監視と、子ごとの100秒監視を再利用する。解放の観測は開始通知ではなく処理の完了を取得する。
 
 - AC4 の製品起動: 強制 Close と同じ child testhost の入口と監視を再利用する。子の STA で App を一つだけ生成し、`SkipAutomaticWindow=false` で `Application.Run()` から実際の `OnStartup` を通す。子専用の internal 入力からアプリ引数 `--listen` を渡し、通常は `StartupEventArgs.Args` を読むのと同じ引数解釈を通す。同じ試験入力で専用 URI・出力先と `Show` 中の同期例外（例: 最初の `SourceInitialized`）を指定する。CLI/自動待受の開始後に失敗を起こし、回収をシグナルで保留して STA が別の Dispatcher callback を処理できることを観測する。解除後は試験出力先の `startup-error.log` に注入した例外があること、停止・書き出しと解放の完了、`Application.Run()` の戻り値と WPF の `Environment.ExitCode` がともに1、STA の終了、元 XML の bytes を記録する。App の終了値と、テスト用 child testhost の成否・プロセス終了は別々に照合する。親の共有 fixture は既存の1 App を使い、共通起動入口経由で子を要しない AC4 のケースを確認する。
-  `InitialShowFailureDrainsAndExits` の追加1ケースでは、試験入力で最初の表示前に待機し、loopback の固有 ID の Log が受付を通ったことを観測してから `Show` を失敗させる。起動側の回収を保留したまま STA で `Application.Shutdown()` を呼ぶ。`OnExit` が同じ回収を待つ地点に達し、`Run` が続いていることを STA 外で確認してから保留を解除する。NDJSON に受理した Log が1件だけあり、回収完了の後に `Run` と STA が終わることを照合する。終了要求時点で Window の有無に頼らず App 側の待機を観測する。実際のユーザーログオフ操作は試験に用いない。
+  独立した `Fact` の `ApplicationShutdownDuringStartupRecoveryDrains` では、試験入力で最初の表示前に待機し、loopback の固有 ID の Log が受付を通ったことを観測してから `Show` を失敗させる。起動側の回収を保留したまま STA で `Application.Shutdown()` を呼ぶ。`OnExit` が同じ回収を待つ地点に達し、`Run` が続いていることを STA 外で確認してから保留を解除する。NDJSON に受理した Log が1件だけあり、回収完了の後に `Run` と STA が終わることを照合する。終了要求時点で Window の有無に頼らず App 側の待機を観測する。実際のユーザーログオフ操作は試験に用いない。
   起動中止の子では、例外の代わりに `Show` 内で Close を再入させ、`Show` 自体の正常復帰を観測する。起動側の回収一回、通常 Close への所有移譲・保存が発生しないこと、回収後の `Application.Run()` の戻り値0を照合する。
+  起動失敗・中止の3ケースは個別の `Fact` とし、子の `FullyQualifiedName` フィルターは1回につき1メソッド、TRX は1件にする。
 - AC5 の追尾: 実 Window で追加の document タブへの切り替えなどにより LogViewer のアンロードを観測し、固有のログを受信する。VM の更新後、再表示前に最新以外の可視対象行を選ぶケースと、選択を外すケースを作る。LogViewer を再表示し、受信を追加する前に AC5 の行が実際に可視となることを観測する。View の再表示前からキューにあった処理の失効は別に確認する。
 - 証拠の出所: AC1〜AC5 は対応済み Windows 上の実行を使用。現行 CI は追加の統合チェック。資源の状態・復元前後の semantic snapshot と child の raw 記録・連続 Close の観測を GitHub Actions の成功表示で代用しない。
 - 旧配置の対照取得: 対応済み Windows の実行担当が固定 base の `AppCompositionRoot.Inputs.LayoutPath` と既存 `DebugStudioWindowHarness.OpenAsync` で、試験用ディレクトリに非既定6枠の XML を保存する。原本を固定し、**同じ base で原本の copy を新しい Window に再読込**する。表示が安定した後、§2 の 5 の全項目（pane の親・兄弟順・寸法・選択、active ID、浮動座標、hidden/auto-hide、previous container）を旧 ID ごとに記録する。これを候補版の対照とし、保存前の Window の active 状態は比較に使わない。候補の6枠・7枠は各試験ディレクトリに同じ原本の copy を置き、本番と同じ起動入口で復元する。再起動のケースでは候補の保存 XML を新しい Window で読み、同じ観測項目を記録する。基準と候補で Window のサイズ・表示条件と観測時点をそろえる。
 - Windows の動作確認: B の後、試験専用の Windows ユーザープロファイルで製品 exe を手動起動・`--listen` 起動し、loopback の接続・切断と Close を各1回通す。起動ごとに専用プロファイルの `%LOCALAPPDATA%\DebugStudio` を空の試験状態に用意し、固定した旧6枠 XML の copy を `shell-layout.xml` に置く。既定の待受と CLI の port は試験開始前に空きを確認する。起動したプロセスを記録し、最後の Window を通常の Close で閉じた後、そのプロセスが30秒以内に自然終了して終了値0となることを AC5 の合格条件とする。対象版、起動方法、復元した配置、保存 XML と logs/telemetry、プロセスの終了値を記録する。試験の原本・生出力は専用の出力先に残し、普段使いのプロファイルに触れない。候補 head が変わった場合は、起動・終了に届く差分のときに同じ確認を取り直す。競合、正確な計数、6→7 の往復は判定 C の run で取る。
-- 経路: 基準の WPF、実 View、手動/自動待受・強制 Close は [PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426) で成立。基準 `45a62876` の [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53195227917) も成功。旧 GUI の XML から pane を補う未知部分は未確認。A3 凍結前に対応済み Windows の担当を決め、基準版で非既定配置を保存・読み込み・観測・取得できるところまで疎通する。実装後は上記の App.Tests で新規補完を初確認。疎通不能なら凍結前に必要な実行経路を確保する。
+- 経路: 基準の WPF、実 View、手動/自動待受・強制 Close と同一 Windows ユーザー上の Evidence の取得は [PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426) で確認済み。その判定 head から固定 base の間で、DebugStudio の製品・試験コードと Workflow / Artifact Storage の入口に差分はない。固定 base の [Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53195227917) も成功。
+- 凍結前の Windows 疎通: 固定 base `45a62876` に検査と起動定義だけを加えた別ブランチの `7e8621f7333f91b7d58a15d1b99daf19431d1bf9` を Windows Server 2025・Windows Desktop Runtime 8.0.34 で実行し、1件成功。実 Window で Telemetry を LogViewer 隣の document pane へ移して通常 Close し、製品が書いた XML の bytes を別の出力先にコピーした。別 Window の通常起動で同じ場所と6枠すべての live VM への結び直しを確認し、再保存前の XML が原本と同一であることも確認した。観測側の XML は製品と同じ UTF-8 の文字列を解析する（初回の bytes 直読は XML 宣言の encoding により試験側で失敗した）。この疎通は基準版の経路を確認したもので、候補版の AC の証拠は §5 の Windows 担当が取得する。新しい7枠目の補完と終了の判定は候補版で初めて行う。 [疎通結果](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53217252536/job/164799404323)
 - 生証拠: 固定 base/head、Windows・SDK版、コマンド・終了コード、試験用の旧 XML と base 再読込の対照、候補の再保存 XML、比較結果・TRX・Dispatcher/child log。試験プロファイルの非秘密出力を明示して、既存 store を利用できる Windows 環境の担当が stage する。判定 C と C' は対応済み Windows 同一ユーザーの別セッションで fetch・閲覧する。別 host が要る場合は既存の対応範囲を事前に確認する。
 - 15 分以上の実行: 予算化した追加の長時間 run はなし。判定用 App.Tests は上記1 run、子テストには既存の時間上限を使う。CI 全 solution は既存 workflow の 20 分上限。Unity テスト、全回帰ゲート、誤った実装の patch、判定専用の照合 script、高コスト証拠: なし。恒久テストが fixture・各観測・期待導出を所有する。
 - A0/A1 主担当: Codex（OpenAI）。Phase C' の独立レビューと証拠の監査は A/B/C に未関与のセッションで実施。別系列を優先し、担当と取得経路は凍結前に点検する。
@@ -184,7 +187,13 @@
 | 起動例外の記録先 | 採用。未処理例外を捕捉する計画なので、利用者別の既存ディレクトリに最後の起動失敗を残し、後から原因を読めるようにする。ファイル書込みの失敗は既存の Trace に回す。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119398378) |
 | 通常起動で `ShutdownMode` の戻し忘れを検出できない | 採用。既存の製品 exe の動作確認で、最後の Window を閉じた後のプロセス終了と終了値0を AC5 の合否に使う。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119398380) |
 
-起動と通常 Close の所有境界、目的・利用者、復元の設計は revision 2 のまま。今回の差分は起動側に既にある回収への合流と終端の観測であり、A2 はやり直さない。静的に照合した WPF の呼出順を、実装後の子プロセスで確認する。Windows 疎通と人間の凍結判断は未実施。
+起動と通常 Close の所有境界、目的・利用者、復元の設計は revision 2 のまま。今回の差分は起動側に既にある回収への合流と終端の観測であり、A2 はやり直さない。静的に照合した WPF の呼出順を、実装後の子プロセスで確認する。
+
+### 5.4 外部計画レビュー第3巡
+
+レビュー対象 head は `13c8b5486de470e74981e2b3b0af4cab9acbf9af`。第2巡の3件は解消し、新しい阻害の指摘もなく、外部計画レビューは完了した。 [第3巡レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#pullrequestreview-6586712710)
+
+阻害ではない指摘1件を採用した。現行の子プロセス起動は完全修飾メソッド名で絞り、TRX の結果1件を求める。回収中の `Application.Shutdown()` は同じメソッドの追加データ行にせず、独立した `Fact` として §5 に完全名を記録した。設計・検証対象・合否の意味は維持し、試験の選択単位だけを明確にしたため、A2・外部計画レビューの再実施は不要と判断した。 [指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#discussion_r5119492514)
 
 ## 6. Phase B 実装と動作確認
 
