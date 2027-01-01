@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: B（Cloud Linux の実装完了、Windows の T1・動作確認待ち）
+- status: レビュー（B の差し戻し 1 巡目と動作確認が完了。発見 C と独立レビュー待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
-- implementation head commit: この票を含む commit
+- implementation head commit: `900ef9011cfcab562578813f0172034d5567e6b6`
 - A3 凍結記録: 2027-01-01、owner（依頼者）が「それ終わったら凍結しよ、develop進んでたら取り込んで」と指示した。第 2 巡の対応後、同日 `develop` が上記 base と一致することを確認し、revision 4 を凍結。凍結 SHA は `9a63ffe585e2b2a3a5499d8b1905d8de3b2a85cb`。owner が「差し戻しはいいけど作業はここでして」「それから凍結してそのままphaseBやって」と指示した。2027-01-01、§5.4 の 5 件と差分再確認を反映した revision 5 を凍結。
 - risk: high（受信と並行するリセット・終了、保存購読と transport の寿命）
 - owner: root（依頼者）
@@ -14,11 +14,11 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) の「起動と終了」「受信、CLI、自動保存」、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 の後続への入力
 - Phase A snapshot: 凍結 commit の本 HANDOFF を Phase B・C・C′ の固定入力とする。Git 外の必須補助ファイルはなし。
-- Phase B result snapshot: この票を含む実装 commit と基準 commit から差分を取得。Cloud の検査結果は §6。T1・動作確認の生結果は未生成。
+- Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は §5 の Windows x64 実行担当（T1・動作確認）。引き継ぐ SHA、clean checkout の HEAD、PR #426 の状態ブロック、本票を照合する。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。§5 の起点 filter と §6 の未実行事項を使い、通常起動と `--listen` の Close を確認する。差分と実行結果は固定した実装 head に結び付ける。判定 C 用の Evidence は未生成。
-- Workflow task: `ds-r4-notifications-shutdown`。Cloud Linux の開始は `store-root-unavailable`。対応済み Windows 環境で task を開始し、証拠の保存・引渡しは §5 に従う。
+- 引継ぎ票: 次は発見 C と独立レビュー（別々の新しい session、同じ implementation head）。発見 C は PR #426 の状態ブロック、本票、固定差分を照合する。独立レビューは所見を含まない blind 入力の取得案内だけで始め、PR と他担当の所見を読まない。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。どちらにも阻害の指摘が無くなったら、B に関与していない Windows の session が §5 の判定 C を実行する。判定 C 用の Evidence は未生成。
+- Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
 
@@ -219,8 +219,16 @@
 | `ManualCloseCompletesWithCliInFlight` 4 件、`LayoutSaveFailureDoesNotSkipCleanup` | テストが STA の外から `Window.DataContext` を読んだ | ViewModel を STA で取得し、表示状態は STA 上で照合する |
 | `ManualCloseStopsWithGuiSendInFlight` の取消しに応じる 2 件 | 送信の模擬が `WaitAsync(token)` で取消し callback の中から再開し、観測用の登録を呼ばれる前に解除した（単独の確認で再現） | 取消しの観測を受けてから送信を終える |
 
+- 動作確認（2027-01-01、Windows x64、B に関与していない進行役が製品の exe を起動）。未実施: なし。期待との差: なし。
+
+| 対象 head | 操作 | 観測 |
+|---|---|---|
+| `900ef9011cfcab562578813f0172034d5567e6b6` | 通常起動 → `Start Listening` → ウィンドウを閉じる | 閉じる前に待受と CLI の受付が開き、0.11 秒で終了。終了コード 0、両ポートは解放、レイアウトを保存。製品の診断出力にエラーなし |
+| 同上 | `--listen` で起動 → ウィンドウを閉じる | 起動直後に待受と CLI の受付が開き、0.26 秒で終了。終了コード 0、両ポートは解放、レイアウトを保存。製品の診断出力にエラーなし |
+
+- `7df2795c` でも同じ 2 操作は同じ観測だった。上の T1 の失敗で B へ戻した（差し戻し 1 巡目）。
 - 変更後の Windows の実行（Release、SDK 10.0.401）: App.Tests 全件を 1 つの testhost で 6 回、各 304 件成功・終了コード 0。うち 2 回は他の 4 つのテストプロセスと同時。`DebugStudio.sln` は 6 プロジェクト 669 件成功。contract-audit はエラー 0・警告 0、docs-audit はエラー 0・既存警告 8、`git diff --check` は違反なし。
-- WPF の STA 描画、実際の `Application.Shutdown()`、Windows testhost の終了観測、Unity Editor のコンパイルは Cloud では未実施。Windows の判定用 Evidence は未生成。
+- WPF の STA 描画、実際の `Application.Shutdown()`、Windows testhost の終了観測、Unity Editor のコンパイルは Cloud では未実施。Windows の App.Tests は前 3 点を含めて実行した。判定用 Evidence は未生成。
 
 ## 7. 判定
 
