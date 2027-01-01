@@ -3,21 +3,21 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A（A3 統合案、revision 4、未凍結）
+- status: Phase A 完了。A3 revision 5、凍結済み。Phase B 着手待ち。
 - branch: `codex/debugstudio-refactor-r3`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`（取り込んだ `develop`）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2027-01-01（JST）。owner（依頼者）が「それ終わったらdevelop取り込んで凍結しよ」と指示した。外部レビュー第 2 巡の残件と `develop` の取り込みを §5.3 に記録し、Windows 疎通を §5.4 で確認した revision 5 を凍結する。
 - risk: high（WPF の assembly 参照、公開型の配置、XAML の読み込み元が変わる）
 - owner: root（依頼者）
 - created: 2027-01-01
 - expires: 2027-03-31 または置換時
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) のプロジェクト構成、[Viewer 分離プログラム](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §6 の DS-R4 以降への入力
-- Phase A snapshot: 凍結後に Phase B・C・C′ へ案内、未生成
+- Phase A の固定入力: PR #420 の状態欄に記す凍結 commit の本書。Phase B・C・C′ に同じ版を渡す。追加の補助 snapshot は対象外。
 - Phase B result snapshot: B から発見 C・独立レビューへ案内、未生成
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 判定 C から証拠の監査へ案内、未生成
-- 引継ぎ票: Phase A。第 2 巡の終了ハング指摘を反映した。統合担当は §5 の Windows 疎通・担当・証拠の引渡しを確認し、owner の凍結判断と対象 revision を記録する。
+- 引継ぎ票: 次は DS-R3 の Phase B（Cloud Linux の実装担当）。起動時に渡された凍結 commit、clean HEAD、PR #420 の状態欄と本書の凍結記録を照合する。§1〜§5 に従って移設と検査を実装し、同 PR に push する。Windows の T1 は §5 の実行担当と連携し、未実行なら引継ぎ票に記録する。新しい公開 API、依存、所有者、寿命の判断が必要になった場合は Phase A に返す。
 - Workflow task: `ds-r3`。Cloud Linux の開始コマンドは `store-root-unavailable` を返した。対応済み Windows 環境で task を開始し、証拠は tracked HANDOFF の手順で扱う。
 
 ## 1. 目的と対象外
@@ -112,8 +112,8 @@ dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release 
 
 - offline .NET の証拠の出所: 手元の独立した Windows 実行が必須。現行 GitHub Actions は通常成功時に個別 TRX を残さないため、緑だけを採用しない。
 - 検証経路: 既存合成テストの `Application` 生成を置き換え、`IsBackground = true` の専用 STA スレッドで `App` を 1 度生成し `InitializeComponent()` を呼ぶ。STA でリソースと 6 VM を確認し、既存の寿命の assert と `DisposeAsync` による解放を保つ。WPF が予約する `OnStartup` が走らないようメッセージポンプを回さず、同じ STA の `finally` で `Dispatcher.InvokeShutdown()` を呼んで待機中の処理を破棄する。Dispatcher の終了後に完了または例外を返し、テスト側では最大 30 秒で結果を待つ。T1 も判定 C と同じ testhost のハング上限を付ける。ビルドや実行で未知が出たら、App の初期化、BAML 解決、STA の寿命を切り分け、製品経路の検査を成立させられなければ計画へ返す。
-- 実行と引渡しの状況: DS-R1 の Windows ローカル検証と Windows CI の成功履歴までは確認済み。今回の Windows 担当・利用枠・証拠の引渡し先と、新しい STA テスト経路は未確認。凍結前に担当と引渡し先を確定し、基準版で App.Tests の列挙と全件実行の結果を取得できることを確認する。基準版に対する一時的な疎通用の検査では、製品 App の初期化と辞書の読み取りに加え、STA の後始末が完了し、testhost が自然終了することを確認する。対応済み Windows 環境で task を開始してから、判定 C が対象 SHA・コマンド・TRX・生出力を stage し、C′ に所見を除いた取得案内を渡す。
-- 実行の見込み: DS-R1 の Windows での App.Tests 全 266 件は build 込みで 9.7 秒。通常は基準版の列挙、候補の App.Tests 全件、build 2 本を各 1 回、総計 15 分未満と見込む。再取得の条件が発動した場合は、該当単位を 1 回追加した費用を累計に含める。上限は凍結前の疎通で採り直し、上振れ時は工程の費用規則に従う。
+- 実行と引渡し: Phase B の実装は Cloud Linux。Windows の T1 と判定 C は DS-R1 で使用した対応済み Windows 環境の担当に分け、判定 C は実装から独立したセッションで行う。判定 C は task の開始確認後、対象 SHA・コマンド・TRX・生出力を既存 Artifact Storage にローカルで stage し、既存の非公開引継ぎ先に案内を残す。同じ Windows 環境の C′ 担当が別セッションで fetch し、照合と閲覧を行う。DS-R3 の正式な証拠は候補 head ができてから取得する。凍結前の疎通結果と保存経路の実績は §5.4 に記録した。
+- 実行の見込み: DS-R1 の Windows での App.Tests 全 266 件は build 込みで 9.7 秒。DS-R3 の凍結前 Windows 疎通は、環境設定とテスト列挙を含めて 1 分 27 秒だった。通常は基準版の列挙、候補の App.Tests 全件、build 2 本を各 1 回、総計 15 分未満と見込む。再取得の条件が発動した場合は、該当単位を 1 回追加した費用を累計に含める。上振れ時は工程の費用規則に従う。
 - 誤った実装の patch、高コスト証拠、判定 C の照合 script、人間の目視条件、Unity 統合試験: なし。
 - 全回帰ゲート: 流さない。
 - 機械検査: `git diff --check`、`pwsh tools/docs-audit.ps1`、配線・パス変更後に `pwsh tools/contract-audit.ps1`。
@@ -159,7 +159,14 @@ A3 統合担当は Codex（OpenAI GPT-6）。各担当を新しいセッショ�
 
 終了ハングの残り 1 件を採用した。Linux の xUnit 試行で Blame が停止させた testhost にもクラッシュ表記が出たため、§5 で同一実行の終了時タイムアウトを識別するログと、AC2 の `Passed` が示す STA の終了を明記した。Windows の App.Tests が同じログを出すことは未確認として扱う。試行の前景スレッドに関する訂正も反映し、バックグラウンド指定をハング解消の証拠にしない。採否の条件は同じで、観測の読み方を修正したため、A2 の再実施は不要とした。 [終了ハングの指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114370522) · [STA の補足](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420#discussion_r5114370572)
 
-`develop` の `bd19e911` から `0f754968` までは、DebugStudio の製品・テスト、Windows CI 定義、ワークフローと証拠の保存経路に差分がない。プロトコル生成設定の差分は Unity 側の出力先だけで、DebugStudio 側の生成物に変更はない。implementation base を `0f754968` に更新した。owner からレビュー対応と `develop` 取り込み後に凍結する指示を受けた。§5 の Windows 担当・疎通・証拠の引渡しの確認後に凍結記録を確定する。
+`develop` の `bd19e911` から `0f754968` までは、DebugStudio の製品・テスト、Windows CI 定義、ワークフローと証拠の保存経路に差分がない。プロトコル生成設定の差分は Unity 側の出力先だけで、DebugStudio 側の生成物に変更はない。implementation base を `0f754968` に更新した。
+
+### 5.4 凍結前の Windows 疎通
+
+- `0f754968` に疎通用のテストだけを重ねた別ブランチの commit `604a5e392933d2e808ff15af7db46745a6d2c7da` で、Windows 上の App.Tests の列挙と全 266 ケースの `Passed`、testhost の自然終了を確認した。製品の `App.InitializeComponent()`、共通 Style、6 枠分のテンプレートの読み込み、VM の解放、同一 STA の `Dispatcher.InvokeShutdown()` を通した。試作の同期的な待機には xUnit1031 の警告が出た。実装では凍結済みの終了順序を満たす形で、同警告も確認する。試作のテストと workflow は実装ブランチに含めていない。 [Windows 疎通ジョブ](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53082759086/job/164376110577)
+- 正式な判定・監査には、DS-R1 で別セッション間のローカル stage／fetch・閲覧が成立した Windows の経路を再利用する。今回の疎通は基準版の検査経路の確認であり、移設後の候補 head の正式な証拠は未生成。正式な引渡しは判定 C から証拠の監査への移行時に確認する。 [DS-R1 の Windows 判定・引継ぎ記録](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e25c850cc3f56af3ab270471e410c2809302719b/docs/handoff/DEBUGSTUDIO_REFACTOR_R1.md#8-phase-c-と-phase-d)
+
+revision 4 の AC1〜AC4、依存、所有と検証の合否は維持した。revision 5 は既存の検証経路の確認結果と、owner 指定の Cloud Phase B の引継ぎを記録する。
 
 ## 6. Phase B 実装結果
 
