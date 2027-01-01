@@ -1,6 +1,6 @@
 # OSM のフォルダ整理計画
 
-**最初に、描画環境の 2 ファイル、Update の共有定数、DebugSocket の生成物の 3 か所（F1〜F3）をまとめて揃える。** BuildSystem と重なる領域は、BuildSystem の計画で形が決まるまで動かさない。
+**描画環境の 2 ファイル、Update の共有定数、DebugSocket の生成物の 3 か所（F1〜F3）は揃え終えた（PR #418）。** 残りのうち BuildSystem と重なる領域は、BuildSystem の計画で形が決まるまで動かさない。
 
 ## 0. 状態と引継ぎ
 
@@ -11,7 +11,7 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 実施後の配置規則は [Architecture 27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md)、依存図は [Assets README](../../unity/Assets/README.md)。個別の移動表は着手時の HANDOFF へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- F1〜F3 の次の担当は Phase B、F4 以降は Phase A の計画担当。F1〜F3 の個別計画と状態は [OSM_FOLDER_F1_F3](OSM_FOLDER_F1_F3.md) の §0。F4 以降は未着手。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- F1〜F3 は [PR #418](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/418) で完了し、個別の HANDOFF は harvest の後に削除した。F4 以降は未着手で、次の担当は Phase A の計画担当。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。証拠の取得はローカル担当。
 
 ## 1. 何を探しやすくするか
 
@@ -21,17 +21,17 @@
 - 判断軸は変更理由、依存、所有者・寿命、テスト方法、公開範囲。例えば生成物と手書きでは、変更者も検査方法も違う。件数は調査のきっかけに限る。
 - `Abstractions/` には利用側と共有する契約と値、`Implements/` にはその具体実装と専用の補助型を置く。既存の `Api/` はそのまま使う。機能の違いが大きい所は機能名で分ける。型名の先頭が I でも実装専用なら実装のそばに残す。
 
-## 2. 早めに着手する順
+## 2. 揃え終えた 3 か所（F1〜F3）
 
-F1〜F3 は 1 つの PR にまとめ、移動ごとに commit を分ける。変更の理由が同じ（配置の規則に合わせる）で、レビュー・Unity の確認・マージを 1 回で済ませるためである。§5 の手順は使い捨ての worktree で試した。配置の規則は、この PR で 27 章にも書く。それまでは本書 §1 を移動先の判定基準とする。
+F1〜F3 は 1 つの PR（#418）にまとめ、移動ごとに commit を分けた。変更の理由が同じ（配置の規則に合わせる）で、レビュー・Unity の確認・マージを 1 回で済ませるためである。配置の規則は [27 章 §2.1](../../unity/Assets/Docs/Architecture/27-folder-structure.md) に書いた。
 
-| 順・推奨度 | 起点 | 移動するもの | 判断の理由と同時に直す所 |
+| 順・状態 | 起点 | 移動したもの | 判断の理由と同時に直した所 |
 |---|---|---|---|
-| F1 高 | `Runtime/Rendering/Environments/` | `internal/RenderEnvironmentValidator` → `Implements/`、直下の `RenderEnvironmentState` → `Abstractions/` | 検証は [RenderEnvironment](../../unity/Assets/OneStarMaker/Scripts/Runtime/Rendering/Environments/Implements/RenderEnvironment.cs) が呼び、値は [IRenderEnvironmentSink.Apply](../../unity/Assets/OneStarMaker/Scripts/Runtime/Rendering/Environments/Abstractions/IRenderEnvironmentSink.cs) が受け取る。空になる小文字の `internal/` を閉じる。具象への返却を持つ `RenderEnvironmentLease` は直下に残す。 |
-| F2 高 | `Runtime/UpdateSystem/` | `Layers/UpdateLayerIds` → `Api/` | 共有定数の namespace は既に `UpdateSystem.Api`。単独の `Layers/` を閉じ、[InputSystemOfflineTests.csproj](../../tools/InputSystemOfflineTests/InputSystemOfflineTests.csproj) の Compile パスも更新する。Foundation 側の Layers、登録用 Adapters、実行側 Hosting は別責務。 |
-| F3 高 | `Foundation/DebugSocket/` | 自動生成の印が付く 24 件だけを新設の `Generated/` へ | 直下 30 件のうち手書きの Mapping 2 件、Options、Protocol、UnitySessionAttributes、UnitySessionCorrelationContext は残す。生成設定の変更とファイル移動を同じ commit にする。 |
+| F1 完了 | `Runtime/Rendering/Environments/` | `internal/RenderEnvironmentValidator` → `Implements/`、直下の `RenderEnvironmentState` → `Abstractions/` | 検証は [RenderEnvironment](../../unity/Assets/OneStarMaker/Scripts/Runtime/Rendering/Environments/Implements/RenderEnvironment.cs) が呼び、値は [IRenderEnvironmentSink.Apply](../../unity/Assets/OneStarMaker/Scripts/Runtime/Rendering/Environments/Abstractions/IRenderEnvironmentSink.cs) が受け取る。空になった小文字の `internal/` を閉じた。具象への返却を持つ `RenderEnvironmentLease` は直下に残した。 |
+| F2 完了 | `Runtime/UpdateSystem/` | `Layers/UpdateLayerIds` → `Api/` | 共有定数の namespace は既に `UpdateSystem.Api`。単独の `Layers/` を閉じ、[InputSystemOfflineTests.csproj](../../tools/InputSystemOfflineTests/InputSystemOfflineTests.csproj) の Compile パスも更新した。Foundation 側の Layers、登録用 Adapters、実行側 Hosting は別責務。 |
+| F3 完了 | `Foundation/DebugSocket/` | 自動生成の印が付く 24 件だけを新設の `Generated/` へ | 直下 30 件のうち手書きの Mapping 2 件、Options、Protocol、UnitySessionAttributes、UnitySessionCorrelationContext は残した。生成設定の変更とファイル移動を同じ commit にした。 |
 
-F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `output_dir` だけを変更し、namespace とスキーマを守る。[ログ用の個別出力](../../protocol/debugsocket/envelopes/log_envelope_v1.yaml) と DebugStudio 側の出力先は維持する。F3 は次の 2 点を別々に確認する。
+F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `output_dir` だけを変更し、namespace とスキーマは変えていない。[ログ用の個別出力](../../protocol/debugsocket/envelopes/log_envelope_v1.yaml) と DebugStudio 側の出力先は維持した。生成物を移す時は、次の 2 点を別々に確認する。
 
 - コミット漏れを再生成で補わないよう、移動後の commit を clean checkout し、最初に `./tools/protocol-codegen/generate.sh --check` を通す。`--check` は本文の一致、不足、新しい出力先の余剰を見るので、`--check` なしの再生成は条件にしない（生成器は LF で書き、`git status` に改行だけの変更が出る）。移動前の 24 件との一致は §5 の差分（R100）で見る。
 - 旧出力先の直下に生成物が残っていないこと。生成器の余剰ファイル検査は設定した出力先の直下だけを見るので、`--check` では分からない。§5 の 3 の差分で、24 組が全て R100 であることから確かめる。
