@@ -3,9 +3,9 @@
 ## 0. 状態と引継ぎ
 
 - type: 複数スライスに跨る計画（未承認候補）。実装キューではない。owner: root。期限 2027-02-28 または置換 revision。
-- status: 最初の変更 X6a は [PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) で完了した（2027-01-01）。B の 1 つ目の B-1 は 2027-01-01 に凍結し、2027-01-02 に実装した（レビューと判定は未実施）。B-2 と C〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
+- status: 最初の変更 X6a は [PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) で完了した（2027-01-01）。B の 1 つ目の B-1（利用者が選んだ出力先の保護）は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) で完了した（2027-01-02）。B-2 と C〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
 - 上位計画: [AssetManagement / BuildSystem の単独利用と併用](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。E を終えるか置換した時に、恒久の知見を移して本書を削除する。
-- 引継ぎ票: 次は B-1 のレビューと判定と、B-2（共有版と自動差分）の凍結。読む範囲は §1〜§5 と上位計画 §4.3・§5。B の凍結前に決める入力は §3 と §4 の B にある。B は 2 つのスライスに分けた。[B-1](BUILDSYSTEM_STANDALONE_B1.md)（利用者が選んだ出力先の保護）、次に [B-2](BUILDSYSTEM_STANDALONE_B.md)（共有版と手元の食い違いの検査）。版と凍結の状態は各 §0 を正とする。
+- 引継ぎ票: 次は B-2（共有版と自動差分）の凍結。読む範囲は §1〜§5 と上位計画 §4.3・§5。B の凍結前に決める入力は §3 と §4 の B にある。B は 2 つのスライスに分けた。B-1（利用者が選んだ出力先の保護。完了。契約は [18 章「利用者が選ぶ出力先」](../../unity/Assets/Docs/Architecture/18-asset-description.md#利用者が選ぶ出力先現況)、全文は [B-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4a42f9202f5f22a462b94f5094c2b5c4d9eee4a5/docs/handoff/BUILDSYSTEM_STANDALONE_B1.md)）、次に [B-2](BUILDSYSTEM_STANDALONE_B.md)（共有版と手元の食い違いの検査）。B-2 の版と凍結の状態は、その §0 を正とする。
   - B の実装が待っていた公開条件の共通化（R1）は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した。B の実装は、B の計画の凍結の後に始めてよい。公開の条件を変える時は `ContentPublishPolicy` を直す。
 - 経緯: X6a の凍結した計画・レビュー・判定の全文は [X6a の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69ed399f857bc8af704f95068fd10f283eb754b2/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)、延期前の計画は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。上位計画 D4 の順序の変更は、本案の凍結対象。
 
@@ -125,6 +125,12 @@ X6a が確かめていない事と、後続が受け取る入力:
 0. **依存境界の回復（完了）**。[PR #404](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404) が計測・更新の接続を Runtime/AssetTelemetry へ分け、U-A の集合は OSM の DLL なしにコンパイルできる。検査は `tools/unit-closure.ps1`。単独での実行は未確認で、公開 API だけの経路の証拠は段階 3 のテスト assembly で取る。C の開始前に、統合 base で両集合の P と併用時の非退行を再確認する。
 1. **X6a 入力と逆引き（完了、PR #402）**。結果と後続への入力は §3。
 2. **B 共有版と自動差分**。X7 で project ごとの専用出力を確保し、許可外・リンク経由の削除と書込みを拒む。既存の Full build → publish → install → ContentOverlayPlanner.Plan（suppliedSceneKeys は空）→ BuildContentRequest(plan) を接続。変更なし、同じ入力の再利用、.meta 変更、作り直せない root の拒否を実証。実際の target を結果から渡し、固定名をホストに書かせない。取得・pin・cache は Distribution に残す。
+
+   **B-1 から残った入力（どれも B-1 の条件は破らない）。** 該当の code を次に変えるスライスが受ける。
+   - `work/<target>`・`work/<target>.units` の配置の知識が `BuildContentCoordinator`・`BuildContentUnits`・`BuildOutputRoot` の 3 か所に在り、ずれを見つける test が無い。
+   - `UnityContentDirectoryAdapter` は `AssetDatabase.DeleteAsset` の戻り値を見ないので、一時の folder の片付けの失敗が結果に出ない。
+   - 出力先の順番待ちの mutex を別の Windows ユーザーが持つ時は、60 秒待たずに失敗しうる（何も書かない）。code の読みで、実行では確かめていない。
+   - test が無い物: 規約の場所自身がリンクの時に拒む事と、それより上の階層のリンクを通す事。`BuildStandaloneOutputRouteTests.FailedFullBuild_KeepsPreviousContent` は失敗の理由を見ていない。
 
    **B が所有する開始前検査。** 完全 checkout を要求する本経路で、発行時に base と結び付けた root ごとの依存記録と script・Packages（解決版を含む）・設定の比較情報を検証する。毎回、再利用判断や「編集なし」の確定より先に次を拒否する。既存の部分 checkout 経路には適用しない。
 

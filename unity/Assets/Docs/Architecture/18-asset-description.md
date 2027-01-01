@@ -276,7 +276,7 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
   上の階層に在れば書く前に、workspace までの途中か中に印が在れば Unity を呼ぶ前に、何も消さずに失敗する。
   リンクの検査は規約の場所自身（`artifacts/bs2b`・`TestResults/bs3-fixture`）を含む。それより上の階層のリンクは、規約の出力先では通す。
 - **印が見分ける範囲:** 印は project を絶対 path だけで見分けるので、別の PC の同じ path の project は区別しない。規約の出力先は印を
-  持たないので、同じ規約の出力先と `contentSet` を 2 つの project が同時に使う組は見分けない。
+  持たないので、同じ規約の出力先と `contentSet` を使う 2 つの project は、同時でなくても見分けない（後の `Full` は前の workspace を空にする）。
 - **同時の build:** 出力先の確認から最初の書き込みまでは、同じ PC の全ての project の間で 1 つずつ行う。2 つの project が同じ空の folder を
   同時に使い始めても、後の側は先の側の印か報告を見て止まる。順番が 60 秒来なければ、build を始めず、何も書かずに失敗する。印の project の root は正規化した絶対 path だけを認め、相対 path の印は別の project の印として扱う。
 

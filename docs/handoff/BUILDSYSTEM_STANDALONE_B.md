@@ -1,13 +1,13 @@
 # BuildSystem 独立化 B-2 — 共有版に重ねる上書きを、食い違いを黙らせずに作る
 
-[独立化の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の工程 B を 2 つに分けた 2 つ目である。1 つ目（利用者が選んだ出力先の保護）は [B-1](BUILDSYSTEM_STANDALONE_B1.md)。「B-1」「B-2」は独立化の工程名で、開発ワークフローの Phase B と区別する。
+[独立化の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の工程 B を 2 つに分けた 2 つ目である。1 つ目（利用者が選んだ出力先の保護）は B-1 で、[PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) で完了した。契約は [18 章「利用者が選ぶ出力先」](../../unity/Assets/Docs/Architecture/18-asset-description.md#利用者が選ぶ出力先現況)、本書が要る決定は下の「B-1 から引き継ぐ事」、全文は [B-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4a42f9202f5f22a462b94f5094c2b5c4d9eee4a5/docs/handoff/BUILDSYSTEM_STANDALONE_B1.md) に在る。「B-1」「B-2」は独立化の工程名で、開発ワークフローの Phase B と区別する。
 
 ## 0. メタデータ
 
 - type: `slice`
 - status: `A`（revision 6。A3 の統合案。外部の計画レビュー 2 巡目までを反映。**未凍結**）
-- branch: 計画の文書は `claude/buildsystem-standalone-b-plan`。実装の branch は着手の時に切る（PR の base は develop）
-- implementation base commit: `263f5ee1`（計画が読んだ develop）。着手は B-1 のマージの後で、その develop を取り込み直す
+- branch: 計画の文書は B-1 と同じ [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) で develop に入れた。凍結と実装の branch は着手の時に develop から切る（PR の base は develop）
+- implementation base commit: `263f5ee1`（計画が読んだ develop）。B-1 が同じ code を変えたので、凍結の前に今の develop を取り込み直し、§1 の現況と §3 の行数を読み直す
 - implementation head commit: 未着手
 - A3 凍結記録: 未凍結
 - risk: `high`（公開 API、共有する記録の形式）
@@ -17,11 +17,18 @@
 - harvest to: Architecture 18（検査つきの計画、環境の記録）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（2 つの checkout の実測）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner による凍結の判断。§2 の D-4 は「持つ」に決まり、§5 の実機の費用は承認済みで、未決事項は無い
+  - 次の Phase・役割: owner による凍結の判断。§2 の D-4 は「持つ」に決まり、§5 の実機の費用は承認済みである。凍結の前に「B-1 から引き継ぐ事」の「凍結の前に決める物」を閉じる
   - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B
   - 必要な権限: なし（文書のみ）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
+
+### B-1 から引き継ぐ事
+
+- **出力先の契約。** 選んだ出力先で受けるのは、単一の Full と上書きの build だけである。印は `osm-build-output.mark` で、規約の出力先は印を持たない。target の名前は公開の `BuildContentCoordinator.TargetName` で読む。利用条件と保証しない事は 18 章を正とし、本書で広げない。
+- **owner の決定（2027-01-02）。** 同時に使い始める時の保証は同じ PC の中だけとする。出力先の確認の順番が 60 秒来なければ、build を始めず、何も書かずに失敗する。別の build の `work/<target>`・`work/<target>.units` とその配下を、出力先に指定しない事を利用条件とする。
+- **test の土台。** `OneStarMaker.Tests.BuildStandalone.Editor` は `OneStarMaker.Runtime` を、取得の型のためだけに参照する。一巡の test は `BuildStandaloneOutputRouteTests` に在る。
+- **凍結の前に決める物: 終了 stall で止めた run を、判定の証拠に使うか。** B-1 では、実 build の `BuildStandaloneOutputRouteTests` を含む run が 4 本とも、XML の完成の後に Unity の終了 stall になった（含まない run は全て自然終了。原因は調べていない）。停止規則は、止めた run を判定 C の成功証拠にしないので、owner が B-1 の 1 本だけを例外として受け入れた。この例外は本書に及ばない。本書の判定必須テストは同じ class を含むので、同じ事が起きる前提で、扱いを A3 で決める。
 
 ## 1. 目的と対象外
 
@@ -52,7 +59,7 @@
 
 | 事実 | 根拠 |
 |---|---|
-| 公開 API だけで、build → publish → head → 取得 → 計画 → 上書きの build まで繋がる。出力先と target の読み口は B-1 が足す | `ContentTransportPublisher.Publish`、`ContentOriginHeadWriter.Write`、`ContentAcquisition.AcquireAsync`、`ContentOverlayPlanner.Plan` |
+| 公開 API だけで、build → publish → head → 取得 → 計画 → 上書きの build まで繋がる。出力先と target の読み口は B-1 で足した | `ContentTransportPublisher.Publish`、`ContentOriginHeadWriter.Write`、`ContentAcquisition.AcquireAsync`、`ContentOverlayPlanner.Plan` |
 | 閉包の記録が在る base で、依存の file だけを手元から消し、他に編集が無いと、計画は「上書き不要」になる | `ContentOverlayPlanner.Classify` の `affected`（欠けは `unresolved` に入り、編集に数えない） |
 | 依存が 1 つでも手元に無い root は、影響があると「作り直せない root」になる。手元の閉包が揃っていても作り直さない | 同 `sourceAbsent` |
 | 共有版の記録は Unity の版を持つが、script・Packages・設定の情報を持たない。上書きの再利用の鍵も持たない | `ContentTransportManifest`、`ContentOverlayReuse`（既知の制約と明記） |
@@ -151,7 +158,7 @@
 
 ### 未決事項
 
-なし。D の番号は初稿のまま。初稿の D-1（部分 checkout）・D-2（Bagel Game の移行）・D-3（閉包に現れない入力）は、担当が上のとおり決めた。D-4 は owner が決めた（決定記録）。
+凍結の前に決める物は、§0 の「B-1 から引き継ぐ事」に在る 1 件（終了 stall で止めた run の扱い）だけである。D の番号は初稿のまま。初稿の D-1（部分 checkout）・D-2（Bagel Game の移行）・D-3（閉包に現れない入力）は、担当が上のとおり決めた。D-4 は owner が決めた（決定記録）。
 
 ## 3. 責務マップ
 
@@ -159,7 +166,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 
 | file | 責務と変更理由 | 所有・寿命 / 依存 / 公開面 | test の境界 |
 |---|---|---|---|
-| `Editor/Build/Content/BuildContentCoordinator.cs`（B-1 の後 約 345 → 約 370） | 環境を build の前後で取り、AC13 を決める | 変えない | 既存の Full の test と同じ偽 adapter |
+| `Editor/Build/Content/BuildContentCoordinator.cs`（B-1 の後 347 → 約 372） | 環境を build の前後で取り、AC13 を決める | 変えない | 既存の Full の test と同じ偽 adapter |
 | 新規 `Editor/Build/Content/BuildEnvironmentRecord.cs`（0 → 約 190） | project の file から環境の組を作り、共有版の記録と比べて違いを返す | 状態なし。internal。入力は project の root の path と、GUID から閉包の path を引く関数（`GraphicsSettings`・`QualitySettings` の先だけに使う）で、Unity の API を使わない | 一時 folder の木で検証できる |
 | 新規 `Editor/Build/Content/ContentOverlayCheckedPlan.cs`（0 → 約 150） | 検査つきの計画の結果: `Blockers`（続けられない理由の文）、`Differences`、渡せる時だけ値の在る `Plan`。違いの型 `ContentOverlayDifference`（種類・対象・両側の hash。値で等しさを決める。host が前回の集合を保存して渡せるよう、constructor も公開）と種類の enum | 不変の値。公開 | 偽の手元（`OverlayPlanWorld`）と一時 folder |
 | `Editor/Build/Content/ContentOverlayPlanner.cs`（395 → 約 455） | 公開の入口 `PlanChecked(baseInstall, plan, snapshot, overlayContentSet, artifactsRoot, declaration, accepted)`。記録を確かめ、違いを集め、今の芯に「手元に無い asset を削除と読む」指定を渡して分類し、`accepted` と一致した時だけ計画を入れて返す。手元の選択に無い root の分類（`NotInLocalSelection`）では、`Removed` を編集に数えない（AC7）。警報（500 行）の手前なので、違いの収集と比較は上の 2 file に置く | 変えない。今の 2 つの公開の `Plan` は指定なしで同じ芯を呼び、答えが変わらない | 既存 + 新規 |
@@ -252,7 +259,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
   - A0 だけからの代替構成: 目的レビューの回答を記録した後に、同じ担当が出した。
 - A3 の統合担当: Claude（Anthropic）。A1 revision 3 と同じ session。引用された code と設定 file は、採用の前に読み直して確かめた。
 
-出力先についての指摘と採否は [B-1 の §5.1](BUILDSYSTEM_STANDALONE_B1.md#51-a2-の独立レビューと-a3-の採否) に移した。下の表の受け入れ条件の番号は本書の物である。
+出力先についての指摘と採否は [B-1 の記録の §5.1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4a42f9202f5f22a462b94f5094c2b5c4d9eee4a5/docs/handoff/BUILDSYSTEM_STANDALONE_B1.md#51-a2-の独立レビューと-a3-の採否) に在る。下の表の受け入れ条件の番号は本書の物である。
 
 | 指摘 | 採否 | 理由と反映先 |
 |---|---|---|
