@@ -866,9 +866,9 @@ Content Directory で先頭の取得が失効した場合は、その取得の t
 
 #### Shutdown をまたぐロード
 
-`ReleaseAll` は、実行中の新規 Scene ロードと、境界をまたいで確定しようとする旧ロードを `ObjectDisposedException` で終える。Addressables、Content Directory、Editor Snapshot のいずれも、旧結果から台帳・表現記録を更新したり、管理ハンドルを返したりしない。旧 directory の成功 token は発行元に一度返す。Play 停止開始後は、caller 取消の後始末で native Scene unload を新しく開始・再試行しない。
+`ReleaseAll` は、実行中の新規 Scene ロードと、境界をまたいで確定しようとする旧ロードを `ObjectDisposedException` で終える。Addressables、Content Directory、Editor Snapshot のいずれも、旧結果から台帳を更新したり、管理ハンドルを返したりしない。旧 directory の成功 token は発行元に一度返す。Play 停止開始後は、caller 取消の後始末で native Scene unload を新しく開始・再試行しない。
 
-`UnloadSceneAsync` は、復帰時に開始時と同じ台帳行が残る場合にだけ unload 済みの印を付ける。Content Directory の明示 close と同期 Play 停止は、開始時に捕捉した directory が現在も登録中の場合に、その登録と表現記録を外す。`ReleaseAll` 単独で世代が進み同じ directory が残った場合は、旧 Scene 行への更新を打ち切り、その directory の close と登録解除を完了する。進行中の unload と同期 Play 停止が重なったときも、Scene token の返却は一度に限られる。
+`UnloadSceneAsync` は、復帰時に開始時と同じ台帳行が残る場合にだけ unload 済みの印を付ける。Content Directory の明示 close と同期 Play 停止は、開始時に捕捉した directory が現在も登録中の場合に、その登録を外す。Scene の行は、読んだ登録と表現を持ったまま変わらない。`ReleaseAll` を挟まずに登録だけが外れて残った Scene と、外れた後に成功したロードの Scene は、次の登録では再利用されず、unload するまで同じ identity の要求を `EntryAmbiguous` で拒む。`ReleaseAll` 単独で世代が進み同じ directory が残った場合は、旧 Scene 行への更新を打ち切り、その directory の close と登録解除を完了する。進行中の unload と同期 Play 停止が重なったときも、Scene token の返却は一度に限られる。
 
 Unity が動き続ける起動失敗や管理インスタンス再利用では、境界の後に Additive ロードが成功して旧 Scene と GameObject が Hierarchy に残ることがある。Addressables の native handle も残りうる。後の Director は同じ名前でロード済みの Scene を既存 Scene として扱う経路を持つ。Shutdown 契約の保証は管理側の台帳とハンドルの整合までで、実 Scene の回収や同名再利用の挙動は保証しない。
 
@@ -945,7 +945,7 @@ loader が成功として返す record の候補の identity は、その handle
 - **照合は供給元が答える。** `AssetManagement` は登録中の directory の identity を公開しないので、loader は採用した候補を返した供給元に internal の `IContentSourceBinding.IsLoadedBy(candidate, assetManagement)` を尋ねる。`RegisteredDirectoryProvider` は、渡された `IAssetManagement` が実物の `AssetManagement` で、今登録している directory が自分の session で、session が受付中で、候補の provider id・由来・受け入れ根拠・経路・identity の 4 欄が自分の層の値と一致する時だけ真を返す（base の候補を上書きの照合に、上書きの候補を base の照合に渡すと偽）。上書きを重ねた登録では、record は読んだ entry の root の層（上書きか base か）を由来・provider の id・identity で言う。wrapper・fake・別実装の `IAssetManagement` は今読む directory を確かめられないので偽になる。照合は session ごとに答えるので、directory の数を公開面に固定しない。
 - **確かめずに読む道は無い。** 照合を答えない供給元の候補は `ContentLoadRejection.SourceBindingUnavailable`、偽なら `SourceBindingMismatch` で、どちらも content 入口を呼ばずに `ContentResolutionException` で拒む。`IContentSourceBinding` は internal なので、host が自作した供給元の候補は loader では読めない。成功した record の `SourceBindingVerified` は常に true で、欄は後続の経路が確かめられない record を作りうるために残している。
 - **照合と content 入口の呼び出しの間に `await` を置かない。** 照合は各 load method の中で、解決の `await`（と単位の供給元の準備の `await`）の後に同期で行い、その直後に content 入口を呼ぶ。content 入口は最初の `await` より前にその時点の directory を掴み、load gate の後に登録中の directory を読み直さない。このため、解決の後の directory の入れ替えは照合で落ちるか、掴んだ directory の受付停止で失敗する。この掴む位置を動かさない。
-- **record は新しく読んだか再利用かを言わない。** 言うのは「その handle の中身はこの directory の物」である。`LoadContentSceneAsync` は、台帳の同じ identity の Scene が directory の token の Scene で、同じ表現で読んだ物の時だけ再利用する。Addressables で載った同じ identity の Scene は、表現の記録が残っていても `EntryAmbiguous` で拒む。close は token の Scene を全て unload するので、台帳に並ぶ token の Scene は今の session が読んだ物だけである。
+- **record は新しく読んだか再利用かを言わない。** 言うのは「その handle の中身はこの directory の物」である。`LoadContentSceneAsync` は、台帳の同じ identity の Scene が directory の token の Scene で、今の登録が同じ表現で読んだ物の時だけ再利用する。読んだ登録と表現は Scene の行が持つ。Addressables で載った同じ identity の Scene は、前に同じ identity を directory から読んでいても `EntryAmbiguous` で拒む。close は token の Scene を全て unload する。unload 済みの行が台帳に残っていても再利用の対象にせず、次の要求では新しく読む。
 
 #### 表現の fallback
 

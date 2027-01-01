@@ -23,7 +23,7 @@ namespace OneStarMaker.Runtime.AssetManagement
     /// </para>
     /// <para>
     /// 預かる口は <see cref="LoadContentSceneAsync"/> と同じ gate（<see cref="_contentSceneLoadGate"/>）の中で台帳の検査・取得・登録を行う。
-    /// 別の gate にすると、2 つの load が同時に台帳を見て、<c>AssetRegistry.AddScene</c> の上書きで片方が台帳から漏れる。
+    /// 別の gate にすると、2 つの load が同時に台帳を見て、<c>AssetRegistry</c> の行の上書き（<c>AddScene</c> と <c>AddContentScene</c>）で片方が台帳から漏れる。
     /// </para>
     /// <para>
     /// 預かった Scene は directory の物ではない。<see cref="CloseContentDirectoryAsync"/> は token の Scene だけを unload し、預かった Scene は
