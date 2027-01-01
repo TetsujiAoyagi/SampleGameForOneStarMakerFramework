@@ -51,7 +51,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`、`SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md`、`OSM_CONTRACT_FIX_PROGRAM.md`）の状態は、表の下の各段落が持つ。
+**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`、`SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md`、`OSM_CONTRACT_FIX_PROGRAM.md`、`OSM_FOLDER_LAYOUT_PROGRAM.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -60,6 +60,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 | `BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md` | 開発用Artifact Storageの単一保存契約と、完了後の保留list | いいえ。**完了（保留list付き）**。ownerが2026-10-17に開発の完了を決めた。完了の範囲は同一Windowsユーザー・非仮想化processで検証した基本操作と運用契約（Evidence・Build・Contentの保存と取得、30日清掃と件数清掃、削除の確定、秘密の非露出）で、経緯はPR #109〜#131。残りは再開条件付きの保留listで、条件を満たした時にownerが再開を判断する。2026-10-18 に保留項目 1 件（store root の LocalAppData 外への移設）を再開し、PR #139・#140 で 2026-10-19 に完了した（store root は UserProfile 直下の `OneStarMaker`。program §4 F）。2026-10-19 に保留項目「LocalCache側copyの扱い」を再開し、2026-10-20 にcopyを合流せずに削除した（スライスAのCURRENTも一緒に削除。検証の要約はPR #109）。現在の機能と方針は[Artifacts README](../tools/Artifacts/README.md) |
 | `PLAY_CONTENT_RESOLUTION_PROGRAM.md` | 要求時の Content 解決と Editor Play の入口（汎用の要求・候補・所有の契約、任意の resolver、Editor で開いている Scene の Play 前 snapshot tier、Local → LAN の供給元、Play ボタンを入口にした Editor Play）の A0 planning packet とスライス列 S0-a/b/c〜S5 | いいえ。A0 revision 3.2（2026-11-08、外部レビュー R1・R2・R3 と owner 側提案 Rev3 / Rev4 と owner 回答を反映。R3 の採否は program §11。S0 の A1 着手可）。各スライスは着手時に `slice` の HANDOFF を切る。owner は root、期限は 2027-02-28 または各スライスへの取り込み、harvest 先は §18 §4・§35・§04 §4.6〜4.8・§13・§20 §1/§6・README「試す」。§8 の S5 の行は 2026-12-12 に `EDITOR_WORKFLOW_PROGRAM.md` への pointer にした |
 | `EDITOR_WORKFLOW_PROGRAM.md` | S5: Play の入口を OSM の製品にする（record が確かめた事だけを言う、host の継ぎ目、状態の読み口・表示・明示の操作、Framework への移設と公開面、pin を書く道具と hook の例）。スライス列 S5-a〜S5-e | いいえ。owner が 2026-12-12 に採用（revision 4.1、PR #266。§7 の D-1〜D-3 を推奨どおりに決めた）。`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S5 の行を置き換える。各スライスは着手時に `slice` の HANDOFF を切る。owner は root、期限は 2027-02-28 または各スライスへの取り込み、harvest 先は §35・§04 §4.6〜4.8・§13・§18・`unity/Assets/README.md`・README「試す」 |
+
+**OSM のフォルダ整理**　[配置と移動順の計画](handoff/OSM_FOLDER_LAYOUT_PROGRAM.md) は revision 1 を全体計画として凍結済み（PR #406）。最初の候補は描画環境の 2 ファイル。実装は未着手。owner・期限・harvest 先は本文 §0。
 
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
