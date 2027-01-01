@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。次は発見 C）
+- status: `C`（発見 C 完了。次は判定 C）
 - branch: `claude/osm-refactor-r2-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §3（R2）と §6
 - implementation base commit: `8408aa08f8984c2a7fcadfa0336bad1c91c95731`
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC7 と §3 の責務マップに照合すること。その後の判定 C で、T と H に §5 の filter を 1 回ずつ流す。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
+- 引継ぎ票: 次は判定 C。次の作業は、§6 の T と H で §5 の filter を 1 回ずつ流し、XML を照合して AC1〜AC7 の GO / NO-GO を決めること。動作確認は対象なし、独立レビューは省略（§5）。読む範囲は既定どおり。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -300,3 +300,32 @@ Phase A へ戻す条件:
 ### 動作確認
 
 対象なし（§5）。
+
+## 7. Phase C
+
+### 発見 C（2027-01-01）
+
+- 読んだ物: implementation base から H までの完全な差分、T、`SceneDirector` などの呼び手の必要な範囲。Unity は起動していない。
+- 現在の問いを阻害する指摘: なし。後続スライスの入力: なし。
+- 契約との照合: N1〜N3、S1〜S3、AC1〜AC6、常時契約に適合。AC7 は差分の部分（T から H までに照合対象の file が無い）だけを確かめた。§5 の「これで落ちる誤り」は、どれも観測する assert が在ると code で読めた。
+- 移す前後の突き合わせ: base の Host の該当部分と Reader を機械で比べた。違いは、`_map` を引数にした、static にした、結果を `SceneDefinitions` に包んだ、`LoadType` の変換を関数に出した、`<exception>` の comment を移した、の 5 点だけで、検査の順、例外、偽 null の判定は変わらない。
+- 構造適合: §3 の責務マップと一致。行数は §6 のとおり。50% 以上増えた既存の file は `SceneDefinitionCycleTests.cs` だけで、「何を循環とするか」の 1 つの理由にまとまるので非分割が妥当。
+- 機械検査: `contract-audit` は違反なし、`docs-audit` はエラー 0 件・警告 8 件（他の作業文書）。
+- 未確認: compile とテストの合否（判定 C で見る）。filter が選ぶ既存の 5 class の全文。
+- 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。同じ系列なので、共通の盲点がありうる。読む範囲の外の §5.1 と PR の本文が目に入ったが、発見 C・判定 C の所見は含まれていない。
+
+### 判定 C
+
+未実施
+
+### 全回帰ゲート
+
+- 状態: 流さない
+
+## 8. Phase C'
+
+独立レビュー、証拠の監査とも `省略（risk: normal）`。
+
+## 9. Phase D
+
+未着手
