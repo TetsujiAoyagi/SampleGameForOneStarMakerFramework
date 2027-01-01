@@ -3,10 +3,10 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: revision 7 の X6a を凍結し、Phase B の実装と、発見 C・独立レビューを終えた（2027-01-01）。判定 C は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- status: revision 7 の X6a を凍結し、Phase B の実装と、発見 C・独立レビュー・判定 C を終えた（2027-01-01）。証拠の監査は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: e7e92f7e2f147ee9c6ecedbf56a0d70e68ea3f6e
-- 引継ぎ票: 次は判定 C（検証）。読む範囲は §0〜§8。引継ぎ commit は PR 本文で指定。import 済みの checkout で Unity を 1 回、上限 25 分で流す権限が要る。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
+- 引継ぎ票: 次は証拠の監査。監査の担当は本書と PR を読まず、所見を除いた取得案内だけで始める。判定の入力と証拠はローカル固定済み（未昇格）、取得案内は進行役の手元（git 管理外）。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
 - 判定 C の起動前に決めること: なし（§6 の未決は 2027-01-01 に owner が決めた。§5「A3 後の例外承認」）。
 - Phase A snapshot（A→B/C）、B result（B→C。生結果は実装した PC の Git 外の作業領域にあり、stage していない）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
 - 旧版は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が A3 統合までの再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。旧 D4 の順序変更は本案の凍結対象。旧 U1 のテスト専用 asmdef だけを引き継ぐ。
@@ -235,7 +235,18 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 - Phase D で直す: Architecture 18 に新しい入口の説明が無く、「現行の production materialization は SceneResourceMap を入力にする」が不完全。同章 §4 の導入文が、追記した小見出しの下に入っている。Selection の参照元の列挙に新しい test assembly が無い。
 - 見ていない範囲: Unity の実行、P の取り直し、実 AssetDatabase の境界の挙動（code の読みだけ）。
 
-**判定 C。** 未着手。
+**判定 C: GO（2027-01-01、Claude Opus 5.6 の新しい担当）。** 証拠を取った head は `427c96f489e74ac5880721571037b0e15b79a470`。implementation head との差は本書だけで、作業ツリーは clean、最新の develop は base と同じ。
+
+| 証拠 | 結果 |
+|---|---|
+| T0 | contract-audit エラー 0・警告 0。docs-audit エラー 0・警告 8（既存の 7 件と、本書の §7・§8 が埋まった事の 1 件） |
+| P（§5 の再分類した集合） | Runtime 52 file（Editor と Player の両 define）、Selection 23、Materialization 8、Content 19 が全てエラー 0。commit 済みの head と、この checkout の Library の package DLL で取った |
+| Unity の限定実行（1 回。`watch-unity-run.ps1 -WithGraphics -MaxMinutes 25`、35 class の OR filter） | 481 件が全て Passed。failed・skipped・inconclusive・compile error は 0。step は passed・exit 0。XML の class は対象の 35 と一致し、例外 1 の 2 件は無い。新規 2 class は 19 件と 1 件。13 分 18 秒 |
+
+- **§5 の例外 2 を当てた。** XML の完成（00:05:46Z）の後に Unity が終了せず、見張りが 00:08:17Z に自分の run の Unity だけを止めた。`stopConfirmed` と `runnerExitedAfterStop` は真で、`stall-note.json` と見張りの summary を同じ証拠に入れた。症状の外形は既知の stall と一致する。dump は取っていないので、stack の一致は見ていない。
+- AC1〜5: 名指しの test の中身と XML、AC3 は P と asmdef・friend・test の参照の静的な照合で、全て成立。production の asmdef と friend の差分は 0。
+- 受容した失敗: なし。検証の後の head の変更: なし。
+- 確かめていない事: 例外 1 の動作。終了 stall の原因。凍結した対象集合の外で関連する 6 class（`UnityAssetDatabaseGatewayTests`、`PlayPreparationTests`、`SampleGameUnitLayoutTests`、`ContentInstallTestOperationTests`、`VerifyPlayOutputBoundaryTests`、`DirectoryCellReleaseRetryTests`）は流していない。登録・ロード・実 Play の独立、Player build、別 project。
 
 ### 全回帰ゲート
 
