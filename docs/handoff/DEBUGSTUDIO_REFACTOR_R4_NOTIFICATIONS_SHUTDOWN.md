@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（B の差し戻し 1 巡目と動作確認が完了。発見 C と独立レビュー待ち）
+- status: レビュー（B の差し戻し 2 巡目と動作確認が完了。発見 C と独立レビューの担当による修正差分の確認待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
-- implementation head commit: `900ef9011cfcab562578813f0172034d5567e6b6`
+- implementation head commit: `382d47b6e0fe26151de177a3ecdaa1828f3e2323`
 - A3 凍結記録: 2027-01-01、owner（依頼者）が「それ終わったら凍結しよ、develop進んでたら取り込んで」と指示した。第 2 巡の対応後、同日 `develop` が上記 base と一致することを確認し、revision 4 を凍結。凍結 SHA は `9a63ffe585e2b2a3a5499d8b1905d8de3b2a85cb`。owner が「差し戻しはいいけど作業はここでして」「それから凍結してそのままphaseBやって」と指示した。2027-01-01、§5.4 の 5 件と差分再確認を反映した revision 5 を凍結。
 - risk: high（受信と並行するリセット・終了、保存購読と transport の寿命）
 - owner: root（依頼者）
@@ -17,7 +17,7 @@
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は発見 C と独立レビュー（別々の新しい session、同じ implementation head）。発見 C は PR #426 の状態ブロック、本票、固定差分を照合する。独立レビューは所見を含まない blind 入力の取得案内だけで始め、PR と他担当の所見を読まない。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。どちらにも阻害の指摘が無くなったら、B に関与していない Windows の session が §5 の判定 C を実行する。判定 C 用の Evidence は未生成。
+- 引継ぎ票: 次は発見 C と独立レビューの 2 巡目（1 巡目と同じ担当が、`900ef9011cfcab562578813f0172034d5567e6b6` からの修正差分を読む）。発見 C は PR #426 の状態ブロック、本票、固定差分を照合する。独立レビューは所見を含まない blind 入力の取得案内だけで始め、PR と他担当の所見を読まない。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。どちらにも阻害の指摘が無くなったら、B に関与していない Windows の session が §5 の判定 C を実行する。判定 C 用の Evidence は未生成。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -225,6 +225,8 @@
 |---|---|---|
 | `900ef9011cfcab562578813f0172034d5567e6b6` | 通常起動 → `Start Listening` → ウィンドウを閉じる | 閉じる前に待受と CLI の受付が開き、0.11 秒で終了。終了コード 0、両ポートは解放、レイアウトを保存。製品の診断出力にエラーなし |
 | 同上 | `--listen` で起動 → ウィンドウを閉じる | 起動直後に待受と CLI の受付が開き、0.26 秒で終了。終了コード 0、両ポートは解放、レイアウトを保存。製品の診断出力にエラーなし |
+| `382d47b6e0fe26151de177a3ecdaa1828f3e2323` | 通常起動 → `Start Listening` → ウィンドウを閉じる | 同じ観測。0.13 秒で終了、終了コード 0、両ポートは解放、レイアウトを保存。製品の診断出力にエラーなし |
+| 同上 | `--listen` で起動 → ウィンドウを閉じる | 同じ観測。0.36 秒で終了、終了コード 0、両ポートは解放、レイアウトを保存。製品の診断出力にエラーなし |
 
 - `7df2795c` でも同じ 2 操作は同じ観測だった。上の T1 の失敗で B へ戻した（差し戻し 1 巡目）。
 - 差し戻し 1 巡目の変更後の Windows の実行（Release、SDK 10.0.401）: App.Tests 全件を 1 つの testhost で 6 回、各 304 件成功・終了コード 0。うち 2 回は他の 4 つのテストプロセスと同時。`DebugStudio.sln` は 6 プロジェクト 669 件成功。contract-audit はエラー 0・警告 0、docs-audit はエラー 0・既存警告 8、`git diff --check` は違反なし。
