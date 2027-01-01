@@ -1,7 +1,7 @@
 {
     "name": "OneStarMaker.Tests.BuildStandalone.Editor",
     "rootNamespace": "OneStarMaker.Tests.Editor.BuildStandalone",
-    "references": ["OneStarMaker.Build.Selection", "OneStarMaker.Build.Materialization", "OneStarMaker.Build.Content", "UnityEditor.TestRunner", "UnityEngine.TestRunner"],
+    "references": ["OneStarMaker.Build.Selection", "OneStarMaker.Build.Materialization", "OneStarMaker.Build.Content", "OneStarMaker.Runtime", "UnityEditor.TestRunner", "UnityEngine.TestRunner"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

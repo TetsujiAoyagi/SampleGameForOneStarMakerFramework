@@ -133,6 +133,36 @@ namespace OneStarMaker.Tests.Editor.Build
             AssertNoGeneratedFolder();
         }
 
+        // build の前から在った空の親 folder は利用者の物なので、成否によらず GUID と .meta の bytes を変えずに残し、build が作った親だけを消す。
+        [Test]
+        public void PreexistingEmptyParents_KeepGuidAndMeta([Values(false, true)] bool withChild, [Values(false, true)] bool succeeds)
+        {
+            const string parent = "Assets/OneStarMakerGenerated", child = parent + "/BS2b";
+            AssertNoGeneratedFolder();
+            AssetDatabase.CreateFolder("Assets", "OneStarMakerGenerated");
+            try
+            {
+                if (withChild) AssetDatabase.CreateFolder(parent, "BS2b");
+                var kept = withChild ? new[] { parent, child } : new[] { parent };
+                var guids = kept.Select(x => AssetDatabase.AssetPathToGUID(x)).ToArray();
+                var metas = kept.Select(x => File.ReadAllBytes(Disk(x + ".meta"))).ToArray();
+
+                var result = Build(p => succeeds ? Succeed(p) : new UnityContentBuildResult(false, "seam failed"));
+
+                Assert.That(result.IsSuccess, Is.EqualTo(succeeds), result.Summary);
+                for (var i = 0; i < kept.Length; i++)
+                {
+                    Assert.That(AssetDatabase.IsValidFolder(kept[i]), Is.True, kept[i]);
+                    Assert.That(AssetDatabase.AssetPathToGUID(kept[i]), Is.EqualTo(guids[i]), kept[i]);
+                    Assert.That(File.ReadAllBytes(Disk(kept[i] + ".meta")), Is.EqualTo(metas[i]), kept[i] + ".meta");
+                }
+                Assert.That(Directory.Exists(Disk(child)), Is.EqualTo(withChild), "build が作った BS2b だけが消える");
+                if (withChild) Assert.That(Directory.GetFileSystemEntries(Disk(child)), Is.Empty);
+            }
+            finally { AssetDatabase.DeleteAsset(parent); }
+            AssertNoGeneratedFolder();
+        }
+
         private BuildContentResult Build(Func<BuildContentDirectoryParameters, UnityContentBuildResult> build)
         {
             var guid = AssetDatabase.AssetPathToGUID(_scene);
