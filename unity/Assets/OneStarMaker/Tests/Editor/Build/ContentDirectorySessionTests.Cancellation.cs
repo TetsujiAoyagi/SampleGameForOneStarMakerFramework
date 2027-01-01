@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -297,6 +298,10 @@ namespace OneStarMaker.Tests.Editor.Build
             internal Action? OnSceneLoad;
             internal UniTaskCompletionSource? PendingUnload;
             internal bool FailUnload;
+            internal bool FailRelease;
+            internal Action? OnUnload;
+            // Release と unload が受けた物を、失敗を投げる前に呼ばれた順で残す。
+            internal readonly List<object> CleanupTargets = new();
             internal int ObjectLoads;
             internal int SceneLoads;
             internal int InstanceLoads;
@@ -330,11 +335,18 @@ namespace OneStarMaker.Tests.Editor.Build
                 return await InstanceSource.Task;
             }
 
-            public void Release(IBackendAsset asset) => ReleaseCount++;
+            public void Release(IBackendAsset asset)
+            {
+                ReleaseCount++;
+                CleanupTargets.Add(asset);
+                if (FailRelease) throw new InvalidOperationException("release fails");
+            }
 
             public UniTask UnloadSceneAsync(IBackendScene scene)
             {
                 UnloadCount++;
+                CleanupTargets.Add(scene);
+                OnUnload?.Invoke();
                 if (FailUnload) throw new InvalidOperationException("late cancellation unload fails");
                 return PendingUnload?.Task ?? UniTask.CompletedTask;
             }
