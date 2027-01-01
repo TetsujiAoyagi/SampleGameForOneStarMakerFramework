@@ -459,6 +459,62 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         Assert.Equal(race is "hello" or "restart" ? 1 : 0, helloCount);
     }
 
+    /// <summary>
+    /// The attempt goes on after the cutoff with only the start of its listener ahead. The gate returns a completed
+    /// task, because a pending one ends the attempt by cancellation before it reaches the product's own check.
+    /// </summary>
+    [Theory]
+    [InlineData("manual")]
+    [InlineData("--listen")]
+    [InlineData("--listen restart")]
+    public async Task CloseRightBeforeTheListenerStartsLeavesItUnstarted(string start)
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        var restart = start == "--listen restart";
+        var closing = Task.CompletedTask;
+        var passed = Signal();
+        var ioEnded = Signal();
+        var attempts = 0;
+        var listens = 0;
+        var hellos = 0;
+        var endings = 0;
+        await window.OpenAsync(start != "manual", host => host.Inputs(new()
+        {
+            BeforeListen = () =>
+            {
+                if (Interlocked.Increment(ref attempts) != (restart ? 2 : 1)) return Task.CompletedTask;
+                // This holds the attempt's own pool thread. The STA stays free to run the Close.
+                closing = host.CloseAsync();
+                host.Cutoff.Task.WaitAsync(Limit).GetAwaiter().GetResult();
+                passed.TrySetResult();
+                return Task.CompletedTask;
+            },
+            Listening = () => { Interlocked.Increment(ref listens); host.Listening.TrySetResult(); },
+            WrapSocket = socket => new ObservedSendSocket(socket, (type, _) =>
+            {
+                if (type == DebugSocketMessageType.CapabilityHello) Interlocked.Increment(ref hellos);
+                return Task.CompletedTask;
+            }),
+            IoEnded = () => { if (Interlocked.Increment(ref endings) == (restart ? 2 : 1)) ioEnded.TrySetResult(); },
+        }));
+        var connecting = start == "manual"
+            ? Task.Run(() => window.Session.ConnectAsync(new DebugSocketClientOptions { ServerUri = window.UnityUri }))
+            : Task.CompletedTask;
+        using var unity = restart ? await window.AttachAsync(manual: false) : null;
+        if (restart) await unity!.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "restart", CancellationToken.None);
+
+        await passed.Task.WaitAsync(Limit);
+        await closing.WaitAsync(Limit);
+        await Task.WhenAny(connecting).WaitAsync(Limit);
+        await window.Closed.WaitAsync(Limit);
+        await ioEnded.Task.WaitAsync(Limit);
+        Assert.Equal(restart ? 1 : 0, listens);
+        Assert.Equal(restart ? 1 : 0, hellos);
+        Assert.Equal(restart ? 2 : 1, attempts);
+        window.AssertReleasedBeforeClosed();
+        await AssertEndedAsync(unity, window.UnityUri);
+    }
+
     [Fact]
     public async Task LayoutSaveFailureDoesNotSkipCleanup()
     {
