@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
-using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem.Kernel;
 using R3;
 using UnityEngine;
@@ -189,7 +188,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 定義の持ち物の逐次の子は誰も待たないので、失敗をここでログする。要求された個体と、子孫への要求が作った祖先の失敗は、
-        /// 片付けが終わった時に 1 回ログする。
+        /// 片付けが終わった時に 1 回ログする。見るのは失敗した時点の LoadType で、中核が持つ種類（最初の要求の時の値）ではない。
         /// </summary>
         private void ReportFailure(SceneNode node, Exception? failure)
         {
@@ -198,7 +197,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            if (node.Add == null && node.Resource.LoadType == LoadType.IncrementalAlways)
+            if (node.Add == null && SceneDefinitionReader.KindOfLoadType(node.Resource) == KernelChildKind.Incremental)
             {
                 _loggedFailures.GetValue(failure, static _ => string.Empty);
                 Debug.LogError($"[SceneDirector] Incremental load failed: {node.Instance.Identity}: {failure}");
