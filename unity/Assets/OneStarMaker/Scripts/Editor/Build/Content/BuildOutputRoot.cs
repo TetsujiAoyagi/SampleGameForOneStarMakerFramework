@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using UnityEngine;
 
 namespace OneStarMaker.Editor.Build.Content
@@ -15,16 +16,41 @@ namespace OneStarMaker.Editor.Build.Content
     /// <remarks>
     /// build は出力先の中の workspace を空にするので、印の無い中身の在る folder は使わない。OSM の規約の出力先は印なしで使い、印も置かないが、
     /// 別の project がその中を選ぶ事は在りうるので、別の project の印の検査（<see cref="RejectForeignMark"/>）はどの出力先にも掛ける。
+    /// 調べてから書く・消すまでの間に他の project が割り込むと検査が無意味になるので、その 2 つは <see cref="Exclusively"/> の中で続けて行う。
     /// </remarks>
     internal static class BuildOutputRoot
     {
         internal const string MarkFileName = "osm-build-output.json";
         private const int MarkVersion = 1;
+        // 出力先ごとの名前にしない。上の階層と下の階層を別々に選んだ 2 つの build も、互いの印と書き込みを見落とさないようにする。
+        private const string ExclusionName = @"Global\OneStarMaker.BuildOutputRoot";
+        internal static readonly TimeSpan ExclusionTimeout = TimeSpan.FromSeconds(60);
         private const string Remedy = " Choose another folder, or empty that folder yourself.";
 
         // Unity が所有・管理する project の folder。Assets などへ書くと import が走り、Library などは Unity が断りなく消す。
         private static readonly string[] ManagedFolders =
             { "Assets", "Packages", "ProjectSettings", "Library", "Temp", "Logs", "UserSettings", "obj" };
+
+        /// <summary>
+        /// 出力先の所有を確かめて書く・消す操作を、この PC の全ての project の間で 1 つずつ行う。中では Unity の build を呼ばない。
+        /// <paramref name="timeout"/> の間に順番が来なければ、何もせずに <see cref="IOException"/>。
+        /// </summary>
+        internal static void Exclusively(TimeSpan timeout, Action action)
+        {
+            Mutex mutex;
+            try { mutex = new Mutex(false, ExclusionName); }
+            catch (UnauthorizedAccessException ex) { throw new IOException("The build output lock is held by another user.", ex); }
+            using (mutex)
+            {
+                bool held;
+                // 持ち主の process が途中で落ちた。所有の確認は中でやり直すので、そのまま続けてよい。
+                try { held = mutex.WaitOne(timeout); }
+                catch (AbandonedMutexException) { held = true; }
+                if (!held) throw new IOException("Another build is still preparing its output. Nothing was written or deleted; try again.");
+                try { action(); }
+                finally { mutex.ReleaseMutex(); }
+            }
+        }
 
         /// <summary>規約の外の出力先を使ってよいかを、何も書かずに調べる。使えなければ理由を持つ <see cref="ArgumentException"/>。</summary>
         internal static void RequireUsable(string projectRoot, string root)
@@ -61,8 +87,8 @@ namespace OneStarMaker.Editor.Build.Content
         }
 
         /// <summary>
-        /// 自分の project の印を置く（既に在ればそのまま使う）。2 つの project が同じ空の folder を同時に選んでも、作れるのは 1 つだけで、
-        /// 負けた側は読み直した印が自分の物でないので失敗する。
+        /// 自分の project の印を置く（既に在ればそのまま使う）。<see cref="Exclusively"/> が届かない所（別の PC の共有 folder）から
+        /// 同じ空の folder を同時に選んでも、作れるのは 1 つだけで、負けた側は読み直した印が自分の物でないので失敗する。
         /// </summary>
         internal static void PlaceMark(string projectRoot, string root)
         {
@@ -120,7 +146,9 @@ namespace OneStarMaker.Editor.Build.Content
             try
             {
                 var value = JsonUtility.FromJson<Mark>(File.ReadAllText(mark));
-                return value != null && value.version == MarkVersion && !string.IsNullOrEmpty(value.projectRoot)
+                // 印を書く側は正規化した絶対 path を書く。相対 path や drive 相対の path は、読む側の作業 directory で指す物が変わるので根拠にしない。
+                return value != null && value.version == MarkVersion && Path.IsPathFullyQualified(value.projectRoot)
+                       && string.Equals(Path.GetFullPath(value.projectRoot), value.projectRoot, StringComparison.Ordinal)
                        && BuildContentCoordinator.SamePath(value.projectRoot, projectRoot);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }

@@ -67,11 +67,13 @@ namespace OneStarMaker.Editor.Build.Content
         private readonly string _preflight;
         private readonly string _outcome;
         private readonly IReadOnlyDictionary<string, string?> _sourceHashes;
+        private readonly TimeSpan _exclusionTimeout;
 
         internal BuildContentUnits(IContentDirectoryAdapter adapter, BuildContentRequest request, BuildContentProjectionResult projection,
             string identity, string root, string boundary, string projectRoot, string preflight, string outcome,
-            IReadOnlyDictionary<string, string?> sourceHashes)
+            IReadOnlyDictionary<string, string?> sourceHashes, TimeSpan exclusionTimeout)
         {
+            _exclusionTimeout = exclusionTimeout;
             _adapter = adapter; _request = request; _projection = projection; _identity = identity; _root = root; _boundary = boundary;
             _projectRoot = projectRoot; _preflight = preflight; _outcome = outcome; _sourceHashes = sourceHashes;
         }
@@ -113,7 +115,8 @@ namespace OneStarMaker.Editor.Build.Content
             {
                 _adapter.ValidateTarget();
                 // 掃除と build は単位ごとに続けて行うので、loop の中で検査すると、後の単位のリンクや別の出力先の印を見つける前に
-                // 先の単位の workspace を消して build してしまう。全ての単位を先に検査する。
+                // 先の単位の workspace を消して build してしまう。全ての単位を先に検査する。掃除の時には、その単位をもう一度検査する
+                // （先の単位の build の間に、別の project がその中を出力先に選びうる）。
                 foreach (var unit in plan.Units) BuildContentCoordinator.VerifyWorkspace(_root, _boundary, Workspace(unit.Name));
                 foreach (var unit in plan.Units)
                 {
@@ -125,7 +128,7 @@ namespace OneStarMaker.Editor.Build.Content
                     var files = roots.SelectMany(r => r.Closure).GroupBy(x => x.Path, StringComparer.Ordinal)
                         .Select(x => new BuildDependencyEntry(x.First().Guid, x.Key)).OrderBy(x => x.Path, StringComparer.Ordinal).ToArray();
                     var projection = new BuildContentProjectionResult(roots, files, Array.Empty<BuildContentIssue>());
-                    if (_request.Mode == BuildContentMode.Full) BuildContentCoordinator.ClearWorkspace(workspace);
+                    if (_request.Mode == BuildContentMode.Full) BuildContentCoordinator.ClearWorkspace(_root, _boundary, workspace, _exclusionTimeout);
                     Directory.CreateDirectory(workspace);
                     var watch = Stopwatch.StartNew();
                     var built = _adapter.Build(projection, unitIdentity, workspace, _request.Declaration, null, _request.ContentSet);

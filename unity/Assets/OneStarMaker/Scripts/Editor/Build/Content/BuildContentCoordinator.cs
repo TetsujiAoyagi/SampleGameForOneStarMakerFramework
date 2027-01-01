@@ -36,8 +36,16 @@ namespace OneStarMaker.Editor.Build.Content
         /// <summary>build が作る content の target の名前。取得の要求など、target を書く所はこの値を使う。</summary>
         public const string TargetName = "StandaloneWindows64-Player";
         private readonly IContentDirectoryAdapter _adapter;
+        private readonly Action? _beforeClaim;
+        private readonly TimeSpan _exclusionTimeout;
         public BuildContentCoordinator() : this(new UnityContentDirectoryAdapter()) { }
-        internal BuildContentCoordinator(IContentDirectoryAdapter adapter) => _adapter = adapter;
+        // beforeClaim は、出力先の所有を確かめる直前に呼ぶ。test が、別の project が先に取った順序を固定するために使う。
+        internal BuildContentCoordinator(IContentDirectoryAdapter adapter, Action? beforeClaim = null, TimeSpan? exclusionTimeout = null)
+        {
+            _adapter = adapter;
+            _beforeClaim = beforeClaim;
+            _exclusionTimeout = exclusionTimeout ?? BuildOutputRoot.ExclusionTimeout;
+        }
 
         public BuildContentResult Build(BuildContentRequest request)
         {
@@ -52,14 +60,9 @@ namespace OneStarMaker.Editor.Build.Content
             if (root.Length > Path.GetPathRoot(root)!.Length) root = root.TrimEnd(Path.DirectorySeparatorChar);
             var conventional = ConventionalBoundary(projectRoot, root);
             var boundary = conventional ?? root;
-            if (conventional != null) BuildOutputRoot.RejectForeignMark(projectRoot, root);
-            else
-            {
-                if (request.Mode != BuildContentMode.Full || request.Units != null)
-                    throw new ArgumentException("Output root '" + root + "' accepts only a Full build into one directory and overlay builds. " +
-                                                "Use artifacts/bs2b or TestResults/bs3-fixture for an Incremental build or a build divided into units.");
-                BuildOutputRoot.RequireUsable(projectRoot, root);
-            }
+            if (conventional == null && (request.Mode != BuildContentMode.Full || request.Units != null))
+                throw new ArgumentException("Output root '" + root + "' accepts only a Full build into one directory and overlay builds. " +
+                                            "Use artifacts/bs2b or TestResults/bs3-fixture for an Incremental build or a build divided into units.");
             var identity = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ") + "-" + Guid.NewGuid().ToString("N");
             var reportDirectory = Child(root, "reports", identity);
             var preflight = Path.Combine(reportDirectory, "preflight.json");
@@ -67,11 +70,6 @@ namespace OneStarMaker.Editor.Build.Content
             var workspace = Child(root, "work", TargetName, request.ContentSet);
             var staging = Child(root, "staging", identity);
             var final = Child(root, "content", identity);
-            // リンクを通って書かない。隣の出力先を指すリンクだと、その出力先の印も見えないまま中の記録を置き換えてしまう。
-            // 規約の出力先でも同じに調べ、最初の書き込み（印・報告）より前に失敗する。
-            foreach (var folder in new[] { "reports", "staging", "content" }) CheckPathSegments(boundary, Child(root, folder));
-            if (request.Overlay != null)
-                CheckPathSegments(boundary, Path.GetDirectoryName(ContentOverlayReuse.RecordPath(root, request.ContentSet))!);
             // Unity I/O の前に plan と snapshot を照合し、失敗でも preflight を残す。
             // ここで止めた場合は成功 directory を作らず、構造化 issue を outcome に記録する。
             var projection = BuildContentProjection.Create(request.Plan, request.Snapshot);
@@ -79,9 +77,23 @@ namespace OneStarMaker.Editor.Build.Content
             // 取り直した値と違う build は成功にしない（hash の後から Unity が読むまでに変わった source が記録と食い違うので）。
             // hash の時点で無い file は「無い」と記録し、前後とも「無い」なら等しい（上書きでない build は今までどおり失敗にしない）。
             var sourceHashes = ContentSourceHashes.Capture(projectRoot, projection.Files.Select(x => x.Path));
-            if (conventional == null) BuildOutputRoot.PlaceMark(projectRoot, root);
-            BuildContentReport.WritePreflight(preflight, identity, TargetName, request.ContentSet, request.Plan, projection,
-                request.Requirements, request.Overlay, sourceHashes);
+            _beforeClaim?.Invoke();
+            // 出力先の所有の確認と最初の書き込みを、他の project の build と重ねずに続けて行う。間が空くと、規約の出力先として印なしで使う側と、
+            // 同じ空の folder を選んで印を置く側が、どちらも相手を見ずに進み、後の掃除で相手の物を消す。ここを抜けた後は、印か報告が
+            // 必ず在るので、後から来た側が止まる。
+            BuildOutputRoot.Exclusively(_exclusionTimeout, () =>
+            {
+                if (conventional != null) BuildOutputRoot.RejectForeignMark(projectRoot, root);
+                else BuildOutputRoot.RequireUsable(projectRoot, root);
+                // リンクを通って書かない。隣の出力先を指すリンクだと、その出力先の印も見えないまま中の記録を置き換えてしまう。
+                // 規約の出力先でも同じに調べ、最初の書き込み（印・報告）より前に失敗する。
+                foreach (var folder in new[] { "reports", "staging", "content" }) CheckPathSegments(boundary, Child(root, folder));
+                if (request.Overlay != null)
+                    CheckPathSegments(boundary, Path.GetDirectoryName(ContentOverlayReuse.RecordPath(root, request.ContentSet))!);
+                if (conventional == null) BuildOutputRoot.PlaceMark(projectRoot, root);
+                BuildContentReport.WritePreflight(preflight, identity, TargetName, request.ContentSet, request.Plan, projection,
+                    request.Requirements, request.Overlay, sourceHashes);
+            });
             var isOverlay = request.Overlay != null;
             var overlayPlan = request.Overlay?.Plan;
             if (!projection.IsValid)
@@ -94,7 +106,7 @@ namespace OneStarMaker.Editor.Build.Content
             // 単位の宣言のある build だけが単位の build へ進む。宣言の無い build は下の 1 directory の経路をそのまま通る。
             if (request.Units != null)
                 return new BuildContentUnits(_adapter, request, projection, identity, root, boundary, projectRoot, preflight, outcome,
-                    sourceHashes).Build();
+                    sourceHashes, _exclusionTimeout).Build();
             var published = false;
             BuildContentResult success;
             try
@@ -111,8 +123,8 @@ namespace OneStarMaker.Editor.Build.Content
                 // どの mode でも、workspace の作成・掃除・Unity の build より先に検査する（リンクの先へ書かず、別の出力先を消さない）。
                 // Full は中身を消してから Unity を呼ぶ。検査に落ちるか、消せなければ（他 process の lock）Unity の build を始めずに
                 // 下の失敗として記録する。workspace 自体は残す。
-                VerifyWorkspace(root, boundary, workspace);
-                if (request.Mode == BuildContentMode.Full) ClearWorkspace(workspace);
+                if (request.Mode == BuildContentMode.Full) ClearWorkspace(root, boundary, workspace, _exclusionTimeout);
+                else VerifyWorkspace(root, boundary, workspace);
                 Directory.CreateDirectory(workspace);
                 var built = _adapter.Build(projection, identity, workspace, request.Declaration, request.Overlay?.BaseIdentity, request.ContentSet);
                 var after = ContentSourceHashes.Capture(projectRoot, projection.Files.Select(x => x.Path));
@@ -284,8 +296,16 @@ namespace OneStarMaker.Editor.Build.Content
             }
         }
 
-        // workspace の中身だけを消す。呼び手は先に VerifyWorkspace を通す。
-        internal static void ClearWorkspace(string workspace)
+        // workspace を検査し、通れば中身だけを消す。検査の後に別の project がこの中を出力先に選んで印を置くと、それを消してしまうので、
+        // 検査と削除を排他の中で続けて行う。
+        internal static void ClearWorkspace(string root, string boundary, string workspace, TimeSpan exclusionTimeout) =>
+            BuildOutputRoot.Exclusively(exclusionTimeout, () =>
+            {
+                VerifyWorkspace(root, boundary, workspace);
+                DeleteContents(workspace);
+            });
+
+        private static void DeleteContents(string workspace)
         {
             if (!Directory.Exists(workspace)) return;
             // ここでの lock による失敗は途中まで消えた workspace を残すが、

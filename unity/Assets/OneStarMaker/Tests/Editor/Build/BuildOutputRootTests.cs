@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Build.Content;
@@ -100,6 +101,26 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
+        public void RootWithMarkThatIsNotANormalizedAbsolutePath_IsRejected(
+            [Values("current directory", "drive relative", "root relative", "not normalized")] string kind, [Values] Place place)
+        {
+            // 作業 directory が project の root なので、相対 path をそのまま解決すると自分の project の印に見える。
+            Assert.That(Path.GetFullPath("."), Is.EqualTo(ProjectRoot).IgnoreCase);
+            var project = kind switch
+            {
+                "current directory" => ".",
+                "drive relative" => ProjectRoot.Substring(0, 2) + ".",
+                "root relative" => ProjectRoot.Substring(2),
+                _ => Path.Combine(ProjectRoot, "Assets", ".."),
+            };
+            var root = place == Place.Chosen ? Path.Combine(Temp(), "out") : NewRoot(place);
+            MarkAs(root, project);
+            Write(Path.Combine(Workspace(root), "mine.txt"), "mine");
+            var error = AssertRejected<ArgumentException>(Request(root), root);
+            Assert.That(error.Message, Does.Contain(MarkPath(root)));
+        }
+
+        [Test]
         public void RootInsideMarkedRoot_IsRejectedWithoutMark([Values(false, true)] bool ownMark)
         {
             var outer = Path.Combine(Temp(), "out");
@@ -143,6 +164,103 @@ namespace OneStarMaker.Tests.Editor.Build
             var before = Tree(root);
             Assert.Throws<ArgumentException>(() => BuildOutputRoot.PlaceMark(ProjectRoot, root));
             Assert.That(Tree(root), Is.EqualTo(before));
+        }
+
+        // ─── 2 つの project が同じ空の folder を同時に使う ───
+
+        [Test]
+        public void ConventionalBuild_RootMarkedJustBeforeTheClaim_WritesNothing([Values(false, true)] bool overlay)
+        {
+            // 規約の側の build が始まった後、最初の書き込みの前に、別の project が同じ空の folder を選んで build を終えた順序。
+            var root = NewRoot(Place.Conventional);
+            AssertClaimLost(root, overlay, () =>
+            {
+                MarkAs(root, OtherProject);
+                Write(Path.Combine(Workspace(root), "theirs.txt"), "theirs");
+                Write(ContentOverlayReuse.RecordPath(root, OverlayPlanWorld.OverlaySet), "their record");
+            });
+        }
+
+        [Test]
+        public void ChosenBuild_RootUsedWithoutMarkJustBeforeTheClaim_WritesNothing([Values(false, true)] bool overlay)
+        {
+            // 逆の順序。その folder を規約の出力先として使う project は、印を置かずに報告から書く。
+            var root = Path.Combine(Temp(), "out");
+            AssertClaimLost(root, overlay, () =>
+            {
+                Write(Path.Combine(root, "reports", "id", "preflight.json"), "theirs");
+                Write(Path.Combine(Workspace(root), "theirs.txt"), "theirs");
+            });
+            Assert.That(File.Exists(MarkPath(root)), Is.False);
+        }
+
+        private void AssertClaimLost(string root, bool overlay, Action otherProject)
+        {
+            var request = overlay ? OverlayRequest(root) : Request(root);
+            string[]? taken = null;
+            var adapter = new ContentOverlaySelectionTests.ManifestAdapter();
+            Assert.Throws<ArgumentException>(() => new BuildContentCoordinator(adapter, () =>
+            {
+                otherProject();
+                taken = Tree(root);
+            }).Build(request));
+            Assert.That(taken, Is.Not.Null.And.Not.Empty);
+            Assert.That(adapter.Calls, Is.Zero);
+            Assert.That(Tree(root), Is.EqualTo(taken));
+        }
+
+        [Test]
+        public void Build_WhileAnotherBuildClaimsAnOutput_WritesNothing([Values] Place place)
+        {
+            var root = place == Place.Chosen ? Path.Combine(Temp(), "out") : NewRoot(place);
+            var adapter = new ContentOverlaySelectionTests.ManifestAdapter();
+            var coordinator = new BuildContentCoordinator(adapter, null, TimeSpan.Zero);
+            using (new ExclusionHolder())
+                Assert.Throws<IOException>(() => coordinator.Build(Request(root)));
+            Assert.That(adapter.Calls, Is.Zero);
+            Assert.That(Tree(root), Is.Empty);
+            var next = new BuildContentCoordinator(adapter).Build(Request(root));
+            Assert.That(next.IsSuccess, Is.True, next.Summary);
+        }
+
+        [Test]
+        public void FullBuild_WhileAnotherBuildClaimsAnOutput_ClearsNothing([Values(false, true)] bool units)
+        {
+            var root = NewRoot(Place.Conventional);
+            Write(Path.Combine(units ? UnitWorkspace(root, "common") : Workspace(root), "own.txt"), "own");
+            var before = Tree(Path.Combine(root, "work"));
+            ExclusionHolder? holder = null;
+            try
+            {
+                // 最初の書き込みは済んでいて、掃除の前に他の build が排他を取った時。
+                var adapter = new HookAdapter(new BuildContentUnitsTests.UnitAdapter(), () => holder = new ExclusionHolder(), null);
+                var request = units ? UnitRequest(root, BuildContentMode.Full) : Request(root);
+                var result = new BuildContentCoordinator(adapter, null, TimeSpan.FromSeconds(1)).Build(request);
+                Assert.That(holder, Is.Not.Null);
+                Assert.That(result.IsSuccess, Is.False);
+                Assert.That(adapter.Calls, Is.Zero);
+                Assert.That(Tree(Path.Combine(root, "work")), Is.EqualTo(before));
+            }
+            finally
+            {
+                holder?.Dispose();
+            }
+        }
+
+        [Test]
+        public void UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotCleared()
+        {
+            var root = NewRoot(Place.Conventional);
+            var theirs = Path.Combine(UnitWorkspace(root, "Boot"), "out");
+            var adapter = new HookAdapter(new BuildContentUnitsTests.UnitAdapter(), null, () =>
+            {
+                MarkAs(theirs, OtherProject);
+                Write(Path.Combine(theirs, "content", "id", "theirs.txt"), "theirs");
+            });
+            var result = new BuildContentCoordinator(adapter).Build(UnitRequest(root, BuildContentMode.Full));
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(adapter.Calls, Is.EqualTo(1), "印の置かれた 2 つ目の単位は build しない");
+            Assert.That(File.ReadAllText(Path.Combine(theirs, "content", "id", "theirs.txt")), Is.EqualTo("theirs"));
         }
 
         // ─── リンクを通って書かない ───
@@ -347,6 +465,64 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         // ─── 補助 ───
+
+        // 別の thread で排他を取り、Dispose まで持つ。別の process の build が持っている時と同じに見える。
+        private sealed class ExclusionHolder : IDisposable
+        {
+            private readonly ManualResetEventSlim _settled = new();
+            private readonly ManualResetEventSlim _release = new();
+            private readonly Thread _thread;
+            private Exception? _failure;
+
+            public ExclusionHolder()
+            {
+                _thread = new Thread(() =>
+                {
+                    try
+                    {
+                        BuildOutputRoot.Exclusively(BuildOutputRoot.ExclusionTimeout, () => { _settled.Set(); _release.Wait(); });
+                    }
+                    catch (Exception ex) { _failure = ex; _settled.Set(); }
+                }) { IsBackground = true };
+                _thread.Start();
+                _settled.Wait();
+                Assert.That(_failure, Is.Null);
+            }
+
+            public void Dispose()
+            {
+                _release.Set();
+                _thread.Join();
+            }
+        }
+
+        private sealed class HookAdapter : IContentDirectoryAdapter
+        {
+            private readonly IContentDirectoryAdapter _inner;
+            private readonly Action? _onValidate;
+            private readonly Action? _afterBuild;
+            public int Calls { get; private set; }
+
+            public HookAdapter(IContentDirectoryAdapter inner, Action? onValidate, Action? afterBuild)
+            {
+                _inner = inner; _onValidate = onValidate; _afterBuild = afterBuild;
+            }
+
+            public void ValidateTarget()
+            {
+                _inner.ValidateTarget();
+                _onValidate?.Invoke();
+            }
+
+            public ContentDirectoryBuild Build(BuildContentProjectionResult projection, string identity, string workspace,
+                BuildPurposeDeclaration? declaration, ContentOverlayBaseIdentity? overlayBase, string contentSet)
+            {
+                Calls++;
+                var built = _inner.Build(projection, identity, workspace, declaration, overlayBase, contentSet);
+                _afterBuild?.Invoke();
+                return built;
+            }
+        }
 
         private static T AssertRejected<T>(BuildContentRequest request, string watched) where T : Exception
         {

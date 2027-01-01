@@ -272,6 +272,9 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
   報告・staging・content・再利用の記録の folder は最初の書き込みの前に、workspace は Unity を呼ぶ前にその中の全ての folder と file まで
   調べる（単位の build は全ての単位を先に調べる）。再利用の記録の別名は、消してから新しい file として作る。別の project の印が出力先か
   上の階層に在れば書く前に、workspace までの途中か中に印が在れば Unity を呼ぶ前に、何も消さずに失敗する。
+- **同時の build:** 出力先の確認から最初の書き込みまでと、`Full` の workspace の検査から掃除までは、同じ PC の全ての project の間で
+  1 つずつ行う。2 つの project が同じ空の folder を同時に使い始めても、後の側は先の側の印か報告を見て止まる。順番が 60 秒来なければ、
+  何も書かず、消さずに失敗する。印の project の root は正規化した絶対 path だけを認め、相対 path の印は別の project の印として扱う。
 
 保証しない事:
 
