@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: Phase B の実装と検査を引継ぎ。Cloud 検査と Windows CI は通過。Windows の Workflow task と Evidence の引渡しは未完了。
+- status: Phase B 完了。発見 C と独立レビュー待ち。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
-- implementation head commit: d0a1f74c0608a5237a1d27e18af2bd056b24873d
+- implementation head commit: 7daea675c44e947a623524846cd248a0aad1550f
 - A3 凍結記録: 2027-01-01（JST）、owner（依頼者）が第 2 巡のコメント対応後の凍結を指示した（会話の「そのあと凍結しよ」）。対象は revision 4。レビュー済み revision 3 の AC1〜AC6 を維持し、§5.3 の扱いを反映した。
 - risk: high（App から新しい assembly への参照と共有型の配置を変える）
 - owner: root（依頼者）
@@ -14,9 +14,9 @@
 - expires: 2027-03-31 または置換時に再評価
 - harvest to: [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 と [DebugStudio の現況案内](../../tools/DebugStudio/README.md)
 - Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
-- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内は未生成。実装の固定入力は上記 commit と Git 差分。対応済み Windows の担当が、同一 PC・同一ユーザーの既存の非公開引継ぎ先で必要な入力を stage し、別セッションでの fetch・閲覧を確認する。
-- Workflow task `ds-r1` は Cloud Linux で `pwsh tools/workflow-task.ps1 start -Task ds-r1` が `store-root-unavailable`（exit 1）を返した。対応済み Windows の担当が task の状態を確認し、通常の開始を成立させてから Evidence を扱う。終了済みの場合は承認済み再開記録を使う。
-- 引継ぎ票。次は対応済み Windows のローカル担当が別セッションで §0、§4〜§6 を読み、起動指示と PR #416 の引継ぎ commit、clean HEAD、implementation head と凍結 revision 4 を照合する。照合が食い違ったら停止する。Windows の Workflow と証拠の残作業を引き受け、発見 C と独立レビューへ固定入力を渡す。正式な Windows 判定の実行はレビュー収束後に §5 の手順で行う。
+- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内は未生成。実装の固定入力は上記 commit と Git 差分。判定 C の evidence bundle は、対応済み Windows の担当が同一 PC・同一ユーザーの既存の非公開引継ぎ先に stage し、別セッションでの fetch・閲覧を確認する。
+- Workflow task `ds-r1` は対応済み Windows で通常の開始が成立した（active、version 1、配送待ち 0）。Cloud Linux での開始は `store-root-unavailable` で不成立だった。
+- 引継ぎ票。次は発見 C と独立レビュー。どちらも上記の implementation head を、互いの所見を受け取らない別セッションで読む。発見 C の担当は §0〜§8 を読み、起動指示の引き継ぐ commit と clean HEAD、implementation head、凍結 revision 4 を照合し、食い違えば停止する。結果は §7 に記録して commit し、push と PR の更新は進行役が行う。独立レビューの担当は PR と本書を読まず、進行役が渡す所見を含まない固定入力だけを読む。テストの判定実行はレビュー収束後に、実装に関与していない判定担当が §5 の手順で行う。
 
 ## 1. 目的と対象外
 
@@ -163,12 +163,18 @@ Phase B は Cloud Linux の Codex（OpenAI GPT-6）が担当した。開始時�
 - `git diff --check`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506` は成功。文書検査は既存の警告 7 件、契約検査は警告 0 件。
 - Windows CI の固定基準版は 5 プロジェクト、626 件成功をログで再確認した。 [基準版の test job](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53050713156/job/164272139438)
 - Windows CI は全 solution の `Restore and test` が通常終了。App.Tests 266、Core.Tests 6、Cli.Tests 176、Export.Tests 134、Contracts.Tests 39、Server.Tests 10 の計 631 件が成功し、失敗・skip は 0 件。ログの checkout は `7e932f4679832042347fce124169a3803330e087` で、実装 head と DebugStudio・プロトコル・workflow のテスト入力が一致した。期待 TRX 6 本と救済下限 631 件は §4 の計画値を維持する。この件数確認のための Windows 手元での全 solution 再実行は不要。 [候補版の test job](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53067242779/job/164326123864)
-- 動作確認は対象なし。Workflow task の開始と Artifact Storage の stage / fetch は対応済み Windows へ引継ぎ。正式な AC1〜AC6 の Windows 検査、別セッションでの証拠取得確認は §5 の後工程で実施する。
+- PR へ push した後、`debugstudio.yml` の設定値の説明コメント 2 行を直し、implementation head を `d0a1f74c0608a5237a1d27e18af2bd056b24873d` から §0 の commit へ進めた。テストを増減したら設定値を CI の全件成功数に合わせる、と書いた。AC6 と §3 の「下限の根拠をコメントに残す」の範囲の B 適応。設定値（6 本・631 件）、コマンド、製品とテストのコードは変えていない。担当は Claude Opus 5.6（Claude Code、進行役の session）。上の CI の記録は変更前の head のもの。
+- 動作確認は対象なし。正式な AC1〜AC6 の Windows 検査、別セッションでの証拠取得確認は §5 の後工程で実施する。
 
 ## 7. Phase C
 
-未着手
+- 外部実装レビュー: 完了。所見の先頭の SHA は `750eaa3ab6f71253e512a26e2c17e80e1f2f0983`（実装 head `d0a1f74c0608a5237a1d27e18af2bd056b24873d`）。阻害指摘なし、提案 1 件。CI の下限の更新条件を「増減したら全件数に合わせる」へ改める提案は採用した（§6）。旧コメントの「追加した分には追随不要」に従うと、テストを足すたびに途中停止の検出が弱まるため。PR タイトルを実装に合わせる指摘も採用した。 [外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416#discussion_r5114025547)
+- 発見 C: 未着手
+- 判定 C: 未着手
+- 全回帰ゲート: 流さない
 
 ## 8. Phase C' と Phase D
 
-未着手
+- 独立レビュー: 未実施
+- 証拠の監査: 未実施
+- Phase D: 未着手
