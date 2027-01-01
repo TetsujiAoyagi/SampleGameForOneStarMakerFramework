@@ -5,11 +5,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（A3 凍結済み。実装は未着手）
+- status: `B`（実装済み。次は発見 C）
 - branch: `claude/osm-refactor-r4-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
-- implementation head commit: 未固定
+- implementation head commit: `cabfa6e37bc7094863582e838044d1f269d95448`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（`cee87bd802126717e2dbc383aab98b791cea07c8`）。根拠: PR #429 の 1 巡目のレビューに阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし コメント確認して必要なら対応頼む そのあと凍結しよ」と指示した。revision 2 は、その 3 件の提案を反映した版である
 - risk: `normal`。上位計画は、寿命と非同期を扱う候補を高リスクとして個別に検討すると決めている。検討の結果、`normal` とする。結果の持ち主の決め方、数える時、登録を外す条件、停止の扱いのどれも変えず、変わるのは private な method の中の書き方だけだからである。変更の前後で全部のテストが通るだけでは、テストが誤りを見つける証拠にならないので、誤った実装の patch を 6 本流して補う（§5）。A2 の構造レビューも `normal` を妥当とした。
 - owner: root
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は Phase B の実装担当。次の作業は §4 の 1〜3（テストだけを変えた T、実装の H、記録と PR への push）。読む範囲は §0〜§5（§5.1 は不要）。必要な権限は、Unity の限定テスト（§5 の起点 filter を T と H で 1 回ずつ）と、この branch への push。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す。停止規則は §2、Phase A へ戻す条件は §4。引き渡さないものは無い。出口では、この票を発見 C 宛てに書き換え、PR の本文と状態ブロックを実装に合わせ、外部実装レビューの依頼文を PR のコメントに置く。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC9 と §3 の責務マップに照合すること。AC8 は差分を読んで決める。その後の判定 C で、T と H に §5 の起点 filter を 1 回ずつ、patch 6 本に patch の filter を 1 回ずつ流す。patch の file は判定 C の担当が §5 の言明から書く。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -278,3 +278,27 @@ patch は 6 本のままにする。足した検査は値を直接比べるも�
 
 - A3 統合担当: 主担当。目的と利用者の文は変えていないので、目的レビューのやり直しは要らない。
 - 構造の再レビューはしない。反映は条件の文言、テスト 1 件（3 種類）、patch 1 本の追加で、設計、所有者、寿命、公開面は変わっていない。revision 2 の反映も、条件の文言とテストの検査の追加だけなので、同じ扱いにする。
+
+## 6. Phase B 実装結果
+
+- 実装: 受け渡しの後の回収（回収し、失敗を登録し、生存数を 1 減らす）を、private な method `ReclaimAfterHandoffAsync` にまとめた。3 つの入口は、回収の方法を変数 `cleanup` に 1 回だけ書き、観測者と新しい method の両方に渡す。取消の検査、例外、`NativeEnded`、`CompleteOperation` の位置は動かしていない。観測者、受け渡しの待ち、再試行、close、停止、公開 API、asmdef は変えていない。
+- T（テストだけの commit）: `eb830ec21adf01bd6d57e20277bb73400ac72c0e`
+- H（implementation head）: `cabfa6e37bc7094863582e838044d1f269d95448`
+- T から H までの差分は `ContentDirectorySession.cs` だけで、`unity/Assets/OneStarMaker/Tests/` の file は無い。
+
+| run（§5 の起点 filter、描画なし） | 結果 |
+|---|---|
+| T | 148 件が Passed。step は `passed`、exit 0。自然終了。約 75 秒 |
+| H | 148 件が Passed。step は `passed`、exit 0。自然終了。約 77 秒 |
+
+- T と H のテストの完全名の集合は同じで、§5 の表に名前を挙げたテストは全部ある。T が全部通ったので、今の挙動についての §1 の読みは実測と合っている。
+- class ごとの件数（T と H で同じ）: `AssetLoadLifetimeTests` 20、`ContentSceneLoadObserverTests` 28、`ContentSceneLoadWidthTests` 19、`ContentRequestLoaderTests` 15、`ContentDirectorySessionTests` 66（2 つの assembly の合計）。新規のテストは 6 つ、10 件。
+- 行数: `ContentDirectorySession.cs` 804 → 810（予想 805。減算の順の理由を書いたコメントの分）、`Reclaim.cs`（新規）252（予想 220）、`Cancellation.cs` 343 → 355（予想 352）。分割の判断は変わらない。
+- HANDOFF との差: なし。AC5 の受け取った後の取消は、取消の直後に加えて 1 frame 進めた後も見る。実体の回収は破棄の後に frame を待つので、直後だけでは始まった回収が数に出ない。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` は エラー 0 件、警告 8 件（どれも他の作業文書）。
+- 未実行: 判定 C の run（誤った実装の patch 6 本を含む）、全回帰（流さない計画）、Player・Play（行わない計画）。新しいテストが誤りを見つける事は、patch を流すまで確かめていない。
+- Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。A の主担当と同じ系列なので、共通の盲点がありうる。
+
+### 動作確認
+
+対象なし（§5）。
