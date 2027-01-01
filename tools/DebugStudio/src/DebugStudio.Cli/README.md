@@ -35,6 +35,32 @@ To read Add request timing in a Verbose capture, add `--name SceneRequest`. The 
 ### Asset retention after a Scene unload
 
 ```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --scene-retention Title
+```
+
+Capture the interval in Verbose, stop the capture, and pass all rolling files as normalized v3 NDJSON. Supply one exact, case-sensitive Scene identity and one session. The report covers the supplied files (`inputScope=providedFiles`). It lists successful `ScenePhase/AfterUnloading` boundaries and checks each later sample against its Scene owner totals. A sample on any boundary frame appears only in the diagnostics, even if the sample follows an earlier boundary.
+
+For example, the `samples` array can contain these readings after frame 120 (source locations omitted here).
+
+| Frame | `status` | `ownerRefs` | Meaning |
+|---|---|---|---|
+| 121 | `zero` | 0 | Complete Scene detail confirms no acquisitions for Title at this frame |
+| 150 | `unknown` | null | Missing detail prevents a count |
+| 180 | `positive` | 2 | Two acquisitions for Title at this frame |
+
+Each sample points to its Summary and available Scene detail rows. Locations use the one-based `inputIndex` in command-line order and the physical `line`. `traceId`, `producerSequence`, `instanceSequence` and `snapshotSequence` use decimal strings. The report's `scope=identityAtSample` and `attribution=unknown` apply even when a Scene reenters. Zero covers a single sampled frame. The diagnostics also show observation restarts and `snapshotGap`, a jump in snapshot numbers between Summary rows with known producer order. A gap can come from missing data or a snapshot whose Summary cannot be placed in that order.
+
+When `status=unknown`, use `reason` to locate the missing evidence.
+
+- `noBoundary` means there is no usable unload boundary. If `counts.selectedUniqueRows` is zero, first check the session ID and that you supplied all rolling files. Otherwise, check `counts.scenePhaseRows` and `counts.targetScenePhaseRows`. With no phase rows, check whether the interval was recorded in Verbose. With phase rows but no target match, check the exact Scene name and recorded interval. Even with matching phase rows, the recording level can change during a session and an unload can be missing from the record.
+- `noLaterSample` means the report found a boundary but could place no sample strictly after it outside all boundary frames. Check the diagnostics for samples on boundary frames or samples with an unknown capture frame.
+- `noUsableSample` means the report found later samples and their Scene counts are all unknown. Check the sample diagnostics and source rows for incomplete or inconsistent detail.
+
+The report is one JSON object. Exit 0 covers both observations and insufficient evidence. Exit 1 indicates a file read failure. Exit 2 indicates invalid arguments or input. A complete last line is read even without a final newline. A malformed line fails the report and leaves stdout empty.
+
+For manual inspection of the original rows, use the extraction command.
+
+```sh
 debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name AssetRetention --name SceneUnload --name ScenePhase
 ```
 

@@ -6,8 +6,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
-using OneStarMaker.Runtime.Telemetry;
-using OneStarMaker.Foundation.Telemetry;
 using UnityEngine;
 
 namespace OneStarMaker.Runtime.AssetManagement
@@ -178,17 +176,7 @@ namespace OneStarMaker.Runtime.AssetManagement
             finally { _contentAssetLoadGate.Release(); }
         }
 
-        public UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default)
-            => LoadContentSceneCoreAsync(sceneIdentity, representation, options, ct, null, null);
-
-        // Test-only clock injection follows the same gate, session and completion path as the public entry point.
-        internal UniTask<ISceneHandle> LoadContentSceneWithProbeClock(string sceneIdentity, string representation,
-            Func<LoadProbeTelemetry.Point> capture, Func<long> now, SceneLoadOptions options = default, CancellationToken ct = default)
-            => LoadContentSceneCoreAsync(sceneIdentity, representation, options, ct,
-                capture ?? throw new ArgumentNullException(nameof(capture)), now ?? throw new ArgumentNullException(nameof(now)));
-
-        private async UniTask<ISceneHandle> LoadContentSceneCoreAsync(string sceneIdentity, string representation,
-            SceneLoadOptions options, CancellationToken ct, Func<LoadProbeTelemetry.Point>? capture, Func<long>? now)
+        public async UniTask<ISceneHandle> LoadContentSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options = default, CancellationToken ct = default)
         {
             var generation = CaptureSceneLoadGeneration();
             var directory = RequireContentDirectory();
@@ -197,13 +185,8 @@ namespace OneStarMaker.Runtime.AssetManagement
             if (!options.ActivateOnLoad)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                     "Deferred scene activation is not supported by content directory loads.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
-            var probe = AppTelemetry.IsEnabled
-                ? capture == null
-                    ? new ContentSceneLoadProbe(LoadProbeTelemetry.Capture())
-                    : new ContentSceneLoadProbe(capture(), now!)
-                : null;
-            var stage = "Failed";
-            var success = false;
+            var observation = GuardedContentSceneLoadObservation.Begin(_sceneLoadObserver);
+            var outcome = ContentSceneLoadOutcome.Failed;
             var gateAcquired = false;
             try
             {
@@ -213,7 +196,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 #endif
                 await _contentSceneLoadGate.WaitAsync(ct);
                 gateAcquired = true;
-                if (probe != null) probe.GateAcquired();
+                observation?.GateAcquired();
                 ThrowIfSceneLoadExpired(generation);
                 directory.EnsureAccepting();
 #if UNITY_EDITOR
@@ -229,11 +212,10 @@ namespace OneStarMaker.Runtime.AssetManagement
                         || !string.Equals(loadedRepresentation, representation, StringComparison.Ordinal))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
                             "Scene identity is already loaded with a different representation.", directory.BuildIdentity, directory.Target, sceneIdentity, representation);
-                    stage = "AlreadyLoaded";
-                    success = true;
+                    outcome = ContentSceneLoadOutcome.AlreadyLoaded;
                     return new SceneHandle(sceneIdentity, existing.Backend);
                 }
-                var scene = await directory.LoadSceneAsync(sceneIdentity, representation, options, ct, probe);
+                var scene = await directory.LoadSceneAsync(sceneIdentity, representation, options, ct, observation);
                 if (!IsSceneLoadCurrent(generation))
                 {
                     directory.ReleaseSceneTokenAfterPlayStop(scene);
@@ -241,19 +223,17 @@ namespace OneStarMaker.Runtime.AssetManagement
                 }
                 _registry.AddScene(sceneIdentity, scene);
                 _contentSceneRepresentations[sceneIdentity] = representation;
-                stage = "Completed";
-                success = true;
+                outcome = ContentSceneLoadOutcome.Completed;
                 return new SceneHandle(sceneIdentity, scene);
             }
             catch (OperationCanceledException)
             {
-                stage = "Canceled";
+                outcome = ContentSceneLoadOutcome.Canceled;
                 throw;
             }
             finally
             {
-                LoadProbeTelemetry.Point? end;
-                try { end = probe?.CaptureEndTime(); }
+                try { observation?.Ended(); }
 #if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
                 finally
                 {
@@ -263,7 +243,7 @@ namespace OneStarMaker.Runtime.AssetManagement
 #else
                 finally { if (gateAcquired) _contentSceneLoadGate.Release(); }
 #endif
-                if (end.HasValue) probe!.Complete(sceneIdentity, stage, success, end.Value);
+                observation?.Completed(sceneIdentity, outcome);
             }
         }
 

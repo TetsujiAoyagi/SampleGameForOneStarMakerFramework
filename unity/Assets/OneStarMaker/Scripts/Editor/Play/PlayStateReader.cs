@@ -163,6 +163,8 @@ namespace OneStarMaker.Editor.Play
                 ? Value(new DateTime(saved.pressedUtcTicks, DateTimeKind.Utc).ToString("O")) : PlayStateValue.Unset;
             record.Route = Value(policy.route);
             record.RunPurpose = Value(policy.runPurpose);
+            if (policy.route == nameof(PlayEntryRoute.Source)) record.Supply = Unknown(NotApplicable, "Source uses no shared build.");
+            else if (!string.IsNullOrEmpty(policy.supply)) record.Supply = Value(policy.supply);
             record.SelectionOrigin = Value(saved.selectionOrigin);
             record.EffectiveMode = Value(saved.effectiveMode);
             record.PlanRule = Value(policy.rule);
@@ -253,6 +255,12 @@ namespace OneStarMaker.Editor.Play
                 var roots = overlay.unbuildable ?? Array.Empty<PlayEntryRecord.UnbuildableRoot>();
                 record.Overlay = Value(string.Join("\n", new[] { overlay.state, overlay.identity, overlay.contentPath,
                     overlay.reuseRecordFailure, saved.overlayRegistered, saved.overlayRegisteredBaseRevision, saved.overlayRegisteredPath }
+                    .Concat(PlayEntryRecord.SupplyOf(policy) == policy.runPurpose ? Array.Empty<string>() : new[]
+                    {
+                        "Roots in the overlay: " + overlay.overlayRoots,
+                        "Roots outside the selected scope that do not reflect your edits: " +
+                        roots.Count(root => root != null && PlayEntryOverlay.IsOutOfScope(root.reason)),
+                    })
                     .Concat(roots.Where(root => root != null).Select(root => root.group + " " + root.logicalKey + ": " + root.reason))
                     .Where(value => !string.IsNullOrWhiteSpace(value))));
             }

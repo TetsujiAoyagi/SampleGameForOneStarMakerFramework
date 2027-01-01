@@ -179,8 +179,9 @@ namespace OneStarMaker.Editor.Build.Content
         // 上書きの build を、report を書く前に拒む条件。
         // (1) base と同じ contentSet は同じ workspace を使い、Full の build が base の workspace を空にする。Windows では
         //     大文字小文字だけ違う名前も同じ folder になる（ValidateSegment は両方を通す）ので、大小を無視して比べる。
-        // (2) 宣言の名前と target が base の記録と違う上書きは、登録契約 C6 で重ねられない物になるので作らない。
-        //     宣言付きの base に宣言なしの上書き（その逆も）も名前の不一致として拒む。
+        // (2) base の宣言の名前は、呼び手が明示した名前（無ければ上書きの宣言の名前）と一致しなければならない。取り違えた base に重ねる上書きを
+        //     作らないためで、Runtime の登録は宣言の名前の違いを拒まない。宣言付きの base に宣言なしの上書き（その逆も）も不一致として拒む。
+        //     target が base の記録と違う上書きは、登録で重ねられない物になるので作らない。
         // (3) base の digest が transport manifest の SHA-256 の形（小文字 16 進 64 字）でない上書きは、root に写しても
         //     登録の照合（install した base の receipt の値と ordinal 比較）で必ず落ちるので作らない。
         private static void ValidateOverlay(BuildContentRequest request)
@@ -188,8 +189,9 @@ namespace OneStarMaker.Editor.Build.Content
             var b = request.Overlay!.BaseIdentity;
             if (string.Equals(b.ContentSet, request.ContentSet, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("An overlay must not use the base content set '" + b.ContentSet + "' (case-insensitive).");
-            if (!string.Equals(b.DeclarationName, request.Declaration?.Name, StringComparison.Ordinal))
-                throw new ArgumentException("The overlay declaration '" + (request.Declaration?.Name ?? "(none)") +
+            var expectedBase = request.BaseDeclarationName ?? request.Declaration?.Name;
+            if (!string.Equals(b.DeclarationName, expectedBase, StringComparison.Ordinal))
+                throw new ArgumentException((request.BaseDeclarationName == null ? "The overlay declaration '" : "The expected base declaration '") + (expectedBase ?? "(none)") +
                                             "' does not match the base declaration '" + (b.DeclarationName ?? "(none)") + "'.");
             if (!string.Equals(b.Target, TargetName, StringComparison.Ordinal))
                 throw new ArgumentException("The base target '" + b.Target + "' does not match the build target '" + TargetName + "'.");

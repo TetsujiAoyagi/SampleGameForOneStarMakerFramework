@@ -11,6 +11,7 @@ using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Cache;
 using OneStarMaker.Runtime.AssetManagement.Internal;
+using OneStarMaker.Runtime.AssetTelemetry;
 using OneStarMaker.Runtime.UpdateSystem.Hosting;
 using OneStarMaker.Tests.SceneSystem;
 using UnityEngine;

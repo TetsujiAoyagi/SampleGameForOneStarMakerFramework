@@ -63,7 +63,7 @@ namespace OneStarMaker.Editor.Build.Content
         /// <param name="suppliedSceneKeys">他の供給元（開いている Scene を届ける snapshot など）が届ける Scene の node の logical key。</param>
         /// <param name="overlayContentSet">上書きの contentSet（base と別の名前）。</param>
         /// <param name="artifactsRoot">上書きを build する成果物の root。再利用の記録もこの下に置く。</param>
-        /// <param name="declaration">base と同じ宣言（合成だけの build では null）。</param>
+        /// <param name="declaration">手元の選択を作った宣言（合成だけの build では null）。base の宣言と違ってよい（<see cref="ContentOverlayPlan.AliasedBaseProblems"/>）。</param>
         /// <param name="requirements">到達経路（preflight の記録専用）。</param>
         /// <exception cref="InvalidOperationException">
         /// base の manifest が上限を超える・digest が install と違う・JSON として読めない、contentSet・revision・target が install と違う。
@@ -293,10 +293,11 @@ namespace OneStarMaker.Editor.Build.Content
                         edits.Select(x => x.Path), recordRoot.Assets.Where(x => detection.Unresolved.Contains(x.Guid)).Select(x => x.Path)));
             }
             var unmatched = detection.Edits.Where(x => !hit.Contains(x)).ToArray();
+            var aliasedBaseProblems = AliasedBaseProblems(input, record, roots);
 
             if (overlay.Count == 0)
                 return new ContentOverlayPlan(input, baseIdentity, detection.Edits, Array.Empty<ContentOverlayPlannedRoot>(), supplied, unbuildable, unmatched,
-                    null, null, new SortedDictionary<string, string?>(StringComparer.Ordinal), null);
+                    null, null, new SortedDictionary<string, string?>(StringComparer.Ordinal), null, aliasedBaseProblems);
 
             var overlayPlan = input.Plan.WithSelectedSubset(overlay.Select(x => x.Root.Candidate.StableKey));
             var scope = roots.Where(x => x.Closure != null).Select(x => x.Candidate).ToArray();
@@ -310,7 +311,29 @@ namespace OneStarMaker.Editor.Build.Content
                 input.Declaration, overlay.Select(x => (x.Root.Candidate, x.Root.Identity.Representation, x.Root.Closure!.RootPath)), closureEntries, hashes);
             return new ContentOverlayPlan(input, baseIdentity, detection.Edits,
                 overlay.Select(x => new ContentOverlayPlannedRoot(x.Root.Candidate, x.Edits.Select(e => e.Path), x.NotInBase)),
-                supplied, unbuildable, unmatched, overlayPlan, selection, hashes, key);
+                supplied, unbuildable, unmatched, overlayPlan, selection, hashes, key, aliasedBaseProblems);
+        }
+
+        // 計画の宣言と違う宣言の base として使えない理由。分類（どの root を上書きに入れるか）は変えず、同じ入力から別に答える。
+        private static IReadOnlyList<string> AliasedBaseProblems(ContentOverlayPlanInput input, ContentSourceClosureReadResult record, IReadOnlyList<LocalRoot> roots)
+        {
+            if (record.State != ContentSourceClosureState.Present)
+                return new[] { "The shared build has no usable closure record (" + record.State + "), so it cannot tell which roots your edits affect." };
+            var primary = input.Declaration?.Representation.Primary;
+            if (string.IsNullOrEmpty(primary) || primary == ContentEntryMatch.Full) return Array.Empty<string>();
+            // 実行時の解決（ContentDirectoryLayers）は、要求の表現を上書き → base の順に引き、その後で Full を上書き → base の順に引く。
+            // 手元が主値の表現を持たず Full で答える key でも、base に主値の表現が残っていれば、手元の Full より先にそれが当たる。
+            // 編集が無くても成り立つので、編集の有無は見ない。kind の分からない手元の root（file も記録も無い）は kind を比べない。
+            bool Local(ContentSourceClosureRootRecord x, string representation) => roots.Any(r =>
+                string.Equals(r.Identity.LogicalKey, x.LogicalKey, StringComparison.Ordinal) &&
+                (r.Identity.Kind.Length == 0 || string.Equals(r.Identity.Kind, x.Kind, StringComparison.Ordinal)) &&
+                string.Equals(ContentEntryMatch.EffectiveRepresentation(r.Identity.Representation), representation, StringComparison.Ordinal));
+            return record.Roots
+                .Where(x => string.Equals(ContentEntryMatch.EffectiveRepresentation(x.Representation), primary, StringComparison.Ordinal)
+                            && !Local(x, primary!) && Local(x, ContentEntryMatch.Full))
+                .Select(x => "The shared build still has '" + x.LogicalKey + "' (" + x.Kind + ") as " + primary +
+                             ", which would hide the Full version your checkout selects.")
+                .Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         }
 
         private static ContentOverlayUnbuildableReason Reason(ContentSourceClosureState state, bool inRecord) => state switch

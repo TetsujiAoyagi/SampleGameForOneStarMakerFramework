@@ -95,6 +95,22 @@ namespace OneStarMaker.Editor.Build.Materialization
             return new BuildDependencySnapshot(rootGuid, rootPath, entries);
         }
 
+        // 別 root 間でも同一 GUID が異なるパスを指す場合は、成功 snapshot にしない。1 root の閉包の中の衝突は Build が見る。
+        internal static void AddCrossRootCollisions(IEnumerable<BuildDependencySnapshot> dependencies, ICollection<BuildMaterializationIssue> issues)
+        {
+            foreach (var group in dependencies.SelectMany(x => x.Entries)
+                .GroupBy(x => x.Guid, StringComparer.Ordinal))
+            {
+                var paths = group.Select(x => x.Path).Distinct(StringComparer.Ordinal)
+                    .OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                for (var i = 1; i < paths.Length; i++)
+                    issues.Add(new BuildMaterializationIssue(
+                        BuildMaterializationIssueCode.DependencyIdentityCollision,
+                        BuildMaterializationSubject.Dependency, group.Key,
+                        path: paths[0], detailKey: paths[i]));
+            }
+        }
+
         // GUID とパスの表記を固定し、同じアセットの照合結果が実行環境で揺れないようにする。
         internal static string Normalize(string? path) => (path ?? string.Empty).Replace('\\', '/');
         internal static string? NormalizeGuid(string? guid)

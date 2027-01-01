@@ -128,10 +128,10 @@ namespace OneStarMaker.Editor.Play
         /// <summary>
         /// 製品の入力。登録を新しい操作の入口の判定で読む（未採用・未準備・不正は理由つきの例外で、合間の回収は宣言も回収もしない）。
         /// </summary>
-        private static Inputs ProductInputs(PlayEntryHost host)
+        internal static Inputs ProductInputs(PlayEntryHost host)
         {
-            var settings = ContentAcquireLauncher.LoadSettings(host, null);
-            var declaration = host.Find(settings.RunPurpose);
+            var settings = ContentAcquireLauncher.ChooseSupply(ContentAcquireLauncher.LoadSettings(host, null));
+            var declaration = host.Find(settings.Supply);
             return new Inputs(settings.CacheRoot, declaration.Name, ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target),
                 ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target), settings.DiskBudgetBytes);
         }

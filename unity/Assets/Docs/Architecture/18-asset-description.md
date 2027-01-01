@@ -100,8 +100,38 @@ SceneAssetDescription   ([Serializable])    SceneResource に埋め込まれる
 ## 4. BuildSystem との接続
 
 通常の流れは `SceneResourceMap → production materialization → project selection → BuildContentCoordinator → Content Directory` である。Runtime の登録・ロード・寿命、BS4 Player、DIST は後述の各境界が所有する。
+`SceneResourceMap` を持たないプロジェクトは、materialization の入口だけを「利用者が指定した root からの materialization」に替えられる。
 
 旧 `BuildVariantProfile → Collector → VariantWhitelistBuilder → group snapshot/filter → Packed build` は通常入口から切断済みである。残存ファイル・案内のみのメニューは [§20](20-variant-checkout-workflow.md) に集約し、ここから再実行を指示しない。
+
+### 共有ビルドに手元の変更を重ねる前提
+
+`Built + local edits` では、共有した Content Directory（base）を使い、手元の編集が影響する Scene や Prefab などのビルド起点（root）を選び直す。
+**差分を取る単位は root。上書きに選んだ root は依存先を含めて `Full` でビルドする。** 変更ファイルが 1 件でも、作り直す量は参照の張り方で変わる。
+
+たとえば Scene A と B が同じ Texture を直接参照し、A だけを作り直した実測では、A は新しい色、base の B は古い色を表示した。
+両方に編集を反映するには B も更新する必要がある。ID でロードしたときの上書き結果を、Scene の直接参照にも当てはめると更新を見落とす。
+また、同じ asset が複数の directory に入ると、直接参照では実体が分かれうる。状態を共有するものは所有する単位の root にしてキーで引く。
+
+- **比較の基準を揃える。** 上書きは作成時の base の contentSet・revision・target・宣言名（別名の共有ビルドを使う時は、呼び手が明示した base の宣言名）・manifest または索引の digest と照合する。編集を保存し、import を済ませ、計画からビルド完了まで入力を変えない。
+- **手元にない依存先を考慮する。** 部分 checkout では `GetDependencies` から欠けた依存先が消えるため、base に記録した root ごとの依存関係も使う。削除と未取得は区別できない。script・Packages・import 時の依存・プロジェクト設定の変更も、この比較だけでは検出できない。記録がない場合の扱いと作り直せない root の判定は下の「上書きの build と逆引き」を参照。
+- **登録の寿命を揃える。** base → 上書きの順に登録し、Play 中は保持する。ロードしたものをすべて解放した後、上書き → base の順に解除する。途中で解除すると使用中のオブジェクトがエラーなしで壊れた例がある（[13 章の登録契約](13-resource-system.md)、[Unity での実測](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#部分-checkout-の上書き600069f1)）。
+
+#### 大きなアセットの待ち時間をどう読むか
+
+Unity 6000.6.9f1 の Editor で、[別 PC から取得した base に 1 root を重ねた実測](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#別の-pc-から-lan-で取るeditor600069f1)は、準備 1.869 秒、計画 1.947 秒、ビルド 74.202 秒。
+この 1 例から、容量あたりの処理時間、root 数に対する伸び方、全体を作り直す場合との差は分からない。
+
+| 確かめたいこと | 比較する条件 |
+|---|---|
+| 大容量の Texture や Mesh 自体の負荷 | 参照する root を 1 件に固定し、同じ形式・import 設定で容量を変える |
+| 共有によって広がる再ビルドの負荷 | 同じ容量の asset を編集し、直接参照する root 数だけを変える |
+| 開発中に短縮できる待ち時間 | 同じ編集後の状態で目的全体のビルドと上書きを比べ、変更なしの再実行も別に記録する |
+
+比較時はマシン・Unity 版・target・ビルド目的を揃え、初回とキャッシュ利用時を分ける。
+変更元の容量、選ばれた root 数、依存先を含む入力の合計容量（重複を除く）、出力容量を併記する。
+Play を押して変更を確認できるまでの総時間と、保存・import、base の取得、準備、計画、ビルド、登録・ロードの各時間を区別する。
+作り直せなかった root や古い表示が残るケースは、同じ変更を反映できたケースと分ける。
 
 ### ホワイトリスト規則（要点）
 
@@ -117,7 +147,8 @@ SceneAssetDescription   ([Serializable])    SceneResource に埋め込まれる
 `Editor/Build/Selection/` には、Unity APIやbuild backendから独立した
 `OneStarMaker.Build.Selection` assemblyがある。Editor限定だが
 `noEngineReferences: true`、`autoReferenced: false`、assembly参照0であり、
-`OneStarMaker.Build.Materialization`と`OneStarMaker.Tests.Editor`から参照される。
+`OneStarMaker.Build.Materialization`・`OneStarMaker.Build.Content`・`OneStarMaker.Editor`と、
+SampleGame の Editor 配線、各テスト assembly から参照される。
 
 このcoreは、呼出側がmaterializeした`BuildContentCandidate`、project定義の
 `BuildTagSchema`、`BuildSelectionPolicy`、`IBuildTagProvider`を受け取り、
@@ -155,6 +186,30 @@ Selection core は引き続き Unity / AssetDatabase / Addressables を参照し
 Player bootstrap は BS4、配信は DIST で実装済みである。
 materialization や Editor build の成功だけをこれらの成立と同一視しない。
 `FindDependency` の lookup key は canonical lowercase GUID を渡す契約である。
+
+### 利用者が指定した root からの materialization（現況）
+
+`BuildCandidateMaterializer.Materialize(candidates)` は、`SceneResourceMap` の代わりに root の一覧
+（`BuildContentCandidate`）を受け、同じ形の `BuildMaterializationSnapshot` を返す公開の入口である。
+結果の `Candidates` と `TagProviders` を `BuildTagSelector.Select` へ、できた plan と snapshot を
+`ContentOverlaySelection.Select` へ渡すと、編集した asset から、それに届く root だけが選ばれる。
+`OneStarMaker.Tests.BuildStandalone.Editor` が、`OneStarMaker.Runtime` を参照せず `InternalsVisibleTo` も受けずに
+この経路を実 AssetDatabase で通す。**確かめたのは依存の逆引きまで**で、登録・ロード・Play を OSM 本体なしで
+使えることの証拠ではない。
+
+- **入力:** logical key と stable key は一覧の中で一意、physical key は asset の GUID（小文字 16 進 32 桁）。
+  空の一覧、null の要素、名前の重複、GUID の形の違い、owner の指定は `ArgumentException`（一覧が null なら
+  `ArgumentNullException`）で返す。AssetDatabase 側の失敗は例外にせず `GatewayFailure` の issue にする。
+- **別名の同じ GUID** はここでは拒まない。選択器が `PhysicalKeyCollision` で止める。
+- **全部か無しか:** root の未解決・欠損・folder・GUID の往復の不一致、列挙された依存の欠損・GUID の未解決、
+  root 間で同じ GUID が違う path を指す衝突のどれかが 1 件でもあれば snapshot を返さない。
+  root 間の衝突の検査は `SceneResourceContentMaterializer` と同じ実装を使う。
+- **タグの出所:** tag provider の `StableProviderKey` は `buildsystem.candidate-tags.v1`。`SceneResourceMap` から作った
+  snapshot は `osm.scene-resource-map.representation.v1` のままで、出所を取り違えない。
+- **閉包の範囲:** `Assets/` 配下の asset だけで、script・DLL・asmdef・asmref と folder は入らない。`Packages/` の file は
+  issue を出さずに外れるので、編集してもどの root も選ばれない。import の時だけ読まれる依存も現れない。
+- **「上書きは不要」の根拠にしない。** 手元で参照先を消すと `AssetDatabase.GetDependencies` がその path を返さないことがあり、
+  閉包が小さく見えるだけで issue は出ない。消えた依存は、共有ビルドが持つ依存の記録と照合して見つける。
 
 ### SceneResource を使うゲームの Build 準備
 
@@ -265,7 +320,8 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   Selection は上書きの語彙を持たない。
 - **build:** `BuildContentRequest(selection, baseIdentity, contentSet, artifactsRoot, declaration, requirements)` は plan と snapshot を
   逆引きの結果からだけ取り、mode を `Full` に固定する。coordinator は report を書く前に、base と同じ contentSet（大文字小文字を無視）、
-  base と違う宣言の名前、base と違う target、transport manifest の SHA-256 の形（小文字 16 進 64 字。install の receipt の
+  base の記録と違う宣言の名前（比べるのは上書きの宣言の名前。計画から作る request だけは、下の `baseDeclarationName` で別の名前を明示できる）、
+  base と違う target、transport manifest の SHA-256 の形（小文字 16 進 64 字。install の receipt の
   `manifestSha256` と同じ値）でない base の digest を拒む。`ContentOverlayBaseIdentity` は base の contentSet・revision・target・
   transport manifest の digest（と任意の宣言の名前）を持ち、空の欄を拒む。
 - **root の上書きの印:** adapter は上書きの build の root（`BuildContentRoot.OverlayBase`、型 `BuildContentOverlayBase`）に、base の 5 欄・
@@ -332,13 +388,23 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
     `NotInLocalSelection`（記録にあって手元の選択に無い root で、記録の閉包に編集を含む。root の file が手元にある Scene で key が渡されていれば
     他の供給元）。作り直せない root は、当たった編集と手元に無い file（materialize が見た欠けと、記録の asset のうち手元で解決しない物の base の path）
     を持つ。
+  - **別名の base として使えない理由（`ContentOverlayPlan.AliasedBaseProblems`）:** 計画に渡す `declaration` は手元の選択を作った宣言で、base を build した
+    宣言と違ってよい（広い範囲の共有ビルドに、狭い範囲の選択を重ねる）。分類は base の宣言の名前を見ない。違う宣言の base を使う呼び手は、この一覧が
+    空であることを確かめる。空でない理由は 2 種類で、編集の有無と計画の状態に依らず答える。(1) base の閉包の記録が「あり」でない（編集がどの root に
+    効くかを言えない）。(2) `declaration` の主値の表現が `Full` でない時に、手元の選択が主値の表現を持たず `Full` で答える key（と kind）に、base の
+    記録が主値の表現の root を持つ。実行時の解決は要求の表現を上書き → base の順に引いてから `Full` へ落ちる（[13 章](13-resource-system.md)
+    「base と上書きの登録契約」）ので、base の表現が手元の `Full` を隠す。(2) が見るのは主値と `Full` だけである。範囲の中の欠けた root（`NotInBase`）は
+    この一覧に入らず、`Unbuildable` に出る。分類と状態は変えない。同じ宣言の base ではこの一覧を見ない。Play の入口での扱いは
+    [35 章](35-declared-play-path.md)「共有ビルドの供給と利用目的」。
   - **状態と認める口:** 状態は `NotRequired`（上書きに入れる root も作り直せない root も無い）、`BuildRequired`、`UnbuildableOnly`（上書きに入れる root が
     無く、作り直せない root がある。build は要らないが、編集の影響を受ける root が base の版で動くので `NotRequired` と同じに扱わない）。他の供給元と
-    当たらなかった編集はどの状態でも残る。build の request（`BuildContentRequest(ContentOverlayPlan)`）と前回の上書きの受け取り
+    当たらなかった編集はどの状態でも残る。build の request（`BuildContentRequest(ContentOverlayPlan, baseDeclarationName)`）と前回の上書きの受け取り
     （`ContentOverlayPlan.GetReusableResult`）は `BuildRequired` の計画からだけ作れる。作り直せない root が 1 つでもあれば、その集合と完全に一致する
     集合を `Acknowledge` で認めた計画でなければ、report も成果物も作る前に `InvalidOperationException` になる。集合の同一性は logical key・kind・
     表現・root の GUID で、部分集合や前の計画の集合は `ArgumentException` で拒む。作り直せない root は上書きに版を持たず、base の entry から載る
     （[13 章](13-resource-system.md)「base と上書きの登録契約」）。通知して続けるか止めるかは呼び手が決める。
+    `baseDeclarationName` は、base の manifest が記録しているはずの宣言の名前で、省けば計画の宣言と同じ名前を求める。計画の宣言と違う宣言で build した
+    共有ビルドを base にする時だけ、呼び手がその宣言の名前を渡す（計画の base の記録から写すと照合にならない）。base の記録と違えば report の前に拒む。
   - **計画から作った上書きの build:** mode は `Full`。Unity を呼ぶ前に selected の閉包の file が全て手元にあることを確かめ（無ければ
     `SourceFileMissing` で失敗し、Unity を呼ばない）、Unity の後に取り直した hash を build の前の値に加えて計画の時の値とも比べ、違えば
     `SourceChangedDuringBuild` で失敗にする。
@@ -624,7 +690,7 @@ Scene 側の Payload リストに参照と Variant を宣言し、通常経路�
 
 ### Scene 以外のアセット種別を AssetDescription 化したくなったら
 
-現行の production materialization は SceneResourceMap を入力にする。Prefab / Texture を含む fixture build の成功は、本番の非 Scene Description の探索・選択が実装済みであることを意味しない。実需要が出たら、型と探索 adapter、logical / physical identity、依存閉包、選択要件の境界を別の実装 HANDOFF で決める。旧 `AssetDescriptionCollector` / `IAssetDescriptionSource` への登録だけを通常 Content Directory の拡張手順として使わない。
+SampleGame の本番経路の materialization は SceneResourceMap を入力にする。root の GUID を直接渡す入口（§4「利用者が指定した root からの materialization」）は型を問わないが、探索と選択要件は持たない。Prefab / Texture を含む fixture build の成功は、本番の非 Scene Description の探索・選択が実装済みであることを意味しない。実需要が出たら、型と探索 adapter、logical / physical identity、依存閉包、選択要件の境界を別の実装 HANDOFF で決める。旧 `AssetDescriptionCollector` / `IAssetDescriptionSource` への登録だけを通常 Content Directory の拡張手順として使わない。
 - 注意: 計画段階で Prefab/Audio/Texture/Generic の個別 Description 型を作ったが、**実需要が出るまで作らない方針で剪定済み**。「あるけど使われない型」を増やさないこと。
   AssetType 自体は `AssetKey` のメタ情報として採用済みで、カテゴリ別 cache / budget の次パスで使用する。
 

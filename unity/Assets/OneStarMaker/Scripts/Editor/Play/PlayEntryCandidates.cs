@@ -50,10 +50,14 @@ namespace OneStarMaker.Editor.Play
         /// cache の索引の写しを列挙して候補を作らない（digest の出所は pin・記録だけ）。単位の候補の起動の key（予算・取得元）は launcher と
         /// 同じ設定（<paramref name="settings"/>）から作る。設定が無い時は単位の候補を使えない（理由つきで飛ばす）。
         /// </para>
+        /// <para>
+        /// <paramref name="declaration"/> は供給（install を探し、manifest の宣言と照合する共有ビルドの宣言）。<paramref name="runPurpose"/> が別の宣言なら、
+        /// 起動の表現・runtime 既定値・初回 Scene はその利用目的の値を置く。null か同じ宣言なら、今までどおり manifest に記録した値を置く。
+        /// </para>
         /// </summary>
         internal static PlayEntryCandidateSelection Select(string cacheRoot, BuildPurposeDeclaration declaration, string target,
             Func<string, string> firstSceneOf, ContentBaseSelectionRead? selection = null, ContentPinRead? pin = null,
-            ContentAcquireSettings? settings = null)
+            ContentAcquireSettings? settings = null, BuildPurposeDeclaration? runPurpose = null)
         {
             if (declaration == null) throw new ArgumentNullException(nameof(declaration));
             if (firstSceneOf == null) throw new ArgumentNullException(nameof(firstSceneOf));
@@ -94,7 +98,8 @@ namespace OneStarMaker.Editor.Play
                             && string.Equals(x.Target, target, StringComparison.Ordinal)
                             && !ContentRevisionIndex.IsUnitIdentity(x.Revision))
                 .ToArray();
-            if (pinned != null) return SelectPinned(store, cacheRoot, matching, problems, pinned, declaration, target, firstSceneOf, settings);
+            var launch = runPurpose == null || string.Equals(runPurpose.Name, declaration.Name, StringComparison.Ordinal) ? null : runPurpose;
+            if (pinned != null) return SelectPinned(store, cacheRoot, matching, problems, pinned, declaration, target, firstSceneOf, settings, launch);
             var selectionWarnings = new List<string>();
             var unitRecord = selection != null && selection.Problem.Length == 0 && selection.Entry != null && selection.Entry.IsUnits ? selection.Entry : null;
             var selected = unitRecord == null ? SelectedEntry(selection, matching, selectionWarnings) : null;
@@ -112,14 +117,14 @@ namespace OneStarMaker.Editor.Play
                 if (entry.Unit != null)
                 {
                     var unit = TryUnitCandidate(store, cacheRoot, entry.Unit.revision, entry.Unit.manifestSha256, "record", declaration, target,
-                        firstSceneOf, settings, entries.Length > 1, out var unitProblem);
+                        firstSceneOf, settings, entries.Length > 1, launch, out var unitProblem);
                     if (unit != null)
                         return new PlayEntryCandidateSelection(unit, string.Empty,
                             selectionWarnings.Concat(problems.Select(x => "Skipped while selecting content: " + x)).ToArray());
                     problems.Add(entry.Unit.revision + " (units, acquired " + entry.Unit.selectedUtc + "): " + unitProblem);
                     continue;
                 }
-                var values = TryValidate(store, entry.Whole, declaration, target, firstSceneOf, settings?.Host, out var problem, out var install);
+                var values = TryValidate(store, entry.Whole, declaration, target, firstSceneOf, settings?.Host, launch, out var problem, out var install);
                 if (values != null)
                     return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Whole.Revision, values, entries.Length > 1, install,
                         selected != null && entry.Whole == selected ? "record" : "installed"),
@@ -135,7 +140,7 @@ namespace OneStarMaker.Editor.Play
         /// </summary>
         private static PlayEntryCandidate? TryUnitCandidate(ContentCacheStore store, string cacheRoot, string revision, string indexSha256, string source,
             BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf, ContentAcquireSettings? settings, bool hasMultiple,
-            out string problem)
+            BuildPurposeDeclaration? launch, out string problem)
         {
             problem = string.Empty;
             if (settings == null)
@@ -158,10 +163,9 @@ namespace OneStarMaker.Editor.Play
                     problem = mismatch;
                     return null;
                 }
-                var recorded = manifest!.declaration;
+                var (representation, defaults) = LaunchValues(manifest!.declaration, launch);
                 var values = PurposeLaunchSettings.UnitPlay(cacheRoot, declaration.Name, revision, indexSha256, settings.DiskBudgetBytes,
-                    settings.OriginRoot, settings.LanBaseUrl, recorded.representation,
-                    recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)), firstSceneOf(declaration.Name), settings.Host);
+                    settings.OriginRoot, settings.LanBaseUrl, representation, defaults, firstSceneOf((launch ?? declaration).Name), settings.Host);
                 return PlayEntryCandidate.Units(revision, values, hasMultiple, indexSha256, source, verified.Units);
             }
             catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
@@ -189,7 +193,7 @@ namespace OneStarMaker.Editor.Play
         // 単位の pin（digest が cache の索引の写しと合う）はその組だけを検証し、目的 build の install へ移らない。
         private static PlayEntryCandidateSelection SelectPinned(ContentCacheStore store, string cacheRoot, IReadOnlyList<ContentCacheEntry> matching,
             List<string> problems, ContentPinRead pin, BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf,
-            ContentAcquireSettings? settings)
+            ContentAcquireSettings? settings, BuildPurposeDeclaration? launch)
         {
             var revision = pin.KeyRevision;
             var sameRevision = matching.Where(x => string.Equals(x.Revision, revision, StringComparison.Ordinal)).ToArray();
@@ -197,7 +201,7 @@ namespace OneStarMaker.Editor.Play
             if (entry == null && PinNamesUnitRevision(cacheRoot, declaration.Name, revision, pin.KeyManifestSha256))
             {
                 var unit = TryUnitCandidate(store, cacheRoot, revision, pin.KeyManifestSha256, "pin", declaration, target, firstSceneOf, settings, false,
-                    out var unitProblem);
+                    launch, out var unitProblem);
                 if (unit == null)
                     return new PlayEntryCandidateSelection(null, pin.Describe() + " " + revision + " (units): " + unitProblem, Array.Empty<string>());
                 var unitWarnings = problems.Select(x => "Skipped while selecting content: " + x).ToList();
@@ -208,7 +212,7 @@ namespace OneStarMaker.Editor.Play
                 return new PlayEntryCandidateSelection(null, pin.Describe() + (sameRevision.Length == 0
                     ? " It is not installed."
                     : " It is installed with a different manifest digest."), Array.Empty<string>());
-            var values = TryValidate(store, entry, declaration, target, firstSceneOf, settings?.Host, out var problem, out var install);
+            var values = TryValidate(store, entry, declaration, target, firstSceneOf, settings?.Host, launch, out var problem, out var install);
             if (values == null)
                 return new PlayEntryCandidateSelection(null, pin.Describe() + " " + entry.Revision + ": " + problem, Array.Empty<string>());
             // 「最新を使う」の Warning（HasMultiple）は pin の候補に当たらないので立てず、他の revision を使わないことを示す。
@@ -239,15 +243,21 @@ namespace OneStarMaker.Editor.Play
         }
 
         private static IReadOnlyList<KeyValuePair<string, string>>? TryValidate(ContentCacheStore store, ContentCacheEntry entry,
-            BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf, PlayEntryHost? host, out string problem,
-            out ContentInstallResult? install)
+            BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf, PlayEntryHost? host,
+            BuildPurposeDeclaration? launch, out string problem, out ContentInstallResult? install)
         {
             install = Validate(store, entry, declaration, target, out problem, out var recorded);
             if (install == null) return null;
-            return PurposeLaunchSettings.DirectoryPlay(install.RevisionRoot, install.ManifestSha256, install.Revision,
-                recorded!.representation, recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)),
-                firstSceneOf(declaration.Name), host);
+            var (representation, defaults) = LaunchValues(recorded!, launch);
+            return PurposeLaunchSettings.DirectoryPlay(install.RevisionRoot, install.ManifestSha256, install.Revision, representation, defaults,
+                firstSceneOf((launch ?? declaration).Name), host);
         }
+
+        // 起動の表現と runtime 既定値。別の利用目的（launch）があればその値、無ければ manifest に記録した値。
+        private static (string Representation, IEnumerable<KeyValuePair<string, string>> Defaults) LaunchValues(ContentManifestDeclaration recorded,
+            BuildPurposeDeclaration? launch) => launch != null
+            ? (launch.Representation.Primary, launch.RuntimeDefaults)
+            : (recorded.representation, recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)));
 
         /// <summary>
         /// install の検証（<c>ValidateInstalled</c>）と、manifest に記録した宣言の照合。Editor の Play の候補と、Player の base の決定が

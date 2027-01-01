@@ -53,6 +53,7 @@ namespace OneStarMaker.Editor.Play
             rows.Add(new(nameof(view.Record), nameof(view.Record.PressedAt), "Play pressed at", view.Record.PressedAt, summary: true));
             rows.Add(new(nameof(view.Record), nameof(view.Record.Route), "Route", view.Record.Route, summary: true));
             rows.Add(new(nameof(view.Record), nameof(view.Record.RunPurpose), "Run Purpose", view.Record.RunPurpose, summary: true));
+            rows.Add(new(nameof(view.Record), nameof(view.Record.Supply), "Shared build", view.Record.Supply, summary: false));
             rows.Add(new(nameof(view.Record), nameof(view.Record.SelectionOrigin), "Selection Origin", view.Record.SelectionOrigin, summary: false));
             rows.Add(new(nameof(view.Record), nameof(view.Record.EffectiveMode), "Effective Mode", view.Record.EffectiveMode, summary: false));
             rows.Add(new(nameof(view.Record), nameof(view.Record.PlanAction), "Plan action", view.Record.PlanAction, summary: false));
