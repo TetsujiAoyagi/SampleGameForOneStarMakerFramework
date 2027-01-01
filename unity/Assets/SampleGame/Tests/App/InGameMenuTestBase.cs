@@ -45,7 +45,7 @@ namespace OneStarMaker.Tests.SampleGame
             _rig?.Dispose();
             foreach (var view in _views.Values)
             {
-                if (view != null) UnityEngine.Object.DestroyImmediate(view);
+                if (view != null) DestroyView(view);
             }
 
             _views.Clear();
@@ -120,7 +120,7 @@ namespace OneStarMaker.Tests.SampleGame
                 },
                 UnitySceneUnloadAction = identity =>
                 {
-                    if (_views.Remove(identity, out var view)) UnityEngine.Object.DestroyImmediate(view);
+                    if (_views.Remove(identity, out var view)) DestroyView(view);
                     return UniTask.CompletedTask;
                 },
             };
@@ -134,8 +134,27 @@ namespace OneStarMaker.Tests.SampleGame
             Assert.That(uxml != null, Is.True, uxmlPath);
             var go = new GameObject(identity);
             _views[identity] = go;
-            go.AddComponent<T>().AssignVisualTreeAssetForEditor(uxml!);
+            var view = go.AddComponent<T>();
+            view.AssignVisualTreeAssetForEditor(uxml!);
+            if (view is ItemMenuView)
+            {
+                AssignRowTemplate(view, "_rowTemplate", "ItemMenu/ItemRow.uxml");
+                AssignRowTemplate(view, "_keyItemRowTemplate", "ItemMenu/KeyItemRow.uxml");
+            }
+
             return new[] { go };
+        }
+
+        private static void AssignRowTemplate(UIToolkitView view, string field, string uxmlPath)
+            => typeof(ItemMenuView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(view, AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuDirectory + uxmlPath));
+
+        // EditMode では OnDestroy が発火しない。購読と ViewModel の片付けも製品と同じに走らせる。
+        private static void DestroyView(GameObject go)
+        {
+            typeof(UIToolkitView).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(go.GetComponent<UIToolkitView>(), null);
+            UnityEngine.Object.DestroyImmediate(go);
         }
 
         private sealed class MenuSceneFactory : ISceneFactory
