@@ -5,10 +5,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（A3 凍結済み。Phase B の実装は 2027-01-02 に完了し、発見 C と独立レビューを待つ。工程 B の計画の revision 4 から切り出した）
+- status: `C`（A3 凍結済み。発見 C と独立レビューは 2027-01-02 に完了し、判定 C を待つ。工程 B の計画の revision 4 から切り出した）
 - branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない。B-2 の実装は、B-1 のマージの後に別の branch と PR で行う
 - implementation base commit: `263f5ee1`（計画が読んだ develop。2027-01-02 の着手の時も develop の先頭だったので、取り込みは無い）
-- implementation head commit: `20e7c4eed428cf43cdf9e627e4e6968186bf9060`（最初の実装は `ef471313`。外部実装レビュー 1・2 巡目の修正を含む）
+- implementation head commit: `dac975802d2e01eed4942b67a12f763d181703cc`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 3（`e88f25a158f6433ce7581cf3e65f82683f64a919`）。根拠: PR #422 の外部の計画レビュー 4 巡目に阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし b-1凍結しよ」と指示した。凍結版は対象 revision に、この記録と §2 の決定記録 1 件を足した物で、受け入れ条件は変えていない
 - 実装と保証範囲の固定: 2027-01-02、owner。外部実装レビュー 3 巡目の後、B-1 の追加実装をここで区切り、implementation head の実装と §2 の例外承認 3 件を、発見 C 以降の入力にすると決めた
 - risk: `high`（公開 API、file を消す経路）
@@ -18,9 +18,9 @@
 - harvest to: Architecture 18（利用者が選ぶ出力先）、`unity/Assets/README.md` と Architecture 27（test assembly の参照）
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー。実装と A1・A2 に関わっていない担当を充てる。次の作業は、implementation base から head までの差分を凍結条件に照らして読む事
-  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」と「外部実装レビュー」の各巡。§2 の「A3 後の例外承認」は受け入れ条件と一緒に読む。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
-  - 必要な権限: 読み取りだけ。判定必須の 1 run と patch P1〜P8 の run は、レビューが収束した後の判定 C が持つ（上限 30 分と、patch 1 本 5 分以内）
+  - 次の Phase・役割: 判定 C。実装・計画・レビューに関わっていない担当を充てる。次の作業は、§5 の判定必須の限定 run 1 回と、patch P1〜P8 の作成と run、凍結条件との照合
+  - 読む範囲: 本書の §0〜§8（§5.1 は不要）。§2 の「A3 後の例外承認」と「決定記録」は受け入れ条件と一緒に読む
+  - 必要な権限: Unity の起動（1 本ずつ）。上限は限定 run 30 分、patch 1 本 5 分
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
 
@@ -110,6 +110,9 @@ AC6 で変わる事が 1 つ在る。今は、build が異常終了して残っ�
   - 2027-01-02、owner（PR #422 の会話欄の方針決定と、主担当の会話での確認）: 規約・選択のどちらの出力先でも、**別の build の `work/<target>`・`work/<target>.units` 自身とその配下を出力先に指定しない事を、利用条件とする。** 実行中かどうかを問わない。選んだ出力先では拒むが、規約の出力先どうしでは自動で拒まれない場合が在り、成果物への混入や、次の Full での削除が起こりうる。I1 の保証に含めない。既存の保護の処理と test は維持し、通常の利用での誤削除・別の project の印・リンク先の保護は、引き続き判定の対象とする。この指定を前提にした指摘だけでは進行を止めない。保証の範囲の中でも再現する場合は、別に評価する。
 - 決定記録:
   - 決定 1（2027-01-01、主担当。凍結の時点で適用）: 単位の build では、AC2 (b)・AC3 (b) の検査を、**単位の loop に入る前に全ての単位の workspace へ**掛ける。今の `BuildContentUnits.Build` は単位ごとに掃除と build を続けて行うので、loop の中で検査すると、2 つ目の単位のリンクを見つける前に 1 つ目を消して build してしまい、「Unity を呼ばず、何も消さずに失敗する」を満たさない。受け入れ条件の読みを変えない、実装の位置の決定である。`BuildOutputRootTests` に `UnitsBuild_LinkOrMarkOnSecondUnit_BuildsNothing`（2 つ目の単位だけにリンクか別の印。1 つ目の既存の file が残り、adapter の build の呼び出しは全体で 0 回）を足し、判定必須に含める。外部の計画レビュー 4 巡目の非阻害の補足による。
+  - 決定 2（2027-01-02、進行役。判定 C の前に適用）: 印の file の名前を、§3 に書いた `osm-build-output.json` から `osm-build-output.mark` に替える。規約の出力先は印を持たないので、別の project はその `overlay` を出力先に選べる。`.json` だと、`contentSet` が `osm-build-output` の上書きの再利用の記録（`overlay/<contentSet>.json`）と同じ path になり、記録の置き換えが別の project の印を消す（I1・AC3 (a)）。印の検査を足す形は、自分の記録との見分けと 2 回目の検査が要り、それでも隙間が残るので採らなかった。受け入れ条件・印の中身・公開面は変えない。
+  - 決定 3（2027-01-02、進行役。読みの確定）: AC2 (a) と AC4 の「境界から下」は境界自身を含む。§3 が今までどおり通すとしたのは「境界より上の階層のリンク」だけで、`263f5ee1` の Full と `PreflightOutput` も境界自身のリンクを拒む。
+  - 決定 4（2027-01-02、進行役）: 2 つの project が同じ規約の出力先と `contentSet` を同時に使うと workspace を共有する、という独立レビューの指摘は不採用とする。AC4 と I2 が、規約の出力先を印なしで今までどおり通す事を求め、I1 が規約の場所で守るのは印の在る出力先だけである。`263f5ee1` と同じ挙動で、この変更が開けた道ではない。指摘した担当が、この決定を読んで阻害を取り下げた。
 - 本文へ転記した実装制約: Game → Framework。`UnityEditor` を Runtime に入れない。Unity 側の C# は `#nullable enable`、`record` を使わない。path は `tools/path-budget.json` に従う。製品の asmdef の参照を足さない。test で `Task.Delay` / `Thread.Sleep` を使わない。
 - 未決事項: なし
 
@@ -119,7 +122,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 
 | file | 責務と変更理由 | 所有・寿命 / 依存 / 公開面 | test の境界 |
 |---|---|---|---|
-| 新規 `Editor/Build/Content/BuildOutputRoot.cs`（0 → 約 130） | 選んだ出力先を使ってよいかの判定（読むだけ。出力先自身と上の階層の印も見る。別の project の印の検査は規約の出力先でも使う）と、印を置く操作（`FileMode.CreateNew` で作り、読み直して自分の印かを確かめる）。AC1・AC3 | 状態なし。印の file（`osm-build-output.json`。版と project の root の正規化した絶対 path）は出力先が所有する。internal | 一時 folder だけで検証できる |
+| 新規 `Editor/Build/Content/BuildOutputRoot.cs`（0 → 約 130） | 選んだ出力先を使ってよいかの判定（読むだけ。出力先自身と上の階層の印も見る。別の project の印の検査は規約の出力先でも使う）と、印を置く操作（`FileMode.CreateNew` で作り、読み直して自分の印かを確かめる）。AC1・AC3 | 状態なし。印の file（`osm-build-output.json`。決定 2 で `osm-build-output.mark` に替えた。版と project の root の正規化した絶対 path）は出力先が所有する。internal | 一時 folder だけで検証できる |
 | `Editor/Build/Content/BuildContentCoordinator.cs`（296 → 約 345） | `Build` の境界だけを「規約の 2 か所（今のまま）か、印の規則を通る folder」にする。拒む時の例外は今と同じ `ArgumentException`。既存の `CheckPathSegments` を、AC2 (a) の folder に最初の書き込みの前に当てる。`ClearWorkspace` の検査の部分（リンク、AC3 (b) の印）を消す操作から分け、mode に依らず Unity を呼ぶ前に通す。選んだ出力先では mode と単位を絞る。`PreflightOutput` は変えない。`TargetName` を公開にする | 変えない。公開: 既存の定数 1 つ | 既存の Full・リンクの test と同じ偽 adapter |
 | `Editor/Build/Content/BuildContentUnits.cs`（単位の build の 1 か所） | workspace の検査を、Full の時だけでなく、どの mode でも、単位の loop の前に全ての単位へ掛ける（AC2 (b)、決定記録の決定 1） | 変えない | 既存の `BuildContentUnitsTests` と同じ偽 adapter |
 | `Editor/Build/Content/ContentOverlayReuse.cs`（184 → 約 188） | 別名が既に在れば消し、`FileMode.CreateNew` で作る。消す所も今の失敗の扱いの中に置く（AC2 (c)） | 変えない | 既存の `ContentOverlayBuildAndReuseTests` |
@@ -278,3 +281,39 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
 ### 動作確認
 
 対象なし（§5 に、操作・実行時・目視条件の検証経路が無い）。
+
+### 発見 C の差し戻し
+
+- 修正: `dac975802d2e01eed4942b67a12f763d181703cc`（`9788b790` からの 1 commit）。製品の変更は印の名前の定数だけ（決定 2）。test は `OverlayBuild_RecordFolderOwnedByAnotherProject_LeavesItsMark` を足した。18 章に、リンクの検査が規約の場所自身を含む事と、印が見分けない組を書き、`PublishedOriginAcquireIntegrationTests` の古い comment を直した。
+- Unity の限定 run（`BuildOutputRootTests|ContentOverlayBuildAndReuseTests`）: 2 回。run 5 は採らなかった形（印の検査を足す）で 135 件が全て成功、2 分 10 秒。run 6 は今の形で 132 件が全て成功（`BuildOutputRootTests` 106、`ContentOverlayBuildAndReuseTests` 26）、55 秒。どちらも Ignore・Inconclusive 0、自然終了。実装の側の累計は 6 回、約 22 分。
+- `contract-audit` と `docs-audit` は error 0。担当: 計画と最初の実装に関わっていない Claude（Anthropic）の別 session。
+
+## 7. Phase C
+
+### 発見 C
+
+- 担当: 計画と実装に関わっていない Claude（Anthropic）の別 session。実装と同じ系列なので、共通の盲点がありうる。読んだ head は `9788b790aba138e5a7d0e7e7ea289b6e37127861`、修正の後は `dac975802d2e01eed4942b67a12f763d181703cc` までの差分。
+- 照合で、前の implementation head（`20e7c4ee`）から引き継ぐ commit までの差分に、HANDOFF の他に 18 章の 5 行が在ると分かった。code は同じだったので、対象を `9788b790` までの全差分にして読んだ。今の §0 の欄は、この 5 行も含む。
+
+| 指摘 | 分類と採否 |
+|---|---|
+| N1: 別の project の印が、`contentSet` `osm-build-output` の再利用の記録で置き換わる | 阻害として採用（I1・AC3 (a)）。決定 2 で修正 |
+| N2: 規約の場所自身がリンクの時の読みが書かれていない | 決定 3 で読みを確定し、18 章に書いた |
+| N3: 印は、別の PC の同じ絶対 path の project を区別しない | 非阻害。18 章に書いた |
+| N4: `work/<target>[.units]` の配置の知識が 3 か所に在り、ずれを見つける test が無い | 後続の入力。この配置を次に変えるスライスが受ける |
+| N5: 古い comment 1 件と、上位計画の古い記述 1 件 | comment は修正済み。上位計画は Phase D で直す |
+
+- P1〜P8 の言明は、全て名指しの test が赤になると code で読めた。P7 は、別名を消す行を外すだけでなく、既に在る file を開いて書く形にする（`CreateNew` を残すと言明と違う誤りになる）。
+- 修正差分の確認: N1 は解消し、新しい阻害の指摘は無い。新しい test は、印の名前を `.json` に戻すと赤になると読めた。P1〜P8 の読みは変わらない。非阻害の N6（18 章の「2 つの project が同時に使う組は見分けない」は、同時でない時にも当たる）は、Phase D の文書の反映で直す。
+
+## 8. Phase C'
+
+### 独立レビュー
+
+- 状態: 完了。担当: OpenAI の Codex（実装と別の系列）の新しい session。入力は、凍結した計画、所見を除いた実装の結果、owner の例外承認、完全な差分、head の source だけ。読んだ head は `9788b790aba138e5a7d0e7e7ea289b6e37127861`。
+- 阻害の指摘 1 件（規約の出力先どうしの同時使用）は決定 4 で不採用とし、担当が同意して取り下げた。
+- 非阻害: `AssetDatabase.DeleteAsset` の戻り値を見ないので、一時の folder の片付けの失敗が結果に出ない。`263f5ee1` から同じで、後続の入力とする。
+
+### 証拠の監査
+
+未実施。
