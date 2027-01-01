@@ -198,8 +198,8 @@ namespace OneStarMaker.Tests.Editor.Build
 
         [Test]
         public void Publish_ReportsTheFirstFailure(
-            [Values("preflight identity + outcome missing", "preflight identity + outcome empty", "outcome identity + Incremental",
-                "Incremental + overlay", "overlay + subset")] string pair,
+            [Values("preflight identity + outcome missing", "preflight identity + outcome empty", "preflight identity + outcome malformed",
+                "outcome identity + Incremental", "Incremental + overlay", "overlay + subset")] string pair,
             [Values(Single, Units)] string entry)
         {
             var result = Build(entry);
@@ -211,6 +211,9 @@ namespace OneStarMaker.Tests.Editor.Build
                     OtherPreflightIdentity(result); File.Delete(result.OutcomePath); expected = PreflightMismatch; break;
                 case "preflight identity + outcome empty":
                     OtherPreflightIdentity(result); File.WriteAllText(result.OutcomePath, ""); expected = PreflightMismatch; break;
+                // 空の outcome は読むだけでは失敗しない。outcome を先に読む実装は、構文の壊れた outcome の例外で preflight の不一致を隠す。
+                case "preflight identity + outcome malformed":
+                    OtherPreflightIdentity(result); File.WriteAllText(result.OutcomePath, MalformedJson); expected = PreflightMismatch; break;
                 case "outcome identity + Incremental":
                     OtherOutcomeIdentity(result); Incremental(result); expected = OutcomeMismatch; break;
                 case "Incremental + overlay":
