@@ -2,6 +2,7 @@
 
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using System.Xml.Linq;
 using AvalonDock;
 using AvalonDock.Layout;
@@ -17,6 +18,7 @@ public sealed class WindowsLayoutPreflightTests(DebugStudioStaFixture fixture, I
     {
         var deadline = TimeSpan.FromSeconds(30);
         byte[] original;
+        XDocument saved;
         await using (var initial = new DebugStudioWindowHarness(fixture.Host))
         {
             await initial.OpenAsync(autoListen: false);
@@ -35,10 +37,11 @@ public sealed class WindowsLayoutPreflightTests(DebugStudioStaFixture fixture, I
             await initial.CloseAsync();
             await initial.Closed.WaitAsync(deadline);
             Assert.Equal(1, initial.LayoutSaves);
-            original = await File.ReadAllBytesAsync(Path.Combine(initial.DirectoryPath, "layout.xml"));
+            var file = Path.Combine(initial.DirectoryPath, "layout.xml");
+            original = await File.ReadAllBytesAsync(file);
+            saved = XDocument.Parse(await File.ReadAllTextAsync(file, Encoding.UTF8));
         }
 
-        var saved = XDocument.Load(new MemoryStream(original));
         var savedTelemetry = Assert.Single(saved.Descendants(), element => (string?)element.Attribute("ContentId") == "telemetry");
         Assert.Equal("LayoutDocumentPane", savedTelemetry.Parent?.Name.LocalName);
 

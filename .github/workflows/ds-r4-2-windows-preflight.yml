@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -22,10 +22,12 @@ jobs:
       - name: Verify scope and show runtimes
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne '45a62876dfd1a331e9ad8769354d178cf77616c7') {
+          $baseline = '45a62876dfd1a331e9ad8769354d178cf77616c7'
+          git merge-base --is-ancestor $baseline HEAD
+          if ($LASTEXITCODE -ne 0) {
             throw 'Baseline commit differs.'
           }
-          $changes = @(git diff --name-only HEAD^ HEAD)
+          $changes = @(git diff --name-only $baseline HEAD)
           if ($changes.Count -ne 2 -or $changes -notcontains '.github/workflows/ds-r4-2-windows-preflight.yml' -or
               $changes -notcontains 'tools/DebugStudio/tests/DebugStudio.App.Tests/WindowsLayoutPreflightTests.cs') {
             throw 'Preflight contains changes beyond the runner and test.'
