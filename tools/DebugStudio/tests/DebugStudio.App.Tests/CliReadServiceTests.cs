@@ -5,6 +5,7 @@ using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Tests;
 

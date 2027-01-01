@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DebugStudio.Client\DebugStudio.Client.csproj" />
+    <ProjectReference Include="..\DebugStudio.Core\DebugStudio.Core.csproj" />
     <ProjectReference Include="..\DebugStudio.Export\DebugStudio.Export.csproj" />
     <ProjectReference Include="..\DebugStudio.Server\DebugStudio.Server\DebugStudio.Server.csproj" />
   </ItemGroup>

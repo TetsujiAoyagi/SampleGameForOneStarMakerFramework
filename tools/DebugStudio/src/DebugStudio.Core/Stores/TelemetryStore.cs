@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using DebugStudio.Contracts.Protocol;
 
-namespace DebugStudio.App.Core.Stores;
+namespace DebugStudio.Core.Stores;
 
 /// <summary>
 /// telemetry と service status の最新状態を session 単位で保持する store。
