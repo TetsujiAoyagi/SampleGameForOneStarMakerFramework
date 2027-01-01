@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs" Link="Linked/SceneState.cs" />
-    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/UpdateSystem/Layers/UpdateLayerIds.cs" Link="Linked/UpdateLayerIds.cs" />
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/UpdateSystem/Api/UpdateLayerIds.cs" Link="Linked/UpdateLayerIds.cs" />
     <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/InputSystem/InputControlMap.cs" Link="Linked/InputControlMap.cs" />
     <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/InputSystem/InputActionMapNames.cs" Link="Linked/InputActionMapNames.cs" />
     <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/InputSystem/InputActionValueKind.cs" Link="Linked/InputActionValueKind.cs" />
