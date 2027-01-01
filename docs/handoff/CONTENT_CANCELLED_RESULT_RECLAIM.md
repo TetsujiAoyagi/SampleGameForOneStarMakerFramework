@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C からの差し戻し 1 巡目の修正を完了。発見 C の確認待ち）
+- status: `C`（発見 C は 2 巡目で、未解決の阻害の指摘なし。次は判定 C）
 - branch: `claude/osm-refactor-r4-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は発見 C（2 巡目）。次の作業は、§7 の C-1 を指摘した観点で、修正差分（`886950912cd3eebcc06a3634b420593ae1ad6392` から implementation head までの `unity/` の差分。test の fixture 1 file だけ）を確かめ、C-1 が閉じるかを記録すること。GO の判定はしない。対応の内容は §6 の「差し戻し 1 巡目」に在る。読む範囲は §0〜§7。必要な権限は無い（読むだけ）。停止規則は §2。阻害の指摘が残れば B へ戻し、無ければ判定 C へ進む。判定 C は C-1 が閉じるまで始めない。判定 C に必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけで、§6 の T と H を使う。引き渡さないものは無い。進行役を置く時は、発見 C と判定 C を別々の文脈に分け（どちらも計画にも実装にも関わっていない文脈）、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
+- 引継ぎ票: 次は判定 C。次の作業は、§6 の T と H に §5 の起点 filter を 1 回ずつ、H に当てた patch 6 本に patch の filter を 1 回ずつ流し（計 8 回）、AC1〜AC9 を照合して GO / NO-GO を §7 に記録すること。patch の file は判定 C の担当が §5 の言明から書く。実装の担当の run は判定の証拠にしない。読む範囲は §0〜§8 のうち在る節（§8 は省略のため無い）。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。進行役を置く時は、判定 C を、計画・実装・発見 C に関わっていない新しい文脈に出し、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
 
 ## 1. 目的と対象外
 
@@ -355,6 +355,26 @@ patch は 6 本のままにする。足した検査は値を直接比べるも�
 - 判定必須のうち未実行: 判定 C の 8 回の全部。
 - 未確認事項: patch の読みは、§5 の言明を最小の変更で書いた場合のもので、実際の赤は判定 C の run で確かめる。別の thread からの取消が検査と重なる順は、§2 のとおりテストでは再現しない。
 - 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。計画・実装の担当と同じ系列なので、共通の盲点がありうる。外部実装レビューの所見の要約（§6）は、照合の前に読んでいる。
+
+### 発見 C（2 巡目）
+
+- 種別: 発見。GO の判定はしない。範囲は、C-1 の解消と修正差分だけ。
+- 対象: 1 巡目の head `886950912cd3eebcc06a3634b420593ae1ad6392` から implementation head `5fa0e366db7983f1beb08f1ffa5960d1f9576af5` までの、`docs/` を除く差分。`ContentDirectorySessionTests.Cancellation.cs` の `AsyncNativeFixture` だけ（追加 6 行、削除 2 行）。引き継いだ commit は `561d1d71446e49bebfc2b09002a3d7cca5e55089` で、head からの差分はこの HANDOFF だけ。
+- **C-1 は閉じた。**
+  - `Dispose` は、登録した session が閉じていなければ `CompletePlayStop` を呼ぶ。この口は生存数・処理・失敗した後始末を見ずに層を解除し、予約を返す。fake の `Unregister` は投げないので、次の `Register` は `RevisionBusy` にならない。
+  - この fixture を使うテストは、どれも fixture 1 つにつき登録が 1 回なので、覚える session を取り違えない。
+  - 閉じた session には何もしない。呼ぶのはテストの検査が全部終わった後なので、通るテストの結果も、解除の回数の検査も変わらない。
+  - 実装の担当が P1・P2・P6 と同じ誤りを入れた run の XML を読んだ。名指しのテストは全部 `Failed` で、message は §5 に書いた理由と合う（取消の後の生存数が 1、失敗した後始末が 0、回収の累計が 0）。`RevisionBusy` で落ちたテストは無い。判定の証拠ではない。
+- P3・P4・P5 の読みは 1 巡目から変わらない。修正は、誤りを入れる所から名指しのテストの検査までの経路に触れない。
+- AC9 のうち差分で見える所: T（`87dbc91f71f80d279a342ac1f202d0db5dd97817`）の製品の code は implementation base と同じ。T から H までの差分は HANDOFF と `ContentDirectorySession.cs` だけで、テストの file は無い。
+- 構造適合: 変わらない。足した field は test の private な fixture の中だけで、`Cancellation.cs` は 359 行。製品の code は 1 巡目の head と同じ。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: 新しい物は無い。
+- 実行したテストコマンドと `-Filter`: なし（Unity は使っていない）。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
+- 判定必須のうち未実行: 判定 C の 8 回の全部。
+- 未確認事項: P3・P4・P5 の実際の赤は、まだ誰も流していない。
+- 担当・モデル: 1 巡目と同じ担当（計画にも実装にも関わっていない）、Claude Opus 5.6（Anthropic）。
 
 ### 全回帰ゲート
 
