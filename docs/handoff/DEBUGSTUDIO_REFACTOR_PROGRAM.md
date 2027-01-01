@@ -5,7 +5,7 @@
 ## 0. この計画の扱い
 
 - type: program
-- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411)、DS-R1 の初回（TelemetryStore とスナップショット 2 型の Core への移設）は [PR #416](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416) で完了した。R1 の残りと後続は個別の計画と着手判断を要する。
+- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411)、DS-R1 の初回（TelemetryStore とスナップショット 2 型の Core への移設）は [PR #416](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416)、DS-R3（MVVM・共通 Style・ドック登録の値型の Wpf.Foundation への移設）は [PR #420](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420) で完了した。R1 の残りと後続は個別の計画と着手判断を要する。
 - branch: `develop` に保管。後続の作業ブランチは着手時に作る。
 - implementation base commit: 未固定（後続）。DS-R0 の照合に使った基準版は b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -15,7 +15,7 @@
 
 ## 1. 今、何が一緒に変わるか
 
-[ソリューション](../../tools/DebugStudio/DebugStudio.sln) には本体 8、テスト 6 のプロジェクトがある。WPF の実行ファイルは [App](../../tools/DebugStudio/src/DebugStudio.App/DebugStudio.App.csproj) だけ。通信、契約、出力、CLI と、Telemetry の保持（Core）は既に分かれている。残る問題は App の内部にある。
+[ソリューション](../../tools/DebugStudio/DebugStudio.sln) には本体 9、テスト 6 のプロジェクトがある。WPF の実行ファイルは [App](../../tools/DebugStudio/src/DebugStudio.App/DebugStudio.App.csproj) だけ。通信、契約、出力、CLI、Telemetry の保持（Core）、WPF の共通部品（Wpf.Foundation）は既に分かれている。残る問題は App の内部にある。
 
 | 変更したいこと | 現在たどる場所（App 配下） | そのまま移すと起きること |
 |---|---|---|
@@ -80,7 +80,7 @@ UI への引渡しで必要な値の写しを作り、表示が使う順序と�
 | DS-R0（完了） | 現況、禁止依存、最初の移動単位を照合し、ツール直下の現況案内を書く | 6 枠と非表示の呼出元、終了経路、反例を追え、最初の切り出し範囲を決められる | Cloud で静的確認 |
 | DS-R1（初回は完了） | 初回は TelemetryStore とスナップショット 2 型、対応テストとビルド配線を Core へ移した。残りは Store・モデル・検索、最後に通信の契約と振分けを別々に検討 | Core 単独で検査でき、受信・リセット・保持・保存を既存 App から同じインスタンスで使える | .NET と Windows 結合 |
 | DS-R2 | 保存ログをもう 1 箇所から使う時に、CLI の解釈だけ Analysis へ移す。R1 と独立 | 同じ入力で件数、未知・欠測、診断元、出力と終了コードが一致。利用先が無ければ保留 | .NET |
-| DS-R3 | 共通 MVVM と Style、登録の値型を Foundation に移す。[個別計画](DEBUGSTUDIO_REFACTOR_R3.md) | 個別機能と AvalonDock への参照がなく、既存のリソースを解決できる | Windows |
+| DS-R3（完了） | 共通 MVVM と Style、登録の値型を Foundation に移した | 個別機能と AvalonDock への参照がなく、既存のリソースを解決できる | Windows |
 | DS-R4 | 下記の 3 段階を順に個別計画で進める。通知と終了の変更は R3 と並行可能 | 旧 XML を 6 枠で復元し、7 枠の登録では旧配置を保って §3 の規則で追加枠を補う。通知隔離・終了・登録の検査が Shell の移設後も成立する | Windows |
 | DS-R5 | R1 のログ経路と R4 の出口を満たした後、LogViewer を最初に独立させる | 検索、選択、追尾、出力、再表示、終了を維持。Shell への特例が要れば R4 の設計へ戻す | Windows |
 | DS-R6 | R5 の手順で Telemetry、Inspection、Commands、Session を順次移す。各機能のデータ境界を先に用意し、定期的な期限判定を App の寿命に結び直す | 1 機能ごとに単独で戻せる。GUI と CLI の期限と遅延応答、Commands の表示登録がなくても進む定期処理を照合し、手動接続と自動待受、CLI 読取り、終了を通す | Windows |
@@ -129,4 +129,7 @@ Windows で送信開始と Close、送信中の取消し、Log / Telemetry を�
 | DS-R1 の残り | 最初に見つけた 2 file のほかにも、Store を直接使うテストと、組み立てて使う結合テストがあった | 移すテストは `tests` 全体を検索して選び、移設前後のテスト名を全件で照合する。同じ差分で Windows CI の期待 TRX 本数と成功件数の下限を、CI の全件成功数に合わせる |
 | DS-R2 | #409 は `DebugStudio.Cli/Offline` に `AssetRetentionSnapshotReader`、`SceneRetentionReport` と `telemetry --scene-retention` を加えた。App と Client は変えていない。[保存ログの診断計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/055f721b3f45a3c666253b344f6427ef220e05fe/docs/handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) は、同じ場所に診断を順に足す候補を持ち、共通の判定基盤を先に作らない | 移設する対象と順序を、その時点の診断計画と照合する。現況案内の CLI の説明も統合先に合わせる |
 | DS-R4 | ステータスバーのドック枠数は Session VM ではなく `Shell.Inventory.Count` から出る | §3 の 3 を具体化する時に、枠数は Shell の一覧、接続・セッション情報は Session VM と、提供元を分ける |
+| DS-R4 以降 | `Application` は 1 プロセスに 1 つしか作れない。製品の `App` を生成するテストは `ShellCompositionTests` の 1 件だけで、終了した `App` が同じ testhost に残る。2 件目の `new App()` は例外になる | `App` を使うテストを足す前に、`App` と STA の起動を共有する形を決める |
+| DS-R4 | DS-R3 は既存の XML 復元経路の差分が `using` だけであることを照合した。保存済み XML から live VM への実際の再接続は実行していない | §3 の互換性の検査で、旧 6 枠と 7 枠の登録の両方について再接続を実行して確かめる |
+| DS-R5・R6 | `AppResourceAssertions` は、`App.xaml` の辞書 2 枚の URI・順序と 6 枠のテンプレートを固定で照合する | 機能別の辞書やテンプレートを移す時は、この期待値の更新を責務マップに入れる |
 | DS-R4 | `TelemetryStore.Changed` の購読先が例外を出すと、Router の受信イベントまで進まず、その記録は自動保存に届かない。Core への移設では変えていない | §3「表示向け通知の隔離」の検査に、Telemetry の表示側の例外と自動保存を含める |
