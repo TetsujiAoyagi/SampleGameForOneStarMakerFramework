@@ -80,7 +80,7 @@
 
 - **今と変わるのはこの 1 点だけである。** 今の code は `A` の Scene を返す。上位計画の「有効な同じ directory 登録で読み込んだ Scene に限る」を満たすために変える。上位計画 §6 の 4（結果に差があれば止める）は、この 1 点には当てず、ほかの差には当てる。
 
-**AC3（N1）別の表現、Addressables の Scene、預かった Scene を返さない。** 既存のテストが見る。Addressables の例は、directory の Scene を unload した後に同じ identity で入った Scene である。
+**AC3（N1）別の表現、Addressables の Scene、預かった Scene を返さない。** 既存のテストが見る。Addressables の例は、directory の Scene を unload した後に同じ identity で入った Scene である。表現は大文字と小文字を区別する。`S`/`Full` を読んだ後の `S`/`full` を拒む（新規のテスト）。
 
 **AC4（N2・S1）前の登録の後始末の後も、今の登録の Scene を再利用する。** 次の 4 つの順のそれぞれで、`B` で読んだ `S` をもう一度同じ表現で要求すると、`B` のロードの回数は増えず、行の Scene も変わらない。
 
@@ -93,6 +93,7 @@
 
 **AC5（S2）unload の後は、新しく読んだ物で決まる。**
 
+- 同じ登録で `S`/`Full` を読み、`UnloadSceneAsync` した後に、`ReleaseScene` を呼ばずに同じ `S`/`Full` を要求すると、新しく読む。ロードの回数は 1 から 2 になり、行には 2 回目の Scene が入る。その次の `S`/`Full` は再利用し、回数は 2 のままである。
 - 同じ登録で `S`/`Full` を読み、`UnloadSceneAsync` した後に `S`/`Whitebox` を要求すると、新しく読む。その後は `Whitebox` を再利用し、`Full` を拒む。`ReleaseScene` を呼んでから要求しても同じである。
 - AC1 の後に `S` を `UnloadSceneAsync` と `ReleaseScene` で片付けると、`B` への `S`/`Full` は `B` から読み、2 回目は再利用する。
 
@@ -100,6 +101,7 @@
 
 - `_contentSceneRepresentations` と `FindContentSceneRepresentationForTests` が無く、代わりの辞書も無い。
 - `AssetRegistry.LoadedScene` の、読んだ登録と表現は constructor だけが決める。書く値は、ロードを始めた時に掴んだ登録で、完了した時に据わっている登録ではない。
+- 表現の比較は、今と同じ `StringComparison.Ordinal` である。
 - `UninstallContentDirectoryIfCurrent` は、今の登録かを確かめて外すだけである。台帳に触れない。
 - Addressables と預かった Scene の行は、今の `AddScene(identity, backend)` が作る。directory の Scene の行だけを、新しい口が作る。
 - directory の token の検査、`ThrowIfSceneLoadExpired` と `IsSceneLoadCurrent` の位置、gate、観測の通知、例外の文は変わらない。
@@ -138,7 +140,7 @@
 |---|---|---|---|
 | `R/Internal/AssetRegistry.cs` | 読み込み済みの Scene の唯一の台帳。directory の Scene の行に、読んだ登録と表現を足す | 行の寿命は今と同じ。同じ folder の `IContentDirectoryBackend` を参照する（比べるだけで、呼ばない） | 270 → 295 |
 | `R/AssetManagement.ContentDirectory.cs` | directory の登録と Content の入口。再利用の条件を行に聞き、辞書・掃除・テスト用の口を消す | 登録を持つのは今と同じ。再利用を拒む例外はここが作る | 281 → 275 |
-| `T/Editor/Build/ContentDirectorySessionTests.SceneReuse.cs`（新規、`.meta` を含む） | AC1・AC2・AC5 | 同じ partial class の `LifetimeDirectory` と `FakeScene` を使う。既存の Lifetime は停止と完了の順を見るので、再利用の条件は分ける | 0 → 150 |
+| `T/Editor/Build/ContentDirectorySessionTests.SceneReuse.cs`（新規、`.meta` を含む） | AC1・AC2・AC5 と、AC3 の大文字と小文字 | 同じ partial class の `LifetimeDirectory` と `FakeScene` を使う。既存の Lifetime は停止と完了の順を見るので、再利用の条件は分ける | 0 → 180 |
 | `T/Editor/Build/ContentDirectorySessionTests.Lifetime.cs` | AC4。表現の記録を覗く代わりに、もう一度要求して確かめる | 同上 | 447 → 450 |
 | `T/ContentResolution/ContentRequestLoaderTests.cs` | 「表現の記録」を別に持つ前提のコメント 2 か所を直す。検査は変えない | — | 450 → 450 |
 | `unity/Assets/Docs/Architecture/13-resource-system.md` | 「Shutdown をまたぐロード」の「表現記録」2 か所と、「record は新しく読んだか再利用かを言わない」の箇条を、行の事実に直す。後者は、再利用の条件に「今の登録が」を足し、最後の文（台帳の token の Scene は今の session が読んだ物だけ）を「close の後は」に限る | — | 3 段落 |
@@ -186,9 +188,9 @@ Phase A へ戻す条件:
 |---|---|---|
 | AC1 | `D.SceneLeftByARemovedDirectory_IsNotReusedByTheNext`（新規） | 登録を見ずに表現だけで比べる。拒まずに読み直し、残った Scene を台帳から落とす |
 | AC2 | `D.SceneFinishedAfterItsDirectoryIsRemoved_IsNotReusedByTheNext`（新規） | 登録を外す時に行を掃除するだけにする。完了した時に据わっている登録を書く |
-| AC3 | `D.SceneIdentity_CannotAliasAnotherRepresentation`、`ContentRequestLoaderTests.AddressablesSceneWithSameIdentity_AfterDirectorySceneUnload_IsNotReturnedWithADirectoryRecord`、`AdoptedSceneTests.ReservedIdentity_IsRejectedByTheContentEntry_WithOrWithoutAnAdoptedScene` | 表現を比べない（1 つ目）。directory の Scene でない行を通す（2 つ目）。予約の検査を落とす（3 つ目） |
+| AC3 | `D.SceneIdentity_CannotAliasAnotherRepresentation`、`D.SceneRepresentation_IsComparedCaseSensitively`（新規）、`ContentRequestLoaderTests.AddressablesSceneWithSameIdentity_AfterDirectorySceneUnload_IsNotReturnedWithADirectoryRecord`、`AdoptedSceneTests.ReservedIdentity_IsRejectedByTheContentEntry_WithOrWithoutAnAdoptedScene` | 表現を比べない（1 つ目）。大文字と小文字を区別しない（2 つ目）。directory の Scene でない行を通す（3 つ目）。予約の検査を落とす（4 つ目） |
 | AC4 | `D.StaleContentDrainKeepsReinstalledDirectory`、`D.StaleContentCloseKeepsReplacementRegistration`、`D.ReentrantPlayStopKeepsReplacementRegistration`、`D.StaleContentUnloadKeepsReplacementScene`、`ContentRequestLoaderTests.DirectorySceneStillLoaded_IsReusedForTheSameRepresentation` | 前の登録の後始末で、全部の行の記録を消す。今の登録かを確かめずに外す |
-| AC5 | `D.UnloadedScene_IsReadAgain_AndReusedByItsNewSource`（新規。`ReleaseScene` の有無と、AC1 の後の片付け） | 表現を最初の 1 回だけ書く。unload 済みの行を再利用する |
+| AC5 | `D.UnloadedScene_IsReadAgain_AndReusedByItsNewSource`（新規。同じ表現、別の表現での `ReleaseScene` の有無、AC1 の後の片付け） | 登録と表現が一致すれば、unload 済みかを見ずに返す（同じ表現の場合だけが見つける）。表現を最初の 1 回だけ書く |
 | AC6 | 差分のレビュー、`contract-audit`、`docs-audit` | 記録を 2 か所に残す |
 | AC7 | T と H の XML の照合と、T から H までのテストの差分が空である事 | 期待値を新しい挙動に合わせる |
 
@@ -227,4 +229,11 @@ Phase A へ戻す条件:
 
 - A3 統合担当: 主担当。目的と利用者の文は変えていないので、目的レビューのやり直しは要らない。
 - 構造の再レビューはしない。反映は条件の文言と手順の明確化で、設計、所有者、寿命、公開面は変わっていない。修正した版は外部計画レビューが読む。
-- 外部計画レビュー: 未実施
+- **外部計画レビュー 1 巡目**（[PR #427](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/427#pullrequestreview-6581518809)、読んだ head は `43a55c98c0fc4cc31364d1202f3ce0427f7a9be2`）: 阻害の指摘は無い。設計と `risk: normal` は妥当。提案 2 件は code で確かめて採用し、revision 2 に反映した。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| unload 済みかを見ずに返す誤りが、同じ表現で読み直す例が無いので全部のテストを通る | 採用 | AC5 の 1 つ目の例とテスト |
+| 表現の比較を大文字と小文字を区別しない物に変えても、テストが見つけない | 採用 | AC3、AC6 |
+
+- 2 件とも今の code で通る例の追加で、設計、T で落ちるのが AC2 の 1 件だけという予想、所要の見込みは変わらない。1 巡目に阻害の指摘が無いので、2 巡目と A2 の再レビューは行わない。
