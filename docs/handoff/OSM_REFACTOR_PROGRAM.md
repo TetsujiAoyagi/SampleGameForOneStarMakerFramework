@@ -1,6 +1,6 @@
 # OSM のリファクタ計画
 
-**R1（Content の公開判定の共通化、§2）と R2（Scene 定義の読み取りの分離、§3）は完了した。** 次の候補は、§4 の先行作業の状態を確かめてから選ぶ。
+**R1（Content の公開判定の共通化、§2）と R2（Scene 定義の読み取りの分離、§3）は完了した。** いまは Scene の表現の管理（R3、§4）を計画している。
 
 ## 0. 状態と引継ぎ
 
@@ -12,7 +12,7 @@
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 個別の判断とテストは着手時の HANDOFF へ。実装で確かめた契約は Architecture [04 起動](../../unity/Assets/Docs/Architecture/04-app-startup.md)・[05 Scene](../../unity/Assets/Docs/Architecture/05-scene.md)・[13 資源](../../unity/Assets/Docs/Architecture/13-resource-system.md)・[18 ビルド](../../unity/Assets/Docs/Architecture/18-asset-description.md) の該当箇所へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
 - R1 は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した（2027-01-01）。R2 は [PR #424](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/424) で完了した（2027-01-01）。
-- 次の担当は Phase A の計画担当。§4 の先行作業の状態を確かめて次の候補を選び、最新の `develop` で現況を照合してから個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- R3 の個別計画は [CONTENT_SCENE_ROW_SOURCE.md](CONTENT_SCENE_ROW_SOURCE.md)（2027-01-01 に作成。状態は同書 §0）。次の担当と作業は同書に従う。R3 の後は、R4 の現況を最新の `develop` で照合してから個別の A1 を作る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 優先度と範囲
 
@@ -69,6 +69,8 @@
 [Content Directory 経路](../../unity/Assets/OneStarMaker/Scripts/Runtime/AssetManagement/AssetManagement.ContentDirectory.cs) は、Scene の台帳と別の辞書に representation を記録する。unload 後も辞書に値が残り得るため、現状は token の種類も確認して誤った再利用を防いでいる。既知の誤返却とは扱わない。
 
 [AssetRegistry.LoadedScene](../../unity/Assets/OneStarMaker/Scripts/Runtime/AssetManagement/Internal/AssetRegistry.cs) に任意の表現を持たせる案。既存の token と世代の検査は残す。再利用できるのは、有効な同じ directory 登録で読み込んだ同じ identity・同じ表現の Scene に限る。差し替え・解放に加え、`UninstallContentDirectoryIfCurrent` が現登録を外した時にも、その登録の表現を失効させる。
+
+**個別計画で変えた事（2027-01-01）。** [個別計画](CONTENT_SCENE_ROW_SOURCE.md) は、行に表現だけでなく、読んだ登録も書く。登録を外す時に表現を失効させるだけでは、外した後に届いたロードの完了を防げず、今の code は前の登録の Scene を次の登録へ返す（製品の呼び出し順では起きない）。この 1 点は、上の再利用の条件を満たすために結果を変える。§6 の 4 の停止は、ほかの差に当てる。
 
 - **追加する最低条件**　directory A で S/Full を読み込み、`ReleaseAll` を挟まず `CompleteContentDirectoryPlayStop` で A の登録だけを外す。未 unload の行を残して B を登録し、`LoadContentSceneAsync` で S/Full を再要求する。結果は `EntryAmbiguous`、B の load は 0 回。A の Scene を `AlreadyLoaded` で返さない。通常の終了は先に `ReleaseAll` を呼ぶため、これは登録解除の境界を確かめるためのケースである。
 - [ContentRequestLoaderTests](../../unity/Assets/OneStarMaker/Tests/ContentResolution/ContentRequestLoaderTests.cs) と [Lifetime](../../unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Lifetime.cs) を起点に、同じ登録での再利用、別表現や同じ identity の Addressables の拒否、古い登録の解除・unload・遅い完了が新登録を失効させないことも照合する。[#358](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/358) のハンドルや割当削減は含めない。
