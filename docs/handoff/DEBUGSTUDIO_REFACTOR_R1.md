@@ -3,20 +3,20 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A。revision 3、A3 統合案。外部計画レビュー第 1 巡を反映、修正差分の確認と凍結前。
+- status: Phase A 完了。A3 revision 4、凍結済み。Phase B 着手待ち。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2027-01-01（JST）、owner（依頼者）が第 2 巡のコメント対応後の凍結を指示した（会話の「そのあと凍結しよ」）。対象は revision 4。レビュー済み revision 3 の AC1〜AC6 を維持し、§5.3 の扱いを反映した。
 - risk: high（App から新しい assembly への参照と共有型の配置を変える）
 - owner: root（依頼者）
 - created: 2027-01-01（JST）
 - expires: 2027-03-31 または置換時に再評価
 - harvest to: [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 と [DebugStudio の現況案内](../../tools/DebugStudio/README.md)
-- Phase A snapshot: 未生成。固定する計画本文は Git 上の承認版を用いる。別添の機械向け期待値・照合スクリプトは該当なし。
+- Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。判定・監査は対応済み Windows の担当に引き継ぎ、実行ログと TRX は既存 Artifact Storage のローカル固定と取得案内を用いる。
 - Workflow task `ds-r1`: Cloud Linux の開始入口が `store-root-unavailable` を返した。対応済み Windows の担当が通常の開始を成立させてから Evidence を扱う。
-- 引継ぎ票: 次は外部計画レビューで第 1 巡の修正差分を確認する。判定担当と対応済み Windows での証拠の保存・取得経路を確認し、owner の凍結承認、担当、引継ぎ commit が揃った後に B へ渡す。
+- 引継ぎ票: 次は DS-R1 初回の Phase B。対応済み Windows のローカル担当が新しいセッションで入り、起動指示と PR #416 の引継ぎ commit、手元の clean HEAD、§0 の凍結記録を照合する。Workflow task を通常の入口で開始し、§3〜§5 に従って 3 型の移設と検査・参照配線を実装する。版の不一致、§3 に無い公開型・参照・寿命、AC の変更が必要なら停止し、Phase A へ戻す。対象操作はローカルの .NET ビルドとテスト、通常の証拠保存。Unity の起動や実サービスへの接続は不要。
 
 ## 1. 目的と対象外
 
@@ -97,7 +97,7 @@
 | AC4 | `DebugStudio.App.Tests.TelemetrySessionIntegrationTests.ConnectResetsBeforeTransportCanDeliverNewData`、`FailedConnectLeavesBothKindsReset`。実 App 配線の差分照合も必須 |
 | AC5 | `DebugStudio.App.Tests.Features.Telemetry.TelemetryWindowViewModelTests`、`DebugStudio.App.Tests.Services.TelemetryExportServiceTests`、`DebugStudio.App.Tests.Services.ElasticTelemetryPushServiceTests`、`DebugStudio.App.Tests.TelemetryPersistenceServiceTests`、`DebugStudio.App.Tests.FrameTelemetryExportTests`、`DebugStudio.App.Tests.AssetRetentionExportTests`、`DebugStudio.App.Tests.CorrelationExportMapperTests`。`ServerInversionVerticalSliceTests` 等の Store を組み立てる結合テストも App.Tests 全件に含む。App の製品差分は import と参照配線だけであること、Router が受信 envelope を発行し保存がそのイベントを購読することを基準版と照合する |
 
-- 実行手順: 別セッションの判定 C 担当が対応済み Windows 1 台で実行する。固定 base と候補 head の clean checkout の `tools/DebugStudio` を起点とし、`dotnet --version` と `dotnet --list-runtimes` を保存する。両版で同じ SDK を使い、ターゲットと実行は .NET 8（Core.Tests は `net8.0`、App.Tests は `net8.0-windows` と Windows Desktop Runtime 8）。`$resultsDir` は候補 head の実行専用に用意する空ディレクトリの絶対パス。App.Tests はフェイクと一時ディレクトリを使う。各コマンドの終了コードを記録し、失敗した時点で止める。
+- 実行手順: 別セッションの判定 C 担当が対応済み Windows 1 台で実行する。固定 base と候補 head の clean checkout の `tools/DebugStudio` を起点とし、`dotnet --version` と `dotnet --list-runtimes` を保存する。両版で同じ SDK を使い、ターゲットと実行は .NET 8（Core.Tests は `net8.0`、App.Tests は `net8.0-windows` と Windows Desktop Runtime 8）。`$resultsDir` は候補 head の実行専用に用意する空ディレクトリの絶対パス。App.Tests はフェイクと一時ディレクトリを使う。各コマンドの終了コードを記録し、非ゼロ終了時は止めて結果を判定する。
 
 基準版で実行する。
 
@@ -113,7 +113,9 @@ dotnet test tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj -c Releas
 dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release --blame-hang-timeout 120s --blame-hang-dump-type none --logger 'trx;LogFileName=app.trx' --results-directory $resultsDir
 ```
 
-- 実行経路: 固定 base の Windows CI で既存 solution test の実行を確認した。第 1 巡の外部レビューでは Windows の試作で 3 型の移設後に全 solution と Linux 用 filter のビルド、および Core.Tests / App.Tests の実行まで確認した。試作は経路の参考とし、正式な証拠は判定担当が候補 head で取る。Linux 上での動作はこのスライスの判定範囲外。対応済み Windows の担当と同一 PC での Artifact Storage の stage / fetch 可否は凍結前に確認する。試作では stage / fetch は未確認。
+- App.Tests の終了時ハング: 同じ実行の TRX が重複なく期待する全ケースを収録し、全件 `Passed` で、生ログから非ゼロ終了の原因が既知の testhost の全件完了後の終了ハングだけだと確認できる場合は、終了コード・TRX・生ログを保全し、その実行が示す AC の条件を成立と扱う。ケース結果の欠落や終了原因の不明は判定未完了。ケース自体が受け入れ条件に違反して失敗した場合は NO-GO。 [Windows CI の終了ハングの扱い](../../.github/workflows/debugstudio.yml)
+- 実行経路: Windows CI で基準版の solution test が完走した。外部レビューの Windows 試作では 3 型の移設後に全 solution と Linux 用 filter をビルドでき、Core.Tests / App.Tests を実行できた。第 2 巡で基準版の discovery と試作の App.Tests TRX の名前照合も確認した。試作は経路の確認として使い、正式な証拠は候補 head で取る。Linux 上での動作はこのスライスの判定範囲外。
+- Windows の証拠経路: 対応済み Windows のローカル担当を判定 C の実行役とし、同一 PC・同一ユーザーの、判定と実装に関与していない別セッションを C' の監査役とする。両役とも既存の非公開引継ぎ先を使う。同一 PC の Artifact Storage で別担当が取得・閲覧できることは DS-R0 の判定 C と、直近の X6a の別セッションによる監査で確認されている。今回もその既存経路を使い、DS-R1 の正式な evidence は C/C' の受け渡し時に stage / fetch・閲覧を確認する。DS-R1 の task 開始と evidence の生成・取得はまだ行っていない。経路や担当が確保できない場合は証拠の受け渡しを未完了とし、判定・監査の完了扱いにしない。 [DS-R0 の判定・引継ぎ記録](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/94df33a0011b69a58374a6694f3a518fafd569c9/docs/handoff/DEBUGSTUDIO_REFACTOR_R0.md#7-phase-c) [X6a の引継ぎ記録](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69ed399f857bc8af704f95068fd10f283eb754b2/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)
 - offline .NET の証拠: AC1〜AC6 の実行証拠は判定担当の Windows の手元が必須。CI の全 solution のログは B が設定値の根拠を確認するために使う。判定の対象 Git SHA、OS・SDK・ランタイム一覧、コマンド、基準版のテスト一覧、Core.Tests の `runtimeconfig.json` / `deps.json`、TRX、生ログを判定 bundle に記録する。対応済み Windows で stage し、別セッションで fetch・閲覧する。監査用の案内では所見を除く。
 - 実行費用: 判定 C は Windows で filter の build、基準版 App.Tests の一覧、候補 head の Core.Tests と App.Tests の全件を各 1 回。計画上限は順に 10 分、10 分、5 分、10 分で、初回総見込み 35 分。§4 の条件で B が手元の全 solution を実行する場合は追加で 1 回・上限 20 分を見込み、合計の上限は 55 分。実測で上限が上がる場合は実行前に工程の規則を適用する。実機・目視条件、人間の観察、高コスト証拠、判定 C の照合スクリプト、誤った実装の patch はなし。全回帰ゲートは流さない。Unity テストは対象外。
 - 機械検査: `git diff --check`、`pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506`。Core のテスト用 package の版は既存 .NET テストに合わせる。
@@ -143,7 +145,13 @@ dotnet test tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj -c Release 
 
 - 基準版の Windows CI のジョブログで、5 プロジェクトの合計 626 件、失敗・skip 0 件を確認した。 [基準版 Windows CI のテスト job](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53050713156/job/164272139438)
 - 目的・利用者・3 型の配置と代替構成の比較は同じ。AC1・AC4・AC6 と実行経路は、アーキテクチャ担当の Codex（OpenAI GPT-6）が同じ固定 base と他所見を省いた revision 3 copy（SHA-256 `3eade13b4e01040bdbd36fb0a73dba99d433ac502ac14cf2fdb8a5d9a006fb13`）で限定再確認した。CI の件数と判定証拠の区別への指摘を §4・§5 に反映し、再確認 copy（SHA-256 `8164fc96762733dd7464802b40058212d2827621aa0833edba1d97e6ee216382`）で解消を確認した。Windows 担当と stage / fetch の可否確認は凍結前に残る。
-- 外部計画レビューの修正差分の確認と owner の凍結判断は未記録。
+
+### 5.3 外部計画レビュー第 2 巡と採否
+
+- レビュー対象は revision 3 の `62ff38a666a4aea713e8f2ff735c1c72b297314c`。第 1 巡の 5 件はすべて解消。修正差分に新しい阻害指摘はなく、外部計画レビューの終了条件が成立した。 [第 2 巡レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416#pullrequestreview-6580101566)
+- 終了時ハングの補足は採用。全ケースの照合を維持し、既知の終了時ハングだけが確認された場合の証拠の読み方を §5 に明記した。テスト中の失敗や不完全な TRX には適用しない。 [レビュー補足](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416#discussion_r5113783403)
+- Windows の実行・保存経路は、レビューの試作と DS-R0 / X6a の実績に基づき、対応済み Windows の既存経路を §5 に指定した。`develop` の `a44d0149cac56570de47b16a6d55c7b92774060f` までの変更は Unity のビルド独立化で、DebugStudio の製品・テスト・CI と Workflow / Artifacts の入力に差分がないため、レビュー済みの実装 base を使う。
+- アーキテクチャ担当の Codex（OpenAI GPT-6）が、同じ固定 base と他所見を除いた revision 4 copy（SHA-256 `b124e77f436a7ec792cb1d8bda103b8a1609123170f73f16e6a16ecd76b9659c`）で、終了時ハングの証拠条件と Windows の取得経路を限定再確認した。凍結を止める指摘はなかった。目的・利用者・AC1〜AC6 の本文に差分がないため、目的レビューと代替構成レビューの再実施は不要とした。
 
 ## 6. Phase B と動作確認
 
