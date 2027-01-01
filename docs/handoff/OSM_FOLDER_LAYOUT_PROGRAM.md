@@ -4,14 +4,14 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `program` / status: `A0` revision 2。revision 1 は 2026-12-31 に owner が全体計画として採用・凍結した。revision 2 は 2027-01-01 の owner の方針（F1〜F3 をまとめる、F4 は BuildSystem の計画を待つ）を反映した案で、F1〜F3 の個別計画と一緒に凍結の確認を受ける。
+- type: `program` / status: `A0` revision 2。revision 1 は 2026-12-31 に owner が全体計画として採用・凍結した。revision 2 は 2027-01-01 の owner の方針（F1〜F3 をまとめる、F4 は BuildSystem の計画を待つ）を反映した版で、同じ日に F1〜F3 の個別計画と一緒に owner が凍結した（PR #418）。
 - PR #406 の計画レビューで受けた 5 件を反映し、`1a8d92df` で未解決の指摘がないことを確認した。各スライスの受け入れ条件は個別の A3 で凍結する。
 - branch: `codex/osm-folder-plan` / owner: root / risk: normal（文書）。実装のリスクは各スライスで判定する。
 - implementation base commit: `9fee36b1414902e6c3f7938e3dd4804e21183139`
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 実施後の配置規則は [Architecture 27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md)、依存図は [Assets README](../../unity/Assets/README.md)。個別の移動表は着手時の HANDOFF へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- 次の担当は Phase A の計画担当。F1〜F3 の個別計画と状態は [OSM_FOLDER_F1_F3](OSM_FOLDER_F1_F3.md) の §0。F4 以降は未着手。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
+- F1〜F3 の次の担当は Phase B、F4 以降は Phase A の計画担当。F1〜F3 の個別計画と状態は [OSM_FOLDER_F1_F3](OSM_FOLDER_F1_F3.md) の §0。F4 以降は未着手。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。各 snapshot・証拠・監査用の取得案内は未生成。証拠の取得はローカル担当。
 
 ## 1. 何を探しやすくするか
 

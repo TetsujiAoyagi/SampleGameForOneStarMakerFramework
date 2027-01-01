@@ -4,17 +4,17 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `slice` / status: `A`（revision 2。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
+- type: `slice` / status: `A3` 凍結済み（revision 2。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
 - 上位計画: [OSM のフォルダ整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) の F1・F2・F3
 - branch: `claude/osm-folder-f1`
 - implementation base commit: `c2228619a7356484b6b6f9b771fb493ce1dd26be`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `3e44ccd59501f6b0309932f9a928008ab45bdc53`）。根拠: PR #418 の再レビューが追加の阻害なしとした後、owner が主担当の会話で「コメントきて指摘無し、凍結しよ」と指示した。§5 の、B で filter を 1 回流す事（経路と対象の集合）も含む
 - risk: `normal`（同じ assembly の中の移動と、生成器の出力先 1 行・テストの Compile path 1 行だけ。公開 API・依存・寿命を変えない）
 - owner: root / created: 2027-01-01 / expires: 2027-02-28 または置換 revision
 - harvest to: 上位計画の F1〜F3 の行（完了）と [docs/README](../README.md) の「OSM のフォルダ整理」の行。配置の規則は §4 の 4 で、Phase B の間に Architecture 27 章へ書く。
 - Phase A snapshot: 不要（Git 外の入力なし）。Phase B result・evidence bundle・C' blind bundle: 未生成
-- 引継ぎ票: 次は Phase B。凍結記録が無ければ始めない。作業は §4 の移動と §5 の B の確認。必要な権限は Unity のバッチテスト（sandbox 外）。停止規則は §2。
+- 引継ぎ票: 次は Phase B（実装）。作業は §4 の移動と文書、§5 の B の確認、PR #418 への push。その次は発見 C（動作確認は対象なし、独立レビューは省略）。必要な権限は Unity のバッチテスト（sandbox 外）。停止規則は §2。
 
 ## 1. 目的と対象外
 
@@ -187,6 +187,8 @@ Unity Editor を閉じた checkout で、リポジトリのルートから行う
 |---|---|
 | F3 を外すと `M` は 1 件になり、(b) の「2 件」が成り立たない | (b) を「対象の行のうち `M` の全件」にし、F3 を外す時の件数を書いた |
 | 新しい `Generated.meta` の GUID の重複は、R100 でも (b) でも分からない | (c) を足した。既存のフォルダの `.meta` を写した tree で、(a)・(b) が通り (c) が 2 件を返すことを確かめた |
+
+- 再レビュー（同日、対象は `3e44ccd5`）: 2 件とも解消、追加の阻害なし。凍結に進めてよいと判断された。
 
 ## 6. Phase B 実装結果
 
