@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C は 2 巡目で、未解決の阻害の指摘なし。次は判定 C）
+- status: `C`（判定 C 完了。次は Phase D）
 - branch: `claude/osm-refactor-r4-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
@@ -18,9 +18,9 @@
 - harvest to: 上位計画 §4 の R4。Architecture [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「Shutdown をまたぐロード」は、今の記述のまま正しいので直さない。
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の入力は無い）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未保存（判定 C の原証拠と patch 6 本は手元に在る。取得案内は、進行役が Evidence を保存する時に作る）
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は判定 C。次の作業は、§6 の T と H に §5 の起点 filter を 1 回ずつ、H に当てた patch 6 本に patch の filter を 1 回ずつ流し（計 8 回）、AC1〜AC9 を照合して GO / NO-GO を §7 に記録すること。patch の file は判定 C の担当が §5 の言明から書く。実装の担当の run は判定の証拠にしない。読む範囲は §0〜§8 のうち在る節（§8 は省略のため無い）。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。進行役を置く時は、判定 C を、計画・実装・発見 C に関わっていない新しい文脈に出し、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r4` で、登録済み。
+- 引継ぎ票: 次は Phase D。独立レビューと証拠の監査は省略、全回帰ゲートは流さない（§5）。次の作業は、判定 C の原証拠と patch、記録を Evidence として保存して別の文脈で取得を確かめ、PR の状態ブロックと本文を最終の head に合わせ、その head の CI が緑である事を見て、マージの判断へ進む事。その後に、上位計画 §4 の R4 を結果へ替え、close を重ねて呼ぶ制限（§1）を上位計画へ移し、この HANDOFF を削除して task を終える。13 章は直さない。読む範囲は §0〜§3、§6、§7。必要な権限は、push、PR の更新、Evidence の保存、マージ。Unity の実行は要らない（implementation head の後の差分が `docs/` だけである間は、取り直す物が無い）。引き渡さないものは無い。task の ID は `osm-refactor-r4` で、登録済み。
 
 ## 1. 目的と対象外
 
@@ -375,6 +375,62 @@ patch は 6 本のままにする。足した検査は値を直接比べるも�
 - 判定必須のうち未実行: 判定 C の 8 回の全部。
 - 未確認事項: P3・P4・P5 の実際の赤は、まだ誰も流していない。
 - 担当・モデル: 1 巡目と同じ担当（計画にも実装にも関わっていない）、Claude Opus 5.6（Anthropic）。
+
+### 判定 C
+
+**判定: GO**（2027-01-01）。AC1〜AC9 を全部満たす。現在の問いを阻害する指摘は無い。
+
+- 種別: 判定。実行担当と判断担当を兼ねた。
+- 開始時の照合: 引き継いだ commit `d880297b62c43dd6eeaf0bfeb4e97d26ee518f6d`、作業ツリー、implementation head からの差分（この HANDOFF だけ）、PR の状態ブロックは食い違わない。
+- 使用した evidence bundle の取得案内・状態: 未保存（§0 と同じ）。8 つの run の原出力を直接読んだ。
+- 実行したテスト: `tools/Harness/watch-unity-run.ps1` に §5 の filter をそのまま渡し、描画なしで、計画どおり 8 回流した。無効にした run と流し直した run は無い。T と H は clean な作業ツリーで、patch は H に 1 本ずつ当て、変わった file が `ContentDirectorySession.cs` だけである事を記録してから流し、run ごとに戻した。8 つとも自然終了で、強制の停止と compile error は無い。最初の開始から最後の終了まで約 9 分。
+
+| run（開始、UTC） | step | XML | Unity の終了コード |
+|---|---|---|---|
+| T（09:38:42） | `passed`、exit 0 | 148 件。Passed 148 | 0 |
+| H（09:40:02） | `passed`、exit 0 | 148 件。Passed 148 | 0 |
+| P1（09:41:21） | `failed`、exit 1 | 66 件。Passed 62、Failed 4 | 2 |
+| P2（09:42:21） | `failed`、exit 1 | 66 件。Passed 62、Failed 4 | 2 |
+| P3（09:43:28） | `failed`、exit 1 | 66 件。Passed 65、Failed 1 | 2 |
+| P4（09:44:34） | `failed`、exit 1 | 66 件。Passed 63、Failed 3 | 2 |
+| P5（09:45:41） | `failed`、exit 1 | 66 件。Passed 65、Failed 1 | 2 |
+| P6（09:46:47） | `failed`、exit 1 | 66 件。Passed 64、Failed 2 | 2 |
+
+- Skipped と Inconclusive はどの run も 0。patch の step の `failed` は、テストの失敗とそれによる終了コード 2 だけが理由である。
+- class ごとの件数（T と H で同じ）: `AssetLoadLifetimeTests` 20、`ContentSceneLoadObserverTests` 28、`ContentSceneLoadWidthTests` 19、`ContentRequestLoaderTests` 15、`ContentDirectorySessionTests` 66（2 つの assembly の合計）。§5 の表に名前のあるテストは、両方に全部在って `Passed`。
+
+patch は §5 の言明から書いた。赤は下の表が全部で、`RevisionBusy` で落ちたテストは無い。
+
+| patch | 入れた変更 | 名指しのテストの結果 | ほかに赤になったテスト |
+|---|---|---|---|
+| P1 | 新しい method の `catch` で、登録の後に戻る（減算しない） | 3 件とも Failed。取消の後の生存数が、期待 0 に対して 1 | `PlayStopDoesNotRetryUnloadThatFailedAfterHandoff`（同じ理由） |
+| P2 | 新しい method の `catch` で登録しない | 3 件とも Failed。取消の後の失敗した後始末が、期待 1 に対して 0 | `PlayStopDoesNotRetryUnloadThatFailedAfterHandoff`（同じ理由） |
+| P3 | 減算を回収の前へ移す | Failed。unload の途中の生存数が、期待 1 に対して 0 | なし |
+| P4 | Scene の `cleanup` を作る時に停止中かを変数へ読み、それだけを見る | Failed。停止の後の unload の回数が、期待 1 に対して 2 | `PlayStopDoesNotRetryCanceledSceneUnload`、`PlayStopDoesNotStartUnloadForCanceledNativeScene`（どちらも unload が 1 回多い） |
+| P5 | Scene の成功の `NativeEnded` を、回収の後へ移す | Failed。2 番目が、期待 `NativeEnded` に対して `Unload` | なし |
+| P6 | アセットの入口から新しい method の呼び出しを除く | Failed。取消の後の回収の累計が、期待 1 に対して 0 | `CleanupFailureAfterHandoff_IsRetriedByClose` の `Object`（取消の後の生存数が 1） |
+
+| 条件 | 結論 | 根拠 |
+|---|---|---|
+| AC1 | 満たす | 表の 3 件が H で Passed。取消の直後と close の後の回収の回数、登録の解除 1 回を見ている。P6 で赤 |
+| AC2 | 満たす | 表の 3 件が H で Passed。3 つの数、失敗の code、回収の累計 1・2・3 と対象、解除の回数を見ている。Scene の 1 回目は待った後の失敗。P1・P2 で赤 |
+| AC3 | 満たす | 表の 1 件が H で Passed。呼び手と close の待ち、生存数 1、処理の数 1、解除 0 回を、unload の途中で見ている。P3 で赤 |
+| AC4 | 満たす | 表の 3 件が H で Passed。受け渡しの前（2 つの順）、受け渡しの後、失敗の後の停止を通る。P4 で赤 |
+| AC5 | 満たす | 表の 6 件が H で Passed。close の拒否はアセットと実体で、受け取った後の取消は 3 種類で見ている |
+| AC6 | 満たす | 表の 6 件が H で Passed。観測者の code は base と同じ |
+| AC7 | 満たす | 表の 2 件が H で Passed。通知を渡さない時の結果は AC1 の Scene と同じ。P5 で赤 |
+| AC8 | 満たす | base と H を読み比べた。減算は観測者・新しい method・`ReleaseToken` の 3 か所だけで、新しい method の減算は `catch` の後の 1 回。3 つの入口は変数 `cleanup` を 1 回書き、両方へ渡す。取消の検査、例外、`NativeEnded`、`CompleteOperation` の位置は同じ。`ObserveNative`、`AwaitHandoff`、`RetryFailedCleanupsAsync`、`CloseNow`、`CompletePlayStop` の本文は文字まで一致。公開 API と asmdef に差分は無い |
+| AC9 | 満たす | T と H の完全名の集合は重複も含めて同じで、全部 `Passed`。T の製品の code は base と同じ。T から H までの差分に `unity/Assets/OneStarMaker/Tests/` の file は無い。patch 6 本は上の表のとおり |
+
+- 構造適合: §3 の責務マップと一致。増えた member は private な method 1 つ。
+- 現在の問いを阻害する findings: なし
+- 後続スライスへ移送する findings: 新しい物は無い。close を重ねて呼ぶ制限（§1）は、計画のとおり Phase D で上位計画へ移す。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
+- 判定必須のうち未実行: なし
+- 検証の後に head が変わった場合の再利用: なし
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし
+- 未確認事項: 全回帰と Player・Play（計画どおり行わない）。別の thread からの取消が検査と重なる順（§2 のとおり code の読みだけ）。この記録の commit の CI。
+- 担当・モデル: 計画・実装・発見 C のどれにも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。同じ系列なので、共通の盲点がありうる。§6 と発見 C の記録は判定の前に読んだが、判定の根拠には使っていない。
 
 ### 全回帰ゲート
 
