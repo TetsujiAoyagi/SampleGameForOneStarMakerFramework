@@ -38,6 +38,7 @@ public sealed class CliReadService
             request.Operation is not ("hierarchy" or "inspect") ||
             (request.Operation == "inspect" && request.NodeId <= 0)) return Error("invalid-request");
         if (cancellationToken.IsCancellationRequested) return Error("cancelled");
+        if (_session.IsClosing) return Error("cancelled");
         if (request.Operation == "hierarchy")
         {
             // GUI 選択や表示中の Inspector を動かさず、受信済みの retained state をそのまま返す。
@@ -64,8 +65,10 @@ public sealed class CliReadService
         if (!_capabilities.Supports(DebugStudioCapability.InspectorQuery | DebugStudioCapability.InspectorDetail))
             return Error("unsupported");
 
+        var attempt = _session.CaptureAttempt();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(request.TimeoutMilliseconds), _time);
-        using var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token,
+            attempt?.Token ?? CancellationToken.None);
         var completion = new TaskCompletionSource<ControlReadResponseEnvelopeV1>(TaskCreationOptions.RunContinuationsAsynchronously);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnDetail(InspectorDetailEnvelopeV1 detail)
@@ -95,17 +98,21 @@ public sealed class CliReadService
         try
         {
             if (_session.State != DebugSocketConnectionState.Connected) return Error("disconnected");
-            var send = _session.SendProtocolMessageAsync(DebugSocketMessageType.InspectorQuery,
+            var send = _session.SendProtocolMessageAsync(attempt, DebugSocketMessageType.InspectorQuery,
                 new InspectorQueryEnvelopeV1 { TargetId = request.NodeId,
                     QueryFlags = InspectorQueryFlags.IncludeMetadata | InspectorQueryFlags.IncludeComponents |
                         InspectorQueryFlags.IncludeProperties | InspectorQueryFlags.IncludeRawValues },
-                requestId: $"cli-inspector-{Guid.NewGuid():N}", cancellationToken: operation.Token).WaitAsync(operation.Token);
+                requestId: $"cli-inspector-{Guid.NewGuid():N}", token: operation.Token).WaitAsync(operation.Token);
             // 送信が停滞していても切断を先に返し、finally で送信を取り消す。
             if (await Task.WhenAny(send, disconnected.Task).ConfigureAwait(false) == send)
                 await send.ConfigureAwait(false);
             return await completion.Task.ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { return completion.Task.IsCompletedSuccessfully ? completion.Task.Result : Error(cancellationToken.IsCancellationRequested ? "cancelled" : "timeout"); }
+        catch (Exception) when (completion.Task.IsCompletedSuccessfully) { return completion.Task.Result; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return Error("cancelled"); }
+        catch (Exception) when (attempt?.IsRetired == true) { return Error("disconnected"); }
+        catch (SessionDisconnectedException) { return Error("disconnected"); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { return Error("timeout"); }
         catch (Exception) { return Error("faulted"); }
         finally
         {

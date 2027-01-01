@@ -5,7 +5,7 @@
 ## 0. この計画の扱い
 
 - type: program
-- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411)、DS-R1 の初回（TelemetryStore とスナップショット 2 型の Core への移設）は [PR #416](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416)、DS-R3（MVVM・共通 Style・ドック登録の値型の Wpf.Foundation への移設）は [PR #420](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420) で完了した。R1 の残りと後続は個別の計画と着手判断を要する。
+- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411)、DS-R1 の初回（TelemetryStore とスナップショット 2 型の Core への移設）は [PR #416](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416)、DS-R3（MVVM・共通 Style・ドック登録の値型の Wpf.Foundation への移設）は [PR #420](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/420)、DS-R4 の第1段階（表示通知の隔離と終了）は [PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426) で完了した。R1 の残りと後続は個別の計画と着手判断を要する。
 - branch: `develop` に保管。後続の作業ブランチは着手時に作る。
 - implementation base commit: 未固定（後続）。DS-R0 の照合に使った基準版は b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -56,7 +56,7 @@
 2. App は生成前に空・重複 ID と未対応の配置を拒否する。生成した VM の購読解除をその場で引き受ける。途中の失敗でも取得済みの所有物を解放する。Shell には定義と生成済み VM の順序付き一覧を渡し、復元時に VM を作り直さない。
 3. `MainWindow.xaml` の接続バーとステータス表示は Session 機能が提供する内容を Shell の表示枠へ渡す。パネルと同じ Session VM を使う。Hierarchy からの取得要求は共有サービスを通し、Inspector の VM を直接呼ばない。
 4. 隠す・再配置・XML の復元は VM と Session の寿命を終えない。現行では Commands の VM が CLI と共有する期限判定を駆動する。R6 で定期処理を App 側の寿命に移し、Commands の表示を登録するかにかかわらず共有の期限判定を動かす。LogViewer の View が DataContext に合わせて張り替える購読は別に扱う。
-5. App が終了処理を 1 回だけ進め、レイアウトを保存し、待受・購読・通信を解放する。R4 で受信を締め切り、受け入れ済みの自動保存対象をキューへ渡し終えてから保存の購読を解除する。writer は正常時にキューをファイルへ書き終えてから解放を完了する。レイアウトのシリアライズが失敗した場合も残りの解放を試みる。Session の最終解放を委譲している間は App からの二重解放を禁止する。委譲を外すなら旧経路の除去と新経路の確認を同じ段階で行う。
+5. App が終了処理を 1 回だけ進め、レイアウトを保存し、待受・購読・通信を解放する。受信を締め切り、受け入れ済みの自動保存対象をキューへ渡し終えてから保存の購読を解除する（DS-R4 第1段階で成立）。writer は正常時にキューをファイルへ書き終えてから解放を完了する。レイアウトのシリアライズが失敗した場合も残りの解放を試みる。Session の最終解放を委譲している間は App からの二重解放を禁止する。委譲を外すなら旧経路の除去と新経路の確認を同じ段階で行う。
 
 ### 互換性を何で測るか
 
@@ -81,14 +81,14 @@ UI への引渡しで必要な値の写しを作り、表示が使う順序と�
 | DS-R1（初回は完了） | 初回は TelemetryStore とスナップショット 2 型、対応テストとビルド配線を Core へ移した。残りは Store・モデル・検索、最後に通信の契約と振分けを別々に検討 | Core 単独で検査でき、受信・リセット・保持・保存を既存 App から同じインスタンスで使える | .NET と Windows 結合 |
 | DS-R2 | 保存ログをもう 1 箇所から使う時に、CLI の解釈だけ Analysis へ移す。R1 と独立 | 同じ入力で件数、未知・欠測、診断元、出力と終了コードが一致。利用先が無ければ保留 | .NET |
 | DS-R3（完了） | 共通 MVVM と Style、登録の値型を Foundation に移した | 個別機能と AvalonDock への参照がなく、既存のリソースを解決できる | Windows |
-| DS-R4 | 下記の 3 段階を順に個別計画で進める。通知と終了の変更は R3 と並行可能 | 旧 XML を 6 枠で復元し、7 枠の登録では旧配置を保って §3 の規則で追加枠を補う。通知隔離・終了・登録の検査が Shell の移設後も成立する | Windows |
+| DS-R4（第1段階は完了） | 下記の 3 段階を順に個別計画で進める | 旧 XML を 6 枠で復元し、7 枠の登録では旧配置を保って §3 の規則で追加枠を補う。通知隔離・終了・登録の検査が Shell の移設後も成立する | Windows |
 | DS-R5 | R1 のログ経路と R4 の出口を満たした後、LogViewer を最初に独立させる | 検索、選択、追尾、出力、再表示、終了を維持。Shell への特例が要れば R4 の設計へ戻す | Windows |
 | DS-R6 | R5 の手順で Telemetry、Inspection、Commands、Session を順次移す。各機能のデータ境界を先に用意し、定期的な期限判定を App の寿命に結び直す | 1 機能ごとに単独で戻せる。GUI と CLI の期限と遅延応答、Commands の表示登録がなくても進む定期処理を照合し、手動接続と自動待受、CLI 読取り、終了を通す | Windows |
 | DS-R7 | 初回の移設から各差分で見た参照規則を自動検査にまとめる | 禁止参照を入れた例で失敗。常時更新する 7 枠目を登録し、旧配置の復元と表示隔離を再確認する。Core・Shell・既存 Viewer の製品コード差分ゼロ | 静的検査と Windows |
 
 ### DS-R4 内の順序
 
-1. **通知と終了。** App 内の 6 枠で通知を隔離し、下記の終了時の競合を扱う。assembly の移設は行わず、R3 の成果を前提にしない。公開時の契約型を置く先がまだ無ければ、第一段階では App 内で境界を保つ。
+1. **通知と終了（完了、[PR #426](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/426)）。** App 内の 6 枠で通知を隔離し、終了時の競合を解消した。契約型は App 内に置いたまま（`UiNotificationSubscription`）で、公開の置き場は §2 に従って後の段階で決める。現在の動きは [現況案内](../../tools/DebugStudio/README.md) の「起動、接続、終了」と「受信、CLI、自動保存」にある。
 2. **一覧登録と復元。** 第一段階と R3 の後に、App 内で一覧登録、接続バー、解放の組み立てを整理し、§3 の旧配置の補完を実装する。§2 の通知契約に接続し、重複登録・生成途中失敗・連続 Close と 6 枠・7 枠の復元を確認する。
 3. **Shell の移設。** 第二段階で確認した挙動を互換条件として、Shell を別 assembly へ移す。前二段階で定めた結合検査を移設後も使い、Windows で辞書とテンプレートの解決を確認する。各段階の差分は単独で戻せるようにする。
 
@@ -100,13 +100,13 @@ UI への引渡しで必要な値の写しを作り、表示が使う順序と�
 | 起動・終了（R1 後半、R4〜R6） | `AutoListenTests`、`CliReadServiceTests`、`ControlLifetimeTests` から始める。通常起動と自動待受、再接続、保存中の終了、購読解除に失敗した場合を分ける。利用者に接続先の再指定や保存の再開を求めない |
 | ドックと表示資源（R3〜R6） | `ShellCompositionTests` と `ShellLayoutPersistenceTests` の 6 枠の保証を App の組合せに残す。Shell 単体には件数を変える検査を置く。Windows で別 assembly の辞書とテンプレートが実際に解決できるかも見る |
 
-**R4 で確認し、R6 で再確認する終了時の競合。** 手動接続の通常 Close は UI で同期解放する。以下は基準版のソースから追った未実測の経路。
+**R6 で再確認する終了時の競合。** DS-R4 第1段階は、次の 3 つの経路を App 内で解消した。機能を別 assembly へ移す時に、同じ検査が移設後も成り立つ事を見る。
 
-1. CLI 送信開始時は `TrackPending` → `CommandStore.Changed` → Commands の `Dispatcher.Invoke` で UI を待つ。そこで Close が CLI 受付の終了を待つと相互待ちになる。
-2. 送信中の Close は CLI 受付の `_shutdownCts.Cancel()` を呼ぶ。`SendCommandAsync` の取消しが `TransportCommandSender` の catch → `MarkDispatchFailed` → 同じ同期通知へ進むと、Close 側の `_acceptLoopTask` の待ちに上限がないため、送信開始と重ならなくても相互待ちになり得る。
-3. CLI を使わなくても、Log / Telemetry の受信中に Close すると、受信側が表示の `Dispatcher.Invoke` で止まり得る。transport のループ待ちは `TeardownWaitTimeout`（3 秒）で打ち切られる。自動保存の購読は transport より先に解かれるため、Store に入った記録が自動保存のキューに届かない可能性がある。
+1. 送信開始と Close: 表示への通知は非同期なので、CLI の送信開始は UI の描画を待たない。
+2. 送信中の取消しと Close: 試行の失効で送信を取り消し、停止は上限を過ぎると socket を中断して進む。
+3. Log・Telemetry の受信中の Close: 締切前に受理した記録が保存のキューに届くまで購読を残し、writer の書き出しを待ってから閉じる。
 
-Windows で送信開始と Close、送信中の取消し、Log / Telemetry を流し続けたままの Close を別々に重ねる。自動待受の非同期終了も別に確認する。R4 の計画で待ちを外から検出する制限時間と受信の締切を決める。締切前に識別できる記録を受信させ、受理したことを保存キューとは独立に確認する。Close と CLI・受信側の処理が終わるまでの時間、購読解除、その記録を含む締切までの対象がファイルまで届いたことを観測する。通常 Close でレイアウトのシリアライズを失敗させた場合も、解放を最後まで試みることを確かめる。
+検査は `ShutdownOverlapTests`（手動と自動待受の Close、強制終了の子 process、レイアウト保存と writer の失敗）と `NotificationIsolationTests`（描画の停止と例外、試行の遅着）、`DisplayedViewTests`（実際の View を表示した時の描画）にある。
 
 これらは検査の起点。実行した結果と未確認の範囲は各スライスに記録する。R7 はプロジェクト定義と実際の参照から依存を取得し、開発者に同じ機能一覧を別途入力させない。
 
@@ -132,4 +132,9 @@ Windows で送信開始と Close、送信中の取消し、Log / Telemetry を�
 | DS-R4 以降 | `Application` は 1 プロセスに 1 つしか作れない。製品の `App` を生成するテストは `ShellCompositionTests` の 1 件だけで、終了した `App` が同じ testhost に残る。2 件目の `new App()` は例外になる | `App` を使うテストを足す前に、`App` と STA の起動を共有する形を決める |
 | DS-R4 | DS-R3 は既存の XML 復元経路の差分が `using` だけであることを照合した。保存済み XML から live VM への実際の再接続は実行していない | §3 の互換性の検査で、旧 6 枠と 7 枠の登録の両方について再接続を実行して確かめる |
 | DS-R5・R6 | `AppResourceAssertions` は、`App.xaml` の辞書 2 枚の URI・順序と 6 枠のテンプレートを固定で照合する | 機能別の辞書やテンプレートを移す時は、この期待値の更新を責務マップに入れる |
-| DS-R4 | `TelemetryStore.Changed` の購読先が例外を出すと、Router の受信イベントまで進まず、その記録は自動保存に届かない。Core への移設では変えていない | §3「表示向け通知の隔離」の検査に、Telemetry の表示側の例外と自動保存を含める |
+| DS-R4 第2段階以降 | 表示の更新を `Background` 優先度の非同期にすると、描画が次の更新を呼ぶ経路は終わらなくなるか、他の枠を待たせる。第1段階では、Hierarchy の一覧の作り直しが選択の書き戻しを起こす経路と、LogViewer の追尾が 1 行ごとに scroll を投入する経路で実際に起きた。同期の基準版では見えなかった | 枠を足す・移す時は、実際の View を表示した状態で、選択・追尾・連続受信を基準版と比べる。表示を開かない VM のテストだけで代えない |
+| DS-R4 第2段階以降 | 観測用の口で試行を止める検査は、口の待ちが取消しで先に抜けると、後ろにある製品の確認に届かないまま成功する | 締切の後に続きを実行させる時は、締切を通してから完了済みの待ちを返す。製品の確認を消して失敗する事を 1 度確かめる |
+| DS-R4 第2段階 | 第1段階の検査は、製品の非公開の field 名を使って解放の完了を見ている。`MainWindow` の公開 constructor に、使わなくなった引数 `asynchronousShutdown` が残る | 組み立てを整理する時に、検査の参照先と引数を同じ差分で直す |
+| DS-R5 | LogViewer は更新のたびに全行を組み直す。第1段階は投入と scroll をまとめただけで、組み直しは変えていない | 移す時に、行の差分更新にするかを決める |
+| DS-R6 | 次は第1段階で見つかり、変えていない。Hierarchy は選択のたびに一覧を作り直すので、矢印キーで先頭へ戻る（基準版から）。Export と Elastic の完了表示は `Dispatcher.Invoke` のまま。未接続で CLI の command を送った時の失敗の文言。表示の callback の中で入れ子の Dispatcher を回す場合の描画順は決めていない | 各機能を移す計画で、直すか残すかを決める |
+| DS-R6 | 強制終了（`Application.Shutdown()`）の Close は、受理済みの配送を期限なしで待つ。また、試行の取消しだけで保留中の command の期限掃除を始めない事は、code で確かめ、専用の検査は無い | 定期的な期限判定を App の寿命に結び直す時に、待ちの上限と、この検査を足すかを決める |

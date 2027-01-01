@@ -87,6 +87,21 @@ public sealed class InspectorStore
         return snapshot;
     }
 
+    internal void FailPending(string detail, InspectorDocumentRecord? expected = null)
+    {
+        InspectorStoreSnapshot snapshot;
+        lock (_gate)
+        {
+            if (_document is not { State: InspectorDetailState.Pending } pending ||
+                expected != null && !ReferenceEquals(expected, pending)) return;
+            _document = InspectorDocumentRecord.CreateStatus(pending.TargetId, pending.TargetName,
+                pending.TargetTypeName, InspectorDetailState.Faulted,
+                string.IsNullOrWhiteSpace(detail) ? "The Unity session disconnected." : detail);
+            snapshot = CreateSnapshotUnsafe();
+        }
+        Changed?.Invoke(snapshot);
+    }
+
     public InspectorStoreSnapshot GetSnapshotState()
     {
         lock (_gate)

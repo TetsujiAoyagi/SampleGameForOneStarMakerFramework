@@ -6,6 +6,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Formatting;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
@@ -24,7 +25,12 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
     private const int MaxActivityItems = 200;
     private const string CapabilityIdleDetail = "Start listening to negotiate capabilities when Unity connects.";
 
-    private readonly Dispatcher _dispatcher;
+    private readonly UiNotificationSubscription _connectionDisplay;
+    private readonly UiNotificationSubscription _capabilityDisplay;
+    private readonly UiNotificationSubscription _activityDisplay;
+    private readonly UiNotificationSubscription _operationDisplay;
+    private volatile bool _connecting;
+    private volatile bool _disconnecting;
     private readonly SessionService _sessionService;
     private readonly CapabilityStateStore _capabilityStateStore;
     private readonly AutoListenService? _autoListen;
@@ -44,15 +50,19 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
         CapabilityStateStore capabilityStateStore,
         AutoListenService? autoListen = null)
     {
-        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _connectionDisplay = new UiNotificationSubscription(dispatcher);
+        _capabilityDisplay = new UiNotificationSubscription(dispatcher);
+        _activityDisplay = new UiNotificationSubscription(dispatcher, MaxActivityItems);
+        _operationDisplay = new UiNotificationSubscription(dispatcher, capacity: 2);
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
         _capabilityStateStore = capabilityStateStore ?? throw new ArgumentNullException(nameof(capabilityStateStore));
         _autoListen = autoListen;
 
         RecentActivity = new ObservableCollection<string>();
-        ConnectCommand = new AsyncRelayCommand(ConnectAsync, CanConnect);
-        DisconnectCommand = new AsyncRelayCommand(DisconnectAsync, CanDisconnect);
+        ConnectCommand = new AsyncRelayCommand(StartConnect, CanConnect);
+        DisconnectCommand = new AsyncRelayCommand(StartDisconnect, CanDisconnect);
 
+        _sessionService.DisplayResetting += ResetDisplay;
         _sessionService.ConnectionStateChanged += OnConnectionStateChanged;
         _sessionService.LogReceived += OnLogReceived;
         _sessionService.TelemetryReceived += OnTelemetryReceived;
@@ -65,7 +75,7 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
         _capabilityStateStore.Changed += OnCapabilityStateChanged;
         if (_autoListen != null) _autoListen.Changed += OnAutoListenChanged;
 
-        OnCapabilityStateChanged(_capabilityStateStore.GetSnapshot());
+        RefreshCapability(static () => true);
     }
 
     public string ServerUri
@@ -128,8 +138,19 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
 
     public AsyncRelayCommand DisconnectCommand { get; }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
+        StopDisplay();
+        return _sessionService.DisposeAsync();
+    }
+
+    internal void StopDisplay()
+    {
+        _connectionDisplay.Dispose();
+        _capabilityDisplay.Dispose();
+        _activityDisplay.Dispose();
+        _operationDisplay.Dispose();
+        _sessionService.DisplayResetting -= ResetDisplay;
         if (_autoListen != null) _autoListen.Changed -= OnAutoListenChanged;
         _sessionService.ConnectionStateChanged -= OnConnectionStateChanged;
         _sessionService.LogReceived -= OnLogReceived;
@@ -141,17 +162,19 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
         _sessionService.HierarchyDeltaReceived -= OnHierarchyDeltaReceived;
         _sessionService.InspectorDetailReceived -= OnInspectorDetailReceived;
         _capabilityStateStore.Changed -= OnCapabilityStateChanged;
-        await _sessionService.DisposeAsync().ConfigureAwait(false);
+
     }
 
     private bool CanConnect()
     {
+        if (_connecting || _sessionService.IsClosing) return false;
         if (_autoListen != null) return _autoListen.CanStart;
         return _sessionService.State is DebugSocketConnectionState.Disconnected or DebugSocketConnectionState.Faulted;
     }
 
     private bool CanDisconnect()
     {
+        if (_disconnecting || _sessionService.IsClosing) return false;
         // AutoListen は retry/backoff 中も停止可能にする。
         // transport state だけを見ると Disconnected に見える故障待機中に Stop が隠れてしまう。
         if (_autoListen != null) return _autoListen.CanStop;
@@ -160,138 +183,165 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
             DebugSocketConnectionState.Disconnecting;
     }
 
-    private async Task ConnectAsync()
+    private Task StartConnect()
     {
-        if (!Uri.TryCreate(ServerUri, UriKind.Absolute, out var serverUri) ||
-            (serverUri.Scheme != Uri.UriSchemeWs && serverUri.Scheme != Uri.UriSchemeWss))
-        {
-            UpdateConnectionDetail("Enter a valid ws:// or wss:// listen URI.");
-            AppendActivity("[local] invalid listen URI");
-            return;
-        }
+        _connecting = true;
+        _ = RunConnectAsync(ServerUri);
+        return Task.CompletedTask;
+    }
 
+    private async Task RunConnectAsync(string address)
+    {
+        // 試行を始める前の入力エラーは、押した時点の試行（終わった前回の試行か null）に結び付ける。
+        // 表示までに次の試行が始まっていれば、現試行の表示を優先する。
+        var attempt = _sessionService.CaptureAttempt();
+        string? error = null;
+        var inputError = false;
         try
         {
-            if (_autoListen != null)
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeWs && uri.Scheme != Uri.UriSchemeWss))
             {
-                _autoListen.Start(new DebugSocketClientOptions { ServerUri = serverUri });
+                error = "Enter a valid ws:// or wss:// listen URI.";
+                inputError = true;
+                QueueActivity(static () => "[local] invalid listen URI");
                 return;
             }
-            await _sessionService.ConnectAsync(new DebugSocketClientOptions
+
+            var options = new DebugSocketClientOptions { ServerUri = uri };
+            if (_autoListen != null) _autoListen.Start(options);
+            else
             {
-                ServerUri = serverUri,
-            });
+                var operation = _sessionService.ConnectAsync(options);
+                attempt = _sessionService.CaptureAttempt();
+                try { await operation.ConfigureAwait(false); }
+                catch (Exception ex) { error = DebugSocketConnectionErrorFormatter.Format(uri, ex); }
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) { error = ex.Message; }
+        finally
         {
-            var detail = serverUri == null
-                ? ex.Message
-                : DebugSocketConnectionErrorFormatter.Format(serverUri, ex);
-            UpdateConnectionDetail(detail);
-            AppendActivity($"[connect-error] {detail}");
+            _connecting = false;
+            _operationDisplay.Post(valid =>
+            {
+                if (error != null && ReferenceEquals(attempt, _sessionService.CaptureAttempt()))
+                {
+                    ConnectionDetail = error;
+                    if (valid() && !inputError) QueueActivity(() => $"[connect-error] {error}");
+                }
+                if (valid()) ConnectCommand.RaiseCanExecuteChanged();
+            });
         }
     }
 
-    private async Task DisconnectAsync()
+    private Task StartDisconnect()
     {
+        _disconnecting = true;
+        _ = RunDisconnectAsync(_sessionService.CaptureAttempt());
+        return Task.CompletedTask;
+    }
+
+    private async Task RunDisconnectAsync(SessionReceiveAdmission.Attempt? attempt)
+    {
+        string? error = null;
         try
         {
-            if (_autoListen != null)
-            {
-                // UI の Stop は transport を直接切らず、継続意図を閉じる service に委譲する。
-                // これで retry の次周が GUI の明示停止後に再接続する競合を避ける。
-                await _autoListen.StopAsync();
-                return;
-            }
-            await _sessionService.DisconnectAsync();
+            if (_autoListen != null) await _autoListen.StopAsync().ConfigureAwait(false);
+            else await _sessionService.DisconnectAsync().ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) { error = ex.Message; }
+
+        _disconnecting = false;
+        _operationDisplay.Post(valid =>
         {
-            UpdateConnectionDetail(ex.Message);
-            AppendActivity($"[disconnect-error] {ex.Message}");
-        }
+            if (error != null && ReferenceEquals(attempt, _sessionService.CaptureAttempt()))
+            {
+                ConnectionDetail = error;
+                if (valid()) QueueActivity(() => $"[disconnect-error] {error}");
+            }
+            if (valid()) DisconnectCommand.RaiseCanExecuteChanged();
+        });
+    }
+
+    private void ResetDisplay()
+    {
+        _connectionDisplay.Reset();
+        _capabilityDisplay.Reset();
     }
 
     private void OnConnectionStateChanged(DebugSocketConnectionSnapshot snapshot)
     {
-        PostToUi(() =>
+        var detail = BuildConnectionDetail(snapshot);
+        QueueActivity(() => $"[{snapshot.Timestamp:HH:mm:ss}] [listener] {detail}");
+        _connectionDisplay.Post(valid =>
         {
-            var displayState = BuildConnectionState(snapshot);
-            var displayDetail = BuildConnectionDetail(snapshot);
-            ConnectionState = displayState;
-            ConnectionDetail = displayDetail;
-            AppendActivity($"[{snapshot.Timestamp:HH:mm:ss}] [listener] {displayDetail}");
-            ConnectCommand.RaiseCanExecuteChanged();
-            DisconnectCommand.RaiseCanExecuteChanged();
+            ConnectionState = BuildConnectionState(snapshot);
+            if (valid()) ConnectionDetail = detail;
+            if (valid()) ConnectCommand.RaiseCanExecuteChanged();
+            if (valid()) DisconnectCommand.RaiseCanExecuteChanged();
         });
     }
 
-    private void OnAutoListenChanged() => PostToUi(() =>
+    private void OnAutoListenChanged() => _operationDisplay.Post(valid =>
     {
         ConnectCommand.RaiseCanExecuteChanged();
-        DisconnectCommand.RaiseCanExecuteChanged();
+        if (valid()) DisconnectCommand.RaiseCanExecuteChanged();
     });
 
     private void OnLogReceived(LogRecord log)
     {
-        PostToUi(() => AppendActivity(log.Summary));
+        QueueActivity(() => log.Summary);
     }
 
     private void OnTelemetryReceived(DebugTelemetryEnvelopeV1 telemetry)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatTelemetry(telemetry)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatTelemetry(telemetry));
     }
 
     private void OnServiceStatusReceived(DebugSocketServiceStatusEnvelopeV1 status)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatServiceStatus(status)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatServiceStatus(status));
     }
 
     private void OnCommandResultReceived(DebugCommandResultEnvelopeV1 result)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatCommandResult(result)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatCommandResult(result));
     }
 
     private void OnCapabilityWelcomeReceived(CapabilityHandshakeWelcomeEnvelopeV1 welcome)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatCapabilityWelcome(welcome)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatCapabilityWelcome(welcome));
     }
 
     private void OnHierarchySnapshotReceived(HierarchySnapshotEnvelopeV1 snapshot)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatHierarchySnapshot(snapshot)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatHierarchySnapshot(snapshot));
     }
 
     private void OnHierarchyDeltaReceived(HierarchyDeltaEnvelopeV1 delta)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatHierarchyDelta(delta)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatHierarchyDelta(delta));
     }
 
     private void OnInspectorDetailReceived(InspectorDetailEnvelopeV1 detail)
     {
-        PostToUi(() => AppendActivity(DebugStudioTextFormatter.FormatInspectorDetail(detail)));
+        QueueActivity(() => DebugStudioTextFormatter.FormatInspectorDetail(detail));
     }
 
-    private void OnCapabilityStateChanged(CapabilityStateSnapshot snapshot)
-    {
-        PostToUi(() =>
-        {
-            CapabilityStatus = snapshot.HandshakeState;
-            CapabilityDetail = BuildCapabilityDetail(snapshot);
-            NegotiatedCapabilitiesText =
-                $"Negotiated: {DebugStudioTextFormatter.FormatCapabilities(snapshot.NegotiatedCapabilities)}";
-            SessionIdentityText =
-                $"Unity: {snapshot.RemoteName} / Session: {snapshot.SessionId ?? "n/a"}";
-            LocalCapabilitiesText =
-                $"Local: {DebugStudioTextFormatter.FormatCapabilities(snapshot.LocalSupportedCapabilities)}";
-            RemoteCapabilitiesText =
-                $"Remote: {DebugStudioTextFormatter.FormatCapabilities(snapshot.RemoteSupportedCapabilities)}";
-        });
-    }
+    private void OnCapabilityStateChanged(CapabilityStateSnapshot _) => _capabilityDisplay.Post(RefreshCapability);
 
-    private void UpdateConnectionDetail(string detail)
+    private void RefreshCapability(Func<bool> valid)
     {
-        PostToUi(() => ConnectionDetail = detail);
+        var snapshot = _capabilityStateStore.GetSnapshot();
+        if (valid()) CapabilityStatus = snapshot.HandshakeState;
+        if (valid()) CapabilityDetail = BuildCapabilityDetail(snapshot);
+        if (valid()) NegotiatedCapabilitiesText =
+            $"Negotiated: {DebugStudioTextFormatter.FormatCapabilities(snapshot.NegotiatedCapabilities)}";
+        if (valid()) SessionIdentityText = $"Unity: {snapshot.RemoteName} / Session: {snapshot.SessionId ?? "n/a"}";
+        if (valid()) LocalCapabilitiesText =
+            $"Local: {DebugStudioTextFormatter.FormatCapabilities(snapshot.LocalSupportedCapabilities)}";
+        if (valid()) RemoteCapabilitiesText =
+            $"Remote: {DebugStudioTextFormatter.FormatCapabilities(snapshot.RemoteSupportedCapabilities)}";
     }
 
     private static string BuildConnectionState(DebugSocketConnectionSnapshot snapshot)
@@ -336,24 +386,21 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
         };
     }
 
-    private void AppendActivity(string line)
+    private void QueueActivity(Func<string> capture)
     {
-        RecentActivity.Insert(0, line);
-
-        while (RecentActivity.Count > MaxActivityItems)
+        try
         {
-            RecentActivity.RemoveAt(RecentActivity.Count - 1);
+            var line = capture();
+            _activityDisplay.Post(valid =>
+            {
+                RecentActivity.Insert(0, line);
+                while (valid() && RecentActivity.Count > MaxActivityItems)
+                    RecentActivity.RemoveAt(RecentActivity.Count - 1);
+            });
         }
-    }
-
-    private void PostToUi(Action action)
-    {
-        if (_dispatcher.CheckAccess())
+        catch (Exception ex)
         {
-            action();
-            return;
+            System.Diagnostics.Trace.TraceError($"Capturing DebugStudio session activity failed: {ex}");
         }
-
-        _dispatcher.Invoke(action);
     }
 }

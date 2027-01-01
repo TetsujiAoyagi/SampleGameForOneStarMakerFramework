@@ -30,6 +30,13 @@ public sealed class RollingLogFileWriter : IAsyncDisposable
     private readonly Task _readerTask;
     private int _disposed;
 
+    /// <summary>
+    /// 1 件を file へ flush し終えた合図。書き込み中の file は handle を閉じるまで
+    /// NTFS の変更通知が届かないため、保存の進行を外から待つ検査はこれを使う。
+    /// 最初の Enqueue より前に設定する。
+    /// </summary>
+    internal Action? Flushed { get; set; }
+
     public RollingLogFileWriter(
         string outputDirectory,
         string baseName = "debugstudio-logs",
@@ -150,6 +157,7 @@ public sealed class RollingLogFileWriter : IAsyncDisposable
                     await writer.WriteLineAsync(line).ConfigureAwait(false);
                     await writer.FlushAsync().ConfigureAwait(false);
                     currentSize += lineSize;
+                    Flushed?.Invoke();
                 }
                 catch (Exception ex)
                 {

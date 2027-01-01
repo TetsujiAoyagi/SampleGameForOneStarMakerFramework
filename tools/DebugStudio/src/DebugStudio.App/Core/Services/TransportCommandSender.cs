@@ -58,32 +58,42 @@ public sealed class TransportCommandSender : ICommandSender
     public async Task SendAsync(DebugCommandEnvelopeV1 command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-
-        if (!CanSendCommands)
-        {
-            throw new InvalidOperationException("Unity sender has not advertised command dispatch support yet.");
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (string.IsNullOrWhiteSpace(command.RequestId))
         {
             command.RequestId = CreateRequestId(command.CommandType);
         }
 
-        _commandStore.TrackPending(command, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var attempt = _sessionService.CaptureAttempt();
+        if (!_sessionService.ApplyWhileCurrent(attempt, () =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!CanSendCommands)
+                throw new InvalidOperationException("Unity sender has not advertised command dispatch support yet.");
+            _commandStore.TrackPending(command, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        })) throw new SessionDisconnectedException();
+        AfterTrackingPending?.Invoke();
 
         try
         {
-            await _sessionService.SendCommandAsync(command, cancellationToken).ConfigureAwait(false);
+            await _sessionService.SendCommandAsync(attempt, command, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _commandStore.MarkDispatchFailed(
+            BeforeDispatchFailure?.Invoke();
+            _sessionService.ApplyWhileCurrent(attempt, () => _commandStore.MarkDispatchFailed(
                 command.RequestId,
                 ex.Message,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
             throw;
         }
+        finally { SendEnded?.Invoke(); }
     }
+
+    internal Action? BeforeDispatchFailure { get; init; }
+    internal Action? AfterTrackingPending { get; init; }
+    internal Action? SendEnded { get; init; }
 
     /// <summary>
     /// pending request の timeout 判定を実行する。

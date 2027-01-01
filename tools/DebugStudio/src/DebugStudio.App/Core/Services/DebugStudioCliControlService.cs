@@ -55,6 +55,7 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
     }
 
     public Uri ControlUri => _options.ControlUri;
+    internal Action? BeforeRequestAdmission { get; init; }
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -169,6 +170,8 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
                             invalidRead, invalidRead.RequestId, cancellationToken).ConfigureAwait(false);
                         continue;
                     }
+                    BeforeRequestAdmission?.Invoke();
+                    if (_sessionService.IsClosing) return;
                     var readResponse = _readService != null
                         ? await _readService.ReadAsync(readRequest, cancellationToken).ConfigureAwait(false)
                         : new ControlReadResponseEnvelopeV1
@@ -197,6 +200,8 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
                     continue;
                 }
 
+                BeforeRequestAdmission?.Invoke();
+                if (_sessionService.IsClosing) return;
                 var response = await DispatchCommandAsync(request, cancellationToken).ConfigureAwait(false);
                 await SendControlResponseAsync(socket, response, cancellationToken).ConfigureAwait(false);
             }
@@ -229,6 +234,10 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
         var timeout = request.TimeoutMilliseconds > 0
             ? TimeSpan.FromMilliseconds(request.TimeoutMilliseconds)
             : TimeSpan.FromSeconds(15);
+        var attempt = _sessionService.CaptureAttempt();
+        using var deadline = new CancellationTokenSource(timeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
+            deadline.Token, attempt?.Token ?? CancellationToken.None);
 
         var completionSource = new TaskCompletionSource<DebugCommandResultEnvelopeV1>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -259,9 +268,6 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
         {
             // control-plane の要求 ID を既存 Unity command に引き継ぐ。
             // 独自の pending map を作らず、既存 CommandResult の相関と期限掃除を再利用する。
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            linkedCts.CancelAfter(timeout);
-
             // control request と Unity 側 result は同じ requestId で束ねる。
             // これにより既存 CommandStore/UI の相関ルールを崩さず CLI だけを外側へ足せる。
             var command = new DebugCommandEnvelopeV1
@@ -274,17 +280,16 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
             await _commandService.SendAsync(command, linkedCts.Token).ConfigureAwait(false);
             var result = await completionSource.Task.WaitAsync(linkedCts.Token).ConfigureAwait(false);
 
-            return new ControlCommandResponseEnvelopeV1
-            {
-                RequestId = requestId,
-                Status = ControlCommandRoundtripStatus.Completed,
-                Detail = result.Message,
-                CommandResult = result,
-            };
+            return Completed(result);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception) when (completionSource.Task.IsCompletedSuccessfully && !cancellationToken.IsCancellationRequested)
         {
-            _commandService.SweepTimedOutCommands(timeout);
+            return Completed(completionSource.Task.Result);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested &&
+                                                 deadline.IsCancellationRequested && attempt?.IsRetired != true)
+        {
+            _sessionService.ApplyWhileCurrent(attempt, () => _commandService.SweepTimedOutCommands(timeout));
             return new ControlCommandResponseEnvelopeV1
             {
                 RequestId = requestId,
@@ -298,14 +303,26 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
             {
                 RequestId = requestId,
                 Status = ControlCommandRoundtripStatus.Failed,
-                Detail = ex.Message,
+                Detail = attempt?.IsRetired == true && !cancellationToken.IsCancellationRequested
+                    ? "The Unity session disconnected." : ex.Message,
             };
         }
         finally
         {
             _sessionService.CommandResultReceived -= OnCommandResultReceived;
             _sessionService.ConnectionStateChanged -= OnConnectionStateChanged;
+            // If cancellation won the send race, the connection callback may already have completed
+            // the correlation task with a disconnect exception nobody awaited.
+            _ = completionSource.Task.Exception;
         }
+
+        ControlCommandResponseEnvelopeV1 Completed(DebugCommandResultEnvelopeV1 result) => new()
+        {
+            RequestId = requestId,
+            Status = ControlCommandRoundtripStatus.Completed,
+            Detail = result.Message,
+            CommandResult = result,
+        };
     }
 
     private async Task<DebugSocketEnvelopeV1?> ReceiveEnvelopeAsync(WebSocket socket, CancellationToken cancellationToken)

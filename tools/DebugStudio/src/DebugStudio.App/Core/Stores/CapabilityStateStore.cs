@@ -132,6 +132,23 @@ public sealed class CapabilityStateStore
         }
     }
 
+    internal void CompleteHelloIfPending(string? failure)
+    {
+        CapabilityStateSnapshot snapshot;
+        lock (_gate)
+        {
+            // Welcome can finalize negotiation, including rejecting the selected schema, before Send returns.
+            if (_snapshot.HandshakeState != "Negotiating" || _snapshot.SessionId != null) return;
+            snapshot = _snapshot = _snapshot with
+            {
+                HandshakeState = failure == null ? "Negotiating" : "NegotiationFaulted",
+                Detail = failure ?? "Capability hello sent. Waiting for Unity welcome.",
+                UpdatedAt = DateTimeOffset.Now,
+            };
+        }
+        Changed?.Invoke(snapshot);
+    }
+
     private void Update(Func<CapabilityStateSnapshot, CapabilityStateSnapshot> updater)
     {
         CapabilityStateSnapshot snapshot;

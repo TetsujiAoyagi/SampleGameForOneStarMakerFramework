@@ -51,6 +51,7 @@ public sealed class TelemetryWindowViewModelTests
         telemetryStore.AppendServiceStatus(CreateServiceStatus("starting", "boot"));
         telemetryStore.AppendServiceStatus(CreateServiceStatus("running", "warm"));
         telemetryStore.AppendServiceStatus(CreateServiceStatus("running", "steady"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal(4, viewModel.TelemetryCount);
         Assert.Equal(3, viewModel.ServiceStatusCount);

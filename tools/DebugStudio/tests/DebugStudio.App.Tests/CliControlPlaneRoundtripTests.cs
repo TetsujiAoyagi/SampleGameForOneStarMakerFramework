@@ -4,12 +4,15 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Reflection;
+using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Core.Stores;
 using DebugStudio.Server;
+using static DebugStudio.App.Tests.DebugStudioWindowHarness;
 
 namespace DebugStudio.App.Tests;
 
@@ -134,7 +137,148 @@ public sealed class CliControlPlaneRoundtripTests
         Assert.Equal("Disconnected", next.Hierarchy.ConnectionState);
     }
 
-    private static CliControlHarness CreateHarness(Uri controlUri)
+    [Theory]
+    [InlineData(false, "stop")]
+    [InlineData(true, "stop")]
+    [InlineData(false, "reconnect")]
+    [InlineData(true, "reconnect")]
+    [InlineData(false, "deadline")]
+    [InlineData(true, "deadline")]
+    [InlineData(false, "control")]
+    [InlineData(true, "control")]
+    public async Task AttemptCancellationReportsDisconnectWhileSending(bool inspect, string ending)
+    {
+        var clock = new ShutdownTestClock();
+        var entered = Signal();
+        var closed = Signal();
+        var waiting = Signal();
+        using var pause = new TestPause();
+        using var decision = new TestPause();
+        var controlUri = AllocateUri("cli-control");
+        var unityUri = AllocateUri("debugsocket");
+        var wrapped = new DebugStudioServerSessionTransport(new DebugStudioServerOptions { AcceptTimeoutSeconds = 10 },
+            false, options => new DebugStudioWebSocketServer(options), clock, new()
+            {
+                StopWaiting = () => waiting.TrySetResult(),
+                IoEnded = () => closed.TrySetResult(),
+                WrapSocket = socket => new ObservedSendSocket(socket, async (type, _) =>
+                {
+                    if (type is not (DebugSocketMessageType.InspectorQuery or DebugSocketMessageType.DebugCommand)) return;
+                    entered.TrySetResult();
+                    await pause.HoldAsync();
+                }),
+            });
+        await using var harness = CreateHarness(controlUri, wrapped);
+        using var unity = new ClientWebSocket();
+        using var cli = new ClientWebSocket();
+        var ready = Signal();
+        harness.SessionService.CapabilityWelcomeReceived += _ => ready.TrySetResult();
+        var connecting = harness.SessionService.ConnectAsync(new DebugSocketClientOptions { ServerUri = unityUri });
+        try
+        {
+            await unity.ConnectAsync(unityUri, CancellationToken.None).WaitAsync(TestTimeout);
+            await connecting.WaitAsync(TestTimeout);
+            Assert.Equal(DebugSocketMessageType.CapabilityHello, (DebugSocketMessageType)(await ReceiveEnvelopeAsync(unity)).MessageType);
+            await WelcomeAsync(unity, "original");
+            await ready.Task.WaitAsync(TestTimeout);
+            await cli.ConnectAsync(controlUri, CancellationToken.None).WaitAsync(TestTimeout);
+            var milliseconds = ending == "deadline" ? 1500 : 8000;
+            var request = inspect
+                ? DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.ControlReadRequest, new ControlReadRequestEnvelopeV1
+                { RequestId = "inspect", Operation = "inspect", NodeId = 42, TimeoutMilliseconds = milliseconds })
+                : DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.ControlCommandRequest, new ControlCommandRequestEnvelopeV1
+                { RequestId = "command", CommandType = "ping", TimeoutMilliseconds = milliseconds });
+
+            if (ending == "control")
+            {
+                // The control service can end while the Unity attempt is alive. Its own socket cannot carry the
+                // determined response any more, so a scripted socket records it.
+                using var control = new CliControlLifetimeTests.ScriptedSocket();
+                using var shutdown = new CancellationTokenSource();
+                control.Frames.Enqueue((request, true, WebSocketMessageType.Binary));
+                var handling = harness.ControlService.HandleControlConnectionAsync(control, shutdown.Token);
+                await entered.Task.WaitAsync(TestTimeout);
+                shutdown.Cancel();
+                await handling.WaitAsync(TestTimeout);
+                Assert.Equal(DebugSocketConnectionState.Connected, harness.SessionService.State);
+                Assert.True(DebugSocketProtocol.TryDeserializeEnvelope(Assert.Single(control.Sent), out var cancelled));
+                if (inspect)
+                {
+                    Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlReadResponseEnvelopeV1>(cancelled!, out var read));
+                    Assert.Equal("cancelled", read!.Reason);
+                }
+                else
+                {
+                    Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlCommandResponseEnvelopeV1>(cancelled!, out var command));
+                    Assert.Equal(ControlCommandRoundtripStatus.Failed, command!.Status);
+                    Assert.Contains("canceled", command.Detail, StringComparison.OrdinalIgnoreCase);
+                    Assert.Equal(CommandDispatchState.DispatchFailed, Assert.Single(harness.Commands.GetSnapshot().Entries).State);
+                }
+                return;
+            }
+
+            await cli.SendAsync(new ArraySegment<byte>(request), WebSocketMessageType.Binary, true, CancellationToken.None);
+            await entered.Task.WaitAsync(TestTimeout);
+            var notifyDisconnected = ending == "deadline" ? null : DetachConnectionNotifications(harness.SessionService);
+            // Cancellation callbacks run most recent first, so this one keeps the request from deciding its
+            // outcome until the replacement is connected. The session's current state then says Connected.
+            if (ending == "reconnect") harness.SessionService.CaptureAttempt()!.Token.Register(decision.Hold);
+            var stopping = ending == "deadline" ? Task.CompletedTask : harness.SessionService.DisconnectAsync();
+            using var replacement = new ClientWebSocket();
+            if (ending == "reconnect")
+            {
+                await waiting.Task.WaitAsync(TestTimeout);
+                await decision.Entered.WaitAsync(TestTimeout);
+                clock.ReachDeadline();
+                await stopping.WaitAsync(TestTimeout);
+                var reconnecting = harness.SessionService.ConnectAsync(new DebugSocketClientOptions { ServerUri = unityUri });
+                await replacement.ConnectAsync(unityUri, CancellationToken.None).WaitAsync(TestTimeout);
+                await reconnecting.WaitAsync(TestTimeout);
+                Assert.Equal(DebugSocketMessageType.CapabilityHello,
+                    (DebugSocketMessageType)(await ReceiveEnvelopeAsync(replacement)).MessageType);
+                Assert.Equal(DebugSocketConnectionState.Connected, harness.SessionService.State);
+                decision.Release();
+            }
+
+            var reply = await ReceiveEnvelopeAsync(cli);
+            if (inspect)
+            {
+                Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlReadResponseEnvelopeV1>(reply, out var response));
+                Assert.Equal(ending == "deadline" ? "timeout" : "disconnected", response!.Reason);
+            }
+            else
+            {
+                Assert.True(DebugSocketProtocol.TryDeserializePayload<ControlCommandResponseEnvelopeV1>(reply, out var response));
+                Assert.Equal(ending == "deadline" ? ControlCommandRoundtripStatus.TimedOut : ControlCommandRoundtripStatus.Failed,
+                    response!.Status);
+                if (ending != "deadline") Assert.Contains("disconnected", response.Detail, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (ending != "deadline")
+                Assert.DoesNotContain(harness.Commands.GetSnapshot().Entries, entry => entry.State == CommandDispatchState.TimedOut);
+            // The disconnect notice reaches the request only after it has its outcome.
+            notifyDisconnected?.Invoke(new DebugSocketConnectionSnapshot(DebugSocketConnectionState.Disconnected, unityUri,
+                "late notice", DateTimeOffset.Now));
+            pause.Release();
+            await stopping.WaitAsync(TestTimeout);
+        }
+        finally
+        {
+            decision.Release();
+            pause.Release();
+        }
+    }
+
+    private static Action<DebugSocketConnectionSnapshot> DetachConnectionNotifications(SessionService session)
+    {
+        var field = typeof(SessionService).GetField(nameof(SessionService.ConnectionStateChanged),
+            BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var handlers = Assert.IsType<Action<DebugSocketConnectionSnapshot>>(field.GetValue(session));
+        field.SetValue(session, null);
+        return handlers;
+    }
+
+    private static CliControlHarness CreateHarness(Uri controlUri, DebugStudioServerSessionTransport? transportOverride = null)
     {
         var logStore = new LogStore(128);
         var hierarchyStore = new HierarchyStore();
@@ -143,7 +287,7 @@ public sealed class CliControlPlaneRoundtripTests
         var commandStore = new CommandStore();
         var capabilityHandshakeService = new CapabilityHandshakeService();
         var capabilityStateStore = new CapabilityStateStore(capabilityHandshakeService.LocalSupportedCapabilities);
-        var transport = new DebugStudioServerSessionTransport(new DebugStudioServerOptions
+        var transport = transportOverride ?? new DebugStudioServerSessionTransport(new DebugStudioServerOptions
         {
             AcceptTimeoutSeconds = 10,
         });
@@ -183,7 +327,7 @@ public sealed class CliControlPlaneRoundtripTests
             }, new CliReadService(sessionService, hierarchyStore, capabilityStateStore));
 
         controlService.StartAsync().GetAwaiter().GetResult();
-        return new CliControlHarness(sessionService, controlService, hierarchyStore);
+        return new CliControlHarness(sessionService, controlService, hierarchyStore, commandStore);
     }
 
     private static async Task SendMessageAsync<TPayload>(
@@ -236,12 +380,16 @@ public sealed class CliControlPlaneRoundtripTests
 
     private sealed class CliControlHarness : IAsyncDisposable
     {
-        public CliControlHarness(SessionService sessionService, DebugStudioCliControlService controlService, HierarchyStore hierarchy)
+        public CliControlHarness(SessionService sessionService, DebugStudioCliControlService controlService, HierarchyStore hierarchy,
+            CommandStore commands)
         {
             SessionService = sessionService;
             ControlService = controlService;
             Hierarchy = hierarchy;
+            Commands = commands;
         }
+
+        public CommandStore Commands { get; }
 
         public HierarchyStore Hierarchy { get; }
 

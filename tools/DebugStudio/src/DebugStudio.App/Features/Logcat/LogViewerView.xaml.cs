@@ -16,6 +16,7 @@ namespace DebugStudio.App.Features.LogViewer;
 public partial class LogViewerView : UserControl
 {
     private LogViewerViewModel? _viewModel;
+    private bool _scrollQueued;
 
     public LogViewerView()
     {
@@ -57,15 +58,30 @@ public partial class LogViewerView : UserControl
 
     private void ScrollToLatestIfNeeded()
     {
-        if (_viewModel == null || !_viewModel.IsAutoScrollEnabled || _viewModel.VisibleLogs.Count == 0)
+        // 一覧の作り直しは行ごとに通知する。1 行ごとに積むと、同じ優先度の他の枠の表示が
+        // その全部の後ろに並ぶので、待ちは 1 つにまとめ、対象は実行する時に選ぶ。
+        if (_scrollQueued || !CanScrollToLatest())
         {
             return;
         }
 
-        Dispatcher.BeginInvoke(() =>
+        _scrollQueued = true;
+        Dispatcher.BeginInvoke(ScrollToLatest, DispatcherPriority.Background);
+    }
+
+    private bool CanScrollToLatest() =>
+        _viewModel is { IsAutoScrollEnabled: true } viewModel && viewModel.VisibleLogs.Count > 0;
+
+    private void ScrollToLatest()
+    {
+        _scrollQueued = false;
+        if (!CanScrollToLatest())
         {
-            var target = _viewModel.SelectedLog ?? _viewModel.VisibleLogs[_viewModel.VisibleLogs.Count - 1];
-            LogEntriesList.ScrollIntoView(target);
-        }, DispatcherPriority.Background);
+            return;
+        }
+
+        var logs = _viewModel!.VisibleLogs;
+        var selected = _viewModel.SelectedLog;
+        LogEntriesList.ScrollIntoView(selected != null && logs.Contains(selected) ? selected : logs[^1]);
     }
 }

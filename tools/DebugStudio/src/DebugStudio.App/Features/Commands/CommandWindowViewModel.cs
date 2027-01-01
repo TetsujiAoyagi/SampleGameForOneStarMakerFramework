@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Formatting;
 using DebugStudio.App.Core.Models;
 using DebugStudio.Wpf.Foundation.Mvvm;
@@ -31,10 +32,13 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
     private static readonly TimeSpan PendingTimeout = TimeSpan.FromSeconds(15);
 
     private readonly Dispatcher _dispatcher;
+    private readonly UiNotificationSubscription _display;
+    private readonly UiNotificationSubscription _operationDisplay;
     private readonly CommandStore _commandStore;
     private readonly CapabilityStateStore _capabilityStateStore;
     private readonly ICommandSender _commandSender;
     private readonly DispatcherTimer _timeoutTimer;
+    private bool _sending;
     private long _dispatchCount;
     private long _resultCount;
     private int _pendingCount;
@@ -56,12 +60,14 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
         ICommandSender commandSender)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _display = new UiNotificationSubscription(dispatcher);
+        _operationDisplay = new UiNotificationSubscription(dispatcher);
         _commandStore = commandStore ?? throw new ArgumentNullException(nameof(commandStore));
         _capabilityStateStore = capabilityStateStore ?? throw new ArgumentNullException(nameof(capabilityStateStore));
         _commandSender = commandSender ?? throw new ArgumentNullException(nameof(commandSender));
 
         History = new ObservableCollection<CommandHistoryItemViewModel>();
-        SendCommand = new AsyncRelayCommand(SendCommandAsync, CanSendCommand);
+        SendCommand = new AsyncRelayCommand(StartSendCommand, CanSendCommand);
 
         _commandStore.Changed += OnCommandStoreChanged;
         _capabilityStateStore.Changed += OnCapabilityChanged;
@@ -166,42 +172,52 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
 
     public AsyncRelayCommand SendCommand { get; }
 
+    internal void ResetDisplay()
+    {
+        _display.Reset();
+        _display.Post(Refresh);
+    }
+
     public void Dispose()
     {
+        _display.Dispose();
+        _operationDisplay.Dispose();
         _timeoutTimer.Stop();
         _commandStore.Changed -= OnCommandStoreChanged;
         _capabilityStateStore.Changed -= OnCapabilityChanged;
     }
 
-    private void OnCommandStoreChanged(CommandStoreSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnCommandStoreChanged(CommandStoreSnapshot _) => _display.Post(Refresh);
 
-    private void OnCapabilityChanged(CapabilityStateSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnCapabilityChanged(CapabilityStateSnapshot _) => _display.Post(Refresh);
 
-    private void Refresh()
+    private void Refresh(Func<bool>? isCurrent = null)
     {
         var snapshot = _commandStore.GetSnapshot();
         var capability = _capabilityStateStore.GetSnapshot();
 
-        UpdateOnUiThread(() =>
-        {
-            DispatchCount = snapshot.DispatchCount;
-            ResultCount = snapshot.ResultCount;
-            PendingCount = snapshot.PendingCount;
-            LatestResult = BuildLatestResult(snapshot);
-            LatestPayloadJson = BuildLatestPayloadJson(snapshot);
-            DispatchStatus = BuildDispatchStatus(capability, _commandSender.CanSendCommands, snapshot);
-            ResultStatus = BuildResultStatus(snapshot, capability);
-            TransportSummary = BuildTransportSummary(snapshot);
-            LastRequestId = snapshot.LatestEntry?.RequestId ?? "No command has been dispatched yet.";
-            RebuildHistory(snapshot);
-            SendCommand.RaiseCanExecuteChanged();
-        });
+        if (isCurrent?.Invoke() == false) return;
+        DispatchCount = snapshot.DispatchCount;
+        if (isCurrent?.Invoke() == false) return;
+        ResultCount = snapshot.ResultCount;
+        if (isCurrent?.Invoke() == false) return;
+        PendingCount = snapshot.PendingCount;
+        if (isCurrent?.Invoke() == false) return;
+        LatestResult = BuildLatestResult(snapshot);
+        if (isCurrent?.Invoke() == false) return;
+        LatestPayloadJson = BuildLatestPayloadJson(snapshot);
+        if (isCurrent?.Invoke() == false) return;
+        DispatchStatus = BuildDispatchStatus(capability, _commandSender.CanSendCommands, snapshot);
+        if (isCurrent?.Invoke() == false) return;
+        ResultStatus = BuildResultStatus(snapshot, capability);
+        if (isCurrent?.Invoke() == false) return;
+        TransportSummary = BuildTransportSummary(snapshot);
+        if (isCurrent?.Invoke() == false) return;
+        LastRequestId = snapshot.LatestEntry?.RequestId ?? "No command has been dispatched yet.";
+        if (isCurrent?.Invoke() == false) return;
+        RebuildHistory(snapshot, isCurrent);
+        if (isCurrent?.Invoke() == false) return;
+        SendCommand.RaiseCanExecuteChanged();
     }
 
     private static string BuildDispatchStatus(
@@ -284,11 +300,12 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
         return latestEntry.ResultPayloadJson;
     }
 
-    private void RebuildHistory(CommandStoreSnapshot snapshot)
+    private void RebuildHistory(CommandStoreSnapshot snapshot, Func<bool>? isCurrent)
     {
         History.Clear();
         foreach (var entry in snapshot.Entries)
         {
+            if (isCurrent?.Invoke() == false) return;
             History.Add(new CommandHistoryItemViewModel(
                 state: DebugStudioTextFormatter.FormatCommandState(entry.State),
                 requestId: entry.RequestId,
@@ -302,39 +319,36 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
 
     private bool CanSendCommand()
     {
-        return _commandSender.CanSendCommands && !string.IsNullOrWhiteSpace(CommandType);
+        return !_sending && !_display.IsDisposed && _commandSender.CanSendCommands && !string.IsNullOrWhiteSpace(CommandType);
     }
 
-    private async Task SendCommandAsync()
+    private Task StartSendCommand()
     {
-        try
+        _sending = true;
+        _ = SendCommandAsync(CommandType, PayloadJson ?? string.Empty, _display.Capture());
+        return Task.CompletedTask;
+    }
+
+    private async Task SendCommandAsync(string commandType, string payload, Func<bool> isCurrent)
+    {
+        string? error = null;
+        string? requestId = null;
+        try { requestId = await _commandSender.SendAsync(commandType, payload).ConfigureAwait(false); }
+        catch (Exception ex) { error = ex.Message; }
+
+        _operationDisplay.Post(canApply =>
         {
-            var requestId = await _commandSender.SendAsync(CommandType, PayloadJson ?? string.Empty).ConfigureAwait(false);
-            UpdateOnUiThread(() => LastRequestId = requestId);
-        }
-        catch (Exception ex)
-        {
-            UpdateOnUiThread(() =>
-            {
-                DispatchStatus = ex.Message;
+            _sending = false;
+            if (isCurrent() && requestId != null) LastRequestId = requestId;
+            if (canApply() && isCurrent() && error != null) DispatchStatus = error;
+            if (canApply() && isCurrent() && error != null)
                 TransportSummary = "Dispatch failed before Unity returned a correlated result.";
-            });
-        }
+            if (canApply()) SendCommand.RaiseCanExecuteChanged();
+        });
     }
 
     private void OnTimeoutTimerTick(object? sender, EventArgs e)
     {
         _commandSender.SweepTimedOutCommands(PendingTimeout);
-    }
-
-    private void UpdateOnUiThread(Action action)
-    {
-        if (_dispatcher.CheckAccess())
-        {
-            action();
-            return;
-        }
-
-        _dispatcher.Invoke(action);
     }
 }

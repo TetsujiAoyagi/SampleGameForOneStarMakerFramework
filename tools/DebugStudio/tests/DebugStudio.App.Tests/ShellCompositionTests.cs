@@ -29,7 +29,8 @@ namespace DebugStudio.App.Tests;
 /// AvalonDock drag/drop や pixel layout に依存せず、
 /// ViewModelレベルでの契約を守っているかを確認。
 /// </summary>
-public sealed class ShellCompositionTests
+[Collection(DebugStudioStaCollection.Name)]
+public sealed class ShellCompositionTests(DebugStudioStaFixture fixture)
 {
     #region ToolWindowDefinition Tests
 
@@ -659,6 +660,7 @@ public sealed class ShellCompositionTests
             listenUri,
             "Connecting...",
             DateTimeOffset.UtcNow));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal("Listening", viewModel.ConnectionState);
         Assert.Equal($"Listening for an inbound Unity WebSocket on {listenUri}.", viewModel.ConnectionDetail);
@@ -668,6 +670,7 @@ public sealed class ShellCompositionTests
             listenUri,
             "Connected.",
             DateTimeOffset.UtcNow));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal("Attached", viewModel.ConnectionState);
         Assert.Equal($"Unity is connected on {listenUri}.", viewModel.ConnectionDetail);
@@ -682,53 +685,15 @@ public sealed class ShellCompositionTests
         await using var viewModel = session;
 
         capabilityStateStore.ResetForConnect(new Uri("ws://127.0.0.1:5011/debugsocket/"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal("Negotiating", viewModel.CapabilityStatus);
         Assert.Equal("Negotiating capabilities with the connected Unity session.", viewModel.CapabilityDetail);
     }
 
     [Fact]
-    public async Task AppCompositionRoot_既定でServerSessionTransportを組み込む()
-    {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var staThread = new Thread(() =>
-        {
-            try
-            {
-                VerifyAppCompositionOnSta();
-                completion.SetResult();
-            }
-            catch (Exception exception)
-            {
-                completion.SetException(exception);
-            }
-        })
-        {
-            IsBackground = true
-        };
-        staThread.SetApartmentState(ApartmentState.STA);
-        staThread.Start();
-
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(30));
-    }
-
-    private static void VerifyAppCompositionOnSta()
-    {
-        var dispatcher = Dispatcher.CurrentDispatcher;
-        try
-        {
-            // App reserves OnStartup on the Dispatcher. Keep the queue idle during this test.
-            var app = new App();
-            app.InitializeComponent();
-            VerifyAppComposition(app);
-        }
-        finally
-        {
-            dispatcher.InvokeShutdown();
-        }
-
-        Assert.True(dispatcher.HasShutdownFinished);
-    }
+    public Task AppCompositionRoot_既定でServerSessionTransportを組み込む() =>
+        fixture.Host.QueueAsync(VerifyAppComposition);
 
     private static void VerifyAppComposition(App app)
     {
