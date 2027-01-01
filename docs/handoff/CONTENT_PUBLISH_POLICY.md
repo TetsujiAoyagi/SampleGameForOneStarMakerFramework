@@ -9,7 +9,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - branch: `claude/osm-refactor-r1-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §2（R1）と §6
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
-- implementation head commit: `93c198c136d24df030eb2e3faf020f121d1c6a17`
+- implementation head commit: `64ed9673d4805ca22028828eaa830e6dc413289b`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（レビュー対象 `ff17e562e3be023279d00f97fdbb903a28cc316d`）。根拠: PR #421 の再レビューが「凍結を止める新たな指摘はありません」とした後、owner が主担当の会話で「外部レビューきて指摘無し」「Develop更新されたから取り込んで そのあと凍結しよ」と指示した。§4 の、B で filter を T と H に 1 回ずつ流す事（経路と対象の集合）も含む
 - risk: `normal`。公開 API、asmdef、所有者・寿命、並行処理、保存形式を変えない。同じ assembly の中で判定の置き場所を移すだけである。
 - owner: root
@@ -144,7 +144,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - ここでは答えない問い: Scene 定義の読み取り（上位計画の R2）、`Publishing/` への移動（フォルダ整理の F7）、別プロジェクトからの共有版の公開（[BuildSystem の独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) の B 以降）。
 - スライス分割の判断: 分けない。変更の理由は「公開の条件を変える」の 1 つで、別の問いの判定に使う条件は無い。テストの追加は commit を分けるだけで足りる。
 - A3 後の例外承認: なし
-- 決定記録: なし
+- 決定記録: 2027-01-01、Phase B の担当。AC2 の組に「preflight の identity 違い + outcome が構文の壊れた JSON → preflight の不一致」を足した（外部実装レビューの指摘）。S2 と AC2 の意味は変えず、表の例を 1 つ増やしただけである。`Publish_ReportsTheFirstFailure` は 6 組 × 2 入口になった。
 - 未決事項: なし
 
 ### 本文へ転記した実装制約
@@ -262,23 +262,30 @@ Phase A へ戻す条件:
 ## 6. Phase B 実装結果
 
 - 実装: 公開してよい条件と拒否の文を `ContentPublishPolicy` に、2 本の報告を読む順序を `ContentPublishReports` に置き、両入口と `Reject` がそれを呼ぶ形にした。3 file のコメントと 18 章の文を直した。公開 API、asmdef、報告と manifest の形は変えていない。
-- T（テストだけの commit）: `2e27ffb3d4030c271fe1668a173703ba4e6052d6`
-- H（implementation head）: `93c198c136d24df030eb2e3faf020f121d1c6a17`
+- **T（照合の基点）: `498b68749303a3d982cc85a16badf211aac4ae31`**。共通化の前の製品 code に、テストだけを載せた commit（`2e27ffb3d4030c271fe1668a173703ba4e6052d6` の子）。
+- **H（implementation head）: `64ed9673d4805ca22028828eaa830e6dc413289b`**。共通化の commit `93c198c136d24df030eb2e3faf020f121d1c6a17` に、T を merge した commit。
+- T を別の枝から merge した理由: レビューでテストを直した時は、共通化の前の code に載せ直した T が要る（AC6）。公開済みの履歴を書き換えずに、T と H の両方を PR から到達できるようにした。
 - T から H までの差分に、AC6 の照合対象の file は無い。
 
 | run（§5 の filter、描画なし） | 結果 |
 |---|---|
-| T の 1 回目 | 137 件中 136 件が Passed、1 件が Failed（下の既知の 1 件） |
-| T の 2 回目 | 137 件が Passed。step は `passed`、exit 0 |
-| H の 1 回目 | 137 件中 136 件が Passed、1 件が Failed（同じ 1 件、同じ文） |
-| H の 2 回目 | 137 件が Passed。step は `passed`、exit 0 |
+| T | 139 件が Passed。step は `passed`、exit 0（1 回だけ流した） |
+| H | 139 件が Passed。step は `passed`、exit 0（1 回だけ流した） |
 
-- 6 つの class の件数は T と H で同じ（`BuildContentFullModeTests` 25、`ContentPublishConditionTests` 62、`ContentPurposeIndexPublishTests` 6、`SourceClosurePublishTests` 8、`BuildContentUnitsTests` 12、`ContentUnitReleaseTests` 24）。完全名の集合も同じ。1 回の所要は 1〜3 分だった。
-- **既知の非決定のテスト:** 落ちたのは `SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning` で、原因は [Play の Content 解決の program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の U11 (am) に記録済みである。他の process が staging の file を開いた瞬間に移動が重なると、`ContentStagingMove` が移し直して log を 1 行出し、このテストの `LogAssert.NoUnexpectedReceived()` がそれを拾う。出た log は build の移動の物で、R1 が変えた code を通らない。製品の code を変える前の T でも落ちた。このテストの file は AC6 の照合対象なので直していない。判定の run でも出うる。
+テストを足す前の組（`2e27ffb3` と `93c198c1`、137 件）も 2 回ずつ流した。どちらも 1 回目は下の既知の 1 件だけが Failed、2 回目は全部 Passed だった。
+
+- 6 つの class の件数は T と H で同じ（`BuildContentFullModeTests` 25、`ContentPublishConditionTests` 64、`ContentPurposeIndexPublishTests` 6、`SourceClosurePublishTests` 8、`BuildContentUnitsTests` 12、`ContentUnitReleaseTests` 24）。完全名の集合も同じ。1 回の所要は 1〜3 分だった。
+- **既知の非決定のテスト:** 落ちたのは `SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning` で、原因は [Play の Content 解決の program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の U11 (am) に記録済みである。他の process が staging の file を開いた瞬間に移動が重なると、`ContentStagingMove` が移し直して log を 1 行出し、このテストの `LogAssert.NoUnexpectedReceived()` がそれを拾う。出た log は build の移動の物で、R1 が変えた code を通らない。製品の code を変える前の commit でも落ちた。このテストの file は AC6 の照合対象なので直していない。判定の run でも出うる。
 - 構文の壊れた JSON（`{ malformed`）で観測した例外: `System.ArgumentException`、文は `JSON parse error: Missing a name for object member.`。両方の報告と両入口で同じだった。
 - HANDOFF との差（B 適応。条件も責務の配置も変えない）:
   - §5 の表に無いテスト `Publish_RewrittenButUnchangedReports_Publishes`（2 入口）を足した。§4 の「成功の例を同じ道具で通す」を 1 つの名前で示すため。
   - `docs/README.md` の「実装は未着手」を外した。事実でなくなるため。
+- **外部実装レビュー 1 巡目**（[PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421#pullrequestreview-6580858439)、読んだ head は `8d9ce49ed3f9438627bb32d2c6529ce58dcc6a93`）: 阻害の指摘は無い。テストの補強が 1 件。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| outcome を先に読む実装でも、空の outcome の例は通る。構文の壊れた outcome なら preflight の不一致が隠れる | 採用 | AC2 の組を 1 つ足した（2 入口）。製品の code は変えていない |
+
 - 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 7 件（既存の作業文書）。
 - 未実行: 判定 C の run、全回帰（流さない計画）、実の Content Directory build・Player・Play（行わない計画）。
 - Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。A の主担当と同じ系列なので、共通の盲点がありうる。
