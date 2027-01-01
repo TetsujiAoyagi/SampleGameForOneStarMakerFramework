@@ -10,6 +10,7 @@ using System.Xml;
 using AvalonDock;
 using AvalonDock.Layout;
 using AvalonDock.Layout.Serialization;
+using DebugStudio.Wpf.Foundation.Docking;
 
 namespace DebugStudio.App.Features.Shell;
 

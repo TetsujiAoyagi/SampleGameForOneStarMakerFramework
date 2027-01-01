@@ -5,7 +5,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using DebugStudio.App.Core.Mvvm;
+using DebugStudio.Wpf.Foundation.Mvvm;
 
 namespace DebugStudio.App.Features.LogViewer;
 

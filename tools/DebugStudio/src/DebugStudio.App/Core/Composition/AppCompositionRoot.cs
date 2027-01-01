@@ -6,7 +6,7 @@ using System.Windows;
 using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
-using DebugStudio.App.Core.Mvvm;
+using DebugStudio.Wpf.Foundation.Mvvm;
 using DebugStudio.Core.Stores;
 using DebugStudio.Export.Models;
 using DebugStudio.Export.Writers;

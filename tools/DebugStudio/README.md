@@ -4,11 +4,12 @@ Unity から受信したログ、階層、Inspector、Telemetry を調べる .NE
 
 ## プロジェクト構成
 
-[DebugStudio.sln](DebugStudio.sln) は製品 8 プロジェクトとテスト 6 プロジェクトを含みます。製品では App が `net8.0-windows` で WPF を有効にし、ほかの 7 プロジェクトは `net8.0` です。
+[DebugStudio.sln](DebugStudio.sln) は製品 9 プロジェクトとテスト 6 プロジェクトを含みます。App と Wpf.Foundation は WPF を使うためターゲットが `net8.0-windows` です。ほかの 7 製品プロジェクトは `net8.0` です。
 
 | プロジェクト（`DebugStudio.` を省略） | 役割 | 直接の `ProjectReference` |
 |---|---|---|
-| [App](src/DebugStudio.App/DebugStudio.App.csproj) | WPF、接続・表示・保存の組み立て | Client、Core、Export、Server |
+| [App](src/DebugStudio.App/DebugStudio.App.csproj) | WPF、接続・表示・保存の組み立て | Client、Core、Export、Server、Wpf.Foundation |
+| [Wpf.Foundation](src/DebugStudio.Wpf.Foundation/DebugStudio.Wpf.Foundation.csproj) | 共通の MVVM 型、ドック登録用のデータ型、WPF Style 辞書 | なし |
 | [Cli](src/DebugStudio.Cli/DebugStudio.Cli.csproj) | 保存済みファイルの検索・比較・診断と実行中の App への要求 | Client、Contracts、Export |
 | [Client](src/DebugStudio.Client/DebugStudio.Client.csproj) | DebugSocket の受信処理、CLI の通信クライアント | Contracts |
 | [Contracts](src/DebugStudio.Contracts/DebugStudio.Contracts.csproj) | プロトコルの型とシリアライズ契約 | なし |
@@ -73,7 +74,7 @@ CLI は保存済み NDJSON を読み、`telemetry` で行を検索し、`compare
 
 ## 検査の所在
 
-- Windows の [App.Tests](tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj) は `net8.0-windows` で App・Export・Server を直接参照します。残る [Cli.Tests](tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.csproj)、[Contracts.Tests](tests/DebugStudio.Contracts.Tests/DebugStudio.Contracts.Tests.csproj)、[Core.Tests](tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj)、[Export.Tests](tests/DebugStudio.Export.Tests/DebugStudio.Export.Tests.csproj)、[Server.Tests](tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests.csproj) は `net8.0` です。[Linux 用フィルター](DebugStudio.Linux.slnf)には App と App.Tests を除く 7 製品と 5 テストが含まれ、[Windows CI](../../.github/workflows/debugstudio.yml) は全 solution を使います。
+- Windows の [App.Tests](tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj) は `net8.0-windows` で App・Export・Server を直接参照します。残る [Cli.Tests](tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.csproj)、[Contracts.Tests](tests/DebugStudio.Contracts.Tests/DebugStudio.Contracts.Tests.csproj)、[Core.Tests](tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj)、[Export.Tests](tests/DebugStudio.Export.Tests/DebugStudio.Export.Tests.csproj)、[Server.Tests](tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests.csproj) は `net8.0` です。[Linux 用フィルター](DebugStudio.Linux.slnf)には App・Wpf.Foundation・App.Tests を除く 7 製品と 5 テストが含まれ、[Windows CI](../../.github/workflows/debugstudio.yml) は全 solution を使います。
 - 配線の検査は固定の 6 枠と VM の対応、非公開フィールド経由での transport の型と、所有物への参照が破棄後に外れることを確認します。レイアウトの検査は、既定配置に 6 枠が揃い LogViewer だけが Document になることと、欠落・未知 ID の拒否を確認します。[ShellCompositionTests](tests/DebugStudio.App.Tests/ShellCompositionTests.cs) · [ShellLayoutPersistenceTests](tests/DebugStudio.App.Tests/ShellLayoutPersistenceTests.cs)
 - 待受の再開と停止、CLI 読取りの購読解除、`OrderedAsyncDisposable` 単体での失敗後も続く順序付き解放、writer 解放時のキュー書き出しをそれぞれ検査します。[AutoListenTests](tests/DebugStudio.App.Tests/AutoListenTests.cs) · [CliReadServiceTests](tests/DebugStudio.App.Tests/CliReadServiceTests.cs) · [ControlLifetimeTests](tests/DebugStudio.App.Tests/ControlLifetimeTests.cs) · [LogPersistenceServiceTests](tests/DebugStudio.App.Tests/LogPersistenceServiceTests.cs) · [TelemetryPersistenceServiceTests](tests/DebugStudio.App.Tests/TelemetryPersistenceServiceTests.cs)
 - Core.Tests は camera、Kind / Payload、相関フィールドの複製と、追加時の通知、種別ごとの履歴・保持上限、保持コピー、Reset を検査します。[TelemetryStoreCloneTests](tests/DebugStudio.Core.Tests/Stores/TelemetryStoreCloneTests.cs) · [TelemetryStoreTests](tests/DebugStudio.Core.Tests/Stores/TelemetryStoreTests.cs)

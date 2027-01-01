@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using AvalonDock.Layout;
 using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Foundation.Docking;
 
 namespace DebugStudio.App.Tests;
 
