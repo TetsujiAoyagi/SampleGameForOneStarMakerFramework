@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: 発見 C と独立レビューが収束。判定 C 待ち。
+- status: 判定 C 完了（GO）。証拠の監査待ち。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 7daea675c44e947a623524846cd248a0aad1550f
@@ -14,7 +14,7 @@
 - expires: 2027-03-31 または置換時に再評価
 - harvest to: [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 と [DebugStudio の現況案内](../../tools/DebugStudio/README.md)
 - Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
-- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内は未生成。実装の固定入力は上記 commit と Git 差分。判定 C の evidence bundle は、対応済み Windows の担当が同一 PC・同一ユーザーの既存の非公開引継ぎ先に stage し、別セッションでの fetch・閲覧を確認する。
+- 判定 C の evidence bundle: ローカル固定済み（未昇格）。Phase B result snapshot を含み、判定と所見は入れていないので、証拠の監査の C' blind bundle を兼ねる。取得案内は既存の非公開引継ぎ先にあり、引渡し先は証拠の監査の担当。stage とは別の process での fetch、全 file の hash 照合、必須 file の閲覧は確認済み。別セッションでの取得は未確認で、監査の担当が開始時に確かめる。実装の固定入力は上記 commit と Git 差分。
 - Workflow task `ds-r1` は対応済み Windows で通常の開始が成立した（active、version 1、配送待ち 0）。Cloud Linux での開始は `store-root-unavailable` で不成立だった。
 - 引継ぎ票。次は判定 C。実装とレビューに関与していない別セッションの担当が §0〜§8 を読み、起動指示の引き継ぐ commit と clean HEAD、implementation head、凍結 revision 4、PR の状態欄を照合し、食い違えば停止する。
   - 実行: §5 の手順。固定 base と implementation head の clean な detached checkout を 1 つの親フォルダの下に新しく作る。両版で .NET 8 SDK（8.0.302）を選ぶため、`global.json` はその親フォルダに置き、checkout の中には置かない。両方の `tools/DebugStudio` で `dotnet --version` が一致することを保存してから始める。基準版の一覧と候補版の一連のコマンドは checkout が別なので並行してよい。候補版の 3 コマンドは順に流す。実行は §5 の各 1 回で、失敗を再実行で埋めない。
@@ -184,7 +184,27 @@ Phase B は Cloud Linux の Codex（OpenAI GPT-6）が担当した。開始時�
   - 実行した検査: `git diff --check`、`pwsh tools/docs-audit.ps1`（エラー 0、既存の警告 7）、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506`（エラー 0、警告 0）。ビルドとテストは手元で実行していない。
   - 未確認: §5 の判定必須の実行と、`deps.json`・`runtimeconfig.json`・TRX の内容（判定 C）。CI の救済経路は、CI が通常終了したため新しい設定値では動いておらず、TRX が 6 本できることは project 数からの読み。開始時点で PR の `harness-tests` と CodeQL の C# 解析は実行中だった。
   - 担当・モデル: Claude Opus 5.6（Claude Code）。実装・独立レビューと別の session。implementation head の最後の変更（workflow のコメント 2 行）を書いた進行役と同じモデルなので、共通の盲点があり得る。
-- 判定 C: 未着手
+- 判定 C: 完了。**GO**。AC1〜AC6 が同じ head の証拠で成立し、阻害する指摘はない。
+  - 対象: 発見 C と同じ implementation base / head。開始時に、引き継ぐ commit `3bc8e37bf75333656fc5d9fe876a706cc08ffa9f` と clean HEAD、PR の状態ブロック、implementation head から HEAD までの差分が本書だけであること、§1〜§5 が凍結 commit から変わっていないことを照合した。
+  - 環境: Windows 11 Home 10.0.26300、両版とも .NET SDK 8.0.302。base と head の clean な detached checkout を新しく作った。
+  - 実行: §5 の 4 コマンドを各 1 回。再実行なし、終了時のハングなし。
+
+    | コマンド | 終了コード | 所要 | 結果 |
+    |---|---|---|---|
+    | 基準版 App.Tests の `--list-tests` | 0 | 13.7 秒 | 267 件 |
+    | 候補版 `DebugStudio.Linux.slnf` の build | 0 | 10.0 秒 | エラー 0、警告 2（差分の外の Contracts.Tests の MsgPack015） |
+    | 候補版 Core.Tests の全件 | 0 | 4.2 秒 | TRX 6 件、全て Passed |
+    | 候補版 App.Tests の全件 | 0 | 9.7 秒 | TRX 266 件、全て Passed |
+
+  - AC1 成立: 3 型の定義は Core だけにある。Core の参照閉包は Contracts だけ。Core.Tests の `deps.json` の製品 assembly は Core と Contracts だけ、`runtimeconfig.json` の共有フレームワークは `Microsoft.NETCore.App` だけ。solution の 14 project、filter の 12 project、全 `ProjectReference` の path は `git ls-files` と大小文字まで一致し、`ActiveCfg` と `Build.0` の欠けはない。ソースのリンクはない。
+  - AC2・AC3 成立: 名指しの 3 検査と移した 3 検査が Passed。移した 3 型は namespace の 1 行を除いて両版で同一。`Changed` の発行は 3 箇所ともロックの外、保持 2 列の複製は同じロックの中。
+  - AC4 成立: 名指しの 2 検査が Passed。`AppCompositionRoot` は 1 個の Store を 5 箇所へ渡し、`SessionService.ConnectAsync` は `ResetForConnect` の後に transport の接続を呼ぶ。
+  - AC5 成立: §5 が挙げた 8 class の 39 件が全て Passed。App の製品差分は import 6 行と Core への参照 1 行だけ。自動保存は Router の `TelemetryReceived` を購読し、Store を参照しない。
+  - AC6 成立: 基準版の一覧と候補版の App.Tests の差は、移した 3 件の減と追加 2 件の増だけ。Core.Tests は移した 3 件と追加 3 件。重複した名前はない。App.Tests の既存テストの変更は import と、移した 1 件の削除だけ。基準版の Windows CI のログは 5 プロジェクトで 626 件成功し、追加 5 件を足した 631 件と、solution のテスト 6 プロジェクトが workflow の設定値に合う。
+  - 機械検査: head の checkout で `git diff --check`、`pwsh tools/docs-audit.ps1`（既存の警告 7）、`pwsh tools/contract-audit.ps1 -BaseRef 226549ae65de2725e649cb9a1d0e3ca072f75506`（エラー 0、警告 0）が終了コード 0。
+  - 後続スライスへ移送する指摘: なし。
+  - 見ていない範囲: 全 solution の手元での実行（Cli・Export・Contracts・Server の件数は CI のログ）、実際の WPF の画面と実接続、Linux での実行、CI の救済経路の動作、実行時に選ばれた .NET 8 のパッチ版。
+  - 担当・モデル: Claude Opus 5.6（Claude Code）の新しい session。実装とレビューに関与していない。発見 C・独立レビュー・workflow のコメント 2 行を書いた進行役と同じモデルなので、共通の盲点があり得る。
 - 全回帰ゲート: 流さない
 
 ## 8. Phase C' と Phase D
