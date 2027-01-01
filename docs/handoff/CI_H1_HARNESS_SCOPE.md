@@ -3,10 +3,10 @@
 ## 0. 状態と参照
 
 - type: implementation
-- status: Phase B / 実装完了
+- status: Phase D / 作業中（正式な発見 C・独立レビュー・判定 C・証拠の監査は、owner の例外承認で省略）
 - branch: `codex/ci-h1-harness-scope`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
-- implementation head commit: この票を含む commit
+- implementation head commit: `4c613d306b47e57cc9d0a3bfcebfa60a17f3f74d`
 - risk: high
 - owner: root
 - created: 2027-01-01（base の作業日）
@@ -47,7 +47,8 @@
 - 成立条件: 新しいレビュー済み基準からの無関係な追加・更新で digest が一致し Harness をスキップする。比較値と比較対象の差分をレビュー担当が読み取り専用で取得できる。
 - 判定: 次節の選択結果と受け入れテストが揃い、必須条件に反する未解決指摘が無ければ GO。確認できない必須証拠があれば保留。
 - CI-H2 の実行時間短縮と、統合後の実 run における省略率の測定は後続へ送る。今回の変更組は同じ判定境界と保守運用を扱うため一つのスライスとする。
-- 例外承認なし。人間の価値判断を要する未決事項なし。
+- A3 後の例外承認: owner、2027-01-01T04:46Z。`risk: high` で必須の、正式な発見 C・独立レビュー・判定 C・証拠の監査を省いてマージ準備へ進む。置き換える条件は、§4 の 3 と §5 の「判定担当が CLI 出力を期待と直接照合する」工程。受け入れ条件そのものは変えない。owner には、この PC での検証を勧めたうえで、誤りがあれば必要な Harness の検査が気付かれずに省かれうる事、過去 PR の再現は Cloud での確認だけになる事を示した。
+- 人間の価値判断を要する未決事項なし。
 
 ## 3. 責務マップと方式の選択
 
@@ -105,8 +106,20 @@
 
 ## 7. Phase C
 
-未実施
+省略（owner の例外承認。§2）。PASS・GO とは扱わない。代わりに在る物は次のとおり。
+
+- implementation head の CI は全 23 チェックが成功した。Windows の `audit` は scope suite を含む。
+- Cloud の別 session（実装と同系列のモデル）が、差分・観測出力・過去 PR の再現を照合し、阻害の指摘は無かった。証拠を Artifact Storage から取得できないため assist である。
+- PR 本文と HANDOFF を読んだうえでのレビューが 1 件あり、指摘 1 件（Windows の fixture）は implementation head で解消した。
+- マージ準備の担当が、implementation head と develop `736b9205` を手元で試しに統合した tree で Harness の比較値を計算し、承認値と一致する事を確かめた。
+
+確かめていない事: 過去 PR の再現の Windows での実行、統合後の省略率。
 
 ## 8. Phase C'
 
-未実施
+省略（owner の例外承認。§2）。PASS とは扱わない。
+
+## 9. Phase D
+
+- harvest: 入力の宣言・比較・承認の手順は Harness README の Offline checks 節に在る。追加で移す物は無い。
+- 正式な判定の証拠 bundle は作っていないので、Artifact Storage へ保存する物は無い。Workflow task は未登録で、終了の操作も無い。
