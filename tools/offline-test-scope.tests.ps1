@@ -257,7 +257,7 @@ try {
 '@
     $fixtureManifest = [ordered]@{ schemaVersion = 2; projects = [ordered]@{
         ScriptCommandOfflineTests = @{ runtimeInputs = @() }; BetaOfflineTests = @{ runtimeInputs = @() }
-    }; harness = [ordered]@{ inputs = @('tools/Harness/**', 'tools/*.ps1'); reviewedDigest = $null } }
+    }; harness = [ordered]@{ inputs = @('tools/Harness/**/*', 'tools/driver.ps1'); reviewedDigest = $null } }
     $manifestPath = 'tools/offline-test-matrix.json'
     Write-Fixture $root $manifestPath (ConvertTo-Json -Depth 8 $fixtureManifest)
     Write-Fixture $root $alpha $baseXml
@@ -494,6 +494,11 @@ $category = 'Scope.InventoryAndRuntimeReads'
     $invalid = [byte[]]([Text.Encoding]::ASCII.GetBytes('bad-') + [byte]0xff + [Text.Encoding]::ASCII.GetBytes('.cs'))
     $invalidCommit = New-NameFixtureCommit $root $oddCommit $blob $invalid
     Assert-Selection 'invalid UTF-8 changes fail safe' (Get-OfflineSelection $root $inventory (Get-OfflineChanges $root $invalidCommit push '' $oddCommit)) @('ScriptCommandOfflineTests', 'BetaOfflineTests') $true $true
+    $readableDiff = Get-OfflineChanges $root $invalidCommit push '' $invalidCommit
+    Assert-Equal 'invalid tree with readable diff' $readableDiff.Reason ''
+    $selection = Get-OfflineSelection $root (Get-OfflineInventory $root $invalidCommit) $readableDiff
+    Assert-Equal 'invalid tree digest is uncomputable' $selection.HarnessState 'uncomputable'
+    Assert-Selection 'uncomputable digest selects Harness with readable diff' $selection @() $false $true
 
     Invoke-Git $root checkout -q develop
     Invoke-Git $root reset --hard -q $base
@@ -501,6 +506,12 @@ $category = 'Scope.InventoryAndRuntimeReads'
 $category = 'Scope.HarnessReviewedInputs'
     $counts[$category] = 0
     Assert-Equal 'registered fixture digest' $inventory.HarnessDigest $inventory.ReviewedDigest
+    $listed = & $scopePath -RepoRoot $root -PrintHarnessInputs | ConvertFrom-Json -AsHashtable
+    Assert-Equal 'lists reviewed rules in order' $listed.rules @('tools/Harness/**/*', 'tools/driver.ps1')
+    $harnessPath = 'tools/Harness/ScenarioUnity.psm1'
+    $harnessBlob = Invoke-Git $root rev-parse "$base`:$harnessPath"
+    Assert-Equal 'lists Git input metadata' $listed.files[$harnessPath] "100644 $harnessBlob"
+    Assert-Equal 'digest-only output stays a single value' (& $scopePath -RepoRoot $root -PrintHarnessDigest) $inventory.ReviewedDigest
     foreach ($case in @(
         @{ State='match'; Value=$inventory.HarnessDigest; Digest=$inventory.HarnessDigest },
         @{ State='unregistered'; Value=$null; Digest=$inventory.HarnessDigest },
@@ -516,9 +527,25 @@ $category = 'Scope.HarnessReviewedInputs'
         Assert-Selection $case.State $selection @() $false ($case.State -cne 'match')
         $summary = @(Format-OfflineSummary push $base $change $view $selection)
         Assert-Equal 'summary exposes comparison and checkout' ((("Harness reviewed inputs: $($case.State)" -cin $summary)) -and ("Checkout: $base" -cin $summary)) $true
+        if ($case.State -ceq 'mismatch') {
+            Assert-Equal 'summary shows both digest values' ($summary -cmatch '^Harness (reviewed|computed) digest: ') @(
+                "Harness reviewed digest: $($case.Value)", "Harness computed digest: $($case.Digest)")
+        }
         $disposition = if ($case.State -ceq 'match') { 'skipped' } else { 'selected' }
         Assert-Equal 'summary exposes disposition' ([bool]($summary -cmatch "^Harness $disposition ")) $true
     }
+    foreach ($content in @('# standalone', '# changed standalone')) {
+        Write-Fixture $root 'tools/standalone.ps1' $content
+        Write-Fixture $root 'tools/standalone.psm1' $content
+        $previous = Invoke-Git $root rev-parse HEAD
+        $standalone = Save-Fixture $root $content
+        $view = Get-OfflineInventory $root $standalone
+        $selection = Get-OfflineSelection $root $view (Get-OfflineChanges $root $standalone push '' $previous)
+        Assert-Equal "unrelated tools match after $content" $selection.HarnessState 'match'
+        Assert-Selection "unrelated tools skip after $content" $selection
+    }
+    Invoke-Git $root reset --hard -q $base
+
     foreach ($change in @(
         @{ Path='tools/Harness/ScenarioUnity.psm1'; Code='$root = Join-Path $PSScriptRoot "../.."; Get-Content (Join-Path $root "unity/Packages/manifest.json")'; Data='unity/Packages/manifest.json' },
         @{ Path='tools/driver.ps1'; Code='git -C $Root show HEAD:external/value'; Data='external/value' },
@@ -545,12 +572,10 @@ $category = 'Scope.HarnessReviewedInputs'
         Assert-Selection 'restored doc skip' (Select-Paths $root $view @('docs/later.md'))
         Assert-Selection 'restored data runs' (Select-Paths $root $view @($change.Data)) @() $false $true
         Invoke-Git $root reset --hard -q $base
-        $fixtureManifest.harness.inputs = @('tools/Harness/**', 'tools/*.ps1')
+        $fixtureManifest.harness.inputs = @('tools/Harness/**/*', 'tools/driver.ps1')
         $fixtureManifest.harness.reviewedDigest = $inventory.HarnessDigest
     }
 
-    $harnessPath = 'tools/Harness/ScenarioUnity.psm1'
-    $harnessBlob = Invoke-Git $root rev-parse "$base`:$harnessPath"
     foreach ($entry in @(
         @{ Mode='100755'; Path=$harnessPath; State='mismatch' },
         @{ Mode='000000'; Path=$harnessPath; State='mismatch' },
@@ -571,6 +596,13 @@ $category = 'Scope.HarnessReviewedInputs'
     $altered = Invoke-Git $root commit-tree $tree -p $base -m 'moved reviewed input'
     Assert-Equal 'move changes digest even with same mode and blob' (Select-Paths $root (Get-OfflineInventory $root $altered) @('docs/later.md')).HarnessState 'mismatch'
     Invoke-Git $root read-tree $base
+    $newlineInput = "tools/Harness/Added`nName.ps1"
+    Add-GitIndexRecord $root '100644' $harnessBlob ([Text.Encoding]::UTF8.GetBytes($newlineInput))
+    $tree = Invoke-Git $root write-tree
+    $altered = Invoke-Git $root commit-tree $tree -p $base -m 'Harness input with newline'
+    $view = Get-OfflineInventory $root $altered
+    Assert-Equal 'newline name changes the reviewed inventory' ($view.HarnessDigest -cne $inventory.ReviewedDigest) $true
+    Invoke-Git $root read-tree $base
 
     $category = 'Scope.CheckJobsAndOutputs'
     $counts[$category] = 0
@@ -582,8 +614,13 @@ $category = 'Scope.HarnessReviewedInputs'
         'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.meta')) {
         Assert-CheckoutSelection $path @($path) @() $true
     }
-    foreach ($path in @('tools/Harness/tests/Harness.Tests.ps1', 'tools/Workflow/WindowsStoreRoot.psm1', 'tools/s43d-base-selection.ps1', 'tools/path-budget.json')) {
+    foreach ($path in @('tools/Harness/ScenarioUnity.psm1', 'tools/Harness/tests/Harness.Tests.ps1', "tools/Harness/Added`nName.ps1",
+            'tools/Workflow/WindowsStoreRoot.psm1', 'tools/run-tests.ps1', 'tools/s43d-base-selection.ps1',
+            'tools/s43b-lan-server.ps1', 'tools/content-acquire-request.ps1', 'tools/path-budget.json')) {
         Assert-CheckoutSelection $path @($path) @() $false $true
+    }
+    foreach ($path in @('tools/unit-closure.ps1', 'tools/unrelated.ps1', 'tools/unrelated.psm1', 'tools/DebugStudio/src/Changed.cs')) {
+        Assert-CheckoutSelection $path @($path)
     }
     Assert-CheckoutSelection 'similar paths do not match' @('tools/HarnessElse/new.psm1', 'tools/path-budget.json.md', 'unity/Assets/OSMAnalyzers/OSM.UnityNullAnalyzer.dll.example')
     foreach ($path in @('.lfsconfig', '.gitmodules', 'unity/.gitattributes', '.github/workflows/offline-checks.yml', 'tools/offline-test-inputs.ps1', 'tools/offline-test-scope.tests.ps1', 'tools/offline-test-scope.ps1')) {

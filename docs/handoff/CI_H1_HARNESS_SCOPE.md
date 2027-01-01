@@ -3,10 +3,10 @@
 ## 0. 状態と参照
 
 - type: implementation
-- status: Phase A / A3 凍結済み
+- status: Phase B / 実装完了
 - branch: `codex/ci-h1-harness-scope`
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - risk: high
 - owner: root
 - created: 2027-01-01（base の作業日）
@@ -14,7 +14,7 @@
 - harvest to: [Harness README の Offline checks 節](../../tools/Harness/README.md#offline-checks-の-harness-入力) と PR
 - 記録方式: tracked HANDOFF。Cloud の Workflow task 開始は `store-root-unavailable`。Artifact Storage 取得・配布は未確認。Phase A のレビュー入力は同じ Cloud の固定 Git checkout と固定 copy。
 - 凍結記録: revision 1。依頼の「人間の判断が必要な事項がなければそのまま Phase B に進んでよい」を適用。目的と受け入れ境界は依頼の範囲内で確定した。追加の裁定事項なし。
-- 引継ぎ票: Phase B の実装担当。§0〜§5 の固定範囲と受け入れ条件に従って実装し、実装版で T0 と対象テストを実行する。例外承認なし。
+- 引継ぎ票: 発見 C と独立レビューの担当。A3 凍結版、実装の完全差分、§6 の結果を確認する。証拠監査では発見 C の所見を受け取らない。
 
 ## 1. 目的と対象外
 
@@ -99,7 +99,9 @@
 
 ## 6. Phase B
 
-未着手。
+- 実装: `harness.inputs` の汎用 root glob を明示した依存パスへ置換し、既存の安全側判定を維持した。診断用一覧と mismatch の値の表示、保守手順、退行テストを追加。登録値は変更後の Git tree から計算し、診断一覧をレビューしたうえで manifest に記録した。
+- 担当・モデル: Codex（GPT-6 / OpenAI）。検証対象は selector の CLI。Unity 実操作の動作確認は対象なし。
+- 実装時の検査: scope suite 498 assertions 成功。contract-audit 0 errors・0 warnings、docs-audit 0 errors・既存の harvest 警告7件。Windows Actions の結果は未確認。
 
 ## 7. Phase C
 
