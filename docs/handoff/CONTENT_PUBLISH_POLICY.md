@@ -5,7 +5,7 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了。次は判定 C）
+- status: `C`（判定 C 完了、GO。次は Phase D）
 - branch: `claude/osm-refactor-r1-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §2（R1）と §6
 - implementation base commit: `0f754968f927cfcc495e018b7204e6ab45b34bf3`
@@ -18,9 +18,9 @@ Content の build を公開してよいかの条件は、いま 3 つの file �
 - harvest to: Architecture [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」。本文の修正は Phase B で同時に行う（§3）。
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の入力は無い）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の生の証拠は生成済み。保存と取得案内は Phase D が行う
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は判定 C。次の作業は、§6 の T と H に §5 の filter を同じ checkout で 1 回ずつ順に流し、XML を AC1〜AC6 に照合して GO / NO-GO を出すこと。filter に入る既知の非決定のテスト 1 件は §6 にあり、それだけが落ちた時は、落ちた run を記録に残して同じ commit を 1 回流し直す。読む範囲は既定どおり。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
+- 引継ぎ票: 次は Phase D。次の作業は、Evidence の保存と引渡し、日次清掃 job の状態を確かめ、恒久の知見と参照を移してこの HANDOFF を削除し、最終 head の CI の緑を確かめてマージすること。判定の証拠を取った commit は §6 の T と H（H はローカルの tag `evidence/osm-refactor-r1/1`）。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -306,9 +306,24 @@ Phase A へ戻す条件:
 - 未確認: compile とテストの合否（判定 C で見る）。構文の壊れた JSON の例外の文が、読む型が違っても同じ事（テストの実行で見る）。
 - 担当・モデル: 計画にも実装にも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。計画・実装と同じ系列なので、共通の盲点がありうる。
 
-### 判定 C
+### 判定 C（2027-01-01）: GO
 
-未着手
+- AC1〜AC6、N1・N2、S1〜S3 を全部満たす。現在の問いを阻害する指摘は無い。新しい後続の入力も無い。
+- コマンド: `watch-unity-run.ps1` に §5 の filter（描画なし）。同じ checkout で T → H の順に 1 回ずつ。落ちた run も流し直しも無い。
+
+| | T | H |
+|---|---|---|
+| step | `passed`、exitCode 0 | `passed`、exitCode 0 |
+| XML | root `Passed`、139 件中 139 件 Passed | 同じ |
+| 終了 | 自然終了 | 自然終了 |
+| 所要 | 86 秒 | 86 秒 |
+
+- 6 class の件数は T と H で同じ（§6 の値と一致）。完全名の集合の差は 0。§5 の表のテストと AC4 の既存の 3 つは全部 XML にあり Passed。
+- AC6: テストの tree は T と H で同じ object、製品 code の tree は base と T で同じ object。H の run で `OneStarMaker.Build.Content.dll` が作り直され、新しい 2 file が入っている事を確かめた。
+- §6 の既知の非決定の 1 件は、2 回とも Passed。無くなった事を示すものではない。
+- 判定必須のうち未実行: なし。検証の後に head が変わった場合の再利用: なし。
+- 未確認: 実の Content Directory build・Player・Play と全回帰（計画が行わない範囲）。
+- 担当・モデル: 計画・実装・発見 C に関わっていない新しい文脈が、実行と判断を兼ねた。Claude Opus 5.6（Anthropic）。同じ系列なので、共通の盲点がありうる。
 
 ### 全回帰ゲート
 
@@ -316,7 +331,7 @@ Phase A へ戻す条件:
 
 ## 8. Phase C'
 
-省略の予定（`risk: normal`）。
+独立レビュー、証拠の監査とも `省略（risk: normal）`。
 
 ## 9. Phase D
 
