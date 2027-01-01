@@ -99,6 +99,11 @@ SceneAssetDescription   ([Serializable])    SceneResource に埋め込まれる
 
 ## 4. BuildSystem との接続
 
+通常の流れは `SceneResourceMap → production materialization → project selection → BuildContentCoordinator → Content Directory` である。Runtime の登録・ロード・寿命、BS4 Player、DIST は後述の各境界が所有する。
+`SceneResourceMap` を持たないプロジェクトは、materialization の入口だけを「利用者が指定した root からの materialization」に替えられる。
+
+旧 `BuildVariantProfile → Collector → VariantWhitelistBuilder → group snapshot/filter → Packed build` は通常入口から切断済みである。残存ファイル・案内のみのメニューは [§20](20-variant-checkout-workflow.md) に集約し、ここから再実行を指示しない。
+
 ### 共有ビルドに手元の変更を重ねる前提
 
 `Built + local edits` では、共有した Content Directory（base）を使い、手元の編集が影響する Scene や Prefab などのビルド起点（root）を選び直す。
@@ -128,10 +133,6 @@ Unity 6000.6.9f1 の Editor で、[別 PC から取得した base に 1 root を
 Play を押して変更を確認できるまでの総時間と、保存・import、base の取得、準備、計画、ビルド、登録・ロードの各時間を区別する。
 作り直せなかった root や古い表示が残るケースは、同じ変更を反映できたケースと分ける。
 
-通常の流れは `SceneResourceMap → production materialization → project selection → BuildContentCoordinator → Content Directory` である。Runtime の登録・ロード・寿命、BS4 Player、DIST は後述の各境界が所有する。
-
-旧 `BuildVariantProfile → Collector → VariantWhitelistBuilder → group snapshot/filter → Packed build` は通常入口から切断済みである。残存ファイル・案内のみのメニューは [§20](20-variant-checkout-workflow.md) に集約し、ここから再実行を指示しない。
-
 ### ホワイトリスト規則（要点）
 
 以下は旧 whitelist の互換データ規則で、通常 build の選択規則ではない。
@@ -146,7 +147,8 @@ Play を押して変更を確認できるまでの総時間と、保存・import
 `Editor/Build/Selection/` には、Unity APIやbuild backendから独立した
 `OneStarMaker.Build.Selection` assemblyがある。Editor限定だが
 `noEngineReferences: true`、`autoReferenced: false`、assembly参照0であり、
-`OneStarMaker.Build.Materialization`と`OneStarMaker.Tests.Editor`から参照される。
+`OneStarMaker.Build.Materialization`・`OneStarMaker.Build.Content`・`OneStarMaker.Editor`と、
+SampleGame の Editor 配線、各テスト assembly から参照される。
 
 このcoreは、呼出側がmaterializeした`BuildContentCandidate`、project定義の
 `BuildTagSchema`、`BuildSelectionPolicy`、`IBuildTagProvider`を受け取り、
@@ -184,6 +186,30 @@ Selection core は引き続き Unity / AssetDatabase / Addressables を参照し
 Player bootstrap は BS4、配信は DIST で実装済みである。
 materialization や Editor build の成功だけをこれらの成立と同一視しない。
 `FindDependency` の lookup key は canonical lowercase GUID を渡す契約である。
+
+### 利用者が指定した root からの materialization（現況）
+
+`BuildCandidateMaterializer.Materialize(candidates)` は、`SceneResourceMap` の代わりに root の一覧
+（`BuildContentCandidate`）を受け、同じ形の `BuildMaterializationSnapshot` を返す公開の入口である。
+結果の `Candidates` と `TagProviders` を `BuildTagSelector.Select` へ、できた plan と snapshot を
+`ContentOverlaySelection.Select` へ渡すと、編集した asset から、それに届く root だけが選ばれる。
+`OneStarMaker.Tests.BuildStandalone.Editor` が、`OneStarMaker.Runtime` を参照せず `InternalsVisibleTo` も受けずに
+この経路を実 AssetDatabase で通す。**確かめたのは依存の逆引きまで**で、登録・ロード・Play を OSM 本体なしで
+使えることの証拠ではない。
+
+- **入力:** logical key と stable key は一覧の中で一意、physical key は asset の GUID（小文字 16 進 32 桁）。
+  空の一覧、null の要素、名前の重複、GUID の形の違い、owner の指定は `ArgumentException`（一覧が null なら
+  `ArgumentNullException`）で返す。AssetDatabase 側の失敗は例外にせず `GatewayFailure` の issue にする。
+- **別名の同じ GUID** はここでは拒まない。選択器が `PhysicalKeyCollision` で止める。
+- **全部か無しか:** root の未解決・欠損・folder・GUID の往復の不一致、列挙された依存の欠損・GUID の未解決、
+  root 間で同じ GUID が違う path を指す衝突のどれかが 1 件でもあれば snapshot を返さない。
+  root 間の衝突の検査は `SceneResourceContentMaterializer` と同じ実装を使う。
+- **タグの出所:** tag provider の `StableProviderKey` は `buildsystem.candidate-tags.v1`。`SceneResourceMap` から作った
+  snapshot は `osm.scene-resource-map.representation.v1` のままで、出所を取り違えない。
+- **閉包の範囲:** `Assets/` 配下の asset だけで、script・DLL・asmdef・asmref と folder は入らない。`Packages/` の file は
+  issue を出さずに外れるので、編集してもどの root も選ばれない。import の時だけ読まれる依存も現れない。
+- **「上書きは不要」の根拠にしない。** 手元で参照先を消すと `AssetDatabase.GetDependencies` がその path を返さないことがあり、
+  閉包が小さく見えるだけで issue は出ない。消えた依存は、共有ビルドが持つ依存の記録と照合して見つける。
 
 ### SceneResource を使うゲームの Build 準備
 
@@ -664,7 +690,7 @@ Scene 側の Payload リストに参照と Variant を宣言し、通常経路�
 
 ### Scene 以外のアセット種別を AssetDescription 化したくなったら
 
-現行の production materialization は SceneResourceMap を入力にする。Prefab / Texture を含む fixture build の成功は、本番の非 Scene Description の探索・選択が実装済みであることを意味しない。実需要が出たら、型と探索 adapter、logical / physical identity、依存閉包、選択要件の境界を別の実装 HANDOFF で決める。旧 `AssetDescriptionCollector` / `IAssetDescriptionSource` への登録だけを通常 Content Directory の拡張手順として使わない。
+SampleGame の本番経路の materialization は SceneResourceMap を入力にする。root の GUID を直接渡す入口（§4「利用者が指定した root からの materialization」）は型を問わないが、探索と選択要件は持たない。Prefab / Texture を含む fixture build の成功は、本番の非 Scene Description の探索・選択が実装済みであることを意味しない。実需要が出たら、型と探索 adapter、logical / physical identity、依存閉包、選択要件の境界を別の実装 HANDOFF で決める。旧 `AssetDescriptionCollector` / `IAssetDescriptionSource` への登録だけを通常 Content Directory の拡張手順として使わない。
 - 注意: 計画段階で Prefab/Audio/Texture/Generic の個別 Description 型を作ったが、**実需要が出るまで作らない方針で剪定済み**。「あるけど使われない型」を増やさないこと。
   AssetType 自体は `AssetKey` のメタ情報として採用済みで、カテゴリ別 cache / budget の次パスで使用する。
 
