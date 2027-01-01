@@ -154,6 +154,9 @@ namespace OneStarMaker.Tests.Editor.Build
             {
                 AssertCleanups(native, issued, 0, "AC5", "受け取った後の取消の後");
                 AssertRetained(session, live: 1, pending: 0, failed: 0, "AC5", "受け取った後の取消の後");
+                // GameObject だけを壊して token を残す誤りは、回収の回数にも生存数にも出ない。
+                if (issued is FakeInstance delivered)
+                    Assert.That(delivered.Instance != null, Is.True, "[AC5] 呼び手が受け取った GameObject が破棄された");
                 await UniTask.Yield();
             }
 
