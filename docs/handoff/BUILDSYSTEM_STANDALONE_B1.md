@@ -8,7 +8,7 @@
 - status: `C`（A3 凍結済み。Phase B の実装は 2027-01-02 に完了し、発見 C と独立レビューを待つ。工程 B の計画の revision 4 から切り出した）
 - branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない
 - implementation base commit: `263f5ee1`（計画が読んだ develop。2027-01-02 の着手の時も develop の先頭だったので、取り込みは無い）
-- implementation head commit: `121b3b66de68486fe38659c137b98e25be1ad58f`（最初の実装は `ef471313`。外部実装レビュー 1 巡目の修正を含む）
+- implementation head commit: `20e7c4eed428cf43cdf9e627e4e6968186bf9060`（最初の実装は `ef471313`。外部実装レビュー 1・2 巡目の修正を含む）
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 3（`e88f25a158f6433ce7581cf3e65f82683f64a919`）。根拠: PR #422 の外部の計画レビュー 4 巡目に阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし b-1凍結しよ」と指示した。凍結版は対象 revision に、この記録と §2 の決定記録 1 件を足した物で、受け入れ条件は変えていない
 - risk: `high`（公開 API、file を消す経路）
 - owner: root
@@ -18,7 +18,7 @@
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 発見 C と独立レビュー。実装と A1・A2 に関わっていない担当を充てる。次の作業は、implementation base から head までの差分を凍結条件に照らして読む事
-  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」と「外部実装レビュー 1 巡目の差し戻し」。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
+  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」と「外部実装レビュー 1 巡目・2 巡目の差し戻し」。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
   - 必要な権限: 読み取りだけ。判定必須の 1 run と patch P1〜P8 の run は、レビューが収束した後の判定 C が持つ（上限 30 分と、patch 1 本 5 分以内）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
@@ -75,6 +75,7 @@
 
 - 規約の出力先の Incremental の build で、前回の workspace の中の file が外の file へのハードリンクである場合。前回の出力を開いて書き直すのは Unity で、その再利用が Incremental の目的である（選んだ出力先は Full だけなので起きない）。
 - build の検査が済んでから終わるまでに、他の process が出力先の中をリンクに置き換える事。
+- 別の PC から、共有 folder の同じ出力先を同時に使う場合（2027-01-02 に owner が決めた。下の「A3 後の例外承認」）。
 - 利用者が、出力先の中の OSM の folder（`reports`・`work`・`staging`・`content`・`overlay`）へ後から置いた file その物。印の在る出力先の中は、build が消してよい場所である（その file がリンクやハードリンクで指す外の物は I1 が守る）。別の出力先の印だけは例外で、見つけたら止まる（AC3）。
 
 **成立条件（起きなければならない事）**
@@ -101,11 +102,12 @@ AC6 で変わる事が 1 つ在る。今は、build が異常終了して残っ�
 - スライス分割の判断: 工程 B を B-1 と B-2 に分けた。初稿は「出力先だけを先に出しても使う経路が無い」として分けなかったが、上の現況のとおり経路は既に在るので誤りだった。本スライスは owner の判断も長い実機も要らず、B-2 の D-4 を待たずに始められる。
 - 判定定義: GO は AC1〜AC7 が全て成立し、§5 の誤った実装の patch が全て名指しの test を赤にした時。1 つでも欠ければ NO-GO。
 - 停止規則: 進める最低条件を満たし、問いに致命的な反証が無ければ GO で終わる。
-- A3 後の例外承認: なし
+- A3 後の例外承認:
+  - 2027-01-02、owner: 2 つの project が同じ出力先を同時に使い始める時の保証（I1・AC1・AC3）は、**同じ PC の中だけ**とする。主担当の会話で「同一PCだけでええ」と指示した。別の PC から同じ共有 folder を同時に使う場合は、「保証しない事」に加える。
 - 決定記録:
   - 決定 1（2027-01-01、主担当。凍結の時点で適用）: 単位の build では、AC2 (b)・AC3 (b) の検査を、**単位の loop に入る前に全ての単位の workspace へ**掛ける。今の `BuildContentUnits.Build` は単位ごとに掃除と build を続けて行うので、loop の中で検査すると、2 つ目の単位のリンクを見つける前に 1 つ目を消して build してしまい、「Unity を呼ばず、何も消さずに失敗する」を満たさない。受け入れ条件の読みを変えない、実装の位置の決定である。`BuildOutputRootTests` に `UnitsBuild_LinkOrMarkOnSecondUnit_BuildsNothing`（2 つ目の単位だけにリンクか別の印。1 つ目の既存の file が残り、adapter の build の呼び出しは全体で 0 回）を足し、判定必須に含める。外部の計画レビュー 4 巡目の非阻害の補足による。
 - 本文へ転記した実装制約: Game → Framework。`UnityEditor` を Runtime に入れない。Unity 側の C# は `#nullable enable`、`record` を使わない。path は `tools/path-budget.json` に従う。製品の asmdef の参照を足さない。test で `Task.Delay` / `Thread.Sleep` を使わない。
-- 未決事項: なし
+- 未決事項: AC4 の「変更後に失敗するのは次の配置だけ」に、「別の build が出力先の確認と最初の報告を 60 秒を超えて終えない時は、build を始めずに失敗する」を加えるか（owner の判断。主担当は加える事を推奨する。無限に待つと Editor が固まり、待たずに進むと I1 が崩れる）
 
 ## 3. 責務マップ
 
@@ -206,7 +208,7 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
   - workspace の検査（`VerifyWorkspace`）を掃除（`ClearWorkspace`）から分け、全ての mode で Unity を呼ぶ前に掛ける。単位の build は loop の前に全ての単位へ掛ける（決定 1）。
   - 再利用の記録の別名は、消してから `FileMode.CreateNew` で作る。adapter の片付けは、作る前に控えた親だけを対象にする。
   - 増えた公開面は `BuildContentCoordinator.TargetName`（既存の定数を public にした）だけである。製品の asmdef の参照は足していない。
-  - 文書は 18 章（「利用者が選ぶ出力先」の節。保証しない事の 3 件を含む）、27 章、`unity/Assets/README.md`、`BuildStandalonePathTests` の comment を直した。
+  - 文書は 18 章（「利用者が選ぶ出力先」の節。保証しない事の 4 件を含む）、27 章、`unity/Assets/README.md`、`BuildStandalonePathTests` の comment を直した。
 - HANDOFF との差（レビューで先に見てほしい物）:
   - AC3 (b) の印の検査を、workspace の中だけでなく、出力先より下の workspace までの各階層（例: `work/<target>` の直下）にも掛けた。`work/<target>` を別の出力先にされ、上書きでない build の `contentSet` がその出力先の folder の名前と同じだと、印が workspace の外に在るまま中身を消すからである。拒む配置は「別の出力先の印が書き込み先の途中に在る」だけで、I1 のための追加である。test は `FullBuild_MarkBetweenRootAndWorkspace_DeletesNothing`。
   - 読めない印と知らない版の印は、別の project の印と同じに拒む（`RootWithUnreadableOrUnknownMark_IsRejected`）。
@@ -234,13 +236,28 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
 |---|---|---|
 | P1: 規約の側が印なしと判定した後、最初の書き込みの前に、別の project が同じ空の folder を選んで build を終えると、規約の側がその workspace を消す（I1・AC3 (a)） | 採用 | 所有の確認・リンクの検査・印・最初の報告を、PC 全体の排他（名前付き mutex）の中の 1 か所にまとめた。確認は排他の中だけで行うので、やり直しの漏れは無い。逆の順序（選んだ側が空と判定した後に、規約の側が書く）も同じに塞がる。`ConventionalBuild_RootMarkedJustBeforeTheClaim_WritesNothing`、`ChosenBuild_RootUsedWithoutMarkJustBeforeTheClaim_WritesNothing`、`Build_WhileAnotherBuildClaimsAnOutput_WritesNothing` |
 | P2: 相対 path の印が、読む側の作業 directory によって自分の project の印に見える（I1・AC1） | 採用 | 正規化した絶対 path だけを根拠にする。相対・drive 相対・root 相対・正規化していない絶対 path は、別の project の印として拒む。`RootWithMarkThatIsNotANormalizedAbsolutePath_IsRejected`（規約の場所と選んだ場所） |
-| 自分の点検: 同じ隙間が、workspace の検査と掃除の間にも在る。単位の build では、先の単位の build の間に後の単位の workspace へ印が置かれうる | 修正 | 掃除の直前の検査と削除を同じ排他の中で行う。単位の loop の前の検査（決定 1）は残す。`FullBuild_WhileAnotherBuildClaimsAnOutput_ClearsNothing`、`UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotCleared` |
+| 自分の点検: 同じ隙間が、workspace の検査と掃除の間にも在る。単位の build では、先の単位の build の間に後の単位の workspace へ印が置かれうる | 修正 | 掃除の直前の検査と削除を同じ排他の中で行う（2 巡目で、排他でなく path の規則に替えた）。単位の loop の前の検査（決定 1）は残す。test は 2 巡目の物に置き換えた |
 
 - 排他は出力先ごとに分けず、PC 全体で 1 つにした。上の階層と下の階層を別々に選んだ 2 つの build も互いを見落とさない。中では Unity の build を呼ばず、60 秒待っても順番が来なければ、何も書かず・消さずに失敗する。規約の出力先の build が新しく失敗しうるのは、この時だけである。
 - `BuildContentCoordinator` の internal の constructor に、所有を確かめる直前の hook と待ち時間を足した（test が順序を固定するため）。公開面は変えていない。
-- 塞いでいない物（レビューと判定で見てほしい）: (1) 排他は同じ PC の中だけで、別の PC から共有 folder を同時に使う組には届かない。選んだ側どうしは印の `CreateNew` で守られるが、規約の側と選んだ側の組は守られない。(2) 規約の側が掃除を終えて Unity を呼んでいる間に、別の project がその空の workspace の中を出力先に選ぶと、印は置ける。OSM の code は消さないが、実行中の Unity の build が同じ folder に書く。次の build は印を見て止まる。
+- この時点で塞いでいなかった物（2 巡目で、(1) は owner が保証の外と決め、(2) は塞いだ）: (1) 排他は同じ PC の中だけで、別の PC から共有 folder を同時に使う組には届かない。選んだ側どうしは印の `CreateNew` で守られるが、規約の側と選んだ側の組は守られない。(2) 規約の側が掃除を終えて Unity を呼んでいる間に、別の project がその空の workspace の中を出力先に選ぶと、印は置ける。OSM の code は消さないが、実行中の Unity の build が同じ folder に書く。次の build は印を見て止まる。
 - Unity の限定 run 3（起点の 3 class に、同じ経路を偽の adapter で通す `BuildContentFullModeTests|BuildContentReportTests|BuildContentUnitsTests|ContentOverlayBuildAndReuseTests` を足した）: 165 件が全て成功（`BuildOutputRootTests` は 89 件）。Ignore・Inconclusive 0。約 5 分。XML の完成の後に既知の終了 stall が起き、停止規則で止めた。実装の側の累計は 3 回、約 14 分。
 - test の外で確かめた事: Unity 同梱の Mono の 2 つの process で、片方が mutex を持つ間はもう片方が取れず、手放した後は取れた。
+- `contract-audit` と `docs-audit` は error 0。
+
+### 外部実装レビュー 2 巡目の差し戻し
+
+読んだ head は `bfc044a6a6fbdf4e3020797444a0ba0c80f72a9f`。1 巡目の 2 件は、同じ PC の中で解消したと確かめられた。
+
+| 指摘 | 採否 | 対応と test |
+|---|---|---|
+| P1: 単位の Incremental の build で、先の単位の build の間に後の単位の workspace へ置かれた別の project の印と file が、成果物へ写る（I1・AC2 (b)・AC3 (b)） | 採用 | どの mode でも、各単位を使う直前に検査し直す。loop の前の全件の検査は残す。`UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotUsed`（両 mode。成果物に写らない事も見る） |
+| Unity の実行中に、使用中の workspace の中を別の project が出力先に選べる | 採用 | OSM の build は、どの出力先でも workspace を `work/<target>` か `work/<target>.units` の下に置く。その中を、使用中かに依らず path の形で拒む。`RootInsideAWorkspace_IsRejectedUntouched`、`RootOutsideWorkspaces_IsUsed`、`WorkspaceInUse_CannotBeChosenByAnotherProject`（adapter の中から選ぶ。単一・単位 × 両 mode） |
+| 別の PC からの共有 folder の同時使用 | owner の判断 | 保証の外とした（§2 の「A3 後の例外承認」） |
+| P2: 待ち切れなかった時の「何も書かず、消さず」は、掃除の時の失敗には当たらない | 採用 | 掃除の排他を外したので、排他は build の最初の 1 か所だけになった。文言は「build を始めず、何も書かない」にした。AC4 に例外として加えるかは §2 の未決事項 |
+
+- 使用中の出力先を記録する仕組みは作らなかった。path の規則なら状態を持たず、異常終了の後始末も要らず、掃除の排他も外せる。AC1 の拒む物の一覧に対しては追加で、選ぶと必ず消えるか成果物に混ざる場所だけを拒む。
+- Unity の限定 run 4（run 3 と同じ 7 class）: 181 件が全て成功（`BuildOutputRootTests` は 105 件）。Ignore・Inconclusive 0。約 5 分。XML の完成の後に既知の終了 stall が起き、停止規則で止めた。実装の側の累計は 4 回、約 19 分。
 - `contract-audit` と `docs-audit` は error 0。
 
 ### 動作確認
