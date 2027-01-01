@@ -5,11 +5,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（A3 凍結済み。実装は未着手）
+- status: `B`（実装済み。次は発見 C）
 - branch: `claude/osm-refactor-r3-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R3）と §6
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`
-- implementation head commit: 未固定
+- implementation head commit: `79769e39b305eefcceb690ab6f78466e2710facc`
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（`49ad532cee7981362800bb7f8fcff2be79fea522`）。根拠: PR #427 の 1 巡目のレビューに阻害の指摘が無く、owner が主担当の会話で「コメント来て阻害の指摘なし 対応したら凍結しよ」と指示した。revision 2 は、その 2 件の提案を反映した版である
 - risk: `normal`。公開 API、asmdef、`SceneState`、gate、世代、unload と token の返却を変えない。Scene の行を作る人・消す人・消す時も変わらない。変わるのは、行に書く事実と、再利用してよいかを決める 1 つの条件だけである。
 - owner: root
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は Phase B の実装担当。次の作業は §4 の 1〜3（テストだけを変えた T、実装の H、記録と PR への push）。読む範囲は §0〜§5（§5.1 は不要）。必要な権限は、Unity の限定テスト（§5 の filter を T と H で 1 回ずつ）と、この branch への push。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す。停止規則は §2、Phase A へ戻す条件は §4。引き渡さないものは無い。出口では、この票を発見 C 宛てに書き換え、PR の本文と状態ブロックを実装に合わせ、外部実装レビューの依頼文を PR のコメントに置く。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、implementation base から head までの差分を AC1〜AC7 と §3 の責務マップに照合すること。その後の判定 C で、T と H に §5 の filter を 1 回ずつ流す。T は AC2 の 1 件が落ちるのが正しい結果である。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、判定 C の限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。
 
 ## 1. 目的と対象外
 
@@ -237,3 +237,27 @@ Phase A へ戻す条件:
 | 表現の比較を大文字と小文字を区別しない物に変えても、テストが見つけない | 採用 | AC3、AC6 |
 
 - 2 件とも今の code で通る例の追加で、設計、T で落ちるのが AC2 の 1 件だけという予想、所要の見込みは変わらない。1 巡目に阻害の指摘が無いので、2 巡目と A2 の再レビューは行わない。
+
+## 6. Phase B 実装結果
+
+- 実装: `AssetRegistry.LoadedScene` に、読んだ登録と表現を constructor だけが書く欄と、「この登録がこの表現で読んだか」に答える `WasLoadedFrom` を足した。directory の Scene の行は新しい口 `AddContentScene` が作り、Addressables と預かった Scene は今の `AddScene` のままである。`LoadContentSceneAsync` は、ロードを始めた時に掴んだ登録を書き、再利用の条件を行に聞く。辞書、その掃除、テスト用の口は消した。13 章と、預かった Scene の code のコメントを合わせた。公開 API と asmdef は変えていない。
+- T（テストだけの commit）: `efde8619d346272c75c3b50e9a04cbe7a589e71d`
+- H（implementation head）: `79769e39b305eefcceb690ab6f78466e2710facc`
+- T から H までの差分に `unity/Assets/OneStarMaker/Tests/` の file は無い。
+
+| run（§5 の filter、描画なし） | 結果 |
+|---|---|
+| T | 161 件のうち 160 件が Passed、1 件が Failed。落ちたのは `D.SceneFinishedAfterItsDirectoryIsRemoved_IsNotReusedByTheNext` で、理由は「要求を拒む」の検査で例外が無かった事（`Expected: instance of ContentDirectoryException`、`But was: null`）。step は `failed`、exit 1。自然終了。約 1 分 26 秒 |
+| H | 161 件が Passed。step は `passed`、exit 0。自然終了。約 1 分 22 秒 |
+
+- T と H のテストの完全名の集合は同じで、§5 の表に名前を挙げたテストは全部ある。
+- class ごとの件数（T と H で同じ）: `AssetLoadLifetimeTests` 20、`AdoptedSceneTests` 14、`ContentSceneLoadObserverTests` 28、`ContentSceneLoadWidthTests` 19、`SealedAssetBackendTests` 9、`ContentRequestLoaderTests` 15、`ContentDirectorySessionTests` 56（2 つの assembly の合計）。
+- 行数: `AssetRegistry.cs` 270 → 299、`AssetManagement.ContentDirectory.cs` 281 → 272、`AssetManagement.AdoptedScene.cs` 183 のまま、`SceneReuse.cs`（新規）180、`Lifetime.cs` 447 → 445、`ContentRequestLoaderTests.cs` 450 のまま。
+- HANDOFF との差: なし。AC2 は §1 の、`B` の要求が gate で待つ順を通す。`B` が待たない順は別には通さず、その後の `B` への要求を拒む事で見る（行の状態は同じ）。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
+- 未実行: 判定 C の run、全回帰（流さない計画）、Player・Play（行わない計画）。
+- Phase B 担当・モデル・ベンダー: 新しい session、Claude Opus 5.6（Anthropic）。A の主担当と同じ系列なので、共通の盲点がありうる。
+
+### 動作確認
+
+対象なし（§5）。
