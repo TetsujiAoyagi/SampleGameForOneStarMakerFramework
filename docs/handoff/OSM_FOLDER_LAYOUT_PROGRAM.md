@@ -51,7 +51,7 @@ F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `outpu
 | F4 高 | `Runtime/BuildContent/Distribution/` 直下 41 件から、まず `Cache/`、次に `Acquisition/`、`Origins/`、`Installation/` | 容量・保持方針、取得の試行、供給元、設置と検証では失敗時の確認先が異なる。C3 の後。 |
 | F5 高 | `Editor/Play/` 直下 48 件から、まず `UI/` と `Cache/`、次に `Acquisition/` と `Hosting/` | 表示、保持、取得、ゲーム側との接点を個別に追える。既存の `Player/` と入口 `PlayEntry` を保つ。D の後。 |
 | F6 中 | `Runtime/InputSystem/` の入口 `InputManager` は直下。値・設定は `Abstractions/`、デバイス読取は `Devices/`、フレーム確定は `Publication/` | 入力機器と公開時点を別々に検証できる。上記 csproj の 13 件と [offline-test-matrix.json](../../tools/offline-test-matrix.json) の直下指定を同時に見直し、配下の変更がテスト選択から漏れないことを確認する。 |
-| F7 中 | `Editor/Build/Content/` の `ContentTransportPublisher`、`ContentUnitPublisher`、`ContentUnitRelease`、`ContentOriginHeadWriter` は `Publishing/`、`ContentOverlay*` は `Overlay/` | 配布先への公開と部分上書きの選択を分ける。公開判定の共通化は混ぜない。B と E の後。 |
+| F7 中 | `Editor/Build/Content/` の `ContentTransportPublisher`、`ContentUnitPublisher`、`ContentPublishPolicy`、`ContentPublishReports`、`ContentUnitRelease`、`ContentOriginHeadWriter` は `Publishing/`、`ContentOverlay*` は `Overlay/` | 配布先への公開と部分上書きの選択を分ける。公開判定の共通化は PR #421 で済んだ。B と E の後。 |
 
 **F4 の最初の単位** は `ContentCache*.cs` 14 件と `ContentEvictionPolicy`、`ContentRetentionRecords`、`ContentRetentionTypes` の計 17 件。`ContentCacheStore` の partial をまとめて動かす。取得には `ContentAcquisition`、`ContentAcquisitionRules`、`ContentAcquisitionTypes` と、同じ型を分担する `ContentUnitAcquisition`、`ContentUnitIndexSearch` を含める。供給元には `ContentOrigin`、`IndexedContentOrigin`、`ContentArtifactSource` など、設置には `ContentInstaller`、`ContentStaging*`、`InstalledRevision*` を置く。複数が読む manifest や索引はひとまず直下に残す。
 

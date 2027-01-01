@@ -554,7 +554,7 @@ publish は manifest に、base の build の時点の root ごとの依存閉�
   元の manifest が上限の手前の増分の幅にあった publish は失敗に変わりうる）。予約と使用量の数え方、予算と上限の検査は変えていない。
 
 単位に分けた build の result（上の「単位に分けた build」）は `ContentTransportPublisher.PublishUnits(result, 公開先)` だけが publish でき、今の `Publish` は拒む
-（`PublishUnits` は 1 directory・`Incremental`・上書きの result を拒む）。1 directory の公開の芯（staging・manifest の生成と読み直し・同じ volume の move）は両方で同じ関数を使う。
+（`PublishUnits` は 1 directory・`Incremental`・上書き・部分選択の result を拒む）。1 directory の公開の芯（staging・manifest の生成と読み直し・同じ volume の move）は両方で同じ関数を使う。
 
 - **出力:** 単位ごとに `<公開先>/<単位の identity>/`（今の manifest v1 と `content/`）を、今の 1 directory の公開物と同じ形で公開先の直下に並べる。各単位の manifest の `revision` は単位の identity、
   `files`・`sourceFiles`・`index`・`sourceClosure` はその単位の root と閉包の範囲に絞り、`declaration` は全ての単位で同じである。今の取得元の照会（revision を指定した照会に
