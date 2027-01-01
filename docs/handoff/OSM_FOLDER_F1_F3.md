@@ -1,0 +1,190 @@
+# F1〜F3: 規則から外れた 3 か所の置き場所を揃える
+
+**描画環境の 2 ファイル、Update の共有定数 1 ファイル、DebugSocket の生成物 24 ファイルを、1 つの PR・3 つの commit で移す。** C# の中身・API・namespace・既存の GUID は変えない。
+
+## 0. 状態と引継ぎ
+
+- type: `slice` / status: `A`（revision 2。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
+- 上位計画: [OSM のフォルダ整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) の F1・F2・F3
+- branch: `claude/osm-folder-f1`
+- implementation base commit: `c2228619a7356484b6b6f9b771fb493ce1dd26be`
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: `normal`（同じ assembly の中の移動と、生成器の出力先 1 行・テストの Compile path 1 行だけ。公開 API・依存・寿命を変えない）
+- owner: root / created: 2027-01-01 / expires: 2027-02-28 または置換 revision
+- harvest to: 上位計画の F1〜F3 の行（完了）と [docs/README](../README.md) の「OSM のフォルダ整理」の行。配置の規則は §4 の 4 で、Phase B の間に Architecture 27 章へ書く。
+- Phase A snapshot: 不要（Git 外の入力なし）。Phase B result・evidence bundle・C' blind bundle: 未生成
+- 引継ぎ票: 次は Phase B。凍結記録が無ければ始めない。作業は §4 の移動と §5 の B の確認。必要な権限は Unity のバッチテスト（sandbox 外）。停止規則は §2。
+
+## 1. 目的と対象外
+
+- 目的: OSM のコードを使う人と変える人が、ファイルの置き場所から役割（外と共有する物、実装だけが使う物、自動生成の物）を見分けられるように、規則から外れて置かれている 3 か所を揃える
+- 利用者: OSM の機能を使うゲーム開発者と、OSM 本体・生成器・検査を変更する開発者
+- 利用者の入力（UC）: なし。操作も設定も増えない。生成のコマンドも変わらない。
+- 対象外: 本文の変更、型や namespace の改名、DebugStudio 側の生成物の移動、ほかの領域。規則から外れた場所はこの 3 か所で全部ではなく、残りと扱いは上位計画 §3・§4 に在る。
+- 「外と共有する物」の外は、ゲーム側と OSM のほかの機能の両方を指す。
+
+**経緯。** 上位計画は F1〜F3 を別の PR にし、F1 で手順を試す予定だった。試行は使い捨ての worktree で済んだ。owner は 2027-01-01 に、置き場所の統一を価値として認め、3 件をまとめて行うと決めた。
+
+**現況と移動先**（base で確認）
+
+| | 今 | 移動先 | 当てはめた規則（上位計画 §1） |
+|---|---|---|---|
+| F1 | `Runtime/Rendering/Environments/RenderEnvironmentState` | 同 `Abstractions/` | 利用側と共有する値。公開の `IRenderEnvironmentSink.Apply` が受け取り、SampleGame が作る |
+| F1 | 同 `internal/RenderEnvironmentValidator` | 同 `Implements/` | 実装専用の補助型。製品 code で呼ぶのは `RenderEnvironment.ApplyFromLease` だけ（ほかは単体テスト） |
+| F2 | `Runtime/UpdateSystem/Layers/UpdateLayerIds` | 同 `Api/` | 既存の `Api/` に置く共有の定数。namespace は既に `OneStarMaker.Runtime.UpdateSystem.Api` |
+| F3 | `Foundation/DebugSocket/` 直下の生成物 24 件 | 同 `Generated/`（新設） | 生成物と手書きでは、変更者も検査も違う。今は 30 件の中に手書き 6 件が混ざる |
+
+- `RenderEnvironmentLease` は直下に残す。具象の `RenderEnvironment` を持って返却するので、`Abstractions/` にも `Implements/` にも当てはまらない。
+- F3 で直下に残す手書きは、`DebugSocketOptions`、`DebugSocketProtocol`、`DebugTelemetryEnvelopeV1.Mapping`、`DebugTelemetryPayloadV1.Mapping`、`UnitySessionAttributes`、`UnitySessionCorrelationContext` の 6 件。Mapping の 2 件は生成物の partial で、同じ assembly なのでフォルダが分かれてもよい。
+- DebugStudio 側の `Protocol/` は、生成物 31 件と手書き 2 件が同居したまま残る。手書きが少なく、上位計画も維持と決めている。
+- 所属 assembly は F1・F2 が `OneStarMaker.Runtime`、F3 が `OneStarMaker.Foundation`。どちらの配下にも別の asmdef・asmref は無い。
+- 移動する `.cs.meta` 27 件とフォルダの `.meta` 2 件の GUID を参照する file は無い（`artifacts/` の過去の記録を除く）。
+- 旧 path を書いている現行の物は 2 つ。F2 は [InputSystemOfflineTests.csproj](../../tools/InputSystemOfflineTests/InputSystemOfflineTests.csproj) の Compile、F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `output_dir`。DebugStudio の CI の起動条件は `DebugSocket/**` なので、移動先も含む。[UI の調査記録](UI_SYSTEM_SPIKE_INVENTORY.md) §2 の `US/Layers/…` は、固定した base で読んだ記録なので書き換えない。
+- base が `develop` の open な PR は、対象の file に触れていない（2027-01-01）。
+
+**試行の結果**（2027-01-01、使い捨ての worktree で 3 つの commit を作って確かめ、捨てた。Unity は起動していない）
+
+- 差分は §2 の 59 行と一致した。contract-audit はエラー・警告とも 0、docs-audit はエラー 0・既存の警告 7。path は最長 111 文字（予算 150）。
+- 生成器の `--check` は 56 件一致。`--check` なしの再生成でも `git diff` は 0。ただし `git status` には改行だけの変更が出る（生成器は LF で書く）。再生成の有無は `git status` で判定しない。
+- 旧フォルダに生成物を 1 件残すと、`--check` は通った。生成器は新しい出力先しか見ない。旧フォルダの残りは AC1 の差分に出る。
+- `InputSystemOfflineTests` は 13 件合格。移動の後に `Api/UpdateLayerIds.cs` だけを変えた commit でも、CI の選別はこのテストを選んだ。
+- `git mv` の後も空の `internal/` と `Layers/` が disk に残った。残したまま Unity を開くと、空のフォルダに新しい GUID の `.meta` が作られうる。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: 挙動と assembly を保ったまま、3 か所を規則どおりの場所へ移せるか。
+
+**不変条件**
+
+- I1. 移した型の中身、API、namespace、所属 assembly、GUID が変わらない。崩しうる経路: 移動のついでの編集、`.cs` だけの移動（Unity が GUID を振り直す）、別の asmdef の配下への移動、再生成による本文の変化。
+- I2. 表に無い製品 code・テスト・asset・設定に差分が出ない。崩しうる経路: 空のフォルダを残した Unity の再取込、IDE の namespace の自動修正、Editor が書き戻す設定。
+- I3. 生成物が 2 か所に在る状態を作らない。崩しうる経路: 旧フォルダへの残し、出力先を直さないままの再生成（旧フォルダへ書き戻る）。
+
+探索した境界は、tracked の全 file に対する型名・旧 path・GUID の検索と、生成器と CI の選別の code。未確認は Unity での再取込とコンパイルで、AC5 で確かめる。
+
+**成立条件**
+
+- S1. 27 件が移動先に在り、`internal/` と `Layers/` が無い。
+- S2. YAML からの再生成が、新しい出力先の生成物と一致する。
+- S3. Unity が再取込とコンパイルを終え、3 か所に対応するテストが通る。
+
+**受け入れ条件**（`<base>` は上の implementation base。`develop` を取り込んだら `git merge-base origin/develop <head>`）
+
+| ID | 条件 | 確かめる物 |
+|---|---|---|
+| AC1 | (a) `git diff --name-status --find-renames=100% <base> <head> -- . ':!docs' ':!unity/Assets/Docs'` が、下の 59 行だけを返す。(b) `M` の 2 件は `git diff --numstat` がどちらも `1 1` で、変わった行が下の表の path だけである | I1・I2・I3・S1 |
+| AC2 | `pwsh -NoProfile -File tools/contract-audit.ps1 -BaseRef <base>` と `pwsh -NoProfile -File tools/docs-audit.ps1` がエラー 0。CI が緑 | 常時契約 |
+| AC3 | `<head>` の clean な checkout で、最初に `./tools/protocol-codegen/generate.sh --check` を流して exit 0 | S2・I3 |
+| AC4 | `dotnet run --project tools/InputSystemOfflineTests/InputSystemOfflineTests.csproj -c Release` が 13 件合格・exit 0 | I1（F2） |
+| AC5 | `<head>` の checkout（§5「run の前」を満たす）で §5 の filter を流した 1 回の run が自然終了し、`watch-summary.json` が `watchExit=0`・`forcedStop=false`、step が `status=passed`・`exitCode=0`。XML に §5 の 8 class の 57 件が全部在り、全部 `Passed` | S3・I1 |
+| AC6 | AC5 の run の後、同じ checkout の `git status --porcelain` が空で、フォルダ `Environments/internal`・`UpdateSystem/Layers` が無い | I2・S1 |
+
+AC1 の 59 行（`Scripts/` は `unity/Assets/OneStarMaker/Scripts/`）:
+
+| commit | 状態 | 対象 |
+|---|---|---|
+| F1 | R100 × 4 | 上の表の F1 の 2 件の `.cs` と `.cs.meta` |
+| F1 | D × 1 | `Scripts/Runtime/Rendering/Environments/internal.meta` |
+| F2 | R100 × 2 | `UpdateLayerIds.cs` と `.cs.meta` |
+| F2 | D × 1 | `Scripts/Runtime/UpdateSystem/Layers.meta` |
+| F2 | M × 1 | `tools/InputSystemOfflineTests/InputSystemOfflineTests.csproj`。Compile の path 1 行だけ |
+| F3 | R100 × 48 | 下の 24 件の `.cs` と `.cs.meta` |
+| F3 | A × 1 | `Scripts/Foundation/DebugSocket/Generated.meta`。新しい GUID で、repo の中で重複しない |
+| F3 | M × 1 | `protocol/debugsocket/meta.yaml`。`unity` の `output_dir` 1 行だけ |
+
+F3 の 24 件（base で先頭に `// <auto-generated` が在る物の全部）:
+
+- `CapabilityHandshakeHelloEnvelopeV1`、`CapabilityHandshakeWelcomeEnvelopeV1`
+- `DebugCommandEnvelopeV1`、`DebugCommandResultEnvelopeV1`
+- `DebugSocketEnvelopeV1`、`DebugSocketMessageType`、`DebugSocketServiceStatusEnvelopeV1`、`DebugStudioCapability`
+- `DebugTelemetryEnvelopeV1`、`DebugTelemetryPayloadV1`
+- `HierarchyChangeKind`、`HierarchyDeltaEnvelopeV1`、`HierarchyNodeChangeDtoV1`、`HierarchyNodeDtoV1`、`HierarchyNodeFlags`、`HierarchySnapshotEnvelopeV1`
+- `InspectorDetailEnvelopeV1`、`InspectorDetailState`、`InspectorPropertyDtoV1`、`InspectorPropertyFlags`、`InspectorQueryEnvelopeV1`、`InspectorQueryFlags`、`InspectorSectionDtoV1`、`InspectorSectionKind`
+
+- 不合格の例: `.meta` の置き忘れで R100 が足りない。本文を 1 文字直して R099。`internal.meta` の `D` が無い。Mapping の partial まで `Generated/` へ移した。csproj の `Nullable` も変えた（(a) の 59 行は同じなので (b) で見る）。
+- GUID と所属 assembly は AC1 から決まる。`.meta` が R100 なら GUID は同じで、移動先に別の asmdef・asmref が無いので assembly も同じになる。別の検査は足さない。
+- ここでは答えない問い: F4 以降の配置（上位計画）。
+- スライス分割の判断: 1 つにまとめる。3 件とも変更の理由は「配置の規則に合わせる」で、レビュー・Unity の確認・マージを 1 回で済ませられる。F3 だけ生成器の出力先を変えるので、commit を分けて外せるようにする。
+- 判定定義: AC1〜AC6 を全部満たせば GO。1 つでも欠ければ NO-GO。
+- 停止規則: 移す C# の本文、ほかの製品 code、asmdef、生成器の code を変えないと AC を満たせないと分かったら、そこで止めて Phase A へ返す。満たしたら終わり、隣の領域へ広げない。
+- **F3 だけを外してよい。** NO-GO の時、F3 の commit と 27 章の `Generated/` の記述を外した head が次を全部満たせば、F1・F2 を GO にする。F1・F2 のどちらかが満たせない時は、全体を NO-GO にする。
+  - AC1 は F1 の 5 行と F2 の 4 行の計 9 行。AC2・AC4・AC6 は同じ。AC3 は対象外。
+  - AC5 は F1・F2 の 4 class・34 件。F3 の 4 class は filter から外す。
+  - head が変わるので、全部をその head で取り直す。run の回数も 0 から数える。
+  - F3 は、理由を書いて上位計画 §2 の F3 の行へ「未着手」として戻す。
+- A3 後の例外承認: なし / 決定記録: なし / 未決事項: なし
+
+## 3. 責務マップ
+
+責務・所有者・寿命・依存・公開面・行数は、どのファイルも変わらない。配置だけを変える。新しいフォルダは `Generated/` の 1 つで、境界は「生成器が書く物か、人が書く物か」。行数の警報に当たる変更は無い。
+
+## 4. 実装計画
+
+Unity Editor を閉じた checkout で、リポジトリのルートから行う。1 つの移動を 1 つの commit にし、文書は別の commit にする。
+
+1. **F1**: 2 組を `git mv` で移し、`internal.meta` を `git rm` で消す。
+2. **F2**: 1 組を `git mv` で移し、`Layers.meta` を消し、csproj の Compile の path を直す。`Link` は変えない。
+3. **F3**: `Generated/` と `.meta` を作り、24 組を `git mv` で移し、`output_dir` の末尾に `/Generated` を足す。生成器は流さず `--check` だけを流す（流すと改行だけの変更が `git status` に出る）。
+4. **文書**: [Architecture 27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) の §2 に、機能フォルダの中の置き場（上位計画 §1 の `Abstractions/`・`Implements/`・`Api/` と、生成物の `Generated/`）を短く足す。判定 C の前に入れる（後から足すと、`docs/` の外の差分なので AC5 の run を取り直す事になる）。
+5. Unity を開く前に、disk に残る空の `internal/` と `Layers/` を消す。中に file が在れば消さずに止める。
+
+本文、namespace、using は触らない。対象は Scene や asset から参照されない script なので、Editor の `move_asset` は要らない。
+
+## 5. テストとレビュー計画
+
+- 起点 filter と判定必須テスト（同じ）: `RenderEnvironmentLeaseTests|UnityRenderEnvironmentSinkTests|SeasonLightingPresetTableTests|InputManagerTests|DebugSocketProtocolRoundtripTests|ProtocolGoldenCrossContractTests|ProtocolBackwardCompatibilityTests|TelemetryEnvelopeRoundtripTests`
+
+| | class（件数） | 見る物 |
+|---|---|---|
+| F1 | `RenderEnvironmentLeaseTests`（15）、`UnityRenderEnvironmentSinkTests`（2）、`SeasonLightingPresetTableTests`（5） | 取得・適用・返却、検証の失敗、装置の復元、ゲーム側が作る値 |
+| F2 | `InputManagerTests`（12） | 入力の Layer の順序 |
+| F3 | `DebugSocketProtocolRoundtripTests`（5）、`ProtocolGoldenCrossContractTests`（8）、`ProtocolBackwardCompatibilityTests`（2）、`TelemetryEnvelopeRoundtripTests`（8） | 生成物の直列化と、手書きの Mapping との結合 |
+
+- 型名を参照するほかのテスト（VFX の時間、Debug command など）は足さない。中身が同じ移動で壊れうるのはコンパイルと再取込で、それは上の run が全 assembly で確かめる。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<上の filter>' -OutputRoot <空の証拠出力先>`。描画は要らない。
+- run の前: Library の在る checkout を使い、Editor を閉じ、`git status --porcelain` が空である事を確かめる。Library が無ければ先に 1 回起動して温め、既知の書き戻し（[実測の事実](../../.agents/skills/osm-unity-editor/references/editor-eval-facts.md)）の `UniversalRenderPipelineGlobalSettings.asset` だけを戻してから始める。
+- 終了 stall: [停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う。強制で止めた run は AC5 の証拠にせず、取り直す。判定 C の run は 1 つの head につき合計 3 回までとし、3 回とも自然終了しなければ owner に返す。
+- B の確認: AC1〜AC4 と、上の filter を 1 回。その後に PR へ push する。
+- C の確認: 発見 C は AC1 と §1・§3 の照合。続けて判定 C が AC1〜AC6 を取る。B とは別の session が行い、発見 C と判定 C は同じ session でよい。
+- offline .NET の証拠の出所（AC3・AC4）: `手元の実行が必須`（どちらも数秒で終わり、CI の結果を照合する方が手間になる）
+- 新しい単体テスト: なし。ロジックを足さない。
+- 誤った実装の patch: なし。挙動を変えないので、誤りは AC1 の差分に出る。
+- 全回帰ゲート: `流さない`
+- 15 分以上の実行: なし（見込み。超えたら `flow.md` の費用の規則に従う）
+- 操作・実行時・目視の条件: なし。動作確認は `対象なし`
+- 未知の操作経路・人間の判断が要る条件・高コスト証拠・照合 script: なし
+- 独立レビュー・証拠の監査: `省略`（`risk: normal`）
+- A0/A1 の担当: Claude Opus 5.6（Anthropic）
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- 固定入力: base は §0 の implementation base。初稿の sha256 は `38af11bd33f06e1c72bf711a84e40b8652dc7e38eaa166b04973597d04b3dd1c`、上位計画の改訂案は `499abb50014f8ebe05b9c6d36eef9988797761db72989d042a66004e3f8f8835`。目的と利用者の 2 行（改行でつないだ UTF-8）は `03ebc2594a7ce4f8c15de56fc5055e447d8337ebec7396dddb72497c6470941e`。
+- 担当: どちらも Claude Opus 5.6（Anthropic）の、初稿を書いた会話を持たない別の context。revision 1 の A2 は範囲が違うので、ここの根拠にしない。
+- 目的レビュー: 保証すべき物は本書と一致した。採用は 2 点で、規則から外れた場所がほかにも在る事と、「外」の範囲を §1 に書いた。
+- アーキテクチャゲート: 移動先・依存・寿命・公開面に反対なし。次の指摘を全部採用した。
+
+| 指摘 | 反映 |
+|---|---|
+| `--name-status` だけでは、csproj と meta.yaml に別の変更が混ざっても通る | AC1 の (b) |
+| F3 だけを外す時の、期待値・run の数え方・F3 の行き先が無い | §2 の「F3 だけを外してよい」 |
+| 27 章への反映を判定の後に行うと、AC1 と run の再利用に当たる | §4 の 4 と AC1 の除外 |
+| AC2 のコマンドが無い、Validator の呼び手の記述が不正確 | AC2、§1 |
+| 旧フォルダの検索と、`.meta` が無い事の確認は AC1 と重なる | 削った（AC3、AC6） |
+| 上位計画: F7 を待たせる根拠が引用先と合わない、マージ済みの PR を調整相手として書いている | 上位計画 §2〜§5 |
+
+## 6. Phase B 実装結果
+
+未着手
+
+## 7. Phase C
+
+未着手
+
+## 8. Phase C'
+
+未着手
+
+## 9. Phase D
+
+未着手
