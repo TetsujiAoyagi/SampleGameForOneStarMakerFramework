@@ -106,7 +106,7 @@ namespace OneStarMaker.Editor.Build.Content
             // 単位の宣言のある build だけが単位の build へ進む。宣言の無い build は下の 1 directory の経路をそのまま通る。
             if (request.Units != null)
                 return new BuildContentUnits(_adapter, request, projection, identity, root, boundary, projectRoot, preflight, outcome,
-                    sourceHashes, _exclusionTimeout).Build();
+                    sourceHashes).Build();
             var published = false;
             BuildContentResult success;
             try
@@ -123,8 +123,8 @@ namespace OneStarMaker.Editor.Build.Content
                 // どの mode でも、workspace の作成・掃除・Unity の build より先に検査する（リンクの先へ書かず、別の出力先を消さない）。
                 // Full は中身を消してから Unity を呼ぶ。検査に落ちるか、消せなければ（他 process の lock）Unity の build を始めずに
                 // 下の失敗として記録する。workspace 自体は残す。
-                if (request.Mode == BuildContentMode.Full) ClearWorkspace(root, boundary, workspace, _exclusionTimeout);
-                else VerifyWorkspace(root, boundary, workspace);
+                VerifyWorkspace(root, boundary, workspace);
+                if (request.Mode == BuildContentMode.Full) ClearWorkspace(workspace);
                 Directory.CreateDirectory(workspace);
                 var built = _adapter.Build(projection, identity, workspace, request.Declaration, request.Overlay?.BaseIdentity, request.ContentSet);
                 var after = ContentSourceHashes.Capture(projectRoot, projection.Files.Select(x => x.Path));
@@ -296,16 +296,8 @@ namespace OneStarMaker.Editor.Build.Content
             }
         }
 
-        // workspace を検査し、通れば中身だけを消す。検査の後に別の project がこの中を出力先に選んで印を置くと、それを消してしまうので、
-        // 検査と削除を排他の中で続けて行う。
-        internal static void ClearWorkspace(string root, string boundary, string workspace, TimeSpan exclusionTimeout) =>
-            BuildOutputRoot.Exclusively(exclusionTimeout, () =>
-            {
-                VerifyWorkspace(root, boundary, workspace);
-                DeleteContents(workspace);
-            });
-
-        private static void DeleteContents(string workspace)
+        // workspace の中身だけを消す。呼び手は先に VerifyWorkspace を通す。
+        internal static void ClearWorkspace(string workspace)
         {
             if (!Directory.Exists(workspace)) return;
             // ここでの lock による失敗は途中まで消えた workspace を残すが、

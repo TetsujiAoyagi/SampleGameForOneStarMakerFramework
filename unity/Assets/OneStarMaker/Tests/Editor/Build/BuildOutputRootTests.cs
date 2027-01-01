@@ -121,12 +121,12 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
-        public void RootInsideMarkedRoot_IsRejectedWithoutMark([Values(false, true)] bool ownMark)
+        public void RootInsideMarkedRoot_IsRejectedWithoutMark([Values(false, true)] bool ownMark, [Values(false, true)] bool workspace)
         {
             var outer = Path.Combine(Temp(), "out");
             MarkAs(outer, ownMark ? ProjectRoot : OtherProject);
             // 外側の出力先が次の build で空にする workspace の path。まだ無いので、中身を見ても分からない。
-            var root = Workspace(outer);
+            var root = workspace ? Workspace(outer) : Path.Combine(outer, "sub");
             var error = AssertRejected<ArgumentException>(Request(root), outer);
             Assert.That(error.Message, Does.Contain(MarkPath(outer)));
             Assert.That(Directory.Exists(root), Is.False);
@@ -223,44 +223,66 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.That(next.IsSuccess, Is.True, next.Summary);
         }
 
+        // ─── build の workspace の中は選べない ───
+
         [Test]
-        public void FullBuild_WhileAnotherBuildClaimsAnOutput_ClearsNothing([Values(false, true)] bool units)
+        public void RootInsideAWorkspace_IsRejectedUntouched(
+            [Values("", "set_a", "set_a/out", "SET_A/OUT")] string below, [Values("", ".units")] string suffix)
         {
-            var root = NewRoot(Place.Conventional);
-            Write(Path.Combine(units ? UnitWorkspace(root, "common") : Workspace(root), "own.txt"), "own");
-            var before = Tree(Path.Combine(root, "work"));
-            ExclusionHolder? holder = null;
-            try
-            {
-                // 最初の書き込みは済んでいて、掃除の前に他の build が排他を取った時。
-                var adapter = new HookAdapter(new BuildContentUnitsTests.UnitAdapter(), () => holder = new ExclusionHolder(), null);
-                var request = units ? UnitRequest(root, BuildContentMode.Full) : Request(root);
-                var result = new BuildContentCoordinator(adapter, null, TimeSpan.FromSeconds(1)).Build(request);
-                Assert.That(holder, Is.Not.Null);
-                Assert.That(result.IsSuccess, Is.False);
-                Assert.That(adapter.Calls, Is.Zero);
-                Assert.That(Tree(Path.Combine(root, "work")), Is.EqualTo(before));
-            }
-            finally
-            {
-                holder?.Dispose();
-            }
+            // 規約の出力先として使われている folder。印は無いので、workspace の中が空なら、印や中身では見分けられない。
+            var outer = Path.Combine(Temp(), "used");
+            Write(Path.Combine(outer, "reports", "id", "preflight.json"), "theirs");
+            var target = Path.Combine(outer, "work", BuildContentCoordinator.TargetName + suffix);
+            if (below.Any(char.IsUpper)) target = target.ToUpperInvariant();
+            var root = Path.GetFullPath(Path.Combine(target, below));
+            var error = AssertRejected<ArgumentException>(Request(root), outer);
+            Assert.That(error.Message, Does.Contain("build workspace"));
+        }
+
+        [TestCase("work")]
+        [TestCase("work/StandaloneWindows64-Player-other")]
+        [TestCase("other/StandaloneWindows64-Player")]
+        public void RootOutsideWorkspaces_IsUsed(string path)
+        {
+            var root = Path.GetFullPath(Path.Combine(Temp(), path));
+            var result = new BuildContentCoordinator(new ContentOverlaySelectionTests.ManifestAdapter()).Build(Request(root));
+            Assert.That(result.IsSuccess, Is.True, result.Summary);
         }
 
         [Test]
-        public void UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotCleared()
+        public void WorkspaceInUse_CannotBeChosenByAnotherProject([Values(BuildContentMode.Incremental, BuildContentMode.Full)] BuildContentMode mode,
+            [Values(false, true)] bool units)
+        {
+            // Unity の build が動いている間（adapter の中）に、別の project がその workspace の中を選ぶ。
+            var root = NewRoot(Place.Conventional);
+            var inUse = Path.Combine(units ? UnitWorkspace(root, "common") : Workspace(root), "out");
+            var refused = 0;
+            IContentDirectoryAdapter inner = units ? new BuildContentUnitsTests.UnitAdapter() : new ContentOverlaySelectionTests.ManifestAdapter();
+            var adapter = new HookAdapter(inner, () =>
+            {
+                Assert.Throws<ArgumentException>(() => BuildOutputRoot.RequireUsable(OtherProject, inUse));
+                refused++;
+            });
+            var result = new BuildContentCoordinator(adapter).Build(units ? UnitRequest(root, mode) : Request(root, mode));
+            Assert.That(result.IsSuccess, Is.True, result.Summary);
+            Assert.That(refused, Is.EqualTo(adapter.Calls).And.GreaterThan(0));
+        }
+
+        [Test]
+        public void UnitsBuild_MarkPlacedDuringEarlierUnit_IsNotUsed([Values(BuildContentMode.Incremental, BuildContentMode.Full)] BuildContentMode mode)
         {
             var root = NewRoot(Place.Conventional);
             var theirs = Path.Combine(UnitWorkspace(root, "Boot"), "out");
-            var adapter = new HookAdapter(new BuildContentUnitsTests.UnitAdapter(), null, () =>
+            var adapter = new HookAdapter(new BuildContentUnitsTests.UnitAdapter(), () =>
             {
                 MarkAs(theirs, OtherProject);
                 Write(Path.Combine(theirs, "content", "id", "theirs.txt"), "theirs");
             });
-            var result = new BuildContentCoordinator(adapter).Build(UnitRequest(root, BuildContentMode.Full));
+            var result = new BuildContentCoordinator(adapter).Build(UnitRequest(root, mode));
             Assert.That(result.IsSuccess, Is.False);
             Assert.That(adapter.Calls, Is.EqualTo(1), "印の置かれた 2 つ目の単位は build しない");
-            Assert.That(File.ReadAllText(Path.Combine(theirs, "content", "id", "theirs.txt")), Is.EqualTo("theirs"));
+            var found = Directory.GetFiles(root, "theirs.txt", SearchOption.AllDirectories);
+            Assert.That(found, Is.EqualTo(new[] { Path.Combine(theirs, "content", "id", "theirs.txt") }), "元の場所に残り、成果物へは写らない");
         }
 
         // ─── リンクを通って書かない ───
@@ -499,27 +521,22 @@ namespace OneStarMaker.Tests.Editor.Build
         private sealed class HookAdapter : IContentDirectoryAdapter
         {
             private readonly IContentDirectoryAdapter _inner;
-            private readonly Action? _onValidate;
-            private readonly Action? _afterBuild;
+            private readonly Action _afterBuild;
             public int Calls { get; private set; }
 
-            public HookAdapter(IContentDirectoryAdapter inner, Action? onValidate, Action? afterBuild)
+            public HookAdapter(IContentDirectoryAdapter inner, Action afterBuild)
             {
-                _inner = inner; _onValidate = onValidate; _afterBuild = afterBuild;
+                _inner = inner; _afterBuild = afterBuild;
             }
 
-            public void ValidateTarget()
-            {
-                _inner.ValidateTarget();
-                _onValidate?.Invoke();
-            }
+            public void ValidateTarget() => _inner.ValidateTarget();
 
             public ContentDirectoryBuild Build(BuildContentProjectionResult projection, string identity, string workspace,
                 BuildPurposeDeclaration? declaration, ContentOverlayBaseIdentity? overlayBase, string contentSet)
             {
                 Calls++;
                 var built = _inner.Build(projection, identity, workspace, declaration, overlayBase, contentSet);
-                _afterBuild?.Invoke();
+                _afterBuild();
                 return built;
             }
         }

@@ -266,21 +266,23 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
 - **印:** 無いか空の folder を選ぶと、build は `osm-build-output.json`（版と project の root）を置いて使う。印の在る出力先の中は、
   build が消してよい場所である。次は何も書かず、消さずに `ArgumentException` で拒む: 印の無い中身の在る folder、別の project の印の
   在る folder、印の在る folder の配下（自分の project の印でも）、project の `Assets`・`Packages`・`ProjectSettings`・`Library`・
-  `Temp`・`Logs`・`UserSettings`・`obj` の中、途中にリンクの在る path。project を別の path へ移すと、前の出力先の印は別の project の物になる。
+  `Temp`・`Logs`・`UserSettings`・`obj` の中、途中にリンクの在る path、build の workspace（`work/<target>` と `work/<target>.units`）の中。
+  workspace は規約の出力先では印を持たず、空に見えても build が空にして成果物へ写す場所なので、使用中かに依らず path の形で拒む。
+  project を別の path へ移すと、前の出力先の印は別の project の物になる。
 - **規約の出力先**は印なしで使い、印も置かない。Play の入口の判定（`PreflightOutput`）は規約の 2 か所だけを通す。
 - **どの出力先でも掛かる規則:** リンク（junction・symbolic link 等の reparse point）を通って書かず、既に在る file を開いて書かない。
   報告・staging・content・再利用の記録の folder は最初の書き込みの前に、workspace は Unity を呼ぶ前にその中の全ての folder と file まで
-  調べる（単位の build は全ての単位を先に調べる）。再利用の記録の別名は、消してから新しい file として作る。別の project の印が出力先か
+  調べる（単位の build は全ての単位を先に調べ、各単位を使う直前にもう一度調べる）。再利用の記録の別名は、消してから新しい file として作る。別の project の印が出力先か
   上の階層に在れば書く前に、workspace までの途中か中に印が在れば Unity を呼ぶ前に、何も消さずに失敗する。
-- **同時の build:** 出力先の確認から最初の書き込みまでと、`Full` の workspace の検査から掃除までは、同じ PC の全ての project の間で
-  1 つずつ行う。2 つの project が同じ空の folder を同時に使い始めても、後の側は先の側の印か報告を見て止まる。順番が 60 秒来なければ、
-  何も書かず、消さずに失敗する。印の project の root は正規化した絶対 path だけを認め、相対 path の印は別の project の印として扱う。
+- **同時の build:** 出力先の確認から最初の書き込みまでは、同じ PC の全ての project の間で 1 つずつ行う。2 つの project が同じ空の folder を
+  同時に使い始めても、後の側は先の側の印か報告を見て止まる。順番が 60 秒来なければ、build を始めず、何も書かずに失敗する。印の project の root は正規化した絶対 path だけを認め、相対 path の印は別の project の印として扱う。
 
 保証しない事:
 
 - 規約の出力先の `Incremental` の build で、前回の workspace の中の file が外の file へのハードリンクである場合（前回の出力を
   開いて書き直すのは Unity で、その再利用が `Incremental` の目的である）。
 - build の検査が済んでから終わるまでに、他の process が出力先の中をリンクに置き換える事。
+- 別の PC から、共有 folder の同じ出力先を同時に使う場合（1 つずつ行う保証は、同じ PC の中だけである）。
 - 利用者が、出力先の中の OSM の folder（`reports`・`work`・`staging`・`content`・`overlay`）へ後から置いた file その物。
 
 共有版と手元の script・package・設定の食い違いは、上書きの計画がまだ検査しない。

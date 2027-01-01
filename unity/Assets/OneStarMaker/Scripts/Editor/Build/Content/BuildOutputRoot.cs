@@ -16,7 +16,8 @@ namespace OneStarMaker.Editor.Build.Content
     /// <remarks>
     /// build は出力先の中の workspace を空にするので、印の無い中身の在る folder は使わない。OSM の規約の出力先は印なしで使い、印も置かないが、
     /// 別の project がその中を選ぶ事は在りうるので、別の project の印の検査（<see cref="RejectForeignMark"/>）はどの出力先にも掛ける。
-    /// 調べてから書く・消すまでの間に他の project が割り込むと検査が無意味になるので、その 2 つは <see cref="Exclusively"/> の中で続けて行う。
+    /// 所有を調べてから最初に書くまでの間に他の project が割り込むと検査が無意味になるので、その 2 つは <see cref="Exclusively"/> の中で続けて行う。
+    /// その後の掃除・Unity の build・複写の間は排他を持たない。代わりに、build の workspace の中を出力先に選ぶ事を、使用中かに依らず拒む。
     /// </remarks>
     internal static class BuildOutputRoot
     {
@@ -32,7 +33,7 @@ namespace OneStarMaker.Editor.Build.Content
             { "Assets", "Packages", "ProjectSettings", "Library", "Temp", "Logs", "UserSettings", "obj" };
 
         /// <summary>
-        /// 出力先の所有を確かめて書く・消す操作を、この PC の全ての project の間で 1 つずつ行う。中では Unity の build を呼ばない。
+        /// 出力先の所有の確認と最初の書き込みを、この PC の全ての project の間で 1 つずつ行う。短く終わる事だけを中で行い、掃除や Unity の build は入れない。
         /// <paramref name="timeout"/> の間に順番が来なければ、何もせずに <see cref="IOException"/>。
         /// </summary>
         internal static void Exclusively(TimeSpan timeout, Action action)
@@ -46,7 +47,7 @@ namespace OneStarMaker.Editor.Build.Content
                 // 持ち主の process が途中で落ちた。所有の確認は中でやり直すので、そのまま続けてよい。
                 try { held = mutex.WaitOne(timeout); }
                 catch (AbandonedMutexException) { held = true; }
-                if (!held) throw new IOException("Another build is still preparing its output. Nothing was written or deleted; try again.");
+                if (!held) throw new IOException("Another build is still claiming its output folder. This build did not start and wrote nothing; try again.");
                 try { action(); }
                 finally { mutex.ReleaseMutex(); }
             }
@@ -68,6 +69,11 @@ namespace OneStarMaker.Editor.Build.Content
             var outer = NearestMark(Path.GetDirectoryName(root));
             if (outer != null)
                 throw new ArgumentException("Output root '" + root + "' is inside another build output (mark: '" + outer + "')." + Remedy);
+            // 規約の出力先は印を持たないので、その workspace の中は印では見分けられない。空に見えても、build が空にして Unity に書かせ、
+            // 丸ごと成果物へ写す場所なので、path の形で拒む。
+            if (IsInsideWorkspace(root))
+                throw new ArgumentException("Output root '" + root + "' is inside a build workspace (work/" + BuildContentCoordinator.TargetName +
+                                            "), which builds clear and copy. Choose a folder outside it.");
             if (File.Exists(MarkPath(root)))
             {
                 RejectForeignMark(projectRoot, root);
@@ -131,6 +137,21 @@ namespace OneStarMaker.Editor.Build.Content
             try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
         }
+
+        // どの出力先の build も、workspace を work/<target> か work/<target>.units の下に置く。
+        private static bool IsInsideWorkspace(string root)
+        {
+            for (var folder = root; folder != null; folder = Path.GetDirectoryName(folder))
+            {
+                var name = Path.GetFileName(folder);
+                if ((IsName(name, BuildContentCoordinator.TargetName) || IsName(name, BuildContentCoordinator.TargetName + BuildContentUnits.UnitWorkspaceSuffix)) &&
+                    IsName(Path.GetFileName(Path.GetDirectoryName(folder)), "work"))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsName(string? name, string expected) => string.Equals(name, expected, StringComparison.OrdinalIgnoreCase);
 
         private static string MarkPath(string folder) => Path.Combine(folder, MarkFileName);
 
