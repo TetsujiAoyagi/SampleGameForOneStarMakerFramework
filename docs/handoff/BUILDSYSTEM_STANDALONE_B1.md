@@ -6,10 +6,11 @@
 
 - type: `slice`
 - status: `C`（A3 凍結済み。Phase B の実装は 2027-01-02 に完了し、発見 C と独立レビューを待つ。工程 B の計画の revision 4 から切り出した）
-- branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない
+- branch: `claude/buildsystem-standalone-b-plan`（PR #422、base は develop）。実装も、この PR へ push する。同じ PR に在る B-2 は未凍結の計画のままで、実装を含めない。B-2 の実装は、B-1 のマージの後に別の branch と PR で行う
 - implementation base commit: `263f5ee1`（計画が読んだ develop。2027-01-02 の着手の時も develop の先頭だったので、取り込みは無い）
 - implementation head commit: `20e7c4eed428cf43cdf9e627e4e6968186bf9060`（最初の実装は `ef471313`。外部実装レビュー 1・2 巡目の修正を含む）
 - A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 3（`e88f25a158f6433ce7581cf3e65f82683f64a919`）。根拠: PR #422 の外部の計画レビュー 4 巡目に阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし b-1凍結しよ」と指示した。凍結版は対象 revision に、この記録と §2 の決定記録 1 件を足した物で、受け入れ条件は変えていない
+- 実装と保証範囲の固定: 2027-01-02、owner。外部実装レビュー 3 巡目の後、B-1 の追加実装をここで区切り、implementation head の実装と §2 の例外承認 3 件を、発見 C 以降の入力にすると決めた
 - risk: `high`（公開 API、file を消す経路）
 - owner: root
 - created: 2027-01-01
@@ -18,7 +19,7 @@
 - Phase A snapshot / Phase B result / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 発見 C と独立レビュー。実装と A1・A2 に関わっていない担当を充てる。次の作業は、implementation base から head までの差分を凍結条件に照らして読む事
-  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」と「外部実装レビュー 1 巡目・2 巡目の差し戻し」。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
+  - 読む範囲: 本書の §0〜§6（§5.1 は不要）。先に見る物は §6 の「HANDOFF との差」と「外部実装レビュー」の各巡。§2 の「A3 後の例外承認」は受け入れ条件と一緒に読む。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す
   - 必要な権限: 読み取りだけ。判定必須の 1 run と patch P1〜P8 の run は、レビューが収束した後の判定 C が持つ（上限 30 分と、patch 1 本 5 分以内）
   - 停止規則: 目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す
   - 引き渡さないもの: なし
@@ -65,7 +66,7 @@
 
 | # | 主張 | 主張を崩しうる既存の経路 |
 |---|---|---|
-| I1 | 選んだ出力先の外の物と、出力先に元から在った物を、消さない・書き換えない。別の project の印の在る出力先は、規約の場所に在っても同じ | `ClearWorkspace`、失敗時の `staging`・`final` の削除、再利用の記録の置き換え（`File.Replace`）と別名への書き込み、途中の folder・file がリンクである場合（隣の出力先を指す時は印が見えない）、別名がハードリンクである場合、別の project が選んだ出力先が自分の規約の場所に在る場合、出力先の中に別の出力先が在る場合、2 つの project が同じ空の folder を同時に選ぶ事 |
+| I1 | 選んだ出力先の外の物と、出力先に元から在った物を、消さない・書き換えない。別の project の印の在る出力先は、規約の場所に在っても同じ。別の build の workspace の中を出力先に指定した場合は含まない（下の「A3 後の例外承認」） | `ClearWorkspace`、失敗時の `staging`・`final` の削除、再利用の記録の置き換え（`File.Replace`）と別名への書き込み、途中の folder・file がリンクである場合（隣の出力先を指す時は印が見えない）、別名がハードリンクである場合、別の project が選んだ出力先が自分の規約の場所に在る場合、出力先の中に別の出力先が在る場合、2 つの project が同じ空の folder を同時に選ぶ事 |
 | I2 | 今の経路の答えを変えない（OSM の Play の入口、規約の出力先の build）。変わるのは AC4 に挙げる、他の物を壊しうる配置の時だけ | `OutputBoundary` を緩める事（`PreflightOutput` も同じ判定を使う）、規約の側にも掛ける検査 |
 | I3 | 利用者の作業を変えない（source、`.meta`、`ProjectSettings`、開いている Scene の構成） | adapter が `Assets/OneStarMakerGenerated/BS2b/<identity>` に作って消す一時の folder と、その親の片付け |
 
@@ -76,6 +77,7 @@
 - 規約の出力先の Incremental の build で、前回の workspace の中の file が外の file へのハードリンクである場合。前回の出力を開いて書き直すのは Unity で、その再利用が Incremental の目的である（選んだ出力先は Full だけなので起きない）。
 - build の検査が済んでから終わるまでに、他の process が出力先の中をリンクに置き換える事。
 - 別の PC から、共有 folder の同じ出力先を同時に使う場合（2027-01-02 に owner が決めた。下の「A3 後の例外承認」）。
+- 規約・選択のどちらの出力先でも、別の build の `work/<target>`・`work/<target>.units` 自身か、その配下を出力先に指定した場合（利用条件で禁じる。2027-01-02 に owner が決めた）。
 - 利用者が、出力先の中の OSM の folder（`reports`・`work`・`staging`・`content`・`overlay`）へ後から置いた file その物。印の在る出力先の中は、build が消してよい場所である（その file がリンクやハードリンクで指す外の物は I1 が守る）。別の出力先の印だけは例外で、見つけたら止まる（AC3）。
 
 **成立条件（起きなければならない事）**
@@ -105,6 +107,7 @@ AC6 で変わる事が 1 つ在る。今は、build が異常終了して残っ�
 - A3 後の例外承認:
   - 2027-01-02、owner: 2 つの project が同じ出力先を同時に使い始める時の保証（I1・AC1・AC3）は、**同じ PC の中だけ**とする。主担当の会話で「同一PCだけでええ」と指示した。別の PC から同じ共有 folder を同時に使う場合は、「保証しない事」に加える。
   - 2027-01-02、owner: AC4 の「変更後に失敗するのは次の配置だけ」に、次の 1 つを加える。**別の build が出力先の確認と最初の報告を終えるのを 60 秒待っても順番が来なければ、build を始めず、何も書かずに失敗する。** 主担当が理由（無限に待つと Editor が固まり、待たずに進むと I1 が崩れる）を添えて尋ね、「よいす」と承認した。
+  - 2027-01-02、owner（PR #422 の会話欄の方針決定と、主担当の会話での確認）: 規約・選択のどちらの出力先でも、**別の build の `work/<target>`・`work/<target>.units` 自身とその配下を出力先に指定しない事を、利用条件とする。** 実行中かどうかを問わない。選んだ出力先では拒むが、規約の出力先どうしでは自動で拒まれない場合が在り、成果物への混入や、次の Full での削除が起こりうる。I1 の保証に含めない。既存の保護の処理と test は維持し、通常の利用での誤削除・別の project の印・リンク先の保護は、引き続き判定の対象とする。この指定を前提にした指摘だけでは進行を止めない。保証の範囲の中でも再現する場合は、別に評価する。
 - 決定記録:
   - 決定 1（2027-01-01、主担当。凍結の時点で適用）: 単位の build では、AC2 (b)・AC3 (b) の検査を、**単位の loop に入る前に全ての単位の workspace へ**掛ける。今の `BuildContentUnits.Build` は単位ごとに掃除と build を続けて行うので、loop の中で検査すると、2 つ目の単位のリンクを見つける前に 1 つ目を消して build してしまい、「Unity を呼ばず、何も消さずに失敗する」を満たさない。受け入れ条件の読みを変えない、実装の位置の決定である。`BuildOutputRootTests` に `UnitsBuild_LinkOrMarkOnSecondUnit_BuildsNothing`（2 つ目の単位だけにリンクか別の印。1 つ目の既存の file が残り、adapter の build の呼び出しは全体で 0 回）を足し、判定必須に含める。外部の計画レビュー 4 巡目の非阻害の補足による。
 - 本文へ転記した実装制約: Game → Framework。`UnityEditor` を Runtime に入れない。Unity 側の C# は `#nullable enable`、`record` を使わない。path は `tools/path-budget.json` に従う。製品の asmdef の参照を足さない。test で `Task.Delay` / `Thread.Sleep` を使わない。
@@ -209,7 +212,7 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
   - workspace の検査（`VerifyWorkspace`）を掃除（`ClearWorkspace`）から分け、全ての mode で Unity を呼ぶ前に掛ける。単位の build は loop の前に全ての単位へ掛ける（決定 1）。
   - 再利用の記録の別名は、消してから `FileMode.CreateNew` で作る。adapter の片付けは、作る前に控えた親だけを対象にする。
   - 増えた公開面は `BuildContentCoordinator.TargetName`（既存の定数を public にした）だけである。製品の asmdef の参照は足していない。
-  - 文書は 18 章（「利用者が選ぶ出力先」の節。保証しない事の 4 件を含む）、27 章、`unity/Assets/README.md`、`BuildStandalonePathTests` の comment を直した。
+  - 文書は 18 章（「利用者が選ぶ出力先」の節。保証しない事の 5 件を含む）、27 章、`unity/Assets/README.md`、`BuildStandalonePathTests` の comment を直した。
 - HANDOFF との差（レビューで先に見てほしい物）:
   - AC3 (b) の印の検査を、workspace の中だけでなく、出力先より下の workspace までの各階層（例: `work/<target>` の直下）にも掛けた。`work/<target>` を別の出力先にされ、上書きでない build の `contentSet` がその出力先の folder の名前と同じだと、印が workspace の外に在るまま中身を消すからである。拒む配置は「別の出力先の印が書き込み先の途中に在る」だけで、I1 のための追加である。test は `FullBuild_MarkBetweenRootAndWorkspace_DeletesNothing`。
   - 読めない印と知らない版の印は、別の project の印と同じに拒む（`RootWithUnreadableOrUnknownMark_IsRejected`）。
@@ -260,6 +263,17 @@ A2 の観点の再レビュー: 行わない。切り出しと規則の変更は
 - 使用中の出力先を記録する仕組みは作らなかった。path の規則なら状態を持たず、異常終了の後始末も要らず、掃除の排他も外せる。AC1 の拒む物の一覧に対しては追加で、選ぶと必ず消えるか成果物に混ざる場所だけを拒む。
 - Unity の限定 run 4（run 3 と同じ 7 class）: 181 件が全て成功（`BuildOutputRootTests` は 105 件）。Ignore・Inconclusive 0。約 5 分。XML の完成の後に既知の終了 stall が起き、停止規則で止めた。実装の側の累計は 4 回、約 19 分。
 - `contract-audit` と `docs-audit` は error 0。
+
+### 外部実装レビュー 3 巡目
+
+読んだ head は `cf407138bbb4e537c932cfa6b13e0ce3bf2be141`。2 巡目の指摘は解消したと確かめられた。**未解決の阻害の指摘は無い。**
+
+| 指摘 | 採否 | 対応 |
+|---|---|---|
+| 規約の出力先どうしでは、workspace の中への入れ子をまだ作れる（最初は P1。owner の決定で P3・非阻害に変わった） | 実装は不採用、文書は採用 | code を読んで成立を確かめた。`IsInsideWorkspace` は選んだ出力先にしか掛からない。規約の場所の中の入れ子は `263f5ee1` でも通る配置で、本スライスが新しく開けた道ではない。owner の決定に従い、利用条件と保証の範囲を §2 と 18 章に書き、code と test は変えない |
+
+- 2 巡目の表の「その中を、使用中かに依らず path の形で拒む」は、**選んだ出力先**についての記述である。
+- この巡で変えたのは文書だけで、Unity は流していない。
 
 ### 動作確認
 
