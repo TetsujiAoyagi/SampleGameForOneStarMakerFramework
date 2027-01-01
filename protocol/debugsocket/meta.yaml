@@ -6,7 +6,7 @@ emitters:
     targets:
       unity:
         surface: unity
-        output_dir: unity/Assets/OneStarMaker/Scripts/Foundation/DebugSocket
+        output_dir: unity/Assets/OneStarMaker/Scripts/Foundation/DebugSocket/Generated
         namespace: OneStarMaker.Foundation.DebugSocket
         namespace_style: braced
         usability: public

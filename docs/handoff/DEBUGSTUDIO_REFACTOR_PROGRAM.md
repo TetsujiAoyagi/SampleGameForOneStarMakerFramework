@@ -5,7 +5,7 @@
 ## 0. この計画の扱い
 
 - type: program
-- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411) で完了し、R1 の設計入力が揃った。後続は個別の計画と着手判断を要する。
+- status: A0 revision 4（構成案）。DS-R0 は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411)、DS-R1 の初回（TelemetryStore とスナップショット 2 型の Core への移設）は [PR #416](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416) で完了した。R1 の残りと後続は個別の計画と着手判断を要する。
 - branch: `develop` に保管。後続の作業ブランチは着手時に作る。
 - implementation base commit: 未固定（後続）。DS-R0 の照合に使った基準版は b1a69bc42ad951b4ab057ea510b261486b9b90b9
 - implementation head commit: 未固定
@@ -15,7 +15,7 @@
 
 ## 1. 今、何が一緒に変わるか
 
-[ソリューション](../../tools/DebugStudio/DebugStudio.sln) には本体 7、テスト 5 のプロジェクトがある。WPF の実行ファイルは [App](../../tools/DebugStudio/src/DebugStudio.App/DebugStudio.App.csproj) だけ。通信、契約、出力と CLI は既に分かれている。残る問題は App の内部にある。
+[ソリューション](../../tools/DebugStudio/DebugStudio.sln) には本体 8、テスト 6 のプロジェクトがある。WPF の実行ファイルは [App](../../tools/DebugStudio/src/DebugStudio.App/DebugStudio.App.csproj) だけ。通信、契約、出力、CLI と、Telemetry の保持（Core）は既に分かれている。残る問題は App の内部にある。
 
 | 変更したいこと | 現在たどる場所（App 配下） | そのまま移すと起きること |
 |---|---|---|
@@ -78,7 +78,7 @@ UI への引渡しで必要な値の写しを作り、表示が使う順序と�
 | 段階 | 入口と変更 | 進める根拠 | 主な検証環境 |
 |---|---|---|---|
 | DS-R0（完了） | 現況、禁止依存、最初の移動単位を照合し、ツール直下の現況案内を書く | 6 枠と非表示の呼出元、終了経路、反例を追え、最初の切り出し範囲を決められる | Cloud で静的確認 |
-| DS-R1 | R0 後。最初は TelemetryStore とスナップショット 2 型、対応テストとビルド配線だけ。その後 Store・モデル・検索、最後に通信の契約と振分けを別々に検討 | Core 単独で検査でき、受信・リセット・保持・保存を既存 App から同じインスタンスで使える | .NET と Windows 結合 |
+| DS-R1（初回は完了） | 初回は TelemetryStore とスナップショット 2 型、対応テストとビルド配線を Core へ移した。残りは Store・モデル・検索、最後に通信の契約と振分けを別々に検討 | Core 単独で検査でき、受信・リセット・保持・保存を既存 App から同じインスタンスで使える | .NET と Windows 結合 |
 | DS-R2 | 保存ログをもう 1 箇所から使う時に、CLI の解釈だけ Analysis へ移す。R1 と独立 | 同じ入力で件数、未知・欠測、診断元、出力と終了コードが一致。利用先が無ければ保留 | .NET |
 | DS-R3 | 共通 MVVM と Style、登録の値型を Foundation に移す | 個別機能と AvalonDock への参照がなく、既存のリソースを解決できる | Windows |
 | DS-R4 | 下記の 3 段階を順に個別計画で進める。通知と終了の変更は R3 と並行可能 | 旧 XML を 6 枠で復元し、7 枠の登録では旧配置を保って §3 の規則で追加枠を補う。通知隔離・終了・登録の検査が Shell の移設後も成立する | Windows |
@@ -117,13 +117,16 @@ Windows で送信開始と Close、送信中の取消し、Log / Telemetry を�
 - Windows での実行や証拠の受け渡しを要するかは各計画で決める。Linux でのビルドは XAML の解決、Dispatcher、終了動作の証明には使わない。承認済みの保存・取得経路を使えない段階で正式な判定を宣言しない。
 - 1 回の移設で旧実装と新実装を両方起動しない。互換性が崩れたらその移設を単位に戻し、所有・依存・外部動作の変更が必要なら該当段階の設計を開き直す。新しい Viewer の開発、データの追加、性能改善、Unity の変更はこの計画から切り離す。
 
-## 6. DS-R0 から引き継ぐ入力
+## 6. 完了した段階から引き継ぐ入力
 
 現在の構造、通知の順序、検査の有無は [DebugStudio の現況案内](../../tools/DebugStudio/README.md) を起点にする。次の表は、各段階の計画を作る時に使う。
 
-| 渡す先 | DS-R0 で分かったこと | 計画で行うこと |
+| 渡す先 | 分かったこと | 計画で行うこと |
 |---|---|---|
-| DS-R1 | 最初に移す `TelemetryStore`、`TelemetryStoreSnapshot`、`TelemetryRetainedSnapshot` が参照する他の製品型は Contracts.Protocol だけ。`Changed` が渡す値、Telemetry の追加だけで出る通知、保持列のあふれ、`Reset()`、接続前のリセット順を直接確かめるテストは無い | .NET 単独の検査で `Changed` を直接購読し、渡された値を確かめる。短期履歴と保持列のあふれ、`Reset()`、保持値の取得も固定する。接続前のリセット順は Windows の App 結合で確かめる。描画の完了まで呼出元を待たせる性質は R4 で変えるので、互換条件にしない。App への逆参照か transport の移設が要るなら、境界を再検討する |
-| DS-R1 | `TelemetryStore` を直接使うテストは、現況案内が挙げる 2 file のほかにもある。`FrameTelemetryExportTests`、`AssetRetentionExportTests`、`CorrelationExportMapperTests`、`TelemetryExportServiceTests`、`ElasticTelemetryPushServiceTests` と、Store を組み立てる結合テスト | 移すテストは `tests` 全体を検索して選ぶ |
+| DS-R1 の残り | 保持容量 256 が、Core の `TelemetryStore` の既定値、App の `ElasticTelemetryPushService.RetainedTelemetryCapacityHint` と `TelemetrySessionAttributesStore.MaxSessions` に別々に書かれている。初回の移設で assembly をまたぐ対応になった | 容量を変えるか属性の保存先を動かす時は、3 箇所の対応を保つ。1 箇所から導けるかを検討する |
+| DS-R1 の残り | `DebugStudio.Core.Stores` と `DebugStudio.App.Core.Stores` が並び、残りの Store を移すまで両方の import が要る file がある | 移す Store ごとに、利用側の import と namespace を同じ差分で更新する。App への逆参照か transport の移設が要るなら、境界を再検討する |
+| DS-R1 の残り | App の配線が 1 個の Store を 5 箇所へ渡す事は、code の照合だけで確かめた。一括の保持読み出しを書き換えた後に、個別の読み口で読み直す検査も無い | 配線か保持の読み口を変える時に、対応する検査を足すかを決める |
+| DS-R1 の残り | 最初に見つけた 2 file のほかにも、Store を直接使うテストと、組み立てて使う結合テストがあった | 移すテストは `tests` 全体を検索して選び、移設前後のテスト名を全件で照合する。同じ差分で Windows CI の期待 TRX 本数と成功件数の下限を、CI の全件成功数に合わせる |
 | DS-R2 | #409 は `DebugStudio.Cli/Offline` に `AssetRetentionSnapshotReader`、`SceneRetentionReport` と `telemetry --scene-retention` を加えた。App と Client は変えていない。[保存ログの診断計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/055f721b3f45a3c666253b344f6427ef220e05fe/docs/handoff/DEBUGSTUDIO_TELEMETRY_ANALYSIS_PROGRAM.md) は、同じ場所に診断を順に足す候補を持ち、共通の判定基盤を先に作らない | 移設する対象と順序を、その時点の診断計画と照合する。現況案内の CLI の説明も統合先に合わせる |
 | DS-R4 | ステータスバーのドック枠数は Session VM ではなく `Shell.Inventory.Count` から出る | §3 の 3 を具体化する時に、枠数は Shell の一覧、接続・セッション情報は Session VM と、提供元を分ける |
+| DS-R4 | `TelemetryStore.Changed` の購読先が例外を出すと、Router の受信イベントまで進まず、その記録は自動保存に届かない。Core への移設では変えていない | §3「表示向け通知の隔離」の検査に、Telemetry の表示側の例外と自動保存を含める |

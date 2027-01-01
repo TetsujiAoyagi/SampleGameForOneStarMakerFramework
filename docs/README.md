@@ -53,6 +53,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`VERIFICATION_REUSE_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`UI_SYSTEM_SPIKE_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`、`SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md`、`OSM_CONTRACT_FIX_PROGRAM.md`、`OSM_FOLDER_LAYOUT_PROGRAM.md`）の状態は、表の下の各段落が持つ。
 
+表外の program には `OSM_REFACTOR_PROGRAM.md` も含む。状態は表の下の「OSM のリファクタ」に記す。
+
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
 | `HLOD_PROGRAM.md` | 観測した問題→最小代替比較→条件付き aggregate pilot の必要性判断 | いいえ。PR #91 は文書修正 A3 のみ。Gate 0 / 1 で pilot なしの終了も可能。`HLOD_RESIDENT_PILOT.md` は未承認候補で、必要性が残った場合だけ新 A1 / A2 / A3 を行う。owner は root、期限は 2027-01-31 または置換 revision（改訂は S-9 再設計の D-9 の裁定の後） |
@@ -61,7 +63,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 | `PLAY_CONTENT_RESOLUTION_PROGRAM.md` | 要求時の Content 解決と Editor Play の入口（汎用の要求・候補・所有の契約、任意の resolver、Editor で開いている Scene の Play 前 snapshot tier、Local → LAN の供給元、Play ボタンを入口にした Editor Play）の A0 planning packet とスライス列 S0-a/b/c〜S5 | いいえ。A0 revision 3.2（2026-11-08、外部レビュー R1・R2・R3 と owner 側提案 Rev3 / Rev4 と owner 回答を反映。R3 の採否は program §11。S0 の A1 着手可）。各スライスは着手時に `slice` の HANDOFF を切る。owner は root、期限は 2027-02-28 または各スライスへの取り込み、harvest 先は §18 §4・§35・§04 §4.6〜4.8・§13・§20 §1/§6・README「試す」。§8 の S5 の行は 2026-12-12 に `EDITOR_WORKFLOW_PROGRAM.md` への pointer にした |
 | `EDITOR_WORKFLOW_PROGRAM.md` | S5: Play の入口を OSM の製品にする（record が確かめた事だけを言う、host の継ぎ目、状態の読み口・表示・明示の操作、Framework への移設と公開面、pin を書く道具と hook の例）。スライス列 S5-a〜S5-e | いいえ。owner が 2026-12-12 に採用（revision 4.1、PR #266。§7 の D-1〜D-3 を推奨どおりに決めた）。`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S5 の行を置き換える。各スライスは着手時に `slice` の HANDOFF を切る。owner は root、期限は 2027-02-28 または各スライスへの取り込み、harvest 先は §35・§04 §4.6〜4.8・§13・§18・`unity/Assets/README.md`・README「試す」 |
 
-**OSM のフォルダ整理**　[配置と移動順の計画](handoff/OSM_FOLDER_LAYOUT_PROGRAM.md) は revision 1 を全体計画として凍結済み（PR #406）。最初の候補は描画環境の 2 ファイル。実装は未着手。owner・期限・harvest 先は本文 §0。
+**OSM のフォルダ整理**　[配置と移動順の計画](handoff/OSM_FOLDER_LAYOUT_PROGRAM.md) の全体計画（PR #406）。版と凍結の状態は本文 §0。最初の F1〜F3（描画環境、Update の共有定数、DebugSocket の生成物）は [PR #418](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/418) で完了し、HANDOFF は harvest の後に削除した。配置の規則は Architecture 27 章 §2.1。F4 以降は未着手。owner・期限・harvest 先は本文 §0。
 
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
@@ -70,6 +72,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **S4-5b（PR #343）。** 単位起動の遊べる Windows Player は、初回 Scene 後に先読みを始める。SampleGame は遷移前に登録を待ち、失敗時は Title から再試行できる。[起動の契約](../unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)、[登録待ちと先読みの契約](../unity/Assets/Docs/Architecture/13-resource-system.md)、[Windows Player の実測](unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md#遊べる-windows-player-の先読みと入場待ち600069f1) に記録した。後続は [親 program §8](handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md#8-スライス列) の「S4-5b から移送した入力」にある。
 
 **Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
+
+**OSM のリファクタ**　[責務分離の優先順と検証案](handoff/OSM_REFACTOR_PROGRAM.md) は revision 3 を全体計画として凍結済み（PR #407）。Content の公開判定の共通化（R1）は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了し、HANDOFF は harvest の後に削除した。次の候補は Scene 定義の読み取り（R2、未着手）。owner・期限・harvest 先は本文 §0。
 
 **検証の再利用と実行制御**　[検証の再利用プログラム](handoff/VERIFICATION_REUSE_PROGRAM.md) は第 3 版を A3 で凍結済み。最初のスライス VR-0（判定 C が最初の実行を頼む前の規則）は [PR #373](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/373) で完了し、HANDOFF は harvest の後に削除した。規則は `flow.md`・`review-evidence.md`・`handoff-template.md`・`phase-c.md` に在り、後続へ送る物はプログラム §9.4 に在る。導入後に A3 で凍結する計画から適用し、進行中のスライスには遡らない。判定 C の初回に条件を満たす CI と重なる検査を省き、追加実行の必要性を費用の申請前に確認する方針。レビュー修正後の照合は効果を見て判断する。SceneKernel の広い探索の専用実装は保留。owner、期限、harvest 先は本文 §0。条件付きの VR-L（Unity の試行の開始・実起動・終端の記録）は [PR #374](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/374) で完了し、HANDOFF は harvest の後に削除した。置き場と読み方は `tools/Harness/README.md`、後続へ送る物はプログラム §9.5 に在る。ほかは未着手で、次に進むかは、判定 C に達する次の 3 スライスの集計（プログラム §9.1）で決める。
 
@@ -129,7 +133,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。SS-5 は PR #385 で完了したので、削除してよい時期に来ている（本文の削除の条件に当たるかを確かめてから消す）。
 
-**DebugStudio の Viewer 分離:** [全体計画](handoff/DEBUGSTUDIO_REFACTOR_PROGRAM.md) は、既存のデータとドック領域で Viewer を追加できるようにする DS-R0〜R7 の構成案。DS-R0（現況と最初の移設単位の照合）は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411) で完了し、HANDOFF は harvest の後に削除した。現在の構造は [DebugStudio の現況案内](../tools/DebugStudio/README.md)、後続への入力は全体計画の §6 にある。後続は個別に計画と着手を判断する。状態・owner・期限・harvest 先は全体計画の §0 を正とする。
+**DebugStudio の Viewer 分離:** [全体計画](handoff/DEBUGSTUDIO_REFACTOR_PROGRAM.md) は、既存のデータとドック領域で Viewer を追加できるようにする DS-R0〜R7 の構成案。DS-R0（現況と最初の移設単位の照合）は [PR #411](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/411)、DS-R1 の初回（Telemetry の保持 3 型の Core への移設）は [PR #416](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/416) で完了し、どちらの HANDOFF も harvest の後に削除した。現在の構造は [DebugStudio の現況案内](../tools/DebugStudio/README.md)、後続への入力は全体計画の §6 にある。後続は個別に計画と着手を判断する。状態・owner・期限・harvest 先は全体計画の §0 を正とする。
 
 Streaming の M-1〜M-4 と S-4c は完了し、決定を公開面へ harvest して、移行計画と各着手時 HANDOFF を削除済み。テストアセンブリの分離も完了し、依存の向きは `unity/Assets/README.md` と `unity/Assets/Docs/Architecture/27-folder-structure.md` にある。完了済み HANDOFF は復活させない。
 

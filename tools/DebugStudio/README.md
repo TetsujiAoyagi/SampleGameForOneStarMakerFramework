@@ -4,19 +4,20 @@ Unity から受信したログ、階層、Inspector、Telemetry を調べる .NE
 
 ## プロジェクト構成
 
-[DebugStudio.sln](DebugStudio.sln) は製品 7 プロジェクトとテスト 5 プロジェクトを含みます。製品では App が `net8.0-windows` で WPF を有効にし、ほかの 6 プロジェクトは `net8.0` です。
+[DebugStudio.sln](DebugStudio.sln) は製品 8 プロジェクトとテスト 6 プロジェクトを含みます。製品では App が `net8.0-windows` で WPF を有効にし、ほかの 7 プロジェクトは `net8.0` です。
 
 | プロジェクト（`DebugStudio.` を省略） | 役割 | 直接の `ProjectReference` |
 |---|---|---|
-| [App](src/DebugStudio.App/DebugStudio.App.csproj) | WPF、接続・表示・保存の組み立て | Client、Export、Server |
+| [App](src/DebugStudio.App/DebugStudio.App.csproj) | WPF、接続・表示・保存の組み立て | Client、Core、Export、Server |
 | [Cli](src/DebugStudio.Cli/DebugStudio.Cli.csproj) | 保存済みファイルの検索・比較・診断と実行中の App への要求 | Client、Contracts、Export |
 | [Client](src/DebugStudio.Client/DebugStudio.Client.csproj) | DebugSocket の受信処理、CLI の通信クライアント | Contracts |
 | [Contracts](src/DebugStudio.Contracts/DebugStudio.Contracts.csproj) | プロトコルの型とシリアライズ契約 | なし |
+| [Core](src/DebugStudio.Core/DebugStudio.Core.csproj) | Telemetry と ServiceStatus の最新値・履歴・保持 | Contracts |
 | [Server](src/DebugStudio.Server/DebugStudio.Server/DebugStudio.Server.csproj) | WebSocket サーバー | なし |
 | [Export](src/DebugStudio.Export/DebugStudio.Export.csproj) | 出力モデル、writer、Elastic 向けの変換と送信 | なし |
 | [ElasticArtifactGen](src/DebugStudio.ElasticArtifactGen/DebugStudio.ElasticArtifactGen.csproj) | Elastic 用の定義ファイルの生成 | Export |
 
-App からは Client 経由で Contracts の型を参照できます。App のサーバー transport は Client の `internal` な `DebugSocketInboundRouter` を使います。Client は App と Cli.Tests に、App・Server・Export は App.Tests に、Cli は Cli.Tests に内部型を公開しています。参照を調べる際はプロジェクト定義と合わせて確認してください。[サーバー transport](src/DebugStudio.App/Core/Services/DebugStudioServerSessionTransport.cs) · [Client](src/DebugStudio.Client/Properties/AssemblyInfo.cs) · [App](src/DebugStudio.App/Properties/AssemblyInfo.cs) · [Server](src/DebugStudio.Server/DebugStudio.Server/AssemblyInfo.cs) · [Export](src/DebugStudio.Export/Properties/AssemblyInfo.cs)
+App からは Client と Core を経由して Contracts の型を参照できます。App のサーバー transport は Client の `internal` な `DebugSocketInboundRouter` を使います。Client は App と Cli.Tests に、App・Server・Export は App.Tests に、Cli は Cli.Tests に内部型を公開しています。参照を調べる際はプロジェクト定義と合わせて確認してください。[サーバー transport](src/DebugStudio.App/Core/Services/DebugStudioServerSessionTransport.cs) · [Client](src/DebugStudio.Client/Properties/AssemblyInfo.cs) · [App](src/DebugStudio.App/Properties/AssemblyInfo.cs) · [Server](src/DebugStudio.Server/DebugStudio.Server/AssemblyInfo.cs) · [Export](src/DebugStudio.Export/Properties/AssemblyInfo.cs)
 
 ## 起動、接続、終了
 
@@ -42,7 +43,7 @@ App からは Client 経由で Contracts の型を参照できます。App の�
 
 `MainWindow` の構築時に `ShellLayoutCoordinator` が XML を読み、シリアライザーが `ContentId` の集合を大文字小文字を区別して照合します。有効な XML は各 ID を既存の VM に結び直します。読み取れない XML、欠落・未知 ID、復元処理の失敗ではグループと順序による既定配置に戻ります。集合比較では XML 内の同一 ID の重複は検出できません。[復元](src/DebugStudio.App/Features/Shell/ShellLayoutCoordinator.cs) · [XML の検証・既定配置](src/DebugStudio.App/Features/Shell/ShellLayoutSerializerService.cs)
 
-例えば既存の Telemetry 履歴を下段に別の並びで表示する箇所を増やすなら、現在の変更箇所は VM の組み立て、MainWindow VM と Shell VM の固定引数、ID・配置の定義、テンプレート辞書、購読の解放です。並べ替えや加工には表示用の値を作ってください。直近履歴の配列を取得しても、要素は保持列と共有されています。[組み立て](src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs) · [短期履歴の生成](src/DebugStudio.App/Core/Stores/TelemetryStore.cs)
+例えば既存の Telemetry 履歴を下段に別の並びで表示する箇所を増やすなら、現在の変更箇所は VM の組み立て、MainWindow VM と Shell VM の固定引数、ID・配置の定義、テンプレート辞書、購読の解放です。並べ替えや加工には表示用の値を作ってください。直近履歴の配列を取得しても、要素は保持列と共有されています。[組み立て](src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs) · [短期履歴の生成](src/DebugStudio.Core/Stores/TelemetryStore.cs)
 
 枠を増やすと、旧 XML には新しい `ContentId` がないため、次の起動で保存済みのレイアウトは既定配置に戻ります。テストも 6 枠に合わせて Shell VM を構築し、件数や ID 一覧を照合しているので、枠の追加に合わせて見直します。[配線の検査](tests/DebugStudio.App.Tests/ShellCompositionTests.cs) · [復元の検査](tests/DebugStudio.App.Tests/ShellLayoutPersistenceTests.cs)
 
@@ -50,7 +51,7 @@ App からは Client 経由で Contracts の型を参照できます。App の�
 
 手動と自動待受のどちらも、サーバー transport から `SessionService` を経て `SessionMessageRouter` が共有 Store を更新します。自動保存の初期化に成功した場合、Log と Telemetry の各イベントは次の順で保存サービスに届きます。[サーバー transport](src/DebugStudio.App/Core/Services/DebugStudioServerSessionTransport.cs) · [振り分け](src/DebugStudio.App/Core/Services/SessionMessageRouter.cs)
 
-1. Store の追加中に `Changed` が同期発行され、LogViewer や Telemetry の VM に届きます。購読先から例外が戻ると router の受信イベントまで進みません。[LogStore](src/DebugStudio.App/Core/Stores/LogStore.cs) · [LogViewer VM](src/DebugStudio.App/Features/Logcat/LogViewerViewModel.cs) · [TelemetryStore](src/DebugStudio.App/Core/Stores/TelemetryStore.cs) · [Telemetry VM](src/DebugStudio.App/Features/Telemetry/TelemetryWindowViewModel.cs)
+1. Store の追加中に `Changed` が同期発行され、LogViewer や Telemetry の VM に届きます。購読先から例外が戻ると router の受信イベントまで進みません。[LogStore](src/DebugStudio.App/Core/Stores/LogStore.cs) · [LogViewer VM](src/DebugStudio.App/Features/Logcat/LogViewerViewModel.cs) · [TelemetryStore](src/DebugStudio.Core/Stores/TelemetryStore.cs) · [Telemetry VM](src/DebugStudio.App/Features/Telemetry/TelemetryWindowViewModel.cs)
 2. Store の追加が戻ると、router が追加後の `LogRecord` または受信した Telemetry envelope を発行します。構築順により `SessionService` が先に受け、Session VM が履歴を更新します。別スレッドからの表示更新は `Dispatcher.Invoke` の完了を待ちます。ここから例外が戻ると後続の保存サービスまで届かず、受信ループまで戻った例外は接続を `Faulted` にし得ます。[セッション](src/DebugStudio.App/Core/Services/SessionService.cs) · [Session VM](src/DebugStudio.App/Features/Session/SessionWindowViewModel.cs) · [受信ループ](src/DebugStudio.Client/Internal/DebugSocketReceiveLoop.cs)
 3. 保存サービスはイベントを出力レコードに変換してキューに入れ、writer がバックグラウンドで NDJSON に書き込みます。解放時に購読を外し、writer の終了を待ちます。Telemetry は受信 envelope の `SessionId` で属性を引きます。[Log 保存](src/DebugStudio.App/Core/Services/LogPersistenceService.cs) · [Telemetry 保存](src/DebugStudio.App/Core/Services/TelemetryPersistenceService.cs) · [Log writer](src/DebugStudio.Export/Writers/RollingLogFileWriter.cs) · [Telemetry writer](src/DebugStudio.Export/Writers/RollingTelemetryFileWriter.cs)
 
@@ -62,18 +63,18 @@ CLI は保存済み NDJSON を読み、`telemetry` で行を検索し、`compare
 
 ## Telemetry の保持と利用先
 
-| App の Store 型 | 生成と現在の利用先 |
+| Core の Store 型 | 生成と現在の利用先 |
 |---|---|
-| [TelemetryStore](src/DebugStudio.App/Core/Stores/TelemetryStore.cs) | [組み立て](src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs)が 1 個生成。[受信 router](src/DebugStudio.App/Core/Services/SessionMessageRouter.cs)が Telemetry と ServiceStatus を追加し、[接続前のリセット](src/DebugStudio.App/Core/Services/SessionResetPolicy.cs)がクリアする。表示と出力も同じインスタンスを使う。 |
-| [TelemetryStoreSnapshot](src/DebugStudio.App/Core/Stores/TelemetryStoreSnapshot.cs) | 最新値・件数・短期履歴（既定で各 20 件）を持つ。[Telemetry VM](src/DebugStudio.App/Features/Telemetry/TelemetryWindowViewModel.cs)は `Changed` を更新の合図に使い、値は `GetSnapshot` で読み直す。`Changed` も同じ型の値を引数で渡すが、VM は使わない。 |
-| [TelemetryRetainedSnapshot](src/DebugStudio.App/Core/Stores/TelemetryRetainedSnapshot.cs) | `GetRetainedSnapshot` が長期保持列（既定で各 256 件）を同じロックで複製する。[明示出力](src/DebugStudio.App/Core/Services/TelemetryExportService.cs)は Telemetry と ServiceStatus、[Elastic 送信](src/DebugStudio.App/Core/Services/ElasticTelemetryPushService.cs)は Telemetry を使う。 |
+| [TelemetryStore](src/DebugStudio.Core/Stores/TelemetryStore.cs) | [組み立て](src/DebugStudio.App/Core/Composition/AppCompositionRoot.cs)が 1 個生成。[受信 router](src/DebugStudio.App/Core/Services/SessionMessageRouter.cs)が Telemetry と ServiceStatus を追加し、[接続前のリセット](src/DebugStudio.App/Core/Services/SessionResetPolicy.cs)がクリアする。表示と出力も同じインスタンスを使う。 |
+| [TelemetryStoreSnapshot](src/DebugStudio.Core/Stores/TelemetryStoreSnapshot.cs) | 最新値・件数・短期履歴（既定で各 20 件）を持つ。[Telemetry VM](src/DebugStudio.App/Features/Telemetry/TelemetryWindowViewModel.cs)は `Changed` を更新の合図に使い、値は `GetSnapshot` で読み直す。`Changed` も同じ型の値を引数で渡すが、VM は使わない。 |
+| [TelemetryRetainedSnapshot](src/DebugStudio.Core/Stores/TelemetryRetainedSnapshot.cs) | `GetRetainedSnapshot` が長期保持列（既定で各 256 件）を同じロックで複製する。[明示出力](src/DebugStudio.App/Core/Services/TelemetryExportService.cs)は Telemetry と ServiceStatus、[Elastic 送信](src/DebugStudio.App/Core/Services/ElasticTelemetryPushService.cs)は Telemetry を使う。 |
 
 3 型が参照する他の製品型は Contracts.Protocol の型です。受信イベントに基づく自動保存と、保持列に基づく出力は、いずれもセッション属性を `SessionId` で引きます。属性 Store は Export のモデルを使い、接続前の Store リセットをまたいで属性を保持します。[セッション属性](src/DebugStudio.App/Core/Stores/TelemetrySessionAttributesStore.cs)
 
 ## 検査の所在
 
-- Windows の [App.Tests](tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj) は `net8.0-windows` で App・Export・Server を直接参照します。残る [Cli.Tests](tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.csproj)、[Contracts.Tests](tests/DebugStudio.Contracts.Tests/DebugStudio.Contracts.Tests.csproj)、[Export.Tests](tests/DebugStudio.Export.Tests/DebugStudio.Export.Tests.csproj)、[Server.Tests](tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests.csproj) は `net8.0` です。[Linux 用フィルター](DebugStudio.Linux.slnf)には App と App.Tests を除く 6 製品と 4 テストが含まれ、[Windows CI](../../.github/workflows/debugstudio.yml) は全 solution を使います。
+- Windows の [App.Tests](tests/DebugStudio.App.Tests/DebugStudio.App.Tests.csproj) は `net8.0-windows` で App・Export・Server を直接参照します。残る [Cli.Tests](tests/DebugStudio.Cli.Tests/DebugStudio.Cli.Tests.csproj)、[Contracts.Tests](tests/DebugStudio.Contracts.Tests/DebugStudio.Contracts.Tests.csproj)、[Core.Tests](tests/DebugStudio.Core.Tests/DebugStudio.Core.Tests.csproj)、[Export.Tests](tests/DebugStudio.Export.Tests/DebugStudio.Export.Tests.csproj)、[Server.Tests](tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests/DebugStudio.Server.Tests.csproj) は `net8.0` です。[Linux 用フィルター](DebugStudio.Linux.slnf)には App と App.Tests を除く 7 製品と 5 テストが含まれ、[Windows CI](../../.github/workflows/debugstudio.yml) は全 solution を使います。
 - 配線の検査は固定の 6 枠と VM の対応、非公開フィールド経由での transport の型と、所有物への参照が破棄後に外れることを確認します。レイアウトの検査は、既定配置に 6 枠が揃い LogViewer だけが Document になることと、欠落・未知 ID の拒否を確認します。[ShellCompositionTests](tests/DebugStudio.App.Tests/ShellCompositionTests.cs) · [ShellLayoutPersistenceTests](tests/DebugStudio.App.Tests/ShellLayoutPersistenceTests.cs)
 - 待受の再開と停止、CLI 読取りの購読解除、`OrderedAsyncDisposable` 単体での失敗後も続く順序付き解放、writer 解放時のキュー書き出しをそれぞれ検査します。[AutoListenTests](tests/DebugStudio.App.Tests/AutoListenTests.cs) · [CliReadServiceTests](tests/DebugStudio.App.Tests/CliReadServiceTests.cs) · [ControlLifetimeTests](tests/DebugStudio.App.Tests/ControlLifetimeTests.cs) · [LogPersistenceServiceTests](tests/DebugStudio.App.Tests/LogPersistenceServiceTests.cs) · [TelemetryPersistenceServiceTests](tests/DebugStudio.App.Tests/TelemetryPersistenceServiceTests.cs)
-- Telemetry の既存検査は、camera と Kind / Payload の値が保持列の複製に残ることと、容量 3 の短期履歴に Telemetry を 4 件、続けて ServiceStatus を 3 件入れた後の最新順の表示を確認します。この表示の検査から間接的に分かるのは、最後の ServiceStatus の追加で `TelemetryStore.Changed` が発行され、その時点で VM が更新後の状態を `GetSnapshot` で読めることまでです。[TelemetryStoreCloneTests](tests/DebugStudio.App.Tests/Stores/TelemetryStoreCloneTests.cs) · [TelemetryWindowViewModelTests](tests/DebugStudio.App.Tests/Features/Telemetry/TelemetryWindowViewModelTests.cs)
-- Telemetry の次の動作を直接確認するテストはまだありません。`TelemetryStore.Changed` が引数で渡す値、Telemetry の追加だけで通知が出ること、長期保持列が容量を超えた際の動作、`TelemetryStore.Reset()` の効果、接続前のリセット順。
+- Core.Tests は camera、Kind / Payload、相関フィールドの複製と、追加時の通知、種別ごとの履歴・保持上限、保持コピー、Reset を検査します。[TelemetryStoreCloneTests](tests/DebugStudio.Core.Tests/Stores/TelemetryStoreCloneTests.cs) · [TelemetryStoreTests](tests/DebugStudio.Core.Tests/Stores/TelemetryStoreTests.cs)
+- App.Tests は接続の成否を問わず接続試行前に両種の保持が空になり、後続の受信が同じ Store に届くことを検査します。短期履歴の表示順は VM のテストで確認します。[TelemetrySessionIntegrationTests](tests/DebugStudio.App.Tests/TelemetrySessionIntegrationTests.cs) · [TelemetryWindowViewModelTests](tests/DebugStudio.App.Tests/Features/Telemetry/TelemetryWindowViewModelTests.cs)
