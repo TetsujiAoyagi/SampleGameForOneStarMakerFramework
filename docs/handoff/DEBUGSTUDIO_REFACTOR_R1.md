@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: 発見 C 完了。独立レビュー待ち。
+- status: 発見 C と独立レビューが収束。判定 C 待ち。
 - branch: `codex/debugstudio-refactor-r1`
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: 7daea675c44e947a623524846cd248a0aad1550f
@@ -16,7 +16,10 @@
 - Phase A の固定入力: PR #416 の状態欄に記載する凍結 commit の本書。C / C' にもその版を渡す。別配布の補助 snapshot、機械向け期待値、照合スクリプトは対象なし。
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内は未生成。実装の固定入力は上記 commit と Git 差分。判定 C の evidence bundle は、対応済み Windows の担当が同一 PC・同一ユーザーの既存の非公開引継ぎ先に stage し、別セッションでの fetch・閲覧を確認する。
 - Workflow task `ds-r1` は対応済み Windows で通常の開始が成立した（active、version 1、配送待ち 0）。Cloud Linux での開始は `store-root-unavailable` で不成立だった。
-- 引継ぎ票。次は発見 C と独立レビュー。どちらも上記の implementation head を、互いの所見を受け取らない別セッションで読む。発見 C の担当は §0〜§8 を読み、起動指示の引き継ぐ commit と clean HEAD、implementation head、凍結 revision 4 を照合し、食い違えば停止する。結果は §7 に記録して commit し、push と PR の更新は進行役が行う。独立レビューの担当は PR と本書を読まず、進行役が渡す所見を含まない固定入力だけを読む。テストの判定実行はレビュー収束後に、実装に関与していない判定担当が §5 の手順で行う。
+- 引継ぎ票。次は判定 C。実装とレビューに関与していない別セッションの担当が §0〜§8 を読み、起動指示の引き継ぐ commit と clean HEAD、implementation head、凍結 revision 4、PR の状態欄を照合し、食い違えば停止する。
+  - 実行: §5 の手順。固定 base と implementation head の clean な detached checkout を 1 つの親フォルダの下に新しく作る。両版で .NET 8 SDK（8.0.302）を選ぶため、`global.json` はその親フォルダに置き、checkout の中には置かない。両方の `tools/DebugStudio` で `dotnet --version` が一致することを保存してから始める。基準版の一覧と候補版の一連のコマンドは checkout が別なので並行してよい。候補版の 3 コマンドは順に流す。実行は §5 の各 1 回で、失敗を再実行で埋めない。
+  - 証拠: 固定入力（凍結した本書、所見を含まない §6、`docs/handoff/` を除く完全 diff）と §5 が挙げた生の証拠を 1 つの bundle にし、判定・所見・発見 C の記録を入れない。stage して取得案内を既存の非公開引継ぎ先に置く。同じ bundle を証拠の監査にも使う。
+  - 出口: 結果を §7 に、status を §0 に書いて commit する。push、PR の更新、監査の起動は進行役が行う。証拠の監査の担当には本書と PR を読ませない。
 
 ## 1. 目的と対象外
 
@@ -186,6 +189,11 @@ Phase B は Cloud Linux の Codex（OpenAI GPT-6）が担当した。開始時�
 
 ## 8. Phase C' と Phase D
 
-- 独立レビュー: 未実施
+- 独立レビュー: 完了。現在の問いを阻害する指摘なし。
+  - 対象: 発見 C と同じ implementation base / head。入力は凍結 revision 4、所見を含まない §6、`docs/handoff/` を除く完全 diff と両版の DebugStudio のソース、機械検査の結果。発見 C と外部実装レビューの所見は渡していない。入力の全 file の hash は前後で一致した。
+  - 結果: AC1〜AC6 と I1〜I3 を差分で照合し、違反なし。移した 3 型の差分は namespace だけ、App の製品差分は import と参照だけ。発見 C の結果と矛盾しない。
+  - 後続スライスへ移送する指摘 3 件（DS-R1 の後続 2 件、R4 が 1 件）: 保持容量 256 が `TelemetryStore` の既定値、`ElasticTelemetryPushService.RetainedTelemetryCapacityHint`、`TelemetrySessionAttributesStore.MaxSessions` に別々に書かれ、移設で assembly をまたぐ対応になった。残りの Store を移すまで `DebugStudio.Core.Stores` と `DebugStudio.App.Core.Stores` の両方の import が要る。`Changed` の購読先の例外が Router の受信イベントを止め、自動保存へ届かない経路は基準版から残る（R4）。
+  - 見られなかった範囲: ビルド、テスト、TRX、生成 JSON、CI のログ、DebugStudio と `debugstudio.yml` の外の file。
+  - 担当・モデル: Claude Opus 5.6（Claude Code）の新しい session。計画と主な実装の OpenAI GPT-6 とは別系列。発見 C、workflow のコメント 2 行を書いた進行役とは同じモデルで、共通の盲点があり得る。
 - 証拠の監査: 未実施
 - Phase D: 未着手
