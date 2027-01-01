@@ -3,7 +3,7 @@
 using System;
 using System.Windows.Input;
 
-namespace DebugStudio.App.Core.Mvvm;
+namespace DebugStudio.Wpf.Foundation.Mvvm;
 
 /// <summary>
 /// 同期的な軽量 UI 操作用 command。

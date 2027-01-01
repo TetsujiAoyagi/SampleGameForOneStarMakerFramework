@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Composition;
 using DebugStudio.App.Core.Models;
@@ -21,6 +20,7 @@ using DebugStudio.App.Features.Commands;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Core.Stores;
+using DebugStudio.Wpf.Foundation.Docking;
 
 namespace DebugStudio.App.Tests;
 
@@ -690,24 +690,73 @@ public sealed class ShellCompositionTests
     [Fact]
     public async Task AppCompositionRoot_既定でServerSessionTransportを組み込む()
     {
-        _ = Application.Current ?? new Application();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                VerifyAppCompositionOnSta();
+                completion.SetResult();
+            }
+            catch (Exception exception)
+            {
+                completion.SetException(exception);
+            }
+        })
+        {
+            IsBackground = true
+        };
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    private static void VerifyAppCompositionOnSta()
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        try
+        {
+            // App reserves OnStartup on the Dispatcher. Keep the queue idle during this test.
+            var app = new App();
+            app.InitializeComponent();
+            VerifyAppComposition(app);
+        }
+        finally
+        {
+            dispatcher.InvokeShutdown();
+        }
+
+        Assert.True(dispatcher.HasShutdownFinished);
+    }
+
+    private static void VerifyAppComposition(App app)
+    {
         var root = new AppCompositionRoot();
         var mainWindow = root.CreateMainWindowViewModel();
 
-        var sessionServiceField = typeof(SessionWindowViewModel).GetField("_sessionService", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(sessionServiceField);
-        var sessionService = Assert.IsType<SessionService>(sessionServiceField!.GetValue(mainWindow.Session));
-
-        var sessionTransportField = typeof(SessionService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(sessionTransportField);
-        Assert.IsType<DebugStudioServerSessionTransport>(sessionTransportField!.GetValue(sessionService));
-
         var ownedLifetimeField = typeof(MainWindowViewModel).GetField("_ownedLifetime", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(ownedLifetimeField);
-        Assert.NotNull(ownedLifetimeField!.GetValue(mainWindow));
+        try
+        {
+            var sessionServiceField = typeof(SessionWindowViewModel).GetField("_sessionService", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(sessionServiceField);
+            var sessionService = Assert.IsType<SessionService>(sessionServiceField!.GetValue(mainWindow.Session));
 
-        await mainWindow.DisposeAsync();
-        Assert.Null(ownedLifetimeField.GetValue(mainWindow));
+            var sessionTransportField = typeof(SessionService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(sessionTransportField);
+            Assert.IsType<DebugStudioServerSessionTransport>(sessionTransportField!.GetValue(sessionService));
+
+            Assert.NotNull(ownedLifetimeField);
+            Assert.NotNull(ownedLifetimeField!.GetValue(mainWindow));
+            AppResourceAssertions.Verify(app.Resources, mainWindow.Shell.Inventory);
+        }
+        finally
+        {
+            // Disposal can finish off-thread. Keep Dispatcher shutdown on the original STA.
+            mainWindow.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        Assert.Null(ownedLifetimeField!.GetValue(mainWindow));
     }
 
     #endregion
