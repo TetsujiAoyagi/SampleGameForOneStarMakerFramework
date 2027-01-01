@@ -4,7 +4,7 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `slice` / status: `B` 完了（`A3` は revision 2 で凍結済み。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
+- type: `slice` / status: `C` 完了（判定 C は GO。`A3` は revision 2 で凍結済み。revision 1 は F1 だけの計画で、凍結せずに置き換えた）
 - 上位計画: [OSM のフォルダ整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) の F1・F2・F3
 - branch: `claude/osm-folder-f1`
 - implementation base commit: `9a20c9b05895903ec4baac15b3432af12a57ef67`
@@ -13,8 +13,8 @@
 - risk: `normal`（同じ assembly の中の移動と、生成器の出力先 1 行・テストの Compile path 1 行だけ。公開 API・依存・寿命を変えない）
 - owner: root / created: 2027-01-01 / expires: 2027-02-28 または置換 revision
 - harvest to: 上位計画の F1〜F3 の行（完了）と [docs/README](../README.md) の「OSM のフォルダ整理」の行。配置の規則は §4 の 4 で、Phase B の間に Architecture 27 章へ書く。
-- Phase A snapshot: 不要（Git 外の入力なし）。Phase B result・evidence bundle・C' blind bundle: 未生成
-- 引継ぎ票: 次は Phase C（発見 C、続けて判定 C。B とは別の session で、同じ session が両方を行ってよい）。動作確認は対象なし、独立レビューと証拠の監査は省略。作業は、発見 C が AC1 と §1・§3 の照合、判定 C が implementation head での AC1〜AC6。B の結果（§6）は判定の証拠にしない。必要な権限は Unity のバッチテスト（sandbox 外）。Library の在る checkout で流す。停止規則は §2 と §5（判定 C の run は 1 つの head につき 3 回まで）。
+- Phase A snapshot: 不要（Git 外の入力なし）。Phase B result の snapshot と C' blind bundle: 作らない（独立レビューと監査は省略）。判定 C の evidence bundle: ローカル固定済み（未昇格）、取得案内は git 管理外の既存の置き場の `osm-folder-f1-f3-judgement-c-1`、引渡し先は Phase D の担当で、別の session による取得の確認は未実施
+- 引継ぎ票: 次は Phase D（進行役の照合、owner のマージ判断）。読む範囲は §0・§2・§7。進行役は、取得案内だけで証拠を fetch して §7 と照合し、push 後の最終 head の CI が緑である事を見る。harvest は上の harvest to のとおりで、上位計画 §0 の「次の担当は Phase B」も同じ時に直す。全回帰は流さない。必要な権限は非仮想化の pwsh（fetch）だけで、Unity は要らない。停止規則: `docs/` の外に差分が出たら、判定 C の証拠を使い続けずに止める（§2、`flow.md` の取り直し）。
 
 ## 1. 目的と対象外
 
@@ -223,11 +223,44 @@ Unity Editor を閉じた checkout で、リポジトリのルートから行う
 
 ## 7. Phase C
 
-未着手
+- 引継ぎの照合（2027-01-01）: 渡された SHA、HEAD、PR の状態ブロックが一致し、作業ツリーは clean。implementation head から HEAD までの差分はこの HANDOFF だけ。
+
+### 発見 C
+
+- 対象: `80633c9e`。base からの完全 diff を、AC1 と §1・§3 に照らして読んだ。
+- 構造適合: 合う。差分は計画の 59 行と集合で一致した（期待の 59 行は §2 の表から独立に作った）。base の `DebugSocket/` 直下で自動生成の印が在る file は 24 件で、§2 の一覧とも `Generated/` の中身とも一致し、手書きの 6 件は直下に残る。移動先の配下に別の asmdef・asmref は無い。`RenderEnvironmentValidator` の製品 code の呼び手は `RenderEnvironment` だけ。27 章の追記は上位計画 §1 の規則と合う。責務・公開面・依存・行数の変化は無い。
+- 旧 path の残り: 現行の code・設定・文書に無い（過去の記録と固定 URL を除く）。
+- 現在の問いを阻害する findings: なし
+- 後続へ送る findings: なし
+
+### 判定 C
+
+**判定: GO。** AC1〜AC6 を全部満たした。F3 を外す必要は無い。
+
+| ID | 結果（2027-01-01） |
+|---|---|
+| AC1 | 合格。(a) 59 行（R100 54、`A` 1、`D` 2、`M` 2）で、欠け・余分・重複なし。(b) `M` の 2 件とも `1 1` で、変わったのは path だけ。(c) `Generated.meta` の 1 件だけ |
+| AC2 | 合格。contract-audit はエラー・警告 0、docs-audit はエラー 0・既存の警告 7。CI は `5143ebdf` で全部 `success`（`unity-null-analyzer` だけは入力の選別で対象外の `skipped`） |
+| AC3 | 合格。`80633c9e` を新しく checkout した clone で最初に流し、56 件一致、exit 0 |
+| AC4 | 合格。同じ clone で 13 件合格、exit 0 |
+| AC5 | 合格。1 回目の run が自然終了（`watchExit=0`、`forcedStop=false`）、step は `passed`・`exitCode=0`。XML は 57 件で全部 `Passed`、class ごとの件数は §5 の表と、test 名は head の source と一致。compile error 0、所要は約 1 分 20 秒 |
+| AC6 | 合格。run の後の `git status --porcelain` は空で、`Environments/internal` と `UpdateSystem/Layers` は無い |
+
+- 対象の checkout: AC2・AC5・AC6 は `5143ebdf` の作業ツリーで取った。head との差はこの HANDOFF だけで、読む検査は docs-audit だけ。この記録を書いた後に流し直し、エラー 0・警告 8 だった（増えた 1 件は、この HANDOFF を harvest する時期だという案内）。
+- AC5 の補足: Library は Phase B の run で温まっていた物を使った（§5 の「run の前」のとおり）。`OneStarMaker.Runtime` と `OneStarMaker.Foundation` はこの run では再コンパイルされず、Phase B の run の時に作られた assembly が使われた。その compiler の入力は新しい path の 3 件と 24 件で、旧 path は無い。2 つの assembly の source は、その後の取り込みで変わっていない。
+- 実行したコマンド: §2 と §5 のとおり。filter は §5 の物をそのまま使った。Unity の run は 1 回（上限 3 回）。
+- 使用した evidence bundle: §0 の取得案内。stage とは別の process が fetch し、manifest の 34 file の hash が一致した。
+- 判定必須のうち未実行: なし / 検証の後の head の変更と再利用: なし / 発見段階で限定実行した重い検証: なし
+- 未確認事項: この記録を push した後の最終 head の CI（Phase D が見る）
+- 担当・モデル: Claude Opus 5.6（Anthropic）。発見 C と判定 C は同じ session で、Phase B とは別の session。Phase A・B と同じ系列なので、共通の盲点がありうる。
+
+### 全回帰ゲート
+
+- 状態: 流さない
 
 ## 8. Phase C'
 
-未着手
+- 独立レビュー: 省略（risk: normal） / 証拠の監査: 省略（risk: normal）
 
 ## 9. Phase D
 
