@@ -10,7 +10,7 @@ using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.SceneSystem.Transitions;
 using OneStarMaker.Runtime.Telemetry;
 using OneStarMaker.Runtime.UpdateSystem.Hosting;
-using OneStarMaker.Runtime.AssetManagement.Internal;
+using OneStarMaker.Runtime.AssetTelemetry;
 
 namespace OneStarMaker.Tests.SceneSystem
 {
@@ -92,15 +92,17 @@ namespace OneStarMaker.Tests.SceneSystem
             ("SceneTelemetry.OnLoadClosing/1", "call | SceneTelemetry+Builders.get_LoadProbeClosingClock()", 1),
             ("SceneTelemetry.CompleteLoadPeriod/1", IsEnabled, 1),
             ("SceneTelemetry.CompleteLoadPeriod/1", LoadProbeClock, 1),
-            ("ContentSceneLoadProbe..ctor/1", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
+            ("ContentSceneLoadObserver..ctor/0", "ldftn | LoadProbeTelemetry.Capture()", 1),
+            ("ContentSceneLoadObserver..ctor/0", "ldftn | LoadProbeTelemetry.ObservationMicroseconds()", 1),
+            ("ContentSceneLoadObserver.Begin/0", IsEnabled, 1),
             ("ContentSceneLoadProbe.TryObserveTime/1", IsEnabled, 1),
-            ("ContentSceneLoadProbe.CaptureEndTime/0", IsEnabled, 1),
-            ("ContentSceneLoadProbe.CaptureEndTime/0", SessionId, 1),
-            ("ContentSceneLoadProbe.CaptureEndTime/0", UtcNow, 1),
-            ("ContentSceneLoadProbe.Complete/4", IsEnabled, 1),
-            ("ContentSceneLoadProbe.Complete/4", "call | LoadProbeTelemetry.CaptureFrame()", 1),
-            ("ContentSceneLoadProbe.Complete/4", LoadProbeFieldsCtor, 1),
-            ("ContentSceneLoadProbe.Complete/4", LoadProbeWrite, 1),
+            ("ContentSceneLoadProbe.Ended/0", IsEnabled, 1),
+            ("ContentSceneLoadProbe.Ended/0", SessionId, 1),
+            ("ContentSceneLoadProbe.Ended/0", UtcNow, 1),
+            ("ContentSceneLoadProbe.Completed/2", IsEnabled, 1),
+            ("ContentSceneLoadProbe.Completed/2", "call | LoadProbeTelemetry.CaptureFrame()", 1),
+            ("ContentSceneLoadProbe.Completed/2", LoadProbeFieldsCtor, 1),
+            ("ContentSceneLoadProbe.Completed/2", LoadProbeWrite, 1),
             ("ActivationGateProbe.Complete/2", LoadProbeFieldsCtor, 1),
             ("ActivationGateProbe.Complete/2", LoadProbeWrite, 1),
             ("SceneLoadPeriodProbe.Complete/2", LoadProbeFieldsCtor, 1),
@@ -160,7 +162,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 new[] { typeof(SceneDirector), typeof(SceneBase), typeof(SceneRequest), typeof(SceneTelemetry), typeof(SceneTransitions),
                     typeof(SceneLifetimeTelemetry), typeof(SceneKernelHost), typeof(SceneProjection), typeof(SceneStageRunner), typeof(SceneNode),
                     typeof(SceneInstance), typeof(UnitySceneBodySource), // 実体の型は UnitySceneBodySource の入れ子なので、一緒に走査される。
-                    typeof(LoadProbeTelemetry), typeof(ContentSceneLoadProbe), typeof(ActivationGateProbe), typeof(SceneLoadPeriodProbe) }, errors);
+                    typeof(LoadProbeTelemetry), typeof(ContentSceneLoadObserver), typeof(ContentSceneLoadProbe), typeof(ActivationGateProbe), typeof(SceneLoadPeriodProbe) }, errors);
             foreach (var pair in found)
             {
                 TestContext.WriteLine(pair.Value + " x " + pair.Key);

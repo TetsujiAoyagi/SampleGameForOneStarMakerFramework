@@ -7,7 +7,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
-using OneStarMaker.Runtime.Telemetry;
 using Unity.Loading;
 using UnityEngine;
 using OneStarMaker.Runtime.BuildContent.Distribution;
@@ -477,7 +476,7 @@ namespace OneStarMaker.Runtime.BuildContent
         public UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
             => LoadSceneAsync(sceneIdentity, representation, options, ct, null);
 
-        public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct, ContentSceneLoadProbe? probe)
+        public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct, IContentSceneLoadObservation? observation)
         {
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
@@ -491,18 +490,18 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(sceneIdentity, BuildContentKind.Scene, representation);
                 selected = layer;
                 var native = layer.Native;
-                probe?.NativeStarted();
+                observation?.NativeStarted();
                 IBackendScene scene;
                 try
                 {
                     var operation = native.LoadSceneAsync(entry, options);
                     scene = await AwaitThroughObserver(operation, ct, abandoned => CleanupAbandonedScene(native, abandoned));
-                    probe?.NativeEnded();
+                    observation?.NativeEnded();
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch
                 {
-                    probe?.NativeEnded();
+                    observation?.NativeEnded();
                     throw;
                 }
                 if (ct.IsCancellationRequested)

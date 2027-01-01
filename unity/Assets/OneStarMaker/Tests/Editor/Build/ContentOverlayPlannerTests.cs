@@ -581,6 +581,39 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.Throws<InvalidOperationException>(() => PlanLocal(baseManifest));
         }
 
+        // ─── 別名の共有ビルドを base に使えない理由（計画の結果に載る。分類は変わらない） ───
+
+        private static BuildPurposeDeclaration Purpose(params string[] preference) => new("purpose", new[] { "A" },
+            new BuildRequest(Array.Empty<BuildTag>()), new BuildRepresentationSelection(preference, BuildRepresentationMode.First));
+
+        [TestCase(0, "Missing")]
+        [TestCase(2, "Unsupported")]
+        [TestCase(-1, "Invalid")]
+        public void ClosureNotPresentWithoutEdits_IsReportedAsUnusableAliasedBase(int recordVersion, string state)
+        {
+            var plan = PlanLocal(Base(recordVersion));
+            Assert.That(plan.OverlayRoots, Is.Empty);
+            Assert.That(plan.Edits, Is.Empty, "編集が無い時も、記録の状態が分かる");
+            Assert.That(plan.AliasedBaseProblems.Single(), Does.Contain("closure record").And.Contain(state));
+            Assert.That(PlanLocal(Base()).AliasedBaseProblems, Is.Empty);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StalePrimaryHidingLocalFull_IsReportedAsUnusableAliasedBase(bool edited)
+        {
+            // base は A の Full と Whitebox を持つ。手元は A の Whitebox の宣言を外したので、Whitebox を主値にする目的も A は Full で答える。
+            var baseManifest = _world.Publish(new[] { _a, _aw, _b, _c });
+            if (edited) _world.Edit("Assets/F/A.unity", "v2");
+            var plan = _world.Plan(baseManifest, new[] { _a, _b, _c }, declaration: Purpose("Whitebox", "Full"));
+            Assert.That(Overlay(plan), Is.EqualTo(edited ? new[] { "A/Full" } : Array.Empty<string>()));
+            Assert.That(plan.AliasedBaseProblems.Single(), Does.Contain("'A'").And.Contain("Whitebox"));
+
+            // 主値が Full の目的は Whitebox を要求しない。手元も A の Whitebox で答える目的は、同じ key を隠さない。
+            Assert.That(_world.Plan(baseManifest, new[] { _a, _b, _c }, declaration: Purpose("Full")).AliasedBaseProblems, Is.Empty);
+            Assert.That(_world.Plan(baseManifest, new[] { _aw, _b, _c }, new[] { _a }, declaration: Purpose("Whitebox", "Full")).AliasedBaseProblems, Is.Empty);
+        }
+
         [Test]
         public void Plan_WritesNothing_AndNeverBuilds()
         {

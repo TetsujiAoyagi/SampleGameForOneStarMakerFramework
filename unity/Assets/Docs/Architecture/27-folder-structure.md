@@ -50,6 +50,7 @@ Assets/
     │   └── Editor/                ← エディタ専用
     │       └── TestObservation/   ← OneStarMaker.Editor.TestObservation（TestRunner にだけ依存）
     └── Tests/                     ← OneStarMaker.Tests / Tests.Editor。Game を参照しない
+        ├── Editor/BuildStandalone/ ← OneStarMaker.Tests.BuildStandalone.Editor（Build の公開 API だけの経路。Runtime を参照しない）
         └── Editor/TestObservation/ ← OneStarMaker.Tests.TestObservation.Editor（観測器と TestRunner に依存）
 ```
 
@@ -78,6 +79,10 @@ Assets/
 - Assembly 循環依存
 
 `OneStarMaker.Runtime` の中では、AssetManagement（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`）と BuildSystem 本体（`Runtime/BuildContent` の中核と `Editor/Build` の Selection・Materialization・Content）は互いの型を参照しない。両者が共有する型（`AssetType`、`ContentDirectoryException`、`ContentDirectoryFailureCode`）は共通契約 `Runtime/AssetBuildContracts/` だけに置く。両方を知るのは連携部分（`ContentDirectorySession`、`UnityContentDirectoryBackend`）である。共通契約の型は namespace を移動前のまま据え置いているので、`using` の有無ではこの境界を判定できない。
+
+AssetManagement と共通契約（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`、`Runtime/AssetBuildContracts`）は、計測と更新を含む OSM の他の部分を参照しない。AssetManagement は Scene の load で起きた事を internal の口（`IContentSceneLoadObserver`）に知らせるだけで、渡されなければ何もしない。`Runtime/AssetTelemetry/` は AssetManagement と計測・更新の両方を知る部分で、製品のコードでこれを参照するのは配線をする `Bootstrap` だけである。
+
+全部が同じ asmdef の中にあるので、Unity のコンパイルはこの境界の破れを止めない。上の 3 つのフォルダか `AssetTelemetry` を変えた時は `pwsh tools/unit-closure.ps1` を流す。3 フォルダの全 `.cs` を、OSM の DLL を渡さずに Unity 同梱のコンパイラでコンパイルする。一度 Unity で開いた checkout が要るので、CI では流れない。
 
 `Runtime/ContentResolution/`（要求時の Content 解決）は AssetManagement の上に載る任意の層で、AssetManagement の公開面と共通契約だけに依存する。BuildSystem 本体、SceneSystem、Bootstrap を参照せず、AssetManagement と BuildSystem 本体もこの層を参照しない。`Core/` は Unity にも他の OSM の型にも依存しない。上の連携部分とは別の分類である。
 

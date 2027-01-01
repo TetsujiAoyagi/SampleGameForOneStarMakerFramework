@@ -168,9 +168,11 @@ namespace OneStarMaker.Editor.Build.Content
         internal ContentOverlayPlan(ContentOverlayPlanInput input, ContentOverlayBaseIdentity baseIdentity,
             IEnumerable<ContentOverlayEdit> edits, IEnumerable<ContentOverlayPlannedRoot> overlay, IEnumerable<ContentOverlaySuppliedRoot> supplied,
             IEnumerable<ContentOverlayUnbuildableRoot> unbuildable, IEnumerable<ContentOverlayEdit> unmatched,
-            BuildPlan? overlayPlan, ContentOverlaySelectionResult? selection, IReadOnlyDictionary<string, string?> planHashes, string? key)
+            BuildPlan? overlayPlan, ContentOverlaySelectionResult? selection, IReadOnlyDictionary<string, string?> planHashes, string? key,
+            IEnumerable<string> aliasedBaseProblems)
         {
             Input = input;
+            AliasedBaseProblems = Array.AsReadOnly(aliasedBaseProblems.ToArray());
             BaseIdentity = baseIdentity;
             _edits = Array.AsReadOnly(edits.OrderBy(x => x.Path, StringComparer.Ordinal).ThenBy(x => x.Kind).ToArray());
             _overlay = Array.AsReadOnly(overlay.OrderBy(x => x.Root.StableKey, StringComparer.Ordinal).ToArray());
@@ -192,6 +194,7 @@ namespace OneStarMaker.Editor.Build.Content
             _supplied = source._supplied; _unbuildable = source._unbuildable; _unmatched = source._unmatched; _shared = source._shared;
             OverlayPlan = source.OverlayPlan; Selection = source.Selection; PlanHashes = source.PlanHashes; Key = source.Key;
             State = source.State; IsAcknowledged = true; RequiredBaseUnits = source.RequiredBaseUnits;
+            AliasedBaseProblems = source.AliasedBaseProblems;
         }
 
         private ContentOverlayPlan(ContentOverlayPlan source, IReadOnlyList<string> requiredBaseUnits)
@@ -199,7 +202,7 @@ namespace OneStarMaker.Editor.Build.Content
             Input = source.Input; BaseIdentity = source.BaseIdentity; _edits = source._edits; _overlay = source._overlay;
             _supplied = source._supplied; _unbuildable = source._unbuildable; _unmatched = source._unmatched; _shared = source._shared;
             OverlayPlan = source.OverlayPlan; Selection = source.Selection; PlanHashes = source.PlanHashes; Key = source.Key;
-            State = source.State; IsAcknowledged = source.IsAcknowledged;
+            State = source.State; IsAcknowledged = source.IsAcknowledged; AliasedBaseProblems = source.AliasedBaseProblems;
             RequiredBaseUnits = Array.AsReadOnly(requiredBaseUnits.ToArray());
         }
 
@@ -216,6 +219,12 @@ namespace OneStarMaker.Editor.Build.Content
         public IReadOnlyList<ContentOverlaySuppliedRoot> Supplied => _supplied;
         /// <summary>作り直せない root。どの root にも上書きの版が無く、base の entry から載る。</summary>
         public IReadOnlyList<ContentOverlayUnbuildableRoot> Unbuildable => _unbuildable;
+        /// <summary>
+        /// この base を、計画の宣言と違う名前の宣言で build した共有ビルドとして使えない理由（空なら使える）。編集の有無と <see cref="State"/> に
+        /// 依らず答える。理由は 2 種類: 閉包の記録が読めず編集が効くかを言えない、または、手元の選択では主値の表現が無く Full で答える key に
+        /// base だけが主値の表現を持ち、手元の Full を隠す。同じ宣言の base ではこの値を見ない（今までどおり <see cref="Unbuildable"/> で示す）。
+        /// </summary>
+        public IReadOnlyList<string> AliasedBaseProblems { get; }
         /// <summary>どの root の閉包にも当たらなかった編集。状態を変えない。</summary>
         public IReadOnlyList<ContentOverlayEdit> UnmatchedEdits => _unmatched;
         /// <summary>上書きの root の閉包と、上書きに入らなかった selected の root の閉包の共通部分（登録契約の実体の重複の材料）。</summary>

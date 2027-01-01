@@ -12,6 +12,10 @@ internal static class TelemetryQueryCommand
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
+    private static readonly JsonSerializerOptions RetentionOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
     internal static int Execute(string[] args, TextWriter output, TextWriter error)
     {
@@ -24,7 +28,13 @@ internal static class TelemetryQueryCommand
         {
             var options = TelemetryQueryArguments.Parse(args);
             var input = TelemetryNdjsonReader.Read(options.Files, options.Sessions.Count == 0 ? null : options.Sessions,
-                skipPartial: !options.FrameCapture.HasValue, error);
+                skipPartial: !options.FrameCapture.HasValue && options.SceneRetention is null, error);
+            if (options.SceneRetention is { } sceneIdentity)
+            {
+                var result = SceneRetentionReport.Create(input, options.Files, options.Sessions.Single(), sceneIdentity);
+                output.WriteLine(JsonSerializer.Serialize(result, RetentionOptions));
+                return 0;
+            }
             if (options.FrameCapture is long captureId)
             {
                 var result = FrameCaptureReader.Read(input, options.Sessions.Single(), captureId);

@@ -11,6 +11,8 @@ namespace OneStarMaker.Editor.Build.Materialization
     // 1 回の materialize 呼び出しで確定した候補・タグ・要求・依存閉包と、到達規則に渡す graph をまとめる。
     public sealed class BuildMaterializationSnapshot
     {
+        private const string SceneResourceMapProviderKey = "osm.scene-resource-map.representation.v1";
+
         private readonly ReadOnlyCollection<BuildContentCandidate> _candidates;
         private readonly ReadOnlyCollection<IBuildTagProvider> _providers;
         private readonly ReadOnlyCollection<BuildContentRequirement> _requirements;
@@ -38,10 +40,19 @@ namespace OneStarMaker.Editor.Build.Materialization
             IReadOnlyDictionary<string, IReadOnlyList<BuildTag>> tags,
             IEnumerable<BuildContentRequirement> requirements, IEnumerable<BuildDependencySnapshot> dependencies,
             IEnumerable<BuildGraphNode> graph, IEnumerable<BuildMaterializationAbsence> absences)
+            : this(candidates, tags, requirements, dependencies, graph, absences, SceneResourceMapProviderKey)
+        {
+        }
+
+        // tag の出所を名指しする snapshot。SceneResourceMap から作っていない snapshot が、その名前を名乗らないようにする。
+        internal BuildMaterializationSnapshot(IEnumerable<BuildContentCandidate> candidates,
+            IReadOnlyDictionary<string, IReadOnlyList<BuildTag>> tags,
+            IEnumerable<BuildContentRequirement> requirements, IEnumerable<BuildDependencySnapshot> dependencies,
+            IEnumerable<BuildGraphNode> graph, IEnumerable<BuildMaterializationAbsence> absences, string tagProviderKey)
         {
             _absences = Array.AsReadOnly(absences.OrderBy(x => x.StableKey, StringComparer.Ordinal).ToArray());
             _candidates = Array.AsReadOnly(candidates.OrderBy(x => x.StableKey, StringComparer.Ordinal).ToArray());
-            _providers = Array.AsReadOnly<IBuildTagProvider>(new IBuildTagProvider[] { new SnapshotTagProvider(tags) });
+            _providers = Array.AsReadOnly<IBuildTagProvider>(new IBuildTagProvider[] { new SnapshotTagProvider(tags, tagProviderKey) });
             _requirements = Array.AsReadOnly(requirements.OrderBy(x => x.LogicalKey, StringComparer.Ordinal)
                 .ThenBy(x => x.Representation, StringComparer.Ordinal).ToArray());
             _dependencies = Array.AsReadOnly(dependencies.OrderBy(x => x.RootGuid, StringComparer.Ordinal).ToArray());
@@ -71,10 +82,13 @@ namespace OneStarMaker.Editor.Build.Materialization
         private sealed class SnapshotTagProvider : IBuildTagProvider
         {
             private readonly IReadOnlyDictionary<string, IReadOnlyList<BuildTag>> _tags;
-            public SnapshotTagProvider(IReadOnlyDictionary<string, IReadOnlyList<BuildTag>> tags) =>
+            public SnapshotTagProvider(IReadOnlyDictionary<string, IReadOnlyList<BuildTag>> tags, string stableProviderKey)
+            {
+                StableProviderKey = stableProviderKey;
                 _tags = new ReadOnlyDictionary<string, IReadOnlyList<BuildTag>>(tags.ToDictionary(x => x.Key,
                     x => (IReadOnlyList<BuildTag>)Array.AsReadOnly(x.Value.Select(t => new BuildTag(t.Dimension, t.Value)).ToArray()), StringComparer.Ordinal));
-            public string StableProviderKey => "osm.scene-resource-map.representation.v1";
+            }
+            public string StableProviderKey { get; }
             public IReadOnlyList<BuildTag> GetTags(BuildContentCandidate candidate) =>
                 _tags.TryGetValue(candidate.StableKey, out var value) ? value : Array.Empty<BuildTag>();
         }

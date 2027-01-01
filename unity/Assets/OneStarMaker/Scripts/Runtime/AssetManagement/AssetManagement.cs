@@ -22,6 +22,7 @@ namespace OneStarMaker.Runtime.AssetManagement
         private IAssetBackend _backend;
         private readonly IAssetResidentCache? _cache;
         private readonly AssetRegistry _registry = new();
+        private readonly IContentSceneLoadObserver? _sceneLoadObserver;
 
         private long _sceneLoadGeneration;
         private int _releaseAllDepth;
@@ -61,9 +62,19 @@ namespace OneStarMaker.Runtime.AssetManagement
         }
 
         internal AssetManagement(IAssetBackend backend, IAssetResidentCache? cache)
+            : this(backend, cache, null)
+        {
+        }
+
+        /// <param name="sceneLoadObserver">
+        /// content の Scene の load を観測する側。null なら観測しない（単独で使う時の正常な形）。後から差し替えられると
+        /// 接続より前の load や load の途中の差し替えが生じるので、ここでだけ受け取る。
+        /// </param>
+        internal AssetManagement(IAssetBackend backend, IAssetResidentCache? cache, IContentSceneLoadObserver? sceneLoadObserver)
         {
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
             _cache = cache;
+            _sceneLoadObserver = sceneLoadObserver;
         }
 
         /// <summary>

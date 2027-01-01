@@ -47,6 +47,9 @@ namespace OneStarMaker.Editor.Play
                 ? new(PlayEntryCommandStatus.Cancelled, operationId: operationId)
                 : new(PlayEntryCommandStatus.Refused, "The operation ID does not identify the active acquisition.");
 
+        /// <summary>
+        /// 選んでいる Run Purpose と同じ名前の pin を読む。Built + local edits が別名の共有ビルドを base にする時の、その共有ビルドの pin ではない。
+        /// </summary>
         public static PlayEntryCommandResult ReadPin(out ContentPin? pin)
         {
             pin = null;

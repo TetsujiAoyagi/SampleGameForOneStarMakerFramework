@@ -4,11 +4,12 @@ using System;
 using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.Telemetry;
 
-namespace OneStarMaker.Runtime.AssetManagement.Internal
+namespace OneStarMaker.Runtime.AssetTelemetry
 {
-    internal sealed class ContentSceneLoadProbe
+    internal sealed class ContentSceneLoadProbe : IContentSceneLoadObservation
     {
         private readonly LoadProbeTelemetry.Point _start;
         private readonly Func<long> _now;
@@ -17,9 +18,7 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         private long? _native;
         private bool _completed;
         private bool _missedBoundary;
-
-        internal ContentSceneLoadProbe(in LoadProbeTelemetry.Point start)
-            : this(start, LoadProbeTelemetry.ObservationMicroseconds) { }
+        private LoadProbeTelemetry.Point? _end;
 
         internal ContentSceneLoadProbe(in LoadProbeTelemetry.Point start, Func<long> now)
         {
@@ -27,20 +26,19 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
             _now = now ?? throw new ArgumentNullException(nameof(now));
         }
 
-        internal void GateAcquired(long acquiredAt) => _queue = acquiredAt - _start.Microseconds;
-        internal void GateAcquired()
+        public void GateAcquired()
         {
-            if (TryObserveTime(out var time)) GateAcquired(time);
+            if (TryObserveTime(out var time)) _queue = time - _start.Microseconds;
         }
-        internal void NativeStarted(long at) => _nativeStart = at;
-        internal void NativeStarted()
+
+        public void NativeStarted()
         {
-            if (TryObserveTime(out var time)) NativeStarted(time);
+            if (TryObserveTime(out var time)) _nativeStart = time;
         }
-        internal void NativeEnded(long at) => _native = _nativeStart.HasValue ? at - _nativeStart.Value : null;
-        internal void NativeEnded()
+
+        public void NativeEnded()
         {
-            if (TryObserveTime(out var time)) NativeEnded(time);
+            if (TryObserveTime(out var time)) _native = _nativeStart.HasValue ? time - _nativeStart.Value : null;
         }
 
         private bool TryObserveTime(out long time)
@@ -56,19 +54,28 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         }
 
         // Timestamp the end before releasing the semaphore. The registered frame provider runs after release.
-        internal LoadProbeTelemetry.Point? CaptureEndTime() => !_missedBoundary && AppTelemetry.IsEnabled
+        public void Ended() => _end = !_missedBoundary && AppTelemetry.IsEnabled
             ? new LoadProbeTelemetry.Point(UnitySessionCorrelationContext.SessionId, _now(), DateTime.UtcNow.Ticks, null)
             : null;
 
-        internal void Complete(string? identity, string stage, bool success, in LoadProbeTelemetry.Point end)
+        public void Completed(string sceneIdentity, ContentSceneLoadOutcome outcome)
         {
-            if (_completed || !AppTelemetry.IsEnabled) return;
+            if (_completed || !_end.HasValue || !AppTelemetry.IsEnabled) return;
             _completed = true;
+            var end = _end.Value;
+            // stage の文字列は保存済みの記録と読み手の契約なので、enum の名前から作らない。
+            var (stage, success) = outcome switch
+            {
+                ContentSceneLoadOutcome.Completed => ("Completed", true),
+                ContentSceneLoadOutcome.AlreadyLoaded => ("AlreadyLoaded", true),
+                ContentSceneLoadOutcome.Canceled => ("Canceled", false),
+                _ => ("Failed", false),
+            };
             var fields = new LoadProbeFields(queueMicroseconds: _queue,
                 nativeStartMicroseconds: _nativeStart, nativeMicroseconds: _native);
             var observedEnd = new LoadProbeTelemetry.Point(end.SessionId, end.Microseconds, end.UtcTicks,
                 LoadProbeTelemetry.CaptureFrame());
-            LoadProbeTelemetry.Write(TelemetryStartType.ContentSceneLoad, identity, stage, success, _start, observedEnd, fields);
+            LoadProbeTelemetry.Write(TelemetryStartType.ContentSceneLoad, sceneIdentity, stage, success, _start, observedEnd, fields);
         }
     }
 }

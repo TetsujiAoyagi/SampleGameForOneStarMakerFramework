@@ -30,7 +30,7 @@ namespace OneStarMaker.Runtime
     internal sealed class FrameworkServiceSet
     {
         private bool _debugSocketTelemetrySinkRegistered;
-        private AssetManagement.AssetRetentionSampler? _assetRetention;
+        private AssetTelemetry.AssetRetentionSampler? _assetRetention;
 
         internal AppLoggerFactory? LoggerFactory { get; set; }
 
@@ -44,9 +44,9 @@ namespace OneStarMaker.Runtime
         {
             if (_assetRetention != null)
                 return;
-            var sampler = new AssetManagement.AssetRetentionSampler(() => AppTelemetry.Level,
+            var sampler = new AssetTelemetry.AssetRetentionSampler(() => AppTelemetry.Level,
                 () => Time.realtimeSinceStartupAsDouble, assets.CaptureRetention,
-                AssetManagement.AssetRetentionTelemetry.Publish);
+                AssetTelemetry.AssetRetentionTelemetry.Publish);
             if (sampler.Register())
                 _assetRetention = sampler;
             else

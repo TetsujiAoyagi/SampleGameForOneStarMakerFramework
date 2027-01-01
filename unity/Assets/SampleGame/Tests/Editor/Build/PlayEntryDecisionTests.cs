@@ -359,6 +359,34 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void Row7_AliasedSupplyWithoutCandidate_DoesNotOfferABuildOfTheRunPurpose()
+        {
+            // 検証 Play が作るのは利用目的の名前の revision で、次の押下も別名の共有ビルドを探すので使われない。
+            var facts = Facts(PlayEntryRoute.BuiltWithLocalEdits);
+            facts.Supply = "wide";
+            var plan = PlayEntryDecision.Decide(facts);
+            AssertRejected(plan, PlayEntryRule.NoVerifiedCandidate);
+            var refused = PlayEntryDecision.AcquisitionRefused(plan, PlayRefusal.Create(PlayRefusalCode.AcquireSettingsUnknown, "fixture settings"));
+            foreach (var blocked in new[] { plan, refused })
+            {
+                Assert.That(blocked.Recovery, Is.EqualTo(PlayEntryRecovery.SwitchToSource));
+                Assert.That(blocked.Refusal!.Code, Is.EqualTo(PlayRefusalCode.SharedBuildNotInstalled));
+                Assert.That(blocked.Refusal.NextAction, Does.Contain("acquire the shared build").And.Not.Contain("Verify Play"));
+                StringAssert.Contains("'wide'", blocked.Reason);
+            }
+            facts.CandidateAcquisitionRunning = true;
+            Assert.That(PlayEntryDecision.Decide(facts).Recovery, Is.EqualTo(PlayEntryRecovery.SwitchToSource));
+
+            facts = Facts(PlayEntryRoute.BuiltWithLocalEdits);
+            facts.Supply = facts.RunPurpose;
+            var same = PlayEntryDecision.Decide(facts);
+            Assert.That((same.Refusal!.Code, same.Recovery),
+                Is.EqualTo((PlayRefusalCode.NoCompatibleCandidate, PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource)));
+            Assert.That(PlayEntryDecision.AcquisitionRefused(same, PlayRefusal.Create(PlayRefusalCode.AcquireSettingsUnknown, "fixture settings")).Refusal!.Code,
+                Is.EqualTo(PlayRefusalCode.AcquisitionRefused));
+        }
+
+        [Test]
         public void Row7_AcquisitionRunningHasItsOwnRefusal()
         {
             var facts = Facts(PlayEntryRoute.Built);

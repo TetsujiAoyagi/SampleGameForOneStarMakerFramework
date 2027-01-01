@@ -98,16 +98,21 @@ namespace OneStarMaker.Editor.Build.Content
         /// build が要る計画（<see cref="ContentOverlayPlanState.BuildRequired"/>）。作り直せない root がある計画は、その集合を
         /// <see cref="ContentOverlayPlan.Acknowledge"/> で認めた計画だけを受け付ける。
         /// </param>
+        /// <param name="baseDeclarationName">
+        /// base の manifest が記録しているはずの宣言の名前。null なら計画の宣言と同じ名前。計画の宣言（利用する側の範囲と起動値）と違う宣言で
+        /// build した共有ビルドを base にする時だけ、呼び手がその共有ビルドの宣言の名前を渡す（計画の base の記録から写さない。写すと照合にならない）。
+        /// </param>
         /// <exception cref="InvalidOperationException">
         /// build が要らない計画（上書き不要、作り直せない root だけ）、または作り直せない root を認めていない計画。report も作らない。
         /// </exception>
-        public BuildContentRequest(ContentOverlayPlan plan)
+        public BuildContentRequest(ContentOverlayPlan plan, string? baseDeclarationName = null)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
             plan.RequireBuildable();
             Plan = plan.OverlayPlan!; Snapshot = plan.Snapshot; ContentSet = plan.OverlayContentSet; ArtifactsRoot = plan.ArtifactsRoot;
             Declaration = plan.Declaration; Requirements = plan.Requirements; Mode = BuildContentMode.Full;
             Overlay = new ContentOverlayRecord(plan.Selection!, plan.BaseIdentity, plan);
+            BaseDeclarationName = baseDeclarationName;
         }
 
         public BuildPlan Plan { get; }
@@ -119,6 +124,8 @@ namespace OneStarMaker.Editor.Build.Content
         public BuildContentMode Mode { get; }
         /// <summary>上書きの build の記録。上書きでない build では null。</summary>
         public ContentOverlayRecord? Overlay { get; }
+        /// <summary>上書きの base の宣言の名前として呼び手が明示した値。null なら <see cref="Declaration"/> と同じ名前を求める。</summary>
+        internal string? BaseDeclarationName { get; }
         /// <summary>単位の宣言。単位に分けない build では null（今の 1 directory の経路）。</summary>
         public BuildUnitLayout? Units { get; }
     }

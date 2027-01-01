@@ -60,6 +60,8 @@ namespace OneStarMaker.Editor.Play
             internal PlayStateValue PressedAt { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue Route { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue RunPurpose { get; set; } = PlayStateValue.Unset;
+            /// <summary>base の共有ビルド。表示のためには選ばない（記録が無ければ、Play の時に決まると出す）。</summary>
+            internal PlayStateValue Supply { get; set; } = PlayStateValue.Unknown(PlayStateKind.Unset, "Decided when you press Play.");
             internal PlayStateValue SelectionOrigin { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue EffectiveMode { get; set; } = PlayStateValue.Unset;
             internal PlayStateValue PlanAction { get; set; } = PlayStateValue.Unset;
