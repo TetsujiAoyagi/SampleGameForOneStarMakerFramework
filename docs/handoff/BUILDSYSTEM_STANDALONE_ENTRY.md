@@ -3,10 +3,10 @@
 ## 0. 引継ぎ票
 
 - type: slice（X6a と、その出口から Play までの分割案）。risk: high（公開 API、後段は登録の寿命）。owner: root。期限 2027-02-28 または置換 revision。
-- status: revision 7 の X6a を凍結し、Phase B の実装と、発見 C・独立レビュー・判定 C を終えた（2027-01-01）。証拠の監査は未実施。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
+- status: revision 7 の X6a を凍結し、Phase B の実装と、発見 C・独立レビュー・判定 C・証拠の監査を終えた（2027-01-01）。B〜E は未凍結。branch: `codex/buildsystem-independence-a3`。PR base: develop。
 - implementation base commit: 226549ae65de2725e649cb9a1d0e3ca072f75506
 - implementation head commit: e7e92f7e2f147ee9c6ecedbf56a0d70e68ea3f6e
-- 引継ぎ票: 次は証拠の監査。監査の担当は本書と PR を読まず、所見を除いた取得案内だけで始める。判定の入力と証拠はローカル固定済み（未昇格）、取得案内は進行役の手元（git 管理外）。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
+- 引継ぎ票: 次は Phase D（harvest とマージ）。読む範囲は §0〜§9。判定の入力と証拠はローカル固定済み（未昇格）で、別 session の取得と閲覧を確認済み。取得案内は進行役の手元（git 管理外）。Unity の実行は要らない。§3 に無い公開型・参照・寿命、AC の変更が要れば Phase A に戻す。C' へ所見を渡さない。
 - 判定 C の起動前に決めること: なし（§6 の未決は 2027-01-01 に owner が決めた。§5「A3 後の例外承認」）。
 - Phase A snapshot（A→B/C）、B result（B→C。生結果は実装した PC の Git 外の作業領域にあり、stage していない）、evidence（判定 C→監査）、blind bundle（別担当→C'）は未生成。実機証拠は Windows 担当が取得。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。
 - 旧版は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が A3 統合までの再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。旧 D4 の順序変更は本案の凍結対象。旧 U1 のテスト専用 asmdef だけを引き継ぐ。
@@ -254,7 +254,7 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 完了、証拠の監査 未実施。
+- 状態: 独立レビュー 完了、証拠の監査 完了（PASS）。
 
 **独立レビュー（2027-01-01、head `f44a7b09331f24588541447a7993fabb99cea708`、Claude Opus 5.6 の新しい担当）。** 阻害 0 件。凍結した計画、完全 diff、B の結果、T1 の XML、P の結果、source の複製だけを渡した。
 
@@ -263,6 +263,15 @@ revision 3 で依頼者の要望により E の対象と比較条件を事前指
 - B（共有版と自動差分）の入力: `BootstrapComposer` で合成し直すと provider key が旧名に戻る（X6a の経路からは届かない）。Packages と script の除外は、新しい入口から通す test が無い（共有の `IsContent` の case は在る）。
 - 判定 C の証拠への求め: P は commit 済みの head で取り、渡した package の DLL の出所を head の Library に揃え、friend の宣言・rsp・csc の出力を証拠に入れる。
 
+**証拠の監査: PASS（2027-01-01、Claude Opus 5.6 の新しい担当）。** 阻害 0 件。固定した bundle を自分で取得し、判定の script を使わずに計算し直した。
+
+- 確かめた事: 証拠の hash（表の 62 行のうち 61 行。残る 1 行は本書の差分を含むので bundle から除いた完全 diff）、対象集合 35 class と XML の一致、481 件の結果、例外 2 の条件と停止の原記録、P の集合・DLL・define・friend・source の hash、AC1〜5 の test の assert。
+- 監査できなかった範囲: P の事前確認の原記録、git の状態と develop の最新性、stall した process の stack、test の DLL の実物。
+- 独立性: 計画・実装・レビュー・判定に不参加。入力の外は読んでいない。起動時の自動の文脈に進行役への依頼文と commit の題名が入っていたが、所見の中身は無い。全工程が同じ model なので、共通の見落としはあり得る。
+- 後続の入力: P の script は compile が失敗しても exit 0 で終わるので、流用する時は直す（C2）。新しい入口の test に、`GetDependencies` が例外を投げる case が無い（同じ try の中で変換される事は code で確認。B）。
+
 ## 9. Phase D
 
-未着手
+- C / C' の突合: 判定 C（GO）と証拠の監査（PASS）に食い違いは無い。発見 C と独立レビューの指摘は、公開文書の 4 点が重なり、どちらも阻害なし。未解決の阻害の指摘は無い。
+- マージ判断: owner が 2027-01-01 に、条件を満たしたら確認を取り直さずに `develop` へマージしてよいと決めた。
+- harvest: 入口の契約と限界を Architecture 18、test assembly を Architecture 27 と Assets/README、再分類した P の集合を上位計画 §5.1 へ移す。本書は残る B〜E の計画と E の比較案を持つ複数スライスの計画として残し、X6a の記録だけを外す。
