@@ -5,12 +5,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `B`（A3 凍結済み。実装は未着手）
 - branch: `claude/osm-refactor-r4-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R4）と §6
 - implementation base commit: `097b360aedb35464c1417b8867557dc52f8fe1e4`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結（revision 2）
+- A3 凍結記録: 承認者 owner（root）、2027-01-01、対象 revision 2（`cee87bd802126717e2dbc383aab98b791cea07c8`）。根拠: PR #429 の 1 巡目のレビューに阻害の指摘が無く、owner が主担当の会話で「レビュー来て阻害の指摘なし コメント確認して必要なら対応頼む そのあと凍結しよ」と指示した。revision 2 は、その 3 件の提案を反映した版である
 - risk: `normal`。上位計画は、寿命と非同期を扱う候補を高リスクとして個別に検討すると決めている。検討の結果、`normal` とする。結果の持ち主の決め方、数える時、登録を外す条件、停止の扱いのどれも変えず、変わるのは private な method の中の書き方だけだからである。変更の前後で全部のテストが通るだけでは、テストが誤りを見つける証拠にならないので、誤った実装の patch を 6 本流して補う（§5）。A2 の構造レビューも `normal` を妥当とした。
 - owner: root
 - created: 2027-01-01
@@ -20,7 +20,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は外部計画レビューと owner の凍結判断。凍結の後は Phase B の実装担当が §4 を行う。B は Unity の限定テストを 2 回流す権限が要る。停止規則は §2。引き渡さないものは無い。
+- 引継ぎ票: 次は Phase B の実装担当。次の作業は §4 の 1〜3（テストだけを変えた T、実装の H、記録と PR への push）。読む範囲は §0〜§5（§5.1 は不要）。必要な権限は、Unity の限定テスト（§5 の起点 filter を T と H で 1 回ずつ）と、この branch への push。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR の状態ブロックで渡す。停止規則は §2、Phase A へ戻す条件は §4。引き渡さないものは無い。出口では、この票を発見 C 宛てに書き換え、PR の本文と状態ブロックを実装に合わせ、外部実装レビューの依頼文を PR のコメントに置く。
 
 ## 1. 目的と対象外
 
