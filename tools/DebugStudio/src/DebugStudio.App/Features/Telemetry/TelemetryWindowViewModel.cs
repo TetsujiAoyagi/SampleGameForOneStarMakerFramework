@@ -6,6 +6,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Formatting;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
@@ -27,6 +28,7 @@ namespace DebugStudio.App.Features.Telemetry;
 public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
 {
     private readonly Dispatcher _dispatcher;
+    private readonly UiNotificationSubscription _display;
     private readonly TelemetryStore _telemetryStore;
     private readonly CapabilityStateStore _capabilityStateStore;
     private readonly TelemetryExportService? _telemetryExportService;
@@ -80,6 +82,7 @@ public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
         IElasticPushConfirmation? elasticPushConfirmation = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _display = new UiNotificationSubscription(dispatcher);
         _telemetryStore = telemetryStore ?? throw new ArgumentNullException(nameof(telemetryStore));
         _capabilityStateStore = capabilityStateStore ?? throw new ArgumentNullException(nameof(capabilityStateStore));
         _telemetryExportService = telemetryExportService;
@@ -207,23 +210,24 @@ public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _elasticPushStatus, value);
     }
 
+    internal void ResetDisplay()
+    {
+        _display.Reset();
+        _display.Post(Refresh);
+    }
+
     public void Dispose()
     {
+        _display.Dispose();
         _telemetryStore.Changed -= OnTelemetryChanged;
         _capabilityStateStore.Changed -= OnCapabilityChanged;
         _exportState.ExportPathChanged -= OnExportStateChanged;
         _exportState.ExportFormatChanged -= OnExportStateChanged;
     }
 
-    private void OnTelemetryChanged(TelemetryStoreSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnTelemetryChanged(TelemetryStoreSnapshot _) => _display.Post(Refresh);
 
-    private void OnCapabilityChanged(CapabilityStateSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnCapabilityChanged(CapabilityStateSnapshot _) => _display.Post(Refresh);
 
     private void OnExportStateChanged(object? sender, EventArgs e)
     {
@@ -234,37 +238,47 @@ public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
         ExportCommand.RaiseCanExecuteChanged();
     }
 
-    private void Refresh()
+    private void Refresh(Func<bool>? isCurrent = null)
     {
         var snapshot = _telemetryStore.GetSnapshot();
         var capability = _capabilityStateStore.GetSnapshot();
 
-        UpdateOnUiThread(() =>
-        {
-            TelemetryCount = snapshot.TelemetryCount;
-            ServiceStatusCount = snapshot.ServiceStatusCount;
-            LatestTelemetry = snapshot.LatestTelemetry == null
-                ? "No telemetry frames yet."
-                : DebugStudioTextFormatter.FormatTelemetry(snapshot.LatestTelemetry);
-            LatestServiceStatus = snapshot.LatestServiceStatus == null
-                ? "No service status frames yet."
-                : DebugStudioTextFormatter.FormatServiceStatus(snapshot.LatestServiceStatus);
-            TelemetryStatus = BuildTelemetryStatus(snapshot, capability);
-            ServiceStatusState = BuildServiceStatusState(snapshot, capability);
-            ExportCommand.RaiseCanExecuteChanged();
-            ElasticPreflightCommand.RaiseCanExecuteChanged();
-            ElasticPushCommand.RaiseCanExecuteChanged();
-            RefreshElasticPreview();
+        if (isCurrent?.Invoke() == false) return;
+        TelemetryCount = snapshot.TelemetryCount;
+        if (isCurrent?.Invoke() == false) return;
+        ServiceStatusCount = snapshot.ServiceStatusCount;
+        if (isCurrent?.Invoke() == false) return;
+        LatestTelemetry = snapshot.LatestTelemetry == null
+            ? "No telemetry frames yet."
+            : DebugStudioTextFormatter.FormatTelemetry(snapshot.LatestTelemetry);
+        if (isCurrent?.Invoke() == false) return;
+        LatestServiceStatus = snapshot.LatestServiceStatus == null
+            ? "No service status frames yet."
+            : DebugStudioTextFormatter.FormatServiceStatus(snapshot.LatestServiceStatus);
+        if (isCurrent?.Invoke() == false) return;
+        TelemetryStatus = BuildTelemetryStatus(snapshot, capability);
+        if (isCurrent?.Invoke() == false) return;
+        ServiceStatusState = BuildServiceStatusState(snapshot, capability);
+        if (isCurrent?.Invoke() == false) return;
+        ExportCommand.RaiseCanExecuteChanged();
+        if (isCurrent?.Invoke() == false) return;
+        ElasticPreflightCommand.RaiseCanExecuteChanged();
+        if (isCurrent?.Invoke() == false) return;
+        ElasticPushCommand.RaiseCanExecuteChanged();
+        if (isCurrent?.Invoke() == false) return;
+        RefreshElasticPreview();
 
-            ReplaceCollection(
-                RecentTelemetry,
-                snapshot.RecentTelemetry,
-                static telemetry => DebugStudioTextFormatter.FormatTelemetry(telemetry));
-            ReplaceCollection(
-                RecentServiceStatuses,
-                snapshot.RecentServiceStatuses,
-                static status => DebugStudioTextFormatter.FormatServiceStatus(status));
-        });
+        if (isCurrent?.Invoke() == false) return;
+
+        ReplaceCollection(
+            RecentTelemetry,
+            snapshot.RecentTelemetry,
+            static telemetry => DebugStudioTextFormatter.FormatTelemetry(telemetry), isCurrent);
+        if (isCurrent?.Invoke() == false) return;
+        ReplaceCollection(
+            RecentServiceStatuses,
+            snapshot.RecentServiceStatuses,
+            static status => DebugStudioTextFormatter.FormatServiceStatus(status), isCurrent);
     }
 
     private static string BuildTelemetryStatus(TelemetryStoreSnapshot snapshot, CapabilityStateSnapshot capability)
@@ -477,11 +491,13 @@ public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
     private static void ReplaceCollection<TEnvelope>(
         ObservableCollection<string> target,
         System.Collections.Generic.IReadOnlyList<TEnvelope> source,
-        Func<TEnvelope, string> formatter)
+        Func<TEnvelope, string> formatter,
+        Func<bool>? isCurrent)
     {
         target.Clear();
         for (var index = 0; index < source.Count; index++)
         {
+            if (isCurrent?.Invoke() == false) return;
             target.Add(formatter(source[index]));
         }
     }

@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Formatting;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
@@ -25,6 +26,7 @@ namespace DebugStudio.App.Features.Hierarchy;
 public sealed class HierarchyViewModel : ObservableObject, IDisposable
 {
     private readonly Dispatcher _dispatcher;
+    private readonly UiNotificationSubscription _display;
     private readonly HierarchyStore _hierarchyStore;
     private readonly CapabilityStateStore _capabilityStateStore;
     private readonly InspectorQueryService _inspectorQueryService;
@@ -56,6 +58,7 @@ public sealed class HierarchyViewModel : ObservableObject, IDisposable
         HierarchyExportPathPolicy? pathPolicy)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _display = new UiNotificationSubscription(dispatcher);
         _hierarchyStore = hierarchyStore ?? throw new ArgumentNullException(nameof(hierarchyStore));
         _capabilityStateStore = capabilityStateStore ?? throw new ArgumentNullException(nameof(capabilityStateStore));
         _inspectorQueryService = inspectorQueryService ?? throw new ArgumentNullException(nameof(inspectorQueryService));
@@ -141,56 +144,62 @@ public sealed class HierarchyViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _exportStatus, value);
     }
 
+    internal void ResetDisplay()
+    {
+        _display.Reset();
+        _display.Post(Refresh);
+    }
+
     public void Dispose()
     {
+        _display.Dispose();
         _hierarchyStore.Changed -= OnHierarchyChanged;
         _capabilityStateStore.Changed -= OnCapabilityChanged;
     }
 
-    private void OnHierarchyChanged(HierarchyStoreSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnHierarchyChanged(HierarchyStoreSnapshot _) => _display.Post(Refresh);
 
-    private void OnCapabilityChanged(CapabilityStateSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnCapabilityChanged(CapabilityStateSnapshot _) => _display.Post(Refresh);
 
-    private void Refresh()
+    private void Refresh(Func<bool>? isCurrent = null)
     {
         var snapshot = _hierarchyStore.GetSnapshotState();
         var nodes = _hierarchyStore.GetSnapshot();
         var capability = _capabilityStateStore.GetSnapshot();
         var desiredSelectedId = snapshot.SelectedNodeId ?? SelectedNode?.NodeId;
 
-        UpdateOnUiThread(() =>
+        if (isCurrent?.Invoke() == false) return;
+        NodeCount = snapshot.NodeCount;
+        if (isCurrent?.Invoke() == false) return;
+        Summary = snapshot.NodeCount == 0
+            ? "Hierarchy snapshot not received yet."
+            : $"{snapshot.ScopeName} / rev {snapshot.Revision} / {snapshot.NodeCount} nodes";
+        if (isCurrent?.Invoke() == false) return;
+        EmptyState = BuildEmptyState(snapshot, capability);
+        if (isCurrent?.Invoke() == false) return;
+        ExportCommand.RaiseCanExecuteChanged();
+
+        if (isCurrent?.Invoke() == false) return;
+
+        Nodes.Clear();
+        foreach (var node in nodes.Select(HierarchyNodeItemViewModel.FromRecord))
         {
-            NodeCount = snapshot.NodeCount;
-            Summary = snapshot.NodeCount == 0
-                ? "Hierarchy snapshot not received yet."
-                : $"{snapshot.ScopeName} / rev {snapshot.Revision} / {snapshot.NodeCount} nodes";
-            EmptyState = BuildEmptyState(snapshot, capability);
-            ExportCommand.RaiseCanExecuteChanged();
+            if (isCurrent?.Invoke() == false) return;
+            Nodes.Add(node);
+        }
 
-            Nodes.Clear();
-            foreach (var node in nodes.Select(HierarchyNodeItemViewModel.FromRecord))
-            {
-                Nodes.Add(node);
-            }
-
-            _suppressSelectionCallback = true;
-            try
-            {
-                SelectedNode = desiredSelectedId.HasValue
-                    ? Nodes.FirstOrDefault(node => node.NodeId == desiredSelectedId.Value)
-                    : null;
-            }
-            finally
-            {
-                _suppressSelectionCallback = false;
-            }
-        });
+        _suppressSelectionCallback = true;
+        try
+        {
+            if (isCurrent?.Invoke() == false) return;
+            SelectedNode = desiredSelectedId.HasValue
+                ? Nodes.FirstOrDefault(node => node.NodeId == desiredSelectedId.Value)
+                : null;
+        }
+        finally
+        {
+            _suppressSelectionCallback = false;
+        }
     }
 
     private bool CanExport()

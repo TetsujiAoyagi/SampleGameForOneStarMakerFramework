@@ -3,6 +3,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
@@ -22,6 +23,7 @@ public sealed class InspectorQueryService
     private readonly SessionService _sessionService;
     private readonly CapabilityStateStore _capabilityStateStore;
     private readonly InspectorStore _inspectorStore;
+    internal Action? SendEnded { get; init; }
 
     public InspectorQueryService(
         SessionService sessionService,
@@ -39,31 +41,31 @@ public sealed class InspectorQueryService
         string? targetTypeName,
         CancellationToken cancellationToken = default)
     {
-        if (targetId <= 0)
+        var attempt = _sessionService.CaptureAttempt();
+        var ready = false;
+        InspectorDocumentRecord? pending = null;
+        _sessionService.ApplyWhileCurrent(attempt, () =>
         {
-            _inspectorStore.SetFaulted(targetId, targetName, targetTypeName, "A valid hierarchy node id is required.");
-            return;
-        }
+            if (targetId <= 0)
+            {
+                _inspectorStore.SetFaulted(targetId, targetName, targetTypeName, "A valid hierarchy node id is required.");
+                return;
+            }
 
-        _inspectorStore.BeginQuery(targetId, targetName, targetTypeName);
+            _inspectorStore.BeginQuery(targetId, targetName, targetTypeName);
+            pending = _inspectorStore.GetDocument();
+            ready = _capabilityStateStore.Supports(DebugStudioCapability.InspectorQuery | DebugStudioCapability.InspectorDetail);
+            if (!ready)
+                _inspectorStore.SetUnsupported(targetId, targetName, targetTypeName,
+                    "Unity sender has not negotiated inspector query/detail yet.");
+        });
 
-        var capabilityReady =
-            _capabilityStateStore.Supports(DebugStudioCapability.InspectorQuery) &&
-            _capabilityStateStore.Supports(DebugStudioCapability.InspectorDetail);
-
-        if (!capabilityReady)
-        {
-            _inspectorStore.SetUnsupported(
-                targetId,
-                targetName,
-                targetTypeName,
-                "Unity sender has not negotiated inspector query/detail yet.");
-            return;
-        }
+        if (!ready) return;
 
         try
         {
             await _sessionService.SendProtocolMessageAsync(
+                attempt,
                 DebugSocketMessageType.InspectorQuery,
                 new InspectorQueryEnvelopeV1
                 {
@@ -75,11 +77,13 @@ public sealed class InspectorQueryService
                         InspectorQueryFlags.IncludeRawValues,
                 },
                 requestId: $"inspector-{targetId}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-                cancellationToken).ConfigureAwait(false);
+                token: cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _inspectorStore.SetFaulted(targetId, targetName, targetTypeName, ex.Message);
+            if (pending != null)
+                _sessionService.ApplyWhileCurrent(attempt, () => _inspectorStore.FailPending(ex.Message, pending));
         }
+        finally { SendEnded?.Invoke(); }
     }
 }

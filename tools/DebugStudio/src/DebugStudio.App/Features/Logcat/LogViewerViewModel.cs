@@ -9,6 +9,7 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
@@ -29,6 +30,7 @@ namespace DebugStudio.App.Features.LogViewer;
 public sealed class LogViewerViewModel : ObservableObject, IDisposable
 {
     private readonly Dispatcher _dispatcher;
+    private readonly UiNotificationSubscription _display;
     private readonly LogStore _logStore;
     private readonly LogQueryService _queryService;
     private readonly LogExportService _logExportService;
@@ -52,6 +54,7 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
         LogExportService logExportService)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _display = new UiNotificationSubscription(dispatcher);
         _logStore = logStore ?? throw new ArgumentNullException(nameof(logStore));
         _queryService = queryService ?? throw new ArgumentNullException(nameof(queryService));
         _logExportService = logExportService ?? throw new ArgumentNullException(nameof(logExportService));
@@ -290,8 +293,15 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
         }
     }
 
+    internal void ResetDisplay()
+    {
+        _display.Reset();
+        _display.Post(RefreshFromStore);
+    }
+
     public void Dispose()
     {
+        _display.Dispose();
         _logStore.Changed -= OnLogStoreChanged;
         _filterState.PropertyChanged -= ForwardStatePropertyChanged;
         _filterState.FilterChanged -= OnFilterChanged;
@@ -368,15 +378,12 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
         return _exportState.CanExport() && !HasValidationError && VisibleLogs.Count > 0;
     }
 
-    private void OnLogStoreChanged(LogStoreSnapshot snapshot)
-    {
-        RefreshFromStore(snapshot);
-    }
+    private void OnLogStoreChanged(LogStoreSnapshot _) => _display.Post(RefreshFromStore);
 
-    private void RefreshFromStore()
+    private void RefreshFromStore(Func<bool>? isCurrent = null)
     {
         var snapshot = _logStore.GetSnapshotState();
-        RefreshFromStore(snapshot);
+        RefreshFromStore(snapshot, isCurrent);
     }
 
     /// <summary>
@@ -385,65 +392,87 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
     /// それは WPF 境界でのみ許容し、raw retention 自体は ring buffer で抑える。
     /// 表示順は store と同じ時系列（古い→新しい）とし、末尾が最新行になる。
     /// </summary>
-    private void RefreshFromStore(LogStoreSnapshot snapshot)
+    private void RefreshFromStore(LogStoreSnapshot snapshot, Func<bool>? isCurrent)
     {
         var categories = _logStore.GetAvailableCategories();
         var selectedSequenceNumber = SelectedLog?.SequenceNumber;
 
-        UpdateOnUiThread(() =>
+        // category dropdown を先に同期してから query する。
+        // SetAvailableCategories は FilterChanged を上げないため再入しない。
+        // ただし retention から消えた category は黙って All へ戻るので、
+        // FilterChanged 経由では拾えない Clear ボタンの活性はここで更新する。
+        _filterState.SetAvailableCategories(categories);
+        if (isCurrent?.Invoke() == false) return;
+        ClearQueryCommand.RaiseCanExecuteChanged();
+
+        try
         {
-            // category dropdown を先に同期してから query する。
-            // SetAvailableCategories は FilterChanged を上げないため再入しない。
-            // ただし retention から消えた category は黙って All へ戻るので、
-            // FilterChanged 経由では拾えない Clear ボタンの活性はここで更新する。
-            _filterState.SetAvailableCategories(categories);
-            ClearQueryCommand.RaiseCanExecuteChanged();
-
-            try
+            var searchResult = _logStore.QueryLogs(_filterState.CreateFilterCriteria());
+            var nextVisibleLogs = new List<LogViewerListItemViewModel>(searchResult.MatchCount);
+            for (var index = 0; index < searchResult.MatchCount; index++)
             {
-                var searchResult = _logStore.QueryLogs(_filterState.CreateFilterCriteria());
-                var nextVisibleLogs = new List<LogViewerListItemViewModel>(searchResult.MatchCount);
-                for (var index = 0; index < searchResult.MatchCount; index++)
-                {
-                    nextVisibleLogs.Add(new LogViewerListItemViewModel(searchResult.Matches[index]));
-                }
-
-                TotalReceived = snapshot.TotalReceived;
-                RetainedCount = snapshot.RetainedCount;
-                QueryElapsedMilliseconds = searchResult.ElapsedMilliseconds;
-                ValidationError = string.Empty;
-                LatestSummary = snapshot.LatestRecord?.Summary ?? "No log frames yet.";
-                FilterSummary = $"{searchResult.MatchCount} visible / {snapshot.RetainedCount} retained / {snapshot.TotalReceived} total / {searchResult.ElapsedMilliseconds} ms";
-
-                VisibleLogs.Clear();
-                LogViewerListItemViewModel? matchedSelection = null;
-                foreach (var record in nextVisibleLogs)
-                {
-                    VisibleLogs.Add(record);
-                    if (selectedSequenceNumber.HasValue && record.SequenceNumber == selectedSequenceNumber.Value)
-                    {
-                        matchedSelection = record;
-                    }
-                }
-
-                SelectedLog = ResolveSelection(matchedSelection);
-                OnPropertyChanged(nameof(HasVisibleLogs));
-                OnPropertyChanged(nameof(EmptyStateText));
-                ExportCommand.RaiseCanExecuteChanged();
+                nextVisibleLogs.Add(new LogViewerListItemViewModel(searchResult.Matches[index]));
             }
-            catch (ArgumentException ex)
+
+            if (isCurrent?.Invoke() == false) return;
+
+            TotalReceived = snapshot.TotalReceived;
+            if (isCurrent?.Invoke() == false) return;
+            RetainedCount = snapshot.RetainedCount;
+            if (isCurrent?.Invoke() == false) return;
+            QueryElapsedMilliseconds = searchResult.ElapsedMilliseconds;
+            if (isCurrent?.Invoke() == false) return;
+            ValidationError = string.Empty;
+            if (isCurrent?.Invoke() == false) return;
+            LatestSummary = snapshot.LatestRecord?.Summary ?? "No log frames yet.";
+            if (isCurrent?.Invoke() == false) return;
+            FilterSummary = $"{searchResult.MatchCount} visible / {snapshot.RetainedCount} retained / {snapshot.TotalReceived} total / {searchResult.ElapsedMilliseconds} ms";
+
+            if (isCurrent?.Invoke() == false) return;
+
+            VisibleLogs.Clear();
+            LogViewerListItemViewModel? matchedSelection = null;
+            foreach (var record in nextVisibleLogs)
             {
-                TotalReceived = snapshot.TotalReceived;
-                RetainedCount = snapshot.RetainedCount;
-                QueryElapsedMilliseconds = 0;
-                LatestSummary = snapshot.LatestRecord?.Summary ?? "No log frames yet.";
-                FilterSummary = $"Filter error / {snapshot.RetainedCount} retained / {snapshot.TotalReceived} total";
-                ValidationError = ex.Message;
-                OnPropertyChanged(nameof(HasVisibleLogs));
-                OnPropertyChanged(nameof(EmptyStateText));
-                ExportCommand.RaiseCanExecuteChanged();
+                if (isCurrent?.Invoke() == false) return;
+                VisibleLogs.Add(record);
+                if (selectedSequenceNumber.HasValue && record.SequenceNumber == selectedSequenceNumber.Value)
+                {
+                    matchedSelection = record;
+                }
             }
-        });
+
+            if (isCurrent?.Invoke() == false) return;
+
+            SelectedLog = ResolveSelection(matchedSelection);
+            if (isCurrent?.Invoke() == false) return;
+            OnPropertyChanged(nameof(HasVisibleLogs));
+            if (isCurrent?.Invoke() == false) return;
+            OnPropertyChanged(nameof(EmptyStateText));
+            if (isCurrent?.Invoke() == false) return;
+            ExportCommand.RaiseCanExecuteChanged();
+        }
+        catch (ArgumentException ex)
+        {
+            if (isCurrent?.Invoke() == false) return;
+            TotalReceived = snapshot.TotalReceived;
+            if (isCurrent?.Invoke() == false) return;
+            RetainedCount = snapshot.RetainedCount;
+            if (isCurrent?.Invoke() == false) return;
+            QueryElapsedMilliseconds = 0;
+            if (isCurrent?.Invoke() == false) return;
+            LatestSummary = snapshot.LatestRecord?.Summary ?? "No log frames yet.";
+            if (isCurrent?.Invoke() == false) return;
+            FilterSummary = $"Filter error / {snapshot.RetainedCount} retained / {snapshot.TotalReceived} total";
+            if (isCurrent?.Invoke() == false) return;
+            ValidationError = ex.Message;
+            if (isCurrent?.Invoke() == false) return;
+            OnPropertyChanged(nameof(HasVisibleLogs));
+            if (isCurrent?.Invoke() == false) return;
+            OnPropertyChanged(nameof(EmptyStateText));
+            if (isCurrent?.Invoke() == false) return;
+            ExportCommand.RaiseCanExecuteChanged();
+        }
     }
 
     private LogViewerListItemViewModel? ResolveSelection(LogViewerListItemViewModel? matchedSelection)

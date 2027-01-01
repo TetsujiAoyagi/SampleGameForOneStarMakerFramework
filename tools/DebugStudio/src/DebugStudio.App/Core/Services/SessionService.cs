@@ -33,6 +33,9 @@ public sealed class SessionService : IAsyncDisposable
     private readonly SessionResetPolicy _resetPolicy;
     private readonly SessionMessageRouter _messageRouter;
     private readonly SessionCapabilityCoordinator _capabilityCoordinator;
+    private readonly DebugStudioServerSessionTransport? _serverTransport;
+    private readonly SessionReceiveAdmission _admission;
+    private Task _connecting = Task.CompletedTask;
 
     public SessionService(
         ISessionTransport session,
@@ -44,6 +47,8 @@ public sealed class SessionService : IAsyncDisposable
         _resetPolicy = resetPolicy ?? throw new ArgumentNullException(nameof(resetPolicy));
         _messageRouter = messageRouter ?? throw new ArgumentNullException(nameof(messageRouter));
         _capabilityCoordinator = capabilityCoordinator ?? throw new ArgumentNullException(nameof(capabilityCoordinator));
+        _serverTransport = session as DebugStudioServerSessionTransport;
+        _admission = _serverTransport?.Admission ?? new SessionReceiveAdmission();
 
         _session.ConnectionStateChanged += OnConnectionStateChanged;
         _session.LogReceived += OnLogReceived;
@@ -66,6 +71,32 @@ public sealed class SessionService : IAsyncDisposable
     }
 
     public DebugSocketConnectionState State => _session.State;
+
+    internal event Action? DisplayResetting;
+    internal bool IsClosing { get { lock (_admission.Gate) return _admission.IsClosed; } }
+    internal Task CloseAdmission() => _admission.Close();
+    internal SessionReceiveAdmission.Attempt? CaptureAttempt()
+    {
+        lock (_admission.Gate) return _serverTransport != null ? _admission.Current : null;
+    }
+
+    internal bool ApplyWhileCurrent(SessionReceiveAdmission.Attempt? attempt, Action action)
+    {
+        lock (_admission.Gate)
+        {
+            if (_admission.IsClosed) return false;
+            if (_serverTransport != null) return attempt != null && _admission.TryApply(attempt, action);
+            action();
+            return true;
+        }
+    }
+
+    internal async Task StopForCloseAsync()
+    {
+        Task connecting;
+        lock (_admission.Gate) connecting = _connecting;
+        await Task.WhenAll(DisconnectAsync(), connecting).ConfigureAwait(false);
+    }
 
     public event Action<DebugSocketConnectionSnapshot>? ConnectionStateChanged;
 
@@ -93,29 +124,76 @@ public sealed class SessionService : IAsyncDisposable
     /// reset と hello 送信の順序はこの facade が責任を持つ。
     /// </para>
     /// </summary>
-    public async Task ConnectAsync(DebugSocketClientOptions options, CancellationToken cancellationToken = default)
+    public Task ConnectAsync(DebugSocketClientOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // 古い hierarchy/inspector/telemetry/command 状態を残したまま再接続すると、
-        // UI が別セッションの残骸を表示してしまうため、connect 前に必ず reset する。
-        _resetPolicy.ResetForConnect(options.ServerUri);
+        SessionReceiveAdmission.Attempt attempt;
+        TaskCompletionSource connecting;
+        lock (_admission.Gate)
+        {
+            if (_admission.IsClosed) return Task.FromCanceled(new CancellationToken(canceled: true));
+            if (_serverTransport == null) return ConnectLegacyAsync(options, cancellationToken);
+            if (!_connecting.IsCompleted)
+                return Task.FromException(new InvalidOperationException("DebugStudio session is already connecting."));
+            if (State is not (DebugSocketConnectionState.Disconnected or DebugSocketConnectionState.Faulted))
+                return Task.FromException(new InvalidOperationException("DebugStudio session is already active."));
+            cancellationToken.ThrowIfCancellationRequested();
+            attempt = _admission.BeginAttempt();
+            connecting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _connecting = connecting.Task;
+        }
+        return ConnectAttemptAsync(attempt, options, cancellationToken, connecting);
+    }
 
-        // socket 接続が成功して初めて hello を送れる。
-        // 先に hello を送ろうとすると未接続 send になるので、この順序は固定する。
+    private async Task ConnectLegacyAsync(DebugSocketClientOptions options, CancellationToken cancellationToken)
+    {
+        DisplayResetting?.Invoke();
+        _resetPolicy.ResetForConnect(options.ServerUri);
         await _session.ConnectAsync(options, cancellationToken).ConfigureAwait(false);
         await _capabilityCoordinator.SendCapabilityHelloAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    private async Task ConnectAttemptAsync(SessionReceiveAdmission.Attempt attempt, DebugSocketClientOptions options,
+        CancellationToken token, TaskCompletionSource connecting)
+    {
+        try
+        {
+            if (!_admission.TryApply(attempt, () =>
+            {
+                DisplayResetting?.Invoke();
+                _resetPolicy.ResetForConnect(options.ServerUri);
+            })) return;
+            await _serverTransport!.ConnectAsync(attempt, options, token).ConfigureAwait(false);
+            if (_admission.Allows(attempt))
+                await _capabilityCoordinator.SendCapabilityHelloAsync(this, attempt, token).ConfigureAwait(false);
+        }
+        catch (SessionDisconnectedException) when (attempt.IsRetired) { }
+        catch
+        {
+            _ = _admission.Retire(attempt);
+            throw;
+        }
+        finally { connecting.TrySetResult(); }
+    }
+
     public Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
-        return _session.DisconnectAsync(cancellationToken);
+        lock (_admission.Gate)
+        {
+            if (_serverTransport != null && _admission.Current is { } attempt) _ = _admission.Retire(attempt);
+            return _session.DisconnectAsync(cancellationToken);
+        }
     }
 
     public Task SendCommandAsync(DebugCommandEnvelopeV1 command, CancellationToken cancellationToken = default)
     {
-        return _session.SendCommandAsync(command, cancellationToken);
+        return SendCommandAsync(CaptureAttempt(), command, cancellationToken);
     }
+
+    internal Task SendCommandAsync(SessionReceiveAdmission.Attempt? attempt, DebugCommandEnvelopeV1 command,
+        CancellationToken token) => _serverTransport == null ? _session.SendCommandAsync(command, token)
+        : SendProtocolMessageAsync(attempt, DebugSocketMessageType.DebugCommand, command, command.RequestId, token);
 
     public Task SendProtocolMessageAsync<TPayload>(
         DebugSocketMessageType messageType,
@@ -123,11 +201,24 @@ public sealed class SessionService : IAsyncDisposable
         string? requestId = null,
         CancellationToken cancellationToken = default)
     {
-        return _session.SendMessageAsync(messageType, payload, requestId, cancellationToken);
+        return SendProtocolMessageAsync(CaptureAttempt(), messageType, payload, requestId, cancellationToken);
+    }
+
+    internal Task SendProtocolMessageAsync<TPayload>(SessionReceiveAdmission.Attempt? attempt,
+        DebugSocketMessageType messageType, TPayload payload, string? requestId, CancellationToken token)
+    {
+        if (_serverTransport == null) return _session.SendMessageAsync(messageType, payload, requestId, token);
+        if (attempt == null) return Task.FromException(new SessionDisconnectedException());
+        return _serverTransport.SendMessageAsync(attempt, messageType, payload, requestId, token);
     }
 
     public async ValueTask DisposeAsync()
     {
+        lock (_admission.Gate)
+        {
+            _ = _admission.Close();
+            DisplayResetting = null;
+        }
         // SessionService は facade なので、自前で握る transport event を必ず解除してから
         // session dispose へ進む。解除順は機能順ではなく「session にぶら下がる購読を全て切る」ことが目的。
         _session.ConnectionStateChanged -= OnConnectionStateChanged;

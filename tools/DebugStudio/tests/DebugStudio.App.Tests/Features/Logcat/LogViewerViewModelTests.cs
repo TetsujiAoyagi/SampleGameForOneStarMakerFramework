@@ -27,6 +27,7 @@ public sealed class LogViewerViewModelTests
         store.Append(CreateLogEnvelope("Network connected", category: "Network"));
         store.Append(CreateLogEnvelope("UI clicked", category: "UI"));
         store.Append(CreateLogEnvelope("Network timeout", category: "Network"));
+        DebugStudioStaFixture.PumpDisplay();
 
         var networkOption = Assert.Single(viewModel.CategoryFilters.Where(option => option.Category == "Network"));
         viewModel.SelectedCategoryFilter = networkOption;
@@ -43,6 +44,7 @@ public sealed class LogViewerViewModelTests
 
         store.Append(CreateLogEnvelope("Device Connected"));
         store.Append(CreateLogEnvelope("Device disconnected"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal(2, viewModel.VisibleLogs.Count);
 
@@ -60,6 +62,7 @@ public sealed class LogViewerViewModelTests
         var viewModel = CreateViewModel(out var store, out _);
 
         store.Append(CreateLogEnvelope("Only one entry"));
+        DebugStudioStaFixture.PumpDisplay();
         Assert.True(viewModel.ExportCommand.CanExecute(null));
 
         viewModel.QueryText = "missing";
@@ -136,6 +139,7 @@ public sealed class LogViewerViewModelTests
         store.Append(CreateLogEnvelope("Network timeout", category: "Network"));
         store.Append(CreateLogEnvelope("UI timeout", category: "UI"));
         store.Append(CreateLogEnvelope("Network ok", category: "Network"));
+        DebugStudioStaFixture.PumpDisplay();
 
         var networkOption = Assert.Single(viewModel.CategoryFilters.Where(option => option.Category == "Network"));
         var csvOption = Assert.Single(viewModel.ExportFormats.Where(option => option.Format == LogExportFormat.Csv));
@@ -147,8 +151,13 @@ public sealed class LogViewerViewModelTests
         Assert.Single(viewModel.VisibleLogs);
         Assert.Equal("Network timeout", viewModel.VisibleLogs[0].Message);
 
+        var exported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(viewModel.ExportStatus)) exported.TrySetResult();
+        };
         viewModel.ExportCommand.Execute(null);
-        await Task.Delay(50);
+        await exported.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Empty(writers.NdjsonWriter.LastLogs);
         Assert.Single(writers.CsvWriter.LastLogs);
@@ -164,6 +173,7 @@ public sealed class LogViewerViewModelTests
         store.Append(CreateLogEnvelope("first"));
         store.Append(CreateLogEnvelope("second"));
         store.Append(CreateLogEnvelope("third"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal(3, viewModel.VisibleLogs.Count);
         Assert.Equal("first", viewModel.VisibleLogs[0].Message);
@@ -180,12 +190,14 @@ public sealed class LogViewerViewModelTests
 
         store.Append(CreateLogEnvelope("older"));
         store.Append(CreateLogEnvelope("newer"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal("newer", viewModel.SelectedLog?.Message);
 
         viewModel.IsAutoScrollEnabled = false;
         viewModel.SelectedLog = viewModel.VisibleLogs[0];
         store.Append(CreateLogEnvelope("latest-while-paused"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Equal("older", viewModel.SelectedLog?.Message);
     }
@@ -207,6 +219,7 @@ public sealed class LogViewerViewModelTests
             Exception = "System.TimeoutException: timed out\n  at Net.Receive()",
             ThreadId = Environment.CurrentManagedThreadId,
         });
+        DebugStudioStaFixture.PumpDisplay();
 
         // auto-scroll により既に例外行が選ばれているので、一度 plain へ戻してから再選択する
         viewModel.IsAutoScrollEnabled = false;
@@ -285,6 +298,7 @@ public sealed class LogViewerViewModelTests
             FilePath = "C:\\src\\Net.cs",
             LineNumber = 88,
         });
+        DebugStudioStaFixture.PumpDisplay();
 
         viewModel.SelectedLog = Assert.Single(viewModel.VisibleLogs);
 
@@ -319,6 +333,7 @@ public sealed class LogViewerViewModelTests
             Exception = "",
             LineNumber = 0,
         });
+        DebugStudioStaFixture.PumpDisplay();
 
         viewModel.SelectedLog = Assert.Single(viewModel.VisibleLogs);
 
@@ -336,6 +351,7 @@ public sealed class LogViewerViewModelTests
     {
         var viewModel = CreateViewModel(out var store, out _);
         store.Append(CreateLogEnvelope("first"));
+        DebugStudioStaFixture.PumpDisplay();
 
         viewModel.SelectedLog = Assert.Single(viewModel.VisibleLogs);
         Assert.True(viewModel.HasStructuredFields);
@@ -357,6 +373,7 @@ public sealed class LogViewerViewModelTests
 
         store.Append(CreateLogEnvelope("keep-me", category: "Keep"));
         store.Append(CreateLogEnvelope("evict-me", category: "Evict"));
+        DebugStudioStaFixture.PumpDisplay();
 
         var evictOption = Assert.Single(viewModel.CategoryFilters.Where(option => option.Category == "Evict"));
         viewModel.SelectedCategoryFilter = evictOption;
@@ -366,6 +383,7 @@ public sealed class LogViewerViewModelTests
         // capacity=2 のため Keep が落ち、続けて New を入れると Evict も落ちる
         store.Append(CreateLogEnvelope("new-1", category: "New"));
         store.Append(CreateLogEnvelope("new-2", category: "New"));
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Null(viewModel.SelectedCategoryFilter.Category);
         Assert.Equal(2, viewModel.VisibleLogs.Count);

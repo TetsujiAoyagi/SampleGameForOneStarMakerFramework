@@ -18,6 +18,7 @@ public sealed class AutoListenService : IAsyncDisposable
     private readonly Action<Action<DebugSocketConnectionSnapshot>> _subscribe;
     private readonly Action<Action<DebugSocketConnectionSnapshot>> _unsubscribe;
     private readonly Func<TimeSpan, CancellationToken, Task> _retryWait;
+    private readonly SessionService? _session;
     private CancellationTokenSource? _cts;
     private Task _loop = Task.CompletedTask;
     private Task? _stop;
@@ -26,7 +27,7 @@ public sealed class AutoListenService : IAsyncDisposable
     public AutoListenService(SessionService session, Func<TimeSpan, CancellationToken, Task>? retryWait = null)
         : this(session.ConnectAsync, () => session.DisconnectAsync(),
             handler => session.ConnectionStateChanged += handler,
-            handler => session.ConnectionStateChanged -= handler, retryWait) { }
+            handler => session.ConnectionStateChanged -= handler, retryWait) { _session = session; }
 
     internal AutoListenService(
         Func<DebugSocketClientOptions, CancellationToken, Task> connect,
@@ -49,6 +50,7 @@ public sealed class AutoListenService : IAsyncDisposable
     public void Start(DebugSocketClientOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (_session?.IsClosing == true) return;
         lock (_gate)
         {
             if (_disposed || _cts != null) return;
@@ -66,12 +68,12 @@ public sealed class AutoListenService : IAsyncDisposable
         {
             if (_cts == null) return Task.CompletedTask;
             if (_stop != null) return _stop;
-            // 先に loop へ停止意図を伝える。Disconnect は loop の終了後に行い、
-            // retry 中の Connect と GUI の Stop が別々の接続操作を競合させない。
-            _cts.Cancel();
+            // Disable retries first. Disconnect retires the active attempt before waiting for
+            // Connect/Hello, so a send cannot hold the auto-listen loop open.
+            var cancellation = _cts.CancelAsync();
             // _stop を設定してから停止処理を走らせる。Connect が既に同期完了していても、
             // StopAsync の再入呼出しが未設定の _stop を見て二つ目の停止処理を作らない。
-            stop = _stop = Task.Run(StopCoreAsync);
+            stop = _stop = Task.Run(() => StopCoreAsync(cancellation));
         }
         Changed?.Invoke();
         return stop;
@@ -83,14 +85,13 @@ public sealed class AutoListenService : IAsyncDisposable
         await StopAsync().ConfigureAwait(false);
     }
 
-    private async Task StopCoreAsync()
+    private async Task StopCoreAsync(Task cancellation)
     {
         try
         {
-            // ConnectAsync が token を無視していても、loop の完了後に必ず transport を閉じる。
-            // Dispose は SessionService の所有者ではないため、ここでは session 自体を破棄しない。
-            try { await _loop.ConfigureAwait(false); }
-            finally { await _disconnect().ConfigureAwait(false); }
+            // SessionService continues to own final disposal.
+            try { await _disconnect().ConfigureAwait(false); }
+            finally { await Task.WhenAll(_loop, cancellation).ConfigureAwait(false); }
         }
         finally
         {
@@ -109,6 +110,7 @@ public sealed class AutoListenService : IAsyncDisposable
         var failures = 0;
         while (!token.IsCancellationRequested)
         {
+            if (_session?.IsClosing == true) return;
             var terminal = new TaskCompletionSource<DebugSocketConnectionState>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnState(DebugSocketConnectionSnapshot snapshot)
             {

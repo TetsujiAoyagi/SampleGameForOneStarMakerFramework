@@ -64,11 +64,11 @@ jobs:
       # EXPECTED_TEST_PROJECTS / MIN_EXPECTED_TESTS は、テストやプロジェクトを増減したら
       # CI の全件成功数に合わせる（追加に追随しないと、増えた件数分の未実行を見逃す）。
       # DS-R1 の基準版 CI (run 53050713156) は 5 プロジェクトで 626 件成功。
-      # 3 件を Core.Tests に移し、Core に 3 件と App に 2 件を追加するため 6 本・631 件。
+      # DS-R1 の統合後は 6 本・631 件。DS-R4 第1段階の App.Tests で 38 ケースを追加。
       - name: Restore and test
         env:
           EXPECTED_TEST_PROJECTS: '6'
-          MIN_EXPECTED_TESTS: '631'
+          MIN_EXPECTED_TESTS: '669'
         run: |
           $resultsDir = Join-Path (Get-Location) 'TestResults'
           New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null

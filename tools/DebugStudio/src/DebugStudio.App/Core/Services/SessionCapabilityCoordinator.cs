@@ -49,4 +49,19 @@ public sealed class SessionCapabilityCoordinator
             _capabilityStateStore.MarkHandshakeFaulted(ex.Message);
         }
     }
+
+    internal async Task SendCapabilityHelloAsync(SessionService session, SessionReceiveAdmission.Attempt attempt,
+        CancellationToken cancellationToken)
+    {
+        string? failure = null;
+        try
+        {
+            await session.SendProtocolMessageAsync(attempt, DebugSocketMessageType.CapabilityHello,
+                _capabilityHandshakeService.CreateHello(), null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) { failure = ex.Message; }
+
+        session.ApplyWhileCurrent(attempt, () => _capabilityStateStore.CompleteHelloIfPending(failure));
+    }
 }

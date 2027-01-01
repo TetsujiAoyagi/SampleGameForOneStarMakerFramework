@@ -3,10 +3,10 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: A（A3 凍結済み、revision 5、Phase B 引渡し待ち）
+- status: B（Cloud Linux の実装完了、Windows の T1・動作確認待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2027-01-01、owner（依頼者）が「それ終わったら凍結しよ、develop進んでたら取り込んで」と指示した。第 2 巡の対応後、同日 `develop` が上記 base と一致することを確認し、revision 4 を凍結。凍結 SHA は `9a63ffe585e2b2a3a5499d8b1905d8de3b2a85cb`。owner が「差し戻しはいいけど作業はここでして」「それから凍結してそのままphaseBやって」と指示した。2027-01-01、§5.4 の 5 件と差分再確認を反映した revision 5 を凍結。
 - risk: high（受信と並行するリセット・終了、保存購読と transport の寿命）
 - owner: root（依頼者）
@@ -14,10 +14,10 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) の「起動と終了」「受信、CLI、自動保存」、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6 の後続への入力
 - Phase A snapshot: 凍結 commit の本 HANDOFF を Phase B・C・C′ の固定入力とする。Git 外の必須補助ファイルはなし。
-- Phase B result snapshot: 発見 C と独立レビューへ案内、未生成
+- Phase B result snapshot: この票を含む実装 commit と基準 commit から差分を取得。Cloud の検査結果は §6。T1・動作確認の生結果は未生成。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は Phase B 実装担当（Cloud Linux）。引き継ぐ SHA、HEAD、PR #426 の状態ブロックと本票を照合し、§1〜§5 を正として実装する。新しい公開 API、依存、所有・寿命、受け入れ条件が必要なら Phase A に返す。Cloud では Windows 実行結果を認定せず、§5 の Windows 実行担当に必要な入力と未実行事項を引き継ぐ。次の出口は動作確認。
+- 引継ぎ票: 次は §5 の Windows x64 実行担当（T1・動作確認）。引き継ぐ SHA、clean checkout の HEAD、PR #426 の状態ブロック、本票を照合する。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。§5 の起点 filter と §6 の未実行事項を使い、通常起動と `--listen` の Close を確認する。差分と実行結果は固定した実装 head に結び付ける。判定 C 用の Evidence は未生成。
 - Workflow task: `ds-r4-notifications-shutdown`。Cloud Linux の開始は `store-root-unavailable`。対応済み Windows 環境で task を開始し、証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -196,7 +196,21 @@
 
 ## 6. 実装と動作確認
 
-未実施。
+- 実装担当は Cloud Linux の Codex（OpenAI GPT-6）。6 枠の表示購読は Dispatcher への非同期投入に変更し、現在表示の世代と Session の受付済み activity を分けた。試行単位の受理・取消し・送信直列化を入れ、Close が受理を締めてから配送と writer の完了を待つ。手動、自動待受、`Application.Shutdown()` のための共通終了を組み立てた。CLI の試行失効と要求期限を区別し、Stop で Inspector の保留を終端へ移す。
+- App.Tests に 38 ケースを追加した。既存の表示テストは Dispatcher の表示を待ってから照合する。CI の異常終了時の件数下限は既存 631 件に 38 件を足した 669 件で、Windows での実行件数は未確認。
+
+| Cloud の検査 | 結果 |
+|---|---|
+| `git diff --check`、`pwsh tools/contract-audit.ps1 -BaseRef 124b8d6712c26a64a0cfa8759ffa5a1bf6831e09` | 差分の空白違反なし。契約エラー 0、警告 0。プロジェクト参照・Unity・wire 定義・生成物・ドック定義／テンプレートの差分なし |
+| `pwsh tools/docs-audit.ps1` | エラー 0、既存警告 8 |
+| `./tools/protocol-codegen/generate.sh --check` | 生成 56 ファイルが YAML と一致 |
+| `dotnet restore tools/DebugStudio/DebugStudio.sln -p:EnableWindowsTargeting=true` と `dotnet build tools/DebugStudio/DebugStudio.sln -c Release --no-restore -p:EnableWindowsTargeting=true -m:1 --disable-build-servers` | .NET SDK 8.0.428 で復元・クロスビルド成功。App.Tests DLL も生成 |
+| `dotnet test tools/DebugStudio/DebugStudio.Linux.slnf -c Release --no-build --no-restore -m:1` | 363 成功 / 2 失敗 / 365 件。Export の `ElasticArtifactLayoutTests.Filebeat用artifactの既定パスを安定生成する` と `ElasticFilebeatConfigWriterTests.SampleConfigはL0永続化のflatNDJSONを監視する` は Windows のパス区切りを期待して失敗。基準 SHA の同じテストを同じ Linux SDK で再実行し、同じ期待値・同じ assert で再現した |
+| 一時の net8.0 ホストによる App の WPF 非依存ケースと追加の停止・保存プローブ | 製品バイナリで 49 成功 / 0 失敗。CLI の Stop・再接続・期限切れ、受理締切、loopback、保存を含む。受理済み配送を保留して 3 秒の停止待ちを注入時間で打ち切り、配送解放後に両 NDJSON が書き出されることを確認した |
+| `pwsh tools/workflow-task.ps1 start -Task ds-r4-notifications-shutdown` | Cloud は `store-root-unavailable`。§5 の Windows 担当が対応済み環境で開始する |
+
+- Windows の動作確認・T1 は未実施。§5 の Windows x64 / .NET 8 / Windows Desktop Runtime 8 で、App.Tests の起点 filter に今回変更した VM・transport・CLI・保存・Shell のケースを足す。子プロセスの出力は `DEBUGSTUDIO_R4_EVIDENCE` で `TestResults` 外の空の専用ディレクトリに置ける。通常起動は待受開始から Close まで、`--listen` は起動から Close までを確認して記録する。
+- WPF の STA 描画、実際の `Application.Shutdown()`、Windows testhost の終了観測、Unity Editor のコンパイルは Cloud では未実施。Windows の判定用 Evidence は未生成。
 
 ## 7. 判定
 

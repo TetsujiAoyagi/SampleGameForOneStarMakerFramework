@@ -3,7 +3,6 @@
 using System;
 using System.Threading;
 using System.Diagnostics;
-using System.Collections.Generic;
 using DebugStudio.App.Features.Session;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.App.Features.Hierarchy;
@@ -24,6 +23,7 @@ namespace DebugStudio.App.Features.Shell;
 public sealed class MainWindowViewModel : IAsyncDisposable
 {
     private IAsyncDisposable? _ownedLifetime;
+    private int _displayStopped;
 
     public MainWindowViewModel(
         SessionWindowViewModel session,
@@ -65,36 +65,32 @@ public sealed class MainWindowViewModel : IAsyncDisposable
 
     public ShellLayoutViewModel Shell { get; }
 
-    public async ValueTask DisposeAsync()
+    internal void StopDisplay()
     {
-        List<Exception>? errors = null;
-        void Record(Exception ex)
-        {
-            Trace.TraceError($"Shell view model cleanup failed: {ex}");
-            (errors ??= new List<Exception>()).Add(ex);
-        }
-        // 各 panel の購読解除は次の Session/transport 停止より先に試す。
-        // 一つの panel が失敗しても残りを解放し、aggregate は全所有物を試した後だけ通知する。
-        foreach (var cleanup in new Action[] { Commands.Dispose, Telemetry.Dispose, LogViewer.Dispose, Hierarchy.Dispose, Inspector.Dispose })
+        if (Interlocked.Exchange(ref _displayStopped, 1) != 0) return;
+        foreach (var cleanup in new Action[]
+                 { Commands.Dispose, Telemetry.Dispose, LogViewer.Dispose, Hierarchy.Dispose, Inspector.Dispose, Session.StopDisplay })
         {
             try { cleanup(); }
-            catch (Exception ex) { Record(ex); }
+            catch (Exception ex) { Trace.TraceError($"Shell display cleanup failed: {ex}"); }
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        StopDisplay();
         try
         {
             await Session.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception ex) { Record(ex); }
         finally
         {
             // Session 停止が失敗しても composition 所有 HttpClient を残さない。
             var ownedLifetime = Interlocked.Exchange(ref _ownedLifetime, null);
             if (ownedLifetime != null)
             {
-                try { await ownedLifetime.DisposeAsync().ConfigureAwait(false); }
-                catch (Exception ex) { Record(ex); }
+                await ownedLifetime.DisposeAsync().ConfigureAwait(false);
             }
         }
-        if (errors != null) throw new AggregateException(errors);
     }
 }

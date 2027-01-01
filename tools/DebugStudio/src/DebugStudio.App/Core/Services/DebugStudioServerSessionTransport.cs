@@ -1,6 +1,9 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,54 +15,40 @@ using DebugStudio.Server;
 
 namespace DebugStudio.App.Core.Services;
 
-/// <summary>
-/// DebugStudio.Server の待受を使って inbound WebSocket を受け取り、
-/// App 層からは通常の session transport と同じ形で扱えるようにする adapter。
-/// </summary>
+/// <summary>Owns the listener and WebSocket operations of each inbound connection attempt.</summary>
 public sealed class DebugStudioServerSessionTransport : ISessionTransport
 {
-    /// <summary>
-    /// peer が close 応答を返さなくても teardown が固まらないよう、close / receive-loop 待ちに付ける上限。
-    /// </summary>
     private static readonly TimeSpan TeardownWaitTimeout = TimeSpan.FromSeconds(3);
-
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly DebugStudioServerOptions _serverOptionsTemplate;
-    private readonly DebugSocketInboundRouter _inboundRouter;
-    private readonly DebugSocketReceiveLoop _receiveLoop;
+    private readonly DebugStudioServerOptions _serverOptions;
     private readonly bool _continueOnIdleTimeout;
     private readonly Func<DebugStudioServerOptions, DebugStudioWebSocketServer> _serverFactory;
-
-    private DebugStudioWebSocketServer? _server;
-    private WebSocket? _socket;
-    private CancellationTokenSource? _sessionCts;
-    private Task? _receiveLoopTask;
-    private Uri? _serverUri;
+    private readonly TimeProvider _clock;
+    private readonly Observation? _observation;
+    private Connection? _current;
+    private DebugSocketConnectionState _state = DebugSocketConnectionState.Disconnected;
     private bool _disposed;
 
     public DebugStudioServerSessionTransport(DebugStudioServerOptions? serverOptions = null, bool continueOnIdleTimeout = false)
         : this(serverOptions, continueOnIdleTimeout, options => new DebugStudioWebSocketServer(options)) { }
 
     internal DebugStudioServerSessionTransport(DebugStudioServerOptions? serverOptions, bool continueOnIdleTimeout,
-        Func<DebugStudioServerOptions, DebugStudioWebSocketServer> serverFactory)
+        Func<DebugStudioServerOptions, DebugStudioWebSocketServer> serverFactory, TimeProvider? clock = null,
+        Observation? observation = null)
     {
-        _serverOptionsTemplate = CloneServerOptions(serverOptions ?? new DebugStudioServerOptions());
+        var template = serverOptions ?? new DebugStudioServerOptions();
+        _serverOptions = new DebugStudioServerOptions
+        {
+            Enabled = template.Enabled,
+            AcceptTimeoutSeconds = template.AcceptTimeoutSeconds,
+        };
         _continueOnIdleTimeout = continueOnIdleTimeout;
         _serverFactory = serverFactory;
-        _inboundRouter = new DebugSocketInboundRouter();
-        _receiveLoop = new DebugSocketReceiveLoop(_inboundRouter);
-
-        _inboundRouter.LogReceived += RaiseLogReceived;
-        _inboundRouter.TelemetryReceived += RaiseTelemetryReceived;
-        _inboundRouter.ServiceStatusReceived += RaiseServiceStatusReceived;
-        _inboundRouter.CommandResultReceived += RaiseCommandResultReceived;
-        _inboundRouter.CapabilityWelcomeReceived += RaiseCapabilityWelcomeReceived;
-        _inboundRouter.HierarchySnapshotReceived += RaiseHierarchySnapshotReceived;
-        _inboundRouter.HierarchyDeltaReceived += RaiseHierarchyDeltaReceived;
-        _inboundRouter.InspectorDetailReceived += RaiseInspectorDetailReceived;
+        _clock = clock ?? TimeProvider.System;
+        _observation = observation;
     }
 
-    public DebugSocketConnectionState State { get; private set; } = DebugSocketConnectionState.Disconnected;
+    internal SessionReceiveAdmission Admission { get; } = new();
+    public DebugSocketConnectionState State { get { lock (Admission.Gate) return _state; } }
 
     public event Action<DebugSocketConnectionSnapshot>? ConnectionStateChanged;
     public event Action<LogEnvelopeV1>? LogReceived;
@@ -71,131 +60,129 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
     public event Action<HierarchyDeltaEnvelopeV1>? HierarchyDeltaReceived;
     public event Action<InspectorDetailEnvelopeV1>? InspectorDetailReceived;
 
-    public async Task ConnectAsync(DebugSocketClientOptions options, CancellationToken cancellationToken = default)
+    public Task ConnectAsync(DebugSocketClientOptions options, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
+        Connection connection;
+        lock (Admission.Gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_current != null) throw new InvalidOperationException("DebugStudio session transport is already active.");
+            var server = _serverFactory(CreateServerOptions(options.ServerUri));
+            connection = _current = new Connection(Admission.BeginAttempt(), server, options.ServerUri);
+        }
+        return ConnectAsync(connection, cancellationToken);
+    }
 
-        var serverUri = options.ServerUri;
-        var server = _serverFactory(CreateServerOptions(serverUri));
-        var sessionCts = new CancellationTokenSource();
-        WebSocket? acceptedSocket = null;
+    internal Task ConnectAsync(SessionReceiveAdmission.Attempt attempt, DebugSocketClientOptions options, CancellationToken token)
+    {
+        Connection connection;
+        lock (Admission.Gate)
+        {
+            if (!Admission.Allows(attempt)) return Task.FromException(new SessionDisconnectedException());
+            if (_current != null) throw new InvalidOperationException("DebugStudio session transport is already active.");
+            var server = _serverFactory(CreateServerOptions(options.ServerUri));
+            connection = _current = new Connection(attempt, server, options.ServerUri);
+        }
+        return ConnectAsync(connection, token);
+    }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+    private async Task ConnectAsync(Connection connection, CancellationToken token)
+    {
         try
         {
-            if (_server != null || _socket != null || _receiveLoopTask != null)
-            {
-                throw new InvalidOperationException("DebugStudio session transport is already active.");
-            }
-
-            _server = server;
-            _sessionCts = sessionCts;
-            _serverUri = serverUri;
+            try { await ListenAsync(connection, token).ConfigureAwait(false); }
+            finally { connection.ListenEnded.TrySetResult(); }
+            var connected = PublishConnectedAsync(connection);
+            try { await connected.WaitAsync(connection.Attempt.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (connection.Attempt.IsRetired) { _ = ObserveAsync(connected); }
         }
-        finally
+        catch
         {
-            _gate.Release();
-        }
-
-        UpdateState(
-            DebugSocketConnectionState.Connecting,
-            serverUri,
-            $"Waiting for an inbound DebugStudio.Server WebSocket on {serverUri}...");
-
-        try
-        {
-            server.StartListening();
-
-            // connect 呼び出しの cancel と transport 自身の stop/dispose を両方 accept 待機へ流す。
-            // どちらか一方だけだと「UI は切断済みなのに accept が残る」状態になりやすい。
-            using var acceptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, sessionCts.Token);
-            var context = await server.AcceptWebSocketAsync(acceptCts.Token, _continueOnIdleTimeout).ConfigureAwait(false);
-            acceptedSocket = context.WebSocket;
-
-            await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-            try
-            {
-                if (!ReferenceEquals(_server, server))
-                {
-                    await TryCloseSocketAsync(acceptedSocket, "server-session-replaced", CancellationToken.None).ConfigureAwait(false);
-                    throw new OperationCanceledException("The pending server session was replaced before it became active.");
-                }
-
-                _socket = acceptedSocket;
-                // gate 保持中に receive loop を同期開始すると、即完了時に FinalizeReceiveLoopAsync が
-                // 同じスタックで _gate.WaitAsync(None) して自己デッドロックする。起動は gate 解放後。
-            }
-            finally
-            {
-                _gate.Release();
-            }
-
-            // gate 解放後に起動し、完了待ちも gate 外で行う（Finalize との自己デッドロック防止）。
-            var receiveLoopTask = StartReceiveLoopAsync(server, acceptedSocket, serverUri, sessionCts.Token);
-
-            var attached = false;
-            await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-            try
-            {
-                if (ReferenceEquals(_server, server) && ReferenceEquals(_socket, acceptedSocket))
-                {
-                    _receiveLoopTask = receiveLoopTask;
-                    attached = true;
-                }
-            }
-            finally
-            {
-                _gate.Release();
-            }
-
-            if (!attached)
-            {
-                try
-                {
-                    await receiveLoopTask.WaitAsync(TeardownWaitTimeout).ConfigureAwait(false);
-                }
-                catch (TimeoutException)
-                {
-                }
-                catch
-                {
-                }
-
-                throw new OperationCanceledException("The pending server session was replaced before it became active.");
-            }
-
-            UpdateState(
-                DebugSocketConnectionState.Connected,
-                serverUri,
-                $"Accepted an inbound DebugStudio.Server WebSocket on {serverUri}.");
-        }
-        catch (Exception ex)
-        {
-            if (await TryDetachCurrentSessionAsync(server).ConfigureAwait(false) &&
-                !_disposed &&
-                !(_continueOnIdleTimeout && ex is OperationCanceledException && cancellationToken.IsCancellationRequested) &&
-                !(ex is OperationCanceledException && sessionCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested))
-            {
-                UpdateState(DebugSocketConnectionState.Faulted, serverUri, ex.Message);
-            }
-
-            await ShutdownSessionAsync(
-                    server,
-                    acceptedSocket,
-                    receiveLoopTask: null,
-                    sessionCts,
-                    closeDescription: "server-connect-aborted",
-                    cancellationToken: CancellationToken.None)
-                .ConfigureAwait(false);
+            Task? stop;
+            lock (Admission.Gate) stop = connection.Stop;
+            if (stop != null) await stop.ConfigureAwait(false);
             throw;
         }
     }
 
-    public Task DisconnectAsync(CancellationToken cancellationToken = default)
+    private async Task PublishConnectedAsync(Connection connection)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        return DisconnectAsyncCore(updateState: true, cancellationToken);
+        if (_observation?.BeforeConnected is { } beforeConnected)
+            await beforeConnected().ConfigureAwait(false);
+        lock (Admission.Gate)
+        {
+            if (Admission.Allows(connection.Attempt))
+                Publish(connection, DebugSocketConnectionState.Connected,
+                    $"Accepted an inbound DebugStudio.Server WebSocket on {connection.Uri}.");
+        }
+        _observation?.ConnectedNotificationEnded?.Invoke();
+    }
+
+    private async Task ListenAsync(Connection connection, CancellationToken callerToken)
+    {
+        using var accept = CancellationTokenSource.CreateLinkedTokenSource(callerToken, connection.Attempt.Token);
+        try
+        {
+            if (_observation?.BeforeListen is { } beforeListen)
+                await beforeListen().WaitAsync(accept.Token).ConfigureAwait(false);
+            lock (Admission.Gate)
+            {
+                CheckStarting(connection, accept.Token);
+                Publish(connection, DebugSocketConnectionState.Connecting,
+                    $"Waiting for an inbound DebugStudio.Server WebSocket on {connection.Uri}...");
+            }
+
+            // The listener start was admitted under the gate. Its I/O is tracked by Connect, outside the gate.
+            connection.Server.StartListening();
+            _observation?.Listening?.Invoke();
+            var context = await connection.Server.AcceptWebSocketAsync(accept.Token, _continueOnIdleTimeout).ConfigureAwait(false);
+            var socket = _observation?.WrapSocket?.Invoke(context.WebSocket) ?? context.WebSocket;
+            lock (Admission.Gate) connection.Socket = socket;
+
+            if (_observation?.BeforeReceiveLoop is { } beforeReceive)
+                await beforeReceive().WaitAsync(accept.Token).ConfigureAwait(false);
+
+            lock (Admission.Gate)
+            {
+                CheckStarting(connection, accept.Token);
+                connection.Receive = Task.Run(() => ReceiveAsync(connection, socket));
+            }
+
+        }
+        catch (Exception ex)
+        {
+            lock (Admission.Gate)
+            {
+                if (connection.Stop == null)
+                {
+                    var cancelled = ex is OperationCanceledException && accept.IsCancellationRequested;
+                    BeginStop(connection, cancelled ? DebugSocketConnectionState.Disconnected : DebugSocketConnectionState.Faulted,
+                        cancelled ? "Disconnected." : ex.Message);
+                }
+            }
+            throw;
+        }
+    }
+
+    private void CheckStarting(Connection connection, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Admission.Allows(connection.Attempt)) throw new SessionDisconnectedException();
+    }
+
+    public async Task DisconnectAsync(CancellationToken cancellationToken = default)
+    {
+        Task? stop;
+        lock (Admission.Gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            stop = _current is { } connection
+                ? BeginStop(connection, DebugSocketConnectionState.Disconnected, "Disconnected.", locallyRequested: true)
+                : null;
+        }
+        if (stop != null) await stop.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public Task SendCommandAsync(DebugCommandEnvelopeV1 command, CancellationToken cancellationToken = default)
@@ -204,333 +191,240 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
         return SendMessageAsync(DebugSocketMessageType.DebugCommand, command, command.RequestId, cancellationToken);
     }
 
-    public async Task SendMessageAsync<TPayload>(
-        DebugSocketMessageType messageType,
-        TPayload payload,
-        string? requestId = null,
-        CancellationToken cancellationToken = default)
+    public Task SendMessageAsync<TPayload>(DebugSocketMessageType messageType, TPayload payload,
+        string? requestId = null, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        lock (Admission.Gate)
         {
-            if (_socket == null)
-            {
-                throw new InvalidOperationException("DebugStudio session is not connected.");
-            }
-
-            await DebugSocketSendOperations.SendMessageAsync(
-                    _socket,
-                    messageType,
-                    payload,
-                    requestId,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_current is not { } connection)
+                return Task.FromException(new InvalidOperationException("DebugStudio session is not connected."));
+            return SendMessageAsync(connection.Attempt, messageType, payload, requestId, cancellationToken);
         }
-        finally
+    }
+
+    internal async Task SendMessageAsync<TPayload>(SessionReceiveAdmission.Attempt attempt, DebugSocketMessageType type,
+        TPayload payload, string? requestId, CancellationToken callerToken)
+    {
+        callerToken.ThrowIfCancellationRequested();
+        using var callerWait = CancellationTokenSource.CreateLinkedTokenSource(callerToken, attempt.Token);
+        Task rawSend;
+        lock (Admission.Gate)
         {
-            _gate.Release();
+            if (!Admission.Allows(attempt)) throw new SessionDisconnectedException();
+            if (_current is not { Socket: { } socket } connection || !ReferenceEquals(connection.Attempt, attempt))
+                throw new InvalidOperationException("DebugStudio session is not connected.");
+
+            // Register the raw operation before Close can capture the attempt's outstanding work.
+            // A separate linked source belongs to the raw send until it actually returns.
+            var io = CancellationTokenSource.CreateLinkedTokenSource(callerToken, attempt.Token);
+            rawSend = Task.Run(() => SendCoreAsync(connection, socket, type, payload, requestId, io));
+            connection.Sends.RemoveWhere(static task => task.IsCompleted);
+            connection.Sends.Add(rawSend);
+        }
+
+        try { await rawSend.WaitAsync(callerWait.Token).ConfigureAwait(false); }
+        catch (Exception) when (!callerToken.IsCancellationRequested && attempt.IsRetired)
+        {
+            _ = ObserveAsync(rawSend);
+            throw new SessionDisconnectedException();
+        }
+        catch (OperationCanceledException)
+        {
+            _ = ObserveAsync(rawSend);
+            throw;
+        }
+    }
+
+    private static async Task SendCoreAsync<TPayload>(Connection connection, WebSocket socket, DebugSocketMessageType type,
+        TPayload payload, string? requestId, CancellationTokenSource io)
+    {
+        using (io)
+        {
+            await connection.SendGate.WaitAsync(io.Token).ConfigureAwait(false);
+            try
+            {
+                io.Token.ThrowIfCancellationRequested();
+                await DebugSocketSendOperations.SendMessageAsync(socket, type, payload, requestId, io.Token)
+                    .ConfigureAwait(false);
+            }
+            finally { connection.SendGate.Release(); }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        Task? stop;
+        lock (Admission.Gate)
         {
-            return;
+            if (_disposed) return;
+            _disposed = true;
+            _ = Admission.Close();
+            stop = _current is { } connection
+                ? BeginStop(connection, DebugSocketConnectionState.Disconnected, "Disconnected.")
+                : null;
         }
-
-        _disposed = true;
-        _inboundRouter.LogReceived -= RaiseLogReceived;
-        _inboundRouter.TelemetryReceived -= RaiseTelemetryReceived;
-        _inboundRouter.ServiceStatusReceived -= RaiseServiceStatusReceived;
-        _inboundRouter.CommandResultReceived -= RaiseCommandResultReceived;
-        _inboundRouter.CapabilityWelcomeReceived -= RaiseCapabilityWelcomeReceived;
-        _inboundRouter.HierarchySnapshotReceived -= RaiseHierarchySnapshotReceived;
-        _inboundRouter.HierarchyDeltaReceived -= RaiseHierarchyDeltaReceived;
-        _inboundRouter.InspectorDetailReceived -= RaiseInspectorDetailReceived;
-        await DisconnectAsyncCore(updateState: false, CancellationToken.None).ConfigureAwait(false);
-        _gate.Dispose();
+        if (stop != null) await stop.ConfigureAwait(false);
     }
 
-    private async Task StartReceiveLoopAsync(
-        DebugStudioWebSocketServer server,
-        WebSocket socket,
-        Uri serverUri,
-        CancellationToken cancellationToken)
+    private async Task ReceiveAsync(Connection connection, WebSocket socket)
     {
-        var result = await _receiveLoop.RunAsync(socket, cancellationToken).ConfigureAwait(false);
-        await FinalizeReceiveLoopAsync(server, socket, serverUri, result.FatalError, result.Detail).ConfigureAwait(false);
+        // The router and all callbacks belong to the loop that decoded the message.
+        // Reading _current from a late callback would assign the frame to the next connection.
+        var router = new DebugSocketInboundRouter();
+        var attempt = connection.Attempt;
+        router.LogReceived += message => Deliver(attempt, message, LogReceived);
+        router.TelemetryReceived += message => Deliver(attempt, message, TelemetryReceived);
+        router.ServiceStatusReceived += message => Deliver(attempt, message, ServiceStatusReceived);
+        router.CommandResultReceived += message => Deliver(attempt, message, CommandResultReceived);
+        router.CapabilityWelcomeReceived += message => Deliver(attempt, message, CapabilityWelcomeReceived);
+        router.HierarchySnapshotReceived += message => Deliver(attempt, message, HierarchySnapshotReceived);
+        router.HierarchyDeltaReceived += message => Deliver(attempt, message, HierarchyDeltaReceived);
+        router.InspectorDetailReceived += message => Deliver(attempt, message, InspectorDetailReceived);
+
+        var result = await new DebugSocketReceiveLoop(router).RunAsync(socket, attempt.Token).ConfigureAwait(false);
+        lock (Admission.Gate)
+            BeginStop(connection, result.FatalError == null ? DebugSocketConnectionState.Disconnected
+                : DebugSocketConnectionState.Faulted, result.Detail);
     }
 
-    private async Task FinalizeReceiveLoopAsync(
-        DebugStudioWebSocketServer server,
-        WebSocket socket,
-        Uri serverUri,
-        Exception? fatalError,
-        string detail)
+    private void Deliver<T>(SessionReceiveAdmission.Attempt attempt, T message, Action<T>? handler)
     {
-        // Disconnect が見切ったあと Dispose で _gate が破棄されている場合がある。
-        // 未観測タスク例外にしないため、disposed / ObjectDisposedException はここで吸収する。
-        if (_disposed)
+        _observation?.BeforeAdmission?.Invoke(message!);
+        using var delivery = Admission.TryEnter(attempt);
+        if (delivery == null)
         {
+            _observation?.Rejected?.Invoke(message!);
             return;
         }
+        _observation?.Accepted?.Invoke(message!);
+        handler?.Invoke(message);
+    }
 
-        CancellationTokenSource? sessionCts;
+    private Task BeginStop(Connection connection, DebugSocketConnectionState terminal, string detail, bool locallyRequested = false)
+    {
+        if (connection.Stop != null) return connection.Stop;
+        var drained = Admission.Retire(connection.Attempt);
+        var sends = Task.WhenAll(connection.Sends.ToArray());
+        var raw = Task.WhenAll(connection.ListenEnded.Task, connection.Receive, sends, connection.Attempt.CancellationCallbacks);
+        connection.Stop = Task.Run(() => StopAsync(connection, raw, sends, drained, terminal, detail));
+        if (locallyRequested) Publish(connection, DebugSocketConnectionState.Disconnecting, "Disconnecting...");
+        return connection.Stop;
+    }
 
-        try
+    private async Task StopAsync(Connection connection, Task raw, Task sends, Task drained,
+        DebugSocketConnectionState terminal, string detail)
+    {
+        using var deadline = new CancellationTokenSource(TeardownWaitTimeout, _clock);
+        _observation?.StopWaiting?.Invoke();
+        var io = StopIoAsync(connection, sends, raw, deadline.Token);
+        try { await io.WaitAsync(deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException)
-        {
-            return;
-        }
-
-        try
-        {
-            if (_disposed || !ReferenceEquals(_server, server) || !ReferenceEquals(_socket, socket))
-            {
-                return;
-            }
-
-            sessionCts = _sessionCts;
-            _server = null;
-            _socket = null;
-            _sessionCts = null;
-            _receiveLoopTask = null;
-            _serverUri = null;
+            Trace.TraceWarning($"DebugStudio session I/O did not stop within {TeardownWaitTimeout.TotalSeconds} seconds.");
+            try { connection.Socket?.Abort(); }
+            catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
+            _observation?.StopTimedOut?.Invoke();
         }
         finally
         {
-            try
-            {
-                _gate.Release();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
+            // Dispose the listener even after the deadline so a replacement can bind the same URI.
+            // The server owns the accepted socket. The detached operations still own their local resources.
+            try { connection.Server.Dispose(); }
+            catch (Exception ex) { Trace.TraceWarning($"Disposing the DebugStudio listener failed: {ex}"); }
+            _ = ReleaseIoAsync(connection, io);
         }
 
-        await ShutdownSessionAsync(
-                server,
-                socket,
-                receiveLoopTask: null,
-                sessionCts,
-                closeDescription: fatalError == null ? "server-remote-close" : "server-transport-fault",
-                cancellationToken: CancellationToken.None)
-            .ConfigureAwait(false);
-
-        if (!_disposed)
+        if (!Admission.IsClosed) await drained.ConfigureAwait(false);
+        lock (Admission.Gate)
         {
-            UpdateState(
-                fatalError == null ? DebugSocketConnectionState.Disconnected : DebugSocketConnectionState.Faulted,
-                serverUri,
-                detail);
+            if (ReferenceEquals(_current, connection))
+            {
+                _current = null;
+                Publish(connection, terminal, detail);
+            }
         }
     }
 
-    private async Task DisconnectAsyncCore(bool updateState, CancellationToken cancellationToken)
+    private static async Task StopIoAsync(Connection connection, Task sends, Task raw, CancellationToken deadline)
     {
-        DebugStudioWebSocketServer? server;
-        WebSocket? socket;
-        CancellationTokenSource? sessionCts;
-        Task? receiveLoopTask;
-        Uri? serverUri;
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await ObserveAsync(sends).ConfigureAwait(false);
         try
         {
-            server = _server;
-            socket = _socket;
-            sessionCts = _sessionCts;
-            receiveLoopTask = _receiveLoopTask;
-            serverUri = _serverUri;
-
-            _server = null;
-            _socket = null;
-            _sessionCts = null;
-            _receiveLoopTask = null;
-            _serverUri = null;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-
-        if (server == null && socket == null && sessionCts == null)
-        {
-            if (updateState)
-            {
-                UpdateState(DebugSocketConnectionState.Disconnected, serverUri, "Disconnected.");
-            }
-
-            return;
-        }
-
-        if (updateState)
-        {
-            UpdateState(DebugSocketConnectionState.Disconnecting, serverUri, "Disconnecting...");
-        }
-
-        await ShutdownSessionAsync(
-                server,
-                socket,
-                receiveLoopTask,
-                sessionCts,
-                closeDescription: "server-disconnect",
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        if (updateState && !_disposed)
-        {
-            UpdateState(DebugSocketConnectionState.Disconnected, serverUri, "Disconnected.");
-        }
-    }
-
-    private async Task<bool> TryDetachCurrentSessionAsync(DebugStudioWebSocketServer server)
-    {
-        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-        try
-        {
-            if (!ReferenceEquals(_server, server))
-            {
-                return false;
-            }
-
-            _server = null;
-            _socket = null;
-            _sessionCts = null;
-            _receiveLoopTask = null;
-            _serverUri = null;
-            return true;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    private static async Task ShutdownSessionAsync(
-        DebugStudioWebSocketServer? server,
-        WebSocket? socket,
-        Task? receiveLoopTask,
-        CancellationTokenSource? sessionCts,
-        string closeDescription,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            sessionCts?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-
-        if (socket != null)
-        {
-            await TryCloseSocketAsync(socket, closeDescription, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (receiveLoopTask != null)
-        {
-            // peer が close 応答を返さず loop が解けなくても、ここで無限待ちしない。
-            try
-            {
-                await receiveLoopTask.WaitAsync(TeardownWaitTimeout, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch
-            {
-            }
-        }
-
-        if (server != null)
-        {
-            server.Stop();
-            server.Dispose();
-        }
-
-        sessionCts?.Dispose();
-    }
-
-    private static async Task TryCloseSocketAsync(WebSocket socket, string description, CancellationToken cancellationToken)
-    {
-        try
-        {
-            if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
-            {
-                // CloseAsync は peer の close 応答を待つため、CancellationToken.None だと固まりうる。
-                // 送信のみの CloseOutputAsync に短い上限を掛け、teardown を完了させる。
-                using var timeoutCts = new CancellationTokenSource(TeardownWaitTimeout);
-                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
-                await socket.CloseOutputAsync(
-                        WebSocketCloseStatus.NormalClosure,
-                        description,
-                        linkedCts.Token)
+            if (!deadline.IsCancellationRequested && connection.Socket is
+                { State: WebSocketState.Open or WebSocketState.CloseReceived } socket)
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "server-disconnect", deadline)
                     .ConfigureAwait(false);
-            }
         }
-        catch
-        {
-        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Trace.TraceWarning($"Closing the DebugStudio socket failed: {ex}"); }
+        await ObserveAsync(raw).ConfigureAwait(false);
     }
 
-    private DebugStudioServerOptions CreateServerOptions(Uri serverUri)
+    private async Task ReleaseIoAsync(Connection connection, Task io)
     {
-        if (!_serverOptionsTemplate.Enabled)
-        {
-            throw new InvalidOperationException("DebugStudio server transport is disabled.");
-        }
+        await ObserveAsync(io).ConfigureAwait(false);
+        connection.SendGate.Dispose();
+        connection.Attempt.Stop.Dispose();
+        _observation?.IoEnded?.Invoke();
+    }
 
-        if (!string.Equals(serverUri.Scheme, Uri.UriSchemeWs, StringComparison.OrdinalIgnoreCase))
-        {
+    private static async Task ObserveAsync(Task work)
+    {
+        try { await work.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Trace.TraceWarning($"DebugStudio session I/O ended with an error: {ex}"); }
+    }
+
+    private void Publish(Connection connection, DebugSocketConnectionState state, string detail)
+    {
+        if (!ReferenceEquals(Admission.Current, connection.Attempt) || Admission.IsClosed) return;
+        _state = state;
+        ConnectionStateChanged?.Invoke(new DebugSocketConnectionSnapshot(state, connection.Uri, detail, DateTimeOffset.Now));
+    }
+
+    private DebugStudioServerOptions CreateServerOptions(Uri uri)
+    {
+        if (!_serverOptions.Enabled) throw new InvalidOperationException("DebugStudio server transport is disabled.");
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeWs, StringComparison.OrdinalIgnoreCase))
             throw new NotSupportedException("DebugStudio server transport currently supports only ws:// endpoints.");
-        }
 
-        var serverOptions = CloneServerOptions(_serverOptionsTemplate);
-        serverOptions.Host = serverUri.Host;
-        serverOptions.Port = serverUri.Port;
-        serverOptions.WebSocketPath = string.IsNullOrWhiteSpace(serverUri.AbsolutePath) ? "/" : serverUri.AbsolutePath;
-        return serverOptions;
-    }
-
-    private static DebugStudioServerOptions CloneServerOptions(DebugStudioServerOptions options)
-    {
         return new DebugStudioServerOptions
         {
-            Host = options.Host,
-            Port = options.Port,
-            WebSocketPath = options.WebSocketPath,
-            Enabled = options.Enabled,
-            AcceptTimeoutSeconds = options.AcceptTimeoutSeconds,
+            Host = uri.Host,
+            Port = uri.Port,
+            WebSocketPath = string.IsNullOrWhiteSpace(uri.AbsolutePath) ? "/" : uri.AbsolutePath,
+            Enabled = true,
+            AcceptTimeoutSeconds = _serverOptions.AcceptTimeoutSeconds,
         };
     }
 
-    private void UpdateState(DebugSocketConnectionState state, Uri? serverUri, string detail)
+    private sealed class Connection(SessionReceiveAdmission.Attempt attempt, DebugStudioWebSocketServer server, Uri uri)
     {
-        State = state;
-
-        ConnectionStateChanged?.Invoke(new DebugSocketConnectionSnapshot(
-            state,
-            serverUri,
-            detail,
-            DateTimeOffset.Now));
+        internal SessionReceiveAdmission.Attempt Attempt { get; } = attempt;
+        internal DebugStudioWebSocketServer Server { get; } = server;
+        internal Uri Uri { get; } = uri;
+        internal SemaphoreSlim SendGate { get; } = new(1, 1);
+        internal HashSet<Task> Sends { get; } = new();
+        internal WebSocket? Socket { get; set; }
+        internal TaskCompletionSource ListenEnded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task Receive { get; set; } = Task.CompletedTask;
+        internal Task? Stop { get; set; }
     }
 
-    private void RaiseLogReceived(LogEnvelopeV1 envelope) => LogReceived?.Invoke(envelope);
-    private void RaiseTelemetryReceived(DebugTelemetryEnvelopeV1 envelope) => TelemetryReceived?.Invoke(envelope);
-    private void RaiseServiceStatusReceived(DebugSocketServiceStatusEnvelopeV1 envelope) => ServiceStatusReceived?.Invoke(envelope);
-    private void RaiseCommandResultReceived(DebugCommandResultEnvelopeV1 envelope) => CommandResultReceived?.Invoke(envelope);
-    private void RaiseCapabilityWelcomeReceived(CapabilityHandshakeWelcomeEnvelopeV1 envelope) => CapabilityWelcomeReceived?.Invoke(envelope);
-    private void RaiseHierarchySnapshotReceived(HierarchySnapshotEnvelopeV1 envelope) => HierarchySnapshotReceived?.Invoke(envelope);
-    private void RaiseHierarchyDeltaReceived(HierarchyDeltaEnvelopeV1 envelope) => HierarchyDeltaReceived?.Invoke(envelope);
-    private void RaiseInspectorDetailReceived(InspectorDetailEnvelopeV1 envelope) => InspectorDetailReceived?.Invoke(envelope);
+    internal sealed class Observation
+    {
+        internal Func<Task>? BeforeListen { get; init; }
+        internal Action? Listening { get; init; }
+        internal Func<Task>? BeforeReceiveLoop { get; init; }
+        internal Func<Task>? BeforeConnected { get; init; }
+        internal Action? ConnectedNotificationEnded { get; init; }
+        internal Func<WebSocket, WebSocket>? WrapSocket { get; init; }
+        internal Action<object>? BeforeAdmission { get; init; }
+        internal Action<object>? Accepted { get; init; }
+        internal Action<object>? Rejected { get; init; }
+        internal Action? StopWaiting { get; init; }
+        internal Action? StopTimedOut { get; init; }
+        internal Action? IoEnded { get; init; }
+    }
 }

@@ -52,5 +52,6 @@ public sealed class SessionResetPolicy
     {
         _commandStore.MarkDisconnected(detail, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         _capabilityStateStore.MarkDisconnected(detail);
+        _inspectorStore.FailPending(detail);
     }
 }

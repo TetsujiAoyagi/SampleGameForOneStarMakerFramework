@@ -7,9 +7,12 @@ namespace DebugStudio.App;
 
 public partial class App : Application
 {
+    internal bool SkipAutomaticWindow { get; init; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (SkipAutomaticWindow) return;
 
         var compositionRoot = new AppCompositionRoot();
         var mainWindow = compositionRoot.CreateMainWindow(

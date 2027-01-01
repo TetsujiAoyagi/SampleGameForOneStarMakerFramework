@@ -1,0 +1,126 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Windows.Threading;
+
+namespace DebugStudio.App.Core.Infrastructure;
+
+/// <summary>One display subscription, with bounded pending work and Dispatcher-independent invalidation.</summary>
+internal sealed class UiNotificationSubscription : IDisposable
+{
+    private readonly object _gate = new();
+    private readonly Action<Action> _schedule;
+    private readonly int _capacity;
+    private readonly Queue<Action<Func<bool>>> _pending = new();
+    private long _generation;
+    private bool _scheduled;
+    private bool _disposed;
+
+    internal UiNotificationSubscription(Dispatcher dispatcher, int capacity = 1)
+        : this(work => dispatcher.BeginInvoke(DispatcherPriority.DataBind, work), capacity)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+    }
+
+    internal UiNotificationSubscription(Action<Action> schedule, int capacity = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        _schedule = schedule;
+        _capacity = capacity;
+    }
+
+    internal void Post(Action<Func<bool>> display)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (_pending.Count == _capacity) _pending.Dequeue();
+            _pending.Enqueue(display);
+            if (_scheduled) return;
+            Schedule();
+        }
+    }
+
+    internal Func<bool> Capture()
+    {
+        lock (_gate)
+        {
+            var generation = _generation;
+            return () => IsCurrent(generation);
+        }
+    }
+
+    internal bool IsDisposed { get { lock (_gate) return _disposed; } }
+
+    internal void Reset()
+    {
+        lock (_gate)
+        {
+            _generation++;
+            _pending.Clear();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _pending.Clear();
+        }
+    }
+
+    private bool IsCurrent(long generation)
+    {
+        lock (_gate) return !_disposed && generation == _generation;
+    }
+
+    private void Schedule()
+    {
+        _scheduled = true;
+        try { _schedule(Deliver); }
+        catch (Exception ex)
+        {
+            _scheduled = false;
+            Trace.TraceError($"Scheduling a DebugStudio display update failed: {ex}");
+        }
+    }
+
+    private void Deliver()
+    {
+        Action<Func<bool>> display;
+        long generation;
+        lock (_gate)
+        {
+            if (_disposed || _pending.Count == 0)
+            {
+                _scheduled = false;
+                return;
+            }
+
+            display = _pending.Dequeue();
+            generation = _generation;
+        }
+
+        // Drawing never holds the subscription lock. A reentrant display can check validity again
+        // between changes, and an exception never escapes into either Dispatcher or the publisher.
+        try
+        {
+            if (IsCurrent(generation)) display(() => IsCurrent(generation));
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Applying a DebugStudio display update failed: {ex}");
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _scheduled = false;
+                if (!_disposed && _pending.Count > 0) Schedule();
+            }
+        }
+    }
+}

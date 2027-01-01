@@ -212,6 +212,7 @@ public sealed class CommandCorrelationTests
             Message = "Runtime diagnostics snapshot captured.",
             PayloadJson = "{\"pendingQueueLength\":0,\"droppedQueueOverflowCount\":0}",
         });
+        DebugStudioStaFixture.PumpDisplay();
 
         Assert.Contains("Runtime diagnostics snapshot captured.", viewModel.LatestResult, StringComparison.Ordinal);
         Assert.Equal("{\"pendingQueueLength\":0,\"droppedQueueOverflowCount\":0}", viewModel.LatestPayloadJson);

@@ -6,6 +6,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
@@ -24,6 +25,7 @@ namespace DebugStudio.App.Features.Inspector;
 public sealed class InspectorViewModel : ObservableObject, IDisposable
 {
     private readonly Dispatcher _dispatcher;
+    private readonly UiNotificationSubscription _display;
     private readonly InspectorStore _inspectorStore;
     private readonly CapabilityStateStore _capabilityStateStore;
     private readonly InspectorExportService? _inspectorExportService;
@@ -50,6 +52,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
         InspectorExportPathPolicy? pathPolicy)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _display = new UiNotificationSubscription(dispatcher);
         _inspectorStore = inspectorStore ?? throw new ArgumentNullException(nameof(inspectorStore));
         _capabilityStateStore = capabilityStateStore ?? throw new ArgumentNullException(nameof(capabilityStateStore));
         _inspectorExportService = inspectorExportService;
@@ -109,54 +112,60 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _exportStatus, value);
     }
 
+    internal void ResetDisplay()
+    {
+        _display.Reset();
+        _display.Post(Refresh);
+    }
+
     public void Dispose()
     {
+        _display.Dispose();
         _inspectorStore.Changed -= OnInspectorChanged;
         _capabilityStateStore.Changed -= OnCapabilityChanged;
     }
 
-    private void OnInspectorChanged(InspectorStoreSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnInspectorChanged(InspectorStoreSnapshot _) => _display.Post(Refresh);
 
-    private void OnCapabilityChanged(CapabilityStateSnapshot _)
-    {
-        Refresh();
-    }
+    private void OnCapabilityChanged(CapabilityStateSnapshot _) => _display.Post(Refresh);
 
-    private void Refresh()
+    private void Refresh(Func<bool>? isCurrent = null)
     {
         var snapshot = _inspectorStore.GetSnapshotState();
         var document = _inspectorStore.GetDocument();
         var capability = _capabilityStateStore.GetSnapshot();
 
-        UpdateOnUiThread(() =>
-        {
-            PropertyCount = snapshot.PropertyCount;
-            TargetTitle = snapshot.TargetId == 0
-                ? "No selection"
-                : string.IsNullOrWhiteSpace(snapshot.TargetTypeName)
-                    ? $"{snapshot.TargetName} (#{snapshot.TargetId})"
-                    : $"{snapshot.TargetName} ({snapshot.TargetTypeName})";
-            Summary = snapshot.TargetId == 0
-                ? "Inspector is idle."
-                : $"{snapshot.DetailState} / rev {snapshot.Revision} / {snapshot.PropertyCount} properties";
-            StatusMessage = BuildStatusMessage(snapshot, capability);
-            ExportCommand.RaiseCanExecuteChanged();
+        if (isCurrent?.Invoke() == false) return;
+        PropertyCount = snapshot.PropertyCount;
+        if (isCurrent?.Invoke() == false) return;
+        TargetTitle = snapshot.TargetId == 0
+            ? "No selection"
+            : string.IsNullOrWhiteSpace(snapshot.TargetTypeName)
+                ? $"{snapshot.TargetName} (#{snapshot.TargetId})"
+                : $"{snapshot.TargetName} ({snapshot.TargetTypeName})";
+        if (isCurrent?.Invoke() == false) return;
+        Summary = snapshot.TargetId == 0
+            ? "Inspector is idle."
+            : $"{snapshot.DetailState} / rev {snapshot.Revision} / {snapshot.PropertyCount} properties";
+        if (isCurrent?.Invoke() == false) return;
+        StatusMessage = BuildStatusMessage(snapshot, capability);
+        if (isCurrent?.Invoke() == false) return;
+        ExportCommand.RaiseCanExecuteChanged();
 
-            Properties.Clear();
-            if (document != null)
+        if (isCurrent?.Invoke() == false) return;
+
+        Properties.Clear();
+        if (document != null)
+        {
+            foreach (var section in document.Sections)
             {
-                foreach (var section in document.Sections)
+                foreach (var property in section.Properties)
                 {
-                    foreach (var property in section.Properties)
-                    {
-                        Properties.Add(InspectorPropertyItemViewModel.FromRecord(section.DisplayName, property));
-                    }
+                    if (isCurrent?.Invoke() == false) return;
+                    Properties.Add(InspectorPropertyItemViewModel.FromRecord(section.DisplayName, property));
                 }
             }
-        });
+        }
     }
 
     private bool CanExport()
