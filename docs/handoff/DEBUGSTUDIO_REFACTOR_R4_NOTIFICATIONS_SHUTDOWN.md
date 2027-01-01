@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: slice
-- status: レビュー（発見 C と独立レビューが完了。判定 C 待ち）
+- status: レビュー（判定 C は AC7 の 1 要素の観測の欠落で判定保留。試験を補うかの owner の判断待ち）
 - branch: `codex/debugstudio-r4-notifications-shutdown`
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`（凍結時の `develop`）
 - implementation head commit: `73aca4ca2306868d56cbf900cffc20d1289124b6`
@@ -17,7 +17,7 @@
 - Phase B result snapshot: 基準 commit と implementation head の差分、§6。T1・動作確認の生結果は進行役が保全し、レビュー用の取得案内から参照する。
 - evidence bundle: 判定 C から証拠の監査・D へ案内、未生成
 - C′ blind bundle: 証拠の監査へ案内、未生成
-- 引継ぎ票: 次は判定 C。B に関与していない担当が、implementation head `73aca4ca2306868d56cbf900cffc20d1289124b6` の clean checkout で §5 の列挙と App.Tests 全件を 1 回実行し、command の失敗の終了コード（AC7）は `DebugStudio.Cli.Tests` の `ReadCommandTests` を 1 回実行して、AC1〜AC7 を原本で判定する。発見 C と独立レビューは同じ head で完了し、未解決の阻害の指摘は無い（§8）。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。その後、実装にも判定にも関与していない別の担当が、同じ evidence を所見なしの取得案内から読んで証拠を監査する。判定 C 用の Evidence は未生成。
+- 引継ぎ票: 次は owner の判断。implementation head `73aca4ca2306868d56cbf900cffc20d1289124b6` の判定 C は、AC7 の「試行取消しだけで期限掃除を起こさない」を見分ける試験が無い事だけで保留になった（§7）。試験を補う場合は、B が試験だけを変え、発見 C と独立レビューの担当が差分を読み、判定 C（App.Tests 全件 1 回と `DebugStudio.Cli.Tests` の `ReadCommandTests` 1 回）、証拠の監査の順に進む。凍結入力は revision 5 の `4d9a48429ff2e79197228f4e94fe9c343b289cf9`。
 - Workflow task: `ds-r4-notifications-shutdown`。Windows で開始済み。証拠の保存・引渡しは §5 に従う。
 
 ## 1. 目的と対象外
@@ -130,6 +130,7 @@
 - 証拠: 実行担当が対象 base/head、SDK/Runtime、親・子の `DOTNET_CLI_UI_LANGUAGE`、ケースとコマンド、TRX、親・子の stdout/stderr・終了コード、fixture の Dispatcher 終了と Blame の診断、発生順とタイムアウトの有無、テストで採った受理/拒否 ID・保存前後の NDJSON を保全する。判断担当は、テスト送信側の固有 ID と保存独立の受理観測から集合を導き、終了後にファイルの原本を手で照合する。AC5/AC6 の手順は各入力種別で締切前の sentinel と締切後の sentinel を置き、比較可能な小さい集合を使う。判定 C 専用の照合 script・合成期待値ファイルは用いない。独立した実行の後、Windows で Workflow task を開始済みと確認し、既存 Artifact Storage に stage。同一 Windows ホストの C / C′ が別セッションで fetch し、版・hash・必須内容の閲覧を確認する。凍結前の経路確認は同じ仕組みの過去の引渡し実績を使う。本タスクの取得と独立した閲覧は判定 C と C′ の引渡し時に確認する。
 - 高コスト証拠: なし。Windows の STA と loopback の必須証拠は App.Tests 全件 1 回で取得する。列挙と全件実行は子 2 ケースおよび 120 秒の進捗監視を含め計 10 分を見込む。上の条件で再取得する場合は該当 run を最大 10 分追加する。超過を埋める反復は工程規則に従う。
 - 誤った実装の patch: なし。失敗例は受理締切・遅着・表示例外を直接テストする。
+- 判定 C（2 回目、head `73aca4ca2306868d56cbf900cffc20d1289124b6`）: 判定保留。App.Tests 全件 1 回は 331 件成功・終了コード 0（列挙と過不足なし、強制 Close の子 2 件も成功）、`ReadCommandTests` は 16 件成功。製品の反例は無い。1 回目に保留した要素はすべて埋まり、AC1〜AC6 は成立。AC7 は「試行取消しだけで期限掃除を起こさない」だけが欠落。これを見る assert は、期限を過ぎた Pending が無い状態で `TimedOut` が無い事を見ているので、掃除が誤って走っても通る。製品の掃除の呼出しは、実際の期限切れの分岐だけにある。
 - 全回帰ゲート: 流さない。
 
 ### 5.1 A2 の独立レビューと A3 の採否
