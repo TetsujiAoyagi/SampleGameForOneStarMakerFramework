@@ -75,7 +75,7 @@ namespace OneStarMaker.Editor.Build.Content
         // 前の bytes のまま読める（鍵が違うので、今の計画には返らない）。別名の file は成否によらず消しにいくが、その削除自体が
         // 失敗すると残りうる。その時は黙って残さず、別名を消せなかったことと別名の絶対 path を例外の文言に書く（呼び手は文言だけを
         // 結果に写すので、内側の例外だけに置くと落ちる）。名前は contentSet ごとに 1 つで固定なので、残っても増えない。次の Write が
-        // 書き込みまで進んでその path を開ければ書き直すが、削除を拒んだ lock や読み取り専用が続いていれば残り続ける。TryGet は読まない。
+        // 消して作り直すが、削除を拒んだ lock や読み取り専用が続いていれば残り続ける。TryGet は読まない。
         internal static void Write(string artifactsRoot, string contentSet, string key, BuildContentResult result)
             => Write(artifactsRoot, contentSet, key, result, (temp, path) =>
             {
@@ -105,7 +105,12 @@ namespace OneStarMaker.Editor.Build.Content
             Exception? failure = null;
             try
             {
-                File.WriteAllText(temp, JsonUtility.ToJson(record, true), new UTF8Encoding(false));
+                // 既に在る別名は開いて書かず、名前を消してから新しい file として作る。別名が出力先の外の file へのハードリンクか
+                // symbolic link だと、開いて書けば外の file の中身が変わる（ハードリンクはリンクの検査では見つからない）。
+                if (File.Exists(temp)) deleteTemp(temp);
+                var bytes = new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(record, true));
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    stream.Write(bytes, 0, bytes.Length);
                 replace(temp, path);
             }
             catch (Exception error) { failure = error; }

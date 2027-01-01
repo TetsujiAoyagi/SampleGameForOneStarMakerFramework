@@ -112,20 +112,20 @@ namespace OneStarMaker.Editor.Build.Content
             try
             {
                 _adapter.ValidateTarget();
+                // 掃除と build は単位ごとに続けて行うので、loop の中で検査すると、後の単位のリンクや別の出力先の印を見つける前に
+                // 先の単位の workspace を消して build してしまう。全ての単位を先に検査する。
+                foreach (var unit in plan.Units) BuildContentCoordinator.VerifyWorkspace(_root, _boundary, Workspace(unit.Name));
                 foreach (var unit in plan.Units)
                 {
                     var unitIdentity = ContentRevisionIndex.UnitIdentity(_identity, unit.Name);
-                    // 宣言の無い build の workspace（work/<target>/<contentSet>）の外に置く。中に置くと、同じ contentSet の宣言の無い
-                    // Incremental の build が workspace を丸ごと写す時に、単位の workspace まで自分の出力へ写す。
-                    var workspace = BuildContentCoordinator.Child(_root, "work", BuildContentCoordinator.TargetName + UnitWorkspaceSuffix,
-                        _request.ContentSet, unit.Name);
+                    var workspace = Workspace(unit.Name);
                     staging = BuildContentCoordinator.Child(_root, "staging", unitIdentity);
                     var final = BuildContentCoordinator.Child(_root, "content", unitIdentity);
                     var roots = unit.Roots.Select(r => byGuid[r.Guid]).ToArray();
                     var files = roots.SelectMany(r => r.Closure).GroupBy(x => x.Path, StringComparer.Ordinal)
                         .Select(x => new BuildDependencyEntry(x.First().Guid, x.Key)).OrderBy(x => x.Path, StringComparer.Ordinal).ToArray();
                     var projection = new BuildContentProjectionResult(roots, files, Array.Empty<BuildContentIssue>());
-                    if (_request.Mode == BuildContentMode.Full) BuildContentCoordinator.ClearWorkspace(_boundary, workspace);
+                    if (_request.Mode == BuildContentMode.Full) BuildContentCoordinator.ClearWorkspace(workspace);
                     Directory.CreateDirectory(workspace);
                     var watch = Stopwatch.StartNew();
                     var built = _adapter.Build(projection, unitIdentity, workspace, _request.Declaration, null, _request.ContentSet);
@@ -192,6 +192,11 @@ namespace OneStarMaker.Editor.Build.Content
             BuildContentReport.WriteOutcome(_outcome, success, false);
             return success;
         }
+
+        // 宣言の無い build の workspace（work/<target>/<contentSet>）の外に置く。中に置くと、同じ contentSet の宣言の無い
+        // Incremental の build が workspace を丸ごと写す時に、単位の workspace まで自分の出力へ写す。
+        private string Workspace(string unit) => BuildContentCoordinator.Child(_root, "work",
+            BuildContentCoordinator.TargetName + UnitWorkspaceSuffix, _request.ContentSet, unit);
 
         private BuildContentResult Fail(string reportPath, string summary, BuildContentIssue[] issues)
         {

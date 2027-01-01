@@ -33,7 +33,8 @@ namespace OneStarMaker.Editor.Build.Content
     // Runtime の登録や選択 policy には立ち入らず、成功した directory を次段へ渡す。
     public sealed class BuildContentCoordinator
     {
-        internal const string TargetName = "StandaloneWindows64-Player";
+        /// <summary>build が作る content の target の名前。取得の要求など、target を書く所はこの値を使う。</summary>
+        public const string TargetName = "StandaloneWindows64-Player";
         private readonly IContentDirectoryAdapter _adapter;
         public BuildContentCoordinator() : this(new UnityContentDirectoryAdapter()) { }
         internal BuildContentCoordinator(IContentDirectoryAdapter adapter) => _adapter = adapter;
@@ -41,13 +42,24 @@ namespace OneStarMaker.Editor.Build.Content
         public BuildContentResult Build(BuildContentRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            // 呼出側に任意の出力先を許さない。contentSet は path segment としても使うため先に検証する。
+            // 出力先は、規約の 2 か所か、印の規則（BuildOutputRoot）を通る folder だけ。contentSet は path segment としても使うため先に検証する。
             // work は同じ target/contentSet で再利用し、content/{identity} は成功ごとに別名で残す。
             ValidateSegment(request.ContentSet);
             if (request.Overlay != null) ValidateOverlay(request);
             var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             var root = Path.GetFullPath(request.ArtifactsRoot);
-            var boundary = OutputBoundary(projectRoot, root);
+            // 末尾の区切りを残すと、Path.GetDirectoryName が親でなく自分自身を返し、自分の印を上の階層の印と読み違える。
+            if (root.Length > Path.GetPathRoot(root)!.Length) root = root.TrimEnd(Path.DirectorySeparatorChar);
+            var conventional = ConventionalBoundary(projectRoot, root);
+            var boundary = conventional ?? root;
+            if (conventional != null) BuildOutputRoot.RejectForeignMark(projectRoot, root);
+            else
+            {
+                if (request.Mode != BuildContentMode.Full || request.Units != null)
+                    throw new ArgumentException("Output root '" + root + "' accepts only a Full build into one directory and overlay builds. " +
+                                                "Use artifacts/bs2b or TestResults/bs3-fixture for an Incremental build or a build divided into units.");
+                BuildOutputRoot.RequireUsable(projectRoot, root);
+            }
             var identity = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ") + "-" + Guid.NewGuid().ToString("N");
             var reportDirectory = Child(root, "reports", identity);
             var preflight = Path.Combine(reportDirectory, "preflight.json");
@@ -55,6 +67,11 @@ namespace OneStarMaker.Editor.Build.Content
             var workspace = Child(root, "work", TargetName, request.ContentSet);
             var staging = Child(root, "staging", identity);
             var final = Child(root, "content", identity);
+            // リンクを通って書かない。隣の出力先を指すリンクだと、その出力先の印も見えないまま中の記録を置き換えてしまう。
+            // 規約の出力先でも同じに調べ、最初の書き込み（印・報告）より前に失敗する。
+            foreach (var folder in new[] { "reports", "staging", "content" }) CheckPathSegments(boundary, Child(root, folder));
+            if (request.Overlay != null)
+                CheckPathSegments(boundary, Path.GetDirectoryName(ContentOverlayReuse.RecordPath(root, request.ContentSet))!);
             // Unity I/O の前に plan と snapshot を照合し、失敗でも preflight を残す。
             // ここで止めた場合は成功 directory を作らず、構造化 issue を outcome に記録する。
             var projection = BuildContentProjection.Create(request.Plan, request.Snapshot);
@@ -62,6 +79,7 @@ namespace OneStarMaker.Editor.Build.Content
             // 取り直した値と違う build は成功にしない（hash の後から Unity が読むまでに変わった source が記録と食い違うので）。
             // hash の時点で無い file は「無い」と記録し、前後とも「無い」なら等しい（上書きでない build は今までどおり失敗にしない）。
             var sourceHashes = ContentSourceHashes.Capture(projectRoot, projection.Files.Select(x => x.Path));
+            if (conventional == null) BuildOutputRoot.PlaceMark(projectRoot, root);
             BuildContentReport.WritePreflight(preflight, identity, TargetName, request.ContentSet, request.Plan, projection,
                 request.Requirements, request.Overlay, sourceHashes);
             var isOverlay = request.Overlay != null;
@@ -82,9 +100,6 @@ namespace OneStarMaker.Editor.Build.Content
             try
             {
                 _adapter.ValidateTarget();
-                // Full は workspace の中身を消してから Unity を呼ぶ。消せなければ（リンク、他 process の lock）
-                // Unity の build を始めずに下の失敗として記録する。workspace 自体は残す。
-                // 作成より先に検査し、途中の segment がリンクなら CreateDirectory でリンク先に書かない。
                 if (overlayPlan != null)
                 {
                     // 計画から作った上書きは、手元に無い source を Unity の build に渡さない（計画が欠けた root を外した後に消えた file も含む）。
@@ -93,7 +108,11 @@ namespace OneStarMaker.Editor.Build.Content
                         throw new BuildIssueException(new BuildContentIssue(BuildContentIssueCode.SourceFileMissing, missing[0],
                             missing.Length + " closure file(s) of the overlay are missing locally: " + string.Join(", ", missing)));
                 }
-                if (request.Mode == BuildContentMode.Full) ClearWorkspace(boundary, workspace);
+                // どの mode でも、workspace の作成・掃除・Unity の build より先に検査する（リンクの先へ書かず、別の出力先を消さない）。
+                // Full は中身を消してから Unity を呼ぶ。検査に落ちるか、消せなければ（他 process の lock）Unity の build を始めずに
+                // 下の失敗として記録する。workspace 自体は残す。
+                VerifyWorkspace(root, boundary, workspace);
+                if (request.Mode == BuildContentMode.Full) ClearWorkspace(workspace);
                 Directory.CreateDirectory(workspace);
                 var built = _adapter.Build(projection, identity, workspace, request.Declaration, request.Overlay?.BaseIdentity, request.ContentSet);
                 var after = ContentSourceHashes.Capture(projectRoot, projection.Files.Select(x => x.Path));
@@ -199,10 +218,6 @@ namespace OneStarMaker.Editor.Build.Content
                 throw new ArgumentException("The base manifest digest must be the SHA-256 of the transport manifest bytes (64 lowercase hexadecimal characters).");
         }
 
-        // workspace の中身だけを消す。字句上の包含（Child）だけでは、途中の segment や中の directory が
-        // junction・symbolic link の場合にリンク先（root の外でありうる）を消してしまう。そこで root から workspace までの
-        // 各 segment と workspace の中の全 directory を先に調べ、reparse point が 1 つでもあれば何も消さずに失敗する。
-        // リンクの中は辿らない。汎用の filesystem 防御ではなく、この削除経路のための検査に限る。
         /// <summary>Validates a content output destination before preparing, building, reusing, or publishing content.</summary>
         public static void PreflightOutput(string outputRoot, string destination)
         {
@@ -214,13 +229,18 @@ namespace OneStarMaker.Editor.Build.Content
             CheckPathSegments(boundary, Path.GetFullPath(destination));
         }
 
-        private static string OutputBoundary(string projectRoot, string root)
+        // 規約の 2 か所だけを通す（Play の入口の判定）。印の在る folder も通さない。
+        private static string OutputBoundary(string projectRoot, string root) => ConventionalBoundary(projectRoot, root)
+            ?? throw new ArgumentException("Output root must be inside artifacts/bs2b or TestResults/bs3-fixture.");
+
+        // root を含む規約の出力先。規約の外なら null。
+        private static string? ConventionalBoundary(string projectRoot, string root)
         {
             var approved = Path.GetFullPath(Path.Combine(projectRoot, "..", "artifacts", "bs2b"));
             var test = Path.GetFullPath(Path.Combine(projectRoot, "..", "TestResults", "bs3-fixture"));
             return SamePath(approved, root) || Contained(approved, root) ? approved
                 : SamePath(test, root) || Contained(test, root) ? test
-                : throw new ArgumentException("Output root must be inside artifacts/bs2b or TestResults/bs3-fixture.");
+                : null;
         }
 
         private static void CheckPathSegments(string boundary, string path)
@@ -231,24 +251,44 @@ namespace OneStarMaker.Editor.Build.Content
             RejectReparsePoint(segment);
             foreach (var part in Path.GetRelativePath(boundary, path).Split(Path.DirectorySeparatorChar))
             {
-                segment = Path.Combine(segment, part);
+                // Path.Combine は drive の root（末尾の区切りを除いた "X:"）を相対 path にしてしまう。
+                segment += Path.DirectorySeparatorChar + part;
                 RejectReparsePoint(segment);
             }
         }
 
-        internal static void ClearWorkspace(string boundary, string workspace)
+        // workspace を Unity に渡す前の検査。字句上の包含（Child）だけでは、途中の segment や中の folder・file が
+        // junction・symbolic link の場合に、リンク先（root の外でありうる）へ書くか、リンク先を消してしまう。そこで boundary から
+        // workspace までの各 segment と workspace の中の全ての folder と file を調べ、リンクか別の出力先の印が 1 つでもあれば失敗する。
+        // 読むだけで、リンクの中は辿らない。掃除をしない mode でも、単位の build でも、最初の掃除の前に全ての workspace へ掛ける。
+        internal static void VerifyWorkspace(string root, string boundary, string workspace)
         {
             CheckPathSegments(boundary, workspace);
+            BuildOutputRoot.RejectMarkOnWorkspacePath(root, workspace);
             if (!Directory.Exists(workspace)) return;
             var pending = new System.Collections.Generic.Stack<string>();
             pending.Push(workspace);
             while (pending.Count > 0)
-                foreach (var child in Directory.GetDirectories(pending.Pop()))
+            {
+                var current = pending.Pop();
+                foreach (var file in Directory.GetFiles(current))
+                {
+                    RejectReparsePoint(file);
+                    BuildOutputRoot.RejectMark(file);
+                }
+                foreach (var child in Directory.GetDirectories(current))
                 {
                     RejectReparsePoint(child);
                     pending.Push(child);
                 }
-            // 検査を全て通ってから消す。ここでの lock による失敗は途中まで消えた workspace を残すが、
+            }
+        }
+
+        // workspace の中身だけを消す。呼び手は先に VerifyWorkspace を通す。
+        internal static void ClearWorkspace(string workspace)
+        {
+            if (!Directory.Exists(workspace)) return;
+            // ここでの lock による失敗は途中まで消えた workspace を残すが、
             // workspace は再利用の cache であり、次の Full が改めて空にする。
             foreach (var file in Directory.GetFiles(workspace)) File.Delete(file);
             foreach (var directory in Directory.GetDirectories(workspace)) Directory.Delete(directory, true);
@@ -256,9 +296,8 @@ namespace OneStarMaker.Editor.Build.Content
 
         private static void RejectReparsePoint(string path)
         {
-            if (!Directory.Exists(path) && !File.Exists(path)) return;
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Workspace path contains a link and is not cleared: " + path);
+            if (BuildOutputRoot.IsLink(path))
+                throw new IOException("Output path contains a link and is not used: " + path);
         }
 
         private static void ValidateSegment(string segment)
