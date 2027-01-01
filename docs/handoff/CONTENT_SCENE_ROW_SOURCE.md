@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了。次は判定 C）
+- status: `C`（判定 C 完了。次は Phase D）
 - branch: `claude/osm-refactor-r3-plan`
 - 上位計画: [OSM のリファクタ計画](OSM_REFACTOR_PROGRAM.md) の §4（R3）と §6
 - implementation base commit: `124b8d6712c26a64a0cfa8759ffa5a1bf6831e09`
@@ -18,9 +18,9 @@
 - harvest to: Architecture [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md) の「Shutdown をまたぐロード」と「record は新しく読んだか再利用かを言わない」。本文の修正は Phase B で同時に行う（§3）。
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の入力は無い）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未保存（判定 C の原証拠は手元に在る。取得案内は、進行役が Evidence を保存する時に作る）
 - C' blind bundle の取得案内・状態: 対象なし（独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: 次は判定 C。動作確認は対象なし、独立レビューは省略（§5）。次の作業は、T と H に §5 の filter を 1 回ずつ流し、XML を照合して AC1〜AC7 の GO / NO-GO を決めること。T は AC2 の 1 件が落ちるのが正しい結果である。T と H の SHA は §6 にある。読む範囲は既定どおり。必要な権限は、限定した Unity EditMode テスト（sandbox 外の `run-tests.ps1`）だけ。停止規則は §2。引き渡さないものは無い。進行役を置く時は、発見 C と判定 C を、計画にも実装にも関わっていない別々の新しい文脈に分け、PR の本文・状態ブロックの更新と push は進行役だけが行う。task の ID は `osm-refactor-r3` で、まだ登録していない。Evidence を保存する前に start する。
+- 引継ぎ票: 次は Phase D。独立レビューと証拠の監査は省略、全回帰ゲートは流さない（§5）。次の作業は、判定 C の原証拠と記録を Evidence として保存して別の文脈で取得を確かめ、PR の状態ブロックと本文を最終の head に合わせ、その head の CI が緑である事を見て、マージの判断へ進む事。その後に、上位計画 §4 の R3 を結果へ替え、後続の入力（§7 の L1・L2）を上位計画へ移し、この HANDOFF を削除して task を終える。13 章への harvest は Phase B で済んでいる。読む範囲は §0、§2 の判定と停止、§6、§7。必要な権限は、push、PR の更新、Evidence の保存、マージ。Unity の実行は要らない（H の後の差分が `docs/` だけである間は、取り直す物が無い）。task `osm-refactor-r3` は開始済み。H を指す tag `evidence/osm-refactor-r3/1` は手元だけに在り、push しない。引き渡さないものは無い
 
 ## 1. 目的と対象外
 
@@ -287,7 +287,41 @@ Phase A へ戻す条件:
 
 ### 判定 C
 
-未実施
+**判定: GO**（2027-01-01）。AC1〜AC7 を全部満たす。現在の問いを阻害する指摘は無い。
+
+- 種別: 判定。実行担当と判断担当を兼ねた。
+- 開始時の照合: 引き継いだ commit、作業ツリー、implementation head からの差分（この HANDOFF だけ）、PR の状態ブロックは食い違わない。
+- 使用した evidence bundle の取得案内・状態: 未保存（§0 と同じ）。2 つの run の原出力を直接読んだ。
+- 実行したテスト: `tools/Harness/watch-unity-run.ps1` に §5 の filter をそのまま渡し、描画なしで、T と H に 1 回ずつ流した（計画の回数どおり。無効になった run は無い）。起動の前後とも作業ツリーは clean で、runner が記録した版は T と H の SHA と一致する。どちらも自然終了で、強制の停止は無い。
+
+| run | step | XML | Unity の終了コード | runner の所要 |
+|---|---|---|---|---|
+| T（06:44:32Z 開始） | `failed`、exit 1 | 161 件。Passed 160、Failed 1、Inconclusive 0、Skipped 0 | 2（test の失敗による通常の終了） | 82 秒 |
+| H（06:46:08Z 開始） | `passed`、exit 0 | 161 件。Passed 161 | 0 | 81 秒 |
+
+- T で落ちた 1 件は `D.SceneFinishedAfterItsDirectoryIsRemoved_IsNotReusedByTheNext`。理由は「要求を拒む」の検査で `Expected: instance of ContentDirectoryException`、`But was: null`。gate で待っていた `B` の要求が拒まれない事を指し、AC7 の求める理由と一致する。compile error は両方とも無い。
+- class ごとの件数（2 つの run で同じ）: `AssetLoadLifetimeTests` 20、`AdoptedSceneTests` 14、`ContentSceneLoadObserverTests` 28、`ContentSceneLoadWidthTests` 19、`SealedAssetBackendTests` 9、`ContentRequestLoaderTests` 15、`ContentDirectorySessionTests` は `OneStarMaker.Tests.Editor` に 51 と `OneStarMaker.Tests` に 5。filter の外の class は無い。
+
+| 条件 | 結論 | 根拠 |
+|---|---|---|
+| AC1 | 満たす | 表のテストが H で Passed。拒否の code、`B` のロード 0 回、行の Scene、別の identity のロードを見ている |
+| AC2 | 満たす | 表のテストが T で Failed、H で Passed。`A` の呼び手の成功、待っていた要求と後の要求の拒否、ロード 0 回を見ている |
+| AC3 | 満たす | 表の 4 件が H で Passed。既存の 3 件は行の Scene が変わらない事を直接は見ないので、拒む経路が台帳へ書く前に例外を投げる事を code で確かめた |
+| AC4 | 満たす | 表の 5 件が H で Passed。4 つの順のどれも、もう一度の要求の前後でロードの回数と行の Scene を見ている |
+| AC5 | 満たす | 表のテストが H で Passed。3 つの例を全部通る |
+| AC6 | 満たす | 差分と code を項目ごとに読んだ。辞書とテスト用の口は無く、代わりの辞書も無い。登録と表現は `readonly` で constructor だけが書き、値はロードを始めた時に掴んだ登録である。token の検査、世代の検査の位置、gate、通知、例外の文、公開 API、asmdef に差分は無い。「表現の記録」の記述は、この HANDOFF の外に残っていない |
+| AC7 | 満たす | 上の 2 つの run。T と H の完全名の集合は assembly を区別しても同じで、結果の差は AC2 の 1 件だけ。T は製品の file を変えず、T から H までの差分に `unity/Assets/OneStarMaker/Tests/` の file は無い |
+
+- §5 の表に名前のあるテストは、T と H の両方に全部在る。計測の有無を比べる `UnobservedLoadsMatchObservedLoads` も両方で Passed。
+- 構造適合: §3 の責務マップと一致。§6 の B 適応（13 章の最後の文）は code と合う。
+- 現在の問いを阻害する findings: なし
+- 後続スライスへ移送する findings: 新しい物は無い。発見 C の L1 と L2 は code で確かめ、どちらも凍結した条件の違反ではないと判断した。
+- 機械検査: `contract-audit` は違反なし。`docs-audit` はエラー 0 件、警告 8 件（どれも他の作業文書）。
+- 判定必須のうち未実行: なし
+- 検証の後に head が変わった場合の再利用: なし
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし
+- 未確認事項: 全回帰と Player・Play（計画どおり行わない）。実物の `ContentDirectorySession` を 2 つ続けて使う順（後の登録は代役を使う）。別の thread からの呼び出し（今も保証していない）。この記録の commit の CI。
+- 担当・モデル: 計画・実装・発見 C のどれにも関わっていない新しい文脈、Claude Opus 5.6（Anthropic）。同じ系列なので、共通の盲点がありうる。§6 と発見 C の欄、PR の本文は目に入ったが、判定の根拠には使っていない。
 
 ### 全回帰ゲート
 
