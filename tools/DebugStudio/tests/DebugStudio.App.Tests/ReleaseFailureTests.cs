@@ -33,6 +33,21 @@ public sealed class ReleaseFailureTests
     }
 
     [Fact]
+    public async Task TheLastReleaseIsAwaitedAndItsFailureJoinsTheOthers()
+    {
+        var first = new InvalidOperationException("first");
+        var last = new InvalidOperationException("last");
+        var started = 0;
+        var end = new TaskCompletionSource();
+        var release = ReleaseSteps.RunAllAsync(() => { started++; return new ValueTask(end.Task); }, () => throw first).AsTask();
+        Assert.Equal(1, started);
+        Assert.False(release.IsCompleted);
+        end.SetException(last);
+        var error = await Assert.ThrowsAsync<AggregateException>(() => release);
+        Assert.Equal(new Exception[] { first, last }, error.InnerExceptions);
+    }
+
+    [Fact]
     public async Task SessionReleasesTheTransportAndEveryOtherSubscription()
     {
         var calls = new List<string>();
@@ -74,7 +89,8 @@ public sealed class ReleaseFailureTests
             else router.RouteLogMessage(new() { Message = "accepted" });
             FieldOf(persistence, "_messageRouter").SetValue(persistence, null);
 
-            await Assert.ThrowsAsync<NullReferenceException>(async () => await persistence.DisposeAsync());
+            var error = await Assert.ThrowsAsync<AggregateException>(async () => await persistence.DisposeAsync());
+            Assert.IsType<NullReferenceException>(Assert.Single(error.InnerExceptions));
 
             var line = Assert.Single(Directory.GetFiles(directory).SelectMany(File.ReadAllLines));
             Assert.Contains("accepted", line, StringComparison.Ordinal);

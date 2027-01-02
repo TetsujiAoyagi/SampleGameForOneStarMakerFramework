@@ -331,7 +331,7 @@ public sealed class AppCompositionRoot
     {
         if (value == null) return;
         try { value.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
-        catch (Exception ex) { Trace.TraceError($"Recovering a failed acquisition failed: {ex}"); }
+        catch (Exception ex) { ReleaseSteps.ReportError($"Recovering a failed acquisition failed: {ex}"); }
     }
 
     internal sealed class Inputs

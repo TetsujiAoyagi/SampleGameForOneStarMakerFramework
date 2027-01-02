@@ -416,6 +416,21 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         }
     }
 
+    /// <summary>Makes both listeners, for Unity and for the CLI, fail while they release their connection.</summary>
+    internal void FailSocketReleases()
+    {
+        var connection = Member(Transport, "_current")!;
+        foreach (var server in new[]
+                 {
+                     connection.GetType().GetProperty("Server", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(connection)!,
+                     Member(_shutdown!.Cli!, "_server")!,
+                 })
+        {
+            var socket = FieldOf(server, "_currentWebSocket");
+            socket.SetValue(server, new FailingReleaseSocket((WebSocket)socket.GetValue(server)!));
+        }
+    }
+
     internal static string DisplayRelease(object viewModel, bool reset) =>
         $"{viewModel.GetType().Name} {(reset ? "reset subscription" : "display")}";
 

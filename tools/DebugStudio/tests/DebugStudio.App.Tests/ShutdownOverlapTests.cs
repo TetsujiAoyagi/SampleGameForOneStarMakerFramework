@@ -846,6 +846,63 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await AssertEndedAsync(unity, window.UnityUri);
     }
 
+    [Fact]
+    public async Task FailedConnectionReleaseStillFreesBothListeners()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        using var trace = new TraceRecorder();
+        await window.OpenAsync(false);
+        using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
+        window.FailSocketReleases();
+
+        await window.CloseAsync();
+        await window.Closed.WaitAsync(Limit);
+
+        // Each listener gives its address back only if it was closed after the connection failed to release.
+        await AssertEndedAsync(cli, window.CliUri);
+        await AssertEndedAsync(unity, window.UnityUri);
+        window.AssertReleasedBeforeClosed();
+        foreach (var owner in new[] { "Disposing DebugStudioCliControlService failed", "Disposing the DebugStudio listener failed" })
+            Assert.Contains(FailingReleaseSocket.Message, Assert.Single(trace.Lines, line => line.StartsWith(owner, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task FailingDiagnosticsDoNotStopTheRelease()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        await window.OpenAsync(false);
+        using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
+        await LogAsync(unity, "before-failures");
+        await ObserveLogAsync(window, unity, "last-log");
+        window.FailSocketReleases();
+        window.FailReleases = true;
+        var commands = window.ViewModel.Commands;
+        var display = FieldOf(commands, "_display");
+        var commandsDisplay = display.GetValue(commands);
+        display.SetValue(commands, null);
+        try
+        {
+            using (var diagnostics = new FailingTraceListener())
+            {
+                await window.CloseAsync();
+                await window.Closed.WaitAsync(Limit);
+                // The display, both listeners, the session, the last release and the shutdown as a whole each report.
+                Assert.True(diagnostics.Attempts >= 6, $"{diagnostics.Attempts} reports");
+            }
+            window.AssertReleasedBeforeClosed();
+            Assert.Equal(new[] { "before-failures", "last-log" }, window.Saved("logs", "message"));
+            await AssertEndedAsync(cli, window.CliUri);
+            await AssertEndedAsync(unity, window.UnityUri);
+        }
+        finally
+        {
+            display.SetValue(commands, commandsDisplay);
+            await window.OnUiAsync(_ => commands.Dispose());
+        }
+    }
+
     private static async Task CommunicationEndedAsync(DebugStudioWindowHarness window, WebSocket? cli, WebSocket? unity)
     {
         await AssertEndedAsync(cli, window.CliUri);

@@ -62,20 +62,16 @@ public sealed class DebugStudioClientSessionTransport : ISessionTransport
 
     public async ValueTask DisposeAsync()
     {
-        try
-        {
-            ReleaseSteps.RunAll(
-                () => _innerSession.ConnectionStateChanged -= RaiseConnectionStateChanged,
-                () => _innerSession.LogReceived -= RaiseLogReceived,
-                () => _innerSession.TelemetryReceived -= RaiseTelemetryReceived,
-                () => _innerSession.ServiceStatusReceived -= RaiseServiceStatusReceived,
-                () => _innerSession.CommandResultReceived -= RaiseCommandResultReceived,
-                () => _innerSession.CapabilityWelcomeReceived -= RaiseCapabilityWelcomeReceived,
-                () => _innerSession.HierarchySnapshotReceived -= RaiseHierarchySnapshotReceived,
-                () => _innerSession.HierarchyDeltaReceived -= RaiseHierarchyDeltaReceived,
-                () => _innerSession.InspectorDetailReceived -= RaiseInspectorDetailReceived);
-        }
-        finally { await _innerSession.DisposeAsync().ConfigureAwait(false); }
+        await ReleaseSteps.RunAllAsync(() => _innerSession.DisposeAsync(),
+            () => _innerSession.ConnectionStateChanged -= RaiseConnectionStateChanged,
+            () => _innerSession.LogReceived -= RaiseLogReceived,
+            () => _innerSession.TelemetryReceived -= RaiseTelemetryReceived,
+            () => _innerSession.ServiceStatusReceived -= RaiseServiceStatusReceived,
+            () => _innerSession.CommandResultReceived -= RaiseCommandResultReceived,
+            () => _innerSession.CapabilityWelcomeReceived -= RaiseCapabilityWelcomeReceived,
+            () => _innerSession.HierarchySnapshotReceived -= RaiseHierarchySnapshotReceived,
+            () => _innerSession.HierarchyDeltaReceived -= RaiseHierarchyDeltaReceived,
+            () => _innerSession.InspectorDetailReceived -= RaiseInspectorDetailReceived).ConfigureAwait(false);
     }
 
     private void RaiseConnectionStateChanged(DebugSocketConnectionSnapshot snapshot) => ConnectionStateChanged?.Invoke(snapshot);

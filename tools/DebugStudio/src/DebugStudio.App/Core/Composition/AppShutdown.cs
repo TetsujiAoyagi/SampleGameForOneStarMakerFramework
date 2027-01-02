@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Services;
@@ -63,7 +62,7 @@ internal sealed class AppShutdown
         _ = Task.Run(async () =>
         {
             try { await CompleteAsync().ConfigureAwait(false); }
-            catch (Exception ex) { Trace.TraceError($"Window cleanup failed: {ex}"); }
+            catch (Exception ex) { ReleaseSteps.ReportError($"Window cleanup failed: {ex}"); }
             finally { completion.TrySetResult(); }
         });
         return _completion;
@@ -72,7 +71,7 @@ internal sealed class AppShutdown
     private static void TryPrepare(Action? action, string operation)
     {
         try { action?.Invoke(); }
-        catch (Exception ex) { Trace.TraceError($"{operation} failed: {ex}"); }
+        catch (Exception ex) { ReleaseSteps.ReportError($"{operation} failed: {ex}"); }
     }
 
     internal async Task CompleteAsync()
@@ -85,12 +84,12 @@ internal sealed class AppShutdown
             _producers = new OrderedAsyncDisposable(Cli!, AutoListen!);
             await Task.WhenAll(transport, _producers.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
-        catch (Exception ex) { Trace.TraceError($"Stopping DebugStudio communication failed: {ex}"); }
+        catch (Exception ex) { ReleaseSteps.ReportError($"Stopping DebugStudio communication failed: {ex}"); }
 
         try
         {
             try { await _delivery.ConfigureAwait(false); }
-            catch (Exception ex) { Trace.TraceError($"Finishing accepted deliveries failed: {ex}"); }
+            catch (Exception ex) { ReleaseSteps.ReportError($"Finishing accepted deliveries failed: {ex}"); }
             await new OrderedAsyncDisposable(Log!, Telemetry!).DisposeAsync().ConfigureAwait(false);
             WritersDrained?.Invoke();
         }

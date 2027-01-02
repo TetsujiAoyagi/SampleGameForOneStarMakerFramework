@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Core.Stores;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
@@ -118,9 +119,10 @@ public sealed class CliReadService
         {
             // 共有 SessionService の event 購読を要求寿命で閉じてから、送信待ちを取り消す。
             // すでに実行中の callback は completion.TrySetResult のみを行い、破棄済み CTS を参照しない。
-            _session.InspectorDetailReceived -= OnDetail;
-            _session.ConnectionStateChanged -= OnConnection;
-            operation.Cancel();
+            ReleaseSteps.RunAll(
+                () => _session.InspectorDetailReceived -= OnDetail,
+                () => _session.ConnectionStateChanged -= OnConnection,
+                () => operation.Cancel());
         }
     }
 }

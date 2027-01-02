@@ -1,8 +1,8 @@
 #nullable enable
 
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Wpf.Shell;
 
 namespace DebugStudio.App.Core.Composition;
@@ -33,6 +33,6 @@ internal sealed class AppStartup(AppShutdown shutdown)
     {
         await Recover();
         try { _window?.CloseAfterStartupRecovery(); }
-        catch (Exception ex) { Trace.TraceError($"Closing incomplete DebugStudio window failed: {ex}"); }
+        catch (Exception ex) { ReleaseSteps.ReportError($"Closing incomplete DebugStudio window failed: {ex}"); }
     }
 }

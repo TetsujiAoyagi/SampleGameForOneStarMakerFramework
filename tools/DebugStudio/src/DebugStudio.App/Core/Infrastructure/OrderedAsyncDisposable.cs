@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading.Tasks;
 
 namespace DebugStudio.App.Core.Infrastructure;
@@ -43,7 +42,7 @@ public sealed class OrderedAsyncDisposable : IAsyncDisposable
                 {
                     // 先行する一つの解放失敗で残りの購読や transport を残さない。
                     // 全件を順序どおり試した後にまとめて通知する。
-                    Trace.TraceError($"Disposing {disposable.GetType().Name} failed: {ex}");
+                    ReleaseSteps.ReportError($"Disposing {disposable.GetType().Name} failed: {ex}");
                     (errors ??= new List<Exception>()).Add(ex);
                 }
             }

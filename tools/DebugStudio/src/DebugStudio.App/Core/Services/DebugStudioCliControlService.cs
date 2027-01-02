@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Server;
@@ -87,27 +88,18 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
         _disposed = true;
         // shutdown token を先に伝えて accept/receive の待ちを解除してから listener を閉じる。
         // accept task を待つことで、socket 処理が残った状態で CTS や server を解放しない。
-        _shutdownCts.Cancel();
+        // A failed stop leaves the listener open. Dispose is tried after it and closes the listener then.
+        var server = _server;
+        _server = null;
+        await ReleaseSteps.RunAllAsync(FinishAsync,
+            () => _shutdownCts.Cancel(), () => server?.Stop(), () => server?.Dispose()).ConfigureAwait(false);
 
-        if (_server != null)
+        async ValueTask FinishAsync()
         {
-            _server.Stop();
-            _server.Dispose();
-            _server = null;
+            try { if (_acceptLoopTask != null) await _acceptLoopTask.ConfigureAwait(false); }
+            catch { }
+            finally { _shutdownCts.Dispose(); }
         }
-
-        if (_acceptLoopTask != null)
-        {
-            try
-            {
-                await _acceptLoopTask.ConfigureAwait(false);
-            }
-            catch
-            {
-            }
-        }
-
-        _shutdownCts.Dispose();
     }
 
     private async Task RunAcceptLoopAsync(DebugStudioWebSocketServer server, CancellationToken cancellationToken)
@@ -311,11 +303,12 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
         }
         finally
         {
-            _sessionService.CommandResultReceived -= OnCommandResultReceived;
-            _sessionService.ConnectionStateChanged -= OnConnectionStateChanged;
-            // If cancellation won the send race, the connection callback may already have completed
-            // the correlation task with a disconnect exception nobody awaited.
-            _ = completionSource.Task.Exception;
+            ReleaseSteps.RunAll(
+                () => _sessionService.CommandResultReceived -= OnCommandResultReceived,
+                () => _sessionService.ConnectionStateChanged -= OnConnectionStateChanged,
+                // If cancellation won the send race, the connection callback may already have completed
+                // the correlation task with a disconnect exception nobody awaited.
+                () => _ = completionSource.Task.Exception);
         }
 
         ControlCommandResponseEnvelopeV1 Completed(DebugCommandResultEnvelopeV1 result) => new()

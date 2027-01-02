@@ -96,6 +96,52 @@ internal sealed class TraceRecorder : TraceListener
     }
 }
 
+/// <summary>A process diagnostics (Trace) listener that fails on every message while it is in scope.</summary>
+internal sealed class FailingTraceListener : TraceListener
+{
+    internal int Attempts;
+    internal FailingTraceListener() => Trace.Listeners.Add(this);
+    public override void Write(string? message) => Fail();
+    public override void WriteLine(string? message) => Fail();
+
+    private void Fail()
+    {
+        Interlocked.Increment(ref Attempts);
+        throw new InvalidOperationException("diagnostics failed");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Trace.Listeners.Remove(this);
+        base.Dispose(disposing);
+    }
+}
+
+/// <summary>Stands in for the socket that a listener owns. Releasing it ends the connection and then fails.</summary>
+internal sealed class FailingReleaseSocket(WebSocket inner) : WebSocket
+{
+    internal const string Message = "socket release failed";
+    public override void Dispose()
+    {
+        inner.Dispose();
+        throw new InvalidOperationException(Message);
+    }
+
+    public override WebSocketCloseStatus? CloseStatus => inner.CloseStatus;
+    public override string? CloseStatusDescription => inner.CloseStatusDescription;
+    public override WebSocketState State => inner.State;
+    public override string? SubProtocol => inner.SubProtocol;
+    public override void Abort() => inner.Abort();
+    public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+    public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+}
+
 internal sealed class ObservedSendSocket(WebSocket inner,
     Func<DebugSocketMessageType, CancellationToken, Task> beforeSend, bool forwardFirst = false,
     Action? aborted = null) : WebSocket

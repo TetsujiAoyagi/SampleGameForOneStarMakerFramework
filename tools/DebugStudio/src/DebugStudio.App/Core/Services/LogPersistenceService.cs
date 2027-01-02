@@ -2,6 +2,7 @@
 
 using System;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Core.Models;
 using DebugStudio.Export.Writers;
 using DebugStudio.Core.Services;
@@ -31,7 +32,6 @@ public sealed class LogPersistenceService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         // The writer flushes what was accepted, also when the unsubscription fails.
-        try { _messageRouter.LogReceived -= OnLogReceived; }
-        finally { await _writer.DisposeAsync().ConfigureAwait(false); }
+        await ReleaseSteps.RunAllAsync(() => _writer.DisposeAsync(), () => _messageRouter.LogReceived -= OnLogReceived).ConfigureAwait(false);
     }
 }
