@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C`（完了。発見 C と独立レビューも完了。次は証拠の監査。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
+- status: `証拠の監査`（完了。発見 C・独立レビュー・判定 C も完了。次は Phase D。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
 - implementation head commit: `7f3c8f36ac1d8590f45060a5723faebb091bf279`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
@@ -20,7 +20,7 @@
 - Phase B result の取得案内・状態: 未保存（§6 の run の原記録は、実装した PC の作業 checkout に在るだけ）
 - 判定 C の evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。取得案内は git 管理外の既存の置き場。引渡し先は後続の担当と owner。所見と結論を含むので、証拠の監査には渡さない
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（C' の後半）。blind bundle の取得案内だけを渡す。PR と本書は読ませない。監査の完了後に、判定 C の所見（§7）との突き合わせを進行役が行い、Phase D へ進む。全回帰ゲートは流さない（§5）
+  - 次の Phase・役割: Phase D。harvest、上位計画の状態の更新、本書の削除、最終 head の CI の確認、マージ、後始末。マージの判断は owner が条件つきで済ませている（判定 C が GO、証拠の監査が PASS、未解決の阻害の指摘が無い、最終 head の CI が緑）
   - 対象: implementation base から implementation head まで。判定 C の証拠は全部 implementation head で取った
   - head の保持: implementation head は local の軽量 tag `evidence/buildsystem-standalone-b2/2` で保つ。`/1` は、実装の担当が限定 run の未公開の commit を保つために先に使っていたので、動かしていない
   - 必要な権限: 監査は読み取りと `evidence fetch` だけ。Unity は使わない
@@ -532,7 +532,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 ## 8. Phase C'
 
 - 担当方式: AI
-- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 完了（PASS）
 
 ### 独立レビュー
 
@@ -550,3 +550,23 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 - 独立性: 実装・発見 C と別の系列、新しい session、固定した packet だけを渡した。PR は読ませていない
 - 担当・モデル: OpenAI（Codex CLI、`gpt-5.6-luna`）
 - 発見 C との突き合わせ（進行役）: 発見 C も阻害の指摘は無い。発見 C の未確認事項（消えた描画の設定の asset が「違い」でなく「取れない」になりうる）と上の指摘は同じ場所の別の面で、どちらの場合も黙って続く経路は無い
+
+### 証拠の監査
+
+- 種別と巡: 証拠の監査の 1 巡目（全体）と 2 巡目（前巡の指摘の解消と、bundle の差分）
+- 受け取った決定記録の版: 自分の 1 巡目の指摘への決定だけ（版 1）
+- 入力: 判定 C の証拠を、所見と結論を除いて固定した blind bundle、head の source の写し、凍結した計画（§5.1 を除く）。PR・本書・レビューの所見は渡していない
+- **判定: PASS**（1 巡目は FAIL）
+- 1 巡目の阻害の指摘 1 件（解消）: 限定 run が implementation head で走った原記録が bundle に無い。採用。元の記録は残っていたので、run は取り直さず、checkout の切替と run の前後の HEAD・status、reflog を足して bundle を作り直した（他の payload は同じ bytes）。2 巡目で、限定 run と patch の run が implementation head の差分の無い checkout で行われた事を確かめた
+- 原記録から確かめた範囲: bundle の全 file の hash と size、限定 run の filter・件数・20 class、P1〜P14 の patch と言明・落ちた assert、実機 5 case の step・record・戻す前の差分、止めた run が D-5 の条件を満たす事、§5 の読んで確かめる 2 点
+- 現在の問いを阻害する findings: なし。後続スライスへ移送する findings: なし
+- 監査できなかった範囲: 止めた 2 つの case の終了の時の書き込み（D-5 で GO の条件の外）。test の再実行はしていない
+- 独立性: 実装・発見 C・判定 C と別の系列の新しい session。独立レビューと同じモデルの別 session で、その所見は渡していない
+- 担当・モデル: OpenAI（Codex CLI、`gpt-5.6-luna`）
+
+## 9. Phase D
+
+- C / C' の突合（進行役）: 判定 C は GO、証拠の監査は PASS で、食い違う所見は無い。§7 の「実行の前後で checkout は clean」は、P1 だけ、手元の script が止まって patch が残り、判定の担当が戻してから P2 へ進んだ。P1 の run の対象と差分には影響しない事を、監査が原記録で確かめた
+- 判定 C の担当は、進行役が起こした新しい文脈の subagent である（実装の session とは別）
+- マージ判断: owner（2027-01-02、進行の指示の中で）。判定 C が GO、証拠の監査が PASS、未解決の阻害の指摘が無く、最終 head の CI が緑なら、聞かずにマージする
+- 必要な Evidence の保存: 判定の evidence bundle と blind bundle をローカル固定済み（未昇格）。作り直した版を別の process で取得し、全 file の照合を確かめた。取得案内は git 管理外の既存の置き場
