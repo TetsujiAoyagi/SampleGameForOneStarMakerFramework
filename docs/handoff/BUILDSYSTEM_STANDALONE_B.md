@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `独立レビュー`（発見 C と独立レビューは完了。次は判定 C。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
+- status: `判定 C`（完了。発見 C と独立レビューも完了。次は証拠の監査。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
 - implementation head commit: `7f3c8f36ac1d8590f45060a5723faebb091bf279`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
@@ -15,16 +15,18 @@
 - created: 2027-01-01
 - expires: 2027-02-28 または置換 revision
 - harvest to: Architecture 18（検査つきの計画、環境の記録）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（2 つの checkout の実測）
-- Phase A snapshot / C' blind bundle の取得案内・状態: 未生成
-- Phase B result / evidence bundle の取得案内・状態: 未保存（§6 の run の原記録は、実装した PC の作業 checkout に在るだけ。判定 C は自分の run を取る）
+- Phase A snapshot の取得案内・状態: 未生成（凍結した計画は、下の blind bundle に入れた）
+- C' blind bundle（証拠の監査用）の取得案内・状態: ローカル固定済み（未昇格）。取得案内は git 管理外の既存の置き場。引渡し先は証拠の監査の担当（引渡しは進行役が行う）
+- Phase B result の取得案内・状態: 未保存（§6 の run の原記録は、実装した PC の作業 checkout に在るだけ）
+- 判定 C の evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。取得案内は git 管理外の既存の置き場。引渡し先は後続の担当と owner。所見と結論を含むので、証拠の監査には渡さない
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C。発見 C（§7）と独立レビュー（§8）は済み、未解決の blocker は無い。§5 の限定 run、patch P1〜P14 の run、AC16 の実機を implementation head で 1 回取り、段ごとに GO / NO-GO を書く。結果は §7 に「判定 C」の節を足して書き、commit する
-  - 判定 C の手順の決定（進行役。条件の合否は変えない）: (1) 限定 run と patch の run も、実機と同じ検証用の checkout で行い、この branch の folder には patch を当てない。終わったら checkout を clean に戻す。(2) Unity の run は 1 本ずつ流す。(3) 終了 stall で止めた run の条件は D-5 のとおりで、#431 は develop に入ったので `origin/develop` の `tools/Harness/README.md`「止めた run を証拠に使う条件」を読む。(4) task は `buildsystem-standalone-b2` で開始済み。判定の evidence bundle と、所見・結論を含まない証拠の監査用の blind bundle を別々に `evidence stage` し、取得案内は git 管理外の既存の置き場に置く。(5) 実装の head は local の軽量 tag `evidence/buildsystem-standalone-b2/1` で保つ。(6) push、PR の更新、証拠の監査の起動は進行役が行う
-  - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B。レビューの対象は implementation base から implementation head までの差分
-  - 必要な権限: レビューは読み取りだけ。判定 C は Unity の EditMode の test と Content の build、実機の検証用の checkout 2 つの使用
-  - 実機の driver の使い方: `-XCheckout`・`-YCheckout` に既存の checkout を渡す時、driver は HEAD を動かさない。先に 2 つとも対象の commit へ切り替える
-  - 停止規則: 実装の欠陥は B へ差し戻す。§2 の受け入れ条件・不変条件を変える必要が出たら、Phase A の主担当に返す。目的・利用者の文言を変える時、不変条件を弱める時は owner に返す
-  - 引き渡さないもの: 判定 C へ、実装者の run の合否の読み。証拠の監査の担当へ、レビューの所見
+  - 次の Phase・役割: 証拠の監査（C' の後半）。blind bundle の取得案内だけを渡す。PR と本書は読ませない。監査の完了後に、判定 C の所見（§7）との突き合わせを進行役が行い、Phase D へ進む。全回帰ゲートは流さない（§5）
+  - 対象: implementation base から implementation head まで。判定 C の証拠は全部 implementation head で取った
+  - head の保持: implementation head は local の軽量 tag `evidence/buildsystem-standalone-b2/2` で保つ。`/1` は、実装の担当が限定 run の未公開の commit を保つために先に使っていたので、動かしていない
+  - 必要な権限: 監査は読み取りと `evidence fetch` だけ。Unity は使わない
+  - push、PR の更新、証拠の監査の起動: 進行役が行う（判定 C の担当は行っていない）
+  - 停止規則: 証拠の不足・矛盾は判定 C へ、実装の欠陥は B へ差し戻す。§2 の受け入れ条件・不変条件を変える必要が出たら、Phase A の主担当に返す。目的・利用者の文言を変える時、不変条件を弱める時は owner に返す
+  - 引き渡さないもの: 証拠の監査の担当へ、レビューの所見と判定 C の結論
 
 ### B-1 から引き継ぐ事
 
@@ -447,6 +449,81 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 - 判定 C が読んで確かめる 2 点（§5 の機械検査）は、発見 C でも読んだ。`UnityBuildEnvironment` は `EditorApplication.isCompiling` と `EditorUtility.scriptCompilationFailed` をこの順で渡し、受け側の引数の順と合う。AC15 の 3 file が使う OSM の namespace は、AC15 の一覧の物だけである。判定 C の確認の代わりにはしない
 - 未確認事項: `GUIDToAssetPath` が消えた描画の設定の asset の path を返し続ける間は、その asset の削除が「違い」でなく「手元の環境が取れない」になる、と code から読める。どちらでも止まり、理由に path が出るので、条件には反しない。実行では確かめていない
 - 担当・モデル: Claude（Anthropic）の Windows の session。実装とは別の session で、本書の A1・A2 にも関わっていない。§6 の外部実装レビューの記録は読んだ。実装と同じ系列なので、共通の見落としはありうる
+
+### 判定 C
+
+- 種別: 判定（1 回目）
+- 対象: implementation base `8cb7abd15502f0099a0948ecef20af245e288296`、implementation head `7f3c8f36ac1d8590f45060a5723faebb091bf279`。引き継いだ commit は `ff4e447a18079c8a626b23c71ecc70c201a9cc33`（head との差は本書だけ）。Unity 6000.6.9f1、描画なし。検証用の checkout 2 つを head の detached HEAD にし、run は 1 本ずつ流した
+- **結論: 段 1 は GO、段 2 は GO、スライスは GO。** 現在の問いを阻害する指摘は無い。証拠の監査が揃うまで、スライスの完了とは読まない
+- 実行の理由と費用（flow.md「判定 C が最初の実行を頼む前」）:
+
+  | 実行 | これが無いと未確認のままになる物 | 上限 | 実費 | 実装の担当の分（§6 に記録の在る物）を含む累計 |
+  |---|---|---|---|---|
+  | 限定 run 1 回 | AC3〜AC15 の test の結果（head では誰も取っていない） | 30 分 | 約 13 分 | 約 24 分 |
+  | 実機 5 case の 1 巡 | AC16（S4、I4） | 90 分（owner の承認） | 約 11 分 | 約 46 分 |
+  | patch P1〜P14（14 本） | AC4〜AC10・AC13 の test が、誤った実装で赤になる事 | 1 本 5 分 | 1 本 41〜56 秒、計約 11 分 | 同左 |
+
+- 限定 run（§5 の 20 class）: **483 件、Passed 483、failed 0、skip 0。** step は passed・exit 0、compile error 0。0 件の class は無い。§5 の表に名前の在る test は全て在り、全て Passed。§6 の 475 件との差の 8 件は、その後の修正で `BuildEnvironmentRecordTests` に足された分である（51 → 59）
+
+  | class | 件数 | class | 件数 |
+  |---|---|---|---|
+  | `ContentOverlayCheckedPlanTests` | 24 | `BuildContentUnitsTests` | 12 |
+  | `ContentOverlayAcceptedDifferenceTests` | 9 | `ContentUnitReleaseTests` | 24 |
+  | `BuildEnvironmentRecordTests` | 59 | `SourceClosurePublishTests` | 8 |
+  | `BuildStandalonePathTests` | 1 | `ContentPublishConditionTests` | 64 |
+  | `BuildOutputRootTests` | 106 | `ContentPurposeIndexPublishTests` | 6 |
+  | `ContentOverlayPlannerTests` | 70 | `PlayEntryOverlayTests` | 18 |
+  | `ContentUnitOverlayPlannerTests` | 21 | `BuildStandaloneSharedBaseTests` | 3 |
+  | `ContentOverlayBuildAndReuseTests` | 26 | `BuildStandaloneOutputRouteTests` | 2 |
+  | `BuildContentFullModeTests` | 25 | `PublishedOriginAcquireIntegrationTests` | 1 |
+  | `BuildContentReportTests` | 3 | `OverlayFromLocalEditsIntegrationTests` | 1 |
+
+- 誤った実装の patch: 14 本とも compile error 0 で、名指しの test が期待した assert で赤になった。Unity は 14 本とも自然終了した。実行の前後で checkout は clean で、差分は各 patch の 1 file だけ
+
+  | # | 段 | 名指しの test の結果 | 落ちた所 | 同じ class で他に赤になった test |
+  |---|---|---|---|---|
+  | P1 | 1 | 赤（1/1） | 違いの一覧が空 | 3（package・設定・Unity の版の変更） |
+  | P2 | 1 | 赤（2/2） | 違いの一覧に T が無い | 3（`RenamedRootWithMissingDependency` 2、`ReplacedAssetAtTheSamePath`） |
+  | P3 | 2 | 赤（1/1） | 上書きの root に A・B が無い | 2 |
+  | P4 | 2 | 赤（1/1） | 一致しない集合で計画が返る | 0 |
+  | P5 | 2 | 赤（1/1） | 前回の上書きが返る | 0 |
+  | P6 | 2 | 赤（1/1） | 作り直せない root が出る | 0 |
+  | P7 | 1 | 赤（3/3） | 理由が 0 件 | 0 |
+  | P8 | 2 | 赤（1/1） | 認めた違いが空 | 0 |
+  | P9 | 1 | 赤（4 case のうち `during` の 1） | 成功になる | 1（`…UnavailableAfterBuild_Fails`） |
+  | P10 | 2 | 赤（1/1） | 認めた違いが空 | 0 |
+  | P11 | 1 | 赤（1/1） | 理由が 0 件 | 0 |
+  | P12 | 1 | 赤（2/2） | 違いの一覧に T が無い | 0 |
+  | P13 | 1 | 赤（2/2） | 環境の値が返る | 2（`FullBuild_WhileScriptsAreNotCompiled_HasNoRecord`） |
+  | P14 | 1 | 赤（4 case のうち `always`・`before`・`unavailableBefore` の 3） | `always` は Unity の adapter の呼び出しが 1、他は成功になる | 0 |
+
+  - P9 と P14 は同じ test を名指す。4 つの TestCase のうち、P9 が外す後の照合だけが見つける物は `during`、P14 が外す前の照合だけが見つける物は残りの 3 つで、2 本で 4 つの case の全部が赤になった。P9 で通った 3 case は前の照合で、P14 で通った `during` は後の照合で失敗になる
+  - P8 は 2 つを同時に落とす言明で、test は先に見る「認めた違い」で落ちた。環境の値だけを引き継がない誤りで赤になる事は、この run では示していない
+- 実機（AC16。run は 1 巡、driver は exit 0）: 5 case とも、step は passed・exit 0・total 1・failed 0、`case-end` は `base=ok`、`test-run` は `stepIsCurrent`・`terminationConfirmed` が真。record と戻す前の checkout は、§5 の期待の全部と一致した
+
+  | case | record の値 | 戻す前の checkout | 終了の形 | 保全を確かめた範囲 |
+  |---|---|---|---|---|
+  | provide | 閉包の記録・環境の記録は版 1。種類は 3 つ、組は 134。描画・品質の設定が指す `Assets/` の asset 3 つが、設定の組に全部在る | 3 つとも空 | 自然終了 | 終了の後まで |
+  | no-edit | 理由 0、違い 0、`NotRequired`、build 0 | 3 つとも空 | 自然終了 | 終了の後まで |
+  | edit | 違い 0。編集は T の 1 件、上書きの root は A・B。build 1。もう一度の計画は同じ identity を受け取り、build は 1 のまま | `T.png.meta` だけ。変わった行は patch と同じ。index は空 | **止めた** | 止めた時点まで |
+  | script-only | 認める前: 違いは `Assets/OneStarMaker/Scripts/Runtime` の script の 1 件、計画なし。認めた後: `NotRequired`、上書きの root 0、build 0、認めた違い 1 件 | `AssemblyInfo.cs` だけ。同上 | 自然終了 | 終了の後まで |
+  | delete | 認める前: 違いは T の `MissingAsset` の 1 件、計画なし。認めた後: 上書きの root は A・B、build 1、preflight に認めた違い 1 件 | `T.png` と `.meta` の削除だけ。同上 | **止めた** | 止めた時点まで |
+
+- 終了 stall で止めた run（D-5。`origin/develop` の Harness README「止めた run を証拠に使う条件」を当てた）: 限定 run、実機の edit、delete の 3 つ。どれも XML の root が閉じ、実機はその case の record が全部書けた後、120 秒待っても thread 1 つで CPU 時間だけが増えていた。command line・作成時刻・親の runner を確かめ、自分の run の Unity だけを CIM で止めた。止めた後に runner は終わり、`step.json` が在る。限定 run の summary は `watchExit` 0、`stopConfirmed`・`runnerExitedAfterStop` が真。実機の 2 つは、止めた Unity の親の PID が `test-run` の `pid` と一致する。note は、それぞれの run の folder の `stall-note.json`（bundle に入れた）
+- 受け入れ条件ごとの結果:
+  - 段 1: AC3（既存の test は書き換えておらず、全て Passed。`UncheckedPlan_KeyIsUnchanged`）、AC4（P7・P11・P13）、AC5（P1）、AC6（P2・P12）、AC9 の印、AC11、AC12、AC13（P9・P13・P14）、AC14、AC15・AC16 の認める前まで、が成立
+  - 段 2: AC7（P3・P6）、AC8（P4）、AC9 の認めた違い（P5）、AC10（P8・P10）、AC15・AC16 の認めた後、が成立
+- 読んで確かめた物（§5 の機械検査）: `UnityBuildEnvironment.Capture` は `EditorApplication.isCompiling` と `EditorUtility.scriptCompilationFailed` をこの順で渡し、受け側の引数の順と合う。AC15 の 3 file が使う OSM の namespace は AC15 の一覧の中だけで、完全修飾名での使用も、target の名前の文字列の直書きも無い。その test assembly への内部公開も無い
+- 機械検査（head の checkout）: `contract-audit` 違反 0（path の予算の検査 9 を含む）、`docs-audit` エラー 0（既存の警告 8 件）
+- 判定に使わなかった run: なし。patch を順に流す手元の script が P1 の後に自分の誤りで止まったので、直して P2 から続けた。P1 の run は完了していて、取り直していない
+- 未確認事項（どれも GO の条件に含まれない）:
+  - edit と delete の、Unity の終了の時の書き込み（D-5）
+  - P8 の環境の値の側だけの誤り（上の注記）
+  - 発見 C の未確認事項（消えた描画の設定の asset の path が残る間の答え）は、ここでも実行していない
+- 全回帰: 流していない（§5）
+- 証拠の保存: 判定の evidence bundle と、所見・結論を含まない証拠の監査用の blind bundle を、別々にローカル固定した。状態は §0
+- 終わった後: 検証用の checkout は 2 つとも clean で、head の detached HEAD のまま残した。製品と test の code は変えていない
+- 担当・モデル: Claude（Anthropic）。実装・発見 C・独立レビューに関わっていない担当。発見 C と独立レビューの記録は読んだ
 
 ### 全回帰ゲート
 
