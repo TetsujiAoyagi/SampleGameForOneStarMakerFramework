@@ -8,7 +8,7 @@ using System.Windows.Threading;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.App.Features.Session;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.App.Features.Hierarchy;
@@ -172,7 +172,7 @@ public sealed class ShellCompositionTests
         var first = CreateDescriptor("first", ToolWindowPlacement.Left);
         var second = CreateDescriptor("second", ToolWindowPlacement.Center);
         ToolWindowDescriptorViewModel[] source = [second, first];
-        var shell = new ShellLayoutViewModel(source);
+        var shell = new ShellLayoutViewModel(["first"], source);
 
         source[0] = first;
         Assert.Equal(new[] { second, first }, shell.Inventory);
@@ -180,7 +180,7 @@ public sealed class ShellCompositionTests
         Assert.Same(second, found);
         Assert.False(shell.TryGetWindow("SECOND", out _));
         Assert.False(shell.TryGetWindow("", out _));
-        Assert.Throws<ArgumentException>(() => new ShellLayoutViewModel(first, first));
+        Assert.Throws<ArgumentException>(() => new ShellLayoutViewModel(["first"], first, first));
     }
 
     #region Session Listener UI Tests
@@ -249,11 +249,17 @@ public sealed class ShellCompositionTests
 
     private static ToolWindowDescriptorViewModel CreateDescriptor(string id, ToolWindowPlacement placement)
     {
+        var (kind, group) = placement switch
+        {
+            ToolWindowPlacement.Left => (ToolWindowDockKind.Anchorable, "left-stack"),
+            ToolWindowPlacement.Center => (ToolWindowDockKind.Document, "center-documents"),
+            _ => throw new ArgumentOutOfRangeException(nameof(placement)),
+        };
         var definition = new ToolWindowDefinition(
             id,
             $"Title-{id}",
             $"Description for {id}",
-            placement);
+            placement, kind, group);
         return new ToolWindowDescriptorViewModel(definition, new object());
     }
 

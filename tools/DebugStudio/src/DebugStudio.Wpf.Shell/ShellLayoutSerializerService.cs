@@ -10,7 +10,7 @@ using AvalonDock.Layout;
 using AvalonDock.Layout.Serialization;
 using DebugStudio.Wpf.Foundation.Docking;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 /// <summary>
 /// AvalonDock layout の default 生成・互換性検証・serialize/deserialize を担当する。
@@ -24,7 +24,7 @@ namespace DebugStudio.App.Features.Shell;
 /// 復元時は shell inventory を正本として unknown/stale pane を通さない。
 /// </para>
 /// </summary>
-public sealed class ShellLayoutSerializerService
+internal sealed class ShellLayoutSerializerService
 {
     /// <summary>
     /// 現在の static shell 定義から default layout を再構築する。

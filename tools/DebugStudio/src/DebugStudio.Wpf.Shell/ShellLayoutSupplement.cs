@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using AvalonDock.Layout;
 using DebugStudio.Wpf.Foundation.Docking;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 internal static class ShellLayoutSupplement
 {

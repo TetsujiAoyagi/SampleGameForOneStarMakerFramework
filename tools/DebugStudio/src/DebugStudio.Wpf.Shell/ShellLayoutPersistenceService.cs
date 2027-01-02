@@ -4,21 +4,21 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 /// <summary>
-/// shell layout XML の保存先解決と file I/O を担当する。
+/// 渡された保存先に対する shell layout XML の file I/O を担当する。
 ///
 /// <para>
 /// layout persistence の責務を Window や ViewModel から外し、
-/// 「どこへ保存するか」「読めない時にどう degrade するか」をここへ閉じ込める。
+/// 「読めない時・書けない時にどう degrade するか」をここへ閉じ込める。どこへ保存するかは組み立てる側が決める。
 /// </para>
 /// <para>
 /// ここでは I/O 失敗を上位へ投げ直さず、null / no-op へ正規化する。
 /// 理由は、layout 破損や保存失敗でアプリ本体の起動・終了経路を壊さないため。
 /// </para>
 /// </summary>
-public sealed class ShellLayoutPersistenceService
+internal sealed class ShellLayoutPersistenceService
 {
     public ShellLayoutPersistenceService(string layoutFilePath)
     {
@@ -28,16 +28,6 @@ public sealed class ShellLayoutPersistenceService
     }
 
     public string LayoutFilePath { get; }
-
-    /// <summary>
-    /// user ごとの local app data 配下に保存先を解決する。
-    /// roaming ではなく local を使うのは、machine 固有の画面構成を前提にするため。
-    /// </summary>
-    public static string CreateDefaultLayoutFilePath()
-    {
-        var localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(localAppDataPath, "DebugStudio", "shell-layout.xml");
-    }
 
     /// <summary>
     /// 保存済み layout XML を読む。

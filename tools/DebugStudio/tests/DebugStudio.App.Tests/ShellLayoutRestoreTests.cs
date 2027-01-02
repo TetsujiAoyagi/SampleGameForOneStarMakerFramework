@@ -1,8 +1,9 @@
 using System.IO;
+using System.Windows;
 using System.Text.Json;
 using System.Xml.Linq;
 using AvalonDock.Layout;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.Wpf.Foundation.Docking;
 using static DebugStudio.App.Tests.ToolWindowRegistrationTests;
 
@@ -33,6 +34,7 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
             original = File.ReadAllBytes(supplied);
             File.WriteAllBytes(LayoutPath(reader), original);
         }
+        var sides = AutoHideSides(File.ReadAllText(LayoutPath(reader)));
         await reader.OpenAsync(false);
         await reader.PumpAsync();
         await reader.OnWindowAsync(window =>
@@ -40,6 +42,7 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
             RequireLiveInventory(window);
             var snapshot = ObserveLayout(window.Docking.Layout);
             SaveSnapshot(reader, "candidate-six.json", snapshot);
+            Assert.Equal(sides, AutoHideSides(window.Docking.Layout));
             if (string.IsNullOrWhiteSpace(supplied))
             {
                 Assert.IsType<LayoutDocumentPane>(Content(window, "telemetry").Parent);
@@ -67,8 +70,21 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
     [InlineData("apply")]
     public async Task IncompatibleOrFailedRestoreFallsBackAsAWhole(string defect)
     {
-        // Corrupt a real non-default layout so partial reuse is observable.
-        var xml = await SaveSixAsync(MoveTelemetryToCenter);
+        // Corrupt a real layout that differs from the default in every saved length, a place and a selection,
+        // so that keeping any valid part of it is observable.
+        var xml = await SaveSixAsync(window =>
+        {
+            PaneGroup(window, "session").DockWidth = new GridLength(411);
+            PaneGroup(window, "inspector").DockWidth = new GridLength(287);
+            PaneGroup(window, "commands").DockHeight = new GridLength(333);
+            MoveTelemetryToCenter(window);
+            Content(window, "hierarchy").IsActive = true;
+        });
+        var fresh = await ObserveSixAsync(null);
+        var intact = await ObserveSixAsync(xml);
+        Assert.NotEqual(fresh, intact);
+        foreach (var length in new[] { "411", "287", "333" }) Assert.Contains($"\"{length}\"", intact, StringComparison.Ordinal);
+
         var document = XDocument.Parse(xml);
         var content = document.Descendants().Single(node => (string?)node.Attribute("ContentId") == "inspector");
         switch (defect)
@@ -96,9 +112,26 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
         {
             RequireLiveInventory(window);
             Assert.Same(Content(window, "telemetry").Parent, Content(window, "commands").Parent);
+            var snapshot = ObserveLayout(window.Docking.Layout);
+            SaveSnapshot(reader, "fallback.json", snapshot);
+            Assert.Equal(fresh, snapshot);
             Assert.Equal(original, File.ReadAllBytes(LayoutPath(reader)));
             if (defect == "apply") Assert.Equal(2, attempted);
         });
+
+        static LayoutAnchorablePaneGroup PaneGroup(MainWindow window, string id) =>
+            (LayoutAnchorablePaneGroup)Content(window, id).Parent.Parent;
+
+        async Task<string> ObserveSixAsync(string? input)
+        {
+            await using var harness = new DebugStudioWindowHarness(fixture.Host);
+            if (input != null) WriteInput(harness, input);
+            await harness.OpenAsync(false);
+            await harness.PumpAsync();
+            var observed = "";
+            await harness.OnWindowAsync(window => observed = ObserveLayout(window.Docking.Layout));
+            return observed;
+        }
     }
 
     [Theory]
@@ -143,6 +176,9 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
             }
         });
 
+        // Every window below is compared with this first input. The layout that the candidate saves could
+        // carry the same mistake as the window restored from it.
+        var sides = AutoHideSides(xml);
         string? six = null;
         await using (var comparison = new DebugStudioWindowHarness(fixture.Host))
         {
@@ -153,6 +189,7 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
             {
                 six = ObserveLayout(window.Docking.Layout);
                 SaveSnapshot(comparison, "six-reread.json", six);
+                Assert.Equal(sides, AutoHideSides(window.Docking.Layout));
             });
         }
 
@@ -194,6 +231,7 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
                 Assert.Equal(six, ObserveLayout(window.Docking.Layout, excludeAdditional: true));
                 seven = ObserveLayout(window.Docking.Layout);
                 SaveSnapshot(supplement, "seven-restored.json", seven);
+                Assert.Equal(sides, AutoHideSides(window.Docking.Layout));
                 Assert.Equal(original, File.ReadAllBytes(LayoutPath(supplement)));
             });
             await supplement.CloseAsync();
@@ -210,6 +248,7 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
             RequireLiveInventory(window);
             var snapshot = ObserveLayout(window.Docking.Layout);
             SaveSnapshot(restarted, "seven-restarted.json", snapshot);
+            Assert.Equal(sides, AutoHideSides(window.Docking.Layout));
             Assert.Equal(seven, snapshot);
         });
 
@@ -304,6 +343,23 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
         Assert.Equal(inventory.Count, window.Docking.Layout.Descendents().OfType<LayoutContent>().Count());
         foreach (var item in inventory) Assert.Same(item.ContentViewModel, Content(window, item.Id).Content);
     }
+
+    // The shared observation records only the type of a side, so it cannot tell left from right.
+    private static SortedDictionary<string, string> AutoHideSides(string xml) => new(
+        XDocument.Parse(xml).Root!.Elements()
+            .Where(side => side.Name.LocalName is "LeftSide" or "RightSide" or "TopSide" or "BottomSide")
+            .SelectMany(side => side.Descendants("LayoutAnchorable")
+                .Select(window => ((string)window.Attribute("ContentId")!, side.Name.LocalName)))
+            .ToDictionary(item => item.Item1, item => item.LocalName), StringComparer.Ordinal);
+
+    private static SortedDictionary<string, string> AutoHideSides(LayoutRoot root) => new(
+        new[]
+        {
+            (Side: root.LeftSide, Name: "LeftSide"), (Side: root.RightSide, Name: "RightSide"),
+            (Side: root.TopSide, Name: "TopSide"), (Side: root.BottomSide, Name: "BottomSide"),
+        }.SelectMany(side => side.Side.Descendents().OfType<LayoutAnchorable>()
+            .Select(window => (window.ContentId, side.Name)))
+        .ToDictionary(item => item.ContentId, item => item.Name), StringComparer.Ordinal);
 
     private static string ObserveLayout(LayoutRoot root, bool excludeAdditional = false) =>
         ShellLayoutObservation.Capture(root, excludeAdditional ? "additional" : null);

@@ -67,16 +67,21 @@ jobs:
       # DS-R1 の統合後は 6 本・631 件。DS-R4 第1段階で App.Tests に 65、Cli.Tests に 2 ケースを追加（698 件）。
       # DS-R4 第2段階では固定6枠の検査を登録・復元・起動失敗の検査へ置き換え、App.Tests が 331 から 347 件になった。
       # 取り消した送受信で WebSocket が固まる不具合の修正で App.Tests に 21 ケースを追加（368 件、合計 735 件）。
+      # DS-R4 第3段階で Wpf.Shell.Tests（14 件）を追加し、App.Tests に 6 枠の実表示 6 ケースを追加（374 件、合計 755 件）。
+      #
+      # -m:1: テストプロジェクトを 1 本ずつ流す。App.Tests と Wpf.Shell.Tests はどちらも実際の Window を
+      # 表示するので、同時に流すとフォーカスを奪い合う。
       - name: Restore and test
         env:
-          EXPECTED_TEST_PROJECTS: '6'
-          MIN_EXPECTED_TESTS: '735'
+          EXPECTED_TEST_PROJECTS: '7'
+          MIN_EXPECTED_TESTS: '755'
         run: |
           $resultsDir = Join-Path (Get-Location) 'TestResults'
           New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
 
           dotnet test DebugStudio.sln `
             -c Release `
+            -m:1 `
             --verbosity minimal `
             --blame `
             --blame-hang-timeout 120s `
