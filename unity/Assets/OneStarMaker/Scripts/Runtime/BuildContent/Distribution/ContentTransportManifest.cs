@@ -30,7 +30,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // install と再検証はこの欄を見ない（版を上げても古い runtime が install できるように、型の検査も足さない）。
         public ContentSourceClosure sourceClosure = new();
         // 任意。build の時の project の条件（script・package・設定）の記録で、共有版に上書きを重ねる Editor の検査つきの計画だけが読む。
-        // sourceClosure と同じく、記録を持たない publish も version 0 の空の欄を書き、install と再検証はこの欄を見ない。
+        // 記録を持たない publish は欄ごと省く（publisher が JSON の末尾から外すので、この欄は最後に置く）。install と再検証はこの欄を見ない。
         // Unity の版は上の unityVersion と比べるので、ここには持たない。
         public ContentBuildEnvironment environment = new();
     }

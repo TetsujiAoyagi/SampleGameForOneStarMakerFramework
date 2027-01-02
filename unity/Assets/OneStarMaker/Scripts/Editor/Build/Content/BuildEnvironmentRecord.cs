@@ -157,15 +157,21 @@ namespace OneStarMaker.Editor.Build.Content
             foreach (var pair in packages)
             {
                 if (!(pair.Value is Dictionary<string, object?> fields)) throw new InvalidDataException(PackageLock + " has a malformed entry: " + pair.Key);
+                if (string.IsNullOrWhiteSpace(pair.Key)) throw new InvalidDataException(PackageLock + " has a package without a name.");
                 string Field(string name) => fields.TryGetValue(name, out var x) && x is string text ? text : "";
-                var source = Field("source");
-                var version = Field("version");
+                // 何を使うかを言えない package を空の値で記録すると、手元の環境が分からないまま「違い」として認められてしまう。
+                string Required(string name) => string.IsNullOrWhiteSpace(Field(name))
+                    ? throw new InvalidDataException(PackageLock + " has no " + name + " for " + pair.Key + ".") : Field(name);
+                var source = Required("source");
+                var version = Required("version");
                 // 中身を project か PC の file で持つ package は、中身を hash する（lock file の版は置き場の path で、中身の変更を表さない）。
                 var identity = source switch
                 {
                     "embedded" => HashFolder(LocalPath(projectRoot, version)),
                     "local" => HashFolder(LocalPath(projectRoot, version)),
                     "local-tarball" => HashBytes(File.ReadAllBytes(LocalPath(projectRoot, version))),
+                    // git の版は URL で、解決した commit は hash だけが持つ。
+                    "git" => Lines(new[] { version, Field("url"), Required("hash") }),
                     _ => Lines(new[] { version, Field("url"), Field("hash") }),
                 };
                 groups.Add((PackageKind, pair.Key, ContentSourceHashes.Sha256Text(Lines(new[] { source, identity }))));

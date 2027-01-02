@@ -211,7 +211,10 @@ namespace OneStarMaker.Editor.Build.Content
 
         private static byte[] Write(string path, ContentTransportManifest manifest)
         {
-            File.WriteAllText(path, JsonUtility.ToJson(manifest, true), new UTF8Encoding(false));
+            var json = JsonUtility.ToJson(manifest, true);
+            // 環境の記録が無い時は、末尾の欄ごと省く。空の欄の分だけ大きくなって、今まで上限に収まっていた閉包の記録を落とさないため。
+            if (manifest.environment.version == 0) json = json.Substring(0, json.LastIndexOf(",\n    \"environment\": {", StringComparison.Ordinal)) + "\n}";
+            File.WriteAllText(path, json, new UTF8Encoding(false));
             return File.ReadAllBytes(path);
         }
 

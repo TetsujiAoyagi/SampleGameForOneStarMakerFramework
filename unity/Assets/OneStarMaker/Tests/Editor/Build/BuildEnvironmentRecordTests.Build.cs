@@ -230,6 +230,52 @@ namespace OneStarMaker.Tests.Editor.Build
             new BuildRepresentationSelection(new[] { "Full" }, BuildRepresentationMode.First),
             new Dictionary<string, string> { ["padding"] = new string('x', padding) });
 
+        // 環境の欄が無かった時の manifest の形。欄は末尾に在る。
+        private static string WithoutEnvironment(ContentTransportManifest manifest)
+        {
+            var json = JsonUtility.ToJson(manifest, true).Replace("\r\n", "\n");
+            return Regex.Replace(json, ",\n    \"environment\": \\{.*\\z", "\n}", RegexOptions.Singleline);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ManifestAtLimitWithoutEnvironment_KeepsClosure(bool captured)
+        {
+            Func<BuildEnvironmentCapture>? environment = captured ? _tree.Capture : null;
+            var probe = Publish(FullBuild(environment, Padded(1)), "probe");
+            var size = new UTF8Encoding(false).GetByteCount(WithoutEnvironment(probe));
+
+            var result = FullBuild(environment, Padded(ContentManifestValidation.MaxManifestBytes + 1 - size));
+            if (captured) LogAssert.Expect(LogType.Warning, new Regex("build environment record exceeds the manifest limit"));
+            var manifest = Publish(result);
+            var written = File.ReadAllText(Path.Combine(_published, "p", "transport.json"));
+            Assert.That(new UTF8Encoding(false).GetByteCount(written), Is.EqualTo(ContentManifestValidation.MaxManifestBytes), "欄の無い形で上限ちょうど");
+            Assert.That(written, Is.EqualTo(WithoutEnvironment(manifest)));
+            Assert.That(manifest.sourceClosure.version, Is.EqualTo(1));
+        }
+
+        [TestCase("\"com.x\": { \"source\": \"registry\" }")]
+        [TestCase("\"com.x\": { \"source\": \"registry\", \"version\": 1 }")]
+        [TestCase("\"com.x\": { \"version\": \"1.0.0\" }")]
+        [TestCase("\"com.x\": { \"source\": \"git\", \"version\": \"https://example.invalid/x.git\" }")]
+        [TestCase("\" \": { \"source\": \"registry\", \"version\": \"1.0.0\" }")]
+        public void MalformedPackage_IsUnavailableAndPublishesWithoutRecord(string package)
+        {
+            _tree.WriteLock(package);
+            Assert.That(_tree.Capture().Value, Is.Null);
+            AssertBuildsWithoutRecord(_tree.Capture, BuildEnvironmentTree.Lock);
+        }
+
+        [Test]
+        public void MalformedPackage_BlocksCheckedPlan()
+        {
+            using var scenario = new CheckedPlanScenario();
+            scenario.Tree.WriteLock("\"com.x\": { \"source\": \"registry\" }");
+            var check = scenario.Check();
+            Assert.That(check.Blockers.Single(), Does.Contain(BuildEnvironmentTree.Lock));
+            Assert.That(check.Plan, Is.Null);
+        }
+
         // 記録なし・閉包だけ・両方、の 3 つの大きさの間に上限（4 MiB）が来るよう、宣言の値で埋める。
         [TestCase(true)]
         [TestCase(false)]

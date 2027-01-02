@@ -522,11 +522,11 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   見分けられないので、取得していないだけなら認めずに取得する。
 - **環境の違いを認めた時:** 上書きに入る root は、違いが無い時と同じである。上書きに入らない root には、手元の script・package・設定は反映されない。
 - **環境の記録:** `Full` で 1 つの directory の build が、Unity の build の前後で project の file から組の hash を取り、同じだった時だけ
-  outcome に書く。publish はそれを manifest の任意の欄 `environment`（版 1。版 0 は記録なし）へ写す。組は、`Assets/` の script（shader の include と
+  outcome に書く。publish はそれを manifest の任意の欄 `environment`（版 1。記録が無い時は欄ごと省く）へ写す。組は、`Assets/` の script（shader の include と
   `.meta` を含む。最寄りの asmdef・asmref の folder ごと）、解決した package ごとと `Packages/manifest.json`、`ProjectSettings/` の file ごと
   （`ProjectVersion.txt` を除く）、`GraphicsSettings.asset`・`QualitySettings.asset` が指す `Assets/` の asset ごと（閉包の全体）である。
   text の file は改行を LF に揃えて比べる。残すのは名前と hash だけで、local package の絶対 path は残さない。
-- **記録が書かれない時:** compile の途中か失敗、読めない file、text でない描画・品質の設定、build の間の変化、別の Unity の版での publish、manifest の
+- **記録が書かれない時:** compile の途中か失敗、読めない file、名前・source・版（git は commit の hash）の無い package、text でない描画・品質の設定、build の間の変化、別の Unity の版での publish、manifest の
   上限（閉包の記録より先に落とす）。build と publish は成功し、publish が理由を警告に出す。その共有版への検査つきの計画は `Blockers` で止まる。
 - **上書きの build:** 検査つきの計画の build は、Unity を呼ぶ前と後に環境を計画の時の値と比べ、違うか取れなければ
   `BuildContentIssueCode.EnvironmentChangedDuringBuild` で失敗する。
