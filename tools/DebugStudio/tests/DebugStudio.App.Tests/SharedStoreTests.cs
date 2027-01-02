@@ -27,7 +27,7 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
                 else nextListener.TrySetResult();
             },
         }));
-        using var old = await window.AttachAsync(false, "old");
+        using var old = await AttachNamedAsync(window, "old", window.Listening.Task);
         await window.PumpAsync();
         using var display = new TestPause();
         var paused = window.OnUiAsync(_ => display.Hold());
@@ -36,7 +36,7 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
         {
             await SendPairAsync(window, old, "old", 1);
             await old.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "reconnect", CancellationToken.None);
-            using var current = await window.AttachAsync(false, "current", nextListener.Task);
+            using var current = await AttachNamedAsync(window, "current", nextListener.Task);
             await SendPairAsync(window, current, "current", 2);
             await SendSampleAsync(current, "late-sample", "old", 3);
             var received = Signal();
@@ -68,8 +68,7 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
             await window.PumpAsync();
             await window.OnUiAsync(vm =>
             {
-                // 接続先の名前にも同じ値が入るので、部分一致では Session 欄が古いままでも通る。
-                Assert.Equal("Unity: current / Session: current", vm.Session.SessionIdentityText);
+                Assert.Equal("Unity: current-unity / Session: current", vm.Session.SessionIdentityText);
                 Assert.Equal(new[] { "old-log", "current-log" }, vm.LogViewer.VisibleLogs.Select(x => x.Message));
                 Assert.Collection(vm.Telemetry.RecentTelemetry,
                     row => Assert.Contains("late-sample", row), row => Assert.Contains("current-sample", row));
@@ -101,6 +100,39 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
                 row => CheckSample(row, "late-sample", "old"));
         }
         finally { display.Release(); }
+    }
+
+    /// <summary>接続先の名前と SessionId に別の値を送り、表示の取り違えを見分けられるようにする。</summary>
+    private static async Task<WebSocket> AttachNamedAsync(DebugStudioWindowHarness window, string id, Task listening)
+    {
+        var socket = await window.AttachAsync(false, sessionId: null, listening);
+        var welcomed = Signal();
+        void OnWelcome(CapabilityHandshakeWelcomeEnvelopeV1 message)
+        {
+            if (message.SessionId == id) welcomed.TrySetResult();
+        }
+        window.Session.CapabilityWelcomeReceived += OnWelcome;
+        try
+        {
+            var hello = await ReceiveAsync(socket);
+            Assert.Equal(DebugSocketMessageType.CapabilityHello, (DebugSocketMessageType)hello.MessageType);
+            await SendAsync(socket, DebugSocketMessageType.CapabilityWelcome, new CapabilityHandshakeWelcomeEnvelopeV1
+            {
+                SessionId = id, ServerName = id + "-unity", SelectedSchemaVersion = 1,
+                BuildVersion = id + "-build", Platform = id + "-platform", DeviceModel = id + "-device",
+                OsVersion = id + "-os", EngineVersion = id + "-engine",
+                NegotiatedCapabilities = DebugStudioCapability.DebugCommand | DebugStudioCapability.CommandResult |
+                    DebugStudioCapability.InspectorQuery | DebugStudioCapability.InspectorDetail,
+            });
+            await welcomed.Task.WaitAsync(Limit);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+        finally { window.Session.CapabilityWelcomeReceived -= OnWelcome; }
     }
 
     private static async Task SendPairAsync(DebugStudioWindowHarness window, WebSocket socket, string id, int time)

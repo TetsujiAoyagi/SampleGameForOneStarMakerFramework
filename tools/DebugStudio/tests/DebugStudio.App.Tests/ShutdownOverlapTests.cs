@@ -731,23 +731,27 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     {
         await using var window = new DebugStudioWindowHarness(fixture.Host) { HoldReleases = true };
         using var trace = new TraceRecorder();
-        var displays = new ConcurrentQueue<string>();
+        var registered = new List<string>();
         await window.OpenAsync(true, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
             registrations: all => all.Select(registration => registration with
             {
                 Create = () =>
                 {
                     var display = registration.Create();
-                    // Before the release itself, so that a release that fails is counted too.
-                    return display with { Release = () => { displays.Enqueue(registration.Definition.Id); display.Release(); } };
+                    registered.Add(DisplayRelease(display.ViewModel, reset: false));
+                    if (display.Reset != null) registered.Add(DisplayRelease(display.ViewModel, reset: true));
+                    return display;
                 },
             }).ToArray()));
+        // Six windows. The session resets its own display, so the other five each add a subscription to release.
+        Assert.Equal(11, registered.Count);
         using var unity = await window.AttachAsync(manual: false);
         using var cli = await window.ConnectServedCliAsync();
         await LogAsync(unity, "before-failure");
         await TelemetryAsync(unity, "before-failure");
         await ObserveLogAsync(window, unity, "last-log");
         await window.PumpAsync();
+        Assert.Equal(6, window.ResetSubscribers().Length);
         var releases = window.RecordReleases();
 
         var commands = window.ViewModel.Commands;
@@ -765,8 +769,14 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             await window.CloseAsync();
             await window.SessionReleaseStarted.WaitAsync(Limit);
             Assert.False(window.Closed.IsCompleted);
+            Assert.Empty(window.ResetSubscribers());
             window.ReleaseHeldCleanup();
             await window.Closed.WaitAsync(Limit);
+
+            // Auto-listen and the shutdown each ask the transport to disconnect. The session releases it afterwards.
+            string[] owners = ["cli", "auto-listen", "log", "telemetry", "session", "shared",
+                "transport disconnect", "transport disconnect", "transport"];
+            Assert.Equal(registered.Concat(owners).Order(), releases.Order());
 
             var failure = Assert.Single(trace.Lines, line => line.StartsWith("Stopping tool window display failed", StringComparison.Ordinal));
             Assert.Contains(nameof(NullReferenceException), failure);
@@ -776,10 +786,6 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             Assert.Contains("CommandWindowViewModel on CommandStore.Changed", window.UnreleasedAtClosed!);
             Assert.All(window.UnreleasedAtClosed!, item => Assert.StartsWith("CommandWindowViewModel on ", item));
 
-            Assert.Equal(new[] { "commands", "hierarchy", "inspector", "logviewer", "session", "telemetry" }, displays.Order());
-            Assert.Equal(new[] { "auto-listen", "cli", "log", "telemetry" }, releases.Order());
-            Assert.Equal(1, window.SessionReleases);
-            Assert.Equal(1, window.SharedReleases);
             Assert.Equal(1, window.WriterCompletions);
             var drawn = new ConcurrentQueue<string>();
             PostToEveryDisplay(window.ViewModel, drawn);

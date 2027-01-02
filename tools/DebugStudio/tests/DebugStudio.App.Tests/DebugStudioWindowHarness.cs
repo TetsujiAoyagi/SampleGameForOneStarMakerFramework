@@ -9,6 +9,7 @@ using System.Text.Json;
 using DebugStudio.App.Core.Composition;
 using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
+using DebugStudio.Wpf.Foundation.Mvvm;
 using DebugStudio.Wpf.Shell;
 using System.Windows.Threading;
 using DebugStudio.Client;
@@ -378,16 +379,34 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     }
 
     /// <summary>
-    /// Records each attempt to release the CLI, auto-listen and the two writers, and passes it on. Call it with auto-listen
-    /// on, after the window opened and before it closes. SessionReleases and SharedReleases count the other two owners.
+    /// Records each attempt of every release that the shutdown tries on its own, by name, and passes it on.
+    /// Call it with auto-listen on, after the window opened and before it closes.
     /// </summary>
     internal ConcurrentQueue<string> RecordReleases()
     {
         var attempts = new ConcurrentQueue<string>();
-        _shutdown!.Cli = Count("cli", _shutdown.Cli);
+        var displays = (List<Action>)Member(_shutdown!.StopDisplay!.Target!, "_release")!;
+        for (var index = 0; index < displays.Count; index++)
+        {
+            var item = displays[index];
+            // Only the composition itself wraps an event. The other items are the release of the registration as it is.
+            var name = DisplayRelease(ViewModelOf(item)!,
+                reset: item.Method.DeclaringType!.DeclaringType == typeof(ToolWindowComposition));
+            displays[index] = () => { attempts.Enqueue(name); item(); };
+        }
+        _shutdown.Cli = Count("cli", _shutdown.Cli);
         _shutdown.AutoListen = Count("auto-listen", _shutdown.AutoListen);
         _shutdown.Log = Count("log", _shutdown.Log);
         _shutdown.Telemetry = Count("telemetry", _shutdown.Telemetry);
+        _shutdown.SessionLifetime = Count("session", _shutdown.SessionLifetime);
+        _shutdown.SharedLifetime = Count("shared", _shutdown.SharedLifetime);
+
+        // The shutdown stops the connection through the session itself, which has no owner to replace.
+        var transport = FieldOf(Session, "_session");
+        var counted = DispatchProxy.Create<ISessionTransport, CountedTransport>();
+        ((CountedTransport)counted).Inner = (ISessionTransport)transport.GetValue(Session)!;
+        ((CountedTransport)counted).Attempted = attempts.Enqueue;
+        transport.SetValue(Session, counted);
         return attempts;
 
         CountedRelease Count(string name, IAsyncDisposable? owner)
@@ -396,6 +415,20 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             return new CountedRelease(owner, () => attempts.Enqueue(name));
         }
     }
+
+    internal static string DisplayRelease(object viewModel, bool reset) =>
+        $"{viewModel.GetType().Name} {(reset ? "reset subscription" : "display")}";
+
+    /// <summary>Who still redraws on a reset. The session's own release clears the event, so hold that release to read it.</summary>
+    internal string[] ResetSubscribers() => ((Delegate?)Member(Session, "DisplayResetting"))?.GetInvocationList()
+        .Select(handler => DisplayRelease(ViewModelOf(handler)!, reset: true)).ToArray() ?? [];
+
+    /// <summary>The view model behind a delegate, which may hold it directly or in the closures it was built from.</summary>
+    private static object? ViewModelOf(Delegate item) => item.Target is ObservableObject viewModel ? viewModel
+        : item.Target?.GetType().GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(field => field.GetValue(item.Target))
+            .Select(value => value as ObservableObject ?? (value is Delegate inner ? ViewModelOf(inner) : null))
+            .FirstOrDefault(found => found != null);
 
     private sealed class CountedRelease(IAsyncDisposable inner, Action attempted) : IAsyncDisposable
     {
@@ -408,6 +441,18 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         }
     }
 
+    private class CountedTransport : DispatchProxy
+    {
+        internal ISessionTransport Inner = null!;
+        internal Action<string> Attempted = null!;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name == nameof(ISessionTransport.DisconnectAsync)) Attempted("transport disconnect");
+            if (method.Name == nameof(IAsyncDisposable.DisposeAsync)) Attempted("transport");
+            return method.Invoke(Inner, BindingFlags.DoNotWrapExceptions, null, args, null);
+        }
+    }
     internal static FieldInfo FieldOf(object owner, string name) =>
         owner.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance) ??
         throw new MissingFieldException(owner.GetType().Name, name);
