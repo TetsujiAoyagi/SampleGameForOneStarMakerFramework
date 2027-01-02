@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 4。C2-1 のマージの後の code と突き合わせ済み。owner の凍結を待つ）
+- status: `A`（revision 4 で凍結済み。Phase B は未着手）
 - branch: `claude/buildsystem-standalone-c2-2`（計画の改訂と実装）。revision 2 までの計画は [PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) でマージした
 - implementation base commit: `fedcb7a663eafbcb50225b6cfd3982f8a2ec33a6`（C2-1 のマージ）。revision 2 までは `2927a88ada5c26f182d0a8eb0eded1eca84d8683` で読み、revision 3 でこの base と突き合わせた
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結。凍結の時に、§5 の 15 分以上の実行（限定 run 計 80 分、実機 計 90 分）の承認も得る
+- A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 4（`c2c8e2173ce7cf1383b34e6e11f23174db49ec96`）。根拠: 主担当の会話で、外部の計画レビューの指摘が全て閉じた事と、下の 2 つの費用を示した問いに「凍結と実行承認っす」。revision 4 の差分（必須テストの合格条件を厳しくした）を読んだ外部の所見は無い事も、先に伝えた。15 分以上の実行の承認は §5 のとおり: 限定 run（実装 1 回・判定 1 回、各上限 40 分、計 80 分）と、実機の 3 case（動作確認 1 巡・判定 1 巡、各上限 45 分、計 90 分）。これを超える実行は含まない
 - risk: `high`（公開 API を足し、実際の Play で登録と解除を行う）
 - owner: root（依頼者）
 - created: 2027-01-02
@@ -18,7 +18,8 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。前半の C2-1 は完了（[PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438)）し、HANDOFF は削除した。本書が C2-1 の節を指す所は [C2-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/a51410a63bbe1dcadd582fd9f3b5fab7175e5a18/docs/handoff/BUILDSYSTEM_STANDALONE_C2_1.md) を読む
 - 引継ぎ票:
-  - 次の Phase・役割: owner の凍結。その後は Phase B の実装の担当。
+  - 次の Phase・役割: Phase B の実装の担当。§4 の順に実装し、§5 の動作確認までを終えて、[PR #440](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/440) へ push し、§6 に結果を書いて止まる（レビューと判定は別の担当）。
+  - 始め方: 上の branch に切り替え、`.agents/skills/osm-workflow/SKILL.md` と `.agents/skills/osm-unity-editor/SKILL.md` を読み、PR の timeline に新しい指摘が無い事を見てから始める。
   - 読む範囲: 本書の全体と、C2-1 の §2・§3。
   - 必要な権限: 実装で Unity の EditMode test と、検証用の checkout 2 つの実機の case を流す。
   - 停止規則: 差し戻しは上限 3 巡。
