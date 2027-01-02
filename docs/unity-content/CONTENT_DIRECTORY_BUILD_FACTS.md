@@ -371,6 +371,22 @@ S5-e（[PR #401](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFrame
 - **対照:** 残りの 6 回は、同じ scenario の停止で、crash しなかった。うち 3 回は、crash した run と同じ commit と同じ Content である。
 - **読み（言える範囲）:** 統合の終わりを待つ所の crash は、Play に入った直後の reload だけの物ではない。原因と、起きる条件は調べていない。停止の時に load や統合が残っていたかは記録していない。7 回は頻度の測定ではない。
 
+### 読み込みが終わらないうちの登録の解除と Play の終わり（Editor、6000.6.9f1）
+
+Play の中で `ContentLoadManager.UnregisterContentDirectory` を、同じ directory からの読み込みが終わらないうちに呼んだ観測（2027-01-02、[PR #440](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/440)、Unity 6000.6.9f1、Mono、`run-tests.ps1` の batch（`-nographics`）、Enter Play Mode は Domain Reload 無効、1 台の PC）。共有版は material 3 つ・texture 1 つと、空の GameObject 1 つの Scene 1 つ。読み込みを始めた直後（同じ frame）に、BuildSystem の Play 停止の口から解除した。
+
+- **Scene（`SceneManager.LoadSceneAsync` の additive）が終わっていない時:** 3 回中 3 回、解除の呼び出しの中で Editor が native で crash した（終了コード `0xC0000005`）。native の stack は `UnregisterContentDirectory` → `ContentDirectory::UnloadAll` → `ContentLoadFrontend::WaitForAllOperations` → `ContentLoadFrontend::ContentSceneFile_IntegrateAtEndOfFrame`。内訳は、上書きと 2 層で登録し object の読み込みも残した PlayerLoop の中の呼び出し 1 回、共有版 1 層で Scene だけを残した PlayerLoop の中の呼び出し 1 回、同じ条件で Editor の update からの呼び出し 1 回。
+- **object（`Loadable.LoadAsync`）だけが終わっていない時（1 回）:** 解除は成功し、登録の一覧は 0 件になった。その後に Unity が Error `ObjectLoadOperation<UnityEngine.Object> { … } cannot be loaded. The asset might not exist in the build or it has already been released.` を出した。
+- **Scene の読み込みを残して Play を抜けた時（登録は解除しない）:** 読み込みを始めた frame で `EditorApplication.ExitPlaymode()` を呼ぶと、3 回中 3 回、Editor が native で crash した。登録の解除は呼んでいない。native の stack は `PlayerLoopController::ExitPlayMode` → `ResetPlayerInEditor` → ContentLoad の `waitForLoadingToCompleteRegistrator` → `WaitForAllOperations` → `ContentSceneFile_IntegrateAtEndOfFrame` で、上の節の停止の crash と同じ経路である。`ExitingPlayMode` の event は crash の前に届き、`Application.quitting` と `EnteredEditMode` は届かなかった。
+- **object の読み込みを残して Play を抜けた時（1 回）:** `ExitingPlayMode` で読み込みを始めて抜けると、読み込みは成功で終わり、抜けた後の解除も、次の Play の登録と読み込みも、Error なしに通った。
+- **object の読み込みを始めた frame で Play を抜けた時（取消なし・取消済みの各 2 回中 2 回、1 つの process の中）:** 抜けた後、読み込みは終わっていて（取消済みの物は、native の終わりの後に回収されて）、BuildSystem の中核が数える終わっていない処理は 0 だった。抜けた後の解除で登録の一覧は 0 件になり、Error は無く、次の Play の登録と読み込みも通った。
+- **抜け始めた後に始めた Scene の読み込み（`ExitingPlayMode`・`Application.quitting` の中。各 1 回）:** 読み込みは失敗で終わり、crash しなかった。残った読み込みの代わりの証拠にはならない。
+- **終わりを待ってから解除した時（1 回）:** Play の中で、Scene と object の読み込みが残る所で `ContentPlaySession.CloseAsync` を待つと、3 frame 後に解除まで終わり、Error は無く、次の Play も通った。
+- **抜けるのを取り消して待った時（2 回中 2 回）:** Scene の読み込みが残る所で Play を抜け始め、`ExitingPlayMode` の中で `EditorApplication.isPlaying = true` にすると、Play は続いた（`ExitingEditMode` の event がもう 1 度届いた）。`CloseAsync` を待ってから `ExitPlaymode()` を呼び直すと、crash も Error も無く抜け、次の Play も通った。
+- **Scene の unload を残した時（各 3 回中 3 回）:** 載せ終えた Scene の `SceneManager.UnloadSceneAsync` を始めた frame で、(1) 登録を解除すると、unload は解除の呼び出しの中で成功で終わり、登録の一覧は 0 件になった。(2) 解除せずに `EditorApplication.ExitPlaymode()` を呼ぶと、unload は `ExitingPlayMode` の時は途中で、`EnteredEditMode` の時には成功で終わっていて、その後の解除も通った。どちらも crash も Error も無く、次の Play の登録と読み込みも通った。
+- **読み（言える範囲）:** Play の終わりの crash は、Scene の読み込みが残っている事だけで起き、登録を解除するかどうかに依らない。上の節の停止の crash と経路は同じだが、その時に読み込みが残っていたかは今も分からない。
+- **測っていないもの:** 読み込みを始めてから何 frame かたった後、窓のある Editor の停止ボタン、Player の終了、大きい Scene（待つ時間）、AssetManagement との併用、`ExitingPlayMode` を受ける他の code が取り消しをどう扱うか。
+
 ## 同じ revision の単位を load の後に足す（Editor、6000.6.9f1）
 
 同じ source の状態から root の集合を変えて別々に build した directory（以下、単位）を、最初の単位の Scene と asset を load して保持した後に足した（2026-12-03、S4-4b-0、PR #236、Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効、`run-tests.ps1` の batch（`-nographics`）、1 台の PC）。全ての単位を同じ `Library` で build し、製品の登録の口と検証は通さず、製品の `UnityContentDirectoryBackend` と Unity の公開 API（`ContentLoadManager`）で登録・load・解除した。
