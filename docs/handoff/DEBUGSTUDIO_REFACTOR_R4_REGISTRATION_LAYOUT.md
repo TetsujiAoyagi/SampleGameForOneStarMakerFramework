@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: 発見 C・独立レビュー・外部実装レビューが2巡目で収束。判定 C 待ち。Phase A は revision 4 凍結済み
+- status: レビューは2巡目で収束。判定 C 1回目は NO-GO（既存の CLI 試験の停止で全件 run が完走せず、AC の直接証拠が揃わない）。停止の原因を調査中。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
 - implementation head commit: `a80e23cabaeb4817682a2cf755a047761d6d1522`
@@ -16,7 +16,7 @@
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
 - Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
 - Workflow task `ds-r4-2`: 対応済み Windows の既存 store で進行役が開始済み。
-- 引継ぎ票: 次は判定 C。B・発見 C・独立レビュー・動作確認に関与していない新しい担当が、implementation head の clean checkout と新規の出力先で §5 の手順を1回通す。固定 base の原本と採り直した対照、同じ head の製品 exe の動作確認の記録は、進行役が同じ Windows ユーザーの Git 外に保全し、起動指示で場所を渡す。判定の後、所見を除いた blind bundle だけで、別の新しい担当が証拠の監査を行う。監査が終わるまで、判定の結論を PR に書かない。
+- 引継ぎ票: 次は停止の原因調査。`CliControlPlaneRoundtripTests.AttemptCancellationReportsDisconnectWhileSending` の `inspect: true, ending: "stop"` の行が進まなくなる原因を、製品か試験かを含めて一次証拠で特定する。結果に応じて、B の修正、Phase A の再開、owner の判断のどれで扱うかを進行役が決める。原因を示さずに、通るまで判定 C を流し直さない。head が変わったら修正差分のレビューを済ませてから、別の新しい出力先で判定 C を取り直す。製品の起動・終了に届く修正なら動作確認も取り直す。
 
 ## 1. 目的と入力
 
@@ -305,7 +305,7 @@
 - 発見 C 1巡目: 対象 `ca5c9c6d32061fe02699ddb41112f60521505051`、担当は Claude（Opus 5.6）の新しいセッション。阻害4件（AC4 が2件、AC5、AC1。すべて観測の不足）を B へ戻した。製品コードの阻害なし。非阻害は、reset の結線・Telemetry writer・未使用 property・構造トリガーの記録を差し戻し 2 巡目で反映し、残り（左右や複数グループの補完、選択・active の復元の保険、auto-hide の側の記録）は後続入力とした。
 - 発見 C 2巡目（修正差分）: 対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`、同じ担当。1巡目の阻害4件と反映した非阻害の解消を確認し、新しい阻害なし。§6 の変異は commit 前の版での結果なので、主な変異を commit した版で流し直し、すべて検出した。後続入力は1件: Source を持たない入れ子の辞書を含む file へ2経路で届くと、同じ内容でも競合として起動を拒否する（製品の登録辞書に入れ子は無い）。
 - 外部実装レビュー: 1巡目（対象 `ca5c9c6d32061fe02699ddb41112f60521505051`）の3件を差し戻し 2 巡目で直した。2巡目（2027-01-02T02:26Z、対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`）は [3件の解消を確認し、新しい指摘なし](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#pullrequestreview-6587533967)。静的レビューで、Windows の実行と証拠の監査は含まない。
-- 判定 C: 未実施
+- 判定 C 1回目: **NO-GO**。対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`、担当は Claude（Opus 5.6）の新しいセッション、2027-01-02T02:32Z。App.Tests 全件を1 testhost で1回流し、終了コード1。列挙347件のうち228件が成功した所で `AttemptCancellationReportsDisconnectWhileSending(inspect: true, ending: "stop")` が2分進まず、監視が打ち切った。残る119件は未実行で、名指しテストには1件も達していない。失敗した assertion はなく、製品が AC を破った観測もない。§5 の終了ハングの受理条件（全件 Passed の後）には当たらない。流し直していない。AC5 のうち製品プロセスの終了だけは、同じ head の動作確認の記録で条件を満たす。
 
 ## 8. Phase C'
 
