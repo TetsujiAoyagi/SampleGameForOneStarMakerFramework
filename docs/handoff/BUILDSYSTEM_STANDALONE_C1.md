@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `B`（実装は完了。計画は revision 3 で凍結済み。次は動作確認）
+- status: `B`（差し戻し。動作確認で期待と違う観測が 2 つ在った。§6 の「動作確認」。計画は revision 3 で凍結済み）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: `61dfbb5386ebc102bd94888ee99ad2f074dcf23a`
@@ -18,9 +18,10 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の実装を担当していない担当）。implementation head で、§5 の検証経路の実 Editor・実 Player・`BuildContentDirectoryIntegrationTests` を 1 回ずつ流し、生の観測を §6 の「動作確認」に書く。合否は書かない。終わったら発見 C と独立レビューへ渡す。
-  - 必要な権限: 検証用の checkout、Unity の EditMode の test。§5 の 15 分以上の実行は 2027-01-02 に owner が承認済みで、改めて聞く事は無い。window が開くので、始める前に時間帯だけ owner に伝える。
-  - 停止規則: 実 Player が 50 分に達したら止めて報告する。期待と違う観測が在れば Phase B へ戻す。
+  - 次の Phase・役割: Phase B への差し戻し（実装の担当）。§6 の「動作確認」の差 2 つ（E2E4 が Play の入口で拒まれた。実 Player の driver が `BuildPlayable` の後で止まり、残り 6 case が未実施）の原因を確かめ、直す所（code・driver・検証経路）を決めて直す。凍結した条件や受け入れ条件を変えないと直らないなら Phase A へ返す。
+  - 読む範囲: §0〜§6。
+  - 必要な権限: Unity の EditMode の test。実 Editor と実 Player は、承認された 1 回ずつを今回の動作確認で使った。取り直しの範囲と承認の要否は、進行役が `flow.md` の規則で決める。
+  - 停止規則: 差し戻しは上限 4 巡。この往復を 1 巡目に数える。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -288,4 +289,36 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 
 ### 動作確認
 
-未実施。担当は §0 の引継ぎ票。
+- 対象 head: `61dfbb5386ebc102bd94888ee99ad2f074dcf23a`。実行担当: Claude（Anthropic）。実装に関わっていない別の担当。2027-01-02、Unity 6000.6.9f1、Windows。
+- 環境: 対象 head の検証用 checkout を 2 つ新しく作り（test と実 Editor 用、実 Player 用）、本番の前に Editor を開いて正常に閉じ、Library を温めた（これは下の回数に数えない）。他の Unity・Player・build が無い事を確かめ、直列で 1 回ずつ流した。
+
+| run | コマンド | 所要 | 終わり方 |
+|---|---|---|---|
+| `BuildContentDirectoryIntegrationTests` | `watch-unity-run.ps1 -Filter 'BuildContentDirectoryIntegrationTests'` | 3 分 48 秒 | 自然終了 |
+| 実 Editor | `s44b8-samplegame-overlay-play.ps1 -RunId c1e -Head <対象 head>`（全 case） | 8 分 10 秒 | driver は最後まで走り exit 0 |
+| 実 Player | `s45b-player-readiness.ps1 -RunId c1p -Commit <対象 head> -Only <§5 の 7 case>` | 20 分 24 秒 | `BuildPlayable` の後で driver が止まり exit 1 |
+
+完走の判定に読む物:
+
+| case | 観測 | 期待との差 |
+|---|---|---|
+| E1 | batch の `exitCode` 0、`forced` 偽。索引の file から計算した sha256 は head の値と一致。`last-unit-result.json` は `exitCode` 0・`state=Released`・4 単位で、revision と digest が head と一致 | 無し |
+| E5E6 | `failure` 無し、`editorExitCode` 0、`editorForced` 偽、`play.e6.stoppedTimedOut` 偽。入口と Scene の待ちはどちらも期限内で、Scene は `stable=true` | 無し |
+| E2E4 | `failure` 無し、`editorExitCode` 0、`editorForced` 偽、`play.e4.stoppedTimedOut` 偽。`e2.json` は入口が `state=Blocked`、`startupDone` 偽、Title の要求は未送信。`e3.json` は無い | **在り** |
+| BuildPlayable | `results.xml` は total 1・passed 1・failed 0。`unity.log` に `Build Finished, Result: Success.`。step は `status=failed`・`exitCode` 1 で、理由は compile error の検出だけ（85 件、全て `CS8773`、全て `Build Finished` より後の行）。driver は step が `passed` でないので case を失敗にして止まった | XML は無し。driver の停止が **在り** |
+| CopyUnitPlayer、Publish、LaunchPlayableUnitsCloseDuringPrefetch、LaunchPlayable、BuildSmoke、LaunchSmoke | 始まっていない。Player は 1 度も起動していない | 未実施 |
+| `BuildContentDirectoryIntegrationTests` | `results.xml` は total 2・passed 2・failed 0・skipped 0。`ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory`（88.7 秒）と `SameEntryHeldByManyHoldersLoadsAndReleasesIndependently`（95.9 秒）が Passed。step は `passed`・0、compile error 0 | 無し |
+
+期待（log の行の順）:
+
+| case | 観測 | 期待との差 |
+|---|---|---|
+| E5E6 | `sealed`（92 行目）→ `registered: … from=units`（120）→ `UICommon: source=content`（174）→ `SceneResourceMap: source=content`（249）→ `wired=true`（568）→ `snapshot units:`（730）→ `intake:`（764）→ `request: … stable=true`（784）。停止は期限内。記録器の Error・Exception は 0 | 無し |
+| E2E4 | `sealed` から後の行は 1 つも無い。入口の行は `route=BuiltWithLocalEdits supply=all-full action=Reject rule=NoVerifiedCandidate`、`refusalCode=SharedBuildNotInstalled`、理由は「No verified installed content for 'spring-full' (shared build 'all-full'). … ended NotFound: No origin named a target for all-full/StandaloneWindows64-Player」。driver の E1 が公開したのは `spring-full`。Play に入っていないので、`Content overlay registered:`・`overlayProvider`・編集した Title と Result は観測できていない | **在り** |
+| LaunchPlayableUnitsCloseDuringPrefetch、LaunchPlayable、LaunchSmoke | log も終了の記録も無い | 未実施 |
+| `BuildContentDirectoryIntegrationTests` | 2 回目の Play の log は `sealed` → `registered: … from=installed` → `UICommon: source=content` → `SceneResourceMap: source=content` → `wired=true`。削除の拒否と Play の終了は、その assert を持つ test が Passed | 無し |
+
+- 止めた run: `BuildPlayable` の Unity 1 つ。XML の完成の後に終わらず、スレッド 1・CPU 時間だけが増え続けた（既知の終了 stall）ので、Harness README の規則で自分の run の Unity だけを止め、`stall-note.json` を同じ directory に置いた。step の失敗の理由に、停止に由来する行は無い。
+- 検証経路の期待と違う観測と、B への差し戻し: 上の 2 つ（E2E4、実 Player の driver の停止）。原因は調べておらず、流し直しも `-Only` での続きの実行もしていない。
+- `未実施`: E3（Title の開始と Result の要求）と、実 Player の 6 case（CopyUnitPlayer、Publish、LaunchPlayableUnitsCloseDuringPrefetch、LaunchPlayable、BuildSmoke、LaunchSmoke）。理由は上の 2 つ。担当は差し戻しの後の動作確認。
+- 原記録の保存先・状態: 実行した PC にそのまま残した。未昇格。所在は進行役へ渡した。
