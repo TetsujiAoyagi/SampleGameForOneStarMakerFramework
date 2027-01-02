@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューは阻害なし。次は実機の取り直しと判定 C。計画は revision 3 で凍結済み）
+- status: `C`（判定 C は GO。次は証拠の監査。計画は revision 3 で凍結済み）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: `c1a33a5906ef36acf7ed485f28f12dd5e841166c`
@@ -15,15 +15,17 @@
 - created: 2027-01-02
 - expires: 2027-02-28、または完了時の harvest
 - harvest to: [04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.2・§4.3・§4.7（部品の名前と持ち主）、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §2.2（OSM 固有の起動構成の置き場所）、[上位計画](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.1・§5.1（分類と集合）
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 判定 C の evidence bundle と証拠の監査の入力はローカル固定済み（未昇格）・取得と照合を確認済み（Phase A の凍結版と Phase B の結果も中に在る）。案内は引渡し先の `handoff-guides/buildsystem-standalone-c1/` に在る
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: 実機の取り直し（実行担当）と判定 C（判断担当）。発見 C と独立レビューは終わり、未解決の阻害の指摘は無い（§7・§8）。
-  - 実機の取り直し: §6 の「差し戻し 1 巡目」の引数で、進行役が別の実行担当に頼む。レビューが収束してから流す。流す前に §7 の「実機の run が止まりうる所」を読む。
-  - 読む範囲: 実行担当は §0・§5・§6・§7。判定 C は本書の全て。証拠の監査には、`phase-c-prime.md` の後半の入力だけを渡す。
-  - 必要な権限: レビューに Unity は要らない。実機の取り直しは 2027-01-02 に owner が承認済み: 直した driver で、実 Editor をもう 1 回（上限 60 分）、実 Player をもう 1 回（上限 50 分）。window が開くので、始める前に時間帯だけ伝える。
-  - 停止規則: 差し戻しは上限 4 巡で、今回が 1 巡目。実機が上限に達したら止めて報告し、自分で延ばさない。
-  - 引き渡さないもの: 証拠の監査の担当に、発見 C と判定 C の所見を渡さない。
+  - 次の Phase・役割: 証拠の監査（未関与の担当）。判定 C は GO で、未解決の阻害の指摘は無い（§7・§8）。
+  - 読む範囲: 監査の担当には、固定した入力だけを渡す。本書・PR・commit の本文は読ませない。進行役は §0・§7・§8。
+  - 監査の入力の取得: 引渡し先（実行した PC の利用者の `OneStarMaker/`）の `handoff-guides/buildsystem-standalone-c1/evidence-audit.md` を担当に渡す。案内の `fetch` で取り出し、中の `README.md` から読む。同じ folder の `judge-c.md` は渡さない。
+  - 受け入れ条件の例外: 実 Editor の終了の停滞について owner の決定（2027-01-02）が在る（§7「判定 C」）。監査の入力には、決定の日付・対象・範囲だけを入れてある。
+  - 必要な権限: Unity も実機も要らない。
+  - 停止規則: 差し戻しは上限 4 巡で、これまでに 1 巡。
+  - 引き渡さないもの: 証拠の監査の担当に、発見 C・独立レビュー・判定 C の所見を渡さない。
+  - 監査の後: PASS なら Phase D（harvest、HANDOFF の削除、最終 head の CI、マージ）。全回帰ゲートは流さない。
 
 ## 1. 目的と対象外
 
@@ -444,6 +446,78 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 - 重い検証を発見段階で限定実行した場合の理由と範囲: 無し。
 - 未確認事項: P の赤の実測、実機の所要、上書きの build と季節の所要、終了 stall が起きるかどうか。
 - 担当・モデル: Claude（Anthropic）。実装と動作確認に関わっていない別の担当。
+
+### 判定 C
+
+- 種別: 判定。結果: **GO**（AC1〜AC12 を全て満たす）。
+- 対象: base `858fd6423b1afa93b57f589662507d84da203ab5` から implementation head `c1a33a5906ef36acf7ed485f28f12dd5e841166c`。
+- 使用した evidence bundle の取得案内・状態: ローカル固定済み（未昇格）・取得と照合を確認済み。案内は引渡し先の `handoff-guides/buildsystem-standalone-c1/` に在る。判定 C は `judge-c.md`、証拠の監査は `evidence-audit.md`。
+- 構造適合: 計画の責務マップのとおり（AC1・AC2・AC11・AC12 の機械検査で確かめた）。
+
+| AC | 結果 | 根拠 |
+|---|---|---|
+| AC1 | 満たす | head の `Bootstrap/` 直下 12 file に、BuildContent の型 221 と口 5 つの参照が 0 件。同じ検査は base で 108 件を見つける |
+| AC2 | 満たす | 参照の向きの検査は head 0 件・base 9 件。U-A は 3 条件とも exit 0、error 0。U-B は Runtime の Editor・Player、Selection、Materialization、Content の 5 つとも exit 0、error 0。base の Runtime は同じ除外で 7 error になる |
+| AC3 | 満たす | `ContentDirectoryStartupConfigurationTests` が全て Passed。P2・P3・P4 は名指しの test だけが赤 |
+| AC4 | 満たす | `ContentDirectoryStartupTests` の封じの 2 件が Passed。P1 は名指しの test だけが赤 |
+| AC5 | 満たす | install と close の失敗の test、`ContentUnitStartupInstallTests` が Passed。P5・P6 は名指しの test だけが赤 |
+| AC6 | 満たす | `Register_UnitOverlay_OwnsTheSessionWhileWaiting` が Passed。P7 は名指しの test だけが赤 |
+| AC7 | 満たす | §5 の名指しの test が全て Passed。P8・P10・P11 は名指しの test だけが赤 |
+| AC8 | 満たす | `PlayablePlayerConfigurationFailure_NotifiesAsPlayable` が Passed。P9 は名指しの test だけが赤 |
+| AC9 | 満たす（例外は使っていない） | E1・E5E6 は `c1e2`、E2E4 は `c1e4`、`BuildContentDirectoryIntegrationTests` は再利用した run で、どれも §5 の 2 つの表のとおり。E2E4 は Editor が自然に終わり（`editorExitCode` 0、`editorForced` 偽）、log の行の順、上書きの Title・Result の由来、待ちと停止の期限も期待のとおり |
+| AC10 | 満たす | `s45b` / `c1p2` の 7 case とも `base=ok`。BuildPlayable・BuildSmoke・2 つの起動・先読み中の終了の XML は失敗なし。Publish の revision と索引の digest が一致。Player の log の行の順、先読み中の終了の時刻の順、Smoke の receipt は §5 の表のとおり |
+| AC11 | 満たす | 公開面 44 件、段の代入 24 件とその順、`[AppInit]` の log 45 件が base と同じ（log は補間の式の変数名が 2 か所違うだけで、出る文は同じ）。asmdef・Packages・ProjectSettings の差分は 0。SampleGame の差分は test の 3 file だけ |
+| AC12 | 満たす | 10 file が内容の変わらない移動（R100、blob が同じ）。旧 path の参照は 0 |
+
+- 誤った実装の patch の run（どれも total 1・failed 1 で、赤は名指しの 1 件だけ）:
+
+| # | 赤の理由 |
+|---|---|
+| P1 | `InvalidOperationException` を待つが、何も出ない（封じていない） |
+| P2・P3 | `ContentDirectoryException` を待つが、何も出ない（拒まない） |
+| P4 | 表現が `Minimal` でなく `Full`（宣言の値） |
+| P5 | session の解除が 1 回でなく 0 回 |
+| P6 | 元の `InvalidOperationException` でなく、close の `ContentDirectoryException` が出る |
+| P7 | 残りの単位を待つ間、`Session` が null |
+| P8 | 停止の時の解除が 1 回でなく 0 回 |
+| P9 | `IsPlayablePlayerKind` が偽 |
+| P10 | `OperationCanceledException` が出ず、停止の後に登録が成功する |
+| P11 | 停止の後に `ContentReadiness` が別の物へ置き換わる |
+
+- owner の決定（2027-01-02。窓のある Editor の E2E4 の終了の停滞）:
+  - 対象: 実 Editor の run `c1e2` の case E2E4。
+  - 決定: 終了の停滞で止まった run を、AC9 の証拠として採用してよい。
+  - 範囲: §5 の「`editorExitCode` が 0、`editorForced` が偽」の、E2E4 の終了の停滞に限る例外。ほかの条件は緩めない。C1 の前の版との比較はしない。
+  - 前提として示した事: Harness README は、窓のある Editor に「止めた run を証拠に使う条件」を当てないと書いている。
+  - §5 の凍結した文は書き換えていない。
+  - 進行役が owner に聞いて得た決定で、判定の担当は進行役から受け取った。
+  - **この例外は使っていない。** 同じ driver と head で流した `c1e4` の E2E4 が自然に終わり、条件を全て満たしたので、そちらを証拠にした。`c1e2` の強制終了は事実として残す。
+- `c1e4` の E1（batch）の扱い:
+  - 終了 stall で止めた run で、E1 の証拠には使わない。Harness README は、batch の Unity を止める前に、PID が `batch-start` の `pid` と一致する事を確かめると書いている。この run では、その照合が止めた後になった（結果は一致）。E1 の証拠は、止める前に照合した `c1e2` の E1 にする。
+  - `c1e4` の E2E4 は、この E1 が公開した revision を使う。revision の完成は、E1 の終了の形に依らない物で確かめた: 止める 77 秒前に書き終わった `last-unit-result.json`（`exitCode` 0、`state=Released`）、head・証拠の写し・取得元の `revision.json` の digest の一致、E2E4 がその revision を digest つきで取得して Play した事。
+- 阻害する findings: なし。
+- 後続スライスへ移送する findings（阻害でない）: 発見 C の 2 件（`CompletePlayStop` の停止の印、pin なしの `all-full` の実機の case）に加えて次の 1 件。
+  - 窓のある Editor の終了の停滞を証拠に使う条件が、Harness README の表に無い。今回は自然に終わった run が取れたので要らなかった。経路を足すかは Harness の側で決める。
+- 実行したテストコマンドと `-Filter`: `pwsh tools/run-tests.ps1` を見張り付きで直列に 12 回。限定 run は §5 の 15 class（class 名で書き、EditMode・描画なし）。P1〜P11 は名指しの test の完全修飾名 1 件ずつ。
+- テスト結果: 限定 run は total 371・passed 371・failed 0、compile error 0、0 件の class なし。P は上の表。12 回とも自然に終わった。
+- 実機の run（実行担当が流した）: 実 Editor `c1e2`（全 case）と実 Player `c1p2` は §6 の引数のまま。実 Editor `c1e4` は同じ head に `-Only Prepare,E1,E2E4,Cleanup` を付けた。
+  - `c1e3`（実 Editor）は証拠に使わない。外の見張りが `driver.jsonl` を読んでいて driver の追記が失敗し、E3 の後で止まった。製品の失敗ではない。
+  - BuildPlayable と BuildSmoke の step は `failed` だが、理由は build の後の監査が出した `CS8773` だけ。§5 が読む XML は passed。
+- 既知の終了 stall で止めた run:
+  - `c1e2` の E1（batch）と `c1p2` の BuildSmoke（`run-tests.ps1`）。どちらも Harness README の条件を満たす。note は原記録の中の `stall-note.json`。
+  - `c1e4` の E1（batch）。上のとおり E1 の証拠には使わない。note は原記録の中の `stall-note.json`。
+  - `c1e2` の E2E4（窓のある Editor）。証拠には使わない。Play の停止と証拠の保存の後、終了の要求に 120 秒応えず、driver が止めた（exit code -1、forced）。log は終了処理の末尾まで進んでいた。`stall-note.json` は無く、事実は bundle の中の別の note に在る。
+  - `c1e2` の E2E4 の停滞が既知の stall と同じ事象か、C1 の変更と関係が在るかは未確認。
+- 判定必須のうち未実行: なし。
+- 検証の後に head が変わった場合の再利用:
+
+| run | 元の head | 扱いと理由 |
+|---|---|---|
+| `BuildContentDirectoryIntegrationTests`（2 件 Passed） | `61dfbb5386ebc102bd94888ee99ad2f074dcf23a` | 再利用する。implementation head との差分は、本書と実機の driver 2 つだけ。製品の code・この test・その入力は同じ |
+
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし（動作確認の run は §6）。
+- 未確認事項: `c1e2` の E2E4 の停滞の原因、pin なしで `all-full` を使う Play。
+- 担当・モデル: Claude（Anthropic）。実装、動作確認、発見 C、独立レビューに関わっていない別の担当。
 
 ### 全回帰ゲート
 
