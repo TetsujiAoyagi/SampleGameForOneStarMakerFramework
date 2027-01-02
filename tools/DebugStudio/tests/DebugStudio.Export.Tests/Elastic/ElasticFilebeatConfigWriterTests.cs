@@ -26,8 +26,8 @@ public sealed class ElasticFilebeatConfigWriterTests
 
             var yaml = await File.ReadAllTextAsync(outputPath);
             Assert.Contains("filebeat.inputs:", yaml, StringComparison.Ordinal);
-            Assert.Contains(@"C:\Users\void\AppData\Local\DebugStudio\telemetry\*.ndjson", yaml, StringComparison.Ordinal);
-            Assert.Contains(@"C:\Users\void\AppData\Local\DebugStudio\logs\*.ndjson", yaml, StringComparison.Ordinal);
+            Assert.Contains(HostPathExpectation.FromWindows(inputRootDirectory, @"C:\Users\void\AppData\Local\DebugStudio\telemetry\*.ndjson"), yaml, StringComparison.Ordinal);
+            Assert.Contains(HostPathExpectation.FromWindows(inputRootDirectory, @"C:\Users\void\AppData\Local\DebugStudio\logs\*.ndjson"), yaml, StringComparison.Ordinal);
             Assert.Contains("parsers:", yaml, StringComparison.Ordinal);
             Assert.Contains("- ndjson:", yaml, StringComparison.Ordinal);
             Assert.Contains("target: \"\"", yaml, StringComparison.Ordinal);
