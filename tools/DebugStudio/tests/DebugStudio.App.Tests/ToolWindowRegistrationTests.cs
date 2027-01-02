@@ -7,7 +7,7 @@ using AvalonDock.Layout;
 using DebugStudio.App.Core.Composition;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Features.LogViewer;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.Wpf.Foundation.Docking;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;
 

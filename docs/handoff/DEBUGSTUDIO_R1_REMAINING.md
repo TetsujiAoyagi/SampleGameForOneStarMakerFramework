@@ -3,21 +3,21 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 1、A3 統合案、未凍結
+- status: Phase A revision 2、A3 外部計画レビュー 1 巡目反映済み、未凍結
 - branch: codex/ds-r1-remaining（PR base は develop）
-- implementation base commit: 2927a88ada5c26f182d0a8eb0eded1eca84d8683
+- implementation base commit: c674de2843af10d12a48307729d149a689494054
 - implementation head commit: 未固定
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
-- 次は A 主担当が Draft PR の外部計画レビューを受け、指摘の採否と対象 revision を記録して owner の凍結判断へ。凍結前に B を始めない。Windows の担当が ds-r1-remaining の workflow-task start を行う（Linux では store-root-unavailable）。Unity・実機・資格情報は不要。
+- 次は A 主担当が Draft PR #439 で前巡の指摘と修正差分に絞った 2 巡目の外部計画レビューを受け、指摘の採否と対象 revision を記録して owner の凍結判断へ。凍結前に B を始めない。Windows の担当が ds-r1-remaining の workflow-task start を行う（Linux では store-root-unavailable）。Unity・実機・資格情報は不要。
 - 取得案内は Git 外。A 担当→B/C の凍結 snapshot、B→C の result、判定 C→監査の evidence、進行役→C′ の blind bundle は全て未生成。Windows ローカルで保存・取得照合。C′ へ本票全文、他者の所見や結論を渡さない。
 
 ## 1. 目的と対象外
 
 - 目的: DebugStudio の共有データの保持・検索、セッションの状態遷移と受信の振り分けを、画面や保存先に依存せず単独で検査できるようにする。接続から終了まで、画面・CLI・保存が同じ受信結果を使い、現在の操作と結果を保つ。
 - 利用者: DebugStudio の GUI と CLI で調査する人、共有データを使う機能を開発・保守する人。
-- 現況と要求: #416 で Telemetry の保持 3 型だけ Core。DS-R1 残りの問いは、残る共有状態と通信契約を Core で検査でき、App から同じ実体で受信・リセット・保持・保存を継続できるか。全経路での互換と単独検査が最低条件。全体計画 §2〜6 を適用。Core は net8.0、Contracts と必要な Client 公開型まで。App が組立・具象通信・出力・終了を所有。friend 拡張、移動のためだけの public 化、旧新二重稼働、テスト脱落を禁じる。#437 の Shell 移設と並行、統合時に配線と CI を取り直す。Unity、通信形式、Viewer 分離・表示通知契約の移設（R5/6）、保存ログ分析（R2）、自動参照監査（R7）、性能改善は対象外。未決事項なし。
+- 現況と要求: #416 で Telemetry の保持 3 型だけ Core。DS-R1 残りの問いは、残る共有状態と通信契約を Core で検査でき、App から同じ実体で受信・リセット・保持・保存を継続できるか。全経路での互換と単独検査が最低条件。全体計画 §2〜6 を適用。Core は net8.0、Contracts と必要な Client 公開型まで。App が組立・具象通信・出力・終了を所有。friend 拡張、移動のためだけの public 化、旧新二重稼働、テスト脱落を禁じる。#437 の Shell 移設を含む develop を基準とする。Unity、通信形式、Viewer 分離・表示通知契約の移設（R5/6）、保存ログ分析（R2）、自動参照監査（R7）、性能改善は対象外。未決事項なし。
 
 | UC | 人が決める入力と理由 | 自動・既定 |
 |---|---|---|
@@ -32,12 +32,12 @@
 
 | 不変条件 | 崩しうる経路（固定 base の App/Core、Features、tests、project、CI を検索） |
 |---|---|
-| I1 単独のビルド・検査に UI、保存、具象通信が要らず、同じデータの正本が増えない | LogRecord と formatter の相互呼出し、属性 Store の Export 型、SessionService の server cast、XAML・friend・テスト helper 経由の逆参照、別 Store の注入 |
+| I1 Core は単独でビルド・検査でき、UI、保存先、具象通信の型を使わず、同じデータの正本が増えない | LogRecord と formatter の相互呼出し、属性 Store の Export 型、SessionService の server cast、XAML・friend・テスト helper 経由の逆参照、別 Store の注入 |
 | I2 表示・検索・保存・CLI が移設で欠落、重複、順序逆転、別セッションの属性混入を起こさない | ring の折返し、検索の二つの順序、Welcome の同期通知、保持とリセットの違い、表示保留中の自動保存 |
 | I3 server の旧試行の完了が次の試行を上書きせず、終了で受理済み記録を失わない | 送信中の Welcome、再選択後の失敗、切断後の遅着、Close と配送の競合、writer 異常時の後始末 |
 | I4 既存検査を消さない | assembly 移動、namespace・Theory 行の変更、slnf 漏れ、CI の exit 0 での早期終了 |
 
-成立条件 S1 は Core 単独で保持・検索と通信契約・状態更新・8 経路の振分けを実行できること。S2 は実 App の同じ配線で接続、再接続、検索・表示・出力、終了の既存結果を得ること。未確認は移設後の実行と #437 統合後の差分。全競合順の網羅は主張しない。
+成立条件 S1 は Core 単独で保持・検索と通信契約・状態更新・8 経路の振分けを実行できること。S2 は実 App の同じ配線で接続、再接続、検索・表示・出力、終了の既存結果を得ること。未確認は DS-R1 移設後の実行。全競合順の網羅は主張しない。
 
 ### 受け入れ条件
 
@@ -45,11 +45,12 @@
 
 | 条件 | 入力・観測と失敗例 |
 |---|---|
-| AC1 I1/I4/S1 | Core 単体 build、Core.Tests、DebugStudio.Linux.slnf、Windows solution が成立。実 project 参照と推移先、Compile Link、XAML、IVT、完全差分を照合。Core → App/Export/Server/WPF や残った旧定義、検査 1 件の消失でも不可 |
-| AC2 I2/S1 | LogRouteTests で容量 2 に A,B,C を順に投入。各回 Changed の後に同一 LatestRecord が 1 回届き、累計 3、保持・空 QueryLogs は B,C、LogQueryService は C,B。B だけを Warning、本文を Beta とし、Warning と「 bEtA 」の組合せの検索で片方だけ一致、無一致は空。表示文字列・タグ、既存フィルタ例も維持 |
+| AC1 I1/I4/S1 | Core 単体 build、Core.Tests、DebugStudio.Linux.slnf、Windows solution が成立。実 project 参照と推移先、Compile Link、XAML、IVT、完全差分を照合。Client のビルドは必要。Core が使える Client 型は DebugSocketConnectionState、DebugSocketConnectionSnapshot、DebugSocketClientOptions のみ。他の Client 型の使用、Core → App/Export/Server/WPF や残った旧定義、検査 1 件の消失でも不可 |
+| AC2 I2/S1 | LogRouteTests で容量 2 に A,B,C を順に投入。各回 Changed の後に同一 LatestRecord が 1 回届き、累計 3、保持・空 QueryLogs は B,C、LogQueryService は C,B。A は Information で本文 Beta、B は Warning で Beta、C は Warning で Gamma。他の検索対象には Beta を含めない。LogQueryService.Query の Kind=Warning、SearchText=`" bEtA "` は A,B 保持時も B,C 保持時も B だけを返す（前者で Kind、後者で本文の欠落を検出）。無一致なら空。LogStore.QueryLogs の TextSearchPattern=`" bEtA "` は前後の空白を除かず 0 件。表示文字列・タグ、既存フィルタ例も維持 |
 | AC3 I2/I3/S1 | SessionRouteTests で Welcome 前・非対応の CommandResult は更新も発行も 0、対応時は Pending → 対応結果 → 通知。Welcome は交渉更新 → 同じ envelope の属性反映 → 外部通知の順を各 callback 内で確認。属性反映が投げた時は交渉済み、外部通知 0、同じ例外を伝播。Telemetry と ServiceStatus も保持後に各 1 回通知。GetRetainedSnapshot の要素を変更後、GetTelemetrySnapshot と GetServiceStatusSnapshot を読み直し、元値を確認 |
 | AC4 I2/I3/S1 | InspectionRouteTests で snapshot → 不一致 base の delta → 選択ノードを消す正しい delta。無効時は保持不変、有効時は選択解除。Inspector の別 target・古い正 revision は表示を戻さない。Store が無視しても router の delta/detail 通知自体は各入力 1 回。A 開始の Changed で一度だけ同 ID の B を開始し、A の送信失敗を反映しても B が Pending のまま、B の失敗で初めて Faulted。別 ID、既に完了した文書も旧失敗では不変 |
-| AC5 I2/I3/S1 | SessionTransitionTests で server の Hello 完了より先の Welcome（schema 1 採用・範囲外拒否）を遅い成功・失敗が覆さない。試行を切り替えた後に旧送信を完了させ、同期操作が更新を拒否して新交渉の値・通知数が不変なことも見る。現試行の Welcome 前の失敗は NegotiationFaulted、要求済み取消しは再送出し状態不変。legacy は従来通り Welcome 後でも送信成功で Negotiating、失敗・取消しで NegotiationFaulted。Disconnected/Faulted は通知時点で pending command と問い合わせ、交渉を終え、階層を残す。再接続前は階層・Inspector・Telemetry・Command の順に初期化し交渉を開始、ログと App の属性履歴は維持。接続中の通知では切断扱いしない |
+| AC5a I2/I3/S1 | Core.Tests の SessionTransitionTests で server の Hello 完了より先の Welcome（schema 1 採用・範囲外拒否）を遅い成功・失敗が覆さない。試行を切り替えた後に旧送信を完了させ、同期操作が更新を拒否して新交渉の値・通知数が不変なことも見る。現試行の Welcome 前の失敗は NegotiationFaulted、要求済み取消しは再送出し状態不変。legacy は従来通り Welcome 後でも送信成功で Negotiating、失敗・取消しで NegotiationFaulted。Disconnected/Faulted で ApplyConnectionState を呼んだ直後、pending command と問い合わせ、交渉が終わり、階層が残る。再接続前は階層・Inspector・Telemetry・Command の順に初期化し交渉を開始、ログは維持。Connecting では切断扱いしない。App の属性履歴は AC6 で確認 |
+| AC5b I2/I3/S2 | App.Tests の SessionNotificationOrderTests。各例で実 SessionService と同じ Store 一式を配線し、交渉済み、コマンドと Inspector が各 1 件 Pending、階層ありの事前状態を確認。fake ISessionTransport から Disconnected、Faulted を別々に発火。SessionService.ConnectionStateChanged の同期 callback 内で同じ状態の通知が 1 回、該当 command は Disconnected で PendingCount=0、Inspector は Faulted、交渉は Disconnected で権限なし、階層は不変と確認。通知後だけの検査は不可。Connecting では通知時も事前状態を維持 |
 | AC6 I1/I2/S2 | App の生成箇所と引数を全消費者まで追い、各 Store が 1 個と確認。SharedStoreTests で本番組立から 2 セッション別 ID・属性、異なるログ・Telemetry を流し、旧 ID の属性が残ること、新 ID の表示・明示出力・自動保存の対応、CLI と GUI の選択分離を検査。別 Store で空、二重保存、表示保留で受信停止なら失敗 |
 | AC7 I3/S2 | §5 の実 App テストで通常起動と自動待受、切断・再接続、古い送信と描画の遅着、受理中の終了、保存・購読解除失敗を区別。締切後の新規受付なし、受理済みは保存キュー引渡し後に購読解除、正常時 flush、失敗時も他の解放を各 1 回試みる。終了後の再描画・二重解放は不可 |
 
@@ -68,26 +69,27 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 | Services/SessionResetPolicy 57 (+10)、SessionMessageRouter 124、ISessionTransport 40 | App が一度組立。接続状態→Store 遷移、受信→更新→通知、通信契約を別に保つ。Client 公開型は接続型のみ。AC3〜5 |
 | Core 側 Services/CapabilityHandshakeService 64、SessionCapabilityCoordinator 67 (+5) | 接続元ごとの Hello 生成と交渉。App 所有、server 用 public overload の delegate は呼出し中だけ。AC5 |
 | Core 側 Services/InspectorQueryCompletion 0→約30 | App が要求ごとに public Begin で取得し送信完了まで保持、public Fail で自分の文書だけを失敗にできる。Store の無条件更新を公開せず単独検査する。AC4 |
-| App 側 Services/SessionService 329 (−5)、InspectorQueryService 99、Composition/AppCompositionRoot 362 | 具象 server の試行管理、送信と終了、組立を維持。既存の接続・購読・転送は同じ facade の購読寿命で、変更は判断の委譲のみ。組立は唯一の注入点のまま。AC6/7 |
+| App 側 Services/SessionService 329 (−5)、InspectorQueryService 99、Composition/AppCompositionRoot 375 | 具象 server の試行管理、送信と終了、組立を維持。既存の接続・購読・転送は同じ facade の購読寿命で、変更は判断の委譲のみ。組立は唯一の注入点のまま。AC6/7 |
 | DebugStudio.Core.csproj、App と全 tests の利用元、.github/workflows/debugstudio.yml | Client 参照 1 行、import・型名・引数のみ、CI の件数。§4 の一覧で規模を補足。AC1 |
 
 ## 4. 実装計画
 
-1. ログ関連一式と CommandDispatchState を移す。次に階層・コマンド保持を移す。各段で利用側と純粋テストを同時更新。旧 namespace に転送型を残さない。既存の App.Core.Models / Formatting / Services / Stores には残留型があり、import の一括置換をしない。
+1. ログ関連一式と CommandDispatchState を移す。次に階層・コマンド保持を移す。各段で利用側と純粋テストを同時更新。複数の段にまたがる ServiceSafetyTests は検索の移動時に import を更新し、Hello も移した段でクラスごと移す。旧 namespace に転送型を残さない。既存の App.Core.Models / Formatting / Services / Stores には残留型があり、import の一括置換をしない。
 2. Inspector、Capability と通信を同じ段で移す。Core に Client への ProjectReference を 1 本追加（ISessionTransport の State、Snapshot、Options のため）。Client は Contracts のみ参照。ISessionTransport の未使用 App.Models import を除く。SessionResetPolicy に public ApplyConnectionState(DebugSocketConnectionSnapshot) を追加し Disconnected/Faulted の時だけ MarkDisconnected。App は転送の直前に呼ぶ。接続開始は DisplayResetting → ResetForConnect → 接続 → Hello のまま。
 3. 同段で Services/CapabilityHandshakeService 64 と SessionCapabilityCoordinator 67 (+5) を Core に移す。App の名前を送る Hello の wire 値と instance ID 寿命を変えない。legacy の公開経路は送信例外を従来通り fault にする。server 用 overload は試行を閉じ込めた送信 Func<CapabilityHandshakeHelloEnvelopeV1,CancellationToken,Task> と同期の Action<Action>（App が同じ attempt で ApplyWhileCurrent を呼ぶ）と token を受ける。現在の取消しは再送出、他の失敗は message。更新はこの同期操作内だけで internal CompleteHelloIfPending。判定と更新を分離しない。
 4. InspectorStore.FailPending は internal のまま。Core の新規 Services/InspectorQueryCompletion.cs（0→約30、単一要求の失敗判定）に Begin(InspectorStore, id, name, type) を置く。Store に internal BeginQuery の out InspectorDocumentRecord 付き overload を置く。CreatePending した参照を out に固定してから UpdateDocument に渡す。既存 public BeginQuery は out を捨てて同じ実装へ委譲。Begin はこの参照と Store を保持した要求単位の sealed 型（private constructor）を返す。Changed 後に GetDocument で取り直さない。Fail(detail) はその参照付きで FailPending。App の InspectorQueryService は既存の ApplyWhileCurrent 内で Begin、失敗時も同じ試行内で Fail。未接続・非対応・無効 ID、送信、finally の SendEnded は動かさない。切断時のみ ResetPolicy が文書指定なしで失敗させる。
 5. Router の末尾引数は必須の Action<CapabilityHandshakeWelcomeEnvelopeV1>（null は構築時拒否）。App が同一 TelemetrySessionAttributesStore.ApplyWelcome を渡す。空 SessionId、同 ID 更新、FIFO、保持量 256 の 3 定義は不変。通知用 event に置換せず同期呼出し、失敗時の続行なし。App の SessionService、SessionReceiveAdmission、具象 transport は同じ Gate・Attempt を使い続ける。legacy と server の分岐、CLI、送信、購読解除、UI dispatcher、保存開始・終了は App のまま。Core に試行の複製、具象キャスト、I/O、時限処理を増やさない。
-6. tests 全体を型名と旧 namespace で再検索。下表のほか target-typed new、reflection 文字列、global using も確認。App.Tests の Stores/{LogStoreTests 272、LogStoreFilteringTests 418（内部 enum 含む）、CapabilityStateStoreTests 392}、HierarchyInspectorStoreTests 204、DebugTelemetryTagFormatterTests 30 を Core.Tests へ同じ相対位置で移す。テスト名・データ・期待を維持し namespace の App.Tests だけ Core.Tests にする。CommandCorrelationTests は VM 混在なので残す。新規 Core.Tests の AC2〜5 の各クラス 0→約100〜180、App.Tests/SharedStoreTests 0→約180。各々一経路の fixture。テストだけの支援は App.Tests に限定。
-7. #437 が未統合なら凍結前に最新 develop と比較。先行差分を取り込んで base・規模・CI・テスト名と配線を更新、影響する A2 を再確認する。#437 を本差分へ混入させない。App 逆参照、内部型の外部公開、試行や解放の所有変更、予定外の依存・公開面・状態が必要なら B を止め A の新 revision へ戻す。
+6. tests 全体を型名と旧 namespace で再検索。下表のほか target-typed new、reflection 文字列、global using も確認。App.Tests の Stores/{LogStoreTests 272、LogStoreFilteringTests 418（内部 enum 含む）、CapabilityStateStoreTests 392}、HierarchyInspectorStoreTests 204、DebugTelemetryTagFormatterTests 30、ServiceSafetyTests 490（検索と Hello の 21 件）を Core.Tests へ同じ相対位置で移す。テスト名・データ・期待を維持し namespace の App.Tests だけ Core.Tests にする。CommandCorrelationTests 316 は先頭の CommandStore_ 5 件（Pending・成功・Orphaned・TimedOut・Disconnected）だけを Core.Tests/Stores/CommandStoreTests.cs（0→約105）へ移す。メソッド名と期待を維持し、送信・VM・fake を含む残りは App.Tests（約−97 行）に残す。新規 Core.Tests の AC2〜5 の各クラス 0→約100〜180、App.Tests/SessionNotificationOrderTests 0→約120、App.Tests/SharedStoreTests 0→約180。各々一経路の fixture。fake は各テスト内、WPF の支援は App.Tests に限定。
+7. Phase B で各移動と同じ差分に tools/DebugStudio/README.md（89 行、±10）の現況・参照・テスト所属の更新を含める。特に SessionResetPolicy 2 本、SessionMessageRouter 3 本、CapabilityStateStore 1 本のリンクを src/DebugStudio.App/Core/ から src/DebugStudio.Core/ へ変更。移動と文書を Git に登録後、push 前に repo 直下で pwsh tools/docs-audit.ps1 を通す。
+8. #437 統合後の MainWindow は Wpf.Shell。AC6・7 では本番の AppCompositionRoot を通し、Harness の解放検査は typeof(AppCompositionRoot).Assembly を基準に保つ。App 逆参照、内部型の外部公開、試行や解放の所有変更、予定外の依存・公開面・状態が必要なら B を止め A の新 revision へ戻す。
 
 ### 利用元の規模
 
-移す 30 ファイルの型名が現れる利用元（.cs 省略、現在行数）。各 ±5 行、SessionService は ±10 行。既存の責務・寿命は変えず、500 行を超えても参照の更新だけなら分割しない。移すテストは上記を優先する。Core.csproj は 12 行に参照 1 行追加、debugstudio.yml は 146 行の件数更新のみ。
+移す 30 ファイルの型名が現れる利用元（.cs 省略、現在行数）。別記以外は各 ±5 行、SessionService は ±10 行。既存の責務・寿命は変えず、500 行を超えても参照の更新だけなら分割しない。移すテストは上記を優先する。Core.csproj は 12 行に参照 1 行追加、debugstudio.yml は 151 行の件数更新のみ。
 
 | 場所 | ファイルと行数 |
 |---|---|
-| src/DebugStudio.App/Core/Composition | AppCompositionRoot 362 |
+| src/DebugStudio.App/Core/Composition | AppCompositionRoot 375 |
 | src/DebugStudio.App/Core/Services | CliReadService 126、CommandService 51、DebugStudioCliControlService 435、DebugStudioClientSessionTransport 85、DebugStudioServerSessionTransport 431、HierarchyExportService 84、InspectorExportService 116、InspectorQueryService 99、LogExportService 83、LogPersistenceService 35、LogRecordExportMapper 58、SessionService 329、TelemetryPersistenceService 57、TelemetryRecordExportMapper 257、TransportCommandSender 114 |
 | src/DebugStudio.App/Features/Commands | CommandWindowViewModel 354 |
 | src/DebugStudio.App/Features/Hierarchy | HierarchyNodeItemViewModel 43、HierarchyViewModel 267 |
@@ -95,7 +97,7 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 | src/DebugStudio.App/Features/Logcat | LogFilterState 228、LogSelectionState 211、LogViewerListItemViewModel 115、LogViewerViewModel 524 |
 | src/DebugStudio.App/Features/Session | SessionSummaryViewModel 275、SessionWindowViewModel 406 |
 | src/DebugStudio.App/Features/Telemetry | TelemetryWindowViewModel 504 |
-| tests/DebugStudio.App.Tests | CliControlLifetimeTests 176、CliControlPlaneRoundtripTests 427、CliReadServiceTests 193、CommandCorrelationTests 316、CorrelationExportMapperTests 294、DebugStudioWindowHarness 533、DebugTelemetryTagFormatterTests 30、DisplayedViewTests 365、HierarchyInspectorStoreTests 204、LogPersistenceServiceTests 137、NotificationIsolationTests 647、ServerInversionVerticalSliceTests 307、ServiceSafetyTests 490、ShellCompositionTests 367、ShutdownOverlapTests 774、TelemetryPersistenceServiceTests 308、TelemetrySessionIntegrationTests 140 |
+| tests/DebugStudio.App.Tests | CliControlLifetimeTests 176、CliControlPlaneRoundtripTests 427、CliReadServiceTests 193、CommandCorrelationTests 316、CorrelationExportMapperTests 294、DebugStudioWindowHarness 539、DebugTelemetryTagFormatterTests 30、DisplayedViewTests 408、HierarchyInspectorStoreTests 204、LogPersistenceServiceTests 137、NotificationIsolationTests 647、ServerInversionVerticalSliceTests 307、ServiceSafetyTests 490、ShellCompositionTests 373、ShutdownOverlapTests 774、TelemetryPersistenceServiceTests 308、TelemetrySessionIntegrationTests 140 |
 | tests/DebugStudio.App.Tests/Features/Logcat | LogViewerViewModelTests 466 |
 | tests/DebugStudio.App.Tests/Features/Telemetry | TelemetryWindowViewModelTests 352 |
 | tests/DebugStudio.App.Tests/Services | HierarchyExportServiceTests 113、InspectorExportServiceTests 125、LogExportServiceTests 150 |
@@ -104,15 +106,15 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 ## 5. テストとレビュー計画
 
 - B は tools/DebugStudio で dotnet build src/DebugStudio.Core -c Release、dotnet test DebugStudio.Linux.slnf -c Release。Windows .NET 8 の対話可能な STA・loopback で dotnet test DebugStudio.sln -c Release -m:1 --filter "FullyQualifiedName~Store|FullyQualifiedName~Route|FullyQualifiedName~Session|FullyQualifiedName~LogQuery" を差し戻しの起点に、変更した型を使う検査を追加。docs-audit、contract-audit、solution と slnf の所属、path 予算も確認。Task.Delay / Thread.Sleep 禁止。同期点と注入時計を使う。
-- 判定 C は実装と別 session、全 AC 手元必須。Windows 上で固定 base と候補を別々に同一 SDK・カルチャ・入力で順に実行。各 checkout で dotnet test DebugStudio.sln -c Release -m:1 --blame --blame-hang-timeout 120s --blame-hang-dump-type none --logger "trx;LogFilePrefix=debugstudio" --results-directory <版ごとの空ディレクトリ>。移動前後の全名照合が AC1 のためこの solution 全件が必須。候補の dotnet test tests/DebugStudio.Core.Tests -c Release と Core build、Linux .NET 8 での dotnet test DebugStudio.Linux.slnf -c Release も判定 C 担当が実行し、テストは別出力先に同じ TRX 指定で保存する。各終了 0、全件 Passed。Windows 全件の各テスト project の TRX が 1 本、全結果の class・method・case 表示名の多重集合を突合し、移動した 5 クラスだけ所属・namespace を読み替える。追加分を列記。固定 base は 6 本 735 件、#437 後は 7 本 755 件を再確認し、新規分を含む全件成功数に CI の MIN_EXPECTED_TESTS を合わせる。EXPECTED_TEST_PROJECTS は実本数、手元は常に直列。base の CI は並列可、#437 で導入される -m:1 は統合後も維持。CI の成功だけを代用しない。
-- AC2〜5 は Core.Tests で fake transport と同期 callback を使用。旧版には新規型がないので §2 の順序と値を期待として直接検査。AC6 は DebugStudioWindowHarness.OpenAsync、AttachAsync、既存 CLI 読み口と一時出力を使う。テスト内で各 ID と payload を固定し受信通知・Dispatcher 処理・writer 完了を待つ。既存の Log/TelemetryPersistenceServiceTests、各 ExportServiceTests、TelemetrySessionIntegrationTests、CliReadServiceTests、CommandCorrelationTests、DisplayedViewTests を両版で同じ入力・期待のまま通す。SharedStoreTests は別の比較用 checkout で base にテストだけを適用し、候補と同じ操作を実行する。適用差分は import・型名だけに制限し、両版のソース差分と出力を残す。全件照合用の base は変更しない。比較用は上記コマンドに --filter FullyQualifiedName~SharedStoreTests を付ける。表示順・選択 ID・保持 ID・出力行の順と値を比較。生成時刻、絶対パス、乱数 ID は入力との対応で比較。画像・目視は不要。
+- 判定 C は実装と別 session、全 AC 手元必須。Windows 上で固定 base と候補を別々に同一 SDK・カルチャ・入力で順に実行。各 checkout で dotnet test DebugStudio.sln -c Release -m:1 --blame --blame-hang-timeout 120s --blame-hang-dump-type none --logger "trx;LogFilePrefix=debugstudio" --results-directory <版ごとの空ディレクトリ>。移動前後の全名照合が AC1 のためこの solution 全件が必須。候補の dotnet test tests/DebugStudio.Core.Tests -c Release と Core build、Linux .NET 8 での dotnet test DebugStudio.Linux.slnf -c Release も判定 C 担当が実行し、テストは別出力先に同じ TRX 指定で保存する。各終了 0、全件 Passed。Windows 全件の各テスト project の TRX が 1 本、全結果の class・method・case 表示名の多重集合を突合し、§4 手順 6 の全体移動 6 クラスは所属と namespace の App.Tests を Core.Tests に、CommandCorrelationTests.CommandStore_ の 5 件だけは DebugStudio.Core.Tests.Stores.CommandStoreTests に読み替える。元と移動先の二重計上も不可。追加分を列記。固定 base の CI 期待値 7 本・755 件を実測と照合し、新規分を含む全件成功数に CI の MIN_EXPECTED_TESTS を合わせる。EXPECTED_TEST_PROJECTS は実本数、手元は常に直列。CI も -m:1 を維持。CI の成功だけを代用しない。
+- AC2〜5a は Core.Tests、AC5b は App.Tests で fake transport と同期 callback を使用。旧版には新規型がないので §2 の順序と値を期待として直接検査。AC6 は DebugStudioWindowHarness.OpenAsync、AttachAsync、既存 CLI 読み口と一時出力を使う。テスト内で各 ID と payload を固定し受信通知・Dispatcher 処理・writer 完了を待つ。既存の Log/TelemetryPersistenceServiceTests、各 ExportServiceTests、TelemetrySessionIntegrationTests、CliReadServiceTests、CommandCorrelationTests、DisplayedViewTests を両版で同じ入力・期待のまま通す。SharedStoreTests は別の比較用 checkout で base にテストだけを適用し、候補と同じ操作を実行する。適用差分は import・型名だけに制限し、両版のソース差分と出力を残す。全件照合用の base は変更しない。比較用は上記コマンドに --filter FullyQualifiedName~SharedStoreTests を付ける。表示順・選択 ID・保持 ID・出力行の順と値を比較。生成時刻、絶対パス、乱数 ID は入力との対応で比較。画像・目視は不要。
 - AC6 の対照は WelcomeAsync で old → current とつなぎ、各回に異なる本文のログとその接続の SessionId の Telemetry を 1 件ずつ投入。再接続後さらに old を SessionId に持つ別名の Telemetry を送り、EndTimestampUtcTicks をミリ秒単位で単調増加する固定値にする。表示の収束後に本番 VM の出力サービスで一時 NDJSON に明示出力。無条件 QueryLogs 経由のログは両件を受信順、Telemetry はリセット後の 2 件を時刻順、属性はそれぞれ current-build、old-build。自動保存は終了後に全ファイル合算でログ 2・Telemetry 3 件を各 1 回照合する。GUI で階層ノードを選んで CLI の ReadHierarchyAsync の前後で選択と応答を比較する。fixture は既存の Harness の SendAsync・FieldOf、実 Store、セッションイベントを使い、製品の公開面を増やさない。
 - AC7 は AutoListenTests、SessionReceiveAdmissionTests、ServerInversionVerticalSliceTests、ShutdownOverlapTests、ControlLifetimeTests、NotificationIsolationTests、AppStartupFailureTests。Windows 既存経路を再利用。新規 fixture の疎通は B で最初に確認、支援不足は test 内で補い、製品への口の追加が必要なら A に戻す。未観測は成功に数えない。
 - 判定 C の初回予算案は Windows 全件各 10 分、Core build と単体計 3 分、Linux 5 分、比較用 fixture 各 3 分、計 34 分、各 1 回。実装分・直近実測を含め flow の上限規則で再計算。両 SHA、環境・コマンド、終了、TRX、比較した原出力と差分、構造照合を Windows ローカルの Evidence に固定し監査へ。高コスト証拠・誤実装 patch・専用照合 script・別動作確認はなし（offline テストと直接照合）。T2 は流さない。発見 C と独立レビューの後に判定、別の未関与 session が証拠監査。
 
 ## 5.1 A2 と A3
 
-主担当と A2 は Codex（GPT-6）、履歴を共有しない別 session で所見を隔離。同系列による共通の盲点は残る。固定 checkout は §0 の base、clean detached。C′ は本計画・実装・判定に未関与の新規担当を確保する。
+主担当と A2 は Codex（GPT-6）、履歴を共有しない別 session で所見を隔離。同系列による共通の盲点は残る。初回 A2 の固定 checkout は 2927a88ada5c26f182d0a8eb0eded1eca84d8683、clean detached。C′ は本計画・実装・判定に未関与の新規担当を確保する。
 
 - 目的レビュー（原文 SHA-256 `6e52e0ba58892536d5942cd826dbb359017be013ce835f6d2801690fe1a589c3`）。画面・保存先なしでの検査、受信結果の共有、既存の操作と結果の維持を採用（AC1〜7）。再同期・追加設定・個別の再解釈・汎用拡張は不要との指摘も採用。UC と配線に追加しない。
 - 代替構成（A0 SHA-256 `e103ef32f70ccf7b10ee86e50fabc10cd2bbe687bb96d587b33cb81dd8a4fa6a`）。App の窓口と単一の受信制御を残し、Core へ状態判断を渡す案を採用。具象 server と共有する排他を分けると Close と受信の先後が崩れる。同期の属性反映、試行に束縛した送信、内部更新の非公開も同じ理由で維持。旧 Hello の遅着を AC5 と実 App の両方で確認する。
@@ -122,8 +124,21 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
   - 採用。交渉担当を Core に統一し、公開する操作と所有期間を §3・4 に明記。内部型の単純公開を避ける。
   - 属性の異なる Welcome での照合を採用。AttachAsync の補助を新設する案は不採用。固定 base の WelcomeAsync は ID から 5 属性を作るので既存の引数だけで識別できる。AC6 に旧 ID の再利用を明記した。
   - 採用。CI の件数だけで脱落を検出できないため全名照合を維持し、直列指定の有無と Linux の実行主体・費用を訂正した。
-- アーキテクチャ担当が改訂版（SHA-256 `83b9a477ebbe79472bef191321119e0890603395889c248b8a15fac8916adf6b`）の §2〜5 の差分を再確認し、前回の阻害は全て解消、新たな阻害なし。静的確認のみ。保留なし。目的・利用者は原文のまま。A3 外部レビュー・凍結は未実施。
+- アーキテクチャ担当が改訂版（SHA-256 `83b9a477ebbe79472bef191321119e0890603395889c248b8a15fac8916adf6b`）の §2〜5 の差分を再確認し、前回の阻害は全て解消、新たな阻害なし。静的確認のみ。保留なし。目的・利用者は原文のまま。revision 1 時点では外部レビュー・凍結は未実施。
 
+
+### 外部計画レビュー 1 巡目の採否（revision 2）
+
+[対象 94ff2088 のレビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/439#pullrequestreview-6589203541) の 6 件を採用。保留なし。
+
+1. #437 のマージを確認し §0 の base、配線、規模、CI を更新。Shell 移設で解放検査の assembly が変わった。
+2. Phase D まで待つと移動元へのリンクが切れるため §4 手順 7 を追加。
+3. 通知順を決めるのは App。AC5 を Core の遷移と App の通知中の検査に分離。
+4. 空白を除くのは LogQueryService だけ。AC2 で API ごとの期待と片方の条件を落とすと失敗する入力を指定。
+5. 画面を要しない 21 件と 5 件を Core で実行し、移動を §5 の照合に含める。
+6. Client のビルド依存と型の使用を I1・AC1 で区別。通信実装の持込みを防ぐ。
+
+目的・利用者と責務分割は変わらず、目的・代替構成の再レビューは不要。基準版と検査の所属が変わるため、A2 アーキテクチャ担当が §0 の clean detached base と改訂案（SHA-256 `be1212434ea699af438d343b7139955b604d11ae0169faecb19297a94a44c792`）で §1〜5 の差分を静的に再確認。配線、AC1・2・5〜7、テスト移動と照合に新たな阻害なし。確認時の補足を受け、ServiceSafetyTests の移動順を §4 に明記。外部 2 巡目待ち、未凍結。
 
 ## 6. 実装と動作確認
 

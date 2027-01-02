@@ -5,10 +5,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-using AvalonDock;
-using AvalonDock.Layout;
+using DebugStudio.App.Features.Commands;
 using DebugStudio.App.Features.Hierarchy;
 using DebugStudio.App.Features.LogViewer;
+using DebugStudio.App.Features.Session;
+using DebugStudio.App.Features.Telemetry;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Wpf.Foundation.Mvvm;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;
@@ -23,6 +24,49 @@ namespace DebugStudio.App.Tests;
 public sealed class DisplayedViewTests(DebugStudioStaFixture fixture)
 {
     private static readonly TimeSpan Limit = DebugStudioStaHost.Limit;
+
+    /// <summary>
+    /// A dictionary that loads proves nothing about the window using it, so look at the element shown for each window.
+    /// Hierarchy and Inspector have no view type of their own. Their template shows the live list in a ListView.
+    /// </summary>
+    [Theory]
+    [InlineData("session")]
+    [InlineData("logviewer")]
+    [InlineData("hierarchy")]
+    [InlineData("inspector")]
+    [InlineData("telemetry")]
+    [InlineData("commands")]
+    public async Task EachWindowShowsItsViewOnTheLiveViewModel(string id)
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        await window.OpenAsync(false);
+        await window.PumpAsync();
+        await window.OnWindowAsync(shown => ToolWindowRegistrationTests.Content(shown, id).IsActive = true);
+        await window.PumpAsync();
+        await window.OnWindowAsync(shown =>
+        {
+            var content = ToolWindowRegistrationTests.Content(shown, id);
+            Assert.True(content.IsSelected);
+            FrameworkElement view = id switch
+            {
+                "session" => ViewOf<SessionPanel>(),
+                "logviewer" => ViewOf<LogViewerView>(),
+                "hierarchy" => ListOf(window.ViewModel.Hierarchy.Nodes),
+                "inspector" => ListOf(window.ViewModel.Inspector.Properties),
+                "telemetry" => ViewOf<TelemetryPanel>(),
+                "commands" => ViewOf<CommandPanel>(),
+                _ => throw new ArgumentOutOfRangeException(nameof(id)),
+            };
+            Assert.Same(window.ViewModel.Shell.Inventory.Single(item => item.Id == id).ContentViewModel, view.DataContext);
+            Assert.True(view.IsLoaded);
+            Assert.True(view.IsVisible);
+            Assert.True(view.ActualWidth > 0);
+
+            T ViewOf<T>() where T : FrameworkElement => Assert.Single(Descendants<T>(shown));
+            ListView ListOf(object items) =>
+                Assert.Single(Descendants<ListView>(shown), list => ReferenceEquals(list.ItemsSource, items));
+        });
+    }
 
     [Fact]
     public async Task HierarchySelectionSettlesAndStaysInTheStore()
@@ -319,8 +363,7 @@ public sealed class DisplayedViewTests(DebugStudioStaFixture fixture)
         T? list = null;
         await window.OnWindowAsync(shown =>
         {
-            var docking = (DockingManager)shown.FindName("DockingManagerRoot");
-            docking.Layout.Descendents().OfType<LayoutContent>().Single(content => content.ContentId == panel).IsActive = true;
+            ToolWindowRegistrationTests.Content(shown, panel).IsActive = true;
         });
         await window.PumpAsync();
         await window.OnWindowAsync(shown =>

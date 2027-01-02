@@ -8,7 +8,7 @@ using System.Reflection;
 using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;

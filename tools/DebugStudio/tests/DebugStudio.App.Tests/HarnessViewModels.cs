@@ -3,7 +3,7 @@ using DebugStudio.App.Features.Hierarchy;
 using DebugStudio.App.Features.Inspector;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.App.Features.Session;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.App.Features.Telemetry;
 
 namespace DebugStudio.App.Tests;

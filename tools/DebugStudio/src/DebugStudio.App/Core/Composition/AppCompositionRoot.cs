@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Collections.Generic;
+using System.IO;
 using DebugStudio.Wpf.Foundation.Docking;
 using System.Net.Http;
 using System.Windows;
@@ -11,7 +12,7 @@ using DebugStudio.Wpf.Foundation.Mvvm;
 using DebugStudio.Core.Stores;
 using DebugStudio.Export.Models;
 using DebugStudio.Export.Writers;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.App.Features.Session;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.App.Features.Hierarchy;
@@ -24,6 +25,14 @@ namespace DebugStudio.App.Core.Composition;
 
 public sealed class AppCompositionRoot
 {
+    // roaming ではなく local を使うのは、machine 固有の画面構成を前提にするため。
+    private static string ProfileDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DebugStudio");
+
+    internal static string CreateDefaultLayoutFilePath() => Path.Combine(ProfileDirectory, "shell-layout.xml");
+
+    internal static string CreateDefaultStartupErrorFilePath() => Path.Combine(ProfileDirectory, "startup-error.log");
+
     internal async Task<MainWindow?> OpenAsync(bool autoListen, Inputs inputs,
         Action<AppStartup>? starting = null, Action<Exception>? startupFailed = null)
     {
@@ -38,19 +47,24 @@ public sealed class AppCompositionRoot
         try
         {
             starting?.Invoke(startup);
+            inputs.ShutdownCreated?.Invoke(shutdown);
             var composition = CreateShellComposition(autoListen, inputs, shutdown, displays);
-            var layout = new ShellLayoutPersistenceService(inputs.LayoutPath ??
-                ShellLayoutPersistenceService.CreateDefaultLayoutFilePath());
             shutdown.Log = TryCreateLogPersistenceService(composition.MessageRouter, inputs.LogDirectory,
                 inputs.PersistenceError, inputs.LogWriterCreated);
             shutdown.Telemetry = TryCreateTelemetryPersistenceService(composition.MessageRouter,
                 composition.TelemetrySessionAttributesStore, inputs.TelemetryDirectory, inputs.PersistenceError,
                 inputs.TelemetryWriterCreated);
 
-            var window = new MainWindow(startup, shutdown, inputs.BeforeSaveLayout, inputs.ClosedEntering);
+            // Hand over the task of Begin itself. A forced close blocks the STA on it inside OnClosed.
+            var window = new MainWindow(startup.RequestCancellation, saveLayout => shutdown.Begin(() =>
+            {
+                inputs.BeforeSaveLayout?.Invoke();
+                saveLayout();
+            }));
             startup.Attach(window);
             inputs.WindowConstructed?.Invoke(window);
-            window.Initialize(composition.ViewModel, displays.Dictionaries, layout, inputs.DockingInitializing);
+            window.Initialize(composition.ViewModel, displays.Dictionaries,
+                inputs.LayoutPath ?? CreateDefaultLayoutFilePath());
             inputs.Composed?.Invoke(composition.SessionService);
 
             if (startup.CancellationRequested)
@@ -323,7 +337,7 @@ public sealed class AppCompositionRoot
     {
         internal Func<IReadOnlyList<ToolWindowRegistration>, IReadOnlyList<ToolWindowRegistration>>? ConfigureRegistrations { get; init; }
         internal Action? ResetSubscribed { get; init; }
-        internal Action<AvalonDock.DockingManager>? DockingInitializing { get; init; }
+        internal Action<AppShutdown>? ShutdownCreated { get; init; }
         internal Action<MainWindow>? WindowConstructed { get; init; }
         internal Func<MainWindow, Task>? BeforeShow { get; init; }
         internal Action? ShowReturned { get; init; }
@@ -340,7 +354,6 @@ public sealed class AppCompositionRoot
         internal Action? Cutoff { get; init; }
         internal Action? WritersDrained { get; init; }
         internal Action? BeforeSaveLayout { get; init; }
-        internal Action? ClosedEntering { get; init; }
         internal Action? BeforeCliAdmission { get; init; }
         internal Action? BeforeDispatchFailure { get; init; }
         internal Action? AfterTrackingPending { get; init; }

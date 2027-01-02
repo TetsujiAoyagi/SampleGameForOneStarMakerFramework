@@ -14,9 +14,6 @@
     <ProjectReference Include="..\DebugStudio.Export\DebugStudio.Export.csproj" />
     <ProjectReference Include="..\DebugStudio.Server\DebugStudio.Server\DebugStudio.Server.csproj" />
     <ProjectReference Include="..\DebugStudio.Wpf.Foundation\DebugStudio.Wpf.Foundation.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Dirkster.AvalonDock" Version="4.74.1" />
+    <ProjectReference Include="..\DebugStudio.Wpf.Shell\DebugStudio.Wpf.Shell.csproj" />
   </ItemGroup>
 </Project>

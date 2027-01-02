@@ -2,12 +2,12 @@
 
 using System.Windows;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 /// <summary>Shell inventory and the content contributed to the workbench header and status area.</summary>
 public sealed class MainWindowViewModel
 {
-    internal MainWindowViewModel(ShellLayoutViewModel shell, object? headerContent, DataTemplate? headerTemplate,
+    public MainWindowViewModel(ShellLayoutViewModel shell, object? headerContent, DataTemplate? headerTemplate,
         object? statusContent, DataTemplate? statusTemplate)
     {
         Shell = shell;

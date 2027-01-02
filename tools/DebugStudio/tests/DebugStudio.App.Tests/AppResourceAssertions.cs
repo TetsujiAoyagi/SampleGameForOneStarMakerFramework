@@ -5,7 +5,7 @@ using System.Windows.Media;
 using DebugStudio.App.Features.Commands;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.App.Features.Session;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.App.Features.Telemetry;
 
 namespace DebugStudio.App.Tests;

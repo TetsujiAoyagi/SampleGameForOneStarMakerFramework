@@ -8,7 +8,7 @@ using System.Text.Json;
 using DebugStudio.App.Core.Composition;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.Wpf.Shell;
 using System.Windows.Threading;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
@@ -21,6 +21,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     private readonly DebugStudioStaHost _sta;
     private readonly TaskCompletionSource _closed = Signal();
     private MainWindow? _window;
+    private AppShutdown? _shutdown;
     private TaskCompletionSource _flushed = Signal();
     private ObservedRelease _sessionRelease = null!;
     private ObservedRelease _lastRelease = null!;
@@ -129,9 +130,15 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             ConfigureRegistrations = registrations,
             ResetSubscribed = resetSubscribed,
             BeforeShow = beforeShow,
-            DockingInitializing = dockingInitializing,
             ShowReturned = showReturned,
-            WindowConstructed = window => { ObserveWindow(window); windowConstructed?.Invoke(window); },
+            ShutdownCreated = shutdown => _shutdown = shutdown,
+            WindowConstructed = window =>
+            {
+                ObserveWindow(window);
+                window.LayoutRestoring = dockingInitializing;
+                window.ClosedEntering = () => EnteredClosed.TrySetResult();
+                windowConstructed?.Invoke(window);
+            },
             ObserveSessionLifetime = service => _sessionRelease = new ObservedRelease(this, service),
             ObserveSharedLifetime = (http, lifetime) =>
             {
@@ -154,7 +161,6 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
                 Interlocked.Increment(ref WriterCompletions);
                 WritersDrained.TrySetResult();
             },
-            ClosedEntering = () => EnteredClosed.TrySetResult(),
             BeforeSaveLayout = () => { Interlocked.Increment(ref LayoutSaves); beforeSave?.Invoke(); },
             Composed = service => Session = service,
             PersistenceError = onError, BeforeCliAdmission = beforeCli, BeforeDispatchFailure = beforeFailure,
@@ -274,7 +280,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     /// </summary>
     internal async Task CommunicationStoppedAsync(bool transportHeld = false)
     {
-        var producersStop = _window!.Shutdown.ProducerCompletion;
+        var producersStop = _shutdown!.ProducerCompletion;
         var transportStop = (Task?)_connectionAtCutoff!.GetType()
             .GetProperty("Stop", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(_connectionAtCutoff);
         Assert.NotNull(producersStop);
@@ -322,7 +328,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     /// </summary>
     internal async Task AssertRecoveryWaitsForReleasesAsync()
     {
-        var recovery = (Task)Member(_window!.Shutdown, "_completion")!;
+        var recovery = (Task)Member(_shutdown!, "_completion")!;
         await _sessionRelease.Started.Task.WaitAsync(DebugStudioStaHost.Limit);
         Assert.False(recovery.IsCompleted);
         _sessionRelease.Pause.Release();
@@ -344,8 +350,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         if (!(bool)Member(Transport, "_disposed")!) yield return "transport";
         if (Member(Transport, "_current") != null) yield return "transport connection";
         if (!((Task)Member(Session, "_connecting")!).IsCompleted) yield return "connection attempt";
-        if (_window!.Shutdown.Cli is { } cli && !((Task)Member(cli, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
-        if (_window.Shutdown.AutoListen is { } auto && !((Task)Member(auto, "_loop")!).IsCompleted) yield return "auto-listen loop";
+        if (_shutdown!.Cli is { } cli && !((Task)Member(cli, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
+        if (_shutdown.AutoListen is { } auto && !((Task)Member(auto, "_loop")!).IsCompleted) yield return "auto-listen loop";
         if (((DispatcherTimer)Member(ViewModel.Commands, "_timeoutTimer")!).IsEnabled) yield return "CommandWindowViewModel timer";
 
         var sources = new List<object>
@@ -358,7 +364,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         foreach (var published in source.GetType().GetEvents(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         foreach (var handler in ((Delegate?)Member(source, published.Name))?.GetInvocationList() ?? [])
             // Tests subscribe too. Only the product's own subscriptions count.
-            if (handler.Method.DeclaringType!.Assembly == typeof(MainWindow).Assembly)
+            if (handler.Method.DeclaringType!.Assembly == typeof(AppCompositionRoot).Assembly)
                 yield return $"{handler.Method.DeclaringType.Name} on {source.GetType().Name}.{published.Name}";
 
         static bool IsUsable(HttpClient http)
