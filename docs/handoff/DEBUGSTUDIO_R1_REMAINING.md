@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 差し戻し 6 回目の修正済み。修正差分のレビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 7 回目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: 93bc4400d6f26b2086869d81e65b4d1f8479c84a
+- implementation head commit: f10b10e792ee0deb5aaaf2a983ff20f75928739e
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`c242e6c197fe48e3f654d41493e7523aec59d848` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C）。`93bc4400d6f26b2086869d81e65b4d1f8479c84a` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
@@ -259,6 +259,14 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 303/303、Server.Tests 10/10、Wpf.Shell.Tests 14/14、失敗・skip は 0。足した検査と関係する検査を続けて 5 回行い、全て 14/14。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。
 - 製品コードに誤りを入れた 7 種で、上の検査が失敗する事を確かめた。起動失敗の記録は 2 か所が揃って初めて回収が飛ぶので、2 か所を戻した形で確かめた。
 - この head の Linux 実行は未実施。Server は Linux の対象 project なので、判定 C で取り直す。
+
+### 差し戻し 7 回目の修正
+
+対象は `f10b10e792ee0deb5aaaf2a983ff20f75928739e`（1 commit、検査の 1 file だけ）。製品コードと検査の件数は変えていない。
+
+- listener の解放と重なる 2 つの検査の待ち方を直した。lock 待ちに入った事を runtime の通知で受け取り、止めてある解放にはそれ自体の時間の上限を置かない。どの経路でも解放を進めて listener を止める。
+- 差し戻しの上限（4 巡）を 1 巡超える事は、owner が承認した（2027-01-02）。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 303/303、対象の class を続けて 5 回行い各 7/7。製品に誤りを入れた 2 種で、狙った検査だけが失敗する事を確かめた。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。
 
 ### 動作確認
 
