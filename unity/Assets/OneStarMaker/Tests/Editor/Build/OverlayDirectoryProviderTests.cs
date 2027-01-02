@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Cache;
 using OneStarMaker.Runtime.AssetManagement.Internal;

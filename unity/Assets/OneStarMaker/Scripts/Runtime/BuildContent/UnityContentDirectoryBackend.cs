@@ -2,7 +2,6 @@
 
 using System;
 using Cysharp.Threading.Tasks;
-using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using Unity.Loading;
 using UnityEngine;
@@ -10,6 +9,33 @@ using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Runtime.BuildContent
 {
+    // 下の 3 つは、native の口が session へ、session が呼び手へ返す物の形。AssetManagement の IBackend* と似ているが分けている:
+    // あちらは Addressables の実装も従う AssetManagement の中の契約で、片方の都合でもう片方を変えないため。
+
+    /// <summary>載せた asset。持ち手が解放するまで native の参照を 1 つ持つ。</summary>
+    internal interface IContentAssetToken
+    {
+        UnityEngine.Object? Asset { get; }
+        bool IsValid { get; }
+    }
+
+    /// <summary>載せた Scene。</summary>
+    internal interface IContentSceneToken
+    {
+        bool IsLoaded { get; }
+        string Name { get; }
+        GameObject[] GetRootGameObjects();
+    }
+
+    /// <summary>
+    /// 作った実体。元の prefab の native の参照も持つので、解放は asset と同じ口で行う。asset を継ぐのは、
+    /// 「instance だが asset でない」token を解放へ渡せてしまい、解放が黙って抜けるのを型で防ぐため。
+    /// </summary>
+    internal interface IContentInstanceToken : IContentAssetToken
+    {
+        GameObject? Instance { get; }
+    }
+
     // Unity の非同期処理は caller の取消後にも完了する。session はこの port を通じて
     // terminal を観測し、遅れて届く成功 handle を必ず解放してから unregister する。
     internal interface IContentNativeDirectory
@@ -17,11 +43,11 @@ namespace OneStarMaker.Runtime.BuildContent
         bool Register(string path);
         BuildContentRoot[] GetRoots();
         void Unregister();
-        UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object;
-        UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options);
-        UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace);
-        void Release(IBackendAsset asset);
-        UniTask UnloadSceneAsync(IBackendScene scene);
+        UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object;
+        UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode);
+        UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace);
+        void Release(IContentAssetToken asset);
+        UniTask UnloadSceneAsync(IContentSceneToken scene);
     }
 
     /// <summary>native Loadable と SceneManager の handle を token 化し、Release の順序を session へ返す。</summary>
@@ -32,7 +58,7 @@ namespace OneStarMaker.Runtime.BuildContent
         public BuildContentRoot[] GetRoots() => ContentLoadManager.GetRootAssets<BuildContentRoot>(_handle);
         public void Unregister() { if (_handle.IsValid) ContentLoadManager.UnregisterContentDirectory(_handle); _handle = default; }
 
-        public async UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+        public async UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
         {
             var locator = entry.Object ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidRoot, "Object entry has no loadable locator.");
             // root の entry が持つ Loadable は全ての持ち手で共有される 1 個体なので、それに
@@ -51,11 +77,10 @@ namespace OneStarMaker.Runtime.BuildContent
             return new DirectoryAsset(loadable, loaded);
         }
 
-        public async UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+        public async UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
         {
-            var operation = SceneManager.LoadSceneAsync(entry.SceneId, new LoadSceneParameters(options.LoadMode));
+            var operation = SceneManager.LoadSceneAsync(entry.SceneId, new LoadSceneParameters(mode));
             if (operation == null) throw new ContentDirectoryException(ContentDirectoryFailureCode.OperationFailed, "Content scene load did not start.", logicalKey: entry.LogicalKey, representation: entry.Representation);
-            operation.allowSceneActivation = options.ActivateOnLoad;
             await operation;
             var scene = SceneManager.GetSceneByLoadableSceneId(entry.SceneId);
             if (!scene.IsValid() || !scene.isLoaded)
@@ -63,7 +88,7 @@ namespace OneStarMaker.Runtime.BuildContent
             return new DirectoryScene(scene);
         }
 
-        public async UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+        public async UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
         {
             var asset = await LoadObjectAsync<GameObject>(entry);
             var prefab = asset.Asset as GameObject;
@@ -78,13 +103,13 @@ namespace OneStarMaker.Runtime.BuildContent
             }
         }
 
-        public void Release(IBackendAsset asset)
+        public void Release(IContentAssetToken asset)
         {
             if (asset is DirectoryAsset directoryAsset) directoryAsset.Release();
             else if (asset is DirectoryInstance instance) instance.Release();
         }
 
-        public async UniTask UnloadSceneAsync(IBackendScene scene)
+        public async UniTask UnloadSceneAsync(IContentSceneToken scene)
         {
             if (scene is not DirectoryScene directoryScene) return;
             // 残っている Scene を完了として扱うと、session が scene token と登録予約を返してしまう。
@@ -92,7 +117,7 @@ namespace OneStarMaker.Runtime.BuildContent
             directoryScene.MarkUnloaded();
         }
 
-        private sealed class DirectoryAsset : IBackendAsset
+        private sealed class DirectoryAsset : IContentAssetToken
         {
             private Loadable<UnityEngine.Object>? _loadable;
             private UnityEngine.Object? _asset;
@@ -101,10 +126,10 @@ namespace OneStarMaker.Runtime.BuildContent
             public bool IsValid => _loadable != null && _asset != null;
             internal void Release() { if (_loadable != null) _loadable.Release(); _loadable=null; _asset=null; }
         }
-        private sealed class DirectoryInstance : IBackendInstance, IBackendAsset
+        private sealed class DirectoryInstance : IContentInstanceToken
         {
-            private IBackendAsset? _source;
-            internal DirectoryInstance(GameObject instance, IBackendAsset source) { Instance=instance; _source=source; }
+            private IContentAssetToken? _source;
+            internal DirectoryInstance(GameObject instance, IContentAssetToken source) { Instance=instance; _source=source; }
             public GameObject? Instance { get; private set; }
             public UnityEngine.Object? Asset => Instance;
             public bool IsValid => _source != null && Instance != null;
@@ -117,7 +142,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 _source = null;
             }
         }
-        private sealed class DirectoryScene : IBackendScene
+        private sealed class DirectoryScene : IContentSceneToken
         {
             internal DirectoryScene(Scene scene) => Scene=scene;
             internal Scene Scene { get; }

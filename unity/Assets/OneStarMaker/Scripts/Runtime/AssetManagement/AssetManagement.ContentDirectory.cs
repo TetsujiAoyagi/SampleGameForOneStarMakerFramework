@@ -52,6 +52,9 @@ namespace OneStarMaker.Runtime.AssetManagement
         internal bool IsInstalledContentDirectory(IContentDirectoryBackend directory)
             => _contentDirectory != null && ReferenceEquals(_contentDirectory, directory);
 
+        /// <summary>今 install されている directory。変換の型で包んで install した側が、中の持ち主が自分かを確かめるために読む。</summary>
+        internal IContentDirectoryBackend? InstalledContentDirectory => _contentDirectory;
+
         internal async UniTask CloseContentDirectoryAsync()
         {
             var directory = RequireContentDirectory();

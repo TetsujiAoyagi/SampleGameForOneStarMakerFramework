@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
@@ -332,7 +333,7 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         private static DirectoryRetention Retention(ContentDirectorySession session)
-            => ((IContentDirectoryBackend)session).CaptureRetention()!.Value;
+            => new ContentDirectoryAssetBackend(session).CaptureRetention()!.Value;
 
         private static void AssertNativeStop(ContentDirectorySession session, AsyncNativeDirectory native, int expectedUnloads)
         {

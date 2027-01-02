@@ -13,6 +13,7 @@ using OneStarMaker.Runtime.BuildContent;
 using UnityEditor;
 using Unity.Loading;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.Editor.Build
 {
@@ -294,9 +295,9 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             private readonly BuildContentRoot _root;
             internal AsyncNativeDirectory(BuildContentRoot root) => _root = root;
-            internal readonly UniTaskCompletionSource<IBackendAsset> ObjectSource = new();
-            internal readonly UniTaskCompletionSource<IBackendScene> SceneSource = new();
-            internal readonly UniTaskCompletionSource<IBackendInstance> InstanceSource = new();
+            internal readonly UniTaskCompletionSource<IContentAssetToken> ObjectSource = new();
+            internal readonly UniTaskCompletionSource<IContentSceneToken> SceneSource = new();
+            internal readonly UniTaskCompletionSource<IContentInstanceToken> InstanceSource = new();
             // 設定すると、load の method の中で同期に取消してから結果を待つ（結果を受けた後に取消が立っている経路）。
             internal CancellationTokenSource? CancelOnLoad;
             internal Action? OnSceneLoad;
@@ -317,14 +318,14 @@ namespace OneStarMaker.Tests.Editor.Build
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() => UnregisterCount++;
 
-            public async UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public async UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
             {
                 ObjectLoads++;
                 CancelOnLoad?.Cancel();
                 return await ObjectSource.Task;
             }
 
-            public async UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public async UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
             {
                 SceneLoads++;
                 OnSceneLoad?.Invoke();
@@ -332,21 +333,21 @@ namespace OneStarMaker.Tests.Editor.Build
                 return await SceneSource.Task;
             }
 
-            public async UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public async UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
             {
                 InstanceLoads++;
                 CancelOnLoad?.Cancel();
                 return await InstanceSource.Task;
             }
 
-            public void Release(IBackendAsset asset)
+            public void Release(IContentAssetToken asset)
             {
                 ReleaseCount++;
                 CleanupTargets.Add(asset);
                 if (FailRelease) throw new InvalidOperationException("release fails");
             }
 
-            public UniTask UnloadSceneAsync(IBackendScene scene)
+            public UniTask UnloadSceneAsync(IContentSceneToken scene)
             {
                 UnloadCount++;
                 CleanupTargets.Add(scene);

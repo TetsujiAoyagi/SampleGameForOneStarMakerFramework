@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Cache;
 using OneStarMaker.Runtime.AssetManagement.Internal;
@@ -219,7 +220,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 var session = ContentDirectorySession.Register(path, "build", "StandaloneWindows64", native);
                 var options = new SceneLoadOptions(LoadSceneMode.Additive, activateOnLoad: false);
                 var error = Assert.ThrowsAsync<ContentDirectoryException>(async () =>
-                    await session.LoadSceneAsync("scene", "Full", options, CancellationToken.None));
+                    await new ContentDirectoryAssetBackend(session).LoadSceneAsync("scene", "Full", options, CancellationToken.None));
                 Assert.That(error!.Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration));
                 await session.CloseAsync();
                 Assert.That(native.UnloadCount, Is.Zero);
@@ -322,7 +323,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 }
                 Assert.That(native.UnregisterCount, Is.Zero);
 
-                session.Release((IBackendAsset)instance);
+                session.Release(instance);
                 await session.CloseAsync();
                 Assert.That(native.ReleaseCount, Is.EqualTo(1));
                 Assert.That(native.UnregisterCount, Is.EqualTo(1));
@@ -610,7 +611,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 new BuildContentEntry("object", "stable", "Full",
                     new Loadable<UnityEngine.Object>(LoadableObjectIdEditorUtility.CreateLoadableObjectId(asset)), guid, localId)
             });
-            var native = new FakeNativeDirectory(root) { PendingInstanceResult = new UniTaskCompletionSource<IBackendInstance>() };
+            var native = new FakeNativeDirectory(root) { PendingInstanceResult = new UniTaskCompletionSource<IContentInstanceToken>() };
             var instance = new FakeInstance();
             try
             {
@@ -892,7 +893,7 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             private readonly BuildContentRoot _root;
             internal FakeNativeDirectory(BuildContentRoot root) => _root = root;
-            internal readonly UniTaskCompletionSource<IBackendScene> SceneResult = new();
+            internal readonly UniTaskCompletionSource<IContentSceneToken> SceneResult = new();
             internal int UnloadCount;
             internal int UnregisterCount;
             internal int ReleaseCount;
@@ -901,10 +902,10 @@ namespace OneStarMaker.Tests.Editor.Build
             internal int FailUnloadCount;
             internal int RootCount = 1;
             internal bool ThrowOnLoad;
-            internal IBackendInstance? InstanceResult;
-            internal UniTaskCompletionSource<IBackendInstance>? PendingInstanceResult;
+            internal IContentInstanceToken? InstanceResult;
+            internal UniTaskCompletionSource<IContentInstanceToken>? PendingInstanceResult;
             internal UniTaskCompletionSource? PendingUnloadCompletion;
-            internal IBackendAsset? ObjectResult;
+            internal IContentAssetToken? ObjectResult;
             internal bool FailRegister;
             internal Action? OnRegister;
             public bool Register(string path)
@@ -918,49 +919,49 @@ namespace OneStarMaker.Tests.Editor.Build
                 UnregisterCount++;
                 if (FailUnregisterCount-- > 0) throw new InvalidOperationException("fake unregister failure");
             }
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
                 => ThrowOnLoad ? throw new InvalidOperationException("fake scene load failure") : SceneResult.Task;
-            public UniTask UnloadSceneAsync(IBackendScene scene)
+            public UniTask UnloadSceneAsync(IContentSceneToken scene)
             {
                 UnloadCount++;
                 if (FailUnloadCount-- > 0) throw new InvalidOperationException("fake unload failure");
                 return PendingUnloadCompletion?.Task ?? UniTask.CompletedTask;
             }
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
                 => ThrowOnLoad ? throw new InvalidOperationException("fake object load failure")
                     : ObjectResult != null ? UniTask.FromResult(ObjectResult) : throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
                 => ThrowOnLoad ? throw new InvalidOperationException("fake instantiate failure")
                     : PendingInstanceResult != null ? PendingInstanceResult.Task : InstanceResult != null ? UniTask.FromResult(InstanceResult!) : throw new NotSupportedException();
-            public void Release(IBackendAsset asset)
+            public void Release(IContentAssetToken asset)
             {
                 ReleaseCount++;
                 if (FailReleaseCount-- > 0) throw new InvalidOperationException("fake release failure");
             }
         }
 
-        private sealed class FakeInstance : IBackendInstance, IBackendAsset
+        private sealed class FakeInstance : IContentInstanceToken
         {
             public GameObject? Instance { get; } = new("fake-content-instance");
             public UnityEngine.Object? Asset => Instance;
             public bool IsValid => Instance != null;
         }
 
-        private sealed class FakeNullInstance : IBackendInstance, IBackendAsset
+        private sealed class FakeNullInstance : IContentInstanceToken
         {
             public GameObject? Instance => null;
             public UnityEngine.Object? Asset => null;
             public bool IsValid => false;
         }
 
-        private sealed class FakeScene : IBackendScene, IContentDirectoryToken
+        private sealed class FakeScene : IBackendScene, IContentDirectoryToken, IContentSceneToken
         {
             public bool IsLoaded => true;
             public string Name => "fake";
             public GameObject[] GetRootGameObjects() => Array.Empty<GameObject>();
         }
 
-        private sealed class FakeAsset : IBackendAsset, IContentDirectoryToken
+        private sealed class FakeAsset : IBackendAsset, IContentDirectoryToken, IContentAssetToken
         {
             internal FakeAsset(Texture2D asset) => Asset = asset;
             public UnityEngine.Object? Asset { get; }

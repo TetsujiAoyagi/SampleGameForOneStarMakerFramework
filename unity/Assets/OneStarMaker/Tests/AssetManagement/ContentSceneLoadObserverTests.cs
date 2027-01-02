@@ -12,6 +12,7 @@ using NUnit.Framework;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.AssetTelemetry;
@@ -21,6 +22,7 @@ using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assets = OneStarMaker.Runtime.AssetManagement.AssetManagement;
 
@@ -349,7 +351,7 @@ namespace OneStarMaker.Tests.AssetManagement
             internal async Task<List<string>> CloseAndDescribe()
             {
                 await Ends(Close());
-                var retention = ((IContentDirectoryBackend)_session).CaptureRetention()!.Value;
+                var retention = new ContentDirectoryAssetBackend(_session).CaptureRetention()!.Value;
                 return new List<string>
                 {
                     "state " + retention.State,
@@ -382,7 +384,7 @@ namespace OneStarMaker.Tests.AssetManagement
         private sealed class FakeNative : IContentNativeDirectory
         {
             private readonly BuildContentRoot _root;
-            private readonly List<UniTaskCompletionSource<IBackendScene>> _loads = new();
+            private readonly List<UniTaskCompletionSource<IContentSceneToken>> _loads = new();
 
             internal FakeNative(BuildContentRoot root) => _root = root;
 
@@ -395,25 +397,25 @@ namespace OneStarMaker.Tests.AssetManagement
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() { }
 
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
             {
-                var load = new UniTaskCompletionSource<IBackendScene>();
+                var load = new UniTaskCompletionSource<IContentSceneToken>();
                 _loads.Add(load);
                 return load.Task;
             }
 
-            public UniTask UnloadSceneAsync(IBackendScene scene)
+            public UniTask UnloadSceneAsync(IContentSceneToken scene)
             {
                 Unloads++;
                 return UniTask.CompletedTask;
             }
 
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) { }
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) { }
         }
 
-        private sealed class FakeScene : IBackendScene
+        private sealed class FakeScene : IContentSceneToken
         {
             public bool IsLoaded => true;
             public string Name => "observed";

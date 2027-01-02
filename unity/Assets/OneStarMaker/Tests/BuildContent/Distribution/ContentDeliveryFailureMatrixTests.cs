@@ -13,6 +13,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.BuildContent.Distribution
 {
@@ -502,15 +503,15 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             public BuildContentRoot[] GetRoots() => throw new InvalidOperationException();
             public void Unregister() => throw new InvalidOperationException();
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry)
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry)
                 where T : UnityEngine.Object => throw new InvalidOperationException();
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) =>
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode) =>
                 throw new InvalidOperationException();
-            public UniTask<IBackendInstance> InstantiateAsync(
+            public UniTask<IContentInstanceToken> InstantiateAsync(
                 BuildContentEntry entry, Transform? parent, bool worldSpace) =>
                 throw new InvalidOperationException();
-            public void Release(IBackendAsset asset) => throw new InvalidOperationException();
-            public UniTask UnloadSceneAsync(IBackendScene scene) => throw new InvalidOperationException();
+            public void Release(IContentAssetToken asset) => throw new InvalidOperationException();
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => throw new InvalidOperationException();
         }
     }
 }

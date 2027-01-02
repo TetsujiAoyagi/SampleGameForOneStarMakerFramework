@@ -8,12 +8,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.ContentResolution;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.Editor.Build.Units
 {
@@ -178,11 +180,11 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public bool Register(string path) { _onRegister(); return _inner.Register(path); }
         public BuildContentRoot[] GetRoots() => _inner.GetRoots();
         public void Unregister() => _inner.Unregister();
-        public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
-        public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
-        public void Release(IBackendAsset asset) => _inner.Release(asset);
-        public UniTask UnloadSceneAsync(IBackendScene scene) => _inner.UnloadSceneAsync(scene);
-        public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) => _inner.LoadSceneAsync(entry, options);
+        public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
+        public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
+        public void Release(IContentAssetToken asset) => _inner.Release(asset);
+        public UniTask UnloadSceneAsync(IContentSceneToken scene) => _inner.UnloadSceneAsync(scene);
+        public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode) => _inner.LoadSceneAsync(entry, mode);
     }
 
     /// <summary>test が進める時計（ms）。worker の thread からも読む。</summary>
@@ -258,21 +260,21 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public bool Register(string path) => _inner.Register(path);
         public BuildContentRoot[] GetRoots() => _inner.GetRoots();
         public void Unregister() => _inner.Unregister();
-        public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
-        public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
-        public void Release(IBackendAsset asset) => _inner.Release(asset);
-        public UniTask UnloadSceneAsync(IBackendScene scene) => _inner.UnloadSceneAsync(scene);
+        public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
+        public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
+        public void Release(IContentAssetToken asset) => _inner.Release(asset);
+        public UniTask UnloadSceneAsync(IContentSceneToken scene) => _inner.UnloadSceneAsync(scene);
 
-        public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+        public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
         {
             var gate = _gate;
-            return gate == null ? _inner.LoadSceneAsync(entry, options) : WaitThenLoad(gate, entry, options);
+            return gate == null ? _inner.LoadSceneAsync(entry, mode) : WaitThenLoad(gate, entry, mode);
         }
 
-        private async UniTask<IBackendScene> WaitThenLoad(UniTaskCompletionSource gate, BuildContentEntry entry, SceneLoadOptions options)
+        private async UniTask<IContentSceneToken> WaitThenLoad(UniTaskCompletionSource gate, BuildContentEntry entry, LoadSceneMode mode)
         {
             await gate.Task;
-            return await _inner.LoadSceneAsync(entry, options);
+            return await _inner.LoadSceneAsync(entry, mode);
         }
     }
 

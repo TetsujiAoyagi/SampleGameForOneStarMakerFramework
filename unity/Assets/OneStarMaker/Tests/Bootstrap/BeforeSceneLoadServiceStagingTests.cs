@@ -17,6 +17,7 @@ using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.World;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
@@ -33,6 +34,7 @@ using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.AddressableAssets;
 using UnityEngine.TestTools;
 
@@ -468,7 +470,7 @@ namespace OneStarMaker.Tests.Bootstrap
         {
             using var directory = new StagingDirectory(new BuildContentEntry("Staged", "stable-staged", "Full",
                 LoadableSceneIdEditorUtility.CreateLoadableSceneId("Assets/OneStarMaker/Scenes/UISystem/UIScene.unity")));
-            directory.Native.PendingScene = new UniTaskCompletionSource<IBackendScene>();
+            directory.Native.PendingScene = new UniTaskCompletionSource<IContentSceneToken>();
             _initializer = new StagingInitializer();
             _initializer.RunBefore();
             var assets = (Runtime.AssetManagement.AssetManagement)_initializer.CurrentAssetManager!;
@@ -648,9 +650,9 @@ namespace OneStarMaker.Tests.Bootstrap
             internal int Registers { get; private set; }
             internal int Unregisters { get; private set; }
             internal int SceneLoads { get; private set; }
-            internal IBackendScene? Scene { get; set; }
+            internal IContentSceneToken? Scene { get; set; }
             /// <summary>置くと、Scene の load はこの task が終わるまで終わらない。</summary>
-            internal UniTaskCompletionSource<IBackendScene>? PendingScene { get; set; }
+            internal UniTaskCompletionSource<IContentSceneToken>? PendingScene { get; set; }
             internal StagingNativeDirectory(BuildContentRoot root) => _root = root;
             public bool Register(string path)
             {
@@ -660,22 +662,22 @@ namespace OneStarMaker.Tests.Bootstrap
 
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() => Unregisters++;
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
                 => throw new NotSupportedException();
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
             {
                 SceneLoads++;
                 if (PendingScene != null) return PendingScene.Task;
                 return Scene != null ? UniTask.FromResult(Scene) : throw new NotSupportedException();
             }
 
-            public UniTask UnloadSceneAsync(IBackendScene scene) => throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => throw new NotSupportedException();
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
                 => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) => throw new NotSupportedException();
         }
 
-        private sealed class StagingScene : IBackendScene
+        private sealed class StagingScene : IContentSceneToken
         {
             public bool IsLoaded => true;
             public string Name => "Staged";

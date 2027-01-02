@@ -546,7 +546,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             using var safety = new CancellationTokenSource();
             Task? second = null;
             ContentUnitSupplyBatchState stateAtTheRequest = ContentUnitSupplyBatchState.Running;
-            async UniTask<IBackendAsset> RequestAgainAfterTheWaitAsync()
+            async UniTask<IContentAssetToken> RequestAgainAfterTheWaitAsync()
             {
                 var asset = await h.Session.LoadAssetAsync<Texture2D>("ProbeState", "Full", CancellationToken.None);
                 // ここは区間の finally（追加の待ちの終わり）の中で、同期に走っている。

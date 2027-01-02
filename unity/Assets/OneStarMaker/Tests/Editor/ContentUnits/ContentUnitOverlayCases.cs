@@ -23,6 +23,7 @@ using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.ContentUnitProbes;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Debug = UnityEngine.Debug;
 using F = OneStarMaker.Tests.Editor.ContentUnits.ContentUnitFixture;
@@ -576,21 +577,21 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             _log.Add(_play, "native", "unregister", "native=" + _name);
         }
 
-        public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+        public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
         {
             _log.Add(_play, "native", "load-object", "native=" + _name, "key=" + entry.LogicalKey, "kind=" + entry.Kind, "representation=" + entry.Representation);
             return _inner.LoadObjectAsync<T>(entry);
         }
 
-        public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+        public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
         {
             _log.Add(_play, "native", "load-scene", "native=" + _name, "key=" + entry.LogicalKey, "kind=" + entry.Kind, "representation=" + entry.Representation);
-            return _inner.LoadSceneAsync(entry, options);
+            return _inner.LoadSceneAsync(entry, mode);
         }
 
-        public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
-        public void Release(IBackendAsset asset) => _inner.Release(asset);
-        public UniTask UnloadSceneAsync(IBackendScene scene) => _inner.UnloadSceneAsync(scene);
+        public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
+        public void Release(IContentAssetToken asset) => _inner.Release(asset);
+        public UniTask UnloadSceneAsync(IContentSceneToken scene) => _inner.UnloadSceneAsync(scene);
     }
 
     /// <summary>供給の取得元の照会と open を case の record に書く包み。</summary>

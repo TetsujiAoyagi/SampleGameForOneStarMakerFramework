@@ -10,6 +10,7 @@ using NUnit.Framework;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.AssetTelemetry;
@@ -19,6 +20,7 @@ using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.Editor.Build
 {
@@ -492,13 +494,13 @@ namespace OneStarMaker.Tests.Editor.Build
             internal bool SecondStarted { get; private set; }
             internal UniTaskCompletionSource FirstStartedSignal { get; } = new();
             internal UniTaskCompletionSource SecondStartedSignal { get; } = new();
-            internal UniTaskCompletionSource<IBackendScene> FirstNative { get; } = new();
-            internal UniTaskCompletionSource<IBackendScene> SecondNative { get; } = new();
-            internal UniTaskCompletionSource<IBackendScene> ThirdNative { get; } = new();
+            internal UniTaskCompletionSource<IContentSceneToken> FirstNative { get; } = new();
+            internal UniTaskCompletionSource<IContentSceneToken> SecondNative { get; } = new();
+            internal UniTaskCompletionSource<IContentSceneToken> ThirdNative { get; } = new();
             public bool Register(string path) => true;
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() { }
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
             {
                 var call = Interlocked.Increment(ref _calls);
                 if (call == 1)
@@ -516,13 +518,13 @@ namespace OneStarMaker.Tests.Editor.Build
                 if (call == 3) return ThirdNative.Task;
                 throw new InvalidOperationException("Unexpected additional native scene load.");
             }
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) { }
-            public UniTask UnloadSceneAsync(IBackendScene scene) => UniTask.CompletedTask;
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) { }
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => UniTask.CompletedTask;
         }
 
-        private sealed class FakeScene : IBackendScene, IContentDirectoryToken
+        private sealed class FakeScene : IBackendScene, IContentDirectoryToken, IContentSceneToken
         {
             public bool IsLoaded => true;
             public string Name => "probe";

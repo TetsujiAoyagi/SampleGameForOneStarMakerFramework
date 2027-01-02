@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
@@ -162,9 +163,9 @@ namespace OneStarMaker.Tests.Editor.Build
 
             switch (load)
             {
-                case Task<IBackendAsset> asset: session.Release(asset.Result); break;
-                case Task<IBackendScene> scene: await session.UnloadSceneAsync(scene.Result); break;
-                case Task<IBackendInstance> instance: session.Release((IBackendAsset)instance.Result); break;
+                case Task<IContentAssetToken> asset: session.Release(asset.Result); break;
+                case Task<IContentSceneToken> scene: await session.UnloadSceneAsync(scene.Result); break;
+                case Task<IContentInstanceToken> instance: session.Release(instance.Result); break;
             }
             await CloseWithinFrameLimit(session, "AC5");
             AssertCleanups(native, issued, 1, "AC5", "呼び手が返した後");
@@ -182,7 +183,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var events = new List<string>();
             native.OnUnload = () => events.Add("Unload");
             CompleteNative(fixture, LoadKind.Scene);
-            var load = session.LoadSceneAsync("scene", "Full", default, cts.Token, new RecordingObservation(events)).AsTask();
+            var load = new ContentDirectoryAssetBackend(session).LoadSceneAsync("scene", "Full", default, cts.Token, new RecordingObservation(events)).AsTask();
             await ExpectCanceled(load, "AC7");
             await CloseWithinFrameLimit(session, "AC7");
             Assert.That(events, Is.EqualTo(new[] { "NativeStarted", "NativeEnded", "Unload" }), "[AC7] 通知と unload の順と回数");

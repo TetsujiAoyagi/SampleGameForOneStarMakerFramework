@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
@@ -69,7 +70,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(session.VerifiedUnits.UnitNames, Is.EqualTo(new[] { "common", "boot", "group", "u1" }));
                 Assert.That(session.OverlayLayer, Is.Null, "bootstrap の層を上書きと扱わない");
                 Assert.That(session.CachePrefix, Is.EqualTo(ContentDirectoryIndex.UnitsPrefix(UnitRegistrationFixture.Revision, f.IndexSha, UnitRegistrationFixture.Target)));
-                Assert.That(session.GetObjectKey("TexU1", "Full"), Is.Not.EqualTo(session.GetObjectKey("ProbeState", "Full")));
+                Assert.That(new ContentDirectoryAssetBackend(session).GetObjectKey("TexU1", "Full"), Is.Not.EqualTo(new ContentDirectoryAssetBackend(session).GetObjectKey("ProbeState", "Full")));
             }
             finally { await session.CloseAsync(); }
         });
