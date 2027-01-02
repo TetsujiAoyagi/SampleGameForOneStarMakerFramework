@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A、revision 2、外部計画レビュー完了（第2巡まで反映、未凍結）
+- status: Phase A、revision 3、外部計画レビュー完了（第3巡まで反映、未凍結）
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
@@ -15,7 +15,7 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使う
-- 引継ぎ票: Phase A。外部計画レビューは第2巡で阻害なし。§5 の Windows 基準版疎通も終えた。次は owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
+- 引継ぎ票: Phase A。外部計画レビューは第3巡まで反映し、未解決の阻害なし。§5 の Windows 基準版疎通も終えた。次は owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
 
 ## 1. 目的と対象外
 
@@ -42,8 +42,8 @@
 
 | 条件 | 観測する結果 |
 |---|---|
-| AC1（I1・S1） | Shell の直接 project 参照は Foundation のみ。製品で AvalonDock の明示参照、型、XAML URI を持つのは Shell のみ。Shell 単体のビルドとテストには App・機能の参照・辞書・VM が要らない。単体テストは合成 2 枠から 3 枠へ増やし、既存枠が元の VM に結び直され、追加枠が一つだけ同じ規則で補われることを観測する。合成の必須 ID を欠く XML は既定配置へ戻る。非対応の配置・種別・グループは Shell の組合せでも早期に拒否し、既定配置で枠が欠けた状態を表示しない。 |
-| AC2（I2） | 基準版が保存した非既定幅・高さを含む旧 6 枠 XML と、基準版がそれを再読込して観測した配置を対照にする。候補版 6 枠は ID・種別・live VM・順序・幅・高さ・選択・浮動・非表示・auto-hide・戻り先を維持する。対照には、左幅・右幅・下部高さがそれぞれ既定と違う値で観測に残る状態と、複数のタブを持つ枠で既定でないタブを選んだ状態を含める。候補版 7 枠では旧枠の比較が一致し、再保存・再起動後も追加は一つだけ。必須 ID の欠落・未知・重複・種別違い・壊れた XML と適用時例外は、同じ製品登録で入力 XML が無い場合の全体観測と一致する。故障用 XML は寸法を含む複数の非既定状態を持たせ、妥当な一部だけを適用しても合格しない構成にする。復元だけで XML を書き換えない。 |
+| AC1（I1・S1） | Shell の直接 project 参照は Foundation のみ。製品で AvalonDock の明示参照、型、XAML URI を持つのは Shell のみ。Shell 単体のビルドとテストには App・機能の参照・辞書・VM が要らない。単体テストは、既定と違う枠へ移して保存した合成 2 枠から 3 枠へ増やし、移動先が保たれたまま既存枠が元の VM に結び直され、追加枠が一つだけ同じ規則で補われることを観測する。同じ XML から合成の必須 ID を欠かせたときだけ既定配置へ戻る。非対応の配置・種別・グループは Shell の組合せでも早期に拒否し、既定配置で枠が欠けた状態を表示しない。 |
+| AC2（I2） | 基準版が保存した非既定幅・高さを含む旧 6 枠 XML と、基準版がそれを再読込して観測した配置を対照にする。候補版 6 枠は ID・種別・live VM・順序・幅・高さ・選択・浮動・非表示・auto-hide とその表示辺・戻り先を維持する。対照には、左幅・右幅・下部高さがそれぞれ既定と違う値で観測に残る状態と、複数のタブを持つ枠で既定でないタブを選んだ状態を含める。候補版 7 枠では旧枠の比較が一致し、再保存・再起動後も追加は一つだけ。必須 ID の欠落・未知・重複・種別違い・壊れた XML と適用時例外は、同じ製品登録で入力 XML が無い場合の全体観測と一致する。故障用 XML は寸法を含む複数の非既定状態を持たせ、妥当な一部だけを適用しても合格しない構成にする。復元だけで XML を書き換えない。 |
 | AC3（I1・I2、S2） | 実 Window で 6 枠を順に表示し、各 View の型と live VM に結び付いた DataContext を確認する。専用の View 型が無い Hierarchy と Inspector は、live VM の一覧を表示する ListView で確認する。辞書の単独ロードではこの観測を代用しない。浮動した LogViewer も既存の表示経路を通る。Foundation の辞書は製品起動で解決し、Session の接続バー・状態欄・枠は同じ VM。競合する辞書キーは明示失敗し、途中まで作った VM を解放する。テスト 7 枠は App の登録だけで通る。表示中の Hierarchy 選択・LogViewer の追尾・再接続は R4-1 の結合検査で観測する。 |
 | AC4（I3・S2） | 初回 Show が失敗または取消されたら回収し、配置を保存しない。強制終了が回収と重なっても同じ回収完了を待つ。通常／自動待受の Close で受付を先に閉じ、配置保存を一度試み、受理済み Log・Telemetry の配送と書き出しを待つ。保存例外でも後続を進め、通常の製品 Close は終了値 0。正常な再 Close で保存が二度呼ばれる、WPF が取消しを無視する時に未完の保存を残す、のいずれも不合格。 |
 
@@ -88,10 +88,17 @@ Phase A へ返す条件は、Shell から App・機能への参照、計画外�
 | AC3 | `DebugStudio.App.Tests.ToolWindowRegistrationTests`、`DebugStudio.App.Tests.DisplayedViewTests`（6 枠の表示を追加）、`DebugStudio.App.Tests.NotificationIsolationTests` 全件 |
 | AC4 | `DebugStudio.App.Tests.AppStartupFailureTests`、`DebugStudio.App.Tests.ShutdownOverlapTests` 全件（既存の強制終了子プロセスを含む） |
 
-**既存のテストクラスに足す観測。** 1 つ目は既存テストを名前を変えずに強め、2 つ目は新しく足す。どちらも基準版で成り立つことを試作で確かめた。
+**`ShellInventoryLayoutTests` の復元と全体復帰の対照。** 復元を丸ごと諦めて 3 枠の既定配置を作る実装を合格させないため、保存前に配置を変える。
+
+1. 左が既定の枠と下が既定の枠の合成 2 枠を開き、下の枠を左の枠の pane へ移して Close で保存する。既定配置では 2 枠が別の pane にあることも確かめる。
+2. 下の枠と同じグループの 3 枠目を登録に足し、同じ XML で開く。2 枠が同じ pane に残り、3 枠目がその pane に一つだけ補われ、VM は登録したものと同一参照であることを求める。
+3. 同じ XML から必須 ID を一つだけ除いて 3 枠で開く。左の枠と下の枠が別の pane に戻り、3 枠目は下の枠と同じ pane に一つだけあることを求める。
+
+**既存のテストクラスに足す観測。** 1 つ目と 3 つ目は既存テストを名前を変えずに強め、2 つ目は新しく足す。いずれも基準版で成り立つことを試作で確かめた。
 
 - `ShellLayoutRestoreTests.IncompatibleOrFailedRestoreFallsBackAsAWhole`: 故障 XML の元の配置に、非既定の左幅・右幅・下部高さ、中央へ移した Telemetry、選択した Hierarchy を持たせる。8 種の故障それぞれで、同じ登録・XML なしで開いた別 Window の `ShellLayoutObservation.Capture` と全体が一致することを求める。故障を入れない同じ XML の観測が、XML なしの観測と異なることも確かめる。
 - `DisplayedViewTests` に 6 ID のデータ行を持つ `EachWindowShowsItsViewOnTheLiveViewModel` を足す。既定配置で枠を選んで pump し、表示中の要素を一つだけ見つけ、その DataContext が live VM と同一参照で、`IsLoaded`・`IsVisible`・幅が 0 より大きいことを求める。要素は Session が `SessionPanel`、LogViewer が `LogViewerView`、Telemetry が `TelemetryPanel`、Commands が `CommandPanel`、Hierarchy が `Nodes` の、Inspector が `Properties` の ListView。浮動の表示は、既存の `ToolWindowRegistrationTests.ProductionAndAdditionalRegistrationUseTheSameWindowComposition` が、LogViewer の登録を複製した 7 枠目を浮動させ、その `LogViewerView` を別の `PresentationSource` で見る。
+- `ShellLayoutRestoreTests.BaselineLayoutRebindsExistingWindowsWithoutLosingPlacement` と `AdditionalWindowRestoresAndRoundTripsWithoutChangingOldPlacement`: auto-hide の枠ごとに、親のグループが `LayoutRoot` の四辺のどれに属するかを、入力 XML の辺（`LeftSide` など）と直接比べる。6 枠、7 枠、再起動後のすべてで見る。`ShellLayoutObservation.Capture` は辺の型名しか記録せず左右を区別できないが、JSON の形式は変えない。
 
 実行は Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定 head の clean checkout で行う。`dotnet build tools/DebugStudio/DebugStudio.sln -c Release` の後に、各 csproj へ `dotnet test <csproj> -c Release --no-build --list-tests` と以下の選択で 1 回ずつ実行する。App.Tests だけは、下の「AC2 の旧版対照」手順 4 の「選択」の 1 回を加える。
 
@@ -111,7 +118,7 @@ dotnet test <csproj> -c Release --no-build --filter "<FullyQualifiedName~クラ�
 退避の割当ては変えない。Inspector を浮動にすると右の枠が保存 XML から消え、Inspector を auto-hide にすると右幅が観測に出ない。
 
 1. 基準版の実 Window で上の状態を作り、Close で製品に書かせる。保存前のメモリ状態を期待値に使わない。
-2. XML を複製し、同じ基準版の新 Window で開いて UI を pump した後に JSON を採る。JSON に 411・287・333 の 3 値がすべてあることを確かめ、無ければ原本にしない。
+2. XML を複製し、同じ基準版の新 Window で開いて UI を pump した後に JSON を採る。JSON に 411・287・333 の 3 値がすべてあることを確かめ、無ければ原本にしない。「退避」では、XML と基準版の Window の両方で Session が `LeftSide` にあることも確かめる。
 3. 候補版へ同じ XML と JSON を `DEBUGSTUDIO_R4_BASELINE_LAYOUT` と `DEBUGSTUDIO_R4_BASELINE_OBSERVATION` で渡す。既存の 6 枠比較で外部対照との同一性を、`central anchorable` の 7 枠比較で同じ XML への補完を確認する。
 4. 環境変数は 1 組なので、App.Tests の判定必須テスト全体は「退避」を渡して 1 回、「選択」は `--filter "FullyQualifiedName~BaselineLayoutRebinds|DisplayName~central"` の 2 件だけを別の 1 回で実行する。
 
@@ -119,7 +126,7 @@ XML と観測の原本を別々に保存し、候補試験の書込みと分け�
 
 **AC3・AC4 の製品入口。** 対応済み Windows 上で B の動作確認担当と、別 session の判定実行担当が、それぞれ Release の `tools/DebugStudio/src/DebugStudio.App/bin/Release/net8.0-windows/DebugStudio.App.exe` を専用テストプロファイル・空いた既定ポート（Unity 待受は loopback 5011、CLI 受付は loopback 5012）・上記「選択」の XML のコピーで起動する。「退避」は Hierarchy を非表示にし、製品に再表示の操作が無いため、受信した Hierarchy をビューで確認できない。専用プロファイルは子プロセスの `USERPROFILE` を変えて作る。`LOCALAPPDATA` だけを変えても保存先は通常プロファイルのままになる。通常プロファイルの保存先が使われないことを、同じ環境で解決した `LocalApplicationData` の値で先に確認し、終了後に通常プロファイルの `DebugStudio` が変わっていないことも確認する。通常起動では接続バーから待受を開始し、`--listen` 起動では入力なしで開始することを確認する。ローカルの試験 peer に Welcome を返させ、既知 ID の Hierarchy・Log・Telemetry を送り、既存ビューと `debugstudio-cli hierarchy` の観測を取る。各ケースで接続と切断の状態遷移を確認する。各ケースで Close と自然終了値 0、配置ファイルと送った試験データが保存に存在することを確認する。Windows XAML の一次証拠は実インスタンスと UI の表示テキスト・テンプレート型。画面の美観評価は行わない。
 
-- Windows での既知経路は PR #430 の同じ製品入口と旧 XML の取得・比較、および同一 PC の Artifact Storage 取得確認。基準版の原本採取は、2027-01-02 に Windows・.NET 8.0.34・固定 base のコードで疎通を確認した。2 つの原本は 3 値とも観測に残り、6 枠・7 枠の比較を通った。左幅・右幅・下部高さ・選択タブを 1 つだけ既定へ戻した XML 7 件は、6 枠比較がすべて検出した。「既存のテストクラスに足す観測」の 14 件も成功した。製品 exe は専用プロファイルの「退避」と「選択」の XML でそれぞれ起動し、寸法（「選択」では選択タブも）を保って保存し、終了値 0 で閉じた。この疎通は判定の証拠に使わず、原本は判定担当が採り直す。原本 2 つの採取と 14 件のコードは同じ PC のローカルブランチ `codex/ds-r4-3-windows-preflight` にある。7 件の書換えと製品 exe の起動は手動で行い、コードは残していない。
+- Windows での既知経路は PR #430 の同じ製品入口と旧 XML の取得・比較、および同一 PC の Artifact Storage 取得確認。基準版の原本採取は、2027-01-02 に Windows・.NET 8.0.34・固定 base のコードで疎通を確認した。2 つの原本は 3 値とも観測に残り、6 枠・7 枠の比較を通った。左幅・右幅・下部高さ・選択タブを 1 つだけ既定へ戻した XML 7 件は、6 枠比較がすべて検出した。故障 XML と 6 枠の表示の試作 14 件も成功した。表示辺は、Session を右辺へ移した XML を既存の 6 枠・7 枠比較が見逃すことと、辺の直接比較が 6 枠・7 枠・再起動後で左右を区別することを確かめた。復元と全体復帰の対照は、製品の 6 枠と試験の 7 枠目を使い、下の枠を右の枠の pane へ移す形で試し、区別できることを確かめた。合成の枠での確認は Shell の実装後になる。製品 exe は専用プロファイルの「退避」と「選択」の XML でそれぞれ起動し、寸法（「選択」では選択タブも）を保って保存し、終了値 0 で閉じた。この疎通は判定の証拠に使わず、原本は判定担当が採り直す。原本 2 つの採取と試作のコードは同じ PC のローカルブランチ `codex/ds-r4-3-windows-preflight` にある。XML の書換えと製品 exe の起動は手動で行い、コードは残していない。
 - 未確認は、別 Shell assembly での WPF リソースの実解決と、`--listen`・接続・送受信を含む製品入口の一巡。前者は実装後の動作確認と判定 C で、後者は同じ時に確認する。不成立なら検証支援または設計を Phase A で見直す。
 - .NET 8 が既定の場所に無い PC では、SDK と .NET 8 の `Microsoft.NETCore.App`・`Microsoft.WindowsDesktop.App` を一つの root に置き、`DOTNET_ROOT`・`DOTNET_ROOT_X64`・`PATH` の先頭をそこへ向け、その root の `dotnet` で `dotnet test` を実行する。この方法で `AppStartupFailureTests` の子プロセス 3 件と 6 枠比較の成功を確かめた。runsettings の `DotNetHostPath` で親だけに .NET 8 を渡す方法は、子の testhost が既定の場所の runtime を探して起動に失敗するので使わない。`DOTNET_ROLL_FORWARD` で新しい版へ上げた実行は判定に使わない。
 - 生の XML・観測・TRX・コマンド・終了結果・元の版を対応済み Windows で local stage。判定 C と C' は同じ Windows PC の別 session で取得し、所見を含めない blind bundle を用いる。Cloud を Windows 証拠の唯一の閲覧先にしない。取得案内は Git 外の既存引渡し先。
@@ -136,7 +143,7 @@ Phase A の主担当と統合担当は Codex（OpenAI）。各 A2 は初稿担�
 | 高リスクの代替構成、Codex（OpenAI）。A0 のみ、SHA-256 `b69357fe6491f2af132165d6fec41ee5bafe55c144fd997a9b82f60db9a83774` | 採用。独立 Shell、App のパス決定とリソース供給、別 assembly の単体テスト、旧 XML と製品入口のセットを §3〜5 に反映。factory を Shell に渡す案は不採用。生成時の回収・辞書検査を App に残し、復元や再表示で VM が再生成される入口を作らないため。通常の WPF イベント購読だけで終了を組む案も不採用。WPF が取消しを無視した強制 Close と起動回収を処理する既存の override を保ち、App の寿命処理には限定した callback で接続する。 |
 | アーキテクチャゲート、Codex（OpenAI GPT-6 系）。固定 base は §0、A1 の SHA-256 `2cde78f7015ef23e8d50a00c153d195656e1eebdca265598adcc9b9b5a213e2c` | 採用。①終了 callback の直接 Task 返却と STA 非ポンプ区間を §4 に固定。既存の同期準備の途中で任意のフックが入れ子の Dispatcher を回すケースまで一般化する案は採らない。App の製品 callback と試験のフックは §4 の契約で縛る。②無効な配置で既定枠が消える経路を AC1 の拒否条件に追加し、配置・必須 ID のチェックを一箇所にする。全体復帰は非既定 XML を入力に既定時の全体観測と比べ、辞書の取得と実 View への適用を別に確認する。③App の内部 XML policy 参照を廃し、辞書の注入と推移同梱を I1・AC1 で明示。④既存の 7 枠テストが要求する Telemetry と Commands の配置と、同一 XML からの観測の連鎖を §5 に固定。 |
 
-A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検証、終了 callback、Windows 原本採取を具体化した。アーキテクチャ担当が同じ base と統合版 SHA-256 `a868530444b973acccccecfc2168aaff9012d98283c4822882151f9f73a34552` を照合して修正差分を再確認し、設計上の阻害は解消した。再確認後に AC2 の欠落を必須 ID に明記し、既存の検証に使う接続先・CLI コマンドを具体化した。外部計画レビューでは特にこの三箇所を再確認する。この時点で未完了だった Windows の疎通の結果は §5、外部計画レビューの経過は §5.2 と §5.3 に記録する。
+A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検証、終了 callback、Windows 原本採取を具体化した。アーキテクチャ担当が同じ base と統合版 SHA-256 `a868530444b973acccccecfc2168aaff9012d98283c4822882151f9f73a34552` を照合して修正差分を再確認し、設計上の阻害は解消した。再確認後に AC2 の欠落を必須 ID に明記し、既存の検証に使う接続先・CLI コマンドを具体化した。外部計画レビューでは特にこの三箇所を再確認する。この時点で未完了だった Windows の疎通の結果は §5、外部計画レビューの経過は §5.2〜§5.4 に記録する。
 
 ### 5.2 外部計画レビュー第1巡
 
@@ -165,6 +172,17 @@ A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検
 | .NET 8 を別の場所から使う構成で、子プロセスが未確認 | 採用。実行すると revision 1 の方法では子の 3 件が失敗した。SDK と .NET 8 を一つの root に置く方法へ替え、3 件の成功を確かめた。 |
 
 目的・利用者、所有者、依存、公開面、終了の順序は変えていないので、A2 はやり直さない。
+
+### 5.4 外部計画レビュー第3巡
+
+[レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588701668)の対象 head は `3062290337584fbd79c3c0cbe195fa7bf2c28a3d`。P2 が 2 件あり、どちらも誤った復元を合格させうるという指摘だった。基準版での実測で確かめ、revision 3 で閉じた。
+
+| 指摘 | 採否と理由 |
+|---|---|
+| 既定配置のまま保存すると、復元を諦める実装と区別できない（[AC1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#discussion_r5121194281)） | 採用。保存前に枠を移し、正常な XML と必須 ID を欠く XML の対照を §5 に明記した。 |
+| auto-hide の表示辺を比較できない（[AC2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#discussion_r5121194283)） | 採用。右辺へ移した XML で見逃しを再現した。Session だけでなく、auto-hide の枠すべての辺を入力 XML と比べる。 |
+
+変えたのは検証の入力と観測だけで、目的・利用者、所有者、依存、公開面、終了の順序は変えていない。A2 はやり直さない。
 
 ## 6. Phase B 実装結果
 
