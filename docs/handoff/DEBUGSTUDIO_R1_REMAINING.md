@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 差し戻し 1 巡目の修正済み。修正差分のレビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 2 回目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: 6f95b93b385f44ee5a3f0e9c6a5a676e047c5240
+- implementation head commit: 412ac8b3e957fefa74da9c921bab71ce0372ba71
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`8188d227459e2f853ba5cfbc0ff6474ca57a260b` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`6f95b93b385f44ee5a3f0e9c6a5a676e047c5240` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
@@ -157,7 +157,7 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 
 - B 担当は Codex（GPT-6）、Windows 残務の B 担当は Claude（Opus 5.6）。§4 の 30 ファイルを Core に移設。App の同一試行内で Hello 完了を適用し、Inspector は通知前に確保した要求文書だけを失敗にする。Welcome は交渉更新後に App の属性反映を同期実行する。接続状態の反映は外部通知より前。具象通信・受理境界・表示・保存・終了の所有は変更なし。
 - AppCompositionRoot の 7 Store 各 1 個から reset、router、送信、CLI、各 VM、出力、自動保存まで追跡。Core → Client / Contracts、Client → Contracts を確認。Core から利用する Client 型は §2 の 3 型のみ。旧定義・XAML・Compile Link・friend の追加なし。solution 17、Linux 12 project の所属を確認。README の 6 リンクと説明を更新。
-- 既存 6 クラスと CommandStore 5 件を移設。ソースで本体とテスト属性の維持を照合。LogRoute、SessionRoute、InspectionRoute、SessionTransition に計 20 件、SessionNotificationOrder に 3 件、SharedStore に 1 件を追加。CI は 7 本、755 + 24 = 779 件、直列を維持。
+- 既存 6 クラスと CommandStore 5 件を移設。ソースで本体とテスト属性の維持を照合。LogRoute、SessionRoute、InspectionRoute、SessionTransition に計 20 件、SessionNotificationOrder に 3 件、SharedStore に 1 件、ShutdownOverlap に 1 件を追加。CI は 7 本、755 + 25 = 780 件、直列を維持。
 - Linux で失敗していた Export.Tests の 2 件（ElasticArtifactLayoutTests と ElasticFilebeatConfigWriterTests の各 1 件）を、テストだけ直した。Windows の期待 literal、assert の件数と対象は不変で、Windows 以外では渡した root より後ろの区切りだけを `/` に読み替える（新規 HostPathExpectation.cs、Export.Tests 内だけ）。
 
 ### 例外承認と決定記録
@@ -191,6 +191,19 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - 決定（B 担当）: 凍結済みの AC5a・AC6 をテストで確かめるための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。
 - 検査（Windows、SDK 8.0.428、Release、直列、clean）: Core.Tests 114/114、App.Tests 290/290、失敗・skip・再実行は 0。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。solution の起点 filter は省略した。一致するテストのうち App と Core は全体の実行に含まれ、Cli と Export は変更した file を参照しない。
 - 製品コードに誤りを作業ツリーだけで 1 つずつ入れ、上の 2 クラスが失敗する事を各 1 回確かめて元へ戻した。入れた誤りは、Hello 完了の条件から交渉状態の判定を外す物と、CLI の階層の読取りで先頭ノードを選ぶ物。
+- この head の Linux 実行と、固定 base に SharedStoreTests を適用した実行は未実施。
+
+### 差し戻し 2 回目の修正
+
+対象は `412ac8b3e957fefa74da9c921bab71ce0372ba71`（1 commit）。テストと CI の件数だけで、製品コードの変更はない。
+
+- SharedStoreTests（AC6）: 再接続後の接続の識別表示を全文一致で照合する。接続先の名前にも同じ値が入るため、部分一致では SessionId の欄を確かめられなかった。
+- ShutdownOverlapTests（AC7）: UnsubscribeFailureStillTriesEveryOtherReleaseOnce を 1 件追加。実 App の組立で、CommandWindowViewModel が CommandStore の購読を解除する行だけを失敗させる。その時も 6 画面の表示停止、CLI、自動待受、ログとテレメトリーの保存、session、共有の所有物の解放がそれぞれ 1 回だけ試みられ、終了中にもう一度 Close しても増えない事を数える。受理済みの記録の保存、両接続の終了、全画面の表示停止も見る。
+- 回数は、DebugStudioWindowHarness が所有物を数えてから元へ渡す包みに置き換えて取る。製品への口の追加と可視性の変更はない。既存の ReleaseFailuresDoNotSkipTheRemainingRelease は不変。
+- CI の最低件数を 780 にし、件数の経緯を合わせた。
+- 決定（B 担当）: 凍結済みの AC6・AC7 をテストで確かめるための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 291/291、失敗・skip・再実行は 0。変えた 2 件だけの実行を続けて 5 回行い、全て 2/2。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は、製品コードにも Core.Tests にも変更が無いため省略した。
+- 製品コードに誤りを作業ツリーだけで 1 つずつ入れ、上の検査が失敗する事を各 1 回確かめて元へ戻した。入れた誤りは、識別表示の SessionId を n/a に固定する物、最初の失敗で残りの表示停止を止める物、自動待受を 2 回解放する物。
 - この head の Linux 実行と、固定 base に SharedStoreTests を適用した実行は未実施。
 
 ### 動作確認
