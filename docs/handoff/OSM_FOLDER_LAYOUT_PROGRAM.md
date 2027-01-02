@@ -4,7 +4,7 @@
 
 ## 0. 状態と引継ぎ
 
-- type: `program` / status: `A0` revision 3（案）。revision 1 は 2026-12-31 に owner が全体計画として採用・凍結した。revision 2 は 2027-01-01 の owner の方針（F1〜F3 をまとめる、F4 は BuildSystem の計画を待つ）を反映した版で、同じ日に F1〜F3 の個別計画と一緒に owner が凍結した（PR #418）。revision 3 は 2027-01-02 の owner の相談を受けて、F4・F5・F7 と AssetManagement を BuildSystem の各段の中へ入れる案（§3）で、BuildSystem の C1 の計画と一緒に owner の判断を待つ。
+- type: `program` / status: `A0` revision 3。revision 1 は 2026-12-31 に owner が全体計画として採用・凍結した。revision 2 は 2027-01-01 の owner の方針（F1〜F3 をまとめる、F4 は BuildSystem の計画を待つ）を反映した版で、同じ日に F1〜F3 の個別計画と一緒に owner が凍結した（PR #418）。revision 3 は 2027-01-02 の owner の相談を受けて、F4・F5・F7 と AssetManagement を BuildSystem の各段の中へ入れる版（§3）で、同じ日に BuildSystem の C1 の計画と一緒に owner が凍結した（PR #433）。
 - PR #406 の計画レビューで受けた 5 件を反映し、`1a8d92df` で未解決の指摘がないことを確認した。各スライスの受け入れ条件は個別の A3 で凍結する。
 - branch: `codex/osm-folder-plan` / owner: root / risk: normal（文書）。実装のリスクは各スライスで判定する。
 - implementation base commit: `9fee36b1414902e6c3f7938e3dd4804e21183139`

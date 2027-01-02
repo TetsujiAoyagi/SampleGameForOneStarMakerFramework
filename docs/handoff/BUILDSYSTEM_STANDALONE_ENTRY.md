@@ -3,7 +3,7 @@
 ## 0. 状態と引継ぎ
 
 - type: 複数スライスに跨る計画（未承認候補）。実装キューではない。owner: root。期限 2027-02-28 または置換 revision。
-- status: 最初の変更 X6a（[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402)、2027-01-01）と、B の 2 つのスライス B-1（利用者が選んだ出力先の保護。[PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422)、2027-01-02）・B-2（共有版に重ねる上書きの検査。[PR #432](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/432)、2027-01-02）は完了した。C1 は [個別計画](BUILDSYSTEM_STANDALONE_C1.md) の凍結の判断を待つ。C2〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
+- status: 最初の変更 X6a（[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402)、2027-01-01）と、B の 2 つのスライス B-1（利用者が選んだ出力先の保護。[PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422)、2027-01-02）・B-2（共有版に重ねる上書きの検査。[PR #432](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/432)、2027-01-02）は完了した。C1（起動を 1 か所に集める）の [個別計画](BUILDSYSTEM_STANDALONE_C1.md) は 2027-01-02 に凍結し、実装はこれからである。C2〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
 - 上位計画: [AssetManagement / BuildSystem の単独利用と併用](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。E を終えるか置換した時に、恒久の知見を移して本書を削除する。
 - 引継ぎ票:
   - 次の担当・作業: C1（起動）は [個別計画](BUILDSYSTEM_STANDALONE_C1.md) の §0 に従う。その後は §4 の順（C2、C3、D、E）。

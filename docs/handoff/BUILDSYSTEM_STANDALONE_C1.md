@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3。外部レビュー 2 巡、計 3 件を反映。凍結は owner の判断を待つ）
+- status: `A`（A3 統合案 revision 3。外部レビュー 2 巡、計 3 件を反映。**凍結済み**）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 3（`93e4e33cbe4729ab7df5f4f221665833b3e5a819`）。根拠: 主担当の会話で、外部レビュー 2 巡目の対応を頼んだ上で「これ終わったら全部含めて凍結しよか」。フォルダ整理の割り当て（[整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) §3 の revision 3）を含む
 - risk: `high`（起動の順、失敗の後始末、Play の停止時の登録の解除に触れる）
 - owner: root（依頼者）
 - created: 2027-01-02
@@ -18,9 +18,9 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: owner の凍結の判断。凍結した後は Phase B の実装担当（§4 の順）。
-  - 必要な権限: 凍結。§5 の 15 分以上の実行は 2027-01-02 に owner が承認済み。
-  - 停止規則: 凍結は owner の判断。凍結の前に Phase B に入らない。
+  - 次の Phase・役割: Phase B（実装）。§4 の順序で 3 つの commit に分けて作り、§5 の起点 filter の test までを行う。
+  - 必要な権限: Unity の EditMode の test、判定で使う検証用の checkout。§5 の 15 分以上の実行は 2027-01-02 に owner が承認済みで、改めて聞く事は無い（window を開く前に時間帯だけ伝える）。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら、実装を止めて主担当に返す。目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
