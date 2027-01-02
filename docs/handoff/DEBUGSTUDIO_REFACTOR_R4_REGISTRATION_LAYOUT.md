@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: レビューは2巡目で収束。判定 C 1回目は NO-GO（既存の CLI 試験の停止で全件 run が完走せず、AC の直接証拠が揃わない）。停止の原因を調査中。Phase A は revision 4 凍結済み
+- status: レビューは2巡目で収束。判定 C 1回目は NO-GO（既存の CLI 試験の停止で全件 run が完走せず、AC の直接証拠が揃わない）。停止の原因は固定 base にもある通信の欠陥と特定し、別の [PR #434](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/434) で先に直す。そのマージ待ち。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
 - implementation head commit: `a80e23cabaeb4817682a2cf755a047761d6d1522`
@@ -16,7 +16,7 @@
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
 - Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
 - Workflow task `ds-r4-2`: 対応済み Windows の既存 store で進行役が開始済み。
-- 引継ぎ票: 次は停止の原因調査。`CliControlPlaneRoundtripTests.AttemptCancellationReportsDisconnectWhileSending` の `inspect: true, ending: "stop"` の行が進まなくなる原因を、製品か試験かを含めて一次証拠で特定する。結果に応じて、B の修正、Phase A の再開、owner の判断のどれで扱うかを進行役が決める。原因を示さずに、通るまで判定 C を流し直さない。head が変わったら修正差分のレビューを済ませてから、別の新しい出力先で判定 C を取り直す。製品の起動・終了に届く修正なら動作確認も取り直す。
+- 引継ぎ票: 次は進行役。[PR #434](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/434) がマージされたら `develop` をこの branch へ取り込み、新しい implementation head を固定する。implementation base は動かさない。取り込みと修正が届く範囲をレビューし、製品の起動・終了に届くので動作確認を取り直す。CI の件数下限は両方の追加を合わせた実測に直す。その後、新しい担当と新しい出力先で判定 C を取り直す。それまで判定 C を流し直さない。
 
 ## 1. 目的と入力
 
@@ -306,6 +306,7 @@
 - 発見 C 2巡目（修正差分）: 対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`、同じ担当。1巡目の阻害4件と反映した非阻害の解消を確認し、新しい阻害なし。§6 の変異は commit 前の版での結果なので、主な変異を commit した版で流し直し、すべて検出した。後続入力は1件: Source を持たない入れ子の辞書を含む file へ2経路で届くと、同じ内容でも競合として起動を拒否する（製品の登録辞書に入れ子は無い）。
 - 外部実装レビュー: 1巡目（対象 `ca5c9c6d32061fe02699ddb41112f60521505051`）の3件を差し戻し 2 巡目で直した。2巡目（2027-01-02T02:26Z、対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`）は [3件の解消を確認し、新しい指摘なし](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#pullrequestreview-6587533967)。静的レビューで、Windows の実行と証拠の監査は含まない。
 - 判定 C 1回目: **NO-GO**。対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`、担当は Claude（Opus 5.6）の新しいセッション、2027-01-02T02:32Z。App.Tests 全件を1 testhost で1回流し、終了コード1。列挙347件のうち228件が成功した所で `AttemptCancellationReportsDisconnectWhileSending(inspect: true, ending: "stop")` が2分進まず、監視が打ち切った。残る119件は未実行で、名指しテストには1件も達していない。失敗した assertion はなく、製品が AC を破った観測もない。§5 の終了ハングの受理条件（全件 Passed の後）には当たらない。流し直していない。AC5 のうち製品プロセスの終了だけは、同じ head の動作確認の記録で条件を満たす。
+- 停止の原因（2027-01-02）: 製品の欠陥で、固定 base にもある。.NET の HttpListener 側の WebSocket は、自分の lock を持ったまま取消し callback の完了を待ち、その callback も同じ lock を取る。送信と受信が同時に取り消されると互いを待ち続け、切断が終わらない。停止した process 2件の stack で循環を確認し、順序を強制した再現は `develop` の `858fd6423b1afa93b57f589662507d84da203ab5` で20回中20回停止した。§1 が通信と CLI の変更を対象外としているので、owner が別 PR での先行修正を選んだ（2027-01-02）。§2 の不変条件・受け入れ条件と §5 は変えない。
 
 ## 8. Phase C'
 
