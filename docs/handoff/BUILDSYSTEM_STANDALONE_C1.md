@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（判定 C は GO。次は証拠の監査。計画は revision 3 で凍結済み）
+- status: `D`（判定 C は GO、証拠の監査は PASS。次は Phase D。計画は revision 3 で凍結済み）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: `c1a33a5906ef36acf7ed485f28f12dd5e841166c`
@@ -18,7 +18,7 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 判定 C の evidence bundle と証拠の監査の入力はローカル固定済み（未昇格）・取得と照合を確認済み（Phase A の凍結版と Phase B の結果も中に在る）。案内は引渡し先の `handoff-guides/buildsystem-standalone-c1/` に在る
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（未関与の担当）。判定 C は GO で、未解決の阻害の指摘は無い（§7・§8）。
+  - 次の Phase・役割: Phase D（進行役）。判定 C は GO、証拠の監査は PASS で、未解決の阻害の指摘は無い（§7・§8）。
   - 読む範囲: 監査の担当には、固定した入力だけを渡す。本書・PR・commit の本文は読ませない。進行役は §0・§7・§8。
   - 監査の入力の取得: 引渡し先（実行した PC の利用者の `OneStarMaker/`）の `handoff-guides/buildsystem-standalone-c1/evidence-audit.md` を担当に渡す。案内の `fetch` で取り出し、中の `README.md` から読む。同じ folder の `judge-c.md` は渡さない。
   - 受け入れ条件の例外: 実 Editor の終了の停滞について owner の決定（2027-01-02）が在る（§7「判定 C」）。監査の入力には、決定の日付・対象・範囲だけを入れてある。
@@ -526,7 +526,7 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 ## 8. Phase C'
 
 - 担当方式: AI
-- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 完了（PASS）
 
 ### 独立レビュー（1 巡目、全体）
 
@@ -545,3 +545,19 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 ### 発見 C と独立レビューの突き合わせ
 
 どちらも記録した後に進行役が比べた。食い違いは無く、未解決の阻害の指摘は 0。発見 C だけが挙げた後続の入力 2 件（`CompletePlayStop` の途中の例外、共有ビルド `all-full` の実機の case）は §7 のとおり後続へ送る。
+
+### 証拠の監査（1 巡目、全体）
+
+- 判定: PASS
+- 対象: implementation head `c1a33a5906ef36acf7ed485f28f12dd5e841166c`。この後の変更は文書だけで、判定の証拠に届かない。
+- 受け取った決定記録の版: 実 Editor の終了の停滞についての owner の決定（2027-01-02。日付・対象・範囲だけ）
+- 使用した blind 入力: 判定 C の担当が作った監査用の固定入力（取得案内は `evidence-audit.md`）。発見 C・独立レビュー・判定 C の所見、本書の §7・§8、PR、commit の本文は渡していない。
+- 確認範囲・方法: AC1〜AC12 を生の証拠と照合し、P1〜P11 の赤の理由を XML と patch で照合した。止めた run と再利用した run も、規則の条件で読んだ。Unity と test は起動していない。
+- 現在の問いを阻害する findings: なし
+- 後続スライスへ移送する findings: なし
+- 判定 C との突き合わせ: 結論は一致。読みの違いは `c1e4` の E1 の 1 件だけ。監査は止めた run の条件を満たすと読み、判定 C は、`batch-start` の PID との照合が止めた後だったので証拠に使わなかった。AC9 の E1 は `c1e2` で満たすので、結論に影響しない。
+- 残存リスク: 実機の所要と、移した後の Player の build の一般的な再現性は、この証拠の範囲では評価していない。`c1e2` の E2E4 の終了の停滞の原因と、本スライスとの関係は未確認。
+- 監査できなかった範囲: `phases-and-handoff.md` は入力に入っておらず、読んでいない（blocker の基準は依頼文に要約を書いて渡した）。
+- 独立性: 実装・発見 C・判定 C と別系列のモデルの新しい session。folder の外の情報は見えていなかったと申告している。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし
+- 担当・モデル: Codex（OpenAI）
