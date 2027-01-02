@@ -191,7 +191,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(RegisteredDirectoryRoute.TryCreate(session, assets, out var route, out var reason), Is.True, reason);
                 Assert.That(route!.UnitsProvider, Is.Not.Null);
                 string wired = "";
-                Assert.DoesNotThrow(() => wired = AbstractApplicationInitializer.FormatWired(route));
+                Assert.DoesNotThrow(() => wired = ContentResolutionWiring.FormatWired(route));
                 Assert.That(wired, Does.Contain("provider=registered-content-units"));
                 Assert.That(wired, Does.Contain("revision=" + UnitRegistrationFixture.Revision));
                 Assert.That(wired, Does.Contain("manifestSha256=" + fixture.IndexSha));

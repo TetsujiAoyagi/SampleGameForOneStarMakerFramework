@@ -90,14 +90,13 @@
 |---|---|
 | `Runtime/BuildContent/ContentDirectorySession.cs` | 生成済み directory を登録し、AssetManagement の port `IContentDirectoryBackend` を実装する |
 | `Runtime/BuildContent/UnityContentDirectoryBackend.cs` | Unity の Content Directory API で、AssetManagement の `IBackendAsset` / `IBackendScene` / `IBackendInstance` を実装する |
-| （予定）`CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2）の `ContentDirectoryStartup` | 起動時の登録・install・close・Play 停止。§4.2 |
 
 **OSM 固有部分**
 
 | パス | 理由 |
 |---|---|
-| `Runtime/Bootstrap/ContentDirectory/`（`PlayerContentConfiguration.cs`、`PlayerBakedContentConfiguration.cs` を含む） | `Foundation.Config.AppConfig` を読む起動構成 |
-| `Runtime/Bootstrap/AbstractApplicationInitializer.cs` の Content Directory 起動ポリシー（約 75 行。BOOTSTRAP §1） | 起動順序の中で連携部分を配線する |
+| `Runtime/Bootstrap/ContentDirectory/`（`PlayerContentConfiguration.cs`、`PlayerBakedContentConfiguration.cs` を含む） | `Foundation.Config.AppConfig` を読む起動構成と、起動 1 回ごとの持ち主 `ContentDirectoryStartup`（封じ・登録・install・配線・close・Play 停止。§4.2） |
+| `Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 起動順序の中で `ContentDirectoryStartup` を呼ぶ。BuildSystem の型と AssetManagement の登録の口は直接使わない |
 | `Editor/Build/Materialization/SceneResourceContentMaterializer.cs`、`ScenePayloadMappingPolicy.cs` | `SceneSystem.SceneResourceMap` を BuildSystem の入力へ写す |
 | `Editor/Build/Variants/`、`Editor/Build/Addressables/`、`Editor/Build/AssetDescriptions/`（asmdef `OneStarMaker.Editor`） | Addressables 経路の Variant Build と SceneResourceMap の収集。`SceneSystem` と `RemoteCatalogRuntimeBridge` を使う。Content Directory 経路の BuildSystem ではない（AssetManagement の Addressables 側の Editor 道具に近いが、本書では深掘りしていない） |
 | `SampleGame/DependOnAll/Editor/Build/`（17 ファイル） | SampleGame の Build 目的・Player Build・配布 UI |

@@ -38,7 +38,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         private static string OverlayPath(F f) => Path.Combine(f.Root, "overlay");
 
-        private static ContentUnitStartupSettings Settings(F f, string baseUnits)
+        internal static ContentUnitStartupSettings Settings(F f, string baseUnits)
         {
             var values = new Dictionary<string, string>
             {
@@ -62,7 +62,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         private static readonly List<UnityEngine.Object> Objects = new();
 
-        private static N.LayerNative Overlay(F f, BuildContentOverlayBase? record = null)
+        internal static N.LayerNative Overlay(F f, BuildContentOverlayBase? record = null)
         {
             Directory.CreateDirectory(OverlayPath(f));
             var root = ScriptableObject.CreateInstance<BuildContentRoot>();
@@ -82,7 +82,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Objects.Clear();
         }
 
-        private static ContentUnitSupply Supply(ContentDirectorySession session, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
+        internal static ContentUnitSupply Supply(ContentDirectorySession session, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
             string digest, long budget) => new(session, origins, store, digest, budget);
 
         private static UniTask<ContentDirectorySession> Install(F f, ContentUnitStartupSettings settings, AssetManagement assets,
@@ -90,7 +90,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Func<ContentDirectorySession, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, string, long, ContentUnitSupply>? createSupply = null)
             => ContentUnitStartup.Install(settings, F.Target, assets, name => f.Natives[name], createSupply ?? Supply, onInstalled, CancellationToken.None);
 
-        private static async UniTask<Exception> CatchAsync(Func<UniTask> run)
+        internal static async UniTask<Exception> CatchAsync(Func<UniTask> run)
         {
             try { await run(); }
             catch (Exception e) { return e; }
@@ -121,7 +121,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
                 Assert.That(RegisteredDirectoryRoute.TryCreate(session, assets, out var route, out var reason), Is.True, reason);
                 string wired = "";
-                Assert.DoesNotThrow(() => wired = AbstractApplicationInitializer.FormatWired(route!), "単位の route で Provider を読まない");
+                Assert.DoesNotThrow(() => wired = ContentResolutionWiring.FormatWired(route!), "単位の route で Provider を読まない");
                 Assert.That(wired, Does.Contain("provider=registered-content-units"));
                 Assert.That(wired, Does.Contain("overlayProvider=registered-content-overlay"));
             }

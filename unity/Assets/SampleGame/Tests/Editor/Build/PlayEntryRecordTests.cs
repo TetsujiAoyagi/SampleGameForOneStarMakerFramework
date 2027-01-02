@@ -45,7 +45,7 @@ namespace SampleGame.Tests.Editor.Build
                 typeof(RegisteredDirectoryProvider).GetField("<Id>k__BackingField", fields)!.SetValue(overlay, RegisteredDirectoryProvider.OverlayId);
             var route = (RegisteredDirectoryRoute)Activator.CreateInstance(typeof(RegisteredDirectoryRoute), fields, null,
                 new object?[] { null, overlay, unitsProvider, null, null, null }, null)!;
-            var line = AbstractApplicationInitializer.FormatWired(route);
+            var line = ContentResolutionWiring.FormatWired(route);
 
             PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.Built),
                 new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.BuiltRoute, "fixture", "directory", revision: "planned"));
