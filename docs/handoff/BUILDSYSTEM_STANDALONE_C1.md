@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。外部レビュー 2 件を反映。凍結は owner の判断を待つ）
+- status: `A`（A3 統合案 revision 3。外部レビュー 2 巡、計 3 件を反映。凍結は owner の判断を待つ）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: 未固定
@@ -210,9 +210,13 @@
 | E5E6 | `case.json`（`failure` が無い、`editorExitCode` が 0、`editorForced` が偽、`play.e6.stoppedTimedOut` が偽）、`e5.json`（入口と Scene の待ちが期限内） | `e5-editor-log.txt` |
 | E2E4 | 同じ形の `case.json`（停止は `play.e4.stoppedTimedOut`）、`e2.json`、`e3.json` | `e2-editor-log.txt`、`e3-editor-log.txt` |
 | s45b の CopyUnitPlayer、Publish | `driver.jsonl` の `step=copy`・`step=publish` の行と、case が失敗していない事。Publish は写した `last-unit-result.json`・head・`revision.json` の revision と digest が一致する事 | なし |
-| LaunchPlayableUnitsCloseDuringPrefetch | 2 つの step（`AcquireBootstrap` と本体）の `results.xml`（それぞれ total 1・failed 0） | `player.log`。終了は `exit-signal.txt` |
-| BuildPlayable、LaunchPlayable、BuildSmoke、LaunchSmoke | `results.xml`（total 1・failed 0） | Launch の 2 つは `player.log` |
+| LaunchPlayableUnitsCloseDuringPrefetch | 2 つの step（`AcquireBootstrap` と本体）の `results.xml`（それぞれ total 1・failed 0）と、下の Player の終了の記録。先読みの途中だった事は `close-during-prefetch.json`（`server` に止まっている通信の記録が在り、`closeRequestedUtc` が `observedUtc` より後） | `player.log` |
+| BuildPlayable、BuildSmoke | `results.xml`（total 1・failed 0） | なし |
+| LaunchPlayable | `results.xml`（total 1・failed 0）と、下の Player の終了の記録 | `player.log` |
+| LaunchSmoke | LaunchPlayable と同じ物と、case の directory へ移された `bs4-smoke-receipt.json`（`succeeded` が真、`completedStages` の最後が `content-directory-closed`） | `player.log` |
 | `BuildContentDirectoryIntegrationTests` | `results.xml`（failed 0、名指しの test が Passed） | なし |
+
+Player の終了の記録: 起動の run の directory の `record.jsonl` から `caseName` が同じ行を選び、`timeout` が偽、`killed` が偽、`exitCode` が 0 である事を見る。行が無いか 1 行でなければ、その case は判定に使わない。起動の test は期限切れの Player を強制終了しても正常に戻りうるので、XML の合格だけで終了を判定しない。
 
 
 | case | 期待（log の行はこの順。間に他の行が在ってよい） |
@@ -261,3 +265,4 @@
 |---|---|---|
 | 止まった起動の hook が正常に戻る場合を見ていない。D3 のままだと、次の Play の `ContentReadiness` が古い session を見る状態で残りうる | 採用 | 共有の状態に書く前の取消の確認を D9 に決め、I3・AC7 に足した。test は `StoppedServicesHookKeepsNextStartupAlive`、patch は P11 |
 | 「各 case の XML」では、NUnit を通らない case の判定の資料が揃わない | 採用 | §5 に、case ごとの照合先の表を足した |
+| 2 巡目（revision 2 を読んだ）: 先読みの途中で閉じる case は `exit-signal.txt` を作らない。Launch の 3 case は、強制終了しても NUnit が正常に戻る経路が在る | 採用 | code を読んで確かめた。終了は `record.jsonl` で読む形に直し、先読みの途中だった事と Smoke の成功を読む file も決めた。設計と受け入れ条件は変わらないので、A2 の再レビューはしない |
