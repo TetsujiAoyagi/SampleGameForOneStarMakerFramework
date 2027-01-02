@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A、revision 1、外部計画レビュー第1巡を反映（第2巡前・未凍結）
+- status: Phase A、revision 2、外部計画レビュー完了（第2巡まで反映、未凍結）
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
@@ -15,7 +15,7 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使う
-- 引継ぎ票: Phase A。外部計画レビュー第1巡を反映し、§5 の Windows 基準版疎通を終えた。次は第2巡（前巡の指摘の解消と修正差分だけ）、その後 owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
+- 引継ぎ票: Phase A。外部計画レビューは第2巡で阻害なし。§5 の Windows 基準版疎通も終えた。次は owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
 
 ## 1. 目的と対象外
 
@@ -91,15 +91,15 @@ Phase A へ返す条件は、Shell から App・機能への参照、計画外�
 **既存のテストクラスに足す観測。** 1 つ目は既存テストを名前を変えずに強め、2 つ目は新しく足す。どちらも基準版で成り立つことを試作で確かめた。
 
 - `ShellLayoutRestoreTests.IncompatibleOrFailedRestoreFallsBackAsAWhole`: 故障 XML の元の配置に、非既定の左幅・右幅・下部高さ、中央へ移した Telemetry、選択した Hierarchy を持たせる。8 種の故障それぞれで、同じ登録・XML なしで開いた別 Window の `ShellLayoutObservation.Capture` と全体が一致することを求める。故障を入れない同じ XML の観測が、XML なしの観測と異なることも確かめる。
-- `DisplayedViewTests` に 6 ID のデータ行を持つ `EachWindowShowsItsViewOnTheLiveViewModel` を足す。既定配置で枠を選んで pump し、表示中の要素を一つだけ見つけ、その DataContext が live VM と同一参照で、`IsLoaded`・`IsVisible`・幅が 0 より大きいことを求める。要素は Session が `SessionPanel`、LogViewer が `LogViewerView`、Telemetry が `TelemetryPanel`、Commands が `CommandPanel`、Hierarchy が `Nodes` の、Inspector が `Properties` の ListView。浮動した LogViewer の View は、既存の `ToolWindowRegistrationTests.ProductionAndAdditionalRegistrationUseTheSameWindowComposition` が別の `PresentationSource` で見る。
+- `DisplayedViewTests` に 6 ID のデータ行を持つ `EachWindowShowsItsViewOnTheLiveViewModel` を足す。既定配置で枠を選んで pump し、表示中の要素を一つだけ見つけ、その DataContext が live VM と同一参照で、`IsLoaded`・`IsVisible`・幅が 0 より大きいことを求める。要素は Session が `SessionPanel`、LogViewer が `LogViewerView`、Telemetry が `TelemetryPanel`、Commands が `CommandPanel`、Hierarchy が `Nodes` の、Inspector が `Properties` の ListView。浮動の表示は、既存の `ToolWindowRegistrationTests.ProductionAndAdditionalRegistrationUseTheSameWindowComposition` が、LogViewer の登録を複製した 7 枠目を浮動させ、その `LogViewerView` を別の `PresentationSource` で見る。
 
-実行は Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定 head の clean checkout で行う。`dotnet build tools/DebugStudio/DebugStudio.sln -c Release` の後に、各 csproj へ `dotnet test <csproj> -c Release --no-build --list-tests` と以下の選択で 1 回ずつ実行する。
+実行は Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定 head の clean checkout で行う。`dotnet build tools/DebugStudio/DebugStudio.sln -c Release` の後に、各 csproj へ `dotnet test <csproj> -c Release --no-build --list-tests` と以下の選択で 1 回ずつ実行する。App.Tests だけは、下の「AC2 の旧版対照」手順 4 の「選択」の 1 回を加える。
 
 ```text
 dotnet test <csproj> -c Release --no-build --filter "<FullyQualifiedName~クラスを | で連結>" --logger trx --logger "console;verbosity=normal" --results-directory <個別出力先> --blame --blame-hang-timeout 120s --blame-hang-dump-type none
 ```
 
-`DOTNET_CLI_UI_LANGUAGE=en`、`DEBUGSTUDIO_R4_EVIDENCE` は親の TRX 集計と別の空ディレクトリに設定する。選択されたケースと TRX の実行結果が入力行単位で一致し、全件 Passed、skip 0、強制終了の子側 STA と対象の App 結果も生記録で確認する。通常は終了値 0。基準側で既知の testhost 終了 stall は、全ケース・親子の Dispatcher 終了・正常なテスト完了後の inactivity を同じ run で確認できたときに限り、最後の testhost 停止を記録して扱う。途中 timeout と出所不明の終了は不成立。AC1〜4 は対応済み Windows の手元実行が必須。比較用環境変数を省いた候補版内の往復は AC2 の旧版比較に使えない。
+`DOTNET_CLI_UI_LANGUAGE=en`、`DEBUGSTUDIO_R4_EVIDENCE` は親の TRX 集計と別の、実行ごとに新しい空ディレクトリに設定する。終了記録のファイル名は固定なので、前の実行と共用しない。選択されたケースと TRX の実行結果が入力行単位で一致し、全件 Passed、skip 0、強制終了の子側 STA と対象の App 結果も生記録で確認する。通常は終了値 0。基準側で既知の testhost 終了 stall は、全ケース・親子の Dispatcher 終了・正常なテスト完了後の inactivity を同じ run で確認できたときに限り、最後の testhost 停止を記録して扱う。途中 timeout と出所不明の終了は不成立。AC1〜4 は対応済み Windows の手元実行が必須。比較用環境変数を省いた候補版内の往復は AC2 の旧版比較に使えない。
 
 **AC2 の旧版対照。** Windows の判定担当が固定 base と候補を別 checkout・専用プロファイルで扱う。基準版に限り Git 外の採取コードで既存の `DebugStudioWindowHarness` と `ShellLayoutObservation.Capture` を使う。一つの原本では全項目を観測できないので、次の 2 つを作る。どちらも左 411・右 287・下部 333 を、左右は各枠の親 `LayoutAnchorablePaneGroup` の `DockWidth`、下部は `DockHeight` に設定し、Telemetry を中央の別の document pane へ移す。Commands は下に残す。
 
@@ -116,11 +116,12 @@ dotnet test <csproj> -c Release --no-build --filter "<FullyQualifiedName~クラ�
 4. 環境変数は 1 組なので、App.Tests の判定必須テスト全体は「退避」を渡して 1 回、「選択」は `--filter "FullyQualifiedName~BaselineLayoutRebinds|DisplayName~central"` の 2 件だけを別の 1 回で実行する。
 
 XML と観測の原本を別々に保存し、候補試験の書込みと分ける。原本ごとに、渡した XML の hash と両環境変数の設定を記録し、基準 JSON → 候補 6 枠 → 候補 7 枠の比較を同一入力で結ぶ。
-**AC3・AC4 の製品入口。** 対応済み Windows 上で B の動作確認担当と、別 session の判定実行担当が、それぞれ Release の `tools/DebugStudio/src/DebugStudio.App/bin/Release/net8.0-windows/DebugStudio.App.exe` を専用テストプロファイル・空いた既定ポート（Unity 待受は loopback 5011、CLI 受付は loopback 5012）・上記「退避」の XML のコピーで起動する。専用プロファイルは子プロセスの `USERPROFILE` を変えて作る。`LOCALAPPDATA` だけを変えても保存先は通常プロファイルのままになる。通常プロファイルの保存先が使われないことを、同じ環境で解決した `LocalApplicationData` の値で先に確認し、終了後に通常プロファイルの `DebugStudio` が変わっていないことも確認する。通常起動では接続バーから待受を開始し、`--listen` 起動では入力なしで開始することを確認する。ローカルの試験 peer に Welcome を返させ、既知 ID の Hierarchy・Log・Telemetry を送り、既存ビューと `debugstudio-cli hierarchy` の観測を取る。各ケースで接続と切断の状態遷移を確認する。各ケースで Close と自然終了値 0、配置ファイルと送った試験データが保存に存在することを確認する。Windows XAML の一次証拠は実インスタンスと UI の表示テキスト・テンプレート型。画面の美観評価は行わない。
 
-- Windows での既知経路は PR #430 の同じ製品入口と旧 XML の取得・比較、および同一 PC の Artifact Storage 取得確認。基準版の原本採取は、2027-01-02 に Windows・.NET 8.0.34・固定 base のコードで疎通を確認した。2 つの原本は 3 値とも観測に残り、6 枠・7 枠の比較を通った。左幅・右幅・下部高さ・選択タブを 1 つだけ既定へ戻した XML 7 件は、6 枠比較がすべて検出した。「既存のテストクラスに足す観測」の 14 件も成功した。製品 exe は専用プロファイルの「退避」の XML で起動し、寸法を保って保存し、終了値 0 で閉じた。この疎通は判定の証拠に使わず、原本は判定担当が採り直す。採取コードは同じ PC のローカルブランチ `codex/ds-r4-3-windows-preflight` にある。
+**AC3・AC4 の製品入口。** 対応済み Windows 上で B の動作確認担当と、別 session の判定実行担当が、それぞれ Release の `tools/DebugStudio/src/DebugStudio.App/bin/Release/net8.0-windows/DebugStudio.App.exe` を専用テストプロファイル・空いた既定ポート（Unity 待受は loopback 5011、CLI 受付は loopback 5012）・上記「選択」の XML のコピーで起動する。「退避」は Hierarchy を非表示にし、製品に再表示の操作が無いため、受信した Hierarchy をビューで確認できない。専用プロファイルは子プロセスの `USERPROFILE` を変えて作る。`LOCALAPPDATA` だけを変えても保存先は通常プロファイルのままになる。通常プロファイルの保存先が使われないことを、同じ環境で解決した `LocalApplicationData` の値で先に確認し、終了後に通常プロファイルの `DebugStudio` が変わっていないことも確認する。通常起動では接続バーから待受を開始し、`--listen` 起動では入力なしで開始することを確認する。ローカルの試験 peer に Welcome を返させ、既知 ID の Hierarchy・Log・Telemetry を送り、既存ビューと `debugstudio-cli hierarchy` の観測を取る。各ケースで接続と切断の状態遷移を確認する。各ケースで Close と自然終了値 0、配置ファイルと送った試験データが保存に存在することを確認する。Windows XAML の一次証拠は実インスタンスと UI の表示テキスト・テンプレート型。画面の美観評価は行わない。
+
+- Windows での既知経路は PR #430 の同じ製品入口と旧 XML の取得・比較、および同一 PC の Artifact Storage 取得確認。基準版の原本採取は、2027-01-02 に Windows・.NET 8.0.34・固定 base のコードで疎通を確認した。2 つの原本は 3 値とも観測に残り、6 枠・7 枠の比較を通った。左幅・右幅・下部高さ・選択タブを 1 つだけ既定へ戻した XML 7 件は、6 枠比較がすべて検出した。「既存のテストクラスに足す観測」の 14 件も成功した。製品 exe は専用プロファイルの「退避」と「選択」の XML でそれぞれ起動し、寸法（「選択」では選択タブも）を保って保存し、終了値 0 で閉じた。この疎通は判定の証拠に使わず、原本は判定担当が採り直す。原本 2 つの採取と 14 件のコードは同じ PC のローカルブランチ `codex/ds-r4-3-windows-preflight` にある。7 件の書換えと製品 exe の起動は手動で行い、コードは残していない。
 - 未確認は、別 Shell assembly での WPF リソースの実解決と、`--listen`・接続・送受信を含む製品入口の一巡。前者は実装後の動作確認と判定 C で、後者は同じ時に確認する。不成立なら検証支援または設計を Phase A で見直す。
-- .NET 8 が既定の場所に無い PC では、`DotNetHostPath` と環境変数 `DOTNET_ROOT`・`DOTNET_ROOT_X64` で .NET 8 の配布物を指す runsettings を `dotnet test --settings` に渡す。`DOTNET_ROLL_FORWARD` で新しい版へ上げた実行は判定に使わない。
+- .NET 8 が既定の場所に無い PC では、SDK と .NET 8 の `Microsoft.NETCore.App`・`Microsoft.WindowsDesktop.App` を一つの root に置き、`DOTNET_ROOT`・`DOTNET_ROOT_X64`・`PATH` の先頭をそこへ向け、その root の `dotnet` で `dotnet test` を実行する。この方法で `AppStartupFailureTests` の子プロセス 3 件と 6 枠比較の成功を確かめた。runsettings の `DotNetHostPath` で親だけに .NET 8 を渡す方法は、子の testhost が既定の場所の runtime を探して起動に失敗するので使わない。`DOTNET_ROLL_FORWARD` で新しい版へ上げた実行は判定に使わない。
 - 生の XML・観測・TRX・コマンド・終了結果・元の版を対応済み Windows で local stage。判定 C と C' は同じ Windows PC の別 session で取得し、所見を含めない blind bundle を用いる。Cloud を Windows 証拠の唯一の閲覧先にしない。取得案内は Git 外の既存引渡し先。
 - 15 分以上の実行枠: Windows の基準版採取 1 回 25 分、候補の製品入口 2 ケース合計 20 分（最終ラウンド）。上限合計 45 分。凍結前の短い採取疎通と B の短い製品起動は、最終ラウンドと区別する。
 - 高コスト・不可逆の操作、補助の判定 C 照合 script、誤実装 patch、Unity テスト: なし。観測の照合は既存製品テストの期待と一次記録を使用する。T2 全回帰ゲート: 流さない。
@@ -135,7 +136,7 @@ Phase A の主担当と統合担当は Codex（OpenAI）。各 A2 は初稿担�
 | 高リスクの代替構成、Codex（OpenAI）。A0 のみ、SHA-256 `b69357fe6491f2af132165d6fec41ee5bafe55c144fd997a9b82f60db9a83774` | 採用。独立 Shell、App のパス決定とリソース供給、別 assembly の単体テスト、旧 XML と製品入口のセットを §3〜5 に反映。factory を Shell に渡す案は不採用。生成時の回収・辞書検査を App に残し、復元や再表示で VM が再生成される入口を作らないため。通常の WPF イベント購読だけで終了を組む案も不採用。WPF が取消しを無視した強制 Close と起動回収を処理する既存の override を保ち、App の寿命処理には限定した callback で接続する。 |
 | アーキテクチャゲート、Codex（OpenAI GPT-6 系）。固定 base は §0、A1 の SHA-256 `2cde78f7015ef23e8d50a00c153d195656e1eebdca265598adcc9b9b5a213e2c` | 採用。①終了 callback の直接 Task 返却と STA 非ポンプ区間を §4 に固定。既存の同期準備の途中で任意のフックが入れ子の Dispatcher を回すケースまで一般化する案は採らない。App の製品 callback と試験のフックは §4 の契約で縛る。②無効な配置で既定枠が消える経路を AC1 の拒否条件に追加し、配置・必須 ID のチェックを一箇所にする。全体復帰は非既定 XML を入力に既定時の全体観測と比べ、辞書の取得と実 View への適用を別に確認する。③App の内部 XML policy 参照を廃し、辞書の注入と推移同梱を I1・AC1 で明示。④既存の 7 枠テストが要求する Telemetry と Commands の配置と、同一 XML からの観測の連鎖を §5 に固定。 |
 
-A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検証、終了 callback、Windows 原本採取を具体化した。アーキテクチャ担当が同じ base と統合版 SHA-256 `a868530444b973acccccecfc2168aaff9012d98283c4822882151f9f73a34552` を照合して修正差分を再確認し、設計上の阻害は解消した。再確認後に AC2 の欠落を必須 ID に明記し、既存の検証に使う接続先・CLI コマンドを具体化した。外部計画レビューでは特にこの三箇所を再確認する。この時点で未完了だった Windows の疎通と外部計画レビューの経過は §5.2 に記録する。
+A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検証、終了 callback、Windows 原本採取を具体化した。アーキテクチャ担当が同じ base と統合版 SHA-256 `a868530444b973acccccecfc2168aaff9012d98283c4822882151f9f73a34552` を照合して修正差分を再確認し、設計上の阻害は解消した。再確認後に AC2 の欠落を必須 ID に明記し、既存の検証に使う接続先・CLI コマンドを具体化した。外部計画レビューでは特にこの三箇所を再確認する。この時点で未完了だった Windows の疎通の結果は §5、外部計画レビューの経過は §5.2 と §5.3 に記録する。
 
 ### 5.2 外部計画レビュー第1巡
 
@@ -150,6 +151,21 @@ A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検
 | 在庫テストが判定必須に無く、既定パスのテストの扱いが未定（[2 件目 P3](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#discussion_r5121120906)） | 採用。`ShellCompositionTests` を AC1 に足し、既定パスのテストは名前を保って App の導出を呼ぶ。 |
 
 反映中に、専用プロファイルは `LOCALAPPDATA` では作れず `USERPROFILE` で作れることが分かり、製品入口の手順に足した。目的・利用者、所有者、依存、公開面、終了の順序は revision 0 のまま。変えたのは検証の入力と観測、テスト側の置き場だけなので、A2 はやり直さない。
+
+### 5.3 外部計画レビュー第2巡
+
+レビュー対象は `9d19c89e3e678c327918c287981ea6c1428387ae..1cbdb573320c9368f5d62eaca88bb8a328f7975a`。主担当の会話を持たない Claude Code の subagent が、第1巡の指摘の解消と修正差分だけを読んだ。第1巡の指摘は全件解消、阻害の指摘は無し。非阻害の 5 件は主担当が revision 2 で閉じた。
+
+| 指摘（非阻害） | 採否と理由 |
+|---|---|
+| 製品入口に「退避」を使うと、非表示の Hierarchy をビューで観測できない | 採用。製品入口は「選択」を使う。基準版の製品 exe で起動・保存・終了を確かめた。 |
+| 実行回数と証拠ディレクトリの記述が 2 回の実行と合わない | 採用。追加の 1 回を明記し、証拠の置き場を実行ごとに分ける。 |
+| 採取コードのブランチが疎通の全部を含むように読める | 採用。コードにあるものと手動で行ったものを分けた。 |
+| 浮動を見る既存テストの対象が LogViewer 本体ではない | 採用。複製した 7 枠目と明記した。 |
+| .NET 8 を別の場所から使う構成で、子プロセスが未確認 | 採用。実行すると revision 1 の方法では子の 3 件が失敗した。SDK と .NET 8 を一つの root に置く方法へ替え、3 件の成功を確かめた。 |
+
+目的・利用者、所有者、依存、公開面、終了の順序は変えていないので、A2 はやり直さない。
+
 ## 6. Phase B 実装結果
 
 未着手。動作確認も未実施。
