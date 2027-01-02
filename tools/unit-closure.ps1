@@ -13,6 +13,7 @@
 
     U-A の define は集合の中の #if が見る 3 通り（Editor、Player、Scene の load の幅の測定用 Player）、U-B の Runtime は Editor と Player。
     U-B の Editor の 3 つは Editor だけ。全部で 8 つのコンパイルが成功した時だけ合格。
+    Editor は Windows の Editor の define で見る（UNITY_EDITOR_WIN の区間も入る）。ほかの OS の Editor だけの区間は見ない。
     `using` の検索で代えないのは、親の namespace から `using` なしで解決される参照を見逃すため。
 
     package の DLL は unity/Library/ScriptAssemblies から取る。Unity で一度開いた checkout にだけ在るので、
@@ -44,6 +45,8 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $scripts = Join-Path $repo 'unity/Assets/OneStarMaker/Scripts'
 $editorDlls = 'UnityEngine*.dll', 'UnityEditor*.dll'
 $playerDlls = @('UnityEngine*.dll')
+# Editor の条件は 1 か所で決める。単位ごとに書くと、#if が増えた時に、その区間が黙って検査から漏れる。
+$editorDefine = 'UNITY_EDITOR;UNITY_EDITOR_WIN'
 $assetPackages = 'UniTask', 'UniTask.Addressables', 'Unity.Addressables', 'Unity.ResourceManager'
 $assetFolders = 'Runtime/AssetManagement', 'Runtime/AssetDescriptions', 'Runtime/AssetBuildContracts'
 $buildFolders = 'Runtime/BuildContent', 'Runtime/AssetBuildContracts'
@@ -63,15 +66,15 @@ function New-Unit([string]$Name, [string]$Assembly, [string[]]$Folders, [string]
         Exclude = $Exclude; Friend = $Friend; Needs = $Needs }
 }
 $units = @(
-    New-Unit 'U-A.Editor' 'U-A' $assetFolders 'UNITY_EDITOR' $editorDlls $assetPackages
+    New-Unit 'U-A.Editor' 'U-A' $assetFolders $editorDefine $editorDlls $assetPackages
     New-Unit 'U-A.Player' 'U-A' $assetFolders '' $playerDlls $assetPackages
     New-Unit 'U-A.PlayerWidth' 'U-A' $assetFolders 'OSM_SCENE_LOAD_WIDTH_MEASUREMENT' $playerDlls $assetPackages
-    New-Unit 'U-B.Runtime.Editor' 'OneStarMaker.Runtime' $buildFolders 'UNITY_EDITOR' $editorDlls 'UniTask' -Friend $runtimeFriend
+    New-Unit 'U-B.Runtime.Editor' 'OneStarMaker.Runtime' $buildFolders $editorDefine $editorDlls 'UniTask' -Friend $runtimeFriend
     New-Unit 'U-B.Runtime.Player' 'OneStarMaker.Runtime' $buildFolders '' $playerDlls 'UniTask' -Friend $runtimeFriend
-    New-Unit 'U-B.Selection' 'OneStarMaker.Build.Selection' 'Editor/Build/Selection' 'UNITY_EDITOR' $editorDlls @()
-    New-Unit 'U-B.Materialization' 'OneStarMaker.Build.Materialization' 'Editor/Build/Materialization' 'UNITY_EDITOR' $editorDlls @() `
+    New-Unit 'U-B.Selection' 'OneStarMaker.Build.Selection' 'Editor/Build/Selection' $editorDefine $editorDlls @()
+    New-Unit 'U-B.Materialization' 'OneStarMaker.Build.Materialization' 'Editor/Build/Materialization' $editorDefine $editorDlls @() `
         -Exclude $osmMaterialization -Needs 'U-B.Runtime.Editor', 'U-B.Selection'
-    New-Unit 'U-B.Content' 'OneStarMaker.Build.Content' 'Editor/Build/Content' 'UNITY_EDITOR' $editorDlls @() `
+    New-Unit 'U-B.Content' 'OneStarMaker.Build.Content' 'Editor/Build/Content' $editorDefine $editorDlls @() `
         -Needs 'U-B.Runtime.Editor', 'U-B.Selection', 'U-B.Materialization'
 )
 
