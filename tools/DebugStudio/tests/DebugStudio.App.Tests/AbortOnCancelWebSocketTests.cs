@@ -27,7 +27,8 @@ public sealed class AbortOnCancelWebSocketTests
 
         Assert.False(pending.IsCompleted);
         // A token that the inner socket can observe brings the deadlock back.
-        Assert.False(inner.Token!.Value.CanBeCanceled);
+        Assert.Equal(1, inner.Calls);
+        Assert.False(inner.SawCancellableToken);
 
         cancellation.Cancel();
 
@@ -36,15 +37,21 @@ public sealed class AbortOnCancelWebSocketTests
         Assert.Equal(1, inner.Aborts);
     }
 
-    [Fact]
-    public async Task AnAlreadyCancelledTokenAbortsTheSocketAndReportsCancellation()
+    // Closing a socket that is already aborted succeeds, so the result of the operation alone would hide the abort.
+    [Theory]
+    [InlineData("receive")]
+    [InlineData("send")]
+    [InlineData("close")]
+    [InlineData("close-output")]
+    public async Task AnAlreadyCancelledTokenAbortsTheSocketAndReportsCancellation(string operation)
     {
         var inner = new PendingSocket();
         var cancelled = new CancellationToken(canceled: true);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Start(new AbortOnCancelWebSocket(inner), "send", cancelled).WaitAsync(TestTimeout));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Start(new AbortOnCancelWebSocket(inner), operation, cancelled).WaitAsync(TestTimeout));
 
+        Assert.Equal(cancelled, error.CancellationToken);
         Assert.Equal(1, inner.Aborts);
     }
 
@@ -56,10 +63,49 @@ public sealed class AbortOnCancelWebSocketTests
         var pending = Start(new AbortOnCancelWebSocket(inner), "receive", cancellation.Token);
         var failure = new WebSocketException("peer is gone");
 
-        inner.Pending.SetException(failure);
+        inner.Receiving.SetException(failure);
 
         Assert.Same(failure, await Assert.ThrowsAsync<WebSocketException>(() => pending.WaitAsync(TestTimeout)));
+        cancellation.Cancel();
         Assert.Equal(0, inner.Aborts);
+    }
+
+    [Fact]
+    public async Task CancellingASendReportsThePendingReceiveAsCancelledToo()
+    {
+        var inner = new PendingSocket();
+        using var cancellation = new CancellationTokenSource();
+        var socket = new AbortOnCancelWebSocket(inner);
+        var receiving = Start(socket, "receive", CancellationToken.None);
+        var sending = Start(socket, "send", cancellation.Token);
+
+        cancellation.Cancel();
+
+        // The receive loop reports a WebSocketException as a faulted session and a cancellation as a disconnect.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => receiving.WaitAsync(TestTimeout));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending.WaitAsync(TestTimeout));
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+        Assert.Equal(1, inner.Aborts);
+        // An operation that starts on the dead socket was not stopped by that cancellation.
+        await Assert.ThrowsAsync<WebSocketException>(() => Start(socket, "receive", CancellationToken.None).WaitAsync(TestTimeout));
+    }
+
+    [Theory]
+    [InlineData(WebSocketMessageType.Close)]
+    [InlineData(WebSocketMessageType.Binary)]
+    public async Task ClosingSendsTheCloseFrameAndWaitsForThePeersClose(WebSocketMessageType reply)
+    {
+        var inner = new PendingSocket();
+        var closing = Start(new AbortOnCancelWebSocket(inner), "close", CancellationToken.None);
+        inner.CloseFrameSent = true;
+        inner.Sending.SetResult();
+        Assert.False(closing.IsCompleted);
+
+        inner.Receiving.SetResult(new WebSocketReceiveResult(0, reply, true));
+
+        if (reply == WebSocketMessageType.Close) await closing.WaitAsync(TestTimeout);
+        else await Assert.ThrowsAsync<WebSocketException>(() => closing.WaitAsync(TestTimeout));
+        Assert.Equal(2, inner.Calls);
     }
 
     [Fact]
@@ -68,11 +114,29 @@ public sealed class AbortOnCancelWebSocketTests
         var inner = new PendingSocket();
         using var cancellation = new CancellationTokenSource();
         var pending = Start(new AbortOnCancelWebSocket(inner), "send", cancellation.Token);
-        inner.Pending.SetResult(new WebSocketReceiveResult(0, WebSocketMessageType.Binary, true));
+        inner.Sending.SetResult();
         await pending.WaitAsync(TestTimeout);
 
         cancellation.Cancel();
 
+        Assert.Equal(0, inner.Aborts);
+    }
+
+    [Fact]
+    public async Task CancellingBetweenTheEndOfTheOperationAndItsReportDoesNotAbortTheSocket()
+    {
+        var inner = new PendingSocket();
+        using var cancellation = new CancellationTokenSource();
+        var pending = Start(new AbortOnCancelWebSocket(inner), "send", cancellation.Token);
+
+        // Away from the test's own context the end of the operation is recorded before SetResult returns.
+        await Task.Run(() =>
+        {
+            inner.Sending.SetResult();
+            cancellation.Cancel();
+        });
+
+        await pending.WaitAsync(TestTimeout);
         Assert.Equal(0, inner.Aborts);
     }
 
@@ -128,20 +192,25 @@ public sealed class AbortOnCancelWebSocketTests
     };
 
     /// <summary>
-    /// One operation stays pending until the test ends it. Like the HttpListener socket, Abort completes it, and the
-    /// continuation may run inside Abort.
+    /// Operations stay pending until the test ends them. Like the HttpListener socket, Abort ends a receive with a
+    /// WebSocketException and a send with a cancellation that names no token, a close on the aborted socket succeeds,
+    /// and a continuation may run inside Abort.
     /// </summary>
     private sealed class PendingSocket : WebSocket
     {
         [ThreadStatic] private static bool _insideAbort;
         internal static bool InsideAbort => _insideAbort;
-        internal TaskCompletionSource<WebSocketReceiveResult> Pending { get; } = new();
-        internal CancellationToken? Token { get; private set; }
+        internal TaskCompletionSource<WebSocketReceiveResult> Receiving { get; } = new();
+        internal TaskCompletionSource Sending { get; } = new();
+        internal bool CloseFrameSent { get; set; }
+        internal bool SawCancellableToken { get; private set; }
+        internal int Calls { get; private set; }
         internal int Aborts { get; private set; }
 
         public override WebSocketCloseStatus? CloseStatus => null;
         public override string? CloseStatusDescription => null;
-        public override WebSocketState State => Aborts == 0 ? WebSocketState.Open : WebSocketState.Aborted;
+        public override WebSocketState State => Aborts > 0 ? WebSocketState.Aborted
+            : CloseFrameSent ? WebSocketState.CloseSent : WebSocketState.Open;
         public override string? SubProtocol => null;
         public override void Dispose() { }
 
@@ -149,19 +218,26 @@ public sealed class AbortOnCancelWebSocketTests
         {
             Aborts++;
             _insideAbort = true;
-            try { Pending.TrySetException(new WebSocketException(WebSocketError.ConnectionClosedPrematurely)); }
+            try
+            {
+                Receiving.TrySetException(new WebSocketException(WebSocketError.ConnectionClosedPrematurely));
+                Sending.TrySetCanceled();
+            }
             finally { _insideAbort = false; }
         }
 
-        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken token) => Wait(token);
-        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken token) => Wait(token);
-        public override Task CloseAsync(WebSocketCloseStatus status, string? description, CancellationToken token) => Wait(token);
-        public override Task CloseOutputAsync(WebSocketCloseStatus status, string? description, CancellationToken token) => Wait(token);
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken token) => Record(token, Receiving.Task);
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken token) => Record(token, Sending.Task);
+        public override Task CloseOutputAsync(WebSocketCloseStatus status, string? description, CancellationToken token) =>
+            Record(token, Aborts > 0 ? Task.CompletedTask : Sending.Task);
+        public override Task CloseAsync(WebSocketCloseStatus status, string? description, CancellationToken token) =>
+            throw new NotSupportedException("The HttpListener CloseAsync can block against Abort.");
 
-        private Task<WebSocketReceiveResult> Wait(CancellationToken token)
+        private T Record<T>(CancellationToken token, T operation) where T : Task
         {
-            Token = token;
-            return Pending.Task;
+            Calls++;
+            SawCancellableToken |= token.CanBeCanceled;
+            return operation;
         }
     }
 }

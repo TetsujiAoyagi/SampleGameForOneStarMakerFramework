@@ -11,11 +11,12 @@ namespace DebugStudio.App.Core.Services;
 /// <summary>
 /// Keeps cancellation tokens out of the HttpListener WebSocket. That socket waits for a running cancellation callback
 /// while it holds its own lock, and the callback wants the same lock, so two cancelled operations can block each other
-/// for good. Here cancellation aborts the socket, which is also what the socket itself does when a token is cancelled.
+/// for good. Here cancellation aborts the socket from outside.
 /// </summary>
 internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
 {
     private readonly WebSocket _inner = inner;
+    private volatile bool _cut;
     public override WebSocketCloseStatus? CloseStatus => _inner.CloseStatus;
     public override string? CloseStatusDescription => _inner.CloseStatusDescription;
     public override WebSocketState State => _inner.State;
@@ -29,31 +30,68 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
     public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken token) =>
         RunAsync(async () => { await _inner.SendAsync(buffer, type, endOfMessage, CancellationToken.None).ConfigureAwait(false); return true; }, token);
 
+    // The HttpListener CloseAsync takes the two socket locks in the opposite order from Abort and Dispose, so it can
+    // block against them. Sending the close frame and reading the peer's close is the same handshake without that.
     public override Task CloseAsync(WebSocketCloseStatus status, string? description, CancellationToken token) =>
-        RunAsync(async () => { await _inner.CloseAsync(status, description, CancellationToken.None).ConfigureAwait(false); return true; }, token);
+        RunAsync(async () =>
+        {
+            await _inner.CloseOutputAsync(status, description, CancellationToken.None).ConfigureAwait(false);
+            if (_inner.State != WebSocketState.CloseSent) return true;
+            var reply = await _inner.ReceiveAsync(new ArraySegment<byte>(new byte[256]), CancellationToken.None).ConfigureAwait(false);
+            return reply.MessageType == WebSocketMessageType.Close ? true : throw new WebSocketException(WebSocketError.InvalidMessageType);
+        }, token);
 
     public override Task CloseOutputAsync(WebSocketCloseStatus status, string? description, CancellationToken token) =>
         RunAsync(async () => { await _inner.CloseOutputAsync(status, description, CancellationToken.None).ConfigureAwait(false); return true; }, token);
 
-    private async Task<T> RunAsync<T>(Func<Task<T>> operation, CancellationToken token)
+    // Abort can complete the operation while it holds the socket's lock. Queuing to the thread pool keeps the caller
+    // from continuing inside that lock.
+    private Task<T> RunAsync<T>(Func<Task<T>> operation, CancellationToken token) =>
+        SettleAsync(operation, token).ContinueWith(static settled => settled, CancellationToken.None,
+            TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+
+    private async Task<T> SettleAsync<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        var registration = token.UnsafeRegister(static socket =>
-        {
-            try { ((WebSocket)socket!).Abort(); }
-            catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
-        }, _inner);
+        var call = new Call(this);
+        var alreadyCut = _cut;
+        var registration = token.UnsafeRegister(static call => ((Call)call!).Cancel(), call);
+        Exception? failure = null;
         try
         {
-            // Abort can complete the operation while it holds the socket's lock. Queuing to the thread pool keeps the
-            // caller from continuing inside that lock.
-            return await operation().ContinueWith(static ended => ended, CancellationToken.None,
-                TaskContinuationOptions.None, TaskScheduler.Default).Unwrap().ConfigureAwait(false);
+            var result = await operation().ConfigureAwait(false);
+            if (call.TryEnd()) return result;
         }
-        catch (Exception ex) when (token.IsCancellationRequested && ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            throw new OperationCanceledException(ex.Message, ex, token);
+            if (token.IsCancellationRequested) call.Cancel();
+            if (call.TryEnd())
+            {
+                // Cancelling one operation ends the others on the same socket. They were stopped; the peer did not fail.
+                if (_cut && !alreadyCut) throw new OperationCanceledException(CancelledMessage, ex);
+                throw;
+            }
+            failure = ex;
         }
         // Unregister does not wait for a running callback. Dispose would.
         finally { registration.Unregister(); }
+        // Cancellation came first, so the socket is cut even if the operation itself reports success.
+        throw new OperationCanceledException(CancelledMessage, failure, token);
+    }
+
+    private const string CancelledMessage = "The operation was canceled.";
+
+    /// <summary>Either the end of the operation or its cancellation takes effect, never both.</summary>
+    private sealed class Call(AbortOnCancelWebSocket owner)
+    {
+        private int _settled;
+        internal bool TryEnd() => Interlocked.Exchange(ref _settled, 1) == 0;
+
+        internal void Cancel()
+        {
+            if (!TryEnd()) return;
+            owner._cut = true;
+            try { owner._inner.Abort(); }
+            catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
+        }
     }
 }

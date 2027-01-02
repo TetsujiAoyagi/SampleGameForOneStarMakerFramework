@@ -56,6 +56,7 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
 
     public Uri ControlUri => _options.ControlUri;
     internal Action? BeforeRequestAdmission { get; init; }
+    internal Action<WebSocket>? ConnectionAccepted { get; set; }
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -120,7 +121,9 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
             try
             {
                 context = await server.AcceptWebSocketAsync(cancellationToken, continueOnIdleTimeout: true).ConfigureAwait(false);
-                await HandleControlConnectionAsync(new AbortOnCancelWebSocket(context.WebSocket), cancellationToken).ConfigureAwait(false);
+                var socket = new AbortOnCancelWebSocket(context.WebSocket);
+                ConnectionAccepted?.Invoke(socket);
+                await HandleControlConnectionAsync(socket, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
