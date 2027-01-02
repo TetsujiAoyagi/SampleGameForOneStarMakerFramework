@@ -82,6 +82,26 @@ public sealed class ControlLifetimeTests
         static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
+    [Fact]
+    public async Task Failures_that_cannot_be_printed_do_not_stop_the_release()
+    {
+        var order = new List<string>();
+        var shutdown = new AppShutdown
+        {
+            StopDisplay = () => order.Add("display"),
+            Log = new Cleanup(() => { order.Add("log"); throw new UnprintableException(); }),
+            Telemetry = new Cleanup(() => { order.Add("telemetry"); return Task.CompletedTask; }),
+            SharedLifetime = new Cleanup(() => { order.Add("shared"); return Task.CompletedTask; }),
+        };
+        await shutdown.Begin(() => throw new UnprintableException()).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(new[] { "display", "log", "telemetry", "shared" }, order);
+    }
+
+    private sealed class UnprintableException : Exception
+    {
+        public override string ToString() => throw new InvalidOperationException("cannot be printed");
+    }
+
     private sealed class Cleanup(Func<Task> cleanup) : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => new(cleanup());

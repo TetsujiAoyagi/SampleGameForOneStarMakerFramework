@@ -3,8 +3,8 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using DebugStudio.App.Core.Models;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Services;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Core.Services;
@@ -43,7 +43,7 @@ public sealed class InspectorQueryService
     {
         var attempt = _sessionService.CaptureAttempt();
         var ready = false;
-        InspectorDocumentRecord? pending = null;
+        InspectorQueryCompletion? pending = null;
         var connected = _sessionService.ApplyWhileCurrent(attempt, () =>
         {
             if (targetId <= 0)
@@ -52,8 +52,7 @@ public sealed class InspectorQueryService
                 return;
             }
 
-            _inspectorStore.BeginQuery(targetId, targetName, targetTypeName);
-            pending = _inspectorStore.GetDocument();
+            pending = InspectorQueryCompletion.Begin(_inspectorStore, targetId, targetName, targetTypeName);
             ready = _capabilityStateStore.Supports(DebugStudioCapability.InspectorQuery | DebugStudioCapability.InspectorDetail);
             if (!ready) ShowUnavailable();
         });
@@ -83,7 +82,7 @@ public sealed class InspectorQueryService
         catch (Exception ex)
         {
             if (pending != null)
-                _sessionService.ApplyWhileCurrent(attempt, () => _inspectorStore.FailPending(ex.Message, pending));
+                _sessionService.ApplyWhileCurrent(attempt, () => pending.Fail(ex.Message));
         }
         finally { SendEnded?.Invoke(); }
 

@@ -1,7 +1,7 @@
 #nullable enable
 
 using System.Windows.Media;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.Contracts.Schema;
 
 namespace DebugStudio.App.Features.LogViewer;

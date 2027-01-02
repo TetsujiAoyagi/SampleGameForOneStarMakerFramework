@@ -2,10 +2,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Markup;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Services;
 using DebugStudio.Wpf.Shell;
 
@@ -53,7 +53,7 @@ internal sealed class ToolWindowComposition
         for (var index = _release.Count - 1; index >= 0; index--)
         {
             try { _release[index](); }
-            catch (Exception ex) { Trace.TraceError($"Stopping tool window display failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Error($"Stopping tool window display failed: {ex}"); }
         }
         _release.Clear();
     }

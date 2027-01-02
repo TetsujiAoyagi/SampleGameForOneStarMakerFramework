@@ -2,9 +2,11 @@
 
 using System;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Export.Writers;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 
@@ -51,7 +53,7 @@ public sealed class TelemetryPersistenceService : IAsyncDisposable
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        _messageRouter.TelemetryReceived -= OnTelemetryReceived;
-        await _writer.DisposeAsync().ConfigureAwait(false);
+        // The writer flushes what was accepted, also when the unsubscription fails.
+        await ReleaseSteps.RunAllAsync(() => _writer.DisposeAsync(), () => _messageRouter.TelemetryReceived -= OnTelemetryReceived).ConfigureAwait(false);
     }
 }

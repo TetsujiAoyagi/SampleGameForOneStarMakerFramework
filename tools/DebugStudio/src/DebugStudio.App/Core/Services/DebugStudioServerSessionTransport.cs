@@ -2,16 +2,16 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
-using DebugStudio.App.Core.Models;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Client;
 using DebugStudio.Client.Internal;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Server;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 
@@ -322,17 +322,18 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
         try { await io.WaitAsync(deadline.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            Trace.TraceWarning($"DebugStudio session I/O did not stop within {TeardownWaitTimeout.TotalSeconds} seconds.");
+            AppTrace.Warning($"DebugStudio session I/O did not stop within {TeardownWaitTimeout.TotalSeconds} seconds.");
             try { connection.Socket?.Abort(); }
-            catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Warning($"Aborting the DebugStudio socket failed: {ex}"); }
             _observation?.StopTimedOut?.Invoke();
         }
         finally
         {
             // Dispose the listener even after the deadline so a replacement can bind the same URI.
             // The server owns the accepted socket. The detached operations still own their local resources.
-            try { connection.Server.Dispose(); }
-            catch (Exception ex) { Trace.TraceWarning($"Disposing the DebugStudio listener failed: {ex}"); }
+            // A failed stop leaves the listener open. Dispose is tried after it and closes the listener then.
+            try { ReleaseSteps.RunAll(() => connection.Server.Stop(), () => connection.Server.Dispose()); }
+            catch (Exception ex) { AppTrace.Warning($"Disposing the DebugStudio listener failed: {ex}"); }
             _ = ReleaseIoAsync(connection, io);
         }
 
@@ -358,7 +359,7 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
                     .ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Trace.TraceWarning($"Closing the DebugStudio socket failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Warning($"Closing the DebugStudio socket failed: {ex}"); }
         await ObserveAsync(raw).ConfigureAwait(false);
     }
 
@@ -374,7 +375,7 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
     {
         try { await work.ConfigureAwait(false); }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Trace.TraceWarning($"DebugStudio session I/O ended with an error: {ex}"); }
+        catch (Exception ex) { AppTrace.Warning($"DebugStudio session I/O ended with an error: {ex}"); }
     }
 
     private void Publish(Connection connection, DebugSocketConnectionState state, string detail)

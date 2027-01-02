@@ -5,6 +5,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using DebugStudio.App.Core.Infrastructure;
 
 namespace DebugStudio.App.Features.LogViewer;
 
@@ -44,9 +45,10 @@ public partial class LogViewerView : UserControl
         _scroll = null;
         if (_viewModel is not { } previous) return;
         _viewModel = null;
-        previous.DisplayStopped -= Disconnect;
-        previous.PropertyChanged -= OnViewModelPropertyChanged;
-        previous.VisibleLogs.CollectionChanged -= OnVisibleLogsChanged;
+        ReleaseSteps.RunAll(
+            () => previous.DisplayStopped -= Disconnect,
+            () => previous.PropertyChanged -= OnViewModelPropertyChanged,
+            () => previous.VisibleLogs.CollectionChanged -= OnVisibleLogsChanged);
     }
 
     private void OnVisibleLogsChanged(object? sender, NotifyCollectionChangedEventArgs e) => ScrollToLatestIfNeeded();

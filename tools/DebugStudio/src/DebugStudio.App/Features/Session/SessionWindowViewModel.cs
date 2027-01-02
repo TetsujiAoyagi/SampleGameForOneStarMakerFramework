@@ -7,10 +7,11 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
+using DebugStudio.Core.Formatting;
 using DebugStudio.App.Core.Formatting;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 
@@ -138,31 +139,27 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
 
     public AsyncRelayCommand DisconnectCommand { get; }
 
-    public ValueTask DisposeAsync()
-    {
-        StopDisplay();
-        return _sessionService.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => ReleaseSteps.RunAllAsync(() => _sessionService.DisposeAsync(), StopDisplay);
 
     internal void StopDisplay()
     {
-        _connectionDisplay.Dispose();
-        _capabilityDisplay.Dispose();
-        _activityDisplay.Dispose();
-        _operationDisplay.Dispose();
-        _sessionService.DisplayResetting -= ResetDisplay;
-        if (_autoListen != null) _autoListen.Changed -= OnAutoListenChanged;
-        _sessionService.ConnectionStateChanged -= OnConnectionStateChanged;
-        _sessionService.LogReceived -= OnLogReceived;
-        _sessionService.TelemetryReceived -= OnTelemetryReceived;
-        _sessionService.ServiceStatusReceived -= OnServiceStatusReceived;
-        _sessionService.CommandResultReceived -= OnCommandResultReceived;
-        _sessionService.CapabilityWelcomeReceived -= OnCapabilityWelcomeReceived;
-        _sessionService.HierarchySnapshotReceived -= OnHierarchySnapshotReceived;
-        _sessionService.HierarchyDeltaReceived -= OnHierarchyDeltaReceived;
-        _sessionService.InspectorDetailReceived -= OnInspectorDetailReceived;
-        _capabilityStateStore.Changed -= OnCapabilityStateChanged;
-
+        ReleaseSteps.RunAll(
+            () => _connectionDisplay.Dispose(),
+            () => _capabilityDisplay.Dispose(),
+            () => _activityDisplay.Dispose(),
+            () => _operationDisplay.Dispose(),
+            () => _sessionService.DisplayResetting -= ResetDisplay,
+            () => { if (_autoListen != null) _autoListen.Changed -= OnAutoListenChanged; },
+            () => _sessionService.ConnectionStateChanged -= OnConnectionStateChanged,
+            () => _sessionService.LogReceived -= OnLogReceived,
+            () => _sessionService.TelemetryReceived -= OnTelemetryReceived,
+            () => _sessionService.ServiceStatusReceived -= OnServiceStatusReceived,
+            () => _sessionService.CommandResultReceived -= OnCommandResultReceived,
+            () => _sessionService.CapabilityWelcomeReceived -= OnCapabilityWelcomeReceived,
+            () => _sessionService.HierarchySnapshotReceived -= OnHierarchySnapshotReceived,
+            () => _sessionService.HierarchyDeltaReceived -= OnHierarchyDeltaReceived,
+            () => _sessionService.InspectorDetailReceived -= OnInspectorDetailReceived,
+            () => _capabilityStateStore.Changed -= OnCapabilityStateChanged);
     }
 
     private bool CanConnect()
@@ -400,7 +397,7 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Capturing DebugStudio session activity failed: {ex}");
+            AppTrace.Error($"Capturing DebugStudio session activity failed: {ex}");
         }
     }
 }

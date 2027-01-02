@@ -3,9 +3,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using DebugStudio.App.Core.Models;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 
@@ -61,16 +62,16 @@ public sealed class DebugStudioClientSessionTransport : ISessionTransport
 
     public async ValueTask DisposeAsync()
     {
-        _innerSession.ConnectionStateChanged -= RaiseConnectionStateChanged;
-        _innerSession.LogReceived -= RaiseLogReceived;
-        _innerSession.TelemetryReceived -= RaiseTelemetryReceived;
-        _innerSession.ServiceStatusReceived -= RaiseServiceStatusReceived;
-        _innerSession.CommandResultReceived -= RaiseCommandResultReceived;
-        _innerSession.CapabilityWelcomeReceived -= RaiseCapabilityWelcomeReceived;
-        _innerSession.HierarchySnapshotReceived -= RaiseHierarchySnapshotReceived;
-        _innerSession.HierarchyDeltaReceived -= RaiseHierarchyDeltaReceived;
-        _innerSession.InspectorDetailReceived -= RaiseInspectorDetailReceived;
-        await _innerSession.DisposeAsync().ConfigureAwait(false);
+        await ReleaseSteps.RunAllAsync(() => _innerSession.DisposeAsync(),
+            () => _innerSession.ConnectionStateChanged -= RaiseConnectionStateChanged,
+            () => _innerSession.LogReceived -= RaiseLogReceived,
+            () => _innerSession.TelemetryReceived -= RaiseTelemetryReceived,
+            () => _innerSession.ServiceStatusReceived -= RaiseServiceStatusReceived,
+            () => _innerSession.CommandResultReceived -= RaiseCommandResultReceived,
+            () => _innerSession.CapabilityWelcomeReceived -= RaiseCapabilityWelcomeReceived,
+            () => _innerSession.HierarchySnapshotReceived -= RaiseHierarchySnapshotReceived,
+            () => _innerSession.HierarchyDeltaReceived -= RaiseHierarchyDeltaReceived,
+            () => _innerSession.InspectorDetailReceived -= RaiseInspectorDetailReceived).ConfigureAwait(false);
     }
 
     private void RaiseConnectionStateChanged(DebugSocketConnectionSnapshot snapshot) => ConnectionStateChanged?.Invoke(snapshot);

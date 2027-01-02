@@ -1,5 +1,6 @@
 #nullable enable
 
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Client;
@@ -66,7 +67,7 @@ public sealed class TelemetrySessionIntegrationTests
         var capability = new CapabilityStateStore(handshake.LocalSupportedCapabilities);
         var reset = new SessionResetPolicy(logs, hierarchy, inspector, store, commands, capability);
         var router = new SessionMessageRouter(
-            logs, hierarchy, inspector, store, commands, capability, new TelemetrySessionAttributesStore());
+            logs, hierarchy, inspector, store, commands, capability, new TelemetrySessionAttributesStore().ApplyWelcome);
         var coordinator = new SessionCapabilityCoordinator(transport, handshake, capability);
         return new SessionService(transport, reset, router, coordinator);
     }

@@ -1,8 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Composition;
 
 namespace DebugStudio.App;
@@ -47,7 +47,7 @@ public partial class App : Application
         {
             var recovery = startup.Recover();
             try { StartupExitWaiting?.Invoke(); }
-            catch (Exception ex) { Trace.TraceError($"Observing startup exit failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Error($"Observing startup exit failed: {ex}"); }
             recovery.GetAwaiter().GetResult();
         }
         base.OnExit(e);
@@ -63,7 +63,7 @@ public partial class App : Application
         }
         catch (Exception diagnosticError)
         {
-            Trace.TraceError($"DebugStudio startup failed: {error}{Environment.NewLine}Writing startup-error.log failed: {diagnosticError}");
+            AppTrace.Error($"DebugStudio startup failed: {error}{Environment.NewLine}Writing startup-error.log failed: {diagnosticError}");
         }
     }
 }

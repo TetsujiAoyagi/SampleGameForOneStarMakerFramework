@@ -1,6 +1,6 @@
 #nullable enable
 
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Contracts.Schema;
 

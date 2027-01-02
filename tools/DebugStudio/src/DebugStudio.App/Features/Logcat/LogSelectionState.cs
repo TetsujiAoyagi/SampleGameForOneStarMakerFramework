@@ -3,7 +3,7 @@
 
 using DebugStudio.Wpf.Foundation.Mvvm;
 using System.Collections.ObjectModel;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 
 namespace DebugStudio.App.Features.LogViewer;
 

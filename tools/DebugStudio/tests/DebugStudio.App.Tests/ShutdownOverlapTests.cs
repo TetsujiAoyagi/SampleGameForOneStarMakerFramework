@@ -6,7 +6,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Reflection;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.Wpf.Shell;
 using DebugStudio.Client;
@@ -710,11 +710,188 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await window.Closed.WaitAsync(Limit);
         try
         {
-            // Only the view model whose own release failed keeps anything.
-            Assert.NotEmpty(window.UnreleasedAtClosed!);
-            Assert.All(window.UnreleasedAtClosed!, item => Assert.StartsWith("CommandWindowViewModel", item));
+            // The view model whose own release failed still released everything after the failed step.
+            window.AssertReleasedBeforeClosed();
             Assert.Single(trace.Lines, line => line.StartsWith("Stopping tool window display failed", StringComparison.Ordinal));
             Assert.Contains(trace.Lines, line => line.StartsWith("Window cleanup failed", StringComparison.Ordinal));
+            Assert.Equal(new[] { "before-failures", "last-log" }, window.Saved("logs", "message"));
+            await AssertEndedAsync(cli, window.CliUri);
+            await AssertEndedAsync(unity, window.UnityUri);
+        }
+        finally
+        {
+            display.SetValue(commands, commandsDisplay);
+            await window.OnUiAsync(_ => commands.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task UnsubscribeFailureStillTriesEveryOtherReleaseOnce()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host) { HoldReleases = true };
+        using var trace = new TraceRecorder();
+        var registered = new List<string>();
+        await window.OpenAsync(true, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
+            registrations: all => all.Select(registration => registration with
+            {
+                Create = () =>
+                {
+                    var display = registration.Create();
+                    registered.Add(DisplayRelease(display.ViewModel, reset: false));
+                    if (display.Reset != null) registered.Add(DisplayRelease(display.ViewModel, reset: true));
+                    return display;
+                },
+            }).ToArray()));
+        // Six windows. The session resets its own display, so the other five each add a subscription to release.
+        Assert.Equal(11, registered.Count);
+        using var unity = await window.AttachAsync(manual: false);
+        using var cli = await window.ConnectServedCliAsync();
+        await LogAsync(unity, "before-failure");
+        await TelemetryAsync(unity, "before-failure");
+        await ObserveLogAsync(window, unity, "last-log");
+        await window.PumpAsync();
+        Assert.Equal(6, window.ResetSubscribers().Length);
+        var releases = window.RecordReleases();
+
+        var commands = window.ViewModel.Commands;
+        var store = FieldOf(commands, "_commandStore");
+        var commandStore = store.GetValue(commands);
+        try
+        {
+            await window.OnWindowAsync(opened =>
+            {
+                // Unsubscribing throws without the store. It is missing for this turn only, so no redraw can need it.
+                store.SetValue(commands, null);
+                try { opened.Close(); }
+                finally { store.SetValue(commands, commandStore); }
+            });
+            await window.CloseAsync();
+            await window.SessionReleaseStarted.WaitAsync(Limit);
+            Assert.False(window.Closed.IsCompleted);
+            Assert.Empty(window.ResetSubscribers());
+            window.ReleaseHeldCleanup();
+            await window.Closed.WaitAsync(Limit);
+
+            // Auto-listen and the shutdown each ask the transport to disconnect. The session releases it afterwards.
+            string[] owners = ["cli", "auto-listen", "log", "telemetry", "session", "shared",
+                "transport disconnect", "transport disconnect", "transport"];
+            Assert.Equal(registered.Concat(owners).Order(), releases.Order());
+
+            var failure = Assert.Single(trace.Lines, line => line.StartsWith("Stopping tool window display failed", StringComparison.Ordinal));
+            Assert.Contains(nameof(NullReferenceException), failure);
+            Assert.DoesNotContain(trace.Lines, line => line.StartsWith("Window cleanup failed", StringComparison.Ordinal));
+            // Only the subscription that failed is left. The same view model released its other one.
+            Assert.Equal(new[] { "CommandWindowViewModel on CommandStore.Changed" }, window.UnreleasedAtClosed!);
+
+            Assert.Equal(1, window.WriterCompletions);
+            var drawn = new ConcurrentQueue<string>();
+            PostToEveryDisplay(window.ViewModel, drawn);
+            await window.PumpAsync();
+            Assert.Empty(drawn);
+
+            AssertSavedExactly(window.DirectoryPath, ["log before-failure", "telemetry before-failure", "log last-log"]);
+            await AssertEndedAsync(cli, window.CliUri);
+            await AssertEndedAsync(unity, window.UnityUri);
+        }
+        finally { await window.OnUiAsync(_ => commands.Dispose()); }
+    }
+
+    [Fact]
+    public async Task FailedUnsubscriptionLeavesOnlyItselfInEveryWindow()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        using var trace = new TraceRecorder();
+        await window.OpenAsync(true);
+        using var unity = await window.AttachAsync(manual: false);
+        await ObserveLogAsync(window, unity, "before-failure");
+        await window.PumpAsync();
+
+        // The first source that each window unsubscribes from. The other sources come after it.
+        var vm = window.ViewModel;
+        var missing = new (object Owner, string Field)[]
+        {
+            (vm.Session, "_sessionService"), (vm.LogViewer, "_logStore"), (vm.Telemetry, "_telemetryStore"),
+            (vm.Hierarchy, "_hierarchyStore"), (vm.Inspector, "_inspectorStore"), (vm.Commands, "_commandStore"),
+        }.Select(item => (item.Owner, Field: FieldOf(item.Owner, item.Field), Value: Member(item.Owner, item.Field))).ToArray();
+        var viewStopped = 0;
+        vm.LogViewer.DisplayStopped += () => viewStopped++;
+        await window.OnWindowAsync(opened =>
+        {
+            foreach (var (owner, field, _) in missing) field.SetValue(owner, null);
+            try { opened.Close(); }
+            finally { foreach (var (owner, field, value) in missing) field.SetValue(owner, value); }
+        });
+        await window.Closed.WaitAsync(Limit);
+
+        // Releasing the session clears DisplayResetting, so the nine events it forwards are what its window leaves.
+        Assert.Equal(new[]
+        {
+            "CommandWindowViewModel on CommandStore.Changed", "HierarchyViewModel on HierarchyStore.Changed",
+            "InspectorViewModel on InspectorStore.Changed", "LogViewerViewModel on LogStore.Changed",
+            "SessionWindowViewModel on SessionService.CapabilityWelcomeReceived",
+            "SessionWindowViewModel on SessionService.CommandResultReceived",
+            "SessionWindowViewModel on SessionService.ConnectionStateChanged",
+            "SessionWindowViewModel on SessionService.HierarchyDeltaReceived",
+            "SessionWindowViewModel on SessionService.HierarchySnapshotReceived",
+            "SessionWindowViewModel on SessionService.InspectorDetailReceived",
+            "SessionWindowViewModel on SessionService.LogReceived",
+            "SessionWindowViewModel on SessionService.ServiceStatusReceived",
+            "SessionWindowViewModel on SessionService.TelemetryReceived",
+            "TelemetryWindowViewModel on TelemetryStore.Changed",
+        }, window.UnreleasedAtClosed!.Order(StringComparer.Ordinal));
+        Assert.Equal(1, viewStopped);
+        Assert.Equal(6, trace.Lines.Count(line => line.StartsWith("Stopping tool window display failed", StringComparison.Ordinal)));
+        Assert.DoesNotContain(trace.Lines, line => line.StartsWith("Window cleanup failed", StringComparison.Ordinal));
+        AssertSavedExactly(window.DirectoryPath, ["log before-failure"]);
+        await AssertEndedAsync(unity, window.UnityUri);
+    }
+
+    [Fact]
+    public async Task FailedConnectionReleaseStillFreesBothListeners()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        using var trace = new TraceRecorder();
+        await window.OpenAsync(false);
+        using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
+        window.FailSocketReleases();
+
+        await window.CloseAsync();
+        await window.Closed.WaitAsync(Limit);
+
+        // Each listener gives its address back only if it was closed after the connection failed to release.
+        await AssertEndedAsync(cli, window.CliUri);
+        await AssertEndedAsync(unity, window.UnityUri);
+        window.AssertReleasedBeforeClosed();
+        foreach (var owner in new[] { "Disposing DebugStudioCliControlService failed", "Disposing the DebugStudio listener failed" })
+            Assert.Contains(SocketReleaseFailure, Assert.Single(trace.Lines, line => line.StartsWith(owner, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task FailingDiagnosticsDoNotStopTheRelease()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        await window.OpenAsync(false);
+        using var unity = await window.AttachAsync(manual: true);
+        using var cli = await window.ConnectServedCliAsync();
+        await LogAsync(unity, "before-failures");
+        await ObserveLogAsync(window, unity, "last-log");
+        window.FailSocketReleases();
+        window.FailReleases = true;
+        var commands = window.ViewModel.Commands;
+        var display = FieldOf(commands, "_display");
+        var commandsDisplay = display.GetValue(commands);
+        display.SetValue(commands, null);
+        try
+        {
+            using (var diagnostics = new FailingTraceListener())
+            {
+                await window.CloseAsync();
+                await window.Closed.WaitAsync(Limit);
+                // The display, both listeners, the session, the last release and the shutdown as a whole each report.
+                Assert.True(diagnostics.Attempts >= 6, $"{diagnostics.Attempts} reports");
+            }
+            window.AssertReleasedBeforeClosed();
             Assert.Equal(new[] { "before-failures", "last-log" }, window.Saved("logs", "message"));
             await AssertEndedAsync(cli, window.CliUri);
             await AssertEndedAsync(unity, window.UnityUri);
@@ -735,7 +912,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     private static async Task ObserveLogAsync(DebugStudioWindowHarness window, WebSocket unity, string id)
     {
         var received = Signal();
-        void OnLog(DebugStudio.App.Core.Models.LogRecord log) { if (log.Summary.Contains(id)) received.TrySetResult(); }
+        void OnLog(LogRecord log) { if (log.Summary.Contains(id)) received.TrySetResult(); }
         window.Session.LogReceived += OnLog;
         try
         {

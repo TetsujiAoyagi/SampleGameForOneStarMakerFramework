@@ -2,7 +2,7 @@
 
 using System;
 using System.Globalization;
-using DebugStudio.App.Core.Formatting;
+using DebugStudio.Core.Formatting;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Export.Models;
 

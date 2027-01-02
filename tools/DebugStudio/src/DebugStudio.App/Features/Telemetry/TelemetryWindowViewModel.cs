@@ -7,9 +7,8 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Formatting;
+using DebugStudio.Core.Formatting;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Core.Stores;
 using DebugStudio.Export.Models;
@@ -218,11 +217,12 @@ public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _telemetryStore.Changed -= OnTelemetryChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
-        _exportState.ExportPathChanged -= OnExportStateChanged;
-        _exportState.ExportFormatChanged -= OnExportStateChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _telemetryStore.Changed -= OnTelemetryChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged,
+            () => _exportState.ExportPathChanged -= OnExportStateChanged,
+            () => _exportState.ExportFormatChanged -= OnExportStateChanged);
     }
 
     private void OnTelemetryChanged(TelemetryStoreSnapshot _) => _display.Post(Refresh);

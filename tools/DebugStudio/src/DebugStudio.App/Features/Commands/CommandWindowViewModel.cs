@@ -6,11 +6,11 @@ using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Formatting;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Formatting;
+using DebugStudio.Core.Models;
 using DebugStudio.Wpf.Foundation.Mvvm;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Features.Commands;
@@ -180,11 +180,12 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _operationDisplay.Dispose();
-        _timeoutTimer.Stop();
-        _commandStore.Changed -= OnCommandStoreChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _operationDisplay.Dispose(),
+            () => _timeoutTimer.Stop(),
+            () => _commandStore.Changed -= OnCommandStoreChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged);
     }
 
     private void OnCommandStoreChanged(CommandStoreSnapshot _) => _display.Post(Refresh);

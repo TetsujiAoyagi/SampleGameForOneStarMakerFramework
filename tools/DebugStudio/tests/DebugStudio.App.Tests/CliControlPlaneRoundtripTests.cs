@@ -5,7 +5,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Client;
@@ -327,7 +328,7 @@ public sealed class CliControlPlaneRoundtripTests
             telemetryStore,
             commandStore,
             capabilityStateStore,
-            new TelemetrySessionAttributesStore());
+            new TelemetrySessionAttributesStore().ApplyWelcome);
         var capabilityCoordinator = new SessionCapabilityCoordinator(
             transport,
             capabilityHandshakeService,

@@ -25,12 +25,16 @@ public sealed class AppStartupFailureTests
     public Task CloseDuringInitialShowCancelsStartupWithoutSaving() =>
         RunAsync(nameof(CloseDuringInitialShowCancelsStartupWithoutSaving), externalShutdown: false, closeDuringShow: true);
 
-    private static Task RunAsync(string method, bool externalShutdown, bool closeDuringShow) =>
-        DebugStudioChildProcess.RunAsync(typeof(AppStartupFailureTests).FullName + "." + method, "startup-recovery",
-            output => RunChildAsync(output, externalShutdown, closeDuringShow),
-            output => VerifyOutput(output, externalShutdown, closeDuringShow));
+    [Fact]
+    public Task FailingDiagnosticsDoNotStopStartupRecovery() =>
+        RunAsync(nameof(FailingDiagnosticsDoNotStopStartupRecovery), externalShutdown: false, closeDuringShow: false, diagnosticsFail: true);
 
-    private static async Task RunChildAsync(string output, bool externalShutdown, bool closeDuringShow)
+    private static Task RunAsync(string method, bool externalShutdown, bool closeDuringShow, bool diagnosticsFail = false) =>
+        DebugStudioChildProcess.RunAsync(typeof(AppStartupFailureTests).FullName + "." + method, "startup-recovery",
+            output => RunChildAsync(output, externalShutdown, closeDuringShow, diagnosticsFail),
+            output => VerifyOutput(output, externalShutdown, closeDuringShow, diagnosticsFail));
+
+    private static async Task RunChildAsync(string output, bool externalShutdown, bool closeDuringShow, bool diagnosticsFail)
     {
         var inputs = new TaskCompletionSource<AppCompositionRoot.Inputs>(TaskCreationOptions.RunContinuationsAsynchronously);
         var onExitWaiting = Signal();
@@ -49,6 +53,9 @@ public sealed class AppStartupFailureTests
         });
         await using var harness = new DebugStudioWindowHarness(sta, output) { HoldReleases = true };
         File.WriteAllBytes(Path.Combine(output, "layout.xml"), OriginalLayout);
+        // A directory in place of the file makes the startup log fail, and the trace it falls back to fails as well.
+        if (diagnosticsFail) Directory.CreateDirectory(Path.Combine(output, "startup-error.log"));
+        using var diagnostics = diagnosticsFail ? new FailingTraceListener() : null;
         // The STA itself records what had ended when Run returned. Another thread could look too late.
         sta.RunReturned = () => File.WriteAllText(Path.Combine(output, "run-returned.txt"),
             RunReturned(harness.WritersDrained.Task.IsCompleted, harness.WriterLoops.Count(loop => loop.IsCompleted),
@@ -125,13 +132,14 @@ public sealed class AppStartupFailureTests
         Assert.Equal(1, harness.SharedReleases);
         Assert.Equal(1, harness.WriterCompletions);
         Assert.Equal(0, harness.LayoutSaves);
+        if (diagnostics != null) Assert.True(diagnostics.Attempts > 0, "The startup failure never reached the diagnostics.");
         File.WriteAllText(Path.Combine(output, "application-exit.txt"),
             $"Run={sta.ExitCodes.Run}; Environment={sta.ExitCodes.Environment}; ShowReturned={showReturned}");
         File.WriteAllText(Path.Combine(output, "sta-ended.txt"), "Application.Run returned and the startup STA joined.");
-        VerifyOutput(output, externalShutdown, closeDuringShow);
+        VerifyOutput(output, externalShutdown, closeDuringShow, diagnosticsFail);
     }
 
-    private static void VerifyOutput(string output, bool externalShutdown, bool closeDuringShow)
+    private static void VerifyOutput(string output, bool externalShutdown, bool closeDuringShow, bool diagnosticsFail)
     {
         Assert.Equal(OriginalLayout, File.ReadAllBytes(Path.Combine(output, "layout.xml")));
         Assert.Equal("log " + Accepted, File.ReadAllText(Path.Combine(output, "admission.txt")));
@@ -139,7 +147,7 @@ public sealed class AppStartupFailureTests
         Assert.Equal(RunReturned(writersDrained: true, endedWriters: 2, releasesEnded: true, [Accepted]),
             File.ReadAllText(Path.Combine(output, "run-returned.txt")));
         var diagnostic = Path.Combine(output, "startup-error.log");
-        if (closeDuringShow) Assert.False(File.Exists(diagnostic));
+        if (closeDuringShow || diagnosticsFail) Assert.False(File.Exists(diagnostic));
         else Assert.Contains(Failure, File.ReadAllText(diagnostic), StringComparison.Ordinal);
         var expectedExit = closeDuringShow || externalShutdown ? 0 : 1;
         Assert.Equal($"Run={expectedExit}; Environment={expectedExit}; ShowReturned={closeDuringShow}",

@@ -3,10 +3,11 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using DebugStudio.App.Core.Models;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.App.Core.Infrastructure;
+using DebugStudio.Core.Models;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 
@@ -181,7 +182,9 @@ public sealed class SessionService : IAsyncDisposable
             })) return;
             await _serverTransport!.ConnectAsync(attempt, options, token).ConfigureAwait(false);
             if (_admission.Allows(attempt))
-                await _capabilityCoordinator.SendCapabilityHelloAsync(this, attempt, token).ConfigureAwait(false);
+                await _capabilityCoordinator.SendCapabilityHelloAsync(
+                    (hello, ct) => SendProtocolMessageAsync(attempt, DebugSocketMessageType.CapabilityHello, hello, null, ct),
+                    update => ApplyWhileCurrent(attempt, update), token).ConfigureAwait(false);
         }
         catch (SessionDisconnectedException) when (attempt.IsRetired) { }
         catch
@@ -236,34 +239,31 @@ public sealed class SessionService : IAsyncDisposable
         }
         // SessionService は facade なので、自前で握る transport event を必ず解除してから
         // session dispose へ進む。解除順は機能順ではなく「session にぶら下がる購読を全て切る」ことが目的。
-        _session.ConnectionStateChanged -= OnConnectionStateChanged;
-        _session.LogReceived -= OnLogReceived;
-        _session.TelemetryReceived -= OnTelemetryReceived;
-        _session.ServiceStatusReceived -= OnServiceStatusReceived;
-        _session.CommandResultReceived -= OnCommandResultReceived;
-        _session.CapabilityWelcomeReceived -= OnCapabilityWelcomeReceived;
-        _session.HierarchySnapshotReceived -= OnHierarchySnapshotReceived;
-        _session.HierarchyDeltaReceived -= OnHierarchyDeltaReceived;
-        _session.InspectorDetailReceived -= OnInspectorDetailReceived;
-        _messageRouter.LogReceived -= ForwardLogReceived;
-        _messageRouter.TelemetryReceived -= ForwardTelemetryReceived;
-        _messageRouter.ServiceStatusReceived -= ForwardServiceStatusReceived;
-        _messageRouter.CommandResultReceived -= ForwardCommandResultReceived;
-        _messageRouter.CapabilityWelcomeReceived -= ForwardCapabilityWelcomeReceived;
-        _messageRouter.HierarchySnapshotReceived -= ForwardHierarchySnapshotReceived;
-        _messageRouter.HierarchyDeltaReceived -= ForwardHierarchyDeltaReceived;
-        _messageRouter.InspectorDetailReceived -= ForwardInspectorDetailReceived;
-        await _session.DisposeAsync().ConfigureAwait(false);
+        await ReleaseSteps.RunAllAsync(() => _session.DisposeAsync(),
+            () => _session.ConnectionStateChanged -= OnConnectionStateChanged,
+            () => _session.LogReceived -= OnLogReceived,
+            () => _session.TelemetryReceived -= OnTelemetryReceived,
+            () => _session.ServiceStatusReceived -= OnServiceStatusReceived,
+            () => _session.CommandResultReceived -= OnCommandResultReceived,
+            () => _session.CapabilityWelcomeReceived -= OnCapabilityWelcomeReceived,
+            () => _session.HierarchySnapshotReceived -= OnHierarchySnapshotReceived,
+            () => _session.HierarchyDeltaReceived -= OnHierarchyDeltaReceived,
+            () => _session.InspectorDetailReceived -= OnInspectorDetailReceived,
+            () => _messageRouter.LogReceived -= ForwardLogReceived,
+            () => _messageRouter.TelemetryReceived -= ForwardTelemetryReceived,
+            () => _messageRouter.ServiceStatusReceived -= ForwardServiceStatusReceived,
+            () => _messageRouter.CommandResultReceived -= ForwardCommandResultReceived,
+            () => _messageRouter.CapabilityWelcomeReceived -= ForwardCapabilityWelcomeReceived,
+            () => _messageRouter.HierarchySnapshotReceived -= ForwardHierarchySnapshotReceived,
+            () => _messageRouter.HierarchyDeltaReceived -= ForwardHierarchyDeltaReceived,
+            () => _messageRouter.InspectorDetailReceived -= ForwardInspectorDetailReceived).ConfigureAwait(false);
     }
 
     private void OnConnectionStateChanged(DebugSocketConnectionSnapshot snapshot)
     {
         // 接続断や fault は capability negotiation の文脈でも「現在の交渉結果は無効」とみなす。
-        // そのため disconnected/faulted の時だけ reset policy 側へ detail を流す。
-        if (snapshot.State is DebugSocketConnectionState.Disconnected or DebugSocketConnectionState.Faulted)
-        {
-            _resetPolicy.MarkDisconnected(snapshot.Detail);
-        }
+        // disconnected/faulted の判定は reset policy が持つので、ここでは全ての状態を渡す。
+        _resetPolicy.ApplyConnectionState(snapshot);
 
         // facade として外側へは transport snapshot をそのまま再通知する。
         ConnectionStateChanged?.Invoke(snapshot);

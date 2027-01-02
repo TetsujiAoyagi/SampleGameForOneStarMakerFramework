@@ -7,9 +7,8 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Features.Inspector;
@@ -120,9 +119,10 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _inspectorStore.Changed -= OnInspectorChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _inspectorStore.Changed -= OnInspectorChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged);
     }
 
     private void OnInspectorChanged(InspectorStoreSnapshot _) => _display.Post(Refresh);

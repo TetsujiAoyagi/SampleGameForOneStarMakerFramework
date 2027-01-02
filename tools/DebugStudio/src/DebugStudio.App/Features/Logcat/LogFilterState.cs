@@ -5,8 +5,8 @@ using DebugStudio.Wpf.Foundation.Mvvm;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using DebugStudio.App.Core.Models;
-using DebugStudio.App.Core.Services;
+using DebugStudio.Core.Models;
+using DebugStudio.Core.Services;
 using DebugStudio.Contracts.Schema;
 
 namespace DebugStudio.App.Features.LogViewer;

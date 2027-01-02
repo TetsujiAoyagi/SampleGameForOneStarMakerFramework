@@ -1,10 +1,10 @@
 #nullable enable
 
 using System;
-using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
+using DebugStudio.App.Core.Infrastructure;
 
 namespace DebugStudio.App.Core.Services;
 
@@ -106,7 +106,7 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
         {
             if (!TryEnd()) return;
             try { owner.AbortOnce(AbortedByCancellation); }
-            catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Warning($"Aborting the DebugStudio socket failed: {ex}"); }
         }
     }
 }
