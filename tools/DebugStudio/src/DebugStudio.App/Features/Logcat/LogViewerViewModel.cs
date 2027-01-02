@@ -10,9 +10,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Schema;
 using DebugStudio.Export.Models;
 

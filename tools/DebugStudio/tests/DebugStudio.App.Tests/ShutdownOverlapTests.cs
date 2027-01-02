@@ -6,7 +6,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Reflection;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.App.Core.Services;
 using DebugStudio.Wpf.Shell;
 using DebugStudio.Client;
@@ -735,7 +735,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
     private static async Task ObserveLogAsync(DebugStudioWindowHarness window, WebSocket unity, string id)
     {
         var received = Signal();
-        void OnLog(DebugStudio.App.Core.Models.LogRecord log) { if (log.Summary.Contains(id)) received.TrySetResult(); }
+        void OnLog(LogRecord log) { if (log.Summary.Contains(id)) received.TrySetResult(); }
         window.Session.LogReceived += OnLog;
         try
         {

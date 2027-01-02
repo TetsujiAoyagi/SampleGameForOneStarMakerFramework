@@ -6,8 +6,9 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using DebugStudio.App.Core.Infrastructure;
+using DebugStudio.Core.Models;
 using DebugStudio.App.Core.Models;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Core.Services;
 

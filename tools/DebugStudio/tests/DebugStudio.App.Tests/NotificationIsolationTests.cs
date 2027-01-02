@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
-using DebugStudio.App.Core.Services;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;

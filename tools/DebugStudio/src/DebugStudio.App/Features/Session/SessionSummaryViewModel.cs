@@ -3,8 +3,8 @@
 
 using DebugStudio.Wpf.Foundation.Mvvm;
 using System.Collections.ObjectModel;
-using DebugStudio.App.Core.Formatting;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Formatting;
+using DebugStudio.Core.Stores;
 
 namespace DebugStudio.App.Features.Session;
 

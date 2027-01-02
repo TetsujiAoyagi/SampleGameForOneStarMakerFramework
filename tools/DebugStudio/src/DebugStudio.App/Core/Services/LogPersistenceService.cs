@@ -2,8 +2,9 @@
 
 using System;
 using System.Threading.Tasks;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.Export.Writers;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 

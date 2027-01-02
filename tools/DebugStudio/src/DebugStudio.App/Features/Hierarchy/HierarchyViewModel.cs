@@ -8,9 +8,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Formatting;
+using DebugStudio.Core.Formatting;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Features.Hierarchy;

@@ -1,7 +1,7 @@
 #nullable enable
 
-using DebugStudio.App.Core.Models;
-using DebugStudio.App.Core.Formatting;
+using DebugStudio.Core.Models;
+using DebugStudio.Core.Formatting;
 using DebugStudio.App.Core.Services;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Contracts.Schema;

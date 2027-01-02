@@ -6,11 +6,11 @@ using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using DebugStudio.App.Core.Infrastructure;
-using DebugStudio.App.Core.Formatting;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Formatting;
+using DebugStudio.Core.Models;
 using DebugStudio.Wpf.Foundation.Mvvm;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Features.Commands;

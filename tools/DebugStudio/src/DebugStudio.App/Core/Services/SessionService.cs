@@ -3,10 +3,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using DebugStudio.App.Core.Models;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Models;
 using DebugStudio.Client;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 
@@ -181,7 +181,9 @@ public sealed class SessionService : IAsyncDisposable
             })) return;
             await _serverTransport!.ConnectAsync(attempt, options, token).ConfigureAwait(false);
             if (_admission.Allows(attempt))
-                await _capabilityCoordinator.SendCapabilityHelloAsync(this, attempt, token).ConfigureAwait(false);
+                await _capabilityCoordinator.SendCapabilityHelloAsync(
+                    (hello, ct) => SendProtocolMessageAsync(attempt, DebugSocketMessageType.CapabilityHello, hello, null, ct),
+                    update => ApplyWhileCurrent(attempt, update), token).ConfigureAwait(false);
         }
         catch (SessionDisconnectedException) when (attempt.IsRetired) { }
         catch
@@ -260,10 +262,7 @@ public sealed class SessionService : IAsyncDisposable
     {
         // 接続断や fault は capability negotiation の文脈でも「現在の交渉結果は無効」とみなす。
         // そのため disconnected/faulted の時だけ reset policy 側へ detail を流す。
-        if (snapshot.State is DebugSocketConnectionState.Disconnected or DebugSocketConnectionState.Faulted)
-        {
-            _resetPolicy.MarkDisconnected(snapshot.Detail);
-        }
+        _resetPolicy.ApplyConnectionState(snapshot);
 
         // facade として外側へは transport snapshot をそのまま再通知する。
         ConnectionStateChanged?.Invoke(snapshot);

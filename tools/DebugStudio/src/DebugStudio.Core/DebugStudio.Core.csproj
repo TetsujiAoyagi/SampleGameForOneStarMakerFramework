@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\DebugStudio.Client\DebugStudio.Client.csproj" />
     <ProjectReference Include="..\DebugStudio.Contracts\DebugStudio.Contracts.csproj" />
   </ItemGroup>
 </Project>

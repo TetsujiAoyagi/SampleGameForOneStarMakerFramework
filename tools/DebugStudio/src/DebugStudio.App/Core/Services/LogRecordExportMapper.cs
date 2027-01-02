@@ -1,7 +1,7 @@
 #nullable enable
 
 using System;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Models;
 using DebugStudio.Contracts.Schema;
 using DebugStudio.Export.Models;
 

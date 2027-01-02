@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 using DebugStudio.Export.Writers;
+using DebugStudio.Core.Services;
 
 namespace DebugStudio.App.Core.Services;
 

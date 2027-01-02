@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Windows;
 using DebugStudio.Server;
 using DebugStudio.App.Core.Infrastructure;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Wpf.Foundation.Mvvm;
@@ -188,7 +189,7 @@ public sealed class AppCompositionRoot
             telemetryStore,
             commandStore,
             capabilityStateStore,
-            telemetrySessionAttributesStore);
+            telemetrySessionAttributesStore.ApplyWelcome);
         var capabilityCoordinator = new SessionCapabilityCoordinator(
             session,
             capabilityHandshakeService,

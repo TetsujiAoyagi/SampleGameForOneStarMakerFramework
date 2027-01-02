@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.App.Core.Models;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Core.Stores;
+using DebugStudio.Core.Stores;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Tests.Services;

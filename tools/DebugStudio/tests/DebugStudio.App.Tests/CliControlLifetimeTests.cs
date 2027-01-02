@@ -2,6 +2,7 @@
 
 using System.Net.WebSockets;
 using System.Threading.Channels;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
@@ -110,7 +111,7 @@ public sealed class CliControlLifetimeTests
             _session = new SessionService(transport,
                 new SessionResetPolicy(log, hierarchy, inspector, telemetry, commands, capabilities),
                 new SessionMessageRouter(log, hierarchy, inspector, telemetry, commands, capabilities,
-                    new TelemetrySessionAttributesStore()),
+                    new TelemetrySessionAttributesStore().ApplyWelcome),
                 new SessionCapabilityCoordinator(transport, handshake, capabilities));
             Control = new DebugStudioCliControlService(_session,
                 new CommandService(_session, capabilities, commands), null,

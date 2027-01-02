@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
-using DebugStudio.App.Core.Models;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Wpf.Shell;
@@ -290,7 +290,7 @@ public sealed class ShellCompositionTests
             telemetryStore,
             commandStore,
             capabilityStateStore,
-            new TelemetrySessionAttributesStore());
+            new TelemetrySessionAttributesStore().ApplyWelcome);
         var capabilityCoordinator = new SessionCapabilityCoordinator(
             transport,
             capabilityHandshakeService,

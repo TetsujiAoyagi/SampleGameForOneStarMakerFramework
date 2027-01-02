@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Reflection;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Client;
@@ -133,7 +134,7 @@ public sealed class CliReadServiceTests
             var handshake = new CapabilityHandshakeService();
             Capabilities = new(handshake.LocalSupportedCapabilities);
             Session = new(Transport, new(logs, Hierarchy, Inspector, telemetry, commands, Capabilities),
-                new(logs, Hierarchy, Inspector, telemetry, commands, Capabilities, new TelemetrySessionAttributesStore()),
+                new(logs, Hierarchy, Inspector, telemetry, commands, Capabilities, new TelemetrySessionAttributesStore().ApplyWelcome),
                 new(Transport, handshake, Capabilities));
             Service = new(Session, Hierarchy, Capabilities, Time);
         }

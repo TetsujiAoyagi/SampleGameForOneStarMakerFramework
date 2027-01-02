@@ -74,7 +74,7 @@ jobs:
       - name: Restore and test
         env:
           EXPECTED_TEST_PROJECTS: '7'
-          MIN_EXPECTED_TESTS: '755'
+          MIN_EXPECTED_TESTS: '779'
         run: |
           $resultsDir = Join-Path (Get-Location) 'TestResults'
           New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null

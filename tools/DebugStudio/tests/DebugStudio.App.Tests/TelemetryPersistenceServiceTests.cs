@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
@@ -268,7 +269,7 @@ public sealed class TelemetryPersistenceServiceTests
             telemetryStore,
             commandStore,
             capabilityStateStore,
-            sessionAttributesStore ?? new TelemetrySessionAttributesStore());
+            (sessionAttributesStore ?? new TelemetrySessionAttributesStore()).ApplyWelcome);
     }
 
     private static DebugTelemetryEnvelopeV1 CreateTelemetryEnvelope(string name)

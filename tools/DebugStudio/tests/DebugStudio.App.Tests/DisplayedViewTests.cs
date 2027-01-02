@@ -399,7 +399,7 @@ public sealed class DisplayedViewTests(DebugStudioStaFixture fixture)
     {
         var received = Signal();
         var remaining = count;
-        void OnReceived(DebugStudio.App.Core.Models.LogRecord _) { if (Interlocked.Decrement(ref remaining) == 0) received.TrySetResult(); }
+        void OnReceived(DebugStudio.Core.Models.LogRecord _) { if (Interlocked.Decrement(ref remaining) == 0) received.TrySetResult(); }
         window.Session.LogReceived += OnReceived;
         for (var i = 0; i < count; i++) await LogAsync(unity, $"row {i}");
         await received.Task.WaitAsync(Limit);

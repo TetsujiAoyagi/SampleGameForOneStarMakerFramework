@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using DebugStudio.Core.Services;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
@@ -93,7 +94,7 @@ public sealed class LogPersistenceServiceTests
             telemetryStore,
             commandStore,
             capabilityStateStore,
-            new TelemetrySessionAttributesStore());
+            new TelemetrySessionAttributesStore().ApplyWelcome);
     }
 
     private static LogEnvelopeV1 CreateLogEnvelope(string message, string category)
