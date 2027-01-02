@@ -852,7 +852,7 @@ owner が特に気にしているのは、上の 4 の (b)（子の多い親の�
 | S-5（季節の遷移。[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)） | 手順が「枝の in-flight が 0 になるまで待つ」を持つ | SS-2 の完了に加えて、S-5 が頼る発行元（距離・companion・源流）が親の個体を指す形へ移り、枝の保証が実経路で示されている事を開始の条件にする。発行元の移行は SS-3（PR #306）で済んだ。枝の保証は実 Director の EditMode の test で示した（Play の実経路の確認は S-9-5 の参照フライトか S-5 の A1 が決める） |
 | HLOD（[HLOD_PROGRAM.md](HLOD_PROGRAM.md)） | 「ready まで旧表示を保持」 | Gate 0 の観測は独立。保持の設計は SS-1（Ready）の後 |
 | Content（[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)）の S4-4b-11・S4-4d | 実体のロードの時期、初回の Scene の統合 | SS-5 の C と同じ場所。先に着手した側の head を、後の側が A1 で読み直す |
-| 起動の再編（`RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md`。A1 未着手） | Director の組み立ての前後の段 | 独立。SS-5 は起動の順を変えない |
+| 起動の再編（BuildSystem 独立化の C1。[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433) で完了） | Director の組み立ての前後の段 | 独立。SS-5 は起動の順を変えない |
 | 検証の層（[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)） | A を Unity 非依存にできるか | この program は assembly を動かさない。SS-5 の結果（A が触る Unity の型の一覧）を V5 の入力に送る |
 | [PR #265](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/265)・[PR #264](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/264) | Update の例外の隔離、Scene Graph の閉路 | 独立 |
 | PR #282 の賭け 2（ゲームの規則を 1 本載せる） | Pause・Update・親子の Ready を通る | SS-1 の後なら、迂回の数え方に Ready の契約を使える。§7 の Update の停止の利用者になりうる |

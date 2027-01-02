@@ -1,17 +1,17 @@
 # OSM のフォルダ整理計画
 
-**描画環境の 2 ファイル、Update の共有定数、DebugSocket の生成物の 3 か所（F1〜F3）は揃え終えた（PR #418）。** 残りのうち BuildSystem と重なる領域は、BuildSystem の計画で形が決まるまで動かさない。
+**描画環境の 2 ファイル、Update の共有定数、DebugSocket の生成物の 3 か所（F1〜F3）は揃え終えた（PR #418）。** 残りのうち BuildSystem と重なる領域は、BuildSystem の各段の中で、形を決めた直後に動かす（§3）。
 
 ## 0. 状態と引継ぎ
 
-- type: `program` / status: `A0` revision 2。revision 1 は 2026-12-31 に owner が全体計画として採用・凍結した。revision 2 は 2027-01-01 の owner の方針（F1〜F3 をまとめる、F4 は BuildSystem の計画を待つ）を反映した版で、同じ日に F1〜F3 の個別計画と一緒に owner が凍結した（PR #418）。
+- type: `program` / status: `A0` revision 3。revision 1 は 2026-12-31 に owner が全体計画として採用・凍結した。revision 2 は 2027-01-01 の owner の方針（F1〜F3 をまとめる、F4 は BuildSystem の計画を待つ）を反映した版で、同じ日に F1〜F3 の個別計画と一緒に owner が凍結した（PR #418）。revision 3 は 2027-01-02 の owner の相談を受けて、F4・F5・F7 と AssetManagement を BuildSystem の各段の中へ入れる版（§3）で、同じ日に BuildSystem の C1 の計画と一緒に owner が凍結した（PR #433）。
 - PR #406 の計画レビューで受けた 5 件を反映し、`1a8d92df` で未解決の指摘がないことを確認した。各スライスの受け入れ条件は個別の A3 で凍結する。
 - branch: `codex/osm-folder-plan` / owner: root / risk: normal（文書）。実装のリスクは各スライスで判定する。
 - implementation base commit: `9fee36b1414902e6c3f7938e3dd4804e21183139`
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 実施後の配置規則は [Architecture 27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md)、依存図は [Assets README](../../unity/Assets/README.md)。個別の移動表は着手時の HANDOFF へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- F1〜F3 は [PR #418](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/418) で完了し、個別の HANDOFF は harvest の後に削除した。F4 以降は未着手で、次の担当は Phase A の計画担当。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。証拠の取得はローカル担当。
+- F1〜F3 は [PR #418](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/418) で完了し、個別の HANDOFF は harvest の後に削除した。BuildSystem の C1 に割り当てた 5 file も [PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433) で移し終えた（§3）。F4 以降は未着手。F4・F5・F7 と AssetManagement は BuildSystem の各段の計画担当が §3 の割り当てで受け、F6 だけが単独のスライスとして残る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。証拠の取得はローカル担当。
 
 ## 1. 何を探しやすくするか
 
@@ -38,20 +38,23 @@ F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `outpu
 
 ## 3. 新設するなら責務ごとに
 
-**F4・F5・F7 と §4 の AssetManagement は、BuildSystem の計画で対象の形が決まるまで着手しない。** 先に動かすと動かし直しになるためである。待つ相手は次の段で、どれも [既存プロジェクトで Play する計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 に在る。
+**F4・F5・F7 と §4 の AssetManagement は、BuildSystem の各段の中に入れる**（2027-01-02 に改めた。それまでは「段が終わった後に別に行う」だった）。先に動かすと動かし直しになるので、形を決める段より前には動かさない。後に回すと、同じ file のレビュー・Unity の確認・マージをもう 1 回行う事になる。段の中では、形を決める commit の後の、移動だけの commit にする。§5 の条件はそのまま使う。
 
-- F4 と AssetManagement は C3。AssetManagement と BuildSystem 本体をどの assembly に入れるかを決める（[単独利用の計画](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §4.3 の X1・X4）。
-- F5 は D。Play との接続を作り、既存の `PlayEntryHost` を無条件には移植しない。
-- F7 は B と E。B が `ContentOverlayPlanner` との接続と出力先、E が `ContentUnitRelease` の経路を扱う。
+| 段（[BuildSystem の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §4） | 一緒に動かす物 | この段に入れる理由 |
+|---|---|---|
+| C1（完了、PR #433） | OSM 固有の起動構成 5 file を `Runtime/Bootstrap/ContentDirectory/` へ（規則は [27 章 §2.2](../../unity/Assets/Docs/Architecture/27-folder-structure.md#22-依存の向き参照してよい方向--下向き)） | 起動の持ち主を作る場所と同じ。`BuildContent` に OSM の設定を読む型が残らなくなった |
+| C3 | F4、`Runtime/AssetManagement`、F7 の `Overlay/` | どの assembly に入れるかを決める段。`Overlay/` は B が終わって形が決まった |
+| D | F5 | Play との接続を作る段。`PlayEntryHost` の扱いが決まる |
+| E の後 | F7 の `Publishing/` | E が `ContentUnitRelease` の経路を扱う |
 
-下の配置案は、待つ段が終わった時の構成で作り直す。相手の計画は未凍結なので、置換・中止された時はこの待ちを見直す。F6 はこの待ちに入らない。直下の全ファイルを一度に分類せず、表の左から一群ずつ扱う。既存 PR の変更範囲は各着手時に確認し、同じファイルだけ順番をずらす。
+下の配置案は、その段の計画を作る時の構成で作り直す。移動で段の判定が遅れるなら、移動の commit だけを外して後に回せる。相手の計画が置換・中止された時は、この割り当てを見直す。F6 はこの割り当てに入らない。直下の全ファイルを一度に分類せず、表の左から一群ずつ扱う。既存 PR の変更範囲は各着手時に確認し、同じファイルだけ順番をずらす。
 
 | 候補・推奨度 | 起点と配置案 | 理由・着手条件 |
 |---|---|---|
-| F4 高 | `Runtime/BuildContent/Distribution/` 直下 41 件から、まず `Cache/`、次に `Acquisition/`、`Origins/`、`Installation/` | 容量・保持方針、取得の試行、供給元、設置と検証では失敗時の確認先が異なる。C3 の後。 |
-| F5 高 | `Editor/Play/` 直下 48 件から、まず `UI/` と `Cache/`、次に `Acquisition/` と `Hosting/` | 表示、保持、取得、ゲーム側との接点を個別に追える。既存の `Player/` と入口 `PlayEntry` を保つ。D の後。 |
+| F4 高 | `Runtime/BuildContent/Distribution/` 直下 41 件から、まず `Cache/`、次に `Acquisition/`、`Origins/`、`Installation/` | 容量・保持方針、取得の試行、供給元、設置と検証では失敗時の確認先が異なる。C3 の中。 |
+| F5 高 | `Editor/Play/` 直下 48 件から、まず `UI/` と `Cache/`、次に `Acquisition/` と `Hosting/` | 表示、保持、取得、ゲーム側との接点を個別に追える。既存の `Player/` と入口 `PlayEntry` を保つ。D の中。 |
 | F6 中 | `Runtime/InputSystem/` の入口 `InputManager` は直下。値・設定は `Abstractions/`、デバイス読取は `Devices/`、フレーム確定は `Publication/` | 入力機器と公開時点を別々に検証できる。上記 csproj の 13 件と [offline-test-matrix.json](../../tools/offline-test-matrix.json) の直下指定を同時に見直し、配下の変更がテスト選択から漏れないことを確認する。 |
-| F7 中 | `Editor/Build/Content/` の `ContentTransportPublisher`、`ContentUnitPublisher`、`ContentPublishPolicy`、`ContentPublishReports`、`ContentUnitRelease`、`ContentOriginHeadWriter` は `Publishing/`、`ContentOverlay*` は `Overlay/` | 配布先への公開と部分上書きの選択を分ける。公開判定の共通化は PR #421 で済んだ。B と E の後。 |
+| F7 中 | `Editor/Build/Content/` の `ContentTransportPublisher`、`ContentUnitPublisher`、`ContentPublishPolicy`、`ContentPublishReports`、`ContentUnitRelease`、`ContentOriginHeadWriter` は `Publishing/`、`ContentOverlay*` は `Overlay/` | 配布先への公開と部分上書きの選択を分ける。公開判定の共通化は PR #421 で済んだ。`Overlay/` は C3 の中、`Publishing/` は E の後。 |
 
 **F4 の最初の単位** は `ContentCache*.cs` 14 件と `ContentEvictionPolicy`、`ContentRetentionRecords`、`ContentRetentionTypes` の計 17 件。`ContentCacheStore` の partial をまとめて動かす。取得には `ContentAcquisition`、`ContentAcquisitionRules`、`ContentAcquisitionTypes` と、同じ型を分担する `ContentUnitAcquisition`、`ContentUnitIndexSearch` を含める。供給元には `ContentOrigin`、`IndexedContentOrigin`、`ContentArtifactSource` など、設置には `ContentInstaller`、`ContentStaging*`、`InstalledRevision*` を置く。複数が読む manifest や索引はひとまず直下に残す。
 
@@ -61,7 +64,7 @@ F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `outpu
 
 | 場所・推奨度 | 提案と理由 |
 |---|---|
-| `Runtime/AssetManagement` 高・調整後 | C3 の後（§3）。`IAssetManagement` を既存の `Abstractions/` へ。`AssetManagement` 本体と 4 つの partial を `Implements/` へ。差し替えの口と実装（`IAssetBackend`、`IContentDirectoryBackend`、`IAdoptedSceneSource`、`AddressableBackend`、`SealedAssetBackend`）は `Internal/Backends/` に寄せ、Registry と Acquisition は Internal に残す。起動用 bridge は動かさない。 |
+| `Runtime/AssetManagement` 高・調整後 | C3 の中（§3）。`IAssetManagement` を既存の `Abstractions/` へ。`AssetManagement` 本体と 4 つの partial を `Implements/` へ。差し替えの口と実装（`IAssetBackend`、`IContentDirectoryBackend`、`IAdoptedSceneSource`、`AddressableBackend`、`SealedAssetBackend`）は `Internal/Backends/` に寄せ、Registry と Acquisition は Internal に残す。起動用 bridge は動かさない。 |
 | `Runtime/SceneSystem` 中・調整後 | `IScenes`、問い合わせ・生成の interface、`SceneEvent`、`SceneLoadProgress` 等は `Abstractions/`、`SceneDirector` の 4 ファイルは `Implements/` が候補。`Kernel/`、`KernelHost/`、`Transitions/`、`Diagnostics/` は維持。`SceneLifetime.cs` と中の型 `SceneInstance` の名前合わせは別件。検査が位置を固定する `SceneState.cs` と状態変更を所有する `SceneLifecycleManager` は動かさない。 |
 | `Runtime/DebugSocketServices` 中 | ゲーム側と共有する `IDebugCommandDispatcher` は新設の `Abstractions/` へ、実装 4 件（Catalog、FrameworkFirst、MainThread、Null）は既存の `Commands/` へ。純粋な `Runtime/DebugCommands` とは分ける。 |
 | `Editor/SceneGraph` 中 | `Service/SceneGraphPasteService` と `ViewModel/SceneGraphClipboard` は変更理由が貼り付け操作で一致するので新設の `Clipboard/` への集約候補。 |

@@ -313,17 +313,17 @@ namespace OneStarMaker.Tests.BuildContent
         [Test]
         public void EditorFirstScene_IsReadFromConfig_AndEmptyWhenAbsent()
         {
-            Assert.That(AbstractApplicationInitializer.ReadEditorFirstScene(Config("content", "target")), Is.EqualTo("Title"));
+            Assert.That(ContentDirectoryStartupConfiguration.ReadEditorFirstScene(Config("content", "target")), Is.EqualTo("Title"));
             var absent = new AppConfig(new IConfigProvider[]
             {
                 new DictionaryProvider(new Dictionary<string, string> { ["content:runtimeMode"] = "directory" }),
             });
-            Assert.That(AbstractApplicationInitializer.ReadEditorFirstScene(absent), Is.Empty);
+            Assert.That(ContentDirectoryStartupConfiguration.ReadEditorFirstScene(absent), Is.Empty);
             var other = new AppConfig(new IConfigProvider[]
             {
                 new DictionaryProvider(new Dictionary<string, string> { ["content:firstScene"] = " OutGameScene " }),
             });
-            Assert.That(AbstractApplicationInitializer.ReadEditorFirstScene(other), Is.EqualTo("OutGameScene"));
+            Assert.That(ContentDirectoryStartupConfiguration.ReadEditorFirstScene(other), Is.EqualTo("OutGameScene"));
         }
 
         [Test]

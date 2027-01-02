@@ -60,7 +60,7 @@
 
 **起動と計測は既存計画に集約する。** [#402 の分担](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/d2371e5c7d41d581acad95cbe490b4c4972f0619/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md#L130-L146) は既存の公開処理を利用する。[#403 の供給範囲と利用目的](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/e1925aafe2d6068d67b56dfcacfbee182129a9dd/docs/handoff/SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#L283-L295) は Play 側の判断を扱う。
 
-- [AbstractApplicationInitializer](../../unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs) の設定解決、導入、終了処理は [既存の起動計画](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) と #402 の C1 で扱う。同期区間での `SealAddressables`、登録と初回 Scene の順、失敗時の片付け、終了通知を保つ。C2 の登録や C3 の assembly 分離まで一括で進めない。
+- [AbstractApplicationInitializer](../../unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs) の設定解決、導入、終了処理のうち、Content Directory の分は BuildSystem 独立化の C1（[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433)、完了）が `ContentDirectoryStartup` に集めた。封じ、登録と初回 Scene の順、失敗時の片付け、終了の契約は [04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.2・§4.3・§4.7 にある。C2 の登録や C3 の assembly 分離は [独立化の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) が所有する。
 - AssetManagement から計測・更新への依存を外す作業は #404 が所有する。R4 で、計測を接続した場合と外した場合で結果と回収回数が変わらないことを確かめた。
 
 ### R3　読み込んだ Scene と表現を一緒に管理する（完了）

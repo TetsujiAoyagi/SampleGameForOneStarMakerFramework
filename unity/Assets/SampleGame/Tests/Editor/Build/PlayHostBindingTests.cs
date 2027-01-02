@@ -681,7 +681,7 @@ namespace SampleGame.Tests.Editor.Build
         public void WireCompatibility_RecordLogMarkers_AreTheRuntimeConstants()
         {
             Assert.That(PlayEntryRecord.IntakeLogMarker, Is.EqualTo(EditorPlaySnapshotIntake.LogPrefix));
-            Assert.That(PlayEntryRecord.ContentResolutionLogMarker, Is.EqualTo(AbstractApplicationInitializer.ContentResolutionLogPrefix));
+            Assert.That(PlayEntryRecord.ContentResolutionLogMarker, Is.EqualTo(ContentResolutionWiring.LogPrefix));
             Assert.That(PlayEntryRecord.IntakeLogMarker, Is.EqualTo("[AppInit] Editor play snapshot intake: "), "base の字面");
             Assert.That(PlayEntryRecord.ContentResolutionLogMarker, Is.EqualTo("[AppInit] Content resolution: "), "base の字面");
             Assert.That("[AppInit] Editor play snapshot request: scene=A".StartsWith(PlayEntryRecord.IntakeLogMarker, StringComparison.Ordinal), Is.False,

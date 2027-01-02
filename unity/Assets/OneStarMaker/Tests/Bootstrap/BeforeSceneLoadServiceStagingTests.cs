@@ -22,6 +22,7 @@ using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
+using OneStarMaker.Runtime.ContentResolution;
 using OneStarMaker.Runtime.Rendering.Vfx;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
@@ -44,6 +45,7 @@ namespace OneStarMaker.Tests.Bootstrap
     /// <item><description>サービスが揃った後（telemetry sink の登録）で投げたとき、VFX を含む全サービスとテスト用の static が戻ること。</description></item>
     /// <item><description>起動で作った Coordinator に、起動の logger factory の logger が結ばれていること。</description></item>
     /// <item><description>UICommon の root に component が無いとき、load-ui-common で失敗し、ReleaseAll がロードした root を破棄しにいくこと。</description></item>
+    /// <item><description>登録した Content Directory を ReleaseAll が解除し、止まった起動の続きが次の Play の物を置き換えないこと。</description></item>
     /// </list>
     /// config file は使わず、環境変数で Addressables モードを指定する（Content Directory の判定を通さない）。
     /// </summary>
@@ -458,19 +460,215 @@ namespace OneStarMaker.Tests.Bootstrap
             }
         }
 
+        /// <summary>
+        /// 終わらない Scene の load を持つ起動を止める。native の load を待つ停止（参照を手放した後に持ち主へ渡す形）では、解除が呼ばれない。
+        /// </summary>
+        [Test]
+        public async Task ReleaseAll_UnregistersWithoutWaitingForNativeLoads()
+        {
+            using var directory = new StagingDirectory(new BuildContentEntry("Staged", "stable-staged", "Full",
+                LoadableSceneIdEditorUtility.CreateLoadableSceneId("Assets/OneStarMaker/Scenes/UISystem/UIScene.unity")));
+            directory.Native.PendingScene = new UniTaskCompletionSource<IBackendScene>();
+            _initializer = new StagingInitializer();
+            _initializer.RunBefore();
+            var assets = (Runtime.AssetManagement.AssetManagement)_initializer.CurrentAssetManager!;
+            var startup = directory.CreateStartup();
+            _initializer.ReplaceContentStartup(startup);
+            await directory.RegisterAsync(startup, assets);
+            var session = startup.Session!;
+            Task? load = null;
+            try
+            {
+                load = assets.LoadContentSceneAsync("Staged", "Full").AsTask();
+                Assert.That(directory.Native.SceneLoads, Is.EqualTo(1));
+                Assert.That(load.IsCompleted, Is.False);
+
+                _initializer.RunCleanup();
+
+                Assert.That(directory.Native.Unregisters, Is.EqualTo(1));
+                Assert.That(startup.Session, Is.Null);
+                Assert.That(_initializer.CurrentContentSession, Is.Null);
+                directory.AssertNotReserved();
+
+                _initializer.RunCleanup();
+                startup.CompletePlayStop(assets);
+                Assert.That(directory.Native.Unregisters, Is.EqualTo(1), "2 回目の停止は何もしない");
+            }
+            finally
+            {
+                session.CompletePlayStop();
+                directory.Native.PendingScene.TrySetException(new InvalidOperationException("staging: the load ends after the stop"));
+                if (load != null)
+                {
+                    try { await load; }
+                    catch (Exception) { /* 止めた後の load の結果は見ない */ }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 止まった起動の hook が、次の Play が始まった後に正常に戻る。取消を確かめずに続けると、次の Play の ContentReadiness を
+        /// 古い起動の session を見る物に置き換える。
+        /// </summary>
+        [Test]
+        public async Task StoppedServicesHookKeepsNextStartupAlive()
+        {
+            var uiRoot = new GameObject("UICommon");
+            uiRoot.AddComponent<UICommon>();
+            var map = ScriptableObject.CreateInstance<SceneResourceMap>();
+            using var directory = new StagingDirectory();
+            ContentDirectorySession? nextSession = null;
+            try
+            {
+                _initializer = new StagingInitializer { ServicesHook = new UniTaskCompletionSource() };
+                _initializer.RunBefore();
+                var oldBackend = new LifetimeBackend
+                {
+                    ImmediateScene = new LifetimeScene("UICommon", uiRoot),
+                    OnAssetLoad = load => load.TrySetResult(new LifetimeAsset(map)),
+                };
+                _initializer.ReplaceAssetManagement(new Runtime.AssetManagement.AssetManagement(oldBackend));
+                var oldStartup = _initializer.RunAfterToCompletion();
+                Assert.That(_initializer.ServicesHookCalls, Is.EqualTo(1), "サービスの hook まで進んでいない");
+                Assert.That(oldStartup.Status, Is.EqualTo(UniTaskStatus.Pending));
+
+                // loader が持つ UICommon の root を ReleaseAll が Destroy する。EditMode では Unity がこのエラーを出す。
+                LogAssert.Expect(LogType.Error, new Regex("Destroy may not be called from edit mode"));
+                _initializer.RunCleanup();
+                _initializer.RunBefore();
+                var nextAssets = new Runtime.AssetManagement.AssetManagement(new LifetimeBackend());
+                _initializer.ReplaceAssetManagement(nextAssets);
+                var nextStartup = directory.CreateStartup();
+                _initializer.ReplaceContentStartup(nextStartup);
+                await directory.RegisterAsync(nextStartup, nextAssets);
+                nextSession = nextStartup.Session;
+                var nextLoader = new ContentRequestLoader(nextAssets, new ResolutionPolicy(new IContentProvider[] { new UnusedProvider() }, new UnusedRule()));
+                StagingInitializer.SetLoader(nextStartup, nextLoader);
+                var nextReadiness = new ContentReadiness(() => nextStartup.Session);
+                _initializer.ReplaceContentReadiness(nextReadiness);
+
+                _initializer.ServicesHook.TrySetResult();
+                await oldStartup;
+
+                Assert.That(_initializer.CurrentContentReadiness, Is.SameAs(nextReadiness));
+                Assert.That(_initializer.CurrentContentSession, Is.SameAs(nextSession));
+                Assert.That(_initializer.CurrentContentLoader, Is.SameAs(nextLoader));
+                Assert.That(nextAssets.IsInstalledContentDirectory(nextSession!), Is.True);
+                Assert.That(directory.Native.Registers, Is.EqualTo(1));
+                Assert.That(directory.Native.Unregisters, Is.Zero);
+                Assert.That(_initializer.FailureStage, Is.Empty);
+            }
+            finally
+            {
+                _initializer?.RunCleanup();
+                nextSession?.CompletePlayStop();
+                if (uiRoot != null) UnityEngine.Object.DestroyImmediate(uiRoot);
+                UnityEngine.Object.DestroyImmediate(map);
+            }
+        }
+
+        /// <summary>
+        /// 遊べる Player の構成の決定が失敗した時、解放の後の通知でも種類は playable のまま（動作確認の Player の receipt を書かせない）。
+        /// SetUp の環境変数が baked の mode を上書きし、protected の照合で失敗する。
+        /// </summary>
+        [Test]
+        public void PlayablePlayerConfigurationFailure_NotifiesAsPlayable()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "osm-staging-" + Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(path, "{\"content\":{\"schemaVersion\":\"1\",\"relativeDirectory\":\"content\",\"buildIdentity\":\"identity\"," +
+                "\"target\":\"StandaloneWindows64-Player\",\"runtimeMode\":\"directory\",\"contentSet\":\"set\",\"representation\":\"Full\"," +
+                "\"firstScene\":\"Title\",\"playerKind\":\"playable\"}}");
+            try
+            {
+                _initializer = new StagingInitializer { RequiredConfigurationPath = path };
+                LogAssert.Expect(LogType.Exception, new Regex("Protected Player runtime mode was overridden"));
+                _initializer.RunBefore();
+                LogAssert.Expect(LogType.Error, new Regex("BeforeSceneLoad が失敗したため"));
+                _initializer.RunAfter();
+
+                Assert.That(_initializer.NotifiedStage, Is.EqualTo("before-scene-load"));
+                Assert.That(_initializer.NotifiedAsPlayable, Is.True);
+            }
+            finally { File.Delete(path); }
+        }
+
+        /// <summary>loader を作るためだけの供給元。要求は来ない。</summary>
+        private sealed class UnusedProvider : IContentProvider
+        {
+            public string Id => "staging-unused";
+            public ContentSourceKind SourceKind => ContentSourceKind.ContentDirectory;
+            public ValueTask<ContentAvailability> FindAsync(ContentRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        }
+
+        private sealed class UnusedRule : IContentCompatibilityRule
+        {
+            public bool Accepts(ContentRequest request, ContentCandidate candidate, out string reason) => throw new NotSupportedException();
+        }
+
+        /// <summary>偽の native で登録できる directory 1 つ。Dispose で一時 directory と root を消す。</summary>
+        private sealed class StagingDirectory : IDisposable
+        {
+            private const string Identity = "staging";
+            private const string Target = "StandaloneWindows64-Player";
+            private readonly string _path = Path.Combine(Path.GetTempPath(), "osm-staging-" + Guid.NewGuid().ToString("N"));
+            private readonly BuildContentRoot _root = ScriptableObject.CreateInstance<BuildContentRoot>();
+
+            internal StagingDirectory(params BuildContentEntry[] entries)
+            {
+                Directory.CreateDirectory(_path);
+                _root.Initialize(Identity, Target, entries);
+                Native = new StagingNativeDirectory(_root);
+            }
+
+            internal StagingNativeDirectory Native { get; }
+
+            internal ContentDirectoryStartup CreateStartup()
+                => new(new ContentDirectoryStartupConfiguration(_path, Identity, "Full", string.Empty, _ => null));
+
+            internal UniTask RegisterAsync(ContentDirectoryStartup startup, IAssetManagement assets)
+                => startup.RegisterAsync(assets, _ => Native, (_, _, _, _, _) => throw new NotSupportedException(), CancellationToken.None);
+
+            internal void AssertNotReserved()
+            {
+                Assert.That(ContentRevisionGate.TryAcquireDelete(Identity, Target, _path, out var lease, out var rejection), Is.True,
+                    "revision の予約が残っている: " + rejection);
+                lease!.Dispose();
+            }
+
+            public void Dispose()
+            {
+                UnityEngine.Object.DestroyImmediate(_root);
+                Directory.Delete(_path, true);
+            }
+        }
+
         private sealed class StagingNativeDirectory : IContentNativeDirectory
         {
             private readonly BuildContentRoot _root;
+            internal int Registers { get; private set; }
             internal int Unregisters { get; private set; }
+            internal int SceneLoads { get; private set; }
             internal IBackendScene? Scene { get; set; }
+            /// <summary>置くと、Scene の load はこの task が終わるまで終わらない。</summary>
+            internal UniTaskCompletionSource<IBackendScene>? PendingScene { get; set; }
             internal StagingNativeDirectory(BuildContentRoot root) => _root = root;
-            public bool Register(string path) => true;
+            public bool Register(string path)
+            {
+                Registers++;
+                return true;
+            }
+
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() => Unregisters++;
             public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
                 => throw new NotSupportedException();
             public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
-                => Scene != null ? UniTask.FromResult(Scene) : throw new NotSupportedException();
+            {
+                SceneLoads++;
+                if (PendingScene != null) return PendingScene.Task;
+                return Scene != null ? UniTask.FromResult(Scene) : throw new NotSupportedException();
+            }
+
             public UniTask UnloadSceneAsync(IBackendScene scene) => throw new NotSupportedException();
             public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
                 => throw new NotSupportedException();
@@ -559,10 +757,30 @@ namespace OneStarMaker.Tests.Bootstrap
             internal object? CurrentLoggerFactory => LoggerFactory;
             internal object? CurrentVfx => Vfx;
             internal IAssetManagement? CurrentAssetManager => AssetManagement;
-            private static readonly FieldInfo ContentSessionField = typeof(AbstractApplicationInitializer)
-                .GetField("_contentDirectorySession", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            internal ContentDirectorySession? CurrentContentSession => (ContentDirectorySession?)ContentSessionField.GetValue(this);
-            internal void SetContentSession(ContentDirectorySession value) => ContentSessionField.SetValue(this, value);
+            internal ContentReadiness CurrentContentReadiness => ContentReadiness;
+            internal ContentRequestLoader? CurrentContentLoader => ContentLoader;
+
+            /// <summary>置くと、OnServicesInitializing はこの task が終わるまで戻らない。</summary>
+            internal UniTaskCompletionSource? ServicesHook { get; set; }
+            internal int ServicesHookCalls { get; private set; }
+
+            /// <summary>置くと Player の構成になり、この file を必須の設定として読む。</summary>
+            internal string? RequiredConfigurationPath { get; set; }
+            internal string NotifiedStage { get; private set; } = string.Empty;
+            internal bool NotifiedAsPlayable { get; private set; }
+
+            private static readonly FieldInfo ContentStartupField = typeof(AbstractApplicationInitializer)
+                .GetField("_contentDirectoryStartup", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            private ContentDirectoryStartup? CurrentContentStartup => (ContentDirectoryStartup?)ContentStartupField.GetValue(this);
+            internal ContentDirectorySession? CurrentContentSession => CurrentContentStartup?.Session;
+            internal void ReplaceContentStartup(ContentDirectoryStartup value) => ContentStartupField.SetValue(this, value);
+            internal void SetContentSession(ContentDirectorySession value) => SetPrivate(CurrentContentStartup!, "Session", value);
+            internal static void SetLoader(ContentDirectoryStartup startup, ContentRequestLoader value) => SetPrivate(startup, "Loader", value);
+            internal void ReplaceContentReadiness(ContentReadiness value) => typeof(AbstractApplicationInitializer)
+                .GetProperty("ContentReadiness", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(this, value);
+
+            private static void SetPrivate(ContentDirectoryStartup startup, string property, object value) => typeof(ContentDirectoryStartup)
+                .GetProperty(property, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(startup, value);
 
             internal void RunBefore() => BootstrapBeforeSceneLoad(this);
             internal void RunAfter() => BootstrapAfterSceneLoad(this);
@@ -624,7 +842,24 @@ namespace OneStarMaker.Tests.Bootstrap
                 Failed.TrySetResult();
             }
 
-            // AfterSceneLoad は load-ui-common で止まるので、Scene の生成まで進まない。
+            protected override UniTask OnServicesInitializing(CancellationToken ct)
+            {
+                ServicesHookCalls++;
+                return ServicesHook?.Task ?? UniTask.CompletedTask;
+            }
+
+            protected override bool UseRequiredPlayerFileConfiguration => RequiredConfigurationPath != null;
+            protected override string GetRequiredPlayerConfigurationPath() => RequiredConfigurationPath!;
+
+            protected override UniTask OnPlayerContentStartupFailedAsync(
+                string stage, Exception exception, IReadOnlyList<PlayerContentStage> completedStages)
+            {
+                NotifiedStage = stage;
+                NotifiedAsPlayable = IsPlayablePlayerKind;
+                return UniTask.CompletedTask;
+            }
+
+            // どの test の AfterSceneLoad も、遅くてもサービスの hook で止まるので、Scene の生成まで進まない。
             protected override ISceneFactory CreateSceneFactory() =>
                 throw new NotSupportedException("staging: the scene factory is not reached.");
 

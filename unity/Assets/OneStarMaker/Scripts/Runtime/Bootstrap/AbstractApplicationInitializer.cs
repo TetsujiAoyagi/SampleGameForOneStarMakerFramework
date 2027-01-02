@@ -15,7 +15,6 @@ using OneStarMaker.Foundation.DebugSocket;
 using OneStarMaker.Foundation.Logging;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.DebugSocketServices;
-using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.Config;
@@ -64,10 +63,6 @@ namespace OneStarMaker.Runtime
     /// </summary>
     public abstract class AbstractApplicationInitializer
     {
-        // build root は Unity の BuildTarget と Player subtarget を一つの文字列で保存する。
-        // Editor 側の Content Directory 出力名を変更する場合は、この照合値も同時に更新する。
-        private const string ContentDirectoryTarget = "StandaloneWindows64-Player";
-
         // ─── Fields ───
 
         private AppConfig? _config;
@@ -87,27 +82,17 @@ namespace OneStarMaker.Runtime
         /// Application.quitting 時に ReleaseAppAll で App 常駐分を解放する。
         /// </summary>
         private IAssetManagement? _assetManagement;
-        private ContentDirectoryConfiguration? _contentDirectoryConfiguration;
-        private ContentDirectorySession? _contentDirectorySession;
 
         /// <summary>
-        /// 要求時解決の loader。検証済みの Editor の directory Play と、遊べる Player の単位起動で作る。
-        /// SceneDirector の Scene の読み込みと、host の code の直接の要求が共有する。
+        /// この起動の Content Directory の持ち主。BeforeSceneLoad で設定を読んだ直後に作り（directory を使わない起動でも作る）、ReleaseAll で終わらせる。
+        /// AfterSceneLoad は始めに 1 度だけ取り出し、以後はその instance を使う（待つ間に次の Play がここを置き換えうる）。
         /// </summary>
-        private ContentRequestLoader? _contentLoader;
-#if UNITY_EDITOR
-        /// <summary>
-        /// loader の policy の先頭に置いた Editor の Play の複製（snapshot）の供給元。snapshot を宣言した Play で、loader を配線した時だけ作る。
-        /// 起動の計画は、これが無い snapshot の Play を起動の失敗にする。
-        /// </summary>
-        private EditorSnapshotProvider? _snapshotProvider;
-#endif
-        private PlayerBakedContentConfiguration? _bakedPlayerContent;
+        private ContentDirectoryStartup? _contentDirectoryStartup;
 
         /// <summary>
         /// 失敗の通知が読む Player の種類。<see cref="BuildConfig"/> が baked の生の値から、baked の検証より前に決める。
         /// <see cref="BootstrapBeforeSceneLoad"/> の冒頭で Smoke に戻し、<see cref="ReleaseAll"/> では消さない:
-        /// 失敗の通知は ReleaseAll の後（BeforeSceneLoad の失敗）にも呼ばれ、その時 baked は既に消えているため。
+        /// 失敗の通知は ReleaseAll の後（BeforeSceneLoad の失敗）にも呼ばれ、その時 <see cref="_contentDirectoryStartup"/> は既に無いため。
         /// 起動の分岐はこの latch ではなく検証済みの baked を読む。
         /// </summary>
         private PlayerContentKind _latchedPlayerKind = PlayerContentKind.Smoke;
@@ -139,7 +124,7 @@ namespace OneStarMaker.Runtime
         /// 検証済みの Editor の directory Play と、遊べる Player の単位起動で非 null。それ以外の起動では null。
         /// 返る記録は、実際に読んだ directory の identity と表現を指す。解放は <see cref="AssetManagement"/> の既存の API で行う。
         /// </summary>
-        protected ContentRequestLoader? ContentLoader => _contentLoader;
+        protected ContentRequestLoader? ContentLoader => _contentDirectoryStartup?.Loader;
 
         /// <summary>Scene factory の組み立て時に渡す content 登録の待ち口。</summary>
         protected ContentReadiness ContentReadiness { get; private set; } = null!;
@@ -271,27 +256,21 @@ namespace OneStarMaker.Runtime
                 Application.quitting += OnApplicationQuitting;
 
                 // Config の JSON 読み込みも Addressables 経由のため、AssetManagement を先に生成する
-                _assetManagement = new AssetManagement.AssetManagement(
+                var assetManagement = new AssetManagement.AssetManagement(
                     new AssetManagement.Internal.AddressableBackend(), null, new AssetTelemetry.ContentSceneLoadObserver());
+                _assetManagement = assetManagement;
 
                 // Config を構築（ConfigFile → 環境変数 → コマンドライン引数 の優先順）
-                _config = BuildConfig();
+                _config = BuildConfig(out var bakedPlayerContent);
 #if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
                 // directory の登録より前に決める。不正な値を黙って既定に戻すと、別の幅の run を計画した幅の値として数えるので、起動の失敗にする。
                 if (ReadMeasuredSceneLoadWidth(_config) is { } measuredWidth)
-                    ((AssetManagement.AssetManagement)_assetManagement).UseMeasuredSceneLoadGate(measuredWidth);
+                    assetManagement.UseMeasuredSceneLoadGate(measuredWidth);
 #endif
-                _contentDirectoryConfiguration = ReadContentDirectoryConfiguration(_config);
-                if (_contentDirectoryConfiguration != null && _assetManagement is AssetManagement.AssetManagement sealable)
-                {
-                    // directory と決まった直後に Addressables の取得経路を封じる。config の読み込みだけが封じる前の
-                    // Addressables 利用で、以後の bootstrap（UICommon・SceneResourceMap）は directory の読み口を使う。
-                    // Player の required JSON の経路は Addressables を使わないので、封じても失うものは無い。
-                    // この 1 行は検証 Play の起動ログで「封じた」ことを確かめる目印でもある。
-                    sealable.SealAddressables();
-                    Debug.Log("[AppInit] Content directory mode: " + SealedLogMarker + " after reading the configuration. " +
-                              "Only Content Directory loads are accepted from here on.");
-                }
+                // directory と決まれば、ここで Addressables の取得経路も封じられる（最初の Create* より前）。
+                _contentDirectoryStartup = ContentDirectoryStartup.Begin(_config, new ContentDirectoryStartupContext(
+                    Application.isEditor && Application.isPlaying, UseRequiredPlayerFileConfiguration, bakedPlayerContent,
+                    Path.GetDirectoryName(Application.dataPath)!), assetManagement);
 
                 // 常駐サービスの入れ物を最初の Create* より前に作る。以後の hook は作り済みのサービスを accessor で読め、
                 // 途中の hook が投げても作り済みのものは ReleaseAll で破棄される。
@@ -361,56 +340,65 @@ namespace OneStarMaker.Runtime
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.AppStartup, null);
             var success = false;
             CancellationToken ct = default;
+            ContentDirectoryStartup? startup = null;
             var useRequiredPlayerFileConfiguration = false;
             // Contract v3: AfterSceneLoad 区間の memory delta + 最終 stage 名を payload に載せる。
             var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
             try
             {
                 useRequiredPlayerFileConfiguration = UseRequiredPlayerFileConfiguration;
-                if (_cts == null)
+                startup = _contentDirectoryStartup;
+                if (_cts == null || startup == null)
                     throw new InvalidOperationException("BeforeSceneLoad lifetime token is unavailable.");
                 ct = _cts.Token;
+                // Domain Reload が無効の Editor では、ここから先の待ちの間に次の Play が同じ initializer で始まりうる。SceneDirector を作るまでは、
+                // 待ちから戻るたびに取消を確かめてから field・property に書く（止まった起動が次の Play の物を置き換えない）。
                 // 旧リモート Addressables catalog 追加ロードは通常起動から外した（LegacyRemoteCatalogProbe に隔離）。
 
                 // 登録の位置・UICommon の規則・map の読み口を 1 回で決める。種類は検証済みの baked（RouteFirstScene と同じ値）。
-                // try の中で決めるので、baked が無い・directory の無い遊べる Player は、ここで起動の失敗の経路に乗る。
+                // try の中で決めるので、directory の無い遊べる Player は、ここで起動の失敗の経路に乗る。
                 progress.Stage = "plan-bootstrap";
                 var bootstrapPlan = BootstrapSourcePolicy.Plan(
-                    useRequiredPlayerFileConfiguration, ReadBakedPlayerKind(), _contentDirectoryConfiguration != null,
-                    unitStartup: _contentDirectoryConfiguration?.Units != null);
+                    useRequiredPlayerFileConfiguration, startup.PlayerKind, startup.IsDirectory,
+                    unitStartup: startup.StartsFromUnits);
 
                 if (bootstrapPlan.RegisterContentFirst)
                 {
                     progress.Stage = "register-content-directory";
-                    await InstallConfiguredContentDirectoryAsync();
+                    await startup.RegisterAsync(_assetManagement, ct);
+                    ct.ThrowIfCancellationRequested();
                 }
 
                 progress.Stage = "load-ui-common";
                 Debug.Log("[AppInit] AfterSceneLoad: loading UICommon.");
                 _uiCommonLoader = new BootstrapUiCommonLoader();
                 var uiCommonLoad = await _uiCommonLoader.LoadAsync(_assetManagement!, new BootstrapUiCommonSource(
-                    _contentDirectoryConfiguration != null,
+                    startup.IsDirectory,
                     bootstrapPlan.UiCommonRule,
                     GetDirectoryBootstrapSceneLogicalKey,
                     GetUICommonPrefabAddress));
+                ct.ThrowIfCancellationRequested();
                 var uiCommon = uiCommonLoad.UICommon;
                 // 起動の順と読んだ先を外から読む印（Editor と 2 つの種類の Player のどれでも出す）。
                 Debug.Log($"[AppInit] Bootstrap UICommon: source={BootstrapSourcePolicy.FormatOrigin(uiCommonLoad.Origin)}");
 
                 progress.Stage = "wait-ui-common-ready";
                 await uiCommon.WaitForPanelReadyAsync(UseRequiredPlayerFileConfiguration, ct);
+                ct.ThrowIfCancellationRequested();
                 if (UseRequiredPlayerFileConfiguration)
                     progress.PlayerContentStages.Add(PlayerContentStage.UiCommonReady);
 
                 progress.Stage = "load-scene-resource-map";
                 Debug.Log("[AppInit] AfterSceneLoad: loading SceneResourceMap.");
-                _sceneResourceMap = bootstrapPlan.MapSource switch
+                var sceneResourceMap = bootstrapPlan.MapSource switch
                 {
                     BootstrapMapSource.PlayerResources => LoadPlayerSceneResourceMap(),
                     BootstrapMapSource.Content => await LoadDirectorySceneResourceMapAsync(),
                     BootstrapMapSource.Addressables => await LoadSceneResourceMapAsync(),
                     _ => throw new InvalidOperationException("Unknown SceneResourceMap source."),
                 };
+                ct.ThrowIfCancellationRequested();
+                _sceneResourceMap = sceneResourceMap;
                 // hash= は読んだ map の GenerateHash。上書きの map が読まれたことを Player の log だけで見分ける印で、判断には使わない。
                 // 行の先頭と source= の値は既存の読み手（先頭の一致）のために変えない。
                 var mapHash = _sceneResourceMap != null ? _sceneResourceMap.GenerateHash : string.Empty;
@@ -427,6 +415,7 @@ namespace OneStarMaker.Runtime
                 // base 呼び出し忘れで DebugSocket が起動しない事故を避けるため。_services は上の _cts と一緒に null になる。
                 progress.Stage = "start-framework-services";
                 await _services!.StartAsync(ct);
+                ct.ThrowIfCancellationRequested();
 #if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
                 if ((_assetManagement as AssetManagement.AssetManagement)?.MeasuredSceneLoadGate is { } measuredGate
                     && _services?.LoggerFactory is { } measuredLoggers)
@@ -440,32 +429,33 @@ namespace OneStarMaker.Runtime
                 // Phase 2 拡張ポイント: HostedService 等の追加初期化
                 progress.Stage = "initialize-app-services";
                 await OnServicesInitializing(ct);
+                ct.ThrowIfCancellationRequested();
 
                 progress.Stage = "create-scene-factory";
-                ContentReadiness = new ContentReadiness(() => _contentDirectorySession);
+                ContentReadiness = new ContentReadiness(() => startup.Session);
                 var sceneFactory = CreateSceneFactory();
 
                 progress.Stage = "resolve-scene-variant";
                 var sceneVariant = ResolveSceneVariant()
                     ?? throw new InvalidOperationException("ResolveSceneVariant returned null.");
 
-                var useContentDirectory = _contentDirectoryConfiguration != null;
-                if (_contentDirectoryConfiguration != null && _contentDirectorySession == null)
+                if (startup.IsDirectory && startup.Session == null)
                 {
                     progress.Stage = "register-content-directory";
-                    await InstallConfiguredContentDirectoryAsync();
+                    await startup.RegisterAsync(_assetManagement, ct);
+                    ct.ThrowIfCancellationRequested();
                 }
-                if (_contentDirectoryConfiguration != null)
-                    sceneVariant = _contentDirectoryConfiguration.Representation;
-                if (UseRequiredPlayerFileConfiguration && _contentDirectorySession != null)
+                if (startup.IsDirectory)
+                    sceneVariant = startup.Representation;
+                if (UseRequiredPlayerFileConfiguration && startup.Session != null)
                     progress.PlayerContentStages.Add(PlayerContentStage.ContentDirectoryRegistered);
 
                 // Player の単位起動は bootstrap 外の単位を loader から取得する。通常の Player は直接の経路を保つ。
                 var contentFallbackRepresentation = string.Empty;
-                if (_contentDirectorySession != null && bootstrapPlan.WireContentResolution)
+                if (startup.Session != null && bootstrapPlan.WireContentResolution)
                 {
                     progress.Stage = "wire-content-resolution";
-                    contentFallbackRepresentation = WireContentResolution(_contentDirectorySession);
+                    contentFallbackRepresentation = startup.WireContentResolution(_assetManagement);
                 }
 
                 progress.Stage = "create-scene-director";
@@ -476,8 +466,8 @@ namespace OneStarMaker.Runtime
                     CreateLoadingDisplay(),
                     _assetManagement,
                     sceneVariant,
-                    useContentDirectory,
-                    _contentLoader,
+                    startup.IsDirectory,
+                    startup.Loader,
                     contentFallbackRepresentation);
                 _services?.UpdateSystemHost?.BindSceneDirector(_sceneDirector);
                 if (_assetManagement is AssetManagement.AssetManagement retentionAssets)
@@ -496,8 +486,8 @@ namespace OneStarMaker.Runtime
                 progress.Stage = "plan-editor-snapshots";
                 var snapshotPlan = EditorPlaySnapshotIntake.PlanStartup(
                     _config != null && _config.GetBool(EditorPlaySnapshotBridge.ExpectedConfigKey),
-                    _contentDirectoryConfiguration != null && !UseRequiredPlayerFileConfiguration,
-                    _contentLoader != null && _snapshotProvider != null,
+                    startup.IsDirectory && !UseRequiredPlayerFileConfiguration,
+                    startup.Loader != null && startup.HasSnapshotProvider,
                     EditorPlaySnapshotBridge.Declaration,
                     name => _sceneResourceMap!.GetSceneResource(name) != null);
                 if (snapshotPlan.Failure != null)
@@ -507,12 +497,12 @@ namespace OneStarMaker.Runtime
                 {
                     // 単位の session では、複製の Scene の単位を複製の load より前に供給で揃え、完了を待ってから取り込む（並行に起こさない）。
                     // 複製の load は loader の準備を通らず、Scene の付随 asset の読みは単位の登録を前提にするため。load の前なので失敗しても片付ける複製は無い。
-                    if (_contentDirectorySession?.VerifiedUnits != null)
+                    if (startup.HasUnitSession)
                     {
                         progress.Stage = "ensure-snapshot-units";
                         var snapshotIdentities = snapshotPlan.Requested.Select(x => x.Identity).ToArray();
-                        var ensuredUnits = await ContentUnitStartup.EnsureSnapshotUnitsAsync(_contentDirectorySession, snapshotIdentities, sceneVariant, ct);
-                        Debug.Log(ContentUnitStartup.FormatSnapshotUnits(_contentDirectorySession, snapshotIdentities, sceneVariant, ensuredUnits));
+                        var ensuredUnits = await ContentUnitStartup.EnsureSnapshotUnitsAsync(startup.Session!, snapshotIdentities, sceneVariant, ct);
+                        Debug.Log(ContentUnitStartup.FormatSnapshotUnits(startup.Session!, snapshotIdentities, sceneVariant, ensuredUnits));
                     }
 
                     // 宣言の複製を全て物理的に load して照合する。封じは IAssetManagement の Addressables の取得経路だけが対象で、
@@ -537,35 +527,27 @@ namespace OneStarMaker.Runtime
                 }
 #endif
 
-                if (_contentDirectoryConfiguration != null && _contentDirectoryConfiguration.FirstScene.Length != 0)
+                if (startup.IsDirectory && startup.FirstScene.Length != 0)
                 {
                     // 種類は検証済みの baked から読む（重ねた後の値は Resolve が baked と同じことを確かめ済み）。
-                    switch (RouteFirstScene(UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind()))
+                    switch (RouteFirstScene(UseRequiredPlayerFileConfiguration, startup.PlayerKind))
                     {
                         case PlayerFirstSceneRoute.Editor:
-                            await LoadEditorFirstSceneAsync(progress, ct);
+                            await LoadEditorFirstSceneAsync(startup, progress, ct);
                             // 単位の列の session だけ、初回 Scene の後に起動に要らなかった単位を cache へ先読みする（登録はしない）。
                             // 初回 Scene の load の後なので、先読みの取得の I/O は起動の段と競わない。StartPrefetch は投げない。
-                            if (_contentDirectorySession?.VerifiedUnits != null)
-                                ContentUnitStartup.StartPrefetch(_contentDirectorySession);
+                            if (startup.HasUnitSession)
+                                ContentUnitStartup.StartPrefetch(startup.Session);
                             break;
                         case PlayerFirstSceneRoute.Smoke:
-                            await RunPlayerContentSmokeAsync(progress, ct);
+                            await RunPlayerContentSmokeAsync(startup, progress, ct);
                             break;
                         case PlayerFirstSceneRoute.Playable:
-                            await LoadPlayerFirstSceneAsync(progress, ct);
+                            await LoadPlayerFirstSceneAsync(startup, progress, ct);
                             if (Application.platform == RuntimePlatform.WindowsPlayer)
-                            {
-                                await PlayerUnitCacheStartup.ContinueAsync(progress.PlayerFirstScene, _contentDirectorySession,
-                                    _contentDirectoryConfiguration.Units, Application.dataPath, ct, line => Debug.Log(line),
-                                    session =>
-                                    {
-                                        if (ReferenceEquals(session, _contentDirectorySession))
-                                            ContentUnitStartup.StartPrefetch(session);
-                                    });
-                            }
-                            else if (_contentDirectorySession?.VerifiedUnits != null)
-                                ContentUnitStartup.StartPrefetch(_contentDirectorySession);
+                                await startup.ContinuePlayerCacheAsync(progress.PlayerFirstScene, Application.dataPath, ct, line => Debug.Log(line));
+                            else if (startup.HasUnitSession)
+                                ContentUnitStartup.StartPrefetch(startup.Session);
                             break;
                         default:
                             throw new InvalidOperationException("Unknown first scene route.");
@@ -591,7 +573,7 @@ namespace OneStarMaker.Runtime
                     ? $" [ContentDirectoryException.Code={directoryException.Code}]"
                     : string.Empty;
                 Debug.LogError($"[AppInit] AfterSceneLoad failed at stage '{progress.Stage}': {ex}{classification}");
-                await CleanupAfterStartupFailureAsync(progress, ex, useRequiredPlayerFileConfiguration, ct);
+                await CleanupAfterStartupFailureAsync(startup, progress, ex, useRequiredPlayerFileConfiguration, ct);
             }
             finally
             {
@@ -605,15 +587,15 @@ namespace OneStarMaker.Runtime
         /// Player の smoke（検証・unload・close・receipt）は行わない。ロードの失敗は起動の失敗で、別の Scene へ逃がさない。
         /// 例外は握らず <see cref="InitializeAfterSceneLoad"/> の catch へ出す。
         /// </summary>
-        private async UniTask LoadEditorFirstSceneAsync(StartupProgress progress, CancellationToken ct)
+        private async UniTask LoadEditorFirstSceneAsync(ContentDirectoryStartup startup, StartupProgress progress, CancellationToken ct)
         {
-            var firstScene = _contentDirectoryConfiguration!.FirstScene;
+            var firstScene = startup.FirstScene;
             // 失敗のログ（AfterSceneLoad failed at stage ...）に Scene 名を残す。
             progress.Stage = "load-editor-first-scene:" + firstScene;
             await StartupSceneRequests.Add(_sceneDirector!, firstScene, ct);
             // 検証 Play の観測点。Unity の Scene のロードではなく SceneDirector の Stable を出す。
             Debug.Log($"[AppInit] Editor content directory first scene: scene={firstScene} " +
-                      $"identity={_contentDirectoryConfiguration!.BuildIdentity} stable={_sceneDirector!.IsSceneStable(firstScene)}");
+                      $"identity={startup.BuildIdentity} stable={_sceneDirector!.IsSceneStable(firstScene)}");
         }
 
         /// <summary>
@@ -621,24 +603,15 @@ namespace OneStarMaker.Runtime
         /// 動作確認の尾（fixture・unload・close・receipt・Quit）は走らせない。
         /// load の失敗は起動の失敗で、例外は握らず <see cref="InitializeAfterSceneLoad"/> の catch へ出す。
         /// </summary>
-        private async UniTask LoadPlayerFirstSceneAsync(StartupProgress progress, CancellationToken ct)
+        private async UniTask LoadPlayerFirstSceneAsync(ContentDirectoryStartup startup, StartupProgress progress, CancellationToken ct)
         {
-            var firstScene = _contentDirectoryConfiguration!.FirstScene;
+            var firstScene = startup.FirstScene;
             progress.Stage = "load-player-first-scene:" + firstScene;
             progress.PlayerFirstScene = await StartupSceneRequests.Add(_sceneDirector!, firstScene, ct);
             await UniTask.SwitchToMainThread();
             // 起動の到達を外から読む印（Player の log）。文言は判定の照合が探すので変えない。
             Debug.Log($"{ContentOverlayStartup.PlayerFirstSceneLogMarker}scene={firstScene} " +
-                      $"identity={_contentDirectoryConfiguration!.BuildIdentity} kind=playable stable={_sceneDirector!.IsSceneStable(firstScene)}");
-        }
-
-        /// <summary>Player の構成なら検証済みの baked の種類。Editor は baked が無く、分岐は種類を見ない。</summary>
-        private PlayerContentKind ReadBakedPlayerKind()
-        {
-            if (!UseRequiredPlayerFileConfiguration) return PlayerContentKind.Smoke;
-            var baked = _bakedPlayerContent ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                "Baked Player content configuration is unavailable.");
-            return baked.PlayerKind;
+                      $"identity={startup.BuildIdentity} kind=playable stable={_sceneDirector!.IsSceneStable(firstScene)}");
         }
 
 #if UNITY_EDITOR
@@ -758,10 +731,10 @@ namespace OneStarMaker.Runtime
         /// Player content smoke の 6 段（初回 Scene のロード → fixture → unload → directory の close → 完了通知）。
         /// 例外は握らず <see cref="InitializeAfterSceneLoad"/> の catch へ出す。stage は段に入るたびに progress へ書く。
         /// </summary>
-        private async UniTask RunPlayerContentSmokeAsync(StartupProgress progress, CancellationToken ct)
+        private async UniTask RunPlayerContentSmokeAsync(ContentDirectoryStartup startup, StartupProgress progress, CancellationToken ct)
         {
             progress.Stage = "load-player-first-scene";
-            progress.PlayerFirstScene = await StartupSceneRequests.Add(_sceneDirector!, _contentDirectoryConfiguration!.FirstScene, ct);
+            progress.PlayerFirstScene = await StartupSceneRequests.Add(_sceneDirector!, startup.FirstScene, ct);
             progress.PlayerContentStages.Add(PlayerContentStage.FirstSceneStable);
             progress.Stage = "run-player-content-smoke";
             var fixtureResult = await OnPlayerContentReadyAsync(_assetManagement!, ct);
@@ -774,10 +747,9 @@ namespace OneStarMaker.Runtime
             progress.Stage = "close-player-content-directory";
             if (_assetManagement is not AssetManagement.AssetManagement playerAssets)
                 throw new InvalidOperationException("Player content requires the framework asset manager.");
-            await playerAssets.CloseContentDirectoryAsync();
-            // 待つ間に閉じられたら、field は次の Play の値かもしれないので触らない。
+            await startup.CloseAsync(playerAssets);
+            // 待つ間に閉じられた起動に、成功の receipt を書かせない。
             ct.ThrowIfCancellationRequested();
-            _contentDirectorySession = null;
             progress.PlayerContentStages.Add(PlayerContentStage.ContentDirectoryClosed);
             progress.Stage = "complete-player-content-smoke";
             await OnPlayerContentShutdownCompletedAsync(progress.PlayerContentStages.ToArray());
@@ -788,9 +760,10 @@ namespace OneStarMaker.Runtime
         /// 各段の失敗は記録するだけで、元の起動例外を隠さない。段の順と、終了が始まった時の打ち切りは
         /// <see cref="RunStartupFailureStepsAsync"/> が持つ。
         /// </summary>
+        /// <param name="startup">起動の始めに捕まえた directory の持ち主。捕まえる前に失敗した時は null。</param>
         /// <param name="ct">起動の始めに捕まえた token。<c>_cts</c> を読み直すと、次の Play の token を見てその Play の物を解放する。</param>
         private UniTask CleanupAfterStartupFailureAsync(
-            StartupProgress progress, Exception ex, bool useRequiredPlayerFileConfiguration, CancellationToken ct)
+            ContentDirectoryStartup? startup, StartupProgress progress, Exception ex, bool useRequiredPlayerFileConfiguration, CancellationToken ct)
         {
             // 初回 Scene の unload は Player の失敗経路だけ（動作確認・遊べるの両方。receipt・Quit の前に token を返す）。
             // Editor は ReleaseAll と Play の終了に任せる。起動が出した個体を持っていなければ外さず、directory の close に任せる。
@@ -809,16 +782,14 @@ namespace OneStarMaker.Runtime
 
             Func<UniTask>? closeContentDirectory = null;
             if (_assetManagement is AssetManagement.AssetManagement directoryAssetManagement
-                && _contentDirectorySession != null)
+                && startup?.Session != null)
             {
                 closeContentDirectory = async () =>
                 {
-                    // 起動途中の directory は initializer が所有する。失敗時も root/native token を残さず、
+                    // 起動途中の directory は startup が所有する。失敗時も root/native token を残さず、
                     // close 側の ResourcesInUse 判定や cleanup 失敗は元の起動例外を隠さず記録する。
-                    await directoryAssetManagement.CloseContentDirectoryAsync();
-                    // 待つ間に閉じられたら、field は次の Play の値かもしれないので触らない。
+                    await startup.CloseAsync(directoryAssetManagement);
                     if (ct.IsCancellationRequested) return;
-                    _contentDirectorySession = null;
                     progress.PlayerContentStages.Add(PlayerContentStage.ContentDirectoryClosed);
                 };
             }
@@ -963,182 +934,6 @@ namespace OneStarMaker.Runtime
             }
         }
 
-        private async UniTask InstallConfiguredContentDirectoryAsync()
-        {
-            var configuration = _contentDirectoryConfiguration
-                ?? throw new InvalidOperationException("Content directory configuration is unavailable.");
-            if (configuration.Units != null)
-            {
-                // 単位に分けた revision: bootstrap の組を登録して install し、供給を付ける。失敗の時の後片付けは Install が持つ。
-                if (_assetManagement is not AssetManagement.AssetManagement unitAssets)
-                    throw new InvalidOperationException("The configured asset manager cannot install a content directory session.");
-                // 上書きを重ねる時は、bootstrap の組を install した直後に session を持つ（上書きの前に起動の組の残りを供給で待つ間の
-                // Play 停止・起動の失敗を、今の後始末の経路がこの session で止めて解除する）。順は Install が持つ。
-                var unitSession = await ContentUnitStartup.Install(configuration.Units, ContentDirectoryTarget, unitAssets,
-                    installed => _contentDirectorySession = installed, _cts?.Token ?? CancellationToken.None);
-                _contentDirectorySession = unitSession;
-                WarnOnDeclarationMismatch(unitSession.Declaration, configuration.Representation);
-                Debug.Log(ContentUnitStartup.FormatRegistered(unitSession));
-                var unitOverlay = configuration.Units.Overlay;
-                if (unitOverlay != null)
-                    Debug.Log(ContentOverlayStartup.FormatRegistered(unitOverlay.Identity, configuration.Units.Revision, unitOverlay.Path));
-                return;
-            }
-            // 上書きの決定がある時だけ 2 層で登録する。その例外は握らず起動の失敗にし、base だけの登録へやり直さない。
-            var overlay = configuration.Overlay;
-            if (overlay != null && configuration.VerifiedRevision == null)
-                throw new InvalidOperationException("A content overlay requires a verified base revision.");
-            if (overlay?.Digest != null)
-                VerifyOverlayDigest(overlay, configuration.VerifiedRevision!);
-            var session = overlay != null
-                ? ContentDirectorySession.RegisterVerifiedWithOverlay(configuration.VerifiedRevision!, overlay.Path, overlay.Identity)
-                : configuration.VerifiedRevision != null
-                ? ContentDirectorySession.RegisterVerified(configuration.VerifiedRevision, new UnityContentDirectoryBackend())
-                : ContentDirectorySession.Register(configuration.Path, configuration.BuildIdentity, ContentDirectoryTarget);
-            if (overlay != null)
-                Debug.Log(ContentOverlayStartup.FormatRegistered(overlay.Identity, configuration.VerifiedRevision!.Identity, overlay.Path));
-            try
-            {
-                if (_assetManagement is not AssetManagement.AssetManagement assetManagement)
-                    throw new InvalidOperationException("The configured asset manager cannot install a content directory session.");
-                assetManagement.InstallContentDirectory(session);
-            }
-            catch
-            {
-                // field に保存する前の失敗でも登録済み directory を閉じる。
-                // cleanup が失敗した場合も元の起動失敗を診断できるよう両方を記録する。
-                try { await session.CloseAsync(); }
-                catch (Exception cleanupException)
-                { Debug.LogError($"[AppInit] Content directory cleanup after install failure failed: {cleanupException}"); }
-                throw;
-            }
-            _contentDirectorySession = session;
-            WarnOnDeclarationMismatch(session.Declaration, configuration.Representation);
-            // 登録の位置を外から読む印（Editor と 2 つの種類の Player のどれでも、登録に成功した時に 1 回）。
-            // installed は検証済みの pair、directory は path の指定（Player の同梱の directory を含む）。
-            Debug.Log($"[AppInit] Content directory registered: identity={session.BuildIdentity} " +
-                      $"from={(configuration.VerifiedRevision != null ? "installed" : "directory")}");
-        }
-
-        /// <summary>
-        /// 上書きの directory の digest を取り直し、起動の config の値と比べる。native の登録より前に呼ぶので、違えば上書きの中身を
-        /// 1 つも load しないまま起動の失敗になる。path は登録と同じ正規化を通し、不正な path は登録と同じ失敗にする
-        /// （digest を別の path で取ると、照合した directory と登録した directory が食い違いうる）。
-        /// 取り直しから native の登録までの間の書き換えは見分けない（開発用の Player では受け入れる窓）。
-        /// </summary>
-        private static void VerifyOverlayDigest(ContentOverlayStartupDecision overlay, OneStarMaker.Runtime.BuildContent.Distribution.VerifiedInstalledRevision baseRevision)
-        {
-            if (!ContentRevisionGate.TryNormalize(overlay.Identity, baseRevision.Target, overlay.Path, out var normalized))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                    "Overlay content directory path or identity is invalid.", baseRevision.Identity, baseRevision.Target);
-            if (!Directory.Exists(normalized))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                    "Overlay content directory path must exist.", baseRevision.Identity, baseRevision.Target);
-            if (!string.Equals(ContentOverlayDigest.Compute(normalized), overlay.Digest, StringComparison.Ordinal))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                    ContentOverlayStartup.DigestMismatchReason, baseRevision.Identity, baseRevision.Target);
-        }
-
-        /// <summary>
-        /// 登録した directory を要求時解決の供給元にする loader を作り、<see cref="_contentLoader"/> に入れて 1 行出す。
-        /// 組み立ての判断は route が持ち、ここは呼び出しと log だけを置く。戻り値は SceneDirector が要求に明示する fallback の表現
-        /// （配線しない時は空）。検証済みでない登録は配線せず、理由を 1 行出して今までどおり直接の経路で動く。
-        /// 検証済みの登録で route が投げた例外は握らない（起動の失敗にする。黙って直接の経路で Play を続けない）。
-        /// </summary>
-        private string WireContentResolution(ContentDirectorySession session)
-        {
-            if (_assetManagement is not AssetManagement.AssetManagement assetManagement)
-                throw new InvalidOperationException("The configured asset manager cannot serve content resolution.");
-#if UNITY_EDITOR
-            var snapshot = CreateEditorSnapshotProvider();
-            RegisteredDirectoryRoute? route;
-            string notCreatedReason;
-            var created = snapshot == null
-                ? RegisteredDirectoryRoute.TryCreate(session, assetManagement, out route, out notCreatedReason)
-                : RegisteredDirectoryRoute.TryCreate(session, assetManagement, snapshot.Value.Provider, out route, out notCreatedReason);
-            if (!created)
-#else
-            if (!RegisteredDirectoryRoute.TryCreate(session, assetManagement, out var route, out var notCreatedReason))
-#endif
-            {
-                Debug.Log($"{ContentResolutionLogPrefix}wired=false reason={notCreatedReason}");
-                return string.Empty;
-            }
-
-            _contentLoader = route!.Loader;
-            Debug.Log(FormatWired(route));
-#if UNITY_EDITOR
-            if (snapshot != null)
-            {
-                // 預け元を据えて宣言の identity を予約する（以後、その identity は directory の content 入口から読めない）。
-                // 予約の時点で同じ identity の Scene が台帳にあれば例外で、起動の失敗にする。
-                assetManagement.InstallAdoptedSceneSource(snapshot.Value.Source);
-                _snapshotProvider = snapshot.Value.Provider;
-                Debug.Log($"{ContentResolutionLogPrefix}snapshot provider={snapshot.Value.Provider.Id} " +
-                          $"scenes={snapshot.Value.Provider.DeclaredCount} requested={snapshot.Value.RequestedCount}");
-            }
-#endif
-            return route.FallbackRepresentation;
-        }
-
-        /// <summary>content の解決の log の接頭辞（Editor の Play 入口の record がこの接頭辞で起動の結果を拾う）。</summary>
-        internal const string ContentResolutionLogPrefix = "[AppInit] Content resolution: ";
-        internal const string SealedLogMarker = "Addressables backend sealed";
-
-        /// <summary>
-        /// 配線に成功した時の 1 行。単位の session の route は base の層の供給元を持たない（<see cref="RegisteredDirectoryRoute.Provider"/> は投げる）ので、
-        /// 単位の供給元の id と identity を出す。
-        /// </summary>
-        internal static string FormatWired(RegisteredDirectoryRoute route)
-        {
-            if (route == null) throw new ArgumentNullException(nameof(route));
-            var provider = (IContentProvider?)route.UnitsProvider ?? route.Provider;
-            var identity = route.UnitsProvider != null ? route.UnitsProvider.Identity : route.Provider.Identity;
-            // 単位の route に上書きの層があれば、上書きの供給元の id も書く（Provider は単位の route で投げるので読まない）。
-            var overlay = route.UnitsProvider != null && route.OverlayProvider != null ? " overlayProvider=" + route.OverlayProvider.Id : string.Empty;
-            return $"{ContentResolutionLogPrefix}wired=true provider={provider.Id} contentSet={identity.ContentSet} " +
-                   $"revision={identity.Revision} target={identity.Target} manifestSha256={identity.Digest}{overlay}";
-        }
-
-#if UNITY_EDITOR
-        /// <summary>
-        /// この Play が snapshot を宣言していれば（config の key が真で、bridge に宣言がある）、預け元と供給元を同じ宣言の instance から作る。
-        /// 宣言していなければ null。key があって宣言が無い Play は、ここでは作らず、起動の計画が起動の失敗にする。
-        /// </summary>
-        private (EditorSnapshotSceneSource Source, EditorSnapshotProvider Provider, int RequestedCount)? CreateEditorSnapshotProvider()
-        {
-            if (_config == null || !_config.GetBool(EditorPlaySnapshotBridge.ExpectedConfigKey))
-                return null;
-            var declaration = EditorPlaySnapshotBridge.Declaration;
-            var loadScene = EditorPlaySnapshotBridge.LoadScene;
-            if (declaration == null || loadScene == null)
-                return null;
-
-            var source = new EditorSnapshotSceneSource(EditorPlaySnapshotIntake.ToDeclaredScenes(declaration), new UnityEditorSnapshotSceneIo(loadScene));
-            // 表現の指定が無い要求に申告する表現は、directory が代わりに返す Full と同じ値にする。
-            var provider = new EditorSnapshotProvider(source, ContentEntryMatch.Full);
-            return (source, provider, declaration.Count(x => x.RequestAtStartup));
-        }
-#endif
-
-        /// <summary>
-        /// root の宣言（runtime 既定値と表現の主値）と起動設定・実効表現を比べ、違いを Warning 1 行で出す。
-        /// Framework は key を解釈しない。宣言の無い root は何も出さない。目的違いの directory を Play したことを
-        /// Scene の欠落ではなく起動時の 1 行で分かるようにする。
-        /// </summary>
-        private void WarnOnDeclarationMismatch(BuildContentDeclaration? declaration, string effectiveRepresentation)
-        {
-            var config = _config;
-            if (declaration == null || config == null)
-                return;
-            var differences = ContentDeclarationMismatch.Find(declaration,
-                key => config.ContainsKey(key) ? config.GetString(key) : null, effectiveRepresentation);
-            if (differences.Count == 0)
-                return;
-            Debug.LogWarning($"[AppInit] Content directory declaration '{declaration.Name}' differs from the startup configuration: " +
-                             ContentDeclarationMismatch.Format(differences));
-        }
-
         private async UniTask<SceneResourceMap> LoadDirectorySceneResourceMapAsync()
         {
             var logicalKey = GetDirectoryBootstrapMapLogicalKey();
@@ -1189,8 +984,10 @@ namespace OneStarMaker.Runtime
             }
         }
 
-        private AppConfig BuildConfig()
+        /// <param name="bakedPlayerContent">Player の構成なら、上に重ねる前の検証済みの baked。それ以外は null。</param>
+        private AppConfig BuildConfig(out PlayerBakedContentConfiguration? bakedPlayerContent)
         {
+            bakedPlayerContent = null;
             var providers = new List<IConfigProvider>(3);
 
             if (UseRequiredPlayerFileConfiguration)
@@ -1201,7 +998,7 @@ namespace OneStarMaker.Runtime
                 // latch は検証より前に生の値で決める。検証（必須・値の範囲）が投げても、失敗の通知は種類に合う形で出せる。
                 _latchedPlayerKind = PlayerBakedContentConfiguration.LatchPlayerKind(
                     required.GetString(PlayerBakedContentConfiguration.PlayerKindKey, string.Empty));
-                _bakedPlayerContent = new PlayerBakedContentConfiguration(required);
+                bakedPlayerContent = new PlayerBakedContentConfiguration(required);
                 providers.Add(new CapturedConfigProvider(captured));
             }
             else
@@ -1282,10 +1079,8 @@ namespace OneStarMaker.Runtime
 
             _cts?.Dispose();
             _cts = null;
-            _bakedPlayerContent = null;
 
             _config = null;
-            _contentDirectoryConfiguration = null;
 
             // 論理台帳のみ。AssetManagement の Scene Unload は誘発しない。
             _sceneDirector?.Dispose();
@@ -1293,23 +1088,11 @@ namespace OneStarMaker.Runtime
 
             // Shutdown: 旧 Addressables Scene は再 unload せず、同期で全 owner 資産を解放。
             // directory の完全 drain は AM が同じスタックで終える。UniTask.GetResult は使わない。
-            if (_assetManagement is AssetManagement.AssetManagement directoryAssets)
-            {
-                directoryAssets.ReleaseAll();
-                if (_contentDirectorySession != null)
-                    directoryAssets.CompleteContentDirectoryPlayStop();
-            }
-            else
-            {
-                _assetManagement?.ReleaseAll();
-                _contentDirectorySession?.BeginSynchronousShutdown();
-            }
+            // 参照を手放す前に渡す: 渡せないと、load の終わりを待つ停止になり、load 中の directory が解除されずに残る。
+            _assetManagement?.ReleaseAll();
+            _contentDirectoryStartup?.CompletePlayStop(_assetManagement);
             _assetManagement = null;
-            _contentDirectorySession = null;
-            _contentLoader = null;
-#if UNITY_EDITOR
-            _snapshotProvider = null;
-#endif
+            _contentDirectoryStartup = null;
 
             _sceneResourceMap = null;
 
@@ -1406,119 +1189,6 @@ namespace OneStarMaker.Runtime
         /// </summary>
         protected virtual string GetEnvironmentVariablePrefix() => "";
 
-        private ContentDirectoryConfiguration? ReadContentDirectoryConfiguration(AppConfig config)
-        {
-            var specified = config.ContainsKey("content:runtimeMode");
-            var mode = specified ? config.GetString("content:runtimeMode") : string.Empty;
-            var installedRoot=config.GetString("content:installedRevisionPath",string.Empty);
-            var installedDigest=config.GetString("content:manifestSha256",string.Empty);
-            // 上書きの key は、addressables と決めて config を返さない分岐と Player の分岐より前に見る（key を残したまま base だけ・
-            // addressables で始めない）。重ねられる設定は検証済みの base の分岐（Editor）と遊べる Player の分岐にだけ渡る。
-            // Player の種類は検証済みの baked から読む（重ねた後の config の値で smoke を playable に見せかけさせない）。
-            // 単位の key は addressables の早い return より前に見る。遊べる Player だけが単位の revision を指定できる。
-            // key の名前と排他の規則（単位の base に重ねる上書きの key の組を含む）は
-            // ContentUnitStartup が持つ。単位の判定が None でない時は上書きの判定を呼ばない（目的 build の上書きの規則は installed の pair を要する）。
-            var units = ContentUnitStartup.Decide(config, Application.isEditor && Application.isPlaying,
-                UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind());
-            if (units.Kind == ContentUnitStartupKind.Rejected)
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, units.Reason);
-            var overlay = units.Kind != ContentUnitStartupKind.None ? ContentOverlayStartupDecision.None : ContentOverlayStartup.Decide(
-                config.ContainsKey(ContentOverlayStartup.OverlayPathKey), config.GetString(ContentOverlayStartup.OverlayPathKey, string.Empty),
-                config.ContainsKey(ContentOverlayStartup.OverlayIdentityKey), config.GetString(ContentOverlayStartup.OverlayIdentityKey, string.Empty),
-                config.ContainsKey(ContentOverlayStartup.OverlayDigestKey), config.GetString(ContentOverlayStartup.OverlayDigestKey, string.Empty),
-                Application.isEditor && Application.isPlaying, UseRequiredPlayerFileConfiguration, ReadBakedPlayerKind(), specified, mode,
-                installedRoot.Length > 0 && installedDigest.Length > 0);
-            if (overlay.Kind == ContentOverlayStartupKind.Rejected)
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, overlay.Reason);
-            if (units.Kind == ContentUnitStartupKind.Units)
-            {
-                var settings = units.Settings!;
-                if (UseRequiredPlayerFileConfiguration)
-                {
-                    var startup = PlayerContentConfiguration.ResolveUnits(_bakedPlayerContent!, config, settings, ContentDirectoryTarget);
-                    return new ContentDirectoryConfiguration(settings.CacheRoot, settings.Revision,
-                        startup.Representation, startup.FirstScene, null, units: settings);
-                }
-                return new ContentDirectoryConfiguration(settings.CacheRoot, settings.Revision, settings.Representation, ReadEditorFirstScene(config), null,
-                    units: settings);
-            }
-            if (UseRequiredPlayerFileConfiguration)
-            {
-                var baked=_bakedPlayerContent ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,"Baked Player content configuration is unavailable.");
-                // protected 値は mode 分岐より先に照合する。addressables override で検査を迂回させない。
-                if(!string.Equals(mode,baked.RuntimeMode,StringComparison.Ordinal))
-                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,"Protected Player runtime mode was overridden.",baked.BuildIdentity,ContentDirectoryTarget);
-                var hasRoot=installedRoot.Length>0;
-                var hasDigest=installedDigest.Length>0;
-                if(hasRoot!=hasDigest)throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,"Installed revision path and manifest digest must be provided together.",baked.BuildIdentity,ContentDirectoryTarget);
-            }
-            if (string.Equals(mode, "addressables", StringComparison.Ordinal)) return null;
-            if ((installedRoot.Length==0)!=(installedDigest.Length==0))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,"Installed revision path and manifest digest must be provided together.");
-            if (!specified)
-            {
-                // 未指定は Delivery の verified pair があるときだけ directory。known-good は見ない。
-                if (installedRoot.Length==0)
-                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                        "content:runtimeMode is required unless a verified installed revision pair is provided.");
-                mode = "directory";
-            }
-            if (!string.Equals(mode, "directory", StringComparison.Ordinal))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, "content:runtimeMode must be addressables or directory.");
-            if (!Application.isEditor || !Application.isPlaying)
-            {
-                if (!UseRequiredPlayerFileConfiguration)
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, "Content Directory runtime mode is only available in Editor Play Mode.");
-                var baked=_bakedPlayerContent ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,"Baked Player content configuration is unavailable.");
-                var player = PlayerContentConfiguration.Resolve(baked,config, Path.GetDirectoryName(Application.dataPath)!, ContentDirectoryTarget);
-                if (!Directory.Exists(player.Path))
-                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, "Configured Player content directory does not exist.", player.Identity, ContentDirectoryTarget);
-                // 上書きの決定は Decide が遊べる Player と pair の時だけ Overlay にする。Resolve が pair を検証済みにした後なので、
-                // 登録は Editor と同じ RegisterVerifiedWithOverlay（base の記録の照合と巻き戻し）を通る。
-                return new ContentDirectoryConfiguration(player.Path, player.Identity, player.Representation, player.FirstScene,player.VerifiedRevision,
-                    overlay.Kind == ContentOverlayStartupKind.Overlay ? overlay : null);
-            }
-            var path = config.GetString("content:directoryPath", string.Empty);
-            var identity = config.GetString("content:buildIdentity", string.Empty);
-            var representation = config.GetString("content:representation", string.Empty);
-            // Editor directory Play の初回 Scene。Framework は名前を App の config から受けるだけで、目的や値の意味を知らない。
-            var firstScene = ReadEditorFirstScene(config);
-            if ((string.IsNullOrWhiteSpace(path)&&installedRoot.Length==0) || string.IsNullOrWhiteSpace(identity) || string.IsNullOrWhiteSpace(representation))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, "Directory mode requires absolute directoryPath, buildIdentity, and representation.");
-            // 起動、登録、削除 gate が同じ canonical path を使う。文字列 alias が
-            // 別 revision と見なされると、使用中 directory の削除許可が誤る。
-            if(installedRoot.Length>0)
-            {
-                var set=OneStarMaker.Runtime.BuildContent.Distribution.ContentDeliveryFiles.ReadJson<OneStarMaker.Runtime.BuildContent.Distribution.ContentInstallReceipt>(Path.Combine(installedRoot,"receipt.json")).contentSet;
-                var verified=OneStarMaker.Runtime.BuildContent.Distribution.InstalledRevisionVerifier.Verify(installedRoot,installedDigest,set,identity,ContentDirectoryTarget);
-                return new ContentDirectoryConfiguration(verified.ContentPath,identity,representation,firstScene,verified,
-                    overlay.Kind == ContentOverlayStartupKind.Overlay ? overlay : null);
-            }
-            if (!ContentRevisionGate.TryNormalize(identity, ContentDirectoryTarget, path, out var fullPath))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                    "Content directory path is invalid.", identity, ContentDirectoryTarget,
-                    representation: representation);
-            if (!Directory.Exists(fullPath))
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, "Configured content directory does not exist.", identity, ContentDirectoryTarget, representation: representation);
-            return new ContentDirectoryConfiguration(fullPath, identity, representation, firstScene,null);
-        }
-
-        private sealed class ContentDirectoryConfiguration
-        {
-            internal ContentDirectoryConfiguration(string path, string buildIdentity, string representation, string firstScene,OneStarMaker.Runtime.BuildContent.Distribution.VerifiedInstalledRevision? verifiedRevision,
-                ContentOverlayStartupDecision? overlay = null, ContentUnitStartupSettings? units = null)
-            { Path = path; BuildIdentity = buildIdentity; Representation = representation; FirstScene = firstScene;VerifiedRevision=verifiedRevision; Overlay = overlay; Units = units; }
-            internal string Path { get; }
-            internal string BuildIdentity { get; }
-            internal string Representation { get; }
-            internal string FirstScene { get; }
-            internal OneStarMaker.Runtime.BuildContent.Distribution.VerifiedInstalledRevision? VerifiedRevision { get; }
-            /// <summary>重ねる上書き（<see cref="ContentOverlayStartupKind.Overlay"/> の決定）。無ければ null。検証済みの base の分岐だけが持つ。</summary>
-            internal ContentOverlayStartupDecision? Overlay { get; }
-            /// <summary>単位に分けた revision の起動の設定（<see cref="ContentUnitStartupKind.Units"/> の決定）。無ければ null。</summary>
-            internal ContentUnitStartupSettings? Units { get; }
-        }
-
         /// <summary>
         /// 追加サービスの初期化。Phase 2 以降で HostedService 登録や DI コンテナ構築を行う。
         /// </summary>
@@ -1601,10 +1271,6 @@ namespace OneStarMaker.Runtime
         /// baked が読めなかった・種類が欠け・不正な値の時は偽（動作確認の扱い）。
         /// </summary>
         protected bool IsPlayablePlayerKind => _latchedPlayerKind == PlayerContentKind.Playable;
-
-        /// <summary>Editor directory Play の初回 Scene。config に無ければ空で、従来どおり初回 content Scene をロードしない。</summary>
-        internal static string ReadEditorFirstScene(AppConfig config) =>
-            config.GetString("content:firstScene", string.Empty).Trim();
 
 #if UNITY_EDITOR || OSM_SCENE_LOAD_WIDTH_MEASUREMENT
         /// <summary>Scene の同時ロードの幅を測る run だけが置く設定。無ければ今の経路のまま動く。</summary>

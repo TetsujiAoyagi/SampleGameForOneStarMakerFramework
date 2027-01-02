@@ -245,7 +245,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 yield return null;
             Assert.That(defaultBootstrap.director.GetValue(defaultBootstrap.initializer), Is.Not.Null,
                 "明示 addressables mode で SceneDirector が生成されていない");
-            Assert.That(defaultBootstrap.session.GetValue(defaultBootstrap.initializer), Is.Null,
+            Assert.That(defaultBootstrap.session(), Is.Null,
                 "明示 addressables で Content Directory が登録された");
             // ContentLoadManager の登録は PlayMode 側で行う。copy に必要な file が欠ければここで失敗する。
             var handle = ContentLoadManager.RegisterContentDirectory(_copy);
@@ -347,10 +347,10 @@ namespace OneStarMaker.Tests.Editor.Build
                 yield return new EnterPlayMode();
                 var bootstrap = GetBootstrapState();
                 for (var frame = 0; frame < 1800 &&
-                    (bootstrap.session.GetValue(bootstrap.initializer) == null ||
+                    (bootstrap.session() == null ||
                      bootstrap.director.GetValue(bootstrap.initializer) == null); frame++)
                     yield return null;
-                Assert.That(bootstrap.session.GetValue(bootstrap.initializer), Is.Not.Null,
+                Assert.That(bootstrap.session(), Is.Not.Null,
                     "明示 directory mode の起動 stage が登録を完了していない");
                 Assert.That(bootstrap.director.GetValue(bootstrap.initializer), Is.Not.Null,
                     "directory mode で SceneDirector が生成されていない");
@@ -453,21 +453,21 @@ namespace OneStarMaker.Tests.Editor.Build
             return (bootstrap.Plan, bootstrap.Snapshot, matPath);
         }
 
-        private static (object initializer, FieldInfo session, FieldInfo director) GetBootstrapState()
+        private static (object initializer, Func<object?> session, FieldInfo director) GetBootstrapState()
         {
             // Game→Framework の依存方向を守るためテスト asmdef に Game 参照を追加しない。
             // 実アプリの静的 bootstrap instance と既存 private state を検証時だけ観測する。
             var type = Type.GetType("SampleGame.DependOnAll.AppInitializer, SampleGame.DependOnAll");
             Assert.That(type, Is.Not.Null, "実アプリの起動型が読み込まれていない");
             var initializer = type!.GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
-            var session = typeof(AbstractApplicationInitializer).GetField("_contentDirectorySession",
+            var startup = typeof(AbstractApplicationInitializer).GetField("_contentDirectoryStartup",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             var director = typeof(AbstractApplicationInitializer).GetField("_sceneDirector",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(initializer, Is.Not.Null);
-            Assert.That(session, Is.Not.Null);
+            Assert.That(startup, Is.Not.Null);
             Assert.That(director, Is.Not.Null);
-            return (initializer!, session!, director!);
+            return (initializer!, () => ((ContentDirectoryStartup?)startup!.GetValue(initializer))?.Session, director!);
         }
 
         private static string HashFile(string path)

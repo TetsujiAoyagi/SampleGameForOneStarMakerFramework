@@ -178,7 +178,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                     record.problems.Add("the units route was not created: " + reason);
                     return;
                 }
-                record.wiredLine = AbstractApplicationInitializer.FormatWired(route!);
+                record.wiredLine = ContentResolutionWiring.FormatWired(route!);
                 UnitProbe.Lookup = async key =>
                 {
                     var handle = await assets.LoadContentAssetAsync<ProbeState>(key, ContentUnitRun.Representation, AssetOwner.Manual);

@@ -31,7 +31,7 @@ namespace OneStarMaker.Editor.Play
 
         internal static void ClearActiveAdmission() => SessionState.EraseString(ActiveAdmissionKey);
         internal const string Unknown = "unknown";
-        internal const string SealedLogMarker = OneStarMaker.Runtime.AbstractApplicationInitializer.SealedLogMarker;
+        internal const string SealedLogMarker = OneStarMaker.Runtime.ContentDirectoryStartup.SealedLogMarker;
         /// <summary>EnteredPlayMode からこの秒数の間の Error / Exception を起動の失敗として数える。後のゲーム中の Error と区別する境界。</summary>
         internal const double StartupObservationSeconds = 15;
         internal const string LogPrefix = "[PlayEntry] ";
@@ -40,10 +40,10 @@ namespace OneStarMaker.Editor.Play
         /// <summary>起動が上書きつきの登録に成功した 1 行の先頭（Framework の Editor の公開定数）。</summary>
         internal const string OverlayRegisteredLogMarker = ContentOverlayPlayConfig.RegisteredLogMarker;
         /// <summary>
-        /// 起動が content の登録を終えた後に出す要求時解決の 1 行の先頭（正本は Runtime の initializer の定数。Editor の一時の転送を通して読む）。
+        /// 起動が content の登録を終えた後に出す要求時解決の 1 行の先頭（正本は Runtime の ContentResolutionWiring の定数。Editor の一時の転送を通して読む）。
         /// 上書きつきの登録の行は登録の直後に出るので、この行までに来なければ「登録の行が無い」と読む。
         /// </summary>
-        internal const string ContentResolutionLogMarker = OneStarMaker.Runtime.AbstractApplicationInitializer.ContentResolutionLogPrefix;
+        internal const string ContentResolutionLogMarker = OneStarMaker.Runtime.ContentResolutionWiring.LogPrefix;
         internal const string OriginSnapshot = "snapshot";
         /// <summary>
         /// 起動の後に、宣言の Scene と同名の Scene が複製以外の path から読まれた。どの供給元からかは言わない（由来の正本は Runtime の

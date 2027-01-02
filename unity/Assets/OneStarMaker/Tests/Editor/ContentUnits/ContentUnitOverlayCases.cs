@@ -374,7 +374,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                     log.Add(play.Name, "problem", "route", "failure=" + reason);
                     return;
                 }
-                log.Add(play.Name, "wired", "", "line=" + AbstractApplicationInitializer.FormatWired(route!));
+                log.Add(play.Name, "wired", "", "line=" + ContentResolutionWiring.FormatWired(route!));
                 UnitProbe.Lookup = async key =>
                 {
                     var handle = await assets.LoadContentAssetAsync<ProbeState>(key, ContentUnitRun.Representation, AssetOwner.Manual);

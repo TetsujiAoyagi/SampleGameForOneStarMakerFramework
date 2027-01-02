@@ -91,6 +91,12 @@ OneStarMaker の機能フォルダの中を役割で分ける時は、次の名�
 
 `OneStarMaker.Runtime` の中では、AssetManagement（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`）と BuildSystem 本体（`Runtime/BuildContent` の中核と `Editor/Build` の Selection・Materialization・Content）は互いの型を参照しない。両者が共有する型（`AssetType`、`ContentDirectoryException`、`ContentDirectoryFailureCode`）は共通契約 `Runtime/AssetBuildContracts/` だけに置く。両方を知るのは連携部分（`ContentDirectorySession`、`UnityContentDirectoryBackend`）である。共通契約の型は namespace を移動前のまま据え置いているので、`using` の有無ではこの境界を判定できない。
 
+OSM 固有の起動の構成は `Runtime/Bootstrap/ContentDirectory/` に置く。OSM の設定（`AppConfig`）から Content Directory の起動を決める型と、封じ・登録・停止の持ち主がここに入り、BuildSystem 本体・連携部分と AssetManagement の internal を使ってよい。部品と契約は [04 章 §4.2](04-app-startup.md#42-クラス構造) にある。
+
+- `Runtime/BuildContent/` は `AppConfig` と `Bootstrap` の型を参照しない。
+- `Runtime/Bootstrap/` の直下の code は、`Runtime/BuildContent/` が宣言する型の名前と、AssetManagement の封じ・登録・close・Play 停止・Editor snapshot の据え付けの口を使わず、このフォルダの型を通す。持ち主が返す session を、中身を見ずに次の関数へ渡すのはよい。
+- `PlayerContentConfiguration` と `PlayerBakedContentConfiguration` の namespace は `OneStarMaker.Runtime.BuildContent` のままなので、ここでも `using` の有無では判定できない。この向きを見る常設の検査は無い。
+
 AssetManagement と共通契約（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`、`Runtime/AssetBuildContracts`）は、計測と更新を含む OSM の他の部分を参照しない。AssetManagement は Scene の load で起きた事を internal の口（`IContentSceneLoadObserver`）に知らせるだけで、渡されなければ何もしない。`Runtime/AssetTelemetry/` は AssetManagement と計測・更新の両方を知る部分で、製品のコードでこれを参照するのは配線をする `Bootstrap` だけである。
 
 全部が同じ asmdef の中にあるので、Unity のコンパイルはこの境界の破れを止めない。上の 3 つのフォルダか `AssetTelemetry` を変えた時は `pwsh tools/unit-closure.ps1` を流す。3 フォルダの全 `.cs` を、OSM の DLL を渡さずに Unity 同梱のコンパイラでコンパイルする。一度 Unity で開いた checkout が要るので、CI では流れない。
@@ -302,6 +308,7 @@ Editor open の途中で Unity API が失敗したときの完全復元は対象
 
 | 日付 | 内容 |
 |---|---|
+| 2027-01-02 | OSM 固有の起動の構成の置き場所（`Runtime/Bootstrap/ContentDirectory/`）と、`BuildContent`・`Bootstrap` との参照の向きを追加 |
 | 2026-12-07 | 定義の asset は node の folder に置いたまま配布では `common` に入ることと、SampleGame の単位の境界の 3 段を追加（S4-4b-5 の harvest） |
 | 2026-12-04 | 単位に分けた build が軸 B から持ち主を決めることと、親の folder へ上げた asset が配布では共有にならないことを追加（S4-4b-1 の harvest） |
 | 2026-11-03 | Season Atmosphere・Cell の職種 Scene・major Event のフォルダ例、Full / Whitebox の同名、World Workspace の Role ごとに開く Scene の組を追加（S-4 program の harvest） |
