@@ -79,15 +79,77 @@ public sealed class AbortOnCancelWebSocketTests
         var receiving = Start(socket, "receive", CancellationToken.None);
         var sending = Start(socket, "send", cancellation.Token);
 
-        cancellation.Cancel();
+        // Away from the test's own context the receive ends inside Abort, as it does in the product.
+        await Task.Run(cancellation.Cancel);
 
         // The receive loop reports a WebSocketException as a faulted session and a cancellation as a disconnect.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => receiving.WaitAsync(TestTimeout));
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending.WaitAsync(TestTimeout));
         Assert.Equal(cancellation.Token, error.CancellationToken);
         Assert.Equal(1, inner.Aborts);
-        // An operation that starts on the dead socket was not stopped by that cancellation.
-        await Assert.ThrowsAsync<WebSocketException>(() => Start(socket, "receive", CancellationToken.None).WaitAsync(TestTimeout));
+    }
+
+    [Fact]
+    public async Task OneCancellationOfSeveralOperationsAbortsTheSocketOnce()
+    {
+        var inner = new PendingSocket();
+        using var cancellation = new CancellationTokenSource();
+        var socket = new AbortOnCancelWebSocket(inner);
+        var receiving = Start(socket, "receive", cancellation.Token);
+        var sending = Start(socket, "send", cancellation.Token);
+
+        cancellation.Cancel();
+
+        foreach (var operation in new[] { receiving, sending })
+        {
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation.WaitAsync(TestTimeout));
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+        }
+        Assert.Equal(1, inner.Aborts);
+    }
+
+    [Fact]
+    public async Task CancellingASendWhileAFrameIsHandledStillEndsTheSessionAsDisconnected()
+    {
+        using var handling = new TestPause();
+        using var cancellation = new CancellationTokenSource();
+        var ended = Signal();
+        var uri = AllocateUri("debugsocket");
+        await using var transport = new DebugStudioServerSessionTransport(new DebugStudioServerOptions(), false,
+            options => new DebugStudioWebSocketServer(options), TimeProvider.System, new()
+            {
+                // The send reaches the accepted socket with a token that is cancelled by then.
+                WrapSocket = socket => new ObservedSendSocket(socket, (_, _) =>
+                {
+                    cancellation.Cancel();
+                    return Task.CompletedTask;
+                }),
+            });
+        DebugSocketConnectionState? final = null;
+        transport.ConnectionStateChanged += snapshot =>
+        {
+            if (snapshot.State is not (DebugSocketConnectionState.Disconnected or DebugSocketConnectionState.Faulted)) return;
+            final = snapshot.State;
+            ended.TrySetResult();
+        };
+        transport.LogReceived += _ => handling.Hold();
+        using var unity = new ClientWebSocket();
+        var connecting = transport.ConnectAsync(new DebugSocketClientOptions { ServerUri = uri });
+        await unity.ConnectAsync(uri, CancellationToken.None).WaitAsync(TestTimeout);
+        await connecting.WaitAsync(TestTimeout);
+        await LogAsync(unity, "busy").WaitAsync(TestTimeout);
+        await handling.Entered.WaitAsync(TestTimeout);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.SendMessageAsync(
+            DebugSocketMessageType.InspectorQuery, new InspectorQueryEnvelopeV1 { TargetId = 1 },
+            cancellationToken: cancellation.Token).WaitAsync(TestTimeout));
+        // The caller may return before its raw send. The next send waits for that one and finds the socket cut.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => transport.SendMessageAsync(
+            DebugSocketMessageType.InspectorQuery, new InspectorQueryEnvelopeV1 { TargetId = 1 }).WaitAsync(TestTimeout));
+        handling.Release();
+
+        await ended.Task.WaitAsync(TestTimeout);
+        Assert.Equal(DebugSocketConnectionState.Disconnected, final);
     }
 
     [Theory]
@@ -96,7 +158,8 @@ public sealed class AbortOnCancelWebSocketTests
     public async Task ClosingSendsTheCloseFrameAndWaitsForThePeersClose(WebSocketMessageType reply)
     {
         var inner = new PendingSocket();
-        var closing = Start(new AbortOnCancelWebSocket(inner), "close", CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        var closing = Start(new AbortOnCancelWebSocket(inner), "close", cancellation.Token);
         inner.CloseFrameSent = true;
         inner.Sending.SetResult();
         Assert.False(closing.IsCompleted);
@@ -106,6 +169,7 @@ public sealed class AbortOnCancelWebSocketTests
         if (reply == WebSocketMessageType.Close) await closing.WaitAsync(TestTimeout);
         else await Assert.ThrowsAsync<WebSocketException>(() => closing.WaitAsync(TestTimeout));
         Assert.Equal(2, inner.Calls);
+        Assert.False(inner.SawCancellableToken);
     }
 
     [Fact]

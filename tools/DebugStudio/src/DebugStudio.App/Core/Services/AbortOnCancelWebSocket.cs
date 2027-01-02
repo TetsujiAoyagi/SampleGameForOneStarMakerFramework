@@ -16,7 +16,7 @@ namespace DebugStudio.App.Core.Services;
 internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
 {
     private readonly WebSocket _inner = inner;
-    private volatile bool _cut;
+    private int _cut;
     public override WebSocketCloseStatus? CloseStatus => _inner.CloseStatus;
     public override string? CloseStatusDescription => _inner.CloseStatusDescription;
     public override WebSocketState State => _inner.State;
@@ -32,6 +32,7 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
 
     // The HttpListener CloseAsync takes the two socket locks in the opposite order from Abort and Dispose, so it can
     // block against them. Sending the close frame and reading the peer's close is the same handshake without that.
+    // Unlike the original it needs the receive side to be idle, as it is where the CLI connection closes.
     public override Task CloseAsync(WebSocketCloseStatus status, string? description, CancellationToken token) =>
         RunAsync(async () =>
         {
@@ -53,7 +54,6 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
     private async Task<T> SettleAsync<T>(Func<Task<T>> operation, CancellationToken token)
     {
         var call = new Call(this);
-        var alreadyCut = _cut;
         var registration = token.UnsafeRegister(static call => ((Call)call!).Cancel(), call);
         Exception? failure = null;
         try
@@ -63,11 +63,13 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
         }
         catch (Exception ex)
         {
+            // The failure can arrive before the callback of a cancelled token has run, and Unregister would drop it.
             if (token.IsCancellationRequested) call.Cancel();
             if (call.TryEnd())
             {
-                // Cancelling one operation ends the others on the same socket. They were stopped; the peer did not fail.
-                if (_cut && !alreadyCut) throw new OperationCanceledException(CancelledMessage, ex);
+                // Cancelling one operation ends the socket for all of them, also for one that starts later, such as the
+                // next receive of a loop that was busy. They were stopped; the peer did not fail.
+                if (Volatile.Read(ref _cut) != 0) throw new OperationCanceledException(CancelledMessage, ex);
                 throw;
             }
             failure = ex;
@@ -89,7 +91,7 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
         internal void Cancel()
         {
             if (!TryEnd()) return;
-            owner._cut = true;
+            if (Interlocked.Exchange(ref owner._cut, 1) != 0) return;
             try { owner._inner.Abort(); }
             catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
         }
