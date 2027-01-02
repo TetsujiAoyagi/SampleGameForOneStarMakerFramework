@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `B`（差し戻し。動作確認で期待と違う観測が 2 つ在った。§6 の「動作確認」。計画は revision 3 で凍結済み）
+- status: `C`（差し戻し 1 巡目の修正は完了。次は発見 C と独立レビュー。計画は revision 3 で凍結済み）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
-- implementation head commit: `61dfbb5386ebc102bd94888ee99ad2f074dcf23a`
+- implementation head commit: `c1a33a5906ef36acf7ed485f28f12dd5e841166c`（製品の code は `61dfbb5386ebc102bd94888ee99ad2f074dcf23a` と同じ。差は実機の driver 2 file と本書だけ）
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 3（`93e4e33cbe4729ab7df5f4f221665833b3e5a819`）。根拠: 主担当の会話で、外部レビュー 2 巡目の対応を頼んだ上で「これ終わったら全部含めて凍結しよか」。フォルダ整理の割り当て（[整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) §3 の revision 3）を含む
 - risk: `high`（起動の順、失敗の後始末、Play の停止時の登録の解除に触れる）
 - owner: root（依頼者）
@@ -18,11 +18,12 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B への差し戻し（実装の担当）。§6 の「動作確認」の差 2 つ（E2E4 が Play の入口で拒まれた。実 Player の driver が `BuildPlayable` の後で止まり、残り 6 case が未実施）の原因を確かめ、直す所（code・driver・検証経路）を決めて直す。凍結した条件や受け入れ条件を変えないと直らないなら Phase A へ返す。
-  - 読む範囲: §0〜§6。
-  - 必要な権限: Unity の EditMode の test。実 Editor と実 Player は、承認された 1 回ずつを今回の動作確認で使った。取り直しの範囲と承認の要否は、進行役が `flow.md` の規則で決める。
-  - 停止規則: 差し戻しは上限 4 巡。この往復を 1 巡目に数える。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: 発見 C と独立レビュー。implementation head を別々の担当が読む。差し戻し 1 巡目の修正（`61dfbb53` からの tools の差分）も対象に含める。
+  - その後: 実機の取り直し。§6 の「差し戻し 1 巡目」の引数で、進行役が別の実行担当に頼む。レビューが収束してから流す。
+  - 読む範囲: 発見 C は §0〜§6。独立レビューには、`phase-c-prime.md` の前半の入力だけを渡す。
+  - 必要な権限: レビューに Unity は要らない。実機の取り直しは 2027-01-02 に owner が承認済み: 直した driver で、実 Editor をもう 1 回（上限 60 分）、実 Player をもう 1 回（上限 50 分）。window が開くので、始める前に時間帯だけ伝える。
+  - 停止規則: 差し戻しは上限 4 巡で、今回が 1 巡目。実機が上限に達したら止めて報告し、自分で延ばさない。
+  - 引き渡さないもの: 独立レビューの担当に、発見 C の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -322,3 +323,50 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 - 検証経路の期待と違う観測と、B への差し戻し: 上の 2 つ（E2E4、実 Player の driver の停止）。原因は調べておらず、流し直しも `-Only` での続きの実行もしていない。
 - `未実施`: E3（Title の開始と Result の要求）と、実 Player の 6 case（CopyUnitPlayer、Publish、LaunchPlayableUnitsCloseDuringPrefetch、LaunchPlayable、BuildSmoke、LaunchSmoke）。理由は上の 2 つ。担当は差し戻しの後の動作確認。
 - 原記録の保存先・状態: 実行した PC にそのまま残した。未昇格。所在は進行役へ渡した。
+
+### 差し戻し 1 巡目
+
+原因はどちらも driver に在り、製品の code は変えていない。凍結した受け入れ条件と §5 の期待も変えていない。
+
+| 差 | 原因 | 直した事 |
+|---|---|---|
+| E2E4 が `SharedBuildNotInstalled` で拒まれた | 経路 Built + local edits は、2026-12-31 の変更（35 章「共有ビルドの供給と利用目的」）から、利用目的が `spring-full` で pin が無ければ共有ビルド `all-full` を選ぶ。driver は `spring-full` だけを公開していた。製品は仕様どおりに拒んだ | `s44b8` の E2E4 だけ、E1 が公開した revision と索引の digest を `spring-full` の pin に置く。pin が在れば供給は同名になる。E1 と E5E6 は今までどおり pin なし |
+| 実 Player の driver が `BuildPlayable` の後で止まった | build の後に Project Auditor が project を compile し直して `CS8773` を出し、step が `failed` になる（Harness README の「読み違えやすい結果」）。driver は `passed` しか受けなかった。2026-12-26 の run が通ったのは、build の間だけ利用者の設定で監査を切っていたため | `s45b` の `BuildPlayable` と `BuildSmoke` だけ、下の条件を全て満たす時に次へ進み、`driver.jsonl` に `step=post-build-audit-only` を残す。step の記録と runner の成功契約は変えない |
+
+- 進む条件: step の失敗の理由が compile error の検出の 1 行だけで `exitCode` が 1、Unity の `exitCode` が 0、XML が total 1 で名前の合う 1 件が Passed、`unity.log` の `Build Finished` が 1 回だけで Success、compile error が全て `CS8773` で全てその行より後、終了が確認済みで基盤の失敗が無い。1 つでも外れれば今までどおり止まる。
+- 採らなかった案:
+  - `all-full` を単位で公開し、利用目的は `spring-full` のままにする: 単位に分けた共有ビルドは別名では使えず、`SharedBuildDivided` で拒まれる。
+  - 利用目的も `all-full` にする: 供給は同名になるが、`all-full` を単位で実際に build した記録が無く、確かめる事が増える。
+- pin を使う事で変わる観測: 取得と base の候補の由来が head でなく pin になる。base の revision、上書き、起動の順は変わらない見込みで、§5 の E2E4 の期待はそのまま読む。pin なしの利用者が `all-full` で Play する経路は、この run では通らない。
+- 残りの case の点検: Scene の名前、log の文言、probe、固定 patch の適用、公開の結果の欄、先読みの test と取得元の server の入出力を今の code と突き合わせた。ほかに古い前提は見つからなかった。読んで確かめただけで、E3 と実 Player の残りの 6 case は今の head でまだ動かしていない。
+- 確かめた事（Unity は使っていない）:
+  - 新しい判定に残っている原記録を通した。進むべき 4 件（今回と過去の `CS8773` だけの 2 件はどちらも終了 stall で止めた run、監査なしで `passed` の 2 件）は進み、test が失敗した過去の 1 件は止まった。
+  - 今回の記録を変えた入力は全て止まった: `CS8773` が build より前、別の compile error の混入、`Build Finished` が無い・失敗・2 回、log が無い、失敗の理由が増えた、XML が Failed、Unity の `exitCode` が 1、終了が未確認、起動の case。
+  - pin の関数に今回の E1 の head を渡し、digest が索引の file の sha256 と一致した。head が無い時、単位でない時、別の宣言の時は止まった。
+  - 一時の repo での `-DryRun` は、2 つの driver とも選んだ case が全て通った。`-DryRun` は pin を書かず、build の判定も通らない。
+  - `ScenarioDriver.Tests.ps1` は 24 件中 24 件が成功。`contract-audit` は違反なし。`docs-audit` も違反なしで、警告 9 件は前と同じ。
+- 次の実機の run（PowerShell 7 の中で、repo の root から流す。checkout は前回の 2 つを使う。driver が対象 head へ切り替える）:
+
+```powershell
+./tools/s44b8-samplegame-overlay-play.ps1 -RunId c1e2 -Head c1a33a5906ef36acf7ed485f28f12dd5e841166c
+./tools/s45b-player-readiness.ps1 -RunId c1p2 -Commit c1a33a5906ef36acf7ed485f28f12dd5e841166c -Only BuildPlayable,CopyUnitPlayer,Publish,LaunchPlayableUnitsCloseDuringPrefetch,LaunchPlayable,BuildSmoke,LaunchSmoke
+```
+
+| run | case | 所要の見込み | 根拠 |
+|---|---|---|---|
+| 実 Editor | 全て（Prepare、E1、E5E6、E2E4、Cleanup） | 12〜20 分（上限 60 分） | 前回は 8 分 10 秒で、うち E2E4 は拒否までの約 2 分。上書きの build、Title、季節、Result、停止の分を足した。この分は実測が無い |
+| 実 Player | §5 の 7 case | 30〜45 分（上限 50 分） | 監査なしの 2026-12-26 の記録では、7 case の合計が約 18 分。build 2 回に監査の約 6 分ずつと、終了 stall の確認と停止を足した。前回の `BuildPlayable` は約 20 分だったが、初めての build なので次は短くなる見込み |
+
+  実 Player は、終了 stall を見つけて止めるのが遅れると上限に近づく。XML の完成を見張り、Harness README の規則で止める。
+- 前回の観測の扱いの案（決めるのは判断担当）:
+
+| 観測 | 案 | 理由 |
+|---|---|---|
+| `BuildContentDirectoryIntegrationTests` | 取り直さない | 製品の code と test が同じで、変えた driver はこの test の入力でない |
+| E5E6 | 前回の観測を使える | 製品の code と、この case の操作・設定が同じ。次の run にも含まれる（約 2 分）が、そのために増やす実行は無い |
+| E1 | 取り直す | 観測自体は使えるが、E2E4 が同じ run の公開を base にする |
+| E2E4 | 取り直す | Play に入っていない |
+| BuildPlayable | 取り直す | 後の case が同じ run の Player の写しを使う。前回は case が失敗で終わったので、止めた run を証拠に使う条件も満たさない |
+| 実 Player の残り 6 case | 初めて流す | 未実施 |
+
+- 担当: Claude（Anthropic）。
