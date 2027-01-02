@@ -14,7 +14,6 @@ internal sealed class AppStartup(AppShutdown shutdown)
     private bool _transferred;
 
     internal bool CancellationRequested { get; private set; }
-    internal bool Recovering => _recovery != null;
 
     internal void Attach(MainWindow window) => _window = window;
 

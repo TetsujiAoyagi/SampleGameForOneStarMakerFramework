@@ -1,0 +1,453 @@
+{
+  "Active": "logviewer",
+  "Windows": [
+    {
+      "Id": "commands",
+      "Kind": "LayoutAnchorable",
+      "IsSelected": false,
+      "IsFloating": false,
+      "Hidden": false,
+      "AutoHidden": false,
+      "Floating": null,
+      "Containers": [
+        {
+          "Type": "LayoutAnchorablePane",
+          "Dimensions": [
+            "*",
+            "250"
+          ],
+          "Children": [
+            [
+              "telemetry"
+            ],
+            [
+              "commands"
+            ]
+          ],
+          "Selected": "telemetry"
+        },
+        {
+          "Type": "LayoutAnchorablePaneGroup",
+          "Dimensions": [
+            "*",
+            "250",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "telemetry",
+              "commands"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Vertical"
+          ],
+          "Children": [
+            [
+              "logviewer"
+            ],
+            [
+              "telemetry",
+              "commands"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ],
+            [
+              "logviewer",
+              "telemetry",
+              "commands"
+            ],
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        }
+      ],
+      "PreviousContainer": null,
+      "PreviousContainerIndex": -1
+    },
+    {
+      "Id": "hierarchy",
+      "Kind": "LayoutAnchorable",
+      "IsSelected": false,
+      "IsFloating": false,
+      "Hidden": false,
+      "AutoHidden": false,
+      "Floating": null,
+      "Containers": [
+        {
+          "Type": "LayoutAnchorablePane",
+          "Dimensions": [
+            "360",
+            "*"
+          ],
+          "Children": [
+            [
+              "session"
+            ],
+            [
+              "hierarchy"
+            ]
+          ],
+          "Selected": "session"
+        },
+        {
+          "Type": "LayoutAnchorablePaneGroup",
+          "Dimensions": [
+            "360",
+            "*",
+            "Vertical"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ],
+            [
+              "logviewer",
+              "telemetry",
+              "commands"
+            ],
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        }
+      ],
+      "PreviousContainer": null,
+      "PreviousContainerIndex": -1
+    },
+    {
+      "Id": "inspector",
+      "Kind": "LayoutAnchorable",
+      "IsSelected": true,
+      "IsFloating": false,
+      "Hidden": false,
+      "AutoHidden": false,
+      "Floating": null,
+      "Containers": [
+        {
+          "Type": "LayoutAnchorablePane",
+          "Dimensions": [
+            "*",
+            "*"
+          ],
+          "Children": [
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": "inspector"
+        },
+        {
+          "Type": "LayoutAnchorablePaneGroup",
+          "Dimensions": [
+            "360",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ],
+            [
+              "logviewer",
+              "telemetry",
+              "commands"
+            ],
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        }
+      ],
+      "PreviousContainer": null,
+      "PreviousContainerIndex": -1
+    },
+    {
+      "Id": "logviewer",
+      "Kind": "LayoutDocument",
+      "IsSelected": true,
+      "IsFloating": false,
+      "Hidden": false,
+      "AutoHidden": false,
+      "Floating": null,
+      "Containers": [
+        {
+          "Type": "LayoutDocumentPane",
+          "Dimensions": [
+            "*",
+            "*"
+          ],
+          "Children": [
+            [
+              "logviewer"
+            ]
+          ],
+          "Selected": "logviewer"
+        },
+        {
+          "Type": "LayoutDocumentPaneGroup",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "logviewer"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Vertical"
+          ],
+          "Children": [
+            [
+              "logviewer"
+            ],
+            [
+              "telemetry",
+              "commands"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ],
+            [
+              "logviewer",
+              "telemetry",
+              "commands"
+            ],
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        }
+      ],
+      "PreviousContainer": null,
+      "PreviousContainerIndex": -1
+    },
+    {
+      "Id": "session",
+      "Kind": "LayoutAnchorable",
+      "IsSelected": true,
+      "IsFloating": false,
+      "Hidden": false,
+      "AutoHidden": false,
+      "Floating": null,
+      "Containers": [
+        {
+          "Type": "LayoutAnchorablePane",
+          "Dimensions": [
+            "360",
+            "*"
+          ],
+          "Children": [
+            [
+              "session"
+            ],
+            [
+              "hierarchy"
+            ]
+          ],
+          "Selected": "session"
+        },
+        {
+          "Type": "LayoutAnchorablePaneGroup",
+          "Dimensions": [
+            "360",
+            "*",
+            "Vertical"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ],
+            [
+              "logviewer",
+              "telemetry",
+              "commands"
+            ],
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        }
+      ],
+      "PreviousContainer": null,
+      "PreviousContainerIndex": -1
+    },
+    {
+      "Id": "telemetry",
+      "Kind": "LayoutAnchorable",
+      "IsSelected": true,
+      "IsFloating": false,
+      "Hidden": false,
+      "AutoHidden": false,
+      "Floating": null,
+      "Containers": [
+        {
+          "Type": "LayoutAnchorablePane",
+          "Dimensions": [
+            "*",
+            "250"
+          ],
+          "Children": [
+            [
+              "telemetry"
+            ],
+            [
+              "commands"
+            ]
+          ],
+          "Selected": "telemetry"
+        },
+        {
+          "Type": "LayoutAnchorablePaneGroup",
+          "Dimensions": [
+            "*",
+            "250",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "telemetry",
+              "commands"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Vertical"
+          ],
+          "Children": [
+            [
+              "logviewer"
+            ],
+            [
+              "telemetry",
+              "commands"
+            ]
+          ],
+          "Selected": null
+        },
+        {
+          "Type": "LayoutPanel",
+          "Dimensions": [
+            "*",
+            "*",
+            "Horizontal"
+          ],
+          "Children": [
+            [
+              "session",
+              "hierarchy"
+            ],
+            [
+              "logviewer",
+              "telemetry",
+              "commands"
+            ],
+            [
+              "inspector"
+            ]
+          ],
+          "Selected": null
+        }
+      ],
+      "PreviousContainer": null,
+      "PreviousContainerIndex": -1
+    }
+  ]
+}

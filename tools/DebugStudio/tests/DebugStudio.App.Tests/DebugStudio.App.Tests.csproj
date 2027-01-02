@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="ShellDefaultLayout.json" LogicalName="ShellDefaultLayout.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\DebugStudio.App\DebugStudio.App.csproj" />
     <ProjectReference Include="..\..\src\DebugStudio.Export\DebugStudio.Export.csproj" />
     <ProjectReference Include="..\..\src\DebugStudio.Server\DebugStudio.Server\DebugStudio.Server.csproj" />

@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:log="clr-namespace:DebugStudio.App.Features.LogViewer;assembly=DebugStudio.App">
+    <DataTemplate DataType="{x:Type log:LogViewerViewModel}">
+        <log:LogViewerView />
+    </DataTemplate>
+    <system:String x:Key="NestedTitle">A</system:String>
+</ResourceDictionary>

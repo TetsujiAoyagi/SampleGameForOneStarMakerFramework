@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
+using System.Windows.Markup;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Features.Shell;
 using DebugStudio.Wpf.Foundation.Docking;
@@ -15,7 +16,7 @@ internal sealed class ToolWindowComposition
 {
     private readonly List<Action> _release = new();
     private readonly Dictionary<Uri, ResourceDictionary> _dictionaries = new();
-    private readonly HashSet<object> _keys = new();
+    private readonly Dictionary<object, object> _keyOwners = new();
 
     internal IEnumerable<ResourceDictionary> Dictionaries => _dictionaries.Values;
 
@@ -57,8 +58,7 @@ internal sealed class ToolWindowComposition
         if (!_dictionaries.TryGetValue(source, out var dictionary))
         {
             dictionary = new ResourceDictionary { Source = source };
-            foreach (var key in Keys(dictionary))
-                if (!_keys.Add(key)) throw new InvalidOperationException($"Conflicting template resource key: {key}");
+            ClaimKeys(dictionary);
             _dictionaries.Add(source, dictionary);
         }
 
@@ -66,8 +66,21 @@ internal sealed class ToolWindowComposition
             throw new InvalidOperationException($"Missing template for {viewModel.GetType().FullName} in {source}.");
     }
 
-    private static IEnumerable<object> Keys(ResourceDictionary dictionary) =>
-        dictionary.Keys.Cast<object>().Concat(dictionary.MergedDictionaries.SelectMany(Keys)).Distinct();
+    /// <summary>Each key belongs to one dictionary. Merge order must never decide between two of them.</summary>
+    private void ClaimKeys(ResourceDictionary dictionary)
+    {
+        var owner = IdentityOf(dictionary);
+        foreach (var key in dictionary.Keys)
+            if (!_keyOwners.TryAdd(key, owner) && !_keyOwners[key].Equals(owner))
+                throw new InvalidOperationException($"Conflicting template resource key: {key}");
+        foreach (var merged in dictionary.MergedDictionaries) ClaimKeys(merged);
+    }
+
+    // WPF loads a new instance for every merge of the same file, so the instance cannot tell reuse from a conflict.
+    // A nested source is relative to the file that merges it. WPF resource paths ignore case.
+    private static object IdentityOf(ResourceDictionary dictionary) => dictionary.Source is { } source
+        ? new Uri(((IUriContext)dictionary).BaseUri ?? new Uri("pack://application:,,,/"), source).AbsoluteUri.ToUpperInvariant()
+        : dictionary;
 
     private static void Validate(IReadOnlyList<ToolWindowRegistration> registrations)
     {

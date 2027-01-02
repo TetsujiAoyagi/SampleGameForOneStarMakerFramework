@@ -71,6 +71,9 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     private bool _releasing;
     internal int SessionReleases => _sessionRelease.Count;
     internal int SharedReleases => _lastRelease.Count;
+    internal bool ReleasesEnded => _sessionRelease.Ended.Task.IsCompleted && _lastRelease.Ended.Task.IsCompleted;
+    /// <summary>The read loop of every writer that the product created. It ends once the writer has closed its file.</summary>
+    internal readonly List<Task> WriterLoops = new();
     internal Task SessionReleaseStarted => _sessionRelease.Started.Task;
     internal void ReleaseHeldCleanup()
     {
@@ -116,7 +119,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         Func<IReadOnlyList<ToolWindowRegistration>, IReadOnlyList<ToolWindowRegistration>>? registrations = null,
         Action<MainWindow>? windowConstructed = null,
         Action? resetSubscribed = null, Func<MainWindow, Task>? beforeShow = null,
-        Action? showReturned = null, Action<AvalonDock.DockingManager>? dockingInitializing = null, Action<DebugStudio.Export.Writers.RollingLogFileWriter>? logWriterCreated = null)
+        Action? showReturned = null, Action<AvalonDock.DockingManager>? dockingInitializing = null,
+        Action? logWriterCreated = null, Action? telemetryWriterCreated = null)
     {
         return new AppCompositionRoot.Inputs
         {
@@ -158,10 +162,16 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             RequestSendEnded = sendEnded,
             LogWriterCreated = writer =>
             {
+                WriterLoops.Add((Task)Member(writer, "_readerTask")!);
                 writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("log"); };
-                logWriterCreated?.Invoke(writer);
+                logWriterCreated?.Invoke();
             },
-            TelemetryWriterCreated = writer => writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("telemetry"); },
+            TelemetryWriterCreated = writer =>
+            {
+                WriterLoops.Add((Task)Member(writer, "_readerTask")!);
+                writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("telemetry"); };
+                telemetryWriterCreated?.Invoke();
+            },
         };
     }
 
@@ -304,6 +314,20 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
 
         // A forced close keeps the STA inside OnClosed, so nothing can be queued to it.
         Task SettleAsync() => EnteredClosed.Task.IsCompleted ? Task.CompletedTask : PumpAsync();
+    }
+
+    /// <summary>
+    /// With HoldReleases. The startup owner and App.OnExit wait for this one task, so it must not end before either release.
+    /// Leaves the last release held.
+    /// </summary>
+    internal async Task AssertRecoveryWaitsForReleasesAsync()
+    {
+        var recovery = (Task)Member(_window!.Shutdown, "_completion")!;
+        await _sessionRelease.Started.Task.WaitAsync(DebugStudioStaHost.Limit);
+        Assert.False(recovery.IsCompleted);
+        _sessionRelease.Pause.Release();
+        await _lastRelease.Started.Task.WaitAsync(DebugStudioStaHost.Limit);
+        Assert.False(recovery.IsCompleted);
     }
 
     internal void AssertReleasedBeforeClosed()

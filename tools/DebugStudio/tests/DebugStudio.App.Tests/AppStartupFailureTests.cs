@@ -33,24 +33,26 @@ public sealed class AppStartupFailureTests
     private static async Task RunChildAsync(string output, bool externalShutdown, bool closeDuringShow)
     {
         var inputs = new TaskCompletionSource<AppCompositionRoot.Inputs>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var exitWaiting = Signal();
+        var onExitWaiting = Signal();
         var readyToShow = Signal();
         var admitted = Signal();
         using var showGate = new TestPause();
+        // Only for the external shutdown: the log is accepted, but not yet handed to its writer.
+        using var delivery = new TestPause();
         var showReturned = false;
         var sta = new DebugStudioStaHost(true, () => new App
         {
             SkipAutomaticWindow = false,
             StartupArguments = ["--listen"],
             StartupInputs = inputs.Task.GetAwaiter().GetResult(),
-            StartupExitWaiting = () =>
-            {
-                File.WriteAllText(Path.Combine(output, "on-exit.txt"), "OnExit joined startup recovery.");
-                exitWaiting.TrySetResult();
-            },
+            StartupExitWaiting = () => OnExitWaitContext.Install(() => onExitWaiting.TrySetResult()),
         });
         await using var harness = new DebugStudioWindowHarness(sta, output) { HoldReleases = true };
         File.WriteAllBytes(Path.Combine(output, "layout.xml"), OriginalLayout);
+        // The STA itself records what had ended when Run returned. Another thread could look too late.
+        sta.RunReturned = () => File.WriteAllText(Path.Combine(output, "run-returned.txt"),
+            RunReturned(harness.WritersDrained.Task.IsCompleted, harness.WriterLoops.Count(loop => loop.IsCompleted),
+                harness.ReleasesEnded, harness.Saved("logs", "message")));
 
         inputs.SetResult(harness.Inputs(new()
         {
@@ -60,8 +62,9 @@ public sealed class AppStartupFailureTests
                 if (Id(payload) != Accepted) return;
                 File.WriteAllText(Path.Combine(output, "admission.txt"), "log " + Accepted);
                 admitted.TrySetResult();
+                if (externalShutdown) delivery.Hold();
             },
-        }, beforeShow: async _ =>
+        }, new ShutdownTestClock(), beforeShow: async _ =>
         {
             readyToShow.TrySetResult();
             await showGate.HoldAsync();
@@ -81,6 +84,19 @@ public sealed class AppStartupFailureTests
             await admitted.Task.WaitAsync(Limit);
 
             showGate.Release();
+            if (externalShutdown)
+            {
+                await harness.Cutoff.Task.WaitAsync(Limit);
+                await harness.ShutdownApplicationAsync();
+                await Task.WhenAny(onExitWaiting.Task, sta.Ending).WaitAsync(Limit);
+                Assert.True(onExitWaiting.Task.IsCompleted, "The application exited without waiting for startup recovery.");
+                // OnExit blocks the STA while the accepted log is still unwritten.
+                Assert.False(sta.Ended);
+                Assert.False(harness.WritersDrained.Task.IsCompleted);
+                Assert.Empty(harness.Saved("logs", "message"));
+                File.WriteAllText(Path.Combine(output, "on-exit.txt"), "OnExit waited while the accepted log was unwritten.");
+                delivery.Release();
+            }
             await harness.SessionReleaseStarted.WaitAsync(Limit);
             await harness.CommunicationStoppedAsync();
             Assert.True(harness.Cutoff.Task.IsCompleted);
@@ -88,22 +104,19 @@ public sealed class AppStartupFailureTests
             Assert.Equal(closeDuringShow, showReturned);
             Assert.False(sta.Ended);
 
-            if (externalShutdown)
-            {
-                await harness.ShutdownApplicationAsync();
-                await exitWaiting.Task.WaitAsync(Limit);
-                Assert.False(sta.Ended);
-            }
-            else
+            if (!externalShutdown)
             {
                 await sta.QueueAsync(_ =>
                     File.WriteAllText(Path.Combine(output, "dispatcher-during-recovery.txt"), "Dispatcher ran while recovery was held."));
                 Assert.False(sta.Ended);
             }
+            await harness.AssertRecoveryWaitsForReleasesAsync();
+            Assert.False(sta.Ended);
         }
         finally
         {
             showGate.Release();
+            delivery.Release();
             harness.ReleaseHeldCleanup();
         }
 
@@ -123,6 +136,8 @@ public sealed class AppStartupFailureTests
         Assert.Equal(OriginalLayout, File.ReadAllBytes(Path.Combine(output, "layout.xml")));
         Assert.Equal("log " + Accepted, File.ReadAllText(Path.Combine(output, "admission.txt")));
         AssertSavedExactly(output, ["log " + Accepted]);
+        Assert.Equal(RunReturned(writersDrained: true, endedWriters: 2, releasesEnded: true, [Accepted]),
+            File.ReadAllText(Path.Combine(output, "run-returned.txt")));
         var diagnostic = Path.Combine(output, "startup-error.log");
         if (closeDuringShow) Assert.False(File.Exists(diagnostic));
         else Assert.Contains(Failure, File.ReadAllText(diagnostic), StringComparison.Ordinal);
@@ -132,4 +147,7 @@ public sealed class AppStartupFailureTests
         Assert.True(File.Exists(Path.Combine(output, externalShutdown
             ? "on-exit.txt" : "dispatcher-during-recovery.txt")));
     }
+
+    private static string RunReturned(bool writersDrained, int endedWriters, bool releasesEnded, string[] savedLogs) =>
+        $"WritersDrained={writersDrained}; EndedWriters={endedWriters}; ReleasesEnded={releasesEnded}; Logs={string.Join(", ", savedLogs)}";
 }

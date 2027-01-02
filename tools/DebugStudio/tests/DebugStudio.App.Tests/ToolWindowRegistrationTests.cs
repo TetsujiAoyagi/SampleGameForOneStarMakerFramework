@@ -8,7 +8,6 @@ using DebugStudio.App.Core.Composition;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.App.Features.Shell;
-using DebugStudio.Export.Writers;
 using DebugStudio.Wpf.Foundation.Docking;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;
 
@@ -43,6 +42,8 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
                 return [.. all, Observe(extra, () => releases++)];
             }));
 
+        // The base was captured after the display settled, too.
+        await production.PumpAsync();
         ResourceDictionary? productionTemplates = null;
         await production.OnWindowAsync(window =>
         {
@@ -55,9 +56,9 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
                 shell.Inventory.Select(item => item.Definition.DefaultGroupKey));
             Assert.Equal(new[] { 0, 0, 1, 0, 0, 1 }, shell.Inventory.Select(item => item.Definition.DefaultOrder));
             Assert.All(shell.Inventory, item => { Assert.False(item.Definition.CanClose); Assert.False(item.Definition.CanHide); });
-            Assert.IsType<LayoutDocument>(Content(window, "logviewer"));
-            Assert.Same(Content(window, "session").Parent, Content(window, "hierarchy").Parent);
-            Assert.Same(Content(window, "telemetry").Parent, Content(window, "commands").Parent);
+            var layout = ShellLayoutObservation.Capture(window.Docking.Layout);
+            File.WriteAllText(Path.Combine(production.DirectoryPath, "default-layout.json"), layout);
+            Assert.Equal(BaseDefaultLayout(), layout, ignoreLineEndingDifferences: true);
             AppResourceAssertions.Verify(Application.Current.Resources, window.Resources, shell.Inventory);
             Assert.IsType<DebugStudioServerSessionTransport>(Member(production.Session, "_serverTransport"));
             productionTemplates = window.Resources.MergedDictionaries[1];
@@ -137,6 +138,7 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
     [InlineData("factory", 1)]
     [InlineData("dictionary", 2)]
     [InlineData("collision", 2)]
+    [InlineData("nested collision", 2)]
     [InlineData("reset", 2)]
     [InlineData("window", 6)]
     public async Task FailedCompositionReleasesAcquiredResourcesWithoutPublishingTheWindow(string fault, int count)
@@ -164,43 +166,95 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
                     {
                         Templates = new Uri("/DebugStudio.App.Tests;component/ConflictingTemplates.xaml", UriKind.Relative),
                     },
+                    "nested collision" => observed with { Templates = NestedTemplates("Conflicting") },
                     _ => observed,
                 };
             }).ToArray(), resetSubscribed: () => { if (fault == "reset") throw failure; },
             windowConstructed: _ => { if (fault == "window") throw failure; })));
         Assert.NotNull(exception);
-        if (fault == "collision") Assert.Contains("Conflicting template resource key", exception.Message, StringComparison.Ordinal);
+        if (fault.EndsWith("collision", StringComparison.Ordinal))
+            Assert.Contains("Conflicting template resource key", exception.Message, StringComparison.Ordinal);
         else if (fault != "dictionary") Assert.Same(failure, exception);
         Assert.Equal(new[] { "session", "logviewer", "hierarchy", "inspector", "telemetry", "commands" }
             .Take(count).Reverse(), released);
-        Assert.True(harness.WritersDrained.Task.IsCompleted);
+        // The writers come after the displays, so only the last fault has them to release.
+        Assert.Equal(fault == "window" ? 2 : 0, harness.WriterLoops.Count);
+        Assert.All(harness.WriterLoops, loop => Assert.True(loop.IsCompletedSuccessfully));
+        Assert.Equal(1, harness.WriterCompletions);
+        Assert.Equal(1, harness.SessionReleases);
+        Assert.Equal(1, harness.SharedReleases);
+        Assert.True(harness.ReleasesEnded);
         Assert.Equal(0, harness.LayoutSaves);
         Assert.Equal(original, File.ReadAllBytes(layoutPath));
     }
 
-    [Fact]
-    public async Task PersistenceInitializationFailureReleasesOnlyTheFailedWriter()
+    [Theory]
+    [InlineData("log", "telemetry")]
+    [InlineData("telemetry", "log")]
+    public async Task PersistenceInitializationFailureReleasesOnlyTheFailedWriter(string failed, string unaffected)
     {
         await using var harness = new DebugStudioWindowHarness(fixture.Host);
-        RollingLogFileWriter? failedWriter = null;
         var errors = new List<string>();
+        Action Creating(string kind) => () =>
+        {
+            if (kind == failed) throw new InvalidOperationException("injected writer acquisition failure");
+        };
         await harness.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
-            onError: errors.Add, logWriterCreated: writer =>
-            {
-                failedWriter = writer;
-                throw new InvalidOperationException("injected writer acquisition failure");
-            }));
+            onError: errors.Add, logWriterCreated: Creating("log"), telemetryWriterCreated: Creating("telemetry")));
         Assert.Contains("injected writer acquisition failure", Assert.Single(errors), StringComparison.Ordinal);
-        Assert.True(((Task)Member(failedWriter!, "_readerTask")!).IsCompletedSuccessfully);
-        Assert.Equal(new[] { "telemetry" }, harness.SaveSubscriptions());
+        // The product creates the log writer first.
+        Assert.Equal(new[] { failed == "log", failed == "telemetry" },
+            harness.WriterLoops.Select(loop => loop.IsCompletedSuccessfully));
+        Assert.Equal(new[] { unaffected }, harness.SaveSubscriptions());
         using var unity = await harness.AttachAsync(manual: true);
-        await TelemetryAsync(unity, "unaffected");
-        await harness.WaitForFileAsync("telemetry", "unaffected");
+        await SendRecordAsync(unity, unaffected, "unaffected");
+        await harness.WaitForFileAsync(unaffected == "log" ? "logs" : "telemetry", "unaffected");
         await harness.CloseAsync();
         await harness.Closed.WaitAsync(DebugStudioStaHost.Limit);
         harness.AssertReleasedBeforeClosed();
-        Assert.Equal(new[] { "unaffected" }, harness.Saved("telemetry", "name"));
-        Assert.Empty(harness.Saved("logs", "message"));
+        AssertSavedExactly(harness.DirectoryPath, [unaffected + " unaffected"]);
+    }
+
+    [Fact]
+    public async Task OneDictionaryReachedThroughSeveralPathsIsNotAConflict()
+    {
+        await using var harness = new DebugStudioWindowHarness(fixture.Host);
+        await harness.OpenAsync(false, host => host.Inputs(new(), registrations: all =>
+        [
+            .. all.Select(item => item.Definition.Id == "logviewer" ? item with { Templates = NestedTemplates("Reused") } : item),
+            Additional(all, "same-registration", order: 1) with { Templates = NestedTemplates("Reused") },
+            Additional(all, "other-registration", order: 2) with { Templates = NestedTemplates("ThroughA") },
+        ]));
+        await harness.OnWindowAsync(window =>
+        {
+            Assert.Equal("A", window.FindResource("NestedTitle"));
+            Assert.Equal(8, ((MainWindowViewModel)window.DataContext).Shell.Inventory.Count);
+            Content(window, "other-registration").IsActive = true;
+        });
+        await harness.PumpAsync();
+        await harness.OnWindowAsync(window => Assert.Contains(Descendants<LogViewerView>(window),
+            view => ReferenceEquals(view.DataContext, Content(window, "other-registration").Content)));
+    }
+
+    [Fact]
+    public async Task EachConnectionResetsEveryRegisteredDisplayOnce()
+    {
+        await using var harness = new DebugStudioWindowHarness(fixture.Host);
+        var resets = new List<string>();
+        await harness.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
+            registrations: all => all.Select(item => item with
+            {
+                Create = () =>
+                {
+                    var display = item.Create();
+                    return display.Reset is not { } reset ? display
+                        : display with { Reset = () => { resets.Add(item.Definition.Id); reset(); } };
+                },
+            }).ToArray()));
+        Assert.Empty(resets);
+        using var unity = await harness.AttachAsync(manual: true);
+        // The Session panel registers no reset. It subscribes by itself.
+        Assert.Equal(new[] { "logviewer", "hierarchy", "inspector", "telemetry", "commands" }, resets);
     }
 
     [Theory]
@@ -247,6 +301,17 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
                 ReferenceEquals(button.Command, harness.ViewModel.Session.DisconnectCommand));
         });
     }
+
+    /// <summary>The default layout of the DS-R4 stage 2 base commit, captured from it with the same observation.</summary>
+    private static string BaseDefaultLayout()
+    {
+        using var reader = new StreamReader(typeof(ToolWindowRegistrationTests).Assembly
+            .GetManifestResourceStream("ShellDefaultLayout.json")!);
+        return reader.ReadToEnd();
+    }
+
+    private static Uri NestedTemplates(string name) =>
+        new($"/DebugStudio.App.Tests;component/NestedTemplates/{name}.xaml", UriKind.Relative);
 
     // XAML line breaks between Run elements are spaces of their own, so compare the words and not their spacing.
     private static string Shown(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

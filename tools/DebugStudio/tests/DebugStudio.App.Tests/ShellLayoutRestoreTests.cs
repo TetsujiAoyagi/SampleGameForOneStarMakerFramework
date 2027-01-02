@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Xml.Linq;
 using AvalonDock.Layout;
 using DebugStudio.App.Features.Shell;
@@ -214,6 +215,66 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
 
         Task OpenSevenAsync(DebugStudioWindowHarness harness) => harness.OpenAsync(false, host => host.Inputs(new(),
             registrations: all => [.. all, Additional(all, placement: placement)]));
+    }
+
+    // The comparisons above rest on the observation, so a window that returns to another pane must change it.
+    [Theory]
+    [InlineData("exchanged pane IDs")]
+    [InlineData("auto-hidden group")]
+    [InlineData("missing pane")]
+    public async Task ObservationTellsWhichPaneAWindowReturnsTo(string change)
+    {
+        var window = change == "auto-hidden group" ? "session" : "hierarchy";
+        var document = XDocument.Parse(await SaveSixAsync(shown =>
+        {
+            // With both windows away the left pane is empty. Otherwise Session stays in it.
+            ((LayoutAnchorable)Content(shown, "hierarchy")).Hide();
+            if (window == "session") ((LayoutAnchorable)Content(shown, "session")).ToggleAutoHide();
+        }));
+        var left = document.Descendants("LayoutAnchorablePane").First();
+        var right = ById("inspector").Parent!;
+        var id = (string)left.Attribute("Id")!;
+        string[] remaining = window == "session" ? [] : ["session"];
+        Assert.Equal((id, true, string.Join(",", remaining)), await ReadReturnPaneAsync());
+
+        switch (change)
+        {
+            case "exchanged pane IDs":
+                left.SetAttributeValue("Id", "other");
+                right.SetAttributeValue("Id", id);
+                Assert.Equal((id, true, "inspector"), await ReadReturnPaneAsync());
+                break;
+            case "auto-hidden group":
+                right.SetAttributeValue("Id", "other");
+                ById("session").Parent!.SetAttributeValue("PreviousContainerId", "other");
+                Assert.Equal(("other", true, "inspector"), await ReadReturnPaneAsync());
+                break;
+            case "missing pane":
+                // AvalonDock drops a reference to a pane that the layout does not have.
+                ById("hierarchy").SetAttributeValue("PreviousContainerId", "missing");
+                Assert.Null(await ReadReturnPaneAsync());
+                break;
+        }
+
+        XElement ById(string contentId) =>
+            document.Descendants().Single(node => (string?)node.Attribute("ContentId") == contentId);
+
+        async Task<(string? Id, bool InLayout, string Windows)?> ReadReturnPaneAsync()
+        {
+            await using var reader = new DebugStudioWindowHarness(fixture.Host);
+            WriteInput(reader, document.ToString());
+            await reader.OpenAsync(false);
+            await reader.PumpAsync();
+            var snapshot = "";
+            await reader.OnWindowAsync(shown => snapshot = ObserveLayout(shown.Docking.Layout));
+            SaveSnapshot(reader, "return-pane.json", snapshot);
+            using var observation = JsonDocument.Parse(snapshot);
+            var pane = observation.RootElement.GetProperty("Windows").EnumerateArray()
+                .Single(item => item.GetProperty("Id").GetString() == window).GetProperty("PreviousContainer");
+            if (pane.ValueKind == JsonValueKind.Null) return null;
+            return (pane.GetProperty("Id").GetString(), pane.GetProperty("InLayout").GetBoolean(),
+                string.Join(",", pane.GetProperty("Windows").EnumerateArray().Select(item => item.GetString())));
+        }
     }
 
     private async Task<string> SaveSixAsync(Action<MainWindow> arrange)

@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -8,6 +10,7 @@ using AvalonDock.Layout;
 using DebugStudio.App.Features.Hierarchy;
 using DebugStudio.App.Features.LogViewer;
 using DebugStudio.Contracts.Protocol;
+using DebugStudio.Wpf.Foundation.Mvvm;
 using static DebugStudio.App.Tests.DebugStudioWindowHarness;
 
 namespace DebugStudio.App.Tests;
@@ -258,15 +261,7 @@ public sealed class DisplayedViewTests(DebugStudioStaFixture fixture)
         await SendLogsAsync(window, unity, 100);
         await window.PumpAsync();
         await ShowAsync<ListBox>(window, "logviewer", vm => vm.LogViewer.VisibleLogs);
-        var unloaded = Signal();
-        await window.OnWindowAsync(shown =>
-        {
-            var view = Descendants<LogViewerView>(shown)
-                .Single(item => ReferenceEquals(item.DataContext, window.ViewModel.LogViewer));
-            view.Unloaded += (_, _) => unloaded.TrySetResult();
-            ToolWindowRegistrationTests.Content(shown, "additional").IsActive = true;
-        });
-        await unloaded.Task.WaitAsync(Limit);
+        await HideAsync();
         await SendLogsAsync(window, unity, 100);
         await window.PumpAsync();
         await window.OnUiAsync(vm =>
@@ -284,7 +279,39 @@ public sealed class DisplayedViewTests(DebugStudioStaFixture fixture)
             var bounds = row.TransformToAncestor(list).TransformBounds(new Rect(row.RenderSize));
             Assert.InRange(bounds.Bottom, 1, list.ActualHeight);
         });
+
+        // The display alone cannot show a leftover subscription, because the view merges its scroll requests.
+        await AssertSubscriptionsAsync(1);
+        for (var round = 0; round < 2; round++)
+        {
+            await HideAsync();
+            await ShowAsync<ListBox>(window, "logviewer", vm => vm.LogViewer.VisibleLogs);
+            await AssertSubscriptionsAsync(1);
+        }
+
+        async Task HideAsync()
+        {
+            var unloaded = Signal();
+            await window.OnWindowAsync(shown =>
+            {
+                var view = Descendants<LogViewerView>(shown)
+                    .Single(item => ReferenceEquals(item.DataContext, window.ViewModel.LogViewer));
+                view.Unloaded += (_, _) => unloaded.TrySetResult();
+                ToolWindowRegistrationTests.Content(shown, "additional").IsActive = true;
+            });
+            await unloaded.Task.WaitAsync(Limit);
+            await AssertSubscriptionsAsync(0);
+        }
+
+        Task AssertSubscriptionsAsync(int expected) => window.OnUiAsync(vm => Assert.Equal((expected, expected),
+            (LogViewsOn(vm.LogViewer, typeof(ObservableObject), nameof(ObservableObject.PropertyChanged)),
+                LogViewsOn(vm.LogViewer.VisibleLogs, typeof(ObservableCollection<LogViewerListItemViewModel>),
+                    nameof(INotifyCollectionChanged.CollectionChanged)))));
     }
+
+    private static int LogViewsOn(object source, Type declaring, string published) =>
+        ((Delegate?)declaring.GetField(published, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(source))?
+            .GetInvocationList().Count(handler => handler.Target is LogViewerView) ?? 0;
 
     private static async Task<T> ShowAsync<T>(DebugStudioWindowHarness window, string panel,
         Func<HarnessViewModels, object> items) where T : ItemsControl
