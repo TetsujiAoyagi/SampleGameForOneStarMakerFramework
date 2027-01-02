@@ -52,7 +52,8 @@ public sealed class TelemetryPersistenceService : IAsyncDisposable
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        _messageRouter.TelemetryReceived -= OnTelemetryReceived;
-        await _writer.DisposeAsync().ConfigureAwait(false);
+        // The writer flushes what was accepted, also when the unsubscription fails.
+        try { _messageRouter.TelemetryReceived -= OnTelemetryReceived; }
+        finally { await _writer.DisposeAsync().ConfigureAwait(false); }
     }
 }

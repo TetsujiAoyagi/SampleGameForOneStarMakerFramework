@@ -30,7 +30,8 @@ public sealed class LogPersistenceService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _messageRouter.LogReceived -= OnLogReceived;
-        await _writer.DisposeAsync().ConfigureAwait(false);
+        // The writer flushes what was accepted, also when the unsubscription fails.
+        try { _messageRouter.LogReceived -= OnLogReceived; }
+        finally { await _writer.DisposeAsync().ConfigureAwait(false); }
     }
 }

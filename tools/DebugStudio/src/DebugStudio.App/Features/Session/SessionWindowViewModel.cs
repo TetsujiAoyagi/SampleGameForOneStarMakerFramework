@@ -139,30 +139,31 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
 
     public AsyncRelayCommand DisconnectCommand { get; }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        StopDisplay();
-        return _sessionService.DisposeAsync();
+        try { StopDisplay(); }
+        finally { await _sessionService.DisposeAsync().ConfigureAwait(false); }
     }
 
     internal void StopDisplay()
     {
-        _connectionDisplay.Dispose();
-        _capabilityDisplay.Dispose();
-        _activityDisplay.Dispose();
-        _operationDisplay.Dispose();
-        _sessionService.DisplayResetting -= ResetDisplay;
-        if (_autoListen != null) _autoListen.Changed -= OnAutoListenChanged;
-        _sessionService.ConnectionStateChanged -= OnConnectionStateChanged;
-        _sessionService.LogReceived -= OnLogReceived;
-        _sessionService.TelemetryReceived -= OnTelemetryReceived;
-        _sessionService.ServiceStatusReceived -= OnServiceStatusReceived;
-        _sessionService.CommandResultReceived -= OnCommandResultReceived;
-        _sessionService.CapabilityWelcomeReceived -= OnCapabilityWelcomeReceived;
-        _sessionService.HierarchySnapshotReceived -= OnHierarchySnapshotReceived;
-        _sessionService.HierarchyDeltaReceived -= OnHierarchyDeltaReceived;
-        _sessionService.InspectorDetailReceived -= OnInspectorDetailReceived;
-        _capabilityStateStore.Changed -= OnCapabilityStateChanged;
+        ReleaseSteps.RunAll(
+            () => _connectionDisplay.Dispose(),
+            () => _capabilityDisplay.Dispose(),
+            () => _activityDisplay.Dispose(),
+            () => _operationDisplay.Dispose(),
+            () => _sessionService.DisplayResetting -= ResetDisplay,
+            () => { if (_autoListen != null) _autoListen.Changed -= OnAutoListenChanged; },
+            () => _sessionService.ConnectionStateChanged -= OnConnectionStateChanged,
+            () => _sessionService.LogReceived -= OnLogReceived,
+            () => _sessionService.TelemetryReceived -= OnTelemetryReceived,
+            () => _sessionService.ServiceStatusReceived -= OnServiceStatusReceived,
+            () => _sessionService.CommandResultReceived -= OnCommandResultReceived,
+            () => _sessionService.CapabilityWelcomeReceived -= OnCapabilityWelcomeReceived,
+            () => _sessionService.HierarchySnapshotReceived -= OnHierarchySnapshotReceived,
+            () => _sessionService.HierarchyDeltaReceived -= OnHierarchyDeltaReceived,
+            () => _sessionService.InspectorDetailReceived -= OnInspectorDetailReceived,
+            () => _capabilityStateStore.Changed -= OnCapabilityStateChanged);
 
     }
 

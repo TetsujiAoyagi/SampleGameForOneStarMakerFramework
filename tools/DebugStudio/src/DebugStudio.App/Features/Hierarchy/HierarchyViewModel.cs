@@ -152,9 +152,10 @@ public sealed class HierarchyViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _hierarchyStore.Changed -= OnHierarchyChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _hierarchyStore.Changed -= OnHierarchyChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged);
     }
 
     private void OnHierarchyChanged(HierarchyStoreSnapshot _) => _display.Post(Refresh);

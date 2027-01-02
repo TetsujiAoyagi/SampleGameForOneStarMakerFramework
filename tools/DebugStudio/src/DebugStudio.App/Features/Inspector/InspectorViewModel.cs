@@ -119,9 +119,10 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _inspectorStore.Changed -= OnInspectorChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _inspectorStore.Changed -= OnInspectorChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged);
     }
 
     private void OnInspectorChanged(InspectorStoreSnapshot _) => _display.Post(Refresh);

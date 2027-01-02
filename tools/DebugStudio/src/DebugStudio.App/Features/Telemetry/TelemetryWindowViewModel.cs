@@ -217,11 +217,12 @@ public sealed class TelemetryWindowViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _telemetryStore.Changed -= OnTelemetryChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
-        _exportState.ExportPathChanged -= OnExportStateChanged;
-        _exportState.ExportFormatChanged -= OnExportStateChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _telemetryStore.Changed -= OnTelemetryChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged,
+            () => _exportState.ExportPathChanged -= OnExportStateChanged,
+            () => _exportState.ExportFormatChanged -= OnExportStateChanged);
     }
 
     private void OnTelemetryChanged(TelemetryStoreSnapshot _) => _display.Post(Refresh);

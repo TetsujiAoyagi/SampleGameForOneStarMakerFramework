@@ -307,16 +307,17 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
     {
         if (IsDisplayStopped) return;
         IsDisplayStopped = true;
-        _display.Dispose();
-        _logStore.Changed -= OnLogStoreChanged;
-        _filterState.PropertyChanged -= ForwardStatePropertyChanged;
-        _filterState.FilterChanged -= OnFilterChanged;
-        _selectionState.PropertyChanged -= ForwardStatePropertyChanged;
-        _exportState.ExportPathChanged -= OnExportPathChanged;
-        _exportState.ExportFormatChanged -= OnExportFormatChanged;
-        _tailState.PropertyChanged -= ForwardStatePropertyChanged;
-        _tailState.AutoScrollChanged -= OnAutoScrollChanged;
-        DisplayStopped?.Invoke();
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _logStore.Changed -= OnLogStoreChanged,
+            () => _filterState.PropertyChanged -= ForwardStatePropertyChanged,
+            () => _filterState.FilterChanged -= OnFilterChanged,
+            () => _selectionState.PropertyChanged -= ForwardStatePropertyChanged,
+            () => _exportState.ExportPathChanged -= OnExportPathChanged,
+            () => _exportState.ExportFormatChanged -= OnExportFormatChanged,
+            () => _tailState.PropertyChanged -= ForwardStatePropertyChanged,
+            () => _tailState.AutoScrollChanged -= OnAutoScrollChanged,
+            () => DisplayStopped?.Invoke());
     }
 
     private void OnFilterChanged(object? sender, EventArgs e)

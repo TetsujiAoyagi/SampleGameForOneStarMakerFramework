@@ -180,11 +180,12 @@ public sealed class CommandWindowViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _display.Dispose();
-        _operationDisplay.Dispose();
-        _timeoutTimer.Stop();
-        _commandStore.Changed -= OnCommandStoreChanged;
-        _capabilityStateStore.Changed -= OnCapabilityChanged;
+        ReleaseSteps.RunAll(
+            () => _display.Dispose(),
+            () => _operationDisplay.Dispose(),
+            () => _timeoutTimer.Stop(),
+            () => _commandStore.Changed -= OnCommandStoreChanged,
+            () => _capabilityStateStore.Changed -= OnCapabilityChanged);
     }
 
     private void OnCommandStoreChanged(CommandStoreSnapshot _) => _display.Post(Refresh);
