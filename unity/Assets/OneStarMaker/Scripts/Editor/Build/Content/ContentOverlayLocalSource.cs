@@ -22,6 +22,14 @@ namespace OneStarMaker.Editor.Build.Content
     internal sealed class UnityContentOverlayLocalSource : IContentOverlayLocalSource
     {
         private readonly string _projectRoot = Path.GetDirectoryName(Application.dataPath)!;
+        private readonly bool _requireSameGuid;
+
+        /// <param name="requireSameGuid">
+        /// 真なら、GUID の引いた path が今もその GUID の物かまで確かめ、違えば「手元に無い」と答える（検査つきの計画）。AssetDatabase は消えた
+        /// asset の対応を返し続けるので、同じ path に別の asset を置いた時に、file の有無だけでは消えた asset を在ると読む。
+        /// 偽（検査なしの計画）は今までどおり file の有無だけで決める。
+        /// </param>
+        internal UnityContentOverlayLocalSource(bool requireSameGuid = false) => _requireSameGuid = requireSameGuid;
 
         public string? ResolveGuid(string guid)
         {
@@ -30,6 +38,7 @@ namespace OneStarMaker.Editor.Build.Content
             var path = AssetDatabase.GUIDToAssetPath(guid);
             if (string.IsNullOrEmpty(path)) return null;
             path = path.Replace('\\', '/');
+            if (_requireSameGuid && !string.Equals(AssetDatabase.AssetPathToGUID(path), guid, StringComparison.Ordinal)) return null;
             return File.Exists(Path.Combine(_projectRoot, path)) ? path : null;
         }
 

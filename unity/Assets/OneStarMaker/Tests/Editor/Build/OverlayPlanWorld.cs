@@ -23,6 +23,7 @@ namespace OneStarMaker.Tests.Editor.Build
         internal const string OverlaySet = "overlay-set";
         private readonly Dictionary<string, string> _files = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _guids = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _replaced = new(StringComparer.Ordinal);
         private readonly List<RootDef> _roots = new();
 
         /// <summary>
@@ -40,6 +41,18 @@ namespace OneStarMaker.Tests.Editor.Build
         internal string Put(string path, string content = "v1")
         {
             var guid = Guid(System.IO.Path.GetFileName(path));
+            _guids[guid] = path;
+            Write(path, content);
+            Write(path + ".meta", "guid: " + guid);
+            return guid;
+        }
+
+        /// <summary>asset を消し、同じ path に別の GUID の asset（<paramref name="name"/> から決まる）を置く。元の GUID は解決しなくなる。</summary>
+        internal string Replace(string path, string name, string content)
+        {
+            Remove(path);
+            _replaced.Add(_guids.Single(x => x.Value == path).Key);
+            var guid = Guid(name);
             _guids[guid] = path;
             Write(path, content);
             Write(path + ".meta", "guid: " + guid);
@@ -184,7 +197,7 @@ namespace OneStarMaker.Tests.Editor.Build
             => ContentOverlayPlanner.Plan(baseManifest.Bytes, baseManifest.Digest, ContentSet, Revision, BuildContentCoordinator.TargetName,
                 ContentOverlayPlanner.Input(plan, snapshot, supplied ?? Array.Empty<string>(), OverlaySet, artifactsRoot, declaration, null), Local);
 
-        private string? Resolve(string guid) => _guids.TryGetValue(guid, out var path) && _files.ContainsKey(path) ? path : null;
+        private string? Resolve(string guid) => !_replaced.Contains(guid) && _guids.TryGetValue(guid, out var path) && _files.ContainsKey(path) ? path : null;
         internal static string KindOf(string path) => path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase) ? "Scene" : "Object";
         internal static string Sha(string content) => Sha(Encoding.UTF8.GetBytes(content));
         internal static string Sha(byte[] bytes)

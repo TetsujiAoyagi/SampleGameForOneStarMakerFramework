@@ -17,6 +17,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal static void RequireObjectFields(string json, params string[] names)
             => RequireFields(new JsonShapeReader(json).ReadObject(), names);
 
+        // JSON の object を、manifest と同じ規則（重複した key と過深な構造を拒む）で読む。Editor の環境の記録が package の lock file に使う。
+        internal static Dictionary<string, object?> ReadJsonObject(string json) => new JsonShapeReader(json).ReadObject();
+
         internal static void ValidateRequiredFields(string json)
         {
             // JsonUtility の既定値では欠落 size と正当な 0 byte を区別できない。

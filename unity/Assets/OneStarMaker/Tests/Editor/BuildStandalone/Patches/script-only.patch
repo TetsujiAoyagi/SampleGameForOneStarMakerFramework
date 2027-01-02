@@ -1,0 +1,10 @@
+diff --git a/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs b/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs
+index 30dd2e31..04d72ff1 100644
+--- a/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs
++++ b/unity/Assets/OneStarMaker/Scripts/Runtime/AssemblyInfo.cs
+@@ -1,4 +1,5 @@
+ #nullable enable
++// edited by the script-only case
+ 
+ using System.Runtime.CompilerServices;
+ 

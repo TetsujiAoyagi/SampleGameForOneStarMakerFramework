@@ -20,7 +20,8 @@ namespace OneStarMaker.Editor.Build.Content
     /// 記録は reports/・workspace・publish 先・installed cache の外に置く（Full の build が workspace を消しても残り、走査も要らない）。
     /// </summary>
     /// <remarks>
-    /// 鍵に入らない入力（script、project の設定、package）は再利用の既知の制約である。Framework の build の code の意味を変えた時は
+    /// 検査なしの計画では、鍵に入らない入力（script、project の設定、package）は再利用の既知の制約である。検査つきの計画の鍵は、base の識別
+    /// （manifest の digest が base の環境の記録を覆う）と、認めた違いの両側の値で、手元の環境まで決まる。Framework の build の code の意味を変えた時は
     /// <see cref="KeyVersion"/> を上げて、古い上書きを返さないようにする。
     /// </remarks>
     internal static class ContentOverlayReuse
@@ -33,10 +34,13 @@ namespace OneStarMaker.Editor.Build.Content
 
         // 上書きの入力の鍵。base の識別の 5 欄、上書きの contentSet、target、Unity の版、root に写る宣言の値、
         // 上書きの root ごとの stable key・logical key・表現・root の GUID と path、上書きの閉包の全ての file の GUID・path・file と .meta の SHA-256。
-        // 認めた集合は鍵に入れない（上書きの中身を変えない。認めは受け取りの口が毎回求める）。
+        // 作り直せない root を認めた集合は鍵に入れない（上書きの中身を変えない。認めは受け取りの口が毎回求める）。
+        // acceptedDifferences は検査つきの計画の時だけ渡す（違いが無ければ空）。渡すと検査つきである印と認めた違いが鍵に入り、検査なしで
+        // 作った上書きと、別の違いを認めて作った上書きを受け取らない。null（検査なしの計画）の鍵の値は、印を足す前と同じである。
         internal static string ComputeKey(ContentOverlayBaseIdentity baseIdentity, string contentSet, string target, string unityVersion,
             BuildPurposeDeclaration? declaration, IEnumerable<(BuildContentCandidate Candidate, string Representation, string Path)> roots,
-            IEnumerable<BuildDependencyEntry> closure, IReadOnlyDictionary<string, string?> hashes)
+            IEnumerable<BuildDependencyEntry> closure, IReadOnlyDictionary<string, string?> hashes,
+            IReadOnlyList<ContentOverlayDifference>? acceptedDifferences = null)
         {
             var text = new StringBuilder();
             void Line(params string?[] parts)
@@ -65,6 +69,12 @@ namespace OneStarMaker.Editor.Build.Content
                 hashes.TryGetValue(entry.Path, out var file);
                 hashes.TryGetValue(entry.Path + ContentSourceHashes.MetaSuffix, out var meta);
                 Line("file", entry.Guid, entry.Path, file, meta);
+            }
+            if (acceptedDifferences != null)
+            {
+                Line("checked");
+                foreach (var x in acceptedDifferences.OrderBy(x => x.Kind).ThenBy(x => x.Target, StringComparer.Ordinal))
+                    Line("accepted", x.Kind.ToString(), x.Target, x.SharedValue, x.LocalValue);
             }
             return ContentSourceHashes.Sha256Text(text.ToString());
         }
