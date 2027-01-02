@@ -7,7 +7,7 @@
 - type: `slice`
 - status: `A`（**A0 入力だけ。A1 未着手、実装キューではない**）。本書は `RUNTIME_REFACTOR_BOOTSTRAP.md`（PR #166 で完了・削除。本文は git 履歴にある）の A1 改訂（2026-11-07）で同書から切り出した S2 の設計素材を、program A0 [ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §4.2 の改訂を当てた形で預かる。素材の正本は本書だけで、BOOTSTRAP には残していない
 - 切り出しの根拠: program A0 §6 D4（owner 判断、2026-11-07）。「S2（+ AC9 / AC10）を独立スライス `CONTENT_DIRECTORY_STARTUP` にする」
-- 順序（改訂案、未凍結）　[独立化の再開案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C が本書を引き取る。X6a は #402 で完了。B の共有版・出力契約の確定後に A1 を作り直す。起動を集約してから asmdef を分ける。BOOTSTRAP は #166 で完了。
+- 順序（改訂案、未凍結）　[独立化の再開案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C が本書を引き取る。X6a は #402、B の共有版・出力契約は #422・#432 で完了した。着手の指示の後に A1 を作り直す。起動を集約してから asmdef を分ける。BOOTSTRAP は #166 で完了。
 - branch: 未定（A1 の担当が決める）
 - implementation base commit: 未固定。A1 の着手時に `develop` の head で測る。下の素材は base `d4861882` の実測で、(2) と BOOTSTRAP が先に入れば行番号と型の可視性が変わる
 - implementation head commit: 未固定

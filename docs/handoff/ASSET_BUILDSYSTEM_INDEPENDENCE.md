@@ -24,7 +24,7 @@
   - 必要な権限: なし（文書のみ）。
   - 先行の ASSET_CYCLE と BOOTSTRAP は #165・#166 で完了。X6a も #402 で完了。起動分離は後続の共有版・出力契約の確定まで開始しない。
   - 引き渡さないもの: なし。
-  - **再開と順序の改訂案（X6a は PR #402 で完了、B〜E は未凍結）**　依頼者が延期後の目的を既存プロジェクトの Play に定めた。[X6 の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §2・§4 が今回の提案。§6 D4/D5 の履歴は保持し、後続は承認まで実装を開始しない。§2 の数値と §5.1 の表の結果は旧 base の記録。登録層と単位供給が増えて旧 U-B 集合は閉じなくなったので、X6a は再分類した集合の P で判定した（§5.1）。U-A の単独条件は PR #404 で回復済み。
+  - **再開と順序の改訂案（X6a と B は完了、C〜E は未凍結）**　依頼者が延期後の目的を既存プロジェクトの Play に定めた。[X6 の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §2・§4 が今回の提案。§6 D4/D5 の履歴は保持し、後続は承認まで実装を開始しない。§2 の数値と §5.1 の表の結果は旧 base の記録。登録層と単位供給が増えて旧 U-B 集合は閉じなくなったので、X6a は再分類した集合の P で判定した（§5.1）。U-A の単独条件は PR #404 で回復済み。
 
 ### 実測の方法
 
@@ -222,7 +222,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 | 項目 | 後続 | 入力 |
 |---|---|---|
 | X5: Bootstrap の Content Directory 起動ポリシーを facade に集める | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化。[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)） | 本書 §4.2 |
-| X6 既存プロジェクトでの共有版と手元の編集 | [改訂案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 | X6a で入力と逆引き（完了、PR #402）、B で共有版との差分、C1 で起動分離、C2 で登録と解決、C3 は下記 asmdef 分割スライス、D で Play 接続、E で実証。単一 root の読み出しだけでは完了しない |
+| X6 既存プロジェクトでの共有版と手元の編集 | [改訂案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 | X6a で入力と逆引き（完了、PR #402）、B で共有版との差分（完了、PR #422・#432）、C1 で起動分離、C2 で登録と解決、C3 は下記 asmdef 分割スライス、D で Play 接続、E で実証。単一 root の読み出しだけでは完了しない |
 | X7 出力先と target（B-1 で完了） | B で出力先の安全性を独立に判定 | 利用者が選べる専用領域と実 target の照合。複数 target の追加は含めない |
 | X1・X4: asmdef の構成（AssetManagement、BuildSystem 本体、共通契約、連携、OSM 固有をどの assembly に入れるか）と、連携部分が越える internal の扱い | asmdef 分割スライス（未作成） | 本書 §2.2 X4 の 13 件、§2.4 の `BuildContentRoot` のシリアライズ互換、P 検査の集合。PR #404 で越える internal が増えた: Scene の load を知らせる口（`IContentSceneLoadObserver` と 1 件ごとの観測・結果の enum）、`Bootstrap` が使う `AddressableBackend` と 3 引数の `AssetManagement` の constructor、`Runtime/AssetTelemetry` が使う保持数の写し（`AssetRetentionSnapshot` ほか）。単独の利用者に計測を受け取る口は公開しない（owner、2026-12-31。公開が要るなら互換の契約を伴う別スライス）。連携部分を作り直す時は、`IContentDirectoryBackend.LoadSceneAsync` の観測つきの overload を必ず実装する（既定の実装は観測を捨てるので、native の区間だけが黙って欠ける）。既定の backend の構成は、公開の引数なし constructor と起動処理の 2 箇所に在る |
 | 別の Unity プロジェクトでの実証（program の完了判定） | 上記の後 | §5.2 段階 4 |

@@ -507,7 +507,7 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
 結果 `ContentOverlayCheckedPlan` は次の 3 つを持つ。
 
 - `Blockers`: 認めても続けられない理由。閉包の記録か環境の記録が共有版に無い・読めない、手元の環境が取れない、共有版の主値の表現が手元の
-  選択の `Full` を隠す、の 4 種類である。
+  選択の `Full` を隠す、の 4 種類である。共有版の宣言の名前が手元と違うだけでは止めない（build の時に `baseDeclarationName` で名前を渡す）。
 - `Differences`: 共有版と手元の違いの全て（種類・対象・両側の値）。種類は script・package・設定・Unity の版・手元に無い asset。
 - `Plan`: 理由が無く、違いが無いか、`accepted` が今回の違いの集合と両側の値まで完全に一致した時だけ在る。null の時は、上書きを作らず、
   共有版だけで動かす事もしない。
@@ -521,6 +521,7 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   共有版にだけ在る root は、その asset を使っていても共有版の版のまま動き、`Acknowledge` も求めない。消したのか取得していないのかは
   見分けられないので、取得していないだけなら認めずに取得する。
 - **環境の違いを認めた時:** 上書きに入る root は、違いが無い時と同じである。上書きに入らない root には、手元の script・package・設定は反映されない。
+  どの root に影響するかは特定できないので挙げない。全ての root に反映したい時は、条件を揃えた共有版を作り直す。
 - **環境の記録:** `Full` で 1 つの directory の build が、Unity の build の前後で project の file から組の hash を取り、同じだった時だけ
   outcome に書く。publish はそれを manifest の任意の欄 `environment`（版 1。記録が無い時は欄ごと省く）へ写す。組は、`Assets/` の script（shader の include と
   `.meta` を含む。最寄りの asmdef・asmref の folder ごと）、解決した package ごとと `Packages/manifest.json`、`ProjectSettings/` の file ごと
@@ -535,13 +536,21 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
 
 - 閉包にも環境の記録にも現れない依存の違い。importer が import の時に読む任意の file、`Library` や PC に残る個人の Editor の設定
   （texture の圧縮・最大の大きさの上書き、有効な Build Profile の選択など）、sprite を使う root の閉包に現れない sprite atlas がこれに当たる。
-- 共有版の root が使っていない asset への、手元の壊れた参照（手元で足した root や参照の先）。通常の Play と同じ壊れ方をする。
+- 手元の root と GUID が同じ記録の root が使っていない asset への、手元の壊れた参照（手元で足した root や参照の先）。通常の Play と同じ壊れ方をする。
 - 保存していない編集・設定と、`AssetDatabase.Refresh` の前の変更。提供する側も利用する側も、済ませてから呼ぶ。
-- 環境の違いを認めた時に、共有版の root が手元の script で読める事。
+- 環境の違いを認めた時に、共有版の root が手元の script で読める事。直列化の形が変わった時の振る舞いは、実際のロードで確かめていない。
+- 取得していないだけの asset の欠けを認めた時の内容。その asset を使う root が欠けたまま作り直され、共有版の正しい版を隠す。取得の範囲を絞った
+  checkout では欠けを認めない（手元に置かない範囲を宣言する口は無い）。
 - 違いが build の結果を実際に変えるか。comment だけの script の変更も違いに挙げる。どれを認めてよいかの方針は host が決める。
 - 計画の後に条件を変えてから、`GetReusableResult` で前回の上書きを受け取る事。条件を変えた時は計画を作り直す。
 
-2 つの checkout の間の経路は `tools/standalone-b-shared-base.ps1` が通す（case と record はその file の冒頭の説明）。
+2 つの checkout の間の経路は `tools/standalone-b-shared-base.ps1` が通す（case と record はその file の冒頭の説明）。この経路が checkout の file
+（tracked・未追跡・index）を、case の編集の他に変えない事を確かめた範囲は、操作ごとに違う（6000.6.9f1、各 1 回の判定の run）。
+
+| 操作（case） | 確かめた範囲 |
+|---|---|
+| 共有版の build と publish（`provide`）、編集なしの計画（`no-edit`）、script だけの違いの計画（`script-only`） | Unity の終了の後まで |
+| `.meta` の編集からの上書きの build（`edit`）、asset の削除を認めた上書きの build（`delete`） | 終了 stall で止めた時点まで。Unity が終了の時に書く file は未確認 |
 
 ### Runtime の Content Directory 解決とロード（現況）
 

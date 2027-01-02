@@ -19,7 +19,7 @@
 - created: 2026-12-10
 - expires: 2027-02-28（計画の期限。実装の納期ではない。§7 の D-3）、または §5 の各スライスの HANDOFF へ取り込まれた時点
 - harvest to: `unity/Assets/Docs/Architecture/35-declared-play-path.md`（「経路は全て SampleGame にある」と書く節を、Framework の入口と host の登録に書き換える）、`04-app-startup.md` §4.6〜§4.8、`13-resource-system.md`（状態の読み口と cache の明示の操作）、`18-asset-description.md`（bootstrap の合成の置き場）、`unity/Assets/README.md`（依存図）、`README.md`「試す」
-- 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（2026-12-31 に再開。X6a は完了、B〜E は未凍結）
+- 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（2026-12-31 に再開。X6a と B は完了、C〜E は未凍結）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
   - 次の Phase・役割: なし。S5-a〜S5-e は全て完了した（S5-e は [PR #401](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/401)、2026-12-31）。

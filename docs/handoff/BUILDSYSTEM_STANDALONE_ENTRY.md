@@ -3,11 +3,12 @@
 ## 0. 状態と引継ぎ
 
 - type: 複数スライスに跨る計画（未承認候補）。実装キューではない。owner: root。期限 2027-02-28 または置換 revision。
-- status: 最初の変更 X6a は [PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402) で完了した（2027-01-01）。B の 1 つ目の B-1（利用者が選んだ出力先の保護）は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) で完了した（2027-01-02）。B-2（共有版に重ねる上書きの検査）の計画は 2027-01-02 に凍結し、実装はこれからである。C〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
+- status: 最初の変更 X6a（[PR #402](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/402)、2027-01-01）と、B の 2 つのスライス B-1（利用者が選んだ出力先の保護。[PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422)、2027-01-02）・B-2（共有版に重ねる上書きの検査。[PR #432](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/432)、2027-01-02）は完了した。C〜E は未凍結で、着手の指示を待つ。各段は着手時に個別の HANDOFF を切り、設計レビューと owner の凍結を経る。
 - 上位計画: [AssetManagement / BuildSystem の単独利用と併用](ASSET_BUILDSYSTEM_INDEPENDENCE.md)。harvest 先は Architecture 18（入力）、13（寿命）、35（Play）、Assets/README（依存）。E を終えるか置換した時に、恒久の知見を移して本書を削除する。
-- 引継ぎ票: 次は B-2（共有版と自動差分）の実装。読む範囲は §1〜§5 と上位計画 §4.3・§5。B の凍結前に決める入力は §3 と §4 の B にある。B は 2 つのスライスに分けた。B-1（利用者が選んだ出力先の保護。完了。契約は [18 章「利用者が選ぶ出力先」](../../unity/Assets/Docs/Architecture/18-asset-description.md#利用者が選ぶ出力先現況)、全文は [B-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4a42f9202f5f22a462b94f5094c2b5c4d9eee4a5/docs/handoff/BUILDSYSTEM_STANDALONE_B1.md)）、次に [B-2](BUILDSYSTEM_STANDALONE_B.md)（共有版と手元の食い違いの検査）。B-2 の版と凍結の状態は、その §0 を正とする。
-  - B の実装が待っていた公開条件の共通化（R1）は [PR #421](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/421) で完了した。B の実装は、B の計画の凍結の後に始めてよい。公開の条件を変える時は `ContentPublishPolicy` を直す。
-- 経緯: X6a の凍結した計画・レビュー・判定の全文は [X6a の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69ed399f857bc8af704f95068fd10f283eb754b2/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)、延期前の計画は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。上位計画 D4 の順序の変更は、本案の凍結対象。
+- 引継ぎ票:
+  - 次の担当・作業: C1（起動）の A1 の担当。[起動分離の素材](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) から A1 を作り直す。その後は §4 の順（C2、C3、D、E）。
+  - 読む範囲: §1〜§5 と上位計画 §4.3・§5。C の開始前に済ませる事は §4 の C の冒頭と §5 に在る。
+- 経緯: X6a の凍結した計画・レビュー・判定の全文は [X6a の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/69ed399f857bc8af704f95068fd10f283eb754b2/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)、延期前の計画は [再開前の A1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/8ff9a8fe105f24da636689591a10b290bef15d7d/docs/handoff/BUILDSYSTEM_STANDALONE_ENTRY.md)。B の全文は [B-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4a42f9202f5f22a462b94f5094c2b5c4d9eee4a5/docs/handoff/BUILDSYSTEM_STANDALONE_B1.md) と [B-2 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/4705aac737bc8458263c2f6b005cfe47dfc5c70d/docs/handoff/BUILDSYSTEM_STANDALONE_B.md)。2026-11-27 の延期後に S4-4b-2〜9 と S4-5a〜c の実証が進み、依頼者が再開を指示した。並列取得、登録待ち短縮、reload crash 調査を完了扱いにしない。上位計画 D4 の順序の変更は、本案の凍結対象。
 
 ## 1. 目的と利用者（A0）
 
@@ -34,7 +35,7 @@ Windows、Unity 6000.6.9f1、StandaloneWindows64-Player 向けの同じプロジ
 | 共有 | 提供者が目的と共有先、利用者が使う版を選ぶ。再現する内容を固定するため | manifest 検証、保存先、再利用判定 |
 | 編集 | 担当者が保存し、共有版を使うモードで Play。終了は通常の Stop | 変更・影響 root の列挙、上書き、登録と後始末。手動の依存表や登録順の指定は不要 |
 
-**作業内容を壊さない条件。** base を読み取り専用とし、共有先・作業ファイル・.meta・開いている Scene の構成を開始前後で照合する。未保存なら自動保存や破棄をせず中止。比較対象外の script、Packages、設定の不一致、削除や未取得を区別できない状態、依存記録の欠落は理由を出して中止する。このうち、何が違うかを全て挙げられる物は、既定で中止し、利用側が認めた時だけ続けられる（2027-01-01 に owner が決めた。[B-2](BUILDSYSTEM_STANDALONE_B.md) の D-4。依存記録の欠落のように、何が違うかを言えない物は認めても続けられない）。成功・取消・失敗の全てで、既存の登録と編集を残す。編集一覧、共有先へのコピー、ビルド手順の手入力を求めない。
+**作業内容を壊さない条件。** base を読み取り専用とし、共有先・作業ファイル・.meta・開いている Scene の構成を開始前後で照合する。未保存なら自動保存や破棄をせず中止。比較対象外の script、Packages、設定の不一致、削除や未取得を区別できない状態、依存記録の欠落は理由を出して中止する。このうち、何が違うかを全て挙げられる物は、既定で中止し、利用側が認めた時だけ続けられる（B-2 の D-4。§5。依存記録の欠落のように、何が違うかを言えない物は認めても続けられない）。成功・取消・失敗の全てで、既存の登録と編集を残す。編集一覧、共有先へのコピー、ビルド手順の手入力を求めない。
 
 ### E の実証先と測定条件（実行前に固定）
 
@@ -105,16 +106,14 @@ Assets の .meta の GUID を引き、%YAML ファイル中の guid から Asset
 
 SceneResourceMap がなくても、ホストが指定した root から既存の規則で依存を取り、共有物を編集した時に作り直す集合を、公開 API だけで求められる。入口は `BuildCandidateMaterializer`、契約と限界は [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md#利用者が指定した-root-からの-materialization現況) にある。保存済みの編集 path を試験入力にしたので、自動検出と実 Play は B〜E が確かめる。単独コンパイルの集合は上位計画 §5.1 に置いた。
 
-X6a が確かめていない事と、後続が受け取る入力:
+X6a が B へ渡した入力のうち、消えた依存と script・`Packages/`・設定の違いの検出、2 種類の `NotInBase` の扱い、出力先と target の読み口は B で済んだ（契約は §4 の B の 18 章の節）。残る入力:
 
 | 受け取る段 | 入力 |
 |---|---|
-| B | 担当外の source を一度も import していない Library での動作。`OverlayFromLocalEditsR8Tests` は 2 つの checkout で順に流す前提なので、owner の決定で X6a の判定から外した |
-| B | `GetDependencies` から消えた依存、import 時の依存、`Packages/`・script・設定の変更は、X6a の入口では検出しない。§4 B の開始前検査が持つ |
-| B | 新しい入口から通す test が無い物: `Packages/` と script の除外、`GetDependencies` が例外を投げた時の `GatewayFailure`（どちらも共有の判定や同じ try の中に在る事は code で確認）。閉包の範囲を決める時に要否を決める |
-| B | `BootstrapComposer` は snapshot を作り直す時に tag provider の名前を `SceneResourceMap` 用へ戻す。今の呼び手は `SceneResourceBuildPreparation` だけ。単独経路で合成を使うなら名前を引き継ぐ |
-| B | `NotInBase` は 2 種類ある（作り直せない理由と、計画した root の bool）。どちらを拒否に使うかを凍結前に決める |
-| B・D | base `226549ae` の時点で、`ContentDirectoryIndex` は internal、`BuildContentCoordinator` の target は Windows 固定、出力は `artifacts/bs2b` と `TestResults/bs3-fixture` の配下。PlayEntryHost は AppConfigPath と SceneResourceMapPath を要求する |
+| E | 担当外の source を一度も import していない Library での動作。B-2 の実機も import 済みの checkout 2 つで行ったので、検査つきの計画では未確認 |
+| 閉包の範囲を次に変えるスライス | X6a の入口から通す test が無い物: `Packages/` と script の除外、`GetDependencies` が例外を投げた時の `GatewayFailure`（どちらも共有の判定や同じ try の中に在る事は code で確認）。要否はその時に決める |
+| 単独経路で合成を使うスライス | `BootstrapComposer` は snapshot を作り直す時に tag provider の名前を `SceneResourceMap` 用へ戻す。今の呼び手は `SceneResourceBuildPreparation` だけ。使うなら名前を引き継ぐ |
+| C2・D | `ContentDirectoryIndex` は internal（C2）。PlayEntryHost は AppConfigPath と SceneResourceMapPath を要求する（D） |
 
 ## 4. 分割と順序
 
@@ -124,7 +123,7 @@ X6a が確かめていない事と、後続が受け取る入力:
 
 0. **依存境界の回復（完了）**。[PR #404](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/404) が計測・更新の接続を Runtime/AssetTelemetry へ分け、U-A の集合は OSM の DLL なしにコンパイルできる。検査は `tools/unit-closure.ps1`。単独での実行は未確認で、公開 API だけの経路の証拠は段階 3 のテスト assembly で取る。C の開始前に、統合 base で両集合の P と併用時の非退行を再確認する。
 1. **X6a 入力と逆引き（完了、PR #402）**。結果と後続への入力は §3。
-2. **B 共有版と自動差分**。X7 で project ごとの専用出力を確保し、許可外・リンク経由の削除と書込みを拒む。既存の Full build → publish → install → ContentOverlayPlanner.Plan（suppliedSceneKeys は空）→ BuildContentRequest(plan) を接続。変更なし、同じ入力の再利用、.meta 変更、作り直せない root の拒否を実証。実際の target を結果から渡し、固定名をホストに書かせない。取得・pin・cache は Distribution に残す。
+2. **B 共有版と自動差分（完了）**。利用者が選んだ出力先で、Full build → publish → 取得 → 検査つきの計画 → 上書きの build → 再利用が公開 API だけで通る。契約と保証しない事は 18 章の [「利用者が選ぶ出力先」](../../unity/Assets/Docs/Architecture/18-asset-description.md#利用者が選ぶ出力先現況)（B-1、PR #422）と [「検査つきの計画」](../../unity/Assets/Docs/Architecture/18-asset-description.md#検査つきの計画現況)（B-2、PR #432）、2 つの checkout の観測は [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に在る。B-2 から残った入力は、下の C2・C3・D に書く。
 
    **B-1 から残った入力（どれも B-1 の条件は破らない）。** 該当の code を次に変えるスライスが受ける。
    - `work/<target>`・`work/<target>.units` の配置の知識が `BuildContentCoordinator`・`BuildContentUnits`・`BuildOutputRoot` の 3 か所に在り、ずれを見つける test が無い。
@@ -132,23 +131,25 @@ X6a が確かめていない事と、後続が受け取る入力:
    - 出力先の順番待ちの mutex を別の Windows ユーザーが持つ時は、60 秒待たずに失敗しうる（何も書かない）。code の読みで、実行では確かめていない。
    - test が無い物: 規約の場所自身がリンクの時に拒む事と、それより上の階層のリンクを通す事。`BuildStandaloneOutputRouteTests.FailedFullBuild_KeepsPreviousContent` は失敗の理由を見ていない。
 
-   **B が所有する開始前検査。** 完全 checkout を要求する本経路で、発行時に base と結び付けた root ごとの依存記録と script・Packages（解決版を含む）・設定の比較情報を検証する。毎回、再利用判断や「編集なし」の確定より先に次を拒否する。既存の部分 checkout 経路には適用しない。
+   **持ち主の工程が決まっていない物。** 必要が出た時に別スライスにする。環境の違いを狭く言うための材料（例: 型の直列化の形）と、利用側が宣言した追加の入力の比較。環境の記録は種類・名前・hash の組の列なので、種類を足せる。
 
-   - **凍結前に決める入力（[SU-1](SHARED_BUILD_SUPPLY_AND_PLAY_SCOPE.md#43-pr-402独立化への影響) の結論）。** base の識別と利用側の宣言を別の入力にし、名前の一致を利用可否の契約にしない。口は既にある（ContentOverlayPlan.AliasedBaseProblems、BuildContentRequest の baseDeclarationName）。NotInBase はその一覧に入らないので、完全 checkout を求める本経路は別に拒否する。SU-2・SU-3 は待たない。
-   - 記録なし・未対応・破損・必要な root や比較情報の欠落。sourceFiles の path 比較への代替は不可。
-   - base の各依存 GUID を手元で解決できない場合。GetDependencies から消えた参照先も照合し、unresolved を affected と独立に検査する。移動と削除・未取得を識別できなければ中止する。
-   - import 時だけ読まれる依存と、版の変わらない埋め込み・local package の中身の編集は、閉包にも記録にも現れない。検出して拒否するか保証の対象外と明記するかを、B の凍結前に決める。B-2 は、前者を保証の対象外と明記し、後者を環境の記録で比べる。
-   - script・Packages・設定の不一致。B はこれらと記録異常・依存欠損を個別に試験し、D は拒否結果を受けて Play を止める。E で §2 の停止例を通す。
 3. **C は以下の順に別スライスで設計・判定する。** 開始前に B の成果物と生成時の assembly・版を固定する。D・E には分割後に再発行した base を使用。旧版の互換性は未確認で、既存利用者への保証を変更しない。
    - **C1 起動**。[起動分離](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) が起動ポリシーを OSM 側に集約し、従来の起動順と停止を確認する。起動値は共有版でなく利用側から渡す。
-   - **C2 登録**。IContentNativeDirectory の帰属と ContentDirectoryLayers を含む U-B Runtime の P 集合を再定義して単独コンパイルを確認。ContentUnitSupply の帰属も同じ時に決め、U-B へ戻さない物は理由と共に連携側と記録する。実行時に成果物を読む・検証する公開入口（ContentDirectoryIndex 等は internal）の要否と担当もここで決める。既存 ContentDirectoryLayers の照合と解決を共有し、native 登録と AssetManagement adapter を分離。base → 上書き、完全一致を両層で探してから Full。Play ごとの所有者が要求を閉じ、遅れて完了する load を回収し、利用物解放後に上書き → base の順で解除。途中失敗では保持して再試行し二重解除しない。SU-2 の警告を足す場所は登録の層で、AssetManagement adapter に置かない。
-   - **C3 assembly**。program §4.3 の asmdef 分割スライスが X1・X4 を所有。A0 で BuildContentRoot の移動前後に B の旧成果物の script 解決・実ロードを比較。互換を失う場合は移動を止め、移行策と保証の変更を owner に返す。U-A / U-B / 連携を分離し、各単独コンパイル、段階 2 の経路と U-C 回帰を確認。
-4. **D ホスト接続**。Editor が Play 前に保存済み入力を検査し、ビルド完了後だけ起動。Runtime は検証済みの組とキーを受ける。通常 Play を奪わず、取消・reload・Stop・二重開始時の後始末を確認。既存 PlayEntryHost を無条件に移植しない。起動値は利用側から渡し、共有版と利用の範囲が同じなら追加の入力を求めない。取得の範囲を絞った checkout を受けるか（受けるなら、手元に置かない範囲の宣言を先に作る）は、D の凍結前に決める（理由は [B-2](BUILDSYSTEM_STANDALONE_B.md) §2）。
-5. **E 別 project 実証**。§2 を満たして初めて単独 Play 可とする。単位配布は別途 BuildUnitLayout → ContentUnitRelease.Run → ContentRevisionIndex.Read と UnitIdentity の経路で実証し、独立化 program の配布保証を残す。大容量・共有数別の性能評価は Architecture 18 の条件で全体 build と比較。短縮率は未保証。A・B・C は共有版と利用の範囲が同じなので、範囲外の root の通知を確かめるか対象外とするかを E の凍結前に決める。
+   - **C2 登録**。IContentNativeDirectory の帰属と ContentDirectoryLayers を含む U-B Runtime の P 集合を再定義して単独コンパイルを確認。ContentUnitSupply の帰属も同じ時に決め、U-B へ戻さない物は理由と共に連携側と記録する。実行時に成果物を読む・検証する公開入口（ContentDirectoryIndex 等は internal）の要否と担当もここで決める。既存 ContentDirectoryLayers の照合と解決を共有し、native 登録と AssetManagement adapter を分離。base → 上書き、完全一致を両層で探してから Full。Play ごとの所有者が要求を閉じ、遅れて完了する load を回収し、利用物解放後に上書き → base の順で解除。途中失敗では保持して再試行し二重解除しない。SU-2 の警告を足す場所は登録の層で、AssetManagement adapter に置かない。検査つきの計画から作った上書きの登録とロードは B-2 では通していないので、ここで通す。環境の違いを認めた上書きで、script の直列化の形が変わった時に共有版の root がどう読めるかも、実際のロードで確かめる（D と分担）。
+   - **C3 assembly**。program §4.3 の asmdef 分割スライスが X1・X4 を所有。A0 で BuildContentRoot の移動前後に B の旧成果物の script 解決・実ロードを比較。互換を失う場合は移動を止め、移行策と保証の変更を owner に返す。U-A / U-B / 連携を分離し、各単独コンパイル、段階 2 の経路と U-C 回帰を確認。最初の作業は、他の project で Editor 側を Unity にコンパイルさせる確認（今の Editor 側は `OneStarMaker.Runtime` の全体を参照するので、単独では持ち込めない）。`Editor/Play` と `Runtime` に残る target の名前の直書きもここで扱う。
+4. **D ホスト接続**。Editor が Play 前に保存済み入力を検査し、ビルド完了後だけ起動。Runtime は検証済みの組とキーを受ける。通常 Play を奪わず、取消・reload・Stop・二重開始時の後始末を確認。既存 PlayEntryHost を無条件に移植しない。起動値は利用側から渡し、共有版と利用の範囲が同じなら追加の入力を求めない。B-2 から受ける入力:
+   - **部分 checkout の宣言を持つかを、D の凍結前に決める。** 手元に置かない範囲を宣言する独立したスライスを D の前に作るか、作らずに D が完全な checkout だけを受けるかを選ぶ。検査つきの計画は、取得していない asset と消した asset を見分けられない。宣言が無いまま Play につなぐと、取得の範囲を絞った利用者に在る道が「欠けを認めて、欠けたまま作り直す」だけになる。
+   - 検査つきの計画が止めた時（`Blockers`、認めていない `Differences`）は Play を始めない。保存していない編集・設定と `AssetDatabase.Refresh` の前の変更は計画の対象外なので、D が Play の前に見る。
+   - 違いを認めて続けた事を Play で知らせる。材料は計画の `AcceptedDifferences`（C2 と分担）。
+   - 共有版にだけ在って手元の選択に無い root を、読む時に知らせる（2026-12-31 の owner 裁定と同じ形）。手元で消した asset だけに当たる root は、計画の作り直せない一覧に出ないので、この通知だけが知らせる。
+   - 開いている Scene の供給を `PlanChecked` に渡す口は無い。要る時に、後方互換で足す。
+5. **E 別 project 実証**。§2 を満たして初めて単独 Play 可とする。Bagel Game の移行（§2 の手順 1）は BuildSystem を使わないので、先に行ってよい。単位に分けた共有版は検査つきの計画の base にできない。単位配布は別途 BuildUnitLayout → ContentUnitRelease.Run → ContentRevisionIndex.Read と UnitIdentity の経路で実証し、独立化 program の配布保証を残す。大容量・共有数別の性能評価は Architecture 18 の条件で全体 build と比較。短縮率は未保証。A・B・C は共有版と利用の範囲が同じなので、範囲外の root の通知を確かめるか対象外とするかを E の凍結前に決める。
 
 ## 5. 検証と、凍結前に確かめる事
 
 - **C の開始前。** 統合した base で U-A（`tools/unit-closure.ps1`）と、上位計画 §5.1 の U-B の再分類した集合の P を取り直す。全体の Runtime / Foundation の DLL を渡さず、DLL を分けて順にコンパイルする。利用者の test に friend を付けない。合否は DLL ごとの csc の exit code と診断で読む（X6a で使った script は、compile が失敗しても exit 0 で終わる）。集合を縮めただけで旧保証の達成としない。
 - **E の実証。** 高コストの scenario として別に凍結する。Windows の実行担当が Harness で 2 つの checkout と窓ありの Editor を操作し、Play 前後の値・ログ・登録とロード元、停止後の差分を保存する。別 project の接続は未確認なので、E の凍結前に疎通させ、できなければ観測の支援を先に分ける。観測と寿命の設計、同一 PC の中での証拠の確認は、E の設計レビューで扱う。
 - **採否の記録（後続に効く物）。** 判定できない時の中止、Play ごとの所有、停止時の回収、既存ホストの維持を採用した。単独経路にも IAssetManagement を必須とする案は、U-B の独立性を失うので不採用（併用時の接続には残す）。新しい配布基盤と同期機能は作らず、既存の配布を使う。公開 constructor で手製の閉包を渡す案は、規則を二重にするので不採用。
+- **B-2 の D-4（owner、2027-01-01）。** 共有版と違う手元で、挙がった違いを利用側が認めて続ける道を持つ。既定は中止。保証の範囲は 18 章「検査つきの計画」を正とする。
+- **B-2 の D-5（owner、2027-01-02）。** 既知の終了 stall で止めた run も判定の証拠に使い、stall を理由に取り直さない。条件は [Harness README](../../tools/Harness/README.md) を正とする。止めた run は Unity が終了の時に書く file を示さないので、保全を確かめた範囲は case ごとに書く。
 - **承認の範囲。** X6a の凍結は E の性能比較の費用と B〜E の設計を含まない。§2 の対象作品の採用も、実行費用の承認や凍結を含まない。

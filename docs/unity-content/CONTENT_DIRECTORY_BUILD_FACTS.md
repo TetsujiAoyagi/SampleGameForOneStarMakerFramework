@@ -656,6 +656,18 @@ SampleGame の Player の入力の指紋（[35 章](../../unity/Assets/Docs/Arch
 - **直した後（2026-12-17）:** session は native の task を 1 つの観測者だけが 1 回 await し、`UniTaskCompletionSource` への受け渡しの成否で持ち主を決める。`async UniTask` を返す fake の native の test（`ContentDirectorySessionTests` の取消の経路）で、3 経路それぞれの取消の後に native を完了させると、後始末が 1 回走って close が 600 frame の内に終わった。native の失敗の転送、取消の後の失敗、取消しない成功、結果を受けた後の取消も同じ test で通った。二重の await に戻した patch では、3 経路とも close が上限の内に終わらず失敗した。
 - **同じ形で測っていないもの:** Addressables の経路の `AssetManagement.LoadBackendAssetDedup` も `async UniTask` の task を `Preserve()` して並行の呼出し側に await させる。code の読みだけで、実測していない。
 
+## 環境の記録と、2 つの checkout の検査つきの計画（Editor、6000.6.9f1）
+
+共有版と手元の環境を比べる検査つきの計画（[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md#検査つきの計画現況)）を、製品の経路で通した（2027-01-02、PR #432、Unity 6000.6.9f1、StandaloneWindows64、描画なしの EditMode、1 台の PC）。checkout は同じ commit の 2 つの worktree で、`Library` は別々で import 済み。fixture は material 3 つと、そのうち 2 つが参照する texture 1 つ。driver の run は 2 回で、答えは同じだった。
+
+- **編集の無い利用側:** 提供側が build・publish した共有版を取得した計画は、違い 0、上書き不要、build 0 回だった。環境の記録は 134 組で、script・package・設定の 3 種類が在った。
+- **build の前後の環境:** `Full` の Content Directory の build の前と後で、環境の記録は同じだった（上の提供側の 2 回と、1 つの checkout で通す `BuildStandaloneSharedBaseTests` の 3 件）。記録は改行を揃えた hash なので、改行だけの書き換えは見えない。
+- **`.meta` を置かずに同じ path へ作り直した asset:** 消した asset の path に、`.meta` を置かずに asset を作り直すと、Unity は消えた asset の GUID を使い続けた（上の test を書く時に 1 つの checkout で観測）。別の GUID の `.meta` と一緒に置くと、その GUID の asset になった（`ContentOverlayCheckedPlanTests.ReplacedAsset_IsNotResolved`）。GUID だけでは作り直しを見分けられない場合が在るので、中身の違いは file の hash で見る。前者の形を通す test は無い。
+
+測っていないもの（結果を変えうる）: 別の PC、改行の設定が違う checkout、一度も import していない `Library`、上書きの登録とロード、`ProjectSettings/` を書く callback や package を持つ project。
+
+測り直し: `tools/standalone-b-shared-base.ps1` と、名前の filter で `BuildStandaloneSharedBaseTests`。
+
 ## 確かめていないこと
 
 - 増分 build cache の仕組みの全体（出力の file ごとの build instruction のハッシュで再利用を決め、Scene の鍵は Scene の file のバイトであることまでは、上の「製品の build 経路で作った上書きと、prefab を編集した後の差分 build」で trace から読み、Scene の `.meta` のバイトも鍵に入ることを「印の形と検知の鍵」で観察した。他の asset の種類の鍵、cache の置き場と寿命は確かめていない）。
