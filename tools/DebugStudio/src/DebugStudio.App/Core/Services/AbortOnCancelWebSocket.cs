@@ -16,12 +16,13 @@ namespace DebugStudio.App.Core.Services;
 internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
 {
     private readonly WebSocket _inner = inner;
-    private int _cut;
+    private const int AbortedByCaller = 1, AbortedByCancellation = 2;
+    private int _aborted;
     public override WebSocketCloseStatus? CloseStatus => _inner.CloseStatus;
     public override string? CloseStatusDescription => _inner.CloseStatusDescription;
     public override WebSocketState State => _inner.State;
     public override string? SubProtocol => _inner.SubProtocol;
-    public override void Abort() => _inner.Abort();
+    public override void Abort() => AbortOnce(AbortedByCaller);
     public override void Dispose() => _inner.Dispose();
 
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken token) =>
@@ -69,7 +70,7 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
             {
                 // Cancelling one operation ends the socket for all of them, also for one that starts later, such as the
                 // next receive of a loop that was busy. They were stopped; the peer did not fail.
-                if (Volatile.Read(ref _cut) != 0) throw new OperationCanceledException(CancelledMessage, ex);
+                if (Volatile.Read(ref _aborted) == AbortedByCancellation) throw new OperationCanceledException(CancelledMessage, ex);
                 throw;
             }
             failure = ex;
@@ -78,6 +79,19 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
         finally { registration.Unregister(); }
         // Cancellation came first, so the socket is cut even if the operation itself reports success.
         throw new OperationCanceledException(CancelledMessage, failure, token);
+    }
+
+    // The first reason stays. Callers also abort while they clean up after a cancellation. An abort that failed does not
+    // count, so that clean-up can still cut the socket.
+    private void AbortOnce(int reason)
+    {
+        if (Interlocked.CompareExchange(ref _aborted, reason, 0) != 0) return;
+        try { _inner.Abort(); }
+        catch
+        {
+            Volatile.Write(ref _aborted, 0);
+            throw;
+        }
     }
 
     private const string CancelledMessage = "The operation was canceled.";
@@ -91,8 +105,7 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
         internal void Cancel()
         {
             if (!TryEnd()) return;
-            if (Interlocked.Exchange(ref owner._cut, 1) != 0) return;
-            try { owner._inner.Abort(); }
+            try { owner.AbortOnce(AbortedByCancellation); }
             catch (Exception ex) { Trace.TraceWarning($"Aborting the DebugStudio socket failed: {ex}"); }
         }
     }

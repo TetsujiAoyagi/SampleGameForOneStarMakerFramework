@@ -105,6 +105,41 @@ public sealed class AbortOnCancelWebSocketTests
             var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation.WaitAsync(TestTimeout));
             Assert.Equal(cancellation.Token, error.CancellationToken);
         }
+        socket.Abort(); // The CLI connection does this when it cleans up after a deadline.
+        Assert.Equal(1, inner.Aborts);
+    }
+
+    [Fact]
+    public async Task AnAbortByTheCallerIsNotReportedAsCancellation()
+    {
+        var inner = new PendingSocket();
+        using var cancellation = new CancellationTokenSource();
+        var socket = new AbortOnCancelWebSocket(inner);
+        var receiving = Start(socket, "receive", cancellation.Token);
+
+        socket.Abort();
+
+        await Assert.ThrowsAsync<WebSocketException>(() => receiving.WaitAsync(TestTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Start(socket, "send", new CancellationToken(canceled: true)).WaitAsync(TestTimeout));
+        await Assert.ThrowsAsync<WebSocketException>(() => Start(socket, "receive", cancellation.Token).WaitAsync(TestTimeout));
+        Assert.Equal(1, inner.Aborts);
+    }
+
+    [Fact]
+    public async Task TheCallerCanStillCutTheSocketWhenTheAbortOfTheCancellationFailed()
+    {
+        var inner = new PendingSocket { FailNextAbort = true };
+        using var cancellation = new CancellationTokenSource();
+        var socket = new AbortOnCancelWebSocket(inner);
+        var receiving = Start(socket, "receive", cancellation.Token);
+        cancellation.Cancel(); // The failure stays out of the code that cancels.
+        Assert.False(receiving.IsCompleted);
+
+        socket.Abort();
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => receiving.WaitAsync(TestTimeout));
+        Assert.Equal(cancellation.Token, error.CancellationToken);
         Assert.Equal(1, inner.Aborts);
     }
 
@@ -267,6 +302,7 @@ public sealed class AbortOnCancelWebSocketTests
         internal TaskCompletionSource<WebSocketReceiveResult> Receiving { get; } = new();
         internal TaskCompletionSource Sending { get; } = new();
         internal bool CloseFrameSent { get; set; }
+        internal bool FailNextAbort { get; set; }
         internal bool SawCancellableToken { get; private set; }
         internal int Calls { get; private set; }
         internal int Aborts { get; private set; }
@@ -280,6 +316,11 @@ public sealed class AbortOnCancelWebSocketTests
 
         public override void Abort()
         {
+            if (FailNextAbort)
+            {
+                FailNextAbort = false;
+                throw new InvalidOperationException("abort failed");
+            }
             Aborts++;
             _insideAbort = true;
             try

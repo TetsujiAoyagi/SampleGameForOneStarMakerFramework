@@ -65,11 +65,11 @@ jobs:
       # CI の全件成功数に合わせる（追加に追随しないと、増えた件数分の未実行を見逃す）。
       # DS-R1 の基準版 CI (run 53050713156) は 5 プロジェクトで 626 件成功。
       # DS-R1 の統合後は 6 本・631 件。DS-R4 第1段階で App.Tests に 65、Cli.Tests に 2 ケースを追加。
-      # 取り消した送受信で WebSocket が固まる不具合の修正で App.Tests に 19 ケースを追加（717 件）。
+      # 取り消した送受信で WebSocket が固まる不具合の修正で App.Tests に 21 ケースを追加（719 件）。
       - name: Restore and test
         env:
           EXPECTED_TEST_PROJECTS: '6'
-          MIN_EXPECTED_TESTS: '717'
+          MIN_EXPECTED_TESTS: '719'
         run: |
           $resultsDir = Join-Path (Get-Location) 'TestResults'
           New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
