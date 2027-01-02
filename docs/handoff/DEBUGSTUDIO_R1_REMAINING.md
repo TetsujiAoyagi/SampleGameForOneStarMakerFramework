@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 差し戻し 3 回目の修正済み。修正差分のレビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 4 回目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: 82c0920e997f74afd9d18946701cf862d7332459
+- implementation head commit: ae76f4d3e51c43c168351797b59d57ad2ac9d335
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`412ac8b3e957fefa74da9c921bab71ce0372ba71` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`82c0920e997f74afd9d18946701cf862d7332459` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
@@ -219,6 +219,19 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - SharedStoreTests を固定 base の source の写しに当て、using 1 行の namespace の差だけで compile でき、1/1 で成功した。適用できる事の確認で、判定 C の比較の代わりではない。
 - 製品コードに誤りを作業ツリーだけで 1 つずつ入れ、上の検査が失敗する事を各 1 回確かめて元へ戻した。入れた誤りは、Session 欄に接続先の名前を出す物、DisplayResetting の購読解除を 1 画面だけ一覧に載せない物と、載せるが解除しない物、一覧の同じ項目を 2 回呼ぶ物、終了処理からの transport の切断を飛ばす物。
 - この head の Linux 実行は未実施。
+
+### 差し戻し 4 回目の修正
+
+対象は `ae76f4d3e51c43c168351797b59d57ad2ac9d335`（1 commit）。終了時の購読解除が 1 つ失敗しても、同じ所有者の残りの解放を各 1 回試みるようにした。
+
+- 製品: App に internal の ReleaseSteps.RunAll を追加し、6 画面の表示停止、LogViewerView の切離し、SessionService、DebugStudioClientSessionTransport の購読解除に使う。渡された手順を順に 1 回ずつ試し、失敗を最後にまとめて投げる。SessionService と client transport は transport の解放へ、ログとテレメトリーの保存は writer の flush へ、解除が失敗しても進む。
+- 失敗が無い時の順序、所有者、公開面、依存は不変。Core は変えていない。要求ごとの購読解除は終了時の解放ではないので対象外。
+- テスト: ReleaseFailureTests 4 件と、6 画面で先頭の購読解除を失敗させる FailedUnsubscriptionLeavesOnlyItselfInEveryWindow を追加。UnsubscribeFailureStillTriesEveryOtherReleaseOnce は残る購読を完全一致で見る。ReleaseFailuresDoNotSkipTheRemainingRelease の期待は、失敗した画面だけが残すことから、何も残さないことへ強めた。CI の最低件数を 785 にした。
+- 決定（B 担当）: 凍結済みの AC7 を満たすための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。差し戻し 3 回目の時に置いた「数える単位は終了処理の独立した項目」という読みは取り消し、1 つの所有者の中の購読解除にも条件を当てる。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 296/296、失敗・skip は 0。足した検査と変えた検査の実行を続けて 5 回行い、全て 7/7。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は Core に変更が無いため省略した。
+- 途中の全体実行で 1 件失敗した（295/296）。trace の stack に Dispose の名前が出る期待が、JIT の最適化で成り立たなくなったため。製品の誤りではなく、期待を外して残留の照合だけにした。
+- 製品コードに誤りを 1 種ずつ入れた 5 種で、上の検査が失敗する事を各 1 回確かめた。client transport の解除の失敗だけは専用の検査が無い。
+- この head の Linux 実行は未実施。変更した file は Linux の対象 project に含まれない。
 
 ### 動作確認
 
