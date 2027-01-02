@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（レビューは収束し、判定 C は GO。次は証拠の監査）
+- status: `D`（判定 C は GO、証拠の監査は PASS。マージと後始末）
 - branch: `claude/buildsystem-standalone-c2`
 - implementation base commit: `2927a88ada5c26f182d0a8eb0eded1eca84d8683`（C1 のマージ。`develop`）
 - implementation head commit: `609c51e244a5ec666d331e7c27a365cde98e9086`
@@ -17,16 +17,11 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)（登録とロードの部品の名前と持ち主）、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §2.2（連携部分の置き場所、共通契約の型）、[Assets README](../../unity/Assets/README.md)（フォルダ図）、[上位計画](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §5.1（集合）
 - Phase A snapshot / Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 進行役の手元の取得案内 `buildsystem-standalone-c2-1-judgement-c-1`（引渡し先は後続の担当と owner）。ローカル固定済み（未昇格）、別 process の読戻しは確認済み
-- C' blind bundle の取得案内・状態: 進行役の手元の取得案内 `buildsystem-standalone-c2-1-audit-blind-1`（引渡し先は証拠の監査の担当）。ローカル固定済み（未昇格）、別 process の読戻しは確認済み、監査の担当の取得は引渡し未完了
+- C' blind bundle の取得案内・状態: 進行役の手元の取得案内 `buildsystem-standalone-c2-1-audit-blind-1`（引渡し先は証拠の監査の担当）。ローカル固定済み（未昇格）、進行役が取得して監査の担当へ渡し、閲覧まで確認済み
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。後半は [C2-2](BUILDSYSTEM_STANDALONE_C2_2.md)
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（実装・レビュー・判定のどれにも関わっていない、新しい session の担当）。生の証拠が §2 の受け入れ条件と §5 の条件を満たすかを確かめる。
-  - 読む範囲: 監査用の取得案内と、その bundle だけ。本書・PR・判定用の bundle は読まない。
-  - 作業の場所: 取得は main checkout の非仮想化の pwsh。test の流し直しは要らない。
-  - 必要な権限: Artifact Storage の fetch だけ。Unity・実機は要らない。
-  - 停止規則: 阻害の指摘が在れば B へ戻す。上限 3 巡。
-  - 引き渡さないもの: §5.1、§7、発見 C・独立レビュー・判定 C の所見と結論。
-  - 監査の後: 判定 C と監査の所見の突き合わせは進行役が行う。全回帰ゲートは流さない。
+  - 次の Phase・役割: Phase D（進行役）。harvest、本書の削除、マージ、後始末。その後の作業は [C2-2](BUILDSYSTEM_STANDALONE_C2_2.md) を読み直して凍結する事。
+  - 停止規則: 最終 head の CI が成功しなければマージしない。
 
 ## 1. 目的と対象外
 
@@ -219,7 +214,18 @@ C2-2 と一緒に、base `2927a88a` の clean な checkout と計画の固定 co
 
 ## 7. Phase C
 
-発見 C と独立レビューは収束し、未解決の阻害の指摘は無い。以下は判定 C。
+### レビュー（発見 C・独立レビュー・外部実装レビュー）
+
+| 担当 | 読んだ head | 阻害の指摘 | その他の指摘と扱い |
+|---|---|---|---|
+| 発見 C（Claude Opus 5.6、新しい session） | `18db5fd8`、修正の差分は `609c51e2` | 0 件 | (1) AC7 の test は path のほかに索引の digest と `LoadableObjectId` も埋める。どちらも製品の key を作る処理から取った値ではないので、AC7 の目的は保たれる。(2) P2・P3・P5 の patch の作り方の注意は、判定 C へ渡した。(3) 作業台の進み具合の記述が古い。Phase D で直す |
+| 独立レビュー（Codex `gpt-5.6-luna`、固定入力だけ） | `bef6dc06` | 1 件。決定記録の確認の後に 0 件 | 下の決定記録 |
+| 外部実装レビュー（PR。owner は頼んでいない） | `18db5fd8` | 0 件 | P3: `UNITY_EDITOR_WIN` の区間が U-B のコンパイルに入らない。採用し、`609c51e2` で直した |
+
+決定記録（第 1 版、2027-01-02）: 独立レビューの「`AssetManagement.LoadContentSceneAsync` が `ActivateOnLoad` を受付・取消より先に見るので、AC3・D10 に反する」は、阻害としては不採用。その順は base から在り、差分は触っていない。D10 が順を定めるのは変換で、比べる相手は base の中核である。公開の入口の順を変えると、「今の利用の挙動を変えない」という本スライスの問いに反する。指摘した担当は、条文と code で確かめて同意した。
+
+### 判定 C
+
 
 - 種別: 判定。**GO**（2027-01-02。AC1〜AC9 を全て満たす）
 - 対象: 引き継いだ commit `8ffcd88c7c6c14c390c9d284e23450826b5db885`（implementation head との差は本書だけ）。ローカルの tag `evidence/buildsystem-standalone-c2-1/1`
@@ -265,8 +271,15 @@ C2-2 と一緒に、base `2927a88a` の clean な checkout と計画の固定 co
 
 ## 8. 証拠の監査（C'）
 
-未着手。
+- 状態: 独立レビュー 完了（結果は §7 の表）、証拠の監査 完了
+- 証拠の監査: **PASS**（2027-01-02、1 巡目）。阻害の指摘 0 件、後続へ送る指摘 0 件
+- 使用した blind bundle: §0 の監査用の取得案内。所見・結論の混入は無いと担当が確かめた
+- 確かめた事: 128 file の sha256 と size が全て一致。限定 run は 36 class・529 件で、失敗・skip・Inconclusive 0、step は `passed`・exit 0、自然終了。patch は言明の誤りだけを入れ、名指しの test がその理由で赤になった。P1 の最初の 1 本はコンパイルエラーで、赤に数えていない。AC1〜AC9 を全て満たす
+- 監査できなかった範囲: test の再実行、Player、実機、全回帰（計画の対象外）
+- 独立性: 計画・実装・レビュー・判定と別の新しい session で、固定した入力だけを渡した。独立レビューと同じモデル（Codex `gpt-5.6-luna`）だが、会話と所見は渡していない。実装・判定とは別の系列
 
 ## 9. Phase D
 
-未着手。
+- C / C' の突合: AC1〜AC9 と P1〜P7 の全てで、判定 C と監査の結論が一致した。未解決の阻害の指摘は無い
+- マージ判断: owner が 2027-01-02 に、判定 C の GO・監査の PASS・未解決の阻害の指摘なし・CI の成功を条件に、進行役のマージを承認した
+- harvest: 13 章・27 章・Assets README・上位計画 §5.1 は実装の commit で済み。Phase D で、token の二重解放の規則（13 章）と、進み具合（上位計画・作業台の案内）を足す
