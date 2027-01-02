@@ -20,7 +20,7 @@
 - 引継ぎ票:
   - 本書（A0）の状態: 閉じた。D1〜D5 は owner 決定済みで、計画レビュー R1〜R3 の指摘は反映済み。以後、本書は program の地図として後続スライスから参照され、各スライスの状態は各スライスの HANDOFF を正とする。
   - ASSET_CYCLE の状態（2026-11-07 時点）: §4.2 の改訂案を当てた A1 改訂版を作り、A2（アーキテクチャゲート、目的レビュー）を実施し、A3 の採否を整理した。owner は A3 の確認事項 Q1〜Q3 に答え、**A3 凍結を指示した**（2026-11-07。凍結版は本書を含む commit と Phase A snapshot）。次は、計画の文書 PR のマージ後の Phase B。共通契約の folder は `Runtime/AssetBuildContracts/` に決まった。詳しい状態と次の作業は `RUNTIME_REFACTOR_ASSET_CYCLE.md`（PR #165 で完了・削除） §0 を正とする。
-  - BOOTSTRAP の状態（2026-11-07 時点）: §4.2 の BOOTSTRAP の表を当てた A1 改訂版を作り、A2（4 件）と外部レビューを経て A3 で凍結した（owner の指示）。D4 に従い S2 とそれだけに属する AC9 / AC10・U1 / U2 を独立スライス [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（A0 入力だけ、A1 未着手）へ移し、BOOTSTRAP は S3〜S5 だけを扱う。次は計画の文書 PR のマージ後の BOOTSTRAP の Phase B。詳しい状態は各書の §0 を正とする。
+  - BOOTSTRAP の状態（2026-11-07 時点）: §4.2 の BOOTSTRAP の表を当てた A1 改訂版を作り、A2（4 件）と外部レビューを経て A3 で凍結した（owner の指示）。D4 に従い S2 とそれだけに属する AC9 / AC10・U1 / U2 を独立スライス [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（2027-01-02 に [C1 の計画](BUILDSYSTEM_STANDALONE_C1.md) が引き取って削除）へ移し、BOOTSTRAP は S3〜S5 だけを扱う。次は計画の文書 PR のマージ後の BOOTSTRAP の Phase B。詳しい状態は各書の §0 を正とする。
   - 必要な権限: なし（文書のみ）。
   - 先行の ASSET_CYCLE と BOOTSTRAP は #165・#166 で完了。X6a も #402 で完了。起動分離は後続の共有版・出力契約の確定まで開始しない。
   - 引き渡さないもの: なし。
@@ -183,7 +183,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 ### 4.2 各文書の改訂案
 
-各文書の A1 改訂で当てる差分。適用状況: **ASSET_CYCLE の表は適用済み**（2026-11-07 の A1 改訂版。表の「§2.2 AC1」の置き場所は `Runtime/AssetBuildContracts/` に、「§2.2 AC2・AC6」は P 検査の AC4 になり、A2 の指摘で AC2〜AC5 をさらに改めた。適用後の正本は同書）。**BOOTSTRAP の表も適用済み**（2026-11-07 の A1 改訂版。S2 に関わる行は、D4 で切り出した [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) に当てた。適用後の正本は両書）。
+各文書の A1 改訂で当てる差分。適用状況: **ASSET_CYCLE の表は適用済み**（2026-11-07 の A1 改訂版。表の「§2.2 AC1」の置き場所は `Runtime/AssetBuildContracts/` に、「§2.2 AC2・AC6」は P 検査の AC4 になり、A2 の指摘で AC2〜AC5 をさらに改めた。適用後の正本は同書）。**BOOTSTRAP の表も適用済み**（2026-11-07 の A1 改訂版。S2 に関わる行は、D4 で切り出した [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) に当てた。起動の行の今の正本は [C1 の計画](BUILDSYSTEM_STANDALONE_C1.md)）。
 
 **ASSET_CYCLE**（適用済み。以下は適用時の指示の記録）
 
@@ -221,7 +221,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | 項目 | 後続 | 入力 |
 |---|---|---|
-| X5: Bootstrap の Content Directory 起動ポリシーを facade に集める | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化。[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)） | 本書 §4.2 |
+| X5: Bootstrap の Content Directory 起動ポリシーを facade に集める | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化。[C1 の計画](BUILDSYSTEM_STANDALONE_C1.md)） | 本書 §4.2 |
 | X6 既存プロジェクトでの共有版と手元の編集 | [改訂案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 | X6a で入力と逆引き（完了、PR #402）、B で共有版との差分（完了、PR #422・#432）、C1 で起動分離、C2 で登録と解決、C3 は下記 asmdef 分割スライス、D で Play 接続、E で実証。単一 root の読み出しだけでは完了しない |
 | X7 出力先と target（B-1 で完了） | B で出力先の安全性を独立に判定 | 利用者が選べる専用領域と実 target の照合。複数 target の追加は含めない |
 | X1・X4: asmdef の構成（AssetManagement、BuildSystem 本体、共通契約、連携、OSM 固有をどの assembly に入れるか）と、連携部分が越える internal の扱い | asmdef 分割スライス（未作成） | 本書 §2.2 X4 の 13 件、§2.4 の `BuildContentRoot` のシリアライズ互換、P 検査の集合。PR #404 で越える internal が増えた: Scene の load を知らせる口（`IContentSceneLoadObserver` と 1 件ごとの観測・結果の enum）、`Bootstrap` が使う `AddressableBackend` と 3 引数の `AssetManagement` の constructor、`Runtime/AssetTelemetry` が使う保持数の写し（`AssetRetentionSnapshot` ほか）。単独の利用者に計測を受け取る口は公開しない（owner、2026-12-31。公開が要るなら互換の契約を伴う別スライス）。連携部分を作り直す時は、`IContentDirectoryBackend.LoadSceneAsync` の観測つきの overload を必ず実装する（既定の実装は観測を捨てるので、native の区間だけが黙って欠ける）。既定の backend の構成は、公開の引数なし constructor と起動処理の 2 箇所に在る |

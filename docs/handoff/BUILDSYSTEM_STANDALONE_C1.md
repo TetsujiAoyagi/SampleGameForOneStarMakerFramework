@@ -1,0 +1,243 @@
+# BuildSystem 独立化 C1 — Content Directory の起動を 1 か所に集める
+
+## 0. メタデータ
+
+このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
+
+- type: `slice`
+- status: `A`（A3 統合案 revision 1。凍結は owner の判断を待つ）
+- branch: `claude/buildsystem-standalone-c1`
+- implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
+- implementation head commit: 未固定
+- A3 凍結記録: `未凍結`
+- risk: `high`（起動の順、失敗の後始末、Play の停止時の登録の解除に触れる）
+- owner: root（依頼者）
+- created: 2027-01-02
+- expires: 2027-02-28、または完了時の harvest
+- harvest to: [04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.2・§4.3・§4.7（部品の名前と持ち主）、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §2.2（OSM 固有の起動構成の置き場所）、[上位計画](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.1・§5.1（分類と集合）
+- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
+- 引継ぎ票:
+  - 次の Phase・役割: owner の凍結の判断。凍結した後は Phase B の実装担当（§4 の順）。
+  - 必要な権限: 凍結と、§5 の 15 分以上の実行（合計の上限 100 分）の承認。
+  - 停止規則: 凍結は owner の判断。凍結の前に Phase B に入らない。
+  - 引き渡さないもの: なし。
+
+## 1. 目的と対象外
+
+- 目的: 既存の Unity プロジェクトで共有ビルドに手元の変更を重ねて Play したい
+- 利用者: 既存の Unity プロジェクトで作業する開発者
+- 本スライスの受け持ち: 目的のうち、BuildSystem を OSM の起動処理から切り離せる形にする所だけ。今の起動処理は、BuildSystem の型・AssetManagement の登録の口・OSM の設定の読み方を 1,715 行の 1 file の中で混ぜている。そのままでは、C2（登録）と C3（assembly）が、どこを切ればよいかを決められない。本スライスだけで利用者の操作は変わらない。
+- 対象外: assembly の分割と asmdef の参照、public API の追加、`IContentNativeDirectory`・`ContentDirectoryLayers`・`ContentUnitSupply` の帰属（C2）、target の名前の直書き（C3）、設定の key・起動の順・log の文言の変更、Editor の Play 入口（D）、Editor snapshot の取り込みの整理。
+- 現況（base の実測）:
+  - `AbstractApplicationInitializer.cs`（1,715 行）が、`Runtime/BuildContent/` の型 11 種と、`AssetManagement` の directory 用の internal の口 5 つ（封じ・install・close・Play 停止・Editor snapshot の供給元の据え付け）を直接使う。状態は 5 つの field（構成、session、loader、snapshot の供給元、baked）に分かれている。
+  - `Runtime/BuildContent/` の中で OSM の設定（`AppConfig`）を読むのは `PlayerContentConfiguration`・`PlayerBakedContentConfiguration` の 2 file だけ。前者は `Bootstrap` の `ContentUnitStartupSettings` も受けるので、BuildContent → Bootstrap の逆向きの辺が在る。
+  - 同じ性質の `ContentUnitStartup`・`ContentOverlayStartup`・`PlayerUnitCacheStartup` は `Bootstrap` の直下に在る。
+  - C の開始前の確認（上位計画 §5）: 2027-01-02 に base で取り直した。U-A は `tools/unit-closure.ps1` が 3 条件とも成功。U-B は再分類した集合（同 §5.1）が Runtime の Editor・Player、Selection、Materialization、Content の 5 つとも、exit code 0・エラー 0 でコンパイルできた。併用時の非退行は本スライスの AC9・AC10 で見る。
+- UC ごとの利用者の入力: なし（操作・設定・key を足さず、減らさない）。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: 起動と終了の順、派生クラスに見せる面、log を変えずに、Content Directory の起動（構成の決定、Addressables の封じ、登録、要求時解決の配線、close、Play 停止）の持ち主を 1 つにし、`Bootstrap` の本体から BuildSystem の型と AssetManagement の登録の口への直接の参照を 0 にできるか。
+
+### 決めた事
+
+| # | 決定 | 理由 |
+|---|---|---|
+| D1 | 持ち主は internal の `ContentDirectoryStartup`。public の型を足さない | 素材は public の型を 1 つ作る案だった。起動処理も持ち主も OSM 固有で、C3 の後も同じ assembly に残る。公開する相手が居ない |
+| D2 | OSM 固有の起動構成を `Runtime/Bootstrap/ContentDirectory/` に集める。新しい 3 file のほか、`Bootstrap` 直下の 3 file（`ContentUnitStartup`・`ContentOverlayStartup`・`PlayerUnitCacheStartup`）と `BuildContent` の 2 file（`PlayerContentConfiguration`・`PlayerBakedContentConfiguration`）を移す | `BuildContent` に OSM の設定を読む型が残らず、BuildContent → Bootstrap の辺が消える。U-B の集合の除外が 6 file から 4 file に減り、残る 4 つは全部 C2 の対象になる。素材は `Runtime/BuildContent/` に置く案だったが、除外の一覧が増える |
+| D3 | 持ち主は起動 1 回ごとの instance。`AfterSceneLoad` は始めに 1 度だけ取り出し、以後はその instance を使う。**Play 停止の後の instance は終端で、登録を始めない**（`RegisterAsync` は native に触る前に `OperationCanceledException` で終わる） | 今は field を毎回読むので、止まった起動の続きが次の Play の構成・session を読みうる。instance を分ければ混ざらない。ただし分けるだけだと、今は構成の field が null になって飛ばす 2 つ目の登録の段に、止まった起動が入ってしまう。終端を持たせて塞ぐ。動いている起動の挙動は変わらない |
+| D4 | 構成の決定と封じを 1 つの入口 `Begin` で行う | 「directory と決まったのに封じていない」状態を作れなくする |
+| D5 | Unity の `Application` から取る値は引数で渡す。持ち主は決定済みの構成だけを受けて作り、`AppConfig` を持たない | 判定の表を、Play せずに 1 行ずつ確かめる。登録の側は設定の読み方を知らなくて済み、`AppConfig` を参照しない test の assembly からも作れる |
+| D6 | required の JSON の読取と種類の latch は `BuildConfig` に残す | `BuildConfig` は OSM の設定の組み立てで、起動の構成ではない。latch は `ReleaseAll` の後の失敗の通知が読むので、起動の instance より長く生きる |
+| D7 | `BuildContentDirectoryIntegrationTests` の 360 秒の超過は、本スライスで扱わない | 手元に残る 2026-11-13 以降の記録 13 件は全て合格で、82〜280 秒。超過は 2026-11-07 以前の記録にだけ在り、他の Unity と同時に動く条件が知られている。判定では単独で流す。再発したら BuildSystem 側の課題とし、timeout は延ばさない |
+| D8 | initializer の file の中で、持ち主が返す値を名前を書かずに次の関数へ渡す事（`Session` を `ContentReadiness` や先読みへ）は許す | 型を隠す包みを足しても、実装は 1 つのままで層が増えるだけ。C3 で assembly が分かれた後も OSM は BuildSystem を参照してよい |
+| D9 | 名前空間は全て据え置く | 既存の方針（上位計画 D2）。移動を内容の変更と混ぜない |
+
+### 不変条件
+
+- **I1 起動と終了の順が同じ。** 封じは `BeforeSceneLoad` の同期区間で、設定を読んだ直後・最初の `Create*` より前。登録は遊べる Player・Editor で UICommon より前、動作確認の Player でサービスの開始の後。終了は SceneDirector → AssetManagement の全解放 → directory の Play 停止。
+  - 崩しうる経路: `InitializeBeforeSceneLoad`、`InitializeAfterSceneLoad` の 2 つの登録の段、`ReleaseAll`。
+- **I2 登録した directory は、どの終わり方でも持ち主が居て解除される。** 成功後の停止、登録の途中の失敗、単位の残りを待つ間の停止、起動の後の段の失敗、動作確認の Player の正常終了。close の失敗は元の例外を隠さない。
+  - 崩しうる経路: `InstallConfiguredContentDirectoryAsync` の catch、`ContentUnitStartup.Install` の `onInstalled`（待ちの前に session を渡す）、`RunPlayerContentSmokeAsync` の close、`CleanupAfterStartupFailureAsync`、`ReleaseAll`。
+- **I3 止まった起動は、次の Play の登録と loader に触らない。** Domain Reload が無効の Editor では initializer の instance が次の Play でも同じなので起きうる。
+  - 崩しうる経路: `AfterSceneLoad` の全ての await の後。特に、サービスの開始か派生の `OnServicesInitializing` を待つ間に止まり、hook が投げずに戻った時の 2 つ目の登録の段（今は構成の field が null なので入らない）。UICommon の取得が遅れて失敗する場合は既存の staging の test が見ているが、addressables の起動なので登録は見ていない。
+- **I4 誤った設定で別の起動に逃げない。** 判定の順（単位 → 上書き → Player の照合 → addressables → pair → mode）と、例外の code・文言が同じ。key を残したまま addressables や base だけで始めない。
+  - 崩しうる経路: `ReadContentDirectoryConfiguration` の早い return の位置。
+- **I5 起動値は利用側から来る。** 表現・初回 Scene・build の identity は、設定（Player では exe と対の baked）の値で、共有版の中の宣言から取らない。宣言と違えば Warning を出すだけ。
+  - 崩しうる経路: installed の pair の分岐だけが共有版の receipt を読む（`contentSet` の照合のため）。
+- **I6 遊べる Player の起動の失敗は、どの段で失敗しても遊べる Player の失敗として通知される。** latch を `ReleaseAll` で消さない。
+- 探索した境界: `Runtime/Bootstrap/`・`BuildContent/`・`ContentResolution/`・`AssetManagement/` の製品 code、`unity/` と `tools/` の中で移す名前と private field を読む所。未確認: 実機での所要と、移動後の Player の build。
+
+### 受け入れ条件
+
+- **AC1（境界）** `Runtime/Bootstrap/` の直下の `.cs`（`ContentDirectory/` の中は除く）に、`Runtime/BuildContent/` が宣言する型（private の入れ子を除く）の名前と、`SealAddressables`・`InstallContentDirectory`・`CloseContentDirectoryAsync`・`CompleteContentDirectoryPlayStop`・`InstallAdoptedSceneSource` が、コメントを除いて現れない。共通契約の `ContentDirectoryException` は `BuildContent/` の型ではないので数えない。base では `AbstractApplicationInitializer.cs` の 1 file だけに、型 11 種と口 5 つが在る。
+- **AC2（BuildSystem 側に OSM が残らない）** `Runtime/BuildContent/` に `AppConfig`・`OneStarMaker.Foundation.Config`・`Bootstrap` の型が現れない。U-B の集合は、除外を `ContentDirectorySession`・`UnityContentDirectoryBackend`・`ContentDirectoryLayers`・`ContentUnitSupply` の 4 file だけにして、5 つとも成功する。U-A も成功を保つ。
+- **AC3（判定の表、I4・I5）** §3 の表の各行が、例外の code と文言まで含めて test で固定される。Play に入らずに流れる。
+- **AC4（封じ、I1）** directory の構成なら `Begin` が返った時点で Addressables の取得が拒否され、addressables の構成なら拒否されない。不合格例: `Begin` は構成だけを返し、封じは呼び手が別に呼ぶ。
+- **AC5（登録の失敗、I2）** 登録の後の install が失敗したら、native の解除が 1 回呼ばれ、revision の予約が返り、元の例外がそのまま出る。解除も失敗した時は元の例外が出て、解除の失敗は Error の log に 1 行残る。
+- **AC6（早い所有、I2）** 単位の base に上書きを重ねる起動で、残りの単位を待っている間に、持ち主が session を持っている。その間に停止すると、登録が全部解除され、上書きは足されない。
+- **AC7（停止、I2・I3）** 登録した起動を `ReleaseAll` で止めると、native の解除が 1 回呼ばれ、予約が返る。2 回目は何もしない。**native の load が終わっていなくても待たずに解除する**（不合格例: load の終わりを待つ同期の停止で代える）。止めた後の `RegisterAsync` は native の登録を 1 回も呼ばずに取消で終わる。前の起動が遅れて失敗しても、次の Play の session・loader・登録は変わらない。
+- **AC8（失敗の通知、I6）** 種類が `playable` の Player の構成で、構成の決定が失敗した時、`ReleaseAll` の後の通知で `IsPlayablePlayerKind` が真である。
+- **AC9（実 Editor、I1・I2）** SampleGame を Play ボタンで始め、単位の base に開いた Scene を重ねる経路と、手元の編集を重ねる経路の両方で、起動の log の行の順が §5 の期待と同じで、初回 Scene が Stable になり、停止が期限内に終わる。installed の pair で始める Play は `BuildContentDirectoryIntegrationTests` で見る。
+- **AC10（実 Player、I1・I2）** 遊べる Player の同じ build から、単位で始めるもの（先読みの途中で窓を閉じる）と同梱の content で始めるもの、別の build の動作確認の Player が、それぞれ §5 の期待どおりに始まって終わる。
+- **AC11（外から見える面が同じ）** `AbstractApplicationInitializer` の public・protected の宣言、起動の段の名前（24 か所の代入の文字列）、`[AppInit]` で始まる log の文言の集合が base と同じ。SampleGame の製品 code は変わらない。
+- **AC12（移動）** 移す 5 file とその `.meta` は、移動だけの commit で R100。GUID・名前空間・所属 assembly が同じで、旧 path を指す現行の文書・設定・test が無い。
+
+- ここでは答えない問いと所有する後続: 登録の層の帰属と公開の入口は C2。assembly の境界を越える internal の扱いは C3。Play ごとの所有を単独の利用者にどう渡すかは C2・D。
+- スライス分割の判断: 分けない。移動だけを先の PR にする案は、`Bootstrap` と `BuildContent` を 2 回レビュー・確認することになる。commit は分ける（§4）。initializer の残り（Editor snapshot の取り込み、Player の動作確認の尾）は変更理由が違うので入れない。
+- 判定定義: AC1〜AC12 を全て満たせば GO。1 つでも満たさなければ NO-GO。
+- 停止規則: 進める最低条件を満たし、問いに致命的な反証がなければ GO で終了する。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 本文へ転記した実装制約: asmdef 参照を足さない。`#nullable enable`。Unity 側で `record` を使わない。test で `Task.Delay`・`Thread.Sleep` を使わない。path は予算内。
+- 未決事項: なし
+
+## 3. 責務マップ
+
+置き場所は `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/ContentDirectory/`。行数は見込みで、合否にしない。
+
+| file | 責務 | 変更理由 | 所有・寿命 | 依存 | 行数 |
+|---|---|---|---|---|---|
+| `ContentDirectoryStartupConfiguration`（新規） | 設定と起動の状態から、directory で始めるか・何を登録するかを決める。状態を持たない | 設定の key・排他・照合の規則が変わる時 | 値。持ち主が持つ | `AppConfig`、同じ folder の `Decide` と Player の 2 型、BuildContent の検証 | 約 210 |
+| `ContentDirectoryStartup`（新規） | 1 回の起動の directory の持ち主。封じ・登録・close・Play 停止 | 登録と解除の順、失敗の扱いが変わる時 | `BeforeSceneLoad` で作り、`ReleaseAll` で終わる | 上の構成、`ContentDirectorySession`、`AssetManagement` の internal の口 | 約 230 |
+| `ContentResolutionWiring`（新規） | 登録した session から要求時解決の loader を組み、Editor snapshot の供給元を据え、1 行出す | 要求時解決の供給元の構成が変わる時 | 状態なし。結果は持ち主が持つ | `RegisteredDirectoryRoute`、`EditorPlaySnapshotBridge` | 約 120 |
+| 移す 5 file | 変えない | — | — | `PlayerContentConfiguration` から見た単位の設定が、同じ folder の型になる | 855 のまま |
+| `AbstractApplicationInitializer`（変更） | 3 つの段の順、派生への hook、失敗の境界、解放の順 | 起動の段そのものが変わる時 | 変えない | `ContentDirectory/` の型だけを通して directory に触る | 1,715 → 約 1,330 |
+
+分割の理由: 設定の規則は code だけで確かめられ、寿命は偽の native が要る。1 つの型にすると約 540 行で、変更の理由も 2 つになる。配線を分けるのは、`#if UNITY_EDITOR` の分岐をそこに閉じるため。initializer は 500 行を超えたままだが、残る責務はどれも directory の起動ではなく、本スライスの問いに要らない。
+
+### 持ち主の面（internal）
+
+| member | 契約 |
+|---|---|
+| `static Begin(AppConfig, in ContentDirectoryStartupContext, AssetManagement)` | 構成を決め、directory なら封じて目印の log を出し、下の constructor で作って返す。addressables の時も instance を返し、`IsDirectory` が偽 |
+| constructor（決定済みの構成。directory でなければ null） | 署名に `AppConfig` を出さない。製品では `Begin` だけが呼ぶ |
+| `IsDirectory`・`StartsFromUnits`・`BuildIdentity`・`Representation`・`FirstScene`・`PlayerKind` | 決めた構成の値。`PlayerKind` は検証済みの baked の値で、Editor では `Smoke`（今と同じ。分岐は見ない） |
+| `Session`（設定は private）・`HasUnitSession` | 登録した session。close・Play 停止の後は null。単位の先読み・snapshot の単位・cache の記録は、initializer が `Session` を中身を見ずに渡す |
+| `ContinuePlayerCacheAsync(…)` | `PlayerUnitCacheStartup.ContinueAsync` へ、自分の `Session` と単位の設定を渡す。単位の設定を initializer に見せない |
+| `RegisterAsync(IAssetManagement?, CancellationToken)` | 今の `InstallConfiguredContentDirectoryAsync` と同じ規則。単位の起動では残りを待つ前に `Session` を入れる。Play 停止の後は native に触る前に取消で終わる |
+| `WireContentResolution(IAssetManagement?)`・`Loader`・`HasSnapshotProvider` | 配線し、fallback の表現を返す |
+| `CloseAsync(AssetManagement)` | AssetManagement の close を待ち、成功した時だけ自分の `Session` を null にする。token は受けない。**動作確認の Player の close の後の取消の確認は initializer に残す**（閉じられた起動が成功の receipt を書かない） |
+| `CompletePlayStop(IAssetManagement?)` | 具象なら `CompleteContentDirectoryPlayStop`、そうでなければ session の同期の停止。2 回目は何もしない。呼んだ後の instance は終端 |
+
+- `AssetManagement` は持たずに引数で受ける。所有者は initializer のままで、test が差し替えた物と食い違わない。
+- 登録と配線が使う設定は、決めた時に構成へ入れておく: 宣言との比較に使う値の引き当て（key → 値）と、Editor snapshot を期待するかの真偽。
+- 偽の native を渡す口は、既存の `ContentUnitStartup.Install` と同じ形（native を作る関数と、供給を作る関数を受ける `RegisterAsync` の internal overload）にする。製品の呼び出しもこの overload を通るので、test 専用の member にはならない。
+- `ContentDirectoryStartupContext` は internal の readonly struct で、Editor の Play か、Player の構成か、検証済みの baked、install の root を持つ。Player の構成なのに baked が無ければ、今と同じ `InvalidConfiguration`。R10 から下は、今と同じく Editor の Play かどうかを先に見る。
+
+### 判定の表（上から見て、最初に当たった行で決まる）
+
+表に在るのは、この入口が自分で投げる失敗だけ。下の型（Player の照合の `TargetMismatch`、installed の receipt の読取と検証など）の例外は、包まずにそのまま通す。
+
+| # | 入力 | 結果 |
+|---|---|---|
+| R1 | 単位の key の組が規則に合わない | `InvalidConfiguration`、`ContentUnitStartup.Decide` の理由 |
+| R2 | 上書きの key が規則に合わない（`addressables` と一緒の時を含む） | `InvalidConfiguration`、`ContentOverlayStartup.Decide` の理由 |
+| R3 | 単位の起動 | 単位の設定つきの directory。Editor の表現は単位の設定、初回 Scene は設定から。Player は baked との照合の後、baked の値 |
+| R4 | Player、mode が baked と違う（`addressables` の override を含む） | `InvalidConfiguration`「Protected Player runtime mode was overridden.」 |
+| R5 | Player、installed の pair の片方だけ | `InvalidConfiguration`「Installed revision path and manifest digest must be provided together.」 |
+| R6 | `addressables` | directory でない |
+| R7 | Editor、pair の片方だけ | R5 と同じ文言 |
+| R8 | mode が無い | pair が無ければ `InvalidConfiguration`「content:runtimeMode is required unless …」、在れば `directory` として続ける |
+| R9 | 知らない mode | `InvalidConfiguration`「content:runtimeMode must be addressables or directory.」 |
+| R10 | Editor の Play でも Player の構成でもない | `InvalidConfiguration`「Content Directory runtime mode is only available in Editor Play Mode.」 |
+| R11 | Player で、Editor の Play でない | `PlayerContentConfiguration.Resolve` の値。directory が無ければ `InvalidConfiguration`「Configured Player content directory does not exist.」。上書きの決定が在れば付ける |
+| R12 | Editor、path（pair が無い時）・identity・表現のどれかが空 | `InvalidConfiguration`「Directory mode requires absolute directoryPath, buildIdentity, and representation.」 |
+| R13 | Editor、pair | 検証した content の path と、設定の identity・表現・初回 Scene。上書きの決定が在れば付ける |
+| R14 | Editor、正規化できない path | `InvalidConfiguration`「Content directory path is invalid.」 |
+| R15 | Editor、無い directory | `InvalidConfiguration`「Configured content directory does not exist.」 |
+| R16 | Editor、在る directory | 正規化した path。初回 Scene は前後の空白を除いた値、無ければ空 |
+
+## 4. 実装計画
+
+- 順序（commit を分ける）:
+  1. 5 file を移す（内容を変えない）。空になる folder は無い。path を名指しする現行の文書を同じ commit で直す。
+  2. `ContentDirectoryStartupConfiguration` と判定の表の test。initializer はまだ使わない。
+  3. `ContentDirectoryStartup`・`ContentResolutionWiring` を足し、initializer の 5 つの field と該当する method を置き換える。private field を reflection で読む test 2 つ（`BeforeSceneLoadServiceStagingTests`、`BuildContentDirectoryIntegrationTests`）と、log の定数・`FormatWired`・`ReadEditorFirstScene` を読む Editor と test（`PlayerContentConfigurationTests` を含む）を、新しい持ち主に合わせる。
+- `_assetManagement`・`_sceneDirector`・`_cts`・`ReleaseAll`・`InitializeAfterSceneLoad` の名前は変えない（test と tool が読む）。
+- Phase B から Phase A へ差し戻す条件: 順・例外・log を変えないと移せない所が在る。持ち主に §3 に無い役割が要る。public・protected の面を変える必要が出る。
+- 対象外を維持する方法: `ContentDirectorySession`・`ContentDirectoryLayers`・`ContentUnitSupply`・`AssetManagement` の本文に差分を出さない。
+
+## 5. テストとレビュー計画
+
+- 単体テスト:
+
+| 受け入れ条件 | test（class.method） |
+|---|---|
+| AC3 | `ContentDirectoryStartupConfigurationTests`（新規、`OneStarMaker/Tests/Bootstrap/`）: R1〜R16 を 1 行 1 つ以上。特に `OverlayKeysWithAddressables_AreRejected`（R2）、`PlayerAddressablesOverride_IsRejected`（R4）、`StartupValuesComeFromTheCaller`（R13。共有版の宣言の表現・初回 Scene と違う値を設定に置き、設定の値が返る） |
+| AC4 | `ContentDirectoryStartupTests.Begin_Directory_SealsAddressables`、`.Begin_Addressables_LeavesAddressablesOpen`（新規、`OneStarMaker/Tests/Bootstrap/`。`AppConfig` を参照できる assembly） |
+| AC5 | `.Register_InstallFailure_UnregistersAndKeepsTheOriginal`、`.Register_InstallAndCloseFailure_KeepsTheOriginalAndLogs`。単位の側は既存の `ContentUnitStartupInstallTests` |
+| AC6 | `ContentDirectoryStartupUnitTests.Register_UnitOverlay_OwnsTheSessionWhileWaiting`（新規、`OneStarMaker/Tests/Editor/Build/Units/`。単位の fixture と、供給を止める hold がここに在る。決定済みの構成から持ち主を作り、hold に着いた時点で `Session` が在る事を直接確かめてから `CompletePlayStop` を呼ぶ） |
+| AC7 | `BeforeSceneLoadServiceStagingTests.ReleaseAll_UnregistersWithoutWaitingForNativeLoads`（新規。終わらない native の load を 1 つ持たせる。`StagingNativeDirectory` の load は今は投げるだけなので、終わらない task を返せるようにする）、`ContentDirectoryStartupTests.Register_AfterPlayStop_DoesNotTouchNative`、既存の `StoppedUiCommonLoadKeepsNextStartupAlive`・`StoppedUiCommonBackendFailureKeepsNextStartupAlive` |
+| AC8 | `BeforeSceneLoadServiceStagingTests.PlayablePlayerConfigurationFailure_NotifiesAsPlayable`（新規。required の JSON を一時 file に置く） |
+
+- 差し戻し中の起点 `-Filter`: `ContentDirectoryStartup|BeforeSceneLoadServiceStaging`
+- 判定必須テスト: 上の表の test と、起動の code を直接通る既存の class（`BootstrapSourcePolicyTests`、`ContentUnitStartupDecideTests`、`PlayerContentConfigurationTests`、`ContentUnitStartupInstallTests`、`ContentUnitOverlayStartupTests`、`ContentUnitStartupSnapshotUnitsTests`、`PlayerUnitCacheStartupTests`、`ContentOverlayStartupTests`、`InvalidCompanionConfigStartupTests`、`PlayEntryRecordTests`、`PlayHostBindingTests`）を 1 本の限定 run で流す。`BuildContentDirectoryIntegrationTests` は別の run で単独に流す。class ごとの件数を XML で確かめ、0 件の class が在れば判定に使わない。
+- offline .NET の証拠の出所: なし。
+- 15 分以上の実行（他の Unity が動いていない時間に直列で流す）:
+
+| 単位 | 中身 | 見込み | 上限・回数 |
+|---|---|---|---|
+| 実 Editor（AC9） | `tools/s44b8-samplegame-overlay-play.ps1` の全 case | 記録が残っておらず不明。build 1 回と Play 2 回 | 50 分・1 回 |
+| 実 Player（AC10） | `tools/s45b-player-readiness.ps1 -Only BuildPlayable,CopyUnitPlayer,Publish,LaunchPlayableUnitsCloseDuringPrefetch,LaunchPlayable,BuildSmoke,LaunchSmoke`。人の操作は無い | 約 25 分（2026-12-26 の全 9 case が 31 分） | 50 分・1 回 |
+
+  合計の上限は 100 分。単位ごとでは 60 分未満だが、実 Editor の所要が分からないので、集合と上限を凍結の判断に含める。上限に達したら止めて報告し、自分で延ばさない。どちらも window を開くので、始める前に時間帯を owner に伝える。
+
+- 誤った実装の patch（file は判定 C の担当が言明から書く。1 本ごとに名指しの test だけを流す）:
+
+| # | 言明 | 条件 | 赤になる test |
+|---|---|---|---|
+| P1 | `Begin` が封じない | AC4 | `Begin_Directory_SealsAddressables` |
+| P2 | addressables の判定を上書きの判定より前に置く | AC3 | `OverlayKeysWithAddressables_AreRejected` |
+| P3 | addressables の判定を Player の照合より前に置く | AC3 | `PlayerAddressablesOverride_IsRejected` |
+| P4 | 表現か初回 Scene を共有版の宣言から取る | AC3 | `StartupValuesComeFromTheCaller` |
+| P5 | install の失敗で session を閉じない | AC5 | `Register_InstallFailure_UnregistersAndKeepsTheOriginal` |
+| P6 | close の失敗が元の例外を置き換える | AC5 | `Register_InstallAndCloseFailure_KeepsTheOriginalAndLogs` |
+| P7 | 単位の session を、残りを待った後に初めて持つ | AC6 | `Register_UnitOverlay_OwnsTheSessionWhileWaiting` |
+| P8 | `ReleaseAll` が AssetManagement を手放した後に Play 停止を呼ぶ（引数が null になり、load を待つ同期の停止へ落ちる） | AC7 | `ReleaseAll_UnregistersWithoutWaitingForNativeLoads` |
+| P9 | 種類の latch を `ReleaseAll` で Smoke に戻す | AC8 | `PlayablePlayerConfigurationFailure_NotifiesAsPlayable` |
+| P10 | 止めた後の `RegisterAsync` が終端を見ずに登録する | AC7 | `Register_AfterPlayStop_DoesNotTouchNative` |
+
+- 全回帰ゲート: **流さない。** 変わるのは起動の配線だけで、上の test と実機がそれぞれの経路を直接通る。
+- 操作・実行時・目視条件の検証経路: 実行担当が上の driver を対象 head の検証用 checkout で流す。driver は合否を判定しない。判定 C の担当が、各 case の XML（total 1・failed 0）と下の期待を読む。
+
+| case | 期待（log の行はこの順。間に他の行が在ってよい） |
+|---|---|
+| E5E6（開いた Scene を重ねる） | `Content directory mode: Addressables backend sealed` → `Content directory registered: … from=units` → `Bootstrap UICommon: source=content` → `Bootstrap SceneResourceMap: source=content` → `Content resolution: wired=true` → `Editor play snapshot units:` → `… intake:` → `… request: … stable=true`。停止が期限内 |
+| E2E4（手元の編集を重ねる） | 上と同じ順で、`registered:` の次に `Content overlay registered:`、配線の行に `overlayProvider=registered-content-overlay`。編集した Title と Result が上書きから出る。停止が期限内 |
+| LaunchPlayableUnitsCloseDuringPrefetch | `sealed` → `registered: … from=units` → `UICommon: source=content` → `Player content first scene: … kind=playable stable=True`（Player の行は大文字で始まる）。窓を閉じてから期限内に exit 0 |
+| LaunchPlayable | 同じ順で `from=directory`。期限内に exit 0 |
+| LaunchSmoke | `sealed` → `UICommon: source=active-scene` → `SceneResourceMap: source=player-resources` → `registered: … from=directory`。receipt が成功で、段の列の最後が `content-directory-closed`。exit 0 |
+| `BuildContentDirectoryIntegrationTests` | 実の起動処理が installed の pair を登録し、Play の間は revision を削除できず、停止で Play を抜ける |
+
+- 未知の操作経路の疎通結果: なし（2 つの driver は S4-4b-8・S4-5b で使った物）。`s44b8` は S4-5b の後の Title の変更を受けた head では流していないので、季節に入る操作の時刻と要求の組は当時と違いうる。期待は上の表だけで読む。
+- 人間の判断が必要な条件: 凍結と、15 分以上の実行の承認だけ。見た目・操作感の判定は無い
+- 高コスト証拠: なし
+- 判定 C の照合 script の方式: なし
+- 機械検査: `contract-audit`（path の予算を含む）、`docs-audit`。AC1・AC2 の前半・AC11・AC12 は `git grep` と `git diff` の出力を判定の担当が読む。AC2 の U-B は、上位計画 §5.1 の手順で DLL ごとの exit code を読む。
+- A0/A1 主担当: Claude（Anthropic）
+- 独立レビュー・証拠の監査の担当: 実装の時に、本書の A1・A2 に関わっていない担当を充てる
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- 入力: base `858fd6423b1afa93b57f589662507d84da203ab5` の clean な checkout と、HANDOFF の A1 初稿（sha256 `14df5d7f676082545bd80774943030ac679432817b3ec44408085fc1f3f217d6`）。
+- 担当: 2 人とも A1 の担当と同じ系列の、別の文脈の agent（独立性制約あり）。互いの指摘は見せていない。
+  - アーキテクチャゲート: 上の入力を照合してから、code と照らして読んだ。凍結を止める指摘 4 件。A3 の担当が根拠の行を全て読み直し、4 件とも成り立つと確かめた。
+  - 目的レビューと代替構成: 先に §1 の目的と利用者の 2 行だけ（sha256 `fa797b9439541a6d72715e9144cea9115acd4bb0fd345e5dcda0d5a18408fb25`）で答え、その記録の後に A0 だけ（sha256 `cc5448ee0421a1d366347d9985e9c063e50ba404d2b56b7b4ccbfad880e41d02`）から代替構成を出した。repository の規約と直近の commit 名が自動で見えていたと申告している。
+
+| 指摘 | 採否 | 理由と反映先 |
+|---|---|---|
+| 止まった起動の instance が構成を持ったままなので、2 つ目の登録の段に入り、native に登録しうる（ゲート 1） | 採用 | D3・I3・AC7 に終端を足し、test と P10 を足した |
+| P8 は名指しの test で赤にならない。load が無ければ同期の停止でも解除される（ゲート 2） | 採用 | 終わらない load を持たせた test に替えた（AC7・P8） |
+| 新しい test の置き場所では `AppConfig` を参照できず、コンパイルできない（ゲート 3） | 採用 | 持ち主は決定済みの構成だけを受ける形にし（D5）、test を 2 つの assembly に分けた。asmdef の参照は足さない |
+| `-Only` の case 名を driver が拒む（ゲート 4） | 採用 | §5 の名前を直した |
+| Player の log は `stable=True`、R11 の条件、下の型の例外の扱い、持ち主の面の不足、AC1 の入れ子の型、close の後の取消の確認、合わせる test の漏れ | 採用 | §3・§4・§5・AC1 を直した |
+| 目的レビュー: 変更が必ず反映される、食い違いは Play の前に理由つきで止まる、推測で埋めない | 採用（既にある） | 本スライスでは I4・I5 と AC3 が受け持つ。食い違いの検査は B-2 で入った |
+| 目的レビュー: 共有側を壊さない、何に何を重ねたかが分かる、中断の後もやり直せる | 採用（既にある） | I2・AC5〜AC7 と、log を変えない AC11 |
+| 目的レビュー: 速さ、既存プロジェクトへの入れやすさ、対応する変更の種類、操作の手数 | 後続 | D と E が受け持つ。本スライスは利用者の操作を変えない |
+| 代替構成 1（推奨）: 起動処理と同じ寿命の持ち主にする。起動 1 回ごとの instance は、古い続きが見る状態が変わるので挙動の変更になる | 不採用 | 古い続きが見る状態が変わるのは事実で、そこをゲート 1 が突いた。終端を足せば、変わるのは「止まった起動が次の Play の状態を読む」所だけになる。寿命を今のままにすると、I3 を await ごとの確認で守り続ける事になる |
+| 代替構成 3: C1 を省いて C3 へ進む | 不採用 | 提案した担当自身も勧めていない。起動の順・登録の帰属・公開の範囲・asmdef が 1 つの差分に重なる |
+| 持ち主の引数と戻り値に BuildSystem の型を出さない（代替構成の条件） | 不採用 | D8。包みが 1 つ増えるだけで、依存の向きは元から正しい |
+| フォルダ整理は C1 で 5 file、残りは C3 の移動だけの commit | 採用 | D2 と [整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) §3 |
+| フォルダ整理を D には入れない（挙動と UI が変わる段なので差分が読めなくなる） | 不採用 | `Editor/Play/` を D の後に別に動かすと、同じ 48 file のレビューと確認が 2 回になる。移動だけの commit に分ければ差分は読める。D の計画で重すぎると分かれば、移動の commit だけを外せる |

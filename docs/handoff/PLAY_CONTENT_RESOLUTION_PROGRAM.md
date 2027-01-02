@@ -15,7 +15,7 @@
 - created: 2026-11-07（revision 1）、2026-11-08（revision 2・3）
 - expires: 2027-02-28、または §8 の各スライスの HANDOFF へ取り込まれた時点。期限時は owner が更新・廃止を判断する
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md` §4（Content の経路）、`35-declared-play-path.md`（Play の入口。2026-12-05 に 18 章の節から分けた）、`04-app-startup.md` §4.6〜§4.8（Editor Play の起動条件）、`13-resource-system.md`（要求時解決と所有）、`20-variant-checkout-workflow.md` §1・§6（部分 checkout。「部分 Checkout 開発の再燃は未所有」の行を本 program が所有する）、`README.md`「試す」。program の完了時に反映する
-- 関連: [ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md)（**所有境界の正本。** 本 program の resolver はあちらの §2.1 の「連携部分」に置き、U-A / U-B の P 検査に参照を増やさない。境界を本書で定義し直さない）、[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（同じ起動コードを触る。§8 の順序制約）、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) W-5 / W-6、[BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md](BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md)（local object store の形式）
+- 関連: [ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md)（**所有境界の正本。** 本 program の resolver はあちらの §2.1 の「連携部分」に置き、U-A / U-B の P 検査に参照を増やさない。境界を本書で定義し直さない）、[BUILDSYSTEM_STANDALONE_C1.md](BUILDSYSTEM_STANDALONE_C1.md)（同じ起動コードを触る。§8 の順序制約）、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) W-5 / W-6、[BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md](BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md)（local object store の形式）
 - Phase A snapshot の取得案内・状態: 該当なし（A0 は program の地図で、凍結する snapshot を持たない）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 該当なし
 - 引継ぎ票:
@@ -23,7 +23,7 @@
   - 次の作業: 各 S0 の HANDOFF を `slice` として切り、本書 §3〜§6・§9 を A0 の入力として A1 初稿を書く。新しく A1 を始めるので、[Phase と HANDOFF](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#phase-a-の内部フロー) の利用者の入力の表、目的レビュー、分割の検討、不変条件と成立条件を適用する。各 A1 に「どうすればその問いに誤って YES を出せるか」の反例を書く。
   - 引き継ぐ commit: 本書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書のみ）。
-  - 停止規則: S0-b の結論が出るまで、Runtime の新 API、配布粒度、複数 directory の合成を凍結しない。S1 以降は S0-b の Phase D より前に Phase B を始めない。Runtime を触るスライス（S0-b の観察 code、S3）の Phase B を `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP` の Phase B と同時に走らせない。
+  - 停止規則: S0-b の結論が出るまで、Runtime の新 API、配布粒度、複数 directory の合成を凍結しない。S1 以降は S0-b の Phase D より前に Phase B を始めない。Runtime を触るスライス（S0-b の観察 code、S3）の Phase B を `BUILDSYSTEM_STANDALONE_C1` の Phase B と同時に走らせない。
   - 引き渡さないもの: なし。
 
 ### 実測の方法
@@ -56,7 +56,7 @@
 - Delivery 窓は manifest SHA-256、revision、disk budget 等の生の 10 欄。
 - Play 中に「今どの宣言・どの content で動いているか」を見る場所が無い。
 - 検証済み content の供給が無い。CI は develop の head ごとに publish していない（[§20](../../unity/Assets/Docs/Architecture/20-variant-checkout-workflow.md) 冒頭）。
-- 所要時間の報告: Artifacts の fetch は Spring 221 object で 742 秒（R2。[tools/Artifacts/README.md](../../tools/Artifacts/README.md)）、Content Directory build は 225〜668 秒（[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) §2）。LAN からの取得（install を含む）と、install 済みの単位への要求の所要は S4-3b-2（PR #286）で実測し、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「別の PC から LAN で取る（Editor、6000.6.9f1）」にある。
+- 所要時間の報告: Artifacts の fetch は Spring 221 object で 742 秒（R2。[tools/Artifacts/README.md](../../tools/Artifacts/README.md)）、Content Directory build は 225〜668 秒（[当時の記録](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) §2）。LAN からの取得（install を含む）と、install 済みの単位への要求の所要は S4-3b-2（PR #286）で実測し、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「別の PC から LAN で取る（Editor、6000.6.9f1）」にある。
 
 ### 2.2 Framework にある部品
 
