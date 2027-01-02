@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `動作確認`（完了。次は発見 C と独立レビュー。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
+- status: `発見 C`（完了。独立レビューの完了の後に判定 C。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
 - implementation head commit: `7f3c8f36ac1d8590f45060a5723faebb091bf279`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
@@ -18,7 +18,7 @@
 - Phase A snapshot / C' blind bundle の取得案内・状態: 未生成
 - Phase B result / evidence bundle の取得案内・状態: 未保存（§6 の run の原記録は、実装した PC の作業 checkout に在るだけ。判定 C は自分の run を取る）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー。未解決の blocker が無くなった後に、判定 C（§5 の限定 run、patch P1〜P14 の run、AC16 の実機）へ進む
+  - 次の Phase・役割: 発見 C は完了した（§7）。独立レビューも済み、未解決の blocker が無くなった後に、判定 C（§5 の限定 run、patch P1〜P14 の run、AC16 の実機）へ進む
   - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B。レビューの対象は implementation base から implementation head までの差分
   - 必要な権限: レビューは読み取りだけ。判定 C は Unity の EditMode の test と Content の build、実機の検証用の checkout 2 つの使用
   - 実機の driver の使い方: `-XCheckout`・`-YCheckout` に既存の checkout を渡す時、driver は HEAD を動かさない。先に 2 つとも対象の commit へ切り替える
@@ -418,3 +418,35 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 - 終了 stall: provide と edit の Unity が、XML と全ての record の完成の後に終わらなかった。自分の run の Unity と確かめて止め、`stall-note.json` を各 case の証拠に置いた。2 つとも、止めた後に `case-end` は `base=ok`、`test-run` は `terminationConfirmed`・`stepIsCurrent` が真だった。保全の観測は、止めた時点までの物である。他の 3 case は自然終了した
 - 検証経路の期待と違う観測と、B への差し戻し: 対象 head では無い。1 巡目（run id `b2-check-1`、上の未公開の commit、約 24 分）では、`no-edit` と `script-only` の test が落ちた。record を書く行が、上書きの要らない計画に `GetReusableResult` を呼んで例外になっていた（test の誤り。計画その物は期待どおりの値だった）。2 行を直し、5 case の全部を取り直した。製品の code は変えていない
 - `未実施` の条件と理由・担当（未実施が無ければ `なし`、検証経路に該当条件が無いスライスだけ `対象なし`）: なし
+
+## 7. Phase C
+
+### 発見 C
+
+- 種別: 発見（GO の判定はしない）
+- 対象: implementation base `8cb7abd15502f0099a0948ecef20af245e288296` から implementation head `7f3c8f36ac1d8590f45060a5723faebb091bf279` までの差分の全部。引き継いだ commit は `04e60a110df43cdce13c8e723d18fb36f8bab7b4`（両者の差は本書だけ）
+- 使用した evidence bundle: なし（固定した commit の差分を直接読んだ）
+- **現在の問いを阻害する findings: なし。** B への差し戻しは無い
+- 構造適合:
+  - §3 の責務マップと合う。環境の規則は Unity の API を使わない `BuildEnvironmentRecord`、Editor から集める部分は分岐の無い `UnityBuildEnvironment`、違いの収集は `ContentOverlayCheck` に在る。asmdef の変更は無く、§4 の「変えない所」の file も差分に無い。
+  - マップに無い変更は、§6 が記録した物だけである。`ContentManifestValidation.ReadJsonObject` は internal の読み口の追加で、install の検査の規則は変わらない。
+  - 500 行を超える file は無い。予想より大きいのは `BuildEnvironmentRecord.cs`（約 220 → 280 行）で、主に package の識別の規則の分である。責務は混ざっていない。
+- 不変条件の経路を code で追った結果:
+  - I2: 閉包が数えない拡張子（`.cs`・`.dll`・`.asmdef`・`.asmref`）は、全て環境の記録の `script` が持つ。閉包が外す `Packages/` の file は `package` が持つ。この 2 つの間に、どちらにも出ない種類は無い。
+  - I2: 手元に無い asset は、違いの一覧と分類が同じ GUID の集合を使う。`Removed` は path では当たらず、共有版にだけ在る root にも当たらない。
+  - I2: 上書きの build は、Unity の build の前と後のどちらも計画の値と比べる。環境を読めない coordinator に検査つきの計画を渡した時も失敗になる。
+  - I3: 検査なしの計画は、検出・分類・鍵のどれにも検査の値を渡さない。`UncheckedPlan_KeyIsUnchanged` の定数は、base の鍵の行の並びから別に計算し、同じ値になった。
+  - I3: 環境の記録の無い manifest は、単位の publish も含めて欄ごと省かれる。
+- test と patch の言明: §5 に名前の在る test は全て在る。P1〜P14 は、言明の誤りを入れた時に名指しの test の assert まで届く事を読んで確かめた（実行はしていない）。P14 は、前の照合を丸ごと消すと `before` の場合も後の照合で失敗の code になり、Unity の adapter の呼び出しの数で赤になる。環境を取って比べないだけなら、成功になって赤になる。どちらの形でもよい。
+- 後続へ送る findings（どれも凍結済み条件・常時契約の違反ではない）:
+  - 上位計画 `BUILDSYSTEM_STANDALONE_ENTRY.md` の §0 は「実装はこれから」「次は B-2 の実装」のままで、今の状態と違う。Phase D の harvest で直す。
+- 実行した検査: `contract-audit`（違反 0）、`docs-audit`（エラー 0、既存の警告 8）。Unity は使っていない
+- テスト結果: なし（発見 C では Unity の test を流していない。§6 の数は実装者の run で、ここでは確かめていない）
+- 判定必須のうち未実行: §5 の限定 run、P1〜P14 の patch の run、AC16 の実機。全て判定 C が取る
+- 判定 C が読んで確かめる 2 点（§5 の機械検査）は、発見 C でも読んだ。`UnityBuildEnvironment` は `EditorApplication.isCompiling` と `EditorUtility.scriptCompilationFailed` をこの順で渡し、受け側の引数の順と合う。AC15 の 3 file が使う OSM の namespace は、AC15 の一覧の物だけである。判定 C の確認の代わりにはしない
+- 未確認事項: `GUIDToAssetPath` が消えた描画の設定の asset の path を返し続ける間は、その asset の削除が「違い」でなく「手元の環境が取れない」になる、と code から読める。どちらでも止まり、理由に path が出るので、条件には反しない。実行では確かめていない
+- 担当・モデル: Claude（Anthropic）の Windows の session。実装とは別の session で、本書の A1・A2 にも関わっていない。§6 の外部実装レビューの記録は読んだ。実装と同じ系列なので、共通の見落としはありうる
+
+### 全回帰ゲート
+
+- 状態: 流さない（§5）
