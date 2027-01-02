@@ -80,3 +80,10 @@ CLI は保存済み NDJSON を読み、`telemetry` で行を検索し、`compare
 - 描画の停止・例外と試行の遅着の隔離、実際の View を表示した時の選択・追尾の描画、受信・CLI・GUI 送信と Close の競合、`Application.Shutdown()` による強制終了（子 process）を検査します。終了の検査は、受理した ID と NDJSON を照合し、閉じた時に購読・通信・HttpClient が残っていない事を見ます。[NotificationIsolationTests](tests/DebugStudio.App.Tests/NotificationIsolationTests.cs) · [DisplayedViewTests](tests/DebugStudio.App.Tests/DisplayedViewTests.cs) · [ShutdownOverlapTests](tests/DebugStudio.App.Tests/ShutdownOverlapTests.cs)
 - Core.Tests は camera、Kind / Payload、相関フィールドの複製と、追加時の通知、種別ごとの履歴・保持上限、保持コピー、Reset を検査します。[TelemetryStoreCloneTests](tests/DebugStudio.Core.Tests/Stores/TelemetryStoreCloneTests.cs) · [TelemetryStoreTests](tests/DebugStudio.Core.Tests/Stores/TelemetryStoreTests.cs)
 - App.Tests は接続の成否を問わず接続試行前に両種の保持が空になり、後続の受信が同じ Store に届くことを検査します。短期履歴の表示順は VM のテストで確認します。[TelemetrySessionIntegrationTests](tests/DebugStudio.App.Tests/TelemetrySessionIntegrationTests.cs) · [TelemetryWindowViewModelTests](tests/DebugStudio.App.Tests/Features/Telemetry/TelemetryWindowViewModelTests.cs)
+
+## Windows で検査と製品を動かす時の注意
+
+- .NET 8 の runtime が既定の場所に無い PC では、SDK と .NET 8 の `Microsoft.NETCore.App`・`Microsoft.WindowsDesktop.App` を一つの root に置き、`DOTNET_ROOT`・`DOTNET_ROOT_X64`・`PATH` の先頭をそこへ向けます。runsettings の `DotNetHostPath` は親の testhost にしか効かず、子 process を起動する [AppStartupFailureTests](tests/DebugStudio.App.Tests/AppStartupFailureTests.cs) が runtime を見つけられません。`DOTNET_ROLL_FORWARD` で新しい版へ上げると、確かめたい .NET 8 での結果になりません。
+- 普段の配置や保存データに触れずに製品を動かす時は、子 process の `USERPROFILE` を専用のフォルダーへ変えます。`LOCALAPPDATA` だけを変えても、保存先は普段のプロファイルのままです。製品は loopback の 5011（Unity の待受）と 5012（CLI の受付）を使うので、同時に二つは動かしません。
+- 製品が保存する配置 XML は、宣言が utf-16、中身が UTF-8 です。ファイルから XML として直接開くと失敗するので、文字列として読んでから解析します。[保存](src/DebugStudio.Wpf.Shell/ShellLayoutPersistenceService.cs)
+- 画面を UI Automation で読む時、Hierarchy の名前には深さに応じた先頭の空白が付き、接続中の状態は `Attached` と表示されます。`--listen` は切断後すぐ次の待受を始めるので、その時に Hierarchy は空になります。
