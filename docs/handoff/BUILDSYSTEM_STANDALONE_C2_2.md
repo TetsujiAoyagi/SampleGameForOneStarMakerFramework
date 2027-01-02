@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3。C2-1 のマージの後の code と突き合わせ済み。owner の凍結を待つ）
+- status: `A`（A3 統合案 revision 4。C2-1 のマージの後の code と突き合わせ済み。owner の凍結を待つ）
 - branch: `claude/buildsystem-standalone-c2-2`（計画の改訂と実装）。revision 2 までの計画は [PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) でマージした
 - implementation base commit: `fedcb7a663eafbcb50225b6cfd3982f8a2ec33a6`（C2-1 のマージ）。revision 2 までは `2927a88ada5c26f182d0a8eb0eded1eca84d8683` で読み、revision 3 でこの base と突き合わせた
 - implementation head commit: 未固定
@@ -162,7 +162,12 @@
 ## 5. テストとレビュー計画
 
 - 差し戻し中の起点 `-Filter`: `ContentPlaySessionTests|ContentDirectoryStartupTests|BuildStandaloneSharedBaseTests`
-- 判定必須テスト（1 回の限定 run、描画なしの EditMode）: `ContentPlaySessionTests`、`BuildStandaloneSharedBaseTests`、`BuildStandalonePlayTests`（新規。AC1〜AC3）、`ContentDirectoryStartupTests`、`ContentDirectoryStartupUnitTests`、`BeforeSceneLoadServiceStagingTests`、`ContentDirectorySessionTests`（2 つ）、`ContentOverlaySessionTests`、`ContentUnitSessionTests`、`ContentUnitOverlaySessionTests`、`ContentUnitDemandTests`、`ContentUnitPrefetchTests`、`ContentUnitOverlayStartupTests`（この 3 つは、供給や load が残る間の Play 停止を通す。D17 の確認は単位の session にも効く）、`ContentDirectoryAssetBackendTests`、`OverlayRegistrationIntegrationTests`、`BuildContentDirectoryIntegrationTests`。判定は XML の class ごとの件数が 1 以上で、failed 0
+- 判定必須テスト（1 回の限定 run、描画なしの EditMode）: `ContentPlaySessionTests`、`BuildStandaloneSharedBaseTests`、`BuildStandalonePlayTests`（新規。AC1〜AC3）、`ContentDirectoryStartupTests`、`ContentDirectoryStartupUnitTests`、`BeforeSceneLoadServiceStagingTests`、`ContentDirectorySessionTests`（2 つ）、`ContentOverlaySessionTests`、`ContentUnitSessionTests`、`ContentUnitOverlaySessionTests`、`ContentUnitDemandTests`、`ContentUnitPrefetchTests`、`ContentUnitOverlayStartupTests`（この 3 つは、供給や load が残る間の Play 停止を通す。D17 の確認は単位の session にも効く）、`ContentDirectoryAssetBackendTests`、`OverlayRegistrationIntegrationTests`、`BuildContentDirectoryIntegrationTests`
+- 判定必須テストの合格（AC12 と、AC1〜AC8 の test に共通）。XML の test case ごとの `result` を、assembly と完全修飾の class 名の組で数える（2 つの `ContentDirectorySessionTests` は名前空間も同じで、assembly だけが違う）:
+  - 上の全ての class に、`Passed` が 1 件以上在る。
+  - 上の class の test case は全て `Passed` である。failed だけでなく、skipped と inconclusive も 0。build target が StandaloneWindows64 の Player でないと `Assert.Ignore` する class が在り、件数と failed だけでは、走らなかった run が合格になる。skip が出た run は合格の証拠にせず、target を直して流し直す。
+  - 下の patch の表で名指しした test と、AC1〜AC3 の test は、名前で引いて 1 件ずつ `Passed` を確かめる。AC1〜AC3 の test の名前は、実装の担当が §6 に書く。
+  - 実機の case（AC9・AC10）も、各 case の test が `Passed` である事を求める。
 - 実機（AC9・AC10）: 既存の driver `tools/standalone-b-shared-base.ps1` に case `script-shape` を足し、`edit` に Play とロードを足す。`-Only provide,edit,script-shape` で 1 巡。
 - offline .NET の証拠の出所: なし
 - 15 分以上の実行（判定の担当の回数は各 1 回）:
@@ -242,6 +247,14 @@
 | D17 の確認を足しても、既存の停止の test の期待は変わらない（停止の後の自動の解除に依存する物は、読んだ範囲に無い） | 変更なし。§5 の限定 run で確かめる |
 
 A2 の再レビューは要らないと判断した。目的・利用者・公開の面・不変条件・patch は同じで、変えた受け入れ条件は AC11 の書き方だけである。D18 は、既に決めた公開の `Scene` を返すための internal の member で、数え方・停止・解除の規則に触らない。revision 3 の外部の計画レビューは PR で受ける。
+
+**revision 3 の外部の計画レビュー（PR #440、`4a10aa99` を読んだ所見）。**
+
+| 指摘 | 採否 | 反映・理由 |
+|---|---|---|
+| 判定必須テストが、全件 skip でも「件数 1 以上、failed 0」で合格になる | 採用（必須テストの判定の条件だけを変える） | §5。skip する class は、挙がった `BuildStandaloneSharedBaseTests` のほかに `OverlayRegistrationIntegrationTests`・`BuildContentDirectoryIntegrationTests` にも在る。class ごとに `Passed` 1 件以上に加えて、skipped・inconclusive も 0 を求める。一部だけ skip した class も見逃さないためである |
+| 同名の 2 class は、完全修飾の class 名で区別できる | 一部採用 | 名前空間も同じなので、assembly との組で数える |
+| 責務マップ、D17、D18 に不足は無い。`ContentUnitSupplyProgressTests` は D17 の必須に要らない | 変更なし | 計画のとおり |
 
 ## 6. Phase B 実装結果
 
