@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: 判定 C 1回目を止めた通信の欠陥は [PR #434](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/434) で直り、`develop` を取り込んだ。取り込みの範囲のレビューは収束し、動作確認も取り直した。次は判定 C 2回目。Phase A は revision 4 凍結済み
+- status: 判定 C 2回目は GO、証拠の監査は PASS。Phase D。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
 - implementation head commit: `07793d43ee5c3f93e4ddbf48f8ca7321bcc5705f`
@@ -16,7 +16,7 @@
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
 - Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
 - Workflow task `ds-r4-2`: 対応済み Windows の既存 store で進行役が開始済み。
-- 引継ぎ票: 次は判定 C 2回目。対象は上の implementation head。B・レビュー・1回目の判定・進行に関わっていない新しい担当が、clean checkout と新しい出力先で §5 の判定 C を1回流し、列挙と TRX を集合で照合する。旧配置の対照は差し戻し 2 巡目の後に採り直した物、製品の自然終了は §6「develop の取り込み」の動作確認を使う。途中で止まったら流し直さず原因を示す。その後は証拠の保存と、所見を渡さない別の担当による証拠の監査。
+- 引継ぎ票: 次は進行役の Phase D。恒久の知見を移してこの HANDOFF を削除し、最終 head の CI を確かめて owner のマージ判断を得る。
 
 ## 1. 目的と入力
 
@@ -317,14 +317,16 @@
 - 判定 C 1回目: **NO-GO**。対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`、担当は Claude（Opus 5.6）の新しいセッション、2027-01-02T02:32Z。App.Tests 全件を1 testhost で1回流し、終了コード1。列挙347件のうち228件が成功した所で `AttemptCancellationReportsDisconnectWhileSending(inspect: true, ending: "stop")` が2分進まず、監視が打ち切った。残る119件は未実行で、名指しテストには1件も達していない。失敗した assertion はなく、製品が AC を破った観測もない。§5 の終了ハングの受理条件（全件 Passed の後）には当たらない。流し直していない。AC5 のうち製品プロセスの終了だけは、同じ head の動作確認の記録で条件を満たす。
 - 停止の原因（2027-01-02）: 製品の欠陥で、固定 base にもある。.NET の HttpListener 側の WebSocket は、自分の lock を持ったまま取消し callback の完了を待ち、その callback も同じ lock を取る。送信と受信が同時に取り消されると互いを待ち続け、切断が終わらない。停止した process 2件の stack で循環を確認し、順序を強制した再現は `develop` の `858fd6423b1afa93b57f589662507d84da203ab5` で20回中20回停止した。§1 が通信と CLI の変更を対象外としているので、owner が別 PR での先行修正を選んだ（2027-01-02）。§2 の不変条件・受け入れ条件と §5 は変えない。
 - 発見 C 3巡目（取り込みの範囲）: 対象 `07793d43ee5c3f93e4ddbf48f8ca7321bcc5705f`、担当は Claude（Opus 5.6）の新しいセッション。[PR #434](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/434) の通信の変更と、本段階の起動・接続・自動待受・終了の組み合わせを読み、阻害なし。後続入力は、送信中の CLI の期限切れで接続が切れた時に画面から原因が読めない事と、`ManualCloseStopsWithGuiSendInFlight` のコメントが観測の範囲より広い事。
+- 判定 C 2回目: **GO**。対象 `07793d43ee5c3f93e4ddbf48f8ca7321bcc5705f`、担当は Claude（Opus 5.6）の新しいセッション、2027-01-02T05:32Z。clean checkout で App.Tests 全件を1 testhost で1回流し、終了コード0。列挙368件と TRX 368件がケース単位で一致し、全件 Passed・skip 0。AC1〜AC5 の直接証拠が揃い、I1〜I3 の未解決の指摘なし。弱い所は、復元中に VM factory を呼ばない事を回数でなく同一参照と構造で見た事、動作確認の画像が撮影時の画面消灯とみられる白い画面で、見た目を画像では確かめていない事。判定 evidence の head にはローカル tag `evidence/ds-r4-2/1` を付けた。
 
 ## 8. Phase C'
 
 - 独立レビュー 1巡目: 対象 `ca5c9c6d32061fe02699ddb41112f60521505051`、担当は Claude（Opus 5.6）の新しいセッションで、入力は blind のものだけ。差し戻しの B と同じ系列なので共通の盲点がありうる。阻害2件（AC4 の `OnExit` の待機、AC5 の購読数。どちらも観測の不足）を B へ戻した。製品コードの阻害なし。
 - 独立レビュー 2巡目（修正差分）: 対象 `a80e23cabaeb4817682a2cf755a047761d6d1522`、同じ担当、blind 入力だけ。1巡目の阻害2件の解消を、製品を壊す変異で確かめた。新しい阻害なし。後続入力は3件で、上と同じ入れ子の辞書の拒否、親の辞書が結合先のキーを上書きする形も拒否する事、`OnExit` の改名などで強制終了の試験が誤って失敗しうる事（見逃す側には倒れない）。
 - 独立レビュー 3巡目（取り込みの範囲）: 対象 `07793d43ee5c3f93e4ddbf48f8ca7321bcc5705f`、担当は Claude（Opus 5.6）の新しいセッション、blind 入力だけ。阻害なし。後続入力は、送信中の CLI の期限切れが TimedOut でなく Failed で返る競合（固定 base から在る）、停止の上限が socket の `Abort` が戻る事に依存する事、実物の HttpListener で元の停止を再現する恒久の試験が無い事。
-- 証拠の監査: 未実施
+- 証拠の監査: **PASS**。対象は判定 C 2回目と同じ。担当は Claude（Opus 5.6）の新しいセッションで、所見を含まない束を Artifact Storage から取得した。manifest の332件の hash、列挙と TRX の368件、原本・再保存 XML、受理記録と NDJSON を自分で照合した。阻害なし。
+- 所見の突き合わせ（進行役）: 判定 C と監査の結論は一致し、阻害なし。§2 の補完規則5の「基準版で作る XML」は、固定 base の原本が非表示・auto-hide・浮動を含み、そこからの復元が対照と一致した事で満たすと読む。残る配置の変種は候補版が原本から作る。保存処理と AvalonDock の版は固定 base と同じ。監査が挙げた、画面に Telemetry の行が重なって見える件は、固定 base の製品でも同じ件数だった。判定の前の試行は §7 の判定 C 1回目だけ。
 
 ## 9. Phase D
 
-未着手。
+恒久の知見は [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §1・§4・§6 へ移す。
