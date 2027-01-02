@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（実装と動作確認は完了。次はレビュー: 発見 C と独立レビュー）
+- status: `C`（レビューは収束し、判定 C は GO。次は証拠の監査）
 - branch: `claude/buildsystem-standalone-c2`
 - implementation base commit: `2927a88ada5c26f182d0a8eb0eded1eca84d8683`（C1 のマージ。`develop`）
 - implementation head commit: `609c51e244a5ec666d331e7c27a365cde98e9086`
@@ -15,16 +15,18 @@
 - created: 2027-01-02
 - expires: 2027-02-28、または完了時の harvest
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)（登録とロードの部品の名前と持ち主）、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §2.2（連携部分の置き場所、共通契約の型）、[Assets README](../../unity/Assets/README.md)（フォルダ図）、[上位計画](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §5.1（集合）
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- Phase A snapshot / Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 進行役の手元の取得案内 `buildsystem-standalone-c2-1-judgement-c-1`（引渡し先は後続の担当と owner）。ローカル固定済み（未昇格）、別 process の読戻しは確認済み
+- C' blind bundle の取得案内・状態: 進行役の手元の取得案内 `buildsystem-standalone-c2-1-audit-blind-1`（引渡し先は証拠の監査の担当）。ローカル固定済み（未昇格）、別 process の読戻しは確認済み、監査の担当の取得は引渡し未完了
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。後半は [C2-2](BUILDSYSTEM_STANDALONE_C2_2.md)
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（レビューの担当）と独立レビュー（別の担当）。同じ head を、互いの所見を渡さずに読む。未解決の阻害の指摘が無くなったら判定 C。
-  - 読む範囲: 本書の §0〜§6（発見 C）。独立レビューは §0〜§5 と §6（§5.1 を除く）と、base からの完全な差分。C2-2 は読まなくてよい。
-  - 作業の場所: 読むだけならどの checkout でもよい。AC1 の script と EditMode の test は、一度 Unity で開いた checkout で流す。
-  - 必要な権限: 発見 C は無し。判定 C は Unity の EditMode test を流す。実機は要らない。
-  - 判定 C の前に要る承認: 限定 run の費用。実装の担当の分を含む累計が A3 で承認した合計 80 分を超える見込みなので、起動の前に owner の承認を得る（§6 の「時間」）。
-  - 停止規則: 差し戻しは上限 3 巡。
-  - 引き渡さないもの: 独立レビューと証拠の監査の担当に、A2 の指摘（§5.1）と実装の担当の所見を渡さない。
+  - 次の Phase・役割: 証拠の監査（実装・レビュー・判定のどれにも関わっていない、新しい session の担当）。生の証拠が §2 の受け入れ条件と §5 の条件を満たすかを確かめる。
+  - 読む範囲: 監査用の取得案内と、その bundle だけ。本書・PR・判定用の bundle は読まない。
+  - 作業の場所: 取得は main checkout の非仮想化の pwsh。test の流し直しは要らない。
+  - 必要な権限: Artifact Storage の fetch だけ。Unity・実機は要らない。
+  - 停止規則: 阻害の指摘が在れば B へ戻す。上限 3 巡。
+  - 引き渡さないもの: §5.1、§7、発見 C・独立レビュー・判定 C の所見と結論。
+  - 監査の後: 判定 C と監査の所見の突き合わせは進行役が行う。全回帰ゲートは流さない。
 
 ## 1. 目的と対象外
 
@@ -217,7 +219,49 @@ C2-2 と一緒に、base `2927a88a` の clean な checkout と計画の固定 co
 
 ## 7. Phase C
 
-未着手。
+発見 C と独立レビューは収束し、未解決の阻害の指摘は無い。以下は判定 C。
+
+- 種別: 判定。**GO**（2027-01-02。AC1〜AC9 を全て満たす）
+- 対象: 引き継いだ commit `8ffcd88c7c6c14c390c9d284e23450826b5db885`（implementation head との差は本書だけ）。ローカルの tag `evidence/buildsystem-standalone-c2-1/1`
+- 使用した evidence bundle: §0 の判定用の取得案内
+- 構造適合: §3 の責務マップと合う。asmdef・package・設定の差分は無い
+- 現在の問いを阻害する findings: なし
+- 後続スライスへ移送する findings: なし
+- 限定 run: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<§5 の 36 class の名前を | でつないだ 1 本>' -OutputRoot <空の directory> -MaxMinutes 40`。1 回、19.0 分。529 件すべて成功（failed・skipped・inconclusive 0）、step は `passed`・exit 0、自然終了。36 class が全て 1 件以上で、余分な class は無い。`ContentDirectorySessionTests` は `OneStarMaker.Tests.Editor` が 61 件、`OneStarMaker.Tests` が 5 件（名前空間は同じで、assembly が違う）
+- 誤った実装の patch: 1 本ずつ、同じコマンドで `-Filter ContentDirectoryAssetBackendTests -MaxMinutes 5`。どれも 9 件が走り、自然終了。戻した後に `git diff --exit-code` が 0 で、file の bytes も元と同じ
+
+  | patch | 条件 | 名指しの test の失敗（message の要点、`ContentDirectoryAssetBackendTests.cs` の行） | 失敗の数 | 所要 |
+  |---|---|---|---|---|
+  | P1（書き直し） | AC6 | `SceneLoad_ReportsNativeIntervalOnce`: 先頭が `observe native-started` のはずが `base load-scene`（45） | 3 | 0.9 分 |
+  | P2 | AC4 | `Instance_ReleasedThroughAssetManagement_ReturnsToItsLayerOnce`: 破棄の通知の後に `overlay release` が無い（101） | 3 | 0.9 分 |
+  | P3 | AC5 | `FailedRelease_KeepsRegistrationUntilCloseRetry`: 失敗した後始末の数が 1 のはずが 0（144） | 1 | 0.9 分 |
+  | P4 | AC7 | `ObjectKeyAndPrefix_MatchRecordedFormat`: 上書きの登録の key に `~overlay:` の部分が無い（215） | 1 | 0.9 分 |
+  | P5 | AC3 | `PlayStop_DoesNotWaitForPendingLoad`: Play 停止から戻った時に解除の記録が無い（248） | 1 | 0.8 分 |
+  | P6 | AC4 | `Instance_ReleasedTwice_StillAllowsClose`: 生きている数が 0 のはずが -1（126） | 1 | 0.8 分 |
+  | P7 | AC3 | `DeferredActivation_StopAndCancellationComeFirst`: 取消済みで `OperationCanceledException` のはずが `ContentDirectoryException`（271） | 1 | 0.8 分 |
+
+  - P1 は最初の 1 本が空振りした（0.4 分、コンパイルエラー。赤に数えない）。観測つきの overload を型から消したので、変換の具体型を 5 引数で呼ぶ別の test（`ContentDirectorySessionTests.Reclaim.cs`）がコンパイルできなかった。言明を変えずに、その overload を `internal` にして interface の実装から外す形へ 1 回だけ書き直した。元の patch と run も bundle に在る。
+  - P1 と P2 で一緒に落ちた test は、同じ誤りに触れる物（P1 は AC6 の失敗と取消の 2 件、P2 は instance の解放の 2 件）。
+- 既知の終了 stall で止めた run: なし
+- 受け入れ条件ごとの根拠:
+  - AC1: `tools/unit-closure.ps1` の 8 つが全て exit 0・エラー 0。U-B の Runtime は 2 つの folder の全 `.cs`（57 file）で、除外の指定が無い。`contract-audit`・`docs-audit` もエラー 0
+  - AC2: 中核 4 file の置き場所を `git ls-files` で確かめた。連携の型の field は session への参照と、包んだ token だけ。共通契約に増えた型は `UnitySceneUnload` だけ（内容の変更なしの移動）
+  - AC3: 限定 run と P5・P7。既存の test の差分は `using`、偽の native と token の型、変換を通す呼び出しだけで、期待値は同じ（assertion の行の変更は、`GetObjectKey` を変換越しに呼ぶ 2 か所だけ）。`ContentDirectoryLayers`・`ContentUnitSupply` に差分は無い
+  - AC4: 名指しの 2 件の成功と P2・P6
+  - AC5: 名指しの 1 件の成功と P3
+  - AC6: 成功・native の失敗・取消の 3 件の成功と P1
+  - AC7: 名指しの 1 件の成功（期待値は test の中の定数の書式）と P4
+  - AC8: 統合 test の 4 class（5 件）が成功
+  - AC9: 27 章 §2.2・13 章・README の型の名前、置き場所、共通契約の型の一覧が head と合う
+- 判定必須のうち未実行: なし
+- 検証の後に head が変わった場合の再利用: なし
+- 費用: 判定の Unity の起動は 9 回（限定 run 1、patch 8）、合計 25.3 分。実装の担当の分を含む限定 run の累計は 60.7 分で、owner が承認した範囲に収まる
+- 残るリスク: Player は流していない（計画のとおり。両 define のコンパイルは AC1 で見た）。Mac・Linux の Editor だけの区間は AC1 の対象外。全回帰は流していない
+- 担当・モデル: 判定と実行は同じ担当。Claude Opus 5.6（Anthropic）。実装・レビューとは別の session。実装の担当とは同じ系列なので、共通の盲点がありうる
+
+### 全回帰ゲート
+
+- 状態: 流さない
 
 ## 8. 証拠の監査（C'）
 
