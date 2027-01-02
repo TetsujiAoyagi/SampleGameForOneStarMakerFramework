@@ -8,7 +8,7 @@
 - status: `動作確認`（完了。次は発見 C と独立レビュー。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
-- implementation head commit: `f103fac117135ae40b34d13f48cdd572d34fa851`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
+- implementation head commit: `7f3c8f36ac1d8590f45060a5723faebb091bf279`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 9（`e94cbf3f938b6e6412606b4e5f6c60e96fd413d1`）。根拠: 主担当の会話で「#432は指摘なし、凍結しよ」。外部の計画レビュー 4 巡目は同じ head を読み、凍結を止める新しい指摘は無かった。凍結の commit には、その時の凍結を止めない指摘 1 件（§5 の `AcceptedReplacement_AttributesRemovalByGuid` が見る値）の明文化を含む。受け入れ条件の意味と合否は変えていない
 - risk: `high`（公開 API、共有する記録の形式）
 - owner: root
@@ -393,10 +393,12 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 
 | 指摘 | 処置 |
 |---|---|
-| P1（AC4・AC13）: lock file に解決版の無い package が在っても、空の値で記録できる。名前が空白だと、publish の読み直しで例外になる | 名前・`source`・`version` の無い package は、環境が「取れない」とする。git の package は、解決した commit を持つ `hash` も要る。検査つきの計画は理由を返して止まり、Full は警告つきで記録なしの publish になる。`MalformedPackage_IsUnavailableAndPublishesWithoutRecord`、`MalformedPackage_BlocksCheckedPlan` |
+| P1（AC4・AC13）: lock file に解決版の無い package が在っても、空の値で記録できる。名前が空白だと、publish の読み直しで例外になる | 名前・`source`・`version` の無い package は、環境が「取れない」とする。registry・built-in・local の外の package（git の URL など）は、解決した中身を表す `hash` も要る。検査つきの計画は理由を返して止まり、Full は警告つきで記録なしの publish になる。`MalformedPackage_IsUnavailableAndPublishesWithoutRecord`、`MalformedPackage_BlocksCheckedPlan` |
 | P2（AC14・I3）: 記録が無くても空の `environment` の欄の分だけ manifest が大きくなり、上限ちょうどの時に閉包の記録を落とす | 記録が無い時は欄ごと省く。その時の manifest は、欄を足す前の形と同じ大きさになる。`ManifestAtLimitWithoutEnvironment_KeepsClosure` |
 
-- 修正の後の検査: publish と環境の記録に関わる 8 class を 1 回（描画なしの EditMode、約 7 分）。200 件、Passed 200、step は passed・exit 0。`BuildEnvironmentRecordTests` は 59（修正で 8 件増）。XML の完成の後に終了 stall になり、見張りが規則どおりに止めた。`contract-audit` は違反 0、`docs-audit` はエラー 0。
+- 修正の後の検査: publish と環境の記録に関わる 8 class を implementation head の内容で 1 回（描画なしの EditMode、約 5 分）。200 件、Passed 200、step は passed・exit 0。`BuildEnvironmentRecordTests` は 59（修正で 8 件増）。Unity は自然終了。`contract-audit` は違反 0、`docs-audit` はエラー 0。
+- 2 巡目（head `23512d237ad70bdf6cecf9cbe442425fbcda6e3e`）は、2 件とも対応済みで、阻害の指摘は無い。保守の提案 1 件（記録が無い時は、旧い形の書き出し用の型を使う）は採らない。manifest の欄を 2 か所に書く事になり、足し忘れた欄が黙って消えるためである。今の形は、整形が変われば例外と test の失敗で分かる。
+- 2 巡目の head は `contract-audit` の検査 11 に違反していた（package の source を VCS の名前で見分けていた）。registry・built-in・local の外は `hash` を必須とする規則へ直した。この 2 行は 2 巡目のレビューの後の変更である。上の検査の数は、直した後に取り直した値である。
 - 限定 run の全部と AC16 の実機は、修正の後に取り直していない。判定 C が implementation head で取る。
 
 ### 動作確認
