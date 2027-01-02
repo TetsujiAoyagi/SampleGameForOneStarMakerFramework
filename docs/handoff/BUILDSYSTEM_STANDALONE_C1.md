@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3。外部レビュー 2 巡、計 3 件を反映。**凍結済み**）
+- status: `B`（実装は完了。計画は revision 3 で凍結済み。次は動作確認）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
-- implementation head commit: 未固定
+- implementation head commit: `61dfbb5386ebc102bd94888ee99ad2f074dcf23a`
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 3（`93e4e33cbe4729ab7df5f4f221665833b3e5a819`）。根拠: 主担当の会話で、外部レビュー 2 巡目の対応を頼んだ上で「これ終わったら全部含めて凍結しよか」。フォルダ整理の割り当て（[整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) §3 の revision 3）を含む
 - risk: `high`（起動の順、失敗の後始末、Play の停止時の登録の解除に触れる）
 - owner: root（依頼者）
@@ -18,9 +18,9 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。§4 の順序で 3 つの commit に分けて作り、§5 の起点 filter の test までを行う。
-  - 必要な権限: Unity の EditMode の test、判定で使う検証用の checkout。§5 の 15 分以上の実行は 2027-01-02 に owner が承認済みで、改めて聞く事は無い（window を開く前に時間帯だけ伝える）。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら、実装を止めて主担当に返す。目的・利用者の文言を変える時、§2 の不変条件を弱める時は owner に返す。
+  - 次の Phase・役割: 動作確認（Phase B の実装を担当していない担当）。implementation head で、§5 の検証経路の実 Editor・実 Player・`BuildContentDirectoryIntegrationTests` を 1 回ずつ流し、生の観測を §6 の「動作確認」に書く。合否は書かない。終わったら発見 C と独立レビューへ渡す。
+  - 必要な権限: 検証用の checkout、Unity の EditMode の test。§5 の 15 分以上の実行は 2027-01-02 に owner が承認済みで、改めて聞く事は無い。window が開くので、始める前に時間帯だけ owner に伝える。
+  - 停止規則: 実 Player が 50 分に達したら止めて報告する。期待と違う観測が在れば Phase B へ戻す。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -266,3 +266,26 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 | 止まった起動の hook が正常に戻る場合を見ていない。D3 のままだと、次の Play の `ContentReadiness` が古い session を見る状態で残りうる | 採用 | 共有の状態に書く前の取消の確認を D9 に決め、I3・AC7 に足した。test は `StoppedServicesHookKeepsNextStartupAlive`、patch は P11 |
 | 「各 case の XML」では、NUnit を通らない case の判定の資料が揃わない | 採用 | §5 に、case ごとの照合先の表を足した |
 | 2 巡目（revision 2 を読んだ）: 先読みの途中で閉じる case は `exit-signal.txt` を作らない。Launch の 3 case は、強制終了しても NUnit が正常に戻る経路が在る | 採用 | code を読んで確かめた。終了は `record.jsonl` で読む形に直し、先読みの途中だった事と Smoke の成功を読む file も決めた。設計と受け入れ条件は変わらないので、A2 の再レビューはしない |
+
+## 6. Phase B 実装結果
+
+- 実装: §4 の順に 3 つの commit。
+  1. 5 file を `Bootstrap/ContentDirectory/` へ移した（10 file とも R100）。
+  2. `ContentDirectoryStartupConfiguration` と、判定の表の test。
+  3. `ContentDirectoryStartup`・`ContentResolutionWiring` を足し、initializer の 5 つの field と該当する method を置き換えた（1,715 行 → 1,381 行）。参照する Editor・test と、04 章・上位計画の型と method の名前を合わせた。
+- HANDOFF との差:
+  - Editor snapshot の供給元の据え付けが投げた時、base は loader を field に入れた後だったが、今は入れる前になる。どちらも起動の失敗で、違いは失敗の hook から `ContentLoader` が null に見える事だけ。据え付けが投げるのは、二重に据えた時と、予約する Scene が先に読み込まれている時。
+  - §5 の表に無い test を 1 つ足した（`ContentDirectoryStartupTests.Register_Success_OwnsTheSessionAndCloseReleasesIt`。登録の成功と close）。
+  - `ContentUnitOverlayStartupTests` の helper 4 つを、新しい単位の test と共有するために private から internal にした。
+- 確かめた事（code は全て implementation head と同じ）:
+  - 起点 filter と、判定必須の既存 class を合わせた限定 run: total 371・passed 371・failed 0。0 件の class は無い。自然終了、compile error 0。
+  - 新しい test が誤った実装で赤くなるか: P1・P6・P7・P8・P9・P10・P11 を一時的に同時に入れて新しい test の class を流し、24 件中、名指しの 7 件だけがそれぞれの理由で赤になった。code は戻した。7 つを同時に入れた run なので、判定の patch の run の代わりにはしない。
+  - `contract-audit`・`docs-audit` は違反なし（`docs-audit` の警告 9 件は、本書以外の既存の HANDOFF）。U-A（`tools/unit-closure.ps1`）は 3 条件とも成功。
+  - AC1、AC2 の前半、AC11、AC12 を base との比較で自己点検し、外れは無かった。段の名前 24 か所は順も同じ。
+- 未実行: AC2 の U-B のコンパイル、P2〜P5、実 Editor（AC9）、実 Player（AC10）、`BuildContentDirectoryIntegrationTests`。最後の test は、持ち主を読む形に直してコンパイルは通ったが、まだ流していない。
+- implementation head commit: §0 の行を正とする。
+- Phase B 担当: Claude（Anthropic）
+
+### 動作確認
+
+未実施。担当は §0 の引継ぎ票。
