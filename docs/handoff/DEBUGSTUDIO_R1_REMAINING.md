@@ -3,14 +3,14 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2、A3 外部計画レビュー 1 巡目反映済み、未凍結
+- status: Phase A revision 2、A3 外部計画レビュー完了、owner の凍結承認待ち（未凍結）
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
 - implementation head commit: 未固定
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
-- 次は A 主担当が Draft PR #439 で前巡の指摘と修正差分に絞った 2 巡目の外部計画レビューを受け、指摘の採否と対象 revision を記録して owner の凍結判断へ。凍結前に B を始めない。Windows の担当が ds-r1-remaining の workflow-task start を行う（Linux では store-root-unavailable）。Unity・実機・資格情報は不要。
+- 次は owner が revision 2 の凍結を判断する。承認後に A 主担当が承認記録と B への引継ぎ票を確定する。凍結前に B を始めない。Windows の担当が ds-r1-remaining の workflow-task start を行う（Linux では store-root-unavailable）。Unity・実機・資格情報は不要。
 - 取得案内は Git 外。A 担当→B/C の凍結 snapshot、B→C の result、判定 C→監査の evidence、進行役→C′ の blind bundle は全て未生成。Windows ローカルで保存・取得照合。C′ へ本票全文、他者の所見や結論を渡さない。
 
 ## 1. 目的と対象外
@@ -138,7 +138,11 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 5. 画面を要しない 21 件と 5 件を Core で実行し、移動を §5 の照合に含める。
 6. Client のビルド依存と型の使用を I1・AC1 で区別。通信実装の持込みを防ぐ。
 
-目的・利用者と責務分割は変わらず、目的・代替構成の再レビューは不要。基準版と検査の所属が変わるため、A2 アーキテクチャ担当が §0 の clean detached base と改訂案（SHA-256 `be1212434ea699af438d343b7139955b604d11ae0169faecb19297a94a44c792`）で §1〜5 の差分を静的に再確認。配線、AC1・2・5〜7、テスト移動と照合に新たな阻害なし。確認時の補足を受け、ServiceSafetyTests の移動順を §4 に明記。外部 2 巡目待ち、未凍結。
+目的・利用者と責務分割は変わらず、目的・代替構成の再レビューは不要。基準版と検査の所属が変わるため、A2 アーキテクチャ担当が §0 の clean detached base と改訂案（SHA-256 `be1212434ea699af438d343b7139955b604d11ae0169faecb19297a94a44c792`）で §1〜5 の差分を静的に再確認。配線、AC1・2・5〜7、テスト移動と照合に新たな阻害なし。確認時の補足を受け、ServiceSafetyTests の移動順を §4 に明記。
+
+### 外部計画レビュー 2 巡目の結果（revision 2）
+
+[第 2 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/439#pullrequestreview-6589227652) は `d23f98e009fc9c3ee76eba7b501e41b4d82d6c21` を対象に、前巡の 6 件と計画書の修正差分を静的に確認した。6 件とも解消し、新たな阻害指摘・追加の修正要求はなく、外部計画レビューは完了した。設計・受け入れ条件は変更せず、revision 2 を凍結判断の対象とする。ビルド・テストは未実施。
 
 ## 6. 実装と動作確認
 
