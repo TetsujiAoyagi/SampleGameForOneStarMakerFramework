@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A 完了、revision 4 凍結済み。次は Phase B
+- status: Phase B 完了（B の動作確認を含む）。次は発見 C と独立レビュー
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
-- implementation head commit: 未固定
+- implementation head commit: `6b00511d23179196dde6f89fd591534765778767`
 - A3 凍結記録: 2027-01-02（UTC）、依頼者（owner）が承認（「阻害の指摘なし凍結しよ」）。対象は revision 4、commit `f21d20455a8df873a040ae1323bf0f57dac0d038` の内容。[最終の外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588733260)と、その後の再確認で未解決の指摘なし
 - risk: high（assembly の参照と WPF の起動・終了境界を変更する）
 - owner: root（依頼者）
@@ -15,11 +15,11 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使う
-- 引継ぎ票: 次は Phase B（実装担当、会話を引き継がない新しい session）。§0〜§5 を読み、§3・§4 の範囲だけを実装する。
-  - 入力: この tracked HANDOFF と上記の implementation base。Git 外の必須入力は無い。引き継ぐ commit の SHA は起動指示と PR の状態ブロックで渡す。
-  - 権限: Windows 上での .NET のビルドとテスト、専用テストプロファイルでの製品 exe の起動。Unity は使わない。
-  - 出口: T0・T1、§6 の記録、implementation head の固定、PR #437 への push。製品入口の動作確認は、Windows の B が出口で行ってよい。行わなければ次の担当を動作確認とする。
-  - 停止: §4 の「Phase A へ返す条件」に当たれば実装を止めて返す。旧版対照の原本採取と判定 C は行わない。
+- 引継ぎ票: 次は発見 C と独立レビュー。互いの所見と実装の会話を引き継がない、別々の session で行う。
+  - 入力: この tracked HANDOFF（§0〜§6）と、上記の implementation base から implementation head までの差分。Git 外の必須入力は無い。引き継ぐ commit の SHA は起動指示と PR の状態ブロックで渡す。
+  - 権限: 読み取り、Windows 上での .NET のビルドとテスト。Unity は使わない。
+  - 出口: 所見を重い順に、file と行、破られる条件、再現の筋と共に返す。
+  - 停止: 製品コードの修正、旧版対照の原本採取、判定 C は行わない。判定 C は、レビューが収束した head を §5 の手順で別に行う。
   - Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）。
 
 ## 1. 目的と対象外
@@ -199,7 +199,58 @@ A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認も未実施。
+§3・§4 の範囲で実装した。Phase A へ返す条件には当たらなかった。
+
+**実装**
+
+- `DebugStudio.Wpf.Shell` を追加し、Window、表示用の在庫、配置の 5 実装を移した。直接の project 参照は Foundation だけ、friend は App.Tests と Wpf.Shell.Tests だけ。配置の Coordinator・Serializer・Persistence は internal にした。
+- App が 6 つの必須 ID、配置と startup-error のパス、テンプレート辞書を渡す。登録の検証は、最初の factory より前に `ShellLayoutViewModel.ValidateDefinitions` を呼ぶ。App にあった同じ規則は消した。
+- 終了は、`AppShutdown.Begin` が発行した Task を callback がそのまま返す。Window の Closing・Closed・起動取消しの順序は変えていない。
+- solution に 2 プロジェクトを加え、CI の期待値を 7 本・755 件にした。Linux filter は変えていない。
+
+**計画の文面に無かった適応（B の範囲）**
+
+| 変更 | 根拠 |
+|---|---|
+| `ShellInventoryLayoutTests` の必須 ID 欠落の検査で、各枠の位置（ルートまでの入れ物の型と順序）も、XML なしで開いた同じ 3 枠と比べる | §5 の手順 3 の観測だけでは、必須 ID の検査を外した一時的な誤実装が合格した。欠けた枠が補われて別の pane に入るため。位置の比較を足すと検出する。復元を常に諦める誤実装は手順 2 の検査が検出する |
+| CI の `dotnet test` に `-m:1` を付ける | Window を表示するテストプロジェクトが 2 本になり、並列に流すとフォーカスを奪い合う |
+| テスト harness の未解放検査の対象 assembly を、`MainWindow` の assembly から `AppCompositionRoot` の assembly に替える | 移設後に `MainWindow` を起点にすると Shell だけを調べ、App の未解放を見逃す |
+| App の試験用入力に `AppShutdown` を渡す口（internal）を足す | §4 の手順 4。Window が `AppShutdown` を持たなくなったため |
+
+`ShellLayoutViewModel.cs` は 36 行から 81 行になり、§3 の見込み（増分 20 行以内）を超えた。App から移した配置の検証と必須 ID のコピーが入ったためで、§3 の決めに従い分割しない。ほかの行数は見込みの範囲内。
+
+**T0・T1**（implementation head、clean tree、Windows x64、SDK 11.0.101、runtime 8.0.34、`DOTNET_ROLL_FORWARD` 不使用）
+
+| 確認 | 結果 |
+|---|---|
+| `git diff --check`、docs-audit、contract-audit | 違反なし |
+| Shell 単独と solution の Release ビルド | どちらもエラー 0。solution の警告 4 件は変更していない箇所（xUnit1030、xUnit1031、MsgPack015 が 2 件） |
+| ビルド後の assembly 参照 | Shell は Foundation・AvalonDock・WPF だけを参照する。App の assembly は AvalonDock を参照せず、出力には推移で同梱される |
+| App.Tests 全件 | 374 件成功（基準版 368 件と、6 枠の表示 6 件） |
+| Wpf.Shell.Tests 全件 | 14 件成功 |
+| Contracts・Core・Server・Export・Cli の各 Tests | 39・6・10・134・178 件成功。合計 755 件 |
+
+全プロジェクトが skip 0、終了値 0 で自然終了した。App.Tests と Wpf.Shell.Tests は Dispatcher の終了記録も残った。App.Tests と Wpf.Shell.Tests は順に、ほかの 5 本は App.Tests と並列に流した。
+
+**B の動作確認**（対象 head は implementation head。判定の証拠ではない）
+
+Release の製品 exe を、`USERPROFILE` を変えた専用プロファイルで、通常起動と `--listen` を各 1 回。入力は、動作確認用に手で書いた「選択」の XML。画面は UI Automation で読んだ。
+
+| 観測 | 通常起動 | `--listen` |
+|---|---|---|
+| 起動直後 | Log・Telemetry・Commands・Inspector・Hierarchy を表示。左は Hierarchy を選択。6 枠 | 同じ |
+| 待受 | 接続バーの Start Listening を押すまで 5011 は空き。押すと `Listening` | 入力なしで 5011 を待受 |
+| 接続と切断の表示 | `Stopped` → `Listening` → `Attached` → `Stopped` | `Listening` → `Attached` → `Listening` |
+| 試験 peer が送ったデータ | 階層 2 件（ID 4101・4102）、Log、Telemetry が各ビューに表示 | 同じ |
+| `debugstudio-cli hierarchy` | 終了値 0。送った 2 件を返す | 同じ |
+| Close 後 | 終了値 0、ポート解放、`startup-error.log` なし | 同じ |
+| 保存 | 411・287・333、中央の別 pane の Telemetry、Hierarchy の選択を維持。Log 3 件と Telemetry 2 件が各 1 回 | 同じ |
+| 通常プロファイルの `DebugStudio` | hash・時刻とも変化なし | 同じ |
+
+- 期待との差: 確認用スクリプトの期待と 2 種類（計 3 件）違った。どちらも今回変えていない既存の動作で、製品の差ではない。接続中の表示名は `Connected` でなく `Attached`。`--listen` は切断後すぐ次の待受を始め、その時に `SessionResetPolicy.ResetForConnect` が階層を消すので、切断後に階層は残らない。スクリプトの期待を直した再実行はしていない。
+- 製品入口で見ていないもの: Session パネルの表示（選択していないタブの裏にあるため。`DisplayedViewTests` では見ている）、Inspector の要求と応答、起動の失敗、強制終了（後の 2 つは App.Tests の子プロセスで見ている）。
+
+**未実施**: AC2 の旧版対照（原本の採取と比較）、判定 C、独立レビュー、証拠の監査。T2 全回帰ゲートは計画どおり流さない。全体計画の構成の記述の更新は Phase D で行う。
 
 ## 7. Phase C
 
