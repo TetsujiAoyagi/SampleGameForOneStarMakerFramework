@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase B（差し戻し 1 巡目まで）と Windows の動作確認が完了。発見 C・独立レビュー待ち。Phase A は revision 4 凍結済み
+- status: 発見 C・独立レビューの1巡目の阻害を Phase B（差し戻し 2 巡目）で修正し、動作確認を取り直した。修正差分のレビュー待ち。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
-- implementation head commit: `ca5c9c6d32061fe02699ddb41112f60521505051`
+- implementation head commit: `a80e23cabaeb4817682a2cf755a047761d6d1522`
 - A3 凍結記録: 2027-01-01（UTC）、依頼者（owner）が第3巡のコメント対応後の凍結を指示（「そしたら凍結しよ」）。対象は revision 4。第3巡の非阻害1件を反映し、§5 の Windows 基準版疎通が通過した版を凍結した。Phase B は依頼者の指定で Cloud Linux。
 - risk: high（起動中の所有権、復元、STA と非同期終了の接点を変更）
 - owner: 依頼者
@@ -16,7 +16,7 @@
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
 - Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
 - Workflow task `ds-r4-2`: 対応済み Windows の既存 store で進行役が開始済み。
-- 引継ぎ票: 次は発見 C（§0〜§8 を読む）と独立レビュー（所定の blind 入力だけを読む）。同じ implementation base / head を、互いの所見を渡さない別々の新しいセッションで読む。T1 と動作確認の結果は §6、生の出力は進行役が同じ Windows ユーザーの Git 外に保全し、起動指示で場所を渡す。テストの限定実行は指摘の確認に要る範囲で行ってよい。製品 exe を普段のプロファイルで起動しない。阻害の指摘は B へ、凍結条件や設計の変更が要る物は Phase A へ返す。GO の判定はしない。判定 C の run は両方の収束後に別の担当が取る。
+- 引継ぎ票: 次は修正差分（`ca5c9c6d32061fe02699ddb41112f60521505051`..implementation head）のレビュー。発見 C と独立レビューは引き続き別のセッションで、互いの所見を渡さずに読む。1巡目の指摘の解消と、修正差分の新しい欠陥だけを見る。T1・動作確認・対照の採り直しの結果は §6、生の出力は進行役が同じ Windows ユーザーの Git 外に保全し、起動指示で場所を渡す。製品 exe を普段のプロファイルで起動しない。GO の判定はしない。両方が収束したら、判定 C の run を別の担当が取る。
 
 ## 1. 目的と入力
 
@@ -226,7 +226,7 @@
 
 - 判定 C としての候補版の実表示・配置・寿命の観測と、判定の証拠の保管は未実施。差し戻し 1 巡目の Windows 実行は B の確認で、判定の証拠ではない。製品の動作確認と、固定 base での旧配置原本・再読込の対照の採取は済んだ（下の「Windows の動作確認と旧配置の対照」）。判定 C 用の App.Tests、子 STA の記録と恒久証拠は後続の Windows セッションが取得する。
 - 判定 C で固定 base の対照を使う際は、`DEBUGSTUDIO_R4_BASELINE_LAYOUT` に原本 XML、`DEBUGSTUDIO_R4_BASELINE_OBSERVATION` に固定 base で再読込した結果を渡す。対照の採取には試験側の `ShellLayoutObservation.Capture` を固定 base の観測用コードに使える。原本と対照の取得・受け渡しは §5 に従う。環境変数を省略した場合、統合試験は同じ製品 serializer の6枠入力を作って往復を試す。
-- `MIN_EXPECTED_TESTS` は差し戻し 1 巡目の実測（6 TRX・707件成功）で更新済み。TRX 本数の期待は6のまま。Unity テスト、全回帰ゲートは §5 の対象外。
+- `MIN_EXPECTED_TESTS` は差し戻し 2 巡目の実測（6 TRX・714件成功）で更新済み。TRX 本数の期待は6のまま。Unity テスト、全回帰ゲートは §5 の対象外。
 - Workflow task `ds-r4-2` は既存 store で開始済み。証拠の保存は対応済み Windows の担当へ渡す。
 
 ### 差し戻し 1 巡目
@@ -272,13 +272,42 @@
 - 同じ手順を固定 base の製品でも先に流し、同じ観測を得た。
 - 旧配置の対照: 固定 base の製品コードと試験 harness に観測用の試験だけを足し、Telemetry を中央の別 pane へ移動、Inspector を座標と寸法を指定して浮動、Hierarchy を非表示、Session を auto-hide にした6枠を通常の Close で保存した。原本の copy を同じ base の新しい Window 2つで読み直し、観測は2回とも一致した。原本と対照は Git 外に保全し、判定 C の担当へ渡す。
 
+### 差し戻し 2 巡目
+
+担当は Claude（Anthropic、Opus 5.6）、Windows。発見 C・独立レビュー（対象 `ca5c9c6d32061fe02699ddb41112f60521505051`）と [外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/430#pullrequestreview-6587261215) の所見を突き合わせ、重複を除いた阻害6件を1 commit で直した。製品の欠陥は1件目だけで、残りは製品を壊しても名指しの試験が通る観測の不足。凍結条件と責務配置は変えていない。
+
+| 条件 | 指摘 | 修正と、製品を壊した時の検出 |
+|---|---|---|
+| AC1 | 一つの登録の辞書が結合した別々の辞書が同じキーを定義しても拒否されず、結合順で表示が決まる（製品） | `ToolWindowComposition` がキーの持ち主を辞書ごとに記録し、別の辞書の同じキーを拒否する。同一性は解決済みの URI で見るので、同じ file を複数の経路から結合した場合は受け入れる。入れ子の競合と再利用の試験は修正前に失敗した。 |
+| AC4・I2・I3 | `App.OnExit` が回収を待たなくても `ApplicationShutdownDuringStartupRecoveryDrains` が通る | 受理した Log が未書き込みの間に `Shutdown()` を入れ、STA が `OnExit` の待機で止まった事を確かめてから保留を解く。`Run` が戻った時点の writer・解放・保存済み Log を STA 自身が記録する。待機を外す変更、短時間だけ待つ変更、回収が最終解放より先に完了する変更を検出した。 |
+| AC2・AC3 | 配置の観測が戻り先 pane の ID の文字列だけを比べ、その pane の位置を比べない | `ShellLayoutObservation` が戻り先 pane のツリー内の位置・中の枠・寸法を記録する。pane の ID を交換した配置を区別できる事を使い捨ての probe で確かめた。 |
+| AC4・I2 | CLI 開始前の構成失敗で Session・共有資源・writer を回収しなくても通る | 各失敗ケースで Session と共有資源の解放が各1回である事、作成済みの writer の完了（未作成の段階では作成数0）を照合する。 |
+| AC5・I2 | LogViewer の再表示で購読が増えても通る | `PropertyChanged` と `CollectionChanged` の購読数を、アンロード後に0、再表示後に1と数える。往復を重ねても同じ。 |
+| AC1 | 製品の既定配置を基準版と照合していない | 固定 base で採った既定配置を `ShellDefaultLayout.json` として試験に埋め込み、環境変数なしで照合する。左右・幅・高さの変更を検出した。 |
+
+同じ試験の周辺として、登録した reset の結線と、Telemetry writer の初期化失敗の回収の検査を足し、参照の無い `AppStartup.Recovering` を消した。
+
+| Windows の検査（SDK 8.0.428、Release、`a80e23cabaeb4817682a2cf755a047761d6d1522`） | 結果 |
+|---|---|
+| App.Tests 全件を1 testhost で3回 | 3回とも終了コード0、347件成功。 |
+| `DebugStudio.sln` 全件、1回目 | **終了コード1。** App.Tests の既存の `CliControlPlaneRoundtripTests.AttemptCancellationReportsDisconnectWhileSending` が進まず、2分の監視で打ち切られた（228件成功、失敗した assertion なし）。他の5 TRX は成功。 |
+| 同、2回目 | 終了コード0。6 TRX・714件成功（App 347、Cli 178、Export 134、Contracts 39、Server 10、Core 6）。 |
+| `ShellLayoutRestoreTests` に固定 base の原本と、採り直した対照の試行分を渡した実行 | 終了コード0、19件成功。 |
+| `docs-audit`、`contract-audit`、`generate.sh --check`、`git diff --check` | すべて終了コード0（`docs-audit` は既存警告8）。 |
+
+- **既存の停止（未解決、本段階では直さない）:** 上の試験だけを5 process 並列で反復すると、固定 base で100回中2回、修正版で100回中4回止まった。停止は本段階より前からある。発生率の差を言える回数ではなく、製品側か試験側かを含めて原因は未調査。この試験の file と、CLI・Session・server の code は今回の commit で変えていない。
+- **構造トリガー:** 行数は `AppShutdown.cs` が59 → 108、`App.xaml.cs` が22 → 71、`AppCompositionRoot.cs` が304 → 362、`DebugStudioWindowHarness.cs` が486 → 533、`ShutdownOverlapTests.cs` が747 → 774（いずれも固定 base 比）。増分は §3 が各 file に割り当てた停止の共有、起動と終了の所有、6枠の登録と試験用の入力で、責務は増えていないため分割しない。発見 C も非分割を妥当と見た。
+- **動作確認の取り直し:** 進行役が `a80e23cabaeb4817682a2cf755a047761d6d1522` の clean checkout の製品 exe で、上の「Windows の動作確認」と同じ手動起動・`--listen` を各1回通した。復元、接続・切断、Log・Telemetry 各2件の保存、終了値0、port の解放、`startup-error.log` が無い事、普段のプロファイルの不変は前回と同じ。期待との差なし。
+- **対照の採り直し:** 観測の形が変わったので、進行役が固定 base の製品と修正版と同一の観測 code で、同じ原本 XML を読み直した。2つの Window の観測は一致し、既定配置は試験に埋め込んだ値と一致した。判定 C はこの対照を使い、前回の対照は使わない。
+
 ## 7. Phase C
 
-未実施
+- 発見 C 1巡目: 対象 `ca5c9c6d32061fe02699ddb41112f60521505051`、担当は Claude（Opus 5.6）の新しいセッション。阻害4件（AC4 が2件、AC5、AC1。すべて観測の不足）を B へ戻した。製品コードの阻害なし。非阻害は、reset の結線・Telemetry writer・未使用 property・構造トリガーの記録を差し戻し 2 巡目で反映し、残り（左右や複数グループの補完、選択・active の復元の保険、auto-hide の側の記録）は後続入力とした。
+- 判定 C: 未実施
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー 1巡目: 対象 `ca5c9c6d32061fe02699ddb41112f60521505051`、担当は Claude（Opus 5.6）の新しいセッションで、入力は blind のものだけ。差し戻しの B と同じ系列なので共通の盲点がありうる。阻害2件（AC4 の `OnExit` の待機、AC5 の購読数。どちらも観測の不足）を B へ戻した。製品コードの阻害なし。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
