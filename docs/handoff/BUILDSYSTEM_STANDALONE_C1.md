@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（差し戻し 1 巡目の修正は完了。次は発見 C と独立レビュー。計画は revision 3 で凍結済み）
+- status: `C`（発見 C は阻害なし。独立レビューの完了を待って、実機の取り直しと判定 C。計画は revision 3 で凍結済み）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: `c1a33a5906ef36acf7ed485f28f12dd5e841166c`
@@ -18,9 +18,9 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー。implementation head を別々の担当が読む。差し戻し 1 巡目の修正（`61dfbb53` からの tools の差分）も対象に含める。
-  - その後: 実機の取り直し。§6 の「差し戻し 1 巡目」の引数で、進行役が別の実行担当に頼む。レビューが収束してから流す。
-  - 読む範囲: 発見 C は §0〜§6。独立レビューには、`phase-c-prime.md` の前半の入力だけを渡す。
+  - 次の Phase・役割: 独立レビューの完了を待って、実機の取り直しと判定 C。発見 C は終わり、阻害の指摘は無い（§7）。
+  - 実機の取り直し: §6 の「差し戻し 1 巡目」の引数で、進行役が別の実行担当に頼む。レビューが収束してから流す。流す前に §7 の「実機の run が止まりうる所」を読む。
+  - 読む範囲: 実行担当は §0・§5・§6・§7。判定 C は本書の全て。独立レビューには、`phase-c-prime.md` の前半の入力だけを渡す。
   - 必要な権限: レビューに Unity は要らない。実機の取り直しは 2027-01-02 に owner が承認済み: 直した driver で、実 Editor をもう 1 回（上限 60 分）、実 Player をもう 1 回（上限 50 分）。window が開くので、始める前に時間帯だけ伝える。
   - 停止規則: 差し戻しは上限 4 巡で、今回が 1 巡目。実機が上限に達したら止めて報告し、自分で延ばさない。
   - 引き渡さないもの: 独立レビューの担当に、発見 C の所見を渡さない。
@@ -370,3 +370,81 @@ Player の終了の記録: 起動の run の directory の `record.jsonl` から
 | 実 Player の残り 6 case | 初めて流す | 未実施 |
 
 - 担当: Claude（Anthropic）。
+
+## 7. Phase C
+
+### 発見 C
+
+- 種別: 発見。GO の判定はしていない。
+- 対象: base `858fd6423b1afa93b57f589662507d84da203ab5` から implementation head までの完全な差分（差し戻し 1 巡目の driver の修正を含む）。
+- 使用した evidence bundle の取得案内・状態: 無し（未生成）。code と、実行した PC に残る前回の原記録を直接読んだ。
+- 構造適合: 責務マップのとおり。Content Directory の起動は `ContentDirectoryStartup` の 1 つの field に集まり、決定・持ち主・配線の 3 つに分かれている。asmdef・Packages・ProjectSettings の差分は 0。
+- 経路ごとの比較（base と head の code を読んだ）:
+  - 起動: 判定の順・code・文言、封じの位置、登録の 2 つの段、log の行の順は base と同じ。
+  - 失敗: close と元の例外の扱いは base と同じ。close に成功した時だけ session の参照を外す。
+  - 停止と次の Play: 止まった起動の遅い続きは、自分の instance しか触らない。共有の状態に書く前の await の後には、全て取消の確認が在る。
+- 現在の問いを阻害する findings: なし。
+- 申告された「HANDOFF との差」（loader を field に入れる順）: 阻害でない。I1 の順、AC11 の宣言・段・log のどれも変わらない。SampleGame に `ContentLoader` を読む所は無い。
+- 機械検査:
+
+| 対象 | 結果 |
+|---|---|
+| AC1 | 外れなし。`Bootstrap/` 直下の `.cs` に、BuildContent の宣言する型と 5 つの口は 0 件 |
+| AC2 の前半 | 外れなし。`Runtime/BuildContent/` に `AppConfig`・`Foundation.Config`・Bootstrap の型は 0 件 |
+| AC2 の U-B の入力 | 5 つの集合の source に、移した型と新しい型への参照は 0 件。コンパイルはしていない |
+| AC11 | 外れなし。public・protected の宣言は 44 で一致、段の名前は順も一致、`[AppInit]` の文字列は 45 で一致、SampleGame の製品 code の差分は 0 |
+| AC12 | 外れなし。移動の commit は 10 file とも R100。古い path への参照は無い |
+| `contract-audit` | errors 0・warnings 0 |
+
+- P1〜P11 の読み: 11 件とも、名指しの test が赤になる経路を code で確かめた。全て起点 filter に入る。赤の実測ではない。
+
+| patch | 赤になる理由 |
+|---|---|
+| P1 | 偽の backend は封じなければ投げないので、`Assert.Throws` が落ちる |
+| P2、P3 | 先に addressables と決まって構成なしが返り、拒否の `Assert.Throws` が落ちる |
+| P4 | 宣言と設定に違う表現・初回 Scene を置いているので、宣言から取ると値の assert が落ちる |
+| P5 | 解除の回数が 0 のまま |
+| P6 | 元の例外の message が close の例外に置き換わる |
+| P7 | 待ちに入った時点で session が null |
+| P8 | 終わらない load が在るので、AssetManagement を渡さないと解除の回数が 0 のまま |
+| P9 | 構成に失敗した通知の時点で Player の種類が偽になる |
+| P10 | 終端を見ないと登録が成功し、失敗が記録されない |
+| P11 | 止まった起動が次の起動の `ContentReadiness` を置き換える |
+
+- P を判定で流す時の注意:
+  - P7 は、`Install` に空の callback を渡し、戻り値を受けた後に session を入れる形で書く。callback を null にすると引数の検査で落ち、別の理由の赤になる。
+  - P5 は process に予約が残るので、同じ run の後の test も落ちうる。赤の読みは名指しの test で行う。
+- 差し戻し 1 巡目の driver の読み:
+  - `s44b8` の pin: 形は製品の読み手（版 1）と合い、供給は同名の `spring-full` になる。索引は pin の digest で探され、単位の base・単位の記録・上書きの計画まで pin なしと同じ経路を通る。§5 の E2E4 の期待は観測できる形のまま。head から base を選ぶ経路は E5E6 が通る。
+  - `s45b` の進む条件: build の 2 case だけに当たり、起動の case と test の失敗を成功に読み替えない。過去の `BuildSmoke` の原記録 4 件も条件に合う（`Build Finished` は 1 回で Success、`CS8773` は全てその後、XML は 1 件 Passed）。
+  - 2 つの driver に、必ず途中で止まると読める所は無い。
+- 実機の run が止まりうる所（どれも阻害の指摘ではない）:
+
+| run | 所 | 起きる事と備え |
+|---|---|---|
+| 両方 | batch の終了 stall（E1、Publish） | driver の期限は 120 分で、承認の上限より長い。自動では間に合わないので、出力の完成を見張って Harness README の規則で止める |
+| 両方 | 同じ PC の別の Unity | `run-tests.ps1` は順番を待ち、待ちも上限の時間に入る。始める前に他の Unity が無い事を確かめる |
+| 両方 | disk の空き | 読んだ時点で checkout の在る drive の空きは約 58 GB（使用率 97%）。始める前に見る |
+| 実 Editor | E5E6・E2E4 の終了 stall | 窓のある Editor には「止めた run を証拠に使う条件」を当てられない。期限で driver が止めると `editorForced` が真になり、§5 の期待を満たさない |
+| 実 Editor | E2E4 の Play に入った後の全て | 上書きの build、Title、季節、Result は、今の head でまだ 1 度も動いていない。Scene の待ちは各 120 秒。期限切れでも driver は exit 0 で進みうるので、`e2.json`・`e3.json` の `timedOut` を読む |
+| 実 Editor | 途中で止まった後の続き | pin は Cleanup まで残る。E2E4 の後に同じ RunId で E1 か E5E6 を選ぶと、pin が在るので止まる |
+| 実 Player | Unity の終了の時の異常終了 | `run-tests.ps1` は終了時のアクセス違反を、他が揃えば失敗にしない。driver は Unity の `exitCode` が 0 でなければ止まる |
+| 実 Player | build の後の監査が `CS8773` 以外の compile error を出す | 意図どおり止まる。過去の原記録では `CS8773` だけ |
+| 実 Player | 起動の case が期限切れで Player を止めた時 | NUnit は Passed になり、driver は次へ進む。合否は `record.jsonl` で読む（§5 のとおり） |
+| 実 Player | 50 分の上限 | 見込みが 30〜45 分で余裕が小さい。終了 stall が 2 回以上続くか、見つけるのが遅れると届く |
+
+- 後続スライスへ移送する findings（阻害でない）:
+  - `ContentDirectoryStartup.CompletePlayStop` は、始めに停止の印を立てる。途中で例外が出ると、base と違って 2 回目の停止が解除をやり直さない。今の code で実際に例外が出る経路は見つからなかった。C2 で登録の帰属を変える時に見直す。
+  - pin なしの利用者が経路 Built + local edits で共有ビルド `all-full` を使う Play は、`s44b8` では通らなくなった。共有ビルドの供給を扱う後続で、実機の case が要るかを決める。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: 無し。この段では Unity・test・build・実機を流さない。
+- テスト結果: 無し。
+- 既知の終了 stall で止めた run: なし。
+- 判定必須のうち未実行: P1〜P11 の patch の run、AC2 の U-B のコンパイル、AC9 の E2E4、AC10。判定 C で読む限定 run の採否も未決。
+- 検証の後に head が変わった場合の再利用: なし。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: 無し。
+- 未確認事項: P の赤の実測、実機の所要、上書きの build と季節の所要、終了 stall が起きるかどうか。
+- 担当・モデル: Claude（Anthropic）。実装と動作確認に関わっていない別の担当。
+
+### 全回帰ゲート
+
+- 状態: 流さない
