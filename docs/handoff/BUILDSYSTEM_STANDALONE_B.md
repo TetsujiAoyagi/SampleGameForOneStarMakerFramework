@@ -5,7 +5,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `発見 C`（完了。独立レビューの完了の後に判定 C。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
+- status: `独立レビュー`（発見 C と独立レビューは完了。次は判定 C。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
 - implementation head commit: `7f3c8f36ac1d8590f45060a5723faebb091bf279`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
@@ -18,7 +18,8 @@
 - Phase A snapshot / C' blind bundle の取得案内・状態: 未生成
 - Phase B result / evidence bundle の取得案内・状態: 未保存（§6 の run の原記録は、実装した PC の作業 checkout に在るだけ。判定 C は自分の run を取る）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C は完了した（§7）。独立レビューも済み、未解決の blocker が無くなった後に、判定 C（§5 の限定 run、patch P1〜P14 の run、AC16 の実機）へ進む
+  - 次の Phase・役割: 判定 C。発見 C（§7）と独立レビュー（§8）は済み、未解決の blocker は無い。§5 の限定 run、patch P1〜P14 の run、AC16 の実機を implementation head で 1 回取り、段ごとに GO / NO-GO を書く。結果は §7 に「判定 C」の節を足して書き、commit する
+  - 判定 C の手順の決定（進行役。条件の合否は変えない）: (1) 限定 run と patch の run も、実機と同じ検証用の checkout で行い、この branch の folder には patch を当てない。終わったら checkout を clean に戻す。(2) Unity の run は 1 本ずつ流す。(3) 終了 stall で止めた run の条件は D-5 のとおりで、#431 は develop に入ったので `origin/develop` の `tools/Harness/README.md`「止めた run を証拠に使う条件」を読む。(4) task は `buildsystem-standalone-b2` で開始済み。判定の evidence bundle と、所見・結論を含まない証拠の監査用の blind bundle を別々に `evidence stage` し、取得案内は git 管理外の既存の置き場に置く。(5) 実装の head は local の軽量 tag `evidence/buildsystem-standalone-b2/1` で保つ。(6) push、PR の更新、証拠の監査の起動は進行役が行う
   - 読む範囲: 本書の全節、上位計画 §1・§2・§4 の B。レビューの対象は implementation base から implementation head までの差分
   - 必要な権限: レビューは読み取りだけ。判定 C は Unity の EditMode の test と Content の build、実機の検証用の checkout 2 つの使用
   - 実機の driver の使い方: `-XCheckout`・`-YCheckout` に既存の checkout を渡す時、driver は HEAD を動かさない。先に 2 つとも対象の commit へ切り替える
@@ -450,3 +451,25 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 ### 全回帰ゲート
 
 - 状態: 流さない（§5）
+
+## 8. Phase C'
+
+- 担当方式: AI
+- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 未実施
+
+### 独立レビュー
+
+- 種別と巡: 独立レビューの 1 巡目（全体）と、自分の指摘への決定の確認 1 往復
+- 対象: implementation base から implementation head までの差分の全部（発見 C と同じ head）
+- 入力: 凍結した Phase A（§5.1 の過去の指摘の表を除く）、外部実装レビューより前の §6、完全な差分（`docs/handoff/` を除く）、head の source の写し、T0・T1 の結果。発見 C と外部実装レビューの所見は渡していない
+- 現在の問いを阻害する findings: なし（1 件を挙げ、決定の確認で取り下げた）
+
+  | 指摘 | 採否 | 理由 |
+  |---|---|---|
+  | AC5: 描画・品質の設定が指す GUID が解決しない時、環境が「取れない」にならず、その参照を飛ばす | 不採用（決定記録 版 1。指摘した担当が source を確かめて同意） | 片側だけで解決しなければ、設定の組の有無が違いに挙がる（`BuildEnvironmentRecord.Differences`）。両側で同じ GUID が解決しなければ、違いその物が無い。§3 の「`Assets/` の下が読めない時」は path が分かっている時の規則で、その時は今も「取れない」になる。未 import の asset は「保証しない事」の Refresh の前提に入る |
+
+- 後続スライスへ移送する findings: なし（未解決の GUID の test が無い事の指摘は、上の決定で閉じた）
+- 監査できなかった範囲: 実行の証拠（判定 C の前なので無い）。Unity は使っていない
+- 独立性: 実装・発見 C と別の系列、新しい session、固定した packet だけを渡した。PR は読ませていない
+- 担当・モデル: OpenAI（Codex CLI、`gpt-5.6-luna`）
+- 発見 C との突き合わせ（進行役）: 発見 C も阻害の指摘は無い。発見 C の未確認事項（消えた描画の設定の asset が「違い」でなく「取れない」になりうる）と上の指摘は同じ場所の別の面で、どちらの場合も黙って続く経路は無い
