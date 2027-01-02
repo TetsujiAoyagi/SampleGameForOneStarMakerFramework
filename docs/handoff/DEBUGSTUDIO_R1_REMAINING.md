@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 差し戻し 4 回目の修正済み。修正差分のレビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 5 回目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: ae76f4d3e51c43c168351797b59d57ad2ac9d335
+- implementation head commit: c242e6c197fe48e3f654d41493e7523aec59d848
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`82c0920e997f74afd9d18946701cf862d7332459` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`ae76f4d3e51c43c168351797b59d57ad2ac9d335` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
@@ -231,6 +231,18 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 296/296、失敗・skip は 0。足した検査と変えた検査の実行を続けて 5 回行い、全て 7/7。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は Core に変更が無いため省略した。
 - 途中の全体実行で 1 件失敗した（295/296）。trace の stack に Dispose の名前が出る期待が、JIT の最適化で成り立たなくなったため。製品の誤りではなく、期待を外して残留の照合だけにした。
 - 製品コードに誤りを 1 種ずつ入れた 5 種で、上の検査が失敗する事を各 1 回確かめた。client transport の解除の失敗だけは専用の検査が無い。
+- この head の Linux 実行は未実施。変更した file は Linux の対象 project に含まれない。
+
+### 差し戻し 5 回目の修正
+
+対象は `c242e6c197fe48e3f654d41493e7523aec59d848`（1 commit）。終了経路で、失敗の記録や listener の停止が失敗しても、残りの解放を各 1 回試みるようにした。
+
+- 製品（App だけ）: 終了経路の trace への記録は投げない。CLI の停止は、取消し、Stop、Dispose、受付 loop の待機、取消し元の破棄を各 1 回試みる。server transport の listener は Stop、Dispose の順に各 1 回試みる。最後に待つ解放の失敗も、先の失敗と一緒に投げる（ReleaseSteps.RunAllAsync）。要求ごとの後始末も同じ形にした。
+- 失敗が無い時の順序、所有者、公開面、依存は不変。Core、Server、Export は変えていない。
+- テスト: 3 件を追加し、CI の最低件数を 788 にした。両 listener の接続の解放を失敗させて address が空く事と、投げる trace listener の下でも残りの解放と保存が済む事を、実 App の組立で見る。
+- 決定（B 担当、版 1、この head に適用）: 凍結済みの AC7 を満たすための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 299/299、失敗・skip は 0。足した検査と変えた検査を続けて 5 回行い、全て 10/10。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は Core に変更が無いため省略した。
+- 製品コードに誤りを 1 種ずつ入れた 5 種で、上の検査が失敗する事を確かめた。client transport、LogViewerView の切離し、要求ごとの後始末の解除失敗には専用の検査が無い。
 - この head の Linux 実行は未実施。変更した file は Linux の対象 project に含まれない。
 
 ### 動作確認
