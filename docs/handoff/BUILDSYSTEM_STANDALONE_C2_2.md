@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案。C2-1 のマージの後に読み直して凍結する）
-- branch: 計画は [PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) でマージした。実装は C2-1 のマージの後に別の branch
-- implementation base commit: 未固定（C2-1 のマージ）。計画は `2927a88ada5c26f182d0a8eb0eded1eca84d8683` で読んだ
+- status: `A`（A3 統合案 revision 3。C2-1 のマージの後の code と突き合わせ済み。owner の凍結を待つ）
+- branch: `claude/buildsystem-standalone-c2-2`（計画の改訂と実装）。revision 2 までの計画は [PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) でマージした
+- implementation base commit: `fedcb7a663eafbcb50225b6cfd3982f8a2ec33a6`（C2-1 のマージ）。revision 2 までは `2927a88ada5c26f182d0a8eb0eded1eca84d8683` で読み、revision 3 でこの base と突き合わせた
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結。C2-1 のマージの後に、中核の口の名前を読み直してから凍結する
+- A3 凍結記録: 未凍結。凍結の時に、§5 の 15 分以上の実行（限定 run 計 80 分、実機 計 90 分）の承認も得る
 - risk: `high`（公開 API を足し、実際の Play で登録と解除を行う）
 - owner: root（依頼者）
 - created: 2027-01-02
@@ -18,7 +18,7 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。前半の C2-1 は完了（[PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438)）し、HANDOFF は削除した。本書が C2-1 の節を指す所は [C2-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/a51410a63bbe1dcadd582fd9f3b5fab7175e5a18/docs/handoff/BUILDSYSTEM_STANDALONE_C2_1.md) を読む
 - 引継ぎ票:
-  - 次の Phase・役割: C2-1 のマージの後、本書を読み直して Phase A3 を終える担当。
+  - 次の Phase・役割: owner の凍結。その後は Phase B の実装の担当。
   - 読む範囲: 本書の全体と、C2-1 の §2・§3。
   - 必要な権限: 実装で Unity の EditMode test と、検証用の checkout 2 つの実機の case を流す。
   - 停止規則: 差し戻しは上限 3 巡。
@@ -60,16 +60,17 @@
 | D5 | 非同期の面は `Task` にする | BuildSystem の他の公開 API が `Task`。利用者の asmdef に UniTask の参照を足させない |
 | D6 | prefab の生成は足さない | `GameObject` を読んで、利用者が Unity の API で生成すれば済む |
 | D7 | `CloseAsync` は、読んだ物が残っていれば失敗し、登録を保つ。`StopPlay` は待たず、残った物を全て解放してから外す | 外すと参照が黙って壊れるので、ゲームが続く間に呼ぶ方は拒む。Play の終わりは Unity が全部を片付けるので待たない。AssetManagement との併用で今も守っている区別と同じ |
-| D8 | 停止は「終わった印」と「外し終えた」を分ける。印を付けた後は新しい要求を受けないが、途中で例外が出ても、2 回目の停止が残りを続ける。起動の持ち主 `ContentDirectoryStartup.CompletePlayStop` も同じ規則に直す | 今の起動の持ち主は、始めに印を立てて 2 回目を何もせずに返すので、解除の前に例外（cache の退避など）が出ると、外す人が居なくなる。解除そのものの失敗は例外にならず、既に「次の登録が先に外す」へ預けられているので、そこは変えない |
+| D8 | 停止は「終わった印」と「外し終えた」を分ける。印を付けた後は新しい要求を受けないが、途中で例外が出ても、2 回目の停止が残りを続ける。起動の持ち主 `ContentDirectoryStartup.CompletePlayStop` も同じ規則に直す | 今の起動の持ち主は、始めに印を立てて 2 回目を何もせずに返すので、解除の前に例外（cache の退避など）が出ると、外す人が居なくなる。解除そのものの失敗は例外にならず、既に「次の登録が先に外す」へ預けられているので、そこは変えない。AssetManagement の側は、途中で例外が出れば中核への参照を残すので、直すのは起動の持ち主だけで足りる |
 | D9 | 上書きの登録に失敗したら例外で終わり、共有版だけで続けない | 手元の変更が入っていない Play を、入っていると思わせない |
 | D10 | 一度に開けるのは process に 1 つ。既に登録が在れば `Open` が失敗する | 今の予約の規則のまま（`ContentRevisionGate.Reserve`。2 つ目は `RevisionBusy` か `PathInUse`）。止め忘れは、次の `Open` の失敗として見える。AssetManagement 側で登録している Play でこの入口を使う事も、同じ規則で拒む |
 | D11 | 手元の script の形が共有版と違う時の読まれ方は、値を記録するだけで、合否にしない。扱いは D が決める | 結果はまだ分からない。分かってから「知らせる・止める・何もしない」を選ぶ |
 | D12 | domain reload をまたいで `ContentInstallResult` を運ぶ方法は足さない | 取得の API に pin（revision と digest）を渡せば、手元に在る物が同じ型で返る。どこで取り直すかは Play の入口を作る D が決める |
 | D13 | Play の終わりには、`CloseAsync` を呼んだかに関わらず `StopPlay` を呼ぶ事を契約にする | 明示 close の側の解除の失敗は、持ち主が持つだけで次の登録へ預けられない。`StopPlay` が残りを引き取れば、預け先は 1 つで済む |
-| D14 | `CloseAsync` は重ねて呼ばれても 1 本だけ走らせ、同じ結果を返す（公開の側で束ねる）。待つ間に `StopPlay` が走ったら、停止はその場で外し、再開した close は残りだけを続ける。中核の明示 close の規則は変えない | 中核の後始末の再試行は、2 本が重なると同じ物を 2 回実行しうる。停止の後に再開した close が残りを続け、各層の成功した解除が 1 回である事は、今の中核の契約で、既存の test（`ContentOverlaySessionTests`・`ContentDirectorySessionTests`）が確かめている |
+| D14 | `CloseAsync` は、走っている間に重ねて呼ばれても 1 本だけ走らせ、同じ結果を返す（公開の側で束ねる）。失敗して終わった後の呼び出しは、新しく走る。待つ間に `StopPlay` が走ったら、停止はその場で外し、再開した close は残りだけを続ける。中核の明示 close の規則は変えない | 中核の後始末の再試行は、2 本が重なると同じ物を 2 回実行しうる。停止の後に再開した close が残りを続け、各層の成功した解除が 1 回である事は、今の中核の契約で、既存の test（`ContentOverlaySessionTests`・`ContentDirectorySessionTests`）が確かめている |
 | D15 | 渡す `Task` の継続は、呼んだ側の中で同期に走らせない（非同期に続ける設定の完了の源を使う）。利用者の `CancellationToken` は、main thread の外で取消されたら main thread へ移してから中核へ渡す | 取消や停止の途中で利用者の code が走ると、再入と例外の経路が増える。時間切れの取消は thread pool から来るのが普通で、中核は main thread の前提で書かれている |
 | D16 | 返した handle・停止した後の handle の `Value`・`Scene` は `ObjectDisposedException` にする。由来の 2 つは読める | 黙った `null` は、外した後の参照の壊れ方と見分けられない |
 | D17 | 停止の後は、遅れた load の終わりや token の返却から、自動で解除をやり直さない（中核の、処理の終わりと token の返却からの自動の解除にだけ、停止の後なら何もしない確認を足す。明示 close からの解除は変えない）。続きをやるのは、呼び手が結果を受け取る物（2 回目の `StopPlay`、走っていた `CloseAsync`）か、次の登録だけ | 今の中核は、停止で解除に失敗した後も、最後の load が終わった時に解除をやり直す。いつ外れるかが load の終わりの時刻で変わり、失敗も呼び手に届かない。AssetManagement との併用でも同じ確認が効くが、失敗した物は今も次の登録へ預けられているので、外す人は残る |
+| D18 | 公開の `ContentPlayScene.Scene` のために、中核の Scene の token（internal の `IContentSceneToken`）に `Scene` を足す | 今の token は読み込み済みか・名前・root の GameObject しか出さない。root から引く形は、空の Scene で成り立たない。native の実装は既に値を持っていて、出す口だけが無い |
 
 ### 効く範囲と、ここで見ない事
 
@@ -121,7 +122,7 @@
 - **AC8（照合は 1 回、D4）** `Open` の経路は、予約の前に全 file の照合を呼ばない（判定の担当が code を読む）。取得の後に file が書き換えられていれば `Open` が失敗する。登録の入口は取得の結果に在る値だけを受け、無い値（Unity の版など）を仮の値で埋めない。
 - **AC9（2 つの checkout）** 共有版を作る checkout と使う checkout を分けた実機で、`edit` の case で、A の texture の mip の数が編集後の 1（共有版は 3）で `IsOverlay` が真、C は偽。fixture の texture は画素を読めない設定で、既存の patch は mip の有無だけを変えるので、画素でなく mip の数を見る。
 - **AC10（script の形の違いの記録）** 使う側で、共有版の root が使う script の field を 1 つ足し、1 つの型を変え、texture も編集した case で、違いを認めた計画から上書きを作り、Play で共有版の root を読む。record の必須の欄は、ロードの成否で分ける。成功: 残した field・型を変えた field・足した field の値と、その handle が共有版を指す事。失敗: 例外の型、在れば code、値と由来を取れなかった事。どちらでも必須: 成否と、その間の Error の log（無ければ無い事）。**ロードの失敗も答えの 1 つで、それだけでは NO-GO にしない。** **値その物は合否にしない。** texture の root は、`ProbeState` の root の成否に関わらず、AC9 と同じ値で読める事を求める。
-- **AC11（単独のコンパイル）** C2-1 の AC1 の全てが成功を保つ。
+- **AC11（単独のコンパイル）** `pwsh tools/unit-closure.ps1` が exit 0。AssetManagement の 3 条件（Editor・Player・Player で幅の define あり）と、BuildSystem の 5 つ（Runtime の Editor・Player、`Build.Selection`、`Build.Materialization`、`Build.Content`）が、OSM の DLL を渡さずに全てエラー 0。新しい 2 つの file は `Runtime/BuildContent/` に置き、集合から外す指定を足さない。
 - **AC12（今の利用の非退行）** §5 の既存の test が成功する。
 
 - ここでは答えない問いと所有する後続: Play の始まりと終わりでの自動の呼び出し、domain reload、違いの知らせ方、AC10 の結果の扱いは D。速さの許容値は E の前に決める。別の project での利用は C3・E。
@@ -141,9 +142,11 @@
 |---|---|---|---|---|---|
 | `BuildContent/ContentPlaySession`（新規） | 1 回の Play の持ち主: 開く、読む、閉じる、止める。生きている handle と取消を持つ | 単独の利用者との約束が変わる時 | 利用者が持つ。`Open` から停止まで | 中核の `ContentDirectorySession` | 約 230 |
 | `BuildContent/ContentPlayHandles`（新規） | object と scene の handle | 利用者へ渡す値が変わる時 | 利用者が持つ。停止で無効 | 上の持ち主 | 約 110 |
-| `BuildContent/ContentDirectorySession`（変更） | 取得の結果から、照合 1 回で登録する入口。返す token に層を持たせる。停止の後の、自動の解除を止める | — | — | — | C2-1 の後 約 780 → 約 820 |
-| `Bootstrap/ContentDirectory/ContentDirectoryStartup`（変更） | 停止の 2 回目が残りを続ける | — | — | — | 234 → ほぼ同じ |
+| `BuildContent/ContentDirectorySession`（変更） | 取得の結果から、照合 1 回で登録する入口。返す object と Scene の token に、載せた層（上書きか、identity）を持たせる。停止の後の、自動の解除を止める。停止で外せなかった失敗を読む口（中核の停止は例外を投げず、失敗を持つだけなので、`StopPlay` が例外にする） | — | — | — | 816 → 約 860 |
+| `BuildContent/UnityContentDirectoryBackend`（変更） | Scene の token に `Scene` を足す（D18）。層の情報は native の token に足さず、中核が返す token だけが持つ | — | — | — | 約 +3 |
+| `Bootstrap/ContentDirectory/ContentDirectoryStartup`（変更） | 停止の 2 回目が残りを続ける | — | — | — | 235 → ほぼ同じ |
 | `Tests/Editor/BuildStandalone/`（変更） | 公開だけの経路と 2 つの checkout の case | — | — | 参照は今のまま | 合計で約 +260 |
+| `IContentSceneToken` の偽の実装を持つ既存の test（変更） | `Scene` の member を足すだけ。期待は変えない。`ContentSceneLoadObserverTests`、`ContentSceneLoadWidthTests`、`BeforeSceneLoadServiceStagingTests`、`ContentDirectoryAssetBackendTests`、`ContentDirectorySessionTests`（2 つ）、`OverlayRegistrationFixture` の 7 file | — | — | — | 各 +1 |
 | `Tests/Editor/Build/ContentPlaySessionTests`（新規） | 偽の native で AC4〜AC8（手で進める完了の源を使い、時間を待たない） | — | — | internal の overload | 約 300 |
 
 `ContentDirectorySession` は 500 行を超えたままだが、数と停止の規則を 1 か所に保つ。公開の都合（handle の一覧、取消、`Task`）は新しい file が持つ。
@@ -151,24 +154,25 @@
 ## 4. 実装計画
 
 - 順序: (1) 中核の入口と `ContentPlaySession`・handle と、偽の native の test。(2) 起動の持ち主の停止の直しと test。(3) friend の無い assembly の Play の test。(4) 2 つの checkout の case。(5) 文書。
-- fixture: 2 つの checkout の fixture に、`ProbeState`（`Tests/ContentUnitProbes` の `ScriptableObject`。Player の target の content build に入る probe 専用の assembly に在り、OSM の本体を参照しない）の asset を 1 つ足し、root にする。使う側の新しい patch は、既存の `edit` と同じ texture の変更に加えて、`_value` を `int` から `float` へ変え（読む property は `int` へ変換して残す）、field を 1 つ足す。`_tag` は残す field になる。共有版の root が 1 つ増えるが、texture を使わないので既存の 5 case の期待は変わらない。読んだ値は `JsonUtility.ToJson` で書き出し、case の assembly は `ProbeState` を参照しない。
+- AC1 の fixture: 見本の host（`BuildStandaloneSharedBaseHost`）は root を `A.mat`・`B.mat`・`C.mat` に固定しているので、追加の root（名前と path）を受ける形にする。AC1 は Scene を 1 つ、下の 2 つの checkout の case は `ProbeState` の asset を 1 つ足す。Scene の root は、build の側が path の拡張子で種類を決めるので、製品の変更は要らない。AC1 の texture は test の中で画素を読める設定で作る。
+- 2 つの checkout の fixture: `ProbeState`（`Tests/ContentUnitProbes` の `ScriptableObject`。Player の target の content build に入る probe 専用の assembly に在り、OSM の本体を参照しない）の asset を 1 つ足し、root にする。使う側の新しい patch は、既存の `edit` と同じ texture の変更に加えて、`_value` を `int` から `float` へ変え（読む property は `int` へ変換して残す）、field を 1 つ足す。`_tag` は残す field になる。共有版の root が 1 つ増えるが、texture を使わないので既存の 5 case の期待は変わらない。読んだ値は `JsonUtility.ToJson` で書き出し、case の assembly は `ProbeState` を参照しない。script の違いは `Assets/OneStarMaker/Tests/ContentUnitProbes` の 1 件として挙がる（script の記録は最寄りの asmdef の folder ごと）。依存の閉包は `.cs` を除くので、`ProbeState` の root は上書きに入らず、共有版から読まれる。`ProbeState` を使う別の fixture は、この case では build しない。
 - Phase B から Phase A へ差し戻す条件: 公開の面に OSM の他の型を出さないと通らない。中核の登録・解決・解除の規則を、D17 の確認のほかに変えないと通らない。検査つきの計画の上書きが、計画の側を変えないと登録できない。
 - 対象外を維持する方法: 公開の面は §2 の表の member だけ。`Editor/Play` と起動の設定に触らない。
 
 ## 5. テストとレビュー計画
 
 - 差し戻し中の起点 `-Filter`: `ContentPlaySessionTests|ContentDirectoryStartupTests|BuildStandaloneSharedBaseTests`
-- 判定必須テスト（1 回の限定 run、描画なしの EditMode）: `ContentPlaySessionTests`、`BuildStandaloneSharedBaseTests`、`BuildStandalonePlayTests`（新規。AC1〜AC3）、`ContentDirectoryStartupTests`、`ContentDirectoryStartupUnitTests`、`BeforeSceneLoadServiceStagingTests`、`ContentDirectorySessionTests`（2 つ）、`ContentOverlaySessionTests`、`ContentUnitSessionTests`、`ContentUnitOverlaySessionTests`、`ContentDirectoryAssetBackendTests`、`OverlayRegistrationIntegrationTests`、`BuildContentDirectoryIntegrationTests`
+- 判定必須テスト（1 回の限定 run、描画なしの EditMode）: `ContentPlaySessionTests`、`BuildStandaloneSharedBaseTests`、`BuildStandalonePlayTests`（新規。AC1〜AC3）、`ContentDirectoryStartupTests`、`ContentDirectoryStartupUnitTests`、`BeforeSceneLoadServiceStagingTests`、`ContentDirectorySessionTests`（2 つ）、`ContentOverlaySessionTests`、`ContentUnitSessionTests`、`ContentUnitOverlaySessionTests`、`ContentUnitDemandTests`、`ContentUnitPrefetchTests`、`ContentUnitOverlayStartupTests`（この 3 つは、供給や load が残る間の Play 停止を通す。D17 の確認は単位の session にも効く）、`ContentDirectoryAssetBackendTests`、`OverlayRegistrationIntegrationTests`、`BuildContentDirectoryIntegrationTests`。判定は XML の class ごとの件数が 1 以上で、failed 0
 - 実機（AC9・AC10）: 既存の driver `tools/standalone-b-shared-base.ps1` に case `script-shape` を足し、`edit` に Play とロードを足す。`-Only provide,edit,script-shape` で 1 巡。
 - offline .NET の証拠の出所: なし
 - 15 分以上の実行（判定の担当の回数は各 1 回）:
 
 | 単位 | 条件 | 上限 |
 |---|---|---|
-| 限定 run | 実装 1 回・判定 1 回 | 各 40 分 |
+| 限定 run | 実装 1 回・判定 1 回 | 各 40 分（C2-1 の限定 run は 36 class・529 件で 19.0 分だった。こちらは class が少なく、実 build と Play の往復が増える） |
 | 実機の 3 case | import 済みの検証用の checkout 2 つ。動作確認 1 巡と判定 1 巡 | 各 45 分（B-2 の 5 case の 1 巡は約 11 分だった。初回の import から始めると 2 時間を超えうるので、import 済みの checkout が無ければ始めずに owner に聞く） |
 
-  累計の見込みは 170 分。実機の 2 巡の上限の合計は 90 分なので、凍結の時に owner の承認を得る。
+  上限の累計は 170 分（限定 run 80 分、実機 90 分）。どちらも合計が 60 分以上なので、凍結の時に両方の承認を得る。
 - 誤った実装の patch:
 
 | # | 言明 | 条件 | 名指しの test |
@@ -189,9 +193,9 @@
 | P13 | 停止の後も、遅れた load の終わりから自動で解除する（今の形） | AC7 | `StopPlay_AfterFailedUnregister_LateLoadDoesNotUnregister` |
 
 - 全回帰ゲート: **流さない。** 新しい型を足すのが主で、既存の型の変更は上の class が直接通る。
-- 操作・実行時・目視条件の検証経路: Play は test の中の `EnterPlayMode` で入る（この project は domain reload 無効）。Play の間に SampleGame の起動が Content Directory を登録しないよう、既存の統合 test と同じく mode の環境変数を `addressables` にする。driver の step と XML で完走を、record で値を読む。見た目の確認は無い（画素の値で読む）。
+- 操作・実行時・目視条件の検証経路: Play は test の中の `EnterPlayMode` で入る（この project は domain reload 無効）。Play の間に SampleGame の起動が Content Directory を登録しないよう、既存の統合 test と同じく環境変数 `SAMPLEGAME_CONTENT__RUNTIMEMODE` を `addressables` にし、終わりに元へ戻す。driver の step と XML で完走を、record で値を読む。見た目の確認は無い（画素の値で読む）。
 - 未知の操作経路の疎通結果: 部品は通っている（Play の中の 2 層の登録は既存の統合 test、2 つの checkout の driver は B-2）。組み合わせは未確認で、初回の確認は動作確認。
-- 人間の判断が必要な条件: 凍結と、実機の費用の承認
+- 人間の判断が必要な条件: 凍結と、上の限定 run・実機の費用の承認
 - 高コスト証拠: なし
 - 判定 C の照合 script の方式: なし
 - 機械検査: `contract-audit`、`docs-audit`、`tools/unit-closure.ps1`。I6 は公開の面の署名を判定の担当が読む。
@@ -223,6 +227,21 @@
 | 外部の計画レビュー（PR、`51be59a6`）: 解除の失敗の後に届いた load が、自動で解除をやり直す | 採用 | D17・AC7・P13・§4。close の側の規則では塞げない事を code で確かめた |
 | 同: AC10 は、ロードが失敗すると必須の記録が欠けて NO-GO になる | 採用 | AC10。成功と失敗で必須の欄を分けた |
 | 同（`936d8c28`、凍結を妨げない提案）: 停止の前から待つ close が再開する順序は、既存の test では見られない | 採用 | AC6・P14 |
+
+**C2-1 のマージの後の突き合わせ（revision 3、`fedcb7a6`）。** 主担当が、中核・起動の持ち主・AssetManagement の停止・既存の停止の test・2 つの checkout の driver を読んだ。test と build は流していない。
+
+| 見つけた事 | 反映 |
+|---|---|
+| 公開の `Scene` を返す口が中核の token に無く、責務マップにもその file が無い。このままだと Phase B の差し戻しの条件に当たる | D18・§3 |
+| 中核の停止は失敗を例外にせず持つだけで、`StopPlay` が例外にするための口が要る | §3 |
+| D17 の確認は単位の session にも届くが、判定必須テストに、供給の途中の停止を通す class が無い | §5 に 3 class |
+| AC11 が、削除した HANDOFF の受け入れ条件を指している | AC11 を自己完結の文にした（中身は同じ） |
+| 限定 run も 2 回で計 80 分になり、owner の承認が要る | §0・§5 |
+| 見本の host は root が 3 つに固定で、Scene と `ProbeState` を足せない | §4 |
+| D8 は起動の持ち主だけで足りるか、D14 の束ねる範囲はどこまでか | D8・D14 に書き足した（決定は同じ） |
+| D17 の確認を足しても、既存の停止の test の期待は変わらない（停止の後の自動の解除に依存する物は、読んだ範囲に無い） | 変更なし。§5 の限定 run で確かめる |
+
+A2 の再レビューは要らないと判断した。目的・利用者・公開の面・不変条件・patch は同じで、変えた受け入れ条件は AC11 の書き方だけである。D18 は、既に決めた公開の `Scene` を返すための internal の member で、数え方・停止・解除の規則に触らない。revision 3 の外部の計画レビューは PR で受ける。
 
 ## 6. Phase B 実装結果
 
