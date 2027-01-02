@@ -8,7 +8,7 @@
 - status: `C`（実装と動作確認は完了。次はレビュー: 発見 C と独立レビュー）
 - branch: `claude/buildsystem-standalone-c2`
 - implementation base commit: `2927a88ada5c26f182d0a8eb0eded1eca84d8683`（C1 のマージ。`develop`）
-- implementation head commit: `bef6dc06d3be1bb98a8fe776a903b6bf729e837a`
+- implementation head commit: `609c51e244a5ec666d331e7c27a365cde98e9086`
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 2（`936d8c28ed176b26dec888c108ab03e6c34adc8b`。revision 1 は `51be59a6`）。根拠: 主担当の会話で、外部の計画レビュー 2 巡目に指摘が無い事を受けて「念のためコメント確認して問題無ければ凍結しよ」。2 巡目（`936d8c28` を読んだ所見）に凍結を妨げる指摘が無い事を確かめた。15 分以上の実行は §5 の限定 run（実装 1 回・判定 1 回、各上限 40 分）を含む。C2-2 は含まない
 - risk: `high`（全ての Content Directory のロード・解放・停止が通る所を分ける）
 - owner: root（依頼者）
@@ -191,7 +191,8 @@ C2-2 と一緒に、base `2927a88a` の clean な checkout と計画の固定 co
   - native の口の `LoadSceneAsync` は `SceneLoadOptions` の代わりに `LoadSceneMode` だけを取る。有効化を遅らせる load は変換の入口で拒むので、native の側の `allowSceneActivation` の設定は消した（常に既定の true）。
   - `Build.Materialization` の除外は、残す file の一覧ではなく、除く 7 file の一覧で書いた。足した file が黙って検査から漏れないため。集合は上位計画 §5.1 の 8 file と同じ。
 - 機械検査（implementation head）: `contract-audit` エラー 0、`docs-audit` エラー 0、`tools/unit-closure.ps1` は 8 つとも exit 0・エラー 0。中核から AssetManagement の型を参照する一時の file を足すと、U-B の Runtime の 2 つが CS0234 で失敗し、後の 2 つは未コンパイルとして失敗した（file は消した）。
-- T1（描画なしの EditMode、§5 の判定必須の 36 class）:
+- 検査の修正（`bef6dc06` の後。`tools/unit-closure.ps1` だけで、製品の code と test は同じ）: Editor の条件に `UNITY_EDITOR_WIN` を足し、`ContentSha256.cs` の Windows の Editor だけの区間も U-B のコンパイルに入れた。修正の後も 8 つとも exit 0・エラー 0、`contract-audit`・`docs-audit` はエラー 0。その区間に AssetManagement の型の参照を一時的に足すと `U-B.Runtime.Editor` が CS0234 で失敗した（戻した）。EditMode は流し直していない。
+- T1（描画なしの EditMode、§5 の判定必須の 36 class。`bef6dc06` までに流した）:
 
   | run | 集合 | 結果 | 終わり方 |
   |---|---|---|---|
