@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 1。凍結は owner の判断を待つ）
+- status: `A`（A3 統合案 revision 2。外部レビュー 2 件を反映。凍結は owner の判断を待つ）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
 - implementation head commit: 未固定
@@ -19,7 +19,7 @@
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C1。設計素材だった `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は本書に引き取って削除した（本文は base commit に在る）
 - 引継ぎ票:
   - 次の Phase・役割: owner の凍結の判断。凍結した後は Phase B の実装担当（§4 の順）。
-  - 必要な権限: 凍結と、§5 の 15 分以上の実行（合計の上限 100 分）の承認。
+  - 必要な権限: 凍結。§5 の 15 分以上の実行は 2027-01-02 に owner が承認済み。
   - 停止規則: 凍結は owner の判断。凍結の前に Phase B に入らない。
   - 引き渡さないもの: なし。
 
@@ -52,7 +52,8 @@
 | D6 | required の JSON の読取と種類の latch は `BuildConfig` に残す | `BuildConfig` は OSM の設定の組み立てで、起動の構成ではない。latch は `ReleaseAll` の後の失敗の通知が読むので、起動の instance より長く生きる |
 | D7 | `BuildContentDirectoryIntegrationTests` の 360 秒の超過は、本スライスで扱わない | 手元に残る 2026-11-13 以降の記録 13 件は全て合格で、82〜280 秒。超過は 2026-11-07 以前の記録にだけ在り、他の Unity と同時に動く条件が知られている。判定では単独で流す。再発したら BuildSystem 側の課題とし、timeout は延ばさない |
 | D8 | initializer の file の中で、持ち主が返す値を名前を書かずに次の関数へ渡す事（`Session` を `ContentReadiness` や先読みへ）は許す | 型を隠す包みを足しても、実装は 1 つのままで層が増えるだけ。C3 で assembly が分かれた後も OSM は BuildSystem を参照してよい |
-| D9 | 名前空間は全て据え置く | 既存の方針（上位計画 D2）。移動を内容の変更と混ぜない |
+| D9 | `AfterSceneLoad` は、SceneDirector を作るまでの間、await から戻ったら、initializer の field・property に書く前に、始めに取った token の取消を確かめる（map の読込は結果を local で受けてから確かめる） | instance を分けても、`ContentReadiness`・loader・map・SceneDirector は initializer に 1 つずつしか無い。今の `ContentReadiness` は field を読むので、止まった起動が遅れて代入しても次の Play の session を見るが、D3 で自分の instance を捕まえると、次の Play に古い session を残してしまう。動いている起動では何も変わらない |
+| D10 | 名前空間は全て据え置く | 既存の方針（上位計画 D2）。移動を内容の変更と混ぜない |
 
 ### 不変条件
 
@@ -61,7 +62,7 @@
 - **I2 登録した directory は、どの終わり方でも持ち主が居て解除される。** 成功後の停止、登録の途中の失敗、単位の残りを待つ間の停止、起動の後の段の失敗、動作確認の Player の正常終了。close の失敗は元の例外を隠さない。
   - 崩しうる経路: `InstallConfiguredContentDirectoryAsync` の catch、`ContentUnitStartup.Install` の `onInstalled`（待ちの前に session を渡す）、`RunPlayerContentSmokeAsync` の close、`CleanupAfterStartupFailureAsync`、`ReleaseAll`。
 - **I3 止まった起動は、次の Play の登録と loader に触らない。** Domain Reload が無効の Editor では initializer の instance が次の Play でも同じなので起きうる。
-  - 崩しうる経路: `AfterSceneLoad` の全ての await の後。特に、サービスの開始か派生の `OnServicesInitializing` を待つ間に止まり、hook が投げずに戻った時の 2 つ目の登録の段（今は構成の field が null なので入らない）。UICommon の取得が遅れて失敗する場合は既存の staging の test が見ているが、addressables の起動なので登録は見ていない。
+  - 崩しうる経路: `AfterSceneLoad` の全ての await の後。特に、サービスの開始か派生の `OnServicesInitializing` を待つ間に止まり、hook が投げずに戻った時の 2 つ目の登録の段（今は構成の field が null なので入らない）と、その直前の `ContentReadiness` の代入。UICommon の取得が遅れて失敗する場合は既存の staging の test が見ているが、addressables の起動なので登録は見ていない。
 - **I4 誤った設定で別の起動に逃げない。** 判定の順（単位 → 上書き → Player の照合 → addressables → pair → mode）と、例外の code・文言が同じ。key を残したまま addressables や base だけで始めない。
   - 崩しうる経路: `ReadContentDirectoryConfiguration` の早い return の位置。
 - **I5 起動値は利用側から来る。** 表現・初回 Scene・build の identity は、設定（Player では exe と対の baked）の値で、共有版の中の宣言から取らない。宣言と違えば Warning を出すだけ。
@@ -77,7 +78,7 @@
 - **AC4（封じ、I1）** directory の構成なら `Begin` が返った時点で Addressables の取得が拒否され、addressables の構成なら拒否されない。不合格例: `Begin` は構成だけを返し、封じは呼び手が別に呼ぶ。
 - **AC5（登録の失敗、I2）** 登録の後の install が失敗したら、native の解除が 1 回呼ばれ、revision の予約が返り、元の例外がそのまま出る。解除も失敗した時は元の例外が出て、解除の失敗は Error の log に 1 行残る。
 - **AC6（早い所有、I2）** 単位の base に上書きを重ねる起動で、残りの単位を待っている間に、持ち主が session を持っている。その間に停止すると、登録が全部解除され、上書きは足されない。
-- **AC7（停止、I2・I3）** 登録した起動を `ReleaseAll` で止めると、native の解除が 1 回呼ばれ、予約が返る。2 回目は何もしない。**native の load が終わっていなくても待たずに解除する**（不合格例: load の終わりを待つ同期の停止で代える）。止めた後の `RegisterAsync` は native の登録を 1 回も呼ばずに取消で終わる。前の起動が遅れて失敗しても、次の Play の session・loader・登録は変わらない。
+- **AC7（停止、I2・I3）** 登録した起動を `ReleaseAll` で止めると、native の解除が 1 回呼ばれ、予約が返る。2 回目は何もしない。**native の load が終わっていなくても待たずに解除する**（不合格例: load の終わりを待つ同期の停止で代える）。止めた後の `RegisterAsync` は native の登録を 1 回も呼ばずに取消で終わる。前の起動の待ちが遅れて**失敗しても、正常に戻っても**、次の Play の session・loader・`ContentReadiness`・登録は変わらない（不合格例: 止まった起動の hook が正常に戻り、取消を見ずに `ContentReadiness` を代入する）。
 - **AC8（失敗の通知、I6）** 種類が `playable` の Player の構成で、構成の決定が失敗した時、`ReleaseAll` の後の通知で `IsPlayablePlayerKind` が真である。
 - **AC9（実 Editor、I1・I2）** SampleGame を Play ボタンで始め、単位の base に開いた Scene を重ねる経路と、手元の編集を重ねる経路の両方で、起動の log の行の順が §5 の期待と同じで、初回 Scene が Stable になり、停止が期限内に終わる。installed の pair で始める Play は `BuildContentDirectoryIntegrationTests` で見る。
 - **AC10（実 Player、I1・I2）** 遊べる Player の同じ build から、単位で始めるもの（先読みの途中で窓を閉じる）と同梱の content で始めるもの、別の build の動作確認の Player が、それぞれ §5 の期待どおりに始まって終わる。
@@ -169,7 +170,7 @@
 | AC4 | `ContentDirectoryStartupTests.Begin_Directory_SealsAddressables`、`.Begin_Addressables_LeavesAddressablesOpen`（新規、`OneStarMaker/Tests/Bootstrap/`。`AppConfig` を参照できる assembly） |
 | AC5 | `.Register_InstallFailure_UnregistersAndKeepsTheOriginal`、`.Register_InstallAndCloseFailure_KeepsTheOriginalAndLogs`。単位の側は既存の `ContentUnitStartupInstallTests` |
 | AC6 | `ContentDirectoryStartupUnitTests.Register_UnitOverlay_OwnsTheSessionWhileWaiting`（新規、`OneStarMaker/Tests/Editor/Build/Units/`。単位の fixture と、供給を止める hold がここに在る。決定済みの構成から持ち主を作り、hold に着いた時点で `Session` が在る事を直接確かめてから `CompletePlayStop` を呼ぶ） |
-| AC7 | `BeforeSceneLoadServiceStagingTests.ReleaseAll_UnregistersWithoutWaitingForNativeLoads`（新規。終わらない native の load を 1 つ持たせる。`StagingNativeDirectory` の load は今は投げるだけなので、終わらない task を返せるようにする）、`ContentDirectoryStartupTests.Register_AfterPlayStop_DoesNotTouchNative`、既存の `StoppedUiCommonLoadKeepsNextStartupAlive`・`StoppedUiCommonBackendFailureKeepsNextStartupAlive` |
+| AC7 | `BeforeSceneLoadServiceStagingTests.ReleaseAll_UnregistersWithoutWaitingForNativeLoads`（新規。終わらない native の load を 1 つ持たせる。`StagingNativeDirectory` の load は今は投げるだけなので、終わらない task を返せるようにする）、`ContentDirectoryStartupTests.Register_AfterPlayStop_DoesNotTouchNative`、既存の `StoppedUiCommonLoadKeepsNextStartupAlive`・`StoppedUiCommonBackendFailureKeepsNextStartupAlive`（待ちが失敗で終わる場合）、`BeforeSceneLoadServiceStagingTests.StoppedServicesHookKeepsNextStartupAlive`（新規。待ちが正常に終わる場合。PanelRenderer の無い UICommon と偽の map で hook まで進め、`OnServicesInitializing` を保留する → `ReleaseAll` → 次の Play の持ち主・loader・`ContentReadiness` を置く → 古い hook を正常に完了させる。3 つが同じ物のままで、次の native の登録・解除が増えない事を見る） |
 | AC8 | `BeforeSceneLoadServiceStagingTests.PlayablePlayerConfigurationFailure_NotifiesAsPlayable`（新規。required の JSON を一時 file に置く） |
 
 - 差し戻し中の起点 `-Filter`: `ContentDirectoryStartup|BeforeSceneLoadServiceStaging`
@@ -179,10 +180,10 @@
 
 | 単位 | 中身 | 見込み | 上限・回数 |
 |---|---|---|---|
-| 実 Editor（AC9） | `tools/s44b8-samplegame-overlay-play.ps1` の全 case | 記録が残っておらず不明。build 1 回と Play 2 回 | 50 分・1 回 |
+| 実 Editor（AC9） | `tools/s44b8-samplegame-overlay-play.ps1` の全 case | 記録が残っておらず不明。build 1 回と Play 2 回 | 上限なし・1 回（driver の段ごとの期限はそのまま効く） |
 | 実 Player（AC10） | `tools/s45b-player-readiness.ps1 -Only BuildPlayable,CopyUnitPlayer,Publish,LaunchPlayableUnitsCloseDuringPrefetch,LaunchPlayable,BuildSmoke,LaunchSmoke`。人の操作は無い | 約 25 分（2026-12-26 の全 9 case が 31 分） | 50 分・1 回 |
 
-  合計の上限は 100 分。単位ごとでは 60 分未満だが、実 Editor の所要が分からないので、集合と上限を凍結の判断に含める。上限に達したら止めて報告し、自分で延ばさない。どちらも window を開くので、始める前に時間帯を owner に伝える。
+  owner は 2027-01-02 に、この集合を承認した。所要が分からない実 Editor は上限なしでよいとした。実 Player が上限に達したら、止めて報告し、自分で延ばさない。どちらも window を開くので、始める前に時間帯を owner に伝える。
 
 - 誤った実装の patch（file は判定 C の担当が言明から書く。1 本ごとに名指しの test だけを流す）:
 
@@ -198,9 +199,21 @@
 | P8 | `ReleaseAll` が AssetManagement を手放した後に Play 停止を呼ぶ（引数が null になり、load を待つ同期の停止へ落ちる） | AC7 | `ReleaseAll_UnregistersWithoutWaitingForNativeLoads` |
 | P9 | 種類の latch を `ReleaseAll` で Smoke に戻す | AC8 | `PlayablePlayerConfigurationFailure_NotifiesAsPlayable` |
 | P10 | 止めた後の `RegisterAsync` が終端を見ずに登録する | AC7 | `Register_AfterPlayStop_DoesNotTouchNative` |
+| P11 | hook から戻った後、取消を確かめずに `ContentReadiness` を代入する | AC7 | `StoppedServicesHookKeepsNextStartupAlive` |
 
 - 全回帰ゲート: **流さない。** 変わるのは起動の配線だけで、上の test と実機がそれぞれの経路を直接通る。
-- 操作・実行時・目視条件の検証経路: 実行担当が上の driver を対象 head の検証用 checkout で流す。driver は合否を判定しない。判定 C の担当が、各 case の XML（total 1・failed 0）と下の期待を読む。
+- 操作・実行時・目視条件の検証経路: 実行担当が上の driver を対象 head の検証用 checkout で流す。判定 C の担当が、下の 2 つの表で読む。XML が在るのは NUnit を通る case だけなので、照合先を case ごとに分ける。
+
+| case | 完走の判定に読む物 | log の期待を読む物 |
+|---|---|---|
+| s44b8 の E1（公開） | `e1.json`（batch の `exitCode` が 0、`forced` が偽。索引の sha256 が head の値と同じ）、`last-unit-result.json` | なし |
+| E5E6 | `case.json`（`failure` が無い、`editorExitCode` が 0、`editorForced` が偽、`play.e6.stoppedTimedOut` が偽）、`e5.json`（入口と Scene の待ちが期限内） | `e5-editor-log.txt` |
+| E2E4 | 同じ形の `case.json`（停止は `play.e4.stoppedTimedOut`）、`e2.json`、`e3.json` | `e2-editor-log.txt`、`e3-editor-log.txt` |
+| s45b の CopyUnitPlayer、Publish | `driver.jsonl` の `step=copy`・`step=publish` の行と、case が失敗していない事。Publish は写した `last-unit-result.json`・head・`revision.json` の revision と digest が一致する事 | なし |
+| LaunchPlayableUnitsCloseDuringPrefetch | 2 つの step（`AcquireBootstrap` と本体）の `results.xml`（それぞれ total 1・failed 0） | `player.log`。終了は `exit-signal.txt` |
+| BuildPlayable、LaunchPlayable、BuildSmoke、LaunchSmoke | `results.xml`（total 1・failed 0） | Launch の 2 つは `player.log` |
+| `BuildContentDirectoryIntegrationTests` | `results.xml`（failed 0、名指しの test が Passed） | なし |
+
 
 | case | 期待（log の行はこの順。間に他の行が在ってよい） |
 |---|---|
@@ -241,3 +254,10 @@
 | 持ち主の引数と戻り値に BuildSystem の型を出さない（代替構成の条件） | 不採用 | D8。包みが 1 つ増えるだけで、依存の向きは元から正しい |
 | フォルダ整理は C1 で 5 file、残りは C3 の移動だけの commit | 採用 | D2 と [整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) §3 |
 | フォルダ整理を D には入れない（挙動と UI が変わる段なので差分が読めなくなる） | 不採用 | `Editor/Play/` を D の後に別に動かすと、同じ 48 file のレビューと確認が 2 回になる。移動だけの commit に分ければ差分は読める。D の計画で重すぎると分かれば、移動の commit だけを外せる |
+
+外部レビュー（2027-01-02、PR #433。revision 1 の commit に対する 2 件。code と driver を読み直し、2 件とも成り立つと確かめた）:
+
+| 指摘 | 採否 | 理由と反映先 |
+|---|---|---|
+| 止まった起動の hook が正常に戻る場合を見ていない。D3 のままだと、次の Play の `ContentReadiness` が古い session を見る状態で残りうる | 採用 | 共有の状態に書く前の取消の確認を D9 に決め、I3・AC7 に足した。test は `StoppedServicesHookKeepsNextStartupAlive`、patch は P11 |
+| 「各 case の XML」では、NUnit を通らない case の判定の資料が揃わない | 採用 | §5 に、case ごとの照合先の表を足した |
