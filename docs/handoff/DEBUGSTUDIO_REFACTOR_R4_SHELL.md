@@ -3,19 +3,24 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A、revision 4、外部計画レビュー完了（第4巡まで反映、未凍結）
+- status: Phase A 完了、revision 4 凍結済み。次は Phase B
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2027-01-02（UTC）、依頼者（owner）が承認（「阻害の指摘なし凍結しよ」）。対象は revision 4、commit `f21d20455a8df873a040ae1323bf0f57dac0d038` の内容。[最終の外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588733260)と、その後の再確認で未解決の指摘なし
 - risk: high（assembly の参照と WPF の起動・終了境界を変更する）
 - owner: root（依頼者）
 - created: 2027-01-02
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使う
-- 引継ぎ票: Phase A。外部計画レビューは第4巡まで反映し、未解決の阻害なし。§5 の Windows 基準版疎通も終えた。次は owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
+- 引継ぎ票: 次は Phase B（実装担当、会話を引き継がない新しい session）。§0〜§5 を読み、§3・§4 の範囲だけを実装する。
+  - 入力: この tracked HANDOFF と上記の implementation base。Git 外の必須入力は無い。引き継ぐ commit の SHA は起動指示と PR の状態ブロックで渡す。
+  - 権限: Windows 上での .NET のビルドとテスト、専用テストプロファイルでの製品 exe の起動。Unity は使わない。
+  - 出口: T0・T1、§6 の記録、implementation head の固定、PR #437 への push。製品入口の動作確認は、Windows の B が出口で行ってよい。行わなければ次の担当を動作確認とする。
+  - 停止: §4 の「Phase A へ返す条件」に当たれば実装を止めて返す。旧版対照の原本採取と判定 C は行わない。
+  - Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）。
 
 ## 1. 目的と対象外
 
@@ -49,7 +54,7 @@
 
 分割しない。分離前に通知・終了と登録・復元が別 PR で入っており、ここで新しく確かめる単位は、その境界を跨ぐ一つの Shell 移設。参照だけを増やし製品を旧 Shell で動かす段階には、独立した受け入れ価値がない。LogViewer は DS-R5、残りの Viewer・定期処理は DS-R6、製品参照の恒久ガードは DS-R7 が扱う。
 
-判定は AC1〜4 の固定 head の証拠が揃えば GO。反証があれば NO-GO、未取得なら未完了。必要な条件が揃った時点で終了する。例外承認・決定記録・未決の価値判断は、現時点でなし。
+判定は AC1〜4 の固定 head の証拠が揃えば GO。反証があれば NO-GO、未取得なら未完了。必要な条件が揃った時点で終了する。例外承認・未決の価値判断は、現時点でなし。決定記録は §5.6。
 
 ## 3. 責務マップ
 
@@ -187,6 +192,10 @@ A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検
 ### 5.5 外部計画レビュー第4巡
 
 [レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588733260)の対象 head は `918d6a8a91889be46072a85efa1433eec6eb6c77`。第3巡の 2 件は解消、凍結を妨げる指摘は無し。[非阻害の 1 件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#discussion_r5121223659)は、表示辺の期待値を再起動後も最初の XML から取ると明記する提案で、採用して revision 4 で §5 に書いた。検証の期待値の出所を明確にしただけなので、A2 はやり直さない。
+
+### 5.6 決定記録
+
+- SDK の版（主担当、2027-01-02、凍結時）: §5 の「.NET 8 SDK」は、`net8.0-windows` を対象にビルドできる SDK と読み、新しい版の SDK でもよい。テストと製品を .NET 8 の runtime で動かす条件は変えない。Windows の疎通も .NET 11 の SDK と 8.0.34 の runtime で行った。使った SDK と runtime の版は実行記録に残す。
 
 ## 6. Phase B 実装結果
 
