@@ -44,7 +44,9 @@ Assets/
 │   │   ├── UISystem/            … UICommon (SiblingIndex 管理), UIView (6レイヤー)
 │   │   ├── AssetManagement/     … IAssetManagement, AddressableBackend, AssetResidentCache
 │   │   ├── AssetDescriptions/   … SceneAssetDescription, ScenePayload, LoadType
-│   │   ├── AssetBuildContracts/ … AssetType, ContentDirectoryException（AssetManagement と BuildSystem 本体の共通契約）
+│   │   ├── AssetBuildContracts/ … AssetType, ContentDirectoryException, UnitySceneUnload（AssetManagement と BuildSystem 本体の共通契約）
+│   │   ├── BuildContent/        … ContentDirectorySession, ContentDirectoryLayers, Distribution/（BuildSystem 本体の Runtime。登録・配布・検証）
+│   │   ├── AssetBuildIntegration/ … ContentDirectoryAssetBackend（BuildSystem の登録を AssetManagement に載せる変換）
 │   │   ├── AssetTelemetry/      … ContentSceneLoadObserver, AssetRetentionSampler（AssetManagement を計測・更新につなぐ。参照するのは Bootstrap だけ）
 │   │   ├── ContentResolution/   … ContentRequest, ContentResolver, ContentRequestLoader（要求時解決の任意の層）、Directory/（登録した directory の供給元）
 │   │   ├── DebugSocketServices/ … DebugSocketService（ヒエラルキー/インスペクタ/コマンド）

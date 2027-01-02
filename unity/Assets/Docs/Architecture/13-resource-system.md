@@ -236,7 +236,7 @@ resolver も Scene も host も参照しない。以下は全て internal で、
   (iv) 巻き戻しの解除が失敗した時は、その層で逆順の解除を止め（親を先に解除しない）、延長を `Commit` して未解除の層の lease を native の登録が残る間ずっと持つ。session は **止めた状態**
   （停止の経路の受付の停止とは別の印で、token 0 の自動の close を起こさない）になり、以後の load を受け付けず（供給元は `Unavailable`、content 入口は受付の拒否、照合は偽）、供給も止める。未解除の層は公開の層の列に入れず、
   後始末の台帳に入れ、終わりの解除（明示 close・Play 停止）が台帳の逆順に解除し直す。その再試行も失敗した時は、今の巻き戻しの保留に引き渡す（gate の登録はその時も返さない）。
-- **停止:** session の停止の 4 経路（`StopAndDrainAsync`・`CloseAsync`・`BeginSynchronousShutdown`・`CompletePlayStop`）と internal の `BeginStop`（`IContentDirectoryBackend` の member。何度呼んでもよい）は、
+- **停止:** session の停止の 4 経路（`StopAndDrainAsync`・`CloseAsync`・`BeginSynchronousShutdown`・`CompletePlayStop`）と internal の `BeginStop`（何度呼んでもよい。`AssetManagement` からは `IContentDirectoryBackend` の同じ名前の member で呼び、`ContentDirectoryAssetBackend` が session へ渡す）は、
   受付を止めてから供給を止め（以後の組を始めず、取得の token を取り消す）、(b) の受け渡しの物を放棄して lease を返し、追加の待ちの load を起こす。`AssetManagement.CloseContentDirectoryAsync` は content の load の gate を取る
   **前に** `BeginStop` を呼ぶので、待たされて gate を持つ load は受付の拒否で終わって gate を返し、close は gate を取れる。明示 close が待つのは、発行中の native の処理の終わり、待たされた load の終わり、供給の worker の終わりである。
   Play 停止と同期の終了は取得を待たない（(a) の worker は取消を見て自分の thread で lease を返す）。区間は最初に受付と供給の停止を見て、止まっていれば `Extend` も native の登録もしない。単位でない session の `BeginStop` は何もしない。
@@ -936,7 +936,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
     実測の事実「SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）」）。開いた Scene の複製でも、`Season_Spring` の単位の `Spring_Event_MultiCellProof` だけを開いた Play で、
     起動が複製の単位を揃えた後に、その Scene が付随 asset（VFX の `Burst`）を読む区間に読みの失敗の log は無かった（失敗の log が無いことによる間接の観測で、VFX の描画は見ていない。実測の事実「SampleGame の単位の base に重ねる Play（Editor、6000.6.9f1）」）。
 - **寿命。** 供給元は session と同じ寿命で、session の token を取らず native の load もしない。供給元が生きていても close は完了する。close と Play 停止の後は `Unavailable` を返す。
-- **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` の internal の問い合わせ 1 つ（`IsInstalledContentDirectory`）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
+- **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` への internal の問い合わせ 1 つ（`IsInstalledContentDirectory`。session で尋ねる `AssetBuildIntegration/` の拡張メソッド）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetBuildIntegration・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
 
 #### record と実ロード元の一致
 
