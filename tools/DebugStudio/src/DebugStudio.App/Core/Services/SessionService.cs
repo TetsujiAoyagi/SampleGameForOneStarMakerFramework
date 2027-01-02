@@ -261,7 +261,7 @@ public sealed class SessionService : IAsyncDisposable
     private void OnConnectionStateChanged(DebugSocketConnectionSnapshot snapshot)
     {
         // 接続断や fault は capability negotiation の文脈でも「現在の交渉結果は無効」とみなす。
-        // そのため disconnected/faulted の時だけ reset policy 側へ detail を流す。
+        // disconnected/faulted の判定は reset policy が持つので、ここでは全ての状態を渡す。
         _resetPolicy.ApplyConnectionState(snapshot);
 
         // facade として外側へは transport snapshot をそのまま再通知する。

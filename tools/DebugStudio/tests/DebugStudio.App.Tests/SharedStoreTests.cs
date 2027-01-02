@@ -49,7 +49,13 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
             {
                 await SendAsync(current, DebugSocketMessageType.HierarchySnapshot, new HierarchySnapshotEnvelopeV1
                 {
-                    Revision = 7, Nodes = [new() { NodeId = 42, Name = "Root", TypeName = "GameObject" }],
+                    Revision = 7,
+                    Nodes =
+                    [
+                        new() { NodeId = 42, TraversalIndex = 0, Name = "Root", TypeName = "GameObject" },
+                        new() { NodeId = 11, TraversalIndex = 1, Name = "First", TypeName = "GameObject" },
+                        new() { NodeId = 55, TraversalIndex = 2, Name = "Second", TypeName = "GameObject" },
+                    ],
                 });
                 await received.Task.WaitAsync(Limit);
             }
@@ -66,20 +72,22 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
                 Assert.Equal(new[] { "old-log", "current-log" }, vm.LogViewer.VisibleLogs.Select(x => x.Message));
                 Assert.Collection(vm.Telemetry.RecentTelemetry,
                     row => Assert.Contains("late-sample", row), row => Assert.Contains("current-sample", row));
-                vm.Hierarchy.SelectedNode = Assert.Single(vm.Hierarchy.Nodes);
+                Assert.Equal(new[] { 42L, 11L, 55L }, vm.Hierarchy.Nodes.Select(x => x.NodeId));
+                // 先頭でも末尾でもないノードを選び、CLI の読取りが選択を動かす誤りと選択で応答を絞る誤りを見分ける。
+                vm.Hierarchy.SelectedNode = vm.Hierarchy.Nodes[1];
             });
-            Assert.Equal(42, window.HierarchyStore.GetSnapshotState().SelectedNodeId);
+            Assert.Equal(11, window.HierarchyStore.GetSnapshotState().SelectedNodeId);
             using (var cli = await window.ConnectCliAsync())
             {
                 var response = await ReadHierarchyAsync(cli);
                 Assert.Equal("ok", response.Status);
                 Assert.Equal(7, response.Hierarchy!.Revision);
-                Assert.Equal(42, Assert.Single(response.Hierarchy.Nodes).NodeId);
+                Assert.Equal(new[] { 42L, 11L, 55L }, response.Hierarchy.Nodes.Select(x => x.NodeId));
                 await cli.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
             }
             await window.PumpAsync();
-            await window.OnUiAsync(vm => Assert.Equal(42, vm.Hierarchy.SelectedNode!.NodeId));
-            Assert.Equal(42, window.HierarchyStore.GetSnapshotState().SelectedNodeId);
+            await window.OnUiAsync(vm => Assert.Equal(11, vm.Hierarchy.SelectedNode!.NodeId));
+            Assert.Equal(11, window.HierarchyStore.GetSnapshotState().SelectedNodeId);
             await CheckExportsAsync(window);
             await window.CloseAsync();
             await window.Closed.WaitAsync(Limit);

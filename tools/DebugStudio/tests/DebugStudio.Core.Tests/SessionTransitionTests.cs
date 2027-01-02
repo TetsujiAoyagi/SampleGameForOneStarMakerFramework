@@ -20,20 +20,28 @@ public sealed class SessionTransitionTests
     [InlineData(2, false)]
     public async Task ServerWelcomeWinsOverLateHello(int schema, bool success)
     {
-        _state.ResetForConnect(Endpoint);
-        var send = Coordinator.SendCapabilityHelloAsync((_, _) => _transport.Sent.Task, apply => apply(), default);
-        _state.ApplyWelcome(new() { SelectedSchemaVersion = schema, SessionId = "session",
-            NegotiatedCapabilities = DebugStudioCapability.CommandResult });
-        var before = _state.GetSnapshot();
-        Assert.Equal(schema == 1 ? "Negotiated" : "NegotiationFaulted", before.HandshakeState);
-        Assert.Equal(schema == 1, _state.Supports(DebugStudioCapability.CommandResult));
-        var changes = 0;
-        _state.Changed += _ => changes++;
-        if (success) _transport.Sent.SetResult();
-        else _transport.Sent.SetException(new IOException("late"));
-        await send;
-        Assert.Equal(before, _state.GetSnapshot());
-        Assert.Equal(0, changes);
+        // ID の無い Welcome では、交渉状態だけが遅い Hello を止める。ID の判定に隠れないよう両方を見る。
+        foreach (var sessionId in new[] { "", "session" })
+        {
+            var state = new CapabilityStateStore(DebugStudioCapability.CommandResult);
+            var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            state.ResetForConnect(Endpoint);
+            var send = new SessionCapabilityCoordinator(_transport, new(), state)
+                .SendCapabilityHelloAsync((_, _) => sent.Task, apply => apply(), default);
+            state.ApplyWelcome(new() { SelectedSchemaVersion = schema, SessionId = sessionId,
+                NegotiatedCapabilities = DebugStudioCapability.CommandResult });
+            var before = state.GetSnapshot();
+            Assert.Equal(sessionId == "" ? null : sessionId, before.SessionId);
+            Assert.Equal(schema == 1 ? "Negotiated" : "NegotiationFaulted", before.HandshakeState);
+            Assert.Equal(schema == 1, state.Supports(DebugStudioCapability.CommandResult));
+            var changes = 0;
+            state.Changed += _ => changes++;
+            if (success) sent.SetResult();
+            else sent.SetException(new IOException("late"));
+            await send;
+            Assert.Equal(before, state.GetSnapshot());
+            Assert.Equal(0, changes);
+        }
     }
 
     [Theory]
