@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A、revision 3、外部計画レビュー完了（第3巡まで反映、未凍結）
+- status: Phase A、revision 4、外部計画レビュー完了（第4巡まで反映、未凍結）
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
@@ -15,7 +15,7 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使う
-- 引継ぎ票: Phase A。外部計画レビューは第3巡まで反映し、未解決の阻害なし。§5 の Windows 基準版疎通も終えた。次は owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
+- 引継ぎ票: Phase A。外部計画レビューは第4巡まで反映し、未解決の阻害なし。§5 の Windows 基準版疎通も終えた。次は owner の凍結判断を記録する。Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）
 
 ## 1. 目的と対象外
 
@@ -98,7 +98,7 @@ Phase A へ返す条件は、Shell から App・機能への参照、計画外�
 
 - `ShellLayoutRestoreTests.IncompatibleOrFailedRestoreFallsBackAsAWhole`: 故障 XML の元の配置に、非既定の左幅・右幅・下部高さ、中央へ移した Telemetry、選択した Hierarchy を持たせる。8 種の故障それぞれで、同じ登録・XML なしで開いた別 Window の `ShellLayoutObservation.Capture` と全体が一致することを求める。故障を入れない同じ XML の観測が、XML なしの観測と異なることも確かめる。
 - `DisplayedViewTests` に 6 ID のデータ行を持つ `EachWindowShowsItsViewOnTheLiveViewModel` を足す。既定配置で枠を選んで pump し、表示中の要素を一つだけ見つけ、その DataContext が live VM と同一参照で、`IsLoaded`・`IsVisible`・幅が 0 より大きいことを求める。要素は Session が `SessionPanel`、LogViewer が `LogViewerView`、Telemetry が `TelemetryPanel`、Commands が `CommandPanel`、Hierarchy が `Nodes` の、Inspector が `Properties` の ListView。浮動の表示は、既存の `ToolWindowRegistrationTests.ProductionAndAdditionalRegistrationUseTheSameWindowComposition` が、LogViewer の登録を複製した 7 枠目を浮動させ、その `LogViewerView` を別の `PresentationSource` で見る。
-- `ShellLayoutRestoreTests.BaselineLayoutRebindsExistingWindowsWithoutLosingPlacement` と `AdditionalWindowRestoresAndRoundTripsWithoutChangingOldPlacement`: auto-hide の枠ごとに、親のグループが `LayoutRoot` の四辺のどれに属するかを、入力 XML の辺（`LeftSide` など）と直接比べる。6 枠、7 枠、再起動後のすべてで見る。`ShellLayoutObservation.Capture` は辺の型名しか記録せず左右を区別できないが、JSON の形式は変えない。
+- `ShellLayoutRestoreTests.BaselineLayoutRebindsExistingWindowsWithoutLosingPlacement` と `AdditionalWindowRestoresAndRoundTripsWithoutChangingOldPlacement`: auto-hide の枠ごとに、親のグループが `LayoutRoot` の四辺のどれに属するかを、入力 XML の辺（`LeftSide` など）と直接比べる。期待値は、最初に読ませた XML から枠の ID ごとに一度だけ取り、6 枠、7 枠、再起動後のすべてで同じ値を使う。再起動時に読む候補版の保存 XML からは取らない。保存で辺が入れ替わると、その XML と再起動後の Window が同じ誤りで一致するためである。`ShellLayoutObservation.Capture` は辺の型名しか記録せず左右を区別できないが、JSON の形式は変えない。
 
 実行は Windows x64、.NET 8 SDK / Windows Desktop Runtime 8、固定 head の clean checkout で行う。`dotnet build tools/DebugStudio/DebugStudio.sln -c Release` の後に、各 csproj へ `dotnet test <csproj> -c Release --no-build --list-tests` と以下の選択で 1 回ずつ実行する。App.Tests だけは、下の「AC2 の旧版対照」手順 4 の「選択」の 1 回を加える。
 
@@ -143,7 +143,7 @@ Phase A の主担当と統合担当は Codex（OpenAI）。各 A2 は初稿担�
 | 高リスクの代替構成、Codex（OpenAI）。A0 のみ、SHA-256 `b69357fe6491f2af132165d6fec41ee5bafe55c144fd997a9b82f60db9a83774` | 採用。独立 Shell、App のパス決定とリソース供給、別 assembly の単体テスト、旧 XML と製品入口のセットを §3〜5 に反映。factory を Shell に渡す案は不採用。生成時の回収・辞書検査を App に残し、復元や再表示で VM が再生成される入口を作らないため。通常の WPF イベント購読だけで終了を組む案も不採用。WPF が取消しを無視した強制 Close と起動回収を処理する既存の override を保ち、App の寿命処理には限定した callback で接続する。 |
 | アーキテクチャゲート、Codex（OpenAI GPT-6 系）。固定 base は §0、A1 の SHA-256 `2cde78f7015ef23e8d50a00c153d195656e1eebdca265598adcc9b9b5a213e2c` | 採用。①終了 callback の直接 Task 返却と STA 非ポンプ区間を §4 に固定。既存の同期準備の途中で任意のフックが入れ子の Dispatcher を回すケースまで一般化する案は採らない。App の製品 callback と試験のフックは §4 の契約で縛る。②無効な配置で既定枠が消える経路を AC1 の拒否条件に追加し、配置・必須 ID のチェックを一箇所にする。全体復帰は非既定 XML を入力に既定時の全体観測と比べ、辞書の取得と実 View への適用を別に確認する。③App の内部 XML policy 参照を廃し、辞書の注入と推移同梱を I1・AC1 で明示。④既存の 7 枠テストが要求する Telemetry と Commands の配置と、同一 XML からの観測の連鎖を §5 に固定。 |
 
-A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検証、終了 callback、Windows 原本採取を具体化した。アーキテクチャ担当が同じ base と統合版 SHA-256 `a868530444b973acccccecfc2168aaff9012d98283c4822882151f9f73a34552` を照合して修正差分を再確認し、設計上の阻害は解消した。再確認後に AC2 の欠落を必須 ID に明記し、既存の検証に使う接続先・CLI コマンドを具体化した。外部計画レビューでは特にこの三箇所を再確認する。この時点で未完了だった Windows の疎通の結果は §5、外部計画レビューの経過は §5.2〜§5.4 に記録する。
+A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検証、終了 callback、Windows 原本採取を具体化した。アーキテクチャ担当が同じ base と統合版 SHA-256 `a868530444b973acccccecfc2168aaff9012d98283c4822882151f9f73a34552` を照合して修正差分を再確認し、設計上の阻害は解消した。再確認後に AC2 の欠落を必須 ID に明記し、既存の検証に使う接続先・CLI コマンドを具体化した。外部計画レビューでは特にこの三箇所を再確認する。この時点で未完了だった Windows の疎通の結果は §5、外部計画レビューの経過は §5.2〜§5.5 に記録する。
 
 ### 5.2 外部計画レビュー第1巡
 
@@ -183,6 +183,10 @@ A2 の採否は保証と所有者を維持しつつ、Shell の直接 API の検
 | auto-hide の表示辺を比較できない（[AC2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#discussion_r5121194283)） | 採用。右辺へ移した XML で見逃しを再現した。Session だけでなく、auto-hide の枠すべての辺を入力 XML と比べる。 |
 
 変えたのは検証の入力と観測だけで、目的・利用者、所有者、依存、公開面、終了の順序は変えていない。A2 はやり直さない。
+
+### 5.5 外部計画レビュー第4巡
+
+[レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588733260)の対象 head は `918d6a8a91889be46072a85efa1433eec6eb6c77`。第3巡の 2 件は解消、凍結を妨げる指摘は無し。[非阻害の 1 件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#discussion_r5121223659)は、表示辺の期待値を再起動後も最初の XML から取ると明記する提案で、採用して revision 4 で §5 に書いた。検証の期待値の出所を明確にしただけなので、A2 はやり直さない。
 
 ## 6. Phase B 実装結果
 
