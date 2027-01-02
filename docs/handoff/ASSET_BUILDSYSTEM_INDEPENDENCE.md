@@ -20,11 +20,11 @@
 - 引継ぎ票:
   - 本書（A0）の状態: 閉じた。D1〜D5 は owner 決定済みで、計画レビュー R1〜R3 の指摘は反映済み。以後、本書は program の地図として後続スライスから参照され、各スライスの状態は各スライスの HANDOFF を正とする。
   - ASSET_CYCLE の状態（2026-11-07 時点）: §4.2 の改訂案を当てた A1 改訂版を作り、A2（アーキテクチャゲート、目的レビュー）を実施し、A3 の採否を整理した。owner は A3 の確認事項 Q1〜Q3 に答え、**A3 凍結を指示した**（2026-11-07。凍結版は本書を含む commit と Phase A snapshot）。次は、計画の文書 PR のマージ後の Phase B。共通契約の folder は `Runtime/AssetBuildContracts/` に決まった。詳しい状態と次の作業は `RUNTIME_REFACTOR_ASSET_CYCLE.md`（PR #165 で完了・削除） §0 を正とする。
-  - BOOTSTRAP の状態（2026-11-07 時点）: §4.2 の BOOTSTRAP の表を当てた A1 改訂版を作り、A2（4 件）と外部レビューを経て A3 で凍結した（owner の指示）。D4 に従い S2 とそれだけに属する AC9 / AC10・U1 / U2 を独立スライス [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（2027-01-02 に [C1 の計画](BUILDSYSTEM_STANDALONE_C1.md) が引き取って削除）へ移し、BOOTSTRAP は S3〜S5 だけを扱う。次は計画の文書 PR のマージ後の BOOTSTRAP の Phase B。詳しい状態は各書の §0 を正とする。
+  - BOOTSTRAP の状態（2026-11-07 時点）: §4.2 の BOOTSTRAP の表を当てた A1 改訂版を作り、A2（4 件）と外部レビューを経て A3 で凍結した（owner の指示）。D4 に従い S2 とそれだけに属する AC9 / AC10・U1 / U2 を独立スライス [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（2027-01-02 に BuildSystem 独立化の C1 が引き取って削除。C1 は [PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433) で完了）へ移し、BOOTSTRAP は S3〜S5 だけを扱う。次は計画の文書 PR のマージ後の BOOTSTRAP の Phase B。詳しい状態は各書の §0 を正とする。
   - 必要な権限: なし（文書のみ）。
-  - 先行の ASSET_CYCLE と BOOTSTRAP は #165・#166 で完了。X6a も #402 で完了。起動分離は後続の共有版・出力契約の確定まで開始しない。
+  - 先行の ASSET_CYCLE と BOOTSTRAP は #165・#166 で完了。X6a も #402 で、B は #422・#432 で、起動分離（C1）は #433 で完了。
   - 引き渡さないもの: なし。
-  - **再開と順序の改訂案（X6a と B は完了、C〜E は未凍結）**　依頼者が延期後の目的を既存プロジェクトの Play に定めた。[X6 の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §2・§4 が今回の提案。§6 D4/D5 の履歴は保持し、後続は承認まで実装を開始しない。§2 の数値と §5.1 の表の結果は旧 base の記録。登録層と単位供給が増えて旧 U-B 集合は閉じなくなったので、X6a は再分類した集合の P で判定した（§5.1）。U-A の単独条件は PR #404 で回復済み。
+  - **再開と順序の改訂案（X6a・B・C1 は完了、C2〜E は未凍結）**　依頼者が延期後の目的を既存プロジェクトの Play に定めた。[X6 の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §2・§4 が今回の提案。§6 D4/D5 の履歴は保持し、後続は承認まで実装を開始しない。§2 の数値と §5.1 の表の結果は旧 base の記録。登録層と単位供給が増えて旧 U-B 集合は閉じなくなったので、X6a は再分類した集合の P で判定した（§5.1）。U-A の単独条件は PR #404 で回復済み。
 
 ### 実測の方法
 
@@ -95,7 +95,7 @@
 
 | パス | 理由 |
 |---|---|
-| `Runtime/Bootstrap/ContentDirectory/`（`PlayerContentConfiguration.cs`、`PlayerBakedContentConfiguration.cs` を含む） | `Foundation.Config.AppConfig` を読む起動構成と、起動 1 回ごとの持ち主 `ContentDirectoryStartup`（封じ・登録・install・配線・close・Play 停止。§4.2） |
+| `Runtime/Bootstrap/ContentDirectory/`（`PlayerContentConfiguration.cs`、`PlayerBakedContentConfiguration.cs` を含む） | `Foundation.Config.AppConfig` を読む起動構成と、起動 1 回ごとの持ち主 `ContentDirectoryStartup`（封じ・登録・install・配線・close・Play 停止。契約は [04 章 §4.2](../../unity/Assets/Docs/Architecture/04-app-startup.md#42-クラス構造)） |
 | `Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 起動順序の中で `ContentDirectoryStartup` を呼ぶ。BuildSystem の型と AssetManagement の登録の口は直接使わない |
 | `Editor/Build/Materialization/SceneResourceContentMaterializer.cs`、`ScenePayloadMappingPolicy.cs` | `SceneSystem.SceneResourceMap` を BuildSystem の入力へ写す |
 | `Editor/Build/Variants/`、`Editor/Build/Addressables/`、`Editor/Build/AssetDescriptions/`（asmdef `OneStarMaker.Editor`） | Addressables 経路の Variant Build と SceneResourceMap の収集。`SceneSystem` と `RemoteCatalogRuntimeBridge` を使う。Content Directory 経路の BuildSystem ではない（AssetManagement の Addressables 側の Editor 道具に近いが、本書では深掘りしていない） |
@@ -111,7 +111,7 @@ P 検査の結果と、それが示す辺。
 | X2 | AssetManagement → BuildContent: `ContentDirectoryException` / `ContentDirectoryFailureCode` | P1: AssetDescriptions + AssetManagement だけでは `using OneStarMaker.Runtime.BuildContent` の 3 箇所（`AssetManagement.ContentDirectory.cs`、`IAssetManagement.cs`、`Internal/IContentDirectoryBackend.cs`。後 2 つは型を使わない未使用の `using`）で失敗。`ContentDirectoryException.cs` 1 ファイルを足すと **成功** | U-A |
 | X3 | BuildSystem 本体 → AssetManagement: `AssetType` | P2: Runtime の BuildSystem 本体（16 ファイル + 例外ファイル）だけでは `BuildContentRoot.cs` の `AssetType`（field・property・引数、4 箇所）と `ContentDirectoryIndex.cs` の未使用の `using OneStarMaker.Runtime.AssetManagement` で失敗。`AssetType.cs` 1 ファイルを足すと **成功**。`AppConfig` も Addressables も要らない | U-B |
 | X4 | 連携部分は両方の internal を使う | P3: 連携 2 ファイル + OSM 構成 2 ファイルを、AssetManagement と BuildSystem 本体の別 library に対してコンパイルすると、AssetManagement の internal 5 型（`IContentDirectoryBackend`、`IContentDirectoryToken`、`IBackendAsset`、`IBackendScene`、`IBackendInstance`）と static `AssetKey.FromContentDirectory`、**BuildSystem 本体の internal 7 件**（`ContentDirectoryIndex`、`ContentDirectoryIssue`、`VerifiedInstalledRevision`、`InstalledRevisionVerifier`、`ContentDeliveryFiles`、`ContentInstallReceipt`、`ContentRevisionGate.Reserve`）が見えずに失敗。要求時解決の連携部分（`Runtime/ContentResolution/Directory/`・`EditorSnapshot/`）も `AssetManagement` の internal を使う: `IsInstalledContentDirectory`（S3-1）、Editor の build だけの預け元を据える口 `InstallAdoptedSceneSource`・預かる口 `AdoptSceneAsync`・預け元の port `IAdoptedSceneSource`（`IBackendScene` を返す。S3-3） | U-C（将来 assembly を分ける場合） |
-| X5 | Bootstrap が両方の internal を直接配線 | BOOTSTRAP §1 の実測（AssetManagement の internal メソッド 4 つ、BuildContent の internal 8 型） | U-C。BOOTSTRAP S2 で facade に集める |
+| X5 | **Bootstrap が両方の internal を直接配線（解消済み。[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433)。両方の internal を使う所は `Runtime/Bootstrap/ContentDirectory/` に集まった。assembly を分ける時の越境の扱いは X4 に残る。以下は当時の現況）** | BOOTSTRAP §1 の実測（AssetManagement の internal メソッド 4 つ、BuildContent の internal 8 型） | U-C。BOOTSTRAP S2 で facade に集める |
 | X7 | **出力先と target が OSM の規約に固定（解消済み。[PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422)。利用者が出力先を選べ、target の名前は公開の `BuildContentCoordinator.TargetName` で読める。以下は当時の現況）。** `BuildContentCoordinator.Build` は出力 root が Unity project の親の `artifacts/bs2b` か `TestResults/bs3-fixture` の配下でなければ `ArgumentException` を投げ、`TargetName` は `StandaloneWindows64-Player` の固定値。「安全な出力先の検証」（path の境界・symlink の防御）と「OSM が許可する置き場所の規約」が同じ場所にある | `Editor/Build/Content/BuildContentCoordinator.cs` 33・45〜52 行（計画レビュー F-01、本書の担当が base で確認） | U-B（X6 を直しても、利用者が出力先を選べない） |
 | X6 | **BuildSystem 単独の入力経路が無い。** `BuildContentCoordinator.Build(BuildContentRequest)` は `BuildMaterializationSnapshot` を要るが、そのコンストラクタは internal で、作れる public 経路は `SceneResourceContentMaterializer.Materialize(SceneResourceMap)` だけ。SampleGame は `InternalsVisibleTo("SampleGame.DependOnAll.Editor")` で直接作っている | `Materialization/BuildMaterializationSnapshot.cs` 20・27 行、`Materialization/AssemblyInfo.cs`。加えて同ファイル 59 行の provider identity が `osm.scene-resource-map.representation.v1` 固定 | U-B（コンパイルは通るが、OSM の SceneResourceMap 無しでは最小経路を辿れない） |
 
@@ -182,7 +182,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 ### 4.2 各文書の改訂案
 
-各文書の A1 改訂で当てる差分。適用状況: **ASSET_CYCLE の表は適用済み**（2026-11-07 の A1 改訂版。表の「§2.2 AC1」の置き場所は `Runtime/AssetBuildContracts/` に、「§2.2 AC2・AC6」は P 検査の AC4 になり、A2 の指摘で AC2〜AC5 をさらに改めた。適用後の正本は同書）。**BOOTSTRAP の表も適用済み**（2026-11-07 の A1 改訂版。S2 に関わる行は、D4 で切り出した [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) に当てた。起動の行の今の正本は [C1 の計画](BUILDSYSTEM_STANDALONE_C1.md)）。
+各文書の A1 改訂で当てる差分。適用状況: **ASSET_CYCLE の表は適用済み**（2026-11-07 の A1 改訂版。表の「§2.2 AC1」の置き場所は `Runtime/AssetBuildContracts/` に、「§2.2 AC2・AC6」は P 検査の AC4 になり、A2 の指摘で AC2〜AC5 をさらに改めた。適用後の正本は同書）。**BOOTSTRAP の表も適用済み**（2026-11-07 の A1 改訂版。S2 に関わる行は、D4 で切り出した [RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/858fd6423b1afa93b57f589662507d84da203ab5/docs/handoff/RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) に当てた。起動の契約の今の正本は [04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.2・§4.3・§4.7）。
 
 **ASSET_CYCLE**（適用済み。以下は適用時の指示の記録）
 
@@ -220,8 +220,8 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | 項目 | 後続 | 入力 |
 |---|---|---|
-| X5: Bootstrap の Content Directory 起動ポリシーを facade に集める | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化。[C1 の計画](BUILDSYSTEM_STANDALONE_C1.md)） | 本書 §4.2 |
-| X6 既存プロジェクトでの共有版と手元の編集 | [改訂案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 | X6a で入力と逆引き（完了、PR #402）、B で共有版との差分（完了、PR #422・#432）、C1 で起動分離、C2 で登録と解決、C3 は下記 asmdef 分割スライス、D で Play 接続、E で実証。単一 root の読み出しだけでは完了しない |
+| X5: Bootstrap の Content Directory 起動ポリシーを facade に集める（C1 で完了） | `CONTENT_DIRECTORY_STARTUP`（旧 BOOTSTRAP S2。D4 で独立スライス化し、BuildSystem 独立化の C1 が引き取った。[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433)） | 本書 §4.2 |
+| X6 既存プロジェクトでの共有版と手元の編集 | [改訂案](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 | X6a で入力と逆引き（完了、PR #402）、B で共有版との差分（完了、PR #422・#432）、C1 で起動分離（完了、PR #433）、C2 で登録と解決、C3 は下記 asmdef 分割スライス、D で Play 接続、E で実証。単一 root の読み出しだけでは完了しない |
 | X7 出力先と target（B-1 で完了） | B で出力先の安全性を独立に判定 | 利用者が選べる専用領域と実 target の照合。複数 target の追加は含めない |
 | X1・X4: asmdef の構成（AssetManagement、BuildSystem 本体、共通契約、連携、OSM 固有をどの assembly に入れるか）と、連携部分が越える internal の扱い | asmdef 分割スライス（未作成） | 本書 §2.2 X4 の 13 件、§2.4 の `BuildContentRoot` のシリアライズ互換、P 検査の集合。PR #404 で越える internal が増えた: Scene の load を知らせる口（`IContentSceneLoadObserver` と 1 件ごとの観測・結果の enum）、`Bootstrap` が使う `AddressableBackend` と 3 引数の `AssetManagement` の constructor、`Runtime/AssetTelemetry` が使う保持数の写し（`AssetRetentionSnapshot` ほか）。単独の利用者に計測を受け取る口は公開しない（owner、2026-12-31。公開が要るなら互換の契約を伴う別スライス）。連携部分を作り直す時は、`IContentDirectoryBackend.LoadSceneAsync` の観測つきの overload を必ず実装する（既定の実装は観測を捨てるので、native の区間だけが黙って欠ける）。既定の backend の構成は、公開の引数なし constructor と起動処理の 2 箇所に在る |
 | 別の Unity プロジェクトでの実証（program の完了判定） | 上記の後 | §5.2 段階 4 |
@@ -237,11 +237,11 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 | U-B（Editor） | `Editor/Build/Selection/`、`Editor/Build/Materialization/` から OSM 固有 2 ファイルを除いたもの、`Editor/Build/Content/`、U-B（Runtime）の結果 | 成功 | 成功を維持 |
 | U-C | 現在の `OneStarMaker.Runtime` と Editor の Build asmdef（Unity のコンパイル） | 動作中 | 全 EditMode 回帰と `contract-audit` が合格 |
 
-**再分類した U-B の集合（2027-01-01、X6a の判定に使用。base `226549ae`、Unity 6000.6.9f1）。** 上の表の U-B（Runtime）は、後から入った登録層と単位供給が除外側の型を参照するので失敗する（CS0246 が 5 件）。次の集合は OSM の既存 DLL を渡さずにコンパイルできた。集合が閉じただけで、登録・ロードの独立や、旧集合が目指した単独利用の保証を達成したことにはしない。
+**再分類した U-B の集合（2027-01-01、X6a の判定に使用。base `226549ae`、Unity 6000.6.9f1）。** 上の表の U-B（Runtime）は、後から入った登録層と単位供給が除外側の型を参照するので失敗する（CS0246 が 5 件）。次の集合は OSM の既存 DLL を渡さずにコンパイルできた。下の表は C1（[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433)、2027-01-02）の後の集合で、C1 の判定でも 5 つとも成功した。集合が閉じただけで、登録・ロードの独立や、旧集合が目指した単独利用の保証を達成したことにはしない。
 
 | DLL（この順に、同じ集合から作った物だけを渡す） | source | 反映する friend |
 |---|---|---|
-| Runtime（Editor と Player の両 define） | `Runtime/AssetBuildContracts/` と、`Runtime/BuildContent/` から `ContentDirectorySession`・`UnityContentDirectoryBackend`・`ContentDirectoryLayers`・`ContentUnitSupply` を除いた物（X6a の判定の時は、C1 で `Runtime/Bootstrap/ContentDirectory/` へ移した `PlayerContentConfiguration`・`PlayerBakedContentConfiguration` も除外に数えた） | `OneStarMaker.Build.Content` 向けだけ（`ContentOverlayPlanner` が internal の `ContentEntryMatch` を使う） |
+| Runtime（Editor と Player の両 define） | `Runtime/AssetBuildContracts/` と、`Runtime/BuildContent/` から `ContentDirectorySession`・`UnityContentDirectoryBackend`・`ContentDirectoryLayers`・`ContentUnitSupply` を除いた物（X6a の判定の時は、C1 が `Runtime/Bootstrap/ContentDirectory/` へ移す前の `PlayerContentConfiguration`・`PlayerBakedContentConfiguration` も除いた） | `OneStarMaker.Build.Content` 向けだけ（`ContentOverlayPlanner` が internal の `ContentEntryMatch` を使う） |
 | `OneStarMaker.Build.Selection` | `Editor/Build/Selection/` | 既存の AssemblyInfo |
 | `OneStarMaker.Build.Materialization` | `Editor/Build/Materialization/` の AssemblyInfo・AssetDatabaseGateway・AssetDependencySnapshotBuilder・BuildDependencySnapshot・BuildMaterializationAbsence・BuildMaterializationIssue・BuildMaterializationSnapshot・BuildCandidateMaterializer | 同上 |
 | `OneStarMaker.Build.Content` | `Editor/Build/Content/` | 同上 |

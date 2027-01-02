@@ -11,7 +11,7 @@
 - implementation head commit: 未固定
 - expires: 2027-02-28 または置換版・各スライスへの引継ぎ時。実装期限とは別に見直す。
 - harvest to: 実施後の配置規則は [Architecture 27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md)、依存図は [Assets README](../../unity/Assets/README.md)。個別の移動表は着手時の HANDOFF へ。解決・置換時は Phase D の保存・引渡し確認後に整理する。
-- F1〜F3 は [PR #418](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/418) で完了し、個別の HANDOFF は harvest の後に削除した。F4 以降は未着手。F4・F5・F7 と AssetManagement は BuildSystem の各段の計画担当が §3 の割り当てで受け、F6 だけが単独のスライスとして残る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。証拠の取得はローカル担当。
+- F1〜F3 は [PR #418](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/418) で完了し、個別の HANDOFF は harvest の後に削除した。BuildSystem の C1 に割り当てた 5 file も [PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433) で移し終えた（§3）。F4 以降は未着手。F4・F5・F7 と AssetManagement は BuildSystem の各段の計画担当が §3 の割り当てで受け、F6 だけが単独のスライスとして残る。未決事項はなし。計画の確認に Unity 操作や追加権限は不要。証拠の取得はローカル担当。
 
 ## 1. 何を探しやすくするか
 
@@ -42,7 +42,7 @@ F3 は [meta.yaml](../../protocol/debugsocket/meta.yaml) の Unity 向け `outpu
 
 | 段（[BuildSystem の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §4） | 一緒に動かす物 | この段に入れる理由 |
 |---|---|---|
-| C1 | OSM 固有の起動構成 5 file を `Runtime/Bootstrap/ContentDirectory/` へ（[個別計画](BUILDSYSTEM_STANDALONE_C1.md) D2） | 起動の持ち主を作る場所と同じ。`BuildContent` に OSM の設定を読む型が残らなくなる |
+| C1（完了、PR #433） | OSM 固有の起動構成 5 file を `Runtime/Bootstrap/ContentDirectory/` へ（規則は [27 章 §2.2](../../unity/Assets/Docs/Architecture/27-folder-structure.md#22-依存の向き参照してよい方向--下向き)） | 起動の持ち主を作る場所と同じ。`BuildContent` に OSM の設定を読む型が残らなくなった |
 | C3 | F4、`Runtime/AssetManagement`、F7 の `Overlay/` | どの assembly に入れるかを決める段。`Overlay/` は B が終わって形が決まった |
 | D | F5 | Play との接続を作る段。`PlayEntryHost` の扱いが決まる |
 | E の後 | F7 の `Publishing/` | E が `ContentUnitRelease` の経路を扱う |

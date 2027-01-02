@@ -26,7 +26,7 @@ AfterSceneLoad         → content登録・UI / Map・Factory / Director構築 �
 AbstractApplicationInitializer (OneStarMaker.Runtime)
   ├── BootstrapSubsystemRegistration() → ReleaseAll（前回セッション解放）
   ├── BootstrapBeforeSceneLoad()
-  │     └── AssetManagement / AppConfig / directory設定 / logger / UpdateSystem等の準備
+  │     └── AssetManagement / AppConfig / Content Directoryの構成の決定と封じ / logger / UpdateSystem等の準備
   └── BootstrapAfterSceneLoad()
         ├── 起動の構成を決める（BootstrapSourcePolicy.Plan、stage plan-bootstrap）
         ├── Editor directory・遊べる Player: sessionを先に登録
@@ -43,9 +43,23 @@ initializer が使う internal の部品（同じ Bootstrap folder・namespace�
   ├── BootstrapSourcePolicy       … 登録の位置・UICommon の規則・map の読み口・要求時解決の配線条件と、UICommon を読む先の判定（状態なし、Unity を呼ばない。§4.6「起動の構成」）
   ├── BootstrapUiCommonLoader     … UICommon の取得（借用 / directory / Addressables の 3 経路を policy の判定で選ぶ）と、取得した GameObject の破棄
   └── LegacyRemoteCatalogProbe    … 旧リモート catalog の案内経路（通常起動から切断済み。§20）
+
+Content Directory の起動を受け持つ internal の部品（Bootstrap/ContentDirectory/。置き場所の規則は §27 の 2.2）
+  ├── ContentDirectoryStartup              … 起動 1 回ごとの持ち主。封じ・登録・要求時解決の配線・close・Play 停止
+  ├── ContentDirectoryStartupConfiguration … directory で始めるか、何を登録するかの判定と、決まった値（Unity を呼ばない。§4.7）
+  ├── ContentResolutionWiring              … 登録した session から要求時解決の loader を組み、Editor snapshot の供給元を据える（状態なし。§4.6）
+  ├── ContentUnitStartup / ContentOverlayStartup … 単位の起動と上書きの、設定の規則と log の形（§4.7）
+  ├── PlayerContentConfiguration / PlayerBakedContentConfiguration … Player の protected の設定の読取と照合（§4.7）
+  └── PlayerUnitCacheStartup               … 遊べる Windows Player の起動成功の記録と回収（§4.7）
 ```
 
-initializer に残るのは、3 フェーズの順序、派生クラス向けの hook、失敗境界、Content Directory の起動である。派生クラスが構成する常駐サービスは `Create*` hook が作り、`FrameworkServiceSet` は受け取って持つだけにする。BeforeSceneLoad は最初の `Create*` より前に空の set を field に入れ、hook の戻り値を 1 つ作るたびに set へ入れる。こうすると、後の hook は前に作ったサービスを protected accessor（`UpdateCoordinator` / `LoggerFactory` / `Vfx`）で読め、途中の hook が投げても作り済みのものは `ReleaseAll` で破棄される。hook の中で `ReleaseAll` が走って set が外れた場合も、hook が返した値は同じ set を field に戻してから入れるので、次の hook から見え、後の `ReleaseAll` が破棄する。
+initializer に残るのは、3 フェーズの順序、派生クラス向けの hook、失敗境界、解放の順序、Editor snapshot の取り込みと初回 Scene の段である。派生クラスが構成する常駐サービスは `Create*` hook が作り、`FrameworkServiceSet` は受け取って持つだけにする。BeforeSceneLoad は最初の `Create*` より前に空の set を field に入れ、hook の戻り値を 1 つ作るたびに set へ入れる。こうすると、後の hook は前に作ったサービスを protected accessor（`UpdateCoordinator` / `LoggerFactory` / `Vfx`）で読め、途中の hook が投げても作り済みのものは `ReleaseAll` で破棄される。hook の中で `ReleaseAll` が走って set が外れた場合も、hook が返した値は同じ set を field に戻してから入れるので、次の hook から見え、後の `ReleaseAll` が破棄する。
+
+**Content Directory の起動の持ち主。** `ContentDirectoryStartup` は起動 1 回ごとに 1 つ作る（directory を使わない起動でも作り、`IsDirectory` が偽になる）。決まった構成、登録した session、要求時解決の loader を持ち、AssetManagement は持たずに呼ばれるたびに受け取る。
+
+- 構成の決定と封じは `Begin` の 1 回の呼び出しで行う。directory と決まったのに封じていない起動を作れない。
+- Play 停止の後の持ち主は終端である。その後の登録は、native に触る前に `OperationCanceledException` で終わる。
+- Domain Reload が無効の Editor では、止まった起動の待ちが次の Play の間に戻りうる。`AfterSceneLoad` は持ち主と token を始めに 1 度だけ取り出して使い続け、SceneDirector を作るまでは、await から戻るたびに取消を確かめてから initializer の field・property に書く。この区間に await を足す時も同じにする。確かめないと、止まった起動が次の Play の `ContentReadiness` や SceneDirector を置き換える。
 
 AssetRetention sampler は SceneDirector を UpdateSystemHost に接続した後、初回 Scene のロード前に FrameworkServiceSet が登録する。
 
@@ -77,10 +91,12 @@ Initializer.ReleaseAll()
   ├── CTS.Dispose()                 … 起動トークンの発行元を破棄し、参照を外す
   ├── SceneDirector.Dispose()       … 論理 Scene 台帳と SceneBase のみ破棄（AM Unload は呼ばない）
   ├── AssetManagement.ReleaseAll()  … directory Scene は token だけ返す。Addressables Scene Unload も native UnloadSceneAsync も呼ばない
-  ├── CompleteContentDirectoryPlayStop() … 受付停止、cache 退避、unregister、OS read lease 解放。UniTask.GetResult は使わない
+  ├── ContentDirectoryStartup.CompletePlayStop(AssetManagement) … directory の受付停止、cache 退避、unregister、OS read lease 解放。UniTask.GetResult は使わない
   ├── BootstrapUiCommonLoader.Dispose() … 取得した UICommon の GO → scene handle の参照 → 作った EventSystem の順に手放す。scene の unload はしない（AM が担う）
   └── AppTelemetry.Shutdown()
 ```
+
+directory の解除は、`AssetManagement.ReleaseAll()` の後、initializer が AssetManagement の参照を手放す前に行う。登録していれば、native の load の終わりを待たずに同じ呼び出しの中で解除し、2 回目の呼び出しは何もしない。参照を先に手放すと load の終わりを待つ停止になり、load 中の directory が解除されずに残る。明示の close（動作確認の Player の終わりと、起動の失敗の後始末）では、成功した時だけ持ち主が session を手放す。close に失敗した session は持ち続け、続く `ReleaseAll` が解除をやり直す。
 
 ゲーム中の正式アンロードは `IScenes.Remove`（画面の切替なら `Transitions`）→ `UnloadSceneAsync` → `ReleaseScene`（[§5.8](05-scene.md#撤去の順)）が担う。
 
@@ -316,6 +332,11 @@ protected override string GetEnvironmentVariablePrefix() => "MYAPP_";
 未知 mode、必須値の欠損、不一致は起動失敗とし、Addressables へ暗黙 fallback しない。
 BeforeSceneLoad で失敗した起動回は AfterSceneLoad を開始しない。
 
+判定は `ContentDirectoryStartupConfiguration.Decide` が行い、単位の key → 上書きの key → Player の protected の照合 → `addressables` → installed の pair → mode の順に見る。
+規則に合わない key は、その段で起動の失敗にする。後の段へ流すと、key を残したまま base だけや Addressables で始まるためである。
+表現と初回 Scene は利用側の設定（Player では exe と対の baked）の値で、共有版の宣言からは取らない。installed の receipt から読むのも、照合に要る contentSet だけである。
+Editor の Play か、Player の構成か、検証済みの baked、同梱の directory の起点は呼び手が渡す。
+
 package-relative directory を使う従来経路は維持する。DIST が管理する install を使う場合は
 `content:installedRevisionPath` と `content:manifestSha256` を pair で指定し、片方だけの指定は拒否する。
 単位の key を使わない Player では required JSON から固定した `schemaVersion`、`runtimeMode`、`contentSet`、`buildIdentity`、
@@ -380,11 +401,11 @@ Error の log を残して元の例外を投げ直すが、残った登録を預
 key の名前の正本は Runtime の internal の `ContentUnitStartup` で、SampleGame の入口は単位の 6 key の同じ文字列を書き、同じ集合であることを test で照合する（6 key を Framework の Editor が公開し直す定数は無い）。
 Editor の入口がこの key を置く規則は [§35](35-declared-play-path.md)「単位に分けた revision の入口」。SampleGame の Windows Player の検証は `SAMPLEGAME_` の環境変数で明示する。既存の Player build の target は `StandaloneWindows64-Player` で、Player の単位起動用の Editor の menu は設けていない。Editor Play と Windows Player の検証の条件と観測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) を参照。
 
-**初回 Scene の後の先読み。** 単位に分けた revision を Editor の Play または遊べる Windows Player で起動し、初回 Scene の load が成功した後に、initializer が `ContentUnitStartup.StartPrefetch(session)` を 1 回呼ぶ。供給は未登録の単位を索引順に cache へ取り、登録は要求の時点で行う。先読みを始める条件は単位 session と初回 Scene の load 成功で、smoke は専用の起動経路を通る。Editor の上書き付き起動では上書きの層を載せた後に先読みを始める。先読みの失敗は供給の warning に記録し、起動は続く。取得と登録の規則は [§13](13-resource-system.md)「単位の追加」を参照。
+**初回 Scene の後の先読み。** 単位に分けた revision を Editor の Play または遊べる Windows Player で起動し、初回 Scene の load が成功した後に、起動処理が `ContentUnitStartup.StartPrefetch(session)` を 1 回呼ぶ（遊べる Windows Player では、下の記録と回収の後）。供給は未登録の単位を索引順に cache へ取り、登録は要求の時点で行う。先読みを始める条件は単位 session と初回 Scene の load 成功で、smoke は専用の起動経路を通る。Editor の上書き付き起動では上書きの層を載せた後に先読みを始める。先読みの失敗は供給の warning に記録し、起動は続く。取得と登録の規則は [§13](13-resource-system.md)「単位の追加」を参照。
 
 **遊べる Windows Player の起動成功の記録と回収（S4-5c）。** 単位の Playable では、起動で要求した初回 Scene の同じ個体が利用可能になり service が公開され、session が受付中かつ起動が未取消の時に、その時点までに登録した単位と revision・索引 digest を成功根へ保存する。成功根の更新が `Written` の時だけ、session の lease を保ったまま worker で `Trim` を行う。保存・回収の結果は別々に記録し、session が受付中かつ未取消なら先読みに進む。保持の持ち主と回収の規則は [§13](13-resource-system.md)「根」を参照。
 
-initializer は AssetManagement の生成時にアプリ寿命の `ContentReadiness` を作り、呼び出し時に現在の session を解決する。SampleGame はこれを Title に渡し、スタート押下後の遷移前に `EnsureAllAsync` の結果を待つ。待機は最大 120 秒で、連打は待機と遷移の間に無視する。失敗・時間切れでは Title に留まり、再試行を案内する。退場・破棄で待機を取り消し、遅れて届いた結果による画面更新や遷移を抑える。[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に Editor と Windows Player の観測条件を記す。
+initializer は `CreateSceneFactory` の直前に、起動ごとの `ContentReadiness` を作る。`ContentReadiness` は呼び出しのたびに、その起動の持ち主が今持つ session を見る。SampleGame はこれを Title に渡し、スタート押下後の遷移前に `EnsureAllAsync` の結果を待つ。待機は最大 120 秒で、連打は待機と遷移の間に無視する。失敗・時間切れでは Title に留まり、再試行を案内する。退場・破棄で待機を取り消し、遅れて届いた結果による画面更新や遷移を抑える。[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に Editor と Windows Player の観測条件を記す。
 
 開いた Scene の複製の単位を揃える段（S4-4b-8）: 単位の session で snapshot の計画が複製を要求する時（`RequestsSnapshotScenes`）、initializer は複製を load する段 `intake-editor-snapshots` の前に段 `ensure-snapshot-units` を置き、その完了を待ってから取り込みと要求へ進む（並行に起こさない）。
 段は internal の `ContentUnitStartup.EnsureSnapshotUnitsAsync(session, identities, representation, token)` を呼び、要求する複製の identity ごとに索引の `FindUnitOf(Scene, identity, representation)`（表現は起動の設定の表現で、その表現の entry が無ければ Full。loader の単位の供給元と同じ引き方）で単位を引き、登録済みでない単位を索引の順に重複なく供給の `EnsureRegisteredAsync` で揃える（祖先は供給が足す。cache にあれば取得元を開かない）。
@@ -399,7 +420,7 @@ initializer は AssetManagement の生成時にアプリ寿命の `ContentReadin
 上書きの 2 key があり新しい key が無い、path か identity が空・空白、新しい key の値が空文字・空の要素（`a,,b`）・重複・単位の名前の形でない要素を持つ、は全て BeforeSceneLoad の `InvalidConfiguration` の起動の失敗にする（新しい key だけの config も、目的 build の判定へ流さずに拒む）。
 値の単位が索引に在り bootstrap の組を全て含むことは、索引を読む `ContentUnitStartup.Install` が native の登録の前に確かめ、外れれば何も登録しない起動の失敗にする（値の中の bootstrap の単位の位置は見ない）。
 `editor:contentOverlayDigest` は今のまま単位の key と排他で、単位の判定が今までの分岐でない時は `ContentOverlayStartup.Decide`（installed の pair を要る上書きの判定）を呼ばない。
-起動の段は `ContentUnitStartup.Install` の中で順に進む: (1) bootstrap の組を登録し、AssetManagement に install して供給を付け、呼び手から受けた `onInstalled(session)` を呼ぶ（initializer は session を自分の field に持ち、以後の Play 停止と起動の失敗の後始末がこの session を今の経路で解除する）。
+起動の段は `ContentUnitStartup.Install` の中で順に進む: (1) bootstrap の組を登録し、AssetManagement に install して供給を付け、呼び手から受けた `onInstalled(session)` を呼ぶ（`ContentDirectoryStartup` はここで session を持ち、以後の Play 停止と起動の失敗の後始末がこの session を今の経路で解除する）。
 (2) 新しい key の値から bootstrap の組を除いた各単位を値の順に供給の `EnsureRegisteredAsync` で足して待ち（祖先は供給が足す。cache にあれば取得元を開かない。取消は initializer の token）、その後に上書きの層を足す（[§13](13-resource-system.md)「単位の base に重ねる上書き」）。
 どの段も最初の Scene と asset の load の前に終わる。上書きの設定がある時は `onInstalled` を必須にし（無ければ native の登録の前に `InvalidConfiguration`）、(2) の失敗（供給の取得の失敗、上書きの層の失敗）は起動の失敗で、受けた呼び手が今の起動の失敗の経路で session を閉じ（close の解除が失敗したら Play 停止の解除と巻き戻しの保留に渡す）、
 単位だけの Play へやり直さない。(2) の待ちの間の Play 停止は、session の停止が供給を止めて待ちを終わらせ、登録と gate を今の経路で返す。
