@@ -32,6 +32,8 @@ public sealed class CliControlPlaneRoundtripTests
         await using var harness = CreateHarness(controlUri);
         using var unitySocket = new ClientWebSocket();
         using var cliSocket = new ClientWebSocket();
+        var ready = Signal();
+        harness.SessionService.CapabilityWelcomeReceived += _ => ready.TrySetResult();
 
         var connectTask = harness.SessionService.ConnectAsync(new DebugSocketClientOptions
         {
@@ -66,6 +68,8 @@ public sealed class CliControlPlaneRoundtripTests
             TimestampUnixTimeMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             StatusMessage = "CLI control plane ready.",
         });
+        // A command that overtakes the welcome is refused, and nothing reaches the Unity side.
+        await ready.Task.WaitAsync(TestTimeout);
 
         await cliSocket.ConnectAsync(controlUri, CancellationToken.None);
         await SendMessageAsync(cliSocket, DebugSocketMessageType.ControlCommandRequest, new ControlCommandRequestEnvelopeV1
