@@ -116,7 +116,7 @@
 - **AC3（上書きなし）** 計画が「上書きは要らない」の時、共有版だけで開け、全て共有版から読める。
 - **AC4（誤った上書き、I5）** 別の共有版を土台にした上書きを渡すと `Open` が失敗し、登録は 0 件で、予約も残らない。既に登録が在る時（AssetManagement 側の登録を含む）の `Open` は `RevisionBusy` か `PathInUse` で失敗し、先の登録は変わらない。
 - **AC5（close、I3・I4）** 終わっていない load が在る間に `CloseAsync` を呼ぶと、その load の `Task` は取消で終わり、遅れて届いた結果は native へ返り、その後に上書き → 共有版の順に外れる。handle が残っていれば `ResourcesInUse` で登録は残り、最後の handle を返すと外れて、2 回目の close は成功する。close を 2 つ重ねても後始末は 1 回ずつで、両方が同じ結果になる。最後の handle を返した時の解除が失敗したら、続く `StopPlay` が残りを外す。
-- **AC6（停止、I2〜I4）** 終わっていない load と残った handle が在る時に `StopPlay` を呼ぶと、同じ呼び出しの中で、handle の解放 → 上書き → 共有版の順に終わる。load の終わりは待たない。その後の `Dispose`・`UnloadAsync`・2 回目の `StopPlay` は native を呼ばない。停止の後に届いた object は利用者へ渡らず、native へ 1 回だけ返る（AssetManagement との併用で今も通る道と同じ）。遅れた Scene は Unity に任せ、native を呼ばない。close が待つ間に停止すると、停止の呼び出しの中で外れ、再開した close の後も、各層の成功した解除と各 token の返却は 1 回ずつのままである。実 native でも、終わらない load を残して停止し、Error の log が出ずに次の `Open` が通る。実 native で object を返す所が Error になるなら、object も Scene と同じく停止の後は返さない形へ直す（本スライスの中の修正）。main thread の外からの取消でも、利用者の `Task` は取消で終わり、handle の一覧と native に触るのは main thread だけである。
+- **AC6（停止、I2〜I4）** 終わっていない load と残った handle が在る時に `StopPlay` を呼ぶと、同じ呼び出しの中で、handle の解放 → 上書き → 共有版の順に終わる。load の終わりは待たない。その後の `Dispose`・`UnloadAsync`・2 回目の `StopPlay` は native を呼ばない。停止の後に届いた object は利用者へ渡らず、native へ 1 回だけ返る（AssetManagement との併用で今も通る道と同じ）。遅れた Scene は Unity に任せ、native を呼ばない。close が待つ間に停止すると、停止の呼び出しの中で外れ、再開した close の後も、各層の成功した解除と各 token の返却は 1 回ずつのままである。その停止で上書きの解除が 1 回失敗した時は、load が終わって再開した close が残りを外し、close は成功する（close が走っていない AC7 の、自動では外さない場合と対になる）。実 native でも、終わらない load を残して停止し、Error の log が出ずに次の `Open` が通る。実 native で object を返す所が Error になるなら、object も Scene と同じく停止の後は返さない形へ直す（本スライスの中の修正）。main thread の外からの取消でも、利用者の `Task` は取消で終わり、handle の一覧と native に触るのは main thread だけである。
 - **AC7（停止の途中の例外、I2）** 上書きの解除が 1 回失敗すると `StopPlay` は例外を投げ、共有版は外さない。2 回目で残りだけが外れ、外し終えた層は再び呼ばれない。2 回目を呼ばなくても、次の `Open` が先に残りを外す。終わらない load を残して停止し、上書きの解除が失敗した後に、その load が届いて回収されても、どちらの層の解除の回数も増えない。残りは、その後の 2 回目の `StopPlay` か次の `Open` で外れる。起動の持ち主は、解除の前に例外が出た時（cache の退避の callback が 1 回だけ投げる形で作る）、2 回目の `CompletePlayStop` で登録が外れる。
 - **AC8（照合は 1 回、D4）** `Open` の経路は、予約の前に全 file の照合を呼ばない（判定の担当が code を読む）。取得の後に file が書き換えられていれば `Open` が失敗する。登録の入口は取得の結果に在る値だけを受け、無い値（Unity の版など）を仮の値で埋めない。
 - **AC9（2 つの checkout）** 共有版を作る checkout と使う checkout を分けた実機で、`edit` の case で、A の texture の mip の数が編集後の 1（共有版は 3）で `IsOverlay` が真、C は偽。fixture の texture は画素を読めない設定で、既存の patch は mip の有無だけを変えるので、画素でなく mip の数を見る。
@@ -185,6 +185,7 @@
 | P10 | 利用者の取消を、来た thread のまま中核へ渡す | AC6 | `CancelFromWorkerThread_TouchesNativeOnMainThreadOnly` |
 | P11 | close が走っている間の `StopPlay` が、close に任せて何もしない | AC6 | `StopPlay_DuringClose_UnregistersNowAndOnlyOnce` |
 | P12 | 重なった `CloseAsync` を 2 本とも走らせる | AC5 | `Close_CalledTwice_RunsCleanupOnce` |
+| P14 | 停止の後に再開した close が、残りを外さずに成功で終わる | AC6 | `Close_ResumedAfterFailedStop_UnregistersRemainderOnce` |
 | P13 | 停止の後も、遅れた load の終わりから自動で解除する（今の形） | AC7 | `StopPlay_AfterFailedUnregister_LateLoadDoesNotUnregister` |
 
 - 全回帰ゲート: **流さない。** 新しい型を足すのが主で、既存の型の変更は上の class が直接通る。
@@ -221,6 +222,7 @@
 | 変更の量に従う待ち時間 | 後続 | 速さの許容値は E の前に決める。本スライスは照合を 1 回に減らすだけ |
 | 外部の計画レビュー（PR、`51be59a6`）: 解除の失敗の後に届いた load が、自動で解除をやり直す | 採用 | D17・AC7・P13・§4。close の側の規則では塞げない事を code で確かめた |
 | 同: AC10 は、ロードが失敗すると必須の記録が欠けて NO-GO になる | 採用 | AC10。成功と失敗で必須の欄を分けた |
+| 同（`936d8c28`、凍結を妨げない提案）: 停止の前から待つ close が再開する順序は、既存の test では見られない | 採用 | AC6・P14 |
 
 ## 6. Phase B 実装結果
 

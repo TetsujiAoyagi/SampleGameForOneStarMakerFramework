@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案。owner の凍結待ち）
+- status: `A`（revision 2 で凍結済み。次は Phase B）
 - branch: `claude/buildsystem-standalone-c2`
 - implementation base commit: `2927a88ada5c26f182d0a8eb0eded1eca84d8683`（C1 のマージ。`develop`）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 2（`936d8c28ed176b26dec888c108ab03e6c34adc8b`。revision 1 は `51be59a6`）。根拠: 主担当の会話で、外部の計画レビュー 2 巡目に指摘が無い事を受けて「念のためコメント確認して問題無ければ凍結しよ」。2 巡目（`936d8c28` を読んだ所見）に凍結を妨げる指摘が無い事を確かめた。15 分以上の実行は §5 の限定 run（実装 1 回・判定 1 回、各上限 40 分）を含む。C2-2 は含まない
 - risk: `high`（全ての Content Directory のロード・解放・停止が通る所を分ける）
 - owner: root（依頼者）
 - created: 2027-01-02
@@ -18,8 +18,9 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。後半は [C2-2](BUILDSYSTEM_STANDALONE_C2_2.md)
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A3（外部の計画レビューの反映と、owner の凍結）。凍結の後は Phase B（実装）。
-  - 読む範囲: 本書の全体。C2-2 は §1・§2 の「決めた事」だけ。
+  - 次の Phase・役割: Phase B（実装の担当）。§4 の順に commit を分けて実装し、機械検査、T1、動作確認の後に PR へ push して、レビューへ渡す。
+  - 読む範囲: 本書の §0〜§5（§5.1 は経緯なので、判断の理由が要る時だけ）。C2-2 は §1・§2 の「決めた事」だけで、未凍結なので実装しない。
+  - 作業の場所: 一度 Unity で開いた checkout（AC1 の script と EditMode の test が Library を使う）。
   - 必要な権限: 実装で Unity の EditMode test を流す。実機は要らない。
   - 停止規則: 差し戻しは上限 3 巡。
   - 引き渡さないもの: 独立レビューと証拠の監査の担当に、A2 の指摘と実装の担当の所見を渡さない。
