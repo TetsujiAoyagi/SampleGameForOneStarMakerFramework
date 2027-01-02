@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase B 差し戻し 1 巡目の修正完了（Windows の全 solution 707 件成功）。Windows 動作確認待ち。Phase A は revision 4 凍結済み
+- status: Phase B（差し戻し 1 巡目まで）と Windows の動作確認が完了。発見 C・独立レビュー待ち。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
-- implementation head commit: この票を含む commit
+- implementation head commit: `ca5c9c6d32061fe02699ddb41112f60521505051`
 - A3 凍結記録: 2027-01-01（UTC）、依頼者（owner）が第3巡のコメント対応後の凍結を指示（「そしたら凍結しよ」）。対象は revision 4。第3巡の非阻害1件を反映し、§5 の Windows 基準版疎通が通過した版を凍結した。Phase B は依頼者の指定で Cloud Linux。
 - risk: high（起動中の所有権、復元、STA と非同期終了の接点を変更）
 - owner: 依頼者
@@ -16,7 +16,7 @@
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
 - Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
 - Workflow task `ds-r4-2`: 対応済み Windows の既存 store で進行役が開始済み。
-- 引継ぎ票: 次は対応済み Windows の動作確認担当。PR #430 の状態ブロックと作業ツリーの clean HEAD を照合し、§0・§5・§6 を読む。固定 base で採取した旧6枠 XML の copy を試験専用 Windows プロファイルへ置く。固定 head の製品 exe で手動待受と `--listen` の各経路を確認し、配置、loopback の接続・切断、保存、最後の Close から30秒以内の終了値0を記録する。実行は進行役側の実行担当が行い、試験出力と取得案内を同じ Windows ユーザーで扱う。差が出たら §2・§4 の停止線に従って B へ返す。動作確認後は発見 C と独立レビューへ渡し、§5 の判定 C 用 run と候補版の証拠はその後の担当へ引き継ぐ。
+- 引継ぎ票: 次は発見 C（§0〜§8 を読む）と独立レビュー（所定の blind 入力だけを読む）。同じ implementation base / head を、互いの所見を渡さない別々の新しいセッションで読む。T1 と動作確認の結果は §6、生の出力は進行役が同じ Windows ユーザーの Git 外に保全し、起動指示で場所を渡す。テストの限定実行は指摘の確認に要る範囲で行ってよい。製品 exe を普段のプロファイルで起動しない。阻害の指摘は B へ、凍結条件や設計の変更が要る物は Phase A へ返す。GO の判定はしない。判定 C の run は両方の収束後に別の担当が取る。
 
 ## 1. 目的と入力
 
@@ -224,7 +224,7 @@
 
 ### Windows へ渡す項目
 
-- WPF の製品動作確認、判定 C としての候補版の実表示・配置・寿命の観測、証拠保管は未実施。差し戻し 1 巡目の Windows 実行は B の確認で、判定の証拠ではない。固定 base での旧配置原本と再読込の対照採取は進行役側の実行担当が受け持つ。動作確認は §5 の専用プロファイルで行う。判定 C 用の App.Tests、子 STA の記録と恒久証拠は後続の Windows セッションが取得する。
+- 判定 C としての候補版の実表示・配置・寿命の観測と、判定の証拠の保管は未実施。差し戻し 1 巡目の Windows 実行は B の確認で、判定の証拠ではない。製品の動作確認と、固定 base での旧配置原本・再読込の対照の採取は済んだ（下の「Windows の動作確認と旧配置の対照」）。判定 C 用の App.Tests、子 STA の記録と恒久証拠は後続の Windows セッションが取得する。
 - 判定 C で固定 base の対照を使う際は、`DEBUGSTUDIO_R4_BASELINE_LAYOUT` に原本 XML、`DEBUGSTUDIO_R4_BASELINE_OBSERVATION` に固定 base で再読込した結果を渡す。対照の採取には試験側の `ShellLayoutObservation.Capture` を固定 base の観測用コードに使える。原本と対照の取得・受け渡しは §5 に従う。環境変数を省略した場合、統合試験は同じ製品 serializer の6枠入力を作って往復を試す。
 - `MIN_EXPECTED_TESTS` は差し戻し 1 巡目の実測（6 TRX・707件成功）で更新済み。TRX 本数の期待は6のまま。Unity テスト、全回帰ゲートは §5 の対象外。
 - Workflow task `ds-r4-2` は既存 store で開始済み。証拠の保存は対応済み Windows の担当へ渡す。
@@ -256,7 +256,21 @@
 | `ShellLayoutRestoreTests` に固定 base の原本 XML と再読込の対照を渡した実行 | 終了コード0、16件成功。 |
 | `docs-audit`、`contract-audit`、`generate.sh --check`、`git diff --check` | すべて終了コード0（`docs-audit` は既存警告8、`contract-audit` は警告0）。 |
 
-試験は既定の保存先に書かない。配置・log・telemetry・起動診断の出力先はすべて試験ごとの directory を渡している。製品 exe の起動は行っていない（動作確認の担当が行う）。
+試験は既定の保存先に書かない。配置・log・telemetry・起動診断の出力先はすべて試験ごとの directory を渡している。
+
+### Windows の動作確認と旧配置の対照
+
+2027-01-02、Windows x64、SDK 8.0.428、Windows Desktop Runtime 8.0.34。担当は B に関与していない進行役（Claude、Opus 5.6）。対象は `ca5c9c6d32061fe02699ddb41112f60521505051` の clean checkout から Release で作った製品 exe。未実施: なし。期待との差: なし。
+
+| 操作 | 観測 |
+|---|---|
+| 手動起動 → `Start Listening` → loopback の接続と Log・Telemetry 各2件 → `Stop Listening` → Close | 起動時は CLI の受付だけが開き、操作後に待受が開いた。旧6枠の配置を復元し、状態表示は Stopped → Attached → Stopped。切断後に待受の port を解放。Close の0.11秒後に終了値0。 |
+| `--listen` で起動 → 同じ接続と記録 → 相手側から切断 → Close | 起動直後から待受と CLI の受付が開き、切断後に待受を再開。状態表示は Listening → Attached → Listening。Close の0.11秒後に終了値0。 |
+
+- 両方とも、保存 XML は時刻と自動採番の ID を除いて入力と一致した。Close までは入力の bytes のまま。Log・Telemetry は各2件が1回ずつ保存され、終了後に両 port は空き、`startup-error.log` は無い。
+- 専用プロファイルは、子プロセスの `USERPROFILE`・`LOCALAPPDATA`・`APPDATA` を起動ごとの空の directory に向けて用意し、Windows のアカウントは増やしていない。製品が使う `LocalApplicationData` がその directory を返すことを先に確かめ、普段のプロファイルの DebugStudio の全 file の内容と更新時刻が起動の前後で同じことも照合した。§5 の目的（普段使いのプロファイルに触れない）と合否の条件は変えていない。
+- 同じ手順を固定 base の製品でも先に流し、同じ観測を得た。
+- 旧配置の対照: 固定 base の製品コードと試験 harness に観測用の試験だけを足し、Telemetry を中央の別 pane へ移動、Inspector を座標と寸法を指定して浮動、Hierarchy を非表示、Session を auto-hide にした6枠を通常の Close で保存した。原本の copy を同じ base の新しい Window 2つで読み直し、観測は2回とも一致した。原本と対照は Git 外に保全し、判定 C の担当へ渡す。
 
 ## 7. Phase C
 
