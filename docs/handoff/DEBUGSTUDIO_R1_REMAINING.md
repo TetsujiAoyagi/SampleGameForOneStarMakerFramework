@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 差し戻し 2 回目の修正済み。修正差分のレビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 3 回目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: 412ac8b3e957fefa74da9c921bab71ce0372ba71
+- implementation head commit: 82c0920e997f74afd9d18946701cf862d7332459
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`6f95b93b385f44ee5a3f0e9c6a5a676e047c5240` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`412ac8b3e957fefa74da9c921bab71ce0372ba71` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
@@ -205,6 +205,20 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 291/291、失敗・skip・再実行は 0。変えた 2 件だけの実行を続けて 5 回行い、全て 2/2。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は、製品コードにも Core.Tests にも変更が無いため省略した。
 - 製品コードに誤りを作業ツリーだけで 1 つずつ入れ、上の検査が失敗する事を各 1 回確かめて元へ戻した。入れた誤りは、識別表示の SessionId を n/a に固定する物、最初の失敗で残りの表示停止を止める物、自動待受を 2 回解放する物。
 - この head の Linux 実行と、固定 base に SharedStoreTests を適用した実行は未実施。
+
+### 差し戻し 3 回目の修正
+
+対象は `82c0920e997f74afd9d18946701cf862d7332459`（1 commit）。テストだけで、製品コードと CI の変更はない。件数は 780 のまま。
+
+- SharedStoreTests（AC6）: このテストの中で Welcome を送り、接続先の名前と SessionId に別の値を使う。識別表示は全文一致で照合する。属性、受信順、保存される値の期待は不変。
+- ShutdownOverlapTests（AC7）: UnsubscribeFailureStillTriesEveryOtherReleaseOnce で、終了処理が独立に試みる解放を名前ごとに数える。対象は画面の表示停止 6 件、DisplayResetting の購読解除 5 件、CLI、自動待受、ログとテレメトリーの保存、session、共有の所有物、transport の切断と解放。画面の 11 件は登録から求めた一覧と照合する。transport の切断は自動待受と終了処理から 1 回ずつで、計 2 回を期待する。
+- session の解放は DisplayResetting を空にするため、その解放を止めている間に購読が残っていない事を見る。
+- 数えるための置き換えは DebugStudioWindowHarness の中だけで行い、製品への口の追加と可視性の変更はない。
+- 決定（B 担当）: 凍結済みの AC6・AC7 をテストで確かめるための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 291/291、失敗・skip・再実行は 0。変えた 2 件だけの実行を続けて 5 回行い、全て 2/2。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は、製品コードにも Core.Tests にも変更が無いため省略した。
+- SharedStoreTests を固定 base の source の写しに当て、using 1 行の namespace の差だけで compile でき、1/1 で成功した。適用できる事の確認で、判定 C の比較の代わりではない。
+- 製品コードに誤りを作業ツリーだけで 1 つずつ入れ、上の検査が失敗する事を各 1 回確かめて元へ戻した。入れた誤りは、Session 欄に接続先の名前を出す物、DisplayResetting の購読解除を 1 画面だけ一覧に載せない物と、載せるが解除しない物、一覧の同じ項目を 2 回呼ぶ物、終了処理からの transport の切断を飛ばす物。
+- この head の Linux 実行は未実施。
 
 ### 動作確認
 
