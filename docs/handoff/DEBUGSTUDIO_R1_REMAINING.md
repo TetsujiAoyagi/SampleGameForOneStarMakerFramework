@@ -3,15 +3,16 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2、A3 外部計画レビュー完了、owner の凍結承認待ち（未凍結）
+- status: Phase A revision 2、A3 外部計画レビュー完了、凍結済み
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
 - implementation head commit: 未固定
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
-- 次は owner が revision 2 の凍結を判断する。承認後に A 主担当が承認記録と B への引継ぎ票を確定する。凍結前に B を始めない。Windows の担当が ds-r1-remaining の workflow-task start を行う（Linux では store-root-unavailable）。Unity・実機・資格情報は不要。
-- 取得案内は Git 外。A 担当→B/C の凍結 snapshot、B→C の result、判定 C→監査の evidence、進行役→C′ の blind bundle は全て未生成。Windows ローカルで保存・取得照合。C′ へ本票全文、他者の所見や結論を渡さない。
+- 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
+- 次の担当: Phase B（実装）。引き継ぐ commit と HEAD、PR #439 の状態ブロック、§0 を照合し、§4 の順で実装・§5 の B の検査を行う。§4 手順 8 の条件に当たれば停止して A に返す。Windows の担当が ds-r1-remaining の workflow-task start を行う（Linux では store-root-unavailable）。Unity・実機・資格情報は不要。
+- 取得案内は Git 外。A 担当→B/C の凍結 snapshot、B→C の result、判定 C→監査の evidence、進行役→C′ の blind bundle は全て未生成。Windows ローカルで凍結 commit から Phase A snapshot を作成し、保存・取得照合する。C′ へ本票全文、他者の所見や結論を渡さない。
 
 ## 1. 目的と対象外
 
@@ -142,7 +143,7 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 
 ### 外部計画レビュー 2 巡目の結果（revision 2）
 
-[第 2 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/439#pullrequestreview-6589227652) は `d23f98e009fc9c3ee76eba7b501e41b4d82d6c21` を対象に、前巡の 6 件と計画書の修正差分を静的に確認した。6 件とも解消し、新たな阻害指摘・追加の修正要求はなく、外部計画レビューは完了した。設計・受け入れ条件は変更せず、revision 2 を凍結判断の対象とする。ビルド・テストは未実施。
+[第 2 巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/439#pullrequestreview-6589227652) は `d23f98e009fc9c3ee76eba7b501e41b4d82d6c21` を対象に、前巡の 6 件と計画書の修正差分を静的に確認した。6 件とも解消し、新たな阻害指摘・追加の修正要求はなく、外部計画レビューは完了した。設計・受け入れ条件は変更せず、revision 2 を凍結判断の対象とした。[記録差分の追加確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/439#pullrequestreview-6589243816) でも指摘なし。owner の承認は §0 に記録した。ビルド・テストは未実施。
 
 ## 6. 実装と動作確認
 
