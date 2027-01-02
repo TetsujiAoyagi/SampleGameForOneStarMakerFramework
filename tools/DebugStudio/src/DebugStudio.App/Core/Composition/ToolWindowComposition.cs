@@ -7,13 +7,17 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Markup;
 using DebugStudio.App.Core.Services;
-using DebugStudio.App.Features.Shell;
-using DebugStudio.Wpf.Foundation.Docking;
+using DebugStudio.Wpf.Shell;
 
 namespace DebugStudio.App.Core.Composition;
 
 internal sealed class ToolWindowComposition
 {
+    // A layout saved by an earlier release contains these six. A window registered later stays optional,
+    // or every layout saved before it existed would fall back to the default.
+    private static readonly string[] RequiredIds =
+        ["session", "logviewer", "hierarchy", "inspector", "telemetry", "commands"];
+
     private readonly List<Action> _release = new();
     private readonly Dictionary<Uri, ResourceDictionary> _dictionaries = new();
     private readonly Dictionary<object, object> _keyOwners = new();
@@ -23,7 +27,8 @@ internal sealed class ToolWindowComposition
     internal ShellLayoutViewModel Create(IReadOnlyList<ToolWindowRegistration> registrations, SessionService session,
         Action? resetSubscribed)
     {
-        Validate(registrations);
+        // Before the first factory runs, so a wrong registration leaves nothing to release.
+        ShellLayoutViewModel.ValidateDefinitions(registrations.Select(registration => registration.Definition), RequiredIds);
         var descriptors = new List<ToolWindowDescriptorViewModel>();
         foreach (var registration in registrations)
         {
@@ -39,7 +44,7 @@ internal sealed class ToolWindowComposition
             AddTemplates(registration.Templates, display.ViewModel);
             descriptors.Add(new ToolWindowDescriptorViewModel(registration.Definition, display.ViewModel));
         }
-        return new ShellLayoutViewModel(descriptors.ToArray());
+        return new ShellLayoutViewModel(RequiredIds, descriptors.ToArray());
     }
 
     internal void StopDisplay()
@@ -81,27 +86,4 @@ internal sealed class ToolWindowComposition
     private static object IdentityOf(ResourceDictionary dictionary) => dictionary.Source is { } source
         ? new Uri(((IUriContext)dictionary).BaseUri ?? new Uri("pack://application:,,,/"), source).AbsoluteUri.ToUpperInvariant()
         : dictionary;
-
-    private static void Validate(IReadOnlyList<ToolWindowRegistration> registrations)
-    {
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var registration in registrations)
-        {
-            var definition = registration.Definition;
-            if (string.IsNullOrWhiteSpace(definition.Id) || !ids.Add(definition.Id))
-                throw new ArgumentException($"Empty or duplicate tool window ID: {definition.Id}");
-            if (definition.CanClose || !HasValidPlacement(definition))
-                throw new ArgumentException($"Unsupported tool window definition: {definition.Id}");
-        }
-
-        var missing = ShellLayoutRestorePolicy.MissingRequiredIds(ids).ToArray();
-        if (missing.Length > 0) throw new ArgumentException($"Missing tool window registration: {string.Join(", ", missing)}");
-    }
-
-    private static bool HasValidPlacement(ToolWindowDefinition definition) =>
-        (definition.DefaultPlacement, definition.DefaultDockKind, definition.DefaultGroupKey) is
-            (ToolWindowPlacement.Left, ToolWindowDockKind.Anchorable, "left-stack") or
-            (ToolWindowPlacement.Center, ToolWindowDockKind.Document, "center-documents") or
-            (ToolWindowPlacement.Right, ToolWindowDockKind.Anchorable, "right-stack") or
-            (ToolWindowPlacement.Bottom, ToolWindowDockKind.Anchorable, "bottom-stack");
 }

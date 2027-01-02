@@ -3,7 +3,7 @@
 using System;
 using DebugStudio.Wpf.Foundation.Docking;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 /// <summary>
 /// shell が扱う 1 つの tool window の runtime wrapper。
@@ -17,17 +17,6 @@ public sealed class ToolWindowDescriptorViewModel
     {
         Definition = definition ?? throw new ArgumentNullException(nameof(definition));
         ContentViewModel = contentViewModel ?? throw new ArgumentNullException(nameof(contentViewModel));
-    }
-
-    [Obsolete("Use constructor with ToolWindowDefinition. This constructor is maintained for backward compatibility in tests.")]
-    public ToolWindowDescriptorViewModel(
-        string id,
-        string title,
-        string description,
-        ToolWindowPlacement placement,
-        object contentViewModel)
-        : this(new ToolWindowDefinition(id, title, description, placement), contentViewModel)
-    {
     }
 
     public ToolWindowDefinition Definition { get; }

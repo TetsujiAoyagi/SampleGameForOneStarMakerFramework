@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using DebugStudio.App.Core.Composition;
-using DebugStudio.App.Features.Shell;
 
 namespace DebugStudio.App;
 
@@ -58,8 +57,7 @@ public partial class App : Application
     {
         try
         {
-            path ??= Path.Combine(Path.GetDirectoryName(ShellLayoutPersistenceService.CreateDefaultLayoutFilePath())!,
-                "startup-error.log");
+            path ??= AppCompositionRoot.CreateDefaultStartupErrorFilePath();
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, $"{DateTimeOffset.UtcNow:O}{Environment.NewLine}{error}");
         }

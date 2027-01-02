@@ -4,7 +4,8 @@ using System;
 using System.IO;
 using System.Linq;
 using AvalonDock.Layout;
-using DebugStudio.App.Features.Shell;
+using DebugStudio.App.Core.Composition;
+using DebugStudio.Wpf.Shell;
 using DebugStudio.Wpf.Foundation.Docking;
 
 namespace DebugStudio.App.Tests;
@@ -28,7 +29,7 @@ public sealed class ShellLayoutPersistenceTests : IDisposable
     [Fact]
     public void ShellLayoutPersistenceService_既定保存先がLocalAppData配下になる()
     {
-        var path = ShellLayoutPersistenceService.CreateDefaultLayoutFilePath();
+        var path = AppCompositionRoot.CreateDefaultLayoutFilePath();
 
         Assert.Contains(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -189,6 +190,7 @@ public sealed class ShellLayoutPersistenceTests : IDisposable
     }
 
     private static ShellLayoutViewModel CreateShellLayout() => new(
+        ["session", "logviewer", "hierarchy", "inspector", "telemetry", "commands"],
         CreateDescriptor("session", ToolWindowPlacement.Left, "left-stack"),
         CreateDescriptor("logviewer", ToolWindowPlacement.Center, "center-documents", ToolWindowDockKind.Document),
         CreateDescriptor("hierarchy", ToolWindowPlacement.Left, "left-stack", order: 1),

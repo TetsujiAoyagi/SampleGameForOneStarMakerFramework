@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
+using DebugStudio.Wpf.Shell;
 
 namespace DebugStudio.App.Core.Composition;
 

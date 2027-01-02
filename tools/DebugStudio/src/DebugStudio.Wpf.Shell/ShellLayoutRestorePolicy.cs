@@ -7,14 +7,10 @@ using System.Xml;
 using System.Xml.Linq;
 using DebugStudio.Wpf.Foundation.Docking;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 internal static class ShellLayoutRestorePolicy
 {
-    internal static IEnumerable<string> MissingRequiredIds(IEnumerable<string> ids) =>
-        new[] { "session", "logviewer", "hierarchy", "inspector", "telemetry", "commands" }
-            .Except(ids, StringComparer.Ordinal);
-
     internal static bool TryReadIds(string xml, ShellLayoutViewModel shell, out HashSet<string> ids, out string? failure)
     {
         ids = new HashSet<string>(StringComparer.Ordinal);
@@ -46,7 +42,7 @@ internal static class ShellLayoutRestorePolicy
             if (window!.Definition.DefaultDockKind != kind) return $"Wrong dock kind: {id}";
         }
 
-        var missing = MissingRequiredIds(ids).ToArray();
+        var missing = shell.RequiredIds.Except(ids, StringComparer.Ordinal).ToArray();
         return missing.Length == 0 ? null : $"Missing ContentId: {string.Join(", ", missing)}";
     }
 }

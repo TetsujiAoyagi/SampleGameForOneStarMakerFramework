@@ -7,7 +7,7 @@ using System.Linq;
 using AvalonDock;
 using AvalonDock.Layout;
 
-namespace DebugStudio.App.Features.Shell;
+namespace DebugStudio.Wpf.Shell;
 
 /// <summary>
 /// DockingManager・shell inventory・layout persistence を結び付ける orchestrator。
@@ -21,7 +21,7 @@ namespace DebugStudio.App.Features.Shell;
 /// 「保存済み XML が壊れているせいで起動できない」状態を作らないことを最優先にする。
 /// </para>
 /// </summary>
-public sealed class ShellLayoutCoordinator
+internal sealed class ShellLayoutCoordinator
 {
     private readonly DockingManager _dockingManager;
     private readonly ShellLayoutViewModel _shellLayout;
