@@ -416,6 +416,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         }
     }
 
+    internal const string SocketReleaseFailure = "socket release failed";
+
     /// <summary>Makes both listeners, for Unity and for the CLI, fail while they release their connection.</summary>
     internal void FailSocketReleases()
     {
@@ -427,7 +429,12 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
                  })
         {
             var socket = FieldOf(server, "_currentWebSocket");
-            socket.SetValue(server, new FailingReleaseSocket((WebSocket)socket.GetValue(server)!));
+            var connected = (WebSocket)socket.GetValue(server)!;
+            socket.SetValue(server, new ReleaseSocket(() =>
+            {
+                connected.Dispose();
+                throw new InvalidOperationException(SocketReleaseFailure);
+            }));
         }
     }
 

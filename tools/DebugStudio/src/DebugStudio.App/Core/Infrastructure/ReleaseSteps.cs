@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading.Tasks;
 
 namespace DebugStudio.App.Core.Infrastructure;
@@ -23,20 +22,6 @@ internal static class ReleaseSteps
         try { await last().ConfigureAwait(false); }
         catch (Exception ex) { errors.Add(ex); }
         ThrowIfAny(errors);
-    }
-
-    /// <summary>Diagnostics for a release. A trace listener that fails must not end the release that reports to it.</summary>
-    internal static void ReportError(string message)
-    {
-        try { Trace.TraceError(message); }
-        catch (Exception) { }
-    }
-
-    /// <inheritdoc cref="ReportError"/>
-    internal static void ReportWarning(string message)
-    {
-        try { Trace.TraceWarning(message); }
-        catch (Exception) { }
     }
 
     private static List<Exception> TryAll(Action[] steps)

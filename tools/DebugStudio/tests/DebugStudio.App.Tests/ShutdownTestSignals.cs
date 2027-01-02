@@ -117,21 +117,15 @@ internal sealed class FailingTraceListener : TraceListener
     }
 }
 
-/// <summary>Stands in for the socket that a listener owns. Releasing it ends the connection and then fails.</summary>
-internal sealed class FailingReleaseSocket(WebSocket inner) : WebSocket
+/// <summary>Stands in for the socket that a listener owns, to fail or to hold its release.</summary>
+internal sealed class ReleaseSocket(Action release) : WebSocket
 {
-    internal const string Message = "socket release failed";
-    public override void Dispose()
-    {
-        inner.Dispose();
-        throw new InvalidOperationException(Message);
-    }
-
-    public override WebSocketCloseStatus? CloseStatus => inner.CloseStatus;
-    public override string? CloseStatusDescription => inner.CloseStatusDescription;
-    public override WebSocketState State => inner.State;
-    public override string? SubProtocol => inner.SubProtocol;
-    public override void Abort() => inner.Abort();
+    public override void Dispose() => release();
+    public override WebSocketCloseStatus? CloseStatus => null;
+    public override string? CloseStatusDescription => null;
+    public override WebSocketState State => WebSocketState.None;
+    public override string? SubProtocol => null;
+    public override void Abort() => throw new NotSupportedException();
     public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription,
         CancellationToken cancellationToken) => throw new NotSupportedException();
     public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription,

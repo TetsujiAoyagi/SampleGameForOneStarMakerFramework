@@ -1,6 +1,6 @@
 #nullable enable
 
-using System.Diagnostics;
+using DebugStudio.App.Core.Infrastructure;
 using DebugStudio.Client;
 
 namespace DebugStudio.App.Core.Services;
@@ -132,7 +132,7 @@ public sealed class AutoListenService : IAsyncDisposable
             catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
-                Trace.TraceError($"Auto-listen failed: {ex}");
+                AppTrace.Error($"Auto-listen failed: {ex}");
                 retry = true;
             }
             finally { _unsubscribe(OnState); }

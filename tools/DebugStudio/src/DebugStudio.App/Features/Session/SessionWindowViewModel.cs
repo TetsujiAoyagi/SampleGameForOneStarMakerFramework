@@ -139,11 +139,7 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
 
     public AsyncRelayCommand DisconnectCommand { get; }
 
-    public async ValueTask DisposeAsync()
-    {
-        try { StopDisplay(); }
-        finally { await _sessionService.DisposeAsync().ConfigureAwait(false); }
-    }
+    public ValueTask DisposeAsync() => ReleaseSteps.RunAllAsync(() => _sessionService.DisposeAsync(), StopDisplay);
 
     internal void StopDisplay()
     {
@@ -164,7 +160,6 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
             () => _sessionService.HierarchyDeltaReceived -= OnHierarchyDeltaReceived,
             () => _sessionService.InspectorDetailReceived -= OnInspectorDetailReceived,
             () => _capabilityStateStore.Changed -= OnCapabilityStateChanged);
-
     }
 
     private bool CanConnect()
@@ -402,7 +397,7 @@ public sealed class SessionWindowViewModel : ObservableObject, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Capturing DebugStudio session activity failed: {ex}");
+            AppTrace.Error($"Capturing DebugStudio session activity failed: {ex}");
         }
     }
 }

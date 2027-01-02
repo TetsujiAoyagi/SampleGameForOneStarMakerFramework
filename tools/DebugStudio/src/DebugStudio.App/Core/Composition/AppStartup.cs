@@ -33,6 +33,6 @@ internal sealed class AppStartup(AppShutdown shutdown)
     {
         await Recover();
         try { _window?.CloseAfterStartupRecovery(); }
-        catch (Exception ex) { ReleaseSteps.ReportError($"Closing incomplete DebugStudio window failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Error($"Closing incomplete DebugStudio window failed: {ex}"); }
     }
 }

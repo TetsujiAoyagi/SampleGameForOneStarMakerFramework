@@ -105,7 +105,7 @@ public partial class MainWindow : Window
             var completion = BeginShutdown();
             try { ClosedEntering?.Invoke(); }
             catch (Exception ex) { Trace.TraceError($"Observing window close failed: {ex}"); }
-            completion.GetAwaiter().GetResult();
+            finally { completion.GetAwaiter().GetResult(); }
         }
         base.OnClosed(e);
     }

@@ -71,10 +71,10 @@ public sealed class DebugStudioWebSocketServer : IDisposable
     /// </summary>
     public void StartListening()
     {
-        ThrowIfDisposed();
-
         lock (_gate)
         {
+            // Checked under the gate: a start that waited for a release must not open a listener nobody closes.
+            ThrowIfDisposed();
             if (_listener?.IsListening == true)
             {
                 return;
@@ -179,6 +179,12 @@ public sealed class DebugStudioWebSocketServer : IDisposable
 
             lock (_gate)
             {
+                if (_disposed)
+                {
+                    // The release ended while the handshake was finishing, so nobody else would close this connection.
+                    webSocketContext.WebSocket.Dispose();
+                    ThrowIfDisposed();
+                }
                 ReplaceCurrentSessionLocked(webSocketContext);
                 State = DebugStudioServerTransportState.Connected;
             }
@@ -198,14 +204,17 @@ public sealed class DebugStudioWebSocketServer : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        StopInternal(markDisposed: true);
-        _disposed = true;
-        State = DebugStudioServerTransportState.Disposed;
+            StopInternal(markDisposed: true);
+            _disposed = true;
+            State = DebugStudioServerTransportState.Disposed;
+        }
         GC.SuppressFinalize(this);
     }
 

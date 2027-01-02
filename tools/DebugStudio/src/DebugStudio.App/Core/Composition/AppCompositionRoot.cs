@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
 using DebugStudio.Wpf.Foundation.Docking;
@@ -82,7 +81,7 @@ public sealed class AppCompositionRoot
             try { cli.StartAsync().GetAwaiter().GetResult(); }
             catch (Exception ex)
             {
-                Trace.TraceError($"CLI control plane failed to start: {ex}");
+                AppTrace.Error($"CLI control plane failed to start: {ex}");
                 RecoverUnowned(cli);
                 shutdown.Cli = null;
             }
@@ -105,7 +104,7 @@ public sealed class AppCompositionRoot
         catch (Exception ex)
         {
             try { startupFailed?.Invoke(ex); }
-            catch (Exception error) { Trace.TraceError($"Reporting DebugStudio startup failure failed: {error}"); }
+            catch (Exception error) { AppTrace.Error($"Reporting DebugStudio startup failure failed: {error}"); }
             await startup.RecoverAndCloseAsync();
             throw;
         }
@@ -322,16 +321,16 @@ public sealed class AppCompositionRoot
 
     private static void ReportPersistenceError(string error, Action<string>? observe)
     {
-        Trace.TraceError(error);
+        AppTrace.Error($"{error}");
         try { observe?.Invoke(error); }
-        catch (Exception ex) { Trace.TraceError($"Reporting persistence error failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Error($"Reporting persistence error failed: {ex}"); }
     }
 
     private static void RecoverUnowned(IAsyncDisposable? value)
     {
         if (value == null) return;
         try { value.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
-        catch (Exception ex) { ReleaseSteps.ReportError($"Recovering a failed acquisition failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Error($"Recovering a failed acquisition failed: {ex}"); }
     }
 
     internal sealed class Inputs

@@ -864,7 +864,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await AssertEndedAsync(unity, window.UnityUri);
         window.AssertReleasedBeforeClosed();
         foreach (var owner in new[] { "Disposing DebugStudioCliControlService failed", "Disposing the DebugStudio listener failed" })
-            Assert.Contains(FailingReleaseSocket.Message, Assert.Single(trace.Lines, line => line.StartsWith(owner, StringComparison.Ordinal)));
+            Assert.Contains(SocketReleaseFailure, Assert.Single(trace.Lines, line => line.StartsWith(owner, StringComparison.Ordinal)));
     }
 
     [Fact]

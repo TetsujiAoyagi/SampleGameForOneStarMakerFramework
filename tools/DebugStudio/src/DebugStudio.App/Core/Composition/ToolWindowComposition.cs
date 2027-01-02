@@ -53,7 +53,7 @@ internal sealed class ToolWindowComposition
         for (var index = _release.Count - 1; index >= 0; index--)
         {
             try { _release[index](); }
-            catch (Exception ex) { ReleaseSteps.ReportError($"Stopping tool window display failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Error($"Stopping tool window display failed: {ex}"); }
         }
         _release.Clear();
     }

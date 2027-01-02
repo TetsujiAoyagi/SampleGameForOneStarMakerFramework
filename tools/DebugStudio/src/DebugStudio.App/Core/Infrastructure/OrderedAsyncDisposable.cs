@@ -42,7 +42,7 @@ public sealed class OrderedAsyncDisposable : IAsyncDisposable
                 {
                     // 先行する一つの解放失敗で残りの購読や transport を残さない。
                     // 全件を順序どおり試した後にまとめて通知する。
-                    ReleaseSteps.ReportError($"Disposing {disposable.GetType().Name} failed: {ex}");
+                    AppTrace.Error($"Disposing {disposable.GetType().Name} failed: {ex}");
                     (errors ??= new List<Exception>()).Add(ex);
                 }
             }

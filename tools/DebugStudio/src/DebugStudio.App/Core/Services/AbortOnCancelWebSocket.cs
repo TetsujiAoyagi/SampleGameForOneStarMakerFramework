@@ -106,7 +106,7 @@ internal sealed class AbortOnCancelWebSocket(WebSocket inner) : WebSocket
         {
             if (!TryEnd()) return;
             try { owner.AbortOnce(AbortedByCancellation); }
-            catch (Exception ex) { ReleaseSteps.ReportWarning($"Aborting the DebugStudio socket failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Warning($"Aborting the DebugStudio socket failed: {ex}"); }
         }
     }
 }

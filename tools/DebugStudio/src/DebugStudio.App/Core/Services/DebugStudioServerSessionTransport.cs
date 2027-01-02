@@ -322,9 +322,9 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
         try { await io.WaitAsync(deadline.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            ReleaseSteps.ReportWarning($"DebugStudio session I/O did not stop within {TeardownWaitTimeout.TotalSeconds} seconds.");
+            AppTrace.Warning($"DebugStudio session I/O did not stop within {TeardownWaitTimeout.TotalSeconds} seconds.");
             try { connection.Socket?.Abort(); }
-            catch (Exception ex) { ReleaseSteps.ReportWarning($"Aborting the DebugStudio socket failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Warning($"Aborting the DebugStudio socket failed: {ex}"); }
             _observation?.StopTimedOut?.Invoke();
         }
         finally
@@ -333,7 +333,7 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
             // The server owns the accepted socket. The detached operations still own their local resources.
             // A failed stop leaves the listener open. Dispose is tried after it and closes the listener then.
             try { ReleaseSteps.RunAll(() => connection.Server.Stop(), () => connection.Server.Dispose()); }
-            catch (Exception ex) { ReleaseSteps.ReportWarning($"Disposing the DebugStudio listener failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Warning($"Disposing the DebugStudio listener failed: {ex}"); }
             _ = ReleaseIoAsync(connection, io);
         }
 
@@ -359,7 +359,7 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
                     .ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { ReleaseSteps.ReportWarning($"Closing the DebugStudio socket failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Warning($"Closing the DebugStudio socket failed: {ex}"); }
         await ObserveAsync(raw).ConfigureAwait(false);
     }
 
@@ -375,7 +375,7 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
     {
         try { await work.ConfigureAwait(false); }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { ReleaseSteps.ReportWarning($"DebugStudio session I/O ended with an error: {ex}"); }
+        catch (Exception ex) { AppTrace.Warning($"DebugStudio session I/O ended with an error: {ex}"); }
     }
 
     private void Publish(Connection connection, DebugSocketConnectionState state, string detail)

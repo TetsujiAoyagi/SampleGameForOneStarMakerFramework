@@ -62,7 +62,7 @@ internal sealed class AppShutdown
         _ = Task.Run(async () =>
         {
             try { await CompleteAsync().ConfigureAwait(false); }
-            catch (Exception ex) { ReleaseSteps.ReportError($"Window cleanup failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Error($"Window cleanup failed: {ex}"); }
             finally { completion.TrySetResult(); }
         });
         return _completion;
@@ -71,7 +71,7 @@ internal sealed class AppShutdown
     private static void TryPrepare(Action? action, string operation)
     {
         try { action?.Invoke(); }
-        catch (Exception ex) { ReleaseSteps.ReportError($"{operation} failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Error($"{operation} failed: {ex}"); }
     }
 
     internal async Task CompleteAsync()
@@ -84,12 +84,12 @@ internal sealed class AppShutdown
             _producers = new OrderedAsyncDisposable(Cli!, AutoListen!);
             await Task.WhenAll(transport, _producers.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
-        catch (Exception ex) { ReleaseSteps.ReportError($"Stopping DebugStudio communication failed: {ex}"); }
+        catch (Exception ex) { AppTrace.Error($"Stopping DebugStudio communication failed: {ex}"); }
 
         try
         {
             try { await _delivery.ConfigureAwait(false); }
-            catch (Exception ex) { ReleaseSteps.ReportError($"Finishing accepted deliveries failed: {ex}"); }
+            catch (Exception ex) { AppTrace.Error($"Finishing accepted deliveries failed: {ex}"); }
             await new OrderedAsyncDisposable(Log!, Telemetry!).DisposeAsync().ConfigureAwait(false);
             WritersDrained?.Invoke();
         }

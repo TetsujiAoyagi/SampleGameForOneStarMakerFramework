@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Windows.Threading;
 
 namespace DebugStudio.App.Core.Infrastructure;
@@ -86,7 +85,7 @@ internal sealed class UiNotificationSubscription : IDisposable
         catch (Exception ex)
         {
             _scheduled = false;
-            Trace.TraceError($"Scheduling a DebugStudio display update failed: {ex}");
+            AppTrace.Error($"Scheduling a DebugStudio display update failed: {ex}");
         }
     }
 
@@ -131,7 +130,7 @@ internal sealed class UiNotificationSubscription : IDisposable
         }
         catch (Exception ex)
         {
-            Trace.TraceError($"Applying a DebugStudio display update failed: {ex}");
+            AppTrace.Error($"Applying a DebugStudio display update failed: {ex}");
             return false;
         }
     }
