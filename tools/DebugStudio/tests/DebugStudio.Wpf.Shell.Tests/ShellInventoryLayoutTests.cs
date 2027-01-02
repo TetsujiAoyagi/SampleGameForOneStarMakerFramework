@@ -31,20 +31,22 @@ public sealed class ShellInventoryLayoutTests(ShellStaFixture sta) : IDisposable
     [Fact]
     public async Task AddedWindowJoinsTheMovedWindowsAndStaysAfterARestart()
     {
-        var saved = await SaveMovedPairAsync();
+        var (saved, moved) = await SaveMovedPairAsync();
 
-        var restored = await OpenAsync(saved, [Left, Bottom, Added], opened =>
+        // Sharing a pane is not enough: a restore could carry the whole pane to another side and add the window there.
+        // Both openings are compared with the place before the first save, because the second file is written by the
+        // restored window and would repeat its mistake.
+        void CheckPlaces(Opened opened)
         {
             Assert.Same(opened.Pane("left"), opened.Pane("bottom"));
             Assert.Same(opened.Pane("bottom"), opened.Pane("added"));
-        });
+            Assert.Equal(moved.Left, opened.Place("left"));
+            Assert.Equal(moved.Bottom, opened.Place("bottom"));
+        }
+
+        var restored = await OpenAsync(saved, [Left, Bottom, Added], CheckPlaces);
         Assert.Equal(saved, restored.Input);
-
-        await OpenAsync(restored.Saved, [Left, Bottom, Added], opened =>
-        {
-            Assert.Same(opened.Pane("left"), opened.Pane("bottom"));
-            Assert.Same(opened.Pane("bottom"), opened.Pane("added"));
-        });
+        await OpenAsync(restored.Saved, [Left, Bottom, Added], CheckPlaces);
     }
 
     [Theory]
@@ -52,7 +54,7 @@ public sealed class ShellInventoryLayoutTests(ShellStaFixture sta) : IDisposable
     [InlineData("unknown")]
     public async Task LayoutWithoutARequiredWindowFallsBackAsAWhole(string defect)
     {
-        var document = XDocument.Parse(await SaveMovedPairAsync());
+        var document = XDocument.Parse((await SaveMovedPairAsync()).Saved);
         var left = document.Descendants("LayoutAnchorable").Single(window => (string?)window.Attribute("ContentId") == "left");
         if (defect == "missing") left.Remove();
         else left.SetAttributeValue("ContentId", "LEFT"); // IDs are ordinal.
@@ -111,13 +113,20 @@ public sealed class ShellInventoryLayoutTests(ShellStaFixture sta) : IDisposable
         Assert.Equal(new[] { "left" }, shell.RequiredIds);
     }
 
-    private async Task<string> SaveMovedPairAsync() => (await OpenAsync(null, [Left, Bottom], opened =>
+    /// <summary>Returns the saved file, and where "left" and "bottom" were right after the move.</summary>
+    private async Task<(string Saved, (string Left, string Bottom) Moved)> SaveMovedPairAsync()
     {
-        var left = (LayoutAnchorablePane)opened.Pane("left");
-        Assert.NotSame(left, opened.Pane("bottom"));
-        left.Children.Add((LayoutAnchorable)opened.Content("bottom"));
-        Assert.Same(left, opened.Pane("bottom"));
-    })).Saved;
+        var moved = (Left: "", Bottom: "");
+        var closed = await OpenAsync(null, [Left, Bottom], opened =>
+        {
+            var left = (LayoutAnchorablePane)opened.Pane("left");
+            Assert.NotSame(left, opened.Pane("bottom"));
+            left.Children.Add((LayoutAnchorable)opened.Content("bottom"));
+            Assert.Same(left, opened.Pane("bottom"));
+            moved = (opened.Place("left"), opened.Place("bottom"));
+        });
+        return (closed.Saved, moved);
+    }
 
     /// <summary>
     /// Opens the real window, checks that every registered window is there once on its own view model, and closes it.
@@ -180,13 +189,21 @@ public sealed class ShellInventoryLayoutTests(ShellStaFixture sta) : IDisposable
         internal LayoutContent Content(string id) => _contents.Single(content => content.ContentId == id);
         internal ILayoutContainer Pane(string id) => Content(id).Parent;
 
-        /// <summary>For each window, its position in every container up to the layout root.</summary>
-        internal string[] Places => Ids.Select(id => id + ": " + string.Join(" < ", PathOf(Content(id)))).ToArray();
+        internal string[] Places => Ids.Select(Place).ToArray();
+
+        /// <summary>
+        /// The position of a window in every container up to the layout root. The orientation is part of it: the first
+        /// child of a panel is the left edge or the top edge depending on it.
+        /// </summary>
+        internal string Place(string id) => id + ": " + string.Join(" < ", PathOf(Content(id)));
 
         private static IEnumerable<string> PathOf(ILayoutElement element)
         {
             for (var child = element; child.Parent is { } parent; child = parent)
-                yield return $"{parent.GetType().Name}[{parent.Children.ToList().IndexOf(child)}]";
+            {
+                var orientation = parent is ILayoutOrientableGroup group ? $"({group.Orientation})" : "";
+                yield return $"{parent.GetType().Name}{orientation}[{parent.Children.ToList().IndexOf(child)}]";
+            }
         }
     }
 }

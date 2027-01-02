@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase B 完了（B の動作確認を含む）。次は発見 C と独立レビュー
+- status: レビュー 1 巡目の差し戻しを修正済み。次は独立レビュー 2 巡目と発見 C の修正差分の確認
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
-- implementation head commit: `6b00511d23179196dde6f89fd591534765778767`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2027-01-02（UTC）、依頼者（owner）が承認（「阻害の指摘なし凍結しよ」）。対象は revision 4、commit `f21d20455a8df873a040ae1323bf0f57dac0d038` の内容。[最終の外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588733260)と、その後の再確認で未解決の指摘なし
 - risk: high（assembly の参照と WPF の起動・終了境界を変更する）
 - owner: root（依頼者）
@@ -15,8 +15,8 @@
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成。tracked HANDOFF を使う
-- 引継ぎ票: 次は発見 C と独立レビュー。互いの所見と実装の会話を引き継がない、別々の session で行う。
-  - 入力: この tracked HANDOFF（§0〜§6）と、上記の implementation base から implementation head までの差分。Git 外の必須入力は無い。引き継ぐ commit の SHA は起動指示と PR の状態ブロックで渡す。
+- 引継ぎ票: 次は、1 巡目を担当した発見 C と独立レビューが、修正差分だけを確かめる。互いの所見は渡さない。独立レビューにはこの HANDOFF も PR も渡さず、本人の前巡の指摘と blind の修正差分だけを渡す。
+  - 入力: 1 巡目の対象 `6b00511d23179196dde6f89fd591534765778767` から implementation head までの差分。独立レビューの blind 入力の取得案内は Git 外の既存の引渡し先（ローカル固定、未昇格）。引き継ぐ commit の SHA は起動指示と PR の状態ブロックで渡す。
   - 権限: 読み取り、Windows 上での .NET のビルドとテスト。Unity は使わない。
   - 出口: 所見を重い順に、file と行、破られる条件、再現の筋と共に返す。
   - 停止: 製品コードの修正、旧版対照の原本採取、判定 C は行わない。判定 C は、レビューが収束した head を §5 の手順で別に行う。
@@ -252,13 +252,22 @@ Release の製品 exe を、`USERPROFILE` を変えた専用プロファイル�
 
 **未実施**: AC2 の旧版対照（原本の採取と比較）、判定 C、独立レビュー、証拠の監査。T2 全回帰ゲートは計画どおり流さない。全体計画の構成の記述の更新は Phase D で行う。
 
+**差し戻し（C' 側 1 巡目）**
+
+- 変更: `ShellInventoryLayoutTests` の正常系で、移した 2 枠の位置（ルートまでの入れ物の型・並ぶ向き・順序）を、3 枠での復元後と再起動後の両方で比べる。期待値は、移した直後、最初に保存する前の Window から取る。追加枠の位置は比べない。製品コード、テスト名、件数は変えていない。
+- 並ぶ向きを足した理由: 型と順序だけでは、左端と上端がどちらも「パネルの先頭」になり区別できない。
+- 検出の確認: 復元が pane を別の側へ移す誤実装を一時的に入れた。右端へ移す誤りは、直す前のテストでは合格し、直した後は順序の違いで失敗した。上端へ移す誤りは、向きの違いで失敗した。どちらも元に戻し、製品コードに差が無い事を確かめた。
+
 ## 7. Phase C
 
-未実施
+- 発見 C 1巡目: 対象 `6b00511d23179196dde6f89fd591534765778767`、担当は Claude（Opus 5.6）の新しいセッション。静的な照合で、阻害なし。構造は §3 の範囲内、§6 の適応 4 件は B の範囲で妥当。後続入力は 3 件: startup-error の既定パスを通る自動テストが無く、layout 側も中間のフォルダ名を見ない事、必須 ID の不足が複数ある時に最初の 1 件だけを報告する事（基準版は全部）、配置グループの名前が App と Shell の両方に文字列で在る事（基準版から）。
+- 判定 C: 未実施
+- 全回帰ゲート: 流さない
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立レビュー 1巡目: 対象 `6b00511d23179196dde6f89fd591534765778767`、担当は Codex（OpenAI）の新しいセッションで、入力は blind のものだけ。実装とは別の系列だが、Phase A の主担当と同じ系列。阻害 1 件（AC1。`ShellInventoryLayoutTests` の正常系が、移した pane の位置を保存時と比べていない。観測の不足で、製品の誤りは見つかっていない）を B へ戻した。後続入力は 2 件: 強制終了の試験が配置の書込みの完了を見ていない事、CI の終了例外が App.Tests に限られていない事（基準版から）。
+- 所見の突き合わせ（進行役）: 発見 C と独立レビューに重複なし。阻害は上の 1 件だけで、後続入力の 5 件は Phase D で全体計画へ移す。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
