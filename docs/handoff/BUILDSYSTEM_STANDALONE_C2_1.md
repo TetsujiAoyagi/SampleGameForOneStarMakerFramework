@@ -54,7 +54,7 @@
 | D7 | AssetManagement への install と「今 install されているのはこの session か」の問い合わせは、連携側の拡張メソッド 2 つ（`InstallContentDirectory`・`IsInstalledContentDirectory`、どちらも引数は session）で受ける | 変換の instance は install ごとに 1 つだけ作られ、呼び手が別の変換を作って参照の比較を外す事が起きない。今の呼び出しの字面もそのまま通る。今 install されている物を読む internal の口を `AssetManagement` に 1 つ足し（今は private の field と参照の比較しか無い）、拡張はそれが `ContentDirectoryAssetBackend` で、包む session が同じ参照かを比べる。対応表は持たない |
 | D8 | 計測の通知は、中核では native の区間の始まりと終わりの 2 つの `Action?` で受け、変換が `IContentSceneLoadObservation` から渡す | 中核に計測の型を足さない。上位計画 §4.3 は、変換が観測つきの overload を実装する事を求めている（既定の実装は通知を捨て、native の区間だけが黙って欠ける） |
 | D9 | `tools/unit-closure.ps1` を U-B まで広げ、U-A と一緒に既定で流す | 同じ検査を X6a・B・C1 の度に手で組み直してきた。C2・C3 でも要る |
-| D10 | 有効化を遅らせる Scene の load（`ActivateOnLoad` が偽）の拒否は、変換の入口で行う | 中核は有効化を遅らせない load だけを持てばよく、設定の型を知らなくて済む。拒否の code と文言は同じ。変わるのは、受付の停止と両方に当たる時にどちらの理由が先に出るかと、追加の待ちの間でもすぐ拒む事だけで、どちらも何も load しない |
+| D10 | 有効化を遅らせる Scene の load（`ActivateOnLoad` が偽）の拒否は、変換の入口で行う | 中核は有効化を遅らせない load だけを持てばよく、設定の型を知らなくて済む。拒否の code と文言は同じ。変換は「受付中か → 取消済みか → 設定」の順に見て、今の中核と同じ優先順を保つ（受付の停止は `DirectoryNotRegistered`、取消済みは `OperationCanceledException`、どちらでもなければ `InvalidConfiguration`）。変わるのは、単位の追加を待つ間でも待たずに拒む事だけで、何も load しない |
 | D11 | 中核の instance の token に、asset の token と同じ「解放済みなら何もしない」を足す | 今は 2 回目の解放でも生きている数を減らすので、数が負になり、その後の close がずっと `ResourcesInUse` になる。数え方を 1 組に保つなら、2 種類の token で規則が違う理由が無い。D10 と合わせて、意図して変える挙動はこの 2 つだけ |
 
 ### 不変条件
@@ -78,7 +78,7 @@
 
 - **AC1（単独のコンパイル）** U-A（3 条件）と、U-B（Runtime の Editor・Player、`Build.Selection`、`Build.Materialization`、`Build.Content` の 5 つ）が、OSM の DLL を渡さずに全て exit 0・エラー 0。U-B の Runtime の source は `Runtime/AssetBuildContracts/` と `Runtime/BuildContent/` の全 `.cs` で、名指しの除外が無い。不合格例: 都合の悪い file を連携の folder へ移して集合を閉じる。
 - **AC2（中核が BuildSystem に在る）** `ContentDirectorySession`・`ContentDirectoryLayers`・`ContentUnitSupply`・`IContentNativeDirectory` とその Unity の実装が `Runtime/BuildContent/` に在る。`Runtime/AssetBuildIntegration/` の型は数・層・登録の状態を持たない（field は中核への参照と token だけ）。共通契約に足す型は `UnitySceneUnload` の 1 つだけ。
-- **AC3（今の利用の非退行、I1〜I3・I6）** §5 の既存の test が全て成功する。既存の test の変更は、偽の native の型の名前、変換を通す呼び出し、`UnitySceneUnload` に関わる物だけで、期待値と assertion を変えない。
+- **AC3（今の利用の非退行、I1〜I3・I6）** §5 の既存の test が全て成功する。既存の test の変更は、偽の native の型の名前、変換を通す呼び出し、`UnitySceneUnload` に関わる物だけで、期待値と assertion を変えない。有効化を遅らせる Scene の load は、受付の停止・取消済み・どちらでもない、の 3 通りで D10 の優先順の結果になり、どれも native を呼ばない。
 - **AC4（instance の解放、I2）** AssetManagement から作った instance を解放すると、載せた層の native の解放が 1 回だけ呼ばれ、close が成功する。同じ token を 2 回解放しても native の解放は 1 回だけで、**その後の close も成功する**（回数だけを見ると、数が負になる誤りを見逃す）。
 - **AC5（解放の失敗、I1・I2）** native の解放が失敗した token が在る間、close は失敗し、登録と予約は残る。2 回目の close で解放と解除が済む。
 - **AC6（計測、I4）** AssetManagement を通した Scene の load で、native の区間の始まりと終わりが 1 回ずつ届く。失敗でも終わりが届く。取消で呼び手が先に抜けた時は、今と同じく終わりが届かない。
@@ -126,7 +126,7 @@
 
 ## 5. テストとレビュー計画
 
-- 単体テスト（新規 `ContentDirectoryAssetBackendTests`、`OneStarMaker.Tests.Editor`）: AC4〜AC7 と P5 の、下の名指しの test。
+- 単体テスト（新規 `ContentDirectoryAssetBackendTests`、`OneStarMaker.Tests.Editor`）: AC4〜AC7 と P5・P7 の、下の名指しの test。
 - 差し戻し中の起点 `-Filter`: `ContentDirectoryAssetBackendTests|ContentDirectorySessionTests|ContentOverlaySessionTests|ContentSceneLoadObserverTests`
 - 判定必須テスト（1 回の限定 run、描画なしの EditMode。判定は XML の class ごとの件数が 1 以上で failed 0）:
   - 中核と変換: `ContentDirectoryAssetBackendTests`、`ContentDirectorySessionTests`（`Tests/Editor/Build` と `Tests/Scene` の 2 つ）、`ContentOverlaySessionTests`、`ContentUnitSessionTests`、`ContentUnitOverlaySessionTests`、`ContentUnitDemandTests`、`ContentUnitReleaseTests`、`ContentUnitPrefetchTests`、`ContentUnitPrefetchReclaimOrderTests`、`ContentUnitSupplyFailureReportTests`、`ContentUnitSupplyProgressTests`、`ContentDeliveryFailureMatrixTests`
@@ -144,6 +144,7 @@
 | P3 | 中核が native の解放の失敗を捕らえた後、後始末に積まずに捨てる（失敗は変換まで届かないので、変換を変えても赤にならない） | AC5 | `FailedRelease_KeepsRegistrationUntilCloseRetry` |
 | P4 | 変換の key から層の部分を落とす | AC7 | `ObjectKeyAndPrefix_MatchRecordedFormat` |
 | P6 | 中核の instance の token から、D11 の確認を外す | AC4 | `Instance_ReleasedTwice_StillAllowsClose` |
+| P7 | 変換が、受付と取消を見る前に設定を拒む | AC3 | `DeferredActivation_StopAndCancellationComeFirst` |
 | P5 | 変換の Play 停止が明示 close と同じ待ちをする | AC3 | `PlayStop_DoesNotWaitForPendingLoad` |
 
 - 全回帰ゲート: **流さない。** session を直接使う class のうち、上に無いのは次の 3 組で、理由を付けて外す。`EditorSnapshotCandidateIntegrationTests` と `OverlayFromLocalEditsIntegrationTests`（登録と install の 2 行だけで使い、同じ経路を上の実 native の 4 class が通る。どちらも別の build を足す）、`Tests/Editor/ContentUnits` の明示の case（単位の実機の case で、中核の経路は単位の session の test が通る）。`IContentDirectoryBackend` の偽物だけを使う Scene・Streaming の test は、その interface を変えないので当たらない。偽の native の型の名前だけが変わる test は、コンパイルが見る。
@@ -173,6 +174,7 @@ C2-2 と一緒に、base `2927a88a` の clean な checkout と計画の固定 co
 | 代替: 中核は登録と解決までで、load は利用者が行う | 不採用 | 使用中に外した参照が黙って壊れるのを、防ぐ事も知らせる事もできない |
 | 手元の script の形の違いと、計画の上書きの実登録を、本スライスの凍結の前に試す | 不採用 | どちらの結果でも、本スライスの境界（AssetManagement の型を中核から出す）は変わらない。影響を受けるのは C2-2 の対象と D の知らせ方で、C2-2 の凍結は本スライスのマージの後 |
 | C2-2 の呼び出し例で境界を先に確かめる | 採用・済み | C2-2 の公開の面を同時に書き、中核に要る口（照合 1 回の登録、層つきの token）を本スライスの後の小さな追加で済むと確かめた |
+| 外部の計画レビュー（PR、`51be59a6`）: 取消済みの要求と設定の誤りが重なった時、今は取消が先に出る | 採用 | D10・AC3・P7。受付の停止の優先順も今のまま保つ |
 
 ## 6. Phase B 実装結果
 

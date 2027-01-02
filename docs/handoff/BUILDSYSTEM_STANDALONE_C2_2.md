@@ -66,9 +66,10 @@
 | D11 | 手元の script の形が共有版と違う時の読まれ方は、値を記録するだけで、合否にしない。扱いは D が決める | 結果はまだ分からない。分かってから「知らせる・止める・何もしない」を選ぶ |
 | D12 | domain reload をまたいで `ContentInstallResult` を運ぶ方法は足さない | 取得の API に pin（revision と digest）を渡せば、手元に在る物が同じ型で返る。どこで取り直すかは Play の入口を作る D が決める |
 | D13 | Play の終わりには、`CloseAsync` を呼んだかに関わらず `StopPlay` を呼ぶ事を契約にする | 明示 close の側の解除の失敗は、持ち主が持つだけで次の登録へ預けられない。`StopPlay` が残りを引き取れば、預け先は 1 つで済む |
-| D14 | `CloseAsync` は重ねて呼ばれても 1 本だけ走らせ、同じ結果を返す。待つ間に `StopPlay` が走ったら、再開した close は後始末も解除もせずに終わる（中核に「停止の後なら戻る」の確認を足す） | 中核の後始末の再試行は、2 本が重なると同じ物を 2 回実行しうる。停止で外した後に、再開した close が native を呼ぶ道も塞ぐ |
+| D14 | `CloseAsync` は重ねて呼ばれても 1 本だけ走らせ、同じ結果を返す（公開の側で束ねる）。待つ間に `StopPlay` が走ったら、停止はその場で外し、再開した close は残りだけを続ける。中核の明示 close の規則は変えない | 中核の後始末の再試行は、2 本が重なると同じ物を 2 回実行しうる。停止の後に再開した close が残りを続け、各層の成功した解除が 1 回である事は、今の中核の契約で、既存の test（`ContentOverlaySessionTests`・`ContentDirectorySessionTests`）が確かめている |
 | D15 | 渡す `Task` の継続は、呼んだ側の中で同期に走らせない（非同期に続ける設定の完了の源を使う）。利用者の `CancellationToken` は、main thread の外で取消されたら main thread へ移してから中核へ渡す | 取消や停止の途中で利用者の code が走ると、再入と例外の経路が増える。時間切れの取消は thread pool から来るのが普通で、中核は main thread の前提で書かれている |
 | D16 | 返した handle・停止した後の handle の `Value`・`Scene` は `ObjectDisposedException` にする。由来の 2 つは読める | 黙った `null` は、外した後の参照の壊れ方と見分けられない |
+| D17 | 停止の後は、遅れた load の終わりや token の返却から、自動で解除をやり直さない（中核の、処理の終わりと token の返却からの自動の解除にだけ、停止の後なら何もしない確認を足す。明示 close からの解除は変えない）。続きをやるのは、呼び手が結果を受け取る物（2 回目の `StopPlay`、走っていた `CloseAsync`）か、次の登録だけ | 今の中核は、停止で解除に失敗した後も、最後の load が終わった時に解除をやり直す。いつ外れるかが load の終わりの時刻で変わり、失敗も呼び手に届かない。AssetManagement との併用でも同じ確認が効くが、失敗した物は今も次の登録へ預けられているので、外す人は残る |
 
 ### 効く範囲と、ここで見ない事
 
@@ -98,7 +99,7 @@
 
 - **I1 手元の変更が在る root は、必ず上書きから読まれ、そうでない root は共有版から読まれる。** 読んだ値と handle の `IsOverlay` が一致する。
   - 崩しうる経路: 中核の解決を通さずに層を選ぶ、handle が層でなく session 全体の identity を返す。
-- **I2 登録は、どの終わり方でも外れる。** 登録の途中の失敗、close、Play 停止、停止の途中の例外。close で外せなかった物は `StopPlay` が続け、`StopPlay` で外せなかった物は 2 回目の `StopPlay` か次の登録が続ける。二重には外さない。
+- **I2 登録は、どの終わり方でも外れる。** 登録の途中の失敗、close、Play 停止、停止の途中の例外。close で外せなかった物は `StopPlay` が続け、`StopPlay` で外せなかった物は 2 回目の `StopPlay`、走っていた close、次の登録のどれかが続ける。二重には外さない。
   - 崩しうる経路: 停止の始めの印、close の重なり、close が待つ間の停止、利用者の継続の中の例外と再入（D15 で同期に走らせない）。
 - **I3 遅れて終わった load の結果が残らない。** 取消・close・停止の後に届いた asset と Scene は利用者に渡らず、回収される。
   - 崩しうる経路: `UniTask` から `Task` への変換の所、handle を作る前の例外。
@@ -115,11 +116,11 @@
 - **AC3（上書きなし）** 計画が「上書きは要らない」の時、共有版だけで開け、全て共有版から読める。
 - **AC4（誤った上書き、I5）** 別の共有版を土台にした上書きを渡すと `Open` が失敗し、登録は 0 件で、予約も残らない。既に登録が在る時（AssetManagement 側の登録を含む）の `Open` は `RevisionBusy` か `PathInUse` で失敗し、先の登録は変わらない。
 - **AC5（close、I3・I4）** 終わっていない load が在る間に `CloseAsync` を呼ぶと、その load の `Task` は取消で終わり、遅れて届いた結果は native へ返り、その後に上書き → 共有版の順に外れる。handle が残っていれば `ResourcesInUse` で登録は残り、最後の handle を返すと外れて、2 回目の close は成功する。close を 2 つ重ねても後始末は 1 回ずつで、両方が同じ結果になる。最後の handle を返した時の解除が失敗したら、続く `StopPlay` が残りを外す。
-- **AC6（停止、I2〜I4）** 終わっていない load と残った handle が在る時に `StopPlay` を呼ぶと、同じ呼び出しの中で、handle の解放 → 上書き → 共有版の順に終わる。load の終わりは待たない。その後の `Dispose`・`UnloadAsync`・2 回目の `StopPlay` は native を呼ばない。停止の後に届いた object は利用者へ渡らず、native へ 1 回だけ返る（AssetManagement との併用で今も通る道と同じ）。遅れた Scene は Unity に任せ、native を呼ばない。close が待つ間に停止しても、再開した close は native を呼ばない。実 native でも、終わらない load を残して停止し、Error の log が出ずに次の `Open` が通る。実 native で object を返す所が Error になるなら、object も Scene と同じく停止の後は返さない形へ直す（本スライスの中の修正）。main thread の外からの取消でも、利用者の `Task` は取消で終わり、handle の一覧と native に触るのは main thread だけである。
-- **AC7（停止の途中の例外、I2）** 上書きの解除が 1 回失敗すると `StopPlay` は例外を投げ、共有版は外さない。2 回目で残りだけが外れ、外し終えた層は再び呼ばれない。2 回目を呼ばなくても、次の `Open` が先に残りを外す。起動の持ち主は、解除の前に例外が出た時（cache の退避の callback が 1 回だけ投げる形で作る）、2 回目の `CompletePlayStop` で登録が外れる。
+- **AC6（停止、I2〜I4）** 終わっていない load と残った handle が在る時に `StopPlay` を呼ぶと、同じ呼び出しの中で、handle の解放 → 上書き → 共有版の順に終わる。load の終わりは待たない。その後の `Dispose`・`UnloadAsync`・2 回目の `StopPlay` は native を呼ばない。停止の後に届いた object は利用者へ渡らず、native へ 1 回だけ返る（AssetManagement との併用で今も通る道と同じ）。遅れた Scene は Unity に任せ、native を呼ばない。close が待つ間に停止すると、停止の呼び出しの中で外れ、再開した close の後も、各層の成功した解除と各 token の返却は 1 回ずつのままである。実 native でも、終わらない load を残して停止し、Error の log が出ずに次の `Open` が通る。実 native で object を返す所が Error になるなら、object も Scene と同じく停止の後は返さない形へ直す（本スライスの中の修正）。main thread の外からの取消でも、利用者の `Task` は取消で終わり、handle の一覧と native に触るのは main thread だけである。
+- **AC7（停止の途中の例外、I2）** 上書きの解除が 1 回失敗すると `StopPlay` は例外を投げ、共有版は外さない。2 回目で残りだけが外れ、外し終えた層は再び呼ばれない。2 回目を呼ばなくても、次の `Open` が先に残りを外す。終わらない load を残して停止し、上書きの解除が失敗した後に、その load が届いて回収されても、どちらの層の解除の回数も増えない。残りは、その後の 2 回目の `StopPlay` か次の `Open` で外れる。起動の持ち主は、解除の前に例外が出た時（cache の退避の callback が 1 回だけ投げる形で作る）、2 回目の `CompletePlayStop` で登録が外れる。
 - **AC8（照合は 1 回、D4）** `Open` の経路は、予約の前に全 file の照合を呼ばない（判定の担当が code を読む）。取得の後に file が書き換えられていれば `Open` が失敗する。登録の入口は取得の結果に在る値だけを受け、無い値（Unity の版など）を仮の値で埋めない。
 - **AC9（2 つの checkout）** 共有版を作る checkout と使う checkout を分けた実機で、`edit` の case で、A の texture の mip の数が編集後の 1（共有版は 3）で `IsOverlay` が真、C は偽。fixture の texture は画素を読めない設定で、既存の patch は mip の有無だけを変えるので、画素でなく mip の数を見る。
-- **AC10（script の形の違いの記録）** 使う側で、共有版の root が使う script の field を 1 つ足し、1 つの型を変え、texture も編集した case で、違いを認めた計画から上書きを作り、Play で共有版の root を読む。record に、読めたか（失敗なら例外の型と code）、残した field・型を変えた field・足した field の値、その間の Error の log が在る。その root の handle が共有版を指す事も record に在る。**値その物は合否にしない。** texture の root は AC9 と同じ値で読める事を求める。
+- **AC10（script の形の違いの記録）** 使う側で、共有版の root が使う script の field を 1 つ足し、1 つの型を変え、texture も編集した case で、違いを認めた計画から上書きを作り、Play で共有版の root を読む。record の必須の欄は、ロードの成否で分ける。成功: 残した field・型を変えた field・足した field の値と、その handle が共有版を指す事。失敗: 例外の型、在れば code、値と由来を取れなかった事。どちらでも必須: 成否と、その間の Error の log（無ければ無い事）。**ロードの失敗も答えの 1 つで、それだけでは NO-GO にしない。** **値その物は合否にしない。** texture の root は、`ProbeState` の root の成否に関わらず、AC9 と同じ値で読める事を求める。
 - **AC11（単独のコンパイル）** C2-1 の AC1 の全てが成功を保つ。
 - **AC12（今の利用の非退行）** §5 の既存の test が成功する。
 
@@ -140,7 +141,7 @@
 |---|---|---|---|---|---|
 | `BuildContent/ContentPlaySession`（新規） | 1 回の Play の持ち主: 開く、読む、閉じる、止める。生きている handle と取消を持つ | 単独の利用者との約束が変わる時 | 利用者が持つ。`Open` から停止まで | 中核の `ContentDirectorySession` | 約 230 |
 | `BuildContent/ContentPlayHandles`（新規） | object と scene の handle | 利用者へ渡す値が変わる時 | 利用者が持つ。停止で無効 | 上の持ち主 | 約 110 |
-| `BuildContent/ContentDirectorySession`（変更） | 取得の結果から、照合 1 回で登録する入口。返す token に層を持たせる。停止の後に再開した close を止める | — | — | — | C2-1 の後 約 780 → 約 820 |
+| `BuildContent/ContentDirectorySession`（変更） | 取得の結果から、照合 1 回で登録する入口。返す token に層を持たせる。停止の後の、自動の解除を止める | — | — | — | C2-1 の後 約 780 → 約 820 |
 | `Bootstrap/ContentDirectory/ContentDirectoryStartup`（変更） | 停止の 2 回目が残りを続ける | — | — | — | 234 → ほぼ同じ |
 | `Tests/Editor/BuildStandalone/`（変更） | 公開だけの経路と 2 つの checkout の case | — | — | 参照は今のまま | 合計で約 +260 |
 | `Tests/Editor/Build/ContentPlaySessionTests`（新規） | 偽の native で AC4〜AC8（手で進める完了の源を使い、時間を待たない） | — | — | internal の overload | 約 300 |
@@ -151,7 +152,7 @@
 
 - 順序: (1) 中核の入口と `ContentPlaySession`・handle と、偽の native の test。(2) 起動の持ち主の停止の直しと test。(3) friend の無い assembly の Play の test。(4) 2 つの checkout の case。(5) 文書。
 - fixture: 2 つの checkout の fixture に、`ProbeState`（`Tests/ContentUnitProbes` の `ScriptableObject`。Player の target の content build に入る probe 専用の assembly に在り、OSM の本体を参照しない）の asset を 1 つ足し、root にする。使う側の新しい patch は、既存の `edit` と同じ texture の変更に加えて、`_value` を `int` から `float` へ変え（読む property は `int` へ変換して残す）、field を 1 つ足す。`_tag` は残す field になる。共有版の root が 1 つ増えるが、texture を使わないので既存の 5 case の期待は変わらない。読んだ値は `JsonUtility.ToJson` で書き出し、case の assembly は `ProbeState` を参照しない。
-- Phase B から Phase A へ差し戻す条件: 公開の面に OSM の他の型を出さないと通らない。中核の登録・解決・解除の規則を、D14 の確認のほかに変えないと通らない。検査つきの計画の上書きが、計画の側を変えないと登録できない。
+- Phase B から Phase A へ差し戻す条件: 公開の面に OSM の他の型を出さないと通らない。中核の登録・解決・解除の規則を、D17 の確認のほかに変えないと通らない。検査つきの計画の上書きが、計画の側を変えないと登録できない。
 - 対象外を維持する方法: 公開の面は §2 の表の member だけ。`Editor/Play` と起動の設定に触らない。
 
 ## 5. テストとレビュー計画
@@ -182,8 +183,9 @@
 | P8 | 起動の持ち主の 2 回目の停止が何もしない（今の形。退避の callback に 1 回投げさせて見る） | AC7 | `CompletePlayStop_AfterInterruption_ReleasesOnSecondCall` |
 | P9 | `Open` が予約の中の照合を省く | AC8 | `Open_AfterInstalledFileChanged_Fails` |
 | P10 | 利用者の取消を、来た thread のまま中核へ渡す | AC6 | `CancelFromWorkerThread_TouchesNativeOnMainThreadOnly` |
-| P11 | 中核の close が、停止の後も後始末を続ける | AC6 | `StopPlay_DuringClose_LeavesNoLaterNativeCall` |
+| P11 | close が走っている間の `StopPlay` が、close に任せて何もしない | AC6 | `StopPlay_DuringClose_UnregistersNowAndOnlyOnce` |
 | P12 | 重なった `CloseAsync` を 2 本とも走らせる | AC5 | `Close_CalledTwice_RunsCleanupOnce` |
+| P13 | 停止の後も、遅れた load の終わりから自動で解除する（今の形） | AC7 | `StopPlay_AfterFailedUnregister_LateLoadDoesNotUnregister` |
 
 - 全回帰ゲート: **流さない。** 新しい型を足すのが主で、既存の型の変更は上の class が直接通る。
 - 操作・実行時・目視条件の検証経路: Play は test の中の `EnterPlayMode` で入る（この project は domain reload 無効）。Play の間に SampleGame の起動が Content Directory を登録しないよう、既存の統合 test と同じく mode の環境変数を `addressables` にする。driver の step と XML で完走を、record で値を読む。見た目の確認は無い（画素の値で読む）。
@@ -204,7 +206,7 @@
 | `edit` の patch は色を変えず、fixture の texture は画素を読めない | 採用（止める指摘） | AC9。mip の数（3 と 1）で見る。今の fixture と patch を変えずに済む |
 | 起動の持ち主の「途中の例外」は、解除の失敗では起きない | 採用 | D8・AC7・P8。例外の作り方を書き、解除の失敗は今の預け先のままと分けた |
 | close の側の失敗に、続きをやる人が居ない。最後の handle を返すと 2 回目の close を待たずに外れる | 採用 | D13・I2・AC5 |
-| close の重なりと、close が待つ間の停止 | 採用 | D14・AC5・AC6・P11・P12 |
+| close の重なりと、close が待つ間の停止 | 重なりは採用、停止の後に close を止める案は不採用 | D14・AC5・AC6・P11・P12。再開した close が残りを続けるのは、既存の test が確かめている契約なので保つ。統合案の初版は止めると書いていて、既存の test と矛盾していた |
 | 停止の後に届いた object が、外した後に native を呼ぶ | 採用 | AC6。今の併用の道と同じ「1 回だけ返す」を契約にし、実 native で Error が出ない事を見る |
 | 取消が main thread の外から来る | 採用 | D15・AC6・P10 |
 | 照合が 1 回だけかを見る test が無い。入口に偽の値が要る | 採用 | AC8。構造を読む条件にし、仮の値で埋めないと書いた |
@@ -217,6 +219,8 @@
 | 上書きを生の path で受けず、検査を通った型だけで受ける | 不採用 | 上書きの build の結果は Editor の型で、Runtime の入口から見えない。path と identity は `Open` が root の記録と照合するので、違う物は失敗になる |
 | 違いを承知で進める設定を作らない | 対象外 | B-2 で決めて実装済みの契約で、本スライスは触らない |
 | 変更の量に従う待ち時間 | 後続 | 速さの許容値は E の前に決める。本スライスは照合を 1 回に減らすだけ |
+| 外部の計画レビュー（PR、`51be59a6`）: 解除の失敗の後に届いた load が、自動で解除をやり直す | 採用 | D17・AC7・P13・§4。close の側の規則では塞げない事を code で確かめた |
+| 同: AC10 は、ロードが失敗すると必須の記録が欠けて NO-GO になる | 採用 | AC10。成功と失敗で必須の欄を分けた |
 
 ## 6. Phase B 実装結果
 
