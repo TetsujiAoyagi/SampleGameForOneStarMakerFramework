@@ -726,6 +726,73 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task UnsubscribeFailureStillTriesEveryOtherReleaseOnce()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host) { HoldReleases = true };
+        using var trace = new TraceRecorder();
+        var displays = new ConcurrentQueue<string>();
+        await window.OpenAsync(true, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
+            registrations: all => all.Select(registration => registration with
+            {
+                Create = () =>
+                {
+                    var display = registration.Create();
+                    // Before the release itself, so that a release that fails is counted too.
+                    return display with { Release = () => { displays.Enqueue(registration.Definition.Id); display.Release(); } };
+                },
+            }).ToArray()));
+        using var unity = await window.AttachAsync(manual: false);
+        using var cli = await window.ConnectServedCliAsync();
+        await LogAsync(unity, "before-failure");
+        await TelemetryAsync(unity, "before-failure");
+        await ObserveLogAsync(window, unity, "last-log");
+        await window.PumpAsync();
+        var releases = window.RecordReleases();
+
+        var commands = window.ViewModel.Commands;
+        var store = FieldOf(commands, "_commandStore");
+        var commandStore = store.GetValue(commands);
+        try
+        {
+            await window.OnWindowAsync(opened =>
+            {
+                // Unsubscribing throws without the store. It is missing for this turn only, so no redraw can need it.
+                store.SetValue(commands, null);
+                try { opened.Close(); }
+                finally { store.SetValue(commands, commandStore); }
+            });
+            await window.CloseAsync();
+            await window.SessionReleaseStarted.WaitAsync(Limit);
+            Assert.False(window.Closed.IsCompleted);
+            window.ReleaseHeldCleanup();
+            await window.Closed.WaitAsync(Limit);
+
+            var failure = Assert.Single(trace.Lines, line => line.StartsWith("Stopping tool window display failed", StringComparison.Ordinal));
+            Assert.Contains(nameof(NullReferenceException), failure);
+            Assert.Contains("CommandWindowViewModel.Dispose()", failure);
+            Assert.DoesNotContain(trace.Lines, line => line.StartsWith("Window cleanup failed", StringComparison.Ordinal));
+            // The subscription itself is what was left. The timer, stopped right before it, is not in the list.
+            Assert.Contains("CommandWindowViewModel on CommandStore.Changed", window.UnreleasedAtClosed!);
+            Assert.All(window.UnreleasedAtClosed!, item => Assert.StartsWith("CommandWindowViewModel on ", item));
+
+            Assert.Equal(new[] { "commands", "hierarchy", "inspector", "logviewer", "session", "telemetry" }, displays.Order());
+            Assert.Equal(new[] { "auto-listen", "cli", "log", "telemetry" }, releases.Order());
+            Assert.Equal(1, window.SessionReleases);
+            Assert.Equal(1, window.SharedReleases);
+            Assert.Equal(1, window.WriterCompletions);
+            var drawn = new ConcurrentQueue<string>();
+            PostToEveryDisplay(window.ViewModel, drawn);
+            await window.PumpAsync();
+            Assert.Empty(drawn);
+
+            AssertSavedExactly(window.DirectoryPath, ["log before-failure", "telemetry before-failure", "log last-log"]);
+            await AssertEndedAsync(cli, window.CliUri);
+            await AssertEndedAsync(unity, window.UnityUri);
+        }
+        finally { await window.OnUiAsync(_ => commands.Dispose()); }
+    }
+
     private static async Task CommunicationEndedAsync(DebugStudioWindowHarness window, WebSocket? cli, WebSocket? unity)
     {
         await AssertEndedAsync(cli, window.CliUri);

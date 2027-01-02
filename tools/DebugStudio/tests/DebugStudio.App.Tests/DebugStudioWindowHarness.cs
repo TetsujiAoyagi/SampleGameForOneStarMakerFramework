@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -350,8 +351,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         if (!(bool)Member(Transport, "_disposed")!) yield return "transport";
         if (Member(Transport, "_current") != null) yield return "transport connection";
         if (!((Task)Member(Session, "_connecting")!).IsCompleted) yield return "connection attempt";
-        if (_shutdown!.Cli is { } cli && !((Task)Member(cli, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
-        if (_shutdown.AutoListen is { } auto && !((Task)Member(auto, "_loop")!).IsCompleted) yield return "auto-listen loop";
+        if (Owned(_shutdown!.Cli) is { } cli && !((Task)Member(cli, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
+        if (Owned(_shutdown.AutoListen) is { } auto && !((Task)Member(auto, "_loop")!).IsCompleted) yield return "auto-listen loop";
         if (((DispatcherTimer)Member(ViewModel.Commands, "_timeoutTimer")!).IsEnabled) yield return "CommandWindowViewModel timer";
 
         var sources = new List<object>
@@ -371,6 +372,39 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         {
             try { http.CancelPendingRequests(); return true; }
             catch (ObjectDisposedException) { return false; }
+        }
+
+        static IAsyncDisposable? Owned(IAsyncDisposable? owner) => owner is CountedRelease counted ? counted.Inner : owner;
+    }
+
+    /// <summary>
+    /// Records each attempt to release the CLI, auto-listen and the two writers, and passes it on. Call it with auto-listen
+    /// on, after the window opened and before it closes. SessionReleases and SharedReleases count the other two owners.
+    /// </summary>
+    internal ConcurrentQueue<string> RecordReleases()
+    {
+        var attempts = new ConcurrentQueue<string>();
+        _shutdown!.Cli = Count("cli", _shutdown.Cli);
+        _shutdown.AutoListen = Count("auto-listen", _shutdown.AutoListen);
+        _shutdown.Log = Count("log", _shutdown.Log);
+        _shutdown.Telemetry = Count("telemetry", _shutdown.Telemetry);
+        return attempts;
+
+        CountedRelease Count(string name, IAsyncDisposable? owner)
+        {
+            Assert.NotNull(owner);
+            return new CountedRelease(owner, () => attempts.Enqueue(name));
+        }
+    }
+
+    private sealed class CountedRelease(IAsyncDisposable inner, Action attempted) : IAsyncDisposable
+    {
+        internal IAsyncDisposable Inner => inner;
+
+        public ValueTask DisposeAsync()
+        {
+            attempted();
+            return inner.DisposeAsync();
         }
     }
 

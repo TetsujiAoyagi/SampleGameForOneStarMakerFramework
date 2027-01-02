@@ -68,7 +68,8 @@ public sealed class SharedStoreTests(DebugStudioStaFixture fixture)
             await window.PumpAsync();
             await window.OnUiAsync(vm =>
             {
-                Assert.Contains("current", vm.Session.SessionIdentityText);
+                // 接続先の名前にも同じ値が入るので、部分一致では Session 欄が古いままでも通る。
+                Assert.Equal("Unity: current / Session: current", vm.Session.SessionIdentityText);
                 Assert.Equal(new[] { "old-log", "current-log" }, vm.LogViewer.VisibleLogs.Select(x => x.Message));
                 Assert.Collection(vm.Telemetry.RecentTelemetry,
                     row => Assert.Contains("late-sample", row), row => Assert.Contains("current-sample", row));
