@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.WebSockets;
-using System.Reflection;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Tests;
@@ -21,6 +20,37 @@ internal sealed class TestPause : IDisposable
     internal void Hold() => HoldAsync().GetAwaiter().GetResult();
     internal void Release() => _release.TrySetResult();
     public void Dispose() => Release();
+}
+
+/// <summary>
+/// Signals once App.OnExit blocks on a task. Install it on the STA right before that wait. The runtime hands every
+/// blocking wait of the thread to this context, so an exit that does not wait never signals, however slow it is.
+/// </summary>
+internal sealed class OnExitWaitContext : SynchronizationContext
+{
+    private readonly SynchronizationContext _inner;
+    private readonly Action _waiting;
+
+    private OnExitWaitContext(SynchronizationContext inner, Action waiting)
+    {
+        (_inner, _waiting) = (inner, waiting);
+        SetWaitNotificationRequired();
+    }
+
+    // WPF puts its own context back when the Dispatcher operation that called OnExit returns.
+    internal static void Install(Action waiting) => SetSynchronizationContext(new OnExitWaitContext(Current!, waiting));
+
+    public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout)
+    {
+        var callers = new StackTrace().GetFrames().Select(frame => frame.GetMethod()).ToArray();
+        if (callers.Any(method => method?.DeclaringType == typeof(Task)) &&
+            callers.Any(method => method?.DeclaringType == typeof(App) && method.Name == "OnExit")) _waiting();
+        return _inner.Wait(waitHandles, waitAll, millisecondsTimeout);
+    }
+
+    public override void Post(SendOrPostCallback callback, object? state) => _inner.Post(callback, state);
+    public override void Send(SendOrPostCallback callback, object? state) => _inner.Send(callback, state);
+    public override SynchronizationContext CreateCopy() => this;
 }
 
 internal sealed class ShutdownTestClock : TimeProvider
@@ -96,24 +126,4 @@ internal sealed class ObservedSendSocket(WebSocket inner,
         await beforeSend(type, cancellationToken);
         if (!forwardFirst) await inner.SendAsync(buffer, messageType, endOfMessage, cancellationToken);
     }
-}
-
-/// <summary>Forwards every call to the real object, except DisposeAsync, which goes to the given release.</summary>
-public class DisposeObserver<T> : DispatchProxy where T : class, IAsyncDisposable
-{
-    private T _inner = null!;
-    private IAsyncDisposable _release = null!;
-
-    internal static T Around(T inner, IAsyncDisposable release)
-    {
-        var proxy = Create<T, DisposeObserver<T>>();
-        var observer = (DisposeObserver<T>)(object)proxy;
-        observer._inner = inner;
-        observer._release = release;
-        return proxy;
-    }
-
-    protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
-        method!.Name == nameof(IAsyncDisposable.DisposeAsync) ? _release.DisposeAsync()
-            : method.Invoke(_inner, BindingFlags.DoNotWrapExceptions, null, arguments, null);
 }

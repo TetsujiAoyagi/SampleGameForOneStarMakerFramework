@@ -1,0 +1,8 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- A.xaml and Other/A.xaml define NestedTitle. Only their order would decide which one is shown. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="A.xaml" />
+        <ResourceDictionary Source="Other/ThroughA.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

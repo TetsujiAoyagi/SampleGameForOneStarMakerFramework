@@ -5,8 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Xml.Linq;
-using System.Xml;
 using AvalonDock;
 using AvalonDock.Layout;
 using AvalonDock.Layout.Serialization;
@@ -51,61 +49,8 @@ public sealed class ShellLayoutSerializerService
         };
     }
 
-    /// <summary>
-    /// 保存済み XML が現在の shell inventory と一致するかを検証する。
-    /// この wave では strict に検証し、1 つでも不一致があれば default fallback へ戻す。
-    /// </summary>
-    public bool TryValidateLayoutXml(
-        string layoutXml,
-        ShellLayoutViewModel shellLayout,
-        out string? failureReason)
-    {
-        ArgumentNullException.ThrowIfNull(layoutXml);
-        ArgumentNullException.ThrowIfNull(shellLayout);
-
-        try
-        {
-            var document = XDocument.Parse(layoutXml, LoadOptions.None);
-            if (!string.Equals(document.Root?.Name.LocalName, "LayoutRoot", StringComparison.Ordinal))
-            {
-                failureReason = "Root element is not LayoutRoot.";
-                return false;
-            }
-
-            var actualContentIds = document
-                .Descendants()
-                .Select(element => element.Attribute("ContentId")?.Value)
-                .Where(value => !string.IsNullOrWhiteSpace(value))
-                .Cast<string>()
-                .ToHashSet(StringComparer.Ordinal);
-
-            var expectedContentIds = shellLayout.Inventory
-                .Select(window => window.Id)
-                .ToHashSet(StringComparer.Ordinal);
-
-            var missingIds = expectedContentIds.Except(actualContentIds, StringComparer.Ordinal).ToArray();
-            if (missingIds.Length > 0)
-            {
-                failureReason = $"Missing ContentId: {string.Join(", ", missingIds)}";
-                return false;
-            }
-
-            var unknownIds = actualContentIds.Except(expectedContentIds, StringComparer.Ordinal).ToArray();
-            if (unknownIds.Length > 0)
-            {
-                failureReason = $"Unknown ContentId: {string.Join(", ", unknownIds)}";
-                return false;
-            }
-
-            failureReason = null;
-            return true;
-        }
-        catch (XmlException ex)
-        {
-            failureReason = ex.Message;
-            return false;
-        }
-    }
+    public bool TryValidateLayoutXml(string layoutXml, ShellLayoutViewModel shellLayout, out string? failureReason) =>
+        ShellLayoutRestorePolicy.TryReadIds(layoutXml, shellLayout, out _, out failureReason);
 
     /// <summary>
     /// 現在の DockingManager layout を XML 化する。
@@ -125,7 +70,7 @@ public sealed class ShellLayoutSerializerService
     /// 保存済み XML から layout を復元する。
     /// callback で ContentId と live ViewModel を結び直し、saved XML 単体では UI を生成させない。
     /// </summary>
-    public bool TryDeserializeLayout(
+    internal bool TryDeserializeLayout(
         DockingManager dockingManager,
         ShellLayoutViewModel shellLayout,
         string layoutXml)
@@ -134,19 +79,22 @@ public sealed class ShellLayoutSerializerService
         ArgumentNullException.ThrowIfNull(shellLayout);
         ArgumentNullException.ThrowIfNull(layoutXml);
 
+        var serializer = new XmlLayoutSerializer(dockingManager);
+        void Bind(object? sender, LayoutSerializationCallbackEventArgs args) => BindContent(shellLayout, args);
+
+        serializer.LayoutSerializationCallback += Bind;
         try
         {
-            var serializer = new XmlLayoutSerializer(dockingManager);
-            serializer.LayoutSerializationCallback += (_, args) => BindContent(shellLayout, args);
-
             using var reader = new StringReader(layoutXml);
             serializer.Deserialize(reader);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.TraceError($"Restoring saved layout failed: {ex}");
             return false;
         }
+        finally { serializer.LayoutSerializationCallback -= Bind; }
     }
 
     private static void BindContent(
@@ -184,13 +132,7 @@ public sealed class ShellLayoutSerializerService
         var documentPane = new LayoutDocumentPane();
         foreach (var window in GetGroupWindows(shellLayout, "center-documents", ToolWindowDockKind.Document))
         {
-            documentPane.Children.Add(new LayoutDocument
-            {
-                Title = window.Title,
-                ContentId = window.Id,
-                CanClose = window.Definition.CanClose,
-                Content = window.ContentViewModel,
-            });
+            documentPane.Children.Add((LayoutDocument)CreateContent(window));
         }
 
         documentPaneGroup.Children.Add(documentPane);
@@ -223,18 +165,23 @@ public sealed class ShellLayoutSerializerService
         var pane = new LayoutAnchorablePane();
         foreach (var window in GetGroupWindows(shellLayout, groupKey, ToolWindowDockKind.Anchorable))
         {
-            pane.Children.Add(new LayoutAnchorable
-            {
-                Title = window.Title,
-                ContentId = window.Id,
-                CanClose = window.Definition.CanClose,
-                CanHide = window.Definition.CanHide,
-                Content = window.ContentViewModel,
-            });
+            pane.Children.Add((LayoutAnchorable)CreateContent(window));
         }
 
         paneGroup.Children.Add(pane);
         return paneGroup;
+    }
+
+    internal static LayoutContent CreateContent(ToolWindowDescriptorViewModel window)
+    {
+        LayoutContent content = window.Definition.DefaultDockKind == ToolWindowDockKind.Document
+            ? new LayoutDocument()
+            : new LayoutAnchorable { CanHide = window.Definition.CanHide };
+        content.Title = window.Title;
+        content.ContentId = window.Id;
+        content.CanClose = window.Definition.CanClose;
+        content.Content = window.ContentViewModel;
+        return content;
     }
 
     private static ToolWindowDescriptorViewModel[] GetGroupWindows(
@@ -247,6 +194,7 @@ public sealed class ShellLayoutSerializerService
                 window.Definition.DefaultDockKind == dockKind &&
                 string.Equals(window.Definition.DefaultGroupKey, groupKey, StringComparison.Ordinal))
             .OrderBy(window => window.Definition.DefaultOrder)
+            .ThenBy(window => window.Id, StringComparer.Ordinal)
             .ToArray();
     }
 }

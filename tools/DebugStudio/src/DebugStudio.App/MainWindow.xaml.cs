@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -11,51 +12,61 @@ namespace DebugStudio.App;
 
 public partial class MainWindow : Window
 {
-    private readonly MainWindowViewModel _viewModel;
-    private readonly ShellLayoutCoordinator _shellLayoutCoordinator;
     private readonly AppShutdown _shutdown;
     private readonly Action? _beforeSaveLayout;
     private readonly Action? _closedEntering;
-    private Task? _shutdownTask;
+    private AppStartup? _startup;
+    private ShellLayoutCoordinator? _layout;
     private bool _cleanupComplete;
     private bool _closed;
+    private bool _closingAfterRecovery;
 
-    public MainWindow(
-        MainWindowViewModel viewModel,
-        ShellLayoutPersistenceService shellLayoutPersistenceService,
-        ShellLayoutSerializerService shellLayoutSerializerService,
-        IAsyncDisposable? lifetime = null,
-        bool asynchronousShutdown = false)
-        : this(viewModel, shellLayoutPersistenceService, shellLayoutSerializerService,
-            new AppShutdown(null, null, null, null, null, lifetime ?? viewModel), null, null)
+    internal MainWindow(AppStartup startup, AppShutdown shutdown, Action? beforeSaveLayout, Action? closedEntering)
     {
-    }
-
-    internal MainWindow(MainWindowViewModel viewModel,
-        ShellLayoutPersistenceService shellLayoutPersistenceService,
-        ShellLayoutSerializerService shellLayoutSerializerService,
-        AppShutdown shutdown, Action? beforeSaveLayout, Action? closedEntering)
-    {
-        InitializeComponent();
-        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        _startup = startup;
         _shutdown = shutdown;
         _beforeSaveLayout = beforeSaveLayout;
         _closedEntering = closedEntering;
-        DataContext = _viewModel;
+    }
 
-        // DockingManager 実体は view 側にしか存在しないため、
-        // control 依存のある layout restore/save orchestration はここで束ねる。
-        _shellLayoutCoordinator = new ShellLayoutCoordinator(
-            DockingManagerRoot,
-            _viewModel.Shell,
-            shellLayoutPersistenceService ?? throw new ArgumentNullException(nameof(shellLayoutPersistenceService)),
-            shellLayoutSerializerService ?? throw new ArgumentNullException(nameof(shellLayoutSerializerService)));
+    internal void Initialize(MainWindowViewModel viewModel, IEnumerable<ResourceDictionary> templates,
+        ShellLayoutPersistenceService persistence, Action<AvalonDock.DockingManager>? dockingInitializing)
+    {
+        InitializeComponent();
+        foreach (var template in templates) Resources.MergedDictionaries.Add(template);
+        DataContext = viewModel;
+        _layout = new ShellLayoutCoordinator(DockingManagerRoot, viewModel.Shell, persistence,
+            new ShellLayoutSerializerService());
+        dockingInitializing?.Invoke(DockingManagerRoot);
+        _layout.RestoreLayout();
+    }
 
-        _shellLayoutCoordinator.RestoreLayout();
+    internal AvalonDock.DockingManager Docking => DockingManagerRoot;
+    internal AppShutdown Shutdown => _shutdown;
+
+    internal void CompleteStartup() => _startup = null;
+
+    internal void CloseAfterStartupRecovery()
+    {
+        if (_closed) return;
+        _closingAfterRecovery = true;
+        Close();
     }
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (_startup is { } startup)
+        {
+            if (!_closingAfterRecovery)
+            {
+                startup.RequestCancellation();
+                e.Cancel = true;
+            }
+            base.OnClosing(e);
+            e.Cancel = !_closingAfterRecovery;
+            return;
+        }
+
         if (!_cleanupComplete)
         {
             e.Cancel = true;
@@ -68,41 +79,40 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
-        BeginShutdown();
-        _closedEntering?.Invoke();
-        // Application.Shutdown can ignore Closing.Cancel. All STA preparation has already
-        // happened, so Windows can wait here without pumping a closing Dispatcher.
-        _shutdownTask!.GetAwaiter().GetResult();
+        if (_startup != null)
+        {
+            // WPF can override Closing.Cancel. The startup owner (or App.OnExit) joins its drain.
+            _startup.RequestCancellation();
+        }
+        else
+        {
+            var completion = BeginShutdown();
+            try { _closedEntering?.Invoke(); }
+            catch (Exception ex) { Trace.TraceError($"Observing window close failed: {ex}"); }
+            completion.GetAwaiter().GetResult();
+        }
         base.OnClosed(e);
     }
 
-    private void BeginShutdown()
+    private Task? _shutdownTask;
+
+    private Task BeginShutdown()
     {
-        if (_shutdownTask != null) return;
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _shutdownTask = completion.Task;
-        _shutdown.CloseAdmission();
-        try
+        if (_shutdownTask != null) return _shutdownTask;
+        _shutdownTask = _shutdown.Begin(() =>
         {
             _beforeSaveLayout?.Invoke();
-            _shellLayoutCoordinator.SaveLayout();
-        }
-        catch (Exception ex) { Trace.TraceError($"Saving window layout failed: {ex}"); }
-        _viewModel.StopDisplay();
-
-        _ = Task.Run(async () =>
-        {
-            try { await _shutdown.CompleteAsync().ConfigureAwait(false); }
-            catch (Exception ex) { Trace.TraceError($"Window cleanup failed: {ex}"); }
-            finally { completion.TrySetResult(); }
+            _layout!.SaveLayout();
         });
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => CloseAfterCleanup(completion.Task)));
+        if (!_closed)
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(CloseAfterCleanup));
+        return _shutdownTask;
     }
 
-    private async void CloseAfterCleanup(Task completion)
+    private async void CloseAfterCleanup()
     {
         if (_closed) return;
-        await completion;
+        await _shutdownTask!;
         if (_closed) return;
         _cleanupComplete = true;
         Close();

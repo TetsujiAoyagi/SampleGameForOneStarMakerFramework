@@ -188,19 +188,15 @@ public sealed class ShellLayoutPersistenceTests : IDisposable
         return Path.Combine(_temporaryDirectoryPath, "shell-layout.xml");
     }
 
-    private static ShellLayoutViewModel CreateShellLayout()
-    {
-        return new ShellLayoutViewModel(
-            CreateDescriptor(ShellLayoutDefinitions.Session),
-            CreateDescriptor(ShellLayoutDefinitions.LogViewer),
-            CreateDescriptor(ShellLayoutDefinitions.Hierarchy),
-            CreateDescriptor(ShellLayoutDefinitions.Inspector),
-            CreateDescriptor(ShellLayoutDefinitions.Telemetry),
-            CreateDescriptor(ShellLayoutDefinitions.Commands));
-    }
+    private static ShellLayoutViewModel CreateShellLayout() => new(
+        CreateDescriptor("session", ToolWindowPlacement.Left, "left-stack"),
+        CreateDescriptor("logviewer", ToolWindowPlacement.Center, "center-documents", ToolWindowDockKind.Document),
+        CreateDescriptor("hierarchy", ToolWindowPlacement.Left, "left-stack", order: 1),
+        CreateDescriptor("inspector", ToolWindowPlacement.Right, "right-stack"),
+        CreateDescriptor("telemetry", ToolWindowPlacement.Bottom, "bottom-stack"),
+        CreateDescriptor("commands", ToolWindowPlacement.Bottom, "bottom-stack", order: 1));
 
-    private static ToolWindowDescriptorViewModel CreateDescriptor(ToolWindowDefinition definition)
-    {
-        return new ToolWindowDescriptorViewModel(definition, new object());
-    }
+    private static ToolWindowDescriptorViewModel CreateDescriptor(string id, ToolWindowPlacement placement,
+        string group, ToolWindowDockKind kind = ToolWindowDockKind.Anchorable, int order = 0) =>
+        new(new ToolWindowDefinition(id, id, "", placement, kind, group, order), new object());
 }

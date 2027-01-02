@@ -300,8 +300,13 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
         _display.Post(RefreshFromStore);
     }
 
+    internal bool IsDisplayStopped { get; private set; }
+    internal event Action? DisplayStopped;
+
     public void Dispose()
     {
+        if (IsDisplayStopped) return;
+        IsDisplayStopped = true;
         _display.Dispose();
         _logStore.Changed -= OnLogStoreChanged;
         _filterState.PropertyChanged -= ForwardStatePropertyChanged;
@@ -311,6 +316,7 @@ public sealed class LogViewerViewModel : ObservableObject, IDisposable
         _exportState.ExportFormatChanged -= OnExportFormatChanged;
         _tailState.PropertyChanged -= ForwardStatePropertyChanged;
         _tailState.AutoScrollChanged -= OnAutoScrollChanged;
+        DisplayStopped?.Invoke();
     }
 
     private void OnFilterChanged(object? sender, EventArgs e)

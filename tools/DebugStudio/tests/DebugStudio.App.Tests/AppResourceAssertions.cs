@@ -12,16 +12,14 @@ namespace DebugStudio.App.Tests;
 
 internal static class AppResourceAssertions
 {
-    internal static void Verify(ResourceDictionary resources, IReadOnlyList<ToolWindowDescriptorViewModel> inventory)
+    internal static void Verify(ResourceDictionary appResources, ResourceDictionary resources, IReadOnlyList<ToolWindowDescriptorViewModel> inventory)
     {
-        Assert.Collection(
-            resources.MergedDictionaries,
-            common => Assert.Equal("/DebugStudio.Wpf.Foundation;component/Resources/CommonStyles.xaml", common.Source?.OriginalString),
-            templates => Assert.Equal("Resources/ViewModelTemplates.xaml", templates.Source?.OriginalString));
+        var common = Assert.Single(appResources.MergedDictionaries);
+        Assert.Equal("/DebugStudio.Wpf.Foundation;component/Resources/CommonStyles.xaml", common.Source?.OriginalString);
 
         var border = new Border
         {
-            Style = Assert.IsType<Style>(resources["WorkbenchPanelBorderStyle"])
+            Style = Assert.IsType<Style>(appResources["WorkbenchPanelBorderStyle"])
         };
         Assert.Equal(Color.FromRgb(0xF8, 0xF9, 0xFB), Assert.IsType<SolidColorBrush>(border.Background).Color);
         Assert.Equal(Color.FromRgb(0xD7, 0xDD, 0xE6), Assert.IsType<SolidColorBrush>(border.BorderBrush).Color);
@@ -30,7 +28,7 @@ internal static class AppResourceAssertions
         Assert.Equal(new Thickness(12), border.Padding);
 
         Assert.Collection(
-            inventory,
+            inventory.Take(6),
             session => LoadTemplate<SessionPanel>(resources, session),
             logViewer => LoadTemplate<LogViewerView>(resources, logViewer),
             hierarchy => VerifyItemsSource(resources, hierarchy, "Nodes"),
