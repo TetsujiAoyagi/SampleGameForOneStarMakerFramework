@@ -65,40 +65,50 @@ public sealed class DebugStudioServerSessionTransportTests
     public async Task Listener_start_that_waited_for_the_release_opens_nothing()
     {
         var (server, uri, releasing, release) = HoldRelease();
-        var disposing = Task.Run(server.Dispose);
-        await releasing.Task.WaitAsync(TestTimeout);
-        Exception? failure = null;
-        var starting = new Thread(() =>
+        try
         {
-            try { server.StartListening(); }
-            catch (Exception ex) { failure = ex; }
-        });
-        starting.Start();
-        Assert.True(SpinWait.SpinUntil(() => starting.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TestTimeout));
-        release.Set();
-        await disposing.WaitAsync(TestTimeout);
-        Assert.True(starting.Join(TestTimeout));
-        Assert.IsType<ObjectDisposedException>(failure);
-        AssertAddressIsFree(uri);
+            var disposing = Task.Run(server.Dispose);
+            await releasing.Task.WaitAsync(TestTimeout);
+            var blocked = new BlockedWaitSignal();
+            Exception? failure = null;
+            var starting = new Thread(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(blocked);
+                try { server.StartListening(); }
+                catch (Exception ex) { failure = ex; }
+            });
+            starting.Start();
+            await blocked.Entered.WaitAsync(TestTimeout);
+            release.Set();
+            await disposing.WaitAsync(TestTimeout);
+            Assert.True(starting.Join(TestTimeout));
+            Assert.IsType<ObjectDisposedException>(failure);
+            AssertAddressIsFree(uri);
+        }
+        finally { release.Set(); server.Stop(); }
     }
 
     [Fact]
     public async Task Connection_accepted_during_the_release_is_closed()
     {
         var (server, uri, releasing, release) = HoldRelease(listen: true);
-        var accepting = server.AcceptWebSocketAsync();
-        var disposing = Task.Run(server.Dispose);
-        await releasing.Task.WaitAsync(TestTimeout);
-        // The handshake needs no lock of the server. Handing the connection over does, and the release holds it.
-        using var peer = new ClientWebSocket();
-        await peer.ConnectAsync(uri, CancellationToken.None).WaitAsync(TestTimeout);
-        release.Set();
-        await disposing.WaitAsync(TestTimeout);
-        await Assert.ThrowsAnyAsync<Exception>(() => accepting.WaitAsync(TestTimeout));
-        Assert.True(accepting.IsFaulted);
-        await Assert.ThrowsAsync<WebSocketException>(() =>
-            peer.ReceiveAsync(new ArraySegment<byte>(new byte[1]), CancellationToken.None).WaitAsync(TestTimeout));
-        AssertAddressIsFree(uri);
+        try
+        {
+            var accepting = server.AcceptWebSocketAsync();
+            var disposing = Task.Run(server.Dispose);
+            await releasing.Task.WaitAsync(TestTimeout);
+            // The handshake needs no lock of the server. Handing the connection over does, and the release holds it.
+            using var peer = new ClientWebSocket();
+            await peer.ConnectAsync(uri, CancellationToken.None).WaitAsync(TestTimeout);
+            release.Set();
+            await disposing.WaitAsync(TestTimeout);
+            await Assert.ThrowsAnyAsync<Exception>(() => accepting.WaitAsync(TestTimeout));
+            Assert.True(accepting.IsFaulted);
+            await Assert.ThrowsAsync<WebSocketException>(() =>
+                peer.ReceiveAsync(new ArraySegment<byte>(new byte[1]), CancellationToken.None).WaitAsync(TestTimeout));
+            AssertAddressIsFree(uri);
+        }
+        finally { release.Set(); server.Stop(); }
     }
 
     private static (DebugStudioWebSocketServer Server, Uri Uri, TaskCompletionSource Releasing, ManualResetEventSlim Release)
@@ -115,9 +125,22 @@ public sealed class DebugStudioServerSessionTransportTests
         DebugStudioWindowHarness.FieldOf(server, "_currentWebSocket").SetValue(server, new ReleaseSocket(() =>
         {
             releasing.TrySetResult();
-            release.Wait(TestTimeout);
+            release.Wait();
         }));
         return (server, uri, releasing, release);
+    }
+
+    /// <summary>The runtime calls Wait when the thread blocks, which includes waiting for a lock.</summary>
+    private sealed class BlockedWaitSignal : SynchronizationContext
+    {
+        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal BlockedWaitSignal() => SetWaitNotificationRequired();
+        internal Task Entered => _entered.Task;
+        public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout)
+        {
+            _entered.TrySetResult();
+            return WaitHelper(waitHandles, waitAll, millisecondsTimeout);
+        }
     }
 
     private static void AssertAddressIsFree(Uri uri)
