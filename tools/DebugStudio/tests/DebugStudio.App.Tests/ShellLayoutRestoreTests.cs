@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 using AvalonDock.Layout;
 using DebugStudio.Wpf.Shell;
@@ -96,8 +97,21 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
             case "empty": content.SetAttributeValue("ContentId", ""); break;
             case "deserialize": content.SetAttributeValue("CanClose", "invalid-boolean"); break;
         }
+        var input = document.ToString();
+        if (defect == "malformed")
+        {
+            // Only the last tag is lost. Everything before it is still the changed layout, so a restore that keeps
+            // the readable part shows it.
+            const string end = "</LayoutRoot>";
+            Assert.EndsWith(end, input, StringComparison.Ordinal);
+            input = input[..^end.Length];
+            Assert.Throws<XmlException>(() => XDocument.Parse(input));
+            Assert.True(XNode.DeepEquals(XDocument.Parse(xml).Root, XDocument.Parse(input + end).Root));
+        }
         await using var reader = new DebugStudioWindowHarness(fixture.Host);
-        var original = WriteInput(reader, defect == "malformed" ? "<LayoutRoot" : document.ToString());
+        var original = WriteInput(reader, input);
+        // The close overwrites layout.xml, so the evidence needs its own copy of the input.
+        SaveSnapshot(reader, $"fallback-input.{defect}.xml", input);
         var attempted = 0;
         await reader.OpenAsync(false, host => host.Inputs(new(), dockingInitializing: docking =>
         {
