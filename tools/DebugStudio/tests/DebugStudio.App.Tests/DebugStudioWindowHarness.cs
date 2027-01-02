@@ -98,7 +98,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     private void ObserveWindow(MainWindow window)
     {
         _window = window;
-        window.Loaded += (_, _) => ViewModel = new HarnessViewModels((MainWindowViewModel)window.DataContext);
+        // Loaded is delivered by the Dispatcher after Show returns, so a test could read the view model before it.
+        window.DataContextChanged += (_, e) => ViewModel = new HarnessViewModels((MainWindowViewModel)e.NewValue);
         window.Closed += (_, _) =>
         {
             WritersEndedBeforeClosed = WritersDrained.Task.IsCompleted;

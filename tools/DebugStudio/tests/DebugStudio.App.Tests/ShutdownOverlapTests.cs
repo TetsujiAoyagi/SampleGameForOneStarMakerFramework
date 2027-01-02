@@ -713,7 +713,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             // Only the view model whose own release failed keeps anything.
             Assert.NotEmpty(window.UnreleasedAtClosed!);
             Assert.All(window.UnreleasedAtClosed!, item => Assert.StartsWith("CommandWindowViewModel", item));
-            Assert.Contains(trace.Lines, line => line.StartsWith("Shell display cleanup failed", StringComparison.Ordinal));
+            Assert.Single(trace.Lines, line => line.StartsWith("Stopping tool window display failed", StringComparison.Ordinal));
             Assert.Contains(trace.Lines, line => line.StartsWith("Window cleanup failed", StringComparison.Ordinal));
             Assert.Equal(new[] { "before-failures", "last-log" }, window.Saved("logs", "message"));
             await AssertEndedAsync(cli, window.CliUri);

@@ -38,16 +38,15 @@
 
     <DataTemplate x:Key="SessionStatus">
         <StackPanel Orientation="Horizontal">
-            <ContentControl>
-                <TextBlock>
-                    <Run Text="Listener: " />
-                    <Run FontWeight="SemiBold" Text="{Binding ConnectionState, Mode=OneWay}" />
-                </TextBlock>
-            </ContentControl>
-            <Separator Margin="8,0" />
-            <ContentControl Content="{Binding SessionIdentityText, Mode=OneWay}" />
-            <Separator Margin="8,0" />
-            <ContentControl Content="{Binding NegotiatedCapabilitiesText, Mode=OneWay}" />
+            <TextBlock>
+                <Run Text="Listener: " />
+                <Run FontWeight="SemiBold" Text="{Binding ConnectionState, Mode=OneWay}" />
+            </TextBlock>
+            <!-- StatusBar styles only its direct Separator items. Here the vertical line has to be asked for. -->
+            <Separator Margin="5,0" Style="{DynamicResource {x:Static StatusBar.SeparatorStyleKey}}" />
+            <TextBlock Text="{Binding SessionIdentityText, Mode=OneWay}" />
+            <Separator Margin="5,0" Style="{DynamicResource {x:Static StatusBar.SeparatorStyleKey}}" />
+            <TextBlock Text="{Binding NegotiatedCapabilitiesText, Mode=OneWay}" />
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

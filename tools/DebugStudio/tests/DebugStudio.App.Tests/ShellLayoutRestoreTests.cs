@@ -176,7 +176,9 @@ public sealed class ShellLayoutRestoreTests(DebugStudioStaFixture fixture)
                     case "document": Assert.Same(Content(window, "logviewer").Parent, extra.Parent); break;
                     case "floating document":
                         Assert.True(Content(window, "logviewer").IsFloating);
-                        Assert.IsType<LayoutDocumentPane>(extra.Parent);
+                        Assert.Same(Assert.Single(window.Docking.Layout.RootPanel.Descendents().OfType<LayoutDocumentPane>()),
+                            extra.Parent);
+                        Assert.True(extra.IsSelected);
                         break;
                     default:
                         Assert.NotSame(Content(window, "telemetry").Parent, extra.Parent);

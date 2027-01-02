@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using AvalonDock.Layout;
 using DebugStudio.App.Core.Composition;
@@ -86,8 +87,15 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
         {
             var extra = Content(window, "additional");
             Assert.NotNull(extra.FindParent<LayoutFloatingWindow>());
-            Assert.Contains(Application.Current.Windows.Cast<Window>().SelectMany(Descendants<LogViewerView>),
+            Assert.Same(extra.FindParent<LayoutFloatingWindow>(), Assert.Single(window.Docking.FloatingWindows).Model);
+            // AvalonDock shows floating content in its own HwndSource inside the floating Window. VisualTreeHelper
+            // stops at that native boundary, so look from the root of every source on this thread.
+            var view = Assert.Single(PresentationSource.CurrentSources.Cast<PresentationSource>()
+                .Where(source => source.RootVisual != null)
+                .SelectMany(source => Descendants<LogViewerView>(source.RootVisual)),
                 view => view.IsLoaded && ReferenceEquals(view.DataContext, extra.Content));
+            Assert.True(view.IsVisible);
+            Assert.DoesNotContain(view, Descendants<LogViewerView>(window));
         });
         await extended.CloseAsync();
         await extended.Closed.WaitAsync(DebugStudioStaHost.Limit);
@@ -220,19 +228,31 @@ public sealed class ToolWindowRegistrationTests(DebugStudioStaFixture fixture)
             uri.Text = harness.UnityUri.ToString().Replace("127.0.0.1", "localhost");
             Assert.Equal(uri.Text, session.ServerUri);
             uri.Text = harness.UnityUri.ToString();
-            Assert.Contains(Descendants<TextBlock>(window), text => text.Text.Contains($"Layout: {(extended ? 7 : 6)} tool windows"));
+            // The bar moved into a template. Its dividers stay visible, and its host adds no keyboard stop.
+            Assert.All(Descendants<Separator>(Descendants<StatusBar>(window).Single()), line => Assert.True(line.ActualWidth > 0));
+            Assert.DoesNotContain(Descendants<ContentControl>(window), host => host.Focusable &&
+                (host.ContentTemplate == vm.HeaderTemplate || host.ContentTemplate == vm.StatusTemplate));
+            Assert.Contains($"Layout: {(extended ? 7 : 6)} tool windows (AvalonDock)", StatusTexts(window));
         });
         using var unity = await harness.AttachAsync(manual: true, "registered-session");
         await harness.PumpAsync();
         await harness.OnWindowAsync(window =>
         {
-            Assert.Contains(Descendants<TextBlock>(window), text => text.Text.Contains("Listener: Attached"));
+            Assert.Contains("Listener: Attached", StatusTexts(window));
             Assert.Equal("Attached", harness.ViewModel.Session.ConnectionState);
             Assert.Contains("registered-session", harness.ViewModel.Session.SessionIdentityText, StringComparison.Ordinal);
+            Assert.Contains(Shown(harness.ViewModel.Session.SessionIdentityText), StatusTexts(window));
+            Assert.Contains(Shown(harness.ViewModel.Session.NegotiatedCapabilitiesText), StatusTexts(window));
             Assert.Contains(Descendants<Button>(window), button => Equals(button.Content, "Stop Listening") &&
                 ReferenceEquals(button.Command, harness.ViewModel.Session.DisconnectCommand));
         });
     }
+
+    // XAML line breaks between Run elements are spaces of their own, so compare the words and not their spacing.
+    private static string Shown(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static string[] StatusTexts(MainWindow window) =>
+        Descendants<TextBlock>(Descendants<StatusBar>(window).Single()).Select(text => Shown(text.Text)).ToArray();
 
     internal static ToolWindowRegistration Observe(ToolWindowRegistration registration, Action released) =>
         registration with

@@ -34,7 +34,9 @@ internal static class ShellLayoutSupplement
             .ThenBy(item => item.Window.Id, StringComparer.Ordinal)
             .ToLookup(item => item.Window.Definition.DefaultGroupKey, item => item.Pane, StringComparer.Ordinal);
 
+        // An empty pane has no choice to keep, and the window added to it must become the selected one.
         var selected = root.Descendents().OfType<ILayoutContentSelector>()
+            .Where(pane => pane is ILayoutContainer { ChildrenCount: > 0 })
             .Select(pane => (Pane: pane, Index: pane.SelectedContentIndex)).ToArray();
         var active = root.ActiveContent;
         var lastFocused = root.LastFocusedDocument;
@@ -85,6 +87,12 @@ internal static class ShellLayoutSupplement
     {
         if (placement == ToolWindowPlacement.Center)
         {
+            // While every document floats, AvalonDock keeps one empty pane as the document area. Use it: with a second
+            // pane beside it, AvalonDock drops the empty one on the next load and the saved layout would change.
+            var vacant = root.RootPanel.Descendents().OfType<LayoutDocumentPane>()
+                .FirstOrDefault(candidate => candidate.ChildrenCount == 0);
+            if (vacant != null) return vacant;
+
             var pane = new LayoutDocumentPane();
             var group = root.RootPanel.Descendents().OfType<LayoutDocumentPaneGroup>().FirstOrDefault();
             if (group != null)

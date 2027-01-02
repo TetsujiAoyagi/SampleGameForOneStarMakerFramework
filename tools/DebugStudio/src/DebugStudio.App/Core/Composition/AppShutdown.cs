@@ -21,7 +21,9 @@ internal sealed class AppShutdown
     internal Action? StopDisplay { get; init; }
     internal Action? Cutoff { get; init; }
     internal Action? WritersDrained { get; init; }
-    internal Task? ProducerCompletion { get; private set; }
+    /// <summary>Null until the CLI and auto-listen begin to stop.</summary>
+    internal Task? ProducerCompletion => _producers?.Completion;
+    private OrderedAsyncDisposable? _producers;
     private Task _delivery = Task.CompletedTask;
     private Task? _completion;
 
@@ -78,8 +80,10 @@ internal sealed class AppShutdown
         try
         {
             var transport = StopTransportAsync();
-            ProducerCompletion = new OrderedAsyncDisposable(Cli!, AutoListen!).DisposeAsync().AsTask();
-            await Task.WhenAll(transport, ProducerCompletion).ConfigureAwait(false);
+            // Publish the owner before it starts. The CLI peer sees its connection end while DisposeAsync is
+            // still running synchronously, so a task published from its return value would come too late.
+            _producers = new OrderedAsyncDisposable(Cli!, AutoListen!);
+            await Task.WhenAll(transport, _producers.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
         catch (Exception ex) { Trace.TraceError($"Stopping DebugStudio communication failed: {ex}"); }
 

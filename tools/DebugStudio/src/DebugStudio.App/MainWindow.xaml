@@ -28,14 +28,14 @@
                                Text="AvalonDock shell with tool window inventory" />
                 </StackPanel>
 
-                <ContentControl Grid.Column="2" Content="{Binding HeaderContent}"
+                <ContentControl Grid.Column="2" Focusable="False" Content="{Binding HeaderContent}"
                                 ContentTemplate="{Binding HeaderTemplate}" />
             </Grid>
         </Border>
 
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
-                <ContentControl Content="{Binding StatusContent}" ContentTemplate="{Binding StatusTemplate}" />
+                <ContentControl Focusable="False" Content="{Binding StatusContent}" ContentTemplate="{Binding StatusTemplate}" />
             </StatusBarItem>
             <Separator />
             <StatusBarItem>

@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase B 実装・Cloud 検査完了。Windows 動作確認待ち。Phase A は revision 4 凍結済み
+- status: Phase B 差し戻し 1 巡目の修正完了（Windows の全 solution 707 件成功）。Windows 動作確認待ち。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
 - implementation head commit: この票を含む commit
@@ -15,8 +15,8 @@
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §3・§4・§6
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
 - Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
-- Workflow task `ds-r4-2`: Cloud Linux の開始は `store-root-unavailable`。対応済み Windows の実行担当が既存 store で開始を確認する。
-- 引継ぎ票: 次は対応済み Windows の動作確認担当。PR #430 の状態ブロックと作業ツリーの clean HEAD を照合し、§0・§5・§6 を読む。固定 base で採取した旧6枠 XML の copy を試験専用 Windows プロファイルへ置く。固定 head の製品 exe で手動待受と `--listen` の各経路を確認し、配置、loopback の接続・切断、保存、最後の Close から30秒以内の終了値0を記録する。Workflow task の開始を既存 store で確認し、試験出力と取得案内を同じ Windows ユーザーで扱う。差が出たら §2・§4 の停止線に従って B へ返す。動作確認後は発見 C と独立レビューへ渡し、§5 の判定 C 用 run と候補版の証拠はその後の担当へ引き継ぐ。
+- Workflow task `ds-r4-2`: 対応済み Windows の既存 store で進行役が開始済み。
+- 引継ぎ票: 次は対応済み Windows の動作確認担当。PR #430 の状態ブロックと作業ツリーの clean HEAD を照合し、§0・§5・§6 を読む。固定 base で採取した旧6枠 XML の copy を試験専用 Windows プロファイルへ置く。固定 head の製品 exe で手動待受と `--listen` の各経路を確認し、配置、loopback の接続・切断、保存、最後の Close から30秒以内の終了値0を記録する。実行は進行役側の実行担当が行い、試験出力と取得案内を同じ Windows ユーザーで扱う。差が出たら §2・§4 の停止線に従って B へ返す。動作確認後は発見 C と独立レビューへ渡し、§5 の判定 C 用 run と候補版の証拠はその後の担当へ引き継ぐ。
 
 ## 1. 目的と入力
 
@@ -224,10 +224,39 @@
 
 ### Windows へ渡す項目
 
-- WPF の製品動作確認、固定 base での旧配置原本と再読込の対照採取、候補版の実表示・配置・寿命の観測、証拠保管は未実施。動作確認は §5 の専用プロファイルで行う。判定 C 用の App.Tests、子 STA の記録と恒久証拠は後続の Windows セッションが取得する。
+- WPF の製品動作確認、判定 C としての候補版の実表示・配置・寿命の観測、証拠保管は未実施。差し戻し 1 巡目の Windows 実行は B の確認で、判定の証拠ではない。固定 base での旧配置原本と再読込の対照採取は進行役側の実行担当が受け持つ。動作確認は §5 の専用プロファイルで行う。判定 C 用の App.Tests、子 STA の記録と恒久証拠は後続の Windows セッションが取得する。
 - 判定 C で固定 base の対照を使う際は、`DEBUGSTUDIO_R4_BASELINE_LAYOUT` に原本 XML、`DEBUGSTUDIO_R4_BASELINE_OBSERVATION` に固定 base で再読込した結果を渡す。対照の採取には試験側の `ShellLayoutObservation.Capture` を固定 base の観測用コードに使える。原本と対照の取得・受け渡しは §5 に従う。環境変数を省略した場合、統合試験は同じ製品 serializer の6枠入力を作って往復を試す。
-- CI の実測成功件数による `MIN_EXPECTED_TESTS` の更新は Windows の6 TRX の全件結果待ち。Cloud では現行の6 TRX・698件の基準を使う。Unity テスト、全回帰ゲートは §5 の対象外。
-- Workflow task `ds-r4-2` の開始は Cloud で `store-root-unavailable` を確認。既存 store での開始確認と証拠の保存は対応済み Windows の担当へ渡す。
+- `MIN_EXPECTED_TESTS` は差し戻し 1 巡目の実測（6 TRX・707件成功）で更新済み。TRX 本数の期待は6のまま。Unity テスト、全回帰ゲートは §5 の対象外。
+- Workflow task `ds-r4-2` は既存 store で開始済み。証拠の保存は対応済み Windows の担当へ渡す。
+
+### 差し戻し 1 巡目
+
+担当は Claude（Anthropic、Opus 5.6）、Windows。引き継いだ commit は `99b358ad534290fbc2f6c3cf85a6b407943ec2b5`。Cloud Linux では WPF を実行できず、[Windows CI](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/actions/runs/53219974244) で App.Tests 340件中10件が失敗したための差し戻し。いずれも凍結条件と責務配置の範囲の B 適応で、Phase A の再開は要らない。
+
+| 失敗（件数） | 原因 | 修正 |
+|---|---|---|
+| `ManualCloseDrainsExactlyTheAcceptedLogAndTelemetry` の log・telemetry、`AutoListenClosePreventsRestartAndDrains` の drain、`ManualCloseStopsWithGuiSendInFlight` の取消しを無視する2件（5） | 観測口の競合。製品の停止順は正しい。`AppShutdown.ProducerCompletion` は停止処理の戻り値から公開していたが、CLI の停止は同期部分で接続を切るため、切断を見た試験が公開前の null を読めた。手元では5件中2件だけ再現した。 | 停止の所有者を開始前に公開し、`OrderedAsyncDisposable` の既存の lock を通して開始済みのタスクを読む。停止の開始と完了の両方を見る assert はそのまま。同じ入口を使う強制 Close と起動失敗の子の検査にも効く。 |
+| `ReleaseFailuresDoNotSkipTheRemainingRelease`（1） | 試験の期待が古い。表示の解放が登録側へ移り、診断の文言が変わっていた。 | 新しい文言で照合し、「1件以上」を「ちょうど1件」にした。 |
+| `ProductionAndAdditionalRegistrationUseTheSameWindowComposition`（1） | 試験の前提の誤り。AvalonDock は浮動枠の中身を別の `HwndSource` に置くので、浮動 Window からの visual tree 探索では届かない。 | 全 `PresentationSource` の根から探し、実 View が1つだけ表示中で、主 Window の中に無いことと、浮動 Window のモデルの一致を見る。 |
+| `SessionBarUsesTheRegisteredSessionAndReflectsTheInventory`（2） | 試験の前提の誤り。XAML の `Run` の間の改行は空白になる（固定 base も同じ表示）。 | 空白をそろえて語を照合。状態表示の Session 識別と capability も実表示で見る。 |
+| `AdditionalWindowRestoresAndRoundTripsWithoutChangingOldPlacement` の floating document（1） | 二つあった。(1) 試験の観測が、旧来の中央 panel を「補完で足した外枠」と取り違えて除いた。(2) 製品が、LogViewer の浮動中に AvalonDock が残す空の document pane の隣へ新しい pane を作った。空の pane は幅0で見えないが次の読込で消え、保存した7枠と再起動後の構造が変わった。 | (1) 除くのを、根の panel が旧い根を包む形だけに絞り、中央の document group は空でも残して比べる。(2) 空の document pane があればそこへ補い、補った枠を選択する。空の pane は既定の中央の領域そのもので他のグループの枠を含まないため、§2 の補完の規則3（グループと種別に沿う docked pane を使い、既存の document group を保つ）の範囲と判断した。 |
+
+同じ原因の周辺で見つけて直した物:
+
+- 製品: 状態表示を Session のテンプレートへ移した際、項目間の縦の区切り線が幅0になって消え、bar と状態表示の入れ物が Tab の停止位置を5つ増やしていた。どちらも固定 base と同じ状態へ戻し、`SessionBar...` の検査に観測を足した。
+- 試験: harness が VM を `Loaded` で取得していた。`Show` の復帰より後に届きうるため、`DataContext` の設定時に取得する。
+
+製品の挙動の変更は、空の中央 pane の再利用、区切り線の表示、Tab の停止位置の3点。停止順、解放、公開 API、assembly、寿命は変えていない。固定 base の観測で使う `ShellLayoutObservation.Capture(root)` の出力（除外 ID なし）も変わらない。
+
+| Windows の検査（SDK 8.0.428、Windows Desktop Runtime 8.0.34、Release） | 結果 |
+|---|---|
+| §5 の起点 filter、修正前 | 終了コード1。110件中7件失敗（競合の3件は手元で再現せず）。 |
+| App.Tests 全件を1 testhost で3回（§5 の判定 C と同じ引数、毎回新しい出力先） | 3回とも終了コード0、340件成功。終了ハングなし。 |
+| `DebugStudio.sln` 全件（CI と同じ引数） | 終了コード0。6 TRX・707件成功（App 340、Cli 178、Export 134、Contracts 39、Server 10、Core 6）。 |
+| `ShellLayoutRestoreTests` に固定 base の原本 XML と再読込の対照を渡した実行 | 終了コード0、16件成功。 |
+| `docs-audit`、`contract-audit`、`generate.sh --check`、`git diff --check` | すべて終了コード0（`docs-audit` は既存警告8、`contract-audit` は警告0）。 |
+
+試験は既定の保存先に書かない。配置・log・telemetry・起動診断の出力先はすべて試験ごとの directory を渡している。製品 exe の起動は行っていない（動作確認の担当が行う）。
 
 ## 7. Phase C
 

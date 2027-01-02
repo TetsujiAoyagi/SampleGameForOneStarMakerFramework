@@ -45,9 +45,10 @@ internal static class ShellLayoutObservation
         for (var parent = element.Parent; parent is LayoutElement current && parent is not LayoutRoot; parent = current.Parent)
         {
             var children = ChildrenKeepingOldContent(parent, excluded).ToArray();
-            // An added outer panel has only one child containing old IDs.
-            if (excluded != null && parent is LayoutPanel && children.Length == 1 &&
-                parent.Children.Count() > children.Length) continue;
+            // Adding an outer panel wraps the whole previous root panel. Only that shape may be left out. An inner
+            // panel that also has one old child (its documents all float, for example) is an old container.
+            if (excluded != null && parent is LayoutPanel { Parent: LayoutRoot } && children is [LayoutPanel] &&
+                parent.Children.Count() > 1) continue;
 
             yield return new
             {
@@ -69,11 +70,13 @@ internal static class ShellLayoutObservation
         _ => [],
     };
 
+    // The document area exists before anything is added to it, so it stays listed (as empty) when the
+    // added window is all it holds. Any other container holding only that window was added with it.
     private static IEnumerable<ILayoutElement> ChildrenKeepingOldContent(ILayoutContainer parent, string? excluded) =>
         parent.Children.Where(child => excluded == null ||
             child is LayoutContent item && item.ContentId != excluded ||
             child is ILayoutContainer group && (Parts(group, excluded).Any() ||
-                !group.Descendents().OfType<LayoutContent>().Any()));
+                group is LayoutDocumentPaneGroup || !group.Descendents().OfType<LayoutContent>().Any()));
 
     private static IEnumerable<string> Parts(ILayoutElement element, string? excluded) =>
         element is LayoutContent item

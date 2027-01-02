@@ -13,6 +13,13 @@ public sealed class OrderedAsyncDisposable : IAsyncDisposable
     private readonly object _gate = new();
     private Task? _disposeTask;
 
+    /// <summary>
+    /// The started release, or null before it. The first disposable runs synchronously inside the gate,
+    /// so whoever already saw its effect (a closed CLI connection, for example) never reads null here.
+    /// Do not read this from a thread that a release may have to re-enter.
+    /// </summary>
+    internal Task? Completion { get { lock (_gate) return _disposeTask; } }
+
     public OrderedAsyncDisposable(params IAsyncDisposable[] disposables)
     {
         _disposables = disposables ?? Array.Empty<IAsyncDisposable>();
