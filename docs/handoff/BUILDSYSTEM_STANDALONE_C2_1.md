@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（revision 2 で凍結済み。次は Phase B）
+- status: `C`（実装と動作確認は完了。次はレビュー: 発見 C と独立レビュー）
 - branch: `claude/buildsystem-standalone-c2`
 - implementation base commit: `2927a88ada5c26f182d0a8eb0eded1eca84d8683`（C1 のマージ。`develop`）
-- implementation head commit: 未固定
+- implementation head commit: `bef6dc06d3be1bb98a8fe776a903b6bf729e837a`
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 2（`936d8c28ed176b26dec888c108ab03e6c34adc8b`。revision 1 は `51be59a6`）。根拠: 主担当の会話で、外部の計画レビュー 2 巡目に指摘が無い事を受けて「念のためコメント確認して問題無ければ凍結しよ」。2 巡目（`936d8c28` を読んだ所見）に凍結を妨げる指摘が無い事を確かめた。15 分以上の実行は §5 の限定 run（実装 1 回・判定 1 回、各上限 40 分）を含む。C2-2 は含まない
 - risk: `high`（全ての Content Directory のロード・解放・停止が通る所を分ける）
 - owner: root（依頼者）
@@ -18,12 +18,13 @@
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。後半は [C2-2](BUILDSYSTEM_STANDALONE_C2_2.md)
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装の担当）。§4 の順に commit を分けて実装し、機械検査、T1、動作確認の後に PR へ push して、レビューへ渡す。
-  - 読む範囲: 本書の §0〜§5（§5.1 は経緯なので、判断の理由が要る時だけ）。C2-2 は §1・§2 の「決めた事」だけで、未凍結なので実装しない。
-  - 作業の場所: 一度 Unity で開いた checkout（AC1 の script と EditMode の test が Library を使う）。
-  - 必要な権限: 実装で Unity の EditMode test を流す。実機は要らない。
+  - 次の Phase・役割: 発見 C（レビューの担当）と独立レビュー（別の担当）。同じ head を、互いの所見を渡さずに読む。未解決の阻害の指摘が無くなったら判定 C。
+  - 読む範囲: 本書の §0〜§6（発見 C）。独立レビューは §0〜§5 と §6（§5.1 を除く）と、base からの完全な差分。C2-2 は読まなくてよい。
+  - 作業の場所: 読むだけならどの checkout でもよい。AC1 の script と EditMode の test は、一度 Unity で開いた checkout で流す。
+  - 必要な権限: 発見 C は無し。判定 C は Unity の EditMode test を流す。実機は要らない。
+  - 判定 C の前に要る承認: 限定 run の費用。実装の担当の分を含む累計が A3 で承認した合計 80 分を超える見込みなので、起動の前に owner の承認を得る（§6 の「時間」）。
   - 停止規則: 差し戻しは上限 3 巡。
-  - 引き渡さないもの: 独立レビューと証拠の監査の担当に、A2 の指摘と実装の担当の所見を渡さない。
+  - 引き渡さないもの: 独立レビューと証拠の監査の担当に、A2 の指摘（§5.1）と実装の担当の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -179,7 +180,39 @@ C2-2 と一緒に、base `2927a88a` の clean な checkout と計画の固定 co
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 実装（§4 の順の 4 commit）:
+  1. `UnitySceneUnload` を `Runtime/AssetBuildContracts/` へ移した（`.meta` ごと、移動だけ）。
+  2. `ContentDirectorySession` は `IContentDirectoryBackend` をやめ、native の口と token を BuildSystem の internal の型（`IContentAssetToken`・`IContentSceneToken`・`IContentInstanceToken`）で持つ。変換 `ContentDirectoryAssetBackend` と install・問い合わせの拡張メソッドを `Runtime/AssetBuildIntegration/` に足した。製品の呼び手の変更は `using` の追加だけ。新しい test は `ContentDirectoryAssetBackendTests`（9 件。§5 の名指しの 7 件と、AC6 の失敗・取消の 2 件）。
+  3. `tools/unit-closure.ps1` を U-B の 5 つまで広げた。
+  4. 文書（27 章 §2.2、13 章、README、上位計画 §2.1・§5.1、`BUILDSYSTEM_STANDALONE_ENTRY.md` の検査の行）。
+- HANDOFF との差（B 適応。契約・責務配置・公開の面は変えていない）:
+  - `IContentInstanceToken` は `IContentAssetToken` を継ぐ。解放の口は asset の token を取るので、継がないと instance を渡す所が実行時の型の検査になり、外れた時に解放が黙って抜ける。
+  - 中核が変換へ渡す状態の組と、key の文字列・分類は、名前つきの tuple で返す。専用の型を足していない。
+  - native の口の `LoadSceneAsync` は `SceneLoadOptions` の代わりに `LoadSceneMode` だけを取る。有効化を遅らせる load は変換の入口で拒むので、native の側の `allowSceneActivation` の設定は消した（常に既定の true）。
+  - `Build.Materialization` の除外は、残す file の一覧ではなく、除く 7 file の一覧で書いた。足した file が黙って検査から漏れないため。集合は上位計画 §5.1 の 8 file と同じ。
+- 機械検査（implementation head）: `contract-audit` エラー 0、`docs-audit` エラー 0、`tools/unit-closure.ps1` は 8 つとも exit 0・エラー 0。中核から AssetManagement の型を参照する一時の file を足すと、U-B の Runtime の 2 つが CS0234 で失敗し、後の 2 つは未コンパイルとして失敗した（file は消した）。
+- T1（描画なしの EditMode、§5 の判定必須の 36 class）:
+
+  | run | 集合 | 結果 | 終わり方 |
+  |---|---|---|---|
+  | 1 | 36 class、529 件 | 失敗 291 件 | 自然終了 |
+  | 2 | 同じ。下の直しの後 | 成功 528・失敗 1。既存の 35 class は全て成功 | XML の完成の後の既知の終了 stall で、見張りが止めた（`stall-note.json` が run の出力に在る） |
+  | 3 | `ContentDirectoryAssetBackendTests` だけ。下の直しの後 | 成功 9・失敗 0。step は `passed`・exit 0 | 自然終了 |
+
+  - run 1 と 2 の失敗の起点は、どちらも新しい test `ObjectKeyAndPrefix_MatchRecordedFormat` の期待値の誤りで、製品の code は変えていない。1 回目は、検証済みの base の path も大文字に畳むと書いていた（base の版から、検証が持つ字のまま使う）。2 回目は、単位の identity の区切りを `.u.` ではなく `~` と書いていた。
+  - run 1 の残りの失敗は、その test が登録を閉じずに抜け、後の登録が `RevisionBusy` になったため（268 件は message に出ている。残る 22 件も run 2 で全て成功した）。新しい test は、途中で落ちても登録を外すように直した。
+- 時間: 実装の担当の EditMode は 3 回の合計で 41.7 分（19.3 + 21.5 + 0.9）。A3 で承認した実装の分（1 回、上限 40 分）を、回数でも時間でも超えた。判定 C の上限 40 分を足すと 81.7 分で、A3 の合計 80 分も超える見込み。起動の前の承認は §0 の引継ぎ票に書いた。
+- 未実行: 全回帰・Player・実機（§5 のとおり流さない）。誤った実装の patch（P1〜P7）は判定 C で流す。
+- implementation head commit: §0 の欄
+- Phase B 担当・ベンダー: Claude（Anthropic）
+
+### 動作確認
+
+- 対象 head: implementation head。
+- 条件: 利用者の操作は無い。§5 の検証経路のとおり、AC1 は `pwsh tools/unit-closure.ps1`、ほかは EditMode の test で、結果は上に在る。実 native を通る 5 class（AC8 の統合 test 4 class と `DirectoryCellReleaseRetryTests`）も run 2 に入っている。
+- 生の観測の保存先・状態: 実装の担当の手元の `TestResults/`（未保存）。判定の証拠には使わない。
+- 期待と違う観測: なし
+- 未実施: 対象なし（目視・実機の条件が無い）
 
 ## 7. Phase C
 
