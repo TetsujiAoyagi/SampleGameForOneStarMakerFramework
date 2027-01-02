@@ -96,7 +96,7 @@
 
 | パス | 理由 |
 |---|---|
-| `Runtime/BuildContent/PlayerContentConfiguration.cs`、`PlayerBakedContentConfiguration.cs` | `Foundation.Config.AppConfig` を読む起動構成 |
+| `Runtime/Bootstrap/ContentDirectory/`（`PlayerContentConfiguration.cs`、`PlayerBakedContentConfiguration.cs` を含む） | `Foundation.Config.AppConfig` を読む起動構成 |
 | `Runtime/Bootstrap/AbstractApplicationInitializer.cs` の Content Directory 起動ポリシー（約 75 行。BOOTSTRAP §1） | 起動順序の中で連携部分を配線する |
 | `Editor/Build/Materialization/SceneResourceContentMaterializer.cs`、`ScenePayloadMappingPolicy.cs` | `SceneSystem.SceneResourceMap` を BuildSystem の入力へ写す |
 | `Editor/Build/Variants/`、`Editor/Build/Addressables/`、`Editor/Build/AssetDescriptions/`（asmdef `OneStarMaker.Editor`） | Addressables 経路の Variant Build と SceneResourceMap の収集。`SceneSystem` と `RemoteCatalogRuntimeBridge` を使う。Content Directory 経路の BuildSystem ではない（AssetManagement の Addressables 側の Editor 道具に近いが、本書では深掘りしていない） |
@@ -242,7 +242,7 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 
 | DLL（この順に、同じ集合から作った物だけを渡す） | source | 反映する friend |
 |---|---|---|
-| Runtime（Editor と Player の両 define） | `Runtime/AssetBuildContracts/` と、`Runtime/BuildContent/` から `ContentDirectorySession`・`UnityContentDirectoryBackend`・`PlayerContentConfiguration`・`PlayerBakedContentConfiguration`・`ContentDirectoryLayers`・`ContentUnitSupply` を除いた物 | `OneStarMaker.Build.Content` 向けだけ（`ContentOverlayPlanner` が internal の `ContentEntryMatch` を使う） |
+| Runtime（Editor と Player の両 define） | `Runtime/AssetBuildContracts/` と、`Runtime/BuildContent/` から `ContentDirectorySession`・`UnityContentDirectoryBackend`・`ContentDirectoryLayers`・`ContentUnitSupply` を除いた物（X6a の判定の時は、C1 で `Runtime/Bootstrap/ContentDirectory/` へ移した `PlayerContentConfiguration`・`PlayerBakedContentConfiguration` も除外に数えた） | `OneStarMaker.Build.Content` 向けだけ（`ContentOverlayPlanner` が internal の `ContentEntryMatch` を使う） |
 | `OneStarMaker.Build.Selection` | `Editor/Build/Selection/` | 既存の AssemblyInfo |
 | `OneStarMaker.Build.Materialization` | `Editor/Build/Materialization/` の AssemblyInfo・AssetDatabaseGateway・AssetDependencySnapshotBuilder・BuildDependencySnapshot・BuildMaterializationAbsence・BuildMaterializationIssue・BuildMaterializationSnapshot・BuildCandidateMaterializer | 同上 |
 | `OneStarMaker.Build.Content` | `Editor/Build/Content/` | 同上 |
