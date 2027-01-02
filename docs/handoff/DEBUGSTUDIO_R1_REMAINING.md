@@ -3,16 +3,24 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 実装固定、Windows 検査・保存未実施、Linux 既存失敗 2 件
+- status: Phase A revision 2 凍結済み。Phase B 完了。発見 C・独立レビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: ed2384c6b7d18efdb965e4c7f5b4b808a7aac759
+- implementation head commit: 8188d227459e2f853ba5cfbc0ff6474ca57a260b
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: Windows の Phase B 担当。引き継ぐ commit、HEAD、PR #439、§0 を照合し、§6 の未実施分を補う。§5 の B 検査には対話可能な STA と loopback が必要。Unity・実機・資格情報は不要。§4 手順 8 に該当するなら A へ戻す。検査と保存の完了前に発見 C・独立レビューへ進めない。
-- 取得案内は Git 外。A 担当→B/C の凍結 snapshot、B→C の result、判定 C→監査の evidence、進行役→C′ の blind bundle は全て未生成。Windows ローカルで `pwsh tools/workflow-task.ps1 start -Task ds-r1-remaining`、凍結 commit `0553d77e0ed7d8f5d571263bf17464167aa3eb4c` の snapshot と B result の stage、取得側での fetch・照合が必要。C′ へ本票全文、他者の所見や結論を渡さない。
+- 次の担当: 発見 C と独立レビュー。別々の新規 session が同じ implementation head を読み、発見 C は構造・契約を、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
+- 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
+
+| 成果物 | 引渡し先 | 状態 |
+|---|---|---|
+| Phase A 凍結 snapshot（revision 2） | B・C の担当 | ローカル固定済み（未昇格）、取得照合は確認済み |
+| Phase B result | C の担当 | ローカル固定済み（未昇格）、取得照合は確認済み |
+| C′ blind bundle（独立レビュー用） | 独立レビューの担当 | ローカル固定済み（未昇格）、取得照合は確認済み |
+| 判定 C の evidence | 証拠の監査の担当 | 未生成 |
 
 ## 1. 目的と対象外
 
@@ -147,12 +155,35 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 
 ## 6. 実装と動作確認
 
-- B 担当は Codex（GPT-6）。§4 の 30 ファイルを Core に移設。App の同一試行内で Hello 完了を適用し、Inspector は通知前に確保した要求文書だけを失敗にする。Welcome は交渉更新後に App の属性反映を同期実行する。接続状態の反映は外部通知より前。具象通信・受理境界・表示・保存・終了の所有は変更なし。
+- B 担当は Codex（GPT-6）、Windows 残務の B 担当は Claude（Opus 5.6）。§4 の 30 ファイルを Core に移設。App の同一試行内で Hello 完了を適用し、Inspector は通知前に確保した要求文書だけを失敗にする。Welcome は交渉更新後に App の属性反映を同期実行する。接続状態の反映は外部通知より前。具象通信・受理境界・表示・保存・終了の所有は変更なし。
 - AppCompositionRoot の 7 Store 各 1 個から reset、router、送信、CLI、各 VM、出力、自動保存まで追跡。Core → Client / Contracts、Client → Contracts を確認。Core から利用する Client 型は §2 の 3 型のみ。旧定義・XAML・Compile Link・friend の追加なし。solution 17、Linux 12 project の所属を確認。README の 6 リンクと説明を更新。
-- 既存 6 クラスと CommandStore 5 件を移設。ソースで本体とテスト属性の維持を照合。LogRoute、SessionRoute、InspectionRoute、SessionTransition に計 20 件、SessionNotificationOrder に 3 件、SharedStore に 1 件を追加。CI は 7 本、755 + 24 = 779 件、直列を維持。Windows 全件の実測・TRX 照合は未実施。
-- Linux、.NET SDK 8.0.428、Release。Core build 成功。Core.Tests 114/114。§5 の Linux slnf は 473/475、skip 0、終了 1。Export.Tests の ElasticArtifactLayoutTests（18 行）と ElasticFilebeatConfigWriterTests（29 行）は Windows 固定の区切りと Linux の Path.Combine が不一致。固定 base から取り出した同じ 2 クラスでも 3 件中同じ 2 件が同じ行で失敗。Export と当該テストは差分なし。失敗を除外せず、§5 の全件成功は未充足。対処に凍結範囲の変更が必要なら A に戻す。
-- Windows 向け solution は Linux で `dotnet build DebugStudio.sln -c Release -m:1 -p:EnableWindowsTargeting=true` 成功。補助確認でビルド済み App.Tests の SessionNotificationOrderTests を Linux から直接呼び出し、3 ケース成功。docs-audit は違反 0、警告 9。contract-audit は path 予算を含め違反 0。git diff --check 成功。
-- 未実施は Windows Store での task 開始・保存・取得照合と §5 の Windows B テスト。起点 filter に加え App.Tests 全体と Core.Tests を対象にし、SharedStoreTests の STA・再接続・CLI・出力・終了と AC7 を確認する。別動作確認は対象なし。Unity・Editor コンパイルは対象外。
+- 既存 6 クラスと CommandStore 5 件を移設。ソースで本体とテスト属性の維持を照合。LogRoute、SessionRoute、InspectionRoute、SessionTransition に計 20 件、SessionNotificationOrder に 3 件、SharedStore に 1 件を追加。CI は 7 本、755 + 24 = 779 件、直列を維持。
+- Linux で失敗していた Export.Tests の 2 件（ElasticArtifactLayoutTests と ElasticFilebeatConfigWriterTests の各 1 件）を、テストだけ直した。Windows の期待 literal、assert の件数と対象は不変で、Windows 以外では渡した root より後ろの区切りだけを `/` に読み替える（新規 HostPathExpectation.cs、Export.Tests 内だけ）。
+
+### 例外承認と決定記録
+
+- A3 後の例外承認（owner、2027-01-02）: Windows の期待と既存の検査内容を維持したまま、OS ごとのパス区切りに対応するテスト修正を今回の作業範囲に含める。製品仕様と受け入れ条件の変更は承認していない。
+- 決定（B 担当、適用 head は `8188d227459e2f853ba5cfbc0ff6474ca57a260b`）: 上の修正は B 適応とし、revision 2 のままとする。凍結済みの AC1 と §5 が求める Linux 全件成功を満たすための修正で、所有者・公開面・依存・製品コード・条件を変えない。
+- 2 件は既存の問題で、今回の退行ではないと判断した。固定 base と移設の commit で Export と Export.Tests の tree が一致し、両 project は Core を参照しない。Cloud の B 担当は固定 base でも同じ 2 件が同じ行で失敗すると確認した。既知の失敗としての受容はせず、修正した。
+
+### B の検査
+
+対象は全て `8188d227459e2f853ba5cfbc0ff6474ca57a260b`、clean、Release。失敗・skip・再実行は 0。
+
+| 環境 | 検査 | 結果 |
+|---|---|---|
+| Windows、SDK 8.0.428、ja-JP | Core 単体 build | 成功、警告 0 |
+| 同上、直列 | solution の起点 filter | 168/168 |
+| 同上、直列 | App.Tests / Core.Tests / Export.Tests の全体 | 290/290、114/114、134/134 |
+| Linux（Ubuntu 24.04）、SDK 8.0.134 | DebugStudio.Linux.slnf | 475/475 |
+
+- App.Tests の TRX で SharedStoreTests 1 件と AC7 の 7 クラス 59 件の Passed を確認した。Linux は件数の記録だけで TRX は取得していない。
+- contract-audit 違反 0（path 予算を含む）。docs-audit 違反 0、警告 9。git diff --check 成功。solution 17、slnf 12 で、差は net8.0-windows の 5 project。
+- 未実施は §5 の判定 C の検査（固定 base と候補の Windows 全件と全名照合、比較用 checkout、判定用の Core 単体と Linux）。
+
+### 動作確認
+
+対象なし（§5 のとおり）。Unity・Editor コンパイルは対象外。
 
 ## 7. 発見 C と判定 C
 
