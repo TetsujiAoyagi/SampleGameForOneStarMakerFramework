@@ -3,23 +3,23 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 完了。発見 C・独立レビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 1 巡目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: 8188d227459e2f853ba5cfbc0ff6474ca57a260b
+- implementation head commit: 6f95b93b385f44ee5a3f0e9c6a5a676e047c5240
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 発見 C と独立レビュー。別々の新規 session が同じ implementation head を読み、発見 C は構造・契約を、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`8188d227459e2f853ba5cfbc0ff6474ca57a260b` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
 | 成果物 | 引渡し先 | 状態 |
 |---|---|---|
 | Phase A 凍結 snapshot（revision 2） | B・C の担当 | ローカル固定済み（未昇格）、取得照合は確認済み |
-| Phase B result | C の担当 | ローカル固定済み（未昇格）、取得照合は確認済み |
-| C′ blind bundle（独立レビュー用） | 独立レビューの担当 | ローカル固定済み（未昇格）、取得照合は確認済み |
+| Phase B result | C の担当 | 修正前の head の分はローカル固定済み（未昇格）、取得照合は確認済み。修正後の分は未生成 |
+| C′ blind bundle（独立レビュー用） | 独立レビューの担当 | 修正前の head の分はローカル固定済み（未昇格）、取得照合は確認済み。修正後の分は未生成 |
 | 判定 C の evidence | 証拠の監査の担当 | 未生成 |
 
 ## 1. 目的と対象外
@@ -180,6 +180,18 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - App.Tests の TRX で SharedStoreTests 1 件と AC7 の 7 クラス 59 件の Passed を確認した。Linux は件数の記録だけで TRX は取得していない。
 - contract-audit 違反 0（path 予算を含む）。docs-audit 違反 0、警告 9。git diff --check 成功。solution 17、slnf 12 で、差は net8.0-windows の 5 project。
 - 未実施は §5 の判定 C の検査（固定 base と候補の Windows 全件と全名照合、比較用 checkout、判定用の Core 単体と Linux）。
+
+### 差し戻し 1 巡目の修正
+
+対象は `6f95b93b385f44ee5a3f0e9c6a5a676e047c5240`（1 commit）。製品コードの変更は注釈 1 行だけで、製品の挙動、公開面、テスト件数は不変。
+
+- SharedStoreTests（AC6）: 階層を 3 ノードにし、GUI で先頭でも末尾でもないノードを選ぶ。CLI の応答の全ノードの ID と順序、読取り後の GUI の選択、Store の選択を別々に照合する。
+- SessionTransitionTests（AC5a）: ServerWelcomeWinsOverLateHello の 4 ケースの中で、空の SessionId と値のある SessionId の両方について、遅い成功・失敗の後の snapshot と通知数の不変を見る。
+- 注釈: SessionService の切断判定の説明を SessionResetPolicy の現状に合わせた。CI の件数の経緯に 755 → 779 の内訳を足した。
+- 決定（B 担当）: 凍結済みの AC5a・AC6 をテストで確かめるための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: Core.Tests 114/114、App.Tests 290/290、失敗・skip・再実行は 0。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。solution の起点 filter は省略した。一致するテストのうち App と Core は全体の実行に含まれ、Cli と Export は変更した file を参照しない。
+- 製品コードに誤りを作業ツリーだけで 1 つずつ入れ、上の 2 クラスが失敗する事を各 1 回確かめて元へ戻した。入れた誤りは、Hello 完了の条件から交渉状態の判定を外す物と、CLI の階層の読取りで先頭ノードを選ぶ物。
+- この head の Linux 実行と、固定 base に SharedStoreTests を適用した実行は未実施。
 
 ### 動作確認
 
