@@ -3,23 +3,19 @@
 ## 0. メタデータ
 
 - type: slice
-- status: 証拠の監査の差し戻し（C' 側 2 巡目）を修正済み。次は修正差分の確認と、判定必須テストの取り直し
+- status: 判定 C は GO、証拠の監査は PASS。Phase D の記録。次の commit で知見を移し、この file を削除する
 - task: `ds-r4-3`
 - branch: `codex/debugstudio-r4-3`
 - implementation base commit: `f5c4c3a9320de724299350800f18f1b50829a68d`（`develop`、PR #430 のマージ）
-- implementation head commit: この票を含む commit
+- implementation head commit: `1f91f7adfecc2ef5e8900af7621adbfe1064b4d7`
 - A3 凍結記録: 2027-01-02（UTC）、依頼者（owner）が承認（「阻害の指摘なし凍結しよ」）。対象は revision 4、commit `f21d20455a8df873a040ae1323bf0f57dac0d038` の内容。[最終の外部計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/437#pullrequestreview-6588733260)と、その後の再確認で未解決の指摘なし
 - risk: high（assembly の参照と WPF の起動・終了境界を変更する）
 - owner: root（依頼者）
 - created: 2027-01-02
 - expires: 2027-03-31 または置換時
 - harvest to: [現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・§6
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 独立レビュー 2 巡分と証拠の監査 1 巡目の blind 入力（判定の生の証拠を含む）をローカル固定済み（未昇格）。取得案内は Git 外
-- 引継ぎ票: 次は、発見 C の担当が修正差分だけを読み、その後に判定 C の担当が判定必須テストを新しい head で取り直す。続けて証拠の監査の担当が、修正差分と取り直した証拠を確かめる。証拠の監査には、この HANDOFF も PR も判定の結論も渡さない。
-  - 入力: `ee3bca07ccac2f01137a0c98275dda2311427638` から implementation head までの差分。取り直しの範囲と再利用の根拠は §7。引き継ぐ commit の SHA は起動指示と PR の状態ブロックで渡す。
-  - 権限: 読み取り、Windows 上での .NET のビルドとテスト。Unity は使わない。
-  - 出口: 修正差分に未解決の阻害が無い事、判定必須テストの全件成功、証拠の監査の PASS。
-  - 停止: 旧版対照の原本と製品入口は採り直さない。製品コードの変更が要ると分かったら進行役へ返す。
+- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 独立レビュー 2 巡分と証拠の監査 2 巡分の blind 入力（判定の生の証拠を含む）をローカル固定済み（未昇格）。所見と判定の記録は別の bundle に分ける。取得案内は Git 外
+- 引継ぎ票: 次の担当は進行役。Phase D の保存・引渡し確認、知見の移動、最終 head の CI の確認、マージ、後始末を行う。実装の差分は上の implementation head で止まり、この後の変更は文書だけ。
   - Workflow task `ds-r4-3` は対応済み Windows で開始済み（version 1）。
 
 ## 1. 目的と対象外
@@ -279,6 +275,12 @@ Release の製品 exe を、`USERPROFILE` を変えた専用プロファイル�
 - 取り直しの範囲（進行役、2027-01-02）: `ee3bca07` より後の変更は `ShellLayoutRestoreTests.cs` の 1 file と文書だけ。[限定 run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) に従い、判定必須テストは 3 回とも新しい head で取り直す。次の物は再利用する。
   - 旧版対照の原本: 固定 base だけから作られ、候補の変更が届かない。
   - Shell 単独のビルド、依存の照合、製品入口: 製品の source・プロジェクト・protocol が `ee3bca07` と同じで、テストの file は製品の出力に入らない。
+- 発見 C 3巡目: 対象 `1f91f7adfecc2ef5e8900af7621adbfe1064b4d7`、同じ担当。修正差分に阻害なし、新しい所見なし。1 巡目に「壊れた XML」の入力の不足を見落としていた事を訂正した。
+- 判定 C 2回目: 対象 `1f91f7adfecc2ef5e8900af7621adbfe1064b4d7`、1 回目と同じ担当。**GO**。上の範囲だけを取り直した。
+  - App.Tests 123 件（「退避」）、同 2 件（「選択」）、Wpf.Shell.Tests 14 件が全件成功。一覧と TRX が一致し、skip 0、終了値 0、終了の停止なし。子 process 5 件も終了値 0。solution の Release ビルドはエラー 0、警告 4。
+  - 故障の入力 8 種を 1 つずつ読み、左右の幅・下部の高さ・中央の Telemetry・Hierarchy の選択が残る事と、故障の種類が名前どおりな事を確かめた。復帰後の観測は 8 種とも既定配置と全文一致。1 回目に AC2 の全体復帰を成立としたのは、入力を見ていなかった誤りと訂正した。
+  - 再利用の根拠: 製品の source と protocol の tree が両 head で同じ。製品の assembly の hash は違うが、差はビルドが書き込む commit の SHA だけで、IL・参照・リソースは同じ。
+  - 見ていない事: 製品入口での Session パネル、Inspector の要求と応答、接続中の Close、起動の失敗、強制終了（どれもテストでは見ている）。画面の美観は計画どおり評価していない。
 - 全回帰ゲート: 流さない
 
 ## 8. Phase C'
@@ -290,7 +292,10 @@ Release の製品 exe を、`USERPROFILE` を変えた専用プロファイル�
   - 阻害 1 件（AC2・I2、必須証拠の欠落）: 故障 XML の 8 種のうち「壊れた XML」だけが、非既定の配置をすべて捨てた `<LayoutRoot` を渡していた。AC2 は、故障用 XML に寸法を含む複数の非既定状態を持たせると決めている。製品の誤りは見つかっていない。採用して B へ戻した。
   - 上の採取の終了値 1 と、読み直した Window の辺の取り方は、原本を採用できると判断した。AC1・AC3・AC4 と、AC2 のほかの項目は充足。
   - 後続入力 1 件: 製品入口の観測 script は、表示の判定を単独ではできない（階層名の字下げ、例外の後も終了値 0）。
+- 証拠の監査 2巡目: 対象 `1f91f7adfecc2ef5e8900af7621adbfe1064b4d7`、担当は Codex（OpenAI）の新しいセッションで、入力は blind のものと前巡の自分の所見だけ。**PASS**。前巡の阻害は解消、再利用の扱いは規則に適合、新しい指摘なし。取得した証拠の hash は 781 件すべて一致。
+- 判定と監査の突き合わせ（進行役）: どちらも同じ head で AC1〜AC4 を充足とし、食い違いなし。基準版の採取の終了値 1 は、判定と監査が別々に原本を採用できると結論した。採取用の一時コードの誤りで、製品の失敗ではない。未解決の阻害なし。凍結条件の変更と残存リスクの受容は要らない。
 
 ## 9. Phase D
 
-未着手。必要な知見を現況案内と全体計画へ移し、既存の保存・引渡しを確認してから HANDOFF を閉じる。
+- 保存・引渡し: 監査の担当が読んだ入力は、保存した bundle から取り出して hash を照合した写し。所見・判定・この file の最終版は、別の bundle に分けて保存する。
+- 移す知見: 構成と動きは現況案内へ反映済み。Windows で検査と製品を動かす時の注意を現況案内へ、段階の完了と後続入力を全体計画 §0・§1・§4・§6 へ移す。索引も直す。
