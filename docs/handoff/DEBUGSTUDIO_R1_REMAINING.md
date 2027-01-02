@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結済み。Phase B 差し戻し 5 回目の修正済み。修正差分のレビュー待ち
+- status: Phase A revision 2 凍結済み。Phase B 差し戻し 6 回目の修正済み。修正差分のレビュー待ち
 - branch: codex/ds-r1-remaining（PR base は develop）
 - implementation base commit: c674de2843af10d12a48307729d149a689494054
-- implementation head commit: c242e6c197fe48e3f654d41493e7523aec59d848
+- implementation head commit: 93bc4400d6f26b2086869d81e65b4d1f8479c84a
 - risk: high（assembly と通信境界）
 - owner: root。期限は DS-R1 完了・置換時または 2027-03-31 の早い方。
 - harvest to: [現況案内](../../tools/DebugStudio/README.md)、[全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §4・6、作業台索引。
 - 凍結承認: owner（依頼者）が外部レビュー完了後に「凍結しよ」と明示し、revision 2 の §1〜5 を承認した。対象は `17b3023b0e9a5475e20e1ba4faee9d0b63d039d9` の計画。設計・受け入れ条件の変更なし。
-- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`ae76f4d3e51c43c168351797b59d57ad2ac9d335` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
+- 次の担当: 修正差分のレビュー（発見 C と独立レビュー）。`c242e6c197fe48e3f654d41493e7523aec59d848` から implementation head までの修正差分だけを読み、独立レビューは blind 入力だけを見る。読むだけで、Unity・実機・資格情報は不要。両方の所見を記録して突き合わせ、未解決の阻害が無くなってから判定 C へ進む。修正は B へ、§4 手順 8 に該当するなら A の新 revision へ戻す。
 - 引き渡さないもの: 独立レビューと証拠の監査に、本票全文、PR、他の担当の所見・結論・疑念候補を渡さない。
 - 取得案内は同一 PC の Git 外の引渡し先にある。task は開始済み（active）。
 
@@ -244,6 +244,21 @@ tools/DebugStudio/src の DebugStudio.App/Core から DebugStudio.Core の同名
 - 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 299/299、失敗・skip は 0。足した検査と変えた検査を続けて 5 回行い、全て 10/10。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。Core.Tests は Core に変更が無いため省略した。
 - 製品コードに誤りを 1 種ずつ入れた 5 種で、上の検査が失敗する事を確かめた。client transport、LogViewerView の切離し、要求ごとの後始末の解除失敗には専用の検査が無い。
 - この head の Linux 実行は未実施。変更した file は Linux の対象 project に含まれない。
+
+### 差し戻し 6 回目の修正
+
+対象は `93bc4400d6f26b2086869d81e65b4d1f8479c84a`（1 commit）。起動に失敗した時の回収と、解放と同時に進む listener の開始で残っていた漏れを閉じた。
+
+- App: 診断出力を internal の AppTrace に統一した。trace の失敗も、メッセージの組立ての失敗も外へ出さない。起動失敗の記録がどう失敗しても回収へ進む。SessionWindowViewModel の解放は両方の失敗を伝える。
+- Wpf.Shell: 強制終了の時、観測の失敗に関係なく終了の完了を待つ。
+- Server: 破棄済みかどうかを lock の中で見る。解放を待っていた StartListening は listener を開かず、解放の後に握手が終わった接続はその場で閉じる。
+- 失敗も競合も無い時の順序、所有者、公開面、依存は不変。Core、Export、Client は変えていない。
+- テスト: 4 件を追加し、CI の最低件数を 792 にした。
+- 決定（B 担当、版 1、この head に適用）: 凍結済みの AC7 を満たすための修正で、条件・所有者・公開面・依存を変えないため、B 適応とし revision 2 のままとする。Server の file は §3 の責務マップに無いが、責務を足さず、既存の lock の範囲を直しただけである。
+- 決定（版 1、この head に適用）: CLI の接続で、同じ WebSocket の Dispose が接続の処理と listener の両方から呼ばれる経路は変えない。2 回目の呼出しは .NET の実装が何もせずに戻り、資源の解放は 1 回だけなので、AC7 の二重解放に当たらない。呼出しを 1 回にするには公開面か所有者の変更が要る。後続スライスの入力とする。
+- 検査（Windows、SDK 8.0.428、Release、直列、clean）: App.Tests 303/303、Server.Tests 10/10、Wpf.Shell.Tests 14/14、失敗・skip は 0。足した検査と関係する検査を続けて 5 回行い、全て 14/14。contract-audit 違反 0、docs-audit 違反 0・警告 9、git diff --check 成功。
+- 製品コードに誤りを入れた 7 種で、上の検査が失敗する事を確かめた。起動失敗の記録は 2 か所が揃って初めて回収が飛ぶので、2 か所を戻した形で確かめた。
+- この head の Linux 実行は未実施。Server は Linux の対象 project なので、判定 C で取り直す。
 
 ### 動作確認
 
