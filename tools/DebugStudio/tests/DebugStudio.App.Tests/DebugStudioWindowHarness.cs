@@ -36,7 +36,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     internal SessionService Session { get; private set; } = null!;
     internal Task Closed => _closed.Task;
     // Window.DataContext belongs to the STA. Tests may hold the view model, and read display state through OnUiAsync.
-    internal MainWindowViewModel ViewModel { get; private set; } = null!;
+    internal HarnessViewModels ViewModel { get; private set; } = null!;
     internal InspectorStore InspectorStore => (InspectorStore)typeof(DebugStudio.App.Features.Inspector.InspectorViewModel)
         .GetField("_inspectorStore", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ViewModel.Inspector)!;
     internal HierarchyStore HierarchyStore => (HierarchyStore)typeof(DebugStudio.App.Features.Hierarchy.HierarchyViewModel)
@@ -69,6 +69,15 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     /// <summary>Lets both releases run to their end and then fail.</summary>
     internal bool FailReleases;
     private bool _releasing;
+    internal int SessionReleases => _sessionRelease.Count;
+    internal int SharedReleases => _lastRelease.Count;
+    internal Task SessionReleaseStarted => _sessionRelease.Started.Task;
+    internal void ReleaseHeldCleanup()
+    {
+        _releasing = true;
+        _sessionRelease?.Pause.Release();
+        _lastRelease?.Pause.Release();
+    }
 
     internal DebugStudioWindowHarness(DebugStudioStaHost sta, string? output = null)
     {
@@ -82,36 +91,48 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     internal async Task OpenAsync(bool autoListen, Func<DebugStudioWindowHarness, AppCompositionRoot.Inputs>? configure = null)
     {
         var configuration = configure?.Invoke(this) ?? Inputs(new() { Listening = () => Listening.TrySetResult() });
-        await _sta.QueueAsync(_ =>
+        var opening = await _sta.QueueAsync(_ => new AppCompositionRoot().OpenAsync(autoListen, configuration));
+        await opening.WaitAsync(DebugStudioStaHost.Limit);
+    }
+
+    private void ObserveWindow(MainWindow window)
+    {
+        _window = window;
+        window.Loaded += (_, _) => ViewModel = new HarnessViewModels((MainWindowViewModel)window.DataContext);
+        window.Closed += (_, _) =>
         {
-            _window = new AppCompositionRoot().CreateMainWindow(autoListen, configuration);
-            ViewModel = (MainWindowViewModel)_window.DataContext;
-            var owned = (IAsyncDisposable)Member(ViewModel, "_ownedLifetime")!;
-            _http = (HttpClient)Member(owned, "_httpClient")!;
-            FieldOf(ViewModel, "_ownedLifetime").SetValue(ViewModel, _lastRelease = new ObservedRelease(this, owned));
-            var service = Member(ViewModel.Session, "_sessionService")!;
-            var transport = (ISessionTransport)Member(service, "_session")!;
-            _sessionRelease = new ObservedRelease(this, transport);
-            FieldOf(service, "_session").SetValue(service, DisposeObserver<ISessionTransport>.Around(transport, _sessionRelease));
-            _window.Closed += (_, _) =>
-            {
-                WritersEndedBeforeClosed = WritersDrained.Task.IsCompleted;
-                try { UnreleasedAtClosed = Unreleased().ToArray(); }
-                catch (Exception ex) { UnreleasedAtClosed = [ex.ToString()]; }
-                _closed.TrySetResult();
-            };
-            _window.Show();
-        });
+            WritersEndedBeforeClosed = WritersDrained.Task.IsCompleted;
+            try { UnreleasedAtClosed = Unreleased().ToArray(); }
+            catch (Exception ex) { UnreleasedAtClosed = [ex.ToString()]; }
+            _closed.TrySetResult();
+        };
     }
 
     internal AppCompositionRoot.Inputs Inputs(DebugStudioServerSessionTransport.Observation observation,
         TimeProvider? clock = null, Action? beforeSave = null, Action<string>? onError = null,
         Action? beforeCli = null, Action? beforeFailure = null, Action? afterPending = null,
-        Action? sendEnded = null)
+        Action? sendEnded = null,
+        Func<IReadOnlyList<ToolWindowRegistration>, IReadOnlyList<ToolWindowRegistration>>? registrations = null,
+        Action<MainWindow>? windowConstructed = null,
+        Action? resetSubscribed = null, Func<MainWindow, Task>? beforeShow = null,
+        Action? showReturned = null, Action<AvalonDock.DockingManager>? dockingInitializing = null, Action<DebugStudio.Export.Writers.RollingLogFileWriter>? logWriterCreated = null)
     {
         return new AppCompositionRoot.Inputs
         {
             UnityUri = UnityUri, ControlUri = CliUri,
+            StartupErrorPath = Path.Combine(DirectoryPath, "startup-error.log"),
+            ConfigureRegistrations = registrations,
+            ResetSubscribed = resetSubscribed,
+            BeforeShow = beforeShow,
+            DockingInitializing = dockingInitializing,
+            ShowReturned = showReturned,
+            WindowConstructed = window => { ObserveWindow(window); windowConstructed?.Invoke(window); },
+            ObserveSessionLifetime = service => _sessionRelease = new ObservedRelease(this, service),
+            ObserveSharedLifetime = (http, lifetime) =>
+            {
+                _http = http;
+                return _lastRelease = new ObservedRelease(this, lifetime);
+            },
             LayoutPath = Path.Combine(DirectoryPath, "layout.xml"),
             LogDirectory = Path.Combine(DirectoryPath, "logs"),
             TelemetryDirectory = Path.Combine(DirectoryPath, "telemetry"),
@@ -134,7 +155,11 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
             PersistenceError = onError, BeforeCliAdmission = beforeCli, BeforeDispatchFailure = beforeFailure,
             AfterTrackingPending = afterPending,
             RequestSendEnded = sendEnded,
-            LogWriterCreated = writer => writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("log"); },
+            LogWriterCreated = writer =>
+            {
+                writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("log"); };
+                logWriterCreated?.Invoke(writer);
+            },
             TelemetryWriterCreated = writer => writer.Flushed = () => { OnFlushed(); OnSaved?.Invoke("telemetry"); },
         };
     }
@@ -238,9 +263,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     /// </summary>
     internal async Task CommunicationStoppedAsync(bool transportHeld = false)
     {
-        var producers = Member(Member(_window!, "_shutdown")!, "_producers")!;
-        Task? producersStop;
-        lock (Member(producers, "_gate")!) producersStop = (Task?)Member(producers, "_disposeTask");
+        var producersStop = _window!.Shutdown.ProducerCompletion;
         var transportStop = (Task?)_connectionAtCutoff!.GetType()
             .GetProperty("Stop", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(_connectionAtCutoff);
         Assert.NotNull(producersStop);
@@ -296,11 +319,8 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         if (!(bool)Member(Transport, "_disposed")!) yield return "transport";
         if (Member(Transport, "_current") != null) yield return "transport connection";
         if (!((Task)Member(Session, "_connecting")!).IsCompleted) yield return "connection attempt";
-        foreach (var producer in (IEnumerable<IAsyncDisposable>)Member(Member(Member(_window!, "_shutdown")!, "_producers")!, "_disposables")!)
-        {
-            if (producer is DebugStudioCliControlService && !((Task)Member(producer, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
-            if (producer is AutoListenService && !((Task)Member(producer, "_loop")!).IsCompleted) yield return "auto-listen loop";
-        }
+        if (_window!.Shutdown.Cli is { } cli && !((Task)Member(cli, "_acceptLoopTask")!).IsCompleted) yield return "CLI loop";
+        if (_window.Shutdown.AutoListen is { } auto && !((Task)Member(auto, "_loop")!).IsCompleted) yield return "auto-listen loop";
         if (((DispatcherTimer)Member(ViewModel.Commands, "_timeoutTimer")!).IsEnabled) yield return "CommandWindowViewModel timer";
 
         var sources = new List<object>
@@ -334,9 +354,11 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         internal readonly TaskCompletionSource Started = Signal();
         internal readonly TaskCompletionSource Ended = Signal();
         internal readonly TestPause Pause = new();
+        internal int Count;
 
         public async ValueTask DisposeAsync()
         {
+            Interlocked.Increment(ref Count);
             Started.TrySetResult();
             if (window.HoldReleases && !window._releasing) await Pause.HoldAsync();
             await inner.DisposeAsync();
@@ -346,7 +368,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
     }
 
     internal Task CloseAsync() => _sta.QueueAsync(_ => _window!.Close());
-    internal Task OnUiAsync(Action<MainWindowViewModel> action) => _sta.QueueAsync(_ => action(ViewModel));
+    internal Task OnUiAsync(Action<HarnessViewModels> action) => _sta.QueueAsync(_ => action(ViewModel));
     internal Task OnWindowAsync(Action<MainWindow> action) => _sta.QueueAsync(_ => action(_window!));
     internal Task ShutdownApplicationAsync() => _sta.QueueAsync(app => app.Shutdown());
     internal Task PumpAsync() => _sta.QueueAsync(_ => DebugStudioStaFixture.PumpDisplay());
@@ -356,7 +378,7 @@ internal sealed class DebugStudioWindowHarness : IAsyncDisposable
         _releasing = true;
         _sessionRelease?.Pause.Release();
         _lastRelease?.Pause.Release();
-        if (_window == null || EnteredClosed.Task.IsCompleted) return;
+        if (_window == null || EnteredClosed.Task.IsCompleted || Closed.IsCompleted) return;
         await CloseAsync();
         await Closed.WaitAsync(DebugStudioStaHost.Limit);
     }

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.WebSockets;
-using System.Reflection;
 using DebugStudio.Contracts.Protocol;
 
 namespace DebugStudio.App.Tests;
@@ -96,24 +95,4 @@ internal sealed class ObservedSendSocket(WebSocket inner,
         await beforeSend(type, cancellationToken);
         if (!forwardFirst) await inner.SendAsync(buffer, messageType, endOfMessage, cancellationToken);
     }
-}
-
-/// <summary>Forwards every call to the real object, except DisposeAsync, which goes to the given release.</summary>
-public class DisposeObserver<T> : DispatchProxy where T : class, IAsyncDisposable
-{
-    private T _inner = null!;
-    private IAsyncDisposable _release = null!;
-
-    internal static T Around(T inner, IAsyncDisposable release)
-    {
-        var proxy = Create<T, DisposeObserver<T>>();
-        var observer = (DisposeObserver<T>)(object)proxy;
-        observer._inner = inner;
-        observer._release = release;
-        return proxy;
-    }
-
-    protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
-        method!.Name == nameof(IAsyncDisposable.DisposeAsync) ? _release.DisposeAsync()
-            : method.Invoke(_inner, BindingFlags.DoNotWrapExceptions, null, arguments, null);
 }

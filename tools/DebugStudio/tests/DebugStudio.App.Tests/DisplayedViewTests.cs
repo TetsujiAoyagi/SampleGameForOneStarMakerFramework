@@ -221,8 +221,73 @@ public sealed class DisplayedViewTests(DebugStudioStaFixture fixture)
         });
     }
 
+    [Fact]
+    public async Task ReplacedLogViewCannotApplyQueuedScroll()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        await window.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
+            registrations: all => [.. all, ToolWindowRegistrationTests.Additional(all, order: 1)]));
+        using var unity = await window.AttachAsync(manual: true);
+        await SendLogsAsync(window, unity, 100);
+        await window.PumpAsync();
+        await ShowAsync<ListBox>(window, "logviewer", vm => vm.LogViewer.VisibleLogs);
+        DispatcherOperation? posted = null;
+        await window.OnWindowAsync(shown =>
+        {
+            var log = window.ViewModel.LogViewer;
+            var view = Descendants<LogViewerView>(shown).Single(item => ReferenceEquals(item.DataContext, log));
+            log.IsAutoScrollEnabled = false;
+            log.IsAutoScrollEnabled = true;
+            posted = Assert.IsType<DispatcherOperation>(Member(view, "_scroll"));
+            view.DataContext = ToolWindowRegistrationTests.Content(shown, "additional").Content;
+            Assert.Equal(DispatcherOperationStatus.Aborted, posted.Status);
+        });
+        await window.PumpAsync();
+        Assert.Equal(DispatcherOperationStatus.Aborted, posted!.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LogViewResumesFollowingOnReloadWithoutAnotherMessage(bool selected)
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host);
+        await window.OpenAsync(false, host => host.Inputs(new() { Listening = () => host.Listening.TrySetResult() },
+            registrations: all => [.. all, ToolWindowRegistrationTests.Additional(all, order: 1)]));
+        using var unity = await window.AttachAsync(manual: true);
+        await SendLogsAsync(window, unity, 100);
+        await window.PumpAsync();
+        await ShowAsync<ListBox>(window, "logviewer", vm => vm.LogViewer.VisibleLogs);
+        var unloaded = Signal();
+        await window.OnWindowAsync(shown =>
+        {
+            var view = Descendants<LogViewerView>(shown)
+                .Single(item => ReferenceEquals(item.DataContext, window.ViewModel.LogViewer));
+            view.Unloaded += (_, _) => unloaded.TrySetResult();
+            ToolWindowRegistrationTests.Content(shown, "additional").IsActive = true;
+        });
+        await unloaded.Task.WaitAsync(Limit);
+        await SendLogsAsync(window, unity, 100);
+        await window.PumpAsync();
+        await window.OnUiAsync(vm =>
+        {
+            Assert.True(vm.LogViewer.IsAutoScrollEnabled);
+            Assert.Equal(200, vm.LogViewer.VisibleLogs.Count);
+            vm.LogViewer.SelectedLog = selected ? vm.LogViewer.VisibleLogs[20] : null;
+        });
+
+        var list = await ShowAsync<ListBox>(window, "logviewer", vm => vm.LogViewer.VisibleLogs);
+        await window.OnUiAsync(vm =>
+        {
+            var item = vm.LogViewer.VisibleLogs[selected ? 20 : 199];
+            var row = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(item));
+            var bounds = row.TransformToAncestor(list).TransformBounds(new Rect(row.RenderSize));
+            Assert.InRange(bounds.Bottom, 1, list.ActualHeight);
+        });
+    }
+
     private static async Task<T> ShowAsync<T>(DebugStudioWindowHarness window, string panel,
-        Func<DebugStudio.App.Features.Shell.MainWindowViewModel, object> items) where T : ItemsControl
+        Func<HarnessViewModels, object> items) where T : ItemsControl
     {
         T? list = null;
         await window.OnWindowAsync(shown =>

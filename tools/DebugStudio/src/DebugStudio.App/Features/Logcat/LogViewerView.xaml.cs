@@ -1,84 +1,76 @@
 #nullable enable
 
+using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using DebugStudio.Wpf.Foundation.Mvvm;
 
 namespace DebugStudio.App.Features.LogViewer;
 
-/// <summary>
-/// LogViewer を MainWindow から切り離し、独立した作業面として扱うための view。
-/// 自動追従スクロールだけは WPF の visual 操作なので code-behind へ閉じ込める。
-/// </summary>
 public partial class LogViewerView : UserControl
 {
     private LogViewerViewModel? _viewModel;
-    private bool _scrollQueued;
+    private DispatcherOperation? _scroll;
 
     public LogViewerView()
     {
         InitializeComponent();
-        DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => Connect();
+        Unloaded += (_, _) => Disconnect();
+        DataContextChanged += (_, _) => Connect();
     }
 
-    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private void Connect()
     {
-        if (_viewModel != null)
-        {
-            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-            _viewModel.VisibleLogs.CollectionChanged -= OnVisibleLogsChanged;
-        }
+        var next = IsLoaded ? DataContext as LogViewerViewModel : null;
+        if (next?.IsDisplayStopped == true) next = null;
+        if (ReferenceEquals(next, _viewModel)) return;
 
-        _viewModel = e.NewValue as LogViewerViewModel;
-        if (_viewModel == null)
-        {
-            return;
-        }
-
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.VisibleLogs.CollectionChanged += OnVisibleLogsChanged;
+        Disconnect();
+        if (next == null) return;
+        _viewModel = next;
+        next.DisplayStopped += Disconnect;
+        next.PropertyChanged += OnViewModelPropertyChanged;
+        next.VisibleLogs.CollectionChanged += OnVisibleLogsChanged;
         ScrollToLatestIfNeeded();
     }
 
-    private void OnVisibleLogsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void Disconnect()
     {
-        ScrollToLatestIfNeeded();
+        // An operation posted for a different DataContext or visual attachment must not
+        // select or scroll a row when the same template is later loaded again.
+        _scroll?.Abort();
+        _scroll = null;
+        if (_viewModel is not { } previous) return;
+        _viewModel = null;
+        previous.DisplayStopped -= Disconnect;
+        previous.PropertyChanged -= OnViewModelPropertyChanged;
+        previous.VisibleLogs.CollectionChanged -= OnVisibleLogsChanged;
     }
+
+    private void OnVisibleLogsChanged(object? sender, NotifyCollectionChangedEventArgs e) => ScrollToLatestIfNeeded();
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(LogViewerViewModel.IsAutoScrollEnabled) or nameof(LogViewerViewModel.SelectedLog))
-        {
             ScrollToLatestIfNeeded();
-        }
     }
 
     private void ScrollToLatestIfNeeded()
     {
-        // 一覧の作り直しは行ごとに通知する。1 行ごとに積むと、同じ優先度の他の枠の表示が
-        // その全部の後ろに並ぶので、待ちは 1 つにまとめ、対象は実行する時に選ぶ。
-        if (_scrollQueued || !CanScrollToLatest())
-        {
-            return;
-        }
-
-        _scrollQueued = true;
-        Dispatcher.BeginInvoke(ScrollToLatest, DispatcherPriority.Background);
+        // Collection rebuilds notify row by row. Queue one scroll for the completed display.
+        if (_scroll == null && CanScrollToLatest())
+            _scroll = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(ScrollToLatest));
     }
 
     private bool CanScrollToLatest() =>
-        _viewModel is { IsAutoScrollEnabled: true } viewModel && viewModel.VisibleLogs.Count > 0;
+        _viewModel is { IsAutoScrollEnabled: true, IsDisplayStopped: false } vm && vm.VisibleLogs.Count > 0;
 
     private void ScrollToLatest()
     {
-        _scrollQueued = false;
-        if (!CanScrollToLatest())
-        {
-            return;
-        }
+        _scroll = null;
+        if (!CanScrollToLatest()) return;
 
         var logs = _viewModel!.VisibleLogs;
         var selected = _viewModel.SelectedLog;

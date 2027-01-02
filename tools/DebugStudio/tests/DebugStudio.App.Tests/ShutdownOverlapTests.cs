@@ -20,6 +20,33 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
 {
     private static readonly TimeSpan Limit = DebugStudioStaHost.Limit;
 
+    [Fact]
+    public async Task RepeatedCloseReleasesEveryRegistrationOnce()
+    {
+        await using var window = new DebugStudioWindowHarness(fixture.Host) { HoldReleases = true };
+        var released = new ConcurrentDictionary<string, int>();
+        var cutoff = 0;
+        window.OnCutoff = () => cutoff++;
+        await window.OpenAsync(false, host => host.Inputs(new(), registrations: all =>
+            all.Append(ToolWindowRegistrationTests.Additional(all)).Select(registration =>
+                ToolWindowRegistrationTests.Observe(registration,
+                    () => released.AddOrUpdate(registration.Definition.Id, 1, (_, count) => count + 1))).ToArray()));
+        await window.CloseAsync();
+        await window.CloseAsync();
+        await window.SessionReleaseStarted.WaitAsync(Limit);
+        Assert.Equal(7, released.Count);
+        Assert.All(released.Values, count => Assert.Equal(1, count));
+        Assert.False(window.Closed.IsCompleted);
+        window.ReleaseHeldCleanup();
+        await window.Closed.WaitAsync(Limit);
+        Assert.Equal(1, cutoff);
+        Assert.Equal(1, window.LayoutSaves);
+        Assert.Equal(1, window.WriterCompletions);
+        Assert.Equal(1, window.SessionReleases);
+        Assert.Equal(1, window.SharedReleases);
+        window.AssertReleasedBeforeClosed();
+    }
+
     [Theory]
     [InlineData("log")]
     [InlineData("telemetry")]
@@ -352,7 +379,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         await window.OnUiAsync(vm => Assert.Equal(shown, Display(vm)));
         Assert.Equal(1, releases);
 
-        static string[] Display(MainWindowViewModel vm) =>
+        static string[] Display(HarnessViewModels vm) =>
         [
             vm.Inspector.TargetTitle, vm.Inspector.Summary, vm.Inspector.StatusMessage,
             vm.Commands.LatestResult, vm.Commands.DispatchStatus, vm.Commands.TransportSummary, vm.Commands.LastRequestId,
@@ -579,7 +606,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
         Assert.Equal(new[] { "layout-failure-telemetry" }, window.Saved("telemetry", "name"));
     }
 
-    private static void PostToEveryDisplay(MainWindowViewModel vm, ConcurrentQueue<string> drawn)
+    private static void PostToEveryDisplay(HarnessViewModels vm, ConcurrentQueue<string> drawn)
     {
         foreach (var (name, owner) in new (string, object)[]
                  {
@@ -590,7 +617,7 @@ public sealed partial class ShutdownOverlapTests(DebugStudioStaFixture fixture)
             if (field.GetValue(owner) is UiNotificationSubscription display) display.Post(_ => drawn.Enqueue($"{name}.{field.Name}"));
     }
 
-    private static void ObserveDisplay(MainWindowViewModel vm, ConcurrentQueue<string> changed)
+    private static void ObserveDisplay(HarnessViewModels vm, ConcurrentQueue<string> changed)
     {
         Observe("Session", vm.Session, vm.Session.RecentActivity);
         Observe("LogViewer", vm.LogViewer, vm.LogViewer.VisibleLogs);

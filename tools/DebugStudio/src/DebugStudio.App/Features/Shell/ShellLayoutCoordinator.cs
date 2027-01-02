@@ -1,7 +1,11 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using AvalonDock;
+using AvalonDock.Layout;
 
 namespace DebugStudio.App.Features.Shell;
 
@@ -42,23 +46,58 @@ public sealed class ShellLayoutCoordinator
     /// </summary>
     public void RestoreLayout()
     {
-        var layoutXml = _persistenceService.LoadLayoutXml();
-        if (string.IsNullOrWhiteSpace(layoutXml))
+        var xml = _persistenceService.LoadLayoutXml();
+        if (!string.IsNullOrWhiteSpace(xml))
         {
-            ApplyDefaultLayout();
-            return;
+            try
+            {
+                var candidate = RestoreCandidate(xml);
+                if (candidate != null)
+                {
+                    _dockingManager.Layout = candidate;
+                    return;
+                }
+            }
+            catch (Exception ex) { Trace.TraceError($"Applying saved layout failed: {ex}"); }
         }
 
-        if (!_serializerService.TryValidateLayoutXml(layoutXml, _shellLayout, out _))
-        {
-            ApplyDefaultLayout();
-            return;
-        }
+        ApplyDefaultLayout();
+    }
 
-        if (!_serializerService.TryDeserializeLayout(_dockingManager, _shellLayout, layoutXml))
+    private LayoutRoot? RestoreCandidate(string xml)
+    {
+        if (!ShellLayoutRestorePolicy.TryReadIds(xml, _shellLayout, out var savedIds, out _)) return null;
+
+        var staging = new DockingManager();
+        var empty = new LayoutRoot();
+        try
         {
-            ApplyDefaultLayout();
+            if (!_serializerService.TryDeserializeLayout(staging, _shellLayout, xml)) return null;
+            var candidate = staging.Layout;
+            RequireInventory(candidate, savedIds);
+            ShellLayoutSupplement.AddMissing(candidate, _shellLayout, savedIds);
+            RequireInventory(candidate, _shellLayout.Inventory.Select(window => window.Id));
+            return candidate;
         }
+        finally
+        {
+            // Release the staging manager's subscriptions before the product manager takes the candidate.
+            staging.Layout = empty;
+        }
+    }
+
+    private void RequireInventory(LayoutRoot root, IEnumerable<string> expectedIds)
+    {
+        var remaining = expectedIds.ToHashSet(StringComparer.Ordinal);
+        foreach (var content in root.Descendents().OfType<LayoutContent>())
+        {
+            if (!remaining.Remove(content.ContentId) ||
+                !_shellLayout.TryGetWindow(content.ContentId, out var window) ||
+                !ReferenceEquals(window!.ContentViewModel, content.Content))
+                throw new InvalidOperationException($"Restored content does not match the inventory: {content.ContentId}");
+        }
+        if (remaining.Count > 0)
+            throw new InvalidOperationException($"Restored content is missing: {string.Join(", ", remaining)}");
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Collections.Generic;
+using DebugStudio.Wpf.Foundation.Docking;
 using System.Net.Http;
 using System.Windows;
 using DebugStudio.Server;
@@ -22,67 +24,83 @@ namespace DebugStudio.App.Core.Composition;
 
 public sealed class AppCompositionRoot
 {
-    /// <summary>
-    /// MainWindow が必要とする shell persistence service 群をまとめて構築する。
-    /// UI control を持たない純 service だけをここで組み立て、DockingManager との接続は view 側へ残す。
-    /// </summary>
-    public MainWindow CreateMainWindow(bool autoListen = false) => CreateMainWindow(autoListen, new Inputs());
-
-    internal MainWindow CreateMainWindow(bool autoListen, Inputs inputs)
+    internal async Task<MainWindow?> OpenAsync(bool autoListen, Inputs inputs,
+        Action<AppStartup>? starting = null, Action<Exception>? startupFailed = null)
     {
-        var composition = CreateShellComposition(autoListen, inputs);
-        var viewModel = composition.ViewModel;
-        var layout = new ShellLayoutPersistenceService(inputs.LayoutPath ??
-            ShellLayoutPersistenceService.CreateDefaultLayoutFilePath());
-        var log = TryCreateLogPersistenceService(composition.MessageRouter, inputs.LogDirectory, inputs.PersistenceError,
-            inputs.LogWriterCreated);
-        var telemetry = TryCreateTelemetryPersistenceService(composition.MessageRouter,
-            composition.TelemetrySessionAttributesStore, inputs.TelemetryDirectory, inputs.PersistenceError,
-            inputs.TelemetryWriterCreated);
-
-        DebugStudioCliControlService? cli = new(composition.SessionService, composition.CommandService,
-            options: inputs.ControlUri == null ? null : new DebugStudioCliControlOptions { ControlUri = inputs.ControlUri },
-            readService: composition.CliReadService) { BeforeRequestAdmission = inputs.BeforeCliAdmission };
+        var displays = new ToolWindowComposition();
+        var shutdown = new AppShutdown
+        {
+            StopDisplay = displays.StopDisplay,
+            Cutoff = inputs.Cutoff,
+            WritersDrained = inputs.WritersDrained,
+        };
+        var startup = new AppStartup(shutdown);
         try
         {
-            // The CLI must be able to receive requests before --listen starts accepting Unity.
-            cli.StartAsync().GetAwaiter().GetResult();
+            starting?.Invoke(startup);
+            var composition = CreateShellComposition(autoListen, inputs, shutdown, displays);
+            var layout = new ShellLayoutPersistenceService(inputs.LayoutPath ??
+                ShellLayoutPersistenceService.CreateDefaultLayoutFilePath());
+            shutdown.Log = TryCreateLogPersistenceService(composition.MessageRouter, inputs.LogDirectory,
+                inputs.PersistenceError, inputs.LogWriterCreated);
+            shutdown.Telemetry = TryCreateTelemetryPersistenceService(composition.MessageRouter,
+                composition.TelemetrySessionAttributesStore, inputs.TelemetryDirectory, inputs.PersistenceError,
+                inputs.TelemetryWriterCreated);
+
+            var window = new MainWindow(startup, shutdown, inputs.BeforeSaveLayout, inputs.ClosedEntering);
+            startup.Attach(window);
+            inputs.WindowConstructed?.Invoke(window);
+            window.Initialize(composition.ViewModel, displays.Dictionaries, layout, inputs.DockingInitializing);
+            inputs.Composed?.Invoke(composition.SessionService);
+
+            if (startup.CancellationRequested)
+            {
+                await startup.RecoverAndCloseAsync();
+                return null;
+            }
+
+            // Restore the complete Window before opening either server, and admit CLI requests first.
+            var cli = new DebugStudioCliControlService(composition.SessionService, composition.CommandService,
+                options: inputs.ControlUri == null ? null : new DebugStudioCliControlOptions { ControlUri = inputs.ControlUri },
+                readService: composition.CliReadService) { BeforeRequestAdmission = inputs.BeforeCliAdmission };
+            shutdown.Cli = cli;
+            try { cli.StartAsync().GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                Trace.TraceError($"CLI control plane failed to start: {ex}");
+                RecoverUnowned(cli);
+                shutdown.Cli = null;
+            }
+
+            composition.AutoListenService?.Start(inputs.UnityUri == null ? new DebugSocketClientOptions()
+                : new DebugSocketClientOptions { ServerUri = inputs.UnityUri });
+            if (inputs.BeforeShow != null) await inputs.BeforeShow(window);
+            if (!startup.CancellationRequested)
+            {
+                window.Show();
+                inputs.ShowReturned?.Invoke();
+            }
+            if (!startup.CancellationRequested)
+            {
+                window.CompleteStartup();
+                startup.Transfer();
+                return window;
+            }
         }
         catch (Exception ex)
         {
-            Trace.TraceError($"CLI control plane failed to start: {ex}");
-            cli.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            cli = null;
+            try { startupFailed?.Invoke(ex); }
+            catch (Exception error) { Trace.TraceError($"Reporting DebugStudio startup failure failed: {error}"); }
+            await startup.RecoverAndCloseAsync();
+            throw;
         }
 
-        var shutdown = new AppShutdown(composition.SessionService, composition.AutoListenService, cli, log, telemetry,
-            viewModel, inputs.Cutoff, inputs.WritersDrained);
-        var window = new MainWindow(viewModel, layout, new ShellLayoutSerializerService(), shutdown,
-            inputs.BeforeSaveLayout, inputs.ClosedEntering);
-        if (inputs.UnityUri != null) viewModel.Session.ServerUri = inputs.UnityUri.ToString();
-        composition.AutoListenService?.Start(inputs.UnityUri == null ? new DebugSocketClientOptions()
-            : new DebugSocketClientOptions { ServerUri = inputs.UnityUri });
-        inputs.Composed?.Invoke(composition.SessionService);
-        return window;
+        await startup.RecoverAndCloseAsync();
+        return null;
     }
 
-    /// <summary>
-    /// アプリ起動時の object graph を 1 箇所で組み立てる。
-    ///
-    /// <para>
-    /// ここでは「どの store/service/viewmodel がどれに依存するか」を明示し、
-    /// MainWindow 自体は純粋な view として保つ。
-    /// </para>
-    /// <para>
-    /// 将来 DI container を導入する場合も、このメソッドが現在の手組み composition の正本になる。
-    /// </para>
-    /// </summary>
-    public MainWindowViewModel CreateMainWindowViewModel()
-    {
-        return CreateShellComposition().ViewModel;
-    }
-
-    private AppShellComposition CreateShellComposition(bool autoListen = false, Inputs? inputs = null)
+    private static AppShellComposition CreateShellComposition(bool autoListen, Inputs inputs, AppShutdown shutdown,
+        ToolWindowComposition displays)
     {
         // WPF の UI スレッド dispatcher は viewmodel 側の ObservableCollection 更新で必要になる。
         // 先に取得しておくことで、下流の VM が Application.Current を直接参照しなくて済む。
@@ -119,6 +137,9 @@ public sealed class AppCompositionRoot
             telemetrySessionAttributesStore);
         var elasticHttpClient = new HttpClient();
         var elasticHttpClientLifetime = new HttpClientAsyncDisposable(elasticHttpClient);
+        shutdown.SharedLifetime = elasticHttpClientLifetime;
+        if (inputs.ObserveSharedLifetime != null)
+            shutdown.SharedLifetime = inputs.ObserveSharedLifetime(elasticHttpClient, elasticHttpClientLifetime);
         var elasticTelemetryPushService = new ElasticTelemetryPushService(
             telemetryStore,
             telemetrySessionAttributesStore,
@@ -137,7 +158,8 @@ public sealed class AppCompositionRoot
         // rf2 以降は SessionService に全部を詰めず、reset / routing / capability hello を分離している。
         // 現在の WPF shell は Unity へ outbound 接続せず、server transport で着信待受を開始する。
         var session = new DebugStudioServerSessionTransport(null, autoListen,
-            options => new DebugStudioWebSocketServer(options), inputs?.Clock, inputs?.Transport);
+            options => new DebugStudioWebSocketServer(options), inputs.Clock, inputs.Transport);
+        shutdown.SessionLifetime = session;
         var resetPolicy = new SessionResetPolicy(
             logStore,
             hierarchyStore,
@@ -164,80 +186,97 @@ public sealed class AppCompositionRoot
             messageRouter,
             capabilityCoordinator);
 
-        // feature 別の VM は shared core を受け取りながら、UI 境界の責務だけを持つよう組み立てる。
+        shutdown.Session = sessionService;
+        shutdown.SessionLifetime = sessionService;
+        if (inputs.ObserveSessionLifetime != null)
+            shutdown.SessionLifetime = inputs.ObserveSessionLifetime(sessionService);
+        var autoListenService = autoListen ? new AutoListenService(sessionService) : null;
+        shutdown.AutoListen = autoListenService;
+
         var inspectorQueryService = new InspectorQueryService(sessionService, capabilityStateStore, inspectorStore)
         {
-            SendEnded = inputs?.RequestSendEnded,
+            SendEnded = inputs.RequestSendEnded,
         };
-        var logViewer = new LogViewerViewModel(dispatcher, logStore, logQueryService, logExportService);
-        var hierarchyViewModel = new HierarchyViewModel(
-            dispatcher,
-            hierarchyStore,
-            capabilityStateStore,
-            inspectorQueryService,
-            hierarchyExportService,
-            new HierarchyExportPathPolicy());
-        var inspectorViewModel = new InspectorViewModel(
-            dispatcher,
-            inspectorStore,
-            capabilityStateStore,
-            inspectorExportService,
-            new InspectorExportPathPolicy());
-        var autoListenService = autoListen ? new AutoListenService(sessionService) : null;
         var cliReadService = new CliReadService(sessionService, hierarchyStore, capabilityStateStore);
-        var sessionViewModel = new SessionWindowViewModel(dispatcher, sessionService, capabilityStateStore, autoListenService);
-        var telemetryViewModel = new TelemetryWindowViewModel(
-            dispatcher,
-            telemetryStore,
-            capabilityStateStore,
-            telemetryExportService,
-            new TelemetryExportPathPolicy(),
-            elasticTelemetryPushService,
-            new WpfElasticPushConfirmation());
         var commandService = new CommandService(new TransportCommandSender(sessionService, capabilityStateStore, commandStore)
         {
-            BeforeDispatchFailure = inputs?.BeforeDispatchFailure,
-            AfterTrackingPending = inputs?.AfterTrackingPending,
-            SendEnded = inputs?.RequestSendEnded,
+            BeforeDispatchFailure = inputs.BeforeDispatchFailure,
+            AfterTrackingPending = inputs.AfterTrackingPending,
+            SendEnded = inputs.RequestSendEnded,
         });
-        var commandViewModel = new CommandWindowViewModel(dispatcher, commandStore, capabilityStateStore, commandService);
 
-        sessionService.DisplayResetting += logViewer.ResetDisplay;
-        sessionService.DisplayResetting += telemetryViewModel.ResetDisplay;
-        sessionService.DisplayResetting += commandViewModel.ResetDisplay;
-        sessionService.DisplayResetting += hierarchyViewModel.ResetDisplay;
-        sessionService.DisplayResetting += inspectorViewModel.ResetDisplay;
+        IReadOnlyList<ToolWindowRegistration> registrations = new ToolWindowRegistration[]
+        {
+            ToolWindowRegistration.For(
+                new ToolWindowDefinition("session", "Session",
+                    "接続状態 / capability / recent activity をまとめる session tool window。",
+                    ToolWindowPlacement.Left, ToolWindowDockKind.Anchorable, "left-stack", defaultOrder: 0), "Session",
+                () => new SessionWindowViewModel(dispatcher, sessionService, capabilityStateStore, autoListenService),
+                vm => vm.StopDisplay()),
+            ToolWindowRegistration.For(
+                new ToolWindowDefinition("logviewer", "LogViewer",
+                    "受信ログを検索・tail・detail 調査する中央の作業面。",
+                    ToolWindowPlacement.Center, ToolWindowDockKind.Document, "center-documents", defaultOrder: 0), "Logcat",
+                () => new LogViewerViewModel(dispatcher, logStore, logQueryService, logExportService),
+                vm => vm.Dispose(), vm => vm.ResetDisplay()),
+            ToolWindowRegistration.For(
+                new ToolWindowDefinition("hierarchy", "Hierarchy",
+                    "Unity hierarchy snapshot を扱う navigation rail。",
+                    ToolWindowPlacement.Left, ToolWindowDockKind.Anchorable, "left-stack", defaultOrder: 1), "Hierarchy",
+                () => new HierarchyViewModel(dispatcher, hierarchyStore, capabilityStateStore,
+                    inspectorQueryService, hierarchyExportService, new HierarchyExportPathPolicy()),
+                vm => vm.Dispose(), vm => vm.ResetDisplay()),
+            ToolWindowRegistration.For(
+                new ToolWindowDefinition("inspector", "Inspector",
+                    "選択 node の detail を読む inspector rail。",
+                    ToolWindowPlacement.Right, ToolWindowDockKind.Anchorable, "right-stack", defaultOrder: 0), "Inspector",
+                () => new InspectorViewModel(dispatcher, inspectorStore, capabilityStateStore,
+                    inspectorExportService, new InspectorExportPathPolicy()),
+                vm => vm.Dispose(), vm => vm.ResetDisplay()),
+            ToolWindowRegistration.For(
+                new ToolWindowDefinition("telemetry", "Telemetry",
+                    "telemetry / service status の現在地を表示する support window。",
+                    ToolWindowPlacement.Bottom, ToolWindowDockKind.Anchorable, "bottom-stack", defaultOrder: 0), "Telemetry",
+                () => new TelemetryWindowViewModel(dispatcher, telemetryStore, capabilityStateStore,
+                    telemetryExportService, new TelemetryExportPathPolicy(), elasticTelemetryPushService,
+                    new WpfElasticPushConfirmation()),
+                vm => vm.Dispose(), vm => vm.ResetDisplay()),
+            ToolWindowRegistration.For(
+                new ToolWindowDefinition("commands", "Commands",
+                    "command dispatch foundation と result history を育てる support window。",
+                    ToolWindowPlacement.Bottom, ToolWindowDockKind.Anchorable, "bottom-stack", defaultOrder: 1), "Commands",
+                () => new CommandWindowViewModel(dispatcher, commandStore, capabilityStateStore, commandService),
+                vm => vm.Dispose(), vm => vm.ResetDisplay()),
+        };
 
-        // 最後に shell composition へ集約し、Window 側はこの完成済み VM を受け取るだけにする。
+        var shell = displays.Create(inputs.ConfigureRegistrations?.Invoke(registrations) ?? registrations,
+            sessionService, inputs.ResetSubscribed);
+        shell.TryGetWindow("session", out var sessionWindow);
+        var sessionViewModel = (SessionWindowViewModel)sessionWindow!.ContentViewModel;
+        if (inputs.UnityUri != null) sessionViewModel.ServerUri = inputs.UnityUri.ToString();
+
+        var sessionTemplates = displays.Dictionaries.Single(dictionary => dictionary.Contains("SessionHeader"));
         return new AppShellComposition(
-            new MainWindowViewModel(
-                sessionViewModel,
-                telemetryViewModel,
-                commandViewModel,
-                logViewer,
-                hierarchyViewModel,
-                inspectorViewModel,
-                elasticHttpClientLifetime),
-            sessionService,
-            commandService,
-            messageRouter,
-            telemetrySessionAttributesStore,
-            autoListenService,
-            cliReadService);
+            new MainWindowViewModel(shell, sessionViewModel, (DataTemplate)sessionTemplates["SessionHeader"],
+                sessionViewModel, (DataTemplate)sessionTemplates["SessionStatus"]),
+            sessionService, commandService, messageRouter, telemetrySessionAttributesStore,
+            autoListenService, cliReadService);
     }
 
     private static LogPersistenceService? TryCreateLogPersistenceService(SessionMessageRouter messageRouter,
         string? directory, Action<string>? onError, Action<RollingLogFileWriter>? created)
     {
+        RollingLogFileWriter? writer = null;
         try
         {
             directory ??= new LogPersistencePathPolicy().Directory;
-            var writer = new RollingLogFileWriter(directory, onError: error => ReportPersistenceError(error, onError));
+            writer = new RollingLogFileWriter(directory, onError: error => ReportPersistenceError(error, onError));
             created?.Invoke(writer);
             return new LogPersistenceService(messageRouter, writer);
         }
         catch (Exception ex)
         {
+            RecoverUnowned(writer);
             // persistence 初期化失敗で shell 起動自体を止めない。
             ReportPersistenceError($"Log persistence failed to initialize: {ex}", onError);
             return null;
@@ -249,15 +288,17 @@ public sealed class AppCompositionRoot
         TelemetrySessionAttributesStore sessionAttributesStore, string? directory, Action<string>? onError,
         Action<RollingTelemetryFileWriter>? created)
     {
+        RollingTelemetryFileWriter? writer = null;
         try
         {
             directory ??= new TelemetryPersistencePathPolicy().Directory;
-            var writer = new RollingTelemetryFileWriter(directory, onError: error => ReportPersistenceError(error, onError));
+            writer = new RollingTelemetryFileWriter(directory, onError: error => ReportPersistenceError(error, onError));
             created?.Invoke(writer);
             return new TelemetryPersistenceService(messageRouter, writer, sessionAttributesStore);
         }
         catch (Exception ex)
         {
+            RecoverUnowned(writer);
             // 観測追加が DebugStudio 起動を阻害してはいけないため、telemetry 永続化だけ degrade する。
             ReportPersistenceError($"Telemetry persistence failed to initialize: {ex}", onError);
             return null;
@@ -267,11 +308,28 @@ public sealed class AppCompositionRoot
     private static void ReportPersistenceError(string error, Action<string>? observe)
     {
         Trace.TraceError(error);
-        observe?.Invoke(error);
+        try { observe?.Invoke(error); }
+        catch (Exception ex) { Trace.TraceError($"Reporting persistence error failed: {ex}"); }
+    }
+
+    private static void RecoverUnowned(IAsyncDisposable? value)
+    {
+        if (value == null) return;
+        try { value.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        catch (Exception ex) { Trace.TraceError($"Recovering a failed acquisition failed: {ex}"); }
     }
 
     internal sealed class Inputs
     {
+        internal Func<IReadOnlyList<ToolWindowRegistration>, IReadOnlyList<ToolWindowRegistration>>? ConfigureRegistrations { get; init; }
+        internal Action? ResetSubscribed { get; init; }
+        internal Action<AvalonDock.DockingManager>? DockingInitializing { get; init; }
+        internal Action<MainWindow>? WindowConstructed { get; init; }
+        internal Func<MainWindow, Task>? BeforeShow { get; init; }
+        internal Action? ShowReturned { get; init; }
+        internal string? StartupErrorPath { get; init; }
+        internal Func<HttpClient, IAsyncDisposable, IAsyncDisposable>? ObserveSharedLifetime { get; init; }
+        internal Func<SessionService, IAsyncDisposable>? ObserveSessionLifetime { get; init; }
         internal Uri? UnityUri { get; init; }
         internal Uri? ControlUri { get; init; }
         internal string? LayoutPath { get; init; }

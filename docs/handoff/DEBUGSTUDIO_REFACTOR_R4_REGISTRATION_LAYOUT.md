@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: Phase A 完了、revision 4、凍結済み
+- status: Phase B 実装・Cloud 検査完了。Windows 動作確認待ち。Phase A は revision 4 凍結済み
 - branch: `codex/ds-r4-2`
 - implementation base commit: `45a62876dfd1a331e9ad8769354d178cf77616c7`（develop、PR #426 の merge）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 2027-01-01（UTC）、依頼者（owner）が第3巡のコメント対応後の凍結を指示（「そしたら凍結しよ」）。対象は revision 4。第3巡の非阻害1件を反映し、§5 の Windows 基準版疎通が通過した版を凍結した。Phase B は依頼者の指定で Cloud Linux。
 - risk: high（起動中の所有権、復元、STA と非同期終了の接点を変更）
 - owner: 依頼者
@@ -14,9 +14,9 @@
 - expires: 2027-03-31 または置換 revision
 - harvest to: [DebugStudio の現況案内](../../tools/DebugStudio/README.md) と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §3・§4・§6
 - Phase A の固定入力: この tracked HANDOFF を含む凍結コミットと上記の implementation base。凍結コミットの SHA は PR #430 の状態ブロックから取得する。追加の Git 外入力なし。Windows 基準版の疎通記録は §5。
-- Phase B result、判定 evidence、C' blind bundle: 未生成。Windows の証拠取得・受け渡しは対応済み Windows の各担当が行う。
+- Phase B result: この tracked HANDOFF の §6 と固定した実装差分。判定 evidence と C' blind bundle は未生成。対応済み Windows の各担当が §5 の採取・保管・引渡しを行う。
 - Workflow task `ds-r4-2`: Cloud Linux の開始は `store-root-unavailable`。対応済み Windows の実行担当が既存 store で開始を確認する。
-- 引継ぎ票: 次は Phase B（Cloud Linux）。PR #430 の状態ブロックと凍結コミットを照合し、§0〜§5 の範囲を実装して Cloud で実行可能な検査を行う。§6 に結果を記録し、固定した実装 head を PR に push して Windows の動作確認担当へ引き渡す。Windows WPF・証拠保管は §5 の対応済み環境を使う。計画外の設計判断が必要なら §2・§4 に従って Phase A へ戻す。
+- 引継ぎ票: 次は対応済み Windows の動作確認担当。PR #430 の状態ブロックと作業ツリーの clean HEAD を照合し、§0・§5・§6 を読む。固定 base で採取した旧6枠 XML の copy を試験専用 Windows プロファイルへ置く。固定 head の製品 exe で手動待受と `--listen` の各経路を確認し、配置、loopback の接続・切断、保存、最後の Close から30秒以内の終了値0を記録する。Workflow task の開始を既存 store で確認し、試験出力と取得案内を同じ Windows ユーザーで扱う。差が出たら §2・§4 の停止線に従って B へ返す。動作確認後は発見 C と独立レビューへ渡し、§5 の判定 C 用 run と候補版の証拠はその後の担当へ引き継ぐ。
 
 ## 1. 目的と入力
 
@@ -197,7 +197,37 @@
 
 ## 6. Phase B 実装と動作確認
 
-未着手。
+### 実装結果
+
+担当は Codex（OpenAI GPT-6）、Cloud Linux。PR #430 の Draft と base `develop`、revision 4 の A3 凍結記録、Phase B の引継ぎ票を clean HEAD `5d75912fdfc89cae284e13d3dc9fc5c9304c9d5e` と照合した。
+
+- App の一つの一覧に6枠の定義・factory・機能辞書・reset/表示停止を集約。Window ごとに機能辞書を結合し、Session の bar・状態表示・パネルを同じ VM に結んだ。試験の追加枠も共通起動入口が扱う。
+- 旧6 ID を必須とする互換判定、未接続 manager での再接続と不足分の補完、候補の移譲、既定への全面復帰を実装。既定の構成も同じ inventory を使う。
+- 起動側の所有を最初の `Show` 成否まで維持し、Close 再入と `OnExit` を同じ回収へ合流させた。平常 Close は受付停止、配置保存の試行、表示停止、配送・writer の完了、Session と共有資源の解放の順。起動例外の診断と writer 初期化の局所回復を実装。LogViewer はアンロード・DataContext の付け替え・表示停止で保留 scroll を破棄し、再表示時に追尾を再判定する。
+- §5 の名指しケースを追加し、強制終了と起動失敗の試験では既存の子 testhost 起動・監視を共用した。固定引数の `ShellCompositionTests` は整理した。旧 `ShellLayoutDefinitions_*` と `MainWindow_*` の構成・順序・配置・実テンプレートの観測は `ProductionAndAdditionalRegistrationUseTheSameWindowComposition` へ移した。固定6枠の `ShellLayout_*` は `ShellInventoryPreservesOrderAndLooksUpOrdinalIds` と製品構成の検査で置換。枠別 null 引数の検査は一覧構築時の null 要素拒否と不正登録の先行拒否に対応する。旧 server transport の構成観測は製品構成の検査に移し、解放は起動失敗・反復 Close の検査で観測する。
+
+### Cloud Linux の検査
+
+.NET SDK 8.0.419、PowerShell 7.4.13。
+
+| §5 の検査 | 結果 |
+|---|---|
+| `pwsh tools/docs-audit.ps1` | 0。エラー0、既存警告8。 |
+| `pwsh tools/contract-audit.ps1` | 0。エラー・警告0。初回は Cloud checkout に `origin/develop` がなく検査1が不成立。取得して同じコマンドを再実行した。 |
+| `bash tools/protocol-codegen/generate.sh --check` | 0。生成物56ファイル一致。 |
+| `git diff --check` | 0。 |
+| `dotnet build tools/DebugStudio/DebugStudio.sln -c Release -p:EnableWindowsTargeting=true` | 0。全ソリューションをクロスターゲットビルド。既存 analyzer 警告あり。 |
+| `dotnet test tools/DebugStudio/DebugStudio.Linux.slnf -c Release` | 1。365件成功、Export の既知2件が失敗。固定 base `45a62876dfd1a331e9ad8769354d178cf77616c7` も同じコマンドで365件成功・同じ2件失敗。 |
+
+- `ElasticArtifactLayoutTests.Filebeat用artifactの既定パスを安定生成する` は `ElasticArtifactLayoutTests.cs:18` の `Assert.Equal`。Windows パスを期待し、Linux では区切りが `/`。
+- `ElasticFilebeatConfigWriterTests.SampleConfigはL0永続化のflatNDJSONを監視する` は `ElasticFilebeatConfigWriterTests.cs:29` の `Assert.Contains`。Windows の AppData パスを含む文字列の期待に対し、生成結果の Linux 区切りが異なる。両件とも test 名・メッセージ・位置が固定 base と一致した。
+
+### Windows へ渡す項目
+
+- WPF の製品動作確認、固定 base での旧配置原本と再読込の対照採取、候補版の実表示・配置・寿命の観測、証拠保管は未実施。動作確認は §5 の専用プロファイルで行う。判定 C 用の App.Tests、子 STA の記録と恒久証拠は後続の Windows セッションが取得する。
+- 判定 C で固定 base の対照を使う際は、`DEBUGSTUDIO_R4_BASELINE_LAYOUT` に原本 XML、`DEBUGSTUDIO_R4_BASELINE_OBSERVATION` に固定 base で再読込した結果を渡す。対照の採取には試験側の `ShellLayoutObservation.Capture` を固定 base の観測用コードに使える。原本と対照の取得・受け渡しは §5 に従う。環境変数を省略した場合、統合試験は同じ製品 serializer の6枠入力を作って往復を試す。
+- CI の実測成功件数による `MIN_EXPECTED_TESTS` の更新は Windows の6 TRX の全件結果待ち。Cloud では現行の6 TRX・698件の基準を使う。Unity テスト、全回帰ゲートは §5 の対象外。
+- Workflow task `ds-r4-2` の開始は Cloud で `store-root-unavailable` を確認。既存 store での開始確認と証拠の保存は対応済み Windows の担当へ渡す。
 
 ## 7. Phase C
 

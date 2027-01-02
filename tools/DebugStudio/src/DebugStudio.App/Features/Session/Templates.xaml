@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:session="clr-namespace:DebugStudio.App.Features.Session">
+
+    <DataTemplate DataType="{x:Type session:SessionWindowViewModel}">
+        <session:SessionPanel />
+    </DataTemplate>
+
+    <DataTemplate x:Key="SessionHeader">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock VerticalAlignment="Center"
+                       Margin="0,0,8,0"
+                       FontWeight="SemiBold"
+                       Text="Listen URI" />
+            <TextBox Grid.Column="1"
+                     MinWidth="520"
+                     Margin="0,0,8,0"
+                     VerticalAlignment="Center"
+                     Text="{Binding ServerUri, UpdateSourceTrigger=PropertyChanged}" />
+            <Button Grid.Column="2"
+                    Margin="0,0,8,0"
+                    Padding="16,6"
+                    Command="{Binding ConnectCommand}"
+                    Content="Start Listening" />
+            <Button Grid.Column="3"
+                    Padding="16,6"
+                    Command="{Binding DisconnectCommand}"
+                    Content="Stop Listening" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="SessionStatus">
+        <StackPanel Orientation="Horizontal">
+            <ContentControl>
+                <TextBlock>
+                    <Run Text="Listener: " />
+                    <Run FontWeight="SemiBold" Text="{Binding ConnectionState, Mode=OneWay}" />
+                </TextBlock>
+            </ContentControl>
+            <Separator Margin="8,0" />
+            <ContentControl Content="{Binding SessionIdentityText, Mode=OneWay}" />
+            <Separator Margin="8,0" />
+            <ContentControl Content="{Binding NegotiatedCapabilitiesText, Mode=OneWay}" />
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>

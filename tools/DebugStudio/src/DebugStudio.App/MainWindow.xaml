@@ -28,47 +28,15 @@
                                Text="AvalonDock shell with tool window inventory" />
                 </StackPanel>
 
-                <Grid Grid.Column="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock VerticalAlignment="Center"
-                               Margin="0,0,8,0"
-                               FontWeight="SemiBold"
-                               Text="Listen URI" />
-                    <TextBox Grid.Column="1"
-                             MinWidth="520"
-                             Margin="0,0,8,0"
-                             VerticalAlignment="Center"
-                             Text="{Binding Session.ServerUri, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="2"
-                            Margin="0,0,8,0"
-                            Padding="16,6"
-                            Command="{Binding Session.ConnectCommand}"
-                            Content="Start Listening" />
-                    <Button Grid.Column="3"
-                            Padding="16,6"
-                            Command="{Binding Session.DisconnectCommand}"
-                            Content="Stop Listening" />
-                </Grid>
+                <ContentControl Grid.Column="2" Content="{Binding HeaderContent}"
+                                ContentTemplate="{Binding HeaderTemplate}" />
             </Grid>
         </Border>
 
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
-                <TextBlock>
-                    <Run Text="Listener: " />
-                    <Run FontWeight="SemiBold" Text="{Binding Session.ConnectionState, Mode=OneWay}" />
-                </TextBlock>
+                <ContentControl Content="{Binding StatusContent}" ContentTemplate="{Binding StatusTemplate}" />
             </StatusBarItem>
-            <Separator />
-            <StatusBarItem Content="{Binding Session.SessionIdentityText, Mode=OneWay}" />
-            <Separator />
-            <StatusBarItem Content="{Binding Session.NegotiatedCapabilitiesText, Mode=OneWay}" />
             <Separator />
             <StatusBarItem>
                 <TextBlock>

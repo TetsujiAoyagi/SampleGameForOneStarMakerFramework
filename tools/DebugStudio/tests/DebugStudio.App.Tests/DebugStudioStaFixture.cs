@@ -49,17 +49,19 @@ internal sealed class DebugStudioStaHost
     private readonly TaskCompletionSource<App> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _sta;
+    internal (int Run, int Environment) ExitCodes { get; private set; }
+    internal bool Ended => _ended.Task.IsCompleted;
 
-    internal DebugStudioStaHost(bool ownsApplicationLoop)
+    internal DebugStudioStaHost(bool ownsApplicationLoop, Func<App>? create = null)
     {
         _sta = new Thread(() =>
         {
             try
             {
-                var app = new App { SkipAutomaticWindow = true, ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var app = create?.Invoke() ?? new App { SkipAutomaticWindow = true, ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.InitializeComponent();
                 _ready.SetResult(app);
-                if (ownsApplicationLoop) app.Run();
+                if (ownsApplicationLoop) ExitCodes = (app.Run(), Environment.ExitCode);
                 else Dispatcher.Run();
                 _ended.SetResult();
             }
