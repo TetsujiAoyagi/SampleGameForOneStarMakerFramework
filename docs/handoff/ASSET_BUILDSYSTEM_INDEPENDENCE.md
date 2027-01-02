@@ -83,7 +83,7 @@
 | `Editor/Build/Content/`（asmdef `OneStarMaker.Build.Content`） | Unity Content Directory の生成（`BuildContentCoordinator`、`UnityContentDirectoryAdapter`）、成果物の投影・報告、配布 manifest の発行 |
 | `Runtime/BuildContent/` のうち `BuildContentDeclaration.cs`、`BuildContentRoot.cs`、`ContentDeclarationMismatch.cs`、`ContentDirectoryException.cs`、`ContentDirectoryIndex.cs`、`ContentRevisionGate.cs`、`RevisionProcessLease.cs` | 成果物の形式（root・index・宣言）、revision の排他 |
 | `Runtime/BuildContent/Distribution/`（10 ファイル） | 配布・cache・install・検証（`ContentInstaller`、`ContentCacheStore`、`InstalledRevisionVerifier` 等） |
-| `Runtime/BuildContent/` の `ContentDirectorySession.cs`・`UnityContentDirectoryBackend.cs`・`ContentDirectoryLayers.cs`・`ContentUnitSupply.cs`（[C2-1](BUILDSYSTEM_STANDALONE_C2_1.md) で BuildSystem 本体に決めた） | 登録・層・ロード・単位の供給。native の口と token は BuildSystem の internal の型で、AssetManagement の型を使わない |
+| `Runtime/BuildContent/` の `ContentDirectorySession.cs`・`UnityContentDirectoryBackend.cs`・`ContentDirectoryLayers.cs`・`ContentUnitSupply.cs`（C2-1、[PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) で BuildSystem 本体に決めた） | 登録・層・ロード・単位の供給。native の口と token は BuildSystem の internal の型で、AssetManagement の型を使わない |
 
 **連携部分（U-C だけで要る）**
 

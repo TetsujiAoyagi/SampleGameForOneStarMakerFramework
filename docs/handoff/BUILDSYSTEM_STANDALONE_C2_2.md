@@ -6,7 +6,7 @@
 
 - type: `slice`
 - status: `A`（A3 統合案。C2-1 のマージの後に読み直して凍結する）
-- branch: 計画は `claude/buildsystem-standalone-c2`。実装は C2-1 のマージの後に別の branch
+- branch: 計画は [PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) でマージした。実装は C2-1 のマージの後に別の branch
 - implementation base commit: 未固定（C2-1 のマージ）。計画は `2927a88ada5c26f182d0a8eb0eded1eca84d8683` で読んだ
 - implementation head commit: 未固定
 - A3 凍結記録: 未凍結。C2-1 のマージの後に、中核の口の名前を読み直してから凍結する
@@ -16,7 +16,7 @@
 - expires: 2027-02-28、または完了時の harvest
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)（単独の入口の契約）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「検査つきの計画」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（script の形の違いの観測）、[独立化の計画](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の D（残った入力）
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
-- 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。前半は [C2-1](BUILDSYSTEM_STANDALONE_C2_1.md)
+- 上位計画: [BuildSystem 独立化](BUILDSYSTEM_STANDALONE_ENTRY.md) §4 の C2。前半の C2-1 は完了（[PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438)）し、HANDOFF は削除した。本書が C2-1 の節を指す所は [C2-1 の記録（マージ前の版）](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/a51410a63bbe1dcadd582fd9f3b5fab7175e5a18/docs/handoff/BUILDSYSTEM_STANDALONE_C2_1.md) を読む
 - 引継ぎ票:
   - 次の Phase・役割: C2-1 のマージの後、本書を読み直して Phase A3 を終える担当。
   - 読む範囲: 本書の全体と、C2-1 の §2・§3。

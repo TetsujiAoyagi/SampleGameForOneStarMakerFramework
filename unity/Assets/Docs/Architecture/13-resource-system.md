@@ -85,6 +85,7 @@ directory 由来の token が session 利用権を保持する。caller の取�
 発行済み処理が終端してから、不要になった成功結果と依存資源を回収する。明示 close は
 新規受付を止めて処理を drain し、live owner/Prefab instance が残れば `ResourcesInUse`
 として登録を保ち、解放後の再試行を許す。cache entry も解放前は revision の利用中とみなす。
+生きている token の数は session だけが数え、解放済みの token をもう一度解放しても何も起きない（asset・instance・Scene とも）。2 回数を減らすと数が負になり、使用中の物が無いのに以後の明示 close が `ResourcesInUse` のままになる。
 backend は load のたびに entry の `LoadableObjectId` から新しい `Loadable<Object>` を作り、返す token がその個体を持つ（型の不一致で捨てる時は作った個体を解放する）。
 そのため同じ解決済み entry を、Load の handle・resident cache・Instantiate の copy の複数の持ち手が同時に（native の load の途中を含めて）持て、ある持ち手の解放・追い出し・型の不一致の後始末は、他の持ち手の asset とその依存（material・texture）を落とさない。
 session は Object・Scene・Instantiate の native の task を 1 つの観測者だけが 1 回 await し、結果を呼出し側へ渡せたかで持ち主を一度で決める。取消が先に勝った結果は観測者が終端で解放し、その後の drain と close は終わる。
