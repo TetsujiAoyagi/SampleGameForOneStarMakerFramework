@@ -8,7 +8,7 @@
 - status: `動作確認`（完了。次は発見 C と独立レビュー。計画は revision 9。2 本の独立レビューを統合した revision 8 へ、外部の計画レビューの指摘 4 件を反映した。**凍結済み**）
 - branch: `claude/buildsystem-standalone-b2`（B-1 のマージの後の develop から切った。PR の base は develop）。revision 6 までの経緯は [PR #422](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/422) に在る
 - implementation base commit: `8cb7abd15502f0099a0948ecef20af245e288296`（B-1 を含む develop）
-- implementation head commit: `91fad9a47917934e11d3f26e848c8d9a9ae87d91`
+- implementation head commit: `f103fac117135ae40b34d13f48cdd572d34fa851`（外部実装レビューの指摘の修正を含む。§6 の限定 run と動作確認は、修正前の `91fad9a47917934e11d3f26e848c8d9a9ae87d91` の記述である）
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 9（`e94cbf3f938b6e6412606b4e5f6c60e96fd413d1`）。根拠: 主担当の会話で「#432は指摘なし、凍結しよ」。外部の計画レビュー 4 巡目は同じ head を読み、凍結を止める新しい指摘は無かった。凍結の commit には、その時の凍結を止めない指摘 1 件（§5 の `AcceptedReplacement_AttributesRemovalByGuid` が見る値）の明文化を含む。受け入れ条件の意味と合否は変えていない
 - risk: `high`（公開 API、共有する記録の形式）
 - owner: root
@@ -379,7 +379,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 - 観測（6000.6.9f1）:
   - `.meta` を置かずに同じ path へ asset を作り直すと、Unity は消えた asset の GUID を使い続ける。別の asset と数えられるのは、別の GUID の `.meta` と一緒に置いた時である（`ReplacedAsset_IsNotResolved`）。
   - Content Directory の build の前後で、環境の記録は同じだった（`BuildStandaloneSharedBaseTests` の 3 件とも版 1 を publish した）。§5 の未確認 1 件はこれで閉じ、§4 の差し戻しの条件には当たっていない。
-- 実行した検査（描画なしの EditMode）。限定 run は、未公開の commit `8f3388f3ff9fdff6a4cdc94f8ffd92a35ef4d531` で取った。implementation head との差は、実機の case の test（`BuildStandaloneSharedBaseCases.cs`。`[Explicit]` で、限定 run の filter に当たらない）の 2 行だけである。
+- 実行した検査（描画なしの EditMode）。限定 run は、未公開の commit `8f3388f3ff9fdff6a4cdc94f8ffd92a35ef4d531` で取った。`91fad9a47917934e11d3f26e848c8d9a9ae87d91` との差は、実機の case の test（`BuildStandaloneSharedBaseCases.cs`。`[Explicit]` で、限定 run の filter に当たらない）の 2 行だけである。
   - §5 の限定 run 1 回: 475 件、Passed 475、step は passed・exit 0。20 class の全てが 1 件以上。Unity は自然終了。約 11 分。起点 filter の 4 class はこの中に含む（`BuildEnvironmentRecordTests` 51、`ContentOverlayCheckedPlanTests` 24、`ContentOverlayAcceptedDifferenceTests` 9、`BuildStandaloneSharedBaseTests` 3）。
   - `contract-audit` は違反 0。`docs-audit` はエラー 0（既存の警告 8 件）。
   - 途中の run で、`OversizedManifest_DropsEnvironmentBeforeClosure` が 1 回だけ落ちた。出力の移動の再試行のログを test が余計なログと数えていたためで、test の側を直した。製品は変えていない。
@@ -387,9 +387,21 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
 - implementation head commit: §0 の欄を正とする
 - Phase B 担当・モデル・ベンダー: Claude（Anthropic）の Windows の session。本書の A1・A2 とは別の session
 
+### 外部実装レビューの指摘と処置
+
+読まれた head は `9e49f3f0c009120d01bdc6e6b050b0f33552db5d`。2 件とも code で確かめて採用し、implementation head で直した。受け入れ条件と公開の形は変えていない。
+
+| 指摘 | 処置 |
+|---|---|
+| P1（AC4・AC13）: lock file に解決版の無い package が在っても、空の値で記録できる。名前が空白だと、publish の読み直しで例外になる | 名前・`source`・`version` の無い package は、環境が「取れない」とする。git の package は、解決した commit を持つ `hash` も要る。検査つきの計画は理由を返して止まり、Full は警告つきで記録なしの publish になる。`MalformedPackage_IsUnavailableAndPublishesWithoutRecord`、`MalformedPackage_BlocksCheckedPlan` |
+| P2（AC14・I3）: 記録が無くても空の `environment` の欄の分だけ manifest が大きくなり、上限ちょうどの時に閉包の記録を落とす | 記録が無い時は欄ごと省く。その時の manifest は、欄を足す前の形と同じ大きさになる。`ManifestAtLimitWithoutEnvironment_KeepsClosure` |
+
+- 修正の後の検査: publish と環境の記録に関わる 8 class を 1 回（描画なしの EditMode、約 7 分）。200 件、Passed 200、step は passed・exit 0。`BuildEnvironmentRecordTests` は 59（修正で 8 件増）。XML の完成の後に終了 stall になり、見張りが規則どおりに止めた。`contract-audit` は違反 0、`docs-audit` はエラー 0。
+- 限定 run の全部と AC16 の実機は、修正の後に取り直していない。判定 C が implementation head で取る。
+
 ### 動作確認
 
-- 対象 head: implementation head
+- 対象 head: `91fad9a47917934e11d3f26e848c8d9a9ae87d91`（外部実装レビューの修正の前）
 - 条件ごとの実行担当・環境・実行したコマンド: AC16 の 5 case を、実装の担当が Windows の 1 台の PC（6000.6.9f1、import 済みの検証用の checkout 2 つ）で 1 巡した。`pwsh tools/standalone-b-shared-base.ps1 -RunId b2-check-2 -Commit <implementation head> -XCheckout <X> -YCheckout <Y>`。約 11 分。driver は exit 0
 - 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態: 各 case の step は status `passed`・exit 0・total 1。保存先は driver の run の root（作業 checkout の `TestResults/scenario/standalone-b/b2-check-2`、未保存）
 
@@ -402,5 +414,5 @@ path は `unity/Assets/OneStarMaker/Scripts/` からの相対（`Tests/` は `un
   | delete | 認める前: 違いは T の 1 件（`MissingAsset`）、計画なし。認めた後: 上書きの root は A・B、認めた違い 1 件。build 1、preflight に認めた違い 1 件 | `T.png` と `.meta` の削除だけ。差分は patch と同じ。index は空 |
 
 - 終了 stall: provide と edit の Unity が、XML と全ての record の完成の後に終わらなかった。自分の run の Unity と確かめて止め、`stall-note.json` を各 case の証拠に置いた。2 つとも、止めた後に `case-end` は `base=ok`、`test-run` は `terminationConfirmed`・`stepIsCurrent` が真だった。保全の観測は、止めた時点までの物である。他の 3 case は自然終了した
-- 検証経路の期待と違う観測と、B への差し戻し: implementation head では無い。1 巡目（run id `b2-check-1`、上の未公開の commit、約 24 分）では、`no-edit` と `script-only` の test が落ちた。record を書く行が、上書きの要らない計画に `GetReusableResult` を呼んで例外になっていた（test の誤り。計画その物は期待どおりの値だった）。2 行を直し、5 case の全部を取り直した。製品の code は変えていない
+- 検証経路の期待と違う観測と、B への差し戻し: 対象 head では無い。1 巡目（run id `b2-check-1`、上の未公開の commit、約 24 分）では、`no-edit` と `script-only` の test が落ちた。record を書く行が、上書きの要らない計画に `GetReusableResult` を呼んで例外になっていた（test の誤り。計画その物は期待どおりの値だった）。2 行を直し、5 case の全部を取り直した。製品の code は変えていない
 - `未実施` の条件と理由・担当（未実施が無ければ `なし`、検証経路に該当条件が無いスライスだけ `対象なし`）: なし
