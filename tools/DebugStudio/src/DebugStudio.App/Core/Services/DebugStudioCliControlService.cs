@@ -120,7 +120,7 @@ public sealed class DebugStudioCliControlService : IAsyncDisposable
             try
             {
                 context = await server.AcceptWebSocketAsync(cancellationToken, continueOnIdleTimeout: true).ConfigureAwait(false);
-                await HandleControlConnectionAsync(context.WebSocket, cancellationToken).ConfigureAwait(false);
+                await HandleControlConnectionAsync(new AbortOnCancelWebSocket(context.WebSocket), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

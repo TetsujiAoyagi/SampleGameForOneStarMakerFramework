@@ -138,7 +138,8 @@ public sealed class DebugStudioServerSessionTransport : ISessionTransport
             connection.Server.StartListening();
             _observation?.Listening?.Invoke();
             var context = await connection.Server.AcceptWebSocketAsync(accept.Token, _continueOnIdleTimeout).ConfigureAwait(false);
-            var socket = _observation?.WrapSocket?.Invoke(context.WebSocket) ?? context.WebSocket;
+            WebSocket accepted = new AbortOnCancelWebSocket(context.WebSocket);
+            var socket = _observation?.WrapSocket?.Invoke(accepted) ?? accepted;
             lock (Admission.Gate) connection.Socket = socket;
 
             if (_observation?.BeforeReceiveLoop is { } beforeReceive)
