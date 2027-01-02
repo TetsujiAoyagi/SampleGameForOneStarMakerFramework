@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.BuildContent;

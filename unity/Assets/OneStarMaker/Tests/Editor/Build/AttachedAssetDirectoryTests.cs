@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
@@ -14,6 +15,7 @@ using OneStarMaker.Runtime.SceneSystem;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.AddressableAssets;
 
 namespace OneStarMaker.Tests.Editor.Build
@@ -98,7 +100,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 Assert.That(ownerHandle.Value, Is.SameAs(texture));
                 Assert.That(childHandle.Value, Is.SameAs(texture));
                 Assert.That(native.ObjectLoads, Is.EqualTo(1), "同じ entry は 1 回だけ native でロードし、所有者ごとに参照を数える");
-                var litKey = session.GetObjectKey(Owner + ":Lit", "Whitebox");
+                var litKey = new ContentDirectoryAssetBackend(session).GetObjectKey(Owner + ":Lit", "Whitebox");
                 Assert.That(assets.GetOwners(litKey), Is.EquivalentTo(new[] { AssetOwner.Scene(Owner), AssetOwner.Scene(Child) }));
 
                 // 片方の所有者を解放しても、もう片方は有効。
@@ -183,22 +185,22 @@ namespace OneStarMaker.Tests.Editor.Build
             internal FakeNativeDirectory(BuildContentRoot root) => _root = root;
             internal int ObjectLoads;
             internal int ReleaseCount;
-            internal IBackendAsset? ObjectResult;
+            internal IContentAssetToken? ObjectResult;
             public bool Register(string path) => true;
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() { }
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) => throw new NotSupportedException();
-            public UniTask UnloadSceneAsync(IBackendScene scene) => UniTask.CompletedTask;
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode) => throw new NotSupportedException();
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => UniTask.CompletedTask;
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
             {
                 ObjectLoads++;
                 return ObjectResult != null ? UniTask.FromResult(ObjectResult) : throw new NotSupportedException();
             }
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) => ReleaseCount++;
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) => ReleaseCount++;
         }
 
-        private sealed class FakeAsset : IBackendAsset, IContentDirectoryToken
+        private sealed class FakeAsset : IContentAssetToken
         {
             internal FakeAsset(Texture2D asset) => Asset = asset;
             public UnityEngine.Object? Asset { get; }

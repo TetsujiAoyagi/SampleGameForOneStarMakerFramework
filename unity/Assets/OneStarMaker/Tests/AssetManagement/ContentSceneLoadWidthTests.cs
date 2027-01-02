@@ -12,6 +12,7 @@ using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
@@ -21,6 +22,7 @@ using OneStarMaker.Runtime.UISystem;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assets = OneStarMaker.Runtime.AssetManagement.AssetManagement;
 
@@ -175,7 +177,7 @@ namespace OneStarMaker.Tests.AssetManagement
                 await MeasuredSceneLoadGateTests.Ends(b);
                 await MeasuredSceneLoadGateTests.Ends(close);
 
-                var retention = ((IContentDirectoryBackend)session).CaptureRetention()!.Value;
+                var retention = new ContentDirectoryAssetBackend(session).CaptureRetention()!.Value;
                 Assert.That(retention.LiveTokens, Is.Zero);
                 Assert.That(retention.PendingOperations, Is.Zero);
                 Assert.That(retention.State, Is.EqualTo(DirectoryRetentionState.Closed));
@@ -410,7 +412,7 @@ namespace OneStarMaker.Tests.AssetManagement
                 => Lines.Add(formatter(state, exception));
         }
 
-        private sealed class WidthScene : IBackendScene, IContentDirectoryToken
+        private sealed class WidthScene : IBackendScene, IContentDirectoryToken, IContentSceneToken
         {
             internal WidthScene(string name) => Name = name;
             public bool IsLoaded { get; internal set; } = true;
@@ -495,20 +497,20 @@ namespace OneStarMaker.Tests.AssetManagement
         {
             private readonly BuildContentRoot _root;
             internal WidthNative(BuildContentRoot root) => _root = root;
-            internal UniTaskCompletionSource<IBackendScene> First { get; } = new();
-            internal UniTaskCompletionSource<IBackendScene> Second { get; } = new();
+            internal UniTaskCompletionSource<IContentSceneToken> First { get; } = new();
+            internal UniTaskCompletionSource<IContentSceneToken> Second { get; } = new();
             internal int Loads { get; private set; }
             internal int Unloads { get; private set; }
 
             public bool Register(string path) => true;
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() { }
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
                 => ++Loads == 1 ? First.Task : Loads == 2 ? Second.Task : throw new InvalidOperationException("Unexpected scene load.");
-            public UniTask UnloadSceneAsync(IBackendScene scene) { Unloads++; return UniTask.CompletedTask; }
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) { }
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) { Unloads++; return UniTask.CompletedTask; }
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) { }
         }
     }
 }

@@ -9,6 +9,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Editor.Build.Content;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Cache;
@@ -18,6 +19,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.Editor.Build
@@ -504,7 +506,7 @@ namespace OneStarMaker.Tests.Editor.Build
             public BuildContentRoot[] GetRoots() => _inner.GetRoots();
             public void Unregister() => _inner.Unregister();
 
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
             {
                 RecordEntry();
                 var real = _inner.LoadObjectAsync<T>(entry).Preserve();
@@ -514,10 +516,10 @@ namespace OneStarMaker.Tests.Editor.Build
                 return HoldAsync(real, _holdRelease!);
             }
 
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
-                => _inner.LoadSceneAsync(entry, options);
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
+                => _inner.LoadSceneAsync(entry, mode);
 
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
             {
                 RecordEntry();
                 var real = _inner.InstantiateAsync(entry, parent, worldSpace).Preserve();
@@ -525,12 +527,12 @@ namespace OneStarMaker.Tests.Editor.Build
                 return real;
             }
 
-            public void Release(IBackendAsset asset) => _inner.Release(asset);
-            public UniTask UnloadSceneAsync(IBackendScene scene) => _inner.UnloadSceneAsync(scene);
+            public void Release(IContentAssetToken asset) => _inner.Release(asset);
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => _inner.UnloadSceneAsync(scene);
 
             private void RecordEntry() => _entryRecords.Add(_delegatedLoadPending.Any(pending => pending()));
 
-            private async UniTask<IBackendAsset> HoldAsync(UniTask<IBackendAsset> real, UniTaskCompletionSource release)
+            private async UniTask<IContentAssetToken> HoldAsync(UniTask<IContentAssetToken> real, UniTaskCompletionSource release)
             {
                 // 実 backend の失敗は保留せずにそのまま返す。
                 var token = await real;

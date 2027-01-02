@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
@@ -17,6 +18,7 @@ using OneStarMaker.Runtime.ContentResolution;
 using UnityEditor;
 using Unity.Loading;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.Editor.Build
 {
@@ -393,14 +395,14 @@ namespace OneStarMaker.Tests.Editor.Build
             public bool Register(string path) => true;
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() => UnregisterCount++;
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
             { LoadCount++; throw new NotSupportedException(); }
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
             { LoadCount++; throw new NotSupportedException(); }
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
             { LoadCount++; throw new NotSupportedException(); }
-            public void Release(IBackendAsset asset) { }
-            public UniTask UnloadSceneAsync(IBackendScene scene) => UniTask.CompletedTask;
+            public void Release(IContentAssetToken asset) { }
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => UniTask.CompletedTask;
         }
 
         /// <summary>この session とは別の directory の port。</summary>

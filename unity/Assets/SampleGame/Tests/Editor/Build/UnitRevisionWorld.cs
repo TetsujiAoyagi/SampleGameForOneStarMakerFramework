@@ -21,6 +21,7 @@ using SampleGame.DependOnAll.Editor.Build;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace SampleGame.Tests.Editor.Build
 {
@@ -224,11 +225,11 @@ namespace SampleGame.Tests.Editor.Build
             public bool Register(string path) { _log.Add(_name + " register"); return true; }
             public BuildContentRoot[] GetRoots() => new[] { _root };
             public void Unregister() => _log.Add(_name + " unregister");
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) => throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) { }
-            public UniTask UnloadSceneAsync(IBackendScene scene) => UniTask.CompletedTask;
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => throw new NotSupportedException();
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode) => throw new NotSupportedException();
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) { }
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => UniTask.CompletedTask;
         }
     }
 }

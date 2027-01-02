@@ -16,6 +16,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 using Unity.Loading;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.Editor.Build
 {
@@ -229,32 +230,32 @@ namespace OneStarMaker.Tests.Editor.Build
                 if (FailUnregisterCount-- > 0) { _log.Add(_name + " unregister-failed"); throw new InvalidOperationException("fake unregister failure: " + _name); }
                 _log.Add(_name + " unregister");
             }
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
             {
                 LoadCount++;
                 LastEntry = entry;
                 _log.Add(_name + " load " + entry.LogicalKey + "/" + entry.Representation);
                 var texture = TextureFactory?.Invoke() ?? throw new NotSupportedException("no texture factory");
-                return UniTask.FromResult<IBackendAsset>(new FakeAsset(texture));
+                return UniTask.FromResult<IContentAssetToken>(new FakeAsset(texture));
             }
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode)
             {
                 LoadCount++;
                 LastEntry = entry;
                 _log.Add(_name + " load-scene " + entry.LogicalKey + "/" + entry.Representation);
-                return UniTask.FromResult<IBackendScene>(new FakeScene());
+                return UniTask.FromResult<IContentSceneToken>(new FakeScene());
             }
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
                 => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) => _log.Add(_name + " release");
-            public UniTask UnloadSceneAsync(IBackendScene scene)
+            public void Release(IContentAssetToken asset) => _log.Add(_name + " release");
+            public UniTask UnloadSceneAsync(IContentSceneToken scene)
             {
                 _log.Add(_name + " unload-scene");
                 if (scene is FakeScene s) s.Loaded = false;
                 return UniTask.CompletedTask;
             }
 
-            private sealed class FakeAsset : IBackendAsset
+            private sealed class FakeAsset : IContentAssetToken
             {
                 internal FakeAsset(UnityEngine.Object value) => Value = value;
                 private UnityEngine.Object Value { get; }
@@ -262,7 +263,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 public bool IsValid => Value != null;
             }
 
-            private sealed class FakeScene : IBackendScene
+            private sealed class FakeScene : IContentSceneToken
             {
                 internal bool Loaded = true;
                 public bool IsLoaded => Loaded;

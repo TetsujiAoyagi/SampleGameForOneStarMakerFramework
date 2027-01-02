@@ -89,7 +89,7 @@ OneStarMaker の機能フォルダの中を役割で分ける時は、次の名�
 - 同階層横断（例: `InGame` → `OutGame`）。共有は `Common` へ
 - Assembly 循環依存
 
-`OneStarMaker.Runtime` の中では、AssetManagement（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`）と BuildSystem 本体（`Runtime/BuildContent` の中核と `Editor/Build` の Selection・Materialization・Content）は互いの型を参照しない。両者が共有する型（`AssetType`、`ContentDirectoryException`、`ContentDirectoryFailureCode`）は共通契約 `Runtime/AssetBuildContracts/` だけに置く。両方を知るのは連携部分（`ContentDirectorySession`、`UnityContentDirectoryBackend`）である。共通契約の型は namespace を移動前のまま据え置いているので、`using` の有無ではこの境界を判定できない。
+`OneStarMaker.Runtime` の中では、AssetManagement（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`）と BuildSystem 本体（`Runtime/BuildContent` と `Editor/Build` の Selection・Materialization・Content）は互いの型を参照しない。両者が共有する型（`AssetType`、`ContentDirectoryException`、`ContentDirectoryFailureCode`、Scene の unload の共通の手順 `UnitySceneUnload`）は共通契約 `Runtime/AssetBuildContracts/` だけに置く。BuildSystem の登録を AssetManagement の directory の口（`IContentDirectoryBackend`）へ載せるのは、連携部分 `Runtime/AssetBuildIntegration/` の `ContentDirectoryAssetBackend` である。登録の数と状態は BuildSystem の `ContentDirectorySession` だけが持ち、連携部分は型と値を写すだけにする（両方で数えると、片方だけが進んだ時に、使用中の登録を解除するか、解除できない登録が残る）。`AssetManagement` への登録と「今の登録か」の問い合わせも、このフォルダの拡張メソッドを通す。共通契約の型は namespace を移動前のまま据え置いているので、`using` の有無ではこの境界を判定できない。
 
 OSM 固有の起動の構成は `Runtime/Bootstrap/ContentDirectory/` に置く。OSM の設定（`AppConfig`）から Content Directory の起動を決める型と、封じ・登録・停止の持ち主がここに入り、BuildSystem 本体・連携部分と AssetManagement の internal を使ってよい。部品と契約は [04 章 §4.2](04-app-startup.md#42-クラス構造) にある。
 
@@ -99,7 +99,7 @@ OSM 固有の起動の構成は `Runtime/Bootstrap/ContentDirectory/` に置く�
 
 AssetManagement と共通契約（`Runtime/AssetManagement`、`Runtime/AssetDescriptions`、`Runtime/AssetBuildContracts`）は、計測と更新を含む OSM の他の部分を参照しない。AssetManagement は Scene の load で起きた事を internal の口（`IContentSceneLoadObserver`）に知らせるだけで、渡されなければ何もしない。`Runtime/AssetTelemetry/` は AssetManagement と計測・更新の両方を知る部分で、製品のコードでこれを参照するのは配線をする `Bootstrap` だけである。
 
-全部が同じ asmdef の中にあるので、Unity のコンパイルはこの境界の破れを止めない。上の 3 つのフォルダか `AssetTelemetry` を変えた時は `pwsh tools/unit-closure.ps1` を流す。3 フォルダの全 `.cs` を、OSM の DLL を渡さずに Unity 同梱のコンパイラでコンパイルする。一度 Unity で開いた checkout が要るので、CI では流れない。
+Runtime の部分は全部が同じ asmdef の中にあるので、Unity のコンパイルはこの境界の破れを止めない。上の 3 つのフォルダ・`Runtime/BuildContent`・`AssetBuildIntegration`・`AssetTelemetry`・BuildSystem 本体の Editor の 3 つのフォルダのどれかを変えた時は `pwsh tools/unit-closure.ps1` を流す。AssetManagement の側（上の 3 つのフォルダの全 `.cs`）と、BuildSystem の側（`Runtime/BuildContent`・`Runtime/AssetBuildContracts` の全 `.cs` と、Editor の 3 つのフォルダ。Materialization は OSM の SceneResource を読む file を除く）を、OSM の DLL を渡さずに Unity 同梱のコンパイラでコンパイルする。一度 Unity で開いた checkout が要るので、CI では流れない。
 
 `Runtime/ContentResolution/`（要求時の Content 解決）は AssetManagement の上に載る任意の層で、AssetManagement の公開面と共通契約だけに依存する。BuildSystem 本体、SceneSystem、Bootstrap を参照せず、AssetManagement と BuildSystem 本体もこの層を参照しない。`Core/` は Unity にも他の OSM の型にも依存しない。上の連携部分とは別の分類である。
 

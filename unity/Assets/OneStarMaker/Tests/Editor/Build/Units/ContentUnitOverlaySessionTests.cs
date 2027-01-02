@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
@@ -275,7 +276,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 var resolution = w.Session.ResolveEntry(key, BuildContentKind.Object, "Full");
                 Assert.That(resolution.Entry, Is.Null, key + " の単位の entry を読まない");
                 Assert.That(resolution.BaseShadowedAtRequested, Is.True, key);
-                var error = Assert.Throws<ContentDirectoryException>(() => w.Session.GetObjectKey(key, "Full"));
+                var error = Assert.Throws<ContentDirectoryException>(() => new ContentDirectoryAssetBackend(w.Session).GetObjectKey(key, "Full"));
                 Assert.That(error!.Code, Is.EqualTo(ContentDirectoryFailureCode.EntryMissing), key + ": content 入口も読まない");
             }
             var u1Loads = w.Fixture.Natives["u1"].LoadCount;

@@ -10,12 +10,14 @@ using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Tests.AssetManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.Bootstrap
@@ -221,13 +223,13 @@ namespace OneStarMaker.Tests.Bootstrap
                 if (FailUnregister) throw new InvalidOperationException("startup: unregister failed");
             }
 
-            public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
+            public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
                 => throw new NotSupportedException();
-            public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) => throw new NotSupportedException();
-            public UniTask UnloadSceneAsync(IBackendScene scene) => throw new NotSupportedException();
-            public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
+            public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode) => throw new NotSupportedException();
+            public UniTask UnloadSceneAsync(IContentSceneToken scene) => throw new NotSupportedException();
+            public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace)
                 => throw new NotSupportedException();
-            public void Release(IBackendAsset asset) => throw new NotSupportedException();
+            public void Release(IContentAssetToken asset) => throw new NotSupportedException();
         }
     }
 }

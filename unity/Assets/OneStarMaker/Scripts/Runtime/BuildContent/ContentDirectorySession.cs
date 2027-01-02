@@ -6,9 +6,9 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement;
-using OneStarMaker.Runtime.AssetManagement.Internal;
 using Unity.Loading;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 
 namespace OneStarMaker.Runtime.BuildContent
@@ -19,7 +19,11 @@ namespace OneStarMaker.Runtime.BuildContent
     /// token・処理・後始末は層をまたいで 1 組だけ数える。層ごとに数えると、上書きの物が 0 になった時点で上書きだけを外し、
     /// base から載せた物が残る間に上書きの解除が base の物を壊す順を作ってしまう。
     /// </summary>
-    internal sealed class ContentDirectorySession : IContentDirectoryBackend
+    /// <remarks>
+    /// AssetManagement を知らない。AssetManagement へ載せる時の変換（token・cache の key・状態の報告・計測・Scene の設定）は
+    /// <c>AssetBuildIntegration/ContentDirectoryAssetBackend</c> が行い、数と状態はここだけが持つ。
+    /// </remarks>
+    internal sealed class ContentDirectorySession
     {
         private readonly ContentDirectoryLayers _layers;
         private int _liveTokens;
@@ -82,10 +86,12 @@ namespace OneStarMaker.Runtime.BuildContent
         /// <summary>全ての層の解除と予約の返却が済んだか（解除の失敗の後は false。close か、次の登録の前の再試行が済めば true）。</summary>
         internal bool IsClosed => _closed || _layers.IsReleased;
 
-        DirectoryRetention? IContentDirectoryBackend.CaptureRetention()
+        /// <summary>今の数と停止の別の写し（観測用。native に触らない）。</summary>
+        internal (int LiveTokens, int UnreleasedLayers, int PendingOperations, int FailedCleanups, bool ReservationReturnConfirmed,
+            bool CloseFailed, bool Faulted, bool Accepting) CaptureRetention()
         {
             var (unreleased, returned) = _layers.CaptureRetention();
-            return new DirectoryRetention(Volatile.Read(ref _liveTokens), unreleased,
+            return (Volatile.Read(ref _liveTokens), unreleased,
                 Volatile.Read(ref _pendingOperations), _failedCleanups.Count,
                 returned, _closeFailure != null, _faulted, _accepting);
         }
@@ -109,10 +115,11 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public string CachePrefix => _layers.CachePrefix(Target);
 
-        public AssetKey GetObjectKey(string logicalKey, string representation)
+        /// <summary>load が選ぶ object の cache の key の文字列と分類（load と同じ解決。native の load はしない）。</summary>
+        internal (string CacheKey, AssetType Category) ResolveObjectKey(string logicalKey, string representation)
         {
             var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
-            return AssetKey.FromContentDirectory(_layers.CacheKey(Target, layer, entry), entry.Category);
+            return (_layers.CacheKey(Target, layer, entry), entry.Category);
         }
 
         // content 入口の解決。要求の表現の base の entry が上書きの id による影で除かれた時は、別の表現（上書きの Full）へ
@@ -435,7 +442,7 @@ namespace OneStarMaker.Runtime.BuildContent
             }
         }
 
-        public async UniTask<IBackendAsset> LoadAssetAsync<T>(string logicalKey, string representation, CancellationToken ct) where T : UnityEngine.Object
+        public async UniTask<IContentAssetToken> LoadAssetAsync<T>(string logicalKey, string representation, CancellationToken ct) where T : UnityEngine.Object
         {
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
@@ -448,7 +455,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
                 selected = layer;
                 var native = layer.Native;
-                Func<IBackendAsset, UniTask> cleanup = token => { native.Release(token); return UniTask.CompletedTask; };
+                Func<IContentAssetToken, UniTask> cleanup = token => { native.Release(token); return UniTask.CompletedTask; };
                 var operation = native.LoadObjectAsync<T>(entry);
                 var asset = await AwaitThroughObserver(operation, ct, cleanup);
                 if (ct.IsCancellationRequested)
@@ -470,16 +477,14 @@ namespace OneStarMaker.Runtime.BuildContent
 
         private bool _playStopping;
 
-        public UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
-            => LoadSceneAsync(sceneIdentity, representation, options, ct, null);
-
-        public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct, IContentSceneLoadObservation? observation)
+        /// <summary>Scene を載せ、有効化まで待つ（有効化を遅らせる load は持たない）。</summary>
+        /// <param name="nativeStarted">native の区間の始まり。native の load を呼ぶ直前に 1 回。</param>
+        /// <param name="nativeEnded">native の区間の終わり。成功でも失敗でも 1 回。呼び手が取消で先に抜けた時は、native がまだ終わっていないので呼ばない。</param>
+        public async UniTask<IContentSceneToken> LoadSceneAsync(string sceneIdentity, string representation, LoadSceneMode mode, CancellationToken ct,
+            Action? nativeStarted = null, Action? nativeEnded = null)
         {
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
-            if (!options.ActivateOnLoad)
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
-                    "Deferred scene activation is not supported by content directory loads.", BuildIdentity, Target, sceneIdentity, representation);
             BeginOperation();
             ContentDirectoryLayers.Layer? selected = null;
             try
@@ -487,19 +492,19 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(sceneIdentity, BuildContentKind.Scene, representation);
                 selected = layer;
                 var native = layer.Native;
-                Func<IBackendScene, UniTask> cleanup = token => CleanupAbandonedScene(native, token);
-                observation?.NativeStarted();
-                IBackendScene scene;
+                Func<IContentSceneToken, UniTask> cleanup = token => CleanupAbandonedScene(native, token);
+                nativeStarted?.Invoke();
+                IContentSceneToken scene;
                 try
                 {
-                    var operation = native.LoadSceneAsync(entry, options);
+                    var operation = native.LoadSceneAsync(entry, mode);
                     scene = await AwaitThroughObserver(operation, ct, cleanup);
-                    observation?.NativeEnded();
+                    nativeEnded?.Invoke();
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch
                 {
-                    observation?.NativeEnded();
+                    nativeEnded?.Invoke();
                     throw;
                 }
                 if (ct.IsCancellationRequested)
@@ -520,10 +525,10 @@ namespace OneStarMaker.Runtime.BuildContent
         }
 
         // Both first cleanup and a queued retry use the current Play stop boundary.
-        private UniTask CleanupAbandonedScene(IContentNativeDirectory native, IBackendScene scene)
+        private UniTask CleanupAbandonedScene(IContentNativeDirectory native, IContentSceneToken scene)
             => _playStopping ? UniTask.CompletedTask : native.UnloadSceneAsync(scene);
 
-        public async UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
+        public async UniTask<IContentInstanceToken> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
         {
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
@@ -534,7 +539,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
                 selected = layer;
                 var native = layer.Native;
-                Func<IBackendInstance, UniTask> cleanup = token => CleanupAbandonedInstance(native, token);
+                Func<IContentInstanceToken, UniTask> cleanup = token => CleanupAbandonedInstance(native, token);
                 var operation = native.InstantiateAsync(entry, parent, worldSpace);
                 var instance = await AwaitThroughObserver(operation, ct, cleanup);
                 if (ct.IsCancellationRequested)
@@ -639,7 +644,7 @@ namespace OneStarMaker.Runtime.BuildContent
             Interlocked.Decrement(ref _liveTokens);
         }
 
-        private static async UniTask CleanupAbandonedInstance(IContentNativeDirectory native, IBackendInstance instance)
+        private static async UniTask CleanupAbandonedInstance(IContentNativeDirectory native, IContentInstanceToken instance)
         {
             // caller に渡す前に取消された実体には GameObject owner がいない。
             // この経路だけ session が破棄し、通常の caller-owned instance は破棄しない。
@@ -650,7 +655,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 else UnityEngine.Object.DestroyImmediate(gameObject);
                 await UniTask.WaitUntil(() => gameObject == null);
             }
-            if (instance is IBackendAsset asset) native.Release(asset);
+            native.Release(instance);
         }
         private async UniTask RetryFailedCleanupsAsync()
         {
@@ -685,19 +690,20 @@ namespace OneStarMaker.Runtime.BuildContent
             else _closeFailure = failure;
         }
 
-        // token は載せた層の native を持ち、解放はその層へ返す。
-        private sealed class SessionAsset : IBackendAsset, IContentDirectoryToken
-        { private IBackendAsset? _inner; private readonly IContentNativeDirectory _backend; private readonly Action _release; internal SessionAsset(IBackendAsset inner, IContentNativeDirectory backend, Action release){_inner=inner;_backend=backend;_release=release;} public UnityEngine.Object? Asset=>_inner?.Asset; public bool IsValid=>_inner?.IsValid==true; internal void Release(){if(_inner!=null){_backend.Release(_inner);_inner=null;_release();}} }
-        private sealed class SessionInstance : IBackendInstance, IBackendAsset, IContentDirectoryToken
-        { private IBackendInstance? _inner; private readonly IContentNativeDirectory _backend; private readonly Action _release; internal SessionInstance(IBackendInstance inner,IContentNativeDirectory backend,Action release){_inner=inner;_backend=backend;_release=release;} public GameObject? Instance=>_inner?.Instance; public UnityEngine.Object? Asset=>Instance; public bool IsValid=>_inner is IBackendAsset a && a.IsValid; internal void Release(){if(_inner is IBackendAsset a)_backend.Release(a);_inner=null;_release();} }
-        private sealed class SessionScene : IBackendScene, IContentDirectoryToken
+        // token は載せた層の native を持ち、解放はその層へ返す。解放済みの token の解放は、どの種類でも何もしない
+        // （2 回数を減らすと生存数が負になり、以後の close がずっと ResourcesInUse になる）。
+        private sealed class SessionAsset : IContentAssetToken
+        { private IContentAssetToken? _inner; private readonly IContentNativeDirectory _backend; private readonly Action _release; internal SessionAsset(IContentAssetToken inner, IContentNativeDirectory backend, Action release){_inner=inner;_backend=backend;_release=release;} public UnityEngine.Object? Asset=>_inner?.Asset; public bool IsValid=>_inner?.IsValid==true; internal void Release(){if(_inner!=null){_backend.Release(_inner);_inner=null;_release();}} }
+        private sealed class SessionInstance : IContentInstanceToken
+        { private IContentInstanceToken? _inner; private readonly IContentNativeDirectory _backend; private readonly Action _release; internal SessionInstance(IContentInstanceToken inner,IContentNativeDirectory backend,Action release){_inner=inner;_backend=backend;_release=release;} public GameObject? Instance=>_inner?.Instance; public UnityEngine.Object? Asset=>Instance; public bool IsValid=>_inner?.IsValid==true; internal void Release(){if(_inner!=null){_backend.Release(_inner);_inner=null;_release();}} }
+        private sealed class SessionScene : IContentSceneToken
         {
-            private IBackendScene? _inner;
+            private IContentSceneToken? _inner;
             private readonly IContentNativeDirectory _backend;
             private readonly Action _release;
             private UniTaskCompletionSource? _unloadCompletion;
 
-            internal SessionScene(IBackendScene inner, IContentNativeDirectory backend, Action release)
+            internal SessionScene(IContentSceneToken inner, IContentNativeDirectory backend, Action release)
             { _inner = inner; _backend = backend; _release = release; }
 
             public bool IsLoaded => _inner?.IsLoaded == true;
@@ -742,7 +748,7 @@ namespace OneStarMaker.Runtime.BuildContent
             }
         }
 
-        public void Release(IBackendAsset asset)
+        public void Release(IContentAssetToken asset)
         {
             // owner/cache 台帳は callback 前に entry を外す。native Release が失敗した token は
             // session に移して保持し、close retry で再解放するまで gate の予約を返さない。
@@ -757,8 +763,8 @@ namespace OneStarMaker.Runtime.BuildContent
                 catch (Exception) { _failedCleanups.Add(() => { i.Release(); return UniTask.CompletedTask; }); }
             }
         }
-        public UniTask UnloadSceneAsync(IBackendScene scene) => scene is SessionScene s ? s.Unload() : UniTask.CompletedTask;
-        public void ReleaseSceneAfterUnityShutdown(IBackendScene scene)
+        public UniTask UnloadSceneAsync(IContentSceneToken scene) => scene is SessionScene s ? s.Unload() : UniTask.CompletedTask;
+        public void ReleaseSceneAfterUnityShutdown(IContentSceneToken scene)
         {
             if (scene is not SessionScene sessionScene) return;
             // Unity が既に解体した Scene は token だけ返す。まだ loaded なら非同期 unload の
@@ -769,7 +775,7 @@ namespace OneStarMaker.Runtime.BuildContent
             DrainShutdownScene(sessionScene).Forget();
         }
 
-        public void ReleaseSceneTokenAfterPlayStop(IBackendScene scene)
+        public void ReleaseSceneTokenAfterPlayStop(IContentSceneToken scene)
         {
             if (scene is not SessionScene sessionScene) return;
             // Play 停止では Unity が Play Mode ごと Scene を解体する。native UnloadSceneAsync は

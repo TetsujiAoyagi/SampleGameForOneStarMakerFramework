@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
@@ -635,11 +636,11 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         public bool Register(string path) { _seq.Add("native", _unit + " register"); return _inner.Register(path); }
         public BuildContentRoot[] GetRoots() => _inner.GetRoots();
         public void Unregister() { _inner.Unregister(); _seq.Add("native", _unit + " unregister"); }
-        public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
-        public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) => _inner.LoadSceneAsync(entry, options);
-        public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
-        public void Release(IBackendAsset asset) => _inner.Release(asset);
-        public UniTask UnloadSceneAsync(IBackendScene scene) => _inner.UnloadSceneAsync(scene);
+        public UniTask<IContentAssetToken> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
+        public UniTask<IContentSceneToken> LoadSceneAsync(BuildContentEntry entry, LoadSceneMode mode) => _inner.LoadSceneAsync(entry, mode);
+        public UniTask<IContentInstanceToken> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
+        public void Release(IContentAssetToken asset) => _inner.Release(asset);
+        public UniTask UnloadSceneAsync(IContentSceneToken scene) => _inner.UnloadSceneAsync(scene);
     }
 
     /// <summary>

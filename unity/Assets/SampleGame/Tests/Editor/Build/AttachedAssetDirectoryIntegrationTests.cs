@@ -11,6 +11,7 @@ using NUnit.Framework;
 using OneStarMaker.Build.Selection;
 using OneStarMaker.Editor.Build.Content;
 using OneStarMaker.Editor.Build.Materialization;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.BuildContent;
@@ -152,7 +153,7 @@ namespace OneStarMaker.Tests.Editor.Build
 
                         // 片方の所有者を解放しても、もう片方は有効。IAssetHandle.IsValid は「参照先がまだ有効か」で
                         // 所有者ごとの有効性ではないので、解放は所有者の一覧で確かめる。
-                        var litKey = session.GetObjectKey(SceneKey + ":Lit", "Whitebox");
+                        var litKey = new ContentDirectoryAssetBackend(session).GetObjectKey(SceneKey + ":Lit", "Whitebox");
                         Assert.That(assets.GetOwners(litKey), Is.EquivalentTo(new[] { AssetOwner.Scene(SceneKey), AssetOwner.Scene(ChildKey) }));
                         assets.ReleaseScene(SceneKey);
                         Assert.That(assets.GetOwners(litKey), Is.EqualTo(new[] { AssetOwner.Scene(ChildKey) }));

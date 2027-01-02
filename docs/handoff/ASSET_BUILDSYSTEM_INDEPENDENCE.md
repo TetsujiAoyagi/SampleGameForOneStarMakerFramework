@@ -83,13 +83,13 @@
 | `Editor/Build/Content/`（asmdef `OneStarMaker.Build.Content`） | Unity Content Directory の生成（`BuildContentCoordinator`、`UnityContentDirectoryAdapter`）、成果物の投影・報告、配布 manifest の発行 |
 | `Runtime/BuildContent/` のうち `BuildContentDeclaration.cs`、`BuildContentRoot.cs`、`ContentDeclarationMismatch.cs`、`ContentDirectoryException.cs`、`ContentDirectoryIndex.cs`、`ContentRevisionGate.cs`、`RevisionProcessLease.cs` | 成果物の形式（root・index・宣言）、revision の排他 |
 | `Runtime/BuildContent/Distribution/`（10 ファイル） | 配布・cache・install・検証（`ContentInstaller`、`ContentCacheStore`、`InstalledRevisionVerifier` 等） |
+| `Runtime/BuildContent/` の `ContentDirectorySession.cs`・`UnityContentDirectoryBackend.cs`・`ContentDirectoryLayers.cs`・`ContentUnitSupply.cs`（C2-1、[PR #438](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/438) で BuildSystem 本体に決めた） | 登録・層・ロード・単位の供給。native の口と token は BuildSystem の internal の型で、AssetManagement の型を使わない |
 
 **連携部分（U-C だけで要る）**
 
 | パス | 責務 |
 |---|---|
-| `Runtime/BuildContent/ContentDirectorySession.cs` | 生成済み directory を登録し、AssetManagement の port `IContentDirectoryBackend` を実装する |
-| `Runtime/BuildContent/UnityContentDirectoryBackend.cs` | Unity の Content Directory API で、AssetManagement の `IBackendAsset` / `IBackendScene` / `IBackendInstance` を実装する |
+| `Runtime/AssetBuildIntegration/ContentDirectoryAssetBackend.cs`（C2-1 の前は `ContentDirectorySession` と `UnityContentDirectoryBackend` が兼ねていた） | BuildSystem の登録（session）を、AssetManagement の port `IContentDirectoryBackend` と `IBackendAsset` / `IBackendScene` / `IBackendInstance` に写す。数と状態は持たない |
 
 **OSM 固有部分**
 
@@ -237,16 +237,16 @@ Editor 側の P 検査: `Selection` 単独 **成功**。`Materialization` は全
 | U-B（Editor） | `Editor/Build/Selection/`、`Editor/Build/Materialization/` から OSM 固有 2 ファイルを除いたもの、`Editor/Build/Content/`、U-B（Runtime）の結果 | 成功 | 成功を維持 |
 | U-C | 現在の `OneStarMaker.Runtime` と Editor の Build asmdef（Unity のコンパイル） | 動作中 | 全 EditMode 回帰と `contract-audit` が合格 |
 
-**再分類した U-B の集合（2027-01-01、X6a の判定に使用。base `226549ae`、Unity 6000.6.9f1）。** 上の表の U-B（Runtime）は、後から入った登録層と単位供給が除外側の型を参照するので失敗する（CS0246 が 5 件）。次の集合は OSM の既存 DLL を渡さずにコンパイルできた。下の表は C1（[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433)、2027-01-02）の後の集合で、C1 の判定でも 5 つとも成功した。集合が閉じただけで、登録・ロードの独立や、旧集合が目指した単独利用の保証を達成したことにはしない。
+**再分類した U-B の集合（2027-01-01、X6a の判定に使用。base `226549ae`、Unity 6000.6.9f1）。** 上の表の U-B（Runtime）は、後から入った登録層と単位供給が除外側の型を参照するので失敗する（CS0246 が 5 件）。次の集合は OSM の既存 DLL を渡さずにコンパイルできた。C1（[PR #433](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/433)、2027-01-02）の判定でも、5 つとも成功した。下の表は C2-1 の後の集合で、`tools/unit-closure.ps1` が U-A と一緒にコンパイルする。集合が閉じただけで、登録・ロードの独立や、旧集合が目指した単独利用の保証を達成したことにはしない。
 
 | DLL（この順に、同じ集合から作った物だけを渡す） | source | 反映する friend |
 |---|---|---|
-| Runtime（Editor と Player の両 define） | `Runtime/AssetBuildContracts/` と、`Runtime/BuildContent/` から `ContentDirectorySession`・`UnityContentDirectoryBackend`・`ContentDirectoryLayers`・`ContentUnitSupply` を除いた物（X6a の判定の時は、C1 が `Runtime/Bootstrap/ContentDirectory/` へ移す前の `PlayerContentConfiguration`・`PlayerBakedContentConfiguration` も除いた） | `OneStarMaker.Build.Content` 向けだけ（`ContentOverlayPlanner` が internal の `ContentEntryMatch` を使う） |
+| Runtime（Editor と Player の両 define） | `Runtime/AssetBuildContracts/` と `Runtime/BuildContent/` の全 `.cs`。名指しの除外は無い（C2-1 の前は `ContentDirectorySession`・`UnityContentDirectoryBackend`・`ContentDirectoryLayers`・`ContentUnitSupply` を除いた。X6a の判定の時は、C1 が `Runtime/Bootstrap/ContentDirectory/` へ移す前の `PlayerContentConfiguration`・`PlayerBakedContentConfiguration` も除いた） | `OneStarMaker.Build.Content` 向けだけ（`ContentOverlayPlanner` が internal の `ContentEntryMatch` を使う） |
 | `OneStarMaker.Build.Selection` | `Editor/Build/Selection/` | 既存の AssemblyInfo |
 | `OneStarMaker.Build.Materialization` | `Editor/Build/Materialization/` の AssemblyInfo・AssetDatabaseGateway・AssetDependencySnapshotBuilder・BuildDependencySnapshot・BuildMaterializationAbsence・BuildMaterializationIssue・BuildMaterializationSnapshot・BuildCandidateMaterializer | 同上 |
 | `OneStarMaker.Build.Content` | `Editor/Build/Content/` | 同上 |
 
-`ContentDirectoryLayers`（`IContentNativeDirectory`）と `ContentUnitSupply` の帰属は C2 が決める。
+`ContentDirectoryLayers`（`IContentNativeDirectory`）と `ContentUnitSupply` は、C2-1 で BuildSystem 本体に決めた。使うのは session・取得・予約で、どれも BuildSystem の物だからである。
 
 ### 5.2 段階
 

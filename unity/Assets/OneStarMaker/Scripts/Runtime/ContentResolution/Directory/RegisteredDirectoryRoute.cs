@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using OneStarMaker.Runtime.AssetBuildIntegration;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 

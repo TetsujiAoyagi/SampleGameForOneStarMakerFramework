@@ -85,6 +85,7 @@ directory 由来の token が session 利用権を保持する。caller の取�
 発行済み処理が終端してから、不要になった成功結果と依存資源を回収する。明示 close は
 新規受付を止めて処理を drain し、live owner/Prefab instance が残れば `ResourcesInUse`
 として登録を保ち、解放後の再試行を許す。cache entry も解放前は revision の利用中とみなす。
+生きている token の数は session だけが数え、解放済みの token をもう一度解放しても何も起きない（asset・instance・Scene とも）。2 回数を減らすと数が負になり、使用中の物が無いのに以後の明示 close が `ResourcesInUse` のままになる。
 backend は load のたびに entry の `LoadableObjectId` から新しい `Loadable<Object>` を作り、返す token がその個体を持つ（型の不一致で捨てる時は作った個体を解放する）。
 そのため同じ解決済み entry を、Load の handle・resident cache・Instantiate の copy の複数の持ち手が同時に（native の load の途中を含めて）持て、ある持ち手の解放・追い出し・型の不一致の後始末は、他の持ち手の asset とその依存（material・texture）を落とさない。
 session は Object・Scene・Instantiate の native の task を 1 つの観測者だけが 1 回 await し、結果を呼出し側へ渡せたかで持ち主を一度で決める。取消が先に勝った結果は観測者が終端で解放し、その後の drain と close は終わる。
@@ -236,7 +237,7 @@ resolver も Scene も host も参照しない。以下は全て internal で、
   (iv) 巻き戻しの解除が失敗した時は、その層で逆順の解除を止め（親を先に解除しない）、延長を `Commit` して未解除の層の lease を native の登録が残る間ずっと持つ。session は **止めた状態**
   （停止の経路の受付の停止とは別の印で、token 0 の自動の close を起こさない）になり、以後の load を受け付けず（供給元は `Unavailable`、content 入口は受付の拒否、照合は偽）、供給も止める。未解除の層は公開の層の列に入れず、
   後始末の台帳に入れ、終わりの解除（明示 close・Play 停止）が台帳の逆順に解除し直す。その再試行も失敗した時は、今の巻き戻しの保留に引き渡す（gate の登録はその時も返さない）。
-- **停止:** session の停止の 4 経路（`StopAndDrainAsync`・`CloseAsync`・`BeginSynchronousShutdown`・`CompletePlayStop`）と internal の `BeginStop`（`IContentDirectoryBackend` の member。何度呼んでもよい）は、
+- **停止:** session の停止の 4 経路（`StopAndDrainAsync`・`CloseAsync`・`BeginSynchronousShutdown`・`CompletePlayStop`）と internal の `BeginStop`（何度呼んでもよい。`AssetManagement` からは `IContentDirectoryBackend` の同じ名前の member で呼び、`ContentDirectoryAssetBackend` が session へ渡す）は、
   受付を止めてから供給を止め（以後の組を始めず、取得の token を取り消す）、(b) の受け渡しの物を放棄して lease を返し、追加の待ちの load を起こす。`AssetManagement.CloseContentDirectoryAsync` は content の load の gate を取る
   **前に** `BeginStop` を呼ぶので、待たされて gate を持つ load は受付の拒否で終わって gate を返し、close は gate を取れる。明示 close が待つのは、発行中の native の処理の終わり、待たされた load の終わり、供給の worker の終わりである。
   Play 停止と同期の終了は取得を待たない（(a) の worker は取消を見て自分の thread で lease を返す）。区間は最初に受付と供給の停止を見て、止まっていれば `Extend` も native の登録もしない。単位でない session の `BeginStop` は何もしない。
@@ -936,7 +937,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
     実測の事実「SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）」）。開いた Scene の複製でも、`Season_Spring` の単位の `Spring_Event_MultiCellProof` だけを開いた Play で、
     起動が複製の単位を揃えた後に、その Scene が付随 asset（VFX の `Burst`）を読む区間に読みの失敗の log は無かった（失敗の log が無いことによる間接の観測で、VFX の描画は見ていない。実測の事実「SampleGame の単位の base に重ねる Play（Editor、6000.6.9f1）」）。
 - **寿命。** 供給元は session と同じ寿命で、session の token を取らず native の load もしない。供給元が生きていても close は完了する。close と Play 停止の後は `Unavailable` を返す。
-- **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` の internal の問い合わせ 1 つ（`IsInstalledContentDirectory`）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
+- **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` への internal の問い合わせ 1 つ（`IsInstalledContentDirectory`。session で尋ねる `AssetBuildIntegration/` の拡張メソッド）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetBuildIntegration・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
 
 #### record と実ロード元の一致
 
