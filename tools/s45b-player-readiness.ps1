@@ -4,6 +4,9 @@
 .DESCRIPTION
     判定 C 用。新しい RunId で BuildPlayable、CopyUnitPlayer、Publish、単位の起動 3 件、
     LaunchPlayable、BuildSmoke、LaunchSmoke を実行する。-Only は正式な case 名を選択する。
+    BuildPlayable と BuildSmoke では、Player の build の後に Project Auditor が project を compile し直して
+    CS8773 を出し、build が成功していても step が failed になる（tools/Harness/README.md の「読み違えやすい結果」）。
+    この 2 case だけ、Test-PostBuildAuditOnly の条件を全て満たす時に限って次へ進む。step の記録は変えない。
     単位の起動では Harness の試行 directory に短い名前を使い、Player の記録には正式名を使う。
     操作担当は TestResults/s45b/<RunId>/<case>/started.json で Player の pid を確認する。
     PrefetchHuman は prefetched.json を待ち、Title の画面を保存してから、空の click を置いた
@@ -73,22 +76,55 @@ $unitCases = [ordered]@{
     CloseDuringPrefetch = 'LaunchPlayableUnitsCloseDuringPrefetch'
 }
 
+function Test-PostBuildAuditOnly($Step, [string]$LogPath) {
+    # step の失敗の理由が、build の成功の後に出た CS8773 だけか。1 つでも外れれば偽（読めない log も偽）。
+    if ($Step.status -cne 'failed' -or $Step.exitCode -ne 1) { return $false }
+    $failure = @($Step.failure)
+    if ($failure.Count -ne 1 -or $failure[0] -cne 'C# コンパイルエラーを検出しました') { return $false }
+    if (-not (Test-Path -LiteralPath $LogPath -PathType Leaf)) { return $false }
+    $finished = 0
+    $errors = 0
+    foreach ($line in [IO.File]::ReadLines($LogPath)) {
+        if ($line -match 'Build Finished, Result:') {
+            $finished++
+            if ($finished -ne 1 -or $line -cnotmatch 'Build Finished, Result: Success\.') { return $false }
+        }
+        # 行の拾い方は runner（tools/Harness/UnityTestResult.psm1）と同じ。1 行に 2 つ在れば両方を見る。
+        foreach ($match in [regex]::Matches($line, 'error (CS\d+)', 'IgnoreCase')) {
+            if ($finished -eq 0 -or $match.Groups[1].Value -ine 'CS8773') { return $false }
+            $errors++
+        }
+    }
+    return $finished -eq 1 -and $errors -gt 0
+}
+
+function Assert-PlayerStep($Context, $Result, [string]$Name) {
+    # 基盤は製品 test の失敗だけでは止めない。準備 process と起動 process をまたぐ入力は成功時だけ渡す。
+    if ($Context.Failures.Count -or -not $Result.StepIsCurrent -or -not $Result.TerminationConfirmed -or
+        $Result.Total -ne 1) { throw "Incomplete test step $Name" }
+    $step = Get-Content -LiteralPath $Result.StepPath -Raw | ConvertFrom-Json
+    $directory = Split-Path $Result.StepPath
+    $auditOnly = $false
+    if ($Result.Status -cne 'passed') {
+        $auditOnly = $Context.Case -cin 'BuildPlayable','BuildSmoke' -and (Test-PostBuildAuditOnly $step (Join-Path $directory 'unity.log'))
+        if (-not $auditOnly) { throw "Incomplete test step $Name" }
+    }
+    [xml]$xml = [IO.File]::ReadAllText((Join-Path $directory 'results.xml'))
+    $leaf = @($xml.SelectNodes('//test-case'))
+    if ((-not $auditOnly -and $step.exitCode -ne 0) -or $step.process.exitCode -ne 0 -or $leaf.Count -ne 1 -or
+        $leaf[0].GetAttribute('fullname') -cne $Name -or $leaf[0].GetAttribute('result') -cne 'Passed') {
+        throw "Expected exactly one completed case $Name"
+    }
+    if ($auditOnly) { Write-ScenarioRecord $Context @{ step='post-build-audit-only'; test=$Name; stepPath=$Result.StepPath } }
+}
+
 function Invoke-PlayerCase($Context, [string]$Name, [hashtable]$Variables) {
     $Variables.S41_RUN_ID = $Context.RunId
     $Variables.S45A_RUN_ID = $Context.RunId
     $filter = '^' + [regex]::Escape($Name) + '$'
     $result = Invoke-ScenarioTests $Context -Filter $filter -ExpectedTotal 1 -Environment $Variables
     if ($Context.DryRun) { return }
-    # 基盤は製品 test の失敗だけでは止めない。準備 process と起動 process をまたぐ入力は成功時だけ渡す。
-    if ($Context.Failures.Count -or -not $result.StepIsCurrent -or -not $result.TerminationConfirmed -or
-        $result.Status -cne 'passed' -or $result.Total -ne 1) { throw "Incomplete test step $Name" }
-    $step = Get-Content -LiteralPath $result.StepPath -Raw | ConvertFrom-Json
-    [xml]$xml = [IO.File]::ReadAllText((Join-Path (Split-Path $result.StepPath) 'results.xml'))
-    $leaf = @($xml.SelectNodes('//test-case'))
-    if ($step.exitCode -ne 0 -or $step.process.exitCode -ne 0 -or $leaf.Count -ne 1 -or
-        $leaf[0].GetAttribute('fullname') -cne $Name -or $leaf[0].GetAttribute('result') -cne 'Passed') {
-        throw "Expected exactly one completed case $Name"
-    }
+    Assert-PlayerStep $Context $result $Name
 }
 
 $runKind = {

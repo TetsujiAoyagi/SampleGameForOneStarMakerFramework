@@ -14,6 +14,9 @@
     - E2E4: patch を当てた X、E2 の空の cache root、経路 Built + local edits で OutGameScene だけを開いて Play ボタンを押し、起動の後に
       Title を要求する（E2）。Title の開始の操作で季節に入った後に Result を要求する（E3）。ExitPlaymode で止める（E4）。Editor を閉じた後に、
       E1 の記録の和の sourceFiles の path ごとに今の file の sha256 を求め、記録と違う path の一覧を残す。
+      この case だけ、E1 の head の revision と digest を spring-full の pin として置く。経路 Built + local edits は、pin が無ければ
+      spring-full の base に共有ビルド all-full を選び、単位に分けた共有ビルドは別名では使えない（35 章「共有ビルドの供給と利用目的」）。
+      pin が在れば同名の spring-full になり、E1 の単位の revision が base になる。取得と候補の由来は head でなく pin になる。
     - Cleanup: この run が書いた管理する file を書く前へ戻す。
 
     patch を写す理由: 作業ツリーの改行は core.autocrlf で CRLF になりうるが、Unity の YAML は eol=lf で取り出されるので、CRLF の
@@ -118,9 +121,9 @@ function Get-ChildNames([string]$Path) {
     return @(Get-ChildItem -LiteralPath $Path -Directory -Force | ForEach-Object { $_.Name })
 }
 
-function Set-RunSettings([psobject]$Context, [string]$Cache) {
+function Set-RunSettings([psobject]$Context, [string]$Cache, [switch]$PinRelease) {
     # 取得元の root と cache root は run の外部 root の下（基盤が作る）。cache root は case ごとに別（選んだ base の記録は cache root の
-    # key で引くので、前の case の記録に当たらない）。pin の file は置かない。Search の起動時の索引を止める理由は tools/s44b5 と同じ
+    # key で引くので、前の case の記録に当たらない）。pin の file は PinRelease の時だけ置く。Search の起動時の索引を止める理由は tools/s44b5 と同じ
     # （Play に入った後に走ると UnityEditor.Search の中で例外を出すことがある、製品の経路に関わらない Editor の背景の仕事）。
     $origin = Get-ScenarioDirectory $Context -Purpose 'origin'
     $cacheRoot = Get-ScenarioDirectory $Context -Purpose $Cache
@@ -128,9 +131,23 @@ function Set-RunSettings([psobject]$Context, [string]$Cache) {
     [void](Set-ScenarioFile $Context -Checkout 'X' -Path $script:deliverySettings -Content (ConvertTo-Json -InputObject ([ordered]@{ cacheRoot=$cacheRoot; budget=10737418240 })))
     [void](Set-ScenarioFile $Context -Checkout 'X' -Path $script:searchSettings -Content "indexOnEditorStartup = false`n")
     $root = $Context.Roots['X']
-    if (-not $Context.DryRun -and (Test-Path -LiteralPath (Join-Path $root $script:pinFile))) { throw "pin の file があります（共通の初期状態は pin なし）: $(Join-Path $root $script:pinFile)" }
-    Write-ScenarioRecord $Context ([ordered]@{ step='settings'; case=$Context.Case; originRoot=$origin; cacheRoot=$cacheRoot })
+    if ($PinRelease) { Set-ReleasePin $Context $origin }
+    elseif (-not $Context.DryRun -and (Test-Path -LiteralPath (Join-Path $root $script:pinFile))) { throw "pin の file があります（この case の初期状態は pin なし）: $(Join-Path $root $script:pinFile)" }
+    Write-ScenarioRecord $Context ([ordered]@{ step='settings'; case=$Context.Case; originRoot=$origin; cacheRoot=$cacheRoot; pinned=[bool]$PinRelease })
     return [pscustomobject]@{ Origin=$origin; Cache=$cacheRoot }
+}
+
+function Set-ReleasePin([psobject]$Context, [string]$Origin) {
+    # E1 が出した head の revision と索引の digest を pin にする（管理する file。Cleanup で書く前へ戻す）。
+    if ($Context.DryRun) { return }
+    $headPath = Join-Path $Origin $script:headRelative
+    if (-not (Test-Path -LiteralPath $headPath)) { throw "E1 の head がありません（E1 から走らせ直します）: $headPath" }
+    $head = Get-Content -Raw -LiteralPath $headPath | ConvertFrom-Json
+    if ("$($head.form)" -cne 'units' -or "$($head.contentSet)" -cne $script:purpose -or "$($head.target)" -cne $script:target) { throw "E1 の head が $($script:purpose) の単位の revision を指していません: $headPath" }
+    $pin = ConvertTo-Json -Depth 4 -InputObject ([ordered]@{ version=1; pins=@([ordered]@{ contentSet=$script:purpose; target=$script:target; revision="$($head.revision)"; manifestSha256="$($head.manifestSha256)" }) })
+    [void](Set-ScenarioFile $Context -Checkout 'X' -Path $script:pinFile -Content $pin)
+    [void](Save-Evidence $Context -Name 'pin.json' -Content $pin)
+    Write-ScenarioRecord $Context ([ordered]@{ step='pin'; case=$Context.Case; revision="$($head.revision)"; manifestSha256="$($head.manifestSha256)" })
 }
 
 function Save-BuildHistory([psobject]$Context, [string]$Name, [string[]]$Before) {
@@ -329,8 +346,8 @@ function Stop-PlayInterval([psobject]$Context, [psobject]$Session, [string]$Name
     return [ordered]@{ stoppedTimedOut=$stop.stopped.timedOut }
 }
 
-function Invoke-EditorCase([psobject]$Context, [string]$CacheName, [scriptblock]$Steps) {
-    $settings = Set-RunSettings $Context $CacheName
+function Invoke-EditorCase([psobject]$Context, [string]$CacheName, [scriptblock]$Steps, [switch]$PinRelease) {
+    $settings = Set-RunSettings $Context $CacheName -PinRelease:$PinRelease
     $root = $Context.Roots['X']
     $startedUtc = [DateTime]::UtcNow
     $historyBefore = Get-ChildNames (Join-Path $root $script:buildHistory)
@@ -407,7 +424,7 @@ function Get-SourceFileChanges([psobject]$Context, [string]$Origin) {
 
 $runLocalEdits = {
     param($context)
-    $summary = Invoke-EditorCase $context 'cache-e2' {
+    $summary = Invoke-EditorCase $context 'cache-e2' -PinRelease -Steps {
         param($session, $settings)
         $summary = [ordered]@{ setup=(Set-EntrySettings $context $session 'BuiltWithLocalEdits' $script:openSceneE2) }
         # 未保存の asset の確認に cancel を先置きする（patch は disk の編集で Dirty の asset は無い見込み。確認が出れば Blocked で分かる）。
