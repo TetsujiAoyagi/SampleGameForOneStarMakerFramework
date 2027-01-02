@@ -526,7 +526,7 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   `.meta` を含む。最寄りの asmdef・asmref の folder ごと）、解決した package ごとと `Packages/manifest.json`、`ProjectSettings/` の file ごと
   （`ProjectVersion.txt` を除く）、`GraphicsSettings.asset`・`QualitySettings.asset` が指す `Assets/` の asset ごと（閉包の全体）である。
   text の file は改行を LF に揃えて比べる。残すのは名前と hash だけで、local package の絶対 path は残さない。
-- **記録が書かれない時:** compile の途中か失敗、読めない file、名前・source・版（git は commit の hash）の無い package、text でない描画・品質の設定、build の間の変化、別の Unity の版での publish、manifest の
+- **記録が書かれない時:** compile の途中か失敗、読めない file、名前・source・版（registry・built-in・local の外の package は hash も）の無い package、text でない描画・品質の設定、build の間の変化、別の Unity の版での publish、manifest の
   上限（閉包の記録より先に落とす）。build と publish は成功し、publish が理由を警告に出す。その共有版への検査つきの計画は `Blockers` で止まる。
 - **上書きの build:** 検査つきの計画の build は、Unity を呼ぶ前と後に環境を計画の時の値と比べ、違うか取れなければ
   `BuildContentIssueCode.EnvironmentChangedDuringBuild` で失敗する。

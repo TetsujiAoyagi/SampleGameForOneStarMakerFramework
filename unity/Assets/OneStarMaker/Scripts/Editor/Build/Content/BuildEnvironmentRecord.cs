@@ -170,9 +170,9 @@ namespace OneStarMaker.Editor.Build.Content
                     "embedded" => HashFolder(LocalPath(projectRoot, version)),
                     "local" => HashFolder(LocalPath(projectRoot, version)),
                     "local-tarball" => HashBytes(File.ReadAllBytes(LocalPath(projectRoot, version))),
-                    // git の版は URL で、解決した commit は hash だけが持つ。
-                    "git" => Lines(new[] { version, Field("url"), Required("hash") }),
-                    _ => Lines(new[] { version, Field("url"), Field("hash") }),
+                    "builtin" or "registry" => Lines(new[] { version, Field("url"), Field("hash") }),
+                    // ほかの source の版は置き場の URL で、解決した中身は hash だけが持つ。
+                    _ => Lines(new[] { version, Field("url"), Required("hash") }),
                 };
                 groups.Add((PackageKind, pair.Key, ContentSourceHashes.Sha256Text(Lines(new[] { source, identity }))));
             }
