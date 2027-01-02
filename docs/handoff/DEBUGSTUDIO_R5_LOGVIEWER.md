@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（A3 統合案 r2、外部計画レビュー 1 巡目を反映）
+- status: A（A3 統合案 r3、外部計画レビュー 2 巡目で完了）
 - branch: codex/ds-r5-logviewer
 - implementation base commit: 65106f65c854038f51108160f015455be4371654
 - implementation head commit: 未固定
@@ -14,7 +14,7 @@
 - expires: 2027-03-31 またはマージ・置換時
 - harvest to: tools/DebugStudio/README.md と [全体計画](DEBUGSTUDIO_REFACTOR_PROGRAM.md) §0・§6、docs/README.md の進捗
 - Phase A snapshot は A→C、Phase B result snapshot は B→C、evidence bundle は判定 C→監査、C' blind bundle は準備担当→C'。取得案内とも全て未生成。所見を blind 入力に混ぜない。
-- 引継ぎ票: 次は Phase A 主担当が Draft PR #441 で外部計画レビュー 2 巡目（前巡の指摘と修正差分）を受け、対象 revision の owner 凍結判断を受ける。Windows 担当は台帳 ds-r5 の status と必要な start を確認する（Linux では start が store-root-unavailable）。凍結前に B へ渡さない。
+- 引継ぎ票: 次は Phase A 主担当が Windows の実行担当と Evidence の保存・引渡し経路を確認し、r3 の owner 凍結判断を受ける。Windows 担当は台帳 ds-r5 の status と必要な start を確認する（Linux では start が store-root-unavailable）。凍結前に B へ渡さない。
 
 ## 1. 目的と対象外
 
@@ -47,7 +47,7 @@
 |---|---|---|
 | 1 I1 S1 | §3 の直接・推移参照、XAML、リンク元、friend、生成物と単独 build を照合。App なしで解決。登録順と URI、型、実 View、復元後の VM 同一性を確認。欠落辞書・衝突は起動失敗と回収。既定配置への無言の復帰は失敗 | 静的差分、ToolWindowRegistrationTests、ShellLayoutRestoreTests、AppStartupFailureTests、ShellCompositionTests |
 | 2 I2 S1 | 同一入力で古→新、保持から消えたカテゴリは All、無効 regex は直前の行を保ちエラーかつ出力不可、解除で復帰。追尾中は末尾、停止中は同じ sequence が残れば維持、無ければ末尾、空なら null。再接続が重なっても次の入力時に先頭の All があり、行・選択・詳細と構造化値が揃う。途中の行だけを無効 regex で保持したら失敗 | LogViewerViewModelTests、DisplayedViewTests、LogViewLifetimeTests |
-| 3 I2 S1 | 実 View で連続投入し、再構築中の再接続、DataContext 交換、再 Load を通す。1 回の再構築で保留 scroll は最大 1、追加受信なしでも追尾復帰（再 Load では手動選択が一覧にあればその行、なければ末尾へ scroll）。2 回以上再表示して各回 View の購読は各 1、切離し後は各 0。描画保留中も受信・保存・再接続が進み、描画例外後に他枠も更新。開始前に失効した通知や旧接続の callback が表示を変更したら失敗。開始済みの更新は §4 の境界に従う | DisplayedViewTests、NotificationIsolationTests、UiNotificationSubscriptionTests、後述の LogViewLifetimeTests |
+| 3 I2 S1 | 実 View で連続投入し、再構築中の再接続、DataContext 交換、再 Load を通す。1 回の再構築で保留 scroll は最大 1、追加受信なしでも追尾復帰（再 Load では手動選択が一覧にあればその行、なければ末尾へ scroll）。2 回以上再表示して各回 View の購読は各 1、切離し後は各 0。描画保留中も受信・保存・再接続が進み、描画例外後に他枠も更新。追尾停止中に行追加が例外で中断しても、次の正常更新で一致行に残る選択を復元する。開始前に失効した通知や旧接続の callback が表示を変更したら失敗。開始済みの更新は §4 の境界に従う | DisplayedViewTests、NotificationIsolationTests、UiNotificationSubscriptionTests、後述の LogViewLifetimeTests |
 | 4 I1 I2 S2 | 再接続前後のログから同じ条件で NDJSON・CSV・Elastic Bulk に出す。選択行だけに縮めず一致行の順・値、パス・拡張子を比較。失敗は状態に通知し再実行可能。未完のまま停止したら書込みの完了は妨げず状態を更新しない。自動保存は非一致行も受理順に一度ずつ | SharedStoreTests、LogViewerViewModelTests、LogViewerExportTests（新設）、LogExportServiceTests、LogExportPathPolicyTests、LogPersistenceServiceTests、ShutdownOverlapTests |
 | 5 I2 I3 S2 | 通常・自動待受、受信中の Close と強制終了、起動失敗を区別。受理済みの保存完了と停止後の描画ゼロを確認。正常時の残存購読ゼロ、故障注入では失敗した解除だけ残る。生成失敗でも通知口の破棄は 1 回。Abort 失敗は記録し、旧 View の 3 購読を外す。交換先の各購読が 1 で追尾が続き、終了時には別 View も停止。WPF へ未処理例外を出さない | AutoListenTests、CliReadServiceTests、ControlLifetimeTests、ShutdownOverlapTests、AppStartupFailureTests、LogViewLifetimeTests |
 
@@ -60,14 +60,14 @@ tools/DebugStudio 基準。括弧は現行行数と増分の目安。移動元�
 | 場所 | 変更、所有と検査境界 |
 |---|---|
 | DebugStudio.sln (280 +16)、src/DebugStudio.App の csproj (19 +1)、tests/DebugStudio.App.Tests の csproj (34 +1) | 新規 src/DebugStudio.Wpf.LogViewer の同名 csproj (0→18、net8.0-windows、UseWPF) を登録。直接参照は Wpf.Foundation、Core、Contracts、Export のみ。App と App.Tests から参照。Linux.slnf は変更なし |
-| App/Features/Logcat → 新プロジェクト直下 | Templates.xaml (8 ±0)、LogViewerView.xaml (432 ±0) の型解決を更新。LogViewerView.xaml.cs (81 +50) は接続単位で scroll を無効化。VM を所有しない |
+| App/Features/Logcat → 新プロジェクト直下 | Templates.xaml (8 ±0)、LogViewerView.xaml (432 ±0) の型解決を更新。LogViewerView.xaml.cs (81 +50) は接続単位で scroll を無効化。VM を所有しない。約 62% 増だが、追加分は同じ接続の識別、保留操作の中止、購読解除と再接続に限る。これらは同じ状態と順序で一緒に検査するため View 内に保つ |
 | 同上 | LogViewerViewModel (525 +45) は表示の調停を維持。検索・選択・出力・追尾の状態は既に分割済み。LogFilterState (228)、LogSelectionState (211)、LogTailState (54)、LogViewerListItemViewModel (115)、LogCategoryFilterOption (20)、LogKindFilterOption (22)、LogDetailFieldViewModel (23)、LogExportFormatOption (25) は移設（§4 の停止判定を除く）。LogExportState (105 ±5) はパス関数を受ける |
-| Wpf.Foundation/Notifications/IDisplaySubscription.cs (0→12)、App/Core/Infrastructure/UiNotificationSubscription (137 +6) | 汎用 IDisposable と `Post(Action<Func<bool>>)`、Reset、`Capture()→Func<bool>` のみ公開。App の internal 実装が満たす。App で Dispatcher に結び容量 1、Background、世代失効・例外隔離を保つ |
+| Wpf.Foundation/Notifications/IDisplaySubscription.cs (0→12)、App/Core/Infrastructure/UiNotificationSubscription (137 +6) | 汎用 IDisposable と `Post(Action<Func<bool>>)`、Reset、`Capture()→Func<bool>` のみ公開。Capture は購読直後の初期化失敗を同じ constructor で検査するために残す。App の CommandWindowViewModel も送信時の世代を Capture で保持しており、DS-R6 でこの契約を使える。App の internal 実装が満たす。App で Dispatcher に結び容量 1、Background、世代失効・例外隔離を保つ |
 | 新プロジェクト LogExportActions.cs (0→25)、DisplayRelease.cs (0→20) | 出力操作とパス規則だけを束ねる公開値。別の internal helper が同期解除を全件試し最後に AggregateException。App の非同期解放機構を引き込まない |
 | App/Core/Composition/AppCompositionRoot (375 +12)、ToolWindowRegistration (25 +6) | For に Uri 版を足し既存の文字列版から委譲。既存 2 番目 logviewer、LogViewer、Center/Document、center-documents、順 0 を維持。グループの指定元は App のまま。辞書 Source は /DebugStudio.Wpf.LogViewer;component/Templates.xaml、キー上書きなし |
 | App.Tests | AppResourceAssertions (55 +4) で URI と実型、ConflictingTemplates.xaml (7)、NestedTemplates/A.xaml (9) で assembly、HarnessViewModels (25)、ToolWindowRegistrationTests (344)、DisplayedViewTests (408) で型参照を更新。ShellCompositionTests (373 +4)、Features/Logcat/LogViewerViewModelTests (467 +4) は生成引数を更新 |
 | 同上 | SharedStoreTests (177 +10) は具象 field 取得をやめ実コマンドで出力。DebugStudioWindowHarness (640 +8) は App と移設先の両方の handler を数える。ShutdownOverlapTests (951 ±5) は停止観測を差替え。大きい既存 2 本は既存の観測だけ直し、状態別の解除検査と出力検査は新規 LogViewLifetimeTests、LogViewerExportTests (各 0→240) に分ける。リポジトリ直下 .github/workflows/debugstudio.yml (152 +1) は件数下限更新 |
-| README.md (90 +5) | B で旧 View と code-behind のリンクを移設先に直し構成表を更新。D で、同じ Store・既存配置・同じ寿命で再利用できる点と、固有の I/O や期限処理を別途設計すべき点を全体計画に残す |
+| README.md (90 +5) | B で旧 View と code-behind のリンクを移設先に直し構成表を更新。D で、同じ Store・既存配置・同じ寿命で再利用できる点と、固有の I/O や期限処理を別途設計すべき点を全体計画に残す。特に Reset 後も開始済みの反映を完了できるのは、再接続をまたいで履歴を保持する LogStore の場合に限る。DS-R6 で再接続時に Clear・Reset する Hierarchy、Inspector、Telemetry、Commands にはこの扱いを流用しない |
 
 ## 4. 実装計画
 
@@ -77,8 +77,9 @@ tools/DebugStudio 基準。括弧は現行行数と増分の目安。移動元�
    - 停止、Unloaded、DataContext 交換、再 Load で、旧 VM、停止 delegate と保留操作を退避し、接続識別子を無効化して _viewModel と _scroll を null にする。その後に Abort、DisplayStopped、PropertyChanged、VisibleLogs.CollectionChanged の順で中止と解除を全件試す。旧停止 delegate と旧 scroll は接続識別子を確認してから現在の参照に触れる。
    - View の Disconnect が DisplayRelease の集約例外を受け、失敗した操作と例外を System.Diagnostics.Trace.TraceError で記録する。整形や listener 自身の失敗もこの診断内に留める。AppTrace は参照しない。Connect は解除失敗後も現在の IsLoaded、DataContext、停止状態を読み直し、再入ですでに接続済みなら重ねず、有効な新 VM に 3 購読を付けて追尾を再評価する。VM 自身の終了処理の集約例外は従来どおり App の StopDisplay で扱う。
 4. 停止と再接続を分ける。優先するのは停止。Dispose 後は新規操作を受けず、同期・非同期とも通知から戻るたびに停止を確認して次の変更を打ち切る。LogFilterState と LogSelectionState 内にも停止判定だけを渡す（各 +15 行程度）。停止中の ClearQuery も候補を読む前に拒否する。
-   - SessionResetPolicy は再接続で LogStore を消さない。ResetDisplay は従来どおり Reset と最新更新の Post を行う。フィルタ変更の同期 Refresh は Reset で打ち切らない。初回は Store 購読直後に Capture して開始前の有効性を確認する。無効なら最新更新を Post し、開始後は同期と同じ扱い。
+   - SessionResetPolicy は再接続で LogStore を消さない。ResetDisplay は従来どおり Reset と最新更新の Post を行う。フィルタ変更の同期 Refresh は Reset で打ち切らない。初回は Store 購読直後に Capture() を呼び、同期 Refresh を実行する。生成中の専用通知口はまだ Reset されないため、戻り値による再投入の分岐は置かない。
    - Store 通知は開始前と表示への反映直前に世代を確認する。候補の Clear から All・候補の再投入と選択の復元までは一単位。続く検索結果の反映も、件数・一覧の Clear と全行の追加・選択・詳細・コマンド状態までを一単位とする。各単位の前後で世代を確認し、途中の Reset ではその単位を完了してから次を止める。無効 regex では既存の完成した一覧と詳細を維持する。新しい通知は現時点の条件で再検索する。更新中に Dispatcher の入れ子や受信側の UI 待ちを導入しない。
+   - 描画例外に備え、既存の `_interruptedSelection` を維持する。VisibleLogs.Clear 前に選択の sequence を退避し、行追加中に例外で抜けても消さない。次回はユーザーが新しく選んだ行を優先し、ListBox の書戻しで SelectedLog が null なら退避値を使う。§2 AC2 の規則で選択を反映してから退避値を消す。
 5. 自動保存には既存の drain を要求する。明示出力は終了時に新たに完了待ちや取消しを導入せず、プロセス終了後の完遂は保証しない。停止後は CanExport を false にする。writer の成否を先に確定し、UI への反映は一度だけ。UI 外からは終了開始・終了済みを確認し InvokeAsync で渡し、実行時にも停止を確認。終了競合で取り消された場合は捨て、例外を再度 Invoke しない。禁止するのは停止後の VM のプロパティ・行・選択の変更。既存 AsyncRelayCommand の finally が発する実行終了の CanExecuteChanged は許すが再実行はできない。
 6. 登録・検査を一緒に切替。停止イベントの直接参照はテスト側の reflection で補う。新規検査は実 STA と完了シグナルを使い、VM 内部状態の購読と View の購読を前後で数える。Abort の例外は非公開の差替え口で注入。Task.Delay、Thread.Sleep 禁止。
 
@@ -90,6 +91,7 @@ tools/DebugStudio 基準。括弧は現行行数と増分の目安。移動元�
 - AC5 は購読直後の初期更新失敗（テストの通知口が初回 Capture で投げる）を検査する。破棄回数を記録する通知口で VM を直接生成し、引数不正と初期更新失敗では各 1 回、正常生成直後は 0 回、二度 Dispose 後も 1 回を要求する。失敗時は元の例外と Store 購読数の復元も確認する。旧通知を保留したまま停止して次の VM を表示後に配送、解除中の例外を個別に再現。失敗した旧 VM が残らず、新 VM の選択・表示・受信数に影響がないことを確認する。
 
 - AC2・3 は実 View で Network 選択中に新カテゴリを追加し、候補 Clear の通知で一度だけ ResetDisplay を呼ぶ。DispatcherPriority.Input で ClearQueryCommand を実行し、次の Background 配送より先に実行されたこと、例外なし、All 選択、条件解除を確認する。あらかじめ UseRegex を有効にし、複数行に一致する正常な式で開始する。同期検索と Store 更新の各々で、先頭 Add と詳細の Clear に一度だけ Reset を入れる試験を分け、同じ優先順で QueryText を `[` に変える。配送前後に期待する全行の sequence、選択行、詳細と構造化値、エラー、出力不可を照合する。部分更新を期待値として採らない。
+- AC3 の LogViewLifetimeTests に、再接続を伴わない実 View の検査を追加する。追尾を止めて 3 行の中央を選び、Store 更新による一覧再構築で Clear 後に SelectedLog が null になったことを確認し、最初の Add 通知で一度だけ InvalidOperationException を投げる。通知口で例外が隔離されたことを確認後、選択行を保持したままもう 1 件追加する。次の描画で VM と ListBox が元の sequence の行を選び、詳細も一致することを確認する。末尾への移動は失敗。再接続だけでは再構築が中断しないため、既存の再接続試験と分ける。
 - AC3・5 は保留 scroll がある状態で交換、Unloaded、停止の各経路で Abort を失敗させる。TraceListener で診断を確認し、listener が投げる場合も別に試す。旧購読 0、未処理例外 0、旧操作を遅れて実行しても新しい保留操作を消さず、交換・再 Load 後は各購読 1、追加受信で末尾が実際に見えることを確認。停止時は全 View の購読 0。試験後に listener を外す。
 - T0 は docs-audit、contract-audit、Windows .NET 8 で tools/DebugStudio から dotnet build src/DebugStudio.Wpf.LogViewer -c Release と dotnet build DebugStudio.sln -c Release。T1 起点は App.Tests の LogViewerViewModelTests、DisplayedViewTests、SharedStoreTests と新設 3 クラス（比較試験を含む）。変更型の利用先を足す。
 - 判定 C は B と別の Windows 担当が clean な base と候補を別々に同じ環境で実行。dotnet test tests/DebugStudio.App.Tests -c Release --filter "FullyQualifiedName~DisplayedViewTests|FullyQualifiedName~SharedStoreTests" --logger trx を例に §2 のクラスを OR で全て指定。base は既存だけ。比較試験は LogViewerComparisonTests（App.Tests 新規 0→150、共通の実出力比較専用）として両版で別に実行し、限定から除く。各 run は空の別の結果先を --results-directory で指定。共通の固定入力と期待を両版に当て、順・選択・出力・保存を比較。実 Window の既存経路を使う。画像評価なし。新規の失敗注入は B の T1 で到達を確認し、未到達なら修正。動作確認は suite 外の対象なし。
@@ -113,6 +115,17 @@ tools/DebugStudio 基準。括弧は現行行数と増分の目安。移動元�
 - [2](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/441#discussion_r5122729590)　生成失敗を検査する経路と所有者を一致させるため、通知口の破棄は常に VM が担う。
 - [3](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/441#discussion_r5122729592)　WPF イベントからの例外流出と追尾停止を防ぐため、切離しの順、診断、再接続を明記した。
 - 手元判定の理由を §5 に追記。目的、利用者、App と Shell の分担は不変。目的・代替構成の再レビューは不要。所有の移転時点と失効境界を変更したため、別 session（GPT-6、同系列）でアーキテクチャの差分を再確認した。§0 の clean な固定 base と r2 の固定 copy（SHA-256 5106642f5a4ae355c7ceff1f84442490dc31449bb2a8a68918c76aabd2669b69）を照合し、阻害指摘なし。確認後の追記はこの記録、停止判定の用語統一、無効 regex 試験の初期値・操作の明記のみ。
+
+### 外部計画レビュー 2 巡目
+
+[差分レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/441#pullrequestreview-6591076898) は 1a71b7e6..4d4651b4 を静的に確認。前巡の 4 件は解消し、新たな阻害指摘はなく外部計画レビュー完了。r3 で次の 4 件を採用した。
+
+- [Reset の適用範囲](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/441#discussion_r5123311553) は Store の保持条件が異なるため §3 の Phase D の引継ぎ項目に追加した。
+- [選択の復元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/441#discussion_r5123311556) は §4 に既存の退避処理を明記し、§5 で例外からの復帰を直接検査する。
+- [Capture の扱い](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/441#discussion_r5123311561) は §3 の理由で維持し、製品で到達しない再投入分岐を削除した。
+- View の増分が一つの接続の寿命に収まるため、§3 に非分割の理由を記した。
+
+目的・利用者、依存・所有・公開契約は変わらない。既存の選択維持の検査を具体化し、初期化時に到達しない分岐を除いたため A2 の再レビューは不要。Windows の実行確認は含まない。
 
 ## 6. Phase B 実装結果
 
