@@ -8,7 +8,7 @@
 - status: `C`（差し戻し 1 巡目の修正は完了。次は発見 C と独立レビュー。計画は revision 3 で凍結済み）
 - branch: `claude/buildsystem-standalone-c1`
 - implementation base commit: `858fd6423b1afa93b57f589662507d84da203ab5`（B-2 のマージ。`develop`）
-- implementation head commit: `c1a33a5906ef36acf7ed485f28f12dd5e841166c`（製品の code は `61dfbb5386ebc102bd94888ee99ad2f074dcf23a` と同じ。差は実機の driver 2 file と本書だけ）
+- implementation head commit: `c1a33a5906ef36acf7ed485f28f12dd5e841166c`
 - A3 凍結記録: 承認者 owner（root）、2027-01-02、対象 revision 3（`93e4e33cbe4729ab7df5f4f221665833b3e5a819`）。根拠: 主担当の会話で、外部レビュー 2 巡目の対応を頼んだ上で「これ終わったら全部含めて凍結しよか」。フォルダ整理の割り当て（[整理計画](OSM_FOLDER_LAYOUT_PROGRAM.md) §3 の revision 3）を含む
 - risk: `high`（起動の順、失敗の後始末、Play の停止時の登録の解除に触れる）
 - owner: root（依頼者）
