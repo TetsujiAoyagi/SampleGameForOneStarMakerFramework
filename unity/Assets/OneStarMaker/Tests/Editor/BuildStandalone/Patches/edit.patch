@@ -1,0 +1,13 @@
+diff --git a/unity/Assets/OneStarMaker/Tests/Editor/BuildStandalone/Fixture/T.png.meta b/unity/Assets/OneStarMaker/Tests/Editor/BuildStandalone/Fixture/T.png.meta
+index 28384444..7e2e43f3 100644
+--- a/unity/Assets/OneStarMaker/Tests/Editor/BuildStandalone/Fixture/T.png.meta
++++ b/unity/Assets/OneStarMaker/Tests/Editor/BuildStandalone/Fixture/T.png.meta
+@@ -6,7 +6,7 @@ TextureImporter:
+   serializedVersion: 13
+   mipmaps:
+     mipMapMode: 0
+-    enableMipMap: 1
++    enableMipMap: 0
+     sRGBTexture: 1
+     linearTexture: 0
+     fadeOut: 0

@@ -23,7 +23,7 @@ namespace OneStarMaker.Editor.Build.Content
         UnbuildableOnly,
     }
 
-    /// <summary>手元の file と base の記録を比べて見つけた編集の種類。削除は編集に数えない（手元に無い file は source の欠けとして扱う）。</summary>
+    /// <summary>手元の file と base の記録を比べて見つけた編集の種類。検査なしの計画は削除を編集に数えない（手元に無い file は source の欠けとして扱う）。</summary>
     public enum ContentOverlayEditKind
     {
         /// <summary>file か <c>.meta</c> の SHA-256 が base の <c>sourceFiles</c> の値と違う（<c>.meta</c> だけの変更も本体の path で出る）。</summary>
@@ -35,6 +35,11 @@ namespace OneStarMaker.Editor.Build.Content
         /// 記録の無い base では path が <c>sourceFiles</c> に無い file。
         /// </summary>
         Added,
+        /// <summary>
+        /// 共有版で使っていて手元に無い asset で、呼び手が違い（<see cref="ContentOverlayDifferenceKind.MissingAsset"/>）として認めた物。
+        /// 検査つきの計画だけが返す。<see cref="ContentOverlayEdit.Path"/> は base の path。
+        /// </summary>
+        Removed,
     }
 
     /// <summary>編集 1 件。同じ asset が移動して内容も変わった時は、同じ path の <see cref="ContentOverlayEditKind.Moved"/> と <see cref="ContentOverlayEditKind.Changed"/> の 2 件になる。</summary>
@@ -42,7 +47,7 @@ namespace OneStarMaker.Editor.Build.Content
     {
         internal ContentOverlayEdit(string path, ContentOverlayEditKind kind, string? guid, string? basePath)
         { Path = path; Kind = kind; Guid = guid; BasePath = basePath; }
-        /// <summary>手元の path（区切りは <c>/</c>、<c>.meta</c> は外した形）。</summary>
+        /// <summary>手元の path（区切りは <c>/</c>、<c>.meta</c> は外した形）。<see cref="ContentOverlayEditKind.Removed"/> では base の path。</summary>
         public string Path { get; }
         public ContentOverlayEditKind Kind { get; }
         /// <summary>asset の GUID。記録の無い base で path だけで比べた編集では null。</summary>
@@ -169,8 +174,10 @@ namespace OneStarMaker.Editor.Build.Content
             IEnumerable<ContentOverlayEdit> edits, IEnumerable<ContentOverlayPlannedRoot> overlay, IEnumerable<ContentOverlaySuppliedRoot> supplied,
             IEnumerable<ContentOverlayUnbuildableRoot> unbuildable, IEnumerable<ContentOverlayEdit> unmatched,
             BuildPlan? overlayPlan, ContentOverlaySelectionResult? selection, IReadOnlyDictionary<string, string?> planHashes, string? key,
-            IEnumerable<string> aliasedBaseProblems)
+            IEnumerable<string> aliasedBaseProblems, ContentOverlayCheck? check = null)
         {
+            AcceptedDifferences = check?.Differences ?? Array.Empty<ContentOverlayDifference>();
+            Environment = check?.Environment;
             Input = input;
             AliasedBaseProblems = Array.AsReadOnly(aliasedBaseProblems.ToArray());
             BaseIdentity = baseIdentity;
@@ -194,7 +201,7 @@ namespace OneStarMaker.Editor.Build.Content
             _supplied = source._supplied; _unbuildable = source._unbuildable; _unmatched = source._unmatched; _shared = source._shared;
             OverlayPlan = source.OverlayPlan; Selection = source.Selection; PlanHashes = source.PlanHashes; Key = source.Key;
             State = source.State; IsAcknowledged = true; RequiredBaseUnits = source.RequiredBaseUnits;
-            AliasedBaseProblems = source.AliasedBaseProblems;
+            AliasedBaseProblems = source.AliasedBaseProblems; AcceptedDifferences = source.AcceptedDifferences; Environment = source.Environment;
         }
 
         private ContentOverlayPlan(ContentOverlayPlan source, IReadOnlyList<string> requiredBaseUnits)
@@ -204,6 +211,7 @@ namespace OneStarMaker.Editor.Build.Content
             OverlayPlan = source.OverlayPlan; Selection = source.Selection; PlanHashes = source.PlanHashes; Key = source.Key;
             State = source.State; IsAcknowledged = source.IsAcknowledged; AliasedBaseProblems = source.AliasedBaseProblems;
             RequiredBaseUnits = Array.AsReadOnly(requiredBaseUnits.ToArray());
+            AcceptedDifferences = source.AcceptedDifferences; Environment = source.Environment;
         }
 
         // 単位の base の計画だけが使う（目的 build の計画は RequiredBaseUnits を持たない）。
@@ -225,6 +233,11 @@ namespace OneStarMaker.Editor.Build.Content
         /// base だけが主値の表現を持ち、手元の Full を隠す。同じ宣言の base ではこの値を見ない（今までどおり <see cref="Unbuildable"/> で示す）。
         /// </summary>
         public IReadOnlyList<string> AliasedBaseProblems { get; }
+        /// <summary>
+        /// 検査つきの計画で認めて続けた、共有版と手元の違いの全て（検査なしの計画と、違いの無い計画では空）。上書きが要らない計画でも残る。
+        /// 空でない時は、共有版と手元の条件が違うまま使う。環境の違いは、上書きに入らない root には反映されない。
+        /// </summary>
+        public IReadOnlyList<ContentOverlayDifference> AcceptedDifferences { get; }
         /// <summary>どの root の閉包にも当たらなかった編集。状態を変えない。</summary>
         public IReadOnlyList<ContentOverlayEdit> UnmatchedEdits => _unmatched;
         /// <summary>上書きの root の閉包と、上書きに入らなかった selected の root の閉包の共通部分（登録契約の実体の重複の材料）。</summary>
@@ -258,6 +271,8 @@ namespace OneStarMaker.Editor.Build.Content
         internal ContentOverlaySelectionResult? Selection { get; }
         // 計画の時に hash した上書きの閉包の file と .meta（path → SHA-256、null は無い file）。build の後に取り直した値と比べる。
         internal IReadOnlyDictionary<string, string?> PlanHashes { get; }
+        // 検査つきの計画が違いを調べた時の手元の環境。build の前後に取り直した値と比べる。検査なしの計画では null で、build は比べない。
+        internal BuildEnvironment? Environment { get; }
         internal BuildMaterializationSnapshot Snapshot => Input.Snapshot;
         internal string OverlayContentSet => Input.OverlayContentSet;
         internal string ArtifactsRoot => Input.ArtifactsRoot;

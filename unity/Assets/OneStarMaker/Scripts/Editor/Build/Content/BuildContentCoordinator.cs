@@ -38,10 +38,14 @@ namespace OneStarMaker.Editor.Build.Content
         private readonly IContentDirectoryAdapter _adapter;
         private readonly Action? _beforeClaim;
         private readonly TimeSpan _exclusionTimeout;
-        public BuildContentCoordinator() : this(new UnityContentDirectoryAdapter()) { }
+        private readonly Func<BuildEnvironmentCapture>? _environment;
+        public BuildContentCoordinator() : this(new UnityContentDirectoryAdapter(), environment: UnityBuildEnvironment.Capture) { }
         // beforeClaim は、出力先の所有を確かめる直前に呼ぶ。test が、別の project が先に取った順序を固定するために使う。
-        internal BuildContentCoordinator(IContentDirectoryAdapter adapter, Action? beforeClaim = null, TimeSpan? exclusionTimeout = null)
+        // environment は、build の前後の環境（script・package・設定）を取る。省くと取らず、記録も理由も警告も残さない。
+        internal BuildContentCoordinator(IContentDirectoryAdapter adapter, Action? beforeClaim = null, TimeSpan? exclusionTimeout = null,
+            Func<BuildEnvironmentCapture>? environment = null)
         {
+            _environment = environment;
             _adapter = adapter;
             _beforeClaim = beforeClaim;
             _exclusionTimeout = exclusionTimeout ?? BuildOutputRoot.ExclusionTimeout;
@@ -126,6 +130,12 @@ namespace OneStarMaker.Editor.Build.Content
                 VerifyWorkspace(root, boundary, workspace);
                 if (request.Mode == BuildContentMode.Full) ClearWorkspace(workspace);
                 Directory.CreateDirectory(workspace);
+                // 環境を取るのは、publish できる Full の build（記録のため）と、検査つきの計画の上書き（計画の値との照合のため）だけ。
+                // 日常の Incremental の build の所要は変えない。出力先の順番待ちの外で取り、他の build を待たせない。
+                var plannedEnvironment = overlayPlan?.Environment;
+                var recordsEnvironment = _environment != null && !isOverlay && request.Mode == BuildContentMode.Full;
+                var environment = recordsEnvironment ? _environment!() : null;
+                if (plannedEnvironment != null) RequireEnvironment(plannedEnvironment, "before");
                 var built = _adapter.Build(projection, identity, workspace, request.Declaration, request.Overlay?.BaseIdentity, request.ContentSet);
                 var after = ContentSourceHashes.Capture(projectRoot, projection.Files.Select(x => x.Path));
                 var changed = ContentSourceHashes.Differences(sourceHashes, after);
@@ -133,6 +143,8 @@ namespace OneStarMaker.Editor.Build.Content
                 if (changed.Count != 0)
                     throw new BuildIssueException(new BuildContentIssue(BuildContentIssueCode.SourceChangedDuringBuild, changed[0],
                         changed.Count + " source file(s) changed during the build: " + string.Join(", ", changed)));
+                if (plannedEnvironment != null) RequireEnvironment(plannedEnvironment, "after");
+                if (environment?.Value != null) environment = Unchanged(environment.Value, _environment!());
                 // Unity report が成功でも、manifest と metadata が所定 workspace に無ければ公開しない。
                 // adapter から返る path の包含も調べ、別の directory を誤って配布しない。
                 if (!Directory.Exists(workspace) || !File.Exists(built.ManifestPointer) ||
@@ -161,7 +173,7 @@ namespace OneStarMaker.Editor.Build.Content
                     Path.Combine(final, Path.GetRelativePath(workspace, built.ManifestPointer)),
                     Path.Combine(final, Path.GetRelativePath(workspace, built.MetadataPath)), built.Summary,
                     Array.Empty<BuildContentIssue>(), request.Declaration, request.Mode, indexEntries, overlayPlan?.Key);
-                BuildContentReport.WriteOutcome(outcome, success, isOverlay);
+                BuildContentReport.WriteOutcome(outcome, success, isOverlay, environment);
                 if (overlayPlan == null) return success;
             }
             catch (BuildIssueException ex)
@@ -198,6 +210,31 @@ namespace OneStarMaker.Editor.Build.Content
             {
                 return success.WithReuseRecordFailure("The overlay reuse record could not be written: " + ex.Message);
             }
+        }
+
+        // 検査つきの計画の上書きは、計画が違いを調べた時の環境のまま build する。前後を互いに比べるのでなく、どちらも計画の値と比べる
+        // （計画の後、build の前に変わった条件も見つける）。取れない時も、同じと言えないので失敗にする。
+        private void RequireEnvironment(BuildEnvironment planned, string when)
+        {
+            var current = _environment == null ? BuildEnvironmentCapture.Failed("this coordinator does not read the environment.") : _environment();
+            var detail = current.Unavailable;
+            if (current.Value != null)
+            {
+                var differences = BuildEnvironmentRecord.Differences(planned, current.Value);
+                if (differences.Count == 0) return;
+                detail = "it differs from the plan: " + string.Join(", ", differences.Select(x => x.Kind + " " + x.Target));
+            }
+            throw new BuildIssueException(new BuildContentIssue(BuildContentIssueCode.EnvironmentChangedDuringBuild, when,
+                "The build environment " + when + " the overlay build cannot be used: " + detail));
+        }
+
+        // Full の build の記録に使う環境。build の間に変わった条件は、どちらの値で作られたかを言えないので記録しない（build は成功のまま）。
+        private static BuildEnvironmentCapture Unchanged(BuildEnvironment before, BuildEnvironmentCapture after)
+        {
+            if (after.Value == null) return after;
+            var differences = BuildEnvironmentRecord.Differences(before, after.Value);
+            return differences.Count == 0 ? after : BuildEnvironmentCapture.Failed("The build environment changed during the build: " +
+                string.Join(", ", differences.Select(x => x.Kind + " " + x.Target)));
         }
 
         // 構造化した issue で build を止める（文言でなく code で分岐できる失敗）。Unity の例外の BuildFailure と分ける。

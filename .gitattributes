@@ -172,6 +172,8 @@ docs/handoff/evidence/**    -text
 unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/*.patch    text eol=lf
 # S4-4b-1 の Play の検証の driver が R1・R2 に当てる source の遮断の patch（fixture の YAML を消す）。
 unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/*.patch    text eol=lf
+# BuildSystem の共有版の実機の case（tools/standalone-b-shared-base.ps1）が当てる編集の patch。
+unity/Assets/OneStarMaker/Tests/Editor/BuildStandalone/Patches/*.patch    text eol=lf
 
 # The Git hook example runs in sh, so CRLF would break it
 tools/ContentPin/git-hook.sh text eol=lf

@@ -47,8 +47,12 @@ namespace OneStarMaker.Editor.Build.Content
             return guids.Contains(edit.Guid);
         }
 
+        /// <param name="removed">
+        /// 検査つきの計画で、手元に無い事を違いとして挙げた asset の GUID。source の欠けでなく編集（<see cref="ContentOverlayEditKind.Removed"/>）に
+        /// 数える。null（検査なしの計画）では、手元に無い asset は今までどおり全て source の欠けになる。
+        /// </param>
         internal static ContentOverlayEditDetection Detect(ContentTransportManifest manifest, ContentSourceClosureReadResult record,
-            IReadOnlyList<ContentOverlayPlanner.LocalRoot> roots, IContentOverlayLocalSource local)
+            IReadOnlyList<ContentOverlayPlanner.LocalRoot> roots, IContentOverlayLocalSource local, ISet<string>? removed = null)
         {
             var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in manifest.sourceFiles ?? Array.Empty<ContentSourceFile>())
@@ -66,7 +70,12 @@ namespace OneStarMaker.Editor.Build.Content
                     known.Add(asset.Guid);
                     var path = local.ResolveGuid(asset.Guid);
                     // 手元に無い asset は編集に数えない（消したのか checkout していないのかを区別できない）。source の欠けとして分類が使う。
-                    if (path == null) { unresolved.Add(asset.Guid); continue; }
+                    if (path == null)
+                    {
+                        if (removed != null && removed.Contains(asset.Guid)) edits.Add(new ContentOverlayEdit(asset.Path, ContentOverlayEditKind.Removed, asset.Guid, null));
+                        else unresolved.Add(asset.Guid);
+                        continue;
+                    }
                     if (!string.Equals(path, asset.Path, StringComparison.OrdinalIgnoreCase))
                         edits.Add(new ContentOverlayEdit(path, ContentOverlayEditKind.Moved, asset.Guid, asset.Path));
                     if (Changed(path, asset.Path, sources, local))

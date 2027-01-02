@@ -261,7 +261,7 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
 `BuildContentRequest.ArtifactsRoot` は、OSM の規約の 2 か所（`artifacts/bs2b` と test 用の `TestResults/bs3-fixture`）の外も
 受ける。選んだ出力先で使えるのは、1 つの directory の `Full` の build と上書きの build だけで、`Incremental` と単位に分けた build は
 何も書かずに拒む。取得の要求などに書く target の名前は `BuildContentCoordinator.TargetName` を使う。
-`OneStarMaker.Tests.BuildStandalone.Editor` が、build → publish → 取得 → 計画 → 上書き → 再利用を公開 API だけで通す。
+`OneStarMaker.Tests.BuildStandalone.Editor` が、build → publish → 取得 → 計画（検査なしと検査つき）→ 上書き → 再利用を公開 API だけで通す。
 
 - **印:** 無いか空の folder を選ぶと、build は `osm-build-output.mark`（版と project の root）を置いて使う。印の在る出力先の中は、
   build が消してよい場所である。次は何も書かず、消さずに `ArgumentException` で拒む: 印の無い中身の在る folder、別の project の印の
@@ -293,7 +293,8 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
 - 別の PC から、共有 folder の同じ出力先を同時に使う場合（1 つずつ行う保証は、同じ PC の中だけである）。
 - 利用者が、出力先の中の OSM の folder（`reports`・`work`・`staging`・`content`・`overlay`）へ後から置いた file その物。
 
-共有版と手元の script・package・設定の食い違いは、上書きの計画がまだ検査しない。
+共有版と手元の script・package・設定の食い違いは、検査つきの計画（`PlanChecked`。下の「検査つきの計画」）だけが検査する。
+検査なしの `Plan` は今もこの食い違いを見ない。
 
 build の一時 asset を置く `Assets/OneStarMakerGenerated/BS2b` は、その build が作った親だけを片付ける。前から在った空の folder と
 `.meta` は残すので、異常終了した build が残した空の親も次の build は消さない。
@@ -495,6 +496,52 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   - **古い cache を持つ `Library`:** 6000.6.3f1 より前の Unity で Content Directory を build したことのある `Library` は、印の無い `.meta` を
     鍵にした古い Scene の cache を持つことがあり、印を外すとその鍵に戻る。当たると build は成功し Warning も出ずに古い Scene を出す。
     そうした `Library` では、この撤去の後に `BuildPipeline.CleanBuildCache()` を 1 回実行する。build の手順には入れない。
+
+### 検査つきの計画（現況）
+
+`ContentOverlayPlanner.PlanChecked(baseInstall, plan, snapshot, overlayContentSet, artifactsRoot, declaration, accepted)` は、共有版と手元の
+食い違いを黙って通さない入口である。共有版（install した 1 つの directory の `Full` の build）を取った、完全な checkout の開発者を対象にする。
+欠けを許す materialize の snapshot（`Absences` を持つ物）は例外で拒み、単位に分けた base は受けない。SampleGame の Play の入口は検査なしの
+`Plan` を使い続け、その答え・鍵・build の所要は変わらない。
+
+結果 `ContentOverlayCheckedPlan` は次の 3 つを持つ。
+
+- `Blockers`: 認めても続けられない理由。閉包の記録か環境の記録が共有版に無い・読めない、手元の環境が取れない、共有版の主値の表現が手元の
+  選択の `Full` を隠す、の 4 種類である。
+- `Differences`: 共有版と手元の違いの全て（種類・対象・両側の値）。種類は script・package・設定・Unity の版・手元に無い asset。
+- `Plan`: 理由が無く、違いが無いか、`accepted` が今回の違いの集合と両側の値まで完全に一致した時だけ在る。null の時は、上書きを作らず、
+  共有版だけで動かす事もしない。
+
+`accepted` には、前回認めた集合をそのまま渡してよい。違いの中身が変わっていれば一致せず、また止まる。認めた違いは計画の
+`AcceptedDifferences`、上書きの preflight の `overlayAcceptedDifferences`、再利用の鍵に入る。鍵には検査つきの印も入るので、検査なしの計画が
+作った上書きを検査つきの計画が受け取る事は無く、認めた違いの中身が違えば前回の上書きも受け取らない。
+
+- **手元に無い asset:** 見るのは、手元の選択の root と GUID が同じ記録の root の閉包だけ（logical key と表現は違ってよい）。同じ path に別の
+  GUID の asset が在っても「無い」と答える。認めると編集の種類 `Removed` になり、その asset を使っていた root を手元の版で作り直す。
+  共有版にだけ在る root は、その asset を使っていても共有版の版のまま動き、`Acknowledge` も求めない。消したのか取得していないのかは
+  見分けられないので、取得していないだけなら認めずに取得する。
+- **環境の違いを認めた時:** 上書きに入る root は、違いが無い時と同じである。上書きに入らない root には、手元の script・package・設定は反映されない。
+- **環境の記録:** `Full` で 1 つの directory の build が、Unity の build の前後で project の file から組の hash を取り、同じだった時だけ
+  outcome に書く。publish はそれを manifest の任意の欄 `environment`（版 1。版 0 は記録なし）へ写す。組は、`Assets/` の script（shader の include と
+  `.meta` を含む。最寄りの asmdef・asmref の folder ごと）、解決した package ごとと `Packages/manifest.json`、`ProjectSettings/` の file ごと
+  （`ProjectVersion.txt` を除く）、`GraphicsSettings.asset`・`QualitySettings.asset` が指す `Assets/` の asset ごと（閉包の全体）である。
+  text の file は改行を LF に揃えて比べる。残すのは名前と hash だけで、local package の絶対 path は残さない。
+- **記録が書かれない時:** compile の途中か失敗、読めない file、text でない描画・品質の設定、build の間の変化、別の Unity の版での publish、manifest の
+  上限（閉包の記録より先に落とす）。build と publish は成功し、publish が理由を警告に出す。その共有版への検査つきの計画は `Blockers` で止まる。
+- **上書きの build:** 検査つきの計画の build は、Unity を呼ぶ前と後に環境を計画の時の値と比べ、違うか取れなければ
+  `BuildContentIssueCode.EnvironmentChangedDuringBuild` で失敗する。
+
+保証しない事:
+
+- 閉包にも環境の記録にも現れない依存の違い。importer が import の時に読む任意の file、`Library` や PC に残る個人の Editor の設定
+  （texture の圧縮・最大の大きさの上書き、有効な Build Profile の選択など）、sprite を使う root の閉包に現れない sprite atlas がこれに当たる。
+- 共有版の root が使っていない asset への、手元の壊れた参照（手元で足した root や参照の先）。通常の Play と同じ壊れ方をする。
+- 保存していない編集・設定と、`AssetDatabase.Refresh` の前の変更。提供する側も利用する側も、済ませてから呼ぶ。
+- 環境の違いを認めた時に、共有版の root が手元の script で読める事。
+- 違いが build の結果を実際に変えるか。comment だけの script の変更も違いに挙げる。どれを認めてよいかの方針は host が決める。
+- 計画の後に条件を変えてから、`GetReusableResult` で前回の上書きを受け取る事。条件を変えた時は計画を作り直す。
+
+2 つの checkout の間の経路は `tools/standalone-b-shared-base.ps1` が通す（case と record はその file の冒頭の説明）。
 
 ### Runtime の Content Directory 解決とロード（現況）
 

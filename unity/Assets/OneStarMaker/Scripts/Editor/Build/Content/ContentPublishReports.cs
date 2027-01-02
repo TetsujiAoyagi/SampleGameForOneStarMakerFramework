@@ -51,6 +51,9 @@ namespace OneStarMaker.Editor.Build.Content
             public bool overlay;
             public int indexRecord;
             public ContentTransportIndexEntry[] indexEntries = Array.Empty<ContentTransportIndexEntry>();
+            public ContentBuildEnvironment environment = new ContentBuildEnvironment();
+            public string environmentUnavailable = "";
+            public string unityVersion = "";
         }
 
         [Serializable]

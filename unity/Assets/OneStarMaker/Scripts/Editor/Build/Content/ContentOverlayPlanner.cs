@@ -81,6 +81,60 @@ namespace OneStarMaker.Editor.Build.Content
                 new UnityContentOverlayLocalSource());
         }
 
+        /// <summary>
+        /// 検査つきの計画: 共有版と手元の違いを全て挙げ、違いが無いか、挙がった違いの全てを呼び手が認めた時だけ計画を渡す。
+        /// 検査なしの <see cref="Plan(ContentInstallResult, BuildPlan, BuildMaterializationSnapshot, IEnumerable{string}, string, string, BuildPurposeDeclaration?, IReadOnlyList{BuildPurposeRequirement}?)"/> が
+        /// 見ない条件（script・package・設定・Unity の版）と、消えた asset も比べる。
+        /// </summary>
+        /// <remarks>
+        /// 違いを認めると、手元に無い asset を使っていた root は手元の版で作り直される。取得していないだけの asset は認めずに取得する
+        /// （認めると、無い物として作り直す）。環境の違いを認めても、上書きに入る root は違いが無い時と同じで、入らない root には反映されない。
+        /// 完全な checkout と、保存と <c>AssetDatabase.Refresh</c> を済ませた状態を前提にする。計画から build・前回の上書きの受け取りまでに
+        /// 条件を変えた時は、計画を作り直す。
+        /// </remarks>
+        /// <param name="snapshot">欠けの記録を持たない snapshot（完全な checkout の materialize の結果）。</param>
+        /// <param name="accepted">認めた違い。今回の違いの集合と、両側の値まで完全に一致する時だけ効く。前回認めた集合をそのまま渡してよい。</param>
+        /// <exception cref="ArgumentException"><paramref name="snapshot"/> が欠けの記録を持つ。</exception>
+        /// <exception cref="InvalidOperationException">base の manifest が install の結果と合わない（検査なしの計画と同じ）。</exception>
+        public static ContentOverlayCheckedPlan PlanChecked(ContentInstallResult baseInstall, BuildPlan plan, BuildMaterializationSnapshot snapshot,
+            string overlayContentSet, string artifactsRoot, BuildPurposeDeclaration? declaration, IEnumerable<ContentOverlayDifference>? accepted)
+        {
+            if (baseInstall == null) throw new ArgumentNullException(nameof(baseInstall));
+            return PlanChecked(File.ReadAllBytes(Path.Combine(baseInstall.RevisionRoot, "transport.json")), baseInstall.ManifestSha256,
+                baseInstall.ContentSet, baseInstall.Revision, baseInstall.Target,
+                Input(plan, snapshot, Array.Empty<string>(), overlayContentSet, artifactsRoot, declaration, null),
+                new UnityContentOverlayLocalSource(requireSameGuid: true), UnityBuildEnvironment.Capture, accepted);
+        }
+
+        internal static ContentOverlayCheckedPlan PlanChecked(byte[] manifestBytes, string digest, string contentSet, string revision, string target,
+            ContentOverlayPlanInput input, IContentOverlayLocalSource local, Func<BuildEnvironmentCapture> environment,
+            IEnumerable<ContentOverlayDifference>? accepted)
+        {
+            if (input.Snapshot.Absences.Count != 0)
+                throw new ArgumentException("A checked plan needs a complete checkout, but the snapshot has " + input.Snapshot.Absences.Count +
+                                            " absence record(s): " + string.Join(", ", input.Snapshot.Absences.Select(x => x.StableKey)), nameof(input));
+            var (manifest, index) = ReadBase(manifestBytes, digest, contentSet, revision, target);
+            var record = ContentSourceClosureRecord.Read(manifest);
+            var shared = BuildEnvironmentRecord.Read(manifest);
+            // 記録の無い base を path の比較で続けない。編集を見落として「上書き不要」と答えうる。
+            var blockers = new List<string>();
+            if (record.State != ContentSourceClosureState.Present) blockers.Add(NoClosureRecord(record));
+            if (shared.Value == null) blockers.Add("The shared build cannot be compared with this project: " + shared.Unavailable + ".");
+            if (blockers.Count != 0) return new ContentOverlayCheckedPlan(blockers, Array.Empty<ContentOverlayDifference>(), null);
+            var current = environment();
+            if (current.Value == null)
+                return new ContentOverlayCheckedPlan(new[] { "This project cannot be compared with the shared build: " + current.Unavailable },
+                    Array.Empty<ContentOverlayDifference>(), null);
+
+            var roots = LocalRoots(input, record);
+            var check = ContentOverlayCheck.Collect(manifest, shared.Value!, current.Value, roots, local);
+            blockers.AddRange(HidingRoots(input, record, roots));
+            if (blockers.Count != 0 || !check.IsAcceptedBy(accepted)) return new ContentOverlayCheckedPlan(blockers, check.Differences, null);
+            return new ContentOverlayCheckedPlan(blockers, check.Differences,
+                Core(manifest, record, index.State == ContentPurposeIndexState.Indexed ? index.Entries : null,
+                    BaseIdentity(manifest, contentSet, revision, target, digest), input, local, check));
+        }
+
         internal static ContentOverlayPlanInput Input(BuildPlan plan, BuildMaterializationSnapshot snapshot, IEnumerable<string> suppliedSceneKeys,
             string overlayContentSet, string artifactsRoot, BuildPurposeDeclaration? declaration, IReadOnlyList<BuildPurposeRequirement>? requirements)
         {
@@ -96,12 +150,13 @@ namespace OneStarMaker.Editor.Build.Content
             ContentOverlayPlanInput input, IContentOverlayLocalSource local)
         {
             var (manifest, index) = ReadBase(manifestBytes, digest, contentSet, revision, target);
-            var baseIdentity = new ContentOverlayBaseIdentity(contentSet, revision, target, digest,
-                string.IsNullOrEmpty(manifest.declaration?.name) ? null : manifest.declaration!.name);
             // base の root の一覧は版 1 の索引の時だけ。索引なし（欄なし・版 0）と未対応の版は「一覧なし」で、空の一覧（どの root も base に無い）と区別する。
             var baseRoots = index.State == ContentPurposeIndexState.Indexed ? index.Entries : null;
-            return Core(manifest, ContentSourceClosureRecord.Read(manifest), baseRoots, baseIdentity, input, local);
+            return Core(manifest, ContentSourceClosureRecord.Read(manifest), baseRoots, BaseIdentity(manifest, contentSet, revision, target, digest), input, local);
         }
+
+        private static ContentOverlayBaseIdentity BaseIdentity(ContentTransportManifest manifest, string contentSet, string revision, string target, string digest)
+            => new(contentSet, revision, target, digest, string.IsNullOrEmpty(manifest.declaration?.name) ? null : manifest.declaration!.name);
 
         /// <summary>
         /// 単位に分けて publish した revision を base にした計画。cache の索引の写しと、全ての単位の記録（取得の操作が置いた写しか
@@ -152,13 +207,22 @@ namespace OneStarMaker.Editor.Build.Content
 
         // manifest を照合し終えた後の芯。目的 build と単位の base で同じ分類・逆引き・再利用の key の規則を通す。
         // baseRoots は base の root の一覧（null は「一覧なし」）。閉包の記録が「あり」でない base の分類にだけ使い、編集の検出には渡さない。
+        // check は検査つきの計画だけが渡す。null なら、検出・分類・鍵は検査を足す前と同じに答える。
         private static ContentOverlayPlan Core(ContentTransportManifest manifest, ContentSourceClosureReadResult record,
-            IReadOnlyList<ContentTransportIndexEntry>? baseRoots, ContentOverlayBaseIdentity baseIdentity, ContentOverlayPlanInput input, IContentOverlayLocalSource local)
+            IReadOnlyList<ContentTransportIndexEntry>? baseRoots, ContentOverlayBaseIdentity baseIdentity, ContentOverlayPlanInput input, IContentOverlayLocalSource local,
+            ContentOverlayCheck? check = null)
         {
             var roots = LocalRoots(input, record);
-            var detection = ContentOverlayEditDetection.Detect(manifest, record, roots, local);
-            return Classify(input, baseIdentity, record, baseRoots, roots, detection, local);
+            var detection = ContentOverlayEditDetection.Detect(manifest, record, roots, local, check?.MissingGuids);
+            return Classify(input, baseIdentity, record, baseRoots, roots, detection, local, check);
         }
+
+        // 手元の root 1 つに当たる編集。手元に無い asset（Removed）は、GUID が同じ記録の root の閉包にその GUID が在る時だけ当てる。
+        // path では当てない: 同じ path に別の asset を置いた時、それを使うだけの root を「消えた asset を使っていた」と答えてしまう。
+        internal static List<ContentOverlayEdit> EditsOf(ContentOverlayEditDetection detection, LocalRoot root) =>
+            detection.Edits.Where(x => x.Kind == ContentOverlayEditKind.Removed
+                ? detection.HitsRecord(x, root.RecordOfSameGuid)
+                : detection.HitsLocal(x, root.Closure) || detection.HitsRecord(x, root.Record)).ToList();
 
         // base の manifest を照合してから読む。照合に落ちた bytes は記録の「壊れている」に読み替えず、計画ごと止める
         // （記録だけが壊れていると読むと sourceFiles で比べ始め、install と違う base の値で編集を決めてしまう）。
@@ -180,7 +244,7 @@ namespace OneStarMaker.Editor.Build.Content
         }
 
         // 手元の選択の selected の root と、その閉包か欠けの記録、閉包の記録の対応する root。
-        private static IReadOnlyList<LocalRoot> LocalRoots(ContentOverlayPlanInput input, ContentSourceClosureReadResult record)
+        internal static IReadOnlyList<LocalRoot> LocalRoots(ContentOverlayPlanInput input, ContentSourceClosureReadResult record)
         {
             var snapshot = input.Snapshot;
             var result = new List<LocalRoot>();
@@ -206,13 +270,15 @@ namespace OneStarMaker.Editor.Build.Content
                 // root の path が手元で分からない（GUID が解決しない）時、kind は記録から取る。記録にも無ければ不明（空）のまま。
                 var kind = path != null ? KindOf(path) : matched?.Kind ?? "";
                 result.Add(new LocalRoot(candidate, new ContentOverlayRootIdentity(candidate.LogicalKey, kind, representation, candidate.PhysicalKey,
-                    candidate.StableKey), closure, absence, matched));
+                    candidate.StableKey), closure, absence, matched,
+                    record.Roots.FirstOrDefault(x => string.Equals(x.Guid, candidate.PhysicalKey, StringComparison.Ordinal))));
             }
             return result;
         }
 
         private static ContentOverlayPlan Classify(ContentOverlayPlanInput input, ContentOverlayBaseIdentity baseIdentity, ContentSourceClosureReadResult record,
-            IReadOnlyList<ContentTransportIndexEntry>? baseRoots, IReadOnlyList<LocalRoot> roots, ContentOverlayEditDetection detection, IContentOverlayLocalSource local)
+            IReadOnlyList<ContentTransportIndexEntry>? baseRoots, IReadOnlyList<LocalRoot> roots, ContentOverlayEditDetection detection, IContentOverlayLocalSource local,
+            ContentOverlayCheck? check)
         {
             var present = record.State == ContentSourceClosureState.Present;
             var overlay = new List<(LocalRoot Root, List<ContentOverlayEdit> Edits, bool NotInBase)>();
@@ -226,7 +292,7 @@ namespace OneStarMaker.Editor.Build.Content
             foreach (var root in roots)
             {
                 if (root.Record != null) matchedRecordRoots.Add(root.Record);
-                var edits = detection.Edits.Where(x => detection.HitsLocal(x, root.Closure) || detection.HitsRecord(x, root.Record)).ToList();
+                var edits = EditsOf(detection, root);
                 var unresolved = root.Record?.Assets.Where(x => detection.Unresolved.Contains(x.Guid)).Select(x => x.Path).ToArray() ?? Array.Empty<string>();
                 var sourceAbsent = root.Absence != null || unresolved.Length != 0;
                 var rootFilePresent = root.Absence == null || root.Absence.Reason == BuildMaterializationAbsenceReason.DependencyMissing;
@@ -279,10 +345,11 @@ namespace OneStarMaker.Editor.Build.Content
             }
 
             // 閉包の記録にあって手元の選択に無い root（手元の map が古い、選択の規則が違う）。記録の閉包に編集を含めば黙って base の版で
-            // 動くので、作り直せない root にする。
+            // 動くので、作り直せない root にする。認めた「手元に無い asset」（Removed）は数えない: この root は共有版の版で動き、手元の削除は
+            // この root を変える意図を表さない（手元に置かない root の asset を消すたびに、別の認めを求める事になる）。
             foreach (var recordRoot in record.Roots.Where(x => !matchedRecordRoots.Contains(x)))
             {
-                var edits = detection.Edits.Where(x => detection.HitsRecord(x, recordRoot)).ToList();
+                var edits = detection.Edits.Where(x => x.Kind != ContentOverlayEditKind.Removed && detection.HitsRecord(x, recordRoot)).ToList();
                 if (edits.Count == 0) continue;
                 hit.UnionWith(edits);
                 var identity = new ContentOverlayRootIdentity(recordRoot.LogicalKey, recordRoot.Kind, recordRoot.Representation, recordRoot.Guid, null);
@@ -297,7 +364,7 @@ namespace OneStarMaker.Editor.Build.Content
 
             if (overlay.Count == 0)
                 return new ContentOverlayPlan(input, baseIdentity, detection.Edits, Array.Empty<ContentOverlayPlannedRoot>(), supplied, unbuildable, unmatched,
-                    null, null, new SortedDictionary<string, string?>(StringComparer.Ordinal), null, aliasedBaseProblems);
+                    null, null, new SortedDictionary<string, string?>(StringComparer.Ordinal), null, aliasedBaseProblems, check);
 
             var overlayPlan = input.Plan.WithSelectedSubset(overlay.Select(x => x.Root.Candidate.StableKey));
             var scope = roots.Where(x => x.Closure != null).Select(x => x.Candidate).ToArray();
@@ -308,17 +375,26 @@ namespace OneStarMaker.Editor.Build.Content
                 .OrderBy(x => x.Path, StringComparer.Ordinal).ToArray();
             var hashes = ContentSourceHashes.Capture(closureEntries.Select(x => x.Path), local.Sha256);
             var key = ContentOverlayReuse.ComputeKey(baseIdentity, input.OverlayContentSet, BuildContentCoordinator.TargetName, Application.unityVersion,
-                input.Declaration, overlay.Select(x => (x.Root.Candidate, x.Root.Identity.Representation, x.Root.Closure!.RootPath)), closureEntries, hashes);
+                input.Declaration, overlay.Select(x => (x.Root.Candidate, x.Root.Identity.Representation, x.Root.Closure!.RootPath)), closureEntries, hashes,
+                check?.Differences);
             return new ContentOverlayPlan(input, baseIdentity, detection.Edits,
                 overlay.Select(x => new ContentOverlayPlannedRoot(x.Root.Candidate, x.Edits.Select(e => e.Path), x.NotInBase)),
-                supplied, unbuildable, unmatched, overlayPlan, selection, hashes, key, aliasedBaseProblems);
+                supplied, unbuildable, unmatched, overlayPlan, selection, hashes, key, aliasedBaseProblems, check);
         }
 
         // 計画の宣言と違う宣言の base として使えない理由。分類（どの root を上書きに入れるか）は変えず、同じ入力から別に答える。
         private static IReadOnlyList<string> AliasedBaseProblems(ContentOverlayPlanInput input, ContentSourceClosureReadResult record, IReadOnlyList<LocalRoot> roots)
         {
-            if (record.State != ContentSourceClosureState.Present)
-                return new[] { "The shared build has no usable closure record (" + record.State + "), so it cannot tell which roots your edits affect." };
+            if (record.State != ContentSourceClosureState.Present) return new[] { NoClosureRecord(record) };
+            return HidingRoots(input, record, roots);
+        }
+
+        private static string NoClosureRecord(ContentSourceClosureReadResult record) =>
+            "The shared build has no usable closure record (" + record.State + "), so it cannot tell which roots your edits affect.";
+
+        // base だけが持つ主値の表現が、手元の選択の Full を隠す組。検査つきの計画では続けられない理由になる。
+        private static IReadOnlyList<string> HidingRoots(ContentOverlayPlanInput input, ContentSourceClosureReadResult record, IReadOnlyList<LocalRoot> roots)
+        {
             var primary = input.Declaration?.Representation.Primary;
             if (string.IsNullOrEmpty(primary) || primary == ContentEntryMatch.Full) return Array.Empty<string>();
             // 実行時の解決（ContentDirectoryLayers）は、要求の表現を上書き → base の順に引き、その後で Full を上書き → base の順に引く。
@@ -383,13 +459,16 @@ namespace OneStarMaker.Editor.Build.Content
         internal sealed class LocalRoot
         {
             internal LocalRoot(BuildContentCandidate candidate, ContentOverlayRootIdentity identity, BuildDependencySnapshot? closure,
-                BuildMaterializationAbsence? absence, ContentSourceClosureRootRecord? record)
-            { Candidate = candidate; Identity = identity; Closure = closure; Absence = absence; Record = record; }
+                BuildMaterializationAbsence? absence, ContentSourceClosureRootRecord? record, ContentSourceClosureRootRecord? recordOfSameGuid)
+            { Candidate = candidate; Identity = identity; Closure = closure; Absence = absence; Record = record; RecordOfSameGuid = recordOfSameGuid; }
             public BuildContentCandidate Candidate { get; }
             public ContentOverlayRootIdentity Identity { get; }
             public BuildDependencySnapshot? Closure { get; }
             public BuildMaterializationAbsence? Absence { get; }
+            /// <summary>logical key・kind・表現・GUID の全てが同じ記録の root。</summary>
             public ContentSourceClosureRootRecord? Record { get; }
+            /// <summary>GUID が同じ記録の root（logical key・kind・表現は違ってよい）。手元に無い asset の照合だけに使う。</summary>
+            public ContentSourceClosureRootRecord? RecordOfSameGuid { get; }
         }
     }
 }

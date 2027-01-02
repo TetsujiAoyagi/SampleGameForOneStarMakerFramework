@@ -23,7 +23,10 @@ namespace OneStarMaker.Editor.Build.Content
         // 単位の宣言と配置の検査（BuildUnitPlanner）に落ちた。Key は単位、Detail は BuildUnitIssue。Unity を呼ばない。
         UnitLayoutInvalid,
         // 単位の build の失敗の後に、先に公開した単位の directory を消せなかった。Key は残った path。
-        UnitContentLeftBehind
+        UnitContentLeftBehind,
+        // 検査つきの計画の上書きで、build の前か後の環境（script・package・設定・Unity の版）が計画の値と違うか、取れない。
+        // 前で落ちた時は Unity を呼ばない。共有版と手元の違いを調べた時の条件で作られた物と言えないので、成果物を残さない。
+        EnvironmentChangedDuringBuild
     }
 
     public sealed class BuildContentIssue
