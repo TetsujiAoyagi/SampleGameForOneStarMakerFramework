@@ -29,6 +29,28 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // index と同じく JsonUtility が欄を省けないので、記録を持たない publish も version 0 の空の欄を書く。
         // install と再検証はこの欄を見ない（版を上げても古い runtime が install できるように、型の検査も足さない）。
         public ContentSourceClosure sourceClosure = new();
+        // 任意。build の時の project の条件（script・package・設定）の記録で、共有版に上書きを重ねる Editor の検査つきの計画だけが読む。
+        // 記録を持たない publish は欄ごと省く（publisher が JSON の末尾から外すので、この欄は最後に置く）。install と再検証はこの欄を見ない。
+        // Unity の版は上の unityVersion と比べるので、ここには持たない。
+        public ContentBuildEnvironment environment = new();
+    }
+
+    // build の時の project の条件。種類・名前・SHA-256 の組の列。値の規則は Editor の読み口（BuildEnvironmentRecord）だけが持つ。
+    [Serializable]
+    public sealed class ContentBuildEnvironment
+    {
+        // 0 は記録なし、1 はこの形。2 以上は読み手が「未対応」として使わない。
+        public int version;
+        public ContentBuildEnvironmentGroup[] groups = Array.Empty<ContentBuildEnvironmentGroup>();
+    }
+
+    // 条件の 1 組。kind は "script" / "package" / "setting"。name は project からの相対 path か package の名前で、絶対 path は書かない。
+    [Serializable]
+    public sealed class ContentBuildEnvironmentGroup
+    {
+        public string kind = "";
+        public string name = "";
+        public string sha256 = "";
     }
 
     // 閉包の記録。root の表、asset の表、所属の組の表からなる。asset は自分を閉包に持つ root の集合（所属の組）を番号で指し、

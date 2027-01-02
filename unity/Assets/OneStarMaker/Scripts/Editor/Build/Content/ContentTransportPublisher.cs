@@ -50,7 +50,8 @@ namespace OneStarMaker.Editor.Build.Content
                     1 => outcome.indexEntries,
                     _ => throw new InvalidOperationException("Outcome index record is unknown: " + outcome.indexRecord),
                 };
-                StageDirectory(sourceRoot, staging, final, preflight, result.Identity, Declaration(result), outcomeIndex, null);
+                StageDirectory(sourceRoot, staging, final, preflight, result.Identity, Declaration(result), outcomeIndex, null,
+                    Environment(outcome, final));
                 ContentStagingMove.Move(staging, final);
                 return final;
             }
@@ -59,6 +60,20 @@ namespace OneStarMaker.Editor.Build.Content
                 if (Directory.Exists(staging))
                     Directory.Delete(staging, true);
             }
+        }
+
+        // manifest に写す環境の記録。build が記録できなかった時と、build と publish の Unity の版が違う時（manifest の unityVersion は
+        // publish の時の版なので、記録した条件と組にならない）は、記録なしで publish して警告する。
+        private static ContentBuildEnvironment? Environment(ContentPublishReports.OutcomeRecord outcome, string destination)
+        {
+            var problem = outcome.environmentUnavailable;
+            if (problem.Length == 0 && outcome.environment.version == 0) return null;
+            if (problem.Length == 0 && !string.Equals(outcome.unityVersion, Application.unityVersion, StringComparison.Ordinal))
+                problem = "The content was built with Unity " + outcome.unityVersion + " and is published with " + Application.unityVersion + ".";
+            if (problem.Length == 0) return outcome.environment;
+            Debug.LogWarning("[ContentTransportPublisher] Published without the build environment record, so checked overlay plans will stop on this build: "
+                             + destination + ". " + problem);
+            return null;
         }
 
         // 宣言は build result から写す（preflight の形は変えない）。version と rootSchemaVersion は据え置き:
@@ -74,9 +89,10 @@ namespace OneStarMaker.Editor.Build.Content
 
         // 1 つの directory（sourceRoot）を staging の `content/` に写し、`transport.json` を書いて読み直す（1 directory の publish と単位の publish の核）。
         // indexEntries が null なら版 0（索引なし）。rootFilter は単位の publish で、sourceFiles と閉包の記録をその単位の root の閉包に絞る
-        // （null は全ての root）。書いた manifest の bytes を返す。
+        // （null は全ての root）。environment は環境の記録（null は版 0。単位の publish は渡さない）。書いた manifest の bytes を返す。
         internal static byte[] StageDirectory(string sourceRoot, string staging, string destination, ContentPublishReports.PreflightRecord preflight, string revision,
-            ContentManifestDeclaration declaration, ContentTransportIndexEntry[]? indexEntries, Func<ContentReportRootClosure, bool>? rootFilter)
+            ContentManifestDeclaration declaration, ContentTransportIndexEntry[]? indexEntries, Func<ContentReportRootClosure, bool>? rootFilter,
+            ContentBuildEnvironment? environment = null)
         {
             var contentRoot = Path.Combine(staging, "content");
             Directory.CreateDirectory(contentRoot);
@@ -155,12 +171,21 @@ namespace OneStarMaker.Editor.Build.Content
                 declaration = declaration,
                 index = index,
                 sourceClosure = SourceClosure(preflight, rootClosures, index),
+                environment = environment ?? new ContentBuildEnvironment(),
             };
             var manifestPath = Path.Combine(staging, "transport.json");
             var written = Write(manifestPath, manifest);
             // 書いた bytes を選択の読み口で読み直し、重複・空白だけの値などの形の失敗があれば公開しない（staging は呼び手の finally が消す）。
             // 値の規則を publisher に 2 つ目として書かず、読み手が受け付けない索引を配布しないための検査。
             var reread = ContentPurposeIndex.Read(written, Sha256(written));
+            if (reread.Failure == ContentPurposeIndexFailure.TooLarge && manifest.environment.version != 0)
+            {
+                // 環境の記録を先に落とす。足したために、今まで載っていた閉包の記録を失わないようにする（閉包の記録は検査なしの計画も使う）。
+                Debug.LogWarning("[ContentTransportPublisher] The build environment record exceeds the manifest limit; published without it (environment version 0): " + destination);
+                manifest.environment = new ContentBuildEnvironment();
+                written = Write(manifestPath, manifest);
+                reread = ContentPurposeIndex.Read(written, Sha256(written));
+            }
             if (reread.Failure == ContentPurposeIndexFailure.TooLarge && manifest.sourceClosure.version != 0)
             {
                 // 閉包の記録で上限を超えた時は、記録なし（版 0）で publish する。その base の部分 checkout の計画は、欠けた selected の root を
@@ -173,17 +198,23 @@ namespace OneStarMaker.Editor.Build.Content
             var expected = index.version == 0 ? ContentPurposeIndexState.NoIndex : ContentPurposeIndexState.Indexed;
             if (reread.State != expected)
                 throw new InvalidOperationException("Published index is invalid: " + reread.Detail);
-            // 閉包の記録も計画の読み口で読み直し、読み手が「壊れている」と読む記録を配布しない。
-            var closureRead = ContentSourceClosureRecord.Read(JsonUtility.FromJson<ContentTransportManifest>(Encoding.UTF8.GetString(written)));
+            // 閉包と環境の記録も計画の読み口で読み直し、読み手が「壊れている」と読む記録を配布しない。
+            var rereadManifest = JsonUtility.FromJson<ContentTransportManifest>(Encoding.UTF8.GetString(written));
+            var closureRead = ContentSourceClosureRecord.Read(rereadManifest);
             var closureExpected = manifest.sourceClosure.version == 0 ? ContentSourceClosureState.Missing : ContentSourceClosureState.Present;
             if (closureRead.State != closureExpected)
                 throw new InvalidOperationException("Published source closure record is invalid: " + closureRead.Detail);
+            if (manifest.environment.version != 0 && BuildEnvironmentRecord.Read(rereadManifest).Unavailable is { } environmentProblem)
+                throw new InvalidOperationException("Published build environment record is invalid: " + environmentProblem);
             return written;
         }
 
         private static byte[] Write(string path, ContentTransportManifest manifest)
         {
-            File.WriteAllText(path, JsonUtility.ToJson(manifest, true), new UTF8Encoding(false));
+            var json = JsonUtility.ToJson(manifest, true);
+            // 環境の記録が無い時は、末尾の欄ごと省く。空の欄の分だけ大きくなって、今まで上限に収まっていた閉包の記録を落とさないため。
+            if (manifest.environment.version == 0) json = json.Substring(0, json.LastIndexOf(",\n    \"environment\": {", StringComparison.Ordinal)) + "\n}";
+            File.WriteAllText(path, json, new UTF8Encoding(false));
             return File.ReadAllBytes(path);
         }
 

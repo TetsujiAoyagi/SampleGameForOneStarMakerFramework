@@ -137,6 +137,23 @@ public sealed class CliControlPlaneRoundtripTests
         Assert.Equal("Disconnected", next.Hierarchy.ConnectionState);
     }
 
+    [Fact]
+    public async Task TheControlListenerWrapsTheAcceptedSocketAndStillCompletesTheCloseHandshake()
+    {
+        var uri = AllocateUri("cli-control");
+        await using var harness = CreateHarness(uri);
+        WebSocket? accepted = null;
+        harness.ControlService.ConnectionAccepted = socket => accepted = socket;
+        using var cli = new ClientWebSocket();
+        await cli.ConnectAsync(uri, CancellationToken.None).WaitAsync(TestTimeout);
+
+        await cli.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).WaitAsync(TestTimeout);
+
+        Assert.IsType<AbortOnCancelWebSocket>(accepted);
+        Assert.Equal(WebSocketState.Closed, cli.State);
+        Assert.Equal("control-session-complete", cli.CloseStatusDescription);
+    }
+
     [Theory]
     [InlineData(false, "stop")]
     [InlineData(true, "stop")]

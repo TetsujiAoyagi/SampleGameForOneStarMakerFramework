@@ -93,8 +93,9 @@ OneStarMaker.Build.Materialization ──► Selection + Runtime + Unity.Address
        ▲
 OneStarMaker.Tests.Editor ────┘ (Selection も直接参照。SampleGame は参照しない)
 
-OneStarMaker.Tests.BuildStandalone.Editor ──► Build.Selection + Build.Materialization + Build.Content
-  (公開 API だけで使えることの検査用。Runtime を参照せず、InternalsVisibleTo の対象にも加えない)
+OneStarMaker.Tests.BuildStandalone.Editor ──► Build.Selection + Build.Materialization + Build.Content + Runtime
+  (公開 API だけで使えることの検査用。Runtime は取得の型（Runtime.BuildContent とその Distribution）のためだけに参照する。
+   InternalsVisibleTo の対象には加えない)
 
 OneStarMaker.Editor ──► Runtime + Foundation + Build.Selection + Build.Materialization + Build.Content + Addressables
 

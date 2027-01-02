@@ -66,7 +66,7 @@ namespace SampleGame.Tests.Editor.Build
                 var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 new GameObject("Title");
                 EditorSceneManager.SaveScene(scene, scenePath);
-                // coordinator が受け付ける出力先は artifacts/bs2b とテスト専用の TestResults/bs3-fixture の配下だけ。
+                // テスト用の規約の出力先。規約の 2 か所（artifacts/bs2b とここ）は、印（osm-build-output.mark）なしで使える。
                 var artifacts = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "TestResults", "bs3-fixture"));
                 built = new BuildContentCoordinator().Build(Request(declaration, artifacts, scenePath));
                 Assert.That(built.IsSuccess, Is.True, built.Summary);

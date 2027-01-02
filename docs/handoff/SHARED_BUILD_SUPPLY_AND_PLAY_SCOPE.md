@@ -140,7 +140,7 @@ SU-1 の結論を反映した。[PR #402](https://github.com/TetsujiAoyagi/Sampl
 | 工程 | 影響 | いつまでに |
 |---|---|---|
 | X6a 入力と逆引き | なし。無タグの候補と影響する root の計算だけで、宣言名も供給も扱わない | 待たない |
-| B 共有版と自動差分 | あり。(1) base の識別と利用側の宣言を別の入力にする。(2) 名前の一致を利用可否の契約にしない。公開の口は在る: 計画に渡す宣言は base の宣言と違ってよく、違う時に使えない理由は `ContentOverlayPlan.AliasedBaseProblems`、base の宣言の名前は `BuildContentRequest` の `baseDeclarationName` で明示する（18 章）。`AliasedBaseProblems` に `NotInBase` は入らないので、欠けた root を手元で補うか止めるかは経路の方針で決める。完全 checkout を求める B は今の計画どおり拒んでよい | B の凍結前に左の 2 点 |
+| B 共有版と自動差分 | あり。(1) base の識別と利用側の宣言を別の入力にする。(2) 名前の一致を利用可否の契約にしない。公開の口は在る: 計画に渡す宣言は base の宣言と違ってよく、違う時に使えない理由は `ContentOverlayPlan.AliasedBaseProblems`、base の宣言の名前は `BuildContentRequest` の `baseDeclarationName` で明示する（18 章）。`AliasedBaseProblems` に `NotInBase` は入らないので、欠けた root を手元で補うか止めるかは経路の方針で決める。完全 checkout を求める B は今の計画どおり拒んでよい | 反映済み（PR #432） |
 | C1 起動 | 小さい。起動値は供給でなく利用側から渡す（SU-1 の結論）。範囲の一覧は渡さない | C1 の凍結前に反映する |
 | C2 登録 | ほぼなし。SU-1 は登録の層を変えなかった。SU-2 の警告は登録の層に置き、AssetManagement の adapter に置かない | 待たない |
 | C3 assembly | なし。root の形式を変えない | — |

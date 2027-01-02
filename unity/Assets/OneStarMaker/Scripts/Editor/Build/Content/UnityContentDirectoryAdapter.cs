@@ -81,11 +81,14 @@ namespace OneStarMaker.Editor.Build.Content
             var markerPath = folder + "/" + Marker;
             var markerDisk = Path.Combine(Application.dataPath, "OneStarMakerGenerated", "BS2b", identity, Marker);
             Exception? failure = null;
+            // この build が作った親の folder（作った順）。片付けはこれだけを対象にし、前から在った空の folder と .meta は残す。
+            var createdParents = new List<string>();
             // この try は生成 folder の作成の前から始め、製品の Refresh・root の作成・build を囲む。
             // どこで例外が出ても、finally が生成物を消す。
             try
             {
-                EnsureFolder(folder);
+                EnsureFolder(GeneratedRoot, createdParents);
+                EnsureFolder(folder, null);
                 File.WriteAllText(markerDisk, identity);
                 AssetDatabase.Refresh();
                 var entries = new List<BuildContentEntry>();
@@ -170,7 +173,7 @@ namespace OneStarMaker.Editor.Build.Content
             }
             finally
             {
-                // 成否にかかわらず、この実行で生成した asset と空の親 folder だけを削除する。
+                // 成否にかかわらず、この実行で生成した asset と、この実行が作って空のままの親 folder だけを削除する。
                 // published directory は Assets 外にあり、ここでは触れない。
                 // 片付けの段は互いに止めない。1 段の例外で残りの削除を飛ばすと、source に build の物が残る。
                 ExceptionDispatchInfo? cleanup = null;
@@ -181,8 +184,11 @@ namespace OneStarMaker.Editor.Build.Content
                 }
                 Step(() => { if (File.Exists(markerDisk)) AssetDatabase.DeleteAsset(markerPath); });
                 Step(() => AssetDatabase.DeleteAsset(folder));
-                Step(() => DeleteIfEmpty(GeneratedRoot));
-                Step(() => DeleteIfEmpty("Assets/OneStarMakerGenerated"));
+                for (var i = createdParents.Count - 1; i >= 0; i--)
+                {
+                    var parent = createdParents[i];
+                    Step(() => DeleteIfEmpty(parent));
+                }
                 // build の失敗を片付けの失敗で隠さない。片付けだけが失敗した build は、生成物が消えたと言えないので失敗にする。
                 if (cleanup != null)
                 {
@@ -238,14 +244,20 @@ namespace OneStarMaker.Editor.Build.Content
             }
         }
 
-        private static void EnsureFolder(string path)
+        // created には、この呼び出しが作る folder を作成の前に足す（作成の途中で例外が出ても、片付けの対象から漏らさない）。
+        // disk に既に在る folder は、AssetDatabase がまだ知らなくても作った物に数えない。
+        private static void EnsureFolder(string path, List<string>? created)
         {
             // AssetDatabase を通して .meta を生成し、Unity が認識する一時 root にする。
             var parent = "Assets";
             foreach (var segment in path.Substring("Assets/".Length).Split('/'))
             {
                 var next = parent + "/" + segment;
-                if (!AssetDatabase.IsValidFolder(next)) AssetDatabase.CreateFolder(parent, segment);
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    if (created != null && !Directory.Exists(Path.Combine(Application.dataPath, next.Substring("Assets/".Length)))) created.Add(next);
+                    AssetDatabase.CreateFolder(parent, segment);
+                }
                 parent = next;
             }
         }

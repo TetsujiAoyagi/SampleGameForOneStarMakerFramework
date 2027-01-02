@@ -15,7 +15,8 @@ namespace OneStarMaker.Tests.Editor.BuildStandalone
 {
     /// <summary>
     /// SceneResourceMap も内部公開も使わずに、root の指定から影響する root の特定までが通ることを、実際の asset で確かめる。
-    /// この assembly は Runtime を参照せず、どの assembly からも内部を公開されていない。その条件がこの test の前提なので、参照を足さない。
+    /// この assembly はどの assembly からも内部を公開されていない。Runtime は取得の型（<c>OneStarMaker.Runtime.BuildContent</c> とその
+    /// <c>Distribution</c>）のためだけに参照し、<c>SceneResourceMap</c> や AssetManagement の型は使わない。その条件がこの assembly の test の前提である。
     /// </summary>
     public sealed class BuildStandalonePathTests
     {

@@ -20,7 +20,8 @@ namespace OneStarMaker.Editor.Build.Content
     /// 記録は reports/・workspace・publish 先・installed cache の外に置く（Full の build が workspace を消しても残り、走査も要らない）。
     /// </summary>
     /// <remarks>
-    /// 鍵に入らない入力（script、project の設定、package）は再利用の既知の制約である。Framework の build の code の意味を変えた時は
+    /// 検査なしの計画では、鍵に入らない入力（script、project の設定、package）は再利用の既知の制約である。検査つきの計画の鍵は、base の識別
+    /// （manifest の digest が base の環境の記録を覆う）と、認めた違いの両側の値で、手元の環境まで決まる。Framework の build の code の意味を変えた時は
     /// <see cref="KeyVersion"/> を上げて、古い上書きを返さないようにする。
     /// </remarks>
     internal static class ContentOverlayReuse
@@ -33,10 +34,13 @@ namespace OneStarMaker.Editor.Build.Content
 
         // 上書きの入力の鍵。base の識別の 5 欄、上書きの contentSet、target、Unity の版、root に写る宣言の値、
         // 上書きの root ごとの stable key・logical key・表現・root の GUID と path、上書きの閉包の全ての file の GUID・path・file と .meta の SHA-256。
-        // 認めた集合は鍵に入れない（上書きの中身を変えない。認めは受け取りの口が毎回求める）。
+        // 作り直せない root を認めた集合は鍵に入れない（上書きの中身を変えない。認めは受け取りの口が毎回求める）。
+        // acceptedDifferences は検査つきの計画の時だけ渡す（違いが無ければ空）。渡すと検査つきである印と認めた違いが鍵に入り、検査なしで
+        // 作った上書きと、別の違いを認めて作った上書きを受け取らない。null（検査なしの計画）の鍵の値は、印を足す前と同じである。
         internal static string ComputeKey(ContentOverlayBaseIdentity baseIdentity, string contentSet, string target, string unityVersion,
             BuildPurposeDeclaration? declaration, IEnumerable<(BuildContentCandidate Candidate, string Representation, string Path)> roots,
-            IEnumerable<BuildDependencyEntry> closure, IReadOnlyDictionary<string, string?> hashes)
+            IEnumerable<BuildDependencyEntry> closure, IReadOnlyDictionary<string, string?> hashes,
+            IReadOnlyList<ContentOverlayDifference>? acceptedDifferences = null)
         {
             var text = new StringBuilder();
             void Line(params string?[] parts)
@@ -66,6 +70,12 @@ namespace OneStarMaker.Editor.Build.Content
                 hashes.TryGetValue(entry.Path + ContentSourceHashes.MetaSuffix, out var meta);
                 Line("file", entry.Guid, entry.Path, file, meta);
             }
+            if (acceptedDifferences != null)
+            {
+                Line("checked");
+                foreach (var x in acceptedDifferences.OrderBy(x => x.Kind).ThenBy(x => x.Target, StringComparer.Ordinal))
+                    Line("accepted", x.Kind.ToString(), x.Target, x.SharedValue, x.LocalValue);
+            }
             return ContentSourceHashes.Sha256Text(text.ToString());
         }
 
@@ -75,7 +85,7 @@ namespace OneStarMaker.Editor.Build.Content
         // 前の bytes のまま読める（鍵が違うので、今の計画には返らない）。別名の file は成否によらず消しにいくが、その削除自体が
         // 失敗すると残りうる。その時は黙って残さず、別名を消せなかったことと別名の絶対 path を例外の文言に書く（呼び手は文言だけを
         // 結果に写すので、内側の例外だけに置くと落ちる）。名前は contentSet ごとに 1 つで固定なので、残っても増えない。次の Write が
-        // 書き込みまで進んでその path を開ければ書き直すが、削除を拒んだ lock や読み取り専用が続いていれば残り続ける。TryGet は読まない。
+        // 消して作り直すが、削除を拒んだ lock や読み取り専用が続いていれば残り続ける。TryGet は読まない。
         internal static void Write(string artifactsRoot, string contentSet, string key, BuildContentResult result)
             => Write(artifactsRoot, contentSet, key, result, (temp, path) =>
             {
@@ -105,7 +115,12 @@ namespace OneStarMaker.Editor.Build.Content
             Exception? failure = null;
             try
             {
-                File.WriteAllText(temp, JsonUtility.ToJson(record, true), new UTF8Encoding(false));
+                // 既に在る別名は開いて書かず、名前を消してから新しい file として作る。別名が出力先の外の file へのハードリンクか
+                // symbolic link だと、開いて書けば外の file の中身が変わる（ハードリンクはリンクの検査では見つからない）。
+                if (File.Exists(temp)) deleteTemp(temp);
+                var bytes = new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(record, true));
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    stream.Write(bytes, 0, bytes.Length);
                 replace(temp, path);
             }
             catch (Exception error) { failure = error; }

@@ -193,8 +193,8 @@ materialization や Editor build の成功だけをこれらの成立と同一�
 （`BuildContentCandidate`）を受け、同じ形の `BuildMaterializationSnapshot` を返す公開の入口である。
 結果の `Candidates` と `TagProviders` を `BuildTagSelector.Select` へ、できた plan と snapshot を
 `ContentOverlaySelection.Select` へ渡すと、編集した asset から、それに届く root だけが選ばれる。
-`OneStarMaker.Tests.BuildStandalone.Editor` が、`OneStarMaker.Runtime` を参照せず `InternalsVisibleTo` も受けずに
-この経路を実 AssetDatabase で通す。**確かめたのは依存の逆引きまで**で、登録・ロード・Play を OSM 本体なしで
+`OneStarMaker.Tests.BuildStandalone.Editor` が、`InternalsVisibleTo` を受けずにこの経路を実 AssetDatabase で通す
+（`OneStarMaker.Runtime` は、次の「利用者が選ぶ出力先」の取得の型のためだけに参照する）。**確かめたのは依存の逆引きまで**で、登録・ロード・Play を OSM 本体なしで
 使えることの証拠ではない。
 
 - **入力:** logical key と stable key は一覧の中で一意、physical key は asset の GUID（小文字 16 進 32 桁）。
@@ -241,9 +241,8 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
   `staging` があり `final` が無い時に限って移し直す（変更の通知を受けて file を開く監視の一瞬の open に耐えるため。状態から成功を推定しない）。
   待ちは 50 ms ごとで合計 2,000 ms・試行 41 回を超えず、上限を超えたら最後の失敗を内側に持つ `IOException` で失敗する。
 - build mode（`BuildContentRequest.Mode`、既定 `Incremental`）。`Full` は adapter を呼ぶ前に workspace の中身を消す
-  （workspace 自体は残す）。approved root から workspace までの各 segment と中の directory に reparse point
-  （junction・symbolic link 等）が 1 つでもあれば、何も消さずに build 前の失敗にする。他 process の lock で
-  消せない場合も Unity の build を始めない。mode は `outcome.json` の `buildMode` に記録する。
+  （workspace 自体は残す）。他 process の lock で消せない場合は Unity の build を始めない。workspace のリンクの検査は
+  どの mode にも掛かる（下の「利用者が選ぶ出力先」）。mode は `outcome.json` の `buildMode` に記録する。
   `Incremental` は workspace を再利用する日常の build 用で、publish には使えない（次節）。
 - 生成した単一 `BuildContentRoot` に schema version、build identity、target と entry 配列を保存する。
   entry は logical key、stable key、`Representation`、Scene / Object 種別と Unity の
@@ -256,6 +255,49 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
   同じ workspace で 2 回 build し、公開 directory の移設後に PlayMode で単一 root を登録・発見した。
   この build 側 fixture だけでは本番非 Scene Description、型付き load、サブアセット一般化、
   Runtime の所有・解放、Player への接続を証明しない。型付き Runtime load と寿命は次節の BS3 で検証した。
+
+### 利用者が選ぶ出力先（現況）
+
+`BuildContentRequest.ArtifactsRoot` は、OSM の規約の 2 か所（`artifacts/bs2b` と test 用の `TestResults/bs3-fixture`）の外も
+受ける。選んだ出力先で使えるのは、1 つの directory の `Full` の build と上書きの build だけで、`Incremental` と単位に分けた build は
+何も書かずに拒む。取得の要求などに書く target の名前は `BuildContentCoordinator.TargetName` を使う。
+`OneStarMaker.Tests.BuildStandalone.Editor` が、build → publish → 取得 → 計画（検査なしと検査つき）→ 上書き → 再利用を公開 API だけで通す。
+
+- **印:** 無いか空の folder を選ぶと、build は `osm-build-output.mark`（版と project の root）を置いて使う。印の在る出力先の中は、
+  build が消してよい場所である。次は何も書かず、消さずに `ArgumentException` で拒む: 印の無い中身の在る folder、別の project の印の
+  在る folder、印の在る folder の配下（自分の project の印でも）、project の `Assets`・`Packages`・`ProjectSettings`・`Library`・
+  `Temp`・`Logs`・`UserSettings`・`obj` の中、途中にリンクの在る path、build の workspace（`work/<target>` と `work/<target>.units`）の中。
+  workspace は規約の出力先では印を持たず、空に見えても build が空にして成果物へ写す場所なので、使用中かに依らず path の形で拒む。
+  project を別の path へ移すと、前の出力先の印は別の project の物になる。
+- **規約の出力先**は印なしで使い、印も置かない。Play の入口の判定（`PreflightOutput`）は規約の 2 か所だけを通す。
+- **どの出力先でも掛かる規則:** リンク（junction・symbolic link 等の reparse point）を通って書かず、既に在る file を開いて書かない。
+  報告・staging・content・再利用の記録の folder は最初の書き込みの前に、workspace は Unity を呼ぶ前にその中の全ての folder と file まで
+  調べる（単位の build は全ての単位を先に調べ、各単位を使う直前にもう一度調べる）。再利用の記録の別名は、消してから新しい file として作る。別の project の印が出力先か
+  上の階層に在れば書く前に、workspace までの途中か中に印が在れば Unity を呼ぶ前に、何も消さずに失敗する。
+  リンクの検査は規約の場所自身（`artifacts/bs2b`・`TestResults/bs3-fixture`）を含む。それより上の階層のリンクは、規約の出力先では通す。
+- **印が見分ける範囲:** 印は project を絶対 path だけで見分けるので、別の PC の同じ path の project は区別しない。規約の出力先は印を
+  持たないので、同じ規約の出力先と `contentSet` を使う 2 つの project は、同時でなくても見分けない（後の `Full` は前の workspace を空にする）。
+- **同時の build:** 出力先の確認から最初の書き込みまでは、同じ PC の全ての project の間で 1 つずつ行う。2 つの project が同じ空の folder を
+  同時に使い始めても、後の側は先の側の印か報告を見て止まる。順番が 60 秒来なければ、build を始めず、何も書かずに失敗する。印の project の root は正規化した絶対 path だけを認め、相対 path の印は別の project の印として扱う。
+
+利用条件: 規約の出力先でも選んだ出力先でも、別の build の `work/<target>`・`work/<target>.units` 自身とその配下を、出力先に指定しない。
+実行中かどうかを問わない。選んだ出力先では上の規則で拒むが、規約の出力先どうしでは自動で拒まれない場合が在り、指定すると、
+指定した側の報告と成果物が、その workspace を使う build の成果物に混ざるか、次の `Full` で消える。
+
+保証しない事:
+
+- 上の利用条件に反して、別の build の workspace を出力先に指定した場合。
+- 規約の出力先の `Incremental` の build で、前回の workspace の中の file が外の file へのハードリンクである場合（前回の出力を
+  開いて書き直すのは Unity で、その再利用が `Incremental` の目的である）。
+- build の検査が済んでから終わるまでに、他の process が出力先の中をリンクに置き換える事。
+- 別の PC から、共有 folder の同じ出力先を同時に使う場合（1 つずつ行う保証は、同じ PC の中だけである）。
+- 利用者が、出力先の中の OSM の folder（`reports`・`work`・`staging`・`content`・`overlay`）へ後から置いた file その物。
+
+共有版と手元の script・package・設定の食い違いは、検査つきの計画（`PlanChecked`。下の「検査つきの計画」）だけが検査する。
+検査なしの `Plan` は今もこの食い違いを見ない。
+
+build の一時 asset を置く `Assets/OneStarMakerGenerated/BS2b` は、その build が作った親だけを片付ける。前から在った空の folder と
+`.meta` は残すので、異常終了した build が残した空の親も次の build は消さない。
 
 ### 単位に分けた build（現況）
 
@@ -454,6 +496,61 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
   - **古い cache を持つ `Library`:** 6000.6.3f1 より前の Unity で Content Directory を build したことのある `Library` は、印の無い `.meta` を
     鍵にした古い Scene の cache を持つことがあり、印を外すとその鍵に戻る。当たると build は成功し Warning も出ずに古い Scene を出す。
     そうした `Library` では、この撤去の後に `BuildPipeline.CleanBuildCache()` を 1 回実行する。build の手順には入れない。
+
+### 検査つきの計画（現況）
+
+`ContentOverlayPlanner.PlanChecked(baseInstall, plan, snapshot, overlayContentSet, artifactsRoot, declaration, accepted)` は、共有版と手元の
+食い違いを黙って通さない入口である。共有版（install した 1 つの directory の `Full` の build）を取った、完全な checkout の開発者を対象にする。
+欠けを許す materialize の snapshot（`Absences` を持つ物）は例外で拒み、単位に分けた base は受けない。SampleGame の Play の入口は検査なしの
+`Plan` を使い続け、その答え・鍵・build の所要は変わらない。
+
+結果 `ContentOverlayCheckedPlan` は次の 3 つを持つ。
+
+- `Blockers`: 認めても続けられない理由。閉包の記録か環境の記録が共有版に無い・読めない、手元の環境が取れない、共有版の主値の表現が手元の
+  選択の `Full` を隠す、の 4 種類である。共有版の宣言の名前が手元と違うだけでは止めない（build の時に `baseDeclarationName` で名前を渡す）。
+- `Differences`: 共有版と手元の違いの全て（種類・対象・両側の値）。種類は script・package・設定・Unity の版・手元に無い asset。
+- `Plan`: 理由が無く、違いが無いか、`accepted` が今回の違いの集合と両側の値まで完全に一致した時だけ在る。null の時は、上書きを作らず、
+  共有版だけで動かす事もしない。
+
+`accepted` には、前回認めた集合をそのまま渡してよい。違いの中身が変わっていれば一致せず、また止まる。認めた違いは計画の
+`AcceptedDifferences`、上書きの preflight の `overlayAcceptedDifferences`、再利用の鍵に入る。鍵には検査つきの印も入るので、検査なしの計画が
+作った上書きを検査つきの計画が受け取る事は無く、認めた違いの中身が違えば前回の上書きも受け取らない。
+
+- **手元に無い asset:** 見るのは、手元の選択の root と GUID が同じ記録の root の閉包だけ（logical key と表現は違ってよい）。同じ path に別の
+  GUID の asset が在っても「無い」と答える。認めると編集の種類 `Removed` になり、その asset を使っていた root を手元の版で作り直す。
+  共有版にだけ在る root は、その asset を使っていても共有版の版のまま動き、`Acknowledge` も求めない。消したのか取得していないのかは
+  見分けられないので、取得していないだけなら認めずに取得する。
+- **環境の違いを認めた時:** 上書きに入る root は、違いが無い時と同じである。上書きに入らない root には、手元の script・package・設定は反映されない。
+  どの root に影響するかは特定できないので挙げない。全ての root に反映したい時は、条件を揃えた共有版を作り直す。
+- **環境の記録:** `Full` で 1 つの directory の build が、Unity の build の前後で project の file から組の hash を取り、同じだった時だけ
+  outcome に書く。publish はそれを manifest の任意の欄 `environment`（版 1。記録が無い時は欄ごと省く）へ写す。組は、`Assets/` の script（shader の include と
+  `.meta` を含む。最寄りの asmdef・asmref の folder ごと）、解決した package ごとと `Packages/manifest.json`、`ProjectSettings/` の file ごと
+  （`ProjectVersion.txt` を除く）、`GraphicsSettings.asset`・`QualitySettings.asset` が指す `Assets/` の asset ごと（閉包の全体）である。
+  text の file は改行を LF に揃えて比べる。残すのは名前と hash だけで、local package の絶対 path は残さない。
+- **記録が書かれない時:** compile の途中か失敗、読めない file、名前・source・版（registry・built-in・local の外の package は hash も）の無い package、text でない描画・品質の設定、build の間の変化、別の Unity の版での publish、manifest の
+  上限（閉包の記録より先に落とす）。build と publish は成功し、publish が理由を警告に出す。その共有版への検査つきの計画は `Blockers` で止まる。
+- **上書きの build:** 検査つきの計画の build は、Unity を呼ぶ前と後に環境を計画の時の値と比べ、違うか取れなければ
+  `BuildContentIssueCode.EnvironmentChangedDuringBuild` で失敗する。
+
+保証しない事:
+
+- 閉包にも環境の記録にも現れない依存の違い。importer が import の時に読む任意の file、`Library` や PC に残る個人の Editor の設定
+  （texture の圧縮・最大の大きさの上書き、有効な Build Profile の選択など）、sprite を使う root の閉包に現れない sprite atlas がこれに当たる。
+- 手元の root と GUID が同じ記録の root が使っていない asset への、手元の壊れた参照（手元で足した root や参照の先）。通常の Play と同じ壊れ方をする。
+- 保存していない編集・設定と、`AssetDatabase.Refresh` の前の変更。提供する側も利用する側も、済ませてから呼ぶ。
+- 環境の違いを認めた時に、共有版の root が手元の script で読める事。直列化の形が変わった時の振る舞いは、実際のロードで確かめていない。
+- 取得していないだけの asset の欠けを認めた時の内容。その asset を使う root が欠けたまま作り直され、共有版の正しい版を隠す。取得の範囲を絞った
+  checkout では欠けを認めない（手元に置かない範囲を宣言する口は無い）。
+- 違いが build の結果を実際に変えるか。comment だけの script の変更も違いに挙げる。どれを認めてよいかの方針は host が決める。
+- 計画の後に条件を変えてから、`GetReusableResult` で前回の上書きを受け取る事。条件を変えた時は計画を作り直す。
+
+2 つの checkout の間の経路は `tools/standalone-b-shared-base.ps1` が通す（case と record はその file の冒頭の説明）。この経路が checkout の file
+（tracked・未追跡・index）を、case の編集の他に変えない事を確かめた範囲は、操作ごとに違う（6000.6.9f1、各 1 回の判定の run）。
+
+| 操作（case） | 確かめた範囲 |
+|---|---|
+| 共有版の build と publish（`provide`）、編集なしの計画（`no-edit`）、script だけの違いの計画（`script-only`） | Unity の終了の後まで |
+| `.meta` の編集からの上書きの build（`edit`）、asset の削除を認めた上書きの build（`delete`） | 終了 stall で止めた時点まで。Unity が終了の時に書く file は未確認 |
 
 ### Runtime の Content Directory 解決とロード（現況）
 
